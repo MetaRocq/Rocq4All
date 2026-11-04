@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Family arity candidates. Residual parameters stay generic; only the fixed
     prefix is substituted into indices. Counts are justified from the source
     declaration and matched against emitted calls. Context typing and absence

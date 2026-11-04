@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Expand every explicit nested rule in a production certificate. Recursion
     follows the certificate, including constructor subcertificates returned by
     its fresh-marker function. No checker execution, fuel, accessibility, or
@@ -49,6 +50,7 @@ Inductive nested_field_expansion : list nesting_head -> context -> term -> neste
  container.(ind_npars) = context_assumptions container.(ind_params) -> nrec <= container.(ind_npars) ->
  #|args| = ind_realargs body -> All (no_block_occ owner Γ) (skipn nrec args) ->
  closedn #|Γ| (tInd ind u args) ->
+ nested_capture_free Σ Γ (tInd ind u args) ->
  specialization_marker_fresh Σ.1 owner heads args
    (map (nested_constructor_source ind.(inductive_mind) container body) body.(ind_ctors)) marker ->
  All2 (fun cd child => ∑ abstracted,
@@ -85,22 +87,28 @@ Proof.
  - destruct positive as [heads Γ t absent | heads Γ args ind body count absent current |
      heads Γ na sA sB A B absent codomain | heads Γ na s b A B T rest |
      heads Γ t reduct reduced rest | heads Γ ind u args active absent |
-     heads Γ ind u args container body nrec declared single independent zero foreign parameters prefix count absent closed constructors].
+     heads Γ ind u args container body nrec declared single independent zero foreign parameters prefix count absent closed captures constructors].
    + exists (nef_closed t). now constructor.
    + destruct current as [same found]. destruct ind as [name i]; cbn in same,found. subst name.
-     exists (nef_recursive i args). econstructor; eassumption.
+     exists (nef_recursive i args). econstructor; try eassumption.
+     eapply All_impl; [exact absent|]. intros x h. exact (unbox h).
    + destruct (nested_expand_argument _ _ _ codomain) as [selected checked].
      exists (nef_product na sA sB A selected). now constructor.
    + destruct (nested_expand_argument _ _ _ rest) as [selected checked]. exists selected. now apply nfe_let.
    + destruct (nested_expand_argument _ _ _ rest) as [selected checked]. exists selected. eapply nfe_reduction; eassumption.
-   + exists (nef_active ind u args). now constructor.
+   + exists (nef_active ind u args). constructor; [exact active|].
+     eapply All_impl; [exact absent|]. intros x h. exact (unbox h).
    + pose (sources := map (nested_constructor_source ind.(inductive_mind) container body) body.(ind_ctors)).
      pose (marker := specialization_marker Σ.1 owner heads args sources).
      pose proof (specialization_marker_correct Σ.1 owner heads args sources) as fresh.
      change (specialization_marker_fresh Σ.1 owner heads args sources marker) in fresh.
      destruct fresh as [missing different index head_fresh args_fresh sources_fresh].
      pose proof (All_map_inv _ _ _ sources_fresh) as original_sources.
-     specialize (constructors marker missing different index head_fresh args_fresh original_sources).
+     assert (boxed_heads : All (fun h : nesting_head => Box (marker.(inductive_mind) <> h.1.(inductive_mind))) heads).
+     { eapply All_impl; [exact head_fresh|]. intros x h. exact (box h). }
+     specialize (constructors marker missing different index boxed_heads
+       ltac:(eapply All_impl; [exact args_fresh|intros x h; exact (box h)])
+       ltac:(eapply All_impl; [exact original_sources|intros x h; exact (box h)])).
      assert (expanded : ∑ children, All2 (fun cd child => ∑ abstracted,
        comparison_abstract_nested_constructor (cumulSpec0 typing) (Σ.1,container.(ind_universes)) ind marker
         (abstract_ind_instance container) nrec
@@ -117,11 +125,13 @@ Proof.
          destruct (fields cds rest) as [children tail]. exists (child::children). constructor; [|exact tail].
          exists abstracted. split; assumption. }
      destruct expanded as [children checked]. exists (nef_open ind u args marker children).
-     eapply nfe_open; try eassumption. constructor; assumption.
+     eapply nfe_open; try eassumption.
+     * eapply All_impl; [exact absent|]. intros x h. exact (unbox h).
+     * constructor; assumption.
  - destruct positive as [heads Γ marker u args absent |
      heads Γ marker u na sA sB A B domain codomain | heads Γ marker u na s b A B T rest |
      heads Γ marker u t reduct reduced rest].
-   + exists (nec_result args). now constructor.
+   + exists (nec_result args). constructor. eapply All_impl; [eassumption|]. intros x h. exact (unbox h).
    + destruct (nested_expand_argument _ _ _ domain) as [field field_ok].
      destruct (nested_expand_container _ _ _ _ _ codomain) as [rest rest_ok].
      exists (nec_field na sA sB field rest). now constructor.
@@ -134,7 +144,7 @@ Theorem nested_expand_constructor result Γ t :
  ∑ selected, nested_container_expansion [] Γ (mkInd owner result) (abstract_ind_instance md) t selected.
 Proof.
  induction 1.
- - exists (nec_result args). now constructor.
+ - exists (nec_result args). constructor. eapply All_impl; [eassumption|]. intros x h. exact (unbox h).
  - destruct (nested_expand_argument _ _ _ c) as [field field_ok].
    destruct IHX as [rest rest_ok]. exists (nec_field na sA sB field rest). now constructor.
  - destruct IHX as [rest rest_ok]. exists rest. now apply nce_let.

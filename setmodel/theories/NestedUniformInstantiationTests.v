@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Generic instances retain variable suffixes and specialize their dependent
     types. These are substitution regressions, not typing certificates. *)
 From MetaRocq.Utils Require Import utils.

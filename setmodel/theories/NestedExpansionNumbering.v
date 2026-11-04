@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Assign globally distinct copy numbers to finite expansion trees. Active
     marker references use lexical bindings: fresh markers need not be distinct
     in sibling openings. This pass preserves all terms and constructor trees;
@@ -267,7 +268,7 @@ Proof.
  - destruct checked as [heads Γ t absent |heads Γ i args body found count absent |
     heads Γ ind u args member absent |heads Γ na sA sB A B f absent checked |
     heads Γ na s b A B T f checked |heads Γ t reduct f reduced checked |
-    heads Γ ind u args container body nrec marker children declared single independent zero foreign parameters prefix count absent closed fresh children_ok];
+    heads Γ ind u args container body nrec marker children declared single independent zero foreign parameters prefix count absent closed captures fresh children_ok];
     intros bindings next cover.
    + reflexivity.
    + reflexivity.

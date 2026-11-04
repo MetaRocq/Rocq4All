@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Instantiate comparison abstraction at a declared universe instance. The
     comparison witnesses stay at the declaration's abstract universes until
     the existing typed universe-substitution theorem transports them. *)
@@ -22,12 +23,12 @@ Lemma nested_comparison_nonproof_instance Γ t :
  nested_comparison_nonproof (cumulSpec0 typing) Σ (subst_instance instance Γ)
    (subst_instance instance t).
 Proof.
- intros [A [s [[term_type type_sort] nonproof]]].
+ intros [A [s [[term_type type_sort] [nonproof]]]].
  exists (subst_instance instance A), (subst_instance instance s). split.
  - split.
    + exact (cumulSpec0_subst_instance_decl Σ Γ Conv t t A name decl instance wfΣ found term_type consistent).
    + exact (cumulSpec0_subst_instance_decl Σ Γ Conv A A (tSort s) name decl instance wfΣ found type_sort consistent).
- - destruct s; cbn in *; congruence.
+ - constructor. destruct s; cbn in *; congruence.
 Qed.
 Theorem nested_comparison_abstraction_instance owner marker u nrec :
  forall parameters Γ source output,

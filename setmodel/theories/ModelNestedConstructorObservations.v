@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Finite auxiliary constructor signatures derived from source observations.
     Result-index filtering and dependent telescopes are retained in each
     observation. Independence of these indices from a recursive candidate is

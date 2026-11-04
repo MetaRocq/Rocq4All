@@ -2,6 +2,7 @@
 
 theories/SetLogic.v
 theories/NestedFixedPoint.v
+theories/NestedFixedPointEncoding.v
 theories/NestedFixedPointTransport.v
 theories/NestedCapturedParameters.v
 theories/SetTheory.v
@@ -182,6 +183,7 @@ theories/ModelNestedInstantiationTests.v
 theories/ModelRelBlock.v
 theories/ModelNestedTelescopeSignature.v
 theories/ModelNestedTelescopeReconstruction.v
+theories/ModelNestedFamilyEncoding.v
 theories/ModelNestedTypedReconstruction.v
 theories/ModelNestedTelescopeSignatureTests.v
 theories/ModelNestedTelescopeReconstructionTests.v

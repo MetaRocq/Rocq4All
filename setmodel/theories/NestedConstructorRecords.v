@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Turn emitted product spines into constructor records. Captures are explicit
     constructor arguments and indices here; there are no shared block parameters.
     Stored product sorts are recomputed. Typing and interpretation preservation

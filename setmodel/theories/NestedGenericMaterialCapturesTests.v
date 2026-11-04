@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** A fixed phantom value must not become a recursive administrative index.
     These scope/expansion fixtures make no generated-typing claim. *)
 From MetaRocq.Utils Require Import utils.
@@ -74,8 +75,9 @@ Example ngm_material_is_nonrecursive :
 Proof. constructor. Qed.
 End Copy.
 
-(** The corresponding source nested block remains accepted by the public
-    checker: the extra capture is not an acceptance restriction. *)
+(** The corresponding source is retained as a public rejection regression:
+    the production capture policy forbids references to preceding recursive
+    values even when the nested parameter is phantom. *)
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateNestedKernelEnvironmentTests.
 Definition ngm_outer_constructor :=
@@ -312,7 +314,8 @@ Example ngp_public_contains_four_declarations : #|ngp_public_environment.(Ast.En
 Proof. vm_compute. reflexivity. Qed.
 
 (** Observation descriptors are computed from the compiler origin, not supplied
-    as semantic factorization premises. Other shapes remain accepted sources. *)
+    as semantic factorization premises. These source-shape fixtures do not
+    assert acceptance under the production capture policy. *)
 Example ngp_compiler_observation_is_projection :
  match generic_material_unary_view _ _ _ _ ngp_origin with
  | Some view => uov_type _ view = ngp_code (tRel 0)

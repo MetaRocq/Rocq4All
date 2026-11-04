@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Typed readback of generic constructor inspection. Only the original
     container source is typed; the symbolic copy is handled structurally. *)
 From MetaRocq.Utils Require Import utils.
@@ -21,6 +22,14 @@ Set Default Goal Selector "!".
 From MetaRocq.SafeChecker Require Import TemplateNestedGenericPositivitySoundness.
 From MetaRocq.SetModel Require Import NestedUniformInstantiation
  NestedUniformInstantiationTemplate NestedUniformInstantiationInvariants.
+Lemma generic_field_arguments_absent kn Γ args : forallb (closedn #|Γ|) args ->
+ forallb (nested_template_absent kn #|Γ|) (map trans args) -> All (no_block_occ kn Γ) args.
+Proof.
+ intros scoped absent. eapply All_impl.
+ - exact (nested_field_arguments_absent kn Γ args scoped absent).
+ - intros t proof. exact (unbox proof).
+Qed.
+
 Section GenericReadback.
 Context {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect}
  {Σ:global_env_ext} (wfΣ:wf Σ) (hInj:forall universes,∥ Property1(Σ.1,universes) ∥)

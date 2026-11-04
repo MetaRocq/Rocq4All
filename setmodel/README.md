@@ -87,6 +87,17 @@ interface to the existing mutual W-type construction; the module does not assume
 that every syntactic nested declaration supplies one.
 [`ModelNestedFamilies.v`](theories/ModelNestedFamilies.v) proves that the indexed
 predicate representation agrees with the existing `ModelRecursive.lfp_fam`.
+[`NestedFixedPointEncoding.v`](theories/NestedFixedPointEncoding.v) transports
+least fixed points through injective family encodings. It also constructs a
+canonical encoded operator and proves that its fixed point has no inhabitants
+outside the encoding; these abstract results use no axioms.
+[`ModelNestedFamilyEncoding.v`](theories/ModelNestedFamilyEncoding.v) applies
+this to the model's canonical family-number/argument-list codes, preserving
+constructor values and per-fibre universe bounds. The same codes are shared
+with telescope reconstruction. Identifying a separately constructed mutual
+signature still requires its complete constructor-operator equation, including
+indices outside the encoding; a local child-correspondence theorem alone is
+insufficient.
 
 [`ModelNestedRose.v`](theories/ModelNestedRose.v) proves the paper's rose-tree/list
 example concretely. For any label set `A ∈ 𝕍 n`, `rose_set_model` constructs tree
@@ -851,6 +862,12 @@ case. The native results test actual executions; they are not independent Rocq
 well-formedness certificates. Run the public API suite with
 `python3 tools/test-nested-positivity.py --environment-only`.
 
+The rebased capture policy rejects the phantom, beta-dependent, and projection
+fixtures that mention a preceding recursive value. Their source-shape and
+semantic-observation lemmas remain useful independently of public acceptance.
+The extracted `--model-environments` suite checks these rejections alongside
+the positive nesting and proof-irrelevance regressions.
+
 The repaired public checker preserves ordinary checking as a fast path. Nested
 acceptance additionally requires typed generic validation of the checked
 environment. Each opening leaves nonuniform parameters abstract and reuses the
@@ -1083,10 +1100,12 @@ required, particularly for reduction-mediated and higher-order nesting. The
 [author artifact](https://github.com/thomas-lamiaux/nested-eliminators/blob/main/formalization/Positivity_condition.v)
 makes `rc_notin` conditions explicit for nested parameter instantiations and
 retained binders. Its strengthening construction uses these conditions to remove
-recursive preceding arguments. Our production certificate does not carry these
-conditions; successful expansion alone does not establish them. The artifact is
-used as a reference, not imported as a trusted proof. No such condition has been
-added to the production criterion or the model's assumptions.
+recursive preceding arguments. The rebased production criterion now carries
+`nested_capture_free`, and its executable checker tracks recursive binders and
+checks this condition before opening a container. Selection and expansion retain
+that evidence. Connecting it to dependency-aware capture strengthening and the
+paper's complete conditions remains a proof obligation. The artifact is used
+as a reference; its proofs are not imported as trusted assumptions.
 `SupportedSpec.plain_decl`, `only_supported`, and the consistency theorem keep
 their current restrictions until that connection is proved.
 

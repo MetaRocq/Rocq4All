@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Complete generated records, including common parameters and captured
     index types. These regressions certify shape/positivity, not global typing. *)
 From MetaRocq.Utils Require Import utils.

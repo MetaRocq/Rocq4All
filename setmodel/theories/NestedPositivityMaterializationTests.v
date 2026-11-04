@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Partial uniform prefixes retain the remaining parameters as copy indices.
     The empty container isolates argument layout from constructor translation. *)
 From MetaRocq.Utils Require Import utils.
@@ -32,6 +33,7 @@ Proof.
  - cbn. lia.
  - reflexivity.
  - repeat constructor.
+ - reflexivity.
  - reflexivity.
  - intros. constructor.
 Defined.

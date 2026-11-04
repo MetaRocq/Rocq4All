@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Certificate-directed source selection for arbitrary accepted constructors.
     Reduction and let witnesses are retained in the selection relation. Nested
     leaves carry the original opening obligations; no fresh marker, capture
@@ -34,6 +35,7 @@ Record nested_opening_request := {
  nor_arity : #|nor_arguments| = ind_realargs nor_body;
  nor_suffix : All (no_block_occ owner nor_context) (skipn nor_uniform nor_arguments);
  nor_scoped : closedn #|nor_context| (tInd nor_ind nor_instance nor_arguments);
+ nor_captures : nested_capture_free Σ nor_context (tInd nor_ind nor_instance nor_arguments);
  nor_open : forall marker,
    lookup_env Σ marker.(inductive_mind) = None ->
    marker.(inductive_mind) <> owner -> marker.(inductive_ind) = 0 ->
@@ -85,10 +87,11 @@ Proof.
     [heads Γ t free | heads Γ args ind body count free current |
      heads Γ na sA sB A B free positive | heads Γ na s b A B T positive |
      heads Γ t reduct reduction positive | heads Γ ind u args member free |
-     heads Γ ind u args container body nrec declared single indices index foreign parameters bounded arity absent scoped opened]; subst heads.
+     heads Γ ind u args container body nrec declared single indices index foreign parameters bounded arity absent scoped captures opened]; subst heads.
    - exists (nsf_constant t). now constructor.
    - destruct current as [same found]. destruct ind as [name i]; cbn in same, found. subst name.
-     exists (nsf_recursive i args). econstructor; eassumption.
+     exists (nsf_recursive i args). econstructor; try eassumption.
+     eapply All_impl; [exact free|]. intros x h. exact (unbox h).
    - destruct (extract _ _ _ eq_refl positive) as [selected evidence].
      exists (nsf_product na sA sB A selected). now constructor.
    - destruct (extract _ _ _ eq_refl positive) as [selected evidence].
@@ -100,9 +103,12 @@ Proof.
        nor_arguments := args; nor_block := container; nor_body := body; nor_uniform := nrec;
        nor_declared := declared; nor_single := single; nor_indices := indices; nor_index := index;
        nor_foreign := foreign; nor_parameters := parameters; nor_bounded := bounded;
-       nor_arity := arity; nor_suffix := absent; nor_scoped := scoped; nor_open := _ |}).
+       nor_arity := arity; nor_suffix := _; nor_scoped := scoped; nor_captures := captures; nor_open := _ |}).
+     { eapply All_impl; [exact absent|]. intros x h. exact (unbox h). }
      { intros marker missing different zero arguments sources.
-       exact (opened marker missing different zero All_nil arguments sources). }
+       refine (opened marker missing different zero All_nil _ _).
+       - eapply All_impl; [exact arguments|]. intros x h. exact (box h).
+       - eapply All_impl; [exact sources|]. intros x h. exact (box h). }
      exists (nsf_nested request). exact (nfs_nested request).
  }
  exact (extract [] rootΓ root eq_refl).
@@ -113,13 +119,18 @@ Lemma nested_selected_argument_positive Γ t selected : nested_field_selection �
 Proof.
  induction 1.
  - now constructor.
- - eapply cpa_recursive; [eassumption|eassumption|split; [reflexivity|eassumption]].
+ - eapply cpa_recursive; [eassumption| |split; [reflexivity|eassumption]].
+   eapply All_impl; [eassumption|]. intros x h. exact (box h).
  - now apply cpa_product.
  - now apply cpa_let.
  - eapply cpa_reduction; eassumption.
  - destruct request. cbn in *. eapply cpa_nested; try eassumption.
+   + eapply All_impl; [eassumption|]. intros x h. exact (box h).
+   +
    intros marker missing different zero active arguments sources.
-   exact (nor_open0 marker missing different zero arguments sources).
+   refine (nor_open0 marker missing different zero _ _).
+     * eapply All_impl; [exact arguments|]. intros x h. exact (unbox h).
+     * eapply All_impl; [exact sources|]. intros x h. exact (unbox h).
 Qed.
 
 Inductive nested_selected_constructor :=
@@ -138,7 +149,7 @@ Theorem nested_select_positive_constructor result Γ t :
  ∑ selected, nested_constructor_selection result Γ t selected.
 Proof.
  induction 1.
- - exists (nsc_result args). now constructor.
+ - exists (nsc_result args). constructor. eapply All_impl; [eassumption|]. intros x h. exact (unbox h).
  - destruct (nested_select_positive_argument _ _ c) as [field hf].
    destruct IHX as [rest hr]. exists (nsc_argument na sA sB field rest). now constructor.
  - destruct IHX as [selected hs]. exists selected. now apply ncs_let.
@@ -148,7 +159,7 @@ Lemma nested_selected_constructor_positive result Γ t selected :
  comparison_positive_constructor (cumulSpec0 typing) Σ owner md result Γ t.
 Proof.
  induction 1.
- - now constructor.
+ - constructor. eapply All_impl; [eassumption|]. intros x h. exact (box h).
  - apply cpc_outer_product; [eapply nested_selected_argument_positive; eassumption|assumption].
  - now apply cpc_outer_let.
 Qed.

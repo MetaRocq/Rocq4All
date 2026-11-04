@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Emitted constructor conclusions use the assigned family and carry captures
     uniformly, in declaration order, through every constructor binder. *)
 From MetaRocq.Utils Require Import utils.

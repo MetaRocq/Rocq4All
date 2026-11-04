@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Exact constructor witnesses, including defined fields and result indices.
     The abstraction regression obtains source typing from a checked box. *)
 From Stdlib Require Import ssreflect Logic.StrictProp.

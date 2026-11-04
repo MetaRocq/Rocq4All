@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Instantiate the uniform parameter prefix while keeping the other parameters
     as variables. Positivity of this generic instance must be established before
     using it at a particular nonuniform suffix. The composition theorem below

@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Completed production validation yields comparison-based generic certificates
     at each declaration's original prefix. This is a positivity interface, not
     a proof that the emitted mutual declarations already have a set model. *)
@@ -59,7 +60,7 @@ Proof.
      destruct (trans_minductive_body kn md) as [rawmd|] eqn:block; [|discriminate].
      injection decl as <-. destruct head as [fresh udecl universe checked].
      pose (base:=mk_global_env univs prefix retro).
-     assert (wfbase:wf base) by exact (wu,tail).
+     assert (wfbase:wf base) by exact (box wu,tail).
      assert (staged:wf(arities_env (base,md.(ind_universes)) kn md)).
      { exact (wf_arities_env wu tail (fresh) (universe) (checked)). }
      assert (missing:lookup_env base kn=None).
@@ -84,14 +85,14 @@ Proof.
  cbn [PE.universes PE.declarations PE.retroknowledge] in translated.
  destruct (trans_global_decls ds) as [raws|] eqn:decls; [|discriminate].
  injection translated as <-.
- exact (typed_generic_declarations_sound kernel univs retro wu ds wd raws decls registered accepted).
+ exact (typed_generic_declarations_sound kernel univs retro (unbox wu) ds wd raws decls registered accepted).
 Qed.
 (** The direct fast path retains its existing contract. Every accepted nested
     fallback has the stronger generic certificate in its original prefixes. *)
 Theorem nested_kernel_environment_typed_policy {cf:checker_flags} {gc:GuardChecker}
  {gcc:GuardCheckerCorrect} guard (resources:direct_inductive_resources guard)
  (kernel:direct_kernel_assumptions) raw checked
- (execution:nested_kernel_environment use_sprop guard raw ↦ Some checked) :
+ (execution:nested_kernel_environment_checked use_sprop guard raw ↦ Some checked) :
  (direct_kernel_environment use_sprop guard raw ↦ Some checked) \/
  ∥ ∑ Σ, wf Σ * (trans_global_env Σ=Some checked) *
      typed_generic_declarations Σ.(universes) Σ.(retroknowledge) Σ.(declarations) ∥.

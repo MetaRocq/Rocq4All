@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Declaration assembly from explicit specialization views. Shared parameters
     are retained as parameters; captures precede the old indices. Telescopes
     contain assumptions (source lets must be expanded before making a view).

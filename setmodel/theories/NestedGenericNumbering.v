@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Generic expansion uses the existing executable copy-numbering pass, with
     the same erasure, density, uniqueness, and reference-lookup guarantees. *)
 From MetaRocq.Utils Require Import utils.

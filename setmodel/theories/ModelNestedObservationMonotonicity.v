@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Relate monotonicity of a source constructor's dependent telescope and
     result-index guard to monotonicity of its material observation. *)
 From Stdlib Require Import ssreflect Lia.
@@ -49,7 +50,8 @@ Proof.
  induction n as [n IH] using (well_founded_induction_type Wf_nat.lt_wf).
  intros Γ Δ s t hn hpl h.
  destruct Δ as [|d Δ'] using rev_ind; [|].
- - apply (pt_nil _ _ _ Σ Γ t). intros ind u args ->. now inversion h.
+ - apply (pt_nil _ _ _ Σ Γ t). intros ind u args ->. inversion h; subst.
+   eapply All_impl; [eassumption|]. intros arg absent. exact (box absent).
  - rw List.rev_app_distr. cbn [List.rev app].
    rw it_mkProd_or_LetIn_app in h. cbn in h. unfold mkProd_or_LetIn in h.
    rw length_app in hn. cbn in hn.

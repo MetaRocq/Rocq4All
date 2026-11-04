@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Semantic correspondence for translated generic copy constructors. The source
     side interprets symbolic arities as explicit aliases of target families. *)
 From MetaRocq.Utils Require Import utils.

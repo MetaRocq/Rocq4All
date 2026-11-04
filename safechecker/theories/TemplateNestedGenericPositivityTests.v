@@ -51,7 +51,7 @@ Proof. generic_exec. Qed.
 
 Example generic_safe_nonuniform_certificate :
  squash (nested_generic_argument ng_positive_quoted.1.(Ast.Env.declarations)
-   (nested_test_kn "rose") [] [0] [] 0
+   (nested_test_kn "rose") [] [0] [] [] 0
    (Ast.mkApps (Ast.tInd ng_positive_ind []) [nt_self;ng_unit])).
 Proof.
  apply template_nested_generic_argument_certified.

@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Typed readback of generic constructor inspection. Only the original
     container source is typed; the symbolic copy is handled structurally. *)
 From MetaRocq.Utils Require Import utils.

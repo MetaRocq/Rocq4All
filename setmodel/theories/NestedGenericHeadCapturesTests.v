@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** A copied box field is closed relative to the original owner but contains an
     ancestor's symbolic arity. Translation exposes that ancestor's captures.
     These are syntax/expansion fixtures, not generated-declaration typing claims. *)

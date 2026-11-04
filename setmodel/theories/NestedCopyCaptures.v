@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Recover the checked source and scoped local context of every numbered copy,
     then prune its captures using the actual opening arguments. This preserves
     instantiated constructor syntax; typing strengthening and removal of
@@ -63,7 +64,7 @@ Proof.
  - destruct expanded as [heads Γ t absent |heads Γ i args body found count absent |
     heads Γ ind u args member absent |heads Γ na sA sB A B f absent expanded |
     heads Γ na s b A B T f expanded |heads Γ t reduct f reduced expanded |
-    heads Γ ind u args container body nrec marker children declared single independent zero foreign parameters prefix count absent closed fresh children_ok];
+    heads Γ ind u args container body nrec marker children declared single independent zero foreign parameters prefix count absent closed captures fresh children_ok];
     intros assumptions context_scope term_scope bindings next numbered numbering.
    + inversion numbering; subst. constructor.
    + inversion numbering; subst. constructor.

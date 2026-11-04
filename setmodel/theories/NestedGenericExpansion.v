@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Finite expansion of generic certificates. The same tree representation is
     used for copy numbering, but child constructors retain residual parameter
     telescopes and their evidence uses the generic opening rule. *)

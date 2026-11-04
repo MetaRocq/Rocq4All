@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Emit constructor candidates from numbered expansions. Explicit openings use
     their own capture mask and retain the nonuniform parameter suffix. Residual
     symbolic heads use lexical bindings, including in closed fields. This is a

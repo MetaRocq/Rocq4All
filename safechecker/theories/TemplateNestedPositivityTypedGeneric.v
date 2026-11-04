@@ -20,10 +20,10 @@ Definition nested_typed_generic_body declarations environment kn instance aritie
  orec nested_template_request nested_template_response (nested_template_response request) :=
  match request as q return orec nested_template_request nested_template_response
    (nested_template_response q) with
- | nt_argument heads depth t => nested_exhaustive_argument_body_with declarations kn instance arities
-     (nested_generic_constructor_search (nested_typed_constructor_search declarations environment)) heads depth t
- | nt_constructor heads depth head u reduce t =>
-     nested_template_constructor_body declarations kn heads depth head u reduce t
+ | nt_argument heads bound rec depth t => nested_exhaustive_argument_body_with declarations kn instance arities
+     (nested_generic_constructor_search (nested_typed_constructor_search declarations environment)) heads bound rec depth t
+ | nt_constructor heads bound rec depth head u reduce t =>
+     nested_template_constructor_body declarations kn heads bound rec depth head u reduce t
  | nt_fresh candidate heads args sources =>
      nested_template_fresh_body declarations kn candidate heads args sources
  | nt_abstract _ _ _ _ _ _ => o_ret None
@@ -38,7 +38,7 @@ Fixpoint nested_typed_generic_constructors declarations environment kn md aritie
  | [] => p_ret true
  | cd :: rest => p_bind
      (template_nested_typed_generic declarations environment kn (nested_template_instance md) arities
-       (nt_constructor [] 0 (mkInd kn i) (nested_template_instance md) false
+       (nt_constructor [] None [] 0 (mkInd kn i) (nested_template_instance md) false
          (name_inductive_block kn #|md.(Ast.Env.ind_bodies)| 0 (nested_template_instance md) cd.(Ast.Env.cstr_type))))
      (fun accepted => if accepted then
        nested_typed_generic_constructors declarations environment kn md arities i rest else p_ret false)

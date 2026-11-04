@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Completed generic validation of already checked constructor types supplies
     the specialization compiler's generic certificate. Neither this pass nor
     candidate emission proves generated declaration typing or a set model. The
@@ -33,7 +34,7 @@ Lemma generic_checked_constructor_sound i body indices cd sorts
  (checked : on_constructor (lift_typing typing) Σ kn md i body indices cd sorts)
  (accepted : template_nested_generic declarations kn (abstract_ind_instance md)
    (map ind_realargs md.(ind_bodies))
-   (nt_constructor [] 0 (mkInd kn i) (abstract_ind_instance md) false (trans cd.(cstr_type))) ↦ true) :
+   (nt_constructor [] None [] 0 (mkInd kn i) (abstract_ind_instance md) false (trans cd.(cstr_type))) ↦ true) :
  ∥ generic_positive_constructor Σ kn md i [] cd.(cstr_type) ∥.
 Proof.
  destruct (on_ctype checked) as [_ [s [typed relevance]]].
@@ -100,7 +101,7 @@ Theorem generic_validate_and_compile {cf : checker_flags} {gc : GuardChecker}
 Proof.
  assert (staged : wf (arities_env (base,md.(ind_universes)) owner md)).
  { destruct base as [univs decls retro]. destruct wfbase as [wu wd].
-   exact (wf_arities_env wu wd fresh universes checked). }
+   exact (wf_arities_env (unbox wu) wd fresh universes checked). }
  assert (missing : lookup_env base owner = None).
  { now apply fresh_global_iff_lookup_global_None. }
  assert (heads : forall universes, ∥ DeclarativeNeutralInjectivity (base,universes) ∥).

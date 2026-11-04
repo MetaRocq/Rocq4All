@@ -84,9 +84,9 @@ Separate Extraction native_constructor_body native_constructor_requests.
     harness_source = ("let () = NestedKernelEnvironmentSmoke.run ()\n" if args.environment_only
                       else (root / "safechecker/tests" / harness).read_text())
     if args.model_environments:
-        harness_source += "let () = NestedKernelEnvironmentSmoke.check \"phantom fixed recursive value\" true (TemplateNestedKernelEnvironmentTests.nested_env_run NestedGenericMaterialCapturesTests.ngm_public_environment)\n"
-        harness_source += "let () = NestedKernelEnvironmentSmoke.check \"beta-dependent recursive value\" true (TemplateNestedKernelEnvironmentTests.nested_env_run NestedGenericMaterialCapturesTests.ngm_beta_public_environment)\n"
-        harness_source += "let () = NestedKernelEnvironmentSmoke.check \"neutral projection capture\" true (TemplateNestedKernelEnvironmentTests.nested_env_run NestedGenericMaterialCapturesTests.ngp_public_environment)\n"
+        harness_source += "let () = NestedKernelEnvironmentSmoke.check \"recursive phantom capture rejected\" false (TemplateNestedKernelEnvironmentTests.nested_env_run NestedGenericMaterialCapturesTests.ngm_public_environment)\n"
+        harness_source += "let () = NestedKernelEnvironmentSmoke.check \"recursive beta-dependent capture rejected\" false (TemplateNestedKernelEnvironmentTests.nested_env_run NestedGenericMaterialCapturesTests.ngm_beta_public_environment)\n"
+        harness_source += "let () = NestedKernelEnvironmentSmoke.check \"recursive projection capture rejected\" false (TemplateNestedKernelEnvironmentTests.nested_env_run NestedGenericMaterialCapturesTests.ngp_public_environment)\n"
     (work / "NestedPositivitySmoke.ml").write_text(harness_source)
     sources = sorted(p.name for p in work.iterdir() if p.suffix in (".ml", ".mli"))
     ordered = subprocess.check_output([*prefix, "ocamldep", "-sort", *sources], cwd=work, env=env, text=True, timeout=60).split()

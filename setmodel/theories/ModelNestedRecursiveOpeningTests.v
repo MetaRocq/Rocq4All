@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** An old parameter-alias container is opened at a newly interpreted recursive
     family.  The recursive family is not assumed to be a completed inductive. *)
 From Stdlib Require Import ssreflect ssrbool.
@@ -24,7 +25,9 @@ Proof.
  change (abstract_nested_constructor nro_env (mkInd nm_target 0) ngh_self [] 0 [] (smash_context [] ncp_params) ncp_source ncp_residual).
  rw ncp_source_erases_alias. eapply anc_product.
  - apply anc_closed; reflexivity.
- - apply anc_recursive; [constructor|constructor; [reflexivity|constructor]].
+ - eapply anc_recursive.
+   + cbn. constructor.
+   + constructor; [exact (box eq_refl)|constructor].
 Qed.
 Lemma nro_arguments {cf : checker_flags} {gc : GuardChecker} :
  ctx_inst (typing nro_env) [] [nro_actual] (List.rev (subst_instance [] ncp_params)).

@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Interpret projection observations through parameter substitutions, including
     definitions in the original source parameter telescope. *)
 From Stdlib Require Import ssreflect Lia.

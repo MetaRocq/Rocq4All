@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Parameter aliases are checked in the source environment, expanded before
     abstraction, and absent from supplied arguments and constructor values. *)
 From Stdlib Require Import ssreflect ssrbool.

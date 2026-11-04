@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Opening in a recursive arities interpretation.  The existing container is
     realized by the modeled prefix; the new recursive family need not itself
     already satisfy an environment-model equation. *)
@@ -85,7 +86,7 @@ Lemma nested_recursive_stage_model :
  wf staged × env_model staged.
 Proof.
  intros universes_valid checked. split.
- - exact (wf_arities_env wfbase.1 wfbase.2 fresh_new universes_valid checked).
+ - exact (wf_arities_env (unbox wfbase.1) wfbase.2 fresh_new universes_valid checked).
  - apply (env_model_cons univs retro new_name (InductiveDecl (arities_decl new_block)) rest
      base wfbase eq_refl fresh_new modeled).
    split; [left; apply variant_arities|].

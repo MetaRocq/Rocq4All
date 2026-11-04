@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Scope/expansion regressions: an opening inside a function field inherits
     its parent's computed captures, shifted past the function argument. *)
 From MetaRocq.Utils Require Import utils.

@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Total constructor-candidate emission from scoped generic-positive blocks.
     Preserve expansion and capture provenance, and actual computation equations.
     This record deliberately does not assert generated positivity or typing. *)

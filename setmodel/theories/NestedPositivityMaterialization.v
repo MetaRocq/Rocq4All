@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Connect certificate-directed selection to the existing mutual compiler.
     Freshness, preservation of original arities, and validated copy/capture
     assignments are explicit construction obligations. In particular, this

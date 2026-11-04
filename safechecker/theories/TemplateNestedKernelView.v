@@ -101,4 +101,9 @@ Theorem run_template_nested_kernel_environment_view {tgc : TemplateGuardChecker}
     sprop raw checked :
   run_template_nested_kernel_environment sprop raw ↦ Some checked ->
   checked = kernel_env_view raw /\ kernel_env_ok raw.
-Proof. apply nested_kernel_environment_inv. Qed.
+Proof.
+ intro accepted. apply nested_kernel_environment_acceptance in accepted.
+ destruct accepted as [ordinary|[nested generic]].
+ - now apply kernel_environment_inv in ordinary.
+ - now apply nested_kernel_environment_inv in nested.
+Qed.

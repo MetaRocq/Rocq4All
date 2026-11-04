@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Interpretation of a complete, typed original abstraction source. The
     symbolic target is interpreted by a fresh-marker alias, not assumed typed. *)
 From Stdlib Require Import ssreflect ssrbool Logic.StrictProp.
@@ -32,7 +33,7 @@ Qed.
 Fixpoint nested_abstraction_interpretation parameters Γ source target
  (abstraction : abstract_nested_constructor Σ owner marker u nrec parameters Γ source target)
  {struct abstraction} : forall T, typing Σ Γ source T ->
- Box (forall v E, satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Γ ->
+ StrictProp.Box (forall v E, satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Γ ->
  interp g v E source ≡ interp (nested_marker_env g marker owner u parameters E) v E target).
 Proof.
  destruct abstraction as [parameters Γ t absent|parameters Γ args uniform absent|

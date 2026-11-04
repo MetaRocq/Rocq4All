@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** A fresh symbolic recursive head denotes the original family with its
     fixed prefix restored. This proves the recursive abstraction case; it
     does not posit interpretation preservation of a whole abstraction tree. *)

@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Opening in a recursive arities interpretation.  The existing container is
     realized by the modeled prefix; the new recursive family need not itself
     already satisfy an environment-model equation. *)

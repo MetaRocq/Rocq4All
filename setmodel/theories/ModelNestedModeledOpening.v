@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Declaration metadata supplies the scope and original-source typing needed
     by semantic generic opening. No target typing is assumed. *)
 From Stdlib Require Import ssreflect ssrbool Lia.

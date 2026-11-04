@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Generated copies bind captures and residual parameters as constructor
     arguments. Their standard tuple encoding therefore differs from the source
     container's encoding. This module erases that administrative prefix while

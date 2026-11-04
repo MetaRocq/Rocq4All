@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Supplying the residual telescope of a generic opening recovers the fully
     instantiated constructor observation. Residual satisfaction is retained. *)
 From Stdlib Require Import ssreflect ssrbool.

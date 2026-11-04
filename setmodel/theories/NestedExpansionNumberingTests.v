@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Regressions for lexical copy numbering. In particular, siblings may use
     identical fresh markers, while an inner opening may refer to its ancestor. *)
 From MetaRocq.Utils Require Import utils.

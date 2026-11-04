@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Semantic readback of the production comparison abstraction. Uniform
     parameters use typed conversion soundness, including proof irrelevance;
     no proof reduction is used. Only original sources need typing. *)
@@ -37,7 +38,7 @@ Qed.
 Fixpoint nested_comparison_abstraction_interpretation parameters Γ source target
  (abstraction : comparison_abstract_nested_constructor (cumulSpec0 typing) Σ owner marker u nrec parameters Γ source target)
  {struct abstraction} : forall T, typing Σ Γ source T ->
- Box (forall v E, satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Γ ->
+ StrictProp.Box (forall v E, satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Γ ->
  interp g v E source ≡ interp (nested_marker_env g marker owner u parameters E) v E target).
 Proof.
  destruct abstraction as [parameters Γ t absent|parameters Γ args nonproof uniform absent|
@@ -131,7 +132,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
 Fixpoint nested_comparison_constructor_observation parameters Γ source target
  (abstraction : comparison_abstract_nested_constructor (cumulSpec0 typing) Σ owner marker u nrec parameters Γ source target)
  {struct abstraction} : forall T, typing Σ Γ source T -> nested_constructor_telescope owner source ->
- Box (forall v E values result, satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Γ ->
+ StrictProp.Box (forall v E values result, satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Γ ->
  nested_constructor_observation g v E source values (map (interp g v E) parameters ++ result) ↔
  nested_constructor_observation (nested_marker_env g marker owner u parameters E) v E target values result).
 Proof.

@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Relate the executable generic-opening adapter to PCUIC prefix substitution.
     This is a syntax correspondence, not the still-required typing or positivity
     correspondence for the generic worker. *)

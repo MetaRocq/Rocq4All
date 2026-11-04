@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Full declaration checking for assembled specialization views. The inputs
     are local typing, index, universe and relevance certificates. In particular
     no [on_constructor] or [on_inductive] certificate for the output is assumed.
@@ -51,7 +52,7 @@ Theorem nested_constructor_fields_typed Σ target u originals result s Γ view :
 Proof.
  induction 1; cbn; [exact tt|].
  apply nested_sorts_local_ctx_app; [|exact IHX].
- cbn. split; [exact tt|]. split; [assumption|reflexivity].
+ cbn. split; [exact tt|]. split; [assumption|exact (box eq_refl)].
 Qed.
 
 Theorem nested_declaration_constructor_checked Σ source target md originals params result view ctor :
@@ -83,7 +84,7 @@ Proof.
    split.
    + rw nested_binders_sort_correct (nested_constructor_sort_correct target (abstract_ind_instance md) originals).
      exact (nested_declaration_constructor_typed _ _ _ _ _ _ _ _ params_typed fields_typed).
-   + split; [exact I|]. now rw nested_binders_sort_relevance nested_constructor_sort_relevance.
+   + apply box. split; [exact I|]. now rw nested_binders_sort_relevance nested_constructor_sort_relevance.
  - rw parameters. exact (nested_constructor_fields_typed _ _ _ _ _ _ _ _ fields_typed).
  - cbn [cstr_args cstr_indices]. rw parameters List.length_rev. exact indices.
  - now apply (nested_declaration_constructor_production source).
@@ -126,14 +127,14 @@ Proof.
  - rw parameters. apply nested_declaration_body_arity.
  - rw parameters. apply nested_declaration_body_sort.
  - split; [exact tt|]. exists (ind_type_sort (nested_declaration_body target (abstract_ind_instance md) originals params result view)).
-   split; [exact arity|]. split; [exact I|].
+   split; [exact arity|]. apply box. split; [exact I|].
    cbn [ind_type_sort]. rw !nested_binders_sort_relevance. apply relevance_super.
  - unfold on_constructors. cbn [nested_declaration_body ind_ctors ind_indices].
    clear sorts. induction constructors as [|ctor ctors [cv cu ct ci] rest IH]; cbn [map].
    + constructor.
    + constructor; [|exact IH].
      eapply nested_declaration_constructor_checked; eassumption.
- - exact I.
+ - exact tt.
  - exact sorts.
  - exact relevance.
 Qed.
@@ -166,6 +167,7 @@ Proof.
    rewrite <- (app_nil_r (nested_binders_context params)).
    exact (nested_binders_context_typed _ _ _ typed).
  - apply nested_declaration_block_parameters.
+ - reflexivity.
 Qed.
 
 (** Installing a checked specialization preserves global well-formedness. *)

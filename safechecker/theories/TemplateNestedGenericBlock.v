@@ -14,7 +14,7 @@ Fixpoint template_nested_generic_constructors declarations kn instance arities i
  | [] => p_ret true
  | source :: rest =>
    p_bind (template_nested_generic declarations kn instance arities
-     (nt_constructor [] 0 (mkInd kn i) instance false source))
+     (nt_constructor [] None [] 0 (mkInd kn i) instance false source))
      (fun accepted => if accepted then
        template_nested_generic_constructors declarations kn instance arities i rest
        else p_ret false)

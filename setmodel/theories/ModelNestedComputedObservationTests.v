@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** The compiler-origin descriptor computes the projection observation, including
     its actual parameter substitution. No captured-value equality, generated
     typing, model bound or factorization hypothesis is supplied. *)

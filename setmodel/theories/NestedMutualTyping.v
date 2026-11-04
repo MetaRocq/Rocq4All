@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Typing of assembled specialization declarations. Local field judgments
     are explicit; there is no assumption that a generated declaration is
     already well typed. The source-parameter theorem removes a typed parameter

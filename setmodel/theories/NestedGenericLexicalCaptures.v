@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Compute ancestor bindings along the expansion tree. An opening is planned
     before its children, and its self binding is popped before the next sibling.
     Products lift the inherited prefixes; no external binding policy is used. *)

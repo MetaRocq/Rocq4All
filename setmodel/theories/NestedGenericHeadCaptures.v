@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Capture plans for translated generic constructors. External heads contribute
     their prefixes to pruning roots. The current copy's prefix is built from the
     selected mask afterwards, so self references do not force unused captures. *)

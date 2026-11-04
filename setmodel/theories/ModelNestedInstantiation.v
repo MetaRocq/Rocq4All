@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Universe and actual-argument instantiation of typed source abstraction.
     Only the original declaration supplies typing; the fresh symbolic head is
     interpreted by an alias. Actual arguments must not mention that head. *)

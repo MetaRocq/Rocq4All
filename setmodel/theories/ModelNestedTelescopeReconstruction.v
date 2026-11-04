@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Reverse telescope decomposition. Product annotations are semantically
     significant: reconstruction retains their universe and proposition checks. *)
 From Stdlib Require Import ssreflect ssrbool.
@@ -7,7 +8,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint ModelNestedTelescopeSignature
- NestedGenericPositivity SupportedSpec.
+ NestedGenericPositivity SupportedSpec ModelNestedFamilies.
 Module ModelNestedTelescopeReconstruction (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedTelescopeSignature.ModelNestedTelescopeSignature Z C.
 Import L.
@@ -166,20 +167,9 @@ Qed.
 End Reconstruction.
 (** Encode both the family number and the length of its argument list, so
     equality of administrative indices recovers the source child exactly. *)
-Definition telescope_child_index j (args : list ZFSet) :=
-  ⟨tag j; ⟨tag #|args|; enc args⟩⟩.
-
-Lemma telescope_child_index_inj j k args args' :
- telescope_child_index j args ≡ telescope_child_index k args' ->
- j ≡ k ∧ args ≡ args'.
-Proof.
- intro same. unfold telescope_child_index in same.
- destruct (pair_inj _ _ _ _ same) as [heads tail].
- destruct (pair_inj _ _ _ _ tail) as [sizes data].
- split; [exact (tag_inj _ _ heads)|].
- refine (trans (sym (dec_enc args)) _).
- exact (trans (fequal2 dec (tag_inj _ _ sizes) data) (dec_enc args')).
-Qed.
+Module FamilyCodes := ModelNestedFamilies.ModelNestedFamilies Z.
+Definition telescope_child_index := FamilyCodes.nested_family_index_code.
+Definition telescope_child_index_inj := FamilyCodes.nested_family_index_code_inj.
 
 (** Bounded candidates are extensionally unchanged by the bounding used in
     recursive interpretations. *)

@@ -5,6 +5,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelRecursive NestedFi
 From MetaRocq.Utils Require Import utils.
 Module ModelNestedFamilies (Import Z : IZFU).
 Module Import M := ModelRecursive.ModelRecursive Z.
+Import M.L.
 Set Default Goal Selector "!".
 Definition nested_family_index : Set := nat * list ZFSet * ZFSet.
 Definition nested_pack_family (R : fam) : nested_pred nested_family_index :=
@@ -30,4 +31,19 @@ Proof.
  intros P Q incl [[j args] x]. apply mono.
  intros k vs y hy. exact (incl (k,vs,y) hy).
 Qed.
+Definition nested_family_index_code j (args : list ZFSet) :=
+  ⟨tag j; ⟨tag #|args|; enc args⟩⟩.
+
+Lemma nested_family_index_code_inj j k args args' :
+ nested_family_index_code j args ≡ nested_family_index_code k args' ->
+ j ≡ k ∧ args ≡ args'.
+Proof.
+ intro same. unfold nested_family_index_code in same.
+ destruct (pair_inj _ _ _ _ same) as [heads tail].
+ destruct (pair_inj _ _ _ _ tail) as [sizes data].
+ split; [exact (tag_inj _ _ heads)|].
+ refine (trans (sym (dec_enc args)) _).
+ exact (trans (fequal2 dec (tag_inj _ _ sizes) data) (dec_enc args')).
+Qed.
+
 End ModelNestedFamilies.

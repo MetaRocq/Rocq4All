@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** A source parameter alias is observed through its computed substitution. *)
 From Stdlib Require Import ssreflect Lia.
 From MetaRocq.Utils Require Import utils.

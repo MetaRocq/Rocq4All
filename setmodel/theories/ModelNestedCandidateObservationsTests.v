@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** A source copy with an ancestor argument independent of the new block. *)
 From Stdlib Require Import ssreflect Lia.
 From MetaRocq.Utils Require Import utils.

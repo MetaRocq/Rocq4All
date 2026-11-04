@@ -10,12 +10,17 @@ the detailed inventory and limitations of the existing results.
 ## Checkpoint
 
 - Branch: `nested-inductive-set-model`.
-- Last proof commit: `4303834b9`, typed generic checking and semantic opening.
-- Public checker repair: `1ec251b50`, Rocq-style handling of nonuniform
-  parameters. It instantiates uniform parameters and inspects nonuniform
-  parameters abstractly, retaining typed abstraction and SProp proof opacity.
-- The working tree was clean before this documentation handoff. No proof work
-  was added after `4303834b9`.
+- Rebased onto `fully-annotated-syntax` at `ead08ea79` on 2026-11-04,
+  preserving all remote model work through `db42904ce` (rebased tip `23fe49eb4`).
+- The base now includes `nested_capture_free`/recursive-binder tracking, boxed
+  logical side conditions, and criterion-parametric environment checking.
+  The ordinary fast path and typed generic nonuniform validation remain in the
+  public `nested_kernel_environment_checked` wrapper.
+- New continuation: injective least-fixed-point encoding, canonical indexed
+  operators, and connection to the existing family representation; see
+  `NestedFixedPointEncoding.v` and `ModelNestedFamilyEncoding.v`.
+- General model construction remains unfinished; the original `4303834b9`
+  checkpoint and its proof inventory below are historical reference points.
 
 The source reference is Lamiaux, Forster, Sozeau, and Tabareau,
 [*Nested Inductive Types: Justified and Usable Nested Inductive Types in Lean
@@ -60,7 +65,9 @@ it as a reference; importing its code does not supply a checked proof here.
    retained capture can be represented without circular index typing. Either
    establish the implication from the accepted criterion or produce an
    accepted counterexample and identify the precise additional restriction
-   needed. Do not assume the paper's `rc_notin` premises follow automatically.
+   needed. The rebased criterion now supplies `nested_capture_free`; derive the
+   required strengthening invariant from it rather than assuming equivalence
+   with all of the paper's `rc_notin` premises.
 
 3. **Construct the semantic mutual signature.** Use finite certificate
    expansion to allocate original and specialized families, nonrecursive
@@ -506,3 +513,16 @@ both child correspondence directions automatically. Bounding the candidate
 preserves its interpretation. This specializes the equation to that encoding;
 constructing the full nested signature, deriving its positivity and bounds,
 and connecting its source semantics remain to be established.
+
+### Rebase verification (2026-11-04)
+
+The full setmodel build and focused builds of all changed SafeChecker modules,
+including export/view integration, pass on `ead08ea79`. The extracted
+`--model-environments` suite passes 14 cases. Its three recursive-value capture
+fixtures now expect rejection, as required by the base's capture condition.
+The new encoding has 19 independent assumption audits: abstract transport is
+axiom-free and model transport uses only existing IZFU fields, without ChoiceOp. Fifteen public-policy and ordinary-refinement audits also
+passed without additions to the existing checker assumptions.
+A broad SafeChecker build was stopped during expensive native quotation/typing
+regressions; do not describe that complete suite as passed. No UntypedSafeChecker
+build was run.

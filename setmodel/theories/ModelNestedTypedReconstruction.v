@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Readiness of recursive function reconstruction from source typing.
     Recursive conclusions must name informative inductives. Propositional
     product annotations are handled semantically, without reducing proofs. *)

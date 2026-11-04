@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Syntactic output of container specialization (Lamiaux et al., Section 3.1).
     Views record which parameters disappear and which nonrecursive captures
     become indices. They are explicit input, not an inference algorithm or a
@@ -78,9 +79,9 @@ Proof.
  induction 1; cbn.
  - apply pos_arg_closed. eapply nested_retained_target; eassumption.
  - eapply pos_arg_concl; [eassumption| |split; [reflexivity|eassumption]].
-   eapply All_impl; [eassumption|]. intros t ht. exact (nested_retained_target source target Γ t ht).
+   eapply All_impl; [eassumption|]. intros t ht. exact (box (nested_retained_target source target Γ t ht)).
  - eapply pos_arg_concl; [eassumption| |split; [reflexivity|eassumption]].
-   eapply All_impl; [eassumption|]. intros t ht. exact (nested_retained_target source target Γ t ht).
+   eapply All_impl; [eassumption|]. intros t ht. exact (box (nested_retained_target source target Γ t ht)).
  - apply pos_arg_ass; [eapply nested_retained_target; eassumption|assumption].
 Qed.
 Lemma nested_field_target_plain Γ view : nested_field_valid Γ view ->
@@ -121,7 +122,7 @@ Theorem nested_constructor_target_positive source target md originals Σ Γ resu
    (nested_constructor_target target (abstract_ind_instance md) originals result view).
 Proof.
  induction 1; cbn.
- - apply pos_concl. eapply All_impl; [eassumption|]. intros t ht. exact (nested_retained_target source target Γ t ht).
+ - apply pos_concl. eapply All_impl; [eassumption|]. intros t ht. exact (box (nested_retained_target source target Γ t ht)).
  - apply pos_ass; [eapply nested_field_target_positive; eassumption|assumption].
 Qed.
 Corollary nested_constructor_target_production {cf : checker_flags} {gc : GuardChecker} source target md originals Σ Γ result view :

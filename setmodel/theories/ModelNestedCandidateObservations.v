@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Candidate-independent observations for source arguments that do not
     mention the block being defined.  Recursive occurrences are handled by
     the separate monotonicity construction. *)

@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Syntactic specialization regressions. The arity layouts are used to check
     generated fields/constructors, not claimed to be well-formed environments.
     The All example retains a capture through multiple constructor binders. *)

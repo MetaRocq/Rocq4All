@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** A source parameter instantiated by the growing tree family is handled by
     the substituted-telescope monotonicity theorem. *)
 From MetaRocq.Utils Require Import utils.

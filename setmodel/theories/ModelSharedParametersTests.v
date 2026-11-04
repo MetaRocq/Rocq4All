@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** A computed compiler output enters the model after shared-parameter
     restoration. No checking certificate for an arbitrary candidate is assumed. *)
 From MetaRocq.Utils Require Import utils.
@@ -20,7 +21,7 @@ Proof.
  pose proof (nsp_pipeline_checked (mk_global_env univs rest retro,Monomorphic_ctx) wellformed) as checked.
  rewrite compiled in checked.
  rewrite nsp_pipeline_restores_declaration in compiled. inversion compiled; subst generated.
- pose proof (on_global_env_ext_empty_ext (lift_typing typing) _ wellformed).2 as universe_valid.
+ pose proof (unbox (on_global_env_ext_empty_ext (lift_typing typing) _ wellformed).2) as universe_valid.
  assert (supported : supported_decl nm_target nmd_parameter_block).
  { apply supported_declb_spec. reflexivity. }
  assert (plain : plain_decl nm_target nmd_parameter_block).

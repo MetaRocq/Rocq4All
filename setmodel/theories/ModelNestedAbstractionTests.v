@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** The original box source typing is extracted from its checked declaration;
     the symbolic box need not be a declaration in that environment. *)
 From Stdlib Require Import ssreflect ssrbool.

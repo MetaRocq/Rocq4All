@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** PCUIC structural certificates for generic opening. A fresh marker is
     selected explicitly. These certificates do not assert source-to-target
     typing preservation or provide a set model by themselves. *)
@@ -105,7 +106,8 @@ Context (abstracts : global_env_ext -> inductive -> inductive -> mutual_inductiv
     Proof.
       induction 1; intro heads.
       - now apply gpa_closed.
-      - eapply gpa_recursive; eassumption.
+      - eapply gpa_recursive; try eassumption.
+        eapply All_impl; [eassumption|]. intros t ht. exact (unbox ht).
       - now apply gpa_let.
       - eapply gpa_product; [eassumption|apply IHX].
       - eapply gpa_reduction; [eassumption|apply IHX].
@@ -115,7 +117,8 @@ Context (abstracts : global_env_ext -> inductive -> inductive -> mutual_inductiv
       positive_cstr Σ kn md i Γ t -> generic_positive_constructor_using Σ kn md i Γ t.
     Proof.
       induction 1.
-      - now apply gpc_outer_conclusion.
+      - apply gpc_outer_conclusion. eapply All_impl; [eassumption|].
+        intros t ht. exact (unbox ht).
       - now apply gpc_outer_let.
       - eapply gpc_outer_product; [now apply positive_argument_is_generic_using|assumption].
     Qed.

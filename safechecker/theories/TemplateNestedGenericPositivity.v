@@ -31,10 +31,10 @@ Definition nested_generic_body_with declarations kn instance arities search
  (request : nested_template_request) :
  orec nested_template_request nested_template_response (nested_template_response request) :=
  match request as q return orec nested_template_request nested_template_response (nested_template_response q) with
- | nt_argument heads depth t => nested_exhaustive_argument_body_with declarations kn instance arities
-     (nested_generic_constructor_search search) heads depth t
- | nt_constructor heads depth head u reduce t =>
-     nested_template_constructor_body declarations kn heads depth head u reduce t
+ | nt_argument heads bound rec depth t => nested_exhaustive_argument_body_with declarations kn instance arities
+     (nested_generic_constructor_search search) heads bound rec depth t
+ | nt_constructor heads bound rec depth head u reduce t =>
+     nested_template_constructor_body declarations kn heads bound rec depth head u reduce t
  | nt_abstract owner marker u nrec parameters t =>
      nested_template_abstraction_body declarations owner marker u nrec parameters t
  | nt_uniform args parameters =>
@@ -48,7 +48,7 @@ Definition nested_generic_body declarations kn instance arities :=
 Definition template_nested_generic declarations kn instance arities :=
  computational_pfix (nested_generic_body declarations kn instance arities).
 Definition template_nested_generic_argument declarations kn instance arities depth t :=
- template_nested_generic declarations kn instance arities (nt_argument [] depth t).
+ template_nested_generic declarations kn instance arities (nt_argument [] None [] depth t).
 
 Lemma template_nested_generic_graph_value declarations kn instance arities q result :
  graph (nested_generic_body declarations kn instance arities) q result ->

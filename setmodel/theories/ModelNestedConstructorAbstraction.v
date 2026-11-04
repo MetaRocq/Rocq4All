@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Typed fresh-marker abstraction preserves constructor fields and result
     indices, not just the interpreted constructor type. *)
 From Stdlib Require Import ssreflect Logic.StrictProp.
@@ -23,7 +24,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
 Fixpoint nested_constructor_abstraction_observation parameters Γ source target
  (abstraction : abstract_nested_constructor Σ owner marker u nrec parameters Γ source target)
  {struct abstraction} : forall T, typing Σ Γ source T -> nested_constructor_telescope owner source ->
- Box (forall v E values result, satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Γ ->
+ StrictProp.Box (forall v E values result, satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Γ ->
  nested_constructor_observation g v E source values (map (interp g v E) parameters ++ result) ↔
  nested_constructor_observation (nested_marker_env g marker owner u parameters E) v E target values result).
 Proof.

@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** The actual arguments of an opening suffice as capture roots for every
     parameter-scoped abstracted constructor. Compression commutes with opening
     instantiation. For checked

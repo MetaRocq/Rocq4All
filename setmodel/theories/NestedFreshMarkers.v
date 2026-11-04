@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Construct fresh symbolic names for recursive specialization. Template
     erasure is used only to reuse a syntactic occurrence bound; no term or
     SProp proof body is evaluated. *)

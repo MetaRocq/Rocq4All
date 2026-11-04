@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Structural invariants needed to reflect generic opening certificates back
     into PCUIC. These apply before any typing of the symbolic copy head. *)
 From MetaRocq.Utils Require Import utils.

@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Extract finite constructor signatures from PCUIC field telescopes. Captured
     parameters live in the family assignment, outside the encoded fields.
     The unfiltered signature supplies a bound; a result predicate retains

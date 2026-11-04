@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Positivity normalization is interpreted through typed conversion. No
     semantic equation is assumed for an arbitrary untyped reduction. *)
 From MetaRocq.Utils Require Import utils.
@@ -186,7 +187,7 @@ Definition nested_checked_unit_genv := gAr rest kn md nested_unit_family.
 Theorem nested_checked_arity_stage : wf stage × env_model stage.
 Proof.
  split.
- - exact (wf_arities_env wfbase.1 wfbase.2 fresh legal checked).
+ - exact (wf_arities_env (unbox wfbase.1) wfbase.2 fresh legal checked).
  - apply (env_model_cons univs retro kn (InductiveDecl (arities_decl md)) rest
      base wfbase eq_refl fresh modeled).
    split; [left; apply variant_arities|].
@@ -266,8 +267,8 @@ Proof.
  pose proof (ind_sorts valid_body).2 as bounds.
  revert bounds informative.
  destruct body.(ind_sort) as [| |u]; cbn; [discriminate|discriminate|].
- intros bounds _ s present X member.
- pose proof (proj1 (Forall_forall _ _) bounds sorts (nth_error_In _ _ sorts_found)) as all_sorts.
+ intros bounds _ s present X member. pose proof (unbox bounds) as bounds_plain.
+ pose proof (proj1 (Forall_forall _ _) bounds_plain sorts (nth_error_In _ _ sorts_found)) as all_sorts.
  pose proof (proj1 (Forall_forall _ _) all_sorts s present) as bound.
  destruct bound as [propositional|ordered].
  - rewrite (interp_sort_prop v s propositional) in member.

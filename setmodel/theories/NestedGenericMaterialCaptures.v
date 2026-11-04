@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Capture instantiated constructor uses instead of all fixed parameters. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.

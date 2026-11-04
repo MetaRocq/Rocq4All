@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Pruning induces the kernel's partial renaming relation on retained
     variables. This supplies lookup, lifted-type and definition-body transport,
     including existing guard preservation. It is not a total source-context

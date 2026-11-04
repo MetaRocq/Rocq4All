@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Residual parameter binders and their dependent types survive capture
     compression. The concrete syntax fixture does not assert typing. *)
 From MetaRocq.Utils Require Import utils.

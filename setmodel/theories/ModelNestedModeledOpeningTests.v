@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** The modeled declaration supplies all source typing and scope evidence.
     Parameter definitions and the nonuniform residual remain observable. *)
 From Stdlib Require Import ssreflect.
@@ -16,7 +17,7 @@ Proof.
  constructor; [|constructor; constructor].
  change (typing ncp_env [nested_binder_decl nmd_parameter] (tRel 0) (tSort (subst_instance_sort [] Sort.type0))).
  rw (closedu_subst_instance_univ [] Sort.type0 eq_refl).
- destruct (nmc_parameter_field ncp_env) as [_ [s [typed [equal relevant]]]].
+ destruct (nmc_parameter_field ncp_env) as [_ [s [typed [[equal relevant]]]]].
  cbn in equal. subst s. exact typed.
 Qed.
 Lemma nmo_application {cf : checker_flags} {gc : GuardChecker} :

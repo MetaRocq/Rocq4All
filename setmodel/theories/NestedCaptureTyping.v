@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** The pruned context embeds back into its source by a total renaming. Thus
     checking compressed terms/conversions can be validated in the original
     context. The forward direction below handles variables and local unfolding;

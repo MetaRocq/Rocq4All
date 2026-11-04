@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Follow the finite opening certificate, retaining its certified reductions.
     No reduction search, fuel, normalization or accessibility premise. *)
 From MetaRocq.Utils Require Import utils.
@@ -22,6 +23,12 @@ Fixpoint material_constructor_term owner ui marker u c :=
  | nec_field na sa sb A B => tProd na sa sb (material_field_term owner ui A)
      (material_constructor_term owner ui marker u B)
  end.
+Lemma generic_absent_arguments_context kn Γ Δ args :
+ #|Γ| = #|Δ| -> All (no_block_occ kn Γ) args -> All (no_block_occ kn Δ) args.
+Proof.
+ intros size absent. eapply All_impl; [exact absent|].
+ intros t ht. eapply nested_no_block_occ_context; eassumption.
+Qed.
 Section Certificates.
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
  (owner : kername) (md : mutual_inductive_body)
@@ -66,15 +73,15 @@ Proof.
      heads Γ ind u args container body nrec selected declared single indices zero foreign
        parameters prefix arity suffix scoped missing different fresh args_fresh constructors]; intros Δ size.
    + apply gpa_closed. eapply nested_no_block_occ_context; eassumption.
-   + eapply gpa_recursive; [exact count| |exact current]. eapply nested_absent_arguments_context; eassumption.
+   + eapply gpa_recursive; [exact count| |exact current]. eapply generic_absent_arguments_context; eassumption.
    + apply gpa_product; [eapply nested_no_block_occ_context; eassumption|].
      eapply generic_field_context; [exact positive|]. cbn. now rw size.
    + apply gpa_let. eapply generic_field_context; eassumption.
    + eapply gpa_reduction; [exact (positivity_reduction_context Σ Γ Δ _ _ reduced)|].
      eapply generic_field_context; eassumption.
-   + eapply gpa_head; [exact active|]. eapply nested_absent_arguments_context; eassumption.
+   + eapply gpa_head; [exact active|]. eapply generic_absent_arguments_context; eassumption.
    + eapply gpa_nested; try eassumption.
-     * eapply nested_absent_arguments_context; eassumption.
+     * eapply generic_absent_arguments_context; eassumption.
      * now rw -size.
      * revert constructors. generalize body.(ind_ctors). fix traverse 2.
        intros cds constructors. destruct constructors as [|cd cds [abstracted [abstraction positive]] tail].
@@ -83,7 +90,7 @@ Proof.
           eapply generic_container_context; eassumption.
  - destruct positive as [heads Γ marker u args absent | heads Γ marker u na sA sB A B argument positive |
      heads Γ marker u na s b A B T positive | heads Γ marker u t reduct reduced positive]; intros Δ size.
-   + apply gpc_conclusion. eapply nested_absent_arguments_context; eassumption.
+   + apply gpc_conclusion. eapply generic_absent_arguments_context; eassumption.
    + apply gpc_product.
      * eapply generic_field_context; eassumption.
      * eapply generic_container_context; [exact positive|]. cbn. now rw size.
@@ -192,7 +199,7 @@ Fixpoint generic_outer_context result Γ t
  forall Δ, #|Γ| = #|Δ| -> generic_positive_constructor_using abstracts Σ owner md result Δ t.
 Proof.
  destruct positive as [args absent | na sA sB A B field rest | na s b A B T rest]; intros Δ size.
- - apply gpc_outer_conclusion. eapply nested_absent_arguments_context; eassumption.
+ - apply gpc_outer_conclusion. eapply generic_absent_arguments_context; eassumption.
  - apply gpc_outer_product.
    + eapply generic_field_context; eassumption.
    + eapply generic_outer_context; [exact rest|]. cbn. now rw size.

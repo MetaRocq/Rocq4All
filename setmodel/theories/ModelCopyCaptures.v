@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Interpretation of each instantiated constructor is unchanged by its
     computed capture plan. Global-head translation and typing preservation are
     separate: both sides use the same global semantic environment. *)

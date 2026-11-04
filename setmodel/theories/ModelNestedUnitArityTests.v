@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Source checking supplies stage soundness and constructor-shape smallness.
     No generated-body typing, candidate-family invariant or smallness premise. *)
 From MetaRocq.Utils Require Import utils.

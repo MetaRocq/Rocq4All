@@ -1,10 +1,9 @@
 (** Completed-execution results below concern the criterion-parametric core,
     without the additional public nonuniform validation. *)
 (* Distributed under the terms of the MIT license. *)
-(** Completed checking of a well-formed nested environment returns its exact
-    erasure. The public API characterizes well-formed erasures and cannot reject
-    them. Definedness is supplied separately; all typing/normalization and guard
-    resources are the existing kernel contract. *)
+(** Completed core checking returns the exact erasure under the selected
+    positivity completeness condition. These results do not characterize the
+    stronger public nonuniform policy. Definedness is supplied separately. *)
 From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
 From MetaRocq.SafeChecker Require Import TemplateDirectKernelCompleteness.
 From MetaRocq.Utils Require Import utils.
@@ -25,7 +24,7 @@ From MetaRocq.SafeChecker Require Import TemplateNestedInductiveExecution Templa
  TemplateNestedKernelEnvironment TemplateNestedPositivityRawSoundness TemplateNestedPositivityFixfree
  TemplateNestedPositivityLinks.
 From MetaRocq.PCUIC Require Import PCUICCumulativitySpec.
-From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
 
 (** Completeness of a positivity check is relative to a condition on the

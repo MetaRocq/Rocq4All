@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Semantic regressions for multiple constructors and result-index guards.
     The indexed metadata below exercises interpretation, not source typing. *)
 From Stdlib Require Import ssreflect.

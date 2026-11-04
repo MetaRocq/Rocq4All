@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Generic constructor capture preserves interpretation of the entire residual
     telescope. Both sides use the same global semantic environment; translation
     of symbolic heads remains a separate obligation. *)

@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** A constructor-shaped fixture uses its captured type both as a field domain
     and as a result index. This tests capture interpretation, not source typing. *)
 From MetaRocq.Utils Require Import utils.

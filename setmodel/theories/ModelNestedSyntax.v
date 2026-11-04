@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Compiled specialization views meet the existing model's positivity and
     telescope interfaces. The remaining task is to derive these views and
     their typing from source declarations, not to posit semantic monotonicity. *)
@@ -36,7 +37,7 @@ Proof.
  induction 1 as [Γ args retained | Γ na sA sB field rest field_ok rest_ok IH]; cbn.
  - eapply (pt_nil target md result Σ Γ).
    intros ind u actuals same. inversion same; subst.
-   eapply All_impl; [eassumption|]. intros t ht. exact (nested_retained_target source target Γ t ht).
+   eapply All_impl; [eassumption|]. intros t ht. exact (box (nested_retained_target source target Γ t ht)).
  - eapply pt_ass; [reflexivity| |exact IH].
    exact (specialized_field_model_positive source target md originals Σ Γ field field_ok).
 Qed.

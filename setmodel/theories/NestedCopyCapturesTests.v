@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Concrete copy contexts exercise pruning and protection. The final regression
     instantiates the complete planning theorem from a checked declaration. *)
 From MetaRocq.Utils Require Import utils.
@@ -73,6 +74,6 @@ Example ncc_checked_rose :
 Proof.
  eapply (nested_capture_checked_block base wfbase nm_target nmd_rose (fun _ _ => false));
    [exact fresh| |apply nmc_rose_checked].
- exact (on_global_env_ext_empty_ext (lift_typing typing) base wfbase).2.
+ exact (unbox (on_global_env_ext_empty_ext (lift_typing typing) base wfbase).2).
 Qed.
 End Checked.

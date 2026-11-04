@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Checked specialization views enter the existing PCUIC set model. This
     theorem is about the generated environment. It does not transport typing
     or interpretation from the nested source environment. *)

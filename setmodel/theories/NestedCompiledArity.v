@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Count constructor assumptions, not products inside argument types. Generic
     opening adds the residual parameter binders; capture binders are emitted
     separately. Zeta and positivity reduction preserve the source field count. *)

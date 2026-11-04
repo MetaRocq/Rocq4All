@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Capture transport for parameter-scoped constructor syntax, independent of
     the positivity rule used to open the container. *)
 From MetaRocq.Utils Require Import utils.

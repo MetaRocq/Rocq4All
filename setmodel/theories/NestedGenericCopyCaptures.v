@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Scoped source origins for generic copies. Residual parameters remain in
     child constructor telescopes throughout expansion and capture planning. *)
 From MetaRocq.Utils Require Import utils.

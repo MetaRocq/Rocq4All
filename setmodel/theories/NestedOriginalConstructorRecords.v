@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Record original constructors in the parameter-free specialized block.
     Their former shared parameters remain explicit fields and result indices.
     The original parameter count is therefore their semantic erasure prefix.

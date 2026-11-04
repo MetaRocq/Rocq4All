@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** Residual indices are supplied to the generic telescope but are not encoded
     as source constructor fields. Their domain and result constraints remain. *)
 From Stdlib Require Import ssreflect.
