@@ -97,6 +97,8 @@ theories/NestedConstructorRecords.v
 theories/NestedOriginalConstructorRecords.v
 theories/NestedFamilyArity.v
 theories/NestedSharedParameters.v
+theories/NestedMutualAssembly.v
+theories/NestedGenericAssembly.v
 theories/NestedGenericCompilation.v
 theories/NestedGenericBlockChecking.v
 theories/NestedTypedGenericBlockChecking.v
@@ -119,6 +121,7 @@ theories/NestedConstructorRecordsTests.v
 theories/NestedOriginalConstructorRecordsTests.v
 theories/NestedFamilyArityTests.v
 theories/NestedSharedParametersTests.v
+theories/NestedMutualAssemblyTests.v
 theories/NestedPositivityMaterializationTests.v
 theories/ModelCopyCapturesTests.v
 theories/ModelGenericCopyCapturesTests.v

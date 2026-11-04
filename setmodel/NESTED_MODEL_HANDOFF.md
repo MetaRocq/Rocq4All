@@ -534,3 +534,15 @@ passed without additions to the existing checker assumptions.
 A broad SafeChecker build was stopped during expensive native quotation/typing
 regressions; do not describe that complete suite as passed. No UntypedSafeChecker
 build was run.
+
+### Checked candidate assembly
+
+`NestedMutualAssembly.v` and `NestedGenericAssembly.v` now assemble complete
+mutual declaration records directly from the existing compilation candidate.
+They compute and certify shared-parameter restoration, dense numbering, record
+counts, canonical metadata, scope, and result-index counts. Tests include real
+parameterized/mutual emission and nested copy records. `None` means the candidate
+has not met these construction conditions; it is not source-checker rejection.
+The input candidate remains reduction-certificate based. Generated typing,
+positivity, elimination/universe checks, capture feasibility, and semantic
+preservation are not discharged by structural assembly.

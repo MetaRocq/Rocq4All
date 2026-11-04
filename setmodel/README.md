@@ -1006,6 +1006,27 @@ result-spine invariant supplies the required uniform prefix. The pass does not
 infer that every capture plan has this common context, and its nonrecord body
 assembly does not synthesize projections or variance information.
 
+[`NestedMutualAssembly.v`](theories/NestedMutualAssembly.v) makes this assembly
+executable. It checks the common outer context, dense family numbering,
+canonical arity/type-sort and constructor-type equations, closedness, and result
+index counts before returning a complete mutual declaration. Its correctness
+and completeness theorems characterize these structural checks; they do not
+claim typing or universe admissibility.
+[`NestedGenericAssembly.v`](theories/NestedGenericAssembly.v) feeds that pass
+directly from `generic_compilation_candidate`: original constructor records
+are grouped by source counts; copied families use the computed lexical arities
+and their original declaration metadata. Missing/extra records, mismatched copy
+IDs, and unsupported capture translation fail assembly. Successful emission
+preserves the original and copied family inventory and constructor counts,
+common parameters, finiteness, and universe declarations.
+[`NestedMutualAssemblyTests.v`](theories/NestedMutualAssemblyTests.v) exercises
+the actual parameterized and mutual compiler pipelines, emitted nested copies,
+and malformed layout rejection. The parameterized result retains its existing
+full declaration certificate. Assembly failure remains an encoding obligation,
+not a change to source acceptance. This adapter currently consumes the existing
+reduction-based compilation candidate; connecting the typed production
+certificate through that whole pipeline remains separate.
+
 This addresses a concrete universe obstruction: moving `A : Set` from a shared
 parameter into a constructor field prevents a box from retaining result sort
 `Set`. [`NestedSharedParametersTests.v`](theories/NestedSharedParametersTests.v)
