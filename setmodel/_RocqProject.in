@@ -104,6 +104,7 @@ theories/NestedSharedParameters.v
 theories/NestedMutualAssembly.v
 theories/NestedGenericAssembly.v
 theories/NestedAssemblyTyping.v
+theories/NestedCaptureAssemblyTyping.v
 theories/NestedGenericCompilation.v
 theories/NestedGenericBlockChecking.v
 theories/NestedTypedGenericBlockChecking.v

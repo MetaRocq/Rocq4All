@@ -607,3 +607,8 @@ Conditional continuation: `NestedCaptureStrengtheningInterface.v` packages
 context well-formedness and partial-renaming typing as explicit hypotheses and
 derives a typed capture plan for all opening arguments. The interface has no instance;
 this does not discharge generated field, declaration, or model obligations.
+
+`NestedCaptureAssemblyTyping.v` connects the conditional context result to
+assembled arity typing in the case where the complete parameter/index context
+equals the reified capture context. Residual-index typing and that layout
+equality remain explicit obligations.
