@@ -1738,6 +1738,30 @@ implementation; please check.
    typing of the lifted side. Callers to adapt: see the users of
    `skeleton_step_simulation`/`skeleton_reduction_simulation` and of the
    annotation transports (14 safechecker files).
+   RULED (2026-11-04): directed `lift_erasure`, untyped where the side with
+   more lifts steps, typing of the lifted side allowed in the other
+   direction. NOT YET APPLIED, STOP found while starting: the accessibility
+   transports `nested_type_accessibility_skeleton` and
+   `nested_source_accessibility_skeleton` are used (e.g.
+   `TemplateNestedPositivityOpeningRestoration.v` 160, 325, 351, 384,
+   `TemplateNestedPositivityRepresentativeInvariant.v` 102, 113,
+   `TemplateNestedPositivityRestorationNormalization.v` 157 to 204) to go
+   from `Acc` of the typed representative WITH lifts to `Acc` of the
+   restored term with fewer lifts. That needs steps of the side with fewer
+   lifts simulated by the lifted side, and typing does not suffice: for
+   `tConst c u` (with a body, typed at `Type@{s}`) against the typed
+   representative `tUp s s' (tConst c u)`, the first steps by delta and the
+   second has no `nested_type_descent` edge at all. A way out with no
+   specification change: give the internal descent relations
+   (`nested_type_descent`, `PCUICNestedPositivityTypeNormalization.v` 23;
+   `nested_source_descent`, `TemplateNestedPositivityNormalization.v` 25) an
+   edge `(Γ, A) < (Γ, tUp s s' A)`, which the decision procedure for
+   `cpa_up`/`npa_up` needs as its recursion measure anyway, reprove the
+   typed accessibility theorems (`nested_sorted_type_accessible`,
+   `nested_typed_prop_source_accessible`, by deep normal derivations) with
+   the `nfUp` case, and transport `Acc` by a simulation that peels the
+   lifted side's outer lifts before matching a step (head lifts are
+   excluded by typing). Awaiting a ruling on that internal relation change.
 
 **Note 28 (internal restatements, WIP).** Two types of one term are related only by a Chain, so the deleted `chain_comparison_at_sort` is replaced by `chain_conversion_at_sort` (pcuic `Conversion/PCUICNormalComparisonInduction.v`, end of section `ComparisonInduction`): a Chain between two types typed at equal sorts gives their conversion, from `el_comparison_below_of_type`, `el_eqb_strict_at_sort` and soundness, under `DeclarativeComparisonInjectivity`. In `PCUICSafeConversionView.v`: `origin_assigned_type_conversion` takes the equality of the two sorts; `origin_function_components` takes `annots sortsA sortsB` and derives that equality through the product sorts; the inductive-type sites use `typing_ind_types_comparison` / `chain_ind_collapse`; the product codomain comparisons use the new `prod_codomains_conversion_inverse` (equal domain sorts suffice); `hNorm` moved before `shallow_step_sound`. Native typing reification and positivity tests gained the `type_Up/Raise/Lower` and six cumulSpec0 lift constructors.
 ---
