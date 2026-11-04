@@ -1717,3 +1717,12 @@ Print Assumptions ROT.nro_empty_family.
 Print Assumptions ROT.nro_typed_application.
 Print Assumptions ROT.nro_constructor_at_recursive_family.
 ```
+
+The staged uniformity certificate now has a direct semantic locality adapter in
+`ModelNestedStagedUniformity.v`, including opaque SProp proof leaves. A temporary
+cross-branch compilation checks it against the actual recorded-count constructor
+certificate; run `tools/test-staged-uniformity-capture.py --uniform-worktree PATH`
+with a built uniform-parameter checkout. The primitive-capture fixture passes
+that staged validation, but the newer nested core refuses the final Tree block.
+Consequently this does not authorize a wholesale checker merge or establish
+backwards comparison transport. See the Step 1 section of the handoff.
