@@ -50,23 +50,6 @@ Section Source.
 Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:PCUICGuardSpecification.GuardCheckerCorrect}
  {Σ:global_env_ext} (wfΣ:wf Σ) (hInj:Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (declarations:Ast.Env.global_declarations)
  (view:template_environment_view Σ declarations).
-Lemma nested_original_abstraction_raw_reflect name md body cd raw marker nrec output T
- (translated:trans_minductive_body name md=Some raw)
- (count:context_assumptions md.(ind_params)=md.(ind_npars))
- (typed:typing Σ (smash_context [] md.(ind_params)) (nested_constructor_source name md body cd) T)
- (abstraction:nested_raw_abstraction declarations (mkInd name 0) marker (abstract_ind_instance md) nrec
-   (firstn nrec (map Ast.tRel (List.rev(seq 0 raw.(Ast.Env.ind_npars)))))
-   (nested_template_source (mkInd name 0) raw
-     (trans_constructor_body name 1 #|md.(ind_params)| (abstract_ind_instance md) cd)) output) :
- ∥ ∑ result, abstract_nested_constructor Σ (mkInd name 0) marker (abstract_ind_instance md) nrec
-   (firstn nrec (to_extended_list(smash_context [] md.(ind_params))))
-   (smash_context [] md.(ind_params)) (nested_constructor_source name md body cd) result * (trans result=output) ∥.
-Proof.
- destruct(nested_translated_block_data _ _ _ translated) as [_ [_ npars]].
- rw (nested_constructor_source_trans name md body cd raw translated) npars firstn_map in abstraction.
- rw (nested_constructor_formal_parameters _ _ _ count).
- eapply (nested_raw_abstraction_reflect wfΣ hInj hHeads view); try eassumption; reflexivity.
-Qed.
 Lemma nested_declared_signature_count signature (models:nested_signature_models Σ signature)
  ind container body (declared:declared_inductive Σ ind container body) :
  signature ind None=Some(ind_realargs body).

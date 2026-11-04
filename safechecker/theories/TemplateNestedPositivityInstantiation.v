@@ -118,46 +118,6 @@ Proof.
  rw smash_context_length. cbn [length Nat.add]. rw count firstn_map. reflexivity.
 Qed.
 
-Section TypedConstructorInstantiation.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
- {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
- {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
- (declarations : Ast.Env.global_declarations)
- (view : template_environment_view Σ declarations).
-
-(** The actual worker result and its subsequent instantiation have PCUIC
-    witnesses. This does not assume that undeclared marker heads are typed. *)
-Theorem nested_template_constructor_instantiation_sound
- kn instance arities container_name md body cd raw marker nrec u actual T output
- (translated : trans_minductive_body container_name md = Some raw)
- (count : context_assumptions md.(ind_params) = md.(ind_npars))
- (typed : typing Σ (smash_context [] md.(ind_params))
-   (nested_constructor_source container_name md body cd) T)
- (execution : graph (nested_template_body declarations kn instance arities)
-   (nt_abstract (mkInd container_name 0) marker (abstract_ind_instance md) nrec
-     (firstn nrec (map Ast.tRel (List.rev (seq 0 raw.(Ast.Env.ind_npars)))))
-     (nested_template_source (mkInd container_name 0) raw
-       (trans_constructor_body container_name 1 #|md.(ind_params)|
-         (abstract_ind_instance md) cd))) (Some output)) :
- ∥ ∑ abstracted,
-   abstract_nested_constructor Σ (mkInd container_name 0) marker (abstract_ind_instance md) nrec
-     (firstn nrec (to_extended_list (smash_context [] md.(ind_params))))
-     (smash_context [] md.(ind_params))
-     (nested_constructor_source container_name md body cd) abstracted *
-   (trans (nested_constructor_instance u actual abstracted) =
-     Ast.subst0 (List.rev (map trans actual)) (subst_instance u output)) ∥.
-Proof.
- destruct (nested_translated_block_data _ _ _ translated) as [_ [_ npars]].
- rw npars firstn_map (nested_constructor_source_trans _ _ body _ _ translated) in execution.
- destruct (nested_template_abstraction_typed_sound wfΣ hInj hHeads view
-   (mkInd container_name 0) marker (abstract_ind_instance md) nrec
-   kn instance arities _ _ _ _ _ typed execution) as [[abstracted [checked erased]]].
- apply sq. exists abstracted. split.
- - rw (nested_constructor_formal_parameters _ _ _ count). exact checked.
- - rw nested_constructor_instance_trans erased. reflexivity.
-Qed.
-End TypedConstructorInstantiation.
-
 (** Abstraction preserves closedness even when its fresh symbolic head is not
     declared. The unchanged annotation caches are included in this property. *)
 Theorem nested_constructor_abstraction_closed Σ owner marker u nrec :

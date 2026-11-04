@@ -105,50 +105,10 @@ Qed.
 Section FreshWorker.
 Context (declarations : Ast.Env.global_declarations) (kn : kername)
  (u : Instance.t) (arities : list nat).
-Let worker := nested_template_body declarations kn u arities.
 Definition nested_fresh_pre q := match q with nt_fresh _ _ _ _ => True | _ => False end.
 Definition nested_fresh_post q : nested_template_response q -> Prop :=
  match q with nt_fresh _ heads args sources => fun result =>
  nested_template_freshb declarations kn result heads args sources = true
  | _ => fun _ => True end.
-Lemma nested_fresh_worker_sound : funind worker nested_fresh_pre nested_fresh_post.
-Proof.
- intros q pre. destruct q; try contradiction.
- unfold worker, nested_template_body, nested_template_fresh_body. cbn.
- destruct (nested_template_freshb declarations kn candidate heads args sources) eqn:fresh;
- cbn [orec_ind_step nested_fresh_post nested_fresh_pre].
- - exact fresh.
- - split; [exact I|]. intros result good. exact good.
-Qed.
-Theorem nested_template_fresh_sound candidate heads args sources result :
- graph worker (nt_fresh candidate heads args sources) result ->
- nested_template_freshb declarations kn result heads args sources = true.
-Proof.
- intro execution. exact (funind_graph worker nested_fresh_pre nested_fresh_post (nt_fresh candidate heads args sources) result
- nested_fresh_worker_sound I execution).
-Qed.
 
-Lemma nested_fresh_returns candidate heads args sources result :
- orec_returns worker (nested_template_fresh_body declarations kn candidate heads args sources) result ->
- graph worker (nt_fresh candidate heads args sources) result.
-Proof. intro execution. apply orec_returns_graph. exact execution. Qed.
-
-Theorem nested_template_fresh_total heads args sources candidate :
- exists result, graph worker (nt_fresh candidate heads args sources) result.
-Proof.
- remember (nested_fresh_bound declarations kn heads args sources) as bound.
- assert (search : forall distance candidate, bound < nested_name_depth candidate + distance ->
-   exists result, graph worker (nt_fresh candidate heads args sources) result).
- { induction distance as [|distance ih]; intros current remaining.
-   - exists current. apply nested_fresh_returns. unfold nested_template_fresh_body.
-     rewrite nested_freshb_deeper; [constructor|subst bound; lia].
-   - destruct (nested_template_freshb declarations kn current heads args sources) eqn:fresh.
-     + exists current. apply nested_fresh_returns. unfold nested_template_fresh_body.
-       rewrite fresh. constructor.
-     + destruct (ih (MPdot current.1 "_nested", current.2) ltac:(cbn [nested_name_depth nested_module_depth fst]; unfold nested_name_depth in remaining; lia))
-         as [result execution].
-       exists result. apply nested_fresh_returns. unfold nested_template_fresh_body.
-       rewrite fresh. eapply returns_call; [exact execution|constructor]. }
- apply (search (S bound) candidate). lia.
-Qed.
 End FreshWorker.

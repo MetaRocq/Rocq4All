@@ -1,20 +1,17 @@
 (* Distributed under the terms of the MIT license. *)
 (** Derive symbolic reduction-guard passage from preserved computational metadata.
     No typing judgment for the stepped term or separate guard premise is needed. *)
+From MetaRocq.Template Require Ast.
+From MetaRocq.SafeChecker Require Import TemplateNestedPositivity PartialFixpointGraph.
+From Partial Require Import Util Partial PFix.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGlobalEnv
  PCUICInduction PCUICLiftSubst PCUICCases PCUICWeakeningEnvTyp PCUICCompletion PCUICPositivityReduction PCUICGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations
- TemplateConversionSimulations TemplateConversionEnvironmentModel TemplateDirectPositivity
- TemplateDirectPositivityReduction TemplateNestedPositivityReduction
- TemplateNestedPositivityReductionReflection TemplateNestedPositivityReductionSimulation
- TemplateNestedPositivityStructuralSimulation TemplateNestedPositivityInstantiation
- PCUICNestedPositivitySaturation PCUICNestedPositivityReductionMetadata
- PCUICNestedPositivityUniverseReduction PCUICNestedPositivitySubstitutionReduction
- TemplateNestedPositivityUniform.
+From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations TemplateConversionSimulations TemplateConversionEnvironmentModel TemplateDirectPositivity TemplateDirectPositivityReduction TemplateNestedPositivityReduction TemplateNestedPositivityReductionReflection TemplateNestedPositivityReductionSimulation TemplateNestedPositivityStructuralSimulation TemplateNestedPositivityInstantiation PCUICNestedPositivitySaturation PCUICNestedPositivityReductionMetadata PCUICNestedPositivityUniverseReduction PCUICNestedPositivitySubstitutionReduction.
+From MetaRocq.SafeChecker Require Import TemplateNestedPositivityUniform.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionSimulation.
 Local Open Scope type_scope.

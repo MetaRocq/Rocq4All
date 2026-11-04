@@ -206,36 +206,9 @@ Proof. exact(loop_typed I eq_refl,(loop_normalized I eq_refl,loop_inaccessible _
     including [false]. This is stronger than failure to prove accessibility. *)
 Section UniformCycle.
 Context (declarations:Ast.Env.global_declarations)(kn:kername)(u:Instance.t)(arities:list nat).
-Let worker:=nested_template_body declarations kn u arities.
 Definition uniform_cycle_request q : Prop :=
  q=nt_uniform [trans loop_term] [Ast.tRel 0] \/
  q=nt_uniform [trans loop_unfolded] [Ast.tRel 0].
-Lemma uniform_cycle_invariant :
- funind worker uniform_cycle_request (fun q (_:nested_template_response q)=>False).
-Proof.
- intros q [same | same]; subst q.
- - change(uniform_cycle_request(nt_uniform [trans loop_unfolded] [Ast.tRel 0]) /\
-     (forall result:bool,False->False)).
-   split;[right;reflexivity|intros result impossible;exact impossible].
- - change(uniform_cycle_request(nt_uniform [trans loop_term] [Ast.tRel 0]) /\
-     (forall result:bool,False->False)).
-   split;[left;reflexivity|intros result impossible;exact impossible].
-Qed.
-Theorem uniform_cycle_no_result result :
- ~graph worker (nt_uniform [trans loop_term] [Ast.tRel 0]) result.
-Proof.
- intro execution.
- exact(funind_graph worker uniform_cycle_request
-   (fun q (_:nested_template_response q)=>False) _ _
-   uniform_cycle_invariant (or_introl eq_refl) execution).
-Qed.
-Theorem uniform_cycle_undefined :
- ~defined(template_nested_positivity declarations kn u arities
-   (nt_uniform [trans loop_term] [Ast.tRel 0])).
-Proof.
- intro execution. eapply uniform_cycle_no_result.
- exact(computational_pfix_graph _ _ execution).
-Qed.
 End UniformCycle.
 
 Section Environment.

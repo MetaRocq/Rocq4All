@@ -4,15 +4,13 @@
     worker-selected fresh marker. The normal-source execution theorem retains
     inspection accessibility and recursive-field completeness as hypotheses. *)
 From MetaRocq.Utils Require Import utils.
+From MetaRocq.Template Require Ast AstUtils.
+From MetaRocq.SafeChecker Require Import TemplateDirectPositivity TemplateNestedPositivityFresh.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICClosed PCUICGuardSpecification PCUICNestedPositivity.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations TemplateConversionEnvironmentModel
- TemplateNestedPositivity TemplateNestedPositivityAbstraction TemplateNestedPositivityAbstractionNormal TemplateNestedPositivityTotal TemplateNestedPositivityRawSoundness TemplateNestedPositivityProperties
- TemplateNestedPositivityOrdinaryCompleteness TemplateNestedPositivityInstantiation
- TemplateNestedPositivityOpeningReflection TemplateNestedPositivityAbstractionSimulation
- TemplateNestedPositivityDeclared TemplateNestedPositivityOpeningCompleteness PartialFixpointGraph PCUICNestedPositivitySourceTyping TemplateNestedPositivityAbstractionReflection.
+From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations TemplateConversionEnvironmentModel TemplateNestedPositivity TemplateNestedPositivityAbstraction TemplateNestedPositivityTotal TemplateNestedPositivityRawSoundness TemplateNestedPositivityProperties TemplateNestedPositivityOrdinaryCompleteness TemplateNestedPositivityInstantiation TemplateNestedPositivityOpeningReflection TemplateNestedPositivityAbstractionSimulation TemplateNestedPositivityDeclared PartialFixpointGraph PCUICNestedPositivitySourceTyping TemplateNestedPositivityAbstractionReflection.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool Lia.
 From MetaRocq.SafeChecker Require Import TemplateNestedPositivityCaptureBridge.
@@ -120,102 +118,6 @@ Proof.
 Qed.
 End Metadata.
 
-Section Fields.
-Context {cf:checker_flags}{gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(wfΣ:wf Σ)
- (hInj:forall universes, ∥ Property1(Σ.1,universes) ∥)
- (hHeads:forall universes, ∥ DeclarativeNeutralInjectivity(Σ.1,universes) ∥)
- {declarations:Ast.Env.global_declarations}
- (translated:trans_global_decls Σ.1.(PCUICEnvironment.declarations)=Some declarations).
-
-Lemma nested_original_abstraction_trans name container body rawmd rawbody marker nrec cd output
- (block:trans_minductive_body name container=Some rawmd)
- (parameters:container.(ind_npars)=context_assumptions container.(ind_params))
- (metadata:trans_one_ind_body name 1 #|container.(ind_params)| (abstract_ind_instance container) body=Some rawbody)
- (typed:∑ T, typing (Σ.1,container.(ind_universes)) (smash_context [] container.(ind_params))
-   (nested_constructor_source name container body cd) T)
- (abstraction:abstract_nested_constructor Σ (mkInd name 0) marker (abstract_ind_instance container) nrec
-   (firstn nrec(to_extended_list(smash_context [] container.(ind_params))))
-   (smash_context [] container.(ind_params)) (nested_constructor_source name container body cd) output) :
- ∥ nested_raw_abstraction declarations (mkInd name 0) marker (nested_template_instance rawmd) nrec
-  (firstn nrec(map Ast.tRel(List.rev(seq 0 rawmd.(Ast.Env.ind_npars)))))
-  (nested_template_source (mkInd name 0) rawmd
-    (trans_constructor_body name 1 #|container.(ind_params)| (abstract_ind_instance container) cd))
-  (trans output) ∥.
-Proof.
- destruct(hInj container.(ind_universes)) as [injectivity].
- destruct(hHeads container.(ind_universes)) as [heads].
- destruct(nested_translated_block_data _ _ _ block) as [params [instance npars]].
- destruct typed as [T typed].
- assert(at_source:abstract_nested_constructor (Σ.1,container.(ind_universes)) (mkInd name 0) marker
-   (abstract_ind_instance container) nrec
-   (firstn nrec(to_extended_list(smash_context [] container.(ind_params))))
-   (smash_context [] container.(ind_params)) (nested_constructor_source name container body cd) output).
- { eapply abstract_nested_constructor_red_impl; [|exact abstraction].
-   intros Δ a b reduces. destruct Σ as [global universes].
-   exact(nested_positivity_reduction_universes global universes container.(ind_universes) Δ a b reduces). }
- pose proof(nested_template_environment_view_universes Σ container.(ind_universes) declarations
-   (template_completed_environment_view wfΣ declarations translated)) as view.
- pose proof(nested_abstraction_trans (Σ:=(Σ.1,container.(ind_universes))) wfΣ injectivity heads view
-   (mkInd name 0) marker (abstract_ind_instance container) nrec _ _ _ _ at_source _ typed) as raw.
- rw(nested_constructor_formal_parameters _ _ _ (eq_sym parameters)) map_map in raw.
- change(nested_raw_abstraction declarations (mkInd name 0) marker (abstract_ind_instance container) nrec
-  (map Ast.tRel(firstn nrec(List.rev(seq 0 container.(ind_npars)))))
-  (trans(nested_constructor_source name container body cd)) (trans output)) in raw.
- rw -firstn_map -instance -npars -(nested_constructor_source_trans name container body cd rawmd block) in raw.
- exact(sq raw).
-Qed.
-
-Lemma nested_opening_payload_trans name u args container body rawmd rawbody marker nrec
- (P:term->Type)(check:Ast.term->Type)
- (declared:declared_inductive Σ (mkInd name 0) container body)
- (parameters:container.(ind_npars)=context_assumptions container.(ind_params))
- (block:trans_minductive_body name container=Some rawmd)
- (metadata:trans_one_ind_body name 1 #|container.(ind_params)| (abstract_ind_instance container) body=Some rawbody)
- (fields:All(fun cd=>∑ abstracted,
-   abstract_nested_constructor Σ (mkInd name 0) marker (abstract_ind_instance container) nrec
-    (firstn nrec(to_extended_list(smash_context [] container.(ind_params))))
-    (smash_context [] container.(ind_params)) (nested_constructor_source name container body cd) abstracted *
-   P abstracted) body.(ind_ctors))
- (complete:forall cd, In cd body.(ind_ctors) -> forall abstracted,
-   abstract_nested_constructor Σ (mkInd name 0) marker (abstract_ind_instance container) nrec
-    (firstn nrec(to_extended_list(smash_context [] container.(ind_params))))
-    (smash_context [] container.(ind_params)) (nested_constructor_source name container body cd) abstracted ->
-   P abstracted ->
-   ∥ check(trans(nested_constructor_instance u(firstn container.(ind_npars) args) abstracted)) ∥) :
- ∥ All(fun source=>∑ abstracted,
-  nested_raw_abstraction declarations (mkInd name 0) marker (nested_template_instance rawmd) nrec
-   (firstn nrec(map Ast.tRel(List.rev(seq 0 rawmd.(Ast.Env.ind_npars))))) source abstracted *
-  check(Ast.subst0(List.rev(firstn rawmd.(Ast.Env.ind_npars)(map trans args)))(subst_instance u abstracted)))
-  (map(nested_template_source (mkInd name 0) rawmd) rawbody.(Ast.Env.ind_ctors)) ∥.
-Proof.
- destruct(nested_translated_block_data _ _ _ block) as [params [instance npars]].
- pose proof(nested_declared_body_sources_typed (wfΣ:=wfΣ) name container body declared) as typed_sources.
- assert(paired:∥ All(fun cd=>∑ abstracted,
-  nested_raw_abstraction declarations (mkInd name 0) marker (nested_template_instance rawmd) nrec
-   (firstn nrec(map Ast.tRel(List.rev(seq 0 rawmd.(Ast.Env.ind_npars)))))
-   (nested_template_source (mkInd name 0) rawmd
-    (trans_constructor_body name 1 #|container.(ind_params)| (abstract_ind_instance container) cd)) (trans abstracted) *
-  check(Ast.subst0(List.rev(firstn rawmd.(Ast.Env.ind_npars)(map trans args)))(subst_instance u(trans abstracted)))) body.(ind_ctors) ∥).
- { revert typed_sources complete. induction fields as [|cd cds [abstracted [abstraction positive]] fields ih].
-   - intros. apply sq. constructor.
-   - intros typed_sources complete. destruct(nested_all_uncons typed_sources) as [typed remaining].
-     destruct(nested_original_abstraction_trans name container body rawmd rawbody marker nrec cd abstracted
-       block parameters metadata typed abstraction) as [raw].
-     destruct(complete cd (or_introl eq_refl) abstracted abstraction positive) as [child].
-     rw nested_constructor_instance_trans -firstn_map -npars in child.
-     destruct(ih remaining (fun c member output abstracts accepted=>
-       complete c (or_intror member) output abstracts accepted)) as [tail].
-     apply sq. constructor.
-     + exists abstracted. split; assumption.
-     + exact tail. }
- destruct paired as [paired].
- rw(template_translated_inductive_constructors _ _ _ _ _ _ metadata) map_map.
- apply sq, All_map. eapply All_impl; [exact paired|].
- intros cd [abstracted [abstraction positive]]. exists(trans abstracted). split; assumption.
-Qed.
-End Fields.
-
 Section Execution.
 Context {cf:checker_flags}{gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}{gcc:GuardCheckerCorrect}
  {Σ:global_env_ext}(wfΣ:wf Σ)
@@ -224,7 +126,6 @@ Context {cf:checker_flags}{gc:GuardChecker} {pc : PositivityCriterion} {pst : Po
  {declarations:Ast.Env.global_declarations}
  (translated:trans_global_decls Σ.1.(PCUICEnvironment.declarations)=Some declarations)
  (kn:kername)(md:mutual_inductive_body).
-Let worker:=nested_template_body declarations kn (abstract_ind_instance md)(map ind_realargs md.(ind_bodies)).
 
 Lemma nested_selected_constructor_sources_fresh selected heads args name container body rawmd rawbody
  (sources:map(nested_template_source (mkInd name 0) rawmd) rawbody.(Ast.Env.ind_ctors)=
@@ -238,84 +139,4 @@ Proof.
  eapply All_impl; [exact fresh|]. intros cd absent. now rw no_ind_occ_trans in absent.
 Qed.
 
-Lemma nested_declarative_normal_open_complete (Pc:list nesting_head->context->inductive->Instance.t->term->Type) heads bound Γ name u args container body nrec
- (declared:declared_inductive Σ (mkInd name 0) container body)
- (single:container.(ind_bodies)=[body])
- (indices:nested_indices_nonrecursive kn u container.(ind_params)(firstn container.(ind_npars) args) body)
- (foreign:name<>kn)
- (parameters:container.(ind_npars)=context_assumptions container.(ind_params))
- (bounded:nrec<=container.(ind_npars))
- (recorded:nrec<=container.(ind_npars_rec))
- (arity:#|args|=ind_realargs body)
- (absent:All(fun occurrence_term => Box(no_block_occ kn Γ occurrence_term))(skipn nrec args))
- (closed:closedn #|Γ| (tInd (mkInd name 0) u args))
- (present:nested_template_absent kn #|Γ| (trans(tInd (mkInd name 0) u args))=false)
- (inactive:existsb(fun h=>eqb h (mkInd name 0,u)) heads=false)
- (normal:All(nested_abstraction_normal declarations)
-   (map(fun cd=>trans(nested_constructor_source name container body cd)) body.(ind_ctors)))
- (accessible:Acc(nested_inspection_descent declarations kn)
-   (nt_argument heads bound (nested_rec_flags Σ Γ) #|Γ|(trans(tInd (mkInd name 0) u args))))
- (source_accessible:nested_sources_accessible declarations kn)
- (positive:forall marker,
-   lookup_env Σ marker.(inductive_mind)=None -> marker.(inductive_mind)<>kn -> marker.(inductive_ind)=0 ->
-   All(fun head=>Box(marker.(inductive_mind)<>head.1.(inductive_mind))) heads ->
-   All(fun t=>Box(no_ind_occ marker.(inductive_mind) t)) args ->
-   All(fun cd=>Box(no_ind_occ marker.(inductive_mind)(nested_constructor_source name container body cd))) body.(ind_ctors) ->
-   All(fun cd=>∑ abstracted,
-    abstract_nested_constructor Σ (mkInd name 0) marker (abstract_ind_instance container) nrec
-     (firstn nrec(to_extended_list(smash_context [] container.(ind_params))))
-     (smash_context [] container.(ind_params)) (nested_constructor_source name container body cd) abstracted *
-    Pc ((marker,u)::heads) Γ marker u
-     (nested_constructor_instance u(firstn container.(ind_npars) args) abstracted)) body.(ind_ctors))
- (complete:forall selected,
-   nested_template_freshb declarations kn selected heads(map trans args)
-    (map(fun cd=>trans(nested_constructor_source name container body cd)) body.(ind_ctors)) ->
-   forall cd, In cd body.(ind_ctors) -> forall abstracted,
-    abstract_nested_constructor Σ (mkInd name 0) (mkInd selected 0) (abstract_ind_instance container) nrec
-     (firstn nrec(to_extended_list(smash_context [] container.(ind_params))))
-     (smash_context [] container.(ind_params)) (nested_constructor_source name container body cd) abstracted ->
-    Pc ((mkInd selected 0,u)::heads) Γ (mkInd selected 0) u
-     (nested_constructor_instance u(firstn container.(ind_npars) args) abstracted) ->
-    graph worker(nt_constructor ((mkInd selected 0,u)::heads) (Some (nested_boundary declarations (mkInd name 0) u (map trans args))) (nested_rec_flags Σ Γ) #|Γ| (mkInd selected 0) u true
-     (trans(nested_constructor_instance u(firstn container.(ind_npars) args) abstracted))) true)
- (admits:nested_bound_admits bound (nested_boundary declarations (mkInd name 0) u (map trans args))=true)
- (captures:nested_capture_free Σ Γ (tInd (mkInd name 0) u args)) :
- graph worker(nt_argument heads bound (nested_rec_flags Σ Γ) #|Γ|(trans(tInd(mkInd name 0) u args))) true.
-Proof.
- eapply nested_argument_open_complete; [exact present|exact inactive|exact foreign|].
- destruct(nested_opening_metadata_trans wfΣ translated kn Γ (mkInd name 0) u args container body nrec
-   declared single indices eq_refl foreign parameters bounded recorded arity absent closed)
-   as [rawmd [rawbody [[[[[block metadata] lookup] valid] candidate] sources]]].
- assert(metadata_one:trans_one_ind_body name 1 #|container.(ind_params)|
-   (abstract_ind_instance container) body=Some rawbody) by now rw single in metadata.
- eapply(nested_open_complete declarations kn (abstract_ind_instance md)(map ind_realargs md.(ind_bodies))
-   source_accessible heads bound (nested_rec_flags Σ Γ) #|Γ| (trans(tInd(mkInd name 0) u args)) (mkInd name 0) u(map trans args) rawmd rawbody) with (admits:=admits).
- all: try solve [exact (eq_trans (nested_template_capture_free_spec (nested_rec_flags Σ Γ) 0 (tInd (mkInd name 0) u args)) captures)].
- - exact present.
- - apply AstUtils.decompose_app_mkApps. reflexivity.
- - exact inactive.
- - exact lookup.
- - exact valid.
- - exact accessible.
- - intros selected fresh.
-   pose proof fresh as selected_fresh. rw sources in selected_fresh.
-   destruct(nested_selected_fresh_readback translated kn selected heads args _ fresh)
-     as [[[missing different] distinct] actuals].
-   pose proof(nested_selected_constructor_sources_fresh selected heads args name container body rawmd rawbody
-     sources fresh) as original_sources.
-   pose proof(positive (mkInd selected 0) missing different eq_refl (All_impl distinct (fun _ h=>box h))
-     (All_impl actuals (fun _ h=>box h)) (All_impl original_sources (fun _ h=>box h))) as fields.
-   apply sq. exists nrec. split; [exact candidate|].
-   destruct(nested_opening_payload_trans wfΣ hInj hHeads translated name u args container body rawmd rawbody
-       (mkInd selected 0) nrec
-       (fun abstracted=>Pc ((mkInd selected 0,u)::heads) Γ (mkInd selected 0) u
-          (nested_constructor_instance u(firstn container.(ind_npars) args) abstracted))
-       (fun output=>graph worker(nt_constructor ((mkInd selected 0,u)::heads) (Some (nested_boundary declarations (mkInd name 0) u (map trans args))) (nested_rec_flags Σ Γ) #|Γ| (mkInd selected 0) u true output) true)
-       declared parameters block metadata_one fields) as [executions].
-   + intros cd member output abstraction accepted.
-       exact(sq(complete selected selected_fresh cd member output abstraction accepted)).
-   + eapply nested_normal_executable_constructors_complete.
-     * rw sources. exact normal.
-     * exact executions.
-Qed.
 End Execution.
