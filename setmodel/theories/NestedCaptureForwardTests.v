@@ -3,10 +3,10 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
- PCUICPositivityDefault PCUICComparisonPositivity PCUICInstDef PCUICOnFreeVars.
+ PCUICPositivityDefault PCUICComparisonPositivity PCUICInstDef PCUICOnFreeVars PCUICConversionChain.
 From MetaRocq.SafeChecker Require Import TemplateAnnotationSearch.
 From MetaRocq.SetModel Require Import NestedCaptureTyping NestedMutualTypingTests
- NestedMutualDeclarations NestedCapturePruning NestedCapturePrincipal.
+ NestedMutualDeclarations NestedCapturePruning NestedCapturePrincipal NestedCaptureAtomicTyping.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -52,5 +52,16 @@ Example capture_forward_principal_after_deletion :
  Some (capture_term mask (tSort Sort.type0)).
 Proof.
  eapply (capture_local_principal Σ mask source (tRel 1) (tSort Sort.type0)); reflexivity.
+Qed.
+Example capture_forward_principal_typing_without_replacements :
+ ∑ T, (typing Σ source (tRel 1) T *
+       typing Σ (capture_context mask source) (capture_term mask (tRel 1))
+         (capture_term mask T) * Chain Σ source T (tSort Sort.type0))%type.
+Proof.
+ eapply (capture_variable_target_principal wfΣ mask source 1 (tSort Sort.type0));
+   try reflexivity; try apply capture_forward_target.
+ eapply type_Rel with (decl := decl); [|reflexivity].
+ apply localenv_cons_abs; [apply nmt_capture_context|].
+ apply nmt_capture_binder, nmt_capture_context.
 Qed.
 End Test.

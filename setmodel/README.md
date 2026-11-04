@@ -588,6 +588,11 @@ principal types for local annotated nodes, constants, inductive references,
 fixpoints and cofixpoints remain supported and commute with capture renaming. Typed source
 nodes in this fragment have a typed source principal type with this property
 and a conversion chain to their assigned type. These equations do not yet establish typing in the compressed context.
+`NestedCaptureAtomicTyping.v` also derives target principal typing for
+retained variables, sorts and constants when the compressed context is
+well formed, without supplying inhabitants for removed bindings. The
+conversion chain remains in the source context; transporting it and proving
+general forward typing remain open.
 
 [`NestedCaptureSupport.v`](theories/NestedCaptureSupport.v) proves intersection
 of support predicates for the complete annotated syntax.

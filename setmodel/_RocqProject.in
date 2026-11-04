@@ -75,6 +75,7 @@ theories/NestedCaptureBindersTests.v
 theories/NestedHeadTranslationTests.v
 theories/NestedCaptureRenaming.v
 theories/NestedCapturePrincipal.v
+theories/NestedCaptureAtomicTyping.v
 theories/NestedCaptureTyping.v
 theories/NestedCaptureInstantiation.v
 theories/NestedCaptureOpening.v

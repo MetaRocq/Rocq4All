@@ -100,6 +100,11 @@ fixpoints and cofixpoints retain their support and commute with capture compress
 a typed source node, it also supplies a typed source principal type and a
 conversion chain to its assigned type. The proof covers annotations and does not require inhabitants for removed binders;
 it does not establish target typing or handle other syntax heads.
+`NestedCaptureAtomicTyping.v` also derives target principal typing for
+retained variables, sorts and constants when the compressed context is
+well formed, without supplying inhabitants for removed bindings. The
+conversion chain remains in the source context; transporting it and proving
+general forward typing remain open.
 
 3. **Construct the semantic mutual signature.** Use finite certificate
    expansion to allocate original and specialized families, nonrecursive
