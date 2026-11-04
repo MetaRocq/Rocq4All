@@ -106,7 +106,10 @@ well formed, without supplying inhabitants for removed bindings. The
 conversion chain remains in the source context; transporting it and proving
 general forward typing remain open. `NestedCaptureBinderTyping.v` relates a retained
 binder to shifted renaming and composes target product, lambda, application
-and let typings from their recursive target judgments.
+and let typings from their recursive target judgments. When pruning drops a newest prefix
+and keeps the older context, that context is well formed by inversion of the
+source context; retained variables then have their exact renamed declaration
+types, without a target-context premise or replacement values.
 
 3. **Construct the semantic mutual signature.** Use finite certificate
    expansion to allocate original and specialized families, nonrecursive

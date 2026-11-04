@@ -4,8 +4,9 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICSigmaCalculus
- PCUICRenameConv PCUICOnFreeVars.
-From MetaRocq.SetModel Require Import NestedCapturePruning.
+ PCUICRenameConv PCUICOnFreeVars PCUICClosedTyp.
+From MetaRocq.SetModel Require Import NestedCapturePruning NestedCaptureAtomicTyping NestedCaptureTyping.
+From MetaRocq.PCUIC Require Import PCUICConversionChain.
 From Stdlib Require Import ssreflect Lia.
 Set Default Goal Selector "!".
 
@@ -26,6 +27,44 @@ Lemma capture_context_binder mask Γ d :
  capture_context (true :: mask) (d :: Γ) =
  map_decl (capture_term mask) d :: capture_context mask Γ.
 Proof. reflexivity. Qed.
+
+(** Keeping a full suffix is the identity, including on references beyond the
+    mask. Thus dropping a newest prefix needs no context strengthening. *)
+Lemma capture_down_all n i : capture_down (repeat true n) i = i.
+Proof. induction n in i |- *; destruct i; cbn; auto. now rw IHn. Qed.
+
+Lemma capture_term_all n t : capture_term (repeat true n) t = t.
+Proof.
+ unfold capture_term. transitivity (rename (fun i => i) t).
+ - apply rename_ext. intro i. apply capture_down_all.
+ - apply rename_ren_id.
+Qed.
+
+Lemma capture_context_all Γ : capture_context (repeat true #|Γ|) Γ = Γ.
+Proof.
+ induction Γ as [|d Γ IH]; cbn [length repeat capture_context]; [reflexivity|].
+ rw IH. f_equal. destruct d as [na body ty s]; destruct body.
+ - change (vdef na s (capture_term (repeat true #|Γ|) t)
+     (capture_term (repeat true #|Γ|) ty) = vdef na s t ty).
+   now rw !capture_term_all.
+ - change (vass na s (capture_term (repeat true #|Γ|) ty) = vass na s ty).
+   now rw capture_term_all.
+Qed.
+
+Lemma capture_context_drop_prefix Δ Γ :
+ capture_context (repeat false #|Δ| ++ repeat true #|Γ|) (Δ ++ Γ) = Γ.
+Proof.
+ induction Δ as [|d Δ IH]; cbn [length repeat app capture_context];
+ [apply capture_context_all|exact IH].
+Qed.
+
+Lemma capture_drop_prefix_wf {cf : checker_flags} {gc : GuardChecker}
+ (Σ : global_env_ext) Δ Γ : wf_local Σ (Δ ++ Γ) ->
+ wf_local Σ (capture_context (repeat false #|Δ| ++ repeat true #|Γ|) (Δ ++ Γ)).
+Proof.
+ intro wf. rw capture_context_drop_prefix.
+ eapply wf_local_app_l with (Γ' := Δ). exact wf.
+Qed.
 
 Section Typing.
 Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}.
@@ -106,3 +145,98 @@ Proof.
    now rewrite <- !capture_term_binder.
 Qed.
 End Typing.
+
+(** In the prefix-deletion case the source derivation itself supplies the
+    target-context well-formedness required by atomic target typing. *)
+Section AtomicPrefix.
+Context {cf : checker_flags} {gc : GuardChecker}
+  {pc : PositivityCriterion} {pst : PositivityStable}.
+Context {Σ : global_env_ext} (wfΣ : wf Σ).
+Let prefix_mask (Δ Γ : context) := repeat false #|Δ| ++ repeat true #|Γ|.
+
+Lemma capture_drop_prefix_dependencies Δ Γ :
+ closedn_ctx 0 Γ -> capture_dependencies (prefix_mask Δ Γ) (Δ ++ Γ).
+Proof.
+ induction Δ as [|d Δ IH]; cbn [prefix_mask length repeat app capture_dependencies].
+ - apply capture_initial_dependencies.
+ - intro closed. now rw (IH closed).
+Qed.
+
+Lemma capture_drop_prefix_selected Δ Γ j :
+ j < #|Γ| -> capture_selected (prefix_mask Δ Γ) (#|Δ| + j).
+Proof.
+ induction Δ as [|d Δ IH].
+ - change (j < #|Γ| -> capture_selected (repeat true #|Γ|) j).
+   intro bounded. rw capture_selected_initial. now apply Nat.ltb_lt.
+ - change (j < #|Γ| -> capture_selected (prefix_mask Δ Γ) (#|Δ| + j)).
+   apply IH.
+Qed.
+
+Lemma capture_drop_prefix_variable_target Δ Γ i A :
+ capture_dependencies (prefix_mask Δ Γ) (Δ ++ Γ) ->
+ capture_selected (prefix_mask Δ Γ) i ->
+ typing Σ (Δ ++ Γ) (tRel i) A ->
+ ∑ T, (typing Σ (Δ ++ Γ) (tRel i) T *
+   typing Σ (capture_context (prefix_mask Δ Γ) (Δ ++ Γ))
+     (capture_term (prefix_mask Δ Γ) (tRel i)) (capture_term (prefix_mask Δ Γ) T) *
+   Chain Σ (Δ ++ Γ) T A)%type.
+Proof.
+ intros deps selected source.
+ eapply capture_variable_target_principal; [exact wfΣ|exact deps|exact selected| |exact source].
+ apply capture_drop_prefix_wf. now eapply typing_wf_local.
+Qed.
+
+Lemma capture_drop_prefix_variable_exact Δ Γ j d :
+ wf_local Σ (Δ ++ Γ) -> nth_error Γ j = Some d ->
+ typing Σ (capture_context (prefix_mask Δ Γ) (Δ ++ Γ))
+   (capture_term (prefix_mask Δ Γ) (tRel (#|Δ| + j)))
+   (capture_term (prefix_mask Δ Γ) (lift0 (S (#|Δ| + j)) d.(decl_type))).
+Proof.
+ intros source_ctx found. eapply (capture_variable_typed Σ (prefix_mask Δ Γ) (Δ ++ Γ) (#|Δ| + j) d).
+ - apply capture_drop_prefix_dependencies. eapply closed_wf_local; [exact wfΣ|].
+   eapply wf_local_app_l with (Γ' := Δ). exact source_ctx.
+ - apply capture_drop_prefix_selected. eapply nth_error_Some. congruence.
+ - rw nth_error_app2; [lia|]. replace (#|Δ| + j - #|Δ|) with j by lia.
+   exact found.
+ - now apply capture_drop_prefix_wf.
+Qed.
+
+Lemma capture_drop_prefix_retained_variable Δ Γ j A :
+ j < #|Γ| -> typing Σ (Δ ++ Γ) (tRel (#|Δ| + j)) A ->
+ ∑ T, (typing Σ (Δ ++ Γ) (tRel (#|Δ| + j)) T *
+   typing Σ (capture_context (prefix_mask Δ Γ) (Δ ++ Γ))
+     (capture_term (prefix_mask Δ Γ) (tRel (#|Δ| + j)))
+     (capture_term (prefix_mask Δ Γ) T) *
+   Chain Σ (Δ ++ Γ) T A)%type.
+Proof.
+ intros bounded source. eapply capture_drop_prefix_variable_target; [| |exact source].
+ - apply capture_drop_prefix_dependencies.
+   eapply closed_wf_local; [exact wfΣ|].
+   (* The retained suffix is an ordinary prefix of the local context. *)
+   eapply wf_local_app_l with (Γ' := Δ). now eapply typing_wf_local.
+ - now apply capture_drop_prefix_selected.
+Qed.
+
+Lemma capture_drop_prefix_sort_target Δ Γ s A :
+ typing Σ (Δ ++ Γ) (tSort s) A ->
+ (typing Σ (Δ ++ Γ) (tSort s) (tSort (Sort.super s)) *
+  typing Σ (capture_context (prefix_mask Δ Γ) (Δ ++ Γ))
+    (capture_term (prefix_mask Δ Γ) (tSort s))
+    (capture_term (prefix_mask Δ Γ) (tSort (Sort.super s))) *
+  Chain Σ (Δ ++ Γ) (tSort (Sort.super s)) A)%type.
+Proof.
+ intro source. eapply capture_sort_target_principal; [exact wfΣ| |exact source].
+ apply capture_drop_prefix_wf. now eapply typing_wf_local.
+Qed.
+
+Lemma capture_drop_prefix_constant_target Δ Γ c u A :
+ typing Σ (Δ ++ Γ) (tConst c u) A ->
+ ∑ T, (typing Σ (Δ ++ Γ) (tConst c u) T *
+   typing Σ (capture_context (prefix_mask Δ Γ) (Δ ++ Γ))
+     (capture_term (prefix_mask Δ Γ) (tConst c u)) (capture_term (prefix_mask Δ Γ) T) *
+   Chain Σ (Δ ++ Γ) T A)%type.
+Proof.
+ intro source. eapply capture_constant_target_principal; [exact wfΣ| |exact source].
+ apply capture_drop_prefix_wf. now eapply typing_wf_local.
+Qed.
+End AtomicPrefix.
