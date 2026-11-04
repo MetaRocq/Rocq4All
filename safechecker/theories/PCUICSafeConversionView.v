@@ -1796,8 +1796,8 @@ Global Arguments origin_sorts {p} _.
 Lemma origin_sorts_eqb {s s'} : normal_sort_eqb Σ s s' = true -> compare_sort Σ Conv s s'.
 Proof. intro h. exact (proj1 (normal_sort_eqb_spec _ _ _) h). Qed.
 Lemma origin_sorts_compare {s s'} : compare_sort Σ Conv s s' -> relevance_of_sort s = relevance_of_sort s'.
-Proof. intro h. exact (compare_sort_relevance h). Qed.
-Lemma origin_sorts_refl s : relevance_of_sort s = relevance_of_sort s.
+Proof. intro h. exact (PCUICConversionBoundary.compare_sort_relevance h). Qed.
+Lemma origin_sorts_refl (s : sort) : relevance_of_sort s = relevance_of_sort s.
 Proof. reflexivity. Qed.
 Lemma origin_sorts_super {s s'} : compare_sort Σ Conv s s' ->
   relevance_of_sort (Sort.super s) = relevance_of_sort (Sort.super s').
@@ -8243,7 +8243,8 @@ Lemma retained_lift_peel_residual Γ t s s' Y n nA ns
     (nonproof : Sort.is_sprop ns = false)
     (stuck : C.whnf Σ Γ (tUp s s' Y)) :
   exists nA' (residual : C.deep_normal Σ Γ t n Y nA' s),
-    relevance_of_sort ns = relevance_of_sort s /    comparison_certificate_lt (pack_comparison_certificate residual)
+    relevance_of_sort ns = relevance_of_sort s /\
+    comparison_certificate_lt (pack_comparison_certificate residual)
       (pack_comparison_certificate normal).
 Proof.
   pose proof wfΣ as wellformed. destruct wellformed as [wellformed].
@@ -8252,38 +8253,48 @@ Proof.
   unfold C.deep_normal in normal. depelim normal; [|discriminate nonproof].
   depelim normal1.
   depelim normal1_1.
-  2: { exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wellformed normalizes injective stuck c0). }
+  2: { exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wellformed normalizes injective stuck normal1_1_1). }
   depelim normal3; try (cbn in *; contradiction).
   all: try solve [exfalso; cbn in *; congruence].
+  all: try solve [exfalso; match goal with H : tUp _ _ _ = prim_type _ _ |- _ =>
+    first [rewrite prim_type_equation_1 in H | rewrite prim_type_equation_2 in H
+          | rewrite prim_type_equation_3 in H | rewrite prim_type_equation_4 in H | idtac];
+    cbn zeta in H; discriminate H end].
   depelim normal2.
-  rename t1 into tUpTyped, t2 into upSorted.
-  destruct (inversion_tUp upSorted) as [[hY ws'] leq].
-  assert (wY : { wY : C.whnf Σ Γ Y & certified_derivation_size wY <= certified_derivation_size normal3_1 }).
+  destruct (inversion_tUp t2) as [hY [ws' leq]].
+  assert (wY : { wY : C.whnf Σ Γ Y & certified_derivation_size _ wY <= certified_derivation_size _ normal3_1 }).
   { clear -normal3_1. depelim normal3_1.
-    - exists (C.dn_whnf_ne Σ Γ _ c). cbn. lia.
-    - exists (C.dn_whnf_ind Σ Γ _ _ _). cbn. lia.
-    - exists (C.dn_whnf_sort Σ Γ _). cbn. lia. }
+    all: try solve [exfalso; exact (PCUICNormalInjectivity.deep_whne_not_up Σ Γ _ _ _ normal3_1)].
+    all: try solve [exfalso; match goal with
+      | H : tUp _ _ _ = mkApps _ ?l |- _ => clear -H;
+          destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+      end].
+    all: first
+      [ match goal with h : EC.C.certified_derivation Σ (EC.C.nj_whne _ _) |- _ =>
+          exists (C.dn_whnf_ne Σ Γ _ h) end
+      | exists (C.dn_whnf_ind Σ Γ _ _ _)
+      | exists (C.dn_whnf_sort Σ Γ _) ].
+    all: cbv beta iota zeta delta [certified_derivation_size C.certified_derivation_rec]; lia. }
   destruct wY as [wY wYsize].
-  assert (tY : typing Σ Γ t0 Y).
-  { exact (type_chain_with_sortings (chain_lower hY ws' leq (chain_nil Σ Γ Y))
-      (chain_target_sortings_of wellformed _) _ t3). }
-  assert (tY' : typing Σ Γ t' Y).
-  { exact (type_chain_with_sortings (chain_lower hY ws' leq (chain_nil Σ Γ Y))
-      (chain_target_sortings_of wellformed _) _ tUpTyped). }
-  pose proof (conv_retarget (wfΣ := wellformed) c1 tY) as cY.
+  assert (ch : Chain Σ Γ (tUp s s' Y) Y).
+  { apply chain_lower; [exact hY|exact ws'|exact leq|apply chain_nil]. }
+  assert (tY : typing Σ Γ t Y).
+  { exact (type_chain_with_sortings ch (chain_target_sortings_of wellformed ch) _ t3). }
+  pose proof (conv_retarget (wfΣ := wellformed) c0 tY) as cY.
+  assert (rel : relevance_of_sort ns = relevance_of_sort s).
+  { rewrite (PCUICConversionBoundary.compare_sort_relevance (proj1 (normal_sort_eqb_spec _ _ _) e)).
+    symmetry. exact (leq_relevance_eq leq). }
+  assert (nonproof_s : Sort.is_sprop s = false).
+  { rewrite <- (sort_relevance_sprop rel). exact nonproof. }
   exists nA0.
-  exists (C.dn_normal_red Σ Γ t0 t' Y Y n nA0 s0
-    (C.dn_red_type Σ Γ Y Y s0 hY (C.dn_red_refl Σ Γ Y) wY (cumul_Refl typing Σ Γ Conv Y (tSort s0) hY))
-    (C.dn_red_term Σ Γ t0 t' Y s0 hY tY normal2_1 normal2_2 cY) normal3_2
-    (eq_trans (eq_sym (sort_relevance_sprop (leq_relevance_eq leq))) _)).
-  split.
-  - apply sort_relevance_sprop.
-    pose proof (compare_sort_relevance (proj1 (normal_sort_eqb_spec _ _ _) i)) as e1.
-    rewrite e1. symmetry. exact (leq_relevance_eq leq).
-  - unfold comparison_certificate_lt.
-    cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_size
-      certified_derivation_size C.certified_derivation_rec projT1 projT2] in *.
-    lia.
+  exists (C.dn_normal_red Σ Γ t t' Y Y n nA0 s
+    (C.dn_red_type Σ Γ Y Y s hY (C.dn_red_refl Σ Γ Y) wY (cumul_Refl typing Σ Γ Conv Y (tSort s) hY))
+    (C.dn_red_term Σ Γ t t' Y s hY tY normal2_1 normal2_2 cY) normal3_2 nonproof_s).
+  split; [exact rel|].
+  unfold comparison_certificate_lt.
+  cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_size
+    certified_derivation_size C.certified_derivation_rec projT1 projT2] in *.
+  lia.
 Qed.
 
 Definition expose_retained_problem_type_with_guards
@@ -12399,7 +12410,7 @@ Proof.
  destruct wfΣ as [w], hNorm as [normalizes], hInj as [injective].
  destruct (chain_product_collapse w normalizes injective sorted chained) as [[r domains] _].
  split; apply sq.
- - exact (conversion_retype w domains (inversion_tProd (wfΣ := w) sorted).1).
+ - exact (conversion_retype w domains (PCUICConversionBoundary.conv_boundary_vass_typ (inversion_tProd (wfΣ := w) sorted).1)).
  - exact (chain_product_codomains w normalizes injective sorted chained).
 Qed.
 
@@ -12417,17 +12428,17 @@ Lemma eta_expansion_chained {Γ na sa sb A B na' sa' sb' A' B' u s s'}
    (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 u) (tRel 0))
    (tApp na' sa' sb' (lift0 1 A') (lift 1 1 B') (lift0 1 u) (tRel 0)) B ∥.
 Proof.
- pose proof (eta_expansion_typing sorted typed) as [body].
+ pose proof (eta_expansion_typing wfΣ sorted typed) as [body].
  destruct wfΣ as [w], sorted as [sorted0], ownSorted as [ownSorted0], ownTyped as [ownTyped0],
    domains as [domains0], codomains as [codomains0].
  pose proof (inv := inversion_tApp (wfΣ := w) body).
  pose proof (typing_wf_local (inversion_tProd (wfΣ := w) sorted0).2) as hwext.
  pose proof (typing_wf_local sorted0) as hwΓ.
- pose proof (weakening Σ Γ [vass na sa A] _ _ w hwext ownTyped0) as hf'.
- pose proof (weakening Σ Γ [vass na sa A] _ _ w hwext ownSorted0) as hP'.
+ pose proof (PCUICWeakeningTyp.weakening Σ Γ [vass na sa A] _ _ w hwext ownTyped0) as hf'.
+ pose proof (PCUICWeakeningTyp.weakening Σ Γ [vass na sa A] _ _ w hwext ownSorted0) as hP'.
  cbn in hf', hP'.
  pose proof (inversion_tProd (wfΣ := w) hP') as [hj' hB'].
- pose proof (weakening_cumulSpec0_0 (wfΣ := w) (Γ' := [vass na sa A]) hwext
+ pose proof (PCUICWeakeningTyp.weakening_cumulSpec0_0 (wfΣ := w) (Γ' := [vass na sa A]) hwext
    (wf_local_closed_context hwΓ) domains0) as domainLift.
  pose proof (chain_weakening w (Γ' := [vass na sa A]) (Γ'' := [vass na sa A]) hwext codomains0) as codomainLift.
  cbn in domainLift, codomainLift.
@@ -12678,7 +12689,7 @@ Proof.
  pose (origin := @Build_view_problem_origin q parent.(request_origin).(origin_context)
    argument.(retained_argument_type) argument.(retained_argument_sort)
    argument.(retained_argument_typed) argument.(retained_argument_sorted)
-   parent.(request_origin).(origin_contexts) sameSort).
+   parent.(request_origin).(origin_contexts) (origin_sorts_compare (origin_sorts_eqb sameSort))).
  pose (child := {| origin_request := q; request_origin := origin |}).
  assert (lower : origin_forest_lt child parent).
  { apply (origin_forest_components_lower child parent supported).
@@ -13559,16 +13570,16 @@ Proof.
    request_origin := @Build_view_problem_origin parent.(origin_request)
      parent.(request_origin).(origin_context) Y s _ _ parent.(request_origin).(origin_contexts) _ |}.
  - pose proof parent.(request_origin).(origin_right_typed) as typed. rewrite own_shape in typed.
-   destruct typed as [typed], parts as [[[hY ws'] leq]], wfΣ as [w]. apply sq.
+   destruct typed as [typed], parts as [[hY [ws' leq]]], wfΣ as [w]. apply sq.
    exact (type_chain_with_sortings (chain_lower hY ws' leq (chain_nil Σ _ Y))
      (chain_target_sortings_of w _) _ typed).
- - destruct parts as [[[hY _] _]]. exact (sq hY).
+ - destruct parts as [[hY _]]. exact (sq hY).
  - pose proof parent.(request_origin).(origin_sorts) as sorts.
-   destruct parts as [[[hY ws'] leq]].
+   destruct parts as [[hY [ws' leq]]].
    destruct wfΣ as [w], hNorm as [normalizes], hInj as [injective].
    destruct sorted as [sorted].
    pose proof (sort_of_type_compare w normalizes injective sorted (type_Up _ _ _ _ _ hY ws' leq)) as up.
-   rewrite sorts. rewrite (compare_sort_relevance up). symmetry. exact (leq_relevance_eq leq).
+   rewrite sorts. rewrite (PCUICConversionBoundary.compare_sort_relevance up). symmetry. exact (leq_relevance_eq leq).
 Defined.
 
 Lemma origin_peel_lift_lower parent s s' Y own_shape
