@@ -133,8 +133,10 @@ Proof.
      * destruct ih as [result continued].
        { intros child member output abstracted. apply(fields child(or_intror member)output abstracted). }
        exists result. cbn[nested_exhaustive_constructors_with].
+       unfold search at 1. rw nested_typed_constructor_search_unfold.
        eapply orec_returns_bind;[exact checked|exact continued].
      * exists false. cbn[nested_exhaustive_constructors_with].
+       unfold search at 1. rw nested_typed_constructor_search_unfold.
        eapply orec_returns_bind;[exact checked|constructor].
 Qed.
 Lemma nested_typed_prefixes_total heads bound rec depth ind marker u md actual sources candidates
