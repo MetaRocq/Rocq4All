@@ -310,7 +310,7 @@ Proof.
   destruct (strip_prods_s nrest T2 sB) as [[[Δr B'] sB']|] eqn:er; cbn [obind]; [|discriminate].
   rw (strip_prods_s_skel _ _ _ _ _ _ Sort.type0 er). cbn [obind].
   destruct core as [| | | | | | | | | | | | ci p c brs | | | |]; try discriminate.
-  destruct c as [i| | | | | | | | | | | | | | |]; try discriminate.
+  destruct c as [i| | | | | | | | | | | | | | | |]; try discriminate.
   rw skel_tCase. cbn [annotation_skeleton].
   destruct ((i =? nrest) && (ci_ind ci == ind)) eqn:eci; [|discriminate].
   destruct (_ && sorted_prods _ _ (dtype d) && indices_ok _ _ _ _ _ _) eqn:ech; [|discriminate].
