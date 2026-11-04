@@ -14,6 +14,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormalCertificate
   PCUICNormalSound PCUICNormalComplete PCUICChainCollapse
   PCUICNormalComparisonInduction PCUICNormalInjectivity.
+From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
 From MetaRocq.SafeChecker Require Import PCUICCertifiedComparisonOrder.
 From Stdlib Require Import Lia.
 Set Default Goal Selector "!".
@@ -149,9 +150,75 @@ Proof.
       certified_derivation_size C.certified_derivation_rec projT1 projT2] in *; lia.
 Qed.
 
+(** The parts of a product certificate. A product has no weak-head step,
+    so its certificate is the product rule under a reflexive reduction. *)
+Lemma deep_type_prod_parts Γ na sa sb A B n S
+    (normal : C.deep_type Σ Γ (tProd na sa sb A B) n S) :
+  exists nA (dA : C.deep_type Σ Γ A nA sa) nB (dB : C.deep_type Σ (Γ ,, vass na sa A) B nB sb),
+    comparison_certificate_size (pack_comparison_certificate dA) <
+      comparison_certificate_size (pack_comparison_certificate normal) /\
+    comparison_certificate_size (pack_comparison_certificate dB) <
+      comparison_certificate_size (pack_comparison_certificate normal).
+Proof.
+  unfold C.deep_type in normal. depelim normal. depelim normal1.
+  assert (same : A' = tProd na sa sb A B) by exact (whnf_reduct_unique w norm inj normal1_1 normal1_2
+    (C.dn_red_refl Σ Γ _) (C.dn_whnf_prod Σ Γ _ _ _ _ _)).
+  subst A'.
+  depelim normal2;
+    try solve [exfalso; match goal with h : C.certified_derivation Σ (C.nj_whne _ (tProd _ _ _ _ _)) |- _ =>
+      exact (certified_whne_not_prod Σ _ _ _ _ _ _ h) end].
+  match goal with
+  | dA : C.certified_derivation Σ (C.nj_type Γ A ?nA sa),
+    dB : C.certified_derivation Σ (C.nj_type _ B ?nB sb) |- _ =>
+      exists nA, dA, nB, dB end.
+  cbv beta iota zeta delta [comparison_certificate_size pack_comparison_certificate
+    certified_derivation_size C.certified_derivation_rec projT1 projT2] in *; lia.
+Qed.
+
+(** Chained products have chained codomains under the left binder. *)
+Lemma chain_products_codomains {Γ na sa sb A B na' sa' sb' A' B' s0}
+    (hP : typing Σ Γ (tProd na sa sb A B) (tSort s0))
+    (ch : Chain Σ Γ (tProd na sa sb A B) (tProd na' sa' sb' A' B')) :
+  Chain Σ (Γ ,, vass na sa A) B B'.
+Proof. exact (chain_product_codomains w norm inj hP ch). Qed.
+
 Lemma vass_relevance {Γ} {na : aname} {A s} :
   lift_typing typing Σ Γ (j_vass_s na A s) -> relevance_of_sort s = binder_relevance na.
 Proof. intros [_ (s0 & _ & [[e r]])]. cbn in e, r. subst s0. exact r. Qed.
+
+(** Two applications with converting heads, domains and arguments and with
+    chained codomains convert at the left application's type: compare them
+    at the left annotations, then re-annotate the right one. *)
+Lemma app_chain_conversion {Γ na sa sb A B f a na' sa' sb' A' B' f' a'}
+    (hf' : typing Σ Γ f' (tProd na' sa' sb' A' B'))
+    (hj' : lift_typing typing Σ Γ (j_vass_s na' A' sa'))
+    (hB' : typing Σ (Γ ,, vass na' sa' A') B' (tSort sb'))
+    (hj : lift_typing typing Σ Γ (j_vass_s na A sa))
+    (hB : typing Σ (Γ ,, vass na sa A) B (tSort sb))
+    (annots : eq_binder_annot na na') (sorts : normal_sort_eqb Σ sa sa' = true)
+    (domains : conv Γ A A' (tSort sa))
+    (codomains : Chain Σ (Γ ,, vass na sa A) B B')
+    (heads : conv Γ f f' (tProd na sa sb A B))
+    (arguments : conv Γ a a' A) :
+  conv Γ (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' f' a') (B {0 := a}).
+Proof.
+  destruct (cumul_typing w _ _ _ _ _ heads) as [hf hf'L].
+  destruct (cumul_typing w _ _ _ _ _ arguments) as [ha ha'].
+  pose proof (conv_boundary_vass_typ hj) as hAs.
+  pose proof (typing_wf_local ha) as wfΓ.
+  pose proof (normal_ctx_bridge_vass w (normal_ctx_bridge_refl wfΓ)
+    (typing_wf_local hB) (typing_wf_local hB') annots domains sorts) as bridge.
+  pose proof (cumul_App typing Σ Γ Conv na na f f' a a' A A B B sa sa sb sb
+    eq_refl (compare_sort_refl Σ Conv sa)
+    (typing_wf_sort w hAs)
+    (compare_sort_refl Σ Conv sb) (typing_wf_sort w hB)
+    hj (cumul_Refl typing Σ Γ Conv A (tSort sa) hAs)
+    (cumul_Refl typing Σ _ Conv B (tSort sb) hB) heads arguments) as c1.
+  pose proof (normal_app_codomain_transport w Γ Γ na na' sa sa' sb sb' A A' B B' f' a'
+    (normal_ctx_bridge_refl wfΓ) bridge hj hB hj' hB' hf'L hf' ha' (chain_sym codomains)) as c2.
+  pose proof (conversion_retype w c2 (cumul_typing w _ _ _ _ _ c1).2) as c2'.
+  exact (cumul_Trans typing Σ Γ Conv _ _ _ _ (typing_closed_context (wfΣ := w) ha) c1 c2').
+Qed.
 
 Lemma core_typing {Γ W S} :
   typing Σ Γ W (tSort S) -> typing Σ Γ (lift_core W) (tSort (core_sort W S)).
