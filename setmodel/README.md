@@ -658,6 +658,14 @@ it does not establish that all recursive captures can be removed. It does not
 establish typing of the compressed context or supply the global environment
 translation.
 
+[`NestedCaptureStrengtheningInterface.v`](theories/NestedCaptureStrengtheningInterface.v)
+exposes context well-formedness and partial-renaming typing as explicit
+hypotheses. Under those hypotheses, successful capture planning yields typed
+compressed arguments for an opening; well-formed source contexts also give a
+complete typed capture plan. No implementation of the interface is
+assumed globally; generated field typing and declaration/model preservation
+still require proof.
+
 [`NestedCaptureOpening.v`](theories/NestedCaptureOpening.v) chooses all actual
 arguments as roots for a selected container opening. Planning succeeds when its
 source context is scoped. For any abstracted constructor scoped by its formal

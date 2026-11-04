@@ -80,6 +80,7 @@ theories/NestedCaptureBinderTyping.v
 theories/NestedCaptureTyping.v
 theories/NestedCaptureInstantiation.v
 theories/NestedCaptureOpening.v
+theories/NestedCaptureStrengtheningInterface.v
 theories/NestedGenericCaptureInstance.v
 theories/NestedCaptureSourceScope.v
 theories/NestedCopyCaptures.v

@@ -602,3 +602,8 @@ compressed indices and supplies the removed variables. A regression deletes a
 binder with such an instantiation. This condition does not settle general
 strengthening: a removed variable can have an uninhabited type, so a suitable
 instantiation need not exist. The target context must also be well formed.
+
+Conditional continuation: `NestedCaptureStrengtheningInterface.v` packages
+context well-formedness and partial-renaming typing as explicit hypotheses and
+derives a typed capture plan for all opening arguments. The interface has no instance;
+this does not discharge generated field, declaration, or model obligations.
