@@ -4,15 +4,85 @@
     explicit premise; the generated indices and constructors are not typed here. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityDefault PCUICComparisonPositivity.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityDefault PCUICComparisonPositivity PCUICSigmaCalculus PCUICRenameConv.
 From MetaRocq.SafeChecker Require Import PCUICTelescopeType.
 From MetaRocq.SetModel Require Import NestedCapturePruning NestedCaptureBinders
- NestedCaptureStrengtheningInterface NestedAssemblyTyping NestedMutualDeclarations NestedMutualAssembly.
+ NestedCaptureStrengtheningInterface NestedCaptureBinderTyping NestedFamilyArity NestedAssemblyTyping NestedMutualDeclarations NestedMutualAssembly.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
+(** Retain all residual binders while compressing their outer captures. *)
+Lemma capture_down_residual n mask i :
+ capture_down (repeat true n ++ mask) i = shiftn n (capture_down mask) i.
+Proof.
+ induction n in i |- *; cbn [repeat app].
+ - unfold shiftn. cbn. now rw Nat.sub_0_r.
+ - rw capture_down_binder.
+   transitivity (shiftn 1 (shiftn n (capture_down mask)) i).
+   + unfold shiftn. destruct (i <? 1); [reflexivity|]. now rw IHn.
+   + exact (shiftn_add 1 n (capture_down mask) i).
+Qed.
+
+Lemma capture_context_residual mask Γ Ξ :
+ capture_context (repeat true #|Ξ| ++ mask) (Ξ ++ Γ) =
+ rename_context (capture_down mask) Ξ ++ capture_context mask Γ.
+Proof.
+ induction Ξ as [|d Ξ IH]; cbn [length repeat app capture_context].
+ - reflexivity.
+ - rw IH rename_context_snoc0. unfold snoc. cbn [app]. f_equal.
+   destruct d as [na [body|] ty s].
+   + change (vdef na s (rename (capture_down (repeat true #|Ξ| ++ mask)) body)
+        (rename (capture_down (repeat true #|Ξ| ++ mask)) ty) =
+       vdef na s (rename (shiftn #|Ξ| (capture_down mask)) body)
+        (rename (shiftn #|Ξ| (capture_down mask)) ty)).
+     f_equal; apply rename_ext; intro i; apply capture_down_residual.
+   + change (vass na s (rename (capture_down (repeat true #|Ξ| ++ mask)) ty) =
+       vass na s (rename (shiftn #|Ξ| (capture_down mask)) ty)).
+     f_equal. apply rename_ext. intro i. apply capture_down_residual.
+Qed.
+
 Section CaptureAssembly.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} (Σ : global_env_ext).
+
+Lemma capture_residual_context_wf
+ (strengthening : capture_strengthening_interface Σ) mask Γ Ξ :
+ wf_local Σ (Ξ ++ Γ) ->
+ capture_dependencies (repeat true #|Ξ| ++ mask) (Ξ ++ Γ) ->
+ wf_local Σ (rename_context (capture_down mask) Ξ ++ capture_context mask Γ).
+Proof.
+ intros local dependencies.
+ pose proof (capture_strengthening_context Σ strengthening _ _ local dependencies) as target.
+ now rw capture_context_residual in target.
+Qed.
+
+Lemma capture_family_indices_wf
+ (strengthening : capture_strengthening_interface Σ) mask Γ bindings indices :
+ let residual := nested_translate_arity_context bindings indices in
+ wf_local Σ (residual ++ Γ) ->
+ capture_dependencies (repeat true #|residual| ++ mask) (residual ++ Γ) ->
+ wf_local Σ (nested_family_capture_context mask Γ bindings indices).
+Proof.
+ cbn. intros local dependencies. unfold nested_family_capture_context.
+ now apply capture_residual_context_wf.
+Qed.
+
+Theorem capture_residual_assembled_family_arity_typed
+ (wfΣ : wf Σ) (strengthening : capture_strengthening_interface Σ)
+ mask Γ bindings indices params target u i candidate body :
+ let residual := nested_translate_arity_context bindings indices in
+ wf_local Σ (residual ++ Γ) ->
+ capture_dependencies (repeat true #|residual| ++ mask) (residual ++ Γ) ->
+ nested_assemble_family params target u i candidate = Some body ->
+ (params ,,, body.(ind_indices)) = nested_family_capture_context mask Γ bindings indices ->
+ wf_sort Σ body.(ind_sort) ->
+ typing Σ [] body.(ind_type) (tSort body.(ind_type_sort)).
+Proof.
+ cbn. intros local dependencies built shape sort_ok.
+ destruct (nested_assemble_family_spec _ _ _ _ _ _ built) as [_ [_ [_ metadata]]].
+ destruct metadata as [arity [sorts _]]. rw arity sorts.
+ apply type_ind_arity; [exact wfΣ| |exact sort_ok].
+ rw shape. eapply capture_family_indices_wf; eassumption.
+Qed.
 
 Lemma capture_assembly_binders_wf
  (strengthening : capture_strengthening_interface Σ) Γ roots protected mask :

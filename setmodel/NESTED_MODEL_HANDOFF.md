@@ -610,5 +610,7 @@ this does not discharge generated field, declaration, or model obligations.
 
 `NestedCaptureAssemblyTyping.v` connects the conditional context result to
 assembled arity typing in the case where the complete parameter/index context
-equals the reified capture context. Residual-index typing and that layout
-equality remain explicit obligations.
+equals the reified capture context. It also handles residual indices by retaining
+them in an extended mask and identifying the resulting context with
+`nested_family_capture_context`. Source context well-formedness, extended-mask
+dependencies, and assembled-layout equality remain explicit obligations.

@@ -664,8 +664,10 @@ hypotheses. Under those hypotheses, successful capture planning yields typed
 compressed arguments for an opening; well-formed source contexts also give a
 complete typed capture plan. For assumption-only capture contexts, `NestedCaptureAssemblyTyping.v` uses the
 interface to type an assembled family arity when its full parameter/index context
-is exactly the reified capture context. Additional residual indices still need
-their own typing and layout proofs. No implementation of the interface is
+is exactly the reified capture context. It also types an assembled arity with
+residual indices when their translated source context is well formed, the
+extended capture mask satisfies dependencies, and the assembled layout agrees.
+The declaration-to-layout and dependency proofs remain open. No implementation of the interface is
 assumed globally; generated field typing and declaration/model preservation
 still require proof.
 
