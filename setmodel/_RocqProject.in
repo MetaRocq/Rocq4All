@@ -196,6 +196,8 @@ theories/ModelNestedComparisonGenericObservation.v
 theories/ModelNestedModeledOpening.v
 theories/ModelNestedRecursiveOpening.v
 theories/ModelNestedUniformCandidates.v
+theories/ModelNestedStagedUniformity.v
+theories/ModelNestedStagedUniformityTests.v
 theories/ModelNestedComparisonRecursiveOpening.v
 theories/ModelNestedUnitArityTests.v
 theories/ModelNestedInstantiation.v
