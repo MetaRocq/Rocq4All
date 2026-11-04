@@ -2,7 +2,10 @@
 
 theories/SetLogic.v
 theories/NestedFixedPoint.v
+theories/NestedFixedPointLocality.v
 theories/NestedObservationMutual.v
+theories/NestedGuardedObservation.v
+theories/NestedGuardedObservationTests.v
 theories/NestedObservationMutualTests.v
 theories/NestedObservedEncodingTests.v
 theories/NestedFixedPointTransport.v
@@ -14,6 +17,8 @@ theories/ZFAcc.v
 theories/ModelSets.v
 theories/ModelCountable.v
 theories/ModelNested.v
+theories/ModelNestedObservedTransport.v
+theories/ModelNestedGuardedTransport.v
 theories/ModelNestedRose.v
 theories/ModelPCUICLemmas.v
 theories/ModelInterp.v
@@ -30,6 +35,8 @@ theories/ModelGenericLexicalCaptures.v
 theories/ModelGenericHeadCapturesTests.v
 theories/NestedUnaryObservations.v
 theories/ModelInductive.v
+theories/ModelNestedSourceIndexGuard.v
+theories/ModelNestedSourceIndexGuardTests.v
 theories/ModelCase.v
 theories/ModelAbsSyntax.v
 theories/ModelAbsSem.v
@@ -130,17 +137,26 @@ theories/AxiomExamples.v
 theories/ModelSound.v
 theories/ModelCaptureContext.v
 theories/ModelRecursive.v
+theories/ModelNestedInvariantFixedPoint.v
 theories/ModelNestedFamilies.v
 theories/ModelNestedSyntax.v
 theories/ModelW.v
+theories/ModelNestedGuardedW.v
 theories/ModelNestedSignature.v
 theories/ModelNestedPaths.v
 theories/ModelNestedPathBound.v
+theories/ModelNestedGuardedPathBound.v
 theories/ModelNestedFibres.v
+theories/ModelNestedConstrainedFibres.v
+theories/ModelNestedObservationRecovery.v
+theories/ModelNestedObservationRecoveryTests.v
+theories/ModelNestedConstrainedStratified.v
 theories/ModelNestedObservedFamily.v
 theories/ModelNestedObservedCapture.v
 theories/ModelNestedObservedConstructors.v
 theories/ModelNestedStratified.v
+theories/ModelNestedObservedSignature.v
+theories/ModelNestedGuardedSignature.v
 theories/ModelNestedStratifiedTests.v
 theories/ModelNestedFibresTests.v
 theories/ModelNestedConstructorErasure.v
@@ -153,6 +169,7 @@ theories/ModelFixSol.v
 theories/ModelFixType.v
 theories/ModelGlobal.v
 theories/ModelNestedTypedReduction.v
+theories/ModelNestedExpandedSource.v
 theories/ModelNestedConstructorObservations.v
 theories/ModelNestedCandidateObservations.v
 theories/ModelNestedCandidateObservationsTests.v
@@ -169,6 +186,7 @@ theories/ModelNestedMarker.v
 theories/ModelNestedMarkerTests.v
 theories/ModelNestedAbstraction.v
 theories/ModelNestedConstructorObservation.v
+theories/ModelNestedExpandedGuards.v
 theories/ModelNestedConstructorAbstraction.v
 theories/ModelNestedComparisonAbstraction.v
 theories/ModelNestedGenericObservation.v
@@ -186,9 +204,12 @@ theories/ModelNestedModeledOpeningTests.v
 theories/ModelNestedRecursiveOpeningTests.v
 theories/ModelNestedInstantiationTests.v
 theories/ModelRelBlock.v
+theories/ModelNestedProjectionData.v
 theories/ModelNestedTelescopeSignature.v
 theories/ModelNestedTelescopeReconstruction.v
 theories/ModelNestedTypedReconstruction.v
+theories/ModelNestedObservedChildren.v
+theories/ModelNestedObservedChildrenTests.v
 theories/ModelNestedTelescopeSignatureTests.v
 theories/ModelNestedTelescopeReconstructionTests.v
 theories/ModelAxioms.v
