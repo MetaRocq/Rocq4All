@@ -57,8 +57,12 @@ recursive-interpretation independence from finite generic positivity.
 `ModelNestedGuardedSignature.v` uses constrained reachable W-bounds, whose
 injectivity obligation applies only to admissible source nodes. These results
 avoid context strengthening and arbitrary choice of tree representatives.
-They do **not** yet extract the complete signature or its obligations from
-arbitrary eligible blocks. The current proof boundaries and regression scope
+`ModelNestedUniformCandidates.v` additionally derives soundness for uniform
+prefix restrictions of bounded candidates and connects source abstraction to
+constructor observations. Its locality theorem uses staged comparisons; the
+older completed-environment opening witness still needs a transport theorem.
+These developments do **not** yet extract the complete signature or its
+obligations from arbitrary eligible blocks. The current proof boundaries and regression scope
 are recorded in [the continuation handoff](NESTED_MODEL_HANDOFF.md).
 
 `NestedObservationMutual.v` proves fixed-point transport and nested/mutual

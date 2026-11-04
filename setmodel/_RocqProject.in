@@ -3,6 +3,7 @@
 theories/SetLogic.v
 theories/NestedFixedPoint.v
 theories/NestedFixedPointLocality.v
+theories/NestedFixedPointLocalityTests.v
 theories/NestedObservationMutual.v
 theories/NestedGuardedObservation.v
 theories/NestedGuardedObservationTests.v
@@ -189,10 +190,12 @@ theories/ModelNestedConstructorObservation.v
 theories/ModelNestedExpandedGuards.v
 theories/ModelNestedConstructorAbstraction.v
 theories/ModelNestedComparisonAbstraction.v
+theories/ModelNestedUniformLocality.v
 theories/ModelNestedGenericObservation.v
 theories/ModelNestedComparisonGenericObservation.v
 theories/ModelNestedModeledOpening.v
 theories/ModelNestedRecursiveOpening.v
+theories/ModelNestedUniformCandidates.v
 theories/ModelNestedComparisonRecursiveOpening.v
 theories/ModelNestedUnitArityTests.v
 theories/ModelNestedInstantiation.v

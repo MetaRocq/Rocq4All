@@ -7,6 +7,63 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Uniform-prefix locality continuation after `9eca4c009`
+
+The general model remains incomplete. The next files are compiled, but do not
+remove the need to derive a coupled signature from arbitrary checked sources.
+
+- `ModelNestedUniformLocality.v` proves that typed source abstraction observes
+  the owner only at its selected parameter prefix. It derives absence of the
+  original owner in the abstracted output, transports both interpretation and
+  constructor observations through marker environments, and preserves original
+  context satisfaction when its declarations omit the owner. Its semantic
+  slice is a subset of the original family and preserves its universe bound.
+  Typed comparison, including proof irrelevance, is retained; proof bodies are
+  not unfolded.
+- `ModelNestedUniformCandidates.v` derives valuation invariance and fibre
+  smallness for prefix-restricted candidates. Parameter-telescope agreement,
+  parameter-fitting transport and owner absence of smashed parameters come
+  from the checked declaration and fresh modeled prefix. Existing staged
+  model soundness then supplies typing/conversion soundness for the restricted
+  candidate, rather than leaving it as an additional caller contract.
+  `uniform_checked_source_locality` uses these resources on a source abstraction
+  checked in the **staged arity environment**. `uniform_below_staged_sound`
+  derives the same resources for every invariant candidate below a bounded
+  modeled family. `uniform_expanded_source_fits` connects expanded original
+  constructor observations to `ctor_fits`, including parameter definitions.
+- `NestedFixedPointLocalityTests.v` proves bounded locality can hold when
+  unrestricted locality fails: an unreachable self-supporting component makes
+  the distinction observable. Both tests and the exact bounded fixed-point
+  equation are closed under the global context.
+
+**Unresolved environment distinction:** the old nested-opening relation checks
+its source comparisons in a completed environment. The theorem above needs a
+source abstraction in the arity-only stage. Occurrence/reduction provenance is
+not reverse transport of typed comparisons. In particular,
+`TemplateNestedPositivityTypedProvenance.v` explicitly keeps the full reader's
+classification/uniformity evidence opaque and does not reinterpret it in the
+smaller prefix. Do not apply the new locality theorem to that evidence without
+proving the missing conservativity/semantic transport result. The separate
+uniform-parameter branch has a stronger staged declaration certificate, but it
+has not been imported here and must not silently be assumed. A wholesale merge
+also needs acceptance review: this model work must preserve the authorized
+primitive-projection example.
+
+A second remaining distinction is that `gfe_closed` excludes the main owner
+only; it may still contain active auxiliary markers. It does not on its own
+prove independence from every component of a simultaneous candidate. The
+original container's recursive positivity must participate in the general
+signature/monotonicity derivation.
+
+Verification: the new modules, bounded-locality tests, guarded signature,
+expanded-source proof, primitive-projection model, computed-observation tests
+and kernel capture fixtures build with development Rocq. Coverage reports 902
+registered sources (897 main, 3 additional local, 2 external adapters).
+Assumption audits for checked locality, restricted-candidate soundness and the
+parameter-let source bridge use the existing set-theory/choice-operation
+interface and primitive specifications. No axiom/admission declaration was
+added, and no root full build or acceptance/support-predicate change was made.
+
 ## General observation/constraint continuation after `a3bdf1dc7`
 
 The user asked to continue rather than stop at the projection example. Work
