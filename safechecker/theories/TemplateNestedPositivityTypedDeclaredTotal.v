@@ -110,7 +110,7 @@ Proof.
  destruct(nested_declared_constructor_source_typed(wfΣ:=valid)name md body cd c declared)as[T typed].
  destruct(nested_original_typed_helpers_total _ _ _ _ _ marker nrec _ block count typed)
    as[preferred enumerated].
- unfold nested_typed_constructor_search. eapply nested_typed_candidate_preferred_total;
+ rw nested_typed_constructor_search_unfold. eapply nested_typed_candidate_preferred_total;
    [exact preferred|exact enumerated|exact fields].
 Qed.
 End Declared.

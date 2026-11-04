@@ -113,7 +113,8 @@ Lemma nested_typed_exhaustive_constructors_post heads bound rec depth ind marker
    heads bound rec depth ind marker u md nrec actual sources)(fun accepted=>accepted=true).
 Proof.
  induction fields as[|source sources [abstracted[abstraction checked]]fields ih];[reflexivity|].
- cbn[nested_exhaustive_constructors_with]. eapply nested_orec_post_bind.
+ cbn[nested_exhaustive_constructors_with]. unfold search at 1. rw nested_typed_constructor_search_unfold.
+ eapply nested_orec_post_bind.
  - eapply nested_typed_candidate_preferred_post;[exact abstraction|exact checked].
  - intros accepted ->. exact ih.
 Qed.

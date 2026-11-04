@@ -76,7 +76,7 @@ Proof.
    destruct(nested_typed_candidates_sound declarations(nested_typed_container_reader declarations constraints md)
      ind marker(nested_template_instance md)nrec _ formal source _ execution)as[checked].
    exact(search0 _ checked). }
- unfold search,nested_typed_constructor_search,nested_typed_candidate_preferred.
+ unfold search. rw nested_typed_constructor_search_unfold. unfold nested_typed_candidate_preferred.
  fold formal check. apply nested_ind_bind_assoc.
  apply nested_candidate_lift_ind. intros[output|]chosen;[|exact fallback].
  destruct(nested_typed_abstraction_sound declarations(nested_typed_container_reader declarations constraints md)
