@@ -216,6 +216,7 @@ Lemma quot_ind_computational_progress Γ t ind u decl mk u' decl' n1 n2 n3 n4 n5
  (lookup : lookup_constant Σ ind = Some decl) (kind : decl.(cst_quot) = Some QuotInd)
  (lookup' : lookup_constant Σ mk = Some decl') (kind' : decl'.(cst_quot) = Some QuotMk)
  (mkSpine : n5.(aa_arg) = mkApps (tConst mk u') [m1; m2; m3])
+ (principal : principal_annotsb decl'.(cst_type)@[u'] [m1; m2; m3] = true)
  (relevant : isSortRel n5.(aa_sdom) Relevant)
  (domain : quot_function_domain decl.(cst_type) u n1 n2 n3 = Some (tProd na sA sB A B)) :
  quot_computational_step Γ t later <> None.
@@ -229,7 +230,15 @@ Proof.
    as [(mk0 & u0 & decl0 & p1 & p2 & p3 & lookup0 & kind0 & eh & em)|] eqn:view.
  2:{ exfalso. rewrite mkSpine, decompose_app_mkApps in view; [|reflexivity]. cbn in view.
      exact (quot_mk_spine_view_progress mk u' decl' m1 m2 m3 lookup' kind' view). }
- eapply option_check_progress; [exact domain|intro foundDomain]. cbn. discriminate.
+ eapply option_check_progress; [exact domain|intro foundDomain]. cbn.
+ assert (heads : (decompose_app n5.(aa_arg)).1 = tConst mk u' /\ (decompose_app n5.(aa_arg)).2 = [m1; m2; m3]).
+ { rewrite mkSpine, decompose_app_mkApps by reflexivity. split; reflexivity. }
+ destruct heads as [h1 h2].
+ assert (e12 : tConst mk0 u0 = tConst mk u') by congruence.
+ assert (e35 : [p1; p2; p3] = [m1; m2; m3]) by congruence.
+ injection e12 as e1 e2. injection e35 as e3 e4 e5. subst mk0 u0 p1 p2 p3.
+ assert (decl0 = decl') as -> by congruence.
+ eapply boolean_true_check_progress; [exact principal|intro principal']. cbn. discriminate.
 Qed.
 Lemma quot_lift_argument_progress Γ t lift u decl n1 n2 n3 n4 n5 n6
  (later : forall v, size v < size t -> computational_head_step_result (Σ := Σ) Γ v)
@@ -497,9 +506,7 @@ Proof.
  - exfalso. eapply ordinary_body_direct; [eapply direct_rel_progress; eassumption|exact ordinaryNone].
  - exfalso. eapply ordinary_body_direct; [eapply direct_delta_progress; eassumption|exact ordinaryNone].
  - exfalso. eapply ordinary_body_eliminator; [eapply direct_iota_progress; try eassumption|exact ordinaryNone].
-   match goal with constructor : typing Σ Γ (tConstruct _ _ _ _) (tInd _ _ _) |- _ =>
-     exact (constructor_instance_at_family wfΣ hInj _ _ _ _ _ _ _ constructor)
-   end.
+   eapply (constructor_instance_at_family wfΣ hInj hNorm); eassumption.
  - apply guarded_body_singleton. eapply singleton_step_progress; [|eassumption|exact coverage].
    econstructor; eassumption.
  - exfalso. eapply ordinary_body_cofix; eassumption.
@@ -553,7 +560,7 @@ Proof.
    destruct typed as [source].
    destruct (ComputationalSoundness.annotated_mkApps_argument source (n := 4) (a := n5) eq_refl) as [argument sorted].
    eapply quot_ind_computational_progress;
-     [reflexivity|lookup_from_declared|eassumption| | |eassumption
+     [reflexivity|lookup_from_declared|eassumption| | |eassumption|eassumption
      |matched_argument_relevant|eassumption]; [lookup_from_declared|eassumption].
  - destruct typed as [source].
    destruct (ComputationalSoundness.annotated_mkApps_argument source (n := 4) (a := n5) eq_refl) as [argument sorted].
