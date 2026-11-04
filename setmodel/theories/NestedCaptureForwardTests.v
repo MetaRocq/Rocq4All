@@ -3,10 +3,10 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
- PCUICPositivityDefault PCUICComparisonPositivity PCUICInstDef PCUICOnFreeVars PCUICConversionChain.
+ PCUICPositivityDefault PCUICComparisonPositivity PCUICInstDef PCUICOnFreeVars PCUICConversionChain PCUICWfUniverses.
 From MetaRocq.SafeChecker Require Import TemplateAnnotationSearch.
 From MetaRocq.SetModel Require Import NestedCaptureTyping NestedMutualTypingTests
- NestedMutualDeclarations NestedCapturePruning NestedCapturePrincipal NestedCaptureAtomicTyping.
+ NestedMutualDeclarations NestedCapturePruning NestedCapturePrincipal NestedCaptureAtomicTyping NestedCaptureBinderTyping.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -63,5 +63,28 @@ Proof.
  eapply type_Rel with (decl := decl); [|reflexivity].
  apply localenv_cons_abs; [apply nmt_capture_context|].
  apply nmt_capture_binder, nmt_capture_context.
+Qed.
+(** The retained outer variable moves from index 2 to index 1 beneath the
+    lambda binder. This uses the binder composition rule with a real pruned
+    context rather than a replacement substitution. *)
+Example capture_forward_lambda_after_deletion :
+ typing Σ (capture_context mask source)
+   (capture_term mask (tLambda (nb_name nmt_capture)
+     (Sort.super Sort.type0) (Sort.super Sort.type0)
+     (tSort Sort.type0) (tSort Sort.type0) (tRel 2)))
+   (capture_term mask (tProd (nb_name nmt_capture)
+     (Sort.super Sort.type0) (Sort.super Sort.type0)
+     (tSort Sort.type0) (tSort Sort.type0))).
+Proof.
+ apply capture_lambda_target.
+ - apply nmt_capture_binder, capture_forward_target.
+ - change (typing Σ [decl;decl] (tSort Sort.type0) (tSort (Sort.super Sort.type0))).
+   apply type_Sort; [|apply wf_sort_type0].
+   apply localenv_cons_abs; [apply nmt_capture_context|].
+   apply nmt_capture_binder, nmt_capture_context.
+ - change (typing Σ [decl;decl] (tRel 1) (tSort Sort.type0)).
+   eapply type_Rel with (decl := decl); [|reflexivity].
+   apply localenv_cons_abs; [apply nmt_capture_context|].
+   apply nmt_capture_binder, nmt_capture_context.
 Qed.
 End Test.

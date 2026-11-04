@@ -592,7 +592,9 @@ and a conversion chain to their assigned type. These equations do not yet establ
 retained variables, sorts and constants when the compressed context is
 well formed, without supplying inhabitants for removed bindings. The
 conversion chain remains in the source context; transporting it and proving
-general forward typing remain open.
+general forward typing remain open. `NestedCaptureBinderTyping.v` relates a retained
+binder to shifted renaming and composes target product, lambda, application
+and let typings from their recursive target judgments.
 
 [`NestedCaptureSupport.v`](theories/NestedCaptureSupport.v) proves intersection
 of support predicates for the complete annotated syntax.
