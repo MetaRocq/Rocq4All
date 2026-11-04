@@ -9578,9 +9578,11 @@ Proof.
  pose proof (origin_typed_common origin) as [own].
  pose proof (origin_sorted_common origin) as [own_sorted].
  destruct wfΣ as [w], hNorm as [normalizes], hInj as [injective].
- apply (PCUICNormalComplete.compare_sort_is_prop (Σ := Σ) Conv _ _).
- exact (PCUICNormalComplete.chain_sort_indices w normalizes injective
-   (typing_unique w _ _ _ _ own right) own_sorted sorted).
+ (* the two sorts of one term's types agree on relevance only *)
+ pose proof (PCUICNormalComplete.chain_sort_indices w normalizes injective
+   (typing_unique w _ _ _ _ own right) own_sorted sorted) as relevance.
+ destruct origin.(origin_sort), p.(problem_sort); cbv in relevance |- *;
+   try reflexivity; discriminate relevance.
 Qed.
 Lemma origin_conversion_common {p} (origin : view_problem_origin p) u
     (converted : ∥ cumulSpec0 typing Σ origin.(origin_context) Conv
@@ -11602,10 +11604,11 @@ Proof.
   destruct (try_expose_retained_problem_type retained_guards p later supported nonproof hl hr trace)
     as [answer|]; [exact (Some answer)|].
   destruct (dispatched_type_head p.(problem_type)) eqn:dispatched.
-  2: { destruct (guarded_whnf_head_using retained_guards p.(problem_context) p.(problem_type)
+  2: { destruct (lifted_type_head p.(problem_type)) eqn:unlifted; [exact None|].
+       destruct (guarded_whnf_head_using retained_guards p.(problem_context) p.(problem_type)
          p.(problem_type_sorted)) as [stable|]; [|exact None].
        exact (match try_retained_neutral retained_guards p later supported nonproof
-         (fun _ => stable) (fun _ => undispatched_not_product dispatched)
+         (fun _ => stable) (fun _ => undispatched_not_product dispatched unlifted)
          (fun _ => undispatched_not_inductive dispatched) hl hr trace with
        | Some result => try_finish_neutral_comparison_using retained_guards hl hr p.(problem_type_sorted) result
        | None => None end). }
@@ -12146,7 +12149,10 @@ Lemma prod_sort_of_typing {Γ na sa sb A B S} :
 Proof.
  intros w h.
  assert (parts : lift_typing typing Σ Γ (j_vass_s na A sa) ×
-   typing Σ (Γ ,, vass na sa A) B (tSort sb)) by (clear -h; depind h; eauto).
+   typing Σ (Γ ,, vass na sa A) B (tSort sb)).
+ { (* the components do not depend on the type, which lifts may change *)
+   clear -h. remember (tSort S) as T eqn:type. clear type.
+   depind h; eauto. }
  destruct parts as [hA hB], hNorm as [normalizes], hInj as [injective].
  exact (sort_of_type_compare w normalizes injective h (type_Prod _ _ _ _ _ _ _ hA hB)).
 Qed.
@@ -12165,9 +12171,10 @@ Proof.
  assert (sorts : normal_sort_eqb Σ parent.(origin_request).(problem_sort)
    parent.(request_origin).(origin_sort) = true).
  { destruct sorted as [sorted], ownSorted0 as [ownSorted0], wfΣ as [w].
-   apply normal_sort_eqb_spec.
-   eapply compare_sort_trans; [exact (prod_sort_of_typing w sorted)|].
-   eapply compare_sort_trans; [exact (compare_sort_product' sortsA sortsB)|].
+   apply normal_sort_eqb_spec. change (compare_sort Σ Conv
+     parent.(origin_request).(problem_sort) parent.(request_origin).(origin_sort)).
+   etransitivity; [exact (prod_sort_of_typing w sorted)|].
+   etransitivity; [exact (compare_sort_product' sortsA sortsB)|].
    exact (compare_sort_sym' (prod_sort_of_typing w ownSorted0)). }
  pose proof (origin_assigned_type_conversion parent.(request_origin) sorts) as converted.
  rewrite shape, own_shape in converted.
@@ -13812,9 +13819,11 @@ Proof.
      { intros a h. apply included'. rewrite arguments_tapp. apply in_or_app. now left. }
      destruct (binder_sorts_agree na sA sB na0 sA0 sB0)
        as [[annots [sortsA [wsA [wsA' [sortsB [wsB wsB']]]]]]|] eqn:annotations.
-     2: { exact (Some (inr (shape_rejection_error
+     2: { destruct (app_annotations_compatible na sA sB na0 sA0 sB0) eqn:compatible;
+       [exact None|].
+       exact (Some (inr (shape_rejection_error
        (tApp na sA sB t1 t2 t3 t4) (tApp na0 sA0 sB0 u1 u2 u3 u4),
-       application_annotations_refuted ht hu annotations))). }
+       application_annotations_refuted ht hu compatible))). }
      exact (try_recursive_application_with_origins ht hu own contexts
        annots sortsA wsA wsA' sortsB wsB wsB' args args' member member' compare
        (fun headL headR headOwn => try_origin_recursive_spine Γ Δ args args' compare block contexts
@@ -13938,6 +13947,8 @@ Proof.
    rewrite (neutral_source_head_tag _ _ neutral).
    pose proof (PCUICNormalSound.normal_derivation_neutral_nf Σ _ normal2) as neutralForm.
    destruct n; cbn [neutral_nf form_head_tag] in *; try reflexivity; discriminate neutralForm.
+ - (* a lifted type is not positive *)
+   cbn in nonfunction. contradiction.
 Qed.
 Lemma positive_head_tags_agree Γ t u A s
  (typed : ∥ typing Σ Γ t A ∥) (typed' : ∥ typing Σ Γ u A ∥)
@@ -13976,6 +13987,18 @@ Proof.
  - exact (sq (TypingCertificates.dn_whnf_cofix Σ Δ _ _)).
  - exact (sq (TypingCertificates.dn_whnf_prim Σ Δ _)).
  - exact (sq (TypingCertificates.dn_whnf_cofix_app Σ Δ _ _ _)).
+ - (* a stuck lift of a neutral code: the code is neutral at its sort *)
+   destruct typed as [typed], wfΣ as [w].
+   destruct (PCUICConversionBoundary.inversion_tUp typed) as [code [_ _]].
+   pose proof (type_Sort Σ Γ _ (typing_wf_local code) (typing_wf_sort w code)) as codeSorted.
+   match goal with h : C.certified_derivation Σ (C.nj_whne Γ _) |- _ =>
+     rename h into inner end.
+   destruct (positive_neutral_context_conversion (sq code) (sq codeSorted) (sq inner)
+     (sq (dpt_sort Σ Γ _)) ltac:(match goal with |- Sort.is_sprop (Sort.super ?k) = _ =>
+       destruct k; reflexivity end) contexts target_wf) as [neutral].
+   exact (sq (TypingCertificates.dn_whnf_up_ne Σ Δ _ _ _ e neutral)).
+ - exact (sq (TypingCertificates.dn_whnf_up_ind Σ Δ _ _ _ _ _ e)).
+ - exact (sq (TypingCertificates.dn_whnf_up_sort Σ Δ _ _ _ e)).
 Qed.
 Lemma origin_whnf_common (parent : origin_view_problem)
  (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
