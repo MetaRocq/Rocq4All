@@ -262,6 +262,8 @@ Section AbstractSI.
       rw (hty _ [] _ ha0) /= (hdef _ [] _ ha1) /=.
       rw (map_option_out_map_All2' _ _ (subst_instance u) _ a3); [list_si hval ha2|].
       cbn. rw subst_instance_mkApps //.
+    - (* tUp *)
+      obind_inv. rw (IHt _ [] _ ha) /= subst_instance_mkApps //.
   Qed.
 End AbstractSI.
 
