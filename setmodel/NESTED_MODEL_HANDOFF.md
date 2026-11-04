@@ -77,6 +77,20 @@ it as a reference; importing its code does not supply a checked proof here.
    required strengthening invariant from it rather than assuming equivalence
    with all of the paper's `rc_notin` premises.
 
+**Upstream strengthening:** MetaRocq proves strengthening in
+[`BDStrengthening.v`](https://github.com/MetaRocq/metarocq/blob/51b14e4bb5f4580f00f60208ff8dbf31f3ad6f56/pcuic/theories/Bidirectional/BDStrengthening.v):
+`typing_renaming_cond_P` handles partial renamings and `strengthening` removes
+an intervening context, potentially returning a smaller type `T'` cumulative
+with the original type. Its proof uses the bidirectional typing, completeness,
+conversion, and free-variable libraries. This annotated fork does not contain
+those bidirectional modules and its term constructors carry additional cached
+annotations; the upstream theorem has not yet been ported or applied here.
+`PCUICComputationalNormalSound.typing_principal` and
+`TemplateAnnotationSearch.principal_type_complete` are existing annotated
+principal-typing foundations to investigate for that port. The conditional
+instantiation theorem in `NestedCaptureTyping.v` is not a replacement for
+strengthening: removed bindings need not have inhabitants.
+
 3. **Construct the semantic mutual signature.** Use finite certificate
    expansion to allocate original and specialized families, nonrecursive
    constructor data, recursive positions, and child-family references.
