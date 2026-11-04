@@ -142,6 +142,69 @@ Proof.
       certified_derivation_size C.certified_derivation_rec projT1 projT2] in *; lia.
 Qed.
 
+Lemma vass_relevance {Γ na A s} :
+  lift_typing typing Σ Γ (j_vass_s na A s) -> relevance_of_sort s = binder_relevance na.
+Proof. intros [_ (s0 & _ & [[e r]])]. cbn in e, r. subst s0. exact r. Qed.
+
+Lemma core_typing {Γ W S} :
+  typing Σ Γ W (tSort S) -> typing Σ Γ (lift_core W) (tSort (core_sort W S)).
+Proof.
+  intro h. destruct W; cbn [lift_core core_sort]; try exact h.
+  exact (inversion_tUp h).1.1.
+Qed.
+
+Lemma chain_core_left {Γ W Z S} :
+  typing Σ Γ W (tSort S) -> Chain Σ Γ (lift_core W) Z -> Chain Σ Γ W Z.
+Proof.
+  intros h ch. destruct W; cbn [lift_core] in ch; try exact ch.
+  destruct (inversion_tUp h) as [[h0 ws] l]. exact (chain_up_left h0 ws l ch).
+Qed.
+
+Lemma chain_core_right {Γ W Z S} :
+  typing Σ Γ Z (tSort S) -> Chain Σ Γ W (lift_core Z) -> Chain Σ Γ W Z.
+Proof.
+  intros h ch. destruct Z; cbn [lift_core] in ch; try exact ch.
+  destruct (inversion_tUp h) as [[h0 ws] l]. exact (chain_up_right h0 ws l ch).
+Qed.
+
+(** Refutations of a chain between weak-head normal types. *)
+Lemma chain_products_domains {Γ na sa sb A B na' sa' sb' A' B' s0 s0'}
+    (hP : typing Σ Γ (tProd na sa sb A B) (tSort s0))
+    (hP' : typing Σ Γ (tProd na' sa' sb' A' B') (tSort s0'))
+    (ch : Chain Σ Γ (tProd na sa sb A B) (tProd na' sa' sb' A' B')) :
+  eq_binder_annot na na' × (normal_sort_eqb Σ sa sa' = true × conv Γ A A' (tSort sa)).
+Proof.
+  destruct (chain_product_collapse w norm inj hP ch) as [[r cd] _].
+  pose proof (annotated_prod_decl hP) as hj.
+  pose proof (annotated_prod_decl hP') as hj'.
+  pose proof (conv_boundary_vass_typ hj) as tA.
+  pose proof (conv_boundary_vass_typ hj') as tA'.
+  pose proof (conv_sorts_agree w norm inj tA tA' cd) as e.
+  split; [|split; [exact e|exact (conversion_retype w cd tA)]].
+  unfold eq_binder_annot. rewrite -(vass_relevance hj) -(vass_relevance hj').
+  exact (normal_sort_eqb_relevance _ _ _ e).
+Qed.
+
+Lemma chain_prod_core_absurd {Γ W Z s0} :
+  typing Σ Γ W (tSort s0) -> C.whnf Σ Γ W -> C.whnf Σ Γ Z ->
+  is_prod W <> is_prod Z -> Chain Σ Γ W Z -> False.
+Proof.
+  intros h wW wZ different ch.
+  destruct (chain_lagree w norm inj h wW wZ ch); cbn [is_prod] in different; congruence.
+Qed.
+
+Lemma chain_cores {Γ W Z s0 c c'}
+    (h : typing Σ Γ W (tSort s0)) (wW : C.whnf Σ Γ W) (wZ : C.whnf Σ Γ Z)
+    (pW : is_prod W = false)
+    (tW0 : typing Σ Γ (lift_core W) (tSort c)) (tZ0 : typing Σ Γ (lift_core Z) (tSort c'))
+    (ch : Chain Σ Γ W Z) :
+  normal_sort_eqb Σ c c' = true × conv Γ (lift_core W) (lift_core Z) (tSort c).
+Proof.
+  destruct (chain_lagree w norm inj h wW wZ ch) as [na sA sB A B na' sA' sB' A' B' r hd hcod
+    |T U r pT pU cc]; [discriminate pW|].
+  split; [exact (conv_sorts_agree w norm inj tW0 tZ0 cc)|exact (conversion_retype w cc tW0)].
+Qed.
+
 Context (hComp : DeclarativeComparisonInjectivity Σ).
 
 (** Products with convertible domains and chained codomains are chained:
