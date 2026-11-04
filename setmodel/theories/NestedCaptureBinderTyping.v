@@ -5,7 +5,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICSigmaCalculus
  PCUICRenameConv PCUICOnFreeVars PCUICClosedTyp.
-From MetaRocq.SetModel Require Import NestedCapturePruning NestedCaptureAtomicTyping NestedCaptureTyping.
+From MetaRocq.SetModel Require Import NestedCapturePruning NestedCaptureAtomicTyping NestedCaptureTyping NestedCaptureRenaming.
 From MetaRocq.PCUIC Require Import PCUICConversionChain.
 From Stdlib Require Import ssreflect Lia.
 Set Default Goal Selector "!".
@@ -172,6 +172,43 @@ Proof.
    apply IH.
 Qed.
 
+Lemma capture_drop_prefix_down Δ Γ j :
+ capture_down (prefix_mask Δ Γ) (#|Δ| + j) = j.
+Proof.
+ induction Δ as [|d Δ IH]; cbn [prefix_mask length repeat app capture_down].
+ - apply capture_down_all.
+ - exact IH.
+Qed.
+
+Lemma capture_drop_prefix_lift_identity Δ Γ t :
+ capture_term (prefix_mask Δ Γ) (lift0 #|Δ| t) = t.
+Proof.
+ unfold capture_term. rw (lift0_rename _ _) (rename_compose _ _ _).
+ transitivity (rename id t).
+ - apply rename_ext. intro j. unfold rshiftk. apply capture_drop_prefix_down.
+ - apply rename_ren_id.
+Qed.
+
+Lemma capture_drop_prefix_tail Δ Γ j :
+ skipn (S (#|Δ| + j)) (prefix_mask Δ Γ) = repeat true (#|Γ| - S j).
+Proof.
+ induction Δ as [|d Δ IH]; cbn [prefix_mask length repeat app skipn].
+ - induction j in Γ |- *; destruct Γ; cbn; auto.
+   now replace (S #|Γ| - 1) with #|Γ| by lia.
+ - exact IH.
+Qed.
+
+Lemma capture_drop_prefix_lift Δ Γ j t :
+ j < #|Γ| ->
+ capture_term (prefix_mask Δ Γ) (lift0 (S (#|Δ| + j)) t) = lift0 (S j) t.
+Proof.
+ intro bound. unfold capture_term at 1.
+ rw (lift0_rename _ _) (rename_compose _ _ _).
+ rw (capture_lifted_term _ _ _ (capture_drop_prefix_selected Δ Γ j bound)).
+ rw capture_drop_prefix_down capture_drop_prefix_tail capture_term_all.
+ now rw -(lift0_rename _ _).
+Qed.
+
 Lemma capture_drop_prefix_variable_target Δ Γ i A :
  capture_dependencies (prefix_mask Δ Γ) (Δ ++ Γ) ->
  capture_selected (prefix_mask Δ Γ) i ->
@@ -199,6 +236,18 @@ Proof.
  - rw nth_error_app2; [lia|]. replace (#|Δ| + j - #|Δ|) with j by lia.
    exact found.
  - now apply capture_drop_prefix_wf.
+Qed.
+
+Lemma capture_drop_prefix_variable_in_suffix Δ Γ j d :
+ wf_local Σ (Δ ++ Γ) -> nth_error Γ j = Some d ->
+ typing Σ Γ (tRel j) (lift0 (S j) d.(decl_type)).
+Proof.
+ intros source found.
+ pose proof (capture_drop_prefix_variable_exact Δ Γ j d source found) as typed.
+ assert (bound : j < #|Γ|) by (apply nth_error_Some; congruence).
+ rw capture_context_drop_prefix (capture_drop_prefix_lift Δ Γ j _ bound) in typed.
+ cbn [capture_term rename] in typed.
+ now rw capture_drop_prefix_down in typed.
 Qed.
 
 Lemma capture_drop_prefix_retained_variable Δ Γ j A :

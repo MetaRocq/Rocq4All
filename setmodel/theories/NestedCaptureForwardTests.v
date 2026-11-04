@@ -3,7 +3,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
- PCUICPositivityDefault PCUICComparisonPositivity PCUICInstDef PCUICOnFreeVars PCUICConversionChain PCUICWfUniverses.
+ PCUICPositivityDefault PCUICComparisonPositivity PCUICInstDef PCUICSigmaCalculus PCUICOnFreeVars PCUICConversionChain PCUICWfUniverses.
 From MetaRocq.SafeChecker Require Import TemplateAnnotationSearch.
 From MetaRocq.SetModel Require Import NestedCaptureTyping NestedMutualTypingTests
  NestedMutualDeclarations NestedCapturePruning NestedCapturePrincipal NestedCaptureAtomicTyping NestedCaptureBinderTyping.
@@ -96,5 +96,28 @@ Proof.
  intro source_typed.
  exact (capture_drop_prefix_retained_variable wfΣ [decl] [decl] 0
    (tSort Sort.type0) ltac:(cbn; lia) source_typed).
+Qed.
+(** Pruning a binder between two retained declarations uses the same partial
+    renaming; the two retained declarations are type assumptions. *)
+Example capture_forward_interleaved_variables :
+ let Γ := [decl; decl; decl] in
+ let mask := [true; false; true] in
+ (typing Σ (capture_context mask Γ) (capture_term mask (tRel 0))
+    (capture_term mask (tSort Sort.type0)) *
+  typing Σ (capture_context mask Γ) (capture_term mask (tRel 2))
+    (capture_term mask (tSort Sort.type0)))%type.
+Proof.
+ cbn zeta.
+ split.
+ - eapply (capture_variable_typed Σ [true;false;true] [decl;decl;decl] 0 decl);
+     try reflexivity.
+   change (wf_local Σ [decl;decl]).
+   apply localenv_cons_abs; [apply nmt_capture_context|].
+   apply nmt_capture_binder, nmt_capture_context.
+ - eapply (capture_variable_typed Σ [true;false;true] [decl;decl;decl] 2 decl);
+     try reflexivity.
+   change (wf_local Σ [decl;decl]).
+   apply localenv_cons_abs; [apply nmt_capture_context|].
+   apply nmt_capture_binder, nmt_capture_context.
 Qed.
 End Test.
