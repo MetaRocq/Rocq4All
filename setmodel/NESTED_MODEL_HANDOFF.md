@@ -546,3 +546,18 @@ has not met these construction conditions; it is not source-checker rejection.
 The input candidate remains reduction-certificate based. Generated typing,
 positivity, elimination/universe checks, capture feasibility, and semantic
 preservation are not discharged by structural assembly.
+
+### Typing assembled output
+
+`NestedAssemblyTyping.v` now establishes the staging environment from arity
+judgments alone, derives complete constructor typing from local field contexts
+and saturated results, and assembles `on_inductive` and environment well-formedness
+for successful `generic_assemble_candidate` output. Typed indices, ordinary
+positivity, parameter/context typing, and universe/elimination checks remain
+explicit local obligations; this does not derive them for every source.
+`NestedAssemblyNestedPipeline.v` compiles a genuinely nested `Tree`/`Box` source
+into two mutual families. `NestedAssemblyTypingTests.v` discharges all local
+obligations and proves successful encoding plus full declaration/environment
+checking in `nati_complete_typed_encoding`, under a well-formed prior prefix.
+The next general step is deriving these local judgments from typed source
+expansion and capture/head translation, including dependent captures and universes.

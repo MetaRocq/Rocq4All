@@ -1027,6 +1027,31 @@ not a change to source acceptance. This adapter currently consumes the existing
 reduction-based compilation candidate; connecting the typed production
 certificate through that whole pipeline remains separate.
 
+[`NestedAssemblyTyping.v`](theories/NestedAssemblyTyping.v) connects successful
+assembly to the actual PCUIC declaration judgment. Checked arity contexts and
+sorts first establish a well-formed arities-only staging environment. Local field
+contexts, saturated result typing, typed indices, ordinary positivity, and
+universe/elimination checks then yield constructor and body certificates,
+`on_inductive`, and a well-formed extended environment. Constructor typing is
+derived by abstracting the checked field and common-parameter telescopes; neither
+a typing judgment for the entire generated constructor nor well-formedness of
+the completed output is a premise. These are conditional construction theorems:
+the local judgments still need derivation from arbitrary eligible source inputs.
+
+[`NestedAssemblyNestedPipeline.v`](theories/NestedAssemblyNestedPipeline.v)
+provides a genuinely nested source: `Tree` has a leaf and a field `Box Tree`,
+where `Box` is previously declared. Its generic certificate drives the executable
+expansion, copy generation, and assembly, yielding mutually recursive `Tree`
+and a specialized `Box` family. Exact output equality is checked with reflected
+structural equality. [`NestedAssemblyTypingTests.v`](theories/NestedAssemblyTypingTests.v)
+derives every local obligation for that emitted block, including both families'
+field/result typing, positivity, universe bounds, and elimination permissions.
+`nati_complete_typed_encoding` combines successful computation, full declaration
+checking, and well-formedness of the resulting environment, assuming only the
+existing checker/guard interfaces and well-formedness of the prior Box prefix.
+This is a complete typing regression for an emitted nested copy, not a general
+source-to-target preservation theorem or a semantic equivalence theorem.
+
 This addresses a concrete universe obstruction: moving `A : Set` from a shared
 parameter into a constructor field prevents a box from retaining result sort
 `Set`. [`NestedSharedParametersTests.v`](theories/NestedSharedParametersTests.v)
