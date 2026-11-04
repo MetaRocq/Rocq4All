@@ -7,6 +7,69 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Step 1: staged-certificate semantic adapter after `0e471a993`
+
+The certificate route now has a checked semantic adapter. This is **not** a
+proof that completed comparisons can be transported back to staged arities,
+nor an extension of the general model/consistency theorem.
+
+- `ModelNestedStagedUniformity.v` defines the explicit-count, single-owner
+  specialization of the uniform-refactor declaration certificate. Its seven
+  rules include an opaque typed SProp proof leaf, even when that proof mentions
+  the owner. `staged_abstraction_certificate` also accepts the older abstraction
+  when it is already established in the same environment.
+- `staged_uniform_interpretation` proves source interpretation locality directly
+  from that certificate, including original-domain products/lambdas and typed
+  reductions. Proof leaves use proof-value uniqueness and are never reduced.
+- `staged_checked_source_locality` derives both semantic comparison resources
+  from the existing checked staged-candidate machinery and proves equality of
+  source interpretations after restricting the candidate to its uniform prefix.
+  No new normalization, accessibility, context-strengthening or choice premise
+  is introduced. This is interpretation locality; the existing constructor-
+  observation theorem for the older abstraction is not silently generalized.
+- `ModelNestedStagedUniformityTests.v` certifies the existing well-typed cyclic
+  SProp test proof despite its inaccessible head-reduction relation. The test
+  uses its explicit permissive test guard, not a production-guard change.
+
+`tools/test-staged-uniformity-capture.py --uniform-worktree PATH` checks the
+actual other-branch interface without modifying that checkout. It copies the
+exact local certificate definition into a temporary compilation and proves
+`actual_staged_constructor_to_model` against that checkout's real
+`constructor_uniform_source`, including its recorded count, smashed parameters,
+staged environment and singleton block-head predicate. The adapter proof is in
+`tools/fixtures/StagedUniformityBridge.v.in`. Its assumptions are primitive
+string/int/float types only. This is stronger than claiming two certificates
+look similar, but is not a cross-branch source merge.
+
+The same script quotes the **actual** primitive-capture kernel fixture from
+`NestedSourceCaptureKernelTests.v` and executes the newer staged validator and
+public/core checkers. Against the existing built uniform-parameters checkout:
+
+- staged declaration validation: **accepted**;
+- nested core/public whole environment: **refused**;
+- nested core prefixes Capsule, Family, Outer: **accepted**;
+- adding Tree: **refused**.
+
+Thus the staged certificate itself preserves this example; a wholesale merge
+of the newer checker does not. This experiment identifies the failing prefix,
+not the exact rejecting internal guard. It uses the existing compiled checkout
+artifacts and does not rebuild or change the other worktree. Extracted runtime
+success is not a Rocq definedness proof.
+
+Next integration must consume the staged declaration certificate explicitly,
+while preserving the current source-acceptance requirement. Do not replace the
+old completed-opening witness by a staged one without justification, and do not
+claim all currently accepted declarations already have this stronger evidence.
+Connecting certificate-locality to constructor observations and the existing
+container fixed point remains subsequent proof work.
+
+Verification: focused module/test builds and the actual-interface adapter
+compiled; the primitive-capture runtime test returned the results above.
+Assumption audits of semantic locality and checked-candidate locality use only
+existing model/primitive assumptions (including the existing weak `ChoiceOp`
+where staged soundness uses it). No admissions, new axioms, SProp proof-body
+reduction, checker acceptance changes, or root full build.
+
 ## Uniform-prefix locality continuation after `9eca4c009`
 
 The general model remains incomplete. The next files are compiled, but do not
@@ -45,7 +108,7 @@ classification/uniformity evidence opaque and does not reinterpret it in the
 smaller prefix. Do not apply the new locality theorem to that evidence without
 proving the missing conservativity/semantic transport result. The separate
 uniform-parameter branch has a stronger staged declaration certificate, but it
-has not been imported here and must not silently be assumed. A wholesale merge
+has not been installed as a declaration invariant here and must not silently be assumed. The Step 1 section above records the now-checked semantic adapter. A wholesale merge
 also needs acceptance review: this model work must preserve the authorized
 primitive-projection example.
 
