@@ -59,3 +59,48 @@ Example negative_is_also_owner_closed : generic_field_expansion Σ active_test_o
  [vass active_test_binder Sort.type0 (tSort Sort.type0)] active_test_negative (nef_closed active_test_negative).
 Proof. apply gfe_closed. reflexivity. Qed.
 End Certificates.
+
+(** A positive ancestor occurrence can be hidden below a retained container.
+    Recovering only direct active calls and product spines cannot expose it. *)
+Definition active_test_box := mkInd (active_test_name "Box") 0.
+Definition active_test_nested := tInd active_test_box [] [active_test_head].
+Example nested_active_stays_closed : refine_active_closed active_test_heads active_test_nested =
+ nef_closed active_test_nested.
+Proof. reflexivity. Qed.
+Section NestedCertificate.
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (md : mutual_inductive_body).
+Example nested_active_owner_closed : generic_field_expansion Σ active_test_owner md active_test_heads []
+ active_test_nested (nef_closed active_test_nested).
+Proof. apply gfe_closed. reflexivity. Qed.
+End NestedCertificate.
+
+Definition active_test_rose := mkInd (active_test_name "Rose") 0.
+Definition active_test_rose_node :=
+ tProd active_test_binder Sort.type0 Sort.type0
+   (tInd active_test_box [] [tInd active_test_rose [] [tRel 0]])
+   (tInd active_test_rose [] [tRel 1]).
+Definition active_test_rose_node_abstracted :=
+ tProd active_test_binder Sort.type0 Sort.type0 active_test_nested active_test_head.
+Section NestedSourceAbstraction.
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext).
+Example nested_rose_source_abstraction :
+ abstract_nested_constructor Σ active_test_rose active_test_marker [] 1 [tRel 0]
+   [vass active_test_binder (Sort.super Sort.type0) (tSort Sort.type0)]
+   active_test_rose_node active_test_rose_node_abstracted.
+Proof.
+ apply anc_product.
+ - apply anc_inductive; [discriminate|].
+   constructor; [apply anc_recursive; repeat constructor|constructor].
+ - apply anc_recursive; repeat constructor.
+Qed.
+End NestedSourceAbstraction.
+Section NestedSourceExpansion.
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (md : mutual_inductive_body).
+Example nested_rose_abstracted_expansion :
+ generic_container_expansion Σ active_test_owner md active_test_heads [] active_test_marker []
+ active_test_rose_node_abstracted
+ (nec_field active_test_binder Sort.type0 Sort.type0 (nef_closed active_test_nested) (nec_result [])).
+Proof.
+ apply gce_field; [apply gfe_closed; reflexivity|apply gce_result; constructor].
+Qed.
+End NestedSourceExpansion.

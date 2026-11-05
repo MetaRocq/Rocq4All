@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst.
 From MetaRocq.SetModel Require Import SetTheory ModelNestedJointCompilation
  ModelNestedJointPositivityTests NestedHeadTranslation NestedHeadCaptureSupport
- NestedNumberedCompilation.
+ NestedNumberedCompilation NestedGenericActiveRefinement NestedGenericActiveRefinementTests NestedActiveCompilationTests.
 Module ModelNestedJointCompilationTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedJointCompilation.ModelNestedJointCompilation Z C.
 Module F := ModelNestedJointPositivityTests.ModelNestedJointPositivityTests Z C.
@@ -75,5 +75,30 @@ Proof.
  intro valid.
  pose proof (jcb_captures _ _ _ _ _ _ valid 0 F.first_head [] _ eq_refl) as captured.
  inversion captured; subst. discriminate.
+Qed.
+(** This is a missing source shape, not just an incomplete boolean check.
+    Even allowing the Box name as retained data cannot certify Box(active). *)
+Definition nested_prefix name := negb (name == active_emitted_name).
+Lemma nested_active_has_no_joint_certificate k args :
+ joint_positive nested_prefix [(active_emitted_head,[])] k
+   (tInd active_test_box [] [tInd active_emitted_head [] args]) -> False.
+Proof.
+ intro positive. inversion positive; subst.
+ - discriminate.
+ - cbn in *. intuition discriminate.
+Qed.
+Lemma refined_nested_not_joint : forall emitted,
+ active_emit (refine_active_closed active_test_heads active_test_nested) = Some emitted ->
+ joint_positive nested_prefix [(active_emitted_head,[])] 1 emitted -> False.
+Proof.
+ intros emitted computed. rw nested_active_emission in computed.
+ inversion computed; subst. apply nested_active_has_no_joint_certificate.
+Qed.
+Lemma bare_nested_not_joint : forall emitted,
+ nested_active_bare_emit = Some emitted ->
+ joint_positive nested_prefix [(active_emitted_head,[])] 0 emitted -> False.
+Proof.
+ intros emitted computed. rw nested_active_bare_emission in computed.
+ inversion computed; subst. apply nested_active_has_no_joint_certificate.
 Qed.
 End ModelNestedJointCompilationTests.
