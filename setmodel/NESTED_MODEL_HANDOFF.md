@@ -7,6 +7,54 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Obstruction to the proposed general extraction lemma
+
+The existing emitted syntax cannot always receive a `joint_positive`
+certificate, even for a valid positive source. This is now a regression, rather
+than an unproved completeness claim:
+
+```rocq
+Inductive Box (A : Type) := box : A -> Box A.
+Inductive Rose (A : Type) :=
+| rose_leaf : A -> Rose A
+| rose_node : Box (Rose A) -> Rose A.
+Inductive Tree := tree_leaf : Tree | tree_node : Rose Tree -> Tree.
+```
+
+`NestedSourceCaptureKernelTests.NestedContainerKernelTests` checks these
+inductives and an inhabitant with Rocq. The extracted public environment checker
+also accepts the matching Template fixture `nested_env_nested_container`.
+`NestedGenericActiveRefinementTests.nested_rose_source_abstraction` proves that
+abstracting the Rose node produces `Box(marker) -> marker`, and
+`nested_rose_abstracted_expansion` certifies its owner-closed field. Refinement
+leaves that field closed; the actual numbered emitter preserves Box and
+translates only the marker. `NestedActiveCompilationTests` checks this with
+both empty captures and a retained capture prefix.
+
+`ModelNestedJointCompilationTests.nested_active_has_no_joint_certificate`
+proves that `Box(target_head args)` has no current joint certificate, for any
+scope and arguments, even when the Box name is retained. Thus simply deriving
+all existing source certificates from checked nested provenance is not a viable
+next lemma. The current joint rules cover active heads with retained arguments,
+retained terms, products and lets; they cannot express this nested application.
+This is a limitation of the proposed compilation/proof route, not a rejection
+of the source declaration and not a counterexample to the existing conditional
+covariance theorems.
+
+The next implementation must either reopen such foreign-container applications
+using their checked source declarations and track the new copies, or establish
+foreign-container covariance in the actual model and extend the semantic
+certificate. Reopening must preserve recorded uniform counts and lexical
+captures and carry a termination argument. Arbitrary-environment agreement on
+a foreign name alone does not imply covariance in its arguments. The remaining
+signature bounds and source/model correspondence obligations still apply.
+
+Validation: the full SetModel build and source-matching artifact audit pass
+(241 modules). `python3 tools/test-nested-positivity.py --environment-only`
+passes, including the new nested-recursive-container regression. Assumption
+checks of the new abstraction, expansion, emission and impossibility lemmas
+report only the existing primitive string/integer/float types.
+
 ## Active references, joint covariance and global specialization
 
 `NestedGenericNumbering` now refines owner-relative closed leaves before
@@ -23,8 +71,8 @@ multi-head source-shape certificate. This now reaches the actual `ctor_fits`,
 `ind_sem_v` and `blockΨ` predicates, preserving original fields, result-index
 equations, parameter definitions and projection guards. The generated rose/list
 block supplies its certificates by computation and instantiates
-`joint_block_monotone` for both bodies. General certificate extraction from
-arbitrary nested-opening provenance is still required; the finite check is not
+`joint_block_monotone` for both bodies. The unchanged emitted syntax does not support general certificate extraction
+(see the obstruction above); the finite check is not
 an additional production acceptance condition.
 
 `ModelNestedJointCompilation` transports the finite source checker certificates
@@ -48,8 +96,9 @@ explicit universe-bound guard; nonrecursive containers require no such guard.
 `checked_box_global_specialization` now tests actual global membership as well
 as the original block fixed point.
 
-Validation with `opam exec --switch=rocq-dev -- make -C setmodel -f
-Makefile.rocq -j2 all` passes. All 241 registered SetModel sources have successful
+Validation with `OCAMLPATH="$PWD/template-rocq" opam exec --switch=rocq-dev --
+make -C setmodel -f Makefile.rocq -j2 all` passes from the repository root.
+The local plugin path is needed when rebuilding Template-dependent tests. All 241 registered SetModel sources have successful
 artifacts matching their current source hashes. Source registration accounts
 for 919 repository sources. Assumption audits cover the joint membership
 and block theorems, rose regression, global bridges, Box, refinement/emission and joint compilation;
