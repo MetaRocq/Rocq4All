@@ -242,7 +242,10 @@ theories/CheckerConsistencySpec.v
 theories/CheckerConsistency.v
 theories/Assumptions.v
 
+theories/NestedParameterViews.v
 theories/NestedRepeatedSpecialization.v
+theories/NestedParameterViewOpening.v
 theories/NestedRepeatedSpecializationTests.v
+theories/NestedParameterViewsTests.v
 theories/NestedRepeatedCheckingTests.v
 theories/ModelNestedRepeatedSpecializationTests.v

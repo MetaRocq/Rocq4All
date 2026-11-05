@@ -7,6 +7,63 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Structured parameter views and terminating wrapper opening
+
+The next step follows the artifact's `argument`, `sub_uparam`, and
+`specialize_argument` definitions more closely. Reference version:
+[`nested-eliminators` commit a911c18e](https://github.com/thomas-lamiaux/nested-eliminators/tree/a911c18e1a17af81eeed15feffcabf786d20c9fa/formalization),
+especially `Positivity_condition.v` and `Nested_to_mutual.v`.
+
+`NestedParameterViews` separates structured actual parameters from their
+reified annotated terms. Nested applications retain their recorded uniform
+count, structured prefix actuals, and residual arguments. Substituting a
+parameter inserts its lifted view, rather than converting it to an opaque
+constant. Products, annotated lambdas/applications and lets preserve binder
+depths. Separate constructor views retain field types as positive-position
+views, with constructor lets and exact product-sort accumulation.
+
+Reification theorems prove exact agreement with ordinary AST lifting,
+substitution, universe substitution, parsing, `nested_uniform_instance`, and
+`nested_generic_constructor_instance`. The constructor-instance theorem
+includes the residual parameter telescope and its definitions. These are
+syntax-transport results; the views do not themselves establish the paper's
+positivity/independence conditions. Higher-arity beta reduction remains a
+separate certified operation.
+
+`NestedParameterViewOpening` supplies an executable consumer for certified
+unary wrappers. Its source record contains declared metadata, the recorded
+prefix (exactly one in this interface), source abstraction, and an exact
+instantiated-constructor equation. The opening recursively processes the
+structured actual under a proved fresh marker. Both execution and source
+preservation use guarded structural recursion on the actual view, with no
+caller-supplied pass count. The source catalog is still an explicit argument;
+the general library does not infer source records from arbitrary declarations.
+Unrecognized forms retain the previous source-preserving refinement.
+
+`NestedParameterViewsTests` derives the Box source record from the existing
+declaration/abstraction metadata and supplies its catalog. One revisit of the
+Rose expansion equals the previous two passes. Actual numbering/emission
+matches the checked three-family target; `parameter_view_emitted_covariant`
+in `ModelNestedRepeatedSpecializationTests` connects that emitted output to
+the existing covariance result. The tests also cover parameter lets, lifted
+captures under lambdas, nonuniform residual arguments and refusal to reopen a
+Box occurrence recorded with zero uniform parameters. For arbitrary `n`,
+`npvt_tower_exposed` and `npvt_tower_copies` prove that an `n`-deep Box tower over
+an active head is fully exposed and produces exactly `n` copies.
+
+Remaining: generate source catalogs and structured positivity evidence for
+more general recursive/multiple-constructor containers; integrate their
+constructor-view specialization and prove general completion. The paper's
+capture independence, general bounds and source/model correspondence still
+need discharge. This step proves termination for the wrapper procedure, not
+for arbitrary repeated nested-container specialization. Production acceptance
+and the `only_supported` consistency boundary are unchanged.
+
+Validation: full SetModel build passes with 248 source-matching compiled
+modules; all 926 repository sources are registered. Assumption audits cover
+view transport, source opening, the wrapper-depth theorems, target-emission
+agreement and covariance, with only existing primitive/model dependencies.
+
 ## Repeated specialization following PLDI 2026 §3.1
 
 The chosen route is repeated source-guided specialization, as described on
@@ -53,14 +110,14 @@ regression in `NestedRepeatedSpecializationTests`:
 
 This resolves the concrete missing opening; it does not yet prove general
 completion, the general capture/bounds obligations, or source/model
-correspondence. Next implement reopening providers from the paper's structured
-positive parameter views, then prove that a source-founded schedule eliminates
-all eligible nested occurrences. The artifact's one-step positivity theorem
+correspondence. Structured views and a terminating wrapper provider now exist
+as described above. Extend this to general source schemas and prove that a
+source-founded schedule eliminates all eligible nested occurrences. The artifact's one-step positivity theorem
 alone does not supply that schedule. Preserve the recorded uniform count;
 do not infer a larger prefix from accidental uniformity.
 
 Validation: the full SetModel build passes under `rocq-dev` with the local
-Template plugin path. All 245 registered SetModel sources have source-matching
+Template plugin path. At that step, all 245 registered SetModel sources have source-matching
 successful artifacts; repository registration accounts for 923 Rocq sources.
 Assumption audits cover pass/source preservation, specialized numbering,
 source opening, emitted-constructor agreement, full target checking and actual
@@ -155,11 +212,12 @@ as the original block fixed point.
 
 Validation with `OCAMLPATH="$PWD/template-rocq" opam exec --switch=rocq-dev --
 make -C setmodel -f Makefile.rocq -j2 all` passes from the repository root.
-The local plugin path is needed when rebuilding Template-dependent tests. All 245 registered SetModel sources have successful
+The local plugin path is needed when rebuilding Template-dependent tests. All 248 registered SetModel sources have successful
 artifacts matching their current source hashes. Source registration accounts
-for 923 repository sources. Assumption audits cover the joint membership
+for 926 repository sources. Assumption audits cover the joint membership
 and block theorems, rose regression, global bridges, Box, refinement/emission, joint compilation,
-repeated specialization, generated target checking and three-family covariance;
+repeated specialization, structured parameter transport/opening, generated target
+checking and three-family covariance;
 they use existing primitive/model specifications and weak `C.ZFchoice`, with no
 new axioms or admissions. The repository-wide artifact audit still reports
 unbuilt/stale UntypedSafeChecker, pipeline and benchmark sources outside this
