@@ -31,6 +31,185 @@ Import TypingCertificates.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
+(** Chains weaken: each step weakens, and the sortings of the lift steps
+    weaken to the same sorts. *)
+Lemma chain_weakening {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ Γ' Γ'' X Z} :
+  wf_local Σ (Γ ,,, Γ'') ->
+  Chain Σ (Γ ,,, Γ') X Z ->
+  Chain Σ (Γ ,,, Γ'' ,,, lift_context #|Γ''| 0 Γ')
+    (lift #|Γ''| #|Γ'| X) (lift #|Γ''| #|Γ'| Z).
+Proof.
+  intros hw ch.
+  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
+  - apply chain_nil.
+  - eapply chain_cons; [|exact IH]. exists s.
+    exact (weakening_cumulSpec0 (wfΣ := wfΣ) hw
+      (typing_closed_context (cumul_typing wfΣ _ _ _ _ _ st).1) st).
+  - pose proof (weakening_typing (wfΣ := wfΣ) hw h) as h'. cbn [lift] in h'.
+    cbn [lift] in IH. exact (chain_raise h' w l IH).
+  - pose proof (weakening_typing (wfΣ := wfΣ) hw h) as h'. cbn [lift] in h'.
+    cbn [lift]. exact (chain_lower h' w l IH).
+Qed.
+
+Lemma chain_weakening_0 {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ Γ' X Z} :
+  wf_local Σ (Γ ,,, Γ') ->
+  Chain Σ Γ X Z ->
+  Chain Σ (Γ ,,, Γ') (lift0 #|Γ'| X) (lift0 #|Γ'| Z).
+Proof.
+  intros hw ch.
+  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
+  - apply chain_nil.
+  - eapply chain_cons; [|exact IH]. exists s.
+    exact (weakening_cumulSpec0_0 (wfΣ := wfΣ) hw
+      (typing_closed_context (cumul_typing wfΣ _ _ _ _ _ st).1) st).
+  - pose proof (weakening Σ Γ Γ' _ _ wfΣ hw h) as h'. cbn [lift] in h'.
+    cbn [lift] in IH. exact (chain_raise h' w l IH).
+  - pose proof (weakening Σ Γ Γ' _ _ wfΣ hw h) as h'. cbn [lift] in h'.
+    cbn [lift]. exact (chain_lower h' w l IH).
+Qed.
+
+(** Contexts whose declarations differ by a chain (vass) or a conversion
+    are related by a transport of well-formedness, typing and conversion
+    that also holds under any extension [Θ].  Domains compared up to lifts
+    (ruling of note 37) need the chain case. *)
+Lemma normal_chain_swap_ids {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ Θ na na' s s' A A'} :
+  wf_local Σ (Γ ,, vass na s A ,,, Θ) -> Chain Σ Γ A A' ->
+  Σ ;;; (Γ ,, vass na s A ,,, Θ) ⊢ ids : (Γ ,, vass na' s' A' ,,, Θ).
+Proof.
+  intros hw ch.
+  assert (hsame : forall x decl, x <> #|Θ| ->
+    nth_error (Γ ,, vass na' s' A' ,,, Θ) x = Some decl ->
+    nth_error (Γ ,, vass na s A ,,, Θ) x = Some decl).
+  { intros x decl hne hn. destruct (Nat.lt_ge_cases x #|Θ|) as [lt|ge].
+    - unfold app_context in *. rw (nth_error_app1 _ _ lt) in hn. rw (nth_error_app1 _ _ lt). exact hn.
+    - unfold app_context in *. rw (nth_error_app2 _ _ ge) in hn. rw (nth_error_app2 _ _ ge).
+      destruct (x - #|Θ|) eqn:e; [lia|exact hn]. }
+  split.
+  - intros x decl hn. rw subst_ids.
+    destruct (Nat.eq_dec x #|Θ|) as [->|hne].
+    + unfold app_context in hn. rw (nth_error_app2 _ _ (le_n _)) Nat.sub_diag in hn. cbn in hn. noconf hn.
+      assert (hn0 : nth_error (Γ ,, vass na s A ,,, Θ) #|Θ| = Some (vass na s A)).
+      { unfold app_context. rw (nth_error_app2 _ _ (le_n _)) Nat.sub_diag. reflexivity. }
+      pose proof (type_Rel Σ _ _ _ hw hn0) as hR. cbn in hR.
+      assert (hw' : wf_local Σ (Γ ,,, (Θ ++ [vass na s A]))).
+      { unfold app_context. rw -app_assoc. exact hw. }
+      pose proof (chain_weakening_0 wfΣ hw' ch) as ch'.
+      unfold app_context in ch'. rw -app_assoc length_app Nat.add_1_r in ch'. cbn in ch'.
+      exact (type_chain_with_sortings ch' (chain_target_sortings_of wfΣ ch') _ hR).
+    + exact (type_Rel Σ _ _ _ hw (hsame _ _ hne hn)).
+  - intros x decl hn b hb.
+    destruct (Nat.eq_dec x #|Θ|) as [->|hne].
+    + unfold app_context in hn. rw (nth_error_app2 _ _ (le_n _)) Nat.sub_diag in hn. cbn in hn. noconf hn. discriminate hb.
+    + left. exists x, decl.
+      split; [reflexivity|]. split; [exact (hsame _ _ hne hn)|]. cbn. split.
+      * rw hb. f_equal. sigma. reflexivity.
+      * sigma. reflexivity.
+Qed.
+
+Definition normal_ctx_transport {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
+    (Δ Γ : context) : Type :=
+  (forall Θ, wf_local Σ (Γ ,,, Θ) -> wf_local Σ (Δ ,,, Θ)) ×
+  (forall Θ t T, typing Σ (Γ ,,, Θ) t T -> typing Σ (Δ ,,, Θ) t T) ×
+  (forall Θ pb t u T, cumulSpec0 typing Σ (Γ ,,, Θ) pb t u T ->
+     cumulSpec0 typing Σ (Δ ,,, Θ) pb t u T).
+
+Section CtxTransport.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Lemma normal_swap_typing {Γ Θ na na' s s' A A' t T} :
+  wf_local Σ (Γ ,, vass na s A ,,, Θ) -> Chain Σ Γ A A' ->
+  typing Σ (Γ ,, vass na' s' A' ,,, Θ) t T -> typing Σ (Γ ,, vass na s A ,,, Θ) t T.
+Proof.
+  intros hw ch ht.
+  pose proof (type_inst (wfΣ := wfΣ) hw (normal_chain_swap_ids wfΣ hw ch) ht) as h.
+  now rw !subst_ids in h.
+Qed.
+
+Lemma normal_swap_cumul {Γ Θ na na' s s' A A' pb t u T} :
+  wf_local Σ (Γ ,, vass na s A ,,, Θ) -> Chain Σ Γ A A' ->
+  cumulSpec0 typing Σ (Γ ,, vass na' s' A' ,,, Θ) pb t u T ->
+  cumulSpec0 typing Σ (Γ ,, vass na s A ,,, Θ) pb t u T.
+Proof.
+  intros hw ch hc.
+  pose proof (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ hc).1) as hwΓ.
+  pose proof (cumulSpec0_inst (wfΣ := wfΣ) hw (normal_chain_swap_ids wfΣ hw ch)
+    (wf_local_closed_context hwΓ) hc) as h.
+  now rw !subst_ids in h.
+Qed.
+
+Lemma normal_swap_wf {Γ Θ na na' s s' A A'} :
+  wf_local Σ (Γ ,, vass na s A) -> Chain Σ Γ A A' ->
+  wf_local Σ (Γ ,, vass na' s' A' ,,, Θ) -> wf_local Σ (Γ ,, vass na s A ,,, Θ).
+Proof.
+  intros hw0 ch. induction Θ as [|d Θ IH]; intros hw; [exact hw0|].
+  apply All_local_env_tip in hw as [hwΘ hj].
+  pose proof (IH hwΘ) as hwΘ'.
+  apply All_local_env_snoc; [exact hwΘ'|].
+  eapply lift_typing_impl; [exact hj|].
+  intros t T ht. exact (normal_swap_typing hwΘ' ch ht).
+Qed.
+
+Lemma normal_conv_ctx_app {Δ Γ Θ} :
+  conv_ctx Σ Δ Γ -> wf_local Σ (Δ ,,, Θ) -> conv_ctx Σ (Δ ,,, Θ) (Γ ,,, Θ).
+Proof.
+  intros hc. induction Θ as [|d Θ IH]; intros hw; [exact hc|].
+  apply All_local_env_tip in hw as [hwΘ hj].
+  constructor; [exact (IH hwΘ)|].
+  exact (cumul_pb_decls_refl hj).
+Qed.
+
+
+Lemma normal_ctx_transport_refl {Γ} : normal_ctx_transport Σ Γ Γ.
+Proof. split; [|split]; intros *; auto. Qed.
+
+Lemma normal_ctx_transport_trans {Δ Ξ Γ} : normal_ctx_transport Σ Δ Ξ -> normal_ctx_transport Σ Ξ Γ -> normal_ctx_transport Σ Δ Γ.
+Proof.
+  intros [w1 [t1 c1]] [w2 [t2 c2]]. split; [|split]; intros *; auto.
+Qed.
+
+Lemma normal_snoc_app (Γ : context) d Θ : Γ ,, d ,,, Θ = Γ ,,, (Θ ++ [d]).
+Proof. unfold app_context. now rw -app_assoc. Qed.
+
+Lemma normal_ctx_transport_snoc {Δ Γ d} : normal_ctx_transport Σ Δ Γ -> normal_ctx_transport Σ (Δ ,, d) (Γ ,, d).
+Proof.
+  intros [w [t c]]. split; [|split]; intros *; rw !normal_snoc_app; auto.
+Qed.
+
+Lemma normal_ctx_transport_conv_ctx {Δ Γ} :
+  conv_ctx Σ Δ Γ -> wf_local Σ Δ -> normal_ctx_transport Σ Δ Γ.
+Proof.
+  intros hc hwΔ0.
+  assert (hw : forall Θ, wf_local Σ (Γ ,,, Θ) -> wf_local Σ (Δ ,,, Θ)).
+  { induction Θ as [|d Θ IH]; intros hwΓ.
+    - exact hwΔ0.
+    - apply All_local_env_tip in hwΓ as [hwΘ hj].
+      pose proof (IH hwΘ) as hwΘ'.
+      apply All_local_env_snoc; [exact hwΘ'|].
+      eapply lift_typing_impl; [exact hj|].
+      intros t T ht. exact (context_conversion_typing (wfΣ := wfΣ) (normal_conv_ctx_app hc hwΘ') hwΘ' ht). }
+  split; [exact hw|split]; intros *.
+  - intros ht. pose proof (hw _ (typing_wf_local ht)) as hwΔ.
+    exact (context_conversion_typing (wfΣ := wfΣ) (normal_conv_ctx_app hc hwΔ) hwΔ ht).
+  - intros h. pose proof (hw _ (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ h).1)) as hwΔ.
+    exact (context_conversion_cumulSpec0 (wfΣ := wfΣ) (normal_conv_ctx_app hc hwΔ) hwΔ h).
+Qed.
+
+Lemma normal_ctx_transport_vass_chain {Γ na na' s s' A A'} :
+  wf_local Σ (Γ ,, vass na s A) -> Chain Σ Γ A A' ->
+  normal_ctx_transport Σ (Γ ,, vass na s A) (Γ ,, vass na' s' A').
+Proof.
+  intros hw0 ch. split; [|split]; intros *.
+  - exact (normal_swap_wf hw0 ch).
+  - intros ht. exact (normal_swap_typing (normal_swap_wf hw0 ch (typing_wf_local ht)) ch ht).
+  - intros h. exact (normal_swap_cumul (normal_swap_wf hw0 ch (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ h).1)) ch h).
+Qed.
+
+End CtxTransport.
+
 (** Identity substitutions only inspect declaration types and bodies.  The
     stored sort is checked by [wf_local] in the target context. *)
 Definition normal_ctx_data_eq (Γ Δ : context) : Type :=
@@ -88,22 +267,23 @@ Proof.
   now rw !subst_ids in h.
 Qed.
 
-(** The move is context conversion, which is what transports a typing or a
-    conversion from the right context to the left one. *)
+(** The move transports well-formedness, typing and conversion from the
+    right context to the left one, under any extension.  Context conversion
+    provides it, and so does a chain between the types of two assumptions,
+    which is what domains compared up to lifts give (note 37). *)
 Definition normal_ctx_move {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
     (Δ Γ : context) : Type :=
-  conv_ctx Σ Δ Γ × wf_local Σ Δ.
+  normal_ctx_transport Σ Δ Γ × wf_local Σ Δ.
 
 Lemma normal_ctx_move_refl {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} {Γ} :
   wf_local Σ Γ -> normal_ctx_move Σ Γ Γ.
-Proof. intro h. exact (cumul_ctx_pb_refl h, h). Qed.
+Proof. intro h. exact (normal_ctx_transport_refl, h). Qed.
 
 Lemma normal_ctx_move_typing {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) {Δ Γ t A} :
   normal_ctx_move Σ Δ Γ -> typing Σ Γ t A -> typing Σ Δ t A.
 Proof.
-  intros [hc hw] ht.
-  exact (context_conversion_typing hc hw ht).
+  intros [[_ [ht _]] _] h. exact (ht [] t A h).
 Qed.
 
 Lemma normal_ctx_move_cumul {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
@@ -112,12 +292,25 @@ Lemma normal_ctx_move_cumul {cf : checker_flags} {gc : GuardChecker} {gcc : PCUI
   cumulSpec0 typing Σ Γ pb t u A ->
   cumulSpec0 typing Σ Δ pb t u A.
 Proof.
-  intros [hc hw] h.
-  exact (context_conversion_cumulSpec0 hc hw h).
+  intros [[_ [_ hc]] _] h. exact (hc [] pb t u A h).
 Qed.
 
-Lemma normal_ctx_move_vass {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
-    {Δ Γ na na' s A A'} :
+(** An assumption step along a chain of declaration types, at any sorts. *)
+Lemma normal_ctx_move_vass_chain {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Δ Γ na na' s s' A A'} :
+  normal_ctx_move Σ Δ Γ ->
+  wf_local Σ (Δ ,, vass na' s' A') ->
+  Chain Σ Δ A' A ->
+  normal_ctx_move Σ (Δ ,, vass na' s' A') (Γ ,, vass na s A).
+Proof.
+  intros [hm hw] hw' ch. split; [|exact hw'].
+  eapply normal_ctx_transport_trans;
+    [exact (normal_ctx_transport_vass_chain wfΣ (na' := na) (s' := s) hw' ch)|].
+  exact (normal_ctx_transport_snoc hm).
+Qed.
+
+Lemma normal_ctx_move_vass {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Δ Γ na na' s A A'} :
   normal_ctx_move Σ Δ Γ ->
   wf_local Σ (Δ ,, vass na' s A') ->
   eq_binder_annot na' na ->
@@ -125,11 +318,8 @@ Lemma normal_ctx_move_vass {cf : checker_flags} {gc : GuardChecker} {Σ : global
   typing Σ Δ A (tSort s) ->
   normal_ctx_move Σ (Δ ,, vass na' s A') (Γ ,, vass na s A).
 Proof.
-  intros [hc hw] hw' e hAA' hA. split.
-  - constructor; [exact hc|].
-    eapply all_decls_alpha_vass; [exact e|apply compare_sort_refl|].
-    split; [exact hAA'|exact hA].
-  - exact hw'.
+  intros hm hw' _ hAA' _.
+  exact (normal_ctx_move_vass_chain wfΣ hm hw' (chain_cons (existT _ s hAA') (chain_nil _ _ _))).
 Qed.
 
 (** The same step for a let declaration.  Its body is only required to be
@@ -145,12 +335,13 @@ Lemma normal_ctx_move_vdef {cf : checker_flags} {gc : GuardChecker} {gcc : PCUIC
   typing Σ Δ A (tSort s) ->
   normal_ctx_move Σ (Δ ,, vdef na' s b' A') (Γ ,, vdef na s b A).
 Proof.
-  intros [hc hw] hw' e hbb' hAA' hA. split.
-  - constructor; [exact hc|].
-    eapply all_decls_alpha_vdef; [exact e|apply compare_sort_refl| |].
-    + split; [exact hbb'|exact (cumul_typing wfΣ _ _ _ _ _ hbb').2].
-    + split; [exact hAA'|exact hA].
-  - exact hw'.
+  intros [hm hw] hw' e hbb' hAA' hA. split; [|exact hw'].
+  eapply normal_ctx_transport_trans; [|exact (normal_ctx_transport_snoc hm)].
+  apply (normal_ctx_transport_conv_ctx wfΣ); [|exact hw'].
+  constructor; [exact (cumul_ctx_pb_refl hw)|].
+  eapply all_decls_alpha_vdef; [exact e|apply compare_sort_refl| |].
+  + split; [exact hbb'|exact (cumul_typing wfΣ _ _ _ _ _ hbb').2].
+  + split; [exact hAA'|exact hA].
 Qed.
 
 (** [Ξ] has the declaration types of the right context and the stored sorts
@@ -514,7 +705,7 @@ Proof.
   { apply All_local_env_snoc; [exact hwΞ|].
     cbn. exact hjΞ. }
   split; [|split].
-  - eapply normal_ctx_move_vass; [exact hm|exact hwL|exact er|exact cA|].
+  - eapply (normal_ctx_move_vass wfΣ); [exact hm|exact hwL|exact er|exact cA|].
     exact (cumul_typing wfΣ _ _ _ _ _ cA).2.
   - apply normal_ctx_data_eq_snoc; [exact he|reflexivity|reflexivity].
   - exact hwΞ'.
@@ -3498,45 +3689,6 @@ Proof.
   rw (subst_reli_lift_id 0 0 t (le_n 0)). apply lift0_id.
 Qed.
 
-(** Chains weaken: each step weakens, and the sortings of the lift steps
-    weaken to the same sorts. *)
-Lemma chain_weakening {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ Γ' Γ'' X Z} :
-  wf_local Σ (Γ ,,, Γ'') ->
-  Chain Σ (Γ ,,, Γ') X Z ->
-  Chain Σ (Γ ,,, Γ'' ,,, lift_context #|Γ''| 0 Γ')
-    (lift #|Γ''| #|Γ'| X) (lift #|Γ''| #|Γ'| Z).
-Proof.
-  intros hw ch.
-  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
-  - apply chain_nil.
-  - eapply chain_cons; [|exact IH]. exists s.
-    exact (weakening_cumulSpec0 (wfΣ := wfΣ) hw
-      (typing_closed_context (cumul_typing wfΣ _ _ _ _ _ st).1) st).
-  - pose proof (weakening_typing (wfΣ := wfΣ) hw h) as h'. cbn [lift] in h'.
-    cbn [lift] in IH. exact (chain_raise h' w l IH).
-  - pose proof (weakening_typing (wfΣ := wfΣ) hw h) as h'. cbn [lift] in h'.
-    cbn [lift]. exact (chain_lower h' w l IH).
-Qed.
-
-Lemma chain_weakening_0 {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ Γ' X Z} :
-  wf_local Σ (Γ ,,, Γ') ->
-  Chain Σ Γ X Z ->
-  Chain Σ (Γ ,,, Γ') (lift0 #|Γ'| X) (lift0 #|Γ'| Z).
-Proof.
-  intros hw ch.
-  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
-  - apply chain_nil.
-  - eapply chain_cons; [|exact IH]. exists s.
-    exact (weakening_cumulSpec0_0 (wfΣ := wfΣ) hw
-      (typing_closed_context (cumul_typing wfΣ _ _ _ _ _ st).1) st).
-  - pose proof (weakening Σ Γ Γ' _ _ wfΣ hw h) as h'. cbn [lift] in h'.
-    cbn [lift] in IH. exact (chain_raise h' w l IH).
-  - pose proof (weakening Σ Γ Γ' _ _ wfΣ hw h) as h'. cbn [lift] in h'.
-    cbn [lift]. exact (chain_lower h' w l IH).
-Qed.
-
 Lemma normal_eta_expansion_conv_gen {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ) D na sa sb A B g body :
   body = tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 g) (tRel 0) ->
@@ -5006,8 +5158,7 @@ Lemma normal_ctx_bridge_wf_local_app {cf : checker_flags} {gc : GuardChecker} {g
 Proof.
   intros [Ξ0 [hm0 [he0 hw0]]] hwΓ hw.
   pose proof (hwΞ := wf_local_data_eq_app wfΣ Θ he0 hw0 hw).
-  exact (context_cumulativity_wf_local (conv_ctx_cumul_ctx (fst hm0))
-    hwΓ hwΞ).1.
+  exact (fst (fst hm0) Θ hwΞ).
 Qed.
 
 Lemma normal_ctx_bridge_typing_app {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -5022,9 +5173,7 @@ Proof.
     by (unfold app_context; apply All2_app;
         [apply normal_ctx_data_eq_refl|exact he0]).
   pose proof (htΞ := normal_ctx_data_eq_typing wfΣ hdataF hwΞ ht).
-  destruct (context_cumulativity_wf_local (conv_ctx_cumul_ctx (fst hm0))
-    hwΓ hwΞ) as [hwΓΘ hcc].
-  exact (context_cumulativity_typing hcc hwΓΘ htΞ).
+  exact (fst (snd (fst hm0)) Θ t T htΞ).
 Qed.
 
 (** A spine instantiating a telescope moves with the bridge as well, which is
