@@ -126,6 +126,264 @@ Proof.
 Qed.
 
 
+(** ** Refinement of definedness
+
+    [nested_run_refines fine coarse]: every completed run of [coarse] is
+    matched by a completed run of [fine] that either rejects or returns the
+    same answer. A positivity check refining the base check
+    ([nested_positivity_refines]) yields a kernel run refining the base
+    kernel run; in particular the refined run is defined whenever the base
+    run is. *)
+From MetaRocq.SafeChecker Require Import TemplateUniformityPrimitives.
+Import TemplateDirectInductiveAssembly TemplateDirectInductiveCheck TemplateStagedEnvironment
+  TemplateDirectConversionModel TemplateDirectBlockConstructors TemplateStagedBlockConstructors
+  TemplateDirectCheck TemplateDirectArityCheck TemplateIndCheck TemplateConversionEnvironmentModel
+  TemplateNestedPositivitySoundness TemplateDirectInductiveMetadata TemplateDirectInductiveCorrectness
+  TemplateDirectEnvCheck TemplateDirectCheckAcceptanceHelpers TemplateDirectCheckRecursive TemplateDirectInductiveTyping.
+Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
+
+Definition nested_run_refines {A} (fine coarse:partial(option A)) : Prop :=
+ forall result, coarse ↦ result -> exists result', fine ↦ result' /\ (result' = None \/ result' = result).
+
+Lemma nested_run_refines_refl {A} (p:partial(option A)) : nested_run_refines p p.
+Proof. intros result run. exists result. split; [exact run|now right]. Qed.
+
+Lemma nested_run_refines_bind {A B} (p' p:partial(option A)) (k' k:A->partial(option B))
+ (prior:nested_run_refines p' p)
+ (later:forall x, p ↦ Some x -> nested_run_refines (k' x) (k x)) :
+ nested_run_refines (direct_bind p' k') (direct_bind p k).
+Proof.
+ intros result execution. unfold direct_bind in execution.
+ apply nested_partial_bind_inv in execution as [answer [computed continued]].
+ destruct(prior answer computed) as [answer' [computed' related]].
+ destruct related as [same|same]; subst answer'.
+ - exists None. split; [unfold direct_bind; eapply hasdef_bind;[exact computed'|apply hasdef_ret]|now left].
+ - destruct answer as [x|].
+   + destruct(later x computed result continued) as [result' [continued' related]].
+     exists result'. split; [unfold direct_bind; eapply hasdef_bind;[exact computed'|exact continued']|exact related].
+   + exists None. split; [unfold direct_bind; eapply hasdef_bind;[exact computed'|apply hasdef_ret]|now left].
+Qed.
+
+Lemma nested_run_refines_defined {A} (fine coarse:partial(option A)) :
+ nested_run_refines fine coarse -> defined coarse -> defined fine.
+Proof.
+ intros refines domain.
+ destruct(refines _ (proj2(hasdef_equiv _ _ domain) eq_refl)) as [result [[fine_domain _] _]].
+ exact fine_domain.
+Qed.
+
+Section RefinedAssembly.
+Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect}
+ (Σ:global_env_ext) (wfΣ:wf Σ){hretroW:RetroknowledgeWellformed Σ} (kernel:direct_kernel_assumptions)
+ kn md (wfAr:wf(arities_env Σ kn md)) (fresh:lookup_env Σ kn=None)
+ (ds:template_staged_declarations)
+ (translated:trans_global_decls Σ.1.(PCUICEnvironment.declarations)=Some(staged_completed_view ds))
+ (formed:on_inductive (lift_typing typing) Σ kn (arities_decl md)) (own:md.(ind_universes)=Σ.2)
+ (fine coarse:nested_positivity_check) (refines:nested_positivity_refines fine coarse).
+Lemma nested_finish_constructor_checks_refines rawmd i body raw datas
+ (bodyValid:on_ind_body (lift_typing typing) Σ kn (arities_decl md) i (arities_body body))
+ (evidence:All2 (direct_constructor_evidence (arities_env Σ kn md) kn #|md.(ind_bodies)| i
+   (abstract_ind_instance md) md.(ind_params) body.(ind_indices) body.(ind_sort)) raw.(Ast.Env.ind_ctors) datas) :
+ nested_run_refines
+  (nested_finish_constructor_checks fine ds (nested_positivity_environment_of Σ.1) Σ kn (trans_mutual_signature md) rawmd i
+   (trans_inductive_signature body) raw datas)
+  (nested_finish_constructor_checks coarse ds (nested_positivity_environment_of Σ.1) Σ kn (trans_mutual_signature md) rawmd i
+   (trans_inductive_signature body) raw datas).
+Proof.
+ intros result execution.
+ unfold nested_finish_constructor_checks in execution |- *.
+ rw (direct_arities_signature_counts Σ kn md formed) in execution |- *.
+ apply nested_partial_bind_inv in execution as [positive [accepted finish]].
+ destruct(direct_nested_constructor_evidence_list Σ kn md i body _ datas wfAr (ind_relevance_compat bodyValid) evidence)
+   as [cds [[[[inputs _] _] _] shapes]].
+ destruct(refines Σ wfΣ hretroW kernel kn md wfAr fresh (staged_completed_view ds) translated rawmd i _ cds
+   inputs own (onNpars formed) shapes positive accepted) as [positive' [accepted' related]].
+ destruct positive'.
+ - rw (related eq_refl) in finish. exists result.
+   split; [eapply hasdef_bind;[exact accepted'|exact finish]|now right].
+ - exists None. split; [eapply hasdef_bind;[exact accepted'|apply hasdef_ret]|now left].
+Qed.
+End RefinedAssembly.
+
+Section RefinedBody.
+Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} (Σ:global_env_ext) {hretroW : RetroknowledgeWellformed Σ} kn md
+ (wfΣ:wf Σ) (wfAr:wf(arities_env Σ kn md)) (fresh:lookup_env Σ kn=None)
+ (kernel:direct_kernel_assumptions)
+ (hInj:Property1(arities_env Σ kn md)) (hNorm:TypingCertificates.DeepNormalizationIn(arities_env Σ kn md))
+ (hComparison:DeclarativeComparisonInjectivity(arities_env Σ kn md))
+ ds (translated:staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
+ (completed:trans_global_decls Σ.1.(declarations)=Some(staged_completed_view ds))
+ (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
+ guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) guard)
+ (formed:on_inductive (lift_typing typing) Σ kn (arities_decl md)) (own:md.(ind_universes)=Σ.2)
+ (fine coarse:nested_positivity_check) (refines:nested_positivity_refines fine coarse).
+Theorem nested_inductive_body_refines rawmd i body raw
+ (bodyValid:on_ind_body (lift_typing typing) Σ kn (arities_decl md) i (arities_body body))
+ (declared:declared_inductive (arities_env Σ kn md) (mkInd kn i) (arities_decl md) (arities_body body))
+ (consistent:consistent_instance_ext (arities_env Σ kn md) md.(ind_universes) (abstract_ind_instance md))
+ (params_identity:md.(ind_params)@[abstract_ind_instance md]=md.(ind_params))
+ (indices_identity:body.(ind_indices)@[abstract_ind_instance md]=body.(ind_indices))
+ (sort_identity:body.(ind_sort)@[abstract_ind_instance md]=body.(ind_sort))
+ (wfparams:wf_local (arities_env Σ kn md) md.(ind_params))
+ (wfindices:wf_local (arities_env Σ kn md) (md.(ind_params),,,body.(ind_indices))) :
+ nested_run_refines
+  (nested_inductive_body fine ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
+   valid_sort guard kn (trans_mutual_signature md) rawmd i (trans_inductive_signature body) raw)
+  (nested_inductive_body coarse ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
+   valid_sort guard kn (trans_mutual_signature md) rawmd i (trans_inductive_signature body) raw).
+Proof.
+ unfold nested_inductive_body.
+ apply nested_run_refines_bind; [apply nested_run_refines_refl|].
+ intros datas typed.
+ cbv beta iota zeta delta [trans_mutual_signature trans_inductive_signature signature_bodies signature_params
+   signature_universes signature_indices] in typed.
+ rw length_map in typed.
+ pose proof(contract:=staged_direct_environment_contract wfAr ds translated).
+ destruct(direct_block_constructors_correct wfAr hInj hNorm hComparison contract
+   (staged_direct_conversion_contract wfAr hInj (comparison_neutral_injectivity hComparison) hNorm hComparison ds translated)
+   valid_sort (direct_instanceb (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md))
+   sorts (direct_instanceb_spec _ _) guard guarded kn #|md.(ind_bodies)| i (abstract_ind_instance md)
+   md.(ind_params) body.(ind_indices) (arities_decl md) (arities_body body) raw.(Ast.Env.ind_ctors)
+   declared consistent params_identity indices_identity wfparams wfindices) as [result [computed sound]].
+ unfold staged_block_constructors, staged_prepared_block_constructors in typed.
+ rw (staged_quot_names_translated _ _ translated) in typed.
+ pose proof(direct_hasdef_unique _ _ _ computed typed) as result_eq. subst result.
+ destruct sound as [evidence]. cbn in evidence. rw sort_identity in evidence.
+ exact(nested_finish_constructor_checks_refines Σ wfΣ kernel kn md wfAr fresh ds completed formed own
+   fine coarse refines rawmd i body raw datas bodyValid evidence).
+Qed.
+End RefinedBody.
+
+Section RefinedBodies.
+Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} (Σ:global_env_ext) {hretroW : RetroknowledgeWellformed Σ} kn md
+ (wfΣ:wf Σ) (wfAr:wf(arities_env Σ kn md)) (own:md.(ind_universes)=Σ.2) (fresh:lookup_env Σ kn=None)
+ (kernel:direct_kernel_assumptions)
+ (hInj:Property1(arities_env Σ kn md)) (hNorm:TypingCertificates.DeepNormalizationIn(arities_env Σ kn md))
+ (hComparison:DeclarativeComparisonInjectivity(arities_env Σ kn md))
+ ds (translated:staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
+ (completed:trans_global_decls Σ.1.(declarations)=Some(staged_completed_view ds))
+ (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
+ guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) guard)
+ (fine coarse:nested_positivity_check) (refines:nested_positivity_refines fine coarse).
+Theorem nested_inductive_bodies_refines rawmd i bodies raws
+ (selected:Alli (fun j body=>nth_error md.(ind_bodies) j=Some body) i bodies) :
+ nested_run_refines
+  (nested_inductive_bodies fine ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
+   valid_sort guard kn (trans_mutual_signature md) rawmd i (map trans_inductive_signature bodies) raws)
+  (nested_inductive_bodies coarse ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
+   valid_sort guard kn (trans_mutual_signature md) rawmd i (map trans_inductive_signature bodies) raws).
+Proof.
+ induction selected as [i|i body bodies found selected ih] in raws |- *;
+   destruct raws as [|raw raws]; cbn [map nested_inductive_bodies]; try apply nested_run_refines_refl.
+ apply nested_run_refines_bind.
+ - destruct(direct_pending_metadata Σ kn md wfΣ wfAr own i body found)
+     as [[valid declared consistent parameters indices sort wfparams wfindices]].
+   exact(nested_inductive_body_refines Σ kn md wfΣ wfAr fresh kernel hInj hNorm hComparison
+     ds translated completed valid_sort sorts guard guarded (direct_arities_formation Σ kn md own wfAr) own fine coarse refines
+     rawmd i body raw valid declared consistent parameters indices sort wfparams wfindices).
+ - intros head _. apply nested_run_refines_bind; [exact(ih raws)|].
+   intros. apply nested_run_refines_refl.
+Qed.
+End RefinedBodies.
+
+Theorem nested_inductive_refines {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} guard
+ (resources:direct_inductive_resources guard) fine coarse (refines:nested_positivity_refines fine coarse)
+ (Σ:global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
+ (wfΣ:wf Σ) (translated:trans_global_decls Σ.1.(declarations)=Some decls)
+ kn raw (own:raw.(Ast.Env.ind_universes)=Σ.2) :
+ nested_run_refines (nested_inductive use_sprop guard fine (direct_raw_ext Σ decls) kn raw)
+   (nested_inductive use_sprop guard coarse (direct_raw_ext Σ decls) kn raw).
+Proof.
+ assert (kernel : direct_kernel_assumptions).
+ { destruct resources as [injectivity normalization comparison guarded].
+   exact {| kernel_injectivity := injectivity; kernel_normalization := normalization;
+     kernel_comparison := comparison |}. }
+ destruct resources as [injectivity normalization comparison guarded].
+ destruct(injectivity Σ wfΣ) as [hInj],(normalization Σ wfΣ) as [hNorm],(comparison Σ wfΣ) as [hComparison].
+ pose proof(prefix:=staged_translation_completed _ _ translated).
+ destruct(guarded Σ _ wfΣ prefix) as [guardPrefix].
+ unfold nested_inductive,direct_raw_ext,direct_prefix. cbv zeta. cbn.
+ unfold direct_arities_worker, direct_prepared_arities_worker. rw direct_arities_with_prepared_universes. rw own.
+ apply nested_run_refines_bind; [apply nested_run_refines_refl|].
+ intros signature arities.
+ apply nested_run_refines_bind; [|intros; apply nested_run_refines_refl].
+ rw !nested_prepared_inductive_bodies_prepare.
+ assert(rawFresh:direct_freshb kn decls=true).
+ { unfold direct_arities, direct_arities_with_universe_check in arities. destruct(direct_freshb kn decls); [reflexivity|].
+   destruct arities as [arity_domain impossible]. discriminate(impossible arity_domain). }
+ assert(fresh:lookup_env Σ kn=None).
+ { apply fresh_global_iff_lookup_global_None. exact(proj1(direct_freshb_spec _ _ _ translated) rawFresh). }
+ destruct(direct_arities_correct wfΣ hInj (comparison_neutral_injectivity hComparison) hNorm hComparison translated
+   (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
+   (direct_sortb_spec Σ) (direct_instanceb_spec _ _)
+   (guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) (stage_completed decls)) guardPrefix kn raw own)
+   as [result [computed accepted]].
+ rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated) in arities.
+ pose proof(direct_hasdef_unique _ _ _ computed arities) as same_result. subst result.
+ destruct accepted as [[md [[wfAr erased] sameUniverses]]]. subst signature.
+ pose proof(pending:=stage_arities_translation Σ decls kn md translated).
+ destruct(injectivity _ wfAr) as [hInjAr],(normalization _ wfAr) as [hNormAr],
+   (comparison _ wfAr) as [hComparisonAr],(guarded _ _ wfAr pending) as [guardPending].
+ assert(prefixCompleted:trans_global_decls Σ.1.(declarations)=
+   Some(staged_completed_view(stage_arities decls kn (trans_mutual_signature md)))).
+ { rw(nested_staged_completed_prefix decls kn _ rawFresh). exact translated. }
+ exact(nested_inductive_bodies_refines Σ kn md wfΣ wfAr sameUniverses fresh
+   kernel hInjAr hNormAr hComparisonAr _ pending prefixCompleted
+   (direct_sortb use_sprop (global_ext_levels(arities_env Σ kn md)))
+   (direct_sortb_spec(arities_env Σ kn md)) _ guardPending fine coarse refines raw 0 md.(ind_bodies) raw.(Ast.Env.ind_bodies)
+   (direct_all_bodies_selected md.(ind_bodies))).
+Qed.
+
+Section RefinedEnvironment.
+Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} guard
+ (resources:direct_inductive_resources guard)
+ fine coarse (refines:nested_positivity_refines fine coarse) (psound:nested_positivity_sound coarse)
+ (univs:ContextSet.t) (retro:Retroknowledge.t) (hunivs:on_global_univs univs).
+Lemma nested_declaration_refines ds decls
+ (wfds:on_global_decls (lift_typing typing) univs retro ds)
+ (translated:trans_global_decls ds=Some decls)
+ (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn raw :
+ nested_run_refines
+  (direct_global_declaration use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard fine) univs retro decls kn raw)
+  (direct_global_declaration use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard coarse) univs retro decls kn raw).
+Proof.
+ destruct raw as [rawc|rawm]; [apply nested_run_refines_refl|].
+ unfold direct_global_declaration. cbv zeta beta.
+ destruct(direct_freshb kn decls); [|apply nested_run_refines_refl].
+ match goal with |- nested_run_refines (if ?c then _ else _) _ => destruct c end; [|apply nested_run_refines_refl].
+ apply nested_run_refines_bind; [|intros; apply nested_run_refines_refl].
+ pose(Σ:=(mk_global_env univs ds retro,raw_universes_decl (Ast.Env.InductiveDecl rawm)):global_env_ext).
+ assert(wfΣ:wf Σ) by exact(box hunivs,wfds).
+ exact(nested_inductive_refines (hretroW:=retroknowledge_wellformed_of_env Σ hretro) guard resources fine coarse refines
+   Σ decls wfΣ translated kn rawm eq_refl).
+Qed.
+
+Lemma nested_declarations_refines raws :
+ nested_run_refines
+  (direct_global_declarations use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard fine) univs retro raws)
+  (direct_global_declarations use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard coarse) univs retro raws).
+Proof.
+ induction raws as [|[kn raw] rest ih]; [apply nested_run_refines_refl|].
+ cbn[direct_global_declarations]. apply nested_run_refines_bind; [exact ih|].
+ intros decls computed.
+ destruct(nested_kernel_declarations_sound guard resources coarse psound univs retro hunivs rest decls computed)
+   as [[ds [[wfds translated] hretro]]].
+ apply nested_run_refines_bind; [exact(nested_declaration_refines ds decls wfds translated hretro kn raw)|].
+ intros. apply nested_run_refines_refl.
+Qed.
+End RefinedEnvironment.
+
+Theorem nested_kernel_environment_refines {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} guard
+ (resources:direct_inductive_resources guard)
+ fine coarse (refines:nested_positivity_refines fine coarse) (psound:nested_positivity_sound coarse) raw :
+ nested_run_refines (nested_kernel_environment use_sprop guard fine raw) (nested_kernel_environment use_sprop guard coarse raw).
+Proof.
+ unfold nested_kernel_environment, direct_global_environment.
+ destruct(on_global_univs_dec raw.(Ast.Env.universes)) as [univs|bad]; [|apply nested_run_refines_refl].
+ apply nested_run_refines_bind; [|intros; apply nested_run_refines_refl].
+ exact(nested_declarations_refines guard resources fine coarse refines psound _ _ univs raw.(Ast.Env.declarations)).
+Qed.
+
 (** ** Uniform simulation
 
     An accepted run of the base check whose output passes the
@@ -563,68 +821,49 @@ Definition nested_env_condition {cf : checker_flags} condition (Σ : global_env)
 Definition nested_env_fixfree {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (Σ : global_env) : Type :=
   nested_env_condition nested_fixfree_condition Σ.
 
-(** The recorded-prefix validation of a checked environment discharges the
-    uniform part of the completeness condition of the production check. *)
+(** Well-formedness under the uniform criterion discharges the uniform part
+    of the completeness condition: every constructor of a checked block has
+    the recorded shape ([cstr_eq]) and a uniform type (the uniform half of
+    its positivity). *)
 Import TemplateNestedUniformPositivity.
 
-Lemma nested_All_In_pair {A} {P:A->Type} {Q:A->Prop} l :
- All P l -> (forall x,In x l -> Q x) -> All (fun x=>(P x*Q x)%type) l.
+Lemma nested_wf_decls_condition {cf:checker_flags}{gc:GuardChecker} condition
+ univs retro ds
+ (wfds:on_global_decls (pc:=uniform_comparison_positivity_criterion (cumulSpec0 typing))
+   (lift_typing typing) univs retro ds)
+ (fixfree:nested_decls_condition condition univs retro ds) :
+ nested_decls_condition (nested_uniform_condition condition) univs retro ds.
 Proof.
- induction 1 as [|x l head tail ih]; intro each; constructor.
- - split; [exact head|exact (each x (or_introl eq_refl))].
- - exact (ih (fun y present=>each y (or_intror present))).
-Qed.
-
-Lemma nested_validated_decls_condition {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}
- univs retro ds decls
- (wfds:on_global_decls (lift_typing typing) univs retro ds)
- (translated:trans_global_decls ds=Some decls)
- (observed:declaration_uniform_environment_observations
-   {| nested_global_constraints:=univs.2; nested_retroknowledge:=retro |} decls)
- (fixfree:nested_decls_condition nested_fixfree_condition univs retro ds) :
- nested_decls_condition (nested_uniform_condition nested_fixfree_condition) univs retro ds.
-Proof.
- induction ds as [|[kn d] ds ih] in decls, wfds, translated, observed, fixfree |- *; [exact tt|].
+ induction ds as [|[kn d] ds ih] in wfds, fixfree |- *; [exact tt|].
  inversion wfds as [|? ? ? wftail data]; subst.
- unfold trans_global_decls in translated. cbn [map map_option_out fst snd] in translated.
- destruct (trans_global_decl kn d) as [rd|] eqn:head; [|discriminate].
- fold (trans_global_decls ds) in translated.
- destruct (trans_global_decls ds) as [tail|] eqn:rest; [|discriminate].
- injection translated as <-. destruct observed as [prefix current].
- destruct fixfree as [free frees]. split; [|exact (ih tail wftail eq_refl prefix frees)].
- destruct d as [c|md]; [exact tt|]. cbn [nested_decl_condition] in free |- *. rw rest in free |- *.
- cbn in head. destruct (trans_minductive_body kn md) as [rawmd|] eqn:erased; [|discriminate].
- injection head as <-.
- assert (fresh:direct_freshb kn tail=true) by (apply (proj2 (direct_freshb_spec _ _ _ rest)); destruct data; assumption).
- intros i body member. apply nested_All_In_pair; [exact (free i body member)|]. intros cd present.
- unfold nested_checked_declarations. rw (nested_staged_completed_prefix _ kn _ fresh).
- unfold declaration_uniform_block in current.
- destruct (Nat.leb _ _); [|apply uniform_return_observation in current; discriminate].
- destruct (All2_nth_error_Some _ _ (declaration_uniform_translated_bodies kn md rawmd erased) member)
-   as [rawbody [rawmember encoded]].
- pose proof (declaration_uniform_bodies_observed _ _ _ _ _ _ current i rawbody rawmember) as constructors.
- rw (declaration_uniform_translated_constructors _ _ _ _ _ _ encoded) in constructors.
- pose proof (declaration_uniform_constructors_observations _ _ _ _ _ _ constructors _ (in_map _ _ _ present)) as accepted.
- rw declaration_uniform_constructor_signature (completed_mutual_signature_trans kn md rawmd erased) in accepted.
- exact accepted.
+ destruct fixfree as [free frees]. split; [|exact (ih wftail frees)].
+ destruct d as [c|md]; [exact tt|]. cbn [nested_decl_condition] in free |- *.
+ destruct (trans_global_decls ds) as [decls|]; [|exact tt].
+ intros i body member. pose proof (free i body member) as base. clear free.
+ pose proof (on_global_decl_d _ _ _ _ _ _ data) as typed. cbn in typed.
+ pose proof (Alli_nth_error _ _ _ _ _ _ (onInductives typed) member) as typed_body. cbn in typed_body.
+ pose proof (onConstructors typed_body) as constructors.
+ revert base. induction constructors as [|cd levels cds levelss head tail ih']; intro base; [constructor|].
+ inversion base as [|? ? first rest]; subst. constructor; [|exact (ih' rest)].
+ split; [split; [split; [exact first|constructor; reflexivity]|]|].
+ - exists body.(ind_sort). exact (cstr_eq head).
+ - exact (snd (on_ctype_positive head)).
 Qed.
 
-Lemma nested_validated_uniform_condition {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}
- Σ raw (valid:wf Σ) (erased:trans_global_env Σ=Some raw) (fixfree:nested_env_fixfree Σ)
- (uniform:validate_declaration_uniformity raw ↦ Some raw) :
- nested_env_condition (nested_uniform_condition nested_fixfree_condition) Σ.
+Lemma nested_wf_uniform_condition {cf:checker_flags}{gc:GuardChecker} {condition} (Σ:global_env)
+ (valid:wf (positivity_criterion:=uniform_comparison_positivity_criterion (cumulSpec0 typing)) Σ)
+ (fixfree:nested_env_condition condition Σ) :
+ nested_env_condition (nested_uniform_condition condition) Σ.
+Proof. exact (nested_wf_decls_condition condition _ _ _ valid.2 fixfree). Qed.
+
+Lemma nested_ordinary_decls_condition {cf:checker_flags} univs retro ds
+ (ordinary:TemplateDirectKernelCompleteness.direct_declarations_ordinary_positivity univs retro ds) :
+ nested_decls_condition nested_ordinary_condition univs retro ds.
 Proof.
- destruct Σ as [univs ds retro].
- change(option_map(fun decls=>{|Ast.Env.universes:=univs;Ast.Env.declarations:=decls;Ast.Env.retroknowledge:=retro|})
-   (trans_global_decls ds)=Some raw)in erased.
- destruct(trans_global_decls ds)as[decls|]eqn:translated;[|discriminate]. cbn in erased. injection erased as <-.
- assert (observed:declaration_uniform_environment_observations
-   {| nested_global_constraints:=univs.2; nested_retroknowledge:=retro |} decls).
- { unfold validate_declaration_uniformity in uniform.
-   apply uniform_bind_observation in uniform as [[|] [accepted returned]];
-     [|apply uniform_return_observation in returned; discriminate].
-   exact (declaration_uniform_environment_observed _ _ accepted). }
- exact (nested_validated_decls_condition univs retro ds decls valid.2 translated observed fixfree).
+ induction ds as [|[kn d] ds ih]; [exact tt|]. destruct ordinary as [rest current].
+ split; [|exact (ih rest)]. destruct d as [c|md]; [exact tt|]. cbn [nested_decl_condition].
+ destruct (trans_global_decls ds); [|exact tt].
+ intros i body member. exact (Alli_nth_error _ _ _ _ _ _ current member).
 Qed.
 
 Section Complete.
@@ -726,20 +965,37 @@ Qed.
 
 Import TemplateDeclarationUniformity.
 
+(** Termination: the uniform run is defined whenever the base run (the
+    nested kernel with the production positivity check alone) is defined.
+    The uniform check refines the base check and is total on the typed
+    constructors the kernel hands it. *)
+Theorem run_template_nested_kernel_environment_terminates
+ {cf:checker_flags}{gc:GuardChecker}{gcc:PCUICGuardSpecification.GuardCheckerCorrect}
+ {tgc:TemplateGuardChecker}{tgco:TemplateGuardCoincide}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
+ raw (terminates:defined(nested_kernel_environment use_sprop template_recursive_guard template_nested_positivity_check raw)) :
+ defined(run_template_nested_kernel_environment use_sprop raw).
+Proof.
+ exact(nested_run_refines_defined _ _
+   (nested_kernel_environment_refines template_recursive_guard (template_guard_resources assumptions)
+     template_uniform_positivity_check template_nested_positivity_check
+     template_uniform_positivity_refines template_nested_positivity_sound raw) terminates).
+Qed.
+
 Theorem check_template_nested_kernel_environment_complete
  {cf:checker_flags}{gc:GuardChecker}{gcc:PCUICGuardSpecification.GuardCheckerCorrect}
  {tgc:TemplateGuardChecker}{tgco:TemplateGuardCoincide}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
- Σ raw(valid:wf Σ)(erased:trans_global_env Σ=Some raw)(hretro:retroknowledge_wellformed_env Σ)
+ Σ raw(valid:wf (positivity_criterion:=uniform_comparison_positivity_criterion (cumulSpec0 typing)) Σ)(erased:trans_global_env Σ=Some raw)(hretro:retroknowledge_wellformed_env Σ)
  (fixfree:nested_env_fixfree Σ)(certificate:direct_kernel_environment_certificate use_sprop)
- (terminates:defined(run_template_nested_kernel_environment use_sprop raw))
- (uniform:validate_declaration_uniformity raw ↦ Some raw):
+ (terminates:defined(run_template_nested_kernel_environment use_sprop raw)):
  check_template_nested_kernel_environment use_sprop raw certificate terminates=Some raw.
 Proof.
- eapply(nested_kernel_environment_execution_complete template_recursive_guard(template_guard_resources assumptions)
-  (fun Σ ds valid translated=>sq(template_guard_complete Σ ds translated valid))
+ eapply(nested_kernel_environment_execution_complete (pc:=uniform_comparison_positivity_criterion (cumulSpec0 typing))
+  (pst:=uniform_comparison_positivity_stable) template_recursive_guard
+  (template_guard_resources (pc:=uniform_comparison_positivity_criterion (cumulSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_coincide tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
+  (fun Σ ds valid translated=>sq(template_guard_complete (tgco:=uniform_guard_coincide tgco) Σ ds translated valid))
   template_uniform_positivity_check (nested_uniform_condition nested_fixfree_condition)
   (nested_uniform_positivity_complete _ _ template_nested_positivity_complete) Σ raw _ valid erased hretro
-  (nested_validated_uniform_condition Σ raw valid erased fixfree uniform)).
+  (nested_wf_uniform_condition Σ valid fixfree)).
  exact(proj2(hasdef_equiv _ _ terminates)eq_refl).
 Qed.
 
@@ -749,9 +1005,8 @@ Theorem check_template_nested_kernel_environment_correct
  raw(certificate:direct_kernel_environment_certificate use_sprop)
  (terminates:defined(run_template_nested_kernel_environment use_sprop raw)):
  (check_template_nested_kernel_environment use_sprop raw certificate terminates=Some raw ->
-  ∥ ∑ Σ,(wf Σ*(trans_global_env Σ=Some raw))*retroknowledge_wellformed_env Σ ∥) /\
- (∥ ∑ Σ,(wf Σ*(trans_global_env Σ=Some raw))*retroknowledge_wellformed_env Σ*nested_env_fixfree Σ*
-     (validate_declaration_uniformity raw ↦ Some raw) ∥ ->
+  ∥ ∑ Σ,(wf (positivity_criterion:=uniform_comparison_positivity_criterion (cumulSpec0 typing)) Σ*(trans_global_env Σ=Some raw))*retroknowledge_wellformed_env Σ ∥) /\
+ (∥ ∑ Σ,(wf (positivity_criterion:=uniform_comparison_positivity_criterion (cumulSpec0 typing)) Σ*(trans_global_env Σ=Some raw))*retroknowledge_wellformed_env Σ*nested_env_fixfree Σ ∥ ->
   check_template_nested_kernel_environment use_sprop raw certificate terminates=Some raw).
 Proof.
  split.
@@ -761,9 +1016,9 @@ Proof.
      (template_guard_resources (pc:=uniform_comparison_positivity_criterion (cumulSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_coincide tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
      template_uniform_positivity_check template_uniform_positivity_sound raw raw computed)
      as [[Σ [[wellformed translated] hretro]]].
-   apply sq. exists Σ. split; [split; [exact (wf_uniform_production _ wellformed)|exact translated]|exact hretro].
- - intros[[Σ[[[[valid erased] hretro] fixfree] uniform]]].
-   exact(check_template_nested_kernel_environment_complete assumptions Σ raw valid erased hretro fixfree certificate terminates uniform).
+   apply sq. exists Σ. split; [split; [exact wellformed|exact translated]|exact hretro].
+ - intros[[Σ[[[valid erased] hretro] fixfree]]].
+   exact(check_template_nested_kernel_environment_complete assumptions Σ raw valid erased hretro fixfree certificate terminates).
 Qed.
 
 Theorem check_template_nested_kernel_environment_rejects
@@ -772,8 +1027,7 @@ Theorem check_template_nested_kernel_environment_rejects
  raw(certificate:direct_kernel_environment_certificate use_sprop)
  (terminates:defined(run_template_nested_kernel_environment use_sprop raw)):
  check_template_nested_kernel_environment use_sprop raw certificate terminates=None ->
- ~∥ ∑ Σ,(wf Σ*(trans_global_env Σ=Some raw))*retroknowledge_wellformed_env Σ*nested_env_fixfree Σ*
-     (validate_declaration_uniformity raw ↦ Some raw) ∥.
+ ~∥ ∑ Σ,(wf (positivity_criterion:=uniform_comparison_positivity_criterion (cumulSpec0 typing)) Σ*(trans_global_env Σ=Some raw))*retroknowledge_wellformed_env Σ*nested_env_fixfree Σ ∥.
 Proof.
  intros rejected wellformed.
  pose proof(proj2(check_template_nested_kernel_environment_correct assumptions raw certificate terminates)wellformed)as accepted.
@@ -915,13 +1169,30 @@ Proof.
 Qed.
 Theorem check_template_nested_kernel_environment_ordinary_complete {cf:checker_flags} {gc:GuardChecker}
  {gcc:GuardCheckerCorrect} {tgc:TemplateGuardChecker} {tgco:TemplateGuardCoincide}{tgob:TemplateGuardObligations}
- (assumptions:direct_kernel_assumptions) Σ raw (valid:wf Σ)
+ (assumptions:direct_kernel_assumptions) Σ raw (valid:wf (positivity_criterion:=uniform_comparison_positivity_criterion (cumulSpec0 typing)) Σ)
  (ordinary:direct_environment_ordinary_positivity Σ) (erased:trans_global_env Σ=Some raw) (hretro:retroknowledge_wellformed_env Σ)
- (certificate:direct_kernel_environment_certificate use_sprop) terminates
- (uniform:validate_declaration_uniformity raw ↦ Some raw) :
+ (certificate:direct_kernel_environment_certificate use_sprop) terminates :
  check_template_nested_kernel_environment use_sprop raw certificate terminates=Some raw.
 Proof.
- pose proof(nested_kernel_environment_ordinary_complete template_recursive_guard (template_guard_resources assumptions)
-   (fun Σ ds valid translated=>sq(template_guard_complete Σ ds translated valid)) Σ raw valid ordinary erased hretro)as computed.
- apply(proj1(hasdef_equiv _ _ _)). exact(nested_uniform_environment_simulation _ _ _ raw raw computed uniform).
+ eapply(nested_kernel_environment_execution_complete (pc:=uniform_comparison_positivity_criterion (cumulSpec0 typing))
+  (pst:=uniform_comparison_positivity_stable) template_recursive_guard
+  (template_guard_resources (pc:=uniform_comparison_positivity_criterion (cumulSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_coincide tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
+  (fun Σ ds valid translated=>sq(template_guard_complete (tgco:=uniform_guard_coincide tgco) Σ ds translated valid))
+  template_uniform_positivity_check (nested_uniform_condition nested_ordinary_condition)
+  (nested_uniform_positivity_complete _ _ template_nested_positivity_ordinary_complete) Σ raw _ valid erased hretro
+  (nested_wf_uniform_condition Σ valid (nested_ordinary_decls_condition _ _ _ ordinary))).
+ exact(proj2(hasdef_equiv _ _ terminates)eq_refl).
+Qed.
+
+(** The ordinary fragment also discharges termination: the base run accepts
+    it, and the uniform run refines the base run. *)
+Corollary run_template_nested_kernel_environment_ordinary_terminates {cf:checker_flags} {gc:GuardChecker}
+ {gcc:GuardCheckerCorrect} {tgc:TemplateGuardChecker} {tgco:TemplateGuardCoincide}{tgob:TemplateGuardObligations}
+ (assumptions:direct_kernel_assumptions) Σ raw (valid:wf Σ)
+ (ordinary:direct_environment_ordinary_positivity Σ) (erased:trans_global_env Σ=Some raw) (hretro:retroknowledge_wellformed_env Σ) :
+ defined(run_template_nested_kernel_environment use_sprop raw).
+Proof.
+ apply(run_template_nested_kernel_environment_terminates assumptions).
+ exact(nested_kernel_environment_ordinary_terminates template_recursive_guard (template_guard_resources assumptions)
+   (fun Σ ds valid translated=>sq(template_guard_complete Σ ds translated valid)) Σ raw valid ordinary erased hretro).
 Qed.

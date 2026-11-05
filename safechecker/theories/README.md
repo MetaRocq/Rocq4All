@@ -409,20 +409,25 @@ result completeness and shares sort/projection completion through
 `direct_finish_constructor_metadata_complete`. `TemplateNestedKernel.v` (section `TemplateNestedKernelExecution`)
 lifts this through constants, dependency lists and entire environments, with no
 ordinary-positivity restriction. Its `check_template_nested_kernel_environment_correct`
-shows that exact acceptance yields a well-formed PCUIC environment with that
-erasure, and conversely that such an environment is accepted when every
-inductive block is fixpoint-free with decreasing openings at its prefix
-(`nested_env_fixfree`); its
+shows that exact acceptance yields a PCUIC environment, well formed under the
+uniform-parameter criterion, with that erasure, and conversely that such an
+environment is accepted when every inductive block is fixpoint-free with
+decreasing openings at its prefix (`nested_env_fixfree`); no successful
+uniform validation is assumed, since the per-constructor uniform check is
+complete for `constructor_uniform` (`nested_uniform_positivity_complete`). Its
 rejection corollary excludes such a fixpoint-free environment whenever the
 checker returns `None`. These results use existing normalization, comparison
 and guard completeness, plus the API's explicit definedness proof. They do not
-derive universal definedness. Both files are generic in the executable
+derive universal definedness; `run_template_nested_kernel_environment_terminates`
+reduces definedness of the public run to definedness of the base run (without
+the uniform check). Both files are generic in the executable
 positivity check (`TemplateNestedPositivityLinks.v`): soundness is generic in
 the `PositivityCriterion` and assumes `nested_positivity_sound` for that
 criterion, completeness is generic in the criterion as well and assumes `nested_positivity_complete`
 for a condition imposed on every block (`nested_env_condition`); the public
-theorems instantiate them with `template_nested_positivity_check` and
-`nested_fixfree_condition`.
+theorems instantiate them with `template_uniform_positivity_check` and
+`nested_uniform_condition nested_fixfree_condition` (or
+`nested_uniform_condition nested_ordinary_condition` for the ordinary fragment).
 
 `TemplateNestedKernelTests.v` (section `TemplateNestedKernelEnvironmentTests`) supplies native end-to-end fixtures for
 container fields, repeated containers, mutual nested recursion, negative fields

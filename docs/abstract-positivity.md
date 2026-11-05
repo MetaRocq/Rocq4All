@@ -90,11 +90,25 @@ Its soundness link `template_uniform_positivity_sound` is stated at
 receives, besides the typed constructor inputs, the canonical constructor shape
 (`nested_constructor_shape`), the parameter count and the block universes.
 Its completeness link `nested_uniform_positivity_complete` lifts any base
-completeness link to the condition `nested_uniform_condition`, which adds
-acceptance of the per-constructor uniform check; public completeness derives
-that condition from `validate_declaration_uniformity raw ↦ Some raw`
-(`nested_validated_uniform_condition`). Positivity conditions take the
-constructor body rather than only its type.
+completeness link, stated at the uniform criterion, to the condition
+`nested_uniform_condition`. That condition adds the block universes, the
+canonical constructor shape and `constructor_uniform`, which is exactly what
+`on_constructor` provides under the uniform criterion (`cstr_eq`,
+`on_ctype_positive`). The per-constructor uniform check is complete for it
+(`declaration_signature_constructor_complete`, from
+`declaration_uniform_complete` in `TemplateDeclarationUniformityKernel.v`):
+a `declaration_source` certificate cannot make the abstraction return `None`.
+Public completeness therefore derives the condition from well-formedness under
+the uniform criterion and the base condition (`nested_wf_uniform_condition`);
+it no longer assumes successful validation. The ordinary-positivity fragment
+gets its own base link, `template_nested_positivity_ordinary_complete`.
+Termination does not depend on the uniform check:
+`template_uniform_positivity_refines` shows the uniform check is defined
+whenever the base check is (totality of the per-constructor check on the typed
+inputs), and `nested_kernel_environment_refines` lifts this through
+environments, so `run_template_nested_kernel_environment_terminates` turns
+definedness of the base run into definedness of the public run. Positivity
+conditions take the constructor body rather than only its type.
 The public `run_template_*`/`check_template_*` entry points are its instances,
 and `nested_env_fixfree` is `nested_env_condition nested_fixfree_condition`.
 Its stability proof, `comparison_positivity_stable`, follows conversion lookup
