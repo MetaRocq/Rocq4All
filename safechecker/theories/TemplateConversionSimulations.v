@@ -713,7 +713,7 @@ Proof.
   destruct (carry_binder (sq wfΣ) annots sorts (sq inv_left.1) (sq inv_right.1)
     (sq converted_domains) (sq inv_right.2)) as [right_codom].
   destruct (codomains _ _ inv_left.2 right_codom) as [converted_codomains].
-  apply (proj2 (template_products_conversion_iff wfΣ hInj hNorm left right)).
+  apply (template_products_conversion_of_parts wfΣ hInj hNorm left right).
   exact (conj annots (conj (sq converted_domains) (sq converted_codomains))).
 Qed.
 
