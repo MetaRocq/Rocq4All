@@ -9,6 +9,11 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICClosed.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec PCUICNestedPositivityTransport
   TemplateNestedPositivityReflection.
+From MetaRocq.PCUIC Require PCUICCaseInstantiation PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosedTyp PCUICAnnotatedSpine PCUICTelescopeWf PCUICAnnotatedCumulTyping PCUICCumulativitySpec PCUICEquality PCUICWfUniverses PCUICUnivSubst PCUICSigmaCalculus PCUICContextSubst PCUICCtxInst PCUICSubstitution PCUICPositivityReduction PCUICPositivityDefault PCUICWeakeningEnvTyp PCUICCases.
+From MetaRocq.PCUIC.Typing Require PCUICClosedTyp.
+From Stdlib Require Lia ssreflect ssrbool.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalInjectivity PCUICNormalSound PCUICComputationalNormalSound PCUICNormalCertificate PCUICNormalComplete.
+From Equations Require Equations.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Section MarkerChoice.
@@ -98,13 +103,12 @@ End MarkerChoice.
 (** Derived nesting introduction rule: one admissible selected marker is
     sufficient. The universal fresh-marker obligation follows by permutation,
     checked-declaration source typing, and annotation transport. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICClosed PCUICCaseInstantiation.
-From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
-From Stdlib Require Import Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICClosed PCUICCaseInstantiation.
+Import PCUICClosedTyp.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
+Import Lia.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Section SelectedMarker.
@@ -173,11 +177,10 @@ End SelectedMarker.
 
 (** A constructor-field certificate built with one fresh marker can be reused
     with any other admissible marker. Neither marker needs a typing declaration. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICClosed.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec PCUICNestedPositivityTransport
-  TemplateNestedPositivityReflection.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICClosed.
+Import PCUICNestedPositivitySpec PCUICNestedPositivityTransport TemplateNestedPositivityReflection.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Section MarkerChoice.
@@ -265,13 +268,12 @@ End MarkerChoice.
 (** Derived nesting introduction rule: one admissible selected marker is
     sufficient. The universal fresh-marker obligation follows by permutation,
     checked-declaration source typing, and annotation transport. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICClosed PCUICCaseInstantiation.
-From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
-From Stdlib Require Import Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICClosed PCUICCaseInstantiation.
+Import PCUICClosedTyp.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
+Import Lia.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Section SelectedMarker.
@@ -344,16 +346,13 @@ End SelectedMarker.
     typed at the original type and convertible to the source. Original uniformity
     witnesses justify prefix replacement even when their reductions are nontrivial.
     The symbolic output itself is never assigned a typing judgment. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
- PCUICTyping PCUICClosedTyp PCUICGuardSpecification PCUICAnnotatedSpine PCUICTelescopeWf
- PCUICAnnotatedCumulTyping PCUICCumulativitySpec PCUICEquality PCUICWfUniverses.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalSound PCUICComputationalNormalSound.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivityTransport PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
-From Equations Require Import Equations.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICTyping PCUICClosedTyp PCUICGuardSpecification PCUICAnnotatedSpine PCUICTelescopeWf PCUICAnnotatedCumulTyping PCUICCumulativitySpec PCUICEquality PCUICWfUniverses.
+Import PCUICNormalInjectivity PCUICNormalSound PCUICComputationalNormalSound.
+Import PCUICNestedPositivityTransport PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
+Import Equations.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 
@@ -535,15 +534,12 @@ End Typed.
 
     This is the target of typed worker reflection and is equivalent to the
     comparison abstraction used by constructor well-formedness. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuardSpecification
- PCUICAnnotatedSpine PCUICTelescopeWf PCUICAnnotatedCumulTyping PCUICCumulativitySpec
- PCUICWfUniverses PCUICClosedTyp.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalSound PCUICComputationalNormalSound.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivityTransport PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuardSpecification PCUICAnnotatedSpine PCUICTelescopeWf PCUICAnnotatedCumulTyping PCUICCumulativitySpec PCUICWfUniverses PCUICClosedTyp.
+Import PCUICNormalInjectivity PCUICNormalSound PCUICComputationalNormalSound.
+Import PCUICNestedPositivityTransport PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Section Specification.
@@ -749,7 +745,7 @@ Proof.
 Qed.
 End Restoration.
 
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalComplete.
+Import PCUICNormalCertificate PCUICNormalComplete.
 Section ProofOpacity.
 Context {cf:checker_flags}{gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}{gcc:GuardCheckerCorrect}
  {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
@@ -793,10 +789,10 @@ Qed.
 (** Restoring a marker commutes with universe instantiation when its omitted
     parameter prefix is instantiated as well, including every binder and cache
     retained by restoration. This equation is structural and needs no typing. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICUnivSubst PCUICClosed.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICUnivSubst PCUICClosed.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Lemma nested_restoration_instance_parameters instance parameters n:
@@ -858,12 +854,11 @@ Qed.
     a smashed formal prefix gives exactly the selected actual prefix, including
     parameters with local definitions. Substitution by marker-containing values
     and arbitrary symbolic reduction simulation require separate arguments. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed
- PCUICCaseInstantiation PCUICSigmaCalculus PCUICContextSubst PCUICCtxInst PCUICSubstitution PCUICUnivSubst.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICCaseInstantiation PCUICSigmaCalculus PCUICContextSubst PCUICCtxInst PCUICSubstitution PCUICUnivSubst.
+Import PCUICNestedPositivitySpec.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Lemma nested_restoration_lift_parameters n k b parameters:
@@ -969,13 +964,13 @@ Qed.
     including fix/cofix unfolding and congruences; chains retain that explicit
     restriction. RestorationReduction completes the case-contraction rule and
     removes that restriction. No endpoint typing is required for simulation. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICPositivityReduction PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICGuardSpecification PCUICTyping.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
-From Stdlib Require Import ssreflect ssrbool Lia.
-From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
-From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICPositivityReduction PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICGuardSpecification PCUICTyping.
+Import PCUICNestedPositivitySpec.
+Import ssreflect ssrbool Lia.
+Import PCUICPositivityDefault.
+Import PCUICWeakeningEnvTyp.
 Local Open Scope type_scope.
 Local Open Scope nat_scope.
 Set Default Goal Selector "!".
@@ -1344,14 +1339,13 @@ End StepSimulation.
     rules, restoration simulates every selected step and chain up to computational
     skeleton equality. Checked declarations and marker freshness suffice; neither
     symbolic endpoint needs a typing judgment. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICClosed PCUICLiftSubst
- PCUICSigmaCalculus PCUICContextSubst PCUICPositivityReduction PCUICTyping PCUICGuardSpecification.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivityTransport PCUICNestedPositivitySpec.
-From Stdlib Require Import ssreflect ssrbool Lia.
-From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
-From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICCases PCUICClosed PCUICLiftSubst PCUICSigmaCalculus PCUICContextSubst PCUICPositivityReduction PCUICTyping PCUICGuardSpecification.
+Import PCUICNestedPositivityTransport PCUICNestedPositivitySpec.
+Import ssreflect ssrbool Lia.
+Import PCUICPositivityDefault.
+Import PCUICWeakeningEnvTyp.
 Local Open Scope type_scope.
 Local Open Scope nat_scope.
 Set Default Goal Selector "!".

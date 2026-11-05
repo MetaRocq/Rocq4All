@@ -277,10 +277,10 @@ Ltac typing_constructor_witness :=
 
 (** * PCUICNativeTypingConversionFields *)
 
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICNestedPositivity.
-From MetaRocq.SafeChecker Require Import PCUICNativeTypingData.
+Import utils.
+Import BasicAst Universes.
+Import PCUICNestedPositivity.
+Import PCUICNativeTypingData.
 Local Open Scope type_scope.
 
 (** Extract the conversion premise from the actual reified [type_Cumul]

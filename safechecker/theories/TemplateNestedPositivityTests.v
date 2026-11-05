@@ -22,6 +22,11 @@ From MetaRocq.SafeChecker Require Import TemplateNestedPositivityChecker Partial
   PartialFixpointGraph.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool Program.Equality.
+From MetaRocq.PCUIC Require PCUICWfUniverses PCUICUniformParameters PCUICUniformParametersTests.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate.
+From MetaRocq.SafeChecker Require TemplateNestedPositivityTypedChecker PCUICNestedPositivityAbstraction TemplateConversionTestFixtures TemplateConversionTwoContexts TemplateConversion TemplateDeclarationUniformity.
+From MetaRocq.Template Require AstUtils TemplateBasicAst.
+From Stdlib Require Lia.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 #[local] Existing Instance sprop_checker_flags.
@@ -85,17 +90,16 @@ End ProofVariables.
     It rules out obtaining proof-body accessibility from the per-term normal
     certificate and [GuardCheckerCorrect] alone. The raw reducer exhibits the
     same cycle. No production guard or checker behavior is changed. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityReduction PCUICWfUniverses.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateDirectPositivity TemplateNestedPositivityChecker
-  PartialFixpoint.
-From Partial Require Import Util Partial PFix.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityReduction PCUICWfUniverses.
+Import PCUICNormalCertificate.
+Import PCUICToTemplate.
+Import TemplateDirectPositivity TemplateNestedPositivityChecker PartialFixpoint.
+Import Util Partial PFix.
 
-From Stdlib Require Import ssreflect ssrbool.
-From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
+Import ssreflect ssrbool.
+Import PCUICPositivityDefault.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Module NestedSPropCycle.
@@ -411,16 +415,13 @@ End NestedSPropCycle.
 
 (** Executable proof-irrelevant uniformity regressions. Inference must compare
     proposition types, but must not unfold either proof value. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuard.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTypedChecker
-  PCUICNestedPositivityAbstraction TemplateConversionTestFixtures TemplateConversionTwoContexts
-  TemplateConversion TemplateConversionFoundations TemplateConversionEnvironmentModel
-  PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuard.
+Import PCUICToTemplate.
+Import TemplateNestedPositivityTypedChecker PCUICNestedPositivityAbstraction TemplateConversionTestFixtures TemplateConversionTwoContexts TemplateConversion TemplateConversionFoundations TemplateConversionEnvironmentModel PartialFixpointGraph.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Import TemplateConversionTranslation TemplateConversionEnvironment.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -521,15 +522,12 @@ End AnnotatedProofUniformity.
 
 (** Candidate fallback and recursive-head uniformity must keep proofs opaque,
     including after the preferred field check rejects its result. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTypedChecker
-  TemplateNestedPositivityChecker TemplateConversionFoundations TemplateConversion
-  TemplateConversionTwoContexts TemplateConversionTestFixtures PartialFixpoint PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import PCUICToTemplate.
+Import TemplateNestedPositivityTypedChecker TemplateNestedPositivityChecker TemplateConversionFoundations TemplateConversion TemplateConversionTwoContexts TemplateConversionTestFixtures PartialFixpoint PartialFixpointGraph.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Import TemplateConversionTranslation.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -620,17 +618,13 @@ End RecursiveProofUniformity.
 (** * TemplateDeclarationUniformityTests *)
 
 (** Executable checks of mutual-member bounds and proof-irrelevant parameters. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst.
-From MetaRocq.Template Require Ast.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateDeclarationUniformity
-  TemplateNestedPositivityTypedChecker TemplateNestedPositivityChecker TemplateConversion
-  TemplateConversionTwoContexts TemplateConversionFoundations TemplateConversionTestFixtures
-  PartialFixpoint PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import PCUICAst.
+Import PCUICToTemplate.
+Import TemplateDeclarationUniformity TemplateNestedPositivityTypedChecker TemplateNestedPositivityChecker TemplateConversion TemplateConversionTwoContexts TemplateConversionFoundations TemplateConversionTestFixtures PartialFixpoint PartialFixpointGraph.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Import TemplateConversionTranslation.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -701,11 +695,11 @@ End ProofParameters.
 
 (** * UniformPrefixSelectionTests *)
 
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.PCUIC Require Import PCUICUniformParameters PCUICUniformParametersTests.
-From MetaRocq.SafeChecker Require Import TemplateDeclarationUniformity.
-From Partial Require Import Util Partial.
-From Stdlib Require Import ssreflect ssrbool Lia.
+Import utils.
+Import PCUICUniformParameters PCUICUniformParametersTests.
+Import TemplateDeclarationUniformity.
+Import Util Partial.
+Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 
 Section NonuniformSuffix.

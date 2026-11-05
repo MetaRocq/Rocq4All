@@ -11,6 +11,12 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICUnivSubst PCUICClosed PCUICTyping PCUICGlobalEnv.
 From Stdlib Require Import Lia.
+From MetaRocq.PCUIC Require PCUICSize PCUICCases PCUICPositivityReduction PCUICAnnotationSkeleton PCUICWeakeningEnvTyp PCUICCompletion PCUICGuardSpecification PCUICContextSubst PCUICEquality PCUICWeakeningEnv PCUICNestedPositivity PCUICSigmaCalculus PCUICSubstitution PCUICSubslet PCUICTelescopeWf PCUICPositivityDefault.
+From Stdlib Require ssreflect ssrbool.
+From MetaRocq.SafeChecker Require PCUICConstructorType.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalFormEquality PCUICNormalSyntax PCUICDeepNormal PCUICDeepNormalDeterminism.
+From MetaRocq.PCUIC.Typing Require PCUICCompletion PCUICWeakeningEnvTyp.
+From Equations Require Equations.
 Local Open Scope type_scope.
 Definition nested_head_signature := inductive -> option nat -> option nat.
 Definition nested_head_count (signature:nested_head_signature) ind constructor nargs :=
@@ -195,10 +201,9 @@ Qed.
 (** * Shared syntactic helpers for positivity reduction.
 
     The direct positivity worker is in [TemplateDirectPositivity]. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICSize PCUICTyping.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICSize PCUICTyping.
 
 Module PCUICPositivityReduce.
 Import ssreflect ssrbool.
@@ -325,9 +330,9 @@ Set Default Goal Selector "1".
 (** Original constructor sources are product/let telescopes ending at their
     declared head. Abstraction, instantiation and positivity reduction preserve
     this shape, replacing the conclusion head by the selected marker. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICLiftSubst PCUICCases PCUICPositivityReduction.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICLiftSubst PCUICCases PCUICPositivityReduction.
 Local Open Scope type_scope.
 Inductive nested_constructor_telescope (ind:inductive) : term -> Type :=
 | nct_conclusion u args : nested_constructor_telescope ind (tInd ind u args)
@@ -406,14 +411,12 @@ Qed.
     [x := fun X => X -> False]. Reannotating a parameter telescope is therefore
     a transport across equal skeletons ([PCUICPositivityAnnotations]); these
     facts about its shape are what that transport uses. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
-  PCUICLiftSubst PCUICClosed.
-From MetaRocq.SafeChecker Require Import PCUICConstructorType.
-From Equations.Prop Require Import DepElim.
-From Stdlib Require Import Lia.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICLiftSubst PCUICClosed.
+Import PCUICConstructorType.
+Import DepElim.
+Import Lia.
 
 Module PCUICPositivityPrefix.
 Import ssreflect ssrbool.
@@ -443,12 +446,11 @@ Export PCUICPositivityPrefix.
 
 (** Selected positivity reduction is deterministic even for untyped symbolic
     fields. The fix-spine guard excludes overlap with application congruence. *)
-From Equations.Prop Require Import DepElim.
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICTyping PCUICGlobalEnv PCUICPositivityReduction.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalFormEquality PCUICNormalSyntax.
-From Stdlib Require ssreflect ssrbool.
+Import DepElim.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICCases PCUICTyping PCUICGlobalEnv PCUICPositivityReduction.
+Import PCUICNormalFormEquality PCUICNormalSyntax.
 
 Module PCUICPositivityDeterminism.
 Import ssreflect ssrbool.
@@ -520,15 +522,13 @@ Export PCUICPositivityDeterminism.
 (** * PCUICPositivityPreservation *)
 
 (** Syntactic invariants used to transport constructor positivity. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
-  PCUICInduction PCUICLiftSubst PCUICClosed.
-From MetaRocq.SafeChecker Require Import PCUICConstructorType.
-From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICDeepNormalDeterminism.
-From Equations.Prop Require Import DepElim.
-From Stdlib Require Import Lia.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICInduction PCUICLiftSubst PCUICClosed.
+Import PCUICConstructorType.
+Import PCUICDeepNormal PCUICDeepNormalDeterminism.
+Import DepElim.
+Import Lia.
 
 Module PCUICPositivityPreservation.
 Import ssreflect ssrbool.
@@ -747,13 +747,11 @@ Export PCUICPositivityPreservation.
     ([positivity_step_closed]), because the declarations it reads are asked
     to be closed. Together these transport positivity across reconstructed
     annotations, reduction included. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
-  PCUICClosed PCUICCases PCUICPositivityReduction.
-From MetaRocq.PCUIC Require Export PCUICAnnotationSkeleton.
-From Stdlib Require Import Lia.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICCases PCUICPositivityReduction.
+Export PCUICAnnotationSkeleton.
+Import Lia.
 
 Module PCUICPositivitySkeleton.
 Import ssreflect ssrbool.
@@ -1422,9 +1420,9 @@ Set Default Goal Selector "1".
 (** Saturation survives context instantiation and parameter-let expansion.
     Checked declarations supply it for constant bodies and constructor contexts,
     including when the signature has additional symbolic heads. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCases PCUICWeakeningEnvTyp PCUICCompletion PCUICGuardSpecification.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICCases PCUICWeakeningEnvTyp PCUICCompletion PCUICGuardSpecification.
 Local Open Scope type_scope.
 Lemma nested_telescope_saturation signature Γ s t :
  nested_head_saturated signature (it_mkProd_or_LetIn Γ s t) =
@@ -1523,9 +1521,9 @@ Set Default Goal Selector "1".
 (** Selected positivity reduction preserves full application, including under
     signatures extended with undeclared symbolic heads. Checked declarations
     supply the invariant for unfolding and declaration-derived case contexts. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICTyping PCUICGlobalEnv PCUICGuardSpecification PCUICPositivityReduction.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICCases PCUICTyping PCUICGlobalEnv PCUICGuardSpecification PCUICPositivityReduction.
 Local Open Scope type_scope.
 Lemma nested_saturated_expand_lets signature Γ t :
  test_context (nested_head_saturated signature) Γ -> nested_head_saturated signature t ->
@@ -1638,9 +1636,9 @@ Set Default Goal Selector "1".
 (** Permuting symbolic inductive names preserves all syntactic operations,
     including annotation caches. Names absent from computational syntax fix its
     annotation skeleton; this is the basis for fresh-marker independence. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICAnnotationSkeleton.
+Import utils.
+Import BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICAnnotationSkeleton.
 Local Open Scope type_scope.
 
 Definition nested_swap_name (left right name : kername) :=
@@ -1900,12 +1898,12 @@ Qed.
 (** * PCUICPositivityAnnotations *)
 
 (** Positivity through reconstruction of erased annotations. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICTyping PCUICUnivSubst.
-From MetaRocq.SafeChecker Require Import PCUICConstructorType.
-From Equations.Prop Require Import DepElim.
-From Stdlib Require Import ssreflect ssrbool Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICTyping PCUICUnivSubst.
+Import PCUICConstructorType.
+Import DepElim.
+Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
@@ -2061,13 +2059,11 @@ End Transport.
 (** * PCUICNestedPositivityFreshness *)
 
 (** Well-typed terms cannot refer to an inductive name absent from the prefix. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction
-  PCUICLiftSubst PCUICUnivSubst PCUICContextSubst PCUICCases PCUICEquality
-  PCUICTyping PCUICGlobalEnv PCUICWeakeningEnv PCUICWeakeningEnvTyp.
-From Equations.Prop Require Import DepElim.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICUnivSubst PCUICContextSubst PCUICCases PCUICEquality PCUICTyping PCUICGlobalEnv PCUICWeakeningEnv PCUICWeakeningEnvTyp.
+Import DepElim.
+Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
@@ -2184,12 +2180,11 @@ Qed.
     before marker abstraction. Parameter lets are eliminated by typed
     substitution, not by assuming a typing judgment for marker-containing
     fields. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICNestedPositivity
- PCUICInduction PCUICLiftSubst PCUICClosed PCUICSigmaCalculus PCUICSubstitution PCUICSubslet PCUICTelescopeWf.
-From MetaRocq.PCUIC.Typing Require Import PCUICCompletion PCUICWeakeningEnvTyp.
-From Stdlib Require Import ssreflect ssrbool Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICNestedPositivity PCUICInduction PCUICLiftSubst PCUICClosed PCUICSigmaCalculus PCUICSubstitution PCUICSubslet PCUICTelescopeWf.
+Import PCUICCompletion PCUICWeakeningEnvTyp.
+Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Section Source.
@@ -2312,12 +2307,12 @@ Qed.
 (** Constructor sources remain sorted after removing their parameter telescope
     and expanding parameter definitions. Keep this information for local type
     inspection, including when SProp is enabled. *)
-From Equations Require Import Equations.
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICLiftSubst PCUICInduction PCUICTelescopeWf PCUICCompletion PCUICWeakeningEnvTyp.
-From Stdlib Require Import ssreflect ssrbool Lia.
-From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
+Import Equations.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICLiftSubst PCUICInduction PCUICTelescopeWf PCUICCompletion PCUICWeakeningEnvTyp.
+Import ssreflect ssrbool Lia.
+Import PCUICPositivityDefault.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Section Sorted.

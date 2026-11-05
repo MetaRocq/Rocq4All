@@ -19,6 +19,10 @@ From MetaRocq.SafeChecker Require Export TemplateUniformityPrimitives.
 From Partial Require Import Util Partial PFix.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
+From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplateOccurrence.
+From MetaRocq.SafeChecker Require TemplateNestedPositivityChecker TemplateDirectPositivity PartialFixpoint TemplateIndCheck.
+From MetaRocq.PCUIC Require PCUICLiftSubst PCUICAnnotatedSmash PCUICSigmaCalculus.
 Import TemplateConversionTranslation.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -117,16 +121,14 @@ Qed.
     Recursive calls keep the ORIGINAL binder domains in their contexts:
     abstraction outputs may contain fresh symbolic markers, which are not
     declarations in the inference environment. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityChecker TemplateConversion
-  TemplateConversionPartial TemplateConversionTwoContexts TemplateDirectPositivity PartialFixpoint
-  PartialFixpointGraph.
-From MetaRocq.SafeChecker Require Export TemplateUniformityPrimitives.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import Ast AstUtils TemplateBasicAst.
+Import PCUICToTemplateOccurrence.
+Import TemplateNestedPositivityChecker TemplateConversion TemplateConversionPartial TemplateConversionTwoContexts TemplateDirectPositivity PartialFixpoint PartialFixpointGraph.
+Export TemplateUniformityPrimitives.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 
@@ -199,14 +201,12 @@ Qed.
     rules require a non-SProp classification. The interpretation used here is
     executable; its uniformity interface has the kernel-contract correctness
     theorem [nested_kernel_uniform_total]. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityChecker TemplateConversion
-  TemplateConversionTwoContexts TemplateDirectPositivity PartialFixpoint PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import PCUICToTemplateOccurrence.
+Import TemplateNestedPositivityChecker TemplateConversion TemplateConversionTwoContexts TemplateDirectPositivity PartialFixpoint PartialFixpointGraph.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 
@@ -405,14 +405,12 @@ Qed.
     happens BEFORE enumerating children, including when the identity candidate
     will be tried first. A failed field check therefore cannot make fallback
     traverse or reduce an SProp proof. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTwoContexts
-  TemplateDirectPositivity TemplateNestedPositivityChecker PartialFixpoint PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import PCUICToTemplateOccurrence.
+Import TemplateConversion TemplateConversionTwoContexts TemplateDirectPositivity TemplateNestedPositivityChecker PartialFixpoint PartialFixpointGraph.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Definition nested_typed_candidate_response(_:nested_typed_abstraction_request):=list Ast.term.
@@ -669,17 +667,14 @@ Set Default Goal Selector "1".
     The certified declaration checker uses this partial entry point. Accepted
     executions satisfy comparison-based constructor positivity; completed
     executions also preserve rejection. General definedness remains separate. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast TemplateBasicAst.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICAnnotatedSmash PCUICSigmaCalculus.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateIndCheck TemplateConversion
-  TemplateConversionTwoContexts TemplateConversionBackend TemplateDirectConversionModel
-  TemplateNestedPositivityChecker PartialFixpoint PartialFixpointGraph TemplateConversionFoundations.
-From MetaRocq.SafeChecker Require Export TemplateUniformityPrimitives.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import PCUICAst PCUICLiftSubst PCUICAnnotatedSmash PCUICSigmaCalculus.
+Import PCUICToTemplate.
+Import TemplateIndCheck TemplateConversion TemplateConversionTwoContexts TemplateConversionBackend TemplateDirectConversionModel TemplateNestedPositivityChecker PartialFixpoint PartialFixpointGraph TemplateConversionFoundations.
+Export TemplateUniformityPrimitives.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 
 (** Keep the same abstract universe declaration and registered primitives as

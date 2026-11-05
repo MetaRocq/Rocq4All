@@ -16,6 +16,11 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
 From Stdlib Require Import ssreflect ssrbool.
+From MetaRocq.SafeChecker Require PCUICNestedPositivitySpec PCUICConstructorType PCUICCacheArguments TemplateAnnotationSearch PCUICSafeConversion TemplateBidirectional.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalCertificate PCUICDeepNormal PCUICDeepNormalDeterminism.
+From MetaRocq.PCUIC Require PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICAnnotatedSpine PCUICWfUniverses.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
+From Equations.Prop Require DepElim.
 
 Definition test_kn : kername := (MPfile ["Positivity"], "blk").
 
@@ -85,11 +90,11 @@ Definition test_fix_on_constructor (r : relevance) : term :=
 (** * PCUICPositivityAnnotationsTests *)
 
 (** Positivity transport with recursive local definitions and rebuilt indices. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping.
+Import PCUICNestedPositivitySpec.
+Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
 Module RecursiveDefinition.
@@ -119,18 +124,15 @@ End RecoveredIndices.
 (** * PCUICPositivityRecoveryTests *)
 
 (** Positive telescopes with let-bound occurrences in application caches. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalComparisonInduction
-  PCUICNormalCertificate PCUICDeepNormal PCUICDeepNormalDeterminism.
-From MetaRocq.PCUIC Require Import PCUICCumulativitySpec PCUICAnnotatedTypingBoundary
-  PCUICAnnotatedSpine PCUICWfUniverses.
-From MetaRocq.SafeChecker Require Import PCUICConstructorType PCUICCacheArguments
-  TemplateAnnotationSearch PCUICSafeConversion TemplateBidirectional PCUICNestedPositivitySpec.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From Equations.Prop Require Import DepElim.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping.
+Import PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalCertificate PCUICDeepNormal PCUICDeepNormalDeterminism.
+Import PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICAnnotatedSpine PCUICWfUniverses.
+Import PCUICConstructorType PCUICCacheArguments TemplateAnnotationSearch PCUICSafeConversion TemplateBidirectional PCUICNestedPositivitySpec.
+Import PCUICToTemplate.
+Import DepElim.
+Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Derive Signature for positive_cstr_arg.
 

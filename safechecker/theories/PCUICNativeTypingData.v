@@ -270,9 +270,9 @@ Example quoted_type_Cumul_preserved : original_Cumul = annotated_Cumul := eq_ref
 
 (** * PCUICNativeTypingAbstraction *)
 
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICNestedPositivity PCUICPositivityReduction.
+Import utils.
+Import BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICNestedPositivity PCUICPositivityReduction.
 
 Fixpoint uniform_variables (xs ys : list term) : bool :=
  match xs, ys with
@@ -370,8 +370,8 @@ Qed.
 
 (** * PCUICNativeTypingLookup *)
 
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst.
+Import utils.
+Import BasicAst.
 
 Lemma native_cached_name_present cache names :
  All (fun p : kername * NEP.global_decl => existsb (eqb p.1) names) cache ->
@@ -435,11 +435,11 @@ Qed.
 
 (** Check that the constructor telescopes inspected by positivity describe the
     actual native constructors, not merely matching hand-written fixtures. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICNestedPositivity.
-From MetaRocq.Template Require Import Loader Ast TemplateMonad.Common TemplateMonad.Core.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+Import utils.
+Import BasicAst Universes.
+Import PCUICAst PCUICNestedPositivity.
+Import Loader Ast TemplateMonad.Common TemplateMonad.Core.
+Import PCUICToTemplate.
 Import MRMonadNotation.
 
 Definition native_container_readback label (source erased : NT.term) : TemplateMonad unit :=

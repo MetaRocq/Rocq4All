@@ -16,6 +16,11 @@ From MetaRocq.SafeChecker Require Import TemplateDeclarationUniformityKernel
   TemplateDirectKernelCore TemplateNestedPositivityLinks.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
+From MetaRocq.Template Require Ast.
+From MetaRocq.SafeChecker Require TemplateKernelView TemplateDirectInductiveCheck TemplateDirectEnvCheck TemplateDirectArityCheck TemplateStagedEnvironment TemplateEnvUniverses TemplateDirectKernelCompleteness TemplateDirectInductiveCompleteness TemplateDirectInductiveCorrectness TemplateDirectDeclarationCheck TemplateDirectCheckCompleteness TemplateDirectCheckAcceptanceHelpers TemplateDirectConversionModel TemplateEnvWalk PCUICEqualityDec TemplateNestedInductive TemplateNestedPositivitySoundness TemplateNestedPositivityChecker TemplateDirectKernelEnvironment.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplateVariance.
+From Partial Require PFix.
+From MetaRocq.PCUIC Require PCUICWeakeningEnvTyp.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
@@ -99,16 +104,13 @@ Qed.
 (** Successful nested checks have the same syntactic view as ordinary checks.
     Only the acceptance predicate for positivity changes. No termination
     hypothesis is needed to invert an accepted partial execution. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.Template Require Ast.
-From MetaRocq.SafeChecker Require Import TemplateKernelView TemplateNestedPositivityLinks
-  TemplateDirectInductiveCheck TemplateDirectEnvCheck TemplateDirectArityCheck TemplateDirectCheck
-  TemplateStagedEnvironment TemplateGuardSpecification TemplateEnvUniverses.
-From Partial Require Import Util Partial.
-From Stdlib Require Import ssreflect ssrbool.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateVariance.
-From MetaRocq.SafeChecker Require Import TemplateDeclarationUniformity.
+Import utils.
+Import config BasicAst Universes.
+Import TemplateKernelView TemplateNestedPositivityLinks TemplateDirectInductiveCheck TemplateDirectEnvCheck TemplateDirectArityCheck TemplateDirectCheck TemplateStagedEnvironment TemplateGuardSpecification TemplateEnvUniverses.
+Import Util Partial.
+Import ssreflect ssrbool.
+Import PCUICToTemplateVariance.
+Import TemplateDeclarationUniformity.
 Set Default Goal Selector "!".
 
 Lemma nested_kernel_inductive_bodies_inv positivity ds prefix levels constraints valid_sort guard kn signature rawmd i
@@ -209,27 +211,22 @@ Qed.
     erasure. The public API also requires successful recorded-prefix validation.
     The core completeness result is retained separately. Definedness is supplied separately; all typing/normalization and guard
     resources are the existing kernel contract. *)
-From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
-From MetaRocq.SafeChecker Require Import TemplateDirectKernelCompleteness.
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelCore TemplateDirectInductiveCompleteness
-  TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck TemplateDirectEnvCheck
-  TemplateDirectArityCheck TemplateDirectDeclarationCheck TemplateDirectCheckCompleteness
-  TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers TemplateDirectConversionModel
-  TemplateStagedEnvironment TemplateEnvUniverses TemplateEnvWalk PCUICEqualityDec.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import PCUICPrimitiveFree.
+Import TemplateDirectKernelCompleteness.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping.
+Import PCUICToTemplate.
+Import TemplateGuardSpecification TemplateDirectKernelCore TemplateDirectInductiveCompleteness TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck TemplateDirectEnvCheck TemplateDirectArityCheck TemplateDirectDeclarationCheck TemplateDirectCheckCompleteness TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers TemplateDirectConversionModel TemplateStagedEnvironment TemplateEnvUniverses TemplateEnvWalk PCUICEqualityDec.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-From MetaRocq.SafeChecker Require Import TemplateNestedInductive TemplateNestedPositivityLinks
-  TemplateNestedPositivitySoundness TemplateNestedPositivityChecker.
-From MetaRocq.PCUIC Require Import PCUICCumulativitySpec.
-From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
-From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
+Import TemplateNestedInductive TemplateNestedPositivityLinks TemplateNestedPositivitySoundness TemplateNestedPositivityChecker.
+Import PCUICCumulativitySpec.
+Import PCUICPositivityDefault.
+Import PCUICWeakeningEnvTyp.
 
 (** Completeness of a positivity check is relative to a condition on the
     inductive blocks, checked at their own prefix ([nested_env_condition]).
@@ -365,7 +362,7 @@ Proof.
  exact(proj2(hasdef_equiv _ _ terminates)eq_refl).
 Qed.
 
-From MetaRocq.SafeChecker Require Import TemplateDeclarationUniformity.
+Import TemplateDeclarationUniformity.
 
 Theorem check_template_nested_kernel_environment_complete
  {cf:checker_flags}{gc:GuardChecker}{gcc:PCUICGuardSpecification.GuardCheckerCorrect}
@@ -420,24 +417,18 @@ Qed.
 
 (** The nested environment path preserves every successful ordinary execution,
     including its exact checked output. *)
-From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityLinks.
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateNestedInductive TemplateNestedPositivityLinks
-  TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck
-  TemplateDirectKernelCore TemplateDirectEnvCheck TemplateDirectCheck
-  TemplateDirectCheckAcceptanceHelpers TemplateStagedEnvironment TemplateEnvUniverses
-  TemplateEnvWalk TemplateGuardSpecification TemplateDirectKernelCompleteness
-  TemplateDirectInductiveCompleteness.
-From MetaRocq.SafeChecker Require Import TemplateDirectKernelEnvironment
-  TemplateDeclarationUniformity.
-From Partial Require Import Util Partial.
-From Stdlib Require Import ssreflect ssrbool.
-From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
-From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
+Import PCUICPrimitiveFree.
+Import TemplateNestedPositivityLinks.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification.
+Import PCUICToTemplate.
+Import TemplateNestedInductive TemplateNestedPositivityLinks TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck TemplateDirectKernelCore TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers TemplateStagedEnvironment TemplateEnvUniverses TemplateEnvWalk TemplateGuardSpecification TemplateDirectKernelCompleteness TemplateDirectInductiveCompleteness.
+Import TemplateDirectKernelEnvironment TemplateDeclarationUniformity.
+Import Util Partial.
+Import ssreflect ssrbool.
+Import PCUICPositivityDefault.
+Import PCUICWeakeningEnvTyp.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Section Declarations.

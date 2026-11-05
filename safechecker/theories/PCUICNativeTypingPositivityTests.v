@@ -9,6 +9,7 @@ From MetaRocq.SafeChecker Require Import PCUICNativeTypingData PCUICNativeTyping
   PCUICNativeTypingConversionCasePositivityTests PCUICNativeTypingConversionFields0Tests
   PCUICNativeTypingConversionFields1Tests PCUICNativeTypingConversionFields2Tests
   PCUICNativeTypingConversionFields3Tests.
+From MetaRocq.SafeChecker Require PCUICNativeTypingBasicPositivityTests PCUICNativeTypingCasePositivityTests.
 
 Lemma native_cumul_PI_constructor_positive : forall marker,
  marker.(inductive_mind) <> native_owner.(inductive_mind) ->
@@ -107,13 +108,12 @@ Proof. native_typing_conversion_witness. Qed.
 
 (** * PCUICNativeTypingPositivityTests *)
 
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst.
-From MetaRocq.PCUIC Require Import PCUICNestedPositivity.
-From MetaRocq.SafeChecker Require Import PCUICNativeTypingData.
-From MetaRocq.SafeChecker Require Export PCUICNativeTypingBasicPositivityTests
-  PCUICNativeTypingCasePositivityTests.
-From MetaRocq.SafeChecker Require Import PCUICNativeTypingData.
+Import utils.
+Import BasicAst.
+Import PCUICNestedPositivity.
+Import PCUICNativeTypingData.
+Export PCUICNativeTypingBasicPositivityTests PCUICNativeTypingCasePositivityTests.
+Import PCUICNativeTypingData.
 
 (** Coverage is the actual quoted constructor list, so a newly added constructor
     cannot silently escape this certificate. *)

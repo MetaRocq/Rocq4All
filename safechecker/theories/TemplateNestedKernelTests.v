@@ -10,6 +10,10 @@ From MetaRocq.Template Require Import Ast AstUtils.
 From MetaRocq.SafeChecker Require Import TemplateNestedKernel TemplateDirectInductiveTests
   TemplateDirectArityTests TemplateDirectDeclarationTests TemplateDirectBlockConstructors
   TemplateConstructorReadback TemplateConversion TemplateDirectEnvCheck.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData TemplateNestedPositivityChecker TemplateUniformityPrimitives TemplateIndCheck TemplateNestedPositivityTypedChecker TemplateNestedPositivitySoundness TemplateConversionTestFixtures.
+From MetaRocq.PCUIC Require PCUICAst PCUICNestedPositivityTests PCUICNestedPositivityIndexedTests.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
+From Partial Require Util Partial PFix.
 
 Definition nested_env_box_kn := declaration_test_kn "nested_box".
 Definition nested_env_tree_kn := declaration_test_kn "nested_tree".
@@ -87,11 +91,9 @@ Definition nested_env_sprop_run := @run_template_nested_kernel_environment
 
 (** * TemplateNestedPositivityNativeData *)
 
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast.
-From MetaRocq.SafeChecker Require Import PCUICNativeTypingData TemplateNestedPositivityChecker
-  TemplateUniformityPrimitives TemplateIndCheck TemplateConversion.
+Import utils.
+Import BasicAst Universes.
+Import PCUICNativeTypingData TemplateNestedPositivityChecker TemplateUniformityPrimitives TemplateIndCheck TemplateConversion.
 
 (** Run on the actual native declaration, without reconstructed annotation
     caches or hand-written container fixtures. *)
@@ -121,15 +123,12 @@ Definition nt_native_environment : nested_positivity_environment :=
     definedness argument erases at extraction; these runs do not assert
     universal termination. Block fixtures exercise the Boolean API whose
     comparison-positivity soundness is proved separately. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICNestedPositivityTests PCUICNestedPositivityIndexedTests.
-From MetaRocq.Template Require Ast.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityChecker
-  TemplateNestedPositivityTypedChecker TemplateNestedPositivitySoundness PCUICNativeTypingData
-  TemplateConversionTestFixtures.
-From Partial Require Import Util Partial PFix.
+Import utils.
+Import BasicAst Universes.
+Import PCUICAst PCUICNestedPositivityTests PCUICNestedPositivityIndexedTests.
+Import PCUICToTemplate.
+Import TemplateNestedPositivityChecker TemplateNestedPositivityTypedChecker TemplateNestedPositivitySoundness PCUICNativeTypingData TemplateConversionTestFixtures.
+Import Util Partial PFix.
 
 (** Metadata fixtures exercise positivity, not constructor typing. *)
 Notation "'nt_declaration' name md" :=
