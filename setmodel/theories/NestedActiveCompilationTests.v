@@ -22,3 +22,16 @@ Proof. reflexivity. Qed.
 Example negative_emission_unchanged :
  active_emit (refine_active_closed active_test_heads active_test_negative) = active_emit (nef_closed active_test_negative).
 Proof. reflexivity. Qed.
+Example nested_active_emission :
+ active_emit (refine_active_closed active_test_heads active_test_nested) =
+ Some (tInd active_test_box [] [tInd active_emitted_head [] [tRel 0]]).
+Proof. reflexivity. Qed.
+Definition nested_active_bare_emit :=
+ match nested_number_field (refine_active_closed active_test_heads active_test_nested)
+   [((active_test_marker,[]),3)] 9 with
+ | Some (numbered;_) => nested_compile_numbered_field active_emitted_name [] 1 []
+   [((active_test_marker,[]),{|nht_inductive:=active_emitted_head; nht_instance:=[]; nht_prefix:=[]|})] numbered
+ | None => None end.
+Example nested_active_bare_emission : nested_active_bare_emit =
+ Some (tInd active_test_box [] [tInd active_emitted_head [] []]).
+Proof. reflexivity. Qed.

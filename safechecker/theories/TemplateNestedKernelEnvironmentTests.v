@@ -108,3 +108,26 @@ Definition nested_env_dead_capture := inductive_test_environment
          [Ast.Env.vass declaration_test_name (nested_env_capture (nested_env_self 0))]]]));
   (nested_env_capture_kn, Ast.Env.InductiveDecl nested_env_capture_block);
   (nested_env_box_kn, Ast.Env.InductiveDecl nested_env_box_block)].
+
+(** The container's recursive occurrence is itself nested. After opening Rose,
+    the node field is Box(rose-marker), not a direct active-head application. *)
+Definition nested_env_rose_kn := declaration_test_kn "nested_rose".
+Definition nested_env_rose A := Ast.mkApps (Ast.tInd (mkInd nested_env_rose_kn 0) []) [A].
+Definition nested_env_rose_node :=
+ let cd := nested_env_ctor nested_env_rose_kn 1 0 arity_test_param
+   [Ast.Env.vass declaration_test_name (nested_env_box (nested_env_rose (Ast.tRel 0)))] in
+ {| Ast.Env.cstr_name := "node"; Ast.Env.cstr_args := cd.(Ast.Env.cstr_args);
+    Ast.Env.cstr_indices := cd.(Ast.Env.cstr_indices);
+    Ast.Env.cstr_type := cd.(Ast.Env.cstr_type); Ast.Env.cstr_arity := cd.(Ast.Env.cstr_arity) |}.
+Definition nested_env_rose_block := arity_test_block arity_test_param 1
+ [nested_env_body arity_test_param
+   [nested_env_ctor nested_env_rose_kn 1 0 arity_test_param
+      [Ast.Env.vass declaration_test_name (Ast.tRel 0)];
+    nested_env_rose_node]].
+Definition nested_env_nested_container := inductive_test_environment
+ [(nested_env_tree_kn, Ast.Env.InductiveDecl (arity_test_block [] 0
+    [nested_env_body [] [nested_env_capture_leaf;
+      nested_env_ctor nested_env_tree_kn 1 0 []
+        [Ast.Env.vass declaration_test_name (nested_env_rose (nested_env_self 0))]]]));
+  (nested_env_rose_kn, Ast.Env.InductiveDecl nested_env_rose_block);
+  (nested_env_box_kn, Ast.Env.InductiveDecl nested_env_box_block)].

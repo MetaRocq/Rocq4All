@@ -1786,3 +1786,15 @@ positivity check on emitted syntax. Regressions cover two heads mapped into one
 mutual block, constructor lets and an invalid active capture. General source
 certificate extraction and transport of arbitrary zeta-based field certificates
 remain open.
+
+The planned general certificate-extraction lemma is false for the current
+emitter. A checked `Rose A` with a field `Box (Rose A)`, used by `Tree`, leaves
+`Box(active_head)` after opening and compilation. The source is accepted by
+Rocq and the extracted public checker. The refinement, abstraction and
+compilation regressions exhibit this field, and
+`nested_active_has_no_joint_certificate` proves that no existing joint
+certificate describes it, with or without captures. Completing this route
+requires source-guided reopening or a semantic rule for foreign-container
+covariance; the existing conditional results remain valid. See the
+[handoff](NESTED_MODEL_HANDOFF.md#obstruction-to-the-proposed-general-extraction-lemma)
+for the exact proof obligations.
