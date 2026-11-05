@@ -1787,14 +1787,38 @@ mutual block, constructor lets and an invalid active capture. General source
 certificate extraction and transport of arbitrary zeta-based field certificates
 remain open.
 
-The planned general certificate-extraction lemma is false for the current
-emitter. A checked `Rose A` with a field `Box (Rose A)`, used by `Tree`, leaves
+The planned general certificate-extraction lemma is false for the original
+one-pass emitter. A checked `Rose A` with a field `Box (Rose A)`, used by `Tree`, leaves
 `Box(active_head)` after opening and compilation. The source is accepted by
 Rocq and the extracted public checker. The refinement, abstraction and
 compilation regressions exhibit this field, and
 `nested_active_has_no_joint_certificate` proves that no existing joint
-certificate describes it, with or without captures. Completing this route
-requires source-guided reopening or a semantic rule for foreign-container
-covariance; the existing conditional results remain valid. See the
+certificate describes it, with or without captures. The existing conditional
+results remain valid. See the
 [handoff](NESTED_MODEL_HANDOFF.md#obstruction-to-the-proposed-general-extraction-lemma)
 for the exact proof obligations.
+
+
+`NestedRepeatedSpecialization.v` follows the repeated specialization described
+in PLDI 2026 §3.1. A structurally recursive pass revisits specialized constructor
+views using a source-certified reopening provider, permits new copies, and
+preserves each existing opening's abstraction and recorded uniform count.
+Syntax computation is independent of proof transport. A finite sequence of
+passes connects to the existing numbering pipeline through
+`generic_number_specialized_block`.
+
+`NestedRepeatedSpecializationTests.v` supplies a declared-source Box provider
+and revisits the checked expansion of `Rose Tree`. Two passes introduce a Box
+copy and expose its link to the existing Rose copy. Actual numbering and
+emission produce the expected three-family block. Its copied constructor types
+equal the assembled target metadata; `NestedRepeatedCheckingTests.v` proves
+full production checking and supported/plain membership.
+`ModelNestedRepeatedSpecializationTests.v` proves covariance for the emitted
+observations and actual block operator. The regression supplies the empty
+capture prefixes and recorded one-parameter call entries explicitly.
+
+The general reopening provider and a source-founded completion schedule remain
+open, as do general capture/bounds and semantic correspondence obligations.
+The active-name inspection is diagnostic, not an additional acceptance rule.
+The previous numbering API remains available and production acceptance is
+unchanged. See the [handoff](NESTED_MODEL_HANDOFF.md#repeated-specialization-following-pldi-2026-31).
