@@ -273,11 +273,11 @@ Qed.
     which is what domains compared up to lifts give (note 37). *)
 Definition normal_ctx_move {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
     (Δ Γ : context) : Type :=
-  normal_ctx_transport Σ Δ Γ × wf_local Σ Δ.
+  normal_ctx_transport Σ Δ Γ × normal_ctx_transport Σ Γ Δ × wf_local Σ Δ.
 
 Lemma normal_ctx_move_refl {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} {Γ} :
   wf_local Σ Γ -> normal_ctx_move Σ Γ Γ.
-Proof. intro h. exact (normal_ctx_transport_refl, h). Qed.
+Proof. intro h. exact (normal_ctx_transport_refl, (normal_ctx_transport_refl, h)). Qed.
 
 Lemma normal_ctx_move_typing {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) {Δ Γ t A} :
@@ -300,26 +300,31 @@ Lemma normal_ctx_move_vass_chain {cf : checker_flags} {gc : GuardChecker} {gcc :
     (wfΣ : wf Σ) {Δ Γ na na' s s' A A'} :
   normal_ctx_move Σ Δ Γ ->
   wf_local Σ (Δ ,, vass na' s' A') ->
+  wf_local Σ (Γ ,, vass na s A) ->
   Chain Σ Δ A' A ->
   normal_ctx_move Σ (Δ ,, vass na' s' A') (Γ ,, vass na s A).
 Proof.
-  intros [hm hw] hw' ch. split; [|exact hw'].
-  eapply normal_ctx_transport_trans;
-    [exact (normal_ctx_transport_vass_chain wfΣ (na' := na) (s' := s) hw' ch)|].
-  exact (normal_ctx_transport_snoc hm).
+  intros [hm [hr hw]] hw' hwΓ ch. split; [|split; [|exact hw']].
+  - eapply normal_ctx_transport_trans;
+      [exact (normal_ctx_transport_vass_chain wfΣ (na' := na) (s' := s) hw' ch)|].
+    exact (normal_ctx_transport_snoc hm).
+  - pose proof (hm.1 [vass na s A] hwΓ) as hwΔ. cbn in hwΔ.
+    eapply normal_ctx_transport_trans; [exact (normal_ctx_transport_snoc hr)|].
+    exact (normal_ctx_transport_vass_chain wfΣ hwΔ (chain_sym ch)).
 Qed.
 
 Lemma normal_ctx_move_vass {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) {Δ Γ na na' s A A'} :
   normal_ctx_move Σ Δ Γ ->
   wf_local Σ (Δ ,, vass na' s A') ->
+  wf_local Σ (Γ ,, vass na s A) ->
   eq_binder_annot na' na ->
   cumulSpec0 typing Σ Δ Conv A' A (tSort s) ->
   typing Σ Δ A (tSort s) ->
   normal_ctx_move Σ (Δ ,, vass na' s A') (Γ ,, vass na s A).
 Proof.
-  intros hm hw' _ hAA' _.
-  exact (normal_ctx_move_vass_chain wfΣ hm hw' (chain_cons (existT _ s hAA') (chain_nil _ _ _))).
+  intros hm hw' hwΓ _ hAA' _.
+  exact (normal_ctx_move_vass_chain wfΣ hm hw' hwΓ (chain_cons (existT _ s hAA') (chain_nil _ _ _))).
 Qed.
 
 (** The same step for a let declaration.  Its body is only required to be
@@ -329,19 +334,25 @@ Lemma normal_ctx_move_vdef {cf : checker_flags} {gc : GuardChecker} {gcc : PCUIC
     (wfΣ : wf Σ) {Δ Γ na na' s b b' A A'} :
   normal_ctx_move Σ Δ Γ ->
   wf_local Σ (Δ ,, vdef na' s b' A') ->
+  wf_local Σ (Γ ,, vdef na s b A) ->
   eq_binder_annot na' na ->
   cumulSpec0 typing Σ Δ Conv b' b A' ->
   cumulSpec0 typing Σ Δ Conv A' A (tSort s) ->
   typing Σ Δ A (tSort s) ->
   normal_ctx_move Σ (Δ ,, vdef na' s b' A') (Γ ,, vdef na s b A).
 Proof.
-  intros [hm hw] hw' e hbb' hAA' hA. split; [|exact hw'].
-  eapply normal_ctx_transport_trans; [|exact (normal_ctx_transport_snoc hm)].
-  apply (normal_ctx_transport_conv_ctx wfΣ); [|exact hw'].
-  constructor; [exact (cumul_ctx_pb_refl hw)|].
-  eapply all_decls_alpha_vdef; [exact e|apply compare_sort_refl| |].
-  + split; [exact hbb'|exact (cumul_typing wfΣ _ _ _ _ _ hbb').2].
-  + split; [exact hAA'|exact hA].
+  intros [hm [hr hw]] hw' hwΓ e hbb' hAA' hA.
+  assert (conv : conv_ctx Σ (Δ ,, vdef na' s b' A') (Δ ,, vdef na s b A)).
+  { constructor; [exact (cumul_ctx_pb_refl hw)|].
+    eapply all_decls_alpha_vdef; [exact e|apply compare_sort_refl| |].
+    + split; [exact hbb'|exact (cumul_typing wfΣ _ _ _ _ _ hbb').2].
+    + split; [exact hAA'|exact hA]. }
+  split; [|split; [|exact hw']].
+  - eapply normal_ctx_transport_trans; [|exact (normal_ctx_transport_snoc hm)].
+    exact (normal_ctx_transport_conv_ctx wfΣ conv hw').
+  - pose proof (hm.1 [vdef na s b A] hwΓ) as hwΔ. cbn in hwΔ.
+    eapply normal_ctx_transport_trans; [exact (normal_ctx_transport_snoc hr)|].
+    exact (normal_ctx_transport_conv_ctx wfΣ (conv_ctx_sym hw' hwΔ conv) hwΔ).
 Qed.
 
 (** [Ξ] has the declaration types of the right context and the stored sorts
@@ -705,7 +716,7 @@ Proof.
   { apply All_local_env_snoc; [exact hwΞ|].
     cbn. exact hjΞ. }
   split; [|split].
-  - eapply (normal_ctx_move_vass wfΣ); [exact hm|exact hwL|exact er|exact cA|].
+  - eapply (normal_ctx_move_vass wfΣ); [exact hm|exact hwL|exact hwΞ'|exact er|exact cA|].
     exact (cumul_typing wfΣ _ _ _ _ _ cA).2.
   - apply normal_ctx_data_eq_snoc; [exact he|reflexivity|reflexivity].
   - exact hwΞ'.
@@ -747,7 +758,7 @@ Proof.
   { apply All_local_env_snoc; [exact hwΞ|].
     cbn. split; [exact tt|]. exists s'. exact (hRΞ, (box (conj eq_refl hr))). }
   split; [|split].
-  - exact (normal_ctx_move_vass_chain wfΣ hm hwL ch).
+  - exact (normal_ctx_move_vass_chain wfΣ hm hwL hwΞ' ch).
   - apply normal_ctx_data_eq_snoc; [exact he|reflexivity|reflexivity].
   - exact hwΞ'.
 Qed.
@@ -799,7 +810,7 @@ Proof.
     cbn. split; [exact htRΞ|].
     exists s. exact (hARΞs, (box (conj eq_refl hr'))). }
   split; [|split].
-  - exact (normal_ctx_move_vdef wfΣ hm hwL er cb cA
+  - exact (normal_ctx_move_vdef wfΣ hm hwL hwΞ' er cb cA
       (cumul_typing wfΣ _ _ _ _ _ cA).2).
   - apply normal_ctx_data_eq_snoc; [exact he|reflexivity|reflexivity].
   - exact hwΞ'.
