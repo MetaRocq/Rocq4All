@@ -120,6 +120,14 @@ that every syntactic nested declaration supplies one.
 [`ModelNestedFamilies.v`](theories/ModelNestedFamilies.v) proves that the indexed
 predicate representation agrees with the existing `ModelRecursive.lfp_fam`.
 
+[`ModelNestedSupportedSlices.v`](theories/ModelNestedSupportedSlices.v) derives
+lawful uniform-prefix specialization for existing supported/plain singleton
+containers, discharging monotonicity and fibre-bound premises from checked
+metadata and the existing relevant-block model. Its Box regression derives the
+source certificate from checked constructor typing. Staged certificates remain
+explicit in the general theorem; simultaneous signature extraction for arbitrary
+new nested blocks and the consistency-fragment extension remain unfinished.
+
 [`ModelNestedRose.v`](theories/ModelNestedRose.v) proves the paper's rose-tree/list
 example concretely. For any label set `A ∈ 𝕍 n`, `rose_set_model` constructs tree
 and list sets in **the same** `𝕍 n`. Their memberships agree with the nested and
