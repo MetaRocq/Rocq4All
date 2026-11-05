@@ -749,7 +749,8 @@ Proof.
   - constructor.
   - constructor. assumption.
   - eapply dna_app; try eassumption.
-    + exact (normal_ctx_bridge_cumul wfΣ bridge domains).
+    + change (Chain Σ (Γ ,,, []) A A').
+      exact (normal_ctx_bridge_chain_app (Θ := []) bridge domains).
     + change (Chain Σ (Γ ,,, [vass na sa A]) B B').
       exact (normal_ctx_bridge_chain_app (Θ := [vass na sa A]) bridge codomains).
     + exact (normal_ctx_bridge_cumul wfΣ bridge functions).

@@ -629,7 +629,8 @@ Proof.
     pose proof (cA := conversion_retype wfΣ hd hA).
     apply dtca_Prod.
     + exact an.
-    + exact (proj1 (normal_sort_eqb_spec _ _ _) (conv_sorts_agree hA hA' hd)).
+    + eapply leq_relevance_eq. apply eq_leq_sort.
+      exact (proj1 (normal_sort_eqb_spec _ _ _) (conv_sorts_agree hA hA' hd)).
     + exact (typing_wf_sort wfΣ hA').
     + pose proof (chain_sort_relevance ch hX hY) as rel.
       pose proof (chain_sort_relevance (chain_nil Σ Γ _) hX
@@ -639,7 +640,7 @@ Proof.
       rewrite prodrel in relX. rewrite prodrel in relY.
       rewrite <- relX, <- relY. exact rel.
     + exact (typing_wf_sort wfΣ hB').
-    + exact (hA, ((cumul_typing wfΣ Γ Conv _ _ _ cA).2, cA)).
+    + exact (chain_cons (existT _ sA cA) (chain_nil _ _ _)).
     + exact (chain_pbchain Conv (chain_product_codomains hX ch)).
   - rewrite cX cY in c.
     pose proof (cumul_typing wfΣ Γ Conv _ _ _ c) as [tT tU].

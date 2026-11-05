@@ -100,12 +100,11 @@ Theorem obs_products_agree :
 Proof using All.
   unfold obs_P1, obs_P2. eapply dtca_Prod.
   - reflexivity.
-  - exact hcmp.
+  - eapply leq_relevance_eq. apply eq_leq_sort. exact hcmp.
   - exact hw2.
   - reflexivity.
   - exact hwsuper.
-  - split; [exact obs_dom_s1|split; [exact obs_dom_s1|]].
-    apply cumul_Refl. exact obs_dom_s1.
+  - apply chain_nil.
   - apply pbchain_nil.
 Qed.
 
