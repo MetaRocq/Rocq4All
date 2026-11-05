@@ -270,3 +270,4 @@ theories/NestedCompositionalOpeningTests.v
 theories/NestedSourceExtractionTests.v
 theories/NestedEnvironmentCatalogTests.v
 theories/ModelNestedCompositionalOpeningTests.v
+theories/ModelNestedUniverseGuardTests.v
