@@ -13,7 +13,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICAnnotatedCumulTyping PCUICAnnotatedSpine PCUICTelescopeWf.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormalCertificate
   PCUICNormalSound PCUICNormalComplete PCUICChainCollapse
-  PCUICNormalComparisonInduction PCUICNormalInjectivity.
+  PCUICNormalComparisonInduction PCUICNormalInjectivity PCUICNormalStructuralComplete.
 From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
 From MetaRocq.SafeChecker Require Import PCUICCertifiedComparisonOrder.
 From Stdlib Require Import Lia.
@@ -442,3 +442,47 @@ Proof.
 Qed.
 
 End ElChains.
+
+(** * Context moves
+
+    A request and its origin live in contexts related by bridges in both
+    directions (TO_REVIEW note 37): their assumptions may differ by lifts
+    along chains, not only by conversion. *)
+Section ContextMoves.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
+Context (w : wf Σ) (inj : Property1 Σ) (norm : TypingCertificates.DeepNormalizationIn Σ).
+
+Definition ctx_moves (Γ Δ : context) : Type :=
+  (normal_ctx_bridge Σ Γ Δ × normal_ctx_bridge Σ Δ Γ)%type.
+
+Lemma ctx_moves_refl {Γ} : wf_local Σ Γ -> ctx_moves Γ Γ.
+Proof. intro h. exact (normal_ctx_bridge_refl h, normal_ctx_bridge_refl h). Qed.
+
+Lemma ctx_moves_sym {Γ Δ} : ctx_moves Γ Δ -> ctx_moves Δ Γ.
+Proof. intros [f b]. exact (b, f). Qed.
+
+Lemma ctx_moves_typing {Γ Δ t T} : ctx_moves Γ Δ -> typing Σ Δ t T -> typing Σ Γ t T.
+Proof. intros [f _]. exact (normal_ctx_bridge_typing w f). Qed.
+
+Lemma ctx_moves_cumul {Γ Δ pb t u T} : ctx_moves Γ Δ ->
+  cumulSpec0 typing Σ Δ pb t u T -> cumulSpec0 typing Σ Γ pb t u T.
+Proof. intros [f _]. exact (normal_ctx_bridge_cumul w f). Qed.
+
+Lemma ctx_moves_vass_chain {Γ Δ na na' s s' A A'} :
+  ctx_moves Γ Δ -> wf_local Σ (Γ ,, vass na s A) -> wf_local Σ (Δ ,, vass na' s' A') ->
+  Chain Σ Γ A A' -> ctx_moves (Γ ,, vass na s A) (Δ ,, vass na' s' A').
+Proof.
+    intros [f b] hl hr ch. split.
+  - exact (normal_ctx_bridge_vass_chain w f hl hr ch).
+  - apply (normal_ctx_bridge_vass_chain w b hr hl).
+    apply chain_sym. eapply chain_bridge_reverse; [exact w|exact f| |exact ch].
+    exact (All_local_env_tip hr).1.
+Qed.
+
+Lemma ctx_moves_same_extension {Γ Δ} Θ : ctx_moves Γ Δ ->
+  wf_local Σ (Γ ,,, Θ) -> wf_local Σ (Δ ,,, Θ) -> ctx_moves (Γ ,,, Θ) (Δ ,,, Θ).
+Proof.
+    intros [f b] hl hr.
+  split; eapply normal_ctx_bridge_same_extension; eauto.
+Qed.
+End ContextMoves.
