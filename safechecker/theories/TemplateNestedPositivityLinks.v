@@ -15,7 +15,7 @@ From Partial Require Import Util Partial PFix.
 From MetaRocq.PCUIC Require PCUICPrimitiveFree PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.Common Require config.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
-From MetaRocq.SafeChecker Require TemplateDirectKernelCore TemplateNestedPositivitySoundness TemplateNestedPositivityCompleteness TemplateConversionFoundations.
+From MetaRocq.SafeChecker Require TemplateDirectInductiveCorrectness TemplateNestedPositivitySoundness TemplateNestedPositivityCompleteness TemplateConversionFoundations.
 
 (** The executable positivity check the nested kernel is parameterised by, as
     it is by the guard. It decides the constructors of one body of a block,
@@ -122,7 +122,7 @@ Import utils.
 Import config BasicAst Universes.
 Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec.
 Import PCUICToTemplate.
-Import TemplateDirectKernelCore TemplateNestedPositivityChecker TemplateNestedPositivityTypedChecker TemplateNestedPositivitySoundness TemplateNestedPositivityCompleteness TemplateConversionFoundations.
+Import TemplateDirectInductiveCorrectness TemplateNestedPositivityChecker TemplateNestedPositivityTypedChecker TemplateNestedPositivitySoundness TemplateNestedPositivityCompleteness TemplateConversionFoundations.
 Import Util Partial.
 Import PCUICPositivityDefault.
 Import PCUICWeakeningEnvTyp.

@@ -115,10 +115,22 @@ introduce no assumptions beyond the existing audit baseline.
 [`TemplateDirectKernelEnvironment.v`](TemplateDirectKernelEnvironment.v) exports
 `check_template_kernel_environment` and its soundness theorem. It checks complete
 Template environments, including constants, mutual inductive blocks, constructor
-formation, positivity, universe and elimination constraints, and projections.
+formation, positivity, uniform parameters, universe and elimination
+constraints, and projections. Each inductive declaration runs the ordinary
+direct check (`direct_inductive`) followed by the recorded-prefix uniform check
+`declaration_uniform_block` on its own prefix (`direct_uniform_inductive`);
+there is no core/public split and no post-pass over the result. Soundness
+(`run_template_kernel_environment_uniform_sound`,
+`check_template_kernel_environment_sound`) concludes well-formedness under
+`uniform_comparison_positivity_criterion (cumulSpec0 typing)`; the production
+criterion form is `check_template_kernel_environment_criterion_sound`.
+`direct_base_kernel_environment` is the same run without the uniform check;
+it is kept for tests and for the refinement proofs.
 [`TemplateDirectKernelCompleteness.v`](TemplateDirectKernelCompleteness.v)
-proves acceptance of erasures of well-formed environments satisfying
-`direct_environment_ordinary_positivity`. PCUIC typing also admits container
+proves acceptance of erasures of environments that are well formed under the
+uniform criterion and satisfy `direct_environment_ordinary_positivity`
+(`check_template_kernel_environment_complete`, no validation hypothesis); the
+per-block step is `declaration_checked_block_complete`. PCUIC typing also admits container
 nesting. `TemplateNestedKernel.v` (section `TemplateNestedKernelEnvironment`) provides the environment path for
 that criterion; its API additionally requires definedness of the requested run.
 
@@ -372,8 +384,9 @@ well-formedness for `uniform_comparison_positivity_criterion`. Uniform
 parameters are checked per body behind the positivity link
 (`template_uniform_positivity_check` in `TemplateNestedUniformPositivity.v`),
 not by a post-pass over the result. `nested_uniform_environment_simulation`
-shows that a base run whose output passes `validate_declaration_uniformity`
-is accepted with the same output. General nested termination is not required
+shows that a base run whose output satisfies the per-declaration uniform
+observations (`declaration_uniform_environment_observations`) is accepted with
+the same output. General nested termination is not required
 for this guarantee and is deferred.
 
 `TemplateNestedKernel.v` (section `TemplateNestedKernelView`) proves that an accepted execution returns
@@ -399,8 +412,14 @@ for callers with a kernel certificate and a proof of definedness of
 `run_template_nested_kernel_environment` for that specific input. Erasure of those proofs is not a substitute for establishing
 them. The direct `check_template_kernel_environment` uses ordinary positivity and is
 no longer run by any executable or stated in the export theorems; it remains
-the reference that the nested kernel refines. `run_template_nested_preserves_direct_acceptance` supplies a
-successful partial execution for every input accepted by that ordinary checker.
+the reference that the nested kernel refines. Both kernels run the uniform check
+per inductive declaration, so `nested_kernel_preserves_direct_acceptance` maps a
+direct acceptance to an acceptance of the uniform nested run declaration by
+declaration (`nested_uniform_inductive_simulation` on top of
+`nested_inductive_preserves_direct_acceptance`), and
+`run_template_nested_preserves_direct_acceptance` supplies a successful partial
+execution for every input accepted by the direct checker. The `_base_` variants
+relate the two kernels without the uniform check.
 
 `TemplateNestedInductive.v` (section `TemplateNestedInductiveExecution`) proves that every completed check of a
 well-formed nested inductive whose block is fixpoint-free with decreasing

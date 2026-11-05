@@ -39,9 +39,12 @@ existing proof-irrelevant-parameter environment regression passes.
 - `TemplateDeclarationUniformity*` implements typed, partial validation, actual
   mutual-member source reconstruction, staged readers, reflection and totality
   on checked sources, then lifts these results through blocks and environments.
-- `TemplateDirectKernelCore` contains the direct infrastructure; the public
-  `TemplateDirectKernelEnvironment` runs validation as a post-pass. The nested
-  kernel has no core/public split: `TemplateNestedKernel` instantiates the
+- Neither kernel has a core/public split or a validation post-pass.
+  `TemplateDirectKernelEnvironment` runs `declaration_uniform_block` after
+  each direct inductive check (`direct_uniform_inductive`); the shared
+  infrastructure (`direct_kernel_assumptions`, `template_guard_resources`,
+  the certificate, constant correctness) lives in
+  `TemplateDirectInductiveCorrectness`. The nested kernel: `TemplateNestedKernel` instantiates the
   generic kernel with `template_uniform_positivity_check`
   (`TemplateNestedUniformPositivity`), which checks uniform parameters per
   body on the staged signature behind the positivity link. Nested definedness
@@ -60,9 +63,14 @@ existing proof-irrelevant-parameter environment regression passes.
   `run_template_nested_kernel_environment_terminates` derives definedness of
   the public run from definedness of the base run
   (`nested_kernel_environment_refines`, `template_uniform_positivity_refines`).
-- The direct kernel's public completeness still includes successful
-  validation. For the nested kernel, base acceptance plus validation still
-  implies acceptance (`run_template_nested_kernel_environment_acceptance`).
+- The direct kernel's public completeness
+  (`check_template_kernel_environment_complete`) takes well-formedness under
+  the uniform criterion and no validation hypothesis
+  (`declaration_checked_block_complete`). `validate_declaration_uniformity`,
+  `with_declaration_uniformity` and the environment-level post-pass lemmas are
+  removed. For the nested kernel, base acceptance plus the per-declaration
+  uniform observations implies acceptance
+  (`run_template_nested_kernel_environment_acceptance`).
 
 ## Verification
 
