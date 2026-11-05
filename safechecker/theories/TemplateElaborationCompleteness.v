@@ -194,11 +194,26 @@ Proof.
   pose proof (contexts := reconstruction_context_definition wfΣ
     (cumul_ctx_pb_refl wfΓ) (eq_binder_annot_refl na) sorts values domains).
   pose proof (new_body_old := context_conversion_typing (wfΣ := wfΣ) contexts wf_old new_body).
-  pose proof (codomains := chain_conversion_at_sort wfΣ
-    (typing_unique wfΣ _ body' B B'
-      (cumul_typing wfΣ _ Conv body body' B bodies).2 new_body_old) old_codom).
-  eapply cumul_LetIn; try eassumption; try reflexivity.
-  exact (typing_wf_sort wfΣ new_domain).
+  pose proof (wf_new := typing_wf_local new_body).
+  pose proof (new_decl := (All_local_env_tip wf_new).2). cbn in new_decl.
+  pose proof (back := conv_ctx_sym (wfΣ := wfΣ) wf_old wf_new contexts).
+  pose proof (body_new := context_conversion_typing (wfΣ := wfΣ) back wf_new
+    (cumul_typing wfΣ _ Conv body body' B bodies).2).
+  pose proof (codom_new := context_conversion_typing (wfΣ := wfΣ) back wf_new old_codom).
+  pose proof (c1 := cumul_LetIn typing Σ Γ Conv na na value value' A A' B B sA sA' sB body body'
+    (eq_binder_annot_refl na) sorts (typing_wf_sort wfΣ new_domain) old_decl values domains
+    (cumul_Refl typing Σ _ Conv B (tSort sB) old_codom) bodies).
+  pose proof (c2 := cumul_zeta typing Σ Γ Conv na A' body' value' B sA' sB
+    new_decl body_new codom_new).
+  pose proof (c2' := conversion_retype wfΣ c2 (cumul_typing wfΣ _ _ _ _ _ c1).2).
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) new_body) as [sB' hB'].
+  pose proof (c3 := cumul_zeta typing Σ Γ Conv na A' body' value' B' sA' sB'
+    new_decl new_body hB').
+  pose proof (c3' := cumul_Sym typing Σ Γ Conv _ _ _ c3).
+  pose proof (c3'' := conversion_retype wfΣ c3' (cumul_typing wfΣ _ _ _ _ _ c2').2).
+  pose proof (closed := typing_closed_context old_value).
+  exact (cumul_Trans typing Σ Γ Conv _ _ _ _ closed c1
+    (cumul_Trans typing Σ Γ Conv _ _ _ _ closed c2' c3'')).
 Qed.
 End DefinitionAgreement.
 
