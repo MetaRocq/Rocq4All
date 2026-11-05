@@ -197,6 +197,10 @@ theories/ModelNestedAbstraction.v
 theories/ModelNestedConstructorObservation.v
 theories/ModelNestedExpandedGuards.v
 theories/ModelNestedConstructorAbstraction.v
+theories/ModelNestedSourceExtraction.v
+theories/ModelNestedCatalogCompilation.v
+theories/ModelNestedCatalogCompilationTests.v
+theories/ModelNestedSourceExtractionTests.v
 theories/ModelNestedComparisonAbstraction.v
 theories/ModelNestedUniformLocality.v
 theories/ModelNestedGenericObservation.v
@@ -255,7 +259,12 @@ theories/NestedPolynomialOpening.v
 theories/NestedPolynomialOpeningTests.v
 theories/ModelNestedPolynomialOpeningTests.v
 theories/NestedCompositionalOpening.v
+theories/NestedCompositionalShape.v
 theories/NestedSourceExtraction.v
+theories/NestedEnvironmentCatalog.v
+theories/NestedCatalogShape.v
+theories/NestedCatalogCompilation.v
 theories/NestedCompositionalOpeningTests.v
 theories/NestedSourceExtractionTests.v
+theories/NestedEnvironmentCatalogTests.v
 theories/ModelNestedCompositionalOpeningTests.v

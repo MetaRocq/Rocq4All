@@ -7,6 +7,72 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Automatic catalog, compiled covariance, and source membership
+
+`NestedEnvironmentCatalog` now constructs the catalog from the environment and
+the supplied recorded-count table. It checks ordinary metadata and calls the
+source reader; clients no longer provide declaration metadata proofs or
+handwritten operator stages for this fragment. The structurally recursive
+builder visits the declaration-name suffix first and closes each new operator
+over that earlier catalog. This follows the paper's earlier-declaration
+specialization argument with guard checking enabled. Direct self calls remain
+shared active heads. Registered-recipe dependencies are proved to belong to
+the supplied suffix; successful lookups are proved to obey the recorded count.
+The reader is still partial: singleton, one-parameter, empty abstract universe
+instance, universe-closed annotations, no indices, and parameter/self/unary
+nested source fields. Unsupported declarations are absent from this catalog,
+not rejected by production checking.
+
+`NestedCompositionalShape` strengthens the previous exposure diagnostic:
+registered catalog applications ending at nullary active heads produce only
+nullary recursive/active fields and unary openings whose constructors have
+that same property. `NestedCatalogShape` derives this for the automatic
+catalog. `NestedCatalogCompilation` transports the property through numbering,
+all descendant-copy inventories, and the actual constructor emitter. Its
+compilation theorem explicitly requires empty lexical capture prefixes and
+call records with selected prefix one and empty capture masks. It proves
+those conditions for the corresponding finite table/binding constructors;
+it does not prove arbitrary dependent capture plans can be replaced by empty
+ones. The Rose pipeline verifies the conditions and derives its emitted shape
+from the general theorem.
+
+`ModelNestedCatalogCompilation` derives relational joint positivity from this
+shape, with the finite active-head list collected from emitted fields. It then
+proves observation covariance and actual `blockΨ` monotonicity. These proofs do
+not ask the joint positivity checker to approve emitted syntax. The model
+regression uses the actual automatic-catalog emission and reuses the previously
+fully checked three-family target. General automatic target typing is still
+an obligation beyond the shape and covariance theorems.
+
+`ModelNestedSourceExtraction` now connects the original source to extracted
+templates semantically. Literal reuse of the parameter in this reader permits
+structural interpretation/observation proofs. The resulting
+`structural_extracted_constructor_fits`, `extracted_constructor_values`, and
+`extracted_container_membership` preserve supplied fields, constructor tags,
+and result-index equations, using ordinary source scope and `genv_ok`. They do
+not assume conversion soundness, source typing, or that the nested source
+already has a model. `ModelNestedSourceExtractionTests` instantiates actual
+Rose membership and its node fields.
+
+**This is not yet the complete nested model.** The last membership equivalence
+uses a fresh-marker alias of the original container. It is not an equivalence
+between the original global interpretation and the finite mutual target's
+least fixed point. The remaining central theorem must compose these source
+observations with simultaneous specialization, account for global lookup's
+universe guards, establish the finite target's bounds and typing, and then
+extend `env_model` and consistency. Broader dependent/higher-arity/nonuniform
+sources and capture/index reconstruction are also outside the current reader.
+The production acceptance criterion and `only_supported` boundary are unchanged.
+
+Regressions cover automatic Box/Rose discovery, missing registrations, reversed
+(forward-dependent) declaration order, recorded zero and mismatched counts,
+original Rose Tree reopening, arbitrary-depth Rose towers, all-copy shape,
+actual emission, source membership, and compiled covariance. Full build:
+265 SetModel modules, 943 registered repository sources. Source-matching
+artifact and assumption audits pass; no new axioms, admissions, or disabled
+guard checking. Logs: `/tmp/catalog-full.log` and
+`/tmp/catalog-completion-assumptions.log`.
+
 ## Extracting compositional certificates from original sources
 
 `NestedSourceExtraction` now reads the original, parameter-let-expanded
@@ -49,9 +115,9 @@ source equal the previously checked three-family output.
 `ModelNestedCompositionalOpeningTests.extracted_emitted_covariant` transports
 covariance along that emission equality.
 
-Still open: deriving metadata and staged catalogs uniformly from a checked
-environment, extending the view grammar and source certificates beyond this
-fragment, and general capture/bounds and source/model correspondence. The
+The automatic catalog above now derives metadata and stages for this fragment.
+Still open: extending the view grammar and source certificates beyond it, and
+general capture/bounds and whole-block source/model correspondence. The
 production checker and consistency boundary are unchanged.
 
 Validation: full SetModel build, 256 source-matching compiled modules, 934
@@ -370,9 +436,9 @@ as the original block fixed point.
 
 Validation with `OCAMLPATH="$PWD/template-rocq" opam exec --switch=rocq-dev --
 make -C setmodel -f Makefile.rocq -j2 all` passes from the repository root.
-The local plugin path is needed when rebuilding Template-dependent tests. All 256 registered SetModel sources have successful
+The local plugin path is needed when rebuilding Template-dependent tests. All 265 registered SetModel sources have successful
 artifacts matching their current source hashes. Source registration accounts
-for 934 repository sources. Assumption audits cover the joint membership
+for 943 repository sources. Assumption audits cover the joint membership
 and block theorems, rose regression, global bridges, Box, refinement/emission, joint compilation,
 repeated specialization, structured parameter transport/opening, generated target
 checking and three-family covariance;
