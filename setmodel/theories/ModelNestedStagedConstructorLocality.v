@@ -165,6 +165,7 @@ Qed.
 End Constructor.
 
 Section Checked.
+Context (completed : bool).
 
 Context {cf : checker_flags} univs retro kn (md : mutual_inductive_body) rest
  (wfbase : wf (mk_global_env univs rest retro)) (fresh : fresh_global kn rest)
@@ -178,7 +179,7 @@ Context (R : vfam) (invariant : vfam_inv R)
  (small : forall u v j body args,
    consistent_instance_ext Σ md.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
    nth_error md.(ind_bodies) j = Some body -> Sort.is_propositional body.(ind_sort) = false ->
-   pars_fit (gAr rest kn md R) md (subst_instance_valuation u v) args ->
+   pars_fit (gAr_source completed rest kn md R) md (subst_instance_valuation u v) args ->
    fib (bbnd md (subst_instance_valuation u v)) (R (subst_instance_valuation u v)) j args ∈
      𝕍 (lvl (subst_instance_valuation u v) body.(ind_sort))).
 Context (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
@@ -190,16 +191,16 @@ Theorem staged_checked_constructor_fits n body k cd
    (firstn n (to_extended_list (smash_context [] md.(ind_params)))) (smash_context [] md.(ind_params))
    (nested_constructor_source kn md body cd))
  v pv indices values (count : #|pv| = context_assumptions md.(ind_params))
- (fitted : tsat (gAr rest kn md R) v (ptel md) junk pv)
+ (fitted : tsat (gAr_source completed rest kn md R) v (ptel md) junk pv)
  (hv : satisfies v (global_ext_constraints Σ)) :
- ctor_fits (gAr rest kn md R) v md body pv indices k values ↔
- ctor_fits (gAr rest kn md (uniform_candidate n (firstn n pv) R)) v md body pv indices k values.
+ ctor_fits (gAr_source completed rest kn md R) v md body pv indices k values ↔
+ ctor_fits (gAr_source completed rest kn md (uniform_candidate n (firstn n pv) R)) v md body pv indices k values.
 Proof.
  have valid := (nested_recursive_stage_model univs retro kn md rest wfbase fresh modeled legal checked).1.
- have source_sound := uniform_original_staged_sound univs retro kn md rest md.(ind_universes)
-   wfbase fresh modeled legal checked R invariant small.
- have restricted_sound := uniform_candidate_staged_sound univs retro kn md rest md.(ind_universes)
-   wfbase fresh modeled legal checked R invariant small n (firstn n pv).
+ have source_sound := uniform_source_original_staged_sound univs retro kn md rest md.(ind_universes)
+   wfbase fresh modeled legal checked completed R invariant small.
+ have restricted_sound := uniform_source_candidate_staged_sound univs retro kn md rest md.(ind_universes)
+   wfbase fresh modeled legal checked completed R invariant small n (firstn n pv).
  have body_checked := Alli_nth_error _ _ _ _ _ _ (onInductives checked) at_body.
  assert (present : In cd body.(ind_ctors)) by (eapply nth_error_In; exact at_constructor).
  destruct (All2_In _ _ _ cd present (onConstructors body_checked)) as [[sorts constructor]].
@@ -212,7 +213,7 @@ Proof.
  { eapply tclosed_impl; [intros; reflexivity|].
    exact (bo_params _ _ _ (block_ok_arities univs retro kn md rest wfbase modeled legal checked)). }
  eapply (staged_constructor_fits_locality (Σ:=Σ) valid hInj hHeads
-   (gAr rest kn md R) (gAr rest kn md (uniform_candidate n (firstn n pv) R)))
+   (gAr_source completed rest kn md R) (gAr_source completed rest kn md (uniform_candidate n (firstn n pv) R)))
    with (s:=s); try eassumption.
  - exact source_sound.2.
  - exact restricted_sound.2.
@@ -229,14 +230,14 @@ Theorem staged_checked_family_values n body
    (abstract_ind_instance md) n (firstn n (to_extended_list (smash_context [] md.(ind_params))))
    (smash_context [] md.(ind_params)) (nested_constructor_source kn md body cd)) body.(ind_ctors))
  v pv indices x (count : #|pv| = context_assumptions md.(ind_params))
- (fitted : tsat (gAr rest kn md R) v (ptel md) junk pv)
+ (fitted : tsat (gAr_source completed rest kn md R) v (ptel md) junk pv)
  (hv : satisfies v (global_ext_constraints Σ)) :
- is_ctor_val (gAr rest kn md R) v md body pv indices x ↔
- is_ctor_val (gAr rest kn md (uniform_candidate n (firstn n pv) R)) v md body pv indices x.
+ is_ctor_val (gAr_source completed rest kn md R) v md body pv indices x ↔
+ is_ctor_val (gAr_source completed rest kn md (uniform_candidate n (firstn n pv) R)) v md body pv indices x.
 Proof.
  assert (fits : forall k values,
-   ctor_fits (gAr rest kn md R) v md body pv indices k values ↔
-   ctor_fits (gAr rest kn md (uniform_candidate n (firstn n pv) R)) v md body pv indices k values).
+   ctor_fits (gAr_source completed rest kn md R) v md body pv indices k values ↔
+   ctor_fits (gAr_source completed rest kn md (uniform_candidate n (firstn n pv) R)) v md body pv indices k values).
  { intros k values. destruct (nth_error body.(ind_ctors) k) as [cd|] eqn:found.
    - exact (staged_checked_constructor_fits n body k cd at_body found bound
        (All_nth_error _ _ _ _ _ certificates found) v pv indices values count fitted hv).
@@ -246,9 +247,9 @@ Proof.
  - exact (sndS (fits k values) present).
 Qed.
 
-(** This is the repository's block operator instantiated with its staged
-    constructor/branch environment. Relating this base to the completed global
-    block interpretation is a separate obligation. *)
+(** The completed view uses the exact constructor/branch base of the global
+    block operator; its source typing and comparisons are still checked against
+    pending arities. The other view preserves the original staged semantics. *)
 Theorem staged_checked_operator_locality n body
  (at_body : nth_error md.(ind_bodies) 0 = Some body)
  (bound : n <= context_assumptions md.(ind_params))
@@ -256,8 +257,8 @@ Theorem staged_checked_operator_locality n body
    (abstract_ind_instance md) n (firstn n (to_extended_list (smash_context [] md.(ind_params))))
    (smash_context [] md.(ind_params)) (nested_constructor_source kn md body cd)) body.(ind_ctors))
  v args x (hv : satisfies v (global_ext_constraints Σ)) :
- blockΨ (block_base (genv_of rest) kn (arities_decl md)) kn md R v 0 args x ↔
- blockΨ (block_base (genv_of rest) kn (arities_decl md)) kn md
+ blockΨ (block_base (genv_of rest) kn (if completed then md else arities_decl md)) kn md R v 0 args x ↔
+ blockΨ (block_base (genv_of rest) kn (if completed then md else arities_decl md)) kn md
    (uniform_candidate n (firstn n args) R) v 0 args x.
 Proof.
  unfold blockΨ. rw at_body.
@@ -267,9 +268,9 @@ Proof.
  { rw length_firstn (Nat.min_l _ _ enough). symmetry. exact (onNpars checked). }
  assert (prefix : firstn n (firstn md.(ind_npars) args) = firstn n args).
  { rw firstn_firstn. f_equal. apply Nat.min_l. rw -(onNpars checked). exact bound. }
- assert (parameters : tsat (gAr rest kn md R) v (ptel md) junk (firstn md.(ind_npars) args) ↔
-   tsat (gAr rest kn md (uniform_candidate n (firstn n args) R)) v (ptel md) junk (firstn md.(ind_npars) args)).
- { have agreement := uniform_checked_parameters univs retro kn md rest wfbase fresh modeled legal checked R
+ assert (parameters : tsat (gAr_source completed rest kn md R) v (ptel md) junk (firstn md.(ind_npars) args) ↔
+   tsat (gAr_source completed rest kn md (uniform_candidate n (firstn n args) R)) v (ptel md) junk (firstn md.(ind_npars) args)).
+ { have agreement := uniform_source_checked_parameters univs retro kn md rest wfbase fresh modeled legal checked completed R
      (uniform_candidate n (firstn n args) R) v.
    split; intro fit.
    - exact (tsat_agree _ _ _ _ _ _ _ _ agreement (fun i => eqS_refl _) fit).
@@ -288,6 +289,7 @@ Proof.
 Qed.
 End Checked.
 Section Bounded.
+Context (completed : bool).
 
 
 Context {cf : checker_flags} univs retro kn (md : mutual_inductive_body) rest
@@ -308,7 +310,7 @@ Theorem staged_bounded_operator_locality (L : vfam)
  (model_small : forall u v j body args,
    consistent_instance_ext Σ md.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
    nth_error md.(ind_bodies) j = Some body -> Sort.is_propositional body.(ind_sort) = false ->
-   pars_fit (gAr rest kn md L) md (subst_instance_valuation u v) args ->
+   pars_fit (gAr_source completed rest kn md L) md (subst_instance_valuation u v) args ->
    fib (bbnd md (subst_instance_valuation u v)) (L (subst_instance_valuation u v)) j args ∈
      𝕍 (lvl (subst_instance_valuation u v) body.(ind_sort))) n body
  (at_body : nth_error md.(ind_bodies) 0 = Some body)
@@ -317,15 +319,18 @@ Theorem staged_bounded_operator_locality (L : vfam)
    (abstract_ind_instance md) n (firstn n (to_extended_list (smash_context [] md.(ind_params))))
    (smash_context [] md.(ind_params)) (nested_constructor_source kn md body cd)) body.(ind_ctors))
  v args x (hv : satisfies v (global_ext_constraints Σ)) :
- blockΨ (block_base (genv_of rest) kn (arities_decl md)) kn md R v 0 args x ↔
- blockΨ (block_base (genv_of rest) kn (arities_decl md)) kn md
+ blockΨ (block_base (genv_of rest) kn (if completed then md else arities_decl md)) kn md R v 0 args x ↔
+ blockΨ (block_base (genv_of rest) kn (if completed then md else arities_decl md)) kn md
    (uniform_candidate n (firstn n args) R) v 0 args x.
 Proof.
- exact (staged_checked_operator_locality univs retro kn md rest wfbase fresh modeled legal checked
+ exact (staged_checked_operator_locality completed univs retro kn md rest wfbase fresh modeled legal checked
    R invariant
-   (uniform_below_fibre_small univs retro kn md rest md.(ind_universes) wfbase fresh modeled legal checked
-     L R below model_small)
+   (uniform_source_below_fibre_small univs retro kn md rest md.(ind_universes) wfbase fresh modeled legal checked
+     completed L R below model_small)
    hInj hHeads n body at_body bound certificates v args x hv).
 Qed.
 End Bounded.
+(** Specialize to the exact base used by the global recursive block model. *)
+Definition completed_checked_operator_locality := @staged_checked_operator_locality true.
+Definition completed_bounded_operator_locality := @staged_bounded_operator_locality true.
 End ModelNestedStagedConstructorLocality.
