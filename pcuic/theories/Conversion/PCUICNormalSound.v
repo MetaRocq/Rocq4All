@@ -4696,6 +4696,128 @@ Proof.
   unfold app_context. apply All2_app; [exact heΞ|exact he0].
 Qed.
 
+(** The same comparison, as a context conversion over the LEFT base.  The
+    case congruence compares predicate contexts this way, and the declaration
+    types of the right context with the left sorts form the middle context. *)
+Theorem deep_context_conv {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ Θ :
+  forall Θ' nΘ nΘ',
+  normal_ctx_bridge Σ Γ Δ ->
+  wf_local Σ (Γ ,,, Θ) -> wf_local Σ (Δ ,,, Θ') ->
+  deep_context Σ Γ Θ nΘ ->
+  deep_context Σ Δ Θ' nΘ' ->
+  normal_form_eqb Σ nΘ nΘ' = true ->
+  context_comparison_sound Σ nΘ ->
+  ∑ Ξ, conv_ctx Σ (Γ ,,, Θ) (Γ ,,, Ξ) ×
+       normal_ctx_data_eq Θ' Ξ × wf_local Σ (Γ ,,, Ξ).
+Proof.
+  induction Θ as [|d Θ ih];
+    intros Θ' nΘ nΘ' hm hwL hwR hL hR e hsound.
+  - pose proof ((normal_derivation_context_inv Σ _ hL).1 eq_refl) as ->.
+    destruct Θ' as [|d' Θ'].
+    + exists ([] : context).
+      exact (cumul_ctx_pb_refl hwL, (normal_ctx_data_eq_refl, hwL)).
+    + destruct d' as [na' [b'|] A' s'].
+      * destruct ((normal_derivation_context_inv Σ _ hR).2.2 na' s' b' A' Θ'
+          eq_refl) as [nA' [nb' [nΘ0 [-> _]]]].
+        discriminate e.
+      * destruct ((normal_derivation_context_inv Σ _ hR).2.1 na' s' A' Θ'
+          eq_refl) as [nA' [nΘ0 [-> _]]].
+        discriminate e.
+  - destruct d as [na [b|] A sd].
+    + destruct ((normal_derivation_context_inv Σ _ hL).2.2 na sd b A Θ eq_refl)
+        as [nA [nb [nΘ0 [-> [hΘ [hA hb]]]]]].
+      destruct Θ' as [|d' Θ'].
+      * pose proof ((normal_derivation_context_inv Σ _ hR).1 eq_refl) as ->.
+        discriminate e.
+      * destruct d' as [na' [b'|] A' sd'].
+        -- destruct ((normal_derivation_context_inv Σ _ hR).2.2
+             na' sd' b' A' Θ' eq_refl)
+             as [nA' [nb' [nΘ0' [-> [hΘ' [hA' hb']]]]]].
+           cbn [normal_form_eqb] in e.
+           apply andb_true_iff in e as [e0 eTail].
+           apply andb_true_iff in e0 as [e1 eBody].
+           apply andb_true_iff in e1 as [e2 eType].
+           apply andb_true_iff in e2 as [eRel eSort].
+           apply eqb_eq in eRel.
+           cbn [context_comparison_sound] in hsound.
+           destruct hsound as [hTA [hNb hrest]].
+           pose proof (All_local_env_tip hwL) as [hwLΘ hjL].
+           pose proof (All_local_env_tip hwR).1 as hwRΘ.
+           destruct (ih Θ' nΘ0 nΘ0' hm hwLΘ hwRΘ hΘ hΘ' eTail hrest)
+             as [Ξ [hcΞ [heΞ hwΞ]]].
+           pose proof (hmΘ := deep_context_bridge wfΣ Γ Δ Θ Θ' nΘ0 nΘ0'
+             hm hwLΘ hwRΘ hΘ hΘ' eTail hrest).
+           pose proof (hTA (Γ ,,, Θ) (Δ ,,, Θ') A A' nA' sd sd'
+             hmΘ hA hA' eType) as cA.
+           pose proof (hNb (Γ ,,, Θ) (Δ ,,, Θ') b b' A A' nb' nA nA' sd sd' A
+             hmΘ hb hb' eBody (normal_derivation_typing Σ _ hb)) as cb.
+           pose proof (cumul_typing wfΣ _ _ _ _ _ cA).2 as hA'L.
+           pose proof (cumul_typing wfΣ _ _ _ _ _ cb).2 as hb'L.
+           pose proof (hcΞ' := conv_ctx_sym hwLΘ hwΞ hcΞ).
+           cbn in hjL. destruct hjL as [_ [sr [_ [[esr hr]]]]].
+           cbn in esr. subst sr.
+           assert (hwΞ' : wf_local Σ (Γ ,,, Ξ ,, vdef na' sd b' A')).
+           { apply All_local_env_snoc; [exact hwΞ|].
+             cbn. split.
+             - apply (context_conversion_typing hcΞ' hwΞ).
+               eapply type_Conv; [exact hb'L|exact hA'L|].
+               eapply cumulSpec0_change_pb; exact cA.
+             - exists sd. split; [exact (context_conversion_typing hcΞ' hwΞ hA'L)|].
+               constructor. split; [reflexivity|]. cbn. rw -eRel. exact hr. }
+           exists (Ξ ,, vdef na' sd b' A'). split; [|split].
+           ++ constructor; [exact hcΞ|].
+              eapply all_decls_alpha_vdef; [exact eRel|apply compare_sort_refl| |].
+              ** split; [exact cb|exact hb'L].
+              ** split; [exact cA|exact hA'L].
+           ++ apply normal_ctx_data_eq_snoc; [exact heΞ|reflexivity|reflexivity].
+           ++ exact hwΞ'.
+        -- destruct ((normal_derivation_context_inv Σ _ hR).2.1
+             na' sd' A' Θ' eq_refl) as [nA' [nΘ0' [-> _]]].
+           discriminate e.
+    + destruct ((normal_derivation_context_inv Σ _ hL).2.1 na sd A Θ eq_refl)
+        as [nA [nΘ0 [-> [hΘ hA]]]].
+      destruct Θ' as [|d' Θ'].
+      * pose proof ((normal_derivation_context_inv Σ _ hR).1 eq_refl) as ->.
+        discriminate e.
+      * destruct d' as [na' [b'|] A' sd'].
+        -- destruct ((normal_derivation_context_inv Σ _ hR).2.2
+             na' sd' b' A' Θ' eq_refl) as [nA' [nb' [nΘ0' [-> _]]]].
+           discriminate e.
+        -- destruct ((normal_derivation_context_inv Σ _ hR).2.1
+             na' sd' A' Θ' eq_refl) as [nA' [nΘ0' [-> [hΘ' hA']]]].
+           cbn [normal_form_eqb] in e.
+           apply andb_true_iff in e as [e0 eTail].
+           apply andb_true_iff in e0 as [e1 eType].
+           apply andb_true_iff in e1 as [eRel eSort].
+           apply eqb_eq in eRel.
+           cbn [context_comparison_sound] in hsound.
+           destruct hsound as [hTA hrest].
+           pose proof (All_local_env_tip hwL) as [hwLΘ hjL].
+           pose proof (All_local_env_tip hwR).1 as hwRΘ.
+           destruct (ih Θ' nΘ0 nΘ0' hm hwLΘ hwRΘ hΘ hΘ' eTail hrest)
+             as [Ξ [hcΞ [heΞ hwΞ]]].
+           pose proof (hmΘ := deep_context_bridge wfΣ Γ Δ Θ Θ' nΘ0 nΘ0'
+             hm hwLΘ hwRΘ hΘ hΘ' eTail hrest).
+           pose proof (hTA (Γ ,,, Θ) (Δ ,,, Θ') A A' nA' sd sd'
+             hmΘ hA hA' eType) as cA.
+           pose proof (cumul_typing wfΣ _ _ _ _ _ cA).2 as hA'L.
+           pose proof (hcΞ' := conv_ctx_sym hwLΘ hwΞ hcΞ).
+           cbn in hjL. destruct hjL as [_ [sr [_ [[esr hr]]]]].
+           cbn in esr. subst sr.
+           assert (hwΞ' : wf_local Σ (Γ ,,, Ξ ,, vass na' sd A')).
+           { apply All_local_env_snoc; [exact hwΞ|].
+             cbn. split; [exact tt|].
+             exists sd. split; [exact (context_conversion_typing hcΞ' hwΞ hA'L)|].
+             constructor. split; [reflexivity|]. cbn. rw -eRel. exact hr. }
+           exists (Ξ ,, vass na' sd A'). split; [|split].
+           ++ constructor; [exact hcΞ|].
+              eapply all_decls_alpha_vass; [exact eRel|apply compare_sort_refl|].
+              split; [exact cA|exact hA'L].
+           ++ apply normal_ctx_data_eq_snoc; [exact heΞ|reflexivity|reflexivity].
+           ++ exact hwΞ'.
+Qed.
+
 (** The branch types the walk visits, in the order it visits them. *)
 Fixpoint case_branch_types ci md id p ptm (k : nat)
     (ctors : list constructor_body) (brs : list (branch term)) : list term :=
@@ -5979,21 +6101,15 @@ Proof.
   cbn [normalization_typing] in hiL.
   pose proof (hargs := cumul_ctx_inst_typed_of_sound_arg_pairs wfΣ Γ Δ _ _ _
     hm hiL hpairs).
-  pose proof hm as hmD. destruct hmD as [Ξ0 [hm0 [he0 hw0]]].
-  destruct (deep_context_bridge_ext wfΣ Γ Δ Ξ0 _ _ _ _
-    hm0 he0 hw0 hwLp hwRp hctxL hctxR eCtx hctxS) as [Ξ [hmΞ [heΞ hwΞ]]].
   assert (hmPred : normal_ctx_bridge Σ
     (Γ ,,, case_predicate_context ind md id p)
     (Δ ,,, case_predicate_context ind md id p2)).
-  { exists (Ξ0 ,,, Ξ). split; [exact hmΞ|split; [|exact hwΞ]].
-    unfold app_context. apply All2_app; [exact heΞ|exact he0]. }
+  { exact (deep_context_bridge wfΣ Γ Δ _ _ _ _
+      hm hwLp hwRp hctxL hctxR eCtx hctxS). }
   pose proof (cret := hretS _ _ (preturn p) (preturn p2) nret2 _ _
     hmPred hretL hretR eRet).
-  destruct (context_conversion_wf_local wfΣ (fst hm0) hwΓ hwΞ) as [hwΓΞ hccΞ].
-  assert (cconv : conv_ctx Σ (Γ ,,, case_predicate_context ind md id p)
-    (Γ ,,, Ξ)).
-  { eapply conv_ctx_trans; [exact hwLp|exact hwΞ|exact (fst hmΞ)|].
-    apply conv_ctx_sym; [exact hwΓΞ|exact hwΞ|exact hccΞ]. }
+  destruct (deep_context_conv wfΣ Γ Δ _ _ _ _
+    hm hwLp hwRp hctxL hctxR eCtx hctxS) as [Ξ [cconv [heΞ hwΓΞ]]].
   assert (hbcL : All2 (fun cdecl br => eq_context_upto_names br.(bcontext)
     (cstr_branch_context ind md cdecl)) id.(ind_ctors) brs).
   { destruct hbrtL as [_ hall].
@@ -6092,21 +6208,15 @@ Proof.
   cbn [normalization_typing] in hiL.
   pose proof (hargs := cumul_ctx_inst_typed_of_sound_arg_pairs wfΣ Γ Δ _ _ _
     hm hiL hpairs).
-  pose proof hm as hmD. destruct hmD as [Ξ0 [hm0 [he0 hw0]]].
-  destruct (deep_context_bridge_ext wfΣ Γ Δ Ξ0 _ _ _ _
-    hm0 he0 hw0 hwLp hwRp hctxL hctxR eCtx hctxS) as [Ξ [hmΞ [heΞ hwΞ]]].
   assert (hmPred : normal_ctx_bridge Σ
     (Γ ,,, case_predicate_context ind md id p)
     (Δ ,,, case_predicate_context ind md id p2)).
-  { exists (Ξ0 ,,, Ξ). split; [exact hmΞ|split; [|exact hwΞ]].
-    unfold app_context. apply All2_app; [exact heΞ|exact he0]. }
+  { exact (deep_context_bridge wfΣ Γ Δ _ _ _ _
+      hm hwLp hwRp hctxL hctxR eCtx hctxS). }
   pose proof (cret := hretS _ _ (preturn p) (preturn p2) nret2 _ _
     hmPred hretL hretR eRet).
-  destruct (context_conversion_wf_local wfΣ (fst hm0) hwΓ hwΞ) as [hwΓΞ hccΞ].
-  assert (cconv : conv_ctx Σ (Γ ,,, case_predicate_context ind md id p)
-    (Γ ,,, Ξ)).
-  { eapply conv_ctx_trans; [exact hwLp|exact hwΞ|exact (fst hmΞ)|].
-    apply conv_ctx_sym; [exact hwΓΞ|exact hwΞ|exact hccΞ]. }
+  destruct (deep_context_conv wfΣ Γ Δ _ _ _ _
+    hm hwLp hwRp hctxL hctxR eCtx hctxS) as [Ξ [cconv [heΞ hwΓΞ]]].
   pose proof (cscrut := hscrutS Γ Δ c c2 _ _ nc2 nIL nIR sSProp sSProp _
     hm hcL hcR eScrut htcL).
   pose proof (cstep := case_comparison_assembled wfΣ hwΓ hdL hretTL hsideL
@@ -6210,22 +6320,15 @@ Proof.
   cbn [normalization_typing] in hiL.
   pose proof (hargs := cumul_ctx_inst_typed_of_sound_arg_pairs wfΣ Γ Δ _ _ _
     hm hiL hpairs).
-  pose proof hm as hmD. destruct hmD as [Ξ0 [hm0 [he0 hw0]]].
-  destruct (deep_context_bridge_ext wfΣ Γ Δ Ξ0 _ _ _ _
-    hm0 he0 hw0 hwLp hwRp hctxL hctxR eCtx hctxS) as [Ξ [hmΞ [heΞ hwΞ]]].
   assert (hmPred : normal_ctx_bridge Σ
     (Γ ,,, case_predicate_context ind (ic_mdecl dL) (ic_idecl dL) p)
     (Δ ,,, case_predicate_context ind (ic_mdecl dL) (ic_idecl dL) p2)).
-  { exists (Ξ0 ,,, Ξ). split; [exact hmΞ|split; [|exact hwΞ]].
-    unfold app_context. apply All2_app; [exact heΞ|exact he0]. }
+  { exact (deep_context_bridge wfΣ Γ Δ _ _ _ _
+      hm hwLp hwRp hctxL hctxR eCtx hctxS). }
   pose proof (cret := hretS _ _ (preturn p) (preturn p2) nret2 _ _
     hmPred hretL hretR eRet).
-  destruct (context_conversion_wf_local wfΣ (fst hm0) hwΓ hwΞ) as [hwΓΞ hccΞ].
-  assert (cconv : conv_ctx Σ
-    (Γ ,,, case_predicate_context ind (ic_mdecl dL) (ic_idecl dL) p)
-    (Γ ,,, Ξ)).
-  { eapply conv_ctx_trans; [exact hwLp|exact hwΞ|exact (fst hmΞ)|].
-    apply conv_ctx_sym; [exact hwΓΞ|exact hwΞ|exact hccΞ]. }
+  destruct (deep_context_conv wfΣ Γ Δ _ _ _ _
+    hm hwLp hwRp hctxL hctxR eCtx hctxS) as [Ξ [cconv [heΞ hwΓΞ]]].
   assert (hbcL : All2 (fun cdecl br => eq_context_upto_names br.(bcontext)
     (cstr_branch_context ind (ic_mdecl dL) cdecl)) [ic_cdecl dL] brs).
   { rw -eCtorsL. destruct hbrtL as [_ hall].
