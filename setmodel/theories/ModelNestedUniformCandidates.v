@@ -244,5 +244,79 @@ Theorem uniform_below_staged_sound n prefix :
    Pcm Σ (gAr rest kn md (uniform_candidate n prefix R)) Γ pb t u A).
 Proof. exact (uniform_candidate_staged_sound R invariant uniform_below_fibre_small n prefix). Qed.
 End BelowModeled.
+Lemma uniform_source_checked_parameters (completed : bool) R S w : tagree (gAr_source completed rest kn md R) w (gAr_source completed rest kn md S) w (ptel md).
+Proof.
+ apply (tagree_tclosed (declared_name base) _ _ w 0).
+ - exact (genv_agree_trans _ _ _ _
+    (genv_agree_sym _ _ _ (gV_agree_rest' univs retro kn md (if completed then md else arities_decl md) rest R fresh))
+    (gV_agree_rest' univs retro kn md (if completed then md else arities_decl md) rest S fresh)).
+ - exact (bo_params _ _ _ (block_ok_arities univs retro kn md rest wfbase modeled legal checked)).
+Qed.
+Lemma uniform_source_checked_parameter_fit (completed : bool) R S w args :
+ pars_fit (gAr_source completed rest kn md R) md w args -> pars_fit (gAr_source completed rest kn md S) md w args.
+Proof.
+ intros [length_ok parameters]. split; [exact length_ok|].
+ exact (tsat_agree _ _ _ _ _ _ _ _ (uniform_source_checked_parameters (completed : bool) R S w) (fun i => eqS_refl _) parameters).
+Qed.
+Section SourceCandidate.
+Context (completed : bool).
+Context (R : vfam) (invariant : vfam_inv R)
+ (small : forall u v j body args,
+   consistent_instance_ext Σ md.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
+   nth_error md.(ind_bodies) j = Some body -> Sort.is_propositional body.(ind_sort) = false ->
+   pars_fit (gAr_source completed rest kn md R) md (subst_instance_valuation u v) args ->
+   fib (bbnd md (subst_instance_valuation u v)) (R (subst_instance_valuation u v)) j args ∈
+     𝕍 (lvl (subst_instance_valuation u v) body.(ind_sort))).
+Theorem uniform_source_candidate_staged_sound n prefix :
+ (forall Γ t T, typing Σ Γ t T -> Pty Σ (gAr_source completed rest kn md (uniform_candidate n prefix R)) Γ t T) ×
+ (forall Γ pb t u A, cumulSpec0 typing Σ Γ pb t u A ->
+   Pcm Σ (gAr_source completed rest kn md (uniform_candidate n prefix R)) Γ pb t u A).
+Proof.
+ destruct (nested_recursive_stage_model univs retro kn md rest wfbase fresh modeled legal checked)
+   as [valid modeled_stage].
+ apply (arities_rec_sound_source completed univs retro kn md rest φ (uniform_candidate n prefix R)
+   wfbase fresh modeled modeled_stage (uniform_candidate_invariant n prefix R invariant)
+   (fix_blocks_of_checks Σ _ (kernel_fix_checks_ok _))).
+ intros u v j body args consistent valuation selected informative fit.
+ apply uniform_candidate_fibre_small. apply (small u v j body args consistent valuation selected informative).
+ exact (uniform_source_checked_parameter_fit completed _ R _ args fit).
+Qed.
+Theorem uniform_source_original_staged_sound :
+ (forall Γ t T, typing Σ Γ t T -> Pty Σ (gAr_source completed rest kn md R) Γ t T) ×
+ (forall Γ pb t u A, cumulSpec0 typing Σ Γ pb t u A -> Pcm Σ (gAr_source completed rest kn md R) Γ pb t u A).
+Proof.
+ destruct (nested_recursive_stage_model univs retro kn md rest wfbase fresh modeled legal checked)
+   as [valid modeled_stage].
+ exact (arities_rec_sound_source completed univs retro kn md rest φ R wfbase fresh modeled modeled_stage invariant
+   (fix_blocks_of_checks Σ _ (kernel_fix_checks_ok _)) small).
+Qed.
+End SourceCandidate.
+Section SourceBelowModeled.
+Context (completed : bool).
+Context (L R : vfam) (invariant : vfam_inv R) (below : vfam_le R L)
+ (small : forall u v j body args,
+   consistent_instance_ext Σ md.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
+   nth_error md.(ind_bodies) j = Some body -> Sort.is_propositional body.(ind_sort) = false ->
+   pars_fit (gAr_source completed rest kn md L) md (subst_instance_valuation u v) args ->
+   fib (bbnd md (subst_instance_valuation u v)) (L (subst_instance_valuation u v)) j args ∈
+     𝕍 (lvl (subst_instance_valuation u v) body.(ind_sort))).
+Lemma uniform_source_below_fibre_small u v j body args :
+ consistent_instance_ext Σ md.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
+ nth_error md.(ind_bodies) j = Some body -> Sort.is_propositional body.(ind_sort) = false ->
+ pars_fit (gAr_source completed rest kn md R) md (subst_instance_valuation u v) args ->
+ fib (bbnd md (subst_instance_valuation u v)) (R (subst_instance_valuation u v)) j args ∈
+   𝕍 (lvl (subst_instance_valuation u v) body.(ind_sort)).
+Proof.
+ intros consistent valuation selected informative fitted.
+ apply (uniform_candidate_subset_small R L _ _ _ _ _ below).
+ apply (small u v j body args consistent valuation selected informative).
+ exact (uniform_source_checked_parameter_fit completed R L _ args fitted).
+Qed.
+Theorem uniform_source_below_staged_sound n prefix :
+ (forall Γ t T, typing Σ Γ t T -> Pty Σ (gAr_source completed rest kn md (uniform_candidate n prefix R)) Γ t T) ×
+ (forall Γ pb t u A, cumulSpec0 typing Σ Γ pb t u A ->
+   Pcm Σ (gAr_source completed rest kn md (uniform_candidate n prefix R)) Γ pb t u A).
+Proof. exact (uniform_source_candidate_staged_sound completed R invariant uniform_source_below_fibre_small n prefix). Qed.
+End SourceBelowModeled.
 End Checked.
 End ModelNestedUniformCandidates.
