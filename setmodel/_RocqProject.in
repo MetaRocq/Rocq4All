@@ -271,3 +271,8 @@ theories/NestedSourceExtractionTests.v
 theories/NestedEnvironmentCatalogTests.v
 theories/ModelNestedCompositionalOpeningTests.v
 theories/ModelNestedUniverseGuardTests.v
+theories/NestedMutualBoxTests.v
+theories/ModelNestedMutualRealization.v
+theories/ModelNestedMutualBoxTests.v
+theories/ModelNestedCompletedMutual.v
+theories/ModelNestedMutualGuardRepairTests.v

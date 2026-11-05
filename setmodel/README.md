@@ -45,19 +45,29 @@ Each theorem has three variants with axioms, stated after the axiom shapes:
 `ConsistencyACSig`/`CheckerConsistencyACSig` (every model of `IZFU_AC`,
 `choice_safe_axioms`, adding excluded middle and the axiom of choice).
 
-#**Blocking finding:** `ModelNestedUniverseGuardTests.v` proves that the current
-nested-source `blockΨ` is not monotone, even on invariant candidates, for
-`Tree := leaf | node : Box Tree -> Tree`. Candidate fibres are subsets of a
-universe, but Box's parameter guard requires membership in that universe.
-Under explicit classical membership, the current `block_lfp` and global lookup
-even exclude the constructor-coded value of `node (wrap leaf)`. The source is
-outside `only_supported`, so existing consistency results are unaffected.
-Completion requires a revised nested interpretation, for example by deriving
-a small mutual bound before forming candidate fibres. The existing extracted
-prefixed-point equivalences do not establish that repair. See the
-[precise counterexample and proof inventory](NESTED_MODEL_HANDOFF.md#blocking-semantic-counterexample-universe-guards-and-unrestricted-candidates).
+**Nested semantics now follows the paper's mutual-first construction.**
+The ordinary mutual target is modeled first; original containers are then
+instantiated at completed, small target families. The Box/Tree example has
+full target checking/model extension, `BoxTreeM ≡ Box TreeM`, constructor and
+branch equations, and nested induction. In particular, `node (wrap leaf)`
+belongs to the new interpretation. The old universe-guard counterexample
+remains valid and is preserved: the new interpretation is deliberately not
+identified with that old nested least-prefixed-point intersection.
+See the [realization and remaining obligations](NESTED_MODEL_HANDOFF.md#mutual-first-realization-and-the-repaired-boxtree-example).
+General source translation and consistency extension remain unfinished;
+`only_supported` and checker acceptance are unchanged.
 
 ## Nested inductives: semantic mutualization
+
+`ModelNestedCompletedMutual.v` supplies the generic completed-copy fixed-point
+bridge following Appendix E. `ModelNestedMutualRealization.v` derives universe
+membership of completed informative families from the ordinary target model
+and supplies unary-container realization lemmas. `NestedMutualBoxTests.v`,
+`ModelNestedMutualBoxTests.v`, and `ModelNestedMutualGuardRepairTests.v` validate
+target checking, original-container equality, computation, induction and
+recovery of the exact value excluded by the old interpretation. The generic
+bridge retains an explicit original-container equation at completed Main;
+it does not yet derive all such equations from the automatic catalog.
 
 The observation-based continuation avoids treating syntactic context
 strengthening as a prerequisite for every mutual encoding.
