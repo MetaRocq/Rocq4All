@@ -1842,3 +1842,18 @@ recursive-container specialization, positivity extraction, capture/bounds and
 semantic correspondence remain open. See the
 [handoff](NESTED_MODEL_HANDOFF.md#structured-parameter-views-and-terminating-wrapper-opening)
 for the artifact mapping and precise scope.
+
+
+`NestedPolynomialOpening.v` extends this to directly recursive, multi-constructor
+sources with one uniform parameter and no indices. Parameter fields specialize
+their actual view; self fields reuse the allocated family. Source preservation
+and an exact finite allocation formula are proved with guard checking enabled.
+The prior unary-wrapper certificates embed into this interface.
+
+`NestedPolynomialOpeningTests.v` derives List source certificates, reopens List
+through the parser, and proves arbitrary-depth List towers expose all active
+references with one copy per level. Actual emitted constructors match the
+fully checked Tree/List block. `ModelNestedPolynomialOpeningTests.v` connects
+that emission to covariance. This still requires an explicit source catalog;
+nested source fields such as `Box self`, general dependent captures/indices,
+and the full model correspondence remain outside this interface.
