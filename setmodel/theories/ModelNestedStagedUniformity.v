@@ -88,8 +88,8 @@ Lemma staged_uniform_interpretation : forall parameters Γ source,
  staged_uniform_source (cumulSpec0 typing) Σ owner u n parameters Γ source ->
  forall T, typing Σ Γ source T -> forall v E,
  satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Γ -> sat_ctx g' v E Γ ->
- (forall w args, g.(g_ind) owner u w (map (interp g w E) parameters ++ args) ≡
-   g'.(g_ind) owner u w (map (interp g w E) parameters ++ args)) ->
+ (forall args, g.(g_ind) owner u v (map (interp g v E) parameters ++ args) ≡
+   g'.(g_ind) owner u v (map (interp g v E) parameters ++ args)) ->
  interp g v E source ≡ interp g' v E source.
 Proof.
  fix walk 4. intros parameters Γ source certificate.
@@ -115,7 +115,7 @@ Proof.
    { refine (trans _ (fequal2 (@List.app ZFSet) prefix (eqS_refl _))).
      rw -map_app firstn_skipn. reflexivity. }
    cbn [interp]. refine (trans (fequal (g.(g_ind) owner u v) split_args) _).
-   refine (trans (slice v _) _). apply fequal. exact (trans (sym split_args) values).
+   refine (trans (slice _) _). apply fequal. exact (trans (sym split_args) values).
  - have inputs := nested_ind_arguments_typed _ _ _ _ _ typed.
    assert (values : map (interp g v E) args ≡ map (interp g' v E) args).
    { clear relevant typed. revert args children inputs. fix fields 2. intros args children inputs.
@@ -132,9 +132,9 @@ Proof.
    { intros x hx. apply (walk _ _ _ body _ codtyped v (scons x E) hv).
      - split; [exact hE|split; [exact hx|exact ttS]].
      - split; [exact hE'|split; [exact (transpS (fun A => x ∈ A) dom hx)|exact ttS]].
-     - intros w args. have lifted := nested_marker_lifted_prefix g w parameters 1 E (scons x E) (fun _ => eqS_refl _).
-       exact (trans (fequal (fun ps => g.(g_ind) owner u w (ps ++ args)) lifted)
-         (trans (slice w args) (sym (fequal (fun ps => g'.(g_ind) owner u w (ps ++ args)) lifted)))). }
+     - intros args. have lifted := nested_marker_lifted_prefix g v parameters 1 E (scons x E) (fun _ => eqS_refl _).
+       exact (trans (fequal (fun ps => g.(g_ind) owner u v (ps ++ args)) lifted)
+         (trans (slice args) (sym (fequal (fun ps => g'.(g_ind) owner u v (ps ++ args)) lifted)))). }
    cbn [interp]. destruct (Sort.is_propositional sb); [apply propPi_ext|apply setPi_ext]; assumption.
  - destruct (ComputationalSoundness.annotated_lambda_parts typed) as [domtyped [codtyped bodytyped]].
    have dom := walk _ _ _ domain _ (unlift_TypUniv domtyped) v E hv hE hE' slice.
@@ -143,9 +143,9 @@ Proof.
    apply (walk _ _ _ body _ bodytyped v (scons x E) hv).
    + split; [exact hE|split; [exact hx|exact ttS]].
    + split; [exact hE'|split; [exact (transpS (fun A => x ∈ A) dom hx)|exact ttS]].
-   + intros w args. have lifted := nested_marker_lifted_prefix g w parameters 1 E (scons x E) (fun _ => eqS_refl _).
-     exact (trans (fequal (fun ps => g.(g_ind) owner u w (ps ++ args)) lifted)
-       (trans (slice w args) (sym (fequal (fun ps => g'.(g_ind) owner u w (ps ++ args)) lifted)))).
+   + intros args. have lifted := nested_marker_lifted_prefix g v parameters 1 E (scons x E) (fun _ => eqS_refl _).
+     exact (trans (fequal (fun ps => g.(g_ind) owner u v (ps ++ args)) lifted)
+       (trans (slice args) (sym (fequal (fun ps => g'.(g_ind) owner u v (ps ++ args)) lifted)))).
  - have compared := nested_head_reduction_comparison (gcc:=gcc) valid injectivity heads Γ t r reduced T typed.
    pose proof (cumul_typing (gcc:=gcc) valid _ _ _ _ _ compared).2 as rtyped.
    destruct (sound _ _ _ _ _ compared) as [left], (sound' _ _ _ _ _ compared) as [right].
@@ -180,8 +180,8 @@ Theorem staged_uniform_observation : forall parameters Γ source,
  forall s, typing Σ Γ source (tSort s) -> nested_constructor_telescope owner source ->
  forall v E values result,
  satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Γ -> sat_ctx g' v E Γ ->
- (forall w args, g.(g_ind) owner u w (map (interp g w E) parameters ++ args) ≡
-   g'.(g_ind) owner u w (map (interp g w E) parameters ++ args)) ->
+ (forall args, g.(g_ind) owner u v (map (interp g v E) parameters ++ args) ≡
+   g'.(g_ind) owner u v (map (interp g v E) parameters ++ args)) ->
  nested_constructor_observation g v E source values result ↔
  nested_constructor_observation g' v E source values result.
 Proof.
@@ -210,9 +210,9 @@ Proof.
    { intros x xs hx. apply (walk _ _ _ body sb codtyped); [assumption|exact hv| | |].
      - split; [exact hE|split; [exact hx|exact ttS]].
      - split; [exact hE'|split; [exact (transpS (fun A => x ∈ A) dom hx)|exact ttS]].
-     - intros w args. have lifted := nested_marker_lifted_prefix g w parameters 1 E (scons x E) (fun _ => eqS_refl _).
-       exact (trans (fequal (fun ps => g.(g_ind) owner u w (ps ++ args)) lifted)
-         (trans (slice w args) (sym (fequal (fun ps => g'.(g_ind) owner u w (ps ++ args)) lifted)))). }
+     - intros args. have lifted := nested_marker_lifted_prefix g v parameters 1 E (scons x E) (fun _ => eqS_refl _).
+       exact (trans (fequal (fun ps => g.(g_ind) owner u v (ps ++ args)) lifted)
+         (trans (slice args) (sym (fequal (fun ps => g'.(g_ind) owner u v (ps ++ args)) lifted)))). }
    destruct values as [|x xs]; cbn [nested_constructor_observation]; [split; exact (fun bad => bad)|].
    split; intros [member tail].
    + split; [exact (transpS (fun A => x ∈ A) dom member)|exact (fstS (bodies x xs member) tail)].
@@ -275,7 +275,7 @@ Proof.
  exact (staged_uniform_interpretation (cf:=cf) (Σ:=Σ) valid hInj hHeads
    (gAr rest kn md R) (gAr rest kn md restricted) original_sound.2 restricted_sound.2
    (mkInd kn j) u n (fun _ _ _ => eqS_refl _) outside
-   (map tRel variables) Γ source abstraction T typed v E hv hE context_restricted slice).
+   (map tRel variables) Γ source abstraction T typed v E hv hE context_restricted (slice v)).
 Qed.
 Theorem staged_checked_observation_locality j u n variables Γ source s
  (abstraction : staged_uniform_source (cumulSpec0 typing) Σ (mkInd kn j) u n (map tRel variables) Γ source)
@@ -306,7 +306,7 @@ Proof.
  exact (staged_uniform_observation (cf:=cf) (Σ:=Σ) valid hInj hHeads
    (gAr rest kn md R) (gAr rest kn md restricted) original_sound.2 restricted_sound.2
    (mkInd kn j) u n (fun _ _ _ => eqS_refl _) outside
-   (map tRel variables) Γ source abstraction s typed shape v E values result hv hE context_restricted slice).
+   (map tRel variables) Γ source abstraction s typed shape v E values result hv hE context_restricted (slice v)).
 Qed.
 End Checked.
 End ModelNestedStagedUniformity.

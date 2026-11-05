@@ -1734,6 +1734,16 @@ uses only the existing modeled-family bounds. The completed-branch version now u
 `ModelGlobal.arities_rec_sound_source` establishes staged source soundness with
 original branch interpretations, requiring branch equations only for actual
 constructors. `completed_bounded_operator_locality` derives the resulting
-operator equation below a modeled family. Least-fixed-point slicing with its
-lawful-valuation/invariance conditions, and the general nested model extension,
-remain to be integrated.
+operator equation below a modeled family.
+
+`ModelNestedLawfulSlices.v` now carries this through the existing container's
+least fixed point. It retains universe validity, abstract-instance stability and
+valuation invariance, and derives a monotone specialized predicate operator whose
+indices omit the fixed uniform prefix. `completed_uniform_specialization_exact`
+proves equality of membership with the original global `block_lfp`; the operator
+does not use that old fixed point as an oracle. The proof uses regional slicing
+and guard-respecting index reconstruction, with parameter lets and SProp opacity
+preserved. Staged source certificates, existing container monotonicity and
+modeled-fibre bounds remain explicit prerequisites. Deriving those resources and
+the coupled observed signature uniformly from checked nested declarations, then
+integrating the general model extension and consistency, remains unfinished.
