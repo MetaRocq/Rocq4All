@@ -253,3 +253,6 @@ theories/ModelNestedRepeatedSpecializationTests.v
 theories/NestedPolynomialOpening.v
 theories/NestedPolynomialOpeningTests.v
 theories/ModelNestedPolynomialOpeningTests.v
+theories/NestedCompositionalOpening.v
+theories/NestedCompositionalOpeningTests.v
+theories/ModelNestedCompositionalOpeningTests.v
