@@ -27,6 +27,18 @@ block supplies its certificates by computation and instantiates
 arbitrary nested-opening provenance is still required; the finite check is not
 an additional production acceptance condition.
 
+`ModelNestedJointCompilation` transports the finite source checker certificates
+through symbolic-head translation and the actual lexical compiler. Retained
+syntax survives translation, including case branches and fixpoint bodies;
+retained capture prefixes survive lifting under binders. Lookup obligations on
+the original bindings suffice at every depth. The resulting certificates prove
+covariance of compiled constructor observations and positivity of numbered
+fields recovered by active refinement. Regressions map two symbolic heads to
+different families in one target block, check capture lifting and constructor
+lets, and rule out active heads hidden in capture prefixes. This transport takes
+source checker certificates; it does not derive them from arbitrary nested
+openings or transport the more general zeta-based `jp_let` certificate.
+
 `ModelNestedNonrecursiveFixedPoint` closes the direct-global-lookup gap below.
 For checked nonrecursive metadata, `blockΨ` is candidate independent and its
 least fixed point equals the direct interpretation used by `ind_of`.
@@ -37,10 +49,10 @@ explicit universe-bound guard; nonrecursive containers require no such guard.
 as the original block fixed point.
 
 Validation with `opam exec --switch=rocq-dev -- make -C setmodel -f
-Makefile.rocq -j2 all` passes. All 239 registered SetModel sources have successful
+Makefile.rocq -j2 all` passes. All 241 registered SetModel sources have successful
 artifacts matching their current source hashes. Source registration accounts
-for 917 repository sources. Nine assumption audits cover the joint membership
-and block theorems, rose regression, global bridges, Box and refinement/emission;
+for 919 repository sources. Assumption audits cover the joint membership
+and block theorems, rose regression, global bridges, Box, refinement/emission and joint compilation;
 they use existing primitive/model specifications and weak `C.ZFchoice`, with no
 new axioms or admissions. The repository-wide artifact audit still reports
 unbuilt/stale UntypedSafeChecker, pipeline and benchmark sources outside this

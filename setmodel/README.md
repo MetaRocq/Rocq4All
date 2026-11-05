@@ -1776,3 +1776,13 @@ both bodies. Deriving these certificates uniformly from arbitrary nested
 expansions remains open: owner-relative closed leaves can contain negative
 auxiliary occurrences, so the original expansion certificate alone does not
 establish simultaneous covariance.
+
+`ModelNestedJointCompilation.v` transports finite joint source certificates
+through head translation and lexical compilation, including retained captures
+lifted under binders. It derives covariance for the compiled observation family
+and positivity of numbered fields exposed by active refinement. Its binding
+obligations concern original lookups and capture prefixes, without an additional
+positivity check on emitted syntax. Regressions cover two heads mapped into one
+mutual block, constructor lets and an invalid active capture. General source
+certificate extraction and transport of arbitrary zeta-based field certificates
+remain open.
