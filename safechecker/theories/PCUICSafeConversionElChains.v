@@ -441,6 +441,92 @@ Proof.
     apply chain_nil.
 Qed.
 
+(** Two types related by a chain lie above a common sort, and their lifts to
+    any common upper sort are convertible: the lift erasing comparison of
+    their normal forms is complete along chains and sound up to lifts. *)
+Lemma chain_upper_conversion {Γ A B s s'} :
+  Chain Σ Γ A B -> typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s') ->
+  (∑ c, leq_sort (global_ext_constraints Σ) c s ×
+    leq_sort (global_ext_constraints Σ) c s') ×
+  (forall U, wf_sort Σ U ->
+    leq_sort (global_ext_constraints Σ) s U ->
+    leq_sort (global_ext_constraints Σ) s' U ->
+    conv Γ (tUp s U A) (tUp s' U B) (tSort U)).
+Proof.
+  intros chain hA hB.
+  pose proof (type_Sort Σ Γ s (typing_wf_local hA) (typing_wf_sort w hA)) as hS.
+  pose proof (type_Sort Σ Γ s' (typing_wf_local hB) (typing_wf_sort w hB)) as hS'.
+  destruct (@C.deep_type_normalization_in cf gc Σ norm Γ A (tSort s)
+    (Sort.super s) hA hS) as [mS [nA left]].
+  destruct (@C.deep_type_normalization_in cf gc Σ norm Γ B (tSort s')
+    (Sort.super s') hB hS') as [mS' [nB right]].
+  pose proof (deep_normal_sort_type w left) as left'.
+  pose proof (deep_normal_sort_type w right) as right'.
+  pose proof (normal_ctx_bridge_refl (Σ := Σ) (typing_wf_local hA)) as bridge.
+  destruct (joint_comparison_induction w norm inj hComp (S (PCUICNormalRenaming.nf_size nA)))
+    as [types _].
+  pose proof (el_comparison_below_of_type w norm inj _ types nA ltac:(lia) Γ Γ A B nB s s'
+    bridge left' right' chain) as el.
+  exact ((normal_derivation_comparison_sound w _ left').2
+    Γ Γ A B nB s s' bridge left' right' el).
+Qed.
+
+(** Two products whose binders agree, whose domains are related by a chain
+    and whose codomains are related by a chain under the left binder are
+    related by a chain (TO_REVIEW note 37): both products are raised to a
+    common upper sort, where [prod_lifted_comparison] converts them. *)
+Lemma product_chain_lifted {Γ na sa sb A B na' sa' sb' A' B' s0 s0'}
+    (hP : typing Σ Γ (tProd na sa sb A B) (tSort s0))
+    (hP' : typing Σ Γ (tProd na' sa' sb' A' B') (tSort s0'))
+    (annots : eq_binder_annot na na')
+    (domains : Chain Σ Γ A A')
+    (hB' : typing Σ (Γ ,, vass na sa A) B' (tSort sb'))
+    (codomains : Chain Σ (Γ ,, vass na sa A) B B') :
+  Chain Σ Γ (tProd na sa sb A B) (tProd na' sa' sb' A' B').
+Proof.
+  pose proof (annotated_prod_decl hP) as hj.
+  pose proof (annotated_prod_decl hP') as hj'.
+  pose proof (inversion_Prod_codom hP) as tCod.
+  pose proof (inversion_Prod_codom hP') as tCod'.
+  pose proof (conv_boundary_vass_typ hj) as tA.
+  pose proof (conv_boundary_vass_typ hj') as tA'.
+  pose proof (typing_wf_sort w tA) as wsa.
+  pose proof (typing_wf_sort w tA') as wsa'.
+  pose proof (typing_wf_sort w tCod) as wsb.
+  pose proof (typing_wf_sort w tCod') as wsb'.
+  destruct (chain_upper_conversion domains tA tA') as [[cd [lcd lcd']] cUpDom].
+  destruct (chain_upper_conversion codomains tCod hB') as [[c0 [lc0 lc0']] cUpCod].
+  pose proof (leq_sort_product (global_ext_constraints Σ) sa sb) as lsb.
+  pose proof (leq_sort_product (global_ext_constraints Σ) sa' sb') as lsb'.
+  assert (lc0P : leq_sort (global_ext_constraints Σ) c0 (Sort.sort_of_product sa sb))
+    by (transitivity sb; assumption).
+  assert (lc0P' : leq_sort (global_ext_constraints Σ) c0 (Sort.sort_of_product sa' sb'))
+    by (transitivity sb'; assumption).
+  destruct (leq_sort_sup_of_common _ c0 _ _ lc0P lc0P') as [lPU lPU'].
+  set (U := Sort.sup (Sort.sort_of_product sa sb) (Sort.sort_of_product sa' sb')) in *.
+  pose proof (wf_sort_sup (wf_sort_product wsa wsb) (wf_sort_product wsa' wsb')) as wU.
+  change (wf_sort Σ U) in wU.
+  assert (lsbU : leq_sort (global_ext_constraints Σ) sb U)
+    by (transitivity (Sort.sort_of_product sa sb); assumption).
+  assert (lsbU' : leq_sort (global_ext_constraints Σ) sb' U)
+    by (transitivity (Sort.sort_of_product sa' sb'); assumption).
+  pose proof (cUpCod U wU lsbU lsbU') as cCodU.
+  pose proof (type_Prod _ _ _ _ _ _ _ hj tCod) as tPiP.
+  pose proof (type_Prod _ _ _ _ _ _ _ hj' tCod') as tPiP'.
+  pose proof (cumul_up_Prod typing Σ Γ Conv na A B sa sb U hj tCod wU lPU) as cL.
+  pose proof (cumul_up_Prod typing Σ Γ Conv na' A' B' sa' sb' U hj' tCod' wU lPU') as cR.
+  pose proof (prod_lifted_comparison w Γ na na' sa sa' sb sb' cd U
+    A A' B B' hj hj' annots tCod domains lcd lcd' cUpDom wU lPU lPU'
+    cCodU (cumul_typing w _ _ _ _ _ cL).2
+    (cumul_typing w _ _ _ _ _ cR).2) as cMidU.
+  apply (chain_raise tPiP wU lPU).
+  apply (chain_cons (existT _ U cL)).
+  apply (chain_cons (existT _ U cMidU)).
+  apply (chain_cons (existT _ U (cumul_Sym typing Σ Γ Conv _ _ _ cR))).
+  apply (chain_lower tPiP' wU lPU').
+  apply chain_nil.
+Qed.
+
 End ElChains.
 
 (** * Context moves
