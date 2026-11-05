@@ -104,7 +104,7 @@ Proof using All.
   - exact hw2.
   - reflexivity.
   - exact hwsuper.
-  - apply chain_nil.
+  - exact (PCUICConversionChain.chain_nil _ _ _).
   - apply pbchain_nil.
 Qed.
 
