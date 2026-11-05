@@ -7,6 +7,68 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Lawful uniform-prefix fixed-point slicing after `5b27da10b`
+
+The connection to the existing container least fixed point is now proved,
+under explicit staged source certificates, invariant-candidate monotonicity and
+the existing modeled-container fibre bounds. This is still not automatic
+signature extraction or the general model-extension/consistency theorem.
+
+- Staged interpretation, observation and constructor-fitting locality now need
+  recursive-head lookup agreement only at the valuation being interpreted.
+  Products/lambdas retain that valuation and the original domain context.
+- `ModelNestedInvariantFixedPoint` proves bounded locality directly for
+  valuation-invariant families. `invariant_region_exact` shows the least fixed
+  point of `region ∧ F R` is exactly the region intersected with the original
+  least fixed point. Locality is required only for invariant R below that old
+  family. Intersection with the old family is a proof device, absent from the
+  resulting operator. `invariant_family_predicate_lfp` connects these invariant
+  family fixed points to the ordinary predicate fixed points via invariant core.
+- `ModelNestedLawfulSlices.v` derives source locality for arbitrary invariant
+  subcandidates, then specializes it to the lawful-prefix restriction.
+  `slice_lawful` retains both satisfaction of source universe constraints and
+  agreement with abstract-instance substitution. `slice_candidate_head` proves
+  owner lookup equality at such valuations; its invariance and subset bounds
+  are derived. Arbitrary illegal valuations are not silently treated as legal.
+- `completed_uniform_slice_exact` identifies the guarded region of the actual
+  global `block_lfp (block_base (genv_of rest) kn md) kn md`. The singleton
+  restriction matches the current container-opening rule. Original constructor
+  fields, nonuniform parameters, result indices and projection guards remain.
+- `NestedGuardedObservation.guarded_retraction_lfp` derives the operator
+  commutation equation from a guard-respecting reconstruction map.
+  `completed_uniform_specialization_exact` uses it to identify membership in the
+  existing block fixed point with a monotone predicate least fixed point indexed
+  by the remaining arguments, removing the fixed uniform prefix from its indices.
+  Prefix reconstruction follows `firstn_skipn`; no inverse for arbitrary raw
+  captures, chosen valuation representative or context strengthening is assumed.
+
+The specialization operator contains the selected prefix as a value parameter
+and restores it at recursive lookups. It contains neither the original fixed
+point as an oracle nor an independently assumed source/auxiliary equivalence.
+The proof still requires `model_small`, monotonicity between invariant
+candidates, and staged certificates for all actual source constructors. Those
+premises must be supplied from existing container-model resources and the source
+checking/certification path in the eventual general construction. In particular,
+this does not assert backwards transport of arbitrary completed comparisons or
+automatic certificates for all declarations accepted by the old checker.
+
+Verification: new invariant-slice tests reject illegal valuations and wrong
+prefixes, retain lawful values, and exhibit why unrestricted-candidate locality
+is too strong. Retraction tests retain recursive values at a fixed prefix and
+reject other prefixes. Focused builds also passed existing SProp opacity,
+parameter-let, primitive-projection/capture, computed observation and guarded
+signature regressions. Assumption audits cover regional slicing, both actual
+block/specialized fixed-point equalities and regressions; they use the existing
+primitive/model assumptions and weak ChoiceOp, with no new axioms/admissions or
+normalization/accessibility premises. No checker acceptance, support predicate,
+consistency statement or other worktree changed.
+
+Next: derive the coupled observed signature and its simultaneous positivity,
+source correspondence and bounds from arbitrary checked finite expansions;
+then integrate the model extension. The source fixed-point equality above
+provides the missing semantic justification for specializing existing containers,
+but is not itself that general compiler/construction theorem.
+
 ## Completed-branch source soundness after `b351f5b0b`
 
 The staged/completed branch-interpretation boundary below is now resolved for

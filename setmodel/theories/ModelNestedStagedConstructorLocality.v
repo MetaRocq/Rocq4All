@@ -123,9 +123,9 @@ Theorem staged_constructor_fits_locality n s
  (typed : typing Σ (smash_context [] md.(ind_params)) (nested_constructor_source kn md body cd) (tSort s))
  v pv indices values (count : #|pv| = context_assumptions md.(ind_params))
  (fitted : tsat g v (ptel md) junk pv) (hv : satisfies v (global_ext_constraints Σ))
- (slice : forall w args,
-   g.(g_ind) (mkInd kn 0) (abstract_ind_instance md) w (firstn n pv ++ args) ≡
-   g'.(g_ind) (mkInd kn 0) (abstract_ind_instance md) w (firstn n pv ++ args)) :
+ (slice : forall args,
+   g.(g_ind) (mkInd kn 0) (abstract_ind_instance md) v (firstn n pv ++ args) ≡
+   g'.(g_ind) (mkInd kn 0) (abstract_ind_instance md) v (firstn n pv ++ args)) :
  ctor_fits g v md body pv indices k values ↔ ctor_fits g' v md body pv indices k values.
 Proof.
  pose (actual := staged_value_variables pv).
@@ -145,14 +145,14 @@ Proof.
      nested_constructor_telescope_products. constructor. }
  have hE := staged_values_smashed_satisfied g v md.(ind_params) pv count parameters_scoped fitted.
  have hE' := uniform_context_agree g g' kn constants outside v _ parameters_absent _ hE.
- assert (agrees : forall w args,
-   g.(g_ind) (mkInd kn 0) (abstract_ind_instance md) w
-     (map (interp g w local) (firstn n (to_extended_list (smash_context [] md.(ind_params)))) ++ args) ≡
-   g'.(g_ind) (mkInd kn 0) (abstract_ind_instance md) w
-     (map (interp g w local) (firstn n (to_extended_list (smash_context [] md.(ind_params)))) ++ args)).
- { intros w args. have prefix := staged_values_formal_prefix g v w md.(ind_params) pv n count.
-   exact (trans (fequal (fun ps => g.(g_ind) (mkInd kn 0) (abstract_ind_instance md) w (ps ++ args)) prefix)
-     (trans (slice w args) (sym (fequal (fun ps => g'.(g_ind) (mkInd kn 0) (abstract_ind_instance md) w (ps ++ args)) prefix)))). }
+ assert (agrees : forall args,
+   g.(g_ind) (mkInd kn 0) (abstract_ind_instance md) v
+     (map (interp g v local) (firstn n (to_extended_list (smash_context [] md.(ind_params)))) ++ args) ≡
+   g'.(g_ind) (mkInd kn 0) (abstract_ind_instance md) v
+     (map (interp g v local) (firstn n (to_extended_list (smash_context [] md.(ind_params)))) ++ args)).
+ { intros args. have prefix := staged_values_formal_prefix g v v md.(ind_params) pv n count.
+   exact (trans (fequal (fun ps => g.(g_ind) (mkInd kn 0) (abstract_ind_instance md) v (ps ++ args)) prefix)
+     (trans (slice args) (sym (fequal (fun ps => g'.(g_ind) (mkInd kn 0) (abstract_ind_instance md) v (ps ++ args)) prefix)))). }
  have same := staged_uniform_observation (gcc:=gcc) (Σ:=Σ) valid injectivity heads g g' sound sound'
    (mkInd kn 0) (abstract_ind_instance md) n constants outside _ _ _ certificate s typed shape
    v local values (pv ++ indices) hv hE hE' agrees.
@@ -220,7 +220,7 @@ Proof.
  - intros; reflexivity.
  - apply gV_agree.
  - exact (uniform_checked_parameters_absent univs retro kn md rest wfbase fresh checked).
- - intros w args. apply uniform_candidate_head.
+ - intros args. apply uniform_candidate_head.
    rw length_firstn. symmetry. apply Nat.min_l. now rw count.
 Qed.
 Theorem staged_checked_family_values n body

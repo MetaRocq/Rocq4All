@@ -3,6 +3,7 @@
     Guards depend on the index/value, not on the recursive candidate. This
     permits shared auxiliary fibres for indexed source families without
     identifying their inhabitants. *)
+From Stdlib Require Import ssreflect.
 From MetaRocq.SetModel Require Import SetLogic NestedFixedPoint NestedObservationMutual.
 Set Default Goal Selector "!".
 Section Reindex.
@@ -37,6 +38,30 @@ Qed.
 Theorem guarded_observation_lfp i : nested_lfp F i ↔ guard i ∧ nested_lfp G (observe i).
 Proof. split; [exact (guarded_observation_lfp_forward i)|exact (guarded_observation_lfp_backward i)]. Qed.
 End Reindex.
+(** Derive commutation from a reconstruction map, rather than assume it. *)
+Section Retraction.
+Context {I J : Set} (observe : I -> J) (restore : J -> I)
+ (guard : nested_pred I) (F : nested_pred I -> nested_pred I)
+ (Fmono : nested_mono F)
+ (guarded : forall P i, F P i -> guard i)
+ (restores : forall i, guard i -> restore (observe i) ≡ i).
+Definition guarded_retraction_operator (Q : nested_pred J) : nested_pred J :=
+ fun j => F (guarded_observation_pull observe guard Q) (restore j).
+Lemma guarded_retraction_mono : nested_mono guarded_retraction_operator.
+Proof.
+ intros P Q incl j step. refine (Fmono _ _ _ _ step).
+ intros i [valid h]. split; [exact valid|exact (incl _ h)].
+Qed.
+Theorem guarded_retraction_lfp i :
+ nested_lfp F i ↔ guard i ∧ nested_lfp guarded_retraction_operator (observe i).
+Proof.
+ apply (guarded_observation_lfp observe guard F guarded_retraction_operator Fmono guarded_retraction_mono).
+ intros Q k. split.
+ - intro step. have valid := guarded _ _ step. split; [exact valid|].
+   exact (transpS (F (guarded_observation_pull observe guard Q)) (sym (restores k valid)) step).
+ - intros [valid step]. exact (transpS (F (guarded_observation_pull observe guard Q)) (restores k valid) step).
+Qed.
+End Retraction.
 Section Mutual.
 Context {I S O : Set} (observe : S -> O) (guard : nested_pred S)
  (F : nested_pred I -> nested_pred S -> nested_pred I)

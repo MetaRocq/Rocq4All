@@ -52,3 +52,34 @@ Qed.
 Example same_auxiliary_for_wrong_index : nested_lfp target (observe (2,[7])).
 Proof. apply auxiliary_all. Qed.
 End IndexedObservation.
+
+Module PrefixRetraction.
+Definition guard (i : nat * list nat) := fst i ≡ 7.
+Definition step (P : nested_pred (nat * list nat)) (i : nat * list nat) :=
+ guard i ∧ match snd i with [] => TrueS | _::xs => P (fst i,xs) end.
+Definition observe := @snd nat (list nat).
+Definition restore (xs : list nat) := (7,xs).
+Lemma restores i : guard i -> restore (observe i) ≡ i.
+Proof. destruct i as [n xs]. intro same. exact (fequal (fun k => (k,xs)) (sym same)). Qed.
+Lemma step_mono : nested_mono step.
+Proof.
+ intros P Q incl [n xs] [valid h]. split; [exact valid|]. destruct xs; [exact h|exact (incl _ h)].
+Qed.
+Definition specialized := guarded_retraction_operator observe restore guard step.
+Lemma specialized_all xs : nested_lfp specialized xs.
+Proof.
+ induction xs as [|a xs ih]; apply (nested_lfp_closed specialized (guarded_retraction_mono observe restore guard step step_mono));
+ split; [reflexivity|exact ttS|reflexivity|split; [reflexivity|exact ih]].
+Qed.
+Theorem source_exact n xs : nested_lfp step (n,xs) ↔ n ≡ 7.
+Proof.
+ pose proof (guarded_retraction_lfp observe restore guard step step_mono
+   (fun _ _ h => fstS h) restores (n,xs)) as bridge.
+ split; [intro h; exact (fstS (fstS bridge h))|].
+ intro same. apply (sndS bridge). split; [exact same|apply specialized_all].
+Qed.
+Example fixed_prefix_keeps_recursive_values : nested_lfp step (7,[1;2;3]).
+Proof. apply (sndS (source_exact _ _)). reflexivity. Qed.
+Example foreign_prefix_refused : nested_lfp step (0,[1;2;3]) -> FalseS.
+Proof. intro h. pose proof (fstS (source_exact _ _) h) as impossible. inversion impossible. Qed.
+End PrefixRetraction.
