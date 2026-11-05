@@ -199,6 +199,8 @@ theories/ModelNestedUniformCandidates.v
 theories/ModelNestedStagedUniformity.v
 theories/ModelNestedStagedConstructorLocality.v
 theories/ModelNestedLawfulSlices.v
+theories/ModelNestedSupportedSlices.v
+theories/ModelNestedSupportedSlicesTests.v
 theories/ModelNestedLawfulSlicesTests.v
 theories/ModelNestedStagedConstructorLocalityTests.v
 theories/ModelNestedStagedUniformityTests.v

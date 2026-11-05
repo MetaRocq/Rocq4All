@@ -7,6 +7,45 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Supported-container premises after `421b4e755`
+
+`ModelNestedSupportedSlices.v` discharges the operator-monotonicity and
+modeled-family-smallness premises of lawful specialization for existing
+supported/plain singleton containers. It does **not** finish the general proof.
+
+- Checked parameter agreement and `ro_hpos` derive `blockΨ` monotonicity.
+- An informative supported singleton is a relevant recursive block: variant
+  fields satisfy recursive independence; propositional support contradicts the
+  informative sort. `ro_hX` supplies its fibre bounds, with parameter fitting
+  transported between completed and arity-only semantic bases.
+- `supported_uniform_specialization_exact` therefore takes checked support/plain
+  evidence, staged source certificates and the existing injectivity/head
+  resources, rather than independent monotonicity and family-smallness proofs.
+- The typed-reduction ancestor now includes `ModelRelBlock`, making those results
+  available in the same semantic environment structure as the nested modules.
+  Separately instantiated model modules have incompatible environment records.
+- `ModelNestedSupportedSlicesTests.v` derives the staged certificate from the
+  actual checked parameterized Box constructor and instantiates specialization.
+  This tests the block fixed point. It does not separately identify `ind_of`'s
+  nonrecursive direct-interpretation branch with that fixed point.
+
+The remaining general construction is still substantive. The guarded signature
+interface takes local data, child domains/indices, admissibility, source/observed
+commutation, and simultaneous monotonicity. These are not yet produced for every
+checked finite nested expansion. In particular, a closed expansion excludes the
+main owner but may contain auxiliary markers; it does not by itself justify
+covariance in all mutual candidates. Observation preservation while recursive
+captured values change needs source provenance and original container positivity.
+No new final semantic premise, acceptance restriction, support extension or
+consistency statement was introduced to bypass this obligation.
+
+Validation: full local SetModel build, including the existing consistency and
+checker-consistency modules, passed. Five assumption audits (monotonicity,
+smallness, supported specialization, Box certificate and Box specialization)
+use existing primitive/model specifications and weak `C.ZFchoice`; no new axioms
+or admissions were added. Coverage accounts for 910 sources. Root `make all`
+and external arena builds were not run.
+
 ## Lawful uniform-prefix fixed-point slicing after `5b27da10b`
 
 The connection to the existing container least fixed point is now proved,
