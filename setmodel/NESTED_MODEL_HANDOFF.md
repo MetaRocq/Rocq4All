@@ -7,6 +7,53 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Constructor-observation locality after `ad6940d3a`
+
+The staged certificate now preserves constructor observations and the actual
+staged block operator, not merely interpreted type sets.
+
+- `ModelNestedStagedUniformity.staged_type_proof_conflict` excludes an opaque
+  proof certificate for a source known to be a type. Annotated typing uniqueness
+  plus existing conversion soundness would otherwise put a sort interpretation
+  inside `oneS`, contradicting singleton nonemptiness. No normalization premise
+  or SProp body reduction is used.
+- `staged_uniform_observation` handles the original constructor telescope,
+  dependent fields, and certified reductions. `staged_checked_observation_locality`
+  derives both candidate comparison resources from checked staged declarations.
+- `ModelNestedStagedConstructorLocality.v` names arbitrary semantic parameter
+  values with local variables and an assignment; it does not quote set values.
+  Parameter lets are handled by the existing context-substitution/smashing
+  semantics. `staged_telescope_body_sorted` uses the annotated let-body rule to
+  retain sorted source typing. `staged_checked_constructor_types` derives raw
+  and expanded source typings directly from `on_constructor` in staged arities.
+- `staged_checked_constructor_fits` derives parameter closure/absence, source
+  scope and typing from checked metadata, then proves original `ctor_fits`
+  equivalence under prefix restriction. `staged_checked_family_values` retains
+  original tags and fields. `staged_checked_operator_locality` retains all
+  parameter, result-index and projection-validity checks of `blockΨ`.
+- `staged_bounded_operator_locality` only needs bounds on one modeled family L;
+  the bounds for an invariant R below L are derived, not new caller premises.
+- `ModelNestedStagedConstructorLocalityTests.v` exercises two semantic actuals
+  separated by a parameter definition; the one-assumption prefix selects the
+  original first actual. The cyclic opaque-proof regression still compiles.
+
+Important remaining boundary: these operator theorems instantiate `blockΨ`
+with `block_base (genv_of rest) kn (arities_decl md)`, exactly the base for `gAr`.
+The existing global recursive interpretation uses `block_base ... md` instead.
+Their constructor encodings coincide, but owner branch lookup differs. Do not
+identify their fixed points without proving the relevant source/soundness
+transport. Also retain legal-valuation and invariant-candidate obligations when
+connecting operator locality to the bounded fixed-point restriction theorem.
+No claim of arbitrary-block model or consistency completion is made.
+
+Verification: focused source/observation/locality tests, the cyclic SProp test,
+parameter-let projection tests, original primitive-capture kernel fixture and
+its semantic mutual model passed. Five assumption audits (proof/type separation,
+observation locality, source typing, checked/bounded operator locality) use only
+existing primitive specifications and model assumptions, including the existing
+weak ChoiceOp where staged soundness uses it. No added axiom/admission, new
+normalization/accessibility premise, checker acceptance change or root full build.
+
 ## Step 1: staged-certificate semantic adapter after `0e471a993`
 
 The certificate route now has a checked semantic adapter. This is **not** a
