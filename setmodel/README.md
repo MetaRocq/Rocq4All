@@ -79,6 +79,17 @@ model extension. See [the current handoff](NESTED_MODEL_HANDOFF.md#observation-b
 for the remaining source-derived signature and global-model obligations.
 
 
+`NestedCompositionalOpening.v` additionally preserves nested source fields such
+as `Box self`. It builds source operators over previously certified containers,
+while keeping self references active and recursively specializing structured
+actuals. Source preservation, binder transport and a sufficient registered-view
+exposure theorem are proved with ordinary guard checking. Rose-over-Box tests
+reopen the original source expansion, expose arbitrary-depth Rose towers with
+exactly two copies per layer, and emit the previously checked three-family
+metadata; the actual emitted observations inherit its covariance. The staged
+catalogs are explicit, and this owner-closed, single-uniform-parameter interface
+does not yet derive the general dependent source translation or model bounds.
+
 The `nested-inductive-set-model` development follows the specialization encoding
 of Lamiaux, Forster, Sozeau, and Tabareau, *Nested Inductive Types: Justified and
 Usable Nested Inductive Types in Lean and Rocq*, §3.1

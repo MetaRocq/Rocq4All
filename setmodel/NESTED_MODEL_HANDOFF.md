@@ -7,6 +7,61 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Composing earlier containers with recursive source templates
+
+`NestedCompositionalOpening` now retains source fields such as `Box self`.
+It follows the artifact's `arg_is_nested`/`specialize_argument` cases: source
+recipes distinguish parameter fields, direct self references, and nested
+applications. A new source operator closes over an explicit catalog of earlier
+certified operators. Direct self references stay active; constructor fields
+share one fresh family. Parameter continuations carry extended lexical heads
+and binder depths, with source-term lifting and context transport proved.
+
+`certified_container_operator` separates executable expansion from its generic
+source-expansion proof. `polynomial_operator` imports the previous Box/List
+certificates. `compositional_parameter_source` records declared metadata,
+source abstractions and exact instantiated-constructor equations for multiple
+constructors containing nested recipes. `compositional_operator` builds an
+operator using the earlier catalog. Thus the catalog can be assembled in
+several finite stages; source templates need not all be polynomial.
+
+The execution is guarded: source recipes recurse on their finite syntax,
+operators close over previously supplied operators, and
+`open_compositional_view` recurses on the structured actual. No pass count,
+fuel, or disabled guard checking is used. This is explicit staged construction,
+not yet automatic extraction or an environment-rank theorem for every checked
+source. The present interface is for owner-closed reopening, one recorded
+uniform parameter, no residual indices, and parameter/self/nested fields.
+The original generic opening handles owner-recursive actuals before this pass.
+
+`compositional_operator_exposes` derives the existing hidden-active-name
+inspection from registration of every nested recipe and exposure guarantees
+for the earlier operators. `open_compositional_view_exposed` covers registered
+unary nested actual views ending in a listed active head. These are sufficient
+structural conditions, not new production checks or general joint-positivity,
+capture-admissibility, or semantic-bounds certificates. Unregistered recipes
+remain source-preserving closed leaves and are outside the exposure theorem.
+
+`NestedCompositionalOpeningTests` builds Box first and Rose over Box, using
+Rose's actual source abstraction for its `Box self` constructor. The provider
+reopens the original certified `Rose Tree` expansion and reproduces the earlier
+two-pass result in one revisit. For every depth `n`, Rose towers over an active
+head expose every nested field and allocate exactly `2*n` copies. Numbering
+reuses the pre-existing outer family; actual Rose/Box emission equals the
+previously fully checked three-family target. Recorded prefix zero stays zero.
+`ModelNestedCompositionalOpeningTests.compositional_emitted_covariant` transports
+the existing observation covariance along this exact emission equality.
+
+Still open: extracting the staged catalogs and source views from arbitrary
+checked declarations, higher-arity parameters and dependent source telescopes,
+indices/nonuniform parameters, general capture/bounds and source/model
+correspondence. Production acceptance and the consistency boundary are unchanged.
+
+Validation: full SetModel build, 254 source-matching compiled modules, 932
+registered repository sources. Assumption audits cover source preservation,
+staged exposure, arbitrary-depth allocation, original-source reopening, actual
+emission and covariance; no new axioms, admissions or disabled guard checking.
+
 ## Direct recursive sources and finite polynomial specialization
 
 `NestedPolynomialOpening` extends the structured-view consumer beyond unary
@@ -16,7 +71,7 @@ self-recursive fields refer to the already allocated active family. Multiple
 constructors share that family. The current source interface covers singleton,
 unindexed declarations with one recorded uniform parameter, and constructor
 fields that are either that parameter or the fully specialized self family.
-It does not yet cover source fields such as `Box self`.
+That interface alone does not cover `Box self`; the compositional layer above does.
 
 `polynomial_parameter_source` records declared metadata, constructor templates,
 source abstractions and exact instantiated-constructor equations. The execution
@@ -46,7 +101,7 @@ observations; the included existing `rose_block_operator_monotone` covers the
 corresponding block operator.
 
 The catalog remains explicit. Source-schema extraction for arbitrary checked
-containers, nested source fields, general indices/nonuniform parameters,
+containers, arbitrary dependent source fields, general indices/nonuniform parameters,
 capture independence, bounds and source/model correspondence remain open.
 No general positivity or capture-admissibility claim follows from the scope
 transport lemmas. The old production entry point and consistency boundary
@@ -262,9 +317,9 @@ as the original block fixed point.
 
 Validation with `OCAMLPATH="$PWD/template-rocq" opam exec --switch=rocq-dev --
 make -C setmodel -f Makefile.rocq -j2 all` passes from the repository root.
-The local plugin path is needed when rebuilding Template-dependent tests. All 251 registered SetModel sources have successful
+The local plugin path is needed when rebuilding Template-dependent tests. All 254 registered SetModel sources have successful
 artifacts matching their current source hashes. Source registration accounts
-for 929 repository sources. Assumption audits cover the joint membership
+for 932 repository sources. Assumption audits cover the joint membership
 and block theorems, rose regression, global bridges, Box, refinement/emission, joint compilation,
 repeated specialization, structured parameter transport/opening, generated target
 checking and three-family covariance;
