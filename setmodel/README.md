@@ -45,7 +45,19 @@ Each theorem has three variants with axioms, stated after the axiom shapes:
 `ConsistencyACSig`/`CheckerConsistencyACSig` (every model of `IZFU_AC`,
 `choice_safe_axioms`, adding excluded middle and the axiom of choice).
 
-### Nested inductives: semantic mutualization
+#**Blocking finding:** `ModelNestedUniverseGuardTests.v` proves that the current
+nested-source `blockΨ` is not monotone, even on invariant candidates, for
+`Tree := leaf | node : Box Tree -> Tree`. Candidate fibres are subsets of a
+universe, but Box's parameter guard requires membership in that universe.
+Under explicit classical membership, the current `block_lfp` and global lookup
+even exclude the constructor-coded value of `node (wrap leaf)`. The source is
+outside `only_supported`, so existing consistency results are unaffected.
+Completion requires a revised nested interpretation, for example by deriving
+a small mutual bound before forming candidate fibres. The existing extracted
+prefixed-point equivalences do not establish that repair. See the
+[precise counterexample and proof inventory](NESTED_MODEL_HANDOFF.md#blocking-semantic-counterexample-universe-guards-and-unrestricted-candidates).
+
+## Nested inductives: semantic mutualization
 
 The observation-based continuation avoids treating syntactic context
 strengthening as a prerequisite for every mutual encoding.
