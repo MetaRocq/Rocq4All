@@ -533,7 +533,7 @@ Definition template_heterogeneous_conversion {cf : checker_flags} {gc : GuardChe
     ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 
 Section SpineCongruence.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** A genuine application cannot have a saturated inductive or constructor
     as its source head: its canonical result would have to be a product. *)
@@ -585,7 +585,7 @@ Proof.
   intros T U left right.
   destruct (heads _ _ (annotated_app_head left) (annotated_app_head right)) as [head_conversion].
   destruct (arguments _ _ (annotated_app_argument left) (annotated_app_argument right)) as [argument_conversion].
-  pose proof (converted := reconstructed_application_conversion wfΣ hInj
+  pose proof (converted := reconstructed_application_conversion wfΣ hInj hNorm
     head_conversion argument_conversion (annotated_app_head right)).
   apply sq. exact (conversion_retype wfΣ converted left).
 Qed.
@@ -781,7 +781,7 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Section ProjectionSoundness.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** Type uniqueness recovers the erased universe instances and parameter
     comparisons from the scrutinees, including dependent parameter lets. *)
@@ -800,7 +800,7 @@ Proof.
   destruct (scrutinees _ _ hc hc') as [converted_scrutinees].
   destruct (annotated_typing_boundary (wfΣ := wfΣ) hc) as [r head].
   destruct (annotated_typing_boundary (wfΣ := wfΣ) hc') as [r' head'].
-  destruct (reconstructed_type_conversion wfΣ converted_scrutinees hc') as [q compared_types].
+  destruct (reconstructed_inductive_conversion wfΣ hInj hNorm converted_scrutinees hc') as [q compared_types].
   destruct (property1_ind_injective hInj _ _ _ _ _ _ _ _ _ head head' compared_types)
     as [md0 [id0 [declared0 [instance [instance' [instances arguments]]]]]].
   assert (same : md0 = md' /\ id0 = id').

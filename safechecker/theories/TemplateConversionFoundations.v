@@ -483,7 +483,7 @@ Qed.
 End Binders.
 
 Section Applications.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** Reading a different product for the same function changes the result
     type without changing the source application. Product injectivity supplies
@@ -495,7 +495,7 @@ Lemma template_application_retyping
   (new_head : typing Σ Γ f (tProd na' sA' sB' A' B')) :
   typing Σ Γ (tApp na sA sB A B f a) (subst0 [a] B').
 Proof.
-  pose proof (agreed := reconstructed_application_conversion wfΣ hInj
+  pose proof (agreed := reconstructed_application_conversion wfΣ hInj hNorm
     (cumul_Refl typing Σ Γ Conv f _ old_head)
     (cumul_Refl typing Σ Γ Conv a _ argument) new_head).
   destruct (cumul_typing wfΣ Γ Conv _ _ _ agreed) as [old_at_old new_at_old].
