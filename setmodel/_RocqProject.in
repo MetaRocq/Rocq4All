@@ -242,3 +242,8 @@ theories/SupportedDec.v
 theories/CheckerConsistencySpec.v
 theories/CheckerConsistency.v
 theories/Assumptions.v
+
+theories/NestedRepeatedSpecialization.v
+theories/NestedRepeatedSpecializationTests.v
+theories/NestedRepeatedCheckingTests.v
+theories/ModelNestedRepeatedSpecializationTests.v
