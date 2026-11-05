@@ -7,9 +7,68 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Repeated specialization following PLDI 2026 §3.1
+
+The chosen route is repeated source-guided specialization, as described on
+paper pages 244:13–16. `NestedRepeatedSpecialization` adds a structurally
+recursive pass over expansion views. A `generic_reopening` supplies an
+executable view transformation and a proof that each replacement expands the
+same source in its original lexical context. The pass revisits already opened
+constructors, preserves their source abstraction and recorded uniform count,
+and permits additional copies. Newly opened children are visited on the next
+pass. Syntax computation is separate from proof transport; no guard checking
+is disabled and no axiom or admission is used.
+
+`generic_specialize_passes` composes a specified finite number of passes.
+`generic_number_specialized_block` feeds the resulting source certificates to
+numbering. `NestedGenericNumbering.generic_number_expanded_sources` now exposes
+that shared numbering entry point; the previous `generic_number_block` API
+and production checker acceptance are preserved. The new API currently takes
+a source-certified reopening provider and a pass count: it does **not** yet
+construct a provider or a sufficient terminating schedule for arbitrary
+checked declarations. `nested_active_field_exposed` is an inspection of
+hidden active names, not a new production acceptance condition or a theorem
+about capture admissibility, source typing, or joint positivity.
+
+The Box/Rose/Tree obstruction below now has a complete finite specialization
+regression in `NestedRepeatedSpecializationTests`:
+
+- `nrs_initial_checked` derives the initial Rose opening from declared source
+  metadata, including the node abstraction `Box(marker) -> marker`.
+- `nrs_reopen` recognizes the declared unary Box and derives its opening using
+  its source constructor, the recorded count 1 and a proved fresh marker.
+- The first revisit creates the Box copy. The second exposes its payload as
+  an active reference to the existing Rose copy. There remain exactly two
+  copies; the active-name inspection succeeds.
+- Actual numbering and constructor emission produce `Tree -> RoseTree`,
+  `BoxRoseTree -> RoseTree`, and `RoseTree -> BoxRoseTree`. The fixture supplies
+  the two one-parameter call records and empty capture prefixes explicitly;
+  it does not claim a new general capture-planning theorem.
+- `nrs_assembled_matches_emission` identifies these constructor types with
+  the generated target metadata. `NestedRepeatedCheckingTests` proves full
+  `on_inductive` checking and supported/plain membership for that target.
+- `ModelNestedRepeatedSpecializationTests` proves covariance of the actual
+  emitted observations and the actual three-family `blockΨ`, with no
+  foreign-container variance premise.
+
+This resolves the concrete missing opening; it does not yet prove general
+completion, the general capture/bounds obligations, or source/model
+correspondence. Next implement reopening providers from the paper's structured
+positive parameter views, then prove that a source-founded schedule eliminates
+all eligible nested occurrences. The artifact's one-step positivity theorem
+alone does not supply that schedule. Preserve the recorded uniform count;
+do not infer a larger prefix from accidental uniformity.
+
+Validation: the full SetModel build passes under `rocq-dev` with the local
+Template plugin path. All 245 registered SetModel sources have source-matching
+successful artifacts; repository registration accounts for 923 Rocq sources.
+Assumption audits cover pass/source preservation, specialized numbering,
+source opening, emitted-constructor agreement, full target checking and actual
+block covariance. They report only existing primitive/model dependencies.
+
 ## Obstruction to the proposed general extraction lemma
 
-The existing emitted syntax cannot always receive a `joint_positive`
+The original one-pass emitted syntax cannot always receive a `joint_positive`
 certificate, even for a valid positive source. This is now a regression, rather
 than an unproved completeness claim:
 
@@ -41,16 +100,14 @@ This is a limitation of the proposed compilation/proof route, not a rejection
 of the source declaration and not a counterexample to the existing conditional
 covariance theorems.
 
-The next implementation must either reopen such foreign-container applications
-using their checked source declarations and track the new copies, or establish
-foreign-container covariance in the actual model and extend the semantic
-certificate. Reopening must preserve recorded uniform counts and lexical
-captures and carry a termination argument. Arbitrary-environment agreement on
-a foreign name alone does not imply covariance in its arguments. The remaining
+Repeated source-guided reopening is now implemented as an explicit additional
+pass, with the Box/Rose/Tree regression above. The old one-pass obstruction
+remains a valid regression. General reopening must preserve recorded uniform
+counts and lexical captures and carry a completion argument. The remaining
 signature bounds and source/model correspondence obligations still apply.
 
-Validation: the full SetModel build and source-matching artifact audit pass
-(241 modules). `python3 tools/test-nested-positivity.py --environment-only`
+Earlier obstruction-regression validation passed the full SetModel build and
+source-matching artifact audit (then 241 modules). `python3 tools/test-nested-positivity.py --environment-only`
 passes, including the new nested-recursive-container regression. Assumption
 checks of the new abstraction, expansion, emission and impossibility lemmas
 report only the existing primitive string/integer/float types.
@@ -98,10 +155,11 @@ as the original block fixed point.
 
 Validation with `OCAMLPATH="$PWD/template-rocq" opam exec --switch=rocq-dev --
 make -C setmodel -f Makefile.rocq -j2 all` passes from the repository root.
-The local plugin path is needed when rebuilding Template-dependent tests. All 241 registered SetModel sources have successful
+The local plugin path is needed when rebuilding Template-dependent tests. All 245 registered SetModel sources have successful
 artifacts matching their current source hashes. Source registration accounts
-for 919 repository sources. Assumption audits cover the joint membership
-and block theorems, rose regression, global bridges, Box, refinement/emission and joint compilation;
+for 923 repository sources. Assumption audits cover the joint membership
+and block theorems, rose regression, global bridges, Box, refinement/emission, joint compilation,
+repeated specialization, generated target checking and three-family covariance;
 they use existing primitive/model specifications and weak `C.ZFchoice`, with no
 new axioms or admissions. The repository-wide artifact audit still reports
 unbuilt/stale UntypedSafeChecker, pipeline and benchmark sources outside this
