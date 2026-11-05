@@ -7,6 +7,45 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Active references, joint covariance and global specialization
+
+`NestedGenericNumbering` now refines owner-relative closed leaves before
+numbering. `NestedGenericActiveRefinement` exposes positive auxiliary calls and
+product spines, preserving expansion certificates, material terms and copy
+counts. `NestedActiveCompilation` proves that the numbered field and constructor
+emitters preserve their output under this refinement. Regressions exercise
+nearest lexical bindings and capture-prefix lifting. A negative auxiliary
+occurrence can still satisfy the original owner-relative closed rule; refinement
+does not claim to make such a leaf jointly positive.
+
+`ModelNestedJointPositivity` proves simultaneous covariance from an explicit
+multi-head source-shape certificate. This now reaches the actual `ctor_fits`,
+`ind_sem_v` and `blockΨ` predicates, preserving original fields, result-index
+equations, parameter definitions and projection guards. The generated rose/list
+block supplies its certificates by computation and instantiates
+`joint_block_monotone` for both bodies. General certificate extraction from
+arbitrary nested-opening provenance is still required; the finite check is not
+an additional production acceptance condition.
+
+`ModelNestedNonrecursiveFixedPoint` closes the direct-global-lookup gap below.
+For checked nonrecursive metadata, `blockΨ` is candidate independent and its
+least fixed point equals the direct interpretation used by `ind_of`.
+`supported_global_specialization_exact` therefore connects actual global
+membership to the uniform specialization. Recursive containers retain their
+explicit universe-bound guard; nonrecursive containers require no such guard.
+`checked_box_global_specialization` now tests actual global membership as well
+as the original block fixed point.
+
+Validation with `opam exec --switch=rocq-dev -- make -C setmodel -f
+Makefile.rocq -j2 all` passes. All 239 registered SetModel sources have successful
+artifacts matching their current source hashes. Source registration accounts
+for 917 repository sources. Nine assumption audits cover the joint membership
+and block theorems, rose regression, global bridges, Box and refinement/emission;
+they use existing primitive/model specifications and weak `C.ZFchoice`, with no
+new axioms or admissions. The repository-wide artifact audit still reports
+unbuilt/stale UntypedSafeChecker, pipeline and benchmark sources outside this
+task. Root `make all` and external arena builds were not run.
+
 ## Supported-container premises after `421b4e755`
 
 `ModelNestedSupportedSlices.v` discharges the operator-monotonicity and
@@ -26,8 +65,8 @@ supported/plain singleton containers. It does **not** finish the general proof.
   Separately instantiated model modules have incompatible environment records.
 - `ModelNestedSupportedSlicesTests.v` derives the staged certificate from the
   actual checked parameterized Box constructor and instantiates specialization.
-  This tests the block fixed point. It does not separately identify `ind_of`'s
-  nonrecursive direct-interpretation branch with that fixed point.
+  This initially tested only the block fixed point. The global lookup bridge
+  described above now also covers `ind_of`'s direct nonrecursive branch.
 
 The remaining general construction is still substantive. The guarded signature
 interface takes local data, child domains/indices, admissibility, source/observed
