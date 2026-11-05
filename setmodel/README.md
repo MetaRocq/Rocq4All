@@ -1726,3 +1726,10 @@ with a built uniform-parameter checkout. The primitive-capture fixture passes
 that staged validation, but the newer nested core refuses the final Tree block.
 Consequently this does not authorize a wholesale checker merge or establish
 backwards comparison transport. See the Step 1 section of the handoff.
+
+`ModelNestedStagedConstructorLocality.v` now carries this through original
+constructor fitting and the staged `blockΨ`, deriving source scope, sorted
+typing and parameter-let obligations from checked metadata. Its bounded form
+uses only the existing modeled-family bounds. The remaining global link must
+account for the difference between staged and completed branch interpretations;
+these operator equations alone do not identify the completed container fixed point.
