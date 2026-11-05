@@ -453,6 +453,165 @@ Proof.
    T ps typed parameters)as[result executed].
  exists result. now apply computational_pfix_graph_iff.
 Qed.
+
+(** ** Completeness of the declaration check
+
+    Every certified source is accepted by a completed execution. Classification
+    is total on typed sources, so a proof certificate cannot be classified as
+    a non-proof. The checker's reduction is the translation of the deterministic
+    positivity step, and products, abstractions and inductive applications have
+    no steps, so the reductions of a certificate are exactly those the checker
+    performs. *)
+Lemma declaration_uniform_nonproof_reduct Γ ps t next
+ (step:direct_positivity_reduct declarations t=Some next):
+ declaration_uniform_nonproof declarations run owner marker u members nrec Γ ps t =
+ if template_no_ind_occ owner.(inductive_mind) t then o_ret(Some t)
+ else nested_typed_abstraction_call Γ ps next o_ret.
+Proof.
+ unfold declaration_uniform_nonproof. destruct(template_no_ind_occ _ t);[reflexivity|].
+ destruct t; try discriminate step; cbn[AstUtils.decompose_app]; try now rw step.
+ destruct t. all: try (now rw step). all: discriminate step.
+Qed.
+
+Lemma declaration_uniform_nonproof_inductive Γ ps t ind v args
+ (shape:AstUtils.decompose_app t=(Ast.tInd ind v,args)):
+ declaration_uniform_nonproof declarations run owner marker u members nrec Γ ps t =
+ if template_no_ind_occ owner.(inductive_mind) t then o_ret(Some t) else
+ (if eqb ind.(inductive_mind)owner.(inductive_mind)then
+   if Nat.ltb ind.(inductive_ind) members && eqb v u && forallb(template_no_ind_occ owner.(inductive_mind))args then
+     orec_bind(o_lift(nested_typed_uniform_with run Γ(firstn nrec args)ps))(fun uniform=>
+       o_ret(match uniform with Some true=>Some(Ast.mkApps(Ast.tInd marker u)(skipn nrec args))|_=>None end))
+   else o_ret None
+ else orec_bind(nested_typed_abstraction_args Γ ps args)(fun args=>o_ret(option_map(Ast.mkApps(Ast.tInd ind v))args))).
+Proof.
+ unfold declaration_uniform_nonproof. destruct(template_no_ind_occ _ t);[reflexivity|].
+ destruct t; cbn[AstUtils.decompose_app]in shape; try discriminate; inversion shape; subst; reflexivity.
+Qed.
+
+Lemma declaration_uniform_node Γ ps t T result
+ (typed:typing Σ Γ t T)
+ (execution:graph preferred(trans_local Γ,(map trans ps,trans t))result):
+ result=Some(trans t) \/
+ (∥nested_typed_nonproof Σ Γ t∥ /\
+  orec_returns preferred(declaration_uniform_nonproof declarations run owner marker u members nrec
+    (trans_local Γ)(map trans ps)(trans t))result).
+Proof.
+ destruct(declaration_source_classification reader Γ t T typed)as[[A[s[[inferred sorted]classified]]]].
+ apply orec_graph_returns in execution. cbn[preferred declaration_uniform_body]in execution.
+ apply orec_returns_bind_inv in execution as [observed [read returned]].
+ apply nested_candidate_lift_inv in read.
+ pose proof(nested_partial_result_unique _ _ _ read classified)as same. subst observed.
+ destruct s.
+ - left. apply orec_returns_ret_inv in returned. now symmetry.
+ - right. split;[|exact returned]. apply sq. exists A,sProp. split;[split;assumption|discriminate].
+ - right. split;[|exact returned]. apply sq. exists A,(sType t0). split;[split;assumption|discriminate].
+Qed.
+
+Theorem declaration_uniform_complete : forall ps Γ t,
+ declaration_uniform_certificate Σ owner u members nrec ps Γ t ->
+ forall T, typing Σ Γ t T -> All(fun p=>∑ U,typing Σ Γ p U)ps ->
+ forall result, graph preferred(trans_local Γ,(map trans ps,trans t))result -> result<>None.
+Proof.
+ fix complete 4. intros ps Γ t certificate T typed parameters result execution.
+ destruct certificate as [ps Γ t opaque|ps Γ t absent|ps Γ ind args head relevant same absent|
+   ps Γ ind v args relevant foreign children|ps Γ na sA sB A B relevant domain codomain|
+   ps Γ na sA sB A B b relevant domain body|ps Γ t reduct relevant reduced rest].
+ - destruct(declaration_uniform_node _ _ _ _ _ typed execution)as[->|[[nonproof] _]];[discriminate|].
+   exfalso. destruct opaque as[P[self prop]].
+   exact(nested_typed_nonproof_excludes_proof valid injectivity normalization Γ t P nonproof
+     (cumul_typing valid Γ Conv t t P self).1 (cumul_typing valid Γ Conv P P (tSort sSProp) prop).1).
+ - destruct(declaration_uniform_node _ _ _ _ _ typed execution)as[->|[_ returned]];[discriminate|].
+   unfold declaration_uniform_nonproof in returned. rw no_ind_occ_trans absent in returned.
+   apply orec_returns_ret_inv in returned. now subst.
+ - destruct(declaration_uniform_node _ _ _ _ _ typed execution)as[->|[_ returned]];[discriminate|].
+   assert(shape:AstUtils.decompose_app(trans(tInd ind u args))=(Ast.tInd ind u,map trans args)).
+   { cbn[trans]. apply AstUtils.decompose_app_mkApps. reflexivity. }
+   rw(declaration_uniform_nonproof_inductive _ _ _ _ _ _ shape)in returned.
+   destruct(template_no_ind_occ _ _);[apply orec_returns_ret_inv in returned;now subst|].
+   destruct head as [[same_mind member]].
+   assert(free:forallb(template_no_ind_occ owner.(inductive_mind))(map trans args)=true).
+   { clear -absent. induction absent as [|a args [h] rest ih];[reflexivity|]. cbn. now rw no_ind_occ_trans h ih. }
+   rw same_mind !eqb_refl (proj2 (Nat.ltb_lt _ _) member) free in returned. cbn[andb] in returned.
+   apply orec_returns_bind_inv in returned as [answer [compared returned]].
+   apply nested_candidate_lift_inv in compared. rw firstn_map in compared.
+   destruct(declaration_parameter_comparison reader Γ (firstn nrec args) ps
+     ltac:(apply All_firstn;exact(nested_inductive_arguments typed)) parameters) as [b [computed correct]].
+   assert(b=true) as ->.
+   { apply correct. apply sq. eapply All2_impl;[exact same|]. intros a f [A c]. exists A.
+     split;[exact(cumul_typing valid Γ Conv a f A c).1|exact c]. }
+   pose proof(nested_partial_result_unique _ _ _ compared computed) as ->.
+   apply orec_returns_ret_inv in returned. now subst.
+ - destruct(declaration_uniform_node _ _ _ _ _ typed execution)as[->|[_ returned]];[discriminate|].
+   assert(shape:AstUtils.decompose_app(trans(tInd ind v args))=(Ast.tInd ind v,map trans args)).
+   { cbn[trans]. apply AstUtils.decompose_app_mkApps. reflexivity. }
+   rw(declaration_uniform_nonproof_inductive _ _ _ _ _ _ shape)in returned.
+   destruct(template_no_ind_occ _ _);[apply orec_returns_ret_inv in returned;now subst|].
+   destruct(eqb_spec ind.(inductive_mind) owner.(inductive_mind));[contradiction|].
+   apply orec_returns_bind_inv in returned as [outputs [fields returned]].
+   apply orec_returns_ret_inv in returned. subst result.
+   enough(outputs<>None) by (destruct outputs;[discriminate|contradiction]).
+   pose proof(nested_inductive_arguments typed)as typed_args.
+   clear shape typed execution relevant foreign.
+   revert args children typed_args outputs fields. fix traverse 2.
+   intros args children typed_args outputs fields.
+   destruct children as [|a args head tail].
+   + cbn in fields. apply orec_returns_ret_inv in fields. now subst.
+   + cbn[map nested_typed_abstraction_args] in fields.
+     apply orec_returns_call_inv in fields as [first [first_exec continuation]].
+     destruct(nested_all_uncons typed_args) as [[U typed_a] remaining].
+     destruct first as [o|];[|exfalso; exact(complete _ _ _ head _ typed_a parameters _ first_exec eq_refl)].
+     apply orec_returns_bind_inv in continuation as [others [others_exec returned]].
+     apply orec_returns_ret_inv in returned. subst outputs.
+     destruct others as [others|];[discriminate|exact(traverse _ tail remaining _ others_exec)].
+ - destruct(declaration_uniform_node _ _ _ _ _ typed execution)as[->|[_ returned]];[discriminate|].
+   cbn[trans] in returned. unfold declaration_uniform_nonproof in returned.
+   destruct(template_no_ind_occ _ _);[apply orec_returns_ret_inv in returned;now subst|].
+   apply orec_returns_call_inv in returned as [left [left_exec continuation]].
+   destruct left as [left|];
+     [|exfalso;exact(complete _ _ _ domain _ (unlift_TypUniv(annotated_prod_decl typed)) parameters _ left_exec eq_refl)].
+   apply orec_returns_call_inv in continuation as [right [right_exec returned]].
+   apply orec_returns_ret_inv in returned. subst result.
+   destruct right as [right|];[discriminate|exfalso].
+   refine(complete _ _ _ codomain _ (inversion_Prod_codom typed) _ _ _ eq_refl).
+   + apply(nested_typed_parameters_weaken valid);[exact(typing_wf_local(inversion_Prod_codom typed))|exact parameters].
+   + rw nested_trans_lifted_parameters. exact right_exec.
+ - destruct(declaration_uniform_node _ _ _ _ _ typed execution)as[->|[_ returned]];[discriminate|].
+   destruct(nested_lambda_inputs typed)as[domain_typed body_typed].
+   cbn[trans] in returned. unfold declaration_uniform_nonproof in returned.
+   destruct(template_no_ind_occ _ _);[apply orec_returns_ret_inv in returned;now subst|].
+   apply orec_returns_call_inv in returned as [left [left_exec continuation]].
+   destruct left as [left|];
+     [|exfalso;exact(complete _ _ _ domain _ (unlift_TypUniv domain_typed) parameters _ left_exec eq_refl)].
+   apply orec_returns_call_inv in continuation as [right [right_exec returned]].
+   apply orec_returns_ret_inv in returned. subst result.
+   destruct right as [right|];[discriminate|exfalso].
+   refine(complete _ _ _ body _ body_typed _ _ _ eq_refl).
+   + apply(nested_typed_parameters_weaken valid);[exact(typing_wf_local body_typed)|exact parameters].
+   + rw nested_trans_lifted_parameters. exact right_exec.
+ - pose proof(complete _ _ _ rest) as following. clear relevant.
+   change(positivity_reduction Σ Γ t reduct)in reduced. clear rest.
+   revert following T typed result execution.
+   induction reduced as [t|t t1 t2 step reduced ih]; intros following T typed result execution.
+   + exact(following _ typed parameters _ execution).
+   + destruct(declaration_uniform_node _ _ _ _ _ typed execution)as[->|[_ returned]];[discriminate|].
+     pose proof(direct_positivity_step_trans valid view _ _ _ step _ typed) as reduct.
+     rw(declaration_uniform_nonproof_reduct _ _ _ _ reduct)in returned.
+     destruct(template_no_ind_occ _ _);[apply orec_returns_ret_inv in returned;now subst|].
+     apply orec_returns_call_inv in returned as [next [next_exec returned]].
+     apply orec_returns_ret_inv in returned. subst next.
+     exact(ih following _ (positivity_step_typing valid injectivity (comparison_neutral_injectivity comparison) _ _ _ step _ typed).1 _ next_exec).
+Qed.
+
+Corollary declaration_uniform_abstraction_complete Γ ps t T result
+ (certificate:declaration_uniform_certificate Σ owner u members nrec ps Γ t)
+ (typed:typing Σ Γ t T)(parameters:All(fun p=>∑ U,typing Σ Γ p U)ps)
+ (execution:declaration_uniform_abstraction declarations run owner marker u members nrec
+   (trans_local Γ)(map trans ps)(trans t) ↦ result):
+ result<>None.
+Proof.
+ exact(declaration_uniform_complete ps Γ t certificate T typed parameters result
+   (proj2(computational_pfix_graph_iff _ _ _)execution)).
+Qed.
 End Typed.
 
 (** * TemplateDeclarationUniformityChecked *)

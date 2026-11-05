@@ -204,7 +204,8 @@ Proof.
  apply sq. eapply All_impl;[exact positive|]. intros cd h. exact (accepts _ _ _ _ _ h).
 Qed.
 
-Theorem template_nested_positivity_complete {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} :
+Theorem template_nested_positivity_complete {cf:checker_flags} {gc:GuardChecker}
+ {pc:PositivityCriterion} {pst:PositivityStable} {gcc:GuardCheckerCorrect} :
  nested_positivity_complete template_nested_positivity_check nested_fixfree_condition.
 Proof.
  intros Σ wfΣ hretroW kernel kn md wfAr fresh declarations translated rawmd i raws cds instance bodycount inputs.
