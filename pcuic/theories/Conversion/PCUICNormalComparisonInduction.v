@@ -251,10 +251,8 @@ Lemma normal_ctx_bridge_wf_local_app_reverse {Γ Δ} Θ :
   normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
   wf_local Σ (Γ ,,, Θ) -> wf_local Σ (Δ ,,, Θ).
 Proof.
-  intros [Ξ [[converted wfΓ] [data wfΞ]]] wfΔ wfLeft.
-  pose proof (context_cumulativity_wf_local
-    (conv_ctx_cumul_ctx (conv_ctx_sym wfΓ wfΞ converted)) wfΞ wfLeft).1
-    as wfMiddle.
+  intros [Ξ [[_ [[back _] wfΓ]] [data wfΞ]]] wfΔ wfLeft.
+  pose proof (back Θ wfLeft) as wfMiddle.
   exact (wf_local_data_eq_app wfΣ Θ (normal_ctx_data_eq_sym data) wfΔ wfMiddle).
 Qed.
 
