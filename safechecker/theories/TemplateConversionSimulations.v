@@ -1185,11 +1185,13 @@ Proof.
 Qed.
 
 (** Typing rules out applying a saturated global node. Consequently the
-    raw ordinary-application test recovers the source application shape. *)
-Lemma template_source_application_origin {Γ t T} (typed : typing Σ Γ t T) :
+    raw ordinary-application test recovers the source application shape,
+    read below the lifts that erasure drops. *)
+Lemma template_source_application_origin_unlifted {Γ t T} (typed : typing Σ Γ t T)
+  (unlifted : match t with tUp _ _ _ => False | _ => True end) :
   template_ordinary_application (trans t) = isApp t.
 Proof.
-  destruct t; try reflexivity.
+  destruct t; try reflexivity; try contradiction.
   - lazymatch type of typed with typing _ _ ?subject _ =>
       change (template_ordinary_application (trans subject) = true);
       remember subject as app eqn:source end.
@@ -1200,7 +1202,7 @@ Proof.
     { intro empty. subst args. cbn in rebuilt.
       rw -rebuilt source in head_not_app. discriminate. }
     rw rebuilt in typed |- *.
-    pose proof (no_prefix := template_application_spine_no_prefix wfΣ hInj nonempty typed).
+    pose proof (no_prefix := template_application_spine_no_prefix wfΣ hInj hNorm nonempty typed).
     rw (template_trans_application_spine f args head_not_app no_prefix nonempty).
     destruct args as [|a args]; [contradiction|].
     change (typing Σ Γ (mkApps (mkApp a f) args) T) in typed.
@@ -1211,6 +1213,14 @@ Proof.
   - destruct args; reflexivity.
   - destruct args; reflexivity.
   - destruct prim as [tag value]. destruct value; reflexivity.
+Qed.
+
+Lemma template_source_application_origin {Γ t T} (typed : typing Σ Γ t T) :
+  template_ordinary_application (trans t) = isApp (source_surface_core t).
+Proof.
+  revert T typed. induction t; intros T typed; cbn [source_surface_core trans];
+    try exact (template_source_application_origin_unlifted typed I).
+  exact (IHt _ (fst (PCUICConversionBoundary.inversion_tUp typed))).
 Qed.
 End SourceShape.
 
