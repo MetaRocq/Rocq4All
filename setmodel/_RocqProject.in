@@ -250,3 +250,7 @@ theories/NestedRepeatedSpecializationTests.v
 theories/NestedParameterViewsTests.v
 theories/NestedRepeatedCheckingTests.v
 theories/ModelNestedRepeatedSpecializationTests.v
+
+theories/NestedPolynomialOpening.v
+theories/NestedPolynomialOpeningTests.v
+theories/ModelNestedPolynomialOpeningTests.v

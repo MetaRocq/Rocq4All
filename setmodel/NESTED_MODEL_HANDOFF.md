@@ -7,6 +7,56 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Direct recursive sources and finite polynomial specialization
+
+`NestedPolynomialOpening` extends the structured-view consumer beyond unary
+wrappers. It follows the artifact's distinction between `arg_is_sp_uparam`
+and `arg_is_ind`: parameter fields recursively specialize their actual view;
+self-recursive fields refer to the already allocated active family. Multiple
+constructors share that family. The current source interface covers singleton,
+unindexed declarations with one recorded uniform parameter, and constructor
+fields that are either that parameter or the fully specialized self family.
+It does not yet cover source fields such as `Box self`.
+
+`polynomial_parameter_source` records declared metadata, constructor templates,
+source abstractions and exact instantiated-constructor equations. The execution
+traverses the actual's structured view, leaving self references active, so its
+termination is accepted by ordinary guard checking. `open_polynomial_view_checked`
+preserves generic source-expansion evidence. Lifting across preceding fields
+is explicit and proved; constructor sort annotations are retained exactly.
+`polynomial_view_reopening` connects the parser/provider to the existing pass.
+
+`open_polynomial_view_copies` proves an exact allocation formula. A recognized
+source contributes one copy, plus the actual's expansion count multiplied by
+the total number of parameter fields across its constructors. Self fields
+contribute no further copies. This also accounts for duplication of actual
+expansions, rather than assuming all sources have a single parameter field.
+`polynomial_of_unary` embeds the earlier wrapper certificates into this engine.
+
+`NestedPolynomialOpeningTests` constructs a declared List source and its
+abstraction certificates: `nil` and `cons` share one copy, and `cons`'s tail
+references that copy. The parser reopens the previously closed occurrence.
+For every depth `n`, nested List towers over an active head are fully exposed
+and allocate exactly `n` copies. Additional regressions exercise a parameter
+field following a recursive field, binder lifting, recorded-prefix zero, and
+compatibility with the earlier Box/Rose pass. Actual numbering and emission
+match the List body of the fully checked `nmd_rose` Tree/List block.
+`ModelNestedPolynomialOpeningTests` proves covariance of these actual emitted
+observations; the included existing `rose_block_operator_monotone` covers the
+corresponding block operator.
+
+The catalog remains explicit. Source-schema extraction for arbitrary checked
+containers, nested source fields, general indices/nonuniform parameters,
+capture independence, bounds and source/model correspondence remain open.
+No general positivity or capture-admissibility claim follows from the scope
+transport lemmas. The old production entry point and consistency boundary
+remain unchanged.
+
+Validation: full SetModel build, 251 source-matching compiled modules, 929
+registered repository sources. Assumption audits cover source preservation,
+allocation, arbitrary-depth exposure, wrapper compatibility, actual emission
+and covariance; no new axioms, admissions or disabled guard checking.
+
 ## Structured parameter views and terminating wrapper opening
 
 The next step follows the artifact's `argument`, `sub_uparam`, and
@@ -51,9 +101,9 @@ Box occurrence recorded with zero uniform parameters. For arbitrary `n`,
 `npvt_tower_exposed` and `npvt_tower_copies` prove that an `n`-deep Box tower over
 an active head is fully exposed and produces exactly `n` copies.
 
-Remaining: generate source catalogs and structured positivity evidence for
-more general recursive/multiple-constructor containers; integrate their
-constructor-view specialization and prove general completion. The paper's
+Remaining: derive catalogs and structured positivity evidence for arbitrary
+checked containers. The direct recursive/multiple-constructor subclass above
+now has an executable specialization; general completion is still open. The paper's
 capture independence, general bounds and source/model correspondence still
 need discharge. This step proves termination for the wrapper procedure, not
 for arbitrary repeated nested-container specialization. Production acceptance
@@ -212,9 +262,9 @@ as the original block fixed point.
 
 Validation with `OCAMLPATH="$PWD/template-rocq" opam exec --switch=rocq-dev --
 make -C setmodel -f Makefile.rocq -j2 all` passes from the repository root.
-The local plugin path is needed when rebuilding Template-dependent tests. All 248 registered SetModel sources have successful
+The local plugin path is needed when rebuilding Template-dependent tests. All 251 registered SetModel sources have successful
 artifacts matching their current source hashes. Source registration accounts
-for 926 repository sources. Assumption audits cover the joint membership
+for 929 repository sources. Assumption audits cover the joint membership
 and block theorems, rose regression, global bridges, Box, refinement/emission, joint compilation,
 repeated specialization, structured parameter transport/opening, generated target
 checking and three-family covariance;
