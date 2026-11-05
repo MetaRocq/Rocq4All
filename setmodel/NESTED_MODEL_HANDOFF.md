@@ -1,11 +1,82 @@
 # Nested inductive set model continuation plan
 
-The general nested-inductive set model is **not finished**. The next milestone
-is a model-extension theorem for arbitrary eligible checked blocks, with the
-mutual signature and its obligations derived from the source certificates.
+The general nested-inductive set model is **not finished**. A proved semantic
+obstruction now requires redesigning the nested
+interpretation before model extension: see the universe-guard counterexample
+below. Mutual signatures and bounds still have to be derived from source
+certificates.
 The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
+
+## Blocking semantic counterexample: universe guards and unrestricted candidates
+
+`ModelNestedUniverseGuardTests.v` proves a substantive obstruction to the
+previous plan. The existing global interpretation cannot simply be identified
+with the finite mutual interpretation for nested sources. This is a false
+statement for the current semantics, not just an unproved correspondence.
+
+The example is Rocq-accepted:
+
+```rocq
+Inductive GuardBox (A : Type) := wrap : A -> GuardBox A.
+Inductive GuardTree := leaf : GuardTree | node : GuardBox GuardTree -> GuardTree.
+Definition inhabited_node := node (wrap GuardTree leaf).
+```
+
+The file also assembles the corresponding annotated source metadata. Let
+`U` be the parameter universe. Global Box lookup includes `pars_fit`, hence
+requires its actual `A` to satisfy **`A ∈ U`**. Recursive candidates are only
+cut down by `fib` to **subsets of `U`**. These are different conditions.
+
+* `universe_not_member_itself` proves `U ∉ U` constructively by separation.
+* `actual_box_not_covariant_on_bounded_candidates` proves that actual global
+  Box lookup is not covariant on all subsets of U: `{∅}` is small and its
+  wrapped empty value exists, whereas Box U has no members.
+* `actual_nested_block_not_monotone` lifts this to the actual `blockΨ` for
+  GuardTree, over its genuine preceding Box environment. The witnesses are
+  valuation-invariant families, ordered by inclusion; their fibres are
+  respectively `{∅}` and U. The node admitted at the smaller candidate is
+  absent at the larger one. No classical assumption is used here.
+* Under an **explicit classical membership hypothesis** (available in
+  `IZFU_EM`), `actual_nested_lfp_loses_inhabited_node` and
+  `actual_nested_global_loses_inhabited_node` prove that `block_lfp` and actual
+  `ind_of` exclude the constructor-coded value of `node (wrap leaf)`.
+
+For the last result, choose the invariant candidate excluding exactly that
+node value. Its bounded fibre is `U \ {node_value}`. It cannot belong to U:
+otherwise adjoining the small singleton would make U a member of itself.
+Thus the Box guard disables all node fields at that candidate. Only leaf
+values survive, so the candidate is prefixed and excludes the chosen node.
+The intersection defining `block_lfp` consequently excludes it too.
+
+The earlier extracted-operator equivalences remain correct: they transport
+this same intersection of prefixed candidates. The extensional predicate
+bridge deliberately did not prove unfolding for nonmonotone operators.
+The compiler/covariance results for the **ordinary mutual target** also remain
+correct. What fails is the intended identification of that target with this
+unmodified nested-source global interpretation.
+
+`guard_tree_outside_supported_fragment` computes that this source fails
+`plain_declb`. The established `only_supported` consistency theorems are not
+contradicted or extended. Reader/checker acceptance has not been changed.
+
+The recommended repair is to reverse the semantic construction order:
+derive a genuinely small closed bound from the ordinary mutual construction
+first, then form nested-source candidate fibres inside that bound. Every
+such fibre is a small type, so the parameter guard no longer switches off as
+candidates grow. This requires a revised nested interpretation and a proof
+that it preserves the existing supported interpretation; it cannot be
+implemented by adding a monotonicity lemma about the old `blockΨ`. A direct
+interpretation through the compiled mutual block is another possible design.
+General dependent sources/captures still require their own translation,
+typing, and bound proofs. No semantic repair is claimed in this commit.
+
+Validation: full rocq-dev SetModel build passes; 268 source-matching SetModel
+artifacts, 946 repository sources accounted for. Assumption audit covers the
+constructive monotonicity counterexample and the explicitly classical
+least-prefixed-point/global counterexample. No new axioms, admissions or
+changes to production acceptance are introduced.
 
 ## Extracted operators and actual recursive lookup
 
