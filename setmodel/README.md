@@ -1755,3 +1755,24 @@ preserved. Staged source certificates, existing container monotonicity and
 modeled-fibre bounds remain explicit prerequisites. Deriving those resources and
 the coupled observed signature uniformly from checked nested declarations, then
 integrating the general model extension and consistency, remains unfinished.
+
+`ModelNestedSupportedSlices.v` derives the monotonicity and fibre bounds for
+supported/plain singleton containers. `ModelNestedNonrecursiveFixedPoint.v`
+identifies the direct interpretation of checked nonrecursive containers with
+their block fixed point, connecting actual `ind_of` membership to uniform
+specialization. The recursive case retains the global model's universe-bound
+guard. The Box regression derives its staged source certificate from checking
+and proves the specialization equation for actual global membership.
+
+`NestedGenericActiveRefinement.v` exposes auxiliary calls hidden in
+owner-relative closed leaves before numbering, preserving source certificates,
+material terms and copy allocation. `NestedActiveCompilation.v` proves
+preservation of emitted fields and constructors. `ModelNestedJointPositivity.v`
+then proves covariance under simultaneous growth of explicitly listed heads,
+given a joint source-shape certificate. Its constructor-observation proof now
+supplies monotonicity of the actual `ctor_fits`, `ind_sem_v` and `blockΨ`
+predicates. The generated rose/list regression computes the certificate for
+both bodies. Deriving these certificates uniformly from arbitrary nested
+expansions remains open: owner-relative closed leaves can contain negative
+auxiliary occurrences, so the original expansion certificate alone does not
+establish simultaneous covariance.
