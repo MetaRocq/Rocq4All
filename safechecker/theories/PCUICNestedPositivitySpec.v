@@ -22,6 +22,8 @@ From MetaRocq.SafeChecker Require Import TemplateConversionFoundations PCUICFixA
   PCUICCertifiedComparisonOrder TemplateConversionHeadRanks.
 From Stdlib Require Import Lia.
 From Stdlib Require ssreflect ssrbool.
+From MetaRocq.PCUIC Require PCUICTelescopeWf.
+From MetaRocq.SafeChecker Require TemplateConversionEnvironmentModel.
 
 Module PCUICPositivityTypedReduction.
 Import ssreflect ssrbool.
@@ -219,13 +221,12 @@ Export PCUICPositivityTypedReduction.
 (** Removing pending arities preserves positivity reduction on typed terms.
     The typing remains in the staged environment: recursive references need
     not be typable in the prefix. Only eliminations are reflected. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGlobalEnv
-  PCUICPositivityReduction PCUICTelescopeWf PCUICAnnotatedSpine PCUICAnnotatedProjection.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICComputationalNormalSound.
-From MetaRocq.SafeChecker Require Import TemplateConversionEnvironmentModel.
-From Stdlib Require Import ssreflect ssrbool Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICGlobalEnv PCUICPositivityReduction PCUICTelescopeWf PCUICAnnotatedSpine PCUICAnnotatedProjection.
+Import PCUICNormalInjectivity PCUICComputationalNormalSound.
+Import TemplateConversionEnvironmentModel.
+Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 

@@ -9,6 +9,12 @@
 From MetaRocq.Utils Require Import utils.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool Lia.
+From MetaRocq.Common Require BasicAst Universes config.
+From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplateOccurrence PCUICToTemplate.
+From MetaRocq.SafeChecker Require TemplateUniformityPrimitives TemplateNestedPositivityChecker TemplateConversion TemplateConversionPartial TemplateConversionTwoContexts TemplateStagedEnvironment TemplateStagedConversion TemplateIndCheck TemplateConstructorReadback TemplateDirectPositivity PartialFixpoint PartialFixpointGraph TemplateNestedPositivityTypedChecker TemplateConversionEnvironmentModel PCUICNestedPositivitySpec TemplateNestedPositivityReflection TemplateBlockReadback TemplateConversionFoundations.
+From Partial Require PFix.
+From MetaRocq.PCUIC Require PCUICAst PCUICTyping PCUICUniformParameters PCUICTelescopeWf PCUICGuardSpecification.
 Set Default Goal Selector "!".
 
 Lemma uniform_bind_observation {A B} (a : partial A) (f : A -> partial B) result :
@@ -161,16 +167,13 @@ End BoundedOpeningSearch.
     The traversal admits every member of the mutual block, keeps original
     binder domains, compares parameters by typed conversion, and treats SProp
     proofs as opaque leaves. It never specializes actual container parameters. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateUniformityPrimitives
-  TemplateNestedPositivityChecker TemplateConversion TemplateConversionPartial
-  TemplateConversionTwoContexts TemplateStagedEnvironment TemplateStagedConversion TemplateIndCheck
-  TemplateConstructorReadback TemplateDirectPositivity PartialFixpoint PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import Ast AstUtils TemplateBasicAst.
+Import PCUICToTemplateOccurrence.
+Import TemplateUniformityPrimitives TemplateNestedPositivityChecker TemplateConversion TemplateConversionPartial TemplateConversionTwoContexts TemplateStagedEnvironment TemplateStagedConversion TemplateIndCheck TemplateConstructorReadback TemplateDirectPositivity PartialFixpoint PartialFixpointGraph.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 
@@ -272,15 +275,12 @@ Fixpoint declaration_uniform_constructors declarations environment kn md i const
     rules require a non-SProp classification. The interpretation used here is
     executable; its uniformity interface has the kernel-contract correctness
     theorem [nested_kernel_uniform_total]. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTypedChecker
-  TemplateNestedPositivityChecker TemplateConversion TemplateConversionTwoContexts
-  TemplateDirectPositivity PartialFixpoint PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import PCUICToTemplateOccurrence.
+Import TemplateNestedPositivityTypedChecker TemplateNestedPositivityChecker TemplateConversion TemplateConversionTwoContexts TemplateDirectPositivity PartialFixpoint PartialFixpointGraph.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 
@@ -442,15 +442,12 @@ End Soundness.
 (** * TemplateDeclarationUniformitySources *)
 
 (** Canonical constructor sources for every member of a checked mutual block. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICUniformParameters
- PCUICTelescopeWf PCUICGuardSpecification.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateNestedPositivityChecker
-  TemplateConversionEnvironmentModel PCUICNestedPositivitySpec TemplateNestedPositivityReflection
-  TemplateConstructorReadback TemplateBlockReadback TemplateConversionFoundations.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICUniformParameters PCUICTelescopeWf PCUICGuardSpecification.
+Import PCUICToTemplate.
+Import TemplateConversion TemplateNestedPositivityChecker TemplateConversionEnvironmentModel PCUICNestedPositivitySpec TemplateNestedPositivityReflection TemplateConstructorReadback TemplateBlockReadback TemplateConversionFoundations.
+Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Import TemplateConversionTranslation TemplateConversionEnvironment.
 Local Open Scope type_scope.
@@ -533,11 +530,11 @@ Qed.
 (** Validate recorded prefixes on checked declarations, oldest first. Each
     block is inspected against its completed prefix and its staged arities.
     This pass is shared by ordinary and nested environment checking. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Template Require Import Ast.
-From MetaRocq.SafeChecker Require Import TemplateUniformityPrimitives.
-From Partial Require Import Util Partial.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import Ast.
+Import TemplateUniformityPrimitives.
+Import Util Partial.
+Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
 Fixpoint declaration_uniform_bodies declarations environment kn md start bodies : partial bool :=

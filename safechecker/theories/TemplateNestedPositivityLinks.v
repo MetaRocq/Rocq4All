@@ -12,6 +12,10 @@ From MetaRocq.SafeChecker Require Import TemplateDirectInductiveCheck TemplateSt
   TemplateDirectArityCheck TemplateDirectEnvCheck TemplateNestedPositivityTypedChecker.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateVariance.
 From Partial Require Import Util Partial PFix.
+From MetaRocq.PCUIC Require PCUICPrimitiveFree PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec PCUICPositivityDefault PCUICWeakeningEnvTyp.
+From MetaRocq.Common Require config.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
+From MetaRocq.SafeChecker Require TemplateDirectKernelCore TemplateNestedPositivitySoundness TemplateNestedPositivityCompleteness TemplateConversionFoundations.
 
 (** The executable positivity check the nested kernel is parameterised by, as
     it is by the guard. It decides the constructors of one body of a block,
@@ -113,17 +117,15 @@ Definition nested_inductive (sprop : bool) (guard : direct_staged_guard) (positi
     relative to a side condition on the constructors: a check need not accept
     every positive constructor. The production instance is sound, and complete
     on fixpoint-free derivations with decreasing openings. *)
-From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateDirectKernelCore TemplateNestedPositivityChecker
-  TemplateNestedPositivityTypedChecker TemplateNestedPositivitySoundness
-  TemplateNestedPositivityCompleteness TemplateConversionFoundations.
-From Partial Require Import Util Partial.
-From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
-From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
+Import PCUICPrimitiveFree.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec.
+Import PCUICToTemplate.
+Import TemplateDirectKernelCore TemplateNestedPositivityChecker TemplateNestedPositivityTypedChecker TemplateNestedPositivitySoundness TemplateNestedPositivityCompleteness TemplateConversionFoundations.
+Import Util Partial.
+Import PCUICPositivityDefault.
+Import PCUICWeakeningEnvTyp.
 Import TemplateConversionTranslation TemplateConversionEnvironment.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".

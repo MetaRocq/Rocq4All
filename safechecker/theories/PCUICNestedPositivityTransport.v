@@ -10,6 +10,12 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
  PCUICAnnotationSkeleton PCUICCases PCUICWeakeningEnvTyp PCUICCompletion PCUICGuardSpecification.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
+From MetaRocq.PCUIC Require PCUICGlobalEnv PCUICPositivityReduction PCUICInduction PCUICLiftSubst PCUICClosed PCUICNestedPositivity PCUICPositivitySpecification PCUICUnivSubst PCUICSigmaCalculus PCUICContextSubst PCUICAnnotatedSpine PCUICTelescopeWf PCUICAnnotatedCumulTyping PCUICClosedTyp PCUICCumulativitySpec PCUICWfUniverses PCUICEquality PCUICCaseInstantiation.
+From MetaRocq.SafeChecker Require TemplateNestedPositivityReflection.
+From Stdlib Require ssreflect ssrbool Lia.
+From MetaRocq.PCUIC.Conversion Require PCUICUnivSubstitutionConv PCUICNormalInjectivity PCUICNormalSound PCUICComputationalNormalSound.
+From Equations.Prop Require DepElim.
+From MetaRocq.PCUIC.Typing Require PCUICClosedTyp PCUICWeakeningEnvTyp.
 Local Open Scope type_scope.
 Lemma nested_telescope_occurrence name Γ s t :
  no_ind_occ name (it_mkProd_or_LetIn Γ s t) =
@@ -106,7 +112,7 @@ Proof.
  now rewrite !no_ind_occ_subst_instance.
 Qed.
 
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
+Import PCUICNestedPositivitySpec.
 Lemma nested_swap_context_fresh left right (Γ : context) :
  test_context (no_ind_occ left) Γ -> test_context (no_ind_occ right) Γ ->
  skeleton_context (map_context (nested_map_names (nested_swap_name left right)) Γ) = skeleton_context Γ.
@@ -167,10 +173,10 @@ End IndexFreshness.
 (** Selected reduction preserves recursive-block absence in symbolic terms.
     Declaration well-formedness supplies the facts needed by unfolding and iota;
     no typing judgment for the reduced term is assumed. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICTyping PCUICGlobalEnv PCUICGuardSpecification PCUICPositivityReduction.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICCases PCUICTyping PCUICGlobalEnv PCUICGuardSpecification PCUICPositivityReduction.
+Import PCUICNestedPositivitySpec.
 Local Open Scope type_scope.
 Lemma nested_absent_spine name t args :
  no_ind_occ name (mkApps t args) = (no_ind_occ name t && forallb (fun a => no_ind_occ name a.(aa_arg)) args).
@@ -294,11 +300,10 @@ End Checked.
 (** Positivity reduction is equivariant, modulo annotation caches, under a
     permutation of two undeclared inductive names. The environment obligations
     are derived from checked declarations rather than postulated. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction
- PCUICLiftSubst PCUICCases PCUICClosed PCUICTyping PCUICGuardSpecification PCUICGlobalEnv PCUICAnnotationSkeleton PCUICPositivityReduction.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICCases PCUICClosed PCUICTyping PCUICGuardSpecification PCUICGlobalEnv PCUICAnnotationSkeleton PCUICPositivityReduction.
+Import PCUICNestedPositivitySpec.
 Local Open Scope type_scope.
 
 Definition nested_map_annot f (a : app_annot) :=
@@ -612,11 +617,10 @@ End FreshReduction.
 (** Signatures for interpreted nested fields retain declared/current arities
     and expose only active symbolic names. Adding a genuinely fresh marker
     preserves this invariant. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICNestedPositivity.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICNestedPositivity.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
 Local Open Scope type_scope.
 Record nested_symbolic_signature (Σ:global_env_ext) kn (md:mutual_inductive_body)
  (heads:list nesting_head) (signature:nested_head_signature) := {
@@ -654,11 +658,10 @@ Qed.
 (** Abstraction preserves full application when a fresh symbolic head receives
     the original arity minus the removed uniform prefix. Actual parameter
     instantiation preserves this invariant without typing the symbolic head. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuardSpecification PCUICNestedPositivity.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuardSpecification PCUICNestedPositivity.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
 Local Open Scope type_scope.
 Section Saturation.
 Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:PCUICGuardSpecification.GuardCheckerCorrect}
@@ -713,12 +716,11 @@ End Saturation.
     In particular, changing a product domain retains the codomain witness after
     transporting it to the updated binder. Declaration-source abstraction
     witnesses stay in their original parameter contexts. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAstUtils PCUICAst PCUICTyping PCUICPositivityReduction PCUICInduction.
-From MetaRocq.PCUIC Require Import PCUICPositivitySpecification.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAstUtils PCUICAst PCUICTyping PCUICPositivityReduction PCUICInduction.
+Import PCUICPositivitySpecification.
+Import PCUICNestedPositivitySpec.
 
 Module PCUICNestedPositivityContextTransport.
 Import ssreflect ssrbool.
@@ -875,11 +877,10 @@ Set Default Goal Selector "1".
 (** Forward preservation of nested positivity under selected reduction.
     Symbolic fields need no typing derivation; freshness of the current block
     and well-formed declarations suffice. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityReduction PCUICNestedPositivity.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityReduction PCUICNestedPositivity.
+Import PCUICNestedPositivitySpec.
 
 Module PCUICNestedPositivityPreservation.
 Import ssreflect ssrbool.
@@ -962,13 +963,11 @@ Export PCUICNestedPositivityPreservation.
     source nor abstracted output needs a typing judgment. Term substitution is handled in
     PCUICNestedPositivitySubstitutionReduction; normalization under binders
     remains separate. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICClosed
- PCUICUnivSubst PCUICPositivityReduction.
-From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICCases PCUICClosed PCUICUnivSubst PCUICPositivityReduction.
+Import PCUICUnivSubstitutionConv.
+Import PCUICNestedPositivitySpec.
 
 Module PCUICNestedPositivityUniverseReduction.
 Import ssreflect ssrbool.
@@ -1147,14 +1146,12 @@ Export PCUICNestedPositivityUniverseReduction.
     typing of either endpoint. Combined with universe instantiation, they carry
     abstracted-output reductions through actual-parameter substitution and
     preserve nested positivity of the resulting fields. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICClosed
- PCUICLiftSubst PCUICSigmaCalculus PCUICContextSubst PCUICPositivityReduction PCUICTyping PCUICGuardSpecification.
-From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
-From Stdlib Require Import Lia.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICCases PCUICClosed PCUICLiftSubst PCUICSigmaCalculus PCUICContextSubst PCUICPositivityReduction PCUICTyping PCUICGuardSpecification.
+Import PCUICUnivSubstitutionConv.
+Import PCUICNestedPositivitySpec.
+Import Lia.
 
 Module PCUICNestedPositivitySubstitutionReduction.
 Import ssreflect ssrbool.
@@ -1405,11 +1402,10 @@ Export PCUICNestedPositivitySubstitutionReduction.
     closure through product and lambda binders, including composition. Context
     transport handles changed domains without typing symbolic fields. The
     relation does not descend inside inductive arguments or annotation caches. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityReduction.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityReduction.
+Import PCUICNestedPositivitySpec.
 
 Module PCUICNestedPositivityBinderNormalization.
 Import ssreflect ssrbool.
@@ -1608,17 +1604,13 @@ Export PCUICNestedPositivityBinderNormalization.
     have their declared arity and cases have consistent elimination metadata.
     Typing establishes the invariant. Reduction, abstraction, universe and
     parameter instantiation preserve it without typing the symbolic outputs. *)
-From Equations.Prop Require Import DepElim.
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGlobalEnv
- PCUICInduction PCUICLiftSubst PCUICCases PCUICWeakeningEnvTyp PCUICCompletion
- PCUICPositivityReduction PCUICGuardSpecification.
-From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
-From Stdlib Require Import Lia.
-From Stdlib Require ssreflect ssrbool.
+Import DepElim.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICGlobalEnv PCUICInduction PCUICLiftSubst PCUICCases PCUICWeakeningEnvTyp PCUICCompletion PCUICPositivityReduction PCUICGuardSpecification.
+Import PCUICUnivSubstitutionConv.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
+Import Lia.
 
 Module PCUICNestedPositivityReductionMetadata.
 Import ssreflect ssrbool.
@@ -2069,13 +2061,11 @@ Export PCUICNestedPositivityReductionMetadata.
     original sources. Structural transport handles context changes, universes
     and actual substitutions; computational metadata survives normalization.
     Symbolic output transport uses the structural results, not source typing. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityReduction
- PCUICAnnotatedSpine PCUICTelescopeWf PCUICAnnotatedCumulTyping PCUICClosedTyp PCUICCumulativitySpec PCUICWfUniverses PCUICEquality.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalSound PCUICComputationalNormalSound.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityReduction PCUICAnnotatedSpine PCUICTelescopeWf PCUICAnnotatedCumulTyping PCUICClosedTyp PCUICCumulativitySpec PCUICWfUniverses PCUICEquality.
+Import PCUICNormalInjectivity PCUICNormalSound PCUICComputationalNormalSound.
+Import PCUICNestedPositivitySpec.
 
 Module PCUICNestedPositivityBinderTyping.
 Import ssreflect ssrbool.
@@ -2183,14 +2173,12 @@ Export PCUICNestedPositivityBinderTyping.
 (** Nested positivity is invariant under reconstruction of annotation caches.
     Fresh markers remain symbolic. Closedness of instantiated fields is derived
     from checked original container declarations, not marker typing. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICNestedPositivity PCUICClosed PCUICCaseInstantiation PCUICUnivSubst.
-From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp PCUICWeakeningEnvTyp.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
-From Stdlib Require Import Lia.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICNestedPositivity PCUICClosed PCUICCaseInstantiation PCUICUnivSubst.
+Import PCUICClosedTyp PCUICWeakeningEnvTyp.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
+Import Lia.
 
 Module PCUICNestedPositivityAnnotations.
 Import ssreflect ssrbool.
@@ -2394,12 +2382,10 @@ Set Default Goal Selector "1".
 (** Original-constructor abstraction is independent of annotation caches.
     Uniform formal parameters remain exact de Bruijn variables after reduction;
     no typing premise on a fresh symbolic marker is used. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
- PCUICAnnotationSkeleton PCUICPositivityReduction.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICAnnotationSkeleton PCUICPositivityReduction.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
 Local Open Scope type_scope.
 
 Lemma nested_skeleton_variable t n :
@@ -2518,12 +2504,10 @@ End AbstractionAnnotations.
 Set Default Goal Selector "1".
 (** Original uniform parameters and constructor abstraction are preserved by
     swapping two undeclared names, modulo annotation caches. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
- PCUICGuardSpecification PCUICAnnotationSkeleton PCUICPositivityReduction.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuardSpecification PCUICAnnotationSkeleton PCUICPositivityReduction.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
 Local Open Scope type_scope.
 
 Section FreshAbstraction.
@@ -2628,11 +2612,10 @@ End FreshAbstraction.
 Set Default Goal Selector "1".
 (** Nesting guards and instantiated fields respect permutations of undeclared
     names. Parameter and index metadata are justified by checked declarations. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
- PCUICInduction PCUICGuardSpecification PCUICAnnotationSkeleton PCUICPositivityReduction.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICInduction PCUICGuardSpecification PCUICAnnotationSkeleton PCUICPositivityReduction.
+Import PCUICNestedPositivitySpec.
 Local Open Scope type_scope.
 Lemma nested_map_context_occurrence f (injective : forall x y, f x=f y -> x=y) kn (Γ:context) :
  test_context (no_ind_occ (f kn)) (map_context (nested_map_names f) Γ) =
@@ -2729,13 +2712,12 @@ Qed.
 (** Positivity is equivariant under swapping two undeclared inductive names.
     The proof includes nested containers and their universally fresh constructor
     witnesses. It uses closedness, never typing of a symbolic marker head. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICClosed PCUICCaseInstantiation PCUICGuardSpecification PCUICAnnotationSkeleton PCUICPositivityReduction.
-From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp PCUICWeakeningEnvTyp.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
-From Stdlib Require Import Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICClosed PCUICCaseInstantiation PCUICGuardSpecification PCUICAnnotationSkeleton PCUICPositivityReduction.
+Import PCUICClosedTyp PCUICWeakeningEnvTyp.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
+Import Lia.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Section CheckedSwap.
@@ -2997,13 +2979,11 @@ End CheckedSwap.
 (** Closedness, constructor shape and saturation for the shared typed
     abstraction specification. These structural proofs do not inspect the
     comparison evidence carried by uniform parameters. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICNestedPositivity PCUICClosed PCUICLiftSubst PCUICCaseInstantiation.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
-From Stdlib Require Import Lia.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICNestedPositivity PCUICClosed PCUICLiftSubst PCUICCaseInstantiation.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
+Import Lia.
 
 Module PCUICNestedPositivityComparisonInvariants.
 Import ssreflect ssrbool.
@@ -3160,14 +3140,12 @@ Export PCUICNestedPositivityComparisonInvariants.
 (** Nested positivity is invariant under reconstruction of annotation caches.
     Fresh markers remain symbolic. Closedness of instantiated fields is derived
     from checked original container declarations, not marker typing. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICNestedPositivity PCUICClosed PCUICCaseInstantiation PCUICUnivSubst.
-From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp PCUICWeakeningEnvTyp.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
-From Stdlib Require Import Lia.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICNestedPositivity PCUICClosed PCUICCaseInstantiation PCUICUnivSubst.
+Import PCUICClosedTyp PCUICWeakeningEnvTyp.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
+Import Lia.
 
 Module PCUICNestedPositivityComparisonAnnotations.
 Import ssreflect ssrbool.
@@ -3341,12 +3319,10 @@ Export PCUICNestedPositivityComparisonAnnotations.
 
 (** Change fresh output markers while retaining the original source, context,
     and comparison evidence. Only the output skeleton is permuted. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICAnnotationSkeleton.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICAnnotationSkeleton.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
 
 Module PCUICNestedPositivityComparisonAbstractionMarkers.
 Import ssreflect ssrbool.
@@ -3429,13 +3405,12 @@ Export PCUICNestedPositivityComparisonAbstractionMarkers.
 (** Positivity is equivariant under swapping two undeclared inductive names.
     The proof includes nested containers and their universally fresh constructor
     witnesses. It uses closedness, never typing of a symbolic marker head. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICClosed PCUICCaseInstantiation PCUICGuardSpecification PCUICAnnotationSkeleton PCUICPositivityReduction.
-From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp PCUICWeakeningEnvTyp.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec
-  TemplateNestedPositivityReflection.
-From Stdlib Require Import Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICClosed PCUICCaseInstantiation PCUICGuardSpecification PCUICAnnotationSkeleton PCUICPositivityReduction.
+Import PCUICClosedTyp PCUICWeakeningEnvTyp.
+Import PCUICNestedPositivitySpec TemplateNestedPositivityReflection.
+Import Lia.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Section CheckedSwap.

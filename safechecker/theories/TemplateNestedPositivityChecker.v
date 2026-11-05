@@ -13,6 +13,15 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Kernames.
 From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateConversion.
+From MetaRocq.Common Require Universes config Environment EnvironmentTyping.
+From MetaRocq.Template Require AstUtils TemplateBasicAst.
+From MetaRocq.SafeChecker Require TemplateDirectPositivity TemplateIndCheck TemplateConstructorReadback PartialFixpoint PartialFixpointGraph TemplateConversionFoundations TemplateBlockReadback.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplateOccurrence PCUICToTemplate.
+From Partial Require Util Partial PFix.
+From MetaRocq.PCUIC Require PCUICAst PCUICAstUtils PCUICTyping PCUICPositivityReduction PCUICPositivitySpecification PCUICCases PCUICContextSubst PCUICCaseInstantiation PCUICUnivSubst PCUICSigmaCalculus.
+From Stdlib Require Wf_nat ssreflect ssrbool.
+From Equations Require Equations.
+From MetaRocq.PCUIC.Conversion Require PCUICUnivSubstitutionConv.
 Import ListNotations.
 
 Inductive nested_tree := nested_node (symbol : nat) (children : list nested_tree).
@@ -187,10 +196,9 @@ Proof. destruct bound; cbn; trivial. Qed.
     Check exact constructor application at the selected projection/iota redex;
     the ordinary reducer otherwise relies on its typed-input contract for this.
     The guard follows only the selected reduction path, without a step budget. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateDirectPositivity.
+Import utils.
+Import BasicAst Universes.
+Import TemplateConversion TemplateDirectPositivity.
 
 Definition nested_template_constructor_count declarations ind c (args:list Ast.term) :=
  match template_constructor declarations ind c with
@@ -279,13 +287,11 @@ Proof. intro closed. unfold nested_inspection_reduct. rewrite closed, andb_false
     all use rocq-partial. Natural-number arguments describe binders and arities;
     none is an execution budget. The established certified ordinary checker is
     kept separate until this worker's declarative correspondence is proved. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateDirectPositivity
-  TemplateIndCheck TemplateConstructorReadback PartialFixpoint.
-From Partial Require Import Util Partial PFix.
+Import utils.
+Import BasicAst Universes.
+Import PCUICToTemplateOccurrence.
+Import TemplateConversion TemplateDirectPositivity TemplateIndCheck TemplateConstructorReadback PartialFixpoint.
+Import Util Partial PFix.
 Import MRMonadNotation.
 Local Open Scope type_scope.
 
@@ -439,10 +445,10 @@ match t with
 
 (** * TemplateNestedPositivityFixfree *)
 
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICPositivityReduction.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICPositivityReduction.
+Import PCUICToTemplate.
 
 (** * Fixpoint-free openings
 
@@ -621,11 +627,10 @@ Definition nested_block_fixfree {cf : checker_flags} cmp (Σ : global_env_ext) k
 
 (** * TemplateNestedPositivityUniform *)
 
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast.
-From MetaRocq.SafeChecker Require Import TemplateDirectPositivity PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
+Import utils.
+Import BasicAst Universes.
+Import TemplateDirectPositivity PartialFixpointGraph.
+Import Util Partial PFix.
 
 (** This relation records the head reductions chosen by raw uniform-parameter
     matching in [nested_raw_abstraction].
@@ -641,13 +646,12 @@ Inductive nested_uniform_reduction declarations : Ast.term -> Ast.term -> Type :
 (** Erasure-level correctness of constructor abstraction. This intermediate
     grammar exposes original uniform arguments and every traversed field;
     reflection to the PCUIC abstraction judgment is a separate obligation. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.SafeChecker Require Import PartialFixpointGraph.
-From MetaRocq.Template Require Ast AstUtils.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateDirectPositivity.
-From Partial Require Import Util Partial PFix.
+Import utils.
+Import BasicAst Universes.
+Import PartialFixpointGraph.
+Import PCUICToTemplateOccurrence.
+Import TemplateDirectPositivity.
+Import Util Partial PFix.
 
 Inductive nested_raw_abstraction declarations owner marker u nrec :
  list Ast.term -> Ast.term -> Ast.term -> Type :=
@@ -728,13 +732,12 @@ End AbstractionWorker.
 
 (** * TemplateNestedPositivityFresh *)
 
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateConversion PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import Lia Wf_nat.
+Import utils.
+Import BasicAst Universes.
+Import PCUICToTemplateOccurrence.
+Import TemplateConversion PartialFixpointGraph.
+Import Util Partial PFix.
+Import Lia Wf_nat.
 
 Fixpoint nested_module_depth p :=
  match p with MPdot p _ => S (nested_module_depth p) | _ => 0 end.
@@ -844,10 +847,9 @@ End FreshWorker.
 
 (** * TemplateNestedPositivityProperties *)
 
-From Stdlib Require Import Lia.
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Template Require Ast.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
+Import Lia.
+Import utils.
+Import PCUICToTemplateOccurrence.
 
 (** The selected recursive prefix covers exactly the parameters which can
     contain the current block. Its length is metadata, not execution fuel. *)
@@ -882,9 +884,9 @@ Proof.
    destruct (nested_template_prefix kn args); [destruct (template_no_ind_occ kn a)|]; lia.
 Qed.
 
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.SafeChecker Require Import PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
+Import BasicAst Universes.
+Import PartialFixpointGraph.
+Import Util Partial PFix.
 
 Lemma nested_template_prefix_candidates lower upper candidate (bounded : lower <= upper) :
  In candidate (seq lower (S upper - lower)) <-> lower <= candidate <= upper.
@@ -926,14 +928,12 @@ Qed.
 (** The computational descent visited by raw abstraction: head reduction and
     the children it inspects. Accessibility of this relation is a proof-only
     normalization premise; no bound is passed to the worker. *)
-From Equations Require Import Equations.
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateDirectPositivity PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require ssreflect ssrbool.
+Import Equations.
+Import utils.
+Import BasicAst Universes.
+Import PCUICToTemplateOccurrence.
+Import TemplateDirectPositivity PartialFixpointGraph.
+Import Util Partial PFix.
 
 Module TemplateNestedPositivityAbstractionTotal.
 Import ssreflect ssrbool.
@@ -996,20 +996,15 @@ Export TemplateNestedPositivityAbstractionTotal.
     equivalent to the original raw abstraction relation. No execution bound
     or normal-source hypothesis is used. This module supplies a fallback
     primitive; the public positivity worker is integrated separately. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From Stdlib Require ssreflect ssrbool.
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateDirectPositivity PartialFixpoint
-  PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require ssreflect ssrbool.
-From Equations Require Import Equations.
+Import utils.
+Import BasicAst Universes.
+Import PCUICToTemplateOccurrence.
+Import utils.
+Import BasicAst Universes.
+Import PCUICToTemplateOccurrence.
+Import TemplateDirectPositivity PartialFixpoint PartialFixpointGraph.
+Import Util Partial PFix.
+Import Equations.
 
 Module TemplateNestedPositivityAbstractionCandidates.
 Import ssreflect ssrbool.
@@ -1102,16 +1097,13 @@ Export TemplateNestedPositivityAbstractionCandidates.
     if its field check rejects. Success is equivalent to an admissible output
     whose field check accepts, assuming those checks terminate. The preferred
     success lemma needs no accessibility or fallback-termination premise. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require AstUtils.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateDirectPositivity.
-From MetaRocq.Template Require Ast.
-From MetaRocq.SafeChecker Require Import PartialFixpoint PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Equations Require Import Equations.
-From Stdlib Require ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import PCUICToTemplateOccurrence.
+Import TemplateDirectPositivity.
+Import PartialFixpoint PartialFixpointGraph.
+Import Util Partial PFix.
+Import Equations.
 
 Module TemplateNestedPositivityCandidateSearch.
 Import ssreflect ssrbool.
@@ -1201,12 +1193,10 @@ Set Default Goal Selector "1".
 (** Recursive positivity with the certified preferred-abstraction fallback.
     All opening restrictions and reduction guards are shared with the original
     worker. Candidate alternatives are inspected recursively by this worker. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils.
-From MetaRocq.SafeChecker Require Import TemplateIndCheck TemplateConversion
-  TemplateDirectPositivity PartialFixpoint PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
+Import utils.
+Import BasicAst Universes.
+Import TemplateIndCheck TemplateConversion TemplateDirectPositivity PartialFixpoint PartialFixpointGraph.
+Import Util Partial PFix.
 Local Open Scope type_scope.
 (** Parameterize only the constructor-abstraction policy. Both policies use
     the same container guards, prefix enumeration, and field inspection. *)
@@ -1290,11 +1280,11 @@ if nested_template_absent kn depth t then o_ret true else
     These rules establish rejection/acceptance properties of completed runs;
     they do not assert termination. Candidate coverage therefore needs neither
     a source-normality premise nor accessibility of unexplored field calls. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.SafeChecker Require Import PartialFixpoint PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import PartialFixpoint PartialFixpointGraph.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Section Post.
@@ -1367,12 +1357,11 @@ Set Default Goal Selector "1".
     [nested_capture_free_flags]): under the translation of the environment
     the declared names agree, hence so do the recursive binders and the
     capture test on translated terms. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes Kernames Environment EnvironmentTyping.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICPositivitySpecification.
-From MetaRocq.Template Require Ast.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateOccurrence.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes Kernames Common.Environment EnvironmentTyping.
+Import PCUICAst PCUICPositivitySpecification.
+Import PCUICToTemplate PCUICToTemplateOccurrence.
+Import ssreflect ssrbool.
 
 Lemma nested_template_declared_translated ds raw name :
   trans_global_decls ds = Some raw ->
@@ -1440,13 +1429,13 @@ Set Default Goal Selector "1".
 (** Case-field reconstruction and substitution for symbolic parameters.
     Counts and abstract-universe reconstruction suffice; no typing assumption
     is imposed on parameters containing temporary marker heads. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCases PCUICContextSubst PCUICCaseInstantiation PCUICUnivSubst PCUICPositivityReduction PCUICSigmaCalculus.
-From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations TemplateBlockReadback TemplateDirectPositivity.
-From Stdlib Require Import ssreflect ssrbool Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICCases PCUICContextSubst PCUICCaseInstantiation PCUICUnivSubst PCUICPositivityReduction PCUICSigmaCalculus.
+Import PCUICUnivSubstitutionConv.
+Import PCUICToTemplate.
+Import TemplateConversion TemplateConversionFoundations TemplateBlockReadback TemplateDirectPositivity.
+Import ssreflect ssrbool Lia.
 Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionHeadReduction TemplateConversionCase.
 Local Open Scope type_scope.
 Lemma nested_template_constructor_fields_restored ind inst md raw cd

@@ -14,6 +14,13 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
 From MetaRocq.SafeChecker Require Import TemplateIndCheck PartialFixpoint TemplateConversion
   TemplateDirectPositivity TemplateNestedPositivityChecker.
 From Partial Require Import Util Partial PFix.
+From MetaRocq.Common Require config.
+From MetaRocq.PCUIC Require PCUICAst PCUICAstUtils PCUICTyping PCUICClosed PCUICCaseInstantiation PCUICGuardSpecification PCUICGlobalEnv PCUICInduction PCUICPositivityReduction PCUICTelescopeWf PCUICAnnotatedSpine PCUICPrimitiveFree PCUICAnnotatedTypingBoundary PCUICClosedTyp PCUICAnnotatedCumulTyping PCUICNestedPositivity.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction PCUICNormalComparisonSteps.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
+From MetaRocq.SafeChecker Require TemplateNestedPositivityReflection TemplateConversionFoundations TemplateConversionEnvironmentModel TemplateConversionSimulations PCUICNestedPositivitySpec PCUICNestedPositivityTransport TemplateNestedPositivityTypedChecker TemplateDirectPositivityCompleteness TemplateDirectBlockPositivity TemplateDirectConstructorCheck TemplateBlockReadback TemplateConversionTwoContexts TemplateDirectKernelCore TemplateConversionBackend TemplateConversionSplitTotality TemplateDirectConversionModel PCUICNestedPositivityAbstraction TemplateDirectPositivityReflection TemplateDirectPositivityReduction TemplateDirectBlockConstructors TemplateConstructorReadback.
+From Stdlib Require ssreflect ssrbool Lia.
+From MetaRocq.PCUIC.Typing Require PCUICWeakeningTyp PCUICClosedTyp.
 Local Open Scope type_scope.
 
 Definition nested_raw_open_valid kn depth ind u args md body :=
@@ -99,16 +106,13 @@ Qed.
 (** Readback and local invariants for symbolic positivity fields. Original
     abstraction uses checked source typing; closure, telescope shape and
     saturation handle the resulting fields without typing marker heads. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICClosed PCUICCaseInstantiation PCUICGuardSpecification.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityChecker
-  TemplateNestedPositivityReflection TemplateConversionFoundations
-  TemplateConversionEnvironmentModel TemplateConversionSimulations PCUICNestedPositivitySpec
-  PCUICNestedPositivityTransport.
-From Stdlib Require Import ssreflect ssrbool Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICClosed PCUICCaseInstantiation PCUICGuardSpecification.
+Import PCUICNormalInjectivity.
+Import PCUICToTemplate PCUICToTemplateOccurrence.
+Import TemplateNestedPositivityChecker TemplateNestedPositivityReflection TemplateConversionFoundations TemplateConversionEnvironmentModel TemplateConversionSimulations PCUICNestedPositivitySpec PCUICNestedPositivityTransport.
+Import ssreflect ssrbool Lia.
 Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionSimulation.
 Local Open Scope type_scope.
 Lemma nested_trans_let_inv t na b A B : trans t=Ast.tLetIn na b A B ->
@@ -189,11 +193,11 @@ Qed.
 
 (** * PCUICNestedPositivityInitialSignature *)
 
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGlobalEnv PCUICGuardSpecification.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec PCUICNestedPositivityTransport.
-From Stdlib Require Import ssreflect ssrbool Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGlobalEnv PCUICGuardSpecification.
+Import PCUICNestedPositivitySpec PCUICNestedPositivityTransport.
+Import ssreflect ssrbool Lia.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Section Initial.
@@ -241,14 +245,12 @@ Set Default Goal Selector "1".
     relation uses syntax and raw abstraction witnesses, not worker graphs.
     Argument edges retain the worker's absence and active-head guards, so
     returning immediately does not create a normalization obligation. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateIndCheck
-  TemplateDirectPositivity TemplateNestedPositivityChecker PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import PCUICToTemplateOccurrence.
+Import TemplateConversion TemplateIndCheck TemplateDirectPositivity TemplateNestedPositivityChecker PartialFixpointGraph.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 
 Definition nested_inspection_request q : Prop :=
@@ -307,15 +309,12 @@ Inductive nested_inspection_descent declarations kn :
 
 (** The typed exhaustive worker produces the shared structural inspection
     grammar, with proof-opaque typed abstraction at every opened constructor. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.Template Require Ast AstUtils.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateIndCheck TemplateConversion
-  TemplateDirectPositivity TemplateNestedPositivityChecker TemplateNestedPositivityTypedChecker
-  PartialFixpoint PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import BasicAst Universes.
+Import PCUICToTemplateOccurrence.
+Import TemplateIndCheck TemplateConversion TemplateDirectPositivity TemplateNestedPositivityChecker TemplateNestedPositivityTypedChecker PartialFixpoint PartialFixpointGraph.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Definition nested_typed_constructor_abstraction declarations constraints ind marker md nrec source abstracted :=
@@ -588,19 +587,14 @@ Proof. apply nested_typed_bodies_raw_sound. Qed.
 
 Set Default Goal Selector "1".
 (** The nested worker preserves acceptance of ordinary positive constructors. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping
- PCUICPositivityReduction PCUICTelescopeWf PCUICAnnotatedSpine.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityChecker
-  TemplateNestedPositivityReflection TemplateDirectPositivity TemplateDirectPositivityCompleteness
-  TemplateDirectBlockPositivity TemplateDirectConstructorCheck TemplateBlockReadback
-  TemplateConversionSimulations TemplateConversionFoundations TemplateConversionEnvironmentModel
-  PCUICNestedPositivitySpec PartialFixpointGraph.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICPositivityReduction PCUICTelescopeWf PCUICAnnotatedSpine.
+Import PCUICNormalInjectivity.
+Import PCUICToTemplate PCUICToTemplateOccurrence.
+Import TemplateNestedPositivityChecker TemplateNestedPositivityReflection TemplateDirectPositivity TemplateDirectPositivityCompleteness TemplateDirectBlockPositivity TemplateDirectConstructorCheck TemplateBlockReadback TemplateConversionSimulations TemplateConversionFoundations TemplateConversionEnvironmentModel PCUICNestedPositivitySpec PartialFixpointGraph.
+Import Util Partial PFix.
+Import ssreflect ssrbool Lia.
 Local Open Scope type_scope.
 Import TemplateConversionTranslation TemplateConversionSimulation.
 
@@ -660,27 +654,21 @@ End Completeness.
 
 (** * TemplateNestedPositivityTypedReflection *)
 
-From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
+Import PCUICPrimitiveFree.
 (** Typed readers reflect the preferred abstraction and fallback search into
     annotated PCUIC judgments, with restoration preserving typing/conversion.
     Well-typed SProp proofs take the opaque branch under the existing kernel
     contract. No proof-head accessibility premise is used. Reflection targets
     the comparison abstraction used by production constructor positivity. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICAnnotatedTypingBoundary
- PCUICClosedTyp PCUICAnnotatedSpine PCUICTelescopeWf PCUICAnnotatedCumulTyping.
-From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations
-  TemplateConversionTwoContexts TemplateConversionSimulations TemplateConversionEnvironmentModel
-  TemplateDirectKernelCore TemplateConversionBackend TemplateConversionSplitTotality
-  TemplateDirectConversionModel TemplateNestedPositivityTypedChecker PartialFixpointGraph
-  TemplateNestedPositivityReflection PCUICNestedPositivityAbstraction
-  TemplateDirectPositivityReflection TemplateDirectPositivityReduction PCUICNestedPositivitySpec.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICAnnotatedTypingBoundary PCUICClosedTyp PCUICAnnotatedSpine PCUICTelescopeWf PCUICAnnotatedCumulTyping.
+Import PCUICWeakeningTyp.
+Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction.
+Import PCUICToTemplate PCUICToTemplateOccurrence.
+Import TemplateConversion TemplateConversionFoundations TemplateConversionTwoContexts TemplateConversionSimulations TemplateConversionEnvironmentModel TemplateDirectKernelCore TemplateConversionBackend TemplateConversionSplitTotality TemplateDirectConversionModel TemplateNestedPositivityTypedChecker PartialFixpointGraph TemplateNestedPositivityReflection PCUICNestedPositivityAbstraction TemplateDirectPositivityReflection TemplateDirectPositivityReduction PCUICNestedPositivitySpec.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Import TemplateConversionTranslation TemplateConversionSimulation TemplateConversionEnvironment
  TemplateConversionTwoContextsReaderTotal.
 Local Open Scope type_scope.
@@ -985,23 +973,17 @@ End Kernel.
 
 (** * TemplateNestedPositivityTypedSimulation *)
 
-From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
+Import PCUICPrimitiveFree.
 (** Typed abstraction erases to the executable grammar. Uniformity uses typed
     conversion and classification excludes reduction of proof inhabitants. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
- PCUICGuardSpecification PCUICTelescopeWf PCUICAnnotatedSpine PCUICAnnotatedCumulTyping.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalCertificate
- PCUICNormalComparisonSteps PCUICNormalComparisonInduction.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations
-  TemplateConversionEnvironmentModel TemplateConversionSimulations TemplateConversionTwoContexts
-  TemplateDirectConversionModel TemplateDirectPositivityReduction PCUICNestedPositivitySpec
-  PCUICNestedPositivityAbstraction TemplateNestedPositivityTypedChecker
-  TemplateNestedPositivityReflection.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuardSpecification PCUICTelescopeWf PCUICAnnotatedSpine PCUICAnnotatedCumulTyping.
+Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonSteps PCUICNormalComparisonInduction.
+Import PCUICToTemplate PCUICToTemplateOccurrence.
+Import TemplateConversion TemplateConversionFoundations TemplateConversionEnvironmentModel TemplateConversionSimulations TemplateConversionTwoContexts TemplateDirectConversionModel TemplateDirectPositivityReduction PCUICNestedPositivitySpec PCUICNestedPositivityAbstraction TemplateNestedPositivityTypedChecker TemplateNestedPositivityReflection.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionSimulation.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -1123,14 +1105,12 @@ End Simulation.
 Set Default Goal Selector "1".
 (** Reflect recursive/foreign heads and selected-marker freshness from raw
     guards and structural signatures. No typing of symbolic fields is used. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGlobalEnv.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations
-  TemplateDirectPositivity TemplateNestedPositivityChecker PCUICNestedPositivitySpec
-  PCUICNestedPositivityTransport TemplateNestedPositivityReflection.
-From Stdlib Require Import ssreflect ssrbool Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGlobalEnv.
+Import PCUICToTemplate PCUICToTemplateOccurrence.
+Import TemplateConversion TemplateConversionFoundations TemplateDirectPositivity TemplateNestedPositivityChecker PCUICNestedPositivitySpec PCUICNestedPositivityTransport TemplateNestedPositivityReflection.
+Import ssreflect ssrbool Lia.
 Import TemplateConversionTranslation TemplateConversionEnvironment.
 Local Open Scope type_scope.
 Lemma nested_recursive_field_readback Σ kn md heads signature t ind u args
@@ -1212,19 +1192,16 @@ End Foreign.
     lets, instantiated index domains and definitions, source order, and the
     worker-selected fresh marker. The normal-source execution theorem retains
     inspection accessibility and recursive-field completeness as hypotheses. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Template Require Ast AstUtils.
-From MetaRocq.SafeChecker Require Import TemplateDirectPositivity TemplateNestedPositivityChecker.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICClosed PCUICGuardSpecification PCUICNestedPositivity.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations
-  TemplateConversionEnvironmentModel TemplateNestedPositivityChecker
-  TemplateNestedPositivityReflection PartialFixpointGraph PCUICNestedPositivitySpec.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool Lia.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityChecker.
+Import utils.
+Import TemplateDirectPositivity TemplateNestedPositivityChecker.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICClosed PCUICGuardSpecification PCUICNestedPositivity.
+Import PCUICNormalInjectivity.
+Import PCUICToTemplate PCUICToTemplateOccurrence.
+Import TemplateConversion TemplateConversionFoundations TemplateConversionEnvironmentModel TemplateNestedPositivityChecker TemplateNestedPositivityReflection PartialFixpointGraph PCUICNestedPositivitySpec.
+Import Util Partial PFix.
+Import ssreflect ssrbool Lia.
+Import TemplateNestedPositivityChecker.
 Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionBlock.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -1354,17 +1331,14 @@ End Execution.
 
 (** * TemplateNestedPositivityTypedOpeningSimulation *)
 
-From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
+Import PCUICPrimitiveFree.
 (** Erase every declarative typed opening witness for executable candidate coverage. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTypedChecker
-  PCUICNestedPositivityAbstraction TemplateDirectKernelCore TemplateNestedPositivityReflection
-  TemplateConversionFoundations PCUICNestedPositivitySpec TemplateNestedPositivityChecker
-  TemplateBlockReadback TemplateConversionTwoContexts.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification.
+Import PCUICToTemplate.
+Import TemplateNestedPositivityTypedChecker PCUICNestedPositivityAbstraction TemplateDirectKernelCore TemplateNestedPositivityReflection TemplateConversionFoundations PCUICNestedPositivitySpec TemplateNestedPositivityChecker TemplateBlockReadback TemplateConversionTwoContexts.
+Import ssreflect ssrbool.
 Import TemplateConversionTranslation.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -1459,18 +1433,15 @@ End Fields.
 
 (** * TemplateNestedPositivityTypedFieldReadback *)
 
-From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
+Import PCUICPrimitiveFree.
 (** Reflect original checked constructor fields at the container's abstract
     universes and parameter context into the shared comparison specification. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityChecker
-  TemplateNestedPositivityTypedChecker TemplateNestedPositivityReflection
-  PCUICNestedPositivityAbstraction TemplateDirectKernelCore TemplateConversionFoundations
-  TemplateConversionTwoContexts.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification.
+Import PCUICToTemplate.
+Import TemplateNestedPositivityChecker TemplateNestedPositivityTypedChecker TemplateNestedPositivityReflection PCUICNestedPositivityAbstraction TemplateDirectKernelCore TemplateConversionFoundations TemplateConversionTwoContexts.
+Import ssreflect ssrbool.
 Import TemplateConversionTranslation.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -1519,24 +1490,20 @@ End Readback.
 
 (** * TemplateNestedPositivityTypedFieldInterpretation *)
 
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityChecker
-  TemplateNestedPositivityTypedChecker.
-From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
+Import TemplateNestedPositivityChecker TemplateNestedPositivityTypedChecker.
+Import PCUICPrimitiveFree.
 (** Typed raw field certificates imply comparison-based Common positivity. Symbolic
     fields carry closure, saturation and telescope invariants; only original
     checked container sources need typing. The opaque instantiation helper
     keeps recursive proof checking small. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICClosed PCUICCaseInstantiation PCUICGuardSpecification PCUICPositivityReduction.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
-From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateConversionFoundations TemplateConversionSimulations
-  TemplateConversionEnvironmentModel TemplateNestedPositivityChecker
-  TemplateNestedPositivityReflection PCUICNestedPositivitySpec PCUICNestedPositivityTransport
-  PCUICNestedPositivityAbstraction TemplateDirectKernelCore.
-From Stdlib Require Import ssreflect ssrbool Lia.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICClosed PCUICCaseInstantiation PCUICGuardSpecification PCUICPositivityReduction.
+Import PCUICNormalInjectivity.
+Import PCUICClosedTyp.
+Import PCUICToTemplate PCUICToTemplateOccurrence.
+Import TemplateConversionFoundations TemplateConversionSimulations TemplateConversionEnvironmentModel TemplateNestedPositivityChecker TemplateNestedPositivityReflection PCUICNestedPositivitySpec PCUICNestedPositivityTransport PCUICNestedPositivityAbstraction TemplateDirectKernelCore.
+Import ssreflect ssrbool Lia.
 Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionSimulation.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -1829,23 +1796,20 @@ End Interpretation.
 
 (** * TemplateNestedPositivityTypedCorrectness *)
 
-From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
+Import PCUICPrimitiveFree.
 (** Accepted typed exhaustive executions imply the comparison-based Common
     positivity judgment in the completed prefix. The Boolean entry point retains
     an explicit domain proof. This is the judgment used by constructor
     well-formedness; general termination remains a separate obligation. *)
-From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
-From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import PartialFixpoint TemplateConversion
-  TemplateConversionFoundations TemplateNestedPositivityChecker TemplateNestedPositivityTypedChecker
-  TemplateDirectKernelCore TemplateDirectBlockConstructors TemplateBlockReadback
-  TemplateConstructorReadback PCUICNestedPositivitySpec.
-From Partial Require Import Util Partial PFix.
-From Stdlib Require Import ssreflect ssrbool.
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICTyping PCUICGuardSpecification.
+Import PCUICNormalInjectivity.
+Import PCUICClosedTyp.
+Import PCUICToTemplate.
+Import PartialFixpoint TemplateConversion TemplateConversionFoundations TemplateNestedPositivityChecker TemplateNestedPositivityTypedChecker TemplateDirectKernelCore TemplateDirectBlockConstructors TemplateBlockReadback TemplateConstructorReadback PCUICNestedPositivitySpec.
+Import Util Partial PFix.
+Import ssreflect ssrbool.
 Import TemplateConversionTranslation TemplateConversionEnvironment.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
