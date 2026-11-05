@@ -197,6 +197,8 @@ theories/ModelNestedConstructorObservation.v
 theories/ModelNestedExpandedGuards.v
 theories/ModelNestedConstructorAbstraction.v
 theories/ModelNestedSourceExtraction.v
+theories/ModelNestedExtractedFixedPoint.v
+theories/ModelNestedExtractedFixedPointTests.v
 theories/ModelNestedCatalogCompilation.v
 theories/ModelNestedCatalogCompilationTests.v
 theories/ModelNestedSourceExtractionTests.v

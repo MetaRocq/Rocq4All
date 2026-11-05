@@ -7,6 +7,44 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Extracted operators and actual recursive lookup
+
+`ModelNestedExtractedFixedPoint` now lifts source extraction through **every
+candidate** of the actual recursive block operator. For a singleton source
+with one assumption parameter, successful template extraction gives
+`extracted_recursive_step_exact`: the extracted observation step equals
+`blockΨ`, including parameter satisfaction, projection guards, and bounded
+candidate fibres. Empty actual lists and missing body indices remain false.
+The result preserves the original parameter/index family; it does not yet
+split it into the compiler's finite family indices.
+
+`extracted_recursive_fixed_point` transports the intersection over invariant
+closed candidates. `ModelNestedInvariantFixedPoint` now also has
+`invariant_family_predicate_extensional_lfp`: preservation of valuation
+invariance and candidate extensionality suffice for exact transport to an
+ordinary predicate `nested_lfp`. No monotonicity premise is needed for that
+equality of least-prefixed-point definitions; it asserts no unfolding equation
+for an arbitrary nonmonotone operator. Candidate extensionality follows from
+pointwise equality of the actual bounded `gV` environments.
+
+`extracted_predicate_global_lookup` connects actual recursive `ind_of` to this
+extracted predicate fixed point, retaining the explicit `bbnd` guard and the
+substituted universe valuation. It needs `genv_ok` for valuation invariance,
+not a pre-existing nested-source model or conversion soundness. Regressions
+instantiate the entire lookup theorem for both List and Rose (`Box self`).
+
+The decisive remaining step is simultaneous specialization of this
+parameter-indexed observation operator to the finite emitted mutual operator,
+including earlier-container lookup correspondence. General generated typing,
+smallness/bounds, dependent captures and model/consistency extension remain
+open. The new theorem is a source-operator bridge, not the completed mutual
+encoding or an extension of production acceptance.
+
+Validation for this step: full SetModel build, source-matching artifact audit,
+and assumption audit of the operator, predicate bridge and both global lookup
+regressions; 267 SetModel modules and 945 repository sources. No new axioms,
+admissions or disabled guard checking.
+
 ## Automatic catalog, compiled covariance, and source membership
 
 `NestedEnvironmentCatalog` now constructs the catalog from the environment and
@@ -436,9 +474,9 @@ as the original block fixed point.
 
 Validation with `OCAMLPATH="$PWD/template-rocq" opam exec --switch=rocq-dev --
 make -C setmodel -f Makefile.rocq -j2 all` passes from the repository root.
-The local plugin path is needed when rebuilding Template-dependent tests. All 265 registered SetModel sources have successful
+The local plugin path is needed when rebuilding Template-dependent tests. All 267 registered SetModel sources have successful
 artifacts matching their current source hashes. Source registration accounts
-for 943 repository sources. Assumption audits cover the joint membership
+for 945 repository sources. Assumption audits cover the joint membership
 and block theorems, rose regression, global bridges, Box, refinement/emission, joint compilation,
 repeated specialization, structured parameter transport/opening, generated target
 checking and three-family covariance;
