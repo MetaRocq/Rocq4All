@@ -198,6 +198,8 @@ theories/ModelNestedRecursiveOpening.v
 theories/ModelNestedUniformCandidates.v
 theories/ModelNestedStagedUniformity.v
 theories/ModelNestedStagedConstructorLocality.v
+theories/ModelNestedLawfulSlices.v
+theories/ModelNestedLawfulSlicesTests.v
 theories/ModelNestedStagedConstructorLocalityTests.v
 theories/ModelNestedStagedUniformityTests.v
 theories/ModelNestedComparisonRecursiveOpening.v
