@@ -7,6 +7,50 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Completed-branch source soundness after `b351f5b0b`
+
+The staged/completed branch-interpretation boundary below is now resolved for
+staged source certificates, without backwards transport of completed typing.
+
+`ModelSound` only needs a branch equation when a constructor actually occurs
+in the declared body. Both uses already have that lookup proof. The shared
+`hbranch` contracts in `ModelSound`, `ModelFixSol` and `ModelFixType` now express
+that weaker requirement. Existing completed environment models retain their
+stronger branch equations. No checker acceptance or typing rule changed.
+
+`ModelGlobal.gAr_source completed` supplies either the former arity-only base
+or the full original constructor/branch base while typing still sees pending
+arities. `arities_rec_sound_source` proves staged typing/conversion soundness
+for both views: a declared constructor of the pending block is impossible, so
+its arbitrary branch interpretation requires no equation. The old
+`arities_rec_sound` remains a specialization at `false` with its old interface.
+
+The source-candidate bounds/parameter-agreement proofs and checked constructor,
+family, and operator locality are generalized to both views.
+`completed_checked_operator_locality` and
+`completed_bounded_operator_locality` specialize to `true`, giving exactly
+`blockΨ (block_base (genv_of rest) kn md) kn md`, the operator used by the
+existing global recursive model. They still retain original source values,
+parameter lets, result indices and projection guards. The bounded theorem
+requires bounds only on the modeled family, deriving those of smaller invariant
+candidates.
+
+Remaining work: connect this lawful-valuation, invariant-candidate operator
+locality to least-fixed-point slicing; derive observations/signatures and all
+obligations for arbitrary checked nested blocks; integrate the model extension
+and consistency theorem. Source certificates remain explicit hypotheses:
+existing completed-environment opening certificates have not automatically
+been converted to staged ones. The cross-branch staged validator/adapter result
+and primitive-projection compatibility limitation documented below still apply.
+
+Verification: the full local SetModel build passed, including existing
+`Consistency`, `CheckerConsistency`, projection/capture, parameter-let, SProp,
+fixpoint and observation tests. This was `make -C setmodel -f Makefile.rocq`,
+not root `make all`. Final locality tests and assumption audits for generalized
+arity soundness and both completed-operator results passed. Dependencies remain
+the existing primitive specifications, IZFU and weak ChoiceOp; no new axiom,
+admission, normalization/accessibility premise or stronger choice was added.
+
 ## Constructor-observation locality after `ad6940d3a`
 
 The staged certificate now preserves constructor observations and the actual
@@ -37,7 +81,7 @@ staged block operator, not merely interpreted type sets.
   separated by a parameter definition; the one-assumption prefix selects the
   original first actual. The cyclic opaque-proof regression still compiles.
 
-Important remaining boundary: these operator theorems instantiate `blockΨ`
+Historical boundary (resolved by the continuation above): these operator theorems originally instantiated `blockΨ`
 with `block_base (genv_of rest) kn (arities_decl md)`, exactly the base for `gAr`.
 The existing global recursive interpretation uses `block_base ... md` instead.
 Their constructor encodings coincide, but owner branch lookup differs. Do not

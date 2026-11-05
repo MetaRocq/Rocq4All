@@ -1730,6 +1730,10 @@ backwards comparison transport. See the Step 1 section of the handoff.
 `ModelNestedStagedConstructorLocality.v` now carries this through original
 constructor fitting and the staged `blockΨ`, deriving source scope, sorted
 typing and parameter-let obligations from checked metadata. Its bounded form
-uses only the existing modeled-family bounds. The remaining global link must
-account for the difference between staged and completed branch interpretations;
-these operator equations alone do not identify the completed container fixed point.
+uses only the existing modeled-family bounds. The completed-branch version now uses the exact global block operator:
+`ModelGlobal.arities_rec_sound_source` establishes staged source soundness with
+original branch interpretations, requiring branch equations only for actual
+constructors. `completed_bounded_operator_locality` derives the resulting
+operator equation below a modeled family. Least-fixed-point slicing with its
+lawful-valuation/invariance conditions, and the general nested model extension,
+remain to be integrated.
