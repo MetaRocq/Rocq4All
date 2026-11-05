@@ -323,17 +323,18 @@ Lemma chain_products_domains {Γ na sa sb A B na' sa' sb' A' B' s0 s0'}
     (hP : typing Σ Γ (tProd na sa sb A B) (tSort s0))
     (hP' : typing Σ Γ (tProd na' sa' sb' A' B') (tSort s0'))
     (ch : Chain Σ Γ (tProd na sa sb A B) (tProd na' sa' sb' A' B')) :
-  eq_binder_annot na na' × (normal_sort_eqb Σ sa sa' = true × conv Γ A A' (tSort sa)).
+  eq_binder_annot na na' ×
+  (relevance_of_sort sa = relevance_of_sort sa' × Chain Σ Γ A A').
 Proof.
-  destruct (chain_product_collapse w norm inj hP ch) as [[r cd] _].
+  destruct (chain_product_collapse w norm inj hP ch) as [cd _].
   pose proof (annotated_prod_decl hP) as hj.
   pose proof (annotated_prod_decl hP') as hj'.
   pose proof (conv_boundary_vass_typ hj) as tA.
   pose proof (conv_boundary_vass_typ hj') as tA'.
-  pose proof (conv_sorts_agree w norm inj tA tA' cd) as e.
-  split; [|split; [exact e|exact (conversion_retype w cd tA)]].
+  pose proof (chain_sort_relevance w norm inj cd tA tA') as e.
+  split; [|split; [exact e|exact cd]].
   unfold eq_binder_annot. rewrite <- (vass_relevance hj), <- (vass_relevance hj').
-  exact (normal_sort_eqb_relevance _ _ _ e).
+  exact e.
 Qed.
 
 Lemma chain_prod_core_absurd {Γ W Z s0} :
