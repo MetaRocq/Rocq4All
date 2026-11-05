@@ -3585,7 +3585,7 @@ Qed.
 Lemma comparison_context_bridge_length {Γ Δ} :
   normal_ctx_bridge Σ Γ Δ -> #|Γ| = #|Δ|.
 Proof.
-  intros [Ξ [[forward [backward wfΓ]] [data wfΞ]]].
+  intros [Ξ [[forward [backward [wfΓ _]]] [data wfΞ]]].
   pose proof (comparison_transport_length forward wfΞ) as le1.
   pose proof (comparison_transport_length backward wfΓ) as le2.
   pose proof (All2_length data) as right. lia.

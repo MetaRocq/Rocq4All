@@ -271,13 +271,25 @@ Qed.
     right context to the left one, under any extension.  Context conversion
     provides it, and so does a chain between the types of two assumptions,
     which is what domains compared up to lifts give (note 37). *)
+(** Two moved contexts also have their assumptions at the same positions,
+    which the transports alone do not record. *)
+Definition normal_ctx_shape (Δ Γ : context) : Type :=
+  All2 (fun d d' => decl_body d = None <-> decl_body d' = None) Δ Γ.
+
 Definition normal_ctx_move {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
     (Δ Γ : context) : Type :=
-  normal_ctx_transport Σ Δ Γ × normal_ctx_transport Σ Γ Δ × wf_local Σ Δ.
+  normal_ctx_transport Σ Δ Γ × normal_ctx_transport Σ Γ Δ × wf_local Σ Δ ×
+  normal_ctx_shape Δ Γ.
+
+Lemma normal_ctx_shape_refl Γ : normal_ctx_shape Γ Γ.
+Proof. apply All2_refl. intro d. reflexivity. Qed.
 
 Lemma normal_ctx_move_refl {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} {Γ} :
   wf_local Σ Γ -> normal_ctx_move Σ Γ Γ.
-Proof. intro h. exact (normal_ctx_transport_refl, (normal_ctx_transport_refl, h)). Qed.
+Proof.
+  intro h.
+  exact (normal_ctx_transport_refl, (normal_ctx_transport_refl, (h, normal_ctx_shape_refl Γ))).
+Qed.
 
 Lemma normal_ctx_move_typing {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) {Δ Γ t A} :
@@ -304,7 +316,8 @@ Lemma normal_ctx_move_vass_chain {cf : checker_flags} {gc : GuardChecker} {gcc :
   Chain Σ Δ A' A ->
   normal_ctx_move Σ (Δ ,, vass na' s' A') (Γ ,, vass na s A).
 Proof.
-  intros [hm [hr hw]] hw' hwΓ ch. split; [|split; [|exact hw']].
+  intros [hm [hr [hw hs]]] hw' hwΓ ch.
+  split; [|split; [|split; [exact hw'|constructor; [reflexivity|exact hs]]]].
   - eapply normal_ctx_transport_trans;
       [exact (normal_ctx_transport_vass_chain wfΣ (na' := na) (s' := s) hw' ch)|].
     exact (normal_ctx_transport_snoc hm).
@@ -341,13 +354,13 @@ Lemma normal_ctx_move_vdef {cf : checker_flags} {gc : GuardChecker} {gcc : PCUIC
   typing Σ Δ A (tSort s) ->
   normal_ctx_move Σ (Δ ,, vdef na' s b' A') (Γ ,, vdef na s b A).
 Proof.
-  intros [hm [hr hw]] hw' hwΓ e hbb' hAA' hA.
+  intros [hm [hr [hw hs]]] hw' hwΓ e hbb' hAA' hA.
   assert (conv : conv_ctx Σ (Δ ,, vdef na' s b' A') (Δ ,, vdef na s b A)).
   { constructor; [exact (cumul_ctx_pb_refl hw)|].
     eapply all_decls_alpha_vdef; [exact e|apply compare_sort_refl| |].
     + split; [exact hbb'|exact (cumul_typing wfΣ _ _ _ _ _ hbb').2].
     + split; [exact hAA'|exact hA]. }
-  split; [|split; [|exact hw']].
+  split; [|split; [|split; [exact hw'|constructor; [cbn; split; discriminate|exact hs]]]].
   - eapply normal_ctx_transport_trans; [|exact (normal_ctx_transport_snoc hm)].
     exact (normal_ctx_transport_conv_ctx wfΣ conv hw').
   - pose proof (hm.1 [vdef na s b A] hwΓ) as hwΔ. cbn in hwΔ.
