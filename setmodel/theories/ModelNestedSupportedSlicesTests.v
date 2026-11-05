@@ -7,9 +7,9 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
  PCUICComparisonPositivity PCUICWfUniverses PCUICAnnotatedSpine PCUICTelescopeWf.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedSupportedSlices
- ModelNestedStagedUniformity NestedFixedPoint SupportedSpec SupportedDec
+ ModelNestedNonrecursiveFixedPoint ModelNestedStagedUniformity NestedFixedPoint SupportedSpec SupportedDec
  NestedMutualSyntaxTests NestedMutualDeclarations NestedMutualDeclarationsTests NestedMutualCheckingTests.
 Section Certificate.
 Context {cf : checker_flags} {gcc : GuardCheckerCorrect} {Σ : global_env_ext} (valid : wf Σ).
@@ -23,7 +23,7 @@ Proof.
 Qed.
 End Certificate.
 Module ModelNestedSupportedSlicesTests (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelNestedSupportedSlices.ModelNestedSupportedSlices Z C.
+Include ModelNestedNonrecursiveFixedPoint.ModelNestedNonrecursiveFixedPoint Z C.
 Import L.
 Section Box.
 Context {cf : checker_flags} univs retro rest
@@ -73,6 +73,19 @@ Proof.
    wfbase fresh modeled legal checked supported plain 1 body eq_refl ltac:(cbn; lia) _
    hInj hHeads [A] w [A] x valid (eqS_refl _)).
  constructor; [exact box_source_certificate|constructor].
+Qed.
+Theorem checked_box_global_specialization u v A x
+ (valid : slice_lawful nmd_parameter_block (global_ext_constraints Σ) (subst_instance_valuation u v)) :
+ x ∈ ind_of (genv_of rest) nm_target nmd_parameter_block (mkInd nm_target 0) u v [A] ↔
+ nested_lfp (completed_uniform_specialization univs retro nm_target nmd_parameter_block rest 1 [A])
+   (subst_instance_valuation u v,(0,([],x))).
+Proof.
+ pose proof (nonrecursive_global_fixed_point univs retro nm_target nmd_parameter_block rest
+   wfbase fresh modeled legal checked eq_refl (mkInd nm_target 0) u v [A] x eq_refl) as direct.
+ pose proof (checked_box_specialization _ A x valid) as specialized.
+ split; intro member.
+ - exact (fstS specialized (fstS direct member)).
+ - exact (sndS direct (sndS specialized member)).
 Qed.
 End Box.
 End ModelNestedSupportedSlicesTests.

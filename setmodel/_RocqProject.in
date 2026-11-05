@@ -93,6 +93,8 @@ theories/NestedGenericCopyCaptures.v
 theories/NestedGenericOpeningOrigin.v
 theories/NestedGenericHeadCaptures.v
 theories/NestedGenericMaterialReduction.v
+theories/NestedGenericActiveRefinement.v
+theories/NestedGenericActiveRefinementTests.v
 theories/NestedGenericMaterialCaptures.v
 theories/NestedGenericMaterialCapturesTests.v
 theories/NestedSourceCaptureKernelTests.v
@@ -100,6 +102,8 @@ theories/NestedGenericMaterialLexicalCaptures.v
 theories/NestedLexicalHeadBindings.v
 theories/NestedGenericLexicalCaptures.v
 theories/NestedNumberedCompilation.v
+theories/NestedActiveCompilation.v
+theories/NestedActiveCompilationTests.v
 theories/NestedCompiledArity.v
 theories/NestedCompiledConclusion.v
 theories/NestedConstructorRecords.v
@@ -169,6 +173,8 @@ theories/ModelFixSol.v
 theories/ModelFixType.v
 theories/ModelGlobal.v
 theories/ModelNestedTypedReduction.v
+theories/ModelNestedJointPositivity.v
+theories/ModelNestedJointPositivityTests.v
 theories/ModelNestedExpandedSource.v
 theories/ModelNestedConstructorObservations.v
 theories/ModelNestedCandidateObservations.v
@@ -199,6 +205,7 @@ theories/ModelNestedStagedUniformity.v
 theories/ModelNestedStagedConstructorLocality.v
 theories/ModelNestedLawfulSlices.v
 theories/ModelNestedSupportedSlices.v
+theories/ModelNestedNonrecursiveFixedPoint.v
 theories/ModelNestedSupportedSlicesTests.v
 theories/ModelNestedLawfulSlicesTests.v
 theories/ModelNestedStagedConstructorLocalityTests.v
