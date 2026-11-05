@@ -15,7 +15,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateNestedInductive TemplateNestedPositivityLinks
-  TemplateDirectKernelCore TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck
+  TemplateDirectInductiveCorrectness TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck
   TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck
   TemplateDirectCheckAcceptanceHelpers TemplateDirectConversionModel TemplateStagedEnvironment
   TemplateEnvUniverses TemplateEnvWalk.
@@ -32,7 +32,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateDeclarationUniformityKernel
   TemplateDeclarationUniformity TemplateGuardSpecification TemplateDirectCheck
-  TemplateDirectKernelCore TemplateNestedPositivityLinks.
+  TemplateDirectInductiveCorrectness TemplateNestedPositivityLinks.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Template Require Ast.
@@ -562,7 +562,9 @@ Qed.
 
 Theorem nested_uniform_environment_simulation sprop guard raw checked
  (execution:nested_kernel_environment sprop guard base raw ↦ Some checked)
- (validated:validate_declaration_uniformity checked ↦ Some checked) :
+ (validated:declaration_uniform_environment_observations
+   {| nested_global_constraints:=checked.(Ast.Env.universes).2;
+      nested_retroknowledge:=checked.(Ast.Env.retroknowledge) |} checked.(Ast.Env.declarations)) :
  nested_kernel_environment sprop guard (nested_uniform_positivity_check base) raw ↦ Some checked.
 Proof.
  unfold nested_kernel_environment, direct_global_environment in execution |- *.
@@ -571,11 +573,7 @@ Proof.
  apply nested_direct_bind_some_inv in execution as [decls [computed returned]].
  apply uniform_return_observation in returned. injection returned as <-.
  eapply direct_bind_some; [|apply hasdef_ret].
- apply (nested_uniform_declarations_simulation _ _ _ _ _ _ _ computed).
- unfold validate_declaration_uniformity in validated.
- apply uniform_bind_observation in validated as [[|] [accepted returned]];
-   [|apply uniform_return_observation in returned; discriminate].
- exact (declaration_uniform_environment_observed _ _ accepted).
+ exact (nested_uniform_declarations_simulation _ _ _ _ _ _ _ computed validated).
 Qed.
 End UniformSimulation.
 
@@ -586,7 +584,7 @@ End UniformSimulation.
     ([template_uniform_positivity_check]). Running the checker does not
     require a kernel certificate or a proof that this input terminates.
     [None] is a completed refusal; absence of a result is not [None]. *)
-From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelCore.
+From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectInductiveCorrectness.
 (** The Template guard specifications do not read the positivity criterion. *)
 Definition uniform_guard_coincide {cf:checker_flags}{gc:GuardChecker}{gcc:GuardCheckerCorrect}{tgc:TemplateGuardChecker}
  (tgco:@TemplateGuardCoincide cf gc pcuic_positivity_criterion _ tgc) :
@@ -664,7 +662,9 @@ Qed.
 (** Acceptance of the production kernel, through its base check. *)
 Theorem run_template_nested_kernel_environment_acceptance {tgc:TemplateGuardChecker} sprop raw checked:
  nested_kernel_environment sprop template_recursive_guard template_nested_positivity_check raw ↦ Some checked ->
- validate_declaration_uniformity checked ↦ Some checked ->
+ declaration_uniform_environment_observations
+   {| nested_global_constraints:=checked.(Ast.Env.universes).2;
+      nested_retroknowledge:=checked.(Ast.Env.retroknowledge) |} checked.(Ast.Env.declarations) ->
  run_template_nested_kernel_environment sprop raw ↦ Some checked.
 Proof. exact (nested_uniform_environment_simulation _ sprop _ raw checked). Qed.
 
@@ -785,7 +785,7 @@ Import utils.
 Import config BasicAst Universes.
 Import PCUICAst PCUICTyping.
 Import PCUICToTemplate.
-Import TemplateGuardSpecification TemplateDirectKernelCore TemplateDirectInductiveCompleteness TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck TemplateDirectEnvCheck TemplateDirectArityCheck TemplateDirectDeclarationCheck TemplateDirectCheckCompleteness TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers TemplateDirectConversionModel TemplateStagedEnvironment TemplateEnvUniverses TemplateEnvWalk PCUICEqualityDec.
+Import TemplateGuardSpecification TemplateDirectInductiveCorrectness TemplateDirectInductiveCompleteness TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck TemplateDirectEnvCheck TemplateDirectArityCheck TemplateDirectDeclarationCheck TemplateDirectCheckCompleteness TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers TemplateDirectConversionModel TemplateStagedEnvironment TemplateEnvUniverses TemplateEnvWalk PCUICEqualityDec.
 Import Util Partial PFix.
 Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -886,7 +886,7 @@ Lemma nested_kernel_declaration_execution_complete ds decls
 Proof.
  intros result execution.
   destruct d as [cd|md].
-  - pose proof (computed := direct_kernel_declaration_complete guard resources complete univs retro hunivs
+  - pose proof (computed := direct_base_kernel_declaration_complete guard resources complete univs retro hunivs
       ds decls wfds translated kn (ConstantDecl cd) raw valid tt erased hinv hprefix).
     cbn in erased. injection erased as <-.
     eapply direct_hasdef_unique; [exact execution|exact computed].
@@ -1044,7 +1044,7 @@ Import utils.
 Import config BasicAst Universes.
 Import PCUICAst PCUICTyping PCUICGuardSpecification.
 Import PCUICToTemplate.
-Import TemplateNestedInductive TemplateNestedPositivityLinks TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck TemplateDirectKernelCore TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers TemplateStagedEnvironment TemplateEnvUniverses TemplateEnvWalk TemplateGuardSpecification TemplateDirectKernelCompleteness TemplateDirectInductiveCompleteness.
+Import TemplateNestedInductive TemplateNestedPositivityLinks TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck TemplateDirectInductiveCorrectness TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers TemplateStagedEnvironment TemplateEnvUniverses TemplateEnvWalk TemplateGuardSpecification TemplateDirectKernelCompleteness TemplateDirectInductiveCompleteness.
 Import TemplateDirectKernelEnvironment TemplateDeclarationUniformity.
 Import Util Partial.
 Import ssreflect ssrbool.
@@ -1052,11 +1052,11 @@ Import PCUICPositivityDefault.
 Import PCUICWeakeningEnvTyp.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
-Section Declarations.
+Section BaseDeclarations.
 Context {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
  (resources:direct_inductive_resources guard) (univs:ContextSet.t) (retro:Retroknowledge.t)
  (hunivs:on_global_univs univs).
-Lemma nested_declaration_preserves_direct_acceptance ds decls
+Lemma nested_declaration_preserves_direct_base_acceptance ds decls
  (wfds:on_global_decls (lift_typing typing) univs retro ds)
  (translated:trans_global_decls ds=Some decls) (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn raw checked
  (execution:direct_global_declaration use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
@@ -1077,7 +1077,7 @@ Proof.
  exact(nested_inductive_preserves_direct_acceptance guard resources (hretroW := retroknowledge_wellformed_of_env Σ hretro) Σ decls wfΣ translated
    kn rawm result eq_refl computed).
 Qed.
-Theorem nested_declarations_preserve_direct_acceptance raws checked
+Theorem nested_declarations_preserve_direct_base_acceptance raws checked
  (execution:direct_global_declarations use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
    univs retro raws ↦ Some checked) :
  direct_global_declarations use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard template_nested_positivity_check)
@@ -1092,13 +1092,82 @@ Proof.
    as [[ds [[wfds translated] hretro]]].
  eapply direct_bind_some; [exact nested_tail|].
  eapply direct_bind_some; [|exact returned].
+ exact(nested_declaration_preserves_direct_base_acceptance ds decls wfds translated hretro kn raw head accepted).
+Qed.
+End BaseDeclarations.
+Theorem nested_kernel_preserves_direct_base_acceptance {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
+ (resources:direct_inductive_resources guard) raw checked
+ (execution:direct_base_kernel_environment use_sprop guard raw ↦ Some checked) :
+ nested_kernel_environment use_sprop guard template_nested_positivity_check raw ↦ Some checked.
+Proof.
+ unfold direct_base_kernel_environment,nested_kernel_environment,direct_global_environment in execution |- *.
+ destruct(on_global_univs_dec raw.(Ast.Env.universes)) as [univs|bad].
+ 2:{ destruct execution as [domain impossible]. discriminate(impossible domain). }
+ apply nested_direct_bind_some_inv in execution as [decls [computed returned]].
+ eapply direct_bind_some; [|exact returned].
+ exact(nested_declarations_preserve_direct_base_acceptance guard resources raw.(Ast.Env.universes)
+   raw.(Ast.Env.retroknowledge) univs raw.(Ast.Env.declarations) decls computed).
+Qed.
+(** The direct kernel checks the recorded-prefix uniform parameters of each
+    block right after its body checks; the nested kernel performs the same
+    check inside its per-body positivity link. Each accepted direct
+    declaration is therefore accepted by the production nested kernel with
+    the same output. *)
+Section Declarations.
+Context {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
+ (resources:direct_inductive_resources guard) (univs:ContextSet.t) (retro:Retroknowledge.t)
+ (hunivs:on_global_univs univs).
+Lemma nested_declaration_preserves_direct_acceptance ds decls
+ (wfds:on_global_decls (lift_typing typing) univs retro ds)
+ (translated:trans_global_decls ds=Some decls) (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn raw checked
+ (execution:direct_global_declaration use_sprop (direct_completed_guard guard) (direct_uniform_inductive use_sprop guard)
+   univs retro decls kn raw ↦ Some checked) :
+ direct_global_declaration use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard template_uniform_positivity_check)
+   univs retro decls kn raw ↦ Some checked.
+Proof.
+ unfold direct_global_declaration in execution |- *. try rw direct_declaration_universes_prepare in execution |- *. fold (on_udecl_dec univs) in execution |- *.
+ destruct(direct_freshb kn decls) eqn:fresh.
+ 2:{ destruct execution as [domain impossible]. discriminate(impossible domain). }
+ destruct(on_udecl_dec univs(raw_universes_decl raw)) as [udecl|bad].
+ 2:{ destruct execution as [domain impossible]. discriminate(impossible domain). }
+ destruct raw as [rawc|rawm]; [exact execution|].
+ apply nested_direct_bind_some_inv in execution as [result [computed returned]].
+ unfold direct_uniform_inductive in computed.
+ apply nested_direct_bind_some_inv in computed as [out [base_run block_run]].
+ apply uniform_bind_observation in block_run as [accepted [block_run block_returned]].
+ apply uniform_return_observation in block_returned.
+ destruct accepted; [injection block_returned as <-|discriminate].
+ pose(Σ:=(mk_global_env univs ds retro,rawm.(Ast.Env.ind_universes)):global_env_ext).
+ assert(wfΣ:wf Σ) by exact(box hunivs,wfds).
+ eapply direct_bind_some; [|exact returned].
+ refine (nested_uniform_inductive_simulation template_nested_positivity_check _ _
+   (direct_prefix univs retro decls, raw_universes_decl (Ast.Env.InductiveDecl rawm)) _ _ _ fresh _ block_run).
+ exact(nested_inductive_preserves_direct_acceptance guard resources (hretroW := retroknowledge_wellformed_of_env Σ hretro) Σ decls wfΣ translated
+   kn rawm out eq_refl base_run).
+Qed.
+Theorem nested_declarations_preserve_direct_acceptance raws checked
+ (execution:direct_global_declarations use_sprop (direct_completed_guard guard) (direct_uniform_inductive use_sprop guard)
+   univs retro raws ↦ Some checked) :
+ direct_global_declarations use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard template_uniform_positivity_check)
+   univs retro raws ↦ Some checked.
+Proof.
+ induction raws as [|[kn raw] rest ih] in checked,execution |- *; [exact execution|].
+ cbn[direct_global_declarations] in execution |- *.
+ apply nested_direct_bind_some_inv in execution as [decls [computed remaining]].
+ apply nested_direct_bind_some_inv in remaining as [head [accepted returned]].
+ destruct(direct_kernel_declarations_correct guard resources univs retro hunivs rest)
+   as [result [run sound]].
+ rw (direct_hasdef_unique _ _ _ run computed) in sound.
+ destruct sound as [[ds [[[wfds translated] hretro] _]]].
+ eapply direct_bind_some; [exact (ih decls computed)|].
+ eapply direct_bind_some; [|exact returned].
  exact(nested_declaration_preserves_direct_acceptance ds decls wfds translated hretro kn raw head accepted).
 Qed.
 End Declarations.
 Theorem nested_kernel_preserves_direct_acceptance {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
  (resources:direct_inductive_resources guard) raw checked
  (execution:direct_kernel_environment use_sprop guard raw ↦ Some checked) :
- nested_kernel_environment use_sprop guard template_nested_positivity_check raw ↦ Some checked.
+ nested_kernel_environment use_sprop guard template_uniform_positivity_check raw ↦ Some checked.
 Proof.
  unfold direct_kernel_environment,nested_kernel_environment,direct_global_environment in execution |- *.
  destruct(on_global_univs_dec raw.(Ast.Env.universes)) as [univs|bad].
@@ -1108,16 +1177,51 @@ Proof.
  exact(nested_declarations_preserve_direct_acceptance guard resources raw.(Ast.Env.universes)
    raw.(Ast.Env.retroknowledge) univs raw.(Ast.Env.declarations) decls computed).
 Qed.
+
+(** Dropping the per-block uniform check keeps an accepted direct run
+    accepted, with the same output. *)
+Lemma direct_uniform_declarations_base sprop guard iguard univs retro raws checked
+ (execution:direct_global_declarations sprop guard (direct_uniform_inductive sprop iguard) univs retro raws ↦ Some checked) :
+ direct_global_declarations sprop guard (direct_inductive sprop iguard) univs retro raws ↦ Some checked.
+Proof.
+ induction raws as [|[kn raw] rest ih] in checked,execution |- *; [exact execution|].
+ cbn[direct_global_declarations] in execution |- *.
+ apply nested_direct_bind_some_inv in execution as [decls [computed remaining]].
+ apply nested_direct_bind_some_inv in remaining as [head [accepted returned]].
+ eapply direct_bind_some; [exact (ih decls computed)|].
+ eapply direct_bind_some; [|exact returned].
+ revert accepted. unfold direct_global_declaration. cbv zeta.
+ destruct(direct_freshb kn decls); [|intros [domain impossible]; discriminate(impossible domain)].
+ match goal with |- context[if ?test then _ else _] => destruct test end;
+   [|intros [domain impossible]; discriminate(impossible domain)].
+ destruct raw as [rawc|rawm]; [exact id|]. intro accepted.
+ apply nested_direct_bind_some_inv in accepted as [result [computed' returned']].
+ unfold direct_uniform_inductive in computed'.
+ apply nested_direct_bind_some_inv in computed' as [out [base_run block_run]].
+ apply uniform_bind_observation in block_run as [[|] [_ block_returned]];
+   apply uniform_return_observation in block_returned; [|discriminate].
+ injection block_returned as <-.
+ eapply direct_bind_some; [exact base_run|exact returned'].
+Qed.
+Lemma direct_kernel_environment_base sprop guard raw checked
+ (execution:direct_kernel_environment sprop guard raw ↦ Some checked) :
+ direct_base_kernel_environment sprop guard raw ↦ Some checked.
+Proof.
+ unfold direct_kernel_environment,direct_base_kernel_environment,direct_global_environment in execution |- *.
+ destruct(on_global_univs_dec raw.(Ast.Env.universes)) as [univs|bad]; [|exact execution].
+ apply nested_direct_bind_some_inv in execution as [decls [computed returned]].
+ eapply direct_bind_some; [exact (direct_uniform_declarations_base _ _ _ _ _ _ _ computed)|exact returned].
+Qed.
+
 Theorem nested_kernel_executes_on_direct_acceptance {gc:GuardChecker} {tgc:TemplateGuardChecker}
  sprop raw certificate checked :
  check_template_kernel_environment sprop raw certificate=Some checked ->
  nested_kernel_environment sprop template_recursive_guard template_nested_positivity_check raw ↦ Some checked.
 Proof.
  intro accepted. pose proof(computed:=proj2(hasdef_equiv _ _ _) accepted).
- apply with_declaration_uniformity_observed in computed as[computed validated].
  destruct certificate as [cf gcc tgco tgob -> assumptions].
- exact(nested_kernel_preserves_direct_acceptance template_recursive_guard (template_guard_resources assumptions)
-   raw checked computed).
+ exact(nested_kernel_preserves_direct_base_acceptance template_recursive_guard (template_guard_resources assumptions)
+   raw checked (direct_kernel_environment_base _ _ _ _ computed)).
 Qed.
 Corollary nested_kernel_defined_on_direct_acceptance {gc:GuardChecker} {tgc:TemplateGuardChecker}
  sprop raw certificate checked :
@@ -1132,11 +1236,10 @@ Theorem run_template_nested_preserves_direct_acceptance {gc:GuardChecker} {tgc:T
  check_template_kernel_environment sprop raw certificate=Some checked ->
  run_template_nested_kernel_environment sprop raw ↦ Some checked.
 Proof.
- intro accepted.
- pose proof(proj2(hasdef_equiv _ _ _)accepted)as execution.
- apply with_declaration_uniformity_observed in execution as[computed validated].
- exact(nested_uniform_environment_simulation _ _ _ raw checked
-   (nested_kernel_executes_on_direct_acceptance sprop raw certificate checked accepted) validated).
+ intro accepted. pose proof(computed:=proj2(hasdef_equiv _ _ _) accepted).
+ destruct certificate as [cf gcc tgco tgob -> assumptions].
+ exact(nested_kernel_preserves_direct_acceptance template_recursive_guard (template_guard_resources assumptions)
+   raw checked computed).
 Qed.
 Theorem check_template_nested_preserves_direct_acceptance {gc:GuardChecker} {tgc:TemplateGuardChecker}
  sprop raw certificate terminates checked :
@@ -1155,8 +1258,8 @@ Corollary nested_kernel_environment_ordinary_complete {cf:checker_flags} {gc:Gua
  (erased:trans_global_env Σ=Some raw) (hretro:retroknowledge_wellformed_env Σ) :
  nested_kernel_environment use_sprop guard template_nested_positivity_check raw ↦ Some raw.
 Proof.
- apply(nested_kernel_preserves_direct_acceptance guard resources).
- exact(direct_kernel_environment_complete guard resources complete Σ raw valid ordinary erased hretro).
+ apply(nested_kernel_preserves_direct_base_acceptance guard resources).
+ exact(direct_base_kernel_environment_complete guard resources complete Σ raw valid ordinary erased hretro).
 Qed.
 Corollary nested_kernel_environment_ordinary_terminates {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect}
  guard (resources:direct_inductive_resources guard) (complete:direct_inductive_guard_complete guard)

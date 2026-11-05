@@ -98,6 +98,16 @@ canonical constructor shape and `constructor_uniform`, which is exactly what
 (`declaration_signature_constructor_complete`, from
 `declaration_uniform_complete` in `TemplateDeclarationUniformityKernel.v`):
 a `declaration_source` certificate cannot make the abstraction return `None`.
+
+The direct reference kernel (`TemplateDirectKernelEnvironment.v`) runs the
+same uniform check per inductive declaration, after its hardcoded ordinary
+positivity check (`direct_uniform_inductive`, using `declaration_uniform_block`
+on the declaration's prefix), so it has no post-pass either. Its soundness
+lifts the per-block facts (`declaration_checked_block_sound`) to
+`uniform_declaration_certificates` and concludes uniform well-formedness via
+`uniform_global_environment`; its completeness
+(`check_template_kernel_environment_complete`) takes uniform well-formedness and
+uses `declaration_checked_block_complete`.
 Public completeness therefore derives the condition from well-formedness under
 the uniform criterion and the base condition (`nested_wf_uniform_condition`);
 it no longer assumes successful validation. The ordinary-positivity fragment
