@@ -366,8 +366,15 @@ it takes the Template guard, sort mode and raw environment, and returns
 `partial (option global_env)`. It needs neither a kernel certificate nor a
 definedness argument. Its acceptance theorem takes the existing kernel
 certificate separately and derives a well-formed PCUIC environment from
-`run_template_nested_kernel_environment ... ↦ Some checked`. General nested
-termination is not required for this guarantee and is deferred.
+`run_template_nested_kernel_environment ... ↦ Some checked`; the strongest form,
+`run_template_nested_kernel_environment_uniform_sound`, concludes
+well-formedness for `uniform_comparison_positivity_criterion`. Uniform
+parameters are checked per body behind the positivity link
+(`template_uniform_positivity_check` in `TemplateNestedUniformPositivity.v`),
+not by a post-pass over the result. `nested_uniform_environment_simulation`
+shows that a base run whose output passes `validate_declaration_uniformity`
+is accepted with the same output. General nested termination is not required
+for this guarantee and is deferred.
 
 `TemplateNestedKernel.v` (section `TemplateNestedKernelView`) proves that an accepted execution returns
 `kernel_env_view raw`. `TemplateNestedExportPipeline.v` combines this with
@@ -388,8 +395,8 @@ incomplete run without accepting its input. This partial API does not assert
 that every run finishes or that a timeout certifies a negative result.
 
 `check_template_nested_kernel_environment` remains a compatibility value API
-for callers with a kernel certificate and a proof of definedness for that
-specific input. Erasure of those proofs is not a substitute for establishing
+for callers with a kernel certificate and a proof of definedness of
+`run_template_nested_kernel_environment` for that specific input. Erasure of those proofs is not a substitute for establishing
 them. The direct `check_template_kernel_environment` uses ordinary positivity and is
 no longer run by any executable or stated in the export theorems; it remains
 the reference that the nested kernel refines. `run_template_nested_preserves_direct_acceptance` supplies a

@@ -39,15 +39,18 @@ existing proof-irrelevant-parameter environment regression passes.
 - `TemplateDeclarationUniformity*` implements typed, partial validation, actual
   mutual-member source reconstruction, staged readers, reflection and totality
   on checked sources, then lifts these results through blocks and environments.
-- `TemplateDirectKernelCore` and `TemplateNestedKernelCore` contain the previous
-  infrastructure. Internal typed-reader proofs depend on these cores to avoid a
-  dependency cycle. Public `*KernelEnvironment` modules mandate validation and
-  prove soundness for the stronger criterion. Direct definedness is preserved;
-  nested definedness is derived from the existing core-domain witness.
+- `TemplateDirectKernelCore` contains the direct infrastructure; the public
+  `TemplateDirectKernelEnvironment` runs validation as a post-pass. The nested
+  kernel has no core/public split: `TemplateNestedKernel` instantiates the
+  generic kernel with `template_uniform_positivity_check`
+  (`TemplateNestedUniformPositivity`), which checks uniform parameters per
+  body on the staged signature behind the positivity link. Nested definedness
+  of `check_template_nested_kernel_environment` is about that run.
 - Public completeness explicitly includes successful validation. Core
-  completeness remains separately named. Public acceptance is characterized as
-  core acceptance plus validation; refinement and export/view proofs compose
-  these two observations. No source-checker completeness or maximality is
+  completeness remains separately named for the direct kernel. For the nested
+  kernel, base acceptance plus validation implies acceptance
+  (`run_template_nested_kernel_environment_acceptance`, via
+  `nested_uniform_environment_simulation`); refinement proofs use it. No source-checker completeness or maximality is
   silently assumed.
 
 ## Verification
