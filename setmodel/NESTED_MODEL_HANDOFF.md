@@ -1,13 +1,78 @@
 # Nested inductive set model continuation plan
 
-The general nested-inductive set model is **not finished**. A proved semantic
-obstruction now requires redesigning the nested
-interpretation before model extension: see the universe-guard counterexample
-below. Mutual signatures and bounds still have to be derived from source
-certificates.
+The general nested-inductive set model is **not finished**. The current
+construction follows PLDI §3.1 and Appendix E: model the ordinary mutual
+target first, then realize original containers at the completed main family.
+The Box/Tree universe-guard example now has a constructive realization with
+constructor membership, branch computation and nested induction. This changes
+the proposed interpretation of nested sources; it does not repair or identify
+the old guarded nested least-prefixed-point interpretation.
 The existing consistency theorem's `only_supported` fragment has not yet been
-extended. See [README](README.md#nested-inductives-semantic-mutualization) for
-the detailed inventory and limitations of the existing results.
+extended. See [README](README.md#nested-inductives-semantic-mutualization).
+
+## Mutual-first realization and the repaired Box/Tree example
+
+The paper's Appendix E and the companion `RoseTree.v` construct conversions
+between a specialized copy and the original container instantiated at the
+**completed mutual type**. They do not require agreement with the previous
+nested interpretation evaluated at every provisional main candidate.
+Reference artifact: `thomas-lamiaux/nested-eliminators`, commit
+`a911c18e1a17af81eeed15feffcabf786d20c9fa`.
+
+* `NestedFixedPoint.mutual_container_at_completed_main` proves that the copy
+  component of a jointly monotone mutual least fixed point is the least fixed
+  point of the container operator at the completed main component. Its proof
+  uses the mixed pair `(completed main, container lfp at completed main)`;
+  no old guarded nested operator is used.
+* `ModelNestedCompletedMutual.v` lifts that result to realized Main/Copy sets.
+  It identifies a copy with an original container when their membership
+  equations agree at completed Main, and transfers Copy's universe bound.
+  The original-container equation is an explicit remaining premise of this
+  general theorem, not silently inferred from syntactic exposure.
+* `ModelNestedMutualRealization.v` proves smallness of **every completed
+  informative family** in an ordinary `env_model`, from `em_ind`, `em_small`,
+  lawful valuations and parameter fitting. It also supplies modeled/direct
+  unary-container membership, payload bounds, equality and branch computation.
+  The unary conversions are identity maps because these particular source and
+  copy representations have identical tags and fields. This is not asserted
+  for arbitrary indexed/captured copies.
+* `NestedMutualBoxTests.v` assembles and fully checks the ordinary target
+  `TreeM := leafM | nodeM : BoxTreeM -> TreeM` and
+  `BoxTreeM := wrapM : TreeM -> BoxTreeM`, including supported/plain membership.
+* `ModelNestedMutualBoxTests.v` derives target wf and `env_model` from an
+  ordinary modeled base. For an environment containing that target it proves
+  `TreeM ∈ U` and `BoxTreeM ≡ Box TreeM`, where the latter Box is the actual
+  original nonrecursive `ind_of`, with its parameter guard discharged by
+  completed Tree smallness. It defines realized constructors, proves membership
+  of `node (wrap leaf)`, actual branch beta equations, simultaneous induction,
+  and the nested-style induction rule. Its assumptions are the ordinary target
+  model/wf/declaration and lawful valuation, not a model of the old nested
+  source. Both unary-payload and general completed-family bounds are exercised.
+* `ModelNestedMutualGuardRepairTests.v` proves that the **same encoded value**
+  `Old.guard_inhabited_node` excluded by the old interpretation belongs to the
+  completed mutual Tree. New membership is constructive. Only the comparison's
+  old-exclusion conjunct uses the previously explicit classical membership
+  hypothesis. The negative regression is preserved unchanged.
+
+Remaining work is general realization of automatically compiled targets and
+transport of source constructors, elimination and computation. Earlier nested
+containers must themselves be realized in the new environment, rather than
+reusing their obstructed old interpretation. `env_model` currently fixes
+`genv_of` and its raw constructor equations; the general source translation
+must establish the appropriate semantic interface or translate typing through
+the target. Dependent indices/captures, higher-arity/nonuniform sources, and
+full consistency extension remain open. The concrete Box result does not
+claim these general obligations are solved. No checker acceptance changed.
+
+Validation for this milestone: full rocq-dev SetModel build passes with the
+local template plugin path. All **273 SetModel modules** have successful
+source-matching artifacts; **951 repository sources** are accounted for.
+The assumption audit covers completed-copy equivalence, general family
+smallness, ordinary target model extension, constructors, branch computation,
+mutual/nested induction and the old/new comparison. No new axioms, admissions
+or disabled guard checking were introduced. The old-exclusion comparison
+keeps its explicit classical-membership premise; the new realization does not
+need it.
 
 ## Blocking semantic counterexample: universe guards and unrestricted candidates
 
@@ -61,16 +126,12 @@ unmodified nested-source global interpretation.
 `plain_declb`. The established `only_supported` consistency theorems are not
 contradicted or extended. Reader/checker acceptance has not been changed.
 
-The recommended repair is to reverse the semantic construction order:
-derive a genuinely small closed bound from the ordinary mutual construction
-first, then form nested-source candidate fibres inside that bound. Every
-such fibre is a small type, so the parameter guard no longer switches off as
-candidates grow. This requires a revised nested interpretation and a proof
-that it preserves the existing supported interpretation; it cannot be
-implemented by adding a monotonicity lemma about the old `blockΨ`. A direct
-interpretation through the compiled mutual block is another possible design.
-General dependent sources/captures still require their own translation,
-typing, and bound proofs. No semantic repair is claimed in this commit.
+The repair now follows the paper's mutual-first direction described above:
+construct the ordinary mutual target, then original-container equivalences
+at completed target families. The Box/Tree regression is repaired this way.
+There is no attempt to add monotonicity to the old `blockΨ` or to identify the
+new interpretation with its least-prefixed-point intersection. The prior
+small-bound-before-candidates proposal is no longer the chosen construction.
 
 Validation: full rocq-dev SetModel build passes; 268 source-matching SetModel
 artifacts, 946 repository sources accounted for. Assumption audit covers the
