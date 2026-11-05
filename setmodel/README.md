@@ -90,6 +90,16 @@ metadata; the actual emitted observations inherit its covariance. The staged
 catalogs are explicit, and this owner-closed, single-uniform-parameter interface
 does not yet derive the general dependent source translation or model bounds.
 
+`NestedSourceExtraction.v` derives the compositional source certificates from
+original constructor metadata for the monomorphic, unindexed, one-parameter
+fragment. It recognizes parameter, uniform self and unary nested fields,
+proves source abstraction and instantiation, and preserves the recorded count.
+Box/List/Rose regressions cover extraction; automatically extracted Rose emits
+the same checked mutual target and inherits its observation covariance.
+Unsupported shapes return `None` from this reader without changing production
+acceptance. General environment/catalog extraction and dependent sources remain
+open.
+
 The `nested-inductive-set-model` development follows the specialization encoding
 of Lamiaux, Forster, Sozeau, and Tabareau, *Nested Inductive Types: Justified and
 Usable Nested Inductive Types in Lean and Rocq*, §3.1
