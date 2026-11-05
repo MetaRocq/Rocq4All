@@ -255,5 +255,7 @@ theories/NestedPolynomialOpening.v
 theories/NestedPolynomialOpeningTests.v
 theories/ModelNestedPolynomialOpeningTests.v
 theories/NestedCompositionalOpening.v
+theories/NestedSourceExtraction.v
 theories/NestedCompositionalOpeningTests.v
+theories/NestedSourceExtractionTests.v
 theories/ModelNestedCompositionalOpeningTests.v

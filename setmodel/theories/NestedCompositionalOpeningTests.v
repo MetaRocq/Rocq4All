@@ -4,7 +4,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICLiftSubst PCUICUnivSubst.
-From MetaRocq.SetModel Require Import NestedCompositionalOpening NestedPolynomialOpening
+From MetaRocq.SetModel Require Import NestedCompositionalOpening NestedSourceExtraction NestedPolynomialOpening
  NestedParameterViews NestedParameterViewsTests NestedGenericPositivity NestedGenericExpansion
  NestedGenericActiveRefinement NestedRepeatedSpecialization NestedRepeatedSpecializationTests
  NestedPositivityExpansion NestedMutualSyntaxTests NestedExpansionNumbering NestedNumberedCompilation
@@ -26,23 +26,7 @@ Proof.
  all: try reflexivity.
  - split; [now left|reflexivity].
  - discriminate.
- - constructor.
-   + split; [reflexivity|]. intros marker actual.
-     exists (tProd nm_name Sort.type0 Sort.type0 (tRel 0) (tInd marker [] [])). split.
-     * apply anc_product; [apply anc_closed; reflexivity|]. apply anc_recursive; repeat constructor.
-     * rw (nested_generic_constructor_instance_all [] [actual] nrs_rose_block nrs_rose_body _ ltac:(reflexivity)).
-       unfold nested_constructor_instance.
-       rw (closedu_subst_instance [] (tProd nm_name Sort.type0 Sort.type0 (tRel 0) (tInd marker [] [])) eq_refl).
-       reflexivity.
-   + constructor; [|constructor]. split; [reflexivity|]. intros marker actual.
-     exists (tProd nm_name Sort.type0 Sort.type0 (tInd nrs_box [] [tInd marker [] []]) (tInd marker [] [])). split.
-     * apply anc_product.
-       -- apply anc_inductive; [discriminate|]. constructor; [apply anc_recursive; repeat constructor|constructor].
-       -- apply anc_recursive; repeat constructor.
-     * rw (nested_generic_constructor_instance_all [] [actual] nrs_rose_block nrs_rose_body _ ltac:(reflexivity)).
-       unfold nested_constructor_instance.
-       rw (closedu_subst_instance [] (tProd nm_name Sort.type0 Sort.type0 (tInd nrs_box [] [tInd marker [] []]) (tInd marker [] [])) eq_refl).
-       reflexivity.
+ - apply (read_source_templates_certificates nrs_env npvt_recorded); reflexivity.
 Defined.
 Lemma nco_box_catalog_exposes ind u uniform op : nco_box_catalog ind u uniform = Some op ->
  container_operator_exposes _ nrs_env nm_source nrs_tree_block ind u uniform op.

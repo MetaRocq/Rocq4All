@@ -7,6 +7,58 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## Extracting compositional certificates from original sources
+
+`NestedSourceExtraction` now reads the original, parameter-let-expanded
+`nested_constructor_source` of each constructor. This follows the paper's
+structural-view distinction and the artifact's separation of parameter,
+direct-recursive and nested arguments. The reader preserves constructor binder
+and sort annotations, checks the parameter's de Bruijn index under preceding
+fields, requires self calls to pass that unchanged parameter, and consults the
+supplied recorded-count table for nested applications. It does not recover a
+larger uniform prefix. `read_compositional_source` also takes the selected
+uniform count explicitly and returns `None` for zero or counts above one.
+
+`read_source_recipe_sound` and `read_source_constructor_sound` recover exact
+original syntax and exclusion of the source block from foreign recipe heads.
+`source_constructor_abstraction` derives reduction-based source abstraction for
+every marker. The substitution and universe-closure lemmas then derive the
+exact instantiated constructor equation for every actual. Consequently
+`read_source_templates_certificates` supplies the whole `All2` source-certificate
+field, without a client-written proof for each constructor. The optional
+`read_compositional_source` packages the computed templates and these proofs
+into the existing source record, given the declaration/arity/parameter metadata.
+
+This extractor currently covers a singleton source with one parameter, abstract
+universe instance `[]`, universe-closed source annotations, and no result
+indices. Fields are parameter, direct self, or unary nested applications of
+those recipes. Constructor lets, general constant fields, function fields,
+higher-arity actuals and dependent/ indexed telescopes are outside this reader.
+Parameter lets are processed by the existing source operation. `None` reports
+an unsupported reader shape; it is not a production positivity rejection.
+The theorem constructs reduction-abstraction certificates, not a new theorem
+extracting typed-comparison certificates from every checked block.
+
+The Rose regression now uses extracted constructor certificates in place of its
+handwritten abstraction/substitution proofs. `NestedSourceExtractionTests`
+computes Box, List and Rose views; builds optional List/Rose sources without
+supplied constructor templates; and checks changed self parameters, negative
+fields, missing nested registrations, other mutual heads, result indices and
+recorded zero. Actual opening, numbering and emission from the extracted Rose
+source equal the previously checked three-family output.
+`ModelNestedCompositionalOpeningTests.extracted_emitted_covariant` transports
+covariance along that emission equality.
+
+Still open: deriving metadata and staged catalogs uniformly from a checked
+environment, extending the view grammar and source certificates beyond this
+fragment, and general capture/bounds and source/model correspondence. The
+production checker and consistency boundary are unchanged.
+
+Validation: full SetModel build, 256 source-matching compiled modules, 934
+registered repository sources. Assumption audits cover extraction soundness,
+source abstraction, substitution, packaged certificates, actual emission and
+covariance; no new axioms, admissions or disabled guard checking.
+
 ## Composing earlier containers with recursive source templates
 
 `NestedCompositionalOpening` now retains source fields such as `Box self`.
@@ -29,8 +81,9 @@ The execution is guarded: source recipes recurse on their finite syntax,
 operators close over previously supplied operators, and
 `open_compositional_view` recurses on the structured actual. No pass count,
 fuel, or disabled guard checking is used. This is explicit staged construction,
-not yet automatic extraction or an environment-rank theorem for every checked
-source. The present interface is for owner-closed reopening, one recorded
+not yet automatic staged-catalog extraction or an environment-rank theorem
+for every checked source. The reader above derives source certificates for
+the current monomorphic fragment. The present interface is for owner-closed reopening, one recorded
 uniform parameter, no residual indices, and parameter/self/nested fields.
 The original generic opening handles owner-recursive actuals before this pass.
 
@@ -317,9 +370,9 @@ as the original block fixed point.
 
 Validation with `OCAMLPATH="$PWD/template-rocq" opam exec --switch=rocq-dev --
 make -C setmodel -f Makefile.rocq -j2 all` passes from the repository root.
-The local plugin path is needed when rebuilding Template-dependent tests. All 254 registered SetModel sources have successful
+The local plugin path is needed when rebuilding Template-dependent tests. All 256 registered SetModel sources have successful
 artifacts matching their current source hashes. Source registration accounts
-for 932 repository sources. Assumption audits cover the joint membership
+for 934 repository sources. Assumption audits cover the joint membership
 and block theorems, rose regression, global bridges, Box, refinement/emission, joint compilation,
 repeated specialization, structured parameter transport/opening, generated target
 checking and three-family covariance;
