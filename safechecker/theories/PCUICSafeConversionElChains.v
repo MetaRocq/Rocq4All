@@ -14,7 +14,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormalCertificate
   PCUICNormalSound PCUICNormalComplete PCUICChainCollapse
   PCUICNormalComparisonInduction PCUICNormalInjectivity PCUICNormalStructuralComplete.
-From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
+From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp PCUICContextConversionTyp.
 From MetaRocq.SafeChecker Require Import PCUICCertifiedComparisonOrder.
 From Stdlib Require Import Lia.
 Set Default Goal Selector "!".
@@ -445,44 +445,92 @@ End ElChains.
 
 (** * Context moves
 
-    A request and its origin live in contexts related by bridges in both
-    directions (TO_REVIEW note 37): their assumptions may differ by lifts
-    along chains, not only by conversion. *)
+    A request and its origin live in contexts related by a normal context
+    move in both directions (TO_REVIEW note 37): their assumptions may differ
+    by lifts along chains, not only by conversion. *)
 Section ContextMoves.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
-Context (w : wf Σ) (inj : Property1 Σ) (norm : TypingCertificates.DeepNormalizationIn Σ).
+Context (w : wf Σ).
 
 Definition ctx_moves (Γ Δ : context) : Type :=
-  (normal_ctx_bridge Σ Γ Δ × normal_ctx_bridge Σ Δ Γ)%type.
+  normal_ctx_move Σ Γ Δ × wf_local Σ Δ.
 
 Lemma ctx_moves_refl {Γ} : wf_local Σ Γ -> ctx_moves Γ Γ.
-Proof. intro h. exact (normal_ctx_bridge_refl h, normal_ctx_bridge_refl h). Qed.
+Proof. intro h. exact (normal_ctx_move_refl h, h). Qed.
+
+Lemma normal_ctx_shape_sym {Γ Δ} : normal_ctx_shape Γ Δ -> normal_ctx_shape Δ Γ.
+Proof. intro h. induction h; constructor; [now symmetry|exact IHh]. Qed.
+
+Lemma normal_ctx_shape_trans {Γ Δ Ξ} :
+  normal_ctx_shape Γ Δ -> normal_ctx_shape Δ Ξ -> normal_ctx_shape Γ Ξ.
+Proof.
+  intros h; revert Ξ; induction h as [|d d' Γ Δ e h ih]; intros Ξ h'; depelim h'; constructor;
+    [now rewrite e|exact (ih _ h')].
+Qed.
+
+Lemma normal_ctx_shape_app {Γ Δ} Θ : normal_ctx_shape Γ Δ -> normal_ctx_shape (Γ ,,, Θ) (Δ ,,, Θ).
+Proof.
+  intro h. induction Θ as [|d Θ ih]; [exact h|]. constructor; [reflexivity|exact ih].
+Qed.
 
 Lemma ctx_moves_sym {Γ Δ} : ctx_moves Γ Δ -> ctx_moves Δ Γ.
-Proof. intros [f b]. exact (b, f). Qed.
+Proof.
+  intros [[f [b [hw hs]]] hw']. exact ((b, (f, (hw', normal_ctx_shape_sym hs))), hw).
+Qed.
+
+Lemma ctx_moves_left_wf {Γ Δ} : ctx_moves Γ Δ -> wf_local Σ Γ.
+Proof. intros [[_ [_ [hw _]]] _]. exact hw. Qed.
+
+Lemma ctx_moves_right_wf {Γ Δ} : ctx_moves Γ Δ -> wf_local Σ Δ.
+Proof. intros [_ hw]. exact hw. Qed.
+
+Lemma ctx_moves_trans {Γ Δ Ξ} : ctx_moves Γ Δ -> ctx_moves Δ Ξ -> ctx_moves Γ Ξ.
+Proof.
+  intros [[f [b [hw hs]]] _] [[f' [b' [_ hs']]] hw'].
+  exact ((normal_ctx_transport_trans f f', (normal_ctx_transport_trans b' b,
+    (hw, normal_ctx_shape_trans hs hs'))), hw').
+Qed.
 
 Lemma ctx_moves_typing {Γ Δ t T} : ctx_moves Γ Δ -> typing Σ Δ t T -> typing Σ Γ t T.
-Proof. intros [f _]. exact (normal_ctx_bridge_typing w f). Qed.
+Proof. intros [m _]. exact (normal_ctx_move_typing w m). Qed.
 
 Lemma ctx_moves_cumul {Γ Δ pb t u T} : ctx_moves Γ Δ ->
   cumulSpec0 typing Σ Δ pb t u T -> cumulSpec0 typing Σ Γ pb t u T.
-Proof. intros [f _]. exact (normal_ctx_bridge_cumul w f). Qed.
+Proof. intros [m _]. exact (normal_ctx_move_cumul w m). Qed.
+
+Lemma ctx_moves_bridge {Γ Δ} : ctx_moves Γ Δ -> normal_ctx_bridge Σ Γ Δ.
+Proof. intros [m hw]. exists Δ. exact (m, (normal_ctx_data_eq_refl, hw)). Qed.
 
 Lemma ctx_moves_vass_chain {Γ Δ na na' s s' A A'} :
   ctx_moves Γ Δ -> wf_local Σ (Γ ,, vass na s A) -> wf_local Σ (Δ ,, vass na' s' A') ->
   Chain Σ Γ A A' -> ctx_moves (Γ ,, vass na s A) (Δ ,, vass na' s' A').
 Proof.
-    intros [f b] hl hr ch. split.
-  - exact (normal_ctx_bridge_vass_chain w f hl hr ch).
-  - apply (normal_ctx_bridge_vass_chain w b hr hl).
-    apply chain_sym. eapply chain_bridge_reverse; [exact w|exact f| |exact ch].
-    exact (All_local_env_tip hr).1.
+  intros [m _] hl hr ch. exact (normal_ctx_move_vass_chain w m hl hr ch, hr).
 Qed.
 
 Lemma ctx_moves_same_extension {Γ Δ} Θ : ctx_moves Γ Δ ->
-  wf_local Σ (Γ ,,, Θ) -> wf_local Σ (Δ ,,, Θ) -> ctx_moves (Γ ,,, Θ) (Δ ,,, Θ).
+  wf_local Σ (Δ ,,, Θ) -> ctx_moves (Γ ,,, Θ) (Δ ,,, Θ).
 Proof.
-    intros [f b] hl hr.
-  split; eapply normal_ctx_bridge_same_extension; eauto.
+  intros [[f [b [hw hs]]] _] hr.
+  assert (ext : forall X Y, normal_ctx_transport Σ X Y -> normal_ctx_transport Σ (X ,,, Θ) (Y ,,, Θ)).
+  { intros X Y [tw [tt tc]]. split; [|split]; intros *; rewrite <- !app_context_assoc; auto. }
+  split; [|exact hr].
+  split; [exact (ext _ _ f)|split; [exact (ext _ _ b)|split]].
+  - exact (f.1 Θ hr).
+  - exact (normal_ctx_shape_app Θ hs).
+Qed.
+
+Lemma conv_ctx_shape {Γ Δ} : conv_ctx Σ Γ Δ -> normal_ctx_shape Γ Δ.
+Proof.
+  intro h. induction h as [|Γ0 Δ0 d d' h ih hd]; constructor; [|exact ih].
+  destruct hd; cbn; split; congruence.
+Qed.
+
+Lemma ctx_moves_of_conv {Γ Δ} : wf_local Σ Γ -> wf_local Σ Δ -> conv_ctx Σ Γ Δ -> ctx_moves Γ Δ.
+Proof.
+  intros hl hr c.
+  exact ((normal_ctx_transport_conv_ctx w c hl,
+    (normal_ctx_transport_conv_ctx w (conv_ctx_sym (wfΣ := w) hl hr c) hr,
+    (hl, conv_ctx_shape c))), hr).
 Qed.
 End ContextMoves.
