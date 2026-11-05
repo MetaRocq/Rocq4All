@@ -152,6 +152,23 @@ Fixpoint read_source_templates recorded owner ind container body (ctors : list c
        if closedu 0 source && source_constructor_foreign owner fields then Some (fields::templates) else None
    | _,_ => None end
  end.
+Lemma read_source_templates_parsed recorded owner ind container body ctors templates :
+ read_source_templates recorded owner ind container body ctors = Some templates ->
+ All2 (fun cd fields => closedu 0 (nested_constructor_source ind.(inductive_mind) container body cd) /\
+   read_source_constructor recorded ind 0 (nested_constructor_source ind.(inductive_mind) container body cd) = Some fields /\ source_constructor_foreign owner fields = true)
+ ctors templates.
+Proof.
+ revert templates. induction ctors as [|cd rest IH]; intros templates found; cbn in found.
+ - inversion found; constructor.
+ - destruct (read_source_constructor recorded ind 0 (nested_constructor_source ind.(inductive_mind) container body cd))
+     as [fields|] eqn:parsed; [|discriminate].
+   destruct (read_source_templates recorded owner ind container body rest) as [tail|] eqn:more; [|discriminate].
+   destruct (closedu 0 (nested_constructor_source ind.(inductive_mind) container body cd) &&
+     source_constructor_foreign owner fields) eqn:valid; [|discriminate].
+   inversion found; subst. move/andP: valid=> [closed foreign]. constructor.
+   + split; [exact closed|split; assumption].
+   + now apply IH.
+Qed.
 Section Certificates.
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext).
 Lemma read_source_constructor_certificate recorded ind container body cd fields :

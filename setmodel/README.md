@@ -97,8 +97,22 @@ proves source abstraction and instantiation, and preserves the recorded count.
 Box/List/Rose regressions cover extraction; automatically extracted Rose emits
 the same checked mutual target and inherits its observation covariance.
 Unsupported shapes return `None` from this reader without changing production
-acceptance. General environment/catalog extraction and dependent sources remain
-open.
+acceptance. Automatic catalog construction for this fragment is described
+below; broader dependent sources remain open.
+
+`NestedEnvironmentCatalog.v` now derives metadata and stages automatically from
+the source environment and recorded counts for that fragment. New operators
+close over the strictly earlier catalog. `NestedCompositionalShape.v`,
+`NestedCatalogShape.v`, and `NestedCatalogCompilation.v` prove nullary field
+shape through opening, numbering, descendant copies and actual emission,
+under explicit empty-capture/count-one compilation conditions.
+`ModelNestedCatalogCompilation.v` derives joint covariance and actual block
+monotonicity from that shape, without a second positivity check.
+`ModelNestedSourceExtraction.v` separately preserves actual source constructor
+membership as extracted observations under a fresh-marker alias, without
+assuming a model of the nested source. These are still separate from the
+whole-block source/mutual fixed-point equivalence, bounds and model-extension
+theorem; that central integration remains unfinished.
 
 The `nested-inductive-set-model` development follows the specialization encoding
 of Lamiaux, Forster, Sozeau, and Tabareau, *Nested Inductive Types: Justified and
