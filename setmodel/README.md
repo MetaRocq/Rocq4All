@@ -100,6 +100,17 @@ Unsupported shapes return `None` from this reader without changing production
 acceptance. Automatic catalog construction for this fragment is described
 below; broader dependent sources remain open.
 
+`ModelNestedExtractedFixedPoint.v` connects extracted source observations to
+actual recursive `blockΨ` for every candidate, then to its invariant and
+ordinary predicate least-prefixed points. The recursive `ind_of` theorem
+retains the value-universe guard. It is instantiated for List and Rose,
+including `Box self`, without assuming an existing nested-source model.
+The predicate bridge uses candidate extensionality and valuation invariance;
+it does not assume monotonicity or assert arbitrary-operator unfolding.
+This still retains the source parameter/index family. Identifying that
+operator with the finite emitted mutual operator, proving general target
+bounds/typing and extending consistency remain unfinished.
+
 `NestedEnvironmentCatalog.v` now derives metadata and stages automatically from
 the source environment and recorded counts for that fragment. New operators
 close over the strictly earlier catalog. `NestedCompositionalShape.v`,
