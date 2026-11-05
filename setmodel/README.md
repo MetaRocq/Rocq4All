@@ -1822,3 +1822,23 @@ open, as do general capture/bounds and semantic correspondence obligations.
 The active-name inspection is diagnostic, not an additional acceptance rule.
 The previous numbering API remains available and production acceptance is
 unchanged. See the [handoff](NESTED_MODEL_HANDOFF.md#repeated-specialization-following-pldi-2026-31).
+
+
+`NestedParameterViews.v` follows the artifact's structured parameter
+substitution. It preserves nested actuals through lifting, substitution,
+universe instantiation, parameter lets, and constructor specialization.
+Reification agrees exactly with ordinary annotated terms and
+`nested_generic_constructor_instance`; these syntax views do not by themselves
+assert positivity. Recorded uniform counts are preserved, including zero.
+
+`NestedParameterViewOpening.v` consumes certified single-payload wrapper
+sources and recurses structurally on their actual parameter views. It needs no
+pass count. `NestedParameterViewsTests.v` derives the Box catalog from source
+metadata: one revisit now reproduces the previously checked Rose/Box target.
+For every depth `n`, Box towers over an active head become fully exposed with
+exactly `n` copies. Actual emitted observations inherit the existing covariance
+theorem. The catalog and its source-schema evidence remain explicit; general
+recursive-container specialization, positivity extraction, capture/bounds and
+semantic correspondence remain open. See the
+[handoff](NESTED_MODEL_HANDOFF.md#structured-parameter-views-and-terminating-wrapper-opening)
+for the artifact mapping and precise scope.

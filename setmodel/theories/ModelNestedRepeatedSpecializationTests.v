@@ -6,7 +6,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.SetModel Require Import SetTheory ModelNestedJointPositivity
- NestedRepeatedSpecializationTests NestedRepeatedCheckingTests.
+ NestedRepeatedSpecializationTests NestedRepeatedCheckingTests NestedParameterViewsTests.
 From Stdlib Require Import ssreflect ssrbool.
 Module ModelNestedRepeatedSpecializationTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedJointPositivity.ModelNestedJointPositivity Z C.
@@ -31,6 +31,21 @@ Lemma repeated_emitted_covariant g g' :
 Proof.
  intros same grow. apply (joint_checked_values_mono repeated_prefix repeated_heads g g'
    repeated_emitted_sources 0 same grow). exact repeated_emitted_check.
+Qed.
+(** The structured-parameter opener computes the same target in one revisit.
+    Reuse the checked emission theorem rather than assume foreign covariance. *)
+Definition parameter_view_emitted_sources := flat_map (fun result => match result with
+ | Some sources => sources | None => [] end) npvt_emitted.
+Lemma parameter_view_emitted_covariant g g' :
+ genv_agree repeated_prefix g g' ->
+ (forall ind u, In (ind,u) repeated_heads -> forall v args,
+   g_ind g ind u v args ⊂ g_ind g' ind u v args) ->
+ forall v E result x,
+ joint_observed_values g v E parameter_view_emitted_sources result x ->
+ joint_observed_values g' v E parameter_view_emitted_sources result x.
+Proof.
+ unfold parameter_view_emitted_sources. rw npvt_emission_matches.
+ exact (repeated_emitted_covariant g g').
 Qed.
 End Compiled.
 Lemma repeated_joint_sources j body : nth_error nrs_mutual.(ind_bodies) j = Some body ->
