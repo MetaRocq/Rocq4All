@@ -78,6 +78,23 @@ and the completeness link at the production criterion only, with the condition
 `nested_fixfree_condition` (fixpoint-freedom with decreasing openings); that
 completeness instance is the one place still specific to the production
 criterion, because the condition names the production positivity derivations.
+
+The public nested kernel instantiates the generic kernel with
+`template_uniform_positivity_check` (`TemplateNestedUniformPositivity.v`):
+per inductive body it runs `template_nested_positivity_check` and then the
+recorded-prefix uniform-parameter check on the kernel's staged signature.
+Its soundness link `template_uniform_positivity_sound` is stated at
+`uniform_comparison_positivity_criterion (cumulSpec0 typing)`, so
+`run_template_nested_kernel_environment_uniform_sound` follows directly from
+`nested_kernel_environment_sound`; there is no separate post-pass. The link
+receives, besides the typed constructor inputs, the canonical constructor shape
+(`nested_constructor_shape`), the parameter count and the block universes.
+Its completeness link `nested_uniform_positivity_complete` lifts any base
+completeness link to the condition `nested_uniform_condition`, which adds
+acceptance of the per-constructor uniform check; public completeness derives
+that condition from `validate_declaration_uniformity raw ↦ Some raw`
+(`nested_validated_uniform_condition`). Positivity conditions take the
+constructor body rather than only its type.
 The public `run_template_*`/`check_template_*` entry points are its instances,
 and `nested_env_fixfree` is `nested_env_condition nested_fixfree_condition`.
 Its stability proof, `comparison_positivity_stable`, follows conversion lookup

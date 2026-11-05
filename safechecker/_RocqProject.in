@@ -226,7 +226,7 @@ theories/TemplateUniformityPrimitives.v
 theories/TemplateNestedPositivityTypedChecker.v
 theories/TemplateDeclarationUniformityKernel.v
 theories/TemplateNestedPositivityLinks.v
-theories/TemplateNestedKernelCore.v
+theories/TemplateNestedUniformPositivity.v
 theories/TemplateNestedKernel.v
 theories/TemplateUniformityPublicTests.v
 
