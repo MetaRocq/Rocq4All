@@ -175,6 +175,8 @@ theories/ModelGlobal.v
 theories/ModelNestedTypedReduction.v
 theories/ModelNestedJointPositivity.v
 theories/ModelNestedJointPositivityTests.v
+theories/ModelNestedJointCompilation.v
+theories/ModelNestedJointCompilationTests.v
 theories/ModelNestedExpandedSource.v
 theories/ModelNestedConstructorObservations.v
 theories/ModelNestedCandidateObservations.v
