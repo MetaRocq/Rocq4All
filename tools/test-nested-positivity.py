@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix="rocq4all-nested-positivity-") as scratc
     work = Path(scratch)
     source = work / "NestedPositivityExtraction.v"
     extraction = '''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
-From MetaRocq.SafeChecker Require Import TemplateNestedKernelEnvironmentTests TemplateNestedPositivityTypedExhaustiveTests TemplateUniformityPublicTests.
+From MetaRocq.SafeChecker Require Import TemplateNestedKernelTests TemplateUniformityPublicTests.
 Extraction Language OCaml.
 Separate Extraction nte_run nte_cases nte_native_run nte_native_cases nte_block_run nte_block_cases
  nested_env_run nested_env_positive nested_env_repeated nested_env_negative nested_env_bad_type nested_env_mutual nested_env_sprop_run nested_env_sprop_uniform
@@ -39,7 +39,7 @@ Separate Extraction nte_run nte_cases nte_native_run nte_native_cases nte_block_
 '''
     if args.environment_only:
         extraction = '''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
-From MetaRocq.SafeChecker Require Import TemplateNestedKernelEnvironmentTests TemplateUniformityPublicTests.
+From MetaRocq.SafeChecker Require Import TemplateNestedKernelTests TemplateUniformityPublicTests.
 Extraction Language OCaml.
 Separate Extraction nested_env_run nested_env_positive nested_env_repeated nested_env_negative
  nested_env_bad_type nested_env_mutual nested_env_sprop_run nested_env_sprop_uniform
