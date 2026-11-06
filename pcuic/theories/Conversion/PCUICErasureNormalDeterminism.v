@@ -13,7 +13,8 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICComputationalNormalCertification PCUICErasureMismatch.
 From MetaRocq.PCUIC Require Import PCUICIrrelevantFields PCUICWeakeningEnvTyp PCUICAnnotatedProjection.
 From MetaRocq.PCUIC Require Import PCUICPositivityReduction PCUICCtxInst PCUICContextSubst.
-From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr.
+From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICRenameTyp.
+From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -35,6 +36,161 @@ Lemma normal_ctx_move_sym {cf : checker_flags} {gc : GuardChecker} {Σ : global_
 Proof.
   intros hw [hm [hr [_ hs]]].
   exact (hr, (hm, (hw, normal_ctx_shape_sym _ _ hs))).
+Qed.
+
+(** ** Erasure congruences for the parts of an irrelevant match *)
+Lemma erase_context_lift_context n k Γ :
+  erase_context (lift_context n k Γ) = lift_context n k (erase_context Γ).
+Proof.
+  induction Γ as [|[na b ty s] Γ IH]; [reflexivity|].
+  rw erase_context_cons !lift_context_snoc erase_context_cons IH erase_context_length.
+  f_equal. destruct b; unfold map_decl, map_decl_su; cbn; rw !erase_lift; reflexivity.
+Qed.
+
+Lemma erase_context_rev Γ : erase_context (List.rev Γ) = List.rev (erase_context Γ).
+Proof. unfold erase_context, erase_context_with, map_context_su. now rw map_rev. Qed.
+
+Lemma erase_it_mkLambda_fold_congr l l' (acc acc' : term × (term × sort)) :
+  erase_context l = erase_context l' -> ea acc.1 = ea acc'.1 ->
+  ea (fst (List.fold_left
+     (fun acc d => (mkLambda_or_LetIn d (snd acc).1 (snd acc).2 (fst acc),
+                    type_of_lambda_or_LetIn d (snd acc))) l acc)) =
+  ea (fst (List.fold_left
+     (fun acc d => (mkLambda_or_LetIn d (snd acc).1 (snd acc).2 (fst acc),
+                    type_of_lambda_or_LetIn d (snd acc))) l' acc')).
+Proof.
+  induction l as [|d l IH] in l', acc, acc' |- *;
+    destruct l' as [|d' l']; intros e et; try discriminate; [exact et|].
+  cbn [List.fold_left]. cbn in e.
+  destruct d as [na b ty sd], d' as [na' b' ty' sd'].
+  unfold map_decl_su in e; cbn in e. injection e as -> eb ety el.
+  apply IH; [exact el|].
+  destruct acc as [t [T s]], acc' as [t' [T' s']]. cbn in et |- *.
+  unfold mkLambda_or_LetIn; cbn.
+  destruct b, b'; cbn in eb; try discriminate; cbn.
+  - injection eb as eb. now rw eb ety et.
+  - now rw ety et.
+Qed.
+
+Lemma erase_it_mkLambda_or_LetIn_congr l l' T T' s s' t t' :
+  erase_context l = erase_context l' -> ea t = ea t' ->
+  ea (it_mkLambda_or_LetIn l T s t) = ea (it_mkLambda_or_LetIn l' T' s' t').
+Proof.
+  intros e et. unfold it_mkLambda_or_LetIn.
+  exact (erase_it_mkLambda_fold_congr l l' (t, (T, s)) (t', (T', s')) e et).
+Qed.
+
+Lemma erase_app_spine_tel_congr Δt Δt' s s' T T' σ σ' args args' :
+  erase_context Δt = erase_context Δt' -> map ea args = map ea args' ->
+  map erase_annot (app_spine_tel Δt s T σ args) =
+  map erase_annot (app_spine_tel Δt' s' T' σ' args').
+Proof.
+  induction Δt as [|d Δt IH] in Δt', σ, σ', args, args' |- *;
+    destruct Δt' as [|d' Δt']; cbn; intros e ea'; try discriminate; [reflexivity|].
+  destruct d as [na b ty sd], d' as [na' b' ty' sd'].
+  unfold map_decl_su in e; cbn in e. injection e as -> eb ety el.
+  destruct b, b'; cbn in eb; try discriminate; cbn.
+  - apply IH; assumption.
+  - destruct args as [|a args], args' as [|a' args']; cbn in ea'; try discriminate;
+      [reflexivity|].
+    injection ea' as ea1 ea2. cbn. unfold erase_annot at 1 3; cbn. rw ea1.
+    f_equal. apply IH; assumption.
+Qed.
+
+Lemma erase_app_spine_congr Δ Δ' s s' T T' args args' :
+  erase_context Δ = erase_context Δ' -> map ea args = map ea args' ->
+  map erase_annot (app_spine Δ s T args) = map erase_annot (app_spine Δ' s' T' args').
+Proof.
+  intros e ea'. unfold app_spine. apply erase_app_spine_tel_congr; [|exact ea'].
+  now rw !erase_context_rev e.
+Qed.
+
+Lemma erase_predicate_parts p p' : erase_predicate p = erase_predicate p' ->
+  p.(puinst) = p'.(puinst) × map ea p.(pparams) = map ea p'.(pparams) ×
+  map ea p.(pindices) = map ea p'.(pindices) ×
+  forget_types p.(pcontext) = forget_types p'.(pcontext) × ea p.(preturn) = ea p'.(preturn).
+Proof.
+  unfold erase_predicate. intro e. injection e as eu ep ei ec er.
+  repeat split; try assumption.
+  now rw -(erase_forget_types p.(pcontext)) ec erase_forget_types.
+Qed.
+
+Lemma erase_case_predicate_context_gen ind md id params u pctx :
+  erase_context (case_predicate_context_gen ind md id params u pctx) =
+  map2 set_binder_name pctx (inst_case_context (map ea params) u
+    (erase_context (ind_predicate_context ind md id))).
+Proof.
+  unfold case_predicate_context_gen, pre_case_predicate_context_gen.
+  now rw erase_set_binder_names erase_inst_case_context.
+Qed.
+
+Lemma erase_case_predicate_context_congr ind md id p p' :
+  erase_predicate p = erase_predicate p' ->
+  erase_context (case_predicate_context ind md id p) =
+  erase_context (case_predicate_context ind md id p').
+Proof.
+  intro e. destruct (erase_predicate_parts p p' e) as [eu [ep [_ [ec _]]]].
+  unfold case_predicate_context. now rw !erase_case_predicate_context_gen eu ep ec.
+Qed.
+
+Lemma erase_case_motive_congr Γ Γ' p p' :
+  erase_context Γ = erase_context Γ' -> erase_predicate p = erase_predicate p' ->
+  ea (case_motive Γ p) = ea (case_motive Γ' p').
+Proof.
+  intros eΓ e. unfold case_motive. apply erase_it_mkLambda_or_LetIn_congr; [exact eΓ|].
+  exact (erase_predicate_parts p p' e).2.2.2.2.
+Qed.
+
+Lemma erase_branch_result_ctx_congr ci md id p p' br br' cd :
+  erase_predicate p = erase_predicate p' -> erase_branch br = erase_branch br' ->
+  erase_context (case_branch_result ci md id p br cd).1 =
+  erase_context (case_branch_result ci md id p' br' cd).1.
+Proof.
+  intros e eb. rw !erase_case_branch_context.
+  destruct (erase_predicate_parts p p' e) as [eu [ep _]].
+  unfold erase_branch in eb. injection eb as ebc _.
+  now rw eu ep -(erase_forget_types br.(bcontext)) ebc erase_forget_types.
+Qed.
+
+Lemma erase_ic_left_congr ci md id p p' br br' cd idx idx' c c' :
+  erase_predicate p = erase_predicate p' -> erase_branch br = erase_branch br' ->
+  map ea idx = map ea idx' -> ea c = ea c' ->
+  ea (case_comparison_left ci md id p br cd idx c) =
+  ea (case_comparison_left ci md id p' br' cd idx' c').
+Proof.
+  intros e eb ei ec. unfold case_comparison_left, case_result_type, case_type.
+  rw !erase_lift !erase_mkApps.
+  rw -(erase_context_length (case_branch_result ci md id p br cd).1)
+     -(erase_context_length (case_branch_result ci md id p' br' cd).1)
+     (erase_branch_result_ctx_congr ci md id p p' br br' cd e eb).
+  f_equal. f_equal.
+  - apply erase_case_motive_congr; [|exact e].
+    exact (erase_case_predicate_context_congr _ _ _ _ _ e).
+  - apply erase_app_spine_congr; [exact (erase_case_predicate_context_congr _ _ _ _ _ e)|].
+    now rw !map_app ei /= ec.
+Qed.
+
+Lemma map_erase_subst σ k l : map ea (map (subst σ k) l) = map (subst (map ea σ) k) (map ea l).
+Proof. rw !map_map. apply map_ext. intro. apply erase_subst. Qed.
+
+Lemma map_erase_lift n k l : map ea (map (lift n k) l) = map (lift n k) (map ea l).
+Proof. rw !map_map. apply map_ext. intro. apply erase_lift. Qed.
+
+Lemma erase_ic_right_congr ci md id p p' br br' cd :
+  erase_predicate p = erase_predicate p' -> erase_branch br = erase_branch br' ->
+  ea (case_branch_result ci md id p br cd).2 =
+  ea (case_branch_result ci md id p' br' cd).2.
+Proof.
+  intros e eb. destruct (erase_predicate_parts p p' e) as [eu [ep [_ [ec _]]]].
+  unfold case_branch_result, case_branch_type, case_branch_type_gen, case_predicate_term.
+  cbn [snd]. rw !erase_mkApps !erase_lift.
+  f_equal; [f_equal|].
+  - apply erase_case_motive_congr; [|exact e].
+    exact (erase_case_predicate_context_congr _ _ _ _ _ e).
+  - apply erase_app_spine_congr.
+    + now rw !erase_context_lift_context !erase_case_predicate_context_gen ep eu ec.
+    + rw !map_app /= !map_erase_subst !map_rev ep eu. f_equal. f_equal.
+      now rw !map_app !map_erase_lift ep.
 Qed.
 
 Section AbstractPositivity.
@@ -876,6 +1032,184 @@ Proof.
     rw -!(subst_app_telescope [_] _ 0 tel).
     refine (ih (Δ ,, vass na sd T) _ _ hw (conv_subslet_ass _ _ _ _ _ _ _ _ _ hsub ha _ cv)).
     exact (normal_ctx_move_typing wfΣ (normal_ctx_move_sym (typing_wf_local ha) mv) ha').
+Qed.
+
+(** ** Two irrelevant matches of equal erasure
+
+    Equal parameter forms make the parameters convertible, so the branch
+    contexts the two matches compare in are convertible over the source
+    context; the move between the sources extends to them. *)
+Lemma normal_ctx_transport_app {Δ Γ} Θ :
+  normal_ctx_transport Σ Δ Γ -> normal_ctx_transport Σ (Δ ,,, Θ) (Γ ,,, Θ).
+Proof.
+  intros [w [t c]]. split; [|split]; intros *; rw -!app_context_assoc; auto.
+Qed.
+
+Lemma erase_context_app Γ Δ : erase_context (Γ ,,, Δ) = erase_context Γ ,,, erase_context Δ.
+Proof. unfold erase_context, erase_context_with, map_context_su, app_context. now rw map_app. Qed.
+
+Lemma normal_ctx_shape_of_erase {Δ Γ} : erase_context Δ = erase_context Γ -> normal_ctx_shape Δ Γ.
+Proof.
+  induction Δ as [|[na b ty s] Δ IH] in Γ |- *; destruct Γ as [|[na' b' ty' s'] Γ];
+    cbn; intro e; try discriminate; constructor.
+  - unfold map_decl_su in e; cbn in e. injection e as _ eb _ _.
+    destruct b, b'; cbn in *; try discriminate; split; congruence.
+  - injection e as _ _ _ e. exact (IH _ e).
+Qed.
+
+Lemma irrel_case_move {Γ Γ' ci p p' c c' brs brs' T T'}
+    (d : irrelevant_case_data Σ Γ ci p c brs) (d' : irrelevant_case_data Σ Γ' ci p' c' brs') {np np'} :
+  erasure_move Γ Γ' -> ea (tCase ci p c brs) = ea (tCase ci p' c' brs') ->
+  Σ ;;; Γ |- tCase ci p c brs : T -> Σ ;;; Γ' |- tCase ci p' c' brs' : T' ->
+  normal_derivation Σ (nj_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) np) ->
+  erasure_property (nj_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) np) ->
+  normal_derivation Σ (nj_args Γ' (p'.(pparams) ++ p'.(pindices))
+    (List.rev (ind_telescope d'.(ic_mdecl) d'.(ic_idecl) p'.(puinst))) np') ->
+  erasure_move (ic_context d) (ic_context d') ×
+  (ea (ic_left d) = ea (ic_left d')) × (ea (ic_right d) = ea (ic_right d')) ×
+  (ic_cdecl d' = ic_cdecl d).
+Proof.
+  intros em e ht ht' hargs ih hargs'.
+  destruct (ComputationalComparison.comp_irrelevant_iota_guard_sorts wfΣ d ht)
+    as [hw _].
+  destruct (ComputationalComparison.comp_irrelevant_iota_guard_sorts wfΣ d' ht')
+    as [hw' _].
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts ht)
+    as [ps [md0 [id0 [hd0 [_ [hc [hside _]]]]]]].
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts ht')
+    as [ps' [md0' [id0' [hd0' [_ [hc' [hside' _]]]]]]].
+  destruct d as [md id cd br hd hrel hel hone hbr hcons hbc].
+  destruct d' as [md' id' cd' br' hd' hrel' hel' hone' hbr' hcons' hbc'].
+  unfold ic_context, ic_left, ic_right in *; cbn [ic_mdecl ic_idecl ic_cdecl ic_branch] in *.
+  assert (md' = md × id' = id) as [-> ->].
+  { pose proof hd as hg. pose proof hd' as hg'.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    destruct (declared_inductive_inj hg' hg) as [-> ->]. now split. }
+  assert (md0 = md × id0 = id) as [-> ->].
+  { pose proof hd as hg. pose proof hd0 as hg'.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    destruct (declared_inductive_inj hg' hg) as [-> ->]. now split. }
+  assert (md0' = md × id0' = id) as [-> ->].
+  { pose proof hd as hg. pose proof hd0' as hg'.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    destruct (declared_inductive_inj hg' hg) as [-> ->]. now split. }
+  rw hone in hone'. injection hone' as <-.
+  rw !erase_case in e. subst brs brs'. cbn [map] in e.
+  assert (ep : erase_predicate p = erase_predicate p') by congruence.
+  assert (ec : ea c = ea c') by congruence.
+  assert (ebr : erase_branch br = erase_branch br') by congruence.
+  destruct (erase_predicate_parts p p' ep) as [eu [epars [eidx [ectx eret]]]].
+  destruct hside as [eqnp wfpred cu wfpctx convpctx _ _ indinst _ _ eind esrt].
+  destruct hside' as [eqnp' wfpred' cu' wfpctx' convpctx' _ _ indinst' _ _ eind' esrt'].
+  pose proof (wfΓ := typing_wf_local hc).
+  pose proof (wfΓ' := typing_wf_local hc').
+  destruct (conv_boundary_ind_telescope wfΓ hd cu) as [hwtel _].
+  destruct (conv_boundary_ind_telescope wfΓ' hd cu') as [hwtel' _].
+  (* Equal parameter forms *)
+  assert (etel : tel_rel Γ Γ' (List.rev (ind_telescope md id p.(puinst)))
+                   (List.rev (ind_telescope md id p'.(puinst)))).
+  { rw -eu. pose proof (tel_rel_conv_subslet em.1 (List.rev (ind_telescope md id p.(puinst))) [] [] [])
+      as h. rw !subst_telescope_empty in h. apply h; [|constructor].
+    rw List.rev_involutive. exact hwtel. }
+  assert (eargs : map ea (p.(pparams) ++ p.(pindices)) = map ea (p'.(pparams) ++ p'.(pindices)))
+    by now rw !map_app epars eidx.
+  pose proof (ih Γ' _ _ np' em eargs indinst indinst' etel hargs') as enp.
+  (* Convertible parameters *)
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads hargs (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel indinst)) as ca.
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads hargs' (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel' indinst')) as ca'.
+  pose proof (normal_derivation_comparison_sound wfΣ _ ca) as cmp. cbn in cmp.
+  pose proof (deep_args_sound_pairwise Σ Γ Γ' _ _ _ _ np np' ca ca' enp cmp) as hpairs.
+  pose proof (mvs := normal_ctx_move_sym wfΓ em.1).
+  assert (hbr : normal_ctx_bridge Σ Γ Γ')
+    by (exists Γ'; exact (mvs, (normal_ctx_data_eq_refl, wfΓ'))).
+  pose proof (cumul_ctx_inst_typed_of_sound_arg_pairs wfΣ Γ Γ' _ _ _ hbr indinst hpairs) as hcum.
+  assert (hnp : context_assumptions (ind_params md) = #|p.(pparams)|).
+  { rw -(declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 hd)).
+    symmetry. exact (proj1 wfpred). }
+  assert (hnp' : context_assumptions (ind_params md) = #|p'.(pparams)|).
+  { rw -(declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 hd)).
+    symmetry. exact (proj1 wfpred'). }
+  assert (hi : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p.(puinst))
+    by (apply cmp_universe_instance_refl; intro x; reflexivity).
+  destruct (alpha_case_params_conv_subslet (wfΣ := wfΣ) wfΓ hd cu cu hi hnp hnp' hcum)
+    as [sp [sp' [hsp [hsp' hsub]]]].
+  (* Convertible branch contexts *)
+  assert (hdc : declared_constructor Σ (ci.(ci_ind), 0) md id cd)
+    by (split; [exact hd|rw hone; reflexivity]).
+  rw !case_branch_type_fst !(case_branch_context_eq (ci := ci.(ci_ind))) in hw, hw' |- *;
+    try first [exact hbc|exact hbc'].
+  pose proof (hwT := em.1.2.1.1 _ hw').
+  rewrite /inst_case_branch_context -eu in hwT |- *.
+  pose proof (cc := alpha_branch_ctx_cc_names (wfΣ := wfΣ) wfΓ hdc cu cu hi hnp hnp' hsp hsp' hsub
+    hbc hbc' hw hwT).
+  split; [split|split; [|split]].
+  - split; [|split; [|split]].
+    + refine (normal_ctx_transport_trans (normal_ctx_transport_app _ em.1.1) _).
+      exact (normal_ctx_transport_conv_ctx wfΣ (PCUICContextConversionTyp.conv_ctx_sym (wfΣ := wfΣ) hw hwT cc) hwT).
+    + refine (normal_ctx_transport_trans _ (normal_ctx_transport_app _ em.1.2.1)).
+      exact (normal_ctx_transport_conv_ctx wfΣ cc hw).
+    + rewrite /inst_case_branch_context -eu in hw'. exact hw'.
+    + apply normal_ctx_shape_of_erase. unfold erase_branch in ebr. injection ebr as ebc _.
+      rw !erase_context_app em.2 !erase_inst_case_context eu epars ebc. reflexivity.
+  - unfold erase_branch in ebr. injection ebr as ebc _.
+    rw !erase_context_app em.2 !erase_inst_case_context eu epars ebc. reflexivity.
+  - exact (erase_ic_left_congr ci md id p p' br br' cd _ _ c c' ep ebr eidx ec).
+  - exact (erase_ic_right_congr ci md id p p' br br' cd ep ebr).
+  - reflexivity.
+Qed.
+
+(** A match on an irrelevant singleton whose guard fails does not step on the
+    other side: the other side's iota would carry a guard that holds, and the
+    guard transports along the moved branch context. *)
+Lemma whne_case_irrel_stuck {Γ Γ' ci p c brs T} (d : irrelevant_case_data Σ Γ ci p c brs)
+    {nl nr np} :
+  erasure_move Γ Γ' -> Σ ;;; Γ |- tCase ci p c brs : T ->
+  normal_derivation Σ (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
+  erasure_property (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
+  normal_derivation Σ (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
+  erasure_property (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
+  normal_case_guard Σ (ic_cdecl d) nl nr = false ->
+  normal_derivation Σ (nj_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) np) ->
+  erasure_property (nj_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) np) ->
+  stuck_at Γ' (ea (tCase ci p c brs)).
+Proof.
+  intros em ht dl ihl dr ihr hg da iha. refine (stuck_peel _). intros v U v' ev h nv hs.
+  destruct v; cbn in nv; try (cbn in ev; discriminate); try contradiction.
+  pose proof ev as ev0. cbn in ev. noconf ev.
+  depelim hs; try head_absurd; exfalso.
+  { pose proof (ic_declared d) as dg. pose proof (ic_relevance d) as hirr.
+    pose proof d0 as dg'.
+    unshelve eapply declared_inductive_to_gen in dg, dg'; tea.
+    destruct (declared_inductive_inj dg dg') as [-> ->]. congruence. }
+  { destruct (irrel_case_move d d0 em ev0 ht h da iha hs3) as [em' [el [er ecd]]].
+    destruct (ComputationalComparison.comp_irrelevant_iota_guard_sorts wfΣ d ht)
+      as [hw [tl tr]].
+    destruct (ComputationalComparison.comp_irrelevant_iota_guard_sorts wfΣ d0 h)
+      as [hw' [tl' tr']].
+    pose proof (ihl _ _ _ _ _ _ em' el tl tl' (inl hs1)) as eql.
+    pose proof (ihr _ _ _ _ _ _ em' er tr tr' (inl hs2)) as eqr.
+    pose proof (computational_type_el_chain em'.1 tl tl' dl hs1 eql) as chl.
+    pose proof (computational_type_el_chain em'.1 tr tr' dr hs2 eqr) as chr.
+    destruct (case_guard_conversion wfΣ hNorm hInj headInjectivity d0 h hs1 hs2 e)
+      as [hf hc].
+    pose proof (normal_ctx_move_cumul wfΣ (normal_ctx_move_sym hw em'.1) hc) as hc'.
+    rw ecd in hf.
+    pose proof (case_guard_transport wfΣ hNorm hInj headInjectivity
+      (chain_sym chl) (chain_sym chr) tl tr hc' dl dr hf) as hg2.
+    congruence. }
+  { pose proof (ic_declared d) as dg. pose proof (ic_relevance d) as hirr.
+    pose proof d0 as dg'.
+    unshelve eapply declared_inductive_to_gen in dg, dg'; tea.
+    destruct (declared_inductive_inj dg dg') as [-> ->]. congruence. }
 Qed.
 
 End ErasureNormalDeterminism.
