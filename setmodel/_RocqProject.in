@@ -285,3 +285,6 @@ theories/ModelNestedFiniteAlgebra.v
 theories/ModelNestedMutualListTests.v
 theories/ModelNestedPolynomialRealization.v
 theories/ModelNestedPolynomialRealizationTests.v
+theories/ModelNestedFinitePair.v
+theories/ModelNestedCompositionalRealizationTests.v
+theories/ModelRealizedEnvironment.v
