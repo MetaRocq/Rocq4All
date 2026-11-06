@@ -73,9 +73,13 @@ Definition erasure_move (Γ Γ' : context) : Type :=
 (** What a derivation in [Γ] says about any derivation of the same judgment
     in a moved context whose subject has the same erasure.
 
-    - A weak head neutral is stuck through erasure: a typed term of equal
-      erasure in the moved context steps only by steps erasure does not
-      see (lifts).  This is what settles the mismatches of
+    - A weak head neutral whose type is relevant is stuck through erasure:
+      a typed term of equal erasure in the moved context steps only by
+      steps erasure does not see (lifts).  Relevance is needed: a
+      [Quot.ind] spine stuck because its [Quot.mk] annotations are not
+      principal has the erasure of the same spine with principal
+      annotations, which steps; such a spine is a proof
+      ([quot_ind_spine_irrelevant]).  This is what settles the mismatches of
       [whnf_red_agreement]: an irrelevant match whose guard fails, a
       fixpoint stuck at an irrelevant argument, and the quotient heads.
     - Type forms agree up to lifts.  Equal erasure alone does not relate the
@@ -89,12 +93,16 @@ Definition erasure_move (Γ Γ' : context) : Type :=
       so they are not joinable, only Chain related.
     - Spines start from Chain related types and end at Chain related
       types. *)
+(** Every typed term of erasure [e] in [Γ'] steps only by steps erasure
+    does not see. *)
+Definition stuck_at (Γ' : context) (e : term) : Type :=
+  forall u U u', e = ea u -> Σ ;;; Γ' |- u : U -> whred1 Σ Γ' u u' -> ea u' = ea u.
+
 Definition erasure_property (j : normalization_judgment) : Type :=
   match j with
-  | nj_whne Γ t => forall Γ' u u' T U,
-      erasure_move Γ Γ' -> ea t = ea u ->
-      Σ ;;; Γ |- t : T -> Σ ;;; Γ' |- u : U ->
-      whred1 Σ Γ' u u' -> ea u' = ea u
+  | nj_whne Γ t => forall Γ' T,
+      erasure_move Γ Γ' -> Σ ;;; Γ |- t : T -> is_relevant typing Σ Γ T ->
+      stuck_at Γ' (ea t)
   | nj_type Γ A n s | nj_type_whnf Γ A n s => forall Γ' B m s' s0 s0',
       erasure_move Γ Γ' -> ea A = ea B ->
       Σ ;;; Γ |- A : tSort s0 -> Σ ;;; Γ' |- B : tSort s0' ->
@@ -212,6 +220,49 @@ Proof.
   all: try head_absurd.
   all: match goal with ih : forall _ _, _ -> _ -> _ -> ea _ = ea _ |- _ =>
     exact (ih _ _ eu (up_code_typing h) ltac:(eassumption)) end.
+Qed.
+
+(** * The steps of applications *)
+
+Lemma mkApps_fix_app {mfix idx args na sA sB A B f a} :
+  mkApps (tFix mfix idx) args = tApp na sA sB A B f a -> isFixApp f = true.
+Proof.
+  destruct args as [|x l] using rev_ind; [discriminate|].
+  rw mkApps_app. cbn. unfold mkApp. intro e. noconf e. apply isFixApp_mkApps_fix.
+Qed.
+
+Lemma quot_lift_headb {c u decl n1 n2 n3 n4 n5} :
+  declared_constant Σ c decl -> decl.(cst_quot) = Some QuotLift ->
+  quot_eliminator_headb Σ (mkApps (tConst c u) [n1; n2; n3; n4; n5]) = true.
+Proof.
+  intros d hk. unfold quot_eliminator_headb. rw decompose_app_mkApps; [reflexivity|].
+  rw (PCUICDeepNormalDeterminism.quot_kind_of_declared wfΣ (u := u) d) hk. reflexivity.
+Qed.
+
+Lemma quot_ind_headb {c u decl n1 n2 n3 n4} :
+  declared_constant Σ c decl -> decl.(cst_quot) = Some QuotInd ->
+  quot_eliminator_headb Σ (mkApps (tConst c u) [n1; n2; n3; n4]) = true.
+Proof.
+  intros d hk. unfold quot_eliminator_headb. rw decompose_app_mkApps; [reflexivity|].
+  rw (PCUICDeepNormalDeterminism.quot_kind_of_declared wfΣ (u := u) d) hk. reflexivity.
+Qed.
+
+Lemma app_step_cases {Γ na sA sB A B f a v} :
+  whred1 Σ Γ (tApp na sA sB A B f a) v ->
+  (value_former f = true) + (isFixApp f = true) + (quot_eliminator_headb Σ f = true) +
+  ∑ f', whred1 Σ Γ f f' × (v = tApp na sA sB A B f' a).
+Proof.
+  intro hs. depelim hs.
+  all: try solve [left; left; left; reflexivity].
+  all: try solve [left; left; right; match goal with
+    | H : mkApps (tFix _ _) _ = _ |- _ => exact (mkApps_fix_app H)
+    | H : _ = mkApps (tFix _ _) _ |- _ => exact (mkApps_fix_app (eq_sym H)) end].
+  all: try solve [left; right; match goal with
+    | d : declared_constant _ _ ?dc, hk : cst_quot ?dc = Some QuotLift |- _ =>
+      exact (quot_lift_headb (n1 := n1) (n2 := n2) (n3 := n3) (n4 := n4) (n5 := n5) d hk)
+    | d : declared_constant _ _ ?dc, hk : cst_quot ?dc = Some QuotInd |- _ =>
+      exact (quot_ind_headb (n1 := n1) (n2 := n2) (n3 := n3) (n4 := n4) d hk) end].
+  right. eexists. split; [eassumption|reflexivity].
 Qed.
 
 End ErasureNormalDeterminism.
