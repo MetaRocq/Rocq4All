@@ -2875,5 +2875,59 @@ Proof.
   cbn [normal_form_eqb]. rw eqb_refl normal_form_eqb_refl en. reflexivity.
 Qed.
 
+Lemma normal_prod_erasure {Γ na sA sB A B S U nA nB} :
+  isSortRel sA na.(binder_relevance) ->
+  normal_derivation Σ (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
+  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  normal_derivation Σ (nj_type Γ A nA sA) -> erasure_property (nj_type Γ A nA sA) ->
+  normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
+  erasure_property (nj_type (Γ ,, vass na sA A) B nB sB) ->
+  erasure_property (nj_normal_whnf Γ (tProd na sA sB A B)
+    (nfProd na.(binder_relevance) sA sB nA nB) (tSort S) (nfSort S) U).
+Proof.
+  intros hr dS eS dA ihA dB ihB.
+  refine (normal_whnf_of_core (whnf_value_erasure (t := tProd na sA sB A B) eq_refl) _).
+  intros Γ' u' m Bt mB s' em e tSA tB hP hP' ch d' hs' nu.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tSA) em.1).
+  pose proof (hS := type_Sort _ _ _ (typing_wf_local tSA) (typing_wf_sort wfΣ hP)).
+  assert (shape : TypingCertificates.whnf Σ Γ Bt -> ∑ S2, Bt = tSort S2).
+  { intro wB. exact (sort_chain_sort hS (normal_ctx_move_typing wfΣ mvs tB) wB nu ch). }
+  pose proof d' as d''. depelim d''.
+  all: try solve [cbn in e; discriminate e | destruct nu].
+  all: try solve [exfalso; destruct (shape (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _)) as [? ex];
+    discriminate ex].
+  all: try solve [exfalso; destruct (shape (TypingCertificates.dn_whnf_ind _ _ _ _ _)) as [? ex];
+    discriminate ex].
+  all: try solve [exfalso; match goal with hn : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (neutral_erase_not_value hn) as hv end; rw -e in hv; discriminate hv].
+  all: try solve [up_side_clash].
+  cbn in e. injection e as <- eA eB.
+  destruct (prod_parts_typing hP) as [tA tB'].
+  destruct (prod_parts_typing hP') as [tA0 tB0].
+  pose proof (ihA Γ' A0 nA0 sA0 sA sA0 em eA tA tA0 (inl d''2)) as elA.
+  pose proof (computational_type_el_chain mvs tA0 tA d''2 dA
+    (normal_type_el_eqb_sym _ _ _ _ _ elA)) as chA.
+  pose proof (mvx := normal_ctx_move_vass_chain wfΣ em.1 (typing_wf_local tB0)
+    (typing_wf_local tB') chA).
+  assert (emx : erasure_move (Γ ,, vass na sA A) (Γ' ,, vass na sA0 A0)).
+  { split; [exact mvx|]. rw !erase_context_cons em.2. unfold map_decl_su; cbn.
+    rw eA. reflexivity. }
+  pose proof (ihB _ B0 nB0 sB0 sB sB0 emx eB tB' tB0 (inl d''3)) as elB.
+  pose proof (computational_type_el_chain mvx tB' tB0 dB d''3 elB) as chB.
+  pose proof (mvxs := normal_ctx_move_sym (typing_wf_local tB') mvx).
+  pose proof (chain_sort_relevance wfΣ hNorm hInj chB tB'
+    (normal_ctx_move_typing wfΣ mvxs tB0)) as rB.
+  assert (rA : relevance_of_sort sA = relevance_of_sort sA0).
+  { rw hr e0. reflexivity. }
+  pose proof (chain_sorts_collapse wfΣ hNorm hInj (typing_wf_local tSA)
+    (typing_wf_sort wfΣ hP) ch) as cS.
+  assert (eS2 : normal_sort_eqb Σ S S0 = true) by now apply normal_sort_eqb_spec.
+  assert (esop : normal_sort_eqb Σ (Sort.sort_of_product sA sB)
+    (Sort.sort_of_product sA0 sB0) = true).
+  { exact (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ eS)
+      (normal_sort_eqb_trans _ _ _ _ eS2 e1)). }
+  cbn [normal_form_eqb]. rw rA rB elA elB esop !eqb_refl. reflexivity.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
