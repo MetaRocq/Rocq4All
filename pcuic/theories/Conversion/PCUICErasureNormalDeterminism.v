@@ -1829,5 +1829,199 @@ Proof.
   all: first [left; split; assumption | right; assumption].
 Qed.
 
+
+(** * The step clause, rule by rule
+
+    The other side is a relevant weak head neutral [u] in [Γ'] of the same
+    erasure.  Its leaf kinds are the stuck lemmas above with the roles of the
+    two contexts swapped; its congruence kinds meet the step's subderivation. *)
+
+Lemma swap_stuck {Γ t t' T e} :
+  whred1 Σ Γ t t' -> Σ ;;; Γ |- t : T -> stuck_at Γ e -> ea t = e -> ea t' = ea t.
+Proof. intros hs ht st et. exact (st t T t' (eq_sym et) ht hs). Qed.
+
+Lemma erasure_move_sym {Γ Γ' T t} :
+  Σ ;;; Γ |- t : T -> erasure_move Γ Γ' -> erasure_move Γ' Γ.
+Proof.
+  intros ht em. exact (normal_ctx_move_sym (typing_wf_local ht) em.1, eq_sym em.2).
+Qed.
+
+Ltac leaf_kind hs ht hu hr emr e :=
+  first
+  [ refine (swap_stuck hs ht (whne_rel_stuck _ emr) e); eassumption
+  | refine (swap_stuck hs ht (whne_const_stuck _ _) e); eassumption
+  | refine (swap_stuck hs ht (whne_case_empty_stuck _ _ _) e); eassumption
+  | refine (swap_stuck hs ht (whne_fix_undef_stuck _) e); eassumption
+  | refine (swap_stuck hs ht (whne_fix_short_stuck _ _) e); eassumption
+  | refine (swap_stuck hs ht (whne_fix_irrel_stuck _ _ _ hu) e); eassumption
+  | exfalso; refine (quot_lift_irrelevant_absurd wfΣ hNorm hInj _ _ hu _); eassumption
+  | exfalso; refine (quot_ind_relevant_absurd _ _ hu hr); eassumption ].
+
+Ltac shape_absurd e :=
+  cbn [ea] in e; rewrite ?erase_mkApps in e;
+  first [ discriminate e
+        | exfalso; apply (f_equal head) in e; rewrite ?head_mkApps in e; cbn in e;
+          discriminate e ].
+
+Ltac step_prelude := intros Γ' em TT uu UU ht hu hr wu eu.
+
+Lemma beta_keeps {Γ na sA sB A B na' sA' sB' A' B' b a} :
+  erasure_property (nj_step Γ (tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a) (b{0 := a})).
+Proof.
+  cbn [erasure_property]. step_prelude.
+  pose proof (dn_beta Σ Γ na sA sB A B na' sA' sB' A' B' b a) as hs.
+  pose proof (erasure_move_sym ht em) as emr.
+  unfold whne in wu. revert hu hr eu. depelim wu; intros hu hr eu.
+  all: try leaf_kind hs ht hu hr emr eu; try shape_absurd eu.
+  exfalso. cbn [ea] in eu. noconf eu.
+  pose proof (whne_value_former_erase _ _ wu) as hv.
+  match goal with H : _ = ea f |- _ => rw -H in hv end. discriminate hv.
+Qed.
+
+
+Ltac other_side hs ht em wu hu hr eu :=
+  let emr := fresh "emr" in
+  pose proof (erasure_move_sym ht em) as emr;
+  unfold whne in wu; revert hu hr eu; depelim wu; intros hu hr eu;
+  try leaf_kind hs ht hu hr emr eu; try shape_absurd eu.
+
+Lemma zeta_keeps {Γ na sB b B t T} :
+  erasure_property (nj_step Γ (tLetIn na sB b B t T) (t{0 := b})).
+Proof.
+  cbn [erasure_property]. step_prelude.
+  pose proof (dn_zeta Σ Γ na sB b B t T) as hs. other_side hs ht em wu hu hr eu.
+Qed.
+
+Lemma rel_keeps {Γ i body} :
+  option_map decl_body (nth_error Γ i) = Some (Some body) ->
+  erasure_property (nj_step Γ (tRel i) (lift0 (S i) body)).
+Proof.
+  intros hb. cbn [erasure_property]. step_prelude.
+  pose proof (dn_rel Σ Γ i body hb) as hs. other_side hs ht em wu hu hr eu.
+Qed.
+
+Lemma delta_keeps {Γ c decl body u} :
+  declared_constant Σ c decl -> decl.(cst_body) = Some body ->
+  erasure_property (nj_step Γ (tConst c u) body@[u]).
+Proof.
+  intros d hb. cbn [erasure_property]. step_prelude.
+  pose proof (dn_delta Σ Γ c decl body u d hb) as hs. other_side hs ht em wu hu hr eu.
+Qed.
+
+Lemma up_refl_keeps {Γ s s' A} : erasure_property (nj_step Γ (tUp s s' A) A).
+Proof. cbn [erasure_property]. step_prelude. reflexivity. Qed.
+
+Lemma up_up_keeps {Γ s s' s'' A} :
+  erasure_property (nj_step Γ (tUp s' s'' (tUp s s' A)) (tUp s s'' A)).
+Proof. cbn [erasure_property]. step_prelude. reflexivity. Qed.
+
+Lemma up_prod_keeps {Γ s s' na sA sB A B} :
+  erasure_property (nj_step Γ (tUp s s' (tProd na sA sB A B)) (tProd na sA s' A (tUp sB s' B))).
+Proof. cbn [erasure_property]. step_prelude. reflexivity. Qed.
+
+Lemma step_up_keeps {Γ s s' A A'} :
+  erasure_property (nj_step Γ A A') ->
+  erasure_property (nj_step Γ (tUp s s' A) (tUp s s' A')).
+Proof.
+  cbn [erasure_property]. intros ih. step_prelude. cbn [ea].
+  exact (ih Γ' em _ _ _ (up_code_typing ht) hu hr wu eu).
+Qed.
+
+Lemma step_app_keeps {Γ na sA sB A B f f' a} :
+  erasure_property (nj_step Γ f f') ->
+  erasure_property (nj_step Γ (tApp na sA sB A B f a) (tApp na sA sB A B f' a)).
+Proof.
+  cbn [erasure_property]. intros ih. step_prelude.
+  destruct uu; try solve [exfalso; exact (PCUICDeepNormalDeterminism.whne_not_up _ _ _ _ wu)];
+    cbn [ea] in eu; try discriminate eu.
+  noconf eu. cbn [ea]. f_equal.
+  exact (ih Γ' em _ _ _ (annotated_app_head ht) (annotated_app_head hu)
+    (app_function_relevant hu hr) (whne_app_fun wu) ltac:(eassumption)).
+Qed.
+
+Lemma cofix_proj_keeps {Γ p u pars s mfix idx args narg fn} :
+  unfold_cofix mfix idx = Some (narg, fn) ->
+  erasure_property (nj_step Γ
+      (tProj p u pars s (mkApps (tCoFix mfix idx) args))
+      (tProj p u pars s (mkApps fn args))).
+Proof.
+  intros hc. cbn [erasure_property]. step_prelude.
+  pose proof (dn_cofix_proj Σ Γ p u pars s mfix idx args narg fn hc) as hs. other_side hs ht em wu hu hr eu.
+  exfalso. cbn [ea] in eu. noconf eu.
+  match goal with w : normal_derivation _ (PCUICDeepNormal.nj_whne _ ?c), H : _ = ea ?c |- _ =>
+    pose proof (whne_head_cofix_erase _ _ w) as hh; rw -H in hh end.
+  rw erase_mkApps in hh. unfold head_cofix in hh. rw head_mkApps in hh. discriminate hh.
+Qed.
+
+Lemma proj_keeps {Γ p u pars s args u' arg} :
+  nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+  erasure_property (nj_step Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) arg).
+Proof.
+  intros hn hi. cbn [erasure_property]. step_prelude.
+  pose proof (dn_proj Σ Γ p u pars s args u' arg hn hi) as hs. other_side hs ht em wu hu hr eu.
+  exfalso. cbn [ea] in eu. noconf eu.
+  match goal with w : normal_derivation _ (PCUICDeepNormal.nj_whne _ ?c), H : _ = ea ?c |- _ =>
+    pose proof (whne_isConstruct_erase _ _ w) as hh; rw -H in hh end.
+  cbn in hh. discriminate hh.
+Qed.
+
+Lemma step_proj_keeps {Γ p u pars s c c'} :
+  erasure_property (nj_step Γ c c') ->
+  erasure_property (nj_step Γ (tProj p u pars s c) (tProj p u pars s c')).
+Proof.
+  cbn [erasure_property]. intros ih. step_prelude.
+  destruct uu; try solve [exfalso; exact (PCUICDeepNormalDeterminism.whne_not_up _ _ _ _ wu)];
+    cbn [ea] in eu; try discriminate eu.
+  noconf eu. cbn [ea]. f_equal.
+  assert (wc : whne Σ Γ' uu).
+  { unfold whne in wu |- *. depelim wu; try head_absurd. assumption. }
+  destruct (annotated_projection_inversion ht) as [md [id [cd [pd [_ [_ [hc _]]]]]]].
+  destruct (annotated_projection_inversion hu) as [md' [id' [cd' [pd' [_ [_ [hv _]]]]]]].
+  exact (ih Γ' em _ _ _ hc hv (projection_record_relevant hu hr) wc ltac:(eassumption)).
+Qed.
+
+Lemma iota_keeps {Γ ci k u args p brs br mdecl idecl} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Relevant ->
+  nth_error brs k = Some br ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst)) = true ->
+  erasure_property (nj_step Γ
+      (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+      (iota_red ci.(ci_npar) p args br)).
+Proof.
+  intros d hrel hb hl hi. cbn [erasure_property]. step_prelude.
+  pose proof (dn_iota Σ Γ ci k u args p brs br mdecl idecl d hrel hb hl hi) as hs.
+  other_side hs ht em wu hu hr eu.
+  all: exfalso; cbn [ea] in eu; noconf eu.
+  - match goal with w : normal_derivation _ (PCUICDeepNormal.nj_whne _ ?c), H : _ = ea ?c |- _ =>
+      pose proof (whne_isConstruct_erase _ _ w) as hh; rw -H in hh end.
+    cbn in hh. discriminate hh.
+  - exact (PCUICDeepNormalDeterminism.relevance_absurd wfΣ d (ic_declared d0) hrel (ic_relevance d0)).
+Qed.
+
+Lemma step_case_keeps {Γ ci p c c' brs mdecl idecl} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Relevant ->
+  whred1 Σ Γ c c' -> erasure_property (nj_step Γ c c') ->
+  erasure_property (nj_step Γ (tCase ci p c brs) (tCase ci p c' brs)).
+Proof.
+  intros d hrel sc ih. cbn [erasure_property] in ih |- *. step_prelude.
+  pose proof (dn_step_case Σ Γ ci p c c' brs mdecl idecl d hrel sc) as hs.
+  other_side hs ht em wu hu hr eu.
+  2: exfalso; cbn [ea] in eu; noconf eu;
+    exact (PCUICDeepNormalDeterminism.relevance_absurd wfΣ d (ic_declared d0) hrel (ic_relevance d0)).
+  cbn [ea] in eu. noconf eu. cbn [ea]. f_equal.
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts ht) as [ps [md [id [hdi [hp [hc [hs' hb]]]]]]].
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts hu) as [ps' [md' [id' [hdi' [_ [hv _]]]]]].
+  pose proof (annotated_typing_boundary hv) as [rI hI].
+  destruct (ind_relevance id') eqn:er.
+  2: exfalso; exact (PCUICDeepNormalDeterminism.relevance_absurd wfΣ d hdi' hrel er).
+  refine (ih Γ' em _ _ _ hc hv
+    (PCUICComputationalNormalSound.ComputationalSoundness.annotated_ind_is_relevant wfΣ hdi' er hI)
+    ltac:(eassumption) ltac:(eassumption)).
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
