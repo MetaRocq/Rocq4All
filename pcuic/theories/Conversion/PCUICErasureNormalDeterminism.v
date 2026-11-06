@@ -3491,5 +3491,81 @@ Proof.
     apply erase_bodies_fix_context_gen. exact (All2_length hall).
 Qed.
 
+Lemma cofix_typing_parts {Γ mfix idx U} :
+  Σ ;;; Γ |- tCoFix mfix idx : U ->
+  wf_local Σ Γ × cofix_guard Σ Γ mfix ×
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
+  wf_cofixpoint Σ mfix.
+Proof.
+  intro h. remember (tCoFix mfix idx) as t eqn:et.
+  induction h; try discriminate et; try solve [eauto].
+  injection et as <- <-. repeat split; assumption.
+Qed.
+
+Lemma def_body_typing {Γ mfix} :
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  All (fun d => Σ ;;; Γ ,,, fix_context mfix |- d.(dbody)
+    : lift0 #|fix_context mfix| d.(dtype)) mfix.
+Proof.
+  intro h. eapply All_impl; [exact h|]. intros d hd. exact (unlift_TermTyp hd).
+Qed.
+
+Lemma normal_cofix_erasure {Γ mfix idx decl args i u params mdecl idecl
+    nds nargs T nI s} :
+  nth_error mfix idx = Some decl ->
+  declared_inductive Σ i mdecl idecl -> eta_record idecl = false ->
+  normal_derivation Σ (nj_mfix Γ (fix_context mfix) mfix nds) ->
+  erasure_property (nj_mfix Γ (fix_context mfix) mfix nds) ->
+  normal_derivation Σ (nj_spine Γ (tCoFix mfix idx) decl.(dtype) args nargs T) ->
+  erasure_property (nj_spine Γ (tCoFix mfix idx) decl.(dtype) args nargs T) ->
+  erasure_property (nj_normal_whnf Γ (mkApps (tCoFix mfix idx) args)
+    (nfCoFix idx nds nargs) (tInd i u params) nI s).
+Proof.
+  intros hn hdi er dm ihm dsp ihs.
+  refine (normal_whnf_of_core whnf_cofix_app_erasure _).
+  intros Γ' u' m B mB s' em e tA tB tt tu ch d' hs' nu.
+  assert (cls : type_class (tInd i u params) = type_class B).
+  { exact (chain_type_class (normal_ctx_move_typing wfΣ em.1 tA)
+      (TypingCertificates.dn_whnf_ind _ _ _ _ _) (normal_whnf_type_cert d' nu tB)
+      (chain_move em.1 ch)). }
+  pose proof (hc := f_equal head_cofix e).
+  rw erase_mkApps head_cofix_mkApps in hc.
+  pose proof d' as d''. depelim d''.
+  all: try solve [destruct nu].
+  all: try solve [cbn in hc; discriminate hc].
+  all: try solve [cbn in cls; discriminate cls].
+  all: try solve [exfalso; match goal with hn : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (PCUICDeepNormalDeterminism.normal_derivation_neutral_whne hn) as hw end;
+      rw (whne_head_cofix_erase _ _ hw) in hc; discriminate hc].
+  1: { exfalso. cbn in cls. injection cls as ei. subst ind.
+    assert (hg : declared_inductive_gen (lookup_env Σ) i mdecl idecl).
+    { pose proof hdi as hg. unshelve eapply declared_inductive_to_gen in hg; tea. }
+    assert (hg' : declared_inductive_gen (lookup_env Σ) i mdecl0 idecl0).
+    { pose proof (proj1 d) as hg'. unshelve eapply declared_inductive_to_gen in hg'; tea. }
+    destruct (declared_inductive_inj hg hg') as [_ eid]. congruence. }
+  clear hc. rw !erase_mkApps in e.
+  apply mkApps_eq_inj in e; [|reflexivity|reflexivity].
+  destruct e as [eh eargs]. cbn in eh. injection eh as edefs <-.
+  destruct (annotated_mkApps_head tt) as [U hU].
+  destruct (annotated_mkApps_head tu) as [U' hU'].
+  destruct (cofix_typing_parts hU) as [wΓ [gd [tys [bds wc]]]].
+  destruct (cofix_typing_parts hU') as [wΓ' [gd' [tys' [bds' wc']]]].
+  destruct (ihm Γ' (fix_context mfix0) mfix0 nds0 em edefs
+    (ltac:(eapply on_def_type_typing; exact tys)) (ltac:(eapply on_def_type_typing; exact tys')) d''2) as [chs ihm'].
+  pose proof (wfx := wf_local_fix_context wΓ bds).
+  pose proof (wfx' := wf_local_fix_context wΓ' bds').
+  pose proof (emx := fix_context_erasure_move em wfx wfx' chs).
+  assert (hl : #|fix_context mfix| = #|fix_context mfix0|).
+  { rw !fix_context_length. exact (All2_length chs). }
+  pose proof (ihm' emx hl wfx (def_body_typing bds) (def_body_typing bds')) as en.
+  pose proof (All2_nth_error _ _ _ chs hn e0) as chD. cbn in chD.
+  pose proof (type_CoFix _ _ _ _ _ wΓ gd hn tys bds wc) as th.
+  pose proof (type_CoFix _ _ _ _ _ wΓ' gd' e0 tys' bds' wc') as th'.
+  assert (eh : ea (tCoFix mfix idx) = ea (tCoFix mfix0 idx)) by (cbn; rw edefs; reflexivity).
+  destruct (ihs Γ' _ _ _ _ _ _ _ em eh eargs tt th tu th' chD d''3) as [es _].
+  cbn [normal_form_eqb]. rw eqb_refl en es. reflexivity.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
