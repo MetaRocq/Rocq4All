@@ -20,7 +20,7 @@
     universe instantiation commute with the erasure. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCumulativitySpec PCUICInduction PCUICLiftSubst
   PCUICCases PCUICUnivSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal.
 From Stdlib Require Import ssreflect ssrbool Lia.
@@ -151,4 +151,80 @@ Proof.
   induction Γ as [|[na b ty s] Γ IH]; [reflexivity|].
   rw erase_context_cons !subst_context_snoc erase_context_cons IH erase_context_length.
   f_equal. destruct b; unfold map_decl, map_decl_su; cbn; rw !erase_subst; reflexivity.
+Qed.
+
+(** ** Erasure commutes with the operations reduction performs *)
+
+Definition erase_predicate (p : predicate term) : predicate term :=
+  {| puinst := p.(puinst); psort := er_sort;
+     pparams := map ea p.(pparams); pindices := map ea p.(pindices);
+     pcontext := erase_context p.(pcontext); preturn := ea p.(preturn) |}.
+
+Definition erase_branch (b : branch term) : branch term :=
+  {| bcontext := erase_context b.(bcontext); bbody := ea b.(bbody) |}.
+
+Lemma erase_case ci p c brs :
+  ea (tCase ci p c brs) = tCase ci (erase_predicate p) (ea c) (map erase_branch brs).
+Proof. reflexivity. Qed.
+
+Lemma erase_context_assumptions Γ : context_assumptions (erase_context Γ) = context_assumptions Γ.
+Proof.
+  unfold erase_context, erase_context_with, map_context_su.
+  induction Γ as [|[na [b|] ty s] Γ IH]; cbn; congruence.
+Qed.
+
+Lemma erase_extended_subst Γ k :
+  map ea (extended_subst Γ k) = extended_subst (erase_context Γ) k.
+Proof.
+  induction Γ as [|[na [b|] ty s] Γ IH] in k |- *; [reflexivity| |].
+  - rw erase_context_cons. cbn. rw IH erase_subst erase_lift.
+    rw erase_context_assumptions !extended_subst_length erase_context_length IH.
+    reflexivity.
+  - rw erase_context_cons. cbn. rw IH. reflexivity.
+Qed.
+
+Lemma erase_expand_lets Γ t :
+  ea (expand_lets Γ t) = expand_lets (erase_context Γ) (ea t).
+Proof.
+  unfold expand_lets, expand_lets_k.
+  rw erase_subst erase_lift erase_extended_subst.
+  now rw erase_context_assumptions erase_context_length.
+Qed.
+
+Lemma erase_inst_case_context pars u Γ :
+  erase_context (inst_case_context pars u Γ) =
+  inst_case_context (map ea pars) u (erase_context Γ).
+Proof.
+  unfold inst_case_context. rw erase_context_subst_context erase_context_subst_instance.
+  now rw map_rev.
+Qed.
+
+Lemma erase_set_binder_names (names : list aname) Γ :
+  erase_context (map2 set_binder_name names Γ) = map2 set_binder_name names (erase_context Γ).
+Proof.
+  unfold erase_context, erase_context_with, map_context_su in *.
+  induction names in Γ |- *; destruct Γ as [|[na b ty s] Γ]; cbn; auto.
+  rw IHnames. reflexivity.
+Qed.
+
+Lemma erase_iota_red npar p args br :
+  ea (iota_red npar p args br) =
+  iota_red npar (erase_predicate p) (map ea args) (erase_branch br).
+Proof.
+  unfold iota_red, inst_case_branch_context.
+  rw erase_subst erase_expand_lets erase_inst_case_context.
+  now rw map_rev map_skipn.
+Qed.
+
+Lemma erase_make_projections ci c pars inds u pctx bctx ctx args :
+  map ea (make_projections ci c pars inds u pctx bctx ctx args) =
+  make_projections ci (ea c) (map ea pars) (map ea inds) u (erase_context pctx)
+    (erase_context bctx) (erase_context ctx) (erase_context args).
+Proof.
+  induction args as [|[na [b|] ty s] args IH]; [reflexivity| |].
+  - rw erase_context_cons. cbn. exact IH.
+  - rw erase_context_cons. cbn. rw IH. f_equal. cbn.
+    rw erase_lift erase_subst erase_expand_lets IH.
+    rw !erase_context_length. unfold expand_lets, expand_lets_k.
+    rw erase_context_assumptions erase_context_length. reflexivity.
 Qed.
