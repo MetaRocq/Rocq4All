@@ -3644,5 +3644,20 @@ Proof.
   congruence.
 Qed.
 
+Lemma normal_at_up_erasure {Γ t n s s' A nA S} :
+  wf_sort Σ S -> wf_sort Σ s' -> normal_sort_eqb Σ S s' = true ->
+  leq_sort (global_ext_constraints Σ) s s' ->
+  erasure_property (nj_normal_whnf Γ t n A nA s) ->
+  erasure_property (nj_normal_whnf Γ t n (tUp s s' A) (nfUp s s' nA) S).
+Proof.
+  intros wS ws' eS l ih hs Γ' u m B mB s'' em e tA tB tt tu ch d'.
+  pose proof (tA0 := up_code_typing tA).
+  assert (hs0 : Sort.is_sprop s = false).
+  { rw (leq_sort_is_sprop l) -(normal_sort_eqb_is_sprop eS). exact hs. }
+  exact (ih hs0 Γ' u m B mB s'' em e tA0 tB
+    (chain_retype wfΣ (chain_lower tA0 ws' l (chain_nil _ _ _)) tt) tu
+    (chain_raise tA0 ws' l ch) d').
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
