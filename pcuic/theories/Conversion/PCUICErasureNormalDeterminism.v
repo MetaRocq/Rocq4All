@@ -4768,5 +4768,106 @@ Proof.
   cbn [normal_form_eqb]. rw eqb_refl en es. reflexivity.
 Qed.
 
+Lemma spine_nil_erasure {Γ h T} : erasure_property (nj_spine Γ h T [] nfNil T).
+Proof.
+  intros Γ' h' T2 args' m T2' U U' em eh eargs tt th tu th' ch d'.
+  destruct args' as [|a' args']; [|discriminate eargs].
+  depelim d'. split; [reflexivity|exact ch].
+Qed.
+
+Lemma spine_cons_erasure {Γ h a args nA nB narg nargs T' T nT sT na' sA' sB' A' B'} :
+  relevance_of_sort sT =
+    relevance_of_sort (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) ->
+  normal_derivation Σ (nj_type Γ T nT sT) ->
+  isSortRel a.(aa_sdom) a.(aa_name).(binder_relevance) ->
+  normal_derivation Σ (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+  normal_derivation Σ (nj_type (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
+    a.(aa_cod) nB a.(aa_scod)) ->
+  normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
+    (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
+  normal_derivation Σ (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+  erasure_property (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+  normal_derivation Σ (nj_red_type Γ T (tProd na' sA' sB' A' B') sT) ->
+  normal_derivation Σ (nj_spine Γ
+    (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg))
+    (B'{0 := a.(aa_arg)}) args nargs T') ->
+  erasure_property (nj_spine Γ
+    (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg))
+    (B'{0 := a.(aa_arg)}) args nargs T') ->
+  erasure_property (nj_spine Γ h T (a :: args)
+    (nfCons (nfArg a.(aa_name).(binder_relevance)
+      a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T').
+Proof.
+  intros relS dT isr dA dB elT da iha dred dsp ihs.
+  intros Γ' h' T2 args0 m T2' U U' em eh eargs tt th tu th' ch d'.
+  destruct args0 as [|a' args']; [discriminate eargs|].
+  cbn in eargs. injection eargs as earg eargs.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local th) em.1).
+  depelim d'.
+  rename e1 into elT0, d'1 into dT0, d'2 into dA0, d'4 into da0, d'5 into dred0, d'8 into dsp0.
+  cbn [mkApps] in tt, tu.
+  destruct (annotated_mkApps_head tt) as [V happ].
+  destruct (annotated_app_inversion happ) as [hj [hB [hf ha]]].
+  destruct (annotated_mkApps_head tu) as [V0 happ0].
+  destruct (annotated_app_inversion happ0) as [hj0 [hB0 [hf0 ha0]]].
+  destruct (annotated_typing_boundary th) as [s0 hT].
+  destruct (annotated_typing_boundary th') as [s1 hT0].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dT _ hT) as [hTs _].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dT0 _ hT0) as [hTs0 _].
+  pose proof (ComputationalCertification.computation_type_red_sound
+    wfΣ hNorm hInj hHeads dred hTs) as [hP' hcP].
+  pose proof (ComputationalCertification.computation_type_red_sound
+    wfΣ hNorm hInj hHeads dred0 hTs0) as [hP'0 hcP0].
+  pose proof (hfP := type_Conv Σ Γ _ _ _ _ th hP' hcP).
+  pose proof (hfP0 := type_Conv Σ Γ' _ _ _ _ th' hP'0 hcP0).
+  pose proof (hProd := type_Prod _ _ _ _ _ _ _ hj hB).
+  pose proof (hProd0 := type_Prod _ _ _ _ _ _ _ hj0 hB0).
+  destruct (chain_product_collapse wfΣ hNorm hInj hProd
+    (typing_unique wfΣ Γ h _ _ hf hfP)) as [cA cB].
+  destruct (chain_product_collapse wfΣ hNorm hInj hProd0
+    (typing_unique wfΣ Γ' h' _ _ hf0 hfP0)) as [cA0 cB0].
+  pose proof (hc := type_App _ _ _ _ _ _ _ _ _ hj hB hf ha).
+  pose proof (hc' := type_chain_with_sortings (cB _ ha)
+    (chain_target_sortings_of wfΣ _) _ hc).
+  pose proof (hc0 := type_App _ _ _ _ _ _ _ _ _ hj0 hB0 hf0 ha0).
+  pose proof (hc0' := type_chain_with_sortings (cB0 _ ha0)
+    (chain_target_sortings_of wfΣ _) _ hc0).
+  (* the stored products agree *)
+  pose proof (elTT := chain_computational_type_el em.1 hTs hTs0 dT dT0 ch).
+  pose proof (normal_type_el_eqb_trans _ _ _ _ _ _ _
+    (normal_type_el_eqb_sym _ _ _ _ _ elT)
+    (normal_type_el_eqb_trans _ _ _ _ _ _ _ elTT elT0)) as elP.
+  destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ elP)
+    as [sa1 [sb1 [a1 [b1 [es [r1 [r2 [elA elB]]]]]]]].
+  cbn in es. injection es as er esa esb ena enb. subst sa1 sb1 a1 b1.
+  pose proof (tA := unlift_TypUniv hj). pose proof (tA0 := unlift_TypUniv hj0).
+  pose proof (chA := computational_type_el_chain em.1 tA tA0 dA dA0 elA).
+  pose proof (ena := iha Γ' _ _ _ _ _ em earg tA tA0 ha ha0 chA (inl da0)).
+  (* the continuation types are chained *)
+  pose proof (chP := chain_cons (existT _ sT hcP) (chain_nil Σ Γ _)).
+  pose proof (chP0 := chain_cons (existT _ sT0 hcP0) (chain_nil Σ Γ' _)).
+  pose proof (chPP := chain_trans (chain_sym chP) (chain_trans ch (chain_move mvs chP0))).
+  destruct (chain_product_collapse wfΣ hNorm hInj hP' chPP) as [cAA cBB].
+  pose proof (haA' := type_chain_with_sortings cA (chain_target_sortings_of wfΣ cA) _ ha).
+  pose proof (cAA0 := chain_trans cA cAA).
+  pose proof (haA0' := type_chain_with_sortings cAA0 (chain_target_sortings_of wfΣ cAA0) _ ha).
+  pose proof (ha0' := type_chain_with_sortings cA0 (chain_target_sortings_of wfΣ cA0) _ ha0).
+  pose proof (ha0Γ := normal_ctx_move_typing wfΣ mvs ha0').
+  destruct (prod_parts_typing (normal_ctx_move_typing wfΣ mvs hP'0)) as [_ tB0'Γ].
+  pose proof (cva := computational_normal_conv em.1 ha ha0 dA da dA0 da0 ena).
+  assert (chB : Chain Σ Γ (B' {0 := aa_arg a}) (B'0 {0 := aa_arg a'})).
+  { refine (chain_trans (cBB _ haA') _).
+    eapply chain_cons; [|apply chain_nil]. eexists.
+    exact (conv_subst0 tB0'Γ haA0' ha0Γ (conversion_retype wfΣ cva haA0')). }
+  assert (eh' : ea (tApp (aa_name a) (aa_sdom a) (aa_scod a) (aa_dom a) (aa_cod a) h (aa_arg a))
+    = ea (tApp (aa_name a') (aa_sdom a') (aa_scod a') (aa_dom a') (aa_cod a') h' (aa_arg a'))).
+  { cbn [erase_annotations]. rw eh earg. reflexivity. }
+  destruct (ihs Γ' _ _ _ _ _ _ _ em eh' eargs tt hc' tu hc0' chB dsp0) as [es chT].
+  split; [|exact chT].
+  cbn [normal_form_eqb]. rw er eqb_refl r1 r2 elA elB ena es. reflexivity.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
