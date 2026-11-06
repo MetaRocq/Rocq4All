@@ -2616,5 +2616,54 @@ Proof.
   - rw rB. apply eqb_refl.
 Qed.
 
+(** * Weak head normal forms of terms *)
+
+Lemma chain_move {Δ Γ X Y} :
+  normal_ctx_move Σ Δ Γ -> Chain Σ Γ X Y -> Chain Σ Δ X Y.
+Proof.
+  intros mv ch.
+  induction ch as [X|X Y W [r st] ch IH|X s s' W h w l ch IH|X s s' W h w l ch IH].
+  - exact (chain_nil _ _ _).
+  - exact (chain_cons (existT _ r (normal_ctx_move_cumul wfΣ mv st)) IH).
+  - exact (chain_raise (normal_ctx_move_typing wfΣ mv h) w l IH).
+  - exact (chain_lower (normal_ctx_move_typing wfΣ mv h) w l IH).
+Qed.
+
+Lemma relevant_type {Γ A s} :
+  Σ ;;; Γ |- A : tSort s -> Sort.is_sprop s = false -> is_relevant typing Σ Γ A.
+Proof.
+  intros h hs. exists s. split; [exact h|]. constructor.
+  destruct s; cbn in *; try reflexivity; discriminate hs.
+Qed.
+
+Lemma normal_sort_eqb_is_sprop {s s'} :
+  normal_sort_eqb Σ s s' = true -> Sort.is_sprop s = Sort.is_sprop s'.
+Proof.
+  intro e. destruct s, s'; cbn in *; try reflexivity; discriminate e.
+Qed.
+
+(** The other side's weak head normal form at a tower of lifts is read at
+    the type under the tower. *)
+Lemma normal_whnf_peel {Γ' Δ} (mv : forall X T, Σ ;;; Γ' |- X : T -> Σ ;;; Δ |- X : T)
+    B : forall u m mB s',
+  Σ ;;; Γ' |- B : tSort s' -> Sort.is_sprop s' = false ->
+  normal_derivation Σ (nj_normal_whnf Γ' u m B mB s') ->
+  ∑ B0 mB0 s0, (Σ ;;; Γ' |- B0 : tSort s0) × Sort.is_sprop s0 = false ×
+    normal_derivation Σ (nj_normal_whnf Γ' u m B0 mB0 s0) × not_up B0 ×
+    Chain Σ Δ B B0.
+Proof.
+  induction B; intros uu1 mm1 mB1 sB1 hB1 hs1 dd1.
+  all: try solve [exact (existT _ _ (existT _ mB1 (existT _ sB1
+    (hB1, (hs1, (dd1, (I, chain_nil _ _ _)))))))].
+  depelim dd1.
+  all: try solve [simp prim_type in H; discriminate H | contradiction].
+  - rename dd1_1 into dw, dd1_2 into din.
+    pose proof (up_code_typing hB1) as tB0.
+    assert (hs0 : Sort.is_sprop s = false).
+    { rw (leq_sort_is_sprop l) -(normal_sort_eqb_is_sprop e) . exact hs1. }
+    destruct (IHB _ _ _ _ tB0 hs0 din) as [B2 [mB2 [s2 [tB2 [hs2 [d2 [nu ch]]]]]]].
+    exists B2, mB2, s2. exact (tB2, (hs2, (d2, (nu, chain_lower (mv _ _ tB0) w0 l ch)))).
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
