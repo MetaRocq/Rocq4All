@@ -3720,5 +3720,93 @@ Proof.
   - exfalso. destruct s'; cbn in r, hs'; discriminate.
 Qed.
 
+(** ** Neutral rules *)
+
+Ltac fix_app_clash H :=
+  let args := match type of H with
+    | context [mkApps (tFix _ _) ?l] => l end in
+  destruct args using rev_ind; cbn in H; [discriminate H|];
+  rw mkApps_app in H; cbn in H; discriminate H.
+
+Lemma neutral_rel_nf {Γ i m B s} :
+  normal_derivation Σ (PCUICDeepNormal.nj_neutral Γ (tRel i) m B s) -> m = nfRel i.
+Proof.
+  intro d.
+  remember (PCUICDeepNormal.nj_neutral Γ (tRel i) m B s) as j eqn:ej.
+  induction d in B, ej |- *; try discriminate ej.
+  all: injection ej as ? ? ? ? ?; subst.
+  all: try discriminate.
+  all: try reflexivity.
+  all: try solve [match goal with H : _ |- _ => fix_app_clash H end].
+  all: try solve [match goal with IH : forall B, _ -> _ = _ |- _ => eapply IH; reflexivity end].
+  all: reflexivity.
+Qed.
+
+Lemma neutral_const_nf {Γ c u m B s} :
+  normal_derivation Σ (PCUICDeepNormal.nj_neutral Γ (tConst c u) m B s) ->
+  m = nfConst c (normal_instance u).
+Proof.
+  intro d.
+  remember (PCUICDeepNormal.nj_neutral Γ (tConst c u) m B s) as j eqn:ej.
+  induction d in B, ej |- *; try discriminate ej.
+  all: injection ej as ? ? ? ? ?; subst.
+  all: try discriminate.
+  all: try (injection H; intros; subst; reflexivity).
+  all: try solve [match goal with H : _ |- _ => fix_app_clash H end].
+  all: try solve [match goal with IH : forall B, _ -> _ = _ |- _ => eapply IH; reflexivity end].
+  all: reflexivity.
+Qed.
+
+Lemma neutral_not_up {Γ u m B s} :
+  normal_derivation Σ (PCUICDeepNormal.nj_neutral Γ u m B s) -> not_up u.
+Proof.
+  intro d. pose proof (PCUICDeepNormalDeterminism.normal_derivation_neutral_whne d) as w.
+  cbn [neutral_whne_property] in w.
+  destruct u; cbn; try exact I.
+  exact (PCUICDeepNormalDeterminism.whne_not_up _ _ _ _ w).
+Qed.
+
+Lemma neutral_rel_erasure {Γ i decl s nA} :
+  nth_error Γ i = Some decl ->
+  normal_sort_eqb Σ s decl.(decl_sort) = true ->
+  normal_derivation Σ (nj_whne Γ (tRel i)) -> erasure_property (nj_whne Γ (tRel i)) ->
+  normal_derivation Σ (nj_type Γ (lift0 (S i) decl.(decl_type)) nA s) ->
+  erasure_property (nj_neutral Γ (tRel i) (nfRel i) (lift0 (S i) decl.(decl_type)) s).
+Proof.
+  intros hn es dw ihw dA. split; [exact ihw|].
+  intros Γ' u m B s' T U em e tt tu d'.
+  pose proof (nu := neutral_not_up d').
+  destruct u; cbn in e; try discriminate e; try contradiction.
+  injection e as <-.
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads (dn_neutral_rel Σ Γ i decl s nA hn es dw dA) _ tt) as [ttA _].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads d' _ tu) as [tuB _].
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tt) em.1).
+  rw (neutral_rel_nf d'). split; [apply normal_form_eqb_refl|].
+  exact (typing_unique wfΣ _ _ _ _ ttA (normal_ctx_move_typing wfΣ mvs tuB)).
+Qed.
+
+Lemma neutral_const_erasure {Γ c u decl s nA} :
+  declared_constant Σ c decl ->
+  consistent_instance_ext Σ decl.(cst_universes) u ->
+  normal_derivation Σ (nj_whne Γ (tConst c u)) -> erasure_property (nj_whne Γ (tConst c u)) ->
+  normal_derivation Σ (nj_type Γ decl.(cst_type)@[u] nA s) ->
+  erasure_property (nj_neutral Γ (tConst c u) (nfConst c (normal_instance u)) decl.(cst_type)@[u] s).
+Proof.
+  intros hd cu dw ihw dA. split; [exact ihw|].
+  intros Γ' x m B s' T U em e tt tu d'.
+  pose proof (nu := neutral_not_up d').
+  destruct x; cbn in e; try discriminate e; try contradiction.
+  injection e as <- <-.
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads (dn_neutral_const Σ Γ c u decl s nA hd cu dw dA) _ tt) as [ttA _].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads d' _ tu) as [tuB _].
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tt) em.1).
+  rw (neutral_const_nf d'). split; [apply normal_form_eqb_refl|].
+  exact (typing_unique wfΣ _ _ _ _ ttA (normal_ctx_move_typing wfΣ mvs tuB)).
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
