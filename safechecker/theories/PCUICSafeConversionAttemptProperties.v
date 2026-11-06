@@ -388,7 +388,7 @@ Lemma try_origin_recursive_block_total (parent : origin_view_problem (Σ := Σ))
     (hs : ∥ typing Σ Γ A (tSort s) ∥)
     (own : ∥ typing Σ Δ (if coinductive then tCoFix ds' idx' else tFix ds' idx') R ∥)
     (ownSort : ∥ typing Σ Δ R (tSort sr) ∥) :
- try_origin_recursive_block wfΣ hInj hNorm parent Γ Δ ds ds' args args' contexts covered ownCovered supported later
+ try_origin_recursive_block wfΣ hInj hNorm hComparison parent Γ Δ ds ds' args args' contexts covered ownCovered supported later
    (if coinductive then tCoFix ds idx else tFix ds idx) (if coinductive then tCoFix ds' idx' else tFix ds' idx')
    A s R sr ht hu hs own ownSort <> None.
 Proof.
