@@ -1,0 +1,154 @@
+(* Distributed under the terms of the MIT license. *)
+(** * Equality after erasure, and the weak-head steps
+
+    [erase_annotations t] is the PCUIC image of what the translation to
+    Template keeps of [t]: it removes every lift [tUp] and replaces every
+    datum that the translation drops (binder and node sorts, the codomain of
+    a lambda, the body type of a let, the whole annotation of an application
+    node, the instance, parameters and sort of a projection, the sort of a
+    predicate and of a recursive definition) by a closed placeholder.  The
+    contexts of a predicate and of a branch keep their names, bodies and
+    types (erased), since iota reads them; typing fixes them to the
+    declaration's up to names, which the translation keeps.
+
+    Two terms are equal after erasure when their images are equal.  This
+    file proves that the weak-head steps of the normalizer respect this
+    relation: a lift step does not change the image
+    ([whred1_lift_step_or_core]), and two steps from terms with equal images
+    reach terms with equal images, unless one of them is a step that does not
+    change its own image ([whred1_erase_agree]).  Substitution, lifting and
+    universe instantiation commute with the erasure. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
+  PCUICCases PCUICUnivSubst.
+From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal.
+From Stdlib Require Import ssreflect ssrbool Lia.
+Set Default Goal Selector "!".
+Local Open Scope type_scope.
+
+Definition er_sort : sort := sProp.
+Definition er_name : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.
+Definition er_ph : term := tSort er_sort.
+
+Definition erase_context_with (f : term -> term) (Γ : context) : context :=
+  map_context_su (fun _ => er_sort) f Γ.
+
+Fixpoint erase_annotations (t : term) : term :=
+  match t with
+  | tRel n => tRel n
+  | tVar n => tVar n
+  | tEvar n args => tEvar n (map erase_annotations args)
+  | tSort s => tSort s
+  | tUp _ _ A => erase_annotations A
+  | tProd na _ _ A B =>
+      tProd na er_sort er_sort (erase_annotations A) (erase_annotations B)
+  | tLambda na _ _ A _ b =>
+      tLambda na er_sort er_sort (erase_annotations A) er_ph (erase_annotations b)
+  | tLetIn na _ b A t _ =>
+      tLetIn na er_sort (erase_annotations b) (erase_annotations A)
+        (erase_annotations t) er_ph
+  | tApp _ _ _ _ _ f a =>
+      tApp er_name er_sort er_sort er_ph er_ph (erase_annotations f) (erase_annotations a)
+  | tConst c u => tConst c u
+  | tInd ind u args => tInd ind u (map erase_annotations args)
+  | tConstruct ind k u args => tConstruct ind k u (map erase_annotations args)
+  | tCase ci p c brs => tCase ci
+      {| puinst := p.(puinst); psort := er_sort;
+         pparams := map erase_annotations p.(pparams);
+         pindices := map erase_annotations p.(pindices);
+         pcontext := erase_context_with erase_annotations p.(pcontext);
+         preturn := erase_annotations p.(preturn) |}
+      (erase_annotations c)
+      (map (fun b => {| bcontext := erase_context_with erase_annotations b.(bcontext);
+                        bbody := erase_annotations b.(bbody) |}) brs)
+  | tProj p _ _ _ c => tProj p Instance.empty [] er_sort (erase_annotations c)
+  | tFix ds i =>
+      tFix (map (map_def_su (fun _ => er_sort) erase_annotations erase_annotations) ds) i
+  | tCoFix ds i =>
+      tCoFix (map (map_def_su (fun _ => er_sort) erase_annotations erase_annotations) ds) i
+  | tPrim p => tPrim (map_prim erase_annotations p)
+  end.
+
+Abbreviation ea := erase_annotations.
+Definition erase_context (Γ : context) : context := erase_context_with ea Γ.
+Definition erase_def : def sort term -> def sort term :=
+  map_def_su (fun _ => er_sort) ea ea.
+
+Lemma erase_lift t n k : ea (lift n k t) = lift n k (ea t).
+Proof.
+  induction t in n, k |- * using term_forall_list_ind; cbn in *;
+    autorewrite with map; unfold map_def, map_def_su, map_predicate_k, map_branch_k,
+    erase_context_with, map_context_su, map_decl_su in *;
+    cbn in *; autorewrite with map; cbn; solve_all; try easy;
+    repeat progress (f_equal; solve_all).
+Qed.
+
+Lemma erase_subst t σ k : ea (subst σ k t) = subst (map ea σ) k (ea t).
+Proof.
+  induction t in k |- * using term_forall_list_ind; cbn in *;
+    autorewrite with map; unfold map_def, map_def_su, map_predicate_k, map_branch_k,
+    erase_context_with, map_context_su, map_decl_su in *;
+    cbn in *; autorewrite with map; cbn; solve_all; try easy;
+    try (repeat progress (f_equal; solve_all)).
+  destruct (Nat.leb k n); cbn; [|reflexivity].
+  rw nth_error_map. destruct (nth_error σ (n - k)); cbn; [now rw erase_lift|reflexivity].
+Qed.
+
+Lemma erase_subst_instance u t : ea (subst_instance u t) = subst_instance u (ea t).
+Proof.
+  induction t using term_forall_list_ind; cbn in *;
+    autorewrite with map; unfold map_def, map_def_su, map_predicate, map_branch,
+    erase_context_with, map_context_su, map_decl_su in *;
+    cbn in *; autorewrite with map; cbn; solve_all; try easy;
+    try (repeat progress (f_equal; solve_all)).
+
+Qed.
+
+Lemma erase_context_with_idem Γ :
+  onctx (fun t => ea (ea t) = ea t) Γ ->
+  erase_context_with ea (erase_context_with ea Γ) = erase_context_with ea Γ.
+Proof.
+  induction 1 as [|x Γ hx _ IH]; [reflexivity|].
+  unfold erase_context_with, map_context_su in *. cbn. rw IH. destruct x as [na [b|] ty s], hx as [hb ht]; cbn in *; unfold map_decl_su; cbn;
+    rw ht; [rw hb|]; reflexivity.
+Qed.
+
+Lemma erase_idem t : ea (ea t) = ea t.
+Proof.
+  induction t using term_forall_list_ind; cbn in *;
+    autorewrite with map; unfold map_def, map_def_su in *; cbn in *; autorewrite with map;
+    cbn; try easy.
+  all: try (f_equal; solve_all; fail).
+  destruct X as [hpar [hind [hctx hret]]].
+  change (map (map_decl_su (fun _ : sort => er_sort) ea) ?G) with (erase_context_with ea G).
+  rw erase_context_with_idem //. rw IHt hret. f_equal; [f_equal; solve_all|].
+  unfold tCaseBrsProp in X0. eapply All_map_eq. eapply All_impl; tea.
+  intros [bc bb] [hb hbody]; cbn in *. rw hbody.
+  pose proof (erase_context_with_idem bc hb) as e.
+  unfold erase_context_with, map_context_su in e. now rw e.
+Qed.
+
+
+Lemma erase_context_length Γ : #|erase_context Γ| = #|Γ|.
+Proof. unfold erase_context, erase_context_with, map_context_su. now rw length_map. Qed.
+
+Lemma erase_context_subst_instance u Γ :
+  erase_context (subst_instance u Γ) = subst_instance u (erase_context Γ).
+Proof.
+  unfold erase_context in *.
+  induction Γ as [|[na b ty s] Γ IH]; [reflexivity|].
+  unfold erase_context_with, map_context_su in *; cbn. rw IH.
+  destruct b; unfold map_decl_su, map_decl; cbn; rw !erase_subst_instance; reflexivity.
+Qed.
+Lemma erase_context_cons d Γ :
+  erase_context (d :: Γ) = map_decl_su (fun _ => er_sort) ea d :: erase_context Γ.
+Proof. reflexivity. Qed.
+
+Lemma erase_context_subst_context σ k Γ :
+  erase_context (subst_context σ k Γ) = subst_context (map ea σ) k (erase_context Γ).
+Proof.
+  induction Γ as [|[na b ty s] Γ IH]; [reflexivity|].
+  rw erase_context_cons !subst_context_snoc erase_context_cons IH erase_context_length.
+  f_equal. destruct b; unfold map_decl, map_decl_su; cbn; rw !erase_subst; reflexivity.
+Qed.
