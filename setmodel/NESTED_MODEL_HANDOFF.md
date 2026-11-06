@@ -11,6 +11,71 @@ the old guarded nested least-prefixed-point interpretation.
 The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization).
 
+## General parameter/self container realization
+
+`ModelNestedPolynomialRealization.v` generalizes the List correspondence to
+any finite constructor inventory whose fields are the uniform parameter or a
+direct self reference. These are the paper/artifact's positive-parameter and
+direct-inductive view cases. There is no fixed constructor count, field count
+or required order: repeated recursive fields and parameters after recursive
+fields are supported.
+
+`polynomial_source_shape` records **syntactic metadata**, not a semantic
+correspondence premise. The source is singleton and monomorphic, has one Type0
+assumption parameter, a nonpropositional result sort, and constructors whose
+argument contexts are exactly the parameter/self templates with no result
+indices. The record retains binder names and field sorts; recursive fields use
+the unchanged parameter at the appropriate de Bruijn depth. Ordinary source
+`env_model` provides constructor equations and induction. Telescope/field
+membership equivalence and the shifting lemma derive a generic recursive
+hypothesis for every self-field. These yield `polynomial_original_fixed_point`:
+for a small actual parameter, original lookup is the template algebra's least
+fixed point. No source fixed-point equation or source covariance hypothesis is
+assumed.
+
+On the target side, `polynomial_copy_shape` is an equality between actual
+finite constructor-field metadata and the translated parameter/self templates.
+`completed_polynomial_copy` uses selected-family leastness to freeze the
+parameter family at its completed interpretation. The parameter and copy
+indices must differ, as they do for the fresh copies in the tested compiler
+outputs. `completed_polynomial_equivalence` then derives actual copy/source
+set equality; parameter smallness comes from the ordinary target model.
+`polynomial_constructor_coherence` and `polynomial_branch_coherence` preserve
+actual constructors and case decoding under the shared tag/field encoding.
+Case coherence covers valid source constructor indices and the reversed local
+branch-context order.
+
+`read_polynomial_realization` starts from successful strict reading of actual
+emissions. It constructs the target model and bound internally. Its semantic
+input is only a wellformed modeled **earlier ordinary source** environment,
+with freshness, lawful universes/valuation, and the syntactic source/copy-shape
+equations. It assumes neither a target model nor a copy realization equation.
+
+`ModelNestedPolynomialRealizationTests.v` recovers List equality through the
+generic theorem and adds a four-constructor source with field patterns
+`[]`, `[parameter]`, `[self;self]`, and
+`[parameter;self;parameter;self]`. The automatic environment catalog opens this
+source, actual numbering/compiler calls emit its target, the strict reader
+checks that output, and the general theorem proves source/copy equality.
+Constructor order, tags, repeated fields and their positions are preserved.
+
+Remaining boundaries: the syntax-shape equations still need to be connected
+uniformly to every supported extracted catalog entry. Composition through
+nested source recipes such as `Box self`, staged realization of earlier nested
+containers, higher-arity/dependent/captured/indexed/nonuniform sources, and
+general source typing/eliminator transport and consistency extension remain
+unfinished. This does not identify the old guarded nested interpretation with
+the mutual model and does not change production acceptance or `only_supported`.
+The existing Box/List nested-induction results remain available; a general
+eliminator translation is not claimed by the new constructor/case lemmas.
+
+Validation: full rocq-dev build passes, **282 SetModel sources** have successful
+source-matching artifacts, and **960 repository sources** are accounted for.
+The assumption audit covers source and target leastness, telescope/recursive
+hypothesis transport, equality, constructor/case coherence, and the entry point
+from actual emissions. No new axioms, admissions, classical-membership premises
+or disabled guard checking were introduced.
+
 ## Actual finite algebras and recursive List realization
 
 `ModelNestedFiniteAlgebra.v` derives the constructor algebra of **actual**
