@@ -3166,5 +3166,73 @@ Proof.
     exact (dtca_class (hInj Δ Conv _ _ r r r wT wU tT tU c) nT nU).
 Qed.
 
+
+(** The stored type of a weak head normal form that is not a lift is a
+    certified weak head normal form. *)
+Lemma normal_whnf_type_cert {Δ u m B mB s'} :
+  normal_derivation Σ (nj_normal_whnf Δ u m B mB s') -> not_up B ->
+  Σ ;;; Δ |- B : tSort s' -> TypingCertificates.whnf Σ Δ B.
+Proof.
+  intros d nu tB. depelim d; try solve [destruct nu].
+  all: try solve [apply TypingCertificates.dn_whnf_sort | apply TypingCertificates.dn_whnf_prod
+                 | apply TypingCertificates.dn_whnf_ind].
+  all: match goal with dB : normal_derivation _ (PCUICDeepNormal.nj_type_whnf _ _ _ _) |- _ =>
+    exact (ComputationalCertification.computational_derivation_certification
+      wfΣ hNorm hInj hHeads (type_whnf_not_up_whnf dB nu) _ tB) end.
+Qed.
+
+Lemma normal_fun_erasure {Γ na sA sB f A B S nA nB nf} :
+  normal_derivation Σ (nj_whnf Γ f) -> erasure_property (nj_whnf Γ f) ->
+  wf_sort Σ S -> isSortRel sA na.(binder_relevance) ->
+  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  normal_derivation Σ (nj_type Γ A nA sA) -> erasure_property (nj_type Γ A nA sA) ->
+  normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
+  erasure_property (nj_type (Γ ,, vass na sA A) B nB sB) ->
+  normal_derivation Σ (nj_normal (Γ ,, vass na sA A)
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0)) nf B nB sB) ->
+  erasure_property (nj_normal (Γ ,, vass na sA A)
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0)) nf B nB sB) ->
+  erasure_property (nj_normal_whnf Γ f
+    (nfLambda na.(binder_relevance) sA sB nA nB nf)
+    (tProd na sA sB A B) (nfProd na.(binder_relevance) sA sB nA nB) S).
+Proof.
+  intros dw ihw wS hr eS dA ihA dB ihB db ihb.
+  refine (normal_whnf_of_core ihw _).
+  intros Γ' u m Bt mB s' em e hP tB tt tu ch d' hs' nu.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local hP) em.1).
+  assert (cls : type_class (tProd na sA sB A B) = type_class Bt).
+  { exact (chain_type_class (normal_ctx_move_typing wfΣ em.1 hP)
+      (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _) (normal_whnf_type_cert d' nu tB)
+      (chain_move em.1 ch)). }
+  pose proof d' as d''. depelim d''.
+  all: try solve [destruct nu].
+  all: try solve [cbn in cls; discriminate cls].
+  1: { destruct (prod_parts_typing hP) as [tA tB'].
+    destruct (prod_parts_typing tB) as [tA0 tB0].
+    destruct (chain_product_collapse wfΣ hNorm hInj hP ch) as [chA _].
+    pose proof (elA := chain_computational_type_el em.1 tA tA0 dA d''2 chA).
+    pose proof (mvx := normal_ctx_move_vass_chain wfΣ em.1 (typing_wf_local tB0)
+      (typing_wf_local tB') (chain_sym (chain_move em.1 chA))).
+    assert (emx : erasure_move (Γ ,, vass na sA A) (Γ' ,, vass na0 sA0 A0)).
+    { split; [exact mvx|]. rw !erase_bodies_cons em.2. reflexivity. }
+    pose proof (chB := chain_product_codomains wfΣ hNorm hInj hP ch).
+    pose proof (elB := chain_computational_type_el mvx tB' tB0 dB d''3 chB).
+    pose proof (mvxs := normal_ctx_move_sym (typing_wf_local tB') mvx).
+    pose proof (chain_sort_relevance wfΣ hNorm hInj chB tB'
+      (normal_ctx_move_typing wfΣ mvxs tB0)) as rB.
+    pose proof (chain_sort_relevance wfΣ hNorm hInj chA tA
+      (normal_ctx_move_typing wfΣ mvs tA0)) as rA.
+    assert (ebody : ea (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0)) =
+      ea (tApp na0 sA0 sB0 (lift0 1 A0) (lift 1 1 B0) (lift0 1 u) (tRel 0))).
+    { cbn [erase_annotations]. rw !erase_lift e. reflexivity. }
+    pose proof (ihb _ _ _ _ _ _ emx ebody tB' tB0
+      (ComputationalComparison.comp_eta_expansion_typing wfΣ hP tt)
+      (ComputationalComparison.comp_eta_expansion_typing wfΣ tB tu) chB (inl d''4)) as eb.
+    assert (er : binder_relevance na = binder_relevance na0).
+    { rw -hr -e0. exact rA. }
+    cbn [normal_form_eqb]. rw er rA rB elA elB eb !eqb_refl. reflexivity. }
+  destruct Bt; cbn in cls; try discriminate cls; contradiction.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
