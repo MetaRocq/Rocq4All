@@ -5,7 +5,7 @@
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality PCUICAlphaAdmissible
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICConversionBoundary PCUICEquality PCUICAlphaAdmissible
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICContextConversionTyp
   PCUICAstUtils PCUICWfUniverses PCUICAnnotatedTypingUnique
   PCUICAnnotatedTypingBoundary PCUICConversionChain PCUICBranchInstantiation PCUICSubstitution
@@ -701,7 +701,7 @@ Lemma comparison_typing_strip_up {Γ t D} :
   typing Σ Γ t D -> typing Σ Γ t (strip_up D).
 Proof.
   induction D in t |- *; intros typed; cbn [strip_up]; try exact typed.
-  apply IHD3.
+  apply IHD.
   destruct (annotated_typing_boundary typed) as [sD sorted].
   destruct (inversion_tUp sorted) as (code & target & order).
   exact (type_Lower _ _ _ _ _ _ typed code target order).
@@ -725,7 +725,7 @@ Proof.
   pose proof (comparison_typing_strip_up
     (comparison_spine_declared_argument path _ _ _ _ _ head spine)) as typed.
   destruct (strip_up D) eqn:stripped; cbn [destInd] in headed; try discriminate headed.
-  noconf headed. exists ind, u, args0. exact (typed, (finite, nonrecord)).
+  noconf headed. eexists _, _, _. exact (typed, (finite, nonrecord)).
 Qed.
 
 (** The guard's two forms are strict children of the case form. Comparing
