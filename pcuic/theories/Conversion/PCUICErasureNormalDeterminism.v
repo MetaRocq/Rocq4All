@@ -11,6 +11,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalComparisonInduction PCUICErasureSimulation PCUICErasureDeterminism PCUICFixArgumentRelevance
   PCUICNormalForms PCUICNormalComplete PCUICComputationalNormalSound PCUICComputationalNormalComparison
   PCUICComputationalNormalCertification PCUICErasureMismatch.
+From MetaRocq.PCUIC Require Import PCUICIrrelevantFields PCUICWeakeningEnvTyp PCUICAnnotatedProjection.
 From MetaRocq.PCUIC Require Import PCUICPositivityReduction.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -391,6 +392,103 @@ Proof.
   all: pose proof d as dg.
   all: unshelve eapply declared_inductive_to_gen in dg, dg'; tea.
   all: destruct (declared_inductive_inj dg dg') as [em ei]; rewrite <- ?em, <- ?ei in *; congruence.
+Qed.
+
+(** * The rules of projections *)
+
+Definition is_assumption (d : context_decl) :=
+  match d.(decl_body) with None => true | Some _ => false end.
+
+Lemma subst_context_sorts s k Γ :
+  map decl_sort (subst_context s k Γ) = map decl_sort Γ.
+Proof.
+  induction Γ as [|d Γ ih]; [reflexivity|].
+  rw subst_context_snoc. cbn. rw ih. reflexivity.
+Qed.
+
+Lemma smash_context_sorts Γ Γ' :
+  map decl_sort (smash_context Γ Γ') =
+  map decl_sort Γ ++ map decl_sort (filter is_assumption Γ').
+Proof.
+  induction Γ' as [|[na [b|] A sd] Γ' ih] in Γ |- *; cbn.
+  - rw app_nil_r. reflexivity.
+  - rw ih subst_context_sorts. reflexivity.
+  - rw ih map_app -app_assoc. reflexivity.
+Qed.
+
+Lemma filter_assumption_length Γ : #|filter is_assumption Γ| = context_assumptions Γ.
+Proof.
+  induction Γ as [|[na [b|] A sd] Γ ih]; cbn; [reflexivity|exact ih|now rw ih].
+Qed.
+
+
+Lemma irrelevant_projection_sort {p md id cd pd} :
+  declared_projection Σ p md id cd pd -> id.(ind_relevance) = Irrelevant ->
+  pd.(proj_sort) = sSProp.
+Proof.
+  intros hd hr.
+  destruct (on_declared_projection hd) as [[_ hctors] [[[_ hps] hk] hp]].
+  pose proof (hn := proj2 (proj1 hd)). cbn in hn.
+  assert (helim : forall s, is_allowed_ind_elimination id.(ind_kelim) s).
+  { intro s. rw (on_projs_elim _ _ _ _ _ _ hps). reflexivity. }
+  assert (hnoidx : id.(ind_indices) = []).
+  { pose proof (on_projs_noidx _ _ _ _ _ _ hps). destruct id.(ind_indices); [reflexivity|discriminate]. }
+  pose proof (hprop := irrelevant_constructor_fields_no_indices (proj1 (proj1 hd)) hr helim hn hnoidx).
+  unfold on_projection in hp.
+  destruct nth_error as [d|] eqn:hfield; [|contradiction hp].
+  rw (on_proj_sort _ _ _ _ _ _ _ hp).
+  pose proof (hm := map_nth_error decl_sort _ _ hfield).
+  rw smash_context_sorts /= filter_app map_app in hm.
+  rw nth_error_app_lt in hm.
+  { rw length_map filter_assumption_length. lia. }
+  pose proof (hin := nth_error_In _ _ hm).
+  apply in_map_iff in hin as [d' [<- hin]].
+  apply filter_In in hin as [hin ha].
+  unfold assumptions_prop in hprop. rw Forall_forall in hprop.
+  apply hprop; [exact hin|]. move: ha. rewrite /is_assumption. destruct d' as [na [b|] A sd]; cbn; [discriminate|reflexivity].
+Qed.
+
+(** A projection at a relevant type projects out of a relevant record: the
+    fields of an [SProp] record are proofs, since a record has no indices to
+    cover a data field. *)
+Lemma projection_record_relevant {Γ p u pars s c T} :
+  Σ ;;; Γ |- tProj p u pars s c : T -> is_relevant typing Σ Γ T ->
+  is_relevant typing Σ Γ (tInd p.(proj_ind) u pars).
+Proof.
+  intros h hr.
+  destruct (annotated_projection_inversion h) as [md [id [cd [pd [hd [hu [hc [hlen [hi [hf [hcmp _]]]]]]]]]]].
+  pose proof (annotated_typing_boundary hc) as [rI hI].
+  destruct (ind_relevance id) eqn:er.
+  - exact (PCUICComputationalNormalSound.ComputationalSoundness.annotated_ind_is_relevant wfΣ (proj1 (proj1 hd)) er hI).
+  - exfalso.
+    assert (hp : Σ ;;; Γ |- tProj p u pars s c : subst0 (c :: List.rev pars) pd.(proj_type)@[u])
+      by (eapply type_Proj; eassumption).
+    rw (irrelevant_projection_sort hd er) in hcmp.
+    refine (term_relevance_unique wfΣ hNorm hInj h hp hr _).
+    exists s. split; [exact hf|constructor].
+    rw -(PCUICConversionBoundary.compare_sort_relevance hcmp). reflexivity.
+Qed.
+
+Lemma whne_proj_stuck {Γ Γ' p u pars s c T} :
+  whne Σ Γ c ->
+  (forall T', Σ ;;; Γ |- c : T' -> is_relevant typing Σ Γ T' -> stuck_at Γ' (ea c)) ->
+  Σ ;;; Γ |- tProj p u pars s c : T -> is_relevant typing Σ Γ T ->
+  stuck_at Γ' (ea (tProj p u pars s c)).
+Proof.
+  intros wc ih ht hr. refine (stuck_peel _). intros v U v' ev h nv hs.
+  destruct v; cbn in ev, nv; try discriminate; try contradiction.
+  noconf ev.
+  depelim hs; try head_absurd.
+  - exfalso. pose proof (whne_head_cofix_erase _ _ wc) as hc.
+    match goal with H : ea c = _ |- _ => rw H in hc end.
+    rw erase_mkApps in hc. unfold head_cofix in hc. rw head_mkApps in hc. discriminate hc.
+  - exfalso. pose proof (whne_isConstruct_erase _ _ wc) as hc.
+    match goal with H : ea c = _ |- _ => rw H in hc end. cbn in hc. discriminate hc.
+  - cbn [ea]. f_equal.
+    destruct (annotated_projection_inversion ht) as [md [id [cd [pd [_ [_ [hc _]]]]]]].
+    destruct (annotated_projection_inversion h) as [md' [id' [cd' [pd' [_ [_ [hv _]]]]]]].
+    refine (ih _ hc (projection_record_relevant ht hr) _ _ _ _ hv ltac:(eassumption)).
+    first [assumption | symmetry; assumption | congruence].
 Qed.
 
 End ErasureNormalDeterminism.
