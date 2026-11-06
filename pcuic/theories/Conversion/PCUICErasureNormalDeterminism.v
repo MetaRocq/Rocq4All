@@ -1531,5 +1531,44 @@ Proof.
   rw en !eqb_refl. reflexivity.
 Qed.
 
+(** ** Reductions through a stuck erasure *)
+
+(** A typed reduction whose erasure is headed for a stuck erasure [e] either
+    has reached [e] or is strictly before it. *)
+Definition red_track_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_red Γ' u u1 => forall U e,
+      Σ ;;; Γ' |- u : U ->
+      erased_red Σ (erase_context Γ') (ea u) e -> stuck_at Γ' e ->
+      (ea u1 = e) +
+      (∑ y, erased_step Σ (erase_context Γ') (ea u1) y × erased_red Σ (erase_context Γ') y e)
+  | _ => unit
+  end.
+
+Lemma red_track_holds j (hr : normal_derivation Σ j) : red_track_property j.
+Proof.
+  induction hr; cbn [red_track_property] in *; try exact tt.
+  - intros U e _ he _.
+    destruct (erased_red_case _ _ _ _ he) as [->|[y [st r]]]; [left; reflexivity|].
+    right. exists y. exact (st, r).
+  - intros U e hu he hs.
+    pose proof (fst (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads hr1 hu)) as hv.
+    destruct (erased_red_case _ _ _ _ he) as [<-|[y [st r]]].
+    + assert (ev : ea u = ea t) by exact (hs t U u eq_refl hu hr1).
+      apply (IHhr2 U); [exact hv|rw ev; apply er_refl|exact hs].
+    + destruct (erase_step Σ (nj_step Γ t u) hr1) as [ev|st'].
+      * apply (IHhr2 U); [exact hv| |exact hs].
+        rw -ev. exact (er_step _ _ _ _ _ st r).
+      * rw (erased_step_unique wfΣ _ _ _ _ st st') in r.
+        exact (IHhr2 U _ hv r hs).
+Qed.
+
+Lemma red_track {Γ' u u1 U e} :
+  whred Σ Γ' u u1 -> Σ ;;; Γ' |- u : U ->
+  erased_red Σ (erase_context Γ') (ea u) e -> stuck_at Γ' e ->
+  (ea u1 = e) +
+  (∑ y, erased_step Σ (erase_context Γ') (ea u1) y × erased_red Σ (erase_context Γ') y e).
+Proof. intro hr. exact (red_track_holds _ hr U e). Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
