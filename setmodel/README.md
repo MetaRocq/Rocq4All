@@ -59,6 +59,17 @@ General source translation and consistency extension remain unfinished;
 
 ## Nested inductives: semantic mutualization
 
+`NestedFiniteTarget.v` and `NestedFiniteTargetReading.v` now turn successfully
+read compiler output into an ordinary checked mutual block, with general
+proofs of typing and supported/plain membership. The backend covers relevant,
+direct nullary family fields in monomorphic Type0 families, without parameters
+or indices. Reading preserves exact constructor annotations, labels, family
+numbers and every emission; failed outputs are rejected rather than discarded.
+`ModelNestedFiniteTarget.v` derives target wf/`env_model` and completed-family
+smallness. Actual automatic Rose/Box and recursive List emissions exercise this
+path, replacing handwritten target-checking obligations. General source
+realization and broader target syntax remain open; source acceptance is unchanged.
+
 `ModelNestedCompletedMutual.v` supplies the generic completed-copy fixed-point
 bridge following Appendix E. `ModelNestedMutualRealization.v` derives universe
 membership of completed informative families from the ordinary target model

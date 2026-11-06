@@ -10,6 +10,59 @@ the old guarded nested least-prefixed-point interpretation.
 The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization).
 
+## General ordinary-target backend for actual catalog emissions
+
+`NestedFiniteTarget.v` now proves ordinary constructor typing and full
+`on_inductive` checking for any finite block in the current target fragment:
+monomorphic `Sort.type0` families without parameters or indices, and relevant
+assumption fields that directly reference families in the same block. Its
+admission condition checks both family-index bounds and binder relevance.
+Supported/plain booleans are derived structurally. Family numbers are retained;
+the backend treats all entries as members of the one mutual block and leaves
+original/copy provenance with the preceding catalog/numbering certificates.
+
+`NestedFiniteTargetReading.v` reads the actual constructor terms into this
+backend. It checks empty instances/argument lists, correct result-family
+indices, relevant field binders, and exact equality with canonical constructor
+syntax, including both product-sort annotations. The metadata theorem preserves
+all constructor types. `read_finite_emissions` additionally checks the supplied
+family/constructor labels against every output, preserving their order and
+multiplicity: `None`, missing families and constructor-count mismatches fail;
+they are never flattened away. Its soundness theorem recovers both labels and
+all successful emitted term lists from the generated declaration.
+
+`ModelNestedFiniteTarget.v` derives target wf and `env_model` directly from a
+successful reader result, a wellformed modeled base, freshness, and lawful
+monomorphic universes. Clients need no target-specific constructor-typing,
+supportedness or target-model assumptions. `finite_completed_family_small`
+then obtains universe membership of every completed family from the ordinary
+model, including families with no constructors. This supplies the completed
+target bounds needed before original-container instantiation.
+
+`NestedFiniteTargetTests.v` feeds actual automatic Rose/Box catalog emissions
+and recursive List emissions through this path, including emission of the
+original family's field. The assembled blocks equal the earlier three-family
+Rose/Box and two-family Tree/List metadata exactly. `ModelNestedFiniteTargetTests.v`
+models both blocks through the general backend, without using their earlier
+handwritten checking proofs. Regressions reject missing emissions, mismatched
+constructor counts, wrong/foreign family references, nonempty instances,
+residual arguments, wrong sort annotations, irrelevant Type fields and lets.
+
+This establishes a **target** backend following the paper's positivity and
+mutual-first direction. Reader failure is not a change to production source
+acceptance. Successful reading for every accepted source has not been proved;
+higher universes, parameters, captures, indices, function/constant fields and
+constructor lets are outside this backend. Generic copy/original-container
+equivalence, source typing/elimination transport, earlier nested environment
+realization and consistency extension still remain. The generic completed-copy
+bridge's original-container equation is not discharged by target checking alone.
+
+Validation: full rocq-dev build passes; **278 SetModel modules** have successful
+source-matching artifacts, and **956 repository sources** are accounted for.
+The assumption audit covers generic checking/support, exact reading, actual
+emission regressions, model extension and completed-family smallness. No new
+axioms, admissions or disabled guard checking were introduced.
+
 ## Mutual-first realization and the repaired Box/Tree example
 
 The paper's Appendix E and the companion `RoseTree.v` construct conversions
@@ -54,8 +107,9 @@ Reference artifact: `thomas-lamiaux/nested-eliminators`, commit
   old-exclusion conjunct uses the previously explicit classical membership
   hypothesis. The negative regression is preserved unchanged.
 
-Remaining work is general realization of automatically compiled targets and
-transport of source constructors, elimination and computation. Earlier nested
+The finite target backend above now models successfully read catalog output.
+Remaining work is general source realization and transport of constructors,
+elimination and computation. Earlier nested
 containers must themselves be realized in the new environment, rather than
 reusing their obstructed old interpretation. `env_model` currently fixes
 `genv_of` and its raw constructor equations; the general source translation
