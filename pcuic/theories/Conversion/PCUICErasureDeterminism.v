@@ -342,4 +342,98 @@ Proof.
   1:{ intros. eapply hm_quot_ind; eassumption. }
 Qed.
 
+Lemma whne_progress Γ t e :
+  whne Σ Γ t -> erased_step Σ (erase_context Γ) (ea t) e -> head_mismatch Γ t.
+Proof. intros h. exact (normal_derivation_progress _ h e). Qed.
+
+(** A weak head normal form whose erasure steps is neutral, possibly under a
+    lift, with a head mismatch. *)
+Definition whnf_mismatch Γ t :=
+  head_mismatch Γ t + ∑ s s' A, (t = tUp s s' A) * head_mismatch Γ A.
+
+Lemma whnf_progress Γ t e :
+  whnf Σ Γ t -> erased_step Σ (erase_context Γ) (ea t) e -> whnf_mismatch Γ t.
+Proof.
+  intros h hs. pose proof (es_not_value_former _ _ _ _ hs) as hv.
+  depelim h; cbn in hv; try discriminate hv.
+  - left. exact (whne_progress _ _ _ h hs).
+  - exfalso. rw erase_mkApps in hs. exact (es_not_mkApps_cofix _ _ _ _ _ _ hs).
+  - right. exists s, s', A. split; [reflexivity|]. exact (whne_progress _ _ _ h hs).
+Qed.
+
 End Progress.
+
+(** * Reductions to weak head normal form agree under erasure *)
+
+Section ErasedRed.
+Context {cf : checker_flags} (Σ : global_env_ext).
+
+Inductive erased_red (Γ : context) : term -> term -> Type :=
+| er_refl t : erased_red Γ t t
+| er_step t u v : erased_step Σ Γ t u -> erased_red Γ u v -> erased_red Γ t v.
+
+Lemma erased_red_case Γ a b :
+  erased_red Γ a b -> (a = b) + ∑ y, erased_step Σ Γ a y * erased_red Γ y b.
+Proof. destruct 1; [left; reflexivity|right; eexists; split; eassumption]. Qed.
+
+End ErasedRed.
+
+Section RedAgreement.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
+Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Definition red_erase_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_red Γ t u => erased_red Σ (erase_context Γ) (ea t) (ea u)
+  | _ => unit
+  end.
+
+Lemma normal_derivation_red_erase j (h : normal_derivation Σ j) : red_erase_property j.
+Proof.
+  induction h; cbn [red_erase_property] in *; try exact tt.
+  - apply er_refl.
+  - destruct (erase_step Σ (nj_step Γ t u) h1) as [e|st].
+    + rw e. exact IHh2.
+    + exact (er_step _ _ _ _ _ st IHh2).
+Qed.
+
+Lemma red_erase Γ t u : whred Σ Γ t u -> erased_red Σ (erase_context Γ) (ea t) (ea u).
+Proof. intro h. exact (normal_derivation_red_erase _ h). Qed.
+
+(** Two erased reductions from one term: one extends the other. *)
+Lemma erased_red_prefix Γ a b c :
+  erased_red Σ Γ a b -> erased_red Σ Γ a c ->
+  erased_red Σ Γ b c + erased_red Σ Γ c b.
+Proof.
+  intro h; induction h in c |- *; intro hc.
+  - left. exact hc.
+  - destruct hc as [|a' b' c' st' hc'].
+    + right. exact (er_step _ _ _ _ _ e h).
+    + rw -(erased_step_unique wfΣ _ _ _ _ e st') in hc'. exact (IHh _ hc').
+Qed.
+
+(** The two weak head normal forms reached from terms with equal erasure have
+    equal erasure, unless one of them is stuck on dropped data that the other
+    side's erasure reduces. *)
+Theorem whnf_red_agreement Γ Γ' t t1 u u1 :
+  whred Σ Γ t t1 -> whnf Σ Γ t1 ->
+  whred Σ Γ' u u1 -> whnf Σ Γ' u1 ->
+  erase_context Γ = erase_context Γ' -> ea t = ea u ->
+  (ea t1 = ea u1)
+  + (whnf_mismatch (Σ := Σ) Γ t1 * erased_red Σ (erase_context Γ) (ea t1) (ea u1))
+  + (whnf_mismatch (Σ := Σ) Γ' u1 * erased_red Σ (erase_context Γ) (ea u1) (ea t1)).
+Proof.
+  intros ht wt hu wu eΓ e.
+  pose proof (red_erase _ _ _ ht) as et.
+  pose proof (red_erase _ _ _ hu) as eu. rw -eΓ -e in eu.
+  destruct (erased_red_prefix _ _ _ _ et eu) as [h|h].
+  - destruct (erased_red_case _ _ _ _ h) as [->|[y [st r]]].
+    + left. left. reflexivity.
+    + left. right. split; [exact (whnf_progress wfΣ _ _ _ wt st)|exact (er_step _ _ _ _ _ st r)].
+  - destruct (erased_red_case _ _ _ _ h) as [->|[y [st r]]].
+    + left. left. reflexivity.
+    + right. split; [|exact (er_step _ _ _ _ _ st r)].
+      rw eΓ in st. exact (whnf_progress wfΣ _ _ _ wu st).
+Qed.
+
+End RedAgreement.
