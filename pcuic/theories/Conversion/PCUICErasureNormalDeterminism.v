@@ -3442,6 +3442,110 @@ Proof.
   rw map_app mkApps_app in e. cbn in e. discriminate e.
 Qed.
 
+Lemma args_agree_of_cumul_ctx_inst {Γ l l' Δ} :
+  cumul_ctx_inst (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A) Γ l l' Δ ->
+  All2 (args_agree Γ) l l'.
+Proof.
+  induction 1; [constructor| |assumption].
+  constructor; [|assumption]. right. eexists. eassumption.
+Qed.
+
+Lemma record_projections_erase {ind md id u u' params params' x x'} :
+  ea x = ea x' ->
+  map ea (PCUICCumulativitySpec.record_projections ind md id u params x)
+  = map ea (PCUICCumulativitySpec.record_projections ind md id u' params' x').
+Proof.
+  intro e. unfold PCUICCumulativitySpec.record_projections. rw !map_mapi.
+  apply mapi_ext. intros. cbn. rw e. reflexivity.
+Qed.
+
+(** An eta expanded record: the other side is an eta expansion of the same
+    record type, whose parameters are only Chain related. *)
+Lemma normal_record_erasure {Γ t ind md id cd u params nI s nargs} :
+  declared_constructor Σ (ind, 0) md id cd ->
+  erasure_property (nj_whnf Γ t) ->
+  eta_record id = true ->
+  erasure_property (nj_args Γ (params ++ PCUICCumulativitySpec.record_projections ind md id u params t)
+    (List.rev (cstr_telescope ind md cd u)) nargs) ->
+  erasure_property (nj_normal_whnf Γ t
+    (nfConstruct ind 0 (normal_instance u) nargs) (tInd ind u params) nI s).
+Proof.
+  intros hd ihw er iha.
+  refine (normal_whnf_of_core ihw _).
+  intros Γ' u' m B mB s' em e tA tB tt tu ch d' hs' nu.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tA) em.1).
+  assert (cls : type_class (tInd ind u params) = type_class B).
+  { exact (chain_type_class (normal_ctx_move_typing wfΣ em.1 tA)
+      (TypingCertificates.dn_whnf_ind _ _ _ _ _) (normal_whnf_type_cert d' nu tB)
+      (chain_move em.1 ch)). }
+  assert (hgi : declared_inductive_gen (lookup_env Σ) ind md id).
+  { pose proof (proj1 hd) as hg. unshelve eapply declared_inductive_to_gen in hg; tea. }
+  pose proof d' as d''. depelim d''.
+  all: try solve [destruct nu].
+  all: try solve [cbn in cls; discriminate cls].
+  all: try solve [exfalso; cbn in cls; injection cls as ei; subst;
+    match goal with
+    | h : declared_constructor Σ _ ?m ?i _, ef : eta_record ?i = false |- _ =>
+      let hg := fresh in pose proof (proj1 h) as hg;
+      unshelve eapply declared_inductive_to_gen in hg; tea;
+      destruct (declared_inductive_inj hgi hg) as [_ eid]; congruence
+    | h : declared_inductive Σ _ ?m ?i, ef : eta_record ?i = false |- _ =>
+      let hg := fresh in pose proof h as hg;
+      unshelve eapply declared_inductive_to_gen in hg; tea;
+      destruct (declared_inductive_inj hgi hg) as [_ eid]; congruence
+    end].
+  1: { exfalso. cbn in cls. injection cls as ei. subst.
+    pose proof (proj1 d) as hg. unshelve eapply declared_inductive_to_gen in hg; tea.
+    destruct (declared_inductive_inj hgi hg) as [_ eid]. congruence. }
+  2: { exfalso. cbn in cls. injection cls as ei. subst.
+    pose proof d as hg. unshelve eapply declared_inductive_to_gen in hg; tea.
+    destruct (declared_inductive_inj hgi hg) as [_ eid]. congruence. }
+  2: { exfalso. unfold type_class in cls. rw (not_up_core nu) in cls.
+    destruct B; cbn in cls; try discriminate cls. injection cls as ei. subst.
+    pose proof (e1 _ _ _ _ _ eq_refl (proj1 hd)). congruence. }
+  cbn in cls. injection cls as ei. subst ind0.
+  assert (hg' : declared_constructor_gen (lookup_env Σ) (ind, 0) mdecl idecl cdecl)
+    by (pose proof d as hg'; unshelve eapply declared_constructor_to_gen in hg'; tea).
+  assert (hg : declared_constructor_gen (lookup_env Σ) (ind, 0) md id cd)
+    by (pose proof hd as hg; unshelve eapply declared_constructor_to_gen in hg; tea).
+  destruct (declared_constructor_inj hg hg') as [ee1 [ee2 ee3]]. subst mdecl idecl cdecl.
+  pose proof (normal_ctx_move_typing wfΣ mvs tB) as tBΓ.
+  pose proof (chain_ind_collapse wfΣ hNorm hInj tA ch) as ccmp.
+  destruct (property1_ind_injective hInj Γ _ _ _ _ _ _ _ _ tA tBΓ ccmp)
+    as [md1 [id1 [hd1 [cu [cu' [hcmp cw]]]]]].
+  assert (hg1 : declared_inductive_gen (lookup_env Σ) ind md1 id1)
+    by (pose proof hd1 as hg1; unshelve eapply declared_inductive_to_gen in hg1; tea).
+  destruct (declared_inductive_inj hgi hg1) as [ee4 ee5]. subst md1 id1.
+  assert (agree : All2 (args_agree Γ)
+            (params ++ PCUICCumulativitySpec.record_projections ind md id u params t)
+            (params0 ++ PCUICCumulativitySpec.record_projections ind md id u0 params0 u')).
+  { apply All2_app.
+    - exact (args_agree_of_cumul_ctx_inst cw).
+    - apply args_agree_of_erase. exact (record_projections_erase e). }
+  pose proof (hwd := conv_boundary_cstr_telescope_decl hd).
+  assert (etel : tel_rel Γ Γ' (List.rev (cstr_telescope ind md cd u))
+                   (List.rev (cstr_telescope ind md cd u0))).
+  { pose proof (tel_rel_instances (conv_boundary_ind_lookup (proj1 hd)) cu cu' hcmp em.1
+      (typing_wf_local tA) (List.rev (md.(ind_params) ,,, cd.(cstr_args))) [] [] [])
+      as h.
+    rw !subst_telescope_empty in h.
+    unfold cstr_telescope.
+    rw -!PCUICUnivSubstitutionConv.subst_instance_app_ctx !rev_subst_instance.
+    apply h; [|constructor].
+    rw app_context_nil_l List.rev_involutive. exact hwd. }
+  pose proof (cti := ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ
+    (conv_boundary_cstr_telescope (typing_wf_local tA) hd cu)
+    (ComputationalComparison.comp_record_eta_instantiation wfΣ Γ ind md id cd u params t s
+       hd er tA tt)).
+  pose proof (cti' := ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ
+    (conv_boundary_cstr_telescope (typing_wf_local tB) hd cu')
+    (ComputationalComparison.comp_record_eta_instantiation wfΣ Γ' ind md id cd u0 params0 u' s'
+       hd er tB tu)).
+  pose proof (iha Γ' _ _ nargs0 em agree cti cti' etel d''3) as en.
+  cbn [normal_form_eqb]. rw !eqb_refl en.
+  rw (proj2 (normal_instance_eqb_spec Σ _ _) hcmp). reflexivity.
+Qed.
+
 (** The stored type of a primitive is a certified weak head normal form. *)
 Lemma prim_type_cert {Δ p c nA s s0} :
   normal_derivation Σ (nj_type_whnf Δ (prim_type p c) nA s) ->
