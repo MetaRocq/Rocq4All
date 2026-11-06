@@ -747,7 +747,7 @@ Proof.
   assert (converted : cumulSpec0 typing Σ Γ Conv
     (tInd ind inst args) (tInd ind inst args') (tSort (subst_instance inst id.(ind_sort)))).
   { eapply cumul_Ind; try eassumption.
-    apply cmp_universe_instance_refl. intro z. reflexivity. }
+    apply PCUICEquality.cmp_universe_instance_refl. intro z. reflexivity. }
   apply sq. exact (conversion_retype wfΣ converted left).
 Qed.
 
@@ -765,7 +765,7 @@ Proof.
     (tConstruct ind k inst args) (tConstruct ind k inst args')
     (cstr_node_type ind md cd inst args)).
   { eapply cumul_Construct; try eassumption.
-    apply cmp_universe_instance_refl. intro z. reflexivity. }
+    apply PCUICEquality.cmp_universe_instance_refl. intro z. reflexivity. }
   apply sq. exact (conversion_retype wfΣ converted left).
 Qed.
 End GlobalCongruence.
@@ -791,6 +791,7 @@ Import config BasicAst Universes.
 Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec PCUICAlphaAdmissible PCUICAnnotatedCumulTyping PCUICAnnotatedSpine PCUICConversionBoundary PCUICWfUniverses.
 Import PCUICNormalSound PCUICErasureSimulation.
 Import ssreflect ssrbool.
+Import Equations.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
@@ -864,6 +865,219 @@ Proof.
   destruct (inversion_tApp (wfΣ := wfΣ) typed) as [judge [codom [head argument]]].
   eapply conversion_retype; [exact wfΣ| |exact typed].
   eapply cumul_App. all: join_side_close.
+Qed.
+
+(** A conversion to a fixed witness that holds at every type of the source.
+    Collecting witnesses for argument lists needs this form, since the
+    telescope fixes the type each argument is compared at. *)
+Definition join_retypable Γ t t' : Type :=
+  forall A, typing Σ Γ t A -> cumulSpec0 typing Σ Γ Conv t t' A.
+
+Lemma join_retypable_refl Γ t : join_retypable Γ t t.
+Proof. intros A h. exact (cumul_Refl typing Σ Γ Conv t A h). Qed.
+
+Lemma join_witness {Γ Γ' t u A B}
+  (j : template_erased_join Σ Γ Γ' t u)
+  (ht : typing Σ Γ t A) (hu : typing Σ Γ' u B) :
+  ∥ ∑ t' u', join_retypable Γ t t' × join_retypable Γ' u u' × (ea t' = ea u') ∥.
+Proof.
+  destruct (j _ _ ht hu) as [(t' & u' & ct & cu & e)].
+  apply sq. exists t', u'. split; [|split].
+  - intros A' h. exact (conversion_retype wfΣ ct h).
+  - intros B' h. exact (conversion_retype wfΣ cu h).
+  - exact e.
+Qed.
+
+Lemma join_list_witness {Γ Γ' xs ys}
+  (pairs : All2 (template_erased_join Σ Γ Γ') xs ys)
+  (left : All (fun a => ∑ A, typing Σ Γ a A) xs)
+  (right : All (fun b => ∑ B, typing Σ Γ' b B) ys) :
+  ∥ ∑ xs' ys', All2 (join_retypable Γ) xs xs' × All2 (join_retypable Γ') ys ys' ×
+    (map ea xs' = map ea ys') ∥.
+Proof.
+  induction pairs as [|x y xs ys hxy rest IH] in left, right |- *.
+  - apply sq. exists [], []. split; [constructor|split; [constructor|reflexivity]].
+  - depelim left. depelim right.
+    match goal with
+    | hl : ∑ A, typing Σ Γ x A, hr : ∑ B, typing Σ Γ' y B |- _ =>
+        destruct hl as [A ha]; destruct hr as [B hb]
+    end.
+    destruct (join_witness hxy ha hb) as [(x' & y' & cx & cy & e)].
+    match goal with
+    | hl : All _ xs, hr : All _ ys |- _ =>
+        destruct (IH hl hr) as [(xs' & ys' & cxs & cys & es)]
+    end.
+    apply sq. exists (x' :: xs'), (y' :: ys'). split; [|split].
+    + constructor; assumption.
+    + constructor; assumption.
+    + cbn [map]. rewrite e es. reflexivity.
+Qed.
+
+Lemma join_ctx_inst_typed {Γ args tel} (walk : ctx_inst (typing Σ) Γ args tel) :
+  All (fun a => ∑ A, typing Σ Γ a A) args.
+Proof.
+  induction walk; [constructor| |assumption].
+  constructor; [eexists; eassumption|assumption].
+Qed.
+
+Lemma join_telescope {Γ args args1 tel}
+  (walk : ctx_inst (typing Σ) Γ args tel)
+  (conv : All2 (join_retypable Γ) args args1) :
+  cumul_ctx_inst (fun Δ a b A => cumulSpec0 typing Σ Δ Conv a b A) Γ args args1 tel.
+Proof.
+  induction walk as [|na sd t a args tel typed walk ih|na sd b t args tel walk ih]
+    in args1, conv |- *.
+  - depelim conv. constructor.
+  - depelim conv. econstructor.
+    + match goal with h : join_retypable _ a _ |- _ => exact (h _ typed) end.
+    + apply ih. assumption.
+  - constructor. apply ih. exact conv.
+Qed.
+
+Lemma join_inductive_side {Γ ind u args args1 T}
+  (typed : typing Σ Γ (tInd ind u args) T)
+  (conv : All2 (join_retypable Γ) args args1) :
+  cumulSpec0 typing Σ Γ Conv (tInd ind u args) (tInd ind u args1) T.
+Proof.
+  destruct (inversion_tInd (wfΣ := wfΣ) typed) as [md [id [local [declared [instance walk]]]]].
+  eapply conversion_retype; [exact wfΣ| |exact typed].
+  eapply cumul_Ind; try eassumption.
+  - apply PCUICEquality.cmp_universe_instance_refl. intro z. reflexivity.
+  - exact (join_telescope walk conv).
+Qed.
+
+Lemma join_constructor_side {Γ ind k u args args1 T}
+  (typed : typing Σ Γ (tConstruct ind k u args) T)
+  (conv : All2 (join_retypable Γ) args args1) :
+  cumulSpec0 typing Σ Γ Conv (tConstruct ind k u args) (tConstruct ind k u args1) T.
+Proof.
+  destruct (inversion_tConstruct (wfΣ := wfΣ) typed)
+    as [md [id [cd [local [declared [instance walk]]]]]].
+  eapply conversion_retype; [exact wfΣ| |exact typed].
+  eapply cumul_Construct; try eassumption.
+  - apply PCUICEquality.cmp_universe_instance_refl. intro z. reflexivity.
+  - exact (join_telescope walk conv).
+Qed.
+
+Theorem join_inductive {Γ Γ' ind u args args'}
+  (pairs : All2 (template_erased_join Σ Γ Γ') args args') :
+  template_erased_join Σ Γ Γ' (tInd ind u args) (tInd ind u args').
+Proof.
+  intros A B left right.
+  destruct (inversion_tInd (wfΣ := wfΣ) left) as [md [id [_ [_ [_ walk]]]]].
+  destruct (inversion_tInd (wfΣ := wfΣ) right) as [md' [id' [_ [_ [_ walk']]]]].
+  destruct (join_list_witness pairs (join_ctx_inst_typed walk) (join_ctx_inst_typed walk'))
+    as [(xs & ys & cx & cy & e)].
+  apply sq. exists (tInd ind u xs), (tInd ind u ys). split; [|split].
+  - exact (join_inductive_side left cx).
+  - exact (join_inductive_side right cy).
+  - cbn [erase_annotations]. rewrite e. reflexivity.
+Qed.
+
+Theorem join_constructor {Γ Γ' ind k u args args'}
+  (pairs : All2 (template_erased_join Σ Γ Γ') args args') :
+  template_erased_join Σ Γ Γ' (tConstruct ind k u args) (tConstruct ind k u args').
+Proof.
+  intros A B left right.
+  destruct (inversion_tConstruct (wfΣ := wfΣ) left) as [md [id [cd [_ [_ [_ walk]]]]]].
+  destruct (inversion_tConstruct (wfΣ := wfΣ) right) as [md' [id' [cd' [_ [_ [_ walk']]]]]].
+  destruct (join_list_witness pairs (join_ctx_inst_typed walk) (join_ctx_inst_typed walk'))
+    as [(xs & ys & cx & cy & e)].
+  apply sq. exists (tConstruct ind k u xs), (tConstruct ind k u ys). split; [|split].
+  - exact (join_constructor_side left cx).
+  - exact (join_constructor_side right cy).
+  - cbn [erase_annotations]. rewrite e. reflexivity.
+Qed.
+
+(** The parameters of a projection are kept: erasure drops them. *)
+Lemma join_projection_side {Γ p u pars s c c1 T}
+  (typed : typing Σ Γ (tProj p u pars s c) T)
+  (conv : join_retypable Γ c c1) :
+  cumulSpec0 typing Σ Γ Conv (tProj p u pars s c) (tProj p u pars s c1) T.
+Proof.
+  destruct (PCUICAnnotatedProjection.annotated_projection_inversion typed)
+    as [md [id [cd [pd [declared [cu [hc [count [walk [sorted [compat retarget]]]]]]]]]]].
+  eapply conversion_retype; [exact wfΣ| |exact typed].
+  eapply cumul_Proj; try eassumption.
+  - exact (Universes.compare_sort_refl _ _ _).
+  - exact (typing_wf_sort wfΣ sorted).
+  - apply PCUICEquality.cmp_universe_instance_refl. intro z. reflexivity.
+  - apply (join_telescope walk). apply All2_refl. intro x. apply join_retypable_refl.
+  - exact (conv _ hc).
+Qed.
+
+Theorem join_projection {Γ Γ' p u u' pars pars' s s' c c'}
+  (scrutinees : template_erased_join Σ Γ Γ' c c') :
+  template_erased_join Σ Γ Γ' (tProj p u pars s c) (tProj p u' pars' s' c').
+Proof.
+  intros A B left right.
+  destruct (PCUICAnnotatedProjection.annotated_projection_inversion left)
+    as [md [id [cd [pd [_ [_ [hc _]]]]]]].
+  destruct (PCUICAnnotatedProjection.annotated_projection_inversion right)
+    as [md' [id' [cd' [pd' [_ [_ [hc' _]]]]]]].
+  destruct (join_witness scrutinees hc hc') as [(c1 & c1' & cx & cy & e)].
+  apply sq. exists (tProj p u pars s c1), (tProj p u' pars' s' c1'). split; [|split].
+  - exact (join_projection_side left cx).
+  - exact (join_projection_side right cy).
+  - cbn [erase_annotations]. rewrite e. reflexivity.
+Qed.
+
+Lemma join_array_side {Γ a ty def vals T}
+  (typed : typing Σ Γ (tPrim (primArray; primArrayModel a)) T)
+  (types : join_retypable Γ a.(array_type) ty)
+  (defaults : join_retypable Γ a.(array_default) def)
+  (values : All2 (join_retypable Γ) a.(array_value) vals) :
+  cumulSpec0 typing Σ Γ Conv (tPrim (primArray; primArrayModel a))
+    (tPrim (primArray; primArrayModel {| array_universe := a.(array_universe);
+      array_type := ty; array_default := def; array_value := vals |})) T.
+Proof.
+  destruct (inversion_tPrim typed) as (c & cd & wfΓ & hc & hd & hinv & hyps).
+  pose proof (hyps0 := hyps). depelim hyps0.
+  pose proof (cT := types _ hty). pose proof (cD := defaults _ hdef).
+  assert (cV : All2 (fun x y => cumulSpec0 typing Σ Γ Conv x y a.(array_type))
+    a.(array_value) vals).
+  { clear -values hvalue. induction values; [constructor|].
+    depelim hvalue. constructor; [|auto].
+    match goal with h : join_retypable _ ?x _, t : typing _ _ ?x _ |- _ => exact (h _ t) end. }
+  pose proof (hty' := (cumul_typing wfΣ _ Conv _ _ _ cT).2).
+  assert (hyps' : primitive_typing_hyps typing Σ Γ
+    (primArray; primArrayModel {| array_universe := a.(array_universe);
+      array_type := ty; array_default := def; array_value := vals |})).
+  { constructor; cbn.
+    - exact wfl.
+    - exact hty'.
+    - exact (type_Conv _ _ _ _ _ _ (cumul_typing wfΣ _ Conv _ _ _ cD).2 hty' cT).
+    - clear -wfΣ gcc pst cV hty' cT. induction cV; constructor; [|exact IHcV].
+      exact (type_Conv _ _ _ _ _ _ (cumul_typing wfΣ _ Conv _ _ _ r).2 hty' cT). }
+  eapply conversion_retype; [exact wfΣ| |exact typed].
+  eapply (cumul_Prim typing Σ Γ Conv _ _ c cd wfΓ hc hd hinv hyps hyps').
+  constructor; cbn.
+  - first [reflexivity|apply eq_universe_refl].
+  - exact cT.
+  - exact cD.
+  - exact cV.
+Qed.
+
+Theorem join_array {Γ Γ' a a'}
+  (universes : a.(array_universe) = a'.(array_universe))
+  (types : template_erased_join Σ Γ Γ' a.(array_type) a'.(array_type))
+  (defaults : template_erased_join Σ Γ Γ' a.(array_default) a'.(array_default))
+  (values : All2 (template_erased_join Σ Γ Γ') a.(array_value) a'.(array_value)) :
+  template_erased_join Σ Γ Γ' (tPrim (primArray; primArrayModel a))
+    (tPrim (primArray; primArrayModel a')).
+Proof.
+  intros A B left right.
+  pose proof (inversion_tPrim left) as (? & ? & _ & _ & _ & _ & hyps).
+  pose proof (inversion_tPrim right) as (? & ? & _ & _ & _ & _ & hyps').
+  depelim hyps. depelim hyps'.
+  destruct (join_witness types hty hty0) as [(T1 & T1' & cT & cT' & eT)].
+  destruct (join_witness defaults hdef hdef0) as [(D1 & D1' & cD & cD' & eD)].
+  destruct (join_list_witness values (All_impl hvalue (fun x h => @existT _ (fun A => typing Σ Γ x A) _ h))
+    (All_impl hvalue0 (fun x h => @existT _ (fun B => typing Σ Γ' x B) _ h))) as [(V1 & V1' & cV & cV' & eV)].
+  apply sq. eexists _, _. split; [|split].
+  - exact (join_array_side left cT cD cV).
+  - exact (join_array_side right cT' cD' cV').
+  - cbn. unfold map_array_model; cbn. rewrite universes eT eD eV. reflexivity.
 Qed.
 End OneSided.
 End TemplateConversionJoin.
