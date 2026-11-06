@@ -21,7 +21,7 @@
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCumulativitySpec PCUICInduction PCUICLiftSubst
+From MetaRocq.PCUIC Require Import PCUICTyping PCUICGlobalEnv PCUICAst PCUICAstUtils PCUICCumulativitySpec PCUICInduction PCUICLiftSubst
   PCUICCases PCUICUnivSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICDeepNormalDeterminism.
 From Stdlib Require Import ssreflect ssrbool Lia.
@@ -434,6 +434,7 @@ Inductive erased_step (Γ : context) : term -> term -> Type :=
     erased_step Γ (tProj p u pars s c) (tProj p u pars s c').
 
 End ErasedStep.
+Derive Signature for erased_step.
 
 (** * Erasure maps a step to an erased step or to nothing *)
 
@@ -640,3 +641,151 @@ Proof.
 Qed.
 
 End ErasedValues.
+
+Ltac es_step_absurd :=
+  exfalso;
+  match goal with
+  | H : erased_step _ _ (mkApps (tCoFix _ _) _) _ |- _ =>
+      exact (es_not_mkApps_cofix _ _ _ _ _ _ H)
+  | H : erased_step _ _ _ _ |- _ =>
+      pose proof (es_not_value_former _ _ _ _ H) as hvf; discriminate hvf
+  end.
+
+Ltac es_spine_of t :=
+  lazymatch t with
+  | mkApps (tConst ?c ?u) ?l => constr:((c, u, l))
+  | mkApp ?a ?f =>
+      let r := es_spine_of f in
+      lazymatch r with (?c, ?u, ?l) => constr:((c, u, l ++ [a])) end
+  | tApp ?na ?sA ?sB ?A ?B ?f ?a =>
+      let r := es_spine_of f in
+      lazymatch r with
+      | (?c, ?u, ?l) => constr:((c, u, l ++ [mk_app_annot na sA sB A B a]))
+      end
+  | tConst ?c ?u => constr:((c, u, @nil app_annot))
+  end.
+
+Ltac es_quot_spine_in H :=
+  lazymatch type of H with
+  | erased_step ?S ?G ?t ?v =>
+      let r := es_spine_of t in
+      lazymatch r with
+      | (?c, ?u, ?l) =>
+          let l' := eval cbv [app] in l in
+          change (erased_step S G (mkApps (tConst c u) l') v) in H
+      end
+  end.
+
+Section ErasedDeterminism.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
+Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Ltac es_quot_decls_unique :=
+  repeat match goal with
+  | d : declared_constant _ ?c ?decl, d' : declared_constant _ ?c ?decl' |- _ =>
+      tryif constr_eq decl decl' then fail
+      else (pose proof (declared_constant_unique wfΣ d d'); subst decl')
+  end.
+
+Ltac es_annot_eta :=
+  repeat match goal with
+  | Hn : aa_name ?x = aa_name ?y, Hs : aa_sdom ?x = aa_sdom ?y,
+    Hc : aa_scod ?x = aa_scod ?y, Hd : aa_dom ?x = aa_dom ?y,
+    Hco : aa_cod ?x = aa_cod ?y, Ha : aa_arg ?x = aa_arg ?y |- _ =>
+      tryif constr_eq x y then fail
+      else (assert (y = x) by (destruct x, y; cbn in *; congruence); subst y)
+  end.
+
+Ltac es_quot_mk_spine_inj :=
+  match goal with
+  | E : ?t = mkApps (tConst _ _) _, E' : ?t = mkApps (tConst _ _) _ |- _ =>
+      tryif constr_eq E E' then fail
+      else (rw E in E'; apply mkApps_notApp_inj in E' as [he hl];
+            [| reflexivity | reflexivity]; noconf he; noconf hl)
+  end.
+
+Ltac es_quot_stuck_absurd :=
+  exfalso;
+  repeat match goal with
+  | H : erased_step _ _ ?t _, E : ?t = mkApps (tConst _ _) _ |- _ => rw E in H
+  end;
+  match goal with
+  | H : erased_step _ _ _ _,
+    d : declared_constant _ ?c ?decl, e : cst_quot ?decl = Some _ |- _ =>
+      es_quot_spine_in H;
+      lazymatch type of H with
+      | erased_step _ _ (mkApps (tConst c ?u) ?l) _ =>
+          destruct (es_quot_shape _ _ _ _ H c u l decl eq_refl d
+                      (fun d' hd' => declared_constant_unique wfΣ d hd')
+                      (quot_constant_body wfΣ d e))
+            as [m [[[hk hm]|[hk hm]] [a [hnth hcase]]]];
+          subst m; cbn in hnth; first [discriminate hnth | congruence]
+      end
+  end.
+
+Lemma erased_step_unique Γ t u v :
+  erased_step Σ Γ t u -> erased_step Σ Γ t v -> u = v.
+Proof.
+  intro h; induction h in v |- *; intro hv.
+  9:{ symmetry. exact (snd (es_fix_shape _ _ _ _ hv _ _ _ _ _ eq_refl e) e0). }
+  9:{ symmetry. exact (es_fix_arg_shape _ _ _ _ hv _ _ _ _ _ _ _ _
+                         eq_refl e e0 h (fun w hw => eq_sym (IHh w hw))). }
+  all: depelim hv.
+  all: try reflexivity.
+  all: try head_absurd.
+  all: try es_step_absurd.
+  all: try (exfalso; match goal with
+    | Hd : declared_inductive _ ?i _ ?id, Hr : ind_relevance ?id = Relevant,
+      Hd' : declared_inductive _ ?i _ ?id', Hr' : ind_relevance ?id' = Irrelevant |- _ =>
+        exact (relevance_absurd wfΣ Hd Hd' Hr Hr') end).
+  all: try (now f_equal; congruence).
+  all: try (now f_equal; eauto).
+  all: try (now cofix_spine_inj; f_equal; congruence).
+  all: es_annot_eta.
+  all: try es_quot_stuck_absurd.
+  all: try (now es_quot_mk_spine_inj; es_quot_decls_unique; f_equal; congruence).
+  all: try (now repeat f_equal; eauto).
+  - (* two unfoldings of one constant *)
+    pose proof (declared_constant_unique wfΣ d d0) as ->. rw e in e0. now noconf e0.
+  - (* two irrelevant contractions *)
+    pose proof d as dg. pose proof d0 as dg0.
+    unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+    destruct (declared_inductive_inj dg dg0) as [<- <-].
+    match goal with H : ind_ctors _ = [_], H' : ind_ctors _ = [_] |- _ => tryif constr_eq H H' then fail else (rw H in H'; noconf H') end. reflexivity.
+  - (* the application congruence against the fixpoint contraction *)
+    assert (hfull : erased_step Σ Γ (tApp na sA sB A B f a) (tApp na sA sB A B f' a))
+      by now constructor.
+    exact (snd (es_fix_shape _ _ _ _ hfull _ _ _ _ _ H e) e0).
+  - (* the application congruence against the argument congruence *)
+    destruct suffix as [|y suf] using rev_ind; [|clear IHsuf].
+    + exfalso.
+      rw mkApps_app in H. cbn in H. unfold mkApp in H. noconf H.
+      destruct (es_fix_shape _ _ _ _ h _ _ _ _ _ eq_refl e) as [hlt _]. lia.
+    + rw app_comm_cons app_assoc mkApps_app in H. cbn in H.
+      unfold mkApp in H. noconf H.
+      assert (hshort : erased_step Σ Γ (mkApps (tFix mfix idx) (pre ++ a0 :: suf))
+          (mkApps (tFix mfix idx) (pre ++ mk_app_annot a0.(aa_name)
+             a0.(aa_sdom) a0.(aa_scod) a0.(aa_dom) a0.(aa_cod) a' :: suf)))
+        by (eapply es_fix_arg; eassumption).
+      rw (IHh _ hshort) app_comm_cons app_assoc. symmetry. now rw mkApps_app.
+Qed.
+
+(** * The checkpoint: two steps from erasure-equal terms agree after erasure
+
+    Each step either keeps the erasure (a lift step, possibly under the head
+    congruences) or is matched by an erased step; two erased steps from one
+    erased term in one erased context have the same result.  So steps of two
+    terms with equal erasure stay in equal erasure, up to the lift steps one
+    side takes on its own. *)
+Theorem erasure_step_agreement Γ Γ' t t' u u' :
+  whred1 Σ Γ t t' -> whred1 Σ Γ' u u' ->
+  erase_context Γ = erase_context Γ' -> ea t = ea u ->
+  (ea t = ea t') + (ea u = ea u') + (ea t' = ea u').
+Proof.
+  intros ht hu eΓ e.
+  destruct (erase_step Σ (nj_step Γ t t') ht) as [ht'|st]; [left; left; exact ht'|].
+  destruct (erase_step Σ (nj_step Γ' u u') hu) as [hu'|su]; [left; right; exact hu'|].
+  right. rw eΓ e in st. exact (erased_step_unique _ _ _ _ st su).
+Qed.
+
+End ErasedDeterminism.
