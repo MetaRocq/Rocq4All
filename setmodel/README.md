@@ -59,6 +59,17 @@ General source translation and consistency extension remain unfinished;
 
 ## Nested inductives: semantic mutualization
 
+`ModelNestedFiniteAlgebra.v` now derives the constructor algebra, induction and
+least fixed point of actual completed target families from the ordinary model.
+It also proves leastness for selected copies while freezing the other families
+at their completed interpretations. `ModelNestedMutualListTests.v` applies this
+to the emitted Tree/List target and proves that its List copy equals original
+List applied to completed Tree. The final theorem constructs the target model
+from actual emissions over an ordinary modeled List environment. Constructor
+and branch coherence, node beta and nested induction are proved. Automatic
+source correspondence for arbitrary catalogs and realization of earlier nested
+containers remain open.
+
 `NestedFiniteTarget.v` and `NestedFiniteTargetReading.v` now turn successfully
 read compiler output into an ordinary checked mutual block, with general
 proofs of typing and supported/plain membership. The backend covers relevant,
