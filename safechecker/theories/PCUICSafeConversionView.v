@@ -5337,6 +5337,100 @@ Lemma recursive_chain_types {Γ ds ds'}
     (compare_sort Σ Conv) Γ ds ds' ∥.
 Proof. exact (recursive_chain_types_at frames htypes htypes' chain). Qed.
 
+(** Blocks whose types are only chain related (TO_REVIEW note 37) are
+    compared through their raised copies: the chains give the conversions of
+    the types lifted to a common upper sort ([cumul_fix_up]). *)
+Lemma chain_mfix_types_up {Γ ds ds'}
+    (htypes : All (fun d => typing Σ Γ d.(dtype) (tSort d.(dsort))) ds)
+    (htypes' : All (fun d => typing Σ Γ d.(dtype) (tSort d.(dsort))) ds')
+    (chain : chain_mfixpoint Σ Γ ds ds') :
+  ∥ All2 (mfix_types_up Σ Γ) ds ds' ×
+    All2 (fun d d' => cumulSpec0 typing Σ (Γ ,,, fix_context ds) Conv d.(dbody) d'.(dbody)
+      (lift0 #|fix_context ds| d.(dtype))) ds ds' ∥.
+Proof.
+  unfold chain_mfixpoint in chain.
+  set (fixc := fix_context ds) in *. clearbody fixc.
+  revert htypes htypes'.
+  induction chain as [|d d' ds0 ds0' [link [body [[rarg] [[annot] _]]]] rest IH];
+    intros htypes htypes'.
+  - exact (sq (All2_nil, All2_nil)).
+  - depelim htypes. depelim htypes'.
+    destruct (IH htypes htypes') as [[r rb]].
+    pose proof wfΣ as [w]. pose proof hNorm as [normalizes].
+    pose proof hInj as [injective]. pose proof hComparison as [heads].
+    rename t into hA, t0 into hB.
+    destruct (EC.chain_upper_conversion w normalizes injective heads link hA hB)
+      as [[c [lc lc']] hU].
+    pose proof (ws := wf_sort_sup (typing_wf_sort w hA) (typing_wf_sort w hB)).
+    destruct (leq_sort_sup_of_common _ c _ _ lc lc') as [l l'].
+    apply sq. split.
+    + exact (All2_cons (ws, (l, (l', (hU _ ws l l', (annot, rarg))))) r).
+    + exact (All2_cons body rb).
+Qed.
+
+Lemma on_def_types_sorted {Γ ds} :
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
+  All (fun d => typing Σ Γ d.(dtype) (tSort d.(dsort))) ds.
+Proof. intro h. induction h; constructor; [exact (unlift_TypUniv p)|exact IHh]. Qed.
+
+Definition fix_chain_conversion {Γ mfix mfix' idx idx' T}
+    (eidx : idx' = idx)
+    (ht : ∥ typing Σ Γ (tFix mfix idx) T ∥)
+    (hu : ∥ typing Σ Γ (tFix mfix' idx') T ∥)
+    (chain : ∥ chain_mfixpoint Σ Γ mfix mfix' ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv (tFix mfix idx) (tFix mfix' idx') T ∥.
+Proof.
+  subst idx'.
+  pose proof wfΣ as [w]. destruct ht as [h]. destruct hu as [h']. destruct chain as [chain].
+  destruct (inversion_tFix (wfΣ := w) h)
+    as [decl [wfΓ [guard [nth [types [bodies [wff obs]]]]]]].
+  destruct (inversion_tFix (wfΣ := w) h')
+    as [decl' [_ [guard' [_ [types' [bodies' [wff' obs']]]]]]].
+  destruct (chain_mfix_types_up (on_def_types_sorted types) (on_def_types_sorted types') chain)
+    as [[ups convs]].
+  apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
+  exact (fix_up_assembly Σ w Γ mfix mfix' idx decl nth wfΓ guard guard' types bodies
+    types' bodies' wff wff' obs obs' ups convs).
+Qed.
+
+Definition cofix_chain_conversion {Γ mfix mfix' idx idx' T}
+    (eidx : idx' = idx)
+    (ht : ∥ typing Σ Γ (tCoFix mfix idx) T ∥)
+    (hu : ∥ typing Σ Γ (tCoFix mfix' idx') T ∥)
+    (chain : ∥ chain_mfixpoint Σ Γ mfix mfix' ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv (tCoFix mfix idx) (tCoFix mfix' idx') T ∥.
+Proof.
+  subst idx'.
+  pose proof wfΣ as [w]. destruct ht as [h]. destruct hu as [h']. destruct chain as [chain].
+  destruct (inversion_tCoFix (wfΣ := w) h)
+    as [decl [wfΓ [guard [nth [types [bodies wff]]]]]].
+  destruct (inversion_tCoFix (wfΣ := w) h')
+    as [decl' [_ [guard' [_ [types' [bodies' wff']]]]]].
+  destruct (chain_mfix_types_up (on_def_types_sorted types) (on_def_types_sorted types') chain)
+    as [[ups convs]].
+  apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
+  exact (cofix_up_assembly Σ w Γ mfix mfix' idx decl nth wfΓ guard guard' types bodies
+    types' bodies' wff wff' ups convs).
+Qed.
+
+Lemma recursive_fix_chain_agreement {Γ ds ds' idx idx'} (eidx : idx' = idx)
+    (agreement : ∥ declarative_neutral_agree Σ Γ (tFix ds idx) (tFix ds' idx') ∥) :
+  ∥ chain_mfixpoint Σ Γ ds ds' ∥.
+Proof.
+  subst idx'. destruct agreement as [agreement].
+  destruct (declarative_neutral_fix_left agreement) as [other [same relation]].
+  noconf same. exact (sq relation).
+Qed.
+
+Lemma recursive_cofix_chain_agreement {Γ ds ds' idx idx'} (eidx : idx' = idx)
+    (agreement : ∥ declarative_neutral_agree Σ Γ (tCoFix ds idx) (tCoFix ds' idx') ∥) :
+  ∥ chain_mfixpoint Σ Γ ds ds' ∥.
+Proof.
+  subst idx'. destruct agreement as [agreement].
+  destruct (declarative_neutral_cofix_left agreement) as [other [same relation]].
+  noconf same. exact (sq relation).
+Qed.
+
 Lemma recursive_fix_agreement {Γ ds ds' idx idx'} (eidx : idx' = idx)
     (frames : recursive_frames_agree ds ds' = true)
     (htypes : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ∥)
