@@ -459,15 +459,17 @@ Definition erasure_property (j : normalization_judgment) : Type :=
       normal_derivation Σ (nj_branches Γ' ci md id p' k ctors brs' m) ->
       branches_el_gen (normal_form_eqb Σ) Σ p.(psort) n p'.(psort) m = true
   | nj_mfix Γ Ξ defs n => forall Γ' Ξ' defs' m,
-      erasure_move Γ Γ' -> erasure_move (Γ ,,, Ξ) (Γ' ,,, Ξ') -> #|Ξ| = #|Ξ'| ->
+      erasure_move Γ Γ' ->
       map erase_def defs = map erase_def defs' ->
-      wf_local Σ (Γ ,,, Ξ) ->
       All (fun d => Σ ;;; Γ |- d.(dtype) : tSort d.(dsort)) defs ->
       All (fun d => Σ ;;; Γ' |- d.(dtype) : tSort d.(dsort)) defs' ->
+      normal_derivation Σ (nj_mfix Γ' Ξ' defs' m) ->
+      All2 (fun d d' => Chain Σ Γ d.(dtype) d'.(dtype)) defs defs' ×
+      (erasure_move (Γ ,,, Ξ) (Γ' ,,, Ξ') -> #|Ξ| = #|Ξ'| ->
+      wf_local Σ (Γ ,,, Ξ) ->
       All (fun d => Σ ;;; Γ ,,, Ξ |- d.(dbody) : lift0 #|Ξ| d.(dtype)) defs ->
       All (fun d => Σ ;;; Γ' ,,, Ξ' |- d.(dbody) : lift0 #|Ξ'| d.(dtype)) defs' ->
-      normal_derivation Σ (nj_mfix Γ' Ξ' defs' m) ->
-      normal_form_eqb Σ n m = true
+      normal_form_eqb Σ n m = true)
   end.
 
 (** The code under a lift is typed at the lift's source sort. *)
@@ -1642,8 +1644,9 @@ Qed.
 
 Lemma mfix_nil_erasure {Γ Ξ} : erasure_property (nj_mfix Γ Ξ [] nfNil).
 Proof.
-  intros Γ' Ξ' defs' m em emΞ hl e hw ht ht' hb hb' d'.
-  destruct defs'; [|discriminate e]. depelim d'. reflexivity.
+  intros Γ' Ξ' defs' m em e ht ht' d'.
+  destruct defs'; [|discriminate e]. depelim d'.
+  split; [constructor|]. intros. reflexivity.
 Qed.
 
 Lemma mfix_cons_erasure {Γ Ξ d ds nty nty_lift nb nds} :
@@ -1655,17 +1658,20 @@ Lemma mfix_cons_erasure {Γ Ξ d ds nty nty_lift nb nds} :
   erasure_property (nj_mfix Γ Ξ (d :: ds)
     (nfCons (nfMfix d.(dname).(binder_relevance) d.(rarg) d.(dsort) nty nb) nds)).
 Proof.
-  intros hr dt iht ihb ihr Γ' Ξ' defs' m em emΞ hl e hw ht ht' hb hb' dd.
+  intros hr dt iht ihb ihr Γ' Ξ' defs' m em e ht ht' dd.
   destruct defs' as [|d' ds']; [discriminate e|]. cbn [map] in e.
   pose proof (f_equal (hd (erase_def d)) e) as ed. cbn [hd] in ed.
   pose proof (f_equal (@tl _) e) as eds. cbn [tl] in eds. clear e.
-  depelim ht. depelim ht'. depelim hb. depelim hb'. depelim dd.
+  depelim ht. depelim ht'. depelim dd.
   rename dd1 into dt', dd2 into db', dd3 into dr'.
   pose proof (f_equal dname ed) as en. pose proof (f_equal rarg ed) as er.
   pose proof (f_equal dtype ed) as eT. pose proof (f_equal dbody ed) as eb.
   cbn in en, er, eT, eb.
   pose proof (iht _ _ _ _ _ _ em eT t t0 (inl dt')) as elT.
   pose proof (computational_type_el_chain em.1 t t0 dt dt' elT) as ch.
+  destruct (ihr _ _ _ _ em eds ht ht' dr') as [chs ihr'].
+  split; [constructor; [exact ch|exact chs]|].
+  intros emΞ hl hw hb hb'. depelim hb. depelim hb'.
   pose proof (chain_weakening_0 wfΣ (Γ' := Ξ) hw ch) as chl.
   replace (lift0 #|Ξ| (dtype d')) with (lift0 #|Ξ'| (dtype d')) in chl by now rw hl.
   pose proof (PCUICWeakeningTyp.weakening Σ Γ Ξ _ _ wfΣ hw t) as tl.
@@ -1674,7 +1680,7 @@ Proof.
   pose proof (ihb _ _ _ _ _ _ emΞ eb tl tl' t1 t2 chl (inl db')) as ebd.
   cbn [normal_form_eqb].
   match goal with h : relevance_of_sort (dsort d') = _ |- _ => rw h end.
-  rw en er hr elT ebd (ihr _ _ _ _ em emΞ hl eds hw ht ht' hb hb' dr').
+  rw en er hr elT ebd (ihr' emΞ hl hw hb hb').
   rw en !eqb_refl. reflexivity.
 Qed.
 
@@ -3429,6 +3435,60 @@ Proof.
     && normal_form_eqb Σ nTy nTy0 && normal_form_eqb Σ nDef nDef0
     && normal_form_eqb Σ nVals nVals0 = true).
   rw ei normal_form_eqb_refl qTy qDef qVals. reflexivity.
+Qed.
+
+(** ** Cofixpoints *)
+
+(** The block's own contexts move along chains of the declared types. *)
+Lemma fix_context_gen_move {Γ Γ'} : forall mfix mfix' Θ Θ',
+  normal_ctx_move Σ (Γ' ,,, Θ') (Γ ,,, Θ) -> #|Θ| = #|Θ'| ->
+  wf_local Σ (Γ ,,, Θ ,,, fix_context_gen #|Θ| mfix) ->
+  wf_local Σ (Γ' ,,, Θ' ,,, fix_context_gen #|Θ'| mfix') ->
+  All2 (fun d d' => Chain Σ Γ' d'.(dtype) d.(dtype)) mfix mfix' ->
+  normal_ctx_move Σ (Γ' ,,, Θ' ,,, fix_context_gen #|Θ'| mfix')
+    (Γ ,,, Θ ,,, fix_context_gen #|Θ| mfix).
+Proof.
+  induction mfix as [|d ds ih]; intros mfix' Θ Θ' hm hl hwL hwR hall.
+  - depelim hall. exact hm.
+  - depelim hall.
+    rw app_context_fix_context_gen_cons in hwL.
+    rw app_context_fix_context_gen_cons in hwR.
+    pose proof (hwdL := wf_local_app_l _ _ _ hwL).
+    pose proof (hwdR := wf_local_app_l _ _ _ hwR).
+    pose proof (hwΓΘ := (All_local_env_tip hwdR).1).
+    pose proof (cty := chain_weakening_0 wfΣ (Γ' := Θ') hwΓΘ c).
+    replace (lift0 #|Θ'| (dtype d)) with (lift0 #|Θ| (dtype d)) in cty by now rw hl.
+    pose proof (hmStep := normal_ctx_move_vass_chain wfΣ hm hwdR hwdL cty).
+    rw !app_context_fix_context_gen_cons.
+    refine (ih l' (Θ ,, vass d.(dname) d.(dsort) (lift0 #|Θ| d.(dtype)))
+      (Θ' ,, vass y.(dname) y.(dsort) (lift0 #|Θ'| y.(dtype)))
+      hmStep _ hwL hwR hall).
+    cbn. now rw hl.
+Qed.
+
+Lemma erase_bodies_fix_context_gen : forall ds ds' k k', #|ds| = #|ds'| ->
+  erase_bodies (fix_context_gen k ds) = erase_bodies (fix_context_gen k' ds').
+Proof.
+  induction ds as [|d ds ih]; intros [|d' ds'] k k' hl; try discriminate hl.
+  - reflexivity.
+  - rw !fix_context_gen_cons. unfold erase_bodies. rw !erase_context_app !map_app.
+    pose proof (ih ds' (S k) (S k') (f_equal Nat.pred hl)) as e.
+    unfold erase_bodies in e. rw e. reflexivity.
+Qed.
+
+Lemma fix_context_erasure_move {Γ Γ' mfix mfix'} :
+  erasure_move Γ Γ' ->
+  wf_local Σ (Γ ,,, fix_context mfix) ->
+  wf_local Σ (Γ' ,,, fix_context mfix') ->
+  All2 (fun d d' => Chain Σ Γ d.(dtype) d'.(dtype)) mfix mfix' ->
+  erasure_move (Γ ,,, fix_context mfix) (Γ' ,,, fix_context mfix').
+Proof.
+  intros em hw hw' hall. split.
+  - refine (fix_context_gen_move mfix mfix' [] [] em.1 eq_refl hw hw' _).
+    eapply All2_impl; [exact hall|]. intros d d' ch.
+    exact (chain_sym (chain_move em.1 ch)).
+  - rw !erase_bodies_app em.2. f_equal.
+    apply erase_bodies_fix_context_gen. exact (All2_length hall).
 Qed.
 
 End ErasureNormalDeterminism.
