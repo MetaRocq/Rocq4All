@@ -2665,5 +2665,47 @@ Proof.
     exists B2, mB2, s2. exact (tB2, (hs2, (d2, (nu, chain_lower (mv _ _ tB0) w0 l ch)))).
 Qed.
 
+Definition normal_whnf_core Γ t n A (nA : normal_form) s : Type :=
+  forall Γ' u m B mB s',
+    erasure_move Γ Γ' -> ea t = ea u ->
+    Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ' |- B : tSort s' ->
+    Σ ;;; Γ |- t : A -> Σ ;;; Γ' |- u : B -> Chain Σ Γ A B ->
+    normal_derivation Σ (nj_normal_whnf Γ' u m B mB s') -> Sort.is_sprop s' = false ->
+    not_up B -> normal_form_eqb Σ n m = true.
+
+Lemma normal_whnf_of_core {Γ t n A nA s} :
+  erasure_property (nj_whnf Γ t) ->
+  normal_whnf_core Γ t n A nA s -> erasure_property (nj_normal_whnf Γ t n A nA s).
+Proof.
+  intros ihw core hs Γ' u m B mB s' em e tA tB tt tu ch d'.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tA) em.1).
+  assert (inr_case : forall u1 B1 mB1 s1, ea t = ea u1 -> Σ ;;; Γ' |- B1 : tSort s1 ->
+    Σ ;;; Γ' |- u1 : B1 -> Chain Σ Γ A B1 ->
+    normal_derivation Σ (nj_normal_whnf Γ' u1 m B1 mB1 s1) -> Sort.is_sprop s1 = false ->
+    normal_form_eqb Σ n m = true).
+  { intros u1 B1 mB1 s1 e1 tB1 tu1 ch1 d1 hs1.
+    destruct (normal_whnf_peel (fun X T h => normal_ctx_move_typing wfΣ mvs h) B1 u1 m mB1 s1
+      tB1 hs1 d1) as [B0 [mB0 [s0 [tB0 [hs0 [d0 [nu ch0]]]]]]].
+    pose proof (chain_retype wfΣ (chain_move em.1 ch0) tu1) as tu0.
+    exact (core Γ' u1 m B0 mB0 s0 em e1 tA tB0 tt tu0 (chain_trans ch1 ch0) d0 hs0 nu). }
+  destruct d' as [d'|[d' hs']]; [|exact (inr_case _ _ _ _ e tB tu ch d' hs')].
+  depelim d'.
+  - rename d'1 into drt, d'2 into drm, d'3 into dwn.
+    pose proof (ComputationalCertification.computation_type_red_sound
+      wfΣ hNorm hInj hHeads drt tB) as [tB' cB].
+    pose proof (fst (ComputationalCertification.computation_term_red_sound
+      wfΣ hNorm hInj hHeads drm tu)) as tu'.
+    pose proof (chB := chain_cons (existT _ s' cB) (chain_nil Σ Γ' _)).
+    pose proof (chain_retype wfΣ chB tu') as tu''.
+    pose proof drm as drm'. depelim drm'. rename drm'1 into hr', drm'2 into hw'.
+    pose proof (red_whnf_erasure red_refl_erasure ihw (dn_red_refl Σ Γ t) em e tt
+      (relevant_type tA hs) tu (relevant_type tB e0) hr' hw') as eu.
+    exact (inr_case _ _ _ _ eu tB' tu'' (chain_trans ch (chain_move mvs chB)) dwn e0).
+  - exfalso.
+    pose proof (chain_sort_relevance wfΣ hNorm hInj ch tA
+      (normal_ctx_move_typing wfΣ mvs tB)) as r.
+    destruct s; cbn in r, hs; discriminate.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
