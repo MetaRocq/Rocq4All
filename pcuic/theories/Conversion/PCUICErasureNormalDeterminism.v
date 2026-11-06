@@ -340,6 +340,16 @@ Definition erasure_property (j : normalization_judgment) : Type :=
       branch_typings Γ' ci md id p' k ctors brs' ->
       normal_derivation Σ (nj_branches Γ' ci md id p' k ctors brs' m) ->
       branches_el_gen (normal_form_eqb Σ) Σ p.(psort) n p'.(psort) m = true
+  | nj_mfix Γ Ξ defs n => forall Γ' Ξ' defs' m,
+      erasure_move Γ Γ' -> erasure_move (Γ ,,, Ξ) (Γ' ,,, Ξ') -> #|Ξ| = #|Ξ'| ->
+      map erase_def defs = map erase_def defs' ->
+      wf_local Σ (Γ ,,, Ξ) ->
+      All (fun d => Σ ;;; Γ |- d.(dtype) : tSort d.(dsort)) defs ->
+      All (fun d => Σ ;;; Γ' |- d.(dtype) : tSort d.(dsort)) defs' ->
+      All (fun d => Σ ;;; Γ ,,, Ξ |- d.(dbody) : lift0 #|Ξ| d.(dtype)) defs ->
+      All (fun d => Σ ;;; Γ' ,,, Ξ' |- d.(dbody) : lift0 #|Ξ'| d.(dtype)) defs' ->
+      normal_derivation Σ (nj_mfix Γ' Ξ' defs' m) ->
+      normal_form_eqb Σ n m = true
   | _ => unit
   end.
 
@@ -1482,6 +1492,43 @@ Proof.
   rw branches_el_gen_cons. cbn [branch_el_gen].
   rw eqc eqb0 (ihr _ _ _ _ em ep ebrs ht ht' dr') andb_true_r.
   rw andb_true_r /=. eapply (el_gen_sorts_eqb_steps _ _ _ _ _ _ _ _ hs); [eassumption|exact elT].
+Qed.
+
+(** ** Fixpoint blocks *)
+
+Lemma mfix_nil_erasure {Γ Ξ} : erasure_property (nj_mfix Γ Ξ [] nfNil).
+Proof.
+  intros Γ' Ξ' defs' m em emΞ hl e hw ht ht' hb hb' d'.
+  destruct defs'; [|discriminate e]. depelim d'. reflexivity.
+Qed.
+
+Lemma mfix_cons_erasure {Γ Ξ d ds nty nty_lift nb nds} :
+  isSortRel d.(dsort) d.(dname).(binder_relevance) ->
+  normal_derivation Σ (nj_type Γ d.(dtype) nty d.(dsort)) ->
+  erasure_property (nj_type Γ d.(dtype) nty d.(dsort)) ->
+  erasure_property (nj_normal (Γ ,,, Ξ) d.(dbody) nb (lift0 #|Ξ| d.(dtype)) nty_lift d.(dsort)) ->
+  erasure_property (nj_mfix Γ Ξ ds nds) ->
+  erasure_property (nj_mfix Γ Ξ (d :: ds)
+    (nfCons (nfMfix d.(dname).(binder_relevance) d.(rarg) d.(dsort) nty nb) nds)).
+Proof.
+  intros hr dt iht ihb ihr Γ' Ξ' defs' m em emΞ hl e hw ht ht' hb hb' dd.
+  destruct defs' as [|d' ds']; [discriminate e|]. cbn [map] in e.
+  pose proof (f_equal (hd (erase_def d)) e) as ed. cbn [hd] in ed.
+  pose proof (f_equal (@tl _) e) as eds. cbn [tl] in eds. clear e.
+  depelim ht. depelim ht'. depelim hb. depelim hb'. depelim dd.
+  rename dd1 into dt', dd2 into db', dd3 into dr'.
+  pose proof (f_equal dname ed) as en. pose proof (f_equal rarg ed) as er.
+  pose proof (f_equal dtype ed) as eT. pose proof (f_equal dbody ed) as eb.
+  cbn in en, er, eT, eb.
+  pose proof (iht _ _ _ _ _ _ em eT t t0 (inl dt')) as elT.
+  pose proof (computational_type_el_chain em.1 t t0 dt dt' elT) as ch.
+  pose proof (chain_weakening_0 wfΣ (Γ' := Ξ) hw ch) as chl.
+  replace (lift0 #|Ξ| (dtype d')) with (lift0 #|Ξ'| (dtype d')) in chl by now rw hl.
+  pose proof (ihb _ _ _ _ _ _ emΞ eb t1 t2 chl (inl db')) as ebd.
+  cbn [normal_form_eqb].
+  match goal with h : relevance_of_sort (dsort d') = _ |- _ => rw h end.
+  rw en er hr elT ebd (ihr _ _ _ _ em emΞ hl eds hw ht ht' hb hb' dr').
+  rw en !eqb_refl. reflexivity.
 Qed.
 
 End ErasureNormalDeterminism.
