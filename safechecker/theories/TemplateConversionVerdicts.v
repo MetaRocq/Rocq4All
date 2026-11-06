@@ -281,11 +281,37 @@ Proof.
  pose proof (commonBody := alpha_vdef_typ (wfΣ := wfΣ) annots sorts
    declL declR types definitions bodyR).
  destruct (bodies _ _ bodyL commonBody) as [convertedBody].
- pose proof (codomains := ComputationalSoundness.typing_types_comparison wfΣ
-   (cumul_typing wfΣ _ Conv _ _ _ convertedBody).2 commonBody codL).
- apply sq. eapply conversion_retype; [exact wfΣ| |exact left].
- eapply cumul_LetIn; try eassumption.
- exact (typing_wf_sort wfΣ domainR).
+ (* The two body types are only chain related (TO_REVIEW note 37), so the
+    lets are compared through their zeta reducts: the right let is first
+    moved onto the left definition, keeping its own body type. *)
+ pose proof (codRL := alpha_vdef_typ (wfΣ := wfΣ) annots sorts declL declR types definitions codR).
+ pose proof (wfΓ := typing_wf_local domainL).
+ pose proof (wfL := typing_wf_local bodyL).
+ pose proof (sub := PCUICSubslet.subslet_def_tip (na := na) (sT := s) (unlift_TermTyp declL)).
+ pose proof (c1 := cumul_zeta typing Σ Γ Conv na A body value B s sB declL bodyL codL).
+ pose proof (c2 := PCUICSubstCongr.conv_subslet_subst_conv (wfΣ := wfΣ) (Ξ := [vdef na s value A]) wfΓ wfL sub convertedBody).
+ pose proof (c3 := cumul_zeta typing Σ Γ Conv na A body' value B' s sB' declL commonBody codRL).
+ assert (c4 : cumulSpec0 typing Σ Γ Conv (tLetIn na' s' value' A' body' B') (tLetIn na s value A body' B')
+   (B' {0 := value'})).
+ { eapply cumul_LetIn.
+   - now symmetry.
+   - now apply compare_sort_sym'.
+   - exact (typing_wf_sort wfΣ domainL).
+   - exact declR.
+   - eapply conversion_retype; [exact wfΣ|eapply cumul_Sym; exact definitions|].
+     exact (unlift_TermTyp declR).
+   - eapply conversion_retype; [exact wfΣ|eapply cumul_Sym; exact types|exact domainR].
+   - exact (cumul_Refl typing Σ _ Conv _ _ codR).
+   - exact (cumul_Refl typing Σ _ Conv _ _ bodyR). }
+ pose proof (hcl := PCUICClosedTyp.typing_closed_context (wfΣ := wfΣ) domainL).
+ apply sq.
+ pose proof (e1 := conversion_retype wfΣ c1 left).
+ pose proof (e2 := conversion_retype wfΣ c2 (cumul_typing wfΣ _ Conv _ _ _ e1).2).
+ pose proof (e3 := conversion_retype wfΣ (cumul_Sym typing Σ Γ Conv _ _ _ c3) (cumul_typing wfΣ _ Conv _ _ _ e2).2).
+ pose proof (e4 := conversion_retype wfΣ (cumul_Sym typing Σ Γ Conv _ _ _ c4) (cumul_typing wfΣ _ Conv _ _ _ e3).2).
+ eapply cumul_Trans; [exact hcl|exact e1|].
+ eapply cumul_Trans; [exact hcl|exact e2|].
+ eapply cumul_Trans; [exact hcl|exact e3|exact e4].
 Qed.
 Lemma template_erasure_nonapplication_head t (ordinary : isApp t = false) :
  (AstUtils.decompose_app (trans t)).1 = template_origin_head t.
