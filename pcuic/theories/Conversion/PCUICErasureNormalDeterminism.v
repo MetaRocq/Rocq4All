@@ -2384,5 +2384,100 @@ Proof.
     rw (el (normal_form_eqb Σ) Σ s nA). exact h.
 Qed.
 
+(** * Weak head normal type forms *)
+
+Lemma type_of_whnf {Γ B m s} :
+  whnf Σ Γ B -> normal_derivation Σ (nj_type_whnf Γ B m s) ->
+  normal_derivation Σ (nj_type Γ B m s).
+Proof.
+  intros w d. exact (dn_type_red Σ Γ B B m s (dn_red_type Σ Γ B B s (dn_red_refl Σ Γ B) w) d).
+Qed.
+
+(** Types of exactly equal normal forms in moved contexts have comparable
+    sorts. *)
+Lemma type_exact_sorts {Γ Γ' A B n m s s' s0 s0'} :
+  erasure_move Γ Γ' ->
+  Σ ;;; Γ |- A : tSort s0 -> Σ ;;; Γ' |- B : tSort s0' ->
+  normal_derivation Σ (nj_type Γ A n s) -> normal_derivation Σ (nj_type Γ' B m s') ->
+  normal_form_eqb Σ n m = true -> normal_sort_eqb Σ s s' = true.
+Proof.
+  intros em tA tB dA dB e.
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dA s0 tA) as [tA' cA].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dB s0' tB) as [tB' cB].
+  pose proof (normal_derivation_comparison_sound wfΣ _ cA) as [cmp _].
+  pose proof (mv' := normal_ctx_move_sym (typing_wf_local tA) em.1).
+  pose proof (cmp Γ Γ' A B m s s' ltac:(exists Γ'; exact (mv', (normal_ctx_data_eq_refl, typing_wf_local tB)))
+    cA cB e) as cv.
+  exact (conv_sorts_agree wfΣ hNorm hInj tA' (normal_ctx_move_typing wfΣ mv' tB') cv).
+Qed.
+
+Lemma nf_el_core_strip m s : nf_el_core m = true ->
+  nf_strip_up m = m × nf_core_sort s m = s.
+Proof. destruct m; cbn; try discriminate; split; reflexivity. Qed.
+
+Lemma type_core_finish {Γ Γ' A B n m s s' s0 s0'} :
+  erasure_move Γ Γ' ->
+  Σ ;;; Γ |- A : tSort s0 -> Σ ;;; Γ' |- B : tSort s0' ->
+  whnf Σ Γ A -> whnf Σ Γ' B ->
+  normal_derivation Σ (nj_type_whnf Γ A n s) -> normal_derivation Σ (nj_type_whnf Γ' B m s') ->
+  nf_el_core n = true -> nf_el_core m = true -> normal_form_eqb Σ n m = true ->
+  normal_type_el_eqb Σ s n s' m = true.
+Proof.
+  intros em tA tB wA wB dA dB cn cm e.
+  rw el_gen_generic; [exact cn|].
+  destruct (nf_el_core_strip m s' cm) as [-> ->].
+  rw e andb_true_r.
+  exact (type_exact_sorts em tA tB (type_of_whnf wA dA) (type_of_whnf wB dB) e).
+Qed.
+
+(** The rules of weak head normal type forms compare against forms of the
+    other side whose subject is not a lift: the other side reduces to a
+    weak head normal form and peels its lifts. *)
+Definition type_whnf_core Γ A n s : Type :=
+  forall Γ' B m s' s0 s0',
+    erasure_move Γ Γ' -> ea A = ea B ->
+    Σ ;;; Γ |- A : tSort s0 -> Σ ;;; Γ' |- B : tSort s0' ->
+    normal_derivation Σ (nj_type_whnf Γ' B m s') -> not_up B -> whnf Σ Γ' B ->
+    normal_type_el_eqb Σ s n s' m = true.
+
+Lemma type_whnf_of_core {Γ A n s} :
+  erasure_property (nj_whnf Γ A) -> type_whnf_core Γ A n s ->
+  erasure_property (nj_type_whnf Γ A n s).
+Proof.
+  intros ihw core Γ' B m s' s0 s0' em e hA hB d'.
+  assert (inr_case : forall B1 m1 s1 s01, ea A = ea B1 -> Σ ;;; Γ' |- B1 : tSort s01 ->
+    normal_derivation Σ (nj_type_whnf Γ' B1 m1 s1) -> normal_type_el_eqb Σ s n s1 m1 = true).
+  { intros B1 m1 s1 s01 e1 hB1 d1.
+    destruct (type_whnf_peel hB1 d1) as [B0 [m0 [sB0 [eB0 [tB0 [d0 [nu el]]]]]]].
+    rw (el (normal_form_eqb Σ) Σ s n).
+    refine (core Γ' B0 m0 sB0 s0 sB0 em _ hA tB0 d0 nu (type_whnf_not_up_whnf d0 nu)).
+    rw eB0. exact e1. }
+  destruct d' as [d'|d']; [|exact (inr_case _ _ _ _ e hB d')].
+  depelim d'. rename d'1 into dr', d'2 into dw'.
+  pose proof (fst (ComputationalCertification.computation_type_red_sound
+    wfΣ hNorm hInj hHeads dr' hB)) as hB'.
+  depelim dr'. rename dr'1 into hr', dr'2 into hw'.
+  pose proof (red_whnf_erasure red_refl_erasure ihw (dn_red_refl Σ Γ A) em e hA (sort_relevant hA)
+    hB (sort_relevant hB) hr' hw') as eB'.
+  exact (inr_case _ _ _ _ eB' hB' dw').
+Qed.
+
+Lemma type_sort_erasure {Γ s S} :
+  wf_sort Σ s -> wf_sort Σ S -> normal_sort_eqb Σ S (Sort.super s) = true ->
+  erasure_property (nj_type_whnf Γ (tSort s) (nfSort s) S).
+Proof.
+  intros ws wS eS. refine (type_whnf_of_core (whnf_value_erasure (t := tSort s) eq_refl) _).
+  intros Γ' B m s' s0 s0' em e hA hB d' nu wB.
+  destruct B; cbn in e; try discriminate e; [|destruct nu].
+  injection e as <-.
+  pose proof d' as d''. depelim d''.
+  - exact (type_core_finish em hA hB (dn_whnf_sort Σ Γ s) wB
+      (dn_type_sort Σ Γ s S ws wS eS) d' eq_refl eq_refl (normal_form_eqb_refl Σ _)).
+  - exfalso. pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ d''2) as hv.
+    discriminate hv.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
