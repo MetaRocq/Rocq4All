@@ -324,13 +324,24 @@ Definition erasure_property (j : normalization_judgment) : Type :=
       (normal_derivation Σ (nj_type Γ' B m s') +
        normal_derivation Σ (nj_type_whnf Γ' B m s')) ->
       normal_type_el_eqb Σ s n s' m = true
-  | nj_normal Γ t n A nA s | nj_normal_whnf Γ t n A nA s =>
+  | nj_normal Γ t n A nA s =>
       forall Γ' u m B mB s',
       erasure_move Γ Γ' -> ea t = ea u ->
       Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ' |- B : tSort s' ->
       Σ ;;; Γ |- t : A -> Σ ;;; Γ' |- u : B -> Chain Σ Γ A B ->
       (normal_derivation Σ (nj_normal Γ' u m B mB s') +
-       normal_derivation Σ (nj_normal_whnf Γ' u m B mB s')) ->
+       (normal_derivation Σ (nj_normal_whnf Γ' u m B mB s') × Sort.is_sprop s' = false)) ->
+      normal_form_eqb Σ n m = true
+  (* Weak head normal forms are read at relevant types only: at a proof
+     type the forms are proofs, which [dn_normal_proof] reads. *)
+  | nj_normal_whnf Γ t n A nA s =>
+      Sort.is_sprop s = false ->
+      forall Γ' u m B mB s',
+      erasure_move Γ Γ' -> ea t = ea u ->
+      Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ' |- B : tSort s' ->
+      Σ ;;; Γ |- t : A -> Σ ;;; Γ' |- u : B -> Chain Σ Γ A B ->
+      (normal_derivation Σ (nj_normal Γ' u m B mB s') +
+       (normal_derivation Σ (nj_normal_whnf Γ' u m B mB s') × Sort.is_sprop s' = false)) ->
       normal_form_eqb Σ n m = true
   | nj_neutral Γ t n A s => forall Γ' u m B s' T U,
       erasure_move Γ Γ' -> ea t = ea u ->
