@@ -418,11 +418,16 @@ Definition erasure_property (j : normalization_judgment) : Type :=
       (normal_derivation Σ (nj_normal Γ' u m B mB s') +
        (normal_derivation Σ (nj_normal_whnf Γ' u m B mB s') × Sort.is_sprop s' = false)) ->
       normal_form_eqb Σ n m = true
-  | nj_neutral Γ t n A s => forall Γ' u m B s' T U,
+  | nj_neutral Γ t n A s =>
+      (* A neutral is stuck, as its weak head normal form is. *)
+      (forall Γ' T,
+        erasure_move Γ Γ' -> Σ ;;; Γ |- t : T -> is_relevant typing Σ Γ T ->
+        stuck_at Γ' (ea t)) ×
+      (forall Γ' u m B s' T U,
       erasure_move Γ Γ' -> ea t = ea u ->
       Σ ;;; Γ |- t : T -> Σ ;;; Γ' |- u : U ->
       normal_derivation Σ (nj_neutral Γ' u m B s') ->
-      (normal_form_eqb Σ n m = true) × Chain Σ Γ A B
+      (normal_form_eqb Σ n m = true) × Chain Σ Γ A B)
   | nj_spine Γ h T args n T' => forall Γ' h' T2 args' m T2' U U',
       erasure_move Γ Γ' -> ea h = ea h' ->
       map erase_annot args = map erase_annot args' ->
@@ -2608,7 +2613,7 @@ Proof.
   pose proof (whne_value_former_erase _ _ dne) as hv. rw e in hv.
   pose proof d' as d''. depelim d''.
   all: try solve [cbn in hv; discriminate hv | destruct nu].
-  pose proof (fst (ihn Γ' B m _ _ _ _ em e hA hB d''3)) as en.
+  pose proof (fst (snd ihn Γ' B m _ _ _ _ em e hA hB d''3)) as en.
   exact (type_core_finish em hA hB (dn_whnf_ne Σ Γ A dne) wB
     (dn_type_neutral Σ Γ A nA s A' nA' S ws dA' dne dn eS) d'
     (neutral_el_core _ (nd_neutral_nf dn)) (neutral_el_core _ (nd_neutral_nf d''3)) en).
@@ -3565,6 +3570,78 @@ Proof.
   assert (eh : ea (tCoFix mfix idx) = ea (tCoFix mfix0 idx)) by (cbn; rw edefs; reflexivity).
   destruct (ihs Γ' _ _ _ _ _ _ _ em eh eargs tt th tu th' chD d''3) as [es _].
   cbn [normal_form_eqb]. rw eqb_refl en es. reflexivity.
+Qed.
+
+(** ** Neutral terms at their types *)
+
+Lemma normal_neutral_erasure {Γ t n A nA s A' nA' s'} :
+  normal_derivation Σ (nj_type_whnf Γ A nA s) ->
+  (match A with tProd _ _ _ _ _ | tUp _ _ _ => False | _ => True end) ->
+  (forall i u args mdecl idecl, A = tInd i u args ->
+    declared_inductive Σ i mdecl idecl -> eta_record idecl = false) ->
+  normal_derivation Σ (nj_neutral Γ t n A' s') ->
+  erasure_property (nj_neutral Γ t n A' s') ->
+  normal_derivation Σ (nj_type Γ A' nA' s') ->
+  normal_type_el_eqb Σ s nA s' nA' = true ->
+  erasure_property (nj_normal_whnf Γ t n A nA s).
+Proof.
+  intros dA shA etA dn ihn dA' el.
+  refine (normal_whnf_of_core (whnf_ne_erasure (fst ihn)) _).
+  intros Γ' u m B mB s0 em e tA tB tt tu ch d' hs' nu.
+  pose proof (hv := neutral_erase_not_value dn). rw e in hv.
+  pose proof (hw := PCUICDeepNormalDeterminism.normal_derivation_neutral_whne dn).
+  pose proof (hc := whne_head_cofix_erase _ _ hw). rw e in hc.
+  assert (cA : TypingCertificates.whnf Σ Γ A).
+  { refine (ComputationalCertification.computational_derivation_certification
+      wfΣ hNorm hInj hHeads (type_whnf_not_up_whnf dA _) _ tA).
+    destruct A; try contradiction; exact I. }
+  pose proof d' as d''. depelim d''.
+  all: try solve [destruct nu].
+  all: try solve [cbn in hv; discriminate hv].
+  all: try solve [rw erase_mkApps head_cofix_mkApps in hc; discriminate hc].
+  all: try solve [exfalso; pose proof (chain_type_class tA cA
+      (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _) ch) as cls;
+    destruct A; try contradiction; cbn in cls; discriminate cls].
+  all: try solve [match goal with h : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      exact (fst (snd ihn Γ' u m _ _ _ _ em e tt tu h)) end].
+  1: { exfalso. pose proof (chain_type_class tA cA
+      (TypingCertificates.dn_whnf_ind _ _ _ _ _) ch) as cls.
+    destruct A; try contradiction; cbn in cls; try discriminate cls.
+    injection cls as ei. subst ind0.
+    pose proof (etA _ _ _ _ _ eq_refl (proj1 d)) as ef. congruence. }
+  exfalso. rename d''2 into hw0, d''3 into dA0, e0 into eS, e1 into ne.
+  destruct (whnf_up_inv hw0) as [[wA0|[? [? [? ->]]]]|[? ->]];
+    [|cbn in hv; discriminate hv|cbn in hv; discriminate hv].
+  depelim dA0.
+  1-3: exfalso; pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ wA0) as hv0;
+       discriminate hv0.
+  2: exfalso; exact (PCUICDeepNormalDeterminism.whne_not_up _ _ _ _ wA0).
+  rename dA0_1 into dA'', dA0_3 into dn0, e0 into el0.
+  pose proof (tA0 := up_code_typing tu).
+  cbn [erase_annotations] in e.
+  destruct (snd ihn Γ' A0 nA0 A'0 S0 _ _ em e tt tA0 dn0) as [_ chAA].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dn _ tt) as [_ [tA' _]].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dn0 _ tA0) as [_ [tA'' _]].
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tA) em.1).
+  pose proof (wA := ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads (type_whnf_not_up_whnf dA ltac:(destruct A; try contradiction; exact I)) _ tA).
+  pose proof (ch1 := computational_type_el_chain (normal_ctx_move_refl (typing_wf_local tA))
+    tA tA' (type_of_whnf (type_whnf_not_up_whnf dA ltac:(destruct A; try contradiction; exact I)) dA)
+    dA' el).
+  pose proof (hS1 := type_Sort _ _ _ (typing_wf_local tA0) (typing_wf_sort wfΣ tA0)).
+  pose proof (ch2 := computational_type_el_chain (normal_ctx_move_refl (typing_wf_local tA0))
+    hS1 tA'' (type_of_whnf (dn_whnf_sort Σ Γ' s1)
+      (dn_type_sort Σ Γ' s1 (Sort.super s1) (typing_wf_sort wfΣ tA0)
+        (typing_wf_sort wfΣ hS1) (normal_sort_eqb_refl _ _)))
+    dA'' el0).
+  pose proof (ch3 := chain_trans (chain_trans (chain_sym ch) ch1)
+    (chain_trans chAA (chain_move mvs (chain_sym ch2)))).
+  pose proof (chain_sorts_collapse wfΣ hNorm hInj (typing_wf_local tA) w ch3) as c.
+  assert (h1 : normal_sort_eqb Σ S s1 = true) by (apply normal_sort_eqb_spec; exact c).
+  pose proof (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ h1) eS) as h2.
+  congruence.
 Qed.
 
 End ErasureNormalDeterminism.
