@@ -2830,5 +2830,50 @@ Proof.
   - up_side_clash.
 Qed.
 
+Lemma normal_ind_erasure {Γ i u args md id S U nargs} :
+  declared_inductive Σ i md id ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  normal_derivation Σ (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
+  normal_sort_eqb Σ S id.(ind_sort)@[u] = true ->
+  normal_derivation Σ (nj_args Γ args (List.rev (ind_telescope md id u)) nargs) ->
+  erasure_property (nj_args Γ args (List.rev (ind_telescope md id u)) nargs) ->
+  erasure_property (nj_normal_whnf Γ (tInd i u args) (nfInd i (normal_instance u) nargs)
+    (tSort S) (nfSort S) U).
+Proof.
+  intros hd cu dS eS da iha.
+  refine (normal_whnf_of_core (whnf_value_erasure (t := tInd i u args) eq_refl) _).
+  intros Γ' u' m B mB s' em e tA tB tt tu ch d' hs' nu.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tA) em.1).
+  pose proof (hS := type_Sort _ _ _ (typing_wf_local tA) (typing_wf_sort wfΣ tt)).
+  assert (shape : TypingCertificates.whnf Σ Γ B -> ∑ S2, B = tSort S2).
+  { intro wB. exact (sort_chain_sort hS (normal_ctx_move_typing wfΣ mvs tB) wB nu ch). }
+  pose proof d' as d''. depelim d''.
+  all: try solve [cbn in e; discriminate e | destruct nu].
+  all: try solve [exfalso; destruct (shape (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _)) as [? ex];
+    discriminate ex].
+  all: try solve [exfalso; destruct (shape (TypingCertificates.dn_whnf_ind _ _ _ _ _)) as [? ex];
+    discriminate ex].
+  all: try solve [up_side_clash].
+  all: try solve [exfalso; match goal with hn : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (neutral_erase_not_value hn) as hv end; rw -e in hv; discriminate hv].
+  cbn in e. injection e as <- <- eargs.
+  assert (mdecl = md × idecl = id) as [-> ->].
+  { pose proof hd as hg. pose proof d as hg'.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    destruct (declared_inductive_inj hg' hg) as [-> ->]. now split. }
+  pose proof (wfΓ := typing_wf_local tA).
+  destruct (conv_boundary_ind_telescope wfΓ hd cu) as [hwtel _].
+  assert (etel : tel_rel Γ Γ' (List.rev (ind_telescope md id u))
+                   (List.rev (ind_telescope md id u))).
+  { pose proof (tel_rel_conv_subslet em.1 (List.rev (ind_telescope md id u)) [] [] [])
+      as h. rw !subst_telescope_empty in h. apply h; [|constructor].
+    rw List.rev_involutive. exact hwtel. }
+  pose proof (iha Γ' args0 _ nargs0 em eargs
+    (ComputationalCertification.certification_ind_args wfΣ hd tt)
+    (ComputationalCertification.certification_ind_args wfΣ hd tu) etel d''2) as en.
+  cbn [normal_form_eqb]. rw eqb_refl normal_form_eqb_refl en. reflexivity.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
