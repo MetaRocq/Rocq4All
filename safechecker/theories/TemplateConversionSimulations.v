@@ -1079,6 +1079,90 @@ Proof.
   - exact (join_array_side right cT' cD' cV').
   - cbn. unfold map_array_model; cbn. rewrite universes eT eD eV. reflexivity.
 Qed.
+(** Composite joins for the binder and application nodes.  Each side keeps
+    its own annotations; binder names are taken from the left node, which
+    the relevance comparison allows on the right. *)
+Theorem join_product {Γ Γ' na na' sa sa' sb sb' A A' B B'}
+  (annots : eq_binder_annot na na')
+  (domains : template_erased_join Σ Γ Γ' A A')
+  (codomains : template_erased_join Σ (Γ ,, vass na sa A) (Γ' ,, vass na' sa' A') B B') :
+  template_erased_join Σ Γ Γ' (tProd na sa sb A B) (tProd na' sa' sb' A' B').
+Proof.
+  intros T U left right.
+  destruct (inversion_tProd (wfΣ := wfΣ) left) as [judge codom].
+  destruct (inversion_tProd (wfΣ := wfΣ) right) as [judge' codom'].
+  destruct (domains _ _ (conv_boundary_vass_typ judge) (conv_boundary_vass_typ judge'))
+    as [(A1 & A1' & cA & cA' & eA)].
+  destruct (codomains _ _ codom codom') as [(B1 & B1' & cB & cB' & eB)].
+  apply sq. exists (tProd na sa sb A1 B1), (tProd na sa' sb' A1' B1'). split; [|split].
+  - exact (join_product_side ltac:(reflexivity) left cA cB).
+  - exact (join_product_side (Logic.eq_sym annots) right cA' cB').
+  - cbn [erase_annotations]. rewrite eA eB. reflexivity.
+Qed.
+
+Theorem join_lambda {Γ Γ' na na' sa sa' sb sb' A A' B B' b b'}
+  (annots : eq_binder_annot na na')
+  (domains : template_erased_join Σ Γ Γ' A A')
+  (bodies : template_erased_join Σ (Γ ,, vass na sa A) (Γ' ,, vass na' sa' A') b b') :
+  template_erased_join Σ Γ Γ' (tLambda na sa sb A B b) (tLambda na' sa' sb' A' B' b').
+Proof.
+  intros T U left right.
+  destruct (inversion_tLambda (wfΣ := wfΣ) left) as [judge [codom body]].
+  destruct (inversion_tLambda (wfΣ := wfΣ) right) as [judge' [codom' body']].
+  destruct (domains _ _ (conv_boundary_vass_typ judge) (conv_boundary_vass_typ judge'))
+    as [(A1 & A1' & cA & cA' & eA)].
+  destruct (bodies _ _ body body') as [(b1 & b1' & cb & cb' & eb)].
+  apply sq. exists (tLambda na sa sb A1 B b1), (tLambda na sa' sb' A1' B' b1'). split; [|split].
+  - exact (join_lambda_side ltac:(reflexivity) left cA cb).
+  - exact (join_lambda_side (Logic.eq_sym annots) right cA' cb').
+  - cbn [erase_annotations]. rewrite eA eb. reflexivity.
+Qed.
+
+Theorem join_letin {Γ Γ' na na' s s' b b' B B' t t' T T'}
+  (annots : eq_binder_annot na na')
+  (values : template_erased_join Σ Γ Γ' b b')
+  (types : template_erased_join Σ Γ Γ' B B')
+  (bodies : template_erased_join Σ (Γ ,, vdef na s b B) (Γ' ,, vdef na' s' b' B') t t') :
+  template_erased_join Σ Γ Γ' (tLetIn na s b B t T) (tLetIn na' s' b' B' t' T').
+Proof.
+  intros U V left right.
+  destruct (inversion_tLetIn (wfΣ := wfΣ) left) as [sT [judge [codom body]]].
+  destruct (inversion_tLetIn (wfΣ := wfΣ) right) as [sT' [judge' [codom' body']]].
+  destruct (types _ _ (judge_type_sorting judge) (judge_type_sorting judge'))
+    as [(B1 & B1' & cB & cB' & eB)].
+  destruct (values _ _ (unlift_TermTyp judge) (unlift_TermTyp judge'))
+    as [(b1 & b1' & cv & cv' & ev)].
+  destruct (bodies _ _ body body') as [(t1 & t1' & ct & ct' & et)].
+  apply sq. exists (tLetIn na s b1 B1 t1 T), (tLetIn na s' b1' B1' t1' T'). split; [|split].
+  - exact (join_letin_side ltac:(reflexivity) left cv cB ct).
+  - exact (join_letin_side (Logic.eq_sym annots) right cv' cB' ct').
+  - cbn [erase_annotations]. rewrite eB ev et. reflexivity.
+Qed.
+
+Theorem join_application {Γ Γ' na na' sA sA' sB sB' A A' B B' f f' a a'}
+  (heads : template_erased_join Σ Γ Γ' f f')
+  (arguments : template_erased_join Σ Γ Γ' a a') :
+  template_erased_join Σ Γ Γ' (tApp na sA sB A B f a) (tApp na' sA' sB' A' B' f' a').
+Proof.
+  intros T U left right.
+  destruct (inversion_tApp (wfΣ := wfΣ) left) as [_ [_ [head argument]]].
+  destruct (inversion_tApp (wfΣ := wfΣ) right) as [_ [_ [head' argument']]].
+  destruct (heads _ _ head head') as [(f1 & f1' & cfx & cfx' & ef)].
+  destruct (arguments _ _ argument argument') as [(a1 & a1' & ca & ca' & ea')].
+  apply sq. exists (tApp na sA sB A B f1 a1), (tApp na' sA' sB' A' B' f1' a1'). split; [|split].
+  - exact (join_application_side left cfx ca).
+  - exact (join_application_side right cfx' ca').
+  - cbn [erase_annotations]. rewrite ef ea'. reflexivity.
+Qed.
+
+(** Reflexive joins: the same node in two contexts. *)
+Lemma join_refl {Γ Γ' t} : template_erased_join Σ Γ Γ' t t.
+Proof.
+  intros A B left right. apply sq. exists t, t. split; [|split].
+  - now apply cumul_Refl.
+  - now apply cumul_Refl.
+  - reflexivity.
+Qed.
 End OneSided.
 End TemplateConversionJoin.
 
