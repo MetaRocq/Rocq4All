@@ -4439,5 +4439,166 @@ Proof.
   reflexivity.
 Qed.
 
+Lemma comp_branch_typings_one {Γ ci md id p ptm brs cd br} :
+  brs = [br] -> id.(ind_ctors) = [cd] ->
+  ComputationalComparison.comp_branch_typings (Σ := Σ) Γ ci md id p ptm 0 id.(ind_ctors) brs ->
+  ComputationalComparison.comp_branch_typings (Σ := Σ) Γ ci md id p ptm 0 [cd] [br].
+Proof. intros -> e. rw e. exact. Qed.
+
+Lemma neutral_case_irrel_erasure {Γ ci p c brs} (d : irrelevant_case_data Σ Γ ci p c brs)
+    {nl nr nparams nctx nret nbs nc nI ps} :
+  normal_derivation Σ (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
+  erasure_property (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
+  normal_derivation Σ (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
+  erasure_property (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
+  normal_case_guard Σ (ic_cdecl d) nl nr = false ->
+  normal_case_constraints Σ ci p ps d.(ic_mdecl) d.(ic_idecl) ->
+  normal_derivation Σ (nj_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) nparams) ->
+  erasure_property (nj_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) nparams) ->
+  normal_derivation Σ (nj_context Γ
+    (case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p) nctx) ->
+  erasure_property (nj_context Γ
+    (case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p) nctx) ->
+  normal_derivation Σ (nj_type
+    (Γ ,,, case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p)
+    p.(preturn) nret ps) ->
+  erasure_property (nj_type
+    (Γ ,,, case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p)
+    p.(preturn) nret ps) ->
+  normal_derivation Σ (nj_branches Γ ci d.(ic_mdecl) d.(ic_idecl) p 0
+    [d.(ic_cdecl)] [d.(ic_branch)] nbs) ->
+  erasure_property (nj_branches Γ ci d.(ic_mdecl) d.(ic_idecl) p 0
+    [d.(ic_cdecl)] [d.(ic_branch)] nbs) ->
+  normal_derivation Σ (nj_normal Γ c nc
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sSProp) ->
+  erasure_property (nj_normal Γ c nc
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sSProp) ->
+  normal_derivation Σ (nj_neutral Γ (tCase ci p c brs)
+    (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) nparams nctx nret nbs nc
+      (nfCons nl (nfCons nr nfNil)))
+    (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p p.(pindices) c) ps) ->
+  erasure_property (nj_neutral Γ (tCase ci p c brs)
+    (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) nparams nctx nret nbs nc
+      (nfCons nl (nfCons nr nfNil)))
+    (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p p.(pindices) c) ps).
+Proof.
+  intros dl ihl dr ihr hg ncc dpar ihpar dctx ihctx dret ihret dbrs ihbrs dc ihc dfull.
+  split; [exact (case_irrel_whne_erasure d dl ihl dr ihr hg dpar ihpar)|].
+  apply neutral_of_base. intros Γ' u0 m B0 s' T U em e tt tu d' nr0.
+  pose proof d' as dfull0.
+  depelim d'; try solve [cbn in e; discriminate e | destruct nr0].
+  1: { exfalso. rw !erase_case in e. injection e as eci _ _ _. subst ci0.
+    exact (PCUICDeepNormalDeterminism.relevance_absurd wfΣ d0 (ic_declared d) e0 (ic_relevance d)). }
+  2: { exfalso. rw !erase_case in e. injection e as eci _ _ _. subst ci0.
+    pose proof (ic_declared d) as hgd. pose proof d0 as hgd'.
+    unshelve eapply declared_inductive_to_gen in hgd; tea.
+    unshelve eapply declared_inductive_to_gen in hgd'; tea.
+    destruct (declared_inductive_inj hgd' hgd) as [_ eid].
+    pose proof (ic_one_constructor d) as h1. congruence. }
+  2: { exfalso. rw !erase_case in e. fix_app_clash e. }
+  rename n into ncc0, nr1 into nrr. clear nrr.
+  assert (ci0 = ci) as -> by (rw !erase_case in e; congruence).
+  destruct (irrel_case_move d d0 em e tt tu dpar ihpar d'3) as [emc [eleft [eright ecd]]].
+  rw !erase_case in e.
+  assert (ep : erase_predicate p = erase_predicate p0) by congruence.
+  assert (ec : ea c = ea c0) by congruence.
+  assert (ebr : map erase_branch [ic_branch d] = map erase_branch [ic_branch d0]).
+  { rw -(ic_one_branch d) -(ic_one_branch d0). congruence. }
+  destruct (ComputationalComparison.comp_irrelevant_iota_guard_sorts wfΣ d tt)
+    as [_ [tl tr]].
+  destruct (ComputationalComparison.comp_irrelevant_iota_guard_sorts wfΣ d0 tu)
+    as [_ [tl0 tr0]].
+  pose proof (hlq := ihl _ _ nl0 _ _ _ emc eleft tl tl0 (inl d'1)).
+  pose proof (hrq := ihr _ _ nr0 _ _ _ emc eright tr tr0 (inl d'2)).
+  pose proof (ic_declared d) as hd. pose proof (ic_declared d0) as hd0.
+  pose proof (ic_one_constructor d) as hone.
+  pose proof (ic_one_branch d) as hob. pose proof (ic_one_branch d0) as hob0.
+  pose proof (ic_relevance d) as hirr.
+  assert (ic_mdecl d0 = ic_mdecl d × ic_idecl d0 = ic_idecl d) as [emd eid].
+  { pose proof (ic_declared d) as hgd. pose proof (ic_declared d0) as hgd'.
+    unshelve eapply declared_inductive_to_gen in hgd; tea.
+    unshelve eapply declared_inductive_to_gen in hgd'; tea.
+    destruct (declared_inductive_inj hgd' hgd) as [a b]. now split. }
+  rw emd eid in ncc0. rw emd eid in d'3. rw emd eid in d'4. rw emd eid in d'5.
+  rw emd eid in d'6. rw emd eid in hd0.
+  rw ecd in d'6.
+  destruct (erase_predicate_parts p p0 ep) as [eu [epars [eidx [ectx eret]]]].
+  destruct (ComputationalCertification.certification_case_parts wfΣ hd ncc tt)
+    as [hret [hc [hside [hbr _]]]].
+  destruct (ComputationalCertification.certification_case_parts wfΣ hd0 ncc0 tu)
+    as [hret0 [hc0 [hside0 [hbr0 _]]]].
+  pose proof (ncc_sort _ _ _ _ _ _ ncc) as eps. pose proof (ncc_sort _ _ _ _ _ _ ncc0) as eps0.
+  (* Parameters *)
+  destruct hside as [eqnp wfpred cu wfpctx convpctx _ _ indinst _ _ eind esrt].
+  destruct hside0 as [eqnp0 wfpred0 cu0 wfpctx0 convpctx0 _ _ indinst0 _ _ eind0 esrt0].
+  pose proof (wfΓ := typing_wf_local hc).
+  pose proof (wfΓ' := typing_wf_local hc0).
+  destruct (conv_boundary_ind_telescope wfΓ hd cu) as [hwtel wfS].
+  destruct (conv_boundary_ind_telescope wfΓ' hd cu0) as [hwtel' wfS0].
+  assert (etel : tel_rel Γ Γ' (List.rev (ind_telescope (ic_mdecl d) (ic_idecl d) p.(puinst)))
+                   (List.rev (ind_telescope (ic_mdecl d) (ic_idecl d) p0.(puinst)))).
+  { rw -eu. pose proof (tel_rel_conv_subslet em.1
+      (List.rev (ind_telescope (ic_mdecl d) (ic_idecl d) p.(puinst))) [] [] []) as h.
+    rw !subst_telescope_empty in h. apply h; [|constructor].
+    rw List.rev_involutive. exact hwtel. }
+  assert (eargs : map ea (p.(pparams) ++ p.(pindices)) = map ea (p0.(pparams) ++ p0.(pindices)))
+    by now rw !map_app epars eidx.
+  pose proof (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel indinst) as cti.
+  pose proof (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel' indinst0) as cti'.
+  pose proof (hpar := ihpar Γ' _ _ nparams0 em (args_agree_of_erase eargs) cti cti' etel d'3).
+  (* Predicate context *)
+  destruct (ihctx Γ' _ nctx0 em
+    (erase_case_predicate_context_congr ci (ic_mdecl d) (ic_idecl d) p p0 ep)
+    (case_predicate_context_sorts ci (ic_mdecl d) (ic_idecl d) p p0 ep)
+    (typing_wf_local hret) (typing_wf_local hret0) d'4) as [hctx emc'].
+  (* Return type *)
+  pose proof (hretq := ihret _ (preturn p0) nret0 s' ps s' emc' eret hret hret0 (inl d'5)).
+  (* Branches *)
+  rw -eps in hbr. rw -eps0 in hbr0.
+  pose proof (bt := ComputationalCertification.certification_case_branches hbr).
+  pose proof (bt0 := ComputationalCertification.certification_case_branches hbr0).
+  pose proof (bt1 := comp_branch_typings_one hob hone bt).
+  pose proof (bt2 := comp_branch_typings_one hob0 hone bt0).
+  pose proof (hbrs := ihbrs Γ' p0 [ic_branch d0] nbs0 em ep ebr bt1 bt2 d'6).
+  (* Scrutinee *)
+  destruct (annotated_typing_boundary hc) as [sI hI].
+  destruct (annotated_typing_boundary hc0) as [sI0 hI0].
+  pose proof (ComputationalCertification.certification_irrelevant_ind_sort wfΣ hd hirr hI) as hIs.
+  pose proof (ComputationalCertification.certification_irrelevant_ind_sort wfΣ hd hirr hI0) as hIs0.
+  set (A := tInd ci (puinst p) (pparams p ++ pindices p)) in *.
+  set (A0 := tInd ci (puinst p0) (pparams p0 ++ pindices p0)) in *.
+  pose proof (dn_type_red Σ Γ A A _ _ (dn_red_type Σ Γ A A _ (dn_red_refl Σ Γ A)
+    (dn_whnf_ind Σ Γ ci _ _))
+    (dn_type_ind Σ Γ ci _ _ _ _ _ nparams hd cu wfS (normal_sort_eqb_refl _ _) dpar)) as dA.
+  pose proof (dn_type_red Σ Γ' A0 A0 _ _ (dn_red_type Σ Γ' A0 A0 _ (dn_red_refl Σ Γ' A0)
+    (dn_whnf_ind Σ Γ' ci _ _))
+    (dn_type_ind Σ Γ' ci _ _ _ _ _ nparams0 hd cu0 wfS0 (normal_sort_eqb_refl _ _) d'3)) as dA0.
+  assert (chI : Chain Σ Γ A A0).
+  { refine (computational_type_el_chain em.1 hIs hIs0 dA dA0 _).
+    rw -eu. apply normal_form_eqb_el; [|apply normal_sort_eqb_refl].
+    cbn [normal_form_eqb]. rw !eqb_refl (normal_form_eqb_refl _ (normal_instance (puinst p))) hpar.
+    reflexivity. }
+  pose proof (hscr := ihc Γ' c0 nc0 A0 nI0 sSProp em ec hIs hIs0 hc hc0 chI (inl d'7)).
+  pose proof (ncc_relevance _ _ _ _ _ _ ncc) as er.
+  pose proof (ncc_relevance _ _ _ _ _ _ ncc0) as er0.
+  rw -eps -eps0 in hretq. rw -eps in er. rw -eps0 in er0.
+  assert (eqb_all : normal_form_eqb Σ
+    (nfCase ci (ci_npar ci) (ci_relevance ci) (psort p)
+       (normal_instance (puinst p)) nparams nctx nret nbs nc
+       (nfCons nl (nfCons nr nfNil)))
+    (nfCase ci (ci_npar ci) (ci_relevance ci) (psort p0)
+       (normal_instance (puinst p0)) nparams0 nctx0 nret0 nbs0 nc0
+       (nfCons nl0 (nfCons nr0 nfNil))) = true).
+  { cbn [normal_form_eqb list_el_gen]. rw er er0 eu !eqb_refl
+      (normal_form_eqb_refl _ (normal_instance (puinst p0))) hpar hctx hretq hbrs hscr.
+    rw hlq hrq. reflexivity. }
+  split; [exact eqb_all|].
+  exact (neutral_eqb_chain em tt tu dfull dfull0 eqb_all).
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
