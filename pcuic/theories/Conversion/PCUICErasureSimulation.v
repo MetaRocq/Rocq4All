@@ -341,3 +341,164 @@ Proof.
   rw ?erase_forget_types ?erase_idem !erase_map_idem ?erase_context_idem.
   now rw ?erase_predicate_idem ?erase_branch_idem.
 Qed.
+
+(** * The erased weak head step
+
+    The weak head step of [normal_derivation], read on erased terms: no lift
+    rules, and none of the side conditions that read erased data (relevance
+    of an application node, instance comparisons, the principal annotations
+    of a [Quot.mk] spine).  Relevance of the inductive at a match is kept: it
+    is read off the declaration, not the node. *)
+Section ErasedStep.
+Context {cf : checker_flags} (Σ : global_env_ext).
+
+Inductive erased_step (Γ : context) : term -> term -> Type :=
+| es_beta na sA sB A B na' sA' sB' A' B' b a :
+    erased_step Γ (tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a) (b{0 := a})
+| es_zeta na sB b B t T :
+    erased_step Γ (tLetIn na sB b B t T) (t{0 := b})
+| es_rel i body :
+    option_map decl_body (nth_error Γ i) = Some (Some body) ->
+    erased_step Γ (tRel i) (lift0 (S i) body)
+| es_delta c decl body u :
+    declared_constant Σ c decl -> decl.(cst_body) = Some body ->
+    erased_step Γ (tConst c u) (ea body)@[u]
+| es_iota ci k u args p brs br mdecl idecl :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_relevance) = Relevant ->
+    nth_error brs k = Some br ->
+    #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+    erased_step Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+      (iota_red ci.(ci_npar) p args br)
+| es_iota_irrel ci p c br mdecl idecl cdecl :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_relevance) = Irrelevant ->
+    idecl.(ind_ctors) = [cdecl] ->
+    erased_step Γ (tCase ci p c [br]) (ea (ic_reduct_of ci mdecl idecl cdecl p c br))
+| es_cofix_proj p u pars s mfix idx args narg fn :
+    unfold_cofix mfix idx = Some (narg, fn) ->
+    erased_step Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args))
+      (tProj p u pars s (mkApps fn args))
+| es_proj p u pars s args u' arg :
+    nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+    erased_step Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) arg
+| es_fix mfix idx args narg fn :
+    unfold_fix mfix idx = Some (narg, fn) ->
+    is_constructor narg (map aa_arg args) = true ->
+    erased_step Γ (mkApps (tFix mfix idx) args) (mkApps fn args)
+| es_fix_arg mfix idx pre a suffix a' narg fn :
+    unfold_fix mfix idx = Some (narg, fn) ->
+    #|pre| = narg ->
+    erased_step Γ a.(aa_arg) a' ->
+    erased_step Γ (mkApps (tFix mfix idx) (pre ++ a :: suffix))
+      (mkApps (tFix mfix idx)
+        (pre ++ mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod)
+          a.(aa_dom) a.(aa_cod) a' :: suffix))
+| es_quot_lift lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 mk1 mk2 mk3 :
+    declared_constant Σ lift decl -> decl.(cst_quot) = Some QuotLift ->
+    declared_constant Σ mk decl' -> decl'.(cst_quot) = Some QuotMk ->
+    n6.(aa_arg) = mkApps (tConst mk u') [mk1; mk2; mk3] ->
+    erased_step Γ (mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6])
+      (tApp er_name er_sort er_sort er_ph er_ph n4.(aa_arg) mk3.(aa_arg))
+| es_quot_lift_arg lift u decl n1 n2 n3 n4 n5 n6 q' :
+    declared_constant Σ lift decl -> decl.(cst_quot) = Some QuotLift ->
+    erased_step Γ n6.(aa_arg) q' ->
+    erased_step Γ (mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6])
+      (mkApps (tConst lift u)
+        [n1; n2; n3; n4; n5; mk_app_annot n6.(aa_name) n6.(aa_sdom) n6.(aa_scod)
+          n6.(aa_dom) n6.(aa_cod) q'])
+| es_quot_ind ind u decl mk u' decl' n1 n2 n3 n4 n5 mk1 mk2 mk3 :
+    declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
+    declared_constant Σ mk decl' -> decl'.(cst_quot) = Some QuotMk ->
+    n5.(aa_arg) = mkApps (tConst mk u') [mk1; mk2; mk3] ->
+    erased_step Γ (mkApps (tConst ind u) [n1; n2; n3; n4; n5])
+      (tApp er_name er_sort er_sort er_ph er_ph n4.(aa_arg) mk3.(aa_arg))
+| es_quot_ind_arg ind u decl n1 n2 n3 n4 n5 q' :
+    declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
+    erased_step Γ n5.(aa_arg) q' ->
+    erased_step Γ (mkApps (tConst ind u) [n1; n2; n3; n4; n5])
+      (mkApps (tConst ind u)
+        [n1; n2; n3; n4; mk_app_annot n5.(aa_name) n5.(aa_sdom) n5.(aa_scod)
+          n5.(aa_dom) n5.(aa_cod) q'])
+| es_app na sA sB A B f f' a :
+    erased_step Γ f f' ->
+    erased_step Γ (tApp na sA sB A B f a) (tApp na sA sB A B f' a)
+| es_case ci p c c' brs mdecl idecl :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_relevance) = Relevant ->
+    erased_step Γ c c' ->
+    erased_step Γ (tCase ci p c brs) (tCase ci p c' brs)
+| es_proj_cong p u pars s c c' :
+    erased_step Γ c c' ->
+    erased_step Γ (tProj p u pars s c) (tProj p u pars s c').
+
+End ErasedStep.
+
+(** * Erasure maps a step to an erased step or to nothing *)
+
+Section Simulation.
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext).
+
+Definition erase_step_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_step Γ t u => (ea t = ea u) + erased_step Σ (erase_context Γ) (ea t) (ea u)
+  | _ => unit
+  end.
+
+Lemma erase_step j (h : normal_derivation Σ j) : erase_step_property j.
+Proof.
+  induction h; cbn [erase_step_property] in *; try exact tt.
+  all: try (left; reflexivity).
+  - (* beta *) right. cbn. rw erase_subst. apply es_beta.
+  - (* zeta *) right. cbn. rw erase_subst. apply es_zeta.
+  - (* rel *) right. rw erase_lift. cbn. apply es_rel.
+    unfold erase_context, erase_context_with, map_context_su. rw nth_error_map.
+    destruct (nth_error Γ i) as [[na [bd|] ty s]|]; cbn in *; congruence.
+  - (* delta *) right. cbn. rw erase_subst_instance. eapply es_delta; tea.
+  - (* iota *) right. rw erase_iota_red erase_case. cbn [ea]. eapply es_iota; tea.
+    + rw nth_error_map. match goal with h : nth_error brs _ = Some _ |- _ => rw h end.
+      reflexivity.
+    + cbn. now rw length_map erase_context_assumptions.
+  - (* irrelevant iota *) right. rw ic_reduct_eq erase_ic_reduct_of erase_case.
+    pose proof (ic_one_branch d) as hb. pose proof (ic_declared d) as hd.
+    pose proof (ic_relevance d) as hr. pose proof (ic_one_constructor d) as hc.
+    generalize (ic_mdecl d) (ic_idecl d) (ic_cdecl d) (ic_branch d) hb hd hr hc.
+    clear. intros mdecl idecl cdecl br -> hd hr hc. cbn [map].
+    eapply es_iota_irrel; tea.
+  - (* cofix projection *) right. cbn [ea]. rw !erase_mkApps.
+    eapply es_cofix_proj. eapply erase_unfold_cofix; tea.
+  - (* projection *) right. cbn [ea]. eapply es_proj. rw nth_error_map.
+    match goal with h : nth_error args _ = Some _ |- _ => rw h end. reflexivity.
+  - (* fix *) right. rw !erase_mkApps. eapply es_fix; [eapply erase_unfold_fix; tea|].
+    now apply erase_is_constructor.
+  - (* fix argument *) rw !erase_mkApps !map_app. cbn [map].
+    destruct IHh as [eq|st]; [left; unfold erase_annot; cbn; now rw eq|right].
+    eapply es_fix_arg; [eapply erase_unfold_fix; tea|now rw length_map|exact st].
+  - (* Quot.lift *) right. rw erase_mkApps. cbn [map ea].
+    eapply (es_quot_lift Σ _ lift u decl mk u' decl' (erase_annot n1) (erase_annot n2)
+      (erase_annot n3) (erase_annot n4) (erase_annot n5) (erase_annot n6)
+      (erase_annot mk1) (erase_annot mk2) (erase_annot mk3)); tea.
+    cbn. match goal with h : aa_arg _ = mkApps _ _ |- _ => rw h end.
+    rw erase_mkApps. reflexivity.
+  - (* Quot.lift argument *) rw !erase_mkApps. cbn [map].
+    destruct IHh as [eq|st]; [left; unfold erase_annot; cbn; now rw eq|right].
+    eapply es_quot_lift_arg; tea.
+  - (* Quot.ind *) right. rw erase_mkApps. cbn [map ea].
+    eapply (es_quot_ind Σ _ ind u decl mk u' decl' (erase_annot n1) (erase_annot n2)
+      (erase_annot n3) (erase_annot n4) (erase_annot n5)
+      (erase_annot mk1) (erase_annot mk2) (erase_annot mk3)); tea.
+    cbn. match goal with h : aa_arg _ = mkApps _ _ |- _ => rw h end.
+    rw erase_mkApps. reflexivity.
+  - (* Quot.ind argument *) rw !erase_mkApps. cbn [map].
+    destruct IHh as [eq|st]; [left; unfold erase_annot; cbn; now rw eq|right].
+    eapply es_quot_ind_arg; tea.
+  - (* application *) cbn [ea]. destruct IHh as [eq|st]; [left; now rw eq|right].
+    now apply es_app.
+  - (* match *) rw !erase_case. destruct IHh as [eq|st]; [left; now rw eq|right].
+    eapply es_case; tea.
+  - (* projection *) cbn [ea]. destruct IHh as [eq|st]; [left; now rw eq|right].
+    now apply es_proj_cong.
+  - (* under a lift *) exact IHh.
+Qed.
+
+End Simulation.
