@@ -3234,5 +3234,57 @@ Proof.
   destruct Bt; cbn in cls; try discriminate cls; contradiction.
 Qed.
 
+
+Lemma normal_construct_erasure {Γ i k u args md id cd v params nI s nargs} :
+  declared_constructor Σ (i, k) md id cd ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  eta_record id = false ->
+  normal_derivation Σ (nj_args Γ args (List.rev (cstr_telescope i md cd u)) nargs) ->
+  erasure_property (nj_args Γ args (List.rev (cstr_telescope i md cd u)) nargs) ->
+  erasure_property (nj_normal_whnf Γ (tConstruct i k u args)
+    (nfConstruct i k (normal_instance u) nargs) (tInd i v params) nI s).
+Proof.
+  intros hd cu er da iha.
+  refine (normal_whnf_of_core (whnf_value_erasure (t := tConstruct i k u args) eq_refl) _).
+  intros Γ' u' m B mB s' em e tA tB tt tu ch d' hs' nu.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tA) em.1).
+  assert (cls : type_class (tInd i v params) = type_class B).
+  { exact (chain_type_class (normal_ctx_move_typing wfΣ em.1 tA)
+      (TypingCertificates.dn_whnf_ind _ _ _ _ _) (normal_whnf_type_cert d' nu tB)
+      (chain_move em.1 ch)). }
+  pose proof d' as d''. depelim d''.
+  all: try solve [cbn in e; discriminate e | destruct nu].
+  all: try solve [cbn in cls; discriminate cls].
+  all: try solve [exfalso; match goal with hn : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (neutral_erase_not_value hn) as hv end; rw -e in hv; discriminate hv].
+  1: { cbn in e. injection e as <- <- <- eargs.
+    assert (hg : declared_constructor_gen (lookup_env Σ) (i, k) md id cd).
+    { pose proof hd as hg. unshelve eapply declared_constructor_to_gen in hg; tea. }
+    assert (hg' : declared_constructor_gen (lookup_env Σ) (i, k) mdecl idecl cdecl).
+    { pose proof d as hg'. unshelve eapply declared_constructor_to_gen in hg'; tea. }
+    destruct (declared_constructor_inj hg hg') as [-> [-> <-]].
+    pose proof (hwtel := conv_boundary_cstr_telescope (typing_wf_local tA) hd cu).
+    pose proof (hwtel' := conv_boundary_cstr_telescope (typing_wf_local tB) hd cu).
+    assert (etel : tel_rel Γ Γ' (List.rev (cstr_telescope i md cd u))
+                     (List.rev (cstr_telescope i md cd u))).
+    { pose proof (tel_rel_conv_subslet em.1 (List.rev (cstr_telescope i md cd u)) [] [] [])
+        as h. rw !subst_telescope_empty in h. apply h; [|constructor].
+      rw List.rev_involutive. exact hwtel. }
+    pose proof (iha Γ' args0 _ nargs0 em eargs
+      (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel
+        (ComputationalSoundness.constructor_telescope_typing wfΣ hd tt))
+      (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel'
+        (ComputationalSoundness.constructor_telescope_typing wfΣ hd tu)) etel d''2) as en.
+    cbn [normal_form_eqb]. rw !eqb_refl normal_form_eqb_refl en. reflexivity. }
+  1: { exfalso. cbn in cls. injection cls as ei. subst ind.
+    assert (hg : declared_inductive_gen (lookup_env Σ) i md id).
+    { pose proof (proj1 hd) as hg. unshelve eapply declared_inductive_to_gen in hg; tea. }
+    assert (hg' : declared_inductive_gen (lookup_env Σ) i mdecl idecl).
+    { pose proof (proj1 d) as hg'. unshelve eapply declared_inductive_to_gen in hg'; tea. }
+    destruct (declared_inductive_inj hg hg') as [_ eid]. congruence. }
+  exfalso. rw erase_mkApps in e. induction args0 using rev_ind; cbn in e; [discriminate e|].
+  rw map_app mkApps_app in e. cbn in e. discriminate e.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
