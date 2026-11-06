@@ -18,11 +18,12 @@
     reach terms with equal images, unless one of them is a step that does not
     change its own image ([whred1_erase_agree]).  Substitution, lifting and
     universe instantiation commute with the erasure. *)
+From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCumulativitySpec PCUICInduction PCUICLiftSubst
   PCUICCases PCUICUnivSubst.
-From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal.
+From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICDeepNormalDeterminism.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -502,3 +503,140 @@ Proof.
 Qed.
 
 End Simulation.
+
+(** * The erased step is deterministic *)
+
+Section ErasedValues.
+Context {cf : checker_flags} (Σ : global_env_ext).
+
+Lemma es_not_value_former Γ t u : erased_step Σ Γ t u -> value_former t = false.
+Proof. intro h. destruct h; try reflexivity; apply value_former_mkApps_fix. Qed.
+
+Lemma es_head_not_cofix Γ t u : erased_step Σ Γ t u -> head_cofix t = false.
+Proof.
+  induction 1; unfold head_cofix in *; rw ?head_tapp ?head_mkApps; try reflexivity.
+  rw (head_tapp (mk_app_annot na sA sB A B a) f). assumption.
+Qed.
+
+Lemma es_not_mkApps_cofix Γ mfix idx args u :
+  erased_step Σ Γ (mkApps (tCoFix mfix idx) args) u -> False.
+Proof.
+  intro h. pose proof (es_head_not_cofix _ _ _ h) as hh. unfold head_cofix in hh.
+  rw head_mkApps in hh. cbn in hh. discriminate hh.
+Qed.
+
+Lemma es_fix_shape Γ t v :
+  erased_step Σ Γ t v ->
+  forall mfix' idx' args' narg' fn',
+  t = mkApps (tFix mfix' idx') args' ->
+  unfold_fix mfix' idx' = Some (narg', fn') ->
+  (narg' < #|args'|) *
+  (is_constructor narg' (map aa_arg args') = true -> v = mkApps fn' args').
+Proof.
+  induction 1; intros mfix' idx' args' narg' fn' hargs hunf.
+  all: try head_absurd.
+  - apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
+    noconf he. rw hunf in e. noconf e. split; [|reflexivity].
+    unfold is_constructor in e0. destruct (nth_error _ _) eqn:hn in e0;
+      [|discriminate]. apply nth_error_Some_length in hn. now rw length_map in hn.
+  - apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
+    noconf he. rw hunf in e. noconf e.
+    subst narg.
+    split; [len; lia|].
+    intro hc. exfalso. unfold is_constructor in hc.
+    replace (nth_error (map aa_arg (pre ++ a :: suffix)) #|pre|)
+      with (Some a.(aa_arg)) in hc.
+    2:{ rw map_app nth_error_app_ge; [len; lia|].
+        replace (#|pre| - #|map aa_arg pre|) with 0 by (len; lia). reflexivity. }
+    pose proof (es_not_value_former _ _ _ X) as hv.
+    apply isConstruct_app_value_former in hc. congruence.
+  - destruct args' as [|x args'] using rev_ind; [discriminate hargs|clear IHargs'].
+    rw mkApps_app in hargs. cbn in hargs. unfold mkApp in hargs. noconf hargs.
+    destruct (IHX _ _ _ _ _ eq_refl hunf) as [hlt heq].
+    split; [len; lia|]. intro hc.
+    assert (hc' : is_constructor narg' (map aa_arg args') = true).
+    { unfold is_constructor in *. rw map_app nth_error_app_lt in hc; [len; lia|]. exact hc. }
+    rw (heq hc') mkApps_app. reflexivity.
+Qed.
+
+Lemma es_fix_arg_shape Γ t v :
+  erased_step Σ Γ t v ->
+  forall mfix' idx' pre' a'' suffix' narg' fn' a3,
+  t = mkApps (tFix mfix' idx') (pre' ++ a'' :: suffix') ->
+  unfold_fix mfix' idx' = Some (narg', fn') ->
+  #|pre'| = narg' ->
+  erased_step Σ Γ a''.(aa_arg) a3 ->
+  (forall w, erased_step Σ Γ a''.(aa_arg) w -> w = a3) ->
+  v = mkApps (tFix mfix' idx')
+        (pre' ++ mk_app_annot a''.(aa_name) a''.(aa_sdom) a''.(aa_scod)
+           a''.(aa_dom) a''.(aa_cod) a3 :: suffix').
+Proof.
+  induction 1; intros mfix' idx' pre' a'' suffix' narg' fn' a3 hargs hunf hpre hstep huniq.
+  all: try head_absurd.
+  - exfalso.
+    apply mkApps_notApp_inj in hargs as [he ->]; [| reflexivity | reflexivity].
+    noconf he. rw hunf in e. noconf e. subst narg.
+    unfold is_constructor in e0.
+    replace (nth_error (map aa_arg (pre' ++ a'' :: suffix')) #|pre'|)
+      with (Some a''.(aa_arg)) in e0.
+    2:{ rw map_app nth_error_app_ge; [len; lia|].
+        replace (#|pre'| - #|map aa_arg pre'|) with 0 by (len; lia). reflexivity. }
+    pose proof (es_not_value_former _ _ _ hstep) as hv.
+    apply isConstruct_app_value_former in e0. congruence.
+  - apply mkApps_notApp_inj in hargs as [he hl]; [| reflexivity | reflexivity].
+    noconf he. rw hunf in e. noconf e.
+    apply app_inj_length_l in hl as [-> hl]; [|lia].
+    noconf hl. now rw (huniq _ X).
+  - destruct suffix' as [|y suf] using rev_ind; [|clear IHsuf].
+    + exfalso.
+      rw mkApps_app in hargs. cbn in hargs. unfold mkApp in hargs. noconf hargs.
+      destruct (es_fix_shape _ _ _ X _ _ _ _ _ eq_refl hunf) as [hlt _]. lia.
+    + rw app_comm_cons app_assoc mkApps_app in hargs. cbn in hargs.
+      unfold mkApp in hargs. noconf hargs.
+      rw (IHX _ _ _ _ _ _ _ _ eq_refl hunf hpre hstep huniq).
+      rw app_comm_cons app_assoc. symmetry. now rw mkApps_app.
+Qed.
+
+Lemma es_quot_shape Γ t v :
+  erased_step Σ Γ t v ->
+  forall c u args decl,
+  t = mkApps (tConst c u) args ->
+  declared_constant Σ c decl ->
+  (forall decl', declared_constant Σ c decl' -> decl' = decl) ->
+  decl.(cst_body) = None ->
+  ∑ m, (((decl.(cst_quot) = Some QuotLift) * (m = 5))
+        + ((decl.(cst_quot) = Some QuotInd) * (m = 4)))
+    * ∑ a, (nth_error args m = Some a)
+      * ((∑ mk u' decl' m1 m2 m3,
+            declared_constant Σ mk decl' * (decl'.(cst_quot) = Some QuotMk)
+            * (a.(aa_arg) = mkApps (tConst mk u') [m1; m2; m3]))
+         + (∑ a', erased_step Σ Γ a.(aa_arg) a')).
+Proof.
+  induction 1; intros cq uq argsq declq hargs hdecl huniq hbody.
+  all: try (apply (f_equal head) in hargs; rw ?head_mkApps in hargs;
+            cbn in hargs; discriminate hargs).
+  all: try (apply mkApps_notApp_inj in hargs as [he <-];
+            [| reflexivity | reflexivity]; noconf he).
+  - exfalso.
+    change (mkApps (tConst c u) [] = mkApps (tConst cq uq) argsq) in hargs.
+    apply mkApps_notApp_inj in hargs as [he _]; [| reflexivity | reflexivity].
+    noconf he. rw (huniq _ d) in e. rw hbody in e. discriminate e.
+  - exists 5. split; [left; split; [now rw -(huniq _ d)|reflexivity]|].
+    exists n6. split; [reflexivity|].
+    left. exists mk, u', decl', mk1, mk2, mk3. repeat split; eassumption.
+  - exists 5. split; [left; split; [now rw -(huniq _ d)|reflexivity]|].
+    exists n6. split; [reflexivity|]. right. exists q'. exact X.
+  - exists 4. split; [right; split; [now rw -(huniq _ d)|reflexivity]|].
+    exists n5. split; [reflexivity|].
+    left. exists mk, u', decl', mk1, mk2, mk3. repeat split; eassumption.
+  - exists 4. split; [right; split; [now rw -(huniq _ d)|reflexivity]|].
+    exists n5. split; [reflexivity|]. right. exists q'. exact X.
+  - destruct argsq as [|x argsq] using rev_ind; [discriminate hargs|clear IHargsq].
+    rw mkApps_app in hargs. cbn in hargs. unfold mkApp in hargs. noconf hargs.
+    destruct (IHX _ _ _ _ eq_refl hdecl huniq hbody) as [m [hm [a [hnth hcase]]]].
+    exists m. split; [exact hm|]. exists a. split; [|exact hcase].
+    rw nth_error_app_lt; [|exact hnth].
+    apply nth_error_Some_length in hnth. exact hnth.
+Qed.
+
+End ErasedValues.
