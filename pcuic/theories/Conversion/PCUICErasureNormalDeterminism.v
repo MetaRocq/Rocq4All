@@ -1746,5 +1746,88 @@ Proof.
     ltac:(eassumption) ltac:(eassumption)).
 Qed.
 
+(** * Inversions of weak head neutrals for the steps of the other side *)
+
+(** The partial spines of a quotient eliminator are neutral. *)
+Lemma quot_partial_whne {Γ c u decl k} l :
+  declared_constant Σ c decl -> decl.(cst_quot) = Some k ->
+  (k = QuotLift -> #|l| <= 5) -> (k = QuotInd -> #|l| <= 4) ->
+  whne Σ Γ (mkApps (tConst c u) l).
+Proof.
+  intros d hk. induction l as [|x l ih] using rev_ind; intros hl hi.
+  - eapply dn_whne_const; [exact d|exact (PCUICDeepNormalDeterminism.quot_constant_body wfΣ d hk)].
+  - rw mkApps_app. cbn. unfold mkApp. eapply dn_whne_app.
+    + apply ih; intro e; [specialize (hl e)|specialize (hi e)]; rw length_app in hl hi; cbn in *; lia.
+    + unfold isFixApp. rw head_mkApps. reflexivity.
+    + unfold quot_eliminator_headb. rw decompose_app_mkApps; [reflexivity|].
+      rw (PCUICDeepNormalDeterminism.quot_kind_of_declared wfΣ (u := u) d) hk.
+      destruct k; try reflexivity; [specialize (hl eq_refl)|specialize (hi eq_refl)];
+        rw length_app in hl hi; cbn in *; apply Nat.eqb_neq; lia.
+Qed.
+
+Lemma whne_app_fun {Γ na sA sB A B f a} :
+  whne Σ Γ (tApp na sA sB A B f a) -> whne Σ Γ f.
+Proof.
+  unfold whne. intro h. depelim h.
+  all: try assumption.
+  4-5: refine (quot_partial_whne [_; _; _; _; _] ltac:(eassumption) ltac:(eassumption) _ _);
+    intro ek; first [cbn; lia | discriminate ek].
+  4-5: refine (quot_partial_whne [_; _; _; _] ltac:(eassumption) ltac:(eassumption) _ _);
+    intro ek; first [cbn; lia | discriminate ek].
+  all: destruct args as [|x l] using rev_ind; [discriminate H|]; clear IHl.
+  all: rw mkApps_app in H; cbn in H; unfold mkApp in H; noconf H.
+  - eapply dn_whne_fix_short; [eassumption|]. apply nth_error_None.
+    apply nth_error_None in e0. rw length_map length_app in e0. rw length_map. cbn in e0. lia.
+  - destruct (lt_dec narg #|l|) as [hl|hl].
+    + eapply dn_whne_fix_stuck; [eassumption| |eassumption].
+      rw map_app nth_error_app_lt in e0; [rw length_map; lia|]. exact e0.
+    + eapply dn_whne_fix_short; [eassumption|]. apply nth_error_None. rw length_map. lia.
+  - destruct (lt_dec narg #|l|) as [hl|hl].
+    + eapply dn_whne_fix_irrel; [eassumption| |eassumption].
+      rw nth_error_app_lt in e0; [lia|]. exact e0.
+    + eapply dn_whne_fix_short; [eassumption|]. apply nth_error_None. rw length_map. lia.
+Qed.
+
+Lemma whne_fix_inv {Γ mfix idx l} :
+  whne Σ Γ (mkApps (tFix mfix idx) l) ->
+  (unfold_fix mfix idx = None) +
+  ∑ narg fn, (unfold_fix mfix idx = Some (narg, fn)) *
+    ((nth_error (map aa_arg l) narg = None) +
+     (∑ a, (nth_error (map aa_arg l) narg = Some a) * whne Σ Γ a) +
+     (∑ a, (nth_error l narg = Some a) * isSortRel a.(aa_sdom) Irrelevant)).
+Proof.
+  unfold whne. intro h. depelim h.
+  all: try head_absurd.
+  - exfalso. match goal with
+    | H : tApp _ _ _ _ _ _ _ = mkApps _ _ |- _ => pose proof (mkApps_fix_app (eq_sym H)) as hf
+    | H : mkApps _ _ = tApp _ _ _ _ _ _ _ |- _ => pose proof (mkApps_fix_app H) as hf end.
+    congruence.
+  - destruct l as [|x l] using rev_ind.
+    + cbn in H. noconf H. left. assumption.
+    + rw mkApps_app in H. discriminate H.
+  - apply mkApps_notApp_inj in H as [he <-]; [|reflexivity|reflexivity]. noconf he.
+    right. exists narg, fn. split; [assumption|]. left; left. assumption.
+  - apply mkApps_notApp_inj in H as [he <-]; [|reflexivity|reflexivity]. noconf he.
+    right. exists narg, fn. split; [assumption|]. left; right. eexists; split; eassumption.
+  - apply mkApps_notApp_inj in H as [he <-]; [|reflexivity|reflexivity]. noconf he.
+    right. exists narg, fn. split; [assumption|]. right. eexists; split; eassumption.
+Qed.
+
+Lemma whne_quot_lift_inv {Γ lift u decl n1 n2 n3 n4 n5 n6} :
+  declared_constant Σ lift decl -> decl.(cst_quot) = Some QuotLift ->
+  whne Σ Γ (mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6]) ->
+  (whne Σ Γ n6.(aa_arg) × quot_mk_spineb Σ n6.(aa_arg) = false) +
+  isSortRel n6.(aa_sdom) Irrelevant.
+Proof.
+  unfold whne. intros d hk h. cbn in h. depelim h.
+  all: try head_absurd.
+  1: { exfalso. pose proof (quot_lift_headb (u := u) (n1 := n1) (n2 := n2) (n3 := n3) (n4 := n4)
+      (n5 := n5) d hk) as hq.
+    change (quot_eliminator_headb Σ (mkApps (tConst lift u) [n1; n2; n3; n4; n5]) = false) in e0.
+    congruence. }
+  all: repeat match goal with x : app_annot |- _ => destruct x end; cbn in *; subst.
+  all: first [left; split; assumption | right; assumption].
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
