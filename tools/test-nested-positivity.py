@@ -42,7 +42,7 @@ Separate Extraction nte_run nte_cases nnc_cases nte_native_run nte_native_cases 
  uniform_wrong_count uniform_out_of_bounds uniform_zero_count
  uniform_conservative_box uniform_limited_nesting uniform_nested_core_run uniform_direct_core_run
  nested_env_nested_container nested_env_dead_capture
- nested_nonuniform_good nested_nonuniform_bad nested_nonuniform_generic nested_nonuniform_safe_environment nested_nonuniform_bad_generic_environment nested_nonuniform_good_generic_environment nested_nonuniform_safe_generic_environment.
+ nested_nonuniform_generic nested_nonuniform_bad_generic_environment nested_nonuniform_good_generic_environment nested_nonuniform_safe_generic_environment.
 '''
     if args.environment_only:
         extraction = '''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
@@ -55,7 +55,7 @@ Separate Extraction nested_env_run nested_env_positive nested_env_repeated neste
  uniform_wrong_count uniform_out_of_bounds uniform_zero_count
  uniform_conservative_box uniform_limited_nesting uniform_nested_core_run uniform_direct_core_run
  nested_env_nested_container nested_env_dead_capture
- nested_nonuniform_good nested_nonuniform_bad nested_nonuniform_generic nested_nonuniform_safe_environment nested_nonuniform_bad_generic_environment nested_nonuniform_good_generic_environment nested_nonuniform_safe_generic_environment.
+ nested_nonuniform_generic nested_nonuniform_bad_generic_environment nested_nonuniform_good_generic_environment nested_nonuniform_safe_generic_environment.
 '''
     if args.model_environments:
         extraction = extraction.replace("Separate Extraction", "From MetaRocq.SetModel Require Import NestedGenericMaterialCapturesTests.\nSeparate Extraction")
