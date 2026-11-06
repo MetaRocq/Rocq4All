@@ -2479,5 +2479,42 @@ Proof.
     discriminate hv.
 Qed.
 
+Lemma type_up_erasure {Γ s s' A nA S} :
+  wf_sort Σ S -> wf_sort Σ s' -> normal_sort_eqb Σ S s' = true ->
+  normal_sort_eqb Σ s s' = false -> leq_sort (global_ext_constraints Σ) s s' ->
+  normal_derivation Σ (nj_type_whnf Γ A nA s) -> erasure_property (nj_type_whnf Γ A nA s) ->
+  erasure_property (nj_type_whnf Γ (tUp s s' A) (nfUp s s' nA) S).
+Proof.
+  intros _ _ _ _ _ _ ih Γ' B m s1 s0 s0' em e hA hB d'.
+  exact (ih Γ' B m s1 s s0' em e (up_code_typing hA) hB d').
+Qed.
+
+Lemma nd_neutral_nf {j} (h : normal_derivation Σ j) :
+  match j with nj_neutral _ _ n _ _ => neutral_nf n = true | _ => unit end.
+Proof. induction h; cbn [neutral_nf] in *; auto. Qed.
+
+Lemma neutral_el_core n : neutral_nf n = true -> nf_el_core n = true.
+Proof. destruct n; cbn; try discriminate; reflexivity. Qed.
+
+Lemma type_neutral_erasure {Γ A nA s A' nA' S} :
+  wf_sort Σ s ->
+  normal_derivation Σ (nj_type Γ A' nA' S) -> erasure_property (nj_type Γ A' nA' S) ->
+  normal_derivation Σ (nj_whne Γ A) -> erasure_property (nj_whne Γ A) ->
+  normal_derivation Σ (nj_neutral Γ A nA A' S) -> erasure_property (nj_neutral Γ A nA A' S) ->
+  normal_type_el_eqb Σ (Sort.super s) (nfSort s) S nA' = true ->
+  erasure_property (nj_type_whnf Γ A nA s).
+Proof.
+  intros ws dA' _ dne ihne dn ihn eS.
+  refine (type_whnf_of_core (whnf_ne_erasure ihne) _).
+  intros Γ' B m s' s0 s0' em e hA hB d' nu wB.
+  pose proof (whne_value_former_erase _ _ dne) as hv. rw e in hv.
+  pose proof d' as d''. depelim d''.
+  all: try solve [cbn in hv; discriminate hv | destruct nu].
+  pose proof (fst (ihn Γ' B m _ _ _ _ em e hA hB d''3)) as en.
+  exact (type_core_finish em hA hB (dn_whnf_ne Σ Γ A dne) wB
+    (dn_type_neutral Σ Γ A nA s A' nA' S ws dA' dne dn eS) d'
+    (neutral_el_core _ (nd_neutral_nf dn)) (neutral_el_core _ (nd_neutral_nf d''3)) en).
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
