@@ -335,10 +335,11 @@ Qed.
 (** Erased typing caches are determined up to conversion by the two source
     typings. Recursive blocks reuse their existing guards; no reconstruction
     compatibility condition is needed. *)
-(** Only a literal erases to a literal. *)
-Lemma trans_literal_inv t p : trans t = trans (tPrim p) -> ∑ q, t = tPrim q.
+(** Only a literal, under a tower of lifts, erases to a literal. *)
+Lemma trans_literal_inv t p : trans t = trans (tPrim p) -> ∑ q, strip_up t = tPrim q.
 Proof.
- destruct p as [tag m]; destruct m; destruct t; cbn [trans trans_prim]; intro e; try discriminate e;
+ induction t; intro e; try (cbn [strip_up trans] in e |- *; exact (IHt e)).
+ all: destruct p as [tag m]; destruct m; cbn [trans trans_prim strip_up] in e |- *; try discriminate e;
  try solve [eexists; reflexivity].
  all: try (destruct (trans t3); cbn in e; discriminate e).
  all: try (destruct args; cbn in e; discriminate e).
