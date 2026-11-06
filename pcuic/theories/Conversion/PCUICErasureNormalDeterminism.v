@@ -343,5 +343,36 @@ Proof.
       (annotated_app_head h) hs').
 Qed.
 
+(** * The rules of case analyses *)
+
+Lemma whne_case_stuck {Γ Γ' ci p c brs mdecl idecl T} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_relevance) = Relevant ->
+  whne Σ Γ c ->
+  (forall T', Σ ;;; Γ |- c : T' -> is_relevant typing Σ Γ T' -> stuck_at Γ' (ea c)) ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  stuck_at Γ' (ea (tCase ci p c brs)).
+Proof.
+  intros d hrel wc ih ht. refine (stuck_peel _). intros v U v' ev h nv hs.
+  destruct v; cbn in ev, nv; try discriminate; try contradiction.
+  noconf ev.
+  depelim hs; try head_absurd.
+  - exfalso. pose proof (whne_isConstruct_erase _ _ wc) as hc.
+    match goal with H : ea c = _ |- _ => rw H in hc end. cbn in hc. discriminate hc.
+  - exfalso. destruct d0 as [md' id' cd' br' dd' rr' ?????]. cbn in *.
+    pose proof d as dg. pose proof dd' as dg'.
+    unshelve eapply declared_inductive_to_gen in dg, dg'; tea.
+    destruct (declared_inductive_inj dg dg') as [-> ->]. congruence.
+  - cbn [ea]. f_equal.
+    destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts ht) as [ps [md [id [hdi [hp [hc [hs' hb]]]]]]].
+    pose proof (annotated_typing_boundary hc) as [rI hI].
+    pose proof d as dg. pose proof hdi as dg'.
+    unshelve eapply declared_inductive_to_gen in dg, dg'; tea.
+    destruct (declared_inductive_inj dg dg') as [-> ->].
+    destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts h) as [? [? [? [_ [_ [hv _]]]]]].
+    refine (ih _ hc (PCUICComputationalNormalSound.ComputationalSoundness.annotated_ind_is_relevant wfΣ hdi hrel hI) _ _ _ _
+      hv ltac:(eassumption)).
+    first [assumption | symmetry; assumption | congruence].
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
