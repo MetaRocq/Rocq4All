@@ -17,7 +17,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEqual
   PCUICAnnotatedTypingBoundary PCUICTelescopeWf.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICDeepNormalDeterminism PCUICNormalSyntax PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalSound PCUICChainCollapse PCUICQuotReductRetyping
-  PCUICNormalComparisonInduction PCUICErasureSimulation PCUICFixArgumentRelevance.
+  PCUICNormalComparisonInduction PCUICErasureSimulation PCUICFixArgumentRelevance
+  PCUICNormalForms PCUICNormalComplete PCUICComputationalNormalSound PCUICComputationalNormalComparison
+  PCUICComputationalNormalCertification.
 From MetaRocq.PCUIC Require Import PCUICPositivityReduction.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -184,6 +186,65 @@ Lemma quot_lift_irrelevant_absurd {Γ c u decl n1 n2 n3 n4 n5 n6 T} :
   isSortRel n6.(aa_sdom) Irrelevant -> False.
 Proof.
   intros d hk typed hi. rw (quot_lift_argument_relevant d hk typed) in hi. discriminate hi.
+Qed.
+(** Settling [hm_case_irrel]: the guard of an irrelevant singleton case is
+    decided by comparing the deep forms of its two tested types.  When one
+    side's guard holds, its tested types are convertible; chains carry that
+    conversion to the other side's tested types, whose deep forms are then
+    equal by completeness.  So the two guards agree. *)
+Lemma case_guard_transport_forms
+    (headInjectivity : DeclarativeComparisonInjectivity Σ)
+    {Δ cd lt rt lu ru s s' sl sr nl nr} :
+  Chain Σ Δ lt lu -> Chain Σ Δ rt ru ->
+  Σ ;;; Δ |- lu : tSort s' -> Σ ;;; Δ |- ru : tSort s' ->
+  cumulSpec0 typing Σ Δ Conv lt rt (tSort s) ->
+  TypingCertificates.deep_type Σ Δ lu nl sl -> TypingCertificates.deep_type Σ Δ ru nr sr ->
+  constructor_fields_are_proofs cd = true ->
+  normal_case_guard Σ cd nl nr = true.
+Proof.
+  intros cl cr hl hr c dl dr fields.
+  pose proof (case_guard_conversion_transport headInjectivity cl cr hl hr c) as c'.
+  unfold normal_case_guard. apply andb_true_intro. split; [exact fields|].
+  exact (type_comparison_complete_of_conversion wfΣ hNorm hInj
+    (joint_steps_certified_neutral_app wfΣ hNorm hInj headInjectivity) c' _ _ _ _ dl dr).
+Qed.
+
+(** The conversion a holding guard records, at the case node's own
+    context. *)
+Lemma case_guard_conversion
+    (headInjectivity : DeclarativeComparisonInjectivity Σ)
+    {Γ ci p c brs T} (d : irrelevant_case_data Σ Γ ci p c brs) {nl nr} :
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  normal_derivation Σ (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
+  normal_derivation Σ (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
+  normal_case_guard Σ (ic_cdecl d) nl nr = true ->
+  constructor_fields_are_proofs (ic_cdecl d) = true ×
+  cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d) (tSort p.(psort)).
+Proof.
+  intros typed dl dr guard.
+  destruct (normal_case_guard_true _ _ _ _ guard) as [fields eqb].
+  split; [exact fields|].
+  exact (ComputationalComparison.comp_irrelevant_iota_guard_conversion wfΣ hNorm hInj
+    (comparison_neutral_injectivity headInjectivity) Γ ci p c brs d nl nr dl dr eqb T typed).
+Qed.
+
+(** The guard on the other side, from its computational type forms. *)
+Lemma case_guard_transport
+    (headInjectivity : DeclarativeComparisonInjectivity Σ)
+    {Δ cd lt rt lu ru s s' nl nr} :
+  Chain Σ Δ lt lu -> Chain Σ Δ rt ru ->
+  Σ ;;; Δ |- lu : tSort s' -> Σ ;;; Δ |- ru : tSort s' ->
+  cumulSpec0 typing Σ Δ Conv lt rt (tSort s) ->
+  normal_derivation Σ (nj_type Δ lu nl s') -> normal_derivation Σ (nj_type Δ ru nr s') ->
+  constructor_fields_are_proofs cd = true ->
+  normal_case_guard Σ cd nl nr = true.
+Proof.
+  intros cl cr hl hr c dl dr fields.
+  pose proof (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj
+    (comparison_neutral_injectivity headInjectivity) dl s' hl) as [_ dl'].
+  pose proof (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj
+    (comparison_neutral_injectivity headInjectivity) dr s' hr) as [_ dr'].
+  exact (case_guard_transport_forms headInjectivity cl cr hl hr c dl' dr' fields).
 Qed.
 End ErasureMismatch.
 End AbstractPositivity.
