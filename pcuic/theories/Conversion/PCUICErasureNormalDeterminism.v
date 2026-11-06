@@ -3286,5 +3286,88 @@ Proof.
   rw map_app mkApps_app in e. cbn in e. discriminate e.
 Qed.
 
+(** The stored type of a primitive is a certified weak head normal form. *)
+Lemma prim_type_cert {Δ p c nA s s0} :
+  normal_derivation Σ (nj_type_whnf Δ (prim_type p c) nA s) ->
+  Σ ;;; Δ |- prim_type p c : tSort s0 -> TypingCertificates.whnf Σ Δ (prim_type p c).
+Proof.
+  intros d t.
+  refine (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads (type_whnf_not_up_whnf d _) _ t).
+  destruct p as [[] []]; simp prim_type; exact I.
+Qed.
+
+Lemma prim_type_class p c : type_class (prim_type p c) = (3, None).
+Proof. destruct p as [[] []]; simp prim_type; reflexivity. Qed.
+
+Lemma prim_class_clash {Γ p c nA s B s0} :
+  normal_derivation Σ (nj_type_whnf Γ (prim_type p c) nA s) ->
+  Σ ;;; Γ |- prim_type p c : tSort s0 -> TypingCertificates.whnf Σ Γ B ->
+  Chain Σ Γ (prim_type p c) B -> type_class B = (3, None).
+Proof.
+  intros d t w ch. rw -(prim_type_class p c).
+  exact (eq_sym (chain_type_class t (prim_type_cert d t) w ch)).
+Qed.
+
+Lemma normal_prim_int_erasure {Γ i c nA s} :
+  primitive_constant Σ primInt = Some c ->
+  normal_derivation Σ (nj_type_whnf Γ (prim_type (primInt; primIntModel i) c) nA s) ->
+  erasure_property (nj_normal_whnf Γ (tPrim (primInt; primIntModel i))
+    (nfPrimInt i) (prim_type (primInt; primIntModel i) c) nA s).
+Proof.
+  intros hc dA.
+  refine (normal_whnf_of_core (whnf_value_erasure (t := tPrim _) eq_refl) _).
+  intros Γ' u m B mB s' em e tA tB tt tu ch d' hs' nu.
+  pose proof d' as d''. depelim d''.
+  all: try solve [destruct nu].
+  all: try solve [cbn in e; discriminate e].
+  all: try solve [exfalso; match goal with hn : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (neutral_erase_not_value hn) as hv end; rw -e in hv; discriminate hv].
+  all: try solve [exfalso; refine (_ (prim_class_clash dA tA _ ch));
+    [cbn; discriminate|first [apply TypingCertificates.dn_whnf_prod
+      |apply TypingCertificates.dn_whnf_ind|apply TypingCertificates.dn_whnf_sort]]].
+  cbn in e. injection e as ei. subst. cbn [normal_form_eqb]. apply eqb_refl.
+Qed.
+
+Lemma normal_prim_float_erasure {Γ i c nA s} :
+  primitive_constant Σ primFloat = Some c ->
+  normal_derivation Σ (nj_type_whnf Γ (prim_type (primFloat; primFloatModel i) c) nA s) ->
+  erasure_property (nj_normal_whnf Γ (tPrim (primFloat; primFloatModel i))
+    (nfPrimFloat i) (prim_type (primFloat; primFloatModel i) c) nA s).
+Proof.
+  intros hc dA.
+  refine (normal_whnf_of_core (whnf_value_erasure (t := tPrim _) eq_refl) _).
+  intros Γ' u m B mB s' em e tA tB tt tu ch d' hs' nu.
+  pose proof d' as d''. depelim d''.
+  all: try solve [destruct nu].
+  all: try solve [cbn in e; discriminate e].
+  all: try solve [exfalso; match goal with hn : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (neutral_erase_not_value hn) as hv end; rw -e in hv; discriminate hv].
+  all: try solve [exfalso; refine (_ (prim_class_clash dA tA _ ch));
+    [cbn; discriminate|first [apply TypingCertificates.dn_whnf_prod
+      |apply TypingCertificates.dn_whnf_ind|apply TypingCertificates.dn_whnf_sort]]].
+  cbn in e. injection e as ei. subst. cbn [normal_form_eqb]. apply eqb_refl.
+Qed.
+
+Lemma normal_prim_string_erasure {Γ i c nA s} :
+  primitive_constant Σ primString = Some c ->
+  normal_derivation Σ (nj_type_whnf Γ (prim_type (primString; primStringModel i) c) nA s) ->
+  erasure_property (nj_normal_whnf Γ (tPrim (primString; primStringModel i))
+    (nfPrimString i) (prim_type (primString; primStringModel i) c) nA s).
+Proof.
+  intros hc dA.
+  refine (normal_whnf_of_core (whnf_value_erasure (t := tPrim _) eq_refl) _).
+  intros Γ' u m B mB s' em e tA tB tt tu ch d' hs' nu.
+  pose proof d' as d''. depelim d''.
+  all: try solve [destruct nu].
+  all: try solve [cbn in e; discriminate e].
+  all: try solve [exfalso; match goal with hn : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (neutral_erase_not_value hn) as hv end; rw -e in hv; discriminate hv].
+  all: try solve [exfalso; refine (_ (prim_class_clash dA tA _ ch));
+    [cbn; discriminate|first [apply TypingCertificates.dn_whnf_prod
+      |apply TypingCertificates.dn_whnf_ind|apply TypingCertificates.dn_whnf_sort]]].
+  cbn in e. injection e as ei. subst. cbn [normal_form_eqb]. apply prim_string_eqb_refl.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
