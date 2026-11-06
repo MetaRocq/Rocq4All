@@ -1648,6 +1648,23 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
     Definition nested_constructor_instance u (parameters : list term) abstracted :=
       subst (List.rev parameters) 0 (subst_instance u abstracted).
 
+    (** Opening a container instantiates only its uniform prefix of [nrec]
+        parameters.  The remaining (nonuniform) parameters stay abstract: they
+        form [nested_open_context], pushed above the context of the
+        occurrence, and the opened constructors refer to them as variables
+        ([nested_open_arguments]).  Instantiating them with the actual
+        arguments would be unsound: the marker standing for the recursive
+        calls of the container ranges over every value of these parameters,
+        so a field [F A] must be positive for an abstract [F], not just for
+        the [F] of the occurrence (Rocq's [ienv_decompose_prod] over the
+        nonuniform parameters, and [arg_is_nested] of Lamiaux et al.). *)
+    Definition nested_open_context u (container : mutual_inductive_body) nrec (args : list term) : context :=
+      subst_context (List.rev (firstn nrec args)) 0
+        (subst_instance u (firstn (container.(ind_npars) - nrec) (smash_context [] container.(ind_params)))).
+    Definition nested_open_arguments (container : mutual_inductive_body) nrec (args : list term) : list term :=
+      map (lift0 (container.(ind_npars) - nrec)) (firstn nrec args) ++
+      map tRel (List.rev (seq 0 (container.(ind_npars) - nrec))).
+
     (** Index domains and local definitions are inspected after parameter
         instantiation. They may depend on data parameters, but not on the
         recursive block: this admits indexed proof containers such as [All]
@@ -1734,8 +1751,9 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
               (firstn nrec (to_extended_list (smash_context [] container.(ind_params))))
               (smash_context [] container.(ind_params))
               (nested_constructor_source ind.(inductive_mind) container body cd) abstracted *
-            nested_positive_container Σ kn md ((marker, u) :: heads) Γ marker u
-              (nested_constructor_instance u (firstn container.(ind_npars) args) abstracted))
+            nested_positive_container Σ kn md ((marker, u) :: heads)
+              (Γ ,,, nested_open_context u container nrec args) marker u
+              (nested_constructor_instance u (nested_open_arguments container nrec args) abstracted))
             body.(ind_ctors)) ->
         nested_positive_argument Σ kn md heads Γ (tInd ind u args)
     with nested_positive_container (Σ : global_env_ext) (kn : kername)
@@ -1848,8 +1866,9 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
               (firstn nrec (to_extended_list (smash_context [] container.(ind_params))))
               (smash_context [] container.(ind_params))
               (nested_constructor_source ind.(inductive_mind) container body cd) abstracted *
-            comparison_positive_container Σ kn md ((marker, u) :: heads) Γ marker u
-              (nested_constructor_instance u (firstn container.(ind_npars) args) abstracted))
+            comparison_positive_container Σ kn md ((marker, u) :: heads)
+              (Γ ,,, nested_open_context u container nrec args) marker u
+              (nested_constructor_instance u (nested_open_arguments container nrec args) abstracted))
             body.(ind_ctors)) ->
         comparison_positive_argument Σ kn md heads Γ (tInd ind u args)
     with comparison_positive_container (Σ : global_env_ext) (kn : kername)

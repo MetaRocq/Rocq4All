@@ -322,6 +322,18 @@ eliminating parameter lets. It rejects contravariant fields, hidden nonuniform
 recursion, recursive index values, and equality at the recursive carrier. Foreign
 mutual containers remain excluded; ordinary mutual recursion remains available.
 
+Opening a container instantiates only the uniform prefix (`nrec` parameters)
+of its constructors; the remaining nonuniform parameters are pushed as
+abstract binders of the opened request (`nested_template_open_context`,
+depth `npars - nrec + depth`), mirroring the specification's
+`nested_open_context`/`nested_open_arguments`. Substituting the actual
+nonuniform arguments accepted an inconsistent declaration
+(`TemplateNestedNonuniformCounterexample.v`); the public kernel and the typed
+block checker now reject it (`nested_nonuniform_bad` in
+`TemplateNestedKernelTests.v`), while a container whose nonuniform data
+parameter changes recursively stays accepted
+(`nested_nonuniform_safe_environment`).
+
 The raw worker's untyped entry point and its Rocq execution tests have been
 removed; only the typed worker (`TemplateNestedPositivityTypedChecker.v` (section `TemplateNestedPositivityTypedExhaustive`)) is
 executable. `TemplateNestedKernelTests.v` (section `TemplateNestedPositivityTypedExhaustiveTests`) keeps the positive

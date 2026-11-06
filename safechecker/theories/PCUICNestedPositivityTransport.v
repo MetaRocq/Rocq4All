@@ -811,7 +811,9 @@ Proof.
        intros cds fields. destruct fields as [|cd cds [abstracted [abstraction positive]] tail].
        -- constructor.
        -- constructor; [|exact(traverse _ tail)]. exists abstracted. split; [exact abstraction|].
-          eapply nested_positive_container_context; eassumption.
+          eapply nested_positive_container_context; [exact positive| |].
+          ++ rw !length_app size. reflexivity.
+          ++ apply All2_app; [apply nested_occurrence_context_refl|exact occ].
  - destruct positive as [heads Γ marker u args absent|
    heads Γ marker u na sA sB A B argument positive|
    heads Γ marker u na s b A B T positive|
@@ -2307,7 +2309,15 @@ Proof.
        { rw length_firstn smash_context_length -npars. apply Nat.min_l.
          rw -lengths arity (nested_declared_inductive_arity (wfΣ := wfΣ) _ _ _ _ declared).
          rw npars. cbn. lia. }
-       assert (sources : All (fun cd => closedn #|firstn container.(ind_npars) args'|
+       assert (same_prefix : map annotation_skeleton (firstn nrec args) =
+         map annotation_skeleton (firstn nrec args')).
+       { now rw -!firstn_map arguments. }
+       assert (count' : #|nested_open_arguments container nrec args'| = #|smash_context [] container.(ind_params)|).
+       { rw nested_open_arguments_length; [exact bounded| |].
+         - move: count. rw length_firstn smash_context_length -npars. lia.
+         - rw smash_context_length -npars. reflexivity. }
+       clear count. rename count' into count.
+       assert (sources : All (fun cd => closedn #|nested_open_arguments container nrec args'|
           (nested_constructor_source ind.(inductive_mind) container body cd)) body.(ind_ctors)).
        { rw count. destruct ind as [owner idx]. cbn in index. subst idx.
          pose proof (nested_declared_body_sources_typed (wfΣ := wfΣ) _ _ _ declared) as typed_sources.
@@ -2318,11 +2328,14 @@ Proof.
        -- constructor.
        -- destruct (nested_all_uncons sources) as [source_closed rest_closed].
           constructor; [exists abstracted; split; [exact abstracts|]|now apply fields].
-          eapply nested_positive_container_annotation_transport; [exact positive| | |exact flags].
+          eapply nested_positive_container_annotation_transport; [exact positive| | |].
           ++ unfold nested_constructor_instance. apply same_annotations_subst; [|reflexivity].
-             now rw !map_rev same_params.
+             now rw !map_rev (nested_open_arguments_annotations container nrec args args' same_prefix).
           ++ eapply nested_constructor_instance_closed; [exact abstracts|exact source_closed|].
-             apply All_forallb. apply All_firstn. now apply forallb_All.
+             rw length_app (nested_open_context_length u container nrec args' npars).
+             apply nested_open_arguments_closed. exact closed.
+          ++ rw !nested_rec_flags_app flags.
+             now rw (nested_open_flags_annotations Σ u container nrec args' args (eq_sym same_prefix)).
  - intros Γ' t' same closed flags. destruct positive as
     [heads Γ marker u args absent
     |heads Γ marker u na sA sB A B argument body
@@ -2906,26 +2919,43 @@ Proof.
             (nested_swap_source_fixed ind container body cd T typed))
             as [final [abstract_final same_final]].
           constructor; [exists final; split; [now rewrite formals|]|now apply fields].
-          assert (source_closed : closedn #|firstn container.(ind_npars) args|
+          assert (open_count : #|nested_open_arguments container nrec args| = #|smash_context [] container.(ind_params)|).
+          { rewrite nested_open_arguments_length; [|exact bounded|].
+            - rewrite smash_context_length, <- npars. reflexivity.
+            - revert count. rewrite length_firstn, smash_context_length, <- npars. lia. }
+          assert (source_closed : closedn #|nested_open_arguments container nrec args|
             (nested_constructor_source ind.(inductive_mind) container body cd)).
-          { rewrite count. exact (subject_closed (Σ := (Σ.1,container.(ind_universes))) (wfΣ:=wfΣ) typed). }
-          assert (instance_closed : closedn #|Γ| (nested_constructor_instance u
-            (firstn container.(ind_npars) args) abstracted)).
+          { rewrite open_count. exact (subject_closed (Σ := (Σ.1,container.(ind_universes))) (wfΣ:=wfΣ) typed). }
+          assert (instance_closed : closedn #|Γ ,,, nested_open_context u container nrec args|
+            (nested_constructor_instance u (nested_open_arguments container nrec args) abstracted)).
           { eapply nested_constructor_instance_closed; [exact abstracts|exact source_closed|].
-            apply All_forallb, All_firstn, forallb_All. exact original_closed. }
-          pose proof (nested_positive_container_swap _ _ _ _ _ positive instance_closed Γ' lengths flags) as swapped.
+            rewrite app_context_length, (nested_open_context_length u container nrec args npars).
+            apply nested_open_arguments_closed. exact original_closed. }
+          assert (open_lengths : #|Γ' ,,, nested_open_context u container nrec (map (nested_map_names f) args)| =
+            #|Γ ,,, nested_open_context u container nrec args|).
+          { rewrite !app_context_length, (nested_open_context_length u container nrec args npars)
+, (nested_open_context_length u container nrec (map _ args) npars), lengths. reflexivity. }
+          assert (open_flags : nested_rec_flags Σ (Γ' ,,, nested_open_context u container nrec (map (nested_map_names f) args)) =
+            nested_rec_flags Σ (Γ ,,, nested_open_context u container nrec args)).
+          { rewrite !nested_rec_flags_app, flags. f_equal. unfold nested_open_context.
+            apply nested_rec_flags_subst_context_congr.
+            rewrite firstn_map, !map_rev, map_map. f_equal. apply map_ext; intro term.
+            rewrite nested_map_names_all_occ. apply all_ind_occ_ext; intro name. apply nested_swap_declared. }
+          pose proof (nested_positive_container_swap _ _ _ _ _ positive instance_closed _ open_lengths open_flags) as swapped.
           change (nested_positive_container Σ kn md
-            ((nested_map_inductive f (nested_map_inductive f marker),u)::map map_head heads) Γ'
+            ((nested_map_inductive f (nested_map_inductive f marker),u)::map map_head heads)
+            (Γ' ,,, nested_open_context u container nrec (map (nested_map_names f) args))
             (nested_map_inductive f (nested_map_inductive f marker)) u
-            (nested_map_names f (nested_constructor_instance u (firstn container.(ind_npars) args) abstracted))) in swapped.
+            (nested_map_names f (nested_constructor_instance u (nested_open_arguments container nrec args) abstracted))) in swapped.
           rewrite nested_swap_head_twice in swapped.
-          rewrite firstn_map. eapply nested_positive_container_annotation_transport; [exact swapped| | |reflexivity].
+          rewrite nested_open_arguments_map_names.
+          eapply nested_positive_container_annotation_transport; [exact swapped| | |reflexivity].
           ++ apply nested_map_instance_annotations. exact (eq_trans same_renamed same_final).
           ++ eapply nested_constructor_instance_closed; [exact abstract_final| |].
              ** rewrite length_map. exact source_closed.
-             ** rewrite forallb_map. apply All_forallb. eapply All_impl.
-                --- apply All_firstn, forallb_All. exact original_closed.
-                --- intros term present. now rewrite nested_map_names_closed, lengths.
+             ** rewrite forallb_map, app_context_length, (nested_open_context_length u container nrec (map _ args) npars).
+                eapply forallb_impl; [|exact (nested_open_arguments_closed container nrec args _ original_closed)].
+                intros term _ present. now rewrite nested_map_names_closed, lengths.
  - intros closed Γ' lengths flags. destruct positive as
     [heads Γ marker u args absent
     |heads Γ marker u na sa sb A B argument body
@@ -3246,7 +3276,15 @@ Proof.
        { rw length_firstn smash_context_length -npars. apply Nat.min_l.
          rw -lengths arity (nested_declared_inductive_arity (wfΣ := wfΣ) _ _ _ _ declared).
          rw npars. cbn. lia. }
-       assert (sources : All (fun cd => closedn #|firstn container.(ind_npars) args'|
+       assert (same_prefix : map annotation_skeleton (firstn nrec args) =
+         map annotation_skeleton (firstn nrec args')).
+       { now rw -!firstn_map arguments. }
+       assert (count' : #|nested_open_arguments container nrec args'| = #|smash_context [] container.(ind_params)|).
+       { rw nested_open_arguments_length; [exact bounded| |].
+         - move: count. rw length_firstn smash_context_length -npars. lia.
+         - rw smash_context_length -npars. reflexivity. }
+       clear count. rename count' into count.
+       assert (sources : All (fun cd => closedn #|nested_open_arguments container nrec args'|
           (nested_constructor_source ind.(inductive_mind) container body cd)) body.(ind_ctors)).
        { rw count. destruct ind as [owner idx]. cbn in index. subst idx.
          pose proof (nested_declared_body_sources_typed (wfΣ := wfΣ) _ _ _ declared) as typed_sources.
@@ -3257,11 +3295,14 @@ Proof.
        -- constructor.
        -- destruct (nested_all_uncons sources) as [source_closed rest_closed].
           constructor; [exists abstracted; split; [exact abstracts|]|now apply fields].
-          eapply comparison_positive_container_annotation_transport; [exact positive| | |exact flags].
+          eapply comparison_positive_container_annotation_transport; [exact positive| | |].
           ++ unfold nested_constructor_instance. apply same_annotations_subst; [|reflexivity].
-             now rw !map_rev same_params.
+             now rw !map_rev (nested_open_arguments_annotations container nrec args args' same_prefix).
           ++ eapply nested_comparison_constructor_instance_closed; [exact abstracts|exact source_closed|].
-             apply All_forallb. apply All_firstn. now apply forallb_All.
+             rw length_app (nested_open_context_length u container nrec args' npars).
+             apply nested_open_arguments_closed. exact closed.
+          ++ rw !nested_rec_flags_app flags.
+             now rw (nested_open_flags_annotations Σ u container nrec args' args (eq_sym same_prefix)).
  - intros Γ' t' same closed flags. destruct positive as
     [heads Γ marker u args absent
     |heads Γ marker u na sA sB A B argument body
@@ -3600,26 +3641,43 @@ Proof.
             (nested_constructor_source ind.(inductive_mind) container body cd) final) in abstract_final.
           rewrite comparison_swap_head_twice in abstract_final.
           constructor; [exists final; split; [exact abstract_final|]|now apply fields].
-          assert (source_closed : closedn #|firstn container.(ind_npars) args|
+          assert (open_count : #|nested_open_arguments container nrec args| = #|smash_context [] container.(ind_params)|).
+          { rewrite nested_open_arguments_length; [|exact bounded|].
+            - rewrite smash_context_length, <- npars. reflexivity.
+            - revert count. rewrite length_firstn, smash_context_length, <- npars. lia. }
+          assert (source_closed : closedn #|nested_open_arguments container nrec args|
             (nested_constructor_source ind.(inductive_mind) container body cd)).
-          { rewrite count. exact (subject_closed (Σ := (Σ.1,container.(ind_universes))) (wfΣ:=wfΣ) typed). }
-          assert (instance_closed : closedn #|Γ| (nested_constructor_instance u
-            (firstn container.(ind_npars) args) abstracted)).
+          { rewrite open_count. exact (subject_closed (Σ := (Σ.1,container.(ind_universes))) (wfΣ:=wfΣ) typed). }
+          assert (instance_closed : closedn #|Γ ,,, nested_open_context u container nrec args|
+            (nested_constructor_instance u (nested_open_arguments container nrec args) abstracted)).
           { eapply nested_comparison_constructor_instance_closed; [exact abstracts|exact source_closed|].
-            apply All_forallb, All_firstn, forallb_All. exact original_closed. }
-          pose proof (comparison_positive_container_swap _ _ _ _ _ positive instance_closed Γ' lengths flags) as swapped.
+            rewrite app_context_length, (nested_open_context_length u container nrec args npars).
+            apply nested_open_arguments_closed. exact original_closed. }
+          assert (open_lengths : #|Γ' ,,, nested_open_context u container nrec (map (nested_map_names f) args)| =
+            #|Γ ,,, nested_open_context u container nrec args|).
+          { rewrite !app_context_length, (nested_open_context_length u container nrec args npars)
+, (nested_open_context_length u container nrec (map _ args) npars), lengths. reflexivity. }
+          assert (open_flags : nested_rec_flags Σ (Γ' ,,, nested_open_context u container nrec (map (nested_map_names f) args)) =
+            nested_rec_flags Σ (Γ ,,, nested_open_context u container nrec args)).
+          { rewrite !nested_rec_flags_app, flags. f_equal. unfold nested_open_context.
+            apply nested_rec_flags_subst_context_congr.
+            rewrite firstn_map, !map_rev, map_map. f_equal. apply map_ext; intro term.
+            rewrite nested_map_names_all_occ. apply all_ind_occ_ext; intro name. apply comparison_swap_declared. }
+          pose proof (comparison_positive_container_swap _ _ _ _ _ positive instance_closed _ open_lengths open_flags) as swapped.
           change (comparison_positive_container cmp Σ kn md
-            ((nested_map_inductive f (nested_map_inductive f marker),u)::map map_head heads) Γ'
+            ((nested_map_inductive f (nested_map_inductive f marker),u)::map map_head heads)
+            (Γ' ,,, nested_open_context u container nrec (map (nested_map_names f) args))
             (nested_map_inductive f (nested_map_inductive f marker)) u
-            (nested_map_names f (nested_constructor_instance u (firstn container.(ind_npars) args) abstracted))) in swapped.
+            (nested_map_names f (nested_constructor_instance u (nested_open_arguments container nrec args) abstracted))) in swapped.
           rewrite comparison_swap_head_twice in swapped.
-          rewrite firstn_map. eapply comparison_positive_container_annotation_transport; [exact swapped| | |reflexivity].
+          rewrite nested_open_arguments_map_names.
+          eapply comparison_positive_container_annotation_transport; [exact swapped| | |reflexivity].
           ++ apply nested_map_instance_annotations. exact same_final.
           ++ eapply nested_comparison_constructor_instance_closed; [exact abstract_final| |].
              ** rewrite length_map. exact source_closed.
-             ** rewrite forallb_map. apply All_forallb. eapply All_impl.
-                --- apply All_firstn, forallb_All. exact original_closed.
-                --- intros term present. now rewrite nested_map_names_closed, lengths.
+             ** rewrite forallb_map, app_context_length, (nested_open_context_length u container nrec (map _ args) npars).
+                eapply forallb_impl; [|exact (nested_open_arguments_closed container nrec args _ original_closed)].
+                intros term _ present. now rewrite nested_map_names_closed, lengths.
  - intros closed Γ' lengths flags. destruct positive as
     [heads Γ marker u args absent
     |heads Γ marker u na sa sb A B argument body
