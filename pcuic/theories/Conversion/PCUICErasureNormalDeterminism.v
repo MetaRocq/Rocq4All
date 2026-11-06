@@ -248,8 +248,40 @@ Qed.
 
 (** The two contexts: the second is a move of the first and both erase to
     the same context. *)
+Lemma erase_context_app Γ Δ : erase_context (Γ ,,, Δ) = erase_context Γ ,,, erase_context Δ.
+Proof. unfold erase_context, erase_context_with, map_context_su, app_context. now rw map_app. Qed.
+
+(** Erased steps read only the bodies of the context: the types of
+    assumptions may differ, as for the domains of two eta expanded
+    functions at chain related products. *)
+Definition erase_bodies (Γ : context) : list (option term) :=
+  map decl_body (erase_context Γ).
+
+Lemma erase_bodies_nth Γ i :
+  nth_error (erase_bodies Γ) i =
+  option_map (option_map ea) (option_map decl_body (nth_error Γ i)).
+Proof. unfold erase_bodies. rw nth_error_map erase_context_body. reflexivity. Qed.
+
+Lemma erase_bodies_of_context {Γ Γ'} : erase_context Γ = erase_context Γ' ->
+  erase_bodies Γ = erase_bodies Γ'.
+Proof. unfold erase_bodies. intros ->. reflexivity. Qed.
+
+Lemma erased_step_bodies {Δ Δ' e y} : map decl_body Δ = map decl_body Δ' ->
+  erased_step Σ Δ e y -> erased_step Σ Δ' e y.
+Proof.
+  intros eb hs. induction hs; try (econstructor; eauto; fail).
+  constructor. pose proof (nth_error_map decl_body i Δ) as h1.
+  pose proof (nth_error_map decl_body i Δ') as h2. congruence.
+Qed.
+
+Lemma erase_bodies_app Γ Δ : erase_bodies (Γ ,,, Δ) = erase_bodies Γ ,,, erase_bodies Δ.
+Proof. unfold erase_bodies, app_context. rw erase_context_app map_app. reflexivity. Qed.
+
+Lemma erase_bodies_cons d Γ : erase_bodies (d :: Γ) = option_map ea d.(decl_body) :: erase_bodies Γ.
+Proof. destruct d as [na [b|] ty s]; reflexivity. Qed.
+
 Definition erasure_move (Γ Γ' : context) : Type :=
-  normal_ctx_move Σ Γ' Γ × (erase_context Γ = erase_context Γ').
+  normal_ctx_move Σ Γ' Γ × (erase_bodies Γ = erase_bodies Γ').
 
 (** What a derivation in [Γ] says about any derivation of the same judgment
     in a moved context whose subject has the same erasure.
@@ -590,8 +622,8 @@ Proof.
   destruct u; cbn in eu, nu; try discriminate; try contradiction. noconf eu.
   depelim hs; try head_absurd.
   match goal with e : option_map decl_body (nth_error Γ' _) = _ |- _ =>
-    pose proof (erase_context_body Γ i) as e1; pose proof (erase_context_body Γ' i) as e2;
-    rw ec in e1; rw e1 hb e in e2; discriminate e2 end.
+    pose proof (erase_bodies_nth Γ i) as e1; pose proof (erase_bodies_nth Γ' i) as e2;
+    rw ec hb in e1; rw e1 e in e2; discriminate e2 end.
 Qed.
 
 Lemma whne_const_stuck {Γ' c u decl} :
@@ -1166,17 +1198,19 @@ Proof.
   intros [w [t c]]. split; [|split]; intros *; rw -!app_context_assoc; auto.
 Qed.
 
-Lemma erase_context_app Γ Δ : erase_context (Γ ,,, Δ) = erase_context Γ ,,, erase_context Δ.
-Proof. unfold erase_context, erase_context_with, map_context_su, app_context. now rw map_app. Qed.
 
-Lemma normal_ctx_shape_of_erase {Δ Γ} : erase_context Δ = erase_context Γ -> normal_ctx_shape Δ Γ.
+
+Lemma normal_ctx_shape_of_bodies {Δ Γ} : erase_bodies Δ = erase_bodies Γ -> normal_ctx_shape Δ Γ.
 Proof.
   induction Δ as [|[na b ty s] Δ IH] in Γ |- *; destruct Γ as [|[na' b' ty' s'] Γ];
     cbn; intro e; try discriminate; constructor.
-  - unfold map_decl_su in e; cbn in e. injection e as _ eb _ _.
+  - injection e as eb _. cbn in eb.
     destruct b, b'; cbn in *; try discriminate; split; congruence.
-  - injection e as _ _ _ e. exact (IH _ e).
+  - injection e as _ e. exact (IH _ e).
 Qed.
+
+Lemma normal_ctx_shape_of_erase {Δ Γ} : erase_context Δ = erase_context Γ -> normal_ctx_shape Δ Γ.
+Proof. intro e. exact (normal_ctx_shape_of_bodies (erase_bodies_of_context e)). Qed.
 
 Lemma irrel_case_move {Γ Γ' ci p p' c c' brs brs' T T'}
     (d : irrelevant_case_data Σ Γ ci p c brs) (d' : irrelevant_case_data Σ Γ' ci p' c' brs') {np np'} :
@@ -1279,10 +1313,12 @@ Proof.
     + refine (normal_ctx_transport_trans _ (normal_ctx_transport_app _ em.1.2.1)).
       exact (normal_ctx_transport_conv_ctx wfΣ cc hw).
     + rewrite /inst_case_branch_context -eu in hw'. exact hw'.
-    + apply normal_ctx_shape_of_erase. unfold erase_branch in ebr. injection ebr as ebc _.
-      rw !erase_context_app em.2 !erase_inst_case_context eu epars ebc. reflexivity.
+    + apply normal_ctx_shape_of_bodies. unfold erase_branch in ebr. injection ebr as ebc _.
+      rw !erase_bodies_app em.2. f_equal. apply erase_bodies_of_context.
+      rw !erase_inst_case_context eu epars ebc. reflexivity.
   - unfold erase_branch in ebr. injection ebr as ebc _.
-    rw !erase_context_app em.2 !erase_inst_case_context eu epars ebc. reflexivity.
+    rw !erase_bodies_app em.2. f_equal. apply erase_bodies_of_context.
+    rw !erase_inst_case_context eu epars ebc. reflexivity.
   - exact (erase_ic_left_congr ci md id p p' br br' cd _ _ c c' ep ebr eidx ec).
   - exact (erase_ic_right_congr ci md id p p' br br' cd ep ebr).
   - reflexivity.
@@ -1424,7 +1460,8 @@ Proof.
   pose proof (context_type_strict emΔ eA tA tA' dA ihA d'2) as eqA.
   split.
   - cbn [normal_form_eqb]. rw en normal_sort_eqb_refl eqb_refl eqA eqΔ. reflexivity.
-  - split; [|rw !erase_context_app em.2 !erase_context_cons e; reflexivity].
+  - split; [|rw !erase_bodies_app em.2; f_equal; apply erase_bodies_of_context;
+      rw !erase_context_cons e; reflexivity].
     refine (normal_ctx_move_vass_chain wfΣ emΔ.1 hw' hw _).
     refine (chain_cons (existT _ s _) (chain_nil _ _ _)).
     exact (context_type_conv emΔ.1 (All_local_env_tip hw).1 tA tA' dA d'2 eqA).
@@ -1462,7 +1499,8 @@ Proof.
   pose proof (ihb _ _ _ _ _ _ emΔ eb tA tA' tb tb' ch (inl d'3)) as eqb0.
   split.
   - cbn [normal_form_eqb]. rw en normal_sort_eqb_refl eqb_refl eqA eqb0 eqΔ. reflexivity.
-  - split; [|rw !erase_context_app em.2 !erase_context_cons e; reflexivity].
+  - split; [|rw !erase_bodies_app em.2; f_equal; apply erase_bodies_of_context;
+      rw !erase_context_cons e; reflexivity].
     refine (normal_ctx_move_vdef wfΣ emΔ.1 hw' hw _ _ cA _).
     + rw en. reflexivity.
     + exact (context_body_conv emΔ.1 wΔ tA tA' tb tb' db d'3 eqb0).
@@ -1700,7 +1738,7 @@ Proof.
 Qed.
 
 Lemma kept_red_agreement {Γ Γ' t t1} (kr : kept_red Γ Γ' t t1) :
-  forall T u u1 U, erase_context Γ = erase_context Γ' ->
+  forall T u u1 U, erase_bodies Γ = erase_bodies Γ' ->
   Σ ;;; Γ |- t : T -> Σ ;;; Γ' |- u : U -> is_relevant typing Σ Γ' U ->
   whred Σ Γ' u u1 -> whnf Σ Γ' u1 -> ea t = ea u ->
   (forall y, erased_step Σ (erase_context Γ') (ea t1) y -> stuck_at Γ' (ea t1)) ->
@@ -1715,7 +1753,7 @@ Proof.
     + match goal with hu : Σ ;;; Γ' |- ?x : _ |- _ =>
       destruct (erase_step Σ (nj_step Γ t t') hs) as [e1|st];
       [ exact (IH _ _ _ _ ec ht' hu hr (dn_red_refl Σ Γ' x) hw (eq_trans (eq_sym e1) et) hst)
-      | rw ec et in st;
+      | rw et in st; apply (erased_step_bodies ec) in st;
         pose proof (whnf_step_keeps hk ht hw hu hr st et) as e1;
         exact (IH _ _ _ _ ec ht' hu hr (dn_red_refl Σ Γ' x) hw (eq_trans e1 et) hst) ] end.
     + match goal with h1 : normal_derivation _ (nj_step Γ' ?x ?y),
@@ -1727,7 +1765,7 @@ Proof.
       | destruct (erase_step Σ (nj_step Γ t t') hs) as [e1|st1];
         [ exact (IH _ _ _ _ ec ht' hu hr (dn_red_step Σ Γ' x y z h1 h2) hw
              (eq_trans (eq_sym e1) et) hst)
-        | rw ec et in st1; pose proof (erased_step_unique wfΣ _ _ _ _ st1 st2) as e12;
+        | rw et in st1; apply (erased_step_bodies ec) in st1; pose proof (erased_step_unique wfΣ _ _ _ _ st1 st2) as e12;
           exact (IH _ _ _ _ ec ht' hw' hr h2 hw e12 hst) ] ] end.
 Qed.
 
@@ -2623,8 +2661,7 @@ Proof.
   pose proof (mvx := normal_ctx_move_vass_chain wfΣ em.1 (typing_wf_local tB0)
     (typing_wf_local tB) chA).
   assert (emx : erasure_move (Γ ,, vass na sA A) (Γ' ,, vass na sA0 A0)).
-  { split; [exact mvx|]. rw !erase_context_cons em.2. unfold map_decl_su; cbn.
-    rw eA. reflexivity. }
+  { split; [exact mvx|]. rw !erase_bodies_cons em.2. reflexivity. }
   pose proof (ihB _ B0 nB0 sB0 sB sB0 emx eB tB tB0 (inl d''2)) as elB.
   pose proof (computational_type_el_chain mvx tB tB0 dB d''2 elB) as chB.
   pose proof (mvxs := normal_ctx_move_sym (typing_wf_local tB) mvx).
@@ -2932,8 +2969,7 @@ Proof.
   pose proof (mvx := normal_ctx_move_vass_chain wfΣ em.1 (typing_wf_local tB0)
     (typing_wf_local tB') chA).
   assert (emx : erasure_move (Γ ,, vass na sA A) (Γ' ,, vass na sA0 A0)).
-  { split; [exact mvx|]. rw !erase_context_cons em.2. unfold map_decl_su; cbn.
-    rw eA. reflexivity. }
+  { split; [exact mvx|]. rw !erase_bodies_cons em.2. reflexivity. }
   pose proof (ihB _ B0 nB0 sB0 sB sB0 emx eB tB' tB0 (inl d''3)) as elB.
   pose proof (computational_type_el_chain mvx tB' tB0 dB d''3 elB) as chB.
   pose proof (mvxs := normal_ctx_move_sym (typing_wf_local tB') mvx).
