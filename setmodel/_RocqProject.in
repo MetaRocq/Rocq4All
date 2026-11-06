@@ -275,3 +275,8 @@ theories/ModelNestedMutualRealization.v
 theories/ModelNestedMutualBoxTests.v
 theories/ModelNestedCompletedMutual.v
 theories/ModelNestedMutualGuardRepairTests.v
+theories/NestedFiniteTarget.v
+theories/NestedFiniteTargetReading.v
+theories/ModelNestedFiniteTarget.v
+theories/NestedFiniteTargetTests.v
+theories/ModelNestedFiniteTargetTests.v
