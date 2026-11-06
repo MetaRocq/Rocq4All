@@ -374,5 +374,24 @@ Proof.
     first [assumption | symmetry; assumption | congruence].
 Qed.
 
+(** A case analysis on an empty irrelevant inductive never steps. *)
+Lemma whne_case_empty_stuck {Γ' ci p c brs mdecl idecl} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_relevance) = Irrelevant ->
+  idecl.(ind_ctors) = [] ->
+  stuck_at Γ' (ea (tCase ci p c brs)).
+Proof.
+  intros d hirr hc. refine (stuck_peel _). intros v U v' ev h nv hs.
+  destruct v; cbn in ev, nv; try discriminate; try contradiction.
+  noconf ev.
+  exfalso. depelim hs; try head_absurd.
+  all: try (pose proof (ic_declared d0) as dd'; pose proof (ic_relevance d0);
+    pose proof (ic_one_constructor d0)).
+  all: match goal with dd : declared_inductive _ _ ?m _ |- _ =>
+    assert_fails (constr_eq m mdecl); pose proof dd as dg' end.
+  all: pose proof d as dg.
+  all: unshelve eapply declared_inductive_to_gen in dg, dg'; tea.
+  all: destruct (declared_inductive_inj dg dg') as [em ei]; rewrite <- ?em, <- ?ei in *; congruence.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
