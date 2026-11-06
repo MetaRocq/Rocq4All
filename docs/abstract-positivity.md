@@ -213,6 +213,34 @@ condition (the native witnesses prove it with `capture_compute`, which probes
 binder types with an opaque predicate so that no symbolic marker is ever
 evaluated against the environment).
 
+## Nonuniform container parameters stay abstract (2026-11-06)
+
+When `npa_nested`/`cpa_nested` open a container `tInd ind u args`, the
+abstraction (`anc_recursive`/`canc_recursive`) replaces the container's
+recursive calls by the marker after matching only the first `nrec` parameters.
+The opened constructors are therefore instantiated with those `nrec` actual
+arguments only; the remaining `ind_npars - nrec` (nonuniform) parameters stay
+abstract. They form the context `nested_open_context u container nrec args`
+(the smashed parameter suffix, with `u` and the uniform prefix substituted),
+which is appended to `Γ`, and the opened constructor is instantiated with
+`nested_open_arguments container nrec args` (the lifted prefix followed by
+the bound variables of that suffix). The suffix arguments must still be
+block-free. Substituting all actual arguments, as before, is unsound: it
+accepted `bad := wrap : shifting bad (fun X => X) -> bad` for
+`shifting A F := stop | step : F A -> shifting A (fun X => X -> bool) -> ...`,
+whose recursive call changes `F`; the marker stands for every value of `F`,
+but `F A` was checked at `F := id` only (Rocq rejects it; the round trip is
+contradictory, `TemplateNestedNonuniformCounterexample.v`). This follows the
+kernel (instantiate `ind_nparams_rec`, the remaining arguments are ind-free)
+and `arg_is_nested` of Lamiaux et al. Abstract nonuniform binders get the
+same recursiveness flags as constructor binders (from their types), so they
+are ordinary local variables for the capture condition. The executable
+checker does the same (`nested_template_open_context`,
+`nested_template_open_flags`, `nested_template_open_arguments`): the opened
+request has depth `npars - nrec + depth` and flags extended by those of the
+suffix. PCUIC typing stays accepted (its `All2i` nesting has one abstract
+parameter).
+
 ## Termination: checker-enforced opening bound (2026-11-01)
 
 `nested_typed_inspection_opening_measure` reduces accessibility to two facts:

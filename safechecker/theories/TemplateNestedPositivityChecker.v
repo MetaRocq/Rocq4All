@@ -1204,26 +1204,50 @@ Definition nested_constructor_search:=inductive->inductive->Ast.Env.mutual_induc
  nat->list Ast.term->Ast.term->
  (Ast.term->orec nested_template_request nested_template_response bool)->
  orec nested_template_request nested_template_response bool.
-Fixpoint nested_exhaustive_constructors_with (search:nested_constructor_search) heads bound rec depth ind marker u md nrec actual sources :
+(** Opening keeps the nonuniform parameters abstract: only the first [nrec]
+    actual parameters are substituted, the remaining ones become variables of
+    an opened context pushed on top of the request context (see
+    [nested_open_context] in the specification). *)
+Fixpoint nested_template_smash (acc ctx : Ast.Env.context) : Ast.Env.context :=
+  match ctx with
+  | [] => acc
+  | d :: ctx => match d.(TemplateBasicAst.decl_body) with
+    | Some b => nested_template_smash (template_subst_context [b] 0 acc) ctx
+    | None => nested_template_smash (acc ++ [d]) ctx
+    end
+  end.
+Definition nested_template_open_context u (md:Ast.Env.mutual_inductive_body) nrec actual : Ast.Env.context :=
+  template_subst_context (List.rev (firstn nrec actual)) 0
+    (TemplateBasicAst.map_context (subst_instance u)
+      (firstn (md.(Ast.Env.ind_npars) - nrec) (nested_template_smash [] md.(Ast.Env.ind_params)))).
+Definition nested_template_open_flags declarations u md nrec actual : list bool :=
+  map (fun d => nested_template_recursive declarations d.(TemplateBasicAst.decl_type))
+    (nested_template_open_context u md nrec actual).
+Definition nested_template_open_arguments (md:Ast.Env.mutual_inductive_body) nrec actual : list Ast.term :=
+  map (Ast.lift0 (md.(Ast.Env.ind_npars) - nrec)) (firstn nrec actual) ++
+  map Ast.tRel (List.rev (seq 0 (md.(Ast.Env.ind_npars) - nrec))).
+Fixpoint nested_exhaustive_constructors_with declarations (search:nested_constructor_search) heads bound rec depth ind marker u md nrec actual sources :
  orec nested_template_request nested_template_response bool :=
  match sources with
  | []=>o_ret true
  | source::sources=>
    let formal:=firstn nrec(map Ast.tRel(List.rev(seq 0 md.(Ast.Env.ind_npars)))) in
    orec_bind(search ind marker md nrec formal source
-     (fun abstracted=>nested_template_call(nt_constructor((marker,u)::heads) bound rec depth marker u true
-       (Ast.subst0(List.rev actual)(subst_instance u abstracted)))o_ret))
-     (fun accepted=>if accepted then nested_exhaustive_constructors_with search
+     (fun abstracted=>nested_template_call(nt_constructor((marker,u)::heads) bound
+       (nested_template_open_flags declarations u md nrec actual ++ rec)
+       (md.(Ast.Env.ind_npars) - nrec + depth) marker u true
+       (Ast.subst0(List.rev (nested_template_open_arguments md nrec actual))(subst_instance u abstracted)))o_ret))
+     (fun accepted=>if accepted then nested_exhaustive_constructors_with declarations search
         heads bound rec depth ind marker u md nrec actual sources else o_ret false)
  end.
-Fixpoint nested_exhaustive_prefixes_with search heads bound rec depth ind marker u md actual sources candidates :
+Fixpoint nested_exhaustive_prefixes_with declarations search heads bound rec depth ind marker u md actual sources candidates :
  orec nested_template_request nested_template_response bool :=
  match candidates with
  | [] => o_ret false
  | nrec :: candidates =>
-   orec_bind (nested_exhaustive_constructors_with search heads bound rec depth ind marker u md nrec actual sources)
+   orec_bind (nested_exhaustive_constructors_with declarations search heads bound rec depth ind marker u md nrec actual sources)
     (fun accepted => if accepted then o_ret true else
-      nested_exhaustive_prefixes_with search heads bound rec depth ind marker u md actual sources candidates)
+      nested_exhaustive_prefixes_with declarations search heads bound rec depth ind marker u md actual sources candidates)
  end.
 
 Definition nested_exhaustive_open_with declarations kn search heads bound rec depth ind u args :
@@ -1244,7 +1268,7 @@ Definition nested_exhaustive_open_with declarations kn search heads bound rec de
      if nested_template_capture_free rec 0 (Ast.mkApps (Ast.tInd ind u) args) then
      let sources := map (nested_template_source ind md) body.(Ast.Env.ind_ctors) in
      nested_template_call (nt_fresh (kn.1, (kn.2 ++ "_nested")%bs) heads args sources) (fun name =>
-       nested_exhaustive_prefixes_with search heads (Some (nested_boundary declarations ind u args)) rec depth ind (mkInd name 0) u md actual sources
+       nested_exhaustive_prefixes_with declarations search heads (Some (nested_boundary declarations ind u args)) rec depth ind (mkInd name 0) u md actual sources
          (seq nrec (S (nested_template_uniform_bound md) - nrec)))
      else o_ret false
      else o_ret false
@@ -1422,6 +1446,79 @@ Lemma nested_rec_flags_translated_extend (Σ : global_env_ext) raw
  (tr : trans_global_decls Σ.1.(declarations) = Some raw) Γ na s A :
  nested_template_recursive raw (trans A) :: nested_rec_flags Σ Γ = nested_rec_flags Σ (vass na s A :: Γ).
 Proof. cbn. f_equal. exact (nested_template_recursive_spec Σ raw na s A tr). Qed.
+
+(** Translation of the opened (nonuniform) parameter context. *)
+Lemma nested_template_smash_trans acc ctx :
+  nested_template_smash (trans_local acc) (trans_local ctx) = trans_local (smash_context acc ctx).
+Proof.
+  induction ctx as [|[na [b|] A s] ctx ih] in acc |- *; cbn [trans_local map nested_template_smash smash_context].
+  - reflexivity.
+  - change (nested_template_smash (template_subst_context [trans b] 0 (trans_local acc))
+      (trans_local ctx) = trans_local (smash_context (subst_context [b] 0 acc) ctx)).
+    rewrite -(TemplateConversionFoundations.TemplateConversionContexts.trans_subst_context [b] 0 acc). exact (ih _).
+  - change (nested_template_smash (trans_local acc ++ [trans_decl (vass na s A)])
+      (trans_local ctx) = trans_local (smash_context (acc ++ [vass na s A]) ctx)).
+    specialize (ih (acc ++ [vass na s A])). unfold trans_local in *.
+    rewrite map_app in ih. exact ih.
+Qed.
+
+Lemma nested_template_open_context_trans (raw:Ast.Env.mutual_inductive_body) md u nrec args
+  (params:raw.(Ast.Env.ind_params) = trans_local md.(ind_params))
+  (npars:raw.(Ast.Env.ind_npars) = md.(ind_npars)) :
+  nested_template_open_context u raw nrec (map trans args) =
+  trans_local (nested_open_context u md nrec args).
+Proof.
+  unfold nested_template_open_context, nested_open_context.
+  rewrite TemplateConversionFoundations.TemplateConversionContexts.trans_subst_context TemplateConversionFoundations.TemplateConversionContexts.trans_local_subst_instance params npars.
+  have smash := nested_template_smash_trans [] md.(ind_params). cbn in smash. rewrite smash.
+  rewrite firstn_map map_rev. f_equal.
+  unfold trans_local. now rewrite firstn_map.
+Qed.
+
+Lemma nested_template_recursive_decl_agree declarations Σ (agree : nested_declared_agree declarations Σ) d :
+  nested_template_recursive declarations (trans d.(decl_type)) = nested_recursive_decl Σ d.
+Proof.
+  unfold nested_template_recursive, nested_template_recursive_in, nested_recursive_decl.
+  rewrite all_ind_occ_trans. f_equal. apply all_ind_occ_ext. intro name. rewrite nested_declared_set_mem. exact (agree name).
+Qed.
+
+Lemma nested_template_open_flags_agree declarations Σ (agree : nested_declared_agree declarations Σ)
+  (raw:Ast.Env.mutual_inductive_body) md u nrec args
+  (params:raw.(Ast.Env.ind_params) = trans_local md.(ind_params))
+  (npars:raw.(Ast.Env.ind_npars) = md.(ind_npars)) :
+  nested_template_open_flags declarations u raw nrec (map trans args) =
+  nested_rec_flags Σ (nested_open_context u md nrec args).
+Proof.
+  unfold nested_template_open_flags, nested_rec_flags.
+  rewrite (nested_template_open_context_trans raw md u nrec args params npars).
+  unfold trans_local. rewrite map_map. apply map_ext. intro d.
+  exact (nested_template_recursive_decl_agree declarations Σ agree d).
+Qed.
+
+Lemma nested_template_open_arguments_trans (raw:Ast.Env.mutual_inductive_body) md nrec args
+  (npars:raw.(Ast.Env.ind_npars) = md.(ind_npars)) :
+  nested_template_open_arguments raw nrec (map trans args) =
+  map trans (nested_open_arguments md nrec args).
+Proof.
+  unfold nested_template_open_arguments, nested_open_arguments. rewrite npars map_app. f_equal.
+  - rewrite firstn_map !map_map. apply map_ext => t. symmetry.
+    apply TemplateConversionFoundations.TemplateConversionTranslation.trans_lift.
+  - rewrite map_map. reflexivity.
+Qed.
+
+Lemma nested_template_open_arguments_firstn md nrec n (actual:list Ast.term) :
+  nrec <= n -> nested_template_open_arguments md nrec (firstn n actual) = nested_template_open_arguments md nrec actual.
+Proof.
+  intro bounded. unfold nested_template_open_arguments. rewrite firstn_firstn.
+  now replace (Nat.min nrec n) with nrec by lia.
+Qed.
+
+Lemma nested_template_open_flags_firstn declarations u md nrec n (actual:list Ast.term) :
+  nrec <= n -> nested_template_open_flags declarations u md nrec (firstn n actual) = nested_template_open_flags declarations u md nrec actual.
+Proof.
+  intro bounded. unfold nested_template_open_flags, nested_template_open_context. rewrite firstn_firstn.
+  now replace (Nat.min nrec n) with nrec by lia.
+Qed.
 
 (** * TemplateNestedPositivityCaseReadback *)
 

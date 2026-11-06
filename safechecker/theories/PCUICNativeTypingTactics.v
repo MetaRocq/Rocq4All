@@ -253,6 +253,27 @@ Ltac witness_normalize :=
  | |- nested_positive_container ?env ?owner ?md ?heads ?ctx ?marker ?u ?t =>
     let t0 := eval vm_compute in t in change (nested_positive_container env owner md heads ctx marker u t0)
  end.
+(** A nested opening extends the context by the container's nonuniform
+    parameters ([nested_open_context]); evaluate that extension once so the
+    later binder and capture computations see a literal context. *)
+Ltac witness_open_context :=
+ lazymatch goal with
+ | |- nested_positive_argument ?env ?owner ?md ?heads ?ctx ?t =>
+    lazymatch ctx with context [nested_open_context] =>
+      let c0 := eval vm_compute in ctx in change (nested_positive_argument env owner md heads c0 t)
+    | _ => idtac end
+ | |- nested_positive_container ?env ?owner ?md ?heads ?ctx ?marker ?u ?t =>
+    lazymatch ctx with context [nested_open_context] =>
+      let c0 := eval vm_compute in ctx in change (nested_positive_container env owner md heads c0 marker u t)
+    | _ => idtac end
+ end.
+Ltac witness_normalize ::= witness_open_context;
+ lazymatch goal with
+ | |- nested_positive_argument ?env ?owner ?md ?heads ?ctx ?t =>
+    let t0 := eval vm_compute in t in change (nested_positive_argument env owner md heads ctx t0)
+ | |- nested_positive_container ?env ?owner ?md ?heads ?ctx ?marker ?u ?t =>
+    let t0 := eval vm_compute in t in change (nested_positive_container env owner md heads ctx marker u t0)
+ end.
 Ltac witness_positive ::= witness_normalize; first [solve [apply npa_closed; no_block_compute]
  | apply npc_product; [witness_positive|witness_positive]
  | eapply npc_conclusion_instance; [apply ReflectEq.eqb_eq; vm_compute; reflexivity | all_blocks]
@@ -315,6 +336,15 @@ Definition native_conversion_prefix := Eval vm_compute in
  recursive_prefix native_owner.(inductive_mind)
    (firstn native_conversion_block.(NEP.ind_npars) native_conversion_arguments).
 
+(** Opening the container keeps its nonuniform parameters abstract: the
+    constructor fields live in the conversion context extended by those
+    parameters, and only the recursive prefix is instantiated. *)
+Definition native_conversion_open_context := Eval vm_compute in
+ native_conversion_context ,,, nested_open_context native_conversion_instance
+   native_conversion_block native_conversion_prefix native_conversion_arguments.
+Definition native_conversion_open_arguments := Eval vm_compute in
+ nested_open_arguments native_conversion_block native_conversion_prefix native_conversion_arguments.
+
 (** The complete obligation for one constructor of the nested conversion
     container. Only marker/owner distinction is needed by its proof; the
     surrounding nesting rule still checks all marker freshness conditions. *)
@@ -328,10 +358,10 @@ Definition native_conversion_constructor_certificate marker cd :=
    (nested_constructor_source native_conversion_head.(inductive_mind)
      native_conversion_block native_conversion_body cd) abstracted *
  nested_positive_container typing_sigma native_owner.(inductive_mind) typing_block
-   [(marker, native_conversion_instance)] native_conversion_context marker
+   [(marker, native_conversion_instance)] native_conversion_open_context marker
    native_conversion_instance
    (nested_constructor_instance native_conversion_instance
-     (firstn native_conversion_block.(NEP.ind_npars) native_conversion_arguments) abstracted).
+     native_conversion_open_arguments abstracted).
 
 Definition native_conversion_constructor n :=
  List.nth n native_conversion_body.(NEP.ind_ctors)
