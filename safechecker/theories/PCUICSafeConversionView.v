@@ -252,6 +252,17 @@ Fixpoint recursive_frames_agree (ds ds' : mfixpoint) : bool :=
       normal_sort_eqb Σ d.(dsort) d'.(dsort) && recursive_frames_agree ds ds'
   | _, _ => false
   end.
+Fixpoint recursive_frames_relevant (ds ds' : mfixpoint) : bool :=
+  match ds, ds' with
+  | [], [] => true
+  | d :: ds, d' :: ds' =>
+      eqb d.(rarg) d'.(rarg) &&
+      eqb d.(dname).(binder_relevance) d'.(dname).(binder_relevance) &&
+      eqb (relevance_of_sort d.(dsort)) (relevance_of_sort d'.(dsort)) &&
+      recursive_frames_relevant ds ds'
+  | _, _ => false
+  end.
+
 Lemma recursive_frames_head {d d' ds ds'} :
   recursive_frames_agree (d :: ds) (d' :: ds') = true ->
   ∥ definition_metadata (Σ := Σ) d d' ∥.
@@ -5366,6 +5377,92 @@ Proof.
     apply sq. split.
     + exact (All2_cons (ws, (l, (l', (hU _ ws l l', (annot, rarg))))) r).
     + exact (All2_cons body rb).
+Qed.
+
+(** Context moves along the fix contexts of two blocks whose types are
+    chain related, mirroring [normal_ctx_bridge_fix_context_gen_chain]. *)
+Lemma ctx_moves_fix_context_gen_chain (w : wf Σ) Γ Δ :
+  forall mfix mfix' Θ Θ',
+  EC.ctx_moves (Σ := Σ) (Γ ,,, Θ) (Δ ,,, Θ') ->
+  wf_local Σ (Γ ,,, Θ ,,, PCUICLiftSubst.fix_context_gen #|Θ| mfix) ->
+  wf_local Σ (Δ ,,, Θ' ,,, PCUICLiftSubst.fix_context_gen #|Θ| mfix') ->
+  All2 (fun d d' => Chain Σ Γ d.(dtype) d'.(dtype)) mfix mfix' ->
+  EC.ctx_moves (Σ := Σ) (Γ ,,, Θ ,,, PCUICLiftSubst.fix_context_gen #|Θ| mfix)
+    (Δ ,,, Θ' ,,, PCUICLiftSubst.fix_context_gen #|Θ| mfix').
+Proof.
+  induction mfix as [|d ds ih];
+    intros mfix' Θ Θ' hm hwL hwR hall.
+  - depelim hall. exact hm.
+  - depelim hall.
+    rewrite app_context_fix_context_gen_cons in hwL.
+    rewrite app_context_fix_context_gen_cons in hwR.
+    pose proof (hwdL := wf_local_app_l _ _ _ hwL).
+    pose proof (hwdR := wf_local_app_l _ _ _ hwR).
+    pose proof (hwΓΘ := (All_local_env_tip hwdL).1).
+    pose proof (cty' := chain_weakening_0 w (Γ' := Θ) hwΓΘ c).
+    pose proof (hmStep := EC.ctx_moves_vass_chain w hm hwdL hwdR cty').
+    rewrite !app_context_fix_context_gen_cons.
+    exact (ih l' (Θ ,, vass d.(dname) d.(dsort) (lift0 #|Θ| d.(dtype)))
+      (Θ' ,, vass y.(dname) y.(dsort) (lift0 #|Θ| y.(dtype)))
+      hmStep hwL hwR hall).
+Qed.
+
+Lemma ctx_moves_fix_context_chain (w : wf Σ) Γ mfix mfix' :
+  wf_local Σ (Γ ,,, fix_context mfix) ->
+  wf_local Σ (Γ ,,, fix_context mfix') ->
+  All2 (fun d d' => Chain Σ Γ d.(dtype) d'.(dtype)) mfix mfix' ->
+  EC.ctx_moves (Σ := Σ) (Γ ,,, fix_context mfix) (Γ ,,, fix_context mfix').
+Proof.
+  intros hwL hwR hall.
+  exact (ctx_moves_fix_context_gen_chain w Γ Γ mfix mfix' [] []
+    (EC.ctx_moves_refl (wf_local_app_l _ _ _ hwL)) hwL hwR hall).
+Qed.
+
+(** The right block's bodies, read in the left block's context at the left
+    block's types. *)
+Lemma recursive_right_bodies (w : wf Σ) {Γ mfix mfix'}
+    (hwL : wf_local Σ (Γ ,,, fix_context mfix))
+    (hwR : wf_local Σ (Γ ,,, fix_context mfix'))
+    (chains : All2 (fun d d' => Chain Σ Γ d.(dtype) d'.(dtype)) mfix mfix')
+    (bodies : All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix') :
+  All2 (fun d d' => typing Σ (Γ ,,, fix_context mfix) d'.(dbody)
+    (lift0 #|fix_context mfix| d.(dtype))) mfix mfix'.
+Proof.
+  pose proof (moves := ctx_moves_fix_context_chain w Γ mfix mfix' hwL hwR chains).
+  assert (elen : #|fix_context mfix'| = #|fix_context mfix|).
+  { rewrite !fix_context_length. symmetry. exact (All2_length chains). }
+  set (fixc := fix_context mfix) in *. set (fixc' := fix_context mfix') in *.
+  clearbody fixc fixc'.
+  induction chains as [|d d' ds ds' c rest IH]; [constructor|].
+  depelim bodies. constructor; [|exact (IH bodies)].
+  pose proof (hb := unlift_TermTyp o). cbn in hb.
+  pose proof (moved := EC.ctx_moves_typing w moves hb).
+  rewrite elen in moved.
+  pose proof (ch := chain_sym (chain_weakening_0 w (Γ' := fixc) hwL c)).
+  exact (type_chain_with_sortings ch (chain_target_sortings_of w ch) _ moved).
+Qed.
+
+Lemma chain_mfix_assemble {Γ fixc ds ds'}
+    (frames : recursive_frames_relevant ds ds' = true)
+    (chains : All2 (fun d d' => Chain Σ Γ d.(dtype) d'.(dtype)) ds ds')
+    (bodies : All2 (fun d d' => cumulSpec0 typing Σ (Γ ,,, fixc) Conv d.(dbody) d'.(dbody)
+      (lift0 #|fixc| d.(dtype))) ds ds') :
+  All2 (fun d d' =>
+    Chain Σ Γ d.(dtype) d'.(dtype) ×
+    cumulSpec0 typing Σ (Γ ,,, fixc) Conv d.(dbody) d'.(dbody) (lift0 #|fixc| d.(dtype)) ×
+    Box (d.(rarg) = d'.(rarg)) ×
+    Box (eq_binder_annot d.(dname) d'.(dname)) ×
+    Box (relevance_of_sort d.(dsort) = relevance_of_sort d'.(dsort))) ds ds'.
+Proof.
+  revert frames bodies.
+  induction chains as [|d d' ds0 ds0' c rest IH]; intros frames bodies;
+    depelim bodies; [constructor|].
+  cbn [recursive_frames_relevant] in frames.
+  rewrite !andb_true_iff in frames.
+  destruct frames as [[[ra an] so] tail].
+  constructor; [|exact (IH tail bodies)].
+  split; [exact c|split; [exact c0|split; [constructor; exact (eqb_eq _ _ ra)
+    |split; constructor; [exact (eqb_eq _ _ an)|exact (eqb_eq _ _ so)]]]].
 Qed.
 
 Lemma on_def_types_sorted {Γ ds} :
@@ -11230,17 +11327,6 @@ Defined.
 
 (** Neutral agreement relates definitions' and predicates' sorts by relevance
     only (TO_REVIEW note 37), so the metadata filter checks no more. *)
-Fixpoint recursive_frames_relevant (ds ds' : mfixpoint) : bool :=
-  match ds, ds' with
-  | [], [] => true
-  | d :: ds, d' :: ds' =>
-      eqb d.(rarg) d'.(rarg) &&
-      eqb d.(dname).(binder_relevance) d'.(dname).(binder_relevance) &&
-      eqb (relevance_of_sort d.(dsort)) (relevance_of_sort d'.(dsort)) &&
-      recursive_frames_relevant ds ds'
-  | _, _ => false
-  end.
-
 Lemma recursive_frames_conversion Γ ds ds'
     (related : chain_mfixpoint Σ Γ ds ds') : recursive_frames_relevant ds ds' = true.
 Proof.
