@@ -3,13 +3,78 @@
 The general nested-inductive set model is **not finished**. The current
 construction follows PLDI §3.1 and Appendix E: model the ordinary mutual
 target first, then realize original containers at the completed main family.
-Box/Tree and recursive Tree/List now have constructive realizations with
-constructor membership, branch computation and nested induction. The List
-realization starts from actual compiler emissions. This changes
+Box/Tree, recursive Tree/List and Tree/Rose/Box now have constructive
+realizations with constructor membership, branch computation and nested
+induction, connected to actual compiler emissions. An explicit semantic
+environment contract gives conditional source soundness/consistency; constructing
+that contract for arbitrary nested sources remains open. This changes
 the proposed interpretation of nested sources; it does not repair or identify
 the old guarded nested least-prefixed-point interpretation.
 The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization).
+
+## Composed Rose/Box realization and an explicit soundness contract
+
+`ModelNestedFinitePair.v` decomposes two families of an **actual** completed
+finite target into their joint least fixed point, freezing all other families
+at completed membership. The proof derives both directions from ordinary
+constructor closure and target induction. `finite_pair_nested_main` gives the
+nested fixed-point equation, and `finite_pair_at_completed` gives the copy
+fixed point at completed main. These equations are derived, not supplied as
+realization premises, and they allow mutual dependencies through the frozen
+families.
+
+`ModelNestedCompositionalRealizationTests.v` applies this to the actual
+Tree/RoseTree/BoxRoseTree compiler output. The Rose algebra is a parameter leaf
+or a node containing a tagged Box of a recursive Rose. Eliminating the Box
+family proves that actual RoseTree membership is this nested fixed point at
+completed Tree. General target smallness proves RoseTree belongs to its
+universe; genuine nonrecursive original Box at RoseTree therefore satisfies
+its parameter guard and equals BoxRoseTree. This is composition through
+`Box self`, not another assumption of a source-Rose model or of covariance of
+old guarded lookups.
+
+The module derives Rose induction, the full nested Tree induction rule with a
+Rose payload predicate, actual Rose constructor encodings and branch beta,
+and node introduction from original Box membership. `emitted_rose_realization`
+constructs the target model from `nft_outputs`/`nft_read_actual_output`. No
+original Rose declaration/model or target model is assumed. The earlier
+wellformed modeled environment and lawful universes/valuation remain explicit.
+The Rose algebra equation is currently specialized to this emitted inventory;
+it is not yet automatic semantic composition for every catalog recipe.
+
+`ModelRealizedEnvironment.v` makes the soundness boundary explicit. Its
+`realized_env_model Σ g` record retains the existing environment-model
+obligations but takes a semantic environment `g` instead of fixing
+`genv_of Σ.declarations`, and explicitly requires `genv_ok g`. Ordinary models
+embed in it. `realized_sound_in` proves typing and conversion soundness using
+the existing kernel fix-block checks. `realized_consistency` and
+`realized_empty_inductive` are conditional on that complete semantic contract;
+they do not assume `only_supported`, but also do not construct a realized
+source model for arbitrary nested declarations.
+
+`emitted_realized_environment` constructs the contract for a successfully read
+ordinary target. `emitted_target_consistency` consequently proves consistency
+of that target from actual emission reading and an ordinary modeled earlier
+environment. This is **target consistency**, not consistency of arbitrary
+nested source typing. The original public source-consistency theorem and its
+`only_supported` restriction remain unchanged.
+
+The central remaining obligation is to construct the explicit contract for
+source environments, or prove a source typing translation. Such environments
+must interpret earlier parameterized nested containers at all valid arguments,
+not just the finite specializations in one compiled target. Automatic semantic
+composition for every catalog, broader dependent/captured/indexed syntax and
+general eliminator translation remain open. The new conditional soundness
+interface records these obligations rather than hiding them in an assumed
+source model.
+
+Validation: full rocq-dev build passes; **285 SetModel sources** have successful
+source-matching artifacts and **963 repository sources** are accounted for.
+The assumption audit covers pair decomposition, Rose/Box composition and
+induction/computation, explicit-environment soundness, conditional consistency
+and consistency of targets constructed from emissions. No new axioms,
+admissions, classical-membership premise or disabled guard checking.
 
 ## General parameter/self container realization
 

@@ -59,6 +59,20 @@ General source translation and consistency extension remain unfinished;
 
 ## Nested inductives: semantic mutualization
 
+`ModelNestedFinitePair.v` derives two-family decomposition from actual target
+induction. `ModelNestedCompositionalRealizationTests.v` uses it to realize
+Tree/Rose/Box from actual emissions: RoseTree satisfies the nested Rose
+fixed-point equation at completed Tree, and BoxRoseTree equals original Box at
+the small completed RoseTree. Constructor/case computation and nested induction
+are proved without assuming an original Rose model.
+
+`ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
+consistency for an explicit semantic environment satisfying the full model
+contract. Successful emission reading constructs that contract for the ordinary
+target and yields target consistency. Constructing it for arbitrary nested
+**source** environments, or proving a source typing translation, remains open;
+the public `only_supported` source-consistency boundary is unchanged.
+
 `ModelNestedPolynomialRealization.v` generalizes the completed-copy equality
 from List to ordinary singleton, monomorphic containers with one Type0 parameter
 and arbitrary constructor lists of parameter/self fields. Source closure and
