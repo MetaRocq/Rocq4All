@@ -2516,5 +2516,41 @@ Proof.
     (neutral_el_core _ (nd_neutral_nf dn)) (neutral_el_core _ (nd_neutral_nf d''3)) en).
 Qed.
 
+Lemma type_ind_erasure {Γ i u args md id S nargs} :
+  declared_inductive Σ i md id ->
+  consistent_instance_ext Σ md.(ind_universes) u -> wf_sort Σ S ->
+  normal_sort_eqb Σ S id.(ind_sort)@[u] = true ->
+  normal_derivation Σ (nj_args Γ args (List.rev (ind_telescope md id u)) nargs) ->
+  erasure_property (nj_args Γ args (List.rev (ind_telescope md id u)) nargs) ->
+  erasure_property (nj_type_whnf Γ (tInd i u args) (nfInd i (normal_instance u) nargs) S).
+Proof.
+  intros hd cu wS eS da iha.
+  refine (type_whnf_of_core (whnf_value_erasure (t := tInd i u args) eq_refl) _).
+  intros Γ' B m s' s0 s0' em e hA hB d' nu wB.
+  pose proof d' as d''. depelim d''.
+  all: try solve [cbn in e; discriminate e | destruct nu].
+  2: { exfalso. pose proof (whne_value_former_erase _ _ d''2) as hv. rw -e in hv.
+       discriminate hv. }
+  cbn in e. injection e as <- <- eargs.
+  assert (mdecl = md × idecl = id) as [-> ->].
+  { pose proof hd as hg. pose proof d as hg'.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    destruct (declared_inductive_inj hg' hg) as [-> ->]. now split. }
+  pose proof (wfΓ := typing_wf_local hA).
+  destruct (conv_boundary_ind_telescope wfΓ hd cu) as [hwtel _].
+  assert (etel : tel_rel Γ Γ' (List.rev (ind_telescope md id u))
+                   (List.rev (ind_telescope md id u))).
+  { pose proof (tel_rel_conv_subslet em.1 (List.rev (ind_telescope md id u)) [] [] [])
+      as h. rw !subst_telescope_empty in h. apply h; [|constructor].
+    rw List.rev_involutive. exact hwtel. }
+  pose proof (iha Γ' args0 _ nargs0 em eargs
+    (ComputationalCertification.certification_ind_args wfΣ hd hA)
+    (ComputationalCertification.certification_ind_args wfΣ hd hB) etel d'') as en.
+  refine (type_core_finish em hA hB (dn_whnf_ind Σ Γ i u args) wB
+    (dn_type_ind Σ Γ i u args md id S nargs hd cu wS eS da) d' eq_refl eq_refl _).
+  cbn [normal_form_eqb]. rw eqb_refl normal_form_eqb_refl en. reflexivity.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
