@@ -168,5 +168,51 @@ Proof.
   split; [exact nu|]. intros eqf phi sx x. rw el_gen_up_r. exact (el eqf phi sx x).
 Qed.
 
+(** * Lifts in function position and the peeling of steps under lifts *)
+
+Lemma up_typing_sort {Γ s s' X T} :
+  Σ ;;; Γ |- tUp s s' X : T -> Σ ;;; Γ |- tUp s s' X : tSort s'.
+Proof. clear -Σ. intro h. depind h; try solve [eauto]. eapply type_Up; eassumption. Qed.
+
+(** A lift is typed at a sort, never at a product, so it is never applied. *)
+Lemma app_head_not_up {Γ na sA sB A B f a U} :
+  Σ ;;; Γ |- tApp na sA sB A B f a : U -> not_up f.
+Proof.
+  intro h. pose proof (annotated_app_head h) as hf.
+  destruct f; cbn; try exact I.
+  pose proof (up_typing_sort hf) as hs.
+  pose proof (typing_unique wfΣ _ _ _ _ hs hf) as ch.
+  pose proof (type_Sort _ _ _ (typing_wf_local hs) (typing_wf_sort wfΣ hs)) as hS.
+  pose proof (chain_lagree wfΣ hNorm hInj hS (TypingCertificates.dn_whnf_sort _ _ _)
+    (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _) ch) as la.
+  depelim la. cbn in *. discriminate.
+Qed.
+
+Lemma typed_spine_up_free {Γ u U} : Σ ;;; Γ |- u : U -> not_up u -> spine_up_free u.
+Proof.
+  induction u in U |- *; intros h nu; cbn; try reflexivity; try contradiction.
+  match goal with |- is_true (spine_up_free ?f) =>
+    match goal with ih : forall _, typing _ _ f _ -> _ |- _ =>
+      exact (ih _ (annotated_app_head h) (app_head_not_up h)) end end.
+Qed.
+
+(** The steps of a lift keep the erasure, except the step of its code; so a
+    statement about the steps of typed terms that are not lifts extends to all
+    typed terms. *)
+Lemma stuck_peel {Γ' e}
+  (P : forall u U u', e = ea u -> Σ ;;; Γ' |- u : U -> not_up u ->
+    whred1 Σ Γ' u u' -> ea u' = ea u) :
+  forall u U u', e = ea u -> Σ ;;; Γ' |- u : U ->
+    whred1 Σ Γ' u u' -> ea u' = ea u.
+Proof.
+  intro u. induction u; intros U u' eu h hs;
+    try exact (P _ _ _ eu h I hs).
+  depelim hs; cbn [ea]; try reflexivity.
+  all: try solve [cbn; reflexivity].
+  all: try head_absurd.
+  all: match goal with ih : forall _ _, _ -> _ -> _ -> ea _ = ea _ |- _ =>
+    exact (ih _ _ eu (up_code_typing h) ltac:(eassumption)) end.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
