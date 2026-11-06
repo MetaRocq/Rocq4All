@@ -327,6 +327,7 @@ Definition erasure_property (j : normalization_judgment) : Type :=
   | nj_normal Γ t n A nA s | nj_normal_whnf Γ t n A nA s =>
       forall Γ' u m B mB s',
       erasure_move Γ Γ' -> ea t = ea u ->
+      Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ' |- B : tSort s' ->
       Σ ;;; Γ |- t : A -> Σ ;;; Γ' |- u : B -> Chain Σ Γ A B ->
       (normal_derivation Σ (nj_normal Γ' u m B mB s') +
        normal_derivation Σ (nj_normal_whnf Γ' u m B mB s')) ->
@@ -346,7 +347,8 @@ Definition erasure_property (j : normalization_judgment) : Type :=
       (normal_form_eqb Σ n m = true) × Chain Σ Γ T' T2'
   | nj_args Γ args Δ n => forall Γ' args' Δ' m,
       erasure_move Γ Γ' -> map ea args = map ea args' ->
-      ctx_inst (typing Σ) Γ args Δ -> ctx_inst (typing Σ) Γ' args' Δ' ->
+      ComputationalCertification.certification_args_typing (Σ := Σ) Γ args Δ ->
+      ComputationalCertification.certification_args_typing (Σ := Σ) Γ' args' Δ' ->
       tel_rel Γ Γ' Δ Δ' ->
       normal_derivation Σ (nj_args Γ' args' Δ' m) ->
       normal_form_eqb Σ n m = true
@@ -358,6 +360,7 @@ Definition erasure_property (j : normalization_judgment) : Type :=
       (normal_form_eqb Σ n m = true) × erasure_move (Γ ,,, Δ) (Γ' ,,, Δ')
   | nj_prims Γ A nA s values n => forall Γ' B mB s' values' m,
       erasure_move Γ Γ' -> map ea values = map ea values' ->
+      Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ' |- B : tSort s' ->
       All (fun v => Σ ;;; Γ |- v : A) values -> All (fun v => Σ ;;; Γ' |- v : B) values' ->
       Chain Σ Γ A B ->
       normal_derivation Σ (nj_prims Γ' B mB s' values' m) ->
@@ -999,6 +1002,22 @@ Qed.
 (** * Argument lists over related telescopes *)
 
 (** Two instances whose computational forms agree are convertible. *)
+Lemma type_sort_typing {Γ A n s s0} :
+  normal_derivation Σ (nj_type Γ A n s) -> Σ ;;; Γ |- A : tSort s0 -> Σ ;;; Γ |- A : tSort s.
+Proof.
+  intros d h.
+  exact (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads d s0 h).1.
+Qed.
+
+Lemma type_whnf_sort_typing {Γ A n s s0} :
+  normal_derivation Σ (nj_type_whnf Γ A n s) -> Σ ;;; Γ |- A : tSort s0 -> Σ ;;; Γ |- A : tSort s.
+Proof.
+  intros d h.
+  exact (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads d s0 h).1.
+Qed.
+
 Lemma computational_normal_conv {Γ Γ' a a' A A' n m nA nA' s s'} :
   normal_ctx_move Σ Γ' Γ ->
   Σ ;;; Γ |- a : A -> Σ ;;; Γ' |- a' : A' ->
@@ -1044,11 +1063,12 @@ Proof.
   depelim ci. depelim ci'. depelim dm.
   lazymatch goal with
   | ha : Σ ;;; Γ |- a : _, ha' : Σ ;;; Γ' |- a' : _,
+    tA : Σ ;;; Γ |- A : tSort s, tA' : Σ ;;; Γ' |- ?A1 : tSort _,
     dB : normal_derivation Σ (nj_type Γ' ?A1 ?nB _),
     db : normal_derivation Σ (nj_normal Γ' _ ?nb _ _ _),
     dt : normal_derivation Σ (nj_args Γ' _ ?Dt ?mt) |- _ =>
     assert (eh : normal_form_eqb Σ na' nb = true)
-      by exact (iha Γ' a' nb _ _ _ em ltac:(assumption) ha ha' ltac:(assumption) (inl db));
+      by exact (iha Γ' a' nb _ _ _ em ltac:(assumption) tA tA' ha ha' ltac:(assumption) (inl db));
     pose proof (computational_normal_conv em.1 ha ha' dA da dB db eh) as cv;
     cbn [normal_form_eqb]; rw eh;
     refine (iht Γ' args' Dt mt em _ _ _ _ dt); eauto
@@ -1186,12 +1206,14 @@ Proof.
     rw List.rev_involutive. exact hwtel. }
   assert (eargs : map ea (p.(pparams) ++ p.(pindices)) = map ea (p'.(pparams) ++ p'.(pindices)))
     by now rw !map_app epars eidx.
-  pose proof (ih Γ' _ _ np' em eargs indinst indinst' etel hargs') as enp.
+  pose proof (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel indinst) as cti.
+  pose proof (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel' indinst') as cti'.
+  pose proof (ih Γ' _ _ np' em eargs cti cti' etel hargs') as enp.
   (* Convertible parameters *)
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj hHeads hargs (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel indinst)) as ca.
+    wfΣ hNorm hInj hHeads hargs cti) as ca.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj hHeads hargs' (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel' indinst')) as ca'.
+    wfΣ hNorm hInj hHeads hargs' cti') as ca'.
   pose proof (normal_derivation_comparison_sound wfΣ _ ca) as cmp. cbn in cmp.
   pose proof (deep_args_sound_pairwise Σ Γ Γ' _ _ _ _ np np' ca ca' enp cmp) as hpairs.
   pose proof (mvs := normal_ctx_move_sym wfΓ em.1).
@@ -1404,7 +1426,7 @@ Proof.
   assert (ch : Chain Σ (Γ ,,, Δ) A A').
   { apply chain_sym. refine (chain_cons (existT _ s _) (chain_nil _ _ _)).
     exact (normal_ctx_move_cumul wfΣ (normal_ctx_move_sym wΔ emΔ.1) cA). }
-  pose proof (ihb _ _ _ _ _ _ emΔ eb tb tb' ch (inl d'3)) as eqb0.
+  pose proof (ihb _ _ _ _ _ _ emΔ eb tA tA' tb tb' ch (inl d'3)) as eqb0.
   split.
   - cbn [normal_form_eqb]. rw en normal_sort_eqb_refl eqb_refl eqA eqb0 eqΔ. reflexivity.
   - split; [|rw !erase_context_app em.2 !erase_context_cons e; reflexivity].
@@ -1418,7 +1440,7 @@ Qed.
 
 Lemma prims_nil_erasure {Γ A nA s} : erasure_property (nj_prims Γ A nA s [] nfNil).
 Proof.
-  intros Γ' B mB s' vs' m em e hv hv' ch d'.
+  intros Γ' B mB s' vs' m em e tA tB hv hv' ch d'.
   destruct vs'; [|discriminate e]. depelim d'. reflexivity.
 Qed.
 
@@ -1427,11 +1449,11 @@ Lemma prims_cons_erasure {Γ A nA s v vs nv nvs} :
   normal_derivation Σ (nj_prims Γ A nA s vs nvs) -> erasure_property (nj_prims Γ A nA s vs nvs) ->
   erasure_property (nj_prims Γ A nA s (v :: vs) (nfCons nv nvs)).
 Proof.
-  intros dv ihv dvs ihvs Γ' B mB s' vs' m em e hv hv' ch d'.
+  intros dv ihv dvs ihvs Γ' B mB s' vs' m em e tA tB hv hv' ch d'.
   destruct vs' as [|v' vs']; [discriminate e|]. cbn in e. injection e as ev evs.
   depelim hv. depelim hv'. depelim d'.
   cbn [normal_form_eqb].
-  rw (ihv _ _ _ _ _ _ em ev t t0 ch (inl d'1)) (ihvs _ _ _ _ _ _ em evs hv hv' ch d'2).
+  rw (ihv _ _ _ _ _ _ em ev tA tB t t0 ch (inl d'1)) (ihvs _ _ _ _ _ _ em evs tA tB hv hv' ch d'2).
   reflexivity.
 Qed.
 
@@ -1516,7 +1538,9 @@ Proof.
   pose proof (computational_type_el_chain emΔ.1 hT hT' dt dt' elT) as ch.
   assert (eb : ea br.(bbody) = ea br'.(bbody)).
   { unfold erase_branch in ebr. injection ebr as _ eb. exact eb. }
-  pose proof (ihb _ _ _ _ _ _ emΔ eb hb hb' ch (inl db')) as eqb0.
+  pose proof (type_sort_typing dt hT) as hTs.
+  pose proof (type_sort_typing dt' hT') as hTs'.
+  pose proof (ihb _ _ _ _ _ _ emΔ eb hTs hTs' hb hb' ch (inl db')) as eqb0.
   rw branches_el_gen_cons. cbn [branch_el_gen].
   rw eqc eqb0 (ihr _ _ _ _ em ep ebrs ht ht' dr') andb_true_r.
   rw andb_true_r /=. eapply (el_gen_sorts_eqb_steps _ _ _ _ _ _ _ _ hs); [eassumption|exact elT].
@@ -1552,7 +1576,10 @@ Proof.
   pose proof (computational_type_el_chain em.1 t t0 dt dt' elT) as ch.
   pose proof (chain_weakening_0 wfΣ (Γ' := Ξ) hw ch) as chl.
   replace (lift0 #|Ξ| (dtype d')) with (lift0 #|Ξ'| (dtype d')) in chl by now rw hl.
-  pose proof (ihb _ _ _ _ _ _ emΞ eb t1 t2 chl (inl db')) as ebd.
+  pose proof (PCUICWeakeningTyp.weakening Σ Γ Ξ _ _ wfΣ hw t) as tl.
+  pose proof (PCUICWeakeningTyp.weakening Σ Γ' Ξ' _ _ wfΣ (typing_wf_local t2) t0) as tl'.
+  cbn in tl, tl'.
+  pose proof (ihb _ _ _ _ _ _ emΞ eb tl tl' t1 t2 chl (inl db')) as ebd.
   cbn [normal_form_eqb].
   match goal with h : relevance_of_sort (dsort d') = _ |- _ => rw h end.
   rw en er hr elT ebd (ihr _ _ _ _ em emΞ hl eds hw ht ht' hb hb' dr').
