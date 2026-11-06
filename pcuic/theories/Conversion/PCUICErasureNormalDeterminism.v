@@ -2023,5 +2023,154 @@ Proof.
     ltac:(eassumption) ltac:(eassumption)).
 Qed.
 
+
+(** A relevant neutral of the erasure of a fixpoint spine whose recursive
+    argument is relevant is stuck at that argument. *)
+Lemma fix_other_side {Γ Γ' mfix idx args narg fn a uu UU T} :
+  unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some a ->
+  isSortRel a.(aa_sdom) Relevant ->
+  Σ ;;; Γ |- mkApps (tFix mfix idx) args : T -> Σ ;;; Γ' |- uu : UU ->
+  whne Σ Γ' uu -> ea (mkApps (tFix mfix idx) args) = ea uu ->
+  ∑ b, (whne Σ Γ' b.(aa_arg)) * (ea b.(aa_arg) = ea a.(aa_arg)) *
+    (Σ ;;; Γ' |- b.(aa_arg) : b.(aa_dom)) * is_relevant typing Σ Γ' b.(aa_dom).
+Proof.
+  intros hf hn hrel ht hu wu eu.
+  rw erase_mkApps in eu.
+  destruct (erase_fix_spine_inv uu (erase_defs mfix) idx _ (whne_spine_up_free _ _ wu) (eq_sym eu))
+    as [mf [args' [[-> emf] el]]].
+  pose proof hf as hf0. apply erase_unfold_fix in hf0.
+  destruct (whne_fix_inv wu) as [hn'|[narg' [fn' [hu' [[hsh|[a0 [ha0 wa0]]]|[a0 [ha0 hirr]]]]]]].
+  - exfalso. apply erase_unfold_fix_none in hn'. rw emf hf0 in hn'. discriminate hn'.
+  - exfalso. pose proof hu' as hu0. apply erase_unfold_fix in hu0. rw emf hf0 in hu0. noconf hu0.
+    apply nth_error_None in hsh. apply nth_error_Some_length in hn.
+    apply (f_equal (@List.length _)) in el. rw !length_map in el, hsh. lia.
+  - pose proof hu' as hu0. apply erase_unfold_fix in hu0. rw emf hf0 in hu0. noconf hu0.
+    rw nth_error_map in ha0. destruct (nth_error args' narg) as [b|] eqn:hb; noconf ha0.
+    exists b.
+    assert (eb : ea b.(aa_arg) = ea a.(aa_arg)).
+    { apply (f_equal (fun l => nth_error l narg)) in el. rw !nth_error_map hb hn in el.
+      cbn in el. noconf el. assumption. }
+    destruct (spine_argument_typing hu hb) as [htb hdb].
+    split; [split; [split|]|]; try assumption.
+    exists b.(aa_sdom). split; [exact hdb|constructor].
+    exact (fix_spine_relevance hu ht (eq_sym emf) hu' hb hn hrel).
+  - exfalso. pose proof hu' as hu0. apply erase_unfold_fix in hu0. rw emf hf0 in hu0. noconf hu0.
+    pose proof (fix_spine_relevance hu ht (eq_sym emf) hu' ha0 hn hrel) as hr'. congruence.
+Qed.
+
+Lemma fix_keeps {Γ mfix idx args narg fn a} :
+  unfold_fix mfix idx = Some (narg, fn) ->
+  is_constructor narg (map aa_arg args) = true ->
+  nth_error args narg = Some a ->
+  isSortRel a.(aa_sdom) Relevant ->
+  erasure_property (nj_step Γ (mkApps (tFix mfix idx) args) (mkApps fn args)).
+Proof.
+  intros hf hc hn hrel. cbn [erasure_property]. step_prelude. exfalso.
+  destruct (fix_other_side hf hn hrel ht hu wu eu) as [b [[[wb eb] _] _]].
+  unfold is_constructor in hc. rw nth_error_map hn in hc. cbn in hc.
+  apply erase_isConstruct_app in hc. rw -eb (whne_isConstruct_erase _ _ wb) in hc.
+  discriminate hc.
+Qed.
+
+Lemma fix_arg_keeps {Γ mfix idx pre a suffix a' narg fn} :
+  unfold_fix mfix idx = Some (narg, fn) ->
+  #|pre| = narg -> isSortRel a.(aa_sdom) Relevant ->
+  erasure_property (nj_step Γ a.(aa_arg) a') ->
+  erasure_property (nj_step Γ
+      (mkApps (tFix mfix idx) (pre ++ a :: suffix))
+      (mkApps (tFix mfix idx)
+        (pre ++ mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod)
+          a.(aa_dom) a.(aa_cod) a' :: suffix))).
+Proof.
+  intros hf hl hrel ih. cbn [erasure_property] in ih |- *. step_prelude.
+  assert (hn : nth_error (pre ++ a :: suffix) narg = Some a).
+  { rw nth_error_app2; [lia|]. rw -hl Nat.sub_diag. reflexivity. }
+  destruct (fix_other_side hf hn hrel ht hu wu eu) as [b [[[wb eb] htb] hrb]].
+  destruct (spine_argument_typing ht hn) as [hta _].
+  pose proof (ih Γ' em _ _ _ hta htb hrb wb (eq_sym eb)) as E.
+  rw !erase_mkApps !map_app. cbn [map].
+  match goal with |- context [erase_annot (mk_app_annot ?n ?s1 ?s2 ?d ?c a')] =>
+    replace (erase_annot (mk_app_annot n s1 s2 d c a')) with (erase_annot a)
+      by (unfold erase_annot; cbn; rw E; reflexivity) end.
+  reflexivity.
+Qed.
+
+
+Lemma quot_lift_other_side {Γ' lift u decl n1 n2 n3 n4 n5 n6 uu UU} :
+  declared_constant Σ lift decl -> decl.(cst_quot) = Some QuotLift ->
+  Σ ;;; Γ' |- uu : UU -> whne Σ Γ' uu ->
+  ea (mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6]) = ea uu ->
+  ∑ m6, (whne Σ Γ' m6.(aa_arg)) * (quot_mk_spineb Σ m6.(aa_arg) = false) *
+    (ea m6.(aa_arg) = ea n6.(aa_arg)) *
+    (Σ ;;; Γ' |- m6.(aa_arg) : m6.(aa_dom)) * is_relevant typing Σ Γ' m6.(aa_dom).
+Proof.
+  intros d hk hu wu eu. rw erase_mkApps in eu.
+  destruct (erase_const_spine_inv uu lift u _ (whne_spine_up_free _ _ wu) (eq_sym eu))
+    as [args [-> el]].
+  destruct args as [|m1 [|m2 [|m3 [|m4 [|m5 [|m6 [|? ?]]]]]]]; cbn in el; try discriminate el.
+  noconf el.
+  destruct (whne_quot_lift_inv d hk wu) as [[w6 hmk]|hirr].
+  2: exfalso; exact (quot_lift_irrelevant_absurd wfΣ hNorm hInj d hk hu hirr).
+  exists m6. destruct (spine_argument_typing (n := 5) hu eq_refl) as [htb hdb].
+  split; [split; [split; [split|]|]|]; try assumption.
+  exists m6.(aa_sdom). split; [exact hdb|constructor].
+  exact (quot_lift_argument_relevant wfΣ hNorm hInj d hk hu).
+Qed.
+
+Lemma quot_lift_keeps {Γ lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 mk1 mk2 mk3 na sA sB A B} :
+  declared_constant Σ lift decl -> decl.(cst_quot) = Some QuotLift ->
+  declared_constant Σ mk decl' -> decl'.(cst_quot) = Some QuotMk ->
+  n6.(aa_arg) = mkApps (tConst mk u') [mk1; mk2; mk3] ->
+  erasure_property (nj_step Γ
+      (mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6])
+      (tApp na sA sB A B n4.(aa_arg) mk3.(aa_arg))).
+Proof.
+  intros d hk dm hm heq. cbn [erasure_property]. step_prelude. exfalso.
+  destruct (quot_lift_other_side d hk hu wu eu) as [m6 [[[[w6 hmk] e6] _] _]].
+  assert (ht' : quot_mk_spineb Σ (ea n6.(aa_arg)) = true).
+  { rw heq erase_mkApps. exact (PCUICDeepNormalDeterminism.quot_mk_spineb_true wfΣ dm hm). }
+  rw -e6 erase_quot_mk_spineb in ht'; [exact (whne_spine_up_free _ _ w6)|]. congruence.
+Qed.
+
+Lemma quot_lift_arg_keeps {Γ lift u decl n1 n2 n3 n4 n5 n6 q'} :
+  declared_constant Σ lift decl -> decl.(cst_quot) = Some QuotLift ->
+  erasure_property (nj_step Γ n6.(aa_arg) q') ->
+  erasure_property (nj_step Γ
+      (mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6])
+      (mkApps (tConst lift u)
+        [n1; n2; n3; n4; n5; mk_app_annot n6.(aa_name) n6.(aa_sdom) n6.(aa_scod)
+          n6.(aa_dom) n6.(aa_cod) q'])).
+Proof.
+  intros d hk ih. cbn [erasure_property] in ih |- *. step_prelude.
+  destruct (quot_lift_other_side d hk hu wu eu) as [m6 [[[[w6 _] e6] htb] hrb]].
+  destruct (spine_argument_typing (n := 5) ht eq_refl) as [hta _].
+  pose proof (ih Γ' em _ _ _ hta htb hrb w6 (eq_sym e6)) as E.
+  rw !erase_mkApps. cbn [map].
+  match goal with |- context [erase_annot (mk_app_annot ?n ?s1 ?s2 ?d ?c q')] =>
+    replace (erase_annot (mk_app_annot n s1 s2 d c q')) with (erase_annot n6)
+      by (unfold erase_annot; cbn; rw E; reflexivity) end.
+  reflexivity.
+Qed.
+
+Lemma quot_ind_other_side {Γ' ind u decl n1 n2 n3 n4 n5 uu UU} :
+  declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
+  Σ ;;; Γ' |- uu : UU -> is_relevant typing Σ Γ' UU -> whne Σ Γ' uu ->
+  ea (mkApps (tConst ind u) [n1; n2; n3; n4; n5]) = ea uu -> False.
+Proof.
+  intros d hk hu hr wu eu. rw erase_mkApps in eu.
+  destruct (erase_const_spine_inv uu ind u _ (whne_spine_up_free _ _ wu) (eq_sym eu))
+    as [args [-> el]].
+  destruct args as [|m1 [|m2 [|m3 [|m4 [|m5 [|? ?]]]]]]; cbn in el; try discriminate el.
+  exact (quot_ind_relevant_absurd d hk hu hr).
+Qed.
+
+Lemma quot_ind_keeps {Γ ind u decl n1 n2 n3 n4 n5 t'} :
+  declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
+  erasure_property (nj_step Γ (mkApps (tConst ind u) [n1; n2; n3; n4; n5]) t').
+Proof.
+  intros d hk. cbn [erasure_property]. step_prelude. exfalso.
+  exact (quot_ind_other_side d hk hu hr wu eu).
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
