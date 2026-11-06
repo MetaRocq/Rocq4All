@@ -3659,5 +3659,66 @@ Proof.
     (chain_raise tA0 ws' l ch) d').
 Qed.
 
+Lemma normal_whnf_term_whnf {Γ B} : forall x m mB s,
+  normal_derivation Σ (nj_normal_whnf Γ x m B mB s) -> whnf Σ Γ x.
+Proof.
+  induction B; intros x m mB s0 d; depelim d.
+  all: try solve [assumption | constructor | apply dn_whnf_cofix_app
+    | eapply IHB; eassumption].
+  all: apply dn_whnf_ne; match goal with
+    h : normal_derivation _ (PCUICDeepNormal.nj_neutral _ _ _ _ _) |- _ =>
+      exact (PCUICDeepNormalDeterminism.normal_derivation_neutral_whne h) end.
+Qed.
+
+Lemma normal_red_erasure {Γ t t' A A' n nA s} :
+  normal_derivation Σ (nj_red_type Γ A A' s) ->
+  normal_derivation Σ (nj_red_term Γ t t' A' s) -> erasure_property (nj_red_term Γ t t' A' s) ->
+  erasure_property (nj_normal_whnf Γ t' n A' nA s) ->
+  Sort.is_sprop s = false ->
+  erasure_property (nj_normal Γ t n A nA s).
+Proof.
+  intros drt drm ihrm ihw hsp Γ' u m B mB s' em e tA tB tt tu ch d'.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tA) em.1).
+  pose proof (ComputationalCertification.computation_type_red_sound
+    wfΣ hNorm hInj hHeads drt tA) as [tA' cA].
+  pose proof (chA := chain_cons (existT _ s cA) (chain_nil Σ Γ _)).
+  pose proof (chain_retype wfΣ chA (fst (ComputationalCertification.computation_term_red_sound
+    wfΣ hNorm hInj hHeads drm tt))) as tt'.
+  destruct d' as [d'|[d' hs']].
+  - depelim d'.
+    + rename d'1 into drt', d'2 into drm', d'3 into dwn'.
+      pose proof (ComputationalCertification.computation_type_red_sound
+        wfΣ hNorm hInj hHeads drt' tB) as [tB' cB].
+      pose proof (chB := chain_cons (existT _ s' cB) (chain_nil Σ Γ' _)).
+      pose proof (chain_retype wfΣ chB (fst (ComputationalCertification.computation_term_red_sound
+        wfΣ hNorm hInj hHeads drm' tu))) as tu'.
+      pose proof (ihrm Γ' _ _ _ _ _ _ em e tt (relevant_type tA hsp) tu (relevant_type tB e0) drm') as e'.
+      exact (ihw hsp Γ' _ m _ mB s' em e' tA' tB' tt' tu'
+        (chain_trans (chain_sym chA) (chain_trans ch (chain_move mvs chB))) (inr (dwn', e0))).
+    + exfalso.
+      pose proof (chain_sort_relevance wfΣ hNorm hInj ch tA
+        (normal_ctx_move_typing wfΣ mvs tB)) as r.
+      destruct s; cbn in r, hsp; discriminate.
+  - pose proof (dn_red_term Σ Γ' u u B s' (dn_red_refl Σ Γ' u) (normal_whnf_term_whnf _ _ _ _ d')) as dr'.
+    pose proof (ihrm Γ' _ _ _ _ _ _ em e tt (relevant_type tA hsp) tu (relevant_type tB hs') dr') as e'.
+    exact (ihw hsp Γ' u m B mB s' em e' tA' tB tt' tu (chain_trans (chain_sym chA) ch) (inr (d', hs'))).
+Qed.
+
+Lemma normal_proof_erasure {Γ t A nA} :
+  normal_derivation Σ (nj_type Γ A nA sSProp) ->
+  erasure_property (nj_normal Γ t (nfProof nA) A nA sSProp).
+Proof.
+  intros dA Γ' u m B mB s' em e tA tB tt tu ch d'.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tA) em.1).
+  pose proof (chain_sort_relevance wfΣ hNorm hInj ch tA
+    (normal_ctx_move_typing wfΣ mvs tB)) as r.
+  destruct d' as [d'|[d' hs']].
+  - depelim d'.
+    + exfalso. destruct s'; cbn in r, e0; discriminate.
+    + cbn [normal_form_eqb].
+      exact (chain_computational_type_eq em.1 tA tB (normal_sort_eqb_refl _ _) dA d' ch).
+  - exfalso. destruct s'; cbn in r, hs'; discriminate.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
