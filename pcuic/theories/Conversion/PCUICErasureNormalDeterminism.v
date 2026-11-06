@@ -2212,5 +2212,112 @@ Proof.
     congruence.
 Qed.
 
+(** * The weak head neutral rules *)
+
+Lemma rel_whne_erasure {Γ i} :
+  option_map decl_body (nth_error Γ i) = Some None -> erasure_property (nj_whne Γ (tRel i)).
+Proof. intros h Γ' T em _ _. exact (whne_rel_stuck h em). Qed.
+
+Lemma const_whne_erasure {Γ c u decl} :
+  declared_constant Σ c decl -> decl.(cst_body) = None ->
+  erasure_property (nj_whne Γ (tConst c u)).
+Proof. intros d hb Γ' T _ _ _. exact (whne_const_stuck d hb). Qed.
+
+Lemma app_whne_erasure {Γ na sA sB A B f a} :
+  normal_derivation Σ (nj_whne Γ f) -> erasure_property (nj_whne Γ f) ->
+  isFixApp f = false -> quot_eliminator_headb Σ f = false ->
+  erasure_property (nj_whne Γ (tApp na sA sB A B f a)).
+Proof.
+  intros df ih hf hq Γ' T em ht hr.
+  exact (whne_app_stuck df hf hq (fun T' h r => ih Γ' T' em h r) ht hr).
+Qed.
+
+Lemma case_whne_erasure {Γ ci p c brs mdecl idecl} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_relevance) = Relevant ->
+  normal_derivation Σ (nj_whne Γ c) -> erasure_property (nj_whne Γ c) ->
+  erasure_property (nj_whne Γ (tCase ci p c brs)).
+Proof.
+  intros d hrel dc ih Γ' T em ht _.
+  exact (whne_case_stuck d hrel dc (fun T' h r => ih Γ' T' em h r) ht).
+Qed.
+
+Lemma case_irrel_whne_erasure {Γ ci p c brs} (d : irrelevant_case_data Σ Γ ci p c brs)
+    {nl nr np} :
+  normal_derivation Σ (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
+  erasure_property (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
+  normal_derivation Σ (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
+  erasure_property (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
+  normal_case_guard Σ (ic_cdecl d) nl nr = false ->
+  normal_derivation Σ (nj_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) np) ->
+  erasure_property (nj_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) np) ->
+  erasure_property (nj_whne Γ (tCase ci p c brs)).
+Proof.
+  intros dl ihl dr ihr hg da iha Γ' T em ht _.
+  exact (whne_case_irrel_stuck d em ht dl ihl dr ihr hg da iha).
+Qed.
+
+Lemma case_empty_whne_erasure {Γ ci p c brs mdecl idecl} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_relevance) = Irrelevant ->
+  idecl.(ind_ctors) = [] -> erasure_property (nj_whne Γ (tCase ci p c brs)).
+Proof. intros d hrel hc Γ' T _ _ _. exact (whne_case_empty_stuck d hrel hc). Qed.
+
+Lemma proj_whne_erasure {Γ p u pars s c} :
+  normal_derivation Σ (nj_whne Γ c) -> erasure_property (nj_whne Γ c) ->
+  erasure_property (nj_whne Γ (tProj p u pars s c)).
+Proof.
+  intros dc ih Γ' T em ht hr.
+  exact (whne_proj_stuck dc (fun T' h r => ih Γ' T' em h r) ht hr).
+Qed.
+
+Lemma fix_undef_whne_erasure {Γ mfix idx} :
+  unfold_fix mfix idx = None -> erasure_property (nj_whne Γ (tFix mfix idx)).
+Proof. intros h Γ' T _ _ _. exact (whne_fix_undef_stuck h). Qed.
+
+Lemma fix_short_whne_erasure {Γ mfix idx args narg fn} :
+  unfold_fix mfix idx = Some (narg, fn) -> nth_error (map aa_arg args) narg = None ->
+  erasure_property (nj_whne Γ (mkApps (tFix mfix idx) args)).
+Proof. intros h hn Γ' T _ _ _. exact (whne_fix_short_stuck h hn). Qed.
+
+Lemma fix_stuck_whne_erasure {Γ mfix idx args narg fn a} :
+  unfold_fix mfix idx = Some (narg, fn) -> nth_error (map aa_arg args) narg = Some a ->
+  normal_derivation Σ (nj_whne Γ a) -> erasure_property (nj_whne Γ a) ->
+  erasure_property (nj_whne Γ (mkApps (tFix mfix idx) args)).
+Proof.
+  intros h hn da ih Γ' T em ht _.
+  exact (whne_fix_stuck_stuck h hn da (fun T' h r => ih Γ' T' em h r) ht).
+Qed.
+
+Lemma fix_irrel_whne_erasure {Γ mfix idx args narg fn a} :
+  unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some a ->
+  isSortRel a.(aa_sdom) Irrelevant ->
+  erasure_property (nj_whne Γ (mkApps (tFix mfix idx) args)).
+Proof. intros h hn hi Γ' T _ ht _. exact (whne_fix_irrel_stuck h hn hi ht). Qed.
+
+Lemma quot_lift_stuck_whne_erasure {Γ lift u decl n1 n2 n3 n4 n5 n6} :
+  declared_constant Σ lift decl -> decl.(cst_quot) = Some QuotLift ->
+  normal_derivation Σ (nj_whne Γ n6.(aa_arg)) -> erasure_property (nj_whne Γ n6.(aa_arg)) ->
+  quot_mk_spineb Σ n6.(aa_arg) = false ->
+  erasure_property (nj_whne Γ (mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6])).
+Proof.
+  intros d hk dn ih hm Γ' T em ht _.
+  exact (whne_quot_lift_stuck d hk dn hm (fun T' h r => ih Γ' T' em h r) ht).
+Qed.
+
+Lemma quot_lift_irrel_whne_erasure {Γ lift u decl n1 n2 n3 n4 n5 n6} :
+  declared_constant Σ lift decl -> decl.(cst_quot) = Some QuotLift ->
+  isSortRel n6.(aa_sdom) Irrelevant ->
+  erasure_property (nj_whne Γ (mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6])).
+Proof. intros d hk hi Γ' T _ ht _. exact (whne_quot_lift_irrel_stuck d hk hi ht). Qed.
+
+(** Both quotient induction kinds: a relevant [Quot.ind] spine is absurd. *)
+Lemma quot_ind_whne_erasure {Γ ind u decl n1 n2 n3 n4 n5} :
+  declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
+  erasure_property (nj_whne Γ (mkApps (tConst ind u) [n1; n2; n3; n4; n5])).
+Proof.
+  intros d hk Γ' T _ ht hr. exfalso. exact (quot_ind_relevant_absurd d hk ht hr).
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
