@@ -284,11 +284,40 @@ Definition branch_typings (Γ : context) ci md id (p : predicate term) k ctors b
     Σ ;;; Γ ,,, brctxty.1 |- brctxty.2 : tSort p.(psort))
     k ctors brs.
 
+(** * Typed reductions of equal erasure in moved contexts
+
+    A step in [Γ] keeps the erasure when the other side holds a relevant
+    weak head neutral of the same erasure in [Γ']: this is what the main
+    induction supplies for the steps of its reductions, from the
+    subderivations of the steps. *)
+Definition step_keeps (Γ Γ' : context) (t t' : term) : Type :=
+  forall T u U, Σ ;;; Γ |- t : T -> Σ ;;; Γ' |- u : U -> is_relevant typing Σ Γ' U ->
+    whne Σ Γ' u -> ea t = ea u -> ea t' = ea t.
+
+Inductive kept_red (Γ Γ' : context) : term -> term -> Type :=
+| kr_refl t : kept_red Γ Γ' t t
+| kr_step t t' t1 : whred1 Σ Γ t t' -> step_keeps Γ Γ' t t' -> kept_red Γ Γ' t' t1 ->
+    kept_red Γ Γ' t t1.
+
 Definition erasure_property (j : normalization_judgment) : Type :=
   match j with
   | nj_whne Γ t => forall Γ' T,
       erasure_move Γ Γ' -> Σ ;;; Γ |- t : T -> is_relevant typing Σ Γ T ->
       stuck_at Γ' (ea t)
+  | nj_whnf Γ t => forall Γ' T,
+      erasure_move Γ Γ' -> Σ ;;; Γ |- t : T -> is_relevant typing Σ Γ T ->
+      forall y, erased_step Σ (erase_context Γ') (ea t) y -> stuck_at Γ' (ea t)
+  | nj_step Γ t t' => forall Γ', erasure_move Γ Γ' -> step_keeps Γ Γ' t t'
+  | nj_red Γ t t1 => forall Γ', erasure_move Γ Γ' -> kept_red Γ Γ' t t1
+  | nj_red_type Γ A A' s => forall Γ' B B' s' s0 s0',
+      erasure_move Γ Γ' -> ea A = ea B ->
+      Σ ;;; Γ |- A : tSort s0 -> Σ ;;; Γ' |- B : tSort s0' ->
+      normal_derivation Σ (nj_red_type Γ' B B' s') -> ea A' = ea B'
+  | nj_red_term Γ t t' A s => forall Γ' u u' B s' T U,
+      erasure_move Γ Γ' -> ea t = ea u ->
+      Σ ;;; Γ |- t : T -> is_relevant typing Σ Γ T ->
+      Σ ;;; Γ' |- u : U -> is_relevant typing Σ Γ' U ->
+      normal_derivation Σ (nj_red_term Γ' u u' B s') -> ea t' = ea u'
   | nj_type Γ A n s | nj_type_whnf Γ A n s => forall Γ' B m s' s0 s0',
       erasure_move Γ Γ' -> ea A = ea B ->
       Σ ;;; Γ |- A : tSort s0 -> Σ ;;; Γ' |- B : tSort s0' ->
@@ -350,7 +379,6 @@ Definition erasure_property (j : normalization_judgment) : Type :=
       All (fun d => Σ ;;; Γ' ,,, Ξ' |- d.(dbody) : lift0 #|Ξ'| d.(dtype)) defs' ->
       normal_derivation Σ (nj_mfix Γ' Ξ' defs' m) ->
       normal_form_eqb Σ n m = true
-  | _ => unit
   end.
 
 (** The code under a lift is typed at the lift's source sort. *)
@@ -1571,21 +1599,6 @@ Lemma red_track {Γ' u u1 U e} :
 Proof. intro hr. exact (red_track_holds _ hr U e). Qed.
 
 
-(** * Typed reductions of equal erasure in moved contexts
-
-    A step in [Γ] keeps the erasure when the other side holds a relevant
-    weak head neutral of the same erasure in [Γ']: this is what the main
-    induction supplies for the steps of its reductions, from the
-    subderivations of the steps. *)
-Definition step_keeps (Γ Γ' : context) (t t' : term) : Type :=
-  forall T u U, Σ ;;; Γ |- t : T -> Σ ;;; Γ' |- u : U -> is_relevant typing Σ Γ' U ->
-    whne Σ Γ' u -> ea t = ea u -> ea t' = ea t.
-
-Inductive kept_red (Γ Γ' : context) : term -> term -> Type :=
-| kr_refl t : kept_red Γ Γ' t t
-| kr_step t t' t1 : whred1 Σ Γ t t' -> step_keeps Γ Γ' t t' -> kept_red Γ Γ' t' t1 ->
-    kept_red Γ Γ' t t1.
-
 Lemma sort_relevant {Γ A s} : Σ ;;; Γ |- A : tSort s -> is_relevant typing Σ Γ (tSort s).
 Proof.
   intro h. exists (Sort.super s). split.
@@ -1656,6 +1669,81 @@ Proof.
              (eq_trans (eq_sym e1) et) hst)
         | rw ec et in st1; pose proof (erased_step_unique wfΣ _ _ _ _ st1 st2) as e12;
           exact (IH _ _ _ _ ec ht' hw' hr h2 hw e12 hst) ] ] end.
+Qed.
+
+
+(** ** Weak head normal forms and reductions *)
+
+Lemma whnf_ne_erasure {Γ t} :
+  erasure_property (nj_whne Γ t) -> erasure_property (nj_whnf Γ t).
+Proof. intros ih Γ' T em ht hr y _. exact (ih Γ' T em ht hr). Qed.
+
+Lemma whnf_up_ne_erasure {Γ s s' A} :
+  erasure_property (nj_whne Γ A) -> erasure_property (nj_whnf Γ (tUp s s' A)).
+Proof.
+  intros ih Γ' T em ht hr y _. pose proof (up_code_typing ht) as hA.
+  exact (ih Γ' _ em hA (sort_relevant hA)).
+Qed.
+
+(** The other weak head normal forms have erasures that do not step. *)
+Lemma whnf_value_erasure {Γ t} :
+  value_former (ea t) = true -> erasure_property (nj_whnf Γ t).
+Proof.
+  intros hv Γ' T em ht hr y hs. exfalso.
+  rw (es_not_value_former _ _ _ _ hs) in hv. discriminate hv.
+Qed.
+
+Lemma whnf_cofix_app_erasure {Γ mfix idx args} :
+  erasure_property (nj_whnf Γ (mkApps (tCoFix mfix idx) args)).
+Proof.
+  intros Γ' T em ht hr y hs. exfalso.
+  rw erase_mkApps in hs. exact (es_not_mkApps_cofix _ _ _ _ _ _ hs).
+Qed.
+
+Lemma red_refl_erasure {Γ t} : erasure_property (nj_red Γ t t).
+Proof. intros Γ' _. apply kr_refl. Qed.
+
+Lemma red_step_erasure {Γ t u v} (hs : whred1 Σ Γ t u) :
+  erasure_property (nj_step Γ t u) -> erasure_property (nj_red Γ u v) ->
+  erasure_property (nj_red Γ t v).
+Proof. intros ih1 ih2 Γ' em. exact (kr_step _ _ _ _ _ hs (ih1 Γ' em) (ih2 Γ' em)). Qed.
+
+
+(** Two typed reductions of equal erasure to weak head normal forms end at
+    equal erasures. *)
+Lemma red_whnf_erasure {Γ Γ' t t1 u u1 T U} :
+  erasure_property (nj_red Γ t t1) -> erasure_property (nj_whnf Γ t1) ->
+  whred Σ Γ t t1 -> erasure_move Γ Γ' -> ea t = ea u ->
+  Σ ;;; Γ |- t : T -> is_relevant typing Σ Γ T ->
+  Σ ;;; Γ' |- u : U -> is_relevant typing Σ Γ' U ->
+  whred Σ Γ' u u1 -> whnf Σ Γ' u1 -> ea t1 = ea u1.
+Proof.
+  intros ihr ihw hr em et ht hrt hu hru hr' hw'.
+  pose proof (fst (ComputationalCertification.computation_red_sound wfΣ hNorm hInj hHeads hr ht)) as ht1.
+  exact (kept_red_agreement (ihr Γ' em) _ _ _ _ em.2 ht hu hru hr' hw' et
+    (ihw Γ' _ em ht1 hrt)).
+Qed.
+
+Lemma red_type_erasure {Γ A A' s} :
+  normal_derivation Σ (nj_red Γ A A') ->
+  erasure_property (nj_red Γ A A') -> erasure_property (nj_whnf Γ A') ->
+  erasure_property (nj_red_type Γ A A' s).
+Proof.
+  intros hr ihr ihw Γ' B B' s' s0 s0' em e hA hB hd.
+  depelim hd.
+  exact (red_whnf_erasure ihr ihw hr em e hA (sort_relevant hA) hB (sort_relevant hB)
+    ltac:(eassumption) ltac:(eassumption)).
+Qed.
+
+Lemma red_term_erasure {Γ t t' A s} :
+  normal_derivation Σ (nj_red Γ t t') ->
+  erasure_property (nj_red Γ t t') -> erasure_property (nj_whnf Γ t') ->
+  erasure_property (nj_red_term Γ t t' A s).
+Proof.
+  intros hr ihr ihw Γ' u u' B s' T U em e ht hrt hu hru hd.
+  depelim hd.
+  exact (red_whnf_erasure ihr ihw hr em e ht hrt hu hru
+    ltac:(eassumption) ltac:(eassumption)).
 Qed.
 
 End ErasureNormalDeterminism.
