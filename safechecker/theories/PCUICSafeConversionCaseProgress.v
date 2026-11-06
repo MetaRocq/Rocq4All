@@ -91,10 +91,10 @@ Proof.
      eapply (conversion_case_total (retained_value_decision q value answer));
      [intro yes|intros err no] end
  | lazymatch goal with
-   | |- context [try_origin_case_branches ?w ?inj ?quot ?norm ?parent ?info ?md ?id ?p ?p' ?c ?c' ?src ?src' ?inst ?sorts ?ht ?hu ?indices ?returns ?support ?next ?n ?ctors ?xs ?ys ?len ?hl ?hr ?ho ?cl ?cr] =>
+   | |- context [try_origin_case_branches ?w ?inj ?norm ?parent ?info ?md ?id ?p ?p' ?c ?c' ?src ?src' ?inst ?sorts ?ht ?hu ?indices ?returns ?support ?next ?n ?ctors ?xs ?ys ?len ?hl ?hr ?ho ?cl ?cr] =>
      let answer := fresh "answer" in
      eapply option_case_total;
-     [exact (try_origin_case_branches_total w inj quot norm parent info md id p p' c c' src src' inst sorts ht hu indices returns support next later_total n ctors xs ys len hl hr ho cl cr)
+     [exact (try_origin_case_branches_total w inj norm parent info md id p p' c c' src src' inst sorts ht hu indices returns support next later_total n ctors xs ys len hl hr ho cl cr)
      |intro answer; destruct answer] end
  | progress cbn [option_map]
  ]); discriminate.

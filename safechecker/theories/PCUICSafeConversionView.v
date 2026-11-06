@@ -13501,14 +13501,18 @@ Let Γ := parent.(origin_request).(problem_context).
 Let Δ := parent.(request_origin).(origin_context).
 Context
   (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
-  (sorts : compare_sort Σ Conv p.(psort) p'.(psort))
+  (relevances : relevance_of_sort p.(psort) = relevance_of_sort p'.(psort))
   (ht : ∥ typing Σ Γ (tCase ci p c sourceBranches) parent.(origin_request).(problem_type) ∥)
   (hu : ∥ typing Σ Γ (tCase ci p' c' sourceBranches') parent.(origin_request).(problem_type) ∥)
   (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
       (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
       (List.rev (ind_telescope md id p.(puinst))) ∥)
-  (returns : ∥ cumulSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
-      Conv p.(preturn) p'.(preturn) (tSort p.(psort)) ∥)
+  (moved : forall i cdecl br br',
+      ∥ declared_constructor Σ (ci.(ci_ind), i) md id cdecl ∥ ->
+      ∥ branch_judgement (Σ := Σ) Γ ci md id p p.(psort) (PCUICNormalSyntax.case_predicate_term ci md id p) i cdecl br ∥ ->
+      ∥ branch_judgement (Σ := Σ) Γ ci md id p' p'.(psort) (PCUICNormalSyntax.case_predicate_term ci md id p') i cdecl br' ∥ ->
+      ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p' br' (PCUICNormalSyntax.case_predicate_term ci md id p') i cdecl).1) br'.(bbody) (case_branch_type ci.(ci_ind) md id p' br' (PCUICNormalSyntax.case_predicate_term ci md id p') i cdecl).2 ∥ ->
+      ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br (PCUICNormalSyntax.case_predicate_term ci md id p) i cdecl).1) br'.(bbody) (case_branch_type ci.(ci_ind) md id p br (PCUICNormalSyntax.case_predicate_term ci md id p) i cdecl).2 ∥)
   (supported : origin_forest_supported parent)
   (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request))).
 
@@ -13541,8 +13545,7 @@ Proof.
    pose (q := {| problem_context := Γ ,,, cbty.1; problem_left := br.(bbody);
      problem_right := br'.(bbody); problem_type := cbty.2; problem_sort := p.(psort);
      problem_kind := CompareValue; problem_left_typed := (branch_body_typing judgeL).1;
-     problem_right_typed := branch_body_moved_dep wfΣ hInj hHeads hNorm instances sorts declared ht hu indices returns
-       judgeL judgeR (branch_body_typing judgeR).1;
+     problem_right_typed := moved n cd br br' declared judgeL judgeR (branch_body_typing judgeR).1;
      problem_type_sorted := (branch_body_typing judgeL).2.1 |}).
    assert (contexts : ∥ EC.ctx_moves (Σ := Σ) (Γ ,,, cbty.1) (Δ ,,, ownCbty.1) ∥).
    { destruct declared as [declared].
@@ -13556,7 +13559,7 @@ Proof.
      destruct wfΣ as [w]. apply sq.
      exact (EC.ctx_moves_trans (EC.ctx_moves_of_conv w wfLeft wfRight branches) extended). }
    pose (origin := @Build_view_problem_origin q (Δ ,,, ownCbty.1) ownCbty.2 p'.(psort)
-     (branch_body_typing judgeOwn).1 (branch_body_typing judgeOwn).2.1 contexts (origin_sorts_compare sorts)).
+     (branch_body_typing judgeOwn).1 (branch_body_typing judgeOwn).2.1 contexts relevances).
    pose (child := {| origin_request := q; request_origin := origin |}).
    assert (lower : origin_forest_lt child parent).
    { assert (left_supported : view_problem_supported parent.(origin_request)).
@@ -13704,7 +13707,8 @@ Proof.
    [| |exact None].
  2: { refine (Some (inr (error, _))). intro agreement. rewrite shape, right_shape in agreement.
       exact (no (case_returns_of_agreement eq_refl declared ht (problem_right_typed qR) agreement)). }
- destruct (try_origin_case_branches parent ci md id p p' c c' brs brs' instances sorts ht hu indices returns
+ destruct (try_origin_case_branches parent ci md id p p' c c' brs brs' instances (origin_sorts_compare sorts) ht hu indices
+   (fun i cd br br' d jL jR h => branch_body_moved_dep wfΣ hInj hHeads hNorm instances sorts d ht hu indices returns jL jR h)
    supported later 0 id.(ind_ctors) brs brs' lengths
    (case_branches_declared declared (case_right_branches wfΣ eq_refl declared ht))
    (case_right_branches wfΣ eq_refl declared hu) (case_right_branches wfΣ eq_refl declared own)
