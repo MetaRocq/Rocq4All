@@ -59,6 +59,15 @@ General source translation and consistency extension remain unfinished;
 
 ## Nested inductives: semantic mutualization
 
+`ModelNestedPolynomialSets.v` constructs small parameter/self container sets
+for every argument independently of a source model or selected specialization.
+It retains the parameter universe guard, proves smallness constructively even
+for invalid arguments, and derives unfolding, induction, universe independence
+and covariance at small parameters. Actual emitted copies equal this set
+interpretation by completed-target leastness and bounds. Composing these
+parameterized interpretations and constructing the full source semantic
+environment remain open.
+
 `ModelNestedFinitePair.v` derives two-family decomposition from actual target
 induction. `ModelNestedCompositionalRealizationTests.v` uses it to realize
 Tree/Rose/Box from actual emissions: RoseTree satisfies the nested Rose

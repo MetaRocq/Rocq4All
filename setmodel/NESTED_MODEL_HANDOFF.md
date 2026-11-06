@@ -13,6 +13,47 @@ the old guarded nested least-prefixed-point interpretation.
 The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization).
 
+## Parameterized sets at every small argument
+
+`ModelNestedPolynomialSets.v` constructs the parameter/self container
+interpretation for arbitrary parameter sets, independently of any source
+`env_model` or selected target specialization. It reuses the countable
+finite-code bound from `ModelNestedRose`: all constructor tags and parameter
+values lie in a small set closed under pairing, so encoded finite field lists
+and the polynomial least fixed point are bounded. This uses the existing
+universe specification, without a new choice or classical-membership premise.
+
+`polynomial_set n templates A` is the universe comprehension guarded by
+`A ∈ 𝕍 n` and the polynomial least-fixed-point predicate. Its exact membership
+law retains the guard. It is small for **every** A, including invalid arguments:
+`conditionally_small` proves this constructively using a conditional subset of
+a singleton and replacement/union closure. At valid arguments it has the
+constructor unfolding equation, induction and universe independence.
+Covariance explicitly requires the larger parameter to be small. The old
+counterexample to unrestricted covariance is not bypassed or weakened.
+
+`completed_polynomial_set` identifies actual completed copied-family lookup
+with this new set interpretation, using finite-target leastness and the
+completed parameter's smallness. No modeled source declaration is required.
+The actual-emission regression uses the four-constructor branching source,
+including repeated self fields and parameter fields following recursion. It
+constructs the ordinary target model by strict emission reading, then proves
+the copy equality. Further regressions cover tag 3's four-field constructor
+and emptiness when the parameter is the universe itself.
+
+This supplies the parameterized sets needed by a future source semantic
+environment, rather than only values at finitely selected compiled arguments.
+It does not yet construct `realized_env_model` for arbitrary nested sources.
+Composition of these parameterized interpretations through registered nested
+recipes, source-environment fields, broader syntax and source consistency
+extension remain open.
+
+Validation: full rocq-dev build passes; **287 SetModel sources** have successful
+source-matching artifacts, and **965 repository sources** are accounted for.
+The assumption audit covers bounds, unconditional smallness, covariance with
+its explicit smallness premise, unfolding/induction, target equality and the
+actual-emission regression. No new axioms/admissions or disabled guard checking.
+
 ## Composed Rose/Box realization and an explicit soundness contract
 
 `ModelNestedFinitePair.v` decomposes two families of an **actual** completed
