@@ -2346,5 +2346,43 @@ Proof.
   intros d hk Γ' T _ ht hr. exfalso. exact (quot_ind_relevant_absurd d hk ht hr).
 Qed.
 
+(** * Types reduced to weak head normal forms *)
+
+(** A weak head normal type form whose subject is not a lift is a weak head
+    normal form. *)
+Lemma type_whnf_not_up_whnf {Γ B m s} :
+  normal_derivation Σ (nj_type_whnf Γ B m s) -> not_up B -> whnf Σ Γ B.
+Proof.
+  intros d nu. depelim d.
+  - apply dn_whnf_sort.
+  - apply dn_whnf_prod.
+  - apply dn_whnf_ind.
+  - apply dn_whnf_ne. assumption.
+  - destruct nu.
+Qed.
+
+Lemma type_red_erasure {Γ A A' nA s} :
+  normal_derivation Σ (nj_red_type Γ A A' s) -> erasure_property (nj_red_type Γ A A' s) ->
+  normal_derivation Σ (nj_type_whnf Γ A' nA s) -> erasure_property (nj_type_whnf Γ A' nA s) ->
+  erasure_property (nj_type Γ A nA s).
+Proof.
+  intros dr ihr dw ihw Γ' B m s' s0 s0' em e hA hB d'.
+  pose proof (fst (ComputationalCertification.computation_type_red_sound
+    wfΣ hNorm hInj hHeads dr hA)) as hA'.
+  destruct d' as [d'|d'].
+  - depelim d'. rename d'1 into dr', d'2 into dw'.
+    pose proof (fst (ComputationalCertification.computation_type_red_sound
+      wfΣ hNorm hInj hHeads dr' hB)) as hB'.
+    pose proof (ihr Γ' B _ s' s0 s0' em e hA hB dr') as eA.
+    exact (ihw Γ' _ m s' s0 s0' em eA hA' hB' (inr dw')).
+  - destruct (type_whnf_peel hB d') as [B0 [m0 [sB0 [eB0 [tB0 [d0 [nu el]]]]]]].
+    pose proof (type_whnf_not_up_whnf d0 nu) as wB0.
+    assert (e0 : ea A = ea B0) by (rw eB0; exact e).
+    pose proof (ihr Γ' B0 B0 sB0 s0 sB0 em e0 hA tB0
+      (dn_red_type Σ Γ' B0 B0 sB0 (dn_red_refl Σ Γ' B0) wB0)) as eA.
+    pose proof (ihw Γ' B0 m0 sB0 s0 sB0 em eA hA' tB0 (inr d0)) as h.
+    rw (el (normal_form_eqb Σ) Σ s nA). exact h.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
