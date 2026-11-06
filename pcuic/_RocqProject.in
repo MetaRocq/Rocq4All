@@ -108,7 +108,6 @@ theories/Conversion/PCUICNormalSound.v
 theories/PCUICQuotSchemaTyping.v
 theories/Conversion/PCUICChainCollapse.v
 theories/Conversion/PCUICQuotReductRetyping.v
-theories/Conversion/PCUICErasureMismatch.v
 theories/Conversion/PCUICComputationalNormalSound.v
 theories/Conversion/PCUICComputationalReductionTyping.v
 theories/Conversion/PCUICComputationalNormalComparison.v
@@ -124,6 +123,7 @@ theories/Conversion/PCUICContextSelfInstantiation.v
 theories/Conversion/PCUICConstructorObserver.v
 theories/Conversion/PCUICNormalComparisonSteps.v
 theories/Conversion/PCUICNormalComparisonInduction.v
+theories/Conversion/PCUICErasureMismatch.v
 theories/Conversion/PCUICNormalCongruenceComplete.v
 theories/Conversion/PCUICNormalCaseComplete.v
 theories/Conversion/PCUICProjectionRetyping.v

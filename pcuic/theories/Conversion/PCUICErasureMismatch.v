@@ -16,7 +16,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEqual
   PCUICAnnotatedTypingUnique PCUICConversionChain PCUICAnnotatedSpine
   PCUICAnnotatedTypingBoundary PCUICTelescopeWf.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
-  PCUICDeepNormalDeterminism PCUICNormalSyntax PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalSound PCUICChainCollapse PCUICQuotReductRetyping.
+  PCUICDeepNormalDeterminism PCUICNormalSyntax PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalSound PCUICChainCollapse PCUICQuotReductRetyping
+  PCUICNormalComparisonInduction.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -70,6 +71,25 @@ Proof.
   pose proof (typing_unique wfΣ Γ _ _ _ h h5') as ch.
   exists s. split; [exact hs|]. constructor.
   exact (chain_sort_relevance wfΣ hNorm hInj ch hs hT5').
+Qed.
+(** The guard of an irrelevant case compares the predicate at the
+    scrutinee's indices with the predicate at the constructor's.  Two cases
+    with equal erasure have their two tested types related by chains, each
+    side at its own predicate sort; then the conversion one side's guard
+    records transports to the other side, since a chain between two types at
+    one sort is a conversion.  So the guards of the two sides agree, which
+    settles the risk that an erasure forgets why a singleton elimination
+    reduces on one side only. *)
+Lemma case_guard_conversion_transport
+    (headInjectivity : DeclarativeComparisonInjectivity Σ) {Δ lt rt lu ru s s'} :
+  Chain Σ Δ lt lu -> Chain Σ Δ rt ru ->
+  Σ ;;; Δ |- lu : tSort s' -> Σ ;;; Δ |- ru : tSort s' ->
+  cumulSpec0 typing Σ Δ Conv lt rt (tSort s) ->
+  cumulSpec0 typing Σ Δ Conv lu ru (tSort s').
+Proof.
+  intros cl cr hl hr c.
+  pose proof (chain_trans (chain_sym cl) (chain_trans (chain_of_conv c) cr)) as ch.
+  exact (chain_conversion_at_sort wfΣ hNorm hInj headInjectivity ch hl hr (normal_sort_eqb_refl _ _)).
 Qed.
 End ErasureMismatch.
 End AbstractPositivity.
