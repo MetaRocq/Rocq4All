@@ -635,5 +635,117 @@ Proof.
   pose proof (fix_spine_relevance ht h em hu hn hn' hr) as hr'. congruence.
 Qed.
 
+(** * The rules of quotient eliminators *)
+
+Lemma erase_const_spine_inv v c u l :
+  spine_up_free v -> ea v = mkApps (tConst c u) l ->
+  ∑ args, (v = mkApps (tConst c u) args) * (map erase_annot args = l).
+Proof.
+  revert v. induction l as [|x l ih] using rev_ind; intros v hs e.
+  - destruct v; cbn in hs, e; try discriminate. noconf e.
+    exists []. split; reflexivity.
+  - rw mkApps_app in e. cbn in e. unfold mkApp in e.
+    destruct v; cbn in hs, e; try discriminate. noconf e.
+    match goal with |- context [tApp ?na ?sA ?sB ?A ?B ?f ?a] =>
+      destruct (ih f hs ltac:(assumption)) as [args [-> ea']];
+      exists (args ++ [mk_app_annot na sA sB A B a]) end.
+    split.
+    + rw mkApps_app. reflexivity.
+    + rw map_app ea'. destruct x; cbn in *. subst. reflexivity.
+Qed.
+
+Definition quot_lift_step_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_step Γ t v => forall c u decl l, t = mkApps (tConst c u) l ->
+      declared_constant Σ c decl -> decl.(cst_quot) = Some QuotLift -> #|l| <= 6 ->
+      ∑ n1 n2 n3 n4 n5 n6, (l = [n1; n2; n3; n4; n5; n6]) *
+        ((∑ mk u' decl' m1 m2 m3, declared_constant Σ mk decl' *
+            (decl'.(cst_quot) = Some QuotMk) * (n6.(aa_arg) = mkApps (tConst mk u') [m1; m2; m3])) +
+         ∑ q', whred1 Σ Γ n6.(aa_arg) q' * (ea q' = ea n6.(aa_arg) -> ea v = ea t))
+  | _ => unit
+  end.
+
+Lemma quot_lift_step_property_holds j (h : normal_derivation Σ j) : quot_lift_step_property j.
+Proof.
+  induction h; cbn [quot_lift_step_property] in *; try exact tt;
+    intros cq uq declq l hargs dc hk hl.
+  all: try solve [exfalso; apply (f_equal head) in hargs; rw ?head_mkApps in hargs;
+    cbn in hargs; discriminate hargs].
+  - (* delta *) exfalso. destruct l as [|x l] using rev_ind.
+    + cbn in hargs. noconf hargs.
+      pose proof (PCUICDeepNormalDeterminism.quot_constant_body wfΣ dc hk) as hb.
+      rw -(declared_constant_unique wfΣ dc d) in hb. congruence.
+    + rw mkApps_app in hargs. discriminate hargs.
+  - apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
+    noconf he. exists n1, n2, n3, n4, n5, n6. split; [reflexivity|].
+    left. exists mk, u', decl', mk1, mk2, mk3. split; [split|]; assumption.
+  - apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
+    noconf he. exists n1, n2, n3, n4, n5, n6. split; [reflexivity|].
+    right. exists q'. split; [assumption|]. intro ee. cbn. unfold erase_annot. cbn.
+    rw ee. reflexivity.
+  - exfalso. apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
+    noconf he. rw -(declared_constant_unique wfΣ dc d) in hk. congruence.
+  - exfalso. apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
+    noconf he. rw -(declared_constant_unique wfΣ dc d) in hk. congruence.
+  - exfalso. destruct l as [|x l] using rev_ind; [discriminate hargs|clear IHl].
+    rw mkApps_app in hargs. cbn in hargs. unfold mkApp in hargs. noconf hargs.
+    rw length_app in hl. cbn in hl.
+    destruct (IHh _ _ _ _ eq_refl dc hk ltac:(lia)) as [? [? [? [? [? [? [-> _]]]]]]].
+    cbn in hl. lia.
+Qed.
+
+Lemma whne_quot_lift_stuck {Γ Γ' lift u decl n1 n2 n3 n4 n5 n6 T} :
+  declared_constant Σ lift decl -> decl.(cst_quot) = Some QuotLift ->
+  whne Σ Γ n6.(aa_arg) -> quot_mk_spineb Σ n6.(aa_arg) = false ->
+  (forall T', Σ ;;; Γ |- n6.(aa_arg) : T' -> is_relevant typing Σ Γ T' ->
+    stuck_at Γ' (ea n6.(aa_arg))) ->
+  Σ ;;; Γ |- mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6] : T ->
+  stuck_at Γ' (ea (mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6])).
+Proof.
+  intros d hk wn hmk ih ht. refine (stuck_peel _). intros v U v' ev h nv hs.
+  rw erase_mkApps in ev.
+  destruct (erase_const_spine_inv v lift u _ (typed_spine_up_free h nv) (eq_sym ev))
+    as [args [-> el]].
+  assert (hl : #|args| <= 6).
+  { apply (f_equal (@List.length _)) in el. rw length_map in el. cbn in el. lia. }
+  destruct (quot_lift_step_property_holds _ hs _ _ _ _ eq_refl d hk hl)
+    as [m1 [m2 [m3 [m4 [m5 [m6 [-> hc]]]]]]].
+  cbn in el. noconf el.
+  assert (e6 : ea m6.(aa_arg) = ea n6.(aa_arg)) by assumption.
+  destruct hc as [[mk [u' [decl' [k1 [k2 [k3 [[dm hm] heq]]]]]]]|[q' [hq hev]]].
+  - exfalso.
+    assert (ht' : quot_mk_spineb Σ (ea n6.(aa_arg)) = true).
+    { rw -e6 heq erase_mkApps. exact (PCUICDeepNormalDeterminism.quot_mk_spineb_true wfΣ dm hm). }
+    rw erase_quot_mk_spineb in ht'; [exact (whne_spine_up_free _ _ wn)|]. congruence.
+  - apply hev.
+    destruct (spine_argument_typing (n := 5) ht eq_refl) as [hta hda].
+    destruct (spine_argument_typing (n := 5) h eq_refl) as [hta' _].
+    refine (ih _ hta _ _ _ _ (eq_sym e6) hta' hq).
+    exists n6.(aa_sdom). split; [exact hda|constructor].
+    exact (quot_lift_argument_relevant wfΣ hNorm hInj d hk ht).
+Qed.
+
+Lemma whne_quot_lift_irrel_stuck {Γ Γ' lift u decl n1 n2 n3 n4 n5 n6 T} :
+  declared_constant Σ lift decl -> decl.(cst_quot) = Some QuotLift ->
+  isSortRel n6.(aa_sdom) Irrelevant ->
+  Σ ;;; Γ |- mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6] : T ->
+  stuck_at Γ' (ea (mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6])).
+Proof.
+  intros d hk hi ht. exfalso. exact (quot_lift_irrelevant_absurd wfΣ hNorm hInj d hk ht hi).
+Qed.
+
+(** A [Quot.ind] spine is a proof, so the stuck clause, which asks for a
+    relevant type, holds vacuously. *)
+Lemma quot_ind_relevant_absurd {Γ ind u decl n1 n2 n3 n4 n5 T} :
+  declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
+  Σ ;;; Γ |- mkApps (tConst ind u) [n1; n2; n3; n4; n5] : T ->
+  is_relevant typing Σ Γ T -> False.
+Proof.
+  intros d hk ht [s [hs [hr]]].
+  destruct (quot_ind_spine_irrelevant wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ _ d hk ht)
+    as [s' [hs' [hi]]].
+  pose proof (sort_relevance_unique wfΣ hInj hNorm hs hs') as e. congruence.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
