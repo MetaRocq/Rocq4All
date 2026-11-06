@@ -1570,5 +1570,93 @@ Lemma red_track {Γ' u u1 U e} :
   (∑ y, erased_step Σ (erase_context Γ') (ea u1) y × erased_red Σ (erase_context Γ') y e).
 Proof. intro hr. exact (red_track_holds _ hr U e). Qed.
 
+
+(** * Typed reductions of equal erasure in moved contexts
+
+    A step in [Γ] keeps the erasure when the other side holds a relevant
+    weak head neutral of the same erasure in [Γ']: this is what the main
+    induction supplies for the steps of its reductions, from the
+    subderivations of the steps. *)
+Definition step_keeps (Γ Γ' : context) (t t' : term) : Type :=
+  forall T u U, Σ ;;; Γ |- t : T -> Σ ;;; Γ' |- u : U -> is_relevant typing Σ Γ' U ->
+    whne Σ Γ' u -> ea t = ea u -> ea t' = ea t.
+
+Inductive kept_red (Γ Γ' : context) : term -> term -> Type :=
+| kr_refl t : kept_red Γ Γ' t t
+| kr_step t t' t1 : whred1 Σ Γ t t' -> step_keeps Γ Γ' t t' -> kept_red Γ Γ' t' t1 ->
+    kept_red Γ Γ' t t1.
+
+Lemma sort_relevant {Γ A s} : Σ ;;; Γ |- A : tSort s -> is_relevant typing Σ Γ (tSort s).
+Proof.
+  intro h. exists (Sort.super s). split.
+  - apply type_Sort; [exact (typing_wf_local h)|exact (typing_wf_sort wfΣ h)].
+  - constructor. destruct s; reflexivity.
+Qed.
+
+(** A step that a relevant weak head normal form of the same erasure in [Γ']
+    sees through erasure keeps the erasure. *)
+Lemma whnf_step_keeps {Γ Γ' t t' u U e T} :
+  step_keeps Γ Γ' t t' -> Σ ;;; Γ |- t : T ->
+  whnf Σ Γ' u -> Σ ;;; Γ' |- u : U -> is_relevant typing Σ Γ' U ->
+  erased_step Σ (erase_context Γ') (ea u) e -> ea t = ea u -> ea t' = ea t.
+Proof.
+  intros hk ht hw hu hr hs et.
+  pose proof (es_not_value_former _ _ _ _ hs) as hv.
+  depelim hw; cbn in hv; try discriminate hv.
+  - exact (hk _ _ _ ht hu hr ltac:(eassumption) et).
+  - exfalso. rw erase_mkApps in hs. exact (es_not_mkApps_cofix _ _ _ _ _ _ hs).
+  - pose proof (up_code_typing hu) as hA.
+    exact (hk _ _ _ ht hA (sort_relevant hA) ltac:(eassumption) et).
+Qed.
+
+Lemma red_refl_agreement {Γ' u u1 U e} :
+  whred Σ Γ' u u1 -> Σ ;;; Γ' |- u : U -> e = ea u ->
+  (forall y, erased_step Σ (erase_context Γ') e y -> stuck_at Γ' e) -> e = ea u1.
+Proof.
+  unfold whred. intro hred. remember (nj_red Γ' u u1) as j eqn:ej.
+  revert u u1 U ej. induction hred; intros u0 u2 U0 ej; try discriminate ej; noconf ej.
+  - intros _ ->. reflexivity.
+  - intros hu eu hst.
+    match goal with h1 : normal_derivation _ (nj_step _ ?x ?y),
+                    ih : forall _ _ _, nj_red _ ?y _ = _ -> _ |- _ =>
+      pose proof (fst (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads h1 hu)) as hv;
+      assert (ev : e = ea y) by
+        (destruct (erase_step Σ _ h1) as [ev|st]; [congruence|];
+         rw -eu in st; pose proof (hst _ st _ _ _ eu hu h1) as h; congruence);
+      exact (ih _ _ _ eq_refl hv ev hst) end.
+Qed.
+
+Lemma kept_red_agreement {Γ Γ' t t1} (kr : kept_red Γ Γ' t t1) :
+  forall T u u1 U, erase_context Γ = erase_context Γ' ->
+  Σ ;;; Γ |- t : T -> Σ ;;; Γ' |- u : U -> is_relevant typing Σ Γ' U ->
+  whred Σ Γ' u u1 -> whnf Σ Γ' u1 -> ea t = ea u ->
+  (forall y, erased_step Σ (erase_context Γ') (ea t1) y -> stuck_at Γ' (ea t1)) ->
+  ea t1 = ea u1.
+Proof.
+  induction kr as [t|t t' t1 hs hk kr IH]; intros T u u1 U ec ht hu hr hred hw et hst.
+  - exact (red_refl_agreement hred hu et hst).
+  - pose proof (fst (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads hs ht)) as ht'.
+    unfold whred in hred. remember (nj_red Γ' u u1) as j eqn:ej.
+    revert u u1 U ej hu hr hw et. induction hred; intros u0 u2 U0 ej hu hr hw et;
+      try discriminate ej; noconf ej.
+    + match goal with hu : Σ ;;; Γ' |- ?x : _ |- _ =>
+      destruct (erase_step Σ (nj_step Γ t t') hs) as [e1|st];
+      [ exact (IH _ _ _ _ ec ht' hu hr (dn_red_refl Σ Γ' x) hw (eq_trans (eq_sym e1) et) hst)
+      | rw ec et in st;
+        pose proof (whnf_step_keeps hk ht hw hu hr st et) as e1;
+        exact (IH _ _ _ _ ec ht' hu hr (dn_red_refl Σ Γ' x) hw (eq_trans e1 et) hst) ] end.
+    + match goal with h1 : normal_derivation _ (nj_step Γ' ?x ?y),
+                      h2 : normal_derivation _ (nj_red Γ' ?y ?z),
+                      ih : forall _ _ _, nj_red _ ?y _ = _ -> _ |- _ =>
+      pose proof (fst (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads h1 hu)) as hw';
+      destruct (erase_step Σ _ h1) as [e2|st2];
+      [ exact (ih _ _ _ eq_refl hw' hr hw (eq_trans et e2))
+      | destruct (erase_step Σ (nj_step Γ t t') hs) as [e1|st1];
+        [ exact (IH _ _ _ _ ec ht' hu hr (dn_red_step Σ Γ' x y z h1 h2) hw
+             (eq_trans (eq_sym e1) et) hst)
+        | rw ec et in st1; pose proof (erased_step_unique wfΣ _ _ _ _ st1 st2) as e12;
+          exact (IH _ _ _ _ ec ht' hw' hr h2 hw e12 hst) ] ] end.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
