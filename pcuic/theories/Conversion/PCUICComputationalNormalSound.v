@@ -1232,24 +1232,25 @@ Inductive arity_concl (kn : kername) : nat -> term -> Type :=
 Derive Signature for arity_concl.
 
 Lemma arity_concl_subst {kn n t} :
-  arity_concl kn n t -> forall s k, arity_concl kn n (subst s k t).
+  arity_concl kn n t -> forall σ k, arity_concl kn n (subst σ k t).
 Proof.
-  induction 1; intros s k; cbn; econstructor; eauto.
+  induction 1; intros σ k; cbn; econstructor; eauto.
 Qed.
 
 Lemma arity_concl_of_strip_up A : forall i0 u0,
   destInd (strip_up A) = Some (i0, u0) -> ∑ n, arity_concl i0.(inductive_mind) n A.
 Proof.
   induction A; intros i0 u0 h; cbn in h; try discriminate h.
-  - injection h as -> ->. exists 0. now econstructor.
-  - destruct (IHA3 _ _ h) as [n hn]. exists (S n). now econstructor.
+  all: first
+    [ injection h as -> ->; exists 0; now econstructor
+    | destruct (IHA _ _ h) as [n hn]; exists (S n); now econstructor ].
 Qed.
 
 Lemma arity_concl_unstrip_up {kn} A : forall n,
   arity_concl kn n (strip_up A) -> ∑ m, arity_concl kn m A.
 Proof.
-  induction A; intros n h; cbn in h; try (exists n; exact h).
-  destruct (IHA3 _ h) as [m hm]. exists (S m). now econstructor.
+  induction A; intros ? h; cbn in h; try (eexists; exact h).
+  destruct (IHA _ h) as [m hm]. exists (S m). now econstructor.
 Qed.
 
 (** [check_one_cofix] reads the conclusion with [decompose_prod_assum] and
@@ -1258,17 +1259,17 @@ Lemma arity_concl_of_decompose A : forall i0 u0,
   destInd (strip_up (decompose_prod_assum [] A).2) = Some (i0, u0) ->
   ∑ n, arity_concl i0.(inductive_mind) n A.
 Proof.
-  induction A; intros i0 u0 h; cbn in h;
-    try (exact (arity_concl_of_strip_up _ _ _ h)).
+  induction A; intros i0 u0 h;
+    try (exact (arity_concl_of_strip_up _ _ _ h)); cbn in h.
   - (* tProd *)
     rw decompose_prod_assum_ctx in h.
     destruct (decompose_prod_assum [] A2) as [ctx' t'] eqn:e. cbn in h.
-    destruct (IHA2 i0 u0 ltac:(rw e; exact h)) as [n hn].
+    destruct (IHA2 i0 u0 h) as [n hn].
     exists (S n). now econstructor.
   - (* tLetIn *)
     rw decompose_prod_assum_ctx in h.
     destruct (decompose_prod_assum [] A3) as [ctx' t'] eqn:e. cbn in h.
-    destruct (IHA3 i0 u0 ltac:(rw e; exact h)) as [n hn].
+    destruct (IHA3 i0 u0 h) as [n hn].
     exists (S n). now econstructor.
 Qed.
 
