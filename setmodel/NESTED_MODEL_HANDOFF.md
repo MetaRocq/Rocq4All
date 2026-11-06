@@ -3,12 +3,71 @@
 The general nested-inductive set model is **not finished**. The current
 construction follows PLDI §3.1 and Appendix E: model the ordinary mutual
 target first, then realize original containers at the completed main family.
-The Box/Tree universe-guard example now has a constructive realization with
-constructor membership, branch computation and nested induction. This changes
+Box/Tree and recursive Tree/List now have constructive realizations with
+constructor membership, branch computation and nested induction. The List
+realization starts from actual compiler emissions. This changes
 the proposed interpretation of nested sources; it does not repair or identify
 the old guarded nested least-prefixed-point interpretation.
 The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization).
+
+## Actual finite algebras and recursive List realization
+
+`ModelNestedFiniteAlgebra.v` derives the constructor algebra of **actual**
+completed finite-target lookup from its ordinary `env_model`. The algebra
+retains each local constructor tag and the ordered field values. Telescope
+satisfaction is equivalent to a family-membership certificate for those fields;
+the target's `em_rec` supplies the corresponding recursive hypotheses. Thus
+`finite_completed_fixed_point` proves least-fixed-point membership without an
+assumed target realization equation. Ordinary and strong induction, constructor
+introduction/unfolding, and emptiness for absent/constructor-free families are
+also derived.
+
+`finite_completed_selected` freezes any unselected families at completed
+membership and proves that the selected copies are still the least fixed point
+of their constructor algebra. Selection may cut a genuine mutual dependency
+cycle. This is the paper's completed-main construction for an arbitrary subset
+of the finite family inventory, not a covariance assertion about original
+containers evaluated at provisional main candidates.
+
+`ModelNestedMutualListTests.v` uses the **actual emitted** Tree/List target:
+Tree has a List-taking node, and List has nil plus a Tree/List-taking cons.
+Selecting only List gives precisely the ordinary nil/cons fixed point at
+completed Tree. The original, ordinary parameterized List has the same fixed
+point: its constructor equations establish closure when the parameter is
+small, and its own modeled induction establishes leastness. Completed Tree
+smallness comes from the general target backend. Consequently the specialized
+copy equals original List applied to completed Tree.
+
+The final `emitted_list_realization` theorem constructs the target model from
+`nft_list_outputs` and `nft_read_list_output`. Its inputs are a wellformed modeled
+earlier environment declaring the ordinary source List, a fresh target name,
+lawful monomorphic universes and a lawful valuation. It assumes neither a model
+of the new nested Tree nor a target model/copy fixed-point equation. Matching
+constructor tags and field encodings make the source/copy conversions identity
+functions in this example; the source's one type parameter is removed before
+encoding constructor fields.
+
+The same module proves actual source/copy constructor and branch coherence,
+realized node membership and branch beta, a ground node over nil, and the
+nested induction rule. The latter uses `realized_lists` over the subset of
+Tree payloads satisfying the induction predicate, matching the List `All`
+condition. It is a semantic induction theorem, not a mechanized general
+translation of arbitrary eliminator terms.
+
+Remaining work is automatic copy/source correspondence for every extracted
+catalog, staged realization of earlier **nested** source containers, broader
+dependent/higher-arity/captured/indexed syntax, source typing/elimination
+transport and consistency extension. The ordinary List source model used here
+is not an assumption that the old guarded nested interpretation is correct.
+Production acceptance and `only_supported` remain unchanged.
+
+Validation: full rocq-dev build passes; **280 SetModel modules** have successful
+source-matching artifacts, and **958 repository sources** are accounted for.
+The assumption audit includes finite leastness/selection, original and copied
+List fixed points, literal equivalence, constructor/case coherence, nested
+induction and the entry point from actual emissions. No new axioms, admissions
+or disabled guard checking were introduced.
 
 ## General ordinary-target backend for actual catalog emissions
 
