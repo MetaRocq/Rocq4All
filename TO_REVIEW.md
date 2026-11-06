@@ -1884,6 +1884,14 @@ Proposed resolution, under the standing licence to add premises (not normal form
 
 This changes the computational judgment that `DeepNormalizationIn` asserts. It touches about 31 uses of the rule. Not done yet, pending your review. An alternative is to relocate the clause to `nj_neutral`, whose case rule already has those premises.
 
+Ruling applied (you approved option 1). `dn_whne_case_irrel` now carries, as its last premise, `normal_derivation (nj_args Γ (p.(pparams) ++ p.(pindices)) (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) nparams)`, exactly the premise of `dn_neutral_case_irrel`. The certified twin in `PCUICNormalCertificate.v` mirrors it, so the certificate translations stay structural. Reason: refuting the `u` side's `dn_iota_irrel` needs the guard transported between `ic_context d` and `ic_context d'`, which needs a context move, which needs the parameters of the two matches to be convertible. Equal erasure alone does not give that conversion, since it is the theorem being proved. This strengthens `DeepNormalizationIn` (a neutral irrelevant case must now also have normal parameter forms). Repairs:
+- `irrelevant_case_guard_decision` (both versions) takes the parameter derivation as an extra argument. It has no users.
+- `ren_whne_case_irrel` renames the new premise with `rename_ind_telescope`.
+- `irrelevant_case_whne_bridge` (comparison induction) renormalizes the parameters in the target context through the new lemma `comparison_ind_args_normalization`. That lemma normalizes the scrutinee's inductive type and reads the `nj_args` off its `dn_type_ind` form; the reduction part is reflexive because no step starts at `tInd`.
+- Normalizer producer `singleton_stuck_certificate` (`PCUICSafeConversionView.v`) builds the parameter forms with the same lemma, from `DeepNormalizationIn`.
+- `PCUICCertifiedHeadComputation` takes a second bridge, `CertifiedArgsComputation` (new interface in `PCUICCertifiedTypeComputation.v`, proved as `certified_args_computation` in `PCUICCertifiedNormalComputation.v`). The relevance helpers `computational_decl_relevance`, `computational_lift_relevance`, `computational_context_relevances` moved to `PCUICCertifiedTypeComputation.v` to state it.
+- `staged_ranked_singleton_stop` and `template_partial_stuck_guard_lower` take the parameter derivation; the split neutral stop reuses the `dn_neutral_case_irrel` parameter premise.
+
 
 ---
 
