@@ -288,3 +288,5 @@ theories/ModelNestedPolynomialRealizationTests.v
 theories/ModelNestedFinitePair.v
 theories/ModelNestedCompositionalRealizationTests.v
 theories/ModelRealizedEnvironment.v
+theories/ModelNestedPolynomialSets.v
+theories/ModelNestedPolynomialSetsTests.v
