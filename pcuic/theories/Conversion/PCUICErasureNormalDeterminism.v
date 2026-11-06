@@ -10,7 +10,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICDeepNormalDeterminism PCUICNormalSyntax PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalSound PCUICChainCollapse PCUICQuotReductRetyping
   PCUICNormalComparisonInduction PCUICErasureSimulation PCUICErasureDeterminism PCUICFixArgumentRelevance
   PCUICNormalForms PCUICNormalComplete PCUICComputationalNormalSound PCUICComputationalNormalComparison
-  PCUICComputationalNormalCertification PCUICErasureMismatch.
+  PCUICComputationalNormalCertification PCUICErasureMismatch PCUICNormalStructuralComplete.
 From MetaRocq.PCUIC Require Import PCUICIrrelevantFields PCUICWeakeningEnvTyp PCUICAnnotatedProjection.
 From MetaRocq.PCUIC Require Import PCUICPositivityReduction PCUICCtxInst PCUICContextSubst.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICRenameTyp.
@@ -273,6 +273,27 @@ Inductive tel_rel (Γ Γ' : context) : context -> context -> Type :=
     tel_rel Γ Γ' (vdef na s b A :: Δ) (vdef na' s' b' A' :: Δ').
 Derive Signature for tel_rel.
 
+(** Two local contexts over [Γ] and its move [Γ'], related declaration by
+    declaration (the list order: the tail first).  Declarations sit at one
+    sort.  An assumption type is Chain related to its partner, read in the
+    moved context; a definition compares its type and body by conversions at
+    the common sort, as [normal_ctx_move_vdef] needs (a let analogue of a
+    Chain step is false: substitution keeps let types). *)
+Inductive ctx_rel (Γ Γ' : context) : context -> context -> Type :=
+| ctx_rel_nil : ctx_rel Γ Γ' [] []
+| ctx_rel_ass na s A Δ na' A' Δ' :
+    ctx_rel Γ Γ' Δ Δ' ->
+    Chain Σ (Γ' ,,, Δ') A' A ->
+    ctx_rel Γ Γ' (vass na s A :: Δ) (vass na' s A' :: Δ')
+| ctx_rel_def na s b A Δ na' b' A' Δ' :
+    ctx_rel Γ Γ' Δ Δ' ->
+    eq_binder_annot na' na ->
+    cumulSpec0 typing Σ (Γ' ,,, Δ') Conv b' b A' ->
+    cumulSpec0 typing Σ (Γ' ,,, Δ') Conv A' A (tSort s) ->
+    Σ ;;; Γ' ,,, Δ' |- A : tSort s ->
+    ctx_rel Γ Γ' (vdef na s b A :: Δ) (vdef na' s b' A' :: Δ').
+Derive Signature for ctx_rel.
+
 Definition erasure_property (j : normalization_judgment) : Type :=
   match j with
   | nj_whne Γ t => forall Γ' T,
@@ -309,6 +330,11 @@ Definition erasure_property (j : normalization_judgment) : Type :=
       ctx_inst (typing Σ) Γ args Δ -> ctx_inst (typing Σ) Γ' args' Δ' ->
       tel_rel Γ Γ' Δ Δ' ->
       normal_derivation Σ (nj_args Γ' args' Δ' m) ->
+      normal_form_eqb Σ n m = true
+  | nj_context Γ Δ n => forall Γ' Δ' m,
+      erasure_move Γ Γ' -> erase_context Δ = erase_context Δ' ->
+      ctx_rel Γ Γ' Δ Δ' -> wf_local Σ (Γ ,,, Δ) -> wf_local Σ (Γ' ,,, Δ') ->
+      normal_derivation Σ (nj_context Γ' Δ' m) ->
       normal_form_eqb Σ n m = true
   | _ => unit
   end.
@@ -1210,6 +1236,89 @@ Proof.
     pose proof d0 as dg'.
     unshelve eapply declared_inductive_to_gen in dg, dg'; tea.
     destruct (declared_inductive_inj dg dg') as [-> ->]. congruence. }
+Qed.
+
+(** ** Contexts *)
+
+Lemma ctx_rel_move {Γ Γ' Δ Δ'} :
+  erasure_move Γ Γ' -> ctx_rel Γ Γ' Δ Δ' -> erase_context Δ = erase_context Δ' ->
+  wf_local Σ (Γ ,,, Δ) -> wf_local Σ (Γ' ,,, Δ') ->
+  erasure_move (Γ ,,, Δ) (Γ' ,,, Δ').
+Proof.
+  intros em r. induction r; intros ee hw hw'.
+  - exact em.
+  - split; [|rw !erase_context_app em.2 ee; reflexivity].
+    pose proof (f_equal (@tl _) ee) as et. cbn in et.
+    destruct (IHr et (All_local_env_tip hw).1 (All_local_env_tip hw').1) as [mv _].
+    exact (normal_ctx_move_vass_chain wfΣ mv hw' hw c).
+  - split; [|rw !erase_context_app em.2 ee; reflexivity].
+    pose proof (f_equal (@tl _) ee) as et. cbn in et.
+    destruct (IHr et (All_local_env_tip hw).1 (All_local_env_tip hw').1) as [mv _].
+    exact (normal_ctx_move_vdef wfΣ mv hw' hw e c c0 t).
+Qed.
+
+Lemma context_type_strict {Γ Γ' A A' nA nA' s} :
+  erasure_move Γ Γ' -> ea A = ea A' ->
+  Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ' |- A' : tSort s ->
+  normal_derivation Σ (nj_type Γ A nA s) -> erasure_property (nj_type Γ A nA s) ->
+  normal_derivation Σ (nj_type Γ' A' nA' s) ->
+  normal_form_eqb Σ nA nA' = true.
+Proof.
+  intros em e tA tA' d ih d'.
+  pose proof (ih _ _ _ _ _ _ em e tA tA' (inl d')) as el.
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads d s tA) as [_ cA].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads d' s tA') as [_ cA'].
+  exact (el_eqb_strict_at_sort cA cA' (normal_sort_eqb_refl _ _) el).
+Qed.
+
+Lemma context_assum_erasure {Γ Δ na s A nΔ nA} :
+  isSortRel s na.(binder_relevance) ->
+  normal_derivation Σ (nj_context Γ Δ nΔ) -> erasure_property (nj_context Γ Δ nΔ) ->
+  normal_derivation Σ (nj_type (Γ ,,, Δ) A nA s) -> erasure_property (nj_type (Γ ,,, Δ) A nA s) ->
+  erasure_property (nj_context Γ (vass na s A :: Δ)
+    (nfCons (nfAssum na.(binder_relevance) s nA) nΔ)).
+Proof.
+  intros hs dΔ ihΔ dA ihA Γ' Δ' m em e r hw hw' d'.
+  depelim r. depelim d'.
+  rw !erase_context_cons in e. pose proof e as e'. injection e' as en eA eΔ.
+  cbn in hw, hw'.
+  pose proof (ctx_rel_move em r eΔ (All_local_env_tip hw).1 (All_local_env_tip hw').1) as emΔ.
+  pose proof (unlift_TypUniv (All_local_env_tip hw).2) as tA.
+  pose proof (unlift_TypUniv (All_local_env_tip hw').2) as tA'.
+  cbn in tA, tA'.
+  cbn [normal_form_eqb]. rw en normal_sort_eqb_refl eqb_refl. cbn [andb].
+  rw (ihΔ _ _ _ em eΔ r (All_local_env_tip hw).1 (All_local_env_tip hw').1 d'1) andb_true_r.
+  exact (context_type_strict emΔ eA tA tA' dA ihA d'2).
+Qed.
+
+Lemma context_def_erasure {Γ Δ na s b A nΔ nA nb} :
+  isSortRel s na.(binder_relevance) ->
+  normal_derivation Σ (nj_context Γ Δ nΔ) -> erasure_property (nj_context Γ Δ nΔ) ->
+  normal_derivation Σ (nj_type (Γ ,,, Δ) A nA s) -> erasure_property (nj_type (Γ ,,, Δ) A nA s) ->
+  normal_derivation Σ (nj_normal (Γ ,,, Δ) b nb A nA s) ->
+  erasure_property (nj_normal (Γ ,,, Δ) b nb A nA s) ->
+  erasure_property (nj_context Γ (vdef na s b A :: Δ)
+    (nfCons (nfDef na.(binder_relevance) s nA nb) nΔ)).
+Proof.
+  intros hs dΔ ihΔ dA ihA db ihb Γ' Δ' m em e r hw hw' d'.
+  depelim r. depelim d'.
+  rw !erase_context_cons in e. pose proof e as e'. injection e' as en eb eA eΔ.
+  cbn in hw, hw'.
+  pose proof (ctx_rel_move em r eΔ (All_local_env_tip hw).1 (All_local_env_tip hw').1) as emΔ.
+  pose proof (unlift_TypUniv (All_local_env_tip hw).2) as tA.
+  pose proof (unlift_TypUniv (All_local_env_tip hw').2) as tA'.
+  pose proof (unlift_TermTyp (All_local_env_tip hw).2) as tb.
+  pose proof (unlift_TermTyp (All_local_env_tip hw').2) as tb'.
+  cbn in tA, tA', tb, tb'.
+  assert (ch : Chain Σ (Γ ,,, Δ) A A').
+  { apply chain_sym. refine (chain_cons (existT _ s _) (chain_nil _ _ _)).
+    exact (normal_ctx_move_cumul wfΣ (normal_ctx_move_sym (All_local_env_tip hw).1 emΔ.1) c0). }
+  cbn [normal_form_eqb]. rw en normal_sort_eqb_refl eqb_refl. cbn [andb].
+  rw (ihΔ _ _ _ em eΔ r (All_local_env_tip hw).1 (All_local_env_tip hw').1 d'1) andb_true_r.
+  rw (context_type_strict emΔ eA tA tA' dA ihA d'2).
+  exact (ihb _ _ _ _ _ _ emΔ eb tb tb' ch (inl d'3)).
 Qed.
 
 End ErasureNormalDeterminism.
