@@ -491,5 +491,149 @@ Proof.
     first [assumption | symmetry; assumption | congruence].
 Qed.
 
+(** * The rules of fixpoints *)
+
+Lemma erase_fix_spine_inv u m i l :
+  spine_up_free u -> ea u = mkApps (tFix m i) l ->
+  ∑ mfix args, (u = mkApps (tFix mfix i) args) * (erase_defs mfix = m) *
+    (map erase_annot args = l).
+Proof.
+  revert u. induction l as [|x l ih] using rev_ind; intros u hs e.
+  - destruct u; cbn in hs, e; try discriminate. noconf e.
+    exists mfix, []. split; [split; reflexivity|reflexivity].
+  - rw mkApps_app in e. cbn in e. unfold mkApp in e.
+    destruct u; cbn in hs, e; try discriminate. noconf e.
+    match goal with |- context [tApp ?na ?sA ?sB ?A ?B ?f ?a] =>
+      destruct (ih f hs ltac:(assumption)) as [mf [args [[-> em] ea']]];
+      exists mf, (args ++ [mk_app_annot na sA sB A B a]) end.
+    split; [split|].
+    + rw mkApps_app. reflexivity.
+    + exact em.
+    + rw map_app ea'. destruct x; cbn in *. subst. reflexivity.
+Qed.
+
+Definition fix_step_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_step Γ t v => forall mfix idx args, t = mkApps (tFix mfix idx) args ->
+      ∑ narg fn a, (unfold_fix mfix idx = Some (narg, fn)) * (nth_error args narg = Some a) *
+        (isSortRel a.(aa_sdom) Relevant) *
+        ((is_constructor narg (map aa_arg args) = true) +
+         ∑ a', whred1 Σ Γ a.(aa_arg) a' × (ea a' = ea a.(aa_arg) -> ea v = ea t))
+  | _ => unit
+  end.
+
+Lemma fix_step_property_holds j (h : normal_derivation Σ j) : fix_step_property j.
+Proof.
+  induction h; cbn [fix_step_property] in *; try exact tt; intros mfix' idx' args' hargs.
+  all: try head_absurd.
+  - apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
+    noconf he. exists narg, fn, a. split; [split; [split|]|]; try assumption.
+    left. assumption.
+  - apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
+    noconf he. exists narg, fn, a. split; [split; [split|]|]; try assumption.
+    + subst narg. rw nth_error_app_ge; [lia|]. now rw Nat.sub_diag.
+    + right. exists a'. split; [assumption|]. intro ee.
+      rw !erase_mkApps !map_app. cbn. unfold erase_annot. cbn. rw ee. reflexivity.
+  - destruct args' as [|x args'] using rev_ind; [discriminate hargs|clear IHargs'].
+    rw mkApps_app in hargs. cbn in hargs. unfold mkApp in hargs. noconf hargs.
+    destruct (IHh _ _ _ eq_refl) as [narg [fn [a0 [[[hu hn] hr] hc]]]].
+    exists narg, fn, a0. split; [split; [split|]|]; try assumption.
+    + rw nth_error_app_lt; [apply nth_error_Some_length in hn; lia|]. exact hn.
+    + destruct hc as [hc|[a' [ha hev]]].
+      * left. unfold is_constructor in *. rw map_app nth_error_app_lt;
+          [apply nth_error_Some_length in hn; len; lia|]. exact hc.
+      * right. exists a'. split; [assumption|]. intro ee. cbn [ea].
+        rw (hev ee). reflexivity.
+Qed.
+
+Lemma fix_step_cases {Γ mfix idx args v} :
+  whred1 Σ Γ (mkApps (tFix mfix idx) args) v ->
+  ∑ narg fn a, (unfold_fix mfix idx = Some (narg, fn)) * (nth_error args narg = Some a) *
+    (isSortRel a.(aa_sdom) Relevant) *
+    ((is_constructor narg (map aa_arg args) = true) +
+     ∑ a', whred1 Σ Γ a.(aa_arg) a' ×
+       (ea a' = ea a.(aa_arg) -> ea v = ea (mkApps (tFix mfix idx) args))).
+Proof. intro hs. exact (fix_step_property_holds _ hs _ _ _ eq_refl). Qed.
+
+Lemma whne_fix_undef_stuck {Γ' mfix idx} :
+  unfold_fix mfix idx = None -> stuck_at Γ' (ea (tFix mfix idx)).
+Proof.
+  intros hu. refine (stuck_peel _). intros v U v' ev h nv hs. exfalso.
+  destruct (erase_fix_spine_inv v (erase_defs mfix) idx [] (typed_spine_up_free h nv) (eq_sym ev))
+    as [mf [args' [[-> em] _]]].
+  destruct (fix_step_cases hs) as [narg [fn [a [[[hu' _] _] _]]]].
+  apply erase_unfold_fix in hu'. rw em (erase_unfold_fix_none _ _ hu) in hu'. discriminate hu'.
+Qed.
+
+Lemma whne_fix_short_stuck {Γ' mfix idx args narg fn} :
+  unfold_fix mfix idx = Some (narg, fn) -> nth_error (map aa_arg args) narg = None ->
+  stuck_at Γ' (ea (mkApps (tFix mfix idx) args)).
+Proof.
+  intros hu hn. refine (stuck_peel _). intros v U v' ev h nv hs. exfalso.
+  rw erase_mkApps in ev.
+  destruct (erase_fix_spine_inv v (erase_defs mfix) idx _ (typed_spine_up_free h nv) (eq_sym ev))
+    as [mf [args' [[-> em] el]]].
+  destruct (fix_step_cases hs) as [narg' [fn' [a [[[hu' hn'] _] _]]]].
+  apply erase_unfold_fix in hu, hu'. rw em hu in hu'. noconf hu'.
+  apply nth_error_None in hn. apply nth_error_Some_length in hn'.
+  apply (f_equal (@List.length _)) in el. rw !length_map in el, hn. lia.
+Qed.
+
+Lemma fix_spine_relevance {Γ Γ' mfix mfix' idx args args' T T' narg fn a a'} :
+  Σ ;;; Γ |- mkApps (tFix mfix idx) args : T ->
+  Σ ;;; Γ' |- mkApps (tFix mfix' idx) args' : T' ->
+  erase_defs mfix' = erase_defs mfix ->
+  unfold_fix mfix idx = Some (narg, fn) ->
+  nth_error args narg = Some a -> nth_error args' narg = Some a' ->
+  isSortRel a'.(aa_sdom) Relevant -> isSortRel a.(aa_sdom) Relevant.
+Proof.
+  intros ht h em hu hn hn' hr.
+  rw (fix_argument_relevance_erasure wfΣ hNorm hInj ht h (eq_sym em) hu hn hn'). exact hr.
+Qed.
+
+Lemma whne_fix_stuck_stuck {Γ Γ' mfix idx args narg fn a T} :
+  unfold_fix mfix idx = Some (narg, fn) -> nth_error (map aa_arg args) narg = Some a ->
+  whne Σ Γ a ->
+  (forall T', Σ ;;; Γ |- a : T' -> is_relevant typing Σ Γ T' -> stuck_at Γ' (ea a)) ->
+  Σ ;;; Γ |- mkApps (tFix mfix idx) args : T ->
+  stuck_at Γ' (ea (mkApps (tFix mfix idx) args)).
+Proof.
+  intros hu hn wa ih ht. refine (stuck_peel _). intros v U v' ev h nv hs.
+  rw erase_mkApps in ev.
+  destruct (erase_fix_spine_inv v (erase_defs mfix) idx _ (typed_spine_up_free h nv) (eq_sym ev))
+    as [mf [args' [[-> em] el]]].
+  destruct (fix_step_cases hs) as [narg' [fn' [a' [[[hu' hn'] hr] hc]]]].
+  pose proof hu as hu0. apply erase_unfold_fix in hu0, hu'. rw em hu0 in hu'. noconf hu'.
+  rw nth_error_map in hn. destruct (nth_error args narg) as [a0|] eqn:ha0; noconf hn.
+  assert (eaa : ea a'.(aa_arg) = ea a0.(aa_arg)).
+  { apply (f_equal (fun l => nth_error l narg)) in el. rw !nth_error_map hn' ha0 in el.
+    cbn in el. noconf el. assumption. }
+  destruct hc as [hc|[a'' [ha hev]]].
+  - exfalso. unfold is_constructor in hc. rw nth_error_map hn' in hc. cbn in hc.
+    apply erase_isConstruct_app in hc. rw eaa (whne_isConstruct_erase _ _ wa) in hc.
+    discriminate hc.
+  - apply hev.
+    destruct (spine_argument_typing ht ha0) as [hta hda].
+    destruct (spine_argument_typing h hn') as [hta' _].
+    refine (ih _ hta _ _ _ _ (eq_sym eaa) hta' ha).
+    exists a0.(aa_sdom). split; [exact hda|constructor].
+    exact (fix_spine_relevance ht h em hu ha0 hn' hr).
+Qed.
+
+Lemma whne_fix_irrel_stuck {Γ Γ' mfix idx args narg fn a T} :
+  unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some a ->
+  isSortRel a.(aa_sdom) Irrelevant ->
+  Σ ;;; Γ |- mkApps (tFix mfix idx) args : T ->
+  stuck_at Γ' (ea (mkApps (tFix mfix idx) args)).
+Proof.
+  intros hu hn hirr ht. refine (stuck_peel _). intros v U v' ev h nv hs. exfalso.
+  rw erase_mkApps in ev.
+  destruct (erase_fix_spine_inv v (erase_defs mfix) idx _ (typed_spine_up_free h nv) (eq_sym ev))
+    as [mf [args' [[-> em] el]]].
+  destruct (fix_step_cases hs) as [narg' [fn' [a' [[[hu' hn'] hr] _]]]].
+  pose proof hu as hu0. apply erase_unfold_fix in hu0, hu'. rw em hu0 in hu'. noconf hu'.
+  pose proof (fix_spine_relevance ht h em hu hn hn' hr) as hr'. congruence.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
