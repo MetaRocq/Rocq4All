@@ -2707,5 +2707,68 @@ Proof.
     destruct s; cbn in r, hs; discriminate.
 Qed.
 
+(** ** Sorts of erasure equal type codes *)
+
+Lemma ind_sort_of {Γ i u args s} :
+  Σ ;;; Γ |- tInd i u args : tSort s ->
+  ∑ md id, declared_inductive Σ i md id × normal_sort_eqb Σ s id.(ind_sort)@[u] = true.
+Proof.
+  intro h.
+  pose proof (wfΓ := typing_wf_local h).
+  assert (inv : ∑ md id, declared_inductive Σ i md id
+    × consistent_instance_ext Σ md.(ind_universes) u
+    × ctx_inst (typing Σ) Γ args (List.rev (ind_telescope md id u))).
+  { clear -h wfΓ. remember (tSort s) as T eqn:eT. clear eT wfΓ.
+    depind h; eauto. }
+  destruct inv as [md [id [hd [cu ci]]]].
+  exists md, id. split; [exact hd|].
+  apply normal_sort_eqb_spec.
+  exact (sort_of_type_compare wfΣ hNorm hInj h (type_Ind _ _ _ _ _ _ _ wfΓ hd cu ci)).
+Qed.
+
+(** Two type codes in one context with equal erasures, one a sort or an
+    inductive and the other no lift, live at comparable sorts. *)
+Lemma code_sorts_agree {Δ X Y sX sY} :
+  Σ ;;; Δ |- X : tSort sX -> Σ ;;; Δ |- Y : tSort sY ->
+  ea X = ea Y -> not_up X -> not_up Y ->
+  match X with tSort _ | tInd _ _ _ => True | _ => False end ->
+  normal_sort_eqb Σ sX sY = true.
+Proof.
+  intros hX hY e nX nY f.
+  destruct X; try contradiction; destruct Y; cbn in e; try discriminate e; try contradiction.
+  - injection e as <-. apply normal_sort_eqb_spec. exact (sort_of_type_compare wfΣ hNorm hInj hX hY).
+  - injection e as <- <- _.
+    destruct (ind_sort_of hX) as [md [id [hd e1]]].
+    destruct (ind_sort_of hY) as [md' [id' [hd' e2]]].
+    pose proof hd as hg. pose proof hd' as hg'.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    destruct (declared_inductive_inj hg' hg) as [-> ->].
+    exact (normal_sort_eqb_trans _ _ _ _ e1 (normal_sort_eqb_sym _ _ _ e2)).
+Qed.
+
+(** A stuck lift at a sort cannot have the erasure of a sort or an inductive
+    read at the same sort: its code sits at the source sort, strictly below. *)
+Lemma up_code_clash {Δ t S s1 s2 A1 S2} :
+  Σ ;;; Δ |- t : tSort S -> not_up t -> value_former (ea t) = true ->
+  Chain Σ Δ (tSort S) (tSort S2) -> normal_sort_eqb Σ S2 s2 = true ->
+  normal_sort_eqb Σ s1 s2 = false -> whnf Σ Δ (tUp s1 s2 A1) ->
+  Σ ;;; Δ |- A1 : tSort s1 -> ea A1 = ea t -> False.
+Proof.
+  intros ht nt vt ch e2 ne w hA1 e.
+  assert (ef : match A1 with tSort _ | tInd _ _ _ => True | _ => False end).
+  { depelim w; try exact I; exfalso.
+    all: try solve [exact (PCUICDeepNormalDeterminism.whne_not_up _ _ _ _ w)
+                   |apply mkApps_eq_up in H; discriminate H
+                   |symmetry in H; apply mkApps_eq_up in H; discriminate H].
+    pose proof (whne_value_former_erase _ _ w) as hv. rw e0 vt in hv. discriminate hv. }
+  pose proof (code_sorts_agree hA1 ht e ltac:(destruct A1; cbn; tauto) nt ef) as e1.
+  pose proof (chain_sorts_collapse wfΣ hNorm hInj (typing_wf_local ht)
+    (typing_wf_sort wfΣ ht) ch) as cS.
+  assert (eS : normal_sort_eqb Σ S S2 = true) by now apply normal_sort_eqb_spec.
+  pose proof (normal_sort_eqb_trans _ _ _ _ e1 (normal_sort_eqb_trans _ _ _ _ eS e2)) as h.
+  rw h in ne. discriminate ne.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
