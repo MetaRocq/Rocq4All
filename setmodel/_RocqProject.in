@@ -283,3 +283,5 @@ theories/NestedFiniteTargetTests.v
 theories/ModelNestedFiniteTargetTests.v
 theories/ModelNestedFiniteAlgebra.v
 theories/ModelNestedMutualListTests.v
+theories/ModelNestedPolynomialRealization.v
+theories/ModelNestedPolynomialRealizationTests.v
