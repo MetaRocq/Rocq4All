@@ -4714,5 +4714,59 @@ Proof.
   exact (neutral_eqb_chain em tt tu dfull dfull0 eqb_all).
 Qed.
 
+Lemma fix_typing_parts {Γ mfix idx U} :
+  Σ ;;; Γ |- tFix mfix idx : U ->
+  wf_local Σ Γ × fix_guard Σ Γ mfix ×
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
+  wf_fixpoint Σ mfix × All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix).
+Proof.
+  intro h. remember (tFix mfix idx) as t eqn:et.
+  induction h; try discriminate et; try solve [eauto].
+  injection et as <- <-. repeat split; assumption.
+Qed.
+
+Lemma neutral_fix_erasure {Γ mfix idx decl args A nds nargs s nA} :
+  nth_error mfix idx = Some decl ->
+  erasure_property (nj_whne Γ (mkApps (tFix mfix idx) args)) ->
+  normal_derivation Σ (nj_mfix Γ (fix_context mfix) mfix nds) ->
+  erasure_property (nj_mfix Γ (fix_context mfix) mfix nds) ->
+  normal_derivation Σ (nj_spine Γ (tFix mfix idx) decl.(dtype) args nargs A) ->
+  erasure_property (nj_spine Γ (tFix mfix idx) decl.(dtype) args nargs A) ->
+  normal_derivation Σ (nj_type Γ A nA s) ->
+  normal_derivation Σ (nj_neutral Γ (mkApps (tFix mfix idx) args) (nfFix idx nds nargs) A s) ->
+  erasure_property (nj_neutral Γ (mkApps (tFix mfix idx) args) (nfFix idx nds nargs) A s).
+Proof.
+  intros hn ihw dm ihm dsp ihs dA dfull.
+  split; [exact ihw|].
+  apply neutral_of_base. intros Γ' u0 m B0 s' T U em e tt tu d' nr.
+  pose proof d' as dfull0.
+  depelim d'; try solve [destruct nr | cbn in e; discriminate e | exfalso; fix_app_clash e
+    | exfalso; refine (app_fix_clash tu _ (eq_sym e)); assumption].
+  rename d'2 into dm0, d'3 into dsp0.
+  rw !erase_mkApps in e.
+  apply mkApps_eq_inj in e; [|reflexivity|reflexivity].
+  destruct e as [eh eargs]. cbn in eh. injection eh as edefs <-.
+  destruct (annotated_mkApps_head tt) as [V hV].
+  destruct (annotated_mkApps_head tu) as [V' hV'].
+  destruct (fix_typing_parts hV) as [wΓ [gd [tys [bds [wx ob]]]]].
+  destruct (fix_typing_parts hV') as [wΓ' [gd' [tys' [bds' [wx' ob']]]]].
+  destruct (ihm Γ' (fix_context mfix0) mfix0 nds0 em edefs
+    (ltac:(eapply on_def_type_typing; exact tys)) (ltac:(eapply on_def_type_typing; exact tys')) dm0) as [chs ihm'].
+  pose proof (wfx := wf_local_fix_context wΓ bds).
+  pose proof (wfx' := wf_local_fix_context wΓ' bds').
+  pose proof (emx := fix_context_erasure_move em wfx wfx' chs).
+  assert (hl : #|fix_context mfix| = #|fix_context mfix0|).
+  { rw !fix_context_length. exact (All2_length chs). }
+  pose proof (ihm' emx hl wfx (def_body_typing bds) (def_body_typing bds')) as en.
+  pose proof (All2_nth_error _ _ _ chs hn e0) as chD. cbn in chD.
+  pose proof (type_Fix _ _ _ _ _ wΓ gd hn tys bds wx ob) as th.
+  pose proof (type_Fix _ _ _ _ _ wΓ' gd' e0 tys' bds' wx' ob') as th'.
+  assert (eh : ea (tFix mfix idx) = ea (tFix mfix0 idx)) by (cbn; rw edefs; reflexivity).
+  destruct (ihs Γ' _ _ _ _ _ _ _ em eh eargs tt th tu th' chD dsp0) as [es ch].
+  split; [|exact ch].
+  cbn [normal_form_eqb]. rw eqb_refl en es. reflexivity.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
