@@ -1864,6 +1864,26 @@ Design notes for step 3, the erasure determinism theorem: it must be stated on t
 
 *Update (route B, step 3, whne clause, 2026-11-06).* The `nj_whne` clause of `erasure_property` as first stated was false, so it now also asks that the neutral's type be relevant (`is_relevant typing Σ Γ T`) and concludes `stuck_at Γ' (ea t)`. Counterexample to the old clause: `t` a `Quot.ind` spine stuck by `dn_whne_quot_ind_stuck` because its `Quot.mk` node annotations are not principal, `u` the same spine with principal annotations (equal erasure, both typed), which steps by `dn_quot_ind` and changes erasure. Such a spine is a proof (`quot_ind_spine_irrelevant`), so relevance excludes it through `term_relevance_unique`. Consumers supply relevance: types live at a sort (relevant), `dn_normal_red` has a non-SProp sort. No new assumption. Proved so far: `stuck_peel` (lifts never applied, `app_head_not_up`; statements about non-lift typed terms extend to all), `app_step_cases`, `app_function_relevant`, and the rule lemmas `whne_rel_stuck`, `whne_const_stuck`, `whne_app_stuck`. Propagating relevance to the scrutinee of `dn_whne_proj` needs a lemma that a projection of an SProp record has an SProp type (SProp records with projections have `IntoAny`, so by `elim_sort_sprop_ind` every field is SProp; `on_proj_sort` and `declared_projection_sorting` then give the sort).
 
+*Update (route B, step 3, whne rule lemmas, 2026-11-06).* `PCUICErasureNormalDeterminism.v` now proves the stuck clause for every `nj_whne` rule except `dn_whne_case_irrel`. No admits and no new assumptions. New lemmas:
+- `whne_case_stuck` and `whne_case_empty_stuck`.
+- `irrelevant_projection_sort`: a projection of a declared record with `ind_relevance = Irrelevant` has `proj_sort = sSProp`. The proof goes through `irrelevant_constructor_fields_no_indices` and `smash_context_sorts`. `projection_record_relevant` follows from it, and so does `whne_proj_stuck`.
+- `erase_fix_spine_inv`, and `fix_step_cases`, which inverts a real step of a fixpoint spine. These give `whne_fix_undef_stuck`, `whne_fix_short_stuck`, `whne_fix_stuck_stuck` and `whne_fix_irrel_stuck`. The last two use `fix_argument_relevance_erasure`.
+- `erase_const_spine_inv`, and `quot_lift_step_property_holds`, which inverts a real step of a `Quot.lift` spine. These give `whne_quot_lift_stuck` and `whne_quot_lift_irrel_stuck`.
+- `quot_ind_relevant_absurd`: both `Quot.ind` whne rules are vacuous under the relevance hypothesis.
+
+Open point: `dn_whne_case_irrel` (this is not a counterexample). The `t` side is stuck because its guard is false. The `u` side (same erasure, in `Γ'`) fires `dn_iota_irrel` with a true guard. To refute this, the guard must be transported between the two sides, as in `case_guard_transport`. That transport needs four things:
+- Chains between the tested types `ic_left d`/`ic_left d'` and `ic_right d`/`ic_right d'`. These come from the `nj_type` IH on the premises `nl`, `nr` and from `computational_type_el_chain`.
+- For that IH, an `erasure_move` from `ic_context d` to `ic_context d'`.
+- Erasure laws for `case_comparison_left` and `(case_branch_result _).2`, analogous to `erase_ic_reduct_of`. These are routine.
+- The `normal_ctx_move` part of the erasure move. This needs the parameters of `p` and `p'` to be convertible, but we only know they have equal erasure. Concluding conversion from equal erasure is the theorem being proved, and the rule carries no derivation of the parameters to apply an IH to.
+
+Proposed resolution, under the standing licence to add premises (not normal form data) to `normal_derivation`: give `dn_whne_case_irrel` the premises `dn_neutral_case_irrel` already carries, namely `nj_args` of `pparams ++ pindices`. Then:
+1. The `nj_args` IH gives equal parameter forms.
+2. Soundness turns these into conversion.
+3. Context conversion of the branch context gives the move.
+
+This changes the computational judgment that `DeepNormalizationIn` asserts. It touches about 31 uses of the rule. Not done yet, pending your review. An alternative is to relocate the clause to `nj_neutral`, whose case rule already has those premises.
+
 
 ---
 
