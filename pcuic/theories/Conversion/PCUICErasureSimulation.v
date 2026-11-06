@@ -228,3 +228,116 @@ Proof.
     rw !erase_context_length. unfold expand_lets, expand_lets_k.
     rw erase_context_assumptions erase_context_length. reflexivity.
 Qed.
+
+Definition erase_annot (a : app_annot) : app_annot :=
+  mk_app_annot er_name er_sort er_sort er_ph er_ph (ea a.(aa_arg)).
+
+Lemma erase_mkApps f args : ea (mkApps f args) = mkApps (ea f) (map erase_annot args).
+Proof. induction args in f |- *; cbn; [reflexivity|]. now rw IHargs. Qed.
+
+Lemma erase_isConstruct_app t : isConstruct_app t -> isConstruct_app (ea t).
+Proof. destruct t; cbn; congruence. Qed.
+
+Lemma erase_is_constructor n args :
+  is_constructor n (map aa_arg args) ->
+  is_constructor n (map aa_arg (map erase_annot args)).
+Proof.
+  unfold is_constructor. rw !nth_error_map.
+  destruct (nth_error args n); cbn; [apply erase_isConstruct_app|easy].
+Qed.
+
+Definition erase_defs (mfix : mfixpoint) : mfixpoint :=
+  map (map_def_su (fun _ => er_sort) ea ea) mfix.
+
+Lemma erase_fix_subst mfix : map ea (fix_subst mfix) = fix_subst (erase_defs mfix).
+Proof.
+  unfold fix_subst, erase_defs. rw length_map.
+  induction #|mfix|; cbn; [reflexivity|]. now rw IHn.
+Qed.
+
+Lemma erase_cofix_subst mfix : map ea (cofix_subst mfix) = cofix_subst (erase_defs mfix).
+Proof.
+  unfold cofix_subst, erase_defs. rw length_map.
+  induction #|mfix|; cbn; [reflexivity|]. now rw IHn.
+Qed.
+
+Lemma erase_unfold_fix mfix idx narg fn :
+  unfold_fix mfix idx = Some (narg, fn) ->
+  unfold_fix (erase_defs mfix) idx = Some (narg, ea fn).
+Proof.
+  unfold unfold_fix, erase_defs. rw nth_error_map.
+  destruct nth_error as [d|]; cbn; [|congruence]. intros [= <- <-].
+  now rw erase_subst -erase_fix_subst.
+Qed.
+
+Lemma erase_unfold_cofix mfix idx narg fn :
+  unfold_cofix mfix idx = Some (narg, fn) ->
+  unfold_cofix (erase_defs mfix) idx = Some (narg, ea fn).
+Proof.
+  unfold unfold_cofix, erase_defs. rw nth_error_map.
+  destruct nth_error as [d|]; cbn; [|congruence]. intros [= <- <-].
+  now rw erase_subst -erase_cofix_subst.
+Qed.
+
+(** The reduct of an irrelevant match, as a function of the declarations and
+    the node's own data. *)
+Definition ic_reduct_of ci mdecl idecl cdecl (p : predicate term) c br :=
+  let cbty := case_branch_result ci mdecl idecl p br cdecl in
+  let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
+  iota_red 0 p (List.rev (make_projections ci_br c p.(pparams) p.(pindices)
+    p.(puinst) p.(pcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl)
+    cbty.1 cbty.1)) br.
+
+Lemma ic_reduct_eq {cf : checker_flags} {Σ Γ ci p c brs} (d : irrelevant_case_data Σ Γ ci p c brs) :
+  ic_reduct d = ic_reduct_of ci (ic_mdecl d) (ic_idecl d) (ic_cdecl d) p c (ic_branch d).
+Proof. reflexivity. Qed.
+
+Lemma erase_forget_types Γ : forget_types (erase_context Γ) = forget_types Γ.
+Proof.
+  unfold erase_context, erase_context_with, map_context_su, forget_types.
+  now rw map_map.
+Qed.
+
+Lemma erase_case_branch_context ci mdecl idecl p br cdecl :
+  erase_context (case_branch_result ci mdecl idecl p br cdecl).1 =
+  map2 set_binder_name (forget_types br.(bcontext))
+    (inst_case_context (map ea p.(pparams)) p.(puinst)
+      (erase_context (cstr_branch_context ci.(ci_ind) mdecl cdecl))).
+Proof.
+  unfold case_branch_result. rw case_branch_type_fst.
+  unfold case_branch_context, case_branch_context_gen, pre_case_branch_context_gen.
+  now rw erase_set_binder_names erase_inst_case_context.
+Qed.
+
+Lemma erase_map_idem l : map ea (map ea l) = map ea l.
+Proof. rw map_map. apply map_ext, erase_idem. Qed.
+
+Lemma erase_context_idem Γ : erase_context (erase_context Γ) = erase_context Γ.
+Proof.
+  unfold erase_context. apply erase_context_with_idem.
+  induction Γ as [|[na b ty s] Γ IH]; constructor; auto.
+  split; cbn; [destruct b; cbn; [apply erase_idem|exact tt]|apply erase_idem].
+Qed.
+
+Lemma erase_predicate_idem p : erase_predicate (erase_predicate p) = erase_predicate p.
+Proof.
+  unfold erase_predicate; cbn [pparams pindices pcontext preturn puinst psort].
+  now rw erase_map_idem erase_map_idem erase_context_idem erase_idem.
+Qed.
+
+Lemma erase_branch_idem b : erase_branch (erase_branch b) = erase_branch b.
+Proof.
+  unfold erase_branch; cbn [bcontext bbody]. now rw erase_context_idem erase_idem.
+Qed.
+
+(** The erasure of the reduct only reads the erasure of the node. *)
+Lemma erase_ic_reduct_of ci mdecl idecl cdecl p c br :
+  ea (ic_reduct_of ci mdecl idecl cdecl p c br) =
+  ea (ic_reduct_of ci mdecl idecl cdecl (erase_predicate p) (ea c) (erase_branch br)).
+Proof.
+  unfold ic_reduct_of. rw !erase_iota_red !map_rev !erase_make_projections.
+  rw !erase_case_branch_context. cbn [erase_branch erase_predicate pparams puinst
+    pindices pcontext bcontext].
+  rw ?erase_forget_types ?erase_idem !erase_map_idem ?erase_context_idem.
+  now rw ?erase_predicate_idem ?erase_branch_idem.
+Qed.
