@@ -3808,5 +3808,58 @@ Proof.
   exact (typing_unique wfΣ _ _ _ _ ttA (normal_ctx_move_typing wfΣ mvs tuB)).
 Qed.
 
+Lemma neutral_red_erasure {Γ t A A' s n} :
+  normal_derivation Σ (nj_neutral Γ t n A s) -> erasure_property (nj_neutral Γ t n A s) ->
+  normal_derivation Σ (nj_red_type Γ A A' s) ->
+  erasure_property (nj_neutral Γ t n A' s).
+Proof.
+  intros dn ihn drt. split; [exact (fst ihn)|].
+  intros Γ' u m B s' T U em e tt tu d'.
+  destruct (snd ihn Γ' u m B s' T U em e tt tu d') as [en ch].
+  split; [exact en|].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dn _ tt) as [_ [tA _]].
+  pose proof (ComputationalCertification.computation_type_red_sound
+    wfΣ hNorm hInj hHeads drt tA) as [_ cA].
+  exact (chain_trans (chain_sym (chain_cons (existT _ s cA) (chain_nil Σ Γ _))) ch).
+Qed.
+
+(** The other side of a neutral comparison may first reduce its type; the
+    comparison against its underlying derivation extends along that
+    reduction. *)
+Definition neutral_root_not_red {j} (d : normal_derivation Σ j) : Prop :=
+  match d with dn_neutral_red _ _ _ _ _ _ _ _ => False | _ => True end.
+
+Definition neutral_base Γ t n A :=
+  forall Γ' u m B s' T U,
+    erasure_move Γ Γ' -> ea t = ea u ->
+    Σ ;;; Γ |- t : T -> Σ ;;; Γ' |- u : U ->
+    forall d' : normal_derivation Σ (nj_neutral Γ' u m B s'), neutral_root_not_red d' ->
+    (normal_form_eqb Σ n m = true) × Chain Σ Γ A B.
+
+Lemma neutral_of_base {Γ t n A} :
+  neutral_base Γ t n A ->
+  forall Γ' u m B s' T U,
+    erasure_move Γ Γ' -> ea t = ea u ->
+    Σ ;;; Γ |- t : T -> Σ ;;; Γ' |- u : U ->
+    normal_derivation Σ (nj_neutral Γ' u m B s') ->
+    (normal_form_eqb Σ n m = true) × Chain Σ Γ A B.
+Proof.
+  intros base Γ' u m B s' T U em e tt tu d'.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tt) em.1).
+  remember (PCUICDeepNormal.nj_neutral Γ' u m B s') as j eqn:ej.
+  revert B ej.
+  induction d'; intros B0 ej; try discriminate ej.
+  all: injection ej as ? ? ? ? ?; subst.
+  all: try solve [exact (base _ _ _ _ _ _ _ em e tt tu ltac:(econstructor; eassumption) I)].
+  rename d'1 into dn, d'2 into drt.
+  destruct (IHd'1 _ eq_refl) as [en ch]. split; [exact en|].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dn _ tu) as [_ [tA _]].
+  pose proof (ComputationalCertification.computation_type_red_sound
+    wfΣ hNorm hInj hHeads drt tA) as [_ cA].
+  exact (chain_trans ch (chain_move mvs (chain_cons (existT _ _ cA) (chain_nil Σ _ _)))).
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
