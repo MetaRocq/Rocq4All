@@ -27,6 +27,7 @@ From MetaRocq.SafeChecker Require TemplateFixpointCompleteness TemplateBidirecti
 
 (** * [TemplateConversionPositiveHeadAgreement] *)
 From MetaRocq.PCUIC Require PCUICLiftSubst PCUICSubstCongr.
+From MetaRocq.PCUIC.Typing Require PCUICClosedTyp.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalComparisonInduction.
 From MetaRocq.PCUIC Require PCUICConversionChain.
 From MetaRocq.SafeChecker Require PCUICSafeConversionView PCUICSafeConversionHeadComparison PCUICConstructorComparison.
@@ -584,6 +585,29 @@ Proof.
  all: try exact (PCUICNormalComparisonInduction.comparison_neutral_injectivity hComparison).
  - exact (normal_ctx_move_refl (typing_wf_local left), eq_refl).
  - exact (template_erasure_agreement t u Γ Γ A B erased left right).
+Qed.
+(** An erased join closes to a conversion once the types are chain related:
+    the witnesses are converted to each other by erasure coherence and each
+    is converted back to its own term. *)
+Theorem template_erased_join_conversion {Γ t u A B} :
+ TemplateConversionSimulations.TemplateConversionJoin.template_erased_join Σ Γ Γ t u ->
+ Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : B -> PCUICConversionChain.Chain Σ Γ A B ->
+ ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
+Proof.
+ intros join left right ch.
+ destruct (join _ _ left right) as [[t' [u' [ct [cu e]]]]].
+ pose proof (t'A := (cumul_typing wfΣ _ Conv _ _ _ ct).2).
+ pose proof (u'B := (cumul_typing wfΣ _ Conv _ _ _ cu).2).
+ pose proof (uA := PCUICChainCollapse.chain_retype wfΣ (PCUICConversionChain.chain_sym ch) right).
+ pose proof (cuA := conversion_retype wfΣ cu uA).
+ assert (cw : cumulSpec0 typing Σ Γ Conv t' u' A).
+ { eapply PCUICCertifiedNormalComputation.erasure_coherence; try eassumption.
+   all: try exact (PCUICNormalComparisonInduction.comparison_neutral_injectivity hComparison).
+   exact (normal_ctx_move_refl (typing_wf_local left), eq_refl). }
+ sq. pose proof (closed := PCUICClosedTyp.typing_closed_context (wfΣ := wfΣ) left).
+ eapply cumul_Trans; [exact closed|exact ct|].
+ eapply cumul_Trans; [exact closed|exact cw|].
+ exact (cumul_Sym _ _ _ _ _ _ _ cuA).
 Qed.
 End Coherence.
 End TemplateConversionErasureCoherence.

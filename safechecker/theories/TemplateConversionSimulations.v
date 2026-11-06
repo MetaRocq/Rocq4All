@@ -779,6 +779,95 @@ Definition template_global_head (h : Ast.term) : bool :=
   end.
 End TemplateConversionSpine.
 
+(** * [TemplateConversionJoin] *)
+From MetaRocq.PCUIC.Conversion Require PCUICErasureSimulation.
+Module TemplateConversionJoin.
+(** The recursive comparisons of the Template shortcut relate terms whose
+    types need not be related: a lift erased on one side may move a domain to
+    a larger sort.  The invariant is therefore a join: each side converts, at
+    its own type and in its own context, to a term with the same erasure. *)
+Import utils.
+Import config BasicAst Universes.
+Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec PCUICAlphaAdmissible PCUICAnnotatedCumulTyping PCUICAnnotatedSpine PCUICConversionBoundary PCUICWfUniverses.
+Import PCUICNormalSound PCUICErasureSimulation.
+Import ssreflect ssrbool.
+Set Default Goal Selector "!".
+Local Open Scope type_scope.
+
+Definition template_erased_join {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (Σ : global_env_ext)
+  Γ Γ' t u : Prop :=
+  forall A B, typing Σ Γ t A -> typing Σ Γ' u B ->
+    ∥ ∑ t' u', cumulSpec0 typing Σ Γ Conv t t' A × cumulSpec0 typing Σ Γ' Conv u u' B ×
+      (ea t' = ea u') ∥.
+
+Section OneSided.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Ltac join_side_close :=
+  first [eassumption | reflexivity
+        | exact (Universes.compare_sort_refl _ _ _)
+        | match goal with
+          | h : context [j_vass_s _ _ ?s] |- wf_sort _ ?s =>
+              exact (typing_wf_sort wfΣ (conv_boundary_vass_typ h))
+          | h : context [j_vass_s _ ?X _] |- cumulSpec0 _ _ _ _ ?X ?X _ =>
+              exact (cumul_Refl typing Σ _ Conv _ _ (conv_boundary_vass_typ h))
+          | h : typing _ _ ?X (tSort ?s) |- cumulSpec0 _ _ _ _ ?X ?X _ =>
+              exact (cumul_Refl typing Σ _ Conv _ _ h)
+          | h : typing _ _ _ (tSort ?s) |- wf_sort _ ?s => exact (typing_wf_sort wfΣ h)
+          | h : cumulSpec0 _ _ _ _ _ _ (tSort ?s) |- wf_sort _ ?s =>
+              exact (typing_wf_sort wfΣ (cumul_typing wfΣ _ Conv _ _ _ h).1)
+          end].
+
+Lemma join_product_side {Γ na na0 sa sb A A0 B B0 T}
+  (annots : eq_binder_annot na na0)
+  (typed : typing Σ Γ (tProd na sa sb A B) T)
+  (domain : cumulSpec0 typing Σ Γ Conv A A0 (tSort sa))
+  (codomain : cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv B B0 (tSort sb)) :
+  cumulSpec0 typing Σ Γ Conv (tProd na sa sb A B) (tProd na0 sa sb A0 B0) T.
+Proof.
+  destruct (inversion_tProd (wfΣ := wfΣ) typed) as [judge codom].
+  eapply conversion_retype; [exact wfΣ| |exact typed].
+  eapply cumul_Prod. all: join_side_close.
+Qed.
+
+Lemma join_lambda_side {Γ na na0 sa sb A A0 B b b0 T}
+  (annots : eq_binder_annot na na0)
+  (typed : typing Σ Γ (tLambda na sa sb A B b) T)
+  (domain : cumulSpec0 typing Σ Γ Conv A A0 (tSort sa))
+  (body : cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv b b0 B) :
+  cumulSpec0 typing Σ Γ Conv (tLambda na sa sb A B b) (tLambda na0 sa sb A0 B b0) T.
+Proof.
+  destruct (inversion_tLambda (wfΣ := wfΣ) typed) as [judge [codom typed_body]].
+  eapply conversion_retype; [exact wfΣ| |exact typed].
+  eapply cumul_Lambda. all: join_side_close.
+Qed.
+
+Lemma join_letin_side {Γ na na0 sb b b0 B B0 t t0 T U}
+  (annots : eq_binder_annot na na0)
+  (typed : typing Σ Γ (tLetIn na sb b B t T) U)
+  (definitions : cumulSpec0 typing Σ Γ Conv b b0 B)
+  (types : cumulSpec0 typing Σ Γ Conv B B0 (tSort sb))
+  (bodies : cumulSpec0 typing Σ (Γ ,, vdef na sb b B) Conv t t0 T) :
+  cumulSpec0 typing Σ Γ Conv (tLetIn na sb b B t T) (tLetIn na0 sb b0 B0 t0 T) U.
+Proof.
+  destruct (inversion_tLetIn (wfΣ := wfΣ) typed) as [sT [judge [codom body]]].
+  eapply conversion_retype; [exact wfΣ| |exact typed].
+  eapply cumul_LetIn. all: join_side_close.
+Qed.
+
+Lemma join_application_side {Γ na sA sB A B f f0 a a0 T}
+  (typed : typing Σ Γ (tApp na sA sB A B f a) T)
+  (heads : cumulSpec0 typing Σ Γ Conv f f0 (tProd na sA sB A B))
+  (arguments : cumulSpec0 typing Σ Γ Conv a a0 A) :
+  cumulSpec0 typing Σ Γ Conv (tApp na sA sB A B f a) (tApp na sA sB A B f0 a0) T.
+Proof.
+  destruct (inversion_tApp (wfΣ := wfΣ) typed) as [judge [codom [head argument]]].
+  eapply conversion_retype; [exact wfΣ| |exact typed].
+  eapply cumul_App. all: join_side_close.
+Qed.
+End OneSided.
+End TemplateConversionJoin.
+
 (** * [TemplateConversionBinders] *)
 From MetaRocq.PCUIC.Conversion Require PCUICNormalComplete.
 From MetaRocq.SafeChecker Require PCUICConversionCongruence.
@@ -1533,4 +1622,4 @@ Module TemplateConversionReadiness.
 
 End TemplateConversionReadiness.
 
-Export TemplateConversionTelescope TemplateConversionGlobalSoundness TemplateConversionProjection TemplateConversionReduction TemplateConversionSpine TemplateConversionBinders TemplateConversionCoherence TemplateConversionSyntactic TemplateConversionSimulation TemplateConversionApplication TemplateConversionReadiness.
+Export TemplateConversionTelescope TemplateConversionGlobalSoundness TemplateConversionProjection TemplateConversionReduction TemplateConversionSpine TemplateConversionJoin TemplateConversionBinders TemplateConversionCoherence TemplateConversionSyntactic TemplateConversionSimulation TemplateConversionApplication TemplateConversionReadiness.
