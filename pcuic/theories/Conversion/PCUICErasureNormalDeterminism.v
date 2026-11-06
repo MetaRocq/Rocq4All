@@ -5,7 +5,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEqual
   PCUICGlobalEnv PCUICWfUniverses PCUICLiftSubst
   PCUICConversionBoundary PCUICAnnotatedCumulTyping
   PCUICAnnotatedTypingUnique PCUICConversionChain PCUICAnnotatedSpine
-  PCUICAnnotatedTypingBoundary PCUICTelescopeWf.
+  PCUICAnnotatedTypingBoundary PCUICTelescopeWf PCUICSubstitution.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICDeepNormalDeterminism PCUICNormalSyntax PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalSound PCUICChainCollapse PCUICQuotReductRetyping
   PCUICNormalComparisonInduction PCUICErasureSimulation PCUICErasureDeterminism PCUICFixArgumentRelevance
@@ -263,6 +263,84 @@ Proof.
     | d : declared_constant _ _ ?dc, hk : cst_quot ?dc = Some QuotInd |- _ =>
       exact (quot_ind_headb (n1 := n1) (n2 := n2) (n3 := n3) (n4 := n4) d hk) end].
   right. eexists. split; [eassumption|reflexivity].
+Qed.
+
+(** * The rules of weak head neutrals, stuck through erasure *)
+
+Lemma relevance_sort_of_product sA sB :
+  relevance_of_sort (Sort.sort_of_product sA sB) = relevance_of_sort sB.
+Proof. destruct sA, sB; reflexivity. Qed.
+
+Lemma relevant_or_irrelevant {Γ t T s} :
+  Σ ;;; Γ |- t : T -> is_relevant typing Σ Γ T -> Σ ;;; Γ |- T : tSort s ->
+  isSortRel s Relevant.
+Proof.
+  intros ht hr hs. destruct (relevance_of_sort s) eqn:e; [reflexivity|].
+  exfalso. refine (term_relevance_unique wfΣ hNorm hInj ht ht hr _).
+  exists s. split; [exact hs|constructor; exact e].
+Qed.
+
+(** The function of an application at a relevant type has a relevant type. *)
+Lemma app_function_relevant {Γ na sA sB A B f a T} :
+  Σ ;;; Γ |- tApp na sA sB A B f a : T -> is_relevant typing Σ Γ T ->
+  is_relevant typing Σ Γ (tProd na sA sB A B).
+Proof.
+  intros h hr.
+  destruct (annotated_app_inversion h) as [hA [hB [hf ha]]].
+  pose proof (type_App _ _ _ _ _ _ _ _ _ hA hB hf ha) as h'.
+  pose proof (substitution0 hB ha) as hBa. cbn in hBa.
+  assert (rB : isSortRel sB Relevant).
+  { destruct (relevance_of_sort sB) eqn:e; [reflexivity|].
+    exfalso. refine (term_relevance_unique wfΣ hNorm hInj h h' hr _).
+    exists sB. split; [exact hBa|constructor; exact e]. }
+  exists (Sort.sort_of_product sA sB). split; [exact (type_Prod _ _ _ _ _ _ _ hA hB)|].
+  constructor. rw relevance_sort_of_product. exact rB.
+Qed.
+
+Lemma whne_rel_stuck {Γ Γ' i} :
+  option_map decl_body (nth_error Γ i) = Some None -> erasure_move Γ Γ' ->
+  stuck_at Γ' (ea (tRel i)).
+Proof.
+  intros hb [_ ec]. refine (stuck_peel _). intros u U u' eu h nu hs.
+  destruct u; cbn in eu, nu; try discriminate; try contradiction. noconf eu.
+  depelim hs; try head_absurd.
+  match goal with e : option_map decl_body (nth_error Γ' _) = _ |- _ =>
+    pose proof (erase_context_body Γ i) as e1; pose proof (erase_context_body Γ' i) as e2;
+    rw ec in e1; rw e1 hb e in e2; discriminate e2 end.
+Qed.
+
+Lemma whne_const_stuck {Γ' c u decl} :
+  declared_constant Σ c decl -> decl.(cst_body) = None ->
+  stuck_at Γ' (ea (tConst c u)).
+Proof.
+  intros d hb. refine (stuck_peel _). intros v U v' ev h nv hs.
+  destruct v; cbn in ev, nv; try discriminate; try contradiction. noconf ev.
+  depelim hs; try head_absurd.
+  pose proof d as dg. pose proof d0 as dg0.
+  unshelve eapply declared_constant_to_gen in dg, dg0; tea.
+  rw (declared_constant_inj _ _ dg dg0) in hb. congruence.
+Qed.
+
+Lemma whne_app_stuck {Γ Γ' na sA sB A B f a T} :
+  whne Σ Γ f -> isFixApp f = false -> quot_eliminator_headb Σ f = false ->
+  (forall T', Σ ;;; Γ |- f : T' -> is_relevant typing Σ Γ T' -> stuck_at Γ' (ea f)) ->
+  Σ ;;; Γ |- tApp na sA sB A B f a : T -> is_relevant typing Σ Γ T ->
+  stuck_at Γ' (ea (tApp na sA sB A B f a)).
+Proof.
+  intros wf hfix hq ih ht hr. refine (stuck_peel _). intros v U v' ev h nv hs.
+  destruct v; cbn in ev, nv; try discriminate; try contradiction. noconf ev.
+  rename v3 into g. assert (ef : ea f = ea g) by congruence.
+  pose proof (whne_spine_up_free _ _ wf) as sf.
+  pose proof (typed_spine_up_free (annotated_app_head h) (app_head_not_up h)) as sg.
+  destruct (app_step_cases hs) as [[[hv|hv]|hv]|[g' [hs' ->]]].
+  - exfalso. rw -(erase_value_former _ sg) -ef (erase_value_former _ sf) in hv.
+    rw (PCUICDeepNormalDeterminism.whne_not_value_former _ _ wf) in hv. discriminate hv.
+  - exfalso. rw -(erase_isFixApp _ sg) -ef (erase_isFixApp _ sf) hfix in hv. discriminate hv.
+  - exfalso. rw -(erase_quot_eliminator_headb _ _ sg) -ef (erase_quot_eliminator_headb _ _ sf) hq in hv.
+    discriminate hv.
+  - cbn [ea]. f_equal.
+    exact (ih _ (annotated_app_head ht) (app_function_relevant ht hr) _ _ _ ef
+      (annotated_app_head h) hs').
 Qed.
 
 End ErasureNormalDeterminism.
