@@ -17,9 +17,23 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEqual
   PCUICAnnotatedTypingBoundary PCUICTelescopeWf.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICDeepNormalDeterminism PCUICNormalSyntax PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalSound PCUICChainCollapse PCUICQuotReductRetyping
-  PCUICNormalComparisonInduction.
+  PCUICNormalComparisonInduction PCUICErasureSimulation PCUICFixArgumentRelevance.
+From MetaRocq.PCUIC Require Import PCUICPositivityReduction.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
+
+(** Erasure keeps product and let binders and drops lifts, so a binder read
+    off a telescope survives it. *)
+Lemma erase_strip_up t : ea (strip_up t) = ea t.
+Proof. induction t; cbn; auto. Qed.
+
+Lemma telescope_binder_erase k t na :
+  telescope_binder k t = Some na -> telescope_binder k (ea t) = Some na.
+Proof.
+  induction t in k |- *; cbn; try discriminate.
+  - destruct k; auto.
+  - auto.
+Qed.
 
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
@@ -90,6 +104,86 @@ Proof.
   intros cl cr hl hr c.
   pose proof (chain_trans (chain_sym cl) (chain_trans (chain_of_conv c) cr)) as ch.
   exact (chain_conversion_at_sort wfΣ hNorm hInj headInjectivity ch hl hr (normal_sort_eqb_refl _ _)).
+Qed.
+(** The [n]-th argument of a typed spine is typed at its stored domain, and
+    the domain at the stored domain sort. *)
+Lemma spine_argument_typing {Γ f args T n a} :
+  Σ ;;; Γ |- mkApps f args : T -> nth_error args n = Some a ->
+  (Σ ;;; Γ |- a.(aa_arg) : a.(aa_dom)) × (Σ ;;; Γ |- a.(aa_dom) : tSort a.(aa_sdom)).
+Proof.
+  induction args as [|b args ih] in f, T, n |- *;
+    [intros typed selected; destruct n; discriminate selected|].
+  intros typed selected. cbn in typed. destruct n.
+  - injection selected as <-. destruct (annotated_mkApps_head typed) as [U head].
+    destruct (annotated_app_inversion head) as [domain [codomain [function argument]]].
+    split; [exact argument|].
+    destruct domain.2 as [s [sorted [[equal relevance]]]]. cbn in equal. now subst s.
+  - exact (ih _ _ _ typed selected).
+Qed.
+
+(** Settling [hm_fix_irrel]: the relevance of a fixpoint's recursive argument
+    is read from a binder of the declared type, which erasure keeps.  So two
+    typed fixpoint spines with equal erased definitions are stuck at an
+    irrelevant recursive argument together. *)
+Lemma fix_argument_relevance_erasure {Γ Γ' mfix mfix' idx args args' T T' narg fn a a'} :
+  Σ ;;; Γ |- mkApps (tFix mfix idx) args : T ->
+  Σ ;;; Γ' |- mkApps (tFix mfix' idx) args' : T' ->
+  map erase_def mfix = map erase_def mfix' ->
+  unfold_fix mfix idx = Some (narg, fn) ->
+  nth_error args narg = Some a -> nth_error args' narg = Some a' ->
+  relevance_of_sort a.(aa_sdom) = relevance_of_sort a'.(aa_sdom).
+Proof.
+  intros typed typed' emfix unfolded selected selected'.
+  unfold unfold_fix in unfolded.
+  destruct (nth_error mfix idx) as [d|] eqn:declared; [|discriminate].
+  injection unfolded as <- _.
+  assert (hd : nth_error (map erase_def mfix') idx = Some (erase_def d)).
+  { rw -emfix nth_error_map declared. reflexivity. }
+  rw nth_error_map in hd.
+  destruct (nth_error mfix' idx) as [d'|] eqn:declared'; [|discriminate].
+  injection hd as _ et _ er.
+  destruct (spine_argument_typing typed selected) as [arg sorted].
+  rw -er in selected'.
+  destruct (spine_argument_typing typed' selected') as [arg' sorted'].
+  destruct (fix_argument_binder wfΣ hInj hNorm typed declared selected arg sorted)
+    as [na [binder relevance]].
+  destruct (fix_argument_binder wfΣ hInj hNorm typed' declared' selected' arg' sorted')
+    as [na' [binder' relevance']].
+  apply telescope_binder_erase in binder, binder'.
+  rw erase_strip_up in binder. rw !erase_strip_up et er binder in binder'.
+  injection binder' as <-. congruence.
+Qed.
+
+(** Settling [hm_quot_lift_irrel]: the quotient argument of a typed
+    [Quot.lift] spine is relevant, since the schema binds it relevantly.  So
+    this mismatch never occurs on a typed term. *)
+Lemma quot_lift_argument_relevant {Γ c u decl n1 n2 n3 n4 n5 n6 T} :
+  declared_constant Σ c decl -> decl.(cst_quot) = Some QuotLift ->
+  Σ ;;; Γ |- mkApps (tConst c u) [n1; n2; n3; n4; n5; n6] : T ->
+  isSortRel n6.(aa_sdom) Relevant.
+Proof.
+  intros d hk typed.
+  destruct (quot_eliminator_schema wfΣ d hk I) as [quot [mk [eq [declq [_ [_ hty]]]]]].
+  destruct (annotated_mkApps_head typed) as [U head].
+  destruct (inversion_Const_parts head) as [decl0 [d0 hu]].
+  rw (declared_constant_unique wfΣ d d0) in hu.
+  pose proof (type_Const Σ Γ c u decl (typing_wf_local head) d hu) as hc.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc) as [S hS].
+  assert (binder : telescope_binder 5 (subst_instance u decl.(cst_type)) =
+    Some {| binder_name := nNamed "q"; binder_relevance := Relevant |}).
+  { rw hty. reflexivity. }
+  destruct (spine_argument_typing (n := 5) typed eq_refl) as [arg sorted].
+  destruct (spine_binder_relevance wfΣ hInj hNorm [n1; n2; n3; n4; n5; n6] Γ (tConst c u) _ _ S 5 _ n6
+    n6.(aa_dom) T typed hc hS (chain_nil _ _ _) binder eq_refl arg) as [s [hs rel]].
+  rw -(sort_relevance_unique wfΣ hInj hNorm hs sorted). exact rel.
+Qed.
+
+Lemma quot_lift_irrelevant_absurd {Γ c u decl n1 n2 n3 n4 n5 n6 T} :
+  declared_constant Σ c decl -> decl.(cst_quot) = Some QuotLift ->
+  Σ ;;; Γ |- mkApps (tConst c u) [n1; n2; n3; n4; n5; n6] : T ->
+  isSortRel n6.(aa_sdom) Irrelevant -> False.
+Proof.
+  intros d hk typed hi. rw (quot_lift_argument_relevant d hk typed) in hi. discriminate hi.
 Qed.
 End ErasureMismatch.
 End AbstractPositivity.

@@ -123,6 +123,7 @@ theories/Conversion/PCUICContextSelfInstantiation.v
 theories/Conversion/PCUICConstructorObserver.v
 theories/Conversion/PCUICNormalComparisonSteps.v
 theories/Conversion/PCUICNormalComparisonInduction.v
+theories/Conversion/PCUICFixArgumentRelevance.v
 theories/Conversion/PCUICErasureMismatch.v
 theories/Conversion/PCUICNormalCongruenceComplete.v
 theories/Conversion/PCUICNormalCaseComplete.v
