@@ -4089,5 +4089,82 @@ Proof.
   exact (chain_trans ch (chain_move mvs (chain_cons (existT _ _ cA) (chain_nil Σ _ _)))).
 Qed.
 
+Lemma app_fix_clash {Γ na sA sB A B f a U mfix idx args} :
+  Σ ;;; Γ |- tApp na sA sB A B f a : U -> isFixApp f = false ->
+  ea (tApp na sA sB A B f a) = ea (mkApps (tFix mfix idx) args) -> False.
+Proof.
+  intros h hfx e.
+  destruct args as [|x l] using rev_ind; [cbn in e; discriminate e|].
+  rw mkApps_app in e. cbn in e. injection e as ef _.
+  destruct (annotated_app_inversion h) as [_ [_ [hf _]]].
+  pose proof (typed_spine_up_free hf (app_head_not_up h)) as hs.
+  rw erase_mkApps in ef. cbn in ef.
+  destruct (erase_fix_spine_inv f _ _ _ hs ef) as [mf [args' [[ef' _] _]]].
+  subst f. rw isFixApp_mkApps_fix in hfx. discriminate hfx.
+Qed.
+
+Lemma neutral_app_erasure {Γ na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' nTf} :
+  isFixApp f = false ->
+  erasure_property (nj_whne Γ (tApp na sA sB A B f a)) ->
+  normal_derivation Σ (nj_neutral Γ f nf (tProd na' sA' sB' A' B') S) ->
+  erasure_property (nj_neutral Γ f nf (tProd na' sA' sB' A' B') S) ->
+  normal_derivation Σ (nj_type Γ (tProd na' sA' sB' A' B') nTf S) ->
+  normal_derivation Σ (nj_type Γ A nA sA) ->
+  normal_form_eqb Σ nTf (nfProd na.(binder_relevance) sA sB nA nB) = true ->
+  normal_derivation Σ (nj_normal Γ a narg A nA sA) ->
+  erasure_property (nj_normal Γ a narg A nA sA) ->
+  erasure_property (nj_neutral Γ (tApp na sA sB A B f a)
+    (nfApp na.(binder_relevance) sA sB nf nA nB narg) (B' {0 := a}) sB').
+Proof.
+  intros hfx ihw df ihf dTf dA enT da iha.
+  split; [exact ihw|].
+  apply neutral_of_base. intros Γ' u m B0 s' T U em e tt tu d' nr.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tt) em.1).
+  depelim d'; try solve [cbn in e; discriminate e | destruct nr].
+  2: { exfalso. exact (app_fix_clash tt hfx e). }
+  cbn in e. injection e as ef ea0.
+  destruct (annotated_app_inversion tt) as [hA [hB [hf ha]]].
+  destruct (annotated_app_inversion tu) as [hA0 [hB0 [hf0 ha0]]].
+  rename d'2 into df0, d'3 into dTf0, d'4 into dA0, e3 into enT0, d'6 into da0.
+  destruct (snd ihf Γ' _ _ _ _ _ _ em ef hf hf0 df0) as [enf chf].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads df _ hf) as [tfP [tP _]].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads df0 _ hf0) as [tfP0 [tP0 _]].
+  pose proof (chain_computational_type_el em.1 tP tP0 dTf dTf0 chf) as elT.
+  pose proof (normal_type_el_eqb_trans _ _ _ _ _ _ _
+    (normal_type_el_eqb_sym _ _ _ _ _
+      (normal_form_eqb_el _ _ _ _ _ enT (normal_sort_eqb_refl _ _)))
+    (normal_type_el_eqb_trans _ _ _ _ _ _ _ elT
+      (normal_form_eqb_el _ _ _ _ _ enT0 (normal_sort_eqb_refl _ _)))) as elP.
+  destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ elP)
+    as [sa1 [sb1 [a1 [b1 [es [r1 [r2 [elA elB]]]]]]]].
+  cbn in es. injection es as er esa esb ena enb. subst sa1 sb1 a1 b1.
+  pose proof (tA := unlift_TypUniv hA). pose proof (tA0 := unlift_TypUniv hA0).
+  pose proof (chA := computational_type_el_chain em.1 tA tA0 dA dA0 elA).
+  pose proof (ena := iha Γ' _ _ _ _ _ em ea0 tA tA0 ha ha0 chA (inl da0)).
+  pose proof (cva := computational_normal_conv em.1 ha ha0 dA da dA0 da0 ena).
+  pose proof (hP := type_Prod _ _ _ _ _ _ _ hA hB).
+  pose proof (chP := typing_unique wfΣ _ _ _ _ hf tfP).
+  destruct (chain_product_collapse wfΣ hNorm hInj hP chP) as [cAA' _].
+  destruct (chain_product_collapse wfΣ hNorm hInj tP chf) as [cA' cB'].
+  pose proof (cAA0' := chain_trans cAA' cA').
+  pose proof (haA' := type_chain_with_sortings _ (chain_target_sortings_of wfΣ cAA') _ ha).
+  pose proof (haA0' := type_chain_with_sortings _ (chain_target_sortings_of wfΣ cAA0') _ ha).
+  pose proof (tP0Γ := normal_ctx_move_typing wfΣ mvs tP0).
+  destruct (prod_parts_typing tP0Γ) as [tA0'Γ tB0'Γ].
+  pose proof (hP0 := type_Prod _ _ _ _ _ _ _ hA0 hB0).
+  destruct (chain_product_collapse wfΣ hNorm hInj hP0 (typing_unique wfΣ _ _ _ _ hf0 tfP0))
+    as [cA0 _].
+  pose proof (ha0Γ := normal_ctx_move_typing wfΣ mvs
+    (type_chain_with_sortings _ (chain_target_sortings_of wfΣ cA0) _ ha0)).
+  split.
+  - cbn [normal_form_eqb].
+    rw er eqb_refl r1 r2 enf elA elB ena. reflexivity.
+  - refine (chain_trans (cB' _ haA') _).
+    eapply chain_cons; [|apply chain_nil]. eexists.
+    exact (conv_subst0 tB0'Γ haA0' ha0Γ (conversion_retype wfΣ cva haA0')).
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
