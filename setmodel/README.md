@@ -59,6 +59,17 @@ General source translation and consistency extension remain unfinished;
 
 ## Nested inductives: semantic mutualization
 
+`ModelNestedPolynomialRealization.v` generalizes the completed-copy equality
+from List to ordinary singleton, monomorphic containers with one Type0 parameter
+and arbitrary constructor lists of parameter/self fields. Source closure and
+leastness follow from the ordinary source model; target leastness and parameter
+smallness follow from the completed mutual model. Constructor and case
+coherence are also proved. Its entry point constructs the target model from
+actual emissions. A four-constructor branching regression exercises repeated
+recursive fields and parameters after recursive fields through automatic
+catalog extraction and actual compilation. General composition through nested
+source recipes and earlier nested-environment realization remain open.
+
 `ModelNestedFiniteAlgebra.v` now derives the constructor algebra, induction and
 least fixed point of actual completed target families from the ordinary model.
 It also proves leastness for selected copies while freezing the other families
