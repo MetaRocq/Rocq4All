@@ -2770,5 +2770,65 @@ Proof.
   rw h in ne. discriminate ne.
 Qed.
 
+Lemma not_up_core {T} : not_up T -> lift_core T = T.
+Proof. destruct T; cbn; try reflexivity; contradiction. Qed.
+
+(** A weak head normal type chained to a sort is a sort. *)
+Lemma sort_chain_sort {Δ S B sB} :
+  Σ ;;; Δ |- tSort S : tSort (Sort.super S) -> Σ ;;; Δ |- B : tSort sB ->
+  TypingCertificates.whnf Σ Δ B -> not_up B -> Chain Σ Δ (tSort S) B -> ∑ S2, B = tSort S2.
+Proof.
+  intros hS hB wB nB ch.
+  pose proof (chain_ctor_agree wfΣ hNorm hInj hS hB (TypingCertificates.dn_whnf_sort Σ Δ S) wB eq_refl
+    (not_up_core nB) ch) as ag.
+  depelim ag.
+  - exists s'. reflexivity.
+  - exfalso. exact (certified_whne_not_sort w).
+Qed.
+
+Lemma neutral_erase_not_value {Γ t n A s} :
+  normal_derivation Σ (nj_neutral Γ t n A s) -> value_former (ea t) = false.
+Proof.
+  intro h. exact (whne_value_former_erase _ _
+    (PCUICDeepNormalDeterminism.normal_derivation_neutral_whne h)).
+Qed.
+
+(** The other side's normal form of a stuck lift at a sort, against a sort or
+    an inductive. *)
+Ltac up_side_clash :=
+  match goal with
+  | em : erasure_move _ _, e : ea ?t = ea (tUp _ _ ?A1), tt : _ ;;; _ |- ?t : _,
+    tu : _ ;;; _ |- tUp _ _ ?A1 : _, ch : Chain _ _ _ _,
+    hw : normal_derivation _ (PCUICDeepNormal.nj_whnf _ (tUp _ _ ?A1)),
+    e1 : normal_sort_eqb _ _ _ = true, e2 : normal_sort_eqb _ _ _ = false |- _ =>
+    exfalso; refine (up_code_clash (normal_ctx_move_typing wfΣ em.1 tt) I eq_refl
+      (chain_move em.1 ch) e1 e2 hw (up_code_typing tu) (eq_sym e))
+  end.
+
+Lemma normal_sort_erasure {Γ s S U} :
+  wf_sort Σ s -> normal_derivation Σ (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
+  normal_sort_eqb Σ S (Sort.super s) = true ->
+  erasure_property (nj_normal_whnf Γ (tSort s) (nfSort s) (tSort S) (nfSort S) U).
+Proof.
+  intros ws dS eS.
+  refine (normal_whnf_of_core (whnf_value_erasure (t := tSort s) eq_refl) _).
+  intros Γ' u m B mB s' em e tA tB tt tu ch d' hs' nu.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tA) em.1).
+  pose proof (hS := type_Sort _ _ _ (typing_wf_local tA) (typing_wf_sort wfΣ tt)).
+  assert (shape : TypingCertificates.whnf Σ Γ B -> ∑ S2, B = tSort S2).
+  { intro wB. exact (sort_chain_sort hS (normal_ctx_move_typing wfΣ mvs tB) wB nu ch). }
+  pose proof d' as d''. depelim d''.
+  all: try solve [cbn in e; discriminate e | destruct nu].
+  all: try solve [exfalso; destruct (shape (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _)) as [? ex];
+    discriminate ex].
+  all: try solve [exfalso; destruct (shape (TypingCertificates.dn_whnf_ind _ _ _ _ _)) as [? ex];
+    discriminate ex].
+  - cbn in e. injection e as <-. cbn. apply normal_sort_eqb_refl.
+  - exfalso. match goal with hn : normal_derivation _ (nj_neutral _ u _ _ _) |- _ =>
+      pose proof (neutral_erase_not_value hn) as hv end.
+    rw -e in hv. discriminate hv.
+  - up_side_clash.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
