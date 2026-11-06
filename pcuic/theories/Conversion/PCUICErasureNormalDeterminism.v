@@ -1152,6 +1152,27 @@ Proof.
   exists Γ'. exact (mv', (normal_ctx_data_eq_refl, typing_wf_local ha')).
 Qed.
 
+(** Two neutral forms compared equal are convertible, at the left type. *)
+Lemma computational_neutral_conv {Γ Γ' t u n m A B s s' T U} :
+  normal_ctx_move Σ Γ' Γ ->
+  Σ ;;; Γ |- t : T -> Σ ;;; Γ' |- u : U ->
+  normal_derivation Σ (nj_neutral Γ t n A s) ->
+  normal_derivation Σ (nj_neutral Γ' u m B s') ->
+  normal_form_eqb Σ n m = true ->
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  intros mv ht hu dt du e.
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dt _ ht) as [_ [_ ct]].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads du _ hu) as [_ [_ cu]].
+  pose proof (normal_derivation_comparison_sound wfΣ _ ct) as cmp. cbn in cmp.
+  pose proof (normal_ctx_move_sym (typing_wf_local ht) mv) as mv'.
+  refine (cmp Γ Γ' t u A B s s' m _ ct cu e).
+  exists Γ'. exact (mv', (normal_ctx_data_eq_refl, typing_wf_local hu)).
+Qed.
+
+
 (** Completeness: convertible terms have equal computational forms. *)
 Lemma conv_computational_normal_eq {Γ Γ' a a' A A' n m nA nA' s s' T} :
   normal_ctx_move Σ Γ' Γ ->
@@ -4164,6 +4185,123 @@ Proof.
   - refine (chain_trans (cB' _ haA') _).
     eapply chain_cons; [|apply chain_nil]. eexists.
     exact (conv_subst0 tB0'Γ haA0' ha0Γ (conversion_retype wfΣ cva haA0')).
+Qed.
+
+
+Lemma neutral_proj_erasure {Γ p u params s c mdecl idecl cdecl pdecl
+    sr nI nparams nc nfield u' args src nfield'} :
+  declared_projection Σ p mdecl idecl cdecl pdecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  #|params| = mdecl.(ind_npars) ->
+  erasure_property (nj_whne Γ (tProj p u params s c)) ->
+  normal_derivation Σ (nj_type Γ (tInd p.(proj_ind) u params) nI sr) ->
+  normal_derivation Σ (nj_args Γ params
+    (List.rev (subst_instance u (ind_params mdecl : context))) nparams) ->
+  erasure_property (nj_args Γ params
+    (List.rev (subst_instance u (ind_params mdecl : context))) nparams) ->
+  normal_derivation Σ (nj_neutral Γ c nc (tInd p.(proj_ind) u' args) src) ->
+  erasure_property (nj_neutral Γ c nc (tInd p.(proj_ind) u' args) src) ->
+  normal_derivation Σ (nj_type Γ (subst0 (c :: List.rev params) pdecl.(proj_type)@[u]) nfield s) ->
+  compare_sort Σ Conv (subst_instance_sort u pdecl.(proj_sort)) s ->
+  #|args| = mdecl.(ind_npars) ->
+  normal_derivation Σ (nj_type Γ
+    (subst0 (c :: List.rev args) pdecl.(proj_type)@[u']) nfield' s) ->
+  normal_derivation Σ (nj_neutral Γ (tProj p u params s c)
+    (nfProj p (normal_instance u) nparams s nc)
+    (subst0 (c :: List.rev args) pdecl.(proj_type)@[u']) s) ->
+  erasure_property (nj_neutral Γ (tProj p u params s c)
+    (nfProj p (normal_instance u) nparams s nc)
+    (subst0 (c :: List.rev args) pdecl.(proj_type)@[u']) s).
+Proof.
+  intros hd cu hlen ihw dI dpar ihpar dc ihc dfield csort hlenargs dfield' dfull.
+  split; [exact ihw|].
+  apply neutral_of_base. intros Γ' u0 m B0 s' T U em e tt tu d' nr.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tt) em.1).
+  pose proof d' as dfull0.
+  depelim d'; try solve [cbn in e; discriminate e | destruct nr].
+  2: { exfalso. fix_app_clash e. }
+  cbn in e. injection e as ep ec. subst p0.
+  assert (hg : declared_projection_gen (lookup_env Σ) p mdecl idecl cdecl pdecl)
+    by (pose proof hd as hg; unshelve eapply declared_projection_to_gen in hg; tea).
+  assert (hg0 : declared_projection_gen (lookup_env Σ) p mdecl0 idecl0 cdecl0 pdecl0)
+    by (pose proof d as hg0; unshelve eapply declared_projection_to_gen in hg0; tea).
+  destruct (declared_projection_inj hg hg0) as [ee1 [ee2 [ee3 ee4]]].
+  subst mdecl0 idecl0 cdecl0 pdecl0.
+  destruct (annotated_projection_inversion tt)
+    as (md1 & id1 & cd1 & pd1 & hd1 & cu1' & hc & hlen1 & hi & hfield & hcs & _).
+  assert (hg1 : declared_projection_gen (lookup_env Σ) p md1 id1 cd1 pd1)
+    by (pose proof hd1 as hg1; unshelve eapply declared_projection_to_gen in hg1; tea).
+  destruct (declared_projection_inj hg hg1) as [ee1 [ee2 [ee3 ee4]]].
+  subst md1 id1 cd1 pd1.
+  destruct (annotated_projection_inversion tu)
+    as (md1 & id1 & cd1 & pd1 & hd2 & cu2' & hc0 & hlen2 & hi0 & hfield0 & hcs0 & _).
+  assert (hg2 : declared_projection_gen (lookup_env Σ) p md1 id1 cd1 pd1)
+    by (pose proof hd2 as hg2; unshelve eapply declared_projection_to_gen in hg2; tea).
+  destruct (declared_projection_inj hg hg2) as [ee1 [ee2 [ee3 ee4]]].
+  subst md1 id1 cd1 pd1.
+  destruct (snd ihc Γ' c0 nc0 _ _ _ _ em ec hc hc0 d'4) as [enc chc].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dc _ hc) as [tcA _].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads d'4 _ hc0) as [tc0A _].
+  pose proof (ch1 := typing_unique wfΣ _ _ _ _ hc tcA).
+  pose proof (ch2 := chain_move mvs (typing_unique wfΣ _ _ _ _ tc0A hc0)).
+  pose proof (chI := chain_trans (chain_trans ch1 chc) ch2).
+  destruct (annotated_typing_boundary hc) as [sI hI].
+  pose proof (hc0Γ := normal_ctx_move_typing wfΣ mvs hc0).
+  destruct (annotated_typing_boundary hc0Γ) as [sI0 hI0].
+  pose proof (ccmp := chain_ind_collapse wfΣ hNorm hInj hI chI).
+  destruct (property1_ind_injective hInj Γ _ _ _ _ _ _ _ _ hI hI0 ccmp)
+    as [md1 [id1 [hd1' [cuu [cuu1 [hcmp cw]]]]]].
+  assert (hgi : declared_inductive_gen (lookup_env Σ) (proj_ind p) mdecl idecl)
+    by (pose proof (proj1 (proj1 hd)) as hgi; unshelve eapply declared_inductive_to_gen in hgi; tea).
+  assert (hgi1 : declared_inductive_gen (lookup_env Σ) (proj_ind p) md1 id1)
+    by (pose proof hd1' as hgi1; unshelve eapply declared_inductive_to_gen in hgi1; tea).
+  destruct (declared_inductive_inj hgi hgi1) as [ee5 ee6]. subst md1 id1.
+  destruct (on_declared_projection hd) as [[_ _] [[[_ hps] _] _]].
+  pose proof (hnoidx := on_projs_noidx _ _ _ _ _ _ hps).
+  apply length_zero_iff_nil in hnoidx.
+  assert (htel : forall v, ind_telescope mdecl idecl v = (ind_params mdecl)@[v])
+    by (intro v; now rw /ind_telescope hnoidx /app_context /=).
+  rw htel in cw.
+  pose proof (agree := args_agree_of_cumul_ctx_inst cw).
+  pose proof (hwd := conv_boundary_ind_telescope_decl (proj1 (proj1 hd))).
+  assert (etel : tel_rel Γ Γ' (List.rev (ind_params mdecl)@[u])
+                   (List.rev (ind_params mdecl)@[u1])).
+  { pose proof (tel_rel_instances (conv_boundary_ind_lookup (proj1 (proj1 hd)))
+      cuu cuu1 hcmp em.1 (typing_wf_local tt) (List.rev (ind_params mdecl)) [] [] [])
+      as h.
+    rw !subst_telescope_empty in h. rw !rev_subst_instance. apply h; [|constructor].
+    rw app_context_nil_l List.rev_involutive. rw hnoidx in hwd. exact hwd. }
+  pose proof (hwp := (conv_boundary_ind_telescope (typing_wf_local tt) (proj1 (proj1 hd)) cu).1).
+  rw htel in hwp.
+  pose proof (hwp0 := (conv_boundary_ind_telescope (typing_wf_local tu) (proj1 (proj1 hd)) c1).1).
+  rw htel in hwp0.
+  pose proof (cti := ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwp hi).
+  pose proof (cti0 := ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwp0 hi0).
+  pose proof (enpar := ihpar Γ' params0 _ nparams0 em agree cti cti0 etel d'3).
+  assert (es : compare_sort Σ Conv s s0).
+  { pose proof (PCUICUnivSubstitutionConv.compare_sort_instances_agree (proj_sort pdecl) hcmp) as h.
+    etransitivity; [exact (compare_sort_sym' csort)|].
+    etransitivity; [exact h|exact c2]. }
+  assert (esb : normal_sort_eqb Σ s s0 = true) by (apply normal_sort_eqb_spec; exact es).
+  split.
+  - cbn [normal_form_eqb].
+    rw eqb_refl enpar enc esb (proj2 (normal_instance_eqb_spec _ _ _) hcmp). reflexivity.
+  - pose proof (cvc := computational_neutral_conv em.1 hc hc0 dc d'4 enc).
+    pose proof (cvc' := conversion_retype wfΣ cvc hc).
+    assert (cvp : cumulSpec0 typing Σ Γ Conv (tProj p u params s c)
+      (tProj p u1 params0 s0 c0) (subst0 (c :: List.rev params) pdecl.(proj_type)@[u])).
+    { eapply cumul_Proj; [exact hd|exact es|exact (typing_wf_sort wfΣ hfield0)|exact hcmp
+        |exact cu|exact c1|exact hlen|exact hfield|exact cw|exact cvc'|exact csort]. }
+    pose proof (ComputationalCertification.computational_derivation_certification
+      wfΣ hNorm hInj hHeads dfull _ tt) as [tA _].
+    pose proof (ComputationalCertification.computational_derivation_certification
+      wfΣ hNorm hInj hHeads dfull0 _ tu) as [tA0 _].
+    pose proof (chA := typing_unique wfΣ _ _ _ _ tA (cumul_typing wfΣ _ _ _ _ _ cvp).1).
+    pose proof (chB := typing_unique wfΣ _ _ _ _ (cumul_typing wfΣ _ _ _ _ _ cvp).2
+      (normal_ctx_move_typing wfΣ mvs tA0)).
+    exact (chain_trans chA chB).
 Qed.
 
 End ErasureNormalDeterminism.
