@@ -17,6 +17,7 @@ From MetaRocq.PCUIC Require Import PCUICPositivityReduction PCUICCtxInst PCUICCo
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICRenameTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase.
 From Stdlib Require Import ssreflect ssrbool.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalRenaming.
 Set Default Goal Selector "!".
 
 (** * Erasure determinism of computational normal forms (route B, step 3)
@@ -221,6 +222,27 @@ Proof.
   pose proof (normal_derivation_comparison_sound wfΣ _ cA) as [_ up].
   pose proof (normal_ctx_move_sym (typing_wf_local tA) mv) as mv'.
   refine (deep_type_el_upper_chain wfΣ n up Γ Γ' A B m s s' _ cA cB e).
+  exists Γ'. exact (mv', (normal_ctx_data_eq_refl, typing_wf_local tB)).
+Qed.
+
+(** Conversely, types related by a chain have equal normal forms up to
+    lifts: completeness along chains. *)
+Lemma chain_computational_type_el {Γ Γ' A B n m s s' s0 s0'} :
+  normal_ctx_move Σ Γ' Γ ->
+  Σ ;;; Γ |- A : tSort s0 -> Σ ;;; Γ' |- B : tSort s0' ->
+  normal_derivation Σ (nj_type Γ A n s) -> normal_derivation Σ (nj_type Γ' B m s') ->
+  Chain Σ Γ A B -> normal_type_el_eqb Σ s n s' m = true.
+Proof.
+  intros mv tA tB dA dB ch.
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dA s0 tA) as [tA' cA].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dB s0' tB) as [tB' cB].
+  pose proof (normal_ctx_move_sym (typing_wf_local tA) mv) as mv'.
+  destruct (joint_comparison_induction wfΣ hNorm hInj headInjectivity (S (PCUICNormalRenaming.nf_size n)))
+    as [types _].
+  refine (el_comparison_below_of_type wfΣ hNorm hInj _ types n ltac:(lia)
+    Γ Γ' A B m s s' _ cA cB ch).
   exists Γ'. exact (mv', (normal_ctx_data_eq_refl, typing_wf_local tB)).
 Qed.
 
@@ -3052,6 +3074,60 @@ Proof.
     pose proof (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ eS)
       (normal_sort_eqb_trans _ _ _ _ eSS eS0)) as hs2.
     cbn [normal_form_eqb]. rw hs hs2 hn. reflexivity.
+Qed.
+
+(** ** Constructor classes of weak-head normal types
+
+    The head constructor of the core of a weak-head normal type is kept by a
+    chain: a sort, a product, an inductive (with its name) or a neutral. *)
+Definition core_class (T : term) : nat * option inductive :=
+  match T with
+  | tSort _ => (0, None)
+  | tProd _ _ _ _ _ => (1, None)
+  | tInd i _ _ => (2, Some i)
+  | _ => (3, None)
+  end.
+
+Definition type_class (T : term) : nat * option inductive := core_class (lift_core T).
+
+Lemma whnf_lift_core {Δ X} : TypingCertificates.whnf Σ Δ X ->
+  TypingCertificates.whnf Σ Δ (lift_core X) × not_up (lift_core X).
+Proof.
+  intro h. destruct X; cbn; try solve [split; [exact h|exact I]].
+  unfold TypingCertificates.whnf in h. inversion h; subst.
+  all: try solve [exfalso; eapply certified_whne_not_up; eassumption].
+  all: try match goal with H : mkApps _ _ = _ |- _ =>
+    apply mkApps_eq_up in H; discriminate H end.
+  - split; [apply TypingCertificates.dn_whnf_ne; assumption|].
+    destruct X; try exact I. exfalso; eapply certified_whne_not_up; eassumption.
+  - split; [apply TypingCertificates.dn_whnf_ind|exact I].
+  - split; [apply TypingCertificates.dn_whnf_sort|exact I].
+Qed.
+
+Lemma dtca_class {Δ X Y} : deep_type_ctor_agree Σ Δ Conv X Y ->
+  not_up X -> not_up Y -> core_class X = core_class Y.
+Proof.
+  intros ag nX nY. destruct ag; cbn; try reflexivity; try contradiction.
+  all: destruct A; try reflexivity; try contradiction.
+  all: try solve [exfalso; exact (certified_whne_not_sort w)].
+  all: try solve [exfalso; eapply certified_whne_not_prod; exact w].
+  all: try solve [exfalso; eapply deep_whne_not_ind; exact w].
+  all: destruct B; try reflexivity; try contradiction.
+  all: try solve [exfalso; exact (certified_whne_not_sort w0)].
+  all: try solve [exfalso; eapply certified_whne_not_prod; exact w0].
+  all: exfalso; eapply deep_whne_not_ind; exact w0.
+Qed.
+
+Lemma chain_type_class {Δ X Y sX} :
+  Σ ;;; Δ |- X : tSort sX -> TypingCertificates.whnf Σ Δ X -> TypingCertificates.whnf Σ Δ Y ->
+  Chain Σ Δ X Y -> type_class X = type_class Y.
+Proof.
+  intros h wX wY ch.
+  destruct (chain_lagree wfΣ hNorm hInj h wX wY ch) as [|T U r pT pU c].
+  - reflexivity.
+  - destruct (whnf_lift_core wX) as [wT nT]. destruct (whnf_lift_core wY) as [wU nU].
+    pose proof (cumul_typing wfΣ _ _ _ _ _ c) as [tT tU].
+    exact (dtca_class (hInj Δ Conv _ _ r r r wT wU tT tU c) nT nU).
 Qed.
 
 End ErasureNormalDeterminism.
