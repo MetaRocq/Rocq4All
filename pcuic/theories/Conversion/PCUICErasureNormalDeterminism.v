@@ -11,7 +11,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalComparisonInduction PCUICErasureSimulation PCUICErasureDeterminism PCUICFixArgumentRelevance
   PCUICNormalForms PCUICNormalComplete PCUICComputationalNormalSound PCUICComputationalNormalComparison
   PCUICComputationalNormalCertification PCUICErasureMismatch PCUICNormalStructuralComplete
-  PCUICNormalFormEquality.
+  PCUICNormalFormEquality PCUICNormalComparisonSteps.
 From MetaRocq.PCUIC Require Import PCUICIrrelevantFields PCUICWeakeningEnvTyp PCUICAnnotatedProjection.
 From MetaRocq.PCUIC Require Import PCUICPositivityReduction PCUICCtxInst PCUICContextSubst.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICRenameTyp.
@@ -275,6 +275,15 @@ Inductive tel_rel (Γ Γ' : context) : context -> context -> Type :=
 Derive Signature for tel_rel.
 
 
+(** The typings of a match's branches (as [comp_branch_typings]). *)
+Definition branch_typings (Γ : context) ci md id (p : predicate term) k ctors brs : Type :=
+  All2i (fun i cdecl br =>
+    let brctxty := case_branch_type ci.(ci_ind) md id p br (case_predicate_term ci md id p) i cdecl in
+    wf_local Σ (Γ ,,, brctxty.1) ×
+    Σ ;;; Γ ,,, brctxty.1 |- br.(bbody) : brctxty.2 ×
+    Σ ;;; Γ ,,, brctxty.1 |- brctxty.2 : tSort p.(psort))
+    k ctors brs.
+
 Definition erasure_property (j : normalization_judgment) : Type :=
   match j with
   | nj_whne Γ t => forall Γ' T,
@@ -318,6 +327,19 @@ Definition erasure_property (j : normalization_judgment) : Type :=
       wf_local Σ (Γ ,,, Δ) -> wf_local Σ (Γ' ,,, Δ') ->
       normal_derivation Σ (nj_context Γ' Δ' m) ->
       (normal_form_eqb Σ n m = true) × erasure_move (Γ ,,, Δ) (Γ' ,,, Δ')
+  | nj_prims Γ A nA s values n => forall Γ' B mB s' values' m,
+      erasure_move Γ Γ' -> map ea values = map ea values' ->
+      All (fun v => Σ ;;; Γ |- v : A) values -> All (fun v => Σ ;;; Γ' |- v : B) values' ->
+      Chain Σ Γ A B ->
+      normal_derivation Σ (nj_prims Γ' B mB s' values' m) ->
+      normal_form_eqb Σ n m = true
+  | nj_branches Γ ci md id p k ctors brs n => forall Γ' p' brs' m,
+      erasure_move Γ Γ' -> erase_predicate p = erase_predicate p' ->
+      map erase_branch brs = map erase_branch brs' ->
+      branch_typings Γ ci md id p k ctors brs ->
+      branch_typings Γ' ci md id p' k ctors brs' ->
+      normal_derivation Σ (nj_branches Γ' ci md id p' k ctors brs' m) ->
+      branches_el_gen (normal_form_eqb Σ) Σ p.(psort) n p'.(psort) m = true
   | _ => unit
   end.
 
@@ -1352,6 +1374,114 @@ Proof.
     + rw en. reflexivity.
     + exact (context_body_conv emΔ.1 wΔ tA tA' tb tb' db d'3 eqb0).
     + exact (normal_ctx_move_typing wfΣ emΔ.1 tA).
+Qed.
+
+(** ** Primitive array values *)
+
+Lemma prims_nil_erasure {Γ A nA s} : erasure_property (nj_prims Γ A nA s [] nfNil).
+Proof.
+  intros Γ' B mB s' vs' m em e hv hv' ch d'.
+  destruct vs'; [|discriminate e]. depelim d'. reflexivity.
+Qed.
+
+Lemma prims_cons_erasure {Γ A nA s v vs nv nvs} :
+  normal_derivation Σ (nj_normal Γ v nv A nA s) -> erasure_property (nj_normal Γ v nv A nA s) ->
+  normal_derivation Σ (nj_prims Γ A nA s vs nvs) -> erasure_property (nj_prims Γ A nA s vs nvs) ->
+  erasure_property (nj_prims Γ A nA s (v :: vs) (nfCons nv nvs)).
+Proof.
+  intros dv ihv dvs ihvs Γ' B mB s' vs' m em e hv hv' ch d'.
+  destruct vs' as [|v' vs']; [discriminate e|]. cbn in e. injection e as ev evs.
+  depelim hv. depelim hv'. depelim d'.
+  cbn [normal_form_eqb].
+  rw (ihv _ _ _ _ _ _ em ev t t0 ch (inl d'1)) (ihvs _ _ _ _ _ _ em evs hv hv' ch d'2).
+  reflexivity.
+Qed.
+
+(** ** Branches *)
+
+Lemma branch_type_fst_result ci md id p br ptm k cd :
+  (case_branch_type ci.(ci_ind) md id p br ptm k cd).1 = (case_branch_result ci md id p br cd).1.
+Proof. reflexivity. Qed.
+
+Lemma map2_set_binder_name_sorts (names : list aname) Γ Γ' :
+  map decl_sort Γ = map decl_sort Γ' ->
+  map decl_sort (map2 set_binder_name names Γ) = map decl_sort (map2 set_binder_name names Γ').
+Proof.
+  induction names in Γ, Γ' |- *; destruct Γ as [|d Γ], Γ' as [|d' Γ']; cbn; auto;
+    try discriminate.
+  intro e. injection e as ed e. f_equal; [exact ed|exact (IHnames _ _ e)].
+Qed.
+
+Lemma branch_ctx_sorts ci md id p p' br br' cd :
+  erase_predicate p = erase_predicate p' -> erase_branch br = erase_branch br' ->
+  map decl_sort (case_branch_result ci md id p br cd).1 =
+  map decl_sort (case_branch_result ci md id p' br' cd).1.
+Proof.
+  intros e eb. destruct (erase_predicate_parts p p' e) as [eu _].
+  unfold erase_branch in eb. injection eb as ebc _.
+  unfold case_branch_result. rw !case_branch_type_fst.
+  unfold case_branch_context, case_branch_context_gen, pre_case_branch_context_gen.
+  rw eu -(erase_forget_types br.(bcontext)) ebc erase_forget_types.
+  apply map2_set_binder_name_sorts. unfold inst_case_context. rw !subst_context_sorts. reflexivity.
+Qed.
+
+Lemma erase_branch_type_congr ci md id p p' br br' k cd :
+  erase_predicate p = erase_predicate p' -> erase_branch br = erase_branch br' ->
+  ea (case_branch_type ci.(ci_ind) md id p br (case_predicate_term ci md id p) k cd).2 =
+  ea (case_branch_type ci.(ci_ind) md id p' br' (case_predicate_term ci md id p') k cd).2.
+Proof.
+  intros e eb. destruct (erase_predicate_parts p p' e) as [eu [ep [_ [ec _]]]].
+  unfold case_branch_type, case_branch_type_gen, case_predicate_term.
+  cbn [snd]. rw !erase_mkApps !erase_lift.
+  f_equal; [f_equal|].
+  - apply erase_case_motive_congr; [|exact e].
+    exact (erase_case_predicate_context_congr _ _ _ _ _ e).
+  - apply erase_app_spine_congr.
+    + now rw !erase_context_lift_context !erase_case_predicate_context_gen ep eu ec.
+    + rw !map_app /= !map_erase_subst !map_rev ep eu. f_equal. f_equal.
+      now rw !map_app !map_erase_lift ep.
+Qed.
+
+Lemma branches_nil_erasure {Γ ci md id p k} :
+  erasure_property (nj_branches Γ ci md id p k [] [] nfNil).
+Proof.
+  intros Γ' p' brs' m em ep ebrs ht ht' d'.
+  destruct brs'; [|discriminate ebrs]. depelim d'. reflexivity.
+Qed.
+
+Lemma branches_cons_erasure {Γ ci md id p k cd ctors br brs s nctx nty nb nbs} :
+  normal_sort_eqb Σ s p.(psort) = true ->
+  let cbty := case_branch_type ci.(ci_ind) md id p br (case_predicate_term ci md id p) k cd in
+  normal_derivation Σ (nj_context Γ cbty.1 nctx) -> erasure_property (nj_context Γ cbty.1 nctx) ->
+  normal_derivation Σ (nj_type (Γ ,,, cbty.1) cbty.2 nty s) ->
+  erasure_property (nj_type (Γ ,,, cbty.1) cbty.2 nty s) ->
+  normal_derivation Σ (nj_normal (Γ ,,, cbty.1) br.(bbody) nb cbty.2 nty s) ->
+  erasure_property (nj_normal (Γ ,,, cbty.1) br.(bbody) nb cbty.2 nty s) ->
+  normal_derivation Σ (nj_branches Γ ci md id p (S k) ctors brs nbs) ->
+  erasure_property (nj_branches Γ ci md id p (S k) ctors brs nbs) ->
+  erasure_property (nj_branches Γ ci md id p k (cd :: ctors) (br :: brs)
+    (nfCons (nfBranch nctx nty nb) nbs)).
+Proof.
+  intros hs cbty dc ihc dt iht db ihb dr ihr Γ' p' brs' m em ep ebrs ht ht' d'.
+  destruct brs' as [|br' brs']; [discriminate ebrs|]. cbn [map] in ebrs.
+  pose proof (f_equal (hd (erase_branch br)) ebrs) as ebr. cbn [hd] in ebr.
+  pose proof (f_equal (@tl _) ebrs) as ebrs'. cbn [tl] in ebrs'. clear ebrs. rename ebrs' into ebrs.
+  depelim ht. depelim ht'. depelim d'.
+  destruct p0 as [hw [hb hT]]. destruct p1 as [hw' [hb' hT']].
+  rename d'1 into dc', d'2 into dt', d'3 into db', d'4 into dr'.
+  subst cbty. cbn zeta in *.
+  rw !branch_type_fst_result in hw, hb, hT, dc, ihc, dt, iht, db, ihb, hw', hb', hT', dc', dt', db'.
+  destruct (ihc _ _ _ em (erase_branch_result_ctx_congr ci md id p p' br br' cd ep ebr)
+    (branch_ctx_sorts ci md id p p' br br' cd ep ebr) hw hw' dc') as [eqc emΔ].
+  pose proof (eT := erase_branch_type_congr ci md id p p' br br' k cd ep ebr).
+  pose proof (iht _ _ _ _ _ _ emΔ eT hT hT' (inl dt')) as elT.
+  pose proof (computational_type_el_chain emΔ.1 hT hT' dt dt' elT) as ch.
+  assert (eb : ea br.(bbody) = ea br'.(bbody)).
+  { unfold erase_branch in ebr. injection ebr as _ eb. exact eb. }
+  pose proof (ihb _ _ _ _ _ _ emΔ eb hb hb' ch (inl db')) as eqb0.
+  rw branches_el_gen_cons. cbn [branch_el_gen].
+  rw eqc eqb0 (ihr _ _ _ _ em ep ebrs ht ht' dr') andb_true_r.
+  rw andb_true_r /=. eapply (el_gen_sorts_eqb_steps _ _ _ _ _ _ _ _ hs); [eassumption|exact elT].
 Qed.
 
 End ErasureNormalDeterminism.
