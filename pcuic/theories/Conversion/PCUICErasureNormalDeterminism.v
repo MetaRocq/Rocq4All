@@ -246,6 +246,27 @@ Proof.
   exists Γ'. exact (mv', (normal_ctx_data_eq_refl, typing_wf_local tB)).
 Qed.
 
+(** At equal sorts, chain related types have equal normal forms. *)
+Lemma chain_computational_type_eq {Γ Γ' A B n m s s'} :
+  normal_ctx_move Σ Γ' Γ ->
+  Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ' |- B : tSort s' -> normal_sort_eqb Σ s s' = true ->
+  normal_derivation Σ (nj_type Γ A n s) -> normal_derivation Σ (nj_type Γ' B m s') ->
+  Chain Σ Γ A B -> normal_form_eqb Σ n m = true.
+Proof.
+  intros mv tA tB es dA dB ch.
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dA s tA) as [tA' cA].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dB s' tB) as [tB' cB].
+  pose proof (normal_ctx_move_sym (typing_wf_local tA) mv) as mv'.
+  pose proof (chain_conversion_at_sort wfΣ hNorm hInj headInjectivity ch tA
+    (normal_ctx_move_typing wfΣ mv' tB) es) as cv.
+  destruct (joint_comparison_induction wfΣ hNorm hInj headInjectivity (S (PCUICNormalRenaming.nf_size n)))
+    as [types _].
+  refine (types n ltac:(lia) Γ Γ' A B m s s' s _ cA cB cv).
+  exists Γ'. exact (mv', (normal_ctx_data_eq_refl, typing_wf_local tB)).
+Qed.
+
 (** The two contexts: the second is a move of the first and both erase to
     the same context. *)
 Lemma erase_context_app Γ Δ : erase_context (Γ ,,, Δ) = erase_context Γ ,,, erase_context Δ.
@@ -3367,6 +3388,47 @@ Proof.
     [cbn; discriminate|first [apply TypingCertificates.dn_whnf_prod
       |apply TypingCertificates.dn_whnf_ind|apply TypingCertificates.dn_whnf_sort]]].
   cbn in e. injection e as ei. subst. cbn [normal_form_eqb]. apply prim_string_eqb_refl.
+Qed.
+
+Lemma normal_prim_array_erasure {Γ a c nA s nTy nDef nVals} :
+  primitive_constant Σ primArray = Some c ->
+  normal_derivation Σ (nj_type_whnf Γ (prim_type (primArray; primArrayModel a) c) nA s) ->
+  normal_derivation Σ (nj_type Γ a.(array_type) nTy (sType a.(array_universe))) ->
+  erasure_property (nj_type Γ a.(array_type) nTy (sType a.(array_universe))) ->
+  normal_derivation Σ (nj_normal Γ a.(array_default) nDef a.(array_type) nTy (sType a.(array_universe))) ->
+  erasure_property (nj_normal Γ a.(array_default) nDef a.(array_type) nTy (sType a.(array_universe))) ->
+  normal_derivation Σ (nj_prims Γ a.(array_type) nTy (sType a.(array_universe)) a.(array_value) nVals) ->
+  erasure_property (nj_prims Γ a.(array_type) nTy (sType a.(array_universe)) a.(array_value) nVals) ->
+  erasure_property (nj_normal_whnf Γ (tPrim (primArray; primArrayModel a))
+    (nfPrimArray (nfUniverse a.(array_universe)) nTy nDef nVals)
+    (prim_type (primArray; primArrayModel a) c) nA s).
+Proof.
+  intros hc dA dTy ihTy dDef ihDef dVals ihVals.
+  refine (normal_whnf_of_core (whnf_value_erasure (t := tPrim _) eq_refl) _).
+  intros Γ' u m B mB s' em e tA tB tt tu ch d' hs' nu.
+  pose proof d' as d''. depelim d''.
+  all: try solve [destruct nu].
+  all: try solve [cbn in e; discriminate e].
+  all: try solve [exfalso; match goal with hn : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (neutral_erase_not_value hn) as hv end; rw -e in hv; discriminate hv].
+  all: try solve [exfalso; refine (_ (prim_class_clash dA tA _ ch));
+    [cbn; discriminate|first [apply TypingCertificates.dn_whnf_prod
+      |apply TypingCertificates.dn_whnf_ind|apply TypingCertificates.dn_whnf_sort]]].
+  cbn in e. injection e as ei eTy eDef eVals. cbv [id] in ei.
+  destruct (prim_typing_hyps_of tt) as (c1 & cd1 & _ & _ & _ & hyps1).
+  destruct (prim_typing_hyps_of tu) as (c2 & cd2 & _ & _ & _ & hyps2).
+  depelim hyps1. depelim hyps2.
+  pose proof (elTy := ihTy Γ' _ _ _ _ _ em eTy hty hty0 (inl d''2)).
+  pose proof (chTy := computational_type_el_chain em.1 hty hty0 dTy d''2 elTy).
+  assert (es : normal_sort_eqb Σ (sType (array_universe a)) (sType (array_universe a0)) = true).
+  { rw ei. apply normal_sort_eqb_refl. }
+  pose proof (qTy := chain_computational_type_eq em.1 hty hty0 es dTy d''2 chTy).
+  pose proof (qDef := ihDef Γ' _ _ _ _ _ em eDef hty hty0 hdef hdef0 chTy (inl d''3)).
+  pose proof (qVals := ihVals Γ' _ _ _ _ _ em eVals hty hty0 hvalue hvalue0 chTy d''4).
+  change (normal_form_eqb Σ (nfUniverse (array_universe a)) (nfUniverse (array_universe a0))
+    && normal_form_eqb Σ nTy nTy0 && normal_form_eqb Σ nDef nDef0
+    && normal_form_eqb Σ nVals nVals0 = true).
+  rw ei normal_form_eqb_refl qTy qDef qVals. reflexivity.
 Qed.
 
 End ErasureNormalDeterminism.
