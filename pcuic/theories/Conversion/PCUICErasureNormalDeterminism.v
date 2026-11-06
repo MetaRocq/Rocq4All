@@ -2172,5 +2172,45 @@ Proof.
   exact (quot_ind_other_side d hk hu hr wu eu).
 Qed.
 
+
+(** An irrelevant match whose guard holds steps; the other side cannot be the
+    same match with a failing guard, since the guard transports along the
+    erasure (as in [whne_case_irrel_stuck], with the two sides exchanged). *)
+Lemma iota_irrel_keeps {Γ ci p c brs} (d : irrelevant_case_data Σ Γ ci p c brs) {nl nr np} :
+  normal_derivation Σ (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
+  erasure_property (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
+  normal_derivation Σ (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
+  erasure_property (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
+  normal_case_guard Σ (ic_cdecl d) nl nr = true ->
+  normal_derivation Σ (nj_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) np) ->
+  erasure_property (nj_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) np) ->
+  erasure_property (nj_step Γ (tCase ci p c brs) (ic_reduct d)).
+Proof.
+  intros dl ihl dr ihr hg da iha. cbn [erasure_property]. step_prelude.
+  pose proof (dn_iota_irrel Σ Γ ci p c brs d nl nr np dl dr hg da) as hs.
+  other_side hs ht em wu hu hr eu.
+  all: exfalso; pose proof eu as eu0; cbn [ea] in eu; noconf eu.
+  - match goal with dd : declared_inductive _ _ _ _, hrr : ind_relevance _ = Relevant |- _ =>
+      exact (PCUICDeepNormalDeterminism.relevance_absurd wfΣ dd (ic_declared d) hrr (ic_relevance d)) end.
+  - rename wu1 into h1, wu2 into h2, e into g0, wu3 into a0.
+    destruct (irrel_case_move d d0 em eu0 ht hu da iha a0) as [em' [el [er ecd]]].
+    destruct (ComputationalComparison.comp_irrelevant_iota_guard_sorts wfΣ d ht) as [hw [tl tr]].
+    destruct (ComputationalComparison.comp_irrelevant_iota_guard_sorts wfΣ d0 hu) as [hw' [tl' tr']].
+    pose proof (ihl _ _ _ _ _ _ em' el tl tl' (inl h1)) as eql.
+    pose proof (ihr _ _ _ _ _ _ em' er tr tr' (inl h2)) as eqr.
+    pose proof (computational_type_el_chain (normal_ctx_move_sym hw em'.1) tl' tl h1 dl
+      (normal_type_el_eqb_sym _ _ _ _ _ eql)) as chl.
+    pose proof (computational_type_el_chain (normal_ctx_move_sym hw em'.1) tr' tr h2 dr
+      (normal_type_el_eqb_sym _ _ _ _ _ eqr)) as chr.
+    destruct (case_guard_conversion wfΣ hNorm hInj headInjectivity d ht dl dr hg) as [hf hc].
+    pose proof (normal_ctx_move_cumul wfΣ em'.1 hc) as hc'.
+    rw -ecd in hf.
+    pose proof (case_guard_transport wfΣ hNorm hInj headInjectivity
+      (chain_sym chl) (chain_sym chr) tl' tr' hc' h1 h2 hf) as hg2.
+    congruence.
+Qed.
+
 End ErasureNormalDeterminism.
 End AbstractPositivity.
