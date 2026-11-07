@@ -1700,6 +1700,47 @@ construction. `nested_model_obligations` asks for exactly that.
   installed" theorem yet. The end-to-end statements available are
   `nested_compiled_target_model` (typing premises supplied by the caller)
   plus `nested_compiled_block_realization`.
+  Round 3 (2026-11-07): **environment side of the renaming transport done,
+  typing transport still open.** `theories/NestedInductiveRenaming.v`
+  (renaming `f : kername -> kername` acting by `nested_map_names f`, the
+  safechecker's syntactic renaming, which already commutes with
+  lift/subst/subst_instance/fix_subst/unfold_fix/expand_lets/iota):
+  - `rename_agree Σ Σ'`: every inductive `kn ↦ m` of `Σ` is declared at
+    `f kn` with `rename_mib_agree m m'` (finite, npars, universes, variance
+    equal; params renamed; every body of `m` renamed at the same index —
+    `m'` may have extra bodies, e.g. the appended copies); constants renamed
+    (`map_constant_body`); universes `⊂_cs`; retroknowledge extends.
+  - `rename_consistent_instance`, `rename_wf_sort` (universe judgements
+    transfer, via a universe view and `lookup_agree`),
+    `rename_declared_constant/_inductive/_constructor`.
+  - `rename_ind_telescope`, `rename_cstr_telescope`, `rename_cstr_node_type`,
+    `rename_fix_context`, `rename_subst_telescope`, `rename_context_app`,
+    `rename_context_assumptions`; `rename_ctx_inst` (ctx_inst transfers along
+    any judgement commuting with renaming).
+  - `rename_agree_add`, `rename_agree_arities_env`: agreement extends to the
+    staged environments `arities_env Σ src m` / `arities_env Σ' (f src) m'`
+    (target fresh), i.e. exactly the environments of `ncc_typed`.
+  Not done, precisely: the mutual induction `typing_rename_inductives`
+  (`Γ ⊢ t : T` in `Σ` ⇒ `rename_context Γ ⊢ rn t : rn T` in `Σ'`), to be
+  done by `typing_cumulSpec0_ind` following `PCUICUnivSubstitutionTyp` /
+  `weakening_env_all` (15 typing + 49 cumulSpec0 cases, est. 1.5–3k lines).
+  Missing ingredients: (1) commutation of `case_predicate_context`,
+  `case_branch_type`, `case_side_conditions`, `case_branch_typing`,
+  `make_projections`/projection types with renaming (none exist);
+  (2) guard stability: `GuardCheckerCorrect` has no renaming axiom, so
+  `fix_guard`/`cofix_guard`/`guard_obligations` invariance under `f` must be a
+  premise or a new class field; (3) `wf_fixpoint` needs
+  `check_recursivity_kind` on renamed names (follows from `rma_finite`).
+  (4) container ↦ copy is **not** a pure renaming: `tInd C u [A]` becomes
+  `tInd copy u' pars` (arguments change), so (ii) of the task — substituting
+  the container's uniform parameters in `arities_env` — needs a separate
+  "saturated node replacement" transport on top of renaming (instantiate
+  the container's parameters by `subst (List.rev args)`, then rename; the
+  instantiation step is `PCUICSubstitution` on the container's constructor
+  types). Consequently `nested_binders_typed`/`ncc_typed`/`ncc_indices`/
+  `nbc_sorts` for the compiled target, the `NestedGenericCompilation` ↦
+  `nested_declaration_block` link, the end-to-end theorem without caller
+  typing premises, and general `pars_fit` all remain open.
   (ii) **Done for the M5 interface (2026-11-07, round 2)**, in
   `theories/ModelNestedSupportedCorr.v` (+ `ModelNestedSupportedCorrTests.v`).
   A copy specializes a container occurrence `tInd C u args` when it passes the
