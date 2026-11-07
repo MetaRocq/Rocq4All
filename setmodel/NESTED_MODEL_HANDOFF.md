@@ -1617,6 +1617,51 @@ construction. `nested_model_obligations` asks for exactly that.
 - **M3** the compiled target is well formed and `only_supported`. Done when
   the compiled mutual block of a `nested_supported` block satisfies `wf` and
   `supported_decl ∧ plain_decl`.
+  Status (2026-11-07): **Partial, strongest clean intermediate**, in
+  `theories/NestedSupportedTarget.v` (+ `NestedSupportedTargetTests.v`).
+  Scope: the MVP fragment. Captures there are empty or closed, so they are
+  specialized away and copies carry no capture indices. M2's open problem
+  (restriction R: annotation junk and dependency taint in child openings)
+  does not arise in this fragment. The MVP target shape is the decidable
+  `nested_mvp_targetb target universes params originals copies`: for every
+  body in `originals ++ copies`, no captures and no indices, a
+  non-propositional sort, and every constructor with `nondep_fields 0` fields
+  and a result that is exactly the uniform parameters
+  (`skipn #|params| result = []`).
+  Proved, generic over any `nested_declaration_block` of that shape:
+  - `nested_compiled_target_supported` / `_supportedb`: from
+    `nested_binders_valid source target [] params`, per-constructor
+    `nested_constructor_valid`, and `nested_mvp_targetb`, get
+    `supported_decl target md /\ plain_decl target md` (the `rel_block` branch;
+    `rec_args_ok` via `nondep_rec_args_ok`).
+  - `nested_compiled_target_checked_supported Σ`: the same, with constructor
+    validity read off the production check `Alli (nested_body_check ..)`
+    (`nested_body_checks_valid`).
+  - `nested_compiled_target_block_shape sel`: `block_shape target md sel` for
+    **every** selection, including the M5 copy selection.
+  - `nested_compiled_target_on_inductive` and `nested_compiled_target_environment`
+    (`wf` of the extended env × `on_inductive` × supported/plain × block shape).
+  - `NestedSupportedTargetModel.nested_compiled_target_model`: `wf × env_model`
+    of the extended env. This is `nested_declaration_model` with its
+    `supported_declb`/`plain_declb` premises discharged.
+  Regressions (in `NestedSupportedTargetTests.v`): rose/list (`nmd_rose`),
+  Box→Tree (`nmb_block`) and Box→Rose→Tree (`nrs_mutual`) are MVP-shaped by
+  computation. The generic theorems give their support, their
+  copy-selection shape, and (for `nrs_mutual`) `on_inductive`.
+  Remaining:
+  (i) The typing premises of the production check (`nested_binders_typed`,
+  `nested_body_check`, i.e. `ncc_typed`, `ncc_indices`, `nbc_sorts`) are still
+  caller premises. They are not derived from the source `on_inductive` under
+  `uniform_comparison_positivity_criterion`. That also needs a theorem
+  connecting the generic compiler output (`NestedGenericCompilation`) to
+  `nested_declaration_block` views, for `nested_supported` sources.
+  (ii) `pars_fit` at the target parameters, and semantic `blocks_corr` between
+  each copy and the container occurrence it specializes, are not proved.
+  Fixed fields need `interp` to commute with the specialization substitution
+  (`interp_subst`, `interp_lift0`). Recursive and function fields need the
+  copy's classification to match the container's along `copies`.
+  (iii) Beyond the MVP (open or dependent captures, indices, Prop
+  containers), (i) and (ii) depend on M2 / restriction R.
 - **M4** signature obligations transported from typing (monotonicity,
   smallness of non-recursive data, child indices, constructor injectivity).
   Done when they hold without caller premises.
