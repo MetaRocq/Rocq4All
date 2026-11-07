@@ -321,6 +321,16 @@ Proof.
    (fun Γ t u A s left right sorted => isconv_template_staged_total left right sorted) left right sorted).
 Qed.
 
+Theorem infer_template_conversion_staged_types {Γ X Y a b}
+ (hX : typing Σ Γ X (tSort a)) (hY : typing Σ Γ Y (tSort b)) :
+ exists answer,
+ infer_template_conversion_staged ds universes (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
+ (answer = true -> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥).
+Proof.
+ exact (infer_template_conversion_backend_types wfΣ hInj hHeads hNorm hComparison environment head_rule staged_leaves
+   (fun Γ t u A s left right sorted => isconv_template_staged_total left right sorted) hX hY).
+Qed.
+
 Corollary infer_template_conversion_staged_defined {Γ t u A s}
  (left : ∥ typing Σ Γ t A ∥) (right : ∥ typing Σ Γ u A ∥)
  (sorted : ∥ typing Σ Γ A (tSort s) ∥) :
