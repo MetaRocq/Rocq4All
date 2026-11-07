@@ -23,6 +23,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
   PCUICCumulSize PCUICGuardSpecification PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICUnivSubst.
+From MetaRocq.PCUIC Require Export PCUICInductiveRenaming PCUICInductiveRenamingFacts.
+From MetaRocq.SafeChecker Require Export PCUICNestedRenamingCases.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySyntax PCUICNestedPositivityTransport.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -30,44 +32,28 @@ Set Default Goal Selector "!".
 Section Rename.
 Context (f : kername -> kername).
 Local Notation rn := (nested_map_names f).
-Definition rename_context (Γ : context) : context := map_context rn Γ.
-Definition rename_cstr (c : constructor_body) : constructor_body :=
-  {| cstr_name := c.(cstr_name); cstr_args := rename_context c.(cstr_args);
-     cstr_indices := map rn c.(cstr_indices); cstr_type := rn c.(cstr_type);
-     cstr_arity := c.(cstr_arity) |}.
-Definition rename_proj (p : projection_body) : projection_body :=
-  {| proj_name := p.(proj_name); proj_relevance := p.(proj_relevance);
-     proj_type := rn p.(proj_type); proj_sort := p.(proj_sort) |}.
-Definition rename_oib (b : one_inductive_body) : one_inductive_body :=
-  {| ind_name := b.(ind_name); ind_indices := rename_context b.(ind_indices);
-     ind_sort := b.(ind_sort); ind_type := rn b.(ind_type); ind_type_sort := b.(ind_type_sort);
-     ind_kelim := b.(ind_kelim); ind_ctors := map rename_cstr b.(ind_ctors);
-     ind_projs := map rename_proj b.(ind_projs); ind_relevance := b.(ind_relevance) |}.
-Definition rename_cst (d : constant_body) : constant_body := map_constant_body rn d.
-
-(** [m'] is the renaming of [m], up to extra trailing (or replaced unused)
-    bodies: only the bodies of [m] are constrained. *)
-Record rename_mib_agree (m m' : mutual_inductive_body) : Prop := {
-  rma_finite : m'.(ind_finite) = m.(ind_finite);
-  rma_npars : m'.(ind_npars) = m.(ind_npars);
-  rma_npars_rec : m'.(ind_npars_rec) = m.(ind_npars_rec);
-  rma_params : m'.(ind_params) = rename_context m.(ind_params);
-  rma_universes : m'.(ind_universes) = m.(ind_universes);
-  rma_variance : m'.(ind_variance) = m.(ind_variance);
-  rma_bodies : forall i b, nth_error m.(ind_bodies) i = Some b ->
-    nth_error m'.(ind_bodies) i = Some (rename_oib b) }.
-
-Record rename_agree (Σ Σ' : global_env) : Prop := {
-  ra_universes : Σ.(universes) ⊂_cs Σ'.(universes);
-  ra_retro : Retroknowledge.extends Σ.(retroknowledge) Σ'.(retroknowledge);
-  ra_constant : forall c d, In (c, ConstantDecl d) Σ.(declarations) ->
-    In (c, ConstantDecl (rename_cst d)) Σ'.(declarations);
-  ra_lookup_constant : forall c d, lookup_env Σ c = Some (ConstantDecl d) ->
-    lookup_env Σ' c = Some (ConstantDecl (rename_cst d));
-  ra_inductive : forall kn m, In (kn, InductiveDecl m) Σ.(declarations) ->
-    exists m', In (f kn, InductiveDecl m') Σ'.(declarations) /\ rename_mib_agree m m';
-  ra_lookup_inductive : forall kn m, lookup_env Σ kn = Some (InductiveDecl m) ->
-    exists m', lookup_env Σ' (f kn) = Some (InductiveDecl m') /\ rename_mib_agree m m' }.
+(** The renaming and the agreement relations now live in pcuic
+    ([PCUICInductiveRenaming]); inside this section they are used at [f]. *)
+Local Notation rename_context := (nested_map_context f).
+Local Notation rename_cstr := (PCUICInductiveRenaming.rename_cstr f).
+Local Notation rename_proj := (PCUICInductiveRenaming.rename_proj f).
+Local Notation rename_oib := (PCUICInductiveRenaming.rename_oib f).
+Local Notation rename_cst := (PCUICInductiveRenaming.rename_cst f).
+Local Notation rename_mib_agree := (PCUICInductiveRenaming.rename_mib_agree f).
+Local Notation rename_agree := (PCUICInductiveRenaming.rename_agree f).
+Local Notation rma_finite := (PCUICInductiveRenaming.rma_finite f).
+Local Notation rma_npars := (PCUICInductiveRenaming.rma_npars f).
+Local Notation rma_npars_rec := (PCUICInductiveRenaming.rma_npars_rec f).
+Local Notation rma_params := (PCUICInductiveRenaming.rma_params f).
+Local Notation rma_universes := (PCUICInductiveRenaming.rma_universes f).
+Local Notation rma_variance := (PCUICInductiveRenaming.rma_variance f).
+Local Notation rma_bodies := (PCUICInductiveRenaming.rma_bodies f).
+Local Notation ra_universes := (PCUICInductiveRenaming.ra_universes f).
+Local Notation ra_retro := (PCUICInductiveRenaming.ra_retro f).
+Local Notation ra_constant := (PCUICInductiveRenaming.ra_constant f).
+Local Notation ra_lookup_constant := (PCUICInductiveRenaming.ra_lookup_constant f).
+Local Notation ra_inductive := (PCUICInductiveRenaming.ra_inductive f).
+Local Notation ra_lookup_inductive := (PCUICInductiveRenaming.ra_lookup_inductive f).
 
 (** The universe part of [Σ'] seen through [Σ]'s declarations: lookup agreement
     holds, and the universe-only judgements of [lookup_agree] apply. *)
@@ -119,23 +105,17 @@ Proof.
 Qed.
 
 (** ** The telescopes typing reads off a declaration commute with renaming *)
-Lemma rename_context_app Γ Δ : rename_context (Γ ,,, Δ) = rename_context Γ ,,, rename_context Δ.
-Proof. rewrite /rename_context /app_context /map_context map_app //. Qed.
-
-Lemma rename_context_assumptions Γ : context_assumptions (rename_context Γ) = context_assumptions Γ.
-Proof. apply context_assumptions_map. Qed.
-
 Lemma rename_ind_telescope m m' b u : rename_mib_agree m m' ->
   rename_context (ind_telescope m b u) = ind_telescope m' (rename_oib b) u.
 Proof.
-  intros agree. rewrite /ind_telescope /rename_context nested_map_names_instance_context.
+  intros agree. rewrite /ind_telescope /nested_map_context nested_map_names_instance_context.
   rewrite (rma_params _ _ agree) /=. f_equal. apply rename_context_app.
 Qed.
 
 Lemma rename_cstr_telescope ind m m' c u : rename_mib_agree m m' ->
   rename_context (cstr_telescope ind m c u) = cstr_telescope (nested_map_inductive f ind) m' (rename_cstr c) u.
 Proof.
-  intros agree. rewrite /cstr_telescope rename_context_app /rename_context.
+  intros agree. rewrite /cstr_telescope rename_context_app /nested_map_context.
   rewrite !nested_map_names_instance_context (rma_params _ _ agree) //.
 Qed.
 
@@ -155,7 +135,7 @@ Qed.
 Lemma rename_fix_context mfix :
   fix_context (map (nested_map_def f) mfix) = rename_context (fix_context mfix).
 Proof.
-  rewrite /fix_context /rename_context /map_context map_rev mapi_map map_mapi. f_equal.
+  rewrite /fix_context /nested_map_context /map_context map_rev mapi_map map_mapi. f_equal.
   apply mapi_ext => i d. rewrite /map_decl /= (nested_map_names_lift f) //.
 Qed.
 
@@ -163,7 +143,7 @@ Qed.
 Lemma rename_subst_telescope s k Δ :
   rename_context (subst_telescope s k Δ) = subst_telescope (map rn s) k (rename_context Δ).
 Proof.
-  rewrite /rename_context /subst_telescope /map_context map_mapi mapi_map.
+  rewrite /nested_map_context /subst_telescope /map_context map_mapi mapi_map.
   apply mapi_ext => i d. rewrite /map_decl /=. f_equal.
   - destruct (decl_body d) => //=. now rewrite (nested_map_names_subst f).
   - now rewrite (nested_map_names_subst f).
@@ -205,3 +185,6 @@ Lemma rename_agree_arities_env (Σ : global_env_ext) Σ' src tgt m m' :
   rename_agree (arities_env Σ src m).1 (arities_env (Σ', Σ.2) tgt m').1.
 Proof. intros; now apply rename_agree_add. Qed.
 End Rename.
+
+(** Compatibility name: the renaming of a context. *)
+Notation rename_context := nested_map_context (only parsing).

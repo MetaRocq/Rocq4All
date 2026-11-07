@@ -110,9 +110,10 @@ declarations, telescopes, `ctx_inst`, staged `arities_env`).
 `NestedInductiveRenamingCases.v` shows that renaming commutes with the case
 and projection constructions. `NestedInductiveRenamingTyping.v` proves the
 typing transport `typing_rename_inductives` (with the cumulSpec0 and
-`wf_local` companions) under `rename_agree`, `rename_rec_agree`, fresh target
-names, and an explicit guard premise `guard_rename_stable`, which the current
-`GuardCheckerCorrect` laws do not imply. The container-to-copy transport and
+`wf_local` companions) under `rename_agree`, `f` injective, preserved uniform
+prefixes, `rename_rec_agree` and fresh target names; the guard side follows from
+the global-renaming laws of `GuardCheckerCorrect`
+(`guard_rename_inductives`, `guard_obligations_rename_inductives`). The container-to-copy transport and
 the end-to-end theorem without caller typing premises are still open.
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
