@@ -16,10 +16,10 @@
     ([SupportedNestedSpec.nested_annotations_faithful]). *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICOnFreeVars PCUICClosed.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICOnFreeVars PCUICClosed.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivityPlainOccurrence.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedCaptureCertificates.
-From Stdlib Require Import ssreflect ssrbool.
+From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 
 Definition faithful_syntax_context (Γ : context) : bool :=
@@ -114,3 +114,81 @@ Lemma faithful_syntax_context_app (Γ Δ : context) :
   forallb (fun d => faithful_syntax 0 d.(decl_type)) Δ ->
   forallb (fun d => faithful_syntax 0 d.(decl_type)) (Δ ++ Γ).
 Proof. intros h1 h2. rewrite forallb_app h2 h1. reflexivity. Qed.
+
+(** ** Stability (first steps of the block-level wiring)
+
+    The opening contexts of the copy origins are built from the source
+    constructor types by substitution (lets, container parameters) and
+    lifting; [faithful_syntax] is stable under both. *)
+
+Lemma cu {k k' t} : closedn k t -> k <= k' -> closedn k' t.
+Proof. intros h hle. eapply closed_upwards; [exact h|lia]. Qed.
+
+Lemma cuS {k k' t} : closedn (S k) t -> k <= k' -> closedn (S k') t.
+Proof. intros h hle. eapply closed_upwards; [exact h|lia]. Qed.
+
+Lemma faithful_syntax_mono t : forall k k', k <= k' -> faithful_syntax k t -> faithful_syntax k' t.
+Proof.
+  induction t using term_forall_list_ind; intros k k' hle; cbn [faithful_syntax];
+    move=> /orP [cl|h]; try (apply/orP; left; exact (cu cl hle)); apply/orP; right;
+    try exact h; try discriminate h.
+  - move/andP: h=> [hA hB]. apply/andP; split; [exact (IHt1 _ _ hle hA)|apply (IHt2 (S k)); [lia|exact hB]].
+  - move/andP: h=> [hA /andP [hC hb]]. apply/andP; split; [exact (IHt1 _ _ hle hA)|].
+    apply/andP; split; [exact (cuS hC hle)|apply (IHt3 (S k)); [lia|exact hb]].
+  - move/andP: h=> [hA /andP [hB /andP [hf ha]]].
+    apply/andP; split; [exact (cu hA hle)|].
+    apply/andP; split; [exact (cuS hB hle)|].
+    apply/andP; split; [exact (IHt3 _ _ hle hf)|exact (IHt4 _ _ hle ha)].
+  - induction X; cbn in *; [reflexivity|]. move/andP: h=> [hx hl].
+    apply/andP; split; [exact (p _ _ hle hx)|exact (IHX hl)].
+  - induction X; cbn in *; [reflexivity|]. move/andP: h=> [hx hl].
+    apply/andP; split; [exact (p _ _ hle hx)|exact (IHX hl)].
+Qed.
+
+Lemma faithful_syntax_lift t : forall n k j, k <= j -> faithful_syntax k t -> faithful_syntax k (lift n j t).
+Proof.
+  induction t using term_forall_list_ind; intros nl k j hle; cbn [faithful_syntax];
+    move=> /orP [cl|h];
+    try (rewrite (lift_closed nl j _ (cu cl hle)); apply faithful_syntax_closed, cl);
+    try discriminate h; cbn [lift]; apply/orP; right; try exact h.
+  - move/andP: h=> [hA hB]. apply/andP; split; [exact (IHt1 _ _ _ hle hA)|apply IHt2; [lia|exact hB]].
+  - move/andP: h=> [hA /andP [hC hb]]. apply/andP; split; [exact (IHt1 _ _ _ hle hA)|].
+    rewrite (lift_closed nl (S j) _ (cuS hC hle)).
+    apply/andP; split; [exact hC|apply IHt3; [lia|exact hb]].
+  - move/andP: h=> [hA /andP [hB /andP [hf ha]]].
+    rewrite (lift_closed nl j _ (cu hA hle)) (lift_closed nl (S j) _ (cuS hB hle)).
+    apply/andP; split; [exact hA|]. apply/andP; split; [exact hB|].
+    apply/andP; split; [exact (IHt3 _ _ _ hle hf)|exact (IHt4 _ _ _ hle ha)].
+  - rewrite forallb_map. induction X; cbn in *; [reflexivity|]. move/andP: h=> [hx hl].
+    apply/andP; split; [exact (p _ _ _ hle hx)|exact (IHX hl)].
+  - rewrite forallb_map. induction X; cbn in *; [reflexivity|]. move/andP: h=> [hx hl].
+    apply/andP; split; [exact (p _ _ _ hle hx)|exact (IHX hl)].
+Qed.
+
+Lemma faithful_syntax_subst σ t : forallb (faithful_syntax 0) σ ->
+  forall k j, k <= j -> faithful_syntax k t -> faithful_syntax k (subst σ j t).
+Proof.
+  intros hσ. induction t using term_forall_list_ind; intros k j hle; cbn [faithful_syntax];
+    move=> /orP [cl|h];
+    try (rewrite (subst_closedn σ j _ (cu cl hle)); apply faithful_syntax_closed, cl);
+    try discriminate h; cbn [subst].
+  - destruct Nat.leb; [|apply/orP; right; reflexivity].
+    destruct nth_error eqn:e; [|apply/orP; right; reflexivity].
+    apply (faithful_syntax_mono _ 0); [lia|]. apply faithful_syntax_lift; [lia|].
+    exact (proj1 (forallb_forall _ _) hσ _ (nth_error_In _ _ e)).
+  - apply/orP; right; reflexivity.
+  - apply/orP; right; reflexivity.
+  - apply/orP; right. move/andP: h=> [hA hB]. apply/andP; split; [exact (IHt1 _ _ hle hA)|apply IHt2; [lia|exact hB]].
+  - apply/orP; right. move/andP: h=> [hA /andP [hC hb]]. apply/andP; split; [exact (IHt1 _ _ hle hA)|].
+    rewrite (subst_closedn σ (S j) _ (cuS hC hle)).
+    apply/andP; split; [exact hC|apply IHt3; [lia|exact hb]].
+  - apply/orP; right. move/andP: h=> [hA /andP [hB /andP [hf ha]]].
+    rewrite (subst_closedn σ j _ (cu hA hle)) (subst_closedn σ (S j) _ (cuS hB hle)).
+    apply/andP; split; [exact hA|]. apply/andP; split; [exact hB|].
+    apply/andP; split; [exact (IHt3 _ _ hle hf)|exact (IHt4 _ _ hle ha)].
+  - apply/orP; right; reflexivity.
+  - apply/orP; right. rewrite forallb_map. induction X; cbn in *; [reflexivity|]. move/andP: h=> [hx hl].
+    apply/andP; split; [exact (p _ _ hle hx)|exact (IHX hl)].
+  - apply/orP; right. rewrite forallb_map. induction X; cbn in *; [reflexivity|]. move/andP: h=> [hx hl].
+    apply/andP; split; [exact (p _ _ hle hx)|exact (IHX hl)].
+Qed.
