@@ -27,6 +27,31 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICChainCollapse PCUICErasureSim
 
 Set Default Goal Selector "!".
 
+(** The least common upper bound of two sorts of the same family. *)
+Definition sort_join (b a : sort) : option sort :=
+  match b, a with
+  | sType u, sType v => Some (sType (Universe.sup u v))
+  | sProp, sProp => Some sProp
+  | sSProp, sSProp => Some sSProp
+  | _, _ => None
+  end.
+
+Lemma leq_universe_sup_lub φ u u2 w : leq_universe φ u w -> leq_universe φ u2 w ->
+  leq_universe φ (Universe.sup u u2) w.
+Proof.
+  unfold leq_universe, leq0_universe. intros H1 H2 val0 Hv.
+  rewrite val_sup. specialize (H1 val0 Hv). specialize (H2 val0 Hv). lia.
+Qed.
+
+Lemma sort_join_lub φ a b c : leq_sort φ b c -> leq_sort φ a c ->
+  ∑ j, (sort_join b a = Some j) × leq_sort φ b j × leq_sort φ a j × leq_sort φ j c.
+Proof.
+  destruct a, b, c; cbn; intros lb la; try contradiction.
+  all: eexists; split; [reflexivity|]; repeat split.
+  all: try reflexivity.
+  all: first [apply leq_universe_sup_l|apply leq_universe_sup_r|now apply leq_universe_sup_lub].
+Qed.
+
 Section Raise.
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext).
 
@@ -302,13 +327,13 @@ Qed.
 (** A raise out of a sort ends at a larger sort. *)
 Lemma raise_from_sort {Γ a A} : wf_local Σ Γ -> wf_sort Σ a ->
   Raise Σ Γ (tSort a) A ->
-  ∑ c, Chain Σ Γ (tSort c) A × leq_sort (global_ext_constraints Σ) a c.
+  ∑ c, Chain Σ Γ (tSort c) A × wf_sort Σ c × leq_sort (global_ext_constraints Σ) a c.
 Proof.
   intros wΓ wa r. remember (tSort a) as S eqn:eS.
   destruct r as [X A c|X A a0 b c c' w l|X A na sD sX D X' na' sD' sA D' A' c cd c' r];
     subst X.
-  - exists a. split; [exact c|reflexivity].
-  - exists b. split; [exact c'|].
+  - exists a. split; [exact c|split; [exact wa|reflexivity]].
+  - exists b. split; [exact c'|split; [exact w|]].
     pose proof (chain_sorts wΓ wa c) as e.
     etransitivity; [|exact l]. now apply eq_leq_sort.
   - exfalso. exact (chain_prod_sort_absurd wΓ wa (chain_sym c)).
@@ -388,6 +413,20 @@ Proof.
   - exfalso. exact (chain_prod_sort_absurd wfΣ hNorm hInj (typing_wf_local h) w (chain_sym c')).
   - pose proof (chain_lagree wfΣ hNorm hInj h hw ltac:(apply dn_whnf_prod) c) as la.
     depelim la; [now repeat eexists|cbn in *; discriminate].
+Qed.
+
+(** Two sorts raised into the same type are below a common sort. *)
+Lemma raise_sorts_bound {Γ a b A} : wf_local Σ Γ -> wf_sort Σ a -> wf_sort Σ b ->
+  Raise Σ Γ (tSort a) A -> Raise Σ Γ (tSort b) A ->
+  ∑ c, Chain Σ Γ (tSort c) A × wf_sort Σ c ×
+    leq_sort (global_ext_constraints Σ) a c × leq_sort (global_ext_constraints Σ) b c.
+Proof.
+  intros wΓ wa wb ra rb.
+  destruct (raise_from_sort wfΣ hNorm hInj wΓ wa ra) as [c [ca [wc la]]].
+  destruct (raise_from_sort wfΣ hNorm hInj wΓ wb rb) as [d [cb [wd lb]]].
+  pose proof (chain_sorts wfΣ hNorm hInj wΓ wd (chain_trans cb (chain_sym ca))) as e.
+  exists c. split; [exact ca|split; [exact wc|split; [exact la|]]].
+  etransitivity; [exact lb|]. now apply eq_leq_sort.
 Qed.
 
 (** A weak head normal type raised from a product is a product. *)
