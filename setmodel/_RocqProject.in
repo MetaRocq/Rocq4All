@@ -287,3 +287,7 @@ theories/ModelNestedCompositionalRealizationTests.v
 theories/ModelRealizedEnvironment.v
 theories/ModelNestedPolynomialSets.v
 theories/ModelNestedPolynomialSetsTests.v
+theories/SupportedNestedSpec.v
+theories/SupportedNestedDec.v
+theories/NestedConsistency.v
+theories/SupportedNestedTests.v
