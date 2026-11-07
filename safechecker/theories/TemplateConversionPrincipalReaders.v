@@ -890,7 +890,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 
 Definition template_contextual_types Γ Δ A B s r
  (left : ∥ typing Σ Γ A (tSort s) ∥) (right : ∥ typing Σ Δ B (tSort r) ∥)
- (contexts : ∥ conv_ctx Σ Γ Δ ∥) : template_type_origin (Σ := Σ) :=
+ (contexts : ∥ PCUICSafeConversionElChains.ctx_moves (Σ := Σ) Γ Δ ∥) : template_type_origin (Σ := Σ) :=
  {| types_left := template_type_self wfΣ Γ A s left;
     types_right := template_type_self wfΣ Δ B r right;
     types_left_sort := s; types_right_sort := r;
