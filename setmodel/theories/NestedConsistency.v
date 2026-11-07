@@ -49,9 +49,15 @@ From MetaRocq.SetModel Require NestedCaptureCertificates.
     [NestedCaptureCertificates.nested_request_captures_block_free], which also
     shows agreement with the certificate's [nor_captures] ([rc_notin]) premise.
     The general prefix lemma is
-    [NestedCaptureCertificates.capture_opening_prefix_block_free]. Openings
-    inside opened container constructors (children) are still open; see the
-    M2 entry of [NESTED_MODEL_HANDOFF.md]. *)
+    [NestedCaptureCertificates.capture_opening_prefix_block_free]. For any
+    opening, children included,
+    [NestedCaptureCertificates.capture_prune_block_free_of_unflagged] gives
+    block-free captures under restriction R: the unflagged locals are closed
+    under dependencies, and the roots avoid flagged locals, annotations
+    included. [rc_notin] does not imply R.
+    [NestedCaptureCertificatesTests.v] (annotation junk, dependency taint)
+    shows this, so the obligation cannot yet be discharged without a fix;
+    see the M2 entry of [NESTED_MODEL_HANDOFF.md]. *)
 
 Module NestedConsistencyCore (Z : IZFU) (C : ChoiceOp Z).
 Import Z.

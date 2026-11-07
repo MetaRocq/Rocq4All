@@ -1519,7 +1519,7 @@ construction. `nested_model_obligations` asks for exactly that.
 - **M2** captures from certificates. `cpa_nested` gives capture and opening
   data, read after the reduction prefix. Done when the capture step is total
   on `nested_supported` blocks.
-  *Partial* (2026-11-07), in `NestedCaptureCertificates.v`:
+  *Partial, blocked on R* (2026-11-07), in `NestedCaptureCertificates.v`:
   - Totality of the capture step itself needs no hypothesis.
     `nested_capture_checked_block` (and `_assessed`) were already total for
     every `on_inductive` block, because `capture_prune_total` always gives a
@@ -1553,25 +1553,67 @@ construction. `nested_model_obligations` asks for exactly that.
   - A note pointing to these lemmas sits above `nested_model_obligations` in
     `NestedConsistency.v`. The obligation is unchanged.
 
+  Round 2 (2026-11-07): skeleton captures and child openings. *Blocked
+  by a genuine counterexample.* What was proved, in `NestedCaptureCertificates.v`:
+  - `capture_unflagged_mask` (the complement of `nested_rec_flags`) and
+    `capture_unflagged_mask_only`: if the owner is undeclared, every
+    unflagged assumption is block free.
+  - `capture_prune_block_free_of_unflagged`: the general bridge for any
+    opening context, child openings included. If the unflagged mask is
+    closed under dependencies, the roots read only unflagged locals (through
+    `on_free_vars`, so annotations count), and `protected` is unflagged,
+    then the pruned captures are block free.
+  The two hypotheses of that bridge form the precise restriction **R**:
+  (R1) no unflagged declaration mentions a flagged local, and (R2) roots
+  avoid flagged locals in their annotations as well. `rc_notin` provides
+  neither. `NestedCaptureCertificatesTests.v` checks two failures by
+  computation. In each, `nested_capture_free` holds by `reflexivity`, yet
+  every valid raw mask keeps a non-block-free local
+  (`capture_prune_only_obstruction`):
+  - `ncc_junk_*` (violates R2). The root's `tApp` codomain cache is
+    `(fun _ : Tree => Type) x`, with `x : Tree`. PCUIC types such a cache
+    by cumulativity, since `type_App` only asks `t : tProd A B` up to
+    conversion. It fits inside `nested_supported`: take the MVP container
+    `W A := w : Container A -> W A`, where `Container A := make : forall
+    x : A, Box (J x) -> ...` and `J x` carries the junk cache. The
+    certificate opens `Container` and then `Box` in children, and the MVP
+    syntax does not constrain those deeper containers. This means native
+    PCUIC typing does **not** guarantee R2. The typing of the fixture is
+    argued in the file header, not formalised. Template-sourced blocks
+    produce canonical caches, so this is a PCUIC-only phenomenon.
+  - `ncc_taint_*` (violates R1, even on the skeleton:
+    `ncc_taint_skeleton_obstruction`). The context is `B : Tree -> Type`
+    (an open parameter), `x : Tree`, `y : B x`, `f : B x -> Type`, and the
+    root is `f y`. Reaching this context needs a block-free suffix argument
+    of type `Tree -> Type`. I believe typing excludes that (every typed
+    term of that type syntactically names `Tree` or a flagged local), but
+    there is no such typing-forcing metatheorem. With markers instead of
+    `Tree` (e.g. `B : M C -> Type`), the locals are flagged but still block
+    free for the owner, so that variant is harmless.
+
+  Why captures were not moved to the skeleton: the copy emits
+  `capture_term mask` (a renaming) of the full constructor terms, and the
+  typing of the generated block (`NestedCaptureTyping.capture_typing_restore`
+  and the `ncompiled_capture_supported` check) needs full `on_free_vars`.
+  If a skeleton-only mask drops a variable that a cache mentions, the
+  copied term is ill scoped. Erasing caches is not PCUIC-typable.
+  Re-elaborating them would need an annotation strengthening theorem (a
+  typed cache can be replaced by one over fewer variables), and nothing in
+  the tree provides it. `annotation_skeleton` is only used for the guard.
+
   Remaining:
-  (a) Connect to the block level. Iterate over the constructor telescopes of
-  an `on_inductive` `nested_supported` block, through `cpc_let` substitution
-  and `nested_select_positive_constructor`. Identify the request contexts
-  with `nco_context` of `nested_numbered_block_origins`, so that `_assessed`
-  always takes the block-free branch for top-level openings.
-  (b) Openings inside children, i.e. in `Γ ,,, nested_open_context` and in
-  instantiated container fields. There, block-free locals can depend on
-  non-block-free ones: open parameters with dependent types when
-  `nrec < npars`, or dependent fields of a deeper container such as `sigT`.
-  `rc_notin` only constrains the skeleton (`noccur_plain` ignores
-  annotations), while `capture_prune` reads every annotation through
-  `on_free_vars`. Closing this needs either a typing argument that forces
-  tainted locals out of the roots, or captures computed on the skeleton.
-  The MVP syntax (`nested_container`, `nondep_fields`) constrains the
-  syntactic container of `nested_occ` but not the containers that the
-  certificate opens deeper.
-  (c) Protected sets: the lemmas require `protected ⊆` block-free locals
-  (`fun _ => false` is fine).
+  (a) Choose a fix. Options: (i) make `rc_notin` (`noccur_plain`) read
+  annotations, i.e. full `noccur_between`, in the upstream spec, and also
+  require R1, which amounts to flagging by dependency closure rather than
+  by the declaration's own type. (ii) Prove annotation re-elaboration and a
+  typing-forcing lemma for R1. (iii) Restrict the supported fragment to
+  canonical caches and nondependent deeper containers. None of these was
+  done, to avoid silently narrowing the result.
+  (b) After (a): the block-level wiring. Iterate over constructor
+  telescopes through `cpc_let` and `nested_select_positive_constructor`,
+  identify request contexts with `nco_context`, and get `_assessed` to
+  always take the block-free branch.
+  (c) Protected sets must be block free (`fun _ => false` is fine).
 - **M3** the compiled target is well formed and `only_supported`. Done when
   the compiled mutual block of a `nested_supported` block satisfies `wf` and
   `supported_decl ∧ plain_decl`.
