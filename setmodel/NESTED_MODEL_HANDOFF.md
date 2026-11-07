@@ -1674,6 +1674,22 @@ construction. `nested_model_obligations` asks for exactly that.
   constructor telescopes via `cpc_let` / `nested_select_positive_constructor`),
   so that `nested_capture_checked_block_assessed` takes the block-free branch;
   (c) protected sets ⊆ unflagged.
+  Round R2b (2026-11-07): stability of the restriction, first layer:
+  `faithful_syntax_mono` (k ≤ k'), `faithful_syntax_lift` (`lift n j`, j ≥ k)
+  and `faithful_syntax_subst` (`subst σ j`, σ faithful at 0, j ≥ k). Next
+  layer needed by (b): the copy origins come out of
+  `nested_container_expansion`, whose `nfe_let` / `nce_let` steps are
+  substitutions (covered) but whose `nfe_reduction` / `nce_reduction` steps
+  are `positivity_red` (delta, iota, fix, proj): preserving `faithful_syntax`
+  through those needs every unfolded constant body and every container branch
+  in Σ faithful too, i.e. an environment-level restriction (not yet stated),
+  plus the opening context `nested_open_context u container nrec args`
+  (container params instantiated by faithful args: use `_subst`). In the MVP
+  fragment, the constructor fields are `nondep_fields` and directly `tInd`
+  shaped, so the expansion can be chosen without reductions; the cleanest
+  route for (b) is therefore to construct the expansion of an MVP source
+  explicitly (no `*_reduction` steps) rather than to reason about an
+  arbitrary one.
 - **M3** the compiled target is well formed and `only_supported`. Done when
   the compiled mutual block of a `nested_supported` block satisfies `wf` and
   `supported_decl ∧ plain_decl`.
