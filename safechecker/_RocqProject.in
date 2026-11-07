@@ -116,6 +116,7 @@ theories/TemplateConversionSplitNeutrals.v
 theories/TemplateConversionSplitTypes.v
 theories/TemplateConversionSplitValues.v
 theories/TemplateConversionSplitTotality.v
+theories/TemplateConversionSplitInferred.v
 theories/TemplateDirectCheck.v
 theories/TemplateDirectCheckHeads.v
 theories/TemplateDirectCheckProjection.v

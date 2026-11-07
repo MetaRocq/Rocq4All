@@ -81,6 +81,16 @@ Proof.
   cbn in e. subst s0. exact hrel.
 Qed.
 
+(** The reduction part of a deep type certificate. *)
+Lemma deep_red_type_cumul {Γ A A0 S} : deep_red_type Σ Γ A A0 S ->
+  cumulSpec0 typing Σ Γ Conv A A0 (tSort S) × whnf Σ Γ A0.
+Proof.
+  intro cert. unfold deep_red_type in cert. depelim cert. split; assumption.
+Qed.
+
+Lemma strip_up_not_up {H} : not_up H -> strip_up H = H.
+Proof. destruct H; cbn; tauto. Qed.
+
 End Transport.
 
 Definition head_class (t : term) : nat :=
