@@ -1,9 +1,12 @@
 (* Distributed under the terms of the MIT license. *)
 (** * Renaming global inductives: the typing transport (M3)
 
-    Under [rename_agree f Σ Σ'] and the guard premise [guard_rename_stable],
-    every typing and conversion derivation of [Σ] is mapped by
-    [nested_map_names f] to one of [Σ'] ([typing_rename_inductives]). *)
+    Under [rename_agree f Σ Σ'], [f] injective and the uniform prefix of
+    every renamed block preserved, every typing and conversion derivation of
+    [Σ] is mapped by [nested_map_names f] to one of [Σ']
+    ([typing_rename_inductives]).  The guard side is discharged by the
+    global-renaming laws of [GuardCheckerCorrect]
+    ([guard_rename_inductives], [guard_obligations_rename_inductives]). *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICCases PCUICTyping
@@ -20,31 +23,7 @@ Local Notation rn := (nested_map_names f).
 Local Notation rnc := (rename_context f).
 Local Notation rni := (nested_map_inductive f).
 
-Definition rename_ob (ob : fix_obligation) : fix_obligation :=
-  {| ob_ctx := rnc ob.(ob_ctx); ob_term := rn ob.(ob_term); ob_type := rn ob.(ob_type);
-     ob_sort := ob.(ob_sort) |}.
-
-(** The guard premise: the guard and its obligations are invariant under the
-    renaming of global inductive names.  This is an explicit premise.  It is
-    expected to hold for the guard checkers in use (it says the guard only
-    depends on the skeleton of the inductive blocks), but it does NOT follow
-    from the laws currently in [GuardCheckerCorrect]: those relate only
-    environments agreeing on lookups at the same names (extension,
-    reannotation, [arities_env]), never a block with its renamed copy.  A
-    checker accepting a fixpoint iff some fixed name [kn0] is declared
-    satisfies every [GuardCheckerCorrect] law and fails this premise for any
-    renaming moving [kn0].  Discharging it needs either a global-renaming law
-    in [GuardFixCofixCorrect]/[GuardObligationsCorrect] or a direct proof for
-    a concrete checker. *)
-Record guard_rename_stable {cf : checker_flags} {gc : GuardChecker} (Σ Σ' : global_env) : Prop := {
-  grs_fix : forall φ Γ mfix, fix_guard (Σ, φ) Γ mfix ->
-    fix_guard (Σ', φ) (rnc Γ) (map (nested_map_def f) mfix);
-  grs_cofix : forall φ Γ mfix, cofix_guard (Σ, φ) Γ mfix ->
-    cofix_guard (Σ', φ) (rnc Γ) (map (nested_map_def f) mfix);
-  grs_obligations : forall φ Γ mfix, fix_guard (Σ, φ) Γ mfix ->
-    guard_obligations (Σ', φ) (map (nested_map_def f) mfix) =
-    map rename_ob (guard_obligations (Σ, φ) mfix) }.
-
+Local Notation rename_ob := (PCUICInductiveRenaming.rename_ob f).
 
 (** ** Recursivity checks read whole blocks *)
 
@@ -85,14 +64,34 @@ Proof.
     rewrite (rename_mib_bodies_eq _ _ a (hl _ _ _ e e')) forallb_map.
     intros h. erewrite forallb_ext; [exact h|]. intros b. now rewrite /= rename_eta_record.
 Qed.
-Context {cf : checker_flags} {gc : GuardChecker}.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
 Context (Σ0 : global_env) (φ : universes_decl) (Σ' : global_env).
-Context (agree : rename_agree f Σ0 Σ') (guard_stable : guard_rename_stable Σ0 Σ').
+Context (agree : rename_agree f Σ0 Σ').
+(** What the guard laws for renaming global inductives ask on top of
+    [agree] ([rename_inductives_agree]): [f] separates names, and the
+    renamed block (which may carry extra bodies) keeps the uniform prefix
+    of parameters. *)
+Context (injective : forall kn kn', f kn = f kn' -> kn = kn').
+Context (prefix_agree : forall kn m m', lookup_env Σ0 kn = Some (InductiveDecl m) ->
+  lookup_env Σ' (f kn) = Some (InductiveDecl m') -> uniform_prefix (f kn) m' = uniform_prefix kn m).
 Context (rec_agree : rename_rec_agree Σ0 Σ').
 (** Fresh names in the target, so that a declaration is determined by its name. *)
 Context (fresh_target : NoDup (map fst Σ'.(declarations))).
 Local Abbreviation Σ := ((Σ0, φ) : global_env_ext).
 Local Abbreviation Σx := ((Σ', φ) : global_env_ext).
+
+Lemma rename_ria : rename_inductives_agree f Σ0 Σ'.
+Proof. split; [exact injective|exact agree|exact prefix_agree]. Qed.
+
+(** The guard premises formerly assumed ([guard_rename_stable]), now
+    consequences of [GuardCheckerCorrect]. *)
+Lemma rename_fix_guard Γ mfix : fix_guard Σ Γ mfix ->
+  fix_guard Σx (rnc Γ) (map (nested_map_def f) mfix).
+Proof. exact (guard_rename_inductives Fix f Σ0 Σ' φ Γ mfix rename_ria). Qed.
+
+Lemma rename_cofix_guard Γ mfix : cofix_guard Σ Γ mfix ->
+  cofix_guard Σx (rnc Γ) (map (nested_map_def f) mfix).
+Proof. exact (guard_rename_inductives CoFix f Σ0 Σ' φ Γ mfix rename_ria). Qed.
 
 Definition rename_ty Γ t T := Σx ;;; rnc Γ |- rn t : rn T.
 Definition rename_cu Γ pb t u A := @cumulSpec0 cf gc typing Σx (rnc Γ) pb (rn t) (rn u) (rn A).
@@ -127,7 +126,7 @@ Lemma ctxi_rev_rn Γ args Δ :
   ctx_inst (typing Σx) (rnc Γ) (map rn args) (List.rev (rnc Δ)).
 Proof.
   intros h. have e : List.rev (rnc Δ) = rnc (List.rev Δ).
-  { rewrite /rename_context /map_context map_rev //. }
+  { rewrite /nested_map_context /map_context map_rev //. }
   rewrite e. now apply ctxi_rn.
 Qed.
 
@@ -243,7 +242,7 @@ Proof.
   intros ->. destruct decompose_prod_assum as [ctx t]; cbn.
   have e : smash_context [] (rnc ctx) = rnc (smash_context [] ctx).
   { now rewrite rename_smash_context. }
-  rewrite e /rename_context /map_context -map_rev nth_error_map.
+  rewrite e /nested_map_context /map_context -map_rev nth_error_map.
   destruct nth_error as [d|] => //=. rewrite rename_destInd.
   destruct destInd as [[[mind i] u]|] => //.
 Qed.
@@ -381,9 +380,11 @@ Lemma obs_rn Γ mfix : fix_guard Σ Γ mfix ->
     (guard_obligations Σ mfix) ->
   All (on_obligation (typing Σx) (rnc Γ)) (guard_obligations Σx (map (nested_map_def f) mfix)).
 Proof.
-  intros hg h. rewrite (grs_obligations _ _ guard_stable _ _ _ hg).
-  apply All_map. eapply All_impl; [exact h|]. intros ob [[_ h1] [_ h2]].
-  rewrite /on_obligation rename_ob_lambda rename_ob_pi rename_ob_pi_sort. split; assumption.
+  intros hg h.
+  have hall : All (on_obligation (typing Σx) (rnc Γ)) (map rename_ob (guard_obligations Σ mfix)).
+  { apply All_map. eapply All_impl; [exact h|]. intros ob [[_ h1] [_ h2]].
+    rewrite /on_obligation rename_ob_lambda rename_ob_pi rename_ob_pi_sort. split; assumption. }
+  rewrite (guard_obligations_rename_inductives f Σ0 Σ' φ Γ mfix rename_ria hg hall). exact hall.
 Qed.
 
 Lemma rename_on_free_vars0 t : on_free_vars xpred0 t -> on_free_vars xpred0 (rn t).
@@ -496,7 +497,7 @@ Lemma cci_rev_rn Γ args args' Δ :
   cumul_ctx_inst CSx (rnc Γ) (map rn args) (map rn args') (List.rev (rnc Δ)).
 Proof.
   intros h. have e : List.rev (rnc Δ) = rnc (List.rev Δ).
-  { rewrite /rename_context /map_context map_rev //. }
+  { rewrite /nested_map_context /map_context map_rev //. }
   rewrite e. now apply cci_rn.
 Qed.
 
@@ -577,7 +578,7 @@ Proof.
   apply typing_cumulSpec0_ind.
   - (* Rel *) intros Γ n decl wf hn. rnsimpl.
     have hn' : nth_error (rnc Γ) n = Some (map_decl rn decl).
-    { rewrite /rename_context /map_context nth_error_map hn //. }
+    { rewrite /nested_map_context /map_context nth_error_map hn //. }
     exact (type_Rel _ _ _ _ (wfl_rn _ wf) hn').
   - (* Sort *) intros Γ s wf hs. rnsimpl. apply type_Sort; [exact (wfl_rn _ wf)|now apply wfsort_rn].
   - (* Prod *) intros Γ na A B s1 s2 hA _ hB. rnsimpl. eapply type_Prod; [exact (lt_rn _ _ hA)|exact hB].
@@ -631,7 +632,7 @@ Proof.
     change (rn (dtype decl)) with (dtype (nested_map_def f decl)).
     eapply (type_Fix _ _ (map (nested_map_def f) mfix) n (nested_map_def f decl)).
     + exact (wfl_rn _ wf).
-    + exact (grs_fix _ _ guard_stable _ _ _ hg).
+    + exact (rename_fix_guard _ _ hg).
     + rewrite nth_error_map hn //.
     + exact (odt_rn _ _ hty).
     + exact (odb_rn _ _ hbody).
@@ -641,7 +642,7 @@ Proof.
     change (rn (dtype decl)) with (dtype (nested_map_def f decl)).
     eapply (type_CoFix _ _ (map (nested_map_def f) mfix) n (nested_map_def f decl)).
     + exact (wfl_rn _ wf).
-    + exact (grs_cofix _ _ guard_stable _ _ _ hg).
+    + exact (rename_cofix_guard _ _ hg).
     + rewrite nth_error_map hn //.
     + exact (odt_rn _ _ hty).
     + exact (odb_rn _ _ hbody).
@@ -706,7 +707,7 @@ Proof.
     + have h := cumpred_rn _ _ _ _ _ hpred.
       have e : rnc (List.rev (ind_telescope m b (puinst p))) =
         List.rev (ind_telescope m' (rename_oib f b) (puinst (nested_map_predicate f p))).
-      { rewrite -(rename_ind_telescope _ _ _ _ _ a) /rename_context /map_context map_rev //. }
+      { rewrite -(rename_ind_telescope _ _ _ _ _ a) /nested_map_context /map_context map_rev //. }
       rewrite e in h. exact h.
     + rewrite /rename_cu /= map_app in hc. exact hc.
     + exact (cumbrs_rn _ _ _ _ _ hbrs).
@@ -726,14 +727,14 @@ Proof.
   - (* Fix *) intros Γ pb mfix mfix' idx decl hn wf hg hg' hty hbody hty' hbody' _ _ hwf hwf' hcm hobs hobs'.
     rnsimpl. change (rn (dtype decl)) with (dtype (nested_map_def f decl)).
     eapply cumul_Fix; [rewrite nth_error_map hn //|exact (wfl_rn _ wf)
-      |exact (grs_fix _ _ guard_stable _ _ _ hg)|exact (grs_fix _ _ guard_stable _ _ _ hg')
+      |exact (rename_fix_guard _ _ hg)|exact (rename_fix_guard _ _ hg')
       |exact (odt_rn _ _ hty)|exact (odb_rn _ _ hbody)|exact (odt_rn _ _ hty')|exact (odb_rn _ _ hbody')
       |exact (wffix_rn _ hwf)|exact (wffix_rn _ hwf')|exact (cummfix_rn _ _ _ hcm)
       |exact (obs_rn _ _ hg hobs)|exact (obs_rn _ _ hg' hobs')].
   - (* CoFix *) intros Γ pb mfix mfix' idx decl hn wf hg hg' hty hbody hty' hbody' _ _ hwf hwf' hcm.
     rnsimpl. change (rn (dtype decl)) with (dtype (nested_map_def f decl)).
     eapply cumul_CoFix; [rewrite nth_error_map hn //|exact (wfl_rn _ wf)
-      |exact (grs_cofix _ _ guard_stable _ _ _ hg)|exact (grs_cofix _ _ guard_stable _ _ _ hg')
+      |exact (rename_cofix_guard _ _ hg)|exact (rename_cofix_guard _ _ hg')
       |exact (odt_rn _ _ hty)|exact (odb_rn _ _ hbody)|exact (odt_rn _ _ hty')|exact (odb_rn _ _ hbody')
       |exact (wfcofix_rn _ hwf)|exact (wfcofix_rn _ hwf')|exact (cummfix_rn _ _ _ hcm)].
   - (* Prim *) intros Γ pb p p' prim_ty cdecl wf hp hd hinv hh hh' hcp. rnsimpl. rewrite rename_prim_type.
@@ -751,7 +752,7 @@ Proof.
     eapply cumul_zeta; [exact (lt_rn _ _ hA)|exact ht|exact hB].
   - (* rel *) intros Γ pb i body decl wf hn hb. rnsimpl.
     eapply (cumul_rel _ _ _ _ _ (rn body) (map_decl rn decl)); [exact (wfl_rn _ wf)| |rewrite /= hb //].
-    rewrite /rename_context /map_context nth_error_map hn //.
+    rewrite /nested_map_context /map_context nth_error_map hn //.
   - (* iota_rel *) intros Γ pb ci m b cd c u args p ps brs br indices predctx ptm hd hcu hrel _ hct hisr hn hci hnt _ hret hcsc hcbt _ hty hbr hlen.
     destruct (rename_declared_inductive_sig _ _ _ hd) as [m' [hd' a]].
     have ep := rename_case_predicate_context f _ _ a ci b p.

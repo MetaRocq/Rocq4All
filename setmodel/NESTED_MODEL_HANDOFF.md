@@ -1730,8 +1730,10 @@ construction. `nested_model_obligations` asks for exactly that.
     `record_eta`, `eta_record`, `constructor_fields_are_proofs`,
     `wf_predicate`, `wf_branches`.
   - `theories/NestedInductiveRenamingTyping.v`, section premises
-    `rename_agree f Σ0 Σ'`, `guard_rename_stable Σ0 Σ'`,
-    `rename_rec_agree Σ0 Σ'`, `NoDup (map fst Σ'.(declarations))`:
+    `rename_agree f Σ0 Σ'`, `f` injective, uniform prefix preserved
+    (`prefix_agree`), `rename_rec_agree Σ0 Σ'`,
+    `NoDup (map fst Σ'.(declarations))` (since Round 5; `guard_rename_stable`
+    was dropped, see below):
     `typing_rename_all` (mutual, by `typing_cumulSpec0_ind`, all 15 typing
     and all cumulSpec0 cases incl. iota_rel/iota_irrel/fix/cofix_proj/
     delta/proj/quot_lift/quot_ind/PI/η_fun/η_record) and its corollaries
@@ -1744,17 +1746,35 @@ construction. `nested_model_obligations` asks for exactly that.
     `cumbrs_rn`, `cummfix_rn`, `cumprims_rn`, `obs_rn`, `primc_rn`,
     `rename_declared_projection_sig`.
   - Premises, precisely:
-    `guard_rename_stable` (`fix_guard`/`cofix_guard` hold for the renamed
-    fixpoint in `Σ'`, and `guard_obligations` of the renamed fixpoint are the
-    renamed obligations). It is an explicit premise, expected to hold for the
-    actual checkers, but it does **not** follow from the current
-    `GuardCheckerCorrect`. Every law there relates environments agreeing on
-    lookups *at the same names*. Counterexample: the guard "`kn0` is
-    declared" with no obligations satisfies all laws but fails for any `f`
-    moving `kn0`. Discharging it needs a global-renaming law in
-    `GuardFixCofixCorrect`/`GuardObligationsCorrect`, or a direct proof for
-    `structural_guard_checker` (whose guard reads `Σ` only for the
-    skeleton of the recursive block; not attempted).
+    Guard (Round 5, 2026-11-07): the former premise `guard_rename_stable`
+    is **gone**. `GuardCheckerCorrect` now has a global-renaming law
+    (pcuic `PCUICGuardSpecification.v` /`PCUICGuardObligations.v`):
+    `guard_rename_inductives_condition` (fix and cofix: under
+    `rename_inductives_agree f Σ Σ'`, acceptance transfers to
+    `nested_map_context f Γ` / `map (nested_map_def f) mfix`) and
+    `guard_obligations_rename_inductives` (if the renamed source
+    obligations are typed in the target, the target obligations are exactly
+    `map (rename_ob f)` of the source ones). `rename_inductives_agree`
+    (pcuic `PCUICInductiveRenaming.v`) = `rename_agree` + `f` injective +
+    `uniform_prefix (f kn) m' = uniform_prefix kn m` on matched blocks. The
+    typing file assumes the last two as section premises `injective` and
+    `prefix_agree`, builds `rename_ria`, and derives `rename_fix_guard`,
+    `rename_cofix_guard` and `obs_rn` from the laws. Why these conditions:
+    the structural guard tests inductive names for equality (so a
+    non-injective `f` can add an IH and change the obligations), and it
+    reads `uniform_prefix` over all bodies of the block (so appended
+    bodies can lower the prefix and make the guard reject); counterexamples
+    for both were built. The law is proved for `structural_guard_checker`
+    (`safechecker/theories/GuardChecker/PCUICFixShapeRenameInd.v`) and the
+    trivial guards. `rename_agree`/`rename_mib_agree`/`rename_cstr`/... and
+    `nested_map_names`/`nested_map_def`/`nested_map_context` now live in
+    pcuic (`PCUICInductiveRenaming`, `PCUICInductiveRenamingFacts`);
+    `NestedInductiveRenaming.v` reuses them (`rename_context` is an
+    abbreviation for `nested_map_context`) and
+    `NestedInductiveRenamingCases.v` re-exports
+    `safechecker/theories/PCUICNestedRenamingCases.v`.
+    Open: `prefix_agree` for the compiled copies (the appended copies keep
+    the block's uniform prefix) is not yet proved.
     `rename_rec_agree`: `check_recursivity_kind`/`check_no_projections`
     transfer from `kn` to `f kn`. Needed because `m'` may have extra bodies.
     Discharged by `rename_rec_agree_of_lengths` when the renamed blocks
