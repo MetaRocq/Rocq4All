@@ -89,6 +89,7 @@ theories/NestedGenericCaptureInstance.v
 theories/NestedCaptureSourceScope.v
 theories/NestedCopyCaptures.v
 theories/NestedCaptureCertificates.v
+theories/NestedCaptureCertificatesTests.v
 theories/NestedGenericCopyCaptures.v
 theories/NestedGenericOpeningOrigin.v
 theories/NestedGenericHeadCaptures.v

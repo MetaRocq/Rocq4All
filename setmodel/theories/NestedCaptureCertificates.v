@@ -327,3 +327,47 @@ Proof.
 Defined.
 
 End SelectedRequests.
+
+(** * The general case: the unflagged mask
+
+    [rc_notin] flags a local when its type names an undeclared inductive.
+    Since the owner is undeclared, flagged locals include every local that is
+    not block free. The pruned captures of an opening are block free as soon
+    as the unflagged locals are closed under dependencies (no unflagged
+    declaration mentions a flagged local, annotations included), and the
+    roots mention no flagged local, annotations included. [rc_notin] gives
+    the second condition only on the annotation-free skeleton. Both
+    conditions can fail for accepted certificates; see
+    [NestedCaptureCertificatesTests.v] and the M2 entry of the handoff. *)
+Definition capture_unflagged_mask (Σ : global_env) (Γ : context) : list bool :=
+ map (fun d => negb (nested_recursive_decl Σ d)) Γ.
+
+Lemma capture_unflagged_mask_only (Σ : global_env) kn Γ :
+ lookup_env Σ kn = None -> All (fun d => d.(decl_body) = None) Γ ->
+ capture_only (capture_block_free kn) (capture_unflagged_mask Σ Γ) Γ.
+Proof.
+ intros missing assumptions. induction assumptions as [|d Γ body _ IH]; [reflexivity|].
+ cbn [capture_unflagged_mask map capture_only].
+ change (capture_only (capture_block_free kn) (capture_unflagged_mask Σ Γ) Γ &&
+   (if negb (nested_recursive_decl Σ d) then capture_block_free kn d else true)).
+ rewrite IH /=. unfold nested_recursive_decl. rewrite negbK.
+ destruct (all_ind_occ (nested_declared Σ) (decl_type d)) eqn:all; [|reflexivity].
+ unfold capture_block_free. rewrite body andb_true_r.
+ apply (all_ind_occ_names _ _ all kn).
+ move: missing; unfold nested_declared; cbn; destruct lookup_env; congruence.
+Qed.
+
+Theorem capture_prune_block_free_of_unflagged (Σ : global_env) kn Γ roots
+   (protected : nat -> bool) mask :
+ lookup_env Σ kn = None -> All (fun d => d.(decl_body) = None) Γ ->
+ capture_dependencies (capture_unflagged_mask Σ Γ) Γ ->
+ forallb (on_free_vars (capture_selected (capture_unflagged_mask Σ Γ))) roots ->
+ (forall i, protected i -> capture_selected (capture_unflagged_mask Σ Γ) i) ->
+ capture_prune Γ roots protected = Some mask ->
+ All (capture_block_free kn) (capture_context mask Γ).
+Proof.
+ intros missing assumptions deps roots_ok prot computed.
+ eapply capture_prune_nonrecursive; [exact computed| |exact (capture_unflagged_mask_only Σ kn Γ missing assumptions)].
+ unfold capture_check. apply/andP; split; [apply/andP; split; [exact deps|exact roots_ok]|].
+ apply forallb_forall. intros i _. destruct (protected i) eqn:e; cbn; [exact (prot i e)|reflexivity].
+Qed.
