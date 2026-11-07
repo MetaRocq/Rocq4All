@@ -83,6 +83,15 @@ indices, non-dependent fields that are parameters or block bodies), that the
 original container evaluated at completed families equals the corresponding
 copy families (`completed_container_realization`), and that it is small.
 `ModelNestedContainerRealizationTests.v` re-derives Rose/Box as instances.
+`ModelNestedBlockRealization.v` drops the templates and works on the
+declaration. Every block accepted by `SupportedNestedSpec.nested_container`
+(monomorphic) is a `block_shape`. A selected body is the least fixed point of
+its constructor algebra at any fitting parameters, with non-recursive fields
+(parameters, closed captures, closed function types) read by their fixed
+semantics (`block_fixed_point`). It is small at its declared sort
+(`block_family_small`). Two block shapes related field by field by a copy map
+(`blocks_corr`, the interface for the M3 compiler) have equal semantics
+(`block_realization`, instance `completed_block_realization`).
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model

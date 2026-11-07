@@ -1666,18 +1666,62 @@ construction. `nested_model_obligations` asks for exactly that.
     `finite_completed`. `completed_box_container_realization` /
     `completed_box_container_small` instantiate the generic theorem on
     `nmd_parameter_block`.
-  Remaining for M5: (a) MVP fields that are closed block-free terms
-  (captures). The finite target has only recursive-reference fields, so
-  realization at such fields needs the general compiled target of M3
-  (fields carrying an arbitrary small type). (b) Nested-through-container
-  fields inside the container itself (e.g. a container field of type
-  `list (C A)`) and function-typed fields. Both are outside
-  `container_source_shape`. (c) Non-`type0` sorts (only `Sort.type0` is
-  handled, matching `finite_target`). (d) The link from `nested_supported`
-  syntax to a `container_source_shape` witness, i.e. a decision procedure
-  from `SupportedNestedSpec.nested_container` to `templates`. Theorems are
-  stated over the existing `finite_target` encoding of the compiled block,
-  not over the M3 compiler output.
+  Superseded remaining list of the first round: (a) closed-capture fields,
+  (c) non-`type0` sorts and (d) the `nested_container` link are closed by
+  the second round below; (b) is only partly closed.
+  *Second round* (2026-11-07), `ModelNestedBlockRealization.v` +
+  `ModelNestedBlockRealizationTests.v`, works on the declaration directly
+  (no templates):
+  - `block_shape kn md sel`: monomorphic, assumption parameters with
+    `#|ind_params| = ind_npars`, selected bodies non-propositional,
+    index-free, with `nondep_fields 0 (rev cstr_args)`. The link is
+    `nested_container_block_shape : nested_container md md.(ind_npars) = true ->
+    ind_universes md = Monomorphic_ctx -> block_shape kn md sel`, and
+    `finite_target_block_shape` covers every finite target.
+  - Fields are classified by `uniform_rec` (a uniform occurrence of a
+    selected body at exactly the block parameters). Every other field is read
+    by its fixed semantics in the parameter environment `block_env`, which is
+    sound because of `nondep_fields` (`interp_noccur` with
+    `noccur_between_sub`). That covers parameters, closed captures, closed
+    function types, earlier inductives, and unselected bodies of the same
+    block.
+  - `block_fixed_point As b x : #|As| = npars -> pars_fit g md w As ->
+    sel b = true -> x ∈ block_original Σ kn b v As ↔ nested_lfp
+    (block_operator Σ kn md sel v As) (b,x)`, for any parameter types and any
+    informative sort.
+  - `block_family_small`: `block_original Σ kn b v As ∈ 𝕍 (lvl w
+    body.(ind_sort))` at the *declared* sort (via
+    `modeled_completed_family_small`; needs `ind_informative body`).
+  - `blocks_corr` (the M3 interface): a copy map `copies` from container
+    bodies to target bodies. Constructor lists match pairwise, and so do
+    fields: recursive goes to recursive along `copies`, and any other field
+    has equal fixed semantics.
+    `block_transport_fwd/bwd` and `block_realization b j : blocks_corr ... ->
+    #|As| = npars_c -> pars_fit As -> #|Bs| = npars_t -> pars_fit Bs ->
+    nth_error copies b = Some j -> block_original Σ kt j v Bs ≡
+    block_original Σ kn b v As` hold between *arbitrary* block shapes, not
+    only finite targets. A general compiled target with parameters and
+    capture fields fits directly.
+  - `completed_block_realization`: the instance with a completed finite
+    target and any `nested_container` block, and `completed_block_small`.
+  - Tests: `completed_box_block_realization` / `completed_box_block_small`
+    re-derive the Box realization from `nested_container` alone
+    (`box_nested_container` by `reflexivity`, `box_blocks_corr` by
+    computation).
+  Remaining for M5: (1) container fields that mention the container block
+  *non-uniformly*: Π-recursive `X -> C A` and nested-through `list (C A)`
+  inside the container. `block_fixed_point` still holds for them (they are
+  read by their fixed semantics, which mention the container itself), but
+  `blocks_corr` then asks for an equality that is circular when the target
+  turns them into copy families. This needs a Π-of-closed-domain case and an
+  inner-container case in `field_corr`, realized simultaneously by one
+  joint transport. (2) Universe-polymorphic containers: `block_shape`
+  requires `Monomorphic_ctx` and instance `[]`; `nested_container` does not
+  check this. (3) Smallness of non-informative (constructorless, no-elim)
+  bodies. (4) M3 must provide, for its compiled target: `block_shape` with
+  the copy selection (automatic for finite targets), `pars_fit` at the
+  target parameters, and `blocks_corr` against each nested container
+  occurrence. Prop/SProp containers stay out of the MVP.
 - **M6** nested branch in `ind_of`/`ctor_of`/`branch_of` (`ModelGlobal.v`).
   `rm_ind/ctor/branch/rec` give `nested_block_ok`, the analogue of
   `block_ok_of` (`ModelBlocks.v:94`). Done when a nested block extends a
