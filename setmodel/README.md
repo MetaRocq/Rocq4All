@@ -106,8 +106,14 @@ Rose/list, Box→Tree and the Box copy of Box→Rose→Tree are regressions.
 Deriving the typing check from the source derivation is still open (see the
 M3 entry of `NESTED_MODEL_HANDOFF.md`). `NestedInductiveRenaming.v` provides
 the environment side of the needed renaming transport (`rename_agree`,
-declarations, telescopes, `ctx_inst`, staged `arities_env`); the typing
-induction itself is not yet proved.
+declarations, telescopes, `ctx_inst`, staged `arities_env`).
+`NestedInductiveRenamingCases.v` shows that renaming commutes with the case
+and projection constructions. `NestedInductiveRenamingTyping.v` proves the
+typing transport `typing_rename_inductives` (with the cumulSpec0 and
+`wf_local` companions) under `rename_agree`, `rename_rec_agree`, fresh target
+names, and an explicit guard premise `guard_rename_stable`, which the current
+`GuardCheckerCorrect` laws do not imply. The container-to-copy transport and
+the end-to-end theorem without caller typing premises are still open.
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model

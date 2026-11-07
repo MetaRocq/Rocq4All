@@ -1720,18 +1720,48 @@ construction. `nested_model_obligations` asks for exactly that.
   - `rename_agree_add`, `rename_agree_arities_env`: agreement extends to the
     staged environments `arities_env Σ src m` / `arities_env Σ' (f src) m'`
     (target fresh), i.e. exactly the environments of `ncc_typed`.
-  Not done, precisely: the mutual induction `typing_rename_inductives`
-  (`Γ ⊢ t : T` in `Σ` ⇒ `rename_context Γ ⊢ rn t : rn T` in `Σ'`), to be
-  done by `typing_cumulSpec0_ind` following `PCUICUnivSubstitutionTyp` /
-  `weakening_env_all` (15 typing + 49 cumulSpec0 cases, est. 1.5–3k lines).
-  Missing ingredients: (1) commutation of `case_predicate_context`,
-  `case_branch_type`, `case_side_conditions`, `case_branch_typing`,
-  `make_projections`/projection types with renaming (none exist);
-  (2) guard stability: `GuardCheckerCorrect` has no renaming axiom, so
-  `fix_guard`/`cofix_guard`/`guard_obligations` invariance under `f` must be a
-  premise or a new class field; (3) `wf_fixpoint` needs
-  `check_recursivity_kind` on renamed names (follows from `rma_finite`).
-  (4) container ↦ copy is **not** a pure renaming: `tInd C u [A]` becomes
+  Round 4 (2026-11-07): **typing transport under renaming done.**
+  - `theories/NestedInductiveRenamingCases.v`: renaming commutes with
+    `it_mkProd/Lambda_or_LetIn`, `app_spine`, `lift/subst/subst_instance/
+    expand_lets/smash_context`, `to_extended_list`, `inst_case_context`,
+    `ind_predicate_context`, `cstr_branch_context`,
+    `case_predicate_context`, `case_branch_type`, `case_motive`,
+    `case_type`, `iota_red`, `make_projections`, `record_projections`/
+    `record_eta`, `eta_record`, `constructor_fields_are_proofs`,
+    `wf_predicate`, `wf_branches`.
+  - `theories/NestedInductiveRenamingTyping.v`, section premises
+    `rename_agree f Σ0 Σ'`, `guard_rename_stable Σ0 Σ'`,
+    `rename_rec_agree Σ0 Σ'`, `NoDup (map fst Σ'.(declarations))`:
+    `typing_rename_all` (mutual, by `typing_cumulSpec0_ind`, all 15 typing
+    and all cumulSpec0 cases incl. iota_rel/iota_irrel/fix/cofix_proj/
+    delta/proj/quot_lift/quot_ind/PI/η_fun/η_record) and its corollaries
+    `typing_rename_inductives : Σ ;;; Γ |- t : T ->
+    (Σ',φ) ;;; rename_context f Γ |- rn t : rn T`,
+    `cumulSpec0_rename_inductives`, `wf_local_rename_inductives`.
+    Helpers proved there: `csc_rn`/`cbt_rn` (case side conditions / branch
+    typing), `wffix_rn`/`wfcofix_rn` (via `rename_check_one_fix`),
+    `cindu_rn`/`cctru_rn` (global variance at renamed refs), `cumpred_rn`,
+    `cumbrs_rn`, `cummfix_rn`, `cumprims_rn`, `obs_rn`, `primc_rn`,
+    `rename_declared_projection_sig`.
+  - Premises, precisely:
+    `guard_rename_stable` (`fix_guard`/`cofix_guard` hold for the renamed
+    fixpoint in `Σ'`, and `guard_obligations` of the renamed fixpoint are the
+    renamed obligations). It is an explicit premise, expected to hold for the
+    actual checkers, but it does **not** follow from the current
+    `GuardCheckerCorrect`. Every law there relates environments agreeing on
+    lookups *at the same names*. Counterexample: the guard "`kn0` is
+    declared" with no obligations satisfies all laws but fails for any `f`
+    moving `kn0`. Discharging it needs a global-renaming law in
+    `GuardFixCofixCorrect`/`GuardObligationsCorrect`, or a direct proof for
+    `structural_guard_checker` (whose guard reads `Σ` only for the
+    skeleton of the recursive block; not attempted).
+    `rename_rec_agree`: `check_recursivity_kind`/`check_no_projections`
+    transfer from `kn` to `f kn`. Needed because `m'` may have extra bodies.
+    Discharged by `rename_rec_agree_of_lengths` when the renamed blocks
+    have the same number of bodies.
+    `NoDup` of the target names: `declared_minductive` is `In`-based, so it
+    is needed to read `lookup_env`. It holds for any `wf Σ'`.
+  Still open: (4) container ↦ copy is **not** a pure renaming: `tInd C u [A]` becomes
   `tInd copy u' pars` (arguments change), so (ii) of the task — substituting
   the container's uniform parameters in `arities_env` — needs a separate
   "saturated node replacement" transport on top of renaming (instantiate
