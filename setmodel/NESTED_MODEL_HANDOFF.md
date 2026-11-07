@@ -13,6 +13,11 @@ the old guarded nested least-prefixed-point interpretation.
 The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization).
 
+**Current plan:** see "Finishing plan (2026-11-07)" below (milestones M0-M7).
+M0 and M1 are done: `only_supported_nested` (`SupportedNestedSpec.v`,
+`SupportedNestedDec.v`), and the target theorems stated in
+`NestedConsistency.v` under the single premise `nested_model_obligations`.
+
 ## Parameterized sets at every small argument
 
 `ModelNestedPolynomialSets.v` constructs the parameter/self container
@@ -1445,61 +1450,167 @@ checker-enforced premise `nested_capture_free Σ Γ (tInd ind u args)` (the
 paper's `rc_notin`). Capture-feasibility arguments may use this premise from
 accepted certificates instead of deriving it. Step 2 itself is **not** done.
 
-## Ordered plan and completion gates
+## Finishing plan (2026-11-07)
 
-1. **State the model-extension target precisely.** Start with a modeled prefix,
-   a checked new block, and its typed-generic positivity certificate. Specify
-   the retained ordinary support restrictions and universe conditions. The
-   conclusion should construct the extended model and its required laws.
-   The public checker has an ordinary fast path: its current policy theorem
-   returns either ordinary acceptance or nested acceptance with typed-generic
-   certificates. Account for both paths in the final integration.
+This section supersedes "Ordered plan and completion gates" (kept below as a
+short pointer).
 
-2. **Settle capture feasibility before extending downstream proofs.** Derive
-   the capture invariant needed by the encoding from the source certificates.
-   Scope, exact renaming restoration, semantic projection, and partial
-   renaming are already proved; nonrecursive capture feasibility and general
-   forward typing strengthening are not. In particular, prove that every
-   retained capture can be represented without circular index typing. Either
-   establish the implication from the accepted criterion or produce an
-   accepted counterexample and identify the precise additional restriction
-   needed. Do not assume the paper's `rc_notin` premises follow automatically.
+### Target theorem
 
-3. **Construct the semantic mutual signature.** Use finite certificate
-   expansion to allocate original and specialized families, nonrecursive
-   constructor data, recursive positions, and child-family references.
-   Resolve residual active symbolic names, including occurrences inside
-   fields classified as closed relative to the original owner. Prove
-   correspondence between each copy and its original container. Use per-fibre
-   bounds for large administrative indices; a captured type may live above the
-   constructor-value universe. If a well-typed PCUIC mutual block is required
-   by the chosen route, prove its typing too: record emission alone supplies
-   neither typing nor positivity.
+A decidable `only_supported_nested Σ` (`theories/SupportedNestedSpec.v`):
+every inductive is `supported_decl ∧ plain_decl` as today, or
+`nested_supported` in the declarations before it. Target:
 
-4. **Derive the signature obligations.** Prove monotonicity, smallness of
-   nonrecursive data and child domains, valid child indices, constructor
-   extensionality/injectivity, and the required independence properties from
-   checked source typing and capture feasibility. Remove these obligations
-   from the caller's premises in the final theorem. The existing W-bound
-   machinery already handles signatures once these facts are supplied.
+    wf_ext (uniform_comparison_positivity_criterion (cumulSpec0 typing)) Σ ->
+    only_supported_nested Σ.1 -> axiom_free Σ.1 -> retro = empty ->
+    no closed proof of False
 
-5. **Construct the families and prove their interpretation.** Apply mutual
-   fixed-point equivalence and the W-bound construction. Show specialized
-   families interpret the original containers at the new families. Connect
-   the local opening equations to the whole source operator; prove constructor
-   membership, case computation, and the supported elimination principles.
-   Account for administrative parameter erasure in constructor values.
+with the SProp/Prop/empty-inductive variants, the old `ConsistencySpec.v`
+theorems as corollaries, and no caller-supplied premises.
 
-6. **Integrate and validate.** Extend the supported-declaration/model interface
-   and derive environment-model extension and the corresponding consistency
-   corollary. Regress ordinary declarations, nested/repeated lists, captured
-   `All`, dependent captures, safe nonuniform parameters, and SProp uniformity;
-   retain rejection of the unsafe nonuniform example. Audit assumptions of
-   the final theorem, in addition to compilation and executable regressions.
+**Status (M1):** stated in `theories/NestedConsistency.v`
+(`nested_consistency_gen`, `nested_empty_inductive`,
+`NestedConsistency.nested_{sprop,prop}_consistency`) with one premise, the
+record `nested_model_obligations` (field `nmo_model`: for such a `Σ` that is
+`~ only_supported`, a `realized_env_model Σ.1 g`). M2-M6 discharge it; M7
+removes it. The core `realized_model_for` takes
+`only_supported Σ.1 + (~ only_supported Σ.1 -> sigT (realized_env_model Σ.1))`
+and uses `env_model_wf` + `ordinary_realized_environment` in the plain case,
+so the old theorems are re-derived from the same core **without** the
+obligation (`plain_consistency_gen`, `plain_empty_inductive`, module
+`NestedConsistency.Plain : ConsistencySig`). They are not literally instances
+of the nested statement: that one asks for the uniform criterion, which is
+stronger than the production one (`uniform_wf_ext_production`). Making them
+literal corollaries needs "plain production-positive => uniform", or stating
+the old premise as a disjunct. Left for M7.
 
-Completion means the final theorem has no caller-supplied capture-feasibility,
-generated-typing, signature-bound, or semantic-correspondence premises. Its
-ordinary support restrictions must be stated. Step 2 is the immediate task.
+### Effect of upstream changes
+
+- `rc_notin` (`nested_capture_free`) is now part of the criterion. Capture
+  feasibility (old step 2) becomes a bridge from certificates (M2), not an
+  open question.
+- Abstract nonuniform parameters (`nested_open_context` /
+  `nested_open_arguments`, upstream `679ddfc41`) make copy indices plain
+  variables, so the old step 3 gets simpler.
+- The neutral-projection and material-capture fixtures are now rejected
+  publicly and are no longer needed (see the later sections of this file).
+
+### M0: semantic route (decided)
+
+Interpret a nested block by its compiled mutual target. Evaluate the
+original container only at the completed main family
+(`completed_polynomial_set`, `polynomial_set_always_small`,
+`ModelNestedPolynomialSets.v`). Do not evaluate it at intermediate stages:
+the universe-guard counterexample (`ModelNestedUniverseGuardTests.v`) rules
+that route out. The realized-model interface (`ModelRealizedEnvironment.v`,
+`realized_env_model`, `realized_consistency`) is the target of the
+construction. `nested_model_obligations` asks for exactly that.
+
+### Milestones
+
+- **M0** semantic route (above). *Done.*
+- **M1** `nested_supported` / `nested_supportedb` / `nested_supportedP`,
+  `only_supported_nested(_decls)` / `only_supported_nestedb` /
+  `only_supported_nestedP` (`SupportedNestedSpec.v`, `SupportedNestedDec.v`),
+  `only_supported_nested_of_supported`, the target statements
+  (`NestedConsistency.v`), and regressions (`SupportedNestedTests.v`).
+  *Done* (2026-11-07). Old theorems re-derived (not as literal corollaries,
+  see above).
+- **M2** captures from certificates. `cpa_nested` gives capture and opening
+  data, read after the reduction prefix. Done when the capture step is total
+  on `nested_supported` blocks.
+- **M3** the compiled target is well formed and `only_supported`. Done when
+  the compiled mutual block of a `nested_supported` block satisfies `wf` and
+  `supported_decl ∧ plain_decl`.
+- **M4** signature obligations transported from typing (monotonicity,
+  smallness of non-recursive data, child indices, constructor injectivity).
+  Done when they hold without caller premises.
+- **M5** N-ary joint fixed point (generalize `ModelNestedFinitePair.v`).
+  `completed_container_realization` by induction on the positivity
+  derivation, plus smallness of the completed family. Done when every
+  `nested_supported` block gets a realized family.
+- **M6** nested branch in `ind_of`/`ctor_of`/`branch_of` (`ModelGlobal.v`).
+  `rm_ind/ctor/branch/rec` give `nested_block_ok`, the analogue of
+  `block_ok_of` (`ModelBlocks.v:94`). Done when a nested block extends a
+  realized model.
+- **M7** nested case of `env_model_wf_gen`, discharge of
+  `nested_model_obligations`, obligation-free public theorems, and fixtures
+  checked by `vm_compute`.
+
+Dependencies: M1 → M2 → M3 → M4. M5 runs in parallel. M6 needs M4 and M5.
+M7 needs M6.
+
+### MVP restriction (`nested_supported`, first version)
+
+As implemented in `SupportedNestedSpec.v`: `rel_block` (all sorts in Type,
+lets free of the block, `rec_args_ok`, so later arguments do not depend on a
+nested argument), block-free parameters, and constructor assumptions that
+are block-free, `prod_ind_shape`, or `nested_occ`. A nested occurrence is
+`tInd container u args` where:
+
+- `container` is declared **earlier** and is not the block;
+- `ind_npars = ind_npars_rec = #|ind_params| = #|args|`, and the params are
+  assumptions (all uniform, empty open context);
+- no indices, sorts in Type, and constructor fields are assumptions that do
+  not mention earlier fields (`nondep_fields`);
+- each argument is a direct `tInd (kn,_) _ pars` with block-free `pars`, or a
+  closed block-free term (closed capture).
+
+Smallness of captures is not syntactic and is left to the model (M4). The
+container itself need not be plain: Rose-through-Box then Tree-through-Rose
+is accepted. Later versions: abstract nonuniform params, indices, dependent
+fields, captures mentioning variables.
+
+### Guard check (2026-11-07): no recursion through containers
+
+The structural guard used by `ConsistencySpec.v`
+(`structural_guard_checker`, `safechecker/theories/GuardChecker/PCUICStructuralGuard.v:103`;
+`GuardDef.structural_guard Fix = FixShape.skeleton_accepted`, l.55-58,
+CoFix rejected) **cannot** recurse through a nested container:
+
+- `PCUICFixShape.v:472-489` (`ih_entries_at`): an argument gets induction
+  hypotheses only when its declared type decomposes to `tInd ind' _ _` with
+  `kn == ind'.(inductive_mind)` (l.475), i.e. a direct occurrence of the
+  block being recursed on. A field `list rose` has head `list` and gets
+  `Some []` (l.486-487), so no IH.
+- `PCUICFixShape.v:542-564` (`branch_call`) and `find_ih` (l.514-536): a call
+  is accepted only on a variable bound by the current branch
+  (`k + nih <= jj < k + nih + nB`) that has an IH. Every occurrence of a
+  block function goes through this check (`abstract`, l.358). So
+  `map f l`, or an inner `fix g` over the list calling `f x` on an element
+  `x` bound by `g`'s match, is rejected.
+- `PCUICFixShape.v:638-660` (`fix_obligations_lk`): all definitions of a
+  block recurse on the same inductive block (`fs_ind.(inductive_mind) == kn`),
+  so the mutual `fix f (t : rose) … with g (l : list rose) …` encoding is
+  rejected too.
+
+**Consequence:** fixpoints over a nested block recurse only on direct
+recursive arguments, and container fields are opaque data for `fix`. M6's
+weak induction (`rm_rec` over direct recursive arguments) is enough. No guard
+restriction or eliminator translation is needed. If the guard is ever
+extended to recurse through containers (as Coq's recargs trees do), M6 has
+to be revisited.
+
+### Open decisions
+
+- Dependent container fields: extend `rec_args_ok`/`rel_block` to the
+  compiled target, or keep excluding them (current choice).
+- Indexed containers (excluded for now).
+- Universe level and smallness without cumulativity (`cumul_Sort` is
+  Conv): a captured type may live above the constructor-value universe.
+- SProp/Prop nested blocks (excluded: `rel_block` requires Type).
+- Template-inductive container instances (the instance `u` of `nested_occ`
+  is not inspected).
+- Guard: see above. No recursion through containers, so nothing to decide
+  unless the guard changes.
+
+## Ordered plan and completion gates (superseded 2026-11-07)
+
+Superseded by "Finishing plan" above. The six-step plan (1 target statement,
+2 capture feasibility, 3 semantic mutual signature, 4 signature obligations,
+5 families and interpretation, 6 integration and validation) is in this
+file's history at commit `3f60eaa61`. Steps 2-3 became M2-M3, 4 became M4,
+5 became M5-M6, and 6 became M7.
 
 ## Proof entry points
 
