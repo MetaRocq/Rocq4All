@@ -2474,11 +2474,11 @@ Theorem template_split_value_common_lift_agreement (parent : origin_view_problem
  (value : parent.(origin_request).(problem_kind) = CompareValue)
  (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
  (supported : origin_forest_supported parent)
- (earlier : forall child, origin_forest_lt child parent -> TemplateConversionSplitNeutrals.TemplateConversionTwoContextsArgumentAgreement.template_split_value_agreement declarations child) :
+ (earlier : forall child, child.(origin_request).(problem_kind) = CompareValue -> origin_forest_lt child parent -> TemplateConversionSplitNeutrals.TemplateConversionTwoContextsArgumentAgreement.template_split_value_agreement declarations child) :
  TemplateConversionSplitNeutrals.TemplateConversionTwoContextsArgumentAgreement.template_split_value_agreement declarations parent.
 Proof.
  pose (child := origin_peel_common_lift (sq wfΣ) (sq hInj) (sq hNorm) parent s s' X type_shape).
- destruct (earlier child (origin_peel_common_lift_lower (sq wfΣ) (sq hInj) (sq hNorm) parent s s' X type_shape
+ destruct (earlier child ltac:(cbn; reflexivity) (origin_peel_common_lift_lower (sq wfΣ) (sq hInj) (sq hNorm) parent s s' X type_shape
    stuck value nonproof supported)) as [answer [computed verdict]].
  assert (flag : Sort.is_sprop child.(origin_request).(problem_sort) = Sort.is_sprop parent.(origin_request).(problem_sort)).
  { apply relevance_is_sprop. exact (eq_trans child.(request_origin).(origin_sorts)
@@ -2502,11 +2502,11 @@ Theorem template_split_value_own_lift_agreement (parent : origin_view_problem (�
  (value : parent.(origin_request).(problem_kind) = CompareValue)
  (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
  (supported : origin_forest_supported parent)
- (earlier : forall child, origin_forest_lt child parent -> TemplateConversionSplitNeutrals.TemplateConversionTwoContextsArgumentAgreement.template_split_value_agreement declarations child) :
+ (earlier : forall child, child.(origin_request).(problem_kind) = CompareValue -> origin_forest_lt child parent -> TemplateConversionSplitNeutrals.TemplateConversionTwoContextsArgumentAgreement.template_split_value_agreement declarations child) :
  TemplateConversionSplitNeutrals.TemplateConversionTwoContextsArgumentAgreement.template_split_value_agreement declarations parent.
 Proof.
  pose (child := origin_peel_lift (sq wfΣ) (sq hInj) (sq hNorm) parent s s' Y own_shape).
- destruct (earlier child (origin_peel_lift_lower (sq wfΣ) (sq hInj) (sq hNorm) parent s s' Y own_shape
+ destruct (earlier child ltac:(cbn; exact value) (origin_peel_lift_lower (sq wfΣ) (sq hInj) (sq hNorm) parent s s' Y own_shape
    stuck value nonproof supported)) as [answer [computed verdict]].
  assert (flag : Sort.is_sprop child.(request_origin).(origin_sort) = Sort.is_sprop parent.(request_origin).(origin_sort)).
  { apply relevance_is_sprop. exact (eq_trans (eq_sym child.(request_origin).(origin_sorts))
