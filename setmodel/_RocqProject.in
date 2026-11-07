@@ -291,6 +291,8 @@ theories/ModelNestedContainerRealization.v
 theories/ModelNestedContainerRealizationTests.v
 theories/ModelNestedBlockRealization.v
 theories/ModelNestedBlockRealizationTests.v
+theories/NestedSupportedTarget.v
+theories/NestedSupportedTargetTests.v
 theories/ModelRealizedEnvironment.v
 theories/ModelNestedPolynomialSets.v
 theories/ModelNestedPolynomialSetsTests.v
