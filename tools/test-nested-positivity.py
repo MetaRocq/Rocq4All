@@ -75,10 +75,12 @@ Separate Extraction nested_env_run nested_env_positive nested_env_repeated neste
     harness_source = ("let () = NestedKernelEnvironmentSmoke.run ()\n" if args.environment_only
                       else (root / "safechecker/tests/NestedPositivitySmoke.ml").read_text())
     if args.model_environments:
-        for label, fixture in [("phantom fixed recursive value", "ngm_public_environment"),
-                               ("beta-dependent recursive value", "ngm_beta_public_environment"),
-                               ("neutral projection capture", "ngp_public_environment")]:
-            harness_source += (f"let () = NestedKernelEnvironmentSmoke.check \"{label}\" true "
+        # rc_notin exclusions: a recursive constructor argument is captured as a
+        # uniform parameter of an inner nested container (paper, pos_arg_is_nested).
+        for label, fixture in [("phantom fixed recursive value rejected (rc_notin)", "ngm_public_environment"),
+                               ("beta-dependent recursive value rejected (rc_notin)", "ngm_beta_public_environment"),
+                               ("neutral projection capture rejected (rc_notin)", "ngp_public_environment")]:
+            harness_source += (f"let () = NestedKernelEnvironmentSmoke.check \"{label}\" false "
                                f"(TemplateNestedKernelTests.nested_env_run NestedGenericMaterialCapturesTests.{fixture})\n")
         harness_source += "let () = if !NestedKernelEnvironmentSmoke.failures <> 0 then failwith \"model environment checks failed\"\n"
     (work / "NestedPositivitySmoke.ml").write_text(harness_source)
