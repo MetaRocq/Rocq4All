@@ -104,7 +104,10 @@ certificate (`nested_copy_certb`) into `blocks_corr` and `block_realization`
 for copies that specialize a container occurrence (`subst (List.rev args)`).
 Rose/list, Box→Tree and the Box copy of Box→Rose→Tree are regressions.
 Deriving the typing check from the source derivation is still open (see the
-M3 entry of `NESTED_MODEL_HANDOFF.md`).
+M3 entry of `NESTED_MODEL_HANDOFF.md`). `NestedInductiveRenaming.v` provides
+the environment side of the needed renaming transport (`rename_agree`,
+declarations, telescopes, `ctx_inst`, staged `arities_env`); the typing
+induction itself is not yet proved.
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model

@@ -291,6 +291,7 @@ theories/ModelNestedContainerRealization.v
 theories/ModelNestedContainerRealizationTests.v
 theories/ModelNestedBlockRealization.v
 theories/ModelNestedBlockRealizationTests.v
+theories/NestedInductiveRenaming.v
 theories/NestedSupportedTarget.v
 theories/NestedSupportedTargetTests.v
 theories/ModelNestedSupportedCorr.v
