@@ -295,7 +295,7 @@ Proof.
  - eapply nested_typed_argument_step_complete.
    + rw (nested_inspection_reduct_unopened _ _ _ _ closed). exact(nested_positivity_step_trans wfΣ view _ _ _ (pos_zeta Σ Γ na s b ty ty' T) _ typed).
    + exact(ih _ _ (positivity_step_typing wfΣ hInj hHeads _ _ _ (pos_zeta Σ Γ na s b ty ty' T) _ typed).1).
- - pose proof(ih (nested_template_recursive declarations (trans ty) :: rec) _ (inversion_Prod_codom typed)) as accepted.
+ - pose proof(ih (nested_template_binder_flag declarations rec (trans ty) :: rec) _ (inversion_Prod_codom typed)) as accepted.
    unfold graph,worker. cbn[nested_typed_exhaustive_body]. unfold nested_exhaustive_argument_body_with.
    destruct(nested_template_absent kn #|Γ| (trans(tProd na sa sb ty ty'))); [constructor|].
    cbn[trans]. rw (nested_absent_trans _ _ _ free).
@@ -321,7 +321,7 @@ Proof.
    apply orec_returns_graph. eapply returns_call; [exact accepted|constructor].
  - pose proof(nested_typed_exhaustive_ordinary_argument_complete heads bound closed _ _ argument rec _
      (unlift_TypUniv(annotated_prod_decl typed))) as domain.
-   pose proof(ih (nested_template_recursive declarations (trans ty) :: rec) _ (inversion_Prod_codom typed)) as codomain.
+   pose proof(ih (nested_template_binder_flag declarations rec (trans ty) :: rec) _ (inversion_Prod_codom typed)) as codomain.
    unfold graph,worker. cbn[nested_typed_exhaustive_body nested_template_constructor_body trans].
    apply orec_returns_graph. eapply returns_call; [exact domain|].
    eapply returns_call; [exact codomain|constructor].
@@ -639,7 +639,7 @@ Lemma nested_typed_exhaustive_constructors_post heads bound rec depth ind marker
  (fields:All(fun source=>∑ abstracted,
  nested_typed_constructor_abstraction declarations constraints ind marker md nrec source abstracted *
  nested_orec_post post(nested_template_call(nt_constructor((marker,u)::heads) bound
-   (nested_template_open_flags declarations u md nrec actual ++ rec) (md.(Ast.Env.ind_npars) - nrec + depth) marker u true
+   (nested_template_open_flags declarations u md nrec actual rec) (md.(Ast.Env.ind_npars) - nrec + depth) marker u true
    (Ast.subst0(List.rev (nested_template_open_arguments md nrec actual))(subst_instance u abstracted)))o_ret)(fun accepted=>accepted=true))sources):
  nested_orec_post post(nested_exhaustive_constructors_with declarations search
    heads bound rec depth ind marker u md nrec actual sources)(fun accepted=>accepted=true).
@@ -775,9 +775,9 @@ Proof.
  assert(open_depth:#|Γ ,,, nested_open_context u container nrec args|=(rawmd.(Ast.Env.ind_npars)-nrec+#|Γ|)%nat).
  { rw app_context_length (nested_open_context_length u container nrec args parameters) raw_npars. reflexivity. }
  assert(open_flags:nested_rec_flags Σ (Γ ,,, nested_open_context u container nrec args)=
-   nested_template_open_flags declarations u rawmd nrec (firstn rawmd.(Ast.Env.ind_npars) (map trans args))++nested_rec_flags Σ Γ).
- { rw nested_rec_flags_app nested_template_open_flags_firstn; [rw raw_npars; exact bounded|].
-   rw (nested_template_open_flags_agree declarations Σ (nested_declared_agree_translated Σ declarations translated) rawmd container u nrec args raw_params raw_npars).
+   nested_template_open_flags declarations u rawmd nrec (firstn rawmd.(Ast.Env.ind_npars) (map trans args)) (nested_rec_flags Σ Γ)).
+ { rw nested_template_open_flags_firstn; [rw raw_npars; exact bounded|].
+   rw (nested_template_open_flags_agree declarations Σ (nested_declared_agree_translated Σ declarations translated) rawmd container u nrec args Γ raw_params raw_npars).
    reflexivity. }
  assert(open_erased:map trans (nested_open_arguments container nrec args)=
    nested_template_open_arguments rawmd nrec (firstn rawmd.(Ast.Env.ind_npars) (map trans args))).
@@ -788,7 +788,7 @@ Proof.
    (fun abstracted=>Pc((mkInd selected 0,u)::heads)(Γ ,,, nested_open_context u container nrec args)(mkInd selected 0)u
      (nested_constructor_instance u(nested_open_arguments container nrec args)abstracted))
    (fun output=>nested_orec_post post(nested_template_call(nt_constructor((mkInd selected 0,u)::heads) (Some (nested_boundary declarations (mkInd name 0) u (map trans args)))
-      (nested_template_open_flags declarations u rawmd nrec (firstn rawmd.(Ast.Env.ind_npars) (map trans args))++nested_rec_flags Σ Γ)
+      (nested_template_open_flags declarations u rawmd nrec (firstn rawmd.(Ast.Env.ind_npars) (map trans args)) (nested_rec_flags Σ Γ))
       (rawmd.(Ast.Env.ind_npars)-nrec+#|Γ|)
       (mkInd selected 0)u true output)o_ret)(fun result=>result=true))
    declared parameters block metadata_one fields)as[executions].
@@ -975,7 +975,7 @@ Proof.
      + destruct fixfree as[freeA freeB]. cbn[nested_reduction_metadata]in valid_term. apply andb_and in valid_term as[valid_A valid_B].
        unfold worker;cbn[nested_typed_exhaustive_body nested_template_constructor_body trans]. rw -scoped.
        change(nested_orec_post post(orec_bind(nested_template_call(nt_argument heads bound (nested_rec_flags Σ Γ0) #|Γ0|(trans A))o_ret)
-        (fun accepted=>if accepted then nested_template_call(nt_constructor heads bound (nested_template_recursive declarations (trans A) :: nested_rec_flags Σ Γ0)(S #|Γ0|)head u true(trans B))o_ret else o_ret false))(fun result=>result=true)).
+        (fun accepted=>if accepted then nested_template_call(nt_constructor heads bound (nested_template_binder_flag declarations (nested_rec_flags Σ Γ0) (trans A) :: nested_rec_flags Σ Γ0)(S #|Γ0|)head u true(trans B))o_ret else o_ret false))(fun result=>result=true)).
        eapply nested_orec_post_bind.
        * eapply nested_typed_executed_argument_call;eassumption.
        * intros accepted ->. rw (nested_rec_flags_translated_extend Σ declarations translated Γ0 na sA A). eapply(nested_typed_executed_container_call heads bound(vass na sA A::Γ0)head u B);eassumption.

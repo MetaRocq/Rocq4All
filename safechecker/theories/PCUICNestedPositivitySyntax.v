@@ -2426,31 +2426,6 @@ Proof.
  - rw same map_map map_map. apply map_ext => t. symmetry. apply annotation_skeleton_lift.
 Qed.
 
-Lemma nested_rec_flags_app Σ Γ Δ :
- nested_rec_flags Σ (Γ ,,, Δ) = nested_rec_flags Σ Δ ++ nested_rec_flags Σ Γ.
-Proof. unfold nested_rec_flags, app_context. apply map_app. Qed.
-
-Lemma nested_rec_flags_subst_context_annotations Σ σ τ k Γ
- (same : map annotation_skeleton σ = map annotation_skeleton τ) :
- nested_rec_flags Σ (subst_context σ k Γ) = nested_rec_flags Σ (subst_context τ k Γ).
-Proof.
- induction Γ as [|d Γ ih]; [reflexivity|].
- unfold nested_rec_flags in *. rw !subst_context_snoc.
- change (nested_recursive_decl Σ (subst_decl σ (#|Γ| + k) d) :: map (nested_recursive_decl Σ) (subst_context σ k Γ) =
-   nested_recursive_decl Σ (subst_decl τ (#|Γ| + k) d) :: map (nested_recursive_decl Σ) (subst_context τ k Γ)).
- rw ih. f_equal.
- unfold nested_recursive_decl. f_equal. apply same_annotations_all_occ.
- destruct d as [na b A s]. cbn. apply same_annotations_subst; [exact same|reflexivity].
-Qed.
-
-Lemma nested_open_flags_annotations Σ u container nrec args args'
- (same : map annotation_skeleton (firstn nrec args) = map annotation_skeleton (firstn nrec args')) :
- nested_rec_flags Σ (nested_open_context u container nrec args) =
- nested_rec_flags Σ (nested_open_context u container nrec args').
-Proof.
- unfold nested_open_context. apply nested_rec_flags_subst_context_annotations. rw !map_rev same. reflexivity.
-Qed.
-
 Lemma all_ind_occ_lift P t n k :
   all_ind_occ P (lift n k t) = all_ind_occ P t.
 Proof.
@@ -2488,17 +2463,108 @@ Proof.
   - unfold map_def, test_def. cbn. repeat (f_equal; solve_all).
 Qed.
 
-Lemma nested_rec_flags_subst_context_congr Σ σ τ k Γ
- (values : map (all_ind_occ (nested_declared Σ)) σ = map (all_ind_occ (nested_declared Σ)) τ) :
- nested_rec_flags Σ (subst_context σ k Γ) = nested_rec_flags Σ (subst_context τ k Γ).
+(** Flags of a context extension, computed from the flags of the context
+    being extended (innermost binder first). *)
+Fixpoint nested_rec_flags_ext Σ (flags : list bool) (Δ : context) : list bool :=
+ match Δ with
+ | [] => flags
+ | d :: Δ => let fs := nested_rec_flags_ext Σ flags Δ in nested_rec_flag Σ fs d :: fs
+ end.
+
+Lemma nested_rec_flags_ext_nil Σ Δ : nested_rec_flags_ext Σ [] Δ = nested_rec_flags Σ Δ.
+Proof. induction Δ as [|d Δ ih]; cbn; [reflexivity|]. now rewrite ih. Qed.
+
+Lemma nested_rec_flags_app Σ Γ Δ :
+ nested_rec_flags Σ (Γ ,,, Δ) = nested_rec_flags_ext Σ (nested_rec_flags Σ Γ) Δ.
+Proof. unfold app_context. induction Δ as [|d Δ ih]; cbn; [reflexivity|]. now rewrite ih. Qed.
+
+Lemma nested_rec_flags_ext_length Σ flags Δ : #|nested_rec_flags_ext Σ flags Δ| = (#|Δ| + #|flags|)%nat.
+Proof. induction Δ as [|d Δ ih]; cbn; [reflexivity|]. now rewrite ih. Qed.
+
+Lemma nested_capture_free_flags_noccur_congr flags k t t'
+ (same : forall k n, noccur_plain k n t = noccur_plain k n t') :
+ nested_capture_free_flags flags k t = nested_capture_free_flags flags k t'.
+Proof. induction flags as [|b flags ih] in k |- *; cbn; [reflexivity|]. now rw same ih. Qed.
+
+(** Two declarations get the same flag over the same earlier flags when
+    their types (and bodies) agree on undeclared names and free variables. *)
+Definition nested_decl_flag_equiv Σ (d d' : context_decl) : Prop :=
+ all_ind_occ (nested_declared Σ) d.(decl_type) = all_ind_occ (nested_declared Σ) d'.(decl_type) /\
+ (forall k n, noccur_plain k n d.(decl_type) = noccur_plain k n d'.(decl_type)) /\
+ match d.(decl_body), d'.(decl_body) with
+ | None, None => True
+ | Some b, Some b' => all_ind_occ (nested_declared Σ) b = all_ind_occ (nested_declared Σ) b' /\
+   (forall k n, noccur_plain k n b = noccur_plain k n b')
+ | _, _ => False
+ end.
+
+Lemma nested_rec_flag_congr Σ flags d d' (same : nested_decl_flag_equiv Σ d d') :
+ nested_rec_flag Σ flags d = nested_rec_flag Σ flags d'.
 Proof.
- induction Γ as [|d Γ ih]; [reflexivity|].
- unfold nested_rec_flags in *. rw !subst_context_snoc.
- change (nested_recursive_decl Σ (subst_decl σ (#|Γ| + k) d) :: map (nested_recursive_decl Σ) (subst_context σ k Γ) =
-   nested_recursive_decl Σ (subst_decl τ (#|Γ| + k) d) :: map (nested_recursive_decl Σ) (subst_context τ k Γ)).
- rw ih. f_equal.
- unfold nested_recursive_decl. f_equal. destruct d as [na b A s]. cbn.
- now apply all_ind_occ_subst_congr.
+ destruct same as [occ [noc body]]. unfold nested_rec_flag, nested_recursive_decl.
+ rw occ (nested_capture_free_flags_noccur_congr flags 0 _ _ noc).
+ destruct (decl_body d), (decl_body d'); try contradiction; [|reflexivity].
+ destruct body as [bocc bnoc]. now rw bocc (nested_capture_free_flags_noccur_congr flags 0 _ _ bnoc).
+Qed.
+
+Lemma nested_rec_flags_ext_congr Σ flags Δ Δ' (same : All2 (nested_decl_flag_equiv Σ) Δ Δ') :
+ nested_rec_flags_ext Σ flags Δ = nested_rec_flags_ext Σ flags Δ'.
+Proof.
+ induction same as [|d d' Δ Δ' here _ ih]; cbn; [reflexivity|].
+ rewrite ih. f_equal. now apply nested_rec_flag_congr.
+Qed.
+
+Lemma nested_rec_flags_congr Σ Δ Δ' (same : All2 (nested_decl_flag_equiv Σ) Δ Δ') :
+ nested_rec_flags Σ Δ = nested_rec_flags Σ Δ'.
+Proof. rw -!nested_rec_flags_ext_nil. now apply nested_rec_flags_ext_congr. Qed.
+
+Lemma nested_rec_flags_subst_context_annotations Σ flags σ τ k Γ
+ (same : map annotation_skeleton σ = map annotation_skeleton τ) :
+ nested_rec_flags_ext Σ flags (subst_context σ k Γ) = nested_rec_flags_ext Σ flags (subst_context τ k Γ).
+Proof.
+ apply nested_rec_flags_ext_congr.
+ induction Γ as [|d Γ ih]; [constructor|]. rewrite !subst_context_snoc. constructor; [|exact ih].
+ assert (h : forall t, same_computational_annotations (subst σ (#|Γ| + k)%nat t) (subst τ (#|Γ| + k)%nat t)).
+ { intro t. apply same_annotations_subst; [exact same|reflexivity]. }
+ destruct d as [na b A s]. destruct b as [b|]; cbn.
+ all: unfold subst_decl, map_decl, nested_decl_flag_equiv; cbn.
+ - split; [apply same_annotations_all_occ, h|split; [intros; apply same_annotations_noccur, h|]].
+   split; [apply same_annotations_all_occ, h|intros; apply same_annotations_noccur, h].
+ - split; [apply same_annotations_all_occ, h|split; [intros; apply same_annotations_noccur, h|trivial]].
+Qed.
+
+Lemma nested_open_flags_annotations Σ flags u container nrec args args'
+ (same : map annotation_skeleton (firstn nrec args) = map annotation_skeleton (firstn nrec args')) :
+ nested_rec_flags_ext Σ flags (nested_open_context u container nrec args) =
+ nested_rec_flags_ext Σ flags (nested_open_context u container nrec args').
+Proof.
+ unfold nested_open_context. apply nested_rec_flags_subst_context_annotations. rw !map_rev same. reflexivity.
+Qed.
+
+(** Free variables ignore inductive names. *)
+Lemma nested_map_names_subst_noccur f σ j t k n :
+ noccur_plain k n (subst (map (nested_map_names f) σ) j t) = noccur_plain k n (subst σ j t).
+Proof.
+ set (c := fun _ : kername => (MPfile [], ""%bs)).
+ rw -(nested_map_names_noccur c (subst (map (nested_map_names f) σ) j t))
+   -(nested_map_names_noccur c (subst σ j t)) !nested_map_names_subst map_map.
+ do 2 f_equal. apply map_ext => a. rw nested_map_names_compose. now apply nested_map_names_ext.
+Qed.
+
+Lemma nested_rec_flags_subst_context_names Σ flags f σ k Γ
+ (values : forall t, all_ind_occ (nested_declared Σ) (nested_map_names f t) = all_ind_occ (nested_declared Σ) t) :
+ nested_rec_flags_ext Σ flags (subst_context (map (nested_map_names f) σ) k Γ) =
+ nested_rec_flags_ext Σ flags (subst_context σ k Γ).
+Proof.
+ apply nested_rec_flags_ext_congr.
+ assert (vals : map (all_ind_occ (nested_declared Σ)) (map (nested_map_names f) σ) = map (all_ind_occ (nested_declared Σ)) σ).
+ { rewrite map_map. apply map_ext => t. apply values. }
+ induction Γ as [|d Γ ih]; [constructor|]. rewrite !subst_context_snoc. constructor; [|exact ih].
+ destruct d as [na b A s]. destruct b as [b|]; cbn.
+ all: unfold subst_decl, map_decl, nested_decl_flag_equiv; cbn.
+ - split; [now apply all_ind_occ_subst_congr|split; [intros; apply nested_map_names_subst_noccur|]].
+   split; [now apply all_ind_occ_subst_congr|intros; apply nested_map_names_subst_noccur].
+ - split; [now apply all_ind_occ_subst_congr|split; [intros; apply nested_map_names_subst_noccur|trivial]].
 Qed.
 
 Lemma nested_open_arguments_map_names f container nrec args :

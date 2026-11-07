@@ -1737,7 +1737,7 @@ Inductive nested_typed_inspection_descent declarations constraints kn :
 | ntid_argument_product heads bound rec depth na A B :
  nested_template_absent kn depth (Ast.tProd na A B)=false ->
  nested_template_absent kn depth A=true ->
- nested_typed_inspection_descent declarations constraints kn (nt_argument heads bound (nested_template_recursive declarations A :: rec) (S depth) B)
+ nested_typed_inspection_descent declarations constraints kn (nt_argument heads bound (nested_template_binder_flag declarations rec A :: rec) (S depth) B)
    (nt_argument heads bound rec depth (Ast.tProd na A B))
 | ntid_argument_let heads bound rec depth na b A B :
  nested_template_absent kn depth (Ast.tLetIn na b A B)=false ->
@@ -1751,7 +1751,7 @@ Inductive nested_typed_inspection_descent declarations constraints kn :
  nested_typed_inspection_descent declarations constraints kn (nt_argument heads bound rec depth A)
    (nt_constructor heads bound rec depth head u reduce (Ast.tProd na A B))
 | ntid_constructor_body heads bound rec depth head u reduce na A B :
- nested_typed_inspection_descent declarations constraints kn (nt_constructor heads bound (nested_template_recursive declarations A :: rec) (S depth) head u reduce B)
+ nested_typed_inspection_descent declarations constraints kn (nt_constructor heads bound (nested_template_binder_flag declarations rec A :: rec) (S depth) head u reduce B)
    (nt_constructor heads bound rec depth head u reduce (Ast.tProd na A B))
 | ntid_constructor_let heads bound rec depth head u reduce na b A B :
  nested_typed_inspection_descent declarations constraints kn
@@ -1777,7 +1777,7 @@ Inductive nested_typed_inspection_descent declarations constraints kn :
  nested_typed_constructor_abstraction declarations constraints ind (mkInd marker 0) md nrec source abstracted ->
  nested_typed_inspection_descent declarations constraints kn
    (nt_constructor ((mkInd marker 0,u)::heads) (Some (nested_boundary declarations ind u args))
-     (nested_template_open_flags declarations u md nrec (firstn md.(Ast.Env.ind_npars) args) ++ rec)
+     (nested_template_open_flags declarations u md nrec (firstn md.(Ast.Env.ind_npars) args) (rec))
      (md.(Ast.Env.ind_npars) - nrec + depth) (mkInd marker 0) u true
      (Ast.subst0 (List.rev(nested_template_open_arguments md nrec (firstn md.(Ast.Env.ind_npars) args))) (subst_instance u abstracted)))
    (nt_argument heads bound rec depth t).
@@ -1834,7 +1834,7 @@ Lemma nested_typed_constructors_total heads bound rec depth ind marker u md nrec
  (fields:forall source,In source sources -> forall abstracted,
    nested_typed_constructor_abstraction declarations constraints ind marker md nrec source abstracted ->
    exists accepted,graph worker(nt_constructor((marker,u)::heads) bound
-     (nested_template_open_flags declarations u md nrec actual ++ rec) (md.(Ast.Env.ind_npars) - nrec + depth) marker u true
+     (nested_template_open_flags declarations u md nrec actual rec) (md.(Ast.Env.ind_npars) - nrec + depth) marker u true
      (Ast.subst0(List.rev (nested_template_open_arguments md nrec actual))(subst_instance u abstracted)))accepted) :
  exists accepted,orec_returns worker
    (nested_exhaustive_constructors_with declarations search heads bound rec depth ind marker u md nrec actual sources)accepted.
@@ -1844,7 +1844,7 @@ Proof.
  - destruct(nested_typed_candidate_preferred_total worker declarations (nested_typed_container_reader declarations constraints md) ind marker
      (nested_template_instance md)nrec(nested_typed_parameter_context md.(Ast.Env.ind_params))(firstn nrec(map Ast.tRel(List.rev(seq 0 md.(Ast.Env.ind_npars)))))source
      (fun abstracted=>nested_template_call(nt_constructor((marker,u)::heads) bound
-       (nested_template_open_flags declarations u md nrec actual ++ rec) (md.(Ast.Env.ind_npars) - nrec + depth) marker u true
+       (nested_template_open_flags declarations u md nrec actual rec) (md.(Ast.Env.ind_npars) - nrec + depth) marker u true
        (Ast.subst0(List.rev (nested_template_open_arguments md nrec actual))(subst_instance u abstracted)))o_ret)preferred enumeration)
      as [accepted checked].
    + intros output abstracted. destruct(fields source(or_introl eq_refl)output abstracted)as[result inspected].
@@ -1950,7 +1950,7 @@ Proof.
        eapply nested_typed_open_total; [exact present|exact shape|exact inactive|exact ih]. }
      destruct t; try exact fallback.
      - destruct(nested_template_absent kn depth t1) eqn:domain; [|exists false; constructor].
-       destruct(ih (nt_argument heads bound (nested_template_recursive declarations t1 :: rec) (S depth) t2) (ltac:(constructor; assumption)) I) as [result checked].
+       destruct(ih (nt_argument heads bound (nested_template_binder_flag declarations rec t1 :: rec) (S depth) t2) (ltac:(constructor; assumption)) I) as [result checked].
        exists result. eapply returns_call; [exact checked|constructor].
      }
    destruct total as [result checked]. exists result.
@@ -1980,7 +1980,7 @@ Proof.
          [exists true; constructor|exact reduce_total]. }
      destruct t; try exact fallback.
      - destruct(ih (nt_argument heads bound rec depth t1) (ltac:(constructor)) I) as [[|] domain].
-       + destruct(ih (nt_constructor heads bound (nested_template_recursive declarations t1 :: rec) (S depth) head u reduce t2) (ltac:(constructor)) I)
+       + destruct(ih (nt_constructor heads bound (nested_template_binder_flag declarations rec t1 :: rec) (S depth) head u reduce t2) (ltac:(constructor)) I)
            as [result codomain]. exists result.
          eapply returns_call; [exact domain|]. eapply returns_call; [exact codomain|constructor].
        + exists false. eapply returns_call; [exact domain|constructor].
@@ -2381,11 +2381,11 @@ Theorem nested_represented_typed_opening_transition_normal signature heads bound
  (missing_full:lookup_env full marker=None):
  ∥∑ signature', nested_symbolic_signature Σ kn md ((mkInd marker 0,u)::heads)signature' *
  nested_represented_request full signature'
-  (nt_constructor ((mkInd marker 0,u)::heads) (Some (nested_boundary declarations ind u args)) (nested_template_open_flags declarations u rawmd nrec(firstn rawmd.(Ast.Env.ind_npars)args)++rec)
+  (nt_constructor ((mkInd marker 0,u)::heads) (Some (nested_boundary declarations ind u args)) (nested_template_open_flags declarations u rawmd nrec (firstn rawmd.(Ast.Env.ind_npars) args) (rec))
     (rawmd.(Ast.Env.ind_npars)-nrec+depth)(mkInd marker 0)u true
     (Ast.subst0(List.rev(nested_template_open_arguments rawmd nrec(firstn rawmd.(Ast.Env.ind_npars)args)))(subst_instance u output)))∥ /\
  Acc(nested_typed_computation_descent declarations(nested_positivity_environment_of Σ.1)kn)
-  (nt_constructor ((mkInd marker 0,u)::heads) (Some (nested_boundary declarations ind u args)) (nested_template_open_flags declarations u rawmd nrec(firstn rawmd.(Ast.Env.ind_npars)args)++rec)
+  (nt_constructor ((mkInd marker 0,u)::heads) (Some (nested_boundary declarations ind u args)) (nested_template_open_flags declarations u rawmd nrec (firstn rawmd.(Ast.Env.ind_npars) args) (rec))
     (rawmd.(Ast.Env.ind_npars)-nrec+depth)(mkInd marker 0)u true
     (Ast.subst0(List.rev(nested_template_open_arguments rawmd nrec(firstn rawmd.(Ast.Env.ind_npars)args)))(subst_instance u output))).
 Proof.
