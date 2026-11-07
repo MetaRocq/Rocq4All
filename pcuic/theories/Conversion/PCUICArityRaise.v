@@ -19,7 +19,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
   PCUICConversionChain PCUICAnnotatedTypingUnique PCUICWfUniverses PCUICLiftSubst
-  PCUICAnnotatedTypingBoundary PCUICAlphaAdmissible PCUICAnnotatedCumulTyping PCUICSigmaCalculus.
+  PCUICAnnotatedTypingBoundary PCUICAlphaAdmissible PCUICAnnotatedCumulTyping PCUICSigmaCalculus PCUICSubstitution PCUICSubslet.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICChainCollapse PCUICErasureSimulation
   PCUICNormalSound.
@@ -162,5 +162,57 @@ Proof.
     exists (tLambda na' sD' sA D' A' b). split.
     + exact (eta_up_expand _ _ _ _ _ _ _ _ _ _ _ _ eb).
     + exact (chain_retype wfΣ ch' (type_Lambda _ _ _ _ _ _ _ _ hD hA' hb')).
+Qed.
+(** Substitution: chains and raises are stable under a well-typed
+    substitution in the middle of the context.  No separate well-formedness
+    hypothesis is needed: every step carries a typing derivation. *)
+Lemma chain_substitution {Γ Γ' Δ s X Y} :
+  subslet Σ Γ s Γ' ->
+  Chain Σ (Γ ,,, Γ' ,,, Δ) X Y ->
+  Chain Σ (Γ ,,, subst_context s 0 Δ) (subst s #|Δ| X) (subst s #|Δ| Y).
+Proof.
+  intros hs ch. remember (Γ ,,, Γ' ,,, Δ) as G eqn:eG.
+  induction ch as [X|X Y Z [r st] ch IH|X r r' Z h w l ch IH|X r r' Z h w l ch IH];
+    subst G.
+  - apply chain_nil.
+  - eapply chain_cons; [|exact IH]. exists r.
+    exact (substitution_cumulSpec0 (s := s) hs
+      (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ st).1) st).
+  - pose proof (substitution_prop hs
+      (substitution_wf_local hs (typing_wf_local h)) h) as h'. cbn in h'.
+    pose proof IH as IH'. cbn in IH'. exact (chain_raise h' w l IH').
+  - pose proof (substitution_prop hs
+      (substitution_wf_local hs (typing_wf_local h)) h) as h'. cbn in h'.
+    cbn. exact (chain_lower h' w l IH).
+Qed.
+
+Lemma raise_substitution {Γ Γ' Δ s X A} :
+  subslet Σ Γ s Γ' ->
+  Raise Σ (Γ ,,, Γ' ,,, Δ) X A ->
+  Raise Σ (Γ ,,, subst_context s 0 Δ) (subst s #|Δ| X) (subst s #|Δ| A).
+Proof.
+  intros hs r. remember (Γ ,,, Γ' ,,, Δ) as G eqn:eG. revert Δ eG.
+  induction r as [G X A c|G X A a b c c' w l|G X A na sD sX D X' na' sD' sA D' A' c cd c' r IH];
+    intros Δ eG; subst G.
+  - exact (raise_chain _ _ _ _ (chain_substitution hs c)).
+  - pose proof (chain_substitution hs c) as c1. pose proof (chain_substitution hs c') as c2.
+    cbn in c1, c2. exact (raise_sort _ _ _ _ a b c1 c2 w l).
+  - pose proof (chain_substitution hs c) as c1. pose proof (chain_substitution hs cd) as c2.
+    pose proof (chain_substitution hs c') as c3. cbn in c1, c3.
+    pose proof (IH (Δ ,, vass na' sD' D') eq_refl) as r'.
+    change (Δ ,, vass na' sD' D') with (vass na' sD' D' :: Δ) in r'.
+    rewrite subst_context_snoc in r'. cbn [length subst_decl map_decl decl_type vass] in r'.
+    rewrite Nat.add_0_r in r'.
+    exact (raise_prod _ _ _ _ _ _ _ _ _ _ _ _ _ _ c1 c2 c3 r').
+Qed.
+
+Lemma raise_substitution0 {Γ na sA A a X B} :
+  typing Σ Γ a A ->
+  Raise Σ (Γ ,, vass na sA A) X B ->
+  Raise Σ Γ (X {0 := a}) (B {0 := a}).
+Proof.
+  intros ha r.
+  exact (raise_substitution (Γ' := [vass na sA A]) (Δ := []) (s := [a])
+    (subslet_ass_tip ha) r).
 Qed.
 End Elaboration.
