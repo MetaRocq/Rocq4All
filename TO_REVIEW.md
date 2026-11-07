@@ -2761,3 +2761,16 @@ Decision: the checker elaborates. A check at Cumul returns the Template elaborat
    Proved so far for the completeness of this pipeline: `raise_conversion` (`PCUICRaiseConversion.v`): if `Raise P A`, terms `x'', y''` at `P` and `x, y` at `A` with equal erasures satisfy `x'' ≡ y'' : P` iff `x ≡ y : A`. Its backward direction at a sort is injectivity of `tUp` under conversion, obtained from a chain raise, conversion, lower and `chain_conversion_at_sort`; it needs no new assumption. Also `raise_from_sort`, `raise_sorts_bound`, `raise_prod_source`, `raise_weakening`, `raise_prod_codomain`.
 
    Open (the main remaining obligation, note 45c (3)): eta-free elaboration. The value comparison runs on `trans t` at the join `J`, so the proof needs `t'' : P` with `trans P = J` and `trans t'' = trans t`. `raise_elaboration` does not give this (it eta-expands). The needed statement is an interpolation: from `t : T`, `t' : X`, `trans t' = trans t`, `Raise X P`, `Raise P T`, build `t''`. At a lambda or let the raise is pushed into the body; at a rigid head the raise from `X` to `T` is a chain or a top-level sort raise, so by antisymmetry of `Raise` the raise to `P` is too. The hard case is a beta-redex head, where the body's type is only related to `P` after substitution; the statement then has to be closed under substitution of the redex arguments.
+
+## 49. Interim types comparison in direct_check (decided, to review)
+
+Under the homogeneous contract of note 45c (1), `direct_conversion_contract`
+keeps `direct_model_conversion_total` for two terms of one type and gains
+`direct_model_types_total`: two types X : tSort a and Y : tSort b give a defined
+inferred comparison whose `true` answer yields a Chain X Y (soundness only).
+It is proved generically (`infer_template_conversion_backend_types` in
+TemplateConversionSplitInferred.v) by lifting both types with tUp to the join
+of a and b; when the sorts have no join, the inferred sorts lie in different
+families and the join of the inferred types answers false. direct_check uses
+it until the Cumul check of note 46 replaces it (step 5); completeness of the
+kernel stays blocked on that check, as note 45c (2) says.
