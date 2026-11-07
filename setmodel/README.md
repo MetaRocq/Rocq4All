@@ -85,11 +85,15 @@ copy families (`completed_container_realization`), and that it is small.
 `ModelNestedContainerRealizationTests.v` re-derives Rose/Box as instances.
 `ModelNestedBlockRealization.v` drops the templates and works on the
 declaration. Every block accepted by `SupportedNestedSpec.nested_container`
-(monomorphic) is a `block_shape`. A selected body is the least fixed point of
-its constructor algebra at any fitting parameters, with non-recursive fields
-(parameters, closed captures, closed function types) read by their fixed
-semantics (`block_fixed_point`). It is small at its declared sort
-(`block_family_small`). Two block shapes related field by field by a copy map
+(including universe-polymorphic ones, at any consistent instance) is a
+`block_shape`. A selected body is the least fixed point of its constructor
+algebra at any fitting parameters (`block_fixed_point`). Recursive fields may
+be direct (`C A`) or under a closed-domain arrow (`X -> C A`). Every other
+field (parameters, closed captures, closed function types) is read by its
+fixed semantics. Every selected body, informative or not, is small at its
+declared sort (`block_family_small_selected`). Fields nested through another
+container inside the container (`list (C A)`) remain; they need the earlier
+block's M6 realization (see the M5 entry of `NESTED_MODEL_HANDOFF.md`). Two block shapes related field by field by a copy map
 (`blocks_corr`, the interface for the M3 compiler) have equal semantics
 (`block_realization`, instance `completed_block_realization`).
 
