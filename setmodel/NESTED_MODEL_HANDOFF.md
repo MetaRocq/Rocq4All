@@ -1773,8 +1773,24 @@ construction. `nested_model_obligations` asks for exactly that.
     abbreviation for `nested_map_context`) and
     `NestedInductiveRenamingCases.v` re-exports
     `safechecker/theories/PCUICNestedRenamingCases.v`.
-    Open: `prefix_agree` for the compiled copies (the appended copies keep
-    the block's uniform prefix) is not yet proved.
+    `prefix_agree` (Round 6, `theories/NestedInductiveRenamingPrefix.v`):
+    on the staged environments of `ncc_typed` it is automatic. A staged
+    block `arities_decl m` has no constructors, so `uniform_prefix kn
+    (arities_decl m) = ind_npars m` (`uniform_prefix_arities`), and
+    `prefix_agree_arities_env` extends `prefix_agree_on f Σ Σ'` to
+    `add_global_decl Σ (src, arities_decl m)` /
+    `add_global_decl Σ' (tgt, arities_decl m')` whenever `f src = tgt`, only
+    `src` maps to `tgt`, and the parameter counts agree, whatever extra
+    bodies (copies) `m'` has. `prefix_agree_on_fixed` gives the base case
+    for a renaming that fixes the base environment. On *full* declarations
+    `prefix_agree` is false in general for compiled targets: the compiler
+    (`canc_recursive`, then the marker) rewrites the uniform prefix of a
+    recursive occurrence to the canonical parameters but keeps the other
+    arguments, so the target prefix can be larger (a direct source field at
+    a convertible, syntactically different parameter) or smaller (a nested
+    occurrence whose non-recursive arguments are not syntactically the
+    parameters) than the source one. Only the arities case is needed for
+    the constructor typings.
     `rename_rec_agree`: `check_recursivity_kind`/`check_no_projections`
     transfer from `kn` to `f kn`. Needed because `m'` may have extra bodies.
     Discharged by `rename_rec_agree_of_lengths` when the renamed blocks
