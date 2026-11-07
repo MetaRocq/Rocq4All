@@ -3521,9 +3521,10 @@ Import PCUICAst PCUICTyping.
 Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction.
 
 Import PCUICToTemplate.
-Import TemplateConversion TemplateConversionPartial TemplateConversionSplitNeutrals.TemplateConversionPartialSoundness TemplateConversionOrigins.TemplateConversionTypeOrigins PCUICSafeConversionView PCUICSafeConversionComplete TemplateConversionTwoContexts TemplateConversionOrigins.TemplateConversionTwoContextsGraph TemplateConversionSplitNeutrals.TemplateConversionTwoContextsProgress TemplateConversionSplitNeutrals.TemplateConversionTwoContextsArgumentAgreement TemplateConversionSplitNeutrals.TemplateConversionTwoContextsNeutralAgreement PartialFixpointGraph.
+Import TemplateConversion TemplateConversionPartial TemplateConversionSplitNeutrals.TemplateConversionShortcutSoundness TemplateConversionSplitNeutrals.TemplateConversionShortcutStructure TemplateConversionSplitNeutrals.TemplateConversionPartialSoundness TemplateConversionOrigins.TemplateConversionTypeOrigins PCUICSafeConversionView PCUICSafeConversionComplete TemplateConversionTwoContexts TemplateConversionOrigins.TemplateConversionTwoContextsGraph TemplateConversionSplitNeutrals.TemplateConversionTwoContextsProgress TemplateConversionSplitNeutrals.TemplateConversionTwoContextsArgumentAgreement TemplateConversionSplitNeutrals.TemplateConversionTwoContextsNeutralAgreement PartialFixpointGraph.
 Import Partial PFix.
 Import ssreflect.
+Import Equations.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
@@ -3590,7 +3591,243 @@ Proof.
      (PCUICConversionChain.chain_nil _ _ _)).
 Qed.
 
+(** The context free shape of a stuck term: a stuck head (a variable, a
+    constant, a match or a recursive block) under projections and
+    applications.  Every weak head neutral term has it, in any context. *)
+Fixpoint template_stuck_shape (t : term) : bool :=
+ match t with
+ | tRel _ | tConst _ _ | tCase _ _ _ _ | tFix _ _ => true
+ | tProj _ _ _ _ c => template_stuck_shape c
+ | tApp _ _ _ _ _ f _ => template_stuck_shape f
+ | _ => false
+ end.
+
+Lemma template_stuck_shape_mkApps f args :
+ template_stuck_shape (mkApps f args) = template_stuck_shape f.
+Proof. induction args in f |- *; [reflexivity|]. cbn [mkApps]. rw IHargs. reflexivity. Qed.
+
+Definition template_whne_shape_property (j : TypingCertificates.normalization_judgment) : Prop :=
+ match j with
+ | TypingCertificates.nj_whne _ t => template_stuck_shape t = true
+ | _ => True
+ end.
+
+Lemma template_whne_stuck_shape_gen {j} (h : TypingCertificates.certified_derivation Σ j) :
+ template_whne_shape_property j.
+Proof.
+ induction h; cbn [template_whne_shape_property template_stuck_shape] in *; try exact I;
+   try reflexivity; try assumption; rw template_stuck_shape_mkApps; reflexivity.
+Qed.
+
+Lemma template_neutral_stuck_shape {Γ t n A s} :
+ TypingCertificates.deep_neutral Σ Γ t n A s -> template_stuck_shape t = true.
+Proof.
+ intro h. exact (template_whne_stuck_shape_gen
+   (PCUICNormalComplete.normal_derivation_neutral_whne wfΣ h)).
+Qed.
+
+Lemma template_stuck_source_surface_step t :
+ template_stuck_shape t = true ->
+ TemplateConversionSimulations.TemplateConversionReduction.template_source_surface_step t = None.
+Proof.
+ induction t; cbn [template_stuck_shape]; intro stuck; try discriminate stuck; try reflexivity.
+ cbn [TemplateConversionSimulations.TemplateConversionReduction.template_source_surface_step].
+ destruct t3; cbn [template_stuck_shape] in stuck; try discriminate stuck;
+   cbn [TemplateConversionSimulations.TemplateConversionReduction.source_surface_core];
+   rw (IHt3 stuck); reflexivity.
+Qed.
+
+Lemma template_stuck_surface_step t :
+ template_stuck_shape t = true -> template_surface_step (trans t) = None.
+Proof.
+ intro stuck. rw TemplateConversionSimulations.TemplateConversionReduction.template_surface_step_trans.
+ now rw (template_stuck_source_surface_step t stuck).
+Qed.
+
+(** Between stuck terms, the shortcut accepts only identical translations
+    or by its structural comparison. *)
+Lemma template_stuck_shortcut_cases t u :
+ template_stuck_shape t = true -> template_stuck_shape u = true ->
+ template_partial_shortcut (trans t) (trans u) = true ->
+ trans t = trans u \/ template_partial_structure (trans t) (trans u) = true.
+Proof.
+ intros stuckL stuckR accepted.
+ rw template_partial_shortcut_structure in accepted. unfold template_partial_probe in accepted.
+ destruct (TemplateSyntaxEquality.eqb_template_term (trans t) (trans u)) eqn:identical.
+ - left. apply (@ReflectEq.eqb_eq Ast.term TemplateSyntaxEquality.template_term_reflect) in identical. exact identical.
+ - right. rw (template_stuck_surface_step t stuckL) (template_stuck_surface_step u stuckR) in accepted.
+   exact accepted.
+Qed.
+
+Lemma template_partial_structure_application_refl h xs :
+ template_partial_structure (Ast.tApp h xs) (Ast.tApp h xs) = true.
+Proof.
+ cbn [template_partial_structure]. rw template_partial_shortcut_reflexive.
+ cbn. rw TemplateSyntaxEquality.lazy_forallb2_forallb2.
+ induction xs as [|x xs ih]; [reflexivity|]. cbn. now rw template_partial_shortcut_reflexive ih.
+Qed.
+
+Lemma template_partial_structure_trans_application_refl na sA sB A B f a :
+ template_partial_structure (trans (tApp na sA sB A B f a)) (trans (tApp na sA sB A B f a)) = true.
+Proof.
+ change (template_partial_structure (Ast.mkApps (trans f) [trans a]) (Ast.mkApps (trans f) [trans a]) = true).
+ destruct (trans f); apply template_partial_structure_application_refl.
+Qed.
+
+(** Two stuck heads with equal translations, typed in one context, have
+    Chain related types: their head types are read off their stored data,
+    which has equal erasures, and are compared by erasure in that context. *)
+Lemma template_stuck_head_types_chain {Γ t u T U} :
+ match t with tRel _ | tConst _ _ | tCase _ _ _ _ | tFix _ _ => True | _ => False end ->
+ template_stuck_shape u = true -> PCUICErasureSimulation.ea t = PCUICErasureSimulation.ea u ->
+ Σ ;;; Γ |- t : T -> Σ ;;; Γ |- u : U -> PCUICConversionChain.Chain Σ Γ T U.
+Proof.
+ intros head stuck erased left right.
+ assert (heads : forall H H', PCUICAnnotatedTypingUnique.head_type Σ Γ t H ->
+   PCUICAnnotatedTypingUnique.head_type Σ Γ u H' -> PCUICErasureSimulation.ea H = PCUICErasureSimulation.ea H' ->
+   PCUICConversionChain.Chain Σ Γ T U).
+ { intros H H' hH hH' eH.
+   destruct (PCUICAnnotatedTypingUnique.typing_head_chain left) as [H0 [hH0 chL]].
+   destruct (PCUICAnnotatedTypingUnique.typing_head_chain right) as [H0' [hH0' chR]].
+   pose proof (PCUICAnnotatedTypingUnique.head_type_unique wfΣ hH hH0) as e0.
+   pose proof (PCUICAnnotatedTypingUnique.head_type_unique wfΣ hH' hH0') as e0'.
+   subst H0 H0'.
+   pose proof (tH := PCUICChainCollapse.chain_retype wfΣ (PCUICConversionChain.chain_sym chL) left).
+   pose proof (tH' := PCUICChainCollapse.chain_retype wfΣ (PCUICConversionChain.chain_sym chR) right).
+   destruct (PCUICAnnotatedTypingBoundary.annotated_typing_boundary (wfΣ := wfΣ) tH) as [s sH].
+   destruct (PCUICAnnotatedTypingBoundary.annotated_typing_boundary (wfΣ := wfΣ) tH') as [s' sH'].
+   exact (PCUICConversionChain.chain_trans (PCUICConversionChain.chain_sym chL)
+     (PCUICConversionChain.chain_trans (erased_type_chain eH sH sH') chR)). }
+ destruct t; try contradiction; destruct u; cbn [template_stuck_shape] in stuck;
+   try discriminate stuck; cbn [PCUICErasureSimulation.erase_annotations] in erased;
+   try discriminate erased.
+ - injection erased as ->. exact (PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ left right).
+ - injection erased as -> ->. exact (PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ left right).
+ - change (PCUICErasureSimulation.ea (tCase indn p t brs) = PCUICErasureSimulation.ea (tCase indn0 p0 u brs0)) in erased.
+   rw !PCUICErasureSimulation.erase_case in erased.
+   assert (eci : indn = indn0) by (injection erased; intros; assumption). subst indn0.
+   assert (ep : PCUICErasureSimulation.erase_predicate p = PCUICErasureSimulation.erase_predicate p0)
+     by (injection erased; intros; unfold PCUICErasureSimulation.erase_predicate; congruence).
+   assert (ec : PCUICErasureSimulation.ea t = PCUICErasureSimulation.ea u)
+     by (injection erased; intros; assumption).
+   destruct (PCUICAnnotatedTypingUnique.typing_head_chain left) as [Hl [hH _]].
+   destruct (PCUICAnnotatedTypingUnique.typing_head_chain right) as [Hr [hH' _]].
+   apply (heads Hl Hr hH hH').
+   depelim hH. depelim hH'.
+   destruct (PCUICGlobalEnv.declared_inductive_inj
+     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) d)
+     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) d0)) as [-> ->].
+   subst indices indices0.
+   pose proof (ectx := PCUICErasureNormalDeterminism.erase_case_predicate_context_congr
+     indn.(ci_ind) mdecl idecl p p0 ep).
+   destruct (PCUICErasureNormalDeterminism.erase_predicate_parts p p0 ep) as [_ [_ [ei _]]].
+   unfold case_type. rw !PCUICErasureSimulation.erase_mkApps. f_equal.
+   + exact (PCUICErasureNormalDeterminism.erase_case_motive_congr _ _ p p0 ectx ep).
+   + apply PCUICErasureNormalDeterminism.erase_app_spine_congr; [exact ectx|].
+     now rw !map_app /= ei ec.
+ - injection erased as em ->.
+   destruct (PCUICAnnotatedTypingUnique.typing_head_chain left) as [Hl [hH _]].
+   destruct (PCUICAnnotatedTypingUnique.typing_head_chain right) as [Hr [hH' _]].
+   apply (heads Hl Hr hH hH').
+   depelim hH. depelim hH'.
+   match goal with h : nth_error _ ?n = Some _ |- _ => apply (f_equal (fun l => option_map dtype (nth_error l n))) in em end.
+   rw !nth_error_map e e0 in em. cbn in em. now injection em.
+Qed.
+
+Lemma template_stuck_equal_conversion {Γ t u} :
+ match t with tRel _ | tConst _ _ | tCase _ _ _ _ | tFix _ _ => True | _ => False end ->
+ template_stuck_shape u = true -> trans t = trans u ->
+ TemplateConversionSimulations.TemplateConversionSpine.template_heterogeneous_conversion Σ Γ t u.
+Proof.
+ intros head stuck same T U left right.
+ pose proof (erased := TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erasure_agreement
+   wfΣ hInj hNorm t u Γ Γ T U same left right).
+ exact (TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erasure_structural_coherence
+   wfΣ hInj hHeads hNorm hComparison same left right
+   (template_stuck_head_types_chain head stuck erased left right)).
+Qed.
+
+Lemma template_stuck_head_shortcut {Γ t u} :
+ match t with tRel _ | tConst _ _ | tCase _ _ _ _ | tFix _ _ => True | _ => False end ->
+ template_stuck_shape t = true -> template_stuck_shape u = true ->
+ template_partial_shortcut (trans t) (trans u) = true ->
+ TemplateConversionSimulations.TemplateConversionSpine.template_heterogeneous_conversion Σ Γ t u.
+Proof.
+ intros head stuckL stuckR accepted.
+ destruct (template_stuck_shortcut_cases _ _ stuckL stuckR accepted) as [same|structural].
+ { exact (template_stuck_equal_conversion head stuckR same). }
+ pose proof (tags := template_partial_structure_tag _ _ structural).
+ destruct t; try contradiction; destruct u; cbn [template_stuck_shape] in stuckR; try discriminate stuckR;
+   cbn [trans] in tags;
+   try rw (template_nonempty_mkApps_tag _ [_] ltac:(discriminate)) in tags;
+   cbn [TemplateConversionSimulations.TemplateConversionSyntactic.template_syntactic_tag] in tags; try discriminate tags;
+   cbn [trans template_partial_structure] in structural; try discriminate structural.
+ - apply ReflectEq.eqb_eq in structural. subst. (eapply template_stuck_equal_conversion; [exact I|exact stuckR|reflexivity]).
+ - apply andb_true_iff in structural as [e1 e2].
+   apply ReflectEq.eqb_eq in e1. apply ReflectEq.eqb_eq in e2. subst.
+   (eapply template_stuck_equal_conversion; [exact I|exact stuckR|reflexivity]).
+Qed.
+
+(** An accepted shortcut between two stuck terms is a conversion at the
+    left type, whatever the contexts each side was certified in: the
+    recursion follows the stuck spine, the arguments are compared at
+    Chain related domains, and the stuck heads have equal translations. *)
+Theorem template_stuck_shortcut_conversion t :
+ forall u, template_stuck_shape t = true -> template_stuck_shape u = true ->
+ template_partial_shortcut (trans t) (trans u) = true ->
+ forall Γ, TemplateConversionSimulations.TemplateConversionSpine.template_heterogeneous_conversion Σ Γ t u.
+Proof.
+ induction t; intros other stuckL stuckR accepted Γ; cbn [template_stuck_shape] in stuckL;
+   try discriminate stuckL;
+   try solve [eapply template_stuck_head_shortcut; [exact I|reflexivity|exact stuckR|exact accepted]].
+ - assert (structural : template_partial_structure (trans (tApp na sA sB t1 t2 t3 t4)) (trans other) = true).
+   { destruct (template_stuck_shortcut_cases (tApp na sA sB t1 t2 t3 t4) other stuckL stuckR accepted)
+       as [same|structural]; [|exact structural].
+     rw -same. apply template_partial_structure_trans_application_refl. }
+   pose proof (tags := template_partial_structure_tag _ _ structural).
+   destruct other; cbn [template_stuck_shape] in stuckR; try discriminate stuckR;
+     cbn [trans] in tags;
+     rw (template_nonempty_mkApps_tag _ [_] ltac:(discriminate)) in tags;
+     cbn [TemplateConversionSimulations.TemplateConversionSyntactic.template_syntactic_tag] in tags; try discriminate tags;
+     try (rw (template_nonempty_mkApps_tag _ [_] ltac:(discriminate)) in tags; discriminate tags).
+   rename other3 into g, other4 into b.
+   destruct (template_partial_structure_last _ _ _ _
+     (TemplateConversionSimulations.TemplateConversionReduction.template_flat_trans t3) (TemplateConversionSimulations.TemplateConversionReduction.template_flat_trans g) structural) as [functions arguments].
+   intros T U left right.
+   pose proof (hf := PCUICAnnotatedSpine.annotated_app_head left).
+   pose proof (hg := PCUICAnnotatedSpine.annotated_app_head right).
+   destruct (IHt3 g stuckL stuckR functions Γ _ _ hf hg) as [hc].
+   destruct (PCUICAnnotatedTypingBoundary.annotated_typing_boundary (wfΣ := wfΣ) hf) as [r hP].
+   destruct (PCUICAnnotatedTypingBoundary.annotated_typing_boundary (wfΣ := wfΣ) hg) as [r' hP'].
+   pose proof (ch := PCUICNormalValueInjectivity.converted_types_chain wfΣ hc hf hg).
+   destruct (PCUICSafeConversionElChains.chain_products_domains wfΣ hNorm hInj hP hP' ch) as [_ [_ domains]].
+   destruct (TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erased_join_conversion
+     wfΣ hInj hHeads hNorm hComparison
+     (template_partial_shortcut_sound wfΣ hInj hNorm _ _ Γ Γ arguments)
+     (PCUICAnnotatedSpine.annotated_app_argument left)
+     (PCUICAnnotatedSpine.annotated_app_argument right) domains) as [ac].
+   pose proof (converted := TemplateElaborationCompleteness.reconstructed_application_conversion
+     wfΣ hInj hNorm hc ac hg).
+   apply sq. exact (PCUICNormalSound.conversion_retype wfΣ converted left).
+ - assert (structural : template_partial_structure (trans (tProj p ui params s t)) (trans other) = true).
+   { destruct (template_stuck_shortcut_cases (tProj p ui params s t) other stuckL stuckR accepted)
+       as [same|structural]; [|exact structural].
+     rw -same. cbn [trans template_partial_structure].
+     rw template_partial_shortcut_reflexive (@ReflectEq.eqb_refl _ _ p). reflexivity. }
+   pose proof (tags := template_partial_structure_tag _ _ structural).
+   destruct other; cbn [template_stuck_shape] in stuckR; try discriminate stuckR;
+     cbn [trans] in tags;
+     try rw (template_nonempty_mkApps_tag _ [_] ltac:(discriminate)) in tags;
+     cbn [TemplateConversionSimulations.TemplateConversionSyntactic.template_syntactic_tag] in tags; try discriminate tags.
+   change (eqb p p0 && template_partial_shortcut (trans t) (trans other) = true) in structural.
+   apply andb_true_iff in structural as [projections scrutinees].
+   apply ReflectEq.eqb_eq in projections. subst p0.
+   exact (TemplateConversionSimulations.TemplateConversionSyntactic.template_projection_heterogeneous_conversion
+     wfΣ hInj hNorm (IHt _ stuckL stuckR scrutinees Γ)).
+Qed.
+
 Lemma template_split_shortcut_neutral_agreement Γ Δ t u
+ (stuckL : template_stuck_shape t = true) (stuckR : template_stuck_shape u = true)
  (accepted : template_partial_shortcut (trans t) (trans u) = true) :
  template_split_neutral_agreement (Σ := Σ) declarations Γ Δ t u.
 Proof.
@@ -3601,7 +3838,8 @@ Proof.
        (trans t) (trans u)) (Some true)).
    unfold TemplateSplit.neutral_step. rw accepted.
    constructor.
- - split; [intro yes|discriminate]. exact (template_partial_shortcut_sound wfΣ hInj hNorm _ _ _ _ accepted).
+ - split; [intro yes|discriminate].
+   exact (template_stuck_shortcut_conversion t u stuckL stuckR accepted Γ).
 Qed.
 
 Lemma template_split_shortcut_type_agreement (p : template_type_origin (Σ := Σ))
