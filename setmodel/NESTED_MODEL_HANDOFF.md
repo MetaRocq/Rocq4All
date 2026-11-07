@@ -1624,6 +1624,60 @@ construction. `nested_model_obligations` asks for exactly that.
   `completed_container_realization` by induction on the positivity
   derivation, plus smallness of the completed family. Done when every
   `nested_supported` block gets a realized family.
+  *Partially done* (2026-11-07, branch `setmodel-m5`). Delivered:
+  - `ModelNestedFiniteFamily.v` (N-ary decomposition). In the context of a
+    declared finite target, a `main` family, and copies selected by
+    `copies : nat -> bool` with `copies main = false`:
+    `finite_family_nested_main a : a ∈ completed main ↔ nested_main
+    finite_family_main finite_family_copy a` (the joint lfp of the copies is
+    the inner nested container), and `finite_family_at_completed j a :
+    copies j = true -> (a ∈ completed j ↔ nested_lfp (finite_family_copy
+    (∈ completed main)) (j,a))`. Also `finite_family_nested_induction`, list
+    versions `finite_family_list_nested_main`/`finite_family_list_at_completed`
+    (copies indexed by `nth_error copies b`, `~ In main copies`), the pair
+    as an instance (`finite_family_pair_nested_main`: same `nested_main` as
+    `ModelNestedFinitePair` with `copies := Nat.eqb copy`), and
+    `finite_family_main_small`.
+  - `ModelNestedContainerRealization.v` (generic realization for
+    first-order containers). `container_source_shape kn md templates`
+    describes an arbitrary, possibly mutual, container block with `n`
+    uniform `Type`-sorted parameters, no indices, Monomorphic, informative,
+    and non-dependent fields, each either a parameter `cr_param p` or a
+    body of the block at the same parameters `cr_self b` (one field list
+    per constructor and body in `templates`). Semantics:
+    `container_original_fixed_point As b x : #|As| = n -> (small As) ->
+    x ∈ g_ind (mkInd kn b) [] v As ↔ nested_lfp (container_operator
+    templates (container_params As)) (b,x)`. These are proved once for
+    every such shape, from `em_ind`/`em_rec`, by induction on the
+    constructor telescopes. Copy side: `container_copy_shape families
+    templates params copies` (body `b` is copied as family `nth b copies`,
+    with parameter `p` sent to family `nth p params`).
+    `completed_container_copy` gives `completed_container_realization b j :
+    nth_error copies b = Some j -> completed j ≡ container_original Σ kn v
+    b (map completed params)`, the original container evaluated at the
+    completed families. `completed_container_small` gives smallness at
+    `type0`. These generalize `completed_polynomial_set` /
+    `completed_polynomial_equivalence` (one parameter, one body) and the
+    Box half of `completed_rose_realization`.
+  - `ModelNestedContainerRealizationTests.v`: `family_rose_realization` /
+    `Example family_rose_regression` re-derive `completed_rose_realization`
+    from the N-ary theorem. The old theorem is kept. Because of generative
+    functor instances, the statement is restated with this instance's
+    `finite_completed`. `completed_box_container_realization` /
+    `completed_box_container_small` instantiate the generic theorem on
+    `nmd_parameter_block`.
+  Remaining for M5: (a) MVP fields that are closed block-free terms
+  (captures). The finite target has only recursive-reference fields, so
+  realization at such fields needs the general compiled target of M3
+  (fields carrying an arbitrary small type). (b) Nested-through-container
+  fields inside the container itself (e.g. a container field of type
+  `list (C A)`) and function-typed fields. Both are outside
+  `container_source_shape`. (c) Non-`type0` sorts (only `Sort.type0` is
+  handled, matching `finite_target`). (d) The link from `nested_supported`
+  syntax to a `container_source_shape` witness, i.e. a decision procedure
+  from `SupportedNestedSpec.nested_container` to `templates`. Theorems are
+  stated over the existing `finite_target` encoding of the compiled block,
+  not over the M3 compiler output.
 - **M6** nested branch in `ind_of`/`ctor_of`/`branch_of` (`ModelGlobal.v`).
   `rm_ind/ctor/branch/rec` give `nested_block_ok`, the analogue of
   `block_ok_of` (`ModelBlocks.v:94`). Done when a nested block extends a
