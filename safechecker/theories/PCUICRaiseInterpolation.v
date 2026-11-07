@@ -187,4 +187,34 @@ Proof.
       exact (product_chain_lifted wfΣ hNorm hInj hComparison hσPb hH
         (prod_chain_relevance wfΣ hNorm hInj hσPb hH cDP) cDP hP1 cPb1).
 Qed.
+
+(** A type between a product and a product of the same domain is a product
+    whose codomain lies between theirs. *)
+Lemma interpolate_product {Γ na sa sX sb A Xb B P sP s1 s2} :
+  typing Σ Γ (tProd na sa sX A Xb) (tSort s1) -> typing Σ Γ (tProd na sa sb A B) (tSort s2) ->
+  typing Σ Γ P (tSort sP) ->
+  Raise Σ Γ (tProd na sa sX A Xb) P -> Raise Σ Γ P (tProd na sa sb A B) ->
+  ∑ P1 sP1, typing Σ (Γ ,, vass na sa A) P1 (tSort sP1) ×
+    Raise Σ (Γ ,, vass na sa A) Xb P1 × Raise Σ (Γ ,, vass na sa A) P1 B ×
+    Chain Σ Γ (tProd na sa sP1 A P1) P.
+Proof.
+  intros h1 h2 hP r1 r2.
+  destruct (type_whnf_chain hP) as [H [cPH [whH hH]]].
+  pose proof (raise_chain_right Σ r1 cPH) as r1'.
+  destruct (raise_prod_source wfΣ hNorm hInj h1 hH whH r1') as (nP & sP1 & sP2 & DP & P1 & ->).
+  pose proof (raise_chain_left Σ (chain_sym cPH) r2) as r2'.
+  pose proof (typing_wf_local (snd (inversion_tProd h1))) as wA.
+  pose proof (typing_wf_local (snd (inversion_tProd hH))) as wP.
+  destruct (raise_prod_codomain wfΣ hNorm hInj h1 hH wA r1') as [cPA rX1].
+  destruct (raise_prod_codomain wfΣ hNorm hInj hH h2 wP r2') as [cAP rP1].
+  pose proof (raise_move_vass wfΣ wA cAP rP1) as rP1'.
+  pose proof (normal_ctx_transport_vass_chain (na' := nP) (s' := sP1) wfΣ wA cAP) as tr.
+  pose proof (fst (snd tr) [] _ _ (snd (inversion_tProd hH))) as hP1.
+  destruct (inversion_tProd h1) as [ltA _].
+  pose proof (type_Prod Σ _ na A P1 sa _ ltA hP1) as hQ.
+  exists P1, sP2. split; [exact hP1|split; [exact rX1|split; [exact rP1'|]]].
+  eapply chain_trans; [|exact (chain_sym cPH)].
+  exact (product_chain_lifted wfΣ hNorm hInj hComparison hQ hH
+    (prod_chain_relevance wfΣ hNorm hInj hQ hH cAP) cAP hP1 (chain_nil _ _ _)).
+Qed.
 End Interpolation.
