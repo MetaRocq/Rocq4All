@@ -108,6 +108,7 @@ theories/TemplateConversionEnvironmentModel.v
 theories/TemplateConversionBackend.v
 theories/TemplateConversionCumul.v
 theories/PCUICRaiseConversion.v
+theories/PCUICRaiseInterpolation.v
 theories/TemplateConversionCumulSound.v
 theories/TemplateConversionPartialProofs.v
 theories/TemplateConversionPrincipalReaders.v
