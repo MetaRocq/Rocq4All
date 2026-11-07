@@ -37,6 +37,22 @@ Proof.
   intros Σ' kn md i T [positive _]. exact positive.
 Qed.
 
+From MetaRocq.SetModel Require NestedCaptureCertificates.
+
+(** M2 note (captures from certificates). The capture step of the pipeline,
+    [NestedCopyCaptures.nested_capture_checked_block], is already total with
+    no capture hypothesis (pruning always succeeds). What [nmo_model] needs
+    in addition is that the computed captures are block free. For openings
+    selected from the certificate of an owner-level field satisfying
+    [rec_args_ok] (the [rel_block] discipline required by
+    [nested_supported]), this is
+    [NestedCaptureCertificates.nested_request_captures_block_free], which also
+    shows agreement with the certificate's [nor_captures] ([rc_notin]) premise.
+    The general prefix lemma is
+    [NestedCaptureCertificates.capture_opening_prefix_block_free]. Openings
+    inside opened container constructors (children) are still open; see the
+    M2 entry of [NESTED_MODEL_HANDOFF.md]. *)
+
 Module NestedConsistencyCore (Z : IZFU) (C : ChoiceOp Z).
 Import Z.
 Module Import R := ModelRealizedEnvironment.ModelRealizedEnvironment Z C.

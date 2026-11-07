@@ -1519,6 +1519,59 @@ construction. `nested_model_obligations` asks for exactly that.
 - **M2** captures from certificates. `cpa_nested` gives capture and opening
   data, read after the reduction prefix. Done when the capture step is total
   on `nested_supported` blocks.
+  *Partial* (2026-11-07), in `NestedCaptureCertificates.v`:
+  - Totality of the capture step itself needs no hypothesis.
+    `nested_capture_checked_block` (and `_assessed`) were already total for
+    every `on_inductive` block, because `capture_prune_total` always gives a
+    mask. The opening data (`nested_opening_request`, including `nor_open`
+    and `nor_captures`) is already produced from `cpa_nested` by
+    `nested_select_positive_argument`. What is left is to show that the
+    computed captures are *block free*, i.e. that the left disjunct of
+    `nested_copy_capture_assessment` always holds.
+  - `nested_capture_free_recursive_absent` /
+    `nested_capture_free_block_free`: if the owner is undeclared,
+    `rc_notin` (`nested_capture_free`) excludes from the occurrence's
+    skeleton every local whose type mentions the owner.
+  - `capture_prune_block_free_of_scope` / `_total` (the bridge): if the
+    roots, the protected set and the block-free locals only depend on
+    block-free locals (`capture_bf_closed`, `capture_bf_scope`), then the
+    pruned mask is block free.
+  - `capture_opening_prefix`: the certificate spine
+    `cpa_product`/`cpa_let`/`cpa_reduction` before an opening. Captures are
+    read on the reached occurrence, after reductions and let substitution.
+    `capture_opening_prefix_scope` / `_closed` carry the invariant along it,
+    using `capture_support_reduction` for `positivity_reduction`.
+    `capture_opening_prefix_block_free` gives total, block-free captures.
+  - `nested_field_opening_captures_block_free`: an owner field satisfying
+    `rec_args_ok` (the `rel_block` part of `nested_supported`), with any
+    prefix. This generalises `capture_rec_args_reduced_opening_total`, which
+    only covered a pure reduction prefix.
+    `nested_opening_captures_certificate` also gives agreement with `rc_notin`.
+  - `nested_field_selection_prefix`, `nested_request_captures_block_free`:
+    the same statement for the `nested_opening_request` selected from a
+    certificate (`nested_selected_request`), using its `nor_captures`.
+  - A note pointing to these lemmas sits above `nested_model_obligations` in
+    `NestedConsistency.v`. The obligation is unchanged.
+
+  Remaining:
+  (a) Connect to the block level. Iterate over the constructor telescopes of
+  an `on_inductive` `nested_supported` block, through `cpc_let` substitution
+  and `nested_select_positive_constructor`. Identify the request contexts
+  with `nco_context` of `nested_numbered_block_origins`, so that `_assessed`
+  always takes the block-free branch for top-level openings.
+  (b) Openings inside children, i.e. in `Γ ,,, nested_open_context` and in
+  instantiated container fields. There, block-free locals can depend on
+  non-block-free ones: open parameters with dependent types when
+  `nrec < npars`, or dependent fields of a deeper container such as `sigT`.
+  `rc_notin` only constrains the skeleton (`noccur_plain` ignores
+  annotations), while `capture_prune` reads every annotation through
+  `on_free_vars`. Closing this needs either a typing argument that forces
+  tainted locals out of the roots, or captures computed on the skeleton.
+  The MVP syntax (`nested_container`, `nondep_fields`) constrains the
+  syntactic container of `nested_occ` but not the containers that the
+  certificate opens deeper.
+  (c) Protected sets: the lemmas require `protected ⊆` block-free locals
+  (`fun _ => false` is fine).
 - **M3** the compiled target is well formed and `only_supported`. Done when
   the compiled mutual block of a `nested_supported` block satisfies `wf` and
   `supported_decl ∧ plain_decl`.
