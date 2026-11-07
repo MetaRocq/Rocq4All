@@ -1430,13 +1430,15 @@ its constructor search already closes the nonuniform parameters under a
 product (`nested_template_generic_source`), so substituting all actual
 parameters into that source still leaves nonuniform parameters abstract,
 which is what `gpa_nested` expects. The upstream open-context path would
-only check a weakening of the same term. The upstream public kernel also rejects the three
+only check a weakening of the same term. The upstream public kernel rejects the three
 `--model-environments` fixtures of `NestedGenericMaterialCapturesTests`
 (`ngm_public_environment`, `ngm_beta_public_environment`,
-`ngp_public_environment`; the harness still expects acceptance). Their
-nested arguments capture constructor-local variables, so the likely cause is
-the new `rc_notin` check (not yet confirmed); if so, their comment "the extra
-capture is not an acceptance restriction" no longer holds upstream.
+`ngp_public_environment`), and the harness now expects rejection. Confirmed
+cause: the `rc_notin` capture gate. After opening `outer tree`, the recursive
+binder (`y : tree`, resp. `c : capsule tree`) is passed as a uniform parameter
+of an inner nested container; the paper's `pos_arg_is_nested` rejects this
+too. Rocq accepts them, a known incompleteness (no induction-induction). The
+model does not rely on their public acceptance.
 
 For step 2 (capture feasibility): `npa_nested`/`cpa_nested` now carry the
 checker-enforced premise `nested_capture_free Σ Γ (tInd ind u args)` (the
