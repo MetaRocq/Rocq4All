@@ -2000,7 +2000,7 @@ Proof.
  pose proof (computational := certified_head_derivation_computation wfΣ hNorm hInj hHeads
    (certified_type_computation wfΣ hNorm hInj hHeads hComparison)
    (certified_args_computation wfΣ hNorm hInj hHeads hComparison) _ step _ source).
- destruct (ComputationalCertification.computation_step_sound wfΣ hInj hHeads computational source)
+ destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads computational source)
    as [target conversion].
  pose (sorted := sq target). pose (converted := sq conversion).
  assert (left : ∥ typing Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) A ∥).
@@ -2043,7 +2043,7 @@ Proof.
  pose proof (computational := certified_head_derivation_computation wfΣ hNorm hInj hHeads
    (certified_type_computation wfΣ hNorm hInj hHeads hComparison)
    (certified_args_computation wfΣ hNorm hInj hHeads hComparison) _ step _ source).
- destruct (ComputationalCertification.computation_step_sound wfΣ hInj hHeads computational source)
+ destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads computational source)
    as [target conversion].
  pose (sorted := sq target). pose (converted := sq conversion).
  assert (typed : ∥ typing Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) A ∥).
@@ -2905,7 +2905,7 @@ Proof.
  destruct (IHt3 Γ nf (tProd nb sc sd D E) sT headcert ordinary)
    as [h args T R nh Ah sh bare bare_shape source_shape source_h source_f typed_f walk bounded strict].
  destruct (template_model_reader wfΣ hNorm hInj model _ headcert R source_f)
-   as [red [[sorted red_bound] reads]].
+   as [W0 [s00 [[[-> ->]|(?&?&?&eA&_)] [red [[sorted red_bound] reads]]]]]; [|discriminate eA].
  pose proof (product := C.deep_type_has_type Σ _ _ _ _ productcert).
  pose proof (head_typed := C.normal_derivation_typing Σ _ headcert).
  pose proof (whole := C.normal_derivation_typing Σ _ cert).
@@ -3213,9 +3213,9 @@ Proof.
    specialize (head_strictL nonemptyL). specialize (head_strictR nonemptyR). lia. }
  pose proof (heads := earlier_neutrals Γ Δ h k _ selected smaller).
  destruct (template_model_reader wfΣ hNorm hInj model _ bareL T source_h)
-   as [traceL [[sortL trace_boundL] readL]].
+   as [WL [sWL [exL [traceL [[sortL trace_boundL] readL]]]]].
  destruct (template_model_reader wfΣ hNorm hInj model _ bareR U source_k)
-   as [traceR [[sortR trace_boundR] readR]].
+   as [WR [sWR [exR [traceR [[sortR trace_boundR] readR]]]]].
  assert (ready : forall Ξ W (query : template_head_task (Σ := Σ) Ξ W),
    template_head_task_size query < comparison_forest_size evidence.1 ->
    forall w, typing Σ Ξ W (tSort w) -> reader_head model Ξ W query.(head_task_end)).
