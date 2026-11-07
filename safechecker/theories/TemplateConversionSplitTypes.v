@@ -448,7 +448,6 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
  (ci : case_info) (md : mutual_inductive_body) (id : one_inductive_body)
  (p p' : predicate term) (c c' : term) (source source' : list (branch term)) (T U : term)
  (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
- (sorts : compare_sort Σ Conv p.(psort) p'.(psort))
  (typedL : ∥ typing Σ Γ (tCase ci p c source) T ∥)
  (typedR : ∥ typing Σ Γ (tCase ci p' c' source') U ∥)
  (own : ∥ typing Σ Δ (tCase ci p' c' source') U ∥)
@@ -456,8 +455,12 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
  (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
    (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
    (List.rev (ind_telescope md id p.(puinst))) ∥)
- (returns : ∥ cumulSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
-   Conv p.(preturn) p'.(preturn) (tSort p.(psort)) ∥)
+ (returns : ∥ cumulSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) Conv
+   (tUp p.(psort) (Sort.sup p.(psort) p'.(psort)) p.(preturn))
+   (tUp p'.(psort) (Sort.sup p.(psort) p'.(psort)) p'.(preturn))
+   (tSort (Sort.sup p.(psort) p'.(psort))) ∥)
+ (raised_common : ∥ ∑ s, leq_sort (global_ext_constraints Σ) s p.(psort) ×
+   leq_sort (global_ext_constraints Σ) s p'.(psort) ∥)
  (rawmd : Ast.Env.mutual_inductive_body) (rawid : Ast.Env.one_inductive_body)
  (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd)
  (body : trans_one_ind_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
@@ -508,7 +511,7 @@ Proof.
      pose proof (branch_context_wf judgeL) as [localL].
      pose proof (branch_context_wf judgeR) as [localR]. apply sq.
      exact (EC.ctx_moves_trans (EC.ctx_moves_of_conv wfΣ localL localR branches) extended). }
-   pose proof (common := branch_body_moved_dep (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) instances sorts hd typedL typedR indices returns
+   pose proof (common := branch_body_moved_raised (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) instances hd typedL typedR indices returns raised_common
      judgeL judgeR (branch_body_typing judgeR).1).
    depelim left. depelim right.
    assert (smaller : csize left3 + csize right3 < comparison_forest_size evidence.1).
@@ -2920,8 +2923,9 @@ Theorem template_split_reducing_types_agreement (p : template_type_origin (Σ :=
  (represented : template_partial_represents (partial_comparison (simulation_types p)) evidence)
  (shortcut : template_partial_shortcut (trans p.(types_left).(problem_left))
    (trans p.(types_right).(problem_left)) = false)
- (needs_reduction : C.whnf Σ p.(types_left).(problem_context) p.(types_left).(problem_left) ->
-   C.whnf Σ p.(types_right).(problem_context) p.(types_right).(problem_left) -> False)
+ (stopped : C.whnf Σ p.(types_left).(problem_context) p.(types_left).(problem_left) ->
+   C.whnf Σ p.(types_right).(problem_context) p.(types_right).(problem_left) ->
+   template_split_type_agreement wfΣ hInj hHeads hNorm hComparison declarations p)
  (earlier_heads : forall Γ t (query : template_head_task (Σ := Σ) Γ t),
    template_partial_evidence_lt
      (template_task_forest (task_head Γ t query), template_task_syntax (task_head Γ t query)) evidence ->
@@ -2948,6 +2952,16 @@ Proof.
    p.(types_right_sort) queryR.(head_task_end) p.(types_right_kind) p.(types_right_shape) positiveR repR
    queryR.(head_task_red) queryR.(head_task_stop))
    as [typedR [resR [selectedR [convertedR [boundR strictR]]]]].
+ assert (moved_or : (p.(types_left).(problem_left) <> queryL.(head_task_end) \/
+   p.(types_right).(problem_left) <> queryR.(head_task_end)) \/
+   (p.(types_left).(problem_left) = queryL.(head_task_end) /\
+    p.(types_right).(problem_left) = queryR.(head_task_end))).
+ { destruct (eq_dec p.(types_left).(problem_left) queryL.(head_task_end)) as [sameL|differentL];
+     [|left; left; exact differentL].
+   destruct (eq_dec p.(types_right).(problem_left) queryR.(head_task_end)) as [sameR|differentR];
+     [right; split; assumption|left; right; exact differentR]. }
+ destruct moved_or as [moved|[sameL sameR]].
+ 2: { apply stopped; [rw sameL; exact queryL.(head_task_stop)|rw sameR; exact queryR.(head_task_stop)]. }
  pose (child := template_split_type_endpoints p queryL.(head_task_end) queryR.(head_task_end) typedL typedR).
  assert (selected : template_partial_represents (partial_comparison (simulation_types child)) ([resL;resR],0)).
  { split; [|reflexivity]. exists resL, resR. exact (conj eq_refl (conj selectedL selectedR)). }
@@ -2955,13 +2969,8 @@ Proof.
  { left. rw forest.
    change (comparison_certificate_size resL + (comparison_certificate_size resR + 0) <
      comparison_certificate_size left + (comparison_certificate_size right + 0)).
-   destruct (eq_dec p.(types_left).(problem_left) queryL.(head_task_end)) as [sameL|differentL].
-   - destruct (eq_dec p.(types_right).(problem_left) queryR.(head_task_end)) as [sameR|differentR].
-     + exfalso. apply needs_reduction.
-       * rw sameL. exact queryL.(head_task_stop).
-       * rw sameR. exact queryR.(head_task_stop).
-     + specialize (strictR differentR). lia.
-   - specialize (strictL differentL). lia. }
+   destruct moved as [movedL|movedR];
+     [specialize (strictL movedL)|specialize (strictR movedR)]; lia. }
  pose proof (computed := earlier_types child ([resL;resR],0) selected smaller).
  assert (head_lower : forall Γ t (query : template_head_task (Σ := Σ) Γ t),
    template_head_task_size query < comparison_certificate_size left \/
@@ -3596,7 +3605,7 @@ Qed.
     applications.  Every weak head neutral term has it, in any context. *)
 Fixpoint template_stuck_shape (t : term) : bool :=
  match t with
- | tRel _ | tConst _ _ | tCase _ _ _ _ | tFix _ _ => true
+ | tRel _ | tConst _ _ | tCase _ _ _ _ | tFix _ _ | tCoFix _ _ => true
  | tProj _ _ _ _ c => template_stuck_shape c
  | tApp _ _ _ _ _ f _ => template_stuck_shape f
  | _ => false
@@ -3678,7 +3687,7 @@ Qed.
     Chain related types: their head types are read off their stored data,
     which has equal erasures, and are compared by erasure in that context. *)
 Lemma template_stuck_head_types_chain {Γ t u T U} :
- match t with tRel _ | tConst _ _ | tCase _ _ _ _ | tFix _ _ => True | _ => False end ->
+ match t with tRel _ | tConst _ _ | tCase _ _ _ _ | tFix _ _ | tCoFix _ _ => True | _ => False end ->
  template_stuck_shape u = true -> PCUICErasureSimulation.ea t = PCUICErasureSimulation.ea u ->
  Σ ;;; Γ |- t : T -> Σ ;;; Γ |- u : U -> PCUICConversionChain.Chain Σ Γ T U.
 Proof.
@@ -3732,10 +3741,17 @@ Proof.
    depelim hH. depelim hH'.
    match goal with h : nth_error _ ?n = Some _ |- _ => apply (f_equal (fun l => option_map dtype (nth_error l n))) in em end.
    rw !nth_error_map e e0 in em. cbn in em. now injection em.
+ - injection erased as em ->.
+   destruct (PCUICAnnotatedTypingUnique.typing_head_chain left) as [Hl [hH _]].
+   destruct (PCUICAnnotatedTypingUnique.typing_head_chain right) as [Hr [hH' _]].
+   apply (heads Hl Hr hH hH').
+   depelim hH. depelim hH'.
+   match goal with h : nth_error _ ?n = Some _ |- _ => apply (f_equal (fun l => option_map dtype (nth_error l n))) in em end.
+   rw !nth_error_map e e0 in em. cbn in em. now injection em.
 Qed.
 
 Lemma template_stuck_equal_conversion {Γ t u} :
- match t with tRel _ | tConst _ _ | tCase _ _ _ _ | tFix _ _ => True | _ => False end ->
+ match t with tRel _ | tConst _ _ | tCase _ _ _ _ | tFix _ _ | tCoFix _ _ => True | _ => False end ->
  template_stuck_shape u = true -> trans t = trans u ->
  TemplateConversionSimulations.TemplateConversionSpine.template_heterogeneous_conversion Σ Γ t u.
 Proof.
@@ -3748,7 +3764,7 @@ Proof.
 Qed.
 
 Lemma template_stuck_head_shortcut {Γ t u} :
- match t with tRel _ | tConst _ _ | tCase _ _ _ _ | tFix _ _ => True | _ => False end ->
+ match t with tRel _ | tConst _ _ | tCase _ _ _ _ | tFix _ _ | tCoFix _ _ => True | _ => False end ->
  template_stuck_shape t = true -> template_stuck_shape u = true ->
  template_partial_shortcut (trans t) (trans u) = true ->
  TemplateConversionSimulations.TemplateConversionSpine.template_heterogeneous_conversion Σ Γ t u.
