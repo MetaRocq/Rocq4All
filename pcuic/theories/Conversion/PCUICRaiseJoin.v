@@ -178,5 +178,73 @@ Proof.
   - exact eq.
   - exfalso. exact (raise_heads_ordered hY wY nY hX wX nX hA rY rX gt).
 Qed.
+Lemma sort_join_wf {a b j} : wf_sort Σ a -> wf_sort Σ b -> sort_join a b = Some j -> wf_sort Σ j.
+Proof.
+  destruct a, b; cbn; intros wa wb e; try discriminate; injection e as <-; auto.
+  exact (wf_sort_sup (u := sType t) (u' := sType t0) wa wb).
+Qed.
+
+(** Two sorts raised into one type join below it. *)
+Lemma raise_join_sorts {Γ a b A} : wf_local Σ Γ -> wf_sort Σ a -> wf_sort Σ b ->
+  Raise Σ Γ (tSort a) A -> Raise Σ Γ (tSort b) A ->
+  ∑ j, (sort_join a b = Some j) × wf_sort Σ j ×
+    Raise Σ Γ (tSort a) (tSort j) × Raise Σ Γ (tSort b) (tSort j) × Raise Σ Γ (tSort j) A.
+Proof.
+  intros wΓ wa wb ra rb.
+  destruct (raise_sorts_bound wfΣ hNorm hInj wΓ wa wb ra rb) as [c [ch [wc [la lb]]]].
+  destruct (sort_join_lub _ b a c la lb) as [j [e [laj [lbj ljc]]]].
+  pose proof (sort_join_wf wa wb e) as wj.
+  exists j. split; [exact e|split; [exact wj|split; [|split]]].
+  - exact (raise_sort Σ Γ _ _ a j (chain_nil _ _ _) (chain_nil _ _ _) wj laj).
+  - exact (raise_sort Σ Γ _ _ b j (chain_nil _ _ _) (chain_nil _ _ _) wj lbj).
+  - exact (raise_sort Σ Γ _ _ j c (chain_nil _ _ _) ch wc ljc).
+Qed.
+
+(** Two products raised into one product: their domains are related, and
+    both codomains raise, under the left binder, into the target's
+    codomain. *)
+Lemma raise_join_prods {Γ na sD sX D X nb sE sY E Y nA sa sb DA BA s1 s2 s0} :
+  typing Σ Γ (tProd na sD sX D X) (tSort s1) ->
+  typing Σ Γ (tProd nb sE sY E Y) (tSort s2) ->
+  typing Σ Γ (tProd nA sa sb DA BA) (tSort s0) ->
+  Raise Σ Γ (tProd na sD sX D X) (tProd nA sa sb DA BA) ->
+  Raise Σ Γ (tProd nb sE sY E Y) (tProd nA sa sb DA BA) ->
+  Chain Σ Γ D E × (na.(binder_relevance) = nb.(binder_relevance)) × Chain Σ Γ DA D ×
+  Raise Σ (Γ ,, vass na sD D) X BA × Raise Σ (Γ ,, vass na sD D) Y BA.
+Proof.
+  intros hX hY hA rX rY.
+  pose proof (typing_wf_local (inversion_tProd hX).2) as wD.
+  pose proof (typing_wf_local (inversion_tProd hY).2) as wE.
+  destruct (raise_prod_codomain wfΣ hNorm hInj hX hA wD rX) as [cD rX'].
+  destruct (raise_prod_codomain wfΣ hNorm hInj hY hA wE rY) as [cE rY'].
+  pose proof (chain_trans (chain_sym cD) cE) as cDE.
+  split; [exact cDE|split; [exact (prod_chain_relevance hX hY cDE)|split; [exact cD|split]]].
+  - exact rX'.
+  - exact (raise_move_vass wfΣ wD cDE rY').
+Qed.
+
+(** The product of a joined codomain is a join of the two products. *)
+Lemma raise_join_prod_build {Γ X Y A na sD sX D X' nb sE sY E Y' nA sa sb DA BA P' sP s1 s0} :
+  typing Σ Γ (tProd na sD sX D X') (tSort s1) ->
+  typing Σ Γ (tProd nA sa sb DA BA) (tSort s0) ->
+  Chain Σ Γ X (tProd na sD sX D X') -> Chain Σ Γ Y (tProd nb sE sY E Y') ->
+  Chain Σ Γ (tProd nA sa sb DA BA) A ->
+  Chain Σ Γ D E -> Chain Σ Γ DA D ->
+  typing Σ (Γ ,, vass na sD D) P' (tSort sP) ->
+  Raise Σ (Γ ,, vass na sD D) X' P' -> Raise Σ (Γ ,, vass na sD D) Y' P' ->
+  Raise Σ (Γ ,, vass na sD D) P' BA ->
+  typing Σ Γ (tProd na sD sP D P') (tSort (Sort.sort_of_product sD sP)) ×
+  Raise Σ Γ X (tProd na sD sP D P') × Raise Σ Γ Y (tProd na sD sP D P') ×
+  Raise Σ Γ (tProd na sD sP D P') A.
+Proof.
+  intros hX hA cX cY cA cDE cAD hP rX rY rP.
+  pose proof (typing_wf_local (inversion_tProd hA).2) as wA.
+  split; [exact (type_Prod Σ Γ na D P' sD sP (inversion_tProd hX).1 hP)|split; [|split]].
+  - exact (raise_prod Σ Γ X _ na sD sX D X' na sD sP D P' cX (chain_nil _ _ _) (chain_nil _ _ _) rX).
+  - exact (raise_prod Σ Γ Y _ nb sE sY E Y' na sD sP D P' cY cDE (chain_nil _ _ _) rY).
+  - exact (raise_prod Σ Γ _ A na sD sP D P' nA sa sb DA BA (chain_nil _ _ _) cAD cA
+      (raise_move_vass wfΣ wA cAD rP)).
+Qed.
+
 End Heads.
 End AbstractPositivity.
