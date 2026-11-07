@@ -104,4 +104,87 @@ Lemma interpolate_chain {Γ X P T sX sP} :
 Proof.
   intros hX hP r r' c. exact (raise_antisym hX hP r (raise_chain_right Σ r' (chain_sym c))).
 Qed.
+
+Lemma subst_sorted {Γ Γ' Δ s t u} : subslet Σ Γ s Γ' ->
+  typing Σ (Γ ,,, Γ' ,,, Δ) t (tSort u) ->
+  typing Σ (Γ ,,, subst_context s 0 Δ) (subst s #|Δ| t) (tSort u).
+Proof.
+  intros hs h.
+  exact (substitution_prop hs (substitution_wf_local hs (typing_wf_local h)) h).
+Qed.
+
+(** A type between two instances of a raise is an instance of a type between
+    its two sides. *)
+Lemma raise_interpolate {Γ Γ' Δ s B' B P sB' sB sP} :
+  subslet Σ Γ s Γ' ->
+  typing Σ (Γ ,,, Γ' ,,, Δ) B' (tSort sB') -> typing Σ (Γ ,,, Γ' ,,, Δ) B (tSort sB) ->
+  typing Σ (Γ ,,, subst_context s 0 Δ) P (tSort sP) ->
+  Raise Σ (Γ ,,, Γ' ,,, Δ) B' B ->
+  Raise Σ (Γ ,,, subst_context s 0 Δ) (subst s #|Δ| B') P ->
+  Raise Σ (Γ ,,, subst_context s 0 Δ) P (subst s #|Δ| B) ->
+  ∑ Pb sPb, typing Σ (Γ ,,, Γ' ,,, Δ) Pb (tSort sPb) ×
+    Raise Σ (Γ ,,, Γ' ,,, Δ) B' Pb × Raise Σ (Γ ,,, Γ' ,,, Δ) Pb B ×
+    Chain Σ (Γ ,,, subst_context s 0 Δ) (subst s #|Δ| Pb) P.
+Proof.
+  intros hs hB' hB hP r. remember (Γ ,,, Γ' ,,, Δ) as G eqn:eG.
+  revert Δ eG sB' sB P sP hB' hB hP.
+  induction r as [G X A c|G X A a b c c' w l|G X A na sD sX D X' na' sD' sA D' A' c cd c' r IH];
+    intros Δ eG sB'0 sB0 P0 sP0 hB' hB hP r1 r2; subst G.
+  - exists X, sB'0. split; [exact hB'|split; [exact (raise_chain _ _ _ _ (chain_nil _ _ _))|
+      split; [exact (raise_chain _ _ _ _ c)|]]].
+    exact (interpolate_chain (subst_sorted hs hB') hP r1 r2 (chain_substitution wfΣ hs c)).
+  - pose proof (typing_wf_local hP) as wΓσ.
+    destruct (chain_target_sorted_any wfΣ c _ hB') as [sa ha].
+    pose proof (conv_boundary_Sort_wf ha) as wa.
+    pose proof (chain_substitution wfΣ hs c) as cσ. cbn in cσ.
+    destruct (raise_from_sort wfΣ hNorm hInj wΓσ wa (raise_chain_left Σ (chain_sym cσ) r1))
+      as [p [cp [wp lap]]].
+    pose proof (chain_substitution wfΣ hs c') as c'σ. cbn in c'σ.
+    destruct (raise_to_sort wfΣ hNorm hInj wΓσ w (raise_chain_right Σ r2 (chain_sym c'σ)))
+      as [q [cq lqb]].
+    pose proof (chain_sorts wfΣ hNorm hInj wΓσ wp (chain_trans cp cq)) as e.
+    exists (tSort p), (Sort.super p).
+    split; [exact (type_Sort Σ _ p (typing_wf_local hB') wp)|split; [|split]].
+    + exact (raise_sort _ _ _ _ a p c (chain_nil _ _ _) wp lap).
+    + refine (raise_sort _ _ _ _ p b (chain_nil _ _ _) c' w _).
+      etransitivity; [|exact lqb]. now apply eq_leq_sort.
+    + cbn. exact cp.
+  - destruct (chain_target_sorted_any wfΣ c _ hB') as [s1 h1].
+    destruct (chain_target_sorted_any wfΣ (chain_sym c') _ hB) as [s2 h2].
+    pose proof (subst_sorted hs h1) as hσ1. pose proof (subst_sorted hs h2) as hσ2.
+    cbn [subst] in hσ1, hσ2.
+    pose proof (chain_substitution wfΣ hs c) as cσ. cbn [subst] in cσ.
+    pose proof (chain_substitution wfΣ hs c') as c'σ. cbn [subst] in c'σ.
+    destruct (type_whnf_chain hP) as [H [cPH [whH hH]]].
+    pose proof (raise_chain_right Σ (raise_chain_left Σ (chain_sym cσ) r1) cPH) as r1'.
+    destruct (raise_prod_source wfΣ hNorm hInj hσ1 hH whH r1') as (nP & sP1 & sP2 & DP & P1 & ->).
+    pose proof (raise_chain_right Σ (raise_chain_left Σ (chain_sym cPH) r2) (chain_sym c'σ)) as r2'.
+    pose proof (typing_wf_local (snd (inversion_tProd hσ1))) as wDσ.
+    pose proof (typing_wf_local (snd (inversion_tProd hH))) as wPσ.
+    pose proof (typing_wf_local (snd (inversion_tProd hσ2))) as wD'σ.
+    destruct (raise_prod_codomain wfΣ hNorm hInj hσ1 hH wDσ r1') as [cPD rX1].
+    destruct (raise_prod_codomain wfΣ hNorm hInj hH hσ2 wPσ r2') as [cDP rP1].
+    pose proof (raise_move_vass wfΣ wD'σ (chain_trans cDP cPD) rX1) as rX1'.
+    pose proof (raise_move_vass wfΣ wD'σ cDP rP1) as rP1'.
+    pose proof (normal_ctx_transport_vass_chain (na' := nP) (s' := sP1) wfΣ wD'σ cDP) as trP.
+    pose proof (fst (snd trP) [] _ _ (snd (inversion_tProd hH))) as hP1.
+    destruct (inversion_tProd h2) as [ltD' hA'].
+    pose proof (normal_ctx_transport_vass_chain (na' := na) (s' := sD) wfΣ (typing_wf_local hA') cd) as trX.
+    pose proof (fst (snd trX) [] _ _ (snd (inversion_tProd h1))) as hX'.
+    specialize (IH (Δ ,, vass na' sD' D') eq_refl).
+    change (Δ ,, vass na' sD' D') with (vass na' sD' D' :: Δ) in IH.
+    rewrite subst_context_snoc in IH. cbn [length subst_decl map_decl decl_type vass] in IH.
+    rewrite Nat.add_0_r in IH.
+    destruct (IH _ _ P1 _ hX' hA' hP1 rX1' rP1') as [Pb1 [sPb1 [hPb1 [rXPb1 [rPb1A cPb1]]]]].
+    pose proof (type_Prod Σ _ na' D' Pb1 sD' sPb1 ltD' hPb1) as hPb.
+    exists (tProd na' sD' sPb1 D' Pb1), (Sort.sort_of_product sD' sPb1).
+    split; [exact hPb|split; [|split]].
+    + exact (raise_prod _ _ _ _ na sD sX D X' na' sD' sPb1 D' Pb1 c cd (chain_nil _ _ _) rXPb1).
+    + exact (raise_prod _ _ _ _ na' sD' sPb1 D' Pb1 na' sD' sA D' A'
+        (chain_nil _ _ _) (chain_nil _ _ _) c' rPb1A).
+    + pose proof (subst_sorted hs hPb) as hσPb. cbn [subst] in hσPb |- *.
+      eapply chain_trans; [|exact (chain_sym cPH)].
+      exact (product_chain_lifted wfΣ hNorm hInj hComparison hσPb hH
+        (prod_chain_relevance wfΣ hNorm hInj hσPb hH cDP) cDP hP1 cPb1).
+Qed.
 End Interpolation.
