@@ -14,6 +14,9 @@ From MetaRocq.PCUIC Require PCUICAst PCUICTyping PCUICCumulativitySpec PCUICCase
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalComplete.
 From MetaRocq.Template Require Ast TemplateBasicAst.
+From MetaRocq.PCUIC Require PCUICConversionChain PCUICErasureSimulation PCUICWfUniverses.
+From MetaRocq.PCUIC.Conversion Require PCUICErasureNormalDeterminism PCUICNormalSound.
+From MetaRocq.SafeChecker Require PCUICCertifiedNormalComputation TemplateConversionVerdicts TemplateConversionSimulations.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
 From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionPartial TemplateConversionOrigins TemplateConversionPrincipalReaders TemplateConversionPartialProofs TemplateConversionAgreements TemplateConversionFoundations PCUICCertifiedComparisonOrder PCUICSafeConversionView PCUICSafeConversionComplete PCUICConversionCongruence TemplateConversionTwoContexts TemplateConversionSplitNeutrals PartialFixpointGraph.
 From Partial Require Partial PFix.
@@ -3527,9 +3530,49 @@ Local Open Scope type_scope.
 Section Agreement.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ)
  (declarations : Ast.Env.global_declarations).
 Context `{backend : template_split_backend declarations (template_universes Σ)}.
 Local Abbreviation universes := (template_universes Σ).
+
+(** Two types with equal erasures are Chain related: both are deeply
+    normalized and the erasure determinism of their type forms gives a
+    strict agreement, which the computational comparison turns into a Chain. *)
+Lemma erased_type_chain {Γ X Y sX sY} :
+ PCUICErasureSimulation.ea X = PCUICErasureSimulation.ea Y ->
+ Σ ;;; Γ |- X : tSort sX -> Σ ;;; Γ |- Y : tSort sY -> PCUICConversionChain.Chain Σ Γ X Y.
+Proof.
+ intros erased tX tY.
+ pose proof (hSX := type_Sort Σ Γ sX (typing_wf_local tX) (PCUICWfUniverses.typing_wf_sort wfΣ tX)).
+ pose proof (hSY := type_Sort Σ Γ sY (typing_wf_local tY) (PCUICWfUniverses.typing_wf_sort wfΣ tY)).
+ destruct (@TypingCertificates.deep_type_normalization_in cf gc Σ hNorm Γ X (tSort sX) (Sort.super sX) tX hSX) as [mX [nX dX]].
+ destruct (@TypingCertificates.deep_type_normalization_in cf gc Σ hNorm Γ Y (tSort sY) (Sort.super sY) tY hSY) as [mY [nY dY]].
+ pose proof (cX := PCUICCertifiedNormalComputation.certified_deep_derivation_computation wfΣ hNorm hInj hHeads hComparison
+   (TypingCertificates.nj_type Γ X nX sX) (PCUICNormalComplete.deep_normal_sort_type wfΣ dX)).
+ pose proof (cY := PCUICCertifiedNormalComputation.certified_deep_derivation_computation wfΣ hNorm hInj hHeads hComparison
+   (TypingCertificates.nj_type Γ Y nY sY) (PCUICNormalComplete.deep_normal_sort_type wfΣ dY)).
+ cbn in cX, cY.
+ pose proof (mv := (PCUICNormalSound.normal_ctx_move_refl (typing_wf_local tX), eq_refl)
+   : PCUICErasureNormalDeterminism.erasure_move (Σ := Σ) Γ Γ).
+ pose proof (el := PCUICErasureNormalDeterminism.erasure_normal_determinism wfΣ hNorm hInj hComparison _ cX
+   Γ Y nY sY sX sY mv erased tX tY (inl cY)).
+ exact (PCUICErasureNormalDeterminism.computational_type_el_chain wfΣ hNorm hInj hComparison mv.1 tX tY cX cY el).
+Qed.
+
+(** An erased join between two types gives a Chain between them. *)
+Lemma erased_join_type_chain {Γ X Y sX sY} :
+ TemplateConversionSimulations.TemplateConversionJoin.template_erased_join Σ Γ Γ X Y ->
+ Σ ;;; Γ |- X : tSort sX -> Σ ;;; Γ |- Y : tSort sY -> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥.
+Proof.
+ intros join tX tY.
+ destruct (join _ _ tX tY) as [[X' [Y' [cX [cY e]]]]].
+ pose proof (tX' := (PCUICAnnotatedCumulTyping.cumul_typing wfΣ _ Conv _ _ _ cX).2).
+ pose proof (tY' := (PCUICAnnotatedCumulTyping.cumul_typing wfΣ _ Conv _ _ _ cY).2).
+ pose proof (mid := erased_type_chain e tX' tY').
+ pose proof (back := PCUICConversionChain.chain_sym
+   (PCUICConversionChain.chain_cons (sY; cY) (PCUICConversionChain.chain_nil _ _ _))).
+ sq. exact (PCUICConversionChain.chain_cons (sX; cX) (PCUICConversionChain.chain_trans mid back)).
+Qed.
 
 Lemma template_split_shortcut_value_agreement (p : origin_view_problem (Σ := Σ))
  (accepted : template_partial_shortcut (trans p.(origin_request).(problem_left))
@@ -3541,7 +3584,10 @@ Proof.
  - split; [intro yes|reflexivity].
    destruct p.(origin_request).(problem_left_typed) as [left].
    destruct p.(origin_request).(problem_right_typed) as [right].
-   exact (template_partial_shortcut_sound wfΣ hInj hNorm _ _ _ accepted _ _ left right).
+   exact (TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erased_join_conversion
+     wfΣ hInj hHeads hNorm hComparison
+     (template_partial_shortcut_sound wfΣ hInj hNorm _ _ _ _ accepted) left right
+     (PCUICConversionChain.chain_nil _ _ _)).
 Qed.
 
 Lemma template_split_shortcut_neutral_agreement Γ Δ t u
@@ -3555,23 +3601,21 @@ Proof.
        (trans t) (trans u)) (Some true)).
    unfold TemplateSplit.neutral_step. rw accepted.
    constructor.
- - split; [intro yes|discriminate]. exact (template_partial_shortcut_sound wfΣ hInj hNorm _ _ _ accepted).
+ - split; [intro yes|discriminate]. exact (template_partial_shortcut_sound wfΣ hInj hNorm _ _ _ _ accepted).
 Qed.
 
-Lemma template_split_shortcut_type_agreement
- (hComparison : DeclarativeComparisonInjectivity Σ) (p : template_type_origin (Σ := Σ))
+Lemma template_split_shortcut_type_agreement (p : template_type_origin (Σ := Σ))
  (accepted : template_partial_shortcut (trans p.(types_left).(problem_left))
    (trans p.(types_right).(problem_left)) = true) :
  template_split_type_agreement wfΣ hInj hHeads hNorm hComparison declarations p.
 Proof.
- assert (converted : template_type_origin_conversion p).
- { destruct (template_type_origin_left p) as [left].
+ exists true. split.
+ - apply template_backend_compare_shortcut. exact accepted.
+ - split; [intros _|intros _; reflexivity].
+   destruct (template_type_origin_left p) as [left].
    destruct (template_type_origin_right_common wfΣ p) as [right].
-   exact (template_partial_shortcut_sound wfΣ hInj hNorm _ _ _ accepted _ _ left right). }
- unfold template_split_type_agreement.
- destruct (template_type_origin_decide wfΣ hInj hHeads hNorm hComparison p) as [yes|error no];
-   [|contradiction].
- apply template_backend_compare_shortcut. exact accepted.
+   exact (erased_join_type_chain
+     (template_partial_shortcut_sound wfΣ hInj hNorm _ _ _ _ accepted) left right).
 Qed.
 End Agreement.
 End TemplateConversionTwoContextsShortcuts.
