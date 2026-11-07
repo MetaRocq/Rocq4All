@@ -307,3 +307,45 @@ Proof.
     exact (c3 a hE').
 Qed.
 End RaiseInversion.
+
+Section RaiseTargets.
+Import TypingCertificates.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+(** A weak head normal type raised into a product is a product. *)
+Lemma raise_prod_target {Γ H na sa sb A B s} :
+  typing Σ Γ H (tSort s) -> whnf Σ Γ H ->
+  Raise Σ Γ H (tProd na sa sb A B) ->
+  ∑ na' sa' sb' A' B', H = tProd na' sa' sb' A' B'.
+Proof.
+  intros h hw r. remember (tProd na sa sb A B) as Q eqn:eQ.
+  destruct r as [P Q c|P Q a b c c' w l|P Q nb sE sY E Y nb' sE' sB E' B' c cd c' r]; subst Q.
+  - pose proof (chain_lagree wfΣ hNorm hInj h hw ltac:(apply dn_whnf_prod) c) as la.
+    depelim la; [now repeat eexists|cbn in *; discriminate].
+  - exfalso. exact (chain_prod_sort_absurd wfΣ hNorm hInj (typing_wf_local h) w (chain_sym c')).
+  - pose proof (chain_lagree wfΣ hNorm hInj h hw ltac:(apply dn_whnf_prod) c) as la.
+    depelim la; [now repeat eexists|cbn in *; discriminate].
+Qed.
+
+(** A raise into an inductive type is a chain. *)
+Lemma raise_ind_chain {Γ X i u l s} :
+  typing Σ Γ (tInd i u l) (tSort s) ->
+  Raise Σ Γ X (tInd i u l) -> Chain Σ Γ X (tInd i u l).
+Proof.
+  intros h r. remember (tInd i u l) as Q eqn:eQ.
+  destruct r as [P Q c|P Q a b c c' w l'|P Q nb sE sY E Y nb' sE' sB E' B' c cd c' r]; subst Q.
+  - exact c.
+  - exfalso.
+    pose proof (chain_lagree wfΣ hNorm hInj (type_Sort Σ Γ b (typing_wf_local h) w)
+      ltac:(apply dn_whnf_sort) ltac:(apply dn_whnf_ind) c') as la.
+    depelim la. cbn [lift_core] in *.
+    destruct (whnf_conv_sort wfΣ hInj ltac:(apply dn_whnf_ind) c0) as [sx [ex _]].
+    discriminate ex.
+  - exfalso.
+    destruct (chain_target_sorted_any wfΣ (chain_sym c') s h) as [s1 h1].
+    exact (chain_prod_ind_absurd wfΣ hNorm hInj h1 c').
+Qed.
+End RaiseTargets.
