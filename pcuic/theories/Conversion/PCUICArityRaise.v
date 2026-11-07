@@ -15,13 +15,14 @@
     every arity between the inferred type and the given type.  This file
     starts that development with the relation and the case of an empty
     telescope, where the elaboration is a lift. *)
+From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
   PCUICConversionChain PCUICAnnotatedTypingUnique PCUICWfUniverses PCUICLiftSubst
   PCUICAnnotatedTypingBoundary PCUICAlphaAdmissible PCUICAnnotatedCumulTyping PCUICSigmaCalculus PCUICSubstitution PCUICSubslet.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp.
-From MetaRocq.PCUIC.Conversion Require Import PCUICChainCollapse PCUICErasureSimulation
+From MetaRocq.PCUIC.Conversion Require Import PCUICChainCollapse PCUICErasureSimulation PCUICDeepNormal PCUICNormalForms PCUICNormalInjectivity PCUICNormalComplete PCUICNormalCertificate
   PCUICNormalSound.
 
 Set Default Goal Selector "!".
@@ -216,3 +217,93 @@ Proof.
     (subslet_ass_tip ha) r).
 Qed.
 End Elaboration.
+
+(** Inversions of [Raise] at a sort and at a product, through the
+    constructor agreement of chains between weak head normal forms
+    ([chain_lagree], Property 1). *)
+Section RaiseInversion.
+Import TypingCertificates.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+Lemma chain_sorts {Γ a b} : wf_local Σ Γ -> wf_sort Σ a ->
+  Chain Σ Γ (tSort a) (tSort b) -> compare_sort Σ Conv a b.
+Proof.
+  intros wΓ wa ch.
+  pose proof (chain_lagree wfΣ hNorm hInj (type_Sort Σ Γ a wΓ wa)
+    ltac:(apply dn_whnf_sort) ltac:(apply dn_whnf_sort) ch) as la.
+  depelim la. cbn [lift_core] in *.
+  destruct (whnf_conv_sort wfΣ hInj ltac:(apply dn_whnf_sort) c) as [sx [ex cmp]].
+  injection ex as ->. exact cmp.
+Qed.
+
+Lemma chain_prod_sort_absurd {Γ na sD sA D A s} : wf_local Σ Γ -> wf_sort Σ s ->
+  Chain Σ Γ (tProd na sD sA D A) (tSort s) -> False.
+Proof.
+  intros wΓ ws ch.
+  pose proof (chain_lagree wfΣ hNorm hInj (type_Sort Σ Γ s wΓ ws)
+    ltac:(apply dn_whnf_sort) ltac:(apply dn_whnf_prod) (chain_sym ch)) as la.
+  depelim la. cbn in *. discriminate.
+Qed.
+
+(** A raise into a sort starts from a lower sort. *)
+Lemma raise_to_sort {Γ X s} : wf_local Σ Γ -> wf_sort Σ s ->
+  Raise Σ Γ X (tSort s) ->
+  ∑ a, Chain Σ Γ X (tSort a) × leq_sort (global_ext_constraints Σ) a s.
+Proof.
+  intros wΓ ws r. remember (tSort s) as S eqn:eS.
+  destruct r as [X A c|X A a b c c' w l|X A na sD sX D X' na' sD' sA D' A' c cd c' r];
+    subst A.
+  - exists s. split; [exact c|reflexivity].
+  - exists a. split; [exact c|].
+    pose proof (chain_sorts wΓ w c') as e.
+    etransitivity; [exact l|]. now apply eq_leq_sort.
+  - exfalso. exact (chain_prod_sort_absurd wΓ ws c').
+Qed.
+
+(** A raise into a sort extends to any larger sort. *)
+Lemma raise_up {Γ X s s' T} : wf_local Σ Γ -> wf_sort Σ s -> wf_sort Σ s' ->
+  leq_sort (global_ext_constraints Σ) s s' -> Chain Σ Γ (tSort s') T ->
+  Raise Σ Γ X (tSort s) -> Raise Σ Γ X T.
+Proof.
+  intros wΓ ws ws' l ch r.
+  destruct (raise_to_sort wΓ ws r) as [a [c la]].
+  exact (raise_sort _ _ _ _ a s' c ch ws' ltac:(etransitivity; [exact la|exact l])).
+Qed.
+
+(** A raise between products: the domains are related by a chain, and the
+    codomains by a raise at every argument. *)
+Lemma raise_prod_inv {Γ na sD sX D X na' sD' sA D' A s s'} :
+  typing Σ Γ (tProd na sD sX D X) (tSort s) ->
+  typing Σ Γ (tProd na' sD' sA D' A) (tSort s') ->
+  Raise Σ Γ (tProd na sD sX D X) (tProd na' sD' sA D' A) ->
+  Chain Σ Γ D' D ×
+  (forall a, typing Σ Γ a D' -> Raise Σ Γ (X {0 := a}) (A {0 := a})).
+Proof.
+  intros h h' r.
+  remember (tProd na sD sX D X) as P0 eqn:eP. remember (tProd na' sD' sA D' A) as Q0 eqn:eQ.
+  destruct r as [P Q c|P Q a b c c' w l|P Q nb sE sY E Y nb' sE' sB E' B c cd c' r];
+    subst P Q.
+  - pose proof (chain_lagree wfΣ hNorm hInj h
+      ltac:(apply dn_whnf_prod) ltac:(apply dn_whnf_prod) c) as la.
+    depelim la; [|cbn in *; discriminate]. split; [exact (chain_sym c0)|].
+    intros a ha. apply raise_chain. apply c1. exact (chain_retype wfΣ (chain_sym c0) ha).
+  - exfalso. exact (chain_prod_sort_absurd (typing_wf_local h) w (chain_sym c')).
+  - pose proof (chain_lagree wfΣ hNorm hInj h
+      ltac:(apply dn_whnf_prod) ltac:(apply dn_whnf_prod) c) as la1.
+    depelim la1; [|cbn in *; discriminate].
+    destruct (chain_target_sorted_any wfΣ (chain_sym c') s' h') as [s1 h1].
+    pose proof (chain_lagree wfΣ hNorm hInj h1
+      ltac:(apply dn_whnf_prod) ltac:(apply dn_whnf_prod) c') as la2.
+    depelim la2; [|cbn in *; discriminate].
+    split; [exact (chain_trans (chain_sym c2) (chain_trans cd (chain_sym c0)))|].
+    intros a ha.
+    pose proof (chain_retype wfΣ (chain_sym c2) ha) as hE'.
+    pose proof (chain_retype wfΣ cd hE') as hE.
+    eapply raise_chain_left; [exact (c1 a (chain_retype wfΣ (chain_sym c0) hE))|].
+    eapply raise_chain_right; [exact (raise_substitution0 wfΣ hE' r)|].
+    exact (c3 a hE').
+Qed.
+End RaiseInversion.
