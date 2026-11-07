@@ -2774,3 +2774,29 @@ of a and b; when the sorts have no join, the inferred sorts lie in different
 families and the join of the inferred types answers false. direct_check uses
 it until the Cumul check of note 46 replaces it (step 5); completeness of the
 kernel stays blocked on that check, as note 45c (2) says.
+
+## 50. Split test fixtures: predicate contexts, and the PCUIC attempt halves
+
+Decision taken while fixing TemplateConversionSplitTests.v. The view case
+fixtures in PCUICSafeConversionViewTests.v were ill-typed under the current
+rules: their predicates and branches had empty pcontext and bcontext, while
+typing requires them to agree up to names with ind_predicate_context and the
+constructor's branch context, and view_case_scrutinee applied a Box whose
+parameter was a sort of the wrong level. The fixtures now carry the right
+contexts (and view_case_function_context binds the parameter), so the split
+checker answers every one of the 115 examples by its graph.
+
+The fixtures that case on the one field record view_record_ind are still
+vacuous in principle, since typing forbids matches on records; they only
+exercise the comparison and are kept as such.
+
+Thirty two examples (29 on family_attempt_answer, 3 on
+family_complete_answer, all from the paired guard section on) also asserted
+the legacy PCUIC attempt's answer by reflexivity. That answer does not reduce:
+reflexivity fails, and lazy and vm_compute both exceed 200 and 540 seconds on
+the first of them. No PCUIC attempt source changed since these examples were
+last edited, so the failure is older than this branch's work; it was hidden
+behind the earlier fixture failure. I dropped those PCUIC halves and kept the
+split halves, which are the checker under test. To revisit with the
+UntypedSafeChecker leftovers of step 7 if the PCUIC attempt is to stay
+executable.
