@@ -1680,9 +1680,9 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
     Definition nesting_head := (inductive * Instance.t)%type.
 
     (** A binder of the local context is recursive when its type mentions a
-        name that is not declared in [Σ]: the block being checked and the
+        name that is not declared in [Σ] (the block being checked and the
         fresh markers standing for opened containers are exactly the names
-        undeclared in a well-scoped context.  [nested_capture_free Σ Γ t]
+        undeclared in a well-scoped context), or an earlier recursive binder.  [nested_capture_free Σ Γ t]
         then asks [t] to mention no recursive binder, the [rc_notin]
         conditions of "Nested Inductive Types: Justified and Usable Nested
         Inductive Types in Lean and Rocq" (section 3.1): a nested occurrence
@@ -1698,7 +1698,24 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
       | recursive :: flags =>
         (if recursive then noccur_plain k 1 t else true) && nested_capture_free_flags flags (S k) t
       end.
-    Definition nested_rec_flags Σ (Γ : context) : list bool := map (nested_recursive_decl Σ) Γ.
+    (** Recursive flags are closed under dependency: a binder is also
+        recursive when its type (or body) mentions an earlier recursive
+        binder.  Keeping such a binder [y : B x] as an index of the mutual
+        encoding would need the recursive [x] as well.  The formal [rc_notin]
+        rule of the paper (over [check_lax] flags) lacks this closure. *)
+    Definition nested_rec_flag Σ (flags : list bool) (d : context_decl) : bool :=
+      nested_recursive_decl Σ d || negb (nested_capture_free_flags flags 0 d.(decl_type)) ||
+      match d.(decl_body) with
+      | Some b => negb (all_ind_occ (nested_declared Σ) b) || negb (nested_capture_free_flags flags 0 b)
+      | None => false
+      end.
+    (** [Γ] lists the innermost binder first: the type of its head lives in
+        the tail, whose flags are therefore computed first. *)
+    Fixpoint nested_rec_flags Σ (Γ : context) : list bool :=
+      match Γ with
+      | [] => []
+      | d :: Γ => let flags := nested_rec_flags Σ Γ in nested_rec_flag Σ flags d :: flags
+      end.
     Definition nested_capture_free Σ (Γ : context) (t : term) : bool :=
       nested_capture_free_flags (nested_rec_flags Σ Γ) 0 t.
 

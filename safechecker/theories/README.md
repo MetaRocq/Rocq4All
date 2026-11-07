@@ -307,7 +307,12 @@ Nested openings are additionally gated by the paper's `rc_notin` condition:
 requests carry the recursiveness flags of the enclosing binders (`rec`), an
 opening `tInd ind u args` is refused when it mentions a recursive binder
 (`nested_template_capture_free`), and `TemplateNestedPositivityChecker.v` (section `TemplateNestedPositivityCaptureBridge`)
-relates the executable flags to the specification's `nested_rec_flags`.
+relates the executable flags to the specification's `nested_rec_flags`. A binder is
+recursive when its type mentions an undeclared name or an earlier recursive
+binder (dependency closure, `nested_template_binder_flag`,
+`nested_template_rec_flags_ext`; the paper's formal rule and the PLDI artifact
+lack this closure). Regression: `nested_capture_dependent` /
+`nested_capture_control` in `TemplateNestedKernelTests.v`.
 
 `TemplateNestedPositivityChecker.v` (section `TemplateNestedPositivity`) implements the container criterion on named,
 checked Template types. Its argument, constructor and block entry points return

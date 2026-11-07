@@ -4,7 +4,7 @@
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICNestedPositivity PCUICPositivityReduction.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICNestedPositivity PCUICPositivityReduction PCUICPositivitySpecification.
 From MetaRocq.Template Require Import TemplateMonad.Common.
 From MetaRocq.SafeChecker Require Import PCUICNativeTypingData PCUICNestedPositivityTransport.
 
@@ -58,25 +58,42 @@ Ltac marker_inequality :=
 (** Computation handles closed names; symbolic fresh markers use their explicit
     inequalities. No marker is assumed globally absent without a proof. *)
 (** The [rc_notin] premise. The recursive binders of the context are those
-    whose type mentions an undeclared name (the block or a fresh marker).
-    Fresh markers are symbolic, so a binder type is first probed with an
-    opaque predicate [probe]: evaluating [all_ind_occ probe ty] only reads
-    back the inductive names of [ty], never the environment. A type that
-    mentions a non-literal name is declared recursive outright (sound by
-    [nested_capture_free_flags_impl]); the others are closed and evaluate
-    cheaply against the real environment. *)
+    whose type (or body) mentions an undeclared name (the block or a fresh
+    marker) or a free variable pointing to an earlier recursive binder.
+    Fresh markers are symbolic, so a binder is first probed with an opaque
+    predicate [probe]: evaluating [all_ind_occ probe ty] only reads back the
+    inductive names of [ty], never the environment. A binder that mentions
+    a non-literal name is declared recursive outright; the others are closed
+    and their flag is evaluated cheaply against the real environment and the
+    literal flags already computed for the outer binders. Over-approximating
+    is sound by [capture_flags_cons] and [nested_capture_free_flags_impl]. *)
+Lemma capture_flags_cons (env : global_env) flags Γ d (b : bool) :
+ Forall2 (fun b b' : bool => b' -> b) flags (nested_rec_flags env Γ) ->
+ (nested_rec_flag env flags d -> b) ->
+ Forall2 (fun b b' : bool => b' -> b) (b :: flags) (nested_rec_flags env (d :: Γ)).
+Proof.
+ intros weaker here. constructor; [|exact weaker]. intro flag. apply here.
+ unfold nested_rec_flag in *. destruct (nested_recursive_decl env d); [reflexivity|]. cbn in *.
+ pose proof (fun t => nested_capture_free_flags_antitone flags (nested_rec_flags env Γ) 0 t weaker) as mono.
+ destruct (nested_capture_free_flags flags 0 (decl_type d)) eqn:ty; cbn in *.
+ 2: reflexivity.
+ rewrite (mono _ ty) in flag. cbn in flag.
+ destruct (decl_body d) as [body|]; [|exact flag].
+ destruct (all_ind_occ (nested_declared env) body); [|reflexivity]. cbn in *.
+ destruct (nested_capture_free_flags flags 0 body) eqn:bd; [|reflexivity].
+ rewrite (mono _ bd) in flag. exact flag.
+Qed.
 Ltac capture_flags env ctx probe :=
  lazymatch ctx with
  | ?d :: ?rest =>
    let rest' := capture_flags env rest probe in
-   let shape := eval vm_compute in (all_ind_occ probe (decl_type d)) in
-   let here := lazymatch shape with
-     | true => constr:(false)
-     | _ => match shape with
-            | context [probe ?n] => lazymatch n with (_, _) => fail | _ => constr:(true) end
-            | _ => let b := eval vm_compute in (nested_recursive_decl env d) in
-                   lazymatch b with false => constr:(false) | _ => constr:(true) end
-            end
+   let shape := eval vm_compute in
+     (all_ind_occ probe (decl_type d) &&
+      match decl_body d with Some b => all_ind_occ probe b | None => true end) in
+   let here := match shape with
+     | context [probe ?n] => lazymatch n with (_, _) => fail | _ => constr:(true) end
+     | _ => let b := eval vm_compute in (nested_rec_flag env rest' d) in
+            lazymatch b with false => constr:(false) | _ => constr:(true) end
      end in
    constr:(here :: rest')
  | nil => constr:(@nil bool)
@@ -88,11 +105,16 @@ Ltac capture_flags env ctx probe :=
  end.
 Ltac capture_flags_relate :=
  lazymatch goal with
- | |- Forall2 ?P (?b :: ?bs) ?l =>
-   let l' := eval hnf in l in change (Forall2 P (b :: bs) l');
-   constructor; [first [intros _; reflexivity | let h := fresh in intro h; vm_compute in h; exact h]|capture_flags_relate]
- | |- Forall2 ?P nil ?l =>
-   let l' := eval hnf in l in change (Forall2 P nil l'); constructor
+ | |- Forall2 ?P (?b :: ?bs) (nested_rec_flags ?env ?ctx) =>
+   let ctx' := eval hnf in ctx in
+   lazymatch ctx' with
+   | ?d :: ?rest =>
+     change (Forall2 P (b :: bs) (nested_rec_flags env (d :: rest)));
+     apply capture_flags_cons;
+     [capture_flags_relate|first [intros _; reflexivity | let h := fresh in intro h; vm_compute in h; exact h]]
+   end
+ | |- Forall2 ?P nil (nested_rec_flags ?env ?ctx) =>
+   let ctx' := eval hnf in ctx in change (Forall2 P nil (nested_rec_flags env ctx')); constructor
  end.
 Ltac capture_compute :=
  lazymatch goal with |- is_true (nested_capture_free ?env ?ctx ?t) =>
@@ -102,7 +124,7 @@ Ltac capture_compute :=
    clear probe;
    unfold nested_capture_free;
    apply (nested_capture_free_flags_impl flags (nested_rec_flags env ctx) 0 t);
-   [unfold nested_rec_flags; capture_flags_relate | vm_compute; reflexivity]
+   [capture_flags_relate | vm_compute; reflexivity]
  end.
 Ltac absent_compute ::=
  first [solve [vm_compute; reflexivity] |

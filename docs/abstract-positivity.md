@@ -213,6 +213,27 @@ condition (the native witnesses prove it with `capture_compute`, which probes
 binder types with an opaque predicate so that no symbolic marker is ever
 evaluated against the environment).
 
+**Dependency closure (2026-11-07).** Recursiveness is now closed under
+dependency: a binder is recursive when its type (or let body) mentions an
+undeclared name *or* mentions, on its skeleton (`noccur_plain`), an earlier
+recursive binder (`nested_rec_flag`, `nested_rec_flags` is now a fixpoint over
+the context). Flags computed from each binder type alone accepted
+`c : forall (x : R T) (f : fam x -> Type) (y : fam x), box (f y -> T) -> T`
+(`R A := { fam : Type }` a primitive record): `x` is recursive, `f` and `y`
+mention no undeclared name (the projection hides `T`), and the instantiation
+`f y -> T` mentions only them, yet `f`/`y` cannot become indices of the mutual
+encoding without `x` (ill-scoped, inductive-inductive). The formal `rc_notin`
+rule of the PLDI paper and its artifact (`check_lax` flags per binder type)
+has the same gap; its prose intends the closure. The checker pushes
+`nested_template_binder_flag rec A` (recursive or not capture-free w.r.t.
+`rec`) and extends the open-context flags with `nested_template_rec_flags_ext`;
+the transports carry free-variable inclusion in `nested_occurrence_context`,
+which needs `positivity_reduction_noccur`
+(`PCUICNestedPositivityPlainOccurrence.v`, via `on_free_vars` of an erased
+view). Regressions: `nested_capture_dependent` (rejected) and
+`nested_capture_control` (accepted) in `TemplateNestedKernelTests.v`. The Rocq
+kernel accepts the rejected example.
+
 ## Nonuniform container parameters stay abstract (2026-11-06)
 
 When `npa_nested`/`cpa_nested` open a container `tInd ind u args`, the
@@ -233,7 +254,8 @@ but `F A` was checked at `F := id` only (Rocq rejects it; the round trip is
 contradictory, `TemplateNestedNonuniformCounterexample.v`). This follows the
 kernel (instantiate `ind_nparams_rec`, the remaining arguments are ind-free)
 and `arg_is_nested` of Lamiaux et al. Abstract nonuniform binders get the
-same recursiveness flags as constructor binders (from their types), so they
+same recursiveness flags as constructor binders (from their types and the
+flags of the binders they depend on), so they
 are ordinary local variables for the capture condition. The executable
 checker does the same (`nested_template_open_context`,
 `nested_template_open_flags`, `nested_template_open_arguments`): the opened

@@ -150,6 +150,7 @@ theories/PCUICNativeTypingPositivityTests.v
 theories/TemplateNestedPositivityChecker.v
 theories/TemplateNestedPositivityReflection.v
 theories/TemplateNestedPositivitySoundness.v
+theories/PCUICNestedPositivityPlainOccurrence.v
 theories/PCUICNestedPositivityTransport.v
 theories/PCUICNestedPositivityAbstraction.v
 theories/TemplateNestedKernelTests.v

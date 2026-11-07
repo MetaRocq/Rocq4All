@@ -349,6 +349,24 @@ Fixpoint nested_template_capture_free (rec : list bool) (k : nat) (t : Ast.term)
   | recursive :: rec =>
     (if recursive then template_noccur_plain k 1 t else true) && nested_template_capture_free rec (S k) t
   end.
+(** Recursive flags are closed under dependency: a new binder is recursive
+    when its type mentions an undeclared name or an earlier recursive binder
+    ([nested_rec_flag]). *)
+Definition nested_template_binder_flag_in (declared : KernameSet.t) (rec : list bool) (A : Ast.term) : bool :=
+  nested_template_recursive_in declared A || negb (nested_template_capture_free rec 0 A).
+Definition nested_template_binder_flag declarations rec (A : Ast.term) : bool :=
+  nested_template_binder_flag_in (nested_declared_set declarations) rec A.
+Definition nested_template_decl_flag_in (declared : KernameSet.t) (rec : list bool) (d : Ast.Env.context_decl) : bool :=
+  nested_template_binder_flag_in declared rec d.(TemplateBasicAst.decl_type) ||
+  match d.(TemplateBasicAst.decl_body) with
+  | Some b => nested_template_binder_flag_in declared rec b
+  | None => false
+  end.
+Fixpoint nested_template_rec_flags_ext (declared : KernameSet.t) (rec : list bool) (Δ : Ast.Env.context) : list bool :=
+  match Δ with
+  | [] => rec
+  | d :: Δ => let fs := nested_template_rec_flags_ext declared rec Δ in nested_template_decl_flag_in declared fs d :: fs
+  end.
 Definition nested_template_instance (md : Ast.Env.mutual_inductive_body) :=
   Instance.of_level_instance (Universes.abstract_instance md.(Ast.Env.ind_universes)).
 
@@ -430,7 +448,7 @@ Definition nested_template_constructor_body declarations declared kn heads bound
  orec nested_template_request nested_template_response (bool) :=
 match t with
    | Ast.tProd _ A B => nested_template_call (nt_argument heads bound rec depth A) (fun accepted =>
-     if accepted then nested_template_call (nt_constructor heads bound (nested_template_recursive_in declared A :: rec) (S depth) head u reduce B) o_ret else o_ret false)
+     if accepted then nested_template_call (nt_constructor heads bound (nested_template_binder_flag_in declared rec A :: rec) (S depth) head u reduce B) o_ret else o_ret false)
    | Ast.tLetIn _ b _ B => nested_template_call (nt_constructor heads bound rec depth head u reduce (Ast.subst0 [b] B)) o_ret
    | _ =>
      let '(h,args) := AstUtils.decompose_app t in
@@ -1220,8 +1238,8 @@ Definition nested_template_open_context u (md:Ast.Env.mutual_inductive_body) nre
   template_subst_context (List.rev (firstn nrec actual)) 0
     (TemplateBasicAst.map_context (subst_instance u)
       (firstn (md.(Ast.Env.ind_npars) - nrec) (nested_template_smash [] md.(Ast.Env.ind_params)))).
-Definition nested_template_open_flags declarations u md nrec actual : list bool :=
-  map (fun d => nested_template_recursive declarations d.(TemplateBasicAst.decl_type))
+Definition nested_template_open_flags declarations u md nrec actual rec : list bool :=
+  nested_template_rec_flags_ext (nested_declared_set declarations) rec
     (nested_template_open_context u md nrec actual).
 Definition nested_template_open_arguments (md:Ast.Env.mutual_inductive_body) nrec actual : list Ast.term :=
   map (Ast.lift0 (md.(Ast.Env.ind_npars) - nrec)) (firstn nrec actual) ++
@@ -1234,7 +1252,7 @@ Fixpoint nested_exhaustive_constructors_with declarations (search:nested_constru
    let formal:=firstn nrec(map Ast.tRel(List.rev(seq 0 md.(Ast.Env.ind_npars)))) in
    orec_bind(search ind marker md nrec formal source
      (fun abstracted=>nested_template_call(nt_constructor((marker,u)::heads) bound
-       (nested_template_open_flags declarations u md nrec actual ++ rec)
+       (nested_template_open_flags declarations u md nrec actual rec)
        (md.(Ast.Env.ind_npars) - nrec + depth) marker u true
        (Ast.subst0(List.rev (nested_template_open_arguments md nrec actual))(subst_instance u abstracted)))o_ret))
      (fun accepted=>if accepted then nested_exhaustive_constructors_with declarations search
@@ -1280,7 +1298,7 @@ Definition nested_exhaustive_argument_body_with declarations declared kn block_i
 if nested_template_absent kn depth t then o_ret true else
    match t with
    | Ast.tProd _ A B => if nested_template_absent kn depth A
-     then nested_template_call (nt_argument heads bound (nested_template_recursive_in declared A :: rec) (S depth) B) o_ret else o_ret false
+     then nested_template_call (nt_argument heads bound (nested_template_binder_flag_in declared rec A :: rec) (S depth) B) o_ret else o_ret false
    | Ast.tLetIn _ b _ B => nested_template_call (nt_argument heads bound rec depth (Ast.subst0 [b] B)) o_ret
    | _ =>
      let '(head,args) := AstUtils.decompose_app t in
@@ -1442,10 +1460,29 @@ Qed.
 
 (** Extending the context by an assumption extends the recursiveness flags by the
     template test of its translated type. *)
+Lemma nested_template_binder_flag_agree declarations Σ (agree : nested_declared_agree declarations Σ) flags na s A :
+  nested_template_binder_flag declarations flags (trans A) = nested_rec_flag Σ flags (vass na s A).
+Proof.
+  unfold nested_template_binder_flag, nested_template_binder_flag_in, nested_rec_flag. cbn.
+  rw orb_false_r nested_template_capture_free_spec.
+  change (nested_template_recursive declarations (trans A) || negb (nested_capture_free_flags flags 0 A) =
+    nested_recursive_decl Σ (vass na s A) || negb (nested_capture_free_flags flags 0 A)).
+  now rw (nested_template_recursive_agree declarations Σ agree na s A).
+Qed.
+
+Lemma nested_template_binder_flag_spec (Σ : global_env_ext) raw
+ (tr : trans_global_decls Σ.1.(declarations) = Some raw) flags na s A :
+  nested_template_binder_flag raw flags (trans A) = nested_rec_flag Σ flags (vass na s A).
+Proof. exact (nested_template_binder_flag_agree raw Σ (nested_declared_agree_translated Σ raw tr) flags na s A). Qed.
+
 Lemma nested_rec_flags_translated_extend (Σ : global_env_ext) raw
  (tr : trans_global_decls Σ.1.(declarations) = Some raw) Γ na s A :
- nested_template_recursive raw (trans A) :: nested_rec_flags Σ Γ = nested_rec_flags Σ (vass na s A :: Γ).
-Proof. cbn. f_equal. exact (nested_template_recursive_spec Σ raw na s A tr). Qed.
+ nested_template_binder_flag raw (nested_rec_flags Σ Γ) (trans A) :: nested_rec_flags Σ Γ = nested_rec_flags Σ (vass na s A :: Γ).
+Proof. cbn. f_equal. exact (nested_template_binder_flag_spec Σ raw tr _ na s A). Qed.
+
+Lemma nested_rec_flags_agree_extend declarations Σ (agree : nested_declared_agree declarations Σ) Γ na s A :
+ nested_template_binder_flag declarations (nested_rec_flags Σ Γ) (trans A) :: nested_rec_flags Σ Γ = nested_rec_flags Σ (vass na s A :: Γ).
+Proof. cbn. f_equal. exact (nested_template_binder_flag_agree declarations Σ agree _ na s A). Qed.
 
 (** Translation of the opened (nonuniform) parameter context. *)
 Lemma nested_template_smash_trans acc ctx :
@@ -1482,17 +1519,38 @@ Proof.
   rewrite all_ind_occ_trans. f_equal. apply all_ind_occ_ext. intro name. rewrite nested_declared_set_mem. exact (agree name).
 Qed.
 
+Lemma nested_template_decl_flag_agree declarations Σ (agree : nested_declared_agree declarations Σ) flags d :
+  nested_template_decl_flag_in (nested_declared_set declarations) flags (trans_decl d) = nested_rec_flag Σ flags d.
+Proof.
+  destruct d as [na b A sd]. unfold nested_template_decl_flag_in. cbn.
+  pose proof (nested_template_binder_flag_agree declarations Σ agree flags na sd A) as hA.
+  unfold nested_template_binder_flag in hA. rw hA.
+  unfold nested_rec_flag, nested_recursive_decl. cbn. rw orb_false_r.
+  destruct b as [b|]; cbn; [|reflexivity].
+  unfold nested_template_binder_flag_in, nested_template_recursive_in.
+  rw all_ind_occ_trans nested_template_capture_free_spec.
+  rw (all_ind_occ_ext _ (nested_declared Σ)); [intro name; rw nested_declared_set_mem; exact (agree name)|reflexivity].
+Qed.
+
+Lemma nested_template_rec_flags_ext_agree declarations Σ (agree : nested_declared_agree declarations Σ) Γ Δ :
+  nested_template_rec_flags_ext (nested_declared_set declarations) (nested_rec_flags Σ Γ) (trans_local Δ) =
+  nested_rec_flags Σ (Γ ,,, Δ).
+Proof.
+  induction Δ as [|d Δ ih]; cbn; [reflexivity|].
+  change (trans_local Δ) with (map trans_decl Δ) in ih. rw ih.
+  f_equal. exact (nested_template_decl_flag_agree declarations Σ agree _ d).
+Qed.
+
 Lemma nested_template_open_flags_agree declarations Σ (agree : nested_declared_agree declarations Σ)
-  (raw:Ast.Env.mutual_inductive_body) md u nrec args
+  (raw:Ast.Env.mutual_inductive_body) md u nrec args Γ
   (params:raw.(Ast.Env.ind_params) = trans_local md.(ind_params))
   (npars:raw.(Ast.Env.ind_npars) = md.(ind_npars)) :
-  nested_template_open_flags declarations u raw nrec (map trans args) =
-  nested_rec_flags Σ (nested_open_context u md nrec args).
+  nested_template_open_flags declarations u raw nrec (map trans args) (nested_rec_flags Σ Γ) =
+  nested_rec_flags Σ (Γ ,,, nested_open_context u md nrec args).
 Proof.
-  unfold nested_template_open_flags, nested_rec_flags.
+  unfold nested_template_open_flags.
   rewrite (nested_template_open_context_trans raw md u nrec args params npars).
-  unfold trans_local. rewrite map_map. apply map_ext. intro d.
-  exact (nested_template_recursive_decl_agree declarations Σ agree d).
+  exact (nested_template_rec_flags_ext_agree declarations Σ agree Γ _).
 Qed.
 
 Lemma nested_template_open_arguments_trans (raw:Ast.Env.mutual_inductive_body) md nrec args
@@ -1513,8 +1571,8 @@ Proof.
   now replace (Nat.min nrec n) with nrec by lia.
 Qed.
 
-Lemma nested_template_open_flags_firstn declarations u md nrec n (actual:list Ast.term) :
-  nrec <= n -> nested_template_open_flags declarations u md nrec (firstn n actual) = nested_template_open_flags declarations u md nrec actual.
+Lemma nested_template_open_flags_firstn declarations u md nrec n (actual:list Ast.term) rec :
+  nrec <= n -> nested_template_open_flags declarations u md nrec (firstn n actual) rec = nested_template_open_flags declarations u md nrec actual rec.
 Proof.
   intro bounded. unfold nested_template_open_flags, nested_template_open_context. rewrite firstn_firstn.
   now replace (Nat.min nrec n) with nrec by lia.

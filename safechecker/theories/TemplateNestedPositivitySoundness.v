@@ -41,7 +41,7 @@ Context (abstraction : inductive -> inductive -> Ast.Env.mutual_inductive_body -
 Inductive nested_raw_argument_using : list nested_template_head -> list bool -> nat -> Ast.term -> Type :=
 | nrp_closed heads rec depth t : nested_template_absent kn depth t -> nested_raw_argument_using heads rec depth t
 | nrp_product heads rec depth na A B : nested_template_absent kn depth A ->
- nested_raw_argument_using heads (nested_template_recursive declarations A :: rec) (S depth) B -> nested_raw_argument_using heads rec depth (Ast.tProd na A B)
+ nested_raw_argument_using heads (nested_template_binder_flag declarations rec A :: rec) (S depth) B -> nested_raw_argument_using heads rec depth (Ast.tProd na A B)
 | nrp_let heads rec depth na b A B : nested_raw_argument_using heads rec depth (Ast.subst0 [b] B) ->
  nested_raw_argument_using heads rec depth (Ast.tLetIn na b A B)
 | nrp_head heads rec depth t ind u args : AstUtils.decompose_app t = (Ast.tInd ind u,args) ->
@@ -63,7 +63,7 @@ Inductive nested_raw_argument_using : list nested_template_head -> list bool -> 
  All (fun source => ∑ abstracted,
    abstraction ind (mkInd marker 0) md nrec source abstracted *
    nested_raw_constructor_using ((mkInd marker 0,u)::heads)
-     (nested_template_open_flags declarations u md nrec (firstn md.(Ast.Env.ind_npars) args) ++ rec)
+     (nested_template_open_flags declarations u md nrec (firstn md.(Ast.Env.ind_npars) args) (rec))
      (md.(Ast.Env.ind_npars) - nrec + depth) (mkInd marker 0) u true
      (Ast.subst0 (List.rev (nested_template_open_arguments md nrec (firstn md.(Ast.Env.ind_npars) args)))
        (subst_instance u abstracted)))
@@ -74,7 +74,7 @@ with nested_raw_constructor_using : list nested_template_head -> list bool -> na
  AstUtils.decompose_app t = (Ast.tInd head u,args) ->
  forallb (nested_template_absent kn depth) args -> nested_raw_constructor_using heads rec depth head u reduce t
 | nrc_product heads rec depth head u reduce na A B : nested_raw_argument_using heads rec depth A ->
- nested_raw_constructor_using heads (nested_template_recursive declarations A :: rec) (S depth) head u reduce B ->
+ nested_raw_constructor_using heads (nested_template_binder_flag declarations rec A :: rec) (S depth) head u reduce B ->
  nested_raw_constructor_using heads rec depth head u reduce (Ast.tProd na A B)
 | nrc_let heads rec depth head u reduce na b A B :
  nested_raw_constructor_using heads rec depth head u reduce (Ast.subst0 [b] B) ->
@@ -264,7 +264,7 @@ Inductive nested_inspection_descent declarations kn :
 | nid_argument_product heads bound rec depth na A B :
  nested_template_absent kn depth (Ast.tProd na A B)=false ->
  nested_template_absent kn depth A=true ->
- nested_inspection_descent declarations kn (nt_argument heads bound (nested_template_recursive declarations A :: rec) (S depth) B)
+ nested_inspection_descent declarations kn (nt_argument heads bound (nested_template_binder_flag declarations rec A :: rec) (S depth) B)
    (nt_argument heads bound rec depth (Ast.tProd na A B))
 | nid_argument_let heads bound rec depth na b A B :
  nested_template_absent kn depth (Ast.tLetIn na b A B)=false ->
@@ -278,7 +278,7 @@ Inductive nested_inspection_descent declarations kn :
  nested_inspection_descent declarations kn (nt_argument heads bound rec depth A)
    (nt_constructor heads bound rec depth head u reduce (Ast.tProd na A B))
 | nid_constructor_body heads bound rec depth head u reduce na A B :
- nested_inspection_descent declarations kn (nt_constructor heads bound (nested_template_recursive declarations A :: rec) (S depth) head u reduce B)
+ nested_inspection_descent declarations kn (nt_constructor heads bound (nested_template_binder_flag declarations rec A :: rec) (S depth) head u reduce B)
    (nt_constructor heads bound rec depth head u reduce (Ast.tProd na A B))
 | nid_constructor_let heads bound rec depth head u reduce na b A B :
  nested_inspection_descent declarations kn
@@ -339,7 +339,7 @@ Definition nested_typed_raw_fields declarations constraints kn instance arities 
  All(fun source=>∑ abstracted,
    nested_typed_constructor_abstraction declarations constraints ind marker md nrec source abstracted *
    nested_typed_raw_constructor declarations constraints kn instance arities((marker,u)::heads)
-     (nested_template_open_flags declarations u md nrec actual ++ rec) (md.(Ast.Env.ind_npars) - nrec + depth) marker u true
+     (nested_template_open_flags declarations u md nrec actual rec) (md.(Ast.Env.ind_npars) - nrec + depth) marker u true
      (Ast.subst0(List.rev (nested_template_open_arguments md nrec actual))(subst_instance u abstracted)))sources.
 Section Soundness.
 Context(declarations:Ast.Env.global_declarations)(constraints:nested_positivity_environment)(kn:kername)(instance:Instance.t)(arities:list nat).
@@ -1571,8 +1571,8 @@ Proof.
  apply sq. exists abstracted. repeat split; assumption.
 Qed.
 Lemma nested_rec_flags_extend Γ na sa A B :
- trans A=B -> nested_template_recursive declarations B :: nested_rec_flags Σ Γ = nested_rec_flags Σ (Γ,,vass na sa A).
-Proof. intros <-. cbn. f_equal. now apply nested_template_recursive_spec. Qed.
+ trans A=B -> nested_template_binder_flag declarations (nested_rec_flags Σ Γ) B :: nested_rec_flags Σ Γ = nested_rec_flags Σ (Γ,,vass na sa A).
+Proof. intros <-. exact (nested_rec_flags_translated_extend Σ declarations translated Γ na sa A). Qed.
 
 Fixpoint nested_typed_raw_argument_reflect heads rec depth raw
  (checked:nested_typed_raw_argument declarations(nested_positivity_environment_of Σ.1)kn instance arities heads rec depth raw) {struct checked} :
@@ -1701,10 +1701,10 @@ Proof.
        now apply nested_open_arguments_closed. }
      assert(open_depth:#|Γ ,,, nested_open_context u container nrec actual|=(rawmd.(Ast.Env.ind_npars)-nrec+#|Γ|)%nat).
      { rw app_context_length (nested_open_context_length u container nrec actual parameters) npars. reflexivity. }
-     assert(open_flags:nested_template_open_flags declarations u rawmd nrec (firstn rawmd.(Ast.Env.ind_npars) args)++nested_rec_flags Σ Γ=
+     assert(open_flags:nested_template_open_flags declarations u rawmd nrec (firstn rawmd.(Ast.Env.ind_npars) args) (nested_rec_flags Σ Γ)=
        nested_rec_flags Σ (Γ ,,, nested_open_context u container nrec actual)).
-     { rw nested_rec_flags_app nested_template_open_flags_firstn; [rw npars; exact bounded|].
-       rw -arguments (nested_template_open_flags_agree declarations Σ (nested_declared_agree_translated Σ declarations translated) rawmd container u nrec actual params npars).
+     { rw nested_template_open_flags_firstn; [rw npars; exact bounded|].
+       rw -arguments (nested_template_open_flags_agree declarations Σ (nested_declared_agree_translated Σ declarations translated) rawmd container u nrec actual Γ params npars).
        reflexivity. }
      assert(open_erased:map trans (nested_open_arguments container nrec actual)=
        nested_template_open_arguments rawmd nrec (firstn rawmd.(Ast.Env.ind_npars) args)).
