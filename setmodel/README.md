@@ -75,6 +75,15 @@ fixed-point equation at completed Tree, and BoxRoseTree equals original Box at
 the small completed RoseTree. Constructor/case computation and nested induction
 are proved without assuming an original Rose model.
 
+`ModelNestedFiniteFamily.v` generalizes the pair to N copy families (joint
+least fixed point of the selected copies, nested equation for the main family,
+copies at the completed main family). `ModelNestedContainerRealization.v`
+proves, for every first-order container block (uniform `Type` parameters, no
+indices, non-dependent fields that are parameters or block bodies), that the
+original container evaluated at completed families equals the corresponding
+copy families (`completed_container_realization`), and that it is small.
+`ModelNestedContainerRealizationTests.v` re-derives Rose/Box as instances.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
