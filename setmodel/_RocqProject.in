@@ -293,6 +293,7 @@ theories/ModelNestedBlockRealization.v
 theories/ModelNestedBlockRealizationTests.v
 theories/NestedInductiveRenaming.v
 theories/NestedInductiveRenamingCases.v
+theories/NestedInductiveRenamingTyping.v
 theories/NestedSupportedTarget.v
 theories/NestedSupportedTargetTests.v
 theories/ModelNestedSupportedCorr.v
