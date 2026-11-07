@@ -1708,20 +1708,67 @@ construction. `nested_model_obligations` asks for exactly that.
     re-derive the Box realization from `nested_container` alone
     (`box_nested_container` by `reflexivity`, `box_blocks_corr` by
     computation).
-  Remaining for M5: (1) container fields that mention the container block
-  *non-uniformly*: Π-recursive `X -> C A` and nested-through `list (C A)`
-  inside the container. `block_fixed_point` still holds for them (they are
-  read by their fixed semantics, which mention the container itself), but
-  `blocks_corr` then asks for an equality that is circular when the target
-  turns them into copy families. This needs a Π-of-closed-domain case and an
-  inner-container case in `field_corr`, realized simultaneously by one
-  joint transport. (2) Universe-polymorphic containers: `block_shape`
-  requires `Monomorphic_ctx` and instance `[]`; `nested_container` does not
-  check this. (3) Smallness of non-informative (constructorless, no-elim)
-  bodies. (4) M3 must provide, for its compiled target: `block_shape` with
-  the copy selection (automatic for finite targets), `pars_fit` at the
-  target parameters, and `blocks_corr` against each nested container
-  occurrence. Prop/SProp containers stay out of the MVP.
+  *Third round* (2026-11-07), same files, generalized in place (the
+  second-round statements are kept as special cases; all take a universe
+  instance `u` now, the Box tests instantiate it at `[]`):
+  - Universe polymorphism (*extended*, not restricted): `block_shape`
+    no longer has a monomorphy field, and `nested_container_block_shape :
+    nested_container md md.(ind_npars) = true -> block_shape kn md sel` has no
+    `Monomorphic_ctx` hypothesis. The Block section takes `φ`, `u` and
+    `instance : consistent_instance_ext (Σ,φ) md.(ind_universes) u`. A
+    recursive occurrence is the block at its abstract instance
+    (`uniform_rec kn sel (abstract_instance univs) ...`), read at
+    `subst_instance_valuation u v` and identified with `g_ind _ u v` by
+    `abstract_ind_stable` (from `inst_agree_abstract` and `genv_ok`).
+    `block_original Σ kn b u v As := g_ind (mkInd kn b) u v As`.
+    `block_fixed_point`, `block_family_small`, `block_realization` (with
+    independent instances `uc`/`ut` for container and target) and
+    `completed_block_realization`/`completed_block_small` hold at every
+    consistent instance. No change to `SupportedNestedSpec` was needed.
+  - Π-recursive fields: `classify_field` returns `fk_rec b` (uniform
+    occurrence), `fk_pi na s1 s2 X b` (a field `X -> C_b A` with `X` not
+    mentioning the earlier fields, which `nondep_fields` guarantees, and a
+    non-propositional codomain sort), or `fk_fixed`. `block_field` reads
+    `fk_pi` as `a ∈ D ⇒ 𝕍 m ∧ ∀ d ∈ D, P (b, setAppArr D (𝕍 m) a d)` with
+    `D` the fixed semantics of `X` and `m` the product level. The
+    `block_recursion` step (leastness) feeds `em_rec`'s `rec_ih` the
+    one-binder telescope element `⟨d;∅⟩` (`pair_in_dsetp`, `app_graph`).
+    `field_corr` has an `fk_pi`/`fk_pi` case (copy relation, equal level,
+    equal domain semantics), transported by `pi_field_transport`.
+    Examples `classify_pi_example`/`classify_rec_example`/
+    `classify_fixed_example`.
+  - Non-informative bodies: `block_family_small_selected (wellformed) As b
+    body : sel b = true -> nth_error bodies b = Some body -> pars_fit ->
+    block_original ∈ 𝕍 (lvl w body.(ind_sort))` for *every* selected body
+    (a constructorless body is empty by `em_noctors`, hence small by
+    `empty_in_univ`; an informative one uses `modeled_completed_family_small`).
+    `completed_block_small` no longer needs `ind_informative`.
+  Remaining for M5:
+  (1) Nested-through fields inside the container, e.g. `list (C A)` in
+  `C`. Such a container is itself nested, so under `only_supported_nested`
+  it is `nested_supported` and its semantics is given by *its own*
+  realization (M6 of the earlier block). `block_fixed_point` still holds
+  for it (the field is `fk_fixed`, read by its fixed semantics, which
+  mention `g_ind C`). But a transport where the target turns `list (C A)`
+  into a copy family needs (a) an inner-container case in `field_corr`
+  relating `list (C A)` to an inner copy family, and (b) leastness through
+  `list`. (b) cannot come from `em_rec` alone: `rec_ih` only gives
+  hypotheses for fields whose head (after `decompose_prods`) is the block
+  `kn` itself, not for `tInd list [tInd C ..]`. The missing ingredient is
+  the inner container's realization, by declaration order:
+  `list (g_ind C As) ≡ copy family` from `completed_block_realization` for
+  `list`, plus the nested induction of C through it, which is M6's
+  `nested_block_ok` for the earlier block. Plan: once M6 gives a nested
+  earlier block `C` a realized model, reduce `C` to its compiled target
+  (no nested fields left, only `fk_rec`/`fk_pi`/`fk_fixed`), then compose
+  realizations (`block_realization` is transitive through targets).
+  (2) M3 must provide, for its compiled target: `block_shape` with the copy
+  selection (automatic for finite targets via
+  `finite_target_block_shape`), `pars_fit` at the target parameters, and
+  `blocks_corr` against each nested container occurrence. Field by field,
+  that means: recursive goes to recursive along `copies`, Π goes to Π with
+  equal domain, and any other field has equal fixed semantics.
+  Prop/SProp containers stay out of the MVP.
 - **M6** nested branch in `ind_of`/`ctor_of`/`branch_of` (`ModelGlobal.v`).
   `rm_ind/ctor/branch/rec` give `nested_block_ok`, the analogue of
   `block_ok_of` (`ModelBlocks.v:94`). Done when a nested block extends a
