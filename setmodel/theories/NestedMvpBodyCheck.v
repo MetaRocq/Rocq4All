@@ -341,7 +341,7 @@ Proof.
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_parameters D kn target md) hr).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.
     destruct (nth_error bc.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
-    exact (mvp_copy_ncc_typed Σ0 kn target md wfΣ0 hud fkn ftg onI hsrc hblk hpa hord hcopy k cmd b0 bc j c' hk hcm hb hc).
+    exact (mvp_copy_ncc_typed Σ0 kn target md wfΣ0 hud fkn ftg onI hsrc hblk hpa mvp_target_arities_wf hord hcopy k cmd b0 bc j c' hk hcm hb hc).
   - have e : map (fun ctor => nested_constructor_universes ctor.2) (map (mvp_copy_constructor D kn target md k.1.1 cmd k) bc.(ind_ctors)) =
       ind_cunivs ob.
     { rewrite (on_ind_body_cunivs _ _ _ _ _ ob hnd) map_map. apply map_ext. intros c. apply mvp_fields_universes_rev. }

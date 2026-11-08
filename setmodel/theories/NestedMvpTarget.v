@@ -871,20 +871,59 @@ Qed.
 Definition mvp_rec_orderb (C : kername) (cmd : mutual_inductive_body) : bool :=
   forallb (fun b => forallb (fun c => trailingb (mvp_rec_flags C c)) b.(ind_ctors)) cmd.(ind_bodies).
 
+(** Container side, G1: a fixed field after a recursive field is typed in
+    the container's parameter context alone (lift of its lowering, accepted
+    by [mvp_check] in the global environment at the empty instance).  This
+    replaces "recursive fields last" ([mvp_rec_orderb], which implies it:
+    [mvp_copy_orderb_of_rec_orderb]). *)
+Definition mvp_copy_late_fieldb (Σ : global_declarations) (cmd : mutual_inductive_body) q (d : context_decl) : bool :=
+  let T' := mvp_lower q d.(decl_type) in
+  (lift0 q T' == d.(decl_type)) &&
+  mvp_check (lookup_global Σ) mvp_mono_inst cmd.(ind_params) T' (tSort d.(decl_sort)).
+
+Fixpoint mvp_copy_late_fieldsb Σ C cmd (seen : bool) q (T : context) : bool :=
+  match T with
+  | [] => true
+  | d :: T =>
+    (negb (no_ind_occ C d.(decl_type)) || negb seen || mvp_copy_late_fieldb Σ cmd q d)
+    && mvp_copy_late_fieldsb Σ C cmd (seen || negb (no_ind_occ C d.(decl_type))) (S q) T
+  end.
+
+Definition mvp_copy_orderb Σ C (cmd : mutual_inductive_body) : bool :=
+  forallb (fun b => forallb (fun c => mvp_copy_late_fieldsb Σ C cmd false 0 (List.rev c.(cstr_args)))
+    b.(ind_ctors)) cmd.(ind_bodies).
+
 Definition mvp_containers_orderb Σ kn target md : bool :=
+  forallb (fun k => match mvp_container Σ k with Some cmd => mvp_copy_orderb Σ k.1.1 cmd | None => true end)
+    (mvp_keys Σ kn target md).
+
+(** The former container check. *)
+Definition mvp_containers_rec_orderb Σ kn target md : bool :=
   forallb (fun k => match mvp_container Σ k with Some cmd => mvp_rec_orderb k.1.1 cmd | None => true end)
     (mvp_keys Σ kn target md).
 
-
-Lemma mvp_occ_orderb_spec Σ kn md : mvp_occ_orderb Σ kn md = true ->
-  forall b c, In b md.(ind_bodies) -> In c b.(ind_ctors) ->
-  forall i d, nth_error (List.rev c.(cstr_args)) i = Some d -> mvp_first_occ Σ kn (List.rev c.(cstr_args)) <= i ->
-  nested_occ Σ kn d.(decl_type).
+Lemma mvp_copy_late_fieldsb_spec Σ C cmd T : forall seen q, mvp_copy_late_fieldsb Σ C cmd seen q T ->
+  forall Ξ1 d Ξ2, T = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) ->
+  seen || negb (forallb (fun e => no_ind_occ C e.(decl_type)) Ξ1) ->
+  mvp_copy_late_fieldb Σ cmd (q + #|Ξ1|) d.
 Proof.
-  rewrite /mvp_occ_orderb. move=> h b c hb hc i d hi hle.
-  move/forallb_forall: h => /(_ b hb) /forallb_forall /(_ c hc). rewrite /mvp_occ_flags forallb_map.
-  move/forallb_forall; apply. apply (nth_error_In _ (i - mvp_first_occ Σ kn (List.rev c.(cstr_args)))).
-  rewrite nth_error_skipn. now replace (_ + (i - _)) with i by lia.
+  induction T as [|d0 T IH]; intros seen q h Ξ1 d Ξ2 e hno hs; [destruct Ξ1; discriminate|].
+  cbn [mvp_copy_late_fieldsb] in h. move/andP: h => [h0 h1]. destruct Ξ1 as [|e0 Ξ1]; cbn in e.
+  - injection e as -> ->. rewrite Nat.add_0_r. cbn in hs. rewrite orb_false_r in hs.
+    move: h0. by rewrite hno hs.
+  - injection e as -> e. cbn [length]. rewrite -Nat.add_succ_comm. apply (IH _ _ h1 Ξ1 d Ξ2 e hno).
+    move: hs. cbn [forallb]. destruct seen, (no_ind_occ C e0.(decl_type)); cbn; auto.
+Qed.
+
+Lemma mvp_copy_orderb_spec Σ C cmd : mvp_copy_orderb Σ C cmd ->
+  forall b c, In b cmd.(ind_bodies) -> In c b.(ind_ctors) ->
+  forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) ->
+  forallb (fun e => no_ind_occ C e.(decl_type)) Ξ1 = false ->
+  mvp_copy_late_fieldb Σ cmd #|Ξ1| d.
+Proof.
+  move=> h b c hb hc Ξ1 d Ξ2 e hno hf.
+  move/forallb_forall: h => /(_ b hb) /forallb_forall /(_ c hc) h.
+  exact (mvp_copy_late_fieldsb_spec _ _ _ _ false 0 h Ξ1 d Ξ2 e hno ltac:(by rewrite hf)).
 Qed.
 
 Lemma mvp_rec_orderb_spec C cmd :
@@ -898,9 +937,48 @@ Proof.
   - intros h. apply/forallb_forall. intros b hb. apply/forallb_forall. intros c hc. apply/trailingb_spec. exact (h b c hb hc).
 Qed.
 
+Lemma mvp_copy_late_fieldsb_of_trailing Σ C cmd n m : forall (T : context) (seen : bool) q,
+  map (fun d => negb (no_ind_occ C d.(decl_type))) T = repeat false n ++ repeat true m ->
+  (seen -> n = 0) -> mvp_copy_late_fieldsb Σ C cmd seen q T.
+Proof.
+  induction n as [|n IHn].
+  - induction m as [|m IHm]; intros [|d T] seen q hT hs; try discriminate; [reflexivity|].
+    cbn in hT. injection hT as h1 h2. cbn [mvp_copy_late_fieldsb]. rewrite h1 orb_true_r /=.
+    apply (IHm T true (S q) h2). done.
+  - intros [|d T] seen q hT hs; [discriminate|]. cbn in hT. injection hT as h1 h2.
+    have hs' : seen = false by destruct seen; [have := hs eq_refl|].
+    subst seen. cbn [mvp_copy_late_fieldsb]. rewrite h1 /=. apply (IHn T false (S q) h2). done.
+Qed.
+
+Lemma mvp_copy_orderb_of_rec_orderb Σ C cmd : mvp_rec_orderb C cmd -> mvp_copy_orderb Σ C cmd.
+Proof.
+  move=> h. apply/forallb_forall => b hb. apply/forallb_forall => c hc.
+  destruct (proj1 (mvp_rec_orderb_spec C cmd) h b c hb hc) as (n & m & e).
+  exact (mvp_copy_late_fieldsb_of_trailing Σ C cmd n m _ false 0 e ltac:(done)).
+Qed.
+
+Lemma mvp_containers_orderb_of_rec Σ kn target md :
+  mvp_containers_rec_orderb Σ kn target md -> mvp_containers_orderb Σ kn target md.
+Proof.
+  move/forallb_forall=> h. apply/forallb_forall => k hk. move: (h k hk).
+  destruct (mvp_container Σ k); [apply mvp_copy_orderb_of_rec_orderb|done].
+Qed.
+
+
+Lemma mvp_occ_orderb_spec Σ kn md : mvp_occ_orderb Σ kn md = true ->
+  forall b c, In b md.(ind_bodies) -> In c b.(ind_ctors) ->
+  forall i d, nth_error (List.rev c.(cstr_args)) i = Some d -> mvp_first_occ Σ kn (List.rev c.(cstr_args)) <= i ->
+  nested_occ Σ kn d.(decl_type).
+Proof.
+  rewrite /mvp_occ_orderb. move=> h b c hb hc i d hi hle.
+  move/forallb_forall: h => /(_ b hb) /forallb_forall /(_ c hc). rewrite /mvp_occ_flags forallb_map.
+  move/forallb_forall; apply. apply (nth_error_In _ (i - mvp_first_occ Σ kn (List.rev c.(cstr_args)))).
+  rewrite nth_error_skipn. now replace (_ + (i - _)) with i by lia.
+Qed.
+
 Lemma mvp_containers_orderb_spec Σ kn target md :
   mvp_containers_orderb Σ kn target md = true <->
-  forall k cmd, In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd -> mvp_rec_orderb k.1.1 cmd = true.
+  forall k cmd, In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd -> mvp_copy_orderb Σ k.1.1 cmd = true.
 Proof.
   rewrite /mvp_containers_orderb. split.
   - move=> /forallb_forall h k cmd hk e. move: (h k hk). now rewrite e.
@@ -982,9 +1060,10 @@ Qed.
 
 (** The former ordering check implies the current one. *)
 Lemma mvp_order_okb_of_old Σ kn target md :
-  mvp_occ_orderb Σ kn md && mvp_containers_orderb Σ kn target md -> mvp_order_okb Σ kn target md.
+  mvp_occ_orderb Σ kn md && mvp_containers_rec_orderb Σ kn target md -> mvp_order_okb Σ kn target md.
 Proof.
-  move/andP=> [h1 h2]. rewrite /mvp_order_okb mvp_late_okb_of_occ_orderb //.
+  move/andP=> [h1 h2]. rewrite /mvp_order_okb mvp_late_okb_of_occ_orderb //=.
+  exact (mvp_containers_orderb_of_rec _ _ _ _ h2).
 Qed.
 
 (** The compiled block hard-codes [Finite], no variance,
