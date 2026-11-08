@@ -2894,6 +2894,30 @@ to be revisited.
              premise. The fix-soundness consumers must supply it (j is the
              index of a typed `tInd`, hence declared). This changes the core
              interface.
+         DECISION (coordinator, 2026-11-08): option (a). Implementation plan
+         (not started; tree clean at the commit recording this):
+         * ModelGenericBlockRealization.v: add a structural Fixpoint
+           `ind_occ_ok (p : inductive -> bool) t` (same shape as PCUIC
+           `no_ind_occ`, testing `p ind` at tInd/tConstruct/tCase ci_ind/
+           tProj proj_ind), `genv_rename_on p f g g'` (as genv_rename_off
+           with `p ind` instead of `negb (x == mind)`), and copy
+           `interp_rename_off_box` to `interp_rename_on_box` (the proof
+           only uses the hypothesis via `ltac:(assumption)`). Keep the old
+           lemmas as corollaries via `no_ind_occ x t -> ind_occ_ok (fun i =>
+           negb (x == mind i)) t` and an `ind_occ_ok_and` lemma.
+         * ModelNestedGenv.v: `nested_step g kn tg mt nb`, branch
+           `if mind == kn then (if ind <? nb then gt at (tg, ind) else ∅/[])`;
+           genv_nested passes `#|ind_bodies mdecl|`. Users: nested_step_ok,
+           genv_nested_ok, GR.nested_step_rename_off (becomes genv_rename_on
+           with p ind := negb (tg == mind) && ((mind == kn) ==> (ind <? nb))),
+           GR.nested_step_interp_renamed (extra premise: kn-occurrences in t
+           are < nb), ST (Let gs, field_transfer l.232/257,
+           gs_g0_agree l.444), ModelNestedNewInd (gs_ind_kn etc. need j < nb).
+         * New decidable check `mvp_bounded_okb kn md`: every `tInd kn j`
+           (all kn occurrences) in source ctor args has j < #|ind_bodies md|
+           (= ind_occ_ok on decl_type); spec lemma; add as an ST Container
+           hypothesis and to source_field_facts. Derivable from typing.
+         * ni_rec_new for j >= nb: g_ind (kn, j) = ∅, conclusion vacuous.
          Once fixed, the planned proof stands: u = [], target predicate
          P' j := if j <? nb then P j else TrueS, target rec_step from
          source rec_step (direct recursive fields: rec shape gives j < nb
