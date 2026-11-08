@@ -329,4 +329,5 @@ theories/ModelNestedNewInd.v
 theories/ModelNestedEnv.v
 theories/ModelNestedEnvTests.v
 theories/NestedConsistency.v
+theories/NestedEnvConsistency.v
 theories/SupportedNestedTests.v
