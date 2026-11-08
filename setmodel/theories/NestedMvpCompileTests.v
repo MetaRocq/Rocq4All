@@ -218,3 +218,55 @@ Example nmc_ln_keys :
   map (fun k => (k.1.1, map (no_ind_occ nm_source) k.2, map (no_ind_occ nmb_target) k.2))
     (mvp_keys nmc_ln_env nm_source nmb_target nmc_ln_block) = [(nmc_list_name, [true], [false])].
 Proof. reflexivity. Qed.
+
+(** ** G1: a late plain field and a [mk_pi] recursive container field *)
+
+(** [node : Box Tree -> nat -> Tree]: the field [nat] after the occurrence. *)
+Definition nmc_latenat_view :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("node", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tInd nrs_box [] [nrs_tree]))
+        (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant nmc_nat) (ncv_result [])))] |}.
+Definition nmc_latenat_block := nested_declaration_block nm_source Monomorphic_ctx [] [nmc_latenat_view] [].
+(** [nat] is itself an inductive application ([nested_occ]), so the old
+    trailing check accepted this one too, making [nat] a (parameterless) key. *)
+Example nmc_latenat_keys :
+  map (fun k => k.1.1) (mvp_keys nmc_mix_env nm_source nmb_target nmc_latenat_block) = [nm_target; nmc_nat_name].
+Proof. reflexivity. Qed.
+
+(** [WTree A := wnode : (nat -> WTree A) -> WTree A], an infinitely branching
+    container whose recursive field is a product ([mk_pi]). *)
+Definition nmc_wt_name : kername := (MPfile [], "nmc_wtree").
+Definition nmc_wt_view :=
+ {| nbv_name := "WTree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("wnode", ncv_argument nm_name Sort.type0 Sort.type0
+        (nfv_product nm_name Sort.type0 Sort.type0 nmc_nat (nfv_recursive 0 [tRel 1])) (ncv_result [tRel 1]))] |}.
+Definition nmc_wt_block := nested_declaration_block nmc_wt_name Monomorphic_ctx [nmd_parameter] [nmc_wt_view] [].
+Definition nmc_wt_env := [(nmc_wt_name, InductiveDecl nmc_wt_block); (nmc_nat_name, InductiveDecl nmc_nat_block)].
+(** [Tree := node : WTree Tree -> Tree]. *)
+Definition nmc_wtree_view :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("node", ncv_argument nm_name Sort.type0 Sort.type0
+      (nfv_constant (tInd (mkInd nmc_wt_name 0) [] [nrs_tree])) (ncv_result []))] |}.
+Definition nmc_wtree_block := nested_declaration_block nm_source Monomorphic_ctx [] [nmc_wtree_view] [].
+Example nmc_wtree_copy_ok : mvp_copy_okb nmc_wt_env nm_source nmb_target nmc_wtree_block = true.
+Proof. reflexivity. Qed.
+Example nmc_wtree_old_rejected : mvp_containers_direct_okb nmc_wt_env nm_source nmb_target nmc_wtree_block = false.
+Proof. reflexivity. Qed.
+
+(** [node : Box Tree -> (nat -> nat) -> Tree]: the late field is a function
+    type, not an occurrence; the old trailing check rejects it. *)
+Definition nmc_latefun_view :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("node", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tInd nrs_box [] [nrs_tree]))
+        (ncv_argument nm_name Sort.type0 Sort.type0
+          (nfv_constant (tProd nm_name Sort.type0 Sort.type0 nmc_nat nmc_nat)) (ncv_result [])))] |}.
+Definition nmc_latefun_block := nested_declaration_block nm_source Monomorphic_ctx [] [nmc_latefun_view] [].
+Example nmc_latefun_old_rejected : mvp_occ_orderb nmc_mix_env nm_source nmc_latefun_block = false.
+Proof. reflexivity. Qed.
+Example nmc_latefun_keys :
+  map (fun k => k.1.1) (mvp_keys nmc_mix_env nm_source nmb_target nmc_latefun_block) = [nm_target].
+Proof. reflexivity. Qed.

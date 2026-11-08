@@ -1052,8 +1052,12 @@ Qed.
     inference [mvp_check] in the arities environment of the source block.
     This replaces the former requirement that such fields be absent
     ([mvp_occ_orderb], which implies it: [mvp_late_okb_of_occ_orderb]). *)
+(** Only monomorphic references are accepted (a universe-polymorphic source
+    block cannot be referenced at its abstract instance by a late field):
+    comparing [universes_decl]s with [==] would make the soundness proof
+    depend on proof irrelevance (constraint sets). *)
 Definition mvp_src_oki (md : mutual_inductive_body) (ud : universes_decl) (u : Instance.t) : bool :=
-  mvp_mono_inst ud u || ((ud == md.(ind_universes)) && (u == mvp_instance md)).
+  mvp_mono_inst ud u.
 
 Definition mvp_late_fieldb Σ kn md q (d : context_decl) : bool :=
   let T' := mvp_lower q d.(decl_type) in
