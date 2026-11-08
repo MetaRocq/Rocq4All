@@ -79,6 +79,23 @@ and resolved source and to the actual `CImport` graph. Four Rocq regressions che
 nonzero family/constructor references, ordinary references, and references under
 a binder and application.
 
+`LeanMutualClosure.v` proves that recursor closure is total at a construction
+bound greater than the group length, that all group members close, and that
+any two adequate bounds give the same result. This bound is used to construct
+finite syntax; it is unrelated to source evaluation or kernel normalization.
+The source proof also tracks each uniquely selected exported recursor rule,
+its field count, translated right-hand side and branch argument order, and the
+major-premise metadata used by `nested_rec_body`.
+
+Mutual imports use an ordered closure: each member closes its later suffix,
+processing later helpers first. The former shared-auxiliary closure could
+produce incompatible expansions for an auxiliary cycle. A three-family Lean
+fixture, `MutualRecursorEquations.lean`, reproduces that defect: its exported
+`rfl` constructor equation was rejected at `foldB_next`. The ordered closure
+accepts both open constructor equations and normal checked-output replay. The
+normal singleton/nested importer retains its existing closure implementation.
+The equation fixture is a regression, not a universal computation-law proof.
+
 These results do not complete the source round-trip proof. The remaining state
 invariant must connect every emitted declaration and temporary signature to its
 source group, including parameter-conversion certificates. The finite

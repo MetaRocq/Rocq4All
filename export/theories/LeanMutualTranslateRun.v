@@ -682,3 +682,121 @@ Proof.
  - intro completed. exists f. split; [reflexivity|exact completed].
  - intros [_ returned]. specialize (returned I). discriminate.
 Qed.
+
+Section RecursorRules.
+Variable ds : list xdecl.
+Local Definition recursor_syms := symbol_table ds.
+Variable groups : list (list xind).
+Local Abbreviation gwp := (@owp (fun _ => True) (graph (mutual_step recursor_syms groups))).
+
+(** The actual exported rule is retained, rather than postulating a new branch
+    equation for the emitted fixpoint. The latter is a separate obligation. *)
+Definition mutual_rule_source env r prefix total cd b : Prop :=
+ exists rule rhs,
+   filter (fun q => String.eqb (show_name (xru_ctor q)) (Env.cstr_name cd)) (xrec_rules r) = [rule] /\
+   xru_nfields rule = List.length (Env.cstr_args cd) /\
+   mutual_source_term recursor_syms groups env (xru_rhs rule) = IOk rhs /\
+   pplain rhs /\
+   bcontext b = map decl_name (Env.cstr_args cd) /\
+   bbody b = app rhs (List.app
+     (map (lift0 (List.length (Env.cstr_args cd))) (vars prefix total))
+     (vars (List.length (Env.cstr_args cd)) (List.length (Env.cstr_args cd)))).
+
+Local Definition mutual_rule_action env r prefix total st cd : M (branch term * istate) :=
+ mlet q := (match filter (fun q => String.eqb (show_name (xru_ctor q)) (Env.cstr_name cd)) (xrec_rules r) with
+   | [q] => mret q | _ => mreject "missing/duplicate nested recursor rule" end) in
+ let nf := List.length (Env.cstr_args cd) in
+ if negb (Nat.eqb (xru_nfields q) nf) then mreject "nested recursor rule field count mismatch" else
+ mlet (rhs, st) := translate st env (xru_rhs q) in
+ mret ({| bcontext := map decl_name (Env.cstr_args cd);
+   bbody := app rhs (List.app (map (lift0 nf) (vars prefix total)) (vars nf nf)) |}, st).
+
+Lemma mutual_rule_action_source env r prefix total st cd :
+ gwp (mutual_rule_action env r prefix total st cd)
+   (okQ (fun p => mutual_rule_source env r prefix total cd (fst p))).
+Proof.
+ unfold mutual_rule_action. apply owp_mbind.
+ destruct (filter _ _) as [|rule rules] eqn:selected;
+   cbn [mret mreject owp okQ]; try exact I.
+ destruct rules; cbn [mret mreject owp okQ]; try exact I.
+ cbv beta iota zeta.
+ destruct (negb (Nat.eqb (xru_nfields rule) (List.length (Env.cstr_args cd)))) eqn:count; cbn [mreject owp okQ]; try exact I.
+ apply owp_mbind. cbn [translate owp]. split; [exact I|].
+ intros [[rhs st']|error|error] translated; cbn [okQ]; try exact I.
+ apply owp_mret. cbn [fst]. exists rule, rhs. repeat split; try reflexivity; try exact selected.
+ - apply negb_false_iff, Nat.eqb_eq in count. exact count.
+ - exact (mutual_translate_graph recursor_syms groups st env (xru_rhs rule) rhs st' translated).
+ - eapply mutual_source_pplain. exact (mutual_translate_graph recursor_syms groups st env (xru_rhs rule) rhs st' translated).
+Qed.
+
+Theorem mutual_rule_traversal_source env r prefix total st constructors :
+ gwp (smap (mutual_rule_action env r prefix total) st constructors)
+   (okQ (fun p => Forall2 (mutual_rule_source env r prefix total) constructors (fst p))).
+Proof. apply mutual_gwp_smap. intros. apply mutual_rule_action_source. Qed.
+
+Definition mutual_rec_body_source env i st r ty (out : def term) :=
+ exists binders result major exposed head args ii iu mb ib motive motive_args branches,
+   products ty = (binders,result) /\
+   List.length binders = xrec_nparams r + xrec_nmotives r + xrec_nminors r + xrec_nindices r + 1 /\
+   nth_i binders (List.length binders - 1) = IOk major /\
+   graph (mutual_step recursor_syms groups) (CWhnf (st_globals st) (decl_type major)) (IOk exposed) /\
+   deapp exposed = (head,args) /\ head = tInd ii iu /\
+   idecl (st_globals st) ii = IOk (mb,ib) /\
+   List.length (Env.ind_indices ib) = xrec_nindices r /\
+   List.length args = Env.ind_npars mb + List.length (Env.ind_indices ib) /\
+   List.length (xrec_rules r) = List.length (Env.ind_ctors ib) /\
+   deapp result = (motive,motive_args) /\
+   Forall2 (mutual_rule_source env r
+     (xrec_nparams r + xrec_nmotives r + xrec_nminors r) (List.length binders))
+     (Env.ind_ctors ib) branches /\
+   rec_body env (nonrecursive_inductive i) r (kn_rec (xrec_name r) 0) ii mb ib ty binders
+     (List.length binders) (xrec_nparams r + xrec_nmotives r + xrec_nminors r)
+     (List.length (Env.ind_indices ib))
+     {| puinst := iu; pparams := map (lift0 1) (firstn (Env.ind_npars mb) args);
+        pcontext := with_relevance (binder []) (Env.ind_relevance ib) :: map decl_name (Env.ind_indices ib);
+        preturn := app (lift0 (List.length (Env.ind_indices ib) + 1) motive)
+          (List.app (vars (List.length (Env.ind_indices ib)) (List.length (Env.ind_indices ib) + 1)) [rel 0]);
+        pinvert := Some (vars (List.length (Env.ind_indices ib)) (List.length (Env.ind_indices ib) + 1)) |}
+     branches = IOk (dbody out) /\
+   dname out = binder (xrec_name r) /\ dtype out = ty /\ rarg out = List.length binders - 1.
+
+Theorem mutual_nested_rec_body_source env i st r ty :
+ gwp (nested_rec_body i env st r ty)
+   (okQ (fun p => mutual_rec_body_source env i st r ty (fst p))).
+Proof.
+ unfold nested_rec_body.
+ destruct (products ty) as [binders result] eqn:telescope. cbv beta iota zeta.
+ destruct (negb (Nat.eqb (List.length binders)
+   (xrec_nparams r + xrec_nmotives r + xrec_nminors r + xrec_nindices r + 1))) eqn:total;
+   cbn [mreject owp okQ]; try exact I.
+ apply owp_mbind. destruct (nth_i binders (List.length binders - 1)) as [major|error|error] eqn:major_at;
+   cbn [mlift owp okQ]; try exact I.
+ cbv beta iota zeta. apply owp_mbind. cbn [whnf owp]. split; [exact I|].
+ intros [exposed|error|error] whnf_source; cbn [okQ]; try exact I. cbv beta iota zeta.
+ destruct (deapp exposed) as [head args] eqn:exposed_at.
+ apply owp_mbind. destruct head; cbn [mret mdecline owp okQ]; try exact I.
+ cbv beta iota zeta. apply owp_mbind.
+ match goal with |- context [idecl ?g ?ii] => destruct (idecl g ii) as [[mb ib]|error|error] eqn:member_at end;
+   cbn [mlift owp okQ]; try exact I.
+ cbv beta iota zeta.
+ match goal with |- context [if ?check then _ else _] => destruct check eqn:counts end;
+   cbn [mreject owp okQ]; try exact I.
+ destruct (deapp result) as [motive motive_args] eqn:motive_at.
+ apply owp_mbind. eapply owp_mono; [|apply mutual_rule_traversal_source].
+ intros [[branches st']|error|error] related; cbn [okQ] in related |- *; try exact I.
+ cbv beta iota zeta. apply owp_mbind.
+ match goal with |- context [rec_body ?a ?b ?c ?d ?e ?f ?g ?h ?j ?k ?l ?m ?n ?o] =>
+   destruct (rec_body a b c d e f g h j k l m n o) as [body|error|error] eqn:body_at end;
+   cbn [mlift owp okQ]; try exact I.
+ cbv beta iota zeta. apply owp_mret. cbn [fst].
+ unfold mutual_rec_body_source.
+ eexists binders, result, major, exposed, _, args, _, _, mb, ib, motive, motive_args, branches.
+ repeat split; try reflexivity; try eassumption.
+ - now apply negb_false_iff, Nat.eqb_eq in total.
+ - apply orb_false_iff in counts as [both _]. apply orb_false_iff in both as [indices _].
+   now apply negb_false_iff, Nat.eqb_eq in indices.
+ - apply orb_false_iff in counts as [both _]. apply orb_false_iff in both as [_ arity].
+   now apply negb_false_iff, Nat.eqb_eq in arity.
+ - apply orb_false_iff in counts as [_ rules]. now apply negb_false_iff, Nat.eqb_eq in rules.
+Qed.
+End RecursorRules.

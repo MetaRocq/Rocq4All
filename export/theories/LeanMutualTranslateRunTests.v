@@ -5,7 +5,7 @@ From Stdlib Require Import List NArith.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes.
 From MetaRocq.Template Require Import Ast.
-From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun.
+From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualClosure.
 Import ListNotations.
 Local Open Scope bs_scope.
 
@@ -44,3 +44,22 @@ Example mutual_source_binder_and_application :
  IOk (tLambda (binder []) (tSort Sort.sSProp)
    (app (tConstruct (mkInd (kn ms_first_name 0) 1) 0 []) [tRel 0])).
 Proof. reflexivity. Qed.
+
+(** Construction-only fixture: these skeletons are not typing claims. The
+    Lean fixture MutualRecursorEquations checks actual recursor equations. *)
+Definition mc_a : kername := (MPfile [], "closure_a").
+Definition mc_b : kername := (MPfile [], "closure_b").
+Definition mc_c : kername := (MPfile [], "closure_c").
+Definition mc_def (key : kername) : def term :=
+ {| dname := {| binder_name := nAnon; binder_relevance := Relevant |};
+    dtype := tSort Sort.sSProp; dbody := tConst key []; rarg := 0 |}.
+Definition mc_group := [(mc_a,mc_def mc_b); (mc_b,mc_def mc_c); (mc_c,mc_def mc_b)].
+Example ordered_closure_preserves_earlier_reference :
+ close_mutual_rec 4 mc_group (mc_c,mc_def mc_b) = IOk (tConst mc_b []).
+Proof. reflexivity. Qed.
+Example ordered_closure_exceeds_minimum_bound :
+ close_mutual_rec 40 mc_group (mc_c,mc_def mc_b) = IOk (tConst mc_b []).
+Proof. reflexivity. Qed.
+Example ordered_closure_group_total : exists closed,
+ imap (close_mutual_rec 4 mc_group) mc_group = IOk closed.
+Proof. destruct (close_mutual_group_total mc_group) as [closed [complete _]]. now exists closed. Qed.

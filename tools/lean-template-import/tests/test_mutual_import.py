@@ -54,6 +54,7 @@ def verify_counts(expected):
 
 run('parameterized and three-family mutual blocks', 'MutualInductives.ndjson', 0, verify_counts([2, 3]))
 run('CSLib generated mutual below families', 'MutualBelow.ndjson', 0, verify_counts([2]))
+run('open constructor equations with an auxiliary mutual cycle', 'MutualRecursorEquations.ndjson', 0, verify_counts([3]))
 run('ordinary singleton/nested input compatibility', 'ProofRecordEta.ndjson', 0)
 BASE = [json.loads(s) for s in (HERE / 'MutualInductives.ndjson').read_text().splitlines()]
 

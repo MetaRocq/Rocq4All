@@ -19,6 +19,7 @@ theories/LeanTests.v
 theories/LeanQuotient.v
 theories/LeanTranslate.v
 theories/LeanMutualTranslate.v
+theories/LeanMutualClosure.v
 theories/LeanNorm.v
 theories/LeanNormProps.v
 theories/LeanNormPropsTests.v

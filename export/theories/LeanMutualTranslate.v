@@ -176,6 +176,57 @@ Definition mutual_build_inductive st env uctx mask first members : M istate :=
  let keys := (keys ++ flat_map (fun i => map (fun c => kn (xk_name c) mask) (xi_ctors i)) members)%list in
  mret (set_done st (fold_left (fun s k => KernameSet.add k s) keys (st_done st))).
 
+(** Ordered Bekic elimination. Later members are expanded before earlier
+    members; a member's closure only eliminates the suffix after that member.
+    Earlier members remain references to the already emitted definitions. *)
+Fixpoint mutual_rec_tail (key : kername) (available : list (kername * def term)) :=
+ match available with
+ | [] => []
+ | child :: rest => if Kername.eqb key (fst child) then rest else mutual_rec_tail key rest
+ end.
+
+Fixpoint close_mutual_rec (steps : nat) (available : list (kername * def term))
+    (kd : kername * def term) : ires term :=
+ match steps with
+ | 0 => IReject "mutual recursor closure exhausted its group"
+ | S steps =>
+   let '(key,d) := kd in
+   let rest := mutual_rec_tail key available in
+   ilet body := fold_left (fun acc child =>
+     ilet body := acc in
+     if nested_occurs (fst child) body then
+       ilet helper := close_mutual_rec steps rest child in
+       IOk (nested_replace (fst child) helper 0 body)
+     else IOk body) (List.rev rest) (IOk (dbody d)) in
+   if nested_occurs key body then IOk (tFix [{| dname := dname d; dtype := dtype d;
+     dbody := nested_replace key (rel 0) 0 (lift0 1 body); rarg := rarg d |}] 0)
+   else IOk body
+ end.
+
+Definition build_mutual_recursors (st : istate) (env : uenv) (uctx : universes_decl)
+    (mask : N) (i : xind) : M istate :=
+  let main := kn_rec (nested_rec_name (xi_name i) 0) mask in
+  let is_main := fun r => Kername.eqb (kn_rec (xrec_name r) mask) main in
+  let rs := (filter is_main (xi_recs i) ++ filter (fun r => negb (is_main r)) (xi_recs i))%list in
+  let keys := map (fun r => kn (xrec_name r) mask) rs in
+  let rec_keys := map (fun r => kn_rec (xrec_name r) mask) rs in
+  let st := set_busy st (fold_left (fun b k => KernameSet.add k b) keys (st_busy st)) in
+  mlet (types, st) := smap (nested_rec_signature env uctx mask) st rs in
+  mlet (bodies, st) := smap2 (nested_rec_body i env) st rs types in
+  mlet own := mlift (instance_of (map snd env)) in
+  if existsb (fun d => existsb (fun k => bad_self_reference k own (dbody d)) rec_keys) bodies
+  then mdecline "universe-changing nested recursor call" else
+  let group := combine rec_keys bodies in
+  mlet (_, st) := smap (fun st kd =>
+    let '(k, d) := kd in
+    mlet body := mlift (close_mutual_rec (S (List.length rs)) group kd) in
+    mlet body := annotate (st_globals st) [] body in
+    mlet s := sort_of (st_globals st) [] (dtype d) in
+    mret (tt, push st k (Env.ConstantDecl {| Env.cst_type := dtype d; Env.cst_body := Some body;
+      Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None |}))) st group in
+  let st := set_busy st (fold_left (fun b k => KernameSet.remove k b) keys (st_busy st)) in
+  mret (set_done st (fold_left (fun b k => KernameSet.add k b) keys (st_done st))).
+
 Section Translation.
 Variable syms : symbols.
 Variable groups : list (list xind).
@@ -219,7 +270,7 @@ Definition mutual_ensure st n mask : M istate :=
          if KernameMap.mem (kn_rec n mask) (st_globals st) then mret st
          else mreject "cyclic mutual recursor signature" else
        mlet (env,uctx) := mlift (universe_context (xrec_univs r) mask) in
-       build_nested_recursors st env uctx mask (mutual_with_recs first (flat_map xi_recs members))
+       build_mutual_recursors st env uctx mask (mutual_with_recs first (flat_map xi_recs members))
      | _ =>
        let owner := kn (xi_name first) mask in
        if KernameSet.mem owner (st_busy st) then
