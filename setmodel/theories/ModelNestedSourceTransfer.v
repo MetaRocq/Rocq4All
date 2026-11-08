@@ -25,6 +25,7 @@ From MetaRocq.PCUIC Require Import PCUICInductiveRenaming PCUICInductiveRenaming
 From MetaRocq.SetModel Require Import SetTheory SetLogic SupportedNestedSpec NestedMutualSyntax NestedMutualDeclarations.
 From MetaRocq.SetModel Require Import ModelNestedContainerRealization ModelNestedBlockRealization.
 From MetaRocq.SetModel Require Import NestedMvpCompile NestedMvpTarget ModelNestedMvpCorr ModelGenericBlockRealization.
+From MetaRocq.SetModel Require Import NestedMvpCtorTyping NestedMvpBodyCheck.
 
 Module ModelNestedSourceTransfer (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedMvpCorr.ModelNestedMvpCorr Z C.
@@ -34,6 +35,10 @@ Set Default Goal Selector "!".
 (** The decidable transfer restriction: the occurrence certificates of
     [mvp_compile_copies_certb], a monomorphic source block, and nested
     occurrences at the empty instance. *)
+(** The parameter types mention neither the block nor its target name. *)
+Definition mvp_params_noocb (kn tg : kername) (md : mutual_inductive_body) : bool :=
+  forallb (fun d => no_ind_occ kn d.(decl_type) && no_ind_occ tg d.(decl_type)) md.(ind_params).
+
 Definition mvp_transfer_okb (rest : global_declarations) kn tg md : bool :=
   mvp_occurrences_okb rest kn tg md && mvp_monomorphicb md &&
   forallb (fun k : mvp_key => is_nil k.1.2) (mvp_keys rest kn tg md).
@@ -383,6 +388,106 @@ Proof.
   exact (tagree_vagree _ _ _ _ (rm_ok _ _ modeled) (conj (fun _ => eq_refl) (fun _ => eq_refl))).
 Qed.
 End Ctor.
+
+(** ** Parameters and inductive semantics *)
+
+Lemma gs_g0_agree : genv_agree (fun c => negb (kn == c)) gs g0.
+Proof.
+  have fr : forall c, negb (kn == c) -> (c == kn) = false.
+  { intros c h. destruct (eqb_spec c kn) as [->|]; [now rw eqb_refl in h|reflexivity]. }
+  rw /gs /nested_step. (split; [|split; [|split]]); cbn; try (intros; reflexivity);
+    intros; now rw (fr _ H).
+Qed.
+
+Lemma g0_gt_agree : genv_agree (fun c => negb (tg == c)) g0 gt.
+Proof.
+  have fr : forall c, negb (tg == c) -> (c == tg) = false.
+  { intros c h. destruct (eqb_spec c tg) as [->|]; [now rw eqb_refl in h|reflexivity]. }
+  rw /gt /block_step. (split; [|split; [|split]]); cbn; try (intros; reflexivity).
+  - intros ind u v' args hc. unfold ind_of. now rw (fr _ hc).
+  - intros ind k u v' args hc. unfold ctor_of. now rw (fr _ hc).
+  - intros ind k u v' pv cv hc. unfold branch_of. now rw (fr _ hc).
+Qed.
+
+Context (pnoc : mvp_params_noocb kn tg md) (hpa : forallb is_assumption md.(ind_params))
+  (hnp : md.(ind_npars) = np).
+
+Lemma params_tagree : tagree gs w gt w (ptel md).
+Proof.
+  have hF : forall x, Forall (fun d => no_ind_occ x d.(decl_type) /\ option_default (no_ind_occ x) d.(decl_body) true) (ptel md)
+    <-> Forall (fun d => no_ind_occ x d.(decl_type)) (ptel md).
+  { intros x. rw !Forall_forall. split; intros h d hd; [exact (proj1 (h d hd))|split; [exact (h d hd)|]].
+    move: hpa => /forallb_forall /(_ d (proj2 (in_rev _ _) hd)). by destruct d as [na [bd|] ty]. }
+  have hk : Forall (fun d => no_ind_occ kn d.(decl_type)) (ptel md).
+  { apply Forall_rev, Forall_forall. intros d hd. move: pnoc => /forallb_forall /(_ d hd) /andP [h _]. exact h. }
+  have ht : Forall (fun d => no_ind_occ tg d.(decl_type)) (ptel md).
+  { apply Forall_rev, Forall_forall. intros d hd. move: pnoc => /forallb_forall /(_ d hd) /andP [_ h]. exact h. }
+  refine (tagree_trans _ _ _ _ _ _ _ (tagree_noocc gs g0 w kn _ (fun _ _ _ => eqS_refl _) gs_g0_agree (proj2 (hF kn) hk))
+    (tagree_noocc g0 gt w tg _ (fun _ _ _ => eqS_refl _) g0_gt_agree (proj2 (hF tg) ht))).
+Qed.
+
+Lemma pars_fit_transfer pv : pars_fit gs md w pv -> pars_fit gt mt w pv.
+Proof.
+  intros [h1 h2]. apply (mvp_compile_pars_fit gt rest kn tg md w pv hpa hnp). split; [exact h1|].
+  exact (tsat_agree _ _ _ _ _ _ _ _ params_tagree (fun _ => eqS_refl _) h2).
+Qed.
+
+Lemma ptel_target : ptel mt = ptel md.
+Proof. rw /ptel /mt. cbn [mvp_compile nested_declaration_block ind_params]. now rw (mvp_params_context md hpa). Qed.
+
+Lemma penv_transfer pv j : penv gs w md pv j ≡ penv gt w mt pv j.
+Proof.
+  unfold penv. rw ptel_target. apply tenv_assumptions; [| |reflexivity]; rw /ptel forallb_rev; exact hpa.
+Qed.
+
+Section Body.
+Context (src : mvp_source_okb md) (fok : mvp_fields_okb rest kn tg md)
+  (i : nat) (b : one_inductive_body) (hb : nth_error md.(ind_bodies) i = Some b).
+Let b' := nested_declaration_body tg (mvp_instance md) #|mvp_originals rest kn tg md| (mvp_params md) i
+  (mvp_original_body rest kn tg md b).
+
+Lemma body_target : nth_error mt.(ind_bodies) i = Some b'.
+Proof. exact (mvp_compile_original_body rest kn tg md i b hb). Qed.
+
+Lemma carrier_transfer pv : #|pv| = np -> pars_fit gt mt w pv ->
+  ind_carrier gs w md b pv ≡ ind_carrier gt w mt b' pv.
+Proof.
+  intros hl fit. unfold ind_carrier. rw /b' /=. destruct Sort.is_propositional; [reflexivity|].
+  apply fequal. rw !map_map mapi_map. unfold mapi. apply mapi_rec_eqS_nth. intros k c hk.
+  exact (fequal (fun X => repl X _) (ctor_tset_transfer src fok b (nth_error_In _ _ hb) c (nth_error_In _ _ hk)
+    pv hl fit (penv_transfer pv) i (ind_sort b))).
+Qed.
+
+Lemma is_ctor_val_transfer pv iv x : #|pv| = np -> pars_fit gt mt w pv ->
+  is_ctor_val gs w md b pv iv x ↔ is_ctor_val gt w mt b' pv iv x.
+Proof.
+  intros hl fit. have hbi := nth_error_In _ _ hb.
+  split; intros [k [bs [hx hf]]]; exists k; exists bs; (split; [exact hx|]); unfold ctor_fits in *;
+    rw /b' /= !nth_error_map in hf |- *; (destruct (nth_error (ind_ctors b) k) as [c|] eqn:hk; [|cbn in hf |- *; exact hf]);
+    cbn in hf |- *; have hci := nth_error_In _ _ hk; destruct hf as [h1 [h2 h3]];
+    destruct (ctor_indices src b hbi c hci i (ind_sort b)) as [e1 e2].
+  - split; [rw (ctor_assumptions src fok b hbi c hci i (ind_sort b)); exact h1|split].
+    + exact (fstS (ctor_tsat_transfer src fok b hbi c hci pv hl fit (penv_transfer pv) i (ind_sort b) bs) h2).
+    + unfold cindices in h3 |- *. cbn in e2 |- *. rw e2. rw e1 in h3. exact h3.
+  - split; [rw -(ctor_assumptions src fok b hbi c hci i (ind_sort b)); exact h1|split].
+    + exact (sndS (ctor_tsat_transfer src fok b hbi c hci pv hl fit (penv_transfer pv) i (ind_sort b) bs) h2).
+    + unfold cindices in h3 |- *. cbn in e2, h3. rw e1. rw e2 in h3. exact h3.
+Qed.
+
+Theorem ind_sem_transfer args : np <= #|args| -> pars_fit gs md w (firstn np args) ->
+  ind_sem gs md b [] v args ≡ ind_sem gt mt b' [] v args.
+Proof.
+  intros hle fit0. unfold ind_sem. cbv zeta. fold w. rw target_npars hnp.
+  have hl : #|firstn np args| = np by rw length_firstn; lia.
+  have fit := pars_fit_transfer _ fit0.
+  pose proof (carrier_transfer _ hl fit) as hc.
+  apply ZFext; intros x hx; apply ZFincomp in hx; apply ZFincomp; destruct hx as [h1 h2]; split.
+  - exact (transpS (fun X => x ∈ X) hc h1).
+  - exact (fstS (is_ctor_val_transfer _ _ x hl fit) h2).
+  - exact (transpS (fun X => x ∈ X) (sym hc) h1).
+  - exact (sndS (is_ctor_val_transfer _ _ x hl fit) h2).
+Qed.
+End Body.
 End Container.
 End ST.
 End ModelNestedSourceTransfer.
