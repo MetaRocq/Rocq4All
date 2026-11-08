@@ -2786,10 +2786,41 @@ to be revisited.
        `GR.nested_step_interp_renamed : no_ind_occ tg t -> interp (nested_step
        g kn tg mt) v γ t ≡ interp (block_step g tg mt) v γ (nested_map_names
        (mvp_rename kn tg) t)`. Status: the fixed-field case of B3b is DONE.
-       Remaining B3b: container fields `tInd C u args` ↦ copy references via
-       `GR.nested_compiled_block_realization` (As := interps of the renamed
-       args, `GR.nested_copy_parameters_of_args`), then the constructor-
-       telescope (`tset`) equality and `ind_sem` equality.
+       B3b DONE (2026-11-08): `theories/ModelNestedSourceTransfer.v`
+       (functor `ModelNestedSourceTransfer`, includes `ModelNestedMvpCorr`,
+       which now includes `ModelGenericBlockRealization` instead of
+       `ModelNestedSupportedCorr`; submodule `ST`). Section `Container`
+       (context: `mt := mvp_compile rest kn tg md`, `Σt := (tg, mt) :: rest`,
+       `gt := block_step g0 tg mt`, `gs := nested_step g0 kn tg mt`,
+       `wf Σt`, `realized_env_model Σt gt` (from B2), `kn <> tg`,
+       `fresh_global tg rest`, target `block_shape`, `mvp_transfer_okb`,
+       `mvp_copy_okb`, a valuation satisfying `(Σt, φ)`; everything at the
+       instance `[]`, `w := subst_instance_valuation [] v`):
+       - `ST.container_field_transfer`: a container occurrence denotes its
+         copy (via `GR.nested_compiled_block_realization` with the
+         certificate of `mvp_compile_copies_certb`);
+       - `ST.field_transfer`, `ST.tset_fields_transfer`,
+         `ST.tsat_fields_transfer` (field by field);
+       - Section `Ctor`: `ST.ctor_fields`, `ST.ctor_assumptions`,
+         `ST.ctor_indices`, `ST.ctor_tsat_transfer`, `ST.ctor_tset_transfer`;
+       - under `mvp_params_noocb kn tg md`, assumption parameters and
+         `ind_npars md = #|ind_params md|`: `ST.gs_g0_agree`,
+         `ST.g0_gt_agree`, `ST.params_tagree`, `ST.pars_fit_transfer`
+         (`pars_fit gs md` ⇒ `pars_fit gt mt`), `ST.ptel_target`,
+         `ST.penv_transfer`;
+       - Section `Body`: `ST.body_target`, `ST.carrier_transfer`,
+         `ST.is_ctor_val_transfer`, `ST.ind_sem_transfer`
+         (`ind_sem gs md b [] v args ≡ ind_sem gt mt b' [] v args`, where
+         `b'` is the compiled original body).
+       New decidable restrictions introduced here (to be added to
+       `mvp_env_okb` in B4, candidates for Task 4 derivation):
+       `mvp_transfer_okb rest kn tg md` := `mvp_occurrences_okb` (the
+       certificate premise) && `mvp_monomorphicb md` (the source block is
+       monomorphic) && every occurrence key has the empty instance; and
+       `mvp_params_noocb kn tg md` (parameter types mention neither `kn` nor
+       `tg`; derivable from typing of the parameters in `rest`). Monomorphy
+       keeps container and target at the same instance `[]`, so the
+       single-instance `Section Correspondence` of `GR` applies unchanged.
        Analysis after B2 (2026-11-08):
        (B3a) `rm_ind`/`rm_sub` reduce, by `ind_sem`'s definition
        (`ModelInductive.v:166`, a subset of the constructor telescopes),
