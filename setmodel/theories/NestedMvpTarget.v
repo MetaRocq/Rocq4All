@@ -602,3 +602,89 @@ Proof.
     destruct (cstr_indices c); [|discriminate]. rewrite app_nil_r. apply mvp_params_retained. cbn. lia.
 Qed.
 End Valid.
+
+(** ** (b2) A decision procedure for the validity of views
+
+    Used for the copies: their validity depends on how the occurrence
+    arguments are placed in the container's fields (target-mentioning
+    arguments only at spine positions), which is checked on the compiled
+    block rather than derived. *)
+
+Section ValidB.
+Context (source target : kername) (md : mutual_inductive_body) (originals : nat).
+
+Definition nested_retainedb (n : nat) t := closedn n t && no_ind_occ source t && no_ind_occ target t.
+
+Lemma nested_retainedb_spec Γ t : nested_retainedb #|Γ| t -> nested_retained source target Γ t.
+Proof. by rewrite /nested_retainedb /nested_retained /no_block_occ. Qed.
+
+Lemma nested_retainedb_All Γ l : forallb (nested_retainedb #|Γ|) l -> All (nested_retained source target Γ) l.
+Proof. intros h. apply All_of_In. intros x hx. apply nested_retainedb_spec. now move/forallb_forall: h => /(_ x hx). Qed.
+
+Definition realargs_okb (j : nat) (l : list term) : bool :=
+  match nth_error md.(ind_bodies) j with Some body => #|l| =? ind_realargs body | None => false end.
+
+Fixpoint nested_field_validb (n : nat) (v : nested_field_view) : bool :=
+  match v with
+  | nfv_constant t => nested_retainedb n t
+  | nfv_recursive i args => (i <? originals) && realargs_okb i args && forallb (nested_retainedb n) args
+  | nfv_container ind _ _ captures indices copy =>
+      negb (ind.(inductive_mind) == source) && realargs_okb (originals + copy) (captures ++ indices) &&
+      forallb (nested_retainedb n) (captures ++ indices)
+  | nfv_product _ _ _ A body => nested_retainedb n A && nested_field_validb (S n) body
+  end.
+
+Lemma realargs_okb_spec j l : realargs_okb j l -> ∑ body, (nth_error md.(ind_bodies) j = Some body) × (#|l| = ind_realargs body).
+Proof. rewrite /realargs_okb. destruct nth_error as [body|]; [|discriminate]. move/Nat.eqb_eq => h. now exists body. Qed.
+
+Lemma nested_field_validb_spec v : forall Γ, nested_field_validb #|Γ| v -> nested_field_valid source target md originals Γ v.
+Proof.
+  induction v as [t|i args|ind w ps cs ix c|na sA sB A body IH]; intros Γ; cbn [nested_field_validb].
+  - intros h. constructor. exact (nested_retainedb_spec Γ t h).
+  - move/andP=> [/andP [/Nat.ltb_lt hi /realargs_okb_spec [b [hb hl]]] ha].
+    econstructor; [exact hi|exact hb|exact hl|exact (nested_retainedb_All Γ _ ha)].
+  - move/andP=> [/andP [hk /realargs_okb_spec [b [hb hl]]] ha]. econstructor.
+    + intros e. rewrite e eqb_refl in hk. discriminate.
+    + exact hb.
+    + exact hl.
+    + exact (nested_retainedb_All Γ _ ha).
+  - move/andP=> [hA hb]. constructor; [exact (nested_retainedb_spec Γ A hA)|]. now apply IH.
+Qed.
+End ValidB.
+
+Fixpoint nested_constructor_validb source target md originals (n : nat) (v : nested_constructor_view) : bool :=
+  match v with
+  | ncv_result args => forallb (nested_retainedb source target n) args
+  | ncv_argument _ _ _ field rest => nested_field_validb source target md originals n field &&
+      nested_constructor_validb source target md originals (S n) rest
+  end.
+
+Lemma nested_constructor_validb_spec source target md originals v : forall Γ,
+  nested_constructor_validb source target md originals #|Γ| v -> nested_constructor_valid source target md originals Γ v.
+Proof.
+  induction v as [args|na sA sB field rest IH]; intros Γ; cbn [nested_constructor_validb].
+  - intros h. constructor. exact (nested_retainedb_All source target Γ _ h).
+  - move/andP=> [hf hr]. constructor; [exact (nested_field_validb_spec source target md originals field Γ hf)|].
+    now apply IH.
+Qed.
+
+(** The checked validity of the copies of [mvp_compile]. *)
+Definition mvp_copies_validb Σ kn target md : bool :=
+  forallb (fun bv => forallb (fun c => nested_constructor_validb kn target (mvp_compile Σ kn target md)
+      #|mvp_originals Σ kn target md| (mvp_npars md) c.2) bv.(nbv_constructors))
+    (mvp_copies Σ kn target md).
+
+Theorem mvp_compile_valid Σ kn target md : kn <> target -> mvp_source_okb md -> mvp_fields_okb Σ kn target md ->
+  mvp_copies_validb Σ kn target md ->
+  All (fun bv => All (fun c => nested_constructor_valid kn target (mvp_compile Σ kn target md)
+      #|mvp_originals Σ kn target md| (nested_binders_context (mvp_params md)) c.2) bv.(nbv_constructors))
+    (mvp_originals Σ kn target md ++ mvp_copies Σ kn target md).
+Proof.
+  intros ne hs hf hc. apply All_app_inv.
+  - rewrite /mvp_originals. apply All_map, All_of_In. intros b hb.
+    cbn [mvp_original_body nbv_constructors]. apply All_map, All_of_In. intros c' hc'.
+    exact (mvp_original_constructor_valid Σ kn target md ne b c' hs hf hb hc').
+  - apply All_of_In. intros bv hbv. apply All_of_In. intros c hc'.
+    apply nested_constructor_validb_spec. rewrite mvp_params_context_length.
+    move: hc => /forallb_forall /(_ bv hbv) /forallb_forall /(_ c hc'). exact.
+Qed.
