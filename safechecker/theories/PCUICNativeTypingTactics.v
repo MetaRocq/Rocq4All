@@ -206,6 +206,11 @@ Ltac witness_local_model :=
  lazymatch goal with |- nested_positive_argument ?env ?owner ?md ?heads ?ctx (NP.tInd ?ind ?inst ?args) =>
  let found := eval lazy in (PCUICAst.lookup_inductive env ind) in
  lazymatch found with Some (?container, ?body) =>
+ (* Keep the looked-up records shared across the premises and subsequent
+    nested openings instead of embedding their full syntax at each use. *)
+ let c := fresh "source_container" in pose (c := container);
+ let b := fresh "source_body" in pose (b := body);
+ let container := constr:(c) in let body := constr:(b) in
  let count := eval vm_compute in (recursive_prefix owner (firstn container.(NEP.ind_npars) args)) in
  eapply (npa_nested env owner md heads ctx ind inst args container body count);
  [ apply PCUICTyping.declared_inductive_from_gen; apply NP.lookup_inductive_declared_gen; witness_lookup
@@ -276,24 +281,43 @@ Ltac witness_normalize :=
  | |- nested_positive_container ?env ?owner ?md ?heads ?ctx ?marker ?u ?t =>
     let t0 := eval vm_compute in t in change (nested_positive_container env owner md heads ctx marker u t0)
  end.
-(** A nested opening extends the context by the container's nonuniform
-    parameters ([nested_open_context]); evaluate that extension once so the
-    later binder and capture computations see a literal context. *)
-(** Lazy preparation matters here: evaluating the un-compacted argument first
-    would traverse the very invariant-proof histories being discarded. The
-    equality transports retain the original certificate statement. *)
+(** Prepare the context lazily at each nested opening, before traversing the
+    universe invariant-proof histories being discarded. The equality transports
+    retain the original certificate statement.
+
+    Keep the prepared context behind a local definition. Ordinary binder steps
+    add declarations from the already compacted term; retain their shared tail
+    instead of expanding and compacting it again. A new [nested_open_context]
+    expression does not match this cache and is prepared afresh.
+
+    [native_shared_context] is a transparent identity used only as a tactic
+    marker. Skipping preparation changes neither the goal nor its premises;
+    an unrecognized context simply falls back to equality-proved compaction. *)
+Definition native_shared_context (ctx : PCUICEnvironment.context) := ctx.
+Ltac native_context_cached ctx :=
+ first [match goal with h := native_shared_context _ : _ |- _ => constr_eq h ctx end
+ | lazymatch ctx with
+   | native_shared_context _ => idtac
+   | _ :: ?tail => native_context_cached tail
+   end].
 Ltac witness_open_context :=
  lazymatch goal with
  | |- nested_positive_argument ?env ?owner ?md ?heads ?ctx ?t =>
+   first [native_context_cached ctx |
     let c0 := eval lazy in (native_compact_context ctx) in
     first [change (nested_positive_argument env owner md heads c0 t)
     | eapply (native_compact_context_goal (fun c => nested_positive_argument env owner md heads c t) ctx);
-      change (nested_positive_argument env owner md heads c0 t)]
+      change (nested_positive_argument env owner md heads c0 t)];
+    let g := fresh "shared_context" in pose (g := native_shared_context c0);
+    change (nested_positive_argument env owner md heads g t)]
  | |- nested_positive_container ?env ?owner ?md ?heads ?ctx ?marker ?u ?t =>
+   first [native_context_cached ctx |
     let c0 := eval lazy in (native_compact_context ctx) in
     first [change (nested_positive_container env owner md heads c0 marker u t)
     | eapply (native_compact_context_goal (fun c => nested_positive_container env owner md heads c marker u t) ctx);
-      change (nested_positive_container env owner md heads c0 marker u t)]
+      change (nested_positive_container env owner md heads c0 marker u t)];
+    let g := fresh "shared_context" in pose (g := native_shared_context c0);
+    change (nested_positive_container env owner md heads g marker u t)]
  end.
 Ltac witness_normalize ::= witness_open_context;
  lazymatch goal with
