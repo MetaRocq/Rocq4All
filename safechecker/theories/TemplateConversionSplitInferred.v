@@ -416,6 +416,50 @@ Proof.
    constructor.
 Qed.
 End Types.
+
+(** ** The two backend facts of the Cumul comparison
+
+    [TemplateConversionCumulSound] is stated over a backend that heads types
+    and decides their conversion; both are proved here for the split backend. *)
+Lemma partial_value_unique {X} (u : partial X) x y : u ↦ x -> u ↦ y -> x = y.
+Proof. intros [d ex] [_ ey]. now rewrite -(ex d) -(ey d). Qed.
+
+Lemma template_backend_cumul_head Γ A s (typed : typing Σ Γ A (tSort s)) :
+  exists H, run (split_local (request_whnf (trans_local Γ) (trans A))) ↦ Some (trans H) /\
+    ∥ typing Σ Γ H (tSort s) * cumulSpec0 typing Σ Γ Conv A H (tSort s) ∥.
+Proof.
+ destruct (template_backend_type_head_total wfΣ hInj hHeads hNorm hComparison environment head_rule Γ A s typed)
+   as [H [[conv _] graphed]].
+ exists H. split; [exact (template_backend_graph_value _ _ graphed)|].
+ apply sq. split; [exact (cumul_typing wfΣ _ _ _ _ _ conv).2|exact conv].
+Qed.
+
+Lemma template_backend_cumul_conv Γ B A sB sA (hB : typing Σ Γ B (tSort sB))
+  (hA : typing Σ Γ A (tSort sA)) :
+  TemplateConversionCumul.template_cumul_conv run (trans_local Γ) (trans B) (trans A) ↦ Some true ->
+  ∥ PCUICConversionChain.Chain Σ Γ B A ∥.
+Proof.
+ intros accepted.
+ pose (request := {| types_left := template_type_self wfΣ Γ B sB (sq hB);
+   types_right := template_type_self wfΣ Γ A sA (sq hA);
+   types_left_sort := sB; types_right_sort := sA; types_left_kind := eq_refl;
+   types_right_kind := eq_refl; types_left_shape := eq_refl; types_right_shape := eq_refl;
+   types_contexts := sq (EC.ctx_moves_refl (typing_wf_local hB)) |}).
+ destruct (template_backend_types_total request) as [answer [graphed agrees]].
+ apply agrees.
+ pose proof (partial_value_unique _ _ _ (template_backend_graph_value _ _ graphed) accepted) as same.
+ now injection same.
+Qed.
+
+Theorem template_backend_cumul_sound {Γ B A sB sA plan} :
+  typing Σ Γ B (tSort sB) -> typing Σ Γ A (tSort sA) ->
+  TemplateConversionCumul.template_cumul_with universes run (trans_local Γ) (trans B) (trans A)
+    ↦ Some (Some plan) ->
+  TemplateConversionCumulSound.cumul_sound (Σ := Σ) Γ B A plan.
+Proof.
+ exact (TemplateConversionCumulSound.template_cumul_sound wfΣ hNorm hInj hComparison run
+   template_backend_cumul_head template_backend_cumul_conv).
+Qed.
 End Totality.
 
 Section Completed.
