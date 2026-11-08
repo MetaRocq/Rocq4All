@@ -14,7 +14,8 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization).
 
 **Next plan (generalization):** see "Generalization plan (2026-11-08)"
-below (milestones G0-G13). It lifts the restrictions of the finished
+below (milestones G0-G13). The spurious-occurrence classification fix
+(G13 finding, part of G1) is done, commit 6fa4b6d8d. It lifts the restrictions of the finished
 route-(B) fragment `mvp_env_okb`. R2 (`nested_annotations_faithful`), R3
 (`nested_rigid_sources`) and the capture-route files are **not** part of
 `mvp_env_okb` and not on its critical path (G0, done).
@@ -2198,6 +2199,12 @@ are block-free, `prod_ind_shape`, or `nested_occ`. A nested occurrence is
 - each argument is a direct `tInd (kn,_) _ pars` with block-free `pars`, or a
   closed block-free term (closed capture).
 
+In the MVP route (`mvp_env_okb`), a `nested_occ` field is a copy key only
+from the first genuine occurrence (one that mentions the block) of its
+constructor on (`mvp_first_occ`). Earlier block-free fields, such as
+`n : nat` or `l : list nat`, are plain fixed fields (G13 fix, 2026-11-08,
+see "G1 part: classification fix").
+
 Restrictions R2 and R3 moved to the capture-route note below (G0,
 2026-11-08). They are not part of `mvp_env_okb`.
 
@@ -3175,7 +3182,7 @@ Effort is in sessions.
 |----|------|--------|-------|
 | G0 | Take R2/R3 and the capture route off the critical path (documentation only). **Done 2026-11-08**, see below. | 0.5 | - |
 | G13 | Feasibility probe on PCUICTyping. **Done 2026-11-08**, see below. | 1-2 | - |
-| G1 | Decidable syntax-directed type inference for occurrence arguments (`key_type_of`) with a soundness lemma, replacing strengthening. Lifts `mvp_order_okb`, the direct-argument part of `mvp_arg_okb`, and the mk_rec-only part of `mvp_rec_fields_okb`. Should also fix the spurious-occurrence classification found by G13 (see below). | 2-3 | G0 |
+| G1 | Decidable syntax-directed type inference for occurrence arguments (`key_type_of`) with a soundness lemma, replacing strengthening. Lifts `mvp_order_okb`, the direct-argument part of `mvp_arg_okb`, and the mk_rec-only part of `mvp_rec_fields_okb`. The spurious-occurrence classification fix found by G13 is **done** (2026-11-08, see "G1 part: classification fix" below). | 2-3 | G0 |
 | G1a | (optional, high risk) Real typing strengthening. | 6-10+ | - |
 | G2 | Universe-polymorphic containers and sources. Lifts `mvp_monomorphicb`, the empty key instances and `closedu_mindb`. Needs `subst_instance` in `mvp_copy_field`, and ST at an abstract instance. Risks: key dedup up to instance equality, source variance (G2b), template containers. | 2-3 | independent |
 | G3 | Dependent fields that depend only on non-recursive fields, via a telescopic `field_corr`. | 3 | G1 |
@@ -3314,6 +3321,7 @@ arguments. The fix is cheap and belongs to G1: test `no_ind_occ kn`
 before `nested_occ` in `mvp_occurrence`/`mvp_field_okb`, or require at
 least one `direct_occ` argument. Block-free fields are then read by their
 fixed semantics. This is a proof change in `NestedMvpCompile`/`ModelNestedMvpCorr`.
+(Done, see "G1 part: classification fix" below.)
 
 **Verdict.** G13 passes. The production check accepts the typing (and
 conversion) blocks. Every `mvp_env_okb` failure maps to G1-G7 (G8 only if
@@ -3321,6 +3329,55 @@ conversion) blocks. Every `mvp_env_okb` failure maps to G1-G7 (G8 only if
 "cannot be lifted" list. `typing_size`-style fixpoints over the typing
 derivations would additionally need G12, but that is not needed for the
 declarations' consistency.
+
+### G1 part: classification fix (done 2026-11-08, commit 6fa4b6d8d)
+
+Only the MVP route changed; `nested_occ`, `nested_arg`, `nested_tel` and
+the historical `only_supported_nested` chain are untouched.
+
+- `NestedMvpCompile.v`: `mvp_genuine Σ kn t := nested_occ Σ kn t &&
+  negb (no_ind_occ kn t)`; `mvp_first_occ Σ kn T` is the position of the
+  first genuine field of a constructor telescope (outermost first), or
+  `#|T|`. `mvp_occurrence Σ kn target g q t` is a key iff `nested_occ` and
+  `g <=? q`. `mvp_field_keys`/`mvp_ctor_keys`/`mvp_keys`,
+  `mvp_original_field ... g` and `mvp_original_constructor` use
+  `g := mvp_first_occ (rev cstr_args)`.
+- So block-free fields **before** the first genuine occurrence are fixed
+  fields of the compiled original, with the same type up to the renaming
+  (identity on block-free terms); `ST.field_transfer` treats them through
+  `nested_step_interp_renamed`. Block-free nested occurrences **after** the
+  first genuine one stay keys, as before: classifying them as fixed would
+  put a fixed field after a copy field, which needs typing strengthening,
+  and would reject sources accepted before (`Box T -> nat -> T`).
+- `NestedMvpTarget.v`: `mvp_occ_flags` covers only `skipn (mvp_first_occ
+  T) T`, and `mvp_occ_orderb` requires all of them to be `nested_occ`.
+  `mvp_occ_orderb_of_trailing`: the old trailing check implies the new
+  one, so `mvp_order_okb` only accepts more. `mvp_occ_sorts_okb`,
+  `mvp_copy_sorts_okb`, the copy checks and `mvp_occurrences_okb` range
+  over the new keys. `mvp_field_okb`/`mvp_fields_okb` are unchanged (they
+  already accepted block-free fields). New lemmas `mvp_first_occ_before`,
+  `mvp_occurrence_some` (`nested_occ /\ g <= q`), `mvp_occurrence_none`
+  (`nested_occ = false \/ q < g`).
+- Proofs repaired: `NestedMvpTarget` (`mvp_original_field_valid`),
+  `NestedMvpCtorTyping` (`mvp_fields_typed` now carries the invariant
+  `#|Ξ1| <= g -> Ξc = nested_map_context sw (rev Ξ1)`),
+  `ModelNestedSourceTransfer`, `ModelNestedNewInd`, `ModelNestedEnv`.
+- Tests (`NestedMvpCompileTests.v`, `ModelNestedEnvTests.v`):
+  `node : list nat -> nat -> Box Tree -> Tree` and
+  `node : list nat -> list Tree -> Tree` pass `mvp_env_okb`, with exactly
+  the genuine key; the fixed fields of the compiled `node` are the source
+  ones; `Box Tree -> list nat -> Tree` keeps two keys; GuardTree passes,
+  Rose is rejected. `Print Assumptions checked_sprop_consistency`:
+  unchanged (IZFU parameters and primitive axioms only).
+- G13 probe after the fix (`typing_block`): 0 keys (was 17); every
+  constructor has `mvp_first_occ = #|args|` (no genuine occurrence is
+  `nested_occ`, they are all BAD). `mvp_occ_orderb` and
+  `mvp_containers_orderb` true (were false), `mvp_copy_sorts_okb` true for
+  all 15 constructors (was 1/15), `mvp_copy_okb` true (was false),
+  `mvp_copies_validb` true, key instances nil vacuously true (was false),
+  `closedu_mindb` of the compiled block true (was false). Still false:
+  `mvp_source_shapeb`/`mvp_source_okb` (indices, dependent fields: G3, G4),
+  `mvp_block_okb` (indices: G4), `mvp_fields_okb` (G4-G6).
 
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
