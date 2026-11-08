@@ -98,6 +98,99 @@ Lemma interp_rename f g g' v γ t : genv_rename f g g' ->
   interp g v γ t ≡ interp g' v γ (nested_map_names f t).
 Proof. intros hg. destruct (interp_rename_box f g g' v t hg) as [h]. exact (h γ). Qed.
 
+(** The same, when [g] and [g'] are only related off one name [x] that the
+    term does not mention. *)
+Definition genv_rename_off (x : kername) (f : kername -> kername) (g g' : genv) : SProp :=
+  (forall c u v, g.(g_const) c u v ≡ g'.(g_const) c u v) ∧
+  (forall ind u v args, negb (x == ind.(inductive_mind)) ->
+     g.(g_ind) ind u v args ≡ g'.(g_ind) (nested_map_inductive f ind) u v args) ∧
+  (forall ind k u v args, negb (x == ind.(inductive_mind)) ->
+     g.(g_ctor) ind k u v args ≡ g'.(g_ctor) (nested_map_inductive f ind) k u v args) ∧
+  (forall ind k u v pv cv, negb (x == ind.(inductive_mind)) ->
+     g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) (nested_map_inductive f ind) k u v pv cv).
+
+Lemma interp_rename_off_box x f g g' v t : genv_rename_off x f g g' ->
+  ModelSets.Box (forall γ, no_ind_occ x t -> interp g v γ t ≡ interp g' v γ (nested_map_names f t)).
+Proof.
+  intros hg.
+  induction t using term_forall_list_ind; constructor; intros γ hno;
+    destruct hg as [hc [hi [hk hb]]]; cbn in *; rtoProp; try reflexivity.
+  - destruct IHt1 as [IHt1], IHt2 as [IHt2].
+    destruct Sort.is_propositional.
+    + apply propPi_ext; [now apply IHt1|intros a _; now apply IHt2].
+    + apply setPi_ext; [now apply IHt1|intros a _; now apply IHt2].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    destruct Sort.is_propositional; [reflexivity|].
+    apply lam_ext; [now apply IHt1|intros a _; now apply IHt3].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    refine (trans (IHt3 _ ltac:(assumption)) _). apply interp_ext.
+    intros [|j0]; [now apply IHt1|reflexivity].
+  - destruct IHt3 as [IHt3], IHt4 as [IHt4].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal2 app (IHt3 γ ltac:(assumption)) (IHt4 γ ltac:(assumption))).
+  - now apply hc.
+  - refine (trans (hi i u v _ ltac:(assumption)) (fequal (g_ind g' _ u v) _)).
+    rewrite map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. intros; now apply h.
+  - refine (trans (hk i n u v _ ltac:(assumption)) (fequal (g_ctor g' _ n u v) _)).
+    rewrite map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. intros; now apply h.
+  - destruct X as [hpars _]. destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
+            case_sel (interp g' v γ (nested_map_names f t))
+              (mapi (fun k br => interp g' v (ctx_env #|br.(bcontext)|
+                (g'.(g_branch) (nested_map_inductive f ind.(ci_ind)) k p.(puinst) v
+                   (map (interp g' v γ) (map (nested_map_names f) p.(pparams)))
+                   (interp g' v γ (nested_map_names f t))) γ) br.(bbody))
+                (map (fun b => {| bcontext := map (map_decl (nested_map_names f)) b.(bcontext);
+                                  bbody := nested_map_names f b.(bbody) |}) l))).
+    assert (epv : map (interp g v γ) (pparams p) ≡ map (interp g' v γ) (map (nested_map_names f) p.(pparams))).
+    { rewrite map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. intros; now apply h. }
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ epv (IHt γ ltac:(assumption))) _).
+    unfold case_val. apply fequal. rewrite mapi_map. apply mapi_eqS. solve_all.
+    match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end.
+    constructor. intros j. cbn.
+    refine (trans (h _ ltac:(assumption)) _). apply interp_ext. intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
+    exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ ltac:(assumption))).
+  - destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ ltac:(assumption))).
+  - have ha := forallb_All _ _ hno. rewrite length_map. apply fix_val_ext.
+    + rewrite map_map. apply map_eqS. eapply All_impl; [exact (All_mix X ha)|]. intros d [[[h] _] hd]. constructor.
+      unfold test_def in hd; rtoProp. exact (h γ ltac:(assumption)).
+    + rewrite map_map. apply nth_map_fun_ext. eapply All_impl; [exact (All_mix X ha)|]. intros d [[_ [h]] hd]. constructor.
+      intros vals. unfold test_def in hd; rtoProp. exact (h _ ltac:(assumption)).
+Qed.
+
+Lemma interp_rename_off x f g g' v γ t : genv_rename_off x f g g' -> no_ind_occ x t ->
+  interp g v γ t ≡ interp g' v γ (nested_map_names f t).
+Proof. intros hg hno. destruct (interp_rename_off_box x f g g' v t hg) as [h]. exact (h γ hno). Qed.
+
+(** The source block [kn], read by [nested_step], is the target block [tg]
+    read by [block_step] after renaming [kn] to [tg], on every name other
+    than [tg] (which source terms do not mention). *)
+Definition rename_to (kn tg : kername) (k : kername) : kername := if k == kn then tg else k.
+
+Lemma nested_step_rename_off (g : genv) kn tg mt :
+  genv_rename_off tg (rename_to kn tg) (nested_step g kn tg mt) (block_step g tg mt).
+Proof.
+  unfold genv_rename_off, nested_step, block_step, nested_map_inductive, rename_to; cbn.
+  split; [intros; reflexivity|].
+  split; [|split]; intros ind; destruct ind as [m i]; cbn;
+    destruct (eqb_spec m kn) as [->|ne]; intros *; try (intros; reflexivity);
+    intros hx; (unfold ind_of || unfold ctor_of || unfold branch_of); cbn;
+    move: hx; destruct (eqb_spec tg m); cbn; try discriminate; intros _;
+    destruct (eqb_spec m tg); first [congruence|reflexivity].
+Qed.
+
+Lemma mvp_rename_to kn tg : mvp_rename kn tg = rename_to kn tg.
+Proof. reflexivity. Qed.
+
+(** Fixed source fields (not mentioning [tg]) are read by [nested_step] as
+    their compiled renaming is read by [block_step]. *)
+Lemma nested_step_interp_renamed (g : genv) kn tg mt v γ t : no_ind_occ tg t ->
+  interp (nested_step g kn tg mt) v γ t ≡ interp (block_step g tg mt) v γ (nested_map_names (mvp_rename kn tg) t).
+Proof. intros hno. rewrite mvp_rename_to. exact (interp_rename_off _ _ _ _ v γ t (nested_step_rename_off g kn tg mt) hno). Qed.
+
 (** Completed informative families of a realized model are small. *)
 Lemma realized_completed_family_small {cf : checker_flags} Σ (g : genv) (modeled : realized_env_model Σ g)
  φ ind md body u v args :

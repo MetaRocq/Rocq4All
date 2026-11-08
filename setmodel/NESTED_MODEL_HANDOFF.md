@@ -2776,12 +2776,16 @@ to be revisited.
        source fields are compiled to `nested_map_names (mvp_rename kn tg) t`
        (`mvp_original_field`), so with `f := mvp_rename rest kn tg`,
        `g := nested_step g0 kn tg mt`, `g' := block_step g0 tg mt`, the
-       fixed fields transfer once `genv_rename` holds; it holds off `tg` by
-       `genv_agree_other` and at `kn` by definition of `nested_step`, but at
-       `tg` itself `g` reads `g0` while `g'` reads the target block, so the
-       next step is a variant restricted to terms without `tg` (`no_ind_occ
-       tg`, from `mvp_source_okb`/freshness), e.g. `genv_rename` on
-       names `≠ tg` plus a `no_ind_occ` induction.
+       fixed fields transfer once `genv_rename` holds. Since at `tg` the
+       two differ, the restricted variant is the one used:
+       `GR.genv_rename_off x f g g'` (relation only on names `≠ x`),
+       `GR.interp_rename_off` (premise `no_ind_occ x t`),
+       `GR.nested_step_rename_off : genv_rename_off tg (rename_to kn tg)
+       (nested_step g kn tg mt) (block_step g tg mt)`, `GR.mvp_rename_to`
+       (`mvp_rename kn tg = rename_to kn tg`), and the packaged
+       `GR.nested_step_interp_renamed : no_ind_occ tg t -> interp (nested_step
+       g kn tg mt) v γ t ≡ interp (block_step g tg mt) v γ (nested_map_names
+       (mvp_rename kn tg) t)`. Status: the fixed-field case of B3b is DONE.
        Remaining B3b: container fields `tInd C u args` ↦ copy references via
        `GR.nested_compiled_block_realization` (As := interps of the renamed
        args, `GR.nested_copy_parameters_of_args`), then the constructor-
