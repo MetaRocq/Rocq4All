@@ -25,6 +25,7 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructu
 From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets ModelPCUICLemmas ModelInterp.
 From MetaRocq.SetModel Require Import ModelSound ModelGlobal ModelInductive.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualSyntax NestedMutualDeclarations NestedMvpCompile NestedMvpTarget ModelNestedGenv ModelNestedEnvCons.
+From MetaRocq.SetModel Require Import ModelGenericBlockRealization.
 
 (** ** The restrictions *)
 
@@ -201,16 +202,19 @@ Qed.
 Lemma uncn_rename f m t F e : uncn m (nested_map_names f t) F e = uncn m t F e.
 Proof. induction m in t, F, e |- *; destruct t; cbn; try reflexivity. apply IHm. Qed.
 
-Lemma dsetp_renamed g0 kn tg mt v m t γ γ' : no_ind_occ tg t -> (forall i, γ i ≡ γ' i) ->
-  dsetp (nested_step g0 kn tg mt) v m t γ ≡
+Lemma dsetp_renamed g0 kn tg mt nb v m t γ γ' : src_occb kn tg nb t -> (forall i, γ i ≡ γ' i) ->
+  dsetp (nested_step g0 kn tg mt nb) v m t γ ≡
   dsetp (block_step g0 tg mt) v m (nested_map_names (mvp_rename kn tg) t) γ'.
 Proof.
   induction m as [|m IH] in t, γ, γ' |- *; [intros; reflexivity|].
-  destruct t; try (intros; cbn; reflexivity). cbn [no_ind_occ nested_map_names dsetp]. intros ht e.
-  apply andb_prop in ht as [hA hB].
-  assert (eA : interp (nested_step g0 kn tg mt) v γ t1 ≡
+  destruct t; try (intros; cbn; reflexivity). cbn [nested_map_names dsetp]. intros ht e.
+  rw /src_occb /= in ht. apply andb_prop in ht as [h1 h2].
+  apply andb_prop in h1 as [hA1 hB1]. apply andb_prop in h2 as [hA2 hB2].
+  assert (hA : src_occb kn tg nb t1) by (rw /src_occb hA1 hA2; reflexivity).
+  assert (hB : src_occb kn tg nb t2) by (rw /src_occb hB1 hB2; reflexivity).
+  assert (eA : interp (nested_step g0 kn tg mt nb) v γ t1 ≡
                interp (block_step g0 tg mt) v γ' (nested_map_names (mvp_rename kn tg) t1))
-    by exact (trans (GR.nested_step_interp_renamed g0 kn tg mt v γ t1 hA) (interp_ext _ _ _ _ _ e)).
+    by exact (trans (GR.nested_step_interp_renamed g0 kn tg mt nb v γ t1 hA) (interp_ext _ _ _ _ _ e)).
   apply fequal. apply repl_ext; [exact eA|]. intros a _.
   apply repl_ext; [|intros; reflexivity]. apply IH; [exact hB|].
   apply scons_ext; [reflexivity|exact e].
@@ -280,13 +284,13 @@ Section NewInd.
   Let Σt := mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro.
   Let Σc := mk_global_env univs ((kn, InductiveDecl md) :: rest) retro.
   Let gt := block_step g0 tg mt.
-  Let gs := nested_step g0 kn tg mt.
+  Let gs := nested_step g0 kn tg mt #|md.(ind_bodies)|.
   Let o := #|mvp_originals rest kn tg md|.
   Let body' i b := nested_declaration_body tg (mvp_instance md) o (mvp_params md) i (mvp_original_body rest kn tg md b).
   Context (wft : wf Σt) (modeled : realized_env_model Σt gt) (hg0 : genv_ok g0)
     (fkn : fresh_global kn rest) (sht : forall sel, ModelNestedBlockRealization.block_shape tg mt sel)
     (transfer : mvp_transfer_okb rest kn tg md) (copy : mvp_copy_okb rest kn tg md)
-    (src : mvp_source_okb md) (fok : mvp_fields_okb rest kn tg md)
+    (src : mvp_source_okb md) (fok : mvp_fields_okb rest kn tg md) (bnd : mvp_bounded_okb kn md)
     (pnoc : mvp_params_noocb kn tg md) (hpa : forallb is_assumption md.(ind_params))
     (hnp : md.(ind_npars) = #|md.(ind_params)|)
     (cls : closedu_mindb md) (clt : closedu_mindb mt) (nop : no_projsb md)
@@ -294,7 +298,7 @@ Section NewInd.
 
   Let ne : kn <> tg := fun e => mvp_target_name_neq rest kn (eq_sym e).
   Let hgt : genv_ok gt := block_step_ok g0 tg mt hg0.
-  Let hgs : genv_ok gs := nested_step_ok g0 kn tg mt hg0.
+  Let hgs : genv_ok gs := nested_step_ok g0 kn tg mt #|md.(ind_bodies)| hg0.
 
   Lemma decl_new ind mdecl idecl : declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
     mdecl = md /\ nth_error md.(ind_bodies) ind.(inductive_ind) = Some idecl.
@@ -313,14 +317,14 @@ Section NewInd.
     exact (ST.body_target rest kn tg md i b hb).
   Qed.
 
-  Lemma gs_ind_kn j u v a : gs.(g_ind) (mkInd kn j) u v a = gt.(g_ind) (mkInd tg j) u v a.
-  Proof. rw /gs /nested_step /=. by rw eqb_refl. Qed.
+  Lemma gs_ind_kn j u v a : j < #|md.(ind_bodies)| -> gs.(g_ind) (mkInd kn j) u v a = gt.(g_ind) (mkInd tg j) u v a.
+  Proof. intros hj. rw /gs /nested_step /= eqb_refl. by rw (proj2 (Nat.ltb_lt _ _) hj). Qed.
 
-  Lemma gs_ctor_kn j k u v a : gs.(g_ctor) (mkInd kn j) k u v a = gt.(g_ctor) (mkInd tg j) k u v a.
-  Proof. rw /gs /nested_step /=. by rw eqb_refl. Qed.
+  Lemma gs_ctor_kn j k u v a : j < #|md.(ind_bodies)| -> gs.(g_ctor) (mkInd kn j) k u v a = gt.(g_ctor) (mkInd tg j) k u v a.
+  Proof. intros hj. rw /gs /nested_step /= eqb_refl. by rw (proj2 (Nat.ltb_lt _ _) hj). Qed.
 
-  Lemma gs_branch_kn j k u v pv cv : gs.(g_branch) (mkInd kn j) k u v pv cv = gt.(g_branch) (mkInd tg j) k u v pv cv.
-  Proof. rw /gs /nested_step /=. by rw eqb_refl. Qed.
+  Lemma gs_branch_kn j k u v pv cv : j < #|md.(ind_bodies)| -> gs.(g_branch) (mkInd kn j) k u v pv cv = gt.(g_branch) (mkInd tg j) k u v pv cv.
+  Proof. intros hj. rw /gs /nested_step /= eqb_refl. by rw (proj2 (Nat.ltb_lt _ _) hj). Qed.
 
   Lemma informative_target i b : ind_informative (body' i b).
   Proof. right. discriminate. Qed.
@@ -375,7 +379,7 @@ Section NewInd.
     intros hb hf. have hl := pars_fit_len _ _ _ _ hf. rw hnp in hl.
     have hf' := pars_fit_firstn _ _ _ _ hf. rw hnp in hf'.
     exact (ST.ind_sem_transfer univs retro rest kn tg md g0 wft modeled ne sht transfer copy φ v hv
-             pnoc hpa hnp src fok i b hb args hl hf').
+             pnoc hpa hnp src fok bnd i b hb args hl hf').
   Qed.
 
   Lemma ind_sem_at i b u args : nth_error md.(ind_bodies) i = Some b ->
@@ -437,7 +441,7 @@ Section NewInd.
   Proof.
     intros φ [m i] mdecl idecl u v args hd hm _ hcu hv hf.
     destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
-    have hu := nil_instance φ u hcu. subst u. rw gs_ind_kn.
+    have hu := nil_instance φ u hcu. subst u. rw (gs_ind_kn i _ _ _ (nth_error_Some_length hb)).
     pose proof hf as hf0.
     destruct (rm_ind _ _ modeled φ (mkInd tg i) mt (body' i b) [] v args (decl_target i b hb)
                 (informative_target i b) (ST.target_instance univs retro rest kn tg md transfer φ) hv
@@ -454,7 +458,7 @@ Section NewInd.
   Proof.
     intros φ [m i] mdecl idecl u v args x hd hm _ hv hx.
     destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
-    rw gs_ind_kn in hx.
+    rw (gs_ind_kn i _ _ _ (nth_error_Some_length hb)) in hx.
     destruct (rm_sub _ _ modeled φ (mkInd tg i) mt (body' i b) u v args x (decl_target i b hb)
                 (informative_target i b) hv hx) as [h].
     constructor. destruct h as [hf [hs _]].
@@ -470,7 +474,7 @@ Section NewInd.
   Proof.
     intros [m i] mdecl idecl u v args x hd hm he hx.
     destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
-    rw gs_ind_kn in hx.
+    rw (gs_ind_kn i _ _ _ (nth_error_Some_length hb)) in hx.
     exact (rm_noctors _ _ modeled (mkInd tg i) mt (body' i b) u v args x (decl_target i b hb)
              ltac:(by rw body'_ctors he) hx).
   Qed.
@@ -498,7 +502,7 @@ Section NewInd.
   Proof.
     intros [m i] k mdecl idecl u v args hd hm.
     destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
-    rw gs_ctor_kn.
+    rw (gs_ctor_kn i _ _ _ _ (nth_error_Some_length hb)).
     destruct (rm_ctor _ _ modeled (mkInd tg i) k mt (body' i b) u v args (decl_target i b hb)) as [e].
     constructor. refine (trans e _). rw /ctor_sem /ctor_val target_npars' body'_sort. reflexivity.
   Qed.
@@ -578,7 +582,7 @@ Section NewInd.
 
   Lemma ctor_src_assum b c : In b md.(ind_bodies) -> In c b.(ind_ctors) -> forallb is_assumption c.(cstr_args).
   Proof.
-    intros hb hc. have hT := ST.source_field_facts rest kn tg md b c src fok hb hc.
+    intros hb hc. have hT := ST.source_field_facts rest kn tg md b c src fok bnd hb hc.
     rw -forallb_rev. apply forallb_forall. intros d hd. apply In_nth_error in hd as [j hj].
     rw /is_assumption. now rw (proj1 (hT j d hj)).
   Qed.
@@ -594,7 +598,7 @@ Section NewInd.
   Proof.
     intros hb hc. rw -(ST.context_assumptions_forallb _ (ctor_tgt_assum i b c))
       -(ST.context_assumptions_forallb _ (ctor_src_assum b c hb hc)).
-    exact (ST.ctor_assumptions rest kn tg md src fok b hb c hc i (ind_sort b)).
+    exact (ST.ctor_assumptions rest kn tg md src fok bnd b hb c hc i (ind_sort b)).
   Qed.
 
   Lemma ctel_closed_src i b k c : nth_error md.(ind_bodies) i = Some b -> nth_error b.(ind_ctors) k = Some c ->
@@ -673,7 +677,7 @@ Section NewInd.
   Proof.
     intros [m i] k mdecl idecl u v pv cv hd hm.
     destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
-    rw gs_branch_kn.
+    rw (gs_branch_kn i _ _ _ _ _ (nth_error_Some_length hb)).
     destruct (rm_branch _ _ modeled (mkInd tg i) k mt (body' i b) u v pv cv (decl_target i b hb)) as [e].
     constructor. refine (trans e _).
     have hbc := closedu_mindb_body md i b cls hb.
@@ -685,7 +689,7 @@ Section NewInd.
     rw /branch_sem body'_ctors nth_error_map.
     destruct (nth_error (ind_ctors b) k) as [c|] eqn:hk; cbn; [|reflexivity].
     have hbi := nth_error_In _ _ hb. have hci := nth_error_In _ _ hk.
-    rw (ST.ctor_assumptions rest kn tg md src fok b hbi c hci i (ind_sort b)) (ctor_len i b c hbi hci).
+    rw (ST.ctor_assumptions rest kn tg md src fok bnd b hbi c hci i (ind_sort b)) (ctor_len i b c hbi hci).
     apply ST.map_eqS. intros j _. apply tenv_assumptions_env.
     - rw /ctel forallb_rev. exact (ctor_tgt_assum i b c).
     - rw /ctel forallb_rev. exact (ctor_src_assum b c hbi hci).
@@ -722,7 +726,7 @@ Section NewInd.
       rw List.app_nil_r in e. exact e. }
     pose proof (tsmall_vw gt v [] _ _ _ _ hgt (ctel_closed_tgt i b k c hb hk) (penv_vw gt v [] mt pv hgt hPt) h) as hw.
     pose proof (sndS (ST.ctor_tsmall_transfer univs retro rest kn tg md g0 wft modeled ne sht transfer copy
-                  _ v hv src fok b hbi c hci pv hnp' fit (ST.penv_transfer rest kn tg md g0 v hpa pv)
+                  _ v hv src fok bnd b hbi c hci pv hnp' fit (ST.penv_transfer rest kn tg md g0 v hpa pv)
                   i (ind_sort b) _) hw) as hw'.
     exact (tsmall_wv gs v [] _ _ _ _ hgs (ctel_closed_src i b k c hb hk)
              (fun j => sym (penv_vw gs v [] md pv hgs hP j)) hw').
