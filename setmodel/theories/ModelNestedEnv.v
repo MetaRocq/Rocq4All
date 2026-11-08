@@ -26,13 +26,15 @@ Include ModelNestedNewInd.ModelNestedNewInd Z C.
       copy restriction; [ModelNestedStep.v]);
     - [mvp_transfer_okb] (occurrence certificate, monomorphic source, empty
       key instances; [ModelNestedSourceTransfer.v]);
-    - [closedu_mindb] of the source and of the compiled target, [no_projsb]
-      and [mvp_closedb] (scope closedness; [ModelNestedNewInd.v]).
+    - [closedu_mindb] of the source and of the compiled target and
+      [no_projsb] ([ModelNestedNewInd.v]).
     [mvp_params_noocb] (parameter types mention neither the block nor its
     target) and [mvp_bounded_okb] (decision (a): block references in
     constructor arguments are in range) are no longer checked: they follow
     from the typing of the block ([mvp_params_noocb_typed] and
-    [mvp_bounded_okb_typed], [ModelTypedOccurrences.v]).
+    [mvp_bounded_okb_typed], [ModelTypedOccurrences.v]).  Neither is the
+    scope closedness [mvp_closedb], derived as on the plain path
+    ([mvp_closedb_typed] below, from [ind_closed_typed]).
     Every check is computed on the syntax of the environment. Chained
     nesting such as Rose (a container that is itself nested) is rejected by
     [mvp_copy_okb] (see the tests at the end). *)
@@ -41,8 +43,7 @@ Definition mvp_nested_okb (rest : global_declarations) (kn : kername) (md : mutu
   let tg := mvp_target_name rest kn in
   let mt := mvp_compile rest kn tg md in
   mvp_block_checksb rest kn md && mvp_transfer_okb rest kn tg md &&
-  closedu_mindb md && closedu_mindb mt && no_projsb md &&
-  mvp_closedb (declared_name (mk_global_env ContextSet.empty ((kn, InductiveDecl md) :: rest) Retroknowledge.empty)) md.
+  closedu_mindb md && closedu_mindb mt && no_projsb md.
 
 Fixpoint mvp_env_okb (decls : global_declarations) : bool :=
   match decls with
@@ -81,9 +82,8 @@ Lemma mvp_nested_okb_spec rest kn md : mvp_nested_okb rest kn md ->
   let tg := mvp_target_name rest kn in
   let mt := mvp_compile rest kn tg md in
   mvp_block_checksb rest kn md /\ mvp_transfer_okb rest kn tg md /\
-  closedu_mindb md /\ closedu_mindb mt /\ no_projsb md /\
-  mvp_closedb (declared_name (mk_global_env ContextSet.empty ((kn, InductiveDecl md) :: rest) Retroknowledge.empty)) md.
-Proof. unfold mvp_nested_okb; cbv zeta. move=> /andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6].
+  closedu_mindb md /\ closedu_mindb mt /\ no_projsb md.
+Proof. unfold mvp_nested_okb; cbv zeta. move=> /andP [/andP [/andP [/andP [h1 h2] h3] h4] h5].
   repeat split; assumption.
 Qed.
 
@@ -91,6 +91,21 @@ Lemma assumptions_context_length (Γ : context) : forallb is_assumption Γ -> co
 Proof.
   induction Γ as [|d Γ IH]; cbn; [reflexivity|]. rewrite /is_assumption.
   destruct (decl_body d); cbn; [discriminate|]. intros h. now rewrite IH.
+Qed.
+
+(** The scope closedness of a typed nested source: [mvp_closedb] follows from
+    the typing of the block, as [bo_closed] on the plain path. *)
+Lemma mvp_closedb_typed {cf : checker_flags} univs retro rest kn md (g : genv) :
+  wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
+  realized_env_model (mk_global_env univs rest retro) g ->
+  on_udecl univs md.(ind_universes) ->
+  on_inductive (lift_typing typing) (mk_global_env univs rest retro, md.(ind_universes)) kn md ->
+  mvp_closedb (declared_name (mk_global_env ContextSet.empty ((kn, InductiveDecl md) :: rest) Retroknowledge.empty)) md.
+Proof.
+  intros wfr hfresh IH hud hon. rw /mvp_closedb. apply forallb_forall. intros b hin.
+  destruct (In_nth_error _ _ hin) as [i hi]. apply ind_closedb_complete.
+  eapply ind_closed_impl; [|exact (G.ind_closed_typed (g:=g) univs retro kn md rest wfr hfresh IH hud hon i b hi)].
+  intros c h. exact h.
 Qed.
 
 (** One nested step, from the checks and the typing of the source block. *)
@@ -104,7 +119,8 @@ Theorem nested_cons_checked {cf : checker_flags} univs retro rest kn md (g : gen
     (nested_step g kn (mvp_target_name rest kn) (mvp_compile rest kn (mvp_target_name rest kn) md) #|md.(ind_bodies)|).
 Proof.
   intros wfr hfresh IH hud hon hck.
-  destruct (mvp_nested_okb_spec rest kn md hck) as [hb [htr [cls [clt [nop clo]]]]].
+  destruct (mvp_nested_okb_spec rest kn md hck) as [hb [htr [cls [clt nop]]]].
+  have clo := mvp_closedb_typed univs retro rest kn md g wfr hfresh IH hud hon.
   have hpn : mvp_params_noocb kn (mvp_target_name rest kn) md
     := mvp_params_noocb_typed univs retro rest kn md wfr hfresh hon.
   have hbd : mvp_bounded_okb kn md := mvp_bounded_okb_typed univs retro rest kn md wfr hfresh hud hon.

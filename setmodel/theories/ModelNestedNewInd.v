@@ -149,6 +149,13 @@ Proof.
   now repeat split.
 Qed.
 
+Lemma ind_closedb_complete P md b : ind_closed P md b -> ind_closedb P md b.
+Proof.
+  intros [hn hp hc]. rw /ind_closedb hn Nat.eqb_refl hp /=.
+  apply forallb_forall. intros c hin. move: (proj1 (Forall_forall _ _) hc c hin) => [h1 [h2 h3]].
+  now rw h1 h2 h3 Nat.eqb_refl.
+Qed.
+
 Lemma mvp_closedb_spec P md i b : mvp_closedb P md -> nth_error md.(ind_bodies) i = Some b -> ind_closed P md b.
 Proof.
   rw /mvp_closedb => /forallb_forall h hb. exact (ind_closedb_spec P md b (h b (nth_error_In _ _ hb))).
