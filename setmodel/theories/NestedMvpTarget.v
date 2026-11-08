@@ -319,3 +319,63 @@ Proof.
     apply All_map, All_of_In. intros b _. cbn. apply All_map, All_of_In. intros c _. cbn.
     apply (mvp_fields_parameters _ _ _ _ _ _ _ (fun _ => [])). intros q. now rewrite hpl app_nil_r.
 Qed.
+
+(** ** Block occurrences under renaming *)
+
+Lemma all_ind_occ_rename P f t :
+  all_ind_occ P (nested_map_names f t) = all_ind_occ (fun y => P (f y)) t.
+Proof.
+  induction t using term_forall_list_ind; cbn; rewrite ?forallb_map; try solve [f_equal; solve_all].
+  all: unfold test_def, map_def; cbn.
+  all: repeat match goal with |- andb _ _ = andb _ _ => f_equal end; try reflexivity; try solve_all.
+Qed.
+
+Lemma no_ind_occ_all x t : no_ind_occ x t = all_ind_occ (fun y => negb (x == y)) t.
+Proof.
+  induction t using term_forall_list_ind; cbn; try solve [f_equal; solve_all].
+  all: unfold test_def; cbn.
+  all: repeat match goal with |- andb _ _ = andb _ _ => f_equal end; try reflexivity; try solve_all.
+Qed.
+
+Lemma all_ind_occ_impl2 (P Q R : kername -> bool) t : (forall y, P y -> Q y -> R y) ->
+  all_ind_occ P t -> all_ind_occ Q t -> all_ind_occ R t.
+Proof.
+  intros h. induction t using term_forall_list_ind; cbn; intros hp hq; rtoProp;
+    unfold test_def in *; try solve [solve_all].
+  all: repeat split; try solve [eauto]; try solve_all.
+Qed.
+
+(** The MVP renaming [kn ↦ target] (with [target <> kn]) removes [kn], and
+    introduces [target] only where [kn] or [target] occurred. *)
+Lemma all_ind_occ_true t : all_ind_occ (fun _ => true) t.
+Proof.
+  induction t using term_forall_list_ind; cbn; rtoProp; unfold test_def in *; try solve [solve_all].
+  all: repeat split; try solve_all.
+Qed.
+
+Lemma no_ind_occ_mvp_rename_source kn target t : kn <> target ->
+  no_ind_occ kn (nested_map_names (mvp_rename kn target) t).
+Proof.
+  intros ne. rewrite no_ind_occ_all all_ind_occ_rename.
+  apply (all_ind_occ_impl2 (fun _ => true) (fun _ => true)); [|apply all_ind_occ_true|apply all_ind_occ_true].
+  intros y _ _. rewrite /mvp_rename. destruct (eqb_spec y kn) as [->|ny].
+  - destruct (eqb_spec kn target); [contradiction|reflexivity].
+  - destruct (eqb_spec kn y); [subst; contradiction|reflexivity].
+Qed.
+
+Lemma no_ind_occ_mvp_rename_target kn target t : no_ind_occ kn t -> no_ind_occ target t ->
+  no_ind_occ target (nested_map_names (mvp_rename kn target) t).
+Proof.
+  rewrite !no_ind_occ_all all_ind_occ_rename. apply all_ind_occ_impl2.
+  intros y hk ht. rewrite /mvp_rename. destruct (eqb_spec y kn) as [->|ny]; [|exact ht].
+  rewrite eqb_refl in hk. discriminate.
+Qed.
+
+Lemma mvp_view_of_term_constant target u t : no_ind_occ target t -> mvp_view_of_term target u t = nfv_constant t.
+Proof.
+  induction t; cbn; try reflexivity.
+  - move/andP=> [hA hB]. rewrite hA IHt2 //.
+  - move/andP=> [h _]. destruct (eqb_spec (inductive_mind ind) target) as [e|]; [|reflexivity].
+    rewrite e eqb_refl in h. discriminate.
+Qed.
+
