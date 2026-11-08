@@ -2663,6 +2663,32 @@ to be revisited.
     the base env and source `on_inductive` assumed).
   Next: (b5) `pars_fit` and Rose chaining.
 
+- (b5) `pars_fit` DONE (2026-11-08), `theories/ModelNestedMvpParsFit.v`
+  (functor `ModelNestedMvpParsFit Z C`, includes `ModelNestedSupportedCorr`).
+  * `mvp_arg_ok_compiled` (outside the functor): an argument accepted by
+    `mvp_arg_okb` (stated on the source block) is `tInd (mkInd target j)
+    (abstract instance of mt) (mvp_params_at mt.npars 0)` with
+    `nth_error mt.bodies j = Some body` and parameter type `tSort
+    body.ind_sort`, for `mt := mvp_compile ...`.
+  * Section `ParsFit` (generic target `kt mt` with `block_shape kt mt
+    (fun _ => true)`, declared, `env_model`, `wf`, consistent instance,
+    satisfying valuation): `mvp_target_arg_small` (such an argument denotes,
+    in `penv g w mt Bs`, a member of `interp_sort w body.ind_sort`, via
+    `block_args_interp` + `abstract_ind_stable` +
+    `block_family_small_selected`), `mvp_target_args_tsat`,
+    `mvp_container_pars_fit`.
+  * `mvp_copy_pars_fit`: for `mt := mvp_compile Σ kn target md`, a key `k`
+    with container `cmd` (assumption params, `#|params| = npars`) and
+    `mvp_args_okb target md k cmd = true`, `pars_fit g mt w Bs` implies
+    `pars_fit g cmd w (map (interp g w (penv g w mt Bs)) k.2)`.
+  * Rose chaining (nested fields inside the container) needs no new work:
+    it is excluded by the settled `mvp_copy_okb` restriction
+    (`nmc_rose_copy_rejected`); container fields mention only the
+    container's own block and its parameters.
+  Remaining for b5-to-M6 glue: `pars_fit g mt w Bs` for the target itself
+  is supplied by the caller (it is the source's parameter fit, transported
+  along `mvp_params_context`).
+
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
 Superseded by "Finishing plan" above. The six-step plan (1 target statement,
