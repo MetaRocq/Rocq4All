@@ -124,6 +124,35 @@ Qed.
 
 Module ModelNestedNewInd (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedEnvCons.ModelNestedEnvCons Z C.
+
+(** ** Scope closedness of a source block, as a decidable restriction
+
+    [ind_closed] is what the plain path derives from the typing of a block
+    (see [block_ok_of]).  For a nested source it is checked instead:
+    [mvp_closedb P md] is the boolean mirror of [ind_closed P md b] for every
+    body [b], with [P] the names declared in the environment of the block. *)
+Definition ind_closedb (P : kername -> bool) (md : mutual_inductive_body) (b : one_inductive_body) : bool :=
+  (md.(ind_npars) =? context_assumptions md.(ind_params)) &&
+  tclosed P 0 (List.rev md.(ind_params)) &&
+  forallb (fun c => tclosed P #|md.(ind_params)| (List.rev c.(cstr_args)) &&
+    forallb (wfm P (#|c.(cstr_args)| + #|md.(ind_params)|)) c.(cstr_indices) &&
+    (#|c.(cstr_indices)| =? context_assumptions b.(ind_indices))) b.(ind_ctors).
+
+Definition mvp_closedb (P : kername -> bool) (md : mutual_inductive_body) : bool :=
+  forallb (ind_closedb P md) md.(ind_bodies).
+
+Lemma ind_closedb_spec P md b : ind_closedb P md b -> ind_closed P md b.
+Proof.
+  rw /ind_closedb => /andP [/andP [/Nat.eqb_eq hn hp] /forallb_forall hc]. split; [exact hn|exact hp|].
+  apply Forall_forall. intros c hin. move: (hc c hin) => /andP [/andP [h1 h2] /Nat.eqb_eq h3].
+  now repeat split.
+Qed.
+
+Lemma mvp_closedb_spec P md i b : mvp_closedb P md -> nth_error md.(ind_bodies) i = Some b -> ind_closed P md b.
+Proof.
+  rw /mvp_closedb => /forallb_forall h hb. exact (ind_closedb_spec P md b (h b (nth_error_In _ _ hb))).
+Qed.
+
 Import L.
 Set Default Goal Selector "!".
 
@@ -697,6 +726,39 @@ Section NewInd.
                   i (ind_sort b) _) hw) as hw'.
     exact (tsmall_wv gs v [] _ _ _ _ hgs (ctel_closed_src i b k c hb hk)
              (fun j => sym (penv_vw gs v [] md pv hgs hP j)) hw').
+  Qed.
+
+  Lemma ni_closed_new (clo : mvp_closedb (declared_name Σc) md) :
+    forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl ->
+    ind.(inductive_mind) = kn -> ind_closed (declared_name Σc) mdecl idecl.
+  Proof.
+    intros [m i] mdecl idecl hd hm.
+    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m.
+    exact (mvp_closedb_spec _ md i idecl clo hb).
+  Qed.
+
+  Lemma ni_recarg_new : forall ind mdecl idecl k cdecl q dd Δd ind' u' args' s',
+    declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
+    FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
+    ind'.(inductive_mind) = ind.(inductive_mind) -> u' = abstract_ind_instance mdecl.
+  Proof.
+    intros [m i] mdecl idecl k cdecl q dd Δd ind' u' args' s' hd hm.
+    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b, cdecl into c.
+    intros hk hq _ hdec hm'. cbn in hm'.
+    have hbi := nth_error_In _ _ hb. have hci := nth_error_In _ _ hk.
+    assert (h : mvp_field_okb rest kn tg md dd.(decl_type)).
+    { move: fok => /forallb_forall /(_ b hbi) /forallb_forall /(_ c hci) /forallb_forall
+        /(_ dd (nth_error_In _ _ hq)). exact. }
+    move: h => /andP [_ /orP [/orP [hn|hn]|hn]].
+    - destruct (decl_type dd) eqn:et; cbn in hn; try discriminate.
+      cbn in hdec. injection hdec as _ e1 _ _ _. rw -e1 in hm'.
+      move: hn => /andP [hn _]. by rw hm' eqb_refl in hn.
+    - have h := decompose_prods_noocc kn _ _ _ _ _ hn hdec. cbn in h.
+      move: h => /andP [h _]. by rw hm' eqb_refl in h.
+    - destruct (decompose_prods_rec_shape _ _ _ _ _ _ _ _ _ hn hdec) as [ind0 [args0 [e _]]].
+      injection e as _ e2 _. rw e2. reflexivity.
   Qed.
 
 End NewInd.
