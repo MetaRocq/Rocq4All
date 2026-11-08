@@ -32,19 +32,61 @@ Definition mvp_params_at (n depth : nat) : list term := map (fun p => tRel (dept
 (** Terms as field views: references to the original bodies of [target]
     become [nfv_recursive], products ending in such a reference become
     [nfv_product]; everything else is retained. *)
-Fixpoint mvp_view_of_term (target : kername) (t : term) : nested_field_view :=
+Fixpoint mvp_view_of_term (target : kername) (u : Instance.t) (t : term) : nested_field_view :=
   match t with
-  | tInd ind u args =>
-    if ind.(inductive_mind) == target then nfv_recursive ind.(inductive_ind) args else nfv_constant t
+  | tInd ind ui args =>
+    if (ind.(inductive_mind) == target) && (ui == u) then nfv_recursive ind.(inductive_ind) args
+    else nfv_constant t
   | tProd na sA sB A B =>
     if no_ind_occ target A then
-      match mvp_view_of_term target B with
+      match mvp_view_of_term target u B with
       | nfv_constant _ => nfv_constant t
       | v => nfv_product na sA sB A v
       end
     else nfv_constant t
   | _ => nfv_constant t
   end.
+
+(** The view denotes the term back. *)
+Lemma mvp_view_of_term_target target u originals t :
+  nested_field_target target u originals (mvp_view_of_term target u t) = t.
+Proof.
+  induction t; cbn; try reflexivity.
+  - destruct (no_ind_occ target t1); [|reflexivity].
+    destruct (mvp_view_of_term target u t2) eqn:e; cbn; try reflexivity; now rewrite -IHt2.
+  - destruct (eqb_spec (inductive_mind ind) target) as [e|]; cbn; [|reflexivity].
+    destruct (eqb_spec ui u) as [->|]; cbn; [|reflexivity].
+    destruct ind; cbn in *; now subst.
+Qed.
+
+(** Heads of a product spine name [target] only below index [o]. *)
+Fixpoint mvp_spine_below (target : kername) (o : nat) (t : term) : bool :=
+  match t with
+  | tInd ind _ _ => negb (ind.(inductive_mind) == target) || (ind.(inductive_ind) <? o)
+  | tProd _ _ _ _ B => mvp_spine_below target o B
+  | _ => true
+  end.
+
+Lemma mvp_spine_below_lift target o n k t :
+  mvp_spine_below target o (lift n k t) = mvp_spine_below target o t.
+Proof.
+  induction t in k |- *; cbn; try reflexivity.
+  apply IHt2.
+Qed.
+
+Lemma mvp_spine_below_subst target o σ k t :
+  forallb (mvp_spine_below target o) σ -> no_ind_occ target t ->
+  mvp_spine_below target o (subst σ k t).
+Proof.
+  intros hσ. induction t in k |- *; cbn; try reflexivity.
+  - intros _. destruct (Nat.leb k n); [|reflexivity].
+    destruct (nth_error σ (n - k)) eqn:e; [|reflexivity].
+    rewrite mvp_spine_below_lift. exact (proj1 (forallb_forall _ _) hσ _ (nth_error_In _ _ e)).
+  - move/andP=> [_ h]. exact (IHt2 _ h).
+  - move/andP=> [h _]. apply/orP; left.
+    destruct (eqb_spec (inductive_mind ind) target) as [e|]; [|reflexivity].
+    rewrite e eqb_refl in h. discriminate.
+Qed.
 
 (** Classification of a container field (mirrors [classify_field]). *)
 Inductive mvp_field_kind := mk_rec (b : nat) | mk_pi (na : aname) (s1 s2 : sort) (X : term) (b : nat) | mk_fixed.
@@ -136,7 +178,7 @@ Definition mvp_original_field (q : nat) (t : term) : nested_field_view :=
   match mvp_occurrence q t with
   | Some (ind, k) =>
     nfv_container ind (k.1.2) k.2 (mvp_params_at mvp_npars q) [] (mvp_base k + ind.(inductive_ind))
-  | None => mvp_view_of_term target (nested_map_names mvp_rename t)
+  | None => mvp_view_of_term target mvp_instance (nested_map_names mvp_rename t)
   end.
 
 Definition mvp_copy_field (C : kername) (cmd : mutual_inductive_body) (k : mvp_key) (q : nat) (tc : term)
@@ -147,7 +189,7 @@ Definition mvp_copy_field (C : kername) (cmd : mutual_inductive_body) (k : mvp_k
   match mvp_classify C uv n q tc with
   | mk_rec b => ref b q
   | mk_pi na s1 s2 X b => nfv_product na s1 s2 (subst (List.rev k.2) q X) (ref b (S q))
-  | mk_fixed => mvp_view_of_term target (subst (List.rev k.2) q tc)
+  | mk_fixed => mvp_view_of_term target mvp_instance (subst (List.rev k.2) q tc)
   end.
 
 (** ** Constructors and bodies *)
