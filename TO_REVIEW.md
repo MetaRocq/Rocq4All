@@ -3014,7 +3014,7 @@ lemma peels a lift whenever the current term is one (`typed_root_unlifted`
 then supplies `spine_unlifted` for the next reflected step).
 
 
-## 59. Restoring a lifted uniform argument (open, nested chain only)
+## 59. Restoring a lifted uniform argument (decided, nested chain only)
 
 `nested_abstraction_restoration` (`PCUICNestedPositivityMarkerRestoration`)
 converts the source to the restored abstraction, so after note 58 it must
@@ -3027,3 +3027,67 @@ outermost sort back down to the innermost one, so every lift is
 it. Decision: prove `up_of (tRel n) r -> typing r P -> typing (tRel n) P ->
 cumulSpec0 Conv r (tRel n) P` by this sort squeeze, and keep the rule of
 note 58. Not yet done; the nested root is outside the four final roots.
+
+Recorded 2026-11-08: the decision above stands (sort squeeze lemma, rule of
+note 58 kept). No change of rule or assumption.
+
+## 60. The elaboration of note 46 (1) is unsound at beta redex heads (STOP, 2026-11-08)
+
+Done before the stop: `template_backend_cumul_complete`
+(`TemplateConversionSplitInferred.v`): if the inferred type `X` raises to
+the expected type `A` (`Raise Σ Γ X A`, both sorted), the Cumul comparison
+accepts with some plan. It is proved like the join, by induction on the
+normal form of a type chained to the expected one.
+
+The finding. Note 46 (1) says a check at Cumul returns an elaboration that is
+"pushed under lambdas, let bodies and the head of a beta redex spine, and eta
+expanded only at a rigid head", and that completeness rests on this
+elaboration returning its input on translations of well typed PCUIC terms
+(guard and positivity run on the elaborations, and the staged direct
+checker has fixpoints and a guard). Pushing a product plan under the head of
+a beta redex is unsound, because the body's type depends on the redex
+variable. Counterexample: take axioms `G := fun Y : Type1 => Y` (a constant
+with a body) and `k : forall Y : Type1, G Y`, and check
+
+    t := (fun Y : Type1 => fun x : nat => k Y) Set   against   nat -> Type2.
+
+The inferred type is `nat -> G Set`, whose weak head form is `nat -> Set`,
+so the Cumul comparison returns `cumul_prod nat (cumul_sort Set Type2)`.
+Pushing this plan under the head lambda and then under `fun x` reaches `k Y`
+with a sort plan, which Template does not show, so the elaboration is `t`
+itself. No PCUIC term of type `nat -> Type2` erases to `t`: a lift applies
+only to a code of a sort, `k Y : G Y` is not a sort under the abstract `Y`,
+and the type of the application is its codomain annotation instantiated at
+`Set`, whose final sort stays `Set` along any `Chain`. So the readback of
+ruling 26 (up to `template_eta_expansion`) fails for an accepted term.
+
+The pushes under lambdas and let bodies are sound: under a lambda the
+codomain plan is compared under the expected binder, and under a let the
+body's type converts by zeta to the lift of the substituted type. The
+problem is only the beta redex head. Making the push sound there needs
+a check of the pushed body (in the example, `k Y` against `Type2` under
+`Y : Type1` fails). Eta at the redex instead loses completeness of
+elaboration-equals-input: `(fun y : nat => fun x : nat => tUp Set Type (h y x)) 0
+: nat -> Type` is a translation whose erasure is not a lambda but needs a
+product plan.
+
+Options, for you to decide:
+(a) A checking mode: `check t A` pushes into lambdas and let bodies, and at
+a beta redex head `(fun y : D => b) a` checks `a` against `D` and then
+checks `b` against the lift of `A` under `y`, falling back to eta when that
+check fails. Soundness is per case. Completeness (the push succeeds on
+translations) needs a PCUIC interpolation lemma along the redex, in the
+spirit of the eta free elaboration of note 48.
+(b) Eta at every non lambda, non let head (beta redexes included), and
+restate completeness without "elaboration equals input": the guard
+obligation becomes guard on eta expansions of the translation
+(`TemplateGuardCoincide` would need a lemma that eta expansions at
+argument positions preserve the guard), and every completeness proof
+tracks PCUIC conversions between elaborated and original arguments.
+(c) Restrict the soundness root's readback to a relation that also allows
+moving lifts across beta redexes (a readback that is not an eta expansion),
+which changes the soundness root beyond notes 26 and 46.
+
+Nothing of step 2 (wiring `direct_check` to `template_backend_cumul`) is
+applied: its shape (what `direct_check` returns and how inference builds
+contexts from elaborations) depends on this choice.
