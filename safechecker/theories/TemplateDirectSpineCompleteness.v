@@ -608,3 +608,59 @@ Proof using All.
         (raise_move_vass wfΣ (typing_wf_local hB) cAE rPB)).
 Qed.
 End Spines.
+
+(** The zeta conversion behind the let check: under a definition, a type is
+    convertible to its lift after substituting the definition's body. *)
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICSigmaCalculus PCUICInstDef PCUICTyping
+  PCUICCumulativitySpec PCUICSubstCongr PCUICProofSubstitution PCUICConversionChain PCUICWeakeningTyp PCUICContextConversionTyp.
+From Stdlib Require Import ssreflect ssrbool.
+Set Default Goal Selector "!".
+
+Section Zeta.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Lemma zeta_well_subst {Γ na s b D} :
+  wf_local Σ (Γ ,, vdef na s b D) ->
+  Σ ;;; Γ ,, vdef na s b D ⊢ ((lift0 1 b) ⋅ ↑) : Γ ,, vdef na s b D.
+Proof using All.
+  intro hw.
+  pose proof (hb := unlift_TermTyp (All_local_env_tip hw).2).
+  split.
+  - intros [|x] decl hn.
+    + cbn in hn. injection hn as <-. cbn.
+      pose proof (h := weakening Σ Γ [vdef na s b D] b D wfΣ hw hb). cbn in h.
+      eapply meta_conv; [exact h|]. sigma. reflexivity.
+    + cbn. eapply meta_conv; [exact (type_Rel Σ _ (S x) decl hw hn)|].
+      sigma. apply inst_ext. intro k. reflexivity.
+  - intros [|x] decl hn c hc.
+    + right. cbn in hn. injection hn as <-. cbn in hc. injection hc as <-.
+      cbn. sigma. reflexivity.
+    + left. exists (S x), decl. split; [reflexivity|]. split; [exact hn|]. rw hc. cbn. split.
+      * f_equal. sigma. apply inst_ext. intro k. reflexivity.
+      * sigma. apply inst_ext. intro k. reflexivity.
+Qed.
+
+Lemma zeta_chain {Γ na s b D T sT} :
+  Σ ;;; Γ ,, vdef na s b D |- T : tSort sT ->
+  Chain Σ (Γ ,, vdef na s b D) T (lift0 1 (T {0 := b})).
+Proof using All.
+  intro hT.
+  pose proof (hw := typing_wf_local hT).
+  assert (cs : conv_subst (Σ := Σ) (Γ ,, vdef na s b D) (Γ ,, vdef na s b D) ids ((lift0 1 b) ⋅ ↑)
+    (Γ ,, vdef na s b D) (Γ ,, vdef na s b D)).
+  { refine {| cs_wf := hw; cs_wf' := hw; cs_srcwf := hw;
+      cs_left := well_subst_identity hw; cs_right := zeta_well_subst hw;
+      cs_cc := cumul_ctx_pb_refl hw; cs_src := cumul_ctx_pb_refl hw |}.
+    intros [|x] decl hn.
+    - cbn in hn. injection hn as <-. cbn. rw subst_ids.
+      eapply cumul_rel with (decl := vdef na s b D); [exact hw|reflexivity|reflexivity].
+    - cbn. apply cumul_Refl. rw subst_ids. exact (type_Rel Σ _ (S x) decl hw hn). }
+  pose proof (c := typing_subst_congr (wfΣ := wfΣ) hT _ _ _ _ _ cs).
+  rw !subst_ids in c. cbn in c.
+  assert (e : T.[lift0 1 b ⋅ ↑] = lift0 1 (T {0 := b})).
+  { rw /subst1 subst0_inst. sigma. apply inst_ext. intros [|k]; reflexivity. }
+  rw e in c.
+  eapply chain_cons; [exists sT; exact c|apply chain_nil].
+Qed.
+End Zeta.
