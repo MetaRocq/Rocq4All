@@ -174,3 +174,4 @@ theories/PCUICIrrelevantGuardBoundaryTests.v
 theories/PCUICConstantTrueGuardRefutationTests.v
 
 theories/TemplateNestedExportPipeline.v
+theories/TemplateMutualImport.v

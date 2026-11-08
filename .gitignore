@@ -152,3 +152,5 @@ pipeline/extracted/
 pipeline/_build/
 pipeline/tests/
 pipeline/*.exe
+pipeline/mutual_extracted/
+pipeline/_mutual_build/

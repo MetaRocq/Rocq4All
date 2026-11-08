@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Bounded experimental mutual-import and public-checker replay regressions."""
+import copy
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+MUTUAL = Path(sys.argv[1] if len(sys.argv) > 1 else 'pipeline/mutual_checker.exe').resolve()
+CHECKER = Path(sys.argv[2] if len(sys.argv) > 2 else 'pipeline/checker.exe').resolve()
+ENV = dict(os.environ, OCAMLRUNPARAM='b,l=512M')
+COUNT = 0
+
+
+def run(label, source, expected, verify=None):
+    global COUNT
+    with tempfile.TemporaryDirectory(prefix='mutual-import-test-') as tmp:
+        out = Path(tmp) / 'checked.ndjson'
+        if isinstance(source, list):
+            source_path = Path(tmp) / 'input.ndjson'
+            source_path.write_text(''.join(json.dumps(x, ensure_ascii=False) + '\n' for x in source))
+        else:
+            source_path = HERE / source
+        p = subprocess.run([str(MUTUAL), str(source_path), str(out)], capture_output=True,
+                           text=True, timeout=60, env=ENV)
+        if p.returncode != expected:
+            raise AssertionError(f'{label}: expected {expected}, got {p.returncode}\n{p.stdout}\n{p.stderr}')
+        if expected == 0:
+            rows = [json.loads(s) for s in out.read_text().splitlines()]
+            if verify:
+                verify(rows)
+            replay = subprocess.run([str(CHECKER), str(out), str(Path(tmp) / 'replay.ndjson')],
+                                    capture_output=True, text=True, timeout=60, env=ENV)
+            if replay.returncode:
+                raise AssertionError(f'{label}: public raw-environment replay failed: {replay.stderr}')
+        COUNT += 1
+        print(f'PASS {label}', flush=True)
+
+
+def verify_counts(expected):
+    def verify(rows):
+        counts = [len(x['rinductive']['bodies']) for x in rows if 'rinductive' in x]
+        for count in expected:
+            assert count in counts, (expected, counts)
+        names = {x['in']: x['str']['str'] for x in rows if 'in' in x and 'str' in x}
+        recursors = [x['rconst'] for x in rows if 'rconst' in x
+                     and '"rec"' in names.get(x['rconst']['name'], '')]
+        assert recursors and all(c['body'] is not None for c in recursors), 'temporary recursor signature escaped'
+    return verify
+
+
+run('parameterized and three-family mutual blocks', 'MutualInductives.ndjson', 0, verify_counts([2, 3]))
+run('CSLib generated mutual below families', 'MutualBelow.ndjson', 0, verify_counts([2]))
+run('ordinary singleton/nested input compatibility', 'ProofRecordEta.ndjson', 0)
+BASE = [json.loads(s) for s in (HERE / 'MutualInductives.ndjson').read_text().splitlines()]
+
+
+def mutate(label, change, expected=1):
+    rows = copy.deepcopy(BASE)
+    block = next(x['inductive'] for x in rows if 'inductive' in x and len(x['inductive']['types']) > 1)
+    change(block)
+    run(label, rows, expected)
+
+
+mutate('wrong family inventory', lambda b: b['types'][1].update(all=[b['types'][1]['name']]))
+mutate('wrong recursor family inventory', lambda b: b['recs'][0].update(all=[]))
+mutate('missing mutual recursor', lambda b: b['recs'].pop())
+mutate('wrong motive count', lambda b: b['recs'][0].update(numMotives=1))
+mutate('wrong minor count', lambda b: b['recs'][0].update(numMinors=0))
+mutate('wrong constructor index', lambda b: b['ctors'][0].update(cidx=37))
+mutate('wrong constructor owner', lambda b: b['ctors'][0].update(induct=b['types'][1]['name']))
+mutate('wrong constructor field count', lambda b: b['ctors'][0].update(numFields=17))
+mutate('wrong rule field count', lambda b: b['recs'][0]['rules'][0].update(nfields=17))
+mutate('duplicate rule', lambda b: b['recs'][0]['rules'].append(copy.deepcopy(b['recs'][0]['rules'][0])))
+mutate('missing rule', lambda b: b['recs'][0]['rules'].pop())
+mutate('unsupported unsafe mutual member', lambda b: b['types'][0].update(isUnsafe=True))
+mutate('unsupported nested mutual member', lambda b: b['types'][0].update(numNested=1), 2)
+print(f'all {COUNT} mutual checks passed')

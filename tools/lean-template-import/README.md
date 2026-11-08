@@ -28,6 +28,53 @@ metadata. This handles higher-order eta expansion such as `H FreeM` becoming
 `tests/EtaProjection.lean` and its Lean/raw Template exports reproduce this case;
 the importer suite also checks malformed projection metadata remains rejected.
 
+## Experimental mutual-block importer
+
+The normal streaming importer is unchanged. A separate experimental entry point
+accepts ordinary multi-family Lean blocks, emits a native Template mutual block,
+and submits the entire output (including recursors) to the same public kernel
+checker:
+
+```sh
+opam exec --switch=rocq-dev -- make -C export -f Makefile.rocq -j4 theories/LeanMutualTranslate.vo
+opam exec --switch=rocq-dev -- make -C safechecker -f Makefile.safechecker -j4 theories/TemplateMutualImport.vo theories/GuardChecker/TemplateDirectUnguardedGuard.vo
+opam exec --switch=rocq-dev -- make -C pipeline mutual_checker.exe
+pipeline/mutual_checker.exe input.ndjson checked.ndjson
+python3 tools/lean-template-import/tests/test_mutual_import.py \
+  pipeline/mutual_checker.exe pipeline/checker.exe
+```
+
+Generate the component Makefiles with the usual local setup first. The existing
+concrete executable guard is used, with its unchanged limitations on termination
+certification. `TemplateMutualImport.run_mutual_import_sound` proves acceptance
+soundness under the existing kernel certificate. It does not prove the mutual
+translation preserves Lean source semantics, a Lean round trip, or definedness.
+The auxiliary command explicitly labels that scope. Its output can be replayed
+by the regular checker as raw Template input.
+
+`LeanMutualTranslate.v` resolves each member and its constructors, validates the
+complete member/constructor/recursor inventories, and translates references to a
+shared block name with their actual member indices. Common parameter and universe
+layouts are checked. The existing finite-group recursor closure is reused with
+all motives/minors and the rules belonging to each major-premise family;
+temporary recursor signatures are never emitted as axioms. The old importer's
+internal `idecl` lookup now respects a nonzero member index; the index-zero path
+and existing importer proofs are preserved. Multi-family blocks themselves
+remain refused by the normal reader.
+
+The experimental route accepts the two CSLib-generated
+`Cslib.Mech.FunCallEval.EvalExpr.below` families at revision
+`990e65a685bed413f43b139db900a36ad5322a10`, Lean 4.34.0. `MutualBelow.ndjson`
+is that standard exporter dependency closure. `MutualInductives.lean` and its
+export test polymorphic shared parameters, two/three-member recursive blocks,
+constructors and all generated recursors. The suite rechecks emitted environments
+with the normal checker and rejects malformed inventories, indices, rule/field
+counts and unsafe inputs. Nested source mutual blocks and unsupported
+parameter/universe layouts are still refused. Projection forms unsupported by
+the singleton helper, including projections of nonzero family indices, remain
+unsupported. This is not general Lean mutual support or a replacement for the
+streaming reader.
+
 ## Sparse-case performance reproduction
 
 `tests/SparseMatcherProbe.lean` reduces the CSLib process timeout to a
@@ -35,7 +82,12 @@ seven-constructor datatype and a Boolean classifier. Its standard Lean 4.34.0
 export is checked in beside it. This input imports successfully and its datatype
 passes positivity. Checking the generated `ActionProbe.isInternal._sparseCasesOn_1`
 constant is slow: a proof-argument type comparison evaluates the closed expression
-`1 &&& (97 >>> 1) == 1`. The largest literal in this export is 97.
+`1 &&& (97 >>> 1) == 1`. The largest literal in this export is 97. `SparseBitTest.lean` and its
+export isolate exactly this Boolean constraint as a theorem proved by `rfl`, without
+any sparse matcher or CSLib dependency. That export also remains incomplete at a
+20-second limit: the bottleneck includes arithmetic conversion itself, not only
+inference of generated matcher syntax. Run the benchmark with its `.ndjson`
+path explicitly to reproduce that narrower test.
 
 Run this separately from the functional importer regressions:
 
@@ -96,11 +148,10 @@ certificates add `sn_resources` and `guard_resources` premises. Integrating that
 engine requires an explicit contract decision; it is not an interchangeable
 optimization under the existing assumptions.
 
-One other survey refusal concerns the two generated
-`Cslib.Mech.FunCallEval.EvalExpr.below` families. The reader currently represents
-one family per `XDInd` and refuses multi-family Lean blocks. Supporting these
-requires mutual symbol/index and recursor translation, not removal of the parse
-guard alone. The original nested `EvalExpr` family is already accepted.
+The generated mutual `EvalExpr.below` refusal can now be handled by the separate
+experimental importer above. The normal reader still represents one family per
+`XDInd`; its original refusal and the baseline survey results remain unchanged.
+The original nested `EvalExpr` family was already accepted.
 
 ## Build and run
 

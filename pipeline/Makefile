@@ -67,6 +67,26 @@ checker.exe: _build/.stamp
 export_tests.exe: _build/.stamp
 	cd _build && ocamlfind ocamlopt -package $(PKGS) -linkpkg pipeline.cmxa export_tests.cmx -o ../$@
 
+# Experimental mutual translator. Kept separate from the streaming importer
+# and its source-roundtrip proofs; every output passes the same kernel checker.
+mutual_extracted/.stamp: MutualInputs.v Makefile ../Makefile.conf $(DEPS_VO)
+	rm -rf mutual_extracted && mkdir -p mutual_extracted
+	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline MutualInputs.v
+	touch $@
+
+_mutual_build/.stamp: mutual_extracted/.stamp byte_string.ml mutual_main.ml
+	rm -rf _mutual_build && mkdir -p _mutual_build
+	cp mutual_extracted/*.ml mutual_extracted/*.mli byte_string.ml mutual_main.ml _mutual_build/
+	cd _mutual_build && ulimit -s unlimited && \
+	  ocamlfind ocamldep -sort *.mli *.ml > .compile-order && \
+	  ocamlfind ocamlopt -w -a -package $(PKGS) -c $$(cat .compile-order)
+	touch $@
+
+mutual_checker.exe: _mutual_build/.stamp
+	cd _mutual_build && ocamlfind ocamldep -sort *.ml > .link-order && \
+	  ocamlfind ocamlopt -package $(PKGS) -linkpkg \
+	    $$(sed 's/\.ml/.cmx/g' .link-order) -o ../$@
+
 runtime_tests.exe: _build/.stamp runtime_tests.ml
 	ocamlfind ocamlopt -I _build -package $(PKGS) -linkpkg _build/pipeline.cmxa runtime_tests.ml -o $@
 
@@ -80,7 +100,7 @@ test: all runtime_tests.exe legacy_checker.exe
 	python3 test_streaming.py
 
 clean:
-	rm -rf extracted _build tests checker.exe export_tests.exe runtime_tests.exe legacy_checker.exe \
+	rm -rf extracted _build mutual_extracted _mutual_build tests mutual_checker.exe checker.exe export_tests.exe runtime_tests.exe legacy_checker.exe \
 	  *.vo *.vok *.vos *.glob .*.aux
 
 .PHONY: all test clean
