@@ -47,8 +47,10 @@ Proof. reflexivity. Qed.
 Example nmc_rose_block_ok : mvp_block_okb nrs_tree_block = true.
 Proof. reflexivity. Qed.
 
-(** Rejected: [node : Box Tree -> Type0 -> Tree] has an occurrence field
-    before an ordinary one (the shape of [node : list Tree -> nat -> Tree]). *)
+(** Accepted since G1 (late fields inferred in the parameter context):
+    [node : Box Tree -> Type0 -> Tree] has an occurrence field before an
+    ordinary one (the shape of [node : list Tree -> nat -> Tree]).  The old
+    trailing restriction [mvp_occ_orderb] still rejects it. *)
 Definition nmc_misordered_view :=
  {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type1;
     nbv_elimination := IntoAny; nbv_relevance := Relevant;
@@ -56,7 +58,9 @@ Definition nmc_misordered_view :=
       (nfv_constant (tInd nrs_box [] [nrs_tree]))
       (ncv_argument nm_name Sort.type1 Sort.type0 (nfv_constant (tSort Sort.type0)) (ncv_result [])))] |}.
 Definition nmc_misordered := nested_declaration_block nm_source Monomorphic_ctx [] [nmc_misordered_view] [].
-Example nmc_misordered_rejected : mvp_order_okb nmc_env nm_source nmb_target nmc_misordered = false.
+Example nmc_misordered_accepted : mvp_order_okb nmc_env nm_source nmb_target nmc_misordered = true.
+Proof. reflexivity. Qed.
+Example nmc_misordered_old_rejected : mvp_occ_orderb nmc_env nm_source nmc_misordered = false.
 Proof. reflexivity. Qed.
 Example nmc_misordered_flags :
   map (mvp_occ_flags nmc_env nm_source) (concat (map ind_ctors nmc_misordered.(ind_bodies))) = [[true; false]].
