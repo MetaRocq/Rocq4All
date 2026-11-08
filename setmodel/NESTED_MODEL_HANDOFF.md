@@ -3379,6 +3379,84 @@ the historical `only_supported_nested` chain are untouched.
   `mvp_source_shapeb`/`mvp_source_okb` (indices, dependent fields: G3, G4),
   `mvp_block_okb` (indices: G4), `mvp_fields_okb` (G4-G6).
 
+### G2: universe-polymorphic containers (done 2026-11-08, branch setmodel-g2)
+
+Lifted:
+- `mvp_monomorphicb cmd` on containers (`mvp_container_okb`). It is replaced
+  by the decidable check `closedu_instance 0 k.1.2` on the key instance.
+- The "empty key instances" conjunct (`forallb (is_nil k.1.2) keys`) of
+  `mvp_transfer_okb` (ST) and `mvp_nested_transfer_okb` (ModelNestedEnv).
+  `mvp_nested_transfer_okb` is now just `mvp_monomorphicb md`.
+- Template containers: they are quoted as polymorphic with irrelevant
+  variance. Container variance is never read (copies get
+  `ind_variance = None`), so they are covered by the same path.
+
+Compiler (`NestedMvpCompile.v`). `mvp_copy_field` classifies the raw
+container field at the container's abstract instance, then instantiates
+the outputs at the key instance `ui := k.1.2`: the fixed type
+`subst (rev args) q (tc@[ui])`, the product domain `X@[ui]` and the
+sorts `s1@[ui]`, `s2@[ui]`. Field sorts go through `mvp_inst_sorts ui`
+(a sort-only map over the context, so `mvp_fields` is unchanged), and the
+copy body sort is `ind_sort@[ui]`. `mvp_arg_okb ui` checks
+`p.decl_type@[ui] == tSort b.ind_sort`, and `mvp_occ_sorts_okb` checks
+`b.ind_sort@[ui] == d.decl_sort`.
+
+Typing (`NestedMvpCtorTyping.v`, `NestedMvpBodyCheck.v`):
+- `mvp_key_consistent`: a key instance is consistent for its container. It
+  is read off the source constructor typing (`mvp_keys_inv`, then
+  `inversion_tInd` on the field).
+- `poly_complete_typing`: `typing_complete` followed by
+  `typing_subst_instance_decl`.
+- The Copy section takes `hcons : consistent_instance_ext Σ cmd.univs ui`
+  instead of `hmono`, and works in `cmd.params@[ui]`.
+- `mvp_check_ind_sorts_inst` instantiates `check_ind_sorts`, via
+  `consistent_instance_valid_constraints` and `leq_sort_subst_instance`.
+- `noccur_between_subst_instance` and `nondep_fields_inst_sorts` are new
+  helpers in `NestedMvpTarget.v`.
+
+Semantics:
+- `nested_field_certb` takes the key instance `ui`. The Correspondence
+  sections of `ModelNestedSupportedCorr.v` and GR now take `uc`, `ut` with
+  `closedu_instance 0 uc`, which lifts the old `uc = ut` limitation.
+- New lemmas in `ModelInterp.v`: `vagree_closedu_instance` and
+  `interp_closedu_instance`
+  (`interp (siv u v) (t@[ui]) ≡ interp (siv ui v) t` for closed `ui`).
+- Pars-fit (`mvp_target_args_tsat`, `mvp_container_pars_fit`,
+  `mvp_copy_pars_fit`) is at `siv k.1.2 v`.
+- ST: `container_field_transfer` instantiates the realization at
+  `uc := ui`, `ut := []`. The new section hypothesis `keys_consistent`
+  (supplied by `mvp_key_consistent` in `nested_cons_checked`) gives
+  `instc` through `consistent_instance_ext_mono_ext`.
+
+Key deduplication stays syntactic. This is sound, since equal keys get
+equal copies and distinct but equivalent instances only cost an extra
+copy.
+
+Tests:
+- `NestedMvpCompileTests`: `nmc_ulisttree_*` and `nmc_uopen_copy_rejected`.
+- `ModelNestedEnvTests`: `node : list@{Set} Tree -> Tree` over a genuinely
+  polymorphic `list@{u}` passes `mvp_nested_okb` and `mvp_env_okb`
+  (`ulist_env_ok`). An open key instance is rejected. A polymorphic source
+  is rejected (`ptree_rejected`, G2b).
+- GuardTree is accepted and Rose rejected, as before. `nmc_types` is now a
+  boolean `==` check, because `subst_instance []` rebuilds universe sets
+  with different proof terms.
+- G13 probe on `typing_block`: unchanged (0 keys, monomorphic).
+- `Print Assumptions checked_sprop_consistency` is identical to setmodel-m5.
+
+Remaining restrictions:
+- G2b: sources must be monomorphic (`mvp_monomorphicb md`). Lifting this
+  needs ST/NewInd at an abstract instance: the target instance becomes the
+  source's abstract instance, keys may mention source variables
+  (`list@{u} Tree@{u}`), and the closedu bridge of NewInd (`cls`/`clt`,
+  `closedu_ind_agree2 ... []`) must become a `subst_instance` bridge. With
+  monomorphic sources, source variance is moot.
+- Key instances must be closed (`closedu_instance 0`). For a monomorphic
+  source this holds for every well-formed occurrence.
+- `closedu_mindb md`/`mt` are kept as decidable checks. For a monomorphic
+  source they hold whenever the key instances are closed, so they are not
+  an additional restriction.
+
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
 Superseded by "Finishing plan" above. The six-step plan (1 target statement,
