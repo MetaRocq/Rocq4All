@@ -3450,7 +3450,9 @@ telescope. Sources whose erasure is an inductive, product, lambda or redex may
 sit under lifts; the reflection peels them (`nested_typed_peel_lifts`, one
 `tanc_up` per lift) and works on the lift core.
 
-## 73. Nested source accessibility transports along lift erasure, not skeletons
+## 73. Nested source accessibility transports along lift erasure, not skeletons (RULED 2026-11-08)
+
+RULED 2026-11-08: go with 73.
 
 Working decision (2026-11-08). Since `nsd_up` peels a lift as its own descent
 edge, the per-edge lemma `nested_source_descent_skeleton_depth` is false
