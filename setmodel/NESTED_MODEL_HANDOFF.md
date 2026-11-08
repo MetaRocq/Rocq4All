@@ -2466,7 +2466,7 @@ to be revisited.
     `nmc_misordered_flags` (`node : Box Tree -> Type0 -> Tree`, flags
     `[true; false]`).
 
-  (b2) `ncc_typed` - EXACT REMAINING PLAN (not started in Rocq):
+  (b2) `ncc_typed` - PLAN (kept for reference; now DONE, see the next entry):
   Resources found:
   - `MetaRocq.SafeChecker.PCUICAbstractUniverseIdentity` (in the setmodel
     load path, built): `abstract_instance_consistent Σ : wf_ext_wk Σ ->
@@ -2520,6 +2520,38 @@ to be revisited.
   `nested_container`), and assemble
   `nested_compiled_target_environment_unstaged` with no typing premises.
 
+
+  (b2) `ncc_typed` DONE for original constructors (2026-11-08,
+  `theories/NestedMvpCtorTyping.v`, no strengthening needed):
+  - `ctx_inst_rels`, `ctx_inst_params` (plan step 1: the parameter variables
+    instantiate `rev Δ` for a closed assumption context Δ);
+  - Section Env (Σ0 kn target md, `wf Σ0`, `on_udecl`, both names fresh,
+    `kn <> target`, `on_inductive Σ kn md`, `mvp_source_okb`, `mvp_block_okb`,
+    and the new documented decidable premise `forallb is_assumption
+    md.(ind_params)`, already part of the MVP restriction "params are
+    assumptions"):
+    - renaming setup for `mvp_swap kn target` from the source arities
+      environment to the target one: `mvp_rename_arities`
+      (`rename_mib_agree` on the arities), `mvp_agree`, `mvp_prefix_agree`,
+      `mvp_rec_agree`, `mvp_fresh_target`, then `mvp_typing_swap`,
+      `mvp_lift_typing_swap`, `mvp_wf_local_swap`;
+    - universes: `mvp_wf_ext_wk`, `mvp_sort_id`, `mvp_params_inst`,
+      `mvp_consistent`; `mvp_type_ind` (plan step 2: `type_Ind` for any
+      compiled body without indices, applied to the parameter variables);
+    - `mvp_fields_typed` (plan step 3: induction on the fields, outermost
+      first; leading non-occurrence fields come from `on_cargs`, transported
+      by the swap, and the compiled context is `rnc` of the source prefix;
+      trailing occurrence fields use `mvp_type_ind` on the copy and the sort
+      from `mvp_occ_sorts_okb`; ordering from `mvp_occ_orderb`);
+    - `mvp_original_ncc_typed (hord : mvp_order_okb ..) (hsorts :
+      mvp_copy_sorts_okb ..) i b j c`: `nested_constructor_typed Σt target
+      (abstract_ind_instance mt) #|mvp_originals| i b.(ind_sort)
+      (nested_binders_context (mvp_params md))
+      (mvp_original_constructor .. c).2` where `Σt = arities_env (Σ0,
+      md.(ind_universes)) target mt`.
+  Next: (b3) the same for copy constructors (container fields from the
+  container's `on_cargs` with `subst (rev k.2)`, trailing recursive fields
+  by `mvp_type_ind`), then (b4), (b5).
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
 Superseded by "Finishing plan" above. The six-step plan (1 target statement,
