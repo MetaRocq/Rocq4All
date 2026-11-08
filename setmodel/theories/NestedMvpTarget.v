@@ -13,7 +13,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICInductiveRenamingFacts PCUICInductiveRenaming.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualSyntax NestedMutualDeclarations
- NestedSupportedTarget NestedMvpCompile ModelNestedBlockRealization.
+ NestedSupportedTarget NestedMvpCompile ModelNestedBlockRealization NestedMvpInfer.
 Set Default Goal Selector "!".
 
 (** ** [noccur_between] under renaming, lifting and substitution *)
@@ -875,8 +875,6 @@ Definition mvp_containers_orderb Σ kn target md : bool :=
   forallb (fun k => match mvp_container Σ k with Some cmd => mvp_rec_orderb k.1.1 cmd | None => true end)
     (mvp_keys Σ kn target md).
 
-Definition mvp_order_okb Σ kn target md : bool :=
-  mvp_occ_orderb Σ kn md && mvp_containers_orderb Σ kn target md.
 
 Lemma mvp_occ_orderb_spec Σ kn md : mvp_occ_orderb Σ kn md = true ->
   forall b c, In b md.(ind_bodies) -> In c b.(ind_ctors) ->
@@ -908,6 +906,85 @@ Proof.
   - move=> /forallb_forall h k cmd hk e. move: (h k hk). now rewrite e.
   - intros h. apply/forallb_forall. intros k hk.
     destruct (mvp_container Σ k) eqn:e; [now apply h|reflexivity].
+Qed.
+
+(** Late fields (G1).  A field at or after the first genuine occurrence
+    that is not an occurrence (so it is kept as is and does not become a
+    copy) is typed in the parameter context alone: it is syntactically the
+    lift of its lowering, and the lowering is accepted by the decidable
+    inference [mvp_check] in the arities environment of the source block.
+    This replaces the former requirement that such fields be absent
+    ([mvp_occ_orderb], which implies it: [mvp_late_okb_of_occ_orderb]). *)
+Definition mvp_src_oki (md : mutual_inductive_body) (ud : universes_decl) (u : Instance.t) : bool :=
+  mvp_mono_inst ud u || ((ud == md.(ind_universes)) && (u == mvp_instance md)).
+
+Definition mvp_late_fieldb Σ kn md q (d : context_decl) : bool :=
+  let T' := mvp_lower q d.(decl_type) in
+  (lift0 q T' == d.(decl_type)) &&
+  mvp_check (mvp_ext_lookup Σ kn md) (mvp_src_oki md) md.(ind_params) T' (tSort d.(decl_sort)).
+
+Fixpoint mvp_late_fieldsb Σ kn target md g q (T : context) : bool :=
+  match T with
+  | [] => true
+  | d :: T =>
+    ((q <? g) || isSome (mvp_occurrence Σ kn target g q d.(decl_type)) || mvp_late_fieldb Σ kn md q d)
+    && mvp_late_fieldsb Σ kn target md g (S q) T
+  end.
+
+Definition mvp_late_okb Σ kn target md : bool :=
+  forallb (fun b => forallb (fun c => let T := List.rev c.(cstr_args) in
+    mvp_late_fieldsb Σ kn target md (mvp_first_occ Σ kn T) 0 T) b.(ind_ctors)) md.(ind_bodies).
+
+Lemma mvp_late_fieldsb_spec Σ kn target md g T : forall q, mvp_late_fieldsb Σ kn target md g q T ->
+  forall i d, nth_error T i = Some d -> g <= q + i ->
+  mvp_occurrence Σ kn target g (q + i) d.(decl_type) = None -> mvp_late_fieldb Σ kn md (q + i) d.
+Proof.
+  induction T as [|d0 T IH]; intros q h i d hi hle hn; [destruct i; discriminate|].
+  cbn [mvp_late_fieldsb] in h. move/andP: h => [h0 h1]. destruct i as [|i]; cbn in hi.
+  - injection hi as <-. rewrite Nat.add_0_r in hle hn |- *. move: h0. rewrite hn /=.
+    case: (Nat.ltb_spec q g) => hq /=; [lia|]. exact.
+  - rewrite -Nat.add_succ_comm. apply (IH (S q) h1 i d hi); rewrite Nat.add_succ_comm; assumption.
+Qed.
+
+Lemma mvp_late_fieldsb_of_occ Σ kn target md g T : forall q,
+  (forall i d, nth_error T i = Some d -> g <= q + i -> nested_occ Σ kn d.(decl_type)) ->
+  mvp_late_fieldsb Σ kn target md g q T.
+Proof.
+  induction T as [|d0 T IH]; intros q h; [reflexivity|].
+  cbn [mvp_late_fieldsb]. apply/andP; split.
+  - case: (Nat.ltb_spec q g) => hq //=.
+    destruct (mvp_occurrence Σ kn target g q d0.(decl_type)) eqn:e; [reflexivity|].
+    destruct (mvp_occurrence_none _ _ _ _ _ _ e) as [hno|hlt]; [|lia].
+    have := h 0 d0 eq_refl ltac:(lia). by rewrite hno.
+  - apply IH. intros i d hi hle. apply (h (S i) d hi). lia.
+Qed.
+
+Lemma mvp_late_okb_spec Σ kn target md : mvp_late_okb Σ kn target md ->
+  forall b c, In b md.(ind_bodies) -> In c b.(ind_ctors) ->
+  forall i d, nth_error (List.rev c.(cstr_args)) i = Some d -> mvp_first_occ Σ kn (List.rev c.(cstr_args)) <= i ->
+  mvp_occurrence Σ kn target (mvp_first_occ Σ kn (List.rev c.(cstr_args))) i d.(decl_type) = None ->
+  mvp_late_fieldb Σ kn md i d.
+Proof.
+  move=> h b c hb hc i d hi hle hn.
+  move/forallb_forall: h => /(_ b hb) /forallb_forall /(_ c hc) h.
+  exact (mvp_late_fieldsb_spec _ _ _ _ _ _ 0 h i d hi hle hn).
+Qed.
+
+Definition mvp_order_okb Σ kn target md : bool :=
+  mvp_late_okb Σ kn target md && mvp_containers_orderb Σ kn target md.
+
+Lemma mvp_late_okb_of_occ_orderb Σ kn target md : mvp_occ_orderb Σ kn md -> mvp_late_okb Σ kn target md.
+Proof.
+  move=> h. apply/forallb_forall => b hb. apply/forallb_forall => c hc.
+  apply mvp_late_fieldsb_of_occ. intros i d hi hle.
+  exact (mvp_occ_orderb_spec Σ kn md h b c hb hc i d hi hle).
+Qed.
+
+(** The former ordering check implies the current one. *)
+Lemma mvp_order_okb_of_old Σ kn target md :
+  mvp_occ_orderb Σ kn md && mvp_containers_orderb Σ kn target md -> mvp_order_okb Σ kn target md.
+Proof.
+  move/andP=> [h1 h2]. rewrite /mvp_order_okb mvp_late_okb_of_occ_orderb //.
 Qed.
 
 (** The compiled block hard-codes [Finite], no variance,

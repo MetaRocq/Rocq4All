@@ -11,12 +11,12 @@ From MetaRocq.Common Require Import config BasicAst Universes Environment Enviro
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
   PCUICTyping PCUICCumulativitySpec PCUICClosed PCUICClosedTyp PCUICCtxInst PCUICInductiveRenaming
   PCUICGuardSpecification PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICWfUniverses PCUICUnivSubstitutionConv
-  PCUICUnivSubstitutionTyp PCUICCompletion PCUICWeakeningTyp PCUICSubstitution PCUICSubslet.
+  PCUICUnivSubstitutionTyp PCUICCompletion PCUICWeakeningTyp PCUICSubstitution PCUICSubslet PCUICInductiveRenamingFacts.
 From MetaRocq.SafeChecker Require Import PCUICAbstractUniverseIdentity.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclarations NestedMutualTyping
   NestedMutualChecking NestedStagedTyping NestedInductiveRenaming NestedInductiveRenamingTyping
   NestedInductiveRenamingPrefix FreshNameInvariance NestedMvpCompile NestedMvpTarget NestedMvpTyping NestedMutualSyntax
-  ModelPCUICLemmas.
+  ModelPCUICLemmas NestedMvpInfer.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -463,13 +463,26 @@ Qed.
 Local Notation D := Σ0.(declarations).
 Local Notation o := #|mvp_originals D kn target md|.
 
+Lemma mvp_params_wf_src : wf_local Σs md.(ind_params).
+Proof.
+  exact (PCUICWeakeningEnvTyp.weaken_wf_local Σ Σs.1 _ wfΣ0 (nested_arities_extends Σ kn md) mvp_wf_source mvp_params_wf).
+Qed.
+
+Lemma mvp_src_oki_sound ud u : mvp_src_oki md ud u -> consistent_instance_ext Σs ud u.
+Proof.
+  rewrite /mvp_src_oki. intros ho. destruct (orb_prop _ _ ho) as [h|h]; [exact (mvp_mono_inst_sound Σs ud u h)|].
+  destruct (andb_prop _ _ h) as [e1 e2].
+  apply eqb_eq in e1, e2. subst. exact (abstract_instance_consistent Σ mvp_wf_ext_wk).
+Qed.
+
 (** *** The fields of an original constructor *)
 
-Lemma mvp_fields_typed (A : context) (g : nat) (res : nat -> list term) (ri : nat) (s : sort)
+Lemma mvp_fields_typed (wfΣt : wf Σt.1) (A : context) (g : nat) (res : nat -> list term) (ri : nat) (s : sort)
   (hbody : forall d, In d A -> d.(decl_body) = None)
   (hT : forall Ξ1 d Ξ2, A = Ξ1 ++ d :: Ξ2 ->
      lift_typing typing Σs (md.(ind_params) ,,, List.rev Ξ1) (j_vass_s d.(decl_name) d.(decl_type) d.(decl_sort)))
-  (hord : forall Ξ1 d Ξ2, A = Ξ1 ++ d :: Ξ2 -> g <= #|Ξ1| -> nested_occ D kn d.(decl_type))
+  (hlate : forall Ξ1 d Ξ2, A = Ξ1 ++ d :: Ξ2 -> g <= #|Ξ1| ->
+     mvp_occurrence D kn target g #|Ξ1| d.(decl_type) = None -> mvp_late_fieldb D kn md #|Ξ1| d)
   (hkey : forall Ξ1 d Ξ2 ind k, A = Ξ1 ++ d :: Ξ2 ->
      mvp_occurrence D kn target g #|Ξ1| d.(decl_type) = Some (ind, k) -> In k (mvp_keys D kn target md))
   (hsort : mvp_occ_sorts_okb D kn target g 0 A)
@@ -512,32 +525,45 @@ Proof.
         -- apply localenv_cons_abs; [exact hw|exact hlt].
         -- intros h. exfalso. have [_ hle] := mvp_occurrence_some _ _ _ _ _ _ _ ho.
            rewrite length_app /= in h. lia.
-    + have hgt : #|Ξ1| < g.
-      { destruct (mvp_occurrence_none _ _ _ _ _ _ ho) as [hno|hgt]; [|exact hgt].
-        destruct (Nat.leb_spec g #|Ξ1|) as [hle|hgt]; [|exact hgt].
-        have := hord Ξ1 d T eA hle. by rewrite hno. }
-      have eΞ := hinv ltac:(lia).
-      have ef : mvp_original_field D kn target md g #|Ξ1| d.(decl_type) =
+    + have ef : mvp_original_field D kn target md g #|Ξ1| d.(decl_type) =
         mvp_view_of_term target (mvp_instance md) (nested_map_names (mvp_rename kn target) d.(decl_type))
         by rewrite /mvp_original_field ho.
       have eft : nested_field_target target uabs o
         (mvp_view_of_term target (mvp_instance md) (nested_map_names (mvp_rename kn target) d.(decl_type))) = rn d.(decl_type).
       { change (abstract_ind_instance mt) with (mvp_instance md). rewrite mvp_view_of_term_target.
         exact (mvp_field_rename _ _ _ hty). }
-      have hlt := mvp_lift_typing_swap _ _ hT'. rewrite mvp_params_app -eΞ in hlt.
-      cbn [judgment_map option_map j_term j_typ j_univ j_rel] in hlt.
+      have hlt : lift_typing typing Σt (md.(ind_params) ,,, Ξc) (j_vass_s d.(decl_name) (rn d.(decl_type)) d.(decl_sort)).
+      { destruct (le_lt_dec g #|Ξ1|) as [hge|hgt]; cycle 1.
+        - (* leading field: transported from the source [on_cargs] *)
+          have eΞ := hinv ltac:(lia).
+          have h := mvp_lift_typing_swap _ _ hT'. rewrite mvp_params_app -eΞ in h.
+          cbn [judgment_map option_map j_term j_typ j_univ j_rel] in h. exact h.
+        - (* late field: inferred in the parameters alone, then weakened *)
+          move: (hlate Ξ1 d T eA hge ho). rewrite /mvp_late_fieldb. intros hlf. destruct (andb_prop _ _ hlf) as [el' hc].
+          apply eqb_eq in el'.
+          set T' := mvp_lower #|Ξ1| d.(decl_type) in el' hc.
+          have hu : wf_universes Σs T'.
+          { have h := proj1 (andb_prop _ _ (typing_wf_universes (Σ := Σs) mvp_wf_source hty)).
+            rewrite -el' wf_universes_lift in h. exact (h _ _). }
+          have hs := mvp_check_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) mvp_src_oki_sound
+            _ _ _ hc mvp_params_wf_src hu.
+          have h5 := mvp_typing_swap _ _ _ hs. rewrite /nested_map_context mvp_params_fixed in h5. cbn in h5.
+          have h6 := weakening Σt md.(ind_params) Ξc _ _ wfΣt hw h5. cbn in h6.
+          rewrite -el' nested_map_names_lift -hl.
+          eapply lift_typing_retype; [exact hT'|]. apply h6. all: try exact _. all: try exact wfΣt. }
       rewrite ef. econstructor.
       * rewrite eft. exact hlt.
       * rewrite eft el. eapply (IH (Ξ1 ++ [d]) (vass _ _ _ :: Ξc)).
         -- exact hd'.
         -- cbn. rewrite length_app /=. lia.
         -- apply localenv_cons_abs; [exact hw|exact hlt].
-        -- intros _. rewrite eΞ List.rev_app_distr /nested_map_context /map_context /=. f_equal.
+        -- intros hle. rewrite length_app /= in hle. have eΞ := hinv ltac:(lia).
+           rewrite eΞ List.rev_app_distr /nested_map_context /map_context /=. f_equal.
            destruct d as [na [bd|] ty sd]; cbn in hbd |- *; [discriminate|reflexivity].
 Qed.
 (** *** [ncc_typed] for an original constructor *)
 
-Theorem mvp_original_ncc_typed (hord : mvp_order_okb D kn target md) (hsorts : mvp_copy_sorts_okb D kn target md)
+Theorem mvp_original_ncc_typed (wfΣt : wf Σt.1) (hord : mvp_order_okb D kn target md) (hsorts : mvp_copy_sorts_okb D kn target md)
   i b j c :
   nth_error md.(ind_bodies) i = Some b -> nth_error b.(ind_ctors) j = Some c ->
   nested_constructor_typed Σt target uabs o i b.(ind_sort) (nested_binders_context (mvp_params md))
@@ -551,14 +577,14 @@ Proof.
   have hbody := nondep_fields_assumption _ _ hnd.
   rewrite mvp_params_context. cbn [snd mvp_original_constructor].
   change (md.(ind_params)) with (md.(ind_params) ,,, []).
-  refine (mvp_fields_typed (List.rev c.(cstr_args)) (mvp_first_occ D kn (List.rev c.(cstr_args))) _ i b.(ind_sort)
+  refine (mvp_fields_typed wfΣt (List.rev c.(cstr_args)) (mvp_first_occ D kn (List.rev c.(cstr_args))) _ i b.(ind_sort)
     _ _ _ _ _ _ (List.rev c.(cstr_args)) [] []
     eq_refl eq_refl _ _).
   - exact hbody.
   - intros Ξ1 d Ξ2 e. apply (sorts_local_ctx_nth _ _ _ _ _ hcargs Ξ1 d Ξ2 e). apply hbody. rewrite e.
     apply in_or_app. right. now left.
-  - intros Ξ1 d Ξ2 eA hle.
-    apply (mvp_occ_orderb_spec D kn md (proj1 (andb_prop _ _ hord)) b c hbI hcI #|Ξ1| d); [|exact hle].
+  - intros Ξ1 d Ξ2 eA hle hn.
+    apply (mvp_late_okb_spec D kn target md (proj1 (andb_prop _ _ hord)) b c hbI hcI #|Ξ1| d); [|exact hle|exact hn].
     rewrite eA nth_error_app2 // Nat.sub_diag. reflexivity.
   - intros Ξ1 d Ξ2 ind k eA ho. apply (mvp_keys_complete D kn target md b c #|Ξ1| d ind k hbI hcI); [|exact ho].
     rewrite eA nth_error_app2 // Nat.sub_diag. reflexivity.
