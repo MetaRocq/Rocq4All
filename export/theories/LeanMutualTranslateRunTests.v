@@ -5,7 +5,7 @@ From Stdlib Require Import List NArith.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes.
 From MetaRocq.Template Require Import Ast.
-From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualClosure LeanMutualNativeFix.
+From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualClosure LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun.
 Import ListNotations.
 Local Open Scope bs_scope.
 
@@ -84,3 +84,27 @@ Example native_mutual_call_beneath_binder :
  Some (0, tLambda (dname (mc_def mc_a)) (tSort Sort.sSProp)
    (mkApps (lift0 1 (tFix (mutual_fix_defs mn_binder_group) 2)) [tRel 0])).
 Proof. reflexivity. Qed.
+
+(** Relevance-only annotation changes must survive unfolding, including a
+    recursive value substituted beneath a binder. This remains a syntax test. *)
+Definition mn_annotated_binder : def term :=
+ {| dname := dname mn_binder_def; dtype := dtype mn_binder_def;
+    dbody := tLambda {| binder_name := nAnon; binder_relevance := Irrelevant |}
+      (tSort Sort.sSProp) (tApp (tRel 1) [tRel 0]); rarg := 0 |}.
+Definition mn_annotated_definitions :=
+ mn_annotated_binder :: List.tl (mutual_fix_defs mn_binder_group).
+
+Example native_annotation_preserves_binder_unfolding : exists body,
+ native_mutual_unfold mn_annotated_definitions 0 = Some (0,body) /\
+ erd body = erd (tLambda (dname (mc_def mc_a)) (tSort Sort.sSProp)
+   (mkApps (lift0 1 (tFix (mutual_fix_defs mn_binder_group) 2)) [tRel 0])).
+Proof.
+ destruct (mutual_annotated_unfold (mutual_fix_defs mn_binder_group)
+   mn_annotated_definitions 0 0
+   (tLambda (dname (mc_def mc_a)) (tSort Sort.sSProp)
+    (mkApps (lift0 1 (tFix (mutual_fix_defs mn_binder_group) 2)) [tRel 0])))
+   as [body [unfolded erased]].
+ - reflexivity.
+ - rewrite mutual_unfold_definitions_native. apply native_mutual_call_beneath_binder.
+ - exists body. split; [|exact erased]. now rewrite <- mutual_unfold_definitions_native.
+Qed.

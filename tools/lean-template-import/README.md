@@ -111,6 +111,22 @@ emitted declaration suffix contains precisely these constants, each with a body
 and its original recursor type and universe declaration. This establishes the
 recursor-emission phase; it does not assume a global declaration invariant.
 
+`LeanMutualAnnotation` proves that erasure of recomputed annotation metadata is
+compatible with lifting and substitution for all Template term forms. It then
+transfers the native unfolding equation to an annotated block.
+`mutual_annotated_runtime_unfold` uses the actual annotation-call graph and the
+checker's `template_unfold`, rather than assuming an equation for its output.
+`mutual_native_group_emission_equations` combines this with the emission trace:
+each emitted member's annotated body unfolds to its source expansion modulo
+recomputed metadata.
+
+These annotation theorems explicitly require the source definition types and
+bodies to satisfy `rshb`. Simultaneous binding preserves that predicate. The
+condition excludes raw projection placeholders; those need the stronger `ann`
+correspondence and are not covered by the erasure-only theorem. The formal
+binder regression changes relevance and checks unfolding beneath the binder;
+it is a syntax control, while the Lean fixtures check typed open equations.
+
 These results do not complete the source round-trip proof. The remaining state
 invariant must connect every emitted declaration and temporary signature to its
 source group, including parameter-conversion certificates. The generic native

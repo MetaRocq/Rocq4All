@@ -30,6 +30,7 @@ theories/LeanBackInj.v
 theories/LeanEquiv.v
 theories/LeanBackSpec.v
 theories/LeanTranslateRun.v
+theories/LeanMutualAnnotation.v
 theories/LeanMutualTranslateRun.v
 theories/LeanMutualTranslateRunTests.v
 theories/LeanReadbackTerm.v

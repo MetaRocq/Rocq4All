@@ -9,7 +9,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuard PCUICPositivityDefault PCUICComparisonPositivity.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix.
+From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateNestedKernel TemplateKernelView.
 
 Inductive mutual_checker_outcome :=
@@ -48,8 +48,8 @@ Qed.
 
 (** The accepted output is linked to the parsed/resolved source and to the
     translator's actual execution graph. This trace permits application of the
-    expression and local declaration correspondence theorems; it does not yet
-    establish the computation equations of the closed recursor group. *)
+    expression and local declaration correspondence theorems. The trace alone
+    does not establish the full Lean recursor computation or read-back laws. *)
 Theorem run_mutual_import_source_trace {tgc : TemplateGuardChecker} sprop input checked :
  run_mutual_import sprop input ↦ MutualAccepted checked ->
  exists raw source resolved groups st,
@@ -90,4 +90,35 @@ Proof.
  intro selected. unfold TemplateConversion.template_unfold.
  rewrite mutual_native_recursive_substitution.
  exact (native_mutual_unfold_source group j key definition selected).
+Qed.
+
+(** The checker's unfolding operation is the native simultaneous substitution. *)
+Lemma mutual_native_runtime_unfold definitions j :
+ TemplateConversion.template_unfold false definitions j = native_mutual_unfold definitions j.
+Proof.
+ unfold TemplateConversion.template_unfold, native_mutual_unfold.
+ rewrite mutual_native_recursive_substitution. destruct nth_error; reflexivity.
+Qed.
+
+(** Annotating the native block preserves its unfolding modulo the relevances
+    and case predicates recomputed by annotation. Source support is explicit:
+    arbitrary source projection placeholders require the stronger ann relation. *)
+Theorem mutual_annotated_runtime_unfold ds groups g ctx group j key definition annotated :
+ nth_error group j = Some (key,definition) ->
+ Forall (fun entry => rshb (dtype (snd entry)) = true /\ rshb (dbody (snd entry)) = true) group ->
+ graph (mutual_step (symbol_table ds) groups)
+   (CAnnotate g ctx (tFix (mutual_fix_defs group) j)) (IOk annotated) ->
+ exists definitions body,
+   annotated = tFix definitions j /\
+   TemplateConversion.template_unfold false definitions j = Some (rarg definition,body) /\
+   erd body = erd (mutual_expand_refs (native_mutual_refs group)
+     (native_mutual_values (mutual_fix_defs group)) 0 (dbody definition)).
+Proof.
+ intros selected supported annotation.
+ pose proof (mutual_annotation_source ds groups g ctx _ _ annotation) as preserved.
+ destruct (mutual_annotated_native_unfold g group j key definition annotated selected
+   preserved (native_mutual_rshb group j supported))
+   as [definitions [body [shape [unfolded erased]]]].
+ exists definitions,body. split; [exact shape|]. split; [|exact erased].
+ now rewrite mutual_native_runtime_unfold.
 Qed.

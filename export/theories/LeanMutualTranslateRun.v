@@ -14,7 +14,7 @@ From Partial Require Import Util Partial PFix.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes.
 From MetaRocq.Template Require Import Ast.
-From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanTranslateRun LeanMutualTranslate.
+From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanTranslateRun LeanMutualTranslate LeanMutualNativeFix LeanMutualAnnotation.
 Import ListNotations.
 Local Open Scope bs_scope.
 Local Open Scope ires_scope.
@@ -936,3 +936,83 @@ Proof.
    + constructor; [|exact related]. split; [reflexivity|]. exists body,s. reflexivity.
 Qed.
 End NativeEmission.
+
+Section AnnotatedNativeComputation.
+Variable ds : list xdecl.
+Variable groups : list (list xind).
+
+Definition native_recursor_equation group uctx (entry : nat * (kername * def term))
+    (decl : kername * Env.global_decl) :=
+ fst decl = fst (snd entry) /\
+ exists definitions unfolded s,
+   snd decl = Env.ConstantDecl
+     {| Env.cst_type := dtype (snd (snd entry));
+        Env.cst_body := Some (tFix definitions (fst entry));
+        Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s;
+        Env.cst_quot := None |} /\
+   native_mutual_unfold definitions (fst entry) = Some (rarg (snd (snd entry)), unfolded) /\
+   erd unfolded = erd (mutual_expand_refs (native_mutual_refs group)
+     (native_mutual_values (native_mutual_definitions group)) 0 (dbody (snd (snd entry)))).
+
+Theorem mutual_native_emission_equations uctx group entries before after :
+ Forall (fun entry => rshb (dtype (snd entry)) = true /\ rshb (dbody (snd entry)) = true) group ->
+ Forall (fun entry => nth_error group (fst entry) = Some (snd entry)) entries ->
+ native_emission_trace ds groups uctx group entries before after ->
+ exists records,
+   st_decls after = List.app (List.rev records) (st_decls before) /\
+   Forall2 (native_recursor_equation group uctx) entries records.
+Proof.
+ intros supported indexed emitted. revert indexed.
+ induction emitted as
+   [st|j key d rest st body inferred s final annotated annotation inferred_graph head_graph tail IH];
+   intro indexed.
+ - exists []. split; [reflexivity|constructor].
+ - pose proof (Forall_inv indexed) as selected.
+   destruct (IH (Forall_inv_tail indexed)) as [records [decls related]].
+   destruct (mutual_annotated_native_unfold (st_globals st) group j key d body
+      selected annotation (native_mutual_rshb group j supported))
+      as [definitions [unfolded [shape [computation erasure]]]].
+   exists ((key, Env.ConstantDecl
+     {| Env.cst_type := dtype d; Env.cst_body := Some body;
+        Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s;
+        Env.cst_quot := None |})::records).
+   split.
+   + cbn [List.rev]. rewrite <- List.app_assoc. exact decls.
+   + constructor; [|exact related]. split; [reflexivity|].
+     exists definitions,unfolded,s. split; [now rewrite shape|].
+     split; assumption.
+Qed.
+
+Lemma mutual_indexed_entries {A} (xs : list A) : forall offset,
+ Forall (fun entry => offset <= fst entry /\
+   nth_error xs (fst entry - offset) = Some (snd entry))
+   (combine (seq offset (List.length xs)) xs).
+Proof.
+ induction xs as [|x xs IH]; intro offset; cbn; [constructor|].
+ constructor.
+ - change (offset <= offset /\ nth_error (x::xs) (offset-offset) = Some x).
+   split; [lia|]. now rewrite Nat.sub_diag.
+ - apply Forall_forall. intros [index value] present.
+   pose proof (IH (S offset)) as tail.
+   apply Forall_forall with (x:=(index,value)) in tail; [|exact present].
+   destruct tail as [bound selected]. cbn in *.
+   split; [lia|]. replace (index-offset) with (S(index-S offset)) by lia.
+   exact selected.
+Qed.
+
+Corollary mutual_native_group_emission_equations uctx group before after :
+ Forall (fun entry => rshb (dtype (snd entry)) = true /\ rshb (dbody (snd entry)) = true) group ->
+ native_emission_trace ds groups uctx group
+   (combine (seq 0 (List.length group)) group) before after ->
+ exists records,
+   st_decls after = List.app (List.rev records) (st_decls before) /\
+   Forall2 (native_recursor_equation group uctx)
+     (combine (seq 0 (List.length group)) group) records.
+Proof.
+ intros supported emitted. eapply mutual_native_emission_equations; [exact supported| |exact emitted].
+ pose proof (mutual_indexed_entries group 0) as indexed.
+ apply Forall_forall. intros entry present.
+ apply Forall_forall with (x:=entry) in indexed; [|exact present].
+ destruct indexed as [bound selected]. now rewrite Nat.sub_0_r in selected.
+Qed.
+End AnnotatedNativeComputation.
