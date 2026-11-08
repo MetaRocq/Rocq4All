@@ -33,6 +33,7 @@ theories/LeanTranslateRun.v
 theories/LeanMutualAnnotation.v
 theories/LeanMutualTranslateRun.v
 theories/LeanMutualNamespace.v
+theories/LeanMutualResolve.v
 theories/LeanMutualBack.v
 theories/LeanMutualTranslateRunTests.v
 theories/LeanMutualBackTests.v

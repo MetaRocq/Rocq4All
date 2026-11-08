@@ -179,29 +179,8 @@ Definition mutual_build_inductive st env uctx mask first members : M istate :=
 (** Ordered Bekic elimination. Later members are expanded before earlier
     members; a member's closure only eliminates the suffix after that member.
     Earlier members remain references to the already emitted definitions. *)
-Fixpoint mutual_rec_tail (key : kername) (available : list (kername * def term)) :=
- match available with
- | [] => []
- | child :: rest => if Kername.eqb key (fst child) then rest else mutual_rec_tail key rest
- end.
-
-Fixpoint close_mutual_rec (steps : nat) (available : list (kername * def term))
-    (kd : kername * def term) : ires term :=
- match steps with
- | 0 => IReject "mutual recursor closure exhausted its group"
- | S steps =>
-   let '(key,d) := kd in
-   let rest := mutual_rec_tail key available in
-   ilet body := fold_left (fun acc child =>
-     ilet body := acc in
-     if nested_occurs (fst child) body then
-       ilet helper := close_mutual_rec steps rest child in
-       IOk (nested_replace (fst child) helper 0 body)
-     else IOk body) (List.rev rest) (IOk (dbody d)) in
-   if nested_occurs key body then IOk (tFix [{| dname := dname d; dtype := dtype d;
-     dbody := nested_replace key (rel 0) 0 (lift0 1 body); rarg := rarg d |}] 0)
-   else IOk body
- end.
+Definition mutual_rec_tail := nested_rec_tail.
+Definition close_mutual_rec := close_nested_ordered_rec.
 
 (** Direct representation of a recursor group by a native mutual fixpoint. *)
 Definition mutual_fix_defs := native_mutual_definitions.

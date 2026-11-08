@@ -9,7 +9,7 @@ From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuard PCUICPositivityDefault PCUICComparisonPositivity.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun LeanMutualNamespace.
+From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun LeanMutualNamespace LeanMutualResolve.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateNestedKernel TemplateKernelView.
 
 Inductive mutual_checker_outcome :=
@@ -149,4 +149,53 @@ Proof.
  exists f,resolved,groups,st,raw,R. split; [exact parsed|].
  split; [exact resolution|]. split; [exact executed|]. split; [exact output|].
  split; assumption.
+Qed.
+
+(** The registry is owned by the resolved input; it is not independent metadata
+    postulated for the generated program. Only the source naming check remains. *)
+Theorem run_mutual_import_owned_source {tgc : TemplateGuardChecker} sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_resolved_source_check f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups st raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+   (CImport st_init (List.rev (rs_decls resolved))) (IOk st) /\
+ raw.(Ast.Env.declarations) = st_decls st /\ mutual_namespace st /\
+ (forall group, In group groups -> forall member, In member group ->
+    In (XDInd member) (List.rev (rs_decls resolved))) /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked.
+Proof.
+ intros named accepted.
+ destruct (run_mutual_import_namespaced_source sprop input checked
+   (fun f parsed => mutual_resolved_source_check_sound f (named f parsed)) accepted)
+   as [f [resolved [groups [st [raw [R [parsed [resolution [trace [output [valid checked_run]]]]]]]]]]].
+ exists f,resolved,groups,st,raw.
+ split; [exact parsed|]. split; [exact resolution|]. split; [exact trace|].
+ split; [now rewrite output|]. split; [exact valid|]. split; [|exact checked_run].
+ intros group present member selected. apply -> List.in_rev.
+ exact (mutual_resolved_group_member _ _ _ _ _ resolution present selected).
+Qed.
+
+(** Registry ownership itself needs no source naming/admissibility premise. *)
+Theorem run_mutual_import_owned_trace {tgc : TemplateGuardChecker} sprop input checked :
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups st raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+   (CImport st_init (List.rev (rs_decls resolved))) (IOk st) /\
+ raw.(Ast.Env.declarations) = st_decls st /\
+ (forall group, In group groups -> forall member, In member group ->
+    In (XDInd member) (List.rev (rs_decls resolved))) /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked.
+Proof.
+ intro accepted.
+ destruct (run_mutual_import_source_trace sprop input checked accepted)
+   as [raw [f [resolved [groups [st [parsed [resolution [trace [output checked_run]]]]]]]]].
+ exists f,resolved,groups,st,raw.
+ split; [exact parsed|]. split; [exact resolution|]. split; [exact trace|].
+ split; [exact output|]. split; [|exact checked_run].
+ intros group present member selected. apply -> List.in_rev.
+ exact (mutual_resolved_group_member _ _ _ _ _ resolution present selected).
 Qed.

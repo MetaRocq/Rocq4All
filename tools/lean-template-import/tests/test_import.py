@@ -213,6 +213,9 @@ check("eta for a structure of proofs", proof_record, True)
 
 # Lean's ordinary-case export avoids the sparse helper's closed bit-test proof.
 # The corresponding Lean source proves equality with the sparse classifier.
+nested_equations = [json.loads(line) for line in (HERE / "NestedRecursorEquations.ndjson").read_text().splitlines()]
+check("nested rose/list auxiliary recursor equations", nested_equations, True)
+
 sparse_expanded = [json.loads(line) for line in (HERE / "SparseMatcherExpanded.ndjson").read_text().splitlines()]
 check("ordinary-case export of the sparse classifier", sparse_expanded, True)
 

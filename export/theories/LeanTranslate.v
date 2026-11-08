@@ -1478,6 +1478,34 @@ Fixpoint close_nested_rec (fuel : nat) (available : list (kername * def term))
     else IOk body
   end.
 
+(** Ordered closure for nested groups spanning different inductive blocks.
+    Later helpers are eliminated before earlier ones; earlier references are
+    left to already emitted definitions. Native fixpoint blocks cannot span
+    those separately declared inductives. *)
+Fixpoint nested_rec_tail (key : kername) (available : list (kername * def term)) :=
+ match available with
+ | [] => []
+ | child :: rest => if Kername.eqb key (fst child) then rest else nested_rec_tail key rest
+ end.
+
+Fixpoint close_nested_ordered_rec (steps : nat) (available : list (kername * def term))
+    (kd : kername * def term) : ires term :=
+ match steps with
+ | 0 => IReject "mutual recursor closure exhausted its group"
+ | S steps =>
+   let '(key,d) := kd in
+   let rest := nested_rec_tail key available in
+   ilet body := fold_left (fun acc child =>
+     ilet body := acc in
+     if nested_occurs (fst child) body then
+       ilet helper := close_nested_ordered_rec steps rest child in
+       IOk (nested_replace (fst child) helper 0 body)
+     else IOk body) (List.rev rest) (IOk (dbody d)) in
+   if nested_occurs key body then IOk (tFix [{| dname := dname d; dtype := dtype d;
+     dbody := nested_replace key (rel 0) 0 (lift0 1 body); rarg := rarg d |}] 0)
+   else IOk body
+ end.
+
 Definition nonrecursive_inductive (i : xind) : xind :=
   {| xi_name := xi_name i; xi_univs := xi_univs i; xi_type := xi_type i;
      xi_nparams := xi_nparams i; xi_nindices := xi_nindices i; xi_recursive := false;
@@ -1533,11 +1561,9 @@ Definition build_nested_recursors (st : istate) (env : uenv) (uctx : universes_d
   if existsb (fun d => existsb (fun k => bad_self_reference k own (dbody d)) rec_keys) bodies
   then mdecline "universe-changing nested recursor call" else
   let group := combine rec_keys bodies in
-  let auxiliaries := filter (fun kd => negb (Kername.eqb (fst kd) main)) group in
   mlet (_, st) := smap (fun st kd =>
     let '(k, d) := kd in
-    let available := if Kername.eqb k main then group else auxiliaries in
-    mlet body := mlift (close_nested_rec (S (List.length rs)) available kd) in
+    mlet body := mlift (close_nested_ordered_rec (S (List.length rs)) group kd) in
     mlet body := annotate (st_globals st) [] body in
     mlet s := sort_of (st_globals st) [] (dtype d) in
     mret (tt, push st k (Env.ConstantDecl {| Env.cst_type := dtype d; Env.cst_body := Some body;

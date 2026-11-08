@@ -63,7 +63,13 @@ Proof.
      ibind (close_mutual_rec steps rest child)
        (fun helper => IOk (nested_replace (fst child) helper 0 value)) else IOk value))
    (List.rev rest) children_total (dbody definition)) as [body closed].
- cbn [close_mutual_rec]. fold rest. rewrite closed. cbn [ibind].
+ cbn [close_mutual_rec close_nested_ordered_rec].
+ let folded := lazymatch type of closed with ?f = _ => f end in
+ change (exists result, ibind folded (fun value =>
+   if nested_occurs key value then IOk (tFix [{| dname := dname definition;
+     dtype := dtype definition; dbody := nested_replace key (rel 0) 0 (lift0 1 value);
+     rarg := rarg definition |}] 0) else IOk value) = IOk result).
+ rewrite closed. cbn [ibind].
  destruct (nested_occurs key body); eexists; reflexivity.
 Qed.
 
@@ -140,3 +146,13 @@ Proof.
  intro member. apply close_mutual_rec_total; [exact member|].
  rewrite length_combine. pose proof (Nat.le_min_l (List.length keys) (List.length bodies)). lia.
 Qed.
+
+Corollary close_nested_ordered_rec_total steps available kd :
+ In kd available -> List.length available < steps ->
+ exists result, close_nested_ordered_rec steps available kd = IOk result.
+Proof. exact (close_mutual_rec_total steps available kd). Qed.
+
+Corollary close_nested_ordered_rec_bound_irrelevant first second available kd :
+ In kd available -> List.length available < first -> List.length available < second ->
+ close_nested_ordered_rec first available kd = close_nested_ordered_rec second available kd.
+Proof. exact (close_mutual_rec_bound_irrelevant first second available kd). Qed.

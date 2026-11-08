@@ -94,10 +94,11 @@ identify those values when group keys are distinct. In `TemplateMutualImport.v`,
 operation `TemplateConversion.template_unfold`. No normalization or accessibility
 hypothesis is needed for these syntactic equations.
 
-This native representation supersedes the experimental ordered Bekić closure.
-`LeanMutualClosure.v` retains its finite-construction totality and adequate-bound
-independence results as an alternative; it is no longer used by the mutual
-importer's recursor builder. The normal singleton/nested importer is unchanged.
+Explicit mutual-source recursors use this native representation. The alternative
+ordered closure and its finite-construction totality/adequate-bound independence
+proofs remain in `LeanMutualClosure.v`. The ordinary nested path uses that ordered
+closure for groups spanning separately declared inductive containers, as described
+below; the ordinary singleton importer is unchanged.
 `MutualRecursorEquations.lean` includes the auxiliary-cycle counterexample found
 during the earlier closure proof, and its two open `rfl` equations must pass the
 checker and raw-output replay. Formal controls also check reverse member-index
@@ -139,6 +140,32 @@ not an assumption that generated environments are correctly named.
 `mutual_namespaced_annotation` now derives the namespace premise of source
 annotation correspondence from the actual translation graph. The naming check is
 a proof-side condition here; normal import and checker behavior are unchanged.
+
+The ordinary nested-recursor path now uses the proved ordered closure.
+Explicit mutual-source blocks retain their proved native simultaneous binding.
+The previous auxiliary Bekić closure fails on a rose-tree container nested inside another inductive: its
+Rose/List auxiliary cycle made Lean's open `rfl` equation fail at
+`roseNodeEquation`. `NestedRecursorEquations.lean` records both the Rose-node
+and List-cons computation equations; the standard streaming importer and the
+experimental mutual entry point both check the export. This fixes the legacy
+path rather than masking its failed equations. The retained alternative for
+explicit blocks shares the ordered-closure definition and construction proofs. Nested recursors span separately declared container families; the
+kernel forbids putting those families in one native fixpoint block.
+The indexed inventory reader still targets explicit mutual-source layouts;
+reading older nested auxiliary metadata is a separate outstanding obligation.
+
+`LeanMutualResolve` proves the source ownership of the group registry for the
+actual resolver. Resolving member metadata preserves existing declarations;
+resolving a block prepends exactly its returned members; every ordinary line
+preserves the earlier declaration inventory. Induction over the entire input
+then establishes that every registered family and successful indexed group
+lookup belongs to the resolved input. With the same source-name uniqueness
+premise as the ordinary proof, an indexed lookup identifies the exact source
+record, not just a similarly named family. Registry namespace facts follow from
+the resolved source naming check, without a separate registry-naming premise.
+`run_mutual_import_owned_source` connects this ownership to the actual accepted
+parse/resolve/import/check trace. These results do not classify every emitted
+constant, temporary signature or parameter certificate.
 
 `LeanMutualBack` adds a separate indexed reverse reader. Family and constructor
 references use the actual block member, with their source names recovered from
