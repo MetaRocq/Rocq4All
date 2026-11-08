@@ -2633,7 +2633,35 @@ to be revisited.
     mk_rec-only restriction could be lifted (arguments closed in params and
     function-domain recursive fields). Monomorphic containers would be
     lifted by applying subst_instance in `mvp_copy_field`.
-  Next: (b4) `nbc_sorts`/`ncc_indices` and the assembled target theorem.
+  (b4) DONE (2026-11-08): end-to-end target theorem, no caller typing
+  premises. File theories/NestedMvpBodyCheck.v:
+  - `nested_mvp_body_check_of` (generic): `ncc_indices` from
+    `nested_mvp_targetb` (skipn of the result and body indices are nil, so
+    `ctx_inst_nil`).
+  - `mvp_check_ind_sorts` (generic): source `check_ind_sorts` transports
+    to `Some (kelim or IntoAny)` for a non-propositional sort under a
+    constraint subset; `mvp_fields_universes(_rev)` +
+    `sorts_local_ctx_assumptions` / `on_ind_body_cunivs` identify
+    `nested_constructor_universes` with the source `ind_cunivs`;
+    copies go through `mono_constraints_subset`.
+  - Section Env: `mvp_original_body_check`, `mvp_copy_body_check`,
+    `mvp_bodies_check` (Alli over originals ++ copies, copy indices
+    decoded by `mvp_copies_in_inv` + `mvp_dedup_nodup`),
+    `mvp_params_valid` (closedness + `no_ind_occ_of_fixed` from
+    `mvp_params_fixed`), `mvp_params_typed`, `mvp_compile_targetb_true`.
+  - `mvp_compiled_target_environment` (gc/gcc generic) and
+    `MvpCompiledTargetModel.mvp_compiled_target_model` (wf × env_model of
+    the extended env). Premises: wf base (+ env_model), `on_udecl`, the
+    source `on_inductive`, freshness of kn/target, `kn <> target`, and the
+    decidable checks `mvp_source_okb`, `mvp_block_okb`,
+    `forallb is_assumption ind_params`, `mvp_fields_okb`,
+    `mvp_copies_validb`, `mvp_order_okb`, `mvp_copy_sorts_okb`,
+    `mvp_copy_okb`.
+  - Instance test theories/NestedMvpBodyCheckTests.v:
+    `nmbc_guard_tree_target`, `NmbcModel.nmbc_guard_tree_model`
+    (GuardTree over GuardBox; all checks by `reflexivity`; only wf/model of
+    the base env and source `on_inductive` assumed).
+  Next: (b5) `pars_fit` and Rose chaining.
 
 ## Ordered plan and completion gates (superseded 2026-11-07)
 

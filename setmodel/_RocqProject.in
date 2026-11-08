@@ -310,6 +310,8 @@ theories/FreshNameInvariance.v
 theories/NestedMvpTarget.v
 theories/NestedMvpTyping.v
 theories/NestedMvpCtorTyping.v
+theories/NestedMvpBodyCheck.v
+theories/NestedMvpBodyCheckTests.v
 theories/ModelNestedMvpCorr.v
 theories/ModelRealizedEnvironment.v
 theories/ModelNestedPolynomialSets.v
