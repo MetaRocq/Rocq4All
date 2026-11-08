@@ -2604,6 +2604,37 @@ to be revisited.
   Recommended (smallest, decidable): 1(ii), 2 monomorphic, 3 `mk_rec`
   only, 4 checked; expected to cover the GuardTree/Box and Rose/list
   fixtures (to be confirmed by `nmc_*` tests once the checks exist).
+  (b3) DONE (2026-11-08): `ncc_typed` for copy constructors.
+  - Restrictions (user decision 2026-11-08), all decidable, in
+    NestedMvpTarget.v "Copy restrictions": `mvp_copy_okb Σ kn target md`
+    (spec `mvp_copy_okb_spec`), per key/container the conjunction
+    `mvp_container_okb` of `mvp_monomorphicb` (container universes are
+    Monomorphic_ctx), `mvp_args_okb` (key arguments are direct occurrences
+    `tInd target j (mvp_instance md) (mvp_params_at #|params| 0)` and the
+    container parameter they instantiate has type literally
+    `tSort (ind_sort body_j)`), `mvp_rec_fields_okb` (container fields
+    mentioning the container are `mk_rec`) and `mvp_rec_sorts_okb` (an
+    `mk_rec b` field's decl_sort is literally body b's sort). Tests in
+    NestedMvpCompileTests.v: GuardTree/Box and ListTree/list accepted,
+    Rose (nested container: b5 chaining case), polymorphic list,
+    wrong rec sort, wrong parameter sort rejected.
+  - Theorem `mvp_copy_ncc_typed` (NestedMvpCtorTyping.v, after
+    `Section Copy`): premises `mvp_order_okb`, `mvp_copy_okb` (+ the Env
+    section premises). Route: container `on_cargs` (at
+    `arities_env (Σ0,Monomorphic_ctx) C cmd`) -> `mono_complete_typing`
+    (PCUICCompletion.typing_complete + universe instance []) -> weaken to Σs
+    -> `weakening_typing` by md params -> `substitution` with the source-side
+    arguments `map rn (rev k.2)` (`copy_subslet_src`, typed by
+    `mvp_type_ind_src`) -> `mvp_typing_swap` to Σt (`copy_lead`). Trailing
+    `mk_rec` fields: `mvp_type_ind` on the copy body. Generic induction
+    `copy_fields_typed`.
+  - KEY GENERALISATION ITEM: typing strengthening. With strengthening the
+    direct-occurrence-only argument restriction (1ii) and the
+    mk_rec-only restriction could be lifted (arguments closed in params and
+    function-domain recursive fields). Monomorphic containers would be
+    lifted by applying subst_instance in `mvp_copy_field`.
+  Next: (b4) `nbc_sorts`/`ncc_indices` and the assembled target theorem.
+
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
 Superseded by "Finishing plan" above. The six-step plan (1 target statement,
