@@ -2821,7 +2821,48 @@ to be revisited.
        `tg`; derivable from typing of the parameters in `rest`). Monomorphy
        keeps container and target at the same instance `[]`, so the
        single-instance `Section Correspondence` of `GR` applies unchanged.
-       B3c STATUS (2026-11-08, partial; read this before the plan below):
+       B3c/B4/M7 DONE (2026-11-08), commits 04e96ff31, f24d37016, d7e2069fe,
+       4eaf94f60, 3c9cc051d:
+       - decision (a): `ind_occ_ok`, `kn_bounded`, `src_occb`
+         (top level in ModelGenericBlockRealization.v), `GR.genv_rename_on`,
+         `GR.interp_rename_on` (old `genv_rename_off`/`interp_rename_off`
+         kept as corollaries), `GR.nested_step_rename_on`,
+         `GR.nested_step_interp_renamed` (premise `src_occb kn tg nb t`);
+         `nested_step g kn tg mt nb` (∅/[] for `ind >= nb`), `genv_nested`
+         passes `#|ind_bodies mdecl|`; `mvp_bounded_okb kn md` with
+         `mvp_bounded_okb_spec`/`_complete` (ModelNestedSourceTransfer.v),
+         hypothesis `bnd` of ST Ctor/Body, `source_field_facts`, NewInd.
+       - `ni_rec_new`, `nested_new_ind_model`, `nested_env_model_cons`
+         (ModelNestedNewInd.v); `ST.ctor_fits_transfer`.
+       - B4 (ModelNestedEnv.v): `mvp_nested_okb rest kn md` bundles
+         `mvp_block_checksb`, `mvp_transfer_okb`, `mvp_params_noocb`,
+         `mvp_bounded_okb`, `closedu_mindb md`, `closedu_mindb mt`,
+         `no_projsb md`, `mvp_closedb` (names declared in
+         `(kn, md) :: rest`); `mvp_env_okb decls` asks
+         `plain_blockb || mvp_nested_okb` per inductive block;
+         `mvp_env_ok` + `mvp_env_okbP` (reflect), `mvp_nested_okb_spec`,
+         `plain_blockb_spec`; `nested_cons_checked`; `nested_env_model`:
+         retro empty, `on_global_univs`, `on_global_decls`, `axiom_free`,
+         `mvp_env_okb` ⇒ `realized_env_model Σ (genv_nested decls)`.
+         `ind_npars = #|ind_params|` is derived (onNpars + assumption
+         params), not checked. Tests (ModelNestedEnvTests.v, vm_compute):
+         GuardTree over GuardBox passes (`guard_env_ok`), Tree over Rose
+         over Box fails (`rose_env_rejected`, `rose_tree_rejected`).
+       - M7 (NestedEnvConsistency.v): `checked_model`,
+         `checked_consistency_gen`, `checked_empty_inductive`, uniform
+         variants `checked_uniform_*`; public `NestedEnvConsistency(Z)`:
+         `checked_sprop_consistency`, `checked_prop_consistency`,
+         `checked_empty_inductive`, premises exactly those of
+         `ConsistencySig` with `only_supported` replaced by `mvp_env_okb`.
+         `Plain : ConsistencySig` is re-derived as a corollary
+         (`only_supported_mvp_env`). Print Assumptions: only the IZFU
+         functor parameters and primitive-type axioms.
+         `nested_model_obligations` (premise `only_supported_nested`) is not
+         discharged as such and cannot be: Rose chaining is
+         `only_supported_nested` but rejected by `mvp_copy_okb`; the checked
+         theorems are its restatement under the documented restriction.
+       Historical B3c status (before decision (a) was implemented):
+       (was: B3c STATUS 2026-11-08, partial)
        - DONE, commit 571a0d882: satisfaction premise added to `rm_sub` and
          `rm_rec` (realized_env_model) and to the consumer hypotheses
          `hind_sub` (ModelSound), `hind_sub`/`hpfit`/`fix_ok_block` `hind_sub`
@@ -3014,8 +3055,15 @@ to be revisited.
   by `block_ok_of` on the extended environment (B2). Source smallness then
   follows by the (B3) transfer. This is a claim about the plan, not yet a
   theorem.
-  Task 4 (deriving `mvp_occurrences_okb`, `mvp_copies_validb` and
-  closedness from typing) has not been started.
+  (B4, M7: DONE, see "B3c/B4/M7 DONE" above.)
+  M4 status: still a claim about the plan; no separate theorem is needed
+  since `nested_env_model` uses the target's realized model directly.
+  Task 4 (deriving checked premises from typing): only `ind_npars =
+  #|ind_params|` is derived (in `nested_cons_checked`). Candidates still
+  checked inside `mvp_nested_okb`: `mvp_params_noocb`, `mvp_bounded_okb`,
+  `mvp_closedb` (all plausibly derivable from typing of `md` in `rest`),
+  `mvp_occurrences_okb`, `mvp_copies_validb`; `closedu_mindb`,
+  `no_projsb`, monomorphy are genuine restrictions.
 
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
