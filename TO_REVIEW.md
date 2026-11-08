@@ -3244,3 +3244,34 @@ recursive with `template_direct_infer_terms`, which pushes under lambdas and
 lets and falls back to `direct_check` (sorts at `leq`, otherwise conversion)
 at every other form. The basic `template_direct_infer` keeps the fallback
 only. No root changes.
+
+## 65. Redex spines: let heads, syntactic product view, structural interpolation (decided, to review)
+
+Implementation choices for note 62, made while writing the checker.
+
+(a) Heads treated as redexes. `direct_check_with` checks `tApp f args`
+against an interpolant when `f` is a `tLambda` or a `tLetIn`
+(`direct_redex_head`). A let head such as
+`(let z := 0 in fun y x => h y x) 0` has the same problem as a lambda head:
+its inferred type may be a strict raise of the expected one, so the plain
+fallback would reject it. Both are handled by one spine check.
+
+(b) The spine check (`direct_check_spine`, `direct_spine_interpolant`) walks
+the arguments left to right. At each argument it takes a product view of the
+current head type (`direct_product_view`: a syntactic `tProd` is kept as is,
+otherwise whnf), checks the argument against the domain, computes the
+interpolant `Q` for the rest of the spine against the expected type, builds
+the codomain interpolant `P` from the codomain `C` and `Q`, and verifies
+`P[a] conv Q` with the backend conversion. The head is then checked against
+the product of the interpolants. Soundness: `direct_check_spine_correct`
+(TemplateDirectCheck.v).
+
+(c) The interpolant is computed by `direct_interpolate`, structurally on the
+inferred codomain `C` (not on a cumul plan): a syntactic product is kept
+with its domain and its codomain interpolated under the binder when the
+expected side whnfs to a product; at any other leaf, if both sides whnf to
+sorts, the expected sort is used; otherwise `C` itself. The syntactic
+product view is what lets completeness reason on the raise derivation of
+`C` by inversion. Completeness therefore uses a syntactic form of the note
+64 invariant: products in the inferred type are syntactic, sorts may be
+reached by chains.
