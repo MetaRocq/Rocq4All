@@ -62,6 +62,31 @@ internal `idecl` lookup now respects a nonzero member index; the index-zero path
 and existing importer proofs are preserved. Multi-family blocks themselves
 remain refused by the normal reader.
 
+`export/theories/LeanMutualTranslateRun.v` proves the source-expression part of
+this interface. A completed `CTranslate` call agrees with a pure interpretation
+that resolves grouped references to their common block and actual member index;
+without groups, successful results agree with the original source translation.
+The pure evaluator/inference/annotation subsystem simulates the ordinary call
+graph, giving the existing annotation relation when the global namespace
+invariant holds. This also proves source-form preservation automatically.
+
+The same module gives compositional weakest-precondition contracts for actual
+arity, constructor, and native-block generation. They retain source type
+translation and annotation witnesses, parameter renaming, telescope structure,
+constructor/result indices, family order and emitted block headers. The
+`run_mutual_import_source_trace` theorem connects accepted inputs to the parsed
+and resolved source and to the actual `CImport` graph. Four Rocq regressions check
+nonzero family/constructor references, ordinary references, and references under
+a binder and application.
+
+These results do not complete the source round-trip proof. The remaining state
+invariant must connect every emitted declaration and temporary signature to its
+source group, including parameter-conversion certificates. The finite
+`close_nested_rec` construction also needs a proof of its source recursor
+computation equations. Existing singleton read-back certificates must be
+extended to multiple bodies and motives. The new local contracts and execution
+trace do not assert those missing global or computation properties.
+
 The experimental route accepts the two CSLib-generated
 `Cslib.Mech.FunCallEval.EvalExpr.below` families at revision
 `990e65a685bed413f43b139db900a36ad5322a10`, Lean 4.34.0. `MutualBelow.ndjson`

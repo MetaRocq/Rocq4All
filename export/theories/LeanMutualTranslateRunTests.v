@@ -1,0 +1,46 @@
+(* Distributed under the terms of the MIT license. *)
+(** Syntactic regression fixtures for mutual source references. The runtime
+    mutual tests separately check complete, well-typed source environments. *)
+From Stdlib Require Import List NArith.
+From MetaRocq.Utils Require Import utils bytestring.
+From MetaRocq.Common Require Import BasicAst Kernames Universes.
+From MetaRocq.Template Require Import Ast.
+From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun.
+Import ListNotations.
+Local Open Scope bs_scope.
+
+Definition ms_first_name := [NStr "First"].
+Definition ms_second_name := [NStr "Second"].
+Definition ms_ctor_name := [NStr "Second"; NStr "mk"].
+Definition ms_constructor : xctor :=
+ {| xk_name := ms_ctor_name; xk_type := XConst ms_second_name []; xk_nfields := 0 |}.
+Definition ms_member n cs : xind :=
+ {| xi_name := n; xi_univs := []; xi_type := XSort LvZero;
+    xi_nparams := 0; xi_nindices := 0; xi_recursive := true;
+    xi_ctors := cs; xi_recs := [] |}.
+Definition ms_first := ms_member ms_first_name [].
+Definition ms_second := ms_member ms_second_name [ms_constructor].
+Definition ms_members := [ms_first;ms_second].
+Definition ms_symbols := symbol_table [XDInd ms_first;XDInd ms_second].
+
+Example mutual_source_second_family :
+ mutual_source_reference ms_symbols [ms_members] [] ms_second_name [] =
+ IOk (tInd (mkInd (kn ms_first_name 0) 1) []).
+Proof. reflexivity. Qed.
+
+Example mutual_source_second_constructor :
+ mutual_source_reference ms_symbols [ms_members] [] ms_ctor_name [] =
+ IOk (tConstruct (mkInd (kn ms_first_name 0) 1) 0 []).
+Proof. reflexivity. Qed.
+
+Example mutual_source_ordinary_reference :
+ mutual_source_reference ms_symbols [] [] ms_second_name [] =
+ IOk (tInd (mkInd (kn ms_second_name 0) 0) []).
+Proof. reflexivity. Qed.
+
+Example mutual_source_binder_and_application :
+ mutual_source_term ms_symbols [ms_members] []
+   (XLam [] (XSort LvZero) (XApp (XConst ms_ctor_name []) (XBVar 0))) =
+ IOk (tLambda (binder []) (tSort Sort.sSProp)
+   (app (tConstruct (mkInd (kn ms_first_name 0) 1) 0 []) [tRel 0])).
+Proof. reflexivity. Qed.

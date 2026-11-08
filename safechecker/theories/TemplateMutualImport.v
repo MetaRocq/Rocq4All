@@ -3,13 +3,13 @@
     every successful import is submitted to the existing public checker.
     This proves acceptance soundness under its unchanged certificate, not a
     Lean source round trip or termination of the executable testing guard. *)
-From Partial Require Import Partial Util.
+From Partial Require Import Partial Util PFix.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuard PCUICPositivityDefault PCUICComparisonPositivity.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.Export Require Import LeanTranslate LeanMutualTranslate.
+From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateNestedKernel TemplateKernelView.
 
 Inductive mutual_checker_outcome :=
@@ -44,4 +44,28 @@ Theorem run_mutual_import_sound {gc : GuardChecker} {tgc : TemplateGuardChecker}
 Proof.
  intro accepted. destruct (run_mutual_import_accepted sprop input checked accepted) as [raw [_ checked_run]].
  exact (run_template_nested_kernel_environment_sound sprop raw certificate checked checked_run).
+Qed.
+
+(** The accepted output is linked to the parsed/resolved source and to the
+    translator's actual execution graph. This trace permits application of the
+    expression and local declaration correspondence theorems; it does not yet
+    establish the computation equations of the closed recursor group. *)
+Theorem run_mutual_import_source_trace {tgc : TemplateGuardChecker} sprop input checked :
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists raw source resolved groups st,
+   parse_lean input = Some source /\
+   mutual_resolve_lines rs_init nil (lf_lines source) = IOk (resolved,groups) /\
+   graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+     (CImport st_init (List.rev (rs_decls resolved))) (IOk st) /\
+   raw.(Ast.Env.declarations) = st_decls st /\
+   run_template_nested_kernel_environment sprop raw ↦ Some checked.
+Proof.
+ intro accepted. destruct (run_mutual_import_accepted sprop input checked accepted)
+   as [raw [imported checked_run]].
+ destruct (mutual_file_execution input raw imported) as [source [parsed executed]].
+ destruct (mutual_import_execution source raw executed)
+   as [resolved [groups [st [retro [resolution [trace raw_shape]]]]]].
+ exists raw, source, resolved, groups, st.
+ split; [exact parsed|]. split; [exact resolution|]. split; [exact trace|].
+ split; [now rewrite raw_shape|exact checked_run].
 Qed.
