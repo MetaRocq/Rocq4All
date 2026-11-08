@@ -43,8 +43,10 @@ def run(label, source, expected, verify=None):
 def verify_counts(expected):
     def verify(rows):
         counts = [len(x['rinductive']['bodies']) for x in rows if 'rinductive' in x]
+        fix_sizes = {len(x['fix']['defs']) for x in rows if 'fix' in x}
         for count in expected:
             assert count in counts, (expected, counts)
+            assert count in fix_sizes, ('missing native recursor group', count, fix_sizes)
         names = {x['in']: x['str']['str'] for x in rows if 'in' in x and 'str' in x}
         recursors = [x['rconst'] for x in rows if 'rconst' in x
                      and '"rec"' in names.get(x['rconst']['name'], '')]

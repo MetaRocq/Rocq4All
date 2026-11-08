@@ -800,3 +800,139 @@ Proof.
  - apply orb_false_iff in counts as [_ rules]. now apply negb_false_iff, Nat.eqb_eq in rules.
 Qed.
 End RecursorRules.
+
+(** The native emission phase records exactly which source definitions are
+    annotated and which constants are pushed, without a source-state axiom. *)
+Section NativeEmission.
+Context (ds : list xdecl) (groups : list (list xind)).
+Let syms := symbol_table ds.
+Local Abbreviation nwp := (@owp (fun _ => True) (graph (mutual_step syms groups))).
+
+Local Definition native_emit_action uctx group (st : istate)
+    (entry : nat * (kername * def term)) : M (unit * istate) :=
+ let '(j,(key,d)) := entry in
+ mlet body := annotate (st_globals st) [] (tFix (mutual_fix_defs group) j) in
+ mlet s := sort_of (st_globals st) [] (dtype d) in
+ mret (tt, push st key (Env.ConstantDecl
+   {| Env.cst_type := dtype d; Env.cst_body := Some body;
+      Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s;
+      Env.cst_quot := None |})).
+
+Inductive native_emission_trace uctx group :
+ list (nat * (kername * def term)) -> istate -> istate -> Prop :=
+| net_nil st : native_emission_trace uctx group [] st st
+| net_cons j key d rest st body inferred s final :
+ graph (mutual_step syms groups) (CAnnotate (st_globals st) []
+   (tFix (mutual_fix_defs group) j)) (IOk body) ->
+ annR (st_globals st) (tFix (mutual_fix_defs group) j) body ->
+ graph (mutual_step syms groups) (CInfer (st_globals st) [] (dtype d)) (IOk inferred) ->
+ graph (mutual_step syms groups) (CWhnf (st_globals st) inferred) (IOk (tSort s)) ->
+ native_emission_trace uctx group rest
+   (push st key (Env.ConstantDecl
+     {| Env.cst_type := dtype d; Env.cst_body := Some body;
+        Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s;
+        Env.cst_quot := None |})) final ->
+ native_emission_trace uctx group ((j,(key,d))::rest) st final.
+
+Lemma mutual_native_action_source uctx group entry st :
+ nwp (native_emit_action uctx group st entry)
+   (okQ (fun p => native_emission_trace uctx group [entry] st (snd p))).
+Proof.
+ destruct entry as [j [key d]]. unfold native_emit_action. apply owp_mbind.
+ cbn [annotate owp]. split; [exact I|].
+ intros [body|error|error] annotated; cbn [okQ]; try exact I.
+ cbv beta iota zeta. apply owp_mbind. unfold sort_of. apply owp_mbind.
+ cbn [infer owp]. split; [exact I|].
+ intros [inferred|error|error] inferred_graph; cbn [okQ]; try exact I.
+ cbv beta iota zeta. apply owp_mbind. cbn [whnf owp]. split; [exact I|].
+ intros [head|error|error] head_graph; cbn [okQ]; try exact I.
+ destruct head; cbn [mret mreject owp okQ]; try exact I.
+ econstructor; [exact annotated| |exact inferred_graph|exact head_graph|constructor].
+ exact (mutual_annotation_source ds groups _ _ _ _ annotated).
+Qed.
+
+Lemma mutual_native_emission_append uctx group first st middle final :
+ native_emission_trace uctx group first st middle ->
+ forall rest, native_emission_trace uctx group rest middle final ->
+ native_emission_trace uctx group (List.app first rest) st final.
+Proof.
+ intro prefix. induction prefix; intros suffix tail; cbn; [exact tail|].
+ econstructor; eauto.
+Qed.
+
+Lemma mutual_native_emission_source uctx group entries st :
+ nwp (smap (native_emit_action uctx group) st entries)
+   (okQ (fun p => native_emission_trace uctx group entries st (snd p))).
+Proof.
+ revert st. induction entries as [|entry rest IH]; intro st; cbn [smap].
+ - apply owp_mret. constructor.
+ - eapply mutual_gwp_bind; [apply mutual_native_action_source|].
+   intros [unused st1] head. eapply mutual_gwp_bind; [apply IH|].
+   intros [values final] tail. apply owp_mret.
+   exact (mutual_native_emission_append uctx group [entry] st st1 final head rest tail).
+Qed.
+Definition native_recursors_emitted env uctx mask (first : xind) (st : istate) :=
+ exists rs bodies before after,
+   rs = (let main := kn_rec (nested_rec_name (xi_name first) 0) mask in
+     List.app (filter (fun r => Kername.eqb (kn_rec (xrec_name r) mask) main) (xi_recs first))
+       (filter (fun r => negb (Kername.eqb (kn_rec (xrec_name r) mask) main)) (xi_recs first))) /\
+   Forall2 (fun r d => exists origin ty, mutual_rec_body_source ds groups env first origin r ty d) rs bodies /\
+   (let group := combine (map (fun r => kn_rec (xrec_name r) mask) rs) bodies in
+     native_emission_trace uctx group (combine (seq 0 (List.length group)) group) before after) /\
+   st_decls st = st_decls after /\ st_globals st = st_globals after.
+
+Theorem mutual_build_recursors_native_source st env uctx mask first :
+ nwp (build_mutual_recursors st env uctx mask first)
+   (okQ (native_recursors_emitted env uctx mask first)).
+Proof.
+ unfold build_mutual_recursors.
+ eapply mutual_gwp_bind.
+ - apply mutual_gwp_smap with (R := fun (_ : xrec) (_ : term) => True).
+   intros state r. eapply owp_mono; [|apply mutual_gwp_true].
+   intros [result|error|error] ignored; exact I.
+ - intros [types state1] typed.
+   eapply mutual_gwp_bind.
+   + eapply mutual_gwp_smap2 with
+       (R := fun (_ : xrec) (_ : term) => True)
+       (S := fun r d => exists origin ty, mutual_rec_body_source ds groups env first origin r ty d).
+     * intros state r ty ignored. eapply owp_mono.
+       2: { apply mutual_nested_rec_body_source. }
+       intros [[d state2]|error|error] source; cbn [okQ]; try exact I.
+       exists state, ty. exact source.
+     * exact typed.
+   + intros [bodies state2] related. cbv beta iota zeta in related |- *.
+     apply mutual_gwp_any_then. intro own.
+     destruct (existsb _ bodies); [cbn [mdecline owp okQ]; exact I|].
+     eapply mutual_gwp_bind; [apply mutual_native_emission_source|].
+     intros [values state3] emitted. apply owp_mret.
+     eexists. exists bodies, state2, state3. split; [reflexivity|].
+     split; [exact related|]. split; [exact emitted|]. split; reflexivity.
+Qed.
+
+Definition native_recursor_layout uctx (entry : nat * (kername * def term))
+    (decl : kername * Env.global_decl) :=
+ fst decl = fst (snd entry) /\
+ exists body s, snd decl = Env.ConstantDecl
+   {| Env.cst_type := dtype (snd (snd entry)); Env.cst_body := Some body;
+      Env.cst_universes := uctx;
+      Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None |}.
+
+Lemma mutual_native_emission_declarations uctx group entries before after :
+ native_emission_trace uctx group entries before after ->
+ exists records,
+   st_decls after = List.app (List.rev records) (st_decls before) /\
+   Forall2 (native_recursor_layout uctx) entries records.
+Proof.
+ intro emitted. induction emitted as
+   [st|j key d rest st body inferred s final annotated annotation inferred_graph head_graph tail IH].
+ - exists []. split; [reflexivity|constructor].
+ - destruct IH as [records [decls related]].
+   exists ((key,Env.ConstantDecl
+     {| Env.cst_type := dtype d; Env.cst_body := Some body;
+        Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s;
+        Env.cst_quot := None |})::records).
+   split.
+   + cbn [List.rev]. rewrite <- List.app_assoc. exact decls.
+   + constructor; [|exact related]. split; [reflexivity|]. exists body,s. reflexivity.
+Qed.
+End NativeEmission.

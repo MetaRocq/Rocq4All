@@ -55,7 +55,7 @@ by the regular checker as raw Template input.
 `LeanMutualTranslate.v` resolves each member and its constructors, validates the
 complete member/constructor/recursor inventories, and translates references to a
 shared block name with their actual member indices. Common parameter and universe
-layouts are checked. The existing finite-group recursor closure is reused with
+layouts are checked. Recursors are emitted as native mutual fixpoints with
 all motives/minors and the rules belonging to each major-premise family;
 temporary recursor signatures are never emitted as axioms. The old importer's
 internal `idecl` lookup now respects a nonzero member index; the index-zero path
@@ -79,30 +79,45 @@ and resolved source and to the actual `CImport` graph. Four Rocq regressions che
 nonzero family/constructor references, ordinary references, and references under
 a binder and application.
 
-`LeanMutualClosure.v` proves that recursor closure is total at a construction
-bound greater than the group length, that all group members close, and that
-any two adequate bounds give the same result. This bound is used to construct
-finite syntax; it is unrelated to source evaluation or kernel normalization.
-The source proof also tracks each uniquely selected exported recursor rule,
+The source proof tracks each uniquely selected exported recursor rule,
 its field count, translated right-hand side and branch argument order, and the
 major-premise metadata used by `nested_rec_body`.
 
-Mutual imports use an ordered closure: each member closes its later suffix,
-processing later helpers first. The former shared-auxiliary closure could
-produce incompatible expansions for an auxiliary cycle. A three-family Lean
-fixture, `MutualRecursorEquations.lean`, reproduces that defect: its exported
-`rfl` constructor equation was rejected at `foldB_next`. The ordered closure
-accepts both open constructor equations and normal checked-output replay. The
-normal singleton/nested importer retains its existing closure implementation.
-The equation fixture is a regression, not a universal computation-law proof.
+`LeanMutualNativeFix.v` simultaneously binds all recursor references into a
+native mutual `tFix` block. Its substitution theorem covers every Template term
+form, including predicates, branches, arrays and nested recursive definitions.
+`native_mutual_unfold_source` proves the general unfolding equation: the source
+body is recovered with references expanded to the corresponding recursive
+values under the correct number of binders. Reference-index and value lemmas
+identify those values when group keys are distinct. In `TemplateMutualImport.v`,
+`mutual_native_unfold_source` proves the same equation for the actual checker
+operation `TemplateConversion.template_unfold`. No normalization or accessibility
+hypothesis is needed for these syntactic equations.
+
+This native representation supersedes the experimental ordered Bekić closure.
+`LeanMutualClosure.v` retains its finite-construction totality and adequate-bound
+independence results as an alternative; it is no longer used by the mutual
+importer's recursor builder. The normal singleton/nested importer is unchanged.
+`MutualRecursorEquations.lean` includes the auxiliary-cycle counterexample found
+during the earlier closure proof, and its two open `rfl` equations must pass the
+checker and raw-output replay. Formal controls also check reverse member-index
+ordering and substitution beneath a local binder.
+
+`mutual_build_recursors_native_source` connects the real recursor builder to
+its source-rule contracts and an ordered emission trace. The trace records the
+annotation graph, annotation-preservation result, inferred sort and exact pushed
+constant for every member. `mutual_native_emission_declarations` proves that the
+emitted declaration suffix contains precisely these constants, each with a body
+and its original recursor type and universe declaration. This establishes the
+recursor-emission phase; it does not assume a global declaration invariant.
 
 These results do not complete the source round-trip proof. The remaining state
 invariant must connect every emitted declaration and temporary signature to its
-source group, including parameter-conversion certificates. The finite
-`close_nested_rec` construction also needs a proof of its source recursor
-computation equations. Existing singleton read-back certificates must be
-extended to multiple bodies and motives. The new local contracts and execution
-trace do not assert those missing global or computation properties.
+source group, including parameter-conversion certificates. The generic native
+unfolding equation must be connected to annotated source constructor rules and
+full source computation. Existing singleton read-back certificates must also be
+extended to multiple bodies and motives. Local contracts and execution traces
+do not assert these missing global or read-back properties.
 
 The experimental route accepts the two CSLib-generated
 `Cslib.Mech.FunCallEval.EvalExpr.below` families at revision

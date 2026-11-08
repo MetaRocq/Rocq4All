@@ -5,7 +5,7 @@ From Stdlib Require Import List NArith.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes.
 From MetaRocq.Template Require Import Ast.
-From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualClosure.
+From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualClosure LeanMutualNativeFix.
 Import ListNotations.
 Local Open Scope bs_scope.
 
@@ -63,3 +63,24 @@ Proof. reflexivity. Qed.
 Example ordered_closure_group_total : exists closed,
  imap (close_mutual_rec 4 mc_group) mc_group = IOk closed.
 Proof. destruct (close_mutual_group_total mc_group) as [closed [complete _]]. now exists closed. Qed.
+
+(** Actual native-block unfolding checks the reverse de Bruijn ordering. *)
+Example native_mutual_b_calls_c :
+ native_mutual_unfold (mutual_fix_defs mc_group) 1 =
+ Some (0, tFix (mutual_fix_defs mc_group) 2).
+Proof. reflexivity. Qed.
+Example native_mutual_c_calls_b :
+ native_mutual_unfold (mutual_fix_defs mc_group) 2 =
+ Some (0, tFix (mutual_fix_defs mc_group) 1).
+Proof. reflexivity. Qed.
+
+Definition mn_binder_def : def term :=
+ {| dname := dname (mc_def mc_a); dtype := dtype (mc_def mc_a);
+    dbody := tLambda (dname (mc_def mc_a)) (tSort Sort.sSProp)
+      (tApp (tConst mc_c []) [tRel 0]); rarg := 0 |}.
+Definition mn_binder_group := [(mc_a,mn_binder_def);(mc_b,mc_def mc_c);(mc_c,mc_def mc_b)].
+Example native_mutual_call_beneath_binder :
+ native_mutual_unfold (mutual_fix_defs mn_binder_group) 0 =
+ Some (0, tLambda (dname (mc_def mc_a)) (tSort Sort.sSProp)
+   (mkApps (lift0 1 (tFix (mutual_fix_defs mn_binder_group) 2)) [tRel 0])).
+Proof. reflexivity. Qed.

@@ -18,6 +18,7 @@ theories/LeanFormat.v
 theories/LeanTests.v
 theories/LeanQuotient.v
 theories/LeanTranslate.v
+theories/LeanMutualNativeFix.v
 theories/LeanMutualTranslate.v
 theories/LeanMutualClosure.v
 theories/LeanNorm.v

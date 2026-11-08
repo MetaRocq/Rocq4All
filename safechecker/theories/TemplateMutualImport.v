@@ -9,7 +9,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuard PCUICPositivityDefault PCUICComparisonPositivity.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun.
+From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateNestedKernel TemplateKernelView.
 
 Inductive mutual_checker_outcome :=
@@ -68,4 +68,26 @@ Proof.
  exists raw, source, resolved, groups, st.
  split; [exact parsed|]. split; [exact resolution|]. split; [exact trace|].
  split; [now rewrite raw_shape|exact checked_run].
+Qed.
+
+Lemma mutual_native_recursive_substitution definitions :
+ TemplateConversion.template_recursive_subst false definitions = native_mutual_values definitions.
+Proof.
+ unfold TemplateConversion.template_recursive_subst, native_mutual_values.
+ generalize (List.length definitions) as n. induction n; cbn [native_mutual_walk]; congruence.
+Qed.
+
+(** Exact unfolding equation of the native recursor block, for every source
+    body. Reference expansion inserts the corresponding native recursive
+    value under the right number of local binders. *)
+Theorem mutual_native_unfold_source group j key definition :
+ nth_error group j = Some (key,definition) ->
+ TemplateConversion.template_unfold false (mutual_fix_defs group) j =
+ Some (rarg definition,
+   mutual_expand_refs (native_mutual_refs group)
+     (native_mutual_values (mutual_fix_defs group)) 0 (dbody definition)).
+Proof.
+ intro selected. unfold TemplateConversion.template_unfold.
+ rewrite mutual_native_recursive_substitution.
+ exact (native_mutual_unfold_source group j key definition selected).
 Qed.

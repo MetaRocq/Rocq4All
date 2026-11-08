@@ -3,7 +3,7 @@
 
     Reuse the singleton resolver's expression representation with an explicit
     family registry. Shared Template blocks preserve member indices and common
-    parameters. Recursors reuse the existing finite-group closure, retaining all
+    parameters. Recursors use native mutual fixpoints, retaining all
     motives/minors and validating each major-premise family's rule inventory.
 
     The public streaming importer is unchanged. This adapter is unverified as a
@@ -17,7 +17,7 @@ From Partial Require Import Util Partial PFix.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes UnivConstraintType Environment.
 From MetaRocq.Template Require Import Ast.
-From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate.
+From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualNativeFix.
 From MetaRocq.Export Require LeanNorm.
 Import ListNotations.
 Local Open Scope bs_scope.
@@ -203,6 +203,9 @@ Fixpoint close_mutual_rec (steps : nat) (available : list (kername * def term))
    else IOk body
  end.
 
+(** Direct representation of a recursor group by a native mutual fixpoint. *)
+Definition mutual_fix_defs := native_mutual_definitions.
+
 Definition build_mutual_recursors (st : istate) (env : uenv) (uctx : universes_decl)
     (mask : N) (i : xind) : M istate :=
   let main := kn_rec (nested_rec_name (xi_name i) 0) mask in
@@ -217,13 +220,14 @@ Definition build_mutual_recursors (st : istate) (env : uenv) (uctx : universes_d
   if existsb (fun d => existsb (fun k => bad_self_reference k own (dbody d)) rec_keys) bodies
   then mdecline "universe-changing nested recursor call" else
   let group := combine rec_keys bodies in
-  mlet (_, st) := smap (fun st kd =>
-    let '(k, d) := kd in
-    mlet body := mlift (close_mutual_rec (S (List.length rs)) group kd) in
+  let definitions := mutual_fix_defs group in
+  mlet (_, st) := smap (fun st entry =>
+    let '(j,(k,d)) := entry in
+    let body := tFix definitions j in
     mlet body := annotate (st_globals st) [] body in
     mlet s := sort_of (st_globals st) [] (dtype d) in
     mret (tt, push st k (Env.ConstantDecl {| Env.cst_type := dtype d; Env.cst_body := Some body;
-      Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None |}))) st group in
+      Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None |}))) st (combine (seq 0 (List.length group)) group) in
   let st := set_busy st (fold_left (fun b k => KernameSet.remove k b) keys (st_busy st)) in
   mret (set_done st (fold_left (fun b k => KernameSet.add k b) keys (st_done st))).
 
