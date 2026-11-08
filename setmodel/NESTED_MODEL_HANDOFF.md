@@ -1952,7 +1952,13 @@ construction. `nested_model_obligations` asks for exactly that.
   and `NestedSupportedTargetModel.nested_compiled_target_model_unstaged`
   (instantiated at `structural_guard_checker_correct`), i.e. the M3 target
   theorems with only `nested_binders_typed Σ [] params` and the body checks
-  as typing premises.
+  as typing premises. The base premise itself follows from the source:
+  `nested_binders_typed_of_wf_local` (converse of
+  `nested_binders_context_typed`) and `nested_binders_typed_of_on_inductive`
+  (`onParams` of any `on_inductive` whose parameters are
+  `nested_binders_context bs`). What remains of the typing premises is the
+  body check (`nbc_arity` is generic; `ncc_typed`/`ncc_indices`/`nbc_sorts`
+  need the field-by-field transport of (4)).
   Still open: (4) container ↦ copy is **not** a pure renaming: `tInd C u [A]` becomes
   `tInd copy u' pars` (arguments change), so (ii) of the task — substituting
   the container's uniform parameters in `arities_env` — needs a separate
