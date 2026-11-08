@@ -720,13 +720,11 @@ Proof.
   - eexists. split; [exact e|exact ht].
 Qed.
 
-Lemma copy_lead Ξ T s : cmd.(ind_bodies) <> [] ->
-  Σc ;;; cmd.(ind_params) ,,, Ξ |- T : tSort s ->
+Lemma copy_lead_glob Ξ T s :
+  Σ ;;; cmd.(ind_params) ,,, Ξ |- T : tSort s ->
   Σt ;;; md.(ind_params) ,,, subst_context (List.rev k.2) 0 Ξ |- subst (List.rev k.2) #|Ξ| T : tSort s.
 Proof.
-  intros hne ht.
-  have h1 := @mono_complete_typing _ _ _ pst gcc Σ0 univs C cmd _ _ _ wfΣ0 copy_declared hne ht.
-  change ((Σ0, univs) ;;; cmd.(ind_params) ,,, Ξ |- T : tSort s) with (Σ ;;; cmd.(ind_params) ,,, Ξ |- T : tSort s) in h1.
+  intros h1.
   have [hTf _] := typing_fixed Σ _ _ _ sw wfΣ0 h1 mvp_swap_fixes.
   have hwl := typing_wf_local h1.
   have hΓf := env_prop_wf_local fixed_env_prop Σ wfΣ0 _ hwl sw mvp_swap_fixes.
@@ -745,6 +743,14 @@ Proof.
   rw /map_context in h5. rw hΞ in h5. exact h5.
 Qed.
 
+Lemma copy_lead Ξ T s : cmd.(ind_bodies) <> [] ->
+  Σc ;;; cmd.(ind_params) ,,, Ξ |- T : tSort s ->
+  Σt ;;; md.(ind_params) ,,, subst_context (List.rev k.2) 0 Ξ |- subst (List.rev k.2) #|Ξ| T : tSort s.
+Proof.
+  intros hne ht. apply copy_lead_glob.
+  exact (@mono_complete_typing _ _ _ pst gcc Σ0 univs C cmd _ _ _ wfΣ0 copy_declared hne ht).
+Qed.
+
 
 Local Notation cls q t := (mvp_classify C (abstract_instance cmd.(ind_universes)) cmd.(ind_npars) q t).
 
@@ -759,12 +765,13 @@ Proof.
   cbn in h. move/andP: h => [_ h]. rw hu //.
 Qed.
 
-Lemma copy_fields_typed (A : context) (res : nat -> list term) (ri : nat) (s : sort)
+Lemma copy_fields_typed (wfΣt : wf Σt.1) (A : context) (res : nat -> list term) (ri : nat) (s : sort)
   (hne : cmd.(ind_bodies) <> [])
   (hbody : forall d, In d A -> d.(decl_body) = None)
   (hT : forall Ξ1 d Ξ2, A = Ξ1 ++ d :: Ξ2 ->
      lift_typing typing Σc (cmd.(ind_params) ,,, List.rev Ξ1) (j_vass_s d.(decl_name) d.(decl_type) d.(decl_sort)))
-  (hord : forall Ξ1 d Ξ2 e, A = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) -> In e Ξ1 -> no_ind_occ C e.(decl_type))
+  (hlate : forall Ξ1 d Ξ2, A = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) ->
+     forallb (fun e => no_ind_occ C e.(decl_type)) Ξ1 = false -> mvp_copy_late_fieldb D cmd #|Ξ1| d)
   (hrec : forall Ξ1 d Ξ2, A = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) = false ->
      ∑ b cb, (cls #|Ξ1| d.(decl_type) = mk_rec b) × ((nth_error cmd.(ind_bodies) b = Some cb) ×
        (cb.(ind_sort) = d.(decl_sort))))
@@ -783,12 +790,30 @@ Proof.
     have el : S #|Ξ1| = #|Ξ1 ++ [d]| by rw length_app /=; lia.
     pose proof hT' as [_ [s' [hty [[es _]]]]]. cbn in es, hty. subst s'.
     destruct (no_ind_occ C d.(decl_type)) eqn:hno.
-    + have eΞ := hinv (fun e => hord Ξ1 d T e eA hno).
-      have ef : mvp_copy_field D kn target md C cmd k #|Ξ1| d.(decl_type) =
+    + have ef : mvp_copy_field D kn target md C cmd k #|Ξ1| d.(decl_type) =
         mvp_view_of_term target (mvp_instance md) (subst (List.rev k.2) #|Ξ1| d.(decl_type))
         by rw /mvp_copy_field copy_classify_fixed.
-      have hty' := copy_lead (List.rev Ξ1) _ _ hne hty.
-      rw ?List.length_rev ?length_rev -eΞ in hty'.
+      have hty' : Σt ;;; md.(ind_params) ,,, Ξc |- subst (List.rev k.2) #|Ξ1| d.(decl_type) : tSort d.(decl_sort).
+      { destruct (forallb (fun e => no_ind_occ C e.(decl_type)) Ξ1) eqn:hall.
+        - have eΞ := hinv (fun e he => proj1 (forallb_forall _ _) hall e he).
+          have h := copy_lead (List.rev Ξ1) _ _ hne hty.
+          rw ?List.length_rev ?length_rev -eΞ in h. exact h.
+        - have hl8 := hlate Ξ1 d T eA hno hall. rw /mvp_copy_late_fieldb in hl8.
+          destruct (andb_prop _ _ hl8) as [el' hc]. apply eqb_eq in el'.
+          set (T' := mvp_lower #|Ξ1| d.(decl_type)) in el', hc.
+          have h1 := @mono_complete_typing _ _ _ pst gcc Σ0 univs C cmd _ _ _ wfΣ0 copy_declared hne hty.
+          change ((Σ0, univs) ;;; cmd.(ind_params) ,,, List.rev Ξ1 |- d.(decl_type) : tSort d.(decl_sort))
+            with (Σ ;;; cmd.(ind_params) ,,, List.rev Ξ1 |- d.(decl_type) : tSort d.(decl_sort)) in h1.
+          have hu : is_true (wf_universes Σ T').
+          { have h := proj1 (andb_prop _ _ (typing_wf_universes (Σ := Σ) wfΣ0 h1)).
+            rewrite -el' wf_universes_lift in h. exact (h _ _). }
+          have hwp : wf_local Σ cmd.(ind_params) := wf_local_app_l _ _ _ (typing_wf_local h1).
+          have hs := mvp_check_sound (lookup_global D) mvp_mono_inst Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ)
+            _ _ _ hc hwp hu.
+          change (cmd.(ind_params)) with (cmd.(ind_params) ,,, []) in hs.
+          have h2 := copy_lead_glob [] _ _ hs. cbn in h2.
+          have h3 := weakening Σt md.(ind_params) Ξc _ _ wfΣt hw h2. cbn in h3.
+          rewrite -el' -hl. rewrite -(commut_lift_subst_rec T' (List.rev k.2) #|Ξc| 0 0); [lia|]. exact (h3 _). }
       have eft : nested_field_target target uabs o
         (mvp_view_of_term target (mvp_instance md) (subst (List.rev k.2) #|Ξ1| d.(decl_type))) =
         subst (List.rev k.2) #|Ξ1| d.(decl_type).
@@ -800,7 +825,8 @@ Proof.
         -- exact hd'.
         -- cbn. rw length_app /=. lia.
         -- apply localenv_cons_abs; [exact hw|exact hlt].
-        -- intros _. rw eΞ List.rev_app_distr /=. change (d :: List.rev Ξ1) with (List.rev Ξ1 ,, d).
+        -- intros hall. have eΞ := hinv (fun e he => hall e ltac:(apply in_or_app; now left)).
+           rw eΞ List.rev_app_distr /=. change (d :: List.rev Ξ1) with (List.rev Ξ1 ,, d).
            rw subst_context_snoc0 List.length_rev. f_equal.
            destruct d as [na [bd|] ty sd]; cbn in hbd |- *; [discriminate|reflexivity].
     + destruct (hrec Ξ1 d T eA hno) as (b & cb & hcl & hcb & hs).
@@ -852,8 +878,8 @@ Proof.
   now apply/wf_sort_reflect.
 Qed.
 
-Theorem copy_ncc_typed (hrf : mvp_ctors_allb cmd (mvp_rec_fields_okb C cmd 0) = true)
-  (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb C cmd 0) = true) (hro : mvp_rec_orderb C cmd = true)
+Theorem copy_ncc_typed (wfΣt : wf Σt.1) (hrf : mvp_ctors_allb cmd (mvp_rec_fields_okb C cmd 0) = true)
+  (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb C cmd 0) = true) (hro : mvp_copy_orderb D C cmd = true)
   b0 bc j c : nth_error cmd.(ind_bodies) b0 = Some bc -> nth_error bc.(ind_ctors) j = Some c ->
   nested_constructor_typed Σt target uabs o (#|md.(ind_bodies)| + (mvp_base D kn target md k + b0)) bc.(ind_sort)
     (nested_binders_context (mvp_params md)) (mvp_copy_constructor D kn target md C cmd k c).2.
@@ -868,16 +894,12 @@ Proof.
   have hbody := nondep_fields_assumption _ _ hnd.
   rw mvp_params_context. cbn [snd mvp_copy_constructor].
   change (md.(ind_params)) with (md.(ind_params) ,,, []).
-  refine (copy_fields_typed (List.rev c.(cstr_args)) _ _ bc.(ind_sort) hne _ _ _ _ _ (List.rev c.(cstr_args)) [] []
+  refine (copy_fields_typed wfΣt (List.rev c.(cstr_args)) _ _ bc.(ind_sort) hne _ _ _ _ _ (List.rev c.(cstr_args)) [] []
     eq_refl eq_refl _ _).
   - exact hbody.
   - intros Ξ1 d Ξ2 e. apply (sorts_local_ctx_nth _ _ _ _ _ hcargs Ξ1 d Ξ2 e). apply hbody. rw e.
     apply in_or_app. right. now left.
-  - intros Ξ1 d Ξ2 e eA hd he.
-    destruct (proj1 (mvp_rec_orderb_spec C cmd) hro bc c hbI hcI) as (n & m & hfl).
-    have h := repeat_order_prefix (fun d => negb (no_ind_occ C d.(decl_type))) n m Ξ1 d Ξ2.
-    rw /mvp_rec_flags in hfl. rw -eA in h.
-    have h2 := h hfl ltac:(cbn; by rw hd) e he. cbn in h2. apply negb_false_iff in h2. exact h2.
+  - intros Ξ1 d Ξ2 eA hd hf. exact (mvp_copy_orderb_spec D C cmd hro bc c hbI hcI Ξ1 d Ξ2 eA hd hf).
   - intros Ξ1 d Ξ2 eA hd.
     have hn : nth_error (List.rev c.(cstr_args)) #|Ξ1| = Some d by rw eA nth_error_app2 // Nat.sub_diag.
     destruct (cls #|Ξ1| d.(decl_type)) as [b| | ] eqn:hcl.
@@ -905,7 +927,7 @@ End Copy.
 
 (** *** [ncc_typed] for a copy constructor, from the checked restrictions *)
 
-Theorem mvp_copy_ncc_typed (hord : mvp_order_okb D kn target md) (hcopy : mvp_copy_okb D kn target md)
+Theorem mvp_copy_ncc_typed (wfΣt : wf Σt.1) (hord : mvp_order_okb D kn target md) (hcopy : mvp_copy_okb D kn target md)
   k cmd b0 bc j c : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
   nth_error cmd.(ind_bodies) b0 = Some bc -> nth_error bc.(ind_ctors) j = Some c ->
   nested_constructor_typed Σt target uabs o (#|md.(ind_bodies)| + (mvp_base D kn target md k + b0)) bc.(ind_sort)
@@ -914,6 +936,6 @@ Proof.
   intros hk hcm hb hj.
   destruct (proj1 (mvp_copy_okb_spec D kn target md) hcopy k cmd hk hcm) as (hmono & hargs & hrf & hrs).
   have hro := proj1 (mvp_containers_orderb_spec D kn target md) (proj2 (andb_prop _ _ hord)) k cmd hk hcm.
-  exact (copy_ncc_typed k cmd hk hcm hmono (proj2 (mvp_args_okb_spec target md k cmd) hargs) hrf hrs hro b0 bc j c hb hj).
+  exact (copy_ncc_typed k cmd hk hcm hmono (proj2 (mvp_args_okb_spec target md k cmd) hargs) wfΣt hrf hrs hro b0 bc j c hb hj).
 Qed.
 End Env.
