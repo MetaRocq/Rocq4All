@@ -81,7 +81,9 @@ Record nested_copy_origin (copy : nested_numbered_copy) := {
      copy.(nncopy_marker) copy.(nncopy_instance)
      (nested_constructor_instance copy.(nncopy_instance)
        (nested_open_arguments nco_block nco_uniform copy.(nncopy_arguments)) abstracted)
-     (nested_numbered_constructor_erase child))%type nco_body.(ind_ctors) copy.(nncopy_constructors)
+     (nested_numbered_constructor_erase child))%type nco_body.(ind_ctors) copy.(nncopy_constructors);
+ nco_capture_free : nested_capture_free Σ nco_context
+   (tInd copy.(nncopy_ind) copy.(nncopy_instance) copy.(nncopy_arguments))
 }.
 
 Context {gcc : GuardCheckerCorrect} (wfΣ : wf Σ).
@@ -101,7 +103,7 @@ Proof.
  - destruct expanded as [heads Γ t absent |heads Γ i args body found count absent |
     heads Γ ind u args member absent |heads Γ na sA sB A B f absent expanded |
     heads Γ na s b A B T f expanded |heads Γ t reduct f reduced expanded |
-    heads Γ ind u args container body nrec marker children declared single independent zero foreign parameters prefix count absent closed fresh children_ok];
+    heads Γ ind u args container body nrec marker children declared single independent zero foreign parameters prefix count absent closed capture_free fresh children_ok];
     intros assumptions context_scope term_scope bindings next numbered numbering.
    + inversion numbering; subst. constructor.
    + inversion numbering; subst. constructor.
@@ -179,7 +181,7 @@ Proof.
      exact (@Build_nested_copy_origin
        {| nncopy_ind := ind; nncopy_instance := u; nncopy_arguments := args;
           nncopy_marker := marker; nncopy_constructors := numbered0 |}
-       Γ heads assumptions context_scope closed container body nrec declared single independent sources).
+       Γ heads assumptions context_scope closed container body nrec declared single independent sources capture_free).
  - destruct expanded as [heads Γ marker u args absent |
     heads Γ marker u na sA sB A B field rest field_ok rest_ok |
     heads Γ marker u na s b A B T c expanded |heads Γ marker u t reduct c reduced expanded];
