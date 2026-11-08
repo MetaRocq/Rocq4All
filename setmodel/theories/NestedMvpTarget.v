@@ -263,3 +263,59 @@ Proof.
       intros n t h _. apply mvp_copy_field_nondep; [|exact h]. apply All_rev, Forall_All, hcl.
     + rewrite mvp_fields_result hpl skipn_all2; [now rewrite mvp_params_at_length|reflexivity].
 Qed.
+
+(** ** (b2) Uniform parameters ([ncc_uniform]) *)
+
+Lemma mvp_params_at_S n p : mvp_params_at (S n) p = mvp_params_at n (S p) ++ [tRel p].
+Proof.
+  rewrite /mvp_params_at seq_S map_app /=. f_equal.
+  - apply map_ext_in. intros q hq%in_seq. f_equal. lia.
+  - do 2 f_equal. lia.
+Qed.
+
+Lemma reln_vass l p (Γ : context) : forallb is_assumption Γ ->
+  reln l p Γ = mvp_params_at #|Γ| p ++ l.
+Proof.
+  induction Γ as [|d Γ IH] in l, p |- *; [reflexivity|]. cbn [forallb]. move/andP=> [hd hΓ].
+  destruct d as [na [b|] ty s]; [discriminate|]. cbn [reln length]. rewrite IH //.
+  rewrite mvp_params_at_S -app_assoc Nat.add_1_r. reflexivity.
+Qed.
+
+Lemma nested_binders_context_assumptions bs : forallb is_assumption (nested_binders_context bs).
+Proof. rewrite /nested_binders_context forallb_rev forallb_map. now apply forallb_forall. Qed.
+
+Lemma nested_binders_extended bs k :
+  to_extended_list_k (nested_binders_context bs) k = mvp_params_at #|bs| k.
+Proof.
+  rewrite /to_extended_list_k reln_vass ?nested_binders_context_assumptions // app_nil_r.
+  by rewrite /nested_binders_context List.length_rev length_map.
+Qed.
+
+Lemma mvp_fields_parameters target u o params field T r extra :
+  (forall q, r q = mvp_params_at #|params| q ++ extra q) ->
+  nested_constructor_parameters target u o params (mvp_fields field 0 T r).
+Proof.
+  intros hr. rewrite /nested_constructor_parameters mvp_fields_result nested_binders_extended hr.
+  have -> : #|nested_constructor_fields target u o (mvp_fields field 0 T r)| = #|T|.
+  { generalize 0. induction T as [|d T IH]; intros q; [reflexivity|]. cbn. now rewrite IH. }
+  rewrite skipn_app mvp_params_at_length Nat.sub_diag skipn_all2 ?mvp_params_at_length //.
+Qed.
+
+Lemma All_of_In {A} (P : A -> Type) l : (forall x, In x l -> P x) -> All P l.
+Proof. induction l as [|x l IH]; intros h; constructor; [apply h; now left|apply IH; intros y hy; apply h; now right]. Qed.
+
+(** Every constructor of [mvp_compile] has uniform parameters. *)
+Theorem mvp_compile_parameters Σ kn target md :
+  All (fun view => All (fun ctor => nested_constructor_parameters target (mvp_instance md)
+      #|mvp_originals Σ kn target md| (mvp_params md) ctor.2) view.(nbv_constructors))
+    (mvp_originals Σ kn target md ++ mvp_copies Σ kn target md).
+Proof.
+  have hpl : #|mvp_params md| = mvp_npars md by rewrite /mvp_params List.length_rev length_map.
+  apply All_app_inv.
+  - rewrite /mvp_originals. apply All_map, All_of_In. intros b _.
+    cbn. apply All_map, All_of_In. intros c _. cbn. apply (mvp_fields_parameters _ _ _ _ _ _ _ (fun _ => map (nested_map_names (mvp_rename kn target)) (cstr_indices c))). intros q. now rewrite hpl.
+  - rewrite /mvp_copies. induction (mvp_keys Σ kn target md) as [|k ks IH]; cbn [map concat]; [constructor|].
+    apply All_app_inv; [|exact IH]. rewrite /mvp_copies_of. destruct mvp_container as [cmd|]; [|constructor].
+    apply All_map, All_of_In. intros b _. cbn. apply All_map, All_of_In. intros c _. cbn.
+    apply (mvp_fields_parameters _ _ _ _ _ _ _ (fun _ => [])). intros q. now rewrite hpl app_nil_r.
+Qed.
