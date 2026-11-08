@@ -3148,7 +3148,7 @@ at an elimination position (application head, case scrutinee, projection
 argument, recursive fixpoint argument), and the reflections return a
 `positivity_reduction` instead of a single step.
 
-## 62. The body of a beta redex is checked against an interpolant, not the lifted expected type (decided, to review)
+## 62. The body of a beta redex is checked against an interpolant, not the lifted expected type (decided, to review; RULED, 2026-11-08)
 
 Ruling 60 (a) checks the body `b` of a redex head `(fun y : D => b) a`
 against the lift of the expected type `A` under `y`. That check is sound, but
@@ -3186,6 +3186,9 @@ within note 60 (a) (bidirectional redex check with an interpolation lemma
 along the redex) and note 48 (whose open case already said the statement must
 be closed under substitution of the redex arguments); only the expected type
 of the body changes.
+
+RULED (2026-11-08): the user approved the decision, "go with 62". The
+redex body is checked against the interpolant as written above.
 
 ## 63. Staging of the Cumul check: elaboration only at declaration checks (decided, interim, to review)
 
