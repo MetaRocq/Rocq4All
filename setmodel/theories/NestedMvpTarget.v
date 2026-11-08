@@ -787,8 +787,10 @@ Definition mvp_copy_sorts_okb Σ kn target md : bool :=
     [tInd], the context changes; moving the typing of the later fields
     across that change would need typing strengthening, which is not
     available.  Documented decidable restriction (user decision
-    2026-11-08, option 2): in every source constructor the nested-occurrence
-    fields come after all the other fields, and in every container
+    2026-11-08, option 2): in every source constructor the fields from the
+    first genuine occurrence ([mvp_first_occ]) on are all nested
+    occurrences (copy keys); earlier fields, including block-free ones that
+    [nested_occ] would accept, are fixed (G13 fix).  In every container
     constructor the recursive fields (those mentioning the container) come
     after all the other fields.  The trailing fields are then typed directly
     by [type_Ind] in any well-formed context. *)
