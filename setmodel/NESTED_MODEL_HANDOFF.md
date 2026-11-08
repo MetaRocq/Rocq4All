@@ -2689,43 +2689,85 @@ to be revisited.
   is supplied by the caller (it is the source's parameter fit, transported
   along `mvp_params_context`).
 
-- M6 decision pending (2026-11-08, stopped here). b1-b5 give: the compiled
-  target is a well-formed plain block extending any modeled base
-  (`mvp_compiled_target_environment`/`_model`), the copy selection fits
-  (`mvp_copy_pars_fit`), and copies realize the containers
-  (`nested_compiled_block_realization`, M5). What is still missing is the
-  *global interpretation* of the source block. `genv_of`/`ind_of`
-  (`ModelGlobal.v:123-147`) have no nested case: a nested source block falls
-  into the generic `block_lfp` branch, which is the closed direct route.
-  M6 therefore needs a semantic change to the core, so it is a design
-  decision rather than a lemma:
-  (A) add a nested branch to `ind_of`/`ctor_of`/`branch_of`: when
-      `only_supported_nested`'s MVP check holds for `(kn, mdecl)`,
-      interpret `mkInd kn i` as the target block's `block_lfp` fibre at
-      original `i` for `mvp_compile (decls) kn kn' mdecl`. The target name
-      `kn'` is virtual (it is not in `decls`). One candidate is to use `kn`
-      itself, after renaming, so that copies are bodies `o + …` of the same
-      name. But `mvp_compile`/the typing transport currently assume
-      `kn <> target`, so the b2/b3 swap lemmas would have to be reproved
-      for `target = kn` (the renaming becomes the identity on names).
-      Then every `rm_*` field of `realized_env_model`
-      (`ModelRealizedEnvironment.v`) and the `env_model` induction of
-      `ModelGlobal`/`ModelBlocks` must be re-proved for the new branch,
-      using the target theorems on the extended environment and transport
-      back (constructors map `cstr j ↦` target `cstr j` at original
-      bodies, recursion via the target's eliminator restricted to originals).
-  (B) leave `genv_of` alone and build, in a new file, a separate genv
-      `genv_nested decls` (equal to `genv_of` on non-nested declarations)
-      only for `nmo_model`. Its `realized_env_model` would be proved by
-      induction on the environment, with the nested step given by the
-      compiled target model. This changes no existing proof, but it
-      duplicates the `rm_*` step for ordinary blocks over a different genv
-      (they would need a "genv agrees on the prefix" transport).
-  Either way this is a multi-session task (M6 then M7). M4 (signature
-  obligations) is subsumed by the target route: the target is a plain block,
-  whose obligations come from `env_model` of the extended environment.
-  Task 4 (deriving `mvp_occurrences_okb`, `mvp_copies_validb`, closedness
-  from typing) has not been started.
+- M6: route (B) chosen (coordinator decision, 2026-11-08). The plain
+  `genv_of` and all existing proofs stay unchanged. A separate
+  interpretation is used only for `nmo_model`.
+  Done so far:
+  * `ModelRealizedEnvironment` now includes `ModelNestedMvpParsFit` instead
+    of `ModelNestedFinitePair`. Only the Include changed, which puts
+    `realized_env_model`, the target realization and the `pars_fit` lemmas
+    in one functor chain and avoids duplicated generative copies.
+  * `mvp_compile_pars_fit` (`ModelNestedMvpParsFit.v`) closes the b5 gap:
+    with assumption parameters and `npars = #|params|`, `pars_fit g md w Bs`
+    implies `pars_fit g (mvp_compile ..) w Bs`, because the parameter
+    telescopes are equal (`mvp_params_context`).
+  * `theories/ModelNestedGenv.v`:
+    - `mvp_target_name decls kn` is a virtual target name, with depth one
+      more than every module path in `decls`/`kn`. Lemmas:
+      `mvp_target_name_neq`, `mvp_target_name_fresh`.
+    - Functor `ModelNestedGenv`: `block_step` (exactly `genv_of`'s block
+      case), `nested_step g kn tg mt` (`mkInd kn i` ↦ target family
+      `mkInd tg i`, likewise for constructors and branches), `plain_blockb`,
+      and `genv_nested decls` (`block_step` when `plain_blockb`, otherwise
+      `nested_step` over `mvp_compile rest kn tg md` with `tg :=
+      mvp_target_name rest kn`).
+    - Lemmas: `genv_nested_plain` (equal to `genv_of` when every block is
+      plain), `const_step_ok`, `block_step_ok`, `nested_step_ok`,
+      `genv_nested_ok`.
+  Remaining M6(B) work, in order:
+  (B1) Generic-g extension steps. `env_model_cons`
+       (`ModelGlobal.v:1474-1806`), `Section Rec` (`1254-1451`),
+       `block_ok`/`gself` (`678-760`) and `block_ok_of` (`ModelBlocks.v:94`,
+       about 500 lines) are written for `genv_of rest` and `env_model rest`.
+       They must be restated for an arbitrary `g` with
+       `realized_env_model rest g`: replace `gself Σr kn m` by `block_step g
+       kn m`, and `sound_in` by `realized_sound_in`
+       (`ModelRealizedEnvironment.v`). Statements: `realized_cons_const`
+       and `realized_cons_block` (realized model of `(kn,d)::rest` at
+       `const_of`/`block_step` of `g`). This is a copy-and-generalize of
+       about 1500 lines. `em_*` and `rm_*` correspond field for field
+       (`ordinary_realized_environment`), so the proofs should carry over
+       textually wherever they only use those fields and `genv_ok`.
+  (B2) Target step. With (B1) at `rest' := (tg, mt) :: rest` (wf by
+       `mvp_compiled_target_environment`, with `tg` fresh by
+       `mvp_target_name_fresh`), `realized_env_model rest' (block_step g tg
+       mt)`.
+  (B3) Source transfer. Each `rm_*` field for declared `mkInd kn i` in
+       `(kn, md) :: rest` at `nested_step g kn tg mt` comes from the
+       target's field at `mkInd tg i`:
+       - arities agree for originals (`nested_declaration_body`, captures
+         and indices nil);
+       - constructor types agree up to container ↦ copy (M5
+         `nested_compiled_block_realization`, with `pars_fit` from
+         `mvp_copy_pars_fit` + `mvp_compile_pars_fit`);
+       - eliminator facts (`rm_rec`, `rm_recarg`, `rm_branch`) through the
+         target's, using the guard result (no recursion through
+         containers);
+       - closedness/`wfm` facts from `no_ind_occ tg` of source terms.
+       The other fields (sorts in Type, `rm_single_*`, `rm_irr`,
+       `rm_field_prop`, `rm_proj_rec`, `rm_prim_free`, `rm_idxcl`/`rm_cidx`
+       with nil indices) are expected to be short.
+  (B4) Induction over `on_global_decls` for `only_supported_nested`
+       environments whose non-plain blocks pass the MVP checks. A
+       decidable `mvp_env_okb` collects, per non-plain block,
+       `mvp_source_okb`, `mvp_block_okb`, assumption params,
+       `mvp_fields_okb`, `mvp_copies_validb`, `mvp_order_okb`,
+       `mvp_copy_sorts_okb` and `mvp_copy_okb`, all with target
+       `mvp_target_name rest kn`. Result: `realized_env_model Σ
+       (genv_nested Σ.(declarations))`.
+  (M7) Restate `nmo_model` with the `mvp_env_okb` premise (a documented
+       decidable restriction that is strictly stronger than
+       `only_supported_nested`: e.g. Rose chaining is rejected by
+       `mvp_copy_okb`), and derive the consistency theorem without
+       obligations.
+  M4 (signature obligations: monotonicity, smallness, child indices,
+  injectivity) is not proved separately on route (B). The target is a plain
+  block, so these facts are the `block_ok` fields of the target, produced
+  by `block_ok_of` on the extended environment (B2). Source smallness then
+  follows by the (B3) transfer. This is a claim about the plan, not yet a
+  theorem.
+  Task 4 (deriving `mvp_occurrences_okb`, `mvp_copies_validb` and
+  closedness from typing) has not been started.
 
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
