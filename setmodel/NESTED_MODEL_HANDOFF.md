@@ -2714,24 +2714,34 @@ to be revisited.
     - Lemmas: `genv_nested_plain` (equal to `genv_of` when every block is
       plain), `const_step_ok`, `block_step_ok`, `nested_step_ok`,
       `genv_nested_ok`.
+  * (B1) **DONE** (2026-11-08), `theories/ModelGenericBlocks.v` (module
+    `ModelGenericBlocks.G`, section variable `{g : genv}`). Copy-and-
+    generalize of `gself`/`block_ok`/`decl_ok` (now `block_ok Σr g kn m`,
+    `decl_ok Σr g kn d`), `gV_agree_rest`, `block_projs_ok`, `Section Rec`
+    (extra context `gok : genv_ok g`), `env_model_cons`, `block_ok_arities`,
+    `gV_agree_rest'`, `gAr g`/`gAr_source`, `arities_rec_sound(_source)`,
+    `ModelRelBlock` `Section RelOk` (`rel_small`, `rel_field_prop`) and
+    `block_ok_of`, all over `realized_env_model rest g` and
+    `realized_sound_in`/`realized_indices`. Helpers: `step_of g kn d`
+    (constant step / `block_step`), `step_ok`, `block_step_rec`,
+    `step_fresh`, `step_head`, generic `genv_agree_fresh`/`genv_agree_other`/
+    `interp_genv_fresh`. Originals untouched. Final statements:
+    `G.realized_cons_decl`, `G.realized_cons_const` (step
+    `mk_genv (const_of g kn cb) ..`, exactly `genv_nested`'s constant case),
+    `G.realized_cons_block` (wf rest, fresh, realized rest g, on_udecl,
+    on_inductive, `supported_decl`, `plain_decl` ⇒ realized
+    `(kn, md) :: rest` at `block_step g kn md`).
+  * (B2) **DONE** (2026-11-08), `theories/ModelNestedStep.v` (functor
+    `ModelNestedStep`, includes `ModelGenericBlocks`). Decidable
+    `mvp_block_checksb rest kn md` = conjunction of `mvp_source_okb`,
+    `mvp_block_okb`, assumption params, `mvp_fields_okb`,
+    `mvp_copies_validb`, `mvp_order_okb`, `mvp_copy_sorts_okb`,
+    `mvp_copy_okb` at `tg := mvp_target_name rest kn`.
+    `nested_target_step`: wf rest, realized rest g, on_udecl, `fresh kn`,
+    source `on_inductive`, `mvp_block_checksb` ⇒ wf × realized model of
+    `(tg, mvp_compile rest kn tg md) :: rest` at `block_step g tg mt`
+    (from `mvp_compiled_target_environment` + `G.realized_cons_block`).
   Remaining M6(B) work, in order:
-  (B1) Generic-g extension steps. `env_model_cons`
-       (`ModelGlobal.v:1474-1806`), `Section Rec` (`1254-1451`),
-       `block_ok`/`gself` (`678-760`) and `block_ok_of` (`ModelBlocks.v:94`,
-       about 500 lines) are written for `genv_of rest` and `env_model rest`.
-       They must be restated for an arbitrary `g` with
-       `realized_env_model rest g`: replace `gself Σr kn m` by `block_step g
-       kn m`, and `sound_in` by `realized_sound_in`
-       (`ModelRealizedEnvironment.v`). Statements: `realized_cons_const`
-       and `realized_cons_block` (realized model of `(kn,d)::rest` at
-       `const_of`/`block_step` of `g`). This is a copy-and-generalize of
-       about 1500 lines. `em_*` and `rm_*` correspond field for field
-       (`ordinary_realized_environment`), so the proofs should carry over
-       textually wherever they only use those fields and `genv_ok`.
-  (B2) Target step. With (B1) at `rest' := (tg, mt) :: rest` (wf by
-       `mvp_compiled_target_environment`, with `tg` fresh by
-       `mvp_target_name_fresh`), `realized_env_model rest' (block_step g tg
-       mt)`.
   (B3) Source transfer. Each `rm_*` field for declared `mkInd kn i` in
        `(kn, md) :: rest` at `nested_step g kn tg mt` comes from the
        target's field at `mkInd tg i`:
@@ -2747,6 +2757,38 @@ to be revisited.
        The other fields (sorts in Type, `rm_single_*`, `rm_irr`,
        `rm_field_prop`, `rm_proj_rec`, `rm_prim_free`, `rm_idxcl`/`rm_cidx`
        with nil indices) are expected to be short.
+       Analysis after B2 (2026-11-08), not started:
+       (B3a) `rm_ind`/`rm_sub` reduce, by `ind_sem`'s definition
+       (`ModelInductive.v:166`, a subset of the constructor telescopes),
+       to a field-by-field `tset` equality between the source
+       constructors (container occurrences `tInd C u (pars ++ [tInd kn i
+       pars])`, read by `nested_step`) and the target constructors (copy
+       occurrences `tInd tg j pars`, read by `block_step g tg mt`). The
+       only nontrivial field case is container ↦ copy:
+       `g.(g_ind) C u w [target family] ≡ (block_step g tg mt).(g_ind)
+       (mkInd tg j) u w Bs`. That is `block_realization`
+       (`ModelNestedBlockRealization.v`, Sections from l.308/570) /
+       `nested_compiled_block_realization`
+       (`ModelNestedSupportedCorr.v:179`), but both are stated over
+       `genv_of Σ` and `env_model Σ` (`block_original`, `block_fields`,
+       `block_env`, `block_operator` hard-code `genv_of Σ.(declarations)`;
+       about 20 uses of `genv_of`/`em_*`). First step: a second
+       copy-and-generalize (as B1) of `ModelNestedBlockRealization`
+       l.190-570 and `ModelNestedSupportedCorr` `Section Correspondence`
+       over `realized_env_model Σ g`, applied at `Σ := (tg, mt) :: rest`,
+       `g := block_step g0 tg mt` (B2). The certificate is available:
+       `ModelNestedMvpCorr.mvp_compile_copies_certb` (under
+       `mvp_occurrences_okb`, to be added to `mvp_block_checksb` or derived,
+       Task 4). `pars_fit` comes from `mvp_copy_pars_fit` (also
+       `env_model`-specific, to generalize) and `mvp_compile_pars_fit`
+       (generic).
+       (B3b) The source/target constructor correspondence itself (which
+       target body/field is the image of which source field) must be read
+       off `mvp_compile` (`nested_declaration_body`, `NestedMvpCompile.v`).
+       (B3c) The remaining fields per the list above; old declarations by
+       `genv_agree_other` as in `env_model_cons` (`nested_step` agrees with
+       `g` off `kn`, and `g` agrees with `block_step g tg mt` off `tg`,
+       which does not occur in `rest` or in source terms).
   (B4) Induction over `on_global_decls` for `only_supported_nested`
        environments whose non-plain blocks pass the MVP checks. A
        decidable `mvp_env_okb` collects, per non-plain block,
