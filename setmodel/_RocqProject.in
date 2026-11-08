@@ -303,6 +303,7 @@ theories/NestedInductiveRenamingPrefix.v
 theories/NestedSupportedTarget.v
 theories/NestedSupportedTargetTests.v
 theories/ModelNestedSupportedCorr.v
+theories/ModelNestedMvpParsFit.v
 theories/ModelNestedSupportedCorrTests.v
 theories/NestedMvpCompile.v
 theories/NestedMvpCompileTests.v
