@@ -2689,6 +2689,44 @@ to be revisited.
   is supplied by the caller (it is the source's parameter fit, transported
   along `mvp_params_context`).
 
+- M6 decision pending (2026-11-08, stopped here). b1-b5 give: the compiled
+  target is a well-formed plain block extending any modeled base
+  (`mvp_compiled_target_environment`/`_model`), the copy selection fits
+  (`mvp_copy_pars_fit`), and copies realize the containers
+  (`nested_compiled_block_realization`, M5). What is still missing is the
+  *global interpretation* of the source block. `genv_of`/`ind_of`
+  (`ModelGlobal.v:123-147`) have no nested case: a nested source block falls
+  into the generic `block_lfp` branch, which is the closed direct route.
+  M6 therefore needs a semantic change to the core, so it is a design
+  decision rather than a lemma:
+  (A) add a nested branch to `ind_of`/`ctor_of`/`branch_of`: when
+      `only_supported_nested`'s MVP check holds for `(kn, mdecl)`,
+      interpret `mkInd kn i` as the target block's `block_lfp` fibre at
+      original `i` for `mvp_compile (decls) kn kn' mdecl`. The target name
+      `kn'` is virtual (it is not in `decls`). One candidate is to use `kn`
+      itself, after renaming, so that copies are bodies `o + …` of the same
+      name. But `mvp_compile`/the typing transport currently assume
+      `kn <> target`, so the b2/b3 swap lemmas would have to be reproved
+      for `target = kn` (the renaming becomes the identity on names).
+      Then every `rm_*` field of `realized_env_model`
+      (`ModelRealizedEnvironment.v`) and the `env_model` induction of
+      `ModelGlobal`/`ModelBlocks` must be re-proved for the new branch,
+      using the target theorems on the extended environment and transport
+      back (constructors map `cstr j ↦` target `cstr j` at original
+      bodies, recursion via the target's eliminator restricted to originals).
+  (B) leave `genv_of` alone and build, in a new file, a separate genv
+      `genv_nested decls` (equal to `genv_of` on non-nested declarations)
+      only for `nmo_model`. Its `realized_env_model` would be proved by
+      induction on the environment, with the nested step given by the
+      compiled target model. This changes no existing proof, but it
+      duplicates the `rm_*` step for ordinary blocks over a different genv
+      (they would need a "genv agrees on the prefix" transport).
+  Either way this is a multi-session task (M6 then M7). M4 (signature
+  obligations) is subsumed by the target route: the target is a plain block,
+  whose obligations come from `env_model` of the extended environment.
+  Task 4 (deriving `mvp_occurrences_okb`, `mvp_copies_validb`, closedness
+  from typing) has not been started.
+
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
 Superseded by "Finishing plan" above. The six-step plan (1 target statement,
