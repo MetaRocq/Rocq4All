@@ -24,7 +24,7 @@ From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets ModelPCUICLemmas ModelInterp.
 From MetaRocq.SetModel Require Import ModelSound ModelGlobal ModelInductive.
-From MetaRocq.SetModel Require Import SupportedNestedSpec ModelNestedEnvCons.
+From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualSyntax NestedMutualDeclarations NestedMvpCompile NestedMvpTarget ModelNestedGenv ModelNestedEnvCons.
 
 (** ** The restrictions *)
 
@@ -84,6 +84,44 @@ Proof.
   by destruct (ind_projs b).
 Qed.
 
+(** ** Direct recursive fields
+
+    A field of an MVP source that concludes in the block itself has the
+    shape [mvp_rec_shapeb]: products whose domains do not mention the block,
+    concluding in [tInd kn j u args] at the block's own instance. *)
+Lemma decompose_prods_noocc kn t s Δ T s' : no_ind_occ kn t ->
+  FixShape.decompose_prods t s = (Δ, T, s') -> no_ind_occ kn T.
+Proof.
+  induction t in s, Δ, T, s' |- *; cbn; intros h hd; try (injection hd as _ <- _; exact h).
+  destruct (FixShape.decompose_prods t2 _) as [[Δ0 T0] s0] eqn:e. injection hd as _ <- _.
+  apply andb_prop in h as [_ h]. exact (IHt2 _ _ _ _ h e).
+Qed.
+
+Lemma decompose_prods_rec_shape kn u np nb t s Δ T s' :
+  mvp_rec_shapeb kn u np nb t -> FixShape.decompose_prods t s = (Δ, T, s') ->
+  exists ind args, T = tInd ind u args /\ ind.(inductive_mind) = kn /\ ind.(inductive_ind) < nb /\
+    forallb (no_ind_occ kn) args.
+Proof.
+  induction t in s, Δ, T, s' |- *; cbn; intros h hd; try discriminate.
+  - destruct (FixShape.decompose_prods t2 _) as [[Δ0 T0] s0] eqn:e. injection hd as _ <- _.
+    apply andb_prop in h as [_ h]. exact (IHt2 _ _ _ _ h e).
+  - injection hd as _ <- _. destruct (andb_prop _ _ h) as [h1 ha]. destruct (andb_prop _ _ h1) as [h2 _].
+    destruct (andb_prop _ _ h2) as [h3 hlt]. destruct (andb_prop _ _ h3) as [hm hu].
+    move: hu; case: eqb_spec => // -> _. move: hm; case: eqb_spec => // hm _. move/Nat.ltb_spec0: hlt => hlt.
+    now exists ind, args.
+Qed.
+
+Lemma decompose_prods_rename f t s Δ T s' : FixShape.decompose_prods t s = (Δ, T, s') ->
+  exists Δ', FixShape.decompose_prods (nested_map_names f t) s = (Δ', nested_map_names f T, s') /\
+    #|Δ'| = #|Δ|.
+Proof.
+  induction t in s, Δ, T, s' |- *; cbn; intros hd;
+    try (injection hd as <- <- <-; exists []; split; reflexivity).
+  destruct (FixShape.decompose_prods t2 _) as [[Δ0 T0] s0] eqn:e. injection hd as <- <- <-.
+  destruct (IHt2 _ _ _ _ e) as [Δ' [e' hl]]. rw e'. eexists; split; [reflexivity|].
+  rw !length_app hl //.
+Qed.
+
 Module ModelNestedNewInd (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedEnvCons.ModelNestedEnvCons Z C.
 Import L.
@@ -129,5 +167,202 @@ Proof.
     + apply closedu_tagree; [exact hg|]. rw /ctel closedu_ctxb_rev. exact (closedu_ctorb_args c hcc).
     + intros γ. exact (closedu_map_interp g v u γ _ hg (closedu_ctorb_indices c hcc)).
 Qed.
+
+(** ** Semantic transport along the renaming [kn ↦ tg] *)
+Lemma uncn_rename f m t F e : uncn m (nested_map_names f t) F e = uncn m t F e.
+Proof. induction m in t, F, e |- *; destruct t; cbn; try reflexivity. apply IHm. Qed.
+
+Lemma dsetp_renamed g0 kn tg mt v m t γ γ' : no_ind_occ tg t -> (forall i, γ i ≡ γ' i) ->
+  dsetp (nested_step g0 kn tg mt) v m t γ ≡
+  dsetp (block_step g0 tg mt) v m (nested_map_names (mvp_rename kn tg) t) γ'.
+Proof.
+  induction m as [|m IH] in t, γ, γ' |- *; [intros; reflexivity|].
+  destruct t; try (intros; cbn; reflexivity). cbn [no_ind_occ nested_map_names dsetp]. intros ht e.
+  apply andb_prop in ht as [hA hB].
+  assert (eA : interp (nested_step g0 kn tg mt) v γ t1 ≡
+               interp (block_step g0 tg mt) v γ' (nested_map_names (mvp_rename kn tg) t1))
+    by exact (trans (GR.nested_step_interp_renamed g0 kn tg mt v γ t1 hA) (interp_ext _ _ _ _ _ e)).
+  apply fequal. apply repl_ext; [exact eA|]. intros a _.
+  apply repl_ext; [|intros; reflexivity]. apply IH; [exact hB|].
+  apply scons_ext; [reflexivity|exact e].
+Qed.
+
+Lemma tenv_assumptions_env g v g' v' T T' γ γ' bs :
+  forallb is_assumption T -> forallb is_assumption T' -> #|T| = #|T'| -> (forall i, γ i ≡ γ' i) ->
+  forall i, tenv g v T γ bs i ≡ tenv g' v' T' γ' bs i.
+Proof.
+  induction T as [|d T IH] in T', γ, γ', bs |- *; destruct T' as [|d' T']; cbn; try discriminate;
+    [intros _ _ _ e; exact e|].
+  rw /is_assumption. destruct (decl_body d), (decl_body d'); try discriminate.
+  intros h h' hl e. apply IH; [exact h|exact h'|lia|]. apply scons_ext; [reflexivity|exact e].
+Qed.
+
+Lemma closedu_interp2 g v u u' γ t : genv_ok g -> closedu 0 t ->
+  interp g (subst_instance_valuation u v) γ t ≡ interp g (subst_instance_valuation u' v) γ t.
+Proof. intros hg hc. exact (trans (closedu_interp g v u γ t hg hc) (sym (closedu_interp g v u' γ t hg hc))). Qed.
+
+Lemma closedu_tagree2 g v u u' T : genv_ok g -> closedu_ctxb T ->
+  tagree g (subst_instance_valuation u v) g (subst_instance_valuation u' v) T.
+Proof.
+  intros hg hc. exact (tagree_trans _ _ _ _ _ _ _ (closedu_tagree g v u T hg hc)
+                         (tagree_sym _ _ _ _ _ (closedu_tagree g v u' T hg hc))).
+Qed.
+
+Lemma closedu_ind_agree2 g v u u' md b : genv_ok g -> closedu_ctxb md.(ind_params) -> closedu_bodyb b ->
+  ind_agree g (subst_instance_valuation u v) g (subst_instance_valuation u' v) md b.
+Proof.
+  intros hg hp hb. split.
+  - apply closedu_tagree2; [exact hg|]. rw /ptel closedu_ctxb_rev. exact hp.
+  - intros k c hc. pose proof (closedu_bodyb_ctor b k c hb hc) as hcc. split.
+    + apply closedu_tagree2; [exact hg|]. rw /ctel closedu_ctxb_rev. exact (closedu_ctorb_args c hcc).
+    + intros γ. exact (trans (closedu_map_interp g v u γ _ hg (closedu_ctorb_indices c hcc))
+                          (sym (closedu_map_interp g v u' γ _ hg (closedu_ctorb_indices c hcc)))).
+Qed.
+
+Lemma pars_fit_len g m w args : pars_fit g m w args -> m.(ind_npars) <= #|args|.
+Proof.
+  intros hf. destruct (Nat.leb_spec m.(ind_npars) #|args|) as [l|l]; [exact l|].
+  move: (fstS hf). rw (proj2 (Nat.leb_gt _ _) l). intros [].
+Qed.
+
+Lemma pars_fit_firstn g m w args : pars_fit g m w args -> pars_fit g m w (firstn m.(ind_npars) args).
+Proof.
+  intros hf. have hl := pars_fit_len _ _ _ _ hf. split.
+  - rw length_firstn Nat.min_l // Nat.leb_refl. exact ttS.
+  - rw firstn_firstn Nat.min_id. exact (sndS hf).
+Qed.
+
+Lemma source_relevant md b : mvp_source_okb md -> In b md.(ind_bodies) ->
+  Sort.is_propositional b.(ind_sort) = false.
+Proof.
+  rw /mvp_source_okb => /forallb_forall h hb. move: (h b hb) => /andP [hs _].
+  by destruct (Sort.is_propositional b.(ind_sort)).
+Qed.
+
+Lemma not_informative_ctors b : ~ ind_informative b -> b.(ind_ctors) = [].
+Proof. intros h. destruct (ind_ctors b) eqn:e; [reflexivity|]. elim h. left. rw e. discriminate. Qed.
+
+(** ** The new block of a nested environment step *)
+Section NewInd.
+  Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
+    (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) (g0 : genv).
+  Let tg := mvp_target_name rest kn.
+  Let mt := mvp_compile rest kn tg md.
+  Let Σt := mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro.
+  Let Σc := mk_global_env univs ((kn, InductiveDecl md) :: rest) retro.
+  Let gt := block_step g0 tg mt.
+  Let gs := nested_step g0 kn tg mt.
+  Let o := #|mvp_originals rest kn tg md|.
+  Let body' i b := nested_declaration_body tg (mvp_instance md) o (mvp_params md) i (mvp_original_body rest kn tg md b).
+  Context (wft : wf Σt) (modeled : realized_env_model Σt gt) (hg0 : genv_ok g0)
+    (fkn : fresh_global kn rest) (sht : forall sel, ModelNestedBlockRealization.block_shape tg mt sel)
+    (transfer : mvp_transfer_okb rest kn tg md) (copy : mvp_copy_okb rest kn tg md)
+    (src : mvp_source_okb md) (fok : mvp_fields_okb rest kn tg md)
+    (pnoc : mvp_params_noocb kn tg md) (hpa : forallb is_assumption md.(ind_params))
+    (hnp : md.(ind_npars) = #|md.(ind_params)|)
+    (cls : closedu_mindb md) (clt : closedu_mindb mt) (nop : no_projsb md).
+
+  Let ne : kn <> tg := fun e => mvp_target_name_neq rest kn (eq_sym e).
+  Let hgt : genv_ok gt := block_step_ok g0 tg mt hg0.
+  Let hgs : genv_ok gs := nested_step_ok g0 kn tg mt hg0.
+
+  Lemma decl_new ind mdecl idecl : declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
+    mdecl = md /\ nth_error md.(ind_bodies) ind.(inductive_ind) = Some idecl.
+  Proof.
+    intros [hdm hn] hm. rw hm in hdm.
+    destruct (declared_minductive_cons_inv univs retro kn (InductiveDecl md) rest kn mdecl fkn hdm)
+      as [[_ e]|[hne _]].
+    - injection e as <-. split; [reflexivity|exact hn].
+    - now elim hne.
+  Qed.
+
+  Lemma decl_target i b : nth_error md.(ind_bodies) i = Some b ->
+    declared_inductive Σt (mkInd tg i) mt (body' i b).
+  Proof.
+    intros hb. split; [exact (ST.declared_target univs retro rest kn tg md)|].
+    exact (ST.body_target rest kn tg md i b hb).
+  Qed.
+
+  Lemma gs_ind_kn j u v a : gs.(g_ind) (mkInd kn j) u v a = gt.(g_ind) (mkInd tg j) u v a.
+  Proof. rw /gs /nested_step /=. by rw eqb_refl. Qed.
+
+  Lemma gs_ctor_kn j k u v a : gs.(g_ctor) (mkInd kn j) k u v a = gt.(g_ctor) (mkInd tg j) k u v a.
+  Proof. rw /gs /nested_step /=. by rw eqb_refl. Qed.
+
+  Lemma gs_branch_kn j k u v pv cv : gs.(g_branch) (mkInd kn j) k u v pv cv = gt.(g_branch) (mkInd tg j) k u v pv cv.
+  Proof. rw /gs /nested_step /=. by rw eqb_refl. Qed.
+
+  Lemma informative_target i b : ind_informative (body' i b).
+  Proof. right. discriminate. Qed.
+
+  Lemma target_npars' : mt.(ind_npars) = md.(ind_npars).
+  Proof. rw hnp. exact (ST.target_npars rest kn tg md). Qed.
+
+  Lemma ptel_closed_src : closedu_ctxb (ptel md).
+  Proof. rw /ptel closedu_ctxb_rev. exact (closedu_mindb_params md cls). Qed.
+
+  Lemma ptel_closed_tgt : closedu_ctxb (ptel mt).
+  Proof. rw /ptel closedu_ctxb_rev. exact (closedu_mindb_params mt clt). Qed.
+
+  (** The parameter telescopes agree at every instance. *)
+  Lemma params_agree_at v u : tagree gs (subst_instance_valuation u v) gt (subst_instance_valuation u v) (ptel md).
+  Proof.
+    refine (tagree_trans _ _ _ _ _ _ _ (closedu_tagree2 gs v u [] _ hgs ptel_closed_src) _).
+    refine (tagree_trans _ _ _ _ _ _ _ (ST.params_tagree rest kn tg md g0 v pnoc hpa) _).
+    have h := closedu_tagree2 gt v [] u (ptel mt) hgt ptel_closed_tgt.
+    rw (ST.ptel_target rest kn tg md hpa) in h. exact h.
+  Qed.
+
+  Lemma pars_fit_fwd v u args : pars_fit gs md (subst_instance_valuation u v) args ->
+    pars_fit gt mt (subst_instance_valuation u v) args.
+  Proof.
+    intros [h1 h2]. rw /pars_fit target_npars' (ST.ptel_target rest kn tg md hpa). split; [exact h1|].
+    exact (tsat_agree _ _ _ _ _ _ _ _ (params_agree_at v u) (fun _ => eqS_refl _) h2).
+  Qed.
+
+  Lemma pars_fit_bwd v u args : pars_fit gt mt (subst_instance_valuation u v) args ->
+    pars_fit gs md (subst_instance_valuation u v) args.
+  Proof.
+    rw /pars_fit target_npars' (ST.ptel_target rest kn tg md hpa). intros [h1 h2]. split; [exact h1|].
+    exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (params_agree_at v u)) (fun _ => eqS_refl _) h2).
+  Qed.
+
+  Lemma pars_fit_inst g m v u u' args : genv_ok g -> closedu_ctxb (ptel m) ->
+    pars_fit g m (subst_instance_valuation u v) args -> pars_fit g m (subst_instance_valuation u' v) args.
+  Proof.
+    intros hg hc [h1 h2]. split; [exact h1|].
+    exact (tsat_agree _ _ _ _ _ _ _ _ (closedu_tagree2 g v u u' _ hg hc) (fun _ => eqS_refl _) h2).
+  Qed.
+
+  Section Valid.
+  Context φ v (hv : satisfies v (global_ext_constraints (Σt, φ))).
+
+  (** The source's values at [[]] are the target's. *)
+  Lemma ind_sem_nil i b args : nth_error md.(ind_bodies) i = Some b ->
+    pars_fit gs md (subst_instance_valuation [] v) args ->
+    ind_sem gs md b [] v args ≡ ind_sem gt mt (body' i b) [] v args.
+  Proof.
+    intros hb hf. have hl := pars_fit_len _ _ _ _ hf. rw hnp in hl.
+    have hf' := pars_fit_firstn _ _ _ _ hf. rw hnp in hf'.
+    exact (ST.ind_sem_transfer univs retro rest kn tg md g0 wft modeled ne sht transfer copy φ v hv
+             pnoc hpa hnp src fok i b hb args hl hf').
+  Qed.
+
+  Lemma ind_sem_at i b u args : nth_error md.(ind_bodies) i = Some b ->
+    pars_fit gs md (subst_instance_valuation u v) args ->
+    ind_sem gs md b u v args ≡ ind_sem gt mt (body' i b) u v args.
+  Proof.
+    intros hb hf.
+    have hbc := closedu_mindb_body md i b cls hb.
+    have hbt := closedu_mindb_body mt i (body' i b) clt (ST.body_target rest kn tg md i b hb).
+    refine (trans (ind_sem_agree _ _ _ _ _ _ _ _ args
+              (closedu_ind_agree2 gs v u [] md b hgs (closedu_mindb_params md cls) hbc)) _).
+    refine (trans (ind_sem_nil i b args hb (pars_fit_inst _ _ _ _ _ _ hgs ptel_closed_src hf)) _).
+    exact (ind_sem_agree _ _ _ _ _ _ _ _ args
+              (closedu_ind_agree2 gt v [] u mt _ hgt (closedu_mindb_params mt clt) hbt)).
+  Qed.
+  End Valid.
+
+End NewInd.
 
 End ModelNestedNewInd.
