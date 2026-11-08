@@ -928,6 +928,23 @@ Section NewInd.
     constructor. move: h. rw /P' (proj2 (Nat.ltb_lt _ _) hj). exact.
   Qed.
 
+  (** ** The new block's model and the environment step *)
+  Definition nested_new_ind_model (clo : mvp_closedb (declared_name Σc) md) : new_ind_model Σc gs kn :=
+    {| ni_ind := ni_ind_new; ni_sub := ni_sub_new; ni_empty := ni_empty_new; ni_noctors := ni_noctors_new;
+       ni_ctor := ni_ctor_new; ni_branch := ni_branch_new; ni_closed := ni_closed_new clo;
+       ni_udecl := ni_udecl_new; ni_small := ni_small_new; ni_single_ctors := ni_single_ctors_new;
+       ni_single_args := ni_single_args_new; ni_irr := ni_irr_new; ni_proj_rec := ni_proj_rec_new;
+       ni_field_prop := ni_field_prop_new; ni_rec := ni_rec_new; ni_recarg := ni_recarg_new;
+       ni_idxcl := ni_idxcl_new; ni_cidx := ni_cidx_new |}.
+
+  Theorem nested_env_model_cons (clo : mvp_closedb (declared_name Σc) md)
+    (IH : realized_env_model (mk_global_env univs rest retro) g0) :
+    realized_env_model Σc gs.
+  Proof.
+    exact (env_model_cons_ind univs retro kn md rest g0 gs fkn IH hgs
+             (ST.gs_g0_agree rest kn tg md g0) (nested_new_ind_model clo)).
+  Qed.
+
 End NewInd.
 
 End ModelNestedNewInd.
