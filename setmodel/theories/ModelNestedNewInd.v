@@ -260,7 +260,8 @@ Section NewInd.
     (src : mvp_source_okb md) (fok : mvp_fields_okb rest kn tg md)
     (pnoc : mvp_params_noocb kn tg md) (hpa : forallb is_assumption md.(ind_params))
     (hnp : md.(ind_npars) = #|md.(ind_params)|)
-    (cls : closedu_mindb md) (clt : closedu_mindb mt) (nop : no_projsb md).
+    (cls : closedu_mindb md) (clt : closedu_mindb mt) (nop : no_projsb md)
+    (bok : mvp_block_okb md) (udecl : on_udecl univs md.(ind_universes)).
 
   Let ne : kn <> tg := fun e => mvp_target_name_neq rest kn (eq_sym e).
   Let hgt : genv_ok gt := block_step_ok g0 tg mt hg0.
@@ -362,6 +363,163 @@ Section NewInd.
               (closedu_ind_agree2 gt v [] u mt _ hgt (closedu_mindb_params mt clt) hbt)).
   Qed.
   End Valid.
+
+  Let ctor' i b c := nested_declaration_constructor tg (mvp_instance md) o (mvp_params md) i b.(ind_sort)
+    (mvp_original_constructor rest kn tg md c).
+
+  Lemma body'_ctors i b : (body' i b).(ind_ctors) = map (ctor' i b) b.(ind_ctors).
+  Proof. rw /body' /ctor' /= map_map. reflexivity. Qed.
+
+  Lemma ctor_target i b k c : nth_error b.(ind_ctors) k = Some c ->
+    nth_error (body' i b).(ind_ctors) k = Some (ctor' i b c).
+  Proof. intros h. by rw body'_ctors nth_error_map h. Qed.
+
+  Lemma ctor_target_inv i b k c' : nth_error (body' i b).(ind_ctors) k = Some c' ->
+    exists c, nth_error b.(ind_ctors) k = Some c /\ c' = ctor' i b c.
+  Proof.
+    rw body'_ctors nth_error_map. destruct (nth_error (ind_ctors b) k) as [c|]; cbn; [|discriminate].
+    intros [= <-]. now exists c.
+  Qed.
+
+  Lemma body'_sort i b : (body' i b).(ind_sort) = b.(ind_sort).
+  Proof. reflexivity. Qed.
+
+  Lemma body'_relevance i b : (body' i b).(ind_relevance) = b.(ind_relevance).
+  Proof. reflexivity. Qed.
+
+  Lemma source_mono : md.(ind_universes) = Monomorphic_ctx.
+  Proof. exact (ST.source_mono rest kn tg md transfer). Qed.
+
+  Lemma nil_instance φ u : consistent_instance_ext (Σc, φ) md.(ind_universes) u -> u = [].
+  Proof. rw source_mono. cbn. destruct u; [reflexivity|discriminate]. Qed.
+
+  Lemma projs_ok_nil b x : b.(ind_projs) = [] -> projs_ok b x.
+  Proof.
+    intros e. rw /projs_ok e. destruct (Sort.is_propositional (ind_sort b)); [exact ttS|].
+    intros j p h. destruct j; discriminate.
+  Qed.
+
+  Lemma ni_ind_new : forall φ ind mdecl idecl u v args, declared_inductive Σc ind mdecl idecl ->
+    ind.(inductive_mind) = kn -> ind_informative idecl ->
+    consistent_instance_ext (Σc, φ) mdecl.(ind_universes) u ->
+    satisfies v (global_ext_constraints (Σc, φ)) ->
+    pars_fit gs mdecl (subst_instance_valuation u v) args ->
+    Box (gs.(g_ind) ind u v args ≡ ind_sem gs mdecl idecl u v args).
+  Proof.
+    intros φ [m i] mdecl idecl u v args hd hm _ hcu hv hf.
+    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+    have hu := nil_instance φ u hcu. subst u. rw gs_ind_kn.
+    pose proof hf as hf0.
+    destruct (rm_ind _ _ modeled φ (mkInd tg i) mt (body' i b) [] v args (decl_target i b hb)
+                (informative_target i b) (ST.target_instance univs retro rest kn tg md transfer φ) hv
+                (pars_fit_fwd v [] args hf0)) as [e].
+    constructor. exact (trans e (sym (ind_sem_nil φ v hv i b args hb hf0))).
+  Qed.
+
+  Lemma ni_sub_new : forall φ ind mdecl idecl u v args x, declared_inductive Σc ind mdecl idecl ->
+    ind.(inductive_mind) = kn ->
+    ind_informative idecl -> satisfies v (global_ext_constraints (Σc, φ)) ->
+    x ∈ gs.(g_ind) ind u v args ->
+    Box (pars_fit gs mdecl (subst_instance_valuation u v) args ∧
+         x ∈ ind_sem gs mdecl idecl u v args ∧ projs_ok idecl x).
+  Proof.
+    intros φ [m i] mdecl idecl u v args x hd hm _ hv hx.
+    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+    rw gs_ind_kn in hx.
+    destruct (rm_sub _ _ modeled φ (mkInd tg i) mt (body' i b) u v args x (decl_target i b hb)
+                (informative_target i b) hv hx) as [h].
+    constructor. destruct h as [hf [hs _]].
+    pose proof (pars_fit_bwd v u args hf) as hf'.
+    split; [exact hf'|split].
+    - exact (transpS (fun X => x ∈ X) (sym (ind_sem_at φ v hv i b u args hb hf')) hs).
+    - apply projs_ok_nil. exact (no_projsb_spec md i b nop hb).
+  Qed.
+
+  Lemma ni_noctors_new : forall ind mdecl idecl u v args x, declared_inductive Σc ind mdecl idecl ->
+    ind.(inductive_mind) = kn ->
+    idecl.(ind_ctors) = [] -> x ∈ gs.(g_ind) ind u v args -> Box FalseS.
+  Proof.
+    intros [m i] mdecl idecl u v args x hd hm he hx.
+    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+    rw gs_ind_kn in hx.
+    exact (rm_noctors _ _ modeled (mkInd tg i) mt (body' i b) u v args x (decl_target i b hb)
+             ltac:(by rw body'_ctors he) hx).
+  Qed.
+
+  Lemma ni_empty_new : forall ind mdecl idecl u v args, declared_inductive Σc ind mdecl idecl ->
+    ind.(inductive_mind) = kn -> ~ ind_informative idecl ->
+    pars_fit gs mdecl (subst_instance_valuation u v) args ->
+    Box (gs.(g_ind) ind u v args ∈ interp_sort v (subst_instance_sort u idecl.(ind_sort))).
+  Proof.
+    intros [m i] mdecl idecl u v args hd hm hni _.
+    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+    have he := not_informative_ctors _ hni.
+    have hs := source_relevant md b src (nth_error_In _ _ hb).
+    have hcb := closedu_mindb_body md i b cls hb.
+    rw (closedu_subst_instance_univ u _ (closedu_bodyb_sort b hcb)) (interp_sort_relevant_lvl v _ hs).
+    assert (e : gs.(g_ind) (mkInd kn i) u v args ≡ ∅).
+    { apply ZFext; [|exact (empty_sub _)]. intros x hx.
+      destruct (ni_noctors_new (mkInd kn i) md b u v args x hd eq_refl he hx) as [f]. destruct f. }
+    constructor. exact (transpS (fun X => X ∈ 𝕍 (lvl v (ind_sort b))) (sym e) (empty_in_univ _)).
+  Qed.
+
+  Lemma ni_ctor_new : forall ind k mdecl idecl u v args, declared_inductive Σc ind mdecl idecl ->
+    ind.(inductive_mind) = kn ->
+    Box (gs.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args).
+  Proof.
+    intros [m i] k mdecl idecl u v args hd hm.
+    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+    rw gs_ctor_kn.
+    destruct (rm_ctor _ _ modeled (mkInd tg i) k mt (body' i b) u v args (decl_target i b hb)) as [e].
+    constructor. refine (trans e _). rw /ctor_sem /ctor_val target_npars' body'_sort. reflexivity.
+  Qed.
+
+  Lemma ni_irr_new : forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
+    idecl.(ind_relevance) = Irrelevant -> Sort.is_propositional idecl.(ind_sort).
+  Proof.
+    intros [m i] mdecl idecl hd hm hr.
+    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+    exact (rm_irr _ _ modeled (mkInd tg i) mt (body' i b) (decl_target i b hb) hr).
+  Qed.
+
+  Lemma ni_single_ctors_new : forall ind mdecl idecl (s : sort) k cdecl,
+    declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
+    Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
+    is_allowed_ind_elimination idecl.(ind_kelim) s ->
+    nth_error idecl.(ind_ctors) k = Some cdecl -> k = 0.
+  Proof.
+    intros [m i] mdecl idecl s k cdecl hd hm hp.
+    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+    by rw (source_relevant md b src (nth_error_In _ _ hb)) in hp.
+  Qed.
+
+  Lemma ni_proj_rec_new : forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
+    idecl.(ind_projs) <> [] ->
+    ∑ cdecl, (idecl.(ind_ctors) = [cdecl]) ×
+      on_projections mdecl ind.(inductive_mind) ind.(inductive_ind) idecl idecl.(ind_indices) cdecl ×
+      (Sort.is_propositional idecl.(ind_sort) -> forallb Sort.is_propositional (asorts cdecl.(cstr_args))).
+  Proof.
+    intros [m i] mdecl idecl hd hm hp.
+    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+    exfalso. exact (hp (no_projsb_spec md i b nop hb)).
+  Qed.
+
+  Lemma ni_udecl_new : forall mdecl, declared_minductive Σc kn mdecl -> on_udecl Σc.(universes) mdecl.(ind_universes).
+  Proof.
+    intros mdecl hdm.
+    destruct (declared_minductive_cons_inv univs retro kn (InductiveDecl md) rest kn mdecl fkn hdm)
+      as [[_ e]|[hne _]]; [|now elim hne].
+    injection e as <-. exact udecl.
+  Qed.
+
+  Lemma ni_idxcl_new : forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
+    tclosed (declared_name Σc) #|mdecl.(ind_params)| (List.rev idecl.(ind_indices)).
+  Proof.
+    intros [m i] mdecl idecl hd hm.
+    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+    move: bok => /mvp_block_okb_spec [_ [_ [_ hi]]].
+    rw (hi b (nth_error_In _ _ hb)). reflexivity.
+  Qed.
 
 End NewInd.
 
