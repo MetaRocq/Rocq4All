@@ -4,13 +4,15 @@
     A well-typed term only mentions inductive blocks that are declared, at
     an index within the declared block.  [typed_ind_occ_ok] proves it by
     [typing_ind_env]; the derivations of the formerly checked MVP premises
-    [mvp_params_noocb] and [mvp_bounded_okb] follow. *)
+    [mvp_params_noocb] and [mvp_bounded_okb] follow.  The closedness
+    conjunct of [mvp_source_okb] ([mvp_source_closedb]) follows from the
+    closedness of typed terms ([subject_closed]). *)
 From Stdlib Require Import ssreflect ssrbool Lia.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping.
-From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
-From MetaRocq.SetModel Require Import ModelGenericBlockRealization ModelNestedGenv.
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICClosedTyp.
+From MetaRocq.SetModel Require Import ModelGenericBlockRealization ModelNestedGenv NestedMvpTarget.
 
 Set Default Goal Selector "!".
 
@@ -135,6 +137,34 @@ Proof.
   eapply forallb_impl; [|exact h]. intros d _ hd. cbn in hd.
   eapply ind_occ_ok_impl; [|exact hd]. intros ind. unfold decl_indb, kn_bounded. cbn.
   destruct (inductive_mind ind == kn); cbn; [now rw length_map|auto].
+Qed.
+
+Lemma sorts_local_ctx_fields_closed {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) Γ Δ us :
+  wf Σ.1 -> sorts_local_ctx (lift_typing typing) Σ Γ Δ us -> mvp_fields_closedb #|Γ| 0 (List.rev Δ).
+Proof.
+  intros wfΣ. induction Δ as [|[na [b|] ty] Δ IH] in us |- *; cbn; [reflexivity| |].
+  - intros [hΔ hj]. rw mvp_fields_closedb_app (IH _ hΔ) /= andb_true_r.
+    have hc := subject_closed (wfΣ:=wfΣ) (lift_sort_typ hj). rw app_context_length in hc. now rw List.length_rev.
+  - destruct us as [|u us]; [intros []|]. intros [hΔ [hj _]].
+    rw mvp_fields_closedb_app (IH _ hΔ) /= andb_true_r.
+    have hc := subject_closed (wfΣ:=wfΣ) (lift_sort_typ hj). rw app_context_length in hc. now rw List.length_rev.
+Qed.
+
+(** ** Task 4: the closedness conjunct of [mvp_source_okb] follows from typing *)
+Theorem mvp_fields_closed_typed {cf : checker_flags} {gc : GuardChecker} univs retro rest kn md :
+  wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
+  on_udecl univs md.(ind_universes) ->
+  on_inductive (lift_typing typing) (mk_global_env univs rest retro, md.(ind_universes)) kn md ->
+  mvp_source_closedb md.
+Proof.
+  intros wfr hfresh hud hon.
+  destruct wfr as [hu hd]. destruct hu as [hu].
+  have wfa := wf_arities_env hu hd hfresh hud hon.
+  have hb := onInductives hon.
+  apply All_forallb. eapply Alli_All; [exact hb|]. intros i b ob. cbn.
+  apply All_forallb. have hc := onConstructors ob. clear -hc wfa.
+  induction hc; constructor; [|exact IHhc].
+  exact (sorts_local_ctx_fields_closed _ _ _ _ wfa (on_cargs r)).
 Qed.
 
 End Typed.

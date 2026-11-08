@@ -22,8 +22,9 @@ Include ModelNestedNewInd.ModelNestedNewInd Z C.
     (interpreted by [nested_step] through the compiled target, see
     [ModelNestedNewInd.v]).  [mvp_nested_okb] bundles every per-block check
     used by [nested_env_model_cons]:
-    - [mvp_block_checksb] (source shape, fields, copies, order, copy sorts,
-      copy restriction; [ModelNestedStep.v]);
+    - [mvp_nested_block_checksb] (source shape, fields, copies, order, copy
+      sorts, copy restriction: [mvp_block_checksb] of [ModelNestedStep.v]
+      without the closedness conjunct of [mvp_source_okb]);
     - [mvp_transfer_okb] (occurrence certificate, monomorphic source, empty
       key instances; [ModelNestedSourceTransfer.v]);
     - [closedu_mindb] of the source and of the compiled target and
@@ -34,15 +35,33 @@ Include ModelNestedNewInd.ModelNestedNewInd Z C.
     from the typing of the block ([mvp_params_noocb_typed] and
     [mvp_bounded_okb_typed], [ModelTypedOccurrences.v]).  Neither is the
     scope closedness [mvp_closedb], derived as on the plain path
-    ([mvp_closedb_typed] below, from [ind_closed_typed]).
+    ([mvp_closedb_typed] below, from [ind_closed_typed]), nor the closedness
+    conjunct [mvp_source_closedb] of [mvp_source_okb]
+    ([mvp_fields_closed_typed]).
     Every check is computed on the syntax of the environment. Chained
     nesting such as Rose (a container that is itself nested) is rejected by
     [mvp_copy_okb] (see the tests at the end). *)
 
+(** [mvp_block_checksb] without the closedness conjunct of [mvp_source_okb]
+    ([mvp_source_closedb], derived from typing by [mvp_fields_closed_typed]). *)
+Definition mvp_nested_block_checksb (rest : global_declarations) kn (md : mutual_inductive_body) : bool :=
+  let tg := mvp_target_name rest kn in
+  mvp_source_shapeb md && mvp_block_okb md && forallb is_assumption md.(ind_params) &&
+  mvp_fields_okb rest kn tg md && mvp_copies_validb rest kn tg md &&
+  mvp_order_okb rest kn tg md && mvp_copy_sorts_okb rest kn tg md && mvp_copy_okb rest kn tg md.
+
+Lemma mvp_block_checksb_of rest kn md :
+  mvp_nested_block_checksb rest kn md -> mvp_source_closedb md -> mvp_block_checksb rest kn md.
+Proof.
+  rw /mvp_nested_block_checksb /mvp_block_checksb.
+  move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7] h8] hc.
+  rw (mvp_source_okb_of_shape md h1 hc). now rw h2 h3 h4 h5 h6 h7 h8.
+Qed.
+
 Definition mvp_nested_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
   let tg := mvp_target_name rest kn in
   let mt := mvp_compile rest kn tg md in
-  mvp_block_checksb rest kn md && mvp_transfer_okb rest kn tg md &&
+  mvp_nested_block_checksb rest kn md && mvp_transfer_okb rest kn tg md &&
   closedu_mindb md && closedu_mindb mt && no_projsb md.
 
 Fixpoint mvp_env_okb (decls : global_declarations) : bool :=
@@ -81,7 +100,7 @@ Qed.
 Lemma mvp_nested_okb_spec rest kn md : mvp_nested_okb rest kn md ->
   let tg := mvp_target_name rest kn in
   let mt := mvp_compile rest kn tg md in
-  mvp_block_checksb rest kn md /\ mvp_transfer_okb rest kn tg md /\
+  mvp_nested_block_checksb rest kn md /\ mvp_transfer_okb rest kn tg md /\
   closedu_mindb md /\ closedu_mindb mt /\ no_projsb md.
 Proof. unfold mvp_nested_okb; cbv zeta. move=> /andP [/andP [/andP [/andP [h1 h2] h3] h4] h5].
   repeat split; assumption.
@@ -119,7 +138,8 @@ Theorem nested_cons_checked {cf : checker_flags} univs retro rest kn md (g : gen
     (nested_step g kn (mvp_target_name rest kn) (mvp_compile rest kn (mvp_target_name rest kn) md) #|md.(ind_bodies)|).
 Proof.
   intros wfr hfresh IH hud hon hck.
-  destruct (mvp_nested_okb_spec rest kn md hck) as [hb [htr [cls [clt nop]]]].
+  destruct (mvp_nested_okb_spec rest kn md hck) as [hb0 [htr [cls [clt nop]]]].
+  have hb := mvp_block_checksb_of rest kn md hb0 (mvp_fields_closed_typed univs retro rest kn md wfr hfresh hud hon).
   have clo := mvp_closedb_typed univs retro rest kn md g wfr hfresh IH hud hon.
   have hpn : mvp_params_noocb kn (mvp_target_name rest kn) md
     := mvp_params_noocb_typed univs retro rest kn md wfr hfresh hon.
