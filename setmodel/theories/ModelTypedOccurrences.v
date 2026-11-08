@@ -167,4 +167,50 @@ Proof.
   exact (sorts_local_ctx_fields_closed _ _ _ _ wfa (on_cargs r)).
 Qed.
 
+(** The typing data of an inductive declared in a well-formed environment,
+    over the declarations before it. *)
+Lemma on_global_decls_lookup_ind {cf : checker_flags} {gc : GuardChecker} univs retro decls c cmd :
+  on_global_decls (lift_typing typing) univs retro decls ->
+  lookup_global decls c = Some (InductiveDecl cmd) ->
+  ∑ pre, on_global_decls (lift_typing typing) univs retro pre ×
+    on_global_decls_data (lift_typing typing) univs retro pre c (InductiveDecl cmd) ×
+    (forall x, fresh_global x decls -> fresh_global x pre).
+Proof.
+  intros h. induction h as [|Σ kn d h IH o]; cbn; [discriminate|].
+  match goal with |- context [eqb ?a ?b] => destruct (eqb a b) eqn:he;
+    [have e : a = b by (apply/eqb_spec; exact he)|] end.
+  - subst. intros [= <-]. exists Σ. split; [exact h|split; [exact o|]].
+    intros x hx. now inversion hx.
+  - intros e. destruct (IH e) as [pre [hp [hd hf]]]. exists pre. split; [exact hp|split; [exact hd|]].
+    intros x hx. apply hf. now inversion hx.
+Qed.
+
+(** ** The fields of a container declared before a fresh name [x] do not
+    mention [x], and reach the container's own bodies at indices in range. *)
+Theorem container_fields_typed {cf : checker_flags} {gc : GuardChecker} univs retro rest x c cmd :
+  wf (mk_global_env univs rest retro) -> fresh_global x rest ->
+  lookup_global rest c = Some (InductiveDecl cmd) ->
+  forallb (fun bc => forallb (fun ct => forallb (fun d => no_ind_occ x d.(decl_type) &&
+      ind_occ_ok (kn_bounded c #|cmd.(ind_bodies)|) d.(decl_type)) ct.(cstr_args)) bc.(ind_ctors))
+    cmd.(ind_bodies).
+Proof.
+  intros wfr hx hc. destruct wfr as [hu hd]. destruct hu as [hu].
+  destruct (on_global_decls_lookup_ind _ _ _ _ _ hd hc) as [pre [hpre [od hf]]].
+  have hon := on_global_decl_d _ _ _ _ _ _ od.
+  have wfa := wf_arities_env hu hpre (kn_fresh _ _ _ _ _ _ od) (on_udecl_udecl _ _ _ _ _ _ od) hon.
+  have hxc : x <> c.
+  { intros ->. move: hx => /fresh_global_iff_lookup_global_None. now rw hc. }
+  have hxp := proj1 (fresh_global_iff_lookup_global_None _ _) (hf x hx).
+  have hb := onInductives hon.
+  apply All_forallb. eapply Alli_All; [exact hb|]. intros i b ob. cbn.
+  apply All_forallb. have hcs := onConstructors ob. clear -hcs wfa hxc hxp.
+  induction hcs; constructor; [|exact IHhcs].
+  have h := sorts_local_ctx_ind_occ _ _ _ _ wfa (on_cargs r).
+  eapply forallb_impl; [|exact h]. intros d _ hd. cbn in hd. apply/andP; split.
+  - eapply ind_occ_ok_no_ind_occ; [|exact hd]. intros ind hi. eapply decl_indb_fresh; [|exact hi].
+    cbn. match goal with |- context [eqb ?a ?b] => destruct (eqb_spec a b) end; [congruence|exact hxp].
+  - eapply ind_occ_ok_impl; [|exact hd]. intros ind. unfold decl_indb, kn_bounded. cbn.
+    destruct (inductive_mind ind == c); cbn; [now rw length_map|auto].
+Qed.
+
 End Typed.
