@@ -3184,7 +3184,7 @@ Effort is in sessions.
 | G13 | Feasibility probe on PCUICTyping. **Done 2026-11-08**, see below. | 1-2 | - |
 | G1 | Decidable syntax-directed type inference for occurrence arguments (`key_type_of`) with a soundness lemma, replacing strengthening. Lifts `mvp_order_okb`, the direct-argument part of `mvp_arg_okb`, and the mk_rec-only part of `mvp_rec_fields_okb`. The spurious-occurrence classification fix found by G13 is **done** (2026-11-08, see "G1 part: classification fix" below). | 2-3 | G0 |
 | G1a | (optional, high risk) Real typing strengthening. | 6-10+ | - |
-| G2 | Universe-polymorphic containers and sources. Lifts `mvp_monomorphicb`, the empty key instances and `closedu_mindb`. Needs `subst_instance` in `mvp_copy_field`, and ST at an abstract instance. Risks: key dedup up to instance equality, source variance (G2b), template containers. | 2-3 | independent |
+| G2 | (Containers done 2026-11-08, sources remain as G2b; see the G2 entry.) Universe-polymorphic containers and sources. Lifts `mvp_monomorphicb`, the empty key instances and `closedu_mindb`. Needs `subst_instance` in `mvp_copy_field`, and ST at an abstract instance. Risks: key dedup up to instance equality, source variance (G2b), template containers. | 2-3 | independent |
 | G3 | Dependent fields that depend only on non-recursive fields, via a telescopic `field_corr`. | 3 | G1 |
 | G4 | Indexed source blocks. | 3-4 | G3 |
 | G5 | Indexed containers. Non-uniform container parameters become copy indices. Gives All, All2i, All_local_env, ctx_inst. | 3-4 | G4 |
