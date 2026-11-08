@@ -2757,7 +2757,19 @@ to be revisited.
        The other fields (sorts in Type, `rm_single_*`, `rm_irr`,
        `rm_field_prop`, `rm_proj_rec`, `rm_prim_free`, `rm_idxcl`/`rm_cidx`
        with nil indices) are expected to be short.
-       Analysis after B2 (2026-11-08), not started:
+       B3a generalization step DONE (2026-11-08):
+       `theories/ModelGenericBlockRealization.v` (functor
+       `ModelGenericBlockRealization`, includes `ModelNestedStep`; submodule
+       `GR`). Copies of `block_env`/`block_field(s)`/`block_operator`/
+       `block_original` taking `g : genv`, Sections `Block`, `Transport`,
+       `Correspondence` over `(Σ) (g) (modeled : realized_env_model Σ g)`
+       (`GR.block_fixed_point`, `GR.block_family_small_selected`,
+       `GR.block_realization`, `GR.nested_compiled_block_realization`),
+       `GR.realized_completed_family_small`, `GR.nested_copy_parameters_of_args`,
+       `GR.mvp_container_pars_fit` and `GR.mvp_copy_pars_fit` (compilation
+       environment `D` arbitrary, so it applies at `Σ := (tg, mt) :: rest`
+       with `mt := mvp_compile rest ..`). Originals untouched.
+       Analysis after B2 (2026-11-08):
        (B3a) `rm_ind`/`rm_sub` reduce, by `ind_sem`'s definition
        (`ModelInductive.v:166`, a subset of the constructor telescopes),
        to a field-by-field `tset` equality between the source
