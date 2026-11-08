@@ -3091,3 +3091,43 @@ which changes the soundness root beyond notes 26 and 46.
 Nothing of step 2 (wiring `direct_check` to `template_backend_cumul`) is
 applied: its shape (what `direct_check` returns and how inference builds
 contexts from elaborations) depends on this choice.
+
+## 61. Untyped nested positivity reflection is false at inner lifts (STOP, 2026-11-08)
+
+`nested_positivity_reduct_reflect` (`TemplateNestedPositivityReductionReflection.v`)
+and the field interpretation fixpoints built on it
+(`nested_raw_argument_reflect`, `nested_raw_container_reflect` and their
+comparison twins in `TemplateNestedPositivityTypedFieldInterpretation.v`) are
+stated for arbitrary closed, saturated terms, without typing. With explicit
+lifts they are false. Take `t = tCase ci p (tUp s s (tConstruct ci.(ci_ind) k u args)) brs`
+with the counts right and a branch `tInd kn ...` for the block `kn`. The
+readback erases the lift, so the checker reduces `trans t` by iota and
+accepts the recursive occurrence; `positivity_step` has no rule for `t`
+(`pos_iota` needs a literal constructor, `pos_step_case` needs a step of the
+scrutinee, and no rule reduces under or through `tUp`), so neither
+`npa_reduction` nor `npa_closed` nor `npa_recursive` applies. The same happens
+with a lift at an application head, a projection scrutinee or a fixpoint's
+recursive argument.
+
+Note 51 (c) repairs the direct path with typing (`spine_unlifted` from
+`typed_inductive_unlifted` and `typed_spine_head_not_lift`). The nested path
+cannot take that fix: its terms are container field instances
+`nested_constructor_instance u actual abstracted`, and `abstracted` mentions
+the fresh marker inductive, which is not declared in Σ, so they have no typing
+derivation. A syntactic replacement for typing ("no lift at an elimination
+position") is not stable under substitution (beta can put a lift at a head),
+so it cannot be the invariant either.
+
+Options:
+(A) Spec change in `PCUICPositivityReduction.v`: add steps that drop a lift
+at an elimination position (`tApp (tUp s s' f) a ~> tApp f a`, the same for a
+case scrutinee, a projection argument and a fixpoint's recursive argument).
+No typed term has such a redex (the lemmas above), so the criterion is
+unchanged on well typed declarations; the reflections then return a
+`positivity_reduction` (lift drops, then the step) instead of one step.
+(B) Keep the spec and type the nested instances in Σ extended with the marker
+declaration, threading that typing through the field interpretation; this
+needs a typed marker environment that does not exist yet.
+(C) Keep the spec and the untyped statements, restricting the reflection to
+terms obtained from typed sources by the abstraction, with a simulation of
+their steps; heavier than (B).
