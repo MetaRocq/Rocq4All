@@ -29,6 +29,27 @@ Proof.
  - constructor; [|exact IH]. exact (weakening_env_lift_typing Σ Γ _ typed Σ' wfΣ' ext).
 Qed.
 
+(** Converse of [nested_binders_context_typed]: well-formed parameters are
+    typed binders.  With [onParams] of the source, the base premise
+    [nested_binders_typed Σ [] params] follows whenever the target reuses
+    the source parameters. *)
+Lemma nested_binders_typed_of_wf_local Σ Γ bs :
+ wf_local Σ (nested_binders_context bs ++ Γ) -> nested_binders_typed Σ Γ bs.
+Proof.
+ induction bs as [|b bs IH] in Γ |- *; cbn [nested_binders_context map List.rev].
+ - intro h. constructor. exact h.
+ - rewrite -app_assoc. intro h. cbn in h.
+   have h' := h. apply IH in h'. constructor; [|exact h'].
+   apply wf_local_app_l in h. inversion h; subst. assumption.
+Qed.
+
+Lemma nested_binders_typed_of_on_inductive Σ kn mdecl bs :
+ on_inductive (lift_typing typing) Σ kn mdecl -> mdecl.(ind_params) = nested_binders_context bs ->
+ nested_binders_typed Σ [] bs.
+Proof.
+ intros oi e. apply nested_binders_typed_of_wf_local. rewrite app_nil_r -e. exact (onParams oi).
+Qed.
+
 (** The arities of a checked block are an inductive. *)
 Theorem nested_declaration_arities_checked Σ source target universes params originals copies :
  let md := nested_declaration_block target universes params originals copies in
