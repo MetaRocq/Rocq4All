@@ -10,8 +10,72 @@ From MetaRocq.SetModel Require Import ModelSound ModelGlobal ModelInductive Supp
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualSyntax NestedMutualDeclarations NestedMvpCompile NestedMvpTarget NestedSupportedTarget ModelNestedGenv ModelNestedEnvCons.
 From MetaRocq.SetModel Require Import ModelGenericBlockRealization ModelNestedNewInd ModelTypedOccurrences ConsistencySpec.
 
+(** ** Task 4: spine facts for the occurrence certificate *)
+
+Lemma ind_occ_ok_spine (p : inductive -> bool) X o t :
+  (forall i, p i -> negb (i.(inductive_mind) == X) || (i.(inductive_ind) <? o)) ->
+  ind_occ_ok p t -> mvp_spine_below X o t.
+Proof.
+  intros hp. induction t; cbn; try reflexivity; intros h; rtoProp; auto.
+Qed.
+
+Lemma no_ind_occ_spine X o t : no_ind_occ X t -> mvp_spine_below X o t.
+Proof.
+  induction t; cbn; try reflexivity; intros h; rtoProp; auto.
+  destruct (eqb_spec (inductive_mind ind) X) as [e|]; [|reflexivity].
+  subst. now rw eqb_refl in H.
+Qed.
+
+Lemma spine_below_lower X o q k t : mvp_spine_below X o t ->
+  mvp_spine_below X o (subst (repeat (tRel 0) q) k t).
+Proof.
+  induction t in k |- *; cbn; try reflexivity; auto.
+  destruct (k <=? n); [|reflexivity].
+  destruct (nth_error _ _) as [t'|] eqn:e; [|reflexivity].
+  intros _. rw mvp_spine_below_lift. apply nth_error_In, repeat_spec in e. now subst.
+Qed.
+
+Lemma spine_below_map_names X kn o t :
+  mvp_spine_below kn o t -> mvp_spine_below X 0 t ->
+  mvp_spine_below X o (nested_map_names (fun k => if k == kn then X else k) t).
+Proof.
+  induction t; cbn; try reflexivity; auto.
+  destruct (eqb_spec (inductive_mind ind) kn) as [e|ne]; cbn.
+  - now rw eqb_refl.
+  - intros _ h. destruct (inductive_mind ind == X); [|reflexivity]. cbn in h. now destruct (inductive_ind ind).
+Qed.
+
+Lemma lookup_global_In_decl (Σ : global_declarations) c d :
+  lookup_global Σ c = Some d -> In (c, d) Σ.
+Proof.
+  induction Σ as [|[c' d'] Σ IH]; cbn; [discriminate|].
+  destruct (eqb_spec c c') as [->|]; [intros [= ->]; now left|intros h; right; exact (IH h)].
+Qed.
+
+Lemma mvp_field_keys_inv Σ kn target q T k : In k (mvp_field_keys Σ kn target q T) ->
+  exists d q' ind, In d T /\ mvp_occurrence Σ kn target q' d.(decl_type) = Some (ind, k).
+Proof.
+  induction T as [|d T IH] in q |- *; cbn; [intros []|].
+  destruct (mvp_occurrence Σ kn target q (decl_type d)) as [[ind k']|] eqn:e.
+  - intros [<-|h]; [now exists d, q, ind; split; [left|]|].
+    destruct (IH _ h) as [d' [q' [ind' [hi ho]]]]. exists d', q', ind'. split; [right|]; assumption.
+  - intros h. destruct (IH _ h) as [d' [q' [ind' [hi ho]]]]. exists d', q', ind'. split; [right|]; assumption.
+Qed.
+
+
 Module ModelNestedEnv (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedNewInd.ModelNestedNewInd Z C.
+
+Lemma mvp_container_fields_ok_of P C X w n q T :
+  tclosed P (q + n) T ->
+  forallb (fun d => no_ind_occ X d.(decl_type) && ind_occ_ok (kn_bounded C w) d.(decl_type)) T ->
+  mvp_container_fields_ok C X w n q T.
+Proof.
+  induction T as [|d T IH] in q |- *; cbn; [reflexivity|].
+  move=> /andP [/andP [hw _] hT] /andP [/andP [hn hb] hall].
+  rw (wfm_impl _ _ _ _ (fun _ _ => eq_refl) hw) hn (IH (S q) hT hall) /= andb_true_r.
+  exact (ind_occ_ok_spine _ _ _ _ (fun i h => h) hb).
+Qed.
 
 (** * B4: the nested interpretation of a checked environment is a realized model
 
@@ -25,8 +89,9 @@ Include ModelNestedNewInd.ModelNestedNewInd Z C.
     - [mvp_nested_block_checksb] (source shape, fields, copies, order, copy
       sorts, copy restriction: [mvp_block_checksb] of [ModelNestedStep.v]
       without the closedness conjunct of [mvp_source_okb]);
-    - [mvp_transfer_okb] (occurrence certificate, monomorphic source, empty
-      key instances; [ModelNestedSourceTransfer.v]);
+    - [mvp_nested_transfer_okb] (monomorphic source, empty key instances:
+      [mvp_transfer_okb] of [ModelNestedSourceTransfer.v] without the
+      occurrence certificate);
     - [closedu_mindb] of the source and of the compiled target and
       [no_projsb] ([ModelNestedNewInd.v]).
     [mvp_params_noocb] (parameter types mention neither the block nor its
@@ -37,7 +102,10 @@ Include ModelNestedNewInd.ModelNestedNewInd Z C.
     scope closedness [mvp_closedb], derived as on the plain path
     ([mvp_closedb_typed] below, from [ind_closed_typed]), nor the closedness
     conjunct [mvp_source_closedb] of [mvp_source_okb]
-    ([mvp_fields_closed_typed]).
+    ([mvp_fields_closed_typed]), nor the occurrence certificate
+    [mvp_occurrences_okb] ([mvp_occurrences_okb_typed] below, from the
+    typing of the containers and the target freeness checked by
+    [mvp_fields_okb]).
     Every check is computed on the syntax of the environment. Chained
     nesting such as Rose (a container that is itself nested) is rejected by
     [mvp_copy_okb] (see the tests at the end). *)
@@ -58,10 +126,19 @@ Proof.
   rw (mvp_source_okb_of_shape md h1 hc). now rw h2 h3 h4 h5 h6 h7 h8.
 Qed.
 
+(** [mvp_transfer_okb] without the occurrence certificate
+    [mvp_occurrences_okb] (derived from typing by [mvp_occurrences_okb_typed]). *)
+Definition mvp_nested_transfer_okb (rest : global_declarations) kn tg (md : mutual_inductive_body) : bool :=
+  mvp_monomorphicb md && forallb (fun k => is_nil k.1.2) (mvp_keys rest kn tg md).
+
+Lemma mvp_transfer_okb_of rest kn tg md :
+  mvp_occurrences_okb rest kn tg md -> mvp_nested_transfer_okb rest kn tg md -> mvp_transfer_okb rest kn tg md.
+Proof. rw /mvp_nested_transfer_okb /mvp_transfer_okb. move=> -> /andP [-> ->]. reflexivity. Qed.
+
 Definition mvp_nested_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
   let tg := mvp_target_name rest kn in
   let mt := mvp_compile rest kn tg md in
-  mvp_nested_block_checksb rest kn md && mvp_transfer_okb rest kn tg md &&
+  mvp_nested_block_checksb rest kn md && mvp_nested_transfer_okb rest kn tg md &&
   closedu_mindb md && closedu_mindb mt && no_projsb md.
 
 Fixpoint mvp_env_okb (decls : global_declarations) : bool :=
@@ -100,7 +177,7 @@ Qed.
 Lemma mvp_nested_okb_spec rest kn md : mvp_nested_okb rest kn md ->
   let tg := mvp_target_name rest kn in
   let mt := mvp_compile rest kn tg md in
-  mvp_nested_block_checksb rest kn md /\ mvp_transfer_okb rest kn tg md /\
+  mvp_nested_block_checksb rest kn md /\ mvp_nested_transfer_okb rest kn tg md /\
   closedu_mindb md /\ closedu_mindb mt /\ no_projsb md.
 Proof. unfold mvp_nested_okb; cbv zeta. move=> /andP [/andP [/andP [/andP [h1 h2] h3] h4] h5].
   repeat split; assumption.
@@ -127,6 +204,55 @@ Proof.
   intros c h. exact h.
 Qed.
 
+(** Task 4: the occurrence certificate [mvp_occurrences_okb] follows from
+    the typing of the block and of the containers ([container_fields_typed]),
+    the scope closedness of the containers ([rm_closed]) and the target
+    freeness of the source fields (checked by [mvp_fields_okb]). *)
+Theorem mvp_occurrences_okb_typed {cf : checker_flags} univs retro rest kn md (g : genv) :
+  wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
+  realized_env_model (mk_global_env univs rest retro) g ->
+  on_udecl univs md.(ind_universes) ->
+  on_inductive (lift_typing typing) (mk_global_env univs rest retro, md.(ind_universes)) kn md ->
+  mvp_fields_okb rest kn (mvp_target_name rest kn) md ->
+  mvp_occurrences_okb rest kn (mvp_target_name rest kn) md.
+Proof.
+  intros wfr hfresh IH hud hon hfo. set (tg := mvp_target_name rest kn) in *.
+  have hbd := mvp_bounded_okb_typed univs retro rest kn md wfr hfresh hud hon.
+  rw /mvp_occurrences_okb. apply forallb_forall. intros k hk.
+  apply mvp_dedup_incl in hk.
+  apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [b [<- hb]].
+  apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [c [<- hc]].
+  destruct (mvp_field_keys_inv _ _ _ _ _ _ hk) as [d [q [ind [hd ho]]]].
+  apply in_rev in hd.
+  move: hbd => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd) hbd.
+  move: hfo => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd) /andP [htg _].
+  move: ho. rw /mvp_occurrence.
+  destruct (nested_occ rest kn (decl_type d)) eqn:hn; [|discriminate].
+  destruct (decl_type d) eqn:et; try discriminate.
+  rename ind0 into ind'.
+  intros [= <- <-]. move: hn. rw /nested_occ.
+  destruct (lookup_global rest (inductive_mind ind')) as [[|cdecl]|] eqn:hl; cbn; try by rw andb_false_r.
+  destruct (nth_error (ind_bodies cdecl) (inductive_ind ind')); cbn; [|by rw andb_false_r].
+  move=> /andP [_ /andP [hnc _]].
+  move: hnc. rw /nested_container => /andP [/andP [/andP [/andP [/Nat.eqb_eq hnp _] /Nat.eqb_eq hpl] _] _].
+  rw /mvp_key_certb /mvp_container /= hl. apply/andP; split.
+  - cbn in hbd, htg. move/andP: hbd => [_ hbd]. move/andP: htg => [_ htg].
+    rw forallb_map. apply forallb_forall. intros a ha.
+    move: hbd => /forallb_forall /(_ a ha) hba. move: htg => /forallb_forall /(_ a ha) hta.
+    rw /mvp_rename. apply spine_below_map_names.
+    + apply spine_below_lower. exact (ind_occ_ok_spine _ _ _ _ (fun i h => h) hba).
+    + apply spine_below_lower. exact (no_ind_occ_spine _ _ _ hta).
+  - have hcf := container_fields_typed univs retro rest tg _ cdecl wfr (mvp_target_name_fresh rest kn) hl.
+    rw /mvp_container_ok. apply forallb_forall. intros bc hbc. apply forallb_forall. intros ct hct.
+    destruct (In_nth_error _ _ hbc) as [i hi].
+    have hcl := rm_closed _ _ IH (mkInd (inductive_mind ind') i) cdecl bc (conj (lookup_global_In_decl _ _ _ hl) hi).
+    destruct hcl as [_ _ hctors]. move: (proj1 (Forall_forall _ _) hctors ct hct) => [hta _].
+    move: hcf => /forallb_forall /(_ bc hbc) /forallb_forall /(_ ct hct) hcf.
+    cbn. apply (mvp_container_fields_ok_of (declared_name (mk_global_env univs rest retro))).
+    + rw Nat.add_0_l hnp -hpl. exact hta.
+    + rw forallb_rev. exact hcf.
+Qed.
+
 (** One nested step, from the checks and the typing of the source block. *)
 Theorem nested_cons_checked {cf : checker_flags} univs retro rest kn md (g : genv) :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
@@ -138,7 +264,7 @@ Theorem nested_cons_checked {cf : checker_flags} univs retro rest kn md (g : gen
     (nested_step g kn (mvp_target_name rest kn) (mvp_compile rest kn (mvp_target_name rest kn) md) #|md.(ind_bodies)|).
 Proof.
   intros wfr hfresh IH hud hon hck.
-  destruct (mvp_nested_okb_spec rest kn md hck) as [hb0 [htr [cls [clt nop]]]].
+  destruct (mvp_nested_okb_spec rest kn md hck) as [hb0 [htr0 [cls [clt nop]]]].
   have hb := mvp_block_checksb_of rest kn md hb0 (mvp_fields_closed_typed univs retro rest kn md wfr hfresh hud hon).
   have clo := mvp_closedb_typed univs retro rest kn md g wfr hfresh IH hud hon.
   have hpn : mvp_params_noocb kn (mvp_target_name rest kn) md
@@ -147,6 +273,8 @@ Proof.
   pose proof hb as hb'.
   unfold mvp_block_checksb in hb'.
   move: hb' => /andP [/andP [/andP [/andP [/andP [/andP [/andP [hsrc hblk] hpa] hfo] _] _] _] hcopy].
+  have htr := mvp_transfer_okb_of rest kn _ md
+    (mvp_occurrences_okb_typed univs retro rest kn md g wfr hfresh IH hud hon hfo) htr0.
   destruct (nested_target_step univs retro rest kn md g wfr IH hud hfresh hon hb) as [wft modeled].
   have hnp : md.(ind_npars) = #|md.(ind_params)|.
   { rewrite -(onNpars hon). exact (assumptions_context_length _ hpa). }
