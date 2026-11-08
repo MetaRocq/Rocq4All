@@ -2269,6 +2269,29 @@ to be revisited.
   the global semantics (candidates with small fibres, whose least fixed
   point is not small impredicatively), so the plan stays with route (b):
   realization through the compiled plain target (M3 transport, M5 chaining).
+  Route (b) work breakdown, for the next sessions:
+  (b1) an explicit MVP compiler `mvp_compile Σ kn md` (originals = source
+  bodies with container occurrences replaced by copy references; one copy
+  per container body, with fields `subst (rev args) q` of the container
+  fields as in `nested_copy_certb`). Prove that it satisfies
+  `nested_copy_certb` and `nested_mvp_targetb`.
+  (b2) typing of the originals' fields: block-free fields and the
+  container arguments by `typing_rename_inductives` from the source arities
+  env to the target arities env. `rename_mib_agree` allows trailing bodies
+  (the copies), so `rename_agree_arities_env` + `prefix_agree_arities_env`
+  apply. Copy references are typed by `type_Ind` against the target
+  arities.
+  (b3) typing of the copies' fields: `PCUICSubstitution` instantiation
+  of the container's `on_constructor` typing at the (renamed) arguments,
+  plus `type_Ind` for the recursive container fields. Sorts:
+  `cumul_Sort` is Conv, so the copy sort must be the source sort, which is
+  enforced by the compiler.
+  (b4) `nbc_sorts`/`ncc_indices` (no indices in the MVP: trivial ctx_inst
+  over `[]`), then the end-to-end target theorem from
+  `nested_compiled_target_environment_unstaged`.
+  (b5) `pars_fit` for the copy selection, then M5 chaining for containers
+  that are themselves nested (the Rose copy of Box→Rose→Tree), and M6/M7
+  through the target.
 
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
