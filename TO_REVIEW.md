@@ -3399,7 +3399,12 @@ the nested positivity termination arguments is now `nf_core_size`, which counts
 Head descent reads a term below its root lifts (`nested_head_descent`), as
 `trans` does, and the uniform helper domain is stated with it.
 
-## 71. Untyped marker restoration needs a typed parameter instance
+## 71. Untyped marker restoration needs a typed parameter instance (RULED 2026-11-08)
+
+RULED 2026-11-08: go with 71. Implemented as `nested_parameter_instance` in
+`PCUICNestedPositivityMarkerRestoration.v`: the owner is declared, its reversed
+telescope splits as `Ξp ++ Ξr`, and in every well formed extension `Γ ,,, Δ` the
+lifted parameters are a `ctx_inst` of `Ξp`.
 
 Working decision, awaiting review. After note 58, `anc_recursive` relates each
 recursive argument to its parameter by `up_reduct` and `up_of`, so an argument
