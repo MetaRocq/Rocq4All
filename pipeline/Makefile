@@ -74,18 +74,24 @@ mutual_extracted/.stamp: MutualInputs.v Makefile ../Makefile.conf $(DEPS_VO)
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline MutualInputs.v
 	touch $@
 
-_mutual_build/.stamp: mutual_extracted/.stamp byte_string.ml mutual_main.ml
+_mutual_build/.stamp: mutual_extracted/.stamp byte_string.ml mutual_main.ml mutual_readback.ml
 	rm -rf _mutual_build && mkdir -p _mutual_build
-	cp mutual_extracted/*.ml mutual_extracted/*.mli byte_string.ml mutual_main.ml _mutual_build/
+	cp mutual_extracted/*.ml mutual_extracted/*.mli byte_string.ml mutual_main.ml mutual_readback.ml _mutual_build/
 	cd _mutual_build && ulimit -s unlimited && \
 	  ocamlfind ocamldep -sort *.mli *.ml > .compile-order && \
 	  ocamlfind ocamlopt -w -a -package $(PKGS) -c $$(cat .compile-order)
 	touch $@
 
 mutual_checker.exe: _mutual_build/.stamp
-	cd _mutual_build && ocamlfind ocamldep -sort *.ml > .link-order && \
+	cd _mutual_build && ocamlfind ocamldep -sort $$(ls *.ml | grep -v '^mutual_readback.ml$$') > .link-order && \
 	  ocamlfind ocamlopt -package $(PKGS) -linkpkg \
 	    $$(sed 's/\.ml/.cmx/g' .link-order) -o ../$@
+
+# Diagnostic inventory read-back only; no source-file equality claim.
+mutual_readback.exe: _mutual_build/.stamp
+	cd _mutual_build && ocamlfind ocamldep -sort $$(ls *.ml | grep -v '^mutual_main.ml$$') > .readback-order && \
+	  ocamlfind ocamlopt -package $(PKGS) -linkpkg \
+	    $$(sed 's/\.ml/.cmx/g' .readback-order) -o ../$@
 
 runtime_tests.exe: _build/.stamp runtime_tests.ml
 	ocamlfind ocamlopt -I _build -package $(PKGS) -linkpkg _build/pipeline.cmxa runtime_tests.ml -o $@
@@ -100,7 +106,7 @@ test: all runtime_tests.exe legacy_checker.exe
 	python3 test_streaming.py
 
 clean:
-	rm -rf extracted _build mutual_extracted _mutual_build tests mutual_checker.exe checker.exe export_tests.exe runtime_tests.exe legacy_checker.exe \
+	rm -rf extracted _build mutual_extracted _mutual_build tests mutual_checker.exe mutual_readback.exe checker.exe export_tests.exe runtime_tests.exe legacy_checker.exe \
 	  *.vo *.vok *.vos *.glob .*.aux
 
 .PHONY: all test clean

@@ -140,6 +140,40 @@ not an assumption that generated environments are correctly named.
 annotation correspondence from the actual translation graph. The naming check is
 a proof-side condition here; normal import and checker behavior are unchanged.
 
+`LeanMutualBack` adds a separate indexed reverse reader. Family and constructor
+references use the actual block member, with their source names recovered from
+stored metadata justified by the local builder contracts. It reads every member
+of a native block, validates existing constructor-parameter certificates, and
+recovers a native recursor's multiple motives/minors and source rule heads.
+The whole recursive context is restored simultaneously, in reverse de Bruijn
+order, including calls beneath binders. The reader checks the selected member,
+recursor name/type/structural argument, unique named recursive definitions,
+parameter/index/binder counts, branch fields, and universe metadata.
+
+The new proofs establish indexed reference inverses, constructor-name
+correspondence, ordered block inventory, metadata-erasure invariance, and
+compatibility of source-reference restoration with native binding and actual
+annotation preservation. `mutual_annotated_native_read` still requires the
+source-expanded body to be readable in the corresponding environment; it does
+not derive the missing global reference invariant. The term reader retains the
+existing member-zero projection restriction. Formal fixtures are syntax controls,
+not well-formed-environment claims.
+
+For checked raw output, the optional diagnostic is:
+
+```sh
+make -C pipeline mutual_checker.exe mutual_readback.exe
+python3 tools/lean-template-import/tests/test_mutual_import.py \
+  pipeline/mutual_checker.exe pipeline/checker.exe pipeline/mutual_readback.exe
+```
+
+`mutual_readback.exe` reports native block/recursor inventory readability. The
+three positive mutual fixtures, including CSLib's generated below and the
+three-family cyclic equations, pass it after ordinary kernel checking and
+raw-output replay. Successful inventory reading is **not** a source-file equality
+check or a Lean round-trip certificate. The normal reader and its public
+round-trip theorem are unchanged.
+
 These results do not complete the source round-trip proof. The remaining state
 invariant must connect every emitted declaration and temporary signature to its
 source group, including parameter-conversion certificates. The generic native

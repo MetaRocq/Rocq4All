@@ -11,6 +11,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 MUTUAL = Path(sys.argv[1] if len(sys.argv) > 1 else 'pipeline/mutual_checker.exe').resolve()
 CHECKER = Path(sys.argv[2] if len(sys.argv) > 2 else 'pipeline/checker.exe').resolve()
+READER = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else None
 ENV = dict(os.environ, OCAMLRUNPARAM='b,l=512M')
 COUNT = 0
 
@@ -34,6 +35,11 @@ def run(label, source, expected, verify=None):
                 verify(rows)
             replay = subprocess.run([str(CHECKER), str(out), str(Path(tmp) / 'replay.ndjson')],
                                     capture_output=True, text=True, timeout=60, env=ENV)
+            if READER and verify:
+                read = subprocess.run([str(READER), str(out)], capture_output=True,
+                                      text=True, timeout=60, env=ENV)
+                if read.returncode:
+                    raise AssertionError(f'{label}: native inventory read-back failed: {read.stderr}')
             if replay.returncode:
                 raise AssertionError(f'{label}: public raw-environment replay failed: {replay.stderr}')
         COUNT += 1

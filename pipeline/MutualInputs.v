@@ -3,7 +3,7 @@
     round-trip statements. See tools/lean-template-import/README.md. *)
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Export Require Import LeanTranslate.
-From MetaRocq.Export Require Import LeanMutualTranslate.
+From MetaRocq.Export Require Import LeanMutualTranslate LeanMutualBack LeanBack LeanStream.
 From MetaRocq.SafeChecker Require Import TemplateNestedKernel TemplateDirectUnguardedGuard TemplateMutualImport.
 From MetaRocq.Export Require Import ExportJsonEnv.
 From Stdlib Require Extraction ExtrOcamlBasic ExtrOcamlChar ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
@@ -15,4 +15,5 @@ Extract Constant bytestring.String.compare =>
   "(fun a b -> match Byte_string.compare a b with 0 -> Eq | n -> if n < 0 then Lt else Gt)".
 
 Set Extraction Output Directory "mutual_extracted".
-Separate Extraction run_mutual_import direct_unguarded_template_guard ExportJsonEnv.print_env.
+Separate Extraction run_mutual_import direct_unguarded_template_guard ExportJsonEnv.print_env import_env_stream benv_of mutual_back_environment
+  mutual_back_block mutual_back_rec.
