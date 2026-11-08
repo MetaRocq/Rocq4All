@@ -3013,3 +3013,17 @@ carries no semantic claim, so the relaxation costs nothing; the soundness
 lemma peels a lift whenever the current term is one (`typed_root_unlifted`
 then supplies `spine_unlifted` for the next reflected step).
 
+
+## 59. Restoring a lifted uniform argument (open, nested chain only)
+
+`nested_abstraction_restoration` (`PCUICNestedPositivityMarkerRestoration`)
+converts the source to the restored abstraction, so after note 58 it must
+convert a uniform argument `a` to its parameter `tRel n` when `a` only
+reaches `tUp^k (tRel n)`. This stays true for typed arguments: the argument
+is checked at the parameter's type, `tRel n` has that type too, and
+formation gives `s <= s'` at every lift while the shared type forces the
+outermost sort back down to the innermost one, so every lift is
+`tUp s s A` with `s = s'` and `cumul_up_refl` (with `cumul_up_up`) removes
+it. Decision: prove `up_of (tRel n) r -> typing r P -> typing (tRel n) P ->
+cumulSpec0 Conv r (tRel n) P` by this sort squeeze, and keep the rule of
+note 58. Not yet done; the nested root is outside the four final roots.
