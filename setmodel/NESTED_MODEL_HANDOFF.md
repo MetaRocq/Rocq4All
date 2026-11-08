@@ -2845,39 +2845,62 @@ to be revisited.
        - DONE, commit ed8fed2ff: `ST.tsmall_fields_transfer` and
          `ST.ctor_tsmall_transfer n` (iff, at w), the `tsmall` analogues of
          the tsat transfers.
-       - TODO `nested_new_ind_model`, field by field (i := inductive_ind ind,
-         b' := body_target, mdecl = md via declared_minductive_cons_inv):
-         * ind: u = [] from consistent_instance_ext at Monomorphic_ctx
-           (ST.source_mono); target rm_ind at (mkInd tg i) + pars_fit_transfer
-           + ST.ind_sem_transfer. `valid` is `hv` (global_ext_constraints only
-           reads `universes`, the same `univs`).
-         * sub (arbitrary u!), small/single_args/cidx/field_prop (arbitrary
-           v): need the closedu bridge: `closedu 0 t -> interp g (siv u v) γ t
-           ≡ interp g v γ t` (interp_subst_instance + closedu_subst_instance),
-           hence tagree between siv u v / v / siv [] v on ptel/ctel, and
-           `lvl` invariance via closedu_subst_instance_univ. Plan: one
-           decidable check `closedu_mindb` (params, body sorts, ctor args and
-           indices) on BOTH md and mt := mvp_compile rest kn tg md (mt is
-           computable, so this is a documented decidable restriction).
-         * empty: source not informative ⇒ no ctors ⇒ target rm_noctors gives
-           g_ind ≡ ∅; needs ∅ ∈ interp_sort v s for non-prop s (sources are
-           non-propositional by mvp_source_okb). Target kelim is always
-           `Some`, so b' is informative even when b is not.
-         * noctors/ctor/irr: from target fields (b'.ind_sort = b.ind_sort,
-           relevance equal, ctors = map).
-         * branch: tenv over assumption telescopes; only indices < #args are
-           read, so a variant of `ST.tenv_assumptions` with different γ
-           below the length is needed.
-         * single_ctors/single_args: vacuous (non-propositional sources).
-           proj_rec/field_prop: need `ind_projs = []` for source bodies —
-           add to the decidable check (target ind_projs is always []).
-         * rec (u = [] since #|u| = 0): define target predicate P' j :=
-           P j for originals (j < #|ind_bodies md|), TrueS for copies; prove
-           target rec_step from source rec_step (direct recursive fields map
-           to original indices, container fields to copies) via
-           field_transfer; then target rm_rec. Hardest field.
-         * block_shape for ST's `sht`: `nested_compiled_target_block_shape`
-           (NestedSupportedTarget.v:173) / the B2 environment lemma.
+       - DONE (commits bf9f9c113, 593ae3aa8, 900383894, f797c49a8,
+         2e45c2d5a): `ModelNestedNewInd.v` (new file, both _RocqProject
+         files, after ModelNestedEnvCons.v).
+         * Decidable restrictions, documented in the file:
+           `closedu_mindb md` (params, body sorts, body indices, ctor args
+           and indices are universe-closed; to be checked on md AND
+           mt := mvp_compile rest kn tg md), `no_projsb md` (source
+           `ind_projs = []`), and `mvp_closedb P md` (boolean mirror of
+           `ind_closed P md b` for every body, P = declared names of the
+           environment of the block). The plain path derives `ind_closed`
+           from typing in `block_ok_of`; deriving it here is Task 4 material.
+           Spec lemmas: closedu_mindb_params/_body, closedu_bodyb_sort/
+           _indices/_ctor, closedu_ctorb_args/_indices, no_projsb_spec,
+           ind_closedb_spec, mvp_closedb_spec.
+         * Valuation bridge: closedu_interp/closedu_lvl/closedu_tagree/
+           closedu_ind_agree (+ the `2` variants between two instances).
+         * Section NewInd: the `new_ind_model` fields are proved as
+           separate lemmas ni_ind_new, ni_sub_new, ni_empty_new,
+           ni_noctors_new, ni_ctor_new, ni_branch_new, ni_closed_new,
+           ni_udecl_new, ni_small_new, ni_single_ctors_new,
+           ni_single_args_new, ni_irr_new, ni_proj_rec_new,
+           ni_field_prop_new, ni_recarg_new, ni_idxcl_new, ni_cidx_new.
+           Section hypotheses: wft, modeled, genv_ok g0, fresh kn,
+           block_shape, mvp_transfer_okb, mvp_copy_okb, mvp_source_okb,
+           mvp_fields_okb, mvp_params_noocb, assumption params,
+           npars = #params, closedu_mindb md/mt, no_projsb, mvp_block_okb,
+           on_udecl; ni_closed_new also takes `mvp_closedb (declared_name Σc) md`.
+       - BLOCKED (decision needed): ni_rec. It is FALSE for the current
+         `nested_step`. `nested_step g kn tg mt` reads `mkInd kn j` as
+         `mkInd tg j` for EVERY j, so for j >= #|ind_bodies md| the source
+         name exposes the target's copies. `rm_rec` quantifies over all j.
+         Counterexample: GuardTree (one source body, list copy at index 1,
+         nil ∈ copy); P j _ _ := if j =? 0 then TrueS else FalseS
+         satisfies the source rec_step (only j = 0 is constrained), but the
+         conclusion at j = 1, x = nil, is FalseS. In the plain path the
+         out-of-range g_ind is ∅, so the problem is specific to nested_step.
+         Fix options:
+         (a) guard nested_step: pass nb := #|ind_bodies md| and read
+             `mkInd tg j` only when j < nb (∅ / [] otherwise). genv_nested
+             has md at hand. This needs a bound check on kn-occurrences in
+             field types for `GR.nested_step_interp_renamed` (decidable:
+             every `tInd kn j` in ctor args has j < nb; it is implied by
+             typing) and re-proving ~25 nested_step sites.
+         (b) add `j < #|ind_bodies mdecl|` (or `nth_error bodies j <> None`)
+             to `rm_rec`/`em_rec` and the consumer hypotheses `hrec`
+             (ModelFixSol/ModelFixType). Producers get an extra unused
+             premise. The fix-soundness consumers must supply it (j is the
+             index of a typed `tInd`, hence declared). This changes the core
+             interface.
+         Once fixed, the planned proof stands: u = [], target predicate
+         P' j := if j <? nb then P j else TrueS, target rec_step from
+         source rec_step (direct recursive fields: rec shape gives j < nb
+         and the same instance; `decompose_prods_rename`, `dsetp_renamed`,
+         `uncn_rename`, `tenv_assumptions_env` in ModelNestedNewInd.v are
+         ready), then target rm_rec. Then nested_env_model_cons :=
+         env_model_cons_ind + ST.gs_g0_agree + nested_step_ok, B4, M7.
 
        B3c plan (worked out 2026-11-08, not started):
        - Shape. `G.env_model_cons` (`ModelGenericBlocks.v:433-766`, with
