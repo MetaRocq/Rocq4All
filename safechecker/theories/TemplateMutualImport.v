@@ -199,3 +199,26 @@ Proof.
  intros group present member selected. apply -> List.in_rev.
  exact (mutual_resolved_group_member _ _ _ _ _ resolution present selected).
 Qed.
+
+(** The ordinary source-name uniqueness condition also discharges registry
+    address consistency: references to every member recover its own group. *)
+Theorem run_mutual_import_coherent_trace {tgc : TemplateGuardChecker} sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups st raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+   (CImport st_init (List.rev (rs_decls resolved))) (IOk st) /\
+ raw.(Ast.Env.declarations) = st_decls st /\
+ mutual_registry_coherent groups /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked.
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_owned_trace sprop input checked accepted)
+   as [f [resolved [groups [st [raw [parsed [resolution [trace [decls [owned checked_run]]]]]]]]]].
+ exists f,resolved,groups,st,raw.
+ split; [exact parsed|]. split; [exact resolution|]. split; [exact trace|].
+ split; [exact decls|]. split; [|exact checked_run].
+ eapply mutual_resolved_registry_coherent; [exact (unique f parsed)|exact resolution].
+Qed.

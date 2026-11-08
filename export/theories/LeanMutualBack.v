@@ -8,6 +8,7 @@ From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import ExportJsonTerm LeanAst LeanQuotient LeanNorm LeanTranslate LeanBack LeanTranslateRun TemplateContract LeanMutualNativeFix LeanMutualAnnotation.
+From MetaRocq.Export Require LeanMutualResolve.
 Import ListNotations.
 Local Open Scope bs_scope.
 Local Notation "x <- m ;; k" := (match m with Some x => k | None => None end)
@@ -209,10 +210,13 @@ Definition mutual_back_ctor (G : benv) (be : back_env)
  Some {| xk_name := name_of_string c.(Env.cstr_name); xk_type := source;
          xk_nfields := count_after mb.(Env.ind_npars) ty |}.
 
-Definition mutual_back_member (G : benv) (be : back_env)
+Definition mutual_back_member (G : benv) (be : back_env) (key : kername)
  (mb : Env.mutual_inductive_body) (b : Env.one_inductive_body) : option xind :=
  recursive <- match mb.(Env.ind_finite) with
-              | Finite => Some true | BiFinite => Some false | CoFinite => None end ;;
+              | Finite => match mb.(Env.ind_bodies) with
+                  | _::_::_ => Some (mutual_block_recursive key mb.(Env.ind_bodies))
+                  | _ => Some true end
+              | BiFinite => Some false | CoFinite => None end ;;
  ty <- mutual_lean_of_term G be b.(Env.ind_type) ;;
  constructors <- omap (mutual_back_ctor G be mb b) b.(Env.ind_ctors) ;;
  Some {| xi_name := name_of_string b.(Env.ind_name); xi_univs := unmasked be;
@@ -234,7 +238,7 @@ Definition mutual_back_block (G : benv) (be : back_env) (key : kername)
      | [] => None
      | first::_ =>
        if name_eqb (name_of_string first.(Env.ind_name)) (canon_name name)
-       then omap (mutual_back_member G be mb) mb.(Env.ind_bodies)
+       then omap (mutual_back_member G be key mb) mb.(Env.ind_bodies)
        else None
      end
    else None
@@ -283,7 +287,7 @@ Qed.
 
 Lemma mutual_back_block_inventory G be key mb members :
  mutual_back_block G be key mb = Some members ->
- Forall2 (fun body member => mutual_back_member G be mb body = Some member)
+ Forall2 (fun body member => mutual_back_member G be key mb body = Some member)
    mb.(Env.ind_bodies) members.
 Proof.
  unfold mutual_back_block.
@@ -488,4 +492,50 @@ Proof.
    rewrite (mutual_restored_body_annotation G be values _ _ body_same).
    exact (mutual_native_restore_source G be group values j key definition _ source
      count selected original read).
+Qed.
+
+Lemma mutual_back_member_recursive_flag G be key mb body recovered :
+ mb.(Env.ind_finite) = Finite -> 2 <= List.length mb.(Env.ind_bodies) ->
+ mutual_back_member G be key mb body = Some recovered ->
+ xi_recursive recovered = mutual_block_recursive key mb.(Env.ind_bodies).
+Proof.
+ intros finite count. unfold mutual_back_member. rewrite finite.
+ destruct (Env.ind_bodies mb) as [|a [|b tail]] eqn:bodies; cbn in count; try lia.
+ destruct (mutual_lean_of_term G be (Env.ind_type body)); try discriminate.
+ destruct (omap _ (Env.ind_ctors body)); try discriminate.
+ intro same. inversion same. reflexivity.
+Qed.
+
+Theorem mutual_emitted_recursion_readback ds groups env uctx mask first rest state mb earlier G be body recovered :
+ mutual_block_emitted ds groups env uctx mask first (first::rest) state ->
+ st_decls state = (kn (xi_name first) mask, Env.InductiveDecl mb)::earlier ->
+ 2 <= List.length (first::rest) ->
+ mutual_back_member G be (kn (xi_name first) mask) mb body = Some recovered ->
+ xi_recursive recovered = xi_recursive first.
+Proof.
+ intros [params [bodies [previous [decls [related approved]]]]] output count read.
+ rewrite decls in output. inversion output; subst mb.
+ assert (flag : xi_recursive recovered = mutual_block_recursive (kn (xi_name first) mask) bodies).
+ { match type of read with mutual_back_member _ _ _ ?emitted _ = _ =>
+     refine (mutual_back_member_recursive_flag G be _ emitted body recovered eq_refl _ read) end.
+   cbn. rewrite <-(Forall2_length related), length_combine, length_seq, Nat.min_id. exact count. }
+ rewrite flag. destruct (mutual_block_recursive (kn (xi_name first) mask) bodies);
+ destruct (xi_recursive first); cbn in approved |- *; congruence.
+Qed.
+
+
+Theorem mutual_resolved_emitted_recursion_readback ds groups env uctx mask first rest state mb earlier G be body recovered
+ st types ctors recs resolved member :
+ mutual_resolve_block st types ctors recs = IOk (resolved,first::rest) ->
+ In member (first::rest) ->
+ mutual_block_emitted ds groups env uctx mask first (first::rest) state ->
+ st_decls state = (kn (xi_name first) mask, Env.InductiveDecl mb)::earlier ->
+ 2 <= List.length (first::rest) ->
+ mutual_back_member G be (kn (xi_name first) mask) mb body = Some recovered ->
+ xi_recursive recovered = xi_recursive member.
+Proof.
+ intros resolution present emitted output count read.
+ rewrite (LeanMutualResolve.mutual_recursion_flags_member _ _ _
+   (LeanMutualResolve.mutual_resolve_block_flags_agree _ _ _ _ _ _ resolution) present).
+ eapply mutual_emitted_recursion_readback; eassumption.
 Qed.

@@ -278,7 +278,7 @@ Proof.
    apply mutual_namespace_bind_smap; [exact ready2| |].
    + intros st3 c ready3 member. now apply mutual_namespace_indexed_ctor.
    + intros ctors st3 ready3. now apply owp_mret.
- - intros finished st2 ready2. apply owp_mret.
+ - intros finished st2 ready2. destruct negb; [exact I|]. apply owp_mret.
    now apply mutual_namespace_push_inductive.
 Qed.
 

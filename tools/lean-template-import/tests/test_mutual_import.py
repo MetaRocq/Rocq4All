@@ -61,6 +61,13 @@ def verify_counts(expected):
 
 
 run('parameterized and three-family mutual blocks', 'MutualInductives.ndjson', 0, verify_counts([2, 3]))
+def verify_nonrecursive(rows):
+    verify_counts([2])(rows)
+    blocks = [r['rinductive'] for r in rows if 'rinductive' in r and len(r['rinductive']['bodies']) == 2]
+    assert blocks and all(b['finite'] == 'finite' for b in blocks), blocks
+
+
+run('nonrecursive mutual families preserve source metadata', 'MutualNonrecursive.ndjson', 0, verify_nonrecursive)
 run('CSLib generated mutual below families', 'MutualBelow.ndjson', 0, verify_counts([2]))
 run('open constructor equations with an auxiliary mutual cycle', 'MutualRecursorEquations.ndjson', 0, verify_counts([3]))
 run('nested rose/list auxiliary recursor equations', 'NestedRecursorEquations.ndjson', 0)
@@ -75,6 +82,8 @@ def mutate(label, change, expected=1):
     run(label, rows, expected)
 
 
+mutate('false consistent recursion metadata', lambda b: [t.update(isRec=not t['isRec']) for t in b['types']])
+mutate('inconsistent mutual recursion flags', lambda b: b['types'][1].update(isRec=not b['types'][0]['isRec']))
 mutate('wrong family inventory', lambda b: b['types'][1].update(all=[b['types'][1]['name']]))
 mutate('wrong recursor family inventory', lambda b: b['recs'][0].update(all=[]))
 mutate('missing mutual recursor', lambda b: b['recs'].pop())

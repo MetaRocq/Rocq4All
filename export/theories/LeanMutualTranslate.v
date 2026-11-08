@@ -49,8 +49,40 @@ Fixpoint mutual_resolve_members st (types : list linductive_val) ctors : ires (r
    IOk (st,member::members)
  end.
 
+Definition mutual_recursion_flags_agree flags :=
+ match flags with
+ | [] => true
+ | first::rest => forallb (Bool.eqb first) rest
+ end.
+
+(** [Finite] is required by native mutual fixpoints even for nonrecursive
+    Lean source blocks. Source [isRec] is therefore recovered from the checked
+    constructor fields, rather than from PCUIC's different finiteness flag. *)
+Fixpoint mutual_ind_occurs (key : kername) (t : term) : bool :=
+ match t with
+ | tInd ii _ | tConstruct ii _ _ => Kername.eqb key (inductive_mind ii)
+ | tProd _ a b | tLambda _ a b | tCast a _ b => mutual_ind_occurs key a || mutual_ind_occurs key b
+ | tLetIn _ a ty b => mutual_ind_occurs key a || mutual_ind_occurs key ty || mutual_ind_occurs key b
+ | tApp f xs => mutual_ind_occurs key f || existsb (mutual_ind_occurs key) xs
+ | tCase ci p c bs => Kername.eqb key (inductive_mind (ci_ind ci)) ||
+     existsb (mutual_ind_occurs key) (pparams p) || mutual_ind_occurs key (preturn p) ||
+     (match pinvert p with Some xs => existsb (mutual_ind_occurs key) xs | None => false end) ||
+     mutual_ind_occurs key c || existsb (fun b => mutual_ind_occurs key (bbody b)) bs
+ | tProj p c => Kername.eqb key (inductive_mind (proj_ind p)) || mutual_ind_occurs key c
+ | tFix ds _ | tCoFix ds _ => existsb (fun d => mutual_ind_occurs key (dtype d) || mutual_ind_occurs key (dbody d)) ds
+ | tArray _ xs default ty => existsb (mutual_ind_occurs key) xs || mutual_ind_occurs key default || mutual_ind_occurs key ty
+ | _ => false
+ end.
+
+Definition mutual_block_recursive key bodies :=
+ existsb (fun b => existsb (fun c => existsb
+   (fun d => mutual_ind_occurs key (decl_type d) ||
+     match decl_body d with Some body => mutual_ind_occurs key body | None => false end)
+   c.(Env.cstr_args)) b.(Env.ind_ctors)) bodies.
+
 Definition mutual_resolve_block st types ctors recs : ires (rstate * list xind) :=
- if negb (forallb (fun i => forallb2 N.eqb (iv_all i) (map iv_name types)) types &&
+ if negb (mutual_recursion_flags_agree (map iv_isRec types) &&
+     forallb (fun i => forallb2 N.eqb (iv_all i) (map iv_name types)) types &&
      forallb (fun r => forallb2 N.eqb (rv_all r) (map iv_name types)) recs)
  then IReject "mutual family inventory mismatch" else
  if negb (forallb (fun c => existsb (fun i => N.eqb (cv_induct c) (iv_name i)) types) ctors)
@@ -171,6 +203,8 @@ Definition mutual_build_inductive st env uctx mask first members : M istate :=
  mlet (finished,st) := smap2 (fun st '(j,i) body =>
    mlet (ctors,st) := smap (mutual_build_ctor env uctx mask owner j (xi_nparams first) params) st (xi_ctors i) in
    mret (mutual_finish_body body ctors,st)) st (combine (seq 0 (List.length members)) members) bodies in
+ if negb (Bool.eqb (mutual_block_recursive owner finished) (xi_recursive first))
+ then mreject "mutual recursion metadata mismatch" else
  let st := push st owner (make finished) in
  let st := set_busy st (fold_left (fun s k => KernameSet.remove k s) keys (st_busy st)) in
  let keys := (keys ++ flat_map (fun i => map (fun c => kn (xk_name c) mask) (xi_ctors i)) members)%list in

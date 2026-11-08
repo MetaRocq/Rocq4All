@@ -64,12 +64,14 @@ Example mutual_read_application_reference :
 Proof. reflexivity. Qed.
 
 Example mutual_read_whole_member :
- mutual_back_member mb_G mb_be mb_block
-   (mb_body ms_second_name [mb_constructor]) = Some ms_second.
+ mutual_back_member mb_G mb_be mb_owner mb_block
+   (mb_body ms_second_name [mb_constructor]) = Some {| xi_name := xi_name ms_second; xi_univs := []; xi_type := xi_type ms_second;
+ xi_nparams := 0; xi_nindices := 0; xi_recursive := false; xi_ctors := xi_ctors ms_second; xi_recs := [] |}.
 Proof. reflexivity. Qed.
 
 Example mutual_read_whole_block :
- mutual_back_block mb_G mb_be mb_owner mb_block = Some [ms_first;ms_second].
+ option_map (fun members => (map xi_name members,map xi_recursive members))
+ (mutual_back_block mb_G mb_be mb_owner mb_block) = Some ([ms_first_name;ms_second_name],[false;false]).
 Proof. reflexivity. Qed.
 
 Definition mb_named_definition n body : def term :=
@@ -110,4 +112,14 @@ Example mutual_restore_rejects_duplicate :
  mutual_recursor_values_at 0 []
    [mb_named_definition ms_first_name (tRel 0);
     mb_named_definition ms_first_name (tRel 0)] = None.
+Proof. reflexivity. Qed.
+
+Definition mb_nonrecursive : Env.mutual_inductive_body :=
+ {| Env.ind_finite := BiFinite; Env.ind_npars := 0; Env.ind_npars_rec := 0;
+    Env.ind_params := []; Env.ind_bodies := Env.ind_bodies mb_block;
+    Env.ind_universes := Env.ind_universes mb_block; Env.ind_variance := None |}.
+
+Example mutual_read_nonrecursive_flags :
+ option_map (map xi_recursive) (mutual_back_block mb_G mb_be mb_owner mb_nonrecursive) =
+ Some [false;false].
 Proof. reflexivity. Qed.

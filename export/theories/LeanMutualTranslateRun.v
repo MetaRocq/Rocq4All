@@ -620,7 +620,8 @@ Definition mutual_block_emitted env uctx mask first members (st : istate) :=
         Env.ind_npars_rec := xi_nparams first; Env.ind_params := List.rev params;
         Env.ind_bodies := bodies; Env.ind_universes := uctx; Env.ind_variance := None |}) :: earlier /\
    Forall2 (mutual_family_source env first (kn (xi_name first) mask) params)
-     (combine (seq 0 (List.length members)) members) bodies.
+     (combine (seq 0 (List.length members)) members) bodies /\
+   Bool.eqb (mutual_block_recursive (kn (xi_name first) mask) bodies) (xi_recursive first) = true.
 
 Theorem mutual_build_inductive_source st env uctx mask first members :
  gwp (mutual_build_inductive st env uctx mask first members)
@@ -638,8 +639,9 @@ Proof.
      * intros [ctors st3] constructors. apply owp_mret.
        exists body, ctors. split; [exact arity|]. split; [exact constructors|reflexivity].
    + now apply mutual_indexed_related.
- - intros [bodies st2] sources. apply owp_mret.
-   exists params, bodies, (st_decls st2). split; [reflexivity|exact sources].
+ - intros [bodies st2] sources. destruct negb eqn:approved; [exact I|]. apply owp_mret.
+   exists params, bodies, (st_decls st2). split; [reflexivity|].
+   split; [exact sources|]. now apply negb_false_iff in approved.
 Qed.
 
 End Annotation.

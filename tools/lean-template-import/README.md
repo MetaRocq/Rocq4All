@@ -163,6 +163,28 @@ lookup belongs to the resolved input. With the same source-name uniqueness
 premise as the ordinary proof, an indexed lookup identifies the exact source
 record, not just a similarly named family. Registry namespace facts follow from
 the resolved source naming check, without a separate registry-naming premise.
+
+Registry ownership is occurrence-sensitive: each registered family occurrence
+occupies a distinct occurrence of the resolved declaration inventory.
+`mutual_resolved_group_disjoint` derives disjoint group ownership under the
+ordinary source-name uniqueness condition, and
+`mutual_resolved_group_member_lookup` proves every member resolves back to its
+own complete group. `mutual_source_names_unique` is a source-only computable
+check supplying that condition. `run_mutual_import_coherent_trace` exposes this
+address-consistency invariant for accepted imports; it does not supply the
+remaining generated-global lookup invariant.
+
+Mutual source recursion metadata is checked as well. Members must agree on
+Lean's `isRec`, and the constructor fields must exhibit the declared recursion
+status. Native mutual fixpoints require PCUIC `Finite` even for a nonrecursive
+source group, so the reader recovers source recursion from actual group-field
+occurrences rather than equating it with PCUIC finiteness. The actual builder's
+source contract records this check, and
+`mutual_resolved_emitted_recursion_readback` proves the recovered flag agrees
+with each resolved source member. `MutualNonrecursive` exercises two enum
+families; adversarial controls reject inconsistent and consistently falsified
+recursion metadata. This repairs source fidelity without changing PCUIC rules.
+
 `run_mutual_import_owned_source` connects this ownership to the actual accepted
 parse/resolve/import/check trace. These results do not classify every emitted
 constant, temporary signature or parameter certificate.
