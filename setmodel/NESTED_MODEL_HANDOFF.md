@@ -2842,7 +2842,7 @@ to be revisited.
          transported as in `G.env_model_cons`. So `nested_env_model_cons`
          reduces to proving `new_ind_model Σc (nested_step g0 kn tg mt) kn`
          (use `ST.gs_g0_agree` for the agreement).
-       - DONE (next commit): `ST.tsmall_fields_transfer` and
+       - DONE, commit ed8fed2ff: `ST.tsmall_fields_transfer` and
          `ST.ctor_tsmall_transfer n` (iff, at w), the `tsmall` analogues of
          the tsat transfers.
        - TODO `nested_new_ind_model`, field by field (i := inductive_ind ind,
