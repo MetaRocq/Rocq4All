@@ -1939,6 +1939,20 @@ construction. `nested_model_obligations` asks for exactly that.
     have the same number of bodies.
     `NoDup` of the target names: `declared_minductive` is `In`-based, so it
     is needed to read `lookup_env`. It holds for any `wf Σ'`.
+  Round 7 (2026-11-08, `theories/NestedStagedTyping.v`): the staged typing
+  premise `nested_binders_typed (arities_env Σ target md) [] params` is
+  **derived**. `nested_declaration_arities_checked` (the arities of a
+  checked block are an `on_inductive` `arities_decl`, from
+  `nested_binders_typed Σ [] params` and `nbc_arity`/`nbc_relevance`),
+  `nested_arities_env_wf` (the staged environment is `wf`),
+  `nested_arities_extends`, `nested_binders_typed_weaken` (needs
+  `GuardCheckerCorrect`), `nested_staged_binders_typed`, and
+  `nested_declaration_environment_checked_unstaged`. In
+  `NestedSupportedTarget.v`: `nested_compiled_target_environment_unstaged`
+  and `NestedSupportedTargetModel.nested_compiled_target_model_unstaged`
+  (instantiated at `structural_guard_checker_correct`), i.e. the M3 target
+  theorems with only `nested_binders_typed Σ [] params` and the body checks
+  as typing premises.
   Still open: (4) container ↦ copy is **not** a pure renaming: `tInd C u [A]` becomes
   `tInd copy u' pars` (arguments change), so (ii) of the task — substituting
   the container's uniform parameters in `arities_env` — needs a separate
