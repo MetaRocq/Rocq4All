@@ -2769,6 +2769,23 @@ to be revisited.
        `GR.mvp_container_pars_fit` and `GR.mvp_copy_pars_fit` (compilation
        environment `D` arbitrary, so it applies at `Σ := (tg, mt) :: rest`
        with `mt := mvp_compile rest ..`). Originals untouched.
+       B3b first step DONE: `GR.genv_rename f g g'` (g reads `ind` as g'
+       reads `nested_map_inductive f ind`, constants equal) and
+       `GR.interp_rename : genv_rename f g g' -> interp g v γ t ≡ interp g' v γ
+       (nested_map_names f t)` (no scoping premise). Use: non-occurrence
+       source fields are compiled to `nested_map_names (mvp_rename kn tg) t`
+       (`mvp_original_field`), so with `f := mvp_rename rest kn tg`,
+       `g := nested_step g0 kn tg mt`, `g' := block_step g0 tg mt`, the
+       fixed fields transfer once `genv_rename` holds; it holds off `tg` by
+       `genv_agree_other` and at `kn` by definition of `nested_step`, but at
+       `tg` itself `g` reads `g0` while `g'` reads the target block, so the
+       next step is a variant restricted to terms without `tg` (`no_ind_occ
+       tg`, from `mvp_source_okb`/freshness), e.g. `genv_rename` on
+       names `≠ tg` plus a `no_ind_occ` induction.
+       Remaining B3b: container fields `tInd C u args` ↦ copy references via
+       `GR.nested_compiled_block_realization` (As := interps of the renamed
+       args, `GR.nested_copy_parameters_of_args`), then the constructor-
+       telescope (`tset`) equality and `ind_sem` equality.
        Analysis after B2 (2026-11-08):
        (B3a) `rm_ind`/`rm_sub` reduce, by `ind_sem`'s definition
        (`ModelInductive.v:166`, a subset of the constructor telescopes),
