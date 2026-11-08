@@ -2821,6 +2821,43 @@ to be revisited.
        `tg`; derivable from typing of the parameters in `rest`). Monomorphy
        keeps container and target at the same instance `[]`, so the
        single-instance `Section Correspondence` of `GR` applies unchanged.
+       B3c plan (worked out 2026-11-08, not started):
+       - Shape. `G.env_model_cons` (`ModelGenericBlocks.v:433-766`, with
+         Section `Rec` l.236-430) is fixed to the genv `step_of g kn d`, so
+         it cannot be reused at `gs`. A nested analogue
+         `nested_env_model_cons` is needed, with premises: the IH
+         `realized_env_model rest g0`, the B2 model of `Σt` at `gt`, and the
+         B3b section hypotheses. Old declarations (mind ≠ kn) follow its
+         pattern: `gs` agrees with `g0` off `kn` (`ST.gs_g0_agree`), and
+         `genv_agree_fresh` / `genv_agree_other`. New `mkInd kn i` fields
+         are read through the target's fields at `mkInd tg i` (definitionally
+         `g_ind gs (kn,i) = g_ind gt (tg,i)`; same for ctor/branch):
+         `rm_ind`/`rm_sub` via `ST.ind_sem_transfer` +
+         `ST.pars_fit_transfer`; `rm_ctor` (`ctor_sem` depends only on
+         sort/npars); `rm_branch` (`branch_sem` uses `tenv` over `ctel`, and
+         the fields are assumptions, so `ST.tenv_assumptions` applies);
+         `rm_rec` from the target's `rm_rec` (the guard has no recursion
+         through containers, so `rec_step` at the source gives `rec_step` at
+         the target); `rm_noctors`, `rm_empty` (sources are informative by
+         `mvp_source_okb`), `rm_single_*`/`rm_field_prop`/`rm_proj_rec`
+         (non-propositional, `ind_projs = []` is to be checked or derived),
+         `rm_idxcl`/`rm_cidx` (nil indices), `rm_recarg`, `rm_closed`,
+         `rm_udecl` (`on_udecl`), `rm_uniq` (`fresh_global kn`).
+       - Valuation gap. `rm_small`, `rm_single_args`, `rm_field_prop` and
+         `rm_cidx` quantify over an arbitrary `v`, but `ST` works at
+         `w := subst_instance_valuation [] v`, because `GR`'s `pars_fit` is
+         at `subst_instance_valuation u v`. Planned bridge: a further
+         documented decidable restriction `closedu 0` on the source
+         parameter types, field types and sorts (derivable for well-formed
+         monomorphic declarations, Task 4). With `closedu_subst_instance`
+         and `interp_subst_instance` (`ModelInterp.v:634`), this gives
+         `interp g v γ t ≡ interp g w γ t` and a `tagree g v g w` lemma. The
+         chain for the source at `v` is then: closedu to `w`, then `ST`, then
+         the target fact at `w` (`satisfies w` from `satisfies v`, since the
+         global constraints have no `lvar`; see
+         `ModelPCUICLemmas.satisfies_subst_instance`). A `tsmall` analogue of
+         `ST.tsat_fields_transfer` is also needed (same induction, using
+         `ST.field_transfer`).
        Analysis after B2 (2026-11-08):
        (B3a) `rm_ind`/`rm_sub` reduce, by `ind_sem`'s definition
        (`ModelInductive.v:166`, a subset of the constructor telescopes),
