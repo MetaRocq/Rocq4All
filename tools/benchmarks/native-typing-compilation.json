@@ -1,0 +1,550 @@
+{
+  "compiler": "Rocq 9.4+alpha, OCaml 4.14.2 (rocq-dev)",
+  "base_commit": "4df7a2a86db208a8a91ab404a2ccf1062c47a46b",
+  "measurement": "Single local samples from source-matching successful .aux artifacts. Before uses existing saved builds; after rebuilds all native positivity modules with compact universes and equality-proved intermediate compaction. Six independent modules ran concurrently on a 32-CPU host; aggregate ran afterward. Module totals include file overhead; proof_check_time is narrower than the -time Qed total.",
+  "validation_scope": "Targeted rebuild using cached dependencies from eb91093e2, whose native Data/Tactics/test sources match the base commit before this patch. PCUICCompletion differs between that dependency checkout and the base commit; this is not a fresh whole-repository build. Constructor readback, compaction equality audits and public environment smoke tests also pass.",
+  "implementation_sha256": {
+    "PCUICNativeTypingData.v": "077d659efc70daf65589e1a2259ca854487a3759a87483d05771e288c04de388",
+    "PCUICNativeTypingCompact.v": "13d82903a5def6e6566e5532a019cc361d0e679140e72c4c5a7f9877f6ecc315",
+    "PCUICNativeTypingTactics.v": "ee336d9e90fa727a7d740f6565480cb654fd6c6fe4fdcaf105b4c303b4cceff5"
+  },
+  "positivity_test_statements_unchanged": true,
+  "tactic_change": "Lazy preparation of equality-proved compact terms, contexts and abstraction witnesses.",
+  "modules": [
+    {
+      "file": "safechecker/theories/PCUICNativeTypingCasePositivityTests.v",
+      "source_sha256": "b1ee73555547d0970e1c518532e4263258544543cdcd9e2ed0d127a21d74690b",
+      "before": {
+        "module_seconds": 2055.05,
+        "proofs": {
+          "native_cumul_Case_constructor_positive": {
+            "build_seconds": 1083.314,
+            "check_seconds": 239.378
+          },
+          "typing_type_Case_positive": {
+            "build_seconds": 243.468,
+            "check_seconds": 68.157
+          },
+          "typing_type_Proj_positive": {
+            "build_seconds": 37.261,
+            "check_seconds": 11.085
+          },
+          "typing_type_Fix_positive": {
+            "build_seconds": 103.953,
+            "check_seconds": 31.293
+          },
+          "typing_type_CoFix_positive": {
+            "build_seconds": 118.18,
+            "check_seconds": 28.433
+          }
+        }
+      },
+      "after": {
+        "module_seconds": 576.987,
+        "proofs": {
+          "native_cumul_Case_constructor_positive": {
+            "build_seconds": 287.38,
+            "check_seconds": 65.471
+          },
+          "typing_type_Case_positive": {
+            "build_seconds": 82.375,
+            "check_seconds": 20.354
+          },
+          "typing_type_Proj_positive": {
+            "build_seconds": 8.124,
+            "check_seconds": 2.381
+          },
+          "typing_type_Fix_positive": {
+            "build_seconds": 34.85,
+            "check_seconds": 9.076
+          },
+          "typing_type_CoFix_positive": {
+            "build_seconds": 31.478,
+            "check_seconds": 8.18
+          }
+        }
+      },
+      "speedup": 3.562
+    },
+    {
+      "file": "safechecker/theories/PCUICNativeTypingBasicPositivityTests.v",
+      "source_sha256": "75b3e259a43e1fb27ddf03d9dad0bf3c8789e2ed6401e218624f811348af0b1a",
+      "before": {
+        "module_seconds": 700.988,
+        "proofs": {
+          "typing_type_Rel_positive": {
+            "build_seconds": 59.107,
+            "check_seconds": 13.573
+          },
+          "typing_type_Sort_positive": {
+            "build_seconds": 54.929,
+            "check_seconds": 13.686
+          },
+          "typing_type_Prod_positive": {
+            "build_seconds": 17.327,
+            "check_seconds": 4.549
+          },
+          "typing_type_Lambda_positive": {
+            "build_seconds": 19.728,
+            "check_seconds": 4.96
+          },
+          "typing_type_LetIn_positive": {
+            "build_seconds": 22.623,
+            "check_seconds": 5.271
+          },
+          "typing_type_App_positive": {
+            "build_seconds": 20.689,
+            "check_seconds": 5.079
+          },
+          "typing_type_Const_positive": {
+            "build_seconds": 56.378,
+            "check_seconds": 13.836
+          },
+          "typing_type_Ind_positive": {
+            "build_seconds": 101.467,
+            "check_seconds": 26.283
+          },
+          "typing_type_Construct_positive": {
+            "build_seconds": 107.425,
+            "check_seconds": 27.953
+          },
+          "typing_type_Prim_positive": {
+            "build_seconds": 72.967,
+            "check_seconds": 17.671
+          }
+        }
+      },
+      "after": {
+        "module_seconds": 195.395,
+        "proofs": {
+          "typing_type_Rel_positive": {
+            "build_seconds": 19.795,
+            "check_seconds": 3.787
+          },
+          "typing_type_Sort_positive": {
+            "build_seconds": 14.67,
+            "check_seconds": 4.282
+          },
+          "typing_type_Prod_positive": {
+            "build_seconds": 6.287,
+            "check_seconds": 1.738
+          },
+          "typing_type_Lambda_positive": {
+            "build_seconds": 7.316,
+            "check_seconds": 2.079
+          },
+          "typing_type_LetIn_positive": {
+            "build_seconds": 9.31,
+            "check_seconds": 2.0
+          },
+          "typing_type_App_positive": {
+            "build_seconds": 7.847,
+            "check_seconds": 2.035
+          },
+          "typing_type_Const_positive": {
+            "build_seconds": 15.292,
+            "check_seconds": 3.68
+          },
+          "typing_type_Ind_positive": {
+            "build_seconds": 20.967,
+            "check_seconds": 5.487
+          },
+          "typing_type_Construct_positive": {
+            "build_seconds": 21.295,
+            "check_seconds": 5.68
+          },
+          "typing_type_Prim_positive": {
+            "build_seconds": 24.015,
+            "check_seconds": 6.618
+          }
+        }
+      },
+      "speedup": 3.588
+    },
+    {
+      "file": "safechecker/theories/PCUICNativeTypingConversionFields0Tests.v",
+      "source_sha256": "d0cc7a226343b0b1d835a720276d84a0e370941c79e5b4e7a1c8044ec29110b3",
+      "before": {
+        "module_seconds": 1137.751,
+        "proofs": {
+          "native_cumul_Trans_constructor_positive": {
+            "build_seconds": 1.29,
+            "check_seconds": 0.068
+          },
+          "native_cumul_Ind_constructor_positive": {
+            "build_seconds": 96.291,
+            "check_seconds": 22.705
+          },
+          "native_cumul_App_constructor_positive": {
+            "build_seconds": 32.018,
+            "check_seconds": 8.63
+          },
+          "native_cumul_Prim_constructor_positive": {
+            "build_seconds": 95.339,
+            "check_seconds": 23.947
+          },
+          "native_cumul_iota_rel_constructor_positive": {
+            "build_seconds": 650.766,
+            "check_seconds": 150.36
+          },
+          "native_cumul_delta_constructor_positive": {
+            "build_seconds": 2.943,
+            "check_seconds": 1.003
+          }
+        }
+      },
+      "after": {
+        "module_seconds": 314.164,
+        "proofs": {
+          "native_cumul_Trans_constructor_positive": {
+            "build_seconds": 1.308,
+            "check_seconds": 0.115
+          },
+          "native_cumul_Ind_constructor_positive": {
+            "build_seconds": 23.581,
+            "check_seconds": 5.105
+          },
+          "native_cumul_App_constructor_positive": {
+            "build_seconds": 9.459,
+            "check_seconds": 2.894
+          },
+          "native_cumul_Prim_constructor_positive": {
+            "build_seconds": 42.862,
+            "check_seconds": 11.171
+          },
+          "native_cumul_iota_rel_constructor_positive": {
+            "build_seconds": 160.136,
+            "check_seconds": 40.486
+          },
+          "native_cumul_delta_constructor_positive": {
+            "build_seconds": 1.052,
+            "check_seconds": 0.344
+          }
+        }
+      },
+      "speedup": 3.622
+    },
+    {
+      "file": "safechecker/theories/PCUICNativeTypingConversionFields1Tests.v",
+      "source_sha256": "e981286ecc981d705a4767e4bf544ea2bb8c5e81a9cce28893ab85eca2705b35",
+      "before": {
+        "module_seconds": 880.058,
+        "proofs": {
+          "native_cumul_Sym_constructor_positive": {
+            "build_seconds": 0.986,
+            "check_seconds": 0.02
+          },
+          "native_cumul_Construct_constructor_positive": {
+            "build_seconds": 95.446,
+            "check_seconds": 22.275
+          },
+          "native_cumul_Lambda_constructor_positive": {
+            "build_seconds": 30.44,
+            "check_seconds": 8.135
+          },
+          "native_cumul_Proj_constructor_positive": {
+            "build_seconds": 15.023,
+            "check_seconds": 3.491
+          },
+          "native_cumul_beta_constructor_positive": {
+            "build_seconds": 34.028,
+            "check_seconds": 8.262
+          },
+          "native_cumul_iota_irrel_constructor_positive": {
+            "build_seconds": 439.524,
+            "check_seconds": 101.456
+          },
+          "native_cumul_proj_constructor_positive": {
+            "build_seconds": 62.167,
+            "check_seconds": 17.217
+          }
+        }
+      },
+      "after": {
+        "module_seconds": 254.981,
+        "proofs": {
+          "native_cumul_Sym_constructor_positive": {
+            "build_seconds": 1.028,
+            "check_seconds": 0.053
+          },
+          "native_cumul_Construct_constructor_positive": {
+            "build_seconds": 24.265,
+            "check_seconds": 5.184
+          },
+          "native_cumul_Lambda_constructor_positive": {
+            "build_seconds": 9.007,
+            "check_seconds": 2.779
+          },
+          "native_cumul_Proj_constructor_positive": {
+            "build_seconds": 4.579,
+            "check_seconds": 0.85
+          },
+          "native_cumul_beta_constructor_positive": {
+            "build_seconds": 9.517,
+            "check_seconds": 2.642
+          },
+          "native_cumul_iota_irrel_constructor_positive": {
+            "build_seconds": 137.064,
+            "check_seconds": 31.422
+          },
+          "native_cumul_proj_constructor_positive": {
+            "build_seconds": 10.171,
+            "check_seconds": 2.944
+          }
+        }
+      },
+      "speedup": 3.451
+    },
+    {
+      "file": "safechecker/theories/PCUICNativeTypingConversionFields2Tests.v",
+      "source_sha256": "280333472da1a488217a98a78577dac4a012e74216a51439210bf23d13ad6744",
+      "before": {
+        "module_seconds": 676.901,
+        "proofs": {
+          "native_cumul_Refl_constructor_positive": {
+            "build_seconds": 2.52,
+            "check_seconds": 0.445
+          },
+          "native_cumul_Sort_constructor_positive": {
+            "build_seconds": 70.153,
+            "check_seconds": 15.3
+          },
+          "native_cumul_Prod_constructor_positive": {
+            "build_seconds": 29.359,
+            "check_seconds": 7.81
+          },
+          "native_cumul_Fix_constructor_positive": {
+            "build_seconds": 297.187,
+            "check_seconds": 76.743
+          },
+          "native_cumul_zeta_constructor_positive": {
+            "build_seconds": 35.142,
+            "check_seconds": 8.237
+          },
+          "native_cumul_fix_constructor_positive": {
+            "build_seconds": 41.809,
+            "check_seconds": 9.133
+          },
+          "native_cumul_quot_lift_constructor_positive": {
+            "build_seconds": 40.838,
+            "check_seconds": 10.188
+          }
+        }
+      },
+      "after": {
+        "module_seconds": 214.851,
+        "proofs": {
+          "native_cumul_Refl_constructor_positive": {
+            "build_seconds": 2.102,
+            "check_seconds": 0.513
+          },
+          "native_cumul_Sort_constructor_positive": {
+            "build_seconds": 24.372,
+            "check_seconds": 4.537
+          },
+          "native_cumul_Prod_constructor_positive": {
+            "build_seconds": 8.466,
+            "check_seconds": 2.652
+          },
+          "native_cumul_Fix_constructor_positive": {
+            "build_seconds": 102.517,
+            "check_seconds": 24.806
+          },
+          "native_cumul_zeta_constructor_positive": {
+            "build_seconds": 9.223,
+            "check_seconds": 2.393
+          },
+          "native_cumul_fix_constructor_positive": {
+            "build_seconds": 6.295,
+            "check_seconds": 2.012
+          },
+          "native_cumul_quot_lift_constructor_positive": {
+            "build_seconds": 10.021,
+            "check_seconds": 3.013
+          }
+        }
+      },
+      "speedup": 3.151
+    },
+    {
+      "file": "safechecker/theories/PCUICNativeTypingConversionFields3Tests.v",
+      "source_sha256": "471fb85fd718bb1c8b48cebdf408047b2b17f6616a9f706b91d40a4dcacd1339",
+      "before": {
+        "module_seconds": 637.505,
+        "proofs": {
+          "native_cumul_Cumul_constructor_positive": {
+            "build_seconds": 3.061,
+            "check_seconds": 1.123
+          },
+          "native_cumul_Const_constructor_positive": {
+            "build_seconds": 74.655,
+            "check_seconds": 16.23
+          },
+          "native_cumul_LetIn_constructor_positive": {
+            "build_seconds": 32.673,
+            "check_seconds": 8.742
+          },
+          "native_cumul_CoFix_constructor_positive": {
+            "build_seconds": 256.521,
+            "check_seconds": 63.618
+          },
+          "native_cumul_rel_constructor_positive": {
+            "build_seconds": 67.275,
+            "check_seconds": 17.431
+          },
+          "native_cumul_cofix_proj_constructor_positive": {
+            "build_seconds": 11.163,
+            "check_seconds": 2.671
+          },
+          "native_cumul_quot_ind_constructor_positive": {
+            "build_seconds": 42.56,
+            "check_seconds": 9.67
+          }
+        }
+      },
+      "after": {
+        "module_seconds": 193.71,
+        "proofs": {
+          "native_cumul_Cumul_constructor_positive": {
+            "build_seconds": 2.748,
+            "check_seconds": 0.404
+          },
+          "native_cumul_Const_constructor_positive": {
+            "build_seconds": 22.783,
+            "check_seconds": 4.665
+          },
+          "native_cumul_LetIn_constructor_positive": {
+            "build_seconds": 9.939,
+            "check_seconds": 2.846
+          },
+          "native_cumul_CoFix_constructor_positive": {
+            "build_seconds": 83.546,
+            "check_seconds": 19.605
+          },
+          "native_cumul_rel_constructor_positive": {
+            "build_seconds": 16.133,
+            "check_seconds": 4.185
+          },
+          "native_cumul_cofix_proj_constructor_positive": {
+            "build_seconds": 2.307,
+            "check_seconds": 0.572
+          },
+          "native_cumul_quot_ind_constructor_positive": {
+            "build_seconds": 9.57,
+            "check_seconds": 3.331
+          }
+        }
+      },
+      "speedup": 3.291
+    },
+    {
+      "file": "safechecker/theories/PCUICNativeTypingPositivityTests.v",
+      "source_sha256": "d56877ba0a784fbef958f4943dc3efbf415e6dfb662f528aa6d71e76fac6c75f",
+      "before": {
+        "module_seconds": 75.399,
+        "proofs": {
+          "native_cumul_PI_constructor_positive": {
+            "build_seconds": 10.232,
+            "check_seconds": 1.493
+          },
+          "native_cumul_\u03b7_fun_constructor_positive": {
+            "build_seconds": 27.384,
+            "check_seconds": 8.1
+          },
+          "native_cumul_\u03b7_record_constructor_positive": {
+            "build_seconds": 5.491,
+            "check_seconds": 1.424
+          },
+          "native_conversion_all_constructors_positive": {
+            "build_seconds": 0.027,
+            "check_seconds": 0.004
+          },
+          "native_typing_conversion_premise_positive": {
+            "build_seconds": 7.586,
+            "check_seconds": 2.487
+          },
+          "typing_type_Cumul_positive": {
+            "build_seconds": 1.881,
+            "check_seconds": 0.434
+          },
+          "native_typing_all_constructors_positive": {
+            "build_seconds": 1.991,
+            "check_seconds": 0.844
+          }
+        }
+      },
+      "after": {
+        "module_seconds": 35.374,
+        "proofs": {
+          "native_cumul_PI_constructor_positive": {
+            "build_seconds": 8.297,
+            "check_seconds": 1.084
+          },
+          "native_cumul_\u03b7_fun_constructor_positive": {
+            "build_seconds": 8.432,
+            "check_seconds": 2.434
+          },
+          "native_cumul_\u03b7_record_constructor_positive": {
+            "build_seconds": 2.082,
+            "check_seconds": 0.521
+          },
+          "native_conversion_all_constructors_positive": {
+            "build_seconds": 0.029,
+            "check_seconds": 0.004
+          },
+          "native_typing_conversion_premise_positive": {
+            "build_seconds": 3.753,
+            "check_seconds": 1.292
+          },
+          "typing_type_Cumul_positive": {
+            "build_seconds": 1.17,
+            "check_seconds": 0.287
+          },
+          "native_typing_all_constructors_positive": {
+            "build_seconds": 1.258,
+            "check_seconds": 0.536
+          }
+        }
+      },
+      "speedup": 2.131
+    }
+  ],
+  "baseline_proof_sharing": {
+    "native_cumul_Case_constructor_positive": {
+      "distinct_nodes": 27711,
+      "expanded_occurrences": 1323327040,
+      "nested_openings": 42
+    },
+    "typing_type_Case_positive": {
+      "distinct_nodes": 17078,
+      "expanded_occurrences": 386133104,
+      "nested_openings": 21
+    },
+    "typing_type_Proj_positive": {
+      "distinct_nodes": 5461,
+      "expanded_occurrences": 66085249,
+      "nested_openings": 1
+    }
+  },
+  "sharing_interpretation": "Expanded occurrences count shared subterms repeatedly; these are not physically allocated node counts. native_proof_shape.ml reproduces the diagnostic.",
+  "after_proof_sharing": {
+    "native_cumul_Case_constructor_positive": {
+      "distinct_nodes": 27183,
+      "expanded_occurrences": 372713351
+    },
+    "typing_type_Case_positive": {
+      "distinct_nodes": 16384,
+      "expanded_occurrences": 111645059
+    },
+    "typing_type_Proj_positive": {
+      "distinct_nodes": 5477,
+      "expanded_occurrences": 12012964
+    }
+  },
+  "validation": {
+    "successful_source_matching_artifacts": 13,
+    "positivity_modules": 7,
+    "public_runtime_checks": 31,
+    "assumption_audit": "Compaction equality/soundness lemmas, native readbacks, Case and aggregate certificates passed; only existing primitive string/int/float type declarations remain."
+  }
+}
