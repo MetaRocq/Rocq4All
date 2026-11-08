@@ -18,13 +18,13 @@ From MetaRocq.SafeChecker Require Import TemplateConversionEnvironmentModel Temp
   TemplateAnnotationSearch TemplateRecursiveTyping TemplateRecoverySkeleton TemplateTypingCompleteness TemplateElaborationCompleteness TemplateGlobalApplicationCompleteness.
 From MetaRocq.SafeChecker Require Import TemplateDirectConversionModel TemplateStagedEnvironment.
 From MetaRocq.SafeChecker Require PCUICSafeConversionElChains.
-From MetaRocq.PCUIC Require PCUICSubstitution PCUICSubslet.
+From MetaRocq.PCUIC Require PCUICSubstitution PCUICSubslet PCUICAnnotatedProjection.
 From MetaRocq.SafeChecker Require Import TemplateConversionSimulations.
 From MetaRocq.PCUIC.Conversion Require PCUICArityRaise.
 From MetaRocq.PCUIC Require Import PCUICAnnotatedTypingUnique.
 From MetaRocq.PCUIC Require Import PCUICConversionChain.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalStructuralComplete PCUICNormalSound.
-From MetaRocq.PCUIC.Conversion Require PCUICChainCollapse.
+From MetaRocq.PCUIC.Conversion Require PCUICChainCollapse PCUICProjectionRetyping.
 From Partial Require Import Util Partial.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool Lia.
@@ -237,19 +237,23 @@ Proof using All.
     eapply direct_bind_some; [exact (accepteda _ _ typeda' typedA')|apply hasdef_ret].
 Qed.
 
-Lemma direct_projection_accepts Γ p c u args md id cd pd inferred
+Lemma direct_projection_accepts Γ p u args s c md id cd pd inferred
     (declared : declared_projection Σ p md id cd pd)
-    (typed : typing Σ Γ c (tInd p.(proj_ind) u args))
-    (count : #|args| = md.(ind_npars))
+    (typedc : typing Σ Γ c (tInd p.(proj_ind) u args))
+    (typed : typing Σ Γ (tProj p u args s c) (subst0 (c :: List.rev args) pd.(proj_type)@[u]))
+    (sorted : typing Σ Γ (subst0 (c :: List.rev args) pd.(proj_type)@[u]) (tSort s))
     (accepted : direct_inference_accepts Σ Γ c inferred) :
-  exists T, direct_projection declarations universes (trans_local Γ) p (trans c) inferred ↦ Some T.
+  direct_inference_accepts Σ Γ (tProj p u args s c)
+    (direct_projection declarations universes (trans_local Γ) p (trans c) inferred).
 Proof using All.
-  destruct accepted as [X [[inferredc] readc]].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) inferredc) as [sx sortedX].
+  destruct accepted as [Ac [X [sx [[[[typedAc sortedX] raisedc]] readc]]]].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typedc) as [si sortedI].
+  pose proof (raisedI := PCUICArityRaise.raise_chain_right Σ raisedc (typing_unique wfΣ _ _ _ _ typedAc typedc)).
+  pose proof (cXI := PCUICArityRaise.raise_ind_chain wfΣ hNorm hInj sortedI raisedI).
+  pose proof (inferredc := PCUICChainCollapse.chain_retype wfΣ (chain_sym cXI) typedc).
   destruct (@direct_model_head_complete cf gc pc pst Σ declarations backend conversion Γ X sx sortedX)
     as [H [exposed [[[typedH converted] normal]]]].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [si sortedI].
-  pose proof (cIH := chain_trans (typing_unique wfΣ _ _ _ _ typed inferredc)
+  pose proof (cIH := chain_trans (typing_unique wfΣ _ _ _ _ typedc inferredc)
     (chain_cons (sx; converted) (chain_nil Σ Γ H))).
   pose proof (chain_trans cIH (PCUICRaiseJoin.lift_core_chain typedH)) as cIC.
   destruct (PCUICRaiseJoin.lift_core_typing typedH) as [sc typedC].
@@ -264,16 +268,27 @@ Proof using All.
   destruct (property1_ind_left hInj Γ Conv p.(proj_ind) u args _ si sc _
     (TypingCertificates.dn_whnf_ind Σ Γ p.(proj_ind) u args) whC sortedI typedC convIC)
     as [v [bs [md' [id' [shape [declared' [cons [cons' [instances arguments]]]]]]]]].
+  pose proof (exposedc := PCUICChainCollapse.chain_retype wfΣ cIC typedc).
+  rewrite shape in exposedc.
+  destruct (PCUICProjectionRetyping.projection_retyping_sorted wfΣ hNorm hInj typed sorted declared exposedc)
+    as [retyped sortedB].
   assert (eH : trans H = trans (tInd p.(proj_ind) v bs)).
   { rewrite <- shape. destruct H; reflexivity. }
   rewrite eH in exposed. clear eH shape.
+  assert (count : #|args| = md.(ind_npars)).
+  { destruct (inversion_tProj typed) as [md0 [id0 [cd0 [pd0 [declared0 [_ [_ [count0 _]]]]]]]].
+    destruct (PCUICAnnotatedProjection.annotated_projection_unique (wfΣ := wfΣ) declared declared0) as [-> _]. exact count0. }
   assert (count' : #|bs| = md.(ind_npars)).
   { assert (sizes : #|args| = #|bs|) by (clear -arguments; induction arguments; cbn; congruence). lia. }
-  exists (trans (subst0 (c :: List.rev bs) pd.(proj_type)@[v])).
-  unfold direct_projection. eapply direct_bind_some; [exact readc|].
-  eapply direct_bind_some; [exact exposed|].
-  rw (direct_projection_result_complete translated _ _ _ _ _ _ _ _ declared count').
-  apply hasdef_ret.
+  exists (subst0 (c :: List.rev args) pd.(proj_type)@[u]), (subst0 (c :: List.rev bs) pd.(proj_type)@[v]), s.
+  split.
+  - apply sq. split; [split|]; [exact typed|exact sortedB|].
+    exact (PCUICArityRaise.raise_chain_left Σ (typing_unique wfΣ _ _ _ _ retyped typed)
+      (PCUICArityRaise.raise_refl Σ Γ _)).
+  - unfold direct_projection. eapply direct_bind_some; [exact readc|].
+    eapply direct_bind_some; [exact exposed|].
+    rw (direct_projection_result_complete translated _ _ _ _ _ _ _ _ declared count').
+    apply hasdef_ret.
 Qed.
 End Acceptance.
 
@@ -312,8 +327,7 @@ Proof using All.
     destruct (direct_sort_accepts wfΣ hInj hHeads hNorm hComparison translated conversion _ _ _ _
       (recursive_declaration_type o) d0) as [s [read [sorted sorts]]].
     cbn [direct_recursive_types]. eapply direct_bind_some; [exact read|].
-    rw names -(PCUICConversionBoundary.compare_sort_relevance sorts)
-      (recursive_declaration_relevance o) eqb_refl.
+    rw names (leq_relevance_eq sorted) (recursive_declaration_relevance o) eqb_refl.
     exact (ih _ same types accepted).
 Qed.
 
@@ -322,7 +336,7 @@ Lemma direct_recursive_bodies_accepts Γ Ξ inputs ds
     (same : All2 direct_recursive_signature (direct_recursive_definitions inputs) ds)
     (types : All (on_def_type (lift_typing1 (typing Σ)) Γ) ds)
     (bodies : All (on_def_body (lift_typing1 (typing Σ)) Ξ Γ) ds)
-    (accepted : All2 (fun i d => direct_inference_accepts Σ (Γ ,,, Ξ) d.(dbody)
+    (accepted : All2 (fun i d => direct_check_accepted Σ (Γ ,,, Ξ) d.(dbody)
       (i.2.2 (trans_local (Γ ,,, Ξ)))) inputs ds) :
   direct_recursive_bodies declarations universes (trans_local Γ) (trans_local Ξ) inputs ↦ Some tt.
 Proof using All.
@@ -330,8 +344,7 @@ Proof using All.
   - apply hasdef_ret.
   - depelim same. depelim types. depelim bodies. depelim accepted.
     destruct d as [names [erased argument]].
-    pose proof (checked := direct_check_accepts wfΣ hInj hHeads hNorm hComparison translated conversion _ _ _ _ _
-      (unlift_TermTyp o0) (recursive_lifted_type wfΣ wfΞ o) d0).
+    pose proof (checked := d0 _ _ (unlift_TermTyp o0) (recursive_lifted_type wfΣ wfΞ o)).
     cbn [direct_recursive_bodies]. rw trans_local_length erased.
     rw trans_lift /trans_local /app_context map_app in checked.
     eapply direct_bind_some; [exact checked|exact (ih _ same types bodies accepted)].
@@ -348,7 +361,7 @@ Lemma direct_recursive_accepts guard
       else fix_guard Σ Γ ds /\ wf_fixpoint Σ ds)
     (selected : nth_error ds n = Some d)
     (types_ready : All2 (fun i d => direct_inference_accepts Σ Γ d.(dtype) (i.2.1 tt)) inputs ds)
-    (bodies_ready : All2 (fun i d => direct_inference_accepts Σ (Γ ,,, fix_context ds) d.(dbody)
+    (bodies_ready : All2 (fun i d => direct_check_accepted Σ (Γ ,,, fix_context ds) d.(dbody)
       (i.2.2 (trans_local (Γ ,,, fix_context ds)))) inputs ds) :
   direct_recursive declarations universes guard (trans_local Γ) is_cofix inputs n ↦ Some (trans d.(dtype)).
 Proof using All.
@@ -431,7 +444,7 @@ Lemma direct_infer_application declarations universes
   template_direct_infer_terms declarations universes valid_sort valid_instance guard (Ast.mkApps raw [a]) Γ =
   direct_apply declarations universes Γ (direct_cast_view declarations valid_instance a)
     (template_direct_infer_terms declarations universes valid_sort valid_instance guard raw Γ)
-    (fun _ => template_direct_infer_terms declarations universes valid_sort valid_instance guard a Γ).
+    (direct_check_with declarations universes valid_instance (template_direct_infer_terms declarations universes valid_sort valid_instance guard) a Γ).
 Proof using All.
   destruct raw; cbn [application_shape application_head ordinary_template_head] in shape, ordinary;
     try discriminate ordinary;
