@@ -258,7 +258,15 @@ Fixpoint direct_spine_interpolant declarations universes
     (X : T.term) (arguments : list (T.term * (T.term -> partial (option unit))))
     (A : T.term) {struct arguments} : partial (option T.term) :=
   match arguments with
-  | [] => p_ret (Some A)
+  | [] =>
+      (** A saturated spine at a sort is lifted outside the head (note 66). *)
+      let* HX := direct_head declarations universes Γ X in
+      let* HA := direct_head declarations universes Γ A in
+      p_ret (match HX, HA with
+        | T.tSort x, T.tSort a =>
+            match universes.(template_sort_leq) x a with Some true => Some X | _ => Some A end
+        | _, _ => Some A
+        end)
   | (a, argument) :: rest =>
       let* H := direct_product_view declarations universes Γ X in
       match H with
@@ -882,9 +890,34 @@ Lemma direct_spine_interpolant_correct Γ Ap sA (sortedA : typing Σ Γ Ap (tSor
     ↦ result /\ direct_spine_target Γ Ap arguments result.
 Proof using wfΣ hInj hNorm hComparison translated signatures backend conversion gc pc pst gcc.
   intros correct. induction correct as [|[a argument] rest d rest_correct ih]; intros Xp sX hX.
-  { exists (Some (trans Ap)). split; [apply hasdef_ret|].
-    apply sq. exists Ap, sA. split; [split; [exact sortedA|reflexivity]|].
-    intros h typedh. apply sq. exists h. split; [exact typedh|reflexivity]. }
+  { destruct (direct_head_total _ _ _ hX) as [HX [exposedX [[typedHX convX]]]].
+    destruct (direct_head_total _ _ _ sortedA) as [HA [exposedA [[typedHA convA]]]].
+    assert (target : direct_spine_target Γ Ap [] (Some (trans Ap))).
+    { apply sq. exists Ap, sA. split; [split; [exact sortedA|reflexivity]|].
+      intros h typedh. apply sq. exists h. split; [exact typedh|reflexivity]. }
+    eexists. split.
+    { cbn [direct_spine_interpolant]. eapply direct_bind_some; [exact exposedX|].
+      eapply direct_bind_some; [exact exposedA|]. apply hasdef_ret. }
+    cbv beta iota.
+    destruct (trans HX) eqn:eX; try exact target; destruct (trans HA) eqn:eA; try exact target.
+    lazymatch goal with
+    | eX : trans HX = T.tSort ?x, eA : trans HA = T.tSort ?a |- _ =>
+      destruct (template_sort_leq _ x a) as [[]|] eqn:leq; try exact target;
+      apply TemplateConversionCumulSound.template_sort_leq_sound in leq;
+      apply template_trans_sort_inv in eX, eA;
+      apply sq; exists Xp, sX; split; [split; [exact hX|reflexivity]|];
+      intros h typedh;
+      pose proof (typing_source_surface_core (PCUICChainCollapse.chain_retype wfΣ
+        (chain_cons (sX; convX) (chain_nil Σ Γ HX)) typedh) typedHX) as tb;
+      rewrite eX in tb;
+      destruct (source_surface_core_typing_sort typedHA) as [sa' ha]; rewrite eA in ha;
+      pose proof (type_Up Σ Γ h x a tb (typing_sort_wf wfΣ ha) leq) as lifted;
+      pose proof (chain_trans (chain_cons (sA; convA) (chain_nil Σ Γ HA))
+        (direct_chain_surface_core Γ HA sA typedHA)) as cA;
+      rewrite eA in cA;
+      apply sq; exists (tUp x a h); split; [|reflexivity];
+      exact (PCUICChainCollapse.chain_retype wfΣ (chain_sym cA) lifted)
+    end. }
   cbn [direct_spine_interpolant fst snd] in *.
   destruct (direct_product_view_total _ _ _ hX) as [H [runH [[typedH _]]]].
   revert runH. destruct (trans H) eqn:shape; intros runH;
