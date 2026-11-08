@@ -528,6 +528,22 @@ Proof.
     pv hl fit (penv_transfer pv) i (ind_sort b))).
 Qed.
 
+Lemma ctor_fits_transfer pv iv k bs : #|pv| = np -> pars_fit gt mt w pv ->
+  ctor_fits gs w md b pv iv k bs ↔ ctor_fits gt w mt b' pv iv k bs.
+Proof.
+  intros hl fit. have hbi := nth_error_In _ _ hb. unfold ctor_fits.
+  rw /b' /= !nth_error_map.
+  destruct (nth_error (ind_ctors b) k) as [c|] eqn:hk; cbn; [|split; intros h; exact h].
+  have hci := nth_error_In _ _ hk. destruct (ctor_indices src b hbi c hci i (ind_sort b)) as [e1 e2].
+  split; intros [h1 [h2 h3]].
+  - split; [rw (ctor_assumptions src fok bnd b hbi c hci i (ind_sort b)); exact h1|split].
+    + exact (fstS (ctor_tsat_transfer src fok bnd b hbi c hci pv hl fit (penv_transfer pv) i (ind_sort b) bs) h2).
+    + unfold cindices in h3 |- *. cbn in e2 |- *. rw e2. rw e1 in h3. exact h3.
+  - split; [rw -(ctor_assumptions src fok bnd b hbi c hci i (ind_sort b)); exact h1|split].
+    + exact (sndS (ctor_tsat_transfer src fok bnd b hbi c hci pv hl fit (penv_transfer pv) i (ind_sort b) bs) h2).
+    + unfold cindices in h3 |- *. cbn in e2, h3. rw e1. rw e2 in h3. exact h3.
+Qed.
+
 Lemma is_ctor_val_transfer pv iv x : #|pv| = np -> pars_fit gt mt w pv ->
   is_ctor_val gs w md b pv iv x ↔ is_ctor_val gt w mt b' pv iv x.
 Proof.

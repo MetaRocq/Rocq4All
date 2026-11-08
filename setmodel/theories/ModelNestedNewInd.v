@@ -765,6 +765,169 @@ Section NewInd.
       injection e as _ e2 _. rw e2. reflexivity.
   Qed.
 
+  (** ** Induction on the new block (decision (a))
+
+      Out of range ([j >= #|ind_bodies md|]) the source block is empty.  In
+      range, the source's induction premise gives the target's at the
+      predicate [P'] that is [P] on the source's bodies and trivial on the
+      copies, and the target's induction principle concludes. *)
+  Lemma ncf_nth (t : kername) u oo f q0 L res i d' :
+    nth_error (nested_constructor_fields t u oo (mvp_fields f q0 L res)) i = Some d' ->
+    exists d, nth_error L i = Some d /\ d'.(decl_body) = None /\
+      d'.(decl_type) = nested_field_target t u oo (f (q0 + i) d.(decl_type)).
+  Proof.
+    induction L as [|d L IH] in q0, i |- *; cbn; [destruct i; discriminate|].
+    destruct i as [|i]; cbn.
+    - intros [= <-]. exists d. rw Nat.add_0_r. now split.
+    - intros h. destruct (IH _ _ h) as [d0 [h1 [h2 h3]]]. exists d0. rw h3.
+      replace (q0 + S i) with (S q0 + i) by lia. now split.
+  Qed.
+
+  Lemma rec_arg_facts b c dd Δd ind' u' args' s' : In b md.(ind_bodies) -> In c b.(ind_ctors) ->
+    In dd c.(cstr_args) ->
+    FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') -> ind'.(inductive_mind) = kn ->
+    ind'.(inductive_ind) < #|md.(ind_bodies)| /\ forallb (no_ind_occ kn) args' /\
+    (forall q, mvp_occurrence rest kn tg q dd.(decl_type) = None) /\
+    src_occb kn tg #|md.(ind_bodies)| dd.(decl_type).
+  Proof.
+    intros hbi hci hd hdec hm.
+    assert (h : mvp_field_okb rest kn tg md dd.(decl_type)).
+    { move: fok => /forallb_forall /(_ b hbi) /forallb_forall /(_ c hci) /forallb_forall /(_ dd hd). exact. }
+    have hso : src_occb kn tg #|md.(ind_bodies)| dd.(decl_type).
+    { rw /src_occb (mvp_bounded_okb_spec kn md bnd b c dd hbi hci hd). move: h => /andP [-> _]. reflexivity. }
+    move: h => /andP [_ /orP [/orP [hn|hn]|hn]].
+    - exfalso. destruct (decl_type dd) eqn:et; cbn in hn; try discriminate.
+      cbn in hdec. injection hdec as _ e1 _ _ _. rw -e1 in hm.
+      move: hn => /andP [hn _]. by rw hm eqb_refl in hn.
+    - exfalso. have h := decompose_prods_noocc kn _ _ _ _ _ hn hdec. cbn in h.
+      move: h => /andP [h _]. by rw hm eqb_refl in h.
+    - destruct (decompose_prods_rec_shape _ _ _ _ _ _ _ _ _ hn hdec) as [ind0 [args0 [e [_ [hlt hargs]]]]].
+      injection e as e1 _ e3. subst ind0 args0.
+      split; [exact hlt|split; [exact hargs|split; [|exact hso]]].
+      intros q. rw /mvp_occurrence. destruct (nested_occ rest kn (decl_type dd)) eqn:hno; [|reflexivity].
+      destruct (decl_type dd) eqn:et; try reflexivity.
+      cbn in hdec. injection hdec as _ e1 _ _ _. rw -e1 in hm. cbn in hno.
+      move: hno => /andP [hn' _]. by rw hm eqb_refl in hn'.
+  Qed.
+
+  Lemma ctor'_rec_arg i b c q dd Δd ind' u' args' s' :
+    In b md.(ind_bodies) -> In c b.(ind_ctors) -> nth_error c.(cstr_args) q = Some dd ->
+    FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') -> ind'.(inductive_mind) = kn ->
+    exists dd', nth_error (ctor' i b c).(cstr_args) q = Some dd' /\ dd'.(decl_body) = None /\
+      dd'.(decl_type) = nested_map_names (mvp_rename kn tg) dd.(decl_type).
+  Proof.
+    intros hbi hci hq hdec hm.
+    destruct (rec_arg_facts b c dd Δd ind' u' args' s' hbi hci (nth_error_In _ _ hq) hdec hm) as [_ [_ [hocc _]]].
+    have hlq := nth_error_Some_length hq.
+    have hlen := ctor_len i b c hbi hci.
+    destruct (nth_error (ctor' i b c).(cstr_args) q) as [dd'|] eqn:hq';
+      [|apply nth_error_None in hq'; lia].
+    exists dd'. split; [reflexivity|].
+    move: hq'. rw /ctor' /= nth_error_rev.
+    { move: hlq. rw -hlen /ctor' /= List.length_rev. lia. }
+    rw List.rev_involutive List.length_rev.
+    intros h. destruct (ncf_nth _ _ _ _ _ _ _ _ _ h) as [d0 [h1 [h2 h3]]].
+    rw nth_error_rev in h1.
+    { rw List.length_rev. move: hlq hlen. rw /ctor' /= !List.length_rev. lia. }
+    move: h1. rw List.rev_involutive.
+    have el : #|nested_constructor_fields tg (mvp_instance md) o
+        (mvp_fields (mvp_original_field rest kn tg md) 0 (List.rev (cstr_args c))
+           (fun q0 => mvp_params_at (mvp_npars md) q0 ++ map (nested_map_names (mvp_rename kn tg)) (cstr_indices c)))|
+      = #|c.(cstr_args)|.
+    { move: hlen. rw /ctor' /= List.length_rev. exact. }
+    rw el List.length_rev. replace (#|cstr_args c| - S (#|cstr_args c| - S q)) with q by lia.
+    rw hq. intros [= <-]. split; [exact h2|].
+    rw h3 /mvp_original_field hocc. exact (mvp_view_of_term_target _ _ _ _).
+  Qed.
+
+  Lemma ni_rec_new : forall φ mdecl u v (P : nat -> list ZFSet -> ZFSet -> SProp),
+    declared_minductive Σc kn mdecl -> satisfies v (global_ext_constraints (Σc, φ)) ->
+    #|u| = #|abstract_instance mdecl.(ind_universes)| ->
+    rec_step gs kn mdecl u v P ->
+    forall j a x, x ∈ gs.(g_ind) {| inductive_mind := kn; inductive_ind := j |} u v a -> Box (P j a x).
+  Proof.
+    intros φ mdecl u v P hdm hv hu hs j a x hx.
+    destruct (declared_minductive_cons_inv univs retro kn (InductiveDecl md) rest kn mdecl fkn hdm)
+      as [[_ e]|[hne _]]; [|now elim hne].
+    injection e as <-.
+    rw source_mono in hu. destruct u; [|discriminate]. clear hu.
+    destruct (Nat.ltb_spec j #|md.(ind_bodies)|) as [hj|hj]; cycle 1.
+    { move: hx. rw /gs /nested_step /= eqb_refl (proj2 (Nat.ltb_ge _ _) hj). intros hx.
+      destruct (ZFinempty x hx). }
+    rw (gs_ind_kn j _ _ _ hj) in hx.
+    pose (P' := fun j' a' x' => if j' <? #|md.(ind_bodies)| then P j' a' x' else TrueS).
+    assert (hstep : rec_step gt tg mt [] v P').
+    { intros j' idecl' k cdecl' pv iv bs hj' hk' hpv hpt hfit hih.
+      rw /P'. destruct (Nat.ltb_spec j' #|md.(ind_bodies)|) as [hjn|hjn]; [|exact ttS].
+      destruct (nth_error md.(ind_bodies) j') as [b|] eqn:hb; [|apply nth_error_None in hb; lia].
+      rw (ST.body_target rest kn tg md j' b hb) in hj'. injection hj' as <-.
+      destruct (ctor_target_inv _ _ _ _ hk') as [c [hk ->]].
+      have hbi := nth_error_In _ _ hb. have hci := nth_error_In _ _ hk.
+      have hnp' : #|pv| = #|md.(ind_params)| by rw hpv target_npars' hnp.
+      assert (fit : pars_fit gt mt (subst_instance_valuation [] v) pv).
+      { have e := pars_fit_intro gt mt (subst_instance_valuation [] v) pv [] hpv hpt.
+        rw List.app_nil_r in e. exact e. }
+      change (P j' (pv ++ iv) (ctor_val b k bs)).
+      assert (hE : forall i, tenv gs (subst_instance_valuation [] v) (ctel c) (penv gs (subst_instance_valuation [] v) md pv) bs i ≡
+          tenv gt (subst_instance_valuation [] v) (ctel (ctor' j' b c)) (penv gt (subst_instance_valuation [] v) mt pv) bs i).
+      { apply tenv_assumptions_env.
+        - rw /ctel forallb_rev. exact (ctor_src_assum b c hbi hci).
+        - rw /ctel forallb_rev. exact (ctor_tgt_assum j' b c).
+        - exact (eq_trans (List.length_rev _) (eq_trans (eq_sym (ctor_len j' b c hbi hci)) (eq_sym (List.length_rev _)))).
+        - intros q. exact (ST.penv_transfer rest kn tg md g0 v hpa pv q). }
+      apply (hs j' b k c pv iv bs hb hk).
+      - rw target_npars' in hpv. exact hpv.
+      - rw (ST.ptel_target rest kn tg md hpa) in hpt.
+        exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (params_agree_at v [])) (fun _ => eqS_refl _) hpt).
+      - exact (sndS (ST.ctor_fits_transfer univs retro rest kn tg md g0 wft modeled ne sht transfer copy φ v hv
+                       hpa src fok bnd j' b hb pv iv k bs hnp' fit) hfit).
+      - intros q dd Δd ind' u' args' s' hq hbd hdec hm e he hmem.
+        destruct (rec_arg_facts b c dd Δd ind' u' args' s' hbi hci (nth_error_In _ _ hq) hdec hm)
+          as [hlt [hargs [_ hso]]].
+        destruct (ctor'_rec_arg j' b c q dd Δd ind' u' args' s' hbi hci hq hdec hm) as [dd' [hq' [hbd' hty']]].
+        destruct (decompose_prods_rename (mvp_rename kn tg) _ _ _ _ _ hdec) as [Δ' [hdec' hlen]].
+        rw -hty' in hdec'. cbn in hdec'.
+        destruct ind' as [m' i']. cbn in hm, hlt |- *. subst m'.
+        have hm' : (nested_map_inductive (mvp_rename kn tg) (mkInd kn i')).(inductive_mind) = tg
+          by rw /nested_map_inductive /mvp_rename /= eqb_refl.
+        pose proof (hih q dd' Δ' _ _ _ s' hq' hbd' hdec' hm') as H.
+        rw hlen in H. rw /nested_map_inductive /mvp_rename /= eqb_refl in H.
+        rw /P' /= (proj2 (Nat.ltb_lt _ _) hlt) in H.
+        set (E := tenv gs _ _ _ bs) in *. set (E' := tenv gt _ _ _ bs) in *.
+        assert (hγ : forall i, E (S q + i) ≡ E' (S q + i)) by (intros; apply hE).
+        pose proof (dsetp_renamed g0 kn tg mt #|md.(ind_bodies)| (subst_instance_valuation [] v) #|Δd|
+          dd.(decl_type) _ _ hso hγ) as hd.
+        rw -hty' in hd.
+        pose proof (transpS (fun X => e ∈ X) hd he) as he'.
+        assert (hu : uncn #|Δd| dd'.(decl_type) (E' q) e ≡ uncn #|Δd| dd.(decl_type) (E q) e).
+        { rw hty' uncn_rename. exact (fequal (fun F => uncn #|Δd| (decl_type dd) F e) (sym (hE q))). }
+        assert (hA : map (interp gs (subst_instance_valuation [] v) (tenvn #|Δd| (fun i => E (S q + i)) e)) args' ≡
+                  map (interp gt (subst_instance_valuation [] v) (tenvn #|Δd| (fun i => E' (S q + i)) e))
+                    (map (nested_map_names (mvp_rename kn tg)) args')).
+        { rw map_map. apply ST.map_eqS. intros a0 ha0.
+          have hs0 : src_occb kn tg #|md.(ind_bodies)| a0.
+          { have hT := decompose_prods_noocc tg _ _ _ _ _ (proj1 (andb_prop _ _ hso)) hdec. cbn in hT.
+            move: hT => /andP [_ /forallb_forall /(_ a0 ha0) ht].
+            rw /src_occb ht /=. apply (ind_occ_ok_impl (fun i => negb (kn == i.(inductive_mind)))).
+            - intros [mi ii] hi. rw /kn_bounded /=. cbn in hi. destruct (eqb_spec mi kn) as [->|]; [by rw eqb_refl in hi|reflexivity].
+            - apply no_ind_occ_ok. move: hargs => /forallb_forall. now apply. }
+          refine (trans (GR.nested_step_interp_renamed g0 kn tg mt #|md.(ind_bodies)| _ _ a0 hs0) _).
+          apply interp_ext. apply tenvn_ext. exact hγ. }
+        assert (hmem' : uncn #|Δd| dd'.(decl_type) (E' q) e ∈
+            gt.(g_ind) (mkInd tg i') [] v
+              (map (interp gt (subst_instance_valuation [] v) (tenvn #|Δd| (fun i => E' (S q + i)) e))
+                 (map (nested_map_names (mvp_rename kn tg)) args'))).
+        { refine (transpS (fun X => X ∈ _) (sym hu) _).
+          refine (transpS (fun l => _ ∈ gt.(g_ind) (mkInd tg i') [] v l) hA _).
+          rw -(gs_ind_kn i' _ _ _ hlt). exact hmem. }
+        pose proof (H e he' hmem') as hP.
+        refine (transpS (fun l => P i' l _) (sym hA) _).
+        exact (transpS (fun X => P i' _ X) hu hP). }
+    destruct (rm_rec _ _ modeled φ tg mt [] v P' (ST.declared_target univs retro rest kn tg md) hv
+                ltac:(by cbn; rw source_mono) hstep j a x hx) as [h].
+    constructor. move: h. rw /P' (proj2 (Nat.ltb_lt _ _) hj). exact.
+  Qed.
+
 End NewInd.
 
 End ModelNestedNewInd.
