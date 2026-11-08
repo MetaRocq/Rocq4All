@@ -194,6 +194,46 @@ Proof.
   refine (trans (e3 _ _) _). refine (trans (sym e4) _). refine (trans (sym (e3 _ _)) _).
   exact (fequal (g_ind gt _ [] w) (sym e6)).
 Qed.
+
+(** Every source field denotes its compiled target field. *)
+Theorem field_transfer q t Bs γ :
+  noccur_between 0 q t -> no_ind_occ tg t ->
+  (forall ind k, mvp_occurrence rest kn tg q t = Some (ind, k) -> In k (mvp_keys rest kn tg md)) ->
+  #|Bs| = np -> pars_fit gt mt w Bs -> (forall i, γ (q + i) ≡ penv gt w mt Bs i) ->
+  interp gs w γ t ≡
+  interp gt w γ (nested_field_target tg (mvp_instance md) #|mvp_originals rest kn tg md|
+    (mvp_original_field rest kn tg md q t)).
+Proof.
+  intros hno htg hkeys hl fit hγ.
+  destruct (mvp_occurrence rest kn tg q t) as [[ind k]|] eqn:hocc.
+  - exact (container_field_transfer q t ind k Bs γ hocc (hkeys _ _ eq_refl) hno htg hl fit hγ).
+  - rw /mvp_original_field hocc mvp_view_of_term_target.
+    exact (GR.nested_step_interp_renamed g0 kn tg mt w γ t htg).
+Qed.
+
+(** The constructor telescopes agree field by field. *)
+Theorem tset_fields_transfer q L res Bs γ :
+  (forall i d, nth_error L i = Some d ->
+     decl_body d = None /\ noccur_between 0 (q + i) (decl_type d) /\ no_ind_occ tg (decl_type d) /\
+     (forall ind k, mvp_occurrence rest kn tg (q + i) (decl_type d) = Some (ind, k) ->
+        In k (mvp_keys rest kn tg md))) ->
+  #|Bs| = np -> pars_fit gt mt w Bs -> (forall i, γ (q + i) ≡ penv gt w mt Bs i) ->
+  tset gs w L γ ≡
+  tset gt w (nested_constructor_fields tg (mvp_instance md) #|mvp_originals rest kn tg md|
+    (mvp_fields (mvp_original_field rest kn tg md) q L res)) γ.
+Proof.
+  induction L as [|d L IH] in q, γ |- *; intros hf hl fit hγ; [reflexivity|].
+  assert (hd : decl_body d = None /\ noccur_between 0 q (decl_type d) /\ no_ind_occ tg (decl_type d) /\
+     (forall ind k, mvp_occurrence rest kn tg q (decl_type d) = Some (ind, k) -> In k (mvp_keys rest kn tg md))).
+  { have h := hf 0 d eq_refl. now rw Nat.add_0_r in h. }
+  destruct hd as (hb & hno & htg & hkeys).
+  cbn [tset mvp_fields nested_constructor_fields vass decl_body]. rw hb.
+  refine (fequal ZFunion _). apply repl_ext.
+  - exact (field_transfer q _ Bs γ hno htg hkeys hl fit hγ).
+  - intros a _. apply repl_ext; [|intros e _; reflexivity].
+    apply IH; [|exact hl|exact fit|intros i; exact (hγ i)].
+    intros i d' hi. have h := hf (S i) d' hi. now rw -plus_n_Sm in h.
+Qed.
 End Container.
 End ST.
 End ModelNestedSourceTransfer.
