@@ -1,0 +1,140 @@
+(* Distributed under the terms of the MIT license. *)
+(** * Task 4: occurrence facts derived from typing
+
+    A well-typed term only mentions inductive blocks that are declared, at
+    an index within the declared block.  [typed_ind_occ_ok] proves it by
+    [typing_ind_env]; the derivations of the formerly checked MVP premises
+    [mvp_params_noocb] and [mvp_bounded_okb] follow. *)
+From Stdlib Require Import ssreflect ssrbool Lia.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
+From MetaRocq.SetModel Require Import ModelGenericBlockRealization ModelNestedGenv.
+
+Set Default Goal Selector "!".
+
+(** The inductive [ind] is declared in [Σ], with an index in range. *)
+Definition decl_indb (Σ : global_env) (ind : inductive) : bool :=
+  match lookup_env Σ ind.(inductive_mind) with
+  | Some (InductiveDecl m) => ind.(inductive_ind) <? #|m.(ind_bodies)|
+  | _ => false
+  end.
+
+Lemma ctx_inst_ind_occ {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} {p Γ args Δ} :
+  ctx_inst (fun Γ t T => (Σ ;;; Γ |- t : T) × ind_occ_ok p t) Γ args Δ ->
+  forallb (ind_occ_ok p) args.
+Proof. induction 1; cbn; auto. now rw t0.2. Qed.
+
+Lemma ind_occ_ok_no_ind_occ (p : inductive -> bool) x t :
+  (forall i, p i -> x <> i.(inductive_mind)) -> ind_occ_ok p t -> no_ind_occ x t.
+Proof.
+  intros hp. induction t using term_forall_list_ind; cbn; intros h; rtoProp; try solve_all.
+  all: try (repeat split; solve_all; try (apply/negP; move/eqP; now apply hp); fail).
+  all: try (unfold test_def in *; cbn in *; rtoProp; intuition eauto; fail).
+  all: try (match goal with pr : PCUICPrimitive.prim_val _ |- _ => destruct pr as [? []]; cbn in *; rtoProp; solve_all end).
+  all: match goal with |- context [?y == ?m] => destruct (eqb_spec y m) as [e|]; [exfalso; eapply hp; [eassumption|exact e]|reflexivity] end.
+Qed.
+
+Lemma lift_sort_typ {Q : term -> term -> Type} {tm A s r} :
+  lift_typing0 Q (Judge tm A (Some s) r) -> Q A (tSort s).
+Proof. intros [h1 [s' [h2 [[e _]]]]]. cbn in e. now subst s'. Qed.
+
+Lemma decl_indb_fresh (Σ : global_env) x i :
+  lookup_env Σ x = None -> decl_indb Σ i -> x <> i.(inductive_mind).
+Proof. unfold decl_indb. intros hn hd ->. now rw hn in hd. Qed.
+
+Section Typed.
+Context {positivity_criterion : PositivityCriterion}.
+
+Lemma declared_inductive_decl_indb {cf : checker_flags} {gc : GuardChecker} {Σ : global_env} {wfΣ : wf Σ} {ind mdecl idecl} :
+  declared_inductive Σ ind mdecl idecl -> decl_indb Σ ind.
+Proof.
+  intros d. destruct (declared_inductive_to_gen (wfΣ := wfΣ) d) as [hm hi].
+  unfold declared_minductive_gen in hm. unfold decl_indb. rw hm.
+  apply Nat.ltb_lt, nth_error_Some. now rw hi.
+Qed.
+
+Theorem typecheck_ind_occ_ok {cf : checker_flags} {gc : GuardChecker} :
+  env_prop (fun Σ Γ t T => ind_occ_ok (decl_indb Σ.1) t)
+           (fun Σ Γ j => lift_wfb_term (ind_occ_ok (decl_indb Σ.1)) j)
+           (fun Σ Γ => unit).
+Proof.
+  apply typing_ind_env; intros; cbn in *; rtoProp; auto.
+  - destruct X as (Htm & s & (_ & Hty) & _). unfold lift_wfb_term.
+    destruct (j_term j); cbn in *; rtoProp; [destruct Htm|]; auto.
+  - unfold lift_wfb_term in H0; cbn in H0; rtoProp; auto.
+  - split; [exact (declared_inductive_decl_indb (wfΣ := wfΣ) isdecl)|exact (ctx_inst_ind_occ X0)].
+  - split; [exact (declared_inductive_decl_indb (wfΣ := wfΣ) isdecl.p1)|exact (ctx_inst_ind_occ X0)].
+  - pose proof (ctx_inst_ind_occ X2) as hpi. rw forallb_app in hpi. rtoProp. subst indices.
+    repeat split; auto; [exact (declared_inductive_decl_indb (wfΣ := wfΣ) isdecl)|].
+    clear -X4. induction X4; cbn; auto. rw IHX4 andb_true_r. repeat match goal with h : _ × _ |- _ => destruct h end; auto.
+  - split; [exact (declared_inductive_decl_indb (wfΣ := wfΣ) isdecl.p1.p1)|auto].
+  - unfold test_def, on_def_type, on_def_body, lift_wfb_term in *; cbn in *. solve_all.
+  - unfold test_def, on_def_type, on_def_body, lift_wfb_term in *; cbn in *. solve_all.
+  - match goal with h : primitive_typing_hyps _ _ _ _ |- _ => destruct h end; cbn; auto.
+    rtoProp. repeat split; auto. solve_all.
+Qed.
+
+Lemma typed_ind_occ_ok {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) Γ t T :
+  wf Σ.1 -> Σ ;;; Γ |- t : T -> ind_occ_ok (decl_indb Σ.1) t.
+Proof. intros wfΣ ty. exact (env_prop_typing typecheck_ind_occ_ok Σ wfΣ Γ t T ty). Qed.
+
+
+Lemma wf_local_ind_occ {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) Γ :
+  wf Σ.1 -> wf_local Σ Γ -> forallb (fun d => ind_occ_ok (decl_indb Σ.1) d.(decl_type)) Γ.
+Proof.
+  intros wfΣ. induction 1; cbn; try reflexivity.
+  all: apply/andP; split; [|assumption].
+  all: match goal with h : _ |- _ => pose proof (lift_sort_typ h) as hty end.
+  all: exact (typed_ind_occ_ok _ _ _ _ wfΣ hty).
+Qed.
+
+Lemma sorts_local_ctx_ind_occ {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) Γ Δ us :
+  wf Σ.1 -> sorts_local_ctx (lift_typing typing) Σ Γ Δ us ->
+  forallb (fun d => ind_occ_ok (decl_indb Σ.1) d.(decl_type)) Δ.
+Proof.
+  intros wfΣ. induction Δ as [|[na [b|] ty s] Δ IH] in us |- *; cbn; [reflexivity| |].
+  - intros [hΔ hj]. rw (IH _ hΔ) andb_true_r. pose proof (lift_sort_typ hj) as hty.
+    exact (typed_ind_occ_ok _ _ _ _ wfΣ hty).
+  - destruct us as [|u us]; [intros []|]. intros [hΔ [hj _]].
+    rw (IH _ hΔ) andb_true_r. pose proof (lift_sort_typ hj) as hty.
+    exact (typed_ind_occ_ok _ _ _ _ wfΣ hty).
+Qed.
+
+(** ** Task 4: [mvp_params_noocb] follows from typing *)
+Theorem mvp_params_noocb_typed {cf : checker_flags} {gc : GuardChecker} univs retro rest kn md :
+  wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
+  on_inductive (lift_typing typing) (mk_global_env univs rest retro, md.(ind_universes)) kn md ->
+  forallb (fun d => no_ind_occ kn d.(decl_type) && no_ind_occ (mvp_target_name rest kn) d.(decl_type)) md.(ind_params).
+Proof.
+  intros wfr hfresh hon.
+  have hall := wf_local_ind_occ (mk_global_env univs rest retro, md.(ind_universes)) _ wfr (onParams hon).
+  eapply forallb_impl; [|exact hall]. intros d _ h. cbn in h.
+  apply/andP; split; (eapply ind_occ_ok_no_ind_occ; [|exact h]); intros i hi; (eapply decl_indb_fresh; [|exact hi]).
+  - exact (proj1 (fresh_global_iff_lookup_global_None _ _) hfresh).
+  - exact (proj1 (fresh_global_iff_lookup_global_None _ _) (mvp_target_name_fresh rest kn)).
+Qed.
+
+(** ** Task 4: [mvp_bounded_okb] follows from typing *)
+Theorem mvp_bounded_okb_typed {cf : checker_flags} {gc : GuardChecker} univs retro rest kn md :
+  wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
+  on_udecl univs md.(ind_universes) ->
+  on_inductive (lift_typing typing) (mk_global_env univs rest retro, md.(ind_universes)) kn md ->
+  forallb (fun b => forallb (fun c => forallb (fun d =>
+    ind_occ_ok (kn_bounded kn #|md.(ind_bodies)|) d.(decl_type)) c.(cstr_args)) b.(ind_ctors)) md.(ind_bodies).
+Proof.
+  intros wfr hfresh hud hon.
+  destruct wfr as [hu hd]. destruct hu as [hu].
+  have wfa := wf_arities_env hu hd hfresh hud hon.
+  have hb := onInductives hon.
+  apply All_forallb. eapply Alli_All; [exact hb|]. intros i b ob. cbn.
+  apply All_forallb. have hc := onConstructors ob. clear -hc wfa.
+  induction hc; constructor; [|exact IHhc].
+  have h := sorts_local_ctx_ind_occ _ _ _ _ wfa (on_cargs r).
+  eapply forallb_impl; [|exact h]. intros d _ hd. cbn in hd.
+  eapply ind_occ_ok_impl; [|exact hd]. intros ind. unfold decl_indb, kn_bounded. cbn.
+  destruct (inductive_mind ind == kn); cbn; [now rw length_map|auto].
+Qed.
+
+End Typed.
