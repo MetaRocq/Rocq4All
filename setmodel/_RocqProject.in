@@ -326,6 +326,7 @@ theories/ModelGenericBlockRealization.v
 theories/ModelNestedSourceTransfer.v
 theories/ModelNestedEnvCons.v
 theories/ModelNestedNewInd.v
+theories/ModelTypedOccurrences.v
 theories/ModelNestedEnv.v
 theories/ModelNestedEnvTests.v
 theories/NestedConsistency.v

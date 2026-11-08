@@ -8,7 +8,7 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructu
 From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets ModelPCUICLemmas ModelInterp.
 From MetaRocq.SetModel Require Import ModelSound ModelGlobal ModelInductive SupportedDec.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualSyntax NestedMutualDeclarations NestedMvpCompile NestedMvpTarget NestedSupportedTarget ModelNestedGenv ModelNestedEnvCons.
-From MetaRocq.SetModel Require Import ModelGenericBlockRealization ModelNestedNewInd ConsistencySpec.
+From MetaRocq.SetModel Require Import ModelGenericBlockRealization ModelNestedNewInd ModelTypedOccurrences ConsistencySpec.
 
 Module ModelNestedEnv (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedNewInd.ModelNestedNewInd Z C.
@@ -25,12 +25,14 @@ Include ModelNestedNewInd.ModelNestedNewInd Z C.
     - [mvp_block_checksb] (source shape, fields, copies, order, copy sorts,
       copy restriction; [ModelNestedStep.v]);
     - [mvp_transfer_okb] (occurrence certificate, monomorphic source, empty
-      key instances) and [mvp_params_noocb] (parameter types mention neither
-      the block nor its target; [ModelNestedSourceTransfer.v]);
-    - [mvp_bounded_okb] (decision (a): block references in constructor
-      arguments are in range);
+      key instances; [ModelNestedSourceTransfer.v]);
     - [closedu_mindb] of the source and of the compiled target, [no_projsb]
       and [mvp_closedb] (scope closedness; [ModelNestedNewInd.v]).
+    [mvp_params_noocb] (parameter types mention neither the block nor its
+    target) and [mvp_bounded_okb] (decision (a): block references in
+    constructor arguments are in range) are no longer checked: they follow
+    from the typing of the block ([mvp_params_noocb_typed] and
+    [mvp_bounded_okb_typed], [ModelTypedOccurrences.v]).
     Every check is computed on the syntax of the environment. Chained
     nesting such as Rose (a container that is itself nested) is rejected by
     [mvp_copy_okb] (see the tests at the end). *)
@@ -38,8 +40,8 @@ Include ModelNestedNewInd.ModelNestedNewInd Z C.
 Definition mvp_nested_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
   let tg := mvp_target_name rest kn in
   let mt := mvp_compile rest kn tg md in
-  mvp_block_checksb rest kn md && mvp_transfer_okb rest kn tg md && mvp_params_noocb kn tg md &&
-  mvp_bounded_okb kn md && closedu_mindb md && closedu_mindb mt && no_projsb md &&
+  mvp_block_checksb rest kn md && mvp_transfer_okb rest kn tg md &&
+  closedu_mindb md && closedu_mindb mt && no_projsb md &&
   mvp_closedb (declared_name (mk_global_env ContextSet.empty ((kn, InductiveDecl md) :: rest) Retroknowledge.empty)) md.
 
 Fixpoint mvp_env_okb (decls : global_declarations) : bool :=
@@ -78,10 +80,10 @@ Qed.
 Lemma mvp_nested_okb_spec rest kn md : mvp_nested_okb rest kn md ->
   let tg := mvp_target_name rest kn in
   let mt := mvp_compile rest kn tg md in
-  mvp_block_checksb rest kn md /\ mvp_transfer_okb rest kn tg md /\ mvp_params_noocb kn tg md /\
-  mvp_bounded_okb kn md /\ closedu_mindb md /\ closedu_mindb mt /\ no_projsb md /\
+  mvp_block_checksb rest kn md /\ mvp_transfer_okb rest kn tg md /\
+  closedu_mindb md /\ closedu_mindb mt /\ no_projsb md /\
   mvp_closedb (declared_name (mk_global_env ContextSet.empty ((kn, InductiveDecl md) :: rest) Retroknowledge.empty)) md.
-Proof. unfold mvp_nested_okb; cbv zeta. move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7] h8].
+Proof. unfold mvp_nested_okb; cbv zeta. move=> /andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6].
   repeat split; assumption.
 Qed.
 
@@ -102,7 +104,10 @@ Theorem nested_cons_checked {cf : checker_flags} univs retro rest kn md (g : gen
     (nested_step g kn (mvp_target_name rest kn) (mvp_compile rest kn (mvp_target_name rest kn) md) #|md.(ind_bodies)|).
 Proof.
   intros wfr hfresh IH hud hon hck.
-  destruct (mvp_nested_okb_spec rest kn md hck) as [hb [htr [hpn [hbd [cls [clt [nop clo]]]]]]].
+  destruct (mvp_nested_okb_spec rest kn md hck) as [hb [htr [cls [clt [nop clo]]]]].
+  have hpn : mvp_params_noocb kn (mvp_target_name rest kn) md
+    := mvp_params_noocb_typed univs retro rest kn md wfr hfresh hon.
+  have hbd : mvp_bounded_okb kn md := mvp_bounded_okb_typed univs retro rest kn md wfr hfresh hud hon.
   pose proof hb as hb'.
   unfold mvp_block_checksb in hb'.
   move: hb' => /andP [/andP [/andP [/andP [/andP [/andP [/andP [hsrc hblk] hpa] hfo] _] _] _] hcopy].
