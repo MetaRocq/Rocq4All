@@ -5,7 +5,7 @@ From Stdlib Require Import List NArith.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes.
 From MetaRocq.Template Require Import Ast.
-From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualClosure LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun.
+From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualClosure LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun LeanMutualNamespace.
 Import ListNotations.
 Local Open Scope bs_scope.
 
@@ -108,3 +108,20 @@ Proof.
  - rewrite mutual_unfold_definitions_native. apply native_mutual_call_beneath_binder.
  - exists body. split; [|exact erased]. now rewrite <- mutual_unfold_definitions_native.
 Qed.
+
+(** Namespace controls concern source naming, independently of type checking. *)
+Example mutual_namespace_source_members_valid :
+ mutual_namespace_sourcesb [XDInd ms_first; XDInd ms_second] [ms_members] = true.
+Proof. reflexivity. Qed.
+
+Example mutual_namespace_reserved_source_name :
+ mutual_namespace_sourcesb [XDInd (ms_member quot_name [])] [] = false.
+Proof. reflexivity. Qed.
+
+Example mutual_namespace_reserved_registry_name :
+ mutual_namespace_sourcesb [] [[ms_member quot_name []]] = false.
+Proof. reflexivity. Qed.
+
+Example mutual_namespace_quotient_primitive q :
+ mutual_namespace_sourcesb [XDQuot q] [] = true.
+Proof. reflexivity. Qed.

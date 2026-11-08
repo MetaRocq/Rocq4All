@@ -127,6 +127,19 @@ correspondence and are not covered by the erasure-only theorem. The formal
 binder regression changes relevance and checks unfolding beneath the binder;
 it is a syntax control, while the Lean fixtures check typed open equations.
 
+`LeanMutualNamespace` proves the namespace component by functional induction
+over every actual mutual-translator call. Translation, ensure/import traversal,
+ordinary and grouped declarations, temporary signatures, parameter certificates,
+and both recursor builders preserve `genv_ok`. The premise is a computable naming
+condition on the resolved source: an inductive cannot be named `Quot`; quotient
+primitives remain allowed. This is the existing ordinary source-name restriction,
+not an assumption that generated environments are correctly named.
+`mutual_import_namespace` applies it to completed imports, and
+`run_mutual_import_namespaced_source` connects it to accepted public executions.
+`mutual_namespaced_annotation` now derives the namespace premise of source
+annotation correspondence from the actual translation graph. The naming check is
+a proof-side condition here; normal import and checker behavior are unchanged.
+
 These results do not complete the source round-trip proof. The remaining state
 invariant must connect every emitted declaration and temporary signature to its
 source group, including parameter-conversion certificates. The generic native

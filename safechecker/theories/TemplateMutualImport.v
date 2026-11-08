@@ -5,11 +5,11 @@
     Lean source round trip or termination of the executable testing guard. *)
 From Partial Require Import Partial Util PFix.
 From MetaRocq.Utils Require Import utils bytestring.
-From MetaRocq.Common Require Import config.
+From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuard PCUICPositivityDefault PCUICComparisonPositivity.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun.
+From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun LeanMutualNamespace.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateNestedKernel TemplateKernelView.
 
 Inductive mutual_checker_outcome :=
@@ -121,4 +121,32 @@ Proof.
    as [definitions [body [shape [unfolded erased]]]].
  exists definitions,body. split; [exact shape|]. split; [|exact erased].
  now rewrite mutual_native_runtime_unfold.
+Qed.
+
+
+(** The namespace component of the import-wide state invariant, under the
+    ordinary source naming restriction. Other declaration/read-back invariants
+    are separate from this statement. *)
+Theorem run_mutual_import_namespaced_source {tgc : TemplateGuardChecker}
+ sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_namespace_file f) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups st raw R,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init [] (lf_lines f) = IOk (resolved,groups) /\
+ graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+   (CImport st_init (List.rev (rs_decls resolved))) (IOk st) /\
+ raw = {| Env.universes := ContextSet.empty; Env.declarations := st_decls st;
+          Env.retroknowledge := R |} /\
+ mutual_namespace st /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked.
+Proof.
+ intros named accepted.
+ destruct (run_mutual_import_accepted sprop input checked accepted) as [raw [imported checked_run]].
+ destruct (mutual_file_execution input raw imported) as [f [parsed translated]].
+ destruct (mutual_import_namespace f raw (named f parsed) translated) as
+   [resolved [groups [st [R [resolution [executed [output valid]]]]]]].
+ exists f,resolved,groups,st,raw,R. split; [exact parsed|].
+ split; [exact resolution|]. split; [exact executed|]. split; [exact output|].
+ split; assumption.
 Qed.
