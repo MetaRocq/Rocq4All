@@ -28,6 +28,80 @@ metadata. This handles higher-order eta expansion such as `H FreeM` becoming
 `tests/EtaProjection.lean` and its Lean/raw Template exports reproduce this case;
 the importer suite also checks malformed projection metadata remains rejected.
 
+## Sparse-case performance reproduction
+
+`tests/SparseMatcherProbe.lean` reduces the CSLib process timeout to a
+seven-constructor datatype and a Boolean classifier. Its standard Lean 4.34.0
+export is checked in beside it. This input imports successfully and its datatype
+passes positivity. Checking the generated `ActionProbe.isInternal._sparseCasesOn_1`
+constant is slow: a proof-argument type comparison evaluates the closed expression
+`1 &&& (97 >>> 1) == 1`. The largest literal in this export is 97.
+
+Run this separately from the functional importer regressions:
+
+```sh
+python3 tools/lean-template-import/tests/bench_sparse_cases.py \
+  pipeline/checker.exe --timeout 30
+```
+
+The runner writes JSON with executable/input hashes, timing, output, and one of
+accepted, rejected, import_refused, incomplete, or error. It exits nonzero unless
+every input was accepted. In particular, a timeout is recorded as incomplete;
+it is not a positivity or typing rejection. Additional export paths can follow
+the executable to compare the original CSLib closures with the reproduction.
+
+Lean provides an export workaround: put
+`set_option backward.match.sparseCases false in` immediately before the affected
+definition. `SparseMatcherExpanded.lean` uses ordinary case analysis and proves
+in Lean, by cases and reflexivity, that its classifier agrees with the sparse
+one. Only the expanded classifier is exported; its fixture is part of the normal
+importer regression suite and is accepted by the unchanged checker.
+
+`tests/cslib-no-sparse.patch` applies this setting locally to `Act.isInternal` and
+`Sequent.allQuest` at CSLib revision
+`990e65a685bed413f43b139db900a36ad5322a10`, using Lean 4.34.0. Rebuild the source
+library and re-export the declarations after applying it. Do not disable the
+setting globally: that changes other generated equation theorems, and the
+pinned library's MLL development failed to elaborate in that experiment.
+The local two-definition patch builds the complete pinned CSLib successfully
+(3233 Lake jobs). Re-exporting the three timed-out closures after that build gives
+these public-checker results at `593871d3d`:
+
+| Re-exported family | Verdict | Seconds |
+| --- | --- | ---: |
+| `Cslib.Logic.CLL.Proof` | ACCEPT | 7.44 |
+| `Cslib.StatefulProcesses.Cfg.Tr` | ACCEPT | 1.28 |
+| `Cslib.StatefulProcesses.Network.Tr` | ACCEPT | 0.63 |
+
+These measurements use rebuilt exports, not the original sparse-helper files.
+The original-file evaluator performance remains open.
+
+At `593871d3d`, declaration-level profiling of the three survey timeouts reached
+these helpers after accepting all preceding declarations:
+
+| Export | Slow helper | Accepted preceding declarations |
+| --- | --- | ---: |
+| `Cslib.Logic.CLL.Proof` | `Cslib.Logic.CLL.Sequent.allQuest._sparseCasesOn_1` | 596 |
+| `Cslib.StatefulProcesses.Cfg.Tr` | `Cslib.StatefulProcesses.Act.isInternal._sparseCasesOn_1` | 440 |
+| `Cslib.StatefulProcesses.Network.Tr` | same `Act.isInternal` helper | 430 |
+
+The CLL helper stalls during declared-type inference; the process helper stalls
+during body inference. Evaluation samples show beta substitution and reduction
+of the generated natural-number bit tests. Isolated caching, substitution
+sharing, early-comparison shortcuts, and eager-value experiments have not yet
+resolved the reproduction; they are not production changes.
+
+The separate `lazy-vm-conversion` branch offers sharing engines, but its current
+certificates add `sn_resources` and `guard_resources` premises. Integrating that
+engine requires an explicit contract decision; it is not an interchangeable
+optimization under the existing assumptions.
+
+One other survey refusal concerns the two generated
+`Cslib.Mech.FunCallEval.EvalExpr.below` families. The reader currently represents
+one family per `XDInd` and refuses multi-family Lean blocks. Supporting these
+requires mutual symbol/index and recursor translation, not removal of the parse
+guard alone. The original nested `EvalExpr` family is already accepted.
+
 ## Build and run
 
 The importer is part of the extracted pipeline, `pipeline/checker.exe`: the

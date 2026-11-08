@@ -211,6 +211,11 @@ check("an applied projection must yield a function", bad, False)
 proof_record = [json.loads(line) for line in (HERE / "ProofRecordEta.ndjson").read_text().splitlines()]
 check("eta for a structure of proofs", proof_record, True)
 
+# Lean's ordinary-case export avoids the sparse helper's closed bit-test proof.
+# The corresponding Lean source proves equality with the sparse classifier.
+sparse_expanded = [json.loads(line) for line in (HERE / "SparseMatcherExpanded.ndjson").read_text().splitlines()]
+check("ordinary-case export of the sparse classifier", sparse_expanded, True)
+
 # A higher-order inductive head is eta-expanded by constructor elaboration.
 # Primitive projection metadata must use the same view (FreeM.Interprets regression).
 eta_projection = [json.loads(line) for line in (HERE / "EtaProjection.ndjson").read_text().splitlines()]

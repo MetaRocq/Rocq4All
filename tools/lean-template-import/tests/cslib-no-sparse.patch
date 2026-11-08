@@ -1,0 +1,24 @@
+diff --git a/Cslib/Languages/StatefulProcesses/Basic.lean b/Cslib/Languages/StatefulProcesses/Basic.lean
+index 8250049..cf138bc 100644
+--- a/Cslib/Languages/StatefulProcesses/Basic.lean
++++ b/Cslib/Languages/StatefulProcesses/Basic.lean
+@@ -151,6 +151,7 @@ inductive Act (Pid Var Val FunId SelLabel : Type*) where
+   /-- Choose the else-branch of a conditional guarded by `e`. -/
+   | condElse (e : Expr Var Val FunId)
+
++set_option backward.match.sparseCases false in
+ /-- An action is internal if it is not meant to interact with another process. -/
+ def Act.isInternal : Act Pid Var Val FunId SelLabel → Bool
+   | assign _ _ | condThen _ | condElse _ => true
+diff --git a/Cslib/Logics/LinearLogic/CLL/Basic.lean b/Cslib/Logics/LinearLogic/CLL/Basic.lean
+index 7a0aaeb..e98e483 100644
+--- a/Cslib/Logics/LinearLogic/CLL/Basic.lean
++++ b/Cslib/Logics/LinearLogic/CLL/Basic.lean
+@@ -172,6 +172,7 @@ def Proposition.linImpl (a b : Proposition Atom) : Proposition Atom := a⫠ ⅋
+ /-- A sequent in CLL is a multiset of propositions. -/
+ abbrev Sequent Atom := Multiset (Proposition Atom)
+
++set_option backward.match.sparseCases false in
+ /-- Checks that all propositions in a sequent `Γ` are question marks. -/
+ def Sequent.allQuest (Γ : Sequent Atom) :=
+   Γ.map (· matches ʔ_)
