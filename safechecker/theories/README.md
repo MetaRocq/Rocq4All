@@ -309,8 +309,9 @@ underlying `LevelExprSet.Raw.union_ok` similarly retains sortedness proofs.
 
 The largest Case certificate had 27,711 physically distinct term nodes but
 1,323,327,040 occurrences when shared subterms were counted repeatedly. One
-25,202-node universe payload appeared 23,003 times. The repaired proof has
-372,713,351 expanded occurrences and retains the same 42 nested openings.
+25,202-node universe payload appeared 23,003 times. Invariant compaction reduces this to
+372,713,351 expanded occurrences; sharing prepared contexts reduces it further to
+179,669,573. Both stages retain the same 42 nested openings.
 These are term-sharing statistics, not physically allocated proof-node counts.
 
 A small reproducer repeatedly unions one singleton universe with itself. After
@@ -342,12 +343,27 @@ reductions alone gave only a small whole-file improvement. Combining invariant
 compaction with lazy intermediate preparation avoids eagerly traversing the
 proof histories that are about to be discarded. Measurements and dependency provenance
 are recorded in [`native-typing-compilation.json`](../../tools/benchmarks/native-typing-compilation.json).
-The complete Case module took 2,055.050 seconds before and 576.987 seconds
-after (3.56× faster, including kernel checking). All five companion modules and
+The first optimization reduced the complete Case module from 2,055.050 seconds
+to 576.987 seconds (3.56× faster, including kernel checking). All five companion modules and
 the aggregate coverage theorem also passed; companion speedups were 3.15–3.62×.
 These are single local samples with the dependency-cache provenance recorded in
 the benchmark, not a fresh whole-repository build. Native readbacks and the 31
 extracted public environment checks passed as well.
+
+The follow-up tactic optimization keeps looked-up container declarations and
+prepared contexts in local definitions. Ordinary binder steps reuse the prepared
+context tail; nested openings prepare their changed context again. The transparent
+`native_shared_context` identity marks these local definitions for the tactic.
+Every premise is still proved, and the equality transports are unchanged.
+Sharing declarations alone was insufficient on the large Case certificate;
+retaining prepared context tails avoids repeatedly expanding and recompacting them.
+The source-matching follow-up rebuild took 354.984 seconds for Case: another
+1.63× speedup, or 5.79× against the original. All seven positivity modules passed;
+the five companion modules improved another 1.31–1.67× and the aggregate improved
+from 35.374 to 33.096 seconds. The benchmark retains both stages and their
+per-proof build/check timings. The final assumption audit still reports only the
+existing primitive string/int/float types. These are targeted builds using the
+same dependency cache described above.
 
 The read-only [`native_proof_shape.ml`](../../tools/benchmarks/native_proof_shape.ml)
 diagnostic reproduces the sharing counts on Rocq 9.4+alpha.
