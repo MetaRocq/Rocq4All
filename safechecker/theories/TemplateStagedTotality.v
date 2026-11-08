@@ -374,6 +374,15 @@ Proof.
    Γ X A sX sA hX hA r).
 Qed.
 
+Theorem staged_cumul_total {Γ X A sX sA}
+ (hX : typing Σ Γ X (tSort sX)) (hA : typing Σ Γ A (tSort sA)) :
+ exists r, TemplateConversionCumul.template_backend_cumul declarations universes
+   (trans_local Γ) (trans X) (trans A) ↦ Some r.
+Proof.
+ exact (template_backend_cumul_total wfΣ hInj hHeads hNorm hComparison environment head_rule
+   Γ X A sX sA hX hA).
+Qed.
+
 Theorem staged_cumul_sound {Γ B A sB sA plan}
  (hB : typing Σ Γ B (tSort sB)) (hA : typing Σ Γ A (tSort sA))
  (run : TemplateConversionCumul.template_backend_cumul declarations universes

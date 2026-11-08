@@ -55,6 +55,10 @@ Class direct_conversion_contract {cf : checker_flags} {gc : GuardChecker} {pc : 
     typing Σ Γ X (tSort sX) -> typing Σ Γ A (tSort sA) -> PCUICArityRaise.Raise Σ Γ X A ->
     exists plan, @template_backend_cumul declarations (template_universes Σ) backend
       (trans_local Γ) (trans X) (trans A) ↦ Some (Some plan);
+  direct_model_cumul_total : forall Γ X A sX sA,
+    typing Σ Γ X (tSort sX) -> typing Σ Γ A (tSort sA) ->
+    exists r, @template_backend_cumul declarations (template_universes Σ) backend
+      (trans_local Γ) (trans X) (trans A) ↦ Some r;
   direct_model_cumul_sound : forall Γ B A sB sA plan,
     typing Σ Γ B (tSort sB) -> typing Σ Γ A (tSort sA) ->
     @template_backend_cumul declarations (template_universes Σ) backend
@@ -114,6 +118,8 @@ Proof.
     exact (infer_template_conversion_split_types wfΣ hInj hHeads hNorm hComparison translated hX hY).
   - intros Γ X A sX sA hX hA r.
     exact (template_split_cumul_complete wfΣ hInj hHeads hNorm hComparison translated hX hA r).
+  - intros Γ X A sX sA hX hA.
+    exact (template_split_cumul_total wfΣ hInj hHeads hNorm hComparison translated hX hA).
   - intros Γ B A sB sA plan hB hA run.
     exact (template_split_cumul_sound wfΣ hInj hHeads hNorm hComparison translated hB hA run).
 Qed.
@@ -140,6 +146,8 @@ Proof.
     exact (infer_template_conversion_staged_types wfΣ hInj hHeads hNorm hComparison ds translated hX hY).
   - intros Γ X A sX sA hX hA r.
     exact (staged_cumul_complete wfΣ hInj hHeads hNorm hComparison ds translated hX hA r).
+  - intros Γ X A sX sA hX hA.
+    exact (staged_cumul_total wfΣ hInj hHeads hNorm hComparison ds translated hX hA).
   - intros Γ B A sB sA plan hB hA run.
     exact (staged_cumul_sound wfΣ hInj hHeads hNorm hComparison ds translated hB hA run).
 Qed.
