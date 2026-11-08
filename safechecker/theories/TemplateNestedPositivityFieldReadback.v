@@ -79,6 +79,17 @@ Proof.
  rw (nested_declared_inductive_arity (wfΣ:=wfΣ) _ _ _ _ declared).
  rw Nat.add_comm. exact count.
 Qed.
+Lemma nested_surface_core_closed k t : closedn k t -> closedn k (source_surface_core t).
+Proof. induction t; cbn; auto. Qed.
+Lemma nested_surface_core_saturated signature t :
+ nested_head_saturated signature t -> nested_head_saturated signature (source_surface_core t).
+Proof. induction t; cbn; auto. Qed.
+Lemma nested_positive_argument_core kn md heads Γ t :
+ nested_positive_argument Σ kn md heads Γ (source_surface_core t) -> nested_positive_argument Σ kn md heads Γ t.
+Proof. induction t; cbn; auto. intro h. apply npa_up. auto. Qed.
+Lemma comparison_positive_argument_core kn md heads Γ t :
+ comparison_positive_argument (cumulSpec0 typing) Σ kn md heads Γ (source_surface_core t) -> comparison_positive_argument (cumulSpec0 typing) Σ kn md heads Γ t.
+Proof. induction t; cbn; auto. intro h. apply cpa_up. auto. Qed.
 End Source.
 
 Lemma nested_raw_inductive_absence kn raw ind u args :
