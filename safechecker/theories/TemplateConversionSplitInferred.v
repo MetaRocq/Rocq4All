@@ -664,6 +664,24 @@ Proof.
    (fun Γ t u A s left right sorted => isconv_template_split_total wfΣ hInj hHeads hNorm hComparison translated left right sorted)
    hX hY).
 Qed.
+
+Theorem template_split_cumul_complete {Γ X A sX sA}
+ (hX : typing Σ Γ X (tSort sX)) (hA : typing Σ Γ A (tSort sA)) (r : PCUICArityRaise.Raise Σ Γ X A) :
+ exists plan, TemplateConversionCumul.template_backend_cumul declarations universes
+   (trans_local Γ) (trans X) (trans A) ↦ Some (Some plan).
+Proof.
+ exact (template_backend_cumul_complete wfΣ hInj hHeads hNorm hComparison completed_view completed_head_rule
+   Γ X A sX sA hX hA r).
+Qed.
+
+Theorem template_split_cumul_sound {Γ B A sB sA plan}
+ (hB : typing Σ Γ B (tSort sB)) (hA : typing Σ Γ A (tSort sA))
+ (run : TemplateConversionCumul.template_backend_cumul declarations universes
+   (trans_local Γ) (trans B) (trans A) ↦ Some (Some plan)) :
+ TemplateConversionCumulSound.cumul_sound (Σ := Σ) Γ B A plan.
+Proof.
+ exact (template_backend_cumul_sound wfΣ hInj hHeads hNorm hComparison completed_view completed_head_rule hB hA run).
+Qed.
 End Completed.
 End TemplateConversionTwoContextsInferredTotal.
 
