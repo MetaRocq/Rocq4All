@@ -470,9 +470,7 @@ Qed.
 
 Lemma mvp_src_oki_sound ud u : mvp_src_oki md ud u -> consistent_instance_ext Σs ud u.
 Proof.
-  rewrite /mvp_src_oki. intros ho. destruct (orb_prop _ _ ho) as [h|h]; [exact (mvp_mono_inst_sound Σs ud u h)|].
-  destruct (andb_prop _ _ h) as [e1 e2].
-  apply eqb_eq in e1, e2. subst. exact (abstract_instance_consistent Σ mvp_wf_ext_wk).
+  rewrite /mvp_src_oki. exact (mvp_mono_inst_sound Σs ud u).
 Qed.
 
 (** *** The fields of an original constructor *)
