@@ -2252,40 +2252,23 @@ to be revisited.
   is not inspected).
 - Guard: see above. No recursion through containers, so nothing to decide
   unless the guard changes.
-- **M6 route (raised 2026-11-08, needs a decision).** The plan realizes a
-  nested block *through its compiled target* (M3 transport + M5 chaining).
-  A shorter route looks available: `ModelGlobal.ind_of` already sends every
-  block with `block_noocc = false` to the impredicative least fixed point
-  `ModelRecursive.block_lfp` of `blockΨ`. That definition is generic: it
-  does not care whether the block is plain or nested. Only the proofs are
-  plain-specific:
-  `blockΨ_mono`/`pos_arg_mono` go through `mpos_arg`, which has no
-  constructor for `tInd C u args` with `C ≠ kn`, and `block_ok_of` goes
-  through `postel`/`plain_tel`. The direct route would:
-  (1) add `mpos_nested` (a container occurrence whose arguments are direct
-  occurrences or block-free) and prove `pos_arg_mono` for it under a
-  semantic premise "`g0.(g_ind) C u v` is monotone (pointwise `⊂`) in the
-  argument positions the block occupies";
-  (2) prove that premise for every container accepted by the uniform
-  criterion, by induction on the environment. A variant container is a
-  comprehension over `ind_sem`. A recursive container is `block_lfp` again,
-  and is monotone in a parameter in which its own constructor fields are
-  strictly positive (`lfp_least` at the larger parameter). Positivity of
-  the container fields in that parameter is what the child expansion of
-  `cpa_nested` certifies. R3 makes that child syntactic (stuttering
-  reductions only);
-  (3) generalise `block_ok_of` to `nested_supported` blocks. `rm_recarg`
-  only looks at heads `tInd kn`, so it is unchanged. `rm_rec` only needs
-  the IH at direct arguments: the nested positions follow from
-  monotonicity of the container (`container(lfp ∧ P) ⊂ container(lfp)`).
-  `rm_small` follows from the source `on_constructor` sorts plus container
-  smallness.
-  If (1)-(3) hold, M7 is discharged without the compiled target: the M3
-  field transport, the NestedGenericCompilation link, general `pars_fit`
-  and the M5 `list (C A)` chaining would no longer be on the consistency
-  path. They would remain only as the "compilation is faithful" result.
-  The target route stays open, but each of its remaining items is a large
-  development.
+- **M6 direct route: closed (2026-11-08).** The idea was to keep
+  `ind_of`'s generic `block_lfp` for nested blocks and only add a nested
+  case to `mpos_arg`/`pos_arg_mono`, under monotonicity of the container's
+  interpretation in its parameter. That monotonicity is false for the
+  current global interpretation:
+  `ModelNestedUniverseGuardTests.actual_box_not_covariant_on_bounded_candidates`
+  and `actual_nested_block_not_monotone`/`actual_nested_lfp_loses_inhabited_node`
+  (GuardBox/GuardTree: under EM, `block_lfp` loses `node (wrap leaf)`).
+  GuardTree is inside the restricted fragment, R2 and R3 included
+  (`guard_tree_nested_supported`, `guard_tree_rigid` in the same file, both
+  by `reflexivity`). The cause is the parameter-size guard of the
+  container's semantics (`pars_fit`: `A ∈ 𝕍 n`, while the large candidate
+  fibre is `𝕍 n ∉ 𝕍 n`), not syntax. So no decidable syntactic
+  restriction excludes it. Repairing the direct route would mean changing
+  the global semantics (candidates with small fibres, whose least fixed
+  point is not small impredicatively), so the plan stays with route (b):
+  realization through the compiled plain target (M3 transport, M5 chaining).
 
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
