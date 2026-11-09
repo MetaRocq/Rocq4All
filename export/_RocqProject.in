@@ -36,6 +36,8 @@ theories/LeanMutualNamespace.v
 theories/LeanMutualResolve.v
 theories/LeanMutualOrigins.v
 theories/LeanMutualStateGrowth.v
+theories/LeanMutualImportRequests.v
+theories/LeanMutualImportRequestsTests.v
 theories/LeanMutualBack.v
 theories/LeanMutualTranslateRunTests.v
 theories/LeanMutualOriginsTests.v

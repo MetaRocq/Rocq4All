@@ -333,6 +333,19 @@ temporary signatures or cached flags. Duplicate emitted keys are incompatible
 with final acceptance, and a retained completed record's raw payload cannot be
 replaced by a second emitted record of the same key.
 
+`LeanMutualImportRequests.v` proves request coverage for actual import graphs
+and completed executions: every original declaration and every exported recursor
+receives a successful mask-zero `ensure` call. Each witness retains the actual
+call graph and exact declaration-suffix growth from its returned state to the
+final state. `run_mutual_import_source_requests` obtains these witnesses directly
+from accepted public executions, with no caller-supplied visitation certificate.
+The proof includes state-threaded recursor traversal and later-call frames.
+Coverage alone is not completion: a synthetic cached-state control records a
+successful request while its emitted list remains empty. This is not a reachable
+initial-import counterexample. The remaining reachability invariant must prove
+that cached flags originated from completed, source-related construction before
+using these witnesses to derive reference availability.
+
 The remaining import-wide obligations concern availability/classification of
 all source references, temporary/busy-state headers, declaration-body and
 parameter-certificate contents, and complete source-file equality. No importer
