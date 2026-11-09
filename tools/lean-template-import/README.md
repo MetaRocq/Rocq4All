@@ -348,6 +348,18 @@ new keys and distinguish a bare cached flag from completed emission. Arbitrary
 reachable cached returns still need the induction connecting earlier producer
 calls to their retained records; that invariant is not assumed solved here.
 
+`LeanNestedRecursorCompletion.v` extends the producer proof to ordinary
+single-family recursors and ordered nested-container recursor groups. It
+extracts the actual pushed records and their own universe arities from the
+signature and emission guards, including the plain-constraint adjustment.
+`mutual_fresh_recursor_completion` and its execution corollary cover every
+fresh recursor dispatch branch. The public
+`mutual_fresh_recursor_accepted_reference` preserves that source arity in a
+later accepted output, using the exact emitted history; no group-selection,
+output-record or header certificate is supplied by the caller. These results
+still require a fresh call (both done and busy are false). They do not derive
+validity of arbitrary reachable cached returns or finish source-file equality.
+
 `LeanMutualImportRequests.v` proves request coverage for actual import graphs
 and completed executions: every original declaration and every exported recursor
 receives a successful mask-zero `ensure` call. Each witness retains the actual

@@ -10,7 +10,8 @@ From MetaRocq.Common Require Import BasicAst Kernames Universes EnvironmentTypin
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import LeanAst LeanQuotient LeanTranslate LeanTranslateRun LeanBack LeanBackInj
  LeanMutualTranslate LeanMutualBack LeanMutualStateGrowth LeanMutualMetadata LeanMutualRecursorMetadata
- LeanMutualRecursorFrame LeanMutualTranslateRun LeanMutualReadbackTerm LeanMutualResolve LeanMutualRecursorCompletion.
+ LeanMutualRecursorFrame LeanMutualTranslateRun LeanMutualReadbackTerm LeanMutualResolve
+ LeanMutualRecursorCompletion LeanNestedRecursorCompletion LeanMutualRecursorEnsure.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment
  TemplateKernelView TemplateNestedKernel TemplateMutualMetadata TemplateDirectEnvCheck TemplateEnvUniverses.
 Import ListNotations.
@@ -336,5 +337,33 @@ Proof.
  destruct (mutual_fresh_requested_completed_graph _ _ _ _ _ _ _ _ _ _ _
    source resolution symbol grouped headed fresh idle bounded ensured)
   as [done [[key decl] [present metadata]]].
+ eapply mutual_completed_recursor_reference; eassumption.
+Qed.
+
+(** Ordinary, ordered-nested and native mutual fresh recursor calls. *)
+Theorem mutual_fresh_recursor_accepted_reference {tgc : TemplateGuardChecker}
+ sprop raw checked f resolved groups before after final name mask first r :
+ mutual_source_names_unique f = true ->
+ mutual_resolve_lines rs_init [] (lf_lines f) = IOk (resolved,groups) ->
+ symbol_of (symbol_table (List.rev (rs_decls resolved))) name = IOk (SymR first r) ->
+ KernameSet.mem (kn name mask) (st_done before) = false ->
+ KernameSet.mem (kn name mask) (st_busy before) = false ->
+ N.shiftr mask (N.of_nat (List.length (xrec_univs r))) = 0%N ->
+ graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+  (CEnsure before name mask) (IOk after) ->
+ mutual_growth_from after (st_globals final) (st_decls final) ->
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ univ_arity (benv_of checked) false (kn_rec (xrec_name r) mask) mask =
+ Some (List.length (xrec_univs r)).
+Proof.
+ intros source resolution symbol fresh idle bounded ensured growth declarations accepted.
+ assert (completed : KernameSet.mem (kn name mask) (st_done after) = true /\
+   exists record, In record (st_decls after) /\ mutual_recursor_record_metadata mask r record).
+ { eapply (mutual_graph_owp _ (CEnsure before name mask) _ _ ensured
+    (okQ (fun after => KernameSet.mem (kn name mask) (st_done after) = true /\
+     exists record, In record (st_decls after) /\ mutual_recursor_record_metadata mask r record))).
+   eapply mutual_fresh_recursor_completion; eassumption. }
+ destruct completed as [done [[key decl] [present metadata]]].
  eapply mutual_completed_recursor_reference; eassumption.
 Qed.
