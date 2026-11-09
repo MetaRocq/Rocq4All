@@ -4967,10 +4967,10 @@ graph-based `check_leqb_sort nb_sort bc.ind_sort@[ui]` (complete, needs the
 universe graph of the environment), stays a recorded possible widening; not
 implemented.
 
-RESUME HERE (G6b NOT finished: (a)+(b) done, (c) done EXCEPT the two gaps
-G-A/G-B below, (d) τ core + generic copy/source readings done, 2026-11-09
-fourth session; HEAD = "handoff: G6b fourth session"). Base
-origin/fully-annotated-syntax unchanged. Rebuild with
+RESUME HERE (G6b NOT finished: (a)+(b)+(c) done (gaps G-A/G-B below closed), (d) τ core + generic copy/source readings done, 2026-11-09
+fourth session; last commit "setmodel G6b: capture checks accept
+ctxbox/node"). Base origin/fully-annotated-syntax unchanged (0 behind, fetched
+in the fourth session). Rebuild with
 `scratchpad/fastchain.sh` (subset chain; extra roots replace the defaults:
 list `theories/NestedEnvConsistency.vo theories/ModelNestedEnvTests.vo
 theories/NestedMvpCompileTests.vo theories/ModelNestedTau.vo
@@ -4995,34 +4995,37 @@ New in the fourth session (`ModelNestedTauCopy.v`, registered after
   Is)` (the τ version of `ind_sem_at`, i.e. `ni_ind`).
   Both are generic: nothing connects them to `mvp_compile` yet.
 
-TWO GAPS FOUND in layers (b)/(c) (probe `ctxbox`/`node`, 2026-11-09: keys =
-1, captures = 1, `mvp_fields_okb = true`, `mvp_copy_capb = false`; conjuncts
-of `mvp_container_capb`: all true except `mvp_beta_key_okb`;
-`mvp_copies_recb = false`, `mvp_caps_closedb = mvp_caps_okb = true`). So
-`mvp_copy_capb` is currently FALSE on every capturing block and the layer
-(c) theorems on `mvp_copy_capb` are vacuous for captures until both are
-fixed (both fixes only widen `mvp_copy_capb`; `mvp_copy_okb` and the gate
-are untouched, so no verdict moves):
-- G-A `mvp_copies_recb` = `forallb (nested_mvp_orig_bodyb ..) mvp_copies`,
-  and `nested_mvp_orig_bodyb` (NestedSupportedTarget.v:57) demands `is_nil
-  view.(nbv_captures)`, false for every copy with captures. Needed: a
-  capture-tolerant body check for the copies inside `mvp_copy_capb`
-  (assumption fields, `rec_args_ok`, informative sort, without the `is_nil`
-  conjunct), and the users of `nested_mvp_itargetb` /
-  `mvp_compile_itargetb` (NestedMvpTarget.v:2542, NestedMvpBodyCheck.v,
-  `nested_mvp_*_spec` in NestedSupportedTarget.v:126-186, which extract
-  `nbv_captures = []`) re-proved without it for capturing copies.
-- G-B `mvp_beta_fieldb m k q dc` checks `mvp_beta_okb (mvp_wf 0) (fun _ _ =>
-  false) [] X`: the redex argument must be Π-bound inside the field. In the
-  test target the field `P n` at key `(fun k => Tree, n)` specialises to
-  `(fun k => Tree) (tRel (q + j))` with the argument a CAPTURE field, so the
-  check fails. Needed: seed `doms` with the (closed, v1) capture types at
-  the capture positions `q .. q+m-1` and a non-`aok` dummy (`tRel 0`) at the
-  `q` earlier container fields; semantically `interp_mvp_beta`'s domain
-  hypothesis holds there by `capfit` (the capture values lie in the capture
-  types). With `caps = []` this is the old check, and `pbox` stays rejected
-  (its redex argument is an earlier CONTAINER field, not a capture: do not
-  seed those positions). `mvp_beta_redb (m + q)` (typing) is unaffected.
+TWO GAPS in layers (b)/(c), FOUND AND CLOSED in the fourth session (probe
+`ctxbox`/`node`: before, `mvp_copy_capb = false` on every capturing block,
+so the layer (c) theorems were vacuous for captures; now `mvp_copy_capb =
+true`, all eight conjuncts of `mvp_container_capb` true, `mvp_copy_okb =
+false` since the gate is closed). Both changes only widen `mvp_copy_capb`
+and `nested_mvp_itargetb`; `mvp_copy_okb`, `nested_mvp_targetb` and the gate
+are untouched, every verdict test still compiles unchanged.
+- G-A (closed) `nested_mvp_orig_bodyb` (NestedSupportedTarget.v) no longer
+  demands `is_nil view.(nbv_captures)`: nothing downstream used it
+  (`nested_mvp_ibody_weak` / `nested_mvp_body_weak` now state `True` in that
+  slot, every user discarded it). The capture fields of a copy are ordinary
+  leading fields of its compiled constructors, checked by `is_assumption` /
+  `rec_args_ok` like the others. `nested_mvp_bodyb` (the non-indexed
+  `nested_mvp_targetb`) keeps its `is_nil` conjuncts. No verdict moves:
+  `mvp_copy_okb` forces capture-free keys (`mvp_copy_okb_key_caps_nil`).
+- G-B (closed) `mvp_beta_fieldb m cd k q dc`, `mvp_beta_fieldsb m cd`,
+  `mvp_beta_key_okb m cd` take the capture types `cd` (innermost first,
+  `mvp_cap_doms caps := rev (map nb_type caps)`) and check `mvp_beta_okb
+  (mvp_wf 0) (fun _ _ => false) (mvp_beta_doms cd q) X` with `mvp_beta_doms
+  cd q := match cd with [] => [] | _ => repeat (tRel 0) q ++ cd end`: the
+  argument of a β-redex may be a capture variable whose (closed) capture
+  type is the lambda domain. The `q` earlier container fields get the dummy
+  `tRel 0` (never `mvp_wf 0`), so `pbox` (redex argument bound by an earlier
+  CONTAINER field) stays refused. At `cd = []` the check is definitionally
+  the old one (capture-free callers pass `0 []`). Semantically
+  `GR.interp_mvp_beta`'s domain hypothesis holds at the capture positions by
+  `capfit`. `mvp_beta_redb (m + q)` (typing) is unaffected.
+- Regression tests in `ModelNestedEnvTests.v`: `ctxbox_container_env_ok`,
+  `ctxtree_key_caps` (one key, one capture), `ctxtree_copy_capb` (= true),
+  `ctxtree_copy_rejected` and `ctxtree_rejected` (= false; these two must
+  flip when the gate opens).
 
 Design fixed for the rest of (d) (not yet implemented; notes also in
 `scratchpad/g6d/PLAN2.txt`):
@@ -5093,9 +5096,7 @@ gate carries no unproved-complete check; fall back to (ii) only on the
 user's decision.
 
 Next, in order:
-1. Close G-A and G-B (NestedSupportedTarget / NestedMvpTarget /
-   NestedMvpCtorTyping / NestedMvpBodyCheck); re-run the `ctxbox`/`node`
-   probe until `mvp_copy_capb = true`.
+1. (done) G-A and G-B closed, `mvp_copy_capb = true` on `ctxbox`/`node`.
 2. `tau_block_okb`, the τ-image genv, the copy certificate and its soundness
    (`tblocks_corr`), the original side (`sctors_corr`).
 3. `ModelNestedTauNewInd.v` (two modes by `mvp_has_capturesb`).

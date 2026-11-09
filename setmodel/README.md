@@ -280,12 +280,11 @@ family at the key-argument values, from a field-wise correspondence
 `tblocks_corr`) and `tau_source_realization` (the image of a compiled original
 is `ind_sem` of the source body in the source interpretation, from
 `sctors_corr`). They are not yet connected to the compiler nor to the
-environment model. Known gaps before the gate can open (handoff, RESUME HERE):
-`mvp_copy_capb` is still false on every capturing block (`mvp_copies_recb`
-demands capture-free copies, and the β-field check refuses a redex argument
-that is a capture, as in `ctxbox (P : nat -> Type) (n : nat) := mk : P n ->
-ctxbox P n`), so the layer (c) statements are vacuous for captures until both
-checks are widened.
+environment model. The capture-aware checks accept the test target `ctxbox (P : nat -> Type) (n :
+nat) := mk : P n -> ctxbox P n` with `node (n : nat) (h : ctxbox (fun k =>
+Tree) n)` (`mvp_copy_capb`, tests `ctxtree_*` in `ModelNestedEnvTests.v`): the
+compiled copies may carry captures in the indexed target check, and the
+argument of a β-redex may be a capture variable. The gate still refuses it.
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model

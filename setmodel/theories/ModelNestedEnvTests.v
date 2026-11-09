@@ -217,6 +217,30 @@ Definition pairtree_view :=
           (ncv_result []))] |}.
 Definition pairtree_block := nested_declaration_block nm_source Monomorphic_ctx [] [pairtree_view] [].
 
+(** G6b: a key argument that is an earlier field ([n] is captured).
+    [ctxbox (P : nat -> Type0) (n : nat) := mk : P n -> ctxbox P n] and
+    [node (n : nat) (h : ctxbox (fun k => Tree) n)]. *)
+Definition ctxbox_name : kername := (MPfile [], "ctxbox").
+Definition ctxbox_n := {| nb_name := nm_name; nb_sort := Sort.type0; nb_type := nmc_nat |}.
+Definition ctxbox_view :=
+ {| nbv_name := "ctxbox"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("mk", ncv_argument nm_name Sort.type0 Sort.type0
+        (nfv_constant (tApp nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) (tRel 1) (tRel 0)))
+        (ncv_result [tRel 2; tRel 1]))] |}.
+Definition ctxbox_block := nested_declaration_block ctxbox_name Monomorphic_ctx [pbox_param; ctxbox_n] [ctxbox_view] [].
+Definition ctxbox_env := (ctxbox_name, InductiveDecl ctxbox_block) :: nmc_mix_env.
+Definition ctxtree_view :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("leaf", ncv_result []);
+      ("node", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant nmc_nat)
+       (ncv_argument nm_name Sort.type0 Sort.type0
+        (nfv_constant (tInd (mkInd ctxbox_name 0) []
+          [tLambda nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) nrs_tree; tRel 0]))
+        (ncv_result [])))] |}.
+Definition ctxtree_block := nested_declaration_block nm_source Monomorphic_ctx [] [ctxtree_view] [].
+
 Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import E := ModelNestedEnv.ModelNestedEnv Z C.
 
@@ -393,5 +417,18 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Example pair_nested_ok : mvp_nested_okb pair_env nm_source pairtree_block = true.
   Proof. vm_compute. reflexivity. Qed.
   Example pair_tree_env_ok : mvp_env_okb ((nm_source, InductiveDecl pairtree_block) :: pair_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G6b, gate still closed: the capture-aware checks of layers (b)/(c)
+      accept the block (one key, one capture), the gate does not yet. *)
+  Example ctxbox_container_env_ok : mvp_env_okb ctxbox_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example ctxtree_key_caps : map (fun k => #|mvp_key_caps ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) ctxtree_block k|)
+    (mvp_keys ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) ctxtree_block) = [1].
+  Proof. vm_compute. reflexivity. Qed.
+  Example ctxtree_copy_capb : mvp_copy_capb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) ctxtree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example ctxtree_copy_rejected : mvp_copy_okb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) ctxtree_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example ctxtree_rejected : mvp_nested_okb ctxbox_env nm_source ctxtree_block = false.
   Proof. vm_compute. reflexivity. Qed.
 End ModelNestedEnvTests.
