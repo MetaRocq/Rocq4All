@@ -323,6 +323,7 @@ theories/ModelRealizedEnvironment.v
 theories/ModelNestedPolynomialSets.v
 theories/ModelNestedPolynomialSetsTests.v
 theories/SupportedNestedSpec.v
+theories/NestedMvpIContainer.v
 theories/SupportedNestedDec.v
 theories/ModelNestedGenv.v
 theories/ModelGenericBlocks.v
