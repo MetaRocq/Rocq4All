@@ -162,15 +162,32 @@ Lemma nested_mvp_body_check_of {cf : checker_flags} {gc : GuardChecker} (Σ : gl
     (map (nested_declaration_constructor target u #|originals| params r view.(nbv_sort)) view.(nbv_constructors))
     (map (fun ctor => nested_constructor_universes ctor.2) view.(nbv_constructors)) Finite view.(nbv_sort) ->
   isSortRel view.(nbv_sort) view.(nbv_relevance) ->
+  All (fun c => ctx_inst (fun Γ t T => lift_typing typing (arities_env Σ target md) Γ (TermTyp t T))
+     (nested_binders_context params ,,, List.rev (nested_constructor_fields target u #|originals| c.2))
+     (skipn #|params| (nested_constructor_result c.2))
+     (List.rev (lift_context #|nested_constructor_fields target u #|originals| c.2| 0 (nested_body_indices view))))
+    view.(nbv_constructors) ->
   nested_body_check Σ source target md #|originals| params r view.
 Proof.
-  intros md u hmvp hr har hv hp ht hs hrel.
-  destruct (nested_mvp_body_weak _ _ _ _ _ _ _ hmvp hr) as (hcap & hidx & _ & hc).
+  intros md u hmvp hr har hv hp ht hs hrel hi.
   split; [exact har| |exact hs|exact hrel].
-  have hall : All (fun c => In c view.(nbv_constructors)) view.(nbv_constructors) by (apply In_All; auto).
-  eapply All_impl; [exact (All_mix hall (All_mix hv (All_mix hp ht)))|].
-  intros c [hin [hvc [hpc htc]]]. split; [exact hvc|exact hpc|exact htc|].
-  rewrite (proj2 (proj2 (hc c hin))) /nested_body_indices hcap hidx /=. constructor.
+  eapply All_impl; [exact (All_mix hi (All_mix hv (All_mix hp ht)))|].
+  intros c [hic [hvc [hpc htc]]]. split; [exact hvc|exact hpc|exact htc|exact hic].
+Qed.
+
+(** The [ncc_indices] premise of an index-free body (every copy, G4). *)
+Lemma nested_mvp_empty_indices {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) target md
+  (params : list nested_binder) u originals (view : nested_body_view) :
+  view.(nbv_captures) = [] -> view.(nbv_indices) = [] ->
+  (forall c, In c view.(nbv_constructors) -> skipn #|params| (nested_constructor_result c.2) = []) ->
+  All (fun c => ctx_inst (fun Γ t T => lift_typing typing (arities_env Σ target md) Γ (TermTyp t T))
+     (nested_binders_context params ,,, List.rev (nested_constructor_fields target u originals c.2))
+     (skipn #|params| (nested_constructor_result c.2))
+     (List.rev (lift_context #|nested_constructor_fields target u originals c.2| 0 (nested_body_indices view))))
+    view.(nbv_constructors).
+Proof.
+  intros hcap hidx hres. apply All_of_In. intros c hc.
+  rewrite (hres c hc) /nested_body_indices hcap hidx /=. constructor.
 Qed.
 
 Lemma All2_map_eq {A B} (R : A -> B -> Type) (f : A -> B) l l' :
@@ -249,6 +266,13 @@ Lemma mvp_compile_targetb_true : nested_mvp_targetb target md.(ind_universes) (m
   (mvp_originals D kn target md) (mvp_copies D kn target md) = true.
 Proof. exact (mvp_compile_targetb D kn target md hsrc hdeps hfo). Qed.
 
+(** Under the pre-G4 block restriction the compiled originals carry no index. *)
+Lemma mvp_original_indices_nil i b : nth_error md.(ind_bodies) i = Some b -> mvp_original_indices kn target b = [].
+Proof.
+  intros hb. rewrite /mvp_original_indices (proj2 (proj2 (proj2 (proj1 (mvp_block_okb_spec md) hblk))) b (nth_error_In _ _ hb)).
+  reflexivity.
+Qed.
+
 Lemma mvp_params_wf_ext : wf_local Σ (nested_binders_context (mvp_params md)).
 Proof. rewrite mvp_params_context //. exact (onParams onI). Qed.
 
@@ -260,7 +284,7 @@ Lemma mvp_original_arity_check i b : nth_error md.(ind_bodies) i = Some b ->
 Proof.
   intros hb. have ob := mvp_source_body Σ0 kn md onI i b hb. split.
   - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (mvp_body_sort_wf Σ0 kn md wfΣ0 onI hblk i b hb)].
-    cbn. rewrite !app_nil_r. exact mvp_params_wf_ext.
+    cbn. rewrite (mvp_original_indices_nil i b hb) !app_nil_r. exact mvp_params_wf_ext.
   - exact (ind_relevance_compat ob).
 Qed.
 
@@ -323,7 +347,7 @@ Proof.
   have ob := mvp_source_body Σ0 kn md onI i b hb.
   apply (nested_mvp_body_check_of Σ kn target md.(ind_universes) (mvp_params md) _ _ i _ mvp_compile_targetb_true hr).
   - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (mvp_body_sort_wf Σ0 kn md wfΣ0 onI hblk i b hb)].
-    cbn. rewrite !app_nil_r. exact mvp_params_wf_ext.
+    cbn. rewrite (mvp_original_indices_nil i b hb) !app_nil_r. exact mvp_params_wf_ext.
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_valid D kn target md ne hsrc hfo hcv) hr).
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_parameters D kn target md) hr).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.
@@ -335,6 +359,15 @@ Proof.
     cbn [mvp_original_body nbv_constructors nbv_sort nbv_elimination]. rewrite e.
     apply (mvp_check_ind_sorts Σ Σ _ _ _ _ _ _ _ hnp (fun _ h => h) (ind_sorts ob)).
   - exact (ind_relevance_compat ob).
+  - have hres : forall c, In c (mvp_original_body D kn target md b).(nbv_constructors) ->
+      skipn #|mvp_params md| (nested_constructor_result c.2) = [].
+    { intros c hc. cbn in hc. apply in_map_iff in hc as [c' [<- hc']].
+      move: (proj1 (forallb_forall _ _) hsrc b (nth_error_In _ _ hb)) => /andP [_ h].
+      move: (proj1 (forallb_forall _ _) h c' hc') => /andP [/andP [hi _] _].
+      have hpl : #|mvp_params md| = mvp_npars md by rewrite /mvp_params List.length_rev length_map.
+      rewrite /mvp_original_constructor /= mvp_fields_result hpl skipn_app mvp_params_at_length Nat.sub_diag skipn_all2;
+        [now rewrite mvp_params_at_length|]. cbn. destruct (cstr_indices c'); [reflexivity|discriminate]. }
+    exact (nested_mvp_empty_indices _ _ _ _ _ _ (mvp_original_body D kn target md b) eq_refl (mvp_original_indices_nil i b hb) hres).
 Qed.
 Lemma mvp_copy_body_check k cmd b0 bc : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
   nth_error cmd.(ind_bodies) b0 = Some bc ->
@@ -375,6 +408,9 @@ Proof.
     exact (mvp_check_ind_sorts_inst Σ0 _ _ k.1.2 _ _ _ _ _ _ _ wk hmono hnp (ind_sorts ob)).
   - have hr' := ind_relevance_compat ob. cbn [mvp_copy_body nbv_sort nbv_relevance].
     move: hr'. now destruct (ind_sort bc).
+  - have hge : o <= r by rewrite /r /o mvp_originals_length; lia.
+    destruct (nested_mvp_body_copy_indices _ _ _ _ _ _ _ mvp_compile_targetb_true hge hr) as [hidx hres].
+    exact (nested_mvp_empty_indices _ _ _ _ _ _ (mvp_copy_body D kn target md k.1.1 cmd k bc) eq_refl hidx hres).
 Qed.
 Lemma mvp_bodies_check : Alli (nested_body_check Σ kn target mt o (mvp_params md)) 0
   (mvp_originals D kn target md ++ mvp_copies D kn target md).

@@ -306,6 +306,14 @@ Lemma mvp_block : md.(ind_finite) = Finite /\ md.(ind_variance) = None /\
   md.(ind_npars_rec) = #|md.(ind_params)| /\ (forall b, In b md.(ind_bodies) -> b.(ind_indices) = []).
 Proof. exact (proj1 (mvp_block_okb_spec md) hblk). Qed.
 
+(** Pre-G4: the compiled originals of an index-free source carry no index. *)
+Lemma mvp_compiled_original_indices_nil u o' ps i b : In b md.(ind_bodies) ->
+  ind_indices (nested_declaration_body target u o' ps i (mvp_original_body Σ0.(declarations) kn target md b)) = [].
+Proof.
+  intros hb. cbn. rewrite /nested_body_indices /= /mvp_original_indices (proj2 (proj2 (proj2 mvp_block)) b hb).
+  reflexivity.
+Qed.
+
 Lemma mvp_npars_eq : md.(ind_npars) = #|md.(ind_params)|.
 Proof.
   pose proof (onNparsRec onI). pose proof (onNpars onI).
@@ -333,10 +341,12 @@ Proof.
     cbn [mvp_compile nested_declaration_block ind_bodies] in hc. rewrite hc. cbn [option_map].
     pose proof (mvp_source_body _ _ hb) as ob. have h0 := hi b0 (nth_error_In _ _ hb).
     rewrite /arities_body /rename_oib. f_equal. f_equal.
-    + cbn. now rewrite h0.
-    + rewrite nested_declaration_body_arity (ind_arity_eq ob) h0 rn_it_mkProd_or_LetIn mvp_params_context.
+    + cbn. rewrite /mvp_original_indices h0 /=. reflexivity.
+    + rewrite nested_declaration_body_arity (ind_arity_eq ob) /nested_body_indices /= /mvp_original_indices h0 /=.
+      rewrite rn_it_mkProd_or_LetIn mvp_params_context.
       cbn. f_equal. exact (eq_sym mvp_params_fixed).
-    + rewrite nested_declaration_body_sort (ind_type_sort_eq ob) h0 mvp_params_context. reflexivity.
+    + rewrite nested_declaration_body_sort (ind_type_sort_eq ob) /nested_body_indices /= /mvp_original_indices h0 /=.
+      rewrite mvp_params_context. reflexivity.
 Qed.
 Lemma mvp_swap_kn : sw kn = target.
 Proof. by rewrite /sw /mvp_swap eqb_refl. Qed.
@@ -619,7 +629,8 @@ Proof.
   - move: hsorts => /forallb_forall /(_ b hbI) /forallb_forall /(_ c hcI). exact.
   - intros Ξ hl hw. destruct (cstr_indices c); [|discriminate]. rewrite app_nil_r. constructor.
     have hc := mvp_compile_original_body D kn target md _ _ hb.
-    rewrite -hl. apply (mvp_type_ind Ξ i _ hc); [reflexivity| exact (mvp_body_sort_wf _ _ hb) |exact hw].
+    rewrite -hl. apply (mvp_type_ind Ξ i _ hc); [| exact (mvp_body_sort_wf _ _ hb) |exact hw].
+    exact (mvp_compiled_original_indices_nil _ _ _ _ _ hbI).
   - exact mvp_params_wf_target.
   - reflexivity.
 Qed.

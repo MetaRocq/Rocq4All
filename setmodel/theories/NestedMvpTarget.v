@@ -490,19 +490,24 @@ Qed.
 
 (** A direct recursive field: products with block-free domains ending in a
     body of the block at the block's own instance, fully applied to
-    block-free arguments (no indices in the MVP, so [np] arguments). *)
-Fixpoint mvp_rec_shapeb (kn : kername) (u : Instance.t) (np nb : nat) (t : term) : bool :=
+    block-free arguments.  [ars] lists the number of arguments of each body
+    (G4: [np] parameters followed by the indices of the body,
+    [mvp_arities]). *)
+Fixpoint mvp_rec_shapeb (kn : kername) (u : Instance.t) (ars : list nat) (t : term) : bool :=
   match t with
-  | tProd _ _ _ A B => no_ind_occ kn A && mvp_rec_shapeb kn u np nb B
-  | tInd ind ui args => (ind.(inductive_mind) == kn) && (ui == u) && (ind.(inductive_ind) <? nb) &&
-      (#|args| =? np) && forallb (no_ind_occ kn) args
+  | tProd _ _ _ A B => no_ind_occ kn A && mvp_rec_shapeb kn u ars B
+  | tInd ind ui args => (ind.(inductive_mind) == kn) && (ui == u) &&
+      (nth_error ars ind.(inductive_ind) == Some #|args|) && forallb (no_ind_occ kn) args
   | _ => false
   end.
+
+Definition mvp_arities (np : nat) (bodies : list one_inductive_body) : list nat :=
+  map (fun b => np + #|b.(ind_indices)|) bodies.
 
 (** Field shapes of an MVP source, and freshness of the target name. *)
 Definition mvp_field_okb Σ kn target md (t : term) : bool :=
   no_ind_occ target t &&
-  (nested_occ Σ kn t || no_ind_occ kn t || mvp_rec_shapeb kn (mvp_instance md) (mvp_npars md) #|md.(ind_bodies)| t).
+  (nested_occ Σ kn t || no_ind_occ kn t || mvp_rec_shapeb kn (mvp_instance md) (mvp_arities (mvp_npars md) md.(ind_bodies)) t).
 
 Definition mvp_fields_okb Σ kn target md : bool :=
   forallb (fun b => forallb (fun c => forallb (fun d => mvp_field_okb Σ kn target md d.(decl_type)) c.(cstr_args))
@@ -703,7 +708,7 @@ Proof.
   rewrite /nested_retained /no_block_occ /=. rewrite !andb_true_r. apply Nat.ltb_lt. lia.
 Qed.
 
-Lemma mvp_view_rec_valid t Γ : closedn #|Γ| t -> no_ind_occ target t -> mvp_rec_shapeb kn u np #|md.(ind_bodies)| t ->
+Lemma mvp_view_rec_valid t Γ : closedn #|Γ| t -> no_ind_occ target t -> mvp_rec_shapeb kn u (mvp_arities np md.(ind_bodies)) t ->
   nested_field_valid kn target mt o Γ (mvp_view_of_term target u (rn t)) *
   (forall t', mvp_view_of_term target u (rn t) <> nfv_constant t').
 Proof.
@@ -716,17 +721,20 @@ Proof.
     case: (mvp_view_of_term target u (rn t2)) => [t'|i args|ind v ps cs ix c|na' sA' sB' A' body] hv hnc.
     1: exfalso; exact (hnc t' eq_refl).
     all: split; [constructor; [exact hrA|exact hv]|discriminate].
-  - move=> hc ht /andP [/andP [/andP [/andP [hk hu] /Nat.ltb_lt hi] /Nat.eqb_eq hl] hargs].
-    apply eqb_eq in hk. apply eqb_eq in hu.
+  - move=> hc ht /andP [/andP [/andP [hk hu] hl] hargs].
+    apply eqb_eq in hk. apply eqb_eq in hu. apply eqb_eq in hl.
     cbn [rn nested_map_names mvp_view_of_term nested_map_inductive inductive_mind inductive_ind]. fold rn.
     rewrite /mvp_rename hk hu !eqb_refl /=.
-    destruct (nth_error md.(ind_bodies) (inductive_ind ind)) as [b|] eqn:hb.
-    2: { apply nth_error_None in hb. lia. }
+    rewrite /mvp_arities nth_error_map in hl.
+    destruct (nth_error md.(ind_bodies) (inductive_ind ind)) as [b|] eqn:hb; cbn in hl; [|discriminate].
+    have hi : inductive_ind ind < #|md.(ind_bodies)| by (apply nth_error_Some; rewrite hb; discriminate).
+    injection hl as hl.
     split; [|discriminate].
     econstructor.
     + rewrite mvp_originals_length. exact hi.
     + exact (mvp_compile_original_body _ _ hb).
-    + rewrite nested_declaration_body_realargs mvp_params_length /= length_map. lia.
+    + rewrite nested_declaration_body_realargs mvp_params_length /= /mvp_original_indices
+        List.length_rev !length_map. lia.
     + cbn in hc, ht. move/andP: ht => [_ ht]. apply All_map, All_of_In. intros a ha.
       apply mvp_retained.
       * now move/forallb_forall: hc => /(_ a ha).
@@ -1572,16 +1580,14 @@ Proof.
   unfold nested_mvp_targetb. apply/andP; split.
   - rewrite /mvp_originals forallb_map. apply forallb_forall. intros b hb.
     move: (hs) => /forallb_forall /(_ b hb) /andP [hsort hcs].
-    rewrite /nested_mvp_orig_bodyb /nested_mvp_body_withb /mvp_original_body /=. rewrite hsort /= forallb_map.
-    apply forallb_forall. intros c hc. move: hcs => /forallb_forall /(_ c hc) /andP [/andP [hi _] _].
+    rewrite /nested_mvp_orig_bodyb /mvp_original_body /=. rewrite hsort /= forallb_map.
+    apply forallb_forall. intros c hc.
     move: hdeps => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) hd.
-    rewrite /nested_mvp_orig_constructorb /mvp_original_constructor /=. apply/andP; split; [apply/andP; split|].
+    rewrite /nested_mvp_orig_constructorb /mvp_original_constructor /=. apply/andP; split.
     + exact (mvp_fields_assumption_ctx _ _ _ _ _ _ _).
     + apply (mvp_original_fields_rec_args _ _ _ _ _ _ _ _ [] [] hd); [|intros ? []|intros ? []].
       intros d hd'. apply In_rev in hd'.
       move: hfo => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd') /andP [h _]. exact h.
-    + rewrite mvp_fields_result hpl skipn_app mvp_params_at_length Nat.sub_diag skipn_all2;
-        [now rewrite mvp_params_at_length|]. cbn. destruct (cstr_indices c); [reflexivity|discriminate].
   - apply forallb_forall. intros bv hbv. rewrite /mvp_copies in hbv.
     apply in_concat in hbv as [l [hl hbv]]. apply in_map_iff in hl as [k [<- hk]].
     destruct (mvp_keys_ok Σ kn target md hs k hk) as [[cmd [hc hnc]] hcl].
