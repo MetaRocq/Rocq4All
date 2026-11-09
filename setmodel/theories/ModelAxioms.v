@@ -27,31 +27,30 @@ Set Default Goal Selector "!".
 
 (** The type [T] of an axiom with universe declaration [φ], read in the
     environment [Σr] before it, is a true proposition. *)
-Definition axiom_valid {cf : checker_flags} (Σr : global_env) (φ : universes_decl) (T : term) : SProp :=
+Definition axiom_valid {cf : checker_flags} (Σr : global_env) (φ : universes_decl) (T : term) : Prop :=
   forall v, satisfies v (global_ext_constraints (Σr, φ)) ->
     ∅ ∈ interp (genv_of Σr.(declarations)) v (fun _ => ∅) T.
 
 (** The element chosen in the type [T] of an axiom belongs to it. *)
-Definition axiom_ok {cf : checker_flags} (Σr : global_env) (φ : universes_decl) (T : term) : SProp :=
+Definition axiom_ok {cf : checker_flags} (Σr : global_env) (φ : universes_decl) (T : term) : Prop :=
   forall v, satisfies v (global_ext_constraints (Σr, φ)) ->
     ZFchoice (interp (genv_of Σr.(declarations)) v (fun _ => ∅) T) ∈
       interp (genv_of Σr.(declarations)) v (fun _ => ∅) T.
 
 (** The type [T] of an axiom has an element. *)
-Definition axiom_inhabited {cf : checker_flags} (Σr : global_env) (φ : universes_decl) (T : term) : SProp :=
+Definition axiom_inhabited {cf : checker_flags} (Σr : global_env) (φ : universes_decl) (T : term) : Prop :=
   forall v, satisfies v (global_ext_constraints (Σr, φ)) ->
     exS ZFSet (fun x => x ∈ interp (genv_of Σr.(declarations)) v (fun _ => ∅) T).
 
 (** Excluded middle on membership, the one classical principle the model
     uses, for excluded middle in the theory. *)
-Definition em_hyp : SProp := forall a A : ZFSet, a ∈ A ∨ ¬ (a ∈ A).
+Definition em_hyp : Prop := forall a A : ZFSet, a ∈ A ∨ ¬ (a ∈ A).
 
 (** Global choice, for the axiom of choice in the theory. *)
-Definition ac_hyp : SProp := forall X : ZFSet, exS ZFSet (fun y => y ∈ X) -> ZFchoice X ∈ X.
+Definition ac_hyp : Prop := forall X : ZFSet, exS ZFSet (fun y => y ∈ X) -> ZFchoice X ∈ X.
 
-(** Excluded middle on a strict proposition, from excluded middle on
-    membership. *)
-Lemma em_prop (hem : em_hyp) (Q : SProp) : Q ∨ ¬ Q.
+(** Excluded middle on a proposition, from excluded middle on membership. *)
+Lemma em_prop (hem : em_hyp) (Q : Prop) : Q ∨ ¬ Q.
 Proof.
   destruct (hem ∅ (ZFcomp oneS (fun _ => Q))) as [h|h].
   - left. apply ZFincomp in h. exact (sndS h).

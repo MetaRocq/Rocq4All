@@ -15,6 +15,12 @@ theories/SetTheory.v
 theories/ZFLibrary.v
 theories/ZFNat.v
 theories/ZFAcc.v
+theories/ZFTrees.v
+theories/ZFTreeOps.v
+theories/ZFTower.v
+theories/ZFTreeUniv.v
+theories/ZFTreeW.v
+theories/ZFTreeModel.v
 theories/ModelSets.v
 theories/ModelCountable.v
 theories/ModelNested.v
@@ -254,6 +260,7 @@ theories/Consistency.v
 theories/SupportedDec.v
 theories/CheckerConsistencySpec.v
 theories/CheckerConsistency.v
+theories/ClosedConsistency.v
 theories/Assumptions.v
 
 theories/NestedParameterViews.v

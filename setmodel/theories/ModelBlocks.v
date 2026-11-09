@@ -443,7 +443,7 @@ Proof. intros h. now inversion h. Qed.
     classes, and [Quot.ind] a proof. *)
 
 (** The abstractions over the first [n] products of [T] are in [T]. *)
-Fixpoint pi_ok g v (n : nat) (body : (nat -> ZFSet) -> ZFSet) (T : term) (γ : nat -> ZFSet) : SProp :=
+Fixpoint pi_ok g v (n : nat) (body : (nat -> ZFSet) -> ZFSet) (T : term) (γ : nat -> ZFSet) : Prop :=
   match n, T with
   | 0, _ => body γ ∈ interp g v γ T
   | S n, tProd _ _ s2 A B =>

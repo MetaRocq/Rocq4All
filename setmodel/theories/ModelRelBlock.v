@@ -366,7 +366,7 @@ Proof. destruct s; easy. Qed.
     instance [u0], its arguments have a property [Fit] its typing gives,
     also knowing the conclusion's type of the block and that the
     conclusion's type is within the universe [n]. *)
-Lemma canon_typed' kn nb n u0 (Fit : valuation -> nat -> list ZFSet -> SProp)
+Lemma canon_typed' kn nb n u0 (Fit : valuation -> nat -> list ZFSet -> Prop)
     (hbot : forall v γ ind u l, inductive_mind ind = kn -> inductive_ind ind < nb ->
        ∅ ∈ interp g v γ (tInd ind u l))
     (hfit : forall Γ ind l T v γ, inductive_mind ind = kn -> Σ ;;; Γ |- tInd ind u0 l : T ->
@@ -471,7 +471,7 @@ End Inv.
 Section TallD.
 Context (g : genv) (v : valuation).
 
-Fixpoint tallD (Q : term -> (nat -> ZFSet) -> SProp) (T : list context_decl) (γ : nat -> ZFSet) : SProp :=
+Fixpoint tallD (Q : term -> (nat -> ZFSet) -> Prop) (T : list context_decl) (γ : nat -> ZFSet) : Prop :=
   match T with
   | [] => TrueS
   | d :: T =>
@@ -500,7 +500,7 @@ Proof.
   intros [h1 h2]. split; [exact (hQ _ _ h1)|]. intros a ha. exact (IH _ (h2 a ha)).
 Qed.
 
-Lemma tallD_impl (Q Q' : term -> (nat -> ZFSet) -> SProp) T γ :
+Lemma tallD_impl (Q Q' : term -> (nat -> ZFSet) -> Prop) T γ :
   (forall t E, Q t E -> Q' t E) -> tallD Q T γ -> tallD Q' T γ.
 Proof.
   intros hQ. induction T as [|[na [b|] ty s] T IH] in γ |- *; cbn; [intros h; exact h|apply IH|].
@@ -513,7 +513,7 @@ Section SortsCtxD.
 Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
 Context (hsnd : forall Γ t T, Σ ;;; Γ |- t : T -> Pty Σ g Γ t T).
 
-Lemma sorts_ctx_tallD (Q : term -> (nat -> ZFSet) -> SProp) Γ Δ us :
+Lemma sorts_ctx_tallD (Q : term -> (nat -> ZFSet) -> Prop) Γ Δ us :
   sorts_local_ctx (lift_typing typing) Σ Γ Δ us ->
   forall v, satisfies v (global_ext_constraints Σ) ->
   (forall Γ' t s, Σ ;;; Γ' |- t : tSort s -> In s us ->
@@ -774,13 +774,13 @@ Qed.
 
 (** What the typing of a constructor's arguments says of their types, read
     in [gT]. *)
-Definition QT (n nb : nat) (t : term) (E : nat -> ZFSet) : SProp :=
+Definition QT (n nb : nat) (t : term) (E : nat -> ZFSet) : Prop :=
   interp gT w E t ∈ 𝕍 n ∧
   (rtype kn nb t -> cur gT w t E (fun _ => ∅) ∈ interp gT w E t ∧ dsmall gT w n t E).
 
 (** The same, with what the typing says of the arguments of a recursive
     argument's conclusion at the instance [u0]. *)
-Definition QTf (n nb : nat) (u0 : Instance.t) (Fit : nat -> list ZFSet -> SProp) (t : term) (E : nat -> ZFSet) : SProp :=
+Definition QTf (n nb : nat) (u0 : Instance.t) (Fit : nat -> list ZFSet -> Prop) (t : term) (E : nat -> ZFSet) : Prop :=
   QT n nb t E ∧
   (pos_shape kn nb u0 t -> ∀ e ∈ dset gT w t E, Fit (concl_ind t) (map (interp gT w (denv gT w t E e)) (dargs t))).
 
@@ -818,7 +818,7 @@ Proof.
   split; [exact h3|exact (dsmall_incl _ _ _ _ _ _ hn h4)].
 Qed.
 
-Lemma QTf_incl n n' nb u0 (Fit Fit' : nat -> list ZFSet -> SProp) t E :
+Lemma QTf_incl n n' nb u0 (Fit Fit' : nat -> list ZFSet -> Prop) t E :
   𝕍 n ⊂ 𝕍 n' -> (forall j al, Fit j al -> Fit' j al) -> QTf n nb u0 Fit t E -> QTf n' nb u0 Fit' t E.
 Proof.
   intros hn hF [h1 h2]. split; [exact (QT_incl _ _ _ _ _ hn h1)|]. intros hps e he. exact (hF _ _ (h2 hps e he)).
@@ -1125,7 +1125,7 @@ Definition ksort (mdecl : mutual_inductive_body) (j : nat) : sort :=
     parameters fit, and the universe of the conclusion's type is included in
     the one of [c]'s type. *)
 Definition kFit (gT : genv) (mdecl : mutual_inductive_body) (w : valuation) (nl : nat -> nat) (c : nat)
-    (j : nat) (al : list ZFSet) : SProp :=
+    (j : nat) (al : list ZFSet) : Prop :=
   pars_fit gT mdecl w al ∧ (𝕍 (nl j) ⊂ 𝕍 (nl (kbd mdecl c))).
 
 (** The values of the arguments of a node in [gT]. *)
@@ -1147,7 +1147,7 @@ Section KindFacts.
 Context (kn : kername) (mdecl : mutual_inductive_body) (gT : genv) (w : valuation) (pv : list ZFSet) (n : nat).
 Context (hTbot : forall v γ ind u l x, inductive_mind ind = kn -> x ∈ interp gT v γ (tInd ind u l) -> x ≡ ∅).
 Context (hrt : forall c cdecl, kctor mdecl c = Some cdecl -> rtypes kn #|mdecl.(ind_bodies)| (ctel cdecl)).
-Context (adm : nat -> SProp).
+Context (adm : nat -> Prop).
 Context (htall : forall c cdecl, adm c -> kctor mdecl c = Some cdecl ->
   tallD gT w (QT kn gT w n #|mdecl.(ind_bodies)|) (ctel cdecl) (kE0 mdecl gT w pv)).
 
@@ -1216,7 +1216,7 @@ End KindFacts.
 
 (** ** Finite and countable unions *)
 
-Lemma in_union_list_map {A : Set} (F : A -> ZFSet) l y (Q : SProp) :
+Lemma in_union_list_map {A : Type} (F : A -> ZFSet) l y (Q : Prop) :
   y ∈ union_list (map F l) -> (forall x, In x l -> y ∈ F x -> Q) -> Q.
 Proof.
   induction l as [|x l IH]; cbn; [intros h; destruct (ZFinempty _ h)|].
@@ -1225,14 +1225,14 @@ Proof.
   - exact (IH h (fun x' hx => hQ x' (or_intror hx))).
 Qed.
 
-Lemma union_list_map_in {A : Set} (F : A -> ZFSet) l x y :
+Lemma union_list_map_in {A : Type} (F : A -> ZFSet) l x y :
   In x l -> y ∈ F x -> y ∈ union_list (map F l).
 Proof.
   induction l as [|x' l IH]; cbn; [intros []|]. intros [<-|hx] hy; apply inSetUnion; [left; exact hy|right].
   exact (IH hx hy).
 Qed.
 
-Lemma union_list_map_in_univ {A : Set} n (F : A -> ZFSet) l :
+Lemma union_list_map_in_univ {A : Type} n (F : A -> ZFSet) l :
   (forall x, In x l -> F x ∈ 𝕍 n) -> union_list (map F l) ∈ 𝕍 n.
 Proof.
   induction l as [|x l IH]; cbn; intros h; [apply empty_in_univ|].
@@ -1245,7 +1245,7 @@ Proof.
   intros y hy. apply in_repl in hy. destruct hy as [a [ha e]]. exact (transpS (fun X => X ∈ 𝕍 n) (sym e) (hf a ha)).
 Qed.
 
-Lemma some_guard_In {A : Type} (G : A -> SProp) (F : A -> ZFSet) l x v :
+Lemma some_guard_In {A : Type} (G : A -> Prop) (F : A -> ZFSet) l x v :
   In x l -> G x -> F x ≡ v -> some_guard (map (fun y => (G y, F y)) l) v.
 Proof.
   induction l as [|y l IH]; cbn; [intros []|]. intros [<-|hx] hg hv; [left; split; [exact hg|exact hv]|right].
@@ -1264,12 +1264,12 @@ Proof. induction k in x |- *; cbn; [reflexivity|]. now rw IHk. Qed.
     position and the index at each step.  The parameters themselves need
     not be small, the paths are. *)
 
-Lemma comp_in_univ n A (φ : ZFSet -> SProp) : A ∈ 𝕍 n -> ZFcomp A φ ∈ 𝕍 n.
+Lemma comp_in_univ n A (φ : ZFSet -> Prop) : A ∈ 𝕍 n -> ZFcomp A φ ∈ 𝕍 n.
 Proof. intros hA. refine (sub_in_univ _ _ _ _ hA). intros x hx. apply ZFincomp in hx. exact (fstS hx). Qed.
 
 (** The kinds whose type's universe, given the levels [nl] of the block's
     types, is included in [𝕍 n]. *)
-Definition kadm (mdecl : mutual_inductive_body) (nl : nat -> nat) (n : nat) (c : nat) : SProp :=
+Definition kadm (mdecl : mutual_inductive_body) (nl : nat -> nat) (n : nat) (c : nat) : Prop :=
   𝕍 (nl (kbd mdecl c)) ⊂ 𝕍 n.
 
 Section KindsNU.
@@ -1489,7 +1489,7 @@ Abbreviation kPaths' := (kPaths kn mdecl gT w pv0 nl n).
     block, closed under the nodes: a node at the end of a path, whose
     children are in the family at the paths one step further, is in the
     family at its path, for the kinds whose type is in [𝕍 n]. *)
-Definition kclosed' (Sb : nat -> ZFSet -> nat -> ZFSet) : SProp :=
+Definition kclosed' (Sb : nat -> ZFSet -> nat -> ZFSet) : Prop :=
   forall k ρ c nr h, ρ ∈ kPaths' k -> c < knsh mdecl -> kadm mdecl nl n c -> nr ∈ kNR mdecl gT w (kpv' k ρ) c ->
     (forall p d, p < knpos mdecl c -> d ∈ kDom kn mdecl gT w (kpv' k ρ) c p nr ->
        h p d ∈ Sb (S k) (kstep ρ c nr p d) (kcb mdecl c p)) ->
@@ -1534,7 +1534,7 @@ Proof.
     exact (repl_in _ (fun ρ => ⟨ ρ ; tag c ⟩) ρ hρ').
 Qed.
 
-Lemma tsel_pair {A : Set} (F : A -> nat -> ZFSet) (G : ZFSet -> A) ρ c : c < knsh mdecl ->
+Lemma tsel_pair {A : Type} (F : A -> nat -> ZFSet) (G : ZFSet -> A) ρ c : c < knsh mdecl ->
   tsel (knsh mdecl) (psnd ⟨ ρ ; tag c ⟩) (F (G (pfst ⟨ ρ ; tag c ⟩))) ≡ F (G ρ) c.
 Proof.
   intros hc. refine (trans (fequal2 (fun a b => tsel (knsh mdecl) b (F (G a))) (pfst_pair _ _) (psnd_pair _ _)) _).
@@ -1846,7 +1846,7 @@ Qed.
 
 (** The assumptions' types and the [let]s' bodies of a telescope, the only
     terms of it the model reads, agree in two interpretations. *)
-Fixpoint tagreeA g1 v1 g2 v2 (T : list context_decl) : SProp :=
+Fixpoint tagreeA g1 v1 g2 v2 (T : list context_decl) : Prop :=
   match T with
   | [] => TrueS
   | d :: T =>
@@ -2199,7 +2199,7 @@ Proof. exact (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) Tfam Tfa
     arguments and its type of the block, within the universe [n]: the
     parameters fit, read at the block's own instance, and the type's
     universe is included in [𝕍 n]. *)
-Definition ro_Fit (n : nat) (v : valuation) (j : nat) (al : list ZFSet) : SProp :=
+Definition ro_Fit (n : nat) (v : valuation) (j : nat) (al : list ZFSet) : Prop :=
   pars_fit gT mdecl (wabs mdecl v) al ∧ (interp_sort (wabs mdecl v) (ksort mdecl j) ⊂ 𝕍 n).
 
 Lemma ro_hleaf n Γ ind l T v γ : inductive_mind ind = kn ->

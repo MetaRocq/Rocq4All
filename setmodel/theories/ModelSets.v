@@ -9,20 +9,19 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ZFLibrary.
     projections of pairs, encoded lists, and the selection of one of finitely
     many guarded values, which is how a match picks its branch. *)
 
-(** A proposition, packed in [Prop] so that it can be the motive of an
-    induction principle over [Type]. *)
-Inductive Box (P : SProp) : Prop := box : P -> Box P.
+(** A proposition, wrapped. *)
+Inductive Box (P : Prop) : Prop := box : P -> Box P.
 Arguments box {P}.
 
-(** Two propositions, packed the same way; destructing it with one name
+(** Two propositions, wrapped the same way; destructing it with one name
     gives the first. *)
-Inductive Box2 (P Q : SProp) : Prop := box2 : P -> Q -> Box2 P Q.
+Inductive Box2 (P Q : Prop) : Prop := box2 : P -> Q -> Box2 P Q.
 Arguments box2 {P Q}.
 
-Lemma bi_trans {A B C : SProp} : (A ↔ B) -> (B ↔ C) -> (A ↔ C).
+Lemma bi_trans {A B C : Prop} : (A ↔ B) -> (B ↔ C) -> (A ↔ C).
 Proof. intros [h1 h2] [h3 h4]. split; intros h; [exact (h3 (h1 h))|exact (h2 (h4 h))]. Qed.
 
-Lemma and_iff {A A' B B' : SProp} : (A ↔ A') -> (B ↔ B') -> (A ∧ B ↔ A' ∧ B').
+Lemma and_iff {A A' B B' : Prop} : (A ↔ A') -> (B ↔ B') -> (A ∧ B ↔ A' ∧ B').
 Proof.
   intros [h1 h2] [h3 h4]. split; intros [ha hb]; split;
     [exact (h1 ha)|exact (h3 hb)|exact (h2 ha)|exact (h4 hb)].
@@ -389,7 +388,7 @@ Proof. induction k; cbn; [apply empty_in_univ|now apply setSingl_sorting]. Qed.
 
 (** *** Lists of sets *)
 
-Fixpoint all_in (P : ZFSet -> SProp) (l : list ZFSet) : SProp :=
+Fixpoint all_in (P : ZFSet -> Prop) (l : list ZFSet) : Prop :=
   match l with
   | [] => TrueS
   | a :: l => P a ∧ all_in P l
@@ -434,23 +433,23 @@ Fixpoint union_list (l : list ZFSet) : ZFSet :=
   | a :: l => a ∪ union_list l
   end.
 
-Definition guard_set (P : SProp) (x : ZFSet) : ZFSet := { y ϵ setSingl x ∣ P }.
+Definition guard_set (P : Prop) (x : ZFSet) : ZFSet := { y ϵ setSingl x ∣ P }.
 
 (** The value of the first guard that holds, provided every guard that holds
     agrees with it. *)
-Fixpoint select (cs : list (SProp * ZFSet)) : ZFSet :=
+Fixpoint select (cs : list (Prop * ZFSet)) : ZFSet :=
   match cs with
   | [] => ∅
   | (P, x) :: cs => guard_set P x ∪ select cs
   end.
 
-Fixpoint some_guard (cs : list (SProp * ZFSet)) (x : ZFSet) : SProp :=
+Fixpoint some_guard (cs : list (Prop * ZFSet)) (x : ZFSet) : Prop :=
   match cs with
   | [] => FalseS
   | (P, y) :: cs => (P ∧ y ≡ x) ∨ some_guard cs x
   end.
 
-Fixpoint guards_agree (cs : list (SProp * ZFSet)) (x : ZFSet) : SProp :=
+Fixpoint guards_agree (cs : list (Prop * ZFSet)) (x : ZFSet) : Prop :=
   match cs with
   | [] => TrueS
   | (P, y) :: cs => (P -> y ≡ x) ∧ guards_agree cs x
@@ -479,7 +478,7 @@ Proof.
 Qed.
 
 (** The selected value itself, as the union of the selection. *)
-Definition choose (cs : list (SProp * ZFSet)) : ZFSet := ⋃ (select cs).
+Definition choose (cs : list (Prop * ZFSet)) : ZFSet := ⋃ (select cs).
 
 Lemma choose_eq cs x : guards_agree cs x -> some_guard cs x -> choose cs ≡ x.
 Proof.
@@ -510,7 +509,7 @@ Qed.
     constructor and [e] the encoded arguments; a proof is [∅], and a match on
     a proof can only take a branch when there is one constructor. *)
 
-Definition ctor_guard (k : nat) (cv : ZFSet) : SProp :=
+Definition ctor_guard (k : nat) (cv : ZFSet) : Prop :=
   exS ZFSet (fun e => cv ≡ ⟨ tag k ; e ⟩) ∨ match k with 0 => cv ≡ ∅ | S _ => FalseS end.
 
 Definition case_sel (cv : ZFSet) (vals : list ZFSet) : ZFSet :=
@@ -530,7 +529,7 @@ Proof.
   - destruct j; [reflexivity|destruct h].
 Qed.
 
-Lemma mapi_rec_guards (P : nat -> SProp) cv vals x n :
+Lemma mapi_rec_guards (P : nat -> Prop) cv vals x n :
   (forall j, ctor_guard j cv -> P j) ->
   (forall j, P j -> n <= j -> j < n + #|vals| -> nth (j - n) vals ∅ ≡ x) ->
   guards_agree (mapi_rec (fun k y => (ctor_guard k cv, y)) vals n) x.
@@ -586,12 +585,12 @@ Qed.
     containing the relation, without choice.  The quotient is the set of
     the classes. *)
 
-Definition qrel (R a b : ZFSet) : SProp := ∅ ∈ app (app R a) b.
+Definition qrel (R a b : ZFSet) : Prop := ∅ ∈ app (app R a) b.
 
-Definition qsat (A R S : ZFSet) : SProp :=
+Definition qsat (A R S : ZFSet) : Prop :=
   forall x y, x ∈ A -> y ∈ A -> qrel R x y -> (x ∈ S ↔ y ∈ S).
 
-Definition qeqv (A R a b : ZFSet) : SProp :=
+Definition qeqv (A R a b : ZFSet) : Prop :=
   forall S, S ∈ 𝒫 A -> qsat A R S -> (a ∈ S ↔ b ∈ S).
 
 Definition qcls (A R a : ZFSet) : ZFSet := { b ϵ A ∣ qeqv A R a b }.

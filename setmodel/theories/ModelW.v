@@ -45,7 +45,7 @@ Proof.
       destruct (Nat.leb_spec (S k) c), (Nat.ltb_spec c (S k + m)); try lia. exact ttS.
 Qed.
 
-Definition ltS (p m : nat) : SProp := if p <? m then TrueS else FalseS.
+Definition ltS (p m : nat) : Prop := if p <? m then TrueS else FalseS.
 
 Lemma ltS_lt p m : ltS p m -> p < m.
 Proof. unfold ltS. destruct (Nat.ltb_spec p m); [easy|intros []]. Qed.
@@ -202,17 +202,17 @@ Section WBoundGen.
     Context (W : ZFSet) (hWn : W ∈ 𝕍 n).
     Context (hWchar : forall w, w ∈ W ↔ ∃ a ∈ Aset, exS ZFSet (fun f => ZFgraph f (Bset a) W ∧ w ≡ ZFpair a f)).
 
-    Definition Dcl (R : ZFSet -> ZFSet -> ZFSet -> SProp) : SProp :=
+    Definition Dcl (R : ZFSet -> ZFSet -> ZFSet -> Prop) : Prop :=
       forall c nr f h, c ∈ K -> nr ∈ NR c -> ZFgraph f (Bset (lab c nr)) W ->
         (forall p d, p < npos c -> d ∈ Dom c p nr -> R (cb c p nr d) (app f (pos p d)) (h p d)) ->
         R (bd c) (ZFpair (lab c nr) f) (mkv c nr h).
 
-    Definition D (j t y : ZFSet) : SProp := forall R, Dcl R -> R j t y.
+    Definition D (j t y : ZFSet) : Prop := forall R, Dcl R -> R j t y.
 
     Lemma D_intro : Dcl D.
     Proof. intros c nr f h hc hnr hf hch R hR. apply hR; [exact hc|exact hnr|exact hf|]. intros p d hp hd. exact (hch p d hp hd R hR). Qed.
 
-    Definition Dinv (j t y : ZFSet) : SProp :=
+    Definition Dinv (j t y : ZFSet) : Prop :=
       ∃ c ∈ K, bd c ≡ j ∧ exS ZFSet (fun nr => nr ∈ NR c ∧
         exS ZFSet (fun f => ZFgraph f (Bset (lab c nr)) W ∧
           exS (nat -> ZFSet -> ZFSet) (fun h =>

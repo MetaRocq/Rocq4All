@@ -600,7 +600,7 @@ Section FixType.
     nd_pfit : tsat g (subst_instance_valuation sh.(FixShape.fs_p).(puinst) v) (ptel mdecl) junk
       (map (interp g v (tenvn (S d.(rarg) + #|sh.(FixShape.fs_rest)|) γ e)) sh.(FixShape.fs_pars)) }.
 
-  Lemma node_dec k d sh (sf : shape_facts Σ d sh) e (Q : SProp) :
+  Lemma node_dec k d sh (sf : shape_facts Σ d sh) e (Q : Prop) :
     nth_error mfix k = Some d -> nth_error shapes k = Some sh ->
     e ∈ dsetp g v (S d.(rarg) + #|sh.(FixShape.fs_rest)|) d.(dtype) γ ->
     (node_data d sh sf e -> Q) -> Q.
@@ -755,7 +755,7 @@ Section FixType.
   Qed.
 
   (** The nodes of the block, by definition. *)
-  Lemma node_cases k e (Q : SProp) :
+  Lemma node_cases k e (Q : Prop) :
     fnodes g v γ mfix tm (k, e) ->
     (forall d sh, nth_error mfix k = Some d -> nth_error shapes k = Some sh ->
        e ∈ dsetn g v (S d.(rarg) + #|sh.(FixShape.fs_rest)|) d.(dtype) γ -> Q) -> Q.
@@ -1172,7 +1172,7 @@ Section FixType.
       the [q]-th argument of the constructor is recursive and [c] is at a
       tuple of values of its domains. *)
   Definition recarg_child (cdecl : constructor_body) (E : nat -> ZFSet) (q : nat) (x : ZFSet) (a : list ZFSet)
-      (j : nat) : SProp :=
+      (j : nat) : Prop :=
     match nth_error cdecl.(cstr_args) q with
     | Some dd =>
       match dd.(decl_body), FixShape.decompose_prods dd.(decl_type) sProp with
@@ -1186,7 +1186,7 @@ Section FixType.
     | None => FalseS
     end.
 
-  Definition child (c t : fnode) : SProp :=
+  Definition child (c t : fnode) : Prop :=
     fnodes g v γ mfix tm c ∧ (nfixedv c ≡ nfixedv t) ∧
     forall idecl k cdecl pv bs, nth_error mdecl.(ind_bodies) (nind t.1) = Some idecl ->
       nth_error idecl.(ind_ctors) k = Some cdecl -> #|bs| = context_assumptions cdecl.(cstr_args) ->
@@ -1198,7 +1198,7 @@ Section FixType.
 
   (** The children are well founded, by the induction on the values of the
       block. *)
-  Lemma child_wf (P : fnode -> SProp) :
+  Lemma child_wf (P : fnode -> Prop) :
     (forall t, fnodes g v γ mfix tm t -> (forall c, child c t -> P c) -> P t) ->
     forall t, fnodes g v γ mfix tm t -> P t.
   Proof.
@@ -2173,7 +2173,7 @@ Theorem fix_ok_block {cf : checker_flags} (Σ : global_env_ext) (g : genv) (hg :
     tsat g (subst_instance_valuation u v) (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv) bs ->
     all_in (fun x => x ≡ ∅) bs)
   (huniq : forall kn m m', declared_minductive Σ kn m -> declared_minductive Σ kn m' -> m = m')
-  (hrec : forall kn mdecl u v (P : nat -> list ZFSet -> ZFSet -> SProp),
+  (hrec : forall kn mdecl u v (P : nat -> list ZFSet -> ZFSet -> Prop),
     declared_minductive Σ kn mdecl -> check_recursivity_kind (lookup_env Σ) kn Finite ->
     satisfies v (global_ext_constraints Σ) ->
     #|u| = #|abstract_instance mdecl.(ind_universes)| ->

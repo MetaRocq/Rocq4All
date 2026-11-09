@@ -330,7 +330,7 @@ Section FixProp.
       values [δs], a value [x] of the block at indices in the binders of a
       definition's indices inhabits the definition's type after its
       recursive argument. *)
-  Definition Pp (j : nat) (a : list ZFSet) (x : ZFSet) : SProp :=
+  Definition Pp (j : nat) (a : list ZFSet) (x : ZFSet) : Prop :=
     x ∈ g.(g_ind) {| inductive_mind := kn; inductive_ind := j |} u0 v a ->
     forall k d sh, nth_error mfix k = Some d -> nth_error shapes k = Some sh ->
       sh.(FixShape.fs_ind).(inductive_ind) = j ->
@@ -905,7 +905,7 @@ Section AbsLoc.
     (call : nat -> nat -> list app_annot -> option term).
   Context (hcall : forall k k' stk, call k k' stk = None).
 
-  Definition LocRel (Bo Ba : nat -> ZFSet) : SProp :=
+  Definition LocRel (Bo Ba : nat -> ZFSet) : Prop :=
     (forall i, i < nloc -> Ba (0 + i) ≡ Bo i) ∧ (forall i, nloc + nfix <= i -> Ba (i - nfix + 0) ≡ Bo i).
 
   Lemma LocRel_ext Bo Ba Bo' Ba' : (forall i, Bo i ≡ Bo' i) -> (forall i, Ba i ≡ Ba' i) ->
@@ -1071,7 +1071,7 @@ Theorem fix_ok_prop_block {cf : checker_flags} (Σ : global_env_ext) (g : genv) 
     g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args)
   (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
     ind_closed (declared_name Σ) mdecl idecl)
-  (hrec : forall kn mdecl u v (P : nat -> list ZFSet -> ZFSet -> SProp),
+  (hrec : forall kn mdecl u v (P : nat -> list ZFSet -> ZFSet -> Prop),
     declared_minductive Σ kn mdecl -> #|u| = #|abstract_instance mdecl.(ind_universes)| ->
     rec_step g kn mdecl u v P ->
     forall j a x, x ∈ g.(g_ind) {| inductive_mind := kn; inductive_ind := j |} u v a -> P j a x)

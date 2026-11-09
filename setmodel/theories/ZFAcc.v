@@ -14,24 +14,24 @@ Include ZFNat.ZFNat Z.
 (* In this file, we define an accessibility predicate in IZF set theory, along with its
    large elimination principle. The code is somewhat technical but not very difficult *)
 
-Definition acc (A : ZFSet) (R : ZFSet -> ZFSet -> SProp) (a : ZFSet) : SProp :=
+Definition acc (A : ZFSet) (R : ZFSet -> ZFSet -> Prop) (a : ZFSet) : Prop :=
   ∀ X ∈ 𝒫 A, (∀ b ∈ A, (∀ c ∈ A, R c b -> c ∈ X) -> b ∈ X) -> a ∈ X.
 
-Lemma acc_cong (A : ZFSet) (R1 R2 : ZFSet -> ZFSet -> SProp) (a : ZFSet)
+Lemma acc_cong (A : ZFSet) (R1 R2 : ZFSet -> ZFSet -> Prop) (a : ZFSet)
   (HR : ∀ a ∈ A, ∀ b ∈ A, R2 a b -> R1 a b) : acc A R1 a -> acc A R2 a.
 Proof.
   intros Ha X HX Hacc. apply Ha ; try assumption. intros b Hb Hb2. apply Hacc ; try assumption.
   intros c Hc Hc2. apply Hb2 ; try assumption. now apply HR.
 Qed.
 
-Lemma acc_intro (A : ZFSet) (R : ZFSet -> ZFSet -> SProp) (a : ZFSet)
+Lemma acc_intro (A : ZFSet) (R : ZFSet -> ZFSet -> Prop) (a : ZFSet)
   (Ha : a ∈ A) (IHa : ∀ b ∈ A, R b a -> acc A R b) : acc A R a.
 Proof.
   intros X HX Hind. apply Hind. assumption.
   intros b Hb HRb. apply (IHa b Hb HRb X HX Hind).
 Qed.
 
-Lemma acc_ind (A : ZFSet) (R : ZFSet -> ZFSet -> SProp) (P : ZFSet -> SProp)
+Lemma acc_ind (A : ZFSet) (R : ZFSet -> ZFSet -> Prop) (P : ZFSet -> Prop)
   (HP : ∀ a ∈ A, (∀ b ∈ A, R b a -> acc A R b) -> (∀ b ∈ A, R b a -> P b) -> P a)
   (a : ZFSet) (Ha : a ∈ A) (H : acc A R a) : P a.
 Proof.
@@ -47,14 +47,14 @@ Proof.
   apply ZFincomp in H0. now destruct H0 as [ H0 [ H1 H2 ] ].
 Qed.
 
-Lemma acc_inv (A : ZFSet) (R : ZFSet -> ZFSet -> SProp) {a : ZFSet}
+Lemma acc_inv (A : ZFSet) (R : ZFSet -> ZFSet -> Prop) {a : ZFSet}
   (Ha : a ∈ A) (HRa : acc A R a) {b : ZFSet} (Hb : b ∈ A) (HRb : R b a) : acc A R b.
 Proof.
   revert b Hb HRb. refine (acc_ind A R (fun a => forall b : ZFSet, b ∈ A -> R b a -> acc A R b) _ a Ha HRa).
   clear a Ha HRa. intros a Ha HRa IHa b Hb HRb. now apply HRa.
 Qed.
 
-Definition accrel (n : nat) (A : ZFSet) (R : ZFSet -> ZFSet -> SProp)
+Definition accrel (n : nat) (A : ZFSet) (R : ZFSet -> ZFSet -> Prop)
   (P : ZFSet -> ZFSet) (rec : ZFSet -> ZFSet -> ZFSet) :=
   { x ϵ setSigma n A P ∣
       ∀ X ∈ 𝒫 (setSigma n A P),
@@ -62,7 +62,7 @@ Definition accrel (n : nat) (A : ZFSet) (R : ZFSet -> ZFSet -> SProp)
           (∀ b ∈ A, R b a -> acc A R b) -> (∀ b ∈ A, R b a -> ⟨ b ; setAppArr { b ϵ A ∣ R b a } (𝕍 n) f b ⟩ ∈ X) -> ⟨ a ; rec a f ⟩ ∈ X)
       -> x ∈ X }.
 
-Lemma accrel_intro {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> SProp)
+Lemma accrel_intro {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> Prop)
   {P : ZFSet -> ZFSet} {rec : ZFSet -> ZFSet -> ZFSet} (HP : ∀ a ∈ A, P a ∈ 𝕍 n)
   (Hrec : ∀ a ∈ A, ∀ f ∈ { b ϵ A ∣ R b a } ⇒ 𝕍 n,
       (∀ b ∈ A, R b a -> acc A R b) -> (∀ b ∈ A, R b a -> setAppArr { b ϵ A ∣ R b a } (𝕍 n) f b ∈ P b) -> rec a f ∈ P a)
@@ -81,11 +81,11 @@ Proof.
       apply (Hφ2 X HX Hind).
 Qed.
 
-Definition accrelU (n : nat) (A : ZFSet) (R : ZFSet -> ZFSet -> SProp)
+Definition accrelU (n : nat) (A : ZFSet) (R : ZFSet -> ZFSet -> Prop)
   (P : ZFSet -> ZFSet) (rec : ZFSet -> ZFSet -> ZFSet) (a : ZFSet) (φ : ZFSet) :=
   { x ϵ accrel n A R P rec ∣ setFstSigma n A P x ≡ a -> setSndSigma n A P x ≡ rec a φ }.
 
-Lemma accrelU_intro {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> SProp)
+Lemma accrelU_intro {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> Prop)
   {P : ZFSet -> ZFSet} {rec : ZFSet -> ZFSet -> ZFSet} {a α : ZFSet} {φ ψ : ZFSet} (HP : ∀ a ∈ A, P a ∈ 𝕍 n)
   (Hrec : ∀ a ∈ A, ∀ f ∈ { b ϵ A ∣ R b a } ⇒ 𝕍 n,
       (∀ b ∈ A, R b a -> acc A R b) -> (∀ b ∈ A, R b a -> setAppArr { b ϵ A ∣ R b a } (𝕍 n) f b ∈ P b) -> rec a f ∈ P a)
@@ -115,7 +115,7 @@ Proof.
     destruct Hφψ. reflexivity.
 Qed.
 
-Lemma accrel_incl_accrelU {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> SProp)
+Lemma accrel_incl_accrelU {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> Prop)
   {P : ZFSet -> ZFSet} {rec : ZFSet -> ZFSet -> ZFSet} {α : ZFSet} {ψ : ZFSet} (HP : ∀ a ∈ A, P a ∈ 𝕍 n)
   (Hrec : ∀ a ∈ A, ∀ f ∈ { b ϵ A ∣ R b a } ⇒ 𝕍 n,
       (∀ b ∈ A, R b a -> acc A R b) -> (∀ b ∈ A, R b a -> setAppArr { b ϵ A ∣ R b a } (𝕍 n) f b ∈ P b) -> rec a f ∈ P a)
@@ -130,7 +130,7 @@ Proof.
     now apply acc_intro. 
 Qed.
 
-Lemma accrel_funrel {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> SProp)
+Lemma accrel_funrel {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> Prop)
   {P : ZFSet -> ZFSet} {rec : ZFSet -> ZFSet -> ZFSet} (HP : ∀ a ∈ A, P a ∈ 𝕍 n)
   (Hrec : ∀ a ∈ A, ∀ f ∈ { b ϵ A ∣ R b a } ⇒ 𝕍 n,
       (∀ b ∈ A, R b a -> acc A R b) -> (∀ b ∈ A, R b a -> setAppArr { b ϵ A ∣ R b a } (𝕍 n) f b ∈ P b) -> rec a f ∈ P a)
@@ -167,7 +167,7 @@ Proof.
     + now apply setSigmaβ2. 
 Qed.
 
-Lemma accrel_funrel'' {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> SProp)
+Lemma accrel_funrel'' {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> Prop)
   {P : ZFSet -> ZFSet} {rec : ZFSet -> ZFSet -> ZFSet} (HP : ∀ a ∈ A, P a ∈ 𝕍 n)
   (Hrec : ∀ a ∈ A, ∀ f ∈ { b ϵ A ∣ R b a } ⇒ 𝕍 n,
       (∀ b ∈ A, R b a -> acc A R b) -> (∀ b ∈ A, R b a -> setAppArr { b ϵ A ∣ R b a } (𝕍 n) f b ∈ P b) -> rec a f ∈ P a)
@@ -184,7 +184,7 @@ Proof.
   - apply H2. now split.  
 Qed.
 
-Lemma accrel_funrel' {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> SProp)
+Lemma accrel_funrel' {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> Prop)
   {P : ZFSet -> ZFSet} {rec : ZFSet -> ZFSet -> ZFSet} (HP : ∀ a ∈ A, P a ∈ 𝕍 n)
   (Hrec : ∀ a ∈ A, ∀ f ∈ { b ϵ A ∣ R b a } ⇒ 𝕍 n,
       (∀ b ∈ A, R b a -> acc A R b) -> (∀ b ∈ A, R b a -> setAppArr { b ϵ A ∣ R b a } (𝕍 n) f b ∈ P b) -> rec a f ∈ P a) :
@@ -201,11 +201,11 @@ Proof.
     + exact Hqa2.
 Qed.
 
-Definition accrec (n : nat) (A : ZFSet) (R : ZFSet -> ZFSet -> SProp) (P : ZFSet -> ZFSet)
+Definition accrec (n : nat) (A : ZFSet) (R : ZFSet -> ZFSet -> Prop) (P : ZFSet -> ZFSet)
   (rec : ZFSet -> ZFSet -> ZFSet) (a : ZFSet) : ZFSet :=
   funRelApp A (setFamUnion n A P) (graphToRel (accrel n A R P rec)) a.
 
-Lemma accrec_inrel {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> SProp)
+Lemma accrec_inrel {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> Prop)
   {P : ZFSet -> ZFSet} {rec : ZFSet -> ZFSet -> ZFSet} (HP : ∀ a ∈ A, P a ∈ 𝕍 n)
   (Hrec : ∀ a ∈ A, ∀ f ∈ { b ϵ A ∣ R b a } ⇒ 𝕍 n,
       (∀ b ∈ A, R b a -> acc A R b) -> (∀ b ∈ A, R b a -> setAppArr { b ϵ A ∣ R b a } (𝕍 n) f b ∈ P b) -> rec a f ∈ P a)
@@ -218,7 +218,7 @@ Proof.
   - apply ZFincomp. now split.
 Qed.
 
-Lemma accrec_typing {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> SProp)
+Lemma accrec_typing {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> Prop)
   {P : ZFSet -> ZFSet} {rec : ZFSet -> ZFSet -> ZFSet} (HP : ∀ a ∈ A, P a ∈ 𝕍 n)
   (Hrec : ∀ a ∈ A, ∀ f ∈ { b ϵ A ∣ R b a } ⇒ 𝕍 n,
       (∀ b ∈ A, R b a -> acc A R b) -> (∀ b ∈ A, R b a -> setAppArr { b ϵ A ∣ R b a } (𝕍 n) f b ∈ P b) -> rec a f ∈ P a)
@@ -230,7 +230,7 @@ Proof.
   apply setMkSigma_detyping in H. now destruct H. exact HP.
 Qed.
 
-Lemma accrec_β {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> SProp)
+Lemma accrec_β {n : nat} (A : ZFSet) (R : ZFSet -> ZFSet -> Prop)
   {P : ZFSet -> ZFSet} {rec : ZFSet -> ZFSet -> ZFSet} (HP : ∀ a ∈ A, P a ∈ 𝕍 n)
   (Hrec : ∀ a ∈ A, ∀ f ∈ { b ϵ A ∣ R b a } ⇒ 𝕍 n,
       (∀ b ∈ A, R b a -> acc A R b) -> (∀ b ∈ A, R b a -> setAppArr { b ϵ A ∣ R b a } (𝕍 n) f b ∈ P b) -> rec a f ∈ P a)
