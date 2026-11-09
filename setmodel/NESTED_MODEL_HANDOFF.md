@@ -24,8 +24,9 @@ route-(B) fragment `mvp_env_okb`. R2 (`nested_annotations_faithful`), R3
 `mvp_env_okb` and not on its critical path (G0, done).
 G1 (late fields, mk_pi), G2 (polymorphic containers) and G3 phase 1
 (source fields depending on earlier fixed fields, `mvp_deps_okb`) are done;
-G4 and G5 (uniform-parameter indexed containers) are done too. G6 is stopped
-for a decision after its probe (see the G6 entry and RESUME HERE).
+G4 and G5 (uniform-parameter indexed containers) are done too. G6: the user
+chose (B) then (A); step B1 (closed key arguments) is done, B2 is stopped for a
+decision (see the G6 entry and RESUME HERE).
 
 **Current plan:** see "Finishing plan (2026-11-07)" below (milestones M0-M7).
 M0 and M1 are done: `only_supported_nested` (`SupportedNestedSpec.v`,
@@ -3237,7 +3238,7 @@ Effort is in sessions.
 - G13 probe (Probe10 on PCUIC `typing_block`): output identical to before. The same fields still fail
   (All_local_env, ctx_inst, All, case_side_conditions, case_branch_typing, and `app` heads), so these need more than
   uniform-parameter indexed containers (predicate parameters / higher-order key args, G6; nonuniform parameters).
-| G6 | Higher-order occurrence arguments (lambdas, relation parameters), with β/δ in the compiler. Risks: `pars_fit` for Π-typed parameters, the GuardTree size issue. **Probe and design done 2026-11-09, stopped for a decision** (see the G6 entry): no typing-block field is blocked by G6 alone; options (A) pure-lambda keys, (B) closed keys + parameter-mentioning index types first, (C) open keys + δ for the typing block. | 3-4 | G1, G2 |
+| G6 | Higher-order occurrence arguments (lambdas, relation parameters), with β/δ in the compiler. Risks: `pars_fit` for Π-typed parameters, the GuardTree size issue. **Probe and design done 2026-11-09** (see the G6 entry): no typing-block field is blocked by G6 alone. User chose (B) then (A). **B1 (closed, block-free key arguments) done 2026-11-09**; B2 (parameter-mentioning index types) stopped for a decision: a block-referencing key argument in an index type cannot be compiled (the copy arity would mention the block), so only closed key arguments can be substituted there, and that requires reworking G5's copy-index proofs. (A) not started. | 3-4 | G1, G2 |
 | G7 | Rose chaining via copy-set closure with fuel, and an inner-container `field_corr`. | 3-4 | G5, G6 |
 | G8 | Non-uniform source parameters and let-parameters. | 2-3 | G4 |
 | G9 | Keep `mvp_copies_validb` as a check. Possible later routes: SR for positivity steps, or a syntactic positivity spec. | - | - |
@@ -4254,6 +4255,90 @@ Recommendation: (B) then (A), as G6 (closed + Π-typed key arguments), and
 re-scope the typing block into separate milestones: G6b open key arguments,
 G6c δ/ι-unfolding of field types (whnf-based occurrence view). Pure (A)
 alone is not worth doing first: its tests need (B) to be meaningful.
+
+#### G6 progress (2026-11-09, after the user chose (B) then (A))
+
+**B1 done: closed, block-free key arguments** (commit "setmodel G6 (B1)").
+
+- Gate (`NestedMvpTarget.v`, section CopyChecks now has the environment `D`):
+  `mvp_arg_okb D target md ui a p := mvp_direct_arg_okb .. || mvp_closed_arg_okb D ui a p`.
+  The old direct-occurrence check is renamed `mvp_direct_arg_okb`
+  (`mvp_direct_arg_ok`, `_spec`). The new case is
+  `mvp_closed_arg_okb D ui a p := closedu 0 a && mvp_univ_free a && closedn 0 a &&
+  closedn 0 p.type@[ui] && mvp_check (lookup_global D) mvp_mono_inst [] a p.type@[ui]`.
+  `mvp_args_okb`, `mvp_container_okb` and `mvp_copy_okb` pass `Σ` (the
+  environment before the source) as `D`. The verdict can only become `true`
+  more often: the old check is one disjunct.
+- `NestedMvpInfer.v`: `mvp_sort_free` / `mvp_univ_free` (every universe level in the
+  term is `lzero`, empty instances: decidable) with `mvp_univ_free_wf :
+  mvp_univ_free t -> wf_universes Σ t` (any `Σ`, via `global_ext_levels_InSet`). This
+  replaces the need to get `wf_universes` of a key argument from source typing.
+  Also `mvp_infer_mono` / `mvp_check_mono` (monotone in the lookup function).
+- Typing (`NestedMvpCtorTyping.v`): `subslet_closed` (closed parameter types, any
+  argument typing), `copy_arg_src` now returns `closedn 0 p.type@[ui]` and
+  `Σs ;;; md.params |- rn a : p.type@[ui]`. The closed case uses
+  `mvp_check_sound`, then `typing_fixed` (so `rn a = a`), then env and context
+  weakening. `copy_subslet_src` goes through `subslet_closed`.
+- Semantics (`ModelGenericBlockRealization.v`, ParsFit section):
+  `mvp_target_arg_g` (direct or closed), `mvp_closed_arg_mem` (the interpretation of a
+  closed checked argument lies in the parameter type, any `γ`, via
+  `realized_sound_in` at `Γ = []` + `interp_subst_instance` +
+  `closedu_subst_instance` + `interp_closed`), and `mvp_target_args_tsat`,
+  `mvp_container_pars_fit`, `mvp_copy_pars_fit` generalized. `mvp_copy_pars_fit` takes
+  `hD : lookup_global D c = Some d -> lookup_global Σ c = Some d`. The env_model
+  copy of `mvp_copy_pars_fit` in `ModelNestedMvpParsFit.v` was unused and is gone.
+  `mvp_arg_ok_compiled` is renamed `mvp_direct_arg_ok_compiled`.
+- Source transfer (`ModelNestedSourceTransfer.v`, `container_field_transfer`): the
+  closed case of the argument-interpretation equation is `γ`-independent through the
+  `wfm` part of `realized_sound_in`. This part of the section now uses
+  `ftg : fresh_global tg rest`, which `ModelNestedNewInd.v` gets from `mvp_target_name_fresh`.
+- Test (`ModelNestedEnvTests.v`): `pair (A B : Type0) := mkp (a : A) (b : B)` and
+  `Tree := leaf | node (p : pair nat Tree)` give `pair_container_env_ok`, `pair_copy_ok`,
+  `pair_nested_ok` and `pair_tree_env_ok`, all `true`. All earlier verdicts are
+  unchanged.
+- Probe10 rerun: output identical to the pre-G6 run (as predicted: 0 typing-block
+  fields lifted).
+
+**B2 stopped for a decision.** Findings:
+1. The G5 All-like rejection case `eqbox (A : Type0) : A -> Type0` with
+   `node (n : nat) (e : eqbox Tree n)` (key argument `A := Tree`) **cannot** be
+   accepted by the mutual-block translation. The copy's arity would be
+   `Tree -> Type0`, but on_inductive types arities in the environment without the
+   block, so a copy in the same block as `Tree` cannot mention `Tree` in its
+   indices. This is a limit of the translation, not of the check. `eqbox_rejected`
+   is therefore kept (`false`).
+2. What B2 can lift: index types that mention only parameters whose key argument
+   is closed (B1), e.g. `All (A := nat) P : list nat -> Type`. Then the copy's index
+   context `subst_context (rev k.2) 0 (indices@ui)` (`mvp_copy_indices_context`) is
+   closed and block-free. A plan for the check is to make it per key:
+   `mvp_ctx_check (lookup_global D) mvp_mono_inst [] (subst_context (rev k.2) 0 bc.indices@ui)`
+   plus `mvp_univ_free` on the index types and `decl_body = None`, OR-ed with the old check.
+3. The cost is not only the check. G5's copy-side proofs assume that the copy's
+   index context is `bc.indices@ui`:
+   - `copy_indices_wf` returns that equation;
+   - `copy_target_tele` and `copy_indices_facts` use it;
+   - the leading-field instance check `mvp_copy_lead_okb` (`mvp_lead_instb`) is
+     key-independent and checks index instances against `mvp_index_tele g cb` in
+     the container, which would have to become per key (instances checked against
+     the substituted telescope, i.e. `copy_lead_inst` rewritten);
+   - on the semantic side, the indexed realization's index correspondence (`iidx_corr`)
+     must also be rechecked.
+   This is a rework of G5 stage 2 (roughly 2 units), and it is only useful together
+   with (A), since `All (fun n => T n) l` needs both.
+
+Options:
+- (B2a) Do the per-key index check above for closed key arguments (rework of the
+  G5 copy-index proofs), then (A).
+- (B2b) Skip B2 and do (A) alone (pure-lambda keys over index-free containers such as
+  `pbox (fun n => Tree)`). `All`-style tests stay rejected.
+- (B2c) Stop G6 at B1 and move to G6b/G6c (the typing-block route).
+
+RESUME HERE (G6 B1 done, B2 stopped for a decision, 2026-11-09). Closed, block-free key
+arguments are accepted end to end (see "#### G6 progress" above; test `pair nat Tree`).
+B2 (parameter-mentioning index types) needs a decision among (B2a)/(B2b)/(B2c) listed there:
+`eqbox Tree`-style index types (key argument referencing the block) cannot be compiled
+at all, and closed-argument index substitution requires reworking G5's copy-index proofs.
+(A) not started. The previous RESUME HERE (G6 probe) follows for reference.
 
 RESUME HERE (G6 stopped for a decision, 2026-11-09). The G6 probe table and design are in
 "### G6: field-by-field probe and design" just above. No code changed. Waiting for the user's choice
