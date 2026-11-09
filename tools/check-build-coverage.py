@@ -16,6 +16,7 @@ LOCAL = {
     "pipeline/Driver.v": "pipeline",
     "pipeline/Inputs.v": "pipeline",
     "pipeline/NatLitRef.v": "pipeline",
+    "pipeline/BytestringRef.v": "pipeline",
     "safechecker/benchmarks/ConversionBenchmarks.v": "conversion-benchmarks",
 }
 EXTERNAL = {
