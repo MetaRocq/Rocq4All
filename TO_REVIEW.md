@@ -3694,7 +3694,9 @@ as at the top. No root statement changes.
 
 ---
 
-## 82. `irr_free` reads through lifts (merge of `fully-annotated-syntax`, 2026-11-09)
+## 82. `irr_free` reads through lifts (merge of `fully-annotated-syntax`, 2026-11-09) (RULED 2026-11-09)
+
+RULED 2026-11-09: go ahead (notes 82 to 86).
 
 Their side added `irr_free` (`pcuic/theories/PCUICAst.v`) with a catch-all
 `true` and the decision theorem `template_irr_free_trans`
@@ -3707,7 +3709,9 @@ the Template side answers `false`. Decision: `irr_free` gets the case
 ignores the sorts of binder annotations; the Template theorem then holds
 unchanged.
 
-## 83. Lift erasure relates case indices (merge of `fully-annotated-syntax`, 2026-11-09)
+## 83. Lift erasure relates case indices (merge of `fully-annotated-syntax`, 2026-11-09) (RULED 2026-11-09)
+
+RULED 2026-11-09: go ahead (notes 82 to 86).
 
 Their commit d4f140b01 (inductive occurrences in case indices) makes
 `annotation_skeleton` keep `pindices := map annotation_skeleton
@@ -3722,7 +3726,9 @@ exposes it). Every producer of a `lift_erasure` on cases already relates
 the indices pointwise, so no root statement changes.
 
 
-## 84. The declaration uniformity reader contract under lifts (merge of `fully-annotated-syntax`, 2026-11-09)
+## 84. The declaration uniformity reader contract under lifts (merge of `fully-annotated-syntax`, 2026-11-09) (RULED 2026-11-09)
+
+RULED 2026-11-09: go ahead (notes 82 to 86).
 
 Their new `TemplateDeclarationUniformityKernel.v` (commit e795361ee)
 states a reader contract `declaration_uniform_reader_contract` with two
@@ -3751,7 +3757,9 @@ keep their statements. A lift case `dus_up` is added to
 `declaration_source` and the reflection peels lifts with
 `declaration_peel_lifts`.
 
-## 85. A recursive-shape lemma of the set model is false under lifts (merge of `fully-annotated-syntax`, 2026-11-09)
+## 85. A recursive-shape lemma of the set model is false under lifts (merge of `fully-annotated-syntax`, 2026-11-09) (RULED 2026-11-09)
+
+RULED 2026-11-09: go ahead (notes 82 to 86).
 
 Their `ModelBlocks.decompose_prods_recursive_shape` derived
 `SupportedSpec.prod_ind_shape` from the conclusion of
@@ -3765,7 +3773,9 @@ premise and obtains the shape from `rec_args_prod_shape`; both callers
 (`ModelBlocks`, `ModelGenericBlocks`) pass `plain_tel_ctor`. The
 supported-fragment specification (`SupportedSpec.v`) is unchanged.
 
-## 86. The set model's nested-positivity port under lifts (merge of `fully-annotated-syntax`, 2026-11-09)
+## 86. The set model's nested-positivity port under lifts (merge of `fully-annotated-syntax`, 2026-11-09) (RULED 2026-11-09)
+
+RULED 2026-11-09: go ahead (notes 82 to 86).
 
 Their new setmodel G3/G4 files are ported with lifts read as the identity
 in the model (note 77). Points to review:
