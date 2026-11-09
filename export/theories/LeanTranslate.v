@@ -1437,8 +1437,8 @@ Definition translate_annotated (st : istate) (env : uenv) (e : xexpr) : M (term 
   mlet (t, _) := ann_x (st_globals st) [] (Some 0%N) e t am_init in
   mret (t, st).
 
-Definition build_constant (st : istate) (env : uenv) (uctx : universes_decl) (mask : N) (n : lean_name)
-    (c : xconst) : M istate :=
+Definition build_constant_at (k0 : kername) (st : istate) (env : uenv) (uctx : universes_decl) (mask : N)
+    (n : lean_name) (c : xconst) : M istate :=
   mlet (ty, st) := translate_annotated st env (xc_type c) in
   mlet _ := (if xc_theorem c then
     mlet s := sort_of (st_globals st) [] ty in
@@ -1450,9 +1450,16 @@ Definition build_constant (st : istate) (env : uenv) (uctx : universes_decl) (ma
     | None => mret (None, st)
     end) in
   mlet s := sort_of (st_globals st) [] ty in
-  mret (push st (kn n mask) (Env.ConstantDecl {| Env.cst_type := ty; Env.cst_body := body;
+  mret (push st k0 (Env.ConstantDecl {| Env.cst_type := ty; Env.cst_body := body;
     Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None;
     Env.cst_nat_op := if N.eqb mask 0 then nat_role_of n else None |})).
+
+(** The declared name [kn n mask] is taken from the name memo, so the
+    declaration and the references to it share one kernel name. *)
+Definition build_constant (st : istate) (env : uenv) (uctx : universes_decl) (mask : N) (n : lean_name)
+    (c : xconst) : M istate :=
+  let p := kn_m (st_names st) n mask in
+  build_constant_at (fst p) (set_names st (snd p)) env uctx mask n c.
 
 (** Lean may give a constructor's parameters different binder names, and
     types only definitionally equal to the inductive arity's (an [id Type]
@@ -1514,8 +1521,8 @@ Definition build_ctor (env : uenv) (uctx : universes_decl) (mask : N) (k : kerna
   mret ({| Env.cstr_name := show_name (xk_name c); Env.cstr_args := List.rev fields;
            Env.cstr_indices := indices; Env.cstr_type := cty; Env.cstr_arity := xk_nfields c |}, st).
 
-Definition build_inductive (st : istate) (env : uenv) (uctx : universes_decl) (mask : N) (i : xind) :
-    M istate :=
+Definition build_inductive_at (k0 : kername) (st : istate) (env : uenv) (uctx : universes_decl) (mask : N)
+    (i : xind) : M istate :=
   mlet (ty, st) := translate_annotated st env (xi_type i) in
   let '(ds, result) := products ty in
   if negb (Nat.eqb (List.length ds) (xi_nparams i + xi_nindices i)) then
@@ -1529,7 +1536,7 @@ Definition build_inductive (st : istate) (env : uenv) (uctx : universes_decl) (m
   let m := {| Env.ind_finite := if xi_recursive i then Finite else BiFinite;
     Env.ind_npars := xi_nparams i; Env.ind_params := List.rev params; Env.ind_bodies := [body];
     Env.ind_universes := uctx; Env.ind_variance := None |} in
-  let k := kn (xi_name i) mask in
+  let k := k0 in
   let st := add_global st k (Env.InductiveDecl m) in
   mlet (ctors, st) := smap (build_ctor env uctx mask k (xi_nparams i) params) st (xi_ctors i) in
   let covered cd :=
@@ -1559,6 +1566,11 @@ Definition build_inductive (st : istate) (env : uenv) (uctx : universes_decl) (m
     Env.ind_params := Env.ind_params m; Env.ind_bodies := [body]; Env.ind_universes := Env.ind_universes m;
     Env.ind_variance := Env.ind_variance m |}) in
   mret (fold_left (fun st c => set_done st (KernameSet.add (kn (xk_name c) mask) (st_done st))) (xi_ctors i) st).
+
+Definition build_inductive (st : istate) (env : uenv) (uctx : universes_decl) (mask : N) (i : xind) :
+    M istate :=
+  let p := kn_m (st_names st) (xi_name i) mask in
+  build_inductive_at (fst p) (set_names st (snd p)) env uctx mask i.
 
 (** [abstract]: the recursive references to the recursor [k] at its own
     instance [own] become variables; a reference at another instance is
@@ -1664,8 +1676,8 @@ Definition rec_body (env : uenv) (i : xind) (r : xrec) (k : kername) (ii : induc
                   rarg := total - 1 |}] 0)
   else IOk body.
 
-Definition build_recursor (st : istate) (env : uenv) (uctx : universes_decl) (mask : N) (i : xind) (r : xrec) :
-    M istate :=
+Definition build_recursor_at (k0 : kername) (st : istate) (env : uenv) (uctx : universes_decl) (mask : N)
+    (i : xind) (r : xrec) : M istate :=
   if negb (Nat.eqb (xrec_nmotives r) 1) || negb (Nat.eqb (xrec_nparams r) (xi_nparams i))
      || negb (Nat.eqb (xrec_nindices r) (xi_nindices i))
      || negb (Nat.eqb (xrec_nminors r) (List.length (xi_ctors i)))
@@ -1681,7 +1693,7 @@ Definition build_recursor (st : istate) (env : uenv) (uctx : universes_decl) (ma
   let total := List.length ds in
   let prefix := xrec_nparams r + 1 + xrec_nminors r in
   if negb (Nat.eqb total (prefix + xrec_nindices r + 1)) then mdecline "recursor telescope length mismatch" else
-  let k := kn_rec (xrec_name r) mask in
+  let k := k0 in
   mlet s := sort_of (st_globals st) [] ty in
   let st := add_global st k (Env.ConstantDecl {| Env.cst_type := ty; Env.cst_body := None;
     Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None; Env.cst_nat_op := None |}) in
@@ -1708,6 +1720,11 @@ Definition build_recursor (st : istate) (env : uenv) (uctx : universes_decl) (ma
   mlet s := sort_of (st_globals st) [] ty in
   mret (push st k (Env.ConstantDecl {| Env.cst_type := ty; Env.cst_body := Some body;
     Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None; Env.cst_nat_op := None |})).
+
+Definition build_recursor (st : istate) (env : uenv) (uctx : universes_decl) (mask : N) (i : xind) (r : xrec) :
+    M istate :=
+  let p := kn_rec_m (st_names st) (xrec_name r) mask in
+  build_recursor_at (fst p) (set_names st (snd p)) env uctx mask i r.
 
 (** The relevance of a primitive: the result of [Quot.ind] is a proposition. *)
 Definition quot_prim_relevance (k : quot_kind) : relevance :=
