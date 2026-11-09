@@ -242,8 +242,36 @@ for every core expression in its syntax model, including a nonzero-member
 constructor under a binder and a changed relevance annotation. This syntax
 model is not claimed to be a well-formed environment.
 
-The term reader retains the existing member-zero projection restriction. Formal fixtures are syntax controls,
-not well-formed-environment claims.
+`LeanMutualMetadata.v` proves a reference-metadata frame for later updates.
+It permits temporary arities to acquire constructors while preserving universe
+telescopes, indexed family names and every previously readable constructor name.
+It proves reflexivity/composition, preservation by fresh insertion and compatible
+overwrite, and preservation of successful indexed term reading, including the
+supported projection/case forms. The actual source arity contract now records
+its empty constructor inventory; completing those arities with constructor fields
+therefore supplies the metadata relation from builder evidence. The actual
+`mutual_build_inductive_metadata` contract derives source-related arity and
+finished-body inventories with this relation from the real builder. Controls exercise
+staging/completion, later insertion, and failures for changed universes, renamed
+families or removed constructors. The relation describes reference observations;
+whole declaration-body semantics and deriving compatibility for every actual
+import update remain separate obligations.
+
+`TemplateMutualMetadata.v` proves that the public kernel view preserves this
+reference metadata for every declaration and its complete indexed environment.
+The environment-map proof accounts for overwritten keys and does not require a
+separate uniqueness premise. `run_mutual_import_reference_frame` derives a raw
+to checked metadata frame from actual accepted experimental import execution;
+every term already readable using the raw reference environment remains readable
+with the same result using the checked reference environment. No output-metadata
+certificate is assumed. This preserves the environment used to read a term; it
+does not identify that term with an elaborated declaration body. Formal controls
+cover nonzero-member families and constructors beneath a binder after the kernel
+view. The remaining import-call invariant must still establish the required
+source metadata and compatible updates before this final checking phase.
+
+The term reader retains the existing member-zero projection restriction. Formal
+fixtures are syntax controls, not well-formed-environment claims.
 
 For checked raw output, the optional diagnostic is:
 

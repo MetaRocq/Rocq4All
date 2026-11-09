@@ -545,7 +545,8 @@ Definition mutual_arity_source env first params i (body : Env.one_inductive_body
    rename params annotated = IOk body.(Env.ind_type) /\
    body.(Env.ind_name) = show_name (xi_name i) /\
    body.(Env.ind_indices) = List.rev (skipn (xi_nparams i) binders) /\
-   body.(Env.ind_relevance) = relevance_of_sort body.(Env.ind_sort).
+   body.(Env.ind_relevance) = relevance_of_sort body.(Env.ind_sort) /\
+   body.(Env.ind_ctors) = [].
 
 Lemma mutual_arity_action_source env first params st i :
  gwp (mutual_arity_action env first params st i)
@@ -571,7 +572,7 @@ Proof.
  exists source, annotated, (st_globals st1), binders.
  split; [exact translated|]. split; [exact plain|]. split; [exact annotation|].
  split; [exact telescope|]. split; [exact count|]. split; [exact shared|].
- split; [exact renamed|]. split; [reflexivity|]. split; [|reflexivity].
+ split; [exact renamed|]. split; [reflexivity|]. split; [|split; reflexivity].
  apply drop_ok in dropped as [-> _]. reflexivity.
 Qed.
 
