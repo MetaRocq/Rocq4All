@@ -370,7 +370,22 @@ Proof.
     - rw hxe. apply (interp_closed _ _ np _ _ _ xpredT).
       + cbn. exact (ST.wfm_container_args xpredT np).
       + intros n _. exact (hγ n).
-    - (* G6 (B1): a closed key argument does not read the environment. *)
+    - destruct hcl as [hcl|hlam]; last first.
+      { (* G6 (A): a lambda key argument reads only the parameters. *)
+        set x := nested_map_names (mvp_rename kn tg) (mvp_lower q a) in hlam |- *.
+        destruct (mvp_lam_arg_okb_inv _ _ _ _ _ _ hlam) as (na & na' & sA & sb & j & bd & A & hxe & _ & _ & _ & hfree & _ & hck & _).
+        rw hxe. cbn [interp]. destruct (Sort.is_propositional (Sort.super sb)); [reflexivity|].
+        have ht : (Σt, φ) ;;; [] |- A : tSort sA.
+        { exact (mvp_check_sound _ _ (Σt, φ) (fun _ => eq_refl) (mvp_mono_inst_sound _) [] A _
+            (mvp_check_mono _ _ _ hD _ _ _ hck) localenv_nil (mvp_univ_free_wf _ A hfree)). }
+        have hw := ((realized_sound_in Σt gt φ Σt modeled wft eq_refl).1 [] A _ ht).1.
+        apply lam_ext.
+        - apply (interp_closed _ _ 0 _ _ _ _ hw). intros n hn. lia.
+        - intros y _. apply (interp_closed _ _ (S np) (tInd (mkInd tg j) (mvp_instance md) (mvp_params_at np 1)) _ _ xpredT).
+          + cbn. apply forallb_forall. intros t' ht'. rw /mvp_params_at in ht'.
+            apply in_map_iff in ht' as [i [<- hi]]. apply in_seq in hi. cbn. apply Nat.ltb_lt. lia.
+          + intros [|n] hn; [reflexivity|]. exact (hγ n). }
+      (* G6 (B1): a closed key argument does not read the environment. *)
       set x := nested_map_names (mvp_rename kn tg) (mvp_lower q a) in hcl |- *.
       destruct (andb_prop _ _ hcl) as [hok1 hck]. destruct (andb_prop _ _ hok1) as [hok2' _].
       destruct (andb_prop _ _ hok2') as [hok3 _]. destruct (andb_prop _ _ hok3) as [_ hfree].

@@ -1632,17 +1632,62 @@ Definition mvp_closed_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : 
   closedu 0 a && mvp_univ_free a && closedn 0 a && closedn 0 (subst_instance ui p.(decl_type)) &&
   mvp_check (lookup_global D) mvp_mono_inst [] a (subst_instance ui p.(decl_type)).
 
+(** G6 (A): a lambda key argument [fun (x : A) => I_j pars], one binder,
+    over a closed, universe-free, checked domain [A] (as for closed
+    arguments), whose body is an index-free original body of the target at
+    its own parameters (lifted over the binder).  The container parameter's
+    type read at [ui] must be [forall (x' : A), Type_b] for the body sort [b]
+    (binder names may differ, relevances agree), and the lambda's codomain
+    annotation is [Sort.super b].  Example: [fun n => Tree] for
+    [P : nat -> Type] in [pfbox]. *)
+Definition mvp_lam_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  match a, subst_instance ui p.(decl_type) with
+  | tLambda na sA sS A (tSort b) (tInd ind u pars), tProd na' sA' sS' A' (tSort b') =>
+    (sA' == sA) && (sS' == sS) && (A' == A) && (b' == b) &&
+    (na'.(binder_relevance) == na.(binder_relevance)) &&
+    closedu 0 A && mvp_univ_free A && closedn 0 A &&
+    mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) &&
+    (relevance_of_sort sA == na.(binder_relevance)) && (sS == Sort.super b) &&
+    (ind.(inductive_mind) == target) && (u == mvp_instance md) &&
+    (pars == mvp_params_at #|md.(ind_params)| 1) &&
+    match nth_error md.(ind_bodies) ind.(inductive_ind) with
+    | Some bd => (bd.(ind_sort) == b) && is_nil bd.(ind_indices)
+    | None => false
+    end
+  | _, _ => false
+  end.
+
+Lemma mvp_lam_arg_okb_inv ui a p : mvp_lam_arg_okb ui a p = true ->
+  ∑ na na' sA b j bd A, a = tLambda na sA (Sort.super b) A (tSort b) (tInd (mkInd target j) (mvp_instance md) (mvp_params_at #|md.(ind_params)| 1)) /\
+    subst_instance ui p.(decl_type) = tProd na' sA (Sort.super b) A (tSort b) /\
+    na'.(binder_relevance) = na.(binder_relevance) /\
+    closedu 0 A /\ mvp_univ_free A /\ closedn 0 A /\
+    mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) /\
+    relevance_of_sort sA = na.(binder_relevance) /\
+    nth_error md.(ind_bodies) j = Some bd /\ bd.(ind_sort) = b /\ bd.(ind_indices) = [].
+Proof.
+  rw /mvp_lam_arg_okb. destruct a; try by []. destruct a2; try by []. destruct a3; try by [].
+  destruct (subst_instance ui (decl_type p)) eqn:ep; try by []. destruct t2; try by [].
+  move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7] h8] h9] h10] h11] h12] h13] h14] h15].
+  repeat match goal with H : is_true (_ == _) |- _ => apply eqb_eq in H end.
+  destruct ind as [m j]. cbn in *. subst.
+  destruct (nth_error (ind_bodies md) j) as [bd|] eqn:hb; [|discriminate].
+  move/andP: h15 => [e15 hi]. apply eqb_eq in e15. subst u.
+  exists na, na0, sA, (ind_sort bd), j, bd, a1. repeat split; try assumption.
+  all: try reflexivity. all: by destruct (ind_indices bd).
+Qed.
+
 Definition mvp_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
-  mvp_direct_arg_okb ui a p || mvp_closed_arg_okb ui a p.
+  mvp_direct_arg_okb ui a p || mvp_closed_arg_okb ui a p || mvp_lam_arg_okb ui a p.
 
 Definition mvp_arg_ok (ui : Instance.t) (a : term) (p : context_decl) : Prop :=
-  mvp_direct_arg_ok ui a p \/ mvp_closed_arg_okb ui a p = true.
+  mvp_direct_arg_ok ui a p \/ mvp_closed_arg_okb ui a p = true \/ mvp_lam_arg_okb ui a p = true.
 
 Lemma mvp_arg_okb_spec ui a p : reflect (mvp_arg_ok ui a p) (mvp_arg_okb ui a p).
 Proof.
   apply iff_reflect. rw /mvp_arg_okb /mvp_arg_ok. split.
-  - intros [h|h]; apply/orP; [left; now apply/mvp_direct_arg_okb_spec|now right].
-  - move/orP => [h|h]; [left; now apply/mvp_direct_arg_okb_spec|now right].
+  - intros [h|[h|h]]; apply/orP; [left; apply/orP; left; now apply/mvp_direct_arg_okb_spec|left; apply/orP; now right|now right].
+  - move/orP => [/orP [h|h]|h]; [left; now apply/mvp_direct_arg_okb_spec|right; now left|right; now right].
 Qed.
 
 Definition mvp_args_okb (k : mvp_key) (cmd : mutual_inductive_body) : bool :=

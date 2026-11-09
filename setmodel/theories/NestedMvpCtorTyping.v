@@ -13,7 +13,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLi
   PCUICGuardSpecification PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICWfUniverses PCUICUnivSubstitutionConv
   PCUICUnivSubstitutionTyp PCUICCompletion PCUICWeakeningTyp PCUICSubstitution PCUICSubslet PCUICInductiveRenamingFacts.
 From MetaRocq.PCUIC Require Import PCUICAbstractUniverseIdentity.
-From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
+From MetaRocq.PCUIC Require PCUICAlphaAdmissible PCUICAlphaCase.
 From MetaRocq.PCUIC Require PCUICUnivSubst.
 From MetaRocq.PCUIC Require PCUICTelescopeWf.
 From MetaRocq.PCUIC Require PCUICSigmaCalculus PCUICInstConv.
@@ -1046,7 +1046,45 @@ Proof.
     change (mvp_instance md) with uabs.
     change md.(ind_params) with (md.(ind_params) ,,, []).
     exact (mvp_type_ind_src [] j b hb hbi copy_params_src).
-  - move: hc. rw /mvp_closed_arg_okb => /andP [/andP [/andP [/andP [hcu hfree] hca] hcT] hck].
+  - move: hc. destruct (mvp_closed_arg_okb D ui a p) eqn:hcl; cbn; intros hc; last first.
+    { (* G6: a lambda key argument [fun x : A => I_j pars]. *)
+      destruct (mvp_lam_arg_okb_inv _ _ _ _ _ _ hc) as (na & na' & sA & b & j & bd & A & -> & ep & hrel & hcu & hfree & hca & hck & hr & hb & eb & hbi).
+      have hA0 : Σ ;;; [] |- A : tSort sA.
+      { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] A _ hck localenv_nil (mvp_univ_free_wf Σ A hfree)). }
+      have [hfA _] := typing_fixed Σ _ _ _ sw wfΣ0 hA0 mvp_swap_fixes.
+      have hpars : map rn (mvp_params_at #|md.(ind_params)| 1) = mvp_params_at #|md.(ind_params)| 1.
+      { rw /mvp_params_at map_map. reflexivity. }
+      have ea : rn (tLambda na sA (Sort.super b) A (tSort b) (tInd (mkInd target j) (mvp_instance md) (mvp_params_at #|md.(ind_params)| 1))) =
+        tLambda na sA (Sort.super b) A (tSort b) (tInd (mkInd kn j) uabs (mvp_params_at #|md.(ind_params)| 1)).
+      { cbn [nested_map_names]. rw hfA /nested_map_inductive /= copy_swap_target hpars. reflexivity. }
+      rw ea. split.
+      { cbn [nested_map_names]. rw hfA /nested_map_inductive /= mvp_swap_kn hpars. reflexivity. }
+      split; [by rw ep /= hca|].
+      have hw : wf_local Σs ([] ,,, md.(ind_params)) by rw app_context_nil_l; exact copy_params_src.
+      have hAs : Σs ;;; md.(ind_params) |- A : tSort sA.
+      { have h2 : Σs ;;; [] ,,, [] |- A : tSort sA.
+        { exact (weakening_env_typing Σ _ _ _ hA0 Σs.1 mvp_wf_source (nested_arities_extends Σ kn md)). }
+        have h3 := weakening_typing (gcc := gcc) (wfΣ := mvp_wf_source) hw h2.
+        rw (lift_closed _ _ _ hca) /= !app_context_nil_l in h3. exact h3. }
+      have hlA : forall nb : aname, nb.(binder_relevance) = na.(binder_relevance) -> lift_typing typing Σs md.(ind_params) (j_vass_s nb A sA).
+      { intros nb e. split; [exact tt|]. exists sA. split; [exact hAs|]. constructor. split; [reflexivity|exact (eq_trans hr (eq_sym e))]. }
+      have hwA : forall nb : aname, nb.(binder_relevance) = na.(binder_relevance) -> wf_local Σs (md.(ind_params) ,,, [vass nb sA A]).
+      { intros nb e. apply localenv_cons_abs; [exact copy_params_src|exact (hlA nb e)]. }
+      have hI := mvp_type_ind_src [vass na sA A] j bd hb hbi (hwA na eq_refl).
+      rw eb in hI.
+      have hwfb : wf_sort Σs b by exact (mvp_wf_sort_source _ _ _ hI).
+      have hsb : forall nb : aname, nb.(binder_relevance) = na.(binder_relevance) ->
+        Σs ;;; md.(ind_params) ,,, [vass nb sA A] |- tSort b : tSort (Sort.super b).
+      { intros nb e. apply type_Sort; [exact (hwA nb e)|exact hwfb]. }
+      have hP : forall nb : aname, nb.(binder_relevance) = na.(binder_relevance) ->
+        Σs ;;; md.(ind_params) |- tProd nb sA (Sort.super b) A (tSort b) : tSort (Sort.sort_of_product sA (Sort.super b)).
+      { intros nb e. apply type_Prod; [exact (hlA nb e)|exact (hsb nb e)]. }
+      rw ep. eapply type_Conv.
+      - eapply type_Lambda; [exact (hlA na eq_refl)|exact (hsb na eq_refl)|exact hI].
+      - exact (hP na' hrel).
+      - apply (PCUICAlphaCase.alpha_cumulSpec0_closed (wfΣ := mvp_wf_source)); [exact (hP na eq_refl)|exact (hP na' hrel)|].
+        constructor; first [reflexivity | exact (eq_sym hrel) | idtac]. }
+    move: hcl. rw /mvp_closed_arg_okb => /andP [/andP [/andP [/andP [hcu hfree] hca] hcT] hck].
     have ht : Σ ;;; [] |- a : p.(decl_type)@[ui].
     { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] a _ hck localenv_nil (mvp_univ_free_wf Σ a hfree)). }
     have [hf _] := typing_fixed Σ _ _ _ sw wfΣ0 ht mvp_swap_fixes.
