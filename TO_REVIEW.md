@@ -4069,6 +4069,90 @@ Decision, in two stages.
    already does with `positivity_drop`. For the nested path `le_upA` must
    then relate the two stored arities, so that both sides step alike.
 
+## 94. The applied arity lift is not an evaluation frame (STOP, needs a ruling, 2026-11-09)
+
+**Finding.** Notes 87 to 89 fixed the certified reduction of the arity
+lift as EAGER: `dn_upA_beta` pushes an applied lift whatever the lifted
+function, `tApp (tUpA (x:A,B) s' f) a ~> up_at B[a] s' (tApp f a)`;
+`dn_step_app` carries the side premise "the head is not an arity lift";
+an unapplied lift steps inside (`dn_step_upA`) and is a value once its
+function is one (`dn_whnf_upA`). With these rules the function position
+of an application is no longer a forced evaluation position:
+`tApp x b` with `x = tUpA T s' f`, `f` not a weak head normal form, steps
+by the push, which is neither a step of `x` under the application nor a
+contraction at a value `x`. The Template head simulation
+(`template/TemplateConversionHeadRanks.v`,
+`template/TemplateConversionPartialProofs.v`, copies in
+`typing/TemplateStaged.v`) is built on exactly that frame property:
+
+- `template_head_step_mkApps` (a step of `f` is a step of `mkApps f args`)
+  is false at an arity lift `f` with `args` nonempty;
+- `template_application_frame_steps` (a step of `tApp x b` is a step of
+  `x`, or `x` is a value) is false at such an `x`;
+- `template_spine_head_bound` (the head of a spine has a reduction task no
+  larger than the spine's) is FALSE, not merely harder to prove.
+
+**Counterexample to the size bound.** Take `f : nat -> Set` with a long
+weak head reduction, and
+`x = tUpA (nat -> Type2) Type3 (tUpA (nat -> Type1) Type2 (tUpA (nat -> Set) Type1 f))`.
+Unapplied, every step of `f` runs under three `dn_step_upA`, so its
+certificate has size `c + 3`. Applied to `b`, the three lifts are pushed
+to the root as type lifts, `dn_up_up` collapses them into ONE `tUp`, and
+every step of `f` then runs under `dn_step_up` and `dn_step_app` only:
+size `c + 2`. After a constant number of steps the task of the head `x`
+is larger than the task of `tApp x b`, so the well-founded induction on
+certificate sizes (`template_head_task_size`, `template_task_lt`) cannot
+call its hypothesis on the head, which is how every "an atom reduces under
+a spine" case concludes (`template_partial_reducing_application_head`).
+
+This is independent of the checker change: completeness quantifies over
+every typed annotated term, and an applied arity lift over a function that
+still reduces arises by substitution (`F (tUpA _ _ (h 0))` with
+`F := fun g => g 0`).
+
+**What still holds, and is done.** The conversion rules (`cumul_UpA`,
+`cumul_upA_beta`), typing, and everything that is not about certified
+steps: the typed group, the guard, the surface step with its beta through
+lifts (`source_beta`), the origin spine through lifts, the erasure
+agreement (all compile, see the handoff).
+
+**Options.**
+
+- (A) LAZY rule, recommended. `dn_upA_beta` gets the premise that the
+  lifted function is a weak head normal form (a certificate in `Type`),
+  and `dn_step_app` loses its side premise. Then `tApp [] b` and
+  `tUpA T s' []` are ordinary evaluation frames, every frame lemma and the
+  size bound hold unchanged, the Template reduction stays in step (it
+  evaluates the erased function in head position too), and the push is a
+  silent step at a value. Erasure determinism is unaffected (the value
+  forms are the same). Cost: the certified rules in pcuic and their
+  users (`PCUICDeepNormal.v`, `PCUICNormalCertificate.v`, determinism in
+  `PCUICNormalComplete.v`, `PCUICNormalCertificateRename.v`,
+  `PCUICErasureNormalDeterminism.v`), and the typed machine
+  (`typed/PCUICSafeConversionView.v`, `upA_beta_head_step` and the
+  application case of `recursive_computational_head_body`), which must
+  produce the weak head normal form certificate of the function when its
+  head has no step. No computable certifier exists in `Type` today
+  (`retained_whnf_head` is squashed and needs typing), so (A) needs one
+  (about 25 value and neutral rules, each a lookup) with its completeness.
+  A premise in `Prop` is not enough: the frame lemma needs a sized
+  certificate.
+- (B) Keep the EAGER rule and rebuild the Template head simulation: a
+  measure in which lift frames weigh nothing, general evaluation contexts
+  in place of `template_wrap w (mkApps t outer)`, and a simulation of the
+  push with the collapse of root type lifts. This touches every size
+  argument of the template group, and the untyped checker and nested
+  positivity probably need the same.
+- (C) A Template side lemma "the weak head normal form of `X args` is that
+  of `(whnf X) args`" for a non atomic `X`, proved on executions. It would
+  remove the need for the head's own task, but the simulation was designed
+  to avoid exactly this lemma, and it has no termination measure at hand.
+
+Not decided here: (A) changes the reduction rule of notes 87 to 89, and
+(B) changes the structure of the Template simulation; both are beyond a
+small spec question. The safechecker port stops at
+`template/TemplateConversionHeadRanks.v:255`.
+
 ---
 
 # Block merged from `fully-annotated-syntax` (merge of 2026-11-09)
