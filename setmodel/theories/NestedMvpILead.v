@@ -138,6 +138,13 @@ Proof.
   destruct (no_ind_occ C d'.(decl_type)) eqn:e; cbn; [exact IH|]. now intros [= <-].
 Qed.
 
+(** A prefix of fixed fields lies within the leading fields. *)
+Lemma mvp_lead_prefix C Ξ1 T : (forall e, In e Ξ1 -> no_ind_occ C e.(decl_type)) -> #|Ξ1| <= mvp_lead C (Ξ1 ++ T).
+Proof.
+  induction Ξ1 as [|e Ξ1 IH]; intros h; cbn; [lia|].
+  rewrite (h e (or_introl eq_refl)). have := IH (fun e' he => h e' (or_intror he)). lia.
+Qed.
+
 (** [t] does not mention its [q] innermost variables: it is the lift of its lowering. *)
 Definition mvp_lower_okb (q : nat) (t : term) : bool := lift0 q (mvp_lower q t) == t.
 
