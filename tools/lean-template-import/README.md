@@ -225,8 +225,24 @@ correspondence, ordered block inventory, metadata-erasure invariance, and
 compatibility of source-reference restoration with native binding and actual
 annotation preservation. `mutual_annotated_native_read` still requires the
 source-expanded body to be readable in the corresponding environment; it does
-not derive the missing global reference invariant. The term reader retains the
-existing member-zero projection restriction. Formal fixtures are syntax controls,
+not derive the missing global reference invariant.
+
+`LeanMutualReadbackTerm.v` now proves the core-expression inverse from
+explicit reference metadata: source universe arities, selected mutual-family
+names, constructor names, and presence of referenced keys. The proof handles
+binders, applications, lets, sorts, constants and bounded natural chains;
+`mutual_read_annotated_execution` connects it directly to actual translation
+and annotation graphs. The grouped reference facts follow from a local
+`mutual_family_source` contract and lookup of its emitted block via
+`mutual_family_reference_metadata`. These facts are not yet derived for the
+complete final import state: payload preservation under subsequent updates,
+all reference presence, and parameter-certificate/read-back composition remain
+open. The concrete two-member regression discharges the metadata hypotheses
+for every core expression in its syntax model, including a nonzero-member
+constructor under a binder and a changed relevance annotation. This syntax
+model is not claimed to be a well-formed environment.
+
+The term reader retains the existing member-zero projection restriction. Formal fixtures are syntax controls,
 not well-formed-environment claims.
 
 For checked raw output, the optional diagnostic is:
