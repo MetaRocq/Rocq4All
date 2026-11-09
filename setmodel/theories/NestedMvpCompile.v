@@ -294,7 +294,9 @@ Definition mvp_copy_field (C : kername) (cmd : mutual_inductive_body) (k : mvp_k
   | mk_pi na s1 s2 X b idx =>
     nfv_product na (subst_instance k.1.2 s1) (subst_instance k.1.2 s2)
       (subst (List.rev k.2) q (subst_instance k.1.2 X)) (ref b (S q) idx)
-  | mk_fixed => mvp_view_of_term target mvp_instance (subst (List.rev k.2) q (subst_instance k.1.2 tc))
+  | mk_fixed =>
+    (* G6 (A): a recognised β-field is read at its β-reduct *)
+    mvp_view_of_term target mvp_instance (mvp_beta_or target (subst (List.rev k.2) q (subst_instance k.1.2 tc)))
   end.
 
 (** G2: the fields of a copy are the container's fields read at the

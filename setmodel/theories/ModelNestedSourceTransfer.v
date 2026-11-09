@@ -321,7 +321,7 @@ Proof.
   have hcmd : mvp_container rest (C, ui, k2) = Some cdecl by rw /mvp_container /= hlk.
   have hocc : mvp_ioccurrences_okb rest kn tg md.
   { move: transfer => /andP [/andP [h1 _] h2]. exact (mvp_ioccurrences_okb_of _ _ _ _ h1 h2). }
-  destruct (mvp_compile_icopies_certb rest kn tg md hocc _ hin) as (cmd & hc & cert).
+  destruct (mvp_compile_icopies_certb rest kn tg md hocc copy _ hin) as (cmd & hc & cert).
   rw hcmd in hc. injection hc as <-.
   destruct (proj1 (proj1 (mvp_copy_okb_spec rest kn tg md) copy) _ _ hin hcmd) as (cu & hargs & _).
   cbn [fst snd] in cert, hargs.

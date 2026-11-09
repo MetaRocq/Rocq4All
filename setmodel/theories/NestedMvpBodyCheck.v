@@ -317,7 +317,7 @@ Proof.
   split.
   - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (copy_body_sort_wf Σ0 md wfΣ0 k cmd hcm hmono b0 bc hb)].
     cbn. apply (mvp_copy_arity_wf k cmd b0 bc hk hcm hb).
-    exact (mvp_copy_indices_okb_spec D cmd (proj2 (proj2 (proj2 (proj2 (proj2 (proj1 (proj1 (mvp_copy_okb_spec D kn target md) hcopy) k cmd hk hcm)))))) b0 bc hb).
+    exact (mvp_copy_indices_okb_spec D cmd (proj1 (proj2 (proj2 (proj2 (proj2 (proj2 (proj1 (proj1 (mvp_copy_okb_spec D kn target md) hcopy) k cmd hk hcm))))))) b0 bc hb).
   - have hr' := ind_relevance_compat ob. cbn [mvp_copy_body nbv_sort nbv_relevance].
     move: hr'. now destruct (ind_sort bc).
 Qed.
@@ -405,7 +405,7 @@ Proof.
   apply (nested_mvp_body_check_of Σ kn target md.(ind_universes) (mvp_params md) _ _ r _ hr).
   - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (copy_body_sort_wf Σ0 md wfΣ0 k cmd hcm hmono b0 bc hb)].
     cbn. apply (mvp_copy_arity_wf k cmd b0 bc hk hcm hb).
-    exact (mvp_copy_indices_okb_spec D cmd (proj2 (proj2 (proj2 (proj2 (proj2 (proj1 (proj1 (mvp_copy_okb_spec D kn target md) hcopy) k cmd hk hcm)))))) b0 bc hb).
+    exact (mvp_copy_indices_okb_spec D cmd (proj1 (proj2 (proj2 (proj2 (proj2 (proj2 (proj1 (proj1 (mvp_copy_okb_spec D kn target md) hcopy) k cmd hk hcm))))))) b0 bc hb).
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_valid D kn target md ne hsrc hfo hcv hidx) hr).
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_parameters D kn target md) hr).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.
