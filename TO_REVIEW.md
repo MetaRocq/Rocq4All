@@ -3511,3 +3511,28 @@ false. Three options were considered:
 Chosen: (a). The export and roundtrip files consume `kernel_env_rel`, and
 handle the fallback through the `template_eta_expansion` readback. No other
 statement is weakened.
+
+## 75. The untyped checker's sort branch of `comparable_types` is false at lifts (decided 2026-11-08, port deferred)
+
+`UntypedConversionSoundness.v` states soundness of an accepted comparison
+under `comparable_types Γ A B`: the types are convertible at a sort, or both
+are sorts. The second branch is false with explicit lifts. Take
+`Γ = [X : Type0]`, `t = tRel 0 : tSort Type0` and
+`u = tUp Type0 Type1 (tRel 0) : tSort Type1`. Both types are sorts, `trans`
+erases the lift, so the checker accepts by its syntactic shortcut, and the
+conclusion `cumulSpec0 Conv t u (tSort Type0)` needs `u : tSort Type0`, which
+no rule derives. The same happens inside the product step: Template products
+carry no sorts, so the domains `Nat : Type0` and `tUp Type0 Type1 Nat : Type1`
+of two convertible products (related by `cumul_up_dom`) are compared under
+the sort branch and the recursive conclusion is false.
+
+Decision: follow the split checker (notes 43 and 45). The type premise
+becomes `Chain Σ Γ A B`, and the property carried through the checker's
+recursion is the lift-insensitive one the split checker uses
+(`template_erased_join`, recovered as a conversion at the left type by
+`template_erased_join_conversion` once the types are chained). This is a
+restatement of the untyped package (17 stale files, about 8000 lines). In
+this run only `UntypedRelevance.v` was ported (the section and
+`relevance_typed`/`is_proof_typed` take `DeepNormalizationIn`, needed by
+`sort_of_type_compare`, which replaces the removed `typing_types_comparison`);
+the rest of the port is left for a later run.
