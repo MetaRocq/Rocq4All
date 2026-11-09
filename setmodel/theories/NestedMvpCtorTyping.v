@@ -19,7 +19,7 @@ From MetaRocq.PCUIC Require PCUICTelescopeWf.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclarations NestedMutualTyping
   NestedMutualChecking NestedStagedTyping NestedInductiveRenaming NestedInductiveRenamingTyping
   NestedInductiveRenamingPrefix FreshNameInvariance NestedMvpCompile NestedMvpTarget NestedMvpTyping NestedMutualSyntax
-  ModelPCUICLemmas NestedMvpInfer.
+  ModelPCUICLemmas NestedMvpInfer NestedMvpCtxInst.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -499,6 +499,31 @@ Proof.
     rewrite mvp_params_context /app_context app_nil_l mvp_params_inst.
     have e := nested_binders_extended (mvp_params md) #|Ξ|. rewrite mvp_params_context mvp_params_len in e.
     rewrite -e. exact (ctx_inst_params Σt _ _ mvp_params_assumption mvp_params_closed hw). }
+  have ht := type_Ind Σt _ (mkInd target j) uabs _ _ _ hw (mvp_target_declared _ _ hb) mvp_consistent hci.
+  change (ind_sort (arities_body b)) with (ind_sort b) in ht. now rewrite mvp_sort_id in ht.
+Qed.
+
+(** Indexed version: the index arguments instantiate the (universe-instantiated)
+    index telescope after the parameters. *)
+Lemma mvp_type_iind Ξ j b idx : nth_error mt.(ind_bodies) j = Some b ->
+  wf_sort Σ b.(ind_sort) -> wf_local Σt (md.(ind_params) ,,, Ξ) ->
+  ctx_inst (typing Σt) (md.(ind_params) ,,, Ξ) idx
+    (subst_telescope (List.rev (mvp_params_at #|md.(ind_params)| #|Ξ|)) 0 (List.rev (subst_instance uabs b.(ind_indices)))) ->
+  Σt ;;; md.(ind_params) ,,, Ξ |- tInd (mkInd target j) uabs (mvp_params_at #|md.(ind_params)| #|Ξ| ++ idx) : tSort b.(ind_sort).
+Proof.
+  intros hb hs hw hix.
+  have hpar : ctx_inst (typing Σt) (md.(ind_params) ,,, Ξ) (mvp_params_at #|md.(ind_params)| #|Ξ|)
+    (List.rev (subst_instance uabs md.(ind_params))).
+  { rewrite mvp_params_inst.
+    have e := nested_binders_extended (mvp_params md) #|Ξ|. rewrite mvp_params_context mvp_params_len in e.
+    rewrite -e. exact (ctx_inst_params Σt _ _ mvp_params_assumption mvp_params_closed hw). }
+  have hci : ctx_inst (typing Σt) (md.(ind_params) ,,, Ξ) (mvp_params_at #|md.(ind_params)| #|Ξ| ++ idx)
+    (List.rev (ind_telescope (arities_decl mt) (arities_body b) uabs)).
+  { rewrite /ind_telescope. cbn [arities_decl arities_body ind_params ind_indices].
+    change (ind_params mt) with (nested_binders_context (mvp_params md)).
+    rewrite mvp_params_context subst_instance_app_ctx /app_context List.rev_app_distr.
+    apply ctx_inst_join; [exact hpar|exact hix|].
+    rewrite mvp_params_inst. exact (assumption_context_rev_In _ mvp_params_assumption). }
   have ht := type_Ind Σt _ (mkInd target j) uabs _ _ _ hw (mvp_target_declared _ _ hb) mvp_consistent hci.
   change (ind_sort (arities_body b)) with (ind_sort b) in ht. now rewrite mvp_sort_id in ht.
 Qed.
