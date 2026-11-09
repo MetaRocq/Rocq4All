@@ -100,7 +100,9 @@ Inductive xexpr : Set :=
 | XLet (n : lean_name) (ty val body : xexpr)
 | XProj (tn : lean_name) (idx : N) (s : xexpr)
 | XNat (s : string)
-| XStr (s : string).
+| XStr (s : string)
+(** a node of the export DAG: [e], with the id [u] of its export line ([resolve_s]) *)
+| XShared (u : N) (e : xexpr).
 
 Record xconst : Set := {
   xc_name : lean_name; xc_univs : list lean_name; xc_type : xexpr; xc_body : option xexpr;
@@ -392,6 +394,37 @@ Lemma resolve_unfold f :
   resolve f = (ilet st := r_lines rs_init (lf_lines f) in IOk (List.rev (rs_decls st))).
 Proof. unfold resolve. destruct (r_lines rs_init (lf_lines f)); cbn [ibind]; now rewrite ?rev'_rev. Qed.
 
+(** The same, keeping the DAG of the export: an expression line with a
+    fresh id [u] is stored as [XShared u e], so the translation can share
+    the work on a node referenced more than once ([st_memo]).  A redefined
+    id stores its expression unwrapped: every [XShared u e] of the result
+    has the [e] of the first definition of [u].  Apart from the [XShared]
+    nodes, the result is that of [resolve] ([resolve_s_erase]). *)
+Definition r_line_s (st : rstate) (l : lline) : ires rstate :=
+  match l with
+  | LExpr id r =>
+    ilet e := r_expr_rec st r in
+    let p := N.succ_pos id in
+    let e := match PositiveMap.find p (rs_exprs st) with Some _ => e | None => XShared id e end in
+    IOk {| rs_names := rs_names st; rs_levels := rs_levels st;
+           rs_exprs := PositiveMap.add p e (rs_exprs st);
+           rs_reserved := rs_reserved st; rs_decls := rs_decls st |}
+  | _ => r_line st l
+  end.
+
+Fixpoint r_lines_s (st : rstate) (ls : list lline) : ires rstate :=
+  match ls with
+  | [] => IOk st
+  | l :: ls => ilet st := r_line_s st l in r_lines_s st ls
+  end.
+
+Definition resolve_s (f : lfile) : ires (list xdecl) :=
+  ilet st := r_lines_s rs_init (lf_lines f) in IOk (List.rev' (rs_decls st)).
+
+Lemma resolve_s_unfold f :
+  resolve_s f = (ilet st := r_lines_s rs_init (lf_lines f) in IOk (List.rev (rs_decls st))).
+Proof. unfold resolve_s. destruct (r_lines_s rs_init (lf_lines f)); cbn [ibind]; now rewrite ?rev'_rev. Qed.
+
 (** ** The translation ([direct_template.ml]) *)
 
 Inductive symbol : Set :=
@@ -430,25 +463,27 @@ Record istate := {
   st_globals : genv;
   st_busy : KernameSet.t;
   st_done : KernameSet.t;
-  st_decls : Env.global_declarations (* newest first *) }.
+  st_decls : Env.global_declarations (* newest first *);
+  (** translations of DAG nodes, by node id and universe environment *)
+  st_memo : PositiveMap.t (list (list (lean_name * Sort.t) * term)) }.
 
 Definition st_init : istate := {| st_globals := KernameMap.empty _; st_busy := KernameSet.empty;
-  st_done := KernameSet.empty; st_decls := [] |}.
+  st_done := KernameSet.empty; st_decls := []; st_memo := PositiveMap.empty _ |}.
 
 (** [Hashtbl.add st.globals]: visible to lookups, not a declaration. *)
 Definition add_global (st : istate) (k : kername) (d : Env.global_decl) : istate :=
   {| st_globals := KernameMap.add k d (st_globals st); st_busy := st_busy st; st_done := st_done st;
-     st_decls := st_decls st |}.
+     st_decls := st_decls st; st_memo := st_memo st |}.
 
 (** [push]: a declaration of the result. *)
 Definition push (st : istate) (k : kername) (d : Env.global_decl) : istate :=
   {| st_globals := KernameMap.add k d (st_globals st); st_busy := st_busy st; st_done := st_done st;
-     st_decls := (k, d) :: st_decls st |}.
+     st_decls := (k, d) :: st_decls st; st_memo := st_memo st |}.
 
 Definition set_busy (st : istate) (busy : KernameSet.t) : istate :=
-  {| st_globals := st_globals st; st_busy := busy; st_done := st_done st; st_decls := st_decls st |}.
+  {| st_globals := st_globals st; st_busy := busy; st_done := st_done st; st_decls := st_decls st; st_memo := st_memo st |}.
 Definition set_done (st : istate) (done_ : KernameSet.t) : istate :=
-  {| st_globals := st_globals st; st_busy := st_busy st; st_done := done_; st_decls := st_decls st |}.
+  {| st_globals := st_globals st; st_busy := st_busy st; st_done := done_; st_decls := st_decls st; st_memo := st_memo st |}.
 
 (** Universe parameters and their sorts. *)
 Definition uenv := list (lean_name * Sort.t).
@@ -458,6 +493,32 @@ Fixpoint uassoc (n : lean_name) (env : uenv) : option Sort.t :=
   | [] => None
   | (m, u) :: env => if name_eqb n m then Some u else uassoc n env
   end.
+
+(** *** The memo of DAG nodes ([XShared]) *)
+
+Fixpoint uenv_eqb (a b : uenv) : bool :=
+  match a, b with
+  | [], [] => true
+  | (m, u) :: a, (m', u') :: b => name_eqb m m' && Sort.eqb u u' && uenv_eqb a b
+  | _, _ => false
+  end.
+
+Fixpoint memo_assoc {A} (env : uenv) (l : list (uenv * A)) : option A :=
+  match l with
+  | [] => None
+  | (env', t) :: l => if uenv_eqb env env' then Some t else memo_assoc env l
+  end.
+
+Definition memo_find (st : istate) (u : N) (env : uenv) : option term :=
+  match PositiveMap.find (N.succ_pos u) (st_memo st) with
+  | Some l => memo_assoc env l
+  | None => None
+  end.
+
+Definition memo_add (st : istate) (u : N) (env : uenv) (t : term) : istate :=
+  let l := match PositiveMap.find (N.succ_pos u) (st_memo st) with Some l => l | None => [] end in
+  {| st_globals := st_globals st; st_busy := st_busy st; st_done := st_done st; st_decls := st_decls st;
+     st_memo := PositiveMap.add (N.succ_pos u) ((env, t) :: l) (st_memo st) |}.
 
 Fixpoint level (env : uenv) (l : xlev) : ires Sort.t :=
   match l with
@@ -1113,6 +1174,11 @@ Definition step_translate (st : istate) (env : uenv) (e : xexpr) : M (term * ist
       end
     | None => mdecline "malformed UTF-8 in a string literal"
     end
+  | XShared u e =>
+    match memo_find st u env with
+    | Some t => mret (t, st)
+    | None => mlet (t, st) := translate st env e in mret (t, memo_add st u env t)
+    end
   end.
 
 Definition translate_annotated (st : istate) (env : uenv) (e : xexpr) : M (term * istate) :=
@@ -1717,8 +1783,20 @@ Definition ordinary_recursors (ds : list xdecl) : bool :=
 Definition import_step (ds : list xdecl) :=
   if ordinary_recursors ds then step (symbol_table ds) else step_nested (symbol_table ds).
 
-Definition import_lean (f : lfile) : partial import_result :=
+(** The specification run: the unshared [resolve] output, no memo hits.
+    [LeanTranslateRun.import_lean_plain_eq] shows that [import_lean]
+    (the executable, over the export DAG) yields the same results. *)
+Definition import_lean_plain (f : lfile) : partial import_result :=
   match resolve f with
+  | IReject msg => p_ret (ImportRejected msg)
+  | IDecline msg => p_ret (ImportDeclined msg)
+  | IOk ds =>
+    p_bind (translator_pfix (import_step ds) (CImport st_init ds))
+      (fun r : ires istate => p_ret (import_of_ires r))
+  end.
+
+Definition import_lean (f : lfile) : partial import_result :=
+  match resolve_s f with
   | IReject msg => p_ret (ImportRejected msg)
   | IDecline msg => p_ret (ImportDeclined msg)
   | IOk ds =>

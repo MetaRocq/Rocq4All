@@ -250,6 +250,7 @@ Section Survey.
 Context {tgc : TemplateGuardChecker} (sprop : bool)
   (survey_defined : forall A (p : partial A), defined p).
 Import LeanTranslate LeanAst LeanQuotient.
+From Stdlib Require Import FMapPositive.
 
 Definition survey_prepare (s : string) : option (ires (list xdecl)) :=
   LeanStream.parse_resolve_lean s.
@@ -280,27 +281,44 @@ Definition xdecl_names (d : xdecl) : list string :=
 (** The constants an expression mentions, with repetitions, by an
     accumulator (the expressions are trees: shared subterms are visited
     once per occurrence). *)
-Fixpoint xexpr_refs (e : xexpr) (acc : list lean_name) : list lean_name :=
+(** The constant names an expression mentions, in the order of their
+    first occurrence (left to right).  The walk follows the export DAG:
+    a shared node ([XShared]) already visited contributes nothing more,
+    which drops only repeated names (the first occurrences keep their
+    order, so [first_failed] answers as on the unshared tree). *)
+Fixpoint xexpr_refs_dag (e : xexpr) (s : PositiveMap.t unit * list lean_name) : PositiveMap.t unit * list lean_name :=
   match e with
-  | XConst n _ => n :: acc
-  | XApp f a => xexpr_refs f (xexpr_refs a acc)
-  | XLam _ a b | XPi _ a b => xexpr_refs a (xexpr_refs b acc)
-  | XLet _ a v b => xexpr_refs a (xexpr_refs v (xexpr_refs b acc))
-  | XProj tn _ s => tn :: xexpr_refs s acc
-  | _ => acc
+  | XConst n _ => (fst s, n :: snd s)
+  | XApp f a => xexpr_refs_dag a (xexpr_refs_dag f s)
+  | XLam _ a b | XPi _ a b => xexpr_refs_dag b (xexpr_refs_dag a s)
+  | XLet _ a v b => xexpr_refs_dag b (xexpr_refs_dag v (xexpr_refs_dag a s))
+  | XProj tn _ x => xexpr_refs_dag x (fst s, tn :: snd s)
+  | XShared u x =>
+    let p := N.succ_pos u in
+    match PositiveMap.find p (fst s) with
+    | Some _ => s
+    | None => xexpr_refs_dag x (PositiveMap.add p tt (fst s), snd s)
+    end
+  | _ => s
   end.
 
 (** Whether an expression contains a natural number literal and whether
-    it contains a string literal. *)
-Fixpoint xexpr_lits (e : xexpr) (acc : bool * bool) : bool * bool :=
+    it contains a string literal (over the DAG, as [xexpr_refs_dag]). *)
+Fixpoint xexpr_lits_dag (e : xexpr) (s : PositiveMap.t unit * (bool * bool)) : PositiveMap.t unit * (bool * bool) :=
   match e with
-  | XNat _ => (true, snd acc)
-  | XStr _ => (fst acc, true)
-  | XApp f a => xexpr_lits f (xexpr_lits a acc)
-  | XLam _ a b | XPi _ a b => xexpr_lits a (xexpr_lits b acc)
-  | XLet _ a v b => xexpr_lits a (xexpr_lits v (xexpr_lits b acc))
-  | XProj _ _ s => xexpr_lits s acc
-  | _ => acc
+  | XNat _ => (fst s, (true, snd (snd s)))
+  | XStr _ => (fst s, (fst (snd s), true))
+  | XApp f a => xexpr_lits_dag f (xexpr_lits_dag a s)
+  | XLam _ a b | XPi _ a b => xexpr_lits_dag a (xexpr_lits_dag b s)
+  | XLet _ a v b => xexpr_lits_dag a (xexpr_lits_dag v (xexpr_lits_dag b s))
+  | XProj _ _ x => xexpr_lits_dag x s
+  | XShared u x =>
+    let p := N.succ_pos u in
+    match PositiveMap.find p (fst s) with
+    | Some _ => s
+    | None => xexpr_lits_dag x (PositiveMap.add p tt (fst s), snd s)
+    end
+  | _ => s
   end.
 
 Definition xdecl_exprs (d : xdecl) : list xexpr :=
@@ -312,12 +330,13 @@ Definition xdecl_exprs (d : xdecl) : list xexpr :=
   end.
 
 Definition xdecl_refs (d : xdecl) : list string :=
-  map show_name (fold_right xexpr_refs [] (xdecl_exprs d)).
+  map show_name (List.rev (snd (fold_left (fun s e => xexpr_refs_dag e s) (xdecl_exprs d)
+    (PositiveMap.empty unit, [])))).
 
 (** Which literal kinds the declaration mentions directly: "nat", "str",
     "nat,str" or "". *)
 Definition xdecl_lits (d : xdecl) : string :=
-  match fold_right xexpr_lits (false, false) (xdecl_exprs d) with
+  match snd (fold_left (fun s e => xexpr_lits_dag e s) (xdecl_exprs d) (PositiveMap.empty unit, (false, false))) with
   | (true, true) => "nat,str"
   | (true, false) => "nat"
   | (false, true) => "str"

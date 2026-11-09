@@ -908,7 +908,7 @@ Proof.
     destruct (ann_plain_inv _ _ hpt ha) as [hpT he].
     rewrite <- read_erase_plain, he, read_erase_plain by assumption.
     apply (read_tr ns m env uctx ce e0 t0 x0 hu hce hc ht); [|exact hx]. now rewrite <- (ann_refs _ _ ha). }
-  induction e as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn j c ihc|s|s]
+  induction e as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn j c ihc|s|s|u e ihe]
     in t, T, x |- *; intros ht ha hp hx; try (refine (hcore _ _ _ _ _ ht ha hp hx); exact I);
       cbn [tr canon_expr] in ht, hx.
   - destruct (tr _ _ a) as [ta| |] eqn:hta; cbn [ibind] in ht; try discriminate.
@@ -1062,8 +1062,8 @@ Proof.
   intros hp h. induction h as [|a a' args args' ha _ ih] in ns, hp |- *; destruct ns as [|n ns];
     try reflexivity; try (destruct a, a'; reflexivity).
   inversion hp as [|? ? hpa hps]; subst. cbn [map rels_eqb bvars_eqb].
-  destruct a' as [m| | | | | | | | |].
-  2-10: destruct a; try reflexivity; cbn in ha; try (injection ha as ha; discriminate ha).
+  destruct a' as [m| | | | | | | | | |].
+  2-11: destruct a; try reflexivity; cbn in ha; try (injection ha as ha; discriminate ha).
   apply read_bvar in ha; [|exact hpa]. subst a. cbn [rels_eqb]. rewrite ih by exact hps. f_equal.
   apply eq_true_iff_eq. rewrite Nat.eqb_eq, N.eqb_eq. split.
   - intros e. apply (f_equal N.of_nat) in e. now rewrite !N2Nat.id in e.
@@ -1410,7 +1410,7 @@ Proof.
   { intros e0 t0 T0 hc ht ha hp. pose proof (tr_plainb ds _ _ _ hc ht) as hpt.
     destruct (ann_plain_inv _ _ hpt ha) as [hpT he]. apply (refs_erase _ hpT). rewrite he.
     apply (refs_erase _ hpt). apply (tr_refs env e0 t0 hc ht). now rewrite <- (ann_refs _ _ ha). }
-  induction e as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn j c ihc|s|s]
+  induction e as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn j c ihc|s|s|u e ihe]
     in t, T |- *; intros ht ha hp; try (refine (hcore _ _ _ _ ht ha hp); exact I); cbn [tr] in ht.
   - destruct (tr _ _ a) as [ta| |] eqn:hta; cbn [ibind] in ht; try discriminate.
     destruct (tr _ _ f) as [tf| |] eqn:htf; cbn [ibind] in ht; try discriminate. injection ht as <-.

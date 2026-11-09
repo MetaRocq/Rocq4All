@@ -487,6 +487,7 @@ Fixpoint lits_ok (e : xexpr) : Prop :=
   | XLet _ a v b => lits_ok a /\ lits_ok v /\ lits_ok b
   | XProj _ _ s => lits_ok s
   | XBVar _ | XSort _ | XConst _ _ | XStr _ => True
+  | XShared _ _ => False  (* emit/read-back is stated for unshared (resolve) output *)
   end.
 
 Local Ltac transport e :=
@@ -534,7 +535,7 @@ Local Ltac finish_intern :=
 Lemma emit_expr_spec s st e : rel s st -> lits_ok e ->
   exists st', ext s st (fst (emit_expr s e)) st' /\ r_expr st' (snd (emit_expr s e)) = IOk e.
 Proof.
-  induction e as [n|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn i x ih|k|k]
+  induction e as [n|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn i x ih|k|k|u e ihe]
     in s, st |- *; intros h hl; cbn [emit_expr lits_ok] in *; pose proof (ext_refl s st h) as e0.
   - finish_intern.
   - run (fun s st h => emit_level_spec s st l h). finish_intern.
@@ -554,6 +555,7 @@ Proof.
   - run (fun s st h => emit_name_spec s st tn h). run (fun s st h => ih s st h hl). finish_intern.
   - rewrite hl. finish_intern.
   - finish_intern.
+  - destruct hl.
 Qed.
 
 (** ** Declarations *)
@@ -1631,7 +1633,7 @@ Fixpoint cfix (ce : cenv) (e : xexpr) : Prop :=
   | XLam n a b | XPi n a b => canon_name n = n /\ cfix ce a /\ cfix ce b
   | XLet n a v b => canon_name n = n /\ cfix ce a /\ cfix ce v /\ cfix ce b
   | XProj tn _ s => canon_name tn = tn /\ cfix ce s
-  | XNat _ | XStr _ => False
+  | XNat _ | XStr _ | XShared _ _ => False
   end.
 
 Lemma omap_fix {A} (f : A -> option A) l : Forall (fun x => f x = Some x) l -> omap f l = Some l.
@@ -1646,7 +1648,7 @@ Qed.
 
 Lemma cfix_canon ce e : cfix ce e -> canon_expr ce e = Some e.
 Proof.
-  induction e as [n|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn i x ih|k|k];
+  induction e as [n|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn i x ih|k|k|u e ihe];
     cbn [cfix canon_expr]; try easy.
   - intros h. now rewrite h.
   - intros [hn hus]. now rewrite (omap_fix _ _ hus), hn.
@@ -1667,7 +1669,7 @@ Qed.
 Lemma canon_cfix ce e e' : ce_good ce -> canon_expr ce e = Some e' -> cfix (ce_fix ce) e'.
 Proof.
   intros hg.
-  induction e as [n|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn i x ih|k|k]
+  induction e as [n|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn i x ih|k|k|u e ihe]
     in e' |- *; cbn [canon_expr].
   - now intros [= <-].
   - destruct (ce_level ce l) as [l'|] eqn:e; cbn; [|discriminate]. intros [= <-]. cbn.
@@ -1688,6 +1690,7 @@ Proof.
     split; [apply canon_name_idem|now apply ih].
   - destruct (decimal_value k) as [n|]; [|discriminate]. destruct (100000 <? n)%N; [discriminate|].
     intros [= <-]. apply cfix_nat_chain.
+  - discriminate.
   - discriminate.
 Qed.
 
@@ -1782,7 +1785,7 @@ Lemma rename_tfix H ce ns t t' :
   Forall (fun n => canon_name n = n) ns -> tfix H ce t -> rename_pis ns t = Some t' -> tfix H ce t'.
 Proof.
   induction ns as [|x ns ih] in t, t' |- *; intros hns ht; cbn [rename_pis]; [now intros [= <-]|].
-  destruct t as [| | | | |y a b| | | |]; try discriminate.
+  destruct t as [| | | | |y a b| | | | |]; try discriminate.
   destruct (rename_pis ns b) as [b'|] eqn:e; [|discriminate]. intros [= <-].
   inversion hns as [|? ? hx hns']; subst. destruct ht as [(hy & ha & hb) hk].
   cbn [contract_x] in hk. injection hk as hka hkb.
@@ -1793,14 +1796,14 @@ Qed.
 Lemma rename_idem ns t t' : rename_pis ns t = Some t' -> rename_pis ns t' = Some t'.
 Proof.
   induction ns as [|x ns ih] in t, t' |- *; cbn [rename_pis]; [now intros [= <-]|].
-  destruct t as [| | | | |y a b| | | |]; try discriminate.
+  destruct t as [| | | | |y a b| | | | |]; try discriminate.
   destruct (rename_pis ns b) as [b'|] eqn:e; [|discriminate]. intros [= <-]. now rewrite (ih _ _ e).
 Qed.
 
 Lemma pi_names_canonical ce n t ns : cfix ce t -> pi_names n t = Some ns -> Forall (fun x => canon_name x = x) ns.
 Proof.
   induction n as [|n ih] in t, ns |- *; cbn [pi_names]; [intros _ [= <-]; constructor|].
-  destruct t as [| | | | |y a b| | | |]; try discriminate. intros (hy & _ & hb).
+  destruct t as [| | | | |y a b| | | | |]; try discriminate. intros (hy & _ & hb).
   destruct (pi_names n b) eqn:e; [|discriminate]. intros [= <-]. constructor; [exact hy|]. now apply (ih b).
 Qed.
 

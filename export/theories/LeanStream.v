@@ -11,9 +11,9 @@ Import ListNotations.
 Set Default Goal Selector "!".
 
 Definition resolve_next (pending : ires rstate) (l : lline) : ires rstate :=
-  match pending with IOk st => r_line st l | IReject m => IReject m | IDecline m => IDecline m end.
+  match pending with IOk st => r_line_s st l | IReject m => IReject m | IDecline m => IDecline m end.
 Definition resolve_tail (pending : ires rstate) (ls : list lline) : ires rstate :=
-  match pending with IOk st => r_lines st ls | IReject m => IReject m | IDecline m => IDecline m end.
+  match pending with IOk st => r_lines_s st ls | IReject m => IReject m | IDecline m => IDecline m end.
 Fixpoint checked_records ws pending ls : option (ires rstate) :=
   match ls with
   | [] => Some pending
@@ -27,8 +27,8 @@ Lemma checked_records_spec ws pending ls : checked_records ws pending ls =
 Proof.
   induction ls in ws, pending |- *; [now destruct pending|].
   cbn [checked_records lines_wf]. destruct (line_wf ws a); [|reflexivity].
-  rewrite IHls. destruct pending; cbn [resolve_tail resolve_next r_lines];
-    try destruct (r_line r a); reflexivity.
+  rewrite IHls. destruct pending; cbn [resolve_tail resolve_next r_lines_s];
+    try destruct (r_line_s r a); reflexivity.
 Qed.
 
 Fixpoint parse_resolve_items (ticks s : string) ws pending {struct ticks} : option (ires rstate) :=
@@ -90,7 +90,7 @@ Definition parse_resolve_lean (s : string) : option (ires (list xdecl)) :=
     | None => None end
   | None => None end.
 
-Theorem parse_resolve_lean_spec s : parse_resolve_lean s = option_map resolve (parse_lean s).
+Theorem parse_resolve_lean_spec s : parse_resolve_lean s = option_map resolve_s (parse_lean s).
 Proof.
   unfold parse_resolve_lean, parse_lean, parse_lean_with.
   destruct (parse_line s) as [[j rest]|]; [|reflexivity].
@@ -100,8 +100,8 @@ Proof.
   rewrite checked_records_spec. cbn [option_map]. unfold lean_wf.
   cbn [lf_meta lf_lines]. rewrite meta. cbn [andb].
   destruct (lines_wf wf_init ls); [|reflexivity].
-  cbn [option_map]. rewrite resolve_unfold. cbn [lf_lines resolve_tail].
-  destruct (r_lines rs_init ls); cbn [finish_resolve ibind]; rewrite ?rev'_rev; reflexivity.
+  cbn [option_map]. rewrite resolve_s_unfold. cbn [lf_lines resolve_tail].
+  destruct (r_lines_s rs_init ls); cbn [finish_resolve ibind]; rewrite ?rev'_rev; reflexivity.
 Qed.
 
 Definition import_lean_stream (s : string) : partial import_result :=
@@ -117,7 +117,7 @@ Theorem import_lean_stream_spec s : import_lean_stream s =
 Proof.
   unfold import_lean_stream. rewrite parse_resolve_lean_spec.
   destruct (parse_lean s) as [f|]; [|reflexivity]. cbn [option_map].
-  unfold import_lean. now destruct (resolve f).
+  unfold import_lean. now destruct (resolve_s f).
 Qed.
 Definition import_env_stream s : partial import_result :=
   match detect_dialect s with

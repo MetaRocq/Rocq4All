@@ -365,6 +365,7 @@ Fixpoint canon_expr (ce : cenv) (e : xexpr) : option xexpr :=
     | None => None
     end
   | XStr _ => None
+  | XShared _ _ => None  (* canonical forms are stated over unshared (resolve) output *)
   end.
 
 (** *** Heads
@@ -652,14 +653,15 @@ Fixpoint xexpr_eqb (a b : xexpr) : bool :=
   | XLet n a v b, XLet n' a' v' b' => name_eqb n n' && xexpr_eqb a a' && xexpr_eqb v v' && xexpr_eqb b b'
   | XProj tn i s, XProj tn' i' s' => name_eqb tn tn' && N.eqb i i' && xexpr_eqb s s'
   | XNat s, XNat s' | XStr s, XStr s' => String.eqb s s'
+  | XShared u e, XShared u' e' => N.eqb u u' && xexpr_eqb e e'
   | _, _ => false
   end.
 
 Lemma xexpr_eqb_eq e e' : xexpr_eqb e e' = true <-> e = e'.
 Proof.
-  induction e as [n|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn i s ih|s|s] in e' |- *;
+  induction e as [n|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn i s ih|s|s|u e ihe] in e' |- *;
     destruct e'; cbn [xexpr_eqb]; try refl_none;
-    rewrite ?Bool.andb_true_iff, ?ihf, ?iha, ?ihb, ?ihv, ?ih, ?name_eqb_eq, ?N.eqb_eq, ?xlev_eqb_eq,
+    rewrite ?Bool.andb_true_iff, ?ihf, ?iha, ?ihb, ?ihv, ?ih, ?ihe, ?name_eqb_eq, ?N.eqb_eq, ?xlev_eqb_eq,
       ?(list_eqb_eq _ _ _ xlev_eqb_eq), ?string_eqb_spec; refl_eqb.
 Qed.
 
@@ -845,6 +847,7 @@ Fixpoint emit_expr (s : ser) (e : xexpr) : ser * N :=
   | XProj tn i c => let '(s, tn) := emit_name s tn in let '(s, c) := emit_expr s c in intern_expr s (LEProj tn i c)
   | XNat k => intern_expr s (if is_decimal k then LENat k else LEStr k)
   | XStr k => intern_expr s (LEStr k)
+  | XShared _ e => emit_expr s e
   end.
 
 Definition push_decl (s : ser) (d : ldecl) : ser :=
@@ -1236,7 +1239,7 @@ Ltac ok_mono :=
 
 Lemma emit_expr_spec s e : emits s (emit_expr s e) ex_ok.
 Proof.
-  induction e as [n|l|n us|f ihf a iha|n ty ihty b ihb|n ty ihty b ihb|n ty ihty v ihv b ihb|tn i c ihc|k|k]
+  induction e as [n|l|n us|f ihf a iha|n ty ihty b ihb|n ty ihty b ihb|n ty ihty v ihv b ihb|tn i c ihc|k|k|u e ihe]
     in s |- *; cbn [emit_expr].
   - apply intern_expr_spec. reflexivity.
   - eapply emits_bind; [apply emit_level_spec|]. intros s1 i _ hi.
@@ -1265,6 +1268,7 @@ Proof.
     apply intern_expr_spec. intros ws hg. cbn. ok_mono.
   - apply intern_expr_spec. intros ws hg. destruct (is_decimal k) eqn:e; cbn; [exact e|reflexivity].
   - apply intern_expr_spec. reflexivity.
+  - apply ihe.
 Qed.
 
 Lemma push_decl_spec s d :
@@ -1465,6 +1469,7 @@ Fixpoint print_xexpr (e : xexpr) : string :=
   | XProj tn i s => "(" ^ print_xexpr s ^ ")." ^ show_name tn ^ "." ^ string_of_N i
   | XNat s => s
   | XStr s => """" ^ s ^ """"
+  | XShared _ e => print_xexpr e
   end.
 
 Definition print_univs (ns : list lean_name) : string := ".{" ^ String.concat ", " (map show_name ns) ^ "}".
@@ -1533,6 +1538,7 @@ Fixpoint bad_literal (e : xexpr) : option string :=
   | XLam _ a b | XPi _ a b => or_else (bad_literal a) (fun _ => bad_literal b)
   | XLet _ a v b => first_some bad_literal [a; v; b]
   | XProj _ _ s => bad_literal s
+  | XShared _ e => bad_literal e
   | XBVar _ | XSort _ | XConst _ _ => None
   end.
 
@@ -1551,6 +1557,7 @@ Fixpoint unbound_expr (ns : list lean_name) (e : xexpr) : option lean_name :=
   | XApp f a | XLam _ f a | XPi _ f a => or_else (unbound_expr ns f) (fun _ => unbound_expr ns a)
   | XLet _ a v b => first_some (unbound_expr ns) [a; v; b]
   | XProj _ _ s => unbound_expr ns s
+  | XShared _ e => unbound_expr ns e
   | XBVar _ | XNat _ | XStr _ => None
   end.
 

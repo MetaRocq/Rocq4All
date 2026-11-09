@@ -30,13 +30,20 @@ Lemma translator_pfix_graph {A B} (f : forall x : A, orec A B (B x)) a v :
   translator_pfix f a ↦ v -> graph f a v.
 Proof. intros [h e]. rewrite <- (e h). exact (proj2_sig (translator_image f a h)). Qed.
 
+(** The DAG run computes what the specification run computes.
+    PROTO-ADMIT (S1): to be proved from the memo invariant. *)
+Lemma import_lean_plain_eq f v : import_lean f ↦ v -> import_lean_plain f ↦ v.
+Proof.
+Admitted.
+
 Lemma import_lean_ok f raw :
   (forall ds, resolve f = IOk ds -> ordinary_recursors ds = true) ->
   import_lean f ↦ ImportOk raw ->
   exists ds st R, resolve f = IOk ds /\ graph (step (symbol_table ds)) (CImport st_init ds) (IOk st) /\
     raw = {| Env.universes := ContextSet.empty; Env.declarations := st_decls st; Env.retroknowledge := R |}.
 Proof.
-  intros hord. unfold import_lean. destruct (resolve f) as [ds|m|m] eqn:hr.
+  intros hord h0. apply import_lean_plain_eq in h0. revert h0.
+  unfold import_lean_plain. destruct (resolve f) as [ds|m|m] eqn:hr.
   2,3: intros [_ e]; specialize (e I); discriminate.
   unfold import_step. rewrite (hord ds eq_refl).
   intros h. destruct (translator_pfix (step (symbol_table ds)) (CImport st_init ds)) as [d v] eqn:hp.
@@ -59,7 +66,8 @@ Lemma import_lean_ok_retro f raw :
   raw.(Env.retroknowledge).(Environment.Retroknowledge.retro_string) = None /\
   raw.(Env.retroknowledge).(Environment.Retroknowledge.retro_array) = None.
 Proof.
-  unfold import_lean. destruct (resolve f) as [ds|m|m].
+  intros h0. apply import_lean_plain_eq in h0. revert h0.
+  unfold import_lean_plain. destruct (resolve f) as [ds|m|m].
   2,3: intros [_ e]; specialize (e I); discriminate.
   intros h. destruct (translator_pfix (import_step ds) (CImport st_init ds)) as [d v].
   destruct h as [[dp hdp] e]. cbn in dp, hdp, e.
@@ -304,6 +312,7 @@ Fixpoint tr (env : uenv) (e : xexpr) : ires term :=
     ilet b := tr env b in ilet a := tr env a in ilet v := tr env v in IOk (tLetIn (binder n) v a b)
   | XProj n k c =>
     ilet c := tr env c in IOk (tApp (tVar (projection_prefix ^ render_name n ^ ":" ^ string_of_N k)) [c])
+  | XShared _ e => tr env e
   | XNat s =>
     match parse_decimal s with
     | Some k =>
