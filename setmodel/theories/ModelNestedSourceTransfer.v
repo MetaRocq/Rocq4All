@@ -76,6 +76,34 @@ Proof.
   move: (h b hb) => /forallb_forall /(_ c hc) /forallb_forall /(_ d hd). exact.
 Qed.
 
+(** G4: the constructor result indices of the source mention neither the
+    target name nor out-of-range references to the block ([src_occb]).
+    Vacuous for index-free sources. *)
+Definition mvp_indices_okb (kn tg : kername) (md : mutual_inductive_body) : bool :=
+  forallb (fun b => forallb (fun c => forallb (src_occb kn tg #|md.(ind_bodies)|) c.(cstr_indices)) b.(ind_ctors))
+    md.(ind_bodies).
+
+Lemma mvp_indices_okb_spec kn tg md : mvp_indices_okb kn tg md ->
+  forall b c t, In b md.(ind_bodies) -> In c b.(ind_ctors) -> In t c.(cstr_indices) -> src_occb kn tg #|md.(ind_bodies)| t.
+Proof.
+  move=> /forallb_forall h b c t hb hc ht.
+  move: (h b hb) => /forallb_forall /(_ c hc) /forallb_forall /(_ t ht). exact.
+Qed.
+
+Lemma mvp_indices_okb_of_empty kn tg md :
+  (forall b c, In b md.(ind_bodies) -> In c b.(ind_ctors) -> c.(cstr_indices) = []) -> mvp_indices_okb kn tg md.
+Proof.
+  intros h. apply forallb_forall. intros b hb. apply forallb_forall. intros c hc. by rewrite (h b c hb hc).
+Qed.
+
+(** The pre-G4 source restriction (empty constructor indices) implies it. *)
+Lemma mvp_indices_okb_of_source kn tg md : mvp_source_okb md -> mvp_indices_okb kn tg md.
+Proof.
+  intros src. apply mvp_indices_okb_of_empty. intros b c hb hc.
+  move: src => /forallb_forall /(_ _ hb) /andP [_ /forallb_forall /(_ _ hc) /andP [/andP [h _] _]].
+  by destruct (cstr_indices c).
+Qed.
+
 Lemma mvp_bounded_okb_complete kn md :
   (forall b c d, In b md.(ind_bodies) -> In c b.(ind_ctors) -> In d c.(cstr_args) ->
      ind_occ_ok (kn_bounded kn #|md.(ind_bodies)|) d.(decl_type)) -> mvp_bounded_okb kn md.
@@ -131,6 +159,16 @@ Proof.
   induction T as [|d T IH] in T', γ, bs |- *; destruct T' as [|d' T']; cbn; try discriminate; [reflexivity|].
   rw /is_assumption. destruct (decl_body d), (decl_body d'); try discriminate.
   intros h h' hl. apply IH; [exact h|exact h'|lia].
+Qed.
+
+Lemma tenv_assumptions_env g v g' v' T T' γ γ' bs :
+  forallb is_assumption T -> forallb is_assumption T' -> #|T| = #|T'| -> (forall i, γ i ≡ γ' i) ->
+  forall i, tenv g v T γ bs i ≡ tenv g' v' T' γ' bs i.
+Proof.
+  induction T as [|d T IH] in T', γ, γ', bs |- *; destruct T' as [|d' T']; cbn; try discriminate;
+    [intros _ _ _ e; exact e|].
+  rw /is_assumption. destruct (decl_body d), (decl_body d'); try discriminate.
+  intros h h' hl e. apply IH; [exact h|exact h'|lia|]. apply scons_ext; [reflexivity|exact e].
 Qed.
 
 Lemma nondep_fields_nth n T i d : nondep_fields n T -> nth_error T i = Some d ->
@@ -443,13 +481,26 @@ Proof.
   by rw nested_fields_length List.length_rev.
 Qed.
 
-Lemma ctor_indices : c.(cstr_indices) = [] /\ c'.(cstr_indices) = [].
+Lemma ctor_indices : c'.(cstr_indices) = map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices).
 Proof.
-  have hi : c.(cstr_indices) = [].
-  { move: src => /forallb_forall /(_ _ hb) /andP [_ /forallb_forall /(_ _ hc) /andP [/andP [h _] _]].
-    by destruct (cstr_indices c). }
-  split; [exact hi|]. rw /c' /= nested_fields_result hi /= app_nil_r.
-  apply skipn_all2. rw mvp_params_at_length /mvp_params List.length_rev length_map. reflexivity.
+  rw /c' /= nested_fields_result skipn_app skipn_all2; [by rw mvp_params_at_length /mvp_params List.length_rev length_map|].
+  by rw mvp_params_at_length /mvp_params List.length_rev length_map Nat.sub_diag skipn_0.
+Qed.
+
+(** The result indices are read identically (G4): the compiled indices are
+    the renamed source indices, read in agreeing field environments. *)
+Lemma ctor_cindices_transfer (idx : mvp_indices_okb kn tg md) bs :
+  cindices gs w md c pv bs ≡ cindices gt w mt c' pv bs.
+Proof.
+  unfold cindices. rw ctor_indices map_map. apply map_eqS. intros t ht.
+  refine (trans (GR.nested_step_interp_renamed g0 kn tg mt #|md.(ind_bodies)| w _ t
+    (mvp_indices_okb_spec kn tg md idx b c t hb hc ht)) _).
+  apply interp_ext. apply tenv_assumptions_env.
+  - rw /ctel forallb_rev. move: src => /forallb_forall /(_ _ hb) /andP [_ /forallb_forall /(_ _ hc) /andP [/andP [_ h] _]].
+    rw -forallb_rev. exact h.
+  - have e := ctor_fields. rw e. apply nested_fields_assumptions.
+  - rw ctor_fields nested_fields_length /ctel. reflexivity.
+  - exact hpenv.
 Qed.
 
 Theorem ctor_tsat_transfer bs :
@@ -547,6 +598,7 @@ Qed.
 
 Section Body.
 Context (src : mvp_source_okb md) (deps : mvp_deps_okb rest kn tg md) (fok : mvp_fields_okb rest kn tg md) (bnd : mvp_bounded_okb kn md)
+  (idx : mvp_indices_okb kn tg md)
   (i : nat) (b : one_inductive_body) (hb : nth_error md.(ind_bodies) i = Some b).
 Let b' := nested_declaration_body tg (mvp_instance md) #|mvp_originals rest kn tg md| (mvp_params md) i
   (mvp_original_body rest kn tg md b).
@@ -569,14 +621,14 @@ Proof.
   intros hl fit. have hbi := nth_error_In _ _ hb. unfold ctor_fits.
   rw /b' /= !nth_error_map.
   destruct (nth_error (ind_ctors b) k) as [c|] eqn:hk; cbn; [|split; intros h; exact h].
-  have hci := nth_error_In _ _ hk. destruct (ctor_indices src b hbi c hci i (ind_sort b)) as [e1 e2].
+  have hci := nth_error_In _ _ hk. have hpenv' := penv_transfer pv.
   split; intros [h1 [h2 h3]].
   - split; [rw (ctor_assumptions src b hbi c hci i (ind_sort b)); exact h1|split].
     + exact (fstS (ctor_tsat_transfer deps fok bnd b hbi c hci pv hl fit (penv_transfer pv) i (ind_sort b) bs) h2).
-    + unfold cindices in h3 |- *. cbn in e2 |- *. rw e2. rw e1 in h3. exact h3.
+    + exact (trans (sym (ctor_cindices_transfer src b hbi c hci pv hpenv' i (ind_sort b) idx bs)) h3).
   - split; [rw -(ctor_assumptions src b hbi c hci i (ind_sort b)); exact h1|split].
     + exact (sndS (ctor_tsat_transfer deps fok bnd b hbi c hci pv hl fit (penv_transfer pv) i (ind_sort b) bs) h2).
-    + unfold cindices in h3 |- *. cbn in e2, h3. rw e1. rw e2 in h3. exact h3.
+    + exact (trans (ctor_cindices_transfer src b hbi c hci pv hpenv' i (ind_sort b) idx bs) h3).
 Qed.
 
 Lemma is_ctor_val_transfer pv iv x : #|pv| = np -> pars_fit gt mt w pv ->
@@ -586,13 +638,13 @@ Proof.
   split; intros [k [bs [hx hf]]]; exists k; exists bs; (split; [exact hx|]); unfold ctor_fits in *;
     rw /b' /= !nth_error_map in hf |- *; (destruct (nth_error (ind_ctors b) k) as [c|] eqn:hk; [|cbn in hf |- *; exact hf]);
     cbn in hf |- *; have hci := nth_error_In _ _ hk; destruct hf as [h1 [h2 h3]];
-    destruct (ctor_indices src b hbi c hci i (ind_sort b)) as [e1 e2].
+    have hpenv' := penv_transfer pv.
   - split; [rw (ctor_assumptions src b hbi c hci i (ind_sort b)); exact h1|split].
     + exact (fstS (ctor_tsat_transfer deps fok bnd b hbi c hci pv hl fit (penv_transfer pv) i (ind_sort b) bs) h2).
-    + unfold cindices in h3 |- *. cbn in e2 |- *. rw e2. rw e1 in h3. exact h3.
+    + exact (trans (sym (ctor_cindices_transfer src b hbi c hci pv hpenv' i (ind_sort b) idx bs)) h3).
   - split; [rw -(ctor_assumptions src b hbi c hci i (ind_sort b)); exact h1|split].
     + exact (sndS (ctor_tsat_transfer deps fok bnd b hbi c hci pv hl fit (penv_transfer pv) i (ind_sort b) bs) h2).
-    + unfold cindices in h3 |- *. cbn in e2, h3. rw e1. rw e2 in h3. exact h3.
+    + exact (trans (ctor_cindices_transfer src b hbi c hci pv hpenv' i (ind_sort b) idx bs) h3).
 Qed.
 
 Theorem ind_sem_transfer args : np <= #|args| -> pars_fit gs md w (firstn np args) ->

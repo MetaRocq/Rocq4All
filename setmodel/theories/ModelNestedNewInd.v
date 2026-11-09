@@ -301,7 +301,7 @@ Section NewInd.
     (keys_consistent : forall k cmd, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
        consistent_instance_ext (mk_global_env univs rest retro, md.(ind_universes)) cmd.(ind_universes) k.1.2)
     (src : mvp_source_okb md) (deps : mvp_deps_okb rest kn tg md) (fok : mvp_fields_okb rest kn tg md) (bnd : mvp_bounded_okb kn md)
-    (pnoc : mvp_params_noocb kn tg md) (hpa : forallb is_assumption md.(ind_params))
+    (idx : mvp_indices_okb kn tg md) (pnoc : mvp_params_noocb kn tg md) (hpa : forallb is_assumption md.(ind_params))
     (hnp : md.(ind_npars) = #|md.(ind_params)|)
     (cls : closedu_mindb md) (clt : closedu_mindb mt) (nop : no_projsb md)
     (bok : mvp_block_okb md) (udecl : on_udecl univs md.(ind_universes)).
@@ -389,7 +389,7 @@ Section NewInd.
     intros hb hf. have hl := pars_fit_len _ _ _ _ hf. rw hnp in hl.
     have hf' := pars_fit_firstn _ _ _ _ hf. rw hnp in hf'.
     exact (ST.ind_sem_transfer univs retro rest kn tg md g0 wft modeled ne sht transfer copy keys_consistent φ v hv
-             pnoc hpa hnp src deps fok bnd i b hb args hl hf').
+             pnoc hpa hnp src deps fok bnd idx i b hb args hl hf').
   Qed.
 
   Lemma ind_sem_at i b u args : nth_error md.(ind_bodies) i = Some b ->
@@ -894,7 +894,7 @@ Section NewInd.
       - rw (ST.ptel_target rest kn tg md hpa) in hpt.
         exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (params_agree_at v [])) (fun _ => eqS_refl _) hpt).
       - exact (sndS (ST.ctor_fits_transfer univs retro rest kn tg md g0 wft modeled ne sht transfer copy keys_consistent φ v hv
-                       hpa src deps fok bnd j' b hb pv iv k bs hnp' fit) hfit).
+                       hpa src deps fok bnd idx j' b hb pv iv k bs hnp' fit) hfit).
       - intros q dd Δd ind' u' args' s' hq hbd hdec hm e he hmem.
         destruct (rec_arg_facts b c dd Δd ind' u' args' s' hbi hci (nth_error_In _ _ hq) hdec hm)
           as [hlt [hargs [_ hso]]].
