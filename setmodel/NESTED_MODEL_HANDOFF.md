@@ -3772,7 +3772,7 @@ Open (phase 2):
   `is_nil ind_indices`; `mvp_type_ind_src` needs the index route).
 - Indexed containers are G5, not G4.
 
-### G5: indexed containers (phases 1-3 and 4a done, setmodel-m5; 4b-6 open)
+### G5: indexed containers (phases 1-3, 4a, 4b-Corr and 5 done, setmodel-m5; 4b target/typing and 6 open)
 
 Findings (2026-11-09):
 
@@ -3974,7 +3974,61 @@ Phase 4a (done, commit 0e666917e): `theories/NestedMvpILead.v`.
   `mvp_copy_lead_okb_spec` (per-field and result reading),
   `mvp_copy_lead_okb_of_free` (every old index-free container passes).
 
-RESUME HERE (phase 4b). Concrete steps:
+Phase 5 and the 4b certificate (2026-11-09, commits a932041b0, bc32be819,
+fb9b708cf):
+
+- `ModelNestedIndexedRealization.v` ported from `env_model` to
+  `realized_env_model Σ g` (`rm_ok`/`rm_ind`/`rm_rec`); it now Includes
+  `ModelNestedStep` and is Included by `ModelGenericBlockRealization` (GR).
+  In `_RocqProject(.in)` it moved right after `ModelNestedStep.v`.
+- Indexed certificate (MNIR, Section `ICertificate`, inside the module
+  because of `wfm`): `nested_spec_term args ui q t := subst (rev args) q
+  (subst_instance ui t)`, `nested_idx_certb` (indices wfm at `q+npars` and
+  target indices = spec of source indices), `nested_ifield_certb` over
+  `classify_ifield` (rec/pi carry an index certificate; pi at `S q`),
+  `nested_ifields_certb` (nil case: result-index certificate),
+  `nested_ictors_certb`/`_ibody_`/`_icopies_`/`nested_icopy_certb`,
+  `nested_icopies_certb_nth`.
+- GR Section `ICorrespondence` (over `iblock_shape` for both blocks):
+  `ienv_rel`, `ifixed_corr`, `iidx_corr`, `nested_ifield(s)_corr_of_cert`,
+  `nested_ictors_corr_of_cert`, `nested_compiled_iblocks_corr`, and
+  `nested_compiled_iblock_realization b j Is` (any index values `Is`).
+- MvpCorr: classification bridge `classify_ifield_mvp` (needs the count
+  check `mvp_countb`: an `indexed_rec` hit has exactly `nth b ics 0`
+  indices, which `indexed_rec` itself does not check), target-side
+  `iclassify_canonical(_pi)`, `iclassify_spine_fixed`; Section
+  `IOccurrence`: `mvp_copy_ifield(s)_certb`, `mvp_icontainer_ok`,
+  `mvp_compile_icopy_certb` (no index-freeness hypotheses);
+  `mvp_ikey_certb`, `mvp_ioccurrences_okb`, `mvp_compile_icopies_certb`.
+- New decidable gate check `mvp_counts_okb Σ kn target md`
+  (`mvp_container_countb`: field index counts over `rev cstr_args` and
+  wfm of `cstr_indices`), with `mvp_ioccurrences_okb_of :
+  mvp_occurrences_okb -> mvp_counts_okb -> mvp_ioccurrences_okb`. It is a
+  runtime check, not derived from typing: `container_fields_typed` only
+  gives `no_ind_occ`/`ind_occ_ok`. It is in ST `mvp_transfer_okb`
+  (`occurrences && monomorphic && counts`) and in ModelNestedEnv
+  `mvp_nested_transfer_okb` (`monomorphic && counts`); every existing
+  test still passes (all earlier verdicts kept).
+- ST `container_field_transfer` now goes through
+  `nested_compiled_iblock_realization` (with `block_shape_iblock_shape`
+  and `Is = []`); the old index-free route (`mvp_compile_copies_certb`,
+  `nested_compiled_block_realization`) is still present but unused there.
+- Still on `block_shape`: `sht` in ST, `GR.mvp_copy_pars_fit` /
+  `mvp_container_pars_fit`, ModelNestedMvpParsFit, ModelNestedEnv:303,
+  ModelNestedNewInd:308, NestedMvpBodyCheck. These need the copy
+  selection to be `iblock_shape` only once copies have indices (4b-1).
+- `Print Assumptions checked_sprop_consistency`: only the IZFU parameters
+  (`Z.*`) and primitive Int63/Float/String axioms.
+
+RESUME HERE (phase 4b target/typing, then 6). Steps 3 below is done
+(certificate) except dropping the two index-free conjuncts of
+`mvp_key_certb`, which is only possible once the gate admits indexed
+containers. Remaining, in order: step 1 together with switching
+`sht`/pars-fit to `iblock_shape` (pars-fit only reads the key prefix, so
+`ibs_parameters` suffices); step 2; then phase 6 (gate switch to
+`mvp_iocc`/`mvp_icontainer`, add `mvp_copy_lead_okb` to
+`mvp_container_okb`, tests, probe Probe10.v; the probe is expected
+unchanged until G6). Original concrete steps:
 1. Target check for indexed copies (NestedSupportedTarget.v):
    `nested_mvp_bodyb` requires `is_nil nbv_indices`, `nondep_fields` and
    an index-free result for copies. Add a copy check accepting indices
