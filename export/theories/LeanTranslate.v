@@ -1742,8 +1742,16 @@ Definition step_ensure (st : istate) (n : lean_name) (mask : N) : M istate :=
       mret (set_done st (KernameSet.add key (st_done st)))
   end.
 
+(** The translate memo is kept per top-level name: entries of earlier
+    declarations are dropped, which keeps the memo small (one environment
+    or two per node) and its lookups cheap. *)
+Definition clear_memo (st : istate) : istate :=
+  {| st_globals := st_globals st; st_busy := st_busy st; st_done := st_done st;
+     st_decls := st_decls st; st_memo := PositiveMap.empty _ |}.
+
 Definition initial (st : istate) (n : lean_name) (ns : list lean_name) : M istate :=
-  if Nat.ltb 12 (List.length ns) then mdecline "too many sort-polymorphic universes" else ensure st n 0.
+  if Nat.ltb 12 (List.length ns) then mdecline "too many sort-polymorphic universes"
+  else ensure (clear_memo st) n 0.
 
 Fixpoint step_import (st : istate) (ds : list xdecl) : M istate :=
   match ds with
