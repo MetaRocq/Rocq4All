@@ -134,11 +134,11 @@ Qed.
 (** [mvp_transfer_okb] without the occurrence certificate
     [mvp_occurrences_okb] (derived from typing by [mvp_occurrences_okb_typed]). *)
 Definition mvp_nested_transfer_okb (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) : bool :=
-  mvp_monomorphicb md && mvp_counts_okb rest kn tg md && mvp_keys_nestedb rest kn tg md.
+  mvp_monomorphicb md && mvp_counts_okb rest kn tg md.
 
 Lemma mvp_transfer_okb_of rest kn tg md :
   mvp_occurrences_okb rest kn tg md -> mvp_nested_transfer_okb rest kn tg md -> mvp_transfer_okb rest kn tg md.
-Proof. rw /mvp_nested_transfer_okb /mvp_transfer_okb. move=> -> /andP [/andP [-> ->] ->]. reflexivity. Qed.
+Proof. rw /mvp_nested_transfer_okb /mvp_transfer_okb. move=> -> /andP [-> ->]. reflexivity. Qed.
 
 Definition mvp_nested_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
   let tg := mvp_target_name rest kn in
@@ -223,10 +223,9 @@ Theorem mvp_occurrences_okb_typed {cf : checker_flags} univs retro rest kn md (g
   on_udecl univs md.(ind_universes) ->
   on_inductive (lift_typing typing) (mk_global_env univs rest retro, md.(ind_universes)) kn md ->
   mvp_fields_okb rest kn (mvp_target_name rest kn) md ->
-  mvp_keys_nestedb rest kn (mvp_target_name rest kn) md ->
   mvp_occurrences_okb rest kn (mvp_target_name rest kn) md.
 Proof.
-  intros wfr hfresh IH hud hon hfo hkn. set (tg := mvp_target_name rest kn) in *.
+  intros wfr hfresh IH hud hon hfo. set (tg := mvp_target_name rest kn) in *.
   have hbd := mvp_bounded_okb_typed univs retro rest kn md wfr hfresh hud hon.
   rw /mvp_occurrences_okb. apply forallb_forall. intros k hk. have hk0 := hk.
   apply mvp_dedup_incl in hk.
@@ -242,21 +241,14 @@ Proof.
   destruct (_ <=? q); [|discriminate].
   destruct (decl_type d) eqn:et; try discriminate.
   rename ind0 into ind'. rewrite ?et in hn.
-  destruct (mvp_iocc_split _ _ _ _ _ hn) as (cdecl & body & hl & hbody & _ & hnp' & hlen' & _).
+  destruct (mvp_iocc_split _ _ _ _ _ hn) as (cdecl & body & hl & hbody & hic & hnp' & hlen' & _).
   intros [= <- e2]. subst k.
-  have hnc0 : SupportedNestedSpec.nested_container cdecl cdecl.(ind_npars).
-  { move: hkn => /forallb_forall /(_ _ hk0). rewrite /mvp_container /= hl. exact. }
-  have hnil := proj1 (nested_container_body_indices _ _ _ hnc0 (nth_error_In _ _ hbody)).
-  rewrite hnil Nat.add_0_r in hlen'.
-  rewrite hnp' -hlen' firstn_all.
-  have hnc : SupportedNestedSpec.nested_container cdecl #|args| by rewrite hlen'.
-  move: hnc. rw /nested_container => /andP [/andP [/andP [/andP [/Nat.eqb_eq hnp _] /Nat.eqb_eq hpl] _] _].
-  rw /mvp_key_certb /mvp_container /= hl. apply/andP; split; [apply/andP; split; [apply/andP; split|]|].
-  3: { apply forallb_forall. intros bc hbc. by rewrite (proj1 (nested_container_body_indices _ _ _ hnc0 hbc)). }
-  3: { apply forallb_forall. intros bc hbc. apply forallb_forall. intros c' hc'.
-       by rewrite (proj2 (nested_container_body_indices _ _ _ hnc0 hbc) c' hc'). }
+  have hics := proj1 (mvp_icontainer_spec _) hic.
+  rewrite hnp'.
+  rw /mvp_key_certb /mvp_container /= hl. apply/andP; split.
   - cbn in hbd, htg. move/andP: hbd => [_ hbd]. move/andP: htg => [_ htg].
     rw forallb_map. apply forallb_forall. intros a ha.
+    have {}ha : In a args by rewrite -(firstn_skipn (ind_npars cdecl) args); apply in_or_app; left.
     move: hbd => /forallb_forall /(_ a ha) hba. move: htg => /forallb_forall /(_ a ha) hta.
     rw /mvp_rename. apply spine_below_map_names.
     + apply spine_below_lower. exact (ind_occ_ok_spine _ _ _ _ (fun i h => h) hba).
@@ -268,7 +260,7 @@ Proof.
     destruct hcl as [_ _ hctors]. move: (proj1 (Forall_forall _ _) hctors ct hct) => [hta _].
     move: hcf => /forallb_forall /(_ bc hbc) /forallb_forall /(_ ct hct) hcf.
     cbn. apply (mvp_container_fields_ok_of (declared_name (mk_global_env univs rest retro))).
-    + rw Nat.add_0_l hnp -hpl. exact hta.
+    + rw Nat.add_0_l -(ics_count _ hics). exact hta.
     + rw forallb_rev. exact hcf.
 Qed.
 
@@ -294,7 +286,7 @@ Proof.
   unfold mvp_block_checksb in hb'.
   move: hb' => /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [hsrc hblk] hpa] hfo] _] _] _] hcopy] hdeps] _].
   have htr := mvp_transfer_okb_of rest kn _ md
-    (mvp_occurrences_okb_typed univs retro rest kn md g wfr hfresh IH hud hon hfo ltac:(move: (htr0) => /andP [_ hkn0]; exact hkn0)) htr0.
+    (mvp_occurrences_okb_typed univs retro rest kn md g wfr hfresh IH hud hon hfo) htr0.
   have hkc : forall k cmd, In k (mvp_keys rest kn (mvp_target_name rest kn) md) -> mvp_container rest k = Some cmd ->
       consistent_instance_ext (mk_global_env univs rest retro, md.(ind_universes)) cmd.(ind_universes) k.1.2.
   { intros k cmd hk hcm.

@@ -618,7 +618,7 @@ Section NewInd.
 
   Lemma ctor_src_assum b c : In b md.(ind_bodies) -> In c b.(ind_ctors) -> forallb is_assumption c.(cstr_args).
   Proof.
-    intros hb hc. have hT := ST.source_field_facts rest kn tg md transfer b c deps fok bnd hb hc.
+    intros hb hc. have hT := ST.source_field_facts rest kn tg md b c deps fok bnd hb hc.
     rw -forallb_rev. apply forallb_forall. intros d hd. apply In_nth_error in hd as [j hj].
     rw /is_assumption. now rw (proj1 (hT j d hj)).
   Qed.
