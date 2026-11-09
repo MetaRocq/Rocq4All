@@ -25,8 +25,9 @@ route-(B) fragment `mvp_env_okb`. R2 (`nested_annotations_faithful`), R3
 G1 (late fields, mk_pi), G2 (polymorphic containers) and G3 phase 1
 (source fields depending on earlier fixed fields, `mvp_deps_okb`) are done;
 G4 and G5 (uniform-parameter indexed containers) are done too. G6: the user
-chose (B) then (A); step B1 (closed key arguments) is done, B2 is stopped for a
-decision (see the G6 entry and RESUME HERE).
+chose (B) then (A); step B1 (closed key arguments) is done, B2 was skipped
+(B2b), and step (A) (lambda key arguments with Π-bound β-fields) is done
+(see the G6 entry and RESUME HERE).
 
 **Current plan:** see "Finishing plan (2026-11-07)" below (milestones M0-M7).
 M0 and M1 are done: `only_supported_nested` (`SupportedNestedSpec.v`,
@@ -3238,7 +3239,7 @@ Effort is in sessions.
 - G13 probe (Probe10 on PCUIC `typing_block`): output identical to before. The same fields still fail
   (All_local_env, ctx_inst, All, case_side_conditions, case_branch_typing, and `app` heads), so these need more than
   uniform-parameter indexed containers (predicate parameters / higher-order key args, G6; nonuniform parameters).
-| G6 | Higher-order occurrence arguments (lambdas, relation parameters), with β/δ in the compiler. Risks: `pars_fit` for Π-typed parameters, the GuardTree size issue. **Probe and design done 2026-11-09** (see the G6 entry): no typing-block field is blocked by G6 alone. User chose (B) then (A). **B1 (closed, block-free key arguments) done 2026-11-09**; B2 skipped (B2b): a block-referencing key argument in an index type cannot be compiled (the copy arity would mention the block); closed-key index substitution needs a rework of G5's copy-index proofs, deferred. **(A) layer 1 done** (lambda key occurrences, `mvp_beta`, semantic β, cert extension; no verdict change yet); compiler/gate/typing/pars-fit remain (see RESUME HERE). | 3-4 | G1, G2 |
+| G6 | Higher-order occurrence arguments (lambdas, relation parameters), with β/δ in the compiler. Risks: `pars_fit` for Π-typed parameters, the GuardTree size issue. **Probe and design done 2026-11-09** (see the G6 entry): no typing-block field is blocked by G6 alone. User chose (B) then (A). **B1 (closed, block-free key arguments) done 2026-11-09**; B2 skipped (B2b): a block-referencing key argument in an index type cannot be compiled (the copy arity would mention the block); closed-key index substitution needs a rework of G5's copy-index proofs, deferred. **(A) done 2026-11-09** (layers 1-3: lambda key occurrences, `mvp_beta`, semantic β, cert; compiler β-reduces fixed fields, β gate `mvp_beta_key_okb`, β-aware copy typing; `mvp_lam_arg_okb`, lambda typing, pars-fit, transfer). `pfbox (fun _ => Tree)` accepted. Deferred: closed redex arguments (`P 0`), multi-binder lambdas, lambda keys with indexed containers. | 3-4 | G1, G2 |
 | G7 | Rose chaining via copy-set closure with fuel, and an inner-container `field_corr`. | 3-4 | G5, G6 |
 | G8 | Non-uniform source parameters and let-parameters. | 2-3 | G4 |
 | G9 | Keep `mvp_copies_validb` as a check. Possible later routes: SR for positivity steps, or a syntactic positivity spec. | - | - |
@@ -4346,7 +4347,59 @@ refuses lambda key arguments, so the accepted set is unchanged.
   specialised field (Π-bound redex argument only); proved in
   `nested_ifield_corr_of_cert`. Final theorems unchanged.
 
-RESUME HERE (G6 (A) layer 1 done, 2026-11-09; B2 skipped by the user's choice B2b).
+**(A) layers 2-3 done: lambda key arguments accepted end to end** (commits
+"setmodel G6 (A) layer 2" and "layer 3", plus the test commit).
+- Compiler: the `mk_fixed` case of `mvp_copy_field` is
+  `mvp_view_of_term target u (mvp_beta_or target (specialised field))`.
+- New gate `mvp_beta_key_okb Σ target md k cmd` (NestedMvpTarget.v, Section
+  BetaChecks), the 7th conjunct of `mvp_container_okb`. Per field,
+  `mvp_beta_fieldb` says: if the specialised field β-reduces to `t'`, then
+  `mvp_beta_okb (mvp_wf 0) (fun _ _ => false) []` holds (redex argument is
+  Π-bound with domain syntactically the lambda domain) and
+  `mvp_beta_redb q t' sort` holds: `t'` is `Π ȳ:B̄. tInd target j u
+  (params_at (q+|ȳ|))` with each `B` closed, universe-free, `mvp_check`ed,
+  relevance and `sort_of_product` annotations consistent, and the body `j`
+  index-free with `ind_sort` the innermost sort. `mvp_beta_fieldsb`
+  counts β-fields as "seen" for the late-field check. If some field is a
+  β-field, the container must be index-free (`mvp_cmd_index_freeb`).
+  All checks are decidable booleans.
+- `mvp_lam_arg_okb ui a p` (Section CopyChecks): `a = tLambda na sA (super b) A
+  (tSort b) (tInd target j (mvp_instance md) (params_at np 1))` and
+  `p.type@ui = tProd na' sA (super b) A (tSort b)` with the same relevance,
+  `A` closed, universe-free and `mvp_check`ed at `tSort sA`, body `j`
+  index-free of sort `b`. One binder only. `mvp_arg_okb := direct || closed
+  || lam`; inversion `mvp_lam_arg_okb_inv` (sigT).
+- Typing: `copy_fields_typed` takes a lead length `g ≤ mvp_lead C A`
+  (instantiated by `mvp_blead`, which stops at the first β-field); β-fields
+  are typed by `mvp_beta_red_typed` (type_Prod over closed domains via
+  `mvp_closed_typed_target`, then `mvp_type_ind`). `copy_fields_lead`,
+  `copy_ncc_typed`, `copy_ncc_indices`, `mvp_copy_hyps` updated.
+  `copy_arg_src` lambda case: type_Lambda + `mvp_type_ind_src` + type_Conv
+  with `PCUICAlphaCase.alpha_cumulSpec0_closed` (binder names differ).
+- Noccur: `noccur_between_lift_gen`, `noccur_between_subst1_gen`,
+  `mvp_beta_noccur` (NestedMvpTarget.v) for `mvp_copy_field_nondep`.
+- Cert: `mvp_copy_ifield_certb` uses `mvp_beta_fieldb_some` and
+  `mvp_beta_redb_spine`; `mvp_compile_icopies_certb` takes `mvp_copy_okb`.
+  The unused non-indexed cert lemmas take a "no β" hypothesis.
+- Semantics: `mvp_lam_target_arg`, `mvp_lam_arg_mem` (lam_in_pi) and the
+  third disjunct of `mvp_target_arg_g` / `mvp_copy_pars_fit`
+  (ModelGenericBlockRealization.v); lambda case of the transfer in
+  ModelNestedSourceTransfer.v (lam_ext + interp_closed).
+- Tests (ModelNestedEnvTests.v): `pfbox_container_env_ok`, `pfbox_copy_ok`,
+  `pfbox_nested_ok`, `pfbox_env_ok`; `pbox_*` (P applied to an earlier field)
+  and `eqbox_*` stay rejected; every earlier verdict kept.
+- Probe10 rerun: verdicts unchanged (the typing block's rejected fields are
+  applications such as `lift_typing ...`, not lambda keys).
+
+RESUME HERE (G6 (A) done, 2026-11-09). Lambda key arguments with Π-bound
+β-fields are accepted end to end (`pfbox (fun _ => Tree)`). Deferred G6 (A)
+extensions: closed redex arguments (`P 0`, needs an `xok` oracle in
+`mvp_beta_okb` and the gate), multi-binder lambdas, lambda keys with indexed
+containers, and redex arguments bound by earlier fields (`pbox`). Next: G6b/G6c
+(typing-block route: open key arguments, δ-unfolding of `lift_typing`) or
+the deferred B2 rework; ask the user.
+
+Previous RESUME HERE (G6 (A) layer 1 done, 2026-11-09; B2 skipped by the user's choice B2b).
 B2 is skipped (B2b). Deferred: `eqbox Tree`-style keys cannot be compiled
 because the copy arity would mention the block, and closed-key index
 substitution needs the per-key index rework described under B2 findings.

@@ -144,6 +144,29 @@ Definition ptree_lam_view :=
           [tLambda nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) nrs_tree]))
         (ncv_result []))] |}.
 Definition ptree_lam_block := nested_declaration_block nm_source Monomorphic_ctx [] [ptree_lam_view] [].
+(** Accepted since G6 (A): a lambda key argument whose container uses its
+    parameter only applied to a Π-bound variable,
+    [pfbox (P : nat -> Type0) : Type0 := mk (f : forall n : nat, P n)],
+    [Tree := leaf | node (b : pfbox (fun _ : nat => Tree))]. *)
+Definition pfbox_name : kername := (MPfile [], "pfbox").
+Definition pfbox_view :=
+ {| nbv_name := "pfbox"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("mk", ncv_argument nm_name Sort.type0 Sort.type0
+      (nfv_constant (tProd nm_name Sort.type0 Sort.type0 nmc_nat
+        (tApp nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) (tRel 1) (tRel 0))))
+      (ncv_result [tRel 1]))] |}.
+Definition pfbox_block := nested_declaration_block pfbox_name Monomorphic_ctx [pbox_param] [pfbox_view] [].
+Definition pfbox_env := (pfbox_name, InductiveDecl pfbox_block) :: nmc_mix_env.
+Definition pftree_view :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("leaf", ncv_result []);
+      ("node", ncv_argument nm_name Sort.type0 Sort.type0
+        (nfv_constant (tInd (mkInd pfbox_name 0) []
+          [tLambda nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) nrs_tree]))
+        (ncv_result []))] |}.
+Definition pftree_block := nested_declaration_block nm_source Monomorphic_ctx [] [pftree_view] [].
 (** Rejected: an All-like container whose index type mentions its parameter,
     [eqbox (A : Type0) : A -> Type0 := eb (a : A) : eqbox A a],
     [Tree := leaf | node (n : nat) (e : eqbox Tree n)] (only the container
@@ -341,6 +364,16 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Example pbox_copy_rejected : mvp_copy_okb pbox_env nm_source (mvp_target_name pbox_env nm_source) ptree_lam_block = false.
   Proof. vm_compute. reflexivity. Qed.
   Example pbox_lam_rejected : mvp_nested_okb pbox_env nm_source ptree_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G6 (A): lambda key argument [fun _ => Tree] in [pfbox]; the field
+      [forall n, P n] is copied as [nat -> Tree] (β-field). *)
+  Example pfbox_container_env_ok : mvp_env_okb pfbox_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pfbox_copy_ok : mvp_copy_okb pfbox_env nm_source (mvp_target_name pfbox_env nm_source) pftree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pfbox_nested_ok : mvp_nested_okb pfbox_env nm_source pftree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pfbox_env_ok : mvp_env_okb ((nm_source, InductiveDecl pftree_block) :: pfbox_env) = true.
   Proof. vm_compute. reflexivity. Qed.
   (** Index type mentioning the container parameter: refused by the copy check. *)
   Example eqbox_copy_rejected : mvp_copy_okb eqbox_env nm_source (mvp_target_name eqbox_env nm_source) eqtree_block = false.
