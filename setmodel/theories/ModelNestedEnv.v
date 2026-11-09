@@ -134,11 +134,11 @@ Qed.
 (** [mvp_transfer_okb] without the occurrence certificate
     [mvp_occurrences_okb] (derived from typing by [mvp_occurrences_okb_typed]). *)
 Definition mvp_nested_transfer_okb (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) : bool :=
-  mvp_monomorphicb md.
+  mvp_monomorphicb md && mvp_counts_okb rest kn tg md.
 
 Lemma mvp_transfer_okb_of rest kn tg md :
   mvp_occurrences_okb rest kn tg md -> mvp_nested_transfer_okb rest kn tg md -> mvp_transfer_okb rest kn tg md.
-Proof. rw /mvp_nested_transfer_okb /mvp_transfer_okb. move=> -> ->. reflexivity. Qed.
+Proof. rw /mvp_nested_transfer_okb /mvp_transfer_okb. move=> -> /andP [-> ->]. reflexivity. Qed.
 
 Definition mvp_nested_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
   let tg := mvp_target_name rest kn in
