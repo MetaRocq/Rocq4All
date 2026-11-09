@@ -325,7 +325,29 @@ The samples and unchanged-statement hashes are recorded in
 not a measurement of total parallel-build speedup. Other conversion proofs
 remain visible in the report for subsequent profiling.
 
-Both SafeChecker and UntypedSafeChecker rebuild successfully. The 13 extracted
+The table describes the earlier universe branch. The `compilation_followup`
+record in the same benchmark file measures later changes against the
+lift-enabled revision `ce26e6343`:
+
+| Module | Before | After |
+| --- | ---: | ---: |
+| `common/theories/Environment.v` | 358.846 s | 88.554 s |
+| `typing/TemplateDirectCheckTests.v` | 656.492 s | 135.038 s |
+
+Retroknowledge compatibility is proved one optional field at a time, avoiding
+the Cartesian case split across seven independent fields. The recursive tests
+use an opaque execution lemma for lambda checking, keeping large checker
+continuations abstract instead of duplicating them through bind proofs. All
+existing theorem statements and regression cases are preserved.
+
+These are single module-compilation samples, including imports and kernel
+checking, with overlapping jobs. The optimized test source was compiled
+byte-for-byte in scratch against cached dependencies from a successful
+`ce26e6343` build; `Environment.v` was compiled in place. They do not establish
+a whole-build elapsed-time speedup.
+
+For the earlier universe-branch validation, both checker projects rebuild
+successfully. The 13 extracted
 environment checks and the 17/343 universe regression/differential checks pass.
 Eight assumption audits, including public environment soundness and completeness,
 add no assumption names to the existing baseline.
