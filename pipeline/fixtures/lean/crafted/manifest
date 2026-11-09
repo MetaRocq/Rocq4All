@@ -66,6 +66,20 @@
 # in a constructor type, which no Lean export has.  It is accepted, and
 # round-trips, but is outside the proved fragment (not admissible:
 # LeanAdmissible.core_x).
+# record_ctor_partial is a lean4export 3.1 export (Lean 4.33.1) of
+#   structure PS where x : Nat; h : (Prod.mk x : Nat → Prod Nat Nat) = Prod.mk x
+#   def ps : PS := ⟨0, rfl⟩
+#   theorem ps_h (s : PS) : (Prod.mk s.x : Nat → Prod Nat Nat) = Prod.mk s.x := s.h
+# a record whose field type has a partially applied constructor (CSLib's
+# UniformSpace: comap (Prod.mk x)); the projection type is compared up to the
+# checker's view of the constructor arguments, which eta-expands the head.
+# acc_fixF_eq is CSLib's closure of WellFounded.fixF_eq (Eq, Acc, fixF,
+# Acc.recOn, Acc.inv; coord-notes/natlit-speed/PROF/inputs/R02.ndjson).  Lean
+# accepts it; the checker rejects fixF_eq: its proof needs Acc.rec (Acc in
+# SProp, an irrelevant recursive argument) to reduce on Acc.intro, which the
+# specification's FixRel rule and its iota rules for SProp inductives exclude
+# (coord-notes/natlit-speed/REJ/REJ-LOG.txt §(a1)).  A known incompleteness:
+# the row has Lean's verdict and run_tests.sh reports it as an expected failure.
 12_universes 0 ACCEPT
 13_universes 2 DECLINED
 axiom 0 ACCEPT
@@ -148,3 +162,5 @@ natlit_string 0 ACCEPT
 # (fun _ _ => Box) n; the importer's whnf reads the literal as a constructor
 # (toCtorIfLit) to find the structure Box.  REJECT before natlit-fix1.
 natlit_ctorlit_proj 0 ACCEPT
+record_ctor_partial 0 ACCEPT
+acc_fixF_eq 0 ACCEPT
