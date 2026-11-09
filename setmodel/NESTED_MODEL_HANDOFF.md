@@ -4835,21 +4835,67 @@ rejecting accepted inputs) has not been triggered. Estimated size: Tau core
 (1-2) ~600 lines, τ-realization (4) ~600 lines, NewInd analogue (6) ~1000
 lines.
 
-RESUME HERE (G6b layers (a)+(b) done, (c) checks added, 2026-11-09). Branch
-rebased onto origin/fully-annotated-syntax c01895cfe. Rebuild with
-`scratchpad/fastchain.sh` (subset chain: utils, common, template-rocq, pcuic
-in full, then only the targets of template-pcuic/safechecker/setmodel needed
-by NestedEnvConsistency, ModelNestedEnvTests, NestedMvpCompileTests); the
-full chain (make in every directory, tools/test-*.py) has NOT been run on
-this base and is required once before the final G6b commit. Next, in this
-order of risk: (d) steps 1-2 above in a new `ModelNestedTau.v` (τ well
-defined, functional, injective, total — the task's stop condition), then
-the layer (c) typing plan (CtorTyping Section Copy generalized to
-`md.params ,,, Γc`), then (d) steps 3-6; gate opened (`mvp_args_okb`
-capture disjunct + two-mode `mvp_block_checksb`) only when both are green.
+**(d) steps 1-2 DONE: `theories/ModelNestedTau.v`** (402 lines, functor
+`ModelNestedTau` including `ModelNestedNewInd`, submodule `Tau`; in both
+project files; not yet included by `ModelNestedEnv`, so it is outside the
+active chain: compile it with `rcchain.sh ModelNestedTau` or pass
+`theories/ModelNestedTau.vo` as an extra root to `fastchain.sh`). Generic
+over a block `md` at `kn` with selection `sel` and `caps : nat -> nat`
+(number of leading capture fields of each body), at parameters `As`:
+- `tau_point := nat * (list ZFSet * (ZFSet * ZFSet))` (body, index values,
+  compiled value, translated value); `tau_field` by `classify_ifield`
+  (`ik_fixed`: `a ∈ interp E t ∧ a' ≡ a`; `ik_rec b idx`: `P (b, (idx
+  values, (a, a')))`; `ik_pi`: both in `D ⇒ 𝕍 m` and pointwise related);
+  `tau_fields` (later fields read in the environment of the COMPILED
+  values); `tau_operator` (`x ≡ ⟨tag k; enc values⟩`, `y ≡ ⟨tag k; enc
+  (skipn (caps b) values')⟩`, `cindices values ≡ I`); `tau_rel :=
+  nested_lfp tau_operator`; `tau_img b Is := ZFreplacement (iblock_original
+  g kn b u v As Is) (fun x y => tau_rel (b,(Is,(x,y))))`.
+- `tau_domain : tau_rel p -> nested_lfp (iblock_operator ..) (b,(I,x))`.
+- `tau_functional` (T1, unconditional, Π included via `setArr_funext`).
+- `tau_injective` (T2) under `tau_capdet` (SProp hypothesis: equal
+  `cindices` of two value lists of a constructor give equal `firstn (caps
+  b)`; to be discharged from the copy result `mvp_cap_args m q ++ ..`, and
+  trivially for bodies with `caps b = 0`). Π included. No dependency
+  discipline is needed here: the compiled values are shown equal field by
+  field, so the environments agree.
+- `tau_total` (T1) under the decidable `tau_nopib kn md sel` (no `ik_pi`
+  field in the block). **New v1 restriction, for capturing blocks only
+  (rejects nothing accepted today): no function field into the block.**
+  Lifting it needs the choice of `τ (a d)` by `ι` plus rank preservation
+  (`y ∈ 𝕍 n` from `x ∈ 𝕍 n`, which needs the inverse of
+  `setMkPair_sorting`/`enc_in_univ`); the relation, T1-functional and T2
+  already cover Π fields.
+- `tau_refl`, `tau_identity`, `tau_img_identity` (T6): with `caps ≡ 0` τ is
+  the identity and `tau_img b Is ≡ iblock_original g kn b u v As Is`.
+- `tau_img_spec` (membership in the image, from `ZFinreplacement` +
+  totality + functionality; needs `realized_env_model`, `iblock_shape`,
+  `tau_nopib`).
+The stop condition (τ ill-defined or not injective) is settled negatively:
+τ is a well-defined, fibre-injective function on the compiled family.
+Still to do in the core when needed by `rm_small`/`rm_sub`: rank
+preservation (T3).
+
+RESUME HERE (G6b: (a)+(b) done, (c) checks added, (d) τ core done,
+2026-11-09). Branch rebased onto origin/fully-annotated-syntax c01895cfe.
+Rebuild with `scratchpad/fastchain.sh` (subset chain; add
+`theories/ModelNestedTau.vo` as extra root); the full chain (make in every
+directory, tools/test-*.py) has NOT been run on this base and is required
+once before the final G6b commit. The gate is still closed
+(`mvp_arg_okb` rejects `tRel`), so every verdict is unchanged. Next:
+1. layer (c) typing (plan above): CtorTyping Section Copy over
+   `md.params ,,, Γc`, with a separate hypothesis (`mvp_args_okb` extended
+   by `mvp_cap_arg_okb` + `mvp_cap_telescope_okb`) so the gate stays closed;
+2. (d) step 4, τ-realization of a copy (`tau_img` of copy `j` at `(Bs, caps
+   ++ Is)` ≡ container body at the key-argument values and `Is`), replacing
+   `GR.nested_compiled_iblock_realization` in a τ version of
+   `ST.container_field_transfer`; needs `tau_capdet` from syntax and the
+   step-5 dependency check for copies;
+3. (d) step 6, `ModelNestedTauNewInd.v` (`nested_tau_step`, all `rm_*`),
+   two modes by `mvp_has_capturesb`; rank preservation for `rm_small`;
+4. open the gate, tests (e) `ctxbox`/`node`, probe (f), README, full chain.
 Test target: `ctxbox (P : nat -> Type0) (n : nat) := mk : P n -> ctxbox P
-n`, `node (n : nat) (h : ctxbox (fun k => Tree) n)`; Probe10 rerun at the
-end.
+n`, `node (n : nat) (h : ctxbox (fun k => Tree) n)`.
 
 Previous RESUME HERE (G6 (A) done, 2026-11-09). Lambda key arguments with Π-bound
 β-fields are accepted end to end (`pfbox (fun _ => Tree)`). Deferred G6 (A)

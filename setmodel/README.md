@@ -255,6 +255,14 @@ mention earlier fixed fields. The gate is still closed: `mvp_arg_okb` rejects
 the abstracted capture variables until the typing (layer c) and the τ model
 (layer d: source `mkInd kn i` denotes the image of the compiled family under a
 capture-stripping translation) are proved, so every verdict is unchanged.
+The generic core of the translation is in `ModelNestedTau.v`: `tau_rel` (least
+relation on body, index values, compiled value, translated value),
+`tau_functional`, `tau_injective` (on each fibre, when the index values
+determine the capture fields), `tau_total` (first version: for blocks without
+function fields into the block, `tau_nopib`), `tau_identity` /
+`tau_img_identity` (without captures the translation is the identity) and the
+image family `tau_img` with `tau_img_spec`. It is not yet connected to the
+environment model.
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
