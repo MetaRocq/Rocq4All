@@ -313,7 +313,7 @@ Section NewInd.
     (idx : mvp_indices_okb kn tg md) (pnoc : mvp_params_noocb kn tg md) (hpa : forallb is_assumption md.(ind_params))
     (hnp : md.(ind_npars) = #|md.(ind_params)|)
     (cls : closedu_mindb md) (clt : closedu_mindb mt) (nop : no_projsb md)
-    (bok : mvp_block_okb md) (udecl : on_udecl univs md.(ind_universes)).
+    (udecl : on_udecl univs md.(ind_universes)).
 
   Let ne : kn <> tg := fun e => mvp_target_name_neq rest kn (eq_sym e).
   Let hgt : genv_ok gt := block_step_ok g0 tg mt hg0.
@@ -593,6 +593,25 @@ Section NewInd.
     forall j, penv g v m pv j ≡ penv g (subst_instance_valuation u v) m pv j.
   Proof. intros hg hc. exact (penv_agree _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (closedu_tagree g v u _ hg hc))). Qed.
 
+  Lemma cindices_vw g v u m c pv bs : genv_ok g -> closedu_ctxb (ptel m) -> closedu_ctxb (ctel c) ->
+    forallb (closedu 0) c.(cstr_indices) ->
+    cindices g v m c pv bs ≡ cindices g (subst_instance_valuation u v) m c pv bs.
+  Proof.
+    intros hg hp hc hi. unfold cindices.
+    refine (trans (map_interp_env _ _ _ _ _ (tenv_agree _ _ _ _ _ _ _ bs
+              (tagree_sym _ _ _ _ _ (closedu_tagree g v u _ hg hc)) (penv_vw g v u m pv hg hp))) _).
+    apply ST.map_eqS. intros t ht. symmetry. apply closedu_interp; [exact hg|].
+    exact (proj1 (forallb_forall _ _) hi t ht).
+  Qed.
+
+  (** G4: the indices of a compiled original are the renamed source indices. *)
+  Lemma body'_indices i b : List.rev (body' i b).(ind_indices) =
+    map (fun d => nested_binder_decl (mvp_index_binder kn tg d)) (List.rev b.(ind_indices)).
+  Proof.
+    rw /body' /= /nested_body_indices /nested_binders_context /mvp_original_indices /=.
+    rw !map_rev map_map List.rev_involutive. reflexivity.
+  Qed.
+
   Lemma params_target : mt.(ind_params) = md.(ind_params).
   Proof.
     have h := f_equal (@List.rev _) (ST.ptel_target rest kn tg md hpa). rw /ptel !List.rev_involutive in h. exact h.
@@ -684,9 +703,49 @@ Section NewInd.
     Box (tsat gs v (List.rev idecl.(ind_indices)) (penv gs v mdecl pv) (cindices gs v mdecl cdecl pv bs)).
   Proof.
     intros [m i] mdecl idecl k cdecl v pv bs hd hm.
-    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m.
-    move: bok => /mvp_block_okb_spec [_ [_ [_ hi]]].
-    rw (hi idecl (nth_error_In _ _ hb)). intros. constructor. exact ttS.
+    destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b, cdecl into c.
+    intros hk hv hl hp hbs.
+    have hbi := nth_error_In _ _ hb. have hci := nth_error_In _ _ hk.
+    have hl' : #|pv| = context_assumptions mt.(ind_params) by rw params_target.
+    have hP := ptel_closed_src.
+    have hPt : closedu_ctxb (ptel mt) by rw (ST.ptel_target rest kn tg md hpa).
+    assert (hpt : tsat gt v (ptel mt) junk pv).
+    { rw (ST.ptel_target rest kn tg md hpa).
+      exact (tsat_agree _ _ _ _ _ _ _ _ (params_agree_v v) (fun _ => eqS_refl _) hp). }
+    have hnp' : #|pv| = #|ind_params md| by rw hl (ST.context_assumptions_forallb _ hpa).
+    assert (fit : pars_fit gt mt (subst_instance_valuation [] v) pv).
+    { have e := pars_fit_intro gt mt (subst_instance_valuation [] v) pv [] ltac:(by rw target_npars' hnp)
+        (tsat_vw gt v [] _ _ _ pv hgt hPt (fun _ => eqS_refl _) hpt).
+      rw List.app_nil_r in e. exact e. }
+    have hpe := ST.penv_transfer rest kn tg md g0 v hpa pv.
+    have hbw := tsat_vw gs v [] _ _ _ bs hgs (ctel_closed_src i b k c hb hk) (penv_vw gs v [] md pv hgs hP) hbs.
+    pose proof (fstS (ST.ctor_tsat_transfer univs retro rest kn tg md g0 wft modeled ne sht transfer copy keys_consistent
+                  _ v hv deps fok bnd b hbi c hci pv hnp' fit hpe i (ind_sort b) bs) hbw) as hbtw.
+    have hbt := tsat_wv gt v [] _ _ _ bs hgt (ctel_closed_tgt i b k c hb hk) (fun j => sym (penv_vw gt v [] mt pv hgt hPt j)) hbtw.
+    destruct (rm_cidx _ _ modeled (mkInd tg i) mt (body' i b) k (ctor' i b c) v pv bs (decl_target i b hb)
+                (ctor_target i b k c hk) hv hl' hpt hbt) as [h].
+    constructor.
+    have hbct := closedu_mindb_body mt i _ clt (ST.body_target rest kn tg md i b hb).
+    have hcct := closedu_bodyb_ctor _ k _ hbct (ctor_target i b k c hk).
+    have hbcs := closedu_mindb_body md i b cls hb.
+    have hccs := closedu_bodyb_ctor b k c hbcs hk.
+    have hit : closedu_ctxb (List.rev (body' i b).(ind_indices)).
+    { rw closedu_ctxb_rev. move: hbct => /andP [/andP [_ e] _]. exact e. }
+    have his : closedu_ctxb (List.rev b.(ind_indices)).
+    { rw closedu_ctxb_rev. move: hbcs => /andP [/andP [_ e] _]. exact e. }
+    have hw := tsat_vw gt v [] _ _ _ _ hgt hit (penv_vw gt v [] mt pv hgt hPt) h.
+    assert (hcw : cindices gt v mt (ctor' i b c) pv bs ≡ cindices gs (subst_instance_valuation [] v) md c pv bs).
+    { refine (trans (cindices_vw gt v [] mt _ pv bs hgt hPt (ctel_closed_tgt i b k c hb hk)
+                (proj2 (andb_prop _ _ hcct))) _).
+      symmetry. eapply ST.ctor_cindices_transfer; eassumption. }
+    have hw' := transpS (fun l => tsat _ _ _ _ l) hcw hw.
+    rw body'_indices in hw'.
+    have hs := sndS (ST.tsat_renamed g0 kn tg mt #|md.(ind_bodies)| (subst_instance_valuation [] v) _ _ _ _
+                 (eq_ind_r (fun l => forallb _ l) (eq_trans (forallb_rev _ _) (mvp_indices_okb_body _ _ _ idx b hbi)) eq_refl)
+                 hpe) hw'.
+    have hs' := tsat_wv gs v [] _ _ _ _ hgs his (fun j => sym (penv_vw gs v [] md pv hgs hP j)) hs.
+    refine (transpS (fun l => tsat _ _ _ _ l) _ hs').
+    symmetry. exact (cindices_vw gs v [] md c pv bs hgs hP (ctel_closed_src i b k c hb hk) (proj2 (andb_prop _ _ hccs))).
   Qed.
 
   Lemma ni_branch_new : forall ind k mdecl idecl u v pv cv, declared_inductive Σc ind mdecl idecl ->

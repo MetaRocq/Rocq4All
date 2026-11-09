@@ -296,7 +296,7 @@ Proof.
   exact (nested_env_model_cons univs retro rest kn md g wft modeled (rm_ok _ _ IH) hfresh
     (fun sel hsel => nested_compiled_target_block_shape _ _ _ _ _ sel
                   (mvp_compile_targetb rest kn (mvp_target_name rest kn) md hsrc hdeps hfo) hsel)
-    htr hcopy hkc hsrc hdeps hfo hbd (mvp_indices_okb_of_source _ _ _ hsrc) hpn hpa hnp cls clt nop hblk hud clo IH).
+    htr hcopy hkc hsrc hdeps hfo hbd (mvp_indices_okb_of_source _ _ _ hsrc hblk) hpn hpa hnp cls clt nop hud clo IH).
 Qed.
 
 (** B4: environment induction. *)

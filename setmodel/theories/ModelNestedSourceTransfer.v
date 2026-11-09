@@ -80,26 +80,35 @@ Qed.
     target name nor out-of-range references to the block ([src_occb]).
     Vacuous for index-free sources. *)
 Definition mvp_indices_okb (kn tg : kername) (md : mutual_inductive_body) : bool :=
-  forallb (fun b => forallb (fun c => forallb (src_occb kn tg #|md.(ind_bodies)|) c.(cstr_indices)) b.(ind_ctors))
+  forallb (fun b => forallb (fun c => forallb (src_occb kn tg #|md.(ind_bodies)|) c.(cstr_indices)) b.(ind_ctors) &&
+    forallb (fun d => is_assumption d && src_occb kn tg #|md.(ind_bodies)| d.(decl_type)) b.(ind_indices))
     md.(ind_bodies).
 
 Lemma mvp_indices_okb_spec kn tg md : mvp_indices_okb kn tg md ->
   forall b c t, In b md.(ind_bodies) -> In c b.(ind_ctors) -> In t c.(cstr_indices) -> src_occb kn tg #|md.(ind_bodies)| t.
 Proof.
   move=> /forallb_forall h b c t hb hc ht.
-  move: (h b hb) => /forallb_forall /(_ c hc) /forallb_forall /(_ t ht). exact.
+  move: (h b hb) => /andP [/forallb_forall /(_ c hc) /forallb_forall /(_ t ht) e _]. exact e.
 Qed.
 
+Lemma mvp_indices_okb_body kn tg md : mvp_indices_okb kn tg md -> forall b, In b md.(ind_bodies) ->
+  forallb (fun d => is_assumption d && src_occb kn tg #|md.(ind_bodies)| d.(decl_type)) b.(ind_indices).
+Proof. move=> /forallb_forall h b hb. by move: (h b hb) => /andP [_ e]. Qed.
+
 Lemma mvp_indices_okb_of_empty kn tg md :
+  (forall b, In b md.(ind_bodies) -> b.(ind_indices) = []) ->
   (forall b c, In b md.(ind_bodies) -> In c b.(ind_ctors) -> c.(cstr_indices) = []) -> mvp_indices_okb kn tg md.
 Proof.
-  intros h. apply forallb_forall. intros b hb. apply forallb_forall. intros c hc. by rewrite (h b c hb hc).
+  intros hi h. apply forallb_forall. intros b hb. rewrite (hi b hb) andb_true_r.
+  apply forallb_forall. intros c hc. by rewrite (h b c hb hc).
 Qed.
 
 (** The pre-G4 source restriction (empty constructor indices) implies it. *)
-Lemma mvp_indices_okb_of_source kn tg md : mvp_source_okb md -> mvp_indices_okb kn tg md.
+Lemma mvp_indices_okb_of_source kn tg md : mvp_source_okb md -> mvp_block_okb md -> mvp_indices_okb kn tg md.
 Proof.
-  intros src. apply mvp_indices_okb_of_empty. intros b c hb hc.
+  intros src bok. apply mvp_indices_okb_of_empty.
+  { intros b hb. exact (proj2 (proj2 (proj2 (proj1 (mvp_block_okb_spec md) bok))) b hb). }
+  intros b c hb hc.
   move: src => /forallb_forall /(_ _ hb) /andP [_ /forallb_forall /(_ _ hc) /andP [/andP [h _] _]].
   by destruct (cstr_indices c).
 Qed.
@@ -120,6 +129,26 @@ Proof.
   induction l as [|a l IH]; cbn; intros e; [reflexivity|].
   refine (transpS (fun x => f a :: map f l ≡ x :: map h l) (e a (or_introl eq_refl)) _).
   exact (transpS (fun y => f a :: map f l ≡ f a :: y) (IH (fun b hb => e b (or_intror hb))) (eqS_refl _)).
+Qed.
+
+(** A telescope of assumptions is read identically after renaming the
+    source block to the target (G4: the indices of an original). *)
+Lemma tsat_renamed g0 kn tg mt nb v T γ γ' bs :
+  forallb (fun d => is_assumption d && src_occb kn tg nb d.(decl_type)) T ->
+  (forall i, γ i ≡ γ' i) ->
+  tsat (nested_step g0 kn tg mt nb) v T γ bs ↔
+  tsat (block_step g0 tg mt) v (map (fun d => nested_binder_decl (mvp_index_binder kn tg d)) T) γ' bs.
+Proof.
+  induction T as [|d T IH] in γ, γ', bs |- *; cbn; [intros; split; intros h; exact h|].
+  intros hc e. destruct (andb_prop _ _ hc) as [hc1 hT]. destruct (andb_prop _ _ hc1) as [ha ho].
+  unfold is_assumption in ha. destruct (decl_body d); [discriminate|]. cbn.
+  have hi := trans (GR.nested_step_interp_renamed g0 kn tg mt nb v γ _ ho) (interp_ext _ _ _ _ _ e).
+  have IH' := IH _ _ (tl bs) hT (scons_ext _ _ _ _ (eqS_refl (hd ∅ bs)) e).
+  split; intros [h1 h2]; split.
+  - exact (transpS (fun X => _ ∈ X) hi h1).
+  - exact (fstS IH' h2).
+  - exact (transpS (fun X => _ ∈ X) (sym hi) h1).
+  - exact (sndS IH' h2).
 Qed.
 
 Lemma wfm_container_args P n : forallb (wfm P n) (container_args n 0).
