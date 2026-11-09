@@ -3189,7 +3189,7 @@ Effort is in sessions.
 | G1a | (optional, high risk) Real typing strengthening. | 6-10+ | - |
 | G2 | (Containers done 2026-11-08, sources remain as G2b; see the G2 entry.) Universe-polymorphic containers and sources. Lifts `mvp_monomorphicb`, the empty key instances and `closedu_mindb`. Needs `subst_instance` in `mvp_copy_field`, and ST at an abstract instance. Risks: key dedup up to instance equality, source variance (G2b), template containers. | 2-3 | independent |
 | G3 | Dependent fields that depend only on non-recursive fields, via a telescopic `field_corr`. **Phase 1 done 2026-11-08** (source fixed fields depending on earlier fixed fields; see "G3: dependent fields"). Open: occurrence arguments and recursive fields mentioning fixed fields (G3b, mostly needed with G4), dependent container fields. | 3 | G1 |
-| G4 | Indexed source blocks. Semantics and compiler done; typing and restriction lift open (see G4 entry). | 3-4 | G3 |
+| G4 | Indexed source blocks. Phase 1 done (indexed bodies without genuine occurrence, setmodel-m5); phase 2 (indexed constructors with occurrences) open, see G4 entry. | 3-4 | G3 |
 | G5 | Indexed containers. Non-uniform container parameters become copy indices. Gives All, All2i, All_local_env, ctx_inst. | 3-4 | G4 |
 | G6 | Higher-order occurrence arguments (lambdas, relation parameters), with β/δ in the compiler. Risks: `pars_fit` for Π-typed parameters, the GuardTree size issue. | 3-4 | G1, G2 |
 | G7 | Rose chaining via copy-set closure with fuel, and an inner-container `field_corr`. | 3-4 | G5, G6 |
@@ -3623,10 +3623,11 @@ earlier *fixed* fields.
   only). Fields mentioning occurrence/recursive fields stay forbidden
   ("cannot be lifted").
 
-### G4: indexed source blocks (in progress, setmodel-m5)
+### G4: indexed source blocks (phase 1 done, setmodel-m5)
 
-Done (each step builds, `Print Assumptions checked_sprop_consistency`
-unchanged, no restriction lifted yet, so the final theorem is unchanged):
+Done (each step builds and `Print Assumptions checked_sprop_consistency`
+is unchanged. Steps 1-6 lift no restriction; step 7 lifts the index
+restriction on sources, a strengthening):
 
 1. `block_shape.bs_bodies` (ModelNestedBlockRealization.v) asks
    `cstr_indices = []` only for selected bodies (copies), like nondep.
@@ -3675,81 +3676,101 @@ as before. Full `make -k -j16` in setmodel passes.
    the final theorem on its own: those fields are typed by the swap
    transport already used for leading fields.
 
-Phase-1 plan for the rest (approved, not started; stopped on context):
+7. (phase 1, commit 7927fb9c2) Restriction lifted: source blocks may be
+   indexed.
+   - Checks (NestedMvpTarget.v). `mvp_source_okb` / `mvp_source_shapeb`
+     no longer ask `cstr_indices = []`. `mvp_block_okb` lost its indices
+     conjunct (`mvp_block_okb_spec` has 3 conjuncts), and the old check is
+     kept as `mvp_block_nil_indicesb` / `mvp_source_nil_indicesb`. New
+     `mvp_indexed_okb Σ kn target md`: indices are assumptions; constructor
+     indices pass `mvp_cindices_retainedb` (closed in `params ,,, args`, no
+     kn, no target; needed for result validity in
+     `mvp_original_constructor_valid`); and every body with indices has
+     `#|args| <= mvp_first_occ (rev args)` for all its constructors.
+     Lemmas: `_spec`, `_assumptions`, and `mvp_indexed_okb_of_nil` (old
+     checks imply the new one). `mvp_arg_okb` / `mvp_arg_ok`: a copy key
+     argument naming a block body also needs that body to be index-free
+     (for `mvp_type_ind_src`).
+   - `mvp_indexed_okb` was added to `mvp_block_checksb` (ModelNestedStep)
+     and to `mvp_nested_block_checksb` (ModelNestedEnv); the latter also
+     gets `mvp_indices_okb kn tg md`, which replaces
+     `mvp_indices_okb_of_source` in `nested_cons_checked`
+     (`mvp_indices_okb_of_source` now takes the old nil checks).
+     `mvp_compile_valid`, `mvp_compiled_target_environment` and
+     `mvp_compiled_target_model` gained the hypothesis `mvp_indexed_okb`.
+   - Typing (NestedMvpCtorTyping.v). The section hypothesis is `hidx`.
+     `mvp_rename_fixes`, `mvp_indices_wf` (wf_local of `params ,,, indices`
+     from `onArity` + `ind_arity_eq` + PCUICTelescopeWf), and
+     `mvp_indices_fixed(_by)`: indices are typed in Σ0, so both renamings
+     fix them. `mvp_original_body_indices`: the compiled indices equal the
+     source indices. `mvp_rename_arities` and `mvp_body_sort_wf` use these
+     (no indices-nil rewrite left).
+   - Result typing. `mvp_concl_typed`: `cstr_concl` is typed at
+     `tSort (ind_sort b)` in Σs, `params ,,, args`, via `on_ctype` +
+     `cstr_eq` + `it_mkProd_or_LetIn_body` twice,
+     `PCUICAlphaAdmissible.inversion_tInd` (it already existed, so no new
+     inversion lemma), `declared_inductive_inj`, `type_Ind` and
+     `mvp_sort_id`. Plus `mvp_cindices_rename` and `mvp_args_rename`
+     (mvp_rename = sw on the source terms, through `mvp_field_rename` on
+     the conclusion), `mvp_leading_fields` and `mvp_original_fields_swap`
+     (no genuine occurrence: compiled fields = swap of `cstr_args`).
+     `mvp_fields_typed`: `hres` has the extra premise
+     `#|A| <= g -> Ξ = nested_map_context sw (rev A)`. The `hres` of
+     `mvp_original_ncc_typed` cases on `ind_indices b`. If it is empty,
+     `cstr_indices = []` follows from `ctx_inst_length on_cindices` and the
+     old route applies. Otherwise the result typing is the swapped
+     `mvp_concl_typed`.
+   - `mvp_original_ncc_indices`: `ncc_indices` from `on_cindices` via
+     `rename_ctx_inst sw` (vacuous when the indices are empty).
+   - NestedMvpBodyCheck.v: `mvp_original_indices_eq` and
+     `mvp_original_arity_wf` replace `mvp_original_indices_nil`; the
+     original ncc_indices bullet uses `mvp_original_ncc_indices`.
+   - The final theorem gets stronger: indexed sources satisfying the
+     checks are now accepted, and the old verdicts are implied.
+8. Tests (commit 684dde535, ModelNestedEnvTests.v). Accepted:
+   `idx_block` = `T : nat -> Type0 := leaf : T 0 | node (n : nat) (u : U)
+   (t : T n) : T (S n) with U := mk : list U -> U` over `nmc_ln_env`
+   (`idx_nested_ok`, `idx_env_ok`). Rejected: `idx_bad_block` (node takes
+   `list U`), by `mvp_indexed_okb` (`idx_bad_indexed_rejected`,
+   `idx_bad_rejected`). All earlier verdicts are unchanged (full build):
+   GuardTree, UWTree, ulist, natbox and dep_tree accepted; Rose, ptree,
+   uopen and dep_bad rejected. NestedMvpBodyCheckTests needed one extra
+   `vm_compute` argument.
+9. G13 probe rerun (scratchpad g3/probe/Probe10.v, typing_block over
+   typing_environment).
+   - `mvp_indexed_okb` = true and `mvp_indices_okb` = true: every
+     constructor has `mvp_first_occ = #args` and retained indices.
+   - `mvp_block_okb`, params-assumptions, copies_valid, order, copy_sorts
+     and copy all pass.
+   - Still failing:
+     - `mvp_source_shapeb` and `mvp_deps_okb`: only type_Case (let-in
+       field; G6-style).
+     - `mvp_fields_okb`, one or more fields per constructor:
+       `All_local_env` (Rel, Sort, Const, Ind, Construct, Fix, CoFix,
+       Prim), `ctx_inst` (Ind, Construct, Proj), `All` (Fix, CoFix),
+       `case_side_conditions` / `case_branch_typing` (Case),
+       `primitive_typing_hyps` (Prim), `cumulSpec0` (Cumul), and an
+       applied head (a `tApp` field, e.g. `lift_typing typing ..`, in Prod,
+       Lambda, LetIn, App).
+   - So what is left on typing_block is G5 (indexed containers:
+     All_local_env, ctx_inst, All over a predicate) and G6 (lambda or
+     applied arguments, constant heads, the let-in field), plus G2 if
+     the list keys carry universes. G4 no longer blocks it.
 
-- Phase-1 check (to add to `mvp_nested_block_checksb`, with spec):
-  `mvp_indexed_okb D kn md := forallb (fun b => is_nil b.(ind_indices) ||
-  forallb (fun c => #|cstr_args c| <=? mvp_first_occ D kn (rev (cstr_args c)))
-  b.(ind_ctors)) md.(ind_bodies)`. Indexed bodies then have no genuine
-  occurrence in any constructor, so the compiled context is the swap of
-  `cstr_args` (the `hinv` premise of `mvp_fields_typed` holds at the end).
-  Index-free blocks pass trivially (old checks imply new).
-- `mvp_fields_typed`: give `hres` the extra premise
-  `#|A| <= g -> Ξ = nested_map_context sw (rev A)` (the nil case has it from
-  `hinv`).
-- `hres` for an indexed body: from `on_ctype` + `cstr_eq` +
-  `it_mkProd_or_LetIn_body` (PCUICTelescopeWf) get `cstr_concl` typed in
-  `Σs`, `params ,,, cstr_args`; invert the `tInd` typing (write a small
-  `depind` inversion giving `ctx_inst` against `rev (ind_telescope ...)`),
-  reapply `type_Ind` to get the exact sort `ind_sort b`, then
-  `mvp_typing_swap` to Σt. For index-free bodies keep the old route;
-  `cstr_indices = []` then follows from `ctx_inst_length (on_cindices oc)`.
-- `ncc_indices`: swap `on_cindices` with `rename_ctx_inst`
-  (NestedInductiveRenaming.v; `rename_subst_telescope`) and
-  `mvp_lift_typing_swap`; needs `mvp_rename = sw` on index terms
-  (`mvp_field_rename`-style, from typing or from `src_occb`), and
-  `nested_body_indices (mvp_original_body ..) = map_context rn ind_indices`
-  (indices are assumptions by `mvp_indices_okb`).
-- Arity: `mvp_rename_arities` and the arity checks: compiled `ind_type` is
-  `it_mkProd (params ,,, map_context rn ind_indices)`; type it by swapping
-  the source `onArity`. `mvp_body_sort_wf`: drop the indices rewrite
-  (`wf_universes_it_mkProd_or_LetIn_inv` on `params ,,, indices`).
-- `mvp_type_ind_src` is only used for copy key arguments: add
-  `is_nil b.(ind_indices)` to the `Some b` branch of `mvp_arg_okb`.
-- `mvp_indices_okb` lives in ModelNestedSourceTransfer.v, which imports
-  the typing files; move it (and `src_occb`/`kn_bounded` users permitting)
-  to NestedMvpTarget.v if the typing side needs it.
-- Then drop `is_nil cstr_indices` from `mvp_source_okb`/`mvp_source_shapeb`
-  and the indices part of `mvp_block_okb` (spec loses its 4th conjunct;
-  users: NestedMvpCtorTyping `mvp_block`, NestedMvpBodyCheck 272,
-  ModelNestedSourceTransfer `mvp_indices_okb_of_source`), add
-  `mvp_indices_okb` and `mvp_indexed_okb` to the checks, and write tests:
-  `T : nat -> Type := leaf : T 0 | node n : U -> T n -> T (S n) with
-  U := mk : list U -> U` accepted; an indexed constructor with a `list`
-  occurrence rejected; earlier verdicts kept; rerun the G13 probe.
+Open (phase 2):
 
-Open (next session):
-
-- Typing side (NestedMvpCtorTyping.v, NestedMvpBodyCheck.v): `mvp_type_ind`,
-  `mvp_type_ind_src`, `mvp_body_sort_wf`, the arity checks and the `hres`
-  case of `mvp_original_ncc_typed` still use `ind_indices = []` from
-  `mvp_block` / `hblk`. Plan: result typing via `type_Ind` with ctx_inst of
-  params ++ indices (PCUICCtxInst `ctx_inst_app_*`); the arity from the
-  source `onArity` swapped (`mvp_rename_arities` already rewrites the
-  arity); `ncc_indices` from the source `on_cindices` swapped, when the
-  constructor has no occurrence (all fields leading, `Ξc = swap (rev A)`).
-- Constructors with an occurrence: the compiled context differs from the
-  swapped source one at the occurrence fields, and PCUIC has no
-  strengthening lemma. So typing the indices (and late fields mentioning
-  fixed fields, G3b) needs a check-based route: generalize
-  `mvp_late_fieldb` to lower by `q - g` and run `mvp_check` in
-  `params ,,, rev prefix` (the leading prefix, wf from `on_cargs`), then
-  swap and weaken; same for each index. This needs `mvp_infer` to handle
-  `tConstruct` (and probably annotated `tApp`), since indices like `0`,
-  `S n` are constructor applications. The T example
-  (`node (n : nat) (l : list (T 0)) (t : T n) : T (S n)`) needs all of it.
-- A cheaper phase 1: accept indexed bodies whose constructors with nonempty
-  indices have no occurrence, with recursive fields' indices allowed to
-  mention earlier fields (relax the non-fixed branch of `mvp_depsb` to
-  apply only to occurrences and to fields after the first occurrence;
-  check ST/NewInd do not use the noccur of recursive fields).
-- Restriction lift itself: drop `is_nil cstr_indices` from
-  `mvp_source_okb`/`mvp_source_shapeb` and the indices part of
-  `mvp_block_okb`, add `mvp_indices_okb` to `mvp_nested_block_checksb`,
-  replace `mvp_indices_okb_of_source` in ModelNestedEnv.v by the check.
-- Tests (indexed source, rejections, GuardTree/UWTree/ulist/natbox/Rose)
-  and the G13 probe rerun are not done; the probe delta is unchanged so far
-  (no source restriction lifted).
+- Indexed bodies whose constructors have a genuine occurrence (e.g.
+  `node (n : nat) (l : list (T 0)) (t : T n) : T (S n)`). The compiled
+  context differs from the swapped source context at the occurrence fields,
+  and PCUIC has no strengthening lemma, so typing the indices (and late
+  fields that mention fixed fields) needs a check-based route: generalize
+  `mvp_late_fieldb` to lower by `q - g`, run `mvp_check` in
+  `params ,,, rev prefix` (wf from `on_cargs`), then swap and weaken; the
+  same for each index. `mvp_infer` must handle `tConstruct` (indices like
+  `0`, `S n`), and probably annotated `tApp`.
+- Copy key arguments naming indexed block bodies (`mvp_arg_okb` now asks
+  `is_nil ind_indices`; `mvp_type_ind_src` needs the index route).
+- Indexed containers are G5, not G4.
 
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
