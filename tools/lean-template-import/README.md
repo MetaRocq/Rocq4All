@@ -333,6 +333,21 @@ temporary signatures or cached flags. Duplicate emitted keys are incompatible
 with final acceptance, and a retained completed record's raw payload cannot be
 replaced by a second emitted record of the same key.
 
+`LeanMutualRecursorCompletion.v` now proves the producer side of cache
+validity for native groups. Its contract retains the exact final busy-key
+removal and done-key insertion after the actual emission trace. Emission itself
+changes neither flag set; the final done set is exactly the pre-emission set
+plus the group's source recursor keys. Each marked group member has a real
+emitted body and its specialization-aware source universe header, derived from
+the existing signature guards. The fresh grouped `ensure` contract and its
+actual-call-graph corollary derive the requested completed record from source
+resolution and name checks. `mutual_fresh_ensure_accepted_reference` transports
+that record into any accepted continuation, with no supplied output-header or
+completed-record certificate. Formal controls keep prior flags, exclude foreign
+new keys and distinguish a bare cached flag from completed emission. Arbitrary
+reachable cached returns still need the induction connecting earlier producer
+calls to their retained records; that invariant is not assumed solved here.
+
 `LeanMutualImportRequests.v` proves request coverage for actual import graphs
 and completed executions: every original declaration and every exported recursor
 receives a successful mask-zero `ensure` call. Each witness retains the actual

@@ -8,9 +8,9 @@ From Partial Require Import Partial Util PFix.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes EnvironmentTyping config.
 From MetaRocq.Template Require Import Ast.
-From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanTranslateRun LeanBack LeanBackInj
+From MetaRocq.Export Require Import LeanAst LeanQuotient LeanTranslate LeanTranslateRun LeanBack LeanBackInj
  LeanMutualTranslate LeanMutualBack LeanMutualStateGrowth LeanMutualMetadata LeanMutualRecursorMetadata
- LeanMutualRecursorFrame LeanMutualTranslateRun LeanMutualReadbackTerm.
+ LeanMutualRecursorFrame LeanMutualTranslateRun LeanMutualReadbackTerm LeanMutualResolve LeanMutualRecursorCompletion.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment
  TemplateKernelView TemplateNestedKernel TemplateMutualMetadata TemplateDirectEnvCheck TemplateEnvUniverses.
 Import ListNotations.
@@ -312,4 +312,29 @@ Proof.
  { rewrite output,extended. apply in_or_app. now right. }
  pose proof (In_lookup _ _ _ unique old_present) as original_lookup.
  pose proof (In_lookup _ _ _ unique present) as later_lookup. congruence.
+Qed.
+
+(** Fresh calls need no assumed completed-record or output-header witness. *)
+Theorem mutual_fresh_ensure_accepted_reference {tgc : TemplateGuardChecker}
+ sprop raw checked f resolved groups before after final name mask i r members first :
+ mutual_source_names_unique f = true ->
+ mutual_resolve_lines rs_init [] (lf_lines f) = IOk (resolved,groups) ->
+ symbol_of (symbol_table (List.rev (rs_decls resolved))) name = IOk (SymR i r) ->
+ mutual_group_for groups (xi_name i) = Some members -> nth_i members 0 = IOk first ->
+ KernameSet.mem (kn name mask) (st_done before) = false ->
+ KernameSet.mem (kn name mask) (st_busy before) = false ->
+ N.shiftr mask (N.of_nat (List.length (xrec_univs r))) = 0%N ->
+ graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+  (CEnsure before name mask) (IOk after) ->
+ mutual_growth_from after (st_globals final) (st_decls final) ->
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ univ_arity (benv_of checked) false (kn_rec (xrec_name r) mask) mask =
+ Some (List.length (xrec_univs r)).
+Proof.
+ intros source resolution symbol grouped headed fresh idle bounded ensured growth declarations accepted.
+ destruct (mutual_fresh_requested_completed_graph _ _ _ _ _ _ _ _ _ _ _
+   source resolution symbol grouped headed fresh idle bounded ensured)
+  as [done [[key decl] [present metadata]]].
+ eapply mutual_completed_recursor_reference; eassumption.
 Qed.

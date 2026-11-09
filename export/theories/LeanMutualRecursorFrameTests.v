@@ -7,7 +7,7 @@ From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanTranslateRun
  LeanBack LeanBackInj LeanMutualMetadata LeanMutualRecursorMetadata
  LeanMutualRecursorMetadataTests LeanMutualRecursorFrame LeanMutualRecursorReferences
- LeanMutualRecursorEnsure LeanMutualTranslate LeanMutualTranslateRunTests LeanMutualStateGrowth.
+ LeanMutualRecursorEnsure LeanMutualRecursorCompletion LeanMutualTranslate LeanMutualTranslateRunTests LeanMutualStateGrowth.
 Import ListNotations.
 Local Open Scope bs_scope.
 
@@ -102,3 +102,28 @@ Example translator_growth_does_not_assert_header_identity :
  univ_arity {| bv_decls := st_globals mf_replaced; bv_certs := KernameMap.empty _ |}
   false mf_key 0 = Some 2.
 Proof. split; reflexivity. Qed.
+
+Example done_fold_retains_prior_and_marks_new_key :
+ let prior := kn [NStr "Prior";NStr "rec"] 0 in
+ let updated := fold_left (fun bits key => KernameSet.add key bits)
+   [kn (xrec_name mr_source) 0] (KernameSet.add prior KernameSet.empty) in
+ KernameSet.mem prior updated = true /\
+ KernameSet.mem (kn (xrec_name mr_source) 0) updated = true.
+Proof.
+ cbv beta zeta. split; apply mutual_done_fold.
+ - right. reflexivity.
+ - left. now left.
+Qed.
+
+Example done_fold_does_not_mark_foreign_recursor :
+ KernameSet.mem (kn [NStr "Foreign";NStr "rec"] 0)
+  (fold_left (fun bits key => KernameSet.add key bits)
+   [kn (xrec_name mr_source) 0] KernameSet.empty) = false.
+Proof. reflexivity. Qed.
+
+Example cached_done_without_record_is_not_completion :
+ ~ mutual_completed_recursor_records 0 (mutual_with_recs ms_first [mr_source]) mf_cached_state.
+Proof.
+ intro completed. destruct (completed mr_source (or_introl eq_refl))
+  as [marked [record [present metadata]]]. contradiction present.
+Qed.

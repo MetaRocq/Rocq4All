@@ -52,6 +52,7 @@ theories/LeanMutualRecursorMetadataTests.v
 theories/LeanMutualRecursorFrame.v
 theories/LeanMutualRecursorReferences.v
 theories/LeanMutualRecursorEnsure.v
+theories/LeanMutualRecursorCompletion.v
 theories/LeanMutualRecursorFrameTests.v
 theories/LeanReadbackRec.v
 theories/LeanReadbackCtor.v
