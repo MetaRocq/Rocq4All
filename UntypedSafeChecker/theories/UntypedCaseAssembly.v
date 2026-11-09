@@ -37,11 +37,12 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ
 Local Abbreviation universes := (template_universes Σ).
 
 Lemma trans_case_inv t ci p c brs : trans t = Ast.tCase ci p c brs ->
- ∑ p0 c0 brs0, (t = tCase ci p0 c0 brs0) × (p = template_erased_predicate p0) × (c = trans c0)
+ ∑ p0 c0 brs0, (strip_up t = tCase ci p0 c0 brs0) × (p = template_erased_predicate p0) × (c = trans c0)
    × (brs = map template_erased_branch brs0).
 Proof.
- destruct t; cbn; try discriminate.
- - destruct (trans t3); discriminate.
+ induction t; cbn; try discriminate.
+ - exact IHt.
+ - match goal with |- context [trans ?f] => destruct (trans f) end; discriminate.
  - destruct args; discriminate.
  - destruct args; discriminate.
  - intros [= -> <- <- <-]. do 3 eexists. exact (eq_refl, (eq_refl, (eq_refl, eq_refl))).
