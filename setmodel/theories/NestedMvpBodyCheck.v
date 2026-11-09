@@ -149,7 +149,6 @@ Lemma nested_mvp_body_check_of {cf : checker_flags} {gc : GuardChecker} (Σ : gl
   universes params originals copies r view :
   let md := nested_declaration_block target universes params originals copies in
   let u := abstract_ind_instance md in
-  nested_mvp_targetb target universes params originals copies = true ->
   nth_error (originals ++ copies) r = Some view ->
   typing Σ [] (ind_type (nested_declaration_body target u #|originals| params r view))
     (tSort (ind_type_sort (nested_declaration_body target u #|originals| params r view))) ->
@@ -169,7 +168,7 @@ Lemma nested_mvp_body_check_of {cf : checker_flags} {gc : GuardChecker} (Σ : gl
     view.(nbv_constructors) ->
   nested_body_check Σ source target md #|originals| params r view.
 Proof.
-  intros md u hmvp hr har hv hp ht hs hrel hi.
+  intros md u hr har hv hp ht hs hrel hi.
   split; [exact har| |exact hs|exact hrel].
   eapply All_impl; [exact (All_mix hi (All_mix hv (All_mix hp ht)))|].
   intros c [hic [hvc [hpc htc]]]. split; [exact hvc|exact hpc|exact htc|exact hic].
@@ -263,9 +262,6 @@ Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) md.(ind_universes))
   (hord : mvp_order_okb D kn target md) (hsorts : mvp_copy_sorts_okb D kn target md)
   (hcopy : mvp_copy_okb D kn target md) (hdeps : mvp_deps_okb D kn target md).
 
-Lemma mvp_compile_targetb_true : nested_mvp_targetb target md.(ind_universes) (mvp_params md)
-  (mvp_originals D kn target md) (mvp_copies D kn target md) = true.
-Proof. exact (mvp_compile_targetb D kn target md hsrc hdeps hfo). Qed.
 
 (** G4: the compiled originals carry the source indices (fixed by the renaming). *)
 Lemma mvp_original_indices_eq i b : nth_error md.(ind_bodies) i = Some b ->
@@ -321,7 +317,7 @@ Proof.
   split.
   - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (copy_body_sort_wf Σ0 md wfΣ0 k cmd hcm hmono b0 bc hb)].
     cbn. apply (mvp_copy_arity_wf k cmd b0 bc hk hcm hb).
-    rewrite (proj1 (mvp_keys_index_free D kn target md hsrc k cmd hk hcm bc (nth_error_In _ _ hb))). reflexivity.
+    exact (mvp_copy_indices_okb_spec D cmd (proj2 (proj2 (proj2 (proj2 (proj2 (proj1 (proj1 (mvp_copy_okb_spec D kn target md) hcopy) k cmd hk hcm)))))) b0 bc hb).
   - have hr' := ind_relevance_compat ob. cbn [mvp_copy_body nbv_sort nbv_relevance].
     move: hr'. now destruct (ind_sort bc).
 Qed.
@@ -368,7 +364,7 @@ Proof.
   { move: (proj1 (forallb_forall _ _) hsrc b (nth_error_In _ _ hb)) => /andP [h _].
     destruct (Sort.is_propositional _); [discriminate|reflexivity]. }
   have ob := mvp_source_body Σ0 kn md onI i b hb.
-  apply (nested_mvp_body_check_of Σ kn target md.(ind_universes) (mvp_params md) _ _ i _ mvp_compile_targetb_true hr).
+  apply (nested_mvp_body_check_of Σ kn target md.(ind_universes) (mvp_params md) _ _ i _ hr).
   - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (mvp_body_sort_wf Σ0 kn md wfΣ0 onI i b hb)].
     rewrite nested_binders_context_app. exact (mvp_original_arity_wf i b hb).
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_valid D kn target md ne hsrc hfo hcv hidx) hr).
@@ -409,10 +405,10 @@ Proof.
     exact (nondep_forallb_assumption _ _ h). }
   have hnp : Sort.is_propositional bc.(ind_sort) = false by destruct (Sort.is_propositional _); [discriminate|reflexivity].
   have ob := Alli_nth_error _ _ _ _ _ _ (onInductives (@copy_onI cf gc _ mvp_pst gcc Σ0 wfΣ0 k cmd hcm)) hb.
-  apply (nested_mvp_body_check_of Σ kn target md.(ind_universes) (mvp_params md) _ _ r _ mvp_compile_targetb_true hr).
+  apply (nested_mvp_body_check_of Σ kn target md.(ind_universes) (mvp_params md) _ _ r _ hr).
   - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (copy_body_sort_wf Σ0 md wfΣ0 k cmd hcm hmono b0 bc hb)].
     cbn. apply (mvp_copy_arity_wf k cmd b0 bc hk hcm hb).
-    rewrite (proj1 (mvp_keys_index_free D kn target md hsrc k cmd hk hcm bc (nth_error_In _ _ hb))). reflexivity.
+    exact (mvp_copy_indices_okb_spec D cmd (proj2 (proj2 (proj2 (proj2 (proj2 (proj1 (proj1 (mvp_copy_okb_spec D kn target md) hcopy) k cmd hk hcm)))))) b0 bc hb).
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_valid D kn target md ne hsrc hfo hcv hidx) hr).
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_parameters D kn target md) hr).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.
@@ -428,9 +424,9 @@ Proof.
     exact (mvp_check_ind_sorts_inst Σ0 _ _ k.1.2 _ _ _ _ _ _ _ wk hmono hnp (ind_sorts ob)).
   - have hr' := ind_relevance_compat ob. cbn [mvp_copy_body nbv_sort nbv_relevance].
     move: hr'. now destruct (ind_sort bc).
-  - have hge : o <= r by rewrite /r /o mvp_originals_length; lia.
-    destruct (nested_mvp_body_copy_indices _ _ _ _ _ _ _ mvp_compile_targetb_true hge hr) as [hidxc hres].
-    exact (nested_mvp_empty_indices _ _ _ _ _ _ (mvp_copy_body D kn target md k.1.1 cmd k bc) eq_refl hidxc hres).
+  - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.
+    destruct (nth_error bc.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
+    exact (mvp_copy_ncc_indices Σ0 kn target md wfΣ0 hud fkn ftg onI hsrc hblk hpa hidx mvp_target_arities_wf hord hcopy k cmd b0 bc j c' hk hcm hb hc).
 Qed.
 Lemma mvp_bodies_check : Alli (nested_body_check Σ kn target mt o (mvp_params md)) 0
   (mvp_originals D kn target md ++ mvp_copies D kn target md).
@@ -502,7 +498,7 @@ Proof.
   - eapply mvp_params_valid; eassumption.
   - eapply mvp_params_typed; eassumption.
   - eapply mvp_bodies_check; eassumption.
-  - exact (nested_mvp_targetb_itargetb _ _ _ _ _ (mvp_compile_targetb rest kn target md hsrc hdeps hfo)).
+  - exact (mvp_compile_itargetb rest kn target md hsrc hdeps hfo hcopy).
 Qed.
 
 (** ** The end-to-end target model for an MVP-restricted nested block *)
@@ -530,6 +526,6 @@ Proof.
   - eapply mvp_params_valid; eassumption.
   - eapply mvp_params_typed; eassumption.
   - eapply (mvp_bodies_check (gcc := structural_guard_checker_correct)); eassumption.
-  - exact (nested_mvp_targetb_itargetb _ _ _ _ _ (mvp_compile_targetb rest kn target md hsrc hdeps hfo)).
+  - exact (mvp_compile_itargetb rest kn target md hsrc hdeps hfo hcopy).
 Qed.
 End MvpCompiledTargetModel.
