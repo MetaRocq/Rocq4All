@@ -5097,11 +5097,66 @@ user's decision.
 
 Next, in order:
 1. (done) G-A and G-B closed, `mvp_copy_capb = true` on `ctxbox`/`node`.
-2. `tau_block_okb`, the τ-image genv, the copy certificate and its soundness
-   (`tblocks_corr`), the original side (`sctors_corr`).
-3. `ModelNestedTauNewInd.v` (two modes by `mvp_has_capturesb`).
+2. (partly done, see "Session state" below) `tau_block_okb`, the τ-image
+   genv, the copy certificate and its soundness (`tblocks_corr`), the
+   original side (`sctors_corr`).
+3. `ModelNestedTauNewInd.v` (two modes selected by `mvp_copy_okb` itself:
+   true -> the unchanged `nested_step` path; false with `mvp_copy_capb` and
+   the τ checks -> `nested_tau_step`).
 4. Compiler output satisfies the certificate (OPEN CHOICE), open the gate,
    tests `ctxbox`/`node`, Probe10, README, Print Assumptions, full chain.
+
+Session state (commits d49c9e0e9, 75063a562, 4c2155eff, fbe988987,
+d8449002c; gate still closed, no verdict changed, all files below compile,
+nothing else depends on them yet):
+- `ModelNestedTau.v`: `tau_img` is now defined by separation
+  (`{ y ϵ 𝕍 (lvl (siv u v) sort) ∣ ∃ x ∈ g_ind .., tau_rel .. (b,(Is,(x,y))) }`)
+  so that it is a total function of the instance (needed for `genv_ok`);
+  the τ definitions no longer take checker flags; `tau_rank` (τ preserves
+  rank: `rel p -> p.2.2.1 ∈ 𝕍 n -> p.2.2.2 ∈ 𝕍 n`).
+- `ModelNestedTauCopy.v`: the fixed case of `sfield_link` now also carries
+  `a ∈ interp g wt Et tt` (captured values are typed).
+- `ModelNestedTauGenv.v` (new): `tau_img_agree`, `tau_ind`,
+  `tau_target_genv g tg mt caps` (the target block read by τ-images, `g'`),
+  `nested_tau_step g kn tg mt caps nb` (the source genv of τ mode),
+  `tau_target_genv_ok`, `nested_tau_step_ok`, `nested_tau_step_rename_on`,
+  `tau_target_genv_agree`.
+- `ModelNestedTauCorr.v` (new): the decidable check `tau_block_okb tg mt`
+  (`tau_nopib`; per constructor, with the mask `R` of recursive fields,
+  fixed field types / recursive indices / result indices are `tau_free`
+  (= `wfm (fun c => negb (c == tg))`) and avoid `R`); `tau_field_interp`
+  (reading of a compiled field type under `g'`); Section CopyCert: the
+  boolean copy certificate with `m` captures (`tau_ifield_certb`,
+  `tau_ifields_certb`, `tau_ictor_certb`, `tau_icopies_certb`; rec/rec:
+  `it = mvp_cap_args m q ++ map (spec q) ic`; fixed: `tt` is `spec q tc` or
+  its `mvp_beta` reduct under `mvp_beta_doms (rev capTs) q`) and its
+  soundness `tau_icopies_corr : tau_block_okb tg mt -> tau_icopies_certb ->
+  tblocks_corr ..` under `capTs_free`, `cs_fit`, `Ks_key`.
+- `ModelNestedTauSource.v` (new): `tau_img_small` (the τ-image family is in
+  `𝕍 (lvl sort)`: union of a replacement of singletons, by `tau_total`,
+  `tau_functional`, `tau_rank`); Section KeyFit: `tau_arg_g` (the four key
+  argument forms at capture depth `m`: direct, closed, lambda, captured
+  variable) and `tau_key_pars_fit : Forall2 (tau_arg_g ui) args (rev
+  cmd.params) -> pars_fit gt cmd (siv ui v) (map (interp g' wt Ecap) args)`,
+  `Ecap := tau_cap_env .. m Bs cs`.
+- Design notes of the session (reference facts, lemma signatures, the plan
+  for the remaining steps) are in the scratchpad file
+  `scratchpad/g6g/PLAN3.txt`; copy them here if the scratchpad is lost.
+Remaining for step 2 (original side), in a concrete section over
+`mt := mvp_compile rest kn tg md`, `gs := nested_tau_step g0 kn tg mt caps
+#|bodies|`: (a) `Forall2 (tau_arg_g ..)` from `mvp_args_capb` (`tg`-freeness
+of closed arguments and lambda domains by typing in `rest`:
+`mvp_check_sound` + `realized_sound_in` + freshness of `tg`); (b) per field,
+`interp gs w Es ts ≡ interp g' w Es tt` (non-occurrence:
+`GR.interp_rename_on` + `nested_tau_step_rename_on`; occurrence:
+`tau_copy_realization` + `tau_icopies_corr` with `Ks := map (interp g' wt
+Ecap) key`, `cs` := the captured field values, the source key arguments
+related to the abstracted key by `mvp_abstract_rel`/`interp_subst`/
+`interp_lift`), then `tau_field_interp`; `mvp_depsb`'s mask `nf` is the mask
+`R`; (c) induction over the fields to `sctors_corr`; (d)
+`tau_source_realization`. `tau_block_okb` is intended as a gate check for
+capturing blocks only; `tau_icopies_certb` must be proved for compiler
+output (choice (i)).
 Test target: `ctxbox (P : nat -> Type0) (n : nat) := mk : P n -> ctxbox P
 n`, `node (n : nat) (h : ctxbox (fun k => Tree) n)` (probe source:
 `scratchpad/g6e/Cx.v`).
