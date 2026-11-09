@@ -199,7 +199,10 @@ genuine occurrence in any of its constructors. So
 `T : nat -> Type := leaf : T 0 | node n (u : U) (t : T n) : T (S n) with
 U := mk : list U -> U` is accepted, but an indexed constructor with a
 `list U` field is not. Copy key arguments must name index-free bodies
-(`mvp_arg_okb`).
+(`mvp_arg_okb`). G5 phase 1 (`ModelNestedIndexedRealization.v`)
+proves the semantic core for indexed containers with dependent fields
+(`iblock_fixed_point`, `iblock_realization`); it is not yet connected to
+the compiler. Containers are still index-free with uniform parameters.
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model

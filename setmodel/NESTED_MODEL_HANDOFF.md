@@ -3772,6 +3772,101 @@ Open (phase 2):
   `is_nil ind_indices`; `mvp_type_ind_src` needs the index route).
 - Indexed containers are G5, not G4.
 
+### G5: indexed containers (phase 1 done, setmodel-m5; decision pending)
+
+Findings (2026-11-09):
+
+- Typing-block containers (probe on PCUICTyping, format
+  npars/npars_rec/#params/#indices):
+  - `All_local_env` 1/1/1/[1], key args [lam; rel];
+  - `ctx_inst` 2/2/2/[2], [lam; rel; rel; app];
+  - `All` 2/2/2/[1], [ind; app; rel/app];
+  - `case_side_conditions`, `case_branch_typing` 12/12/12/[0], lam args;
+  - `primitive_typing_hyps` 4/4/4/[1], lam args;
+  - `cumulSpec0` (type_Cumul) 6/4/6/[3], lam and other args.
+  Every G5 container of the typing block has uniform parameters
+  (npars_rec = npars) except `cumulSpec0`. All of them also have lambda or
+  applied key arguments (G6). So G5 alone removes no probe failure. It is
+  only useful together with G6.
+- **Nonuniform container parameters (decision needed).** Making them copy
+  indices is not a local change. A container constructor's result mentions
+  its nonuniform parameter as a bound variable (`All2i_cons : .. ->
+  All2i (S n) l l' -> All2i n (x::l) (y::l')`), but a copy's context only
+  binds the uniform prefix. So each copy constructor needs extra leading
+  fields binding the nonuniform values, and copy values become
+  `<k; enc (np ++ vals)>` instead of `<k; enc vals>`. This breaks the
+  value-identity design (container-at-args = copy-at-args as sets) that
+  `block_realization`, ST (`container_field_transfer`) and pars-fit rely
+  on. It also bumps universes when the nonuniform parameters live in
+  `Type`. Options: (a) keep `ind_npars_rec = #params` (current); (b) a
+  value translation (copy value = container value with the leading
+  nonuniform fields dropped), proved as a bijection in the realization, and
+  ST transfer up to it, which is a redesign of the transfer; (c) a kernel-side
+  argument that every nonuniform parameter is determined by the indices.
+  Only `cumulSpec0` needs it in the typing block, and it is also G6.
+- **Indices with uniform parameters keep value shapes identical** (copy
+  constructor fields = container fields with the key substituted, copy
+  result indices = substituted container result indices). But real indexed
+  containers (`All_cons x l : P x -> All P l -> All P (x::l)`, `vec`) need
+  dependent container fields: recursive-field indices and fixed fields
+  mention earlier fields. So the old `block_shape` / `block_env` semantics
+  (closed fields in the parameter env) must generalize. That is phase 1.
+
+Phase 1 (done): `theories/ModelNestedIndexedRealization.v`, a new semantic
+core, standalone; nothing uses it yet.
+
+- `indexed_rec kn sel uv n depth t` / `classify_ifield`: recursive field
+  `tInd (kn,b) uv (params-at-depth ++ idx)`, giving `ik_rec b idx`,
+  `ik_pi .. X b idx` or `ik_fixed`. `iblock_shape md sel`: all parameters
+  uniform assumptions, bodies non-prop, selected constructors with
+  assumption-only arguments (dependent fields allowed).
+  `block_shape_iblock_shape`.
+- `iblock_field` / `iblock_fields`: fields evaluated in the real
+  telescope environment (`scons` of earlier values onto `penv As`).
+  Recursive fields give `P (b, (map interp idx, a))`.
+  `iblock_operator .. As` is over `nat * (list ZFSet * ZFSet)` and adds
+  `cindices .. As values = Is`.
+  `iblock_original Σ kn b u v As Is := g_ind (kn,b) u v (As ++ Is)`.
+- `Section IBlock`: `iblock_fixed_point As Is b x : #|As| = n ->
+  pars_fit g md w As -> sel b -> (x ∈ iblock_original .. As Is <->
+  nested_lfp (iblock_operator .. As) (b,(Is,x)))`, via `em_ind` and
+  `em_rec`, with `tenv_prefix` and `iblock_fields_upgrade`.
+- `Section ITransport`: `ifield_corr q Ec Et tc tt` (rec: copy_rel and
+  equal index values; pi: equal domain, level, and index values at every
+  argument; fixed: equal semantics). `ifields_corr q Tc Tt ic it Ec Et`
+  quantifies over every value of the earlier field, and its nil case asks
+  equal constructor indices. Then `ictors_corr`, `iblocks_corr`,
+  `ifields_transport_fwd/bwd`, `iblock_transport_fwd/bwd` and
+  `iblock_realization b j Is : iblocks_corr -> .. -> nth_error copies b
+  = Some j -> iblock_original Σ kt j ut v Bs Is ≡ iblock_original Σ kn b
+  uc v As Is`.
+
+Next phases (not started):
+
+1. MVP container check: an MVP-only variant of `nested_container` (do not
+   touch the shared `nested_container`/`nested_occ`) allowing indices and
+   assumption-only dependent fields, with `ind_npars_rec = #params`, plus
+   `mvp_occurrence` splitting args at `ind_npars` (key = uniform prefix,
+   indices into `nfv_container .. indices`). The old check must imply the
+   new one.
+2. Compiler: `mvp_copy_body` gets `nbv_indices` = the container's indices
+   with the key substituted (`subst (rev k.2)`), and `mvp_copy_constructor`
+   gets result `params_at ++ subst (rev k.2) cstr_indices`. Recursive
+   container fields `C params idx` become `copy idx` (`mk_rec` must carry
+   idx, so `mvp_classify` uses an `indexed_rec`-style split).
+3. Typing: `mvp_copy_ncc_typed` and the arities for indexed copies, reusing
+   the G4 `mvp_concl_typed` / `mvp_original_ncc_indices` route, with index
+   types from the container's `onArity` / `on_cindices` under the key
+   substitution.
+4. Semantics: move `ModelNestedBlockRealization` users (GR
+   `completed_block_realization`, ST `container_field_transfer`,
+   pars-fit) to the indexed realization. `ifields_corr` for a compiled copy
+   follows from `interp` commuting with `subst (rev key)` at the container
+   env (the key interprets to the copy's block references).
+5. Tests: a `vec (A : Type) : nat -> Type` container used as `vec T n`, and
+   rejections (nonuniform parameter, lambda key argument). The earlier
+   verdicts must stay.
+
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
 Superseded by "Finishing plan" above. The six-step plan (1 target statement,
