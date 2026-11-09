@@ -274,7 +274,7 @@ theorems in full.
   `norm_lean` (below). The laws make these relations
   the place to read what acceptance means; they do not by themselves exclude
   a trivial instance, the stated relations do.
-* The partial pipeline (`safechecker/theories/TemplateNestedExportPipeline.v`):
+* The partial pipeline (`safechecker/theories/pipeline/TemplateNestedExportPipeline.v`):
   `run_unified_main_sound`, under the kernel certificate: if
   `run_unified_main sprop s ↦ CheckAccepted out`, then
   `import_env s ↦ ImportOk raw`, the checker returns an environment `Σt`
@@ -287,7 +287,7 @@ theorems in full.
   reprints to itself. Acceptance depends on the checker alone
   (`run_unified_main_accepted`). The checker's soundness theorem does not
   relate `Σt` to `raw`; `run_template_nested_kernel_environment_view`
-  (`safechecker/theories/TemplateNestedKernel.v`, section `TemplateNestedKernelView`) does, for either dialect:
+  (`safechecker/theories/kernel/TemplateNestedKernel.v`, section `TemplateNestedKernelView`) does, for either dialect:
   `Σt = kernel_env_view raw`, a function of the input computed without
   checking. It keeps the universes, the retroknowledge and the names and
   order of the declarations, copies what the checker does not elaborate

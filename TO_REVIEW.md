@@ -29,7 +29,7 @@ also pass.
 
 The older annotated recovery checker, bounded normalization/positivity
 evaluators, and budget-search wrappers have been retired at the user’s request.
-The direct Template and staged checkers and the separate UntypedSafeChecker
+The direct Template and staged checkers and the one-context UntypedSafeChecker
 remain, with their existing soundness and completeness contracts. Shared
 metadata, typing, and certificate lemmas are retained even where their filenames
 originate in the older development. See [the SafeChecker README](safechecker/theories/README.md)
@@ -190,7 +190,7 @@ guard is postulated. Besides the guard, a checker gives the obligations
 `GuardCheckerCorrect` next to the `Fix` and `CoFix` records. Two instances: `accept_all_guard`
 (`PCUICUncheckedGuard`, every block accepted, no obligations, every law
 trivial) and the recursor-shaped guard `structural_guard_checker`
-(`PCUICStructuralGuard`, in `safechecker/theories/GuardChecker/` like every concrete
+(`PCUICStructuralGuard`, in `safechecker/theories/typing/GuardChecker/` like every concrete
 guard: PCUIC depends only on the interface), whose contract is
 `PCUICStructuralGuardCorrect.structural_guard_checker_correct`. It runs its
 check on the nameless annotation skeleton of the block and of the inductive
@@ -2329,7 +2329,7 @@ development. None of these names remains in the tree. The inventory is at
 
 ---
 
-## 5. Plan: a one-context, almost untyped checker (`UntypedSafeChecker/`)
+## 5. Plan: a one-context, almost untyped checker (`safechecker/theories/untyped/`)
 
 The split checker (`TemplateConversionTwoContexts.v`) carries two contexts and
 two types, and weak-head normalises a type at every node. Both sides are
