@@ -304,7 +304,9 @@ Proof.
   have ob := Alli_nth_error _ _ _ _ _ _ (onInductives (@copy_onI cf gc _ mvp_pst gcc Σ0 wfΣ0 k cmd hcm)) hb.
   split.
   - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (copy_body_sort_wf Σ0 kn target md wfΣ0 hsrc k cmd hk hcm hmono b0 bc hb)].
-    cbn. rewrite !app_nil_r. exact mvp_params_wf_ext.
+    cbn. rewrite mvp_copy_indices_nil;
+      [exact (proj1 (mvp_keys_index_free D kn target md hsrc k cmd hk hcm bc (nth_error_In _ _ hb)))|].
+    rewrite !app_nil_r. exact mvp_params_wf_ext.
   - have hr' := ind_relevance_compat ob. cbn [mvp_copy_body nbv_sort nbv_relevance].
     move: hr'. now destruct (ind_sort bc).
 Qed.
@@ -394,7 +396,9 @@ Proof.
   have ob := Alli_nth_error _ _ _ _ _ _ (onInductives (@copy_onI cf gc _ mvp_pst gcc Σ0 wfΣ0 k cmd hcm)) hb.
   apply (nested_mvp_body_check_of Σ kn target md.(ind_universes) (mvp_params md) _ _ r _ mvp_compile_targetb_true hr).
   - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (copy_body_sort_wf Σ0 kn target md wfΣ0 hsrc k cmd hk hcm hmono b0 bc hb)].
-    cbn. rewrite !app_nil_r. exact mvp_params_wf_ext.
+    cbn. rewrite mvp_copy_indices_nil;
+      [exact (proj1 (mvp_keys_index_free D kn target md hsrc k cmd hk hcm bc (nth_error_In _ _ hb)))|].
+    rewrite !app_nil_r. exact mvp_params_wf_ext.
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_valid D kn target md ne hsrc hfo hcv hidx) hr).
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_parameters D kn target md) hr).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.

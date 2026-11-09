@@ -285,6 +285,7 @@ Proof.
   rw /mvp_original_field hocc.
   move: hocc. rw /mvp_occurrence. destruct (nested_occ rest kn t) eqn:hn; [|discriminate]. destruct (g <=? q); [|discriminate].
   destruct t; try discriminate.
+  rewrite (mvp_firstn_occ _ _ _ _ _ hn) (mvp_occ_indices_occ _ _ tg _ hn).
   intros heq; injection heq; clear heq; intros hk hind; subst ind k.
   destruct ind0 as [C b]. cbn [inductive_mind inductive_ind fst snd] in *.
   set k2 := map (fun a => nested_map_names (mvp_rename kn tg) (mvp_lower q a)) args.

@@ -31,84 +31,72 @@ Proof.
   destruct (rels_eqb ks args) eqn:e; [|reflexivity]. now apply rels_eqb_spec in e.
 Qed.
 
-Lemma uniform_rec_mvp kn sel uv n d t :
-  uniform_rec kn sel uv n d t =
-  match mvp_uniform_rec kn uv n d t with Some b => if sel b then Some b else None | None => None end.
+Lemma params_at_eqb_split args n d :
+  (args == mvp_params_at n d) = (firstn n args == mvp_params_at n d) && (#|args| == n).
 Proof.
-  destruct t; try reflexivity. cbn [uniform_rec mvp_uniform_rec].
-  rewrite rels_eqb_eq /mvp_params_at map_map.
-  destruct (inductive_mind ind == kn), (ui == uv),
-    (args == map (fun x => tRel (d + (n - S x))) (seq 0 n)); cbn;
+  have hl : #|mvp_params_at n d| = n by rewrite /mvp_params_at length_map length_seq.
+  destruct (eqb_spec args (mvp_params_at n d)) as [->|ne].
+  - have -> : firstn n (mvp_params_at n d) = mvp_params_at n d by rewrite -{1}hl firstn_all.
+    rewrite hl. destruct (eqb_spec n n); [|congruence]. now rewrite andb_true_r eqb_refl.
+  - destruct (eqb_spec (firstn n args) (mvp_params_at n d)) as [e|]; [|reflexivity].
+    destruct (eqb_spec #|args| n) as [e'|]; [|reflexivity]. exfalso. apply ne.
+    rewrite -e -e'. symmetry. apply firstn_all.
+Qed.
+
+Lemma uniform_rec_mvp kn sel uv n ics d t : (forall b, nth b ics 0 = 0) ->
+  uniform_rec kn sel uv n d t =
+  match mvp_uniform_rec kn uv n ics d t with Some (b, _) => if sel b then Some b else None | None => None end.
+Proof.
+  intros hf. destruct t; try reflexivity. cbn [uniform_rec mvp_uniform_rec].
+  rewrite rels_eqb_eq hf Nat.add_0_r.
+  change (map tRel (map (fun p => d + (n - S p)) (seq 0 n))) with (map tRel (map (fun p => d + (n - S p)) (seq 0 n))).
+  rewrite map_map. change (map (fun x => tRel (d + (n - S x))) (seq 0 n)) with (mvp_params_at n d).
+  rewrite params_at_eqb_split.
+  destruct (inductive_mind ind == kn), (ui == uv), (firstn n args == mvp_params_at n d), (#|args| == n); cbn;
     destruct (sel (inductive_ind ind)); reflexivity.
 Qed.
 
 Definition to_fk (k : mvp_field_kind) : field_kind :=
-  match k with mk_rec b => fk_rec b | mk_pi na s1 s2 X b => fk_pi na s1 s2 X b | mk_fixed => fk_fixed end.
+  match k with mk_rec b _ => fk_rec b | mk_pi na s1 s2 X b _ => fk_pi na s1 s2 X b | mk_fixed => fk_fixed end.
 
-Lemma classify_mvp kn uv n d t :
-  classify_field kn (fun _ => true) uv n d t = to_fk (mvp_classify kn uv n d t).
+Lemma classify_mvp kn uv n ics d t : (forall b, nth b ics 0 = 0) ->
+  classify_field kn (fun _ => true) uv n d t = to_fk (mvp_classify kn uv n ics d t).
 Proof.
-  unfold classify_field, mvp_classify. rewrite !uniform_rec_mvp.
-  destruct (mvp_uniform_rec kn uv n d t); [reflexivity|].
+  intros hf. unfold classify_field, mvp_classify. rewrite !(uniform_rec_mvp _ _ _ _ ics) //.
+  destruct (mvp_uniform_rec kn uv n ics d t) as [[]|]; [reflexivity|].
   destruct t as [| | | |na s1 s2 X B| | | | | | | | | | |]; try reflexivity.
-  destruct (Sort.is_propositional s2); [reflexivity|]. rewrite uniform_rec_mvp.
-  destruct (mvp_uniform_rec kn uv n (S d) B); reflexivity.
+  destruct (Sort.is_propositional s2); [reflexivity|]. rewrite (uniform_rec_mvp _ _ _ _ ics) //.
+  destruct (mvp_uniform_rec kn uv n ics (S d) B) as [[]|]; reflexivity.
 Qed.
 
-Lemma mvp_uniform_rec_canonical kn uv n d j :
-  mvp_uniform_rec kn uv n d (tInd (mkInd kn j) uv (mvp_params_at n d)) = Some j.
-Proof. cbn. now rewrite !eqb_refl. Qed.
-
-Lemma mvp_uniform_rec_spec kn uv n d t b : mvp_uniform_rec kn uv n d t = Some b ->
-  t = tInd (mkInd kn b) uv (mvp_params_at n d).
+Lemma uniform_rec_canonical kn sel uv n d j : sel j = true ->
+  uniform_rec kn sel uv n d (tInd (mkInd kn j) uv (mvp_params_at n d)) = Some j.
 Proof.
-  destruct t; cbn; try discriminate.
-  destruct (eqb_spec (inductive_mind ind) kn) as [e1|]; cbn; [|discriminate].
-  destruct (eqb_spec ui uv) as [->|]; cbn; [|discriminate].
-  destruct (eqb_spec args (mvp_params_at n d)) as [->|]; cbn; [|discriminate].
-  intros [= <-]. destruct ind; cbn in *; now subst.
-Qed.
-
-Lemma mvp_classify_rec kn uv n d t b : mvp_classify kn uv n d t = mk_rec b ->
-  t = tInd (mkInd kn b) uv (mvp_params_at n d).
-Proof.
-  unfold mvp_classify. destruct (mvp_uniform_rec kn uv n d t) eqn:e.
-  - intros [= <-]. now apply mvp_uniform_rec_spec.
-  - destruct t as [| | | |na s1 s2 X B| | | | | | | | | | |]; try discriminate. destruct (Sort.is_propositional s2); [discriminate|].
-    destruct (mvp_uniform_rec kn uv n (S d) B); discriminate.
-Qed.
-
-Lemma mvp_classify_pi kn uv n d t na s1 s2 X b : mvp_classify kn uv n d t = mk_pi na s1 s2 X b ->
-  t = tProd na s1 s2 X (tInd (mkInd kn b) uv (mvp_params_at n (S d))) /\ Sort.is_propositional s2 = false.
-Proof.
-  unfold mvp_classify. destruct (mvp_uniform_rec kn uv n d t); [discriminate|].
-  destruct t as [| | | |na' s1' s2' X' B| | | | | | | | | | |]; try discriminate.
-  destruct (Sort.is_propositional s2') eqn:p; [discriminate|].
-  destruct (mvp_uniform_rec kn uv n (S d) B) eqn:e; [|discriminate].
-  intros [= <- <- <- <- <-]. split; [|exact p]. now rewrite (mvp_uniform_rec_spec _ _ _ _ _ _ e).
+  intros hs. rewrite (uniform_rec_mvp _ _ _ _ []); [now intros []|].
+  rewrite mvp_uniform_rec_canonical; [now destruct j|]. now rewrite hs.
 Qed.
 
 Lemma classify_canonical kn sel uv n d j : sel j = true ->
   classify_field kn sel uv n d (tInd (mkInd kn j) uv (mvp_params_at n d)) = fk_rec j.
-Proof. intros hs. unfold classify_field. now rewrite uniform_rec_mvp mvp_uniform_rec_canonical hs. Qed.
+Proof. intros hs. unfold classify_field. now rewrite uniform_rec_canonical. Qed.
 
 Lemma classify_canonical_pi kn sel uv n d j na s1 s2 X : sel j = true -> Sort.is_propositional s2 = false ->
   classify_field kn sel uv n d (tProd na s1 s2 X (tInd (mkInd kn j) uv (mvp_params_at n (S d)))) =
   fk_pi na s1 s2 X j.
 Proof.
-  intros hs hp. unfold classify_field. rewrite uniform_rec_mvp. cbn [mvp_uniform_rec].
-  now rewrite hp uniform_rec_mvp mvp_uniform_rec_canonical hs.
+  intros hs hp. unfold classify_field. rewrite (uniform_rec_mvp _ _ _ _ []); [now intros []|]. cbn [mvp_uniform_rec].
+  now rewrite hp uniform_rec_canonical.
 Qed.
 
 Lemma spine_rec_none target o sel uv n d t :
   mvp_spine_below target o t = true -> (forall j, sel j = true -> o <= j) ->
   uniform_rec target sel uv n d t = None.
 Proof.
-  intros spine hsel. rewrite uniform_rec_mvp. destruct t; try reflexivity.
+  intros spine hsel. rewrite (uniform_rec_mvp _ _ _ _ []); [now intros []|]. destruct t; try reflexivity.
   cbn in spine. cbn [mvp_uniform_rec].
   destruct (eqb_spec (inductive_mind ind) target) as [e|]; cbn; [|reflexivity].
   move: spine => /= spine.
-  destruct ((ui == uv) && (args == mvp_params_at n d)); cbn; [|reflexivity].
+  destruct (_ && _ && _); cbn; [|reflexivity].
   destruct (sel (inductive_ind ind)) eqn:es; [|reflexivity].
   apply hsel in es. apply Nat.ltb_lt in spine. lia.
 Qed.
@@ -146,7 +134,7 @@ Definition mvp_target_selection (j : nat) : bool := o <=? j.
 Lemma mvp_compile_npars : mt.(ind_npars) = mvp_npars md.
 Proof. cbn. now rewrite /mvp_params List.length_rev length_map. Qed.
 
-Context (hargs : forallb (mvp_spine_below target o) k.2).
+Context (hargs : forallb (mvp_spine_below target o) k.2) (hfree : mvp_index_free cmd).
 
 Lemma mvp_copy_field_certb q tc :
   wfm (fun _ => true) (q + cmd.(ind_npars)) tc -> no_ind_occ target tc ->
@@ -154,19 +142,19 @@ Lemma mvp_copy_field_certb q tc :
   nested_field_certb Cn cmd (fun _ => true) target mt mvp_target_selection mvp_copy_indices k.2 k.1.2 q tc
     (nested_field_target target u o (mvp_copy_field Σ kn target md Cn cmd k q tc)) = true.
 Proof.
-  intros hw hno hsp. unfold nested_field_certb. rewrite classify_mvp. unfold mvp_copy_field.
+  intros hw hno hsp. unfold nested_field_certb. rewrite (classify_mvp _ _ _ (mvp_icounts cmd)) //. unfold mvp_copy_field.
   rewrite mvp_compile_npars.
   have selj : forall j, mvp_target_selection j = true -> o <= j.
   { intros j. unfold mvp_target_selection. now move/Nat.leb_le. }
   have copy : forall b, b < w -> nth_error mvp_copy_indices b = Some (o + (base + b)).
   { intros b hb. rewrite /mvp_copy_indices nth_error_map nth_error_seq.
     destruct (Nat.ltb_spec b w); [|lia]. cbn. f_equal. lia. }
-  destruct (mvp_classify Cn (abstract_instance cmd.(ind_universes)) cmd.(ind_npars) q tc) eqn:ec; cbn [to_fk].
-  - apply mvp_classify_rec in ec. subst tc. cbn in hsp. rewrite eqb_refl in hsp. cbn in hsp.
+  destruct (mvp_classify Cn (abstract_instance cmd.(ind_universes)) cmd.(ind_npars) (mvp_icounts cmd) q tc) eqn:ec; cbn [to_fk].
+  - apply mvp_classify_rec_free in ec as [-> ->]; [|exact hfree]. cbn in hsp. rewrite eqb_refl in hsp. cbn in hsp.
     apply Nat.ltb_lt in hsp. cbn [nested_field_target]. rewrite app_nil_r.
     rewrite (classify_canonical target) /mvp_target_selection; [apply/Nat.leb_le; lia|].
     rewrite (copy b hsp). apply eqb_refl.
-  - destruct (mvp_classify_pi _ _ _ _ _ _ _ _ _ _ ec) as [-> hp]. cbn in hsp. rewrite eqb_refl in hsp.
+  - destruct (mvp_classify_pi_free _ _ _ _ _ _ _ _ _ _ _ _ hfree ec) as [-> [hp ->]]. cbn in hsp. rewrite eqb_refl in hsp.
     cbn in hsp. apply Nat.ltb_lt in hsp. cbn [nested_field_target]. rewrite app_nil_r.
     rewrite (classify_canonical_pi target) /mvp_target_selection //; [apply/Nat.leb_le; lia|by destruct s2; try discriminate|].
     rewrite (copy b hsp) !eqb_refl /=. cbn in hw. move/andP: hw=> [hX _]. now rewrite hX.
@@ -195,7 +183,8 @@ Definition mvp_container_ok : bool :=
     bc.(ind_ctors)) cmd.(ind_bodies).
 
 Context (hin : In k (mvp_keys Σ kn target md)) (hc : mvp_container Σ k = Some cmd)
-  (hok : mvp_container_ok).
+  (hok : mvp_container_ok)
+  (hcfree : forallb (fun bc => forallb (fun c => is_nil c.(cstr_indices)) bc.(ind_ctors)) cmd.(ind_bodies)).
 
 Lemma mvp_compile_copy_certb :
   nested_copy_certb Cn cmd (fun _ => true) target mt mvp_target_selection mvp_copy_indices k.2 k.1.2 = true.
@@ -215,12 +204,13 @@ Proof.
   rewrite hb (mvp_compile_body Σ kn target md k cmd b0 bc hin hc hb).
   have -> : (o <=? o + (base + b0)) = true by apply Nat.leb_le; lia.
   cbn [andb ind_ctors nested_declaration_body mvp_copy_body nbv_constructors].
+  move: hcfree => /forallb_forall /(_ bc (nth_error_In _ _ hb)).
   move: hok => /forallb_forall /(_ bc (nth_error_In _ _ hb)).
   induction bc.(ind_ctors) as [|c cs IHc]; [reflexivity|]. cbn [forallb map nested_ctors_certb].
-  move/andP=> [hf hcs]. rewrite IHc // andb_true_r.
+  move/andP=> [hf hcs] /andP [_ hcis]. rewrite IHc // andb_true_r.
   cbn [nested_declaration_constructor mvp_copy_constructor cstr_args fst snd]. rewrite mvp_inst_sorts_rev'.
   rewrite List.rev_involutive.
-  move: (mvp_copy_fields_certb 0 _ (mvp_params_at (mvp_npars md)) hf). by rewrite /mvp_originals length_map.
+  move: (mvp_copy_fields_certb 0 _ (fun q => mvp_params_at (mvp_npars md) q ++ mvp_copy_cindices k c q) hf). by rewrite /mvp_originals length_map.
 Qed.
 
 End Occurrence.
@@ -235,7 +225,9 @@ End Occurrence.
     listed in the handoff (route (b), b1). *)
 Definition mvp_key_certb Σ (target : kername) md (k : mvp_key) : bool :=
   match mvp_container Σ k with
-  | Some cmd => forallb (mvp_spine_below target #|md.(ind_bodies)|) k.2 && mvp_container_ok target k cmd
+  | Some cmd => forallb (mvp_spine_below target #|md.(ind_bodies)|) k.2 && mvp_container_ok target k cmd &&
+    forallb (fun b => is_nil b.(ind_indices)) cmd.(ind_bodies) &&
+    forallb (fun bc => forallb (fun c => is_nil c.(cstr_indices)) bc.(ind_ctors)) cmd.(ind_bodies)
   | None => false
   end.
 
@@ -249,7 +241,8 @@ Theorem mvp_compile_copies_certb Σ kn target md : mvp_occurrences_okb Σ kn tar
       (mvp_target_selection md) (mvp_copy_indices Σ kn target md k cmd) k.2 k.1.2 = true.
 Proof.
   intros hok k hk. move: hok => /forallb_forall /(_ k hk). rewrite /mvp_key_certb.
-  destruct (mvp_container Σ k) as [cmd|] eqn:hc; [|discriminate]. move/andP=> [hargs hcok].
-  exists cmd. split; [reflexivity|]. exact (mvp_compile_copy_certb Σ kn target md k cmd hargs hk hc hcok).
+  destruct (mvp_container Σ k) as [cmd|] eqn:hc; [|discriminate]. move/andP=> [/andP [/andP [hargs hcok] hfree] hcfree].
+  exists cmd. split; [reflexivity|].
+  exact (mvp_compile_copy_certb Σ kn target md k cmd hargs (mvp_index_free_of _ hfree) hk hc hcok hcfree).
 Qed.
 End ModelNestedMvpCorr.
