@@ -561,7 +561,7 @@ eliminator spine is stuck only on a stuck argument. Choices to check:
 ### 1.12 Explicit universe lifts (design, 2026-11-02)
 
 Design only, nothing is implemented. Rocq text of every rule:
-`pcuic/theories/PCUICLiftDesign.v` (not in `_RocqProject.in`). Goal: accept
+`pcuic/PCUICLiftDesign.txt` (historical, noncompiling design sketch). Goal: accept
 Rocq's universe cumulativity (`Definition d_simple : Type := nat`) without
 making PCUIC typing implicitly cumulative. Reference: Assaf, "A calculus of
 constructions with explicit subtyping" (TYPES 2014); Tarski universes after
@@ -944,7 +944,7 @@ implementation; please check.
    (`PCUICNormalCertificateRename.v`). `ren_quot_ind` and
    `ren_whne_quot_ind_stuck` take the new premises.
    Open statement gaining a lift case: `deep_type_ctor_agree` (the body of
-   Property1) had no case for two lifts, although `PCUICLiftDesign.v`
+   Property1) had no case for two lifts, although `pcuic/PCUICLiftDesign.txt`
    proposes `dtca_Up`; without it Property1 is refutable on a reflexive
    stuck lift (`tUp s s' A ≡ tUp s s' A` with `A` neutral). Added as the last
    constructor: `dtca_Up s s' t t' A A'`, with `compare_sort Conv s t`,
