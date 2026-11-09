@@ -451,7 +451,7 @@ Section Complete.
   (** An expression is related to its [canon_expr] image. *)
   Lemma canon_expr_xequiv e t : canon_expr (ce0 ns) e = Some t -> xequiv H ns cns e t.
   Proof.
-    induction e as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn i x ih|s|s]
+    induction e as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn i x ih|s|s|u e ihe]
       in t |- *; cbn [canon_expr].
     - intros [= <-]. apply xe_bvar.
     - destruct (ce_level _ l) as [l'|] eqn:e; [|discriminate]. intros [= <-]. apply xe_sort.
@@ -470,6 +470,7 @@ Section Complete.
     - destruct (canon_expr _ x) eqn:e1; [|discriminate]. intros [= <-]. apply xe_proj; [apply name_equiv_canon|auto].
     - destruct (decimal_value s) as [k|] eqn:hd; [|discriminate]. destruct (100000 <? k)%N eqn:hk; [discriminate|].
       intros [= <-]. apply N.ltb_ge in hk. eapply xe_trans; [exact (xe_nat _ _ _ _ hd hk)|apply chain_equiv].
+    - discriminate.
     - discriminate.
   Qed.
 End Complete.
@@ -513,7 +514,7 @@ Section Contract.
         + now rewrite (cfix_canon _ _ hbs).
         + destruct hbs as [ha hv]. now rewrite (cfix_canon _ _ ha), (cfix_canon _ _ hv).
       - rewrite Forall_forall in hus |- *. intros l hl. now rewrite (hus l hl). }
-    induction t as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn i x ih|s|s];
+    induction t as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn i x ih|s|s|u e ihe];
       cbn [contract_x cfix].
     - intros _. apply xe_bvar.
     - intros e. apply xe_sort. split; [reflexivity|congruence].
@@ -528,6 +529,7 @@ Section Contract.
       eapply xe_trans; [exact r|]. apply heta; [|exact (xequiv_refl_r _ _ _ _ _ r)].
       cbn. split; [exact hn|]. split; [|split]; apply contract_cfix; assumption.
     - intros [hn h]. apply xe_proj; [reflexivity|auto].
+    - intros [].
     - intros [].
     - intros [].
   Qed.
@@ -732,7 +734,7 @@ Lemma pi_names_ct H ce n t ps u :
   pi_names n t = Some ps -> canon_term H ce t = Some u -> exists ps', pi_names n u = Some ps'.
 Proof.
   induction n as [|n ih] in t, ps, u |- *; cbn [pi_names]; [eauto|].
-  destruct t as [| | | | |x a b| | | |]; try discriminate.
+  destruct t as [| | | | |x a b| | | | |]; try discriminate.
   destruct (pi_names n b) as [ps0|] eqn:e; [|discriminate]. intros _.
   rewrite ct_pi. destruct (canon_term H ce a) as [A|]; [|discriminate].
   destruct (canon_term H ce b) as [B|] eqn:hb; [|discriminate]. intros [= <-].
@@ -752,7 +754,7 @@ Lemma ct_pi_inv H ce t x A B :
   canon_term H ce t = Some (XPi x A B) ->
   exists n a b, t = XPi n a b /\ x = canon_name n /\ canon_term H ce a = Some A /\ canon_term H ce b = Some B.
 Proof.
-  destruct t as [i|l|n us|f a|n a b|n a b|n a v b|tn i s|s|s].
+  destruct t as [i|l|n us|f a|n a b|n a b|n a v b|tn i s|s|s|u e].
   - discriminate.
   - rewrite ct_sort. destruct (ce_level ce l); discriminate.
   - rewrite ct_const. destruct (omap _ us); discriminate.
@@ -768,12 +770,13 @@ Proof.
     destruct (100000 <? k)%N; [discriminate|]. cbn. rewrite contract_chain. intros [= e].
     exfalso. exact (chain_not_pi _ _ _ _ e).
   - discriminate.
+  - unfold canon_term. cbn [canon_expr]. discriminate.
 Qed.
 
 Lemma pi_names_raw H ce n t u ps : canon_term H ce t = Some u -> pi_names n u = Some ps -> exists ps', pi_names n t = Some ps'.
 Proof.
   induction n as [|n ih] in t, u, ps |- *; cbn [pi_names]; [eauto|].
-  destruct u as [| | | | |x A B| | | |]; try discriminate.
+  destruct u as [| | | | |x A B| | | | |]; try discriminate.
   destruct (pi_names n B) as [ps0|] eqn:e; [|discriminate]. intros hu _.
   destruct (ct_pi_inv _ _ _ _ _ _ hu) as (n0 & a & b & -> & _ & _ & hb).
   destruct (ih _ _ _ hb e) as (ps' & h). cbn. rewrite h. eauto.
@@ -815,7 +818,7 @@ Proof.
   - destruct params as [|p ps]; [discriminate|]. injection hl as hl.
     unfold crn in h, h'. destruct (canon_term H _ t) as [u|] eqn:e1; [|discriminate].
     destruct (canon_term H _ t') as [u'|] eqn:e2; [|discriminate].
-    destruct u as [| | | | |x A B| | | |]; try discriminate. destruct u' as [| | | | |x' A' B'| | | |]; try discriminate.
+    destruct u as [| | | | |x A B| | | | |]; try discriminate. destruct u' as [| | | | |x' A' B'| | | | |]; try discriminate.
     cbn [rename_pis] in h, h'.
     destruct (rename_pis ps B) as [B0|] eqn:r1; [|discriminate]. destruct (rename_pis ps B') as [B0'|] eqn:r2; [|discriminate].
     rewrite <- h' in h. injection h as -> ->.

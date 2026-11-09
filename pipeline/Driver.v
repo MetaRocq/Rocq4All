@@ -250,11 +250,83 @@ Section Survey.
 Context {tgc : TemplateGuardChecker} (sprop : bool)
   (survey_defined : forall A (p : partial A), defined p).
 Import LeanTranslate LeanAst LeanQuotient.
+From Stdlib Require Import FMapPositive.
 
 Definition survey_prepare (s : string) : option (ires (list xdecl)) :=
   LeanStream.parse_resolve_lean s.
 
 Definition survey_symbols (ds : list xdecl) : symbols := symbol_table ds.
+
+(** The survey one record at a time: [survey_start] reads the meta line,
+    [survey_record] one record and [survey_resolve] resolves it
+    ([LeanStream.parse_resolve_start_spec], [LeanStream.parse_record_spec]:
+    from [survey_init_ws] and [survey_init_pending], with [survey_resolve]
+    as [resolve_next] ([survey_resolve_keep]), the iteration computes
+    [survey_prepare] before [finish_resolve]).  By default the shell
+    resolves the whole export, then imports with the symbol table of all
+    declarations ([survey_symbol_add] from [survey_no_symbols];
+    [LeanStream.symbol_table_fold]: as [survey_symbols]).  With
+    SURVEY_STREAM=1 (N1) it imports the declarations [survey_resolved]
+    gained after each record, with the symbol table of the declarations so
+    far, which differs from [survey_symbols] only by later declarations, to
+    which an export ordered by dependencies never refers.
+
+    One deviation, for the survey only: a declaration record whose
+    resolution fails (a mutual inductive, an unsafe declaration) is
+    reported and left out ([SurveySkip]: its names, kind, whether it is a
+    rejection, the message; the state before the record is kept, so its
+    names stay unreserved), where [parse_resolve_lean] stops the whole
+    export.  Without such a record the survey resolves as
+    [parse_resolve_lean] does. *)
+Definition survey_start (s : string) : option (string * string) := LeanStream.parse_resolve_start s.
+Definition survey_init_ws : wf_state := wf_init.
+Definition survey_init_pending : ires rstate := IOk rs_init.
+Definition survey_record (ticks s : string) (ws : wf_state) : LeanStream.pr_record :=
+  LeanStream.parse_record ticks s ws.
+
+Variant survey_skip := SurveyKeep
+  | SurveySkip (names : list string) (kind : string) (reject : bool) (msg : string).
+
+Definition ldecl_name_ids (d : ldecl) : list N :=
+  match d with
+  | LAxiom a => [ax_name a]
+  | LDef d => [def_name d]
+  | LThm t => [thm_name t]
+  | LOpaque o => [op_name o]
+  | LQuot q => [q_name q]
+  | LInductive types ctors recs => map iv_name types ++ map cv_name ctors ++ map rv_name recs
+  end.
+Definition ldecl_kind (d : ldecl) : string :=
+  match d with
+  | LAxiom _ => "axiom" | LDef _ | LOpaque _ => "def" | LThm _ => "thm"
+  | LQuot _ => "quot" | LInductive _ _ _ => "ind"
+  end.
+Definition survey_name (st : rstate) (i : N) : string :=
+  match r_name st i with IOk n => show_name n | IReject _ | IDecline _ => "?" end.
+
+Definition survey_resolve (pending : ires rstate) (l : lline) : ires rstate * survey_skip :=
+  match pending, l with
+  | IOk st, LDecl d =>
+    match r_line_s st l with
+    | IOk st' => (IOk st', SurveyKeep)
+    | IReject m => (pending, SurveySkip (map (survey_name st) (ldecl_name_ids d)) (ldecl_kind d) true m)
+    | IDecline m => (pending, SurveySkip (map (survey_name st) (ldecl_name_ids d)) (ldecl_kind d) false m)
+    end
+  | _, _ => (LeanStream.resolve_next pending l, SurveyKeep)
+  end.
+
+Lemma survey_resolve_keep pending l p :
+  survey_resolve pending l = (p, SurveyKeep) -> p = LeanStream.resolve_next pending l.
+Proof.
+  unfold survey_resolve. intros h.
+  destruct pending as [st|m|m]; [destruct l as [i r|i r|i r|d]|..]; try (now inversion h).
+  cbn [LeanStream.resolve_next]. destruct (r_line_s st (LDecl d)); now inversion h.
+Qed.
+
+Definition survey_resolved (pending : ires rstate) : list xdecl :=
+  match pending with IOk st => rs_decls st | IReject _ | IDecline _ => [] end.
+Definition survey_no_symbols : symbols := KernameMap.empty _.
+Definition survey_symbol_add (m : symbols) (d : xdecl) : symbols := LeanStream.symbol_add m d.
 
 Definition survey_init : istate := st_init.
 
@@ -280,27 +352,44 @@ Definition xdecl_names (d : xdecl) : list string :=
 (** The constants an expression mentions, with repetitions, by an
     accumulator (the expressions are trees: shared subterms are visited
     once per occurrence). *)
-Fixpoint xexpr_refs (e : xexpr) (acc : list lean_name) : list lean_name :=
+(** The constant names an expression mentions, in the order of their
+    first occurrence (left to right).  The walk follows the export DAG:
+    a shared node ([XShared]) already visited contributes nothing more,
+    which drops only repeated names (the first occurrences keep their
+    order, so [first_failed] answers as on the unshared tree). *)
+Fixpoint xexpr_refs_dag (e : xexpr) (s : PositiveMap.t unit * list lean_name) : PositiveMap.t unit * list lean_name :=
   match e with
-  | XConst n _ => n :: acc
-  | XApp f a => xexpr_refs f (xexpr_refs a acc)
-  | XLam _ a b | XPi _ a b => xexpr_refs a (xexpr_refs b acc)
-  | XLet _ a v b => xexpr_refs a (xexpr_refs v (xexpr_refs b acc))
-  | XProj tn _ s => tn :: xexpr_refs s acc
-  | _ => acc
+  | XConst n _ => (fst s, n :: snd s)
+  | XApp f a => xexpr_refs_dag a (xexpr_refs_dag f s)
+  | XLam _ a b | XPi _ a b => xexpr_refs_dag b (xexpr_refs_dag a s)
+  | XLet _ a v b => xexpr_refs_dag b (xexpr_refs_dag v (xexpr_refs_dag a s))
+  | XProj tn _ x => xexpr_refs_dag x (fst s, tn :: snd s)
+  | XShared u x =>
+    let p := N.succ_pos u in
+    match PositiveMap.find p (fst s) with
+    | Some _ => s
+    | None => xexpr_refs_dag x (PositiveMap.add p tt (fst s), snd s)
+    end
+  | _ => s
   end.
 
 (** Whether an expression contains a natural number literal and whether
-    it contains a string literal. *)
-Fixpoint xexpr_lits (e : xexpr) (acc : bool * bool) : bool * bool :=
+    it contains a string literal (over the DAG, as [xexpr_refs_dag]). *)
+Fixpoint xexpr_lits_dag (e : xexpr) (s : PositiveMap.t unit * (bool * bool)) : PositiveMap.t unit * (bool * bool) :=
   match e with
-  | XNat _ => (true, snd acc)
-  | XStr _ => (fst acc, true)
-  | XApp f a => xexpr_lits f (xexpr_lits a acc)
-  | XLam _ a b | XPi _ a b => xexpr_lits a (xexpr_lits b acc)
-  | XLet _ a v b => xexpr_lits a (xexpr_lits v (xexpr_lits b acc))
-  | XProj _ _ s => xexpr_lits s acc
-  | _ => acc
+  | XNat _ => (fst s, (true, snd (snd s)))
+  | XStr _ => (fst s, (fst (snd s), true))
+  | XApp f a => xexpr_lits_dag f (xexpr_lits_dag a s)
+  | XLam _ a b | XPi _ a b => xexpr_lits_dag a (xexpr_lits_dag b s)
+  | XLet _ a v b => xexpr_lits_dag a (xexpr_lits_dag v (xexpr_lits_dag b s))
+  | XProj _ _ x => xexpr_lits_dag x s
+  | XShared u x =>
+    let p := N.succ_pos u in
+    match PositiveMap.find p (fst s) with
+    | Some _ => s
+    | None => xexpr_lits_dag x (PositiveMap.add p tt (fst s), snd s)
+    end
+  | _ => s
   end.
 
 Definition xdecl_exprs (d : xdecl) : list xexpr :=
@@ -312,12 +401,13 @@ Definition xdecl_exprs (d : xdecl) : list xexpr :=
   end.
 
 Definition xdecl_refs (d : xdecl) : list string :=
-  map show_name (fold_right xexpr_refs [] (xdecl_exprs d)).
+  map show_name (List.rev (snd (fold_left (fun s e => xexpr_refs_dag e s) (xdecl_exprs d)
+    (PositiveMap.empty unit, [])))).
 
 (** Which literal kinds the declaration mentions directly: "nat", "str",
     "nat,str" or "". *)
 Definition xdecl_lits (d : xdecl) : string :=
-  match fold_right xexpr_lits (false, false) (xdecl_exprs d) with
+  match snd (fold_left (fun s e => xexpr_lits_dag e s) (xdecl_exprs d) (PositiveMap.empty unit, (false, false))) with
   | (true, true) => "nat,str"
   | (true, false) => "nat"
   | (false, true) => "str"

@@ -152,5 +152,7 @@ pipeline/extracted/
 pipeline/_build/
 pipeline/extracted_ref/
 pipeline/_build_ref/
+pipeline/extracted_ref_bs/
+pipeline/_build_ref_bs/
 pipeline/tests/
 pipeline/*.exe

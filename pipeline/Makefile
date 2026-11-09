@@ -12,8 +12,11 @@
 #                   --bisect, --explain, --back and the usage errors
 #                   (run_tests.sh), compact-runtime tests, the differential
 #                   test of the Zarith natural number literals against their
-#                   plain extraction (natlit_tests.ml, NatLitRef.v) and the
-#                   original/fused reader differential tests (test_streaming.py)
+#                   plain extraction (natlit_tests.ml, NatLitRef.v), the
+#                   differential test of byte_string.ml against the plain
+#                   extraction of bytestring.String (bytestring_tests.ml,
+#                   BytestringRef.v) and the original/fused reader
+#                   differential tests (test_streaming.py)
 #   ./checker.exe [--sprop | --prop] [--rocq | --lean] [--bisect] [--explain] [--back FILE]
 #                 [--reprint] INPUT [OUTPUT]
 #                   check INPUT, a file of the rocq4all dialect of the
@@ -86,19 +89,32 @@ natlit_tests.exe: _build/.stamp extracted_ref/natlit_ref.ml natlit_tests.ml
 	cd _build_ref && ocamlfind ocamlopt -w -a -I ../_build -package $(PKGS) -linkpkg \
 	  ../_build/pipeline.cmxa natlit_ref.mli natlit_ref.ml natlit_tests.ml -o ../$@
 
+# BytestringRef.v extracts bytestring.String without the directives of Driver.v.
+extracted_ref_bs/bytestring_ref.ml: BytestringRef.v Makefile ../Makefile.conf ../utils/theories/bytestring.vo
+	rm -rf extracted_ref_bs && mkdir -p extracted_ref_bs
+	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline BytestringRef.v
+
+bytestring_tests.exe: _build/.stamp extracted_ref_bs/bytestring_ref.ml bytestring_tests.ml
+	rm -rf _build_ref_bs && mkdir -p _build_ref_bs
+	cp extracted_ref_bs/bytestring_ref.ml extracted_ref_bs/bytestring_ref.mli bytestring_tests.ml _build_ref_bs/
+	cd _build_ref_bs && ocamlfind ocamlopt -w -a -I ../_build -package $(PKGS) -linkpkg \
+	  ../_build/pipeline.cmxa bytestring_ref.mli bytestring_ref.ml bytestring_tests.ml -o ../$@
+
 legacy_checker.exe: _build/.stamp main.ml
 	sed 's/Driver.streamed_main/TemplateNestedExportPipeline.run_unified_main/g' main.ml > _build/main_legacy.ml
 	cd _build && ocamlfind ocamlopt -package $(PKGS) -linkpkg pipeline.cmxa main_legacy.ml -o ../$@
 
-test: all runtime_tests.exe natlit_tests.exe legacy_checker.exe
+test: all runtime_tests.exe natlit_tests.exe bytestring_tests.exe legacy_checker.exe
 	./runtime_tests.exe
 	./natlit_tests.exe
+	./bytestring_tests.exe
 	sh run_tests.sh
 	python3 test_streaming.py
 
 clean:
-	rm -rf extracted extracted_ref _build _build_ref tests checker.exe export_tests.exe \
-	  runtime_tests.exe natlit_tests.exe legacy_checker.exe \
+	rm -rf extracted extracted_ref extracted_ref_bs _build _build_ref _build_ref_bs tests \
+	  checker.exe export_tests.exe runtime_tests.exe natlit_tests.exe bytestring_tests.exe \
+	  legacy_checker.exe \
 	  *.vo *.vok *.vos *.glob .*.aux
 
 .PHONY: all test clean

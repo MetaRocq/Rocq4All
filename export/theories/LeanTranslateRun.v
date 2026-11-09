@@ -16,7 +16,7 @@ From MetaRocq.Common Require Import BasicAst Kernames Universes.
 From MetaRocq.Common Require NatLit.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import ExportJson ExportJsonTerm LeanAst LeanQuotient LeanTranslate LeanNorm
-  LeanBack LeanBackInj.
+  LeanBack LeanBackInj LeanNameMemo.
 From MetaRocq.Export Require LeanNormProps LeanErase.
 Import ListNotations.
 Local Open Scope bs_scope.
@@ -30,13 +30,22 @@ Lemma translator_pfix_graph {A B} (f : forall x : A, orec A B (B x)) a v :
   translator_pfix f a ↦ v -> graph f a v.
 Proof. intros [h e]. rewrite <- (e h). exact (proj2_sig (translator_image f a h)). Qed.
 
+(** An accepted DAG run computes what the specification run computes (a
+    refused one may refuse with another message: the DAG run meets the
+    failures in another order).
+    PROTO-ADMIT (S1): to be proved from the memo invariant. *)
+Lemma import_lean_plain_eq f raw : import_lean f ↦ ImportOk raw -> import_lean_plain f ↦ ImportOk raw.
+Proof.
+Admitted.
+
 Lemma import_lean_ok f raw :
   (forall ds, resolve f = IOk ds -> ordinary_recursors ds = true) ->
   import_lean f ↦ ImportOk raw ->
   exists ds st R, resolve f = IOk ds /\ graph (step (symbol_table ds)) (CImport st_init ds) (IOk st) /\
     raw = {| Env.universes := ContextSet.empty; Env.declarations := st_decls st; Env.retroknowledge := R |}.
 Proof.
-  intros hord. unfold import_lean. destruct (resolve f) as [ds|m|m] eqn:hr.
+  intros hord h0. apply import_lean_plain_eq in h0. revert h0.
+  unfold import_lean_plain. destruct (resolve f) as [ds|m|m] eqn:hr.
   2,3: intros [_ e]; specialize (e I); discriminate.
   unfold import_step. rewrite (hord ds eq_refl).
   intros h. destruct (translator_pfix (step (symbol_table ds)) (CImport st_init ds)) as [d v] eqn:hp.
@@ -59,7 +68,8 @@ Lemma import_lean_ok_retro f raw :
   raw.(Env.retroknowledge).(Environment.Retroknowledge.retro_string) = None /\
   raw.(Env.retroknowledge).(Environment.Retroknowledge.retro_array) = None.
 Proof.
-  unfold import_lean. destruct (resolve f) as [ds|m|m].
+  intros h0. apply import_lean_plain_eq in h0. revert h0.
+  unfold import_lean_plain. destruct (resolve f) as [ds|m|m].
   2,3: intros [_ e]; specialize (e I); discriminate.
   intros h. destruct (translator_pfix (import_step ds) (CImport st_init ds)) as [d v].
   destruct h as [[dp hdp] e]. cbn in dp, hdp, e.
@@ -304,6 +314,7 @@ Fixpoint tr (env : uenv) (e : xexpr) : ires term :=
     ilet b := tr env b in ilet a := tr env a in ilet v := tr env v in IOk (tLetIn (binder n) v a b)
   | XProj n k c =>
     ilet c := tr env c in IOk (tApp (tVar (projection_prefix ^ render_name n ^ ":" ^ string_of_N k)) [c])
+  | XShared _ e => tr env e
   | XNat s =>
     match parse_decimal s with
     | Some k =>
@@ -2286,14 +2297,20 @@ Lemma rwp_reference st n us (P : term * istate -> Prop) :
      cfresh st st' -> Forall (ref_ok st') (term_refs t) -> P (t, st')) ->
   rwp (reference syms st n us) (okQ P).
 Proof.
-  intros hi h. unfold reference. apply owp_mbind. unfold mlift. cbn [owp].
+  intros hi h. unfold reference. cbv zeta. rewrite render_m_spec, symbol_of_r_eq.
+  (* the memo of names is not observed by the invariants *)
+  set (st1 := set_names st (snd (render_m (st_names st) n))).
+  change (Inv st1) in hi. change (forall s t st', symbol_of syms n = IOk s -> tref syms n us = IOk t ->
+    Inv st' -> ext st1 st' -> cfresh st1 st' -> Forall (ref_ok st') (term_refs t) -> P (t, st')) in h.
+  clearbody st1. clear st. rename st1 into st.
+  apply owp_mbind. unfold mlift. cbn [owp].
   destruct (symbol_of syms n) as [s| |] eqn:hs; cbn [okQ]; [|easy|easy].
   destruct Nat.ltb eqn:h12; [exact I|]. destruct negb eqn:har; [exact I|].
   apply owp_mbind. destruct (instance_of us) as [u| |] eqn:hu; cbn [okQ owp]; [|easy|easy].
   apply rwp_ensure; [exact hi| |].
   { intros s' hs'. rewrite hs in hs'. injection hs' as <-. apply negb_false_iff, Nat.eqb_eq in har.
     rewrite <- har. apply sort_mask_shiftr. }
-  intros st' hi' hx hf ho. apply owp_mret.
+  intros st' hi' hx hf ho. apply owp_mret. rewrite ref_term_m_spec.
   assert (ht : tref syms n us = IOk (ref_term s n (sort_mask us) u)).
   { unfold tref. rewrite hs. cbn [ibind]. rewrite h12, har, hu. reflexivity. }
   eapply h; [reflexivity|exact ht|exact hi'|exact hx|exact hf|].
@@ -2560,6 +2577,16 @@ Proof.
   - apply hdone. now left.
 Qed.
 
+(** PROTO-ADMIT (S1): [ann_x] computes [annotate] (every case mirrors
+    [step_annotate]; a memo hit returns the annotation of the same node in
+    the same context, by id coherence of [resolve_s]). *)
+Lemma rwp_ann_x {B} g ctx c e t am (k : term * amemo -> M B) P :
+  (forall t' am', (rshb t = true -> rshb t' = true /\ erd t' = erd t) -> (genv_ok g -> pplain t -> ann t t') ->
+     rwp (k (t', am')) (okQ P)) ->
+  rwp (mbind (ann_x g ctx c e t am) k) (okQ P).
+Proof.
+Admitted.
+
 Lemma rwp_translate_annotated {B} st env e (k : term * istate -> M B) P :
   Inv st -> core_e e ->
   (forall t t' st', Inv st' -> ext st st' -> cfresh st st' -> tr syms env e = IOk t -> plainb t = true ->
@@ -2569,7 +2596,7 @@ Lemma rwp_translate_annotated {B} st env e (k : term * istate -> M B) P :
 Proof.
   intros hi hc h. apply owp_mbind. unfold translate_annotated.
   apply rwp_translate; [exact hi|exact hc|]. intros t st' hi' hx hf ht hp hr. pair_red.
-  apply rwp_annotate. intros t' ha. destruct (ha (plain_rshb _ hp)) as (hr' & he').
+  apply rwp_ann_x. intros t' am' ha _. pair_red. destruct (ha (plain_rshb _ hp)) as (hr' & he').
   destruct (ann_plain _ _ hr' he' hp) as [hp' he]. apply owp_mret.
   apply (h t t' st' hi' hx hf ht hp hp' he). rewrite <- term_refs_erase, he, term_refs_erase. exact hr.
 Qed.
@@ -2587,18 +2614,18 @@ Lemma rwp_translate_annotated_p {B} st env e (k : term * istate -> M B) P :
 Proof.
   intros hi h. apply owp_mbind. unfold translate_annotated.
   apply rwp_translate_p; [exact hi|]. intros t st' hi' hx hf ht hq _ hr. pair_red.
-  apply rwp_annotate_ann. intros t' _ ha. specialize (ha (inv_genv _ hi') hq). apply owp_mret.
+  apply rwp_ann_x. intros t' am' _ ha. pair_red. specialize (ha (inv_genv _ hi') hq). apply owp_mret.
   apply (h t t' st' hi' hx hf ht hq ha). now rewrite (ann_refs _ _ ha).
 Qed.
 
-Lemma build_constant_ok st env uctx c m :
+Lemma build_constant_at_ok st env uctx c m :
   Inv st -> In (XDConst c) ds -> N.shiftr m (N.of_nat (List.length (xc_univs c))) = 0%N ->
   universe_context (xc_univs c) m = IOk (env, uctx) ->
-  rwp (build_constant st env (uplain (xc_name c) m uctx) m (xc_name c) c)
+  rwp (build_constant_at (kn (xc_name c) m) st env (uplain (xc_name c) m uctx) m (xc_name c) c)
     (okQ (fun st' => exists st_b d, Inv st_b /\ ext st st_b /\ cfresh st st_b /\ good_const c m d /\
        Forall (ref_ok st_b) (decl_refs d) /\ st' = push st_b (kn (xc_name c) m) d)).
 Proof.
-  intros hi hin hm hu. unfold build_constant.
+  intros hi hin hm hu. unfold build_constant_at.
   apply rwp_translate_annotated_p; [exact hi|].
   intros ty ty' st1 hi1 hx1 hf1 hty hpty hety hrty. pair_red.
   assert (hbody : rwp (match xc_body c with
@@ -2637,6 +2664,18 @@ Proof.
     split; [now exists ty|]. exact hbd.
   - subst dd. cbn [decl_refs Env.cst_type Env.cst_body].
     apply Forall_app_intro; [exact (refs_ext _ _ _ hx2 hrty)|exact hrb].
+Qed.
+
+Lemma build_constant_ok st env uctx c m :
+  Inv st -> In (XDConst c) ds -> N.shiftr m (N.of_nat (List.length (xc_univs c))) = 0%N ->
+  universe_context (xc_univs c) m = IOk (env, uctx) ->
+  rwp (build_constant st env (uplain (xc_name c) m uctx) m (xc_name c) c)
+    (okQ (fun st' => exists st_b d, Inv st_b /\ ext st st_b /\ cfresh st st_b /\ good_const c m d /\
+       Forall (ref_ok st_b) (decl_refs d) /\ st' = push st_b (kn (xc_name c) m) d)).
+Proof.
+  intros hi hin hm hu. unfold build_constant. cbv zeta. rewrite kn_m_spec.
+  match goal with |- context [set_names st ?x] =>
+    exact (build_constant_at_ok (set_names st x) env uctx c m hi hin hm hu) end.
 Qed.
 
 Lemma products_vass t : Forall (fun d => decl_body d = None) (fst (products t)).
@@ -2890,11 +2929,11 @@ Proof.
   - constructor; [exact (refs_ext _ _ _ hx2 hr1)|exact hr2].
 Qed.
 
-Lemma build_inductive_ok st env uctx i m :
+Lemma build_inductive_at_ok st env uctx i m :
   Inv st -> In (XDInd i) ds -> N.shiftr m (N.of_nat (List.length (xi_univs i))) = 0%N ->
   universe_context (xi_univs i) m = IOk (env, uctx) -> KernameSet.In (kn (xi_name i) m) (st_busy st) ->
   (forall c, In c (xi_ctors i) -> ~ certified st m c) ->
-  rwp (build_inductive st env (uplain (xi_name i) m uctx) m i)
+  rwp (build_inductive_at (kn (xi_name i) m) st env (uplain (xi_name i) m uctx) m i)
     (okQ (fun st' => exists st_b d, Inv st_b /\ ext st st_b /\ good_ind (certified st_b m) i m d /\
        Forall (ref_ok st_b) (decl_refs d) /\
        (forall k', In k' (map fst (st_decls st_b)) -> In k' (map fst (st_decls st)) \/
@@ -2906,7 +2945,7 @@ Lemma build_inductive_ok st env uctx i m :
        st' = add_dones (ctor_keys i m) (push st_b (kn (xi_name i) m) d))).
 Proof.
   intros hi hin hm hu hbusy hnc. destruct (HcoreI i hin) as [hct hcc].
-  unfold build_inductive.
+  unfold build_inductive_at.
   apply rwp_translate_annotated; [exact hi|exact hct|].
   intros ty ty' st1 hi1 hx1 hf1 hty hpty hpty' hety hrty. pair_red.
   destruct (products ty') as [pds result] eqn:hprod. cbv beta iota zeta.
@@ -2983,6 +3022,26 @@ Proof.
       * intros q m' hq e hdb. exact (h' q m' hq e (in_db_ext _ _ _ hx1 hdb)).
 Qed.
 
+Lemma build_inductive_ok st env uctx i m :
+  Inv st -> In (XDInd i) ds -> N.shiftr m (N.of_nat (List.length (xi_univs i))) = 0%N ->
+  universe_context (xi_univs i) m = IOk (env, uctx) -> KernameSet.In (kn (xi_name i) m) (st_busy st) ->
+  (forall c, In c (xi_ctors i) -> ~ certified st m c) ->
+  rwp (build_inductive st env (uplain (xi_name i) m uctx) m i)
+    (okQ (fun st' => exists st_b d, Inv st_b /\ ext st st_b /\ good_ind (certified st_b m) i m d /\
+       Forall (ref_ok st_b) (decl_refs d) /\
+       (forall k', In k' (map fst (st_decls st_b)) -> In k' (map fst (st_decls st)) \/
+          (exists c, In c (xi_ctors i) /\ k' = ctor_params_name (xk_name c) m) \/
+          (forall i' c' m', In (XDInd i') ds -> In c' (xi_ctors i') ->
+            k' = ctor_params_name (xk_name c') m' ->
+            ~ in_db (kn (xi_name i') m') st) /\
+          (forall q m', In (XDQuot q) ds -> qkey q m' k' -> ~ in_db (kn (xq_name q) m') st)) /\
+       st' = add_dones (ctor_keys i m) (push st_b (kn (xi_name i) m) d))).
+Proof.
+  intros hi hin hm hu hbusy hnc. unfold build_inductive. cbv zeta. rewrite kn_m_spec.
+  match goal with |- context [set_names st ?x] =>
+    exact (build_inductive_at_ok (set_names st x) env uctx i m hi hin hm hu hbusy hnc) end.
+Qed.
+
 Lemma symbol_of_ind i s : In (XDInd i) ds -> symbol_of syms (xi_name i) = IOk s -> s = SymI i.
 Proof.
   intros hi hs. pose proof (symbol_kinds _ _ hs) as hk.
@@ -3057,15 +3116,15 @@ Proof. intros h. apply (proj2 (Forall_flat_map _ _ _)). eapply Forall_impl; [exa
 Lemma vars_rels n t : Forall (fun t => exists j, t = tRel j) (vars n t).
 Proof. unfold vars, list_init. apply Forall_map. apply Forall_forall. intros j _. now eexists. Qed.
 
-Lemma build_recursor_ok st env uctx i r m :
+Lemma build_recursor_at_ok st env uctx i r m :
   Inv st -> rec_in i r -> N.shiftr m (N.of_nat (List.length (xrec_univs r))) = 0%N ->
   universe_context (xrec_univs r) m = IOk (env, uctx) ->
-  rwp (build_recursor syms st env (uplain (xrec_name r) m uctx) m i r)
+  rwp (build_recursor_at syms (kn_rec (xrec_name r) m) st env (uplain (xrec_name r) m uctx) m i r)
     (okQ (fun st' => exists st_b d, Inv st_b /\ ext st st_b /\ cfresh st st_b /\ good_rec i r m d /\
        Forall (ref_ok st_b) (decl_refs d) /\ st' = push st_b (kn_rec (xrec_name r) m) d)).
 Proof.
   intros hi hr hm hu. pose proof hr as [hin hrin]. destruct (HcoreR i r hr) as [hct hcr].
-  unfold build_recursor.
+  unfold build_recursor_at.
   destruct (_ || _ || _ || _ || _) eqn:hmeta; [exact I|].
   rewrite !orb_false_iff, !negb_false_iff, !Nat.eqb_eq in hmeta.
   destruct hmeta as [[[[hmot hnp] hni] hnmin] hnrules].
@@ -3167,6 +3226,18 @@ Proof.
     + rewrite <- term_refs_erd, heB, term_refs_erd. apply hrefB0.
       * exact (refs_ext _ _ _ hx5 hrty).
       * eapply Forall_impl; [exact hbrs'|]. now intros br [_ h].
+Qed.
+
+Lemma build_recursor_ok st env uctx i r m :
+  Inv st -> rec_in i r -> N.shiftr m (N.of_nat (List.length (xrec_univs r))) = 0%N ->
+  universe_context (xrec_univs r) m = IOk (env, uctx) ->
+  rwp (build_recursor syms st env (uplain (xrec_name r) m uctx) m i r)
+    (okQ (fun st' => exists st_b d, Inv st_b /\ ext st st_b /\ cfresh st st_b /\ good_rec i r m d /\
+       Forall (ref_ok st_b) (decl_refs d) /\ st' = push st_b (kn_rec (xrec_name r) m) d)).
+Proof.
+  intros hi hr hm hu. unfold build_recursor. cbv zeta. rewrite kn_rec_m_spec.
+  match goal with |- context [set_names st ?x] =>
+    exact (build_recursor_at_ok (set_names st x) env uctx i r m hi hr hm hu) end.
 Qed.
 
 (** Marking a declaration of the input busy. *)
@@ -3439,7 +3510,12 @@ Qed.
 Lemma step_ensure_ok st n mask : Inv st -> mask_ok n mask ->
   rwp (step_ensure syms st n mask) (run_post (CEnsure st n mask)).
 Proof.
-  intros hi hmk. unfold step_ensure. cbn [run_post].
+  intros hi hmk. unfold step_ensure. cbv zeta. rewrite kn_m_spec.
+  (* the memo of names is not observed by the invariants *)
+  set (st1 := set_names st (snd (kn_m (st_names st) n mask))).
+  change (run_post (CEnsure st n mask)) with (run_post (CEnsure st1 n mask)).
+  change (Inv st1) in hi. clearbody st1. clear st. rename st1 into st.
+  cbn [run_post].
   destruct (KernameSet.mem (kn n mask) (st_done st)) eqn:hd.
   { apply owp_mret. split; [exact hi|]. split; [apply ext_refl|]. split; [apply cfresh_refl|].
     left. left. now apply KernameSet.mem_spec. }

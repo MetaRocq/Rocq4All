@@ -154,7 +154,7 @@ Qed.
 (** The translation of a parsed Lean file is never a parse error. *)
 Lemma import_lean_not_parse_error f : ~ (import_lean f ↦ ImportParseError).
 Proof.
-  unfold import_lean. destruct LeanTranslate.resolve as [ds|msg|msg].
+  unfold import_lean. destruct LeanTranslate.resolve_s as [ds|msg|msg].
   - intros h. apply hasdef_bind_inv in h as [r [_ h]].
     apply hasdef_ret_inv in h. now destruct r.
   - intros h. now apply hasdef_ret_inv in h.

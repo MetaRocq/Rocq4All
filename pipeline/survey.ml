@@ -357,24 +357,31 @@ let summary oc ~n_import ~n_check ~t_parse ~t_import ~t_check ~trust =
 (* The import phase: the TSV lines of the top-level declarations; returns
    their number, the literal kinds of the owner of each kernel declaration,
    and what the check phase needs of the import state (so that the parsed
-   declarations, the symbol table and the import state are garbage there). *)
+   declarations, the symbol table and the import state are garbage there).
+
+   The export is parsed and resolved one record at a time
+   ([Driver.survey_record], one unfolding of [LeanStream.parse_resolve_items],
+   and [Driver.survey_resolve]).  A declaration record whose resolution fails
+   is a reject or decline row and is left out (Driver.v, [survey_resolve]);
+   any other parse or resolution error ends the survey (PARSE ERROR, REJECT,
+   DECLINED).  By default the whole export is resolved before the import.
+   With SURVEY_STREAM=1 (N1) the declarations a record resolves are imported
+   at once, with the symbol table of the declarations so far, and an error
+   found late ends the survey after the rows imported before; measured on
+   CSLib (coord-notes/natlit-speed/N/RESULTS-N.txt) it is not faster and
+   keeps the resolver tables live during the import (more heap). *)
 let import_phase timeout s =
   let t0 = Unix.gettimeofday () in
-  let ds = match Driver.survey_prepare s with
-    | None -> print_endline "PARSE ERROR"; exit 2
-    | Some (LeanQuotient.IReject m) -> prerr_endline ("rejected: " ^ str m); print_endline "REJECT"; exit 1
-    | Some (LeanQuotient.IDecline m) -> prerr_endline ("declined: " ^ str m); print_endline "DECLINED"; exit 2
-    | Some (LeanQuotient.IOk ds) -> ds in
-  let syms = Driver.survey_symbols ds in
-  let t1 = Unix.gettimeofday () in
+  let t_parse = ref 0. in
   if not !quiet then print_string "name\tkind\tphase\tverdict\treason\tms\tlits\tops\tcaps\n";
-  (* Import phase. *)
-  let n_import = Stdlib.List.length ds in
+  let n_import = ref 0 in
   let failed : (string, string) Stdlib.Hashtbl.t = Stdlib.Hashtbl.create 4096 in
   let owner_lits : (string, string) Stdlib.Hashtbl.t = Stdlib.Hashtbl.create 200_000 in
   let st = ref Driver.survey_init in
-  Stdlib.List.iteri (fun i d ->
-      progress "import" i n_import t1;
+  let syms = ref Driver.survey_no_symbols in
+  let import_one d =
+      progress "import" !n_import 0 t0;
+      incr n_import;
       let names = Stdlib.List.map str (Driver.xdecl_names d) in
       let name = Stdlib.List.hd names in
       let kind = str (Driver.xdecl_kind d) in
@@ -387,6 +394,7 @@ let import_phase timeout s =
       | Ok (lits, None), _ ->
         let before = Driver.survey_decls !st in
         let h0 = hits () in
+        let syms = !syms in
         let r = timed timeout (fun () -> Driver.survey_import_one syms !st d) in
         let emit = emit ~delta:(since h0) in
         match r with
@@ -403,11 +411,76 @@ let import_phase timeout s =
           emit name kind "import" "ok" "" ms lits
         | Ok (LeanQuotient.IReject m), ms -> emit name kind "import" "reject" (str m) ms lits; fail name
         | Ok (LeanQuotient.IDecline m), ms -> emit name kind "import" "decline" (str m) ms lits; fail name
-        | Error e, ms -> let v, r = of_exn e in emit name kind "import" v r ms lits; fail name)
-    ds;
+        | Error e, ms -> let v, r = of_exn e in emit name kind "import" v r ms lits; fail name in
+  let parse_error () = print_endline "PARSE ERROR"; exit 2 in
+  (* The declarations resolved since [seen], oldest first: [rs_decls] is
+     newest first and only grows, so they are a prefix ending at [seen]. *)
+  let rec fresh l seen acc = if l == seen then acc else match l with
+      | d :: l -> fresh l seen (d :: acc)
+      | [] -> acc in
+  (* A declaration record whose resolution fails: its row, its names
+     failed (Driver.v, [survey_resolve]). *)
+  let skipped names kind reject m =
+    progress "import" !n_import 0 t0;
+    incr n_import;
+    let names = Stdlib.List.map str names in
+    let name = match names with n :: _ -> n | [] -> "?" in
+    emit name (str kind) "import" (if reject then "reject" else "decline") (str m) 0 "?";
+    Stdlib.List.iter (fun n -> Stdlib.Hashtbl.replace failed n name) names in
+  (* The default: resolve the whole export first, then import (the
+     resolver tables are garbage during the import, as with
+     [survey_prepare]; the symbol table is that of all declarations, as
+     [survey_symbols]).  The rows of skipped records come in file order:
+     [skips] holds them with the number of declarations resolved before. *)
+  let stream = Sys.getenv_opt "SURVEY_STREAM" = Some "1" in
+  let skips = ref [] in
+  let import_all ds =
+    let t1 = Unix.gettimeofday () in
+    t_parse := t1 -. t0;
+    syms := Stdlib.List.fold_left Driver.survey_symbol_add !syms ds;
+    let skips = ref (Stdlib.List.rev !skips) in
+    let rec flush i = match !skips with
+      | (k, (names, kind, reject, m)) :: rest when k <= i ->
+        skips := rest; skipped names kind reject m; flush i
+      | _ -> () in
+    Stdlib.List.iteri (fun i d -> flush i; import_one d) ds;
+    flush max_int in
+  let rec loop ticks rest ws pending seen =
+    let tp = Unix.gettimeofday () in
+    let r = Driver.survey_record ticks rest ws in
+    match r with
+    | LeanStream.PRDone false -> parse_error ()
+    | LeanStream.PRDone true ->
+      if stream then t_parse := !t_parse +. (Unix.gettimeofday () -. tp);
+      (match pending with
+       | LeanQuotient.IReject m -> prerr_endline ("rejected: " ^ str m); print_endline "REJECT"; exit 1
+       | LeanQuotient.IDecline m -> prerr_endline ("declined: " ^ str m); print_endline "DECLINED"; exit 2
+       | LeanQuotient.IOk _ -> ());
+      if not stream then import_all (Stdlib.List.rev (Driver.survey_resolved pending))
+    | LeanStream.PRNext (ticks, rest, ws, l) ->
+      let before = pending in
+      let pending, skip = Driver.survey_resolve pending l in
+      if stream then t_parse := !t_parse +. (Unix.gettimeofday () -. tp);
+      (match skip with
+       | Driver.SurveySkip (names, kind, reject, m) ->
+         if stream then skipped names kind reject m
+         else skips := (Stdlib.List.length (Driver.survey_resolved before), (names, kind, reject, m)) :: !skips
+       | Driver.SurveyKeep -> ());
+      if not stream then loop ticks rest ws pending seen else begin
+      let ds = Driver.survey_resolved pending in
+      let news = fresh ds seen [] in
+      if news <> [] then begin
+        Stdlib.List.iter (fun d -> syms := Driver.survey_symbol_add !syms d) news;
+        Stdlib.List.iter import_one news
+      end;
+      loop ticks rest ws pending ds end in
+  (match Driver.survey_start s with
+   | None -> parse_error ()
+   | Some (ticks, rest) -> loop ticks rest Driver.survey_init_ws Driver.survey_init_pending []);
   let st = !st in
-  (n_import, owner_lits, Driver.survey_univs st, Driver.survey_retro st,
-   Stdlib.List.rev (Driver.survey_decls st), t1 -. t0, Unix.gettimeofday () -. t1)
+  let t1 = Unix.gettimeofday () in
+  (!n_import, owner_lits, Driver.survey_univs st, Driver.survey_retro st,
+   Stdlib.List.rev (Driver.survey_decls st), !t_parse, t1 -. t0 -. !t_parse)
 
 (* S8, the diagnostic verification of the Nat-tagged bodies
    ([Driver.survey_verify_op], TemplateDirectNatOps.v): each tagged

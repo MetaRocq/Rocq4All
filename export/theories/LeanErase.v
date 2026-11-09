@@ -688,7 +688,7 @@ Proof.
 Qed.
 
 Lemma read_not_lit G be t x :
-  not_app t = true -> lean_of_term G be t = Some x -> match x with XNat _ | XStr _ | XApp _ _ => False | _ => True end.
+  not_app t = true -> lean_of_term G be t = Some x -> match x with XNat _ | XStr _ | XApp _ _ | XShared _ _ => False | _ => True end.
 Proof.
   intros hna h. destruct x; trivial; destruct t; try discriminate hna; cbn [lean_of_term] in h; unfold option_map in h;
     destruct_matches_eqn h; discriminate h.
@@ -707,7 +707,7 @@ Section Inj.
   Proof.
     intros hna hna' ih hx hx'.
     pose proof (read_not_lit _ _ _ _ hna hx) as hlit.
-    destruct x as [i|l|n us|f a|n A B|n A B|n A v B|n j c|s|s]; try contradiction.
+    destruct x as [i|l|n us|f a|n A B|n A B|n A v B|n j c|s|s|u e]; try contradiction.
     - destruct (read_bvar _ _ _ _ hna hx) as (i0 & -> & e0).
       destruct (read_bvar _ _ _ _ hna' hx') as (i1 & -> & e1).
       cbn. f_equal. lia.
