@@ -25,7 +25,7 @@ From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp P
 From MetaRocq.SafeChecker.GuardChecker Require PCUICFixShape.
 From MetaRocq.SetModel Require Import SetTheory SetLogic NestedFixedPoint NestedFiniteTarget SupportedNestedSpec.
 From MetaRocq.SetModel Require Import NestedMutualDeclarations ModelNestedContainerRealization ModelNestedBlockRealization.
-From MetaRocq.SetModel Require Import NestedMvpCompile NestedMvpTarget NestedMvpCtorTyping ModelNestedMvpParsFit ModelNestedStep.
+From MetaRocq.SetModel Require Import NestedMvpCompile NestedMvpTarget NestedMvpCtorTyping ModelNestedMvpParsFit ModelNestedStep ModelNestedIndexedRealization.
 
 (** ** Reference-wise renaming (decision (a))
 
@@ -93,7 +93,7 @@ Lemma src_occb_ok kn tg nb t : src_occb kn tg nb t -> ind_occ_ok (src_ind_ok kn 
 Proof. move=> /andP [h1 h2]. exact (ind_occ_ok_and _ _ t (no_ind_occ_ok tg t h1) h2). Qed.
 
 Module ModelGenericBlockRealization (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelNestedStep.ModelNestedStep Z C.
+Include ModelNestedIndexedRealization.ModelNestedIndexedRealization Z C.
 Import L.
 Set Default Goal Selector "!".
 
