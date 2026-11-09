@@ -4051,16 +4051,20 @@ fb9b708cf):
     nth_error cmd.bodies b0 = Some bc -> mvp_ctx_check (lookup_global D)
     mvp_mono_inst [] bc.indices -> (copy index context = bc.indices@[ui]) ×
     wf_local Σ (md.params ,,, copy index context)` (item 1 of RESUME HERE,
-    typing side; the gate-side `mvp_copy_indices_okb` is not written yet).
+    typing side).
+  - Gate side (NestedMvpILead, after Section Lead): `mvp_copy_indices_okb
+    D cmd` with `_spec` (per body) and `_of_free` (index-free containers
+    pass). Not yet in `mvp_container_okb` (phase 6).
+  - NestedMvpBodyCheck: `mvp_copy_arity_wf` (copy arity binder context from
+    the restriction); `mvp_copy_arity_check` and `mvp_copy_body_check` use
+    it, discharging the restriction from `mvp_keys_index_free` for now.
+    `copy_body_sort_wf` no longer uses `copy_body_shape` (any indices).
 - `Print Assumptions checked_sprop_consistency`: only the IZFU parameters
   (`Z.*`) and primitive Int63/Float/String axioms.
 
-RESUME HERE (phase 4b typing rest, then 6). Next concrete step: define the
-gate check `mvp_copy_indices_okb` of item 1 (in NestedMvpILead or
-NestedMvpTarget; trivially true for index-free containers, so it can be
-threaded as a hypothesis of `mvp_copy_arity_check`/`mvp_copy_body_check`
-now and discharged from `mvp_keys_index_free` until phase 6), then item 2
-with `copy_indices_wf`. Done: 4b target, phase 5,
+RESUME HERE (phase 4b typing rest, then 6). Items 1 and 2 below are done
+on the typing side (the gate still discharges the restriction from
+index-freeness); next concrete step is item 3. Done: 4b target, phase 5,
 certificate (step 3 except dropping the two index-free conjuncts of
 `mvp_key_certb`, possible only once the gate admits indexed containers),
 and the 4b-typing infrastructure listed above. Remaining, in order:

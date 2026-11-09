@@ -1202,7 +1202,7 @@ Proof.
   have hu : is_true (wf_universes Σ (ind_type bc)@[ui]) by exact (proj1 (andb_prop _ _ (typing_wf_universes (Σ := Σ) wfΣ0 ht))).
   rw (ind_arity_eq ob) !PCUICUnivSubst.subst_instance_it_mkProd_or_LetIn in hu. destruct (andb_prop _ _ (wf_universes_it_mkProd_or_LetIn_inv hu)) as [_ hu'].
   clear hu. rename hu' into hu.
-  rw (proj1 (copy_body_shape _ _ hb)) in hu. cbn in hu.
+  destruct (andb_prop _ _ (wf_universes_it_mkProd_or_LetIn_inv hu)) as [_ hu']. cbn in hu'.
   now apply/wf_sort_reflect.
 Qed.
 
