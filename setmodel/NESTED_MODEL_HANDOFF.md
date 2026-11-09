@@ -4044,10 +4044,23 @@ fb9b708cf):
     substitution), `ctx_inst_weaken_ctx`.
   - NestedMvpILead: `mvp_ctx_check lk oki Γ Δ` + `mvp_ctx_check_sound`
     (gives `wf_local Σ (Γ ,,, Δ)`), `mvp_ctx_check_assumptions`.
+  - NestedMvpCtorTyping (before Section Env): `mvp_params_at_nth`,
+    `subst_params_at_lift`, `mvp_copy_indices_context` (general: copy index
+    context = `subst_context (rev k.2) 0 bc.indices@[ui]` for assumption
+    indices), `closed_ctx_subst`; Section Copy: `copy_indices_wf b0 bc :
+    nth_error cmd.bodies b0 = Some bc -> mvp_ctx_check (lookup_global D)
+    mvp_mono_inst [] bc.indices -> (copy index context = bc.indices@[ui]) ×
+    wf_local Σ (md.params ,,, copy index context)` (item 1 of RESUME HERE,
+    typing side; the gate-side `mvp_copy_indices_okb` is not written yet).
 - `Print Assumptions checked_sprop_consistency`: only the IZFU parameters
   (`Z.*`) and primitive Int63/Float/String axioms.
 
-RESUME HERE (phase 4b typing rest, then 6). Done: 4b target, phase 5,
+RESUME HERE (phase 4b typing rest, then 6). Next concrete step: define the
+gate check `mvp_copy_indices_okb` of item 1 (in NestedMvpILead or
+NestedMvpTarget; trivially true for index-free containers, so it can be
+threaded as a hypothesis of `mvp_copy_arity_check`/`mvp_copy_body_check`
+now and discharged from `mvp_keys_index_free` until phase 6), then item 2
+with `copy_indices_wf`. Done: 4b target, phase 5,
 certificate (step 3 except dropping the two index-free conjuncts of
 `mvp_key_certb`, possible only once the gate admits indexed containers),
 and the 4b-typing infrastructure listed above. Remaining, in order:
