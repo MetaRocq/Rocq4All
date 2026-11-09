@@ -786,6 +786,42 @@ Proof.
   cbn. rewrite -(firstn_skipn (mvp_ind_npars Σ ind args) args) forallb_app he /= andb_true_r. exact hk.
 Qed.
 
+(** G6b: a captured field is an earlier _fixed_ field. *)
+Lemma mvp_depsb_capture Σ kn target g nf q T : mvp_depsb Σ kn target g nf q T ->
+  forall i d ik, nth_error T i = Some d -> mvp_occurrence Σ kn target g (q + i) d.(decl_type) = Some ik ->
+  forall j, In j (mvp_occ_captures Σ (q + i) d.(decl_type)) ->
+  j < q + i /\
+  (j < i -> exists d', nth_error T (i - S j) = Some d' /\ mvp_fixedb Σ kn target g (q + i - S j) d'.(decl_type)) /\
+  (i <= j -> ~ In (j - i) nf).
+Proof.
+  induction T as [|d T IH] in nf, q |- *; intros h [|i] d' ik hi; cbn in hi; try discriminate; cbn in h;
+    move/andP: h => [/andP [_ h1] h2].
+  - injection hi as <-. rewrite Nat.add_0_r => ho j hj.
+    have hf : mvp_fixedb Σ kn target g q d.(decl_type) = false by rewrite /mvp_fixedb ho andb_false_r.
+    have hg := proj2 (mvp_occurrence_some _ _ _ _ _ _ _ ho).
+    have e : (q <? g) = false by apply Nat.ltb_ge.
+    rewrite hf e ho /= in h1. destruct (decl_type d) as [| | | | | | | | | | ind u args| | | | | |]; cbn in h1; try discriminate.
+    destruct (mvp_occ_captures_mem _ _ _ _ _ _ hj) as [hin hlt].
+    split; [exact hlt|split; [lia|]]. intros _. rewrite Nat.sub_0_r.
+    move: (proj1 (forallb_forall _ _) (proj1 (andb_prop _ _ h1)) _ hin). cbn.
+    have -> : (q <=? j) = false by apply Nat.leb_gt.
+    have -> : (j <? q) = true by apply Nat.ltb_lt.
+    cbn. move/negP => hne hin'. apply hne. apply existsb_exists. exists j. split; [exact hin'|apply Nat.eqb_refl].
+  - rewrite -plus_n_Sm => ho j hj.
+    destruct (IH _ _ h2 i d' ik hi ho j hj) as (hlt & hfx & hnf). split; [exact hlt|split].
+    + intros hji. destruct (Nat.eq_dec j i) as [->|hne].
+      * rewrite Nat.sub_diag. exists d. split; [reflexivity|].
+        have -> : S (q + i) - S i = q by lia.
+        destruct (mvp_fixedb Σ kn target g q d.(decl_type)) eqn:ef; [reflexivity|].
+        exfalso. apply (hnf (Nat.le_refl _)). rewrite Nat.sub_diag. now left.
+      * destruct (hfx ltac:(lia)) as (d'' & hd'' & hf''). exists d''.
+        have -> : S i - S j = S (i - S j) by lia. split; [exact hd''|].
+        exact hf''.
+    + intros hij hin. apply (hnf ltac:(lia)).
+      have -> : j - i = S (j - S i) by lia.
+      destruct (mvp_fixedb _ _ _ _ _ _); [|right]; apply in_map_iff; now exists (j - S i).
+Qed.
+
 (** Spec: a fixed field mentions no earlier non-fixed field. *)
 Lemma mvp_depsb_fixed Σ kn target g nf q T : mvp_depsb Σ kn target g nf q T ->
   forall i d, nth_error T i = Some d -> mvp_fixedb Σ kn target g (q + i) d.(decl_type) = true ->
@@ -2246,6 +2282,107 @@ Proof.
   move/andP => [/andP [/andP [/andP [/andP [/andP [_ ha] _] _] _] _] _].
   have hno := mvp_args_okb_rel_free _ _ _ _ _ ha.
   split; [exact (mvp_occurrence_rel_free _ _ _ _ _ _ _ _ ho hno)|exact (mvp_key_caps_nil _ _ _ _ _ hno)].
+Qed.
+
+(** ** G6b: the capture-aware container checks
+
+    [mvp_copy_capb] is [mvp_copy_okb] with the argument check under the key's
+    capture telescope ([mvp_args_capb]), the β check at the capture depth,
+    and the closedness of the captured fields' types ([mvp_caps_closedb], the
+    v1 restriction "captured field types are closed" on the source field).
+    It is implied by [mvp_copy_okb] ([mvp_copy_okb_capb]); the typing of the
+    compiled block only needs [mvp_copy_capb]. *)
+Definition mvp_container_capb (Σ : global_declarations) kn (k : mvp_key) (cmd : mutual_inductive_body) (target : kername)
+  (md : mutual_inductive_body) : bool :=
+  closedu_instance 0 k.1.2 && mvp_args_capb Σ target md (mvp_key_caps Σ kn target md k) k cmd &&
+  mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) &&
+  mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) &&
+  mvp_copy_lead_okb Σ k.1.1 cmd && mvp_copy_indices_okb Σ cmd &&
+  mvp_beta_key_okb Σ target md #|mvp_key_caps Σ kn target md k| k cmd.
+
+Fixpoint mvp_fields_caps_closedb Σ kn target (Tc : context) (g q : nat) (T : context) : bool :=
+  match T with
+  | [] => true
+  | d :: T =>
+    match mvp_occurrence Σ kn target g q d.(decl_type) with
+    | Some _ => forallb (fun i => match nth_error Tc (q - S i) with Some e => closedn 0 e.(decl_type) | None => false end)
+        (mvp_occ_captures Σ q d.(decl_type))
+    | None => true
+    end && mvp_fields_caps_closedb Σ kn target Tc g (S q) T
+  end.
+
+Definition mvp_caps_closedb Σ kn target md : bool :=
+  forallb (fun b => forallb (fun c => let Tc := List.rev c.(cstr_args) in
+    mvp_fields_caps_closedb Σ kn target Tc (mvp_first_occ Σ kn Tc) 0 Tc) b.(ind_ctors)) md.(ind_bodies).
+
+Lemma mvp_fields_caps_closedb_nth Σ kn target Tc g q T i d ik : mvp_fields_caps_closedb Σ kn target Tc g q T ->
+  nth_error T i = Some d -> mvp_occurrence Σ kn target g (q + i) d.(decl_type) = Some ik ->
+  forall j, In j (mvp_occ_captures Σ (q + i) d.(decl_type)) ->
+  exists e, nth_error Tc (q + i - S j) = Some e /\ closedn 0 e.(decl_type).
+Proof.
+  induction T as [|d' T IH] in q, i |- *; intros h hi ho; destruct i; cbn in hi; try discriminate.
+  - injection hi as <-. cbn in h. move/andP: h => [h _]. rewrite Nat.add_0_r in ho |- *. rewrite ho in h.
+    intros j hj. move: (proj1 (forallb_forall _ _) h j hj).
+    destruct (nth_error Tc (q - S j)) as [e|]; [|discriminate]. intros hc. now exists e.
+  - cbn in h. move/andP: h => [_ h]. have e : q + S i = S q + i by lia. rewrite e in ho |- *. exact (IH (S q) i h hi ho).
+Qed.
+
+Lemma mvp_fields_caps_closedb_free Σ kn target Tc g q T :
+  (forall i d ik, nth_error T i = Some d -> mvp_occurrence Σ kn target g (q + i) d.(decl_type) = Some ik ->
+     mvp_occ_captures Σ (q + i) d.(decl_type) = []) ->
+  mvp_fields_caps_closedb Σ kn target Tc g q T.
+Proof.
+  induction T as [|d T IH] in q |- *; intros h; cbn; [reflexivity|]. apply/andP; split.
+  - destruct (mvp_occurrence Σ kn target g q d.(decl_type)) as [ik|] eqn:ho; [|reflexivity].
+    have e := h 0 d ik eq_refl. rewrite Nat.add_0_r in e. by rewrite (e ho).
+  - apply IH. intros i d' ik hi ho. have e : S q + i = q + S i by lia. rewrite e in ho |- *. exact (h (S i) d' ik hi ho).
+Qed.
+
+Lemma mvp_caps_closedb_spec Σ kn target md b c i d ik : mvp_caps_closedb Σ kn target md ->
+  In b md.(ind_bodies) -> In c b.(ind_ctors) -> nth_error (List.rev c.(cstr_args)) i = Some d ->
+  mvp_occurrence Σ kn target (mvp_first_occ Σ kn (List.rev c.(cstr_args))) i d.(decl_type) = Some ik ->
+  forall j, In j (mvp_occ_captures Σ i d.(decl_type)) ->
+  exists e, nth_error (List.rev c.(cstr_args)) (i - S j) = Some e /\ closedn 0 e.(decl_type).
+Proof.
+  move=> /forallb_forall h hb hc hi ho. move: (h b hb) => /forallb_forall /(_ c hc) hcc.
+  exact (mvp_fields_caps_closedb_nth _ _ _ _ _ 0 _ i d ik hcc hi ho).
+Qed.
+
+Definition mvp_copy_capb Σ kn target md : bool :=
+  forallb (fun k => match mvp_container Σ k with
+    | Some cmd => mvp_container_capb Σ kn k cmd target md
+    | None => true end) (mvp_keys Σ kn target md) &&
+  mvp_copies_recb Σ kn target md && mvp_caps_closedb Σ kn target md.
+
+Lemma mvp_copy_capb_spec Σ kn target md : mvp_copy_capb Σ kn target md = true ->
+  (forall k cmd, In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd ->
+    closedu_instance 0 k.1.2 = true /\
+    mvp_args_capb Σ target md (mvp_key_caps Σ kn target md k) k cmd = true /\
+    mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) = true /\
+    mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true /\
+    mvp_copy_lead_okb Σ k.1.1 cmd = true /\ mvp_copy_indices_okb Σ cmd = true /\
+    mvp_beta_key_okb Σ target md #|mvp_key_caps Σ kn target md k| k cmd = true) /\
+  mvp_copies_recb Σ kn target md = true /\ mvp_caps_closedb Σ kn target md = true.
+Proof.
+  rewrite /mvp_copy_capb /mvp_container_capb.
+  move=> /andP [/andP [/forallb_forall h hr] hcc]. split; [|split; [exact hr|exact hcc]]. move=> k cmd hk e. move: (h k hk). rewrite e.
+  move/andP => [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7]. repeat split; assumption.
+Qed.
+
+(** The closed gate implies the capture-aware checks (with no capture). *)
+Lemma mvp_copy_okb_capb Σ kn target md : mvp_copy_okb Σ kn target md -> mvp_copy_capb Σ kn target md.
+Proof.
+  intros hok. rewrite /mvp_copy_capb. apply/andP; split; [apply/andP; split|].
+  - apply/forallb_forall => k hk. destruct (mvp_container Σ k) as [cmd|] eqn:e; [|reflexivity].
+    rewrite /mvp_container_capb (mvp_copy_okb_key_caps_nil _ _ _ _ _ _ hok hk e).
+    move/andP: hok => [/forallb_forall h _]. move: (h k hk). rewrite e /mvp_container_okb.
+    move/andP => [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7].
+    by rewrite h1 (mvp_args_okb_capb _ _ _ _ _ h2) h3 h4 h5 h6 h7.
+  - by move/andP: hok => [_ hr].
+  - apply/forallb_forall => b hb. apply/forallb_forall => c hc. cbv zeta.
+    apply mvp_fields_caps_closedb_free. intros i d [ind k] hi ho. cbn in ho |- *.
+    have hk := mvp_keys_complete Σ kn target md b c i d ind k hb hc hi ho.
+    exact (proj1 (mvp_copy_okb_capfree _ _ _ _ _ _ _ _ _ hok hk ho)).
 Qed.
 
 (** ** The former G0 checks imply the current ones (G1) *)

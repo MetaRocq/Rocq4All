@@ -4876,16 +4876,90 @@ The stop condition (τ ill-defined or not injective) is settled negatively:
 Still to do in the core when needed by `rm_small`/`rm_sub`: rank
 preservation (T3).
 
-RESUME HERE (G6b: (a)+(b) done, (c) checks added, (d) τ core done,
-2026-11-09). Branch rebased onto origin/fully-annotated-syntax c01895cfe.
-Rebuild with `scratchpad/fastchain.sh` (subset chain; add
-`theories/ModelNestedTau.vo` as extra root); the full chain (make in every
-directory, tools/test-*.py) has NOT been run on this base and is required
-once before the final G6b commit. The gate is still closed
-(`mvp_arg_okb` rejects `tRel`), so every verdict is unchanged. Next:
-1. layer (c) typing (plan above): CtorTyping Section Copy over
-   `md.params ,,, Γc`, with a separate hypothesis (`mvp_args_okb` extended
-   by `mvp_cap_arg_okb` + `mvp_cap_telescope_okb`) so the gate stays closed;
+(c) typing layer DONE for constructors (2026-11-09, second session; commits
+7a5c46c01 "stage A" and the following "stage B" commit). Gate still closed.
+What exists now:
+- `NestedMvpTarget.v`: capture-aware argument checks `mvp_direct_arg_mb m`,
+  `mvp_lam_arg_mb m` (the parameters of the block are at depth `m` / `S m`
+  under a telescope of `m` captures; `_0` lemmas: at `m = 0` they are the
+  old checks), `mvp_arg_capb caps` (direct | closed | lambda | captured
+  `tRel`), `mvp_args_capb caps k cmd` (arguments + `mvp_cap_telescope_okb`),
+  `mvp_args_okb_capb` (old check implies the new one at `caps = []`).
+  `mvp_cap_binder_okb` also checks the binder relevance. The β checks take
+  the capture count as FIRST argument (`mvp_beta_fieldb m`,
+  `mvp_beta_fieldsb m`, `mvp_beta_key_okb m`: the β-reduct of field `q`
+  lives at depth `m + q`); the gate instantiates `m = 0`.
+  Capture-aware gate, NOT wired into the accepted fragment:
+  `mvp_container_capb`, `mvp_caps_closedb` (the v1 restriction "captured
+  field types are closed", stated on the source field: for every genuine
+  occurrence, every captured field has a `closedn 0` type; vacuous without
+  captures), `mvp_copy_capb` (+`_spec`), and `mvp_copy_okb_capb :
+  mvp_copy_okb -> mvp_copy_capb` (so nothing accepted today is lost).
+  `mvp_depsb_capture`: a captured index of an occurrence is an earlier
+  _fixed_ field (from `mvp_deps_okb`).
+- `NestedMvpCtorTyping.v` Section Copy is generalised in place to a key with
+  capture telescope `caps := mvp_key_caps k`, `Γc := nested_binders_context
+  caps` (hypothesis `hargs : mvp_args_capb .. caps k cmd`). Convention: the
+  base context stays `md.params` and `Γc` sits at the BOTTOM of the field
+  context (`md.params ,,, (Ξc ++ Γc)`), so `#|Ξc| = #|Ξ1|` is kept.
+  `copy_arg_src` (4 cases), `copy_subslet_src`, `copy_lead*`,
+  `copy_target_tele` (telescope `map nested_binder_decl caps ++ rev I@[ui]`),
+  `copy_caps_all`, `copy_cap_index_inst(_lift)`, `copy_late_typed`,
+  `copy_fields_typed`, `copy_prepend_typed` (peels
+  `nested_parameters_prepend caps`), `copy_ncc_typed`, `copy_ncc_indices`.
+  Originals: `mvp_fix_inv` (a non-occurrence field keeps its renamed source
+  type in the target field context), threaded through `mvp_fields_typed`;
+  `orig_occ_typed` now types a genuine occurrence WITH captures (arguments
+  `params ++ map tRel (rev cs) ++ indices`, captured variables by
+  `type_Rel` against the telescope, using `mvp_caps_okb_spec`,
+  `mvp_depsb_capture`, `mvp_caps_closedb_spec`). Wrappers
+  `mvp_original_ncc_typed` (hyps `mvp_copy_capb`, `mvp_caps_okb`,
+  `mvp_deps_okb`), `mvp_copy_hyps`, `mvp_copy_ncc_typed`,
+  `mvp_copy_ncc_indices` take `mvp_copy_capb`.
+- `NestedMvpBodyCheck.v` still takes `mvp_copy_okb` and converts with
+  `mvp_copy_okb_capb` at the three call sites; `ModelNestedMvpCorr.v` only
+  got the `m = 0` argument of the β checks.
+
+OPEN CHOICE found while doing (c), to be confirmed before the gate opens
+(not decided, nothing implemented): the capture SORT. Under S1 a capture
+becomes a field of every constructor of every copy of its key, so
+`check_ind_sorts` of the compiled block needs `leq_sort Σ nb_sort
+bc.ind_sort@[ui]` for every capture `nb` and every body `bc` of the
+container (the copy's constructor universes are `map nb_sort caps ++
+(container cunivs)@[ui]`; `nested_parameters_prepend` records `nb_sort`).
+This restriction is forced by S1 and is not in the S1.5 list. It rejects
+nothing accepted today (captures are rejected). Options for the decidable
+check `mvp_cap_sorts_okb` to add to `mvp_container_capb`:
+(i) `nb_sort == Sort.type0` (Set is below every informative sort; covers
+    `nat`, `context`, `term`, i.e. every capture of the typing probe);
+(ii) (i) or `nb_sort == bc.ind_sort@[ui]`;
+(iii) a graph-based `check_leqb_sort` (complete, needs the universe graph).
+Recommended: (ii). The lemma to write is a variant of
+`mvp_check_ind_sorts_inst` (BodyCheck l.81) with a per-constructor prefix
+of universes below the sort.
+
+RESUME HERE (G6b: (a)+(b) done, (c) constructor typing done, (d) τ core
+done, 2026-11-09 second session). Base origin/fully-annotated-syntax
+unchanged (0 behind). Rebuild with `scratchpad/fastchain.sh` (subset chain;
+add `theories/ModelNestedTau.vo` as extra root); the full chain (make in
+every directory, tools/test-*.py) has NOT been run on this base and is
+required once before the final G6b commit. The gate is still closed
+(`mvp_copy_okb`/`mvp_arg_okb` reject `tRel`), so every verdict is unchanged.
+Working notes of the session: `scratchpad/g6c/PLAN.txt`. Next:
+1. finish (c) in `NestedMvpBodyCheck.v` Section Env: switch `hcopy` to
+   `mvp_copy_capb`; (1a) `mvp_copy_arity_wf` with captures (`wf_local Σ
+   ((md.params ,,, Γc) ,,, I@[ui])` by `weaken_wf_local` from
+   `copy_caps_wf0` and `copy_indices_facts`; best as a wrapper after `End
+   Copy` in CtorTyping); (1b) the constructor-universe equation at the
+   `mvp_check_ind_sorts_inst` call with the capture sorts, which needs the
+   capture-sort check above (decide the open choice first); (1c)
+   `mvp_compiled_target_environment`/`_model` on `mvp_copy_capb`, which needs
+   `mvp_compile_itargetb` and the `ModelNestedMvpCorr.v` certificates
+   (`mvp_compile_copy_certb`, `mvp_compile_icopy_certb`; two sections with
+   `hcaps : mvp_key_caps .. k = []`) generalised to captures — for a
+   capturing key the certificate cannot be `nested_icopy_certb` as is (the
+   copy has `#|caps|` extra leading fields and indices): this is where the
+   τ-reading of the certificate (step 2) starts;
 2. (d) step 4, τ-realization of a copy (`tau_img` of copy `j` at `(Bs, caps
    ++ Is)` ≡ container body at the key-argument values and `Is`), replacing
    `GR.nested_compiled_iblock_realization` in a τ version of
@@ -4893,7 +4967,9 @@ once before the final G6b commit. The gate is still closed
    step-5 dependency check for copies;
 3. (d) step 6, `ModelNestedTauNewInd.v` (`nested_tau_step`, all `rm_*`),
    two modes by `mvp_has_capturesb`; rank preservation for `rm_small`;
-4. open the gate, tests (e) `ctxbox`/`node`, probe (f), README, full chain.
+4. open the gate (`mvp_env_okb`: capture-free mode unchanged, capturing mode
+   through `mvp_copy_capb` + the τ restrictions), tests (e) `ctxbox`/`node`,
+   probe (f), README, full chain.
 Test target: `ctxbox (P : nat -> Type0) (n : nat) := mk : P n -> ctxbox P
 n`, `node (n : nat) (h : ctxbox (fun k => Tree) n)`.
 

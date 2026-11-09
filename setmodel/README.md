@@ -255,6 +255,13 @@ mention earlier fixed fields. The gate is still closed: `mvp_arg_okb` rejects
 the abstracted capture variables until the typing (layer c) and the τ model
 (layer d: source `mkInd kn i` denotes the image of the compiled family under a
 capture-stripping translation) are proved, so every verdict is unchanged.
+Layer (c) is proved for the constructors: `NestedMvpCtorTyping.v` types the
+copy constructors under the capture telescope and the original occurrences
+with captured variables, from the capture-aware checks `mvp_copy_capb`
+(`mvp_args_capb`, `mvp_caps_closedb`; implied by `mvp_copy_okb`, not yet part
+of the accepted fragment). Still open: the body-level checks (capture sorts
+below the copy sort, see the open choice in the handoff), the certificates and
+the τ model of a capturing block.
 The generic core of the translation is in `ModelNestedTau.v`: `tau_rel` (least
 relation on body, index values, compiled value, translated value),
 `tau_functional`, `tau_injective` (on each fibre, when the index values
