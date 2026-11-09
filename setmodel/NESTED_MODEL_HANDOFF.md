@@ -3189,7 +3189,7 @@ Effort is in sessions.
 | G1a | (optional, high risk) Real typing strengthening. | 6-10+ | - |
 | G2 | (Containers done 2026-11-08, sources remain as G2b; see the G2 entry.) Universe-polymorphic containers and sources. Lifts `mvp_monomorphicb`, the empty key instances and `closedu_mindb`. Needs `subst_instance` in `mvp_copy_field`, and ST at an abstract instance. Risks: key dedup up to instance equality, source variance (G2b), template containers. | 2-3 | independent |
 | G3 | Dependent fields that depend only on non-recursive fields, via a telescopic `field_corr`. **Phase 1 done 2026-11-08** (source fixed fields depending on earlier fixed fields; see "G3: dependent fields"). Open: occurrence arguments and recursive fields mentioning fixed fields (G3b, mostly needed with G4), dependent container fields. | 3 | G1 |
-| G4 | Indexed source blocks. | 3-4 | G3 |
+| G4 | Indexed source blocks. Semantics and compiler done; typing and restriction lift open (see G4 entry). | 3-4 | G3 |
 | G5 | Indexed containers. Non-uniform container parameters become copy indices. Gives All, All2i, All_local_env, ctx_inst. | 3-4 | G4 |
 | G6 | Higher-order occurrence arguments (lambdas, relation parameters), with β/δ in the compiler. Risks: `pars_fit` for Π-typed parameters, the GuardTree size issue. | 3-4 | G1, G2 |
 | G7 | Rose chaining via copy-set closure with fuel, and an inner-container `field_corr`. | 3-4 | G5, G6 |
@@ -3622,6 +3622,76 @@ earlier *fixed* fields.
   mentioning fixed fields (`mvp_late_fieldb` checks in the parameter context
   only). Fields mentioning occurrence/recursive fields stay forbidden
   ("cannot be lifted").
+
+### G4: indexed source blocks (in progress, setmodel-m5)
+
+Done (each step builds, `Print Assumptions checked_sprop_consistency`
+unchanged, no restriction lifted yet, so the final theorem is unchanged):
+
+1. `block_shape.bs_bodies` (ModelNestedBlockRealization.v) asks
+   `cstr_indices = []` only for selected bodies (copies), like nondep.
+2. Compiler: `mvp_index_binder`, `mvp_original_indices b :=
+   rev (map mvp_index_binder b.(ind_indices))`; `mvp_original_body` sets
+   `nbv_indices`. Result indices were already the renamed source indices.
+   `mvp_rec_shapeb kn u ars t` now takes per-body arities
+   (`mvp_arities np bodies := map (np + #ind_indices)`), so recursive fields
+   are `tInd kn i u args` with `#args = np + #indices_i`
+   (`decompose_prods_rec_shape` in NewInd adapted).
+3. Target shape: `nested_mvp_orig_constructorb` / `nested_mvp_orig_bodyb`
+   (NestedSupportedTarget.v) no longer ask empty indices for originals;
+   `nested_mvp_body_weak` dropped the index facts; new
+   `nested_mvp_body_copy_indices` gives them for copies.
+   `nested_mvp_body_check_of` (NestedMvpBodyCheck.v) takes the `ncc_indices`
+   ctx_inst as an explicit premise; `nested_mvp_empty_indices` discharges it
+   for index-free bodies (all copies, and originals while `mvp_block_okb`
+   still forces `ind_indices = []`, via `mvp_original_indices_nil`).
+4. ST: `mvp_indices_okb kn tg md` (ModelNestedSourceTransfer.v): every
+   `cstr_indices` term and every `ind_indices` decl type is `src_occb`, and
+   index decls are assumptions. Specs `mvp_indices_okb_spec`,
+   `mvp_indices_okb_body`; `mvp_indices_okb_of_source` (from
+   `mvp_source_okb` + `mvp_block_okb`, old checks imply new). `ctor_indices`
+   now says compiled = renamed source indices; `ctor_cindices_transfer`;
+   `ST.tsat_renamed` (assumption telescopes read identically after
+   renaming kn to tg).
+5. NewInd: `mvp_closedb` also checks `tclosed P #params (rev ind_indices)`
+   (`mvp_closedb_indices`; derived in `mvp_closedb_typed` from
+   `ind_indices_closed`). `ni_idxcl_new clo` reads it. `ni_cidx_new` is
+   proved for indexed originals: target `rm_cidx`, valuation bridges
+   (`cindices_vw`), `ctor_cindices_transfer`, `body'_indices`,
+   `ST.tsat_renamed`. NewInd no longer has a `mvp_block_okb` hypothesis.
+
+Open (next session):
+
+- Typing side (NestedMvpCtorTyping.v, NestedMvpBodyCheck.v): `mvp_type_ind`,
+  `mvp_type_ind_src`, `mvp_body_sort_wf`, the arity checks and the `hres`
+  case of `mvp_original_ncc_typed` still use `ind_indices = []` from
+  `mvp_block` / `hblk`. Plan: result typing via `type_Ind` with ctx_inst of
+  params ++ indices (PCUICCtxInst `ctx_inst_app_*`); the arity from the
+  source `onArity` swapped (`mvp_rename_arities` already rewrites the
+  arity); `ncc_indices` from the source `on_cindices` swapped, when the
+  constructor has no occurrence (all fields leading, `Ξc = swap (rev A)`).
+- Constructors with an occurrence: the compiled context differs from the
+  swapped source one at the occurrence fields, and PCUIC has no
+  strengthening lemma. So typing the indices (and late fields mentioning
+  fixed fields, G3b) needs a check-based route: generalize
+  `mvp_late_fieldb` to lower by `q - g` and run `mvp_check` in
+  `params ,,, rev prefix` (the leading prefix, wf from `on_cargs`), then
+  swap and weaken; same for each index. This needs `mvp_infer` to handle
+  `tConstruct` (and probably annotated `tApp`), since indices like `0`,
+  `S n` are constructor applications. The T example
+  (`node (n : nat) (l : list (T 0)) (t : T n) : T (S n)`) needs all of it.
+- A cheaper phase 1: accept indexed bodies whose constructors with nonempty
+  indices have no occurrence, with recursive fields' indices allowed to
+  mention earlier fields (relax the non-fixed branch of `mvp_depsb` to
+  apply only to occurrences and to fields after the first occurrence;
+  check ST/NewInd do not use the noccur of recursive fields).
+- Restriction lift itself: drop `is_nil cstr_indices` from
+  `mvp_source_okb`/`mvp_source_shapeb` and the indices part of
+  `mvp_block_okb`, add `mvp_indices_okb` to `mvp_nested_block_checksb`,
+  replace `mvp_indices_okb_of_source` in ModelNestedEnv.v by the check.
+- Tests (indexed source, rejections, GuardTree/UWTree/ulist/natbox/Rose)
+  and the G13 probe rerun are not done; the probe delta is unchanged so far
+  (no source restriction lifted).
 
 ## Ordered plan and completion gates (superseded 2026-11-07)
 

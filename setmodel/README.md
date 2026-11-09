@@ -186,7 +186,12 @@ occurrence and recursive fields mention no earlier field (e.g.
 closed and container/copy fields stay non-dependent; the compiled originals
 are only required to be assumptions with `rec_args_ok`
 (`nested_mvp_orig_bodyb`), and `block_shape` asks non-dependence only of
-the selected bodies.
+the selected bodies. G4 (in progress): the compiled originals carry the
+source indices (`mvp_original_indices`), `block_shape` asks empty indices
+only of the selected (copy) bodies, and the semantic side (ST, NewInd) is
+index-generic under the checks `mvp_indices_okb` and the extended
+`mvp_closedb`. Source blocks are still index-free (`mvp_block_okb`,
+`mvp_source_okb`) until the typing side is generalized.
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
