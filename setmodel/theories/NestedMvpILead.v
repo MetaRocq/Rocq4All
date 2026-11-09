@@ -252,3 +252,21 @@ Proof.
   cbn. rewrite IH andb_true_r. exact (mvp_lead_fieldb_free _ _ _ _ hfree hind).
 Qed.
 End Lead.
+
+(** ** Copy index restriction (G5, decidable)
+
+    Every body's index context is checked alone, in the empty context: its
+    types mention neither the container parameters nor anything outside the
+    monomorphic environment.  The copy arity, typed in the target's
+    environment without the block, would otherwise mention the block through
+    the key arguments ([copy_indices_wf]). *)
+Definition mvp_copy_indices_okb (Σ : global_declarations) (cmd : mutual_inductive_body) : bool :=
+  forallb (fun bc => mvp_ctx_check (lookup_global Σ) mvp_mono_inst [] bc.(ind_indices)) cmd.(ind_bodies).
+
+Lemma mvp_copy_indices_okb_spec Σ cmd : mvp_copy_indices_okb Σ cmd ->
+  forall b0 bc, nth_error cmd.(ind_bodies) b0 = Some bc -> mvp_ctx_check (lookup_global Σ) mvp_mono_inst [] bc.(ind_indices).
+Proof. move=> /forallb_forall h b0 bc hb. exact (h bc (nth_error_In _ _ hb)). Qed.
+
+Lemma mvp_copy_indices_okb_of_free Σ cmd : (forall bc, In bc cmd.(ind_bodies) -> bc.(ind_indices) = []) ->
+  mvp_copy_indices_okb Σ cmd.
+Proof. intros h. apply forallb_forall. intros bc hb. now rewrite (h bc hb). Qed.
