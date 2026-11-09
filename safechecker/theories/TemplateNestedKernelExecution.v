@@ -78,7 +78,7 @@ Theorem check_template_nested_kernel_environment_complete
  check_template_nested_kernel_environment use_sprop raw certificate terminates=Some raw.
 Proof.
  eapply(nested_kernel_environment_execution_complete template_recursive_guard(template_guard_resources assumptions)
-  (fun Σ se valid built translated=>sq(template_guard_complete Σ se translated valid))Σ raw _ valid erased hretro).
+  (fun Σ se valid built translated=>sq(template_guard_complete Σ se built translated valid))Σ raw _ valid erased hretro).
  exact(proj2(hasdef_equiv _ _ terminates)eq_refl).
 Qed.
 

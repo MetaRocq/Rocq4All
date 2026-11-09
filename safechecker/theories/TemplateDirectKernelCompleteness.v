@@ -99,5 +99,5 @@ Proof.
   unfold check_template_kernel_environment.
   apply (proj1 (hasdef_equiv _ _ _)).
   exact (direct_kernel_environment_complete template_recursive_guard (template_guard_resources assumptions)
-    (fun Σ se wfΣ built translated => sq (template_guard_complete Σ se translated wfΣ)) Σ raw valid ordinary erased hretro).
+    (fun Σ se wfΣ built translated => sq (template_guard_complete Σ se built translated wfΣ)) Σ raw valid ordinary erased hretro).
 Qed.

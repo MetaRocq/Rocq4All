@@ -33,18 +33,21 @@ Local Open Scope type_scope.
     ([TemplateRecursiveWellformed]), and no guard. *)
 Definition direct_unguarded_guard : direct_sfenv_guard :=
   fun _ _ _ se is_cofix _ mfix =>
-    let ds := se_list se in
-    if is_cofix then direct_wf_cofixpoint ds mfix else direct_wf_fixpoint ds mfix.
+    if is_cofix then direct_wf_cofixpoint_with (se_completed_lookup se) mfix
+    else direct_wf_fixpoint_with (se_completed_lookup se) mfix.
 
 (** ** The oracle's specification at [accept_all_guard] *)
 
 Lemma direct_unguarded_guard_spec {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) univs udecl retro raw :
+  fenv_built raw.(se_env) ->
   staged_declarations_translation Σ.1.(declarations) (se_list raw) ->
   direct_recursive_guard_spec (Σ := Σ) (direct_unguarded_guard univs udecl retro raw).
 Proof.
-  intros translated is_cofix Γ mfix wfΓ types bodies accepted.
+  intros built translated is_cofix Γ mfix wfΓ types bodies accepted.
   destruct is_cofix; cbn [direct_unguarded_guard] in accepted.
+  all: rewrite ?(direct_wf_cofixpoint_with_agree _ (se_list raw) _ (fun kn => se_completed_lookup_spec raw kn built)) in accepted.
+  all: rewrite ?(direct_wf_fixpoint_with_agree _ (se_list raw) _ (fun kn => se_completed_lookup_spec raw kn built)) in accepted.
   - split; [exact I|].
     exact (direct_wf_cofixpoint_sound wfΣ hInj translated types accepted).
   - split; [exact I|]. split.
@@ -64,8 +67,8 @@ Lemma direct_unguarded_resources {cf : checker_flags}
   direct_inductive_resources direct_unguarded_guard.
 Proof.
   split; try assumption.
-  intros Σ raw wfΣ _ translated. destruct (injectivity Σ wfΣ) as [hInj].
-  apply sq. exact (direct_unguarded_guard_spec wfΣ hInj _ _ _ _ translated).
+  intros Σ raw wfΣ built translated. destruct (injectivity Σ wfΣ) as [hInj].
+  apply sq. exact (direct_unguarded_guard_spec wfΣ hInj _ _ _ _ built translated).
 Qed.
 
 (** The direct checker with this oracle is sound at [accept_all_guard], given

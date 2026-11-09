@@ -95,14 +95,14 @@ Proof. intros h. constructor. intros. rewrite h. constructor. constructor. Qed.
     block.  The guard checker is a parameter; the restrictions are not. *)
 Definition template_recursive_guard {tgc : TemplateGuardChecker} : direct_sfenv_guard :=
   fun univs udecl retro se is_cofix Γ mfix =>
-    let ds := se_list se in
-    template_guard univs udecl retro ds is_cofix Γ mfix &&
-    (if is_cofix then direct_wf_cofixpoint ds mfix else direct_wf_fixpoint ds mfix).
+    template_guard univs udecl retro (se_list se) is_cofix Γ mfix &&
+    (if is_cofix then direct_wf_cofixpoint_with (se_completed_lookup se) mfix
+     else direct_wf_fixpoint_with (se_completed_lookup se) mfix).
 
 Section Consequences.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations}
-  (Σ : global_env_ext) se
+  (Σ : global_env_ext) se (built : fenv_built se.(se_env))
   (translated : staged_declarations_translation Σ.1.(declarations) (se_list se))
   (wfΣ : wf Σ).
 
@@ -112,6 +112,9 @@ Lemma template_guard_sound (hInj : Property1 Σ) :
     (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) se).
 Proof.
   intros is_cofix Γ mfix wfΓ types bodies accepted.
+  unfold template_recursive_guard in accepted.
+  rewrite (direct_wf_cofixpoint_with_agree _ (se_list se) _ (fun kn => se_completed_lookup_spec se kn built)) in accepted.
+  rewrite (direct_wf_fixpoint_with_agree _ (se_list se) _ (fun kn => se_completed_lookup_spec se kn built)) in accepted.
   apply Bool.andb_true_iff in accepted. destruct accepted as [accepted wellformed].
   pose proof (guarded := proj1 (template_guard_coincides Σ (se_list se) is_cofix Γ mfix translated) accepted).
   destruct is_cofix.
@@ -127,6 +130,9 @@ Lemma template_guard_complete :
     (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) se).
 Proof.
   intros is_cofix Γ mfix wfΓ types bodies guarded.
+  unfold template_recursive_guard.
+  rewrite (direct_wf_cofixpoint_with_agree _ (se_list se) _ (fun kn => se_completed_lookup_spec se kn built)).
+  rewrite (direct_wf_fixpoint_with_agree _ (se_list se) _ (fun kn => se_completed_lookup_spec se kn built)).
   apply Bool.andb_true_iff. destruct is_cofix; destruct guarded as [guarded wellformed]; split.
   - exact (proj2 (template_guard_coincides Σ (se_list se) true Γ mfix translated) guarded).
   - exact (direct_wf_cofixpoint_complete wfΣ translated types wellformed).

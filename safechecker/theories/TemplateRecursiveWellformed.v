@@ -109,6 +109,61 @@ Definition direct_wf_cofixpoint ds (mfix : TemplateBasicAst.mfixpoint Ast.term) 
   | _ => false
   end.
 
+(** The same checks over an arbitrary reader of the completed declarations,
+    so that an indexed environment can serve them ([template_recursive_guard]
+    reads through [se_completed_lookup]); they agree with the list checks for
+    any reader agreeing with [staged_completed_lookup]. *)
+Definition direct_check_recursivity_kind_with (look : kername -> option Ast.Env.global_decl) ind r :=
+  match look ind with
+  | Some (Ast.Env.InductiveDecl mib) =>
+      eqb mib.(Ast.Env.ind_finite) r &&
+      forallb (fun idecl => is_allowed_ind_elimination (Some idecl.(Ast.Env.ind_kelim)) sSProp)
+        mib.(Ast.Env.ind_bodies)
+  | _ => false
+  end.
+
+Definition direct_check_no_projections_with (look : kername -> option Ast.Env.global_decl) ind :=
+  match look ind with
+  | Some (Ast.Env.InductiveDecl mib) =>
+      forallb (fun idecl => negb (template_eta_record idecl)) mib.(Ast.Env.ind_bodies)
+  | _ => false
+  end.
+
+Definition direct_wf_fixpoint_with look (mfix : TemplateBasicAst.mfixpoint Ast.term) :=
+  forallb (fun d => Ast.isLambda d.(TemplateBasicAst.dbody)) mfix &&
+  match map_option_out (map direct_check_one_fix mfix) with
+  | Some (ind :: inds) =>
+      forallb (eqb ind) inds &&
+      direct_check_recursivity_kind_with look ind Finite &&
+      direct_check_no_projections_with look ind
+  | _ => false
+  end.
+
+Definition direct_wf_cofixpoint_with look (mfix : TemplateBasicAst.mfixpoint Ast.term) :=
+  match map_option_out (map direct_check_one_cofix mfix) with
+  | Some (ind :: inds) =>
+      forallb (eqb ind) inds && direct_check_recursivity_kind_with look ind CoFinite
+  | _ => false
+  end.
+
+Lemma direct_wf_fixpoint_with_agree look ds mfix
+    (agree : forall kn, look kn = staged_completed_lookup ds kn) :
+  direct_wf_fixpoint_with look mfix = direct_wf_fixpoint ds mfix.
+Proof.
+  unfold direct_wf_fixpoint_with, direct_wf_fixpoint, direct_check_recursivity_kind_with,
+    direct_check_recursivity_kind, direct_check_no_projections_with, direct_check_no_projections.
+  destruct map_option_out as [[|ind inds]|]; try reflexivity. now rewrite agree.
+Qed.
+
+Lemma direct_wf_cofixpoint_with_agree look ds mfix
+    (agree : forall kn, look kn = staged_completed_lookup ds kn) :
+  direct_wf_cofixpoint_with look mfix = direct_wf_cofixpoint ds mfix.
+Proof.
+  unfold direct_wf_cofixpoint_with, direct_wf_cofixpoint, direct_check_recursivity_kind_with,
+    direct_check_recursivity_kind.
+  destruct map_option_out as [[|ind inds]|]; try reflexivity. now rewrite agree.
+Qed.
+
 (** ** Translation of the checks *)
 
 Lemma direct_isLambda_mkApps h l : Ast.isLambda h = false -> Ast.isLambda (Ast.mkApps h l) = false.
