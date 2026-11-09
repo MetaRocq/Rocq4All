@@ -33,6 +33,8 @@ Context {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} (Σ:globa
  (hInj:Property1(arities_env Σ kn md)) (hNorm:TypingCertificates.DeepNormalizationIn(arities_env Σ kn md))
  (hComparison:DeclarativeComparisonInjectivity(arities_env Σ kn md))
  ds (translated:staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
+ (signatures:direct_signature_backend (staged_completed_view ds))
+ (contract:direct_environment_contract (arities_env Σ kn md) (staged_completed_view ds) signatures)
  (completed:trans_global_decls Σ.1.(declarations)=Some(staged_completed_view ds))
  (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) guard)
@@ -48,7 +50,7 @@ Theorem nested_inductive_body_sound rawmd i body raw checked
  (sort_identity:body.(ind_sort)@[abstract_ind_instance md]=body.(ind_sort))
  (wfparams:wf_local (arities_env Σ kn md) md.(ind_params))
  (wfindices:wf_local (arities_env Σ kn md) (md.(ind_params),,,body.(ind_indices)))
- (execution:nested_inductive_body ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
+ (execution:nested_inductive_body ds signatures (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
    valid_sort guard kn (trans_mutual_signature md) rawmd i (trans_inductive_signature body) raw ↦ Some checked) :
  ∥ ∑ source,
    direct_same_signature body source * on_ind_body (lift_typing typing) Σ kn md i source *
@@ -61,14 +63,13 @@ Proof.
  cbv beta iota zeta delta [trans_mutual_signature trans_inductive_signature signature_bodies signature_params
    signature_universes signature_indices] in typed.
  rw length_map in typed.
- pose proof(contract:=staged_direct_environment_contract wfAr ds translated).
  destruct(direct_block_constructors_correct wfAr hInj hNorm hComparison contract
    (staged_direct_conversion_contract wfAr hInj (comparison_neutral_injectivity hComparison) hNorm hComparison ds translated)
    valid_sort (direct_instanceb (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md))
    sorts (direct_instanceb_spec _ _) guard guarded kn #|md.(ind_bodies)| i (abstract_ind_instance md)
    md.(ind_params) body.(ind_indices) (arities_decl md) (arities_body body) raw.(Ast.Env.ind_ctors)
    declared consistent params_identity indices_identity wfparams wfindices) as [result [computed sound]].
- unfold staged_block_constructors, staged_prepared_block_constructors in typed.
+ unfold staged_prepared_block_constructors_with in typed.
  rw (staged_quot_names_translated _ _ translated) in typed. rw (staged_nat_ops_translated _ _ translated) in typed. (* NATLIT *)
  pose proof(direct_hasdef_unique _ _ _ computed typed) as result_eq. subst result.
  destruct sound as [evidence]. cbn in evidence. rw sort_identity in evidence.
@@ -83,6 +84,8 @@ Context {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} (Σ:globa
  (hInj:Property1(arities_env Σ kn md)) (hNorm:TypingCertificates.DeepNormalizationIn(arities_env Σ kn md))
  (hComparison:DeclarativeComparisonInjectivity(arities_env Σ kn md))
  ds (translated:staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
+ (signatures:direct_signature_backend (staged_completed_view ds))
+ (contract:direct_environment_contract (arities_env Σ kn md) (staged_completed_view ds) signatures)
  (completed:trans_global_decls Σ.1.(declarations)=Some(staged_completed_view ds))
  (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) guard).
@@ -90,7 +93,7 @@ Theorem nested_inductive_bodies_sound rawmd i bodies raws checked
  (instance:TemplateNestedPositivity.nested_template_instance rawmd=abstract_ind_instance md)
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
  (selected:Alli (fun j body=>nth_error md.(ind_bodies) j=Some body) i bodies)
- (execution:nested_inductive_bodies ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
+ (execution:nested_inductive_bodies ds signatures (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
    valid_sort guard kn (trans_mutual_signature md) rawmd i (map trans_inductive_signature bodies) raws ↦ Some checked) :
  ∥ ∑ sources,
    All2 direct_same_signature bodies sources *
@@ -113,7 +116,7 @@ Proof.
    destruct(direct_pending_metadata Σ kn md wfΣ wfAr own i body found)
      as [[valid declared consistent parameters indices sort wfparams wfindices]].
    destruct(nested_inductive_body_sound Σ kn md wfΣ wfAr fresh kernel hInj hNorm hComparison
-     ds translated completed valid_sort sorts guard guarded (direct_arities_formation Σ kn md own wfAr)
+     ds translated signatures contract completed valid_sort sorts guard guarded (direct_arities_formation Σ kn md own wfAr)
      rawmd i body raw head instance bodycount valid declared consistent parameters indices sort wfparams wfindices executed)
      as [[source [[[same formed] erased] readback]]].
    destruct(ih raws tail executed_tail) as [[sources [[[same_tail formed_tail] erased_tail] readback_tail]]].

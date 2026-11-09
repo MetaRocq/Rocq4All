@@ -135,5 +135,5 @@ Theorem check_template_nested_kernel_environment_ordinary_complete {cf:checker_f
 Proof.
  apply(proj1(hasdef_equiv _ _ terminates)).
  exact(nested_kernel_environment_ordinary_complete template_recursive_guard (template_guard_resources assumptions)
-   (fun Σ ds valid translated=>sq(template_guard_complete Σ ds translated valid)) Σ raw valid ordinary erased hretro).
+   (fun Σ se valid built translated=>sq(template_guard_complete Σ se translated valid)) Σ raw valid ordinary erased hretro).
 Qed.

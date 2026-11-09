@@ -10,15 +10,15 @@ From MetaRocq.SafeChecker Require Import TemplateNestedInductiveTyping TemplateN
  TemplateDirectInductiveAssembly TemplateDirectInductiveCorrectness TemplateDirectInductiveTyping
  TemplateDirectInductiveCheck TemplateStagedEnvironment TemplateDirectArityCheck TemplateDirectEnvCheck
  TemplateDirectCheck TemplateDirectCheckRecursive TemplateDirectCheckAcceptanceHelpers
- TemplateNestedPositivity TemplateDirectConversionModel.
+ TemplateNestedPositivity TemplateDirectConversionModel TemplateFenv TemplateStagedFenv.
 From MetaRocq.SafeChecker Require Import TemplateDirectKernelEnvironment.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Lemma nested_inductive_bodies_length ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws checked :
- nested_inductive_bodies ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws ↦ Some checked ->
+Lemma nested_inductive_bodies_length ds signatures prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws checked :
+ nested_inductive_bodies ds signatures prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws ↦ Some checked ->
  #|bodies|=#|raws|.
 Proof.
  induction bodies as [|body bodies ih] in i,raws,checked |- *; destruct raws as [|raw raws];
@@ -46,7 +46,7 @@ Theorem nested_inductive_sound {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCh
  (resources:direct_inductive_resources guard) (Σ:global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
  (wfΣ:wf Σ) (translated:trans_global_decls Σ.1.(declarations)=Some decls)
  kn raw checked (own:raw.(Ast.Env.ind_universes)=Σ.2)
- (execution:nested_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ Some checked) :
+ (execution:nested_inductive use_sprop guard (fenv_of decls) (direct_raw_ext Σ decls) kn raw ↦ Some checked) :
  ∥ ∑ source,on_inductive (lift_typing typing) Σ kn source *
    (trans_minductive_body kn source=Some checked) * (source.(ind_universes)=Σ.2) ∥.
 Proof.
@@ -57,7 +57,8 @@ Proof.
  destruct resources as [injectivity normalization comparison guarded].
  destruct(injectivity Σ wfΣ) as [hInj],(normalization Σ wfΣ) as [hNorm],(comparison Σ wfΣ) as [hComparison].
  pose proof(prefix:=staged_translation_completed _ _ translated).
- destruct(guarded Σ _ wfΣ prefix) as [guardPrefix].
+ rewrite <- se_list_of in prefix.
+ destruct(guarded Σ (se_of (fenv_of decls)) wfΣ (fenv_built_of decls) prefix) as [guardPrefix].
  unfold nested_inductive,direct_raw_ext,direct_prefix in execution. cbn in execution. rw own in execution.
  unfold direct_arities_worker, direct_prepared_arities_worker in execution. rw own in execution.
  apply nested_direct_bind_some_inv in execution as [signature [arities rest]].
@@ -71,24 +72,25 @@ Proof.
  destruct(direct_arities_correct wfΣ hInj (comparison_neutral_injectivity hComparison) hNorm hComparison translated
    (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
    (direct_sortb_spec Σ) (direct_instanceb_spec _ _)
-   (guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) (stage_completed decls)) guardPrefix kn raw own)
+   (guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) (se_of (fenv_of decls))) guardPrefix kn raw own)
    as [result [computed accepted]].
  rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated) in arities.  try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated) in arities. (* NATLIT *)
  pose proof(direct_hasdef_unique _ _ _ computed arities) as same_result. subst result.
  destruct accepted as [[md [[wfAr erased] sameUniverses]]]. subst signature.
  pose proof(pending:=stage_arities_translation Σ decls kn md translated).
+ rewrite <- se_list_push in pending.
  destruct(injectivity _ wfAr) as [hInjAr],(normalization _ wfAr) as [hNormAr],
-   (comparison _ wfAr) as [hComparisonAr],(guarded _ _ wfAr pending) as [guardPending].
+   (comparison _ wfAr) as [hComparisonAr],(guarded _ (se_push (fenv_of decls) kn _) wfAr (fenv_built_of decls) pending) as [guardPending].
  assert(prefixCompleted:trans_global_decls Σ.1.(declarations)=
-   Some(staged_completed_view(stage_arities decls kn (trans_mutual_signature md)))).
- { rw(nested_staged_completed_prefix decls kn _ rawFresh). exact translated. }
+   Some(staged_completed_view(se_list(se_push (fenv_of decls) kn (trans_mutual_signature md))))).
+ { rw se_list_push (nested_staged_completed_prefix decls kn _ rawFresh). exact translated. }
  assert(instance:nested_template_instance raw=abstract_ind_instance md).
  { unfold nested_template_instance,abstract_ind_instance. now rw own sameUniverses. }
  assert(bodycount:#|raw.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|).
- { pose proof(nested_inductive_bodies_length _ _ _ _ _ _ _ _ _ _ _ _ _ checkedBodies) as dimensions.
+ { pose proof(nested_inductive_bodies_length _ _ _ _ _ _ _ _ _ _ _ _ _ _ checkedBodies) as dimensions.
    cbn[trans_mutual_signature signature_bodies] in dimensions. rw length_map in dimensions. symmetry. exact dimensions. }
  destruct(nested_inductive_bodies_sound Σ kn md wfΣ wfAr sameUniverses fresh
-   kernel hInjAr hNormAr hComparisonAr _ pending prefixCompleted
+   kernel hInjAr hNormAr hComparisonAr _ pending _ (se_direct_environment_contract wfAr (se_push (fenv_of decls) kn _) (fenv_built_of decls) pending) prefixCompleted
    (direct_sortb use_sprop (global_ext_levels(arities_env Σ kn md)))
    (direct_sortb_spec(arities_env Σ kn md)) _ guardPending raw 0 md.(ind_bodies) raw.(Ast.Env.ind_bodies) bodies
    instance bodycount (direct_all_bodies_selected md.(ind_bodies)) checkedBodies)

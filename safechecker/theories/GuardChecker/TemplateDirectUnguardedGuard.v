@@ -20,7 +20,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFo
   TemplateConversionAgreements TemplateStagedEnvironment
   TemplateDirectProjectionFields TemplateDirectCheckRecursive TemplateDirectInductiveCheck
   TemplateDirectInductiveCorrectness TemplateDirectKernelEnvironment TemplateGuardSpecification
-  TemplateRecursiveWellformed.
+  TemplateRecursiveWellformed TemplateFenv.
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
 From Partial Require Import Util Partial.
@@ -31,15 +31,16 @@ Local Open Scope type_scope.
 
 (** The oracle: the kernel's syntactic restrictions on recursive blocks
     ([TemplateRecursiveWellformed]), and no guard. *)
-Definition direct_unguarded_guard : direct_staged_guard :=
-  fun _ _ _ ds is_cofix _ mfix =>
+Definition direct_unguarded_guard : direct_sfenv_guard :=
+  fun _ _ _ se is_cofix _ mfix =>
+    let ds := se_list se in
     if is_cofix then direct_wf_cofixpoint ds mfix else direct_wf_fixpoint ds mfix.
 
 (** ** The oracle's specification at [accept_all_guard] *)
 
 Lemma direct_unguarded_guard_spec {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) univs udecl retro raw :
-  staged_declarations_translation Σ.1.(declarations) raw ->
+  staged_declarations_translation Σ.1.(declarations) (se_list raw) ->
   direct_recursive_guard_spec (Σ := Σ) (direct_unguarded_guard univs udecl retro raw).
 Proof.
   intros translated is_cofix Γ mfix wfΓ types bodies accepted.
@@ -63,7 +64,7 @@ Lemma direct_unguarded_resources {cf : checker_flags}
   direct_inductive_resources direct_unguarded_guard.
 Proof.
   split; try assumption.
-  intros Σ raw wfΣ translated. destruct (injectivity Σ wfΣ) as [hInj].
+  intros Σ raw wfΣ _ translated. destruct (injectivity Σ wfΣ) as [hInj].
   apply sq. exact (direct_unguarded_guard_spec wfΣ hInj _ _ _ _ translated).
 Qed.
 

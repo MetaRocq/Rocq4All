@@ -25,7 +25,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversionFoundations TemplateStagedEnvironment
   TemplateDirectInductiveCheck TemplateDirectCheckRecursive TemplateDirectCheckAcceptanceHelpers
-  TemplateRecursiveWellformed.
+  TemplateRecursiveWellformed TemplateFenv.
 Set Default Goal Selector "!".
 
 (* A guard checker on Template recursive blocks, a parameter as [checker_flags] *)
@@ -93,42 +93,44 @@ Proof. intros h. constructor. intros. rewrite h. constructor. constructor. Qed.
 (** The check the direct checker runs on a recursive block: the Template
     guard, and the kernel's syntactic restrictions decided on the Template
     block.  The guard checker is a parameter; the restrictions are not. *)
-Definition template_recursive_guard {tgc : TemplateGuardChecker} : direct_staged_guard :=
-  fun univs udecl retro ds is_cofix Γ mfix =>
+Definition template_recursive_guard {tgc : TemplateGuardChecker} : direct_sfenv_guard :=
+  fun univs udecl retro se is_cofix Γ mfix =>
+    let ds := se_list se in
     template_guard univs udecl retro ds is_cofix Γ mfix &&
     (if is_cofix then direct_wf_cofixpoint ds mfix else direct_wf_fixpoint ds mfix).
 
 Section Consequences.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations}
-  (Σ : global_env_ext) ds (translated : staged_declarations_translation Σ.1.(declarations) ds)
+  (Σ : global_env_ext) se
+  (translated : staged_declarations_translation Σ.1.(declarations) (se_list se))
   (wfΣ : wf Σ).
 
 (** Soundness needs [Property1]: see [TemplateRecursiveWellformed]. *)
 Lemma template_guard_sound (hInj : Property1 Σ) :
   direct_recursive_guard_spec (Σ := Σ)
-    (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
+    (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) se).
 Proof.
   intros is_cofix Γ mfix wfΓ types bodies accepted.
   apply Bool.andb_true_iff in accepted. destruct accepted as [accepted wellformed].
-  pose proof (guarded := proj1 (template_guard_coincides Σ ds is_cofix Γ mfix translated) accepted).
+  pose proof (guarded := proj1 (template_guard_coincides Σ (se_list se) is_cofix Γ mfix translated) accepted).
   destruct is_cofix.
   - split; [exact guarded|].
     exact (direct_wf_cofixpoint_sound wfΣ hInj translated types wellformed).
   - split; [exact guarded|]. split.
     + exact (direct_wf_fixpoint_sound wfΣ hInj translated types wellformed).
-    + exact (template_guard_obligations Σ ds Γ mfix translated wfΓ types bodies accepted).
+    + exact (template_guard_obligations Σ (se_list se) Γ mfix translated wfΓ types bodies accepted).
 Qed.
 
 Lemma template_guard_complete :
   direct_recursive_guard_complete (Σ := Σ)
-    (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
+    (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) se).
 Proof.
   intros is_cofix Γ mfix wfΓ types bodies guarded.
   apply Bool.andb_true_iff. destruct is_cofix; destruct guarded as [guarded wellformed]; split.
-  - exact (proj2 (template_guard_coincides Σ ds true Γ mfix translated) guarded).
+  - exact (proj2 (template_guard_coincides Σ (se_list se) true Γ mfix translated) guarded).
   - exact (direct_wf_cofixpoint_complete wfΣ translated types wellformed).
-  - exact (proj2 (template_guard_coincides Σ ds false Γ mfix translated) guarded).
+  - exact (proj2 (template_guard_coincides Σ (se_list se) false Γ mfix translated) guarded).
   - exact (direct_wf_fixpoint_complete wfΣ translated types wellformed).
 Qed.
 

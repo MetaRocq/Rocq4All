@@ -27,7 +27,8 @@ Local Open Scope type_scope.
 From MetaRocq.SafeChecker Require Import TemplateDirectInductiveCompleteness
  TemplateStagedBlockConstructors TemplateNestedInductiveCheck TemplateNestedInductiveTyping TemplateNestedInductiveCorrectness
  TemplateNestedPositivity TemplateNestedPositivityRawSoundness TemplateNestedPositivityTypedCorrectness
- TemplateNestedPositivityTypedExecutionCompleteness TemplateDirectKernelEnvironment PCUICNestedPositivityConstructorShape.
+ TemplateNestedPositivityTypedExecutionCompleteness TemplateDirectKernelEnvironment PCUICNestedPositivityConstructorShape
+ TemplateFenv TemplateStagedFenv TemplateDirectConversionModel TemplateDirectCheckCompleteness.
 Import TemplateConversionEnvironment.
 
 Lemma nested_direct_bind_known_some {A B}(p:partial(option A))(k:A->partial(option B)) x result:
@@ -46,7 +47,9 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hInj : Property1 (arities_env Σ kn md))
   (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md))
   (hComparison : DeclarativeComparisonInjectivity (arities_env Σ kn md))
-  ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds).
+  ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
+  (signatures : direct_signature_backend (staged_completed_view ds))
+  (contract : direct_environment_contract (arities_env Σ kn md) (staged_completed_view ds) signatures).
 Context (kernel:direct_kernel_assumptions)
  (fresh:lookup_env Σ kn=None)
  (completed:trans_global_decls Σ.1.(declarations)=Some(staged_completed_view ds))
@@ -97,13 +100,21 @@ Context (valid_sort : sort -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
   guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) guard)
   (complete_guard : direct_recursive_guard_complete (Σ := arities_env Σ kn md) guard).
-Local Definition settings := TemplateStagedDirectCheck.staged_direct_settings wfAr hInj (comparison_neutral_injectivity hComparison) hNorm hComparison ds translated valid_sort sorts guard guarded complete_guard.
+Local Definition settings : TemplateDirectCheckCompleteness.direct_complete_settings (arities_env Σ kn md) := {|
+  TemplateDirectCheckCompleteness.direct_complete_model := staged_check_model_with wfAr hInj (comparison_neutral_injectivity hComparison) hNorm hComparison ds translated signatures contract;
+  TemplateDirectCheckCompleteness.direct_complete_sort := valid_sort;
+  TemplateDirectCheckCompleteness.direct_complete_instance := direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md);
+  TemplateDirectCheckCompleteness.direct_complete_sorts := sorts;
+  TemplateDirectCheckCompleteness.direct_complete_instances := direct_instanceb_spec _ _;
+  TemplateDirectCheckCompleteness.direct_complete_guard := guard;
+  TemplateDirectCheckCompleteness.direct_complete_guard_sound := guarded;
+  TemplateDirectCheckCompleteness.direct_complete_guard_total := complete_guard |}.
 
 Theorem nested_inductive_body_execution_complete i body raw result
     (selected : nth_error md.(ind_bodies) i = Some body)
     (valid : on_ind_body (lift_typing typing) Σ kn md i body)
     (erased : trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) body = Some raw) :
-  nested_inductive_body ds (nested_positivity_environment_of Σ.1) (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)
+  nested_inductive_body ds signatures (nested_positivity_environment_of Σ.1) (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)
     valid_sort guard kn (trans_mutual_signature md) rawmd i (trans_inductive_signature body) raw ↦ result -> result=Some raw.
 Proof.
  intro execution.
@@ -128,15 +139,15 @@ Proof.
   { unfold trans_one_ind_body in erased. destruct body.(ind_kelim); [|discriminate].
     cbn in erased. now injection erased as <-. }
   unfold nested_inductive_body in execution.
-  assert(first:staged_block_constructors ds (global_ext_levels(arities_env Σ kn md))
-   (arities_env Σ kn md) Σ.1.(retroknowledge) valid_sort guard kn #|(signature_bodies(trans_mutual_signature md))| i
+  assert(first:staged_prepared_block_constructors_with ds signatures (global_ext_levels(arities_env Σ kn md))
+   (UniversesDec.prepare_universes (arities_env Σ kn md)) Σ.1.(retroknowledge) valid_sort guard kn #|(signature_bodies(trans_mutual_signature md))| i
    (abstract_instance(signature_universes(trans_mutual_signature md)))
    (signature_params(trans_mutual_signature md)) (signature_indices(trans_inductive_signature body))
    raw.(Ast.Env.ind_ctors) ↦ Some datas).
   { cbv beta iota zeta delta[trans_mutual_signature trans_inductive_signature
      signature_bodies signature_params signature_universes signature_indices].
     rw length_map rawctors.
-    unfold staged_block_constructors, staged_prepared_block_constructors.
+    unfold staged_prepared_block_constructors_with.
     rw (staged_quot_names_translated _ _ translated). try rw (staged_nat_ops_translated _ _ translated). (* NATLIT *) exact checked. }
   pose proof(nested_direct_bind_known_some _ _ datas result first execution)as finished.
   eapply nested_finish_constructor_execution_complete; eassumption.
@@ -147,7 +158,7 @@ Theorem nested_inductive_bodies_execution_complete i bodies raws
  (valid:Alli(on_ind_body(lift_typing typing)Σ kn md)i bodies)
  (erased:All2(fun body raw=>trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)|
     (abstract_ind_instance md)body=Some raw)bodies raws):
- forall result,nested_inductive_bodies ds (nested_positivity_environment_of Σ.1)(global_ext_levels(arities_env Σ kn md))(arities_env Σ kn md)
+ forall result,nested_inductive_bodies ds signatures (nested_positivity_environment_of Σ.1)(global_ext_levels(arities_env Σ kn md))(arities_env Σ kn md)
   valid_sort guard kn(trans_mutual_signature md)rawmd i(map trans_inductive_signature bodies)raws ↦ result ->result=Some raws.
 Proof.
  induction erased as[|body raw bodies raws erased rest ih]in i,selected,valid|-*;intros result execution.
@@ -171,7 +182,7 @@ Theorem nested_inductive_execution_complete {cf : checker_flags} {gc : GuardChec
     (fresh : fresh_global kn Σ.1.(declarations)) (universesValid : on_udecl Σ.1.(universes) md.(ind_universes))
     (valid : on_inductive (lift_typing typing) Σ kn md)
     (erased : trans_minductive_body kn md = Some raw) :
-  nested_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ result -> result=Some raw.
+  nested_inductive use_sprop guard (fenv_of decls) (direct_raw_ext Σ decls) kn raw ↦ result -> result=Some raw.
 Proof.
  intro execution.
   assert (wfAr : wf (arities_env Σ kn md)).
@@ -185,17 +196,21 @@ Proof.
   { exact {|kernel_injectivity:=injectivity;kernel_normalization:=normalization;kernel_comparison:=comparison|}. }
   destruct (injectivity Σ wfΣ) as [hInj], (normalization Σ wfΣ) as [hNorm], (comparison Σ wfΣ) as [hComparison].
   pose proof (prefix := staged_translation_completed _ _ translated).
-  destruct (guarded Σ _ wfΣ prefix) as [guardPrefix], (guards_complete Σ _ wfΣ prefix) as [completePrefix].
+  rewrite <- se_list_of in prefix.
+  destruct (guarded Σ (se_of (fenv_of decls)) wfΣ (fenv_built_of decls) prefix) as [guardPrefix],
+    (guards_complete Σ (se_of (fenv_of decls)) wfΣ (fenv_built_of decls) prefix) as [completePrefix].
   pose (settings := TemplateDirectCheckCompleteness.public_direct_settings wfΣ hInj (comparison_neutral_injectivity hComparison) hNorm hComparison translated
     (direct_sortb use_sprop (global_ext_levels Σ)) (direct_sortb_spec Σ) _ guardPrefix completePrefix).
   pose proof (arity := direct_arities_complete settings translated kn md raw valid fresh ltac:(now rw rawown -own) signature).
   pose proof (pending := stage_arities_translation Σ decls kn md translated).
+  rewrite <- se_list_push in pending.
   destruct (injectivity _ wfAr) as [hInjAr], (normalization _ wfAr) as [hNormAr], (comparison _ wfAr) as [hComparisonAr],
-    (guarded _ _ wfAr pending) as [guardPending], (guards_complete _ _ wfAr pending) as [completePending].
+    (guarded _ (se_push (fenv_of decls) kn _) wfAr (fenv_built_of decls) pending) as [guardPending],
+    (guards_complete _ (se_push (fenv_of decls) kn _) wfAr (fenv_built_of decls) pending) as [completePending].
   assert(missing:lookup_env Σ kn=None)by(now apply fresh_global_iff_lookup_global_None).
   assert(prefixCompleted:trans_global_decls Σ.1.(declarations)=
-    Some(staged_completed_view(stage_arities decls kn(trans_mutual_signature md)))).
-  { rw(nested_staged_completed_prefix decls kn _ ltac:(now apply(direct_freshb_spec _ _ _ translated))).
+    Some(staged_completed_view(se_list(se_push (fenv_of decls) kn(trans_mutual_signature md))))).
+  { rw se_list_push (nested_staged_completed_prefix decls kn _ ltac:(now apply(direct_freshb_spec _ _ _ translated))).
     exact translated. }
   assert(instance:nested_template_instance raw=abstract_ind_instance md).
   { unfold nested_template_instance,abstract_ind_instance. now rw rawown own. }
@@ -207,7 +222,7 @@ Proof.
   unfold direct_bind in rest. apply nested_partial_bind_inv in rest as[bodies[checked returned]].
   assert(bodies=Some raw.(Ast.Env.ind_bodies)).
   { eapply(nested_inductive_bodies_execution_complete Σ kn md wfΣ wfAr own hInjAr hNormAr hComparisonAr
-      _ pending kernel missing prefixCompleted raw instance bodycount
+      _ pending _ (se_direct_environment_contract wfAr (se_push (fenv_of decls) kn _) (fenv_built_of decls) pending) kernel missing prefixCompleted raw instance bodycount
       (direct_sortb use_sprop(global_ext_levels(arities_env Σ kn md)))(direct_sortb_spec(arities_env Σ kn md))
       _ guardPending completePending 0 md.(ind_bodies)raw.(Ast.Env.ind_bodies)
       (direct_all_bodies_selected md.(ind_bodies))(onInductives valid)(direct_translated_bodies kn md raw erased));

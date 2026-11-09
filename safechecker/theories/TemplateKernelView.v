@@ -50,7 +50,7 @@ From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateFenv
   TemplateDirectInductiveCheck TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck
   TemplateDirectCheckCasts TemplateDirectArityCheck TemplateStagedEnvironment TemplateStagedBlockConstructors
   TemplateStagedDirectCheck TemplateDirectBlockConstructors TemplateDirectConstructorCheck
-  TemplateDirectConversionModel TemplateConstructorReadback TemplateConversion TemplateConversionTwoContexts TemplateEnvUniverses TemplateExportSupport TemplateDirectCheckSpines TemplateDirectCheckHeads.
+  TemplateDirectConversionModel TemplateConstructorReadback TemplateConversion TemplateConversionTwoContexts TemplateEnvUniverses TemplateExportSupport TemplateDirectCheckSpines TemplateDirectCheckHeads TemplateStagedFenv.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -264,93 +264,6 @@ Proof.
 Qed.
 End Constructors.
 
-Lemma kernel_staged_constructors_inv ds levels constraints retro valid_sort guard kn ninds i u params indices raws datas :
-  staged_block_constructors ds levels constraints retro valid_sort guard kn ninds i u params indices raws ↦ Some datas ->
-  map direct_constructor_checked datas =
-    map (kernel_constructor_view ds (direct_instanceb levels constraints) kn ninds #|params| u) raws.
-Proof.
-  unfold staged_block_constructors, staged_prepared_block_constructors. intros h.
-  eapply kernel_block_constructors_inv in h. exact h.
-Qed.
-
-Lemma kernel_inductive_bodies_inv ds levels constraints retro valid_sort guard kn signature i
-    bodies raws checked :
-  direct_inductive_bodies ds levels constraints retro valid_sort guard kn signature i bodies raws ↦ Some checked ->
-  checked = kernel_bodies_view ds (direct_instanceb levels constraints) kn
-    #|signature.(signature_bodies)| #|signature.(signature_params)|
-    (Instance.of_level_instance (abstract_instance signature.(signature_universes))) bodies raws.
-Proof.
-  induction bodies as [|body bodies ih] in i, raws, checked |- *; destruct raws as [|raw raws];
-    unfold direct_inductive_bodies in *; cbn [direct_prepared_inductive_bodies kernel_bodies_view]; intros h;
-    try kernel_none.
-  - apply kernel_ret_inv in h. now injection h as <-.
-  - apply kernel_direct_bind_inv in h as [one [hone h]].
-    apply kernel_direct_bind_inv in h as [rest [hrest h]].
-    apply kernel_ret_inv in h. injection h as <-. f_equal; [|exact (ih _ _ _ hrest)].
-    unfold direct_prepared_inductive_body in hone.
-    apply kernel_direct_bind_inv in hone as [datas [hdatas hone]].
-    unfold direct_prepared_finish_constructor_checks in hone.
-    apply kernel_bind_inv in hone as [positive [_ hone]].
-    unfold direct_prepared_finish_constructor_metadata in hone.
-    destruct (_ && _ && _); [|kernel_none].
-    apply kernel_ret_inv in hone. injection hone as <-.
-    unfold direct_finished_body, kernel_body_view. f_equal.
-    exact (kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ hdatas).
-Qed.
-
-Section Arities.
-Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison)
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-
-Lemma kernel_arity_bodies_inv params raws bodies :
-  direct_arity_bodies declarations universes valid_sort valid_instance guard params raws ↦ Some bodies ->
-  bodies = map (fun b => direct_arity_signature (direct_context_view declarations valid_instance params)
-    (direct_context_view declarations valid_instance b.(Ast.Env.ind_indices)) b) raws /\
-  Forall (kernel_arity_ok params) raws.
-Proof.
-  induction raws as [|raw raws ih] in bodies |- *; cbn [direct_arity_bodies map].
-  - intros h. apply kernel_ret_inv in h. injection h as <-. split; [reflexivity|constructor].
-  - intros h. apply kernel_direct_bind_inv in h as [b [hb h]].
-    apply kernel_direct_bind_inv in h as [bs [hbs h]].
-    apply kernel_ret_inv in h. injection h as <-. destruct (ih _ hbs) as [-> hok].
-    unfold direct_arity_body in hb. destruct (_ && _ && _) eqn:hc; [|kernel_none].
-    apply andb_prop in hc as [_ he]. apply eqb_eq in he.
-    apply kernel_direct_bind_inv in hb as [? [_ hb]].
-    apply kernel_ret_inv in hb. injection hb as <-.
-    split; [reflexivity|constructor; [exact he|exact hok]].
-Qed.
-
-Lemma kernel_arities_inv kn univs raw signature :
-  direct_arities declarations universes valid_sort valid_instance guard kn univs raw ↦ Some signature ->
-  signature = kernel_signature_view declarations valid_instance raw /\
-  kernel_decl_ok (Ast.Env.InductiveDecl raw).
-Proof.
-  unfold direct_arities. intros h.
-  destruct (direct_freshb _ _); [|kernel_none].
-  destruct (on_udecl_dec _ _); [|kernel_none].
-  destruct (Nat.eqb _ _); [|kernel_none].
-  apply kernel_direct_bind_inv in h as [? [_ h]].
-  apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
-  apply kernel_ret_inv in h. injection h as <-.
-  destruct (kernel_arity_bodies_inv _ _ _ hbodies) as [-> hok].
-  split; [reflexivity|exact hok].
-Qed.
-End Arities.
-
-Lemma kernel_inductive_inv sprop guard (env : Ast.Env.global_env_ext) kn raw checked :
-  direct_inductive sprop guard env kn raw ↦ Some checked ->
-  checked = kernel_inductive_view env.1.(Ast.Env.universes) env.1.(Ast.Env.declarations) kn raw /\
-  kernel_decl_ok (Ast.Env.InductiveDecl raw).
-Proof.
-  unfold direct_inductive, direct_prepared_arities_worker. intros h.
-  apply kernel_direct_bind_inv in h as [signature [hsignature h]].
-  apply kernel_arities_inv in hsignature as [-> hok].
-  apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
-  apply kernel_ret_inv in h. injection h as <-.
-  apply (kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _) in hbodies as ->. split; [reflexivity|exact hok].
-Qed.
-
 (** ** The view depends only on what the signatures read
 
     The checker computes its views through the signatures of the indexed
@@ -415,7 +328,125 @@ Proof.
   unfold direct_constant_view. rw direct_cast_view_ext.
   destruct (Ast.Env.cst_body raw); cbn; [now rw direct_cast_view_ext|reflexivity].
 Qed.
+Lemma direct_context_view_ext raw :
+  @direct_context_view declarations s1 valid_instance raw =
+  @direct_context_view declarations s2 valid_instance raw.
+Proof.
+  unfold direct_context_view. apply map_ext. intros d.
+  destruct d as [na b ty]. unfold TemplateBasicAst.map_decl. cbn.
+  rw direct_cast_view_ext. destruct b; cbn; [now rw direct_cast_view_ext|reflexivity].
+Qed.
 End ViewExt.
+
+(** The constructor check may read the staged environment through any
+    backend agreeing with the list's ([se_direct_signatures]). *)
+Definition staged_signatures_agree ds (signatures : direct_signature_backend (staged_completed_view ds)) :=
+  (forall ind, @direct_signature_lookup _ signatures ind = staged_signature ds ind) /\
+  (forall kn, @direct_signature_read _ signatures kn = template_lookup (staged_completed_view ds) kn).
+
+Lemma kernel_staged_constructors_inv ds signatures levels constraints retro valid_sort guard kn ninds i u params indices raws datas :
+  staged_signatures_agree ds signatures ->
+  staged_prepared_block_constructors_with ds signatures levels (UniversesDec.prepare_universes constraints) retro valid_sort guard kn ninds i u params indices raws ↦ Some datas ->
+  map direct_constructor_checked datas =
+    map (kernel_constructor_view ds (direct_instanceb levels constraints) kn ninds #|params| u) raws.
+Proof.
+  intros [hlook hread]. unfold staged_prepared_block_constructors_with. intros h.
+  eapply kernel_block_constructors_inv in h. rewrite h. apply map_ext. intros c.
+  unfold kernel_constructor_view, kernel_named_constructor_view, template_direct_staged_view, direct_instanceb.
+  f_equal. f_equal.
+  - exact (direct_context_view_ext _ signatures (staged_direct_signatures ds) hlook hread _ _).
+  - apply map_ext. intros t. exact (direct_cast_view_ext _ signatures (staged_direct_signatures ds) hlook hread _ _).
+  - exact (direct_cast_view_ext _ signatures (staged_direct_signatures ds) hlook hread _ _).
+Qed.
+
+Lemma kernel_inductive_bodies_inv ds signatures levels constraints retro valid_sort guard kn signature i
+    bodies raws checked (agree : staged_signatures_agree ds signatures) :
+  direct_inductive_bodies ds signatures levels constraints retro valid_sort guard kn signature i bodies raws ↦ Some checked ->
+  checked = kernel_bodies_view ds (direct_instanceb levels constraints) kn
+    #|signature.(signature_bodies)| #|signature.(signature_params)|
+    (Instance.of_level_instance (abstract_instance signature.(signature_universes))) bodies raws.
+Proof.
+  induction bodies as [|body bodies ih] in i, raws, checked |- *; destruct raws as [|raw raws];
+    unfold direct_inductive_bodies in *; cbn [direct_prepared_inductive_bodies kernel_bodies_view]; intros h;
+    try kernel_none.
+  - apply kernel_ret_inv in h. now injection h as <-.
+  - apply kernel_direct_bind_inv in h as [one [hone h]].
+    apply kernel_direct_bind_inv in h as [rest [hrest h]].
+    apply kernel_ret_inv in h. injection h as <-. f_equal; [|exact (ih _ _ _ hrest)].
+    unfold direct_prepared_inductive_body in hone.
+    apply kernel_direct_bind_inv in hone as [datas [hdatas hone]].
+    unfold direct_prepared_finish_constructor_checks in hone.
+    apply kernel_bind_inv in hone as [positive [_ hone]].
+    unfold direct_prepared_finish_constructor_metadata in hone.
+    destruct (_ && _ && _); [|kernel_none].
+    apply kernel_ret_inv in hone. injection hone as <-.
+    unfold direct_finished_body, kernel_body_view. f_equal.
+    exact (kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
+Qed.
+
+Section Arities.
+Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison)
+  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
+  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
+
+Lemma kernel_arity_bodies_inv params raws bodies :
+  direct_arity_bodies declarations universes valid_sort valid_instance guard params raws ↦ Some bodies ->
+  bodies = map (fun b => direct_arity_signature (direct_context_view declarations valid_instance params)
+    (direct_context_view declarations valid_instance b.(Ast.Env.ind_indices)) b) raws /\
+  Forall (kernel_arity_ok params) raws.
+Proof.
+  induction raws as [|raw raws ih] in bodies |- *; cbn [direct_arity_bodies map].
+  - intros h. apply kernel_ret_inv in h. injection h as <-. split; [reflexivity|constructor].
+  - intros h. apply kernel_direct_bind_inv in h as [b [hb h]].
+    apply kernel_direct_bind_inv in h as [bs [hbs h]].
+    apply kernel_ret_inv in h. injection h as <-. destruct (ih _ hbs) as [-> hok].
+    unfold direct_arity_body in hb. destruct (_ && _ && _) eqn:hc; [|kernel_none].
+    apply andb_prop in hc as [_ he]. apply eqb_eq in he.
+    apply kernel_direct_bind_inv in hb as [? [_ hb]].
+    apply kernel_ret_inv in hb. injection hb as <-.
+    split; [reflexivity|constructor; [exact he|exact hok]].
+Qed.
+
+Lemma kernel_arities_inv kn univs raw signature :
+  direct_arities declarations universes valid_sort valid_instance guard kn univs raw ↦ Some signature ->
+  signature = kernel_signature_view declarations valid_instance raw /\
+  kernel_decl_ok (Ast.Env.InductiveDecl raw).
+Proof.
+  unfold direct_arities. intros h.
+  destruct (direct_freshb _ _); [|kernel_none].
+  destruct (on_udecl_dec _ _); [|kernel_none].
+  destruct (Nat.eqb _ _); [|kernel_none].
+  apply kernel_direct_bind_inv in h as [? [_ h]].
+  apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
+  apply kernel_ret_inv in h. injection h as <-.
+  destruct (kernel_arity_bodies_inv _ _ _ hbodies) as [-> hok].
+  split; [reflexivity|exact hok].
+Qed.
+End Arities.
+
+Lemma se_signatures_push_agree decls kn s :
+  staged_signatures_agree (se_list (se_push (fenv_of decls) kn s)) (se_direct_signatures (se_push (fenv_of decls) kn s)).
+Proof.
+  split.
+  - intros ind. exact (se_fast_signature_spec (se_push (fenv_of decls) kn s) ind (fenv_built_of decls)).
+  - intros kn'. exact (se_view_lookup_spec (se_push (fenv_of decls) kn s) kn' (fenv_built_of decls)).
+Qed.
+
+Lemma kernel_inductive_inv sprop guard decls (env : Ast.Env.global_env_ext) kn raw checked
+    (hdecls : env.1.(Ast.Env.declarations) = decls) :
+  direct_inductive sprop guard (fenv_of decls) env kn raw ↦ Some checked ->
+  checked = kernel_inductive_view env.1.(Ast.Env.universes) env.1.(Ast.Env.declarations) kn raw /\
+  kernel_decl_ok (Ast.Env.InductiveDecl raw).
+Proof.
+  unfold direct_inductive, direct_prepared_arities_worker. intros h.
+  apply kernel_direct_bind_inv in h as [signature [hsignature h]].
+  apply kernel_arities_inv in hsignature as [-> hok].
+  apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
+  apply kernel_ret_inv in h. injection h as <-.
+  apply (kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _ _ (se_signatures_push_agree decls kn _)) in hbodies as ->. split; [|exact hok].
+  unfold kernel_inductive_view. cbv zeta. now rewrite se_list_push hdecls.
+Qed.
+
 
 Lemma fenv_constant_view decls valid_instance raw :
   @direct_constant_view decls (fenv_direct_signatures decls (fenv_of decls)) valid_instance raw =
@@ -445,7 +476,7 @@ Proof.
   - apply kernel_direct_bind_inv in h as [checked [hchecked h]].
     destruct (TemplateDirectNatLit.natlit_registered_shapeb _ _ _); [|kernel_none].
     apply kernel_ret_inv in h. injection h as <-.
-    apply kernel_inductive_inv in hchecked as [-> hok]. split; [reflexivity|exact hok].
+    apply (kernel_inductive_inv _ _ decls) in hchecked as [-> hok]; [|reflexivity]. split; [reflexivity|exact hok].
 Qed.
 
 Lemma kernel_global_declarations_inv sprop guard iguard univs retro raws ds :

@@ -66,9 +66,9 @@ Proof.
     + intro fresh. inversion fresh; subst. split; assumption.
 Qed.
 
-Definition direct_inductive_worker := Ast.Env.global_env_ext -> kername ->
+Definition direct_inductive_worker := fenv -> Ast.Env.global_env_ext -> kername ->
   Ast.Env.mutual_inductive_body -> partial (option Ast.Env.mutual_inductive_body).
-Definition direct_environment_guard := Ast.Env.global_env_ext -> bool ->
+Definition direct_environment_guard := fenv -> Ast.Env.global_env_ext -> bool ->
   Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool.
 
 (** ** Registered primitive constants
@@ -234,7 +234,7 @@ Definition direct_global_declaration : fenv ->
               (signature_backend := signatures)
               (backend := reader_split_model (fe_lookup fe) decls
                 (template_prepared_universes_nat prepared retro (template_quot_names_of decls) (template_nat_ops_of decls) NatLit.nat_max_bits))
-              (direct_sortb sprop levels) valid_instance (guard Σ) retro kn c)
+              (direct_sortb sprop levels) valid_instance (guard fe Σ) retro kn c)
               (fun _ => p_ret (Some (Ast.Env.ConstantDecl
                 (direct_constant_view decls (signature_backend := signatures) valid_instance c))))
           | tags =>
@@ -242,7 +242,7 @@ Definition direct_global_declaration : fenv ->
             then p_ret (Some (Ast.Env.ConstantDecl c)) else p_ret None
           end
       | Ast.Env.InductiveDecl m =>
-          direct_bind (check_ind Σ kn m) (fun checked =>
+          direct_bind (check_ind fe Σ kn m) (fun checked =>
             if natlit_registered_shapeb retro kn checked
             then p_ret (Some (Ast.Env.InductiveDecl checked)) else p_ret None)
       end
@@ -388,7 +388,7 @@ Definition direct_inductive_correct {cf : checker_flags} {gc : GuardChecker} (ch
   forall (Σ : global_env_ext) decls,
     wf Σ -> trans_global_decls Σ.1.(declarations) = Some decls ->
     forall kn raw, raw.(Ast.Env.ind_universes) = Σ.2 ->
-    exists result, check_ind (direct_raw_ext Σ decls) kn raw ↦ result /\
+    exists result, check_ind (fenv_of decls) (direct_raw_ext Σ decls) kn raw ↦ result /\
       match result with
       | None => True
       | Some checked => ∥ ∑ m,
@@ -404,7 +404,7 @@ Record direct_environment_resources {cf : checker_flags} {gc : GuardChecker}
   direct_env_comparison : forall (Σ : global_env_ext), wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥;
   direct_env_guard : forall (Σ : global_env_ext) decls, wf Σ ->
     trans_global_decls Σ.1.(declarations) = Some decls ->
-    direct_recursive_guard_spec (Σ := Σ) (guard (direct_raw_ext Σ decls));
+    direct_recursive_guard_spec (Σ := Σ) (guard (fenv_of decls) (direct_raw_ext Σ decls));
   direct_env_inductive : direct_inductive_correct check_ind
 }.
 
@@ -549,14 +549,14 @@ Definition direct_inductive_complete {cf : checker_flags} {gc : GuardChecker} (c
     wf Σ -> trans_global_decls Σ.1.(declarations) = Some decls ->
     forall kn m raw, m.(ind_universes) = Σ.2 ->
     on_inductive (lift_typing typing) Σ kn m -> trans_minductive_body kn m = Some raw ->
-    check_ind (direct_raw_ext Σ decls) kn raw ↦ Some raw.
+    check_ind (fenv_of decls) (direct_raw_ext Σ decls) kn raw ↦ Some raw.
 
 Section Completeness.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
   (resources : direct_environment_resources guard check_ind)
   (guard_complete : forall (Σ : global_env_ext) decls, wf Σ ->
     trans_global_decls Σ.1.(declarations) = Some decls ->
-    direct_recursive_guard_complete (Σ := Σ) (guard (direct_raw_ext Σ decls)))
+    direct_recursive_guard_complete (Σ := Σ) (guard (fenv_of decls) (direct_raw_ext Σ decls)))
   (ind_complete : direct_inductive_complete check_ind)
   (univs : ContextSet.t) (retro : MetaRocq.Common.Environment.Retroknowledge.t) (hunivs : on_global_univs univs).
 
@@ -592,7 +592,7 @@ Proof.
     direct_complete_instance := direct_instanceb (global_ext_levels Σ) Σ;
     direct_complete_sorts := direct_sortb_spec Σ;
     direct_complete_instances := direct_instanceb_spec _ _;
-    direct_complete_guard := guard (direct_raw_ext Σ decls);
+    direct_complete_guard := guard (fenv_of decls) (direct_raw_ext Σ decls);
     direct_complete_guard_sound := resources.(direct_env_guard) _ _ wfΣ translated;
     direct_complete_guard_total := guard_complete _ _ wfΣ translated |}).
   have forward : direct_forward_translation settings.
@@ -652,7 +652,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (resources : direct_environment_resources guard check_ind)
   (guard_complete : forall (Σ : global_env_ext) decls, wf Σ ->
     trans_global_decls Σ.1.(declarations) = Some decls ->
-    direct_recursive_guard_complete (Σ := Σ) (guard (direct_raw_ext Σ decls)))
+    direct_recursive_guard_complete (Σ := Σ) (guard (fenv_of decls) (direct_raw_ext Σ decls)))
   (ind_complete : direct_inductive_complete check_ind).
 
 Theorem direct_global_environment_complete Σ raw
@@ -711,7 +711,7 @@ End PublicCompleteness.
 (** A concrete, conservative worker for clients checking constant-only
     environments. It rejects every inductive block; it is not a replacement
     for the direct constructor and positivity checker. *)
-Definition direct_reject_inductive : direct_inductive_worker := fun _ _ _ => p_ret None.
+Definition direct_reject_inductive : direct_inductive_worker := fun _ _ _ _ => p_ret None.
 
 Lemma direct_reject_inductive_correct {cf : checker_flags} {gc : GuardChecker} :
   @direct_inductive_correct cf gc direct_reject_inductive.

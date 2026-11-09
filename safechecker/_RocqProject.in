@@ -142,6 +142,7 @@ theories/TemplateStagedHeadProgress.v
 theories/TemplateStagedPrincipalReaders.v
 theories/TemplateStagedTotality.v
 theories/TemplateDirectConversionModel.v
+theories/TemplateStagedFenv.v
 theories/TemplateStagedDirectCheck.v
 theories/TemplateDirectArityCheck.v
 theories/TemplateDirectConstructorCheck.v

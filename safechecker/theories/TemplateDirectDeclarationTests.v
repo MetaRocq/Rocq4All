@@ -15,7 +15,7 @@ Local Open Scope type_scope.
 Definition declaration_test_levels := LevelSet.singleton Level.lzero.
 Definition declaration_test_sort := direct_sortb false declaration_test_levels.
 Definition declaration_test_instance := direct_instanceb declaration_test_levels UnivConstraintSet.empty.
-Definition declaration_test_guard : direct_environment_guard := fun _ _ _ _ => false.
+Definition declaration_test_guard : direct_environment_guard := fun _ _ _ _ _ => false.
 Definition declaration_test_univs : ContextSet.t := (LevelSet.empty, UnivConstraintSet.empty).
 Definition declaration_test_name := mkBindAnn nAnon Relevant.
 Definition declaration_test_type := Ast.tSort Sort.type0.
@@ -122,8 +122,8 @@ Proof. fenv_decl_unfold. cbn [direct_freshb forallb].
   apply hasdef_ret.
 Qed.
 
-Example environment_rejects_inductive_without_worker Σ kn raw :
-  direct_reject_inductive Σ kn raw ↦ None.
+Example environment_rejects_inductive_without_worker fe Σ kn raw :
+  direct_reject_inductive fe Σ kn raw ↦ None.
 Proof. apply hasdef_ret. Qed.
 
 Definition declaration_test_prefix : Ast.Env.global_declarations :=

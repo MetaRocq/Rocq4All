@@ -8,14 +8,14 @@ From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateFenv TemplateDirectEnvCheck TemplateDirectConversionModel TemplateKernelView TemplateNestedKernelEnvironment
   TemplateNestedInductiveCheck TemplateDirectInductiveCheck TemplateDirectEnvCheck
   TemplateDirectArityCheck TemplateDirectCheck TemplateStagedEnvironment
-  TemplateGuardSpecification TemplateEnvUniverses.
+  TemplateGuardSpecification TemplateEnvUniverses TemplateStagedFenv.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
-Lemma nested_kernel_inductive_bodies_inv ds prefix levels constraints valid_sort guard kn signature rawmd i
-    bodies raws checked :
-  nested_inductive_bodies ds prefix levels constraints valid_sort guard kn signature rawmd i bodies raws ↦ Some checked ->
+Lemma nested_kernel_inductive_bodies_inv ds signatures prefix levels constraints valid_sort guard kn signature rawmd i
+    bodies raws checked (agree : staged_signatures_agree ds signatures) :
+  nested_inductive_bodies ds signatures prefix levels constraints valid_sort guard kn signature rawmd i bodies raws ↦ Some checked ->
   checked = kernel_bodies_view ds (direct_instanceb levels constraints) kn
     #|signature.(signature_bodies)| #|signature.(signature_params)|
     (Instance.of_level_instance (abstract_instance signature.(signature_universes))) bodies raws.
@@ -35,11 +35,12 @@ Proof.
     destruct (_ && _ && _); [|kernel_none].
     apply kernel_ret_inv in hone. injection hone as <-.
     unfold direct_finished_body, kernel_body_view. f_equal.
-    exact (kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ hdatas).
+    exact (kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
 Qed.
 
-Lemma nested_kernel_inductive_inv sprop guard (env : Ast.Env.global_env_ext) kn raw checked :
-  nested_inductive sprop guard env kn raw ↦ Some checked ->
+Lemma nested_kernel_inductive_inv sprop guard decls (env : Ast.Env.global_env_ext) kn raw checked
+    (hdecls : env.1.(Ast.Env.declarations) = decls) :
+  nested_inductive sprop guard (fenv_of decls) env kn raw ↦ Some checked ->
   checked = kernel_inductive_view env.1.(Ast.Env.universes) env.1.(Ast.Env.declarations) kn raw /\
   kernel_decl_ok (Ast.Env.InductiveDecl raw).
 Proof.
@@ -48,7 +49,8 @@ Proof.
   apply kernel_arities_inv in hsignature as [-> hok].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
   apply kernel_ret_inv in h. injection h as <-.
-  apply (nested_kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _ _) in hbodies as ->. split; [reflexivity|exact hok].
+  apply (nested_kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ (se_signatures_push_agree decls kn _)) in hbodies as ->. split; [|exact hok].
+  unfold kernel_inductive_view. cbv zeta. now rewrite se_list_push hdecls.
 Qed.
 
 Lemma nested_kernel_global_declaration_inv sprop guard iguard univs retro decls kn raw d :
@@ -68,7 +70,7 @@ Proof.
   - apply kernel_direct_bind_inv in h as [checked [hchecked h]].
     destruct (TemplateDirectNatLit.natlit_registered_shapeb _ _ _); [|kernel_none].
     apply kernel_ret_inv in h. injection h as <-.
-    apply nested_kernel_inductive_inv in hchecked as [-> hok]. split; [reflexivity|exact hok].
+    apply (nested_kernel_inductive_inv _ _ decls) in hchecked as [-> hok]; [|reflexivity]. split; [reflexivity|exact hok].
 Qed.
 
 Lemma nested_kernel_global_declarations_inv sprop guard iguard univs retro raws ds :

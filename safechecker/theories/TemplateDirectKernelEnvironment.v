@@ -103,8 +103,8 @@ Lemma template_guard_resources {cf : checker_flags} {gc : GuardChecker} {gcc : P
 Proof.
   destruct assumptions as [injectivity normalization comparison].
   constructor; [exact injectivity|exact normalization|exact comparison|].
-  intros Σ ds wfΣ translated. destruct (injectivity Σ wfΣ) as [hInj].
-  exact (sq (template_guard_sound Σ ds translated wfΣ hInj)).
+  intros Σ se wfΣ built translated. destruct (injectivity Σ wfΣ) as [hInj].
+  exact (sq (template_guard_sound Σ se translated wfΣ hInj)).
 Qed.
 
 (** The guard checkers are parameters, as everywhere; the flags, the
