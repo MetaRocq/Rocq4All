@@ -112,6 +112,9 @@ Fixpoint decompose_prods (t : term) (s : sort) : context * term * sort :=
   | tProd na sA sB A B =>
     let '(Δ, T, s') := decompose_prods B sB in (Δ ++ [vass na sA A], T, s')
   | tUp s0 _ A => decompose_prods A s0
+  (* An arity lift is read through too, as the annotation skeleton erases
+     it (TO_REVIEW note 92); a typed type is never an arity lift. *)
+  | tUpA _ _ f => decompose_prods f s
   | _ => ([], t, s)
   end.
 
