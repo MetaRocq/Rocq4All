@@ -3239,7 +3239,7 @@ Effort is in sessions.
 - G13 probe (Probe10 on PCUIC `typing_block`): output identical to before. The same fields still fail
   (All_local_env, ctx_inst, All, case_side_conditions, case_branch_typing, and `app` heads), so these need more than
   uniform-parameter indexed containers (predicate parameters / higher-order key args, G6; nonuniform parameters).
-| G6 | Higher-order occurrence arguments (lambdas, relation parameters), with β/δ in the compiler. Risks: `pars_fit` for Π-typed parameters, the GuardTree size issue. **Probe and design done 2026-11-09** (see the G6 entry): no typing-block field is blocked by G6 alone. User chose (B) then (A). **B1 (closed, block-free key arguments) done 2026-11-09**; B2 skipped (B2b): a block-referencing key argument in an index type cannot be compiled (the copy arity would mention the block); closed-key index substitution needs a rework of G5's copy-index proofs, deferred. **(A) done 2026-11-09** (layers 1-3: lambda key occurrences, `mvp_beta`, semantic β, cert; compiler β-reduces fixed fields, β gate `mvp_beta_key_okb`, β-aware copy typing; `mvp_lam_arg_okb`, lambda typing, pars-fit, transfer). `pfbox (fun _ => Tree)` accepted. Deferred: closed redex arguments (`P 0`), multi-binder lambdas, lambda keys with indexed containers. | 3-4 | G1, G2 |
+| G6 | Higher-order occurrence arguments (lambdas, relation parameters), with β/δ in the compiler. Risks: `pars_fit` for Π-typed parameters, the GuardTree size issue. **Probe and design done 2026-11-09** (see the G6 entry): no typing-block field is blocked by G6 alone. User chose (B) then (A). **B1 (closed, block-free key arguments) done 2026-11-09**; B2 skipped (B2b): a block-referencing key argument in an index type cannot be compiled (the copy arity would mention the block); closed-key index substitution needs a rework of G5's copy-index proofs, deferred. **(A) done 2026-11-09** (layers 1-3: lambda key occurrences, `mvp_beta`, semantic β, cert; compiler β-reduces fixed fields, β gate `mvp_beta_key_okb`, β-aware copy typing; `mvp_lam_arg_okb`, lambda typing, pars-fit, transfer). `pfbox (fun _ => Tree)` accepted. Deferred: closed redex arguments (`P 0`), multi-binder lambdas, lambda keys with indexed containers. **G6b design pass 2026-11-09:** open key arguments (captures) are necessary for 4/7 probe rows but sufficient for none; captures-as-copy-indices breaks copy/container set identity (same obstruction as G5 (b)); stopped for the user's choice S1/S2/S3, see the G6b entry. | 3-4 | G1, G2 |
 | G7 | Rose chaining via copy-set closure with fuel, and an inner-container `field_corr`. | 3-4 | G5, G6 |
 | G8 | Non-uniform source parameters and let-parameters. | 2-3 | G4 |
 | G9 | Keep `mvp_copies_validb` as a check. Possible later routes: SR for positivity steps, or a syntactic positivity spec. | - | - |
@@ -4391,7 +4391,142 @@ refuses lambda key arguments, so the accepted set is unchanged.
 - Probe10 rerun: verdicts unchanged (the typing block's rejected fields are
   applications such as `lift_typing ...`, not lambda keys).
 
-RESUME HERE (G6 (A) done, 2026-11-09). Lambda key arguments with Π-bound
+### G6b: open key arguments, design pass (2026-11-09, setmodel-m5; stopped for a decision)
+
+Scope. An _open_ key argument is a key (parameter) argument of a container
+occurrence that mentions an earlier constructor field, e.g. `Γ` in
+`ctx_inst (λ Γ _ _. typing Σ Γ) Γ args (rev ..)`
+(`common/theories/EnvironmentTyping.v:1036`: `ctx_inst (Γ : context) : list
+term -> context -> Type`, with `ctx_inst_ass : typing Γ i t -> ctx_inst Γ inst
+(subst_telescope [i] 0 Δ) -> ctx_inst Γ (i :: inst) (vass na s t :: Δ)`).
+Today such a field is not an occurrence at all: `mvp_iocc` requires every key
+argument to satisfy `mvp_key_arg` = `nested_arg` (`direct_occ`, or block-free
+and `closedn 0`) or `lam_occ_arg`; so `mvp_field_okb` is false and the block
+is rejected (that is the probe's verdict for Ind/Construct/Proj, Case, Prim,
+Cumul). Independently, `mvp_occ_depsb` (NestedMvpTarget.v) requires the key
+arguments of an occurrence to be `noccur_between 0 q`, and the compiler lowers
+them with `mvp_lower q` (`subst (repeat (tRel 0) q)`), which is only meaningful
+for field-free arguments. No code was changed in this pass.
+
+**Probe fields that need open key arguments** (from the G6 table above,
+assuming G6c, i.e. δ/ι-unfolding of `lift_typing0` / `lift_sorting` /
+`on_def_*` in field types):
+
+| constructor(s) | field | captured fields | what else is needed besides G6b (and G6c) |
+|---|---|---|---|
+| Ind, Construct, Proj | `ctx_inst (λ Γ _ _. typing Σ.. Γ _ _) Γ args (rev ..)` | `Γ : context` | multi-binder lambda key (`lam3`); the container field `P Γ i t` applies the lambda key to a *container parameter* (`Γ`, i.e. a capture) and to earlier *fields* (`i`, `t`): the deferred (A) extensions "redex arguments bound by earlier fields" (`pbox`) and multi-binder; index types `context`, `list term` fail `mvp_ctx_check` (constant / cumulativity, Probe13); the recursive-field index `subst_telescope [i] 0 Δ` (applied constant) must pass `mvp_lead_instb` (unverified) |
+| Case | `case_side_conditions ..`, `case_branch_typing ..` (12 parameters, no indices) | 10 fields (`Σ`-like, `Γ`, `p`, `c`, `mdecl`, `idecl`, `indices`, `ps`, ...) | `lam2` whose body is another container occurrence (`All_local_env`, nested twice: an inner-container chain, G7-like), `lam4` multi-binder, and the `type_Case` let-in (`mvp_deps_okb`) |
+| Prim | `primitive_typing_hyps cf (λ Σ Γ _ _. typing ..) Σ Γ p` | 3 fields | `lam4` multi-binder; index type `prim_val term` (applied constant) fails `mvp_ctx_check` |
+| Cumul | `cumulSpec0 ..` | 3 fields | nonuniform container parameters: excluded by G5 decision (a) |
+
+So open key arguments are *necessary* for 4 of the 7 probe rows (10 of the
+22 failing fields) but *sufficient* for none, even with G6c: every one of
+them also needs multi-binder lambda keys applied to captures/fields, and
+index-type checks past `mvp_ctx_check`. G6b alone lifts 0 probe fields. The
+per-occurrence-specialization alternative is not an option: a captured field
+ranges over infinitely many values, so the copy must be abstracted over it.
+
+**Syntactic design (captures as copy indices; route-independent).** This
+is the PLDI §3.1 translation; the declaration side already supports it:
+`NestedMutualDeclarations.v` has `nbv_captures`, `nested_body_indices view :=
+nested_binders_context (captures ++ indices)`, and `nested_declaration_body`
+builds the arity from both; the constructor view just needs leading
+`ncv_argument`s for the captures (as `nested_parameters_prepend` does for
+parameters) and results `params_at ++ capture rels ++ cindices`. `mvp_copy_body`
+sets `nbv_captures := []` today. The MVP compiler would change as follows.
+1. Key abstraction. `mvp_key` gets a capture telescope `list nested_binder`
+   (outermost first). `mvp_occurrence g q t` collects the free field
+   variables of the key prefix (`tRel i`, `i < q`) in order of first use,
+   replaces them by `tRel 0..m-1` (after lowering the rest), and records the
+   (renamed, lowered) field types as the telescope. Two occurrences differing
+   only in which fields they capture share a copy (dedup on the abstracted
+   key). Lambda key arguments may capture in their body too (`All (λ x.
+   typing Σ Γ x T) l`).
+2. Copies. Each copy constructor starts with `m` leading fixed fields (the
+   captures, instantiated `subst_instance`-free since their types are
+   source-side), then the container fields under `subst (rev k.2) q` as
+   today, where the key arguments' `tRel 0..m-1` now point at the leading
+   capture fields (the substitution is performed in a context whose first `m`
+   entries are the captures). Recursive container fields `C P Γ ..` (uniform
+   parameters pass through unchanged) become `copy params (captures) idx'`
+   with the same capture variables. Copy result: `params_at ++ map tRel
+   captures ++ mvp_copy_cindices`. Copy body: `nbv_captures := telescope`.
+3. Originals. An open occurrence at field `q` compiles to `nfv_container copy
+   params_at ([captured fields as tRel] ++ mvp_occ_indices t)`: the captures
+   are extra index arguments. `mvp_orig_lead_okb` already types index
+   arguments in the leading fixed prefix by `mvp_inst_check`, so a captured
+   fixed field passes as soon as its type matches the capture binder.
+4. Decidable restrictions (new gate conjuncts): a captured variable is an
+   earlier *fixed* field (not a recursive field or an occurrence: `mvp_occ_depsb`
+   keeps forbidding those) whose type is block-free, universe-free
+   (`mvp_univ_free`) and closed up to the parameters and the earlier captures
+   of the same key (telescopic); the capture telescope passes `mvp_ctx_check`
+   in `md.params` (as `mvp_copy_indices_okb` does for index types); the copy's
+   `mvp_copy_lead_okb` lead naturally includes the captures (they are C-free
+   leading fields). Typing: the captures are leading fixed fields with closed
+   types (G3 phase 1 shape), `copy_arg_src` types the key arguments in
+   `md.params ,,, captures` (`type_Rel` for a bare capture), and the copy result
+   indices `tRel` captures pass `mvp_lead_instb` trivially.
+Estimated 2-3 units for compiler + checks + typing (steps 1-4), gated off
+until the semantics exists, as (A) layer 1 was.
+
+**Semantic obstruction (the decision).** The whole of route (B) rests on
+_value identity_: `nested_step g kn tg mt` interprets the source `mkInd kn i`
+as the compiled `mkInd tg i` (the same set), and ST's
+`container_field_transfer` proves `interp gs w γ t ≡ interp gt w γ (compiled
+field)`: the container at the key arguments and the copy at the parameters
+are *equal sets*. This works because a copy constructor has exactly the
+container constructor's fields, and values are `⟨tag k; enc values⟩` over all
+`cstr_args` (`iblock_operator`, ModelNestedIndexedRealization.v:194-205).
+With a capture, the copy constructor has one more field per capture (Rocq
+requires every variable of the result type to be bound by a field or a block
+parameter, and a mutual block's parameters are shared, so a per-copy
+parameter is impossible). Hence
+`copy(c, Is) = { ⟨k; enc (c :: vals)⟩ }` while `container(As c, Is) = { ⟨k; enc
+vals⟩ }`: never equal, whatever the checks. This is exactly the obstruction
+recorded for nonuniform container parameters (G5 decision (b)), now
+unavoidable: no decidable restriction on the source makes it go away, and no
+compiled shape avoids the extra field. Options:
+- (S1) **Value translation.** Keep the compiled block and its plain model; the
+  source `mkInd kn i` becomes the image of the compiled family under a
+  recursive map `τ` that strips capture fields inside copy values (defined by
+  lfp-stage recursion). ST transfer and every `rm_*` field of
+  `realized_env_model` for the source (`rm_ind`, `rm_rec`/`rm_recarg`/
+  `rm_branch`, `rm_cidx`, smallness) go through `τ`. This is G5 (b). Estimate
+  5-8 units; it also unlocks nonuniform container parameters (`cumulSpec0`).
+- (S2) **Virtual captured copies.** Interpret the source block directly as a
+  mutual lfp over the source bodies plus _virtual_ copies whose capture values
+  are lfp indices but not fields; `NestedCapturedParameters.v`
+  (`captured_operator`, `captured_lfp_slice`, `captured_lfp_reindex`,
+  `captured_source_mutual`, `captured_container_mutual`) and
+  `ModelNestedCapture.v` (the same under `interp`/`subst`) already give the
+  slicing lemmas, and `iblock_fixed_point` characterizes the container's own
+  sets. Value identity then holds (a virtual copy's values are the container's).
+  But the model of the source then no longer comes from the compiled
+  environment's plain model: all `rm_*` fields must be built by hand for a
+  non-syntactic block (`ModelGenericBlocks`/`ModelRelBlock` are syntax-driven
+  over an `md`), i.e. a second block model. Unlike the closed M6 direct route it
+  needs no monotonicity of the container in its parameter (copies are unfolded
+  as operators), but it is the larger construction: 8+ units.
+- (S3) **Do not do G6b.** Then the typing block is unreachable through route
+  (B) (4 of 7 probe rows need captures), and G6c/G7 alone cannot move the
+  probe. Remaining honest targets would be the G6 (A) extensions, B2 and G8.
+
+Recommendation: (S1), as the G5 (b) item the typing block needs anyway (for
+`cumulSpec0` too), done before the syntactic steps 1-4 so that the gate can
+be switched on in one go; or (S3) if 5-8 units are not available. Note the
+syntactic design above is identical under (S1) and (S2).
+
+RESUME HERE (G6b design done, stopped for a decision, 2026-11-09). No code
+changed since G6 (A). Open key arguments require giving up set-level value
+identity between a copy and its container (see the G6b entry just above):
+choose (S1) value translation (recommended), (S2) virtual copies, or (S3)
+stop G6b. After the choice, implement steps 1-4 (compiler, checks, typing)
+gated off, then the semantic route, then tests (`node (n : nat) (h : ctxbox
+(fun k => Tree) n)` with `ctxbox (P : nat -> Type0) (n : nat) := mk : P n ->
+ctxbox P n`, where `n` is captured) and the Probe10 rerun.
+
+Previous RESUME HERE (G6 (A) done, 2026-11-09). Lambda key arguments with Π-bound
 β-fields are accepted end to end (`pfbox (fun _ => Tree)`). Deferred G6 (A)
 extensions: closed redex arguments (`P 0`, needs an `xok` oracle in
 `mvp_beta_okb` and the gate), multi-binder lambdas, lambda keys with indexed

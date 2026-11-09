@@ -243,7 +243,13 @@ arguments are still refused. G6 background: a field-by-field probe
 of the PCUIC typing block shows that no rejected field is blocked by lambda key
 arguments alone (open key arguments, δ-unfolding of `lift_typing`, closed key
 arguments and parameter-mentioning index types are also needed); see the G6
-entry of `NESTED_MODEL_HANDOFF.md`.
+entry of `NESTED_MODEL_HANDOFF.md`. G6b (open key arguments, i.e. keys that
+mention earlier fields such as `ctx_inst .. Γ args`) is designed but not
+implemented: the copies must be abstracted over the captured fields (extra
+copy indices, as `nbv_captures` already allows syntactically), which makes a
+copy value carry an extra field and breaks the set identity between a copy and
+its container that the source transfer relies on; a value translation or a
+virtual-copy model is required first (see the G6b entry of the handoff).
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
