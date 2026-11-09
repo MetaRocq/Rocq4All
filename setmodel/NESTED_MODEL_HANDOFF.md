@@ -3772,7 +3772,7 @@ Open (phase 2):
   `is_nil ind_indices`; `mvp_type_ind_src` needs the index route).
 - Indexed containers are G5, not G4.
 
-### G5: indexed containers (phase 1 done, setmodel-m5; decision pending)
+### G5: indexed containers (phases 1-2 done, setmodel-m5; phases 3-5 open)
 
 Findings (2026-11-09):
 
@@ -3804,6 +3804,9 @@ Findings (2026-11-09):
   ST transfer up to it, which is a redesign of the transfer; (c) a kernel-side
   argument that every nonuniform parameter is determined by the indices.
   Only `cumulSpec0` needs it in the typing block, and it is also G6.
+  **Decided 2026-11-09 (user): option (a).** Nonuniform container
+  parameters stay forbidden (`ind_npars_rec = ind_npars = #params`, checked
+  by `mvp_icontainer`). **Deferred item:** lift them later, via (b) or (c).
 - **Indices with uniform parameters keep value shapes identical** (copy
   constructor fields = container fields with the key substituted, copy
   result indices = substituted container result indices). But real indexed
@@ -3841,31 +3844,85 @@ core, standalone; nothing uses it yet.
   = Some j -> iblock_original Σ kt j ut v Bs Is ≡ iblock_original Σ kn b
   uc v As Is`.
 
-Next phases (not started):
+Phase 2 (done, commit f146e32f3):
 
-1. MVP container check: an MVP-only variant of `nested_container` (do not
-   touch the shared `nested_container`/`nested_occ`) allowing indices and
-   assumption-only dependent fields, with `ind_npars_rec = #params`, plus
-   `mvp_occurrence` splitting args at `ind_npars` (key = uniform prefix,
-   indices into `nfv_container .. indices`). The old check must imply the
-   new one.
-2. Compiler: `mvp_copy_body` gets `nbv_indices` = the container's indices
-   with the key substituted (`subst (rev k.2)`), and `mvp_copy_constructor`
-   gets result `params_at ++ subst (rev k.2) cstr_indices`. Recursive
-   container fields `C params idx` become `copy idx` (`mk_rec` must carry
-   idx, so `mvp_classify` uses an `indexed_rec`-style split).
-3. Typing: `mvp_copy_ncc_typed` and the arities for indexed copies, reusing
-   the G4 `mvp_concl_typed` / `mvp_original_ncc_indices` route, with index
-   types from the container's `onArity` / `on_cindices` under the key
-   substitution.
-4. Semantics: move `ModelNestedBlockRealization` users (GR
-   `completed_block_realization`, ST `container_field_transfer`,
-   pars-fit) to the indexed realization. `ifields_corr` for a compiled copy
-   follows from `interp` commuting with `subst (rev key)` at the container
-   env (the key interprets to the copy's block references).
-5. Tests: a `vec (A : Type) : nat -> Type` container used as `vec T n`, and
-   rejections (nonuniform parameter, lambda key argument). The earlier
-   verdicts must stay.
+- `theories/NestedMvpIContainer.v` (new, after `SupportedNestedSpec.v` in
+  both project files). `mvp_icontainer cdecl`: uniform parameters
+  (`ind_npars_rec = ind_npars = #params`, all assumptions), bodies
+  non-prop, constructor arguments assumption-only (dependent fields and
+  indices allowed). Spec record `icontainer_spec` and `mvp_icontainer_spec`
+  (iff). `mvp_iocc Σ kn t`: `tInd ind u args`, foreign container with
+  `mvp_icontainer`, `#|args| = ind_npars + #|ind_indices|`, key prefix
+  (`firstn ind_npars`) all `nested_arg kn`, index suffix block-free
+  (`no_ind_occ kn`, may mention earlier fields). `mvp_iocc_spec` (iff).
+  Old implies new: `nested_container_icontainer : nested_container cdecl n
+  -> mvp_icontainer cdecl /\ ind_npars = n`, `nested_occ_iocc :
+  nested_occ Σ kn t -> mvp_iocc Σ kn t`. The shared `nested_container` /
+  `nested_occ` are untouched. Nothing uses the new checks yet.
+- `NestedMvpInfer.v`: `mvp_infer` has a `tConstruct` case (mirrors `tInd`,
+  telescope `List.rev (cstr_telescope ind mdecl cdecl u)`, result
+  `cstr_node_type`), sound via `type_Construct` in `mvp_infer_sound`. Needed
+  to check copy result indices like `S n` or `x :: l` (phase 4 below).
+  Full build green.
+
+Next phases (not started). Numbered as the coordinator's phases 3-5 plus
+the lift:
+
+3. Compiler (`NestedMvpCompile.v`). `mvp_occurrence` must put only the
+   uniform prefix `firstn (ind_npars cmd) args` into the key and keep the
+   index suffix (renamed + lowered) for `nfv_container .. indices`; keys
+   then dedup on the prefix only. `mvp_copy_body`: `nbv_indices` = the
+   container body's `ind_indices` under `subst (rev k.2)` at the parameter
+   depth and `@[ui]`. `mvp_copy_constructor`: result `params_at ++ map
+   (subst (rev k.2) #|args| ∘ @[ui]) cstr_indices`. `mvp_classify` /
+   `mk_rec` / `mk_pi` must carry the index suffix (as `indexed_rec` in
+   `ModelNestedIndexedRealization.v`), and `mvp_copy_field` emits
+   `nfv_container (C,b) .. params_at [] idx'` with `idx' = subst (rev k.2)
+   q idx@[ui]`. For index-free containers the output must be literally the
+   old one (so existing tests and `mvp_compile_valid` keep their
+   computation). Expect breakage in every proof that unfolds
+   `mvp_occurrence` (keys of length `#|args|`, `mvp_key_ok`'s
+   `nested_container cmd #|k.2|` becomes `mvp_icontainer cmd /\ #|k.2| =
+   ind_npars cmd`): NestedMvpTarget, NestedMvpCtorTyping (`copy_container`
+   line ~881), ModelNestedEnv 240-248, ModelNestedNewInd 887, ST 286-293.
+   Migrate those by `nested_container_icontainer` where the old fact is
+   only used for the uniform-parameter and assumption facts; the places
+   that use `cstr_indices = []` / `nondep_fields` need phases 4-5.
+4. Typing of indexed copies. Obstacle found: copy result indices, recursive
+   field indices and late items live in a copy context whose recursive
+   fields are copy-typed, which differs from the container context, and
+   there is no strengthening lemma in pcuic/setmodel/safechecker. So do
+   not transport the container's `on_cindices`. Use the check-based route
+   that G1's `copy_late_typed` already uses: require (decidably) that
+   recursive-field indices, pi domains, late fields and result indices
+   mention only the leading (pre-first-occurrence) fields; lower them past
+   the later fields, `mvp_check` them in `Σu ; cmd.params ,,, lead`, then
+   `copy_univ_inst`, `copy_lead` (which already handles a dependent
+   prefix), and weaken. Result indices need a ctx_inst-producing variant
+   of `mvp_check` against the copy body's index telescope (that is why
+   `tConstruct` was added). `nct_result` then follows as in
+   `mvp_concl_typed`. Arities: copy `nbv_indices` typing from the
+   container's `onArity` under `copy_lead` (the arity context is the
+   container params context, so `copy_lead` applies directly). `vec` and
+   `All` satisfy the restriction (their indices mention only leading
+   fields `x`, `n`/`l`).
+5. Semantics. Replace `block_realization` by `iblock_realization` in GR
+   (`completed_block_realization`, which needs a `completed` variant
+   building `iblocks_corr` from the compiled copy: rec/pi index equality
+   is `interp` commuting with `subst (rev key)` at the container env;
+   fixed fields as now), in ST `container_field_transfer` (the container
+   type `C keys idx` at index values `map interp idx`), and in pars-fit
+   (key prefix only). `block_shape_iblock_shape` gives the old instances
+   for free.
+6. Lift and tests: switch the MVP gate (`mvp_field_okb`, `mvp_key_ok`,
+   `mvp_container_okb`) from `nested_occ`/`nested_container` to
+   `mvp_iocc`/`mvp_icontainer` plus the phase 4 leading-fields restriction.
+   Tests: `vec (A : Type) : nat -> Type` used as `vec T n` accepted; an
+   `All`-like container with a direct key argument accepted; rejections for
+   a nonuniform container parameter and a lambda key argument (G6); earlier
+   verdicts (GuardTree, UWTree, ulist, natbox, dep_tree, G4 idx_block
+   accepted; Rose rejected). Then rerun the G13 probe (expected: no
+   typing-block change until G6, see findings above).
 
 ## Ordered plan and completion gates (superseded 2026-11-07)
 

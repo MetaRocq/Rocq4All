@@ -202,7 +202,11 @@ U := mk : list U -> U` is accepted, but an indexed constructor with a
 (`mvp_arg_okb`). G5 phase 1 (`ModelNestedIndexedRealization.v`)
 proves the semantic core for indexed containers with dependent fields
 (`iblock_fixed_point`, `iblock_realization`); it is not yet connected to
-the compiler. Containers are still index-free with uniform parameters.
+the compiler. G5 phase 2 (`NestedMvpIContainer.v`) adds the decidable
+indexed-container checks `mvp_icontainer` / `mvp_iocc` (implied by the old
+ones), not yet used by the gate. Containers are still index-free with
+uniform parameters; nonuniform container parameters are deferred (decision
+(a), see the G5 entry of `NESTED_MODEL_HANDOFF.md`).
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
