@@ -309,3 +309,28 @@ Proof.
  intros found executed. eapply family_source_reference_address;[exact found|].
  exact (mutual_translate_graph (symbol_table ds) groups _ _ _ _ _ executed).
 Qed.
+
+(** A cached member retains the inventory of the entire native block.
+    Completion of the owner can therefore discharge a busy reference to any
+    other member, without assuming that the member's done bit was observed. *)
+Definition family_block_record_metadata groups mask source record :=
+ family_record_metadata mask source (family_reference_target groups source mask) record /\
+ forall members, mutual_group_for groups (xi_name source) = Some members ->
+ forall member, In member members ->
+ family_record_metadata mask member (family_reference_target groups member mask) record.
+
+Lemma native_emitted_family_records ds groups env uctx mask first members final :
+ universe_context (xi_univs first) mask = IOk (env,uctx) ->
+ mutual_block_emitted ds groups env uctx mask first members final ->
+ exists record, In record (st_decls final) /\
+ forall j source, nth_error members j = Some source ->
+ family_record_metadata mask source (mkInd (kn (xi_name first) mask) j) record.
+Proof.
+ intros context [params [bodies [tail [decls [related approved]]]]].
+ eexists. split;[rewrite decls;now left|]. intros j source selected.
+ pose proof (family_source_entry_lookup _ _ _ selected 0) as entry. cbn [Nat.add] in entry.
+ destruct (Forall2_nth_error_Some j (j,source) related entry) as [body [at_body source_body]].
+ destruct (family_source_inventory _ _ _ _ _ _ _ _ _ source_body) as [sizes [named constructors]].
+ split;[reflexivity|]. do 2 eexists. split;[reflexivity|]. split;[exact at_body|].
+ split;[cbn;rewrite sizes;eapply family_context_arity;exact context|now split].
+Qed.

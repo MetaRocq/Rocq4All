@@ -23,7 +23,7 @@ Let watched := xi_name watch.
 Let current_step := mutual_step current_symbols current_groups.
 Let watched_key := kn watched watch_mask.
 Definition done_record record :=
- family_record_metadata watch_mask watch (family_reference_target current_groups watch watch_mask) record.
+ family_block_record_metadata current_groups watch_mask watch record.
 Definition done_recorded st := exists record, In record (st_decls st) /\ done_record record.
 Definition mutual_done st :=
  KernameSet.mem watched_key (st_done st) = true -> done_recorded st.
@@ -344,11 +344,12 @@ Qed.
 Lemma mutual_done_block st env uctx mask first members :
  universe_context (xi_univs first) mask = IOk (env,uctx) ->
  mutual_done st -> done_authority_inductive first -> Forall done_authority_inductive members ->
- (forall j, nth_error members j = Some watch ->
-   family_reference_target current_groups watch watch_mask = mkInd (kn (xi_name first) watch_mask) j) ->
+ (forall j source, nth_error members j = Some source -> forall bits,
+   family_reference_target current_groups source bits = mkInd (kn (xi_name first) bits) j) ->
+ (forall source, In source members -> mutual_group_for current_groups (xi_name source) = Some members) ->
  owp_done (mutual_build_inductive st env uctx mask first members) (okQ mutual_done).
 Proof.
- intros context ready first_allowed members_allowed placed. eapply owp_mono.
+ intros context ready first_allowed members_allowed placed coherent. eapply owp_mono.
  2: { apply done_refine.
       - now apply mutual_done_block_pending.
       - apply mutual_build_inductive_source. }
@@ -356,11 +357,16 @@ Proof.
  apply pending. intro included.
  apply in_map_iff in included as [i [same member]].
  pose proof (proj1 (proj1 (Forall_forall _ _) members_allowed i member) mask same) as identical.
- subst i. apply In_nth_error in member as [j selected].
+ subst i. pose proof member as watch_member. apply In_nth_error in member as [j selected].
  unfold watched_key in same. apply kn_inj in same as [same_name masks]. subst mask.
- destruct (native_emitted_member_record _ _ _ _ _ _ _ _ _ _ context selected emitted)
+ destruct (native_emitted_family_records _ _ _ _ _ _ _ _ context emitted)
    as [record [present metadata]].
- exists record. split;[exact present|]. unfold done_record. now rewrite (placed j selected).
+ exists record. split;[exact present|]. unfold done_record,family_block_record_metadata. split.
+ - rewrite (placed j watch selected). now apply metadata with (j:=j).
+ - intros selected_members found peer included.
+   rewrite (coherent watch watch_member) in found. injection found as <-.
+   apply In_nth_error in included as [index selected_peer].
+   rewrite (placed index peer selected_peer). now apply metadata with (j:=index).
 Qed.
 
 Lemma mutual_done_bind_ensure {A} st name mask (k : istate -> M A) P :
@@ -599,7 +605,9 @@ Definition mutual_done_symbols syms := forall name symbol,
  end.
 Definition mutual_done_groups groups :=
  (forall name members, mutual_group_for groups name = Some members -> Forall done_authority_inductive members) /\
- family_registry_layout groups.
+ family_registry_layout groups /\
+ (forall name members, mutual_group_for groups name = Some members ->
+    forall source, In source members -> mutual_group_for groups (xi_name source) = Some members).
 Lemma done_authority_group_first groups name members first :
  mutual_done_groups groups -> mutual_group_for groups name = Some members ->
  nth_i members 0 = IOk first -> done_authority_inductive first.
@@ -668,7 +676,9 @@ Proof.
    exists record. split;[exact present|]. unfold done_record.
    destruct placement as [different|absent].
    + exfalso. apply (different watch_mask). reflexivity.
-   + now rewrite (family_reference_target_singleton _ _ _ absent).
+   + unfold family_block_record_metadata. split.
+     * now rewrite (family_reference_target_singleton _ _ _ absent).
+     * intros members members_lookup. rewrite absent in members_lookup. discriminate.
  - destruct permitted as [-> [owned compatible]]. eapply mutual_done_state_bind.
    + now apply mutual_done_recursor.
    + intros final valid. apply owp_mret. now apply done_mark_other.
@@ -718,7 +728,9 @@ Proof.
  end; cbn [mlift mbind orec_bind]; try exact I.
  all: try (apply mutual_done_block;
   [exact context|exact ready|eapply done_authority_group_first;eassumption|
-   eapply (proj1 grouped);exact group_found|intros j selected;eapply (proj2 grouped);eassumption]).
+   eapply (proj1 grouped);exact group_found|
+   intros j source selected bits;eapply (proj1 (proj2 grouped));eassumption|
+   intros source included;eapply (proj2 (proj2 grouped));eassumption]).
  apply mutual_done_native_recursors.
  - apply (done_authority_combined_recursors first members).
    + eapply done_authority_group_first;eassumption.

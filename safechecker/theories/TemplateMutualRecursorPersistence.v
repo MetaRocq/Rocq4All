@@ -1,8 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
 (** Completed recursor declarations survive all later translator effects.
     Final acceptance supplies key uniqueness from executable freshness checks.
-    No caller supplies a compatible-overwrite or output-header certificate. Temporary
-    signatures and input cache validity are outside this completed-record result. *)
+    Actual completed traces discharge temporary busy references and retain
+    cached constructor aliases. No caller supplies cache validity, an output
+    header certificate, or additional normalization assumptions. *)
 From Stdlib Require Import List NArith.
 From Partial Require Import Partial Util PFix.
 From MetaRocq.Utils Require Import utils bytestring.
@@ -11,7 +12,7 @@ From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanTranslateRun LeanBack LeanBackInj
  LeanMutualTranslate LeanMutualBack LeanMutualStateGrowth LeanMutualMetadata LeanMutualRecursorMetadata
  LeanMutualRecursorFrame LeanMutualTranslateRun LeanMutualReadbackTerm LeanMutualResolve
- LeanMutualRecursorCompletion LeanNestedRecursorCompletion LeanMutualRecursorEnsure LeanMutualDone LeanMutualBusy LeanMutualRecursorAvailability LeanMutualConstantDone LeanMutualSourceConstants LeanMutualSourceFamilies LeanMutualFamilyMetadata LeanMutualFamilyDone LeanMutualSourceRecursors.
+ LeanMutualRecursorCompletion LeanNestedRecursorCompletion LeanMutualRecursorEnsure LeanMutualDone LeanMutualBusy LeanMutualRecursorAvailability LeanMutualConstantDone LeanMutualSourceConstants LeanMutualSourceFamilies LeanMutualFamilyMetadata LeanMutualFamilyDone LeanMutualSourceRecursors LeanMutualSpecializations LeanMutualExecutionTrace LeanMutualTraceFlow LeanMutualReferenceAvailability LeanMutualSourceConstructors.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment
  TemplateKernelView TemplateNestedKernel TemplateMutualImport TemplateMutualMetadata TemplateDirectEnvCheck TemplateEnvUniverses.
 Import ListNotations.
@@ -606,7 +607,7 @@ Proof.
  destruct (run_mutual_import_completed_source_families sprop input checked unique accepted)
   as [f [resolved [groups [final [raw [parsed [resolution [decls [checked_run completed]]]]]]]]].
  exists f,resolved,groups. split;[exact parsed|]. split;[exact resolution|].
- intros source observed. destruct (completed source observed) as [record [present metadata]].
+ intros source observed. destruct (completed source observed) as [record [present [metadata peers]]].
  eapply mutual_record_family_references;
  [exact decls|exact checked_run|exact present|exact metadata|apply N.shiftr_0_l].
 Qed.
@@ -639,7 +640,269 @@ Proof.
  split;[exact parsed|]. split;[exact resolution|]. split;[exact decls|]. split;[exact checked_run|].
  intros source mask observed marked bounded.
  destruct (source_family_done_completed f resolved groups source mask final
-   (unique f parsed) resolution observed trace marked) as [record [present metadata]].
+   (unique f parsed) resolution observed trace marked) as [record [present [metadata peers]]].
  eapply mutual_record_family_references;
  [exact decls|exact checked_run|exact present|exact metadata|exact bounded].
+Qed.
+
+(** Actual completed import execution supplies both the final records and
+    their checked interpretation. No inactivity or final-cache premise is
+    required for a reachable successful family request. *)
+Theorem run_mutual_import_reachable_family_references {tgc : TemplateGuardChecker}
+ sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups final raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ Env.declarations raw = st_decls final /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked /\
+ (forall source mask before after,
+   In (XDInd source) (List.rev (rs_decls resolved)) ->
+   LeanMutualDone.mutual_call_prefix (List.rev (rs_decls resolved)) groups
+     (CEnsure before (xi_name source) mask) _
+     (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups
+       (CImport st_init (List.rev (rs_decls resolved)))) ->
+   graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+     (CEnsure before (xi_name source) mask) (IOk after) ->
+   N.shiftr mask (N.of_nat (List.length (xi_univs source))) = 0%N ->
+   let target := family_reference_target groups source mask in
+   univ_arity (benv_of checked) true target.(inductive_mind) mask = Some (List.length (xi_univs source)) /\
+   mutual_ind_name (benv_of checked) target = Some (LeanNorm.canon_name (xi_name source)) /\
+   (forall k c, nth_error (xi_ctors source) k = Some c ->
+     mutual_ctor_name (benv_of checked) target k = Some (LeanNorm.canon_name (xk_name c)))).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_owned_trace sprop input checked accepted)
+  as [f [resolved [groups [final [raw [parsed [resolution [trace [decls [owned checked_run]]]]]]]]]].
+ exists f,resolved,groups,final,raw.
+ split;[exact parsed|]. split;[exact resolution|]. split;[exact decls|]. split;[exact checked_run|].
+ intros source mask before after observed reached ensured bounded.
+ destruct (source_family_reachable_import_completed _ _ _ _ _ _ _ _
+   (unique f parsed) resolution observed trace reached ensured)
+   as [record [present [metadata peers]]].
+ eapply mutual_record_family_references;
+ [exact decls|exact checked_run|exact present|exact metadata|exact bounded].
+Qed.
+
+Theorem run_mutual_import_reachable_specialization_records {tgc : TemplateGuardChecker}
+ sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups final raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ Env.declarations raw = st_decls final /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked /\
+ (forall c mask before after,
+   In (XDConst c) (List.rev (rs_decls resolved)) ->
+   LeanMutualDone.mutual_call_prefix (List.rev (rs_decls resolved)) groups
+     (CEnsure before (xc_name c) mask) _
+     (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups
+       (CImport st_init (List.rev (rs_decls resolved)))) ->
+   graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+     (CEnsure before (xc_name c) mask) (IOk after) ->
+   ConstantCache.done_recorded (xc_name c) mask (List.length (xc_univs c))
+     (ConstantCache.body_present (xc_body c)) final) /\
+ (forall owner r mask before after,
+   rec_in (List.rev (rs_decls resolved)) owner r ->
+   N.shiftr mask (N.of_nat (List.length (xrec_univs r))) = 0%N ->
+   LeanMutualDone.mutual_call_prefix (List.rev (rs_decls resolved)) groups
+     (CEnsure before (xrec_name r) mask) _
+     (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups
+       (CImport st_init (List.rev (rs_decls resolved)))) ->
+   graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+     (CEnsure before (xrec_name r) mask) (IOk after) ->
+   exists record, In record (st_decls final) /\ mutual_recursor_record_metadata mask r record).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_owned_trace sprop input checked accepted)
+  as [f [resolved [groups [final [raw [parsed [resolution [trace [decls [owned checked_run]]]]]]]]]].
+ exists f,resolved,groups,final,raw.
+ split;[exact parsed|]. split;[exact resolution|]. split;[exact decls|]. split;[exact checked_run|].
+ split.
+ - intros c mask before after observed reached ensured.
+   eapply source_constant_reachable_import_completed;eassumption || exact (unique f parsed).
+ - intros owner r mask before after observed bounded reached ensured.
+   eapply source_recursor_reachable_import_completed;eassumption || exact (unique f parsed).
+Qed.
+
+(** Import-wide family and constructor references, including cached aliases
+    and active temporary mutual members. Masks and exact addresses come from
+    the actual reference translation, with no caller-supplied cache witness. *)
+Theorem run_mutual_import_translated_family_references {tgc : TemplateGuardChecker}
+ sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups final raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ Env.declarations raw = st_decls final /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked /\
+ (forall source constructor before env name us t after,
+   In (XDInd source) (List.rev (rs_decls resolved)) ->
+   symbol_of (symbol_table (List.rev (rs_decls resolved))) name = IOk (family_symbol source constructor) ->
+   mutual_call_prefix (List.rev (rs_decls resolved)) groups
+     (CTranslate before env (XConst name us)) _
+     (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups
+       (CImport st_init (List.rev (rs_decls resolved)))) ->
+   graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+     (CTranslate before env (XConst name us)) (IOk (t,after)) ->
+   exists sorts instance,
+     imap (level env) us = IOk sorts /\
+     let mask := sort_mask sorts in
+     let target := family_reference_target groups source mask in
+     t = family_reference_value target constructor instance /\
+     univ_arity (benv_of checked) true target.(inductive_mind) mask = Some (List.length (xi_univs source)) /\
+     mutual_ind_name (benv_of checked) target = Some (LeanNorm.canon_name (xi_name source)) /\
+     (forall k c, nth_error (xi_ctors source) k = Some c ->
+       mutual_ctor_name (benv_of checked) target k = Some (LeanNorm.canon_name (xk_name c)))).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_owned_trace sprop input checked accepted)
+  as [f [resolved [groups [final [raw [parsed [resolution [trace [decls [owned checked_run]]]]]]]]]].
+ exists f,resolved,groups,final,raw.
+ split;[exact parsed|]. split;[exact resolution|]. split;[exact decls|]. split;[exact checked_run|].
+ intros source constructor before env name us t after observed found reached translated.
+ destruct (source_translated_family_reference_completed _ _ _ _ _ _ _ _ _ _ _ _
+   (unique f parsed) resolution observed found trace reached translated)
+   as [sorts [instance [record [levels [value [bounded [present metadata]]]]]]].
+ exists sorts,instance. split;[exact levels|]. split;[exact value|].
+ eapply mutual_record_family_references;
+ [exact decls|exact checked_run|exact present|exact metadata|exact bounded].
+Qed.
+
+(** Constants and recursors use the same completed execution to retain their
+    exact records for every universe specialization produced by references.
+    Quotient primitives have a separate semantics contract. *)
+Theorem run_mutual_import_translated_specialization_records {tgc : TemplateGuardChecker}
+ sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups final raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ Env.declarations raw = st_decls final /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked /\
+ (forall before env name us t after,
+   mutual_call_prefix (List.rev (rs_decls resolved)) groups
+     (CTranslate before env (XConst name us)) _
+     (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups
+       (CImport st_init (List.rev (rs_decls resolved)))) ->
+   graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+     (CTranslate before env (XConst name us)) (IOk (t,after)) ->
+   exists symbol sorts,
+     symbol_of (symbol_table (List.rev (rs_decls resolved))) name = IOk symbol /\
+     imap (level env) us = IOk sorts /\
+     N.shiftr (sort_mask sorts) (N.of_nat (List.length (symbol_univs symbol))) = 0%N /\
+     ((forall q, symbol <> SymQ q) -> mutual_source_specialization_record groups symbol (sort_mask sorts) final)).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_owned_trace sprop input checked accepted)
+  as [f [resolved [groups [final [raw [parsed [resolution [trace [decls [owned checked_run]]]]]]]]]].
+ exists f,resolved,groups,final,raw.
+ split;[exact parsed|]. split;[exact resolution|]. split;[exact decls|]. split;[exact checked_run|].
+ intros before env name us t after reached translated.
+ eapply source_translated_reference_specialization_completed;
+ [exact (unique f parsed)|exact resolution|exact trace|exact reached|exact translated].
+Qed.
+
+Lemma mutual_record_constant_reference {tgc : TemplateGuardChecker}
+ sprop raw checked final source mask :
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ ConstantCache.done_recorded (xc_name source) mask (List.length (xc_univs source))
+   (ConstantCache.body_present (xc_body source)) final ->
+ N.shiftr mask (N.of_nat (List.length (xc_univs source))) = 0%N ->
+ exists c, lookup (benv_of checked) (kn (xc_name source) mask) = Some (Env.ConstantDecl c) /\
+   ConstantCache.body_present (Env.cst_body c) = ConstantCache.body_present (xc_body source) /\
+   univ_arity (benv_of checked) false (kn (xc_name source) mask) mask = Some (List.length (xc_univs source)).
+Proof.
+ intros decls checked_run [[key decl] [present [name [c [same [shape header]]]]]] bounded.
+ cbn [fst snd] in same,name. subst key decl.
+ assert (raw_found : lookup (benv_of raw) (kn (xc_name source) mask) = Some (Env.ConstantDecl c)).
+ { apply (LeanBackInj.In_lookup raw _ _ (proj1 (mutual_accepted_keys_unique _ _ _ checked_run))).
+   now rewrite decls. }
+ assert (arity : univ_arity (benv_of raw) false (kn (xc_name source) mask) mask = Some (List.length (xc_univs source))).
+ { unfold univ_arity. rewrite raw_found. cbn.
+   rewrite (done_source_arity_bounded (xc_univs source) mask bounded) in header.
+   unfold mutual_universe_arity in header. destruct (Env.cst_universes c) as [|[names constraints]];cbn in *;now rewrite header. }
+ destruct (mutual_kernel_decls_constant_presence (Env.universes raw) (Env.retroknowledge raw)
+   (Env.declarations raw) (kn (xc_name source) mask) c) as [viewed [included viewed_shape]];[now rewrite decls|].
+ pose proof (proj1 (run_template_nested_kernel_environment_view _ _ _ checked_run)) as checked_view.
+ exists viewed. split.
+ - apply (LeanBackInj.In_lookup checked _ _ (proj2 (mutual_accepted_keys_unique _ _ _ checked_run))).
+   now rewrite checked_view.
+ - split;[now rewrite viewed_shape|]. rewrite checked_view.
+   eapply mutual_metadata_univ_arity;[apply mutual_kernel_environment_metadata|exact arity].
+Qed.
+
+Definition mutual_checked_source_specialization groups (G : benv) symbol mask :=
+ match symbol with
+ | SymC source => exists c, lookup G (kn (xc_name source) mask) = Some (Env.ConstantDecl c) /\
+     ConstantCache.body_present (Env.cst_body c) = ConstantCache.body_present (xc_body source) /\
+     univ_arity G false (kn (xc_name source) mask) mask = Some (List.length (xc_univs source))
+ | SymI source | SymK source _ =>
+     let target := family_reference_target groups source mask in
+     univ_arity G true target.(inductive_mind) mask = Some (List.length (xi_univs source)) /\
+     mutual_ind_name G target = Some (LeanNorm.canon_name (xi_name source)) /\
+     (forall k c, nth_error (xi_ctors source) k = Some c ->
+       mutual_ctor_name G target k = Some (LeanNorm.canon_name (xk_name c)))
+ | SymR _ r => univ_arity G false (kn_rec (xrec_name r) mask) mask = Some (List.length (xrec_univs r))
+ | SymQ _ => False
+ end.
+
+Lemma mutual_record_checked_specialization {tgc : TemplateGuardChecker}
+ sprop raw checked groups final symbol mask :
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ N.shiftr mask (N.of_nat (List.length (symbol_univs symbol))) = 0%N ->
+ mutual_source_specialization_record groups symbol mask final ->
+ mutual_checked_source_specialization groups (benv_of checked) symbol mask.
+Proof.
+ intros decls checked_run bounded recorded. destruct symbol as [c|i|i index|i r|q];
+ cbn [mutual_source_specialization_record mutual_checked_source_specialization symbol_univs] in *.
+ - eapply mutual_record_constant_reference;eassumption.
+ - destruct recorded as [record [present [metadata peers]]]. eapply mutual_record_family_references;eassumption.
+ - destruct recorded as [record [present [metadata peers]]]. eapply mutual_record_family_references;eassumption.
+ - destruct recorded as [[key decl] [present metadata]].
+   eapply (mutual_completed_recursor_reference sprop raw checked final final);
+   [apply mutual_growth_seed|exact present|exact metadata|exact decls|exact checked_run].
+ - contradiction.
+Qed.
+
+Theorem run_mutual_import_translated_specialization_references {tgc : TemplateGuardChecker}
+ sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups final raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ Env.declarations raw = st_decls final /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked /\
+ (forall before env name us t after,
+   mutual_call_prefix (List.rev (rs_decls resolved)) groups
+     (CTranslate before env (XConst name us)) _
+     (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups
+       (CImport st_init (List.rev (rs_decls resolved)))) ->
+   graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+     (CTranslate before env (XConst name us)) (IOk (t,after)) ->
+   exists symbol sorts,
+     symbol_of (symbol_table (List.rev (rs_decls resolved))) name = IOk symbol /\
+     imap (level env) us = IOk sorts /\
+     N.shiftr (sort_mask sorts) (N.of_nat (List.length (symbol_univs symbol))) = 0%N /\
+     ((forall q, symbol <> SymQ q) ->
+       mutual_checked_source_specialization groups (benv_of checked) symbol (sort_mask sorts))).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_translated_specialization_records sprop input checked unique accepted)
+   as [f [resolved [groups [final [raw [parsed [resolution [decls [checked_run records]]]]]]]]].
+ exists f,resolved,groups,final,raw.
+ split;[exact parsed|]. split;[exact resolution|]. split;[exact decls|]. split;[exact checked_run|].
+ intros before env name us t after reached translated.
+ destruct (records before env name us t after reached translated)
+   as [symbol [sorts [found [levels [bounded completed]]]]].
+ exists symbol,sorts. split;[exact found|]. split;[exact levels|]. split;[exact bounded|].
+ intros nonquot. eapply mutual_record_checked_specialization;
+ [exact decls|exact checked_run|exact bounded|now apply completed].
 Qed.

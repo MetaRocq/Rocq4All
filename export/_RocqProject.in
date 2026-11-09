@@ -43,10 +43,16 @@ theories/LeanMutualDone.v
 theories/LeanMutualConstantDone.v
 theories/LeanMutualFamilyMetadata.v
 theories/LeanMutualFamilyDone.v
+theories/LeanMutualConstructorDone.v
 theories/LeanMutualRecursorAvailability.v
 theories/LeanMutualSourceRecursors.v
 theories/LeanMutualSourceConstants.v
+theories/LeanMutualExecutionTrace.v
+theories/LeanMutualTraceFlow.v
 theories/LeanMutualSourceFamilies.v
+theories/LeanMutualSourceConstructors.v
+theories/LeanMutualSpecializations.v
+theories/LeanMutualReferenceAvailability.v
 theories/LeanMutualFamilyDoneTests.v
 theories/LeanMutualConstantDoneTests.v
 theories/LeanMutualImportRequestsTests.v

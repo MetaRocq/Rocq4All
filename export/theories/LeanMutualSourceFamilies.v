@@ -8,7 +8,8 @@ From MetaRocq.Common Require Import BasicAst Kernames.
 From MetaRocq.Export Require Import LeanAst LeanQuotient LeanTranslate LeanTranslateRun
  LeanBackInj LeanNorm LeanMutualTranslate LeanMutualTranslateRun LeanMutualResolve
  LeanMutualDone LeanMutualFamilyMetadata LeanMutualFamilyDone LeanMutualBusy LeanMutualStateGrowth
- LeanMutualRecursorEnsure LeanMutualRecursorAvailability LeanMutualImportRequests LeanMutualRecursorCompletion.
+ LeanMutualRecursorEnsure LeanMutualRecursorAvailability LeanMutualImportRequests LeanMutualRecursorCompletion
+ LeanMutualPending LeanMutualExecutionTrace LeanMutualTraceFlow.
 Import ListNotations.
 
 Section Authority.
@@ -84,7 +85,10 @@ Proof.
    intros i member. eapply family_source_inductive;[exact unique|exact observed|].
    apply <- in_rev. rewrite List.rev_involutive.
    eapply mutual_resolved_group_member;eassumption.
- - eapply family_resolved_registry_layout;eassumption.
+ - split;[eapply family_resolved_registry_layout;eassumption|].
+   intros name members selected i member.
+   eapply mutual_resolved_group_member_lookup;[exact resolution|exact unique| |exact member].
+   apply List.find_some in selected as [present _]. exact present.
 Qed.
 
 Lemma family_owned_symbol ds watch symbol :
@@ -446,4 +450,72 @@ Proof.
  - destruct (KernameSet.mem (kn (xi_name (family_request_owner groups watch)) mask)
     (st_busy before)) eqn:active;[right;now split|left].
    eapply source_family_reachable_inactive_completed;eassumption.
+Qed.
+
+Lemma family_owner_source_and_record source resolved groups watch mask :
+ mutual_source_names_unique source = true ->
+ mutual_resolve_lines rs_init [] (lf_lines source) = IOk (resolved,groups) ->
+ In (XDInd watch) (List.rev (rs_decls resolved)) ->
+ In (XDInd (family_request_owner groups watch)) (List.rev (rs_decls resolved)) /\
+ forall record, FamilyCache.done_record groups (family_request_owner groups watch) mask record ->
+ FamilyCache.done_record groups watch mask record.
+Proof.
+ intros checked resolution observed.
+ pose proof (mutual_source_names_unique_sound _ _ _ checked resolution) as unique.
+ unfold family_request_owner.
+ destruct (mutual_group_for groups (xi_name watch)) as [[|first rest]|] eqn:selected.
+ - pose proof (family_resolved_group_contains _ _ _ _ _ resolution unique observed selected) as impossible.
+   contradiction.
+ - pose proof selected as registered. apply List.find_some in registered as [registered _].
+   assert (owner_lookup : mutual_group_for groups (xi_name first) = Some (first::rest)).
+   { eapply mutual_resolved_group_member_lookup;[exact resolution|exact unique|exact registered|now left]. }
+   pose proof (family_resolved_group_contains _ _ _ _ _ resolution unique observed selected) as watch_member.
+   split.
+   + apply <- in_rev. rewrite List.rev_involutive.
+     eapply mutual_resolved_group_member;[exact resolution|exact registered|now left].
+   + intros record [own inventory]. split.
+     * eapply inventory;[exact owner_lookup|exact watch_member].
+     * intros members found peer included. rewrite selected in found. injection found as <-.
+       eapply inventory;[exact owner_lookup|exact included].
+ - split;[exact observed|auto].
+Qed.
+
+(** Every successful family request in an actual completed import has a
+    completed inventory in that import's final state. Active temporary
+    families are discharged by their enclosing builder, including requests
+    for another member of the same native mutual block. *)
+Theorem source_family_reachable_import_completed source resolved groups watch mask before after final :
+ mutual_source_names_unique source = true ->
+ mutual_resolve_lines rs_init [] (lf_lines source) = IOk (resolved,groups) ->
+ In (XDInd watch) (List.rev (rs_decls resolved)) ->
+ graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+   (CImport st_init (List.rev (rs_decls resolved))) (IOk final) ->
+ LeanMutualDone.mutual_call_prefix (List.rev (rs_decls resolved)) groups
+   (CEnsure before (xi_name watch) mask) _
+   (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups
+     (CImport st_init (List.rev (rs_decls resolved)))) ->
+ graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+   (CEnsure before (xi_name watch) mask) (IOk after) ->
+ FamilyCache.done_recorded groups watch mask final.
+Proof.
+ intros checked resolution observed completed reached executed.
+ pose proof (mutual_source_names_unique_sound _ _ _ checked resolution) as unique.
+ destruct (KernameSet.mem (kn (xi_name (family_request_owner groups watch)) mask)
+   (st_busy before)) eqn:active.
+ - destruct (family_owner_source_and_record _ _ _ _ mask checked resolution observed)
+     as [owner_source transfer].
+   assert (marked : KernameSet.mem (kn (xi_name (family_request_owner groups watch)) mask) (st_done final) = true).
+   { eapply mutual_completed_ensure_pending;[exact completed|exact reached| |].
+     - apply mutual_pending_keys_spec. now left.
+     - eapply mutual_import_idle;[exact completed|apply mutual_init_idle]. }
+   destruct (source_family_done_completed _ _ _ _ mask _ checked resolution owner_source completed marked)
+     as [record [present metadata]].
+   exists record. split;[exact present|now apply transfer].
+ - assert (marked : KernameSet.mem (kn (xi_name watch) mask) (st_done after) = true).
+   { destruct (mutual_successful_ensure_symbol _ _ _ _ _ _ executed) as [symbol found].
+     pose proof (family_owned_symbol _ _ _ unique observed found) as ->.
+     eapply family_inactive_ensure_marked;[exact found|exact active| |exact executed].
+     intros members selected. eapply family_resolved_group_contains;eassumption. }
+   eapply source_family_done_completed;[exact checked|exact resolution|exact observed|exact completed|].
+   eapply mutual_completed_ensure_result_done;[exact completed|exact reached|exact executed|exact marked].
 Qed.

@@ -481,51 +481,54 @@ mask-zero family has the source universe count, canonical family name and every
 canonical constructor name at that precise address. The same address is used
 by the completed-specialization theorem at arbitrary masks.
 
-`family_translated_reference_address` derives both the precise term address and
-the mask bound from successful operational translation of a family or constructor
-reference. It covers ordinary and grouped references, including nonzero masks,
-without a caller-provided bound. It does not assert that the declaration at
-that address has completed during a busy shortcut.
+`LeanMutualExecutionTrace.v` records every actual callback and its response,
+including calls below recursive descent. `LeanMutualTraceFlow.v` follows these
+observations through the complete translator: keys busy or done at an
+intermediate callback's input or successful output remain busy or done at the
+completed import's output. Scoped removal is paired with done marking.
+Final idleness therefore discharges intermediate busy references, rather than
+requiring an inactivity or final-done premise from the caller.
 
-`source_family_reachable_inactive_completed` covers actual reachable requests
-at arbitrary masks, including cached returns, whenever this family's owner is
-inactive; unrelated declarations may still be busy. Its idle-state corollary is
-`source_family_reachable_idle_completed`.
-`source_family_reachable_completed_or_active` classifies every reachable family
-request into a completed record or an active owner not yet marked done, with
-no inactivity premise.
-`source_family_done_completed` covers every final family key whose done flag is
-set; `run_mutual_import_completed_family_specializations` transports all these
-specializations into the accepted checked environment. These results do not
-prove that every nonzero reference made through an active owner eventually
-becomes done: those references may initially use temporary arities. Completing
-that coverage and whole-declaration/certificate/source equality remain open.
-Tests reject temporary arities, stale universe headers, wrong member indices,
-and a second mutual member incorrectly stored under its own family key. A
-nonzero-mask control checks both the resolved owner/index and the source
-universe count after erasure. The runtime importer and checker are unchanged.
+`source_family_reachable_import_completed` and
+`source_constructor_reachable_import_completed` derive final inventories for
+actual reachable family and constructor ensures at arbitrary masks. Whole-block
+cache records retain every member's exact metadata, so completion of a first
+owner also justifies a request for a different mutual member.
+`LeanMutualConstructorDone.v` separately validates constructor aliases, including
+cached aliases that return before a family ensure is issued. Source naming and
+resolution derive all permissions internally. Temporary empty-constructor
+arities cannot satisfy either cache.
 
-`LeanMutualPending.v` proves a complementary state property directly from
-successful execution: every key active or done at a call's entry remains active
-or done at its return. The proof covers translation, ensure, import, singleton
-construction, native mutual construction, and nested/native recursor builders.
-Removal of scoped busy keys is paired with marking the same keys done; controls
-reject clearing an active key without discharging it. Together with output
-inactivity this implies settlement. This is not yet a trace theorem connecting
-every intermediate busy reference to the enclosing construction's return.
+`LeanMutualSpecializations.v` extends completed-import settlement to constants
+and recursors, including cached, busy and fresh requests.
+`LeanMutualReferenceAvailability.v` connects successful operational `XConst`
+translation to its actual ensure callback and derives mask bounds from the
+validated source universe instance. It covers ordinary, grouped and cached
+reference paths; no caller supplies a mask bound or output metadata witness.
 
-The next proof steps are, in dependency order:
+The public `run_mutual_import_translated_family_references` theorem composes
+these results with actual kernel acceptance. Every operational family or
+constructor reference has the exact first-owner/member-index address selected
+by translation, the source universe count, canonical family name, and full
+ordered constructor-name inventory in the checked environment, including all
+nonzero specializations produced by such references.
+`run_mutual_import_translated_specialization_references` also supplies checked
+constant availability with exact body presence, and recursor universe arity,
+for every source reference to those kinds. These statements quantify actual
+reachable callbacks of the completed accepted import, rather than requiring a
+caller-provided cache or declaration certificate. Quotient primitive semantics
+remain outside this reference-record contract and are explicitly excluded.
+Natural-literal synthesis is a separate route from source `XConst` references.
 
-1. Connect intermediate active requests to the successful enclosing construction
-   in the actual import trace. Prove that its completed records persist through
-   the rest of that import, covering constant and recursor specializations too.
-2. Compose request coverage, completion, derived mask bounds and checked-view
-   preservation into the import-wide specialized-reference theorem. Family and
-   constructor mask bounds and exact target addresses are already proved;
-   constant/recursor reference coverage still needs the corresponding composition.
+Proof controls reject temporary arities, stale universe headers, wrong member
+indices, a second member stored under its own key, and constructor aliases
+marked done without an emitted record. Positive nonzero-mask controls cover
+exact member addresses and cached aliases retaining completed inventories.
+The runtime importer and checker are unchanged.
 
-These steps still precede equality of source and target types, bodies,
-parameter certificates and complete source files.
+The completed-reference availability and specialization steps are finished for
+families, constructors, constants and recursors. They precede equality of source
+and target types, bodies, parameter certificates and complete source files.
 
 `LeanMutualBusy.v` proves that every successful translation, ensure and import
 call returns with a subset of its input busy flags. Its functional induction
@@ -540,9 +543,9 @@ a synthetic idle cached state with no emitted declarations demonstrates why the
 done-record reachability requires the separate `LeanMutualDone` proof. Another control
 checks that clearing an inner group preserves a distinct outer busy key.
 
-The remaining import-wide obligations concern availability/classification of
-all source references, temporary/busy-state headers, declaration-body and
-parameter-certificate contents, and complete source-file equality. No importer
+The remaining import-wide obligations concern quotient primitive semantics,
+temporary-signature payload semantics, declaration-body and parameter-certificate
+contents, and complete source-file equality. No importer
 algorithm, acceptance policy or kernel assumption is changed by these proofs.
 
 The term reader retains the existing member-zero projection restriction. Formal
