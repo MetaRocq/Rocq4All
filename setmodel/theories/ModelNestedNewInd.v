@@ -139,8 +139,10 @@ Definition ind_closedb (P : kername -> bool) (md : mutual_inductive_body) (b : o
     forallb (wfm P (#|c.(cstr_args)| + #|md.(ind_params)|)) c.(cstr_indices) &&
     (#|c.(cstr_indices)| =? context_assumptions b.(ind_indices))) b.(ind_ctors).
 
+(** G4: the indices of every body are closed under the parameters too
+    (on the plain path, [ind_indices_closed] from the typed arity). *)
 Definition mvp_closedb (P : kername -> bool) (md : mutual_inductive_body) : bool :=
-  forallb (ind_closedb P md) md.(ind_bodies).
+  forallb (fun b => ind_closedb P md b && tclosed P #|md.(ind_params)| (List.rev b.(ind_indices))) md.(ind_bodies).
 
 Lemma ind_closedb_spec P md b : ind_closedb P md b -> ind_closed P md b.
 Proof.
@@ -158,7 +160,14 @@ Qed.
 
 Lemma mvp_closedb_spec P md i b : mvp_closedb P md -> nth_error md.(ind_bodies) i = Some b -> ind_closed P md b.
 Proof.
-  rw /mvp_closedb => /forallb_forall h hb. exact (ind_closedb_spec P md b (h b (nth_error_In _ _ hb))).
+  rw /mvp_closedb => /forallb_forall h hb.
+  exact (ind_closedb_spec P md b (proj1 (andb_prop _ _ (h b (nth_error_In _ _ hb))))).
+Qed.
+
+Lemma mvp_closedb_indices P md i b : mvp_closedb P md -> nth_error md.(ind_bodies) i = Some b ->
+  tclosed P #|md.(ind_params)| (List.rev b.(ind_indices)).
+Proof.
+  rw /mvp_closedb => /forallb_forall h hb. exact (proj2 (andb_prop _ _ (h b (nth_error_In _ _ hb)))).
 Qed.
 
 Import L.
@@ -555,13 +564,12 @@ Section NewInd.
     injection e as <-. exact udecl.
   Qed.
 
-  Lemma ni_idxcl_new : forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
+  Lemma ni_idxcl_new (clo : mvp_closedb (declared_name Σc) md) : forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
     tclosed (declared_name Σc) #|mdecl.(ind_params)| (List.rev idecl.(ind_indices)).
   Proof.
     intros [m i] mdecl idecl hd hm.
     destruct (decl_new _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
-    move: bok => /mvp_block_okb_spec [_ [_ [_ hi]]].
-    rw (hi b (nth_error_In _ _ hb)). reflexivity.
+    exact (mvp_closedb_indices _ md i b clo hb).
   Qed.
 
   (** Valuation bridges over universe-closed telescopes. *)
@@ -949,7 +957,7 @@ Section NewInd.
        ni_udecl := ni_udecl_new; ni_small := ni_small_new; ni_single_ctors := ni_single_ctors_new;
        ni_single_args := ni_single_args_new; ni_irr := ni_irr_new; ni_proj_rec := ni_proj_rec_new;
        ni_field_prop := ni_field_prop_new; ni_rec := ni_rec_new; ni_recarg := ni_recarg_new;
-       ni_idxcl := ni_idxcl_new; ni_cidx := ni_cidx_new |}.
+       ni_idxcl := ni_idxcl_new clo; ni_cidx := ni_cidx_new |}.
 
   Theorem nested_env_model_cons (clo : mvp_closedb (declared_name Σc) md)
     (IH : realized_env_model (mk_global_env univs rest retro) g0) :

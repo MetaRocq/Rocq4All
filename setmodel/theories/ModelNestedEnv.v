@@ -203,7 +203,11 @@ Lemma mvp_closedb_typed {cf : checker_flags} univs retro rest kn md (g : genv) :
   mvp_closedb (declared_name (mk_global_env ContextSet.empty ((kn, InductiveDecl md) :: rest) Retroknowledge.empty)) md.
 Proof.
   intros wfr hfresh IH hud hon. rw /mvp_closedb. apply forallb_forall. intros b hin.
-  destruct (In_nth_error _ _ hin) as [i hi]. apply ind_closedb_complete.
+  destruct (In_nth_error _ _ hin) as [i hi]. apply/andP; split; cycle 1.
+  { destruct (realized_sound_in _ _ (ind_universes md) _ IH wfr eq_refl) as [sndr _].
+    eapply tclosed_impl; [|exact (ind_indices_closed _ _ sndr _ _ _ _ (Alli_nth_error _ _ _ _ _ _ (onInductives hon) hi))].
+    intros c h. exact (declared_name_cons _ _ _ _ _ _ h). }
+  apply ind_closedb_complete.
   eapply ind_closed_impl; [|exact (G.ind_closed_typed (g:=g) univs retro kn md rest wfr hfresh IH hud hon i b hi)].
   intros c h. exact h.
 Qed.
