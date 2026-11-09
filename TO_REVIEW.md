@@ -3904,6 +3904,27 @@ In the erasure determinism proof, `not_up` now excludes `tUpA` as well, since
 every use is about a type or a neutral, and `whnf_upA_peel` reads a relevant
 weak head normal form through its arity lifts before the stuck analysis.
 
+## 91. Downstream views of the arity lift (decided, to review)
+
+- The annotation skeleton keeps an arity lift as a node,
+  `tUpA (tSort Type0) Type0 (skeleton f)`, instead of erasing it as it
+  erases `tUp`. The guard checker compares indices and uniform parameters
+  with variables up to `strip_up`; if the skeleton erased the arity lift,
+  a lifted variable `tUpA T s' (tRel k)` would pass on the skeleton and fail
+  on the annotated term, so the skeleton run would not agree with the
+  annotated one. A lifted variable in such a position is therefore rejected
+  by the guard (a completeness gap only; the template guard sees through it).
+- Positivity reduction never steps an arity lift: `lift_erasure` relates
+  two arity lifts congruently on their bodies (`le_upA`), with the arity a
+  free annotation, and has no rule dropping an arity lift.
+- The occurrence checks (`no_ind_occ`, `all_ind_occ`, `noccur_plain`,
+  `irr_free`) and `pcuic_supported` read the body of an arity lift only:
+  `trans` drops the arity annotation.
+- The typed conversion view recognises `tUpA T s' f` as weak head normal
+  when it recognises `f` (`guarded_whnf_head_using` is now a fixpoint), and
+  a guard position under an arity lift is a guard position of its body
+  (`rgp_upA`).
+
 ---
 
 # Block merged from `fully-annotated-syntax` (merge of 2026-11-09)
