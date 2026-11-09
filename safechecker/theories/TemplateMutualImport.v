@@ -9,7 +9,7 @@ From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuard PCUICPositivityDefault PCUICComparisonPositivity.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun LeanMutualNamespace LeanMutualResolve LeanMutualOrigins LeanMutualImportRequests.
+From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun LeanMutualNamespace LeanMutualResolve LeanMutualOrigins LeanMutualImportRequests LeanMutualBusy.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateNestedKernel TemplateKernelView.
 
 Inductive mutual_checker_outcome :=
@@ -309,4 +309,25 @@ Proof.
  exists raw,source,resolved,groups,st. split; [exact parsed|].
  split; [exact resolution|]. split; [exact emitted|]. split; [|exact checked_run].
  eapply mutual_import_requests. exact trace.
+Qed.
+
+(** Every top-level source request is made outside recursive construction.
+    This excludes successful busy shortcuts for these requests, but does not
+    establish the emitted-record invariant required by cached done returns. *)
+Theorem run_mutual_import_idle_source_requests {tgc : TemplateGuardChecker} sprop input checked :
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists raw source resolved groups st,
+ parse_lean input = Some source /\
+ mutual_resolve_lines rs_init nil (lf_lines source) = IOk (resolved,groups) /\
+ raw.(Ast.Env.declarations) = st_decls st /\ mutual_idle st /\
+ Forall (mutual_idle_request_recorded
+   (symbol_table (List.rev (rs_decls resolved))) groups st)
+   (mutual_source_requests (List.rev (rs_decls resolved))) /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked.
+Proof.
+ intro accepted. destruct (run_mutual_import_source_trace sprop input checked accepted)
+  as [raw [source [resolved [groups [st [parsed [resolution [trace [emitted checked_run]]]]]]]]].
+ pose proof (mutual_idle_import_requests _ _ _ _ _ trace mutual_init_idle) as [idle requests].
+ exists raw,source,resolved,groups,st. split;[exact parsed|]. split;[exact resolution|].
+ split;[exact emitted|]. split;[exact idle|]. split;[exact requests|exact checked_run].
 Qed.

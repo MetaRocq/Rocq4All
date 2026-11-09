@@ -373,6 +373,19 @@ initial-import counterexample. The remaining reachability invariant must prove
 that cached flags originated from completed, source-related construction before
 using these witnesses to derive reference availability.
 
+`LeanMutualBusy.v` proves that every successful translation, ensure and import
+call returns with a subset of its input busy flags. Its functional induction
+covers ordinary, native mutual and ordered nested construction, including the
+scoped addition and removal of group flags. A complete import from `st_init`
+therefore has no busy flags left. The stronger source-request coverage proof
+retains empty busy sets at both ends of each top-level original declaration and
+recursor request; `run_mutual_import_idle_source_requests` derives that fact from
+accepted public execution without a naming or cache-validity premise. These
+requests cannot take a busy shortcut. They can still take a done-cache shortcut:
+a synthetic idle cached state with no emitted declarations demonstrates why the
+done-record reachability invariant is a separate obligation. Another control
+checks that clearing an inner group preserves a distinct outer busy key.
+
 The remaining import-wide obligations concern availability/classification of
 all source references, temporary/busy-state headers, declaration-body and
 parameter-certificate contents, and complete source-file equality. No importer
