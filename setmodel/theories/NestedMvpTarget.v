@@ -1736,6 +1736,55 @@ Proof.
   all: try reflexivity. all: by destruct (ind_indices bd).
 Qed.
 
+(** G6b (S1, v1): a captured key argument.  After [mvp_abstract] a key
+    argument that was an earlier bare field [tRel i] of the source
+    constructor is [tRel j] for the j-th innermost leading capture field of
+    the copy, i.e. the j-th entry of [List.rev caps] where [caps] is the
+    capture telescope [mvp_key_caps] (outermost first).  Its type is the
+    lowered, renamed type of the captured field; in v1 it must be closed
+    (no parameter, no earlier capture), universe-free, checked at the
+    binder's sort, and syntactically equal to the container parameter's type
+    read at [ui] (which is closed as well, as for closed key arguments).  So
+    a capture of a field [n : nat] against a parameter [(n : nat)] is
+    accepted, while fields whose types mention the parameters are left for a
+    later version.  These checks are not yet part of the gate [mvp_arg_okb]
+    (layers (c)/(d) of the G6b entry of the handoff). *)
+Definition mvp_cap_binder_okb (nb : nested_binder) : bool :=
+  closedu 0 nb.(nb_type) && mvp_univ_free nb.(nb_type) && closedn 0 nb.(nb_type) &&
+  mvp_check (lookup_global D) mvp_mono_inst [] nb.(nb_type) (tSort nb.(nb_sort)).
+
+Definition mvp_cap_telescope_okb (caps : list nested_binder) : bool :=
+  forallb mvp_cap_binder_okb caps.
+
+Definition mvp_cap_arg_okb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  match a with
+  | tRel j =>
+    match nth_error (List.rev caps) j with
+    | Some nb => (nb.(nb_type) == subst_instance ui p.(decl_type)) && closedn 0 (subst_instance ui p.(decl_type))
+    | None => false
+    end
+  | _ => false
+  end.
+
+Lemma mvp_cap_arg_okb_inv caps ui a p : mvp_cap_arg_okb caps ui a p = true ->
+  exists j nb, a = tRel j /\ nth_error (List.rev caps) j = Some nb /\
+    nb.(nb_type) = subst_instance ui p.(decl_type) /\ closedn 0 (subst_instance ui p.(decl_type)).
+Proof.
+  rw /mvp_cap_arg_okb. destruct a; try discriminate.
+  destruct (nth_error (List.rev caps) n) as [nb|] eqn:e; [|discriminate].
+  intros h. apply andb_prop in h as [h1 h2]. apply eqb_eq in h1. exists n, nb. auto.
+Qed.
+
+Lemma mvp_cap_telescope_okb_nth caps j nb : mvp_cap_telescope_okb caps = true ->
+  nth_error (List.rev caps) j = Some nb ->
+  closedu 0 nb.(nb_type) /\ mvp_univ_free nb.(nb_type) /\ closedn 0 nb.(nb_type) /\
+  mvp_check (lookup_global D) mvp_mono_inst [] nb.(nb_type) (tSort nb.(nb_sort)) = true.
+Proof.
+  intros h hn. apply nth_error_In in hn. apply in_rev in hn.
+  have h' := proj1 (forallb_forall _ _) h _ hn. rewrite /mvp_cap_binder_okb in h'.
+  apply andb_prop in h' as [h' h4]. apply andb_prop in h' as [h' h3]. apply andb_prop in h' as [h1 h2]. auto.
+Qed.
+
 Definition mvp_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   mvp_direct_arg_okb ui a p || mvp_closed_arg_okb ui a p || mvp_lam_arg_okb ui a p.
 

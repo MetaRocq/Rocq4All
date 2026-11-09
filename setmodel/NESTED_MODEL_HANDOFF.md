@@ -4727,22 +4727,129 @@ downstream proofs (CtorTyping `copy_caps_nil`/`copy_field_m0`/
 `mvp_cap_arg_okb` (typing a `tRel j` key arg against the telescope) is left
 for layer (c), where it lifts the gate.
 
-(c) typing — pending; (d) semantics (`ModelNestedTau.v`: `tau_rel`,
-`tau_img`, T1-T6, `nested_tau_step`; `ModelNestedTauNewInd.v`: `rm_*`) —
-pending; (e) tests; (f) probe.
+(c) typing — STARTED. Checks (NestedMvpTarget.v, Section CopyChecks, not
+yet in the gate): `mvp_cap_binder_okb nb` (nb_type closedu/univ-free/closed,
+`mvp_check [] nb_type (tSort nb_sort)`), `mvp_cap_telescope_okb caps`,
+`mvp_cap_arg_okb caps ui a p` (a = `tRel j`, `nth_error (List.rev caps) j =
+Some nb` — `tRel j` is the j-th innermost capture since `mvp_cap_binders`
+lists the telescope outermost first over `List.rev cs` — `nb_type ==
+p.decl_type@[ui]` and that type closed), with `mvp_cap_arg_okb_inv`,
+`mvp_cap_telescope_okb_nth`. v1 restriction (documented, rejects nothing
+accepted today): a captured field's type must be closed (`n : nat`), so
+capture types mentioning parameters or earlier captures wait for a later
+version.
+Plan for the typing proof (NestedMvpCtorTyping.v, Section Copy, ~1000
+lines): let `Γc := nested_binders_context (mvp_key_caps D kn target md k)`;
+`wf_local Σs (md.params ,,, Γc)` from `mvp_cap_telescope_okb` (closed types,
+`mvp_check_sound` + weakening as in the closed-argument case of
+`copy_arg_src`); generalize `copy_arg_src` to `Σs ;;; md.params ,,, Γc |- rn a
+: p.decl_type@[ui]` (direct/closed/lam cases weakened by `weakening_typing`,
+capture case by `type_Rel` with `lift0 (S j) nb_type = nb_type` since
+closed), `copy_subslet_src` to `subslet Σs (md.params ,,, Γc) (map rn (rev
+k.2)) cmd.params@[ui]` (note `rn (tRel j) = tRel j`), `copy_lead_term` to
+conclude in `md.params ,,, Γc ,,, subst_context (rev k.2) 0 Ξ` — exactly the
+copy context after its leading capture fields; `copy_fields_typed` /
+`copy_ncc_typed` / `copy_ncc_indices` then run on
+`nested_parameters_prepend caps (mvp_fields ..)` with lead `m + q` (the
+prepended `nfv_constant nb_type` fields are typed as closed fixed fields,
+G3 phase-1 shape), results `params_at (m+q) ++ mvp_cap_args m q ++
+cindices` instantiating `mvp_lead_instb`. Replace `copy_caps_nil` /
+`copy_field_m0` by the general statements once `mvp_arg_okb` gets the
+capture disjunct; `mvp_args_okb k cmd` then becomes `forallb2 (fun a p =>
+mvp_arg_okb ui a p || mvp_cap_arg_okb caps ui a p) k.2 (rev params) &&
+mvp_cap_telescope_okb caps` with `caps := mvp_key_caps k` (users of the
+3-way `mvp_arg_okb` destruct: Target spec lemmas, CtorTyping `copy_arg_src`,
+GR `mvp_copy_pars_fit`, ST `container_field_transfer`). Opening the gate
+also needs layer (d) (GR/ST/NewInd go through the capture-free case via
+`mvp_copy_okb_key_caps_nil`), so (c) and (d) land together.
 
-RESUME HERE (G6b layers (a)+(b) done, 2026-11-09). Next: rebase onto
-origin/fully-annotated-syntax (moved by 2 commits, full rebuild from common),
-then layer (c): `mvp_cap_arg_okb caps ui a p` (a = `tRel j`, `nth_error caps j
-= Some nb`, `nb_type` block-free/univ-free/closed in `params ,,, earlier
-captures`, convertible to `p.decl_type@[ui]`), `copy_arg_src` typing `tRel j`
-by `type_Rel` in `md.params ,,, captures`, copy constructors typed with the
-leading capture fields; `mvp_arg_okb` gains the capture case only together
-with the typing proof. Then (d) with τ as in S1.1-S1.3 (gate stays effectively
-off until (d) is green because `mvp_block_checksb` keeps the plain
-`nested_step`). Test target: `ctxbox (P : nat -> Type0) (n : nat) := mk : P n
--> ctxbox P n`, `node (n : nat) (h : ctxbox (fun k => Tree) n)`; Probe10 rerun
-at the end.
+(d) semantics (`ModelNestedTau.v`: `tau_rel`, `tau_img`, T1-T6,
+`nested_tau_step`; `ModelNestedTauNewInd.v`: `rm_*`) — pending; (e) tests;
+(f) probe.
+
+**(d) refined proof plan (session 2 research, nothing coded yet).** The
+template is `ModelNestedIndexedRealization.v` Section ITransport
+(`ifield_corr`/`ifields_corr`/`ictors_corr`/`iblocks_corr`,
+`ifields_transport_fwd/bwd`, `iblock_transport_fwd/bwd`,
+`iblock_realization`), which relates container body `b` at `(As, Is)` and
+copy body `j` at `(Bs, Is)` with the SAME value `x`, by `nested_lfp`
+induction on `iblock_operator` in both directions (`iblock_fixed_point`,
+`iblock_least` from `rm_rec`). The τ version is the same skeleton with a
+value relation.
+1. `tau_rel` over the whole compiled block `(tg, mt)` with `sel := all
+   bodies` (the target is a plain block) and `caps j := #|captures of body
+   j|` (0 for originals): least relation `Q j Is y x` closed under
+   `y ≡ ⟨tag k; enc vals⟩`, `x ≡ ⟨tag k; enc (skipn (caps j) vals')⟩`,
+   fields by `classify_ifield`: `ik_fixed` → `vals'_q ≡ vals_q`; `ik_rec b
+   idx` → `Q b (idx values) vals_q vals'_q`; `ik_pi X b idx` → `vals'_q ∈ D ⇒
+   𝕍 m` (same `D`, `m` as `vals_q`) and `∀ d ∈ D, Q b (idx d) (app vals_q d)
+   (app vals'_q d)`. Environments of later fields use the compiled values
+   `vals` (not `vals'`).
+2. Order of the basic theorems: (i) inversion of the impredicative lfp
+   (monotone operator, as `nested_lfp_closed`); (ii) functionality
+   (induction on `tau_rel` + inversion, `pair_inj`, `tag_inj`, `enc_inj`
+   (ModelSets.v 72/434/473), extensionality in `D ⇒ 𝕍 m` for Π fields);
+   (iii) injectivity on each fibre (same shape, other direction);
+   (iv) totality together with "τ does not raise rank"
+   (`P y := ∃ x, tau_rel y x ∧ ∀ n, y ∈ 𝕍 n → x ∈ 𝕍 n`), by `iblock_least`
+   on the compiled block; Π fields use (ii) and `ZFdescr`
+   (SetTheory.v:84, `ι`) to build `lam D (fun d => ι (tau_rel (app a d)))`,
+   rank by `repl_in_univ`/`enc_in_univ`/`tag_in_univ`.
+3. `S_i Bs Is := τ-image of g_ind gt (tg,i) (Bs ++ Is)` (ZFreplacement, or
+   `repl` with `ι`), the source family of original `i`.
+4. τ-realization of a copy (replaces `nested_compiled_iblock_realization`
+   in ST `container_field_transfer`): for copy body `j` of key `k`,
+   container body `b`, capture values `cs`:
+   fwd `y ∈ copy_j (Bs, cs ++ Is) → tau_rel y x → x ∈ g_ind g0 (C,b)
+   (As(cs) ++ Is)`; bwd `x ∈ container → ∃ y ∈ copy, tau_rel y x`, where
+   `As(cs)` interprets the key arguments in the SOURCE genv (direct
+   arguments are `S_i`, lambda arguments `λ d. S_i`, captures `cs`).
+   Induction as in `iblock_transport_fwd/bwd` with `sel` = the copies of
+   `k`; the field correspondence is the relational reading of
+   `nested_icopy_certb`: copy-ref ↔ container-rec (IH, captures passed
+   unchanged as leading indices `mvp_cap_args`), Π likewise, block-free
+   fixed fields equal, and a container field whose type is a direct key
+   argument (parameter variable or β-reduct) ↔ a target field of type
+   `tInd tg i params` with `x_f = τ y_f` (definition of `S_i`). bwd Π
+   fields choose `y_d` by `ι` thanks to injectivity. The first `caps j`
+   copy fields are fixed and equal to the leading index values (from the
+   copy constructor result `mvp_cap_args m q ++ ...`).
+5. Required dependency discipline (new decidable check for CAPTURING blocks
+   only, hence rejecting nothing accepted today): in a copy constructor, no
+   later field type / index argument may mention an earlier non-fixed field
+   (an `ik_rec`/`ik_pi` field of the compiled block), because the copy
+   environment holds `y_f` where the container environment holds `τ y_f`.
+   Originals already have this by `mvp_depsb`/`mvp_occ_depsb`.
+6. `ModelNestedTauNewInd.v`: `gs := nested_tau_step` (g_ind kn i := `S_i`;
+   `g_ctor`/`g_branch` unchanged since `ctor_sem`/`branch_sem` only use
+   `md`), then every `rm_*` of the new inductive: `rm_ind` (= fixed point
+   equation `S_i ≡ ind_sem gs md` from 4 fieldwise), `rm_sub`, `rm_rec`
+   (target `rm_rec` with `P' j a y := ∀ x, tau_rel y x → P j a x`),
+   `rm_small` (rank preservation 2.iv), `rm_cidx`, `rm_branch`, `rm_ctor`,
+   `rm_recarg`; the capture-free blocks keep `nested_step` and the current
+   `ModelNestedNewInd.v` untouched (two modes selected by a decidable
+   `mvp_has_capturesb`).
+No obstruction to τ being well defined or injective was found in this
+analysis; the stop condition of the task (τ ill-defined / a restriction
+rejecting accepted inputs) has not been triggered. Estimated size: Tau core
+(1-2) ~600 lines, τ-realization (4) ~600 lines, NewInd analogue (6) ~1000
+lines.
+
+RESUME HERE (G6b layers (a)+(b) done, (c) checks added, 2026-11-09). Branch
+rebased onto origin/fully-annotated-syntax c01895cfe. Rebuild with
+`scratchpad/fastchain.sh` (subset chain: utils, common, template-rocq, pcuic
+in full, then only the targets of template-pcuic/safechecker/setmodel needed
+by NestedEnvConsistency, ModelNestedEnvTests, NestedMvpCompileTests); the
+full chain (make in every directory, tools/test-*.py) has NOT been run on
+this base and is required once before the final G6b commit. Next, in this
+order of risk: (d) steps 1-2 above in a new `ModelNestedTau.v` (τ well
+defined, functional, injective, total — the task's stop condition), then
+the layer (c) typing plan (CtorTyping Section Copy generalized to
+`md.params ,,, Γc`), then (d) steps 3-6; gate opened (`mvp_args_okb`
+capture disjunct + two-mode `mvp_block_checksb`) only when both are green.
+Test target: `ctxbox (P : nat -> Type0) (n : nat) := mk : P n -> ctxbox P
+n`, `node (n : nat) (h : ctxbox (fun k => Tree) n)`; Probe10 rerun at the
+end.
 
 Previous RESUME HERE (G6 (A) done, 2026-11-09). Lambda key arguments with Π-bound
 β-fields are accepted end to end (`pfbox (fun _ => Tree)`). Deferred G6 (A)
