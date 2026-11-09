@@ -18,7 +18,8 @@ Lemma nested_kernel_inductive_bodies_inv ds signatures prefix levels constraints
   nested_inductive_bodies ds signatures prefix levels constraints valid_sort guard kn signature rawmd i bodies raws ↦ Some checked ->
   checked = kernel_bodies_view ds (direct_instanceb levels constraints) kn
     #|signature.(signature_bodies)| #|signature.(signature_params)|
-    (Instance.of_level_instance (abstract_instance signature.(signature_universes))) bodies raws.
+    (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
+    signature.(signature_npars) signature.(signature_params) i bodies raws.
 Proof.
   induction bodies as [|body bodies ih] in i, raws, checked |- *; destruct raws as [|raw raws];
     cbn [nested_inductive_bodies kernel_bodies_view]; intros h;
@@ -34,8 +35,7 @@ Proof.
     unfold direct_finish_constructor_metadata, direct_prepared_finish_constructor_metadata in hone.
     destruct (_ && _ && _); [|kernel_none].
     apply kernel_ret_inv in hone. injection hone as <-.
-    unfold direct_finished_body, kernel_body_view. f_equal.
-    exact (kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
+    exact (kernel_finished_body_view _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
 Qed.
 
 Lemma nested_kernel_inductive_inv sprop guard decls (env : Ast.Env.global_env_ext) kn raw checked

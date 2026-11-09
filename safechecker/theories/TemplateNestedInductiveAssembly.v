@@ -50,6 +50,8 @@ Proof.
    TemplateDirectInductiveCheck.u trans_mutual_signature trans_inductive_signature signature_bodies signature_params
    signature_universes signature_finite signature_npars signature_sort signature_indices] in finish.
  rw ?length_map ?trans_local_length in finish. fold(abstract_ind_instance md) in finish.
+ set (raw' := direct_projections_raw _ _ _ i raw datas) in finish.
+ change (Ast.Env.ind_kelim raw') with (Ast.Env.ind_kelim raw) in finish.
  destruct positive; [|destruct finish as [domain impossible]; discriminate(impossible domain)].
  cbn [andb] in finish.
  fold (direct_block_sorts kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) Σ) in finish.
@@ -59,13 +61,13 @@ Proof.
  cbn [andb] in finish.
  destruct (direct_block_projections kn #|md.(ind_bodies)| i (abstract_ind_instance md) md.(ind_npars)
    (trans_local md.(ind_params)) (trans_local body.(ind_indices)) (Some raw.(Ast.Env.ind_kelim))
-   md.(ind_finite) datas raw.(Ast.Env.ind_projs)) eqn:projections.
+   md.(ind_finite) datas raw'.(Ast.Env.ind_projs)) eqn:projections.
  2:{ destruct finish as [domain impossible]; discriminate(impossible domain). }
  destruct finish as [domain finished]. specialize(finished domain). cbn in finished.
  injection finished as same. subst checked.
  destruct(template_nested_exhaustive_checked_constructors_sound wfΣ kernel kn md wfAr fresh
    (staged_completed_view ds) translated rawmd i body _ datas instance bodycount
    (ind_relevance_compat bodyValid) evidence accepted) as [[cds [[constructors encoded] readback]]].
- eapply direct_finished_body_correct; eassumption.
+ eapply (direct_finished_body_correct _ _ _ _ _ raw'); eassumption.
 Qed.
 End Assembly.

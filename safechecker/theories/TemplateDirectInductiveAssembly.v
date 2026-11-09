@@ -210,6 +210,8 @@ Proof.
   rw ?length_map ?trans_local_length (direct_arities_signature_counts Σ kn md formed).
   fold (abstract_ind_instance md).
   fold (direct_block_sorts kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) Σ).
+  set (raw' := direct_projections_raw _ _ _ i raw datas).
+  change (Ast.Env.ind_kelim raw') with (Ast.Env.ind_kelim raw).
   destruct positive.
   2: { exists None. split; [eapply hasdef_bind; [exact execution|apply hasdef_ret]|exact I]. }
   destruct (direct_block_sorts kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) Σ
@@ -217,12 +219,13 @@ Proof.
   2: { exists None. split; [eapply hasdef_bind; [exact execution|apply hasdef_ret]|exact I]. }
   destruct (direct_block_projections kn #|md.(ind_bodies)| i (abstract_ind_instance md) md.(ind_npars)
     (trans_local md.(ind_params)) (trans_local body.(ind_indices)) (Some raw.(Ast.Env.ind_kelim))
-    md.(ind_finite) datas raw.(Ast.Env.ind_projs)) eqn:projections.
+    md.(ind_finite) datas raw'.(Ast.Env.ind_projs)) eqn:projections.
   2: { exists None. split; [eapply hasdef_bind; [exact execution|apply hasdef_ret]|exact I]. }
-  exists (Some (direct_finished_body (trans_inductive_signature body) raw datas)).
+  exists (Some (direct_finished_body (trans_inductive_signature body) raw' datas)).
   split; [eapply hasdef_bind; [exact execution|apply hasdef_ret]|].
   destruct (positiveSound eq_refl) as [positive].
-  eapply direct_finished_body_correct; try eassumption. exact(constructors positive).
+  exact (direct_finished_body_correct Σ kn md i body raw' datas cds bodyValid encoded (constructors positive)
+    readback sorts projections).
 Qed.
 End FinishBody.
 

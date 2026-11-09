@@ -29,7 +29,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateDirectCheckH
   TemplateDirectCheckCasts TemplateDirectDeclarationCheck TemplateIndCheck TemplateDirectBlockConstructors
   TemplateConstructorReadback TemplateStagedEnvironment TemplateDirectConversionModel
   TemplateDirectArityCheck TemplateDirectInductiveCheck TemplateKernelView TemplateExportSupport
-  TemplateKernelViewErase.
+  TemplateKernelViewErase TemplateDirectProjectionFields.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.PCUIC Require PCUICAstUtils.
 From MetaRocq.Export Require Import ExportJsonTerm ExportJsonEnv TemplateContract.
@@ -409,20 +409,37 @@ Proof.
   now apply kv_name_constructor_exportable.
 Qed.
 
-Lemma kernel_bodies_view_exportable ds vi kn ninds npars u sigs raws :
+(** The projections of a checked block: each is the input's or its type's
+    view. *)
+Lemma kx_block_projections_view ds kn ninds i u npars params ctors raws :
+  staged_exportable ds -> forallb exportable_pbody raws ->
+  forallb exportable_pbody
+    (direct_block_projections_view (direct_projection_view ds) kn ninds i u npars params ctors raws).
+Proof.
+  intros hds. pose proof (staged_backend_exportable ds hds) as hb.
+  pose proof (direct_block_projections_view_cases (direct_projection_view ds) kn ninds i u npars params ctors raws)
+    as hc.
+  induction hc as [|raw kept raws kepts hk _ ih]; cbn; [easy|].
+  move=> /andP [hr hraws]. rewrite (ih hraws) andb_true_r.
+  destruct hk as [e|e]; subst kept; [exact hr|].
+  unfold exportable_pbody, direct_projection_retype, direct_projection_view in *. cbn.
+  now apply direct_cast_view_exportable.
+Qed.
+
+Lemma kernel_bodies_view_exportable ds vi kn ninds npars u spars params i sigs raws :
   staged_exportable ds ->
   forallb (fun s => exportable_ctx s.(signature_indices) && exportable s.(signature_type)) sigs ->
   forallb exportable_ibody raws ->
-  forallb exportable_ibody (kernel_bodies_view ds vi kn ninds npars u sigs raws).
+  forallb exportable_ibody (kernel_bodies_view ds vi kn ninds npars u spars params i sigs raws).
 Proof.
-  intros hds. induction sigs as [|s sigs ih] in raws |- *; cbn; [easy|].
+  intros hds. induction sigs as [|s sigs ih] in i, raws |- *; cbn; [easy|].
   move=> /andP [/andP [hidx hty] hsigs].
   destruct raws as [|r raws]; cbn; [easy|]. move=> /andP [hr hraws].
   rewrite ih // andb_true_r. unfold exportable_ibody, kernel_body_view in *. cbn.
   rtoProp. repeat split; [exact hidx|exact hty| |].
   - rewrite forallb_map. eapply forallb_impl; [|eassumption]. intros.
     now apply kernel_constructor_view_exportable.
-  - assumption.
+  - now apply kx_block_projections_view.
 Qed.
 
 Lemma kernel_inductive_view_exportable univs decls kn m :

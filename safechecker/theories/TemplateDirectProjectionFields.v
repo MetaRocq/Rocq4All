@@ -297,3 +297,96 @@ Proof.
   rw (direct_constructor_names_trans kn ninds #|m.(ind_params)| u _ _ encoded).
   exact (direct_projections_complete m body kn i indices checked).
 Qed.
+
+(** ** Projection types in the checker's view
+
+    The checker types constructor fields in its view ([direct_cast_view]:
+    casts removed, unsaturated inductive and constructor heads eta
+    expanded), and computes a projection's type from those checked fields.
+    An input projection whose type is not the computed one as given is
+    compared in that same view; its viewed type is the one that is checked
+    and kept. Inputs whose projection types are already exact are left
+    unchanged. *)
+Definition direct_projection_retype (view : Ast.term -> Ast.term) (raw : Ast.Env.projection_body) :=
+  {| Ast.Env.proj_name := raw.(Ast.Env.proj_name);
+     Ast.Env.proj_relevance := raw.(Ast.Env.proj_relevance);
+     Ast.Env.proj_type := view raw.(Ast.Env.proj_type) |}.
+
+Fixpoint direct_projection_fields_view view kn i npars params args k (raws : list Ast.Env.projection_body) :=
+  match raws with
+  | [] => []
+  | raw :: rest =>
+      (if direct_projection_field kn i npars params args k raw then raw
+       else direct_projection_retype view raw)
+      :: direct_projection_fields_view view kn i npars params args (S k) rest
+  end.
+
+Definition direct_projections_view view kn i npars params
+    (ctors : list Ast.Env.constructor_body) (raws : list Ast.Env.projection_body) :=
+  match ctors with
+  | [cd] => direct_projection_fields_view view kn i npars params cd.(Ast.Env.cstr_args) 0 raws
+  | _ => raws
+  end.
+
+(** On the block's checked (abstracted) constructors. *)
+Definition direct_block_projections_view view kn ninds i u npars params
+    (ctors : list Ast.Env.constructor_body) raws :=
+  direct_projections_view view kn i npars params
+    (map (direct_name_constructor kn ninds #|params| u) ctors) raws.
+
+Lemma direct_projection_fields_view_id view kn i npars params args k raws :
+  direct_projection_fields kn i npars params args k raws = true ->
+  direct_projection_fields_view view kn i npars params args k raws = raws.
+Proof.
+  induction raws as [|raw raws ih] in k |- *; cbn; [reflexivity|].
+  intros h. apply andb_true_iff in h as [hraw hrest]. rw hraw (ih _ hrest). reflexivity.
+Qed.
+
+Lemma direct_projections_view_id view kn i npars params indices permission finite ctors raws :
+  direct_projections kn i npars params indices permission finite ctors raws = true ->
+  direct_projections_view view kn i npars params ctors raws = raws.
+Proof.
+  unfold direct_projections, direct_projections_view.
+  destruct raws as [|raw raws].
+  - destruct ctors as [|cd [|]]; reflexivity.
+  - destruct ctors as [|cd [|]]; try reflexivity.
+    intros h. apply andb_true_iff in h as [_ h]. exact (direct_projection_fields_view_id _ _ _ _ _ _ _ _ h).
+Qed.
+
+Lemma direct_block_projections_view_id view kn ninds i u npars params indices permission finite datas raws :
+  direct_block_projections kn ninds i u npars params indices permission finite datas raws = true ->
+  direct_block_projections_view view kn ninds i u npars params (map direct_constructor_checked datas) raws = raws.
+Proof.
+  unfold direct_block_projections, direct_block_projections_view. rw map_map.
+  apply direct_projections_view_id.
+Qed.
+
+(** Each kept projection is its input or its input in the view. *)
+Lemma direct_projection_fields_view_cases view kn i npars params args k raws :
+  All2 (fun raw kept => kept = raw \/ kept = direct_projection_retype view raw)
+    raws (direct_projection_fields_view view kn i npars params args k raws).
+Proof.
+  induction raws as [|raw raws ih] in k |- *; cbn; constructor; [|exact (ih _)].
+  destruct direct_projection_field; [left|right]; reflexivity.
+Qed.
+
+Lemma direct_block_projections_view_cases view kn ninds i u npars params ctors raws :
+  All2 (fun raw kept => kept = raw \/ kept = direct_projection_retype view raw)
+    raws (direct_block_projections_view view kn ninds i u npars params ctors raws).
+Proof.
+  unfold direct_block_projections_view, direct_projections_view.
+  destruct (map _ ctors) as [|cd [|]];
+    try (induction raws; constructor; [left; reflexivity|assumption]).
+  apply direct_projection_fields_view_cases.
+Qed.
+
+Lemma direct_block_projections_view_ext view view' kn ninds i u npars params ctors raws :
+  (forall t, view t = view' t) ->
+  direct_block_projections_view view kn ninds i u npars params ctors raws =
+  direct_block_projections_view view' kn ninds i u npars params ctors raws.
+Proof.
+  intros same. unfold direct_block_projections_view, direct_projections_view.
+  destruct (map _ ctors) as [|cd [|]]; try reflexivity.
+  generalize 0. induction raws as [|raw raws ih]; intros k; cbn; [reflexivity|].
+  rw ih. unfold direct_projection_retype. rw same. reflexivity.
+Qed.

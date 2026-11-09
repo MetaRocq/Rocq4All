@@ -8,7 +8,7 @@ From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.SafeChecker Require Import TemplateStagedEnvironment TemplateDirectConstructorCheck TemplateDirectConversionModel TemplateDirectDeclarationCheck TemplateDirectCheck TemplateDirectArityCheck
   TemplateStagedBlockConstructors TemplateDirectBlockPositivity
   TemplateDirectInductiveSorts TemplateDirectProjectionFields TemplateDirectEnvCheck
-  TemplateFenv TemplateStagedFenv.
+  TemplateFenv TemplateStagedFenv TemplateDirectCheckCasts.
 From Partial Require Import Util Partial PFix.
 Set Default Goal Selector "!".
 
@@ -34,6 +34,24 @@ Definition direct_finished_body (signature : template_inductive_signature)
      Ast.Env.ind_projs := raw.(Ast.Env.ind_projs);
      Ast.Env.ind_relevance := signature.(signature_relevance) |}.
 
+(** An input body with other projections. *)
+Definition direct_with_projections (raw : Ast.Env.one_inductive_body) projs : Ast.Env.one_inductive_body :=
+  {| Ast.Env.ind_name := raw.(Ast.Env.ind_name);
+     Ast.Env.ind_indices := raw.(Ast.Env.ind_indices);
+     Ast.Env.ind_sort := raw.(Ast.Env.ind_sort);
+     Ast.Env.ind_type := raw.(Ast.Env.ind_type);
+     Ast.Env.ind_kelim := raw.(Ast.Env.ind_kelim);
+     Ast.Env.ind_ctors := raw.(Ast.Env.ind_ctors);
+     Ast.Env.ind_projs := projs;
+     Ast.Env.ind_relevance := raw.(Ast.Env.ind_relevance) |}.
+
+(** The view of a projection type that is not exact as given: the view
+    constructor fields are checked in ([direct_cast_view]: casts removed,
+    unsaturated inductive and constructor heads eta expanded). Instances are
+    not tested here; the constructors' check has tested them. *)
+Definition direct_projection_view (ds : template_staged_declarations) :=
+  @direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (fun _ _ => true).
+
 Definition direct_finished_block (signature : template_mutual_signature)
     (bodies : list Ast.Env.one_inductive_body) : Ast.Env.mutual_inductive_body :=
   {| Ast.Env.ind_finite := signature.(signature_finite);
@@ -57,8 +75,16 @@ Local Definition ninds := #|signature.(signature_bodies)|.
 Local Definition params := signature.(signature_params).
 Local Definition arities := map (direct_signature_realargs params) signature.(signature_bodies).
 
+(** The input with its projections in the constructors' view
+    ([direct_block_projections_view]). *)
+Definition direct_projections_raw i (raw : Ast.Env.one_inductive_body) datas :=
+  direct_with_projections raw
+    (direct_block_projections_view (direct_projection_view ds) kn ninds i u
+      signature.(signature_npars) params (map direct_constructor_checked datas) raw.(Ast.Env.ind_projs)).
+
 (** Metadata completion shares the prepared universe state. *)
-Definition direct_prepared_finish_constructor_metadata prepared i body raw datas (positive:bool) : partial (option Ast.Env.one_inductive_body) :=
+Definition direct_prepared_finish_constructor_metadata prepared i body raw0 datas (positive:bool) : partial (option Ast.Env.one_inductive_body) :=
+  let raw := direct_projections_raw i raw0 datas in
   if positive &&
         direct_prepared_block_sorts kn ninds #|params| u prepared (Some raw.(Ast.Env.ind_kelim))
           datas signature.(signature_finite) body.(signature_sort) &&
@@ -94,6 +120,19 @@ Definition direct_inductive_body :=
   direct_prepared_inductive_body (prepare_universes constraints).
 
 End Bodies.
+
+(** Projections that pass the check as given are kept as given. *)
+Lemma direct_projections_raw_id ds kn signature i raw datas indices permission finite :
+  direct_block_projections kn #|signature.(signature_bodies)| i
+    (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
+    signature.(signature_npars) signature.(signature_params) indices permission finite datas
+    raw.(Ast.Env.ind_projs) = true ->
+  direct_projections_raw ds kn signature i raw datas = raw.
+Proof.
+  intros h. unfold direct_projections_raw, ninds, u, params.
+  rewrite (direct_block_projections_view_id _ _ _ _ _ _ _ _ _ _ _ _ h).
+  destruct raw; reflexivity.
+Qed.
 
 Definition direct_inductive_bodies ds signatures levels constraints retro valid_sort guard kn signature :=
   direct_prepared_inductive_bodies ds signatures levels retro valid_sort guard kn signature (prepare_universes constraints).

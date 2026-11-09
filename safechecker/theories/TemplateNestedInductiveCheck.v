@@ -14,7 +14,7 @@ Definition nested_finish_constructor_checks ds prefix_constraints constraints kn
  p_bind (nested_typed_exhaustive_check_constructors (staged_completed_view ds) prefix_constraints kn rawmd
    (map (direct_signature_realargs signature.(signature_params)) signature.(signature_bodies)) i
    (map direct_constructor_checked datas))
-   (direct_finish_constructor_metadata constraints kn signature i body raw datas).
+   (direct_finish_constructor_metadata ds constraints kn signature i body raw datas).
 
 (** The constructor types are checked through the signature backend
     [signatures] (the checker passes the indexed one, [se_direct_signatures]). *)

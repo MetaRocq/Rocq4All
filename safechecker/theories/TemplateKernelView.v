@@ -50,7 +50,7 @@ From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateFenv
   TemplateDirectInductiveCheck TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck
   TemplateDirectCheckCasts TemplateDirectArityCheck TemplateStagedEnvironment TemplateStagedBlockConstructors
   TemplateStagedDirectCheck TemplateDirectBlockConstructors TemplateDirectConstructorCheck
-  TemplateDirectConversionModel TemplateConstructorReadback TemplateConversion TemplateConversionTwoContexts TemplateEnvUniverses TemplateExportSupport TemplateDirectCheckSpines TemplateDirectCheckHeads TemplateStagedFenv.
+  TemplateDirectConversionModel TemplateConstructorReadback TemplateConversion TemplateConversionTwoContexts TemplateEnvUniverses TemplateExportSupport TemplateDirectCheckSpines TemplateDirectCheckHeads TemplateStagedFenv TemplateDirectProjectionFields.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -118,23 +118,28 @@ Definition kernel_constructor_view ds valid_instance kn ninds npars u (c : Ast.E
     (kernel_named_constructor_view ds valid_instance (direct_name_constructor kn ninds npars u c)).
 
 (** A body of the block, from its signature and its input. *)
-Definition kernel_body_view ds valid_instance kn ninds npars u
+(** Its projections are kept in the view of its checked constructors
+    ([direct_block_projections_view]); [spars] and [params] are the
+    block's parameters, [i] the body's position. *)
+Definition kernel_body_view ds valid_instance kn ninds npars u spars params i
     (s : template_inductive_signature) (r : Ast.Env.one_inductive_body) : Ast.Env.one_inductive_body :=
+  let ctors := map (kernel_constructor_view ds valid_instance kn ninds npars u) r.(Ast.Env.ind_ctors) in
   {| Ast.Env.ind_name := s.(signature_name);
      Ast.Env.ind_indices := s.(signature_indices);
      Ast.Env.ind_sort := s.(signature_sort);
      Ast.Env.ind_type := s.(signature_type);
      Ast.Env.ind_kelim := r.(Ast.Env.ind_kelim);
-     Ast.Env.ind_ctors := map (kernel_constructor_view ds valid_instance kn ninds npars u) r.(Ast.Env.ind_ctors);
-     Ast.Env.ind_projs := r.(Ast.Env.ind_projs);
+     Ast.Env.ind_ctors := ctors;
+     Ast.Env.ind_projs := direct_block_projections_view (direct_projection_view ds)
+       kn ninds i u spars params ctors r.(Ast.Env.ind_projs);
      Ast.Env.ind_relevance := s.(signature_relevance) |}.
 
-Fixpoint kernel_bodies_view ds valid_instance kn ninds npars u
+Fixpoint kernel_bodies_view ds valid_instance kn ninds npars u spars params i
     (signatures : list template_inductive_signature) (raws : list Ast.Env.one_inductive_body) :=
   match signatures, raws with
   | s :: signatures, r :: raws =>
-      kernel_body_view ds valid_instance kn ninds npars u s r ::
-      kernel_bodies_view ds valid_instance kn ninds npars u signatures raws
+      kernel_body_view ds valid_instance kn ninds npars u spars params i s r ::
+      kernel_bodies_view ds valid_instance kn ninds npars u spars params (S i) signatures raws
   | _, _ => []
   end.
 
@@ -146,7 +151,8 @@ Definition kernel_inductive_view univs (decls : Ast.Env.global_declarations) kn
   let u := Instance.of_level_instance (abstract_instance signature.(signature_universes)) in
   direct_finished_block signature
     (kernel_bodies_view ds valid_instance kn #|signature.(signature_bodies)|
-      #|signature.(signature_params)| u signature.(signature_bodies) raw.(Ast.Env.ind_bodies)).
+      #|signature.(signature_params)| u signature.(signature_npars) signature.(signature_params) 0
+      signature.(signature_bodies) raw.(Ast.Env.ind_bodies)).
 
 (** A constant registered as a primitive type ([direct_registered_tags])
     is checked against its primitive shape and returned unchanged. *)
@@ -359,12 +365,31 @@ Proof.
   - exact (direct_cast_view_ext _ signatures (staged_direct_signatures ds) hlook hread _ _).
 Qed.
 
+(** A finished body is the kernel view of its input. *)
+Lemma kernel_finished_body_view ds signatures levels constraints retro valid_sort guard kn signature i
+    body raw datas (agree : staged_signatures_agree ds signatures) :
+  staged_prepared_block_constructors_with ds signatures levels (UniversesDec.prepare_universes constraints)
+    retro valid_sort guard kn #|signature.(signature_bodies)| i
+    (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
+    signature.(signature_params) body.(signature_indices) raw.(Ast.Env.ind_ctors) ↦ Some datas ->
+  direct_finished_body body (direct_projections_raw ds kn signature i raw datas) datas =
+  kernel_body_view ds (direct_instanceb levels constraints) kn
+    #|signature.(signature_bodies)| #|signature.(signature_params)|
+    (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
+    signature.(signature_npars) signature.(signature_params) i body raw.
+Proof.
+  intros hdatas. pose proof (hctors := kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
+  unfold direct_finished_body, kernel_body_view, direct_projections_raw, direct_with_projections.
+  cbn zeta. cbn [Ast.Env.ind_kelim Ast.Env.ind_projs]. rewrite hctors. reflexivity.
+Qed.
+
 Lemma kernel_inductive_bodies_inv ds signatures levels constraints retro valid_sort guard kn signature i
     bodies raws checked (agree : staged_signatures_agree ds signatures) :
   direct_inductive_bodies ds signatures levels constraints retro valid_sort guard kn signature i bodies raws ↦ Some checked ->
   checked = kernel_bodies_view ds (direct_instanceb levels constraints) kn
     #|signature.(signature_bodies)| #|signature.(signature_params)|
-    (Instance.of_level_instance (abstract_instance signature.(signature_universes))) bodies raws.
+    (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
+    signature.(signature_npars) signature.(signature_params) i bodies raws.
 Proof.
   induction bodies as [|body bodies ih] in i, raws, checked |- *; destruct raws as [|raw raws];
     unfold direct_inductive_bodies in *; cbn [direct_prepared_inductive_bodies kernel_bodies_view]; intros h;
@@ -380,8 +405,7 @@ Proof.
     unfold direct_prepared_finish_constructor_metadata in hone.
     destruct (_ && _ && _); [|kernel_none].
     apply kernel_ret_inv in hone. injection hone as <-.
-    unfold direct_finished_body, kernel_body_view. f_equal.
-    exact (kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
+    exact (kernel_finished_body_view _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
 Qed.
 
 Section Arities.

@@ -92,7 +92,7 @@ Proof.
  { eapply(nested_typed_executed_constructors_complete wfΣ kernel completed kn md wfAr fresh);
      eassumption. }
  subst accepted.
- pose proof(direct_finish_constructor_metadata_complete Σ kn md i body raw datas valid erased same)as expected.
+ pose proof(direct_finish_constructor_metadata_complete Σ kn md ds i body raw datas valid erased same)as expected.
  symmetry. eapply direct_hasdef_unique;[exact expected|exact finished].
 Qed.
 

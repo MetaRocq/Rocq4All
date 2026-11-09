@@ -48,7 +48,7 @@ Lemma direct_finish_constructor_metadata_complete i body raw datas
     (same : Forall2 (fun cd data => trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)|
         (abstract_ind_instance md) cd = data.(direct_constructor_checked) /\
       Forall2 (eq_sort (arities_env Σ kn md)) (map decl_sort cd.(cstr_args)) data.(direct_constructor_sorts)) body.(ind_ctors) datas) :
-  direct_finish_constructor_metadata Σ kn (trans_mutual_signature md) i
+  direct_finish_constructor_metadata ds Σ kn (trans_mutual_signature md) i
     (trans_inductive_signature body) raw datas true ↦ Some raw.
 Proof.
   assert (sorts : direct_block_sorts kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md)
@@ -67,9 +67,17 @@ Proof.
   assert (fields : map direct_constructor_checked datas =
     map (trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md)) body.(ind_ctors)).
   { clear -same. induction same as [|cd data cds datas [encoded _] same ih]; cbn; [reflexivity|]. now rw -encoded ih. }
+  assert (kept : direct_projections_raw ds kn (trans_mutual_signature md) i raw datas = raw).
+  { assert (hp : raw.(Ast.Env.ind_projs) = map trans_projection_body body.(ind_projs)).
+    { clear -erased. unfold trans_one_ind_body in erased. destruct body.(ind_kelim); [|discriminate].
+      cbn in erased. injection erased as <-. reflexivity. }
+    apply (direct_projections_raw_id _ _ _ _ _ _ (trans_local body.(ind_indices)) body.(ind_kelim) md.(ind_finite)).
+    cbn [trans_mutual_signature signature_bodies signature_universes signature_npars signature_params].
+    rw hp length_map. exact projections. }
   unfold trans_one_ind_body in erased. destruct body.(ind_kelim) as [kelim|] eqn:elimination; [|discriminate].
   cbn in erased. injection erased as <-.
   unfold direct_finish_constructor_metadata, direct_prepared_finish_constructor_metadata.
+  rewrite kept.
   cbv beta iota zeta delta [TemplateDirectInductiveCheck.ninds TemplateDirectInductiveCheck.params TemplateDirectInductiveCheck.u
     TemplateDirectInductiveCheck.arities trans_mutual_signature trans_inductive_signature signature_bodies signature_params signature_universes
     signature_finite signature_npars signature_sort signature_indices].
