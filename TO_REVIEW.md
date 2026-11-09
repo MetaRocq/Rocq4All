@@ -3888,7 +3888,9 @@ equal erasures) would fail for `f` against `tUpA T s' f`. Requiring `whnf f`
 makes the lift's erasure as stuck as `f`'s. No rule pushes the lift into a
 lambda: `tUpA T s' (tLambda ..)` is a value whose erasure is a lambda.
 
-## 90. The open assumptions under the arity lift (decided, to review)
+## 90. The open assumptions under the arity lift (RULED 2026-11-09)
+
+RULED 2026-11-09: go with 90 and 91.
 
 `Property1` (`DeepTypeCtorInjStatement`) is unchanged in text. It relates two
 weak head normal types, and an arity lift is never a type: `tUpA T s' f` is
@@ -3904,7 +3906,9 @@ In the erasure determinism proof, `not_up` now excludes `tUpA` as well, since
 every use is about a type or a neutral, and `whnf_upA_peel` reads a relevant
 weak head normal form through its arity lifts before the stuck analysis.
 
-## 91. Downstream views of the arity lift (decided, to review)
+## 91. Downstream views of the arity lift (RULED 2026-11-09)
+
+RULED 2026-11-09: go with 90 and 91.
 
 - The annotation skeleton keeps an arity lift as a node,
   `tUpA (tSort Type0) Type0 (skeleton f)`, instead of erasing it as it
