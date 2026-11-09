@@ -26,7 +26,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require Import PCUICInductiveRenaming PCUICInductiveRenamingFacts PCUICPositivityDefault.
 From MetaRocq.PCUIC Require Import PCUICWeakeningEnv.
-From MetaRocq.SetModel Require Import SetTheory SetLogic SupportedNestedSpec NestedMutualSyntax NestedMutualDeclarations.
+From MetaRocq.SetModel Require Import SetTheory SetLogic SupportedNestedSpec NestedMvpIContainer NestedMutualSyntax NestedMutualDeclarations.
 From MetaRocq.SetModel Require Import ModelNestedContainerRealization ModelNestedBlockRealization.
 From MetaRocq.SetModel Require Import NestedMvpCompile NestedMvpTarget ModelNestedMvpCorr ModelGenericBlockRealization.
 From MetaRocq.SetModel Require Import NestedMvpCtorTyping NestedMvpBodyCheck.
@@ -57,8 +57,34 @@ Qed.
 Definition mvp_params_noocb (kn tg : kername) (md : mutual_inductive_body) : bool :=
   forallb (fun d => no_ind_occ kn d.(decl_type) && no_ind_occ tg d.(decl_type)) md.(ind_params).
 
+(** G5 stage 2, transitional (lifted once [container_field_transfer] is
+    proved on [iblock_shape]): the containers of the occurrence keys are
+    index-free MVP containers ([nested_container]).  Every key of the former
+    [nested_occ] gate satisfies it, so no previously accepted block is
+    rejected. *)
+Definition mvp_keys_nestedb (rest : global_declarations) kn tg md : bool :=
+  forallb (fun k => match mvp_container rest k with
+    | Some cmd => SupportedNestedSpec.nested_container cmd cmd.(ind_npars)
+    | None => false end) (mvp_keys rest kn tg md).
+
 Definition mvp_transfer_okb (rest : global_declarations) kn tg md : bool :=
-  mvp_occurrences_okb rest kn tg md && mvp_monomorphicb md && mvp_counts_okb rest kn tg md.
+  mvp_occurrences_okb rest kn tg md && mvp_monomorphicb md && mvp_counts_okb rest kn tg md &&
+  mvp_keys_nestedb rest kn tg md.
+
+Lemma mvp_keys_nested_indices rest kn tg md g q t ind k :
+  mvp_keys_nestedb rest kn tg md -> In k (mvp_keys rest kn tg md) ->
+  mvp_occurrence rest kn tg g q t = Some (ind, k) -> mvp_occ_indices rest kn tg t = [].
+Proof.
+  intros hkn hin ho.
+  have [hio _] := mvp_occurrence_some _ _ _ _ _ _ _ ho.
+  move: ho. rewrite /mvp_occurrence hio. destruct (g <=? q); [|discriminate].
+  destruct t; try discriminate. intros [= e1 e2]. subst ind k.
+  destruct (mvp_iocc_split _ _ _ _ _ hio) as (cdecl & body & hlk & hb & _ & hnp' & hlen' & _).
+  move: hkn => /forallb_forall /(_ _ hin). rewrite /mvp_container /= hlk => hcont.
+  have hnil := proj1 (nested_container_body_indices _ _ _ hcont (nth_error_In _ _ hb)).
+  rewrite hnil Nat.add_0_r in hlen'.
+  by rewrite /mvp_occ_indices hnp' -hlen' skipn_all.
+Qed.
 
 
 (** Decision (a): every reference [tInd kn j] (more generally every
@@ -265,7 +291,7 @@ Lemma target_npars : mt.(ind_npars) = np.
 Proof. by rw /mt /= /mvp_params List.length_rev length_map. Qed.
 
 Lemma source_mono : md.(ind_universes) = Monomorphic_ctx.
-Proof. move: transfer => /andP [/andP [_ /mvp_monomorphicb_spec h] _]. exact h. Qed.
+Proof. move: transfer => /andP [/andP [/andP [_ /mvp_monomorphicb_spec h] _] _]. exact h. Qed.
 
 Lemma target_instance : consistent_instance_ext (Σt, φ) mt.(ind_universes) [].
 Proof. cbn. rw source_mono. reflexivity. Qed.
@@ -284,27 +310,30 @@ Theorem container_field_transfer g q t ind k Bs γ :
 Proof.
   intros hocc hin hno htg hl fit hγ.
   rw /mvp_original_field hocc.
-  move: hocc. rw /mvp_occurrence. destruct (nested_occ rest kn t) eqn:hn; [|discriminate]. destruct (g <=? q); [|discriminate].
+  move: hocc. rw /mvp_occurrence. destruct (mvp_iocc rest kn t) eqn:hn; [|discriminate]. destruct (g <=? q); [|discriminate].
   destruct t; try discriminate.
-  rewrite (mvp_firstn_occ _ _ _ _ _ hn) (mvp_occ_indices_occ _ _ tg _ hn).
+  destruct (mvp_iocc_split _ _ _ _ _ hn) as (cdecl & body & hlk & hb & _ & hnp' & hlen' & _ & _ & hneq').
   intros heq; injection heq; clear heq; intros hk hind; subst ind k.
+  have hcont0 : SupportedNestedSpec.nested_container cdecl cdecl.(ind_npars).
+  { have kn0 : mvp_keys_nestedb rest kn tg md by move: transfer => /andP [_ h]; exact h.
+    move: kn0 => /forallb_forall /(_ _ hin). rw /mvp_container /= hlk. exact. }
+  have hnil := proj1 (nested_container_body_indices _ _ _ hcont0 (nth_error_In _ _ hb)).
+  rewrite hnil Nat.add_0_r in hlen'.
+  have ef : firstn (mvp_ind_npars rest ind0 args) args = args by rewrite hnp' -hlen' firstn_all.
+  have ei : mvp_occ_indices rest kn tg (tInd ind0 ui args) = [] by rewrite /mvp_occ_indices hnp' -hlen' skipn_all.
+  rewrite ef ei. rewrite ef in hin.
+  have hcont : SupportedNestedSpec.nested_container cdecl #|args| by rewrite hlen'.
+  clear hcont0 hnil ef ei hnp' hn.
   destruct ind0 as [C b]. cbn [inductive_mind inductive_ind fst snd] in *.
+  have hneq : negb (C == kn) by destruct (eqb_spec C kn); [contradiction|reflexivity].
   set k2 := map (fun a => nested_map_names (mvp_rename kn tg) (mvp_lower q a)) args.
-  assert (hfacts : exists cdecl body, negb (C == kn) /\
-      lookup_global rest C = Some (InductiveDecl cdecl) /\ nth_error (ind_bodies cdecl) b = Some body /\
-      nested_container cdecl #|args|).
-  { move: (hn). rw /nested_occ /=. move=> /andP [hneq].
-    destruct (lookup_global rest C) as [[|cdecl]|] eqn:hlk; try discriminate.
-    destruct (nth_error (ind_bodies cdecl) b) as [body|] eqn:hb; [|discriminate].
-    move=> /andP [hcont _]. now exists cdecl, body. }
-  destruct hfacts as (cdecl & body & hneq & hlk & hb & hcont).
   assert (hfacts : ind_npars cdecl = #|args| /\ #|ind_params cdecl| = #|args| /\
       forallb is_assumption (ind_params cdecl)).
   { move: (hcont) => /andP [/andP [/andP [/andP [/Nat.eqb_eq hnp _] /Nat.eqb_eq hpl] hass] _]. easy. }
   destruct hfacts as [hnp [hpl hass]].
   have hcmd : mvp_container rest (C, ui, k2) = Some cdecl by rw /mvp_container /= hlk.
   have hocc : mvp_ioccurrences_okb rest kn tg md.
-  { move: transfer => /andP [/andP [h1 _] h2]. exact (mvp_ioccurrences_okb_of _ _ _ _ h1 h2). }
+  { move: transfer => /andP [/andP [/andP [h1 _] h2] _]. exact (mvp_ioccurrences_okb_of _ _ _ _ h1 h2). }
   destruct (mvp_compile_icopies_certb rest kn tg md hocc _ hin) as (cmd & hc & cert).
   rw hcmd in hc. injection hc as <-.
   destruct (proj1 (proj1 (mvp_copy_okb_spec rest kn tg md) copy) _ _ hin hcmd) as (cu & hargs & _).
@@ -480,7 +509,9 @@ Proof.
   have hbody : decl_body d = None.
   { move: (proj1 (forallb_forall _ _) (mvp_depsb_assumptions _ _ _ _ _ _ _ hdeps) d (nth_error_In _ _ hi)).
     rewrite /is_assumption. by case: decl_body. }
-  have hno := fun ind k => mvp_depsb_occurrence _ _ _ _ _ _ _ hdeps i d (ind, k) hi.
+  have hkn : mvp_keys_nestedb rest kn tg md by move: transfer => /andP [_ h]; exact h.
+  have hno := fun ind k ho => mvp_depsb_occurrence_free _ _ _ _ _ _ _ hdeps i d (ind, k) hi ho
+    (mvp_keys_nested_indices _ _ _ _ _ _ _ _ _ hkn (mvp_keys_complete rest kn tg md b c i d ind k hb hc hi ho) ho).
   move: fok => /forallb_forall /(_ _ hb) /forallb_forall /(_ _ hc) /forallb_forall hf.
   have hd : In d c.(cstr_args) by apply (proj2 (in_rev _ _)), (nth_error_In _ _ hi).
   move: (hf _ hd) => /andP [htg _].
