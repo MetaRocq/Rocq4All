@@ -16,6 +16,7 @@ From MetaRocq.SafeChecker Require Import PCUICAbstractUniverseIdentity.
 From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
 From MetaRocq.PCUIC Require PCUICUnivSubst.
 From MetaRocq.PCUIC Require PCUICTelescopeWf.
+From MetaRocq.PCUIC Require PCUICSigmaCalculus PCUICInstConv.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclarations NestedMutualTyping
   NestedMutualChecking NestedStagedTyping NestedInductiveRenaming NestedInductiveRenamingTyping
   NestedInductiveRenamingPrefix FreshNameInvariance NestedMvpCompile NestedMvpTarget NestedMvpTyping NestedMutualSyntax
@@ -242,6 +243,26 @@ Qed.
 End Mono.
 
 (** ** The source and target environments *)
+
+(** G5: substituting the identity parameter instance below [i] binders is
+    a lift of the free variables (used to read [mvp_index_tele]). *)
+Lemma mvp_params_at_nth n d j : j < n -> nth_error (List.rev (mvp_params_at n d)) j = Some (tRel (d + j)).
+Proof.
+  intros hj. have hl : #|mvp_params_at n d| = n by rewrite /mvp_params_at length_map length_seq.
+  rewrite (nth_error_rev (List.rev _) j); [rewrite List.length_rev; Lia.lia|].
+  rewrite List.rev_involutive List.length_rev hl /mvp_params_at nth_error_map nth_error_seq.
+  destruct (Nat.ltb_spec (n - S j) n) as [h|h]; [|Lia.lia]. cbn. f_equal. f_equal. Lia.lia.
+Qed.
+
+Lemma subst_params_at_lift n d i t : closedn (i + n) t ->
+  subst (List.rev (mvp_params_at n d)) i t = lift d i t.
+Proof.
+  intros hc. rewrite PCUICSigmaCalculus.subst_inst_aux PCUICSigmaCalculus.lift_rename PCUICSigmaCalculus.rename_inst.
+  apply (PCUICInstConv.inst_ext_closed _ _ (i + n)); [|exact hc].
+  intros x hx. rewrite /PCUICSigmaCalculus.up /PCUICSigmaCalculus.ren /PCUICSigmaCalculus.lift_renaming.
+  destruct (Nat.leb_spec i x) as [h|h]; [|reflexivity].
+  rewrite /PCUICSigmaCalculus.subst_fn mvp_params_at_nth; [Lia.lia|]. cbn. f_equal. Lia.lia.
+Qed.
 
 Section Env.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
