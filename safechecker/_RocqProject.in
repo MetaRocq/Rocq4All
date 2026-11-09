@@ -131,6 +131,7 @@ theories/TemplateDirectCheckCompleteness.v
 theories/TemplateDirectDeclarationCheck.v
 theories/TemplateDirectEnvCheck.v
 theories/TemplateStagedEnvironment.v
+theories/TemplateFenv.v
 theories/TemplateStagedHeads.v
 theories/TemplateStagedConversion.v
 theories/TemplateStagedReaders.v
