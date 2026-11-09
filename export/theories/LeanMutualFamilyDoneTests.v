@@ -1,0 +1,84 @@
+(* Distributed under the terms of the MIT license. *)
+(** Completed-family controls: a temporary arity is not a constructor
+    inventory, and erased universe parameters still count at the source. *)
+From Stdlib Require Import List NArith Bool.
+From MetaRocq.Utils Require Import utils bytestring.
+From MetaRocq.Common Require Import BasicAst Kernames Universes Environment.
+From MetaRocq.Template Require Import Ast.
+From MetaRocq.Export Require Import LeanAst LeanQuotient LeanTranslate LeanNorm
+ LeanMutualFamilyMetadata LeanMutualFamilyDone LeanMutualSourceFamilies LeanMutualBusy.
+Import ListNotations.
+Local Open Scope bs_scope.
+Definition fd_ctor : xctor :=
+ {| xk_name := [NStr "FamilyProbe";NStr "mk"]; xk_type := XSort LvZero; xk_nfields := 0 |}.
+Definition fd_source : xind :=
+ {| xi_name := [NStr "FamilyProbe"]; xi_univs := [[NStr "u"]];
+    xi_type := XSort LvZero; xi_nparams := 0; xi_nindices := 0;
+    xi_recursive := false; xi_ctors := [fd_ctor]; xi_recs := [] |}.
+Definition fd_constructor : Env.constructor_body :=
+ {| Env.cstr_name := show_name (xk_name fd_ctor); Env.cstr_args := [];
+    Env.cstr_indices := []; Env.cstr_type := tSort Sort.sSProp; Env.cstr_arity := 0 |}.
+Definition fd_body ctors : Env.one_inductive_body :=
+ {| Env.ind_name := show_name (xi_name fd_source); Env.ind_indices := [];
+    Env.ind_sort := Sort.sSProp; Env.ind_type := tSort Sort.sSProp;
+    Env.ind_kelim := IntoAny; Env.ind_ctors := ctors; Env.ind_projs := [];
+    Env.ind_relevance := Irrelevant |}.
+Definition fd_record mask ctors names :=
+ (kn (xi_name fd_source) mask, Env.InductiveDecl
+ {| Env.ind_finite := Finite; Env.ind_npars := 0; Env.ind_npars_rec := 0;
+    Env.ind_params := []; Env.ind_bodies := [fd_body ctors];
+    Env.ind_universes := Polymorphic_ctx (names,UnivConstraintSet.empty); Env.ind_variance := None |}).
+Example family_full_inventory_is_recorded :
+ family_record_metadata 0 fd_source (mkInd (kn (xi_name fd_source) 0) 0)
+   (fd_record 0 [fd_constructor] [nNamed "u"]).
+Proof.
+ split;[reflexivity|]. do 2 eexists. split;[reflexivity|]. split;[reflexivity|].
+ split;[reflexivity|]. split;[reflexivity|]. constructor;[reflexivity|constructor].
+Qed.
+Example family_nonzero_mask_keeps_source_universe_count :
+ family_record_metadata 1 fd_source (mkInd (kn (xi_name fd_source) 1) 0)
+   (fd_record 1 [fd_constructor] []).
+Proof.
+ split;[reflexivity|]. do 2 eexists. split;[reflexivity|]. split;[reflexivity|].
+ split;[reflexivity|]. split;[reflexivity|]. constructor;[reflexivity|constructor].
+Qed.
+Example family_temporary_arity_has_no_full_inventory mask :
+ ~ FamilyCache.done_record fd_source mask (fd_record mask [] []).
+Proof.
+ intros [target [key [mb [body [decl [selected [arity [named inventory]]]]]]]].
+ inversion decl;subst mb. cbn [fd_record fd_body Env.ind_bodies] in selected.
+ destruct (inductive_ind target);cbn in selected;[inversion selected;subst body|destruct n;discriminate].
+ inversion inventory.
+Qed.
+Example family_wrong_member_index_has_no_inventory :
+ ~ family_record_metadata 1 fd_source (mkInd (kn (xi_name fd_source) 1) 1)
+   (fd_record 1 [fd_constructor] []).
+Proof.
+ intros [_ [mb [body [decl [selected rest]]]]]. inversion decl;subst mb. discriminate selected.
+Qed.
+Example family_stale_universe_header_has_no_inventory :
+ ~ family_record_metadata 0 fd_source (mkInd (kn (xi_name fd_source) 0) 0)
+   (fd_record 0 [fd_constructor] []).
+Proof.
+ intros [_ [mb [body [decl [selected [arity rest]]]]]]. inversion decl;subst mb. discriminate arity.
+Qed.
+Example family_cache_valid_initially : FamilyCache.mutual_done fd_source 1 st_init.
+Proof. apply FamilyCache.mutual_done_seed. Qed.
+Example family_source_authority_is_derived :
+ FamilyCache.mutual_done_symbols fd_source 1 (symbol_table [XDInd fd_source]).
+Proof.
+ apply family_source_symbols;[|now left]. cbn.
+ repeat constructor;cbn;intuition discriminate.
+Qed.
+
+Definition fd_unrelated_key := kn [NStr "OtherFamilyProbe"] 1.
+Definition fd_unrelated_busy := set_busy st_init
+ (KernameSet.add fd_unrelated_key KernameSet.empty).
+Example family_unrelated_busy_allows_inactive_request :
+ KernameSet.mem (kn (xi_name (family_request_owner [] fd_source)) 1)
+   (st_busy fd_unrelated_busy) = false /\
+ ~ mutual_idle fd_unrelated_busy.
+Proof.
+ split;[vm_compute;reflexivity|]. intro idle.
+ specialize (idle fd_unrelated_key). vm_compute in idle. discriminate.
+Qed.

@@ -458,9 +458,57 @@ correct universe arity and exactly the source's body presence. Public kernel
 viewing preserves both `Some` and `None`. Metadata controls reject wrong body
 presence and stale universe counts. These results concern original mask-zero
 constants, not equality of source and target type/body expressions or axiom
-admissibility. Family/constructor availability, nonzero specializations and
-whole-declaration/certificate/source equality remain separate obligations. The
-runtime importer and checker are unchanged.
+admissibility.
+
+`LeanMutualFamilyMetadata.v`, `LeanMutualFamilyDone.v` and
+`LeanMutualSourceFamilies.v` now retain completed source family records, with
+ordered inventories of all source constructors. The actual ordinary singleton
+and native mutual producers establish the inventory; temporary arities with
+empty constructor lists cannot satisfy it. The invariant handles arbitrary
+universe masks, including Eq's constraint-stripping branch, and source naming
+and resolver ownership derive its permissions internally.
+
+`run_mutual_import_completed_source_families` derives a record for every
+original source family from accepted import traversal, including members of
+explicit and nested-generated mutual groups.
+`run_mutual_import_source_family_references` transports these records into the
+checked environment: each family has a target with the source universe count,
+canonical family name and every canonical constructor name. These public
+results concern mask zero. Their target is existential; identifying it with the
+address used by every translated reference is a remaining obligation.
+
+`source_family_reachable_inactive_completed` covers actual reachable requests
+at arbitrary masks, including cached returns, whenever this family's owner is
+inactive; unrelated declarations may still be busy. Its idle-state corollary is
+`source_family_reachable_idle_completed`.
+`source_family_reachable_completed_or_active` classifies every reachable family
+request into a completed record or an active owner not yet marked done, with
+no inactivity premise.
+`source_family_done_completed` covers every final family key whose done flag is
+set; `run_mutual_import_completed_family_specializations` transports all these
+specializations into the accepted checked environment. These results do not
+prove that every nonzero reference made through an active owner eventually
+becomes done: those references may initially use temporary arities. Completing
+that coverage, fixing every reference's target address,
+and whole-declaration/certificate/source equality remain open. Tests reject
+temporary arities, stale universe headers and wrong member indices; a nonzero
+mask control checks the source universe count after erasure. The runtime
+importer and checker are unchanged.
+
+The next proof steps are, in dependency order:
+
+1. Derive each family's owner key and member index from the resolved source,
+   and retain that exact address alongside the cached constructor inventory.
+2. Prove that requests which use an active temporary family are settled by
+   the enclosing construction, and preserve their records through the rest
+   of the actual import. Apply the corresponding argument to constant and
+   recursor specializations as well.
+3. Derive each generated reference's valid mask from the translator's universe
+   validation, then compose request coverage, completion and checked-view
+   preservation into the import-wide specialized-reference theorem.
+
+These steps still precede equality of source and target types, bodies,
+parameter certificates and complete source files.
 
 `LeanMutualBusy.v` proves that every successful translation, ensure and import
 call returns with a subset of its input busy flags. Its functional induction

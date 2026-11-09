@@ -40,9 +40,13 @@ theories/LeanMutualImportRequests.v
 theories/LeanMutualBusy.v
 theories/LeanMutualDone.v
 theories/LeanMutualConstantDone.v
+theories/LeanMutualFamilyMetadata.v
+theories/LeanMutualFamilyDone.v
 theories/LeanMutualRecursorAvailability.v
 theories/LeanMutualSourceRecursors.v
 theories/LeanMutualSourceConstants.v
+theories/LeanMutualSourceFamilies.v
+theories/LeanMutualFamilyDoneTests.v
 theories/LeanMutualConstantDoneTests.v
 theories/LeanMutualImportRequestsTests.v
 theories/LeanMutualDoneTests.v
