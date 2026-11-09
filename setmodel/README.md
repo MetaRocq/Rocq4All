@@ -273,8 +273,19 @@ relation on body, index values, compiled value, translated value),
 determine the capture fields), `tau_total` (first version: for blocks without
 function fields into the block, `tau_nopib`), `tau_identity` /
 `tau_img_identity` (without captures the translation is the identity) and the
-image family `tau_img` with `tau_img_spec`. It is not yet connected to the
-environment model.
+image family `tau_img` with `tau_img_spec`. `ModelNestedTauCopy.v` adds the two
+generic readings through the translation: `tau_copy_realization` (the image of
+a copy with leading capture fields, at the capture values, is the container
+family at the key-argument values, from a field-wise correspondence
+`tblocks_corr`) and `tau_source_realization` (the image of a compiled original
+is `ind_sem` of the source body in the source interpretation, from
+`sctors_corr`). They are not yet connected to the compiler nor to the
+environment model. Known gaps before the gate can open (handoff, RESUME HERE):
+`mvp_copy_capb` is still false on every capturing block (`mvp_copies_recb`
+demands capture-free copies, and the β-field check refuses a redex argument
+that is a capture, as in `ctxbox (P : nat -> Type) (n : nat) := mk : P n ->
+ctxbox P n`), so the layer (c) statements are vacuous for captures until both
+checks are widened.
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model

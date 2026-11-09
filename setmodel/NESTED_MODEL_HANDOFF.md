@@ -4967,36 +4967,143 @@ graph-based `check_leqb_sort nb_sort bc.ind_sort@[ui]` (complete, needs the
 universe graph of the environment), stays a recorded possible widening; not
 implemented.
 
-RESUME HERE (G6b: (a)+(b) done, (c) DONE (constructors and body level,
-capture-sort check decided), (d) τ core done, 2026-11-09 third session).
-Base origin/fully-annotated-syntax unchanged (0 behind). Rebuild with
+RESUME HERE (G6b NOT finished: (a)+(b) done, (c) done EXCEPT the two gaps
+G-A/G-B below, (d) τ core + generic copy/source readings done, 2026-11-09
+fourth session; HEAD = "handoff: G6b fourth session"). Base
+origin/fully-annotated-syntax unchanged. Rebuild with
 `scratchpad/fastchain.sh` (subset chain; extra roots replace the defaults:
 list `theories/NestedEnvConsistency.vo theories/ModelNestedEnvTests.vo
 theories/NestedMvpCompileTests.vo theories/ModelNestedTau.vo
-theories/NestedMvpBodyCheckTests.vo`); the full chain (make in every
-directory, tools/test-*.py) has NOT been run on this base and is required
-once before the final G6b commit. The gate is still closed
-(`mvp_copy_okb`/`mvp_arg_okb` reject `tRel`), so every verdict is unchanged.
-The compiled target of a capturing block is now a well-typed, supported,
-plain block with a model (`mvp_compiled_target_environment`,
-`mvp_compiled_target_model` on `mvp_copy_capb`): what is left is entirely
-semantic, reading the SOURCE block through τ. Next:
-2. (d) step 4, τ-realization of a copy (`tau_img` of copy `j` at `(Bs, caps
-   ++ Is)` ≡ container body at the key-argument values and `Is`), replacing
-   `GR.nested_compiled_iblock_realization` in a τ version of
-   `ST.container_field_transfer`; needs `tau_capdet` from syntax, the
-   step-5 dependency check for copies, and a τ-reading of the
-   `ModelNestedMvpCorr.v` certificates (`mvp_compile_copy_certb`,
-   `mvp_compile_icopy_certb` are for capture-free keys: for a capturing key
-   the copy has `#|caps|` extra leading fields and indices, so the
-   certificate is not `nested_icopy_certb` as is);
-3. (d) step 6, `ModelNestedTauNewInd.v` (`nested_tau_step`, all `rm_*`),
-   two modes by `mvp_has_capturesb`; rank preservation for `rm_small`;
-4. open the gate (`mvp_env_okb`: capture-free mode unchanged, capturing mode
-   through `mvp_copy_capb` + the τ restrictions), tests (e) `ctxbox`/`node`,
-   probe (f), README, full chain.
+theories/NestedMvpBodyCheckTests.vo theories/ModelNestedTauCopy.vo`); the
+full chain (make in every directory, tools/test-*.py) has NOT been run on
+this base and is required once before the final G6b commit. The gate is
+still closed (`mvp_copy_okb`/`mvp_arg_okb` reject `tRel`), so every verdict
+is unchanged.
+
+New in the fourth session (`ModelNestedTauCopy.v`, registered after
+`ModelNestedTau.v`, imported by nothing yet):
+- Section TCopy: `tfield_corr`/`tfields_corr`/`tctor_corr`/`tblocks_corr`
+  (semantic correspondence container constructor <-> copy constructor with
+  `m` leading capture fields: `capfix`, `capfit`, `capidx`, fields) and
+  `tau_copy_fwd`, `tau_copy_bwd`, `tau_copy_realization : tblocks_corr ->
+  nth_error copies b = Some j -> tau_img j (cs ++ Is) ≡ iblock_original g kc
+  b uc v Ks Is` (`cs` capture values, `Ks` container parameter values).
+- Section TSource: `sfield_corr`/`sfields_corr`/`sctors_corr` (source
+  constructor read in the source genv `gs` <-> compiled original
+  constructor), `sfields_fwd`/`sfields_bwd`, `tau_source_realization :
+  sctors_corr b.ctors bt.ctors -> tau_img i Is ≡ ind_sem gs md b us v (As ++
+  Is)` (the τ version of `ind_sem_at`, i.e. `ni_ind`).
+  Both are generic: nothing connects them to `mvp_compile` yet.
+
+TWO GAPS FOUND in layers (b)/(c) (probe `ctxbox`/`node`, 2026-11-09: keys =
+1, captures = 1, `mvp_fields_okb = true`, `mvp_copy_capb = false`; conjuncts
+of `mvp_container_capb`: all true except `mvp_beta_key_okb`;
+`mvp_copies_recb = false`, `mvp_caps_closedb = mvp_caps_okb = true`). So
+`mvp_copy_capb` is currently FALSE on every capturing block and the layer
+(c) theorems on `mvp_copy_capb` are vacuous for captures until both are
+fixed (both fixes only widen `mvp_copy_capb`; `mvp_copy_okb` and the gate
+are untouched, so no verdict moves):
+- G-A `mvp_copies_recb` = `forallb (nested_mvp_orig_bodyb ..) mvp_copies`,
+  and `nested_mvp_orig_bodyb` (NestedSupportedTarget.v:57) demands `is_nil
+  view.(nbv_captures)`, false for every copy with captures. Needed: a
+  capture-tolerant body check for the copies inside `mvp_copy_capb`
+  (assumption fields, `rec_args_ok`, informative sort, without the `is_nil`
+  conjunct), and the users of `nested_mvp_itargetb` /
+  `mvp_compile_itargetb` (NestedMvpTarget.v:2542, NestedMvpBodyCheck.v,
+  `nested_mvp_*_spec` in NestedSupportedTarget.v:126-186, which extract
+  `nbv_captures = []`) re-proved without it for capturing copies.
+- G-B `mvp_beta_fieldb m k q dc` checks `mvp_beta_okb (mvp_wf 0) (fun _ _ =>
+  false) [] X`: the redex argument must be Π-bound inside the field. In the
+  test target the field `P n` at key `(fun k => Tree, n)` specialises to
+  `(fun k => Tree) (tRel (q + j))` with the argument a CAPTURE field, so the
+  check fails. Needed: seed `doms` with the (closed, v1) capture types at
+  the capture positions `q .. q+m-1` and a non-`aok` dummy (`tRel 0`) at the
+  `q` earlier container fields; semantically `interp_mvp_beta`'s domain
+  hypothesis holds there by `capfit` (the capture values lie in the capture
+  types). With `caps = []` this is the old check, and `pbox` stays rejected
+  (its redex argument is an earlier CONTAINER field, not a capture: do not
+  seed those positions). `mvp_beta_redb (m + q)` (typing) is unaffected.
+
+Design fixed for the rest of (d) (not yet implemented; notes also in
+`scratchpad/g6d/PLAN2.txt`):
+- `nested_tau_step`: `g_ind (kn,j) u v args := if j <? nb then tau_img gt tg
+  mt xpredT caps u v (firstn np args) j (skipn np args) else ∅`;
+  `g_ctor`/`g_branch` as `nested_step` (`ctor_val` does not depend on the
+  block). `caps j` = 0 on originals, `#|mvp_key_caps k|` on the copies of
+  `k`. `tau_img` is empty off `pars_fit` (its domain is `g_ind gt`), which
+  gives `ni_sub`.
+- τ-image genv `g'` := `gt` with `g_ind (tg,j)` replaced by `tau_img j`.
+  `gs` is the `kn -> tg` renaming of `g'` (`GR.interp_rename_on` with a
+  `genv_rename_on` as `GR.nested_step_rename_on`), so `interp gs t ≡ interp
+  g' (rename t)`; `g'` agrees with `gt` on `tg`-free terms
+  (`interp_genv_box`). `genv_ok g'` is NOT needed: instantiate universes
+  (`interp_subst_instance`) on the `tg`-free container field before the key
+  substitution.
+- Decidable check on the compiled block, capturing blocks only,
+  `tau_block_okb tg mt` (this is the recorded `mvp_tau_depfreeb` extended
+  with block-freeness; it rejects nothing accepted today and nothing that
+  passes positivity): per constructor, walking the fields with the mask
+  `R` of `ik_rec` positions: `ik_pi` refused (`tau_nopib`); an `ik_fixed`
+  field type, every `ik_rec` index term and every result index is `wfm
+  (fun c => negb (c == tg))`-free of `tg` and `noccur_between i 1` for
+  every `i` in `R`.
+- Copy side (gives `tblocks_corr`): for a container-fixed field `tc` at
+  depth `q` with target field `tt`, and `Et* := Ec` below `q`, `Et` above:
+  `interp gt Ec tc ≡ interp g' Ec tc ≡ interp g' Et* (spec q tc) ≡(β,
+  G-B doms) interp g' Et* tt ≡(R-free) interp g' Et tt`, then by the class
+  of `tt`: fixed -> `tg`-free -> `interp gt Et tt`; rec `j it` -> unfold
+  `g'`. Parameter hypothesis: `penv cmd Ks i ≡ interp g' wt (tenv caps (penv
+  mt Bs) cs) (nth i (rev k.2))`. rec/rec fields: `it = mvp_cap_args m q ++
+  map (spec q) ic`. `capfix`: capture fields are `ik_fixed`; `capfit`: `cs`
+  satisfies the capture telescope; `capidx`: the first `m` result indices
+  are `mvp_cap_args m #|args|`.
+- Original side (gives `sctors_corr`): a genuine occurrence field uses
+  `tau_copy_realization` with `cs` := values of the captured fields (fixed
+  positions, so equal on both sides), `Ks := map (interp gs Es) (firstn npc
+  args)`; `Ks_i ≡ interp g' capenv (rename (mvp_abstract cs q a_i))` by
+  `interp_subst`/`interp_lift` (a non-captured field variable must not occur
+  in a key argument); needs τ versions of `GR.mvp_copy_pars_fit` (a captured
+  argument fits the container parameter because its capture type is the
+  parameter type) and of `ST.container_field_transfer`. Every other field:
+  `interp gs Es ts ≡ interp g' Es (rename ts) ≡(R-free) interp g' Et tt`.
+- `ModelNestedTauNewInd.v`: `ni_ind` = `tau_source_realization`; `ni_rec` by
+  `nested_lfp_ind` on `tau_rel` itself (predicate `p.1 < nb -> P p.1 (Bs ++
+  p.2.1) p.2.2.2`; only direct recursive fields need an hypothesis, exactly
+  as in `ni_rec_new`; `Δd = []` by `tau_nopib`), not by `rm_rec` of the
+  target; `ni_small` by rank preservation (`tau_rel x y -> x ∈ 𝕍 n -> y ∈ 𝕍
+  n`, lfp induction, then replacement); the remaining fields follow
+  `ModelNestedNewInd.v` with the field-wise τ correspondence instead of
+  equality. `tau_capdet`/`tau_injective` are not needed by this plan.
+
+CHOICE (default (i), which needs no decision; (ii) only on the user's
+decision since it may narrow the fragment): how the compiler output is known
+to satisfy the copy correspondence.
+(i) Prove it from the compiler definitions, as `ModelNestedMvpCorr.v` does
+    for capture-free keys (`mvp_compile_icopy_certb`), with the shift `m`;
+    no new restriction. Cost: a second syntactic pass of the size of
+    `ModelNestedMvpCorr.v` + the `GR` ICorrespondence section.
+(ii) Translation validation: state the correspondence as a boolean
+    certificate on `(cmd, mt, key)` checked by the gate for capturing blocks
+    only, prove only its soundness. Decidable, rejects nothing accepted
+    today, but its completeness on the planned capture fragment would be
+    unproved (a possible silent narrowing).
+Recommendation: build the semantic layers against the boolean certificate
+(soundness is needed either way), then do (i) as the last step so that the
+gate carries no unproved-complete check; fall back to (ii) only on the
+user's decision.
+
+Next, in order:
+1. Close G-A and G-B (NestedSupportedTarget / NestedMvpTarget /
+   NestedMvpCtorTyping / NestedMvpBodyCheck); re-run the `ctxbox`/`node`
+   probe until `mvp_copy_capb = true`.
+2. `tau_block_okb`, the τ-image genv, the copy certificate and its soundness
+   (`tblocks_corr`), the original side (`sctors_corr`).
+3. `ModelNestedTauNewInd.v` (two modes by `mvp_has_capturesb`).
+4. Compiler output satisfies the certificate (OPEN CHOICE), open the gate,
+   tests `ctxbox`/`node`, Probe10, README, Print Assumptions, full chain.
 Test target: `ctxbox (P : nat -> Type0) (n : nat) := mk : P n -> ctxbox P
-n`, `node (n : nat) (h : ctxbox (fun k => Tree) n)`.
+n`, `node (n : nat) (h : ctxbox (fun k => Tree) n)` (probe source:
+`scratchpad/g6e/Cx.v`).
 
 Previous RESUME HERE (G6 (A) done, 2026-11-09). Lambda key arguments with Π-bound
 β-fields are accepted end to end (`pfbox (fun _ => Tree)`). Deferred G6 (A)
