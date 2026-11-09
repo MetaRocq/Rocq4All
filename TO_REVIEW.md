@@ -3954,6 +3954,19 @@ a type is never an arity lift (note 90). The other comparisons of the guard
 with a variable (the recursive argument of a call, the scrutinee of a match
 on it) strip nothing, as before. The skeleton run agrees with the annotated
 one by `skel_tRel`, now stated with `strip_lifts`.
+
+One reader of types had to follow (found when the skeleton lemmas were
+rebuilt): `decompose_prods`, the total product walk of the uniform prefix
+check and of the induction hypothesis entries, now walks through an arity
+lift as it walks through a type lift (`tUpA _ _ f => decompose_prods f s`).
+It is the only type reader with a default answer: on a head it does not
+recognise it says "not a recursive argument" and the check passes, where the
+partial readers (`strip_prods`, `strip_up_s`) fail. With the lift erased by
+the skeleton and kept by the walk, the annotated run would pass at an
+(ill typed) arity lift whose skeleton is a recursive argument, and
+`decompose_prods_skel`, the agreement of the two runs, would be false. On a
+typed type the clause never fires. The partial readers need no change: at an
+arity lift the annotated run fails, so it has nothing to agree with.
 The text below is the finding as it was submitted.
 
 Checked on request after the ruling of note 91: the completeness roots
