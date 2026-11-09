@@ -3632,7 +3632,9 @@ completeness files still have to be re-checked against the new guard.
 `neutral_sound` is stated about `strip_up t` and `strip_up u`, and
 `heterogeneous_join` turns it into the erased join the recursion carries.
 
-## 79. The untyped checker's inference reports a raised elaboration of the term (decided 2026-11-09)
+## 79. The untyped checker's inference reports a raised elaboration of the term (RULED 2026-11-09)
+
+RULED 2026-11-09: go ahead (notes 79, 80 and 81).
 
 The split checker's reader totality now returns an elaborated term `t'` with
 `trans t' = trans t`, typed at some `X` with `Raise Σ Γ X A`, instead of a
@@ -3647,7 +3649,9 @@ type is reached by a chain (`raise_from_ind`). The eta hook therefore
 compares bodies in the checker's context `Γ ,, vass na sa C` and moves the
 comparison to the actual domain with `untyped_convertible_vass_chain`.
 
-## 80. The untyped checker's completeness is stated against erased joins (decided 2026-11-09)
+## 80. The untyped checker's completeness is stated against erased joins (RULED 2026-11-09)
+
+RULED 2026-11-09: go ahead (notes 79, 80 and 81).
 
 The internal invariant of the untyped checker's completeness used to be
 `answer = true <-> ∥conv t u A∥`. With explicit lifts it is false in the
@@ -3667,7 +3671,9 @@ lifted weak head normal form is compared through its core
 (`lift_core`), at its own sort, with a fresh certificate of the same core
 size (`nested_chain_core_size`).
 
-## 81. The neutral shortcut's record exclusion reads the type through its lifts (decided 2026-11-09)
+## 81. The neutral shortcut's record exclusion reads the type through its lifts (RULED 2026-11-09)
+
+RULED 2026-11-09: go ahead (notes 79, 80 and 81).
 
 The neutral case of the untyped checker's completeness (`case_neutral` in
 `UntypedHeadCompleteness.v`, `neutral_case_goal` and `eta_descent` in
