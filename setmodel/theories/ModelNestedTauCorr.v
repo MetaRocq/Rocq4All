@@ -238,8 +238,7 @@ Qed.
 (** ** The certificate of a copy with captures and its soundness *)
 Section CopyCert.
 Context (g0 : genv) (hg0 : genv_ok g0) (tg : kername) (mt : mutual_inductive_body) (caps : nat -> nat)
- (nopi : tau_nopib tg mt xpredT = true)
- (count : #|mt.(ind_params)| = mt.(ind_npars)) (pars : assumption_context mt.(ind_params))
+ (nopi : tau_nopib tg mt xpredT = true) (sht : iblock_shape mt xpredT)
  (kc : kername) (cmd : mutual_inductive_body) (selc : nat -> bool)
  (v : valuation) (uc ut : Instance.t) (closed_uc : closedu_instance 0 uc)
  (ut_length : #|ut| = #|abstract_instance mt.(ind_universes)|)
@@ -250,6 +249,8 @@ Let gt := block_step g0 tg mt.
 Let g' := tau_target_genv g0 tg mt caps.
 Let wc := subst_instance_valuation uc v.
 Let wt := subst_instance_valuation ut v.
+Let count := ibs_count _ _ sht.
+Let pars := ibs_parameters _ _ sht.
 (** The environment of the key arguments: the capture values, innermost
     first, then the target parameters. *)
 Definition tau_cap_env : nat -> ZFSet :=
@@ -424,6 +425,132 @@ Proof.
    + exact (tau_ifield_corr_of_cert q R Ec Et _ _ rel fc fo).
    + intros a a' lk.
      exact (IH Tt (S q) _ ic it _ _ (tau_ienv_rel_scons q R Ec Et _ _ a a' rel fc lk) rc ro).
+Qed.
+(** *** Constructors *)
+Lemma tau_fields_fixed_eq g sel u w (T : context) : Forall (fun d => tau_free tg 0 d.(decl_type) = true) T ->
+ forall P q E vs vs', tau_fields g tg mt sel u w P q E T vs vs' -> vs' ≡ vs.
+Proof.
+ induction 1 as [|d T hd _ IH]; intros P q E vs vs' h.
+ - destruct vs, vs'; cbn in h; [reflexivity|destruct h..].
+ - destruct vs as [|a vs], vs' as [|a' vs']; cbn in h; [destruct h..|].
+   destruct h as [hf hr]. unfold tau_field in hf. rewrite (tau_free_fixed tg sel _ _ q 0 _ hd) in hf.
+   destruct hf as [_ e]. exact (fequal2 (fun (x : ZFSet) (l : list ZFSet) => x :: l) e (IH _ _ _ _ _ hr)).
+Qed.
+
+Lemma tau_fields_fixed_refl g u w (T : context) : Forall (fun d => tau_free tg 0 d.(decl_type) = true) T ->
+ forall P q E vs, #|vs| = #|T| ->
+ (forall p d, nth_error T p = Some d -> nth p vs ∅ ∈ interp g (subst_instance_valuation u w) junk d.(decl_type)) ->
+ tau_fields g tg mt xpredT u w P q E T vs vs.
+Proof.
+ induction 1 as [|d T hd _ IH]; intros P q E [|a vs] len fit; try discriminate len; cbn; [exact ttS|].
+ split.
+ - unfold tau_field. rewrite (tau_free_fixed tg xpredT _ _ q 0 _ hd). split; [|reflexivity].
+   assert (e : interp g (subst_instance_valuation u w) junk d.(decl_type) ≡ interp g (subst_instance_valuation u w) E d.(decl_type)).
+   { apply (interp_closed g _ 0 _ junk E _ hd). intros n0 b0. lia. }
+   exact (transpS (fun X => a ∈ X) e (fit 0 d eq_refl)).
+ - apply IH; [now injection len|]. intros p d' hp. exact (fit (S p) d' hp).
+Qed.
+
+Lemma tau_ifields_cert_indices Tc : forall Tt q ic it, tau_ifields_certb q Tc Tt ic it = true ->
+ it = mvp_cap_args m (q + #|Tc|) ++ map (tau_spec (q + #|Tc|)) ic.
+Proof.
+ induction Tc as [|c Tc IH]; intros [|t Tt] q ic it cert; cbn in cert; try discriminate cert.
+ - apply andb_prop in cert as [_ e]. apply eqb_eq in e. cbn. now rewrite Nat.add_0_r.
+ - apply andb_prop in cert as [_ r]. cbn. rewrite -Nat.add_succ_comm. exact (IH _ _ _ _ r).
+Qed.
+
+Lemma tau_cap_indices_interp ct d (values : list ZFSet) :
+ Forall (fun d => d.(decl_body) = None) (List.rev ct.(cstr_args)) -> #|ct.(cstr_args)| = m + d ->
+ #|values| = #|ct.(cstr_args)| ->
+ map (interp gt wt (tenv gt wt (ctel ct) (penv gt wt mt Bs) values)) (mvp_cap_args m d) ≡ firstn m values.
+Proof.
+ intros nolet len vlen. unfold ctel.
+ apply cap_args_interp; [rewrite firstn_length; lia|].
+ intros j bound.
+ assert (b1 : #|values| = #|List.rev ct.(cstr_args)|) by now rewrite List.length_rev.
+ assert (b2 : d + j < #|List.rev ct.(cstr_args)|) by (rewrite List.length_rev; lia).
+ refine (trans (tenv_none_nth gt wt _ nolet _ values (d + j) b1 b2) _).
+ rewrite rev_nth; [lia|]. rewrite rev_nth; [rewrite firstn_length; lia|]. rewrite firstn_length.
+ replace (Init.Nat.min m #|values|) with m by lia. replace (#|values| - S (d + j)) with (m - S j) by lia.
+ rewrite -{1}(firstn_skipn m values) app_nth1; [rewrite firstn_length; lia|]. reflexivity.
+Qed.
+
+Lemma tau_fields_okb_skip k : forall q (T : context) idx,
+ Forall (fun d => tau_free tg 0 d.(decl_type) = true) (firstn k T) -> k <= #|T| ->
+ tau_fields_okb tg mt q [] T idx = true -> tau_fields_okb tg mt (q + k) [] (skipn k T) idx = true.
+Proof.
+ induction k as [|k IH]; intros q T idx free len ok.
+ - now rewrite Nat.add_0_r.
+ - destruct T as [|d T]; [cbn in len; lia|]. cbn in len.
+   change (firstn (S k) (d :: T)) with (d :: firstn k T) in free. inversion free as [|? ? hd free']; subst.
+   change (tau_fields_okb tg mt q [] (d :: T) idx) with
+     (tau_field_okb tg mt q [] d.(decl_type) &&
+      tau_fields_okb tg mt (S q) (tau_bump (tau_field_recb tg mt q d.(decl_type)) []) T idx) in ok.
+   apply andb_prop in ok as [_ ok]. unfold tau_field_recb in ok.
+   rewrite (tau_free_fixed tg xpredT _ _ q 0 _ hd) in ok.
+   change (skipn (S k) (d :: T)) with (skipn k T). rewrite -Nat.add_succ_comm. apply IH; [exact free'|lia|exact ok].
+Qed.
+
+Lemma tau_ictor_corr_of_cert cc ct : Forall (fun d => d.(decl_body) = None) (List.rev ct.(cstr_args)) ->
+ tau_fields_okb tg mt 0 [] (List.rev ct.(cstr_args)) ct.(cstr_indices) = true ->
+ tau_ictor_certb cc ct = true ->
+ tctor_corr gt kc cmd selc tg mt xpredT v uc ut caps copies m Ks Bs cs cc ct.
+Proof.
+ intros nolet ok cert. unfold tau_ictor_certb in cert.
+ apply andb_prop in cert as [cert fc]. apply andb_prop in cert as [eT len]. apply eqb_eq in eT. apply eqb_eq in len.
+ unfold tctor_corr. set (T := firstn m (List.rev ct.(cstr_args))) in *.
+ assert (Tlen : #|T| = m). { unfold T. rewrite firstn_length List.length_rev. lia. }
+ assert (Tfree : Forall (fun d => tau_free tg 0 d.(decl_type) = true) T).
+ { apply Forall_forall. intros d hin. apply (proj1 (forallb_forall _ _) capTs_free). rewrite -eT. now apply in_map. }
+ assert (Tnolet : Forall (fun d => d.(decl_body) = None) T).
+ { unfold T. apply Forall_firstn. exact nolet. }
+ split; [|split; [|split]].
+ - intros P vs vs' h. exact (tau_fields_fixed_eq gt xpredT ut v T Tfree P 0 _ vs vs' h).
+ - intro P. apply (tau_fields_fixed_refl gt ut v T Tfree P 0 _ cs); [lia|].
+   intros p d hp. apply cs_fit. rewrite -eT nth_error_map hp. reflexivity.
+ - intros values vlen. apply eqS_nat in vlen. rewrite List.length_rev in vlen.
+   have ei := tau_ifields_cert_indices _ _ _ _ _ fc. rewrite List.length_rev in ei. cbn in ei.
+   unfold cindices. rewrite ei map_app (firstn_app_exact _ _ m); [now rewrite length_map cap_args_length|].
+   exact (tau_cap_indices_interp ct _ values nolet len vlen).
+ - apply (tau_ifields_corr_of_cert _ _ 0 [] _ _ _ _); [|exact fc|].
+   + split; [intros i bound; lia|split; [intro i; reflexivity|]].
+     intro i. cbn. unfold tau_cap_env. destruct (Nat.ltb_spec i m) as [lt|ge].
+     * assert (b1 : #|cs| = #|T|) by lia. assert (b2 : i < #|T|) by lia.
+       exact (tenv_none_nth gt wt T Tnolet _ cs i b1 b2).
+     * assert (e0 : tenv gt wt T (penv gt wt mt Bs) cs i ≡ tenv gt wt T (penv gt wt mt Bs) cs (#|T| + (i - m)))
+         by (replace (#|T| + (i - m)) with i by lia; reflexivity).
+       exact (trans e0 (tenv_shift gt wt T _ cs (i - m))).
+   + apply (tau_fields_okb_skip m 0 _ _ Tfree); [rewrite List.length_rev; lia|exact ok].
+Qed.
+
+Lemma tau_ictors_corr_of_cert Cc : forall Ct,
+ Forall (fun ct => Forall (fun d => d.(decl_body) = None) (List.rev ct.(cstr_args)) /\
+   tau_fields_okb tg mt 0 [] (List.rev ct.(cstr_args)) ct.(cstr_indices) = true) Ct ->
+ tau_ictors_certb Cc Ct = true -> tctors_corr gt kc cmd selc tg mt xpredT v uc ut caps copies m Ks Bs cs Cc Ct.
+Proof.
+ induction Cc as [|c Cc IH]; intros [|t Ct] hok cert; cbn in cert; try discriminate cert; cbn; [exact ttS|].
+ apply andb_prop in cert as [c1 c2]. inversion hok as [|? ? [h1 h2] hr]; subst.
+ split; [exact (tau_ictor_corr_of_cert c t h1 h2 c1)|exact (IH Ct hr c2)].
+Qed.
+
+(** The copies of a compiled block with captures correspond to the container. *)
+Theorem tau_icopies_corr : tau_block_okb tg mt = true -> tau_icopies_certb = true ->
+ tblocks_corr gt kc cmd selc tg mt xpredT v uc ut caps copies m Ks Bs cs.
+Proof.
+ intros okb cert b j hb. unfold tau_icopies_certb in cert.
+ assert (hin : In b (seq 0 #|copies|)).
+ { apply in_seq. split; [lia|]. cbn. apply nth_error_Some. congruence. }
+ have hc := proj1 (forallb_forall _ _) cert b hin.
+ cbn in hc. rewrite hb in hc. apply andb_prop in hc as [sb hc]. rewrite sb. cbn.
+ destruct (nth_error cmd.(ind_bodies) b) as [bc|]; [|discriminate hc].
+ destruct (nth_error mt.(ind_bodies) j) as [bt|] eqn:hj; [|discriminate hc].
+ apply tau_ictors_corr_of_cert; [|exact hc].
+ apply Forall_forall. intros ct hct. destruct (In_nth_error _ _ hct) as [k hk].
+ split.
+ - exact (proj2 (ibs_bodies _ _ sht j bt hj) k ct hk eq_refl).
+ - unfold tau_block_okb in okb. apply andb_prop in okb as [_ okb].
+   have h1 := proj1 (forallb_forall _ _) okb bt (nth_error_In _ _ hj). cbn in h1.
+   exact (proj1 (forallb_forall _ _) h1 ct hct).
 Qed.
 End CopyCert.
 
