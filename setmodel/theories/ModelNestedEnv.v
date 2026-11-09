@@ -241,12 +241,16 @@ Proof.
   destruct (_ <=? q); [|discriminate].
   destruct (decl_type d) eqn:et; try discriminate.
   rename ind0 into ind'.
+  have hn' := hn. rewrite ?et in hn'. rewrite (mvp_firstn_occ _ _ _ _ _ hn').
   intros [= <- <-]. move: hn. rw /nested_occ.
   destruct (lookup_global rest (inductive_mind ind')) as [[|cdecl]|] eqn:hl; cbn; try by rw andb_false_r.
   destruct (nth_error (ind_bodies cdecl) (inductive_ind ind')); cbn; [|by rw andb_false_r].
-  move=> /andP [_ /andP [hnc _]].
+  move=> /andP [_ /andP [hnc _]]. have hnc0 := hnc.
   move: hnc. rw /nested_container => /andP [/andP [/andP [/andP [/Nat.eqb_eq hnp _] /Nat.eqb_eq hpl] _] _].
-  rw /mvp_key_certb /mvp_container /= hl. apply/andP; split.
+  rw /mvp_key_certb /mvp_container /= hl. apply/andP; split; [apply/andP; split; [apply/andP; split|]|].
+  3: { apply forallb_forall. intros bc hbc. by rewrite (proj1 (nested_container_body_indices _ _ _ hnc0 hbc)). }
+  3: { apply forallb_forall. intros bc hbc. apply forallb_forall. intros c' hc'.
+       by rewrite (proj2 (nested_container_body_indices _ _ _ hnc0 hbc) c' hc'). }
   - cbn in hbd, htg. move/andP: hbd => [_ hbd]. move/andP: htg => [_ htg].
     rw forallb_map. apply forallb_forall. intros a ha.
     move: hbd => /forallb_forall /(_ a ha) hba. move: htg => /forallb_forall /(_ a ha) hta.
