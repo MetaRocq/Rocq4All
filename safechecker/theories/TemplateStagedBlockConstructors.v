@@ -17,18 +17,19 @@ From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-(** Constructor checking of a staged block, with the signature backend
-    [signatures] as a parameter (the checker passes the indexed one,
-    [se_direct_signatures]); [staged_prepared_block_constructors] uses
-    [staged_direct_signatures]. *)
+(** Constructor checking of a staged block on the staged conversion model
+    [smodel] and the signature backend [signatures] of the block's staged
+    declarations [ds] (the checker passes the indexed ones, [se_split_model]
+    and [se_direct_signatures]); [staged_prepared_block_constructors] uses
+    [staged_split_model] and [staged_direct_signatures]. *)
 Definition staged_prepared_block_constructors_with
-    ds (signatures : direct_signature_backend (staged_completed_view ds)) levels prepared retro valid_sort guard kn ninds i u params indices raws :=
+    ds (smodel : staged_conversion_model ds) (signatures : direct_signature_backend (staged_completed_view ds)) levels prepared retro valid_sort guard kn ninds i u params indices raws :=
   @direct_block_constructors (staged_completed_view ds) (template_prepared_universes_nat prepared retro (staged_quot_names_of ds) (staged_nat_ops_of ds) NatLit.nat_max_bits)
-    signatures (staged_split_model ds (template_prepared_universes_nat prepared retro (staged_quot_names_of ds) (staged_nat_ops_of ds) NatLit.nat_max_bits))
+    signatures (smodel (template_prepared_universes_nat prepared retro (staged_quot_names_of ds) (staged_nat_ops_of ds) NatLit.nat_max_bits))
     valid_sort (direct_prepared_instanceb levels prepared) guard kn ninds i u params indices raws.
 
 Definition staged_prepared_block_constructors ds levels prepared retro valid_sort guard kn ninds i u params indices raws :=
-  staged_prepared_block_constructors_with ds (staged_direct_signatures ds) levels prepared retro valid_sort guard kn ninds i u params indices raws.
+  staged_prepared_block_constructors_with ds (staged_split_model ds) (staged_direct_signatures ds) levels prepared retro valid_sort guard kn ninds i u params indices raws.
 
 Definition staged_block_constructors ds levels constraints retro valid_sort guard kn ninds i u params indices raws :=
   let prepared := prepare_universes constraints in

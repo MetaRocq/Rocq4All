@@ -3,7 +3,7 @@
     environments and environments with pending inductive signatures. *)
 From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.Common Require Import config BasicAst Universes Kernames.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICAnnotatedCumulTyping PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
@@ -13,7 +13,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations TemplateConversionSimulations TemplateConversionPartial
   TemplateConversionTwoContexts TemplateConversionBackend TemplateConversionEnvironmentModel
   TemplateConversionSplitTotality TemplateStagedEnvironment TemplateStagedConversion TemplateStagedReduction TemplateStagedTotality
-  TemplateFenv TemplateConversionReader.
+  TemplateFenv TemplateConversionReader PartialFixpoint PartialFixpointCongruence.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
 Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionGlobalSoundness
@@ -404,6 +404,138 @@ Definition staged_direct_check_model {cf : checker_flags} {gc : GuardChecker}
   direct_model_translation := staged_direct_environment_contract wfΣ ds translated;
   direct_model_conversion := staged_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison ds translated
 |}.
+
+(** ** Readers of the indexed staged environment
+
+    The completed view of an [sfenv] (pending names hidden) and its
+    signatures, read from the index; stated against the list readers on
+    [se_list se] under [fenv_built (se_env se)].  They live here (not in
+    [TemplateStagedFenv], which imports this file) because the checker's
+    staged model [se_split_model] reads them. *)
+
+(** The completed declarations with the pending name hidden. *)
+Definition se_view_lookup (se : sfenv) (kn : kername) : option Ast.Env.global_decl :=
+  match se.(se_pending) with
+  | Some (k, _) => if eqb kn k then None else fe_lookup se.(se_env) kn
+  | None => fe_lookup se.(se_env) kn
+  end.
+
+Lemma se_view_lookup_completed se kn : se_view_lookup se kn = se_completed_lookup se kn.
+Proof.
+  unfold se_view_lookup, se_completed_lookup, se_lookup.
+  destruct se.(se_pending) as [[k s]|].
+  - destruct (eqb kn k); [reflexivity|]. destruct (fe_lookup _ kn); reflexivity.
+  - destruct (fe_lookup _ kn); reflexivity.
+Qed.
+
+Lemma se_view_lookup_spec se kn : fenv_built se.(se_env) ->
+  se_view_lookup se kn = template_lookup (staged_completed_view (se_list se)) kn.
+Proof.
+  intros built. rw se_view_lookup_completed staged_completed_view_lookup.
+  now apply se_completed_lookup_spec.
+Qed.
+
+(** Signatures from the cells. *)
+Definition se_fast_signature (se : sfenv) ind
+  : option (template_mutual_signature * template_inductive_signature) :=
+  match se.(se_pending) with
+  | Some (k, s) =>
+      if eqb ind.(inductive_mind) k
+      then option_map (fun b => (s,b)) (nth_error s.(signature_bodies) ind.(inductive_ind))
+      else fe_signature se.(se_env) ind
+  | None => fe_signature se.(se_env) ind
+  end.
+
+Lemma se_fast_signature_of Σ p ind :
+  se_fast_signature {| se_env := fenv_of Σ; se_pending := p |} ind =
+  se_signature {| se_env := fenv_of Σ; se_pending := p |} ind.
+Proof.
+  assert (completed : fe_signature (fenv_of Σ) ind = se_signature (se_of (fenv_of Σ)) ind).
+  { rw fe_signature_of se_signature_spec; [apply fenv_built_of|].
+    rw se_list_of. exact (completed_direct_signature_lookup Σ ind). }
+  destruct p as [[k s]|]; [|exact completed].
+  unfold se_fast_signature, se_signature, se_lookup; cbn [se_pending se_env].
+  destruct (eqb_spec (inductive_mind ind) k) as [same|different]; [reflexivity|].
+  rw completed. reflexivity.
+Qed.
+
+Lemma se_fast_signature_spec se ind : fenv_built se.(se_env) ->
+  se_fast_signature se ind = staged_signature (se_list se) ind.
+Proof.
+  destruct se as [fe p]; cbn [se_env]. intros built.
+  rw (fenv_built_pin fe built) se_fast_signature_of.
+  apply se_signature_spec, fenv_built_of.
+Qed.
+
+(** ** The split step over the indexed staged environment
+
+    [staged_split_step (se_list se)] with its two readers replaced by the
+    index: the pending block's inductive types from [se_fast_signature],
+    every other read through [se_view_lookup].  The list step rebuilds the
+    completed view ([staged_completed_view], a filter of the whole list) and
+    scans it on every read; this one reads the map.  Same call trees up to
+    pointwise-equal continuations ([orec_eq]), hence the same values. *)
+Definition se_split_step (se : sfenv) universes :=
+  fun q : template_split_request =>
+  match q as q return orec template_split_request template_split_response (template_split_response q) with
+  | split_local (request_infer _ (Ast.tInd ind inst)) =>
+      o_ret (option_map (fun mdid => subst_instance inst mdid.2.(signature_type))
+        (se_fast_signature se ind))
+  | q => TemplateSplit.step (se_view_lookup se) universes q
+  end.
+
+Lemma se_split_step_agree se universes q : fenv_built se.(se_env) ->
+  orec_eq (se_split_step se universes q) (staged_split_step (se_list se) universes q).
+Proof.
+  intros built.
+  have agree : forall kn, se_view_lookup se kn = template_lookup (staged_completed_view (se_list se)) kn
+    := fun kn => se_view_lookup_spec se kn built.
+  destruct q as [q| |]; [destruct q as [Γ t|Γ t|Γ t| |]| |];
+    try (cbn [se_split_step staged_split_step]; exact (split_step_reader_agree _ _ agree _ _)).
+  destruct t; try (cbn [se_split_step staged_split_step]; exact (split_step_reader_agree _ _ agree _ _)).
+  cbn [se_split_step staged_split_step]. rw se_fast_signature_spec; [exact built|].
+  apply orec_eq_refl.
+Qed.
+
+Definition se_split_run se universes q := computational_pfix (se_split_step se universes) q.
+
+Lemma se_split_graph_value se universes q result :
+  graph (se_split_step se universes) q result -> se_split_run se universes q ↦ result.
+Proof. apply (proj1 (computational_pfix_graph_iff _ _ _)). Qed.
+
+(** The checker's staged conversion model: the split step over the index. *)
+Definition se_split_model (se : sfenv) universes :
+    direct_conversion_model (staged_completed_view (se_list se)) universes := {|
+  model_head Γ A := se_split_run se universes (split_local (request_whnf Γ A));
+  model_convert := infer_template_conversion_with (se_split_run se universes)
+|}.
+
+Lemma se_split_run_sub se universes : fenv_built se.(se_env) ->
+  runner_sub (@template_backend_run (staged_completed_view (se_list se)) universes
+    (staged_split_backend (se_list se) universes)) (se_split_run se universes).
+Proof.
+  intros built q v. unfold se_split_run.
+  exact (proj2 (computational_pfix_eq _ _ (fun a => se_split_step_agree se universes a built) q v)).
+Qed.
+
+Lemma se_split_contract {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {retro : RetroknowledgeWellformed Σ}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) (se : sfenv) (built : fenv_built se.(se_env))
+    (translated : staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) (se_list se)) :
+  direct_conversion_contract Σ (staged_completed_view (se_list se)) (se_split_model se (template_universes Σ)).
+Proof.
+  have sub := se_split_run_sub se (template_universes Σ) built.
+  apply (direct_conversion_contract_sub (staged_split_model (se_list se) (template_universes Σ))).
+  - intros Γ A v. exact (sub (split_local (request_whnf Γ A)) v).
+  - intros Γ t u v. exact (infer_template_conversion_with_sub _ _ Γ t u v sub).
+  - exact (staged_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison (se_list se) translated).
+Qed.
+
+(** A conversion model for every universe set over the staged view of
+    [ds]: what the constructor checks of a block take ([se_split_model se]
+    at [ds = se_list se]). *)
+Definition staged_conversion_model ds :=
+  forall universes, direct_conversion_model (staged_completed_view ds) universes.
 
 (** The check model over the indexed environment of the declarations (the
     one [direct_global_declaration] checks against): the split step over the

@@ -203,7 +203,7 @@ Definition kernel_env_ok (raw : Ast.Env.global_env) : Prop :=
 Section Constructors.
 Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison)
   `{signatures : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations universes}
+  `{backend : direct_conversion_model declarations universes}
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
 
@@ -350,9 +350,9 @@ Definition staged_signatures_agree ds (signatures : direct_signature_backend (st
   (forall ind, @direct_signature_lookup _ signatures ind = staged_signature ds ind) /\
   (forall kn, @direct_signature_read _ signatures kn = template_lookup (staged_completed_view ds) kn).
 
-Lemma kernel_staged_constructors_inv ds signatures levels constraints retro valid_sort guard kn ninds i u params indices raws datas :
+Lemma kernel_staged_constructors_inv ds smodel signatures levels constraints retro valid_sort guard kn ninds i u params indices raws datas :
   staged_signatures_agree ds signatures ->
-  staged_prepared_block_constructors_with ds signatures levels (UniversesDec.prepare_universes constraints) retro valid_sort guard kn ninds i u params indices raws ↦ Some datas ->
+  staged_prepared_block_constructors_with ds smodel signatures levels (UniversesDec.prepare_universes constraints) retro valid_sort guard kn ninds i u params indices raws ↦ Some datas ->
   map direct_constructor_checked datas =
     map (kernel_constructor_view ds (direct_instanceb levels constraints) kn ninds #|params| u) raws.
 Proof.
@@ -366,9 +366,9 @@ Proof.
 Qed.
 
 (** A finished body is the kernel view of its input. *)
-Lemma kernel_finished_body_view ds signatures levels constraints retro valid_sort guard kn signature i
+Lemma kernel_finished_body_view ds smodel signatures levels constraints retro valid_sort guard kn signature i
     body raw datas (agree : staged_signatures_agree ds signatures) :
-  staged_prepared_block_constructors_with ds signatures levels (UniversesDec.prepare_universes constraints)
+  staged_prepared_block_constructors_with ds smodel signatures levels (UniversesDec.prepare_universes constraints)
     retro valid_sort guard kn #|signature.(signature_bodies)| i
     (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
     signature.(signature_params) body.(signature_indices) raw.(Ast.Env.ind_ctors) ↦ Some datas ->
@@ -378,14 +378,14 @@ Lemma kernel_finished_body_view ds signatures levels constraints retro valid_sor
     (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
     signature.(signature_npars) signature.(signature_params) i body raw.
 Proof.
-  intros hdatas. pose proof (hctors := kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
+  intros hdatas. pose proof (hctors := kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
   unfold direct_finished_body, kernel_body_view, direct_projections_raw, direct_with_projections.
   cbn zeta. cbn [Ast.Env.ind_kelim Ast.Env.ind_projs]. rewrite hctors. reflexivity.
 Qed.
 
-Lemma kernel_inductive_bodies_inv ds signatures levels constraints retro valid_sort guard kn signature i
+Lemma kernel_inductive_bodies_inv ds smodel signatures levels constraints retro valid_sort guard kn signature i
     bodies raws checked (agree : staged_signatures_agree ds signatures) :
-  direct_inductive_bodies ds signatures levels constraints retro valid_sort guard kn signature i bodies raws ↦ Some checked ->
+  direct_inductive_bodies ds smodel signatures levels constraints retro valid_sort guard kn signature i bodies raws ↦ Some checked ->
   checked = kernel_bodies_view ds (direct_instanceb levels constraints) kn
     #|signature.(signature_bodies)| #|signature.(signature_params)|
     (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
@@ -405,7 +405,7 @@ Proof.
     unfold direct_prepared_finish_constructor_metadata in hone.
     destruct (_ && _ && _); [|kernel_none].
     apply kernel_ret_inv in hone. injection hone as <-.
-    exact (kernel_finished_body_view _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
+    exact (kernel_finished_body_view _ _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
 Qed.
 
 Section Arities.
@@ -467,7 +467,7 @@ Proof.
   apply kernel_arities_inv in hsignature as [-> hok].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
   apply kernel_ret_inv in h. injection h as <-.
-  apply (kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _ _ (se_signatures_push_agree decls kn _)) in hbodies as ->. split; [|exact hok].
+  apply (kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ (se_signatures_push_agree decls kn _)) in hbodies as ->. split; [|exact hok].
   unfold kernel_inductive_view. cbv zeta. now rewrite se_list_push hdecls.
 Qed.
 

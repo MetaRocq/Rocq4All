@@ -594,13 +594,14 @@ let assume_one tgc sprop univs retro decls fe kn raw =
   match raw with
   | Ast.Env.ConstantDecl c when TemplateDirectEnvCheck.direct_registered_tags retro kn = [] ->
     let udecl = TemplateEnvWalk.raw_universes_decl raw in
-    if TemplateDirectEnvCheck.direct_freshb kn decls
+    (* Indexed, as [direct_global_declaration]: [fe] is [decls]' fenv. *)
+    if TemplateFenv.fe_freshb fe kn
     && Ssrbool.is_left (TemplateEnvUniverses.on_udecl_dec univs udecl) then
       let levels = TemplateDirectEnvCheck.direct_ext_levels univs udecl in
       let prepared = UniversesDec.prepare_universes (TemplateDirectEnvCheck.direct_ext_constraints univs udecl) in
       let valid_instance = TemplateDirectCheck.direct_prepared_instanceb levels prepared in
       Some (Ast.Env.ConstantDecl (TemplateDirectDeclarationCheck.direct_constant_view decls
-              (TemplateDirectConversionModel.completed_direct_signatures decls) valid_instance c))
+              (TemplateDirectConversionModel.fenv_direct_signatures decls fe) valid_instance c))
     else None
   | _ -> Driver.survey_check_one tgc sprop univs retro fe kn raw
 

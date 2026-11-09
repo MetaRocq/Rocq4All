@@ -236,7 +236,7 @@ Fixpoint template_direct_infer (raw : T.term) (Γ : E.context) : partial (option
   | T.tArray u xs d A =>
       direct_array_literal Γ u A (template_direct_infer A Γ) (fun _ => template_direct_infer d Γ)
         (map (fun x => fun _ : unit => template_direct_infer x Γ) xs)
-  | T.tNat ind _ => p_ret (direct_nat_literal universes.(template_retroknowledge) declarations ind)
+  | T.tNat ind _ => p_ret (direct_nat_literal_with universes.(template_retroknowledge) direct_signature_read ind)
   | _ => p_ret None
   end.
 End Algorithm.

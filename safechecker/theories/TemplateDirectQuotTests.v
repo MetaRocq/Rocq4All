@@ -149,6 +149,7 @@ Ltac quot_step :=
   | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [quot_step|quot_step]
   | |- template_split_run _ _ _ ↦ _ => apply template_split_graph_value; solve_partial_graph
   | |- template_backend_run _ _ _ ↦ _ => apply template_backend_graph_value; solve_partial_graph
+  | |- se_split_run _ _ _ ↦ _ => apply se_split_graph_value; solve_partial_graph
   | |- direct_positivity _ _ _ _ _ ↦ _ => apply direct_positivity_graph_value; solve_partial_graph
   | |- ?e ↦ ?v =>
       let e' := eval lazy beta iota zeta in e in

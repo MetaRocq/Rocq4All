@@ -65,7 +65,7 @@ Definition direct_signature_realargs params (signature : template_inductive_sign
   direct_context_assumptions params + direct_context_assumptions signature.(signature_indices).
 
 Section Bodies.
-Context (ds : template_staged_declarations)
+Context (ds : template_staged_declarations) (smodel : staged_conversion_model ds)
   (signatures : direct_signature_backend (staged_completed_view ds)) (levels : LevelSet.t) (constraints : UnivConstraintSet.t)
   (retro : MetaRocq.Common.Environment.Retroknowledge.t) (valid_sort : sort -> bool)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
@@ -98,7 +98,7 @@ Definition direct_prepared_finish_constructor_checks prepared i body raw datas :
     (direct_prepared_finish_constructor_metadata prepared i body raw datas).
 
 Definition direct_prepared_inductive_body prepared i body raw :=
-  direct_bind (staged_prepared_block_constructors_with ds signatures levels prepared retro valid_sort guard kn ninds i u
+  direct_bind (staged_prepared_block_constructors_with ds smodel signatures levels prepared retro valid_sort guard kn ninds i u
     params body.(signature_indices) raw.(Ast.Env.ind_ctors))
     (direct_prepared_finish_constructor_checks prepared i body raw).
 
@@ -134,12 +134,13 @@ Proof.
   destruct raw; reflexivity.
 Qed.
 
-Definition direct_inductive_bodies ds signatures levels constraints retro valid_sort guard kn signature :=
-  direct_prepared_inductive_bodies ds signatures levels retro valid_sort guard kn signature (prepare_universes constraints).
+Definition direct_inductive_bodies ds smodel signatures levels constraints retro valid_sort guard kn signature :=
+  direct_prepared_inductive_bodies ds smodel signatures levels retro valid_sort guard kn signature (prepare_universes constraints).
 
 (** The inductive-block checker.  [fe] indexes the completed declarations
     ([fe_list fe] is [env.1.(declarations)]); the block's staged environment
-    is [se_push fe kn signature], O(1). *)
+    is [se_push fe kn signature], O(1); its conversions run on
+    [se_split_model], the split step reading through the same index. *)
 Definition direct_inductive (sprop : bool) (guard : direct_sfenv_guard)
     (fe : fenv) (env : Ast.Env.global_env_ext) kn (raw : Ast.Env.mutual_inductive_body) :
     partial (option Ast.Env.mutual_inductive_body) :=
@@ -155,7 +156,7 @@ Definition direct_inductive (sprop : bool) (guard : direct_sfenv_guard)
   direct_bind (direct_prepared_arities_worker declarations univs prepared env.1.(Ast.Env.retroknowledge) valid_sort (guarded prefix) kn raw)
     (fun signature =>
       let pending := se_push fe kn signature in
-      direct_bind (direct_prepared_inductive_bodies (se_list pending) (se_direct_signatures pending) levels env.1.(Ast.Env.retroknowledge) valid_sort (guarded pending)
+      direct_bind (direct_prepared_inductive_bodies (se_list pending) (se_split_model pending) (se_direct_signatures pending) levels env.1.(Ast.Env.retroknowledge) valid_sort (guarded pending)
         kn signature prepared 0 signature.(signature_bodies) raw.(Ast.Env.ind_bodies))
         (fun bodies => p_ret (Some (direct_finished_block signature bodies)))).
 

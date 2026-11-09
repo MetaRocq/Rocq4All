@@ -82,14 +82,25 @@ Admitted. (* PROTO-ADMIT: S2.  As [natlit_nat_shapeb_spec]. *)
 
 (** The type of [tNat ind n]: [ind] is the registered [Nat] and is declared.
     The shape was checked when the declaration entered the environment. *)
-Definition direct_nat_literal (retro : MetaRocq.Common.Environment.Retroknowledge.t)
-    (decls : E.global_declarations) (ind : inductive) : option T.term :=
+Definition direct_nat_literal_with (retro : MetaRocq.Common.Environment.Retroknowledge.t)
+    (lk : template_reader) (ind : inductive) : option T.term :=
   if retro_nat_registered retro ind then
-    match template_lookup decls ind.(inductive_mind) with
+    match lk ind.(inductive_mind) with
     | Some (E.InductiveDecl _) => Some (natT ind)
     | _ => None
     end
   else None.
+
+(** The same at the declaration list (the checker reads the signature
+    backend's reader, [direct_signature_read], an index lookup). *)
+Definition direct_nat_literal (retro : MetaRocq.Common.Environment.Retroknowledge.t)
+    (decls : E.global_declarations) (ind : inductive) : option T.term :=
+  direct_nat_literal_with retro (template_lookup decls) ind.
+
+Lemma direct_nat_literal_with_agree retro (lk : template_reader) decls ind :
+  (forall kn, lk kn = template_lookup decls kn) ->
+  direct_nat_literal_with retro lk ind = direct_nat_literal retro decls ind.
+Proof. intros agree. unfold direct_nat_literal. unfold direct_nat_literal_with. now rw agree. Qed.
 
 (** A checked inductive [kn] the retroknowledge registers as [Nat] or [Bool]
     has the corresponding shape (v2.2 §2.3, the environment check). *)

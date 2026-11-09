@@ -17,8 +17,8 @@ From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Lemma nested_inductive_bodies_length ds signatures prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws checked :
- nested_inductive_bodies ds signatures prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws ↦ Some checked ->
+Lemma nested_inductive_bodies_length ds smodel signatures prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws checked :
+ nested_inductive_bodies ds smodel signatures prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws ↦ Some checked ->
  #|bodies|=#|raws|.
 Proof.
  induction bodies as [|body bodies ih] in i,raws,checked |- *; destruct raws as [|raw raws];
@@ -87,10 +87,11 @@ Proof.
  assert(instance:nested_template_instance raw=abstract_ind_instance md).
  { unfold nested_template_instance,abstract_ind_instance. now rw own sameUniverses. }
  assert(bodycount:#|raw.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|).
- { pose proof(nested_inductive_bodies_length _ _ _ _ _ _ _ _ _ _ _ _ _ _ checkedBodies) as dimensions.
+ { pose proof(nested_inductive_bodies_length _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ checkedBodies) as dimensions.
    cbn[trans_mutual_signature signature_bodies] in dimensions. rw length_map in dimensions. symmetry. exact dimensions. }
  destruct(nested_inductive_bodies_sound Σ kn md wfΣ wfAr sameUniverses fresh
-   kernel hInjAr hNormAr hComparisonAr _ pending _ (se_direct_environment_contract wfAr (se_push (fenv_of decls) kn _) (fenv_built_of decls) pending) prefixCompleted
+   kernel hInjAr hNormAr hComparisonAr _ pending _ (se_direct_environment_contract wfAr (se_push (fenv_of decls) kn _) (fenv_built_of decls) pending)
+    (se_split_model _) (se_split_contract wfAr hInjAr (comparison_neutral_injectivity hComparisonAr) hNormAr hComparisonAr (se_push (fenv_of decls) kn _) (fenv_built_of decls) pending) prefixCompleted
    (direct_sortb use_sprop (global_ext_levels(arities_env Σ kn md)))
    (direct_sortb_spec(arities_env Σ kn md)) _ guardPending raw 0 md.(ind_bodies) raw.(Ast.Env.ind_bodies) bodies
    instance bodycount (direct_all_bodies_selected md.(ind_bodies)) checkedBodies)

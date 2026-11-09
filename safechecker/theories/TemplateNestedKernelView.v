@@ -13,9 +13,9 @@ From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
-Lemma nested_kernel_inductive_bodies_inv ds signatures prefix levels constraints valid_sort guard kn signature rawmd i
+Lemma nested_kernel_inductive_bodies_inv ds smodel signatures prefix levels constraints valid_sort guard kn signature rawmd i
     bodies raws checked (agree : staged_signatures_agree ds signatures) :
-  nested_inductive_bodies ds signatures prefix levels constraints valid_sort guard kn signature rawmd i bodies raws ↦ Some checked ->
+  nested_inductive_bodies ds smodel signatures prefix levels constraints valid_sort guard kn signature rawmd i bodies raws ↦ Some checked ->
   checked = kernel_bodies_view ds (direct_instanceb levels constraints) kn
     #|signature.(signature_bodies)| #|signature.(signature_params)|
     (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
@@ -35,7 +35,7 @@ Proof.
     unfold direct_finish_constructor_metadata, direct_prepared_finish_constructor_metadata in hone.
     destruct (_ && _ && _); [|kernel_none].
     apply kernel_ret_inv in hone. injection hone as <-.
-    exact (kernel_finished_body_view _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
+    exact (kernel_finished_body_view _ _ _ _ _ _ _ _ _ _ _ _ _ _ agree hdatas).
 Qed.
 
 Lemma nested_kernel_inductive_inv sprop guard decls (env : Ast.Env.global_env_ext) kn raw checked
@@ -49,7 +49,7 @@ Proof.
   apply kernel_arities_inv in hsignature as [-> hok].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
   apply kernel_ret_inv in h. injection h as <-.
-  apply (nested_kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ (se_signatures_push_agree decls kn _)) in hbodies as ->. split; [|exact hok].
+  apply (nested_kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (se_signatures_push_agree decls kn _)) in hbodies as ->. split; [|exact hok].
   unfold kernel_inductive_view. cbv zeta. now rewrite se_list_push hdecls.
 Qed.
 

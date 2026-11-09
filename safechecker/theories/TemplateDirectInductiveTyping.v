@@ -24,6 +24,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (signatures : direct_signature_backend (staged_completed_view ds))
   (contract : direct_environment_contract (arities_env Σ kn md) (staged_completed_view ds) signatures)
+  (smodel : staged_conversion_model ds)
+  (mcontract : direct_conversion_contract (arities_env Σ kn md) (staged_completed_view ds) (smodel (TemplateConversion.template_universes (arities_env Σ kn md))))
   (valid_sort : sort -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
   guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) guard)
@@ -39,7 +41,7 @@ Lemma direct_inductive_body_correct i body raw
     (wfparams : wf_local (arities_env Σ kn md) md.(ind_params))
     (wfindices : wf_local (arities_env Σ kn md) (md.(ind_params) ,,, body.(ind_indices))) :
   exists result,
-    direct_inductive_body ds signatures (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
+    direct_inductive_body ds smodel signatures (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
       valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ result /\
     match result with
     | None => True
@@ -52,7 +54,7 @@ Lemma direct_inductive_body_correct i body raw
     end.
 Proof.
   destruct (direct_block_constructors_correct wfAr hInj hNorm hComparison contract
-    (staged_direct_conversion_contract wfAr hInj hHeads hNorm hComparison ds translated)
+    mcontract
     valid_sort (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))
     sorts (direct_instanceb_spec _ _) guard guarded kn #|md.(ind_bodies)| i (abstract_ind_instance md)
     md.(ind_params) body.(ind_indices) (arities_decl md) (arities_body body) raw.(Ast.Env.ind_ctors)
@@ -87,6 +89,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (signatures : direct_signature_backend (staged_completed_view ds))
   (contract : direct_environment_contract (arities_env Σ kn md) (staged_completed_view ds) signatures)
+  (smodel : staged_conversion_model ds)
+  (mcontract : direct_conversion_contract (arities_env Σ kn md) (staged_completed_view ds) (smodel (TemplateConversion.template_universes (arities_env Σ kn md))))
   (valid_sort : sort -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
   guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) guard).
@@ -94,7 +98,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
 Lemma direct_inductive_bodies_correct i bodies raws
     (selected : Alli (fun j body => nth_error md.(ind_bodies) j = Some body) i bodies) :
   exists result,
-    direct_inductive_bodies ds signatures (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
+    direct_inductive_bodies ds smodel signatures (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
       valid_sort guard kn (trans_mutual_signature md) i (map trans_inductive_signature bodies) raws ↦ result /\
     match result with
     | None => True
@@ -114,7 +118,7 @@ Proof.
   - exists None. split; [apply hasdef_ret|exact I].
   - destruct (direct_pending_metadata Σ kn md wfΣ wfAr own i body found)
       as [[valid declared consistent parameters indices sort wfparams wfindices]].
-    destruct (direct_inductive_body_correct Σ kn md wfAr hInj hHeads hNorm hComparison ds translated signatures contract
+    destruct (direct_inductive_body_correct Σ kn md wfAr hInj hHeads hNorm hComparison ds translated signatures contract smodel mcontract
       valid_sort sorts guard guarded (direct_arities_formation Σ kn md own wfAr)
       i body raw valid declared consistent parameters indices sort wfparams wfindices)
       as [[checked|] [computed sound]].

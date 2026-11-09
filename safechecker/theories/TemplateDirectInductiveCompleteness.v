@@ -39,7 +39,9 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hComparison : DeclarativeComparisonInjectivity (arities_env Σ kn md))
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (signatures : direct_signature_backend (staged_completed_view ds))
-  (contract : direct_environment_contract (arities_env Σ kn md) (staged_completed_view ds) signatures).
+  (contract : direct_environment_contract (arities_env Σ kn md) (staged_completed_view ds) signatures)
+  (smodel : staged_conversion_model ds)
+  (mcontract : direct_conversion_contract (arities_env Σ kn md) (staged_completed_view ds) (smodel (TemplateConversion.template_universes (arities_env Σ kn md)))).
 Local Definition view := @direct_environment_view _ _ _ _ contract.
 
 Lemma direct_finish_constructor_metadata_complete i body raw datas
@@ -128,7 +130,7 @@ Context (valid_sort : sort -> bool)
   guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) guard)
   (complete_guard : direct_recursive_guard_complete (Σ := arities_env Σ kn md) guard).
 Local Definition settings : TemplateDirectCheckCompleteness.direct_complete_settings (arities_env Σ kn md) := {|
-  TemplateDirectCheckCompleteness.direct_complete_model := staged_check_model_with wfAr hInj hHeads hNorm hComparison ds translated signatures contract;
+  TemplateDirectCheckCompleteness.direct_complete_model := staged_check_model_with wfAr hInj hNorm hComparison ds signatures contract smodel mcontract;
   TemplateDirectCheckCompleteness.direct_complete_sort := valid_sort;
   TemplateDirectCheckCompleteness.direct_complete_instance := direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md);
   TemplateDirectCheckCompleteness.direct_complete_sorts := sorts;
@@ -142,7 +144,7 @@ Theorem direct_inductive_body_complete i body raw
     (valid : on_ind_body (lift_typing typing) Σ kn md i body)
     (ordinary : All (fun cd => positive_cstr Σ kn md i [] cd.(cstr_type)) body.(ind_ctors))
     (erased : trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) body = Some raw) :
-  direct_inductive_body ds signatures (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
+  direct_inductive_body ds smodel signatures (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
     valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ Some raw.
 Proof.
   destruct (direct_pending_metadata Σ kn md wfΣ wfAr own i body selected) as [metadata].
@@ -179,7 +181,7 @@ Theorem direct_inductive_bodies_complete i bodies raws
     (ordinary : Alli (fun i body => All (fun cd => positive_cstr Σ kn md i [] cd.(cstr_type)) body.(ind_ctors)) i bodies)
     (erased : All2 (fun body raw => trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)|
       (abstract_ind_instance md) body = Some raw) bodies raws) :
-  direct_inductive_bodies ds signatures (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
+  direct_inductive_bodies ds smodel signatures (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
     valid_sort guard kn (trans_mutual_signature md) i (map trans_inductive_signature bodies) raws ↦ Some raws.
 Proof.
   induction erased as [|body raw bodies raws erased rest ih] in i, selected, valid, ordinary |- *.
@@ -238,6 +240,7 @@ Proof.
     (guards_complete _ (se_push (fenv_of decls) kn _) wfAr (fenv_built_of decls) pending) as [completePending].
   pose proof (hQuotAr := comparison_neutral_injectivity hComparisonAr).
   pose proof (bodies := direct_inductive_bodies_complete Σ kn md wfΣ wfAr own hInjAr hQuotAr hNormAr hComparisonAr _ pending _ (se_direct_environment_contract wfAr (se_push (fenv_of decls) kn _) (fenv_built_of decls) pending)
+    (se_split_model _) (se_split_contract wfAr hInjAr hQuotAr hNormAr hComparisonAr (se_push (fenv_of decls) kn _) (fenv_built_of decls) pending)
     (direct_sortb use_sprop (global_ext_levels (arities_env Σ kn md))) (direct_sortb_spec (arities_env Σ kn md))
     _ guardPending completePending 0 md.(ind_bodies) raw.(Ast.Env.ind_bodies)
     (direct_all_bodies_selected md.(ind_bodies)) (onInductives valid) ordinary (direct_translated_bodies kn md raw erased)).

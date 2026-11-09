@@ -61,6 +61,7 @@ Proof.
   pose proof (hQuotAr := comparison_neutral_injectivity hComparisonAr).
   destruct (direct_inductive_bodies_correct Σ kn md wfΣ wfAr sameUniverses
     hInjAr hQuotAr hNormAr hComparisonAr _ pending _ (se_direct_environment_contract wfAr (se_push (fenv_of decls) kn _) (fenv_built_of decls) pending)
+    (se_split_model _) (se_split_contract wfAr hInjAr hQuotAr hNormAr hComparisonAr (se_push (fenv_of decls) kn _) (fenv_built_of decls) pending)
     (direct_sortb use_sprop (global_ext_levels (arities_env Σ kn md)))
     (direct_sortb_spec (arities_env Σ kn md)) _ guardPending 0 md.(ind_bodies)
     raw.(Ast.Env.ind_bodies) (direct_all_bodies_selected md.(ind_bodies)))
