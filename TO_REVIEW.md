@@ -3472,3 +3472,31 @@ planned in note 29. Callers (all off the roots) transport from the side with
 fewer lifts to the side with more, using the lift erasure facts of the
 restoration (`nested_restore_marker_substitution_erasure`,
 `nested_restoration_reduction_erasure`).
+
+## 74. The kernel view is a relation at constants elaborated by Cumul (RULED 2026-11-08)
+
+RULED 2026-11-08: go with (a).
+
+Since the constant Cumul fallback of note 69, `direct_constant_check` may
+return `direct_constant_eta_view raw b`, where `b` is the body elaborated by
+the plan of `template_backend_cumul` comparing its inferred type with the
+declared type. So `check_template_kernel_environment_view`
+(TemplateKernelView.v), which stated `Σt = kernel_env_view raw`, became
+false. Three options were considered:
+
+- (a) state the result relationally: every checked declaration is the
+  `kernel_decl_view` image of its input, except that an unregistered
+  constant may instead be `direct_constant_eta_view` of its body elaborated
+  by a plan that `template_backend_cumul` accepts (`kernel_constant_eta`,
+  `kernel_decl_rel`, `kernel_decls_rel`, `kernel_env_rel`). The older
+  declarations are the checked ones. `kernel_env_view` and `kernel_env_ok`
+  stay, with `kernel_env_view_rel` showing the view is one related answer.
+- (b) prove the checker always returns the view: false in general, since the
+  note 69 fallback exists exactly for valid bodies that need eta expansion.
+- (c) compute the elaboration by a function of the input: it comes from the
+  plan of a comparison, so no check free function computes it, and (c)
+  would lose "computed without checking".
+
+Chosen: (a). The export and roundtrip files consume `kernel_env_rel`, and
+handle the fallback through the `template_eta_expansion` readback. No other
+statement is weakened.
