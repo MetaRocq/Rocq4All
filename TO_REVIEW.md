@@ -3512,7 +3512,9 @@ Chosen: (a). The export and roundtrip files consume `kernel_env_rel`, and
 handle the fallback through the `template_eta_expansion` readback. No other
 statement is weakened.
 
-## 75. The untyped checker's sort branch of `comparable_types` is false at lifts (decided 2026-11-08, port deferred)
+## 75. The untyped checker's sort branch of `comparable_types` is false at lifts (RULED 2026-11-09)
+
+RULED 2026-11-09: go with 75, 76, 77 and 78.
 
 `UntypedConversionSoundness.v` states soundness of an accepted comparison
 under `comparable_types Γ A B`: the types are convertible at a sort, or both
@@ -3537,7 +3539,9 @@ this run only `UntypedRelevance.v` was ported (the section and
 `sort_of_type_compare`, which replaces the removed `typing_types_comparison`);
 the rest of the port is left for a later run.
 
-## 76. The round trips are stated about the view, the checked environment being its eta expansion at fallback constants (decided 2026-11-09)
+## 76. The round trips are stated about the view, the checked environment being its eta expansion at fallback constants (RULED 2026-11-09)
+
+RULED 2026-11-09: go with 75, 76, 77 and 78.
 
 Note 74(a) made the checker return an environment `Σt` related to its input
 `raw` by `kernel_env_rel`: each declaration is the view of the input's
@@ -3581,7 +3585,9 @@ there. A stronger statement directly about `Σt` (read-back of `Σt` equal to
 the normal form) is false in general: the fallback body is an eta expansion,
 and `norm_term` only contracts eta at inductive and constructor heads.
 
-## 77. Induction hypotheses at a recursive argument are annotated by its declared type, lifts included (decided 2026-11-09)
+## 77. Induction hypotheses at a recursive argument are annotated by its declared type, lifts included (RULED 2026-11-09)
+
+RULED 2026-11-09: go with 75, 76, 77 and 78.
 
 The guard checker's `strip_prods` and `def_shape_lk` now read a definition's
 type through the lifts (`strip_up`), so a recursive argument may be declared
@@ -3608,7 +3614,9 @@ with `sf_Tup`, `sf_Xup`, and `sf_stripB` keeps the raw domain `sf_X`;
 gained the `type_Raise` and `type_Lower` cases. The unused
 `strip_prods_decompose` (false at a lift) was removed.
 
-## 78. The untyped checker's neutral shortcut is taken only between stuck terms (decided 2026-11-09)
+## 78. The untyped checker's neutral shortcut is taken only between stuck terms (RULED 2026-11-09)
+
+RULED 2026-11-09: go with 75, 76, 77 and 78.
 
 `Untyped.neutral_step` used to accept any pair that `template_partial_shortcut`
 accepts. With explicit lifts this is unsound as a heterogeneous conversion:
