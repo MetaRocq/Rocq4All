@@ -58,7 +58,7 @@ Definition mvp_params_noocb (kn tg : kername) (md : mutual_inductive_body) : boo
   forallb (fun d => no_ind_occ kn d.(decl_type) && no_ind_occ tg d.(decl_type)) md.(ind_params).
 
 Definition mvp_transfer_okb (rest : global_declarations) kn tg md : bool :=
-  mvp_occurrences_okb rest kn tg md && mvp_monomorphicb md.
+  mvp_occurrences_okb rest kn tg md && mvp_monomorphicb md && mvp_counts_okb rest kn tg md.
 
 
 (** Decision (a): every reference [tInd kn j] (more generally every
@@ -264,7 +264,7 @@ Lemma target_npars : mt.(ind_npars) = np.
 Proof. by rw /mt /= /mvp_params List.length_rev length_map. Qed.
 
 Lemma source_mono : md.(ind_universes) = Monomorphic_ctx.
-Proof. move: transfer => /andP [_ /mvp_monomorphicb_spec h]. exact h. Qed.
+Proof. move: transfer => /andP [/andP [_ /mvp_monomorphicb_spec h] _]. exact h. Qed.
 
 Lemma target_instance : consistent_instance_ext (Σt, φ) mt.(ind_universes) [].
 Proof. cbn. rw source_mono. reflexivity. Qed.
@@ -302,8 +302,9 @@ Proof.
   { move: (hcont) => /andP [/andP [/andP [/andP [/Nat.eqb_eq hnp _] /Nat.eqb_eq hpl] hass] _]. easy. }
   destruct hfacts as [hnp [hpl hass]].
   have hcmd : mvp_container rest (C, ui, k2) = Some cdecl by rw /mvp_container /= hlk.
-  have hocc : mvp_occurrences_okb rest kn tg md by move: transfer => /andP [h _].
-  destruct (mvp_compile_copies_certb rest kn tg md hocc _ hin) as (cmd & hc & cert).
+  have hocc : mvp_ioccurrences_okb rest kn tg md.
+  { move: transfer => /andP [/andP [h1 _] h2]. exact (mvp_ioccurrences_okb_of _ _ _ _ h1 h2). }
+  destruct (mvp_compile_icopies_certb rest kn tg md hocc _ hin) as (cmd & hc & cert).
   rw hcmd in hc. injection hc as <-.
   destruct (proj1 (mvp_copy_okb_spec rest kn tg md) copy _ _ hin hcmd) as (cu & hargs & _ & _).
   cbn [fst snd] in cert, hargs.
@@ -328,10 +329,10 @@ Proof.
   have hnth : nth_error (mvp_copy_indices rest kn tg md (C, ui, k2) cdecl) b = Some J.
   { rw /mvp_copy_indices nth_error_map nth_error_seq.
     have := nth_error_Some_length hb. destruct (Nat.ltb_spec b #|ind_bodies cdecl|); [|lia]. cbn. intros _. f_equal. rw /J. lia. }
-  have e4 := GR.nested_compiled_block_realization Σt gt modeled C cdecl xpredT shc (declared_rest C cdecl hlk)
-    tg mt (mvp_target_selection md) shs declared_target φ v valid ui instc [] target_instance cu
-    _ k2 As Bs hlen hpars b J cert hAs fitA (eq_trans hl (eq_sym target_npars)) fit hnth.
-  unfold GR.block_original in e4.
+  have e4 := GR.nested_compiled_iblock_realization Σt gt modeled C cdecl xpredT (ModelNestedIndexedRealization.block_shape_iblock_shape _ _ _ shc) (declared_rest C cdecl hlk)
+    tg mt (mvp_target_selection md) (ModelNestedIndexedRealization.block_shape_iblock_shape _ _ _ shs) declared_target φ v valid ui instc [] target_instance cu
+    _ k2 As Bs hlen hpars b J [] cert hAs fitA (eq_trans hl (eq_sym target_npars)) fit hnth.
+  unfold iblock_original in e4. rewrite !app_nil_r in e4.
   have hok := rm_ok _ _ modeled.
   assert (e3u : forall ind l, g_ind gt ind ui w l ≡ g_ind gt ind ui v l).
   { intros ind l. destruct hok as [_ [hi _]]. apply (hi ind ui ui w v l). split; [reflexivity|]. intros i.
