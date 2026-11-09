@@ -259,9 +259,14 @@ Layer (c) is proved for the constructors: `NestedMvpCtorTyping.v` types the
 copy constructors under the capture telescope and the original occurrences
 with captured variables, from the capture-aware checks `mvp_copy_capb`
 (`mvp_args_capb`, `mvp_caps_closedb`; implied by `mvp_copy_okb`, not yet part
-of the accepted fragment). Still open: the body-level checks (capture sorts
-below the copy sort, see the open choice in the handoff), the certificates and
-the τ model of a capturing block.
+of the accepted fragment), and at the body level: `NestedMvpBodyCheck.v`
+proves that the compiled target of a block with captures is a well-typed,
+supported block with a model (`mvp_compiled_target_environment` on
+`mvp_copy_capb`). A captured field becomes a field of every constructor of the
+copy, so its sort must fit the copy's sort: the decidable check
+`mvp_cap_sorts_okb` asks each capture sort to be propositional, `Set`, or the
+(instantiated) sort of the container body. Still open: the τ model of a
+capturing block (the source read through the translation).
 The generic core of the translation is in `ModelNestedTau.v`: `tau_rel` (least
 relation on body, index values, compiled value, translated value),
 `tau_functional`, `tau_injective` (on each fibre, when the index values

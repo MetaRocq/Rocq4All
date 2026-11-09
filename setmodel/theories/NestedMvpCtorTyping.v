@@ -1423,6 +1423,30 @@ Proof.
   rw (lift_closed _ _ _ hca) /= !app_context_nil_l in h3. exact h3.
 Qed.
 
+(** G6b: the copy arity's binder context with captures:
+    [params ,,, Γc ,,, I@[ui]]. *)
+Lemma copy_arity_wf b0 bc : nth_error cmd.(ind_bodies) b0 = Some bc ->
+  mvp_ctx_check (lookup_global D) mvp_mono_inst [] bc.(ind_indices) ->
+  wf_local Σ (nested_binders_context (mvp_params md ++ caps ++ mvp_copy_indices k bc)).
+Proof.
+  intros hb hc.
+  have e : nested_binders_context (mvp_params md ++ caps ++ mvp_copy_indices k bc) =
+    (nested_binders_context (mvp_params md) ,,, Γc) ,,, nested_binders_context (mvp_copy_indices k bc).
+  { by rewrite /Γc /nested_binders_context /app_context !map_app !List.rev_app_distr app_assoc. }
+  rewrite e (fst (copy_indices_wf b0 bc hb hc)) mvp_params_context //.
+  destruct (copy_indices_facts b0 bc hb hc) as (hcl & _ & hwi).
+  have hwp : wf_local Σ (md.(ind_params) ,,, Γc).
+  { apply (copy_caps_wf_gen Σ); [|exact mvp_params_wf].
+    intros Γ B s ht hca hw.
+    have h2 : Σ ;;; [] ,,, [] |- B : tSort s by exact ht.
+    have hw' : wf_local Σ ([] ,,, Γ) by rw app_context_nil_l; exact hw.
+    have h3 := weakening_typing (gcc := gcc) (Σ := Σ) (wfΣ := wfΣ0) hw' h2.
+    rw (lift_closed _ _ _ hca) /= !app_context_nil_l in h3. exact h3. }
+  have h : wf_local Σ ([] ,,, (md.(ind_params) ,,, Γc) ,,, lift_context #|md.(ind_params) ,,, Γc| 0 (subst_instance ui bc.(ind_indices))).
+  { apply (weakening_wf_local (Σ := Σ) (wfΣ := wfΣ0)); [rewrite app_context_nil_l; exact hwi|rewrite app_context_nil_l; exact hwp]. }
+  rewrite app_context_nil_l closed_ctx_lift in h; [now rewrite closedn_subst_instance_context|exact h].
+Qed.
+
 Lemma copy_caps_closed : closedn_ctx 0 Γc.
 Proof. exact (closed_wf_local (Σ := Σ) wfΣ0 copy_caps_wf0). Qed.
 
@@ -2438,6 +2462,18 @@ Proof.
   have hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args).
   { intros bc' c' hbc hc'. exact (proj2 (copy_body_ishape k cmd hk hcm bc' hbc) c' hc'). }
   repeat split; assumption.
+Qed.
+
+Lemma mvp_copy_arity_wf_caps (hord : mvp_order_okb D kn target md) (hcopy : mvp_copy_capb D kn target md)
+  k cmd b0 bc : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
+  nth_error cmd.(ind_bodies) b0 = Some bc ->
+  mvp_ctx_check (lookup_global D) mvp_mono_inst [] bc.(ind_indices) ->
+  wf_local Σ (nested_binders_context (mvp_params md ++ mvp_key_caps D kn target md k ++ mvp_copy_indices k bc)).
+Proof.
+  intros hk hcm hb hc.
+  destruct (mvp_copy_hyps hord hcopy k cmd hk hcm) as (hrf & hrs & hro & hlead & hcix & hbk & hassum & hargs).
+  have hmono := mvp_key_consistent k cmd hk hcm.
+  exact (copy_arity_wf k cmd hcm hmono hargs b0 bc hb hc).
 Qed.
 
 Theorem mvp_copy_ncc_typed (wfΣt : wf Σt.1) (hord : mvp_order_okb D kn target md) (hcopy : mvp_copy_capb D kn target md)

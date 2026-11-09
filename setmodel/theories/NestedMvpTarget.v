@@ -2292,13 +2292,40 @@ Qed.
     v1 restriction "captured field types are closed" on the source field).
     It is implied by [mvp_copy_okb] ([mvp_copy_okb_capb]); the typing of the
     compiled block only needs [mvp_copy_capb]. *)
+(** G6b: the capture sort. A capture becomes a field of every constructor
+    of every copy of its key, so [check_ind_sorts] of the compiled block
+    asks [constructor_arg_smaller nb_sort bc.(ind_sort)@[ui]] for every
+    capture and every body of the container (the container bodies are
+    informative: [mvp_source_okb] and the key checks reject propositional
+    ones, so the propositional branches of [check_ind_sorts] never apply).
+    Sufficient, graph-free: the capture sort is propositional, or [Set], or
+    the body's own sort. *)
+Definition mvp_cap_sort_okb (s : sort) (nb : nested_binder) : bool :=
+  Sort.is_propositional nb.(nb_sort) || (nb.(nb_sort) == Sort.type0) || (nb.(nb_sort) == s).
+
+Definition mvp_cap_sorts_okb (caps : list nested_binder) (ui : Instance.t) (cmd : mutual_inductive_body) : bool :=
+  forallb (fun bc => forallb (mvp_cap_sort_okb bc.(ind_sort)@[ui]) caps) cmd.(ind_bodies).
+
+Lemma mvp_cap_sort_okb_smaller φ s nb : Sort.is_propositional s = false -> mvp_cap_sort_okb s nb ->
+  constructor_arg_smaller φ nb.(nb_sort) s.
+Proof.
+  intros hs. rewrite /mvp_cap_sort_okb. move/orP => [/orP [h|h]|h].
+  - now left.
+  - right. destruct (eqb_spec nb.(nb_sort) Sort.type0) as [->|]; [|discriminate].
+    destruct s as [| |l]; try discriminate. cbn.
+    intros v _. change (0 <= val v l)%nat. apply Nat.le_0_l.
+  - right. destruct (eqb_spec nb.(nb_sort) s) as [->|]; [|discriminate].
+    destruct s as [| |l]; try discriminate. cbn. intros v _. reflexivity.
+Qed.
+
 Definition mvp_container_capb (Σ : global_declarations) kn (k : mvp_key) (cmd : mutual_inductive_body) (target : kername)
   (md : mutual_inductive_body) : bool :=
   closedu_instance 0 k.1.2 && mvp_args_capb Σ target md (mvp_key_caps Σ kn target md k) k cmd &&
   mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) &&
   mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) &&
   mvp_copy_lead_okb Σ k.1.1 cmd && mvp_copy_indices_okb Σ cmd &&
-  mvp_beta_key_okb Σ target md #|mvp_key_caps Σ kn target md k| k cmd.
+  mvp_beta_key_okb Σ target md #|mvp_key_caps Σ kn target md k| k cmd &&
+  mvp_cap_sorts_okb (mvp_key_caps Σ kn target md k) k.1.2 cmd.
 
 Fixpoint mvp_fields_caps_closedb Σ kn target (Tc : context) (g q : nat) (T : context) : bool :=
   match T with
@@ -2366,7 +2393,15 @@ Lemma mvp_copy_capb_spec Σ kn target md : mvp_copy_capb Σ kn target md = true 
 Proof.
   rewrite /mvp_copy_capb /mvp_container_capb.
   move=> /andP [/andP [/forallb_forall h hr] hcc]. split; [|split; [exact hr|exact hcc]]. move=> k cmd hk e. move: (h k hk). rewrite e.
-  move/andP => [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7]. repeat split; assumption.
+  move/andP => [/andP [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7] _]. repeat split; assumption.
+Qed.
+
+Lemma mvp_copy_capb_sorts Σ kn target md k cmd : mvp_copy_capb Σ kn target md = true ->
+  In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd ->
+  mvp_cap_sorts_okb (mvp_key_caps Σ kn target md k) k.1.2 cmd = true.
+Proof.
+  rewrite /mvp_copy_capb /mvp_container_capb.
+  move=> /andP [/andP [/forallb_forall h _] _] hk e. move: (h k hk). rewrite e. by move/andP => [_ ->].
 Qed.
 
 (** The closed gate implies the capture-aware checks (with no capture). *)
@@ -2377,7 +2412,8 @@ Proof.
     rewrite /mvp_container_capb (mvp_copy_okb_key_caps_nil _ _ _ _ _ _ hok hk e).
     move/andP: hok => [/forallb_forall h _]. move: (h k hk). rewrite e /mvp_container_okb.
     move/andP => [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7].
-    by rewrite h1 (mvp_args_okb_capb _ _ _ _ _ h2) h3 h4 h5 h6 h7.
+    rewrite h1 (mvp_args_okb_capb _ _ _ _ _ h2) h3 h4 h5 h6 h7 /= /mvp_cap_sorts_okb.
+    apply/forallb_forall => bc _. reflexivity.
   - by move/andP: hok => [_ hr].
   - apply/forallb_forall => b hb. apply/forallb_forall => c hc. cbv zeta.
     apply mvp_fields_caps_closedb_free. intros i d [ind k] hi ho. cbn in ho |- *.
@@ -2505,7 +2541,7 @@ Qed.
     originals as in the former (deleted) [mvp_compile_targetb], the copies by the runtime check
     [mvp_copies_recb] (part of [mvp_copy_okb]). *)
 Theorem mvp_compile_itargetb Σ kn target md : mvp_source_okb md -> mvp_deps_okb Σ kn target md ->
-  mvp_fields_okb Σ kn target md -> mvp_copy_okb Σ kn target md ->
+  mvp_fields_okb Σ kn target md -> mvp_copy_capb Σ kn target md ->
   nested_mvp_itargetb target md.(ind_universes) (mvp_params md) (mvp_originals Σ kn target md) (mvp_copies Σ kn target md).
 Proof.
   intros hs hdeps hfo hcopy. rewrite /nested_mvp_itargetb forallb_app. apply/andP; split.
@@ -2519,7 +2555,7 @@ Proof.
     + apply (mvp_original_fields_rec_args _ _ _ _ _ _ _ _ [] [] hd); [|intros ? []|intros ? []].
       intros d hd'. apply In_rev in hd'.
       move: hfo => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd') /andP [h _]. exact h.
-  - exact (proj2 (proj1 (mvp_copy_okb_spec Σ kn target md) hcopy)).
+  - exact (proj1 (proj2 (mvp_copy_capb_spec Σ kn target md hcopy))).
 Qed.
 
 
