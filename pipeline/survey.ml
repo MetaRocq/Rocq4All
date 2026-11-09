@@ -590,7 +590,7 @@ let shard_note i name refs r =
   r
 
 (* [direct_global_declaration] without the typing of a constant. *)
-let assume_one tgc sprop univs retro decls kn raw =
+let assume_one tgc sprop univs retro decls fe kn raw =
   match raw with
   | Ast.Env.ConstantDecl c when TemplateDirectEnvCheck.direct_registered_tags retro kn = [] ->
     let udecl = TemplateEnvWalk.raw_universes_decl raw in
@@ -602,9 +602,9 @@ let assume_one tgc sprop univs retro decls kn raw =
       Some (Ast.Env.ConstantDecl (TemplateDirectDeclarationCheck.direct_constant_view decls
               (TemplateDirectConversionModel.completed_direct_signatures decls) valid_instance c))
     else None
-  | _ -> Driver.survey_check_one tgc sprop univs retro decls kn raw
+  | _ -> Driver.survey_check_one tgc sprop univs retro fe kn raw
 
-let shard_replay prefix tgc sprop timeout univs retro cfailed checked kn raw =
+let shard_replay prefix tgc sprop timeout univs retro cfailed checked checked_fe kn raw =
   let name = str (Kernames.string_of_kername kn) in
   match first_failed cfailed (Stdlib.List.map (fun k -> str (Kernames.string_of_kername k)) (Driver.global_decl_refs raw)) with
   | Some root -> Stdlib.Hashtbl.replace cfailed name root
@@ -612,8 +612,9 @@ let shard_replay prefix tgc sprop timeout univs retro cfailed checked kn raw =
     match Stdlib.Hashtbl.find_opt prefix name with
     | Some (Some root) -> Stdlib.Hashtbl.replace cfailed name root
     | _ ->
-      match timed timeout (fun () -> assume_one tgc sprop univs retro !checked kn raw) with
-      | Ok (Some d), _ -> share_value d; checked := (kn, d) :: !checked
+      match timed timeout (fun () -> assume_one tgc sprop univs retro !checked !checked_fe kn raw) with
+      | Ok (Some d), _ -> share_value d; checked := (kn, d) :: !checked;
+        checked_fe := TemplateFenv.fe_step (kn, d) !checked_fe
       | _ -> Stdlib.Hashtbl.replace cfailed name name
 
 let run ?(verify_only = false) ?(probe_conv = false) tgc sprop timeout s =
@@ -626,10 +627,12 @@ let run ?(verify_only = false) ?(probe_conv = false) tgc sprop timeout s =
   let n_check = Stdlib.List.length kdecls in
   let cfailed : (string, string) Stdlib.Hashtbl.t = Stdlib.Hashtbl.create 4096 in
   let checked = ref [] in
+  (* The same declarations as an fenv (newest first), the check's input. *)
+  let checked_fe = ref TemplateFenv.fe_empty in
   let prefix = match !check_prefix with Some p -> read_prefix p | None -> Stdlib.Hashtbl.create 1 in
   (try Stdlib.List.iteri (fun i (kn, raw) ->
       progress "check" i n_check t2;
-      if not (shard_take i && only_take kn) then shard_replay prefix tgc sprop timeout univs retro cfailed checked kn raw else begin
+      if not (shard_take i && only_take kn) then shard_replay prefix tgc sprop timeout univs retro cfailed checked checked_fe kn raw else begin
       let name = str (Kernames.string_of_kername kn) in
       let kind = str (Driver.global_decl_kind raw) in
       let lits = Stdlib.Option.value ~default:"-" (Stdlib.Hashtbl.find_opt owner_lits name) in
@@ -644,12 +647,13 @@ let run ?(verify_only = false) ?(probe_conv = false) tgc sprop timeout s =
       | Ok None, _ ->
         let h0 = hits () in
         perf_cmd "enable";
-        let r = timed timeout (fun () -> Driver.survey_check_one tgc sprop univs retro !checked kn raw) in
+        let r = timed timeout (fun () -> Driver.survey_check_one tgc sprop univs retro !checked_fe kn raw) in
         perf_cmd "disable"; perf_switch ();
         let (_, caps) as delta = since h0 in
         let emit = emit ~delta in
         match r with
-        | Ok (Some d), ms -> share_value d; checked := (kn, d) :: !checked; emit name kind "check" "ok" "" ms lits
+        | Ok (Some d), ms -> share_value d; checked := (kn, d) :: !checked;
+          checked_fe := TemplateFenv.fe_step (kn, d) !checked_fe; emit name kind "check" "ok" "" ms lits
         | Ok None, ms when caps > 0 ->
           (* As main.ml: the cap is a failed conversion to the checker, so
              the rejection may be the cap's; withheld, never an ok. *)

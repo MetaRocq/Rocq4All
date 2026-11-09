@@ -327,11 +327,14 @@ Definition xdecl_lits (d : xdecl) : string :=
 Definition survey_ires_msg {A} (r : ires A) : option (bool * string) :=
   match r with IOk _ => None | IReject m => Some (true, m) | IDecline m => Some (false, m) end.
 
+(** The step of the environment check for one declaration, over the
+    checked declarations' [fenv] (the environment check's input); the survey
+    keeps it next to its list. *)
 Definition survey_check_one (univs : ContextSet.t) (retro : SurveyRetro.t)
-    (decls : Ast.Env.global_declarations) (kn : kername) (raw : Ast.Env.global_decl) :
+    (fe : TemplateFenv.fenv) (kn : kername) (raw : Ast.Env.global_decl) :
     option Ast.Env.global_decl :=
   value (direct_global_declaration sprop (direct_completed_guard template_recursive_guard)
-    (TemplateNestedInductiveCheck.nested_inductive sprop template_recursive_guard) univs retro decls kn raw)
+    (TemplateNestedInductiveCheck.nested_inductive sprop template_recursive_guard) univs retro fe kn raw)
     (survey_defined _ _).
 
 (** The references of [LeanTranslateRun.term_refs], with an accumulator:
