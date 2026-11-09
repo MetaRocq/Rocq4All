@@ -258,6 +258,7 @@ Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) md.(ind_universes))
   (fkn : fresh_global kn D) (ftg : fresh_global target D) (ne : kn <> target)
   (onI : on_inductive (lift_typing typing) Σ kn md)
   (hsrc : mvp_source_okb md) (hblk : mvp_block_okb md) (hpa : forallb is_assumption md.(ind_params))
+  (hidx : mvp_indexed_okb D kn target md)
   (hfo : mvp_fields_okb D kn target md) (hcv : mvp_copies_validb D kn target md)
   (hord : mvp_order_okb D kn target md) (hsorts : mvp_copy_sorts_okb D kn target md)
   (hcopy : mvp_copy_okb D kn target md) (hdeps : mvp_deps_okb D kn target md).
@@ -266,11 +267,16 @@ Lemma mvp_compile_targetb_true : nested_mvp_targetb target md.(ind_universes) (m
   (mvp_originals D kn target md) (mvp_copies D kn target md) = true.
 Proof. exact (mvp_compile_targetb D kn target md hsrc hdeps hfo). Qed.
 
-(** Under the pre-G4 block restriction the compiled originals carry no index. *)
-Lemma mvp_original_indices_nil i b : nth_error md.(ind_bodies) i = Some b -> mvp_original_indices kn target b = [].
+(** G4: the compiled originals carry the source indices (fixed by the renaming). *)
+Lemma mvp_original_indices_eq i b : nth_error md.(ind_bodies) i = Some b ->
+  nested_body_indices (mvp_original_body D kn target md b) = b.(ind_indices).
+Proof. exact (mvp_original_body_indices Σ0 kn target md wfΣ0 fkn onI hidx i b). Qed.
+
+Lemma mvp_original_arity_wf i b : nth_error md.(ind_bodies) i = Some b ->
+  wf_local Σ (nested_binders_context (mvp_params md) ,,, nested_body_indices (mvp_original_body D kn target md b)).
 Proof.
-  intros hb. rewrite /mvp_original_indices (proj2 (proj2 (proj2 (proj1 (mvp_block_okb_spec md) hblk))) b (nth_error_In _ _ hb)).
-  reflexivity.
+  intros hb. rewrite (mvp_original_indices_eq i b hb) mvp_params_context //.
+  eapply (mvp_indices_wf Σ0 kn); eassumption.
 Qed.
 
 Lemma mvp_params_wf_ext : wf_local Σ (nested_binders_context (mvp_params md)).
@@ -283,8 +289,8 @@ Lemma mvp_original_arity_check i b : nth_error md.(ind_bodies) i = Some b ->
   nested_arity_check Σ target mt o (mvp_params md) i (mvp_original_body D kn target md b).
 Proof.
   intros hb. have ob := mvp_source_body Σ0 kn md onI i b hb. split.
-  - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (mvp_body_sort_wf Σ0 kn md wfΣ0 onI hblk i b hb)].
-    cbn. rewrite (mvp_original_indices_nil i b hb) !app_nil_r. exact mvp_params_wf_ext.
+  - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (mvp_body_sort_wf Σ0 kn md wfΣ0 onI i b hb)].
+    rewrite nested_binders_context_app. exact (mvp_original_arity_wf i b hb).
   - exact (ind_relevance_compat ob).
 Qed.
 
@@ -340,34 +346,30 @@ Proof.
     rewrite /mvp_originals nth_error_map hb. reflexivity. }
   have hnd : forallb (fun c => forallb is_assumption (List.rev c.(cstr_args))) b.(ind_ctors).
   { move: (proj1 (forallb_forall _ _) hsrc b (nth_error_In _ _ hb)) => /andP [_ h].
-    apply forallb_forall. intros c hc. move: (proj1 (forallb_forall _ _) h c hc) => /andP [/andP [_ ?] _]. done. }
+    apply forallb_forall. intros c hc. move: (proj1 (forallb_forall _ _) h c hc) => /andP [? _]. done. }
   have hnp : Sort.is_propositional b.(ind_sort) = false.
   { move: (proj1 (forallb_forall _ _) hsrc b (nth_error_In _ _ hb)) => /andP [h _].
     destruct (Sort.is_propositional _); [discriminate|reflexivity]. }
   have ob := mvp_source_body Σ0 kn md onI i b hb.
   apply (nested_mvp_body_check_of Σ kn target md.(ind_universes) (mvp_params md) _ _ i _ mvp_compile_targetb_true hr).
-  - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (mvp_body_sort_wf Σ0 kn md wfΣ0 onI hblk i b hb)].
-    cbn. rewrite (mvp_original_indices_nil i b hb) !app_nil_r. exact mvp_params_wf_ext.
-  - exact (All_nth_error _ _ _ _ _ (mvp_compile_valid D kn target md ne hsrc hfo hcv) hr).
+  - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (mvp_body_sort_wf Σ0 kn md wfΣ0 onI i b hb)].
+    rewrite nested_binders_context_app. exact (mvp_original_arity_wf i b hb).
+  - exact (All_nth_error _ _ _ _ _ (mvp_compile_valid D kn target md ne hsrc hfo hcv hidx) hr).
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_parameters D kn target md) hr).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.
     destruct (nth_error b.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
-    exact (mvp_original_ncc_typed Σ0 kn target md wfΣ0 hud fkn ftg ne onI hsrc hblk hpa mvp_target_arities_wf hord hsorts i b j c' hb hc).
+    exact (mvp_original_ncc_typed Σ0 kn target md wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx mvp_target_arities_wf hord hsorts i b j c' hb hc).
   - have e : map (fun ctor => nested_constructor_universes ctor.2) (map (mvp_original_constructor D kn target md) b.(ind_ctors)) =
       ind_cunivs ob.
     { rewrite (on_ind_body_cunivs _ _ _ _ _ ob hnd) map_map. apply map_ext. intros c. apply mvp_fields_universes_rev. }
     cbn [mvp_original_body nbv_constructors nbv_sort nbv_elimination]. rewrite e.
     apply (mvp_check_ind_sorts Σ Σ _ _ _ _ _ _ _ hnp (fun _ h => h) (ind_sorts ob)).
   - exact (ind_relevance_compat ob).
-  - have hres : forall c, In c (mvp_original_body D kn target md b).(nbv_constructors) ->
-      skipn #|mvp_params md| (nested_constructor_result c.2) = [].
-    { intros c hc. cbn in hc. apply in_map_iff in hc as [c' [<- hc']].
-      move: (proj1 (forallb_forall _ _) hsrc b (nth_error_In _ _ hb)) => /andP [_ h].
-      move: (proj1 (forallb_forall _ _) h c' hc') => /andP [/andP [hi _] _].
-      have hpl : #|mvp_params md| = mvp_npars md by rewrite /mvp_params List.length_rev length_map.
-      rewrite /mvp_original_constructor /= mvp_fields_result hpl skipn_app mvp_params_at_length Nat.sub_diag skipn_all2;
-        [now rewrite mvp_params_at_length|]. cbn. destruct (cstr_indices c'); [reflexivity|discriminate]. }
-    exact (nested_mvp_empty_indices _ _ _ _ _ _ (mvp_original_body D kn target md b) eq_refl (mvp_original_indices_nil i b hb) hres).
+  - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.
+    destruct (nth_error b.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
+    have hpl : #|mvp_params md| = #|md.(ind_params)| by rewrite /mvp_params List.length_rev length_map.
+    rewrite (mvp_original_indices_eq i b hb) mvp_params_context // hpl.
+    exact (mvp_original_ncc_indices Σ0 kn target md wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx i b j c' hb hc).
 Qed.
 Lemma mvp_copy_body_check k cmd b0 bc : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
   nth_error cmd.(ind_bodies) b0 = Some bc ->
@@ -393,11 +395,11 @@ Proof.
   apply (nested_mvp_body_check_of Σ kn target md.(ind_universes) (mvp_params md) _ _ r _ mvp_compile_targetb_true hr).
   - apply (nested_declaration_arity_typed Σ wfΣ0); [|exact (copy_body_sort_wf Σ0 kn target md wfΣ0 hsrc k cmd hk hcm hmono b0 bc hb)].
     cbn. rewrite !app_nil_r. exact mvp_params_wf_ext.
-  - exact (All_nth_error _ _ _ _ _ (mvp_compile_valid D kn target md ne hsrc hfo hcv) hr).
+  - exact (All_nth_error _ _ _ _ _ (mvp_compile_valid D kn target md ne hsrc hfo hcv hidx) hr).
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_parameters D kn target md) hr).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.
     destruct (nth_error bc.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
-    exact (mvp_copy_ncc_typed Σ0 kn target md wfΣ0 hud fkn ftg onI hsrc hblk hpa mvp_target_arities_wf hord hcopy k cmd b0 bc j c' hk hcm hb hc).
+    exact (mvp_copy_ncc_typed Σ0 kn target md wfΣ0 hud fkn ftg onI hsrc hblk hpa hidx mvp_target_arities_wf hord hcopy k cmd b0 bc j c' hk hcm hb hc).
   - have e : map (fun ctor => nested_constructor_universes ctor.2) (map (mvp_copy_constructor D kn target md k.1.1 cmd k) bc.(ind_ctors)) =
       map (map (subst_instance k.1.2)) (ind_cunivs ob).
     { rewrite (on_ind_body_cunivs _ _ _ _ _ ob hnd) !map_map. apply map_ext. intros c.
@@ -409,8 +411,8 @@ Proof.
   - have hr' := ind_relevance_compat ob. cbn [mvp_copy_body nbv_sort nbv_relevance].
     move: hr'. now destruct (ind_sort bc).
   - have hge : o <= r by rewrite /r /o mvp_originals_length; lia.
-    destruct (nested_mvp_body_copy_indices _ _ _ _ _ _ _ mvp_compile_targetb_true hge hr) as [hidx hres].
-    exact (nested_mvp_empty_indices _ _ _ _ _ _ (mvp_copy_body D kn target md k.1.1 cmd k bc) eq_refl hidx hres).
+    destruct (nested_mvp_body_copy_indices _ _ _ _ _ _ _ mvp_compile_targetb_true hge hr) as [hidxc hres].
+    exact (nested_mvp_empty_indices _ _ _ _ _ _ (mvp_copy_body D kn target md k.1.1 cmd k bc) eq_refl hidxc hres).
 Qed.
 Lemma mvp_bodies_check : Alli (nested_body_check Σ kn target mt o (mvp_params md)) 0
   (mvp_originals D kn target md ++ mvp_copies D kn target md).
@@ -467,6 +469,7 @@ Theorem mvp_compiled_target_environment {cf : checker_flags} {gc : GuardChecker}
   fresh_global kn rest -> fresh_global target rest -> kn <> target ->
   on_inductive (lift_typing typing) (Σ0, md.(ind_universes)) kn md ->
   mvp_source_okb md -> mvp_block_okb md -> forallb is_assumption md.(ind_params) ->
+  mvp_indexed_okb rest kn target md ->
   mvp_fields_okb rest kn target md -> mvp_copies_validb rest kn target md ->
   mvp_order_okb rest kn target md -> mvp_copy_sorts_okb rest kn target md -> mvp_copy_okb rest kn target md ->
   mvp_deps_okb rest kn target md ->
@@ -475,7 +478,7 @@ Theorem mvp_compiled_target_environment {cf : checker_flags} {gc : GuardChecker}
    (supported_decl target mt /\ plain_decl target mt) ×
    forall sel, (forall b, sel b = true -> #|mvp_originals rest kn target md| <= b) -> block_shape target mt sel).
 Proof.
-  intros Σ0 mt wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hfo hcv hord hsorts hcopy hdeps.
+  intros Σ0 mt wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps.
   apply (nested_compiled_target_environment_unstaged univs retro rest kn target md.(ind_universes) (mvp_params md)
     (mvp_originals rest kn target md) (mvp_copies rest kn target md)); [exact wfΣ0|exact ftg|exact hud|..].
   - eapply mvp_params_valid; eassumption.
@@ -496,13 +499,14 @@ Theorem mvp_compiled_target_model {cf : checker_flags} univs retro rest kn targe
   fresh_global kn rest -> fresh_global target rest -> kn <> target ->
   on_inductive (lift_typing typing) (Σ0, md.(ind_universes)) kn md ->
   mvp_source_okb md -> mvp_block_okb md -> forallb is_assumption md.(ind_params) ->
+  mvp_indexed_okb rest kn target md ->
   mvp_fields_okb rest kn target md -> mvp_copies_validb rest kn target md ->
   mvp_order_okb rest kn target md -> mvp_copy_sorts_okb rest kn target md -> mvp_copy_okb rest kn target md ->
   mvp_deps_okb rest kn target md ->
   wf (mk_global_env univs ((target, InductiveDecl mt) :: rest) retro) ×
   env_model (mk_global_env univs ((target, InductiveDecl mt) :: rest) retro).
 Proof.
-  intros Σ0 mt wfΣ0 model hud fkn ftg ne onI hsrc hblk hpa hfo hcv hord hsorts hcopy hdeps.
+  intros Σ0 mt wfΣ0 model hud fkn ftg ne onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps.
   apply (nested_compiled_target_model_unstaged univs retro rest kn target md.(ind_universes) (mvp_params md)
     (mvp_originals rest kn target md) (mvp_copies rest kn target md)); [exact wfΣ0|exact model|exact ftg|exact hud|..].
   - eapply mvp_params_valid; eassumption.

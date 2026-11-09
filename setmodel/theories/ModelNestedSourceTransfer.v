@@ -103,15 +103,16 @@ Proof.
   apply forallb_forall. intros c hc. by rewrite (h b c hb hc).
 Qed.
 
-(** The pre-G4 source restriction (empty constructor indices) implies it. *)
-Lemma mvp_indices_okb_of_source kn tg md : mvp_source_okb md -> mvp_block_okb md -> mvp_indices_okb kn tg md.
+(** The pre-G4 restriction (no index on the bodies nor on the constructor
+    results) implies it. *)
+Lemma mvp_indices_okb_of_source kn tg md :
+  mvp_block_nil_indicesb md -> mvp_source_nil_indicesb md -> mvp_indices_okb kn tg md.
 Proof.
-  intros src bok. apply mvp_indices_okb_of_empty.
-  { intros b hb. exact (proj2 (proj2 (proj2 (proj1 (mvp_block_okb_spec md) bok))) b hb). }
-  intros b c hb hc.
-  move: src => /forallb_forall /(_ _ hb) /andP [_ /forallb_forall /(_ _ hc) /andP [/andP [h _] _]].
-  by destruct (cstr_indices c).
+  move=> /forallb_forall hbi /forallb_forall hci. apply mvp_indices_okb_of_empty.
+  { intros b hb. move: (hbi b hb). by destruct (ind_indices b). }
+  intros b c hb hc. move: (hci b hb) => /forallb_forall /(_ c hc). by destruct (cstr_indices c).
 Qed.
+
 
 Lemma mvp_bounded_okb_complete kn md :
   (forall b c d, In b md.(ind_bodies) -> In c b.(ind_ctors) -> In d c.(cstr_args) ->
@@ -502,7 +503,7 @@ Proof. by rw /ctel /c' /= List.rev_involutive. Qed.
 Lemma ctor_assumptions : context_assumptions c'.(cstr_args) = context_assumptions c.(cstr_args).
 Proof.
   have hall : forallb is_assumption c.(cstr_args).
-  { move: src => /forallb_forall /(_ _ hb) /andP [_ /forallb_forall /(_ _ hc) /andP [/andP [_ h] _]].
+  { move: src => /forallb_forall /(_ _ hb) /andP [_ /forallb_forall /(_ _ hc) /andP [h _]].
     rw -forallb_rev. exact h. }
   rw (context_assumptions_forallb _ hall).
   have e := ctor_fields. rw /ctel in e. rw -(List.rev_involutive (cstr_args c')) e.
@@ -525,7 +526,7 @@ Proof.
   refine (trans (GR.nested_step_interp_renamed g0 kn tg mt #|md.(ind_bodies)| w _ t
     (mvp_indices_okb_spec kn tg md idx b c t hb hc ht)) _).
   apply interp_ext. apply tenv_assumptions_env.
-  - rw /ctel forallb_rev. move: src => /forallb_forall /(_ _ hb) /andP [_ /forallb_forall /(_ _ hc) /andP [/andP [_ h] _]].
+  - rw /ctel forallb_rev. move: src => /forallb_forall /(_ _ hb) /andP [_ /forallb_forall /(_ _ hc) /andP [h _]].
     rw -forallb_rev. exact h.
   - have e := ctor_fields. rw e. apply nested_fields_assumptions.
   - rw ctor_fields nested_fields_length /ctel. reflexivity.
