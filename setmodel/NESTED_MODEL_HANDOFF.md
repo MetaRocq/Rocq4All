@@ -3772,7 +3772,7 @@ Open (phase 2):
   `is_nil ind_indices`; `mvp_type_ind_src` needs the index route).
 - Indexed containers are G5, not G4.
 
-### G5: indexed containers (phases 1-2 done, setmodel-m5; phases 3-5 open)
+### G5: indexed containers (phases 1-3 and 4a done, setmodel-m5; 4b-6 open)
 
 Findings (2026-11-09):
 
@@ -3923,6 +3923,88 @@ the lift:
    verdicts (GuardTree, UWTree, ulist, natbox, dep_tree, G4 idx_block
    accepted; Rose rejected). Then rerun the G13 probe (expected: no
    typing-block change until G6, see findings above).
+
+Phase 3 (done, commit 78385ee34): the compiler carries container indices.
+Pure refactor: the occurrence condition is still `nested_occ`, so every
+existing proof keeps working by deriving "no indices" from it.
+- `mvp_field_kind` is `mk_rec b idx | mk_pi na s1 s2 X b idx | mk_fixed`.
+  `mvp_uniform_rec C uv n ics d t` / `mvp_classify .. ics ..` take
+  `ics = mvp_icounts cmd` (index count per body) and require `#|args| = n
+  + nth b ics 0`; they return the suffix `skipn n args`.
+- `mvp_ind_npars ind args` (container `ind_npars`, `#|args|` if the
+  lookup fails) splits an occurrence; the key is `firstn` of it,
+  `mvp_occ_indices` (renamed, not lowered) the suffix, placed in
+  `nfv_container .. indices` by `mvp_original_field`.
+- `mvp_copy_field` emits `idx' = subst (rev k.2) q idx@[k.1.2]`;
+  `mvp_copy_cindices k c q` is the copy constructor's result-index suffix;
+  `mvp_copy_indices k b` (via `mvp_copy_index_binder`) is the copy
+  body's `nbv_indices`.
+- Index-free bridges (NestedMvpCompile.v tail): `mvp_ind_npars_occ`,
+  `mvp_occ_indices_occ`, `mvp_firstn_occ`, `mvp_occurrence_indices`,
+  `mvp_uniform_rec_spec/_canonical`, `mvp_index_free` (+`_of`),
+  `mvp_classify_rec/_pi` and their `_free` versions,
+  `mvp_copy_indices_nil`, `mvp_copy_cindices_nil`,
+  `nested_container_body_indices`, `nested_container_index_free`;
+  NestedMvpTarget: `mvp_keys_index_free`.
+- ModelNestedMvpCorr: `mvp_key_certb` gained two conjuncts (container
+  bodies index-free, constructors result-index-free), proved in
+  ModelNestedEnv `mvp_occurrences_okb_typed` from `nested_container`.
+  `classify_mvp`/`uniform_rec_mvp` assume `forall b, nth b ics 0 = 0`.
+- Assumptions of `checked_sprop_consistency` unchanged.
+
+Phase 4a (done, commit 0e666917e): `theories/NestedMvpILead.v`.
+- `mvp_inst_check lk oki Γ ts Δ` (ctx_inst by inference; each type must
+  infer to a sort) and `mvp_inst_check_sound` (gives
+  `ctx_inst (fun Γ t T => lift_typing typing Σ Γ (TermTyp t T)) Γ ts Δ`,
+  the `ncc_indices` shape) plus `mvp_inst_check_length`.
+- RESTRICTION `mvp_copy_lead_okb Σ C cmd`: for every container
+  constructor with `A = rev cstr_args` and `g = mvp_lead C A` (number of
+  leading fields not mentioning `C`), every recursive field (`mk_rec b
+  idx` at depth q) has `idx` avoiding the `q - g` non-leading fields
+  (`mvp_lower_okb`) with lowered `idx` accepted by `mvp_inst_check` in
+  `mvp_lead_ctx c = cmd.params ,,, rev (firstn g A)` against
+  `mvp_index_tele g cb = rev (lift_context g 0 cb.ind_indices)`; same for
+  `mk_pi` (lowering `S (q - g)`, so the index avoids the pi binder);
+  result indices (lowering `#|A| - g`) against the own body's telescope.
+  Pi domains and late fixed fields keep the G1 rule. Checks are in the
+  container's universe context (`mvp_mono_inst`), as `copy_late_typed`.
+  `vec` (`vcons n x v`) and `All` (`All_cons x l p r`) satisfy it.
+- Lemmas: `mvp_lead_le`, `mvp_lead_spec` (leading fields are C-free),
+  `mvp_lead_stop`, `mvp_lead_fieldsb_spec`, `mvp_lead_fieldb_rec/_pi`,
+  `mvp_copy_lead_okb_spec` (per-field and result reading),
+  `mvp_copy_lead_okb_of_free` (every old index-free container passes).
+
+RESUME HERE (phase 4b). Concrete steps:
+1. Target check for indexed copies (NestedSupportedTarget.v):
+   `nested_mvp_bodyb` requires `is_nil nbv_indices`, `nondep_fields` and
+   an index-free result for copies. Add a copy check accepting indices
+   (orig-style: `forallb is_assumption` + `rec_args_ok`), keep the old
+   one as a special case, and re-prove `nested_compiled_target_*` (the
+   `block_shape` lemmas for the copy selection become `iblock_shape`;
+   that couples to phase 5, so do 4b-1 together with 5).
+2. Typing (NestedMvpCtorTyping Copy section): generalize `mvp_type_ind`
+   to indexed bodies: `type_Ind` needs `ctx_inst` over `rev (params ,,,
+   indices)`; split with `ctx_inst_params` for the prefix and the
+   restriction's `mvp_inst_check_sound` for the suffix (`subst_telescope`
+   of `params_at` into the indices is `lift_context`, matching
+   `mvp_index_tele`); `PCUICCtxInst.ctx_inst_app_split/_app_inv` are the
+   available splitting lemmas, a join lemma has to be written. Then
+   `copy_fields_typed`'s `hrec` takes general `idx` (drop the `[]`), the
+   index typing goes through `copy_univ_inst` + `copy_lead` on the
+   leading prefix (as `copy_late_typed`, but with `Ξ = lead`) and
+   weakening past the non-leading fields (`mvp_lower_okb`).
+   `copy_ncc_typed`: result indices from the result part of the spec;
+   copy arity from the container's `onArity` under `copy_lead`.
+   `mvp_copy_indices` must be related to `subst_context (rev k.2) 0
+   (ind_indices bc)@[ui]` (binder conversion lemma, as `mvp_params_context`).
+3. Corr (ModelNestedMvpCorr): certificate for indexed copies against
+   `classify_ifield`; drop the two index-free conjuncts of `mvp_key_certb`
+   once phase 5 consumes `iblocks_corr`.
+4. Then phases 5 and 6 as planned above. In phase 6 add
+   `mvp_copy_lead_okb D C cmd` to `mvp_container_okb` (old containers pass
+   by `mvp_copy_lead_okb_of_free`) and replace `nested_occ`/
+   `nested_container` by `mvp_iocc`/`mvp_icontainer`; this is where the
+   `_occ`/`_free` bridges stop applying and steps 1-3 are needed.
 
 ## Ordered plan and completion gates (superseded 2026-11-07)
 
