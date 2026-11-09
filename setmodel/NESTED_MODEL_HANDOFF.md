@@ -3190,7 +3190,7 @@ Effort is in sessions.
 | G2 | (Containers done 2026-11-08, sources remain as G2b; see the G2 entry.) Universe-polymorphic containers and sources. Lifts `mvp_monomorphicb`, the empty key instances and `closedu_mindb`. Needs `subst_instance` in `mvp_copy_field`, and ST at an abstract instance. Risks: key dedup up to instance equality, source variance (G2b), template containers. | 2-3 | independent |
 | G3 | Dependent fields that depend only on non-recursive fields, via a telescopic `field_corr`. **Phase 1 done 2026-11-08** (source fixed fields depending on earlier fixed fields; see "G3: dependent fields"). Open: occurrence arguments and recursive fields mentioning fixed fields (G3b, mostly needed with G4), dependent container fields. | 3 | G1 |
 | G4 | Indexed source blocks. Phase 1 done (indexed bodies without genuine occurrence, setmodel-m5); phase 2 (indexed constructors with occurrences) open, see G4 entry. | 3-4 | G3 |
-| G5 | Indexed containers. Non-uniform container parameters become copy indices. Gives All, All2i, All_local_env, ctx_inst. | 3-4 | G4 |
+| G5 | Indexed containers. Non-uniform container parameters become copy indices. Gives All, All2i, All_local_env, ctx_inst. In progress: copy side done (indexed copy typing, `copy_ncc_indices`, gate checks in `mvp_container_okb`, `mvp_copies_recb`); gate switch, original indexed occurrences and semantic transfer remain (RESUME HERE). | 3-4 | G4 |
 | G6 | Higher-order occurrence arguments (lambdas, relation parameters), with β/δ in the compiler. Risks: `pars_fit` for Π-typed parameters, the GuardTree size issue. | 3-4 | G1, G2 |
 | G7 | Rose chaining via copy-set closure with fuel, and an inner-container `field_corr`. | 3-4 | G5, G6 |
 | G8 | Non-uniform source parameters and let-parameters. | 2-3 | G4 |
@@ -4062,57 +4062,113 @@ fb9b708cf):
 - `Print Assumptions checked_sprop_consistency`: only the IZFU parameters
   (`Z.*`) and primitive Int63/Float/String axioms.
 
-RESUME HERE (phase 4b typing rest, then 6). Items 1 and 2 below are done
-on the typing side (the gate still discharges the restriction from
-index-freeness); next concrete step is item 3. Done: 4b target, phase 5,
-certificate (step 3 except dropping the two index-free conjuncts of
-`mvp_key_certb`, possible only once the gate admits indexed containers),
-and the 4b-typing infrastructure listed above. Remaining, in order:
-1. Copy index restriction (new, decidable, to add to `mvp_container_okb`
-   in phase 6): `mvp_copy_indices_okb D cmd := forallb (fun bc =>
-   mvp_ctx_check (lookup_global D) mvp_mono_inst [] bc.(ind_indices))
-   cmd.(ind_bodies)`. Reason: the copy's arity is typed in `Σ = (Σ0,
-   md.univs)`, which has no target block, but its index types are
-   `subst (rev k.2) i ty_i@[ui]` and every key argument is a `tInd target`;
-   so a container index type mentioning a container parameter (All-like
-   `All A P : list A -> Type` at `A := tree`) gives an ill-typed copy
-   arity. With the check, `mvp_ctx_check_sound` in `Σu` gives `wf_local Σu
-   bc.indices`, hence closedness (`closed_wf_local`: the i-th index type is
-   `closedn i`), so the key substitution is the identity and the copy index
-   context is `bc.indices@[ui]` (lemma to write: `rev (map
-   nested_binder_decl (mvp_copy_indices k bc)) = bc.indices@[ui]`, via
-   `mvp_copy_index_binder`, `subst_closedn`). Typing in Σ: universe
-   transport of `wf_local` (`PCUICUnivSubstitutionTyp`
-   `wf_local_subst_instance_decl` or via `copy_univ_inst` per decl), then
-   `weakening_wf_local` by `md.params` (lift is the identity by
-   closedness). `vec T n` (index `nat`) and `vlist A : list nat -> Type`
-   pass; tests must use such containers. Old containers pass (no indices).
-2. Copy arity check (`mvp_copy_arity_check`, NestedMvpBodyCheck ~297):
-   replace `mvp_copy_indices_nil` by step 1 in the
-   `nested_declaration_arity_typed` premise; `copy_body_sort_wf` drop its
-   `copy_body_shape` use (`ind_arity_eq` gives the sort under any indices).
-3. `copy_fields_typed` (NestedMvpCtorTyping ~1127): `hrec` with general
-   `idx`; index typing at a rec field at depth q (r = q - g, g =
-   `mvp_lead`): `mvp_lead_fieldb_rec` gives `mvp_lead_instb`, then
-   `mvp_inst_check_sound` (Σu, Γ = `mvp_lead_ctx`), `copy_lead_inst` with
-   Ξ = lead fields, `ctx_inst_weaken_ctx` by the non-leading part, terms
-   by `commut_lift_subst_rec` + `subst_instance_lift` + `mvp_lower_okb`,
-   telescope by `ctx_inst_transport` (F = id, pointwise equality,
-   `lift_context_alt` and `subst_params_at_lift n d i t : closedn (i+n) t ->
-   subst (rev (mvp_params_at n d)) i t = lift d i t`, in NestedMvpCtorTyping
-   before Section Env, with `mvp_params_at_nth`),
-   then `mvp_type_iind`. `hinv` must become a prefix relation (the leading
-   part of Ξc is `subst_context (rev k.2) 0 (rev lead)@[ui]`).
-   `copy_ncc_typed`: result indices the same way from the result part of
-   `mvp_copy_lead_ctorb`. Universe obligations: `wf_universes` of lead
-   context/idx from `hT`, of index types from `copy_onI` `onArity`.
-4. Phase 6: add `mvp_copy_lead_okb` and step 1 to `mvp_container_okb`;
-   replace `nested_occ`/`nested_container` in `mvp_keys_ok` /
-   `mvp_source_okb` by `mvp_iocc`/`mvp_icontainer`; discharge copies'
-   `rec_args_ok` (see 4b target note); drop the two index-free conjuncts of
-   `mvp_key_certb`; tests (vec T n, vlist accepted; nonuniform container
-   parameter, lambda key argument rejected; all earlier verdicts kept);
-   rerun probe Probe10.v (expected unchanged until G6).
+- Item 3 (2026-11-09, commits 2831ac1e5, e7713f503): copy constructors
+  with indexed recursive fields are typed.
+  - NestedMvpILead: `mvp_lead_prefix` (a no-occurrence prefix lies inside
+    `mvp_lead`).
+  - NestedMvpCtorTyping, before Section Env: `closedn_ctx_rev_nth`,
+    `closed_tele_subst`, `ctx_inst_forallb`, `lift_TermTyp_map`.
+  - Section Copy:
+    - `copy_indices_facts` (closedness, `wf_universes`, `wf_local Σ
+      bc.indices@[ui]`), `copy_target_tele` (the target index telescope of a
+      copy is `rev bc.indices@[ui]`);
+    - `copy_index_inst` (index arguments checked by `mvp_lead_instb` in the
+      lead context are a `lift_typing` `ctx_inst` in the target, at
+      `md.params ,,, (Ξ' ++ subst_context (rev k.2) 0 Λ@[ui])`);
+      `copy_lead_inst` and `ctx_inst_weaken_ctx` now output `lift_typing`;
+    - `copy_lead_wf`, `copy_params_wf`, `copy_args_wf`;
+    - `copy_fields_typed`: any `idx`; `hrec` carries the `mvp_lead_instb`
+      fact; the `hinv` is split into an "inside the lead" equality and a
+      prefix relation `∑ Ξ', Ξc = Ξ' ++ SΛ` past the lead;
+    - `copy_ncc_typed` (premises `hlead`, `hcix`, `hassum` instead of the
+      index-free shape);
+    - `copy_nct_wf`, `copy_fields_lead`, `copy_rev_mapi_vass`, and
+      `copy_ncc_indices`: the `ncc_indices` premise of copy constructors.
+  - Outside Section Copy: `mvp_copy_hyps` (all copy hypotheses from
+    `mvp_order_okb` + `mvp_copy_okb`; `hassum` still from
+    `copy_body_shape`), `mvp_copy_ncc_typed`, and `mvp_copy_ncc_indices`.
+- Phase 6a (commit 1f1763b7d), gate side:
+  - `mvp_container_okb` now takes `Σ` and adds `mvp_copy_lead_okb Σ k.1.1
+    cmd && mvp_copy_indices_okb Σ cmd` (both hold for index-free
+    containers, so verdicts are unchanged).
+  - New runtime check `mvp_copies_recb Σ kn target md` (conjunct of
+    `mvp_copy_okb`): every compiled copy satisfies `nested_mvp_orig_bodyb`
+    (assumption fields, `rec_args_ok`, informative sort, no captures).
+    Reason: once copies may have dependent fields, `rec_args_ok` (no later
+    field mentions a recursive field, e.g. `c : forall (x : C A) (p : P x),
+    C A` would violate it) does not follow from the container checks. It is
+    decidable and implied for index-free non-dependent containers
+    (`nested_mvp_targetb_itargetb`), so the earlier verdicts stay.
+  - `mvp_copy_okb_spec` now returns a pair: the 6-tuple per key, and
+    `mvp_copies_recb`. `mvp_copy_okb_of_direct` gets the new hypotheses.
+  - `mvp_compile_itargetb` (originals as before, copies by
+    `mvp_copies_recb`) replaces `mvp_compile_targetb` in NestedMvpBodyCheck
+    and ModelNestedEnv. `mvp_compile_targetb` is now unused; it depends on
+    the index-free gate, so delete it in stage 2.
+  - NestedMvpBodyCheck: `nested_mvp_body_check_of` drops its unused
+    `nested_mvp_targetb` premise. The copy arity and body checks take the
+    index-telescope restriction from `mvp_copy_indices_okb` (via
+    `mvp_copy_okb_spec`), no longer from `mvp_keys_index_free`. The copy
+    `ncc_indices` bullet uses `mvp_copy_ncc_indices`, no longer
+    `nested_mvp_empty_indices`.
+
+RESUME HERE (G5 phase 6, stage 2: the gate switch). The copy side is done
+for indexed containers. The gate still admits only `nested_occ` /
+`nested_container`, so nothing indexed is accepted yet, and the tests and
+probe are unchanged. Remaining, in order:
+1. Switch the key invariant. Change `mvp_key_ok` (NestedMvpTarget ~290) to
+   `mvp_icontainer cmd /\ cmd.npars = #|k.2|` (from `mvp_iocc_spec`), and
+   `nested_occ` to `mvp_iocc` in NestedMvpCompile `mvp_genuine` (149) and
+   `mvp_occurrence` (176), and in the lemmas `mvp_ind_npars_occ`,
+   `mvp_occ_indices_occ`, `mvp_firstn_occ`, `mvp_occurrence_some/_ok/_inv`,
+   `mvp_keys_ok`, and NestedMvpTarget ~580-1100. Delete
+   `mvp_compile_targetb`, `mvp_keys_index_free`,
+   `nested_container_body_indices` and `nested_container_index_free`, or
+   restrict them to their users. Copy side, replace `copy_container` /
+   `copy_body_shape`:
+   - `hassum` in `mvp_copy_hyps` and the copy body check (`hnd`, `hnp`)
+     come from `mvp_icontainer`;
+   - `copy_args_all` (~1032) needs only the params assumption;
+   - `copy_classify_*` / `copy_late_typed`: check whether they use
+     nondependence (they should not).
+2. Original fields whose container has indices: this is a NEW obligation
+   (NestedMvpCtorTyping `mvp_fields_typed` ~800, now using
+   `mvp_keys_index_free` + `mvp_type_ind`). An occurrence at depth q >= g
+   (g = `mvp_first_occ`) compiles to `tInd target j uabs (params_at ++
+   mvp_occ_indices t)`, in a context Ξc that is the renamed source only up
+   to g. Plan, mirroring the copies:
+   - add a decidable check `mvp_orig_lead_okb`: for each original field
+     occurrence `tInd C ui (pars ++ idx)` at q >= g, `mvp_lead_instb D
+     (md.params ,,, rev (firstn g A)) (q - g) idx (rev bc.indices@[ui]-shaped
+     telescope)`, using that the leading fields are kn-free;
+   - prove the original analogue of `copy_index_inst` (sound instance check
+     in `(Σ0, md.univs)`, weaken to Σt, rename is the identity on kn-free
+     terms, lift by the non-leading part), with the telescope given by
+     `copy_target_tele`;
+   - turn `hinv` of `mvp_fields_typed` into the prefix form;
+   - the index typing also needs `mvp_copy_indices_okb` of the key's
+     container (already in `mvp_copy_okb`).
+   Index-free containers pass trivially (`idx = []`).
+3. Semantic side: ModelNestedSourceTransfer `container_field_transfer`
+   (~277-372) takes `nested_container` and `block_shape C cdecl xpredT`.
+   Switch it to `iblock_shape` (from `mvp_icontainer`, `ibs_parameters`),
+   with `Is` = the interpretation of the renamed index arguments in
+   `GR.nested_compiled_iblock_realization` (it accepts any `Is`; currently
+   `[]`), splitting the arguments with `map_app`. Then update
+   ModelNestedEnv (~240-253), ModelNestedNewInd (~886) and
+   ModelNestedMvpCorr (138 hfree, 247), and drop the two index-free
+   conjuncts of `mvp_key_certb`.
+4. Tests (NestedMvpCompileTests / ModelNestedEnvTests, vm_compute):
+   - accepted: a `vec T n` container and a `vlist A : list nat -> Type`
+     style container;
+   - rejected: a nonuniform container parameter (user decision (a)), lambda
+     key arguments, and an All-like container whose index type mentions
+     its parameter (`mvp_copy_indices_okb`);
+   - kept: GuardTree, UWTree, ulist, natbox, dep_tree, G4 indexed T
+     accepted; Rose rejected.
+   Then rerun the probe
+   /tmp/claude-1004/-home-rocq4lean/920c3ea4-028b-4634-897e-fde0276c3331/scratchpad/g3/probe/Probe10.v
+   (expected unchanged until G6).
 
 ## Ordered plan and completion gates (superseded 2026-11-07)
 

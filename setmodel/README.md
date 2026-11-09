@@ -219,8 +219,13 @@ copy selection on `iblock_shape`), `NestedMvpCtxInst.v` transports and joins
 `ctx_inst` derivations, `mvp_type_iind` types indexed target inductives, and
 the copy arity is typed under the new decidable restriction
 `mvp_copy_indices_okb` (container index types checked in the empty context);
-copy field typing for indexed containers and the gate switch (phase 6)
-remain. Containers are still index-free with
+copy constructors with indexed recursive fields are typed
+(`copy_fields_typed`, `copy_ncc_indices`), and the gate side of phase 6 has
+started: `mvp_container_okb` checks `mvp_copy_lead_okb` and
+`mvp_copy_indices_okb`, and the new runtime check `mvp_copies_recb`
+(compiled copies satisfy `rec_args_ok`) feeds `mvp_compile_itargetb`. The
+gate switch to `mvp_iocc`, indexed original occurrences, and the semantic
+transfer remain. Containers are still index-free with
 uniform parameters; nonuniform container parameters are deferred (decision
 (a), see the G5 entry of `NESTED_MODEL_HANDOFF.md`).
 
