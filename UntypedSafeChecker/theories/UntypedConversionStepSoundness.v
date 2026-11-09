@@ -91,6 +91,22 @@ Proof.
  apply sq. exists t1, u1. split; [|split]; [exact c1|exact (toR [] _ _ _ _ d1)|exact e].
 Qed.
 
+(** An untyped comparison under a binder moves along a chain between the
+    binder's domains, for two terms sharing a type in the target context. *)
+Lemma untyped_convertible_vass_chain {Γ na na' s s' C C' t u T} :
+ wf_local Σ (Γ ,, vass na s C) -> wf_local Σ (Γ ,, vass na' s' C') -> PCUICConversionChain.Chain Σ Γ C C' ->
+ typing Σ (Γ ,, vass na' s' C') t T -> typing Σ (Γ ,, vass na' s' C') u T ->
+ untyped_convertible (Σ := Σ) (Γ ,, vass na s C) t u -> untyped_convertible (Σ := Σ) (Γ ,, vass na' s' C') t u.
+Proof.
+ intros hw hw' ch ht hu h A0 B0 _ _ _ A B left right.
+ destruct (normal_ctx_transport_vass_chain wfΣ (na' := na') (s' := s') hw ch) as [_ [toC _]].
+ destruct (normal_ctx_transport_vass_chain wfΣ (na' := na) (s' := s) hw' (PCUICConversionChain.chain_sym ch))
+   as [_ [_ toC']].
+ destruct (h T T (toC [] _ _ ht) (toC [] _ _ hu) (inl (PCUICConversionChain.chain_nil _ _ _)) _ _
+   (toC [] _ _ left) (toC [] _ _ right)) as [(t1 & u1 & c1 & d1 & e)].
+ apply sq. exists t1, u1. split; [|split]; [exact (toC' [] _ _ _ _ c1)|exact (toC' [] _ _ _ _ d1)|exact e].
+Qed.
+
 Lemma sort_head_sound Γ' a b r :
  under (Untyped.head_step declarations universes Γ' (Ast.tSort a) (Ast.tSort b)) r ->
  comparison_sound (Σ := Σ) Γ' (Ast.tSort a) (Ast.tSort b) r.
@@ -318,14 +334,16 @@ Qed.
     under the binder. *)
 Lemma product_default_sound Γ' t' u' : product_default_hook (Σ := Σ) (declarations := declarations) Γ' t' u'.
 Proof.
- intros Γ t u X Y s na sa sb C D -> -> -> lambda left right comparable atProduct product execution.
- pose proof (rightProduct := comparable_product Γ na sa sb C D X Y s _ _ product atProduct left right comparable).
+ intros Γ t u X Y s na sa C na' sa' sb' D' B -> -> -> lambda left right comparable hw chCD atProduct product execution.
+ pose proof (rightProduct := comparable_product Γ na' sa' sb' D' B X Y s _ _ product atProduct left right comparable).
  assert (lambdaT : PCUICAst.isLambda t = false).
  { destruct (PCUICAst.isLambda t) eqn:e; [|reflexivity]. destruct t; try discriminate e. discriminate lambda. }
  assert (lambdaU : PCUICAst.isLambda u = false).
  { destruct (PCUICAst.isLambda u) eqn:e; [|reflexivity]. destruct u; try discriminate e.
    rewrite orb_true_r in lambda. discriminate lambda. }
- assert (bodies : untyped_convertible (Σ := Σ) (Γ ,, vass na sa C) (eta_body na sa sb C D t) (eta_body na sa sb C D u)).
+ (* the checker compares the bodies under its own domain [C] *)
+ assert (bodiesC : untyped_convertible (Σ := Σ) (Γ ,, vass na sa C)
+   (eta_body na' sa' sb' D' B t) (eta_body na' sa' sb' D' B u)).
  { apply under_conv_true in execution. cbn [sound_request] in execution. unfold comparison_sound in execution.
    specialize (execution eq_refl).
    refine (execution (Γ ,, vass na sa C) _ _ eq_refl _ _).
@@ -333,7 +351,14 @@ Proof.
      discriminate none.
    - rewrite (eta_body_trans _ _ _ _ _ _ _ _ right). pose proof (none := not_lambda_trans _ _ u right lambdaU). destruct (trans u); try reflexivity.
      discriminate none. }
- destruct (eta_sound Γ na sa sb C D s _ _ product atProduct rightProduct bodies) as [done].
+ (* moved to the product's domain [D'] *)
+ pose proof (etaT := eta_body_conversion Γ na' sa' sb' D' B s t product atProduct).
+ pose proof (etaU := eta_body_conversion Γ na' sa' sb' D' B s u product rightProduct).
+ destruct (cumul_typing wfΣ _ _ _ _ _ etaT) as [_ bodyT].
+ destruct (cumul_typing wfΣ _ _ _ _ _ etaU) as [_ bodyU].
+ pose proof (hw' := typing_wf_local bodyT).
+ pose proof (bodies := untyped_convertible_vass_chain hw hw' chCD bodyT bodyU bodiesC).
+ destruct (eta_sound Γ na' sa' sb' D' B s _ _ product atProduct rightProduct bodies) as [done].
  exact (sq (conversion_retype wfΣ done left)).
 Qed.
 
