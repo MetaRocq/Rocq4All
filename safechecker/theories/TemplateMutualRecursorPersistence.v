@@ -596,7 +596,7 @@ Theorem run_mutual_import_source_family_references {tgc : TemplateGuardChecker} 
  parse_lean input = Some f /\
  mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
  (forall source, In (XDInd source) (List.rev (rs_decls resolved)) ->
-   exists target,
+   let target := family_reference_target groups source 0 in
    univ_arity (benv_of checked) true target.(inductive_mind) 0 = Some (List.length (xi_univs source)) /\
    mutual_ind_name (benv_of checked) target = Some (LeanNorm.canon_name (xi_name source)) /\
    (forall k c, nth_error (xi_ctors source) k = Some c ->
@@ -606,8 +606,8 @@ Proof.
  destruct (run_mutual_import_completed_source_families sprop input checked unique accepted)
   as [f [resolved [groups [final [raw [parsed [resolution [decls [checked_run completed]]]]]]]]].
  exists f,resolved,groups. split;[exact parsed|]. split;[exact resolution|].
- intros source observed. destruct (completed source observed) as [record [present [target metadata]]].
- exists target. eapply mutual_record_family_references;
+ intros source observed. destruct (completed source observed) as [record [present metadata]].
+ eapply mutual_record_family_references;
  [exact decls|exact checked_run|exact present|exact metadata|apply N.shiftr_0_l].
 Qed.
 
@@ -626,7 +626,7 @@ Theorem run_mutual_import_completed_family_specializations {tgc : TemplateGuardC
  (forall source mask, In (XDInd source) (List.rev (rs_decls resolved)) ->
    KernameSet.mem (kn (xi_name source) mask) (st_done final) = true ->
    N.shiftr mask (N.of_nat (List.length (xi_univs source))) = 0%N ->
-   exists target,
+   let target := family_reference_target groups source mask in
    univ_arity (benv_of checked) true target.(inductive_mind) mask = Some (List.length (xi_univs source)) /\
    mutual_ind_name (benv_of checked) target = Some (LeanNorm.canon_name (xi_name source)) /\
    (forall k c, nth_error (xi_ctors source) k = Some c ->
@@ -639,7 +639,7 @@ Proof.
  split;[exact parsed|]. split;[exact resolution|]. split;[exact decls|]. split;[exact checked_run|].
  intros source mask observed marked bounded.
  destruct (source_family_done_completed f resolved groups source mask final
-   (unique f parsed) resolution observed trace marked) as [record [present [target metadata]]].
- exists target. eapply mutual_record_family_references;
+   (unique f parsed) resolution observed trace marked) as [record [present metadata]].
+ eapply mutual_record_family_references;
  [exact decls|exact checked_run|exact present|exact metadata|exact bounded].
 Qed.

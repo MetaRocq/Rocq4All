@@ -22,8 +22,8 @@ Variables (watch : xind) (watch_mask : N).
 Let watched := xi_name watch.
 Let current_step := mutual_step current_symbols current_groups.
 Let watched_key := kn watched watch_mask.
-Definition done_record record := exists target,
- family_record_metadata watch_mask watch target record.
+Definition done_record record :=
+ family_record_metadata watch_mask watch (family_reference_target current_groups watch watch_mask) record.
 Definition done_recorded st := exists record, In record (st_decls st) /\ done_record record.
 Definition mutual_done st :=
  KernameSet.mem watched_key (st_done st) = true -> done_recorded st.
@@ -344,9 +344,11 @@ Qed.
 Lemma mutual_done_block st env uctx mask first members :
  universe_context (xi_univs first) mask = IOk (env,uctx) ->
  mutual_done st -> done_authority_inductive first -> Forall done_authority_inductive members ->
+ (forall j, nth_error members j = Some watch ->
+   family_reference_target current_groups watch watch_mask = mkInd (kn (xi_name first) watch_mask) j) ->
  owp_done (mutual_build_inductive st env uctx mask first members) (okQ mutual_done).
 Proof.
- intros context ready first_allowed members_allowed. eapply owp_mono.
+ intros context ready first_allowed members_allowed placed. eapply owp_mono.
  2: { apply done_refine.
       - now apply mutual_done_block_pending.
       - apply mutual_build_inductive_source. }
@@ -358,7 +360,7 @@ Proof.
  unfold watched_key in same. apply kn_inj in same as [same_name masks]. subst mask.
  destruct (native_emitted_member_record _ _ _ _ _ _ _ _ _ _ context selected emitted)
    as [record [present metadata]].
- exists record. split;[exact present|]. now eexists.
+ exists record. split;[exact present|]. unfold done_record. now rewrite (placed j selected).
 Qed.
 
 Lemma mutual_done_bind_ensure {A} st name mask (k : istate -> M A) P :
@@ -595,13 +597,14 @@ Definition mutual_done_symbols syms := forall name symbol,
  | SymR i r => name = xrec_name r /\ done_authority_inductive i /\ done_authority_recursor r
  | SymQ q => nonrec_name name /\ done_authority_quotient q
  end.
-Definition mutual_done_groups groups := forall name members,
- mutual_group_for groups name = Some members -> Forall done_authority_inductive members.
+Definition mutual_done_groups groups :=
+ (forall name members, mutual_group_for groups name = Some members -> Forall done_authority_inductive members) /\
+ family_registry_layout groups.
 Lemma done_authority_group_first groups name members first :
  mutual_done_groups groups -> mutual_group_for groups name = Some members ->
  nth_i members 0 = IOk first -> done_authority_inductive first.
 Proof.
- intros scoped found selected. pose proof (scoped name members found) as all.
+ intros [scoped layout] found selected. pose proof (scoped name members found) as all.
  apply nth_i_nth in selected. apply (proj1 (Forall_forall _ _) all first).
  now apply nth_error_In with (n:=0).
 Qed.
@@ -616,11 +619,28 @@ Proof.
  exact (proj2 (proj2 (proj1 (Forall_forall _ _) ready i present)) r member).
 Qed.
 
+Definition done_ordinary_request name :=
+ nonrec_name name \/ mutual_group_for current_groups name = None.
+
+Lemma done_ordinary_symbol syms name symbol :
+ mutual_done_symbols syms -> symbol_of syms name = IOk symbol ->
+ (match symbol with SymI i => mutual_group_for current_groups (xi_name i) = None | _ => True end) ->
+ done_ordinary_request name.
+Proof.
+ intros names found absent. pose proof (names name symbol found) as permitted.
+ destruct symbol;cbn in permitted,absent.
+ - destruct permitted as [-> compatible]. now left.
+ - destruct permitted as [-> compatible]. now right.
+ - left. exact (proj1 permitted).
+ - destruct permitted as [-> [owned compatible]]. now left.
+ - left. exact (proj1 permitted).
+Qed.
+
 Lemma mutual_done_ordinary_ensure syms st name mask :
- mutual_done_symbols syms -> mutual_done st ->
+ mutual_done_symbols syms -> done_ordinary_request name -> mutual_done st ->
  owp_done (step_ensure syms st name mask) (okQ mutual_done).
 Proof.
- intros names ready. unfold step_ensure.
+ intros names placement ready. unfold step_ensure.
  destruct KernameSet.mem;[now apply owp_mret|].
  destruct (symbol_of syms name) as [symbol|error|error] eqn:found;
  cbn [mlift mbind orec_bind];try exact I.
@@ -645,7 +665,10 @@ Proof.
    apply owp_mret. apply done_mark_record;[exact valid|]. intro same.
    pose proof (proj1 compatible mask same) as identical. subst i.
    unfold watched_key in same. apply kn_inj in same as [same_name masks]. subst mask.
-   exists record. split;[exact present|]. now eexists.
+   exists record. split;[exact present|]. unfold done_record.
+   destruct placement as [different|absent].
+   + exfalso. apply (different watch_mask). reflexivity.
+   + now rewrite (family_reference_target_singleton _ _ _ absent).
  - destruct permitted as [-> [owned compatible]]. eapply mutual_done_state_bind.
    + now apply mutual_done_recursor.
    + intros final valid. apply owp_mret. now apply done_mark_other.
@@ -654,10 +677,10 @@ Proof.
    + intros final valid. apply owp_mret. apply done_mark_other;[exact (proj1 permitted)|exact valid].
 Qed.
 Lemma mutual_done_nested_ensure syms st name mask :
- mutual_done_symbols syms -> mutual_done st ->
+ mutual_done_symbols syms -> done_ordinary_request name -> mutual_done st ->
  owp_done (step_nested_ensure syms st name mask) (okQ mutual_done).
 Proof.
- intros names ready. unfold step_nested_ensure.
+ intros names placement ready. unfold step_nested_ensure.
  destruct (symbol_of syms name) as [symbol|error|error] eqn:found;
  try(now apply mutual_done_ordinary_ensure).
  pose proof (names name symbol found) as permitted.
@@ -671,18 +694,20 @@ Proof.
  apply mutual_done_nested_recursors;[exact (proj1 (proj2 permitted))|exact ready|].
  eapply done_context_arity;exact context.
 Qed.
-Lemma mutual_done_grouped_ensure syms groups st name mask :
- mutual_done_symbols syms -> mutual_done_groups groups -> mutual_done st ->
- owp_done (mutual_ensure syms groups st name mask) (okQ mutual_done).
+Lemma mutual_done_grouped_ensure syms st name mask :
+ mutual_done_symbols syms -> mutual_done_groups current_groups -> mutual_done st ->
+ owp_done (mutual_ensure syms current_groups st name mask) (okQ mutual_done).
 Proof.
  intros names grouped ready. unfold mutual_ensure.
  destruct (symbol_of syms name) as [sym|err|err] eqn:found;
  cbn [mlift mbind orec_bind]; try exact I.
  pose proof (names name sym found) as permitted. destruct sym; cbn in permitted; cbn beta iota zeta;
- try (now apply mutual_done_nested_ensure);
- match goal with |- context[mutual_group_for groups ?name] =>
-   destruct (mutual_group_for groups name) as [members|] eqn:group_found
- end; try (now apply mutual_done_nested_ensure).
+ try (apply mutual_done_nested_ensure;
+   [exact names|eapply done_ordinary_symbol;[exact names|exact found|exact I]|exact ready]);
+ match goal with |- context[mutual_group_for current_groups ?name] =>
+   destruct (mutual_group_for current_groups name) as [members|] eqn:group_found
+ end; try (apply mutual_done_nested_ensure;
+   [exact names|eapply done_ordinary_symbol;[exact names|exact found|first [exact group_found|exact I]]|exact ready]).
  all: destruct KernameSet.mem; [now apply owp_mret|].
  all: destruct (nth_i members 0) as [first|err|err] eqn:first_found;
  cbn [mlift mbind orec_bind]; try exact I.
@@ -691,11 +716,13 @@ Proof.
  all: match goal with |- context[universe_context ?us ?m] =>
  destruct (universe_context us m) as [[env uc]|err|err] eqn:context
  end; cbn [mlift mbind orec_bind]; try exact I.
- all: try (apply mutual_done_block; [exact context|exact ready|eapply done_authority_group_first;eassumption|eapply grouped;exact group_found]).
+ all: try (apply mutual_done_block;
+  [exact context|exact ready|eapply done_authority_group_first;eassumption|
+   eapply (proj1 grouped);exact group_found|intros j selected;eapply (proj2 grouped);eassumption]).
  apply mutual_done_native_recursors.
  - apply (done_authority_combined_recursors first members).
    + eapply done_authority_group_first;eassumption.
-   + eapply grouped;exact group_found.
+   + eapply (proj1 grouped);exact group_found.
  - exact ready.
  - eapply done_context_arity;exact context.
 Qed.

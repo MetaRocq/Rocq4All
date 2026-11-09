@@ -8,7 +8,7 @@ From MetaRocq.Common Require Import BasicAst Kernames Universes.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import LeanAst LeanQuotient LeanTranslate LeanTranslateRun
  LeanNorm LeanNormProps LeanReadbackTerm LeanBack LeanBackInj LeanMutualTranslate LeanMutualTranslateRun
- LeanMutualRecursorMetadata LeanMutualReadbackTerm LeanMutualBack LeanMutualDone.
+ LeanMutualResolve LeanMutualRecursorMetadata LeanMutualReadbackTerm LeanMutualBack LeanMutualDone.
 Import ListNotations.
 Local Open Scope bs_scope.
 Local Open Scope ires_scope.
@@ -173,4 +173,139 @@ Proof.
  eexists. split;[rewrite decls;now left|]. split;[reflexivity|].
  do 2 eexists. split;[reflexivity|]. split;[exact at_body|].
  split;[cbn;rewrite sizes;eapply family_context_arity;exact context|now split].
+Qed.
+
+(** The address chosen by [mutual_reference], also for singleton families.
+    Defaults are immaterial for successfully resolved member references. *)
+Definition family_reference_target groups source mask : inductive :=
+ match mutual_group_for groups (xi_name source) with
+ | Some (first::rest) => mkInd (kn (xi_name first) mask)
+     (match mutual_member_index (xi_name source) (first::rest) with Some j => j | None => 0 end)
+ | _ => mkInd (kn (xi_name source) mask) 0
+ end.
+
+Lemma family_member_index_complete members j source :
+ NoDup (map (fun i => render_name (xi_name i)) members) ->
+ nth_error members j = Some source ->
+ mutual_member_index (xi_name source) members = Some j.
+Proof.
+ induction members as [|first rest IH] in j |- *;intros unique selected;
+ destruct j;cbn in selected;try discriminate.
+ - inversion selected;subst first. cbn [mutual_member_index].
+   rewrite (proj2 (LeanNorm.name_eqb_eq _ _) eq_refl). reflexivity.
+ - inversion unique as [|name names absent distinct];subst.
+   cbn [mutual_member_index]. destruct name_eqb eqn:same.
+   + apply LeanNorm.name_eqb_eq in same. exfalso. apply absent.
+     apply in_map_iff. exists source. split;[now rewrite same|eapply nth_error_In;exact selected].
+   + now rewrite (IH _ distinct selected).
+Qed.
+
+Lemma family_resolved_member_names_unique lines resolved groups members :
+ mutual_resolve_lines rs_init [] lines = IOk (resolved,groups) ->
+ NoDup (map name_key (LeanNorm.all_names (List.rev (rs_decls resolved)))) ->
+ In members groups -> NoDup (map (fun i => render_name (xi_name i)) members).
+Proof.
+ intros resolution unique registered.
+ pose proof (mutual_resolved_registry_keys _ _ _ resolution unique) as keys.
+ pose proof (LeanNormProps.NoDup_flat_map_in LeanNorm.xdecl_key
+   (fun ms => List.rev (map XDInd ms)) (List.rev groups) members keys
+   (proj1 (in_rev _ _) registered)) as distinct.
+ cbn beta in distinct. rewrite map_rev,map_map in distinct. apply List.NoDup_rev in distinct.
+ now rewrite List.rev_involutive in distinct.
+Qed.
+
+Definition family_registry_layout groups :=
+ forall name members first j source,
+ mutual_group_for groups name = Some members ->
+ nth_i members 0 = IOk first -> nth_error members j = Some source -> forall mask,
+ family_reference_target groups source mask = mkInd (kn (xi_name first) mask) j.
+
+Lemma family_resolved_registry_layout lines resolved groups :
+ mutual_resolve_lines rs_init [] lines = IOk (resolved,groups) ->
+ NoDup (map name_key (LeanNorm.all_names (List.rev (rs_decls resolved)))) ->
+ family_registry_layout groups.
+Proof.
+ intros resolution unique name members first j source found first_found selected mask.
+ pose proof found as registered. apply List.find_some in registered as [registered _].
+ assert (group_found : mutual_group_for groups (xi_name source) = Some members).
+ { eapply mutual_resolved_group_member_lookup;
+   [exact resolution|exact unique|exact registered|eapply nth_error_In;exact selected]. }
+ pose proof (family_resolved_member_names_unique _ _ _ _ resolution unique registered) as distinct.
+ pose proof (family_member_index_complete _ _ _ distinct selected) as index.
+ apply nth_i_nth in first_found. unfold family_reference_target. rewrite group_found.
+ destruct members as [|head rest];[discriminate|]. inversion first_found;subst head.
+ now rewrite index.
+Qed.
+
+Lemma family_reference_target_singleton groups source mask :
+ mutual_group_for groups (xi_name source) = None ->
+ family_reference_target groups source mask = mkInd (kn (xi_name source) mask) 0.
+Proof. intro absent. unfold family_reference_target. now rewrite absent. Qed.
+
+Lemma family_reference_target_group groups source members first j mask :
+ mutual_group_for groups (xi_name source) = Some members ->
+ nth_i members 0 = IOk first ->
+ mutual_member_index (xi_name source) members = Some j ->
+ family_reference_target groups source mask = mkInd (kn (xi_name first) mask) j.
+Proof.
+ intros grouped head indexed. apply nth_i_nth in head.
+ unfold family_reference_target. rewrite grouped.
+ destruct members;[discriminate|]. inversion head;subst x. now rewrite indexed.
+Qed.
+
+Definition family_symbol source (constructor : option nat) :=
+ match constructor with None => SymI source | Some k => SymK source k end.
+Definition family_reference_value target constructor u :=
+ match constructor with None => tInd target u | Some k => tConstruct target k u end.
+
+(** Bounds and addresses follow from successful translation itself. In
+    particular no mask bound or output metadata is required from the caller. *)
+Lemma family_source_reference_address ds groups env name us source constructor t :
+ symbol_of (symbol_table ds) name = IOk (family_symbol source constructor) ->
+ mutual_source_reference (symbol_table ds) groups env name us = IOk t ->
+ exists ss u,
+ imap (level env) us = IOk ss /\
+ List.length ss = List.length (xi_univs source) /\
+ N.shiftr (sort_mask ss) (N.of_nat (List.length (xi_univs source))) = 0%N /\
+ t = family_reference_value (family_reference_target groups source (sort_mask ss)) constructor u.
+Proof.
+ intros found.
+ assert (family_name : constructor = None -> name = xi_name source).
+ { intro family. subst constructor. symmetry. exact (proj2 (symbol_kinds ds name _ found)). }
+ unfold mutual_source_reference. rewrite found.
+ destruct constructor as [k|];cbn [family_symbol ibind].
+ all: destruct (mutual_group_for groups (xi_name source)) as [members|] eqn:grouped.
+ 1,3: (
+   destruct (nth_i members 0) as [first|error|error] eqn:head;cbn [ibind];try discriminate;
+   destruct (mutual_member_index (xi_name source) members) as [j|] eqn:indexed;cbn [ibind];try discriminate;
+   destruct (imap (level env) us) as [ss|error|error] eqn:levels;cbn [ibind];try discriminate;
+   destruct (negb _ || _) eqn:valid;[discriminate|];
+   apply orb_false_iff in valid as [arity limit];apply negb_false_iff,Nat.eqb_eq in arity;cbn [symbol_univs] in arity;
+   destruct (instance_of ss) as [u|error|error] eqn:instance;cbn [ibind];try discriminate;
+   intros [= <-];exists ss,u;split;[reflexivity|];split;[exact arity|];split;
+   [rewrite <- arity;apply sort_mask_shiftr|
+    unfold family_reference_value;now rewrite (family_reference_target_group _ _ _ _ _ _ grouped head indexed)]).
+ all: cbn [tr];destruct (imap (level env) us) as [ss|error|error] eqn:levels;
+ cbn [ibind];try discriminate.
+ all: unfold tref;rewrite found;cbn [family_symbol ibind symbol_univs];
+ destruct Nat.ltb;[discriminate|];destruct negb eqn:arity;[discriminate|];
+ apply negb_false_iff,Nat.eqb_eq in arity;
+ destruct (instance_of ss) as [u|error|error] eqn:instance;cbn [ibind];try discriminate;
+ intros [= <-];exists ss,u;split;[reflexivity|];split;[exact arity|];split;
+ [rewrite <- arity;apply sort_mask_shiftr|
+  unfold family_reference_value;rewrite (family_reference_target_singleton _ _ _ grouped);
+  try rewrite (family_name eq_refl);reflexivity].
+Qed.
+
+Corollary family_translated_reference_address ds groups before env name us source constructor t after :
+ symbol_of (symbol_table ds) name = IOk (family_symbol source constructor) ->
+ graph (mutual_step (symbol_table ds) groups) (CTranslate before env (XConst name us)) (IOk (t,after)) ->
+ exists ss u,
+ imap (level env) us = IOk ss /\
+ List.length ss = List.length (xi_univs source) /\
+ N.shiftr (sort_mask ss) (N.of_nat (List.length (xi_univs source))) = 0%N /\
+ t = family_reference_value (family_reference_target groups source (sort_mask ss)) constructor u.
+Proof.
+ intros found executed. eapply family_source_reference_address;[exact found|].
+ exact (mutual_translate_graph (symbol_table ds) groups _ _ _ _ _ executed).
 Qed.

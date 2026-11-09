@@ -38,6 +38,7 @@ theories/LeanMutualOrigins.v
 theories/LeanMutualStateGrowth.v
 theories/LeanMutualImportRequests.v
 theories/LeanMutualBusy.v
+theories/LeanMutualPending.v
 theories/LeanMutualDone.v
 theories/LeanMutualConstantDone.v
 theories/LeanMutualFamilyMetadata.v

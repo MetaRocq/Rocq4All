@@ -472,10 +472,20 @@ and resolver ownership derive its permissions internally.
 original source family from accepted import traversal, including members of
 explicit and nested-generated mutual groups.
 `run_mutual_import_source_family_references` transports these records into the
-checked environment: each family has a target with the source universe count,
-canonical family name and every canonical constructor name. These public
-results concern mask zero. Their target is existential; identifying it with the
-address used by every translated reference is a remaining obligation.
+checked environment at `family_reference_target groups source mask`: the exact
+first-owner block key and source member index selected by reference translation,
+or the family's own key and index zero for an ordinary singleton. Source-only
+name uniqueness and actual resolution derive this placement; it is retained
+in the cache rather than supplied as an output certificate. Each original
+mask-zero family has the source universe count, canonical family name and every
+canonical constructor name at that precise address. The same address is used
+by the completed-specialization theorem at arbitrary masks.
+
+`family_translated_reference_address` derives both the precise term address and
+the mask bound from successful operational translation of a family or constructor
+reference. It covers ordinary and grouped references, including nonzero masks,
+without a caller-provided bound. It does not assert that the declaration at
+that address has completed during a busy shortcut.
 
 `source_family_reachable_inactive_completed` covers actual reachable requests
 at arbitrary masks, including cached returns, whenever this family's owner is
@@ -489,23 +499,30 @@ set; `run_mutual_import_completed_family_specializations` transports all these
 specializations into the accepted checked environment. These results do not
 prove that every nonzero reference made through an active owner eventually
 becomes done: those references may initially use temporary arities. Completing
-that coverage, fixing every reference's target address,
-and whole-declaration/certificate/source equality remain open. Tests reject
-temporary arities, stale universe headers and wrong member indices; a nonzero
-mask control checks the source universe count after erasure. The runtime
-importer and checker are unchanged.
+that coverage and whole-declaration/certificate/source equality remain open.
+Tests reject temporary arities, stale universe headers, wrong member indices,
+and a second mutual member incorrectly stored under its own family key. A
+nonzero-mask control checks both the resolved owner/index and the source
+universe count after erasure. The runtime importer and checker are unchanged.
+
+`LeanMutualPending.v` proves a complementary state property directly from
+successful execution: every key active or done at a call's entry remains active
+or done at its return. The proof covers translation, ensure, import, singleton
+construction, native mutual construction, and nested/native recursor builders.
+Removal of scoped busy keys is paired with marking the same keys done; controls
+reject clearing an active key without discharging it. Together with output
+inactivity this implies settlement. This is not yet a trace theorem connecting
+every intermediate busy reference to the enclosing construction's return.
 
 The next proof steps are, in dependency order:
 
-1. Derive each family's owner key and member index from the resolved source,
-   and retain that exact address alongside the cached constructor inventory.
-2. Prove that requests which use an active temporary family are settled by
-   the enclosing construction, and preserve their records through the rest
-   of the actual import. Apply the corresponding argument to constant and
-   recursor specializations as well.
-3. Derive each generated reference's valid mask from the translator's universe
-   validation, then compose request coverage, completion and checked-view
-   preservation into the import-wide specialized-reference theorem.
+1. Connect intermediate active requests to the successful enclosing construction
+   in the actual import trace. Prove that its completed records persist through
+   the rest of that import, covering constant and recursor specializations too.
+2. Compose request coverage, completion, derived mask bounds and checked-view
+   preservation into the import-wide specialized-reference theorem. Family and
+   constructor mask bounds and exact target addresses are already proved;
+   constant/recursor reference coverage still needs the corresponding composition.
 
 These steps still precede equality of source and target types, bodies,
 parameter certificates and complete source files.

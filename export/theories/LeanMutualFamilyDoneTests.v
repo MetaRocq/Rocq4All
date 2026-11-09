@@ -6,7 +6,7 @@ From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes Environment.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import LeanAst LeanQuotient LeanTranslate LeanNorm
- LeanMutualFamilyMetadata LeanMutualFamilyDone LeanMutualSourceFamilies LeanMutualBusy.
+ LeanMutualTranslate LeanMutualFamilyMetadata LeanMutualFamilyDone LeanMutualSourceFamilies LeanMutualBusy LeanMutualPending.
 Import ListNotations.
 Local Open Scope bs_scope.
 Definition fd_ctor : xctor :=
@@ -43,12 +43,11 @@ Proof.
  split;[reflexivity|]. split;[reflexivity|]. constructor;[reflexivity|constructor].
 Qed.
 Example family_temporary_arity_has_no_full_inventory mask :
- ~ FamilyCache.done_record fd_source mask (fd_record mask [] []).
+ ~ FamilyCache.done_record [] fd_source mask (fd_record mask [] []).
 Proof.
- intros [target [key [mb [body [decl [selected [arity [named inventory]]]]]]]].
- inversion decl;subst mb. cbn [fd_record fd_body Env.ind_bodies] in selected.
- destruct (inductive_ind target);cbn in selected;[inversion selected;subst body|destruct n;discriminate].
- inversion inventory.
+ intros [key [mb [body [decl [selected [arity [named inventory]]]]]]].
+ inversion decl;subst mb. cbn [fd_record family_reference_target mutual_group_for fd_body Env.ind_bodies] in selected.
+ inversion selected;subst body. inversion inventory.
 Qed.
 Example family_wrong_member_index_has_no_inventory :
  ~ family_record_metadata 1 fd_source (mkInd (kn (xi_name fd_source) 1) 1)
@@ -62,7 +61,7 @@ Example family_stale_universe_header_has_no_inventory :
 Proof.
  intros [_ [mb [body [decl [selected [arity rest]]]]]]. inversion decl;subst mb. discriminate arity.
 Qed.
-Example family_cache_valid_initially : FamilyCache.mutual_done fd_source 1 st_init.
+Example family_cache_valid_initially : FamilyCache.mutual_done [] fd_source 1 st_init.
 Proof. apply FamilyCache.mutual_done_seed. Qed.
 Example family_source_authority_is_derived :
  FamilyCache.mutual_done_symbols fd_source 1 (symbol_table [XDInd fd_source]).
@@ -81,4 +80,47 @@ Example family_unrelated_busy_allows_inactive_request :
 Proof.
  split;[vm_compute;reflexivity|]. intro idle.
  specialize (idle fd_unrelated_key). vm_compute in idle. discriminate.
+Qed.
+
+Definition fd_peer : xind :=
+ {| xi_name := [NStr "FamilyPeer"]; xi_univs := xi_univs fd_source;
+    xi_type := xi_type fd_source; xi_nparams := 0; xi_nindices := 0;
+    xi_recursive := false; xi_ctors := []; xi_recs := [] |}.
+Example family_second_member_has_owner_address :
+ family_reference_target [[fd_peer;fd_source]] fd_source 1 =
+ mkInd (kn (xi_name fd_peer) 1) 1.
+Proof. vm_compute. reflexivity. Qed.
+Example family_cache_rejects_source_key_for_second_member :
+ ~ FamilyCache.done_record [[fd_peer;fd_source]] fd_source 1
+   (fd_record 1 [fd_constructor] []).
+Proof. intros [owner _]. vm_compute in owner. discriminate. Qed.
+Example family_cache_records_second_member :
+ FamilyCache.done_record [[fd_peer;fd_source]] fd_source 1
+ (kn (xi_name fd_peer) 1, Env.InductiveDecl
+ {| Env.ind_finite := Finite; Env.ind_npars := 0; Env.ind_npars_rec := 0;
+    Env.ind_params := []; Env.ind_bodies := [fd_body [];fd_body [fd_constructor]];
+    Env.ind_universes := Polymorphic_ctx ([],UnivConstraintSet.empty); Env.ind_variance := None |}).
+Proof.
+ split;[reflexivity|]. do 2 eexists. split;[reflexivity|]. split;[reflexivity|].
+ split;[reflexivity|]. split;[reflexivity|]. constructor;[reflexivity|constructor].
+Qed.
+
+Example pending_busy_key_cannot_be_silently_cleared :
+ ~ mutual_pending (mutual_pending_keys fd_unrelated_busy)
+   (set_busy fd_unrelated_busy KernameSet.empty).
+Proof.
+ intro preserved.
+ assert (present : KernameSet.mem fd_unrelated_key (mutual_pending_keys fd_unrelated_busy) = true)
+   by (vm_compute;reflexivity).
+ destruct (preserved fd_unrelated_key present) as [active|done];
+ vm_compute in active || vm_compute in done;discriminate.
+Qed.
+Example pending_busy_clear_is_discharged_by_done :
+ mutual_pending (mutual_pending_keys fd_unrelated_busy)
+ (set_done (set_busy fd_unrelated_busy
+   (KernameSet.remove fd_unrelated_key (st_busy fd_unrelated_busy)))
+   (KernameSet.add fd_unrelated_key (st_done fd_unrelated_busy))).
+Proof.
+ exact (mutual_pending_finish _ _ [fd_unrelated_key] [fd_unrelated_key]
+   (fun key found => found) (mutual_pending_refl fd_unrelated_busy)).
 Qed.

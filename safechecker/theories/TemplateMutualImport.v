@@ -410,7 +410,7 @@ Theorem run_mutual_import_completed_source_families {tgc : TemplateGuardChecker}
  mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
  raw.(Ast.Env.declarations) = st_decls final /\
  run_template_nested_kernel_environment sprop raw ↦ Some checked /\
- (forall i, List.In (XDInd i) (List.rev (rs_decls resolved)) -> source_family_record i final).
+ (forall i, List.In (XDInd i) (List.rev (rs_decls resolved)) -> source_family_record groups i final).
 Proof.
  intros unique accepted.
  destruct (run_mutual_import_owned_trace sprop input checked accepted)

@@ -7,7 +7,7 @@ From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames.
 From MetaRocq.Export Require Import LeanAst LeanQuotient LeanTranslate LeanTranslateRun
  LeanBackInj LeanNorm LeanMutualTranslate LeanMutualTranslateRun LeanMutualResolve
- LeanMutualDone LeanMutualFamilyDone LeanMutualBusy LeanMutualStateGrowth
+ LeanMutualDone LeanMutualFamilyMetadata LeanMutualFamilyDone LeanMutualBusy LeanMutualStateGrowth
  LeanMutualRecursorEnsure LeanMutualRecursorAvailability LeanMutualImportRequests LeanMutualRecursorCompletion.
 Import ListNotations.
 
@@ -78,11 +78,13 @@ Lemma family_resolved_groups lines resolved groups watch mask :
  In (XDInd watch) (List.rev (rs_decls resolved)) ->
  FamilyCache.mutual_done_groups watch mask groups.
 Proof.
- intros resolution unique observed name members selected.
- apply List.find_some in selected as [present found]. apply Forall_forall.
- intros i member. eapply family_source_inductive;[exact unique|exact observed|].
- apply <- in_rev. rewrite List.rev_involutive.
- eapply mutual_resolved_group_member;eassumption.
+ intros resolution unique observed. split.
+ - intros name members selected.
+   apply List.find_some in selected as [present found]. apply Forall_forall.
+   intros i member. eapply family_source_inductive;[exact unique|exact observed|].
+   apply <- in_rev. rewrite List.rev_involutive.
+   eapply mutual_resolved_group_member;eassumption.
+ - eapply family_resolved_registry_layout;eassumption.
 Qed.
 
 Lemma family_owned_symbol ds watch symbol :
@@ -192,7 +194,7 @@ Proof.
  eapply family_inactive_ensure_marked;[exact found|apply idle|exact grouped|exact executed].
 Qed.
 
-Definition source_family_record i st := FamilyCache.done_recorded i 0 st.
+Definition source_family_record groups i st := FamilyCache.done_recorded groups i 0 st.
 
 Section Completion.
 Variables (source : lfile) (resolved : rstate) (groups : list (list xind)).
@@ -202,10 +204,10 @@ Let ds := List.rev (rs_decls resolved).
 Variable watch : xind.
 Hypothesis observed : In (XDInd watch) ds.
 Let watched := xi_name watch.
-Local Abbreviation cache := (FamilyCache.mutual_done watch 0).
-Local Abbreviation dwp := (@owp (FamilyCache.mutual_done_pre watch 0)
+Local Abbreviation cache := (FamilyCache.mutual_done groups watch 0).
+Local Abbreviation dwp := (@owp (FamilyCache.mutual_done_pre groups watch 0)
  (FamilyCache.mutual_done_post ds groups watch 0)).
-Local Definition source_family_ready st := source_family_record watch st.
+Local Definition source_family_ready st := source_family_record groups watch st.
 Definition source_family_covered st names := In watched names -> source_family_ready st.
 
 Lemma source_family_ready_frame before after :
@@ -338,7 +340,7 @@ Theorem source_family_done_completed source resolved groups watch mask final :
  graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
    (CImport st_init (List.rev (rs_decls resolved))) (IOk final) ->
  KernameSet.mem (kn (xi_name watch) mask) (st_done final) = true ->
- FamilyCache.done_recorded watch mask final.
+ FamilyCache.done_recorded groups watch mask final.
 Proof.
  intros checked resolution observed executed marked.
  pose proof (mutual_source_names_unique_sound _ _ _ checked resolution) as unique.
@@ -355,7 +357,7 @@ Theorem source_family_reachable_cache_valid source resolved groups watch mask ta
  LeanMutualDone.mutual_call_prefix (List.rev (rs_decls resolved)) groups target _
    (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups
      (CImport st_init (List.rev (rs_decls resolved)))) ->
- FamilyCache.mutual_done_pre watch mask target.
+ FamilyCache.mutual_done_pre groups watch mask target.
 Proof.
  intros checked resolution observed reached.
  pose proof (mutual_source_names_unique_sound _ _ _ checked resolution) as unique.
@@ -380,14 +382,14 @@ Theorem source_family_reachable_inactive_completed source resolved groups watch 
  KernameSet.mem (kn (xi_name (family_request_owner groups watch)) mask) (st_busy before) = false ->
  graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
    (CEnsure before (xi_name watch) mask) (IOk after) ->
- FamilyCache.done_recorded watch mask after.
+ FamilyCache.done_recorded groups watch mask after.
 Proof.
  intros checked resolution observed reached inactive executed.
  pose proof (mutual_source_names_unique_sound _ _ _ checked resolution) as unique.
  pose proof (family_source_symbols _ watch mask unique observed) as names.
  pose proof (family_resolved_groups _ _ _ watch mask resolution unique observed) as grouped.
- assert (ready : FamilyCache.mutual_done watch mask before).
- { change (FamilyCache.mutual_done_pre watch mask (CEnsure before (xi_name watch) mask)).
+ assert (ready : FamilyCache.mutual_done groups watch mask before).
+ { change (FamilyCache.mutual_done_pre groups watch mask (CEnsure before (xi_name watch) mask)).
    eapply source_family_reachable_cache_valid;eassumption. }
  pose proof (proj2 (FamilyCache.mutual_done_graph _ _ _ _ _ _ names grouped executed ready)) as valid.
  apply valid.
@@ -410,7 +412,7 @@ Corollary source_family_reachable_idle_completed source resolved groups watch ma
  mutual_idle before ->
  graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
    (CEnsure before (xi_name watch) mask) (IOk after) ->
- FamilyCache.done_recorded watch mask after.
+ FamilyCache.done_recorded groups watch mask after.
 Proof.
  intros checked resolution observed reached idle executed.
  eapply source_family_reachable_inactive_completed;
@@ -429,7 +431,7 @@ Corollary source_family_reachable_completed_or_active source resolved groups wat
      (CImport st_init (List.rev (rs_decls resolved)))) ->
  graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
    (CEnsure before (xi_name watch) mask) (IOk after) ->
- FamilyCache.done_recorded watch mask after \/
+ FamilyCache.done_recorded groups watch mask after \/
  (KernameSet.mem (kn (xi_name (family_request_owner groups watch)) mask) (st_busy before) = true /\
   KernameSet.mem (kn (xi_name watch) mask) (st_done before) = false).
 Proof.
