@@ -281,9 +281,31 @@ from execution contracts, without a supplied output-header certificate. With
 distinct emitted keys, every inventory member has the required reference arity
 in the output environment, independently of older entries. Metadata controls
 cover an extra motive universe, a nonzero mask, and signature mismatch refusal.
-These are local signature/emission facts; their preservation and reference
-availability across every actual import call, and declaration-body/source
-correspondence, remain open.
+`LeanMutualRecursorFrame.v` strengthens lookup to the actual post-emission
+`st_globals` map, including overwrites of temporary signatures and arbitrary
+older entries. The proof derives the complete map update from the native
+emission trace and preserves reference arities through later compatible metadata
+frames. `LeanMutualRecursorReferences.v` derives the required key uniqueness from
+the source-only name check: registry occurrences embed in the resolved source,
+so each registered group's full recursor inventory has distinct specialization
+keys. `mutual_registered_recursors_reference_ready` therefore establishes all
+of that native builder's source recursor reference arities without a supplied
+output-key uniqueness or output-header certificate. Formal controls cover an old
+signature overwritten by emission, preservation through a later distinct record,
+and the necessity of preventing duplicate emitted keys.
+
+`LeanMutualRecursorEnsure.v` connects these facts to the actual grouped
+recursor `ensure` dispatch and completed partial executions. A fresh call derives
+all group reference arities from source-only checks. A cached or busy successful
+return preserves them when they already hold in the input state. This input
+invariant is necessary: a formal state control shows that a done bit by itself
+need not accompany a valid universe header. The import-wide induction must still
+establish that invariant for every reachable cached or busy state.
+
+These are derived postconditions of native group construction and its dispatch.
+Preservation and reference availability across every other actual import call, declaration-body
+and certificate contents, and the complete source-file equality theorem remain
+open. No importer algorithm or kernel assumption is changed by these proofs.
 
 The term reader retains the existing member-zero projection restriction. Formal
 fixtures are syntax controls, not well-formed-environment claims.
