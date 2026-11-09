@@ -3660,6 +3660,10 @@ unchanged, no restriction lifted yet, so the final theorem is unchanged):
    (`cindices_vw`), `ctor_cindices_transfer`, `body'_indices`,
    `ST.tsat_renamed`. NewInd no longer has a `mvp_block_okb` hypothesis.
 
+`Print Assumptions checked_sprop_consistency` (inside a functor over
+`Z : IZFU`): IZFU parameters and primitive Float/Int63/String axioms only,
+as before. Full `make -k -j16` in setmodel passes.
+
 Open (next session):
 
 - Typing side (NestedMvpCtorTyping.v, NestedMvpBodyCheck.v): `mvp_type_ind`,
