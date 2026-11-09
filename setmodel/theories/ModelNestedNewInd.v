@@ -98,17 +98,17 @@ Proof.
   apply andb_prop in h as [_ h]. exact (IHt2 _ _ _ _ h e).
 Qed.
 
-Lemma decompose_prods_rec_shape kn u np nb t s Δ T s' :
-  mvp_rec_shapeb kn u np nb t -> FixShape.decompose_prods t s = (Δ, T, s') ->
-  exists ind args, T = tInd ind u args /\ ind.(inductive_mind) = kn /\ ind.(inductive_ind) < nb /\
+Lemma decompose_prods_rec_shape kn u ars t s Δ T s' :
+  mvp_rec_shapeb kn u ars t -> FixShape.decompose_prods t s = (Δ, T, s') ->
+  exists ind args, T = tInd ind u args /\ ind.(inductive_mind) = kn /\ nth_error ars ind.(inductive_ind) = Some #|args| /\
     forallb (no_ind_occ kn) args.
 Proof.
   induction t in s, Δ, T, s' |- *; cbn; intros h hd; try discriminate.
   - destruct (FixShape.decompose_prods t2 _) as [[Δ0 T0] s0] eqn:e. injection hd as _ <- _.
     apply andb_prop in h as [_ h]. exact (IHt2 _ _ _ _ h e).
-  - injection hd as _ <- _. destruct (andb_prop _ _ h) as [h1 ha]. destruct (andb_prop _ _ h1) as [h2 _].
-    destruct (andb_prop _ _ h2) as [h3 hlt]. destruct (andb_prop _ _ h3) as [hm hu].
-    move: hu; case: eqb_spec => // -> _. move: hm; case: eqb_spec => // hm _. move/Nat.ltb_spec0: hlt => hlt.
+  - injection hd as _ <- _. destruct (andb_prop _ _ h) as [h1 ha]. destruct (andb_prop _ _ h1) as [h2 h3].
+    destruct (andb_prop _ _ h2) as [hm hu].
+    move: hu; case: eqb_spec => // -> _. move: hm; case: eqb_spec => // hm _. move: h3; case: eqb_spec => // hlt _.
     now exists ind, args.
 Qed.
 
@@ -771,7 +771,7 @@ Section NewInd.
       move: hn => /andP [hn _]. by rw hm' eqb_refl in hn.
     - have h := decompose_prods_noocc kn _ _ _ _ _ hn hdec. cbn in h.
       move: h => /andP [h _]. by rw hm' eqb_refl in h.
-    - destruct (decompose_prods_rec_shape _ _ _ _ _ _ _ _ _ hn hdec) as [ind0 [args0 [e _]]].
+    - destruct (decompose_prods_rec_shape _ _ _ _ _ _ _ _ hn hdec) as [ind0 [args0 [e _]]].
       injection e as _ e2 _. rw e2. reflexivity.
   Qed.
 
@@ -811,9 +811,12 @@ Section NewInd.
       move: hn => /andP [hn _]. by rw hm eqb_refl in hn.
     - exfalso. have h := decompose_prods_noocc kn _ _ _ _ _ hn hdec. cbn in h.
       move: h => /andP [h _]. by rw hm eqb_refl in h.
-    - destruct (decompose_prods_rec_shape _ _ _ _ _ _ _ _ _ hn hdec) as [ind0 [args0 [e [_ [hlt hargs]]]]].
+    - destruct (decompose_prods_rec_shape _ _ _ _ _ _ _ _ hn hdec) as [ind0 [args0 [e [_ [hlt hargs]]]]].
       injection e as e1 _ e3. subst ind0 args0.
-      split; [exact hlt|split; [exact hargs|split; [|exact hso]]].
+      have hlt' : inductive_ind ind' < #|md.(ind_bodies)|.
+      { have hs : nth_error (mvp_arities #|md.(ind_params)| md.(ind_bodies)) (inductive_ind ind') <> None by rw hlt.
+        apply nth_error_Some in hs. by rw /mvp_arities length_map in hs. }
+      split; [exact hlt'|split; [exact hargs|split; [|exact hso]]].
       intros g q. rw /mvp_occurrence. destruct (nested_occ rest kn (decl_type dd)) eqn:hno; [|reflexivity].
       destruct (g <=? q); [|reflexivity].
       destruct (decl_type dd) eqn:et; try reflexivity.
