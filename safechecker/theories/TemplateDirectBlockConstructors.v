@@ -64,7 +64,7 @@ Qed.
 
 Definition direct_block_constructor declarations universes
     `{signatures : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations universes}
+    `{backend : direct_conversion_model declarations universes}
     valid_sort valid_instance guard kn ninds i u params indices raw : partial (option direct_constructor_data) :=
   direct_bind (direct_named_constructor declarations universes valid_sort valid_instance guard
     kn i u params indices (direct_name_constructor kn ninds #|params| u raw)) (fun data =>
@@ -93,7 +93,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ) {declarations}
   `{signatures : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
+  `{backend : direct_conversion_model declarations (template_universes Σ)}
   (translated : direct_environment_contract Σ declarations signatures)
   (conversion : direct_conversion_contract Σ declarations backend)
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
@@ -141,7 +141,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
 Local Abbreviation declarations := settings.(direct_complete_declarations).
 Local Abbreviation universes := (template_universes Σ).
 #[local] Instance block_signatures : direct_signature_backend declarations := settings.(direct_complete_signatures).
-#[local] Instance block_backend : template_split_backend declarations universes := settings.(direct_complete_backend).
+#[local] Instance block_backend : direct_conversion_model declarations universes := settings.(direct_complete_backend).
 
 Theorem direct_block_constructor_complete kn ninds i u params indices cd s r
     (wfargs : wf_local Σ (params ,,, cd.(cstr_args)))
@@ -170,7 +170,7 @@ End Completeness.
 
 Fixpoint direct_block_constructors declarations universes
     `{signatures : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations universes}
+    `{backend : direct_conversion_model declarations universes}
     valid_sort valid_instance guard kn ninds i u params indices raws : partial (option (list direct_constructor_data)) :=
   match raws with
   | [] => p_ret (Some [])
@@ -186,7 +186,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ) {declarations}
   `{signatures : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
+  `{backend : direct_conversion_model declarations (template_universes Σ)}
   (translated : direct_environment_contract Σ declarations signatures)
   (conversion : direct_conversion_contract Σ declarations backend)
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
@@ -227,7 +227,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
 Local Abbreviation declarations := settings.(direct_complete_declarations).
 Local Abbreviation universes := (template_universes Σ).
 #[local] Instance list_signatures : direct_signature_backend declarations := settings.(direct_complete_signatures).
-#[local] Instance list_backend : template_split_backend declarations universes := settings.(direct_complete_backend).
+#[local] Instance list_backend : direct_conversion_model declarations universes := settings.(direct_complete_backend).
 
 Theorem direct_block_constructors_complete kn ninds i u params indices s cds
     (wfindices : wf_local Σ (params ,,, indices))

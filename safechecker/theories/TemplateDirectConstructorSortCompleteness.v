@@ -24,7 +24,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
 Local Abbreviation declarations := settings.(direct_complete_declarations).
 Local Abbreviation universes := (template_universes Σ).
 #[local] Instance constructor_signatures : direct_signature_backend declarations := settings.(direct_complete_signatures).
-#[local] Instance constructor_backend : template_split_backend declarations universes := settings.(direct_complete_backend).
+#[local] Instance constructor_backend : direct_conversion_model declarations universes := settings.(direct_complete_backend).
 Local Abbreviation valid_sort := settings.(direct_complete_sort).
 Local Abbreviation valid_instance := settings.(direct_complete_instance).
 Local Abbreviation guard := settings.(direct_complete_guard).
@@ -110,7 +110,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
 Local Abbreviation declarations := settings.(direct_complete_declarations).
 Local Abbreviation universes := (template_universes Σ).
 #[local] Instance block_signatures : direct_signature_backend declarations := settings.(direct_complete_signatures).
-#[local] Instance block_backend : template_split_backend declarations universes := settings.(direct_complete_backend).
+#[local] Instance block_backend : direct_conversion_model declarations universes := settings.(direct_complete_backend).
 
 Theorem direct_block_constructor_complete_sorts kn ninds i u params indices cd s r
     (wfargs : wf_local Σ (params ,,, cd.(cstr_args)))
@@ -143,7 +143,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
 Local Abbreviation declarations := settings.(direct_complete_declarations).
 Local Abbreviation universes := (template_universes Σ).
 #[local] Instance list_signatures : direct_signature_backend declarations := settings.(direct_complete_signatures).
-#[local] Instance list_backend : template_split_backend declarations universes := settings.(direct_complete_backend).
+#[local] Instance list_backend : direct_conversion_model declarations universes := settings.(direct_complete_backend).
 
 Theorem direct_block_constructors_complete_sorts kn ninds i u params indices s cds
     (wfindices : wf_local Σ (params ,,, indices))

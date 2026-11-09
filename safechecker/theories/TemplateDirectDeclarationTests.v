@@ -38,7 +38,7 @@ Definition declaration_test_check_context :=
 Ltac declaration_graph :=
   cbv beta iota zeta delta [Ast.isApp map eqb relevance_of_sort declaration_test_name binder_relevance
     template_direct_infer template_direct_infer_casts template_direct_infer_terms direct_cast_view direct_spine direct_product
-    direct_constant direct_lambda direct_let direct_apply direct_application direct_cast direct_sort direct_check direct_head];
+    direct_constant direct_lambda direct_let direct_apply direct_application direct_cast direct_sort direct_check direct_head model_head model_convert split_model staged_split_model];
   lazymatch goal with
   | |- p_ret _ ↦ _ => apply hasdef_ret
   | |- template_backend_run _ _ _ ↦ _ =>

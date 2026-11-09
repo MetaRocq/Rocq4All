@@ -53,7 +53,7 @@ Definition direct_named_constructor_erasure (cd : constructor_body) : Ast.Env.co
 Section Algorithm.
 Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison)
   `{signatures : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations universes}
+  `{backend : direct_conversion_model declarations universes}
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
 Local Abbreviation infer := (template_direct_infer_terms declarations universes valid_sort valid_instance guard).
@@ -93,7 +93,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ) {declarations}
   `{signatures : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
+  `{backend : direct_conversion_model declarations (template_universes Σ)}
   (translated : direct_environment_contract Σ declarations signatures)
   (conversion : direct_conversion_contract Σ declarations backend)
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
@@ -251,7 +251,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
 Local Abbreviation declarations := settings.(direct_complete_declarations).
 Local Abbreviation universes := (template_universes Σ).
 #[local] Instance constructor_signatures : direct_signature_backend declarations := settings.(direct_complete_signatures).
-#[local] Instance constructor_backend : template_split_backend declarations universes := settings.(direct_complete_backend).
+#[local] Instance constructor_backend : direct_conversion_model declarations universes := settings.(direct_complete_backend).
 Local Abbreviation valid_sort := settings.(direct_complete_sort).
 Local Abbreviation valid_instance := settings.(direct_complete_instance).
 Local Abbreviation guard := settings.(direct_complete_guard).

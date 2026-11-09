@@ -23,7 +23,7 @@ Local Open Scope type_scope.
 Arguments existT {A P}.
 
 Definition direct_cast declarations universes
-    `{backend : template_split_backend declarations universes} Γ A
+    `{backend : direct_conversion_model declarations universes} Γ A
     (declared_type : partial (option Ast.term))
     (operand : unit -> partial (option Ast.term)) : partial (option Ast.term) :=
   direct_bind (direct_sort declarations universes Γ declared_type) (fun _ =>
@@ -73,7 +73,7 @@ Fixpoint direct_cast_view declarations
 
 Fixpoint template_direct_infer_terms declarations universes
     `{signature_backend : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations universes} valid_sort valid_instance guard
+    `{backend : direct_conversion_model declarations universes} valid_sort valid_instance guard
     (raw : Ast.term) (Γ : Ast.Env.context) {struct raw} : partial (option Ast.term) :=
   match raw with
   | Ast.tCast t _ A =>
@@ -156,7 +156,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
     (hComparison : DeclarativeComparisonInjectivity Σ)
     {declarations : Ast.Env.global_declarations}
     `{signature_backend : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations (template_universes Σ)}
+    `{backend : direct_conversion_model declarations (template_universes Σ)}
     (translated : direct_environment_contract Σ declarations signature_backend)
     (conversion : direct_conversion_contract Σ declarations backend).
 Local Abbreviation universes := (template_universes Σ).
@@ -456,13 +456,13 @@ End ModelCorrectness.
 
 Definition template_direct_infer_casts declarations universes
     `{signature_backend : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations universes} valid_sort valid_instance :=
+    `{backend : direct_conversion_model declarations universes} valid_sort valid_instance :=
   template_direct_infer_terms declarations universes valid_sort valid_instance (fun _ _ _ => false).
 
 Definition template_direct_infer_casts_view_correct {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {retro : RetroknowledgeWellformed Σ}
     wfΣ hInj hNorm hComparison declarations
     `{signature_backend : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations (template_universes Σ)}
+    `{backend : direct_conversion_model declarations (template_universes Σ)}
     translated conversion valid_sort valid_instance sorts instances :=
   @template_direct_infer_terms_view_correct cf gc gcc Σ wfΣ retro hInj hNorm hComparison declarations signature_backend backend translated conversion
     valid_sort valid_instance sorts instances (fun _ _ _ => false)
@@ -471,7 +471,7 @@ Arguments template_direct_infer_casts_view_correct {cf gc gcc Σ retro} _ _ _ _ 
 Definition template_direct_infer_casts_correct {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {retro : RetroknowledgeWellformed Σ}
     wfΣ hInj hNorm hComparison declarations
     `{signature_backend : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations (template_universes Σ)}
+    `{backend : direct_conversion_model declarations (template_universes Σ)}
     translated conversion valid_sort valid_instance sorts instances :=
   @template_direct_infer_terms_correct cf gc gcc Σ wfΣ retro hInj hNorm hComparison declarations signature_backend backend translated conversion
     valid_sort valid_instance sorts instances (fun _ _ _ => false)
@@ -481,7 +481,7 @@ Arguments template_direct_infer_casts_correct {cf gc gcc Σ retro} _ _ _ _ {decl
 Definition template_direct_infer_casts_total {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {retro : RetroknowledgeWellformed Σ}
     wfΣ hInj hNorm hComparison declarations
     `{signature_backend : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations (template_universes Σ)}
+    `{backend : direct_conversion_model declarations (template_universes Σ)}
     translated conversion valid_sort valid_instance sorts instances :=
   @template_direct_infer_terms_total cf gc gcc Σ wfΣ retro hInj hNorm hComparison declarations signature_backend backend translated conversion
     valid_sort valid_instance sorts instances (fun _ _ _ => false)
@@ -489,7 +489,7 @@ Definition template_direct_infer_casts_total {cf : checker_flags} {gc : GuardChe
 Definition template_direct_infer_casts_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {retro : RetroknowledgeWellformed Σ}
     wfΣ hInj hNorm hComparison declarations
     `{signature_backend : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations (template_universes Σ)}
+    `{backend : direct_conversion_model declarations (template_universes Σ)}
     translated conversion valid_sort valid_instance sorts instances :=
   @template_direct_infer_terms_sound cf gc gcc Σ wfΣ retro hInj hNorm hComparison declarations signature_backend backend translated conversion
     valid_sort valid_instance sorts instances (fun _ _ _ => false)

@@ -19,7 +19,7 @@ Local Open Scope type_scope.
 
 Definition staged_prepared_named_constructor ds levels prepared retro valid_sort guard kn i u params indices raw :=
   @direct_named_constructor (staged_completed_view ds) (template_prepared_universes_nat prepared retro (staged_quot_names_of ds) (staged_nat_ops_of ds) NatLit.nat_max_bits)
-    (staged_direct_signatures ds) (staged_split_backend ds (template_prepared_universes_nat prepared retro (staged_quot_names_of ds) (staged_nat_ops_of ds) NatLit.nat_max_bits))
+    (staged_direct_signatures ds) (staged_split_model ds (template_prepared_universes_nat prepared retro (staged_quot_names_of ds) (staged_nat_ops_of ds) NatLit.nat_max_bits))
     valid_sort (direct_prepared_instanceb levels prepared) guard kn i u params indices raw.
 
 Definition staged_named_constructor ds levels constraints retro valid_sort guard kn i u params indices raw :=

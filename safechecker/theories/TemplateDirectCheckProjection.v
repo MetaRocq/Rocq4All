@@ -46,7 +46,7 @@ Definition direct_projection_result declarations p c H : option Ast.term :=
   end.
 
 Definition direct_projection declarations universes
-    `{backend : template_split_backend declarations universes} Γ p c inferred : partial (option Ast.term) :=
+    `{backend : direct_conversion_model declarations universes} Γ p c inferred : partial (option Ast.term) :=
   direct_bind inferred (fun A =>
     direct_bind (direct_head declarations universes Γ A) (fun H =>
       p_ret (direct_projection_result declarations p c H))).
@@ -83,7 +83,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ) {declarations}
   `{signatures : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
+  `{backend : direct_conversion_model declarations (template_universes Σ)}
   (translated : direct_environment_contract Σ declarations signatures)
   (conversion : direct_conversion_contract Σ declarations backend).
 Local Abbreviation universes := (template_universes Σ).
