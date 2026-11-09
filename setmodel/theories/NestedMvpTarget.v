@@ -13,7 +13,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICInductiveRenamingFacts PCUICInductiveRenaming.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualSyntax NestedMutualDeclarations
- NestedSupportedTarget NestedMvpCompile ModelNestedBlockRealization NestedMvpInfer.
+ NestedSupportedTarget NestedMvpCompile ModelNestedBlockRealization NestedMvpInfer NestedMvpILead.
 Set Default Goal Selector "!".
 
 (** ** [noccur_between] under renaming, lifting and substitution *)
@@ -1550,30 +1550,49 @@ Proof.
 Qed.
 End ContainerChecks.
 
-Definition mvp_container_okb (k : mvp_key) (cmd : mutual_inductive_body) (target : kername)
+(** G5: besides the G1 checks, the container's index telescope and the
+    index arguments of its recursive fields and constructor results must
+    pass the leading-field instantiation checks of [NestedMvpILead]
+    ([mvp_copy_indices_okb], [mvp_copy_lead_okb]); both hold for index-free
+    containers ([mvp_copy_indices_okb_of_free], [mvp_copy_lead_okb_of_free]). *)
+Definition mvp_container_okb (Σ : global_declarations) (k : mvp_key) (cmd : mutual_inductive_body) (target : kername)
   (md : mutual_inductive_body) : bool :=
   closedu_instance 0 k.1.2 && mvp_args_okb target md k cmd &&
   mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) &&
-  mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0).
+  mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) &&
+  mvp_copy_lead_okb Σ k.1.1 cmd && mvp_copy_indices_okb Σ cmd.
+
+(** G5: the compiled copies satisfy the target restriction of the originals
+    (assumption fields, [rec_args_ok], informative sort). This is a
+    decidable runtime check on the compiled block: [rec_args_ok] (no later
+    field mentions a recursive field) is not implied by the container
+    checks once copies may have dependent fields. It holds for every
+    index-free non-dependent container ([nested_mvp_targetb_itargetb]). *)
+Definition mvp_copies_recb Σ kn target md : bool :=
+  forallb (nested_mvp_orig_bodyb target (Instance.of_level_instance (abstract_instance md.(ind_universes)))
+    #|mvp_originals Σ kn target md| (mvp_params md)) (mvp_copies Σ kn target md).
 
 Definition mvp_copy_okb Σ kn target md : bool :=
   forallb (fun k => match mvp_container Σ k with
-    | Some cmd => mvp_container_okb k cmd target md
-    | None => true end) (mvp_keys Σ kn target md).
+    | Some cmd => mvp_container_okb Σ k cmd target md
+    | None => true end) (mvp_keys Σ kn target md) &&
+  mvp_copies_recb Σ kn target md.
 
 Lemma mvp_copy_okb_spec Σ kn target md : mvp_copy_okb Σ kn target md = true <->
-  forall k cmd, In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd ->
+  (forall k cmd, In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd ->
     closedu_instance 0 k.1.2 /\ Forall2 (mvp_arg_ok target md k.1.2) k.2 (List.rev cmd.(ind_params)) /\
     mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) = true /\
-    mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true.
+    mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true /\
+    mvp_copy_lead_okb Σ k.1.1 cmd = true /\ mvp_copy_indices_okb Σ cmd = true) /\
+  mvp_copies_recb Σ kn target md = true.
 Proof.
   rw /mvp_copy_okb /mvp_container_okb. split.
-  - move=> /forallb_forall h k cmd hk e. move: (h k hk). rw e.
-    move/andP => [/andP [/andP [h1 /mvp_args_okb_spec h2] h3] h4]. easy.
-  - intros h. apply/forallb_forall => k hk. destruct (mvp_container Σ k) as [cmd|] eqn:e; [|reflexivity].
-    destruct (h k cmd hk e) as (h1 & h2 & h3 & h4).
-    apply/andP; split; [apply/andP; split; [apply/andP; split|]|]; try assumption.
-    + now apply/mvp_args_okb_spec.
+  - move=> /andP [/forallb_forall h hr]. split; [|exact hr]. move=> k cmd hk e. move: (h k hk). rw e.
+    move/andP => [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6]. repeat split; try assumption. by apply/mvp_args_okb_spec.
+  - intros [h hr]. apply/andP; split; [|exact hr].
+    apply/forallb_forall => k hk. destruct (mvp_container Σ k) as [cmd|] eqn:e; [|reflexivity].
+    destruct (h k cmd hk e) as (h1 & h2 & h3 & h4 & h5 & h6).
+    rewrite h1 h3 h4 h5 h6 /= !andb_true_r. now apply/mvp_args_okb_spec.
 Qed.
 
 (** ** The former G0 checks imply the current ones (G1) *)
@@ -1606,11 +1625,14 @@ Lemma mvp_copy_okb_of_direct Σ kn target md (cmd_ok : forall k cmd, In k (mvp_k
     mvp_container Σ k = Some cmd ->
     closedu_instance 0 k.1.2 && mvp_args_okb target md k cmd &&
     mvp_ctors_allb cmd (mvp_rec_fields_direct_okb k.1.1 cmd 0) &&
-    mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0)) :
+    mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) &&
+    mvp_copy_lead_okb Σ k.1.1 cmd && mvp_copy_indices_okb Σ cmd) (hr : mvp_copies_recb Σ kn target md) :
   mvp_copy_okb Σ kn target md.
 Proof.
+  apply/andP; split; [|exact hr].
   apply/forallb_forall => k hk. destruct (mvp_container Σ k) as [cmd|] eqn:e; [|done].
-  move: (cmd_ok k cmd hk e) => /andP [/andP [h12 h3] h4]. rewrite /mvp_container_okb h12 h4 /= andb_true_r.
+  move: (cmd_ok k cmd hk e) => /andP [/andP [/andP [/andP [h12 h3] h4] h5] h6].
+  rewrite /mvp_container_okb h12 h4 h5 h6 /= !andb_true_r.
   apply/mvp_ctors_allb_spec => b c hb hc. apply mvp_rec_fields_okb_of_direct.
   exact (proj1 (mvp_ctors_allb_spec cmd _) h3 b c hb hc).
 Qed.
@@ -1669,6 +1691,27 @@ Proof.
         -- destruct hi as [<-|hi]; [now left|right]. apply in_map_iff in hi as [j [<- hj]].
            apply in_map_iff. exists j. split; [done|exact (hrec j hj)].
         -- right. apply in_map_iff in hi as [j [<- hj]]. apply in_map_iff. exists j. split; [done|exact (hrec j hj)].
+Qed.
+
+(** G5: the indexed target restriction of the compiled block: the
+    originals as in [mvp_compile_targetb], the copies by the runtime check
+    [mvp_copies_recb] (part of [mvp_copy_okb]). *)
+Theorem mvp_compile_itargetb Σ kn target md : mvp_source_okb md -> mvp_deps_okb Σ kn target md ->
+  mvp_fields_okb Σ kn target md -> mvp_copy_okb Σ kn target md ->
+  nested_mvp_itargetb target md.(ind_universes) (mvp_params md) (mvp_originals Σ kn target md) (mvp_copies Σ kn target md).
+Proof.
+  intros hs hdeps hfo hcopy. rewrite /nested_mvp_itargetb forallb_app. apply/andP; split.
+  - rewrite /mvp_originals forallb_map. apply forallb_forall. intros b hb.
+    move: (hs) => /forallb_forall /(_ b hb) /andP [hsort hcs].
+    rewrite /nested_mvp_orig_bodyb /mvp_original_body /=. rewrite hsort /= forallb_map.
+    apply forallb_forall. intros c hc.
+    move: hdeps => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) hd.
+    rewrite /nested_mvp_orig_constructorb /mvp_original_constructor /=. apply/andP; split.
+    + exact (mvp_fields_assumption_ctx _ _ _ _ _ _ _).
+    + apply (mvp_original_fields_rec_args _ _ _ _ _ _ _ _ [] [] hd); [|intros ? []|intros ? []].
+      intros d hd'. apply In_rev in hd'.
+      move: hfo => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd') /andP [h _]. exact h.
+  - exact (proj2 (proj1 (mvp_copy_okb_spec Σ kn target md) hcopy)).
 Qed.
 
 Theorem mvp_compile_targetb Σ kn target md : mvp_source_okb md -> mvp_deps_okb Σ kn target md ->

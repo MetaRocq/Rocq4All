@@ -1764,6 +1764,26 @@ End Copy.
 
 (** *** [ncc_typed] for a copy constructor, from the checked restrictions *)
 
+(** The hypotheses of the copy constructor lemmas, from the decidable checks. *)
+Lemma mvp_copy_hyps (hord : mvp_order_okb D kn target md) (hcopy : mvp_copy_okb D kn target md)
+  k cmd : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
+  mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) /\ mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) /\
+  mvp_copy_orderb D k.1.1 cmd /\ mvp_copy_lead_okb D k.1.1 cmd /\ mvp_copy_indices_okb D cmd /\
+  (forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args)) /\
+  mvp_args_okb target md k cmd.
+Proof.
+  intros hk hcm.
+  destruct (proj1 (proj1 (mvp_copy_okb_spec D kn target md) hcopy) k cmd hk hcm) as (_ & hargs & hrf & hrs & hlead & hcix).
+  have hro := proj1 (mvp_containers_orderb_spec D kn target md) (proj2 (andb_prop _ _ hord)) k cmd hk hcm.
+  have hshape := copy_body_shape k cmd hk hcm.
+  have hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args).
+  { intros bc' c' hbc hc'. destruct (In_nth_error _ _ hbc) as [b' hb'].
+    have hnd := proj2 (proj2 (hshape _ _ hb') c' hc'). have ha := nondep_fields_assumption _ _ hnd.
+    apply forallb_forall. intros d hd. have := ha d (proj1 (in_rev _ _) hd).
+    destruct d as [na [bd|] ty sd]; cbn; [discriminate|reflexivity]. }
+  repeat split; try assumption. now apply (mvp_args_okb_spec target md k cmd).
+Qed.
+
 Theorem mvp_copy_ncc_typed (wfΣt : wf Σt.1) (hord : mvp_order_okb D kn target md) (hcopy : mvp_copy_okb D kn target md)
   k cmd b0 bc j c : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
   nth_error cmd.(ind_bodies) b0 = Some bc -> nth_error bc.(ind_ctors) j = Some c ->
@@ -1771,21 +1791,24 @@ Theorem mvp_copy_ncc_typed (wfΣt : wf Σt.1) (hord : mvp_order_okb D kn target 
     (nested_binders_context (mvp_params md)) (mvp_copy_constructor D kn target md k.1.1 cmd k c).2.
 Proof.
   intros hk hcm hb hj.
-  destruct (proj1 (mvp_copy_okb_spec D kn target md) hcopy k cmd hk hcm) as (_ & hargs & hrf & hrs).
+  destruct (mvp_copy_hyps hord hcopy k cmd hk hcm) as (hrf & hrs & hro & hlead & hcix & hassum & hargs).
   have hmono := mvp_key_consistent k cmd hk hcm.
-  have hro := proj1 (mvp_containers_orderb_spec D kn target md) (proj2 (andb_prop _ _ hord)) k cmd hk hcm.
-  have hshape := copy_body_shape k cmd hk hcm.
-  have hlead : mvp_copy_lead_okb D k.1.1 cmd.
-  { apply mvp_copy_lead_okb_of_free. intros cb hcb. destruct (In_nth_error _ _ hcb) as [b' hb'].
-    destruct (hshape _ _ hb') as [h1 h2]. split; [exact h1|]. intros c' hc'. exact (proj1 (h2 c' hc')). }
-  have hcix : mvp_copy_indices_okb D cmd.
-  { apply mvp_copy_indices_okb_of_free. intros cb hcb. destruct (In_nth_error _ _ hcb) as [b' hb'].
-    exact (proj1 (hshape _ _ hb')). }
-  have hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args).
-  { intros bc' c' hbc hc'. destruct (In_nth_error _ _ hbc) as [b' hb'].
-    have hnd := proj2 (proj2 (hshape _ _ hb') c' hc'). have ha := nondep_fields_assumption _ _ hnd.
-    apply forallb_forall. intros d hd. have := ha d (proj1 (in_rev _ _) hd).
-    destruct d as [na [bd|] ty sd]; cbn; [discriminate|reflexivity]. }
-  exact (copy_ncc_typed k cmd hk hcm hmono (proj2 (mvp_args_okb_spec target md k cmd) hargs) wfΣt hrf hrs hro hlead hcix hassum b0 bc j c hb hj).
+  exact (copy_ncc_typed k cmd hk hcm hmono hargs wfΣt hrf hrs hro hlead hcix hassum b0 bc j c hb hj).
+Qed.
+
+Theorem mvp_copy_ncc_indices (wfΣt : wf Σt.1) (hord : mvp_order_okb D kn target md) (hcopy : mvp_copy_okb D kn target md)
+  k cmd b0 bc j c : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
+  nth_error cmd.(ind_bodies) b0 = Some bc -> nth_error bc.(ind_ctors) j = Some c ->
+  ctx_inst (fun Γ t T => lift_typing typing Σt Γ (TermTyp t T))
+     (nested_binders_context (mvp_params md) ,,,
+       List.rev (nested_constructor_fields target uabs o (mvp_copy_constructor D kn target md k.1.1 cmd k c).2))
+     (skipn #|mvp_params md| (nested_constructor_result (mvp_copy_constructor D kn target md k.1.1 cmd k c).2))
+     (List.rev (lift_context #|nested_constructor_fields target uabs o (mvp_copy_constructor D kn target md k.1.1 cmd k c).2| 0
+       (nested_body_indices (mvp_copy_body D kn target md k.1.1 cmd k bc)))).
+Proof.
+  intros hk hcm hb hj.
+  destruct (mvp_copy_hyps hord hcopy k cmd hk hcm) as (hrf & hrs & hro & hlead & hcix & hassum & hargs).
+  have hmono := mvp_key_consistent k cmd hk hcm.
+  exact (copy_ncc_indices k cmd hk hcm hmono hargs wfΣt hrf hrs hro hlead hcix hassum b0 bc j c hb hj).
 Qed.
 End Env.

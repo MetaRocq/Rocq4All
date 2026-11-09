@@ -301,7 +301,7 @@ Proof.
   { rewrite -(onNpars hon). exact (assumptions_context_length _ hpa). }
   exact (nested_env_model_cons univs retro rest kn md g wft modeled (rm_ok _ _ IH) hfresh
     (fun sel => nested_compiled_target_iblock_shape _ _ _ _ _ sel
-                  (nested_mvp_targetb_itargetb _ _ _ _ _ (mvp_compile_targetb rest kn (mvp_target_name rest kn) md hsrc hdeps hfo)))
+                  (mvp_compile_itargetb rest kn (mvp_target_name rest kn) md hsrc hdeps hfo hcopy))
     htr hcopy hkc hsrc hdeps hfo hbd hind hpn hpa hnp cls clt nop hud clo IH).
 Qed.
 
