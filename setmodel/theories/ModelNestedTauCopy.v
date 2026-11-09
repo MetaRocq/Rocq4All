@@ -361,5 +361,177 @@ Proof.
    exact (tau_img_intro j _ x y st r).
 Qed.
 End TCopy.
+
+(** ** The source reading of an original body
+
+    The τ-image of an original body of the compiled block is the semantics
+    ([ind_sem]) of the source body in the source environment [gs], from a
+    field correspondence: a recursive field of the compiled constructor
+    (into an original or into a copy) corresponds to a source field whose
+    denotation in [gs] is the τ-image family; a fixed field has the same
+    denotation on both sides. *)
+Section TSource.
+Context {cf : checker_flags} (Σ : global_env) (g : genv) (modeled : realized_env_model Σ g)
+ kt mt selt (sht : iblock_shape mt selt) (declared_t : declared_minductive Σ kt mt)
+ φ v (valid : satisfies v (global_ext_constraints (Σ,φ)))
+ ut (instt : consistent_instance_ext (Σ,φ) mt.(ind_universes) ut)
+ (caps : nat -> nat) (nopi : tau_nopib kt mt selt = true)
+ (Bs : list ZFSet) (Bs_length : #|Bs| = mt.(ind_npars)) (Bs_fit : pars_fit g mt (subst_instance_valuation ut v) Bs)
+ (gs : genv) (md : mutual_inductive_body) (us : Instance.t) (As : list ZFSet) (As_length : #|As| = md.(ind_npars))
+ (i : nat) (b bt : one_inductive_body)
+ (hbt : nth_error mt.(ind_bodies) i = Some bt) (si : selt i = true) (ci : caps i = 0)
+ (hsort : Sort.is_propositional b.(ind_sort) = false)
+ (sshape : forall k c, nth_error b.(ind_ctors) k = Some c ->
+    Forall (fun d => d.(decl_body) = None) (List.rev c.(cstr_args)) /\
+    context_assumptions c.(cstr_args) = #|c.(cstr_args)|).
+Let ws := subst_instance_valuation us v.
+Let wt := subst_instance_valuation ut v.
+Let trel := tau_rel g kt mt selt caps ut v Bs.
+Let timg := tau_img g kt mt selt caps ut v Bs.
+
+Definition sfield_corr q (Es Et : nat -> ZFSet) (ts tt : term) : SProp :=
+ match classify_ifield kt selt (abstract_instance mt.(ind_universes)) mt.(ind_npars) q tt with
+ | ik_rec j it => interp gs ws Es ts ≡ timg j (map (interp g wt Et) it)
+ | ik_pi _ _ _ _ _ _ => FalseS
+ | ik_fixed => interp gs ws Es ts ≡ interp g wt Et tt
+ end.
+Definition sfield_link q (tt : term) (a a' : ZFSet) : SProp :=
+ match classify_ifield kt selt (abstract_instance mt.(ind_universes)) mt.(ind_npars) q tt with
+ | ik_fixed => a' ≡ a
+ | _ => TrueS
+ end.
+Fixpoint sfields_corr q (Ts Tt : context) (ixs ixt : list term) (Es Et : nat -> ZFSet) : SProp :=
+ match Ts, Tt with
+ | [], [] => map (interp gs ws Es) ixs ≡ map (interp g wt Et) ixt
+ | s :: Ts, t :: Tt => sfield_corr q Es Et s.(decl_type) t.(decl_type) ∧
+    forall a a', sfield_link q t.(decl_type) a a' -> sfields_corr (S q) Ts Tt ixs ixt (scons a' Es) (scons a Et)
+ | _, _ => FalseS
+ end.
+Fixpoint sctors_corr (Cs Ct : list constructor_body) : SProp :=
+ match Cs, Ct with
+ | [], [] => TrueS
+ | c :: Cs, t :: Ct =>
+   sfields_corr 0 (List.rev c.(cstr_args)) (List.rev t.(cstr_args)) c.(cstr_indices) t.(cstr_indices)
+     (penv gs ws md As) (penv g wt mt Bs) ∧ sctors_corr Cs Ct
+ | _, _ => FalseS
+ end.
+Lemma sctors_corr_left Cs Ct k c : sctors_corr Cs Ct -> nth_error Cs k = Some c ->
+ match nth_error Ct k with
+ | Some t => sfields_corr 0 (List.rev c.(cstr_args)) (List.rev t.(cstr_args)) c.(cstr_indices) t.(cstr_indices)
+     (penv gs ws md As) (penv g wt mt Bs)
+ | None => FalseS end.
+Proof.
+ revert Ct k. induction Cs as [|c0 Cs IH]; intros [|t Ct] k h e; cbn in h; try (destruct h; fail).
+ - destruct k; discriminate.
+ - destruct h as [h1 h2]. destruct k as [|k]; cbn in e |- *; [injection e as <-; exact h1|exact (IH Ct k h2 e)].
+Qed.
+Lemma sctors_corr_right Cs Ct k t : sctors_corr Cs Ct -> nth_error Ct k = Some t ->
+ match nth_error Cs k with
+ | Some c => sfields_corr 0 (List.rev c.(cstr_args)) (List.rev t.(cstr_args)) c.(cstr_indices) t.(cstr_indices)
+     (penv gs ws md As) (penv g wt mt Bs)
+ | None => FalseS end.
+Proof.
+ revert Ct k. induction Cs as [|c0 Cs IH]; intros [|t0 Ct] k h e; cbn in h; try (destruct h; fail).
+ - destruct k; discriminate.
+ - destruct h as [h1 h2]. destruct k as [|k]; cbn in e |- *; [injection e as <-; exact h1|exact (IH Ct k h2 e)].
+Qed.
+
+Lemma sfields_fwd : forall Ts Tt ixs ixt q Es Et values values',
+ Forall (fun d => d.(decl_body) = None) Ts -> Forall (fun d => d.(decl_body) = None) Tt ->
+ sfields_corr q Ts Tt ixs ixt Es Et ->
+ tau_fields g kt mt selt ut v trel q Et Tt values values' ->
+ (#|values'| ≡ #|Ts| ∧ tsat gs ws Ts Es values') ∧
+ map (interp gs ws (tenv gs ws Ts Es values')) ixs ≡ map (interp g wt (tenv g wt Tt Et values)) ixt.
+Proof.
+ intros Ts. induction Ts as [|d Ts IH]; intros [|e Tt] ixs ixt q Es Et values values' ns nt corr fields.
+ - destruct values; destruct values'; cbn in fields; try (destruct fields; fail).
+   split; [split; [reflexivity|constructor]|exact corr].
+ - destruct corr.
+ - destruct corr.
+ - destruct values as [|a values]; destruct values' as [|a' values']; cbn in fields; try (destruct fields; fail).
+   inversion ns as [|? ? bd ns']; subst. inversion nt as [|? ? be nt']; subst.
+   cbn. rewrite bd be. cbn.
+   destruct corr as [fc rest]. destruct fields as [ff fr].
+   assert (lk : sfield_link q e.(decl_type) a a').
+   { unfold sfield_link, tau_field in *. destruct (classify_ifield kt selt _ _ q _); try constructor. exact (sndS ff). }
+   destruct (IH Tt ixs ixt (S q) _ _ values values' ns' nt' (rest a a' lk) fr) as [[len' fr'] hi'].
+   split; [split; [exact (fequal S len')|split; [|exact fr']]|exact hi'].
+   unfold sfield_corr, tau_field in *. fold ws wt in ff |- *.
+   destruct (classify_ifield kt selt _ _ q _) as [j it'|na' s1' s2' X' j it'|] eqn:etl; try solve [destruct fc].
+   + have sj := proj2 (classify_irec_spec _ _ _ _ _ _ _ _ etl).
+     apply (transpS (fun X => a' ∈ X) (sym fc)).
+     exact (tau_img_intro Σ g modeled kt mt selt sht declared_t φ v valid ut instt caps nopi Bs Bs_length Bs_fit
+              j _ a a' sj ff).
+   + destruct ff as [ha ea]. apply (transpS (fun x => x ∈ _) (sym ea)). exact (transpS (fun X => a ∈ X) (sym fc) ha).
+Qed.
+
+Lemma sfields_bwd : forall Ts Tt ixs ixt q Es Et values',
+ Forall (fun d => d.(decl_body) = None) Ts -> Forall (fun d => d.(decl_body) = None) Tt ->
+ sfields_corr q Ts Tt ixs ixt Es Et ->
+ #|values'| ≡ #|Ts| -> tsat gs ws Ts Es values' ->
+ exS (list ZFSet) (fun values => tau_fields g kt mt selt ut v trel q Et Tt values values' ∧
+   map (interp gs ws (tenv gs ws Ts Es values')) ixs ≡ map (interp g wt (tenv g wt Tt Et values)) ixt).
+Proof.
+ intros Ts. induction Ts as [|d Ts IH]; intros [|e Tt] ixs ixt q Es Et values' ns nt corr len sat.
+ - destruct values' as [|a' values']; [|discriminate (eqS_nat _ _ len)]. exists []. split; [constructor|exact corr].
+ - destruct corr.
+ - destruct corr.
+ - destruct values' as [|a' values']; [discriminate (eqS_nat _ _ len)|].
+   inversion ns as [|? ? bd ns']; subst. inversion nt as [|? ? be nt']; subst.
+   destruct corr as [fc rest]. cbn in sat. rewrite bd in sat. cbn in sat. destruct sat as [ff fr].
+   assert (ex : exS ZFSet (fun a => tau_field g kt mt selt ut v trel q Et e.(decl_type) a a' ∧
+                                   sfield_link q e.(decl_type) a a')).
+   { unfold sfield_corr, sfield_link, tau_field in *. fold ws wt in ff |- *.
+     destruct (classify_ifield kt selt _ _ q _) as [j it'|na' s1' s2' X' j it'|] eqn:etl; try solve [destruct fc].
+     + have sj := proj2 (classify_irec_spec _ _ _ _ _ _ _ _ etl).
+       destruct (tau_img_elim Σ g modeled kt mt selt sht declared_t φ v valid ut instt caps nopi Bs Bs_length
+                   j _ a' sj (transpS (fun X => a' ∈ X) fc ff)) as [a ha].
+       exists a. split; [exact ha|constructor].
+     + exists a'. split; [split; [exact (transpS (fun X => a' ∈ X) fc ff)|reflexivity]|reflexivity]. }
+   destruct ex as [a [fa lk]].
+   assert (len' : #|values'| ≡ #|Ts|) by exact (fequal Nat.pred len).
+   destruct (IH Tt ixs ixt (S q) _ _ values' ns' nt' (rest a a' lk) len' fr) as [values [fr' hi']].
+   exists (a :: values). cbn. rewrite bd be. cbn. split; [split; [exact fa|exact fr']|exact hi'].
+Qed.
+
+Theorem tau_source_realization Is : sctors_corr b.(ind_ctors) bt.(ind_ctors) ->
+ timg i Is ≡ ind_sem gs md b us v (As ++ Is).
+Proof.
+ intros corr. apply ZFext; intros y member.
+ - destruct (tau_img_elim Σ g modeled kt mt selt sht declared_t φ v valid ut instt caps nopi Bs Bs_length
+               i _ y si member) as [x r].
+   have step := nested_lfp_unfold _ (tau_operator_mono g kt mt selt caps ut v Bs) _ r.
+   unfold tau_operator in step; cbn in step. rewrite si hbt in step.
+   destruct step as [k step]. destruct (nth_error bt.(ind_ctors) k) as [ct|] eqn:tk; [|destruct step].
+   destruct step as [values [values' [fields [hi [cx cy]]]]].
+   have c' := sctors_corr_right _ _ k ct corr tk. revert c'.
+   destruct (nth_error b.(ind_ctors) k) as [c|] eqn:fk; intro c'; [|destruct c'].
+   destruct (sshape k c fk) as [ns ass].
+   have nt := proj2 (ibs_bodies _ _ sht i bt hbt) k ct tk si.
+   destruct (sfields_fwd _ _ _ _ 0 _ _ values values' ns nt c' fields) as [[len sat] hix].
+   rewrite ci in cy. cbn in cy.
+   assert (fits : ctor_fits gs ws md b As Is k values').
+   { unfold ctor_fits. rewrite fk. split; [|split; [exact sat|exact (trans hix hi)]].
+     rewrite ass. rewrite List.length_rev in len. exact len. }
+   have hin := ind_sem_intro gs md b k us v As Is values' As_length fits.
+   unfold ctor_sem, ctor_val in hin. rewrite hsort -As_length skipn_app_len in hin.
+   exact (transpS (fun z => z ∈ _) (sym cy) hin).
+ - destruct (ind_sem_elim gs md b us v As Is y As_length member) as [k [bs [hy fits]]].
+   unfold ctor_fits in fits. destruct (nth_error b.(ind_ctors) k) as [c|] eqn:fk; [|destruct fits].
+   destruct fits as [len [sat hix]].
+   have c' := sctors_corr_left _ _ k c corr fk. revert c'.
+   destruct (nth_error bt.(ind_ctors) k) as [ct|] eqn:tk; intro c'; [|destruct c'].
+   destruct (sshape k c fk) as [ns ass].
+   have nt := proj2 (ibs_bodies _ _ sht i bt hbt) k ct tk si.
+   rewrite ass -(List.length_rev c.(cstr_args)) in len.
+   destruct (sfields_bwd _ _ _ _ 0 _ _ bs ns nt c' len sat) as [values [fields hi2]].
+   apply (tau_img_intro Σ g modeled kt mt selt sht declared_t φ v valid ut instt caps nopi Bs Bs_length Bs_fit
+            i _ ⟨tag k;enc values⟩ y si).
+   apply (nested_lfp_closed _ (tau_operator_mono g kt mt selt caps ut v Bs)).
+   unfold tau_operator; cbn. rewrite si hbt. exists k. rewrite tk. exists values, bs.
+   split; [exact fields|split; [exact (trans (sym hi2) hix)|split; [reflexivity|]]].
+   rewrite ci. cbn. unfold ctor_val in hy. rewrite hsort in hy. exact hy.
+Qed.
+End TSource.
 End TauCopy.
 End ModelNestedTauCopy.
