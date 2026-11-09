@@ -215,6 +215,17 @@ references use the actual block member, with their source names recovered from
 stored metadata justified by the local builder contracts. It reads every member
 of a native block, validates existing constructor-parameter certificates, and
 recovers a native recursor's multiple motives/minors and source rule heads.
+Recursor types, like constructor types and rule bodies, are read after
+`norm_term`: the checked generated `EvalExpr.below` types contain eta-expanded
+inductive heads that otherwise differ from the canonical source types.
+`mutual_back_rec_type_normalized` records the precise type-reading contract.
+The optional second argument to `mutual_readback.exe` supplies the original
+source export. This diagnostic compares every original native-group recursor
+with `canon_rec_at`, including its type, universe parameters, rules and counts.
+The runtime suite performs that comparison as well as inventory reading and
+kernel replay, and rejects a deliberately changed source rule. This executable
+comparison is not a proof of general source-file equality.
+
 The whole recursive context is restored simultaneously, in reverse de Bruijn
 order, including calls beneath binders. The reader checks the selected member,
 recursor name/type/structural argument, unique named recursive definitions,
@@ -236,8 +247,9 @@ and annotation graphs. The grouped reference facts follow from a local
 `mutual_family_source` contract and lookup of its emitted block via
 `mutual_family_reference_metadata`. These facts are not yet derived for the
 complete final import state: payload preservation under subsequent updates,
-all reference presence, and parameter-certificate/read-back composition remain
-open. The concrete two-member regression discharges the metadata hypotheses
+constant/family and specialized-reference availability, and
+parameter-certificate/read-back composition remain open. Original mask-zero
+recursor completion and availability are proved below. The concrete two-member regression discharges the metadata hypotheses
 for every core expression in its syntax model, including a nonzero-member
 constructor under a binder and a changed relevance annotation. This syntax
 model is not claimed to be a well-formed environment.
@@ -408,9 +420,28 @@ The proof includes state-threaded recursor traversal and later-call frames.
 Coverage alone is not completion: a synthetic cached-state control records a
 successful request while its emitted list remains empty. This is not a reachable
 initial-import counterexample: `LeanMutualDone` now rules out reaching that
-empty done cache under the source naming condition. Composing request coverage,
-fresh production, and the reachable-cache theorem into availability of all
-required source references remains a separate step.
+empty done cache under the source naming condition. The original mask-zero
+recursor coverage/completion composition is now proved below; other source
+references and nonzero specializations still require their own completion
+and metadata arguments.
+
+`LeanMutualSourceRecursors.v` closes that composition for every original source
+recursor. Its proof follows the actual declaration and recursor folds while
+propagating the reachable done invariant, idle states, and exact emitted history.
+Cached calls obtain their existing record from the invariant; fresh calls obtain
+one from the producer contracts. Later calls preserve the completed record.
+`run_mutual_import_completed_source_recursors` derives the complete inventory
+from accepted execution and the source-only name-uniqueness check. The caller
+supplies no request/prefix/idle/done/cache or output-record witness.
+
+`run_mutual_import_source_recursor_references` then establishes every original
+recursor's own universe arity in the accepted checked environment, including its
+extra motive universes. `run_mutual_import_source_recursor_bodies` additionally
+proves its actual lookup has a defined constant body: neither temporary bodyless
+signatures nor axioms suffice. These are mask-zero reference-availability and
+body-existence results. They do not identify those bodies with the full source
+recursor computation, cover every referenced nonzero specialization or other
+symbol kind, or prove parameter-certificate/source-file equality.
 
 `LeanMutualBusy.v` proves that every successful translation, ensure and import
 call returns with a subset of its input busy flags. Its functional induction

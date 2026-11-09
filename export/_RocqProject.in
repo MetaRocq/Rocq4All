@@ -40,6 +40,7 @@ theories/LeanMutualImportRequests.v
 theories/LeanMutualBusy.v
 theories/LeanMutualDone.v
 theories/LeanMutualRecursorAvailability.v
+theories/LeanMutualSourceRecursors.v
 theories/LeanMutualImportRequestsTests.v
 theories/LeanMutualDoneTests.v
 theories/LeanMutualBack.v

@@ -369,7 +369,7 @@ Definition mutual_back_rec (G : benv) (be : back_env) (key : kername)
      let '(mb,b) := pair in
      rules <- omap (fun '(ctor,head) => mutual_rule_of G be mb.(Env.ind_npars) ctor head)
           (combine b.(Env.ind_ctors) heads) ;;
-     ty <- mutual_lean_of_term G be c.(Env.cst_type) ;;
+     ty <- mutual_lean_of_term G be (norm_term c.(Env.cst_type)) ;;
      Some (ii,{| xrec_name := canon_name name; xrec_univs := unmasked be;
        xrec_type := ty; xrec_rules := rules; xrec_nparams := mb.(Env.ind_npars);
        xrec_nindices := count_after mb.(Env.ind_npars) b.(Env.ind_type);
@@ -538,4 +538,18 @@ Proof.
  rewrite (LeanMutualResolve.mutual_recursion_flags_member _ _ _
    (LeanMutualResolve.mutual_resolve_block_flags_agree _ _ _ _ _ _ resolution) present).
  eapply mutual_emitted_recursion_readback; eassumption.
+Qed.
+
+Lemma mutual_back_rec_type_normalized G be key c ii r :
+ mutual_back_rec G be key c = Some (ii,r) ->
+ mutual_lean_of_term G be (norm_term c.(Env.cst_type)) = Some (xrec_type r).
+Proof.
+ unfold mutual_back_rec. destruct (decode_kn key) as [[[name mask] recursive]|];try discriminate.
+ destruct recursive;try discriminate.
+ destruct (_ && _);try discriminate.
+ destruct (mutual_rec_heads G key c) as [[[[[ind binders] heads] motives] minors]|];try discriminate.
+ destruct (mutual_block_member G ind) as [[mb body]|];try discriminate.
+ destruct (omap _ _) as [rules|];try discriminate.
+ destruct (mutual_lean_of_term G be (norm_term (Env.cst_type c))) as [ty|] eqn:read;try discriminate.
+ intro same. inversion same;subst. reflexivity.
 Qed.

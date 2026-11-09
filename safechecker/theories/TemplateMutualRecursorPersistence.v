@@ -11,7 +11,7 @@ From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanTranslateRun LeanBack LeanBackInj
  LeanMutualTranslate LeanMutualBack LeanMutualStateGrowth LeanMutualMetadata LeanMutualRecursorMetadata
  LeanMutualRecursorFrame LeanMutualTranslateRun LeanMutualReadbackTerm LeanMutualResolve
- LeanMutualRecursorCompletion LeanNestedRecursorCompletion LeanMutualRecursorEnsure LeanMutualDone LeanMutualBusy LeanMutualRecursorAvailability.
+ LeanMutualRecursorCompletion LeanNestedRecursorCompletion LeanMutualRecursorEnsure LeanMutualDone LeanMutualBusy LeanMutualRecursorAvailability LeanMutualSourceRecursors.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment
  TemplateKernelView TemplateNestedKernel TemplateMutualImport TemplateMutualMetadata TemplateDirectEnvCheck TemplateEnvUniverses.
 Import ListNotations.
@@ -418,4 +418,85 @@ Proof.
    unique resolution observed bounded reached idle executed) as [[key decl] [present metadata]].
  eapply (mutual_completed_recursor_reference sprop raw checked after final mask r key decl);
  [exact growth|exact present|exact metadata|exact declarations|exact accepted].
+Qed.
+
+(** Every original source recursor has a usable reference in accepted output.
+    There is no supplied request/prefix/idle/cache/done/output-record premise. *)
+Theorem run_mutual_import_source_recursor_references {tgc : TemplateGuardChecker} sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ (forall owner r, rec_in (List.rev (rs_decls resolved)) owner r ->
+   univ_arity (benv_of checked) false (kn_rec (xrec_name r) 0) 0 =
+     Some (List.length (xrec_univs r))).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_completed_source_recursors sprop input checked unique accepted)
+  as [f [resolved [groups [final [raw [parsed [resolution [decls [checked_run completed]]]]]]]]].
+ exists f,resolved,groups. split;[exact parsed|]. split;[exact resolution|].
+ intros owner r observed. destruct (completed owner r observed) as [[key decl] [present metadata]].
+ eapply (mutual_completed_recursor_reference sprop raw checked final final 0 r key decl);
+ [apply mutual_growth_seed|exact present|exact metadata|exact decls|exact checked_run].
+Qed.
+
+Lemma mutual_kernel_constant_body univs retro prefix key c body :
+ Env.cst_body c = Some body ->
+ exists viewed value, kernel_decl_view univs retro prefix key (Env.ConstantDecl c) = Env.ConstantDecl viewed /\
+   Env.cst_body viewed = Some value.
+Proof.
+ intro original. unfold kernel_decl_view. destruct (direct_registered_tags retro key) as [|tag tags].
+ - eexists. eexists. split;[reflexivity|].
+   unfold kernel_constant_view,TemplateDirectDeclarationCheck.direct_constant_view.
+   cbn [Env.cst_body]. now rewrite original.
+ - exists c,body. split;[reflexivity|exact original].
+Qed.
+Lemma mutual_kernel_decls_constant_body univs retro declarations key c body :
+ In (key,Env.ConstantDecl c) declarations -> Env.cst_body c = Some body ->
+ exists viewed value, In (key,Env.ConstantDecl viewed) (kernel_decls_view univs retro declarations) /\
+   Env.cst_body viewed = Some value.
+Proof.
+ induction declarations as [|[name decl] rest IH];intros present original;[contradiction|].
+ cbn [kernel_decls_view]. destruct present as [same|present].
+ - inversion same;subst name decl.
+   destruct (mutual_kernel_constant_body univs retro (kernel_decls_view univs retro rest) key c body original)
+    as [viewed [value [equation defined]]].
+   exists viewed,value. split;[left;now rewrite equation|exact defined].
+ - destruct (IH present original) as [viewed [value [included defined]]].
+   exists viewed,value. split;[now right|exact defined].
+Qed.
+
+Theorem run_mutual_import_source_recursor_bodies {tgc : TemplateGuardChecker} sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ (forall owner r, rec_in (List.rev (rs_decls resolved)) owner r ->
+   exists c body,
+     lookup (benv_of checked) (kn_rec (xrec_name r) 0) = Some (Env.ConstantDecl c) /\
+     Env.cst_body c = Some body /\
+     univ_arity (benv_of checked) false (kn_rec (xrec_name r) 0) 0 =
+       Some (List.length (xrec_univs r))).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_completed_source_recursors sprop input checked unique accepted)
+  as [f [resolved [groups [final [raw [parsed [resolution [decls [checked_run completed]]]]]]]]].
+ exists f,resolved,groups. split;[exact parsed|]. split;[exact resolution|].
+ intros owner r observed.
+ destruct (completed owner r observed) as [[key decl] [present metadata]].
+ pose proof (mutual_completed_recursor_reference sprop raw checked final final 0 r key decl
+   (mutual_growth_seed _) present metadata decls checked_run) as arity.
+ destruct metadata as [name [c [body [same [defined header]]]]]. cbn [fst snd] in same,name.
+ subst key decl.
+ destruct (mutual_kernel_decls_constant_body (Env.universes raw) (Env.retroknowledge raw)
+    (Env.declarations raw) (kn_rec (xrec_name r) 0) c body)
+  as [viewed [value [included value_defined]]];[now rewrite decls|exact defined|].
+ pose proof (proj1 (run_template_nested_kernel_environment_view _ _ _ checked_run)) as checked_view.
+ assert (member : In (kn_rec (xrec_name r) 0,Env.ConstantDecl viewed) (Env.declarations checked)).
+ { now rewrite checked_view. }
+ exists viewed,value. split.
+ - exact (LeanBackInj.In_lookup checked _ _ (proj2 (mutual_accepted_keys_unique _ _ _ checked_run)) member).
+ - now split.
 Qed.

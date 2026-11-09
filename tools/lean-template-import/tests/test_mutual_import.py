@@ -36,10 +36,10 @@ def run(label, source, expected, verify=None):
             replay = subprocess.run([str(CHECKER), str(out), str(Path(tmp) / 'replay.ndjson')],
                                     capture_output=True, text=True, timeout=60, env=ENV)
             if READER and verify:
-                read = subprocess.run([str(READER), str(out)], capture_output=True,
+                read = subprocess.run([str(READER), str(out), str(source_path)], capture_output=True,
                                       text=True, timeout=60, env=ENV)
                 if read.returncode:
-                    raise AssertionError(f'{label}: native inventory read-back failed: {read.stderr}')
+                    raise AssertionError(f'{label}: canonical source/native inventory read-back failed: {read.stderr}')
             if replay.returncode:
                 raise AssertionError(f'{label}: public raw-environment replay failed: {replay.stderr}')
         COUNT += 1
@@ -73,6 +73,37 @@ run('open constructor equations with an auxiliary mutual cycle', 'MutualRecursor
 run('nested rose/list auxiliary recursor equations', 'NestedRecursorEquations.ndjson', 0)
 run('ordinary singleton/nested input compatibility', 'ProofRecordEta.ndjson', 0)
 BASE = [json.loads(s) for s in (HERE / 'MutualInductives.ndjson').read_text().splitlines()]
+
+
+if READER:
+    # A readable inventory is insufficient: changing just a source rule must
+    # fail canonical comparison against the original accepted checked output.
+    with tempfile.TemporaryDirectory() as tmp:
+        original = HERE / 'MutualInductives.ndjson'
+        checked = Path(tmp) / 'checked.ndjson'
+        accepted = subprocess.run([str(MUTUAL), str(original), str(checked)],
+                                  capture_output=True, text=True, timeout=60, env=ENV)
+        assert accepted.returncode == 0, accepted.stderr
+        changed = copy.deepcopy(BASE)
+        sort = next(row['ie'] for row in changed if 'sort' in row)
+        block = next(row['inductive'] for row in changed
+                     if 'inductive' in row and len(row['inductive']['types']) > 1)
+        block['recs'][0]['rules'][0]['rhs'] = sort
+        source = Path(tmp) / 'changed-source.ndjson'
+        source.write_text(''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in changed))
+        compared = subprocess.run([str(READER), str(checked), str(source)],
+                                 capture_output=True, text=True, timeout=60, env=ENV)
+        assert compared.returncode == 1, (compared.stdout, compared.stderr)
+        assert 'canonical source recursor mismatch' in compared.stderr, compared.stderr
+        COUNT += 1
+        print('PASS canonical comparison detects a changed source rule', flush=True)
+        wrong_source = subprocess.run([str(READER), str(checked), str(HERE / 'ProofRecordEta.ndjson')],
+                                      capture_output=True, text=True, timeout=60, env=ENV)
+        assert wrong_source.returncode == 1, (wrong_source.stdout, wrong_source.stderr)
+        assert 'source supplies no native mutual recursors' in wrong_source.stderr, wrong_source.stderr
+        COUNT += 1
+        print('PASS canonical comparison refuses an unrelated singleton source', flush=True)
+
 
 
 def mutate(label, change, expected=1):

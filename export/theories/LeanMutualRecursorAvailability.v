@@ -78,3 +78,33 @@ Proof.
          [exact checked|exact resolution|exact found|exact done|apply idle|exact bounded]. }
    intros [final|error|error] progress;cbn [okQ] in *;try exact I. exact (proj2 progress).
 Qed.
+
+Lemma mutual_idle_recursor_completed_from_cache f resolved groups before owner r mask after :
+ mutual_source_names_unique f = true ->
+ mutual_resolve_lines rs_init [] (lf_lines f) = IOk (resolved,groups) ->
+ rec_in (List.rev (rs_decls resolved)) owner r ->
+ N.shiftr mask (N.of_nat (List.length (xrec_univs r))) = 0%N ->
+ mutual_done (xrec_name r) mask (List.length (xrec_univs r)) before ->
+ mutual_idle before ->
+ graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+  (CEnsure before (xrec_name r) mask) (IOk after) ->
+ exists record, In record (st_decls after) /\ mutual_recursor_record_metadata mask r record.
+Proof.
+ intros checked resolution observed bounded cache idle executed.
+ destruct (KernameSet.mem (kn (xrec_name r) mask) (st_done before)) eqn:done.
+ - destruct (cache done) as [record [present [key [c [body [decl [value arity]]]]]]].
+   exists record. split.
+   + destruct (mutual_ensure_state_growth _ _ _ _ _ _ executed) as [globals [prefix declarations]].
+     rewrite declarations. apply in_or_app. now right.
+   + split;[exact key|]. exists c,body. split;[exact decl|]. split;[exact value|].
+     now rewrite (done_source_arity_bounded _ _ bounded) in arity.
+ - pose proof (mutual_source_names_unique_sound _ _ _ checked resolution) as unique.
+   destruct (mutual_successful_ensure_symbol _ _ _ _ _ _ executed) as [symbol found].
+   pose proof (mutual_owned_recursor_symbol _ _ _ _ unique observed found) as ->.
+   eapply (mutual_graph_owp _ (CEnsure before (xrec_name r) mask) _ _ executed
+    (okQ (fun final => exists record, In record (st_decls final) /\ mutual_recursor_record_metadata mask r record))).
+   eapply owp_mono.
+   2: { eapply mutual_fresh_recursor_completion;
+         [exact checked|exact resolution|exact found|exact done|apply idle|exact bounded]. }
+   intros [final|error|error] progress;cbn [okQ] in *;try exact I. exact (proj2 progress).
+Qed.
