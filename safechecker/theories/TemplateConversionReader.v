@@ -147,3 +147,56 @@ Lemma fenv_split_run_agree fe universes q v : fenv_built fe ->
   computational_pfix (TemplateSplit.step (fe_lookup fe) universes) q ↦ v <->
   template_split_run (fe_list fe) universes q ↦ v.
 Proof. intros built. apply split_run_reader_agree. intros kn. now apply fe_lookup_built. Qed.
+
+(** ** Runners that agree on every request
+
+    A computation that only consumes a runner through [p_bind] has the same
+    values over two runners with the same values; the conversion pipeline
+    [infer_template_conversion_with] is one. *)
+Lemma reader_bind_inv {A B} (a : partial A) (f : A -> partial B) v :
+  p_bind a f ↦ v -> exists w, a ↦ w /\ f w ↦ v.
+Proof.
+  destruct a as [da va]. intros [[p hp] e]. exists (va p). split.
+  - split; [exact p|]. intros q. exact (unique_value (guarded da va) q p).
+  - split; [exact hp|]. intros q.
+    transitivity (value (f (va p)) hp); [apply unique_value|].
+    exact (e (ex_intro _ p hp)).
+Qed.
+
+Lemma reader_bind_mono {A B} (a a' : partial A) (f f' : A -> partial B) v :
+  (forall w, a ↦ w -> a' ↦ w) -> (forall w v, f w ↦ v -> f' w ↦ v) ->
+  p_bind a f ↦ v -> p_bind a' f' ↦ v.
+Proof.
+  intros ha hf h. destruct (reader_bind_inv _ _ _ h) as [w [hw hv]].
+  eapply hasdef_bind; [exact (ha _ hw)|exact (hf _ _ hv)].
+Qed.
+
+Definition template_runner := forall q, partial (template_split_response q).
+
+Definition runner_sub (run run' : template_runner) :=
+  forall q v, run q ↦ v -> run' q ↦ v.
+
+Ltac runner_chain sub :=
+  repeat first
+   [ apply reader_bind_mono; [apply sub|intros ? ?; cbv beta]
+   | match goal with |- (match ?x with _ => _ end) ↦ _ -> _ => destruct x end
+   | exact (fun h => h)
+   | apply sub ].
+
+Lemma infer_template_conversion_with_sub run run' Γ t u v : runner_sub run run' ->
+  infer_template_conversion_with run Γ t u ↦ v -> infer_template_conversion_with run' Γ t u ↦ v.
+Proof. intros sub. unfold infer_template_conversion_with. runner_chain sub. Qed.
+
+Lemma split_run_reader_sub lk lk' universes : (forall kn, lk kn = lk' kn) ->
+  runner_sub (template_split_run lk universes) (template_split_run lk' universes).
+Proof. intros agree q v. apply (split_run_reader_agree lk lk' agree). Qed.
+
+(** [runner_chain] for chains whose binds also run other computations
+    (the lazy engines' comparisons, nested binds): each bind is matched
+    against the runner, the identity or (recursively) another chain. *)
+Ltac runner_mono sub :=
+  first
+   [ apply sub
+   | exact (fun h => h)
+   | apply reader_bind_mono; [intros ?; runner_mono sub | intros ? ?; cbv beta; runner_mono sub]
+   | match goal with |- (match ?x with _ => _ end) ↦ _ -> _ => destruct x; runner_mono sub end ].

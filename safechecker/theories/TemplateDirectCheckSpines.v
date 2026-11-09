@@ -39,7 +39,7 @@ Definition direct_saturated declarations
     | None => false
     end
   | Ast.tConstruct ind k inst =>
-    match template_constructor declarations ind k with
+    match template_constructor_with direct_signature_read ind k with
     | Some (md,cd) => Nat.eqb count #|template_context_arguments
         (List.rev (template_constructor_telescope ind inst md cd)) 0|
     | None => false
@@ -63,7 +63,7 @@ Definition direct_global_application declarations universes
     | None => p_ret None
     end
   | Ast.tConstruct ind k inst =>
-    match template_constructor declarations ind k with
+    match template_constructor_with direct_signature_read ind k with
     | Some (md,cd) =>
       if valid_instance md.(Ast.Env.ind_universes) inst then
         let Δ := template_constructor_telescope ind inst md cd in
@@ -171,7 +171,8 @@ Proof.
         -- reflexivity.
     + exists None. split; [|exact I]. apply direct_bind_none.
       rw direct_signature_telescope_trans. exact computed.
-  - destruct (template_constructor declarations ind idx) as [[rmd rcd]|] eqn:lookup;
+  - rewrite (direct_read_constructor translated).
+    destruct (template_constructor declarations ind idx) as [[rmd rcd]|] eqn:lookup;
       [|exists None; split; [apply hasdef_ret|exact I]].
     destruct (valid_instance rmd.(Ast.Env.ind_universes) u) eqn:valid;
       [|exists None; split; [apply hasdef_ret|exact I]].

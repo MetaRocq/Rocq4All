@@ -116,7 +116,7 @@ Proof.
   destruct h; cbn [direct_global_head]; try discriminate.
   - destruct (@direct_signature_lookup D sig _) as [[md id]|]; [|discriminate].
     destruct (vi _ _); [|discriminate]. unfold direct_signature_head. intros [= <- _]. now eexists.
-  - destruct (template_constructor D _ _) as [[md cd]|]; [|discriminate].
+  - destruct (template_constructor_with direct_signature_read _ _) as [[md cd]|]; [|discriminate].
     destruct (vi _ _); [|discriminate]. unfold direct_constructor_head. intros [= <- _]. now eexists.
 Qed.
 

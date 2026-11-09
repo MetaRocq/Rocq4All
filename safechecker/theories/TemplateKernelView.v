@@ -46,11 +46,11 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.Template Require Ast TemplateBasicAst.
-From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment
+From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateFenv TemplateDirectKernelEnvironment
   TemplateDirectInductiveCheck TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck
   TemplateDirectCheckCasts TemplateDirectArityCheck TemplateStagedEnvironment TemplateStagedBlockConstructors
   TemplateStagedDirectCheck TemplateDirectBlockConstructors TemplateDirectConstructorCheck
-  TemplateDirectConversionModel TemplateConstructorReadback TemplateConversion TemplateConversionTwoContexts TemplateEnvUniverses.
+  TemplateDirectConversionModel TemplateConstructorReadback TemplateConversion TemplateConversionTwoContexts TemplateEnvUniverses TemplateExportSupport TemplateDirectCheckSpines TemplateDirectCheckHeads.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -351,17 +351,95 @@ Proof.
   apply (kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _) in hbodies as ->. split; [reflexivity|exact hok].
 Qed.
 
+(** ** The view depends only on what the signatures read
+
+    The checker computes its views through the signatures of the indexed
+    environment ([fenv_direct_signatures]); the kernel view is stated over
+    the completed signatures of the list.  Both read the same globals. *)
+Section ViewExt.
+Context (declarations : Ast.Env.global_declarations)
+  (s1 s2 : direct_signature_backend declarations)
+  (hlook : forall ind, @direct_signature_lookup _ s1 ind = @direct_signature_lookup _ s2 ind)
+  (hread : forall kn, @direct_signature_read _ s1 kn = @direct_signature_read _ s2 kn)
+  (valid_instance : universes_decl -> Instance.t -> bool).
+
+Lemma direct_saturated_ext raw n :
+  @direct_saturated declarations s1 raw n = @direct_saturated declarations s2 raw n.
+Proof.
+  unfold direct_saturated. destruct raw; try reflexivity.
+  - now rw hlook.
+  - now rw (template_constructor_with_agree _ _ hread).
+Qed.
+
+Lemma direct_global_head_ext raw :
+  @direct_global_head declarations s1 valid_instance raw =
+  @direct_global_head declarations s2 valid_instance raw.
+Proof.
+  unfold direct_global_head. destruct raw; try reflexivity.
+  - now rw hlook.
+  - now rw (template_constructor_with_agree _ _ hread).
+Qed.
+
+Lemma direct_global_checked_view_ext raw :
+  @direct_global_checked_view declarations s1 valid_instance raw =
+  @direct_global_checked_view declarations s2 valid_instance raw.
+Proof.
+  unfold direct_global_checked_view, direct_global_view.
+  now rw direct_saturated_ext direct_global_head_ext.
+Qed.
+
+Lemma direct_cast_view_ext t :
+  @direct_cast_view declarations s1 valid_instance t =
+  @direct_cast_view declarations s2 valid_instance t.
+Proof.
+  induction t using template_term_ind; cbn [direct_cast_view]; try reflexivity;
+    try solve [apply direct_global_checked_view_ext | assumption | f_equal; assumption].
+  - destruct (Ast.isApp t); [reflexivity|]. destruct args as [|a args]; [reflexivity|].
+    rw (direct_saturated_ext t) IHt. f_equal. now apply All_map_eq.
+  - destruct X as [hpars [hret hinv]]. rw IHt. f_equal.
+    + unfold Ast.map_predicate. f_equal; [now apply All_map_eq|exact hret|].
+      destruct (Ast.pinvert p); cbn in *; [|reflexivity]. f_equal. now apply All_map_eq.
+    + apply All_map_eq. eapply All_impl; [exact X0|]. intros b hb.
+      unfold Ast.map_branch. now rw hb.
+  - f_equal. apply All_map_eq. eapply All_impl; [exact X|]. intros d [hty hbody].
+    unfold TemplateBasicAst.map_def. now rw hty hbody.
+  - f_equal. apply All_map_eq. eapply All_impl; [exact X|]. intros d [hty hbody].
+    unfold TemplateBasicAst.map_def. now rw hty hbody.
+  - f_equal; try assumption. now apply All_map_eq.
+Qed.
+
+Lemma direct_constant_view_ext raw :
+  @direct_constant_view declarations s1 valid_instance raw =
+  @direct_constant_view declarations s2 valid_instance raw.
+Proof.
+  unfold direct_constant_view. rw direct_cast_view_ext.
+  destruct (Ast.Env.cst_body raw); cbn; [now rw direct_cast_view_ext|reflexivity].
+Qed.
+End ViewExt.
+
+Lemma fenv_constant_view decls valid_instance raw :
+  @direct_constant_view decls (fenv_direct_signatures decls (fenv_of decls)) valid_instance raw =
+  @direct_constant_view decls (completed_direct_signatures decls) valid_instance raw.
+Proof.
+  apply direct_constant_view_ext.
+  - intros ind. cbn [direct_signature_lookup fenv_direct_signatures completed_direct_signatures].
+    now rw fe_signature_of.
+  - intros kn. cbn [direct_signature_read fenv_direct_signatures completed_direct_signatures].
+    exact (fe_lookup_of decls kn).
+Qed.
+
 Lemma kernel_global_declaration_inv sprop guard iguard univs retro decls kn raw d :
-  direct_global_declaration sprop guard (direct_inductive sprop iguard) univs retro decls kn raw ↦ Some d ->
+  direct_global_declaration sprop guard (direct_inductive sprop iguard) univs retro (fenv_of decls) kn raw ↦ Some d ->
   d = kernel_decl_view univs retro decls kn raw /\ kernel_decl_ok raw.
 Proof.
-  unfold direct_global_declaration. intros h.
+  fenv_decl_unfold. intros h.
   destruct (direct_freshb _ _); [|kernel_none].
   destruct (on_udecl_dec _ _); [|kernel_none].
   destruct raw as [c|m].
   - cbn [kernel_decl_view]. destruct (direct_registered_tags retro kn).
     + apply kernel_direct_bind_inv in h as [? [_ h]].
-      apply kernel_ret_inv in h. injection h as <-. split; [reflexivity|exact I].
+      apply kernel_ret_inv in h. injection h as <-. split; [|exact I].
+      unfold kernel_constant_view. now rw fenv_constant_view.
     + destruct forallb; [|kernel_none].
       apply kernel_ret_inv in h. injection h as <-. split; [reflexivity|exact I].
   - apply kernel_direct_bind_inv in h as [checked [hchecked h]].
@@ -374,10 +452,10 @@ Lemma kernel_global_declarations_inv sprop guard iguard univs retro raws ds :
   direct_global_declarations sprop guard (direct_inductive sprop iguard) univs retro raws ↦ Some ds ->
   ds = kernel_decls_view univs retro raws /\ Forall (fun kd => kernel_decl_ok kd.2) raws.
 Proof.
-  induction raws as [|[kn raw] rest ih] in ds |- *; cbn [direct_global_declarations kernel_decls_view].
-  - intros h. apply kernel_ret_inv in h.
-    injection h as <-. split; [reflexivity|constructor].
-  - intros h. apply kernel_direct_bind_inv in h as [decls [hdecls h]].
+  induction raws as [|[kn raw] rest ih] in ds |- *; cbn [kernel_decls_view].
+  - intros h. apply direct_global_declarations_nil in h. injection h as ->. split; [reflexivity|constructor].
+  - intros h. apply direct_global_declarations_cons in h.
+    apply kernel_direct_bind_inv in h as [decls [hdecls h]].
     apply ih in hdecls as [-> hok].
     apply kernel_direct_bind_inv in h as [d [hd h]].
     apply kernel_ret_inv in h. injection h as <-.

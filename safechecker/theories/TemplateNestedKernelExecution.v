@@ -9,7 +9,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateDirectInductiveCompleteness
+From MetaRocq.SafeChecker Require Import TemplateFenv TemplateDirectEnvCheck TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateDirectInductiveCompleteness
   TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck TemplateDirectEnvCheck
   TemplateDirectArityCheck TemplateDirectDeclarationCheck TemplateDirectCheckCompleteness
   TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers TemplateDirectConversionModel
@@ -35,7 +35,7 @@ Lemma nested_kernel_declaration_execution_complete ds decls
       primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
     (hprefix : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
   forall result,direct_global_declaration use_sprop(direct_completed_guard guard)(nested_inductive use_sprop guard)
-    univs retro decls kn raw ↦ result -> result=Some raw.
+    univs retro (fenv_of decls) kn raw ↦ result -> result=Some raw.
 Proof using gcc resources complete hunivs.
 Admitted. (* PROTO-ADMIT: S2.  As [direct_global_declaration_complete]: the inductive branch now requires [natlit_registered_shapeb]; needs the head's [natlit_decl_wellformed]. *)
 

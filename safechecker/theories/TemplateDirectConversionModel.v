@@ -12,7 +12,8 @@ From MetaRocq.Template Require Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations TemplateConversionSimulations TemplateConversionPartial
   TemplateConversionTwoContexts TemplateConversionBackend TemplateConversionEnvironmentModel
-  TemplateConversionSplitTotality TemplateStagedEnvironment TemplateStagedConversion TemplateStagedReduction TemplateStagedTotality.
+  TemplateConversionSplitTotality TemplateStagedEnvironment TemplateStagedConversion TemplateStagedReduction TemplateStagedTotality
+  TemplateFenv TemplateConversionReader.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
 Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionGlobalSoundness
@@ -38,7 +39,7 @@ Arguments model_convert {declarations universes} {_} Γ t u.
 
 (** The split step as a conversion model.  It is the instance found where
     no model is given explicitly (arities, tests); the constant declarations
-    of the environment checker receive the model of their engine. *)
+    of the environment checker receive their model. *)
 #[global] Instance split_model declarations universes
     `{backend : template_split_backend declarations universes} :
     direct_conversion_model declarations universes | 100 := {|
@@ -76,6 +77,42 @@ Proof.
   destruct (@direct_model_head_complete cf gc Σ declarations backend conversion Γ A s sorted)
     as [H [computed [[[typed converted] normal]]]].
   exists H. split; [exact computed|]. apply sq. now split.
+Qed.
+
+(** A contract is about values only: a model computing (at least) the
+    values of a model with a contract has the contract. *)
+Lemma direct_conversion_contract_sub {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
+    {declarations} (M M' : direct_conversion_model declarations (template_universes Σ)) :
+  (forall Γ A v, @model_head _ _ M Γ A ↦ v -> @model_head _ _ M' Γ A ↦ v) ->
+  (forall Γ t u v, @model_convert _ _ M Γ t u ↦ v -> @model_convert _ _ M' Γ t u ↦ v) ->
+  direct_conversion_contract Σ declarations M -> direct_conversion_contract Σ declarations M'.
+Proof.
+  intros hh hc [head conv]. constructor.
+  - intros Γ A s typed. destruct (head Γ A s typed) as [H [c r]].
+    exists H. split; [now apply hh|exact r].
+  - intros Γ t u A B s l r so. destruct (conv Γ t u A B s l r so) as [a [c r']].
+    exists a. split; [now apply hc|exact r'].
+Qed.
+
+(** The split step over a declaration reader [lk] (the checker passes the
+    reader of its indexed environment, [TemplateFenv.fe_lookup]).  Over the
+    list's own reader it is [split_model] with the completed backend. *)
+Definition reader_split_model (lk : template_reader) declarations universes :
+    direct_conversion_model declarations universes := {|
+  model_head Γ A := template_split_run lk universes (split_local (request_whnf Γ A));
+  model_convert := infer_template_conversion_with (template_split_run lk universes)
+|}.
+
+Lemma reader_split_model_sub {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
+    declarations (lk : template_reader) (agree : forall kn, lk kn = template_lookup declarations kn) :
+  direct_conversion_contract Σ declarations
+    (split_model declarations (template_universes Σ) (backend := template_completed_backend declarations (template_universes Σ))) ->
+  direct_conversion_contract Σ declarations (reader_split_model lk declarations (template_universes Σ)).
+Proof.
+  have sub := split_run_reader_sub (template_lookup declarations) lk (template_universes Σ) (fun kn => eq_sym (agree kn)).
+  apply direct_conversion_contract_sub.
+  - intros Γ A v. exact (sub (split_local (request_whnf Γ A)) v).
+  - intros Γ t u v. exact (infer_template_conversion_with_sub _ _ Γ t u v sub).
 Qed.
 
 Lemma direct_model_conversion_iff {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
@@ -139,18 +176,31 @@ Qed.
 (** Reading an inductive signature does not confer constructor or elimination
     capabilities. Completed lookups retain their separate reflection proof. *)
 Class direct_signature_backend (declarations : Ast.Env.global_declarations) := {
-  direct_signature_lookup : inductive -> option (template_mutual_signature * template_inductive_signature)
+  direct_signature_lookup : inductive -> option (template_mutual_signature * template_inductive_signature);
+  (** The reader the checker looks globals up with; it agrees with
+      [template_lookup declarations] by [direct_signature_read_agree]. *)
+  direct_signature_read : template_reader
 }.
 Arguments direct_signature_lookup {declarations direct_signature_backend} _.
+Arguments direct_signature_read {declarations direct_signature_backend} _.
 
 #[global] Instance completed_direct_signatures declarations : direct_signature_backend declarations | 100 := {
   direct_signature_lookup := fun ind => option_map
     (fun pair => (completed_mutual_signature pair.1, completed_inductive_signature pair.2))
-    (template_inductive declarations ind)
+    (template_inductive declarations ind);
+  direct_signature_read := template_lookup declarations
 }.
 
 Definition staged_direct_signatures ds : direct_signature_backend (staged_completed_view ds) := {|
-  direct_signature_lookup := staged_signature ds
+  direct_signature_lookup := staged_signature ds;
+  direct_signature_read := template_lookup (staged_completed_view ds)
+|}.
+
+(** The signatures of the indexed environment: globals are read through the
+    map ([fe_lookup]), mutual signatures from the precomputed cells. *)
+Definition fenv_direct_signatures declarations (fe : fenv) : direct_signature_backend declarations := {|
+  direct_signature_lookup := fe_signature fe;
+  direct_signature_read := fe_lookup fe
 |}.
 
 Class direct_environment_contract {cf : checker_flags} (Σ : global_env_ext)
@@ -165,8 +215,26 @@ Class direct_environment_contract {cf : checker_flags} (Σ : global_env_ext)
   direct_signature_reflection : forall ind sm sb,
     @direct_signature_lookup declarations signatures ind = Some (sm, sb) ->
     exists md id, declared_inductive Σ ind md id /\
-      sm = trans_mutual_signature md /\ sb = trans_inductive_signature id
+      sm = trans_mutual_signature md /\ sb = trans_inductive_signature id;
+  direct_signature_read_agree : forall kn,
+    @direct_signature_read declarations signatures kn = template_lookup declarations kn
 }.
+
+(** The checker's reader agrees with the declaration list. *)
+Lemma direct_read_agree {cf : checker_flags} {Σ : global_env_ext} {declarations signatures}
+    (environment : direct_environment_contract Σ declarations signatures) kn :
+  @direct_signature_read declarations signatures kn = template_lookup declarations kn.
+Proof. exact (direct_signature_read_agree kn). Qed.
+
+Lemma direct_read_inductive {cf : checker_flags} {Σ : global_env_ext} {declarations signatures}
+    (environment : direct_environment_contract Σ declarations signatures) ind :
+  template_inductive_with (@direct_signature_read declarations signatures) ind = template_inductive declarations ind.
+Proof. exact (template_inductive_with_agree _ _ (direct_read_agree environment) ind). Qed.
+
+Lemma direct_read_constructor {cf : checker_flags} {Σ : global_env_ext} {declarations signatures}
+    (environment : direct_environment_contract Σ declarations signatures) ind k :
+  template_constructor_with (@direct_signature_read declarations signatures) ind k = template_constructor declarations ind k.
+Proof. exact (template_constructor_with_agree _ _ (direct_read_agree environment) ind k). Qed.
 
 Lemma completed_direct_signature_lookup declarations ind :
   @direct_signature_lookup declarations (completed_direct_signatures declarations) ind =
@@ -197,6 +265,7 @@ Proof.
       as [md [id [global [position [block one]]]]].
     exists md, id. split; [|now split].
     apply declared_inductive_from_gen. split; assumption.
+  - reflexivity.
 Qed.
 
 Definition completed_direct_environment_contract {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
@@ -219,6 +288,23 @@ Proof.
       as [md [id [global [position [block one]]]]].
     exists md, id. split; [|now split].
     apply declared_inductive_from_gen. split; assumption.
+  - reflexivity.
+Qed.
+
+Definition fenv_direct_environment_contract {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
+    (wfΣ : wf Σ) declarations
+    (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations):
+  direct_environment_contract Σ declarations (fenv_direct_signatures declarations (fenv_of declarations)).
+Proof.
+  pose proof (completed := completed_direct_environment_contract wfΣ declarations translated).
+  constructor.
+  - exact direct_environment_view.
+  - exact direct_completed_reflection.
+  - intros ind md id declared. cbn [direct_signature_lookup fenv_direct_signatures].
+    rw fe_signature_of. exact (@direct_signature_forward _ _ _ _ completed ind md id declared).
+  - intros ind sm sb. cbn [direct_signature_lookup fenv_direct_signatures].
+    rw fe_signature_of. exact (@direct_signature_reflection _ _ _ _ completed ind sm sb).
+  - exact (fe_lookup_of declarations).
 Qed.
 
 Lemma direct_global_lookup {cf : checker_flags} {Σ : global_env_ext} {declarations signatures}
@@ -300,4 +386,27 @@ Definition staged_direct_check_model {cf : checker_flags} {gc : GuardChecker}
   direct_model_backend := staged_split_model ds (template_universes Σ);
   direct_model_translation := staged_direct_environment_contract wfΣ ds translated;
   direct_model_conversion := staged_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison ds translated
+|}.
+
+(** The check model over the indexed environment of the declarations (the
+    one [direct_global_declaration] checks against): the split step over the
+    reader [fe_lookup], with the signatures of the environment's cells.
+    [completed_direct_check_model] is the same model over the list, up to
+    the readers' pointwise agreement. *)
+Definition fenv_direct_check_model {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {retro : RetroknowledgeWellformed Σ}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) declarations
+    (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations) : direct_check_model Σ := {|
+  direct_model_environment := wfΣ;
+  direct_model_injectivity := hInj;
+  direct_model_retro := retro;
+  direct_model_normalization := hNorm;
+  direct_model_comparison := hComparison;
+  direct_model_declarations := declarations;
+  direct_model_signatures := fenv_direct_signatures declarations (fenv_of declarations);
+  direct_model_backend := reader_split_model (fe_lookup (fenv_of declarations)) declarations (template_universes Σ);
+  direct_model_translation := fenv_direct_environment_contract wfΣ declarations translated;
+  direct_model_conversion := reader_split_model_sub declarations (fe_lookup (fenv_of declarations)) (fe_lookup_of declarations)
+    (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated)
 |}.

@@ -62,12 +62,15 @@ Ltac heads_step :=
   | |- context [@direct_signature_lookup ?ds ?sig ?ind] =>
       let found := eval vm_compute in (@direct_signature_lookup ds sig ind) in
       change (@direct_signature_lookup ds sig ind) with found; heads_step
-  | |- context [template_inductive ?ds ?ind] =>
-      let found := eval vm_compute in (template_inductive ds ind) in
-      change (template_inductive ds ind) with found; heads_step
-  | |- context [template_constructor ?ds ?ind ?k] =>
-      let found := eval vm_compute in (template_constructor ds ind k) in
-      change (template_constructor ds ind k) with found; heads_step
+  | |- context [@direct_signature_read ?ds ?sig ?kn] =>
+      let found := eval vm_compute in (@direct_signature_read ds sig kn) in
+      change (@direct_signature_read ds sig kn) with found; heads_step
+  | |- context [template_inductive_with ?lk ?ind] =>
+      let found := eval vm_compute in (template_inductive_with lk ind) in
+      change (template_inductive_with lk ind) with found; heads_step
+  | |- context [template_constructor_with ?lk ?ind ?k] =>
+      let found := eval vm_compute in (template_constructor_with lk ind k) in
+      change (template_constructor_with lk ind k) with found; heads_step
   | |- direct_arguments ?ds ?u ?Γ ?Δ ?subs ?inputs ↦ _ =>
       let telescope := eval vm_compute in Δ in
       change Δ with telescope;

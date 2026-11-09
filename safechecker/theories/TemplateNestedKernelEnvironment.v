@@ -7,7 +7,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateNestedInductiveCorrectness TemplateNestedInductiveCheck
+From MetaRocq.SafeChecker Require Import TemplateFenv TemplateDirectEnvCheck TemplateNestedInductiveCorrectness TemplateNestedInductiveCheck
  TemplateNestedInductiveTyping TemplateDirectKernelEnvironment TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck
  TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers
  TemplateDirectConversionModel TemplateStagedEnvironment TemplateEnvUniverses TemplateEnvWalk.
@@ -27,7 +27,7 @@ Lemma nested_kernel_declaration_sound ds decls
  (translated:trans_global_decls ds=Some decls)
  (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn raw checked
  (execution:direct_global_declaration use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard)
-   univs retro decls kn raw ↦ Some checked) :
+   univs retro (fenv_of decls) kn raw ↦ Some checked) :
  ∥ ∑ d,on_global_decls_data (lift_typing typing) univs retro ds kn d *
    (trans_global_decl kn d=Some checked) *
    retroknowledge_wellformed_env (mk_global_env univs ((kn,d)::ds) retro) ∥.
@@ -40,9 +40,9 @@ Theorem nested_kernel_declarations_sound raws checked
    retroknowledge_wellformed_env (mk_global_env univs ds retro) ∥.
 Proof.
  induction raws as [|[kn raw] rest ih] in checked,execution |- *.
- - destruct execution as [domain finished]. specialize(finished domain). cbn in finished. injection finished as <-.
+ - apply direct_global_declarations_nil in execution. injection execution as ->.
    apply sq. exists []; split; [split; [constructor|reflexivity]|apply retroknowledge_wellformed_nil].
- - cbn[direct_global_declarations] in execution.
+ - apply direct_global_declarations_cons in execution.
    apply nested_direct_bind_some_inv in execution as [decls [computed remaining]].
    apply nested_direct_bind_some_inv in remaining as [head [accepted returned]].
    destruct returned as [domain finished]. specialize(finished domain). cbn in finished. injection finished as <-.

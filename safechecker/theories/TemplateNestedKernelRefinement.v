@@ -6,7 +6,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateNestedInductiveRefinement TemplateNestedInductiveCheck
+From MetaRocq.SafeChecker Require Import TemplateFenv TemplateDirectEnvCheck TemplateNestedInductiveRefinement TemplateNestedInductiveCheck
  TemplateNestedInductiveTyping TemplateNestedKernelEnvironment TemplateDirectInductiveCorrectness
  TemplateDirectInductiveCheck TemplateDirectKernelEnvironment TemplateDirectEnvCheck
  TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers TemplateStagedEnvironment
@@ -24,11 +24,11 @@ Lemma nested_declaration_preserves_direct_acceptance ds decls
  (wfds:on_global_decls (lift_typing typing) univs retro ds)
  (translated:trans_global_decls ds=Some decls) (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn raw checked
  (execution:direct_global_declaration use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
-   univs retro decls kn raw ↦ Some checked) :
+   univs retro (fenv_of decls) kn raw ↦ Some checked) :
  direct_global_declaration use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard)
-   univs retro decls kn raw ↦ Some checked.
+   univs retro (fenv_of decls) kn raw ↦ Some checked.
 Proof.
- unfold direct_global_declaration in execution |- *.
+ fenv_decl_unfold_in execution. fenv_decl_unfold.
  destruct(direct_freshb kn decls).
  2:{ destruct execution as [domain impossible]. discriminate(impossible domain). }
  destruct(on_udecl_dec univs(raw_universes_decl raw)) as [udecl|bad].
@@ -48,7 +48,7 @@ Theorem nested_declarations_preserve_direct_acceptance raws checked
    univs retro raws ↦ Some checked.
 Proof.
  induction raws as [|[kn raw] rest ih] in checked,execution |- *; [exact execution|].
- cbn[direct_global_declarations] in execution |- *.
+ apply direct_global_declarations_cons in execution. apply direct_global_declarations_cons.
  apply nested_direct_bind_some_inv in execution as [decls [computed remaining]].
  apply nested_direct_bind_some_inv in remaining as [head [accepted returned]].
  pose proof(ih decls computed) as nested_tail.

@@ -22,8 +22,9 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Arguments existT {A P}.
 
-Definition direct_projection_decl declarations p : option Ast.Env.projection_body :=
-  match template_inductive declarations p.(proj_ind) with
+Definition direct_projection_decl declarations `{signatures : direct_signature_backend declarations} p
+    : option Ast.Env.projection_body :=
+  match template_inductive_with direct_signature_read p.(proj_ind) with
   | Some (md, id) =>
       if Nat.eqb md.(Ast.Env.ind_npars) p.(proj_npars) then
         match nth_error id.(Ast.Env.ind_ctors) 0 with
@@ -34,7 +35,7 @@ Definition direct_projection_decl declarations p : option Ast.Env.projection_bod
   | None => None
   end.
 
-Definition direct_projection_result declarations p c H : option Ast.term :=
+Definition direct_projection_result declarations `{signatures : direct_signature_backend declarations} p c H : option Ast.term :=
   let '(head, args) := AstUtils.decompose_app H in
   match head with
   | Ast.tInd ind inst =>
@@ -46,6 +47,7 @@ Definition direct_projection_result declarations p c H : option Ast.term :=
   end.
 
 Definition direct_projection declarations universes
+    `{signatures : direct_signature_backend declarations}
     `{backend : direct_conversion_model declarations universes} Γ p c inferred : partial (option Ast.term) :=
   direct_bind inferred (fun A =>
     direct_bind (direct_head declarations universes Γ A) (fun H =>
@@ -60,7 +62,7 @@ Lemma direct_projection_lookup p rawpd :
   direct_projection_decl declarations p = Some rawpd ->
   ∑ md id cd pd, declared_projection Σ p md id cd pd * (trans_projection_body pd = rawpd).
 Proof.
-  unfold direct_projection_decl.
+  unfold direct_projection_decl. rewrite (direct_read_inductive translated).
   destruct (template_inductive declarations p.(proj_ind)) as [[rmd rid]|] eqn:lookup;
     [|discriminate].
   destruct (direct_inductive_lookup translated _ _ _ lookup) as [md [id [[declared block] body]]].
@@ -95,7 +97,7 @@ Proof.
   destruct (template_view_constructor _ _
     (@direct_environment_view cf Σ declarations signatures translated) _ _ _ _ _ (proj1 declared))
     as [rmd [rid [[block body] lookup]]].
-  unfold direct_projection_decl. rw lookup (template_translated_npars _ _ _ block)
+  unfold direct_projection_decl. rw (direct_read_inductive translated) lookup (template_translated_npars _ _ _ block)
     (proj2 (proj2 declared)) Nat.eqb_refl.
   rw (template_translated_inductive_constructors _ _ _ _ _ _ body)
     nth_error_map (proj2 (proj1 declared)). cbn [option_map].

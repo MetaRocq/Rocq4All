@@ -72,7 +72,7 @@ Definition direct_global_head declarations
       | None => None
       end
   | Ast.tConstruct ind k inst =>
-      match template_constructor declarations ind k with
+      match template_constructor_with direct_signature_read ind k with
       | Some (md, cd) => if valid_instance md.(Ast.Env.ind_universes) inst
           then Some (direct_constructor_head md cd ind k inst) else None
       | None => None
@@ -390,7 +390,8 @@ Proof.
       as [md [id [declared [-> ->]]]].
     exact (direct_signature_head_sound _ _ _ _ _ wfΓ declared
       (proj1 (valid_instance_spec _ _) valid)).
-  - destruct (template_constructor declarations ind idx) as [[md cd]|] eqn:lookup; [|discriminate].
+  - rewrite (direct_read_constructor translated).
+    destruct (template_constructor declarations ind idx) as [[md cd]|] eqn:lookup; [|discriminate].
     destruct (valid_instance md.(Ast.Env.ind_universes) u) eqn:valid; [|discriminate].
     intro accepted. inversion accepted; subst view A.
     destruct (direct_constructor_lookup translated _ _ _ _ lookup)
@@ -430,7 +431,8 @@ Proof.
       as [md [id [[declared ->] ->]]].
     rw (direct_signature_head_trans _ _ _ _ Sort.type0). cbn [fst].
     apply adapt_ind_eta. exact (declared_inductive_telescope_closed wfΣ ind md id u declared).
-  - destruct (template_constructor declarations ind idx) as [[rmd rcd]|] eqn:lookup; [|discriminate].
+  - rewrite (direct_read_constructor translated).
+    destruct (template_constructor declarations ind idx) as [[rmd rcd]|] eqn:lookup; [|discriminate].
     destruct (valid_instance rmd.(Ast.Env.ind_universes) u) eqn:valid; [|discriminate].
     intro accepted. inversion accepted; subst result.
     destruct (direct_constructor_lookup translated _ _ _ _ lookup)
@@ -478,7 +480,7 @@ Lemma direct_global_constructor_complete ind k inst md id cd
   exists result, direct_global_head declarations valid_instance (Ast.tConstruct ind k inst) = Some result.
 Proof.
   destruct (direct_declared_constructor translated _ _ _ _ _ declared) as [rmd [block lookup]].
-  cbn [direct_global_head]. rw lookup (direct_translated_universes _ _ _ block).
+  cbn [direct_global_head]. rw (direct_read_constructor translated) lookup (direct_translated_universes _ _ _ block).
   rw (proj2 (valid_instance_spec _ _) consistent). eexists. reflexivity.
 Qed.
 End Interface.

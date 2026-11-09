@@ -6,7 +6,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck
+From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateFenv TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck
   TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck
   TemplateDirectCheckAcceptanceHelpers TemplateDirectConversionModel TemplateStagedEnvironment
   TemplateEnvUniverses  TemplateEnvWalk TemplateDirectArityCheck PCUICEqualityDec.
@@ -28,7 +28,7 @@ Lemma direct_kernel_declaration_correct ds decls
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn raw :
   exists result,
     direct_global_declaration use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
-      univs retro decls kn raw ↦ result /\
+      univs retro (fenv_of decls) kn raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ d,
@@ -51,19 +51,19 @@ Theorem direct_kernel_declarations_correct raws :
     end.
 Proof.
   induction raws as [|[kn raw] rest ih].
-  - cbn. exists (Some []). split; [apply hasdef_ret|]. apply sq. exists [].
+  - exists (Some []). split; [now apply direct_global_declarations_nil|]. apply sq. exists [].
     split; [split; [constructor|reflexivity]|apply retroknowledge_wellformed_nil].
   - destruct ih as [[decls|] [computed sound]].
-    all: try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). 2: { exists None. split; [now apply direct_bind_none|exact I]. }
+    all: try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). 2: { exists None. split; [apply direct_global_declarations_cons; try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated); now apply direct_bind_none|exact I]. }
     destruct sound as [[ds [[wfds translated] hretro]]].
     destruct (direct_kernel_declaration_correct ds decls wfds translated hretro kn raw)
       as [[checked|] [accepted sound]].
     + exists (Some ((kn, checked) :: decls)). split.
-      * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). eapply direct_bind_some; [exact computed|]. eapply direct_bind_some; [exact accepted|apply hasdef_ret].
+      * apply direct_global_declarations_cons. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). eapply direct_bind_some; [exact computed|]. eapply direct_bind_some; [exact accepted|apply hasdef_ret].
       * destruct sound as [[d [[typed erased] hretro']]]. apply sq. exists ((kn, d) :: ds). split; [split|exact hretro'].
         -- constructor; assumption.
         -- now apply trans_global_declarations_cons.
-    + try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). exists None. split; [|exact I]. eapply direct_bind_some; [exact computed|now apply direct_bind_none].
+    + exists None. split; [|exact I]. apply direct_global_declarations_cons. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). eapply direct_bind_some; [exact computed|now apply direct_bind_none].
 Qed.
 End Correctness.
 

@@ -170,7 +170,7 @@ Lemma direct_constructor_application_accepts Γ ind k inst md id cd args inputs
     (Ast.tConstruct ind k inst) inputs ↦ Some (trans (cstr_node_type ind md cd inst args)).
 Proof using All.
   destruct (direct_declared_constructor translated _ _ _ _ _ declared) as [rmd [block lookup]].
-  cbn [direct_global_application]. rw lookup.
+  cbn [direct_global_application]. rw (direct_read_constructor translated) lookup.
   assert (valid : valid_instance rmd.(Ast.Env.ind_universes) inst = true).
   { rw (direct_translated_universes _ _ _ block). now apply valid_instance_spec. }
   rw valid. eapply direct_bind_some.

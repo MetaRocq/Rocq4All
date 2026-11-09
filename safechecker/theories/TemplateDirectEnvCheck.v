@@ -16,7 +16,8 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateEnvUniverses TemplateEnvWalk
   TemplateBidirectional TemplateDirectCheck TemplateDirectCheckCasts TemplateDirectCheckRecursive
   TemplateDirectCheckCompleteness TemplateDirectCheckAcceptanceHelpers TemplateDirectDeclarationCheck.
-From MetaRocq.SafeChecker Require Import TemplateDirectConversionModel TemplateConversionTwoContexts TemplateConversionFoundations.
+From MetaRocq.SafeChecker Require Import TemplateDirectConversionModel TemplateConversionTwoContexts TemplateConversionFoundations
+  TemplateFenv TemplateConversionReader.
 From MetaRocq.SafeChecker Require Import TemplateDirectNatLit.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
@@ -210,10 +211,13 @@ Context (sprop : bool) (guard : direct_environment_guard) (check_ind : direct_in
 Definition direct_prefix (decls : Ast.Env.global_declarations) : Ast.Env.global_env :=
   {| Ast.Env.universes := univs; Ast.Env.declarations := decls; Ast.Env.retroknowledge := retro |}.
 
-Definition direct_global_declaration : Ast.Env.global_declarations ->
+(** One declaration, against the indexed environment [fe] of the checked
+    prefix (as the kernel looks globals up in a map): freshness and the
+    conversion engine read [fe]'s index, everything else its list. *)
+Definition direct_global_declaration : fenv ->
     kername -> Ast.Env.global_decl -> partial (option Ast.Env.global_decl) :=
   let check_universes := on_udecl_dec univs in
-  fun decls kn raw => if direct_freshb kn decls then
+  fun fe kn raw => let decls := fe_list fe in if fe_freshb fe kn then
     if check_universes (raw_universes_decl raw) then
       let udecl := raw_universes_decl raw in
       let levels := direct_ext_levels univs udecl in
@@ -225,9 +229,14 @@ Definition direct_global_declaration : Ast.Env.global_declarations ->
           | [] =>
             let prepared := prepare_universes constraints in
             let valid_instance := direct_prepared_instanceb levels prepared in
+            let signatures := fenv_direct_signatures decls fe in
             direct_bind (direct_constant_declaration decls (template_prepared_universes_nat prepared retro (template_quot_names_of decls) (template_nat_ops_of decls) NatLit.nat_max_bits)
+              (signature_backend := signatures)
+              (backend := reader_split_model (fe_lookup fe) decls
+                (template_prepared_universes_nat prepared retro (template_quot_names_of decls) (template_nat_ops_of decls) NatLit.nat_max_bits))
               (direct_sortb sprop levels) valid_instance (guard Σ) retro kn c)
-              (fun _ => p_ret (Some (Ast.Env.ConstantDecl (direct_constant_view decls valid_instance c))))
+              (fun _ => p_ret (Some (Ast.Env.ConstantDecl
+                (direct_constant_view decls (signature_backend := signatures) valid_instance c))))
           | tags =>
             if forallb (fun tag => direct_primitive_shape tag c) tags
             then p_ret (Some (Ast.Env.ConstantDecl c)) else p_ret None
@@ -240,15 +249,112 @@ Definition direct_global_declaration : Ast.Env.global_declarations ->
     else p_ret None
   else p_ret None.
 
-Definition direct_global_declarations : Ast.Env.global_declarations ->
-    partial (option Ast.Env.global_declarations) :=
+(** The walk extends the indexed environment one declaration at a time
+    ([fe_step]); its list is the checked declarations. *)
+Definition direct_global_fenv : Ast.Env.global_declarations -> partial (option fenv) :=
   let check_declaration := direct_global_declaration in
   fix walk raws := match raws with
-  | [] => p_ret (Some [])
-  | (kn, raw) :: rest => direct_bind (walk rest) (fun decls =>
-      direct_bind (check_declaration decls kn raw) (fun d => p_ret (Some ((kn, d) :: decls))))
+  | [] => p_ret (Some fe_empty)
+  | (kn, raw) :: rest => direct_bind (walk rest) (fun fe =>
+      direct_bind (check_declaration fe kn raw) (fun d => p_ret (Some (fe_step (kn, d) fe))))
   end.
+
+Definition direct_global_declarations (raws : Ast.Env.global_declarations) :
+    partial (option Ast.Env.global_declarations) :=
+  direct_bind (direct_global_fenv raws) (fun fe => p_ret (Some (fe_list fe))).
 End Algorithm.
+
+(** ** The walk over the list
+
+    The indexed environment of a checked prefix is the one built from its
+    list ([fenv_built_pin]), so the walk is the structural recursion over
+    the list, with [fenv_of decls] for the checked prefix [decls]. *)
+Lemma direct_bind_hasdef {X Y} (p : partial (option X)) (k : X -> partial (option Y)) v :
+  direct_bind p k ↦ v <-> (p ↦ None /\ v = None) \/ (exists x, p ↦ Some x /\ k x ↦ v).
+Proof.
+  split.
+  - unfold direct_bind. intros h. destruct (reader_bind_inv _ _ _ h) as [[x|] [hp hk]].
+    + right. now exists x.
+    + left. split; [exact hp|]. destruct hk as [d e]. exact (eq_sym (e d)).
+  - intros [[hp ->]|[x [hp hk]]]; [now apply direct_bind_none|exact (direct_bind_some _ _ _ _ hp hk)].
+Qed.
+
+Lemma hasdef_ret_iff {A} (a v : A) : p_ret a ↦ v <-> a = v.
+Proof. split; [intros [d e]; exact (e d)|intros <-; apply hasdef_ret]. Qed.
+
+Lemma fe_freshb_direct decls kn : fe_freshb (fenv_of decls) kn = direct_freshb kn decls.
+Proof. apply fe_freshb_of. Qed.
+
+(** Unfold one declaration step at [fenv_of decls] to the list reading. *)
+Ltac fenv_decl_unfold :=
+  unfold direct_global_declaration; cbv beta zeta; rewrite ?fe_freshb_direct ?fe_list_of.
+Ltac fenv_decl_unfold_in h :=
+  unfold direct_global_declaration in h; cbv beta zeta in h; rewrite ?fe_freshb_direct ?fe_list_of in h.
+
+Section Walk.
+Context (sprop : bool) (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
+  (univs : ContextSet.t) (retro : MetaRocq.Common.Environment.Retroknowledge.t).
+
+Lemma direct_global_fenv_built raws fe :
+  direct_global_fenv sprop guard check_ind univs retro raws ↦ Some fe -> fenv_built fe.
+Proof.
+  induction raws as [|[kn raw] rest ih] in fe |- *; cbn [direct_global_fenv].
+  - intros h. apply hasdef_ret_iff in h. injection h as <-. constructor.
+  - intros h. apply direct_bind_hasdef in h as [[_ e]|[fe' [hrest h]]]; [discriminate|].
+    apply direct_bind_hasdef in h as [[_ e]|[d [_ h]]]; [discriminate|].
+    apply hasdef_ret_iff in h. injection h as <-. constructor. now apply ih.
+Qed.
+
+Lemma direct_global_declarations_nil v :
+  direct_global_declarations sprop guard check_ind univs retro [] ↦ v <-> v = Some [].
+Proof.
+  unfold direct_global_declarations. cbn [direct_global_fenv]. rewrite direct_bind_hasdef.
+  split.
+  - intros [[h _]|[fe [h hv]]].
+    + apply hasdef_ret_iff in h. discriminate.
+    + apply hasdef_ret_iff in h, hv. injection h as <-. now subst v.
+  - intros ->. right. exists fe_empty. split; apply hasdef_ret.
+Qed.
+
+Lemma direct_global_declarations_cons kn raw rest v :
+  direct_global_declarations sprop guard check_ind univs retro ((kn, raw) :: rest) ↦ v <->
+  direct_bind (direct_global_declarations sprop guard check_ind univs retro rest) (fun decls =>
+    direct_bind (direct_global_declaration sprop guard check_ind univs retro (fenv_of decls) kn raw)
+      (fun d => p_ret (Some ((kn, d) :: decls)))) ↦ v.
+Proof.
+  unfold direct_global_declarations. cbn [direct_global_fenv].
+  split; intros h; apply direct_bind_hasdef in h; apply direct_bind_hasdef; revert h.
+  - intros [[h ->]|[fe [h hv]]].
+    + apply direct_bind_hasdef in h as [[hrest _]|[fe' [hrest h]]].
+      * left. split; [|reflexivity]. now apply direct_bind_none.
+      * pose proof (built := direct_global_fenv_built _ _ hrest).
+        apply direct_bind_hasdef in h as [[hd _]|[d [_ h]]].
+        2: { apply hasdef_ret_iff in h. discriminate. }
+        right. exists (fe_list fe'). split.
+        { eapply direct_bind_some; [exact hrest|apply hasdef_ret]. }
+        rewrite <- (fenv_built_pin _ built). apply direct_bind_hasdef. left. now split.
+    + apply direct_bind_hasdef in h as [[_ e]|[fe' [hrest h]]]; [discriminate|].
+      pose proof (built := direct_global_fenv_built _ _ hrest).
+      apply direct_bind_hasdef in h as [[_ e]|[d [hd h]]]; [discriminate|].
+      apply hasdef_ret_iff in h. injection h as <-.
+      right. exists (fe_list fe'). split.
+      { eapply direct_bind_some; [exact hrest|apply hasdef_ret]. }
+      rewrite <- (fenv_built_pin _ built). apply direct_bind_hasdef. right. exists d. split; [exact hd|exact hv].
+  - intros [[h ->]|[decls [h hv]]].
+    + left. split; [|reflexivity].
+      apply direct_bind_hasdef in h as [[hrest _]|[fe [_ h]]].
+      * now apply direct_bind_none.
+      * apply hasdef_ret_iff in h. discriminate.
+    + apply direct_bind_hasdef in h as [[_ e]|[fe [hrest h]]]; [discriminate|].
+      apply hasdef_ret_iff in h. injection h as <-.
+      pose proof (built := direct_global_fenv_built _ _ hrest).
+      rewrite <- (fenv_built_pin _ built) in hv.
+      apply direct_bind_hasdef in hv as [[hd ->]|[d [hd hv]]].
+      * left. split; [|reflexivity]. eapply direct_bind_some; [exact hrest|]. now apply direct_bind_none.
+      * apply hasdef_ret_iff in hv. subst v. right. exists (fe_step (kn, d) fe). split; [|apply hasdef_ret].
+        eapply direct_bind_some; [exact hrest|]. eapply direct_bind_some; [exact hd|apply hasdef_ret].
+Qed.
+End Walk.
 
 (** The annotated argument of [direct_raw_ext] is used only in specifications. *)
 Definition direct_raw_ext (Σ : global_env_ext) (decls : Ast.Env.global_declarations) : Ast.Env.global_env_ext :=
@@ -266,9 +372,10 @@ Definition direct_environment_adaptation (raw checked : Ast.Env.global_env) :=
 Lemma direct_constant_view_adaptation {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) decls
     (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls) raw :
   constant_adaptation template_adaptation raw
-    (direct_constant_view decls (direct_instanceb (global_ext_levels Σ) Σ) raw).
+    (direct_constant_view decls (signature_backend := fenv_direct_signatures decls (fenv_of decls))
+      (direct_instanceb (global_ext_levels Σ) Σ) raw).
 Proof.
-  pose proof (environment := completed_direct_environment_contract wfΣ decls translated).
+  pose proof (environment := fenv_direct_environment_contract wfΣ decls translated).
   unfold constant_adaptation, direct_constant_view. cbn.
   split; [eapply direct_cast_view_adaptation; eauto using direct_instanceb_spec|].
   split.
@@ -329,7 +436,7 @@ Lemma direct_global_declaration_correct ds decls
     (wfds : on_global_decls (lift_typing typing) univs retro ds)
     (translated : trans_global_decls ds = Some decls)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn raw :
-  exists result, direct_global_declaration use_sprop guard check_ind univs retro decls kn raw ↦ result /\
+  exists result, direct_global_declaration use_sprop guard check_ind univs retro (fenv_of decls) kn raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ d,
@@ -352,15 +459,16 @@ Theorem direct_global_declarations_correct raws :
     end.
 Proof.
   induction raws as [|[kn raw] rest ih].
-  - cbn. exists (Some []). split; [apply hasdef_ret|]. apply sq. exists [].
+  - exists (Some []). split; [now apply direct_global_declarations_nil|]. apply sq. exists [].
     split; [split; [split; [constructor|reflexivity]|constructor]|now apply retroknowledge_wellformed_nil].
   - destruct ih as [[decls|] [computed sound]].
-    2: { exists None. split; [now apply direct_bind_none|exact I]. }
+    2: { exists None. split; [apply direct_global_declarations_cons; now apply direct_bind_none|exact I]. }
     destruct sound as [[ds [[[wfds translated] adapted_tail] hretro]]].
     destruct (direct_global_declaration_correct ds decls wfds translated hretro kn raw)
       as [[checked|] [accepted sound]].
     + exists (Some ((kn, checked) :: decls)). split.
-      * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). eapply direct_bind_some; [exact computed|].
+      * apply direct_global_declarations_cons.
+        try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). eapply direct_bind_some; [exact computed|].
         eapply direct_bind_some; [exact accepted|apply hasdef_ret].
       * destruct sound as [[d [[[typed erased] adapted_head] hretro']]]. apply sq. exists ((kn, d) :: ds).
         split; [|exact hretro']. split.
@@ -368,8 +476,8 @@ Proof.
         split.
         -- constructor; assumption.
         -- now apply trans_global_declarations_cons.
-    + exists None. split; [|exact I]. eapply direct_bind_some; [exact computed|].
-      now apply direct_bind_none.
+    + exists None. split; [|exact I]. apply direct_global_declarations_cons.
+      eapply direct_bind_some; [exact computed|]. now apply direct_bind_none.
 Qed.
 End Correctness.
 
@@ -458,13 +566,13 @@ Lemma direct_global_constant_complete ds decls kn c
     (typed : on_global_decls_data (lift_typing typing) univs retro ds kn (ConstantDecl c))
     (hinv : forall tag, direct_primitive_constant retro tag = Some kn -> primitive_invariants tag c /\ c.(cst_quot) = None)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
-  direct_global_declaration use_sprop guard check_ind univs retro decls kn
+  direct_global_declaration use_sprop guard check_ind univs retro (fenv_of decls) kn
     (Ast.Env.ConstantDecl (trans_constant_body c)) ↦ Some (Ast.Env.ConstantDecl (trans_constant_body c)).
 Proof.
   destruct typed as [freshdata udecl udecl_valid typed].
   assert (fresh : direct_freshb kn decls = true).
   { apply (direct_freshb_spec _ _ _ translated). exact freshdata. }
-  unfold direct_global_declaration. rw fresh.
+  fenv_decl_unfold. rw fresh.
   destruct (on_udecl_dec _ _) as [ok|bad]; [|exfalso; exact (bad udecl_valid)].
   pose (Σ := (mk_global_env univs ds retro, c.(cst_universes)) : global_env_ext).
   assert (wfΣ : wf Σ) by exact (hunivs, wfds).
@@ -479,7 +587,7 @@ Proof.
          exact (direct_primitive_shape_complete _ _ kn wfΣ hNorm hInj tag' (hinv tag' hin) typed). }
        rw shapes. apply hasdef_ret. }
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
-  pose (settings := {| direct_complete_model := completed_direct_check_model wfΣ hInj hHeads hNorm hComparison decls translated;
+  pose (settings := {| direct_complete_model := fenv_direct_check_model wfΣ hInj hHeads hNorm hComparison decls translated;
     direct_complete_sort := direct_sortb use_sprop (global_ext_levels Σ);
     direct_complete_instance := direct_instanceb (global_ext_levels Σ) Σ;
     direct_complete_sorts := direct_sortb_spec Σ;
@@ -495,7 +603,8 @@ Proof.
     as [view [s computed]].
   try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). eapply direct_bind_some; [exact computed|].
   change (p_ret (Some (Ast.Env.ConstantDecl
-    (direct_constant_view decls (direct_instanceb (global_ext_levels Σ) Σ) (trans_constant_body c)))) ↦
+    (direct_constant_view decls (signature_backend := fenv_direct_signatures decls (fenv_of decls))
+      (direct_instanceb (global_ext_levels Σ) Σ) (trans_constant_body c)))) ↦
     Some (Ast.Env.ConstantDecl (trans_constant_body c))).
   rw view. apply hasdef_ret.
 Qed.
@@ -508,7 +617,7 @@ Lemma direct_global_declaration_complete ds decls kn d raw
     (hinv : forall tag cdecl, direct_primitive_constant retro tag = Some kn -> d = ConstantDecl cdecl ->
       primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
-  direct_global_declaration use_sprop guard check_ind univs retro decls kn raw ↦ Some raw.
+  direct_global_declaration use_sprop guard check_ind univs retro (fenv_of decls) kn raw ↦ Some raw.
 Proof using resources guard_complete ind_complete hunivs.
 Admitted. (* PROTO-ADMIT: S2.  The inductive branch now requires [natlit_registered_shapeb]; needs the head's [natlit_decl_wellformed]. *)
 

@@ -134,7 +134,7 @@ Proof using All.
   unfold direct_array_literal.
   try rw template_universes_retroknowledge.
   unfold primitive_constant in hc. cbn in hc. rw hc.
-  rw (template_view_constant _ _ (@direct_environment_view cf Σ declarations _ translated) _ _ hd).
+  rw (direct_read_agree translated) (template_view_constant _ _ (@direct_environment_view cf Σ declarations _ translated) _ _ hd).
   rw (proj2 (valid_sort_spec (sType a.(array_universe))) wfl).
   eapply direct_bind_some.
   { exact (direct_check_accepts wfΣ hInj hHeads hNorm hComparison translated conversion _ _ (tSort (sType a.(array_universe))) _ _ hty (type_Sort _ _ (sType a.(array_universe)) (typing_wf_local hty) wfl) acceptedA). }
@@ -319,7 +319,7 @@ Lemma direct_constructor_saturated Γ ind k inst md id cd args
   direct_saturated declarations (Ast.tConstruct ind k inst) #|map trans args| = true.
 Proof using All.
   destruct (direct_declared_constructor translated _ _ _ _ _ declared) as [rmd [block lookup]].
-  cbn [direct_saturated]. rw lookup.
+  cbn [direct_saturated]. rw (direct_read_constructor translated) lookup.
   rw (template_constructor_telescope_trans ind md cd rmd inst block consistent)
     direct_telescope_trans template_context_arguments_trans !length_map
     to_extended_list_k_length (ctx_inst_length typed) context_assumptions_rev Nat.eqb_refl.

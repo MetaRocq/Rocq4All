@@ -6,7 +6,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateDirectInductiveCompleteness
+From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateFenv TemplateConversion TemplateDirectKernelEnvironment TemplateDirectInductiveCompleteness
   TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck TemplateDirectEnvCheck
   TemplateDirectArityCheck TemplateDirectDeclarationCheck TemplateDirectCheckCompleteness TemplateConversionFoundations
   TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers TemplateDirectConversionModel
@@ -49,7 +49,7 @@ Lemma direct_kernel_declaration_complete ds decls
       primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
     (hprefix : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
   direct_global_declaration use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
-    univs retro decls kn raw ↦ Some raw.
+    univs retro (fenv_of decls) kn raw ↦ Some raw.
 Proof using resources complete hunivs.
 Admitted. (* PROTO-ADMIT: S2.  As [direct_global_declaration_complete]. *)
 

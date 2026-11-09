@@ -14,7 +14,7 @@ From MetaRocq.Common Require Import BasicAst Universes Environment.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICQuotSchemaTyping.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectInductiveCheck
+From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateFenv TemplateDirectInductiveCheck
   TemplateDirectKernelEnvironment TemplateDirectEnvCheck TemplateDirectDeclarationCheck
   TemplateDirectBlockConstructors TemplateConstructorReadback TemplateStagedEnvironment
   TemplateConversion TemplateConversionTwoContexts TemplateConversionBackend
@@ -176,37 +176,37 @@ Ltac quot_step :=
 
 Example quot_eq_accepted :
   direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
-    [] eq_kn (Ast.Env.InductiveDecl eq_decl)
+    (fenv_of []) eq_kn (Ast.Env.InductiveDecl eq_decl)
   ↦ Some (Ast.Env.InductiveDecl eq_decl).
 Proof. quot_step. Qed.
 
 Example quot_bool_accepted :
   direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
-    [(eq_kn, Ast.Env.InductiveDecl eq_decl)] bool_kn (Ast.Env.InductiveDecl bool_decl)
+    (fenv_of [(eq_kn, Ast.Env.InductiveDecl eq_decl)]) bool_kn (Ast.Env.InductiveDecl bool_decl)
   ↦ Some (Ast.Env.InductiveDecl bool_decl).
 Proof. quot_step. Qed.
 
 Example quot_quot_accepted :
   direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
-    quot_test_inductives quot_kn (Ast.Env.ConstantDecl (quot_test_constant QuotType))
+    (fenv_of quot_test_inductives) quot_kn (Ast.Env.ConstantDecl (quot_test_constant QuotType))
   ↦ Some (Ast.Env.ConstantDecl (quot_test_constant QuotType)).
 Proof. quot_step. Qed.
 
 Example quot_mk_accepted :
   direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
-    (skipn 3 quot_test_declarations) quot_mk_kn (Ast.Env.ConstantDecl (quot_test_constant QuotMk))
+    (fenv_of (skipn 3 quot_test_declarations)) quot_mk_kn (Ast.Env.ConstantDecl (quot_test_constant QuotMk))
   ↦ Some (Ast.Env.ConstantDecl (quot_test_constant QuotMk)).
 Proof. quot_step. Qed.
 
 Example quot_lift_accepted :
   direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
-    (skipn 2 quot_test_declarations) quot_lift_kn (Ast.Env.ConstantDecl (quot_test_constant QuotLift))
+    (fenv_of (skipn 2 quot_test_declarations)) quot_lift_kn (Ast.Env.ConstantDecl (quot_test_constant QuotLift))
   ↦ Some (Ast.Env.ConstantDecl (quot_test_constant QuotLift)).
 Proof. quot_step. Qed.
 
 Example quot_ind_accepted :
   direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
-    (skipn 1 quot_test_declarations) quot_ind_kn (Ast.Env.ConstantDecl (quot_test_constant QuotInd))
+    (fenv_of (skipn 1 quot_test_declarations)) quot_ind_kn (Ast.Env.ConstantDecl (quot_test_constant QuotInd))
   ↦ Some (Ast.Env.ConstantDecl (quot_test_constant QuotInd)).
 Proof. quot_step. Qed.
 
@@ -223,12 +223,13 @@ Ltac quot_environment :=
       let r := eval vm_compute in b in change b with r; lazy beta iota
   end;
   eapply direct_bind_some; [| apply hasdef_ret];
-  unfold direct_global_declarations, quot_test_declarations, quot_test_inductives;
-  cbn [app]; lazy beta iota zeta.
+  unfold quot_test_declarations, quot_test_inductives;
+  cbn [app].
 
 (** One declaration of the environment: the rest first, then the declaration
     itself, which the given lemma certifies. *)
 Ltac quot_node lemma :=
+  apply direct_global_declarations_cons;
   eapply direct_bind_some; [| eapply direct_bind_some; [exact lemma | apply hasdef_ret]].
 
 Example quot_environment_accepted :
@@ -241,7 +242,7 @@ Proof.
   quot_node quot_quot_accepted.
   quot_node quot_bool_accepted.
   quot_node quot_eq_accepted.
-  apply hasdef_ret.
+  now apply direct_global_declarations_nil.
 Qed.
 
 (** * Rejections *)
@@ -269,7 +270,7 @@ Proof. vm_compute. reflexivity. Qed.
 
 Example quot_lift_wrong_codomain_rejected :
   direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
-    (skipn 2 quot_test_declarations) quot_lift_kn (Ast.Env.ConstantDecl quot_lift_wrong_codomain)
+    (fenv_of (skipn 2 quot_test_declarations)) quot_lift_kn (Ast.Env.ConstantDecl quot_lift_wrong_codomain)
   ↦ None.
 Proof. quot_step. Qed.
 
@@ -290,15 +291,17 @@ Proof.
       let r := eval vm_compute in b in change b with r; lazy beta iota
   end.
   apply direct_bind_none.
-  unfold direct_global_declarations, quot_test_bad_declarations, quot_test_declarations, quot_test_inductives.
-  cbn [app skipn]; lazy beta iota zeta.
+  unfold quot_test_bad_declarations, quot_test_declarations, quot_test_inductives.
+  cbn [app skipn].
+  apply direct_global_declarations_cons.
   apply direct_bind_none.
+  apply direct_global_declarations_cons.
   eapply direct_bind_some; [| apply direct_bind_none; exact quot_lift_wrong_codomain_rejected].
   quot_node quot_mk_accepted.
   quot_node quot_quot_accepted.
   quot_node quot_bool_accepted.
   quot_node quot_eq_accepted.
-  apply hasdef_ret.
+  now apply direct_global_declarations_nil.
 Qed.
 
 (** Without [retro_quot_mk] the quotient schema is unavailable, so even [Quot]
@@ -311,7 +314,7 @@ Definition quot_test_retro_without_mk : Retroknowledge.t :=
 
 Example quot_without_mk_rejected :
   direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs
-    quot_test_retro_without_mk quot_test_inductives quot_kn (Ast.Env.ConstantDecl (quot_test_constant QuotType))
+    quot_test_retro_without_mk (fenv_of quot_test_inductives) quot_kn (Ast.Env.ConstantDecl (quot_test_constant QuotType))
   ↦ None.
 Proof. quot_step. Qed.
 

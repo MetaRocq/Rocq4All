@@ -117,7 +117,7 @@ Proof.
   - destruct (@direct_signature_lookup declarations signatures _) as [[md id]|]; [|discriminate].
     destruct (valid_instance _ _); [|discriminate].
     unfold direct_signature_head. intros h. injection h as <- _. now apply kv_norm_eta.
-  - destruct (template_constructor declarations _ _) as [[md cd]|]; [|discriminate].
+  - destruct (template_constructor_with direct_signature_read _ _) as [[md cd]|]; [|discriminate].
     destruct (valid_instance _ _); [|discriminate].
     unfold direct_constructor_head. intros h. injection h as <- _. now apply kv_norm_eta.
 Qed.

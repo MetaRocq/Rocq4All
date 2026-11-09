@@ -158,7 +158,7 @@ Proof.
   assert (valid : valid_instance rmd.(Ast.Env.ind_universes) p.(puinst) = true).
   { rw (direct_translated_universes _ _ _ block). now apply instance_spec. }
   unfold direct_case. cbn [template_erased_predicate Ast.pinvert Ast.pparams Ast.puinst Ast.pcontext].
-  rw lookup valid (template_translated_npars _ _ _ block) length_map (proj1 pred) Nat.eqb_refl.
+  rw (direct_read_inductive translated) lookup valid (template_translated_npars _ _ _ block) length_map (proj1 pred) Nat.eqb_refl.
   rw (direct_predicate_names_complete ci md id rid p Sort.type0 body pred). cbn [andb].
   eapply direct_bind_some.
   - rw (template_inductive_telescope_trans _ _ _ _ _ _ block body).

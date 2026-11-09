@@ -77,9 +77,9 @@ Proof.
       cbn; intuition congruence.
 Qed.
 
-Definition direct_constant declarations
+Definition direct_constant declarations `{signatures : direct_signature_backend declarations}
     (valid_instance : universes_decl -> Instance.t -> bool) kn inst : partial (option T.term) :=
-  p_ret (match template_lookup declarations kn with
+  p_ret (match direct_signature_read kn with
   | Some (E.ConstantDecl cb) =>
       if valid_instance cb.(E.cst_universes) inst
       then Some (subst_instance inst cb.(E.cst_type)) else None
@@ -167,6 +167,7 @@ Section Algorithm.
 Context (declarations : E.global_declarations) (universes : template_universe_comparison)
     (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool).
 
+Context `{signatures : direct_signature_backend declarations}.
 Context `{backend : direct_conversion_model declarations universes}.
 
 (** Primitive literals.  A scalar literal has the type registered in the
@@ -174,7 +175,7 @@ Context `{backend : direct_conversion_model declarations universes}.
     element type, its default and its values. *)
 Definition direct_scalar_literal (registered : option kername) : partial (option T.term) :=
   p_ret (match registered with
-    | Some c => match template_lookup declarations c with
+    | Some c => match direct_signature_read c with
         | Some (E.ConstantDecl _) => Some (T.tConst c [])
         | _ => None end
     | None => None end).
@@ -193,7 +194,7 @@ Definition direct_array_literal Γ (u : Universe.t) (A : T.term)
   match universes.(template_retroknowledge).(MetaRocq.Common.Environment.Retroknowledge.retro_array) with
   | None => p_ret None
   | Some c =>
-      match template_lookup declarations c with
+      match direct_signature_read c with
       | Some (E.ConstantDecl _) =>
       if valid_sort (sType u) then
         direct_bind (direct_check declarations universes Γ typeof (T.tSort (sType u))) (fun _ =>
@@ -522,6 +523,7 @@ Lemma direct_Int_literal_correct Γ (wfΓ : wf_local Σ Γ) x :
 Proof.
   unfold direct_scalar_literal.
   destruct (primitive_constant Σ primInt) as [c|] eqn:hc; [|exists None; split; [apply hasdef_ret|exact I]].
+  rewrite (direct_read_agree translated).
   destruct (template_lookup declarations c) as [[raw|raw]|] eqn:found;
     [|exists None; split; [apply hasdef_ret|exact I]|exists None; split; [apply hasdef_ret|exact I]].
   destruct (direct_global_lookup translated c (E.ConstantDecl raw) found) as [[cd|md] [declared' erased]];
@@ -540,6 +542,7 @@ Lemma direct_Float_literal_correct Γ (wfΓ : wf_local Σ Γ) x :
 Proof.
   unfold direct_scalar_literal.
   destruct (primitive_constant Σ primFloat) as [c|] eqn:hc; [|exists None; split; [apply hasdef_ret|exact I]].
+  rewrite (direct_read_agree translated).
   destruct (template_lookup declarations c) as [[raw|raw]|] eqn:found;
     [|exists None; split; [apply hasdef_ret|exact I]|exists None; split; [apply hasdef_ret|exact I]].
   destruct (direct_global_lookup translated c (E.ConstantDecl raw) found) as [[cd|md] [declared' erased]];
@@ -558,6 +561,7 @@ Lemma direct_String_literal_correct Γ (wfΓ : wf_local Σ Γ) x :
 Proof.
   unfold direct_scalar_literal.
   destruct (primitive_constant Σ primString) as [c|] eqn:hc; [|exists None; split; [apply hasdef_ret|exact I]].
+  rewrite (direct_read_agree translated).
   destruct (template_lookup declarations c) as [[raw|raw]|] eqn:found;
     [|exists None; split; [apply hasdef_ret|exact I]|exists None; split; [apply hasdef_ret|exact I]].
   destruct (direct_global_lookup translated c (E.ConstantDecl raw) found) as [[cd|md] [declared' erased]];
@@ -600,6 +604,7 @@ Proof.
   change (universes.(template_retroknowledge).(MetaRocq.Common.Environment.Retroknowledge.retro_array))
     with (primitive_constant Σ primArray).
   destruct (primitive_constant Σ primArray) as [c|] eqn:hc; [|exists None; split; [apply hasdef_ret|exact I]].
+  rewrite (direct_read_agree translated).
   destruct (template_lookup declarations c) as [[raw|raw]|] eqn:found;
     [|exists None; split; [apply hasdef_ret|exact I]|exists None; split; [apply hasdef_ret|exact I]].
   destruct (direct_global_lookup translated c (E.ConstantDecl raw) found) as [[cd|md] [declared' erased]];
@@ -637,7 +642,7 @@ Lemma direct_constant_correct Γ kn inst (wfΓ : wf_local Σ Γ) :
   direct_inference_correct Γ (T.tConst kn inst)
     (direct_constant declarations valid_instance kn inst).
 Proof.
-  unfold direct_constant.
+  unfold direct_constant. rewrite (direct_read_agree translated).
   destruct (template_lookup declarations kn) as [[raw|raw]|] eqn:found.
   - destruct (direct_global_lookup translated kn (E.ConstantDecl raw) found)
       as [[cb|md] [declared erased]].
@@ -664,7 +669,7 @@ Lemma direct_constant_complete kn inst cb
   direct_constant declarations valid_instance kn inst ↦
     Some (trans (subst_instance inst cb.(cst_type))).
 Proof.
-  unfold direct_constant. rw (template_view_constant _ _ (@direct_environment_view cf Σ declarations signatures translated) _ _ declared).
+  unfold direct_constant. rewrite (direct_read_agree translated). rw (template_view_constant _ _ (@direct_environment_view cf Σ declarations signatures translated) _ _ declared).
   cbn [trans_constant_body E.cst_universes E.cst_type].
   rw (proj2 (valid_instance_spec _ _) consistent) trans_subst_instance. apply hasdef_ret.
 Qed.

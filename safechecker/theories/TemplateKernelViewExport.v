@@ -207,7 +207,8 @@ Definition signature_exportable (s : template_mutual_signature * template_induct
 
 Definition backend_exportable declarations `{signatures : direct_signature_backend declarations} : Prop :=
   (forall ind s, direct_signature_lookup ind = Some s -> signature_exportable s) /\
-  forallb (fun kd => exportable_decl kd.2) declarations.
+  forallb (fun kd => exportable_decl kd.2) declarations /\
+  (forall kn, direct_signature_read kn = template_lookup declarations kn).
 
 Lemma kx_template_lookup declarations kn d :
   forallb (fun kd => exportable_decl kd.2) declarations ->
@@ -245,9 +246,10 @@ Proof.
     pose proof (proj1 hbackend _ _ look) as hs. unfold signature_exportable in hs. cbn in hs.
     apply kx_eta_head; [|reflexivity|reflexivity].
     apply kx_ctx_map; [apply exportable_subst_instance|]. rewrite kx_ctx_app andb_comm. exact hs.
-  - destruct (template_constructor declarations ind idx) as [[md cd]|] eqn:look; [|exact hraw].
+  - rw (template_constructor_with_agree _ _ (proj2 (proj2 hbackend))).
+    destruct (template_constructor declarations ind idx) as [[md cd]|] eqn:look; [|exact hraw].
     destruct valid_instance; [|exact hraw]. unfold direct_constructor_head, template_constructor_telescope. cbn.
-    destruct (kx_template_constructor _ _ _ _ _ (proj2 hbackend) look) as [hpars hcd].
+    destruct (kx_template_constructor _ _ _ _ _ (proj1 (proj2 hbackend)) look) as [hpars hcd].
     unfold exportable_cbody in hcd. rtoProp.
     apply kx_eta_head; [|reflexivity|reflexivity].
     rewrite rev_involutive kx_ctx_app. apply/andP; split.
@@ -347,7 +349,7 @@ Qed.
 Lemma staged_backend_exportable ds :
   staged_exportable ds -> @backend_exportable (staged_completed_view ds) (staged_direct_signatures ds).
 Proof.
-  intros hds. split; [|now apply kx_staged_completed_view].
+  intros hds. split; [|split; [now apply kx_staged_completed_view|reflexivity]].
   intros ind s look. exact (kx_staged_signature ds ind s hds look).
 Qed.
 
@@ -361,7 +363,7 @@ Lemma completed_backend_exportable decls :
   forallb (fun kd => exportable_decl kd.2) decls ->
   @backend_exportable decls (completed_direct_signatures decls).
 Proof.
-  intros hdecls. split; [|exact hdecls].
+  intros hdecls. split; [|split; [exact hdecls|reflexivity]].
   intros ind s look. rewrite completed_direct_signature_lookup in look.
   exact (kx_staged_signature _ ind s (kx_stage_completed _ hdecls) look).
 Qed.

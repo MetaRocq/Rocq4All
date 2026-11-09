@@ -6,7 +6,7 @@ From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
   PartialFixpointGraph TemplateConversionTwoContexts TemplateConversionTestFixtures TemplateConversionOrigins
   TemplateDirectCheck TemplateDirectCheckCasts
-  TemplateDirectDeclarationCheck TemplateDirectEnvCheck.
+  TemplateDirectDeclarationCheck TemplateDirectEnvCheck TemplateFenv.
 From MetaRocq.SafeChecker Require Import TemplateConversionBackend TemplateDirectConversionModel.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
@@ -38,7 +38,7 @@ Definition declaration_test_check_context :=
 Ltac declaration_graph :=
   cbv beta iota zeta delta [Ast.isApp map eqb relevance_of_sort declaration_test_name binder_relevance
     template_direct_infer template_direct_infer_casts template_direct_infer_terms direct_cast_view direct_spine direct_product
-    direct_constant direct_lambda direct_let direct_apply direct_application direct_cast direct_sort direct_check direct_head model_head model_convert split_model staged_split_model];
+    direct_constant direct_lambda direct_let direct_apply direct_application direct_cast direct_sort direct_check direct_head model_head model_convert split_model staged_split_model reader_split_model];
   lazymatch goal with
   | |- p_ret _ ↦ _ => apply hasdef_ret
   | |- template_backend_run _ _ _ ↦ _ =>
@@ -53,6 +53,8 @@ Ltac declaration_graph :=
   | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [declaration_graph|declaration_graph]
   | |- infer_template_backend_conversion _ _ _ _ _ ↦ _ =>
       unfold infer_template_backend_conversion, infer_template_conversion_with; declaration_graph
+  | |- infer_template_conversion_with _ _ _ _ ↦ _ =>
+      unfold infer_template_conversion_with; declaration_graph
   | |- infer_template_conversion_split _ _ _ _ _ ↦ _ =>
       unfold infer_template_conversion_split, infer_template_conversion_with; declaration_graph
   | |- (if ?b then _ else _) ↦ _ =>
@@ -113,9 +115,9 @@ Proof. declaration_test_exec. Qed.
 
 Example environment_rejects_duplicate_before_checking_declaration retro guard worker bad :
   direct_global_declaration false guard worker declaration_test_univs retro
-    [(declaration_test_kn "A", Ast.Env.ConstantDecl (declaration_test_constant declaration_test_type None))]
+    (fenv_of [(declaration_test_kn "A", Ast.Env.ConstantDecl (declaration_test_constant declaration_test_type None))])
     (declaration_test_kn "A") bad ↦ None.
-Proof. unfold direct_global_declaration. cbn [direct_freshb forallb].
+Proof. fenv_decl_unfold. cbn [direct_freshb forallb].
   replace (eqb (declaration_test_kn "A") (declaration_test_kn "A")) with true by reflexivity.
   apply hasdef_ret.
 Qed.
@@ -131,7 +133,8 @@ Definition declaration_test_prefix : Ast.Env.global_declarations :=
       (declaration_test_constant declaration_test_type None))].
 
 Ltac environment_test_exec :=
-  cbv beta iota zeta delta [direct_global_declarations direct_global_declaration
+  cbv beta iota zeta delta [direct_global_declarations direct_global_fenv direct_global_declaration reader_split_model
+    fe_list fe_empty fenv_of
     direct_constant_declaration direct_constant_view direct_declaration
     direct_freshb direct_registered_tags direct_registered direct_primitive_constant List.filter
     MetaRocq.Common.Environment.Retroknowledge.empty MetaRocq.Common.Environment.Retroknowledge.retro_int63
@@ -176,12 +179,12 @@ Example environment_accepts_empty retro guard worker :
 Proof.
   unfold direct_global_environment, direct_prefix.
   cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge].
-  cbv beta iota zeta delta [direct_global_declarations]. declaration_graph.
+  cbv beta iota zeta delta [direct_global_declarations direct_global_fenv fe_list fe_empty]. declaration_graph.
 Qed.
 
 Example environment_checks_cast_before_adapting_constant :
   direct_global_declaration false declaration_test_guard direct_reject_inductive
-    declaration_test_univs MetaRocq.Common.Environment.Retroknowledge.empty [] (declaration_test_kn "cast")
+    declaration_test_univs MetaRocq.Common.Environment.Retroknowledge.empty fe_empty (declaration_test_kn "cast")
     (Ast.Env.ConstantDecl (declaration_test_constant
       (Ast.tCast declaration_test_type Cast (Ast.tSort (Sort.super Sort.type0))) None)) ↦
   Some (Ast.Env.ConstantDecl (declaration_test_constant declaration_test_type None)).
@@ -189,7 +192,7 @@ Proof. environment_test_exec. Qed.
 
 Example environment_rejects_invalid_cast_in_constant :
   direct_global_declaration false declaration_test_guard direct_reject_inductive
-    declaration_test_univs MetaRocq.Common.Environment.Retroknowledge.empty [] (declaration_test_kn "bad_cast")
+    declaration_test_univs MetaRocq.Common.Environment.Retroknowledge.empty fe_empty (declaration_test_kn "bad_cast")
     (Ast.Env.ConstantDecl (declaration_test_constant
       (Ast.tCast declaration_test_type Cast (Ast.tSort Sort.sProp)) None)) ↦ None.
 Proof. environment_test_exec. Qed.

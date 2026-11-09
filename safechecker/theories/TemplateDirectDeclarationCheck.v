@@ -40,10 +40,11 @@ Local Abbreviation lv := (Universe.make (LevelExpr.make (Level.lvar 1))).
 
 (** [quot_name_kind] on Template declarations: the name is a declared constant
     of the given quotient kind. *)
-Definition direct_quot_name (declarations : Ast.Env.global_declarations) (name : option kername) (k : quot_kind) : bool :=
+Definition direct_quot_name (declarations : Ast.Env.global_declarations)
+    `{signature_backend : direct_signature_backend declarations} (name : option kername) (k : quot_kind) : bool :=
   match name with
   | Some c =>
-    match template_lookup declarations c with
+    match direct_signature_read c with
     | Some (Ast.Env.ConstantDecl d) => eqb d.(Ast.Env.cst_quot) (Some k)
     | _ => false
     end
@@ -61,10 +62,11 @@ Definition direct_no_body (b : option Ast.term) : bool :=
     parameters the index [tRel 0] of the PCUIC declaration reads [tRel 0]
     here as well ([direct_eq_shape_sound] uses the well-formedness of the
     environment for the parameter count). *)
-Definition direct_eq_shape (declarations : Ast.Env.global_declarations) (name : option kername) : bool :=
+Definition direct_eq_shape (declarations : Ast.Env.global_declarations)
+    `{signature_backend : direct_signature_backend declarations} (name : option kername) : bool :=
   match name with
   | Some e =>
-    match template_lookup declarations e with
+    match direct_signature_read e with
     | Some (Ast.Env.InductiveDecl m) =>
       PCUICEnvironment.quot_universesb QuotType m.(Ast.Env.ind_universes) &&
       Nat.eqb m.(Ast.Env.ind_npars) 2 &&
@@ -98,7 +100,8 @@ Definition direct_eq_shape (declarations : Ast.Env.global_declarations) (name : 
 
 (** [quot_names_kinds]: the declaration is the retroknowledge constant of its
     kind, and the constants its schema mentions are declared with theirs. *)
-Definition direct_quot_names (declarations : Ast.Env.global_declarations) (retro : Retroknowledge.t) (kn : kername) (k : quot_kind) : bool :=
+Definition direct_quot_names (declarations : Ast.Env.global_declarations)
+    `{signature_backend : direct_signature_backend declarations} (retro : Retroknowledge.t) (kn : kername) (k : quot_kind) : bool :=
   match k with
   | QuotType => eqb retro.(Retroknowledge.retro_quot) (Some kn)
   | QuotMk => eqb retro.(Retroknowledge.retro_quot_mk) (Some kn) &&
@@ -332,6 +335,7 @@ Lemma direct_quot_name_sound name k :
   direct_quot_name declarations name k = true -> quot_name_kind Σ.1 name k.
 Proof.
   unfold direct_quot_name, quot_name_kind. destruct name as [c|]; [|discriminate].
+  rewrite (direct_read_agree translated).
   destruct (template_lookup declarations c) as [[rd|rm]|] eqn:look; try discriminate.
   intros h. apply eqb_eq in h.
   destruct (translated.(direct_completed_reflection) _ _ look) as [d [found erased]].
@@ -369,6 +373,7 @@ Lemma direct_eq_shape_sound name :
   direct_eq_shape declarations name = true -> quot_eq_shape Σ.1 name.
 Proof.
   unfold direct_eq_shape, quot_eq_shape. destruct name as [e|]; [|discriminate].
+  rewrite (direct_read_agree translated).
   destruct (template_lookup declarations e) as [[rd|rm]|] eqn:look; try discriminate.
   intros h.
   destruct (translated.(direct_completed_reflection) _ _ look) as [d [found erased]].
@@ -540,7 +545,7 @@ Proof.
   unfold quot_name_kind, direct_quot_name. destruct name as [c|]; [|intros []].
   destruct (lookup_env Σ.1 c) as [[cd|md]|] eqn:look; [|intros []|intros []].
   intros h. destruct (forward _ _ look) as [raw [erased found]].
-  cbn in erased. injection erased as <-. rw found. cbn [Ast.Env.cst_quot trans_constant_body].
+  cbn in erased. injection erased as <-. rw (direct_read_agree (direct_model_translation settings)) found. cbn [Ast.Env.cst_quot trans_constant_body].
   rw h. apply eqb_refl.
 Qed.
 
@@ -554,7 +559,7 @@ Proof.
   destruct md.(ind_bodies) as [|pb [|pb' rest]] eqn:hbodies; try (exact (False_ind _ h)).
   destruct h as [hsort [hctors [hdecls htypes]]].
   cbn in erased. destruct pb.(ind_kelim) as [kelim|]; cbn in erased; [|discriminate].
-  injection erased as <-. rw found.
+  injection erased as <-. rw (direct_read_agree (direct_model_translation settings)) found.
   cbn [Ast.Env.ind_universes Ast.Env.ind_npars Ast.Env.ind_bodies Ast.Env.ind_sort
     Ast.Env.ind_ctors Ast.Env.ind_indices Ast.Env.ind_params].
   have hpars : 0 < #|md.(ind_params)| := quot_eq_params_nonempty settings.(direct_complete_environment) e md look hnpars.

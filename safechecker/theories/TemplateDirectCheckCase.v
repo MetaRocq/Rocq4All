@@ -39,12 +39,13 @@ Fixpoint direct_case_branches declarations universes
   end.
 
 Definition direct_case declarations universes
+    `{signatures : direct_signature_backend declarations}
     `{backend : direct_conversion_model declarations universes} valid_instance Γ ci (p : Ast.predicate Ast.term) c
     (params indices : list direct_argument)
     (infer_motive : Ast.Env.context -> partial (option Ast.term))
     (infer_scrutinee : partial (option Ast.term)) (branches : list direct_case_branch) :
     partial (option Ast.term) :=
-  match p.(Ast.pinvert), template_inductive declarations ci.(ci_ind) with
+  match p.(Ast.pinvert), template_inductive_with direct_signature_read ci.(ci_ind) with
   | Some inversion, Some (md,id) =>
     if valid_instance md.(Ast.Env.ind_universes) p.(Ast.puinst) &&
       (List.length p.(Ast.pparams) =? md.(Ast.Env.ind_npars)) &&
@@ -182,7 +183,7 @@ Theorem direct_case_correct Γ ci rawp rawc params indices motive scrutinee bran
   direct_inference_correct (Σ := Σ) Γ (Ast.tCase ci rawp rawc (map fst branches))
     (direct_case declarations universes valid_instance (trans_local Γ) ci rawp rawc params indices motive scrutinee branches).
 Proof.
-  unfold direct_case.
+  unfold direct_case. rewrite (direct_read_inductive translated).
   destruct (template_inductive declarations ci.(ci_ind)) as [[rmd rid]|] eqn:lookup;
     destruct rawp.(Ast.pinvert) as [inversion|] eqn:inverted;
     try solve [exists None; split; [apply hasdef_ret|exact I]].

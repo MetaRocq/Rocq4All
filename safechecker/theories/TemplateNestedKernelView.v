@@ -5,7 +5,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.Template Require Ast.
-From MetaRocq.SafeChecker Require Import TemplateKernelView TemplateNestedKernelEnvironment
+From MetaRocq.SafeChecker Require Import TemplateFenv TemplateDirectEnvCheck TemplateDirectConversionModel TemplateKernelView TemplateNestedKernelEnvironment
   TemplateNestedInductiveCheck TemplateDirectInductiveCheck TemplateDirectEnvCheck
   TemplateDirectArityCheck TemplateDirectCheck TemplateStagedEnvironment
   TemplateGuardSpecification TemplateEnvUniverses.
@@ -52,16 +52,17 @@ Proof.
 Qed.
 
 Lemma nested_kernel_global_declaration_inv sprop guard iguard univs retro decls kn raw d :
-  direct_global_declaration sprop guard (nested_inductive sprop iguard) univs retro decls kn raw ↦ Some d ->
+  direct_global_declaration sprop guard (nested_inductive sprop iguard) univs retro (fenv_of decls) kn raw ↦ Some d ->
   d = kernel_decl_view univs retro decls kn raw /\ kernel_decl_ok raw.
 Proof.
-  unfold direct_global_declaration. intros h.
+  fenv_decl_unfold. intros h.
   destruct (direct_freshb _ _); [|kernel_none].
   destruct (on_udecl_dec _ _); [|kernel_none].
   destruct raw as [c|m].
   - cbn [kernel_decl_view]. destruct (direct_registered_tags retro kn).
     + apply kernel_direct_bind_inv in h as [? [_ h]].
-      apply kernel_ret_inv in h. injection h as <-. split; [reflexivity|exact I].
+      apply kernel_ret_inv in h. injection h as <-. split; [|exact I].
+      unfold kernel_constant_view. now rw fenv_constant_view.
     + destruct forallb; [|kernel_none].
       apply kernel_ret_inv in h. injection h as <-. split; [reflexivity|exact I].
   - apply kernel_direct_bind_inv in h as [checked [hchecked h]].
@@ -74,9 +75,10 @@ Lemma nested_kernel_global_declarations_inv sprop guard iguard univs retro raws 
   direct_global_declarations sprop guard (nested_inductive sprop iguard) univs retro raws ↦ Some ds ->
   ds = kernel_decls_view univs retro raws /\ Forall (fun kd => kernel_decl_ok kd.2) raws.
 Proof.
-  induction raws as [|[kn raw] rest ih] in ds |- *; cbn [direct_global_declarations kernel_decls_view].
-  - intros h. apply kernel_ret_inv in h. injection h as <-. split; [reflexivity|constructor].
-  - intros h. apply kernel_direct_bind_inv in h as [decls [hdecls h]].
+  induction raws as [|[kn raw] rest ih] in ds |- *; cbn [kernel_decls_view].
+  - intros h. apply direct_global_declarations_nil in h. injection h as ->. split; [reflexivity|constructor].
+  - intros h. apply direct_global_declarations_cons in h.
+    apply kernel_direct_bind_inv in h as [decls [hdecls h]].
     apply ih in hdecls as [-> hok].
     apply kernel_direct_bind_inv in h as [d [hd h]].
     apply kernel_ret_inv in h. injection h as <-.

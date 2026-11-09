@@ -235,6 +235,34 @@ Lemma fe_freshb_built fe kn : fenv_built fe ->
   fe_freshb fe kn = forallb (fun kd => negb (eqb kd.1 kn)) (fe_list fe).
 Proof. intros built. rewrite (fenv_built_pin fe built) at 1. apply fe_freshb_of. Qed.
 
+(** The completed signatures of an inductive, the mutual one read from the
+    precomputed cell ([fe_cell]) instead of recomputed. *)
+Definition fe_signature (fe : fenv) (ind : inductive)
+  : option (template_mutual_signature * template_inductive_signature) :=
+  match KernameMap.find ind.(inductive_mind) fe.(fe_index) with
+  | Some (p, Ast.Env.InductiveDecl md) =>
+      match fe_cell_at fe p, nth_error md.(Ast.Env.ind_bodies) ind.(inductive_ind) with
+      | Some (Some sm), Some id => Some (sm, completed_inductive_signature id)
+      | _, _ => None
+      end
+  | _ => None
+  end.
+
+Lemma fe_signature_of Σ ind :
+  fe_signature (fenv_of Σ) ind =
+  option_map (fun pair => (completed_mutual_signature pair.1, completed_inductive_signature pair.2))
+    (template_inductive Σ ind).
+Proof.
+  unfold fe_signature, template_inductive, template_inductive_with.
+  rewrite <- fe_lookup_of. unfold fe_lookup.
+  destruct (KernameMap.find (inductive_mind ind) (fe_index (fenv_of Σ))) as [[p d]|] eqn:found;
+    cbn [option_map snd]; [|reflexivity].
+  destruct d as [cb|md]; [reflexivity|].
+  apply fe_index_pos in found as [_ at_p].
+  rewrite fe_cell_at_of, at_p. cbn [option_map snd cell_of].
+  destruct (nth_error (Ast.Env.ind_bodies md) (inductive_ind ind)); reflexivity.
+Qed.
+
 Lemma fe_inductive_built fe ind : fenv_built fe -> fe_inductive fe ind = template_inductive (fe_list fe) ind.
 Proof. intros built. rewrite (fenv_built_pin fe built) at 1. apply fe_inductive_of. Qed.
 
