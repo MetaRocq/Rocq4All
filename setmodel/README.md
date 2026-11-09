@@ -209,7 +209,11 @@ splits occurrences into a uniform-prefix key and an index suffix and gives
 copies the container's indices (index-free output unchanged). G5 phase 4a
 (`NestedMvpILead.v`) adds the decidable restriction `mvp_copy_lead_okb`
 (copy indices mention only parameters and leading fields) with
-`mvp_inst_check_sound`; not yet in the gate. Containers are still index-free with
+`mvp_inst_check_sound`; not yet in the gate. G5 phase 5: the indexed realization runs over
+`realized_env_model`, the indexed copy certificate (`nested_icopy_certb`,
+`nested_compiled_iblock_realization`) is proved for compiled copies
+(`mvp_compile_icopies_certb`, given the new gate check `mvp_counts_okb`),
+and the source transfer of container fields goes through it. Containers are still index-free with
 uniform parameters; nonuniform container parameters are deferred (decision
 (a), see the G5 entry of `NESTED_MODEL_HANDOFF.md`).
 
