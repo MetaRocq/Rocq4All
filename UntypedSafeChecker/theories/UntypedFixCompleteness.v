@@ -230,9 +230,10 @@ Qed.
     their type certificates, weakened along the same renaming, are compared
     up to lifts by the chain of the liftings; that comparison is invariant
     under an injective renaming; and its soundness gives the chain. *)
-Lemma chain_strengthening0 Γ Δ A B s s' :
-  wf_local Σ (Γ ,,, Δ) -> typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s') ->
-  PCUICConversionChain.Chain Σ (Γ ,,, Δ) (lift0 #|Δ| A) (lift0 #|Δ| B) -> PCUICConversionChain.Chain Σ Γ A B.
+Lemma chain_strengthening Γ Δ Ξ A B s s' :
+  wf_local Σ (Γ ,,, Δ ,,, lift_context #|Δ| 0 Ξ) -> typing Σ (Γ ,,, Ξ) A (tSort s) -> typing Σ (Γ ,,, Ξ) B (tSort s') ->
+  PCUICConversionChain.Chain Σ (Γ ,,, Δ ,,, lift_context #|Δ| 0 Ξ) (lift #|Δ| #|Ξ| A) (lift #|Δ| #|Ξ| B) ->
+  PCUICConversionChain.Chain Σ (Γ ,,, Ξ) A B.
 Proof.
   intros wfExtended typedA typedB lifted.
   pose proof (sortA := type_Sort _ _ _ (typing_wf_local typedA) (typing_wf_sort wfΣ typedA)).
@@ -241,22 +242,27 @@ Proof.
   destruct (hNorm.(C.deep_type_normalization_in) typedB sortB) as [mB [nB certb]].
   pose proof (deep_normal_sort_type wfΣ certa) as ta.
   pose proof (deep_normal_sort_type wfΣ certb) as tb.
-  pose proof (ren := nren_weaken Γ Δ [] wfExtended : nren (Σ := Σ) Γ (Γ ,,, Δ) (lift_renaming #|Δ| 0)).
+  pose proof (ren := nren_weaken Γ Δ Ξ wfExtended : nren (Σ := Σ) (Γ ,,, Ξ) (Γ ,,, Δ ,,, lift_context #|Δ| 0 Ξ) (lift_renaming #|Δ| #|Ξ|)).
   pose proof (certified_derivation_rename (wfΣ := wfΣ) ta _ _ ren) as ra.
   pose proof (certified_derivation_rename (wfΣ := wfΣ) tb _ _ ren) as rb.
   cbn [nj_rename_goal nj_rename nj_ctx] in ra, rb.
   rewrite <- !lift_rename in ra, rb.
-  destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| 0) nA))))
+  destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| #|Ξ|) nA))))
     as [typesBelow _].
   pose proof (el := el_comparison_below_of_type wfΣ hNorm hInj _ typesBelow _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _
     (normal_ctx_bridge_refl wfExtended) ra rb lifted).
-  assert (inj : injective (lift_renaming #|Δ| 0)).
+  assert (inj : injective (lift_renaming #|Δ| #|Ξ|)).
   { intros i j same. unfold lift_renaming in same.
-    destruct (Nat.leb_spec 0 i); destruct (Nat.leb_spec 0 j); lia. }
+    destruct (Nat.leb_spec #|Ξ| i); destruct (Nat.leb_spec #|Ξ| j); lia. }
   rewrite ((rename_nf_eqb_gen Σ (S (nf_size nA)) nA (Nat.lt_succ_diag_r _) _ nB inj).2.2.2) in el.
   pose proof (normal_derivation_comparison_sound wfΣ _ ta) as [_ up].
-  exact (deep_type_el_upper_chain wfΣ nA up Γ Γ A B nB s s' (normal_ctx_bridge_refl (typing_wf_local typedA)) ta tb el).
+  exact (deep_type_el_upper_chain wfΣ nA up (Γ ,,, Ξ) (Γ ,,, Ξ) A B nB s s' (normal_ctx_bridge_refl (typing_wf_local typedA)) ta tb el).
 Qed.
+
+Lemma chain_strengthening0 Γ Δ A B s s' :
+  wf_local Σ (Γ ,,, Δ) -> typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s') ->
+  PCUICConversionChain.Chain Σ (Γ ,,, Δ) (lift0 #|Δ| A) (lift0 #|Δ| B) -> PCUICConversionChain.Chain Σ Γ A B.
+Proof. intros w a b ch. exact (chain_strengthening Γ Δ [] A B s s' w a b ch). Qed.
 
 (** A lifted operand never agrees with a neutral spine; the checker sees its
     lifted type through the erasure of [tUp]. *)
