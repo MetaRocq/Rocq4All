@@ -28,7 +28,7 @@ From MetaRocq.PCUIC Require Import PCUICInductiveRenaming PCUICInductiveRenaming
 From MetaRocq.PCUIC Require Import PCUICWeakeningEnv.
 From MetaRocq.SetModel Require Import SetTheory SetLogic SupportedNestedSpec NestedMvpIContainer NestedMutualSyntax NestedMutualDeclarations.
 From MetaRocq.SetModel Require Import ModelNestedContainerRealization ModelNestedBlockRealization.
-From MetaRocq.SetModel Require Import NestedMvpCompile NestedMvpTarget ModelNestedMvpCorr ModelGenericBlockRealization.
+From MetaRocq.SetModel Require Import NestedMvpCompile NestedMvpInfer NestedMvpTarget ModelNestedMvpCorr ModelGenericBlockRealization.
 From MetaRocq.SetModel Require Import NestedMvpCtorTyping NestedMvpBodyCheck.
 
 Module ModelNestedSourceTransfer (Import Z : IZFU) (Import C : ChoiceOp Z).
@@ -336,9 +336,12 @@ Proof.
   set As := map (interp gt w (penv gt w mt Bs)) k2.
   have hpars := GR.nested_copy_parameters_of_args gt cdecl mt ui [] v k2 Bs (ibs_parameters _ _ ishc) count hlen.
   have hAs : #|As| = ind_npars cdecl by rw /As length_map.
-  have hok2 : mvp_args_okb tg md (C, ui, k2) cdecl by apply/mvp_args_okb_spec.
+  have hok2 : mvp_args_okb rest tg md (C, ui, k2) cdecl by apply/mvp_args_okb_spec.
+  have hD : forall c d, lookup_global rest c = Some d -> lookup_global (declarations Σt) c = Some d.
+  { intros c d h. cbn. case: eqb_spec => [e|_]; [|exact h]. subst c.
+    move: ftg => /fresh_global_iff_lookup_global_None. congruence. }
   pose proof (GR.mvp_copy_pars_fit Σt wft gt modeled rest kn tg md ne _ shs declared_target φ []
-      source_instance v valid (C, ui, k2) cdecl Bs cu count hass hok2 hl fit) as fitA.
+      source_instance v valid hD (C, ui, k2) cdecl Bs cu count hass hok2 hl fit) as fitA.
   set J := #|ind_bodies md| + (mvp_base rest kn tg md (C, ui, k2) + b).
   have hnth : nth_error (mvp_copy_indices rest kn tg md (C, ui, k2) cdecl) b = Some J.
   { rw /mvp_copy_indices nth_error_map nth_error_seq.
@@ -363,10 +366,19 @@ Proof.
     { rw noccur_between_nested_map_names. move: hno => /= /forallb_forall h. exact (h _ ha). }
     refine (trans (ST.interp_lower gt w γ q _ hnoa) _). rw ST.mvp_lower_rename.
     have hx : In (nested_map_names (mvp_rename kn tg) (mvp_lower q a)) k2 by (apply in_map_iff; eexists; split; [reflexivity|exact ha]).
-    destruct (ST.Forall2_in_left _ _ _ _ hargs hx) as (p & j & body' & hxe & _ & _).
-    rw hxe. apply (interp_closed _ _ np _ _ _ xpredT).
-    - cbn. exact (ST.wfm_container_args xpredT np).
-    - intros n _. exact (hγ n). }
+    destruct (ST.Forall2_in_left _ _ _ _ hargs hx) as [p [(j & body' & hxe & _ & _)|hcl]].
+    - rw hxe. apply (interp_closed _ _ np _ _ _ xpredT).
+      + cbn. exact (ST.wfm_container_args xpredT np).
+      + intros n _. exact (hγ n).
+    - (* G6 (B1): a closed key argument does not read the environment. *)
+      set x := nested_map_names (mvp_rename kn tg) (mvp_lower q a) in hcl |- *.
+      destruct (andb_prop _ _ hcl) as [hok1 hck]. destruct (andb_prop _ _ hok1) as [hok2' _].
+      destruct (andb_prop _ _ hok2') as [hok3 _]. destruct (andb_prop _ _ hok3) as [_ hfree].
+      have ht : (Σt, φ) ;;; [] |- x : subst_instance ui p.(decl_type).
+      { exact (mvp_check_sound _ _ (Σt, φ) (fun _ => eq_refl) (mvp_mono_inst_sound _) [] x _
+          (mvp_check_mono _ _ _ hD _ _ _ hck) localenv_nil (mvp_univ_free_wf _ x hfree)). }
+      have hw := ((realized_sound_in Σt gt φ Σt modeled wft eq_refl).1 [] x _ ht).1.
+      apply (interp_closed _ _ 0 _ _ _ _ hw). intros n hn. lia. }
   assert (e6 : map (interp gt w γ) (mvp_params_at np q) ≡ Bs).
   { have := GR.block_args_interp gt tg mt _ shs0 [] v γ Bs q (eq_trans hl (eq_sym target_npars)) hγ.
     rw target_npars. exact. }

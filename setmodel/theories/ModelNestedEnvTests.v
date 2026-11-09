@@ -175,6 +175,25 @@ Definition vbad_view :=
           (ncv_result [])))] |}.
 Definition vbad_block := nested_declaration_block nm_source Monomorphic_ctx [] [vbad_view] [].
 
+(** G6 (B1): a closed key argument.  [pair (A B : Type0) := mkp (a : A) (b : B)]
+    and [Tree := leaf | node (p : pair nat Tree)]: the key [(pair, [nat; Tree])]
+    has the closed, block-free argument [nat]. *)
+Definition pair_name : kername := (MPfile [], "pair").
+Definition pair_view :=
+ {| nbv_name := "pair"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("mkp", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tRel 1))
+        (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tRel 1)) (ncv_result [tRel 3; tRel 2])))] |}.
+Definition pair_block := nested_declaration_block pair_name Monomorphic_ctx [nmd_parameter; nmd_parameter] [pair_view] [].
+Definition pair_env := (pair_name, InductiveDecl pair_block) :: nmc_mix_env.
+Definition pairtree_view :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("leaf", ncv_result []);
+      ("node", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tInd (mkInd pair_name 0) [] [nmc_nat; nrs_tree]))
+          (ncv_result []))] |}.
+Definition pairtree_block := nested_declaration_block nm_source Monomorphic_ctx [] [pairtree_view] [].
+
 Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import E := ModelNestedEnv.ModelNestedEnv Z C.
 
@@ -327,5 +346,14 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Example vbad_deps_rejected : mvp_deps_okb vec_env nm_source (mvp_target_name vec_env nm_source) vbad_block = false.
   Proof. vm_compute. reflexivity. Qed.
   Example vbad_rejected : mvp_nested_okb vec_env nm_source vbad_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G6 (B1): closed key argument [nat] in [pair nat Tree]. *)
+  Example pair_container_env_ok : mvp_env_okb pair_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pair_copy_ok : mvp_copy_okb pair_env nm_source (mvp_target_name pair_env nm_source) pairtree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pair_nested_ok : mvp_nested_okb pair_env nm_source pairtree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pair_tree_env_ok : mvp_env_okb ((nm_source, InductiveDecl pairtree_block) :: pair_env) = true.
   Proof. vm_compute. reflexivity. Qed.
 End ModelNestedEnvTests.

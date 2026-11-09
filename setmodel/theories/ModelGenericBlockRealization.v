@@ -25,7 +25,7 @@ From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp P
 From MetaRocq.SafeChecker.GuardChecker Require PCUICFixShape.
 From MetaRocq.SetModel Require Import SetTheory SetLogic NestedFixedPoint NestedFiniteTarget SupportedNestedSpec.
 From MetaRocq.SetModel Require Import NestedMutualDeclarations ModelNestedContainerRealization ModelNestedBlockRealization.
-From MetaRocq.SetModel Require Import NestedMvpCompile NestedMvpTarget NestedMvpCtorTyping ModelNestedMvpParsFit ModelNestedStep ModelNestedIndexedRealization.
+From MetaRocq.SetModel Require Import NestedMvpCompile NestedMvpInfer NestedMvpTarget NestedMvpCtorTyping ModelNestedMvpParsFit ModelNestedStep ModelNestedIndexedRealization.
 
 (** ** Reference-wise renaming (decision (a))
 
@@ -1120,18 +1120,43 @@ Proof.
   apply (block_args_interp g kt mt (fun _ => false) shape u v (penv g w mt Bs) Bs 0 hl). intros i. reflexivity.
 Qed.
 
-Lemma mvp_target_args_tsat ui (cu : closedu_instance 0 ui) Bs args ps γ : #|Bs| = mt.(ind_npars) -> pars_fit g mt w Bs ->
-  Forall2 ((mvp_target_arg kt mt) ui) args ps -> tsat g (subst_instance_valuation ui v) ps γ (map (interp g w (penv g w mt Bs)) args).
+(** G6 (B1): a closed key argument, checked by [mvp_check] in [Σ], is typed
+    there ([mvp_check_sound]); by soundness it denotes an element of the
+    parameter type, independently of the environment and, being
+    universe-closed, of the outer instance. *)
+Definition mvp_target_arg_g (ui : Instance.t) (a : term) (p : context_decl) : Prop :=
+  mvp_target_arg kt mt ui a p \/ (p.(decl_body) = None /\ mvp_closed_arg_okb Σ.(declarations) ui a p = true).
+
+Lemma mvp_closed_arg_mem ui a p γ γ' : mvp_closed_arg_okb Σ.(declarations) ui a p = true ->
+  interp g w γ a ∈ interp g (subst_instance_valuation ui v) γ' p.(decl_type).
 Proof.
-  intros hl fit h. induction h as [|a p args ps (j & body & -> & found & hty & hb) _ IH] in γ |- *; [exact ttS|].
-  cbn. rw hb. split; [|exact (IH _)].
-  refine (transpS (fun X => _ ∈ X) (interp_closedu_instance g ui u v γ _ (rm_ok _ _ modeled) cu) _).
-  rw hty. exact (mvp_target_arg_small Bs j body hl fit found).
+  intros hok. destruct (andb_prop _ _ hok) as [hok1 hck]. destruct (andb_prop _ _ hok1) as [hok2 _].
+  destruct (andb_prop _ _ hok2) as [hok3 _]. destruct (andb_prop _ _ hok3) as [hcu hfree].
+  have ht : (Σ, φ) ;;; [] |- a : subst_instance ui p.(decl_type).
+  { exact (mvp_check_sound _ _ (Σ, φ) (fun _ => eq_refl) (mvp_mono_inst_sound _) [] a _ hck localenv_nil (mvp_univ_free_wf _ a hfree)). }
+  destruct ((realized_sound_in Σ g φ Σ modeled wellformed eq_refl).1 [] a _ ht) as [hw hb].
+  destruct hb as [hm _].
+  have m := hm v γ' valid ttS.
+  have m' := transpS (fun X => _ ∈ X) (interp_subst_instance g v ui _ γ' (rm_ok _ _ modeled)) m.
+  refine (transpS (fun X => X ∈ _) _ m').
+  refine (trans (interp_closed g v 0 a γ' γ _ hw (fun n hn => match Nat.nlt_0_r n hn with end)) _).
+  have e := interp_subst_instance g v u a γ (rm_ok _ _ modeled).
+  rewrite (PCUICUnivSubst.closedu_subst_instance u a hcu) in e. exact e.
+Qed.
+
+Lemma mvp_target_args_tsat ui (cu : closedu_instance 0 ui) Bs args ps γ : #|Bs| = mt.(ind_npars) -> pars_fit g mt w Bs ->
+  Forall2 (mvp_target_arg_g ui) args ps -> tsat g (subst_instance_valuation ui v) ps γ (map (interp g w (penv g w mt Bs)) args).
+Proof.
+  intros hl fit h. induction h as [|a p args ps [(j & body & -> & found & hty & hb)|[hb hc]] _ IH] in γ |- *; [exact ttS| |].
+  - cbn. rw hb. split; [|exact (IH _)].
+    refine (transpS (fun X => _ ∈ X) (interp_closedu_instance g ui u v γ _ (rm_ok _ _ modeled) cu) _).
+    rw hty. exact (mvp_target_arg_small Bs j body hl fit found).
+  - cbn. rw hb. split; [|exact (IH _)]. exact (mvp_closed_arg_mem ui a p _ γ hc).
 Qed.
 
 Theorem mvp_container_pars_fit ui (cu : closedu_instance 0 ui) cmd args Bs :
   #|cmd.(ind_params)| = cmd.(ind_npars) ->
-  Forall2 ((mvp_target_arg kt mt) ui) args (List.rev cmd.(ind_params)) ->
+  Forall2 (mvp_target_arg_g ui) args (List.rev cmd.(ind_params)) ->
   #|Bs| = mt.(ind_npars) -> pars_fit g mt w Bs ->
   pars_fit g cmd (subst_instance_valuation ui v) (map (interp g w (penv g w mt Bs)) args).
 Proof.
@@ -1152,9 +1177,10 @@ Theorem mvp_copy_pars_fit {cf : checker_flags} (Σ : global_env) (wellformed : w
   (declared : declared_minductive Σ target (mvp_compile D kn target md))
   φ u (instance : consistent_instance_ext (Σ,φ) md.(ind_universes) u)
   v (valid : satisfies v (global_ext_constraints (Σ,φ)))
+  (hD : forall c d, lookup_global D c = Some d -> lookup_global Σ.(declarations) c = Some d)
   (k : mvp_key) cmd Bs : closedu_instance 0 k.1.2 ->
   #|cmd.(ind_params)| = cmd.(ind_npars) -> forallb is_assumption cmd.(ind_params) ->
-  mvp_args_okb target md k cmd = true ->
+  mvp_args_okb D target md k cmd = true ->
   #|Bs| = #|md.(ind_params)| ->
   pars_fit g (mvp_compile D kn target md) (subst_instance_valuation u v) Bs ->
   pars_fit g cmd (subst_instance_valuation k.1.2 v)
@@ -1167,7 +1193,10 @@ Proof.
   have hpa' : forall d, In d (List.rev cmd.(ind_params)) -> d.(decl_body) = None.
   { intros d hd. apply In_rev in hd. have := proj1 (forallb_forall _ _) hpa d hd. rw /is_assumption. by destruct (decl_body d). }
   induction hargs as [|a p args ps h _ IH]; constructor.
-  - exact (mvp_arg_ok_compiled D kn target md k.1.2 a p ne h (hpa' p (or_introl eq_refl))).
+  - destruct h as [h|h]; [left|right].
+    + exact (mvp_direct_arg_ok_compiled D kn target md k.1.2 a p ne h (hpa' p (or_introl eq_refl))).
+    + split; [exact (hpa' p (or_introl eq_refl))|]. move: h. rw /mvp_closed_arg_okb.
+      move=> /andP [h1 h2]. rw h1 /=. exact (mvp_check_mono _ _ _ hD _ _ _ h2).
   - apply IH. intros d hd. exact (hpa' d (or_intror hd)).
 Qed.
 

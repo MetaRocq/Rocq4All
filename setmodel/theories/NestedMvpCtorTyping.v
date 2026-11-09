@@ -252,6 +252,16 @@ Proof.
   destruct p as [na [bd|] ty sp]; cbn in hb, hp; [discriminate|]. subst ty.
   constructor; [exact IH|]. exact ha.
 Qed.
+
+(** G6 (B1): closed assumption arguments typed at their (closed) types. *)
+Lemma subslet_closed Σ Γ (l : list term) (ps : context) :
+  All2 (fun a p => p.(decl_body) = None × closedn 0 p.(decl_type) × Σ ;;; Γ |- a : p.(decl_type)) l ps ->
+  subslet Σ Γ l ps.
+Proof.
+  induction 1 as [|a p l ps [hb [hc ha]] _ IH]; [constructor|].
+  destruct p as [na [bd|] ty sp]; cbn in hb, hc, ha; [discriminate|].
+  constructor; [exact IH|]. now rewrite subst_closedn.
+Qed.
 End Mono.
 
 (** ** The source and target environments *)
@@ -938,7 +948,7 @@ Section Copy.
 Context (k : mvp_key) (cmd : mutual_inductive_body)
   (hk : In k (mvp_keys D kn target md)) (hcm : mvp_container D k = Some cmd)
   (hcons : consistent_instance_ext Σ cmd.(ind_universes) k.1.2)
-  (hargs : mvp_args_okb target md k cmd = true).
+  (hargs : mvp_args_okb D target md k cmd = true).
 Let C := k.1.1.
 Let ui := k.1.2.
 Let Σc := arities_env (Σ0, cmd.(ind_universes)) C cmd.
@@ -973,29 +983,38 @@ Proof.
   exact (PCUICWeakeningEnvTyp.weaken_wf_local Σ Σs.1 _ wfΣ0 (nested_arities_extends Σ kn md) mvp_wf_source mvp_params_wf).
 Qed.
 
-Lemma copy_arg_src a p : mvp_arg_okb target md ui a p = true ->
-  rn (rn a) = a ×
-  (p.(decl_type)@[ui] = tSort (match p.(decl_type)@[ui] with tSort s => s | _ => Sort.type0 end) ×
-  Σs ;;; md.(ind_params) |- rn a : tSort (match p.(decl_type)@[ui] with tSort s => s | _ => Sort.type0 end)).
+Lemma copy_arg_src a p : mvp_arg_okb D target md ui a p = true ->
+  rn (rn a) = a × closedn 0 (p.(decl_type)@[ui]) × Σs ;;; md.(ind_params) |- rn a : p.(decl_type)@[ui].
 Proof.
-  destruct a; try discriminate. destruct ind as [m j]. rw /mvp_arg_okb /=.
-  destruct (m == target) eqn:e1; [|discriminate]. apply eqb_eq in e1. subst m.
-  match goal with |- context [?x == mvp_instance md] => destruct (x == mvp_instance md) eqn:e2 end; [|discriminate].
-  apply eqb_eq in e2. subst.
-  destruct (args == _) eqn:e3; [|discriminate]. apply eqb_eq in e3. subst args. cbn.
-  destruct (nth_error md.(ind_bodies) j) as [b|] eqn:hb; [|discriminate].
-  move=> /andP [e ehi]. apply eqb_eq in e. rw e.
-  have hbi : b.(ind_indices) = [] by destruct (ind_indices b).
-  have hpars : map rn (mvp_params_at #|md.(ind_params)| 0) = mvp_params_at #|md.(ind_params)| 0.
-  { rw /mvp_params_at map_map. reflexivity. }
-  rw /nested_map_inductive /= copy_swap_target hpars mvp_swap_kn hpars.
-  split; [reflexivity|split; [reflexivity|]].
-  change (mvp_instance md) with uabs.
-  change md.(ind_params) with (md.(ind_params) ,,, []).
-  exact (mvp_type_ind_src [] j b hb hbi copy_params_src).
+  rw /mvp_arg_okb. destruct (mvp_direct_arg_okb target md ui a p) eqn:hd; cbn; intros hc.
+  - clear hc. destruct a; try discriminate. destruct ind as [m j]. move: hd. rw /mvp_direct_arg_okb /=.
+    destruct (m == target) eqn:e1; [|discriminate]. apply eqb_eq in e1. subst m.
+    match goal with |- context [?x == mvp_instance md] => destruct (x == mvp_instance md) eqn:e2 end; [|discriminate].
+    apply eqb_eq in e2. subst.
+    destruct (args == _) eqn:e3; [|discriminate]. apply eqb_eq in e3. subst args. cbn.
+    destruct (nth_error md.(ind_bodies) j) as [b|] eqn:hb; [|discriminate].
+    move=> /andP [e ehi]. apply eqb_eq in e. rw e.
+    have hbi : b.(ind_indices) = [] by destruct (ind_indices b).
+    have hpars : map rn (mvp_params_at #|md.(ind_params)| 0) = mvp_params_at #|md.(ind_params)| 0.
+    { rw /mvp_params_at map_map. reflexivity. }
+    rw /nested_map_inductive /= copy_swap_target hpars mvp_swap_kn hpars.
+    split; [reflexivity|split; [reflexivity|]].
+    change (mvp_instance md) with uabs.
+    change md.(ind_params) with (md.(ind_params) ,,, []).
+    exact (mvp_type_ind_src [] j b hb hbi copy_params_src).
+  - move: hc. rw /mvp_closed_arg_okb => /andP [/andP [/andP [/andP [hcu hfree] hca] hcT] hck].
+    have ht : Σ ;;; [] |- a : p.(decl_type)@[ui].
+    { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] a _ hck localenv_nil (mvp_univ_free_wf Σ a hfree)). }
+    have [hf _] := typing_fixed Σ _ _ _ sw wfΣ0 ht mvp_swap_fixes.
+    rw hf. split; [exact hf|split; [exact hcT|]].
+    have h2 : Σs ;;; [] ,,, [] |- a : p.(decl_type)@[ui].
+    { exact (weakening_env_typing Σ _ _ _ ht Σs.1 mvp_wf_source (nested_arities_extends Σ kn md)). }
+    have hw : wf_local Σs ([] ,,, md.(ind_params)) by rw app_context_nil_l; exact copy_params_src.
+    have h3 := weakening_typing (gcc := gcc) (wfΣ := mvp_wf_source) hw h2.
+    rw (lift_closed _ _ _ hca) (lift_closed _ _ _ hcT) /= !app_context_nil_l in h3. exact h3.
 Qed.
 
-Lemma copy_args_all : All2 (fun a p => mvp_arg_okb target md ui a p = true × is_assumption p) (List.rev k.2) cmd.(ind_params).
+Lemma copy_args_all : All2 (fun a p => mvp_arg_okb D target md ui a p = true × is_assumption p) (List.rev k.2) cmd.(ind_params).
 Proof.
   have hass : All (fun d => is_assumption d) cmd.(ind_params).
   { move: (proj1 copy_icontainer). rw /mvp_icontainer => /andP [/andP [_ h] _]. exact (forallb_All _ _ h). }
@@ -1011,11 +1030,12 @@ Qed.
 
 Lemma copy_subslet_src : subslet Σs md.(ind_params) (map rn (List.rev k.2)) cmd.(ind_params)@[ui].
 Proof.
-  apply subslet_sorts. apply All2_map_left. rw /subst_instance /subst_instance_context /map_context_su.
+  apply subslet_closed. apply All2_map_left. rw /subst_instance /subst_instance_context /map_context_su.
   apply All2_map_right. apply (All2_impl copy_args_all). intros a p [ha hp].
-  destruct (copy_arg_src a p ha) as [_ [e ht]]. split.
+  destruct (copy_arg_src a p ha) as [_ [e ht]]. split; [|split].
   - destruct p as [na [bd|] ty s]; easy.
-  - eexists. split; [exact e|exact ht].
+  - exact e.
+  - exact ht.
 Qed.
 
 Lemma copy_lead_term Ξ t T :
@@ -1916,14 +1936,14 @@ Lemma mvp_copy_hyps (hord : mvp_order_okb D kn target md) (hcopy : mvp_copy_okb 
   mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) /\ mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) /\
   mvp_copy_orderb D k.1.1 cmd /\ mvp_copy_lead_okb D k.1.1 cmd /\ mvp_copy_indices_okb D cmd /\
   (forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args)) /\
-  mvp_args_okb target md k cmd.
+  mvp_args_okb D target md k cmd.
 Proof.
   intros hk hcm.
   destruct (proj1 (proj1 (mvp_copy_okb_spec D kn target md) hcopy) k cmd hk hcm) as (_ & hargs & hrf & hrs & hlead & hcix).
   have hro := proj1 (mvp_containers_orderb_spec D kn target md) (proj2 (andb_prop _ _ (proj1 (andb_prop _ _ hord)))) k cmd hk hcm.
   have hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args).
   { intros bc' c' hbc hc'. exact (proj2 (copy_body_ishape k cmd hk hcm bc' hbc) c' hc'). }
-  repeat split; try assumption. now apply (mvp_args_okb_spec target md k cmd).
+  repeat split; try assumption. now apply (mvp_args_okb_spec D target md k cmd).
 Qed.
 
 Theorem mvp_copy_ncc_typed (wfΣt : wf Σt.1) (hord : mvp_order_okb D kn target md) (hcopy : mvp_copy_okb D kn target md)

@@ -1522,7 +1522,10 @@ Qed.
     - [mvp_args_okb]: every key argument is a direct occurrence, i.e. an
       original target body at the abstract instance and the uniform
       parameters, and the container parameter it instantiates has type
-      literally [tSort] of that body's sort (conv_Sort is -only);
+      literally [tSort] of that body's sort (conv_Sort is -only),
+      or (G6) a closed universe-free term checked by [mvp_check] in the
+      earlier environment against the (closed) parameter type
+      ([mvp_closed_arg_okb]);
     - [mvp_monomorphicb]: containers are monomorphic (the compiler does not
       instantiate the container's universes);
     - [mvp_rec_fields_okb]: container fields mentioning the container are
@@ -1537,10 +1540,10 @@ Lemma mvp_monomorphicb_spec cmd : reflect (cmd.(ind_universes) = Monomorphic_ctx
 Proof. rw /mvp_monomorphicb. destruct (ind_universes cmd); constructor; congruence. Qed.
 
 Section CopyChecks.
-Context (target : kername) (md : mutual_inductive_body).
+Context (D : global_declarations) (target : kername) (md : mutual_inductive_body).
 
 (** G2: the container parameter is read at the occurrence instance [ui]. *)
-Definition mvp_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+Definition mvp_direct_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   match a with
   | tInd ind u pars =>
     (ind.(inductive_mind) == target) && (u == mvp_instance md) &&
@@ -1552,14 +1555,14 @@ Definition mvp_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   | _ => false
   end.
 
-Definition mvp_arg_ok (ui : Instance.t) (a : term) (p : context_decl) : Prop :=
+Definition mvp_direct_arg_ok (ui : Instance.t) (a : term) (p : context_decl) : Prop :=
   exists j b, a = tInd (mkInd target j) (mvp_instance md) (mvp_params_at #|md.(ind_params)| 0) /\
     nth_error md.(ind_bodies) j = Some b /\ subst_instance ui p.(decl_type) = tSort b.(ind_sort) /\
     b.(ind_indices) = [].
 
-Lemma mvp_arg_okb_spec ui a p : reflect (mvp_arg_ok ui a p) (mvp_arg_okb ui a p).
+Lemma mvp_direct_arg_okb_spec ui a p : reflect (mvp_direct_arg_ok ui a p) (mvp_direct_arg_okb ui a p).
 Proof.
-  apply iff_reflect. rw /mvp_arg_okb /mvp_arg_ok. split.
+  apply iff_reflect. rw /mvp_direct_arg_okb /mvp_direct_arg_ok. split.
   - intros (j & b & -> & hb & ht & hi). cbn. rw hb ht hi !eqb_refl. reflexivity.
   - intros h0. destruct a; try discriminate. destruct ind as [m j].
     move/andP: h0 => [/andP [/andP [e1 e2] e3] h].
@@ -1568,6 +1571,30 @@ Proof.
     destruct (nth_error (ind_bodies md) j) as [b|] eqn:hb; [|discriminate].
     move=> /andP [ht hi]. apply eqb_eq in ht. exists j, b. split; [reflexivity|]. split; [exact hb|].
     split; [exact ht|]. now destruct (ind_indices b).
+Qed.
+
+(** G6 (B1): a closed key argument.  A term that does not mention the
+    block (it is checked in the environment [D] of the earlier
+    declarations), is closed, universe-free ([mvp_univ_free], so it is
+    universe-well-formed everywhere) and checks by [mvp_check] against the
+    container parameter's type read at [ui], itself closed (so the earlier
+    key arguments do not substitute into it).  Example: [nat] for the
+    parameter of [list]. *)
+Definition mvp_closed_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  closedu 0 a && mvp_univ_free a && closedn 0 a && closedn 0 (subst_instance ui p.(decl_type)) &&
+  mvp_check (lookup_global D) mvp_mono_inst [] a (subst_instance ui p.(decl_type)).
+
+Definition mvp_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  mvp_direct_arg_okb ui a p || mvp_closed_arg_okb ui a p.
+
+Definition mvp_arg_ok (ui : Instance.t) (a : term) (p : context_decl) : Prop :=
+  mvp_direct_arg_ok ui a p \/ mvp_closed_arg_okb ui a p = true.
+
+Lemma mvp_arg_okb_spec ui a p : reflect (mvp_arg_ok ui a p) (mvp_arg_okb ui a p).
+Proof.
+  apply iff_reflect. rw /mvp_arg_okb /mvp_arg_ok. split.
+  - intros [h|h]; apply/orP; [left; now apply/mvp_direct_arg_okb_spec|now right].
+  - move/orP => [h|h]; [left; now apply/mvp_direct_arg_okb_spec|now right].
 Qed.
 
 Definition mvp_args_okb (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
@@ -1690,7 +1717,7 @@ End ContainerChecks.
     containers ([mvp_copy_indices_okb_of_free], [mvp_copy_lead_okb_of_free]). *)
 Definition mvp_container_okb (Σ : global_declarations) (k : mvp_key) (cmd : mutual_inductive_body) (target : kername)
   (md : mutual_inductive_body) : bool :=
-  closedu_instance 0 k.1.2 && mvp_args_okb target md k cmd &&
+  closedu_instance 0 k.1.2 && mvp_args_okb Σ target md k cmd &&
   mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) &&
   mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) &&
   mvp_copy_lead_okb Σ k.1.1 cmd && mvp_copy_indices_okb Σ cmd.
@@ -1713,7 +1740,7 @@ Definition mvp_copy_okb Σ kn target md : bool :=
 
 Lemma mvp_copy_okb_spec Σ kn target md : mvp_copy_okb Σ kn target md = true <->
   (forall k cmd, In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd ->
-    closedu_instance 0 k.1.2 /\ Forall2 (mvp_arg_ok target md k.1.2) k.2 (List.rev cmd.(ind_params)) /\
+    closedu_instance 0 k.1.2 /\ Forall2 (mvp_arg_ok Σ target md k.1.2) k.2 (List.rev cmd.(ind_params)) /\
     mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) = true /\
     mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true /\
     mvp_copy_lead_okb Σ k.1.1 cmd = true /\ mvp_copy_indices_okb Σ cmd = true) /\
@@ -1756,7 +1783,7 @@ Qed.
 
 Lemma mvp_copy_okb_of_direct Σ kn target md (cmd_ok : forall k cmd, In k (mvp_keys Σ kn target md) ->
     mvp_container Σ k = Some cmd ->
-    closedu_instance 0 k.1.2 && mvp_args_okb target md k cmd &&
+    closedu_instance 0 k.1.2 && mvp_args_okb Σ target md k cmd &&
     mvp_ctors_allb cmd (mvp_rec_fields_direct_okb k.1.1 cmd 0) &&
     mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) &&
     mvp_copy_lead_okb Σ k.1.1 cmd && mvp_copy_indices_okb Σ cmd) (hr : mvp_copies_recb Σ kn target md) :
