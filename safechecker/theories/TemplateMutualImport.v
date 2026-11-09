@@ -9,7 +9,7 @@ From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuard PCUICPositivityDefault PCUICComparisonPositivity.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun LeanMutualNamespace LeanMutualResolve.
+From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun LeanMutualNamespace LeanMutualResolve LeanMutualOrigins.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateNestedKernel TemplateKernelView.
 
 Inductive mutual_checker_outcome :=
@@ -221,4 +221,71 @@ Proof.
  split; [exact parsed|]. split; [exact resolution|]. split; [exact trace|].
  split; [exact decls|]. split; [|exact checked_run].
  eapply mutual_resolved_registry_coherent; [exact (unique f parsed)|exact resolution].
+Qed.
+
+(** Kernel elaboration changes declaration payloads but preserves their names
+    and kinds, so source-origin classification survives into accepted output.
+    This does not identify the elaborated payload with its source meaning. *)
+Lemma mutual_kernel_decl_origin ds univs retro prefix key decl :
+ mutual_source_origin ds key decl ->
+ mutual_source_origin ds key (kernel_decl_view univs retro prefix key decl).
+Proof.
+ destruct decl as [cb|mb]; cbn [kernel_decl_view].
+ - destruct (TemplateDirectEnvCheck.direct_registered_tags retro key);
+     apply mutual_constant_origin_rebuild.
+ - apply mutual_inductive_origin_rebuild.
+Qed.
+
+Lemma mutual_kernel_decls_origin ds univs retro declarations :
+ Forall (fun kd => mutual_source_origin ds (fst kd) (snd kd)) declarations ->
+ Forall (fun kd => mutual_source_origin ds (fst kd) (snd kd))
+   (kernel_decls_view univs retro declarations).
+Proof.
+ intro origins. induction origins as [|[key decl] tail source rest IH];
+   cbn [kernel_decls_view]; constructor; auto.
+ now apply mutual_kernel_decl_origin.
+Qed.
+
+Theorem run_mutual_import_source_origins {tgc : TemplateGuardChecker} sprop input checked :
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists source resolved groups st raw,
+ parse_lean input = Some source /\
+ mutual_resolve_lines rs_init [] (lf_lines source) = IOk (resolved,groups) /\
+ graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+   (CImport st_init (List.rev (rs_decls resolved))) (IOk st) /\
+ raw.(Ast.Env.declarations) = st_decls st /\
+ (forall key decl, KernameMap.find key (st_globals st) = Some decl ->
+    mutual_source_origin (List.rev (rs_decls resolved)) key decl) /\
+ Forall (fun kd => mutual_source_origin (List.rev (rs_decls resolved)) (fst kd) (snd kd))
+   checked.(Ast.Env.declarations) /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked.
+Proof.
+ intro accepted. destruct (run_mutual_import_accepted sprop input checked accepted)
+   as [raw [imported checked_run]].
+ destruct (mutual_file_execution _ _ imported) as [source [parsed executed]].
+ destruct (mutual_import_source_origins _ _ executed)
+   as [resolved [groups [st [resolution [trace [output [globals emitted]]]]]]].
+ exists source,resolved,groups,st,raw.
+ split; [exact parsed|]. split; [exact resolution|]. split; [exact trace|].
+ split; [exact output|]. split; [exact globals|]. split; [|exact checked_run].
+ pose proof (run_template_nested_kernel_environment_view sprop raw checked checked_run) as [view _].
+ rewrite view. cbn [kernel_env_view Ast.Env.declarations].
+ now apply mutual_kernel_decls_origin.
+Qed.
+
+Corollary run_mutual_import_no_foreign_inductives {tgc : TemplateGuardChecker} sprop input checked :
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists source resolved groups,
+ parse_lean input = Some source /\
+ mutual_resolve_lines rs_init [] (lf_lines source) = IOk (resolved,groups) /\
+ (forall key mb, In (key,Ast.Env.InductiveDecl mb) checked.(Ast.Env.declarations) ->
+   exists i mask, In (XDInd i) (List.rev (rs_decls resolved)) /\
+     key = kn (xi_name i) mask).
+Proof.
+ intro accepted. destruct (run_mutual_import_source_origins sprop input checked accepted)
+   as [source [resolved [groups [st [raw
+     [parsed [resolution [trace [output [globals [emitted checked_run]]]]]]]]]]].
+ exists source,resolved,groups. split; [exact parsed|]. split; [exact resolution|].
+ intros key mb present. apply (mutual_inductive_origin _ key mb).
+ exact (proj1 (Forall_forall _ _) emitted (key,Ast.Env.InductiveDecl mb) present).
 Qed.

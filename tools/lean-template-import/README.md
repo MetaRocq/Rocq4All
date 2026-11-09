@@ -141,6 +141,27 @@ not an assumption that generated environments are correctly named.
 annotation correspondence from the actual translation graph. The naming check is
 a proof-side condition here; normal import and checker behavior are unchanged.
 
+`LeanMutualOrigins` establishes import-wide provenance by functional induction
+across the actual mutual translator. Its invariant covers every lookup in
+`st_globals`, including temporary arities and recursor signatures, and every
+record in `st_decls`. A generated declaration must be a specialization of an
+owned source declaration of the same kind, a constructor-parameter certificate
+of an owned constructor, a recursor of an owned family, or a quotient certificate
+of an owned primitive. Registry permissions come from actual resolution, not a
+caller-supplied origin certificate, naming test, or output assumption.
+`mutual_import_source_origins` applies this to every completed successful import.
+`run_mutual_import_source_origins` transports it through the kernel's term view
+to accepted checked output; in particular, every emitted inductive block has a
+resolved source-inductive owner. Formal controls reject interpreting a source
+constant or quotient primitive as an inductive owner.
+
+This closes the key-and-kind provenance component, not the full state invariant:
+the relation deliberately leaves declaration payloads unconstrained. In
+particular it does not yet equate global universe arities, constructor member
+metadata, translated constant bodies, or certificate contents with the source.
+Those value/reference facts, preservation under later global updates, and
+source-expanded readability are still needed for general source-file equality.
+
 The ordinary nested-recursor path now uses the proved ordered closure.
 Explicit mutual-source blocks retain their proved native simultaneous binding.
 The previous auxiliary Bekić closure fails on a rose-tree container nested inside another inductive: its
