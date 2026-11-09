@@ -1181,9 +1181,195 @@ Definition step_translate (st : istate) (env : uenv) (e : xexpr) : M (term * ist
     end
   end.
 
+(** *** Annotation along the export DAG (S1)
+
+    [ann_x g ctx c e t] annotates [t], the translation of [e], as
+    [annotate g ctx t] does, walking [e] alongside [t]: a node
+    [XShared u _] met twice in the same context is annotated once
+    ([am_tab], keyed by the id [u] and the id [c] of the context in
+    [am_ctx]; [None]: a context with a binder type that is not a
+    shared node, no memo). Every case computes what [step_annotate]
+    computes, in its order; a shape it does not expect falls back to
+    [annotate]. *)
+Record amemo := {
+  am_next : N;
+  am_ctx : PositiveMap.t (list ((N * N) * N));
+  am_tab : PositiveMap.t (list (N * term)) }.
+
+Definition am_init : amemo := {| am_next := 1; am_ctx := PositiveMap.empty _; am_tab := PositiveMap.empty _ |}.
+
+Fixpoint am_assoc {A} (k : N) (l : list (N * A)) : option A :=
+  match l with
+  | [] => None
+  | (k', a) :: l => if N.eqb k k' then Some a else am_assoc k l
+  end.
+
+Fixpoint am_assoc2 (k : N * N) (l : list ((N * N) * N)) : option N :=
+  match l with
+  | [] => None
+  | (k', a) :: l => if N.eqb (fst k) (fst k') && N.eqb (snd k) (snd k') then Some a else am_assoc2 k l
+  end.
+
+Definition am_bucket {A} (m : PositiveMap.t (list A)) (u : N) : list A :=
+  match PositiveMap.find (N.succ_pos u) m with Some l => l | None => [] end.
+
+Definition am_find (am : amemo) (u c : N) : option term := am_assoc c (am_bucket (am_tab am) u).
+
+Definition am_add (am : amemo) (u c : N) (t : term) : amemo :=
+  {| am_next := am_next am; am_ctx := am_ctx am;
+     am_tab := PositiveMap.add (N.succ_pos u) ((c, t) :: am_bucket (am_tab am) u) (am_tab am) |}.
+
+(** The id of the context [c] extended by a binder of key [k]. *)
+Definition am_push (am : amemo) (c : option N) (k : option (N * N)) : option N * amemo :=
+  match c, k with
+  | Some c, Some k =>
+    let l := am_bucket (am_ctx am) c in
+    match am_assoc2 k l with
+    | Some c' => (Some c', am)
+    | None => let c' := am_next am in
+      (Some c', {| am_next := N.succ c'; am_ctx := PositiveMap.add (N.succ_pos c) ((k, c') :: l) (am_ctx am);
+                   am_tab := am_tab am |})
+    end
+  | _, _ => (None, am)
+  end.
+
+Definition xid (e : xexpr) : option N := match e with XShared u _ => Some u | _ => None end.
+
+Definition bkey (a : xexpr) (v : option xexpr) : option (N * N) :=
+  match xid a, v with
+  | Some u, None => Some (u, 0%N)
+  | Some u, Some v => match xid v with Some w => Some (u, N.succ w) | None => None end
+  | None, _ => None
+  end.
+
+Definition athunk := term -> amemo -> M (term * amemo).
+
+Fixpoint run_thunks (ths : list athunk) (ls : list term) (am : amemo) : M (list term * amemo) :=
+  match ths, ls with
+  | th :: ths, t :: ls => mlet (t, am) := th t am in mlet (ts, am) := run_thunks ths ls am in mret (t :: ts, am)
+  | _, _ => mret ([], am)
+  end.
+
+Section AnnX.
+Variable g : genv.
+
+(** The head of an application spine with the thunks of its arguments
+    ([ths]), against [t], the translation of the whole spine: [pth], a
+    projection head's scrutinee; [hth], any other head. *)
+Definition ann_head (ctx : Env.context) (pth hth : option athunk)
+    (ths : list athunk) (t : term) (am : amemo) : M (term * amemo) :=
+  let fallback := mlet t := annotate g ctx t in mret (t, am) in
+  match t with
+  | tApp h0 l =>
+    let n := List.length ths in
+    if Nat.ltb (List.length l) n then fallback else
+    let l0 := firstn (List.length l - n) l in
+    let ls := skipn (List.length l - n) l in
+    match pth, h0, l0 with
+    | Some pth, tVar encoded, [tc] =>
+      if negb (String.prefix projection_prefix encoded) then mdecline "unsupported free variable" else
+      match last_colon encoded 0 None with
+      | None => mdecline "String.rindex"
+      | Some split =>
+        if Nat.ltb split 11 then mdecline "String.sub" else
+        let name := String.substring 11 (split - 11) encoded in
+        match parse_decimal (String.substring (S split) (String.length encoded - split - 1) encoded) with
+        | None => mdecline "int_of_string"
+        | Some k =>
+          mlet (c', am) := pth tc am in
+          mlet ty := infer g ctx c' in
+          mlet ty := whnf g ty in
+          match fst (deapp ty) with
+          | tInd i _ =>
+            let actual := snd (inductive_mind i) in
+            if negb (String.prefix (name ^ "@") actual) then mreject "projection structure name mismatch"
+            else
+              mlet (rest, am) := run_thunks ths ls am in
+              mlet p := project g ctx (N.to_nat k) c' in
+              mret (app p rest, am)
+          | _ => mreject "projection scrutinee is not an inductive"
+          end
+        end
+      end
+    | Some _, _, _ => fallback
+    | None, tVar _, _ => fallback
+    | None, _, [] =>
+      match hth with
+      | Some hth =>
+        mlet (xs, am) := run_thunks ths ls am in
+        mlet (f, am) := hth h0 am in
+        mret (app f xs, am)
+      | None => fallback
+      end
+    | None, _, _ =>
+      mlet ys := mmap (annotate g ctx) l0 in
+      mlet (xs, am) := run_thunks ths ls am in
+      mlet f := annotate g ctx h0 in
+      mret (app f (ys ++ xs)%list, am)
+    end
+  | _ => fallback
+  end.
+
+Fixpoint ann_x (ctx : Env.context) (c : option N) (e : xexpr) (t : term) (am : amemo) {struct e} : M (term * amemo) :=
+  let fallback := mlet t := annotate g ctx t in mret (t, am) in
+  match e with
+  | XShared u e0 =>
+    match c with
+    | Some ci =>
+      match am_find am u ci with
+      | Some r => mret (r, am)
+      | None => mlet (r, am) := ann_x ctx c e0 t am in mret (r, am_add am u ci r)
+      end
+    | None => ann_x ctx c e0 t am
+    end
+  | XPi _ a b =>
+    match t with
+    | tProd n ta tb =>
+      mlet (a', am) := ann_x ctx c a ta am in
+      mlet n := annotate_name g ctx n a' in
+      let '(c', am) := am_push am c (bkey a None) in
+      mlet (b', am) := ann_x (Env.vass n a' :: ctx) c' b tb am in
+      mret (tProd n a' b', am)
+    | _ => fallback
+    end
+  | XLam _ a b =>
+    match t with
+    | tLambda n ta tb =>
+      mlet (a', am) := ann_x ctx c a ta am in
+      mlet n := annotate_name g ctx n a' in
+      let '(c', am) := am_push am c (bkey a None) in
+      mlet (b', am) := ann_x (Env.vass n a' :: ctx) c' b tb am in
+      mret (tLambda n a' b', am)
+    | _ => fallback
+    end
+  | XLet _ a v b =>
+    match t with
+    | tLetIn n tv ta tb =>
+      mlet (a', am) := ann_x ctx c a ta am in
+      mlet n := annotate_name g ctx n a' in
+      mlet (v', am) := ann_x ctx c v tv am in
+      let '(c', am) := am_push am c (bkey a (Some v)) in
+      mlet (b', am) := ann_x (Env.vdef n v' a' :: ctx) c' b tb am in
+      mret (tLetIn n v' a' b', am)
+    | _ => fallback
+    end
+  | XProj _ _ cx => ann_head ctx (Some (ann_x ctx c cx)) None [] t am
+  | XApp f x =>
+    let fix go (f : xexpr) (ths : list athunk) {struct f} : M (term * amemo) :=
+      match f with
+      | XApp f x => go f (ann_x ctx c x :: ths)
+      | XShared _ (XApp f x) => go f (ann_x ctx c x :: ths)
+      | XProj _ _ cx | XShared _ (XProj _ _ cx) => ann_head ctx (Some (ann_x ctx c cx)) None ths t am
+      | _ => ann_head ctx None (Some (ann_x ctx c f)) ths t am
+      end in
+    go f [ann_x ctx c x]
+  | _ => fallback
+  end.
+End AnnX.
+
 Definition translate_annotated (st : istate) (env : uenv) (e : xexpr) : M (term * istate) :=
   mlet (t, st) := translate st env e in
-  mlet t := annotate (st_globals st) [] t in
+  mlet (t, _) := ann_x (st_globals st) [] (Some 0%N) e t am_init in
   mret (t, st).
 
 Definition build_constant (st : istate) (env : uenv) (uctx : universes_decl) (mask : N) (n : lean_name)

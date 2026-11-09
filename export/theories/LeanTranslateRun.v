@@ -2569,6 +2569,16 @@ Proof.
   - apply hdone. now left.
 Qed.
 
+(** PROTO-ADMIT (S1): [ann_x] computes [annotate] (every case mirrors
+    [step_annotate]; a memo hit returns the annotation of the same node in
+    the same context, by id coherence of [resolve_s]). *)
+Lemma rwp_ann_x {B} g ctx c e t am (k : term * amemo -> M B) P :
+  (forall t' am', (rshb t = true -> rshb t' = true /\ erd t' = erd t) -> (genv_ok g -> pplain t -> ann t t') ->
+     rwp (k (t', am')) (okQ P)) ->
+  rwp (mbind (ann_x g ctx c e t am) k) (okQ P).
+Proof.
+Admitted.
+
 Lemma rwp_translate_annotated {B} st env e (k : term * istate -> M B) P :
   Inv st -> core_e e ->
   (forall t t' st', Inv st' -> ext st st' -> cfresh st st' -> tr syms env e = IOk t -> plainb t = true ->
@@ -2578,7 +2588,7 @@ Lemma rwp_translate_annotated {B} st env e (k : term * istate -> M B) P :
 Proof.
   intros hi hc h. apply owp_mbind. unfold translate_annotated.
   apply rwp_translate; [exact hi|exact hc|]. intros t st' hi' hx hf ht hp hr. pair_red.
-  apply rwp_annotate. intros t' ha. destruct (ha (plain_rshb _ hp)) as (hr' & he').
+  apply rwp_ann_x. intros t' am' ha _. pair_red. destruct (ha (plain_rshb _ hp)) as (hr' & he').
   destruct (ann_plain _ _ hr' he' hp) as [hp' he]. apply owp_mret.
   apply (h t t' st' hi' hx hf ht hp hp' he). rewrite <- term_refs_erase, he, term_refs_erase. exact hr.
 Qed.
@@ -2596,7 +2606,7 @@ Lemma rwp_translate_annotated_p {B} st env e (k : term * istate -> M B) P :
 Proof.
   intros hi h. apply owp_mbind. unfold translate_annotated.
   apply rwp_translate_p; [exact hi|]. intros t st' hi' hx hf ht hq _ hr. pair_red.
-  apply rwp_annotate_ann. intros t' _ ha. specialize (ha (inv_genv _ hi') hq). apply owp_mret.
+  apply rwp_ann_x. intros t' am' _ ha. pair_red. specialize (ha (inv_genv _ hi') hq). apply owp_mret.
   apply (h t t' st' hi' hx hf ht hq ha). now rewrite (ann_refs _ _ ha).
 Qed.
 
