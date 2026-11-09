@@ -20,7 +20,7 @@ From MetaRocq.PCUIC Require PCUICSigmaCalculus PCUICInstConv.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclarations NestedMutualTyping
   NestedMutualChecking NestedStagedTyping NestedInductiveRenaming NestedInductiveRenamingTyping
   NestedInductiveRenamingPrefix FreshNameInvariance NestedMvpCompile NestedMvpTarget NestedMvpTyping NestedMutualSyntax
-  ModelPCUICLemmas NestedMvpInfer NestedMvpCtxInst.
+  ModelPCUICLemmas NestedMvpInfer NestedMvpCtxInst NestedMvpILead.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -262,6 +262,32 @@ Proof.
   intros x hx. rewrite /PCUICSigmaCalculus.up /PCUICSigmaCalculus.ren /PCUICSigmaCalculus.lift_renaming.
   destruct (Nat.leb_spec i x) as [h|h]; [|reflexivity].
   rewrite /PCUICSigmaCalculus.subst_fn mvp_params_at_nth; [Lia.lia|]. cbn. f_equal. Lia.lia.
+Qed.
+
+(** G5: the index context of a copy is the container's index context under
+    the key universe instance and the key parameter substitution. *)
+Lemma mvp_copy_indices_context (k : mvp_key) b :
+  (forall d, In d b.(ind_indices) -> d.(decl_body) = None) ->
+  nested_binders_context (mvp_copy_indices k b) = subst_context (List.rev k.2) 0 (subst_instance k.1.2 b.(ind_indices)).
+Proof.
+  rewrite /nested_binders_context /mvp_copy_indices.
+  induction (ind_indices b) as [|[na [bd|] T s] I IH]; intros ha; [reflexivity| |].
+  { by have := ha _ (or_introl eq_refl). }
+  cbn [List.rev]. rewrite mapi_app map_app List.rev_app_distr IH; [intros d hd; exact (ha d (or_intror hd))|].
+  cbn. rewrite subst_context_snoc. rewrite List.length_rev Nat.add_0_r Nat.add_0_r.
+  f_equal. rewrite /subst_decl /map_decl /nested_binder_decl /mvp_copy_index_binder /vass. cbn.
+  now rewrite length_map.
+Qed.
+
+Lemma closed_ctx_subst s k (ctx : context) : closedn_ctx k ctx -> subst_context s k ctx = ctx.
+Proof.
+  induction ctx as [|d ctx IH] in k |- *; [reflexivity|].
+  rewrite closedn_ctx_cons subst_context_snoc. move/andP => [hc hd].
+  rewrite (IH _ hc). f_equal.
+  destruct d as [na [b|] T s']; rewrite /subst_decl /map_decl; cbn in *;
+    rewrite /test_decl in hd; cbn in hd.
+  - move/andP: hd => [hb hT]. rewrite !subst_closedn //; rewrite Nat.add_comm //.
+  - rewrite subst_closedn //; rewrite Nat.add_comm //.
 Qed.
 
 Section Env.
@@ -1040,6 +1066,41 @@ Proof.
     (declared_minductive_to_gen (wfΣ := wfΣ0) copy_declared) ht hcons).
 Qed.
 
+
+(** G5: copy index restriction.  The container's index context is checked
+    alone ([mvp_ctx_check] in the empty context, so it cannot mention the
+    container parameters); the copy's index context is then the container's
+    under [ui] and is well formed after the target parameters. *)
+Lemma copy_indices_wf b0 bc : nth_error cmd.(ind_bodies) b0 = Some bc ->
+  mvp_ctx_check (lookup_global D) mvp_mono_inst [] bc.(ind_indices) ->
+  (nested_binders_context (mvp_copy_indices k bc) = subst_instance ui bc.(ind_indices)) ×
+  wf_local Σ (md.(ind_params) ,,, nested_binders_context (mvp_copy_indices k bc)).
+Proof.
+  intros hb hc.
+  pose proof (Alli_nth_error _ _ _ _ _ _ (onInductives copy_onI) hb) as ob.
+  destruct (onArity ob) as [_ [s' [ht0 _]]].
+  have hu : is_true (wf_universes Σu (ind_type bc)) by exact (proj1 (andb_prop _ _ (typing_wf_universes (Σ := Σu) wfΣ0 ht0))).
+  rewrite (ind_arity_eq ob) in hu.
+  destruct (andb_prop _ _ (wf_universes_it_mkProd_or_LetIn_inv hu)) as [_ hu'].
+  destruct (andb_prop _ _ (wf_universes_it_mkProd_or_LetIn_inv hu')) as [hI _].
+  have hI' : forallb (fun d => wf_universes Σu d.(decl_type)) bc.(ind_indices).
+  { move: hI. rewrite /wf_ctx_universes. apply forallb_impl. intros d _.
+    rewrite /wf_decl_universes /on_decl_universes. move/and3P => [_ h _]. exact h. }
+  have hw := mvp_ctx_check_sound (lookup_global D) mvp_mono_inst Σu (fun _ => eq_refl) (mvp_mono_inst_sound Σu)
+    [] _ hc localenv_nil hI'.
+  rewrite app_context_nil_l in hw.
+  have hcl : closedn_ctx 0 bc.(ind_indices) by exact (closed_wf_local (Σ := Σu) wfΣ0 (hw gc)).
+  have e : nested_binders_context (mvp_copy_indices k bc) = subst_instance ui bc.(ind_indices).
+  { rewrite mvp_copy_indices_context; [exact (mvp_ctx_check_assumptions _ _ _ _ hc)|].
+    apply closed_ctx_subst. now rewrite closedn_subst_instance_context. }
+  split; [exact e|]. rewrite e.
+  have hwi : wf_local Σ (subst_instance ui bc.(ind_indices)).
+  { exact (wf_local_subst_instance_decl Σ bc.(ind_indices) C (InductiveDecl cmd) ui wfΣ0
+      (declared_minductive_to_gen (wfΣ := wfΣ0) copy_declared) (hw gc) hcons). }
+  have h : wf_local Σ ([] ,,, md.(ind_params) ,,, lift_context #|md.(ind_params)| 0 (subst_instance ui bc.(ind_indices))).
+  { apply (weakening_wf_local (Σ := Σ) (wfΣ := wfΣ0)); [rewrite app_context_nil_l; exact hwi|rewrite app_context_nil_l; exact mvp_params_wf]. }
+  rewrite app_context_nil_l closed_ctx_lift in h; [now rewrite closedn_subst_instance_context|exact h].
+Qed.
 
 (** G5: an index instance checked in the container ([mvp_inst_check_sound],
     in [Σu]) read in the target, under the key universe instance and the
