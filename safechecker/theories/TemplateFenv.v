@@ -7,7 +7,10 @@
     the executable reads. Positions count from the oldest declaration
     (position 1); [fe_arr] maps a position back to its declaration and
     [fe_cell] holds per-position data computed once when the declaration is
-    added ([cell], currently the completed signature of an inductive block).
+    added ([cell]: the completed signature of an inductive block, one
+    completed signature per body). [fe_quots] lists the registered quotient
+    constants and [fe_nats] the [Nat]-tagged ones, maintained incrementally
+    instead of rescanning the list.
 
     Deviation from the kernel. Rocq's [Environ] keeps hashed maps keyed by
     constant and by mutual inductive names ([Cmap_env], [Mindmap_env]) and no
@@ -47,12 +50,31 @@ Record fenv := mkfenv {
   fe_n     : N;                                              (* #|fe_list| *)
   fe_index : KernameMap.t (positive * Ast.Env.global_decl);  (* newest wins *)
   fe_arr   : PositiveMap.t (kername * Ast.Env.global_decl);  (* 1 = oldest *)
-  fe_cell  : PositiveMap.t cell
+  fe_cell  : PositiveMap.t cell;
+  fe_quots : list kername;                                   (* template_quot_names_of fe_list *)
+  fe_nats  : list (kername * NatLit.nat_role)                (* template_nat_ops_of fe_list *)
 }.
 
 Definition fe_empty : fenv :=
   {| fe_list := []; fe_n := 0%N; fe_index := KernameMap.empty _;
-     fe_arr := PositiveMap.empty _; fe_cell := PositiveMap.empty _ |}.
+     fe_arr := PositiveMap.empty _; fe_cell := PositiveMap.empty _; fe_quots := []; fe_nats := [] |}.
+
+(** The quotient list after adding one declaration (the step of
+    [template_quot_names_of]). *)
+Definition quot_step (d : kername * Ast.Env.global_decl) (qs : list kername) : list kername :=
+  match d.2 with
+  | Ast.Env.ConstantDecl cb => match cb.(Ast.Env.cst_quot) with Some _ => d.1 :: qs | None => qs end
+  | _ => qs
+  end.
+
+(** natlit: the [Nat]-tagged constants after adding one declaration (the
+    step of [template_nat_ops_of]), kept like [fe_quots]. *)
+Definition nat_step (d : kername * Ast.Env.global_decl) (ns : list (kername * NatLit.nat_role))
+  : list (kername * NatLit.nat_role) :=
+  match d.2 with
+  | Ast.Env.ConstantDecl cb => match cb.(Ast.Env.cst_nat_op) with Some r => (d.1, r) :: ns | None => ns end
+  | _ => ns
+  end.
 
 (** Adding one declaration: it gets the next position. *)
 Definition fe_step (d : kername * Ast.Env.global_decl) (fe : fenv) : fenv :=
@@ -61,7 +83,9 @@ Definition fe_step (d : kername * Ast.Env.global_decl) (fe : fenv) : fenv :=
      fe_n := Npos p;
      fe_index := KernameMap.add d.1 (p, d.2) fe.(fe_index);
      fe_arr := PositiveMap.add p d fe.(fe_arr);
-     fe_cell := PositiveMap.add p (cell_of d.2) fe.(fe_cell) |}.
+     fe_cell := PositiveMap.add p (cell_of d.2) fe.(fe_cell);
+     fe_quots := quot_step d fe.(fe_quots);
+     fe_nats := nat_step d fe.(fe_nats) |}.
 
 Definition fenv_of (Σ : Ast.Env.global_declarations) : fenv := fold_right fe_step fe_empty Σ.
 
@@ -240,12 +264,13 @@ Proof. intros built. rewrite (fenv_built_pin fe built) at 1. apply fe_freshb_of.
 Definition fe_signature (fe : fenv) (ind : inductive)
   : option (template_mutual_signature * template_inductive_signature) :=
   match KernameMap.find ind.(inductive_mind) fe.(fe_index) with
-  | Some (p, Ast.Env.InductiveDecl md) =>
-      match fe_cell_at fe p, nth_error md.(Ast.Env.ind_bodies) ind.(inductive_ind) with
-      | Some (Some sm), Some id => Some (sm, completed_inductive_signature id)
-      | _, _ => None
+  | Some (p, _) =>
+      match fe_cell_at fe p with
+      | Some (Some sm) =>
+          option_map (fun sb => (sm, sb)) (nth_error sm.(signature_bodies) ind.(inductive_ind))
+      | _ => None
       end
-  | _ => None
+  | None => None
   end.
 
 Lemma fe_signature_of Σ ind :
@@ -257,11 +282,36 @@ Proof.
   rewrite <- fe_lookup_of. unfold fe_lookup.
   destruct (KernameMap.find (inductive_mind ind) (fe_index (fenv_of Σ))) as [[p d]|] eqn:found;
     cbn [option_map snd]; [|reflexivity].
-  destruct d as [cb|md]; [reflexivity|].
   apply fe_index_pos in found as [_ at_p].
-  rewrite fe_cell_at_of, at_p. cbn [option_map snd cell_of].
+  rewrite fe_cell_at_of, at_p. cbn [option_map snd].
+  destruct d as [cb|md]; [reflexivity|]. cbn [cell_of signature_bodies completed_mutual_signature].
+  rewrite nth_error_map.
   destruct (nth_error (Ast.Env.ind_bodies md) (inductive_ind ind)); reflexivity.
 Qed.
+
+(** The quotient constants, maintained by [fe_step]. *)
+Lemma fe_quots_of Σ : fe_quots (fenv_of Σ) = template_quot_names_of Σ.
+Proof.
+  induction Σ as [|[k d] Σ ih]; [reflexivity|].
+  rewrite fenv_of_cons. cbn [fe_step fe_quots]. rewrite ih.
+  unfold quot_step, template_quot_names_of. cbn [filter fst snd].
+  destruct d as [cb|md]; [|reflexivity]. now destruct (Ast.Env.cst_quot cb).
+Qed.
+
+Lemma fe_quots_built fe : fenv_built fe -> fe_quots fe = template_quot_names_of (fe_list fe).
+Proof. intros built. rewrite (fenv_built_pin fe built) at 1. apply fe_quots_of. Qed.
+
+(** The [Nat]-tagged constants, maintained by [fe_step]. *)
+Lemma fe_nats_of Σ : fe_nats (fenv_of Σ) = template_nat_ops_of Σ.
+Proof.
+  induction Σ as [|[k d] Σ ih]; [reflexivity|].
+  rewrite fenv_of_cons. cbn [fe_step fe_nats]. rewrite ih.
+  unfold nat_step, template_nat_ops_of. cbn [fold_right fst snd].
+  destruct d as [cb|md]; [|reflexivity]. now destruct (Ast.Env.cst_nat_op cb).
+Qed.
+
+Lemma fe_nats_built fe : fenv_built fe -> fe_nats fe = template_nat_ops_of (fe_list fe).
+Proof. intros built. rewrite (fenv_built_pin fe built) at 1. apply fe_nats_of. Qed.
 
 Lemma fe_inductive_built fe ind : fenv_built fe -> fe_inductive fe ind = template_inductive (fe_list fe) ind.
 Proof. intros built. rewrite (fenv_built_pin fe built) at 1. apply fe_inductive_of. Qed.

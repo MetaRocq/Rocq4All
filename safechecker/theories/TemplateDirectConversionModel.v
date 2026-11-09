@@ -203,6 +203,23 @@ Definition fenv_direct_signatures declarations (fe : fenv) : direct_signature_ba
   direct_signature_read := fe_lookup fe
 |}.
 
+(** The constructor sites of the spine checker ([direct_saturated],
+    [direct_global_application]) read through [direct_signature_read]; on the
+    indexed backend this is the map lookup [fe_constructor]. *)
+Lemma fenv_signatures_constructor declarations fe ind k :
+  template_constructor_with (@direct_signature_read declarations (fenv_direct_signatures declarations fe)) ind k =
+  fe_constructor fe ind k.
+Proof.
+  cbn [direct_signature_read fenv_direct_signatures].
+  unfold template_constructor_with, template_inductive_with, fe_constructor, fe_inductive.
+  now destruct (fe_lookup fe (inductive_mind ind)) as [[]|].
+Qed.
+
+Lemma fenv_signatures_constructor_of declarations ind k :
+  template_constructor_with (@direct_signature_read declarations (fenv_direct_signatures declarations (fenv_of declarations))) ind k =
+  template_constructor declarations ind k.
+Proof. rw fenv_signatures_constructor. apply fe_constructor_of. Qed.
+
 Class direct_environment_contract {cf : checker_flags} (Σ : global_env_ext)
     declarations (signatures : direct_signature_backend declarations) : Prop := {
   direct_environment_view : template_environment_view Σ declarations;

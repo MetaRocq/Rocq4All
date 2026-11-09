@@ -213,7 +213,9 @@ Definition direct_prefix (decls : Ast.Env.global_declarations) : Ast.Env.global_
 
 (** One declaration, against the indexed environment [fe] of the checked
     prefix (as the kernel looks globals up in a map): freshness and the
-    conversion engine read [fe]'s index, everything else its list. *)
+    conversion engine read [fe]'s index, the quotient names and Nat
+    operations its incrementally kept lists [fe_quots] and [fe_nats],
+    everything else its list. *)
 Definition direct_global_declaration : fenv ->
     kername -> Ast.Env.global_decl -> partial (option Ast.Env.global_decl) :=
   let check_universes := on_udecl_dec univs in
@@ -230,10 +232,10 @@ Definition direct_global_declaration : fenv ->
             let prepared := prepare_universes constraints in
             let valid_instance := direct_prepared_instanceb levels prepared in
             let signatures := fenv_direct_signatures decls fe in
-            direct_bind (direct_constant_declaration decls (template_prepared_universes_nat prepared retro (template_quot_names_of decls) (template_nat_ops_of decls) NatLit.nat_max_bits)
+            direct_bind (direct_constant_declaration decls (template_prepared_universes_nat prepared retro (fe_quots fe) (fe_nats fe) NatLit.nat_max_bits)
               (signature_backend := signatures)
               (backend := reader_split_model (fe_lookup fe) decls
-                (template_prepared_universes_nat prepared retro (template_quot_names_of decls) (template_nat_ops_of decls) NatLit.nat_max_bits))
+                (template_prepared_universes_nat prepared retro (fe_quots fe) (fe_nats fe) NatLit.nat_max_bits))
               (direct_sortb sprop levels) valid_instance (guard fe Σ) retro kn c)
               (fun _ => p_ret (Some (Ast.Env.ConstantDecl
                 (direct_constant_view decls (signature_backend := signatures) valid_instance c))))
@@ -287,9 +289,9 @@ Proof. apply fe_freshb_of. Qed.
 
 (** Unfold one declaration step at [fenv_of decls] to the list reading. *)
 Ltac fenv_decl_unfold :=
-  unfold direct_global_declaration; cbv beta zeta; rewrite ?fe_freshb_direct ?fe_list_of.
+  unfold direct_global_declaration; cbv beta zeta; rewrite ?fe_freshb_direct ?fe_quots_of ?fe_nats_of ?fe_list_of.
 Ltac fenv_decl_unfold_in h :=
-  unfold direct_global_declaration in h; cbv beta zeta in h; rewrite ?fe_freshb_direct ?fe_list_of in h.
+  unfold direct_global_declaration in h; cbv beta zeta in h; rewrite ?fe_freshb_direct ?fe_quots_of ?fe_nats_of ?fe_list_of in h.
 
 Section Walk.
 Context (sprop : bool) (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
