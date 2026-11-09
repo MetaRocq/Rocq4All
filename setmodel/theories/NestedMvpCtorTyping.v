@@ -974,28 +974,34 @@ Proof.
   - eexists. split; [exact e|exact ht].
 Qed.
 
-Lemma copy_lead Ξ T s :
-  Σ ;;; cmd.(ind_params)@[ui] ,,, Ξ |- T : tSort s ->
-  Σt ;;; md.(ind_params) ,,, subst_context (List.rev k.2) 0 Ξ |- subst (List.rev k.2) #|Ξ| T : tSort s.
+Lemma copy_lead_term Ξ t T :
+  Σ ;;; cmd.(ind_params)@[ui] ,,, Ξ |- t : T ->
+  Σt ;;; md.(ind_params) ,,, subst_context (List.rev k.2) 0 Ξ |- subst (List.rev k.2) #|Ξ| t : subst (List.rev k.2) #|Ξ| T.
 Proof.
   intros h1.
-  have [hTf _] := typing_fixed Σ _ _ _ sw wfΣ0 h1 mvp_swap_fixes.
+  have [htf hTf] := typing_fixed Σ _ _ _ sw wfΣ0 h1 mvp_swap_fixes.
   have hwl := typing_wf_local h1.
   have hΓf := env_prop_wf_local fixed_env_prop Σ wfΣ0 _ hwl sw mvp_swap_fixes.
   have hcl := closed_wf_local (Σ := Σ) wfΣ0 hwl.
-  have hTcl := subject_closed (Σ := Σ) (wfΣ := wfΣ0) h1.
-  have h2 : Σs ;;; [] ,,, (cmd.(ind_params)@[ui] ,,, Ξ) |- T : tSort s.
+  have htcl := subject_closed (Σ := Σ) (wfΣ := wfΣ0) h1.
+  have hTcl := type_closed (Σ := Σ) (wfΣ := wfΣ0) h1.
+  have h2 : Σs ;;; [] ,,, (cmd.(ind_params)@[ui] ,,, Ξ) |- t : T.
   { rw app_context_nil_l. exact (weakening_env_typing Σ _ _ _ h1 Σs.1 mvp_wf_source (nested_arities_extends Σ kn md)). }
   have hw : wf_local Σs ([] ,,, md.(ind_params)) by rw app_context_nil_l; exact copy_params_src.
   have h3 := weakening_typing (gcc := gcc) (wfΣ := mvp_wf_source) hw h2.
-  rw (closed_ctx_lift _ _ _ hcl) (lift_closed _ _ _ hTcl) /= app_context_nil_l app_context_assoc in h3.
+  rw (closed_ctx_lift _ _ _ hcl) (lift_closed _ _ _ htcl) (lift_closed _ _ _ hTcl) /= app_context_nil_l app_context_assoc in h3.
   have h4 := substitution (gcc := gcc) (wfΣ := mvp_wf_source) (Γ := md.(ind_params)) (Γ' := cmd.(ind_params)@[ui]) (Δ := Ξ) copy_subslet_src h3.
   specialize (h4 pst). cbn in h4. have h5 := mvp_typing_swap _ _ _ h4.
-  rw mvp_params_app /nested_map_context nested_map_names_subst_context nested_map_names_subst copy_args_inv hTf in h5.
+  rw mvp_params_app /nested_map_context nested_map_names_subst_context !nested_map_names_subst copy_args_inv htf hTf in h5.
   move: hΓf. rw /app_context /map_context map_app => hΓf.
   destruct (app_inj_length_l _ _ _ _ hΓf (length_map _ _)) as [hΞ _].
   rw /map_context in h5. rw hΞ in h5. exact h5.
 Qed.
+
+Lemma copy_lead Ξ T s :
+  Σ ;;; cmd.(ind_params)@[ui] ,,, Ξ |- T : tSort s ->
+  Σt ;;; md.(ind_params) ,,, subst_context (List.rev k.2) 0 Ξ |- subst (List.rev k.2) #|Ξ| T : tSort s.
+Proof. intros h. exact (copy_lead_term Ξ T (tSort s) h). Qed.
 
 (** G1 x G2: a container typing in the container's own universe context
     ([Σu]), read at the key instance. Late container fields are checked
@@ -1013,6 +1019,40 @@ Proof.
     (declared_minductive_to_gen (wfΣ := wfΣ0) copy_declared) ht hcons).
 Qed.
 
+
+(** G5: an index instance checked in the container ([mvp_inst_check_sound],
+    in [Σu]) read in the target, under the key universe instance and the
+    key parameter substitution. *)
+Lemma copy_lead_inst Ξ ts Δ :
+  (forall d, In d Δ -> d.(decl_body) = None) ->
+  ctx_inst (fun Γ t T => lift_typing typing Σu Γ (TermTyp t T)) (cmd.(ind_params) ,,, Ξ) ts Δ ->
+  ctx_inst (typing Σt) (md.(ind_params) ,,, subst_context (List.rev k.2) 0 Ξ@[ui])
+    (map (fun t => subst (List.rev k.2) #|Ξ| t@[ui]) ts)
+    (mapi (fun i => map_decl (fun t => subst (List.rev k.2) (#|Ξ| + i) t@[ui])) Δ).
+Proof.
+  intros ha ci.
+  have e : (fun t => subst (List.rev k.2) #|Ξ| t@[ui]) = (fun t => subst (List.rev k.2) (#|Ξ| + 0) t@[ui])
+    by rw Nat.add_0_r.
+  rw e.
+  refine (ctx_inst_transport _ _ _ _ (fun n t => subst (List.rev k.2) (#|Ξ| + n) t@[ui]) _ _ ts Δ _ (tele_mapped_mapi _ _ ha) ci).
+  - intros t0 T0 [ht _]. have hi := copy_univ_inst _ _ _ ht.
+    rw subst_instance_app_ctx in hi. have h := copy_lead_term _ _ _ hi.
+    rw subst_instance_length in h; rw Nat.add_0_r. exact h.
+  - intros t0 n T0. rw !PCUICUnivSubst.subst_instance_subst /=.
+    rw Nat.add_comm (Nat.add_comm _ (S n)) distr_subst_rec /= Nat.add_0_r. do 3 f_equal. lia.
+Qed.
+
+Lemma ctx_inst_weaken_ctx (Γ Ξ : context) ts Δ : wf Σt.1 -> wf_local Σt (Γ ,,, Ξ) ->
+  (forall d, In d Δ -> d.(decl_body) = None) ->
+  ctx_inst (typing Σt) Γ ts Δ ->
+  ctx_inst (typing Σt) (Γ ,,, Ξ) (map (lift0 #|Ξ|) ts) (mapi (fun i => map_decl (lift #|Ξ| i)) Δ).
+Proof.
+  intros wfΣt hw ha ci.
+  refine (ctx_inst_transport _ _ _ _ (fun n t => lift #|Ξ| n t) _ _ ts Δ _ (tele_mapped_mapi _ _ ha) ci).
+  - intros t0 T0 ht. exact (weakening Σt Γ Ξ t0 T0 wfΣt hw ht).
+  - intros t0 n T0. have := distr_lift_subst_rec T0 [t0] #|Ξ| n 0. rw !Nat.add_0_r /=.
+    intros ->. f_equal. f_equal. lia.
+Qed.
 
 Local Notation cls q t := (mvp_classify C (abstract_instance cmd.(ind_universes)) cmd.(ind_npars) (mvp_icounts cmd) q t).
 

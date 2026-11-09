@@ -75,6 +75,42 @@ Proof.
     cbn [decl_type map_decl]. rewrite -/(wf_universes _ _) wf_universes_subst; [now constructor|].
     move/forallb_forall: huΔ. apply. exact (nth_error_In _ _ hd').
 Qed.
+
+(** [mvp_ctx_check Γ Δ]: the assumptions of [Δ] (context order, innermost
+    first) are inferred to have their declared sorts, with matching
+    relevance; sound for [wf_local] (G5: the index context of a container
+    body, checked alone, so that it does not mention the parameters). *)
+Fixpoint mvp_ctx_check (Γ : context) (Δ : context) : bool :=
+  match Δ with
+  | [] => true
+  | d :: Δ =>
+    mvp_ctx_check Γ Δ &&
+    match d.(decl_body), mvp_infer lk oki (Γ ,,, Δ) d.(decl_type) with
+    | None, Some (tSort s) => (s == d.(decl_sort)) && (relevance_of_sort s == d.(decl_name).(binder_relevance))
+    | _, _ => false
+    end
+  end.
+
+Lemma mvp_ctx_check_assumptions Γ Δ : mvp_ctx_check Γ Δ -> forall d, In d Δ -> d.(decl_body) = None.
+Proof.
+  induction Δ as [|d' Δ IH]; cbn; [easy|]. move=> /andP [h hd] d [<-|hin]; [|exact (IH h d hin)].
+  by destruct decl_body.
+Qed.
+
+Theorem mvp_ctx_check_sound Γ Δ : mvp_ctx_check Γ Δ -> wf_local Σ Γ ->
+  forallb (fun d => wf_universes Σ d.(decl_type)) Δ -> wf_local Σ (Γ ,,, Δ).
+Proof.
+  induction Δ as [|[na [b|] T s] Δ IH]; cbn; [easy| |].
+  { move=> /andP [_ h]. discriminate. }
+  move=> /andP [h hd] hw /andP [huT huΔ].
+  destruct mvp_infer as [[]|] eqn:hT; try discriminate.
+  move/andP: hd => [es er].
+  have hw' := IH h hw huΔ.
+  apply localenv_cons_abs; [exact hw'|].
+  split; [exact tt|]. lazymatch type of hT with _ = Some (tSort ?s') => exists s' end.
+  split; [exact (mvp_infer_sound lk oki Σ hlk hoki T _ _ hT hw' huT)|].
+  constructor. split; [cbn; symmetry; exact (eqb_eq _ _ es)|cbn; exact (eqb_eq _ _ er)].
+Qed.
 End Inst.
 
 (** ** The leading-field restriction *)
