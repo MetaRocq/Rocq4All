@@ -3933,6 +3933,55 @@ RULED 2026-11-09: go with 90 and 91.
   a guard position under an arity lift is a guard position of its body
   (`rgp_upA`).
 
+## 92. The skeleton marker and the Template guard coincidence (finding, to review)
+
+Checked on request after the ruling of note 91: the completeness roots
+(`check_template_kernel_environment_complete`, the nested and the untyped
+ones) keep their statements. They take `TemplateGuardCoincide` and
+`TemplateGuardObligations` as class arguments and never mention the
+structural guard, and the only instances in the repository are the ones of
+the unguarded guard (`TemplateDirectUnguardedGuard.v`), which reads no term.
+No root needs a new premise.
+
+Note 91 called the marker "a completeness gap only". That is accurate for
+PCUIC alone and inaccurate for the pairing with a Template guard. The
+structural guard is `skeleton_accepted`, a function of the annotation
+skeleton, and `TemplateGuardCoincide` (F1.9) is stated for every block, typed
+or not, through the erasure `template_erased_definition` (which is `trans`).
+With the marker the skeleton is no longer a function of the erasure, so the
+coincidence is refutable at the structural guard, whatever the Template
+guard. Counterexample (read off `PCUICFixShape.v`, the index check
+`map strip_up (skipn P args) == rev (map tRel ..)`; not run): take a block
+`mfix1` the guard accepts, whose recursive argument has type `I pars (tRel k)`
+with `tRel k` an index variable, and `mfix2` equal to it except that the
+index is `tUpA T s' (tRel k)`. Both have the same erasure, since `trans`
+drops the lift. The guard accepts `mfix1` and rejects `mfix2` (the skeleton
+of the index is the marker node, which `strip_up` does not remove). The two
+equivalences of the class then give `fix_guard mfix1 <-> fix_guard mfix2`,
+which is false. Restricting the class to typed blocks (the open question of
+F1.9) does not repair the pairing with a guard that reads only the erased
+block: `mfix2` can be typed, and its erasure does not show the lift.
+
+Options.
+
+- (a) Keep the marker (the ruling of note 91, the current state of the
+  code). Nothing proved today breaks. A later instance of
+  `TemplateGuardCoincide` for the structural guard is then impossible as the
+  class is stated.
+- (b) Follow the plan's wording, "strip_up through arity lifts": the
+  skeleton erases the arity lift again, as `trans` does, and the comparisons
+  of `PCUICFixShape.v` with variables (the index check and the uniform
+  prefix) strip arity lifts as well as type lifts, through a strip local to
+  the guard (PCUIC's `strip_up` stays as it is). The skeleton is again a
+  function of the erasure. Cost: the lemmas on `strip_up` of the
+  `PCUICFixShape*` files and the uses of the index check in the guard
+  correctness proofs and in `setmodel/theories/ModelFix.v` gain the lifted
+  variable case. Not estimated in detail.
+
+Decision for now: (a) stays in the code because it is ruled; (b) is the
+candidate if the pairing of the structural guard with a Template guard
+matters. To rule.
+
 ---
 
 # Block merged from `fully-annotated-syntax` (merge of 2026-11-09)
