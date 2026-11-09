@@ -513,6 +513,13 @@ Definition mvp_fields_okb Σ kn target md : bool :=
   forallb (fun b => forallb (fun c => forallb (fun d => mvp_field_okb Σ kn target md d.(decl_type)) c.(cstr_args))
     b.(ind_ctors)) md.(ind_bodies).
 
+Lemma mvp_occurrence_some Σ kn target g q t ik : mvp_occurrence Σ kn target g q t = Some ik ->
+  nested_occ Σ kn t = true /\ g <= q.
+Proof.
+  rewrite /mvp_occurrence. destruct (nested_occ Σ kn t); [|discriminate].
+  destruct (Nat.leb_spec g q); [|discriminate]. now split.
+Qed.
+
 (** ** G3: dependent fields
 
     A source field is _fixed_ when it does not mention the block and is not a
@@ -532,6 +539,7 @@ Fixpoint mvp_depsb Σ kn target g (nf : list nat) (q : nat) (T : context) : bool
     is_assumption d &&
     (if mvp_fixedb Σ kn target g q d.(decl_type)
      then forallb (fun i => noccur_between i 1 d.(decl_type)) nf
+     else if q <? g then forallb (fun i => noccur_between i 1 d.(decl_type)) nf
      else noccur_between 0 q d.(decl_type)) &&
     mvp_depsb Σ kn target g (if mvp_fixedb Σ kn target g q d.(decl_type) then map S nf else 0 :: map S nf)
       (S q) T
@@ -547,15 +555,33 @@ Proof.
   induction T as [|d T IH] in nf, q |- *; cbn; [done|]. move=> /andP [/andP [-> _] h]. exact (IH _ _ h).
 Qed.
 
-(** Spec: a non-fixed field mentions no earlier field. *)
+(** Spec: a non-fixed field at or after the first genuine occurrence
+    mentions no earlier field (G4: a leading recursive field may mention the
+    earlier fixed fields, see [mvp_depsb_leading]). *)
 Lemma mvp_depsb_nonfixed Σ kn target g nf q T : mvp_depsb Σ kn target g nf q T ->
   forall i d, nth_error T i = Some d -> mvp_fixedb Σ kn target g (q + i) d.(decl_type) = false ->
-  noccur_between 0 (q + i) d.(decl_type).
+  g <= q + i -> noccur_between 0 (q + i) d.(decl_type).
 Proof.
   induction T as [|d T IH] in nf, q |- *; intros h [|i] d' hi; cbn in hi; try discriminate; cbn in h;
     move/andP: h => [/andP [_ h1] h2].
-  - injection hi as <-. rewrite Nat.add_0_r => hf. now rewrite hf in h1.
+  - injection hi as <-. rewrite Nat.add_0_r => hf hg. rewrite hf in h1.
+    have e : (q <? g) = false by apply Nat.ltb_ge. rewrite e in h1. exact h1.
   - rewrite -plus_n_Sm. exact (IH _ _ h2 i d' hi).
+Qed.
+
+(** Spec: a leading non-fixed field mentions no earlier non-fixed field. *)
+Lemma mvp_depsb_leading Σ kn target g nf q T : mvp_depsb Σ kn target g nf q T ->
+  forall i d, nth_error T i = Some d -> mvp_fixedb Σ kn target g (q + i) d.(decl_type) = false ->
+  q + i < g -> forall j, In j nf -> noccur_between (i + j) 1 d.(decl_type).
+Proof.
+  induction T as [|d T IH] in nf, q |- *; intros h [|i] d' hi; cbn in hi; try discriminate; cbn in h;
+    move/andP: h => [/andP [_ h1] h2].
+  - injection hi as <-. rewrite Nat.add_0_r => hf hg. rewrite hf in h1.
+    have e : (q <? g) = true by apply Nat.ltb_lt. rewrite e in h1.
+    intros j hj. exact (proj1 (forallb_forall _ _) h1 j hj).
+  - rewrite -plus_n_Sm => hf hg j hj. have e : S i + j = i + S j by lia. rewrite e.
+    apply (IH _ _ h2 i d' hi hf hg).
+    destruct (mvp_fixedb _ _ _ _ _ _); [|right]; apply in_map_iff; now exists j.
 Qed.
 
 (** Spec: a container occurrence mentions no earlier field. *)
@@ -564,7 +590,8 @@ Lemma mvp_depsb_occurrence Σ kn target g nf q T : mvp_depsb Σ kn target g nf q
   noccur_between 0 (q + i) d.(decl_type).
 Proof.
   intros h i d ik hi ho. apply (mvp_depsb_nonfixed _ _ _ _ _ _ _ h i d hi).
-  rewrite /mvp_fixedb ho andb_false_r. reflexivity.
+  - rewrite /mvp_fixedb ho andb_false_r. reflexivity.
+  - exact (proj2 (mvp_occurrence_some _ _ _ _ _ _ _ ho)).
 Qed.
 
 (** Spec: a fixed field mentions no earlier non-fixed field. *)
@@ -597,8 +624,9 @@ Proof.
   have hsub : forall i, i < q -> noccur_between i 1 ty.
   { intros i hi. exact (noccur_between_sub _ 0 q i 1 fresh ltac:(lia) ltac:(lia)). }
   match goal with |- context [is_assumption ?d] => change (is_assumption d) with true end. rewrite andb_true_l. apply/andP; split.
-  - destruct (mvp_fixedb _ _ _ _ _ _); [|exact fresh].
-    apply forallb_forall. intros i hi. apply hsub. apply Nat.ltb_lt. exact (proj1 (forallb_forall _ _) hnf i hi).
+  - have hnf' : forallb (fun i => noccur_between i 1 ty) nf.
+    { apply forallb_forall. intros i hi. apply hsub. apply Nat.ltb_lt. exact (proj1 (forallb_forall _ _) hnf i hi). }
+    destruct (mvp_fixedb _ _ _ _ _ _); [exact hnf'|]. destruct (q <? g); [exact hnf'|exact fresh].
   - apply IH; [exact rest|].
     have hm : forallb (fun i => i <? S q) (map S nf).
     { rewrite forallb_map. apply forallb_forall. intros i hi.
@@ -644,12 +672,7 @@ Proof.
   destruct i as [|i]; cbn; [now intros [= <-]|]. intros hi hl. apply (IH i hi). lia.
 Qed.
 
-Lemma mvp_occurrence_some Σ kn target g q t ik : mvp_occurrence Σ kn target g q t = Some ik ->
-  nested_occ Σ kn t = true /\ g <= q.
-Proof.
-  rewrite /mvp_occurrence. destruct (nested_occ Σ kn t); [|discriminate].
-  destruct (Nat.leb_spec g q); [|discriminate]. now split.
-Qed.
+
 
 Lemma mvp_occurrence_none Σ kn target g q t : mvp_occurrence Σ kn target g q t = None ->
   nested_occ Σ kn t = false \/ q < g.
@@ -1558,11 +1581,16 @@ Proof.
     + rewrite hnt /=. apply (IH _ _ _ h2 htg').
       * intros i hi. apply in_map_iff in hi as [j [<- hj]]. have := hnf j hj. lia.
       * intros i hi. apply in_map_iff in hi as [j [<- hj]]. apply in_map_iff. exists j. split; [done|exact (hrec j hj)].
-  - have hfresh : noccur_between 0 q t'.
-    { rewrite /t'. exact (mvp_original_field_nondep Σ kn target md g q _ h1). }
+  - have hfr : forall i, In i nf -> noccur_between i 1 t'.
+    { move: h1. case: (Nat.ltb_spec q g) => hqg h1.
+      - have et : t' = nested_map_names (mvp_rename kn target) d.(decl_type).
+        { rewrite /t' /mvp_original_field. destruct (mvp_occurrence _ _ _ _ _ _) eqn:ho; [|exact (mvp_view_of_term_target _ _ _ _)].
+          exfalso. have := proj2 (mvp_occurrence_some _ _ _ _ _ _ _ ho). lia. }
+        intros i hi. rewrite et noccur_between_nested_map_names. exact (proj1 (forallb_forall _ _) h1 i hi).
+      - have hfresh : noccur_between 0 q t' by rewrite /t'; exact (mvp_original_field_nondep Σ kn target md g q _ h1).
+        intros i hi. have := hnf i hi. intros lt. exact (noccur_between_sub _ 0 q i 1 hfresh ltac:(lia) ltac:(lia)). }
     apply/andP; split.
-    + apply forallb_forall. intros i hi. rewrite andb_true_r. have := hnf i (hrec i hi).
-      intros lt. exact (noccur_between_sub _ 0 q i 1 hfresh ltac:(lia) ltac:(lia)).
+    + apply forallb_forall. intros i hi. rewrite andb_true_r. exact (hfr i (hrec i hi)).
     + apply (IH _ _ _ h2 htg').
       * intros [|i] hi; [lia|]. destruct hi as [hi|hi]; [discriminate|].
         apply in_map_iff in hi as [j [[= <-] hj]]. have := hnf j hj. lia.
