@@ -3910,7 +3910,9 @@ weak head normal form through its arity lifts before the stuck analysis.
 
 RULED 2026-11-09: go with 90 and 91.
 
-- The annotation skeleton keeps an arity lift as a node,
+- SUPERSEDED by note 92 (ruled b): the skeleton erases the arity lift
+  again and the guard strips it where it compares with variables. The
+  bullet as first ruled: the annotation skeleton keeps an arity lift as a node,
   `tUpA (tSort Type0) Type0 (skeleton f)`, instead of erasing it as it
   erases `tUp`. The guard checker compares indices and uniform parameters
   with variables up to `strip_up`; if the skeleton erased the arity lift,
@@ -3929,7 +3931,18 @@ RULED 2026-11-09: go with 90 and 91.
   a guard position under an arity lift is a guard position of its body
   (`rgp_upA`).
 
-## 92. The skeleton marker and the Template guard coincidence (finding, to review)
+## 92. The skeleton marker and the Template guard coincidence (RULED 2026-11-09)
+
+RULED 2026-11-09: b.
+
+Ruled design: the annotation skeleton erases the arity lift again, as
+`trans` does, and the guard's comparisons with variables (the index check
+and the uniform prefix of `PCUICFixShape.v`) strip arity lifts as well as
+type lifts through a strip local to the guard; PCUIC's `strip_up` is
+unchanged. The skeleton is then again a function of the erasure. Not yet
+implemented when this line was written: the code still has the marker of
+note 91.
+The text below is the finding as it was submitted.
 
 Checked on request after the ruling of note 91: the completeness roots
 (`check_template_kernel_environment_complete`, the nested and the untyped
