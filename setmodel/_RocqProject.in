@@ -298,6 +298,7 @@ theories/ModelNestedFiniteFamily.v
 theories/ModelNestedContainerRealization.v
 theories/ModelNestedContainerRealizationTests.v
 theories/ModelNestedBlockRealization.v
+theories/ModelNestedIndexedRealization.v
 theories/ModelNestedBlockRealizationTests.v
 theories/NestedInductiveRenaming.v
 theories/NestedInductiveRenamingCases.v
