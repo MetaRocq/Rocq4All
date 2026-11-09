@@ -270,6 +270,21 @@ cover nonzero-member families and constructors beneath a binder after the kernel
 view. The remaining import-call invariant must still establish the required
 source metadata and compatible updates before this final checking phase.
 
+`LeanMutualRecursorMetadata.v` derives the native recursor universe header
+from the actual signature and emission passes. The signature guard establishes
+each recursor's own universe-list length; it is not inferred from the associated
+inductive family's universe count. The temporary signature lookup records that
+header, type, and absent body. Successful native building emits an ordered
+inventory of constants with real bodies and the corresponding universe arities,
+including the specialization mask's removed universes. This inventory is derived
+from execution contracts, without a supplied output-header certificate. With
+distinct emitted keys, every inventory member has the required reference arity
+in the output environment, independently of older entries. Metadata controls
+cover an extra motive universe, a nonzero mask, and signature mismatch refusal.
+These are local signature/emission facts; their preservation and reference
+availability across every actual import call, and declaration-body/source
+correspondence, remain open.
+
 The term reader retains the existing member-zero projection restriction. Formal
 fixtures are syntax controls, not well-formed-environment claims.
 

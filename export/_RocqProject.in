@@ -44,6 +44,8 @@ theories/LeanMutualReadbackTerm.v
 theories/LeanMutualReadbackTermTests.v
 theories/LeanMutualMetadata.v
 theories/LeanMutualMetadataTests.v
+theories/LeanMutualRecursorMetadata.v
+theories/LeanMutualRecursorMetadataTests.v
 theories/LeanReadbackRec.v
 theories/LeanReadbackCtor.v
 theories/LeanReadback.v
