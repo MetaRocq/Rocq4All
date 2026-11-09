@@ -337,6 +337,7 @@ theories/ModelNestedNewInd.v
 theories/ModelNestedTau.v
 theories/ModelNestedTauCopy.v
 theories/ModelNestedTauGenv.v
+theories/ModelNestedTauCorr.v
 theories/ModelTypedOccurrences.v
 theories/ModelNestedEnv.v
 theories/ModelNestedEnvTests.v
