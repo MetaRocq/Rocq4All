@@ -237,7 +237,7 @@ Let Σt := mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro.
 Let gt := block_step g0 tg mt.
 Let gs := nested_step g0 kn tg mt #|md.(ind_bodies)|.
 Context (wft : wf Σt) (modeled : realized_env_model Σt gt) (ne : kn <> tg) (ftg : fresh_global tg rest)
-  (sht : forall sel, (forall b, sel b = true -> #|mvp_originals rest kn tg md| <= b) -> block_shape tg mt sel)
+  (sht : forall sel, iblock_shape mt sel)
   (transfer : mvp_transfer_okb rest kn tg md)
   (copy : mvp_copy_okb rest kn tg md)
   (keys_consistent : forall k cmd, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
@@ -249,7 +249,8 @@ Let np := #|md.(ind_params)|.
 Lemma target_selection_copies b : mvp_target_selection md b = true -> #|mvp_originals rest kn tg md| <= b.
 Proof. rw /mvp_target_selection mvp_originals_length. by move/Nat.leb_le. Qed.
 
-Let shs := sht (mvp_target_selection md) target_selection_copies.
+Let shs := sht (mvp_target_selection md).
+Let shs0 := iblock_shape_block_shape_none tg mt (mvp_target_selection md) shs.
 
 Lemma declared_target : declared_minductive Σt tg mt.
 Proof. rw /declared_minductive /lookup_env /=. now left. Qed.
@@ -329,8 +330,8 @@ Proof.
   have hnth : nth_error (mvp_copy_indices rest kn tg md (C, ui, k2) cdecl) b = Some J.
   { rw /mvp_copy_indices nth_error_map nth_error_seq.
     have := nth_error_Some_length hb. destruct (Nat.ltb_spec b #|ind_bodies cdecl|); [|lia]. cbn. intros _. f_equal. rw /J. lia. }
-  have e4 := GR.nested_compiled_iblock_realization Σt gt modeled C cdecl xpredT (ModelNestedIndexedRealization.block_shape_iblock_shape _ _ _ shc) (declared_rest C cdecl hlk)
-    tg mt (mvp_target_selection md) (ModelNestedIndexedRealization.block_shape_iblock_shape _ _ _ shs) declared_target φ v valid ui instc [] target_instance cu
+  have e4 := GR.nested_compiled_iblock_realization Σt gt modeled C cdecl xpredT (block_shape_iblock_shape _ _ _ shc) (declared_rest C cdecl hlk)
+    tg mt (mvp_target_selection md) shs declared_target φ v valid ui instc [] target_instance cu
     _ k2 As Bs hlen hpars b J [] cert hAs fitA (eq_trans hl (eq_sym target_npars)) fit hnth.
   unfold iblock_original in e4. rewrite !app_nil_r in e4.
   have hok := rm_ok _ _ modeled.
@@ -353,7 +354,7 @@ Proof.
     - cbn. exact (ST.wfm_container_args xpredT np).
     - intros n _. exact (hγ n). }
   assert (e6 : map (interp gt w γ) (mvp_params_at np q) ≡ Bs).
-  { have := GR.block_args_interp gt tg mt _ shs [] v γ Bs q (eq_trans hl (eq_sym target_npars)) hγ.
+  { have := GR.block_args_interp gt tg mt _ shs0 [] v γ Bs q (eq_trans hl (eq_sym target_npars)) hγ.
     rw target_npars. exact. }
   refine (trans (GR.nested_step_interp_renamed g0 kn tg mt #|md.(ind_bodies)| w γ _ htg) _).
   have hrn : mvp_rename kn tg C = C.
