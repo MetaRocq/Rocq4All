@@ -1088,10 +1088,11 @@ End ICorrespondence.
 
 Section ParsFit.
 Context {cf : checker_flags} (Σ : global_env) (wellformed : wf Σ) (g : genv) (modeled : realized_env_model Σ g)
-  kt mt psel (shape : block_shape kt mt psel) (declared : declared_minductive Σ kt mt)
+  kt mt psel (ishape : iblock_shape mt psel) (declared : declared_minductive Σ kt mt)
   φ u (instance : consistent_instance_ext (Σ,φ) mt.(ind_universes) u)
   v (valid : satisfies v (global_ext_constraints (Σ,φ))).
 Let w := subst_instance_valuation u v.
+Let shape := iblock_shape_block_shape_none kt mt psel ishape.
 
 Lemma mvp_target_arg_small Bs j body : #|Bs| = mt.(ind_npars) -> pars_fit g mt w Bs ->
   nth_error mt.(ind_bodies) j = Some body ->
@@ -1101,12 +1102,12 @@ Proof.
   intros hl fit found.
   destruct (bs_bodies _ _ _ shape j body found) as [nonprop _].
   rw (interp_sort_relevant_lvl w _ nonprop).
-  have small := block_family_small_selected Σ g modeled kt mt psel shape declared φ u instance v valid
+  have small := block_family_small_selected Σ g modeled kt mt (fun _ => false) shape declared φ u instance v valid
     wellformed Bs j body found fit.
   refine (transpS (fun X => X ∈ _) _ small). cbn. unfold block_original.
   refine (trans (sym (abstract_ind_stable g _ mt.(ind_universes) u v Bs (rm_ok _ _ modeled) (consistent_instance_length instance))) _).
   refine (transpS (fun l => g_ind g _ _ w Bs ≡ g_ind g _ _ w l) (sym _) (eqS_refl _)).
-  apply (block_args_interp g kt mt psel shape u v (penv g w mt Bs) Bs 0 hl). intros i. reflexivity.
+  apply (block_args_interp g kt mt (fun _ => false) shape u v (penv g w mt Bs) Bs 0 hl). intros i. reflexivity.
 Qed.
 
 Lemma mvp_target_args_tsat ui (cu : closedu_instance 0 ui) Bs args ps γ : #|Bs| = mt.(ind_npars) -> pars_fit g mt w Bs ->
@@ -1137,7 +1138,7 @@ End ParsFit.
 Theorem mvp_copy_pars_fit {cf : checker_flags} (Σ : global_env) (wellformed : wf Σ) (g : genv)
   (modeled : realized_env_model Σ g) D
   kn target md (ne : kn <> target)
-  psel (shape : block_shape target (mvp_compile D kn target md) psel)
+  psel (shape : iblock_shape (mvp_compile D kn target md) psel)
   (declared : declared_minductive Σ target (mvp_compile D kn target md))
   φ u (instance : consistent_instance_ext (Σ,φ) md.(ind_universes) u)
   v (valid : satisfies v (global_ext_constraints (Σ,φ)))

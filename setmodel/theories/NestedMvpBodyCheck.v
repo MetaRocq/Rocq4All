@@ -480,7 +480,7 @@ Theorem mvp_compiled_target_environment {cf : checker_flags} {gc : GuardChecker}
   wf (mk_global_env univs ((target, InductiveDecl mt) :: rest) retro) ×
   (on_inductive (lift_typing typing) (Σ0, md.(ind_universes)) target mt ×
    (supported_decl target mt /\ plain_decl target mt) ×
-   forall sel, (forall b, sel b = true -> #|mvp_originals rest kn target md| <= b) -> block_shape target mt sel).
+   forall sel, iblock_shape mt sel).
 Proof.
   intros Σ0 mt wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps.
   apply (nested_compiled_target_environment_unstaged univs retro rest kn target md.(ind_universes) (mvp_params md)
@@ -488,7 +488,7 @@ Proof.
   - eapply mvp_params_valid; eassumption.
   - eapply mvp_params_typed; eassumption.
   - eapply mvp_bodies_check; eassumption.
-  - exact (mvp_compile_targetb rest kn target md hsrc hdeps hfo).
+  - exact (nested_mvp_targetb_itargetb _ _ _ _ _ (mvp_compile_targetb rest kn target md hsrc hdeps hfo)).
 Qed.
 
 (** ** The end-to-end target model for an MVP-restricted nested block *)
@@ -516,6 +516,6 @@ Proof.
   - eapply mvp_params_valid; eassumption.
   - eapply mvp_params_typed; eassumption.
   - eapply (mvp_bodies_check (gcc := structural_guard_checker_correct)); eassumption.
-  - exact (mvp_compile_targetb rest kn target md hsrc hdeps hfo).
+  - exact (nested_mvp_targetb_itargetb _ _ _ _ _ (mvp_compile_targetb rest kn target md hsrc hdeps hfo)).
 Qed.
 End MvpCompiledTargetModel.

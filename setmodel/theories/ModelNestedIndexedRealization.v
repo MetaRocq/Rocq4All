@@ -61,23 +61,6 @@ Definition classify_ifield (kn : kername) (sel : nat -> bool) (uv : Instance.t) 
    end
  end.
 
-(** Uniform assumption parameters; selected bodies informative with
-    assumption constructor telescopes (indices and dependencies allowed). *)
-Record iblock_shape (md : mutual_inductive_body) (sel : nat -> bool) : Prop := {
- ibs_count : #|md.(ind_params)| = md.(ind_npars);
- ibs_parameters : assumption_context md.(ind_params);
- ibs_bodies : forall b body, nth_error md.(ind_bodies) b = Some body ->
-   Sort.is_propositional body.(ind_sort) = false /\
-   forall k cd, nth_error body.(ind_ctors) k = Some cd ->
-     sel b = true -> Forall (fun d => d.(decl_body) = None) (List.rev cd.(cstr_args)) }.
-
-Lemma block_shape_iblock_shape kn md sel : block_shape kn md sel -> iblock_shape md sel.
-Proof.
- intros [count params bodies]. split; [exact count|exact params|].
- intros b body found. destruct (bodies b body found) as [informative ctors].
- split; [exact informative|]. intros k cd cfound selected.
- exact (nondep_bodies _ _ (proj2 (ctors k cd cfound selected))).
-Qed.
 
 Module ModelNestedIndexedRealization (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedStep.ModelNestedStep Z C.
