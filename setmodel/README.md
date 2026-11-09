@@ -213,7 +213,14 @@ copies the container's indices (index-free output unchanged). G5 phase 4a
 `realized_env_model`, the indexed copy certificate (`nested_icopy_certb`,
 `nested_compiled_iblock_realization`) is proved for compiled copies
 (`mvp_compile_icopies_certb`, given the new gate check `mvp_counts_okb`),
-and the source transfer of container fields goes through it. Containers are still index-free with
+and the source transfer of container fields goes through it. G5 phase 4b
+(partial): the target check accepts indexed copies (`nested_mvp_itargetb`,
+copy selection on `iblock_shape`), `NestedMvpCtxInst.v` transports and joins
+`ctx_inst` derivations, `mvp_type_iind` types indexed target inductives, and
+the copy arity is typed under the new decidable restriction
+`mvp_copy_indices_okb` (container index types checked in the empty context);
+copy field typing for indexed containers and the gate switch (phase 6)
+remain. Containers are still index-free with
 uniform parameters; nonuniform container parameters are deferred (decision
 (a), see the G5 entry of `NESTED_MODEL_HANDOFF.md`).
 
