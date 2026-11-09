@@ -307,7 +307,7 @@ Definition survey_name (st : rstate) (i : N) : string :=
 Definition survey_resolve (pending : ires rstate) (l : lline) : ires rstate * survey_skip :=
   match pending, l with
   | IOk st, LDecl d =>
-    match r_line st l with
+    match r_line_s st l with
     | IOk st' => (IOk st', SurveyKeep)
     | IReject m => (pending, SurveySkip (map (survey_name st) (ldecl_name_ids d)) (ldecl_kind d) true m)
     | IDecline m => (pending, SurveySkip (map (survey_name st) (ldecl_name_ids d)) (ldecl_kind d) false m)
@@ -320,7 +320,7 @@ Lemma survey_resolve_keep pending l p :
 Proof.
   unfold survey_resolve. intros h.
   destruct pending as [st|m|m]; [destruct l as [i r|i r|i r|d]|..]; try (now inversion h).
-  cbn [LeanStream.resolve_next]. destruct (r_line st (LDecl d)); now inversion h.
+  cbn [LeanStream.resolve_next]. destruct (r_line_s st (LDecl d)); now inversion h.
 Qed.
 
 Definition survey_resolved (pending : ires rstate) : list xdecl :=

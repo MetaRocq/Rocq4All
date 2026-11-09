@@ -400,12 +400,43 @@ Proof. unfold resolve. destruct (r_lines rs_init (lf_lines f)); cbn [ibind]; now
     id stores its expression unwrapped: every [XShared u e] of the result
     has the [e] of the first definition of [u].  Apart from the [XShared]
     nodes, the result is that of [resolve] ([resolve_s_erase]). *)
+(** The id of a fresh [XShared] node, rebuilt on the id of its parent
+    [u / 2] when that node carries the same value: export ids are dense, so
+    the binary representations of all ids share their tails and each id
+    costs one cell instead of a chain of [log2 u] cells.  The value is that
+    of [u] ([share_id_eq]). *)
+Definition parent_id (st : rstate) (q : positive) : option positive :=
+  match PositiveMap.find (N.succ_pos (Npos q)) (rs_exprs st) with
+  | Some (XShared (Npos q') _) => if Pos.eqb q' q then Some q' else None
+  | _ => None
+  end.
+
+Definition share_id (st : rstate) (u : N) : N :=
+  match u with
+  | Npos (xI q) => match parent_id st q with Some q' => Npos (xI q') | None => u end
+  | Npos (xO q) => match parent_id st q with Some q' => Npos (xO q') | None => u end
+  | _ => u
+  end.
+
+Lemma parent_id_eq st q q' : parent_id st q = Some q' -> q' = q.
+Proof.
+  unfold parent_id. destruct (PositiveMap.find _ _) as [[| | | | | | | | | |u e]|]; try discriminate.
+  destruct u as [|q'']; try discriminate.
+  destruct (Pos.eqb_spec q'' q); congruence.
+Qed.
+
+Lemma share_id_eq st u : share_id st u = u.
+Proof.
+  unfold share_id. destruct u as [|[q|q|]]; trivial;
+    destruct (parent_id st q) eqn:h; trivial; now rewrite (parent_id_eq _ _ _ h).
+Qed.
+
 Definition r_line_s (st : rstate) (l : lline) : ires rstate :=
   match l with
   | LExpr id r =>
     ilet e := r_expr_rec st r in
     let p := N.succ_pos id in
-    let e := match PositiveMap.find p (rs_exprs st) with Some _ => e | None => XShared id e end in
+    let e := match PositiveMap.find p (rs_exprs st) with Some _ => e | None => XShared (share_id st id) e end in
     IOk {| rs_names := rs_names st; rs_levels := rs_levels st;
            rs_exprs := PositiveMap.add p e (rs_exprs st);
            rs_reserved := rs_reserved st; rs_decls := rs_decls st |}
