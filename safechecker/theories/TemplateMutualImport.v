@@ -9,7 +9,7 @@ From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuard PCUICPositivityDefault PCUICComparisonPositivity.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun LeanMutualNamespace LeanMutualResolve LeanMutualOrigins LeanMutualImportRequests LeanMutualBusy.
+From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun LeanMutualNamespace LeanMutualResolve LeanMutualOrigins LeanMutualImportRequests LeanMutualBusy LeanMutualDone LeanMutualRecursorMetadata.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateNestedKernel TemplateKernelView.
 
 Inductive mutual_checker_outcome :=
@@ -330,4 +330,31 @@ Proof.
  pose proof (mutual_idle_import_requests _ _ _ _ _ trace mutual_init_idle) as [idle requests].
  exists raw,source,resolved,groups,st. split;[exact parsed|]. split;[exact resolution|].
  split;[exact emitted|]. split;[exact idle|]. split;[exact requests|exact checked_run].
+Qed.
+
+(** Actual accepted execution supplies the cache witness. A source-only name
+    check is retained; no done/header/output-record invariant is assumed. *)
+Theorem run_mutual_import_done_cache {tgc : TemplateGuardChecker} sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups final raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+   (CImport st_init (List.rev (rs_decls resolved))) (IOk final) /\
+ raw.(Ast.Env.declarations) = st_decls final /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked /\
+ (forall owner r mask, rec_in (List.rev (rs_decls resolved)) owner r ->
+   N.shiftr mask (N.of_nat (List.length (xrec_univs r))) = 0%N ->
+   Kernames.KernameSet.mem (kn (xrec_name r) mask) (st_done final) = true ->
+   exists record, List.In record (st_decls final) /\ mutual_recursor_record_metadata mask r record).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_owned_trace sprop input checked accepted)
+  as [f [resolved [groups [final [raw [parsed [resolution [trace [decls [owned checked_run]]]]]]]]]].
+ exists f,resolved,groups,final,raw.
+ split;[exact parsed|]. split;[exact resolution|]. split;[exact trace|].
+ split;[exact decls|]. split;[exact checked_run|].
+ eapply mutual_resolved_done_records;[exact resolution| |exact trace].
+ eapply mutual_source_names_unique_sound;[exact (unique f parsed)|exact resolution].
 Qed.

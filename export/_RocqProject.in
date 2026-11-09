@@ -38,7 +38,10 @@ theories/LeanMutualOrigins.v
 theories/LeanMutualStateGrowth.v
 theories/LeanMutualImportRequests.v
 theories/LeanMutualBusy.v
+theories/LeanMutualDone.v
+theories/LeanMutualRecursorAvailability.v
 theories/LeanMutualImportRequestsTests.v
+theories/LeanMutualDoneTests.v
 theories/LeanMutualBack.v
 theories/LeanMutualTranslateRunTests.v
 theories/LeanMutualOriginsTests.v

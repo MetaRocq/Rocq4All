@@ -302,8 +302,45 @@ that are present, and availability of headers whose keys are marked done, rather
 than assuming the entire group is installed. Actual source-symbol and registry
 ownership derive that the requested recursor belongs to the group. Formal
 controls distinguish a usable first signature from a missing later signature and
-show that a done bit alone need not accompany a valid header. These input invariants have not been derived
-for every reachable busy/cached state.
+show that a done bit alone need not accompany a valid header. The completed-record
+invariant for reachable done flags is proved below.
+The stronger live-global-map invariant for partially installed busy signatures
+remains separate.
+
+`LeanMutualDone.v` now proves the semantic done-cache invariant by functional
+induction over the actual translator, covering ordinary, ordered nested and
+native mutual recursor production, recursive translation, group bookkeeping,
+quotients, and import traversal. A watched resolved-source recursor marked done
+has an emitted constant with a real body and the correct specialization-aware
+universe header. Source-name uniqueness supplies the permissions that separate
+recursor names from declarations and constructor aliases; no cache-validity,
+output-header, or output-record certificate is supplied. The invariant also
+holds before every call reached by a finite operational prefix starting at
+`st_init`, including calls that have not returned. Continuation prefixes require
+actual response graphs. The usual source universe-mask bound recovers the
+original recursor's universe arity; the masked invariant itself holds for all
+masks.
+
+`run_mutual_import_done_cache` exposes these witnesses from accepted execution,
+and `mutual_done_cache_accepted_references` transports final done-record headers
+to the accepted checked environment. The synthetic idle cache that previously
+showed visitation alone was insufficient is now proved unreachable from the
+initial state under the source-only naming condition. This closes the
+emitted-record done invariant, not source-file equality: proving every required
+source reference is completed/available, relating all declaration bodies and
+parameter certificates, and composing the full source round trip remain open.
+It also does not equate an arbitrary temporary global lookup with the completed
+emitted record.
+
+`LeanMutualRecursorAvailability.v` connects the invariant to successful idle
+recursor requests. Source-name uniqueness identifies the actual symbol as the
+owned source recursor; a cached return uses the proved reachable record, while
+a fresh return uses the appropriate ordinary, ordered-nested or native producer.
+`mutual_reachable_recursor_accepted_reference` then proves its arity in any later
+accepted output. These theorems take operational-prefix, idle-state and actual
+execution evidence, not a cached-validity or output-header premise. Composing
+those witnesses for every required source reference remains part of the final
+import/read-back theorem.
 
 `LeanMutualStateGrowth.v` proves an unconditional state-effect invariant by
 functional induction over every actual translator operation. Successful
@@ -344,9 +381,9 @@ actual-call-graph corollary derive the requested completed record from source
 resolution and name checks. `mutual_fresh_ensure_accepted_reference` transports
 that record into any accepted continuation, with no supplied output-header or
 completed-record certificate. Formal controls keep prior flags, exclude foreign
-new keys and distinguish a bare cached flag from completed emission. Arbitrary
-reachable cached returns still need the induction connecting earlier producer
-calls to their retained records; that invariant is not assumed solved here.
+new keys and distinguish a bare cached flag from completed emission. The
+import-wide `LeanMutualDone` theorem above now connects reachable done flags
+to their retained completed records.
 
 `LeanNestedRecursorCompletion.v` extends the producer proof to ordinary
 single-family recursors and ordered nested-container recursor groups. It
@@ -356,9 +393,10 @@ signature and emission guards, including the plain-constraint adjustment.
 fresh recursor dispatch branch. The public
 `mutual_fresh_recursor_accepted_reference` preserves that source arity in a
 later accepted output, using the exact emitted history; no group-selection,
-output-record or header certificate is supplied by the caller. These results
-still require a fresh call (both done and busy are false). They do not derive
-validity of arbitrary reachable cached returns or finish source-file equality.
+output-record or header certificate is supplied by the caller. These producer contracts
+require a fresh call (both done and busy are false); the separate execution
+induction in `LeanMutualDone` handles cached returns. Source-file equality
+remains open.
 
 `LeanMutualImportRequests.v` proves request coverage for actual import graphs
 and completed executions: every original declaration and every exported recursor
@@ -369,9 +407,10 @@ from accepted public executions, with no caller-supplied visitation certificate.
 The proof includes state-threaded recursor traversal and later-call frames.
 Coverage alone is not completion: a synthetic cached-state control records a
 successful request while its emitted list remains empty. This is not a reachable
-initial-import counterexample. The remaining reachability invariant must prove
-that cached flags originated from completed, source-related construction before
-using these witnesses to derive reference availability.
+initial-import counterexample: `LeanMutualDone` now rules out reaching that
+empty done cache under the source naming condition. Composing request coverage,
+fresh production, and the reachable-cache theorem into availability of all
+required source references remains a separate step.
 
 `LeanMutualBusy.v` proves that every successful translation, ensure and import
 call returns with a subset of its input busy flags. Its functional induction
@@ -383,7 +422,7 @@ recursor request; `run_mutual_import_idle_source_requests` derives that fact fro
 accepted public execution without a naming or cache-validity premise. These
 requests cannot take a busy shortcut. They can still take a done-cache shortcut:
 a synthetic idle cached state with no emitted declarations demonstrates why the
-done-record reachability invariant is a separate obligation. Another control
+done-record reachability requires the separate `LeanMutualDone` proof. Another control
 checks that clearing an inner group preserves a distinct outer busy key.
 
 The remaining import-wide obligations concern availability/classification of

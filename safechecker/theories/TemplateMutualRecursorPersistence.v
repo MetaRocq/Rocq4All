@@ -8,12 +8,12 @@ From Partial Require Import Partial Util PFix.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes EnvironmentTyping config.
 From MetaRocq.Template Require Import Ast.
-From MetaRocq.Export Require Import LeanAst LeanQuotient LeanTranslate LeanTranslateRun LeanBack LeanBackInj
+From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanTranslateRun LeanBack LeanBackInj
  LeanMutualTranslate LeanMutualBack LeanMutualStateGrowth LeanMutualMetadata LeanMutualRecursorMetadata
  LeanMutualRecursorFrame LeanMutualTranslateRun LeanMutualReadbackTerm LeanMutualResolve
- LeanMutualRecursorCompletion LeanNestedRecursorCompletion LeanMutualRecursorEnsure.
+ LeanMutualRecursorCompletion LeanNestedRecursorCompletion LeanMutualRecursorEnsure LeanMutualDone LeanMutualBusy LeanMutualRecursorAvailability.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment
- TemplateKernelView TemplateNestedKernel TemplateMutualMetadata TemplateDirectEnvCheck TemplateEnvUniverses.
+ TemplateKernelView TemplateNestedKernel TemplateMutualImport TemplateMutualMetadata TemplateDirectEnvCheck TemplateEnvUniverses.
 Import ListNotations.
 
 Lemma mutual_checked_declaration_fresh sprop guard worker univs retro prefix key raw checked :
@@ -366,4 +366,56 @@ Proof.
    eapply mutual_fresh_recursor_completion; eassumption. }
  destruct completed as [done [[key decl] [present metadata]]].
  eapply mutual_completed_recursor_reference; eassumption.
+Qed.
+
+Theorem mutual_done_cache_accepted_references {tgc : TemplateGuardChecker} sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups final raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ raw.(Env.declarations) = st_decls final /\
+ (forall owner r mask, rec_in (List.rev (rs_decls resolved)) owner r ->
+  N.shiftr mask (N.of_nat (List.length (xrec_univs r))) = 0%N ->
+  KernameSet.mem (kn (xrec_name r) mask) (st_done final) = true ->
+  univ_arity (benv_of checked) false (kn_rec (xrec_name r) mask) mask =
+    Some (List.length (xrec_univs r))).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_done_cache sprop input checked unique accepted)
+  as [f [resolved [groups [final [raw [parsed [resolution [trace [decls [checked_run completed]]]]]]]]]].
+ exists f,resolved,groups,final,raw.
+ split;[exact parsed|]. split;[exact resolution|]. split;[exact decls|].
+ intros owner r mask observed bounded marked.
+ destruct (completed owner r mask observed bounded marked) as [[key decl] [present metadata]].
+ eapply (mutual_completed_recursor_reference sprop raw checked final final mask r key decl);
+ [apply mutual_growth_seed|exact present|exact metadata|exact decls|exact checked_run].
+Qed.
+
+(** Freshness is derived by case analysis: a reachable idle cached request
+    already has a completed record; otherwise the actual fresh producer emits it. *)
+Theorem mutual_reachable_recursor_accepted_reference {tgc : TemplateGuardChecker}
+ sprop raw checked f resolved groups before after final owner r mask :
+ mutual_source_names_unique f = true ->
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) ->
+ rec_in (List.rev (rs_decls resolved)) owner r ->
+ N.shiftr mask (N.of_nat (List.length (xrec_univs r))) = 0%N ->
+ mutual_call_prefix (List.rev (rs_decls resolved)) groups
+   (CEnsure before (xrec_name r) mask) _
+   (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups
+      (CImport st_init (List.rev (rs_decls resolved)))) ->
+ mutual_idle before ->
+ graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+   (CEnsure before (xrec_name r) mask) (IOk after) ->
+ mutual_growth_from after (st_globals final) (st_decls final) ->
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ univ_arity (benv_of checked) false (kn_rec (xrec_name r) mask) mask =
+   Some (List.length (xrec_univs r)).
+Proof.
+ intros unique resolution observed bounded reached idle executed growth declarations accepted.
+ destruct (mutual_reachable_idle_recursor_completed f resolved groups before owner r mask after
+   unique resolution observed bounded reached idle executed) as [[key decl] [present metadata]].
+ eapply (mutual_completed_recursor_reference sprop raw checked after final mask r key decl);
+ [exact growth|exact present|exact metadata|exact declarations|exact accepted].
 Qed.
