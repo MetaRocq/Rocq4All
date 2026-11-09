@@ -421,7 +421,7 @@ Coverage alone is not completion: a synthetic cached-state control records a
 successful request while its emitted list remains empty. This is not a reachable
 initial-import counterexample: `LeanMutualDone` now rules out reaching that
 empty done cache under the source naming condition. The original mask-zero
-recursor coverage/completion composition is now proved below; other source
+recursor and constant coverage/completion compositions are proved below; family
 references and nonzero specializations still require their own completion
 and metadata arguments.
 
@@ -440,8 +440,27 @@ extra motive universes. `run_mutual_import_source_recursor_bodies` additionally
 proves its actual lookup has a defined constant body: neither temporary bodyless
 signatures nor axioms suffice. These are mask-zero reference-availability and
 body-existence results. They do not identify those bodies with the full source
-recursor computation, cover every referenced nonzero specialization or other
-symbol kind, or prove parameter-certificate/source-file equality.
+recursor computation, cover every referenced nonzero specialization or family/constructor reference,
+or prove parameter-certificate/source-file equality.
+
+`LeanMutualConstantDone.v` and `LeanMutualSourceConstants.v` establish the
+analogous result for every original source constant. The reachable-cache
+invariant tracks both its own universe count and whether the source provides a
+body: a definition cannot be justified by a bodyless signature, and an axiom
+cannot acquire a body through a cached return. Source-name uniqueness separates
+these keys from family, constructor, recursor and quotient bookkeeping. The
+actual import traversal derives the records without request, cache, done-flag
+or output-header premises.
+
+`run_mutual_import_completed_source_constants` exposes that inventory;
+`run_mutual_import_source_constant_references` proves the actual checked lookup,
+correct universe arity and exactly the source's body presence. Public kernel
+viewing preserves both `Some` and `None`. Metadata controls reject wrong body
+presence and stale universe counts. These results concern original mask-zero
+constants, not equality of source and target type/body expressions or axiom
+admissibility. Family/constructor availability, nonzero specializations and
+whole-declaration/certificate/source equality remain separate obligations. The
+runtime importer and checker are unchanged.
 
 `LeanMutualBusy.v` proves that every successful translation, ensure and import
 call returns with a subset of its input busy flags. Its functional induction

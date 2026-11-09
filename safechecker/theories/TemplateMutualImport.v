@@ -9,7 +9,7 @@ From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuard PCUICPositivityDefault PCUICComparisonPositivity.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun LeanMutualNamespace LeanMutualResolve LeanMutualOrigins LeanMutualImportRequests LeanMutualBusy LeanMutualDone LeanMutualSourceRecursors LeanMutualRecursorMetadata.
+From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanMutualTranslate LeanMutualTranslateRun LeanMutualNativeFix LeanMutualAnnotation LeanTranslateRun LeanMutualNamespace LeanMutualResolve LeanMutualOrigins LeanMutualImportRequests LeanMutualBusy LeanMutualDone LeanMutualSourceConstants LeanMutualSourceRecursors LeanMutualRecursorMetadata.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateNestedKernel TemplateKernelView.
 
 Inductive mutual_checker_outcome :=
@@ -377,4 +377,25 @@ Proof.
  split;[exact parsed|]. split;[exact resolution|]. split;[exact decls|]. split;[exact checked_run|].
  intros owner r observed.
  exact (source_recursor_import_completed f resolved groups (unique f parsed) resolution owner r observed final trace).
+Qed.
+
+(** Original source constants are actually emitted. Their body presence and
+    universe count follow from the real producer and reachable cache proof. *)
+Theorem run_mutual_import_completed_source_constants {tgc : TemplateGuardChecker} sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups final raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ raw.(Ast.Env.declarations) = st_decls final /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked /\
+ (forall c, List.In (XDConst c) (List.rev (rs_decls resolved)) -> source_constant_record c final).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_owned_trace sprop input checked accepted)
+  as [f [resolved [groups [final [raw [parsed [resolution [trace [decls [owned checked_run]]]]]]]]]].
+ exists f,resolved,groups,final,raw.
+ split;[exact parsed|]. split;[exact resolution|]. split;[exact decls|]. split;[exact checked_run|].
+ intros c observed.
+ exact (source_constant_import_completed f resolved groups (unique f parsed) resolution c observed final trace).
 Qed.

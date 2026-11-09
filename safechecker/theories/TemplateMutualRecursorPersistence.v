@@ -11,7 +11,7 @@ From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanTranslateRun LeanBack LeanBackInj
  LeanMutualTranslate LeanMutualBack LeanMutualStateGrowth LeanMutualMetadata LeanMutualRecursorMetadata
  LeanMutualRecursorFrame LeanMutualTranslateRun LeanMutualReadbackTerm LeanMutualResolve
- LeanMutualRecursorCompletion LeanNestedRecursorCompletion LeanMutualRecursorEnsure LeanMutualDone LeanMutualBusy LeanMutualRecursorAvailability LeanMutualSourceRecursors.
+ LeanMutualRecursorCompletion LeanNestedRecursorCompletion LeanMutualRecursorEnsure LeanMutualDone LeanMutualBusy LeanMutualRecursorAvailability LeanMutualConstantDone LeanMutualSourceConstants LeanMutualSourceRecursors.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment
  TemplateKernelView TemplateNestedKernel TemplateMutualImport TemplateMutualMetadata TemplateDirectEnvCheck TemplateEnvUniverses.
 Import ListNotations.
@@ -499,4 +499,65 @@ Proof.
  exists viewed,value. split.
  - exact (LeanBackInj.In_lookup checked _ _ (proj2 (mutual_accepted_keys_unique _ _ _ checked_run)) member).
  - now split.
+Qed.
+
+Lemma mutual_kernel_constant_presence univs retro prefix key c :
+ exists viewed, kernel_decl_view univs retro prefix key (Env.ConstantDecl c) = Env.ConstantDecl viewed /\
+ ConstantCache.body_present (Env.cst_body viewed) = ConstantCache.body_present (Env.cst_body c).
+Proof.
+ unfold kernel_decl_view. destruct (direct_registered_tags retro key) as [|tag tags].
+ - eexists. split;[reflexivity|].
+   unfold kernel_constant_view,TemplateDirectDeclarationCheck.direct_constant_view.
+   cbn [Env.cst_body]. destruct (Env.cst_body c);reflexivity.
+ - exists c. now split.
+Qed.
+Lemma mutual_kernel_decls_constant_presence univs retro declarations key c :
+ In (key,Env.ConstantDecl c) declarations ->
+ exists viewed, In (key,Env.ConstantDecl viewed) (kernel_decls_view univs retro declarations) /\
+ ConstantCache.body_present (Env.cst_body viewed) = ConstantCache.body_present (Env.cst_body c).
+Proof.
+ induction declarations as [|[name decl] rest IH];intro present;[contradiction|].
+ cbn [kernel_decls_view]. destruct present as [same|present].
+ - inversion same;subst name decl.
+   destruct (mutual_kernel_constant_presence univs retro (kernel_decls_view univs retro rest) key c)
+    as [viewed [equation shape]]. exists viewed. split;[left;now rewrite equation|exact shape].
+ - destruct (IH present) as [viewed [included shape]]. exists viewed. split;[now right|exact shape].
+Qed.
+
+Theorem run_mutual_import_source_constant_references {tgc : TemplateGuardChecker} sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ (forall source, In (XDConst source) (List.rev (rs_decls resolved)) ->
+   exists c, lookup (benv_of checked) (kn (xc_name source) 0) = Some (Env.ConstantDecl c) /\
+   ConstantCache.body_present (Env.cst_body c) = ConstantCache.body_present (xc_body source) /\
+   univ_arity (benv_of checked) false (kn (xc_name source) 0) 0 = Some (List.length (xc_univs source))).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_completed_source_constants sprop input checked unique accepted)
+  as [f [resolved [groups [final [raw [parsed [resolution [decls [checked_run completed]]]]]]]]].
+ exists f,resolved,groups. split;[exact parsed|]. split;[exact resolution|].
+ intros source observed.
+ destruct (completed source observed) as [[key decl] [present [name [c [same [shape header]]]]]].
+ cbn [fst snd] in same,name. subst key decl.
+ assert (raw_found : lookup (benv_of raw) (kn (xc_name source) 0) = Some (Env.ConstantDecl c)).
+ { apply (LeanBackInj.In_lookup raw _ _ (proj1 (mutual_accepted_keys_unique _ _ _ checked_run))).
+   now rewrite decls. }
+ assert (arity : univ_arity (benv_of raw) false (kn (xc_name source) 0) 0 =
+   Some (List.length (xc_univs source))).
+ { unfold univ_arity. rewrite raw_found. cbn.
+   rewrite (done_source_arity_bounded (xc_univs source) 0 (N.shiftr_0_l _)) in header.
+   unfold mutual_universe_arity in header. destruct (Env.cst_universes c) as [|[names constraints]];cbn in *;now rewrite header. }
+ destruct (mutual_kernel_decls_constant_presence (Env.universes raw) (Env.retroknowledge raw)
+    (Env.declarations raw) (kn (xc_name source) 0) c) as [viewed [included viewed_shape]];
+ [now rewrite decls|].
+ pose proof (proj1 (run_template_nested_kernel_environment_view _ _ _ checked_run)) as checked_view.
+ assert (member : In (kn (xc_name source) 0,Env.ConstantDecl viewed) (Env.declarations checked)).
+ { now rewrite checked_view. }
+ exists viewed. split.
+ - exact (LeanBackInj.In_lookup checked _ _ (proj2 (mutual_accepted_keys_unique _ _ _ checked_run)) member).
+ - split;[now rewrite viewed_shape|]. rewrite checked_view.
+   eapply mutual_metadata_univ_arity;[apply mutual_kernel_environment_metadata|exact arity].
 Qed.
