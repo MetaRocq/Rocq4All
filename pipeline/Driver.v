@@ -257,6 +257,77 @@ Definition survey_prepare (s : string) : option (ires (list xdecl)) :=
 
 Definition survey_symbols (ds : list xdecl) : symbols := symbol_table ds.
 
+(** The survey one record at a time: [survey_start] reads the meta line,
+    [survey_record] one record and [survey_resolve] resolves it
+    ([LeanStream.parse_resolve_start_spec], [LeanStream.parse_record_spec]:
+    from [survey_init_ws] and [survey_init_pending], with [survey_resolve]
+    as [resolve_next] ([survey_resolve_keep]), the iteration computes
+    [survey_prepare] before [finish_resolve]).  By default the shell
+    resolves the whole export, then imports with the symbol table of all
+    declarations ([survey_symbol_add] from [survey_no_symbols];
+    [LeanStream.symbol_table_fold]: as [survey_symbols]).  With
+    SURVEY_STREAM=1 (N1) it imports the declarations [survey_resolved]
+    gained after each record, with the symbol table of the declarations so
+    far, which differs from [survey_symbols] only by later declarations, to
+    which an export ordered by dependencies never refers.
+
+    One deviation, for the survey only: a declaration record whose
+    resolution fails (a mutual inductive, an unsafe declaration) is
+    reported and left out ([SurveySkip]: its names, kind, whether it is a
+    rejection, the message; the state before the record is kept, so its
+    names stay unreserved), where [parse_resolve_lean] stops the whole
+    export.  Without such a record the survey resolves as
+    [parse_resolve_lean] does. *)
+Definition survey_start (s : string) : option (string * string) := LeanStream.parse_resolve_start s.
+Definition survey_init_ws : wf_state := wf_init.
+Definition survey_init_pending : ires rstate := IOk rs_init.
+Definition survey_record (ticks s : string) (ws : wf_state) : LeanStream.pr_record :=
+  LeanStream.parse_record ticks s ws.
+
+Variant survey_skip := SurveyKeep
+  | SurveySkip (names : list string) (kind : string) (reject : bool) (msg : string).
+
+Definition ldecl_name_ids (d : ldecl) : list N :=
+  match d with
+  | LAxiom a => [ax_name a]
+  | LDef d => [def_name d]
+  | LThm t => [thm_name t]
+  | LOpaque o => [op_name o]
+  | LQuot q => [q_name q]
+  | LInductive types ctors recs => map iv_name types ++ map cv_name ctors ++ map rv_name recs
+  end.
+Definition ldecl_kind (d : ldecl) : string :=
+  match d with
+  | LAxiom _ => "axiom" | LDef _ | LOpaque _ => "def" | LThm _ => "thm"
+  | LQuot _ => "quot" | LInductive _ _ _ => "ind"
+  end.
+Definition survey_name (st : rstate) (i : N) : string :=
+  match r_name st i with IOk n => show_name n | IReject _ | IDecline _ => "?" end.
+
+Definition survey_resolve (pending : ires rstate) (l : lline) : ires rstate * survey_skip :=
+  match pending, l with
+  | IOk st, LDecl d =>
+    match r_line st l with
+    | IOk st' => (IOk st', SurveyKeep)
+    | IReject m => (pending, SurveySkip (map (survey_name st) (ldecl_name_ids d)) (ldecl_kind d) true m)
+    | IDecline m => (pending, SurveySkip (map (survey_name st) (ldecl_name_ids d)) (ldecl_kind d) false m)
+    end
+  | _, _ => (LeanStream.resolve_next pending l, SurveyKeep)
+  end.
+
+Lemma survey_resolve_keep pending l p :
+  survey_resolve pending l = (p, SurveyKeep) -> p = LeanStream.resolve_next pending l.
+Proof.
+  unfold survey_resolve. intros h.
+  destruct pending as [st|m|m]; [destruct l as [i r|i r|i r|d]|..]; try (now inversion h).
+  cbn [LeanStream.resolve_next]. destruct (r_line st (LDecl d)); now inversion h.
+Qed.
+
+Definition survey_resolved (pending : ires rstate) : list xdecl :=
+  match pending with IOk st => rs_decls st | IReject _ | IDecline _ => [] end.
+Definition survey_no_symbols : symbols := KernameMap.empty _.
+Definition survey_symbol_add (m : symbols) (d : xdecl) : symbols := LeanStream.symbol_add m d.
+
 Definition survey_init : istate := st_init.
 
 (** [step_nested] rather than [step]: it delegates to [step] on ordinary

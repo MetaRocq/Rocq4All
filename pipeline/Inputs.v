@@ -391,7 +391,8 @@ Set Extraction Output Directory "extracted".
 Separate Extraction streamed_main TemplateNestedExportPipeline.run_unified_main executable_template_guard
   ImportUnified.reprint ImportUnified.detect_dialect
   bisect explain back_of plain_report lean_report nat_ops_registered export_tests
-  survey_prepare survey_symbols survey_init survey_import_one survey_env xdecl_names xdecl_refs
+  survey_prepare survey_symbols survey_start survey_init_ws survey_init_pending
+  survey_record survey_resolve survey_resolved survey_no_symbols survey_symbol_add survey_init survey_import_one survey_env xdecl_names xdecl_refs
   xdecl_lits survey_ires_msg survey_check_one global_decl_refs Kernames.string_of_kername
   xdecl_kind survey_decls survey_univs survey_retro global_decl_kind survey_check_reason
   survey_verify_op TemplateDirectNatOps.nat_role_name survey_probe_line

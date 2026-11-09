@@ -6,6 +6,7 @@
 From Stdlib Require Import List.
 From Partial Require Import Util Partial.
 From MetaRocq.Utils Require Import utils bytestring.
+From MetaRocq.Common Require Import Kernames.
 From MetaRocq.Export Require Import ExportJson ExportMeta LeanAst LeanFormat LeanQuotient LeanTranslate ImportUnified.
 Import ListNotations.
 Set Default Goal Selector "!".
@@ -103,6 +104,83 @@ Proof.
   cbn [option_map]. rewrite resolve_s_unfold. cbn [lf_lines resolve_tail].
   destruct (r_lines_s rs_init ls); cbn [finish_resolve ibind]; rewrite ?rev'_rev; reflexivity.
 Qed.
+
+(** ** One record at a time (the shell's streaming survey, N1)
+
+    [parse_record] parses and validates one record of [parse_resolve_items]
+    and [parse_record_spec] unfolds [parse_resolve_items] by it: the shell
+    iterates it over the export and resolves each record with
+    [resolve_next], importing the declarations of each record as soon as
+    they are resolved, without the list of all declarations.
+    [parse_resolve_start] is the meta line of [parse_resolve_lean]
+    ([parse_resolve_start_spec]), and [symbol_add] the step of
+    [symbol_table] ([symbol_table_fold]). *)
+Variant pr_record := PRDone (ok : bool) | PRNext (ticks s : string) (ws : wf_state) (l : lline).
+
+Definition parse_record (ticks s : string) ws : pr_record :=
+  match skip_ws s with
+  | String.EmptyString => PRDone true
+  | s => match ticks with
+    | String.EmptyString => PRDone false
+    | String.String _ ticks => match parse_line s with
+      | None => PRDone false
+      | Some (j, rest) => match jdec_line j with
+        | None => PRDone false
+        | Some l => match line_wf ws l with
+          | None => PRDone false
+          | Some ws => PRNext ticks rest ws l
+          end
+        end
+      end
+    end
+  end.
+
+Lemma parse_record_spec ticks s ws pending : parse_resolve_items ticks s ws pending =
+  match parse_record ticks s ws with
+  | PRDone ok => if ok then Some pending else None
+  | PRNext ticks s ws l => parse_resolve_items ticks s ws (resolve_next pending l)
+  end.
+Proof.
+  unfold parse_record.
+  destruct ticks as [|c ticks]; cbn [parse_resolve_items];
+    destruct (skip_ws s) as [|b t]; try reflexivity.
+  destruct (parse_line (String.String b t)) as [[j rest]|]; try reflexivity.
+  destruct (jdec_line j) as [l|]; try reflexivity.
+  now destruct (line_wf ws l).
+Qed.
+
+Definition parse_resolve_start (s : string) : option (string * string) :=
+  match parse_line s with
+  | Some (j, rest) => match jdec_meta j with
+    | Some m => if meta_wf m then Some (rest, rest) else None
+    | None => None end
+  | None => None end.
+
+Lemma parse_resolve_start_spec s : parse_resolve_lean s =
+  match parse_resolve_start s with
+  | Some (ticks, rest) => option_map finish_resolve (parse_resolve_items ticks rest wf_init (IOk rs_init))
+  | None => None
+  end.
+Proof.
+  unfold parse_resolve_lean, parse_resolve_start.
+  destruct (parse_line s) as [[j rest]|]; [|reflexivity].
+  destruct (jdec_meta j) as [m|]; [|reflexivity].
+  now destruct (meta_wf m).
+Qed.
+
+Definition symbol_add (m : symbols) (d : xdecl) : symbols :=
+  match d with
+  | XDConst c => KernameMap.add (name_key (xc_name c)) (SymC c) m
+  | XDQuot q => KernameMap.add (name_key (xq_name q)) (SymQ q) m
+  | XDInd i =>
+    let m := KernameMap.add (name_key (xi_name i)) (SymI i) m in
+    let m := fold_left (fun m '(j, c) => KernameMap.add (name_key (xk_name c)) (SymK i j) m)
+      (combine (seq 0 (List.length (xi_ctors i))) (xi_ctors i)) m in
+    fold_left (fun m r => KernameMap.add (name_key (xrec_name r)) (SymR i r) m) (xi_recs i) m
+  end.
+
+Lemma symbol_table_fold ds : symbol_table ds = fold_left symbol_add ds (KernameMap.empty _).
+Proof. reflexivity. Qed.
 
 Definition import_lean_stream (s : string) : partial import_result :=
   match parse_resolve_lean s with
