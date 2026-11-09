@@ -332,8 +332,13 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof. vm_compute. reflexivity. Qed.
   Example nuvec_rejected : mvp_nested_okb nuvec_env nm_source vtree_block = false.
   Proof. vm_compute. reflexivity. Qed.
-  (** Lambda key argument: not a [nested_arg], refused by [mvp_fields_okb]. *)
-  Example pbox_fields_rejected : mvp_fields_okb pbox_env nm_source (mvp_target_name pbox_env nm_source) ptree_lam_block = false.
+  (** Lambda key argument: recognised as an occurrence since G6 (A)
+      ([lam_occ_arg]), so [mvp_fields_okb] passes; refused by the copy
+      check ([mvp_args_okb]: not a direct, closed or (A) lambda argument,
+      and [pb] uses [P] at an earlier field). *)
+  Example pbox_fields_ok : mvp_fields_okb pbox_env nm_source (mvp_target_name pbox_env nm_source) ptree_lam_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pbox_copy_rejected : mvp_copy_okb pbox_env nm_source (mvp_target_name pbox_env nm_source) ptree_lam_block = false.
   Proof. vm_compute. reflexivity. Qed.
   Example pbox_lam_rejected : mvp_nested_okb pbox_env nm_source ptree_lam_block = false.
   Proof. vm_compute. reflexivity. Qed.

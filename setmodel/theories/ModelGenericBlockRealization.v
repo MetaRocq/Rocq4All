@@ -967,6 +967,80 @@ Qed.
 
 (** ** Indexed copies (G5): correspondence from [nested_icopy_certb] *)
 
+(** ** G6 (A): semantic β for recognised β-fields
+
+    [mvp_beta] reduces a field [Π ȳ. (fun _ : A => I) x] to [Π ȳ. I{0 := x}].
+    The two interpret to the same set as soon as [x] denotes an element of
+    [A] (otherwise [app (lam A f) x] is not [f x]).  [mvp_beta_okb] makes
+    that decidable: [A] is closed ([aok], instantiated with [wfm _ 0]) and
+    [x] is either bound by one of the field's own products with domain
+    syntactically [A], or accepted by [xok] (closed and typed against [A]). *)
+Lemma mvp_wf_wfm k t : mvp_wf k t = true -> wfm (fun _ => true) k t.
+Proof.
+  induction t using term_forall_list_ind in k |- *; cbn; intros h; try discriminate h; try exact h.
+  - move/andP: h => [h1 h2]. apply/andP; split; auto.
+  - match goal with hA : All _ _ |- _ => induction hA as [|x l hx hA IH] end; cbn in h |- *; [reflexivity|].
+    move/andP: h => [h1 h2]. apply/andP; split; [exact (hx k h1)|exact (IH h2)].
+Qed.
+
+Section Beta.
+Context (g : genv) (v : valuation) (target : kername)
+  (aok : term -> bool) (xok : term -> term -> bool)
+  (haok : forall A, aok A = true -> wfm (fun _ => true) 0 A)
+  (hxok : forall γ x A, xok x A = true -> interp g v γ x ∈ interp g v γ A).
+
+Lemma interp_closed0_mem A γ γ' a : wfm (fun _ => true) 0 A ->
+  a ∈ interp g v γ A -> a ∈ interp g v γ' A.
+Proof.
+  intros hw m. refine (transpS (fun X => a ∈ X) _ m).
+  exact (interp_closed g v 0 A γ γ' _ hw (fun n hn => match Nat.nlt_0_r n hn with end)).
+Qed.
+
+Lemma beta_arg_mem doms γ x A :
+  (forall i B, nth_error doms i = Some B -> aok B = true -> γ i ∈ interp g v γ B) ->
+  aok A = true ->
+  match x with
+  | tRel i => (nth_error doms i == Some A) || xok x A
+  | _ => xok x A
+  end = true -> interp g v γ x ∈ interp g v γ A.
+Proof.
+  intros hdom ha hx. destruct x; try exact (hxok _ _ _ hx).
+  destruct (orb_prop _ _ hx) as [hn|hx']; [apply eqb_eq in hn; exact (hdom _ _ hn ha)|exact (hxok _ _ _ hx')].
+Qed.
+
+Lemma interp_mvp_beta t : forall t' doms γ, mvp_beta target t = Some t' ->
+  mvp_beta_okb aok xok doms t = true ->
+  (forall i B, nth_error doms i = Some B -> aok B = true -> γ i ∈ interp g v γ B) ->
+  interp g v γ t ≡ interp g v γ t'.
+Proof.
+  induction t; intros t' doms γ hb hok hdom; cbn in hb; try discriminate.
+  - destruct (mvp_beta target t2) as [b|] eqn:e; cbn in hb; [|discriminate].
+    injection hb as <-. cbn in hok |- *.
+    assert (key : forall a, a ∈ interp g v γ t1 -> interp g v (scons a γ) t2 ≡ interp g v (scons a γ) b).
+    { intros a ha. apply (IHt2 b (t1 :: doms) _ eq_refl hok). intros [|i] B hB hB'; cbn in hB.
+      - injection hB as <-. exact (interp_closed0_mem _ _ _ _ (haok _ hB') ha).
+      - exact (interp_closed0_mem _ _ _ _ (haok _ hB') (hdom i B hB hB')). }
+    destruct (Sort.is_propositional _); [apply propPi_ext|apply setPi_ext]; try reflexivity; exact key.
+  - destruct t3; try discriminate. destruct t3_3; try discriminate.
+    destruct (inductive_mind _ == target); [|discriminate]. injection hb as <-.
+    lazymatch goal with
+    | |- interp _ _ _ (tApp _ _ ?sB ?A _ (tLambda _ _ ?sB' ?A' _ ?I) ?x) ≡ _ =>
+      cbn in hok;
+      destruct (Sort.is_propositional sB) eqn:hp; [discriminate|];
+      destruct (Sort.is_propositional sB') eqn:hp'; [discriminate|];
+      cbn in hok; destruct (andb_prop _ _ hok) as [hok' hx]; destruct (andb_prop _ _ hok') as [eA ha]; apply eqb_eq in eA;
+      have mx := beta_arg_mem doms γ x A hdom ha hx;
+      rewrite eA in mx;
+      cbn; rewrite hp hp'; refine (trans (app_lam _ _ _ mx) _);
+      apply sym; refine (trans (interp_subst g v [x] 0 I γ : interp g v γ (subst1 x 0 I) ≡ _) _);
+      refine (interp_ext g v I _ _ _); intros [|n]; [reflexivity|];
+      unfold subst_env; destruct (Nat.ltb_spec (S n) 0) as [hlt|_]; [lia|];
+      destruct (Nat.ltb_spec (S n - 0) #|[x]|) as [hlt|_]; [cbn in hlt; lia|];
+      cbn [length]; replace (S n - 1) with n by lia; reflexivity
+    end.
+Qed.
+End Beta.
+
 Section ICorrespondence.
 Context {cf : checker_flags} (Σ : global_env) (g : genv) (modeled : realized_env_model Σ g)
  kn md selc (shc : iblock_shape md selc) (declared_c : declared_minductive Σ kn md)
@@ -1045,7 +1119,13 @@ Proof.
    + rw -PCUICUnivSubst.product_subst_instance icorr_lvl. reflexivity.
    + exact (ifixed_corr q Ec Et X rel hX).
    + intros d. exact (iidx_corr (S q) _ _ ic it (ienv_rel_scons q Ec Et d rel) hi).
- - intros h. destruct (andb_prop _ _ h) as [hw he]. apply eqb_eq in he. subst tt. exact (ifixed_corr q Ec Et tc rel hw).
+ - intros h. destruct (andb_prop _ _ h) as [hw he]. destruct (orb_prop _ _ he) as [he'|hb].
+   + apply eqb_eq in he'. subst tt. exact (ifixed_corr q Ec Et tc rel hw).
+   + destruct (andb_prop _ _ hb) as [hok hbeta]. apply eqb_eq in hbeta.
+     refine (trans (ifixed_corr q Ec Et tc rel hw) _).
+     refine (interp_mvp_beta g wt kt (mvp_wf 0) (fun _ _ => false) (fun _ h => mvp_wf_wfm 0 _ h)
+       (fun _ _ _ h => match diff_false_true h with end) _ tt [] Et (eq_sym hbeta) hok _).
+     intros [|i] B hB; discriminate.
 Qed.
 
 Lemma nested_ifields_corr_of_cert Tc Tt ic it : forall q Ec Et, ienv_rel q Ec Et ->

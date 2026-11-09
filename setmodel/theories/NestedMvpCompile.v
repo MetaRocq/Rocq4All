@@ -29,6 +29,53 @@ From Stdlib Require Import ssreflect ssrbool.
     [ModelNestedContainerRealization.container_args]). *)
 Definition mvp_params_at (n depth : nat) : list term := map (fun p => tRel (depth + (n - S p))) (seq 0 n).
 
+(** A small, functor-free sufficient condition for model well-scopedness
+    ([wfm (fun _ => true) k], see [mvp_wf_wfm]): used for the closed
+    domain of a β-field. *)
+Fixpoint mvp_wf (k : nat) (t : term) : bool :=
+  match t with
+  | tRel n => n <? k
+  | tSort _ => true
+  | tProd _ _ _ A B => mvp_wf k A && mvp_wf (S k) B
+  | tInd _ _ args => forallb (mvp_wf k) args
+  | _ => false
+  end.
+
+(** G6 (A): a recognised β-field.  After substitution of a lambda key
+    argument [fun _ : A => tInd (target, j) ...] for a container parameter
+    [P], a field [Π ȳ. P x] becomes a product spine ending in a β-redex
+    whose lambda body is a [target] reference; [mvp_beta] returns its
+    β-reduct [Π ȳ. tInd (target, j) ...].  Nothing else is reduced: keys
+    without lambda arguments never mention [target] under a lambda. *)
+Fixpoint mvp_beta (target : kername) (t : term) : option term :=
+  match t with
+  | tProd na s1 s2 B T => option_map (tProd na s1 s2 B) (mvp_beta target T)
+  | tApp _ _ _ _ _ (tLambda _ _ _ _ _ (tInd ind u pars)) x =>
+    if ind.(inductive_mind) == target then Some (subst1 x 0 (tInd ind u pars)) else None
+  | _ => None
+  end.
+
+Definition mvp_beta_or (target : kername) (t : term) : term :=
+  match mvp_beta target t with Some t' => t' | None => t end.
+
+(** The decidable side condition of a β-field: the application and the
+    lambda are relevant, the lambda domain [A] is closed and is the
+    application domain, and the argument [x] is either a variable bound by
+    one of the spine's own products whose domain is syntactically [A]
+    ([doms] lists the domains, innermost first), or accepted by the oracle
+    [xok x A] (closed and checked against [A], see [mvp_xokb]). *)
+Fixpoint mvp_beta_okb (aok : term -> bool) (xok : term -> term -> bool) (doms : list term) (t : term) : bool :=
+  match t with
+  | tProd _ _ _ B T => mvp_beta_okb aok xok (B :: doms) T
+  | tApp _ _ sB A _ (tLambda _ _ sB' A' _ (tInd _ _ _)) x =>
+    negb (Sort.is_propositional sB) && negb (Sort.is_propositional sB') && (A == A') && aok A &&
+    match x with
+    | tRel i => (nth_error doms i == Some A) || xok x A
+    | _ => xok x A
+    end
+  | _ => true
+  end.
+
 (** Terms as field views: references to the original bodies of [target]
     become [nfv_recursive], products ending in such a reference become
     [nfv_product]; everything else is retained. *)
@@ -441,7 +488,7 @@ Lemma mvp_iocc_split Σ kn ind u args : mvp_iocc Σ kn (tInd ind u args) ->
   exists cdecl idecl, lookup_global Σ ind.(inductive_mind) = Some (InductiveDecl cdecl) /\
     nth_error cdecl.(ind_bodies) ind.(inductive_ind) = Some idecl /\ mvp_icontainer cdecl /\
     mvp_ind_npars Σ ind args = cdecl.(ind_npars) /\ #|args| = cdecl.(ind_npars) + #|idecl.(ind_indices)| /\
-    forallb (nested_arg kn) (firstn cdecl.(ind_npars) args) /\ forallb (no_ind_occ kn) (skipn cdecl.(ind_npars) args) /\
+    forallb (mvp_key_arg kn) (firstn cdecl.(ind_npars) args) /\ forallb (no_ind_occ kn) (skipn cdecl.(ind_npars) args) /\
     inductive_mind ind <> kn.
 Proof.
   intros h. destruct (proj1 (mvp_iocc_spec _ _ _) h) as (ind' & u' & args' & cdecl & idecl & e & hk & hl & hb & hc & hn & ha & hi).
@@ -454,7 +501,7 @@ Lemma mvp_iocc_split_at Σ kn ind u args cdecl idecl : mvp_iocc Σ kn (tInd ind 
   nth_error cdecl.(ind_bodies) ind.(inductive_ind) = Some idecl ->
   mvp_icontainer cdecl /\
     mvp_ind_npars Σ ind args = cdecl.(ind_npars) /\ #|args| = cdecl.(ind_npars) + #|idecl.(ind_indices)| /\
-    forallb (nested_arg kn) (firstn cdecl.(ind_npars) args) /\ forallb (no_ind_occ kn) (skipn cdecl.(ind_npars) args) /\
+    forallb (mvp_key_arg kn) (firstn cdecl.(ind_npars) args) /\ forallb (no_ind_occ kn) (skipn cdecl.(ind_npars) args) /\
     inductive_mind ind <> kn.
 Proof.
   intros h hl hb. destruct (mvp_iocc_split _ _ _ _ _ h) as (c & i & hl' & hb' & r).

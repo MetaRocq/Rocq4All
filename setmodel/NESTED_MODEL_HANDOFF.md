@@ -3238,7 +3238,7 @@ Effort is in sessions.
 - G13 probe (Probe10 on PCUIC `typing_block`): output identical to before. The same fields still fail
   (All_local_env, ctx_inst, All, case_side_conditions, case_branch_typing, and `app` heads), so these need more than
   uniform-parameter indexed containers (predicate parameters / higher-order key args, G6; nonuniform parameters).
-| G6 | Higher-order occurrence arguments (lambdas, relation parameters), with β/δ in the compiler. Risks: `pars_fit` for Π-typed parameters, the GuardTree size issue. **Probe and design done 2026-11-09** (see the G6 entry): no typing-block field is blocked by G6 alone. User chose (B) then (A). **B1 (closed, block-free key arguments) done 2026-11-09**; B2 (parameter-mentioning index types) stopped for a decision: a block-referencing key argument in an index type cannot be compiled (the copy arity would mention the block), so only closed key arguments can be substituted there, and that requires reworking G5's copy-index proofs. (A) not started. | 3-4 | G1, G2 |
+| G6 | Higher-order occurrence arguments (lambdas, relation parameters), with β/δ in the compiler. Risks: `pars_fit` for Π-typed parameters, the GuardTree size issue. **Probe and design done 2026-11-09** (see the G6 entry): no typing-block field is blocked by G6 alone. User chose (B) then (A). **B1 (closed, block-free key arguments) done 2026-11-09**; B2 skipped (B2b): a block-referencing key argument in an index type cannot be compiled (the copy arity would mention the block); closed-key index substitution needs a rework of G5's copy-index proofs, deferred. **(A) layer 1 done** (lambda key occurrences, `mvp_beta`, semantic β, cert extension; no verdict change yet); compiler/gate/typing/pars-fit remain (see RESUME HERE). | 3-4 | G1, G2 |
 | G7 | Rose chaining via copy-set closure with fuel, and an inner-container `field_corr`. | 3-4 | G5, G6 |
 | G8 | Non-uniform source parameters and let-parameters. | 2-3 | G4 |
 | G9 | Keep `mvp_copies_validb` as a check. Possible later routes: SR for positivity steps, or a syntactic positivity spec. | - | - |
@@ -4332,6 +4332,117 @@ Options:
 - (B2b) Skip B2 and do (A) alone (pure-lambda keys over index-free containers such as
   `pbox (fun n => Tree)`). `All`-style tests stay rejected.
 - (B2c) Stop G6 at B1 and move to G6b/G6c (the typing-block route).
+
+**(A) layer 1 done: lambda key occurrences and semantic β** (commit
+"setmodel G6 (A) layer 1"). No verdict changes: the gate `mvp_arg_okb` still
+refuses lambda key arguments, so the accepted set is unchanged.
+- `lam_occ_arg kn a` (a lambda with closed, block-free domain and a direct
+  occurrence body) and `mvp_key_arg := nested_arg || lam_occ_arg` replace
+  `nested_arg` in `mvp_iocc` and its split lemmas.
+- `mvp_beta`, `mvp_beta_or`, `mvp_beta_okb`, `mvp_wf` (NestedMvpCompile.v);
+  `mvp_wf_wfm`, `beta_arg_mem`, `interp_mvp_beta`
+  (ModelGenericBlockRealization.v, Section Beta).
+- `nested_ifield_certb` ik_fixed case accepts the recognised β-reduct of the
+  specialised field (Π-bound redex argument only); proved in
+  `nested_ifield_corr_of_cert`. Final theorems unchanged.
+
+RESUME HERE (G6 (A) layer 1 done, 2026-11-09; B2 skipped by the user's choice B2b).
+B2 is skipped (B2b). Deferred: `eqbox Tree`-style keys cannot be compiled
+because the copy arity would mention the block, and closed-key index
+substitution needs the per-key index rework described under B2 findings.
+State: branch rebased onto origin/fully-annotated-syntax 9b2008b03 ("Group
+checker implementations and proofs by algorithm"). Full chain rebuilt green
+(utils, common, template-rocq, pcuic, export, template-pcuic, safechecker
+incl. untyped, setmodel, pipeline); no repair of NestedMvp*/ModelNested*
+was needed (logical module names unchanged; only file locations moved).
+`Print Assumptions checked_sprop_consistency`: IZFU parameters and
+primitive axioms only.
+
+(A) layer 1 (committed; all verdicts unchanged, accepted set unchanged):
+- item 1 done: `lam_occ_arg`, `mvp_key_arg` (NestedMvpIContainer.v);
+  `mvp_iocc`, `mvp_iocc_spec`, `mvp_iocc_split(_at)` use `mvp_key_arg`.
+  Consequence: the pbox lambda key now passes `mvp_fields_okb` and is
+  refused by `mvp_copy_okb` (test renamed `pbox_fields_ok` /
+  `pbox_copy_rejected`; `pbox_lam_rejected` unchanged).
+- NestedMvpCompile.v: `mvp_wf` (functor-free sufficient condition for
+  `wfm _ k`), `mvp_beta target t` (β-reduct of a spine `Π ȳ. (fun _:A =>
+  tInd (target,j) ..) x`), `mvp_beta_or`, `mvp_beta_okb aok xok doms t`
+  (decidable side condition: both sorts relevant, lambda domain = app
+  domain, `aok A`, x Π-bound with domain A or `xok x A`).
+- ModelGenericBlockRealization.v: `mvp_wf_wfm`, Section Beta:
+  `beta_arg_mem`, `interp_mvp_beta` (semantic β: interp t ≡ interp t'
+  given `mvp_beta = Some t'` and `mvp_beta_okb`).
+- cert (item 7, part): `nested_ifield_certb` ik_fixed case also accepts
+  `Some tt == mvp_beta kt spec` when `mvp_beta_okb (mvp_wf 0)
+  (fun _ _ => false) [] spec`; `nested_ifield_corr_of_cert` proves it via
+  `interp_mvp_beta`. Restriction: only Π-bound redex arguments (`forall n,
+  P n`); the closed-argument variant (`P 0`) needs an `xok` oracle
+  parameter in Section ICertificate (closed `mvp_check` in Σ, sound via
+  `mvp_closed_arg_mem`-style reasoning), which touches ~20 call sites;
+  deferred.
+Next, in order: item 4 (compiler: mk_fixed case uses `mvp_beta_or target`;
+this breaks `copy_fields_typed` (ef) and `mvp_copy_ifield_certb`
+(ModelNestedMvpCorr.v) which then need: per-key gate facts "β-field =>
+mvp_beta_okb and the β-reduct satisfies `mvp_spine_below target o`
+(j < o)", and "no β-field before g"), item 2 (`mvp_lam_arg_okb`), item 3
+gate (per key: β-fields count as `seen` for the late check), items 5-7, 8.
+For item 5, a β-field at |Ξ1| >= g can be typed as: source field by
+`copy_late_typed`, then the reduct directly by type_Prod over the
+(closed, late-checked) domains + `mvp_type_ind` (no SR lemma in pcuic).
+(A) implementation plan, from reading the code:
+1. Occurrences: `mvp_iocc` (NestedMvpIContainer.v) needs `nested_arg kn a ||
+   lam_occ_arg kn a` on key arguments, with `lam_occ_arg` = `tLambda _ _ _ A _ t`
+   where A is block-free and closed and `direct_occ kn t`. Downstream users of
+   the nested_arg conjunct ignore it (mvp_iocc_split users all use `_`).
+2. Gate `mvp_lam_arg_okb ui a p` (third disjunct of `mvp_arg_okb`). It requires:
+   - `p.type@ui = tProd na sA sS A (tSort b)` with A closed, universe-free
+     and `mvp_check D [] A (tSort sA)`;
+   - `a = tLambda na sA sS A (tSort b) (tInd target j inst (mvp_params_at npars 1))`;
+   - body j has no indices and `ind_sort = b`, and `sS = Sort.super b`.
+   Restrict to one binder and a constant body; document multi-binder and
+   indexed bodies as deferred. Also require that every container body is
+   index-free when a lambda key is present.
+3. Container fields that mention a lambda-key parameter P must have the shape
+   `Π ȳ:B̄. tApp na sA sS A (tSort b) (tRel P) x`, where:
+   - each B is closed, universe-free and mvp_check'ed in [];
+   - x is either closed and checked against A, or a Π-bound tRel whose binder
+     domain is syntactically A;
+   - the sort annotations are consistent (the innermost codomain sort is b,
+     and decl_sort is the product chain).
+   x may NOT be an earlier field (that is the case of the existing test `pbox`
+   with `pb (n : nat) (p : P n)`, which stays rejected). Reason: `ifields_corr`
+   quantifies over arbitrary field values and `app_lam` needs a ∈ dom, while
+   `setPi_ext`/`propPi_ext` only need equality on the domain.
+4. Compiler: `mvp_copy_field`, mk_fixed case. For such fields, output
+   `mvp_view_of_term` of `Π ȳ:B̄. tInd target j inst pars@(q+|ȳ|)` (the
+   β-reduct). Do NOT β-reduce other fields: closed B1 lambda keys must keep
+   compiling as before.
+5. Typing (the main cost): `copy_fields_typed` keeps the lead context
+   *equal* to the substituted source (hinv1). A β-field in the lead breaks
+   this. Plan: generalize the lead length g (currently `mvp_lead C A`) to a
+   parameter g <= mvp_lead C A that stops at lambda-fields. Type the
+   β-fields directly with type_Prod over the closed domains plus
+   `mvp_type_ind`, then weaken. The index-free requirement discharges hrec
+   (`mvp_lead_instb` on an empty telescope) and hres at g.
+   `copy_ncc_indices` must follow. There is no inversion or subject-reduction
+   lemma in pcuic; `conv_boundary_beta` (PCUICConversionBoundary.v) types
+   a reduct when the pieces are typed.
+6. Key typing: in the `copy_arg_src` lambda case, use type_Lambda with the
+   checked domain and `mvp_type_ind_src` in the context `md.params ,, A`.
+7. Semantics:
+   - pars-fit: `lam (interp A) (fun _ => Tree) ∈ setPi ..` pointwise from
+     `mvp_target_arg_small` (extend `mvp_target_arg_g` and
+     `mvp_copy_pars_fit` in ModelGenericBlockRealization.v);
+   - cert: `nested_ifield_certb`, ik_fixed case, must also accept
+     `tt = β-reduct(nested_spec_term q tc)`, using `app_lam` plus domain
+     safety (`interp_subst`, `setPi_ext`/`propPi_ext`);
+   - `container_field_transfer` (ModelNestedSourceTransfer.v) must follow.
+8. Tests: add a container
+   `pfbox (P : nat -> Type0) := mk : (forall n, P n) -> pfbox P` with
+   `node (b : pfbox (fun _ => Tree))` accepted, plus a `P 0` variant. Keep
+   `pbox_*` (earlier-field argument) and `eqbox_*` rejected and all other
+   verdicts unchanged. Then rerun scratchpad/g3/probe/Probe10.v.
+Revised estimate: 3-5 units (item 5 dominates).
 
 RESUME HERE (G6 B1 done, B2 stopped for a decision, 2026-11-09). Closed, block-free key
 arguments are accepted end to end (see "#### G6 progress" above; test `pair nat Tree`).

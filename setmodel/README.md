@@ -233,7 +233,11 @@ of `NESTED_MODEL_HANDOFF.md`); container index types may not mention the
 parameters. G6 step B1: a key argument may also be a closed, block-free term that
 `mvp_check` types against the (closed) parameter type, using only level `lzero`
 (`mvp_closed_arg_okb`), e.g. `node (p : pair nat Tree)`.
-G6 (higher-order key arguments) is at the design stage: a field-by-field probe
+G6 step (A) (lambda key arguments such as `pfbox (fun _ => Tree)`) is in
+progress: occurrences, the β-reduct `mvp_beta` and its semantic soundness
+`interp_mvp_beta` are in place, and the certificate accepts β-reduced
+fields; the compiler, gate and typing parts are not yet wired, so lambda keys
+are still refused. G6 background: a field-by-field probe
 of the PCUIC typing block shows that no rejected field is blocked by lambda key
 arguments alone (open key arguments, δ-unfolding of `lift_typing`, closed key
 arguments and parameter-mentioning index types are also needed); see the G6
