@@ -169,12 +169,11 @@ Lemma default_head_sound Γ' t' u' r (productSound : product_default_hook Γ' t'
  under (Untyped.head_default declarations Γ' t' u') r -> comparison_sound (Σ := Σ) Γ' t' u' r.
 Proof.
  intros execution same Γ t u eΓ et eu X Y left right comparable. subst r.
- enough (h : ∥ cumulSpec0 typing Σ Γ Conv t u X ∥) by (destruct h as [h]; exact (conversion_join wfΣ h)).
  specialize (productSound Γ t u X Y). subst Γ' t' u'.
  assert (viaNeutral : under (Untyped.neutral (trans_local Γ) (trans t) (trans u)) (Some true) ->
-   ∥ cumulSpec0 typing Σ Γ Conv t u X ∥).
+   TemplateConversionSimulations.TemplateConversionJoin.template_erased_join Σ Γ Γ t u).
  { intro ex. apply under_neutral_true in ex. cbn [sound_request] in ex.
-   exact (ex eq_refl Γ t u eq_refl eq_refl eq_refl X Y left right). }
+   exact (heterogeneous_join wfΣ (ex eq_refl Γ t u eq_refl eq_refl eq_refl)). }
  unfold Untyped.head_default in execution.
  apply under_bind_inv in execution as [[_ absurd]|[A [inferred rest]]]; [discriminate absurd|].
  apply under_infer in inferred. cbn [sound_request] in inferred. destruct inferred as [_ inferred].
@@ -194,8 +193,8 @@ Proof.
    destruct (chain_strip_up _ _ _ sortedA0) as [sP [sortedP chP]]. rewrite eS in sortedP, chP.
    pose proof (atP := PCUICChainCollapse.chain_retype wfΣ
      (PCUICConversionChain.chain_cons (s; convX0) chP) typedX0).
-   exact (productSound sP na sa sb C D eq_refl eq_refl eq_refl lambda left right comparable atP sortedP
-     continued'). }
+   destruct (productSound sP na sa sb C D eq_refl eq_refl eq_refl lambda left right comparable atP sortedP
+     continued') as [c]. exact (conversion_join wfΣ c). }
  rewrite (match_not_product (trans A0) _ _ notProd) in continued'.
  unfold Untyped.record_projections_of in continued'.
  destruct (AstUtils.decompose_app (trans A0)) as [head rawargs] eqn:dec.
@@ -255,6 +254,6 @@ Proof.
    ltac:(rewrite subst_telescope_empty; exact walkU) (All2_app _ _ _ _ _ _ _ (all2_untyped_refl Γ args) pairs)) as [walk].
  rewrite subst_telescope_empty in walk.
  destruct (record_eta_conversion_walk (sq wfΣ) hd heta (sq ht) (sq hu) (sq walk)) as [done].
- exact (sq (conversion_retype wfΣ done left)).
+ exact (conversion_join wfΣ (conversion_retype wfΣ done left)).
 Qed.
 End Record.
