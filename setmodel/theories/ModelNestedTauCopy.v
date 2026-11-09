@@ -396,16 +396,18 @@ Definition sfield_corr q (Es Et : nat -> ZFSet) (ts tt : term) : SProp :=
  | ik_pi _ _ _ _ _ _ => FalseS
  | ik_fixed => interp gs ws Es ts ≡ interp g wt Et tt
  end.
-Definition sfield_link q (tt : term) (a a' : ZFSet) : SProp :=
+(** A fixed field carries the same value on both sides, and this value is
+    typed by the target field (needed to type captured values). *)
+Definition sfield_link q (Et : nat -> ZFSet) (tt : term) (a a' : ZFSet) : SProp :=
  match classify_ifield kt selt (abstract_instance mt.(ind_universes)) mt.(ind_npars) q tt with
- | ik_fixed => a' ≡ a
+ | ik_fixed => a' ≡ a ∧ a ∈ interp g wt Et tt
  | _ => TrueS
  end.
 Fixpoint sfields_corr q (Ts Tt : context) (ixs ixt : list term) (Es Et : nat -> ZFSet) : SProp :=
  match Ts, Tt with
  | [], [] => map (interp gs ws Es) ixs ≡ map (interp g wt Et) ixt
  | s :: Ts, t :: Tt => sfield_corr q Es Et s.(decl_type) t.(decl_type) ∧
-    forall a a', sfield_link q t.(decl_type) a a' -> sfields_corr (S q) Ts Tt ixs ixt (scons a' Es) (scons a Et)
+    forall a a', sfield_link q Et t.(decl_type) a a' -> sfields_corr (S q) Ts Tt ixs ixt (scons a' Es) (scons a Et)
  | _, _ => FalseS
  end.
 Fixpoint sctors_corr (Cs Ct : list constructor_body) : SProp :=
@@ -453,8 +455,9 @@ Proof.
    inversion ns as [|? ? bd ns']; subst. inversion nt as [|? ? be nt']; subst.
    cbn. rewrite bd be. cbn.
    destruct corr as [fc rest]. destruct fields as [ff fr].
-   assert (lk : sfield_link q e.(decl_type) a a').
-   { unfold sfield_link, tau_field in *. destruct (classify_ifield kt selt _ _ q _); try constructor. exact (sndS ff). }
+   assert (lk : sfield_link q Et e.(decl_type) a a').
+   { unfold sfield_link, tau_field in *. fold wt in ff |- *.
+     destruct (classify_ifield kt selt _ _ q _); try constructor; [exact (sndS ff)|exact (fstS ff)]. }
    destruct (IH Tt ixs ixt (S q) _ _ values values' ns' nt' (rest a a' lk) fr) as [[len' fr'] hi'].
    split; [split; [exact (fequal S len')|split; [|exact fr']]|exact hi'].
    unfold sfield_corr, tau_field in *. fold ws wt in ff |- *.
@@ -481,14 +484,14 @@ Proof.
    inversion ns as [|? ? bd ns']; subst. inversion nt as [|? ? be nt']; subst.
    destruct corr as [fc rest]. cbn in sat. rewrite bd in sat. cbn in sat. destruct sat as [ff fr].
    assert (ex : exS ZFSet (fun a => tau_field g kt mt selt ut v trel q Et e.(decl_type) a a' ∧
-                                   sfield_link q e.(decl_type) a a')).
+                                   sfield_link q Et e.(decl_type) a a')).
    { unfold sfield_corr, sfield_link, tau_field in *. fold ws wt in ff |- *.
      destruct (classify_ifield kt selt _ _ q _) as [j it'|na' s1' s2' X' j it'|] eqn:etl; try solve [destruct fc].
      + have sj := proj2 (classify_irec_spec _ _ _ _ _ _ _ _ etl).
        destruct (tau_img_elim Σ g modeled wellformed kt mt selt sht declared_t φ v valid ut instt caps nopi Bs Bs_length
                    j _ a' sj (transpS (fun X => a' ∈ X) fc ff)) as [a ha].
        exists a. split; [exact ha|constructor].
-     + exists a'. split; [split; [exact (transpS (fun X => a' ∈ X) fc ff)|reflexivity]|reflexivity]. }
+     + exists a'. split; [split; [exact (transpS (fun X => a' ∈ X) fc ff)|reflexivity]|split; [reflexivity|exact (transpS (fun X => a' ∈ X) fc ff)]]. }
    destruct ex as [a [fa lk]].
    assert (len' : #|values'| ≡ #|Ts|) by exact (fequal Nat.pred len).
    destruct (IH Tt ixs ixt (S q) _ _ values' ns' nt' (rest a a' lk) len' fr) as [values [fr' hi']].
