@@ -6,7 +6,8 @@ From MetaRocq.Common Require Import BasicAst Kernames Universes.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanTranslateRun
  LeanBack LeanBackInj LeanMutualMetadata LeanMutualRecursorMetadata
- LeanMutualRecursorMetadataTests LeanMutualRecursorFrame LeanMutualRecursorReferences.
+ LeanMutualRecursorMetadataTests LeanMutualRecursorFrame LeanMutualRecursorReferences
+ LeanMutualRecursorEnsure LeanMutualTranslate LeanMutualTranslateRunTests LeanMutualStateGrowth.
 Import ListNotations.
 Local Open Scope bs_scope.
 
@@ -53,4 +54,51 @@ Example recursor_done_bit_alone_does_not_validate_header :
  KernameSet.mem (kn (xrec_name mr_source) 0) (st_done mf_cached_state) = true /\
  univ_arity {| bv_decls := st_globals mf_cached_state; bv_certs := KernameMap.empty _ |}
   false mf_key 0 = Some 0.
+Proof. split; reflexivity. Qed.
+
+(** Partially installed metadata state; no reachability or typing assertion. *)
+Definition mf_missing_source : xrec :=
+ {| xrec_name := [NStr "Missing";NStr "rec"]; xrec_univs := [];
+    xrec_type := XSort LvZero; xrec_rules := []; xrec_nparams := 0;
+    xrec_nindices := 0; xrec_nmotives := 2; xrec_nminors := 0 |}.
+Definition mf_partial_group := mutual_with_recs ms_first [mr_source;mf_missing_source].
+Definition mf_partial_state : istate :=
+ {| st_globals := KernameMap.add mf_key (snd mr_record) (KernameMap.empty _);
+    st_busy := KernameSet.add (kn (xrec_name mr_source) 0)
+      (KernameSet.add (kn (xrec_name mf_missing_source) 0) KernameSet.empty);
+    st_done := KernameSet.empty; st_decls := [] |}.
+Example recursor_partial_group_has_valid_present_headers :
+ mutual_recursors_present_headers 0 mf_partial_group mf_partial_state.
+Proof.
+ intros r [<-|[<-|[]]] installed G environment.
+ - unfold univ_arity,lookup. rewrite environment. reflexivity.
+ - discriminate installed.
+Qed.
+Example recursor_partial_group_has_no_false_done_claims :
+ mutual_recursors_done_available 0 mf_partial_group mf_partial_state.
+Proof. intros r member done. discriminate done. Qed.
+Example recursor_partial_group_is_not_fully_installed :
+ ~ mutual_recursor_global_references 0 mf_partial_group mf_partial_state.
+Proof.
+ intro complete. specialize (complete
+   {| bv_decls := st_globals mf_partial_state; bv_certs := KernameMap.empty _ |}
+   eq_refl mf_missing_source (or_intror (or_introl eq_refl))).
+ discriminate complete.
+Qed.
+Example recursor_requested_header_already_usable :
+ mutual_requested_recursor 0 mr_source mf_partial_state.
+Proof.
+ intros G environment. eapply recursor_partial_group_has_valid_present_headers;
+ [now left|reflexivity|exact environment].
+Qed.
+
+Definition mf_replaced := push mf_cached_state mf_key (snd mr_record).
+Example translator_growth_allows_compatible_or_incompatible_overwrite :
+ mutual_growth_from mf_cached_state (st_globals mf_replaced) (st_decls mf_replaced).
+Proof. apply mutual_growth_push,mutual_growth_seed. Qed.
+Example translator_growth_does_not_assert_header_identity :
+ univ_arity {| bv_decls := st_globals mf_cached_state; bv_certs := KernameMap.empty _ |}
+  false mf_key 0 = Some 0 /\
+ univ_arity {| bv_decls := st_globals mf_replaced; bv_certs := KernameMap.empty _ |}
+  false mf_key 0 = Some 2.
 Proof. split; reflexivity. Qed.

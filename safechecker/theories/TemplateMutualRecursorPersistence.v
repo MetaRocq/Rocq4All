@@ -1,0 +1,315 @@
+(* Distributed under the terms of the MIT license. *)
+(** Completed recursor declarations survive all later translator effects.
+    Final acceptance supplies key uniqueness from executable freshness checks.
+    No caller supplies a compatible-overwrite or output-header certificate. Temporary
+    signatures and input cache validity are outside this completed-record result. *)
+From Stdlib Require Import List NArith.
+From Partial Require Import Partial Util PFix.
+From MetaRocq.Utils Require Import utils bytestring.
+From MetaRocq.Common Require Import BasicAst Kernames Universes EnvironmentTyping config.
+From MetaRocq.Template Require Import Ast.
+From MetaRocq.Export Require Import LeanQuotient LeanTranslate LeanTranslateRun LeanBack LeanBackInj
+ LeanMutualTranslate LeanMutualBack LeanMutualStateGrowth LeanMutualMetadata LeanMutualRecursorMetadata
+ LeanMutualRecursorFrame LeanMutualTranslateRun LeanMutualReadbackTerm.
+From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment
+ TemplateKernelView TemplateNestedKernel TemplateMutualMetadata TemplateDirectEnvCheck TemplateEnvUniverses.
+Import ListNotations.
+
+Lemma mutual_checked_declaration_fresh sprop guard worker univs retro prefix key raw checked :
+ direct_global_declaration sprop guard worker univs retro prefix key raw ↦ Some checked ->
+ direct_freshb key prefix = true.
+Proof.
+ unfold direct_global_declaration. destruct (direct_freshb key prefix) eqn:fresh; [reflexivity|].
+ intro computed. apply kernel_ret_inv in computed. discriminate.
+Qed.
+Lemma mutual_checked_declarations_keys sprop guard worker univs retro raw checked :
+ direct_global_declarations sprop guard worker univs retro raw ↦ Some checked ->
+ NoDup (map fst checked) /\ map fst checked = map fst raw.
+Proof.
+ induction raw as [|[key decl] rest IH] in checked |- *; cbn [direct_global_declarations]; intro computed.
+ - apply kernel_ret_inv in computed. inversion computed. split; constructor.
+ - apply kernel_direct_bind_inv in computed as [tail [checked_tail computed]].
+   apply kernel_direct_bind_inv in computed as [head [checked_head computed]].
+   apply kernel_ret_inv in computed. inversion computed; subst checked.
+   destruct (IH _ checked_tail) as [unique same]. cbn. split; [constructor|now rewrite same].
+   + intro duplicate. apply in_map_iff in duplicate as [[other d] [equal present]]. cbn in equal. subst other.
+     pose proof (mutual_checked_declaration_fresh _ _ _ _ _ _ _ _ _ checked_head) as fresh.
+     unfold direct_freshb in fresh. apply forallb_forall with (x := (key,d)) in fresh; [|exact present].
+     cbn in fresh. rewrite eqb_refl in fresh. discriminate.
+   + exact unique.
+Qed.
+Theorem mutual_accepted_keys_unique {tgc : TemplateGuardChecker} sprop raw checked :
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ NoDup (map fst (Env.declarations raw)) /\ NoDup (map fst (Env.declarations checked)).
+Proof.
+ unfold run_template_nested_kernel_environment,nested_kernel_environment,direct_global_environment.
+ intro computed. destruct (on_global_univs_dec _); [|apply kernel_ret_inv in computed;discriminate].
+ apply kernel_direct_bind_inv in computed as [declarations [checked_declarations computed]].
+ apply kernel_ret_inv in computed. inversion computed; subst checked. cbn [Env.declarations].
+ destruct (mutual_checked_declarations_keys _ _ _ _ _ _ _ checked_declarations) as [unique same].
+ split; [now rewrite <- same|exact unique].
+Qed.
+
+Theorem mutual_completed_recursor_reference {tgc : TemplateGuardChecker}
+ sprop raw checked before final mask r key decl :
+ mutual_growth_from before (st_globals final) (st_decls final) ->
+ In (key,decl) (st_decls before) ->
+ mutual_recursor_record_metadata mask r (key,decl) ->
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ univ_arity (benv_of checked) false (kn_rec (xrec_name r) mask) mask =
+ Some (List.length (xrec_univs r)).
+Proof.
+ intros [_ [prefix extended]] present header declarations accepted.
+ pose proof (mutual_accepted_keys_unique sprop raw checked accepted) as [raw_unique checked_unique].
+ assert (record_in_raw : In (key,decl) (Env.declarations raw)).
+ { rewrite declarations,extended. apply in_or_app. now right. }
+ assert (read : univ_arity (benv_of raw) false (kn_rec (xrec_name r) mask) mask =
+  Some (List.length (xrec_univs r))).
+ { eapply mutual_recursor_reference_arity; [exact header|]. now apply In_lookup. }
+ pose proof (run_template_nested_kernel_environment_view sprop raw checked accepted) as [view constraints].
+ rewrite view. eapply mutual_metadata_univ_arity; [apply mutual_kernel_environment_metadata|exact read].
+Qed.
+
+Definition mutual_emitted_snapshot (raw : Env.global_env) (st : istate) : Env.global_env :=
+ {| Env.universes := Env.universes raw; Env.declarations := st_decls st;
+    Env.retroknowledge := Env.retroknowledge raw |}.
+
+Theorem mutual_completed_inventory_frame {tgc : TemplateGuardChecker}
+ sprop raw checked before final :
+ mutual_growth_from before (st_globals final) (st_decls final) ->
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ mutual_back_metadata (benv_of (mutual_emitted_snapshot raw before)) (benv_of checked).
+Proof.
+ intros [_ [prefix extended]] declarations accepted.
+ pose proof (mutual_accepted_keys_unique sprop raw checked accepted) as [unique checked_unique].
+ assert (raw_frame : mutual_back_metadata (benv_of (mutual_emitted_snapshot raw before)) (benv_of raw)).
+ { intros key decl found. exists decl. split; [|apply mutual_decl_metadata_refl].
+   change (lookup (benv_of raw) key = Some decl). apply In_lookup; [exact unique|].
+   apply lookup_In in found. cbn [mutual_emitted_snapshot Env.declarations] in found.
+   rewrite declarations,extended. apply in_or_app. now right. }
+ pose proof (run_template_nested_kernel_environment_view sprop raw checked accepted) as [view constraints].
+ rewrite view. eapply mutual_global_metadata_trans; [exact raw_frame|apply mutual_kernel_environment_metadata].
+Qed.
+
+Corollary mutual_completed_inventory_read {tgc : TemplateGuardChecker}
+ sprop raw checked before final be t source :
+ mutual_growth_from before (st_globals final) (st_decls final) ->
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ mutual_lean_of_term (benv_of (mutual_emitted_snapshot raw before)) be t = Some source ->
+ mutual_lean_of_term (benv_of checked) be t = Some source.
+Proof.
+ intros grown declarations accepted read. eapply mutual_metadata_read; [|exact read].
+ eapply mutual_completed_inventory_frame; eassumption.
+Qed.
+
+Corollary mutual_later_import_reference_frame {tgc : TemplateGuardChecker}
+ sprop raw checked
+ syms groups before declarations final :
+ graph (mutual_step syms groups) (CImport before declarations) (IOk final) ->
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ mutual_back_metadata (benv_of (mutual_emitted_snapshot raw before)) (benv_of checked).
+Proof.
+ intros executed output accepted. eapply (mutual_completed_inventory_frame sprop raw checked before final);
+ [eapply mutual_import_state_growth;exact executed|exact output|exact accepted].
+Qed.
+
+Lemma mutual_recursor_inventory_member mask ordered records r :
+ Forall2 (mutual_recursor_record_metadata mask) ordered records -> In r ordered ->
+ exists key decl, In (key,decl) records /\ mutual_recursor_record_metadata mask r (key,decl).
+Proof.
+ intro headers. induction headers as [|head [key decl] rest records header headers IH]; intro member;
+ [contradiction|]. destruct member as [<-|member].
+ - exists key,decl. split; [now left|exact header].
+ - destruct (IH member) as [key' [decl' [present metadata]]].
+   exists key',decl'. split; [now right|exact metadata].
+Qed.
+
+Definition mutual_future_group_references {tgc : TemplateGuardChecker}
+ sprop mask first before : Prop :=
+ forall final raw checked,
+ mutual_growth_from before (st_globals final) (st_decls final) ->
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ forall r, In r (xi_recs first) ->
+ univ_arity (benv_of checked) false (kn_rec (xrec_name r) mask) mask =
+ Some (List.length (xrec_univs r)).
+
+Theorem mutual_build_recursors_future_references {tgc : TemplateGuardChecker}
+ sprop ds groups st env uctx mask first ns :
+ universe_context ns mask = IOk (env,uctx) ->
+ N.shiftr mask (N.of_nat (List.length ns)) = 0%N ->
+ @owp (fun _ => True) (graph (mutual_step (symbol_table ds) groups)) _
+ (build_mutual_recursors st env uctx mask first)
+ (okQ (mutual_future_group_references sprop mask first)).
+Proof.
+ intros context bounded. eapply owp_mono.
+ 2: { eapply mutual_build_recursors_record_metadata; eassumption. }
+ intros [after|err|err] emitted; cbn [okQ] in *; try exact I.
+ destruct emitted as [ordered [records [prior [output [covered headers]]]]].
+ intros final raw checked grown declarations accepted r member.
+ destruct (mutual_recursor_inventory_member _ _ _ _ headers (covered r member))
+  as [key [decl [present metadata]]].
+ eapply (mutual_completed_recursor_reference sprop raw checked after final mask r key decl);
+ [exact grown| |exact metadata|exact declarations|exact accepted].
+ rewrite output. apply in_or_app. left. now apply -> in_rev.
+Qed.
+
+Corollary mutual_completed_recursor_after_translation {tgc : TemplateGuardChecker}
+ sprop raw checked
+ syms groups before expression_env expression term final mask r key decl :
+ graph (mutual_step syms groups) (CTranslate before expression_env expression) (IOk (term,final)) ->
+ In (key,decl) (st_decls before) -> mutual_recursor_record_metadata mask r (key,decl) ->
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ univ_arity (benv_of checked) false (kn_rec (xrec_name r) mask) mask =
+ Some (List.length (xrec_univs r)).
+Proof.
+ intros executed present header output accepted. eapply (mutual_completed_recursor_reference sprop raw checked before final mask r key decl);
+ [eapply mutual_translate_state_growth;exact executed|exact present|exact header|exact output|exact accepted].
+Qed.
+
+Lemma mutual_source_entry_lookup {A} (members : list A) j member :
+ nth_error members j = Some member -> forall offset,
+ nth_error (combine (seq offset (List.length members)) members) j = Some (offset+j,member).
+Proof.
+ induction members as [|head rest IH] in j |- *; destruct j; cbn; intro selected;
+ try discriminate; intro offset.
+ - inversion selected; subst. cbn. now rewrite Nat.add_0_r.
+ - cbn. rewrite (IH _ selected (S offset)). now rewrite Nat.add_succ_r.
+Qed.
+
+Theorem mutual_completed_family_references {tgc : TemplateGuardChecker}
+ sprop raw checked
+ ds groups env uctx mask first members before final j i :
+ universe_context (xi_univs first) mask = IOk (env,uctx) ->
+ N.shiftr mask (N.of_nat (List.length (xi_univs first))) = 0%N ->
+ mutual_block_emitted ds groups env uctx mask first members before ->
+ nth_error members j = Some i ->
+ mutual_growth_from before (st_globals final) (st_decls final) ->
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ let owner := kn (xi_name first) mask in
+ univ_arity (benv_of checked) true owner mask = Some (List.length (xi_univs i)) /\
+ mutual_ind_name (benv_of checked) (mkInd owner j) = Some (LeanNorm.canon_name (xi_name i)) /\
+ (forall k c, nth_error (xi_ctors i) k = Some c ->
+   mutual_ctor_name (benv_of checked) (mkInd owner j) k = Some (LeanNorm.canon_name (xk_name c))).
+Proof.
+ intros context bounded [params [bodies [tail [output [related approved]]]]]
+  selected [_ [prefix extended]] declarations accepted. cbn zeta.
+ pose proof (mutual_source_entry_lookup _ _ _ selected 0) as entry. cbn [Nat.add] in entry.
+ destruct (Forall2_nth_error_Some j (j,i) related entry) as [body [body_at source]].
+ assert (same_arity : List.length (xi_univs i) = List.length (xi_univs first)).
+ { destruct source as [arity [ctors [arity_source rest]]].
+   destruct arity_source as [parameters [universes rest']]. now apply forallb2_length in universes. }
+ pose proof (mutual_accepted_keys_unique sprop raw checked accepted) as [unique checked_unique].
+ assert (found : lookup (benv_of raw) (kn (xi_name first) mask) = Some
+   (Env.InductiveDecl {| Env.ind_finite := Finite; Env.ind_npars := xi_nparams first;
+     Env.ind_npars_rec := xi_nparams first; Env.ind_params := List.rev params;
+     Env.ind_bodies := bodies; Env.ind_universes := uctx; Env.ind_variance := None |})).
+ { apply In_lookup; [exact unique|]. rewrite declarations,extended,output.
+   apply in_or_app. right. now left. }
+ destruct (mutual_family_reference_metadata ds groups env first _ params j i body
+   (benv_of raw) _ mask uctx source found body_at eq_refl context
+   ltac:(now rewrite same_arity)) as [arity [name constructors]].
+ pose proof (run_template_nested_kernel_environment_view sprop raw checked accepted) as [view constraints].
+ rewrite view. pose proof (mutual_kernel_environment_metadata raw) as frame.
+ split; [eapply mutual_metadata_univ_arity;eassumption|]. split.
+ - eapply mutual_metadata_ind_name; eassumption.
+ - intros k c at_ctor. eapply mutual_metadata_ctor_name; [exact frame|now apply constructors].
+Qed.
+
+Definition mutual_future_family_references {tgc : TemplateGuardChecker}
+ sprop mask first members before : Prop :=
+ forall final raw checked,
+ mutual_growth_from before (st_globals final) (st_decls final) ->
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ forall j i, nth_error members j = Some i ->
+ let owner := kn (xi_name first) mask in
+ univ_arity (benv_of checked) true owner mask = Some (List.length (xi_univs i)) /\
+ mutual_ind_name (benv_of checked) (mkInd owner j) = Some (LeanNorm.canon_name (xi_name i)) /\
+ (forall k c, nth_error (xi_ctors i) k = Some c ->
+   mutual_ctor_name (benv_of checked) (mkInd owner j) k = Some (LeanNorm.canon_name (xk_name c))).
+
+Theorem mutual_build_inductive_future_references {tgc : TemplateGuardChecker}
+ sprop ds groups st env uctx mask first members :
+ universe_context (xi_univs first) mask = IOk (env,uctx) ->
+ N.shiftr mask (N.of_nat (List.length (xi_univs first))) = 0%N ->
+ @owp (fun _ => True) (graph (mutual_step (symbol_table ds) groups)) _
+ (mutual_build_inductive st env uctx mask first members)
+ (okQ (mutual_future_family_references sprop mask first members)).
+Proof.
+ intros context bounded. eapply owp_mono.
+ 2: { apply mutual_build_inductive_source. }
+ intros [after|err|err] source; cbn [okQ] in *; try exact I.
+ intros final raw checked grown output accepted j i selected.
+ eapply (mutual_completed_family_references sprop raw checked);
+ eassumption.
+Qed.
+
+Lemma mutual_future_recursor_frame {tgc : TemplateGuardChecker}
+ sprop mask first before after :
+ mutual_future_group_references sprop mask first before ->
+ mutual_growth_from before (st_globals after) (st_decls after) ->
+ mutual_future_group_references sprop mask first after.
+Proof.
+ intros ready advanced final raw checked future output accepted r member.
+ apply (ready final raw checked); [eapply mutual_growth_trans;eassumption|exact output|exact accepted|exact member].
+Qed.
+Lemma mutual_future_family_frame {tgc : TemplateGuardChecker}
+ sprop mask first members before after :
+ mutual_future_family_references sprop mask first members before ->
+ mutual_growth_from before (st_globals after) (st_decls after) ->
+ mutual_future_family_references sprop mask first members after.
+Proof.
+ intros ready advanced final raw checked future output accepted j i member.
+ apply (ready final raw checked); [eapply mutual_growth_trans;eassumption|exact output|exact accepted|exact member].
+Qed.
+Corollary mutual_future_recursor_after_translate {tgc : TemplateGuardChecker}
+ sprop mask first
+ syms groups before env expression term after :
+ mutual_future_group_references sprop mask first before ->
+ graph (mutual_step syms groups) (CTranslate before env expression) (IOk (term,after)) ->
+ mutual_future_group_references sprop mask first after.
+Proof.
+ intros ready executed. eapply mutual_future_recursor_frame; [exact ready|].
+ eapply mutual_translate_state_growth;exact executed.
+Qed.
+Corollary mutual_future_family_after_translate {tgc : TemplateGuardChecker}
+ sprop mask first members
+ syms groups before env expression term after :
+ mutual_future_family_references sprop mask first members before ->
+ graph (mutual_step syms groups) (CTranslate before env expression) (IOk (term,after)) ->
+ mutual_future_family_references sprop mask first members after.
+Proof.
+ intros ready executed. eapply mutual_future_family_frame; [exact ready|].
+ eapply mutual_translate_state_growth;exact executed.
+Qed.
+
+Corollary mutual_duplicate_emission_prevents_acceptance {tgc : TemplateGuardChecker}
+ sprop raw checked key first second tail :
+ Env.declarations raw = (key,first)::(key,second)::tail ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked -> False.
+Proof.
+ intros output accepted. destruct (mutual_accepted_keys_unique _ _ _ accepted) as [unique _].
+ rewrite output in unique. inversion unique; subst. apply H1. now left.
+Qed.
+Corollary mutual_completed_record_unique {tgc : TemplateGuardChecker}
+ sprop raw checked before final key original later :
+ mutual_growth_from before (st_globals final) (st_decls final) ->
+ In (key,original) (st_decls before) ->
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ In (key,later) (Env.declarations raw) -> later = original.
+Proof.
+ intros [_ [prefix extended]] old output accepted present.
+ destruct (mutual_accepted_keys_unique _ _ _ accepted) as [unique _].
+ assert (old_present : In (key,original) (Env.declarations raw)).
+ { rewrite output,extended. apply in_or_app. now right. }
+ pose proof (In_lookup _ _ _ unique old_present) as original_lookup.
+ pose proof (In_lookup _ _ _ unique present) as later_lookup. congruence.
+Qed.

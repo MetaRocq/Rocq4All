@@ -176,4 +176,5 @@ theories/PCUICConstantTrueGuardRefutationTests.v
 theories/TemplateNestedExportPipeline.v
 theories/TemplateMutualImport.v
 theories/TemplateMutualMetadata.v
+theories/TemplateMutualRecursorPersistence.v
 theories/TemplateMutualMetadataTests.v

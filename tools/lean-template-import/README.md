@@ -296,16 +296,47 @@ and the necessity of preventing duplicate emitted keys.
 
 `LeanMutualRecursorEnsure.v` connects these facts to the actual grouped
 recursor `ensure` dispatch and completed partial executions. A fresh call derives
-all group reference arities from source-only checks. A cached or busy successful
-return preserves them when they already hold in the input state. This input
-invariant is necessary: a formal state control shows that a done bit by itself
-need not accompany a valid universe header. The import-wide induction must still
-establish that invariant for every reachable cached or busy state.
+all group reference arities from source-only checks. Requested-header contracts
+also handle partially installed busy groups: they require correctness of headers
+that are present, and availability of headers whose keys are marked done, rather
+than assuming the entire group is installed. Actual source-symbol and registry
+ownership derive that the requested recursor belongs to the group. Formal
+controls distinguish a usable first signature from a missing later signature and
+show that a done bit alone need not accompany a valid header. These input invariants have not been derived
+for every reachable busy/cached state.
 
-These are derived postconditions of native group construction and its dispatch.
-Preservation and reference availability across every other actual import call, declaration-body
-and certificate contents, and the complete source-file equality theorem remain
-open. No importer algorithm or kernel assumption is changed by these proofs.
+`LeanMutualStateGrowth.v` proves an unconditional state-effect invariant by
+functional induction over every actual translator operation. Successful
+translation, ensure and import preserve all existing global keys and the exact
+emitted declaration list as a suffix, including payloads. Global-map payloads
+can still be overwritten; a control explicitly distinguishes key growth from
+header identity. The generic preservation engine is instantiated with proved
+closures of these two properties, with no source naming/admissibility premise.
+
+`TemplateMutualRecursorPersistence.v` uses that immutable declaration history to
+avoid a separate compatible-overwrite premise for completed records. Final
+acceptance supplies key uniqueness directly from executable freshness checks;
+this argument needs no kernel normalization or guard-correctness certificate.
+Every completed inventory then has a reference-metadata frame into the final
+checked environment, and all successful term reads against that inventory
+survive later translator calls and kernel elaboration. The actual native
+recursor builder establishes a future-reference postcondition: its emitted
+recursor headers have their source arities in every accepted continuation, from
+its signature and emission guards. The actual native inductive builder also
+establishes all members' universe arities, indexed family names and indexed
+constructor names in every accepted continuation. Both future-reference models
+are preserved through arbitrary later successful translation. No caller supplies
+output headers, source-key uniqueness or a metadata-preservation proof for the
+continuation. This applies
+to completed declarations; it does not establish correctness of arbitrary
+temporary signatures or cached flags. Duplicate emitted keys are incompatible
+with final acceptance, and a retained completed record's raw payload cannot be
+replaced by a second emitted record of the same key.
+
+The remaining import-wide obligations concern availability/classification of
+all source references, temporary/busy-state headers, declaration-body and
+parameter-certificate contents, and complete source-file equality. No importer
+algorithm, acceptance policy or kernel assumption is changed by these proofs.
 
 The term reader retains the existing member-zero projection restriction. Formal
 fixtures are syntax controls, not well-formed-environment claims.
