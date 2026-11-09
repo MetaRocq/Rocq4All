@@ -30,9 +30,11 @@ Lemma translator_pfix_graph {A B} (f : forall x : A, orec A B (B x)) a v :
   translator_pfix f a ↦ v -> graph f a v.
 Proof. intros [h e]. rewrite <- (e h). exact (proj2_sig (translator_image f a h)). Qed.
 
-(** The DAG run computes what the specification run computes.
+(** An accepted DAG run computes what the specification run computes (a
+    refused one may refuse with another message: the DAG run meets the
+    failures in another order).
     PROTO-ADMIT (S1): to be proved from the memo invariant. *)
-Lemma import_lean_plain_eq f v : import_lean f ↦ v -> import_lean_plain f ↦ v.
+Lemma import_lean_plain_eq f raw : import_lean f ↦ ImportOk raw -> import_lean_plain f ↦ ImportOk raw.
 Proof.
 Admitted.
 
