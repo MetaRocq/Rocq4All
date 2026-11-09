@@ -84,6 +84,68 @@ Include ModelNestedStep.ModelNestedStep Z C.
 Import L.
 Set Default Goal Selector "!".
 
+(** ** The decidable certificate for indexed copies
+
+    The indexed analogue of [nested_copy_certb]: recursive and function
+    fields go along [copies] with index arguments
+    [it = subst (rev args) q (ic@[ui])]; function domains and fixed fields
+    are specialized the same way; constructor result indices too. *)
+Section ICertificate.
+Context (kn : kername) (md : mutual_inductive_body) (selc : nat -> bool)
+ (kt : kername) (mt : mutual_inductive_body) (selt : nat -> bool)
+ (copies : list nat) (args : list term) (ui : Instance.t).
+
+Definition nested_spec_term q (t : term) : term := subst (List.rev args) q (subst_instance ui t).
+Definition nested_idx_certb q (ic it : list term) : bool :=
+ forallb (wfm (fun _ => true) (q + md.(ind_npars))) ic && (it == map (nested_spec_term q) ic).
+Definition nested_ifield_certb q (tc tt : term) : bool :=
+ match classify_ifield kn selc (abstract_instance md.(ind_universes)) md.(ind_npars) q tc,
+       classify_ifield kt selt (abstract_instance mt.(ind_universes)) mt.(ind_npars) q tt with
+ | ik_rec b ic, ik_rec j it => (nth_error copies b == Some j) && nested_idx_certb q ic it
+ | ik_pi _ s1 s2 X b ic, ik_pi _ s1' s2' X' j it =>
+   (nth_error copies b == Some j) && (subst_instance ui s1 == s1') && (subst_instance ui s2 == s2') &&
+   wfm (fun _ => true) (q + md.(ind_npars)) X && (X' == nested_spec_term q X) && nested_idx_certb (S q) ic it
+ | ik_fixed, ik_fixed =>
+   wfm (fun _ => true) (q + md.(ind_npars)) tc && (tt == nested_spec_term q tc)
+ | _, _ => false
+ end.
+Fixpoint nested_ifields_certb q (Tc Tt : context) (ic it : list term) : bool :=
+ match Tc, Tt with
+ | [], [] => nested_idx_certb q ic it
+ | c :: Tc, t :: Tt => nested_ifield_certb q c.(decl_type) t.(decl_type) && nested_ifields_certb (S q) Tc Tt ic it
+ | _, _ => false
+ end.
+Fixpoint nested_ictors_certb (Cc Ct : list constructor_body) : bool :=
+ match Cc, Ct with
+ | [], [] => true
+ | c :: Cc, t :: Ct =>
+   nested_ifields_certb 0 (List.rev c.(cstr_args)) (List.rev t.(cstr_args)) c.(cstr_indices) t.(cstr_indices) &&
+   nested_ictors_certb Cc Ct
+ | _, _ => false
+ end.
+Definition nested_ibody_certb b j : bool :=
+ selc b && selt j &&
+ match nth_error md.(ind_bodies) b, nth_error mt.(ind_bodies) j with
+ | Some bc, Some bt => nested_ictors_certb bc.(ind_ctors) bt.(ind_ctors)
+ | _, _ => false
+ end.
+Fixpoint nested_icopies_certb b (cs : list nat) : bool :=
+ match cs with
+ | [] => true
+ | j :: cs => nested_ibody_certb b j && nested_icopies_certb (S b) cs
+ end.
+Definition nested_icopy_certb : bool := nested_icopies_certb 0 copies.
+
+Lemma nested_icopies_certb_nth b0 cs : nested_icopies_certb b0 cs = true ->
+ forall k j, nth_error cs k = Some j -> nested_ibody_certb (b0 + k) j = true.
+Proof.
+ induction cs as [|j' cs IH] in b0 |- *; intros h [|k] j found; cbn in found; try discriminate.
+ - injection found as <-. move: h => /= /andP [h _]. now rw Nat.add_0_r.
+ - move: h => /= /andP [_ h]. rw -plus_n_Sm. exact (IH (S b0) h k j found).
+Qed.
+End ICertificate.
+
+
 Lemma indexed_rec_spec kn sel uv n depth t b idx : indexed_rec kn sel uv n depth t = Some (b, idx) ->
  t = tInd (mkInd kn b) uv (container_args n depth ++ idx) /\ sel b = true.
 Proof.
