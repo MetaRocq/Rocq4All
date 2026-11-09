@@ -100,7 +100,7 @@ Proof.
   rewrite checked_records_spec. cbn [option_map]. unfold lean_wf.
   cbn [lf_meta lf_lines]. rewrite meta. cbn [andb].
   destruct (lines_wf wf_init ls); [|reflexivity].
-  cbn [option_map]. unfold resolve. cbn [lf_lines resolve_tail].
+  cbn [option_map]. rewrite resolve_unfold. cbn [lf_lines resolve_tail].
   destruct (r_lines rs_init ls); cbn [finish_resolve ibind]; rewrite ?rev'_rev; reflexivity.
 Qed.
 

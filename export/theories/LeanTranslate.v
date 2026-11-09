@@ -381,8 +381,16 @@ Fixpoint r_lines (st : rstate) (ls : list lline) : ires rstate :=
   end.
 
 (** The declarations of a file, oldest first. *)
+(** [List.rev'] (tail recursive, linear), not [List.rev], whose extraction
+    is quadratic: [rs_decls] holds every declaration of the file, and
+    [Driver.lean_report] resolves the whole input after an ACCEPT.
+    [resolve_unfold] states it with [List.rev]. *)
 Definition resolve (f : lfile) : ires (list xdecl) :=
-  ilet st := r_lines rs_init (lf_lines f) in IOk (List.rev (rs_decls st)).
+  ilet st := r_lines rs_init (lf_lines f) in IOk (List.rev' (rs_decls st)).
+
+Lemma resolve_unfold f :
+  resolve f = (ilet st := r_lines rs_init (lf_lines f) in IOk (List.rev (rs_decls st))).
+Proof. unfold resolve. destruct (r_lines rs_init (lf_lines f)); cbn [ibind]; now rewrite ?rev'_rev. Qed.
 
 (** ** The translation ([direct_template.ml]) *)
 

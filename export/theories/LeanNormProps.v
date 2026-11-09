@@ -1102,7 +1102,7 @@ Qed.
 (** [resolve] reads [lfile_of xs] back to [xs]. *)
 Theorem resolve_lfile_of_gen xs : resolvable xs -> resolve (lfile_of xs) = IOk xs.
 Proof.
-  intros [hok hnd]. unfold resolve, lfile_of. cbn [lf_lines]. unfold List.rev'. rewrite <- rev_alt.
+  intros [hok hnd]. rewrite resolve_unfold. unfold lfile_of. cbn [lf_lines]. unfold List.rev'. rewrite <- rev_alt.
   destruct (emit_decls_spec xs ser_init rs_init [] rel_init
     ltac:(intros k; cbn; split; [discriminate|intros []])
     hok hnd) as (st' & added & hl & hr & hd).
@@ -2293,7 +2293,7 @@ Qed.
 
 Lemma resolve_quot_ok f ds : resolve f = IOk ds -> Forall quot_ok ds.
 Proof.
-  unfold resolve. destruct (r_lines rs_init (lf_lines f)) as [st| |] eqn:e; cbn [ibind]; try discriminate.
+  rewrite resolve_unfold. destruct (r_lines rs_init (lf_lines f)) as [st| |] eqn:e; cbn [ibind]; try discriminate.
   intros [= <-]. apply Forall_rev.
   enough (h : forall ls st0 st, r_lines st0 ls = IOk st -> Forall quot_ok (rs_decls st0) -> Forall quot_ok (rs_decls st))
     by (apply (h _ _ _ e); constructor).
