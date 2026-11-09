@@ -100,7 +100,7 @@ Proof.
   exact (syn_transport (normal_ctx_transport_vass_chain wfΣ hw ch) [] r).
 Qed.
 
-Context (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
 (** A syntactic raise into a sort reaches every larger sort. *)
 Lemma syn_up {Γ X s s'} : wf_local Σ Γ -> wf_sort Σ s -> wf_sort Σ s' ->

@@ -24,7 +24,7 @@ Local Open Scope type_scope.
 Section CacheComparison.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
 
 Lemma certified_type_normalization Γ A s :
   typing Σ Γ A (tSort s) ->
@@ -168,7 +168,7 @@ Tactic Notation "observe_not_none" constr(X) uconstr(V) :=
 Section NeutralResultCompleteness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
 
 Lemma non_eta_type_complete Γ A nA s (hA : deep_type_whnf Σ Γ A nA s) :
   (match A with tProd _ _ _ _ _ | tUp _ _ _ => False | _ => True end) ->
@@ -225,7 +225,7 @@ Section NeutralHeadCompleteness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
 
 Lemma transport_option_not_none {I : Type} (P : I -> Type) x y
     (same : x = y) (input : option (P y)) :
@@ -296,7 +296,7 @@ End NeutralHeadCompleteness.
 
 Section ComputationalTypeTerms.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
 
 Lemma computational_type_whnf_at_sort Γ A n s
     (cert : deep_type_whnf Σ Γ A n s) requested :

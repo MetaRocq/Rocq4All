@@ -343,7 +343,7 @@ Proof.
 Qed.
 
 Section TypedErasure.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   {declarations : Ast.Env.global_declarations}
   (view : template_positivity_view Σ declarations).
 
@@ -455,7 +455,7 @@ Qed.
 
 Section StepErasure.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : Property1 Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
   {declarations : Ast.Env.global_declarations} (view : template_positivity_view Σ declarations).
 
 Theorem direct_positivity_step_trans Γ t u (step : positivity_step Σ Γ t u) :
@@ -565,7 +565,7 @@ Proof.
 Qed.
 
 Section Reflection.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
   {declarations : Ast.Env.global_declarations} (view : template_positivity_view Σ declarations).
 
@@ -806,7 +806,7 @@ Qed.
 Section Peel.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ).
 
 (** A lift steps by one of its contractions, which keep the erasure, or
@@ -895,7 +895,7 @@ Definition direct_positive_request (kind : option nat) t :=
   end.
 
 Section Total.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ)
   {declarations : Ast.Env.global_declarations} (view : template_environment_view Σ declarations)
   (kn : kername) (u : Instance.t) (arities : list nat).
@@ -1025,7 +1025,7 @@ End Total.
 Inductive direct_positivity_certificate {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (declarations : Ast.Env.global_declarations)
     (raw : Ast.term) : Prop :=
 | certify_direct_positivity {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} :
-    ∥ wf Σ ∥ -> ∥ Property1 Σ ∥ -> ∥ DeclarativeNeutralInjectivity Σ ∥ -> ∥ RetroknowledgeWellformed Σ ∥ -> ∥ C.DeepNormalizationIn Σ ∥ ->
+    ∥ wf Σ ∥ -> ∥ DeepTypeCtorInjStatement Σ ∥ -> ∥ DeclarativeNeutralInjectivity Σ ∥ -> ∥ RetroknowledgeWellformed Σ ∥ -> ∥ C.DeepNormalizationIn Σ ∥ ->
     ∥ DeclarativeComparisonInjectivity Σ ∥ ->
     ∥ template_environment_view Σ declarations ∥ ->
     ∥ ∑ Γ t s, typing Σ Γ t (tSort s) * (trans t = raw) ∥ ->
@@ -1108,7 +1108,7 @@ Lemma root_unlifted_core t :
 Proof. destruct t; cbn; try contradiction; reflexivity. Qed.
 
 Section Correctness.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
   {declarations : Ast.Env.global_declarations} (view : template_environment_view Σ declarations)
   (kn : kername) (md : mutual_inductive_body).
@@ -1284,7 +1284,7 @@ Local Open Scope type_scope.
 Import TemplateConversionTranslation TemplateConversionSimulation.
 
 Section Completeness.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
   {declarations : Ast.Env.global_declarations} (view : template_environment_view Σ declarations)
   (kn : kername) (md : mutual_inductive_body).
@@ -1413,7 +1413,7 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Section TypedAPI.
-Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   {declarations : Ast.Env.global_declarations} (view : template_environment_view Σ declarations)
   (kn : kername) (md : mutual_inductive_body).

@@ -15,8 +15,8 @@
     application whose head is an inductive node into the node's spine, so
     [tApp (tInd i u l) a] and [tInd i u (l ++ [a])] have one image.  The first
     is never well typed (an inductive node has a sort as its type, not a
-    product; [Property1] says these are not convertible), and the declared
-    types are typed.  This is why soundness assumes [Property1].  Completeness
+    product; [DeepTypeCtorInjStatement] says these are not convertible), and the declared
+    types are typed.  This is why soundness assumes [DeepTypeCtorInjStatement].  Completeness
     needs no injectivity: a node translates to a spine.  Both directions use
     the typing of the definitions' types, completeness only to see that the
     kernel's verdict concerns a declared, hence completed, block.
@@ -326,7 +326,7 @@ Qed.
 
 Section Typed.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ).
+  {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
 (** A typed body under a root lift is not a lambda: the lifted term is
     typed at a sort. *)

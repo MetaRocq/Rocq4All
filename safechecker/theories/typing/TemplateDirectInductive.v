@@ -281,7 +281,7 @@ Definition direct_positive_constructor_input {cf : checker_flags} {gc : GuardChe
   constructor_spine_shaped cd.(cstr_type).
 
 Section Lists.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ)
   {declarations : Ast.Env.global_declarations} (view : template_environment_view Σ declarations)
   (kn : kername) (md : mutual_inductive_body) (ninds npars i : nat).
@@ -329,7 +329,7 @@ End Lists.
     in the arities environment, while positivity is reflected to the prefix. *)
 Theorem direct_block_positivity_prefix {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext)
     kn md ninds npars i datas cds declarations
-    (wfAr : wf (arities_env Σ kn md)) (hInj : Property1 (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md))
+    (wfAr : wf (arities_env Σ kn md)) (hInj : DeepTypeCtorInjStatement (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md))
     (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md))
     (hComparison : DeclarativeComparisonInjectivity (arities_env Σ kn md))
     (view : template_environment_view (arities_env Σ kn md) declarations)
@@ -1277,7 +1277,7 @@ Qed.
 
 Section FinishBody.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) (kn : kername) (md : mutual_inductive_body)
-  (wfAr : wf (arities_env Σ kn md)) (hInj : Property1 (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md))
+  (wfAr : wf (arities_env Σ kn md)) (hInj : DeepTypeCtorInjStatement (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md))
   (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md)) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity (arities_env Σ kn md))
   (ds : template_staged_declarations)
   (view : template_environment_view (arities_env Σ kn md) (staged_completed_view ds))
@@ -1485,7 +1485,7 @@ Local Open Scope type_scope.
 Section Body.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) kn md
   (wfAr : wf (arities_env Σ kn md))
-  (hInj : Property1 (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md)) {hretroW : RetroknowledgeWellformed (arities_env Σ kn md)}
+  (hInj : DeepTypeCtorInjStatement (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md)) {hretroW : RetroknowledgeWellformed (arities_env Σ kn md)}
   (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md))
   (hComparison : DeclarativeComparisonInjectivity (arities_env Σ kn md))
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
@@ -1555,7 +1555,7 @@ End Body.
 Section Bodies.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) kn md
   (wfΣ : wf Σ) {hretroW : RetroknowledgeWellformed Σ} (wfAr : wf (arities_env Σ kn md)) (own : md.(ind_universes) = Σ.2)
-  (hInj : Property1 (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md))
+  (hInj : DeepTypeCtorInjStatement (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md))
   (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md))
   (hComparison : DeclarativeComparisonInjectivity (arities_env Σ kn md))
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)

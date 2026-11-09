@@ -34,7 +34,7 @@ Module C := TypingCertificates.
 Section Record.
 Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {Σ : global_env_ext} (wfΣ : wf Σ)
- (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+ (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
  (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
@@ -173,7 +173,7 @@ Proof.
  - exfalso.
    pose proof (k := PCUICChainCollapse.chain_core_collapse wfΣ hNorm hInj h
      ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) eq_refl eq_refl eq_refl c).
-   destruct (property1_ind_left hInj Γ Conv i ui l (tSort a) s s s
+   destruct (type_ctor_inj_ind_left hInj Γ Conv i ui l (tSort a) s s s
      ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) h
      (cumul_typing wfΣ _ _ _ _ _ k).2 k) as (? & ? & ? & ? & [absurd _]).
    discriminate absurd.
@@ -264,7 +264,7 @@ Proof.
      pose proof (ch := chIX).
      pose proof (c := PCUICChainCollapse.chain_core_collapse wfΣ hNorm hInj sortedI
        ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) eq_refl eq_refl eq_refl ch).
-     destruct (property1_ind_left hInj Γ Conv ind ui args (tSort s0) sI sI sI
+     destruct (type_ctor_inj_ind_left hInj Γ Conv ind ui args (tSort s0) sI sI sI
        ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) sortedI
        (cumul_typing wfΣ _ _ _ _ _ c).2 c) as (? & ? & ? & ? & [absurd _]).
      discriminate absurd. }

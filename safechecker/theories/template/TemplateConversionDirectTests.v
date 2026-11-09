@@ -208,7 +208,7 @@ Definition typed_test_beta_conversion :
       (Sort.super Sort.type0) (Sort.super Sort.type0)
       (typed_test_domain _ typed_test_context_wf) typed_test_beta_codomain typed_test_beta_body).
 
-Context (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ).
 

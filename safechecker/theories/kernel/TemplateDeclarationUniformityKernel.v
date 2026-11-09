@@ -59,7 +59,7 @@ Arguments declaration_parameter_comparison {_ _ _ _ _ _} _ _ _ _ _.
 
 Section Reflection.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(wfΣ:wf Σ) (hInj:Property1 Σ)
+ {Σ:global_env_ext}(wfΣ:wf Σ) (hInj:DeepTypeCtorInjStatement Σ)
  (hNorm:TypingCertificates.DeepNormalizationIn Σ)
  (hComparison:DeclarativeComparisonInjectivity Σ)
  {declarations:Ast.Env.global_declarations}
@@ -277,7 +277,7 @@ Local Open Scope type_scope.
 Section Readers.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
  {Σ:global_env_ext}(wfΣ:wf Σ){hretroW:RetroknowledgeWellformed Σ}
- (hInj:Property1 Σ)(hNorm:TypingCertificates.DeepNormalizationIn Σ)
+ (hInj:DeepTypeCtorInjStatement Σ)(hNorm:TypingCertificates.DeepNormalizationIn Σ)
  (hComparison:DeclarativeComparisonInjectivity Σ).
 
 Lemma declaration_completed_reader declarations
@@ -403,7 +403,7 @@ Qed.
 End RawTotal.
 Section Typed.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(valid:wf Σ){hretroW:RetroknowledgeWellformed Σ}(injectivity:Property1 Σ)
+ {Σ:global_env_ext}(valid:wf Σ){hretroW:RetroknowledgeWellformed Σ}(injectivity:DeepTypeCtorInjStatement Σ)
  (normalization:TypingCertificates.DeepNormalizationIn Σ)(comparison:DeclarativeComparisonInjectivity Σ)
  {declarations:Ast.Env.global_declarations}
  (view:template_positivity_view Σ declarations)
@@ -765,7 +765,7 @@ Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:Positivi
  (count:context_assumptions md.(ind_params)=md.(ind_npars)).
 Let stagedΣ := arities_env (Σ,md.(ind_universes)) kn md.
 Context (formed:wf stagedΣ){hretroW:RetroknowledgeWellformed stagedΣ}
- (injectivity:Property1 stagedΣ)(normalization:TypingCertificates.DeepNormalizationIn stagedΣ)
+ (injectivity:DeepTypeCtorInjStatement stagedΣ)(normalization:TypingCertificates.DeepNormalizationIn stagedΣ)
  (comparison:DeclarativeComparisonInjectivity stagedΣ).
 Let staged := stage_arities declarations kn (trans_mutual_signature md).
 Let translated := stage_arities_translation (Σ,md.(ind_universes)) declarations kn md prefix.

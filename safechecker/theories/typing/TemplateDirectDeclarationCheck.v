@@ -270,7 +270,7 @@ Qed.
 
 Section Correctness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) {retro : RetroknowledgeWellformed Σ}
-  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ) {declarations}
   `{signature_backend : direct_signature_backend declarations}
   `{backend : template_split_backend declarations (template_universes Σ)}
@@ -716,7 +716,7 @@ End Correctness.
     54): a lift has a sort for type, and the variable, a weak head normal
     form without a lift, is not chained to a sort. *)
 Lemma surface_parameter_index {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    (Σ : global_env_ext) (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : Property1 Σ) Γ t :
+    (Σ : global_env_ext) (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) Γ t :
   option_map decl_body (nth_error Γ 1) = Some None -> typing Σ Γ t (tRel 1) -> not_up t.
 Proof.
   intros assumption typed. destruct t; cbn; try exact I.
@@ -730,7 +730,7 @@ Qed.
 (** The constructor clause of [inductive_surface] holds of a typed body. *)
 Lemma on_ind_body_constructor_surface {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     (Σ : global_env_ext) kn m (wfAr : wf (arities_env Σ kn m))
-    (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn m)) (hInj : Property1 (arities_env Σ kn m)) i b
+    (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn m)) (hInj : DeepTypeCtorInjStatement (arities_env Σ kn m)) i b
     (typed : on_ind_body (lift_typing typing) Σ kn m i b) :
   forall c x d, List.In c b.(ind_ctors) -> c.(cstr_args) = [] -> c.(cstr_indices) = [x] ->
     b.(ind_indices) = [d] -> d.(decl_type) = tRel 1 ->

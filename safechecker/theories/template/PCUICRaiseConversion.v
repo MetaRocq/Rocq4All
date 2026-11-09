@@ -27,7 +27,7 @@ Module C := TypingCertificates.
 Section RaiseConversion.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ).
 
 Local Notation conv Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).

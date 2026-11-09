@@ -90,7 +90,7 @@ Section CumulSound.
 Context {pc : PositivityCriterion} {pst : PositivityStable}.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (norm : TypingCertificates.DeepNormalizationIn Σ) (inj : Property1 Σ)
+Context (norm : TypingCertificates.DeepNormalizationIn Σ) (inj : DeepTypeCtorInjStatement Σ)
   (hComp : DeclarativeComparisonInjectivity Σ).
 Context (run : forall q, partial (template_split_response q)).
 

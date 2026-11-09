@@ -66,7 +66,7 @@ Definition certified_weak_head_accessibility_statement (j : C.normalization_judg
 
 Lemma certified_derivation_weak_head_accessible
     (wfΣ : wf Σ) (hNorm : C.DeepNormalizationIn Σ)
-    (hInj : Property1 Σ) j (h : C.certified_derivation Σ j) :
+    (hInj : DeepTypeCtorInjStatement Σ) j (h : C.certified_derivation Σ j) :
     certified_weak_head_accessibility_statement j.
 Proof.
   induction h; cbn [certified_weak_head_accessibility_statement] in *;
@@ -94,7 +94,7 @@ Defined.
 
 Lemma certified_normal_weak_head_accessible
     (wfΣ : wf Σ) (hNorm : C.DeepNormalizationIn Σ)
-    (hInj : Property1 Σ) {Γ t A s}
+    (hInj : DeepTypeCtorInjStatement Σ) {Γ t A s}
     (typed : typing Σ Γ t A) (sorted : typing Σ Γ A (tSort s))
     (nonproof : Sort.is_sprop s = false) :
     Acc (fun x y => inhabited (C.whred1 Σ Γ y x)) t.
@@ -862,7 +862,7 @@ Definition reflexivity_conversion {Γ t u A}
     ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 Proof. subst u. sq. now apply cumul_Refl. Defined.
 
-Context (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥).
+Context (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥).
 Context (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥).
 
 (** The step itself stays computational: it is built from syntax and costs no
@@ -989,7 +989,7 @@ Proof.
 Qed.
 
 (** Product injectivity for the codomains at equal codomain sorts. With
-    explicit lifts [property1_product_injective] only relates the codomains by
+    explicit lifts [type_ctor_inj_product_injective] only relates the codomains by
     a [Chain] (TO_REVIEW 1.12, note 28), and equal domain sorts do not
     suffice: [cumul_up_Prod] and [cumul_up_refl] convert a product with
     codomain sort [sB] to one with a lifted codomain when the product sort
@@ -2372,7 +2372,7 @@ Proof.
  depelim head. cbn [cstr_node_type] in principal, chain.
  destruct (annotated_typing_boundary (wfΣ := w) principal) as [r sorted].
  destruct (annotated_typing_boundary (wfΣ := w) typed) as [r' sortedTarget].
- destruct (property1_ind_injective inj _ _ _ _ _ _ _ _ _ sorted sortedTarget
+ destruct (type_ctor_inj_ind_injective inj _ _ _ _ _ _ _ _ _ sorted sortedTarget
    (chain_ind_collapse w normalizes inj sorted chain))
    as [md [id [declared [leftInstance [rightInstance [equal arguments]]]]]].
  apply normal_instance_eqb_spec. exact equal.
@@ -2863,7 +2863,7 @@ Qed.
 
 Lemma red_from_whnf_type {Γ A A'} (w : wf Σ)
     (normalizes : TypingCertificates.DeepNormalizationIn Σ)
-    (injective : Property1 Σ) (stable : C.whnf Σ Γ A)
+    (injective : DeepTypeCtorInjStatement Σ) (stable : C.whnf Σ Γ A)
     (red : C.whred Σ Γ A A') : A' = A.
 Proof.
   depelim red; [reflexivity|]. exfalso.
@@ -4653,7 +4653,7 @@ Defined.
 
     The other half of no-confusion, and the one the view had never used: at a
     sort, two weak-head normal types that are convertible have AGREEING
-    constructors, which is exactly what [Property1] supplies. The agreement
+    constructors, which is exactly what [DeepTypeCtorInjStatement] supplies. The agreement
     relates two sorts only when their universes compare, two products, and two
     inductives only at the same inductive; its remaining case is a pair of
     neutrals, which is why a type former is required on both sides before any

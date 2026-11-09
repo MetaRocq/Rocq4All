@@ -70,7 +70,7 @@ Qed.
 
 Context (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
-Context (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+Context (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
 
 (** The incoming type of an application need not be the stored product, and
     with explicit lifts it need not share the product's sort either (a lift

@@ -31,7 +31,7 @@ Proof. induction 1; [reflexivity|exact IHup_of]. Qed.
 Section TypedUniformReduction.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
  {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
- (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+ (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
  (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
  {declarations : Ast.Env.global_declarations}
  (view : template_positivity_view Σ declarations).
@@ -281,7 +281,7 @@ Proof. rw !map_map. apply map_ext. intro t. apply trans_lift. Qed.
 
 Section Typed.
 Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:PCUICGuardSpecification.GuardCheckerCorrect}
- {Σ:global_env_ext} (wfΣ:wf Σ) (hInj:Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+ {Σ:global_env_ext} (wfΣ:wf Σ) (hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
  (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
  {declarations:Ast.Env.global_declarations}(view:template_environment_view Σ declarations)
  (owner marker:inductive)(u:Instance.t)(nrec:nat).
@@ -625,7 +625,7 @@ Definition nested_head_descent {cf:checker_flags} (Σ:global_env_ext) Γ (next s
 Section Reflection.
 Context {cf:checker_flags} {gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}
  {gcc:PCUICGuardSpecification.GuardCheckerCorrect} {Σ:global_env_ext}
- (wfΣ:wf Σ) (hInj:Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+ (wfΣ:wf Σ) (hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
  (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
  {declarations:Ast.Env.global_declarations}
  (view:template_environment_view Σ declarations).
@@ -772,7 +772,7 @@ Import TemplateConversionEnvironment.
 Set Default Goal Selector "!".
 Section Normalization.
 Context {cf:checker_flags} {gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc:PCUICGuardSpecification.GuardCheckerCorrect}
- {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)(hNorm:C.DeepNormalizationIn Σ).
+ {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)(hNorm:C.DeepNormalizationIn Σ).
 
 Lemma positivity_head_chain_accessible Γ : forall t u,
  C.whred Σ Γ t u -> C.whnf Σ Γ u -> forall T, typing Σ Γ t T ->
@@ -1694,7 +1694,7 @@ Qed.
 Section Simulation.
 Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
  {gcc:PCUICGuardSpecification.GuardCheckerCorrect} {Σ:global_env_ext}
- (wfΣ:wf Σ) (hInj:Property1 Σ) (hNorm:PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
+ (wfΣ:wf Σ) (hInj:DeepTypeCtorInjStatement Σ) (hNorm:PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
  {declarations:Ast.Env.global_declarations}
  (view:template_environment_view Σ declarations).
 

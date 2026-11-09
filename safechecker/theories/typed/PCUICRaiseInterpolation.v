@@ -26,7 +26,7 @@ Section Interpolation.
 Context {pc : PositivityCriterion} {pst : PositivityStable}.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ)
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ).
 
 Lemma chain_sort_eq {Γ a b} : wf_local Σ Γ -> wf_sort Σ a -> wf_sort Σ b ->

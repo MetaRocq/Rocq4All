@@ -28,7 +28,7 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Record direct_inductive_resources {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (guard : direct_staged_guard) : Prop := {
-  direct_inductive_injectivity : forall Σ : global_env_ext, wf Σ -> ∥ Property1 Σ ∥;
+  direct_inductive_injectivity : forall Σ : global_env_ext, wf Σ -> ∥ DeepTypeCtorInjStatement Σ ∥;
   direct_inductive_normalization : forall Σ : global_env_ext, wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥;
   direct_inductive_comparison : forall Σ : global_env_ext, wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥;
   direct_inductive_guard : forall (Σ : global_env_ext) ds, wf Σ ->
@@ -41,7 +41,7 @@ Record direct_inductive_resources {cf : checker_flags} {gc : GuardChecker} {pc :
     lift, and its typed constructors give the index clause (TO_REVIEW.md, 54). *)
 Lemma direct_finished_block_surface {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     (Σ : global_env_ext) kn md completed (wfAr : wf (arities_env Σ kn md))
-    (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md)) (hInj : Property1 (arities_env Σ kn md))
+    (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md)) (hInj : DeepTypeCtorInjStatement (arities_env Σ kn md))
     (surfaceMd : forall b, In b md.(ind_bodies) ->
       Forall (fun d => not_up d.(decl_type)) (app_context md.(ind_params) b.(ind_indices)))
     (same : All2 direct_same_signature md.(ind_bodies) completed)
@@ -241,7 +241,7 @@ End ConstantCorrectness.
 (** What the checker assumes besides the guard, whose coincidence with the
     PCUIC guard [TemplateGuardSpecification] states as a class hypothesis. *)
 Record direct_kernel_assumptions {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} : Prop := {
-  kernel_injectivity : forall Σ : global_env_ext, wf Σ -> ∥ Property1 Σ ∥;
+  kernel_injectivity : forall Σ : global_env_ext, wf Σ -> ∥ DeepTypeCtorInjStatement Σ ∥;
   kernel_normalization : forall Σ : global_env_ext, wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥;
   kernel_comparison : forall Σ : global_env_ext, wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥
 }.
@@ -297,7 +297,7 @@ Section Bodies.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) kn md
   (wfΣ : wf Σ) {hretroW : RetroknowledgeWellformed Σ} (wfAr : wf (arities_env Σ kn md))
   (own : md.(ind_universes) = Σ.2)
-  (hInj : Property1 (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md))
+  (hInj : DeepTypeCtorInjStatement (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md))
   (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md))
   (hComparison : DeclarativeComparisonInjectivity (arities_env Σ kn md))
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds).

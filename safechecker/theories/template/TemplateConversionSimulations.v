@@ -223,7 +223,7 @@ Proof.
 Qed.
 
 Section SourceTyping.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
 
 (** The inferred instance and parameters may differ from the node's caches.
     Projection congruence transports the original subject to the read type. *)
@@ -242,7 +242,7 @@ Proof.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) exposed) as [snew new_head].
   pose proof (heads := ComputationalSoundness.typing_ind_types_comparison wfΣ hNorm hInj
     old exposed old_head).
-  destruct (property1_ind_injective hInj _ _ _ _ _ _ _ _ _ old_head new_head heads)
+  destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _ old_head new_head heads)
     as [md0 [id0 [declared0 [old_instance [new_instance [instances arguments]]]]]].
   assert (same : md0 = md' /\ id0 = id').
   { exact (declared_inductive_inj
@@ -397,7 +397,7 @@ Proof.
 Qed.
 
 Section SurfaceSoundness.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
 
 (** A lambda has no sort as a type: its product type and the sort would be
@@ -636,7 +636,7 @@ Definition template_heterogeneous_conversion {cf : checker_flags} {gc : GuardChe
     ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 
 Section SpineCongruence.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** A genuine application cannot have a saturated inductive or constructor
     as its source head: its canonical result would have to be a product. *)
@@ -1185,7 +1185,7 @@ Local Open Scope type_scope.
 
 Section BinderCongruence.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** Domain acceptance transports the right codomain into the left context
     before the heterogeneous recursive comparison is used. *)
@@ -1309,7 +1309,7 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Section ProjectionSoundness.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** Type uniqueness recovers the erased universe instances and parameter
     comparisons from the scrutinees, including dependent parameter lets. *)
@@ -1329,7 +1329,7 @@ Proof.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) hc) as [r head].
   destruct (annotated_typing_boundary (wfΣ := wfΣ) hc') as [r' head'].
   destruct (reconstructed_inductive_conversion wfΣ hInj hNorm converted_scrutinees hc') as [q compared_types].
-  destruct (property1_ind_injective hInj _ _ _ _ _ _ _ _ _ head head' compared_types)
+  destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _ head head' compared_types)
     as [md0 [id0 [declared0 [instance [instance' [instances arguments]]]]]].
   assert (same : md0 = md' /\ id0 = id').
   { exact (declared_inductive_inj
@@ -1352,7 +1352,7 @@ End ProjectionSoundness.
 
 Section CaseSoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 Lemma template_case_branch_heterogeneous {Γ ci md id p p' c c' brs brs' T U k cd br br'}
   (left : typing Σ Γ (tCase ci p c brs) T)
@@ -1437,7 +1437,7 @@ Proof.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) hc') as [r' head'].
   pose proof (compared_types := ComputationalSoundness.typing_ind_types_comparison wfΣ hNorm hInj
     (cumul_typing wfΣ _ Conv _ _ _ converted_scrutinees).2 hc' head).
-  destruct (property1_ind_injective hInj _ _ _ _ _ _ _ _ _ head head' compared_types)
+  destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _ head head' compared_types)
     as [md0 [id0 [declared0 [instance [instance' [instances arguments]]]]]].
   assert (same : md0 = md /\ id0 = id).
   { exact (declared_inductive_inj
@@ -1465,7 +1465,7 @@ End CaseSoundness.
 
 Section RecursiveSoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 Definition template_recursive_components Γ (d e : def sort term) : Prop :=
   d.(rarg) = e.(rarg) /\ eq_binder_annot d.(dname) e.(dname) /\
@@ -1559,7 +1559,7 @@ Definition template_ordinary_application (t : Ast.term) : bool :=
   match t with Ast.tApp h _ => negb (template_global_head h) | _ => false end.
 
 Section SourceShape.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
 
 Lemma template_product_head_not_raw_global {Γ f na sa sb A B}
   (typed : typing Σ Γ f (tProd na sa sb A B)) :
@@ -1613,7 +1613,7 @@ End SourceShape.
 
 Section StoppedSoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 Lemma template_source_supported {Γ t T} (typed : typing Σ Γ t T) :
   match t with tVar _ | tEvar _ _ => False | _ => True end.
@@ -1713,7 +1713,7 @@ Proof.
 Qed.
 
 Section GlobalOrigins.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** The term below the lifts of a lift is a type. *)
 Lemma source_surface_core_sorted {Γ s s' A T} (typed : typing Σ Γ (tUp s s' A) T) :

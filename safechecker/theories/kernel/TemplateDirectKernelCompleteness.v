@@ -186,7 +186,7 @@ Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:Pos
   (count : context_assumptions md.(ind_params) = md.(ind_npars)).
 Let stagedΣ := arities_env (Σ, md.(ind_universes)) kn md.
 Context (formed : wf stagedΣ) {hretroW : RetroknowledgeWellformed stagedΣ}
-  (injectivity : Property1 stagedΣ) (normalization : TypingCertificates.DeepNormalizationIn stagedΣ)
+  (injectivity : DeepTypeCtorInjStatement stagedΣ) (normalization : TypingCertificates.DeepNormalizationIn stagedΣ)
   (comparison : DeclarativeComparisonInjectivity stagedΣ).
 
 Lemma declaration_checked_block_complete

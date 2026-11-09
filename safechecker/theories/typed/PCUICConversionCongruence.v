@@ -38,7 +38,7 @@ Local Open Scope type_scope.
 
 Section Congruence.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
-  (hInj : ∥ Property1 Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
+  (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
   (hNorm : ∥ PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ ∥).
 
 (** The two decisions the application view needs.  [decide_reflected] of the
@@ -339,7 +339,7 @@ Proof.
     pose proof (right := inversion_tProd hu).
     pose proof (principal := type_Prod Σ Γ na A B sA sB left.1 left.2).
     pose proof (principal' := type_Prod Σ Γ na' A' B' sA' sB' right.1 right.2).
-    pose proof (parts := property1_product_injective injective Γ na na' sA sA' sB sB'
+    pose proof (parts := type_ctor_inj_product_injective injective Γ na na' sA sA' sB sB'
       A A' B B' _ _ _ principal principal' (conversion_retype w converted principal)).
     exact (sq (parts.2.2.2.2.2.1, parts.2.2.2.2.2.2)).
   }

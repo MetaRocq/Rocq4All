@@ -13,7 +13,7 @@ Section GuardParameters.
 Context {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}.
 
 Definition family_attempt_answer {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext} {Γ t u A s}
-    (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
+    (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
     (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
     (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
     (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
@@ -25,7 +25,7 @@ Definition family_attempt_answer {pc : PositivityCriterion} {pst : PositivitySta
 (** The production comparator has no executable normalizer argument. Its
     totality proof remains unevaluated in these computation tests. *)
 Definition family_complete_answer {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext} {Γ t u A s}
-    (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
+    (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
     (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
     (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
     (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)

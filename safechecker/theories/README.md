@@ -279,7 +279,7 @@ without obligations). The extracted checker runs at `accept_all_guard` with
 ([`GuardChecker/TemplateDirectUnguardedGuard.v`](kernel/GuardChecker/TemplateDirectUnguardedGuard.v)), which
 decides `wf_fixpoint` and `wf_cofixpoint` on the Template block;
 `direct_unguarded_guard_spec` proves `direct_recursive_guard_spec` for it at
-`accept_all_guard` given `Property1`, and `direct_unguarded_environment_correct`
+`accept_all_guard` given `DeepTypeCtorInjStatement`, and `direct_unguarded_environment_correct`
 states the checker's soundness for this run. There is no structural Template
 guard yet; a consistency corollary for the checker's runs is a follow-up.
 

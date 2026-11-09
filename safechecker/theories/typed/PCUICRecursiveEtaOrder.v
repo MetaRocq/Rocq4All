@@ -32,7 +32,7 @@ Definition eta_type_accessibility_statement (j : EC.normalization_judgment) : Pr
   | _ => True
   end.
 
-Context (w : wf Σ) (normalizes : EC.DeepNormalizationIn Σ) (injective : Property1 Σ) (heads : DeclarativeNeutralInjectivity Σ).
+Context (w : wf Σ) (normalizes : EC.DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) (heads : DeclarativeNeutralInjectivity Σ).
 
 Lemma eta_type_step_accessible Γ A B :
   EC.whred1 Σ Γ A B -> Acc recursive_eta_type_step (Γ, B) -> Acc recursive_eta_type_step (Γ, A).
@@ -122,7 +122,7 @@ Proof.
 Qed.
 
 Lemma recursive_eta_problem_well_founded {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-    (wfΣ : ∥ wf Σ ∥) (hNorm : ∥ EC.DeepNormalizationIn Σ ∥) (hInj : ∥ Property1 Σ ∥) :
+    (wfΣ : ∥ wf Σ ∥) (hNorm : ∥ EC.DeepNormalizationIn Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) :
   well_founded (@recursive_eta_problem_step cf gc pc pst Σ).
 Proof.
   intros [Γ A s sorted]. destruct wfΣ as [w], hNorm as [n], hInj as [i], sorted as [sorted].

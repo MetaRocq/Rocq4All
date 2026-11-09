@@ -56,7 +56,7 @@ Ltac refute_prim_type_node :=
 Section Heads.
 Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {Σ : global_env_ext} (wfΣ : wf Σ)
- (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
+ (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
  (hComparison : DeclarativeComparisonInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
@@ -180,7 +180,7 @@ Proof.
  pose proof (k := PCUICChainCollapse.chain_core_collapse wfΣ hNorm hInj hrI
    ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) eq_refl eq_refl eq_refl
    (typing_unique wfΣ _ _ _ _ hI hr)).
- destruct (property1_ind_left hInj Γ Conv _ _ _ _ _ _ _
+ destruct (type_ctor_inj_ind_left hInj Γ Conv _ _ _ _ _ _ _
    ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) hrI
    (cumul_typing wfΣ _ _ _ _ _ k).2 k) as (? & ? & ? & ? & [absurd _]).
  discriminate absurd.
@@ -189,7 +189,7 @@ Qed.
 (** The certificate of a product in weak head normal form is a product
     certificate: a product is typed at a sort, so it is neither a function
     nor a record (its type would be a product or an inductive, against
-    [Property1]), nor a cofixpoint application, nor neutral. *)
+    [DeepTypeCtorInjStatement]), nor a cofixpoint application, nor neutral. *)
 Ltac refute_product_shapes prodL :=
  match goal with
  | h : C.certified_derivation _ (C.nj_neutral _ (tProd _ _ _ _ _) _ _ _) |- _ =>
@@ -331,7 +331,7 @@ Proof.
  apply template_trans_sort_inv in et, eu. rewrite (core_not_up _ nu) in et. rewrite (core_not_up _ nu') in eu. subst t u.
  eexists. split; [constructor|]. intros [converted]. cbn. f_equal.
  apply normal_sort_eqb_spec.
- refine (property1_sort hInj Γ Conv a b _ _ _ (C.dn_whnf_sort _ _ _) (C.dn_whnf_sort _ _ _)
+ refine (type_ctor_inj_sort hInj Γ Conv a b _ _ _ (C.dn_whnf_sort _ _ _) (C.dn_whnf_sort _ _ _)
    (type_Sort _ _ _ (typing_wf_local left) (typing_sort_wf wfΣ left))
    (type_Sort _ _ _ (typing_wf_local right) (typing_sort_wf wfΣ right)) _).
  exact (conversion_retype wfΣ converted (type_Sort _ _ _ (typing_wf_local left) (typing_sort_wf wfΣ left))).
@@ -615,7 +615,7 @@ Proof.
  assert (eC : PCUICChainCollapse.lift_core Hc = Hc)
    by (destruct Hc; cbn in *; first [reflexivity|contradiction]).
  cbn [PCUICChainCollapse.lift_core] in c. rewrite eC in c.
- destruct (PCUICNormalInjectivity.property1_ind_left hInj _ Conv _ _ _ _ _ _ _ wI w hI h
+ destruct (PCUICNormalInjectivity.type_ctor_inj_ind_left hInj _ Conv _ _ _ _ _ _ _ wI w hI h
    (cumul_Sym _ _ _ _ _ _ _ c)) as (inst' & args' & _ & _ & eInd & _).
  exists inst', args'. exact eInd.
 Qed.

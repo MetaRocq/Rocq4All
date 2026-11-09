@@ -86,7 +86,7 @@ Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Section Normalization.
 Context {cf:checker_flags} {gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+ {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
  (hNorm:TypingCertificates.DeepNormalizationIn Σ)(hCompare:DeclarativeComparisonInjectivity Σ)
  (prop_mode:use_sprop=false)
  {declarations:Ast.Env.global_declarations}(view:template_environment_view Σ declarations).
@@ -150,11 +150,11 @@ End Normalization.
 
 Section Instantiation.
 Context {cf:checker_flags} {gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(source_wf:wf_ext_wk Σ)(hInj:Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+ {Σ:global_env_ext}(source_wf:wf_ext_wk Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
  (source_normalization:TypingCertificates.DeepNormalizationIn Σ)
  (universes:universes_decl)(v:Instance.t)
  (consistent:consistent_instance_ext (Σ.1,universes) Σ.2 v)
- (target_injectivity:Property1(Σ.1,universes))
+ (target_injectivity:DeepTypeCtorInjStatement(Σ.1,universes))
  (hNorm:TypingCertificates.DeepNormalizationIn(Σ.1,universes))
  (hCompare:DeclarativeComparisonInjectivity(Σ.1,universes))
  (prop_mode:use_sprop=false)
@@ -404,7 +404,7 @@ Proof. induction 1;cbn;constructor;assumption. Qed.
 
 Section Opening.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(source_wf:wf_ext_wk Σ)(injectivity:Property1 Σ)(neutral_heads:DeclarativeNeutralInjectivity Σ)
+ {Σ:global_env_ext}(source_wf:wf_ext_wk Σ)(injectivity:DeepTypeCtorInjStatement Σ)(neutral_heads:DeclarativeNeutralInjectivity Σ)
  (source_norm:TypingCertificates.DeepNormalizationIn Σ)
  (universes:universes_decl)(instance:Instance.t)
  (consistent:consistent_instance_ext (Σ.1,universes)Σ.2 instance).
@@ -597,7 +597,7 @@ Proof.
    unfold nested_constructor_instance. apply lift_erasure_subst;[|apply lift_erasure_refl].
    apply All2_rev. apply nested_open_arguments_erasure. now apply All2_firstn.
 Qed.
-Context(target_injectivity:Property1 target)(normalization:TypingCertificates.DeepNormalizationIn target)
+Context(target_injectivity:DeepTypeCtorInjStatement target)(normalization:TypingCertificates.DeepNormalizationIn target)
  (comparison:DeclarativeComparisonInjectivity target)(prop_mode:use_sprop=false).
 Theorem nested_opening_symbolic_source_accessible entries owner marker owner_instance nrec parameters Γ actual restored_actual source output T
  (older:All(fun entry=>lookup_env Σ entry.(restoration_marker_head).(inductive_mind)=None)entries)
@@ -1181,7 +1181,7 @@ Qed.
     mode. This theorem concerns inspection calls; abstraction/uniformity
     helper termination and successive openings remain separate. *)
 Theorem nested_sorted_computation_accessible
- (injectivity:PCUICNormalInjectivity.Property1 Σ)
+ (injectivity:PCUICNormalInjectivity.DeepTypeCtorInjStatement Σ)
  (neutral_heads:PCUICNormalInjectivity.DeclarativeNeutralInjectivity Σ)
  (normalization:TypingCertificates.DeepNormalizationIn Σ)
  (comparison:PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) Γ source s
@@ -1614,7 +1614,7 @@ End RawTotal.
 
 Section Typed.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(valid:wf Σ){hretroW:RetroknowledgeWellformed Σ}(injectivity:Property1 Σ)
+ {Σ:global_env_ext}(valid:wf Σ){hretroW:RetroknowledgeWellformed Σ}(injectivity:DeepTypeCtorInjStatement Σ)
  (normalization:TypingCertificates.DeepNormalizationIn Σ)(comparison:DeclarativeComparisonInjectivity Σ)
  {declarations:Ast.Env.global_declarations}
  (translated:trans_global_decls Σ.1.(PCUICEnvironment.declarations)=Some declarations).

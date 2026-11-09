@@ -310,7 +310,7 @@ Lemma template_context_values_typed {cf : checker_flags} {gc : GuardChecker} {pc
 Proof. rw template_context_values_trans (ctx_inst_sub_spec arguments). reflexivity. Qed.
 
 Section TypedFixRelevance.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : PCUICNormalInjectivity.Property1 Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : PCUICNormalInjectivity.DeepTypeCtorInjStatement Σ)
   (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
 
 (** The direct evaluator's relevance read agrees with the sort of the
@@ -412,7 +412,7 @@ End ReaderLeaves.
 
 Section ProductChains.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** A conversion of codomains is a conversion of products; the stored
     codomain sorts compare because both are sorts of the same type. *)
@@ -496,7 +496,7 @@ End ProductChains.
 
 Section Binders.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 Lemma template_product_retyping {Γ na sA sB readA readB A B}
   (domain : typing Σ Γ A (tSort sA)) (relevance : isSortRel sA na.(binder_relevance))
@@ -561,7 +561,7 @@ Qed.
 End Binders.
 
 Section Applications.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** Reading a different product for the same function changes the result
     type without changing the source application. Product injectivity supplies
@@ -594,7 +594,7 @@ Proof.
   depelim head. eexists; eassumption.
 Qed.
 
-Context (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+Context (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 End ReaderBounds.
 
@@ -645,7 +645,7 @@ Proof.
   eapply template_source_head_typing; [exact wfΣ|exact typed|]. now constructor.
 Qed.
 
-Context (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+Context (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 End StableReaders.
 End TemplateConversionInferenceSoundness.
@@ -1166,7 +1166,7 @@ Inductive template_head_contractions {cf : checker_flags} (Σ : global_env_ext) 
     template_head_contractions Σ Γ u v -> template_head_contractions Σ Γ t v.
 
 Section HeadSimulation.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** Projection typing forces agreement of the two universe instances. This
@@ -1187,7 +1187,7 @@ Proof.
   destruct (annotated_typing_boundary principal) as [sleft sorted_left].
   destruct (annotated_typing_boundary scrutinee) as [sright sorted_right].
   pose proof (converted := chain_ind_collapse wfΣ hNorm hInj sorted_left chain).
-  destruct (property1_ind_injective hInj Γ p.(proj_ind) inst u
+  destruct (type_ctor_inj_ind_injective hInj Γ p.(proj_ind) inst u
     (List.firstn (context_assumptions md.(ind_params)) args) pars sleft sright sleft
     sorted_left sorted_right converted) as [md' [id' [declared' [cu [cu' [instances arguments]]]]]].
   apply normal_form_eqb_sym. apply (normal_instance_eqb_spec Σ). exact instances.
@@ -1574,7 +1574,7 @@ Proof. apply template_constraint_instance_eqb. Qed.
 
 (** Well-typed iota redexes always pass the constraint-aware instance test. *)
 Lemma template_iota_instance_agreement {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-  (wfΣ : wf Σ) (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ) {Γ ci p brs k inst args T}
+  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ) {Γ ci p brs k inst args T}
   (typed : typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) T) :
   (template_universes Σ).(template_instance_compare) inst p.(puinst) = Some true.
 Proof.
@@ -1588,7 +1588,7 @@ Proof.
   destruct (annotated_typing_boundary principal) as [sleft sorted_left].
   destruct (annotated_typing_boundary scrutinee) as [sright sorted_right].
   pose proof (converted := chain_ind_collapse wfΣ hNorm hInj sorted_left chain).
-  destruct (property1_ind_injective hInj _ _ _ _ _ _ _ _ _ sorted_left sorted_right converted)
+  destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _ sorted_left sorted_right converted)
     as [md0 [id0 [declared0 [cu [cu' [instances arguments]]]]]].
   change (Some (forallb2 (normal_universe_eqb Σ) inst p.(puinst)) = Some true). f_equal.
   clear -instances. induction instances; cbn; [reflexivity|].
@@ -1727,7 +1727,7 @@ Proof. cbn [trans]. now rw trans_lift. Qed.
 
 Section Products.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** Product components can have different assigned universe sorts. Thus a
     component comparison must not assume the right component already has
@@ -1750,7 +1750,7 @@ Proof.
   pose proof (principal_left := type_Prod Σ Γ na A B sa sb inv_left.1 inv_left.2).
   pose proof (principal_right := type_Prod Σ Γ na' A' B' sa' sb' inv_right.1 inv_right.2).
   intros [converted].
-  pose proof (parts := property1_product_injective hInj Γ na na' sa sa' sb sb' A A' B B'
+  pose proof (parts := type_ctor_inj_product_injective hInj Γ na na' sa sa' sb sb' A A' B B'
     _ _ _ principal_left principal_right (conversion_retype wfΣ converted principal_left)).
   split; [exact parts.1|]. split; apply sq; [exact parts.2.2.2.2.2.1|exact parts.2.2.2.2.2.2].
 Qed.

@@ -259,7 +259,7 @@ Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:Positivi
  (count:context_assumptions md.(ind_params)=md.(ind_npars)).
 Let stagedΣ := arities_env (Σ,md.(ind_universes)) kn md.
 Context (formed:wf stagedΣ){hretroW:RetroknowledgeWellformed stagedΣ}
- (injectivity:Property1 stagedΣ)(normalization:TypingCertificates.DeepNormalizationIn stagedΣ)
+ (injectivity:DeepTypeCtorInjStatement stagedΣ)(normalization:TypingCertificates.DeepNormalizationIn stagedΣ)
  (comparison:DeclarativeComparisonInjectivity stagedΣ).
 Let staged := stage_arities declarations kn (trans_mutual_signature md).
 Let translated := stage_arities_translation (Σ,md.(ind_universes)) declarations kn md prefix.

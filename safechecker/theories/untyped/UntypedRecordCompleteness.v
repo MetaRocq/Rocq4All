@@ -37,7 +37,7 @@ Module C := TypingCertificates.
 
 Section Record.
 Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
- (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
+ (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
  (hComparison : DeclarativeComparisonInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
@@ -212,7 +212,7 @@ Proof.
    - exact (PCUICChainCollapse.chain_retype wfΣ (PCUICConversionChain.chain_trans (PCUICConversionChain.chain_sym ch)
        (PCUICConversionChain.chain_cons (_; convI) (PCUICConversionChain.chain_nil _ _ _))) right).
    - exfalso. subst A A2.
-     destruct (property1_ind_left hInj Γ Conv ind inst args (tSort s0) s s s
+     destruct (type_ctor_inj_ind_left hInj Γ Conv ind inst args (tSort s0) s s s
        ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) sortedI sorted
        (cumul_Sym _ _ _ _ _ _ _ convI)) as (? & ? & ? & ? & shape & _).
      discriminate shape. }

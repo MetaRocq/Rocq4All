@@ -8,7 +8,7 @@ Certified comparison completeness uses:
 | --- | --- |
 | `wf Σ` | The global environment is well formed. |
 | `DeepNormalizationIn Σ` | A typed term has a certified normalization at a supplied sort of its type. |
-| `Property1 Σ` | Related sorted weak-head normal types have constructor agreement. |
+| `DeepTypeCtorInjStatement Σ` | Related sorted weak-head normal types have constructor agreement. |
 | `DeclarativeComparisonInjectivity Σ` | Declarative neutral injectivity and coinductive constructor injectivity. |
 
 The guard checker and positivity criterion are class parameters, not assumptions.
@@ -55,7 +55,7 @@ The guard checker and positivity criterion are class parameters, not assumptions
 
 ## Open
 
-- Normalization existence, `Property1` and declarative injectivity.
+- Normalization existence, `DeepTypeCtorInjStatement` and declarative injectivity.
 - A structural Template guard (consistency corollary for checker runs).
 - Universal termination of the nested run without the fixfree restriction
   is not claimed; refusals of non-fixfree blocks are incompleteness.

@@ -50,7 +50,7 @@ Definition CertifiedArgsComputation {cf : checker_flags} {gc : GuardChecker} {pc
 (** Reindex a single computed certificate using its certified source typing. *)
 Definition certified_type_computation_at_sort
     {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-    (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : Property1 Σ)
+    (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
     Γ A n s requested (cert : TypingCertificates.deep_type Σ Γ A n s)
     (normal : deep_type Σ Γ A n s) (sorted : typing Σ Γ A (tSort requested)) :
     deep_type Σ Γ A n requested.
@@ -66,7 +66,7 @@ Defined.
     normalization at the sort already recorded in the certificate. *)
 Lemma certified_type_computation_reindexing
     {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-    (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : Property1 Σ) :
+    (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) :
   CertifiedTypeComputationAtIndex Σ -> CertifiedTypeComputation Σ.
 Proof.
   intros bridge Γ A n s requested cert sorted.

@@ -186,7 +186,7 @@ Proof.
 Qed.
 
 Lemma direct_constant_relevance {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    (Σ : global_env_ext) (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : Property1 Σ)
+    (Σ : global_env_ext) (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
     ty s crel s0 :
   Σ ;;; [] |- ty : tSort s -> relevance_of_sort s = crel -> Σ ;;; [] |- ty : tSort s0 ->
   relevance_of_sort s0 = rel_of_Type -> crel = rel_of_Type.
@@ -198,7 +198,7 @@ Qed.
 Lemma direct_primitive_shape_complete {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     (Σ : global_env) (c : constant_body) (kn : kername)
     (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn (Σ, c.(cst_universes)))
-    (hInj : Property1 (Σ, c.(cst_universes))) tag :
+    (hInj : DeepTypeCtorInjStatement (Σ, c.(cst_universes))) tag :
   primitive_invariants tag c /\ c.(cst_quot) = None -> on_constant_decl (lift_typing typing) (Σ, c.(cst_universes)) kn c ->
   direct_primitive_shape tag (trans_constant_body c) = true.
 Proof.
@@ -341,7 +341,7 @@ Definition direct_inductive_correct {cf : checker_flags} {gc : GuardChecker} {pc
 
 Record direct_environment_resources {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
     (guard : direct_environment_guard) (check_ind : direct_inductive_worker) : Prop := {
-  direct_env_injectivity : forall (Σ : global_env_ext), wf Σ -> ∥ Property1 Σ ∥;
+  direct_env_injectivity : forall (Σ : global_env_ext), wf Σ -> ∥ DeepTypeCtorInjStatement Σ ∥;
   direct_env_normalization : forall (Σ : global_env_ext), wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥;
   direct_env_comparison : forall (Σ : global_env_ext), wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥;
   direct_env_guard : forall (Σ : global_env_ext) decls, wf Σ ->

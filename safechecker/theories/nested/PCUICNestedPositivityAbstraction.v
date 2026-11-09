@@ -440,7 +440,7 @@ Qed.
 
 Section Typed.
 Context {cf:checker_flags}{gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+ {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
  (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
 Lemma nested_inductive_arguments_conversion Γ ind u args args' T
  (typed:typing Σ Γ (tInd ind u args)T)
@@ -857,7 +857,7 @@ Inductive typed_abstract_nested_constructor (Σ:global_env_ext)(owner marker:ind
 End Specification.
 Section Restoration.
 Context {cf:checker_flags}{gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+ {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
  (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
 (** The shared specification is independent of the environment induction's
     auxiliary typing predicate. Reflexive comparisons encode the same typing
@@ -1037,7 +1037,7 @@ End Restoration.
 Import PCUICNormalCertificate PCUICNormalComplete.
 Section ProofOpacity.
 Context {cf:checker_flags}{gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+ {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
  (hNorm:TypingCertificates.DeepNormalizationIn Σ).
 Lemma nested_typed_nonproof_excludes_proof Γ t P
  (nonproof:nested_typed_nonproof Σ Γ t)(proof:typing Σ Γ t P)

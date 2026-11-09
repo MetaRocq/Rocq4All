@@ -232,7 +232,7 @@ these and `proof_irrelevance`. Like it, they take the guard checkers as
 parameters and the checker's certificate as a hypothesis (checker flags
 with the given `sprop`, the correctness of the PCUIC guard, the coincidence
 of the Template guard with it (`TemplateGuardCoincide`, for fixpoints and cofixpoints), its fixpoint
-obligation soundness (`TemplateGuardObligations`), and `direct_kernel_assumptions`: `Property1`,
+obligation soundness (`TemplateGuardObligations`), and `direct_kernel_assumptions`: `DeepTypeCtorInjStatement`,
 `DeepNormalizationIn` and `DeclarativeComparisonInjectivity` of every
 well-formed environment). `export/FORMAT.md` (section 13) lists the format
 theorems in full.
@@ -428,7 +428,7 @@ What the executable trusts beyond these theorems is listed in the header of
 and the executable never builds (checker flags with the given `sprop`, the
 correctness of the PCUIC guard, the coincidence of the Template guard with
 it (`TemplateGuardCoincide`, for fixpoints and cofixpoints), its fixpoint
-obligation soundness (`TemplateGuardObligations`), and `direct_kernel_assumptions`: `Property1`, `DeepNormalizationIn` and
+obligation soundness (`TemplateGuardObligations`), and `direct_kernel_assumptions`: `DeepTypeCtorInjStatement`, `DeepNormalizationIn` and
 `DeclarativeComparisonInjectivity` of every well-formed environment), and
 the runtime guard parameter `direct_unguarded_template_guard`. Its specification
 is relative to `accept_all_guard`; it checks the syntactic recursive-block

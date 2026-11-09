@@ -124,7 +124,7 @@ Arguments ConvError {P} _ _.
 Definition conversion_answer {P} (r : conversion_result P) : bool :=
   match r with ConvSuccess _ => true | ConvError _ _ => false end.
 
-Context (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
+Context (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥).
 
 (** Acceptance only needs well-formedness and constructor injectivity, and

@@ -38,7 +38,7 @@ Section ElChains.
 Context {pc : PositivityCriterion} {pst : PositivityStable}.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {Σ : global_env_ext} (w : wf Σ).
-Context (norm : C.DeepNormalizationIn Σ) (inj : Property1 Σ).
+Context (norm : C.DeepNormalizationIn Σ) (inj : DeepTypeCtorInjStatement Σ).
 
 Local Notation conv Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
 

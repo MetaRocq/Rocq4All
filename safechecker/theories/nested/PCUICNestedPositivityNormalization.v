@@ -150,7 +150,7 @@ Local Open Scope type_scope.
 (** Types related by a chain have normal forms equal up to lifts, so their
     lift free sizes agree. *)
 Lemma nested_chain_core_size {cf:checker_flags} {gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc:PCUICGuardSpecification.GuardCheckerCorrect}
- {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:Property1 Σ)(hNorm:C.DeepNormalizationIn Σ)
+ {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ)(hNorm:C.DeepNormalizationIn Σ)
  (hCompare:DeclarativeComparisonInjectivity Σ) Γ A B n m s s'
  (hA:C.deep_type Σ Γ A n s)(hB:C.deep_type Σ Γ B m s')(ch:Chain Σ Γ A B) :
  nf_core_size n = nf_core_size m.
@@ -163,7 +163,7 @@ Proof.
 Qed.
 Section Rank.
 Context {cf:checker_flags} {gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc:PCUICGuardSpecification.GuardCheckerCorrect}
- {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)(hNorm:C.DeepNormalizationIn Σ).
+ {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)(hNorm:C.DeepNormalizationIn Σ).
 Lemma nested_normal_reduct Γ t u n A nA s
  (cert:C.deep_normal Σ Γ t n A nA s)(step:positivity_step Σ Γ t u) :
  C.deep_normal Σ Γ u n A nA s.
@@ -287,7 +287,7 @@ Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Section Normalization.
 Context {cf:checker_flags} {gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc:PCUICGuardSpecification.GuardCheckerCorrect}
- {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)(hNorm:C.DeepNormalizationIn Σ)
+ {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)(hNorm:C.DeepNormalizationIn Σ)
  (hCompare:DeclarativeComparisonInjectivity Σ).
 Lemma nested_lambda_domain_rank Γ na sa sb A B b na' sa' sb' A' B' s nA
  (typed:typing Σ Γ (tLambda na sa sb A B b) (tProd na' sa' sb' A' B'))
@@ -666,7 +666,7 @@ Proof.
  eapply nested_no_ind_occ_step; [exact valid|exact fresh| |exact absent].
  exact(positivity_step_prefix staged (arities_positivity_prefix Σ name md) Γ source target step T typed).
 Qed.
-Lemma nested_original_owner_absent_reduction (injectivity:Property1(arities_env Σ name md)) (heads:DeclarativeNeutralInjectivity(arities_env Σ name md))
+Lemma nested_original_owner_absent_reduction (injectivity:DeepTypeCtorInjStatement(arities_env Σ name md)) (heads:DeclarativeNeutralInjectivity(arities_env Σ name md))
  (normalization:C.DeepNormalizationIn(arities_env Σ name md)) Γ source target T
  (typed:typing (arities_env Σ name md) Γ source T)
  (reduced:positivity_reduction (arities_env Σ name md) Γ source target)
@@ -715,7 +715,7 @@ Proof.
  - exfalso. exact(@step_shape _ Γ _ _ step).
 Qed.
 
-Theorem nested_original_abstraction_reduction (injectivity:Property1(arities_env Σ name md))
+Theorem nested_original_abstraction_reduction (injectivity:DeepTypeCtorInjStatement(arities_env Σ name md))
  (heads:DeclarativeNeutralInjectivity(arities_env Σ name md))
  (normalization:C.DeepNormalizationIn(arities_env Σ name md))
  Γ source target (steps:positivity_reduction (arities_env Σ name md) Γ source target) :
@@ -849,7 +849,7 @@ End Completion.
 Section ResidualInstantiation.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
  {Σ:global_env_ext}(valid:wf Σ) name md (fresh:lookup_env Σ name=None)
- (staged:wf(arities_env Σ name md)) (injectivity:Property1(arities_env Σ name md))
+ (staged:wf(arities_env Σ name md)) (injectivity:DeepTypeCtorInjStatement(arities_env Σ name md))
  (neutral_heads:DeclarativeNeutralInjectivity(arities_env Σ name md))
  (staged_normalization:PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn(arities_env Σ name md))
  (completed:global_env_ext)(wfCompleted:wf completed)(extension:extends Σ.1 completed.1).
@@ -1026,7 +1026,7 @@ Proof.
  - exact(nested_normal_lift _ _ _ _ _ _ _ local normal).
  - now rw nested_nf_rename_core_size.
 Qed.
-Context(injectivity:Property1 Σ)(neutral_heads:DeclarativeNeutralInjectivity Σ)(normalization:C.DeepNormalizationIn Σ)
+Context(injectivity:DeepTypeCtorInjStatement Σ)(neutral_heads:DeclarativeNeutralInjectivity Σ)(normalization:C.DeepNormalizationIn Σ)
  (comparison:DeclarativeComparisonInjectivity Σ).
 Lemma nested_term_below_reduction Γ t result bound
  (steps:positivity_reduction Σ Γ t result):
@@ -1084,7 +1084,7 @@ End VariableSource.
 Section Residual.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
  {Σ:global_env_ext}(valid:wf Σ)name md(fresh:lookup_env Σ name=None)
- (staged:wf(arities_env Σ name md))(injectivity:Property1(arities_env Σ name md))
+ (staged:wf(arities_env Σ name md))(injectivity:DeepTypeCtorInjStatement(arities_env Σ name md))
  (neutral_heads:DeclarativeNeutralInjectivity(arities_env Σ name md))
  (staged_normalization:PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn(arities_env Σ name md))
  (completed:global_env_ext)(wfCompleted:wf completed)(extension:extends Σ.1 completed.1).
@@ -1139,11 +1139,11 @@ Qed.
 Section ParameterRankResidual.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
  {Σ:global_env_ext}(valid:wf Σ)name md(fresh:lookup_env Σ name=None)
- (staged:wf(arities_env Σ name md))(injectivity:Property1(arities_env Σ name md))
+ (staged:wf(arities_env Σ name md))(injectivity:DeepTypeCtorInjStatement(arities_env Σ name md))
  (neutral_heads:DeclarativeNeutralInjectivity(arities_env Σ name md))
  (staged_normalization:C.DeepNormalizationIn(arities_env Σ name md))
  (completed:global_env_ext)(wfCompleted:wf completed)(extension:extends Σ.1 completed.1)
- (completed_injectivity:Property1 completed)
+ (completed_injectivity:DeepTypeCtorInjStatement completed)
  (normalization:C.DeepNormalizationIn completed)
  (comparison:DeclarativeComparisonInjectivity completed).
 Theorem nested_original_parameter_descent marker u nrec parameters Γ source output T
@@ -1220,7 +1220,7 @@ Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Section HigherOrder.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(valid:wf Σ)(injectivity:Property1 Σ)
+ {Σ:global_env_ext}(valid:wf Σ)(injectivity:DeepTypeCtorInjStatement Σ)
  (normalization:C.DeepNormalizationIn Σ)(comparison:DeclarativeComparisonInjectivity Σ).
 Lemma nested_normal_rank_retype Γ f n T nT s U
  (normal:C.deep_normal Σ Γ f n T nT s)(typed:typing Σ Γ f U):
@@ -1361,7 +1361,7 @@ Derive Signature for nested_parameter_application_frontier.
 
 Section ResidualRank.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(valid:wf Σ)(injectivity:Property1 Σ)
+ {Σ:global_env_ext}(valid:wf Σ)(injectivity:DeepTypeCtorInjStatement Σ)
  (normalization:C.DeepNormalizationIn Σ)(comparison:DeclarativeComparisonInjectivity Σ).
 (** A typed finite reduction can also be traversed backwards for rank
     purposes. This proves provenance for supplied beta redexes without
@@ -1516,7 +1516,7 @@ Definition nested_typed_source_descent {cf:checker_flags}{gc:GuardChecker}{pc:Po
  nested_source_descent Σ child parent /\ ∥nested_typed_nonproof Σ parent.1 parent.2∥.
 Section Normalization.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(valid:wf Σ)(injectivity:Property1 Σ)
+ {Σ:global_env_ext}(valid:wf Σ)(injectivity:DeepTypeCtorInjStatement Σ)
  (normalization:C.DeepNormalizationIn Σ)(comparison:DeclarativeComparisonInjectivity Σ).
 Lemma nested_lambda_body_context_rank Γ na sa sb A B b n T nT s
  (normal:C.deep_normal Σ Γ(tLambda na sa sb A B b)n T nT s):
@@ -1649,7 +1649,7 @@ Proof. destruct 1;[apply nsd_product_domain|apply nsd_product_body|apply nsd_red
 End TypeDescent.
 Section Normalization.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(valid:wf Σ)(injectivity:Property1 Σ)(neutral_heads:DeclarativeNeutralInjectivity Σ)(normalization:C.DeepNormalizationIn Σ).
+ {Σ:global_env_ext}(valid:wf Σ)(injectivity:DeepTypeCtorInjStatement Σ)(neutral_heads:DeclarativeNeutralInjectivity Σ)(normalization:C.DeepNormalizationIn Σ).
 Lemma nested_type_head_accessible Γ t n s (normal:C.deep_type Σ Γ t n s):
  Acc(fun next source=>∥positivity_step Σ Γ source next∥)t.
 Proof.
@@ -1740,7 +1740,7 @@ Lemma nested_constructor_leading_lets_subst ind t values k:
 Proof. intro shape. induction shape in k|-*;cbn;try reflexivity. now rw IHshape. Qed.
 Section Accessibility.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(valid:wf Σ)(injectivity:Property1 Σ)(neutral_heads:DeclarativeNeutralInjectivity Σ)
+ {Σ:global_env_ext}(valid:wf Σ)(injectivity:DeepTypeCtorInjStatement Σ)(neutral_heads:DeclarativeNeutralInjectivity Σ)
  (normalization:TypingCertificates.DeepNormalizationIn Σ)
  (comparison:PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ).
 Theorem nested_constructor_type_accessible ind Γ t T
@@ -2399,7 +2399,7 @@ Proof.
    + apply sq. left. split;[exact aligned|reflexivity].
    + apply sq. right. exists Γ',A'. split;[apply nsd_up|split;[exact hA|lia]].
 Qed.
-Context(injectivity:Property1 Σ)(heads:DeclarativeNeutralInjectivity Σ)
+Context(injectivity:DeepTypeCtorInjStatement Σ)(heads:DeclarativeNeutralInjectivity Σ)
  (hNorm:PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
 Lemma nested_source_descent_typing Γ source Δ child T
  (edge:nested_source_descent Σ(Δ,child)(Γ,source))

@@ -5,7 +5,7 @@
     instance and the arguments as values ([Untyped.all_conv]); the argument
     certificates come from the [nj_args] certificate of the node, and the
     completeness direction gets the pairwise conversions from the
-    injectivity of inductive types ([property1_ind_left]) or from the equal
+    injectivity of inductive types ([type_ctor_inj_ind_left]) or from the equal
     argument forms of two convertible constructor nodes
     ([deep_args_sound_pairwise]). *)
 From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
@@ -46,7 +46,7 @@ Module C := TypingCertificates.
 
 Section Global.
 Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
- (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
+ (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
  (hComparison : DeclarativeComparisonInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
@@ -421,7 +421,7 @@ Proof.
   intros [converted]; rewrite et in converted; apply correct;
   pose proof (convS := conversion_retype wfΣ converted sortedT);
   destruct (cumul_typing wfΣ _ _ _ _ _ convS) as [_ typedU];
-  destruct (property1_ind_left hInj _ Conv ind ui args _ r r r (C.dn_whnf_ind _ _ _ _ _) stop' sortedT typedU convS)
+  destruct (type_ctor_inj_ind_left hInj _ Conv ind ui args _ r r r (C.dn_whnf_ind _ _ _ _ _) stop' sortedT typedU convS)
     as (ui' & args' & mdecl' & idecl' & -> & declared' & _ & _ & cmp & walk);
   destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
     (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-];

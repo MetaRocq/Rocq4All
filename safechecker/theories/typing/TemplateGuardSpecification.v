@@ -104,8 +104,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (Σ : global_env_ext) ds (translated : staged_declarations_translation Σ.1.(declarations) ds)
   (wfΣ : wf Σ).
 
-(** Soundness needs [Property1]: see [TemplateRecursiveWellformed]. *)
-Lemma template_guard_sound (hInj : Property1 Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) :
+(** Soundness needs [DeepTypeCtorInjStatement]: see [TemplateRecursiveWellformed]. *)
+Lemma template_guard_sound (hInj : DeepTypeCtorInjStatement Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) :
   direct_recursive_guard_spec (Σ := Σ)
     (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
 Proof.

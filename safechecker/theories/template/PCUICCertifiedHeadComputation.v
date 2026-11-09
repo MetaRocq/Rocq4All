@@ -24,7 +24,7 @@ Import ComputationalSoundness ComputationalCertification.
 
 Section HeadComputation.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+  (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
 
 Lemma certified_argument_relevance Γ (a : app_annot) T r :
   typing Σ Γ a.(aa_arg) T ->
@@ -90,7 +90,7 @@ Proof.
   cbn [cstr_node_type] in principal, chain.
   destruct (annotated_typing_boundary principal) as [r sorted].
   destruct (annotated_typing_boundary typed) as [r' sortedTarget].
-  destruct (property1_ind_injective hInj _ _ _ _ _ _ _ _ _ sorted sortedTarget
+  destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _ sorted sortedTarget
     (PCUICChainCollapse.chain_ind_collapse wfΣ hNorm hInj sorted chain))
     as [md [id [declared [leftInstance [rightInstance [equal arguments]]]]]].
   apply normal_instance_eqb_spec. exact equal.

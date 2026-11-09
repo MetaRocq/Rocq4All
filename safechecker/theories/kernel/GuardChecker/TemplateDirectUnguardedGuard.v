@@ -5,7 +5,7 @@
     and asks for no obligation, so of [direct_recursive_guard_spec] only the
     syntactic restrictions [wf_fixpoint] and [wf_cofixpoint] remain.  The
     oracle below is the decision of those restrictions on the Template block
-    ([TemplateRecursiveWellformed]), whose soundness assumes [Property1], which
+    ([TemplateRecursiveWellformed]), whose soundness assumes [DeepTypeCtorInjStatement], which
     [direct_inductive_resources] supplies. *)
 From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
 From MetaRocq.Utils Require Import utils.
@@ -40,7 +40,7 @@ Definition direct_unguarded_guard : direct_staged_guard :=
 (** ** The oracle's specification at [accept_all_guard] *)
 
 Lemma direct_unguarded_guard_spec {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ)
     (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) univs udecl retro raw :
   staged_declarations_translation Σ.1.(declarations) raw ->
   direct_recursive_guard_spec (Σ := Σ) (direct_unguarded_guard univs udecl retro raw).
@@ -60,7 +60,7 @@ Qed.
     fixpoints, so this is a conditional statement and not a closed
     certificate. *)
 Lemma direct_unguarded_resources {cf : checker_flags}
-    (injectivity : forall Σ : global_env_ext, wf Σ -> ∥ Property1 Σ ∥)
+    (injectivity : forall Σ : global_env_ext, wf Σ -> ∥ DeepTypeCtorInjStatement Σ ∥)
     (normalization : forall Σ : global_env_ext, wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
     (comparison : forall Σ : global_env_ext, wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥) :
   direct_inductive_resources direct_unguarded_guard.
@@ -76,7 +76,7 @@ Qed.
     from [direct_kernel_environment_certificate] with the coincidence
     [direct_unguarded_guard_coincide] below. *)
 Lemma direct_unguarded_environment_correct {cf : checker_flags}
-    (injectivity : forall Σ : global_env_ext, wf Σ -> ∥ Property1 Σ ∥)
+    (injectivity : forall Σ : global_env_ext, wf Σ -> ∥ DeepTypeCtorInjStatement Σ ∥)
     (normalization : forall Σ : global_env_ext, wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
     (comparison : forall Σ : global_env_ext, wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥) raw :
   exists result, direct_kernel_environment use_sprop direct_unguarded_guard raw ↦ result /\

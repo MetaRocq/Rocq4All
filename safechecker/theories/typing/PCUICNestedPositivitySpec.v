@@ -66,7 +66,7 @@ Proof.
 Qed.
 
 Section Typed.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : C.DeepNormalizationIn Σ).
 
 Lemma positivity_typed_branch_context Γ ci p c brs T md id cd k br
@@ -240,7 +240,7 @@ Qed.
 End Typed.
 
 Section NormalizationRank.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : C.DeepNormalizationIn Σ).
 
 Lemma positivity_type_reduct_smaller Γ t u n s
@@ -353,7 +353,7 @@ Proof.
     exact (IHstep _ scrutinee).
 Qed.
 
-Lemma positivity_reduction_prefix (hInj : Property1 Σ') (hHeads : DeclarativeNeutralInjectivity Σ')
+Lemma positivity_reduction_prefix (hInj : DeepTypeCtorInjStatement Σ') (hHeads : DeclarativeNeutralInjectivity Σ')
   (hNorm : C.DeepNormalizationIn Σ') Γ t u
   (red : positivity_reduction Σ' Γ t u) :
   forall T, typing Σ' Γ t T -> positivity_reduction Σ Γ t u.
@@ -364,7 +364,7 @@ Proof.
   - exact (IHred _ (positivity_step_typing wfΣ' hInj hHeads hNorm _ _ _ p _ typed).1).
 Qed.
 
-Lemma positivity_reduction_typing (hInj : Property1 Σ') (hHeads : DeclarativeNeutralInjectivity Σ')
+Lemma positivity_reduction_typing (hInj : DeepTypeCtorInjStatement Σ') (hHeads : DeclarativeNeutralInjectivity Σ')
   (hNorm : C.DeepNormalizationIn Σ') Γ t u
   (red : positivity_reduction Σ' Γ t u) :
   forall T, typing Σ' Γ t T -> typing Σ' Γ u T.
@@ -373,7 +373,7 @@ Proof.
   exact (IHred _ (positivity_step_typing wfΣ' hInj hHeads hNorm _ _ _ p _ typed).1).
 Qed.
 
-Lemma positive_argument_prefix (hInj : Property1 Σ') (hHeads : DeclarativeNeutralInjectivity Σ')
+Lemma positive_argument_prefix (hInj : DeepTypeCtorInjStatement Σ') (hHeads : DeclarativeNeutralInjectivity Σ')
   (hNorm : C.DeepNormalizationIn Σ') kn md Γ t
   (positive : positive_cstr_arg Σ' kn md Γ t) :
   forall T, typing Σ' Γ t T -> positive_cstr_arg Σ kn md Γ t.
@@ -393,7 +393,7 @@ Proof.
     exact (IHpositive _ (PCUICConversionBoundary.inversion_tUp typed).1).
 Qed.
 
-Lemma positive_constructor_prefix (hInj : Property1 Σ') (hHeads : DeclarativeNeutralInjectivity Σ')
+Lemma positive_constructor_prefix (hInj : DeepTypeCtorInjStatement Σ') (hHeads : DeclarativeNeutralInjectivity Σ')
   (hNorm : C.DeepNormalizationIn Σ') kn md i Γ t
   (positive : positive_cstr Σ' kn md i Γ t) :
   forall T, typing Σ' Γ t T -> positive_cstr Σ kn md i Γ t.
