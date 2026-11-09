@@ -16,7 +16,7 @@ From MetaRocq.Common Require Import BasicAst Kernames Universes.
 From MetaRocq.Common Require NatLit.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import ExportJson ExportJsonTerm LeanAst LeanQuotient LeanTranslate LeanNorm
-  LeanBack LeanBackInj.
+  LeanBack LeanBackInj LeanNameMemo.
 From MetaRocq.Export Require LeanNormProps LeanErase.
 Import ListNotations.
 Local Open Scope bs_scope.
@@ -2297,14 +2297,20 @@ Lemma rwp_reference st n us (P : term * istate -> Prop) :
      cfresh st st' -> Forall (ref_ok st') (term_refs t) -> P (t, st')) ->
   rwp (reference syms st n us) (okQ P).
 Proof.
-  intros hi h. unfold reference. apply owp_mbind. unfold mlift. cbn [owp].
+  intros hi h. unfold reference. cbv zeta. rewrite render_m_spec, symbol_of_r_eq.
+  (* the memo of names is not observed by the invariants *)
+  set (st1 := set_names st (snd (render_m (st_names st) n))).
+  change (Inv st1) in hi. change (forall s t st', symbol_of syms n = IOk s -> tref syms n us = IOk t ->
+    Inv st' -> ext st1 st' -> cfresh st1 st' -> Forall (ref_ok st') (term_refs t) -> P (t, st')) in h.
+  clearbody st1. clear st. rename st1 into st.
+  apply owp_mbind. unfold mlift. cbn [owp].
   destruct (symbol_of syms n) as [s| |] eqn:hs; cbn [okQ]; [|easy|easy].
   destruct Nat.ltb eqn:h12; [exact I|]. destruct negb eqn:har; [exact I|].
   apply owp_mbind. destruct (instance_of us) as [u| |] eqn:hu; cbn [okQ owp]; [|easy|easy].
   apply rwp_ensure; [exact hi| |].
   { intros s' hs'. rewrite hs in hs'. injection hs' as <-. apply negb_false_iff, Nat.eqb_eq in har.
     rewrite <- har. apply sort_mask_shiftr. }
-  intros st' hi' hx hf ho. apply owp_mret.
+  intros st' hi' hx hf ho. apply owp_mret. rewrite ref_term_m_spec.
   assert (ht : tref syms n us = IOk (ref_term s n (sort_mask us) u)).
   { unfold tref. rewrite hs. cbn [ibind]. rewrite h12, har, hu. reflexivity. }
   eapply h; [reflexivity|exact ht|exact hi'|exact hx|exact hf|].
@@ -3460,7 +3466,12 @@ Qed.
 Lemma step_ensure_ok st n mask : Inv st -> mask_ok n mask ->
   rwp (step_ensure syms st n mask) (run_post (CEnsure st n mask)).
 Proof.
-  intros hi hmk. unfold step_ensure. cbn [run_post].
+  intros hi hmk. unfold step_ensure. cbv zeta. rewrite kn_m_spec.
+  (* the memo of names is not observed by the invariants *)
+  set (st1 := set_names st (snd (kn_m (st_names st) n mask))).
+  change (run_post (CEnsure st n mask)) with (run_post (CEnsure st1 n mask)).
+  change (Inv st1) in hi. clearbody st1. clear st. rename st1 into st.
+  cbn [run_post].
   destruct (KernameSet.mem (kn n mask) (st_done st)) eqn:hd.
   { apply owp_mret. split; [exact hi|]. split; [apply ext_refl|]. split; [apply cfresh_refl|].
     left. left. now apply KernameSet.mem_spec. }

@@ -55,7 +55,7 @@ From MetaRocq.Common Require Import BasicAst Kernames Universes UnivConstraintTy
 From MetaRocq.Common Require NatLit.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.Template Require AstUtils.
-From MetaRocq.Export Require Import ExportJson ExportJsonTerm LeanAst LeanQuotient.
+From MetaRocq.Export Require Import ExportJson ExportJsonTerm LeanAst LeanQuotient LeanNameMemo.
 Import ListNotations.
 Local Open Scope bs_scope.
 Local Open Scope ires_scope.
@@ -496,25 +496,31 @@ Record istate := {
   st_done : KernameSet.t;
   st_decls : Env.global_declarations (* newest first *);
   (** translations of DAG nodes, by node id and universe environment *)
-  st_memo : PositiveMap.t (list (list (lean_name * Sort.t) * term)) }.
+  st_memo : PositiveMap.t (list (list (lean_name * Sort.t) * term));
+  (** renderings and kernel names of the Lean names met so far
+      ([LeanNameMemo]), kept across declarations *)
+  st_names : nmemo }.
 
 Definition st_init : istate := {| st_globals := KernameMap.empty _; st_busy := KernameSet.empty;
-  st_done := KernameSet.empty; st_decls := []; st_memo := PositiveMap.empty _ |}.
+  st_done := KernameSet.empty; st_decls := []; st_memo := PositiveMap.empty _; st_names := nm_empty |}.
 
 (** [Hashtbl.add st.globals]: visible to lookups, not a declaration. *)
 Definition add_global (st : istate) (k : kername) (d : Env.global_decl) : istate :=
   {| st_globals := KernameMap.add k d (st_globals st); st_busy := st_busy st; st_done := st_done st;
-     st_decls := st_decls st; st_memo := st_memo st |}.
+     st_decls := st_decls st; st_memo := st_memo st; st_names := st_names st |}.
 
 (** [push]: a declaration of the result. *)
 Definition push (st : istate) (k : kername) (d : Env.global_decl) : istate :=
   {| st_globals := KernameMap.add k d (st_globals st); st_busy := st_busy st; st_done := st_done st;
-     st_decls := (k, d) :: st_decls st; st_memo := st_memo st |}.
+     st_decls := (k, d) :: st_decls st; st_memo := st_memo st; st_names := st_names st |}.
 
 Definition set_busy (st : istate) (busy : KernameSet.t) : istate :=
-  {| st_globals := st_globals st; st_busy := busy; st_done := st_done st; st_decls := st_decls st; st_memo := st_memo st |}.
+  {| st_globals := st_globals st; st_busy := busy; st_done := st_done st; st_decls := st_decls st; st_memo := st_memo st; st_names := st_names st |}.
 Definition set_done (st : istate) (done_ : KernameSet.t) : istate :=
-  {| st_globals := st_globals st; st_busy := st_busy st; st_done := done_; st_decls := st_decls st; st_memo := st_memo st |}.
+  {| st_globals := st_globals st; st_busy := st_busy st; st_done := done_; st_decls := st_decls st; st_memo := st_memo st; st_names := st_names st |}.
+Definition set_names (st : istate) (nm : nmemo) : istate :=
+  {| st_globals := st_globals st; st_busy := st_busy st; st_done := st_done st; st_decls := st_decls st;
+     st_memo := st_memo st; st_names := nm |}.
 
 (** Universe parameters and their sorts. *)
 Definition uenv := list (lean_name * Sort.t).
@@ -549,7 +555,7 @@ Definition memo_find (st : istate) (u : N) (env : uenv) : option term :=
 Definition memo_add (st : istate) (u : N) (env : uenv) (t : term) : istate :=
   let l := match PositiveMap.find (N.succ_pos u) (st_memo st) with Some l => l | None => [] end in
   {| st_globals := st_globals st; st_busy := st_busy st; st_done := st_done st; st_decls := st_decls st;
-     st_memo := PositiveMap.add (N.succ_pos u) ((env, t) :: l) (st_memo st) |}.
+     st_memo := PositiveMap.add (N.succ_pos u) ((env, t) :: l) (st_memo st); st_names := st_names st |}.
 
 Fixpoint level (env : uenv) (l : xlev) : ires Sort.t :=
   match l with
@@ -1101,6 +1107,16 @@ Definition symbol_of (n : lean_name) : ires symbol :=
   | None => IDecline ("unexported dependency " ^ show_name n)
   end.
 
+(** [symbol_of n], given the rendering [r] of [n] ([symbol_of_r_eq]). *)
+Definition symbol_of_r (r : string) (n : lean_name) : ires symbol :=
+  match KernameMap.find (MPfile [], r) syms with
+  | Some s => IOk s
+  | None => IDecline ("unexported dependency " ^ show_name n)
+  end.
+
+Lemma symbol_of_r_eq n : symbol_of_r (render_name n) n = symbol_of n.
+Proof. reflexivity. Qed.
+
 Definition nat_name : lean_name := [NStr "Nat"].
 Definition bool_name : lean_name := [NStr "Bool"].
 
@@ -1132,22 +1148,39 @@ Definition string_term (natind : inductive) (char of_nat cons nil of_list : term
   app of_list [fold_right (fun c acc => app cons [char; app of_nat [tNat natind (NatLit.of_N c)]; acc])
     (app nil [char]) cps].
 
+(** The reference to the symbol [s] of [n] at [mask], with the kernel
+    names of the memo [nm] ([ref_term_m_spec]). *)
+Definition ref_term_m (nm : nmemo) (s : symbol) (n : lean_name) (mask : N) (u : Instance.t) : term * nmemo :=
+  match s with
+  | SymC _ => let p := kn_m nm n mask in (tConst (fst p) u, snd p)
+  | SymR _ _ => let p := kn_rec_m nm n mask in (tConst (fst p) u, snd p)
+  | SymI _ => let p := kn_m nm n mask in (tInd (ind (fst p)) u, snd p)
+  | SymK i k => let p := kn_m nm (xi_name i) mask in (tConstruct (ind (fst p)) k u, snd p)
+  | SymQ _ => let p := kn_m nm n mask in (tConst (fst p) u, snd p)
+  end.
+
+Lemma ref_term_m_spec nm s n mask u : fst (ref_term_m nm s n mask u) =
+  match s with
+  | SymC _ => tConst (kn n mask) u
+  | SymR _ _ => tConst (kn_rec n mask) u
+  | SymI _ => tInd (ind (kn n mask)) u
+  | SymK i k => tConstruct (ind (kn (xi_name i) mask)) k u
+  | SymQ _ => tConst (kn n mask) u
+  end.
+Proof. destruct s; cbn [ref_term_m fst]; now rewrite ?kn_m_spec, ?kn_rec_m_spec. Qed.
+
 Definition reference (st : istate) (n : lean_name) (us : list Sort.t) : M (term * istate) :=
-  mlet s := mlift (symbol_of n) in
+  let p := render_m (st_names st) n in
+  let st := set_names st (snd p) in
+  mlet s := mlift (symbol_of_r (fst p) n) in
   if Nat.ltb 12 (List.length (symbol_univs s)) then mdecline "too many sort-polymorphic universes" else
   if negb (Nat.eqb (List.length us) (List.length (symbol_univs s))) then
     mreject ("universe arity mismatch for " ^ show_name n) else
   let mask := sort_mask us in
   mlet u := mlift (instance_of us) in
   mlet st := ensure st n mask in
-  let t := match s with
-    | SymC _ => tConst (kn n mask) u
-    | SymR _ _ => tConst (kn_rec n mask) u
-    | SymI _ => tInd (ind (kn n mask)) u
-    | SymK i k => tConstruct (ind (kn (xi_name i) mask)) k u
-    | SymQ _ => tConst (kn n mask) u
-    end in
-  mret (t, st).
+  let p := ref_term_m (st_names st) s n mask u in
+  mret (fst p, set_names st (snd p)).
 
 Definition step_translate (st : istate) (env : uenv) (e : xexpr) : M (term * istate) :=
   match e with
@@ -1176,7 +1209,8 @@ Definition step_translate (st : istate) (env : uenv) (e : xexpr) : M (term * ist
     mlet (c, st) := translate st env c in
     (* The instance is recovered when annotating projections; source [Proj]
        carries the structure name but no universe instance. *)
-    mret (tApp (tVar (projection_prefix ^ render_name n ^ ":" ^ string_of_N k)) [c], st)
+    let p := render_m (st_names st) n in
+    mret (tApp (tVar (projection_prefix ^ fst p ^ ":" ^ string_of_N k)) [c], set_names st (snd p))
   | XNat s =>
     match parse_decimal s with
     | Some k =>
@@ -1743,7 +1777,9 @@ Definition build_quotient (st : istate) (env : uenv) (uctx : universes_decl) (ma
     Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None; Env.cst_nat_op := None |})).
 
 Definition step_ensure (st : istate) (n : lean_name) (mask : N) : M istate :=
-  let key := kn n mask in
+  let p := kn_m (st_names st) n mask in
+  let key := fst p in
+  let st := set_names st (snd p) in
   if KernameSet.mem key (st_done st) then mret st else
   mlet s := mlift (symbol_of n) in
   match s with
@@ -1778,7 +1814,7 @@ Definition step_ensure (st : istate) (n : lean_name) (mask : N) : M istate :=
     or two per node) and its lookups cheap. *)
 Definition clear_memo (st : istate) : istate :=
   {| st_globals := st_globals st; st_busy := st_busy st; st_done := st_done st;
-     st_decls := st_decls st; st_memo := PositiveMap.empty _ |}.
+     st_decls := st_decls st; st_memo := PositiveMap.empty _; st_names := st_names st |}.
 
 Definition initial (st : istate) (n : lean_name) (ns : list lean_name) : M istate :=
   if Nat.ltb 12 (List.length ns) then mdecline "too many sort-polymorphic universes"
