@@ -4682,20 +4682,67 @@ accepted today) does not arise because of the mode split S1.0.
 
 **G6b progress.** Session 2 (2026-11-09): rebased onto
 origin/fully-annotated-syntax ce26e6343, rebuilt, S1 design above. Layers:
-(a) syntax/compiler — pending; (b) checks — pending; (c) typing — pending;
-(d) semantics (`ModelNestedTau.v`: `tau_rel`, `tau_img`, T1-T6,
-`nested_tau_step`; `ModelNestedTauNewInd.v`: `rm_*`) — pending; (e) tests;
-(f) probe.
 
-RESUME HERE (G6b S1 design written, 2026-11-09). Implement in the layer
-order (a)-(f) of the G6b progress list just above, each layer committed when
-green, keeping the capture-free mode (`nested_step`) and all existing
-verdicts. Start with (a): `mvp_occurrence` capture collection +
-`mvp_key_caps`/`mvp_caps_consistentb`, copy constructors with leading
-capture fields, originals passing captures as index arguments; gate off
-(every capturing block still rejected) until (d) lands. Test target: `ctxbox
-(P : nat -> Type0) (n : nat) := mk : P n -> ctxbox P n`, `node (n : nat) (h :
-ctxbox (fun k => Tree) n)`; Probe10 rerun at the end.
+(a) syntax/compiler — DONE (v1: bare-variable captures only).
+`NestedMvpIContainer.v`: `mvp_key_arg kn a := nested_arg || lam_occ_arg ||
+rel_occ_arg` (`rel_occ_arg` = `tRel _`). `NestedMvpCompile.v` (G6b capture
+section before `mvp_occurrence`): `mvp_rel_var q a`, `mvp_dedup_nat`,
+`mvp_occ_captures Σ q t` (bare field vars `tRel i`, `i<q`, of the key prefix,
+order of first use), `mvp_cap_index cs i`, `mvp_abstract cs q t := subst (map
+(fun i => if In i cs then tRel (cap_index cs i) else tRel 0) (seq 0 q)) 0 (lift
+#|cs| q t)` (captures innermost, parameters lifted over them, so the
+abstracted key already lives in the copy context `params ,,, captures` and
+every `subst (List.rev k.2)` use site is unchanged), `mvp_cap_args m d`,
+`mvp_cap_binders kn target Tc q cs` (telescope: renamed lowered field types,
+`lift0 p`), `mvp_occurrence` keys = `map (rn ∘ mvp_abstract caps q)` of the
+key prefix; `mvp_fields_caps`/`mvp_ctor_caps`/`mvp_first_some`/`mvp_key_caps Σ
+kn target md k` (telescope of the first occurrence of `k`, default `[]`);
+`mvp_original_field` passes `map tRel (List.rev caps) ++ mvp_occ_indices t`;
+`mvp_copy_field_m C cmd k m q tc` (refs at `params_at (m+d)`, `mvp_cap_args m
+d ++ idx'`), `mvp_copy_field := mvp_copy_field_m .. #|mvp_key_caps k|`;
+`mvp_copy_constructor := nested_parameters_prepend (mvp_key_caps k) (mvp_fields
+.. (fun q => params_at (m+q) ++ mvp_cap_args m q ++ copy_cindices))`;
+`mvp_copy_body.(nbv_captures) := mvp_key_caps k`. Bridging lemmas:
+`mvp_abstract_nil`, `mvp_abstract_rel`, `mvp_abstract_closed`,
+`mvp_occ_captures_nil` (key args `noccur_between 0 q` ⇒ no captures),
+`mvp_occ_captures_rel/_in/_mem/_complete`, `mvp_occurrence_rel_free` (key has
+no `tRel` ⇒ no captures), `mvp_occurrence_capfree` (no captures ⇒ the key is
+the old lowered key), `mvp_key_caps_nil`, `mvp_cap_args_noccur`,
+`mvp_cap_binders_length`.
+
+(b) checks — DONE. `mvp_caps_okb Σ kn target md` (every occurrence's capture
+telescope equals `mvp_key_caps` of its key; spec `mvp_caps_okb_spec`), folded
+into `mvp_copies_validb` (so no new hypothesis is threaded);
+`mvp_original_field_valid` takes the telescope-length fact. `mvp_occ_depsb`
+key-arg clause relaxed to `noccur_between 0 q a || mvp_cap_depb nf q a`
+(`tRel i`, `i<q`, `i ∉ nf`: captured fields are fixed); spec
+`mvp_depsb_occurrence` now yields `mvp_key_dep_okb`, with
+`mvp_depsb_occurrence_capfree` recovering the old statement when there are no
+captures. Gate (v1): `mvp_arg_okb` is unchanged, so an abstracted capture
+(`tRel j`) is rejected — `mvp_arg_okb_rel`, `mvp_args_okb_rel_free`,
+`mvp_copy_okb_key_caps_nil`, `mvp_copy_okb_capfree` (NestedMvpTarget.v);
+downstream proofs (CtorTyping `copy_caps_nil`/`copy_field_m0`/
+`copy_occ_capfree`, BodyCheck, Corr sections with `hcaps`, ST
+`source_field_facts`) reduce to the capture-free case through them.
+`mvp_cap_arg_okb` (typing a `tRel j` key arg against the telescope) is left
+for layer (c), where it lifts the gate.
+
+(c) typing — pending; (d) semantics (`ModelNestedTau.v`: `tau_rel`,
+`tau_img`, T1-T6, `nested_tau_step`; `ModelNestedTauNewInd.v`: `rm_*`) —
+pending; (e) tests; (f) probe.
+
+RESUME HERE (G6b layers (a)+(b) done, 2026-11-09). Next: rebase onto
+origin/fully-annotated-syntax (moved by 2 commits, full rebuild from common),
+then layer (c): `mvp_cap_arg_okb caps ui a p` (a = `tRel j`, `nth_error caps j
+= Some nb`, `nb_type` block-free/univ-free/closed in `params ,,, earlier
+captures`, convertible to `p.decl_type@[ui]`), `copy_arg_src` typing `tRel j`
+by `type_Rel` in `md.params ,,, captures`, copy constructors typed with the
+leading capture fields; `mvp_arg_okb` gains the capture case only together
+with the typing proof. Then (d) with τ as in S1.1-S1.3 (gate stays effectively
+off until (d) is green because `mvp_block_checksb` keeps the plain
+`nested_step`). Test target: `ctxbox (P : nat -> Type0) (n : nat) := mk : P n
+-> ctxbox P n`, `node (n : nat) (h : ctxbox (fun k => Tree) n)`; Probe10 rerun
+at the end.
 
 Previous RESUME HERE (G6 (A) done, 2026-11-09). Lambda key arguments with Π-bound
 β-fields are accepted end to end (`pfbox (fun _ => Tree)`). Deferred G6 (A)

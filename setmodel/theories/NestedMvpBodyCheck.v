@@ -295,9 +295,10 @@ Qed.
 Lemma mvp_copy_arity_wf k cmd b0 bc : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
   nth_error cmd.(ind_bodies) b0 = Some bc ->
   mvp_ctx_check (lookup_global D) mvp_mono_inst [] bc.(ind_indices) ->
-  wf_local Σ (nested_binders_context (mvp_params md ++ [] ++ mvp_copy_indices k bc)).
+  wf_local Σ (nested_binders_context (mvp_params md ++ mvp_key_caps D kn target md k ++ mvp_copy_indices k bc)).
 Proof.
   intros hk hcm hb hc.
+  rewrite (mvp_copy_okb_key_caps_nil D kn target md k cmd hcopy hk hcm).
   have hmono := mvp_key_consistent Σ0 kn target md wfΣ0 onI hsrc k cmd hk hcm.
   have e : nested_binders_context (mvp_params md ++ [] ++ mvp_copy_indices k bc) =
     nested_binders_context (mvp_params md) ,,, nested_binders_context (mvp_copy_indices k bc).
@@ -414,7 +415,8 @@ Proof.
   - have e : map (fun ctor => nested_constructor_universes ctor.2) (map (mvp_copy_constructor D kn target md k.1.1 cmd k) bc.(ind_ctors)) =
       map (map (subst_instance k.1.2)) (ind_cunivs ob).
     { rewrite (on_ind_body_cunivs _ _ _ _ _ ob hnd) !map_map. apply map_ext. intros c.
-      rewrite /mvp_copy_constructor /= mvp_fields_universes_rev /mvp_inst_sorts !map_map. reflexivity. }
+      rewrite /mvp_copy_constructor (mvp_copy_okb_key_caps_nil D kn target md k cmd hcopy hk hcm) /=
+        mvp_fields_universes_rev /mvp_inst_sorts !map_map. reflexivity. }
     cbn [mvp_copy_body nbv_constructors nbv_sort nbv_elimination]. rewrite e.
     have wk : wf_ext_wk (Σ0, cmd.(ind_universes)).
     { split; [exact wfΣ0|]. exact (weaken_lookup_on_global_env' _ _ _ wfΣ0 (declared_minductive_to_gen (wfΣ := wfΣ0) (copy_declared Σ0 k cmd hcm))). }

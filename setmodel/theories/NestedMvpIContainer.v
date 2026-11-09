@@ -95,7 +95,12 @@ Definition lam_occ_arg (kn : kername) (a : term) : bool :=
   | _ => false
   end.
 
-Definition mvp_key_arg (kn : kername) (a : term) : bool := nested_arg kn a || lam_occ_arg kn a.
+(** G6b: an open key argument: a bare variable, i.e. an earlier field of the
+    constructor, captured by the copy (which field, and whether it is a fixed
+    field, is checked by [mvp_occ_depsb]; [mvp_iocc] is a shape check). *)
+Definition rel_occ_arg (a : term) : bool := match a with tRel _ => true | _ => false end.
+
+Definition mvp_key_arg (kn : kername) (a : term) : bool := nested_arg kn a || lam_occ_arg kn a || rel_occ_arg a.
 
 Definition mvp_iocc (Σ : global_declarations) (kn : kername) (t : term) : bool :=
   match t with
@@ -151,5 +156,6 @@ Proof.
   { move: hc. rw /nested_container. move/andP => [_ hbs]. apply forallb_Forall in hbs.
     apply nth_error_In in hb. have := proj1 (Forall_forall _ _) hbs _ hb.
     move/andP => [/andP [h0 _] _]. destruct (ind_indices idecl); [reflexivity|discriminate]. }
-  rw hi hidx e /= Nat.add_0_r Nat.eqb_refl firstn_all skipn_all (forallb_impl _ _ _ (fun a _ h => orb_true_intro _ _ (or_introl h)) ha). reflexivity.
+  rw hi hidx e /= Nat.add_0_r Nat.eqb_refl firstn_all skipn_all
+    (forallb_impl _ _ _ (fun a _ h => orb_true_intro _ _ (or_introl (orb_true_intro _ _ (or_introl h)))) ha). reflexivity.
 Qed.

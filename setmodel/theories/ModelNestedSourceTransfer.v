@@ -305,7 +305,15 @@ Proof.
   destruct t; try discriminate.
   destruct (mvp_iocc_split _ _ _ _ _ hn) as (cdecl & body & hlk & hb & hic & hnp' & hlen' & _ & _ & hneq').
   intros heq; injection heq; clear heq; intros hk hind; subst ind k.
-  cbn [mvp_key_free] in hno. rewrite /mvp_occ_indices. rewrite hnp' in hno hin |- *.
+  cbn [mvp_key_free] in hno.
+  (* G6b: a key-free occurrence has no captures, so its abstracted key is the lowered key. *)
+  have hcaps := mvp_occ_captures_nil rest q ind0 ui args hno.
+  rewrite hcaps. unfold mvp_occ_captures in hcaps. rewrite !hcaps in hin |- *. cbn [List.rev map app].
+  have ek : forall l, map (fun a => nested_map_names (mvp_rename kn tg) (mvp_abstract [] q a)) l
+    = map (fun a => nested_map_names (mvp_rename kn tg) (mvp_lower q a)) l.
+  { intros l. apply map_ext. intros a. now rewrite mvp_abstract_nil. }
+  rewrite !ek in hin |- *.
+  rewrite /mvp_occ_indices. rewrite hnp' in hno hin |- *.
   set P := firstn (ind_npars cdecl) args in hno hin |- *.
   set I := skipn (ind_npars cdecl) args.
   have hsplit : args = P ++ I by rewrite /P /I firstn_skipn.
@@ -526,7 +534,10 @@ Proof.
     rewrite /is_assumption. by case: decl_body. }
   have hno : forall ind k, mvp_occurrence rest kn tg (mvp_first_occ rest kn (List.rev c.(cstr_args))) (0 + i) (decl_type d) =
       Some (ind, k) -> mvp_key_free rest (0 + i) (decl_type d).
-  { intros ind k ho. destruct (mvp_depsb_occurrence _ _ _ _ _ _ _ hdeps i d (ind, k) hi ho) as (ind' & u' & args' & e & h).
+  { intros ind k ho.
+    have hk := mvp_keys_complete rest kn tg md b c i d ind k hb hc hi ho.
+    have [hcf _] := mvp_copy_okb_capfree rest kn tg md _ _ _ _ _ copy hk ho.
+    destruct (mvp_depsb_occurrence_capfree _ _ _ _ _ _ _ hdeps i d (ind, k) hi ho hcf) as (ind' & u' & args' & e & h).
     by rewrite e. }
   move: fok => /forallb_forall /(_ _ hb) /forallb_forall /(_ _ hc) /forallb_forall hf.
   have hd : In d c.(cstr_args) by apply (proj2 (in_rev _ _)), (nth_error_In _ _ hi).

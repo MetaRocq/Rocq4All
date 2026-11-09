@@ -136,6 +136,8 @@ Lemma mvp_compile_npars : mt.(ind_npars) = mvp_npars md.
 Proof. cbn. now rewrite /mvp_params List.length_rev length_map. Qed.
 
 Context (hargs : forallb (mvp_spine_below target o) k.2) (hfree : mvp_index_free cmd).
+(* G6b (v1 gate): the key carries no captures. *)
+Context (hcaps : mvp_key_caps Σ kn target md k = []).
 (* G6 (A): the non-indexed certificate has no β-reduct case; it is only
    used for occurrences without a lambda redex. *)
 Context (hnob : forall q tc, mvp_beta target (subst (List.rev k.2) q tc@[k.1.2]) = None).
@@ -146,7 +148,7 @@ Lemma mvp_copy_field_certb q tc :
   nested_field_certb Cn cmd (fun _ => true) target mt mvp_target_selection mvp_copy_indices k.2 k.1.2 q tc
     (nested_field_target target u o (mvp_copy_field Σ kn target md Cn cmd k q tc)) = true.
 Proof.
-  intros hw hno hsp. unfold nested_field_certb. rewrite (classify_mvp _ _ _ (mvp_icounts cmd)) //. unfold mvp_copy_field.
+  intros hw hno hsp. unfold nested_field_certb. rewrite (classify_mvp _ _ _ (mvp_icounts cmd)) //. rewrite /mvp_copy_field hcaps /mvp_copy_field_m.
   rewrite mvp_compile_npars.
   have selj : forall j, mvp_target_selection j = true -> o <= j.
   { intros j. unfold mvp_target_selection. now move/Nat.leb_le. }
@@ -212,7 +214,8 @@ Proof.
   move: hok => /forallb_forall /(_ bc (nth_error_In _ _ hb)).
   induction bc.(ind_ctors) as [|c cs IHc]; [reflexivity|]. cbn [forallb map nested_ctors_certb].
   move/andP=> [hf hcs] /andP [_ hcis]. rewrite IHc // andb_true_r.
-  cbn [nested_declaration_constructor mvp_copy_constructor cstr_args fst snd]. rewrite mvp_inst_sorts_rev'.
+  cbn [nested_declaration_constructor mvp_copy_constructor cstr_args fst snd]. rewrite hcaps. cbn [nested_parameters_prepend length].
+  rewrite mvp_inst_sorts_rev'.
   rewrite List.rev_involutive.
   move: (mvp_copy_fields_certb 0 _ (fun q => mvp_params_at (mvp_npars md) q ++ mvp_copy_cindices k c q) hf). by rewrite /mvp_originals length_map.
 Qed.
@@ -237,6 +240,7 @@ Definition mvp_occurrences_okb Σ kn target md : bool :=
   forallb (mvp_key_certb Σ target md) (mvp_keys Σ kn target md).
 
 Theorem mvp_compile_copies_certb Σ kn target md : mvp_occurrences_okb Σ kn target md ->
+  mvp_copy_okb Σ kn target md ->
   forall k, In k (mvp_keys Σ kn target md) ->
   forall cmd, mvp_container Σ k = Some cmd -> mvp_index_free cmd ->
   forallb (fun bc => forallb (fun c => is_nil c.(cstr_indices)) bc.(ind_ctors)) cmd.(ind_bodies) ->
@@ -244,9 +248,10 @@ Theorem mvp_compile_copies_certb Σ kn target md : mvp_occurrences_okb Σ kn tar
     nested_copy_certb k.1.1 cmd (fun _ => true) target (mvp_compile Σ kn target md)
       (mvp_target_selection md) (mvp_copy_indices Σ kn target md k cmd) k.2 k.1.2 = true.
 Proof.
-  intros hok k hk cmd hc hfree hcfree hnob. move: hok => /forallb_forall /(_ k hk). rewrite /mvp_key_certb hc.
+  intros hok hcopy k hk cmd hc hfree hcfree hnob. move: hok => /forallb_forall /(_ k hk). rewrite /mvp_key_certb hc.
   move/andP=> [hargs hcok].
-  exact (mvp_compile_copy_certb Σ kn target md k cmd hargs hfree hnob hk hc hcok hcfree).
+  have hcaps := mvp_copy_okb_key_caps_nil Σ kn target md k cmd hcopy hk hc.
+  exact (mvp_compile_copy_certb Σ kn target md k cmd hargs hfree hcaps hnob hk hc hcok hcfree).
 Qed.
 (** ** G5: the indexed certificate of the compiled copies *)
 
@@ -349,6 +354,8 @@ Let ics := mvp_icounts cmd.
 Let copies := mvp_copy_indices Σ kn target md k cmd.
 
 Context (hargs : forallb (mvp_spine_below target o) k.2).
+(* G6b (v1 gate): the key carries no captures. *)
+Context (hcaps : mvp_key_caps Σ kn target md k = []).
 
 Lemma mvp_copy_ifield_certb q tc :
   (forall t', mvp_beta target (subst (List.rev k.2) q tc@[k.1.2]) = Some t' ->
@@ -360,7 +367,7 @@ Lemma mvp_copy_ifield_certb q tc :
     (nested_field_target target u o (mvp_copy_field Σ kn target md Cn cmd k q tc)) = true.
 Proof.
   intros hbg hw hno hsp hcnt. unfold nested_ifield_certb. move: hcnt. rewrite /uv /ics => hcnt.
-  rewrite (classify_ifield_mvp _ _ _ (mvp_icounts cmd)) //. unfold mvp_copy_field.
+  rewrite (classify_ifield_mvp _ _ _ (mvp_icounts cmd)) //. rewrite /mvp_copy_field hcaps /mvp_copy_field_m.
   rewrite (mvp_compile_npars Σ kn target md).
   have selj : forall j, mvp_target_selection md j = true -> o <= j.
   { intros j. unfold mvp_target_selection. now move/Nat.leb_le. }
@@ -443,7 +450,8 @@ Proof.
   move: hok => /forallb_forall /(_ bc (nth_error_In _ _ hb)).
   induction bc.(ind_ctors) as [|c cs IHc]; [reflexivity|]. cbn [forallb map nested_ictors_certb].
   move=> /andP [/andP [hf hci] hcs] hbf. rewrite IHc //; [intros c' hc'; apply hbf; now right|]. rewrite andb_true_r.
-  cbn [nested_declaration_constructor mvp_copy_constructor cstr_args cstr_indices fst snd]. rewrite mvp_inst_sorts_rev'.
+  cbn [nested_declaration_constructor mvp_copy_constructor cstr_args cstr_indices fst snd]. rewrite hcaps. cbn [nested_parameters_prepend length].
+  rewrite mvp_inst_sorts_rev'.
   rewrite List.rev_involutive.
   have e := mvp_copy_ifields_certb 0 _ (fun q => mvp_params_at (mvp_npars md) q ++ mvp_copy_cindices k c q) (cstr_indices c) false (hbf c (or_introl eq_refl)) hf.
   rewrite mvp_originals_length. apply e.
@@ -475,7 +483,8 @@ Proof.
   destruct (mvp_container Σ k) as [cmd|] eqn:hc; [|discriminate]. move/andP=> [hargs hcok].
   exists cmd. split; [reflexivity|].
   destruct (proj1 (proj1 (mvp_copy_okb_spec Σ kn target md) hcopy) k cmd hk hc) as (_ & _ & _ & _ & _ & _ & hbk).
-  exact (mvp_compile_icopy_certb Σ kn target md k cmd hargs hk hc hcok hbk).
+  have hcaps := mvp_copy_okb_key_caps_nil Σ kn target md k cmd hcopy hk hc.
+  exact (mvp_compile_icopy_certb Σ kn target md k cmd hargs hcaps hk hc hcok hbk).
 Qed.
 (** The indexed check splits into the old occurrence certificate (derived
     from typing, [mvp_occurrences_okb_typed]) and the count / result index

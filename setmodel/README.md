@@ -244,12 +244,17 @@ of the PCUIC typing block shows that no rejected field is blocked by lambda key
 arguments alone (open key arguments, δ-unfolding of `lift_typing`, closed key
 arguments and parameter-mentioning index types are also needed); see the G6
 entry of `NESTED_MODEL_HANDOFF.md`. G6b (open key arguments, i.e. keys that
-mention earlier fields such as `ctx_inst .. Γ args`) is designed but not
-implemented: the copies must be abstracted over the captured fields (extra
-copy indices, as `nbv_captures` already allows syntactically), which makes a
-copy value carry an extra field and breaks the set identity between a copy and
-its container that the source transfer relies on; a value translation or a
-virtual-copy model is required first (see the G6b entry of the handoff).
+mention earlier fields such as `ctx_inst .. Γ args`) is in progress under the
+S1 "value translation" design (handoff, G6b entry): the compiler now abstracts
+a key over the bare earlier fields it mentions (`mvp_occ_captures`,
+`mvp_abstract`, `mvp_key_caps`), the copies get the captured fields as leading
+fixed fields (`nbv_captures`) and the originals pass them as index arguments;
+`mvp_caps_okb` (in `mvp_copies_validb`) checks that every occurrence of a key
+agrees on the capture telescope, and `mvp_occ_depsb` lets key arguments
+mention earlier fixed fields. The gate is still closed: `mvp_arg_okb` rejects
+the abstracted capture variables until the typing (layer c) and the τ model
+(layer d: source `mkInd kn i` denotes the image of the compiled family under a
+capture-stripping translation) are proved, so every verdict is unchanged.
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
