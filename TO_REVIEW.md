@@ -3914,9 +3914,10 @@ weak head normal form through its arity lifts before the stuck analysis.
 
 RULED 2026-11-09: go with 90 and 91.
 
-- SUPERSEDED by note 92 (ruled b): the skeleton erases the arity lift
-  again and the guard strips it where it compares with variables. The
-  bullet as first ruled: the annotation skeleton keeps an arity lift as a node,
+- SUPERSEDED by note 92 (ruled b, implemented): the skeleton erases the
+  arity lift again and the guard strips it where it compares with
+  variables (`strip_lifts`). The bullet as first ruled, no longer the state
+  of the code: the annotation skeleton keeps an arity lift as a node,
   `tUpA (tSort Type0) Type0 (skeleton f)`, instead of erasing it as it
   erases `tUp`. The guard checker compares indices and uniform parameters
   with variables up to `strip_up`; if the skeleton erased the arity lift,
@@ -3943,9 +3944,20 @@ Ruled design: the annotation skeleton erases the arity lift again, as
 `trans` does, and the guard's comparisons with variables (the index check
 and the uniform prefix of `PCUICFixShape.v`) strip arity lifts as well as
 type lifts through a strip local to the guard; PCUIC's `strip_up` is
-unchanged. The skeleton is then again a function of the erasure. Not yet
-implemented when this line was written: the code still has the marker of
-note 91.
+unchanged. The skeleton is then again a function of the erasure.
+
+Implemented. `annotation_skeleton (tUpA T s' f)` is the skeleton of `f`
+(`Syntax/PCUICAnnotationSkeleton.v`). The local strip is `strip_lifts`, next
+to the uniform prefix check in `pcuic/theories/PCUICInductiveRenaming.v`
+(the prefix check `recarg_prefix_ok` lives there, so the strip does too); it
+removes `tUp` and `tUpA` nodes at the head. It is used at exactly two
+places: the uniform prefix (`recarg_prefix_ok`) and the index check of
+`def_shape_lk` in `PCUICFixShape.v`. Everything that reads a TYPE in the
+guard (`strip_prods`, `strip_up_s`, the product walks) still uses `strip_up`:
+a type is never an arity lift (note 90). The other comparisons of the guard
+with a variable (the recursive argument of a call, the scrutinee of a match
+on it) strip nothing, as before. The skeleton run agrees with the annotated
+one by `skel_tRel`, now stated with `strip_lifts`.
 The text below is the finding as it was submitted.
 
 Checked on request after the ruling of note 91: the completeness roots
@@ -3991,9 +4003,62 @@ Options.
   correctness proofs and in `setmodel/theories/ModelFix.v` gain the lifted
   variable case. Not estimated in detail.
 
-Decision for now: (a) stays in the code because it is ruled; (b) is the
-candidate if the pairing of the structural guard with a Template guard
-matters. To rule.
+Decision at submission: (a) stays in the code because it is ruled; (b) is
+the candidate if the pairing of the structural guard with a Template guard
+matters. Ruled (b) since, and implemented (see the top of this note).
+
+## 93. Positivity reduction and the arity lift (decided, to review, 2026-11-09)
+
+Question left open by note 87: positivity reduction
+(`pcuic/theories/PCUICPositivityReduction.v`) has the lift dropping steps
+of note 61 for `tUp`, and nothing for `tUpA`. Does it need a step for an
+applied arity lift?
+
+Decision, in two stages.
+
+1. As long as the elaborator never produces an arity lift (the checker
+   before the change of the direct check to inference plus cumulativity),
+   there is NO step. Completeness is unaffected: the spec has no new step
+   for the Template checker to follow. Soundness is unaffected: the
+   annotated environment the checker builds contains no `tUpA`. The lift
+   erasure relation of the nested positivity proofs keeps an arity lift on
+   both sides (`le_upA`, a congruence, stored arities unrelated because the
+   skeleton forgets them). This is the state of the code.
+
+2. Once the elaborator produces arity lifts, ONE step is needed, and it is
+   the positivity twin of the conversion rule `dn_upA_beta`, not a drop:
+
+       tApp na sA sB A B (tUpA (tProd na0 sA0 sB0 A0 B0) s' f) a
+         ~>  up_at (B0{0 := a}) s' (tApp na0 sA0 sB0 A0 B0 f a)
+
+   Why it is needed. Take `F : (nat -> Type@{big}) -> Type := fun g => g 0`,
+   `h : Type -> nat -> Type := fun X _ => X`, and
+   `Inductive I := c : F (h I) -> I`. Rocq accepts it. The argument `h I`
+   has type `nat -> Type@{i}` and is used at `nat -> Type@{big}`, so its
+   elaboration is `F (tUpA _ _ (h I))`, which positivity reduction unfolds
+   to `tApp (tUpA _ _ (h I)) 0`. The Template checker reads the erasure
+   `h I 0` and reduces on to `I`; without the step the annotated side is
+   stuck at a term that mentions `I` and is not a recursive occurrence, so
+   the accepted declaration would have no positive annotated counterpart.
+
+   Why not a drop, as for `tUp` in note 61. Unlike `tApp _ (tUp ..) _`,
+   the redex is typable, and the direct (typed) positivity path inverts the
+   typing of every term it meets. The dropped term
+   `tApp na sA sB A B f a` is ill typed: the stored codomain `B` is the
+   lifted one. The rule above is the conversion rule, so subject reduction
+   is the existing one. The twins of `pos_up_case`, `pos_up_proj` and
+   `pos_up_fix_arg` are not added: an arity lift has a product type, so it
+   is never a scrutinee or a recursive argument of a typed term, and the
+   untyped nested path only meets arity lifts that both sides carry.
+
+   What it costs, so that the next reader does not rediscover it. The step
+   is silent on the Template side (`trans` erases the lift), and it is
+   typable, so `positivity_step_typed_real`
+   (`typing/PCUICNestedPositivitySpec.v`) becomes false and
+   `direct_positivity_step_trans` (`typing/TemplateDirectPositivity.v`)
+   must allow a silent step with a decreasing size, as the nested path
+   already does with `positivity_drop`. For the nested path `le_upA` must
+   then relate the two stored arities, so that both sides step alike.
 
 ---
 
