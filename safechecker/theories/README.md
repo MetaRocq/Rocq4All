@@ -333,18 +333,22 @@ lift-enabled revision `ce26e6343`:
 | --- | ---: | ---: |
 | `common/theories/Environment.v` | 358.846 s | 88.554 s |
 | `typing/TemplateDirectCheckTests.v` | 656.492 s | 135.038 s |
+| `typed/PCUICSafeConversionCaseProgress.v` | 781.687 s | 705.323 s |
 
 Retroknowledge compatibility is proved one optional field at a time, avoiding
 the Cartesian case split across seven independent fields. The recursive tests
 use an opaque execution lemma for lambda checking, keeping large checker
 continuations abstract instead of duplicating them through bind proofs. All
-existing theorem statements and regression cases are preserved.
+existing public theorem statements and regression cases are preserved.
+Case-comparison totality observes only whether an optional result is present,
+then recovers the public non-`None` conclusion. This avoids constructing
+disequality proofs over successful dependent certificate payloads.
 
 These are single module-compilation samples, including imports and kernel
-checking, with overlapping jobs. The optimized test source was compiled
-byte-for-byte in scratch against cached dependencies from a successful
-`ce26e6343` build; `Environment.v` was compiled in place. They do not establish
-a whole-build elapsed-time speedup.
+checking, with overlapping jobs. The optimized test source and case-totality
+proof were compiled byte-for-byte in scratch against cached dependencies from
+a successful `ce26e6343` build; `Environment.v` was compiled in place. They do
+not establish a whole-build elapsed-time speedup.
 
 For the earlier universe-branch validation, both checker projects rebuild
 successfully. The 13 extracted

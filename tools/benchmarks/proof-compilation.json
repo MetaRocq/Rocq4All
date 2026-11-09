@@ -82,7 +82,7 @@
   "compilation_followup": {
     "baseline_revision": "ce26e6343ef7796db27ac2a7d2876c17b931f927",
     "compiler": "The Rocq Prover, version 9.4+alpha\ncompiled with OCaml 4.14.2",
-    "measurement": "Successful source-matching .aux vo_compile_time and proof_build_time + proof_check_time, including kernel checking. Single local samples with overlapping jobs; summed module times are not parallel-build wall time. Baseline uses artifacts from the completed ce26e6343 all-local build. The optimized checker test module was copied byte-for-byte to scratch and compiled with cached ce26e6343 dependencies; optimized Environment is a canonical build.",
+    "measurement": "Successful source-matching .aux vo_compile_time and proof_build_time + proof_check_time, including kernel checking. Single local samples with overlapping jobs; summed module times are not parallel-build wall time. Baseline uses artifacts from the completed ce26e6343 all-local build. The optimized checker test and case-proof modules were copied byte-for-byte to scratch and compiled with cached ce26e6343 dependencies; optimized Environment is a canonical build.",
     "modules": [
       {
         "file": "common/theories/Environment.v",
@@ -160,24 +160,59 @@
           "recursive_identity_fix_run": "89be495c6139a45d07ab9cb611f36163c321117f1317b624c5b659311d21522a",
           "recursive_identity_cofix_run": "28190b2e8f80aeb4708cde42040787f8461a3cd6b57fcff3e784157c66ed2912"
         }
+      },
+      {
+        "file": "safechecker/theories/typed/PCUICSafeConversionCaseProgress.v",
+        "before_source_sha256": "206d9c58b4caf03f1b02141106a7f94c5ac1d28db44076a0a418a407e4286b20",
+        "after_source_sha256": "8dbd5228882339db5bc42f205a0e93aaa809fe4d386156161ef5183986ab7722",
+        "before": {
+          "module_seconds": 781.687,
+          "proofs": [
+            {
+              "name": "try_compare_origin_cases_total",
+              "build_seconds": 518.177,
+              "check_seconds": 217.803,
+              "total_seconds": 735.98
+            }
+          ]
+        },
+        "after": {
+          "module_seconds": 705.323,
+          "proofs": [
+            {
+              "name": "try_compare_origin_cases_total",
+              "build_seconds": 441.303,
+              "check_seconds": 222.127,
+              "total_seconds": 663.43
+            }
+          ],
+          "artifact": "scratch CaseSuccess2 module, byte-identical source and preserved dependencies"
+        },
+        "module_speedup": 1.1082681268014796,
+        "statement_sha256": {
+          "try_compare_origin_cases_total": "922b0c508082a97e73ed8617cf13627aafa207744b554ddfb7209ea41ad1a8e7"
+        }
       }
     ],
     "validation": {
       "existing_public_statements_preserved": {
         "common/theories/Environment.v": 85,
-        "safechecker/theories/typing/TemplateDirectCheckTests.v": 124
+        "safechecker/theories/typing/TemplateDirectCheckTests.v": 124,
+        "safechecker/theories/typed/PCUICSafeConversionCaseProgress.v": 1
       },
       "new_axioms": false,
       "entire_optimized_modules_compiled": true,
       "assumption_audit": {
         "Retroknowledge.extends_r_merge": "Closed under the global context",
         "recursive_identity_fix_run": "Assumptions exactly match baseline",
-        "recursive_identity_cofix_run": "Assumptions exactly match baseline"
+        "recursive_identity_cofix_run": "Assumptions exactly match baseline",
+        "case_totality": "Original and optimized try_compare_origin_cases_total have identical Print Assumptions output: the same 33 existing primitive-operation/type assumptions."
       }
     },
     "changes": [
       "Prove compatibility of each optional retroknowledge field separately instead of destructing all fields together.",
-      "Use a closed, opaque execution lemma for lambda checking under recursive checker continuations; retain the existing fallback tactic."
+      "Use a closed, opaque execution lemma for lambda checking under recursive checker continuations; retain the existing fallback tactic.",
+      "Prove case-comparison totality through a predicate observing only the presence of a result, then bridge to the unchanged public non-None theorem."
     ]
   }
 }
