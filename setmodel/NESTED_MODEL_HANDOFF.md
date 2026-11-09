@@ -3664,6 +3664,60 @@ unchanged, no restriction lifted yet, so the final theorem is unchanged):
 `Z : IZFU`): IZFU parameters and primitive Float/Int63/String axioms only,
 as before. Full `make -k -j16` in setmodel passes.
 
+6. (G3b, phase 1) `mvp_depsb` (NestedMvpTarget.v): a non-fixed field
+   before the first genuine occurrence (`q < g`, so a direct recursive
+   field) may mention earlier fixed fields, but no earlier non-fixed field.
+   New spec `mvp_depsb_leading`; `mvp_depsb_nonfixed` now needs `g <= q+i`
+   (`mvp_depsb_occurrence` supplies it via `mvp_occurrence_some`, moved
+   before `mvp_depsb`). `mvp_depsb_of_nondep` still holds (old check
+   implies new). `mvp_original_fields_rec_args` adapted. Commit 3ec39ec7f.
+   Since the source restriction is not lifted yet, this does not change
+   the final theorem on its own: those fields are typed by the swap
+   transport already used for leading fields.
+
+Phase-1 plan for the rest (approved, not started; stopped on context):
+
+- Phase-1 check (to add to `mvp_nested_block_checksb`, with spec):
+  `mvp_indexed_okb D kn md := forallb (fun b => is_nil b.(ind_indices) ||
+  forallb (fun c => #|cstr_args c| <=? mvp_first_occ D kn (rev (cstr_args c)))
+  b.(ind_ctors)) md.(ind_bodies)`. Indexed bodies then have no genuine
+  occurrence in any constructor, so the compiled context is the swap of
+  `cstr_args` (the `hinv` premise of `mvp_fields_typed` holds at the end).
+  Index-free blocks pass trivially (old checks imply new).
+- `mvp_fields_typed`: give `hres` the extra premise
+  `#|A| <= g -> Ξ = nested_map_context sw (rev A)` (the nil case has it from
+  `hinv`).
+- `hres` for an indexed body: from `on_ctype` + `cstr_eq` +
+  `it_mkProd_or_LetIn_body` (PCUICTelescopeWf) get `cstr_concl` typed in
+  `Σs`, `params ,,, cstr_args`; invert the `tInd` typing (write a small
+  `depind` inversion giving `ctx_inst` against `rev (ind_telescope ...)`),
+  reapply `type_Ind` to get the exact sort `ind_sort b`, then
+  `mvp_typing_swap` to Σt. For index-free bodies keep the old route;
+  `cstr_indices = []` then follows from `ctx_inst_length (on_cindices oc)`.
+- `ncc_indices`: swap `on_cindices` with `rename_ctx_inst`
+  (NestedInductiveRenaming.v; `rename_subst_telescope`) and
+  `mvp_lift_typing_swap`; needs `mvp_rename = sw` on index terms
+  (`mvp_field_rename`-style, from typing or from `src_occb`), and
+  `nested_body_indices (mvp_original_body ..) = map_context rn ind_indices`
+  (indices are assumptions by `mvp_indices_okb`).
+- Arity: `mvp_rename_arities` and the arity checks: compiled `ind_type` is
+  `it_mkProd (params ,,, map_context rn ind_indices)`; type it by swapping
+  the source `onArity`. `mvp_body_sort_wf`: drop the indices rewrite
+  (`wf_universes_it_mkProd_or_LetIn_inv` on `params ,,, indices`).
+- `mvp_type_ind_src` is only used for copy key arguments: add
+  `is_nil b.(ind_indices)` to the `Some b` branch of `mvp_arg_okb`.
+- `mvp_indices_okb` lives in ModelNestedSourceTransfer.v, which imports
+  the typing files; move it (and `src_occb`/`kn_bounded` users permitting)
+  to NestedMvpTarget.v if the typing side needs it.
+- Then drop `is_nil cstr_indices` from `mvp_source_okb`/`mvp_source_shapeb`
+  and the indices part of `mvp_block_okb` (spec loses its 4th conjunct;
+  users: NestedMvpCtorTyping `mvp_block`, NestedMvpBodyCheck 272,
+  ModelNestedSourceTransfer `mvp_indices_okb_of_source`), add
+  `mvp_indices_okb` and `mvp_indexed_okb` to the checks, and write tests:
+  `T : nat -> Type := leaf : T 0 | node n : U -> T n -> T (S n) with
+  U := mk : list U -> U` accepted; an indexed constructor with a `list`
+  occurrence rejected; earlier verdicts kept; rerun the G13 probe.
+
 Open (next session):
 
 - Typing side (NestedMvpCtorTyping.v, NestedMvpBodyCheck.v): `mvp_type_ind`,
