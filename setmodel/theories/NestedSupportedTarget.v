@@ -235,7 +235,7 @@ Proof.
    destruct (nth_error (nbv_constructors view) k) as [c|] eqn:fc; [|discriminate].
    inversion cfound; subst cd; clear cfound. cbn.
    destruct (ctors c (nth_error_In _ _ fc)) as [_ [_ res]].
-   split; [exact res|]. intros selected. rw List.rev_involutive.
+   intros selected. split; [exact res|]. rw List.rev_involutive.
    exact (nested_mvp_body_copy _ _ _ _ _ _ _ mvp (hsel b selected) fv c (nth_error_In _ _ fc)).
 Qed.
 
