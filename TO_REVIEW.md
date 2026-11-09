@@ -2801,6 +2801,17 @@ split halves, which are the checker under test. To revisit with the
 UntypedSafeChecker leftovers of step 7 if the PCUIC attempt is to stay
 executable.
 
+Rechecked 2026-11-08 (r67). I restated the first removed half,
+`split_attempt_distinct_dependent_guards`, in a scratch file with the same
+section assumptions and proved it by `vm_compute; reflexivity`. The run
+aborts with "out of memory" under the 48 GB cap before the 900 second
+timeout. The attempt still does not reduce: `try_isconv_term_view_congruence`
+recurses on accessibility evidence and threads the squashed typing
+certificates, so closed evaluation has to unfold proof terms of the
+well-founded order. That is a property of the PCUIC attempt, not of the
+fixtures. The 32 halves stay removed; the split halves still check the
+same answers.
+
 ## 51. Positivity reduction and lifts: the fixpoint's recursive relevance, and lifted spine heads
 
 Decisions taken while repairing TemplateDirectPositivityReduction.v (the
