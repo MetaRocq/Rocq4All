@@ -22,7 +22,7 @@ Definition typed_uniform_test_universes:template_universe_comparison:={|
  template_nat_ops:=[];
  template_nat_cap:=NatLit.nat_max_bits|}.
 Lemma proof_variables_typed_uniform:
- nested_typed_uniform_with(template_split_run [] typed_uniform_test_universes)
+ nested_typed_uniform_with(template_split_run (template_lookup []) typed_uniform_test_universes)
  (trans_local proof_variables_context)[Ast.tRel 0][Ast.tRel 1] ↦ Some true.
 Proof.
  cbn[nested_typed_uniform_with]. eapply hasdef_bind.
@@ -36,7 +36,7 @@ Definition distinct_proof_types_context:PCUICAst.PCUICEnvironment.context:=
  [vass proof_value_name sSProp(tRel 1);vass proof_value_name sSProp(tRel 1);
   proof_type_decl;proof_type_decl].
 Lemma different_proof_types_rejected:
- nested_typed_uniform_with(template_split_run [] typed_uniform_test_universes)
+ nested_typed_uniform_with(template_split_run (template_lookup []) typed_uniform_test_universes)
  (trans_local distinct_proof_types_context)[Ast.tRel 0][Ast.tRel 1] ↦ Some false.
 Proof.
  cbn[nested_typed_uniform_with]. eapply hasdef_bind.
@@ -46,7 +46,7 @@ Proof.
  - apply hasdef_ret.
 Qed.
 Lemma unknown_proof_rejected:
- nested_typed_uniform_with(template_split_run [] typed_uniform_test_universes)
+ nested_typed_uniform_with(template_split_run (template_lookup []) typed_uniform_test_universes)
  (trans_local proof_variables_context)[Ast.tRel 100][Ast.tRel 1] ↦ None.
 Proof.
  cbn[nested_typed_uniform_with]. eapply hasdef_bind.

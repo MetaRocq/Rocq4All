@@ -158,14 +158,32 @@ Local Notation "'let*' x ':=' a 'in' b" :=
 
 Fixpoint template_lookup (Σ : E.global_declarations) kn : option E.global_decl :=
  match Σ with [] => None | (name,d)::Σ => if eqb name kn then Some d else template_lookup Σ kn end.
-Definition template_inductive Σ ind : option (E.mutual_inductive_body * E.one_inductive_body) :=
- let* d := template_lookup Σ ind.(inductive_mind) in
+(** The readers are parameterised over a declaration reader [lk]
+    ([template_reader]). The list instance is [template_lookup Σ]; the
+    checker's indexed environment supplies another one ([TemplateFenv]).
+    [template_inductive Σ] and [template_constructor Σ] abbreviate the list
+    instances, so statements about them are unchanged. *)
+Definition template_reader := kername -> option E.global_decl.
+(** A declaration list is read through [template_lookup]: engine functions
+    parameterised over a reader still accept the list. *)
+Coercion template_lookup : E.global_declarations >-> Funclass.
+Definition template_inductive_with (lk : template_reader) ind : option (E.mutual_inductive_body * E.one_inductive_body) :=
+ let* d := lk ind.(inductive_mind) in
  match d with E.InductiveDecl md =>
    option_map (fun id => (md,id)) (nth_error md.(E.ind_bodies) ind.(inductive_ind))
  | _ => None end.
-Definition template_constructor Σ ind k : option (E.mutual_inductive_body * E.constructor_body) :=
- let* (md,id) := template_inductive Σ ind in
+Definition template_constructor_with (lk : template_reader) ind k : option (E.mutual_inductive_body * E.constructor_body) :=
+ let* (md,id) := template_inductive_with lk ind in
  option_map (fun cd => (md,cd)) (nth_error id.(E.ind_ctors) k).
+Abbreviation template_inductive Σ := (template_inductive_with (template_lookup Σ)).
+Abbreviation template_constructor Σ := (template_constructor_with (template_lookup Σ)).
+(** Pointwise-equal readers read the same blocks and constructors. *)
+Lemma template_inductive_with_agree (lk lk' : template_reader) :
+ (forall kn, lk kn = lk' kn) -> forall ind, template_inductive_with lk ind = template_inductive_with lk' ind.
+Proof. intros agree ind. unfold template_inductive_with. now rw agree. Qed.
+Lemma template_constructor_with_agree (lk lk' : template_reader) :
+ (forall kn, lk kn = lk' kn) -> forall ind k, template_constructor_with lk ind k = template_constructor_with lk' ind k.
+Proof. intros agree ind k. unfold template_constructor_with. now rw (template_inductive_with_agree lk lk' agree). Qed.
 Definition template_recursive_subst is_cofix (ds : B.mfixpoint T.term) : list T.term :=
  let fix walk n := match n with 0 => [] | S k =>
    (if is_cofix then T.tCoFix ds k else T.tFix ds k) :: walk k end in walk (List.length ds).

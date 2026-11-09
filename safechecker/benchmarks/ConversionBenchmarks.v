@@ -14,9 +14,9 @@ Fixpoint benchmark_beta (n : nat) := match n with
 | 0 => tRel 0
 | S n => tApp (tLambda benchmark_name (tSort Sort.type0) (tRel 0)) [benchmark_beta n]
 end.
-Definition benchmark_whnf n := template_split_run [] template_exact_universes
+Definition benchmark_whnf n := template_split_run (template_lookup []) template_exact_universes
   (split_local (request_whnf benchmark_context (benchmark_beta n))).
-Definition benchmark_compare n := template_split_run [] template_exact_universes
+Definition benchmark_compare n := template_split_run (template_lookup []) template_exact_universes
   (split_local (request_compare benchmark_context (tSort Sort.type0) (Sort.super Sort.type0)
     (benchmark_beta n) (tRel 0))).
 

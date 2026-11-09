@@ -154,7 +154,12 @@ Lemma nat_decompose_app_mkApps_cofix ds idx args :
 Proof. destruct args; reflexivity. Qed.
 
 Section Algorithm.
-Context (Σ : E.global_declarations) (universes : template_universe_comparison).
+(** The engine reads declarations through an abstract reader [lk]
+    (review fix F1): the list instance is [template_lookup Σ], to which a
+    declaration list coerces, and the checker's indexed environment provides
+    [fe_lookup fe]. Pointwise-equal readers give [orec_eq] steps
+    ([step_reader_agree]). *)
+Context (lk : template_reader) (universes : template_universe_comparison).
 Fixpoint p_apply_type
  (head : E.context -> T.term -> action T.term) (Γ : E.context)
  (A : T.term) (args : list T.term) : action T.term :=
@@ -191,17 +196,17 @@ Definition p_infer_step
    let* A := infer Γ f in
    p_apply_type head Γ A args
  | T.tConst kn inst =>
-   let* d := template_lookup Σ kn in
+   let* d := lk kn in
    match d with E.ConstantDecl cb => Some (subst_instance inst cb.(E.cst_type)) | _ => None end
  | T.tInd ind inst =>
-   let* (_,id) := template_inductive Σ ind in Some (subst_instance inst id.(E.ind_type))
+   let* (_,id) := template_inductive_with lk ind in Some (subst_instance inst id.(E.ind_type))
  | T.tConstruct ind k inst =>
-   let* (md,cd) := template_constructor Σ ind k in Some (template_constructor_type ind inst md cd)
+   let* (md,cd) := template_constructor_with lk ind k in Some (template_constructor_type ind inst md cd)
  | T.tCase ci p c _ =>
 
    match p.(T.pinvert) with
    | Some indices =>
-     let* (md,id) := template_inductive Σ ci.(ci_ind) in
+     let* (md,id) := template_inductive_with lk ci.(ci_ind) in
      template_motive_application ci md id p indices c
    | None =>
      let shown :=
@@ -209,7 +214,7 @@ Definition p_infer_step
        let '(h,args) := AstUtils.decompose_app c' in
        match h with T.tConstruct ind k inst =>
          if eqb ind ci.(ci_ind) then
-           let* (md,id) := template_inductive Σ ind in
+           let* (md,id) := template_inductive_with lk ind in
            let* cd := nth_error id.(E.ind_ctors) k in
            template_constructor_indices ind inst md cd
              (firstn ci.(ci_npar) args) (skipn ci.(ci_npar) args)
@@ -217,14 +222,14 @@ Definition p_infer_step
        | _ => None end in
      orec_bind shown (fun shown => match shown with
      | Some indices =>
-       let* (md,id) := template_inductive Σ ci.(ci_ind) in
+       let* (md,id) := template_inductive_with lk ci.(ci_ind) in
        template_motive_application ci md id p indices c
      | None =>
        let* C := infer Γ c in let* C' := head Γ C in
        let '(head,args) := AstUtils.decompose_app C' in
        match head with T.tInd ind _ =>
          if eqb ind ci.(ci_ind) then
-           let* (md,id) := template_inductive Σ ind in
+           let* (md,id) := template_inductive_with lk ind in
            template_motive_application ci md id p (skipn ci.(ci_npar) args) c
          else None
        | _ => None end
@@ -235,7 +240,7 @@ Definition p_infer_step
    let '(head,args) := AstUtils.decompose_app C' in
    match head with T.tInd ind inst =>
      if eqb ind pr.(proj_ind) then
-       let* (md,id) := template_inductive Σ ind in
+       let* (md,id) := template_inductive_with lk ind in
        let* pd := nth_error id.(E.ind_projs) pr.(proj_arg) in
        Some (template_projection_type inst pd c (firstn pr.(proj_npars) args))
      else None
@@ -270,7 +275,7 @@ Definition p_case_step
  (compare : E.context -> T.term -> sort -> T.term -> T.term -> action bool)
  (Γ : E.context) ci (p : T.predicate T.term) c brs : action T.term :=
  let t := T.tCase ci p c brs in
-   let* (md,id) := template_inductive Σ ci.(ci_ind) in
+   let* (md,id) := template_inductive_with lk ci.(ci_ind) in
    match id.(E.ind_relevance) with
    | Irrelevant =>
      match id.(E.ind_ctors),brs,id.(E.ind_kelim) with
@@ -321,7 +326,7 @@ Definition p_quot_mk_spine (t : T.term) : option T.term :=
  let '(head,margs) := AstUtils.decompose_app t in
  match head,margs with
  | T.tConst mk _,[_; _; m3] =>
-   match template_lookup Σ mk with
+   match lk mk with
    | Some (E.ConstantDecl cb) =>
      match cb.(E.cst_quot) with Some MetaRocq.Common.Environment.QuotMk => Some m3 | _ => None end
    | _ => None end
@@ -369,7 +374,7 @@ Definition p_application_step Γ f args : action T.term :=
      match template_nat_role universes kn with
      | Some (NatLit.RoleOp op) =>
        let delta (_ : unit) : action T.term :=
-         match template_lookup Σ kn with
+         match lk kn with
          | Some (E.ConstantDecl cb) =>
            match cb.(E.cst_body) with
            | Some body => call_whnf Γ (T.mkApps (subst_instance inst body) args)
@@ -393,7 +398,7 @@ Definition p_application_step Γ f args : action T.term :=
        end
      | _ =>
      if template_quot_registered universes kn then
-     (match template_lookup Σ kn with
+     (match lk kn with
      | Some (E.ConstantDecl cb) =>
        match cb.(E.cst_quot) with
        | Some MetaRocq.Common.Environment.QuotLift => p_quot_step Γ f cb inst args 5
@@ -452,7 +457,7 @@ Definition whnf_step Γ t : action T.term :=
    match template_nat_role universes kn with
    | Some (NatLit.RoleOp _) => Some t
    | _ =>
-   let* d := template_lookup Σ kn in
+   let* d := lk kn in
    match d with
    | E.ConstantDecl cb => match cb.(E.cst_body) with
      | Some body => call_whnf Γ (subst_instance inst body)
@@ -474,11 +479,11 @@ Definition whnf_step Γ t : action T.term :=
 
 End Algorithm.
 
-Definition step Σ universes (q : template_request) :
+Definition step (lk : template_reader) universes (q : template_request) :
  orec template_request template_response (template_response q) :=
  match q with
- | request_whnf Γ t => whnf_step Σ universes Γ t
- | request_infer Γ t => p_infer_step Σ universes call_whnf sort_of infer Γ t
+ | request_whnf Γ t => whnf_step lk universes Γ t
+ | request_infer Γ t => p_infer_step lk universes call_whnf sort_of infer Γ t
  | request_sort Γ A =>
    let* sortType := infer Γ A in let* sortHead := call_whnf Γ sortType in
    match sortHead with T.tSort s => Some s | _ => None end

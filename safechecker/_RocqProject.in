@@ -95,6 +95,7 @@ theories/PCUICSafeConversionAttemptTests.v
 theories/PCUICFixArgumentRelevance.v
 
 theories/PartialFixpointGraph.v
+theories/PartialFixpointCongruence.v
 theories/TemplateConversionPartial.v
 theories/TemplateConversionTwoContexts.v
 theories/TemplateConversionFoundations.v
@@ -132,6 +133,7 @@ theories/TemplateDirectDeclarationCheck.v
 theories/TemplateDirectEnvCheck.v
 theories/TemplateStagedEnvironment.v
 theories/TemplateFenv.v
+theories/TemplateConversionReader.v
 theories/TemplateStagedHeads.v
 theories/TemplateStagedConversion.v
 theories/TemplateStagedReaders.v

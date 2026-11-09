@@ -139,9 +139,9 @@ Definition recursive_block Γ Δ (ds es : B.mfixpoint T.term) : action bool :=
 Definition context_relevances (xs ys : list aname) :=
  lazy_forallb2 (fun x y => eqb x.(binder_relevance) y.(binder_relevance)) xs ys.
 
-Definition case_step declarations universes Γ Δ ci
+Definition case_step (declarations : template_reader) universes Γ Δ ci
  (p p' : T.predicate T.term) c c' (brs brs' : list (T.branch T.term)) : action bool :=
- let* (md,id) := pure (template_inductive declarations ci.(ci_ind)) in
+ let* (md,id) := pure (template_inductive_with declarations ci.(ci_ind)) in
  and_then (pure (universes.(template_instance_compare) p.(T.puinst) p'.(T.puinst))) (fun _ =>
  let components :=
    match p.(T.pinvert),p'.(T.pinvert) with
@@ -195,7 +195,7 @@ Definition nat_offset Γ Δ i n h ys (flip : bool) : action bool :=
  | _,_ => pure (Some false)
  end.
 
-Definition neutral_step declarations universes Γ Δ t u : action bool :=
+Definition neutral_step (declarations : template_reader) universes Γ Δ t u : action bool :=
  if template_partial_shortcut t u then pure (Some true) else
  match t,u with
  | T.tRel i,T.tRel j => pure (Some (Nat.eqb i j))
@@ -237,8 +237,8 @@ Definition neutral_step declarations universes Γ Δ t u : action bool :=
  | _,_ => pure (Some false)
  end.
 
-Definition record_step declarations universes Γ Δ ind inst args inst' args' t u : action bool :=
- let* (md,id) := pure (template_inductive declarations ind) in
+Definition record_step (declarations : template_reader) universes Γ Δ ind inst args inst' args' t u : action bool :=
+ let* (md,id) := pure (template_inductive_with declarations ind) in
  let* cd := pure (nth_error id.(E.ind_ctors) 0) in
  and_then (pure (universes.(template_instance_compare) inst inst')) (fun _ =>
  telescope Γ Δ [] []
@@ -247,7 +247,7 @@ Definition record_step declarations universes Γ Δ ind inst args inst' args' t 
    (args ++ template_record_projections ind md.(E.ind_npars) id.(E.ind_projs) t)
    (args' ++ template_record_projections ind md.(E.ind_npars) id.(E.ind_projs) u)).
 
-Definition compare_step declarations universes Γ A s Δ B r t u : action bool :=
+Definition compare_step (declarations : template_reader) universes Γ A s Δ B r t u : action bool :=
  if template_partial_shortcut t u then pure (Some true) else
  if Sort.is_sprop s && Sort.is_sprop r then pure (Some true) else
  let* A' := head Γ A in let* B' := head Δ B in
@@ -264,7 +264,7 @@ Definition compare_step declarations universes Γ A s Δ B r t u : action bool :
    let '(h,args) := AstUtils.decompose_app A' in
    let '(h',args') := AstUtils.decompose_app B' in
    let is_record h := match h with
-     | T.tInd ind _ => match template_inductive declarations ind with
+     | T.tInd ind _ => match template_inductive_with declarations ind with
        | Some (_,id) => template_eta_record id | None => false end
      | _ => false end in
    if is_record h || is_record h' then
@@ -286,7 +286,7 @@ Definition compare_step declarations universes Γ A s Δ B r t u : action bool :
      end
  end.
 
-Definition step declarations universes q :
+Definition step (declarations : template_reader) universes q :
  orec template_split_request template_split_response (template_split_response q) :=
  match q with
  | split_local (request_compare Γ A s t u) => compare_step declarations universes Γ A s Γ A s t u
@@ -297,7 +297,7 @@ Definition step declarations universes q :
  end.
 End TemplateSplit.
 
-Definition template_split_run declarations universes q :=
+Definition template_split_run (declarations : template_reader) universes q :=
  computational_pfix (TemplateSplit.step declarations universes) q.
 
 
