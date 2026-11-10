@@ -21,6 +21,9 @@ From MetaRocq.SetModel Require Import SetTheory SetLogic NestedFixedPoint ModelS
 From MetaRocq.SetModel Require Import ModelSound ModelGlobal ModelInductive ModelCase ModelRel.
 From MetaRocq.SetModel Require Import NestedMutualDeclarations ModelNestedGenv ModelNestedContainerRealization.
 From MetaRocq.SetModel Require Import ModelTelescope NestedMvpCompile NestedMvpTarget.
+From MetaRocq.PCUIC Require Import PCUICInductiveRenamingFacts PCUICWeakeningEnv.
+From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualSyntax NestedMvpInfer NestedMvpIContainer NestedMvpILead ModelNestedMvpCorr.
+From MetaRocq.SetModel Require Import NestedMvpCtorTyping NestedMvpBodyCheck.
 From MetaRocq.SetModel Require Import ModelNestedBlockRealization ModelNestedIndexedRealization ModelGenericBlockRealization.
 From MetaRocq.SetModel Require Import ModelNestedSourceTransfer ModelNestedNewInd ModelNestedTau ModelNestedTauCopy ModelNestedTauGenv ModelNestedTauCorr.
 
@@ -227,6 +230,115 @@ Proof.
  - rw firstn_all2; [rw length_map; lia|]. exact (tau_args_tsat ui cu args _ junk hargs).
 Qed.
 End KeyFit.
+
+(** ** A field without occurrence of the block is fixed *)
+Lemma no_ind_occ_fixed tg sel uv n q t : no_ind_occ tg t -> classify_ifield tg sel uv n q t = ik_fixed.
+Proof.
+ intros h. unfold classify_ifield, indexed_rec.
+ destruct t as [| | | | |na s1 s2 X B| | | | | | | | | | |]; try reflexivity.
+ - cbn in h. move: h => /andP [_ hB]. destruct (Sort.is_propositional s2); [reflexivity|].
+   destruct B; try reflexivity. cbn in hB. move: hB => /andP [hne _].
+   destruct (eqb_spec (inductive_mind ind) tg) as [e|]; [|reflexivity].
+   rw e eqb_refl in hne. discriminate.
+ - cbn in h. move: h => /andP [hne _].
+   destruct (eqb_spec (inductive_mind ind) tg) as [e|]; [|reflexivity].
+   rw e eqb_refl in hne. discriminate.
+Qed.
+
+(** ** The source block of a compiled target with captures *)
+Section TContainer.
+Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
+  (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (g0 : genv) (hg0 : genv_ok g0)
+  (caps : nat -> nat).
+Let mt := mvp_compile rest kn tg md.
+Let Σt := mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro.
+Let Σr := mk_global_env univs rest retro.
+Let gt := block_step g0 tg mt.
+Let g' := tau_target_genv g0 tg mt caps.
+Let gs := nested_tau_step g0 kn tg mt caps #|md.(ind_bodies)|.
+Context (wft : wf Σt) (modeled : realized_env_model Σt gt)
+  (wfr : wf Σr) (modeled0 : realized_env_model Σr g0)
+  (ne : kn <> tg) (ftg : fresh_global tg rest)
+  (sht : iblock_shape mt xpredT)
+  (mono : md.(ind_universes) = Monomorphic_ctx)
+  (copy : mvp_copy_capb rest kn tg md = true)
+  (keys_consistent : forall k cmd, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+     consistent_instance_ext (mk_global_env univs rest retro, md.(ind_universes)) cmd.(ind_universes) k.1.2)
+  φ v (valid : satisfies v (global_ext_constraints (Σt, φ)))
+  (blk : tau_block_okb tg mt = true).
+Let w := subst_instance_valuation [] v.
+Let np := #|md.(ind_params)|.
+
+Lemma tau_lookup_rest c d : lookup_global rest c = Some d -> lookup_global (declarations Σt) c = Some d.
+Proof.
+ intros h. cbn. case: eqb_spec => [e|_]; [|exact h]. subst c.
+ move: ftg => /fresh_global_iff_lookup_global_None. congruence.
+Qed.
+
+(** A term checked in the rest of the environment does not mention the target. *)
+Lemma tau_free_of_check x T : mvp_check (lookup_global rest) mvp_mono_inst [] x T -> mvp_univ_free x ->
+  tau_free tg 0 x = true.
+Proof.
+ intros hck hfree.
+ have ht : (Σr, φ) ;;; [] |- x : T.
+ { exact (mvp_check_sound _ _ (Σr, φ) (fun _ => eq_refl) (mvp_mono_inst_sound _) [] x _ hck localenv_nil (mvp_univ_free_wf _ x hfree)). }
+ have hw := ((realized_sound_in Σr g0 φ Σr modeled0 wfr eq_refl).1 [] x _ ht).1.
+ unfold tau_free. refine (wfm_impl _ _ 0 x _ hw).
+ intros c hc. destruct (eqb_spec c tg) as [e|]; [|reflexivity].
+ exfalso. exact (declared_name_fresh univs retro tg rest c ftg hc e).
+Qed.
+
+Lemma tau_target_npars : mt.(ind_npars) = np.
+Proof. by rw /mt /= /mvp_params List.length_rev length_map. Qed.
+
+(** The capture telescope of a key is free of the target. *)
+Lemma tau_caps_free capsk : mvp_cap_telescope_okb rest capsk = true ->
+  forallb (tau_free tg 0) (map nb_type capsk) = true.
+Proof.
+ intros h. apply forallb_forall. intros B hB. apply in_map_iff in hB as [nb [<- hnb]].
+ apply in_rev in hnb. destruct (In_nth_error _ _ hnb) as [j hj].
+ destruct (mvp_cap_telescope_okb_nth rest capsk j nb h hj) as (_ & hfree & _ & hck & _).
+ exact (tau_free_of_check _ _ hck hfree).
+Qed.
+
+(** The key arguments accepted by the capture check have one of the four
+    semantic forms. *)
+Lemma tau_args_of_capb capsk k cmd : forallb is_assumption cmd.(ind_params) ->
+  mvp_args_capb rest tg md capsk k cmd = true ->
+  Forall2 (tau_arg_g Σt tg mt #|capsk| (map nb_type capsk) k.1.2) k.2 (List.rev cmd.(ind_params)).
+Proof.
+ intros hpa hargs. unfold mvp_args_capb in hargs. apply andb_prop in hargs as [hargs htel].
+ apply All_Forall.forallb2_Forall2 in hargs.
+ have hpa' : forall d, In d (List.rev cmd.(ind_params)) -> d.(decl_body) = None.
+ { intros d hd. apply In_rev in hd. have := proj1 (forallb_forall _ _) hpa d hd. rw /is_assumption. by destruct (decl_body d). }
+ induction hargs as [|a p args ps h _ IH]; constructor.
+ - split; [exact (hpa' p (or_introl eq_refl))|].
+   unfold mvp_arg_capb in h.
+   destruct (mvp_direct_arg_mb tg md #|capsk| k.1.2 a p) eqn:e1.
+   { left. destruct (mvp_direct_arg_mb_inv _ _ _ _ _ _ e1) as (j & b & -> & hb & ht & _).
+     eexists j, _. split; [|split; [exact (mvp_compile_original_body rest kn tg md j b hb)|exact ht]].
+     rw tau_target_npars. reflexivity. }
+   destruct (mvp_closed_arg_okb rest k.1.2 a p) eqn:e2.
+   { right; left. split.
+     - move: e2. rw /mvp_closed_arg_okb. move=> /andP [h1 h2]. rw h1 /=. exact (mvp_check_mono _ _ _ tau_lookup_rest _ _ _ h2).
+     - move: e2. rw /mvp_closed_arg_okb. move=> /andP [/andP [/andP [/andP [_ hfree] _] _] hck].
+       exact (tau_free_of_check _ _ hck hfree). }
+   destruct (mvp_lam_arg_mb rest tg md #|capsk| k.1.2 a p) eqn:e3.
+   { right; right; left.
+     destruct (mvp_lam_arg_mb_inv _ _ _ _ _ _ _ e3) as (na & na' & sA & b & j & bd & A & -> & ep & hrel & hcu & hfree & hca & hck & hr & hb & eb & hbi).
+     subst b. have hc := mvp_compile_original_body rest kn tg md j bd hb.
+     refine (ex_intro _ na (ex_intro _ na' (ex_intro _ sA (ex_intro _ j (ex_intro _ _ (ex_intro _ A (conj _ (conj hc (conj ep _))))))))).
+     - rw tau_target_npars. reflexivity.
+     - exact (tau_free_of_check _ _ hck hfree). }
+   right; right; right. cbn in h.
+   destruct (mvp_cap_arg_okb_inv _ _ _ _ h) as (j & nb & -> & hj & hty & _).
+   destruct (nth_error_rev_some _ _ _ hj) as [hlt hj'].
+   exists j, (nb_type nb). split; [reflexivity|split; [exact hlt|split; [|exact (eq_sym hty)]]].
+   rw nth_error_map hj'. reflexivity.
+ - apply IH. intros d hd. exact (hpa' d (or_intror hd)).
+Qed.
+
+End TContainer.
 
 End TauSource.
 End ModelNestedTauSource.
