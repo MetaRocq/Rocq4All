@@ -4445,6 +4445,44 @@ substitution algebra the project avoids.
 
 **State.** NOT DONE in this branch yet (see the handoff notes).
 
+## 100. Lift erasure relates the stored arities of two arity lifts by shape (decided, to review)
+
+**Context.** Note 98 says that `le_upA`, the rule of `lift_erasure` for an
+arity lift, "must relate the two stored arities": the simulation of the push
+(`pos_upA_beta`) by the side with fewer lifts needs the other stored arity to
+be a product ending in a sort, and the two pushed results to be lifts of the
+same kind (`up_at` builds `tUp` at a sort and `tUpA` at a product).
+
+**Problem.** Relating them by `lift_erasure` itself is too strong. The stored
+arity is an annotation: `no_ind_occ kn (tUpA T s' f) = no_ind_occ kn f` does
+not look into `T`, exactly as at `tApp`. So `nested_swap_fresh_erasure`, which
+states that renaming two fresh inductive names in `t` yields a term related
+to `t`, is false at `tUpA T s' f` when `T` mentions one of the names: the
+renamed arity differs from `T` at an inductive name, which `lift_erasure`
+does not allow.
+
+**Decision.** `le_upA T T' s' t' f f'` takes `arity_shape T T'` and
+`lift_erasure f f'`. `arity_shape` is a structural function
+(`safechecker/theories/typing/PCUICNestedPositivitySyntax.v`): a sort is
+related to any sort, a product to a product with related codomains (domains
+and names are free), a variable to the same variable, and anything else on
+the left is unconstrained. The variable case makes the relation stable under
+substitution by related substitutions (`arity_shape_subst`); it is reflexive,
+transitive, stable under lifting, implied by `lift_erasure`
+(`lift_erasure_arity_shape`), satisfied by any renaming of names
+(`arity_shape_map_names`), and it transports `arity_concl` up to the sort
+(`arity_shape_arity_concl`), which is all the push reads.
+
+**Consequences.** `lift_erasure_upA_inv` returns `arity_shape T T'`;
+`lift_erasure_rect'` has no induction hypothesis for the stored arity. The
+skeleton equality `lift_erasure_skeleton` is unchanged, since the skeleton
+already forgets the stored arity. No root statement changes.
+
+**Alternative rejected.** Making `no_ind_occ` inspect the stored arity would
+let `le_upA` use `lift_erasure`, but it changes the positivity specification
+(an occurrence in an annotation would count) and breaks the uniform treatment
+of annotations with `tApp`.
+
 ---
 
 # Block merged from `fully-annotated-syntax` (merge of 2026-11-09)
