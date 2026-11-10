@@ -643,6 +643,14 @@ block the key arguments of both keys now pass (`primitive_typing_hyps`
 passes the block parameter `H`); the ten gate conjuncts are unchanged. See
 RESUME HERE in `NESTED_MODEL_HANDOFF.md`.
 
+Gate gaps after E2, step 2a (2026-11-10): the untrusted elaborator has a
+variant `mvp_elab_env_b` that also elaborates the bodies of constants
+(`mvp_elab_env` is kept), with the same pin facts. Over that environment
+the copy leads of `ctx_inst_nil`, `ctx_inst_ass`, `ctx_inst_def` of the
+PCUIC typing block pass; the ten gate conjuncts are unchanged. The copy
+leads of `prim_*_hyps` need three more conversion steps (see RESUME HERE
+in `NESTED_MODEL_HANDOFF.md`).
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

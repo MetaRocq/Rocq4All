@@ -162,6 +162,57 @@ Example el_typing_idem :
    mvp_elab_env el_rest == el_rest) = (true, true).
 Proof. vm_compute. reflexivity. Qed.
 
+(** ** Bodies of constants (gate gaps after E2, step 2a)
+
+    [mvp_elab_env_b] elaborates the body of a constant and coerces it to
+    the elaborated type; [mvp_elab_env] leaves it alone.  A body at a
+    smaller sort than the declared one gets a lift, also under the
+    binders of a lambda; a body at the declared sort is unchanged. *)
+Definition el_cb_name : kername := (MPfile [], "el_cb").
+Definition el_cb_env (ty body : term) : global_declarations :=
+  (el_cb_name, ConstantDecl (cva_const ty (Some body))) :: nmc_ln_env.
+Definition el_cb_body (ds : global_declarations) : option term :=
+  match lookup_global ds el_cb_name with
+  | Some (ConstantDecl cb) => cb.(cst_body)
+  | _ => None
+  end.
+Definition el_cb_fam : term := tProd nm_name Sort.type0 (Sort.super Sort.type1) nmc_nat (tSort Sort.type1).
+Definition el_cb_lam : term := tLambda nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) nmc_nat.
+Example el_cb_lift :
+  (el_cb_body (mvp_elab_env (el_cb_env (tSort Sort.type1) nmc_nat)) == Some nmc_nat,
+   el_cb_body (mvp_elab_env_b (el_cb_env (tSort Sort.type1) nmc_nat))
+     == Some (tUp Sort.type0 Sort.type1 nmc_nat),
+   el_cb_body (mvp_elab_env_b (el_cb_env (tSort Sort.type0) nmc_nat)) == Some nmc_nat,
+   el_cb_body (mvp_elab_env_b (el_cb_env el_cb_fam el_cb_lam))
+     == Some (tLambda nm_name Sort.type0 (Sort.super Sort.type1) nmc_nat (tSort Sort.type1)
+                (tUp Sort.type0 Sort.type1 nmc_nat)))
+  = (true, true, true, true).
+Proof. vm_compute. reflexivity. Qed.
+(** The pin, the lifts counted with the bodies, idempotence, and the
+    agreement of the two passes outside the bodies. *)
+Example el_cb_facts :
+  let e := el_cb_env el_cb_fam el_cb_lam in
+  (mvp_pin_envb (mvp_elab_env_b e) e,
+   #|mvp_env_ups (mvp_elab_env_b e)|, #|mvp_env_ups_b (mvp_elab_env_b e)|,
+   mvp_ups_trivial (mvp_env_ups_b (mvp_elab_env_b e)),
+   mvp_elab_env_b (mvp_elab_env_b e) == mvp_elab_env_b e,
+   mvp_env_nobody (mvp_elab_env_b e) == mvp_env_nobody (mvp_elab_env e),
+   mvp_elab_env_b e == mvp_elab_env e)
+  = (true, 0, 1, 0, true, true, false).
+Proof. vm_compute. reflexivity. Qed.
+
+(** The same on the environment of the native typing block: 891
+    declarations, 768 constants with a body; 7808 lifts with the bodies
+    (2515 in the types), none from a sort to itself. *)
+Definition el_rest_b : global_declarations := mvp_elab_env_b el_rest0.
+Example el_typing_bodies :
+  (mvp_pin_envb el_rest_b el_rest0,
+   mvp_env_nobody el_rest_b == mvp_env_nobody el_rest,
+   #|mvp_env_ups el_rest_b|, #|mvp_env_ups_b el_rest_b|, mvp_ups_trivial (mvp_env_ups_b el_rest_b),
+   mvp_elab_env_b el_rest_b == el_rest_b)
+  = (true, true, 2515, 7808, 0, true).
+Proof. vm_compute. reflexivity. Qed.
+
 (** ** The gate on elaborated blocks *)
 Module NestedMvpElabTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import E := ModelNestedEnv.ModelNestedEnv Z C.

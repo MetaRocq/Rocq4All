@@ -307,6 +307,58 @@ Definition mvp_elab_decl_in (rest : global_declarations) (kn : kername) (md : mu
   global_declarations × mutual_inductive_body :=
   let rest' := mvp_elab_env rest in (rest', mvp_elab_block (lookup_global rest') kn md).
 
+(** ** Bodies of constants (gate gaps after E2, step 2a)
+
+    [mvp_elab_env] leaves the body of a constant alone, so a body that
+    passes a type at a smaller sort to a parameter at a larger one has no
+    lift, and is not well typed in the calculus with explicit lifts.  The
+    conversion checks of the gate unfold constants ([mvp_delta_head]), and
+    then compare an inferred type, with lifts, against such a body.  The
+    variant below elaborates the body too, in the empty context, and
+    coerces it to the elaborated type of the constant.  It is as untrusted
+    as the rest of the pass; [mvp_elab_env] is kept unchanged under its
+    name. *)
+Definition mvp_elab_body (lk : kername -> option global_decl) (ty b : term) : term :=
+  let r := mvp_elab_tm lk [] b in mvp_elab_coerce r.1 r.2 ty.
+
+Definition mvp_elab_gdecl_b (lk : kername -> option global_decl) (kn : kername)
+  (d : global_decl) : global_decl :=
+  match d with
+  | ConstantDecl cb =>
+    let ty := (mvp_elab_tm lk [] cb.(cst_type)).1 in
+    ConstantDecl
+    {| cst_type := ty; cst_body := option_map (mvp_elab_body lk ty) cb.(cst_body);
+       cst_universes := cb.(cst_universes); cst_relevance := cb.(cst_relevance); cst_quot := cb.(cst_quot) |}
+  | InductiveDecl md => InductiveDecl (mvp_elab_block lk kn md)
+  end.
+
+Definition mvp_elab_env_b (ds : global_declarations) : global_declarations :=
+  fold_right (fun d acc => (d.1, mvp_elab_gdecl_b (lookup_global acc) d.1 d.2) :: acc) [] ds.
+
+(** The lifts of a declaration, bodies of constants included. *)
+Definition mvp_gdecl_ups_b (d : global_decl) : list (Sort.t × Sort.t) :=
+  match d with
+  | ConstantDecl cb =>
+    mvp_ups cb.(cst_type) ++ match cb.(cst_body) with Some b => mvp_ups b | None => [] end
+  | InductiveDecl md => mvp_block_ups md
+  end.
+
+Definition mvp_env_ups_b (ds : global_declarations) : list (Sort.t × Sort.t) :=
+  flat_map (fun d => mvp_gdecl_ups_b d.2) ds.
+
+(** A declaration without the body of its constant: the two passes are
+    compared on this projection in the tests. *)
+Definition mvp_gdecl_nobody (d : global_decl) : global_decl :=
+  match d with
+  | ConstantDecl cb => ConstantDecl
+    {| cst_type := cb.(cst_type); cst_body := None;
+       cst_universes := cb.(cst_universes); cst_relevance := cb.(cst_relevance); cst_quot := cb.(cst_quot) |}
+  | InductiveDecl md => InductiveDecl md
+  end.
+
+Definition mvp_env_nobody (ds : global_declarations) : global_declarations :=
+  map (fun d => (d.1, mvp_gdecl_nobody d.2)) ds.
+
 (** ** The pass changes annotations and lifts only *)
 Lemma mvp_elab_coerce_pin t : forall T E, mvp_pin_erase (mvp_elab_coerce t T E) = mvp_pin_erase t.
 Proof.
@@ -400,3 +452,23 @@ Proof. rewrite /mvp_pin_blockb mvp_elab_block_pin. apply eqb_refl. Qed.
 
 Lemma mvp_elab_env_pinb ds : mvp_pin_envb (mvp_elab_env ds) ds.
 Proof. rewrite /mvp_pin_envb mvp_elab_env_pin. apply eqb_refl. Qed.
+
+(** The same facts for the pass that elaborates the bodies of constants. *)
+Lemma mvp_elab_gdecl_b_pin lk kn d : mvp_pin_gdecl (mvp_elab_gdecl_b lk kn d) = mvp_pin_gdecl d.
+Proof.
+  destruct d as [cb|md]; cbn.
+  - rewrite mvp_elab_tm_pin. destruct (cst_body cb) as [b|]; cbn; [|reflexivity].
+    now rewrite /mvp_elab_body mvp_elab_coerce_pin mvp_elab_tm_pin.
+  - now rewrite mvp_elab_block_pin.
+Qed.
+
+Lemma mvp_elab_env_b_pin ds : mvp_pin_env (mvp_elab_env_b ds) = mvp_pin_env ds.
+Proof.
+  induction ds as [|d ds IH]; cbn; [reflexivity|]. rewrite mvp_elab_gdecl_b_pin. f_equal. exact IH.
+Qed.
+
+Lemma mvp_elab_env_b_names ds : map fst (mvp_elab_env_b ds) = map fst ds.
+Proof. induction ds as [|d ds IH]; cbn; [reflexivity|]. now rewrite IH. Qed.
+
+Lemma mvp_elab_env_b_pinb ds : mvp_pin_envb (mvp_elab_env_b ds) ds.
+Proof. rewrite /mvp_pin_envb mvp_elab_env_b_pin. apply eqb_refl. Qed.

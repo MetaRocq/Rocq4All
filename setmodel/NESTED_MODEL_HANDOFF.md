@@ -8211,6 +8211,7 @@ before E2, independent of lifts).
 | copy (key `ctx_inst`), β key | `ctx_inst_ass` field 6 | β-field refused by `mvp_beta_okb`; index side `[index free; no beta; blead ok] = F F F` | not classified |
 | copy (key `primitive_typing_hyps`), args | first key argument `tRel 3` | it is the block parameter `H`: no disjunct of `mvp_arg_capb` accepts a block parameter variable as key argument ("rel is not a capture") | SHAPE |
 | the same, AFTER step 1b (2026-11-10) | none | TRUE: `mvp_par_arg_okb` accepts the block parameter `H` (per-key vector of `primitive_typing_hyps` is now `[false; true; true; false]`; no failing key argument for either key) | closed |
+| copy leads, AFTER step 2a (2026-11-10), environment elaborated by `mvp_elab_env_b` | `ctx_inst_nil`, `ctx_inst_ass`, `ctx_inst_def`: TRUE. `prim_int_hyps`, `prim_float_hyps`, `prim_string_hyps`: still false | the whole result index: inferred `sigT prim_tag (fun t => prim_model (tUp[big > P.117] term) t)` against declared `prim_val (tUp[big > P.345] term)`; the body of `prim_val` is now `fun term => sigT prim_tag (fun t => prim_model (tUp[P.345 > P.117] #1) #0)`; equal after δ at the head of the application, one β step, and `tUp (tUp A)` against `tUp A` under a lambda inside an inductive argument | **CONV** (δ-app, β, lambda congruence, `conv_up_up`) |
 | copy (key `primitive_typing_hyps`), lead | `prim_int_hyps`, `prim_float_hyps`, `prim_string_hyps` | result index `existT (fun tag => ..) ..`: `mvp_infer_cv` has no `tLambda` case; with one, the product would differ from the declared one in the binder NAME only | SYN |
 | the same, AFTER step 1a (2026-11-10) | the same three | the lambda and the binder name are now accepted; first failing subterm is the third argument of `existT`: telescope entry `(fun tag => ..) tag0` (β-redex) against the inferred `prim_model ..` | **CONV-β** (one β step in the conversion oracle) |
 | the same, AFTER step 1a2 (2026-11-10) | the same three | the β-redex entry is now accepted (`existT` arguments all typed); first failing subterm is the WHOLE result index: inferred `sigT@{..} prim_tag (fun t => prim_model (tUp term) t)` against the declared `prim_val (tUp term)` (an applied constant). After δ of `prim_val` and one β step the sides differ by the lambda annotations and by the lift target, because the BODY of `prim_val` in the elaborated environment is not elaborated | **ELAB-δ** (bodies of constants are left alone by `mvp_elab_gdecl`), then δ at the head of an application + β |
@@ -8476,7 +8477,94 @@ the seven copy leads and on the β keys). False copy leads: the same seven.
 primitive Int63 / Float / String axioms); no forbidden construct in the diff; `NestedEnvConsistency.v` not
 in the diff.
 
-RESUME HERE (steps 1a, 1a2, 1b of the gate gaps DONE, 2026-11-10).
+### Gate gaps after E2, step 2a DONE (2026-11-10): the elaborator elaborates the bodies of constants
+
+**Why.** Step 1a2 found that `mvp_elab_env` elaborates the TYPE of a constant and leaves its BODY alone
+(`context := list (context_decl t term)` without lifts, `prim_val` with placeholder annotations). Such a
+body is not well typed in the calculus with explicit lifts, so no sound conversion step can relate an
+inferred type (with lifts) to the unfolded body.
+
+**Added (`NestedMvpElab.v`, untrusted pass, no gate change).** `mvp_elab_body lk ty b` (the body
+elaborated in the empty context by `mvp_elab_tm`, then coerced to the elaborated type by
+`mvp_elab_coerce`), `mvp_elab_gdecl_b`, `mvp_elab_env_b` (the stage 4 pass with bodies; `mvp_elab_env` is
+kept unchanged under its name), `mvp_gdecl_ups_b` / `mvp_env_ups_b` (the lifts of an environment, bodies
+included: candidate pairs of the oracle), `mvp_gdecl_nobody` / `mvp_env_nobody` (projection used to compare
+the two passes), and the pin facts `mvp_elab_gdecl_b_pin`, `mvp_elab_env_b_pin`, `mvp_elab_env_b_names`,
+`mvp_elab_env_b_pinb` (the output is the input up to annotations and lifts). The trust story is the one of
+stage 4: the pass is not trusted; the theorems are about the environment it outputs, and the pin relates
+that environment to the source.
+
+**Tests (`NestedMvpElabTests.v`).** `el_cb_lift` (a constant `Type1 := nat` gets `tUp Type0 Type1 nat`
+with the new pass and is untouched by the old one; a body at the declared sort is unchanged; the lift is
+pushed under the binder of a lambda body), `el_cb_facts` (pin, lifts counted with and without bodies,
+idempotence, agreement of the two passes outside the bodies, and that they differ), `el_typing_bodies`
+(the environment of the native typing block: pin true, same types as the stage 4 pass, 2515 lifts in the
+types and 7808 with the bodies, none from a sort to itself, idempotent). Measured separately: 891
+declarations, 768 constants with a body, 260 distinct pairs with the bodies (36 in the block), about 6 s
+and 1.2 GB for one traversal.
+
+**Measured on the real block over `mvp_elab_env_b`** (probe directory `k1/b` of the scratchpad: the same
+probes with `rest2 := mvp_elab_env_b ..`; accepting oracle, flag on). Ten conjuncts unchanged
+`[false; true; true; false; false; false; true; false; false; false]`. Per-key vectors (lead cv / index cv
+/ args / container): `ctx_inst [true; true; true; false]` (lead was false), `primitive_typing_hyps
+[false; true; true; false]`. False copy leads: `prim_int_hyps`, `prim_float_hyps`, `prim_string_hyps`,
+`prim_array_hyps` (the three `ctx_inst_*` leads are TRUE: plain δ of `context` now closes them). Orig
+leads false: `type_Ind`, `type_Construct`, `type_Proj`; result index false: `type_Proj`; late fields
+false: `type_Proj` 16, 17 (unchanged). Why-lines of the three scalar prim leads: equal after "delta + beta
++ lifts under binders": see the new table row. `prim_array_hyps`: an inner `existT` argument is untyped
+(`array_model (tUp term)` against `array_model (tUp (tUp term))`, stacked lifts at an argument position),
+then the same as the scalar ones. β key of `ctx_inst`: unchanged (`mvp_beta_okb` false on field 6 of
+`ctx_inst_ass`, class (c1); index side `[index free; no beta; blead ok] = F F F`, `mvp_blead_okb` being a
+syntactic lead check without conversion oracle).
+
+**What the prim leads need next (design, not implemented).** The trace language of `mvp_conv_trb`
+(`cs_delta_l`, `cs_delta_r`, `cs_ind`, `cs_app`) lacks: (i) δ of the head constant of an application
+followed by β (`conv_App` with `conv_delta` on the function, at the product type of the constant, then
+`conv_beta`, then `conv_Trans`); (ii) a congruence under a lambda (`conv_Lambda`), needed because the
+difference sits in the body of the family argument of `sigT`; (iii) `tUp s1 s2 (tUp s0 s1 A)` against
+`tUp s0 s2 A` (`conv_up_up`), at an argument of an inductive (`cs_ind` already recurses into arguments
+with equal instances: nothing here relates distinct instances). Each is a new constructor of `mvp_cstep`
+checked by `mvp_conv_stepb`, with a case in `mvp_conv_trb_sound` and in the untrusted generator
+`mvp_cong_gen`; the checker stays syntactic and fuel-free (the trace is the recursion argument).
+
+**Verified at this step.** Whole `setmodel` directory rebuilt (`make -k -j16`, exit 0) with the tests;
+`Print Assumptions` of the nine public theorems and of `checked_model_x` (60 names each: 27 `Z.*` and the
+primitive Int63 / Float / String axioms); no forbidden construct in the diff; `NestedEnvConsistency.v` not
+in the diff; no gate definition touched (only `NestedMvpElab.v` and its tests).
+
+RESUME HERE (steps 1a, 1a2, 1b, 2a of the gate gaps DONE, 2026-11-10).
+Branch `setmodel-m5`; the commit carrying this paragraph is step 2a (section just above), on top of steps
+1a, 1a2, 1b. Do NOT rebase, never push. Decisions in force: as before (class (c), container universe
+instance, is OUT OF SCOPE: nothing imitating cumulativity for inductives, never relate distinct instances
+of an inductive). From now on the real block is measured over `mvp_elab_env_b` (bodies elaborated).
+Order of work fixed by the coordinator, with its current state:
+1. small gate gaps: (a) DONE, (a2) DONE, (b) DONE.
+   (c) the β keys: classified in the step 1a2 section; (c1) a closed constant as domain annotation of a
+   β-field redex (`mvp_wf 0` has no `tConst` case; the typing side `copy_beta_args_all` does not use the
+   `aok` argument and the semantic side only uses `mvp_wf_wfm : mvp_wf k t -> wfm (fun _ => true) k t`,
+   and `wfm` has a `tConst` case, so a wider closedness test is enough; sites listed in the step 1a2
+   section), (c2) non-variable redex arguments (`prim_array_hyps` fields 2, 3: a new shape, `xok` is
+   constantly false). For `ctx_inst` the index side `mvp_beta_idx_okb` is also false (`mvp_blead_okb` is a
+   syntactic lead check; it needs the conversion oracle as the copy leads got in E1), so (c1) alone
+   flips no conjunct on the real block.
+2. conversion steps: (2a) DONE. (2b) NEXT: the three trace steps of the design paragraph above (δ at the
+   head of an application then β; congruence under a lambda; `conv_up_up` at an inductive argument), for
+   the copy leads of `prim_int_hyps`, `prim_float_hyps`, `prim_string_hyps`; then `prim_array_hyps`
+   (stacked lifts at a constructor argument). The δ of a constant whose declared type is at another sort
+   than the comparison (orig leads of `type_Ind`, `type_Construct`, `type_Proj`) stays as planned, but
+   those lines also need class (c).
+3. the shape gaps older than E2, largest first (`All_local_env (fun Γ j => lift_typing typing ..)` 8 fields
+   and the β-redex fields of Prod / Lambda / LetIn / App 4 fields; `All` with an applied key 5; `case_*`;
+   let-in fields of `type_Case`; container inside a container; `convSpec0`): write a short design here
+   before coding each, and measure first that it is the first failing subterm.
+After each stage rerun the probes on the real block and update the classified table.
+Scratch tools (session scratchpad, not in the repository): `mk.sh` / `mkk.sh` (bare file names), `mkall.sh`
+(whole directory), `pa.sh` (assumptions of the public theorems), `k1/b/run.sh` with probes `C1.v` (ten
+conjuncts, per-key vectors), `C3.v`, `D3.v` (why-lines P1 to P4), `D5.v` / `D7.v` (printers of the copy
+leads), `E1.v` (cost and pin of the pass with bodies); `k1/c` holds the same probes over the stage 4
+environment plus `D2.v` (keys), `D6.v` (β fields); `t1/run.sh` (verdicts inside the functor).
+
+Previous RESUME HERE (steps 1a, 1a2, 1b of the gate gaps DONE, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph is step 1b (section just above), on top of steps
 1a and 1a2. Do NOT rebase, never push. Decisions in force: as before (class (c), container universe
 instance, is OUT OF SCOPE: nothing imitating cumulativity for inductives, never relate distinct instances
