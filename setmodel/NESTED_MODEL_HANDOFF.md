@@ -6004,6 +6004,95 @@ Options:
 Recommendation: (B), after checking the typing-block field list for a parameter `P : A -> B -> Type`; if one
 is needed, (A).
 
+#### G7c-3 design (2026-11-10): option (A) chosen by the coordinator; multi-binder lambda keys, capture mode only
+
+Decision. The coordinator chose option (A) of the "G7c-3 probe" entry (the full multi-binder lambda key stage,
+capture mode only), against the previous recommendation (B). Reason: the per-field table of the typing block
+shows that `ctx_inst (λ Γ _ _. typing Σ Γ _ _) Γ args ..` needs a 3-binder lambda key, the Case side
+conditions a 2-binder one and `primitive_typing_hyps` a 4-binder one, so the first fields expected at G7d
+cannot unlock without it.
+
+Facts the design rests on (read from the code, the compile-level ones probed):
+- The compiler is shared by both modes; `mvp_beta` reaches it only through `mvp_beta_or` in the `mk_fixed`
+  case of `mvp_copy_field_m`, and `mvp_iocc` only through the reading of SOURCE fields.
+- A copy field `X` that mentions the target and is not reduced gets the view `nfv_constant X`, fails
+  `nested_retainedb` and so `mvp_copies_validb`, which both gates ask. A source field `tInd C u args`
+  (`C <> kn`) that mentions `kn` and is not an `mvp_iocc` fails `mvp_field_okb`, which both gates ask.
+  So neither widening can touch a block accepted today, PROVIDED the checks that become reachable are
+  shown not to accept anything new in closed mode (invariance lemmas below).
+- `mvp_beta_redb` checks the reduct only (unchanged). `interp` reads `tLambda _ _ s2 A _ t` through `s2` only
+  (the codomain annotation is ignored) and `tApp _ _ sB _ _ u w` through `sB` only.
+- Compile probe (`$S/g7c3/PC.v`, with the definitional changes (1) and (3) below applied): on
+  `p2box`/`Tree := node (b : p2box (fun _ _ : nat => Tree))` the key is the 2-lambda and the copy is
+  `pb2x (n m : nat) (p : Tree)`; on `pf2box` the copy field is `forall n m, Tree` (a function field into the
+  block: stays for `tau_nopib`); on the `ctx_inst`-like
+  `c3box (P : nat -> nat -> nat -> Type) (n : nat) := mk (i j : nat) (p : P n i j)` used as
+  `T : nat -> Type := .. | node (n : nat) (b : c3box (fun g _ _ => T g) n) : T (S n)` the key is
+  `[fun g _ _ => T g ; capture]` and the copy constructor is `mk (n : nat) (i j : nat) (p : T n)` with the
+  capture index `n`. So the compiled targets are the expected ones.
+
+Design, by layer. The single-binder case is the `n = 1` instance everywhere; every old definition is kept
+under a `1`-suffixed name and related to the new one by a lemma.
+1. Shape recognition (`NestedMvpIContainer.v`): `lam_occ_arg kn` becomes a fixpoint,
+   `tLambda _ _ _ A _ t => no_ind_occ kn A && closedn 0 A && (direct_occ kn t || lam_occ_arg kn t)`; the old
+   one is `lam_occ_arg1` (`lam_occ_arg_of1`, `lam_occ_arg_single`: equal on a lambda whose body is not a
+   lambda). `mvp_key_arg`, `mvp_iocc` keep their definitions over the new `lam_occ_arg`.
+2. Capture-mode key check (`NestedMvpTarget.v`): all disjuncts of `mvp_arg_capb` are kept and a last one is
+   added, `mvp_clamn_arg_mb caps ui a p := mvp_clamn_mb caps [] a p.type@[ui]`, where `mvp_clamn_mb caps Δ a T`
+   walks the lambda telescope of `a` against the Π-telescope `T` of the parameter type: at
+   `tLambda na sA sS A B t` / `tProd na' sA' sS' A' T'` it asks `sA' == sA`, `sS' == sS`, `A' == A`, equal
+   relevances, `A` closed, universe-free and `mvp_check`ed at `tSort sA`, `relevance_of_sort sA` the binder
+   relevance, the codomain annotation `B` equal to `T'` up to binder names (`mvp_tele_eqb`), `T'` (and `B`)
+   either the final `tSort b` with `sS = super b` or closed, universe-free and `mvp_check`ed at `tSort sS`
+   (`mvp_tele_okb`), and recurses with `vass na sA A :: Δ`; at the leaf `tInd ind u pars` / `tSort b` it asks
+   `Δ` non-empty and exactly the leaf conditions of `mvp_clam_arg_mb` at depth `#|Δ| + #|caps|` over
+   `params ,,, captures ,,, Δ` (block at the parameters, index arguments by `mvp_inst_check`). The old check
+   is kept as `mvp_arg_g7c2_capb` with `mvp_arg_capb_of_g7c2`; a single lambda accepted by `mvp_clam_arg_mb`
+   is accepted by the new disjunct too (the `n = 1` instance).
+   FIRST-VERSION RESTRICTION (decidable, affects only keys rejected today): the telescope is non-dependent,
+   every binder domain is closed, universe-free and `mvp_check`ed (no captured variable and no earlier
+   binder in a domain); the body is the block itself (not an applied lambda, not another container).
+   Cheap to widen later (dependent telescopes need `mvp_inst_check`-style domains).
+3. Compiler (`NestedMvpCompile.v`), same names and signatures: `mvp_app_spine t acc` (head and the list of
+   `(codomain sort, domain, argument)`), `mvp_lam_body n t` (body under `n` lambdas), `mvp_beta_leaf`,
+   and `mvp_beta` reduces a Π-spine ending in an application spine of `n` arguments whose head is a telescope
+   of exactly `n` lambdas over a `tInd` of the target to `Π ȳ. (tInd ..){an .. a1}` (one simultaneous
+   `subst (rev args) 0`; for `n = 1` this is `subst1 x 0` by computation). `mvp_beta_okb` asks the old
+   per-argument condition (`mvp_beta_argb`) of every argument (`mvp_beta_argsb`). Old ones kept as
+   `mvp_beta1`, `mvp_beta_okb1`; `mvp_beta_of1`, `mvp_beta_okb_of1`.
+   CLOSED MODE STAYS SINGLE-REDEX: `mvp_beta_fieldb` gets, in its `Some` branch, the conjunct
+   `match fd with None => isSome (mvp_beta1 target X) | Some _ => true end` (`fd = None` is the closed gate).
+   Without it the closed gate would newly accept a container field `(fun a b => P) x y` at a direct key
+   (rejected today by `mvp_copies_validb`), which is not the feature; with it the closed β-check is the old
+   one (lemma). Pinned by a rejected test.
+4. β-field check and typing: the `tApp` leaf of `mvp_beta_clamb` becomes `old || existsb` over the candidates
+   with the n-ary key check, the head of the spine being `lift0 (d - #|caps|) a` and the body sort `s`
+   (`mvp_lamn_sortb`). `copy_arg_src` gets the n-ary branch (per level `type_Lambda` and two alpha
+   conversions, by a lemma from `mvp_tele_eqb` to `eq_term`); `copy_beta_clam_typed` gets the n-ary branch:
+   the key is flattened to a telescope `Δ` of closed domains with the body typed in
+   `Σt ;;; params ,,, Γc ,,, Δ`, weakened by the copy fields, and the arguments (variables whose `doms` entry
+   is the domain) form a `subslet`; PCUIC `substitution`. No subject reduction.
+5. Semantics: `GR.interp_mvp_beta` keeps its statement, its proof is generalised (spine as iterated `app`,
+   iterated `app_lam`, one `interp_subst`). τ layer (`ModelNestedTauSource.v`): an inductive
+   `tau_lamn q a T` (leaf: the block at `container_args npars (q + m) ++ idx` against `tSort`, `q >= 1`; lam
+   step) as a new disjunct of `tau_arg_g`, membership by iterated `lam_in_pi`, and `tau_args_of_capb` maps the
+   new disjunct. Closed mode (`ModelNestedMvpCorr.v`): threading only (the closed check is the old one).
+
+Invariance (lemmas, not only tests):
+- recognition: `mvp_iocc1 -> mvp_iocc`; a field with `mvp_iocc` but not `mvp_iocc1` fails the old
+  `mvp_field_okb` (stated with `mvp_iocc1`); so on blocks accepted today (old `mvp_fields_okb`) the two
+  recognisers agree on every source field, hence the keys and the compiled originals are the same;
+- compiler: `mvp_beta1 X = Some t' -> mvp_beta X = Some t'`; if `mvp_beta1 X = None` and `mvp_beta X = Some _`
+  then `X` mentions the target and its old view `nfv_constant X` is not valid; so a copy field whose old view
+  is valid has the same new view;
+- closed gate: the closed β-field check equals the old one (`mvp_beta1`/`mvp_beta_okb1` version), and the
+  closed key-argument check `mvp_arg_okb` is untouched (it refuses every lambda whose body is a lambda);
+- capture gate: every changed check is `old || new`.
+Expected flips (capture mode only): `p2box_lam_fields_rejected`, `p2box_lam_rejected_cap`,
+`p2box_lam_env_rejected`. `pf2box` stays rejected (`tau_nopib`); closed verdicts unchanged.
+New rejected pins: a 2-binder key with a dependent / non-closed domain; a closed-mode multi-redex container
+field at a direct key; the `c3box` shape is added as an accepted test if the gate takes it.
+
 RESUME HERE (G7c-2b DONE, G7c-3 STOPPED for a decision, 2026-11-10). Branch `setmodel-m5`, base
 `origin/fully-annotated-syntax` 74c0c6d30 (0 behind at the time of the commit). G7c-2b is the commit carrying
 this paragraph; see "G7c-2b DONE" and "G7c-3 probe" above.
