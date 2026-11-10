@@ -58,6 +58,33 @@ field. Applied, instantiated and other-member heads are likewise excluded.
 The semantic registry remains structural evidence used alongside the
 well-typed environment, rather than a replacement for environment typing.
 
+The constructor interpretation is now in `PCUICNatLiteralSyntax.v` and
+`PCUICNatLiteralTyping.v`. Every binary carrier value denotes an ordinary
+zero/successor chain. From the actual declaration lookup, lift-aware block
+view, well-typed environment and local context, `literal_denotation_typing`
+proves that this chain has the named Nat type. The proof obtains successor
+field typing from the checked constructor telescope and uses the existing
+raise rule for retained lifts; no new typing axiom or normalization premise
+is introduced. This interpretation specifies meaning and must not be used
+to expand large payloads during executable inference or evaluation.
+
+`literal_readback` recognizes exactly these constructor chains. Its two
+inverse theorems prove both reconstruction and exactness, and denotation is
+injective. It rejects foreign families, nonzero member indices, universe
+instances, malformed constructor arities and malformed recursive fields.
+`literal_denotation_view` connects a binary predecessor query to the ordinary
+zero/successor view without computing a unary expansion.
+
+`TemplateLiteralSemantics.v` connects the interpretation to actual accepted
+registration checks. `direct_literal_environment_semantics` derives a
+well-typed PCUIC source environment, exact erasure and typing of every
+literal denotation internally from the accepted walk. Callers provide the
+existing checker resources, not an output registry certificate.
+`literal_environment_readback_typing` also types constructor chains recognized
+in that environment. These theorems do not add a `tNat` AST constructor or
+extend PCUIC's typing judgment; the intended interpretation is derived using
+its existing constructor rules.
+
 The former build bottleneck was in the existing case-comparison operation's
 inline transported typing/support evidence. Those propositional witnesses
 are now opaque checked lemmas via `abstract` in `PCUICSafeConversionView.v`.
@@ -67,8 +94,8 @@ The operation's branches and the case-progress theorem are unchanged.
 
 Requests are an explicit API parameter; they are not new fields of the
 existing `Retroknowledge` record. The existing default entry points remain
-unchanged. Literal syntax, literal typing/conversion rules, JSON transport of
-requests, and literal inference are not yet implemented.
+unchanged. A compact literal AST node, its typing/conversion rules, JSON
+transport of requests, and literal inference are not yet implemented.
 
 Focused Common, PCUIC, Template and SafeChecker builds pass, including
 17 PCUIC controls, 23 Template registration controls, and 16 lift/erasure
@@ -78,14 +105,18 @@ with a source variable or an applied/instantiated family. Independent kernel
 checking passed for the new view/adapter modules and case-progress proof
 against their compiled dependencies, with separate `-norec` arguments.
 The earlier recursive Common check also passed. Source build coverage
-accounts for all 824 current Rocq sources.
+accounts for all 828 current Rocq sources.
 Assumption audits of 138 results add no assumptions beyond the existing
-reflection and environment-checker baselines.
+reflection and environment-checker baselines. Twelve further controls cover
+exact recognition and declarative typing of constructor interpretations.
+The 35 new interpretation/recognition/acceptance results also pass assumption
+audits against the same three baselines without additions. Independent
+per-module kernel checks passed for all four new modules.
 
 The remaining integration order is:
 
-1. Define compact literal syntax and its constructor interpretation, then
-   prove PCUIC typing/conversion using the validated lift-aware registry.
+1. Add the compact literal AST node and its PCUIC typing/conversion rules,
+   using the proved constructor interpretation and lift-aware registry.
 2. Implement literal inference and case/fixpoint behavior with correctness
    proofs, carrying explicit requests through the importer/CLI and using only
    completed registrations.
