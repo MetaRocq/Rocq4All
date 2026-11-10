@@ -390,12 +390,26 @@ Let wt := subst_instance_valuation ut v.
 Let trel := tau_rel g kt mt selt caps ut v Bs.
 Let timg := tau_img g kt mt selt caps ut v Bs.
 
-Definition sfield_corr q (Es Et : nat -> ZFSet) (ts tt : term) : SProp :=
+Definition sfield_sem q (Es Et : nat -> ZFSet) (ts tt : term) : SProp :=
  match classify_ifield kt selt (abstract_instance mt.(ind_universes)) mt.(ind_npars) q tt with
  | ik_rec j it => interp gs ws Es ts ≡ timg j (map (interp g wt Et) it)
  | ik_pi _ _ _ _ _ _ => FalseS
  | ik_fixed => interp gs ws Es ts ≡ interp g wt Et tt
  end.
+(** A source field into the source block [ks] itself is a plain recursive
+    field of the compiled constructor, with the same arguments (needed for
+    the recursor of the source block). *)
+Context (ks : kername).
+Definition sfield_rec q (Es Et : nat -> ZFSet) (ts tt : term) : SProp :=
+ forall Δ ind' u' args' s',
+ PCUICInductiveRenaming.decompose_prods ts Sort.sProp = (Δ, tInd ind' u' args', s') ->
+ ind'.(inductive_mind) = ks ->
+ match classify_ifield kt selt (abstract_instance mt.(ind_universes)) mt.(ind_npars) q tt with
+ | ik_rec j it => #|Δ| ≡ 0 ∧ (ind'.(inductive_ind) ≡ j ∧ map (interp gs ws Es) args' ≡ Bs ++ map (interp g wt Et) it)
+ | _ => FalseS
+ end.
+Definition sfield_corr q (Es Et : nat -> ZFSet) (ts tt : term) : SProp :=
+ sfield_sem q Es Et ts tt ∧ sfield_rec q Es Et ts tt.
 (** A fixed field carries the same value on both sides, and this value is
     typed by the target field (needed to type captured values). *)
 Definition sfield_link q (Et : nat -> ZFSet) (tt : term) (a a' : ZFSet) : SProp :=
@@ -454,13 +468,13 @@ Proof.
  - destruct values as [|a values]; destruct values' as [|a' values']; cbn in fields; try (destruct fields; fail).
    inversion ns as [|? ? bd ns']; subst. inversion nt as [|? ? be nt']; subst.
    cbn. rewrite bd be. cbn.
-   destruct corr as [fc rest]. destruct fields as [ff fr].
+   destruct corr as [[fc _] rest]. destruct fields as [ff fr].
    assert (lk : sfield_link q Et e.(decl_type) a a').
    { unfold sfield_link, tau_field in *. fold wt in ff |- *.
      destruct (classify_ifield kt selt _ _ q _); try constructor; [exact (sndS ff)|exact (fstS ff)]. }
    destruct (IH Tt ixs ixt (S q) _ _ values values' ns' nt' (rest a a' lk) fr) as [[len' fr'] hi'].
    split; [split; [exact (fequal S len')|split; [|exact fr']]|exact hi'].
-   unfold sfield_corr, tau_field in *. fold ws wt in ff |- *.
+   unfold sfield_sem, tau_field in *. fold ws wt in ff |- *.
    destruct (classify_ifield kt selt _ _ q _) as [j it'|na' s1' s2' X' j it'|] eqn:etl; try solve [destruct fc].
    + have sj := proj2 (classify_irec_spec _ _ _ _ _ _ _ _ etl).
      apply (transpS (fun X => a' ∈ X) (sym fc)).
@@ -482,10 +496,10 @@ Proof.
  - destruct corr.
  - destruct values' as [|a' values']; [discriminate (eqS_nat _ _ len)|].
    inversion ns as [|? ? bd ns']; subst. inversion nt as [|? ? be nt']; subst.
-   destruct corr as [fc rest]. cbn in sat. rewrite bd in sat. cbn in sat. destruct sat as [ff fr].
+   destruct corr as [[fc _] rest]. cbn in sat. rewrite bd in sat. cbn in sat. destruct sat as [ff fr].
    assert (ex : exS ZFSet (fun a => tau_field g kt mt selt ut v trel q Et e.(decl_type) a a' ∧
                                    sfield_link q Et e.(decl_type) a a')).
-   { unfold sfield_corr, sfield_link, tau_field in *. fold ws wt in ff |- *.
+   { unfold sfield_sem, sfield_link, tau_field in *. fold ws wt in ff |- *.
      destruct (classify_ifield kt selt _ _ q _) as [j it'|na' s1' s2' X' j it'|] eqn:etl; try solve [destruct fc].
      + have sj := proj2 (classify_irec_spec _ _ _ _ _ _ _ _ etl).
        destruct (tau_img_elim Σ g modeled wellformed kt mt selt sht declared_t φ v valid ut instt caps nopi Bs Bs_length
