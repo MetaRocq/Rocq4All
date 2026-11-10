@@ -686,6 +686,20 @@ through constants (`lift_typing0`, `lift_sorting`, `option_default`), so a
 (untrusted elaborator, the modelled block then has unfolded premises; or
 the gate, with membership of open block-free terms on the semantic side).
 
+Gate gaps after E2, item 3, decision and step 0 (2026-11-10): the decision
+is the gate (N-B): the untrusted elaborator only inserts lifts, any change
+of the declared block up to conversion is done in the gate and justified
+semantically. A scratch measurement shows that normalization alone accepts
+none of the 20 refused fields of the PCUIC typing block: behind it sit a
+lift around a container occurrence, key arguments and key lambda bodies
+that are container occurrences (copies of copies), and, for the 8
+`All_local_env` fields and 2 `type_Case` fields, an opaque key whose body
+is stuck on a bound variable. All 20 fields are positive for the upstream
+lazy closure up to let-ins. The design of the normalizing gate arm (typed
+conversion with boundary per certified step, a normalized block run through
+the existing capture step, transport of the model to the declared block) is
+in the handoff; no code yet. Ten conjuncts unchanged.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

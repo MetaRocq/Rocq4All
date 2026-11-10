@@ -8844,7 +8844,141 @@ the 5 `All` fields of Fix / CoFix (their key is `on_def_* (..)`, a constant), an
 (one key argument is `fun Σ Γ => All_local_env (lift_typing ..) Γ`). Independent of (N): `convSpec0`, and
 the container inside the copy `prim_array_hyps` (whose key is blocked by (c2) anyway).
 
-RESUME HERE (steps 1a, 1a2, 1b, 2a, 1c index side, (c1), 2b DONE; item 3 STOPPED FOR A DECISION, 2026-11-10).
+### Item 3, decision N-B TAKEN; step 0 (scratch de-risk) DONE; design note for (N) by N-B (2026-11-10)
+
+**Decision (coordinator).** Option N-B. Rule for this and every similar choice (including the let-in fields of
+`type_Case`): the untrusted elaborator may only insert lifts, as its proved pin says; anything that changes the
+declared block up to conversion is done in the gate and justified semantically.
+
+**Step 0, what was run (scratch only, nothing in the repository).** Three probes under the scratchpad `k1/b/`
+(run with `./run.sh File.v`; `N0.v`, `N1.v`, `N2.v` import the probes `C1 D5 G1`):
+
+- `N0.v`: a fueled deep δβι normalizer of fields (`whd`, `nf`), the normalized block `md2n`, and the COMMITTED gate
+  on it. Result: 19 of the 20 refused fields change (all but `type_Conv` 8), NONE passes `mvp_field_okb`, the ten
+  conjuncts on the normalized block are unchanged `[F;T;T;F;F;F;T;F;F;F]` (oracle all-true, flag on).
+- `N1.v` (15 s): an emulation of the upstream positivity closure, which is LAZY and WEAK-HEAD
+  (`PCUICPositivityReduction.positivity_step`: β, ζ, δ, ι on a relevant constructor, head congruences; no step
+  under a binder or inside an argument; `cpa_up` reads through a lift, `cpa_nested` reads a container through its
+  constructor fields INSTANTIATED at the arguments). With a visited stack (container, parameters, depth) ALL 20
+  refused fields are positive in that sense. The only blockers it reports are let-ins: `type_Case` fields 10, 11
+  (let-in fields of the block) and, inside the container `convSpec0` of `type_Conv` 8, the let-in fields
+  `conv_Case` 14-17, `conv_iota_rel` 12-13, `conv_iota_irrel` 11, 12, 25, 27, 28. Nothing negative, nothing stuck.
+- `N2.v` (14 s): per refused field, the shape after head normalization, classified with the committed recogniser
+  `mvp_key_arg`. Notation: `whd:` needs head δβι; `Un:` n lifts to read through; `K<c>[..]` an occurrence of the
+  container `c` with the classification of its parameter arguments; `Ln(..)` an n-binder lambda; `free`
+  block-free; `ok` accepted today; `BLOCK` a direct occurrence of the block; `STUCK` head normal and not a type
+  former.
+
+| fields | shape after head normalization |
+|---|---|
+| `type_Rel` 4, `type_Sort` 3, `type_Const` 5, `type_Ind` 7, `type_Construct` 9, `type_Fix` 5, `type_CoFix` 5, `type_Prim` 5 (8 fields) | `K<All_local_env>[L1(whd:L1(U1:K<prod>[whd:STUCK(match on the bound j);K<sigT>[free;L1(K<prod>[whd:U1:BLOCK;free])]]))]` |
+| `type_Prod` 7, `type_Lambda` 8, `type_App` 9 | `whd:U1:K<prod>[whd:K<unit>[];K<sigT>[free;L1(K<prod>[whd:U1:BLOCK;free])]]` |
+| `type_LetIn` 9 | `whd:U1:K<prod>[whd:U1:BLOCK;K<sigT>[free;L1(K<prod>[whd:U1:BLOCK;free])]]` |
+| `type_Case` 15, 16 | `K<case_side_conditions / case_branch_typing>[free;L2(U1:K<All_local_env>[the key of line 1]);ok;free x9]` |
+| `type_Fix` 8, `type_CoFix` 8 | `K<All>[free;whd:L1(whd:U1:K<prod>[whd:K<unit>[];K<sigT>[free;L1(K<prod>[whd:U1:BLOCK;free])]])]` |
+| `type_Fix` 9, `type_CoFix` 9 | `K<All>[free;whd:L1(whd:U1:K<prod>[whd:U1:BLOCK;K<sigT>[..as above..]])]` |
+| `type_Fix` 11 | `K<All>[free;whd:L1(K<prod>[whd:U1:BLOCK;whd:U1:BLOCK])]` |
+| `type_Conv` 8 | `K<convSpec0>[free;free;ok;free;free]`: every key argument is accepted; the refusal is `mvp_icontainer` (let-in constructor fields, nonuniform parameters) |
+| `type_Case` 10, 11 | let-in fields of the block |
+
+**Step 0, conclusion: the complete list of pieces.** (N) δβι at the head of a field, under lifts, in key
+arguments, and under a key lambda whose body is a redex (`on_def_type P Γ` is a δ-redex that becomes a 1-binder
+lambda whose body reduces completely because its `Judge ..` is explicit); (K) a key argument that is a container
+occurrence, which needs COPIES OF COPIES (today a container occurrence inside a copy is refused: line
+`copies_valid`, `prim_array_hyps`); (L) a key lambda whose body is a (lifted) container occurrence; let-ins;
+`convSpec0`; class (c). And two pieces that were NOT in the list:
+
+- **(U)** a lift AROUND a container occurrence: the body of `lift_sorting` is `tUp (prod ..)`, so after
+  normalization the field is `tUp s s' (tInd prod ..)`; `mvp_iocc` asks for a `tInd`. Present in all 4 β-redex
+  fields, all `All` fields of Fix / CoFix except field 11, and inside every `All_local_env` key.
+- **(G)** an OPAQUE key: the key of `All_local_env` is `fun Γ0 j => tUp (prod (option_default .. (j_term j) unit)
+  (sigT ..))`, whose first `prod` argument is a match on the BOUND `j`. It has no positive normal form. Upstream
+  accepts it because the instantiated constructor fields `key Γ (j_vass_s ..)` / `key Γ (Judge (Some b) ..)`
+  reduce to positive shapes. Today's `lam_occ_arg` asks a key lambda to end in a direct occurrence of the block.
+  So the 8 `All_local_env` fields and the 2 `type_Case` fields need: a key lambda accepted without reading its
+  body, the copy fields normalized AFTER instantiation, and the container-at layer for such a key. The sentence
+  "the key need not normalize" of the section above is true for upstream positivity, not for today's recogniser.
+
+Consequence for the order: **(N) alone flips no line of the classified table.** The first lines that can become
+true are the 4 β-redex fields, and they need (N) + (U) + (K) + (L) + the closure of copies. The 8 `All_local_env`
+fields need (G) in addition.
+
+**Design note: (N) by N-B.**
+
+*Normal form.* A structural, positive-directed pass `mvp_nf` over a field: head-normalize; under `tUp`, in the
+codomain of a product with block-free domain, in the parameter arguments of a container occurrence, and in the
+body of a key lambda, recurse; a block-free subterm is never touched; a subterm whose head normal form is not one
+of these formers is LEFT UNCHANGED (this is what keeps (G) keys intact). Head steps: β (`tApp` of a `tLambda`),
+δ (a `tConst` with a body in the prefix), ι (`tCase` on a `tConstruct`), ζ only when the let-in work starts.
+Fuel-free as in steps 1a2 / 2b: the pass is structural on the term and takes a bounded LIST of certified head
+steps per position (a trace computed by an untrusted fueled function outside the gate, or by a fixed bound; each
+element of the trace is re-checked by the step function, so a wrong trace only refuses).
+
+*Certificate per step, and the decidable restriction.* The fork has no general subject reduction for head steps:
+`Conversion/PCUICComputationalNormalSound.elementary_whred_sound` assumes `DeepNormalizationIn`,
+`DeepTypeCtorInjStatement`, `DeclarativeNeutralInjectivity`, which the public theorems do not have. So each step
+is restricted until its typed premises follow by plain inversion:
+  - β: `tApp na sA sB A B (tLambda na' sA' sB' A' B' t) a` with the annotations of the application
+    SYNTACTICALLY equal to those of the lambda (`sA = sA'`, `sB = sB'`, `A = A'`, `B = B'`; decidable). Then
+    `PCUICConversionBoundary.conv_boundary_beta` and the rule `conv_beta` apply with premises read off the
+    inversion of the two nodes, no injectivity of products.
+  - δ: `tConst c u` with `cst_body = Some b` in the prefix: `conv_boundary_delta`, rule `conv_delta`.
+  - ι: `tCase ci p (tConstruct ind k u args) brs` with the inductive relevant, the instance of the constructor
+    syntactically equal to `puinst p`, the parameters syntactically equal to `pparams p` (decidable), rule
+    `conv_iota_rel`; typed premises from `PCUICBranchInstantiation` / `iota_reduct_typing_*`.
+  A redex that fails its check is left unreduced: the gate refuses later if the shape is not accepted.
+
+*Semantic lemma, and where membership comes from.* The hub is TYPED CONVERSION WITH BOUNDARY in the arities
+environment `Σs = arities_env (Σ0, univs) kn md` (well formed by `wf_arities_env`, as `mvp_wf_source`):
+`Σs ;;; Γ |- F : T -> mvp_nf F = F' -> convSpec0 typing Σs Γ F F' T × Σs ;;; Γ |- F' : T`. Both things N-B
+needs follow from it: the typing of the normal forms (needed because the compiled target of the normalized block
+must be TYPED: the note of the previous section missed this), and, through
+`ModelRealizedEnvironment.realized_sound_in` (`Pcm`: `interp g v γ t ≡ interp g v γ u` under `sat_ctx`), the
+equality of interpretations. Membership of the open block-free redex arguments is the `Pty` half of the same
+soundness theorem applied to the premise `a : A` of the inversion, so no separate layer and no new hypothesis:
+`realized_sound_in Σ g φ Σ0` asks `wf` only of a prefix with the same universes.
+
+*Architecture of the gate arm.* `md'` := `md` with every field replaced by its normal form (constructor types
+rebuilt). Gate: `old || (mvp_extb && nf-certificates-ok md && old-capture-gate md')`. Model: the capture step is
+run on `md'` as a BLACK BOX (the 20 files of the chain are not edited), giving
+`realized_env_model (kn : md' :: rest) gs`; then `env_model_cons_ind` for the DECLARED `md` with the same `gs`,
+its `new_ind_model` obtained by transport. Parts:
+  (i) the normalizer, the step checks, typed conversion with boundary per step and along the pass;
+  (ii) `on_inductive md'` from `on_inductive md`: `on_ctype`, `on_cargs`, `on_cindices` by context conversion
+       along the telescope (later fields and indices live under the normalized earlier fields);
+  (iii) positivity of `md'`. The gate chain never uses source positivity (the target's `wf` comes from
+       `nested_compiled_target_environment_unstaged`: body checks + `nested_mvp_itargetb`), but its lemmas take
+       the whole `on_inductive`. Re-deriving production positivity of `md'` from `md` needs stability of
+       `comparison_positive_argument` under reduction at arbitrary positions (heavy). Planned instead: make the
+       SOURCE side of `NestedMvpBodyCheck.v` (one section, `mvp_pst` fixed at line 412) and of
+       `nested_tau_cons_checked` generic in the positivity criterion (`NestedMvpCtorTyping.v` already is), and
+       run it for `md'` at the trivial criterion, with `wf` of the prefix moved by
+       `PCUICPositivityDefault.wf_production_transfer`. The target stays at the production criterion.
+  (iv) transport of the 18 fields of `new_ind_model` from `md'` to `md`: the semantic ones (`ind_sem`,
+       `ctor_sem`, `branch_sem`, `tsat`, `tsmall`, `cindices`) are congruent under telescope-wise equality of
+       interpretations (these are one-step unfoldings in `gs`, so equality in the final model suffices); the
+       syntactic ones (`ni_closed`, `ni_idxcl`, `ni_recarg`) are re-proved for `md` from its typing;
+       `ni_rec` needs `rec_step md P -> rec_step md' P` (a field recognised as recursive in `md` stays so in
+       `md'`; to check on the definition of `rec_step`);
+  (v) the arm in `mvp_nested_cap_okb` and in `genv_checked`, old -> new, targets unchanged, tests.
+Rejected alternative: normalizing inside `mvp_compile` (no `md'`, no positivity question) would force every
+lemma that relates source fields to target fields syntactically (`NestedMvpCtorTyping.v`, `NestedMvpBodyCheck.v`,
+the Tau files) to be redone up to conversion.
+
+
+RESUME HERE (item 3: decision N-B taken, step 0 DONE, design note written, 2026-11-10).
+Branch `setmodel-m5`; the commit carrying this paragraph only adds the section just above (step 0 result and
+the N-B design note, no code). Do NOT rebase, never push. Decisions in force: as before, plus N-B and its rule
+(the elaborator only inserts lifts; any change of the declared block up to conversion is done in the gate and
+justified semantically). Class (c) stays OUT OF SCOPE. The ten conjuncts on the real block are unchanged
+`[F;T;T;F;F;F;T;F;F;F]`; the classified table is unchanged (28 false field-level lines), with two NEW pieces
+identified behind the 20 refused fields: (U) and (G), see the section above. Next: part (i) of the design
+note (file `NestedMvpNorm.v`: step checks, typed conversion with boundary for β, then δ, then ι, then the
+pass), then (ii)-(v); (N) alone flips no line of the table. Scratch tools as in the previous paragraph, plus
+the probes `k1/b/N0.v` (deep scratch normalizer + committed gate), `N1.v` (emulation of the upstream lazy
+closure), `N2.v` (per-field classification) and the notes `notes/nb-design-notes.txt` in the scratchpad.
+
+Previous RESUME HERE (steps 1a, 1a2, 1b, 2a, 1c index side, (c1), 2b DONE; item 3 STOPPED FOR A DECISION, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph only adds the section just above (design and
 measurement of the first sub-item of item 3, no code), on top of step 2b. Do NOT rebase, never push.
 Decisions in force: as before (class (c), container universe instance, is OUT OF SCOPE: nothing imitating
