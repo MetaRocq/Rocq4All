@@ -651,6 +651,14 @@ PCUIC typing block pass; the ten gate conjuncts are unchanged. The copy
 leads of `prim_*_hyps` need three more conversion steps (see RESUME HERE
 in `NESTED_MODEL_HANDOFF.md`).
 
+Gate gaps after E2, step 1c, index side (2026-11-10): the lead check of an
+indexed β key (`mvp_beta_idx_okb`) accepts, in capture mode and with the
+flag `mvp_extb` on, a lead that agrees only up to the trace-checked
+conversion (`mvp_blead_cvb`); the previous text is `mvp_beta_idx_okb_e2`.
+On the real block the index side of the key `ctx_inst` is now true; its β
+key still fails on a closed constant used as domain annotation (next
+step). Ten conjuncts unchanged.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

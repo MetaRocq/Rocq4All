@@ -3725,9 +3725,32 @@ Definition mvp_blead_okb (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
 (** The index side of the key check: no index at all, or no β-field (then the
     lead checks of [mvp_copy_lead_okb] apply as they are), or -- with the field
     accumulator only, i.e. never in the closed gate -- the lead checks at the β-lead. *)
-Definition mvp_beta_idx_okb (fd : option (list term)) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+Definition mvp_beta_idx_okb_e2 (fd : option (list term)) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
   mvp_cmd_index_freeb cmd || mvp_ctors_allb cmd (mvp_no_betab k 0) ||
   match fd with Some _ => mvp_blead_okb k cmd | None => false end.
+
+(** Gate gap (c-idx), after E2: the lead checks at the β-lead with the
+    conversion oracle of the copies ([mvp_copy_cv], the one of
+    [mvp_copy_lead_cvb]).  [mvp_blead_okb] is the syntactic check from before
+    E1; the consumers ([NestedMvpCtorTyping]) already work with the checks
+    [mvp_lead_ctorb_at_g] at [mvp_lead_cvic (mvp_copy_cv Σ) Σ], so this
+    disjunct needs no new proof obligation.  It is guarded by the mode flag
+    [mvp_extb]: at [mvp_orc_none] the check is the previous one
+    ([mvp_beta_idx_okb_e2], kept by name). *)
+Definition mvp_blead_cvb (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+  forallb (fun bc => forallb (fun c =>
+    mvp_lead_ctorb_at_g (mvp_lead_cvic (mvp_copy_cv Σ) Σ) k.1.1 cmd (mvp_blead k 0 (List.rev c.(cstr_args))) bc c)
+      bc.(ind_ctors)) cmd.(ind_bodies).
+
+Definition mvp_beta_idx_okb (fd : option (list term)) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+  mvp_cmd_index_freeb cmd || mvp_ctors_allb cmd (mvp_no_betab k 0) ||
+  match fd with Some _ => mvp_blead_okb k cmd || mvp_extb && mvp_blead_cvb k cmd | None => false end.
+
+Lemma mvp_beta_idx_okb_of_e2 fd k cmd : mvp_beta_idx_okb_e2 fd k cmd -> mvp_beta_idx_okb fd k cmd.
+Proof.
+  rewrite /mvp_beta_idx_okb_e2 /mvp_beta_idx_okb. destruct fd; [|done].
+  move=> /orP [->|->]; by rewrite ?orb_true_r.
+Qed.
 
 Definition mvp_beta_key_okb (alt : nat -> term -> sort -> bool) (fd : option (list term)) (m : nat) (cd : list term) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
   mvp_ctors_allb cmd (mvp_beta_fieldsb alt fd m cd k cmd false 0) &&
@@ -4883,3 +4906,9 @@ Proof.
   move=> /orP [h|h]; [exact h|].
   rewrite (mvp_up_arg_okb_none _ _ _ _ _ h). by rewrite !orb_true_r.
 Qed.
+
+(** Gate gap (c-idx): at the trivial inputs the index side of the β-key
+    check is the previous one. *)
+Lemma mvp_beta_idx_okb_none_e2 Σ target fd k cmd :
+  mvp_beta_idx_okb (orc := mvp_orc_none) Σ target fd k cmd = mvp_beta_idx_okb_e2 (orc := mvp_orc_none) Σ target fd k cmd.
+Proof. rewrite /mvp_beta_idx_okb /mvp_beta_idx_okb_e2. destruct fd; [|reflexivity]. by rewrite orb_false_r. Qed.

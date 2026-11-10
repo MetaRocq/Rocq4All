@@ -2878,4 +2878,63 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     = ([false], [false], [true], [true]).
   Proof. vm_compute. reflexivity. Qed.
 
+  (** Gate gaps after E2, step 1c (index side of the β keys).  The
+      container [pallc ix] is [pall] with the index binder [ix]; the block
+      [ptree_idx_in pallc_name] nests it with a β-redex field, so the index
+      side of the key ([mvp_beta_idx_okb]) is exercised.  With the index
+      binder [cva_natalias] (a constant unfolding to [nat]) the lead of the
+      specialised constructors agrees with the copy only up to δ: the
+      syntactic check [mvp_blead_okb] refuses it, the trace-checked
+      [mvp_blead_cvb] (flag on) accepts it. *)
+  Definition pallc_name : kername := (MPfile [], "pallc").
+  Definition idxc_alias_binder :=
+    {| nb_name := nm_name; nb_sort := Sort.type0; nb_type := cva_natalias |}.
+  Definition idxc_list_binder :=
+    {| nb_name := nm_name; nb_sort := Sort.type0; nb_type := tInd (mkInd nmc_list_name 0) [] [nmc_nat] |}.
+  Definition pallc_view (ix : nested_binder) :=
+    {| nbv_name := "pallc"; nbv_captures := []; nbv_indices := [ix]; nbv_sort := Sort.type0;
+       nbv_elimination := IntoAny; nbv_relevance := Relevant;
+       nbv_constructors := [("pall0", ncv_result [tRel 0; idx_zero]);
+         ("pallS", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_constant (pbox_app 1))
+            (idx_arg (nfv_recursive 0 [tRel 2; tRel 1]) (ncv_result [tRel 3; idx_succ (tRel 2)]))))] |}.
+  Definition pallc_block ix :=
+    nested_declaration_block pallc_name Monomorphic_ctx [pbox_param] [pallc_view ix] [].
+  Definition pallc_env ix := (pallc_name, InductiveDecl (pallc_block ix)) ::
+    (cva_natalias_name, ConstantDecl (cva_const (tSort Sort.type0) (Some nmc_nat))) :: nmc_mix_env.
+  Definition pallc_lam_block := ptree_idx_in pallc_name.
+  Example bidx_env_ok :
+    (mvp_env_okb (pallc_env idx_nat_binder), mvp_env_okb (pallc_env idxc_alias_binder)) = (true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Previously accepted blocks keep their verdicts ([pall] itself, and
+      [pallc] with the syntactic index binder). *)
+  Example bidx_ctrl_unchanged :
+    (lam_verdicts pall_env pall_lam_block, lam_verdicts (pallc_env idx_nat_binder) pallc_lam_block)
+    = ((false, true, true, true, true, true), (false, true, true, true, true, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  Example bidx_accepted :
+    lam_verdicts (pallc_env idxc_alias_binder) pallc_lam_block = (false, false, false, true, false, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Refused neighbour: an index binder that is not convertible to the
+      one of the block. *)
+  Example bidx_rejected :
+    lam_verdicts (pallc_env idxc_list_binder) pallc_lam_block = (false, false, false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The index side alone: no inputs, the inputs of [up_orc] with the
+      flag off, [up_orc], and [up_orc] in closed mode ([None]). *)
+  Definition bidx_parts env md :=
+    let tg := mvp_target_name env nm_source in
+    map (fun k => match mvp_container env k with
+      | Some cmd =>
+        [mvp_beta_idx_okb (orc := mvp_orc_none) env tg (Some []) k cmd;
+         mvp_beta_idx_okb (orc := mvp_orc_base up_orc) env tg (Some []) k cmd;
+         mvp_beta_idx_okb (orc := up_orc) env tg (Some []) k cmd;
+         mvp_beta_idx_okb (orc := up_orc) env tg None k cmd]
+      | None => [] end) (mvp_keys env nm_source tg md).
+  Example bidx_parts_flag :
+    (bidx_parts pall_env pall_lam_block,
+     bidx_parts (pallc_env idxc_alias_binder) pallc_lam_block,
+     bidx_parts (pallc_env idxc_list_binder) pallc_lam_block)
+    = ([[true; true; true; false]], [[false; false; true; false]], [[false; false; false; false]]).
+  Proof. vm_compute. reflexivity. Qed.
+
 End ModelNestedEnvTests.
