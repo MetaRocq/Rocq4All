@@ -387,9 +387,21 @@ unchanged. Restrictions pinned by rejected tests (`kidx_clam_app_*`,
 `kidx_clam_illtyped_*`, `kidx_clam_pi_*`, `kidx_clam_redex_*`,
 `kidx_lam_*`, `kidx_cap_lam_*`): one binder of closed type, index arguments
 universe-free and in the `mvp_infer` fragment, redex argument a capture (a
-Π-bound one is refused as a function field into the block). Next is G7c-2
-(β-redex arguments bound by earlier container fields, lambda keys of indexed
-containers), then G7c-3 (multi-binder lambda keys).
+Π-bound one is refused as a function field into the block). G7c-2a is done
+(2026-11-10): in the capture mode the β-redex argument may also be an earlier
+field of the container constructor
+(`pbox (P : nat -> Type) := pb (n : nat) (p : P n)` used as
+`node (b : pbox (fun _ => Tree))`, also `pbox (fun k => T k)` and
+`pbox (fun _ => T n)` over an indexed block; tests `pbox_lam_*`,
+`kidx_pbox_*`, `pbox2_lam_*`). The β-field check carries the list of the
+key-specialised types of the earlier fixed, non-β fields of the container
+constructor (`mvp_beta_fdom`, accumulator of `mvp_beta_fieldsb`; `None` in the
+closed gate, which is unchanged), and the capture-mode correspondence of
+container fields (`tfield_link`) carries the membership of fixed field values.
+Restrictions pinned by rejected tests (`pboxd_lam_*`, `pboxr_lam_*`,
+`pboxb_lam_*`): the earlier field is fixed, not a β-field, and its type is
+syntactically the closed domain of the lambda. Next is G7c-2b (lambda keys of
+indexed containers), then G7c-3 (multi-binder lambda keys).
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model

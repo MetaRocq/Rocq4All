@@ -5841,7 +5841,116 @@ live in `D`, which does not mention the target). So a widened `mvp_beta` agrees 
 accepted block, and the stop rule is NOT expected to apply; G7c-3 still needs the invariance lemma
 (new `mvp_beta` = old `mvp_beta` under the copy check of blocks accepted before).
 
-RESUME HERE (G7c-1 DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30
+#### G7c-2a DONE (2026-11-10)
+
+B10, first half: a β-redex argument that is an earlier FIELD of the container constructor, capture mode only.
+`pbox (P : nat -> Type) := pb (n : nat) (p : P n)` used as `node (b : pbox (fun _ => Tree))` is accepted by
+the capture gate (approved flip `pbox_lam_rejected_cap`); with G7c-1 also `pbox (fun k => T k)` and
+`pbox (fun _ => T n)` over an indexed block. The design of "G7c-2 design" was validated by the build, with the
+simplifications listed under "Deviations". The closed gate is literally unchanged (accumulator `None`).
+
+Per layer:
+
+- Layer 1 (`NestedMvpTarget.v`, section `BetaChecks`). `mvp_fdom kc t X := if no_ind_occ kc t && (mvp_beta
+  target X is None) then X else tRel 0` and `mvp_beta_fdom k q dc := mvp_fdom k.1.1 dc.type (mvp_beta_spec k q
+  dc.type)`: the domain entry of an earlier container field, its key-specialised type when the field is fixed
+  and not a β-field, the dummy `tRel 0` otherwise. `mvp_beta_fdoms fd cd q := match fd with None =>
+  mvp_beta_doms cd q | Some l => l ++ cd end`. `mvp_beta_fieldb`, `mvp_beta_fieldsb`, `mvp_beta_key_okb` take
+  the accumulator `fd : option (list term)` right after `alt`; the recursion continues with
+  `option_map (cons (mvp_beta_fdom k q dc)) fd`. The three closed call sites pass `None` (the old domains,
+  definitionally the old check), the two capture call sites pass `Some []`. New lemmas: `mvp_beta_okb_mono`
+  (monotone in `doms` on entries passing `aok`), `mvp_beta_doms_nth` (moved here from `ModelNestedTauCorr.v`),
+  `mvp_beta_fdoms_of_none`, `mvp_beta_fieldb_of_none`, `mvp_beta_fieldsb_of_none`, `mvp_beta_key_okb_of_none`
+  (`None -> Some []`: nothing accepted before is lost, used by `mvp_copy_okb_capb`), the closed form
+  `mvp_beta_fdl k q Ξ l` of the accumulator with `mvp_beta_fdl_snoc`, `mvp_beta_fdl_length`;
+  `mvp_beta_fieldsb_spec` now exposes `option_map (mvp_beta_fdl k q Ξ1) fd` at a field.
+- Layer 2 (`NestedMvpCtorTyping.v`). `copy_beta_doms_inv` is replaced by `copy_beta_fdoms_inv Ξ l` (domains
+  `l ++ mvp_cap_doms caps` against the context `Ξ ++ Γc`). `copy_fields_typed` has a third invariant on the
+  copy context: every closed entry of `mvp_beta_fdl target k 0 Ξ1 []` is the type of the declaration of `Ξc` at
+  the same position (`hinv3'` re-establishes it: a fixed non-β field is pushed with exactly its specialised
+  type, every other field has the non-closed dummy); `hbeta` is stated with the new domains. Callers
+  (`copy_ncc_typed`, `copy_ncc_indices`, `mvp_copy_hyps`) pass `Some []`.
+- Layer 3 (closed mode, `ModelNestedMvpCorr.v`): only `None` threaded.
+- Layer 4 (capture mode). `ModelNestedTauCopy.v`: `tfield_link q Ec tc tt a a'` takes the container
+  environment and, when the container field is `ik_fixed`, is the conjunction of `a' ∈ interp g wc Ec tc` and
+  the old link; `tfields_transport_fwd` proves the field goal before the link, `tfields_transport_bwd` gets the
+  membership from its hypothesis. The feared risk did not materialise. `ModelNestedTauCorr.v`:
+  `no_ind_occ_fixed` moved here from `ModelNestedTauSource.v`; `tau_fdom q tc := mvp_fdom tg kc tc (tau_spec q
+  tc)`; `tau_ifield_certb` / `tau_ifields_certb` take the accumulator `fd : list term` (domains
+  `fd ++ rev capTs`, start `[]`); `tau_fd_inv fd Ec` (every `mvp_wf 0` entry of `fd` is inhabited by the
+  corresponding container field value) is threaded beside `tau_ienv_rel` with `#|fd| = q`; `tau_fd_inv_scons`
+  (from the link membership, `no_ind_occ_fixed`, `tau_ifixed_corr`, `interp_closed`); `tau_spec_beta` uses it for
+  `i < q`. `ModelNestedTauCert.v`: `tau_copy_ifield_certb` / `tau_copy_ifields_certb` thread `fd` in parallel to
+  `mvp_beta_fieldsb .. (Some fd) ..` (`mvp_beta_fdom` and `tau_fdom` are the same term).
+
+Deviations from the design (all on the side of fewer checks, none affects a block accepted before): (1) no
+`closedn 0` test in the entry: the leaf of `mvp_beta_okb` already asks `aok A = mvp_wf 0 A` for the matched
+domain, which is all the proofs use; (2) the semantic invariant is a separate predicate `tau_fd_inv` instead of
+a field of `tau_ienv_rel`, stated in the junk environment (closed entries are environment independent).
+
+Restrictions of G7c-2a (decidable, all on blocks rejected before): capture mode only; the redex argument is
+`tRel i` naming an earlier field of the container constructor that is fixed (no occurrence of the container),
+not itself a β-field, and whose key-specialised type is syntactically the (closed, `mvp_wf 0`) domain of the
+lambda. A redex argument that is not a variable, or is bound by a product of the field, stays rejected
+(`kidx_clam_redex_block`, `kidx_clam_pi_block`).
+
+Tests (`ModelNestedEnvTests.v`). Flip, exactly the feature: `pbox_lam_rejected_cap` (false) is now
+`pbox_lam_nested_cap_ok` (true); `pbox_copy_rejected` and `pbox_lam_rejected` (closed mode) are unchanged. No
+other existing verdict changed. New accepted (capture gate; closed mode pinned rejected), for `nm` in
+`kidx_pbox_var` (`pbox (fun k => T k)`), `kidx_pbox_cap` (`pbox (fun _ => T n)`), `pbox2_lam` (two β-fields,
+redex argument at de Bruijn index 1 with a dummy entry in between): `nm_copy_cap_ok`, `nm_copy_rejected`,
+`nm_rejected`, `nm_nested_cap_ok`, `nm_env_ok`; plus `pbox_lam_copy_cap_ok`, `pbox_lam_env_ok`,
+`pbox2_container_env_ok`, `kidx_pbox_cap_deps_rejected` (strict dependency check fails, the weak one passes).
+New rejected, pinning the restrictions, for `nm` in `pboxd_lam` (earlier field of another type, `list nat`),
+`pboxr_lam` (earlier field recursive in the container), `pboxb_lam` (earlier field is a β-field):
+`nm_copy_cap_rejected`, `nm_rejected`, `nm_rejected_cap`, `nm_env_rejected`; plus `pboxd_container_env_ok`,
+`pboxb_container_env_ok` (the `pboxr` container environment itself is not accepted by `mvp_env_okb`).
+Verdict tuples (copy_okb, copy_capb, deps_okb, deps_capb, tau_block_okb, closed gate, capture gate, env_okb):
+`ptree_lam_block` (F,T,T,T,T,F,T,T) [before (F,F,T,T,T,F,F,F)]; `kidx_pbox_var` (F,T,T,T,T,F,T,T);
+`kidx_pbox_cap` (F,T,F,T,T,F,T,T); `pbox2_lam` (F,T,T,T,T,F,T,T); `pboxd`/`pboxr`/`pboxb` (F,F,T,T,T,F,F,F).
+
+Probe10 (typing block): identical to G7c-1, no field of the `typing` block unlocks (its β-containers are
+indexed: G7c-2b). `Print Assumptions checked_sprop_consistency`: identical (27 IZFU `Z.*` parameters, primitive
+Int63/Float/String axioms).
+
+Finding for G7c-2b (why `mvp_beta_key_okb` asks `mvp_cmd_index_freeb cmd || no β-field`). The only consumers
+of that conjunct are `copy_ncc_typed` and `copy_ncc_indices` (`NestedMvpCtorTyping.v`). The copy typing uses
+the lead length `g = mvp_blead k 0 A` (fields before the first non-fixed OR β field: a β-field changes type in
+the copy, so later declarations are re-typed rather than transported), while the lead checks of indexed
+containers (`mvp_copy_lead_okb`, `NestedMvpILead.v`: indices of recursive fields and of the result mention
+only parameters and leading fields and are re-checked by `mvp_inst_check` in `params ,,, leading fields`) are
+computed for `mvp_lead C A` (fields before the first non-fixed field). Without β-fields the two leads agree
+(`mvp_blead_no_beta`); for index-free containers the lead checks are trivial. Nothing else (no semantic layer)
+uses the conjunct.
+
+RESUME HERE (G7c-2a DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30
+(0 behind at the time of the commit). G7c-2a is the commit carrying this paragraph; see "G7c-2a DONE" above.
+
+Decision 7 (made under the stop-rule exemption, only blocks rejected before are affected, cheap to widen): the
+field-domain accumulator records an earlier field only when it is fixed (no occurrence of the container) and is
+not itself a β-field; every other earlier field enters as the dummy `tRel 0`, which no accepted domain can equal
+(`mvp_wf 0`). The closed gate passes `None` and is literally the old check; the capture gate passes `Some []`
+and is implied by the old check (`mvp_beta_key_okb_of_none`).
+
+Full chain on the G7c-2a tree (2026-11-10, run on exactly the sources of the G7c-2a commit before committing):
+`make -k -j16` in utils, common, pcuic, template, export, safechecker, setmodel, pipeline all status 0 (the
+whole of setmodel had been rebuilt by `make -k -j16` just before, so the chain itself had nothing left to
+compile); 342 setmodel `.v` files, no missing or stale `.vo`. `tools/test-nested-positivity.py`: 52 PASS lines,
+then the known failure at its last check only (`expected 15 PCUIC typing constructors, found 18`, not ours);
+`tools/test-universe-state.py` and `tools/test-nested-universe-sharing.py` pass. Probe10 and
+`Print Assumptions checked_sprop_consistency` identical to G7c-1 (27 IZFU `Z.*` parameters, primitive
+Int63/Float/String axioms).
+
+Next action: G7c-2b, lambda keys of indexed containers. Finding (see "G7c-2a DONE"): the conjunct
+`mvp_cmd_index_freeb cmd || no β-field` of `mvp_beta_key_okb` is used only in `copy_ncc_typed` and
+`copy_ncc_indices` (`NestedMvpCtorTyping.v`), because the lead checks of `mvp_copy_lead_okb` are stated for
+`mvp_lead` while those proofs cut the fields at `mvp_blead`. Plan: a lead check parameterised by the lead length
+in `NestedMvpILead.v`, a third disjunct `isSome fd && mvp_blead_okb k cmd` (capture gate only), the two proofs
+split by `orP`. Then G7c-3 (FIRST a verdict probe that multi-binder lambda keys are rejected today by the copy
+check in both modes, then the compiler change in `mvp_beta` with its invariance lemma; otherwise stop rule).
+Working notes of the G7c-2 session: scratchpad `g7c2-notes.txt`; probe outputs in scratchpad `g7c2/`.
+
+Previous RESUME HERE (G7c-1 DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30
 (0 behind at the time of the commit). G7c-1 is the commit carrying this paragraph; see "G7c-1 DONE" above.
 
 Decision 6 (made under the stop-rule exemption, only blocks rejected before are affected, cheap to widen): the

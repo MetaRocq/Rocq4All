@@ -397,7 +397,7 @@ Proof.
 Qed.
 
 Lemma mvp_copy_ifields_certb q T result ic seen :
-  mvp_beta_fieldsb Σ target md mvp_beta_noalt 0 [] k cmd seen q T ->
+  mvp_beta_fieldsb Σ target md mvp_beta_noalt None 0 [] k cmd seen q T ->
   mvp_icontainer_fields_ok Cn target w cmd.(ind_npars) uv ics q T ->
   nested_idx_certb cmd k.2 k.1.2 (q + #|T|) ic (skipn (mvp_npars md) (result (q + #|T|))) ->
   nested_ifields_certb Cn cmd (fun _ => true) target mt (mvp_target_selection md) copies k.2 k.1.2 q T
@@ -424,7 +424,7 @@ Definition mvp_icontainer_ok : bool :=
     bc.(ind_ctors)) cmd.(ind_bodies).
 
 Context (hin : In k (mvp_keys Σ kn target md)) (hc : mvp_container Σ k = Some cmd) (hok : mvp_icontainer_ok)
-  (hbk : mvp_beta_key_okb Σ target md mvp_beta_noalt 0 [] k cmd).
+  (hbk : mvp_beta_key_okb Σ target md mvp_beta_noalt None 0 [] k cmd).
 
 Lemma mvp_compile_icopy_certb :
   nested_icopy_certb Cn cmd (fun _ => true) target mt (mvp_target_selection md) copies k.2 k.1.2 = true.
@@ -444,7 +444,7 @@ Proof.
   rewrite hb (mvp_compile_body Σ kn target md k cmd b0 bc hin hc hb).
   have -> : (o <=? o + (base + b0)) = true by apply Nat.leb_le; lia.
   cbn [andb ind_ctors nested_declaration_body mvp_copy_body nbv_constructors].
-  have hbf : forall c, In c bc.(ind_ctors) -> mvp_beta_fieldsb Σ target md mvp_beta_noalt 0 [] k cmd false 0 (List.rev c.(cstr_args)).
+  have hbf : forall c, In c bc.(ind_ctors) -> mvp_beta_fieldsb Σ target md mvp_beta_noalt None 0 [] k cmd false 0 (List.rev c.(cstr_args)).
   { intros c hc'. move: hbk => /andP [hb1 _]. exact (proj1 (mvp_ctors_allb_spec cmd _) hb1 bc c (nth_error_In _ _ hb) hc'). }
   move: hbf.
   move: hok => /forallb_forall /(_ bc (nth_error_In _ _ hb)).

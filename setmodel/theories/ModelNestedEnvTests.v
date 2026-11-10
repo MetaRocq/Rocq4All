@@ -378,6 +378,74 @@ Definition kidx_clam_redex_block := kidx_block
   (idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_constant (kidx_ctxbox (kidx_clam (kidx_at (tRel 0))) (idx_succ (tRel 0))))
     (ncv_result [idx_succ (tRel 1)]))).
 
+(** G7c-2a (B10): lambda key arguments of containers whose β-redex argument
+    is an earlier field of the container constructor.  Over [pbox]
+    ([pb (n : nat) (p : P n)]) and [T : nat -> Type0] ([kidx_block]). *)
+Definition kidx_pbox lam := tInd (mkInd pbox_name 0) [] [lam].
+Definition kidx_pbox_node body := kidx_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_constant (kidx_pbox (kidx_clam body)))
+    (ncv_result [idx_succ (tRel 1)]))).
+(** [node (n : nat) (b : pbox (fun k => T k)) : T (S n)]. *)
+Definition kidx_pbox_var_block := kidx_pbox_node (kidx_at (tRel 0)).
+(** [node (n : nat) (b : pbox (fun _ => T n)) : T (S n)]. *)
+Definition kidx_pbox_cap_block := kidx_pbox_node (kidx_at (tRel 1)).
+(** Two β-fields, the second redex argument being the field of index 1:
+    [pbox2 (P : nat -> Type0) : Type0 := pb2 (n m : nat) (p : P n) (q : P m)],
+    [Tree := leaf | node (b : pbox2 (fun _ : nat => Tree))]. *)
+Definition pbox_app i := tApp nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) (tRel i) (tRel 0).
+Definition pbox2_name : kername := (MPfile [], "pbox2").
+Definition pbox2_view :=
+ {| nbv_name := "pbox2"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("pb2", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_constant nmc_nat)
+      (idx_arg (nfv_constant (tApp nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) (tRel 2) (tRel 1)))
+       (idx_arg (nfv_constant (tApp nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) (tRel 3) (tRel 1)))
+        (ncv_result [tRel 4])))))] |}.
+Definition pbox2_block := nested_declaration_block pbox2_name Monomorphic_ctx [pbox_param] [pbox2_view] [].
+Definition pbox2_env := (pbox2_name, InductiveDecl pbox2_block) :: nmc_mix_env.
+Definition ptree_lam_in (c : kername) :=
+  nested_declaration_block nm_source Monomorphic_ctx []
+   [{| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+       nbv_elimination := IntoAny; nbv_relevance := Relevant;
+       nbv_constructors := [("leaf", ncv_result []);
+         ("node", idx_arg (nfv_constant (tInd (mkInd c 0) [] [kidx_clam nrs_tree])) (ncv_result []))] |}] [].
+Definition ptree2_lam_block := ptree_lam_in pbox2_name.
+(** Rejected: the redex argument is an earlier field of another type,
+    [pboxd (P : nat -> Type0) : Type0 := pbd (l : list nat) (p : P l)]. *)
+Definition pboxd_name : kername := (MPfile [], "pboxd").
+Definition pboxd_view :=
+ {| nbv_name := "pboxd"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("pbd", idx_arg (nfv_constant (tInd (mkInd nmc_list_name 0) [] [nmc_nat]))
+      (idx_arg (nfv_constant (pbox_app 1)) (ncv_result [tRel 2])))] |}.
+Definition pboxd_block := nested_declaration_block pboxd_name Monomorphic_ctx [pbox_param] [pboxd_view] [].
+Definition pboxd_env := (pboxd_name, InductiveDecl pboxd_block) :: nmc_mix_env.
+Definition ptreed_lam_block := ptree_lam_in pboxd_name.
+(** Rejected: the redex argument is an earlier field that is not fixed
+    (a recursive field of the container),
+    [pboxr (P : nat -> Type0) : Type0 := pbr0 | pbr (x : pboxr P) (p : P x)]. *)
+Definition pboxr_name : kername := (MPfile [], "pboxr").
+Definition pboxr_view :=
+ {| nbv_name := "pboxr"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("pbr0", ncv_result [tRel 0]);
+      ("pbr", idx_arg (nfv_recursive 0 [tRel 0])
+      (idx_arg (nfv_constant (pbox_app 1)) (ncv_result [tRel 2])))] |}.
+Definition pboxr_block := nested_declaration_block pboxr_name Monomorphic_ctx [pbox_param] [pboxr_view] [].
+Definition pboxr_env := (pboxr_name, InductiveDecl pboxr_block) :: nmc_mix_env.
+Definition ptreer_lam_block := ptree_lam_in pboxr_name.
+(** Rejected: the redex argument is an earlier β-field,
+    [pboxb (P : nat -> Type0) : Type0 := pbb (n : nat) (p : P n) (q : P p)]. *)
+Definition pboxb_name : kername := (MPfile [], "pboxb").
+Definition pboxb_view :=
+ {| nbv_name := "pboxb"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("pbb", idx_arg (nfv_constant nmc_nat)
+      (idx_arg (nfv_constant (pbox_app 1)) (idx_arg (nfv_constant (pbox_app 2)) (ncv_result [tRel 3]))))] |}.
+Definition pboxb_block := nested_declaration_block pboxb_name Monomorphic_ctx [pbox_param] [pboxb_view] [].
+Definition pboxb_env := (pboxb_name, InductiveDecl pboxb_block) :: nmc_mix_env.
+Definition ptreeb_lam_block := ptree_lam_in pboxb_name.
+
 Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import E := ModelNestedEnv.ModelNestedEnv Z C.
 
@@ -702,7 +770,10 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof. vm_compute. reflexivity. Qed.
   Example pbox_lam_rejected : mvp_nested_okb pbox_env nm_source ptree_lam_block = false.
   Proof. vm_compute. reflexivity. Qed.
-  Example pbox_lam_rejected_cap : mvp_nested_cap_okb pbox_env nm_source ptree_lam_block = false.
+  (** G7c-2a (B10): accepted by the capture gate, the redex argument of
+      [P n] being the earlier field [n : nat] of [pb] (the two closed-mode
+      verdicts above are unchanged). *)
+  Example pbox_lam_nested_cap_ok : mvp_nested_cap_okb pbox_env nm_source ptree_lam_block = true.
   Proof. vm_compute. reflexivity. Qed.
   (** G6 (A): lambda key argument [fun _ => Tree] in [pfbox]; the field
       [forall n, P n] is copied as [nat -> Tree] (β-field). *)
@@ -851,5 +922,75 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof. vm_compute. reflexivity. Qed.
   Example kidx_cap_lam_tau_rejected : TauCorr.tau_block_okb (mvp_target_name pfbox_env nm_source)
       (mvp_compile pfbox_env nm_source (mvp_target_name pfbox_env nm_source) kidx_cap_lam_block) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G7c-2a (B10): the redex argument of a β-field is an earlier fixed
+      field of the container constructor (capture gate only). *)
+  Example kidx_pbox_var_copy_cap_ok : mvp_copy_capb pbox_env nm_source (mvp_target_name pbox_env nm_source) kidx_pbox_var_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_pbox_var_copy_rejected : mvp_copy_okb pbox_env nm_source (mvp_target_name pbox_env nm_source) kidx_pbox_var_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_pbox_var_rejected : mvp_nested_okb pbox_env nm_source kidx_pbox_var_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_pbox_var_nested_cap_ok : mvp_nested_cap_okb pbox_env nm_source kidx_pbox_var_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_pbox_var_env_ok : mvp_env_okb ((nm_source, InductiveDecl kidx_pbox_var_block) :: pbox_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_pbox_cap_copy_cap_ok : mvp_copy_capb pbox_env nm_source (mvp_target_name pbox_env nm_source) kidx_pbox_cap_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_pbox_cap_copy_rejected : mvp_copy_okb pbox_env nm_source (mvp_target_name pbox_env nm_source) kidx_pbox_cap_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_pbox_cap_rejected : mvp_nested_okb pbox_env nm_source kidx_pbox_cap_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_pbox_cap_nested_cap_ok : mvp_nested_cap_okb pbox_env nm_source kidx_pbox_cap_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_pbox_cap_env_ok : mvp_env_okb ((nm_source, InductiveDecl kidx_pbox_cap_block) :: pbox_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pbox2_lam_copy_cap_ok : mvp_copy_capb pbox2_env nm_source (mvp_target_name pbox2_env nm_source) ptree2_lam_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pbox2_lam_copy_rejected : mvp_copy_okb pbox2_env nm_source (mvp_target_name pbox2_env nm_source) ptree2_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pbox2_lam_rejected : mvp_nested_okb pbox2_env nm_source ptree2_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pbox2_lam_nested_cap_ok : mvp_nested_cap_okb pbox2_env nm_source ptree2_lam_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pbox2_lam_env_ok : mvp_env_okb ((nm_source, InductiveDecl ptree2_lam_block) :: pbox2_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pbox_lam_copy_cap_ok : mvp_copy_capb pbox_env nm_source (mvp_target_name pbox_env nm_source) ptree_lam_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pbox_lam_env_ok : mvp_env_okb ((nm_source, InductiveDecl ptree_lam_block) :: pbox_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pbox2_container_env_ok : mvp_env_okb pbox2_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_pbox_cap_deps_rejected : mvp_deps_okb pbox_env nm_source (mvp_target_name pbox_env nm_source) kidx_pbox_cap_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** First-version restrictions: the earlier field must be fixed, not a
+      β-field, and of the domain of the lambda. *)
+  Example pboxd_lam_copy_cap_rejected : mvp_copy_capb pboxd_env nm_source (mvp_target_name pboxd_env nm_source) ptreed_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxd_lam_rejected : mvp_nested_okb pboxd_env nm_source ptreed_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxd_lam_rejected_cap : mvp_nested_cap_okb pboxd_env nm_source ptreed_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxd_lam_env_rejected : mvp_env_okb ((nm_source, InductiveDecl ptreed_lam_block) :: pboxd_env) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxr_lam_copy_cap_rejected : mvp_copy_capb pboxr_env nm_source (mvp_target_name pboxr_env nm_source) ptreer_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxr_lam_rejected : mvp_nested_okb pboxr_env nm_source ptreer_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxr_lam_rejected_cap : mvp_nested_cap_okb pboxr_env nm_source ptreer_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxr_lam_env_rejected : mvp_env_okb ((nm_source, InductiveDecl ptreer_lam_block) :: pboxr_env) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxb_lam_copy_cap_rejected : mvp_copy_capb pboxb_env nm_source (mvp_target_name pboxb_env nm_source) ptreeb_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxb_lam_rejected : mvp_nested_okb pboxb_env nm_source ptreeb_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxb_lam_rejected_cap : mvp_nested_cap_okb pboxb_env nm_source ptreeb_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxb_lam_env_rejected : mvp_env_okb ((nm_source, InductiveDecl ptreeb_lam_block) :: pboxb_env) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxd_container_env_ok : mvp_env_okb pboxd_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pboxb_container_env_ok : mvp_env_okb pboxb_env = true.
   Proof. vm_compute. reflexivity. Qed.
 End ModelNestedEnvTests.

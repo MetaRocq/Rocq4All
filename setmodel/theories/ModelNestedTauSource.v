@@ -299,20 +299,6 @@ Proof.
 Qed.
 End KeyFit.
 
-(** ** A field without occurrence of the block is fixed *)
-Lemma no_ind_occ_fixed tg sel uv n q t : no_ind_occ tg t -> classify_ifield tg sel uv n q t = ik_fixed.
-Proof.
- intros h. unfold classify_ifield, indexed_rec.
- destruct t as [| | | | |na s1 s2 X B| | | | | | | | | | |]; try reflexivity.
- - cbn in h. move: h => /andP [_ hB]. destruct (Sort.is_propositional s2); [reflexivity|].
-   destruct B; try reflexivity. cbn in hB. move: hB => /andP [hne _].
-   destruct (eqb_spec (inductive_mind ind) tg) as [e|]; [|reflexivity].
-   rw e eqb_refl in hne. discriminate.
- - cbn in h. move: h => /andP [hne _].
-   destruct (eqb_spec (inductive_mind ind) tg) as [e|]; [|reflexivity].
-   rw e eqb_refl in hne. discriminate.
-Qed.
-
 (** ** The source block of a compiled target with captures *)
 Lemma mvp_cap_index_nth occ i : In i occ -> nth (mvp_cap_index occ i) occ 0 = i.
 Proof.
