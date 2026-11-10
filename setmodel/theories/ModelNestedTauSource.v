@@ -166,26 +166,25 @@ End Small.
 
 (** ** The key arguments of a copy fit the container parameters *)
 Section KeyFit.
-Context {cf : checker_flags} (Σ : global_env) {Σ0 : global_env} (wellformed : wf Σ0) (heq0 : Σ0.(universes) = Σ.(universes)) (g0 : genv) (hg0 : genv_ok g0)
+Context {cf : checker_flags} (Σ : global_env) {Σ0 : global_env} (wellformed : wf Σ0) (heq0 : Σ0.(universes) = Σ.(universes)) (gt : genv) (hgt : genv_ok gt)
  (tg : kername) (mt : mutual_inductive_body) (caps : nat -> nat)
  (nopi : tau_nopib tg mt xpredT = true) (sht : iblock_shape mt xpredT)
- (modeled : realized_env_model Σ (block_step g0 tg mt)) (declared : declared_minductive Σ tg mt)
+ (modeled : realized_env_model Σ gt) (declared : declared_minductive Σ tg mt)
  φ ut (instance : consistent_instance_ext (Σ,φ) mt.(ind_universes) ut)
  v (valid : satisfies v (global_ext_constraints (Σ,φ)))
  (m : nat) (capTs : list term) (Bs cs : list ZFSet)
  (capTs_length : #|capTs| = m) (cs_length : #|cs| = m) (Bs_length : #|Bs| = mt.(ind_npars))
- (Bs_fit : pars_fit (block_step g0 tg mt) mt (subst_instance_valuation ut v) Bs)
+ (Bs_fit : pars_fit gt mt (subst_instance_valuation ut v) Bs)
  (capTs_free : forallb (tau_free tg 0) capTs = true)
  (cs_fit : forall p B, nth_error capTs p = Some B ->
-   nth p cs ∅ ∈ interp (block_step g0 tg mt) (subst_instance_valuation ut v) junk B)
+   nth p cs ∅ ∈ interp gt (subst_instance_valuation ut v) junk B)
  (ue : option LevelSet.t) (hue : mvp_ue_ok ue (global_ext_levels (Σ, φ))).
 (* E2 stage 1b: the external inputs of the capture gate and the soundness of
    its lift oracle, for closed key arguments with lifts. *)
 Context {orc : NestedMvpInfer.mvp_orc} {hup : NestedMvpInfer.mvp_up_sound (global_constraints Σ)}.
-Let gt := block_step g0 tg mt.
-Let g' := tau_target_genv g0 tg mt caps.
+Let g' := tau_target_genv_at gt tg mt caps.
 Let wt := subst_instance_valuation ut v.
-Let Ecap := tau_cap_env g0 tg mt v ut m Bs cs.
+Let Ecap := tau_cap_env gt mt v ut m Bs cs.
 Let count := ibs_count _ _ sht.
 Let pars := ibs_parameters _ _ sht.
 Let ut_length := consistent_instance_length instance.
@@ -255,7 +254,7 @@ Lemma tau_direct_small E q j body : (forall i, E (q + i) ≡ penv gt wt mt Bs i)
 Proof.
  intros hE found.
  rw (interp_sort_relevant_lvl wt _ (proj1 (ibs_bodies _ _ sht j body found))).
- have e := tau_rec_interp g0 hg0 tg mt caps nopi count pars ut v ut_length Bs Bs_length q E j [] hE.
+ have e := tau_rec_interp gt hgt tg mt caps nopi count pars ut v ut_length Bs Bs_length q E j [] hE.
  rewrite app_nil_r in e.
  refine (transpS (fun X => X ∈ _) (sym e) _).
  exact (tau_img_small Σ gt modeled tg mt xpredT sht declared φ ut instance v valid caps nopi wellformed heq0
@@ -271,7 +270,7 @@ Lemma tau_idirect_small E q j body idx : (forall i, E (q + i) ≡ penv gt wt mt 
 Proof.
  intros hE found.
  rw (interp_sort_relevant_lvl wt _ (proj1 (ibs_bodies _ _ sht j body found))).
- have e := tau_rec_interp g0 hg0 tg mt caps nopi count pars ut v ut_length Bs Bs_length q E j idx hE.
+ have e := tau_rec_interp gt hgt tg mt caps nopi count pars ut v ut_length Bs Bs_length q E j idx hE.
  refine (transpS (fun X => X ∈ _) (sym e) _).
  exact (tau_img_small Σ gt modeled tg mt xpredT sht declared φ ut instance v valid caps nopi wellformed heq0
           Bs (map (interp g' wt E) idx) j body Bs_length eq_refl found Bs_fit).
@@ -311,7 +310,7 @@ Proof.
  - exact (tau_idirect_small E q j body idx hE found).
  - cbn [interp]. rw hsp.
    assert (eA : interp g' wt E A ≡ interp gt wt γ A).
-   { refine (trans (tau_free_interp g0 tg mt caps ut v 0 A E hfree) _).
+   { refine (trans (tau_free_interp gt tg mt caps ut v 0 A E hfree) _).
      exact (interp_closed gt wt 0 A E γ _ hfree (fun n hn => match Nat.nlt_0_r n hn with end)). }
    refine (transpS (fun X => lam X _ ∈ setPi _ (interp gt wt γ A) _) (sym eA) _).
    apply lam_in_pi.
@@ -345,7 +344,7 @@ Proof.
    refine (transpS (fun X => _ ∈ X) (interp_closedu_instance gt ui ut v γ _ (rm_ok _ _ modeled) cu) _).
    rw hty. exact (tau_direct_small Ecap m j body tau_cap_env_pars found).
  - destruct h as [hc hfree].
-   refine (transpS (fun X => X ∈ _) (sym (tau_free_interp g0 tg mt caps ut v 0 a Ecap hfree)) _).
+   refine (transpS (fun X => X ∈ _) (sym (tau_free_interp gt tg mt caps ut v 0 a Ecap hfree)) _).
    destruct hc as [hc|hc].
    + exact (GR.mvp_closed_arg_mem Σ wellformed heq0 gt modeled φ ut v valid ue hue ui a p Ecap γ hc).
    + (* E2 stage 1b: a closed key argument with lifts *)
@@ -361,7 +360,7 @@ Proof.
    have hsp : Sort.is_propositional (Sort.super body.(ind_sort)) = false by destruct (ind_sort body).
    cbn [interp]. rw hsp.
    assert (eA : interp g' wt Ecap A ≡ interp gt wt γ A).
-   { refine (trans (tau_free_interp g0 tg mt caps ut v 0 A Ecap hfree) _).
+   { refine (trans (tau_free_interp gt tg mt caps ut v 0 A Ecap hfree) _).
      exact (interp_closed gt wt 0 A Ecap γ _ hfree (fun n hn => match Nat.nlt_0_r n hn with end)). }
    refine (transpS (fun X => lam X _ ∈ setPi _ (interp gt wt γ A) _) (sym eA) _).
    apply lam_in_pi.
@@ -465,16 +464,15 @@ Qed.
 Section TContainer.
 Context {orc : NestedMvpInfer.mvp_orc}.
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
-  (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (g0 : genv) (hg0 : genv_ok g0)
+  (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (g0 : genv) (hg0 : genv_ok g0) (gt : genv) (hgt : genv_ok gt)
   (caps : nat -> nat).
 Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
 Let mt := mvp_compile rest kn tg md.
 Let Σt := mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro.
 Let Σr := mk_global_env univs rest retro.
-Let gt := block_step g0 tg mt.
-Let g' := tau_target_genv g0 tg mt caps.
-Let gs := nested_tau_step g0 kn tg mt caps #|md.(ind_bodies)|.
-Context (modeled : realized_env_model Σt gt)
+Let g' := tau_target_genv_at gt tg mt caps.
+Let gs := nested_tau_step_at g0 gt kn tg mt caps #|md.(ind_bodies)|.
+Context (tgof : genv_target_of tg g0 gt) (modeled : realized_env_model Σt gt)
   (wfr : wf Σr) (modeled0 : realized_env_model Σr g0)
   (ne : kn <> tg) (ftg : fresh_global tg rest)
   (sht : iblock_shape mt xpredT)
@@ -712,12 +710,12 @@ Proof.
   have csl : #|cs| = m by rewrite /cs length_map List.length_rev.
   have ctl : #|map nb_type capsk| = m by rewrite length_map.
   have Bsl : #|Bs| = ind_npars mt by rewrite hnpt.
-  pose (Ecap := tau_cap_env g0 tg mt v [] m Bs cs).
+  pose (Ecap := tau_cap_env gt mt v [] m Bs cs).
   pose (Ks := map (interp g' w Ecap) k2).
   have hlen : #|k2| = ind_npars cdecl by rewrite /k2 length_map.
   have hKs : #|Ks| = ind_npars cdecl by rewrite /Ks length_map.
   assert (fitK : pars_fit gt cdecl (subst_instance_valuation ui v) Ks).
-  { exact (tau_key_pars_fit Σt wfr eq_refl g0 hg0 tg mt caps nopi sht modeled dt φ [] instt v valid m _ Bs cs
+  { exact (tau_key_pars_fit Σt wfr eq_refl gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid m _ Bs cs
       ctl csl Bsl fit capfree csfit ue hue ui cu cdecl k2 count hF2). }
   set (J := #|ind_bodies md| + (mvp_base rest kn tg md (C, ui, k2) + b)).
   have hnth : nth_error (mvp_copy_indices rest kn tg md (C, ui, k2) cdecl) b = Some J.
@@ -733,7 +731,7 @@ Proof.
     rewrite (nth_indep _ ∅ (interp g' w Ecap (tRel 0))); [rewrite length_map List.length_rev; lia|].
     rewrite (map_nth (interp g' w Ecap)). reflexivity. }
   have utl : #|([] : Instance.t)| = #|abstract_instance (ind_universes mt)| by rewrite eu.
-  pose proof (tb := tau_icopies_corr g0 hg0 tg mt caps nopi sht C cdecl xpredT v ui [] cu utl _ m k2 _ Ks Bs cs
+  pose proof (tb := tau_icopies_corr gt hgt tg mt caps nopi sht C cdecl xpredT v ui [] cu utl _ m k2 _ Ks Bs cs
     hlen ctl csl Bsl capfree csfit hpen blk cert).
   have cc : forall b' j', nth_error (mvp_copy_indices rest kn tg md (C, ui, k2) cdecl) b' = Some j' -> caps j' = m.
   { intros b' j' h. exact (capscopies cdecl b' j' hcmd h). }
@@ -753,7 +751,7 @@ Proof.
   { rewrite /mvp_rename. move: hneq. by case: eqb_spec. }
   have hinst : mvp_instance md = [] by rewrite /mvp_instance mono.
   cbn [nested_field_target fst snd]. rewrite hinst mvp_originals_length.
-  refine (trans (GR.interp_rename_on _ _ gs g' w Es _ (nested_tau_step_rename_on g0 kn tg mt caps #|md.(ind_bodies)|)
+  refine (trans (GR.interp_rename_on _ _ gs g' w Es _ (nested_tau_step_at_rename_on g0 gt kn tg mt caps #|md.(ind_bodies)| tgof)
     (src_occb_ok _ _ _ _ htg)) _).
   cbn [nested_map_names].
   change (GR.rename_to kn tg) with (mvp_rename kn tg).
@@ -761,7 +759,7 @@ Proof.
   rewrite hmi.
   assert (eS : interp g' w Es (tInd (mkInd C b) ui (map (nested_map_names (mvp_rename kn tg)) args))
     ≡ iblock_original gt C b ui v Ks Is).
-  { cbn [interp]. unfold g' at 1, tau_target_genv. cbn [g_ind inductive_mind inductive_ind]. rewrite hCt.
+  { cbn [interp]. unfold g' at 1, tau_target_genv_at. cbn [g_ind inductive_mind inductive_ind]. rewrite hCt.
     unfold iblock_original.
     refine (trans (e3u _ _) _).
     rewrite {1}hsplit !map_app. fold Is.
@@ -781,7 +779,7 @@ Proof.
       assert (e : #|occ| + i - m = i) by lia. rewrite e. exact (sym (hγ i)). }
   refine (trans eS _). refine (trans (sym e4) _).
   have cnt := ibs_count _ _ sht. have pars := ibs_parameters _ _ sht.
-  pose proof (h := tau_rec_interp g0 hg0 tg mt caps nopi cnt pars [] v utl Bs Bsl q Es J
+  pose proof (h := tau_rec_interp gt hgt tg mt caps nopi cnt pars [] v utl Bs Bsl q Es J
     (map tRel (List.rev occ) ++ map (nested_map_names (mvp_rename kn tg)) I) hγ).
   rewrite map_app map_map in h. apply sym.
   rewrite eu hnpt in h. exact h.
@@ -895,7 +893,7 @@ Proof.
       have eqj : q - 1 - (q - S i) = i by lia.
       rewrite eqj in h. exact h.
   - rewrite /mvp_original_field hocc mvp_view_of_term_target.
-    exact (GR.interp_rename_on _ _ gs g' w Es _ (nested_tau_step_rename_on g0 kn tg mt caps #|md.(ind_bodies)|)
+    exact (GR.interp_rename_on _ _ gs g' w Es _ (nested_tau_step_at_rename_on g0 gt kn tg mt caps #|md.(ind_bodies)| tgof)
       (src_occb_ok _ _ _ _ htg)).
 Qed.
 
@@ -933,9 +931,9 @@ Proof.
     rewrite map_map. apply ST.map_eqS. intros t ht.
     destruct (andb_prop _ _ (proj1 (forallb_forall _ _) okb (rn t) (in_map _ _ _ ht))) as [hnoR hfree].
     have hso := mvp_indices_okb_spec kn tg md idx b c t hb hc ht.
-    refine (trans (GR.interp_rename_on _ _ gs g' w Es _ (nested_tau_step_rename_on g0 kn tg mt caps #|md.(ind_bodies)|)
+    refine (trans (GR.interp_rename_on _ _ gs g' w Es _ (nested_tau_step_at_rename_on g0 gt kn tg mt caps #|md.(ind_bodies)| tgof)
       (src_occb_ok _ _ _ _ hso)) _).
-    refine (trans (tau_free_interp g0 tg mt caps [] v _ _ Es hfree) _).
+    refine (trans (tau_free_interp gt tg mt caps [] v _ _ Es hfree) _).
     exact (tau_noR_interp gt w R _ Es Et hnoR rel).
   - cbn [mvp_fields nested_constructor_fields sfields_corr decl_type vass].
     cbn [mvp_fields nested_constructor_fields tau_fields_okb decl_type vass] in okb.
@@ -943,7 +941,7 @@ Proof.
     destruct (andb_prop _ _ okb) as [okd okr].
     have hq : nth_error Tc q = Some d. { have h := hL 0 d eq_refl. now rewrite Nat.add_0_r in h. }
     pose proof (e1 := tau_field_corr q d Es hq hEs capinv).
-    pose proof (e2 := tau_field_interp g0 hg0 tg mt caps nopi cnt pars [] v utl Bs Bsl q R Es Et tt okd hEt rel).
+    pose proof (e2 := tau_field_interp gt hgt tg mt caps nopi cnt pars [] v utl Bs Bsl q R Es Et tt okd hEt rel).
     split; [split|].
     + unfold sfield_sem. revert e2.
       destruct (classify_ifield _ _ _ _ _ tt); intros e2; first [exact (trans e1 e2)|exact e2].
@@ -976,14 +974,14 @@ Proof.
             - intros [mi ii] hi. rewrite /kn_bounded /=. cbn in hi.
               destruct (eqb_spec mi kn) as [->|]; [by rewrite eqb_refl in hi|reflexivity].
             - apply no_ind_occ_ok. move: hargs => /forallb_forall. now apply. }
-          exact (GR.interp_rename_on _ _ gs g' w Es _ (nested_tau_step_rename_on g0 kn tg mt caps #|md.(ind_bodies)|)
+          exact (GR.interp_rename_on _ _ gs g' w Es _ (nested_tau_step_at_rename_on g0 gt kn tg mt caps #|md.(ind_bodies)| tgof)
             (src_occb_ok _ _ _ _ hs0)). }
         unfold mvp_rename in ea. rewrite -ha map_app in ea.
         assert (eB : map (interp g' w Es) (container_args (ind_npars mt) q) ≡ Bs).
         { have h := @iblock_args_interp cf gt tg mt xpredT sht [] v Es Bs q Bsl hEs.
           unfold container_args in h |- *. rewrite map_map in h. rewrite map_map. exact h. }
         assert (eit : map (interp g' w Es) it ≡ map (interp gt w Et) it).
-        { refine (trans (tau_free_interp_map g0 tg mt caps [] v _ it Es okd') _).
+        { refine (trans (tau_free_interp_map gt tg mt caps [] v _ it Es okd') _).
           apply ST.map_eqS. intros a0 ha0. apply (tau_noR_interp gt w R a0 Es Et); [|exact rel].
           unfold tau_noR in noR |- *. apply forallb_forall. intros r hr.
           have h := proj1 (forallb_forall _ _) noR r hr. rewrite ett' in h. cbn in h.
