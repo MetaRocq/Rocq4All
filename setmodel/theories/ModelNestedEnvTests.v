@@ -343,6 +343,41 @@ Definition ctxtree_view :=
         (ncv_result [])))] |}.
 Definition ctxtree_block := nested_declaration_block nm_source Monomorphic_ctx [] [ctxtree_view] [].
 
+(** G7c-1 (B1): lambda key arguments whose body is the block at index
+    arguments over the captures and the lambda binder, in [ctxbox_env] and
+    over [T : nat -> Type0] ([kidx_block]). *)
+Definition kidx_clam body := tLambda nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) body.
+Definition kidx_ctxbox lam i := tInd (mkInd ctxbox_name 0) [] [lam; i].
+Definition kidx_clam_node body := kidx_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_constant (kidx_ctxbox (kidx_clam body) (tRel 0)))
+    (ncv_result [idx_succ (tRel 1)]))).
+(** [node (n : nat) (h : ctxbox (fun k => T k) n) : T (S n)]. *)
+Definition kidx_clam_var_block := kidx_clam_node (kidx_at (tRel 0)).
+(** [node (n : nat) (h : ctxbox (fun k => T 0) n) : T (S n)]. *)
+Definition kidx_clam_const_block := kidx_clam_node (kidx_at idx_zero).
+(** [node (n : nat) (h : ctxbox (fun _ => T n) n) : T (S n)]. *)
+Definition kidx_clam_cap_block := kidx_clam_node (kidx_at (tRel 1)).
+(** [node (n : nat) (h : ctxbox (fun k => T (S k)) n) : T (S (S n))], with G7a. *)
+Definition kidx_clam_succ_block := kidx_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_constant (kidx_ctxbox (kidx_clam (kidx_at (idx_succ (tRel 0)))) (tRel 0)))
+    (idx_arg (nfv_recursive 0 [tRel 1]) (ncv_result [idx_succ (idx_succ (tRel 2))])))).
+(** An index argument outside the [mvp_infer] fragment:
+    [node (n : nat) (h : ctxbox (fun k => T ((fun x => x) k)) n) : T (S n)]. *)
+Definition kidx_clam_app_block := kidx_clam_node (kidx_at (idx_id_app (tRel 0))).
+(** An ill-typed index argument: [node (n : nat) (h : ctxbox (fun k => T nat) n) : T (S n)]. *)
+Definition kidx_clam_illtyped_block := kidx_clam_node (kidx_at nmc_nat).
+(** The redex argument is bound by a product of the field:
+    [node (f : forall m : nat, ctxbox (fun k => T k) m) : T 1]. *)
+Definition kidx_clam_pi_block := kidx_block
+  (idx_arg (nfv_constant (tProd nm_name Sort.type0 Sort.type0 nmc_nat
+     (kidx_ctxbox (kidx_clam (kidx_at (tRel 0))) (tRel 0))))
+    (ncv_result [idx_succ idx_zero])).
+(** The redex argument is not a variable:
+    [node (n : nat) (h : ctxbox (fun k => T k) (S n)) : T (S n)]. *)
+Definition kidx_clam_redex_block := kidx_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_constant (kidx_ctxbox (kidx_clam (kidx_at (tRel 0))) (idx_succ (tRel 0))))
+    (ncv_result [idx_succ (tRel 1)]))).
+
 Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import E := ModelNestedEnv.ModelNestedEnv Z C.
 
@@ -602,7 +637,7 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof. vm_compute. reflexivity. Qed.
   Example kidx_cap_lam_deps_cap_ok : mvp_deps_capb pfbox_env nm_source (mvp_target_name pfbox_env nm_source) kidx_cap_lam_block = true.
   Proof. vm_compute. reflexivity. Qed.
-  Example kidx_cap_lam_copy_cap_rejected : mvp_copy_capb pfbox_env nm_source (mvp_target_name pfbox_env nm_source) kidx_cap_lam_block = false.
+  Example kidx_cap_lam_copy_cap_ok : mvp_copy_capb pfbox_env nm_source (mvp_target_name pfbox_env nm_source) kidx_cap_lam_block = true.
   Proof. vm_compute. reflexivity. Qed.
   Example kidx_cap_lam_rejected : mvp_nested_okb pfbox_env nm_source kidx_cap_lam_block = false.
   Proof. vm_compute. reflexivity. Qed.
@@ -628,7 +663,7 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof. vm_compute. reflexivity. Qed.
   Example kidx_lam_copy_rejected : mvp_copy_okb pfbox_env nm_source (mvp_target_name pfbox_env nm_source) kidx_lam_block = false.
   Proof. vm_compute. reflexivity. Qed.
-  Example kidx_lam_copy_cap_rejected : mvp_copy_capb pfbox_env nm_source (mvp_target_name pfbox_env nm_source) kidx_lam_block = false.
+  Example kidx_lam_copy_cap_ok : mvp_copy_capb pfbox_env nm_source (mvp_target_name pfbox_env nm_source) kidx_lam_block = true.
   Proof. vm_compute. reflexivity. Qed.
   Example kidx_lam_rejected : mvp_nested_okb pfbox_env nm_source kidx_lam_block = false.
   Proof. vm_compute. reflexivity. Qed.
@@ -729,5 +764,92 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof. vm_compute. reflexivity. Qed.
   Example ctxtree_caps_fn :
     map (mvp_caps_fn ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) ctxtree_block) [0; 1; 2] = [0; 1; 0].
+  Proof. vm_compute. reflexivity. Qed.
+  (** G7c-1 (B1): lambda key arguments at index arguments over the captures
+      and the lambda binder, in the capture mode.  The compiled copy is
+      [ctxbox_T : nat -> Type0 := mk (n : nat) (x : T n) : ctxbox_T n]. *)
+  Example kidx_clam_var_copy_cap_ok : mvp_copy_capb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_var_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_var_copy_rejected : mvp_copy_okb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_var_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_var_rejected : mvp_nested_okb ctxbox_env nm_source kidx_clam_var_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_var_nested_cap_ok : mvp_nested_cap_okb ctxbox_env nm_source kidx_clam_var_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_var_env_ok : mvp_env_okb ((nm_source, InductiveDecl kidx_clam_var_block) :: ctxbox_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_const_copy_cap_ok : mvp_copy_capb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_const_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_const_copy_rejected : mvp_copy_okb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_const_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_const_rejected : mvp_nested_okb ctxbox_env nm_source kidx_clam_const_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_const_nested_cap_ok : mvp_nested_cap_okb ctxbox_env nm_source kidx_clam_const_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_const_env_ok : mvp_env_okb ((nm_source, InductiveDecl kidx_clam_const_block) :: ctxbox_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_cap_copy_cap_ok : mvp_copy_capb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_cap_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_cap_copy_rejected : mvp_copy_okb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_cap_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_cap_rejected : mvp_nested_okb ctxbox_env nm_source kidx_clam_cap_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_cap_nested_cap_ok : mvp_nested_cap_okb ctxbox_env nm_source kidx_clam_cap_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_cap_env_ok : mvp_env_okb ((nm_source, InductiveDecl kidx_clam_cap_block) :: ctxbox_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_succ_copy_cap_ok : mvp_copy_capb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_succ_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_succ_copy_rejected : mvp_copy_okb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_succ_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_succ_rejected : mvp_nested_okb ctxbox_env nm_source kidx_clam_succ_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_succ_nested_cap_ok : mvp_nested_cap_okb ctxbox_env nm_source kidx_clam_succ_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_succ_env_ok : mvp_env_okb ((nm_source, InductiveDecl kidx_clam_succ_block) :: ctxbox_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_var_key_caps : map (fun k => #|mvp_key_caps ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_var_block k|)
+    (mvp_keys ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_var_block) = [1].
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_cap_deps_rejected : mvp_deps_okb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_cap_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** First-version restrictions of G7c-1. *)
+  Example kidx_clam_app_copy_cap_rejected : mvp_copy_capb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_app_rejected_cap : mvp_nested_cap_okb ctxbox_env nm_source kidx_clam_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_app_env_rejected : mvp_env_okb ((nm_source, InductiveDecl kidx_clam_app_block) :: ctxbox_env) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_illtyped_copy_cap_rejected : mvp_copy_capb ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_illtyped_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_illtyped_rejected_cap : mvp_nested_cap_okb ctxbox_env nm_source kidx_clam_illtyped_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_illtyped_env_rejected : mvp_env_okb ((nm_source, InductiveDecl kidx_clam_illtyped_block) :: ctxbox_env) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_pi_tau_rejected : TauCorr.tau_block_okb (mvp_target_name ctxbox_env nm_source)
+      (mvp_compile ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_pi_block) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_pi_rejected : mvp_nested_okb ctxbox_env nm_source kidx_clam_pi_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_pi_rejected_cap : mvp_nested_cap_okb ctxbox_env nm_source kidx_clam_pi_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_pi_env_rejected : mvp_env_okb ((nm_source, InductiveDecl kidx_clam_pi_block) :: ctxbox_env) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_redex_tau_rejected : TauCorr.tau_block_okb (mvp_target_name ctxbox_env nm_source)
+      (mvp_compile ctxbox_env nm_source (mvp_target_name ctxbox_env nm_source) kidx_clam_redex_block) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_redex_rejected : mvp_nested_okb ctxbox_env nm_source kidx_clam_redex_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_redex_rejected_cap : mvp_nested_cap_okb ctxbox_env nm_source kidx_clam_redex_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_clam_redex_env_rejected : mvp_env_okb ((nm_source, InductiveDecl kidx_clam_redex_block) :: ctxbox_env) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** The lambda keys of [pfbox] now pass the copy check of the capture mode;
+      the blocks stay rejected, the field being a function into the block. *)
+  Example kidx_lam_tau_rejected : TauCorr.tau_block_okb (mvp_target_name pfbox_env nm_source)
+      (mvp_compile pfbox_env nm_source (mvp_target_name pfbox_env nm_source) kidx_lam_block) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_cap_lam_tau_rejected : TauCorr.tau_block_okb (mvp_target_name pfbox_env nm_source)
+      (mvp_compile pfbox_env nm_source (mvp_target_name pfbox_env nm_source) kidx_cap_lam_block) = false.
   Proof. vm_compute. reflexivity. Qed.
 End ModelNestedEnvTests.

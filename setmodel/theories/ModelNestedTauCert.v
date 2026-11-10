@@ -101,6 +101,7 @@ Let copies := mvp_copy_indices Σ kn target md k cmd.
 Let caps := mvp_key_caps Σ kn target md k.
 Let m := #|caps|.
 Let capTs := map nb_type caps.
+Let alt := mvp_beta_alt Σ target md caps k cmd.
 
 Lemma tau_copy_nth b : b < w -> nth_error copies b = Some (o + (base + b)).
 Proof.
@@ -143,7 +144,7 @@ Qed.
 
 
 Lemma tau_copy_ifields_certb q T result ic seen :
-  mvp_beta_fieldsb Σ target md m (mvp_cap_doms caps) k cmd seen q T ->
+  mvp_beta_fieldsb Σ target md alt m (mvp_cap_doms caps) k cmd seen q T ->
   mvp_icontainer_fields_ok Cn target w cmd.(ind_npars) uv ics q T ->
   tau_cfields_freeb target cmd.(ind_npars) q T ->
   tau_nopi_fieldsb target xpredT uvt mt.(ind_npars) (q + m)
@@ -161,13 +162,13 @@ Proof.
     change (map _ T) with (mvp_inst_sorts k.1.2 T).
     move=> /andP [hnp hnT] hidx.
     rw tau_copy_ifield_certb //.
-    { intros t' eb. exact (proj1 (mvp_beta_fieldb_some Σ target md m (mvp_cap_doms caps) k q d t' hbf eb)). }
+    { intros t' eb. exact (proj1 (mvp_beta_fieldb_some Σ target md alt m (mvp_cap_doms caps) k q d t' hbf eb)). }
     apply (IH _ _ hbT); [exact hT|exact hfT|exact hnT|]. move: hidx. have -> : q + S #|T| = S q + #|T| by lia. exact.
 Qed.
 
 Context (hin : In k (mvp_keys Σ kn target md)) (hc : mvp_container Σ k = Some cmd)
   (hok : mvp_icontainer_ok target k cmd) (hfree : tau_container_freeb target cmd)
-  (hbk : mvp_beta_key_okb Σ target md m (mvp_cap_doms caps) k cmd)
+  (hbk : mvp_beta_key_okb Σ target md alt m (mvp_cap_doms caps) k cmd)
   (nopi : tau_nopib target mt xpredT).
 
 Lemma tau_compile_ictor_certb b bc c : nth_error cmd.(ind_bodies) b = Some bc -> In c bc.(ind_ctors) ->
@@ -177,7 +178,7 @@ Lemma tau_compile_ictor_certb b bc c : nth_error cmd.(ind_bodies) b = Some bc ->
 Proof.
   intros hb hcc.
   have hbt := mvp_compile_body Σ kn target md k cmd b bc hin hc hb.
-  have hbf : mvp_beta_fieldsb Σ target md m (mvp_cap_doms caps) k cmd false 0 (List.rev c.(cstr_args)).
+  have hbf : mvp_beta_fieldsb Σ target md alt m (mvp_cap_doms caps) k cmd false 0 (List.rev c.(cstr_args)).
   { move: hbk => /andP [hb1 _]. exact (proj1 (mvp_ctors_allb_spec cmd _) hb1 bc c (nth_error_In _ _ hb) hcc). }
   move: hok => /forallb_forall /(_ bc (nth_error_In _ _ hb)) /forallb_forall /(_ c hcc) /andP [hf hci].
   move: hfree => /forallb_forall /(_ bc (nth_error_In _ _ hb)) /forallb_forall /(_ c hcc) /andP [hff hfi].

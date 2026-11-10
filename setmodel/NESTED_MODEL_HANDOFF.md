@@ -5651,7 +5651,150 @@ A key `fun k1 .. kn => T ..` needs the full application spine, i.e. a COMPILER c
 `Some`; where it newly returns `Some`, the unreduced field made the block rejected before). Which check
 rejects such blocks today has not been determined: if none does, the stop rule applies.
 
-RESUME HERE (G7b-2 DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30.
+#### G7c-1 DONE (2026-11-10)
+
+Single-binder lambda key arguments whose body is the block at INDEX arguments over the captures and the lambda
+binder, in the capture mode. No compiler change. Targets `ctxbox (fun k => T k) n`, `ctxbox (fun k => T 0) n`,
+`ctxbox (fun _ => T n) n`, `ctxbox (fun k => T (S k)) n` are accepted (`ctxbox_env`).
+
+DEVIATION from the design above, layers 1 (b) / 2 (b) (made under the stop-rule exemption: it only affects
+blocks rejected before, and is cheap to widen). The risky point of layer 2 was validated first and the pure
+form of R2 does NOT go through: a β-field of a copy constructor is always a LATE field (`hgb`: no β before the
+lead), and at a late field `copy_fields_typed` has no typing of the unreduced field `X` in the copy context
+(the context is `Ξ' ++ subst_context .. (firstn g A)`, not the substituted field context, so `copy_lead` does
+not apply, and transferring from the uncompiled context would need strengthening). So "invert the typing of
+`X`" is not available, and the provenance of the lambda inside `X` cannot be read off `mvp_beta_redb` on the
+reduct. Instead of widening `mvp_beta_redb` (design (b)), the provenance is established by a decidable CHECK on
+the unreduced field, and the reduct is then typed by substitution exactly as R2 intended:
+
+- `mvp_beta_clamb caps ui cands d X s` (new, `NestedMvpTarget.v`, section `BetaChecks`) walks the Π-spine of
+  `X` with the same conditions on the domains as `mvp_beta_redb` and, at the leaf `tApp .. lam x`, asks that
+  `lam` is SYNTACTICALLY `lift0 (d - #|caps|) a` for a key argument `a` of the occurrence (`cands` = the key
+  arguments paired with the container parameters) which passes `mvp_clam_arg_mb` and whose codomain sort is
+  the field sort (`mvp_lam_sortb`). `mvp_beta_alt caps k cmd q X s` instantiates it at
+  `combine k.2 (rev cmd.(ind_params))` and depth `#|caps| + q`.
+- The field check is `mvp_beta_okb .. X && (mvp_beta_redb (m + q) t' s || alt q X s)`: `old || new`.
+  `mvp_beta_fieldb`, `mvp_beta_fieldsb`, `mvp_beta_key_okb` take the alternative as a new FIRST parameter
+  `alt : nat -> term -> sort -> bool`; the closed gate passes `mvp_beta_noalt` (constantly false, so the closed
+  check is literally the old one), the capture gate passes `mvp_beta_alt`. Widening lemmas
+  `mvp_beta_fieldb_of_old`, `mvp_beta_fieldsb_of_old`, `mvp_beta_key_okb_of_old`; `mvp_beta_fieldb_some_old`
+  recovers the old conjunction for `mvp_beta_noalt`.
+- `mvp_beta_redb` and `mvp_beta_red_typed` are UNTOUCHED. The index arguments of the reduct are not rechecked.
+- Typing (`copy_beta_clam_typed`): the body of the key lambda is typed in `Σt ;;; params ,,, Γc ,, k : A`
+  (from `mvp_clam_arg_mb`), weakened by the copy fields `Ξ` under the binder, and the redex argument, a
+  variable by `mvp_beta_okb` whose `mvp_beta_doms` entry is the closed `A`, is substituted with the PCUIC lemma
+  `substitution0`. No `subject_reduction`, no inversion of an application.
+
+Why the syntactic lift is the right provenance: in the copy constructor the container parameters are replaced
+by the key arguments lifted over the copy fields, so the head of the redex of a specialised field IS
+`lift0 q a` (with `d - #|caps| = q`). A lambda that is not literally a key argument (for instance one written
+in the container's own field type) is not covered by the alternative and falls back to the old check.
+
+| Layer | File | What |
+|---|---|---|
+| 0 compiler | none | |
+| 1 checks | `NestedMvpTarget.v` | `mvp_clam_arg_mb` (+ `_inv`, `_rel`), new LAST disjunct of `mvp_arg_capb`; `mvp_arg_g7b2_capb`, `mvp_arg_capb_of_g7b2`; `mvp_lam_sortb`, `mvp_beta_clamb`, `mvp_beta_alt`, `mvp_beta_noalt`; `alt` parameter of `mvp_beta_fieldb` / `mvp_beta_fieldsb` / `mvp_beta_key_okb` with the `_of_old` lemmas; `mvp_beta_fieldb_some` (now `okb /\ (redb \|\| alt)`), `mvp_beta_fieldb_some_old`; gates: closed `mvp_beta_noalt`, capture `mvp_beta_alt` |
+| 2 typing | `NestedMvpCtorTyping.v` | `copy_closed_0`, `copy_iind_src` (the index-instance typing of the G7b-2 branch, factored over an arbitrary context extension), `copy_clam_src`, `copy_clam_tgt`, new first branch of `copy_arg_src` (`type_Lambda` + `type_Conv` as the old lam branch); `copy_existsb_sig`, `copy_beta_doms_inv`, `copy_beta_clam_typed`; hypothesis `hbeta` of `copy_fields_typed` now gives `mvp_beta_okb /\ (redb \|\| alt)`; `copy_ncc_typed`, `copy_ncc_indices`, `mvp_copy_hyps` on `mvp_beta_alt` |
+| 3 closed mode | `ModelNestedMvpCorr.v` | threading only (`mvp_beta_noalt`, `mvp_beta_fieldb_some_old`) |
+| 4 capture mode | `ModelNestedTauSource.v`, `ModelNestedTauCert.v` | `tau_lam_arg` with `container_args npars (S m) ++ idx` (no condition on `idx`); lam case of `tau_arg_mem` by `tau_idirect_small (scons x Ecap) (S m)`; new case of `tau_args_of_capb` (the old lam case gives `idx = []`); `ModelNestedTauCert.v` threads `alt` and still uses only the `mvp_beta_okb` half; `tau_ifield_certb` and the semantic β-lemma of `ModelNestedTauCorr.v` unchanged, as expected |
+| gate | `ModelNestedEnv.v` | no edit (the gate calls `mvp_copy_capb`) |
+
+`mvp_clam_arg_mb caps ui a p`: `a = tLambda na sA (Sort.super b) A (tSort b) (tInd ind u pars)` against the
+container parameter type `tProd na' sA (Sort.super b) A (tSort b)` (after `ui`), with the conditions of
+`mvp_lam_arg_mb` on `A` (closed, universe-free, `mvp_check .. [] A (tSort sA)`, relevance), the block name,
+`u == mvp_instance md`, `ind_sort == b`, and, with `idx := skipn np pars`,
+`pars == mvp_params_at np (S #|caps|) ++ idx`, `forallb mvp_cidx_arg_okb idx`,
+`mvp_inst_check (lookup_global D) mvp_mono_inst (params ,,, nested_binders_context caps ,, vass na sA A) idx
+(rev (lift_context (S #|caps|) 0 bd.(ind_indices)))`. For an index-free body it accepts what `mvp_lam_arg_mb`
+accepts (`idx = []`); the old disjunct is kept anyway.
+
+Changed checks, all `old || new`: `mvp_arg_capb` (`mvp_arg_capb_of_g7b2`); the β-field check of the capture
+gate (`mvp_beta_key_okb_of_old`). The closed gate is unchanged (`mvp_arg_okb` untouched, `mvp_beta_noalt`), so
+`genv_checked` is unchanged on every block accepted before, and so is every compiled target (no compiler
+edit). The three final theorems of `NestedEnvConsistency.v` are untouched.
+
+Restrictions of G7c-1 (decidable, all on blocks rejected before G7c-1):
+
+1. Capture mode only (`kidx_clam_*_copy_rejected`, `kidx_clam_*_rejected`: the closed gate rejects all four
+   accepted targets).
+2. ONE binder, of a closed, universe-free, block-free type `A` in the `mvp_check` fragment; the container
+   parameter has exactly the type `A -> Type_b` and `b` is the sort of the block body (multi-binder: G7c-3).
+3. The body is the block itself at the uniform parameters, monomorphic instance, and at index arguments that
+   are universe-free and pass `mvp_inst_check` over `params ,,, captures ,, k`: they lie in the `mvp_infer`
+   fragment (`kidx_clam_app_block`) and are well typed (`kidx_clam_illtyped_block`). Constructor applications
+   are in the fragment (`kidx_clam_succ_block`).
+4. The β-redex of the specialised container field must have the key lambda itself as its head (syntactic
+   test, see above) and a VARIABLE as argument whose domain entry is the closed `A` (`mvp_beta_okb`, unchanged):
+   a capture, or a Π-bound variable of the field's spine. A Π-bound redex argument passes the copy check and
+   is then refused by `tau_nopib` (function field into the block): `kidx_lam_block`, `kidx_cap_lam_block`
+   (`pfbox`). A redex argument bound by an earlier container field is G7c-2 (B10).
+5. Unchanged: captured field types closed, capture sorts, `mvp_caps_okb`, weak dependency check
+   (`kidx_clam_cap_deps_rejected` shows the strict one fails on `fun _ => T n`).
+
+Tests (`ModelNestedEnvTests.v`). GATE FLIPS on existing tests: NONE. Two existing tests of the INTERMEDIATE
+copy check flip, exactly the new feature (a lambda key over the block at indices now passes `mvp_copy_capb`);
+their blocks stay rejected at both gates and at `mvp_env_okb`, now pinned on `tau_block_okb`:
+
+- `kidx_cap_lam_copy_cap_rejected` (`mvp_copy_capb pfbox_env .. kidx_cap_lam_block = false`)
+  -> `kidx_cap_lam_copy_cap_ok` (`= true`); unchanged `kidx_cap_lam_deps_cap_ok`, `kidx_cap_lam_rejected`,
+  `kidx_cap_lam_rejected_cap`, `kidx_cap_lam_env_rejected`; new `kidx_cap_lam_tau_rejected`.
+- `kidx_lam_copy_cap_rejected` (`mvp_copy_capb pfbox_env .. kidx_lam_block = false`) -> `kidx_lam_copy_cap_ok`
+  (`= true`); unchanged `kidx_lam_copy_rejected`, `kidx_lam_rejected`, `kidx_lam_rejected_cap`; new
+  `kidx_lam_tau_rejected`.
+
+New blocks, all in `ctxbox_env` over `kidx_block` (`T : nat -> Type`), built with `kidx_clam`, `kidx_ctxbox`,
+`kidx_clam_node`:
+
+| Block | Shape | Verdicts |
+|---|---|---|
+| `kidx_clam_var_block` | `node (n : nat) (h : ctxbox (fun k => T k) n) : T (S n)` | accepted: `kidx_clam_var_copy_cap_ok`, `kidx_clam_var_nested_cap_ok`, `kidx_clam_var_env_ok`, `kidx_clam_var_key_caps` (one capture); closed mode `kidx_clam_var_copy_rejected`, `kidx_clam_var_rejected` |
+| `kidx_clam_const_block` | `.. ctxbox (fun k => T 0) n ..` | same five names with `const` |
+| `kidx_clam_cap_block` | `.. ctxbox (fun _ => T n) n ..` | same five names with `cap`, and `kidx_clam_cap_deps_rejected` (strict dependency check) |
+| `kidx_clam_succ_block` | `node (n : nat) (h : ctxbox (fun k => T (S k)) n) (t : T n) : T (S (S n))` | same five names with `succ` |
+| `kidx_clam_app_block` | index argument `(fun x => x) k` | rejected: `kidx_clam_app_copy_cap_rejected`, `kidx_clam_app_rejected_cap`, `kidx_clam_app_env_rejected` |
+| `kidx_clam_illtyped_block` | body `T nat` | same three names with `illtyped` |
+| `kidx_clam_pi_block` | `node (f : forall m : nat, ctxbox (fun k => T k) m) : T 1` | rejected: `kidx_clam_pi_tau_rejected`, `kidx_clam_pi_rejected`, `kidx_clam_pi_rejected_cap`, `kidx_clam_pi_env_rejected` |
+| `kidx_clam_redex_block` | `node (n : nat) (h : ctxbox (fun k => T k) (S n)) : T (S n)` | same four names with `redex` |
+
+Evaluated (`mvp_copy_okb`, `mvp_copy_capb`, `mvp_deps_okb`, `mvp_deps_capb`, `tau_block_okb`, closed gate,
+capture gate, `mvp_env_okb`): var, const, succ `(F,T,T,T,T,F,T,T)`; cap `(F,T,F,T,T,F,T,T)`; app, illtyped
+`(F,F,T,T,T,F,F,F)`; pi, redex `(T,T,T,T,F,F,F,F)`; `kidx_cap_lam_block` `(F,T,F,T,F,F,F,F)`; `kidx_lam_block`
+`(F,T,T,T,F,F,F,F)`; `ptree_lam_block` (`pbox_env`, B10) `(F,F,T,T,T,F,F,F)`, unchanged; `ctxtree_block`
+unchanged. On the `pi` and `redex` blocks the occurrence is not collected as a key at all (`mvp_keys = []`: it sits under
+a Π, respectively its parameter argument `S n` is not a bare variable), so the copy checks hold vacuously and the
+uncompiled field is refused by `tau_block_okb` and by the closed gate; this was already so before G7c-1. Note
+that in the accepted targets the redex argument is the container PARAMETER `n` of `ctxbox`, instantiated by the
+key argument `tRel 0` (a capture): that half of B10 needs nothing more.
+
+Probe10 after G7c-1: identical to the output after G7b-2 (no field of the typing block unlocked; the typing
+block needs G7c-2/3 first). `Print Assumptions checked_sprop_consistency`: identical (27 IZFU `Z.*` parameters
+and the primitive Int63/Float/String axioms).
+
+RESUME HERE (G7c-1 DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30
+(0 behind at the time of the commit). G7c-1 is the commit carrying this paragraph; see "G7c-1 DONE" above.
+
+Decision 6 (made under the stop-rule exemption, only blocks rejected before are affected, cheap to widen): the
+indexed β-reduct is typed by substitution (R2), but its provenance comes from a decidable syntactic check on the
+unreduced field (`mvp_beta_clamb`: the head of the redex is a lifted key argument passing `mvp_clam_arg_mb`),
+not from an inversion of the field's typing, which is not available at late fields. `mvp_beta_redb` is
+unchanged; the β-field check is `old || alt`, with `alt` constantly false in the closed gate.
+
+Full chain on the G7c-1 tree (2026-11-10, run on exactly the sources of the G7c-1 commit before committing):
+`make -k -j16` in utils, common, pcuic, template, export, safechecker, setmodel, pipeline all status 0 (the
+subset builds had rebuilt everything; the chain itself compiled only `NestedMvpBodyCheckTests.v`); 342 setmodel
+`.v` files, no missing or stale `.vo`. `tools/test-nested-positivity.py`: 52 PASS lines, then the known failure
+at its last check only (`expected 15 PCUIC typing constructors, found 18`, not ours);
+`tools/test-universe-state.py` and `tools/test-nested-universe-sharing.py` pass. Probe10 and
+`Print Assumptions checked_sprop_consistency` identical to G7b-2 (27 IZFU `Z.*` parameters, primitive
+Int63/Float/String axioms).
+
+Next action: G7c-2 (B10: β-redex argument bound by an earlier container FIELD; lambda keys of indexed
+containers). Write its design in this file first (see the notes under "G7c-2" in "G7c design"; the semantic
+side is the crux: `tfields_corr` (`ModelNestedTauCopy.v`) quantifies over arbitrary field values, the β-lemma
+`tau_spec_beta` (`ModelNestedTauCorr.v`) needs the value of the earlier field to be a member of its type).
+Then G7c-3 (multi-binder lambda keys; compiler change in `mvp_beta` with an invariance lemma).
+
+Previous RESUME HERE (G7b-2 DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30.
 Commits since the design pass a0b6204f9: 2f74c06e4 (G7a), 33bfacc24 (G7a docs), 688840e13 (G7b design),
 afd26b3e0 (G7b-1), ecbffb29d (G7b-1 docs), then the G7b-2 commit carrying this paragraph and its docs commit.
 
