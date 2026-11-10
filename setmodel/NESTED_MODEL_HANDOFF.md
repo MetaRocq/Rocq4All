@@ -5161,6 +5161,34 @@ Test target: `ctxbox (P : nat -> Type0) (n : nat) := mk : P n -> ctxbox P
 n`, `node (n : nat) (h : ctxbox (fun k => Tree) n)` (probe source:
 `scratchpad/g6e/Cx.v`).
 
+Session state 2 (commits 19060ae06, 6b5f133d3, 883dab6ed; step 2 DONE; gate
+still closed, no verdict changed): `ModelNestedTauSource.v` Section
+TContainer (over `mt := mvp_compile rest kn tg md`, `gt := block_step g0 tg
+mt`, `g' := tau_target_genv g0 tg mt caps`, `gs := nested_tau_step g0 kn tg
+mt caps #|bodies|`, hypotheses `mvp_copy_capb`, `tau_block_okb tg mt`, source
+monomorphic) now proves:
+- `tau_args_of_capb` (the gate's `mvp_args_capb` gives the four semantic key
+  argument forms), `interp_abstract`, `mvp_abstract_rename`;
+- `tau_container_field_transfer`: a capturing occurrence field read in `gs`
+  is the τ-image of its value-indexed copy read in `g'`;
+- Section TCtor/TBody: `tau_field_corr`, `tau_sfields_corr` (fields
+  induction with the capture invariant: a captured field is fixed, closed
+  and its value is typed by the renamed type), `tau_sctors_corr`,
+  `tau_ptel_target`, `tau_penv_transfer` and
+  `tau_ind_sem_transfer : caps i = 0 -> tau_img gt tg mt xpredT caps [] v Bs
+  i Is ≡ ind_sem gs md b [] v (Bs ++ Is)`.
+  These are stated under two SEMANTIC hypotheses still to be discharged:
+  `certs` (every key's copies satisfy `tau_icopies_certb`; step 4, choice
+  (i)) and `caps_copies` (`caps j = #|mvp_key_caps k|` on the copies of `k`;
+  by the definition of `caps` chosen in step 3), plus the gate checks
+  `mvp_deps_okb`, `mvp_fields_okb`, `mvp_bounded_okb`, `mvp_caps_okb`,
+  `mvp_indices_okb`.
+Remaining: step 3 (`ModelNestedTauNewInd.v`: every `ni_*` over
+`nested_tau_step`; reuse `sfields_fwd`/`sfields_bwd` of
+`ModelNestedTauCopy.v` to move telescopes between `gs` and `gt`; `ni_rec` by
+`nested_lfp_ind` on `tau_rel`), step 4 (certificate for compiler output,
+two-mode gate, tests, Probe10, README, Print Assumptions, full chain).
+
 Previous RESUME HERE (G6 (A) done, 2026-11-09). Lambda key arguments with Π-bound
 β-fields are accepted end to end (`pfbox (fun _ => Tree)`). Deferred G6 (A)
 extensions: closed redex arguments (`P 0`, needs an `xok` oracle in
