@@ -86,6 +86,7 @@ Proof.
 Qed.
 
 Section Cert.
+Context {orc : NestedMvpInfer.mvp_orc}.
 Context (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body)
   (k : mvp_key) (cmd : mutual_inductive_body).
 Let o := #|md.(ind_bodies)|.

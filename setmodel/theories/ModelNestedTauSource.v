@@ -417,6 +417,7 @@ Proof.
 Qed.
 
 Section TContainer.
+Context {orc : NestedMvpInfer.mvp_orc}.
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (g0 : genv) (hg0 : genv_ok g0)
   (caps : nat -> nat).

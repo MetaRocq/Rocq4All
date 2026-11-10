@@ -24,6 +24,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICTy
   PCUICGuardSpecification PCUICWfUniverses.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpCompile NestedMvpInfer NestedMvpILead NestedMvpConv.
 Set Default Goal Selector "!".
+Section WithOrc1.
+Context {orc : mvp_orc}.
+
 
 (** ** Contexts checked up to conversion *)
 Section CtxCv.
@@ -74,7 +77,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   {gcc : GuardCheckerCorrect}.
 Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
-  (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u).
+  (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
+  {hup : mvp_up_sound (global_constraints Σ.1)}.
 
 Theorem mvp_ctx_check_cv_sound cv (hcv : mvp_cv_sound Σ cv) Γ Δ : mvp_ctx_check_cv cv Γ Δ -> wf_local Σ Γ ->
   forallb (fun d => wf_universes Σ d.(decl_type)) Δ -> wf_local Σ (Γ ,,, Δ).
@@ -265,7 +269,7 @@ Proof. reflexivity. Qed.
 (** The oracle of the copy-side checks: the same generator as the gate's
     ([mvp_gate_cv]), in the environment without the block. *)
 Definition mvp_copy_cv (Σ : global_declarations) : context -> Sort.t -> term -> term -> bool :=
-  mvp_cv_cong (lookup_global Σ) mvp_poly_inst Σ.
+  mvp_cv_ext (lookup_global Σ) mvp_poly_inst Σ.
 
 (** The lead restriction of a container, up to conversion. *)
 Definition mvp_copy_lead_cvb (cv : context -> Sort.t -> term -> term -> bool) (Σ : global_declarations)
@@ -330,3 +334,5 @@ Lemma mvp_copy_indices_cvb_mono (cv1 cv2 : context -> Sort.t -> term -> term -> 
 Proof.
   rewrite /mvp_copy_indices_cvb. apply forallb_impl => bc _. apply (mvp_copy_ix_cvb_mono cv1 cv2 hcv).
 Qed.
+
+End WithOrc1.

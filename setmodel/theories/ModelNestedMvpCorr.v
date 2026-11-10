@@ -22,6 +22,9 @@ Set Default Goal Selector "!".
 
 Module ModelNestedMvpCorr (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelGenericBlockRealization.ModelGenericBlockRealization Z C.
+Section WithOrc1.
+Context {orc : NestedMvpInfer.mvp_orc}.
+
 
 Lemma rels_eqb_refl ks : rels_eqb ks (map tRel ks) = true.
 Proof. induction ks; cbn; [reflexivity|]. now rewrite Nat.eqb_refl IHks. Qed.
@@ -543,4 +546,6 @@ Proof.
   apply forallb_forall. intros c hc. move: (hok' c hc) (hcnt' c hc) => hf /andP [hfc ->].
   by rewrite (mvp_icontainer_fields_ok_of _ _ _ _ _ _ _ _ hf hfc).
 Qed.
+
+End WithOrc1.
 End ModelNestedMvpCorr.

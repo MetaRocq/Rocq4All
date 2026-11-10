@@ -23,6 +23,9 @@ From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclaratio
   ModelPCUICLemmas NestedMvpInfer NestedMvpCtxInst NestedMvpILead NestedMvpIContainer.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
+Section WithOrc1.
+Context {orc : mvp_orc}.
+
 
 (** ** The identity instantiation of a parameter telescope *)
 
@@ -684,6 +687,7 @@ Let Σt := arities_env Σ target mt.
 Let sw := mvp_swap kn target.
 Local Notation rn := (nested_map_names sw).
 
+Context {hup : mvp_up_sound (global_constraints Σ0)}.
 Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (fkn : fresh_global kn Σ0.(declarations)) (ftg : fresh_global target Σ0.(declarations))
   (ne : kn <> target)
@@ -1298,7 +1302,7 @@ Proof.
             have hu : wf_universes Σs T'.
             { have h := proj1 (andb_prop _ _ (typing_wf_universes (Σ := Σs) mvp_wf_source hty)).
               rewrite -el' wf_universes_lift in h. exact (h _ _). }
-            have hs := mvp_check_app_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs)
+            have hs := mvp_check_app_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) (hup := hup)
               _ _ _ hc mvp_params_wf_src hu.
             have h5 := mvp_typing_swap _ _ _ hs. rewrite /nested_map_context mvp_params_fixed in h5. cbn in h5.
             have h6 := weakening Σt md.(ind_params) Ξc _ _ wfΣt hw h5. cbn in h6.
@@ -1317,7 +1321,7 @@ Proof.
             have hwΓ0 : wf_local Σs (md.(ind_params) ,,, List.rev (firstn g Ξ1)).
             { have hwl := typing_wf_local hty. rewrite -{1}(firstn_skipn g Ξ1) List.rev_app_distr in hwl.
               rewrite /app_context -app_assoc in hwl. exact (wf_local_app_l _ (_ ++ _) _ hwl). }
-            have hs := mvp_check_app_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs)
+            have hs := mvp_check_app_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) (hup := hup)
               _ _ _ hc hwΓ0 hu.
             have h5 := mvp_typing_swap _ _ _ hs. rewrite mvp_params_app in h5.
             destruct hinv as [Ξr eΞ].
@@ -2398,20 +2402,20 @@ Proof.
     have h := hass _ (nth_error_In _ _ hn').
     move: h. by destruct d as [na [bd|] T sd]. }
   have hcvu : mvp_cv_sound Σu (mvp_copy_cv D)
-    by exact (mvp_cv_cong_sound (lookup_global D) mvp_poly_inst Σu wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σu) D).
+    by exact (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σu wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σu) D).
   have hcvs : mvp_cv_sound Σ (mvp_copy_cv D)
-    by exact (mvp_cv_cong_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
+    by exact (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
   move: hc. rewrite /mvp_copy_ix_cvb /mvp_copy_ixb.
   destruct (mvp_ctx_check_app (lookup_global D) mvp_poly_inst [] bc.(ind_indices)) eqn:hc; cbn [orb].
   - intros _.
-    have hw := mvp_ctx_check_app_sound (lookup_global D) mvp_poly_inst Σu (fun _ => eq_refl) (mvp_poly_inst_sound Σu)
+    have hw := mvp_ctx_check_app_sound (lookup_global D) mvp_poly_inst Σu (fun _ => eq_refl) (mvp_poly_inst_sound Σu) (hup := hup)
       [] _ hc localenv_nil hI'.
     exact (hbr1 (hw gc) (mvp_ctx_check_app_assumptions _ _ _ _ hc)).
   - move=> hor. destruct (Bool.orb_true_elim _ _ hor) as [hor1|h3];
       [destruct (Bool.orb_true_elim _ _ hor1) as [h1|hcg]; [move/andP: h1 => [hcj hfree]|]|move/andP: h3 => [hcj hfree]].
     + have hJ : forallb (fun d => wf_universes Σ d.(decl_type)) (mvp_key_indices k bc).
       { move: hfree. apply forallb_impl. intros d _ hd. exact (mvp_ufreeb_wf Σ ue _ hue hd). }
-      have hw := mvp_ctx_check_app_sound (lookup_global D) mvp_poly_inst Σ (fun _ => eq_refl) (mvp_poly_inst_sound Σ)
+      have hw := mvp_ctx_check_app_sound (lookup_global D) mvp_poly_inst Σ (fun _ => eq_refl) (mvp_poly_inst_sound Σ) (hup := hup)
         [] _ hcj localenv_nil hJ.
       exact (hbr2 (hw gc) (mvp_ctx_check_app_assumptions _ _ _ _ hcj) isT).
     + pose proof (mvp_ctx_check_cv_sound (lookup_global D) mvp_poly_inst Σu wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σu)
@@ -2597,7 +2601,7 @@ Proof.
     rewrite nth_error_mapi in hi. destruct (nth_error bc.(ind_indices) i) as [e|] eqn:he; cbn in hi; [|discriminate].
     injection hi as <-. rewrite [wf_universes _ _]wf_universes_lift. exact (proj1 (forallb_forall _ _) huI e (nth_error_In _ _ he)). }
   pose proof (mvp_inst_check_cvi_sound (lookup_global D) mvp_poly_inst Σu wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σu) _
-    (mvp_cv_cong_sound (lookup_global D) mvp_poly_inst Σu wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σu) D)
+    (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σu wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σu) D)
     _ _ _ hck hwl hu' huΔ) as ci.
   have ci1 := copy_lead_inst Λ _ _ ha ci.
   have hw1 : wf_local Σt (md.(ind_params) ,,, (subst_context (List.rev k.2) 0 (subst_instance ui Λ) ++ Γc) ,,, Ξ')
@@ -2667,7 +2671,7 @@ Proof.
   have huΔ : forallb (fun d => wf_universes Σs d.(decl_type)) (List.rev (mvp_key_indices k bc))
     by rewrite forallb_rev; exact (wf_local_decl_universes Σs mvp_wf_source _ hwis).
   pose proof (mvp_inst_check_cvi_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) _
-    (mvp_cv_cong_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) D)
+    (mvp_cv_ext_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) D)
     _ _ _ hck hwl hu' huΔ) as ci.
   have ci1 := rename_ctx_inst sw (fun Γ t T => lift_typing typing Σs Γ (TermTyp t T))
       (fun Γ t T => lift_typing typing Σt Γ (TermTyp t T)) _ (nested_map_context sw (md.(ind_params) ,,, Γ0)) _ _
@@ -3513,7 +3517,7 @@ Proof.
   { rewrite forallb_rev. have h := wf_local_decl_universes Σs mvp_wf_source _ (hwl2 _).
     rewrite /app_context forallb_app in h. exact (proj1 (andb_prop _ _ (h _))). }
   pose proof (mvp_inst_check_cvi_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) _
-    (mvp_cv_cong_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) D)
+    (mvp_cv_ext_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) D)
     _ _ _ hck hwl hu' huΔ) as ci.
   have ci1 := rename_ctx_inst sw (fun Γ t T => lift_typing typing Σs Γ (TermTyp t T))
       (fun Γ t T => lift_typing typing Σt Γ (TermTyp t T)) _ (nested_map_context sw (md.(ind_params) ,,, Γ0)) _ _
@@ -3792,3 +3796,5 @@ Proof.
   exact (copy_ncc_indices _ (mvp_key_hue k cmd hcm) k cmd hk hcm hmono hargs wfΣt hrf hrs hro hlead hcix hbk hassum b0 bc j c hb hj).
 Qed.
 End Env.
+
+End WithOrc1.

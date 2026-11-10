@@ -102,6 +102,7 @@ End AgreeC.
 
 (** ** The model of the new block *)
 Section NewInd.
+Context {orc : NestedMvpInfer.mvp_orc}.
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) (g0 : genv) (caps : nat -> nat).
 Let tg := mvp_target_name rest kn.

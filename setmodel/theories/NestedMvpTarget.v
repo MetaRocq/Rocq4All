@@ -98,6 +98,9 @@ Ltac noccur_ihs k0 d0 := repeat match goal with |- context [id ?x] => change (id
      assert (hK : K = D + (k0 - d0)) by lia; rewrite hK;
      match goal with H : _ |- _ => apply H; [lia | rewrite -hK -Nat.add_succ_r; assumption | replace (D + (k0 - d0) - D) with (k0 - d0) by lia; assumption] end end.
 
+Section WithOrc1.
+Context {orc : mvp_orc}.
+
 Lemma noccur_between_subst1_gen b : forall k n d x, d <= k -> noccur_between (S k) n b ->
   noccur_between (k - d) n x -> noccur_between k n (subst [x] d b).
 Proof.
@@ -992,6 +995,8 @@ Definition mvp_occ_depsgb (w : bool) Σ (nf : list nat) (q : nat) (t : term) : b
     forallb (fun a => forallb (fun i => noccur_between i 1 a) nf) (skipn (mvp_ind_npars Σ ind args) args)
   | _ => false
   end.
+
+End WithOrc1.
 Notation mvp_occ_depsb := (mvp_occ_depsgb false).
 
 Fixpoint mvp_depsgb (w : bool) Σ kn target g (nf : list nat) (q : nat) (T : context) : bool :=
@@ -1016,6 +1021,9 @@ Definition mvp_deps_gokb (w : bool) Σ kn target md : bool :=
 (** The strict (closed-mode, pre-G7b-2) and the weak (capture-mode) checks. *)
 Notation mvp_deps_okb := (mvp_deps_gokb false).
 Notation mvp_deps_capb := (mvp_deps_gokb true).
+Section WithOrc2.
+Context {orc : mvp_orc}.
+
 
 Lemma mvp_depsgb_of_strict w Σ kn target g nf q T : mvp_depsb Σ kn target g nf q T -> mvp_depsgb w Σ kn target g nf q T.
 Proof.
@@ -4308,3 +4316,5 @@ Proof.
 Qed.
 
 
+
+End WithOrc2.

@@ -553,6 +553,27 @@ gate is `mvp_nested_cap_e1c_okb`; the closed gate is unchanged. On the real
 typing block these checks still fail first on a missing universe lift
 (`tUp`), which is E2.
 
+E2 stage 1 (design: `design/E2_TUP_DESIGN.md`): universe lifts are explicit
+terms `tUp s s' A`, and the capture gate now has a case for them. The gate
+takes two untrusted inputs, grouped in the class `mvp_orc`
+(`NestedMvpInfer.v`): a lift oracle `mvp_upb : sort -> sort -> bool` and an
+external table of conversion traces `mvp_tbl`. The inference
+(`mvp_infer_app`, `mvp_infer_cv`) types `tUp s s' A` at `tSort s'` when `A`
+is inferred at `tSort s` and the oracle accepts the pair; soundness asks
+only that the oracle implies `leq_sort` on the global constraints
+(`mvp_up_sound`). The existing gate `mvp_env_okb` and the existing final
+theorems are unchanged: they are the gate at the inputs that refuse every
+lift (`mvp_orc_none`). Beside them, `mvp_env_okb_x` (any inputs) and
+`mvp_env_okb_u Σ pairs tbl` (lifts decided by `leq0_universe_check` on the
+constraints of `Σ`, once per candidate pair) accept everything the old gate
+accepts, and `checked_*_x` / `checked_*_u` in `NestedEnvConsistency.v` are
+the corresponding final theorems. Accepted so far with a lift: a lifted
+type as index argument of a constructor result. Not yet: a lifted key
+argument, comparison of types up to lifts, a lifted key body. Container
+universe instances that differ (`list@{s} X` against `list@{u} (tUp ..)`)
+need cumulativity for inductive types, which is separate work and is not
+part of this development.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
