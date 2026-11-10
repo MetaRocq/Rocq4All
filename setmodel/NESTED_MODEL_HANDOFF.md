@@ -8198,6 +8198,8 @@ before E2, independent of lifts).
 | deps | `type_Case` | the same let-in fields | SHAPE |
 | fields | `All_local_env (fun Γ j => lift_typing typing ..) Γ` in Rel, Sort, Const, Ind, Construct, Fix, CoFix, Prim (8 fields) | key argument: 1-binder lambda whose body is an APPLICATION mentioning the block, not the block under lifts | SHAPE |
 | fields | Prod, Lambda, LetIn, App (4 fields) | the field is a β-redex: head a lambda, applied to `Σ Γ (judgment)` | SHAPE |
+| fields, MEASURED at item 3 (2026-11-10) | the 8 `All_local_env` fields | key `fun Γ0 => lift_typing0 (fun t T => tUp (typing Σ Γ0 t T))`: the block is reached through the constant `lift_typing0` (then `lift_sorting`, `option_default`, `j_term`): positive only after δβι of the COPY fields | SHAPE, needs (N) + (K) + (L), decision N-A / N-B |
+| fields, MEASURED at item 3 (2026-11-10) | Prod, Lambda, LetIn, App (4 fields) | `(fun Σ Γ => lift_typing0 (..)) Σ Γ (Judge None A (Some s) ..)`: normal form `prod unit (sigT t (fun s => prod (typing Σ Γ A (tSort s)) (Box ..)))` | SHAPE, needs (N) + (K) + (L), decision N-A / N-B |
 | fields | `type_Case`: `case_side_conditions`, `case_branch_typing` (2) | key arguments: a 4-binder lambda with lifted body `typing` (K1 shape) AND a 2-binder lambda with lifted body `All_local_env ..` (a container of the block as key argument) | SHAPE |
 | fields | `type_Fix`: `All` x3; `type_CoFix`: `All` x2 (5) | key argument is an application mentioning the block (no lambda) | SHAPE |
 | fields | `type_Conv`: `convSpec0` (1) | 4-binder lifted `typing` lambda among 8 arguments, one of them a constructor term | SHAPE |
@@ -8756,7 +8758,119 @@ everything after it recompiled, then the tests file alone); `Print Assumptions` 
 and of `checked_model_x` (60 names each: 27 `Z.*` and the primitive Int63 / Float / String axioms); no
 forbidden construct in the diff; `NestedEnvConsistency.v` not in the diff.
 
-RESUME HERE (steps 1a, 1a2, 1b, 2a, 1c index side, (c1), 2b of the gate gaps DONE, 2026-11-10).
+### Gate gaps after E2, item 3 first sub-item (`lift_typing` fields): MEASURED, design written, STOPPED FOR A DECISION (2026-11-10)
+
+Nothing was coded for this sub-item. This section is the design asked before coding, the measurement that
+fixes the first failing subterm, and the options of the decision it needs.
+
+**Measured (real block over `mvp_elab_env_b`; scratch probe `k1/b/G1.v`, fields and constant bodies
+printed).**
+- `type_Rel` field 4 (the same in Sort, Const, Ind, Construct, Fix, CoFix, Prim):
+  `All_local_env (fun Γ0 : context => lift_typing0 (fun t T : term => tUp (typing Σ Γ0 t T))) Γ`.
+  The key argument is a 1-binder lambda whose body is the CONSTANT `lift_typing0` applied to a 2-binder
+  lambda with lifted body `typing`. First failing subterm: that application (the earlier row of the table
+  said "an application mentioning the block"; it is now identified).
+- `type_Prod` field 7 (the same in Lambda, LetIn, App):
+  `(fun Σ Γ => lift_typing0 (fun t T => tUp (typing ..))) Σ Γ (Judge None A (Some s1) (Some (binder_relevance na)))`:
+  a β-redex whose head lambda has the same body, applied to two variables and to a CONSTRUCTOR term.
+- `type_Fix` fields 8, 9 (and CoFix): `All (on_def_type (fun Γ => lift_typing0 ..) Γ) mfix`,
+  `All (on_def_body (fun Γ => lift_typing0 ..) (fix_context mfix) Γ) mfix`; field 11:
+  `All (on_obligation (fun Γ t T => tUp (typing ..)) Γ) (guard_obligations ..)`: the key argument is a
+  constant (`on_def_type`, `on_def_body`, `on_obligation`) partially applied.
+- Bodies in the elaborated environment: `lift_typing0 := fun typing => lift_sorting typing (fun T s =>
+  tUp (typing T (tSort s)))`; `lift_sorting := fun checking sorting j => tUp (prod (option_default term
+  Type (fun tm => checking tm (j_typ j)) (j_term j) unit) (sigT t (fun s => prod (sorting (j_typ j) s)
+  (Box (..)))))`; `option_default := fun A B f o b => match o with Some x => f x | None => b end` (a `tCase`
+  whose return type is the variable `B`); `j_term`, `j_typ` are `tCase` on `judgment_`;
+  `on_def_type := fun P Γ d => P Γ (Judge None (dtype d) (Some (dsort d)) ..)`,
+  `on_def_body := fun P types Γ d => P (Γ ,,, types) (Judge (Some (dbody d)) (lift .. (dtype d)) None ..)`.
+
+**What the shape needs (inferred from these terms, not from an attempt).** In every one of these fields
+the block is reached only THROUGH CONSTANTS, so the strictly positive structure is visible only after
+δ (of `lift_typing0`, `lift_sorting`, `option_default`, `j_term`, `j_typ`, `on_def_*`, `j_vass*`), β, and ι on
+a `Judge ..` constructor. After that normalization:
+- a β-field `lift_typing typing Σ Γ (Judge None A (Some s) r)` is
+  `prod unit (sigT t (fun s => prod (typing Σ Γ A (tSort s)) (Box ..)))`;
+- with `Judge (Some b) ..`, `prod (typing Σ Γ b A) (sigT ..)`;
+- the key of `All_local_env` itself does NOT normalize to a positive shape (`option_default .. (j_term j)
+  unit` is a stuck match on the bound `j`), but it never has to: the copy of `All_local_env` at that key
+  has the fields `key Γ (j_vass_s na t s)` and `key Γ (Judge (Some b) t (Some s) ..)` (constructors
+  `localenv_cons_abs`, `localenv_cons_def`, read in `common/theories/EnvironmentTyping.v`), which normalize
+  as the two lines above.
+  So the normalization is needed on FIELDS (of the block and of the copies), never under a key lambda.
+So the sub-item is three pieces:
+ (N) a normalization pass on fields, with its justification (the decision below);
+ (K) a key argument that is itself a container occurrence (`prod A (sigT ..)`: the second argument of
+     `prod` is `sigT ..` mentioning the block), i.e. the coordinator's "container inside a container" at a
+     block field, which becomes a PREREQUISITE of this sub-item and not a later one;
+ (L) a 1-binder key lambda whose body is a container occurrence (`fun s => prod (typing ..) (Box ..)`), not
+     the block under lifts.
+(K) and (L) are gate widenings of the usual kind (capture mode, behind the flag, `old || new`); no
+decision is foreseen for them. (N) needs one.
+
+**Decision needed for (N): where the normalization lives.**
+- Option N-A, in the UNTRUSTED elaborator: `mvp_elab_block` / `mvp_elab_env_b` normalize (δβι, fixed list
+  or fixed strategy) every field that reaches the block through a constant. No new trusted code and no new
+  semantic layer. BUT the block that the gate accepts and that the consistency theorems speak about is
+  then no longer the declared `typing` block in explicit-lift syntax: it is a block with UNFOLDED premises
+  (`prod unit (sigT ..)` in place of `lift_typing typing Σ Γ j`), convertible field by field to the
+  declared one but a different declaration. This changes what "the gate accepts the quoted typing block"
+  means (scope), and the equivalence between the two blocks would be outside the checked statement.
+- Option N-B, in the GATE, with a semantic justification: the gate computes the normal form `F'` of a field
+  `F` by a fixed, fuel-free strategy (a structural pass with a bounded list of head steps certified one by
+  one, as the oracle steps of 1a2 / 2b), accepts `F` when `F'` is accepted, and the model of the DECLARED
+  block is obtained by transport along `interp g v γ F = interp g v γ F'`. Same trust as today, declared
+  block kept. That equality is not free: `interp` reads an application by the set-theoretic `app` of a
+  `lam` over `interp A`, so each β step needs `interp a ∈ interp A` for the argument, each δ step needs the
+  constant reading of the prefix model, and each ι step the constructor / branch reading (`case_sel_ctor`).
+  For the arguments at hand (field variables, and the open constructor term `Judge None A (Some s) ..`)
+  this is THE SAME missing layer as (c2) of step 1c: membership of an open, block-free term under a
+  valuation satisfying the field telescope. Candidate source: `model_sound` / `realized_sound_in`
+  (`ModelSound.v`, `ModelRealizedEnvironment.v`) for the prefix environment, applied on the sub-telescope
+  of the block-free fields, with typing of the argument obtained from `mvp_check_app_sound`; the gate
+  restriction would be decidable (the argument and its domain mention only block-free earlier fields).
+  This is the largest single piece of this line of work so far; (c2) would come out of it as a corollary.
+- Not retained: treating `lift_sorting` as a "defined container" positive in its predicate arguments. It
+  needs monotonicity of `interp` through the stuck match, a new fragment of the model, for no gain over
+  N-B.
+The same alternative (elaborator rewrite against gate + semantic layer) will come back for the let-in
+fields of `type_Case` (ζ in the elaborator against let entries in the model telescopes; every telescope
+check of the gate asks `is_assumption` today): inferred from reading, not measured further.
+
+**Why stop here.** N-A and N-B differ in scope (which block is modelled) and in cost (N-B is a semantic
+layer of its own); the coordinator asked to stop at a green commit in that case. Every remaining
+sub-item of item 3 that was looked at depends on (N): the 8 `All_local_env` fields, the 4 β-redex fields,
+the 5 `All` fields of Fix / CoFix (their key is `on_def_* (..)`, a constant), and the 2 `case_*` fields
+(one key argument is `fun Σ Γ => All_local_env (lift_typing ..) Γ`). Independent of (N): `convSpec0`, and
+the container inside the copy `prim_array_hyps` (whose key is blocked by (c2) anyway).
+
+RESUME HERE (steps 1a, 1a2, 1b, 2a, 1c index side, (c1), 2b DONE; item 3 STOPPED FOR A DECISION, 2026-11-10).
+Branch `setmodel-m5`; the commit carrying this paragraph only adds the section just above (design and
+measurement of the first sub-item of item 3, no code), on top of step 2b. Do NOT rebase, never push.
+Decisions in force: as before (class (c), container universe instance, is OUT OF SCOPE: nothing imitating
+cumulativity for inductives, never relate distinct instances of an inductive). The real block is measured
+over `mvp_elab_env_b` (bodies elaborated). State of the order of work fixed by the coordinator:
+1. small gate gaps: (a), (a2), (b), (c) index side, (c1) DONE. (c2) (open non-variable redex arguments,
+   `prim_array_hyps` fields 2 and 3) NOT started: it is the only failing part of the copy key
+   `primitive_typing_hyps`, and it needs the semantic layer named in option N-B above.
+2. conversion steps: (2a), (2b) DONE, all seven copy leads true. The orig leads of `type_Ind`,
+   `type_Construct`, `type_Proj` also need class (c): they stay false.
+3. shape gaps: first sub-item measured and designed, NOT coded. DECISION NEEDED: option N-A
+   (normalization in the untrusted elaborator, the modelled block has unfolded premises) or option N-B
+   (normalization in the gate, transported semantically; needs membership of open block-free terms under
+   the field telescope, which also closes (c2)). After the decision: (N), then (K) container occurrence as
+   key argument, then (L) key lambda with a container body; then `convSpec0` (independent of (N)).
+After each stage rerun the probes on the real block and update the classified table.
+Scratch tools (session scratchpad, not in the repository): `mk.sh` / `mkk.sh` (bare file names), `mkall.sh`
+(whole directory), `pa.sh` (assumptions of the public theorems), `k1/b/run.sh` with probes `C1.v` (ten
+conjuncts, per-key vectors; recompile it first after any change of the gate files), `C3.v`, `D3.v`
+(why-lines P1 to P4), `D5.v` / `D7.v` (printers of the copy leads), `E1.v`, `E3.v` (index side and β key of
+each key), `E4.v` (ten conjuncts), `F1.v` (parts of `mvp_xcv` per copy lead), `G1.v` (fields of a
+constructor and bodies of constants, with `tCase` printed); `k1/c` holds the same probes over the stage 4
+environment plus `D2.v` (keys), `D6.v` (β fields, argument by argument); `t1/run.sh` (verdicts inside the
+functor).
+
+Previous RESUME HERE (steps 1a, 1a2, 1b, 2a, 1c index side, (c1), 2b of the gate gaps DONE, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph is step 2b, section just above, on top of steps
 1a, 1a2, 1b, 2a, 1c index side, 1c (c1). Do NOT rebase, never push. Decisions in force: as before (class
 (c), container universe instance, is OUT OF SCOPE: nothing imitating cumulativity for inductives, never

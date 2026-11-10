@@ -678,6 +678,14 @@ seven copy leads are; the key `primitive_typing_hyps` fails only at the β
 key of `prim_array_hyps` fields 2, 3 (open redex arguments, not started).
 Ten conjuncts unchanged.
 
+Gate gaps after E2, item 3 (2026-11-10): the first shape gap (the
+`lift_typing` premises: 8 `All_local_env` fields, 4 β-redex fields) is
+measured and designed in the handoff, NOT coded: the block is reached only
+through constants (`lift_typing0`, `lift_sorting`, `option_default`), so a
+δβι normalization of fields is needed, and where it lives is a decision
+(untrusted elaborator, the modelled block then has unfolded premises; or
+the gate, with membership of open block-free terms on the semantic side).
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
