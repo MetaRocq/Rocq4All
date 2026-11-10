@@ -573,8 +573,16 @@ argument containing lifts, as in `pair (tUp Set Type1 nat) Tree`, checked by
 the closed inference extended with the lift case (`mvp_check_up`); and
 (stage 2) an argument whose type equals the expected type once the outer
 lifts of both are stripped (`mvp_cv_lift`, by `type_Raise` / `type_Lower`),
-at the positions the gate compares up to conversion. Not yet: lifts under a
-binder (function-typed arguments), a lifted key body. Container
+at the positions the gate compares up to conversion; and (stage 3) a lambda
+key whose body is the block under outer lifts, as in
+`box (fun n => tUp Set Type1 U)`: the copy of the container at that key is
+taken at the bare occurrence, the lifted field of the container becomes a
+field of the copy at the sort of the block member, and the oracle must
+accept each lift (`mvp_clamn_mb`, `mvp_beta_src`, `mvp_up_chain`). The
+previous recogniser and compiler are kept (`mvp_iocc_s2`,
+`mvp_compile_s2`) and `mvp_k1_invariance` proves that a block accepted
+before has the same keys and the same compiled target. Not yet: lifts under
+a binder (function-typed arguments). Container
 universe instances that differ (`list@{s} X` against `list@{u} (tUp ..)`)
 need cumulativity for inductive types, which is separate work and is not
 part of this development.

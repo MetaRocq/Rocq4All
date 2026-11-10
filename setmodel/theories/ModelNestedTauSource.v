@@ -224,7 +224,10 @@ Inductive tau_lamn : nat -> term -> term -> Prop :=
      (tSort body.(ind_sort))
 | tau_lamn_lam q na na' sA sS A B t T' : tau_free tg 0 A = true -> Sort.is_propositional sS = false ->
    tau_tele_ok T' sS -> tau_lamn (S q) t T' ->
-   tau_lamn q (tLambda na sA sS A B t) (tProd na' sA sS A T').
+   tau_lamn q (tLambda na sA sS A B t) (tProd na' sA sS A T')
+(* E2 stage 3 (K1): a lift of the body, accepted by the oracle, between universe-closed sorts *)
+| tau_lamn_up q s1 s2 A : NestedMvpInfer.mvp_upb s1 s2 = true -> closedu_sort 0 s1 = true -> closedu_sort 0 s2 = true ->
+   tau_lamn q A (tSort s1) -> tau_lamn q (tUp s1 s2 A) (tSort s2).
 
 Definition tau_lamn_arg (ui : Instance.t) (a : term) (p : context_decl) : Prop :=
  tau_lamn m a (subst_instance ui p.(decl_type)).
@@ -289,7 +292,16 @@ Qed.
 Lemma tau_lamn_mem q a T : tau_lamn q a T -> forall E γ, (forall i, E (q + i) ≡ penv gt wt mt Bs i) ->
  interp g' wt E a ∈ interp gt wt γ T.
 Proof.
- induction 1 as [q j body idx found|q na na' sA sS A B t T' hfree hsp htele _ IH]; intros E γ hE.
+ induction 1 as [q j body idx found|q na na' sA sS A B t T' hfree hsp htele _ IH|q s1 s2 A hu hc1 hc2 _ IH]; intros E γ hE.
+ 3:{ (* the lift is transparent; the universe grows *)
+     cbn [interp]. have mm := IH E γ hE.
+     have e1 := interp_subst_instance gt v ut (tSort s1) γ (rm_ok _ _ modeled).
+     rewrite (PCUICUnivSubst.closedu_subst_instance ut (tSort s1) hc1) in e1.
+     have e2 := interp_subst_instance gt v ut (tSort s2) γ (rm_ok _ _ modeled).
+     rewrite (PCUICUnivSubst.closedu_subst_instance ut (tSort s2) hc2) in e2.
+     refine (transpS (fun X => _ ∈ X) e2 _).
+     have mm' := transpS (fun X => _ ∈ X) (sym e1) mm.
+     exact (interp_sort_leq _ v s1 s2 _ valid (NestedMvpInfer.mvp_up_sound_ext (Σ, φ) hup _ _ hu) mm'). }
  - exact (tau_idirect_small E q j body idx hE found).
  - cbn [interp]. rw hsp.
    assert (eA : interp g' wt E A ≡ interp gt wt γ A).
@@ -512,9 +524,11 @@ Qed.
 Lemma tau_lamn_of_spec ue (hue : mvp_ue_ok ue (global_levels univs)) capsk Δ a T :
   mvp_clamn_spec ue rest tg md capsk Δ a T -> tau_lamn Σt tg mt ue (#|Δ| + #|capsk|) a T.
 Proof.
- induction 1 as [Δ j bd idx hne hb hidx hinst|Δ na na' sA sS A B t T' hrel hcu hfree hcl hck hr hsp heq hB hT' _ IH].
+ induction 1 as [Δ j bd idx hne hb hidx hinst|Δ na na' sA sS A B t T' hrel hcu hfree hcl hck hr hsp heq hB hT' _ IH
+                |Δ s1 s2 A hu h1 h2 _ IH].
+ 3:{ move: h1 h2 => /andP [h1 _] /andP [h2 _]. exact (tau_lamn_up Σt tg mt ue _ s1 s2 A hu h1 h2 IH). }
  - have hc := mvp_compile_original_body rest kn tg md j bd hb.
-   have h := tau_lamn_leaf Σt tg mt ue (#|Δ| + #|capsk|) j _ idx hc.
+   have h := tau_lamn_leaf (orc := orc) Σt tg mt ue (#|Δ| + #|capsk|) j _ idx hc.
    rw tau_target_npars in h. exact h.
  - apply tau_lamn_lam; [exact (tau_free_of_check ue hue _ _ hck hfree)|exact hsp|exact (tau_tele_ok_of _ _ _ hT')|exact IH].
 Qed.

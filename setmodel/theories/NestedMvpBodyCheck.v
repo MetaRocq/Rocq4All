@@ -190,14 +190,27 @@ Qed.
     the lifted sort are below it.  Fixed fields keep their bound (P2),
     recursive fields are lifted on both sides (P4), captures are below the
     lift by construction (P1). *)
+Lemma mvp_arg_smaller_leq {cf : checker_flags} φ a b s : leq_sort φ b a ->
+  constructor_arg_smaller φ a s -> constructor_arg_smaller φ b s.
+Proof.
+  intros hle [h|h]; [left|right; etransitivity; [exact hle|exact h]].
+  destruct a, b; try discriminate h; try reflexivity; cbn in hle; contradiction.
+Qed.
+
+(** E2 stage 3 (K1): [hupk] bounds the copy sort of a β-field over a lifted
+    body (the source of the innermost lift) by the sort of the container
+    field. *)
 Lemma mvp_copy_universes_smaller {cf : checker_flags} φ D kn target md k cmd bc c l :
   mvp_copy_orderb D k.1.1 cmd -> In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) ->
   mvp_cap_sorts_okb (mvp_key_caps D kn target md k) k.1.2 cmd = false ->
+  (forall i d b, nth_error (List.rev c.(cstr_args)) i = Some d ->
+     mvp_beta_src target (subst (List.rev k.2) i (subst_instance k.1.2 d.(decl_type))) = Some b ->
+     leq_sort φ b d.(decl_sort)@[k.1.2]) ->
   Forall (fun a => constructor_arg_smaller φ a (sType l)) (map (subst_instance k.1.2) (map decl_sort c.(cstr_args))) ->
   Forall (fun a => constructor_arg_smaller φ a (mvp_sort_lift (mvp_key_caps D kn target md k) (sType l)))
     (nested_constructor_universes (mvp_copy_constructor D kn target md k.1.1 cmd k c).2).
 Proof.
-  intros hro hb hc eo hs.
+  intros hro hb hc eo hupk hs.
   have hsrc : forall d, In d (List.rev c.(cstr_args)) -> constructor_arg_smaller φ d.(decl_sort)@[k.1.2] (sType l).
   { intros d hd. apply in_rev in hd. apply (proj1 (Forall_forall _ _) hs).
     apply (in_map (subst_instance k.1.2)). exact (in_map decl_sort _ _ hd). }
@@ -216,9 +229,42 @@ Proof.
       apply nth_error_split in hd1 as (Ξ1 & Ξ2 & eA & el). subst i.
       destruct (mvp_copy_orderb_pi D _ cmd hro bc c hb hc Ξ1 d1 Ξ2 na s1 s2 X b' idx eA hcl) as (_ & cb & _ & _ & hsp).
       apply mvp_arg_smaller_lift_pi. rewrite -PCUICUnivSubst.product_subst_instance hsp. exact (hsrc _ hin1).
-    + apply mvp_arg_smaller_lift_fixed. exact (hsrc _ hin1).
+    + apply mvp_arg_smaller_lift_fixed. destruct (mvp_beta_src target _) as [b|] eqn:esrc; [|exact (hsrc _ hin1)].
+      exact (mvp_arg_smaller_leq _ _ _ _ (hupk i d1 b hd1 esrc) (hsrc _ hin1)).
   - apply Forall_rev. apply Forall_forall. intros a ha. apply in_map_iff in ha as [nb [<- hnb]].
     exact (mvp_sort_lift_cap φ _ l nb hnb).
+Qed.
+
+(** The same when the capture sort check passes: the copy keeps the
+    container's sort, the captures are below it ([hcaps]). *)
+Lemma mvp_copy_universes_smaller_id {cf : checker_flags} φ D kn target md k cmd c s :
+  mvp_cap_sorts_okb (mvp_key_caps D kn target md k) k.1.2 cmd = true ->
+  (forall i d b, nth_error (List.rev c.(cstr_args)) i = Some d ->
+     mvp_beta_src target (subst (List.rev k.2) i (subst_instance k.1.2 d.(decl_type))) = Some b ->
+     leq_sort φ b d.(decl_sort)@[k.1.2]) ->
+  Forall (fun a => constructor_arg_smaller φ a s) (map (subst_instance k.1.2) (map decl_sort c.(cstr_args))) ->
+  Forall (fun a => constructor_arg_smaller φ a s) (List.rev (map nb_sort (mvp_key_caps D kn target md k))) ->
+  Forall (fun a => constructor_arg_smaller φ a s)
+    (nested_constructor_universes (mvp_copy_constructor D kn target md k.1.1 cmd k c).2).
+Proof.
+  intros eo hupk hs hcaps.
+  have hsrc : forall d, In d (List.rev c.(cstr_args)) -> constructor_arg_smaller φ d.(decl_sort)@[k.1.2] s.
+  { intros d hd. apply in_rev in hd. apply (proj1 (Forall_forall _ _) hs).
+    apply (in_map (subst_instance k.1.2)). exact (in_map decl_sort _ _ hd). }
+  rewrite /mvp_copy_constructor. cbn [snd]. rewrite nested_parameters_prepend_universes mvp_fields_universes.
+  apply (proj2 (List.Forall_app _ _ _)); split; [|exact hcaps].
+  apply Forall_rev. apply Forall_forall. intros a ha. apply in_map_iff in ha as [d [<- hd]].
+  apply In_nth_error in hd as [i hi].
+  destruct (mvp_copy_sorts_nth _ _ _ _ _ _ _ _ _ _ _ hi) as [d0 [hd0 ->]]. cbn [mvp_set_sort decl_sort Nat.add].
+  rewrite mvp_inst_sorts_rev' /mvp_inst_sorts nth_error_map in hd0.
+  destruct (nth_error (List.rev c.(cstr_args)) i) as [d1|] eqn:hd1; [|discriminate]. cbn in hd0. injection hd0 as <-.
+  have hin1 := nth_error_In _ _ hd1.
+  rewrite /mvp_copy_sort. cbn [decl_type decl_sort].
+  destruct (mvp_classify _ _ _ _ _ _) as [b' idx|na s1 s2 X b' idx|] eqn:hcl.
+  - rewrite /mvp_key_sort /mvp_cap_sort eo. exact (hsrc _ hin1).
+  - rewrite eo. exact (hsrc _ hin1).
+  - destruct (mvp_beta_src target _) as [b|] eqn:esrc; [|exact (hsrc _ hin1)].
+    exact (mvp_arg_smaller_leq _ _ _ _ (hupk i d1 b hd1 esrc) (hsrc _ hin1)).
 Qed.
 
 Lemma sorts_local_ctx_assumptions {P} Σ Γ Δ us :
@@ -538,20 +584,33 @@ Proof.
     have wk : wf_ext_wk (Σ0, cmd.(ind_universes)).
     { split; [exact wfΣ0|]. exact (weaken_lookup_on_global_env' _ _ _ wfΣ0 (declared_minductive_to_gen (wfΣ := wfΣ0) (copy_declared Σ0 k cmd hcm))). }
     have hnp' : Sort.is_propositional bc.(ind_sort)@[k.1.2] = false by (move: hnp; destruct (ind_sort bc)).
+    (* E2 stage 3 (K1): the copy sort of a β-field over a lifted body is
+       below the sort of the container field, by the lifts of the body *)
+    have hupk : forall c, In c bc.(ind_ctors) -> forall i d b, nth_error (List.rev c.(cstr_args)) i = Some d ->
+      mvp_beta_src target (subst (List.rev k.2) i (subst_instance k.1.2 d.(decl_type))) = Some b ->
+      leq_sort (PCUICLookup.global_ext_constraints Σ) b d.(decl_sort)@[k.1.2].
+    { intros c hc i d b hn hs.
+      have hbk := proj2 (proj2 (proj2 (proj2 (proj2 (proj2 (proj1 (mvp_copy_capb_spec D kn target md hcopy) k cmd hk hcm)))))).
+      exact (mvp_up_chain_leq _ (mvp_up_sound_ext Σ hup) _ _
+        (mvp_beta_key_okb_up _ _ _ _ _ _ _ _ _ _ hbk bc c i d b (nth_error_In _ _ hb) hc hn hs)). }
     destruct (mvp_cap_sorts_okb (mvp_key_caps D kn target md k) k.1.2 cmd) eqn:eo.
     + (* today's capture sort check passes: the copy keeps the container's sort *)
-      have e : map (fun ctor => nested_constructor_universes ctor.2) (map (mvp_copy_constructor D kn target md k.1.1 cmd k) bc.(ind_ctors)) =
-        map (fun cu => map (subst_instance k.1.2) cu ++ List.rev (map nb_sort (mvp_key_caps D kn target md k))) (ind_cunivs ob).
-      { rewrite (on_ind_body_cunivs _ _ _ _ _ ob hnd) !map_map. apply map_ext. intros c.
-        rewrite /mvp_copy_constructor /= nested_parameters_prepend_universes (mvp_copy_sorts_id _ _ _ _ _ _ _ _ _ eo)
-          mvp_fields_universes_rev /mvp_inst_sorts !map_map. reflexivity. }
-      rewrite e (mvp_key_sort_id _ _ _ _ _ _ _ eo).
+      rewrite (mvp_key_sort_id _ _ _ _ _ _ _ eo).
       have hcsorts : Forall (fun a => constructor_arg_smaller (PCUICLookup.global_ext_constraints Σ) a bc.(ind_sort)@[k.1.2])
         (List.rev (map nb_sort (mvp_key_caps D kn target md k))).
       { apply Forall_forall. intros a ha. apply in_rev, in_map_iff in ha. destruct ha as [nb [<- hnb]].
         apply (mvp_cap_sort_okb_smaller _ _ _ hnp').
         exact (proj1 (forallb_forall _ _) (proj1 (forallb_forall _ _) eo bc (nth_error_In _ _ hb)) nb hnb). }
-      exact (mvp_check_ind_sorts_inst_caps Σ0 _ _ k.1.2 _ _ _ _ _ _ _ _ wk hmono hnp hcsorts (ind_sorts ob)).
+      have hinst := mvp_check_ind_sorts_inst (pst := mvp_pst) Σ0 _ _ k.1.2 _ _ [] _ _ Finite _ wk hmono hnp (ind_sorts ob).
+      have [l' el'] : { l' | bc.(ind_sort)@[k.1.2] = sType l' }.
+      { move: hnp. destruct (ind_sort bc) as [| |l0]; try discriminate. intros _. now eexists. }
+      rewrite el' in hinst, hcsorts |- *.
+      apply (mvp_check_ind_sorts_gen Σ Σ _ _ _ _ _ _ _ (sType l') (sType l') eq_refl eq_refl hinst).
+      rewrite map_map. apply Forall_map. apply Forall_forall. intros c hc.
+      apply (mvp_copy_universes_smaller_id _ D kn target md k cmd c _ eo (hupk c hc)); [|exact hcsorts].
+      destruct hinst as [_ [hs]]. cbn in hs. rewrite (on_ind_body_cunivs _ _ _ _ _ ob hnd) in hs.
+      exact (proj1 (Forall_forall _ _) hs _
+        (in_map (map (subst_instance k.1.2)) _ _ (in_map (fun c => map decl_sort (cstr_args c)) _ _ hc))).
     + (* otherwise the copy lives at the least upper bound of the container
          sort and of the capture sorts *)
       have hro := proj1 (mvp_containers_orderb_spec D kn target md) (proj2 (andb_prop _ _ (proj1 (andb_prop _ _ hord)))) k cmd hk hcm.
@@ -563,7 +622,7 @@ Proof.
         by rewrite mvp_sort_lift_univ.
       apply (mvp_check_ind_sorts_gen Σ Σ _ _ _ _ _ _ _ (sType l') _ eq_refl hp' hinst).
       rewrite map_map. apply Forall_map. apply Forall_forall. intros c hc.
-      apply (mvp_copy_universes_smaller _ D kn target md k cmd bc c l' hro (nth_error_In _ _ hb) hc eo).
+      apply (mvp_copy_universes_smaller _ D kn target md k cmd bc c l' hro (nth_error_In _ _ hb) hc eo (hupk c hc)).
       destruct hinst as [_ [hs]]. cbn in hs. rewrite (on_ind_body_cunivs _ _ _ _ _ ob hnd) in hs.
       exact (proj1 (Forall_forall _ _) hs _
         (in_map (map (subst_instance k.1.2)) _ _ (in_map (fun c => map decl_sort (cstr_args c)) _ _ hc))).

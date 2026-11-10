@@ -7983,7 +7983,133 @@ was decided, so nothing here says the block passes `mvp_env_okb_u`. The probes t
   `case_side_conditions`, `convSpec0`, the `lift_typing` applications); no field type of the block has an
   outer lift around a type that mentions the block.
 
-RESUME HERE (E2 stages 0, 1, 1b, 2 DONE, 2026-11-10).
+## E2 stage 3 DONE (K1): a lambda key whose body is the block under lifts (2026-11-10)
+
+Capture mode only. The closed gate reads no input and its field check is still pinned to `mvp_beta1` (unchanged)
+by `mvp_beta_single`; with `fd = None` the new guard below is vacuous (`mvp_beta_src_none1`,
+`mvp_beta_fieldb_closed_noup`), and `mvp_beta_fieldb_eq1` (the G7c-3 equality with the closed reference) is
+still proved.
+
+**What is accepted now.** A container occurrence `C (fun x1 .. xn => tUp s1 s2 (.. (tUp sk-1 sk B))) ..` in a
+field of the block, where `B` is a direct occurrence of the block (`direct_occ kn`), with one or several
+binders and one or several consecutive outer lifts. K1 of the design: the lift is transparent for the copy.
+The copy of `C` at this key is taken at the bare occurrence: a container field `P x1 .. xn` becomes
+`B[x1..xn]` mapped to the target (not the lifted term), and its sort annotation in the copy is the source sort
+`s1` of the innermost lift, i.e. the sort of the block member, instead of the sort `sk` of the container
+field. The copy's own sort is the E4 maximum, as before.
+
+**Layers.**
+- Recogniser (`NestedMvpIContainer.v`): `mvp_strip_up`, `mvp_up_src` (source sort of the innermost outer
+  lift), `mvp_noup`; `lam_occ_arg` accepts a body `b` with `direct_occ kn (mvp_strip_up b)`. Previous
+  functions kept: `lam_occ_arg_s2`, `mvp_key_arg_s2`, `mvp_iocc_s2`.
+- Compiler (`NestedMvpCompile.v`): `mvp_beta_leaf` matches the stripped body of the head lambda and returns
+  the bare occurrence; `mvp_beta_src target X` is the source sort when the β-leaf of `X` (top-level
+  application only) crosses a lift; `mvp_copy_sort`, case `mk_fixed`, is that sort when there is one.
+  `mvp_beta1` is UNCHANGED (deviation from the letter of the plan: it is the closed-mode β and the closed gate
+  must not move). Previous functions kept: `mvp_beta_leaf_s2`, `mvp_beta_s2`, `mvp_beta_or_s2`,
+  `mvp_beta_leaf_okb_s2`, `mvp_beta_okb_s2`, and the whole previous compiler as a textual copy
+  `mvp_genuine_s2` .. `mvp_compile_s2` (26 definitions, inside `Section Compile`).
+- Gate (`NestedMvpTarget.v`): the telescope check of a lambda key `mvp_clamn_mb` has the arm
+  `tUp s1 s2 A, tSort b => (s2 == b) && mvp_upb s1 s2 && mvp_ue_sortb s1 && mvp_ue_sortb s2 &&
+  mvp_clamn_mb caps Δ A (tSort s1)`, with the spec constructor `clamn_up`; `mvp_beta_clamb` refuses a lifted
+  leaf under a product; `mvp_beta_fieldb` uses the syntactic disjunct `mvp_beta_redb` only when the field
+  crosses no lift. `mvp_up_chain b s` (reflexive-transitive closure of the oracle) and
+  `mvp_up_chain_leq`, `mvp_clamn_spec_up`, `mvp_beta_alt_up`, `mvp_beta_key_okb_up`: a β-field that crosses
+  lifts from `b` has `leq_sort b (its declared sort)`. `mvp_key_indices` (`NestedMvpILead.v`) needed no
+  change: the index context of a copy is the container's index context under the key substitution and is
+  checked alone, closed and without the block (`mvp_copy_ixb`), so a key argument that names the block,
+  lifted or not, never reaches an index type of an accepted copy. Not generalised: no demonstrated need.
+- Typing (`NestedMvpCtorTyping.v`): `copy_clamn_src` / `copy_clamn_tgt` return a body `bdy` with
+  `mvp_strip_up bdy = tInd ..` and the sort equation
+  `match mvp_up_src bdy with Some b => b | None => sT end = ind_sort`; the `clamn_up` case is `type_Up`
+  (`wf_sort` from the level set, `leq_sort` from `mvp_up_sound`). `copy_beta_clam_typed` concludes at
+  `tSort (match mvp_beta_src target X with Some b => b | None => s end)`; `copy_fields_typed` types the
+  `mk_fixed` field at that sort, the relevance being preserved by `leq_relevance_eq`.
+- Universe check of the copies (`NestedMvpBodyCheck.v`): `mvp_arg_smaller_leq`,
+  `mvp_copy_universes_smaller` (extra hypothesis: the lift-crossing fields are below their declared sort),
+  `mvp_copy_universes_smaller_id`; `mvp_copy_body_check` no longer goes through the literal
+  `mvp_copy_sorts_id` in its `eo = true` branch.
+- Semantics: `interp (tUp _ _ A) = interp A` (`ModelInterp.v`, unchanged). `interp_strip_up`
+  (`ModelGenericBlockRealization.v`) for `interp_mvp_beta`; `tau_lamn_up` in `ModelNestedTauSource.v`, whose
+  membership proof is `interp_sort_leq` on the oracle's inequality, after moving the two sorts between the
+  valuations `wt` and `v` (they are universe-closed).
+
+**Restrictions (decidable, each pinned by a rejected test).**
+- R-K1a: every outer lift of the key body is accepted by the oracle, the chain is consecutive, it starts at
+  the sort of the block member and ends at the codomain sort of the family (`k1_lift_key_oracle_refuses`,
+  `k1_lift_key_rejected` first and second components).
+- R-K1b: the body under the lifts is a direct occurrence of the block (`k1_lift_key_rejected`, third).
+- R-K1c: the sorts of a key lift are universe-closed and over the level set of the key check
+  (`mvp_ue_sortb`; the semantic layer needs `closedu`, the typing `wf_sort`). Pinned at unit level
+  (`k1_lift_sorts_pin`): no block-level test separates it from the other level checks.
+- R-K1d: a container field that uses the lifted family under a product (`forall n, P n`) is refused
+  (`k1_lift_key_rejected`, fourth): the product reduct would be ill-annotated. Such a field was already
+  refused in capture mode by the product restriction of the copy (control without lift:
+  `(true, false, false, true, true)`, accepted by the closed gate only).
+
+**Invariance: PROVED.** `mvp_k1_invariance` (`NestedMvpTarget.v`):
+`mvp_fields_okb_s2 Σ kn target md -> mvp_copies_validb_s2 Σ kn target md -> mvp_fields_okb Σ kn target md /\
+mvp_keys = mvp_keys_s2 /\ mvp_compile = mvp_compile_s2 /\ (every key satisfies mvp_key_noupb)`.
+The two hypotheses are checks of the previous gate (the field check with the previous recogniser, and the
+validity of the previous copies, which every gate mode asks through `mvp_copies_validb`). Pieces:
+`lam_occ_arg_eq_s2`, `lam_occ_arg_of_s2`, `mvp_iocc_eq_s2`, `mvp_iocc_of_s2`, `mvp_iocc_not_s2`
+(recogniser); `mvp_field_okb_s2_iocc`, `mvp_fields_okb_s2_spec` (the previous field check forces the two
+recognisers to agree on every field: `mvp_src_iocc_eq`); `mvp_beta_of_s2`, `mvp_beta_src_some`,
+`mvp_beta_or_of_s2`, `mvp_beta_okb_of_s2` (β); `mvp_keys_eq_s2`, `mvp_originals_eq_s2`, `mvp_copies_eq_s2`,
+`mvp_compile_eq_s2` (compiler, under `mvp_key_nonewb`: no field of a key copy has a new β-step);
+`mvp_beta_new_invalid_s2`, `mvp_copies_validb_s2_nonew` (a field with a new β-step had an invalid previous
+copy view, so the previous gate refused the block). There is no narrowing without the validity hypothesis
+being needed: a container field `(fun x => tUp s s' Q) y` with `Q` a direct key is the shape where the two
+compilers differ, and its previous copy was invalid.
+Old into new, by name: `mvp_clamn_mb_of_s2`, `mvp_clamn_arg_mb_of_s2`, `mvp_arg_e2s2_capb` +
+`mvp_arg_capb_of_e2s2` (the previous argument check), `mvp_arg_capb_of_g7c3` (now through it; the G7c-3
+reference `mvp_arg_g7c3_capb` uses the literal previous telescope check), `mvp_clamn_mb_none` (at the inputs
+that refuse every lift the telescope check IS the previous one, so `mvp_arg_capb_none` keeps its statement),
+`mvp_beta_clamb_of_s2`, `mvp_beta_fieldb_of_s2` (the previous β field check `mvp_beta_fieldb_s2` implies the
+new one on a field without new β-step).
+
+**Deviations.**
+- `mvp_beta1` not changed (above).
+- The literal "previous capture gate implies new capture gate" is provided at the level of the sub-checks
+  that changed (argument, telescope, β-field), not as `_s2` copies of `mvp_beta_fieldsb`,
+  `mvp_beta_key_okb`, `mvp_copy_capb` and the gate (the G7c-3 precedent). The top-level statement is the
+  invariance theorem.
+- `mvp_copy_sorts_id`, `mvp_copy_body_ref`, `mvp_copies_ref`, `mvp_compile_ref_eq` and
+  `mvp_compile_g7e1_unchanged` (the pre-E4 reference compiler, built on the current sub-functions) have one
+  more hypothesis: no field of a key copy crosses a lift (`mvp_key_noupb`). It is discharged for closed mode
+  by `mvp_copy_okb_noup` (`mvp_compile_closed_unchanged` keeps its statement) and for previously accepted
+  blocks by the last component of `mvp_k1_invariance`.
+- `mvp_ue_sortb` asks universe-closedness in addition to the level set (R-K1c).
+
+**Tests (`ModelNestedEnvTests.v`).** Verdict tuple as in stage 1 (closed gate, capture gate without inputs,
+capture gate at `up_orc`, `mvp_env_okb`, `mvp_env_okb_x` at `up_orc`). Fixtures `k1box`
+(`pb (n : nat) (p : P n)`), `k1box2` (two-binder family), `k1pfbox` (`mk (f : forall n, P n)`), block
+`Tree : Type@{s} := leaf | node (b : c key) with U : Set := mku | su (u : U)`. Accepted
+`(false, false, true, false, true)`: `k1_lift_key_accepted` (one binder, two binders, two lifts
+`Set <= Type1 <= Type2`); `k1_lift_key_copy` (the copy has sort `Type1` and its field is the bare member at
+`Set`). Rejected at every input: `k1_lift_key_rejected` (four blocks), `k1_lift_key_oracle_refuses` (with the
+control: the capture gate accepts it at an unsound oracle answering `true`). `k1_lift_sorts_pin`.
+Invariance instances: `k1_new_block_previously_refused`, `k1_previous_targets_unchanged`. Observed, not a
+restriction: a lift from a sort to itself is accepted when the oracle accepts it (the elaborator never emits
+one). No existing verdict changed (the test file compiles unchanged above the new examples).
+
+**Verification (stage 3).** Incremental builds of every touched file and its reverse-dependency closure, then
+`make -k -j16` of the whole `setmodel` directory: exit 0, nothing left to rebuild. `Print Assumptions` of the
+nine public theorems: identical to stage 2. No `Admitted`, `admit`, `Axiom`, new `Parameter` or fuel. The
+final theorems of `NestedEnvConsistency.v` are untouched. NOT run at this commit: the full chain outside
+`setmodel` (`fullchain_g7.sh`; run before the last code commit of the session, see below) and anything on
+the real typing block.
+
+RESUME HERE (E2 stages 0, 1, 1b, 2, 3 DONE, 2026-11-10).
+Branch `setmodel-m5`; the commit carrying this paragraph is E2 stage 3 (section "E2 stage 3 DONE (K1)" above),
+on top of stages 2, 1b, 1, 0. Do NOT rebase, never push. Decisions in force: as in the previous paragraph,
+plus the rulings of 2026-11-10 (class (c) out of scope, classify only; `mvp_orc_memo` and the stage 2
+mechanism accepted; remaining closed-inference / syntactic sites generalised only on demonstrated need;
+class (e) not implemented). Exact next action: (4) the untrusted elaborator `NestedMvpElab.v` with its test
+file, then the per-conjunct table on the elaborated real block (scratch probes, booleans only) with the
+classification of every false line.
+
+Previous RESUME HERE (E2 stages 0, 1, 1b, 2 DONE, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph is E2 stage 2 (section "E2 stage 2 DONE" above), on
 top of stages 1b, 1, 0 (design document `setmodel/design/E2_TUP_DESIGN.md`). Do NOT rebase, never push.
 Decisions in force: user ruling on class (c) (cumulativity for inductives is separate work, nothing of it

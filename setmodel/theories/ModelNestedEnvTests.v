@@ -1077,6 +1077,63 @@ Definition up_idx_block (i j : term) :=
 Definition up_genv decls : global_env :=
   {| universes := ContextSet.empty; declarations := decls; retroknowledge := Retroknowledge.empty |}.
 
+(** E2 stage 3 (K1): a lambda key whose body is the block under a lift.
+    [k1box s (P : nat -> Type@{s}) : Type@{s} := pb (n : nat) (p : P n)] and
+    [k1box2 s (P : nat -> nat -> Type@{s}) := pb2 (n m : nat) (p : P n m)]
+    are containers whose parameter is a family at the sort [s];
+    [k1pfbox s (P : nat -> Type@{s}) := mk (f : forall n, P n)] uses it under
+    a product.  [k1_block c s key] is
+    [Tree : Type@{s} := leaf | node (b : c key) with U : Set := mku | su (u : U)]:
+    the key mentions the member [U] of the block, whose sort is [Set]
+    ([k1_block_f] takes the sort of the field apart).  [k1_lying_orc]
+    answers [true] to every lift query: it is not sound, and is used only to
+    show that a rejection is the oracle's. *)
+Definition k1_fam (s : Sort.t) := tProd nm_name Sort.type0 (Sort.super s) nmc_nat (tSort s).
+Definition k1_fam_sort (s : Sort.t) := Sort.sort_of_product Sort.type0 (Sort.super s).
+Definition k1_fam2 (s : Sort.t) := tProd nm_name Sort.type0 (k1_fam_sort s) nmc_nat (k1_fam s).
+Definition k1_fam2_sort (s : Sort.t) := Sort.sort_of_product Sort.type0 (k1_fam_sort s).
+Definition k1_param (s : Sort.t) := {| nb_name := nm_name; nb_sort := k1_fam_sort s; nb_type := k1_fam s |}.
+Definition k1_param2 (s : Sort.t) := {| nb_name := nm_name; nb_sort := k1_fam2_sort s; nb_type := k1_fam2 s |}.
+Definition k1_app (s : Sort.t) h x := tApp nm_name Sort.type0 (Sort.super s) nmc_nat (tSort s) h x.
+Definition k1_app2 (s : Sort.t) h x y := k1_app s (tApp nm_name Sort.type0 (k1_fam_sort s) nmc_nat (k1_fam s) h x) y.
+Definition k1_lam (s : Sort.t) body := tLambda nm_name Sort.type0 (Sort.super s) nmc_nat (tSort s) body.
+Definition k1_lam2 (s : Sort.t) body := tLambda nm_name Sort.type0 (k1_fam_sort s) nmc_nat (k1_fam s) (k1_lam s body).
+Definition k1box_name : kername := (MPfile [], "k1box").
+Definition k1box2_name : kername := (MPfile [], "k1box2").
+Definition k1pfbox_name : kername := (MPfile [], "k1pfbox").
+Definition k1box_block (s : Sort.t) := nested_declaration_block k1box_name Monomorphic_ctx [k1_param s]
+ [{| nbv_name := "k1box"; nbv_captures := []; nbv_indices := []; nbv_sort := s;
+     nbv_elimination := IntoAny; nbv_relevance := Relevant;
+     nbv_constructors := [("pb", idx_arg (nfv_constant nmc_nat)
+       (ncv_argument nm_name s s (nfv_constant (k1_app s (tRel 1) (tRel 0))) (ncv_result [tRel 2])))] |}] [].
+Definition k1box2_block (s : Sort.t) := nested_declaration_block k1box2_name Monomorphic_ctx [k1_param2 s]
+ [{| nbv_name := "k1box2"; nbv_captures := []; nbv_indices := []; nbv_sort := s;
+     nbv_elimination := IntoAny; nbv_relevance := Relevant;
+     nbv_constructors := [("pb2", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_constant nmc_nat)
+       (ncv_argument nm_name s s (nfv_constant (k1_app2 s (tRel 2) (tRel 1) (tRel 0))) (ncv_result [tRel 3]))))] |}] [].
+Definition k1pfbox_block (s : Sort.t) := nested_declaration_block k1pfbox_name Monomorphic_ctx [k1_param s]
+ [{| nbv_name := "k1pfbox"; nbv_captures := []; nbv_indices := []; nbv_sort := s;
+     nbv_elimination := IntoAny; nbv_relevance := Relevant;
+     nbv_constructors := [("mk", ncv_argument nm_name s s
+       (nfv_constant (tProd nm_name Sort.type0 s nmc_nat (k1_app s (tRel 1) (tRel 0)))) (ncv_result [tRel 1]))] |}] [].
+Definition k1_env (s : Sort.t) :=
+  (k1pfbox_name, InductiveDecl (k1pfbox_block s)) :: (k1box2_name, InductiveDecl (k1box2_block s)) ::
+  (k1box_name, InductiveDecl (k1box_block s)) :: nmc_ln_env.
+Definition k1_u := tInd (mkInd nm_source 1) [] [].
+Definition k1_u_view :=
+ {| nbv_name := "U"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("mku", ncv_result []); ("su", idx_arg (nfv_recursive 1 []) (ncv_result []))] |}.
+Definition k1_block_f (c : kername) (s sf : Sort.t) (key : term) := nested_declaration_block nm_source Monomorphic_ctx []
+ [{| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := s;
+     nbv_elimination := IntoAny; nbv_relevance := Relevant;
+     nbv_constructors := [("leaf", ncv_result []);
+       ("node", ncv_argument nm_name sf sf (nfv_constant (tInd (mkInd c 0) [] [key])) (ncv_result []))] |}; k1_u_view] [].
+Definition k1_block (c : kername) (s : Sort.t) (key : term) := k1_block_f c s s key.
+Definition k1_lying_orc : mvp_orc := {| mvp_upb := fun _ _ => true; mvp_tbl := [] |}.
+Definition k1_up := tUp Sort.type0 Sort.type1.
+Definition k1_list t := tInd (mkInd nmc_list_name 0) [] [t].
+
 Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import E := ModelNestedEnv.ModelNestedEnv Z C.
 
@@ -2539,4 +2596,91 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     = (true, true, false, false).
   Proof. vm_compute. reflexivity. Qed.
 
+
+  (** E2 stage 3 (K1): a lambda key whose body is a member of the block
+      under lifts.  The key of [k1_block c s key] is the family
+      [fun _ : nat => tUp Set Type1 U]; the copy of the container is taken
+      at the bare occurrence [U], and its field is typed at the source sort
+      [Set] of the lift.  Accepted at the inputs [up_orc] only: one binder,
+      two binders, and two consecutive lifts ([Set <= Type1 <= Type2]). *)
+  Definition k1e := k1_env Sort.type1.
+  Definition k1_single := k1_block k1box_name Sort.type1 (k1_lam Sort.type1 (k1_up k1_u)).
+  Example k1_env_ok :
+    (mvp_env_okb (k1_env Sort.type0), mvp_env_okb k1e, mvp_env_okb (k1_env e4_type2)) = (true, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  Example k1_lift_key_accepted :
+    (up_verdicts k1e k1_single,
+     up_verdicts k1e (k1_block k1box2_name Sort.type1 (k1_lam2 Sort.type1 (k1_up k1_u))),
+     up_verdicts (k1_env e4_type2)
+       (k1_block k1box_name e4_type2 (k1_lam e4_type2 (tUp Sort.type1 e4_type2 (k1_up k1_u)))))
+    = ((false, false, true, false, true), (false, false, true, false, true), (false, false, true, false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** The copy of the container: sort [Type1], and its field [p] is the
+      bare member of the target, at the sort [Set]. *)
+  Example k1_lift_key_copy :
+    map (fun b => (b.(ind_name), b.(ind_sort) == Sort.type1,
+           map (fun c => map (fun d => (d.(decl_type) == tInd (mkInd (mvp_target_name k1e nm_source) 1) [] [],
+                                        d.(decl_sort) == Sort.type0)) c.(cstr_args)) b.(ind_ctors)))
+      (skipn 2 (mvp_compile k1e nm_source (mvp_target_name k1e nm_source) k1_single).(ind_bodies))
+    = [("k1box", true, [[(true, true); (false, true)]])].
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** Rejected at every input: a lift at the wrong source sort
+      ([tUp Type1 Type1 U] where [U : Set]), a lift to another sort than the
+      one of the family ([tUp Set Type2 U] where [Type1] is expected), a
+      lifted body that is not a member of the block ([tUp Set Type1 (list U)]),
+      and a lifted key body used under a product in the container
+      ([k1pfbox], whose field is [forall n, P n]). *)
+  Example k1_lift_key_rejected :
+    (up_verdicts k1e (k1_block k1box_name Sort.type1 (k1_lam Sort.type1 (tUp Sort.type1 Sort.type1 k1_u))),
+     up_verdicts k1e (k1_block k1box_name Sort.type1 (k1_lam Sort.type1 (tUp Sort.type0 e4_type2 k1_u))),
+     up_verdicts k1e (k1_block k1box_name Sort.type1 (k1_lam Sort.type1 (k1_up (k1_list k1_u)))),
+     up_verdicts k1e (k1_block k1pfbox_name Sort.type1 (k1_lam Sort.type1 (k1_up k1_u))))
+    = ((false, false, false, false, false), (false, false, false, false, false),
+       (false, false, false, false, false), (false, false, false, false, false)).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** A lift refused by the oracle: [tUp Type1 Set Tree] for [Tree : Type1]
+      in a family at [Set].  Rejected at [up_orc]; the capture gate would
+      accept the block at inputs answering [true] to every query, so the
+      rejection is the oracle's. *)
+  Definition k1_bad :=
+    k1_block_f k1box_name Sort.type1 Sort.type0 (k1_lam Sort.type0 (tUp Sort.type1 Sort.type0 nrs_tree)).
+  Example k1_lift_key_oracle_refuses :
+    (up_verdicts (k1_env Sort.type0) k1_bad,
+     mvp_nested_cap_okb (orc := k1_lying_orc) (k1_env Sort.type0) nm_source k1_bad)
+    = ((false, false, false, false, false), true).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** The sorts of a key lift are universe-closed and declared: the check
+      [mvp_ue_sortb] fails without a level set, on a universe variable, and
+      holds on the sorts over a declared level. *)
+  Example k1_lift_sorts_pin :
+    (mvp_ue_sortb None Sort.type0,
+     mvp_ue_sortb (Some (LevelSet.singleton Level.lzero)) (sType (Universe.make' (Level.lvar 0))),
+     mvp_ue_sortb (Some (LevelSet.singleton Level.lzero)) Sort.type0,
+     mvp_ue_sortb (Some (LevelSet.singleton Level.lzero)) Sort.type1)
+    = (false, false, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** Invariance (instances of [mvp_k1_invariance]): the block above was
+      refused by the previous field check; blocks accepted before stage 3
+      pass the previous field check and the validity of the previous
+      copies, and keep their compiled target. *)
+  Example k1_new_block_previously_refused :
+    (mvp_fields_okb_s2 k1e nm_source (mvp_target_name k1e nm_source) k1_single,
+     mvp_fields_okb k1e nm_source (mvp_target_name k1e nm_source) k1_single) = (false, true).
+  Proof. vm_compute. reflexivity. Qed.
+  Example k1_previous_targets_unchanged :
+    (mvp_fields_okb_s2 p2fbox_env nm_source (mvp_target_name p2fbox_env nm_source) p2ftree_lam_block,
+     mvp_copies_validb_s2 p2fbox_env nm_source (mvp_target_name p2fbox_env nm_source) p2ftree_lam_block,
+     mvp_compile p2fbox_env nm_source (mvp_target_name p2fbox_env nm_source) p2ftree_lam_block
+     == mvp_compile_s2 p2fbox_env nm_source (mvp_target_name p2fbox_env nm_source) p2ftree_lam_block,
+     mvp_fields_okb_s2 pbox_env nm_source (mvp_target_name pbox_env nm_source) kidx_pbox_cap_block,
+     mvp_copies_validb_s2 pbox_env nm_source (mvp_target_name pbox_env nm_source) kidx_pbox_cap_block,
+     mvp_compile pbox_env nm_source (mvp_target_name pbox_env nm_source) kidx_pbox_cap_block
+     == mvp_compile_s2 pbox_env nm_source (mvp_target_name pbox_env nm_source) kidx_pbox_cap_block)
+    = (true, true, true, true, true, true).
+  Proof. vm_compute. reflexivity. Qed.
 End ModelNestedEnvTests.

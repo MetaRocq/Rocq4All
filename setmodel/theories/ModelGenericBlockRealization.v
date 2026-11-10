@@ -1080,6 +1080,10 @@ Proof.
       * unfold beta_push. replace (i - #|args|) with (S (i - S #|args|)) by lia. reflexivity.
 Qed.
 
+(** E2 stage 3 (K1): outer lifts are transparent to the interpretation. *)
+Lemma interp_strip_up E b : interp g v E (NestedMvpIContainer.mvp_strip_up b) = interp g v E b.
+Proof. induction b; try reflexivity. exact IHb. Qed.
+
 Lemma interp_mvp_beta t : forall t' doms γ, mvp_beta target t = Some t' ->
   mvp_beta_okb aok xok doms t = true ->
   (forall i B, nth_error doms i = Some B -> aok B = true -> γ i ∈ interp g v γ B) ->
@@ -1094,10 +1098,11 @@ Proof.
       - exact (interp_closed0_mem _ _ _ _ (haok _ hB') (hdom i B hB hB')). }
     destruct (Sort.is_propositional _); [apply propPi_ext|apply setPi_ext]; try reflexivity; exact key.
   - clear IHt1 IHt2 IHt3 IHt4.
-    apply mvp_beta_leaf_inv in hb as (ind & u & pars & hl & _ & ->).
-    cbn [mvp_beta_okb] in hok. rewrite (mvp_beta_leaf_okb_inv _ _ _ _ _ _ _ hl) in hok.
+    apply mvp_beta_leaf_inv in hb as (b0 & ind & u & pars & hl & hsb & _ & ->).
+    cbn [mvp_beta_okb] in hok. rewrite (mvp_beta_leaf_okb_inv _ _ _ _ _ _ _ _ hl hsb) in hok.
     refine (trans (interp_app_spine _ γ (beta_argsb_nonprop _ _ _ hok)) _).
     refine (trans (beta_fold_app doms γ _ _ γ _ hdom hl hok) _).
+    rewrite -(interp_strip_up _ b0) hsb.
     apply sym. refine (trans (interp_subst g v _ 0 _ γ) _).
     apply interp_ext. intros i. apply sym. refine (trans (beta_push_env γ _ γ i) _).
     unfold subst_env, mvp_args_subst. cbn [Nat.ltb Nat.leb]. rw Nat.sub_0_r.

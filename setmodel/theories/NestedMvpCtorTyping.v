@@ -1821,21 +1821,31 @@ Proof.
     split; [exact hf|split; [exact hcl|]]. exact (copy_closed_src _ _ _ h0 hcl eq_refl hw).
 Qed.
 
+Lemma copy_clamn_sort_inv Δ a s : mvp_clamn_spec ue D target md caps Δ a (tSort s) -> mvp_lam_tele a = [].
+Proof. intros h. inversion h; reflexivity. Qed.
+
+(** E2 stage 3 (K1): the body [bdy] of the telescope is the block under
+    outer lifts; the block is typed at its own sort, which is the source of
+    the innermost lift ([mvp_up_src]) or, without a lift, the sort [sT] of
+    the telescope type. *)
 Lemma copy_clamn_src Δ a T : mvp_clamn_spec ue D target md caps Δ a T ->
   wf_local Σ (md.(ind_params) ,,, (Δ ++ Γc)) -> wf_local Σs (md.(ind_params) ,,, (Δ ++ Γc)) ->
   (rn (rn a) = a) × closedn 0 T ×
   (Σs ;;; md.(ind_params) ,,, (Δ ++ Γc) |- rn a : T) ×
-  ∑ j bd idx,
-    (mvp_lam_body #|mvp_lam_tele a| a = Some (tInd (mkInd target j) (mvp_instance md)
-       (mvp_params_at #|md.(ind_params)| (#|mvp_lam_tele a ++ Δ| + #|caps|) ++ idx))) ×
-    (mvp_tele_sort T = Some bd.(ind_sort)) ×
+  ∑ bdy sT j bd idx,
+    (mvp_lam_body #|mvp_lam_tele a| a = Some bdy) ×
+    (mvp_strip_up bdy = tInd (mkInd target j) (mvp_instance md)
+       (mvp_params_at #|md.(ind_params)| (#|mvp_lam_tele a ++ Δ| + #|caps|) ++ idx)) ×
+    (mvp_tele_sort T = Some sT) ×
+    (match mvp_up_src bdy with Some b => b | None => sT end = bd.(ind_sort)) ×
     (nested_map_context sw (mvp_lam_tele a) = mvp_lam_tele a) ×
     All (fun d => (d.(decl_body) = None) × closedn 0 d.(decl_type)) (mvp_lam_tele a) ×
     (map rn idx = idx) ×
     Σs ;;; md.(ind_params) ,,, (mvp_lam_tele a ++ Δ ++ Γc) |-
       tInd (mkInd kn j) uabs (mvp_params_at #|md.(ind_params)| (#|mvp_lam_tele a ++ Δ| + #|caps|) ++ idx) : tSort bd.(ind_sort).
 Proof.
-  induction 1 as [Δ j bd idx hΔ hb hix hic | Δ na na' sA sS A B t T' hrel hcu hfree hca hck hr hnp heq hB hT hsp IH]; intros hw0 hws.
+  induction 1 as [Δ j bd idx hΔ hb hix hic | Δ na na' sA sS A B t T' hrel hcu hfree hca hck hr hnp heq hB hT hsp IH
+    | Δ s1 s2 A hu h1 h2 hsp IH]; intros hw0 hws.
   - have ectx : md.(ind_params) ,,, nested_binders_context caps ,,, Δ = md.(ind_params) ,,, (Δ ++ Γc) by rewrite /app_context app_assoc.
     have hic' : mvp_inst_check (lookup_global D) mvp_mono_inst (md.(ind_params) ,,, (Δ ++ Γc)) idx
       (List.rev (lift_context #|Δ ++ Γc| 0 bd.(ind_indices))).
@@ -1848,7 +1858,8 @@ Proof.
     { cbn [nested_map_names]. rewrite /nested_map_inductive /= !map_app copy_swap_target ?hpars ?hfm mvp_swap_kn ?hpars ?hfm. reflexivity. }
     split; [reflexivity|]. split.
     { cbn [nested_map_names]. rewrite /nested_map_inductive /= map_app copy_swap_target hpars hfm. exact hI. }
-    exists j, bd, idx. cbn [mvp_lam_tele mvp_lam_body length app].
+    exists (tInd (mkInd target j) (mvp_instance md) (mvp_params_at #|md.(ind_params)| (#|Δ| + #|caps|) ++ idx)), bd.(ind_sort), j, bd, idx.
+    cbn [mvp_lam_tele mvp_lam_body length app mvp_strip_up mvp_up_src mvp_tele_sort].
     repeat split; try assumption. constructor.
   - have hA0 : Σ ;;; [] |- A : tSort sA.
     { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] A _ hck localenv_nil (mvp_ufreeb_wf Σ ue A hue hfree)). }
@@ -1864,7 +1875,7 @@ Proof.
     have hw0' : wf_local Σ (md.(ind_params) ,,, ((vass na sA A :: Δ) ++ Γc)).
     { apply localenv_cons_abs; [exact hw0|].
       split; [exact tt|]. exists sA. split; [exact hA1|]. constructor. split; [reflexivity|exact hr]. }
-    destruct (IH hw0' (hwA na eq_refl)) as (hrr & hcT' & htt & j & bd & idx & hbody & hsort & hctx & hall & hfm & hI).
+    destruct (IH hw0' (hwA na eq_refl)) as (hrr & hcT' & htt & bdy & sT & j & bd & idx & hbody & hstrip & hsort & hsrc0 & hctx & hall & hfm & hI).
     have hwfT : forall b, T' = tSort b -> wf_sort Σs b.
     { intros b e. subst T'. exact (mvp_wf_sort_source _ _ _ htt). }
     have hwfB : forall b, B = tSort b -> wf_sort Σs b.
@@ -1893,7 +1904,7 @@ Proof.
       - exact hP2.
       - apply (PCUICAlphaCase.alpha_convSpec0_closed (wfΣ := mvp_wf_source)); [exact hP1|exact hP2|].
         constructor; first [reflexivity | exact (eq_sym hrel) | exact eq1 | idtac]. }
-    exists j, bd, idx.
+    exists bdy, sT, j, bd, idx.
     have el : #|mvp_lam_tele (tLambda na sA sS A B t)| = S #|mvp_lam_tele t|.
     { cbn [mvp_lam_tele]. rewrite length_app /=. lia. }
     have ea : (mvp_lam_tele (tLambda na sA sS A B t)) ++ Δ = mvp_lam_tele t ++ vass na sA A :: Δ.
@@ -1905,23 +1916,38 @@ Proof.
     + cbn [mvp_lam_tele]. rewrite copy_map_context_app hctx.
       change (nested_map_context sw [vass na sA A]) with [vass na sA (rn A)]. rewrite hfA. reflexivity.
     + cbn [mvp_lam_tele]. apply All_app_inv; [exact hall|]. constructor; [|constructor]. split; [reflexivity|exact hca].
+  - (* E2 stage 3 (K1): an outer lift of the body *)
+    destruct (IH hw0 hws) as (hrr & hcT' & htt & bdy & sT & j & bd & idx & hbody & hstrip & hsort & hsrc0 & hctx & hall & hfm & hI).
+    have etl : mvp_lam_tele A = [] by exact (copy_clamn_sort_inv _ _ _ hsp).
+    rewrite etl in hbody, hstrip, hI. cbn [length mvp_lam_body app] in hbody, hstrip, hI. injection hbody as <-.
+    cbn [mvp_tele_sort] in hsort. injection hsort as <-.
+    have hw2 : wf_sort Σ s2.
+    { move: h2. rewrite /mvp_ue_sortb => /andP [_ h2]. revert h2. generalize hue. generalize ue.
+      intros [L|] hL h2; [|discriminate]. apply/wf_sort_reflect. exact (mvp_sort_okb_wf Σ L s2 hL h2). }
+    split; [cbn [nested_map_names]; rewrite hrr; reflexivity|].
+    split; [reflexivity|]. split.
+    { cbn [nested_map_names]. apply type_Up; [exact htt|exact hw2|exact (mvp_up_sound_ext Σ hup _ _ hu)]. }
+    exists (tUp s1 s2 A), s2, j, bd, idx. cbn [mvp_lam_tele mvp_lam_body length app mvp_strip_up mvp_up_src mvp_tele_sort].
+    repeat split; try assumption. constructor.
 Qed.
 
 (** The body of a lambda telescope key argument in the target
     environment, over its telescope. *)
 Lemma copy_clamn_tgt a p : mvp_clamn_arg_mb ue D target md caps ui a p = true ->
-  ∑ j bd idx,
-    (mvp_lam_body #|mvp_lam_tele a| a = Some (tInd (mkInd target j) (mvp_instance md)
-       (mvp_params_at #|md.(ind_params)| (#|mvp_lam_tele a| + #|caps|) ++ idx))) ×
-    (mvp_tele_sort (p.(decl_type)@[ui]) = Some bd.(ind_sort)) ×
+  ∑ bdy sT j bd idx,
+    (mvp_lam_body #|mvp_lam_tele a| a = Some bdy) ×
+    (mvp_strip_up bdy = tInd (mkInd target j) (mvp_instance md)
+       (mvp_params_at #|md.(ind_params)| (#|mvp_lam_tele a| + #|caps|) ++ idx)) ×
+    (mvp_tele_sort (p.(decl_type)@[ui]) = Some sT) ×
+    (match mvp_up_src bdy with Some b => b | None => sT end = bd.(ind_sort)) ×
     All (fun d => (d.(decl_body) = None) × closedn 0 d.(decl_type)) (mvp_lam_tele a) ×
     Σt ;;; md.(ind_params) ,,, (mvp_lam_tele a ++ Γc) |-
       tInd (mkInd target j) (mvp_instance md) (mvp_params_at #|md.(ind_params)| (#|mvp_lam_tele a| + #|caps|) ++ idx) : tSort bd.(ind_sort).
 Proof.
   rewrite /mvp_clamn_arg_mb => hc. apply mvp_clamn_mbP in hc.
-  destruct (copy_clamn_src [] a _ hc copy_params_caps_wf0 copy_caps_src) as (_ & _ & _ & j & bd & idx & hbody & hsort & hctx & hall & hfm & hI).
-  rewrite app_nil_r in hbody, hI. cbn [app] in hI.
-  exists j, bd, idx. repeat split; try assumption.
+  destruct (copy_clamn_src [] a _ hc copy_params_caps_wf0 copy_caps_src) as (_ & _ & _ & bdy & sT & j & bd & idx & hbody & hstrip & hsort & hsrc0 & hctx & hall & hfm & hI).
+  rewrite app_nil_r in hstrip, hI. cbn [app] in hI.
+  exists bdy, sT, j, bd, idx. repeat split; try assumption.
   have h := mvp_typing_swap _ _ _ hI.
   have hpars : map rn (mvp_params_at #|md.(ind_params)| (#|mvp_lam_tele a| + #|caps|)) = mvp_params_at #|md.(ind_params)| (#|mvp_lam_tele a| + #|caps|).
   { rw /mvp_params_at map_map. reflexivity. }
@@ -2133,23 +2159,24 @@ Qed.
 (** G7c-3: bodies of lambda telescopes under lifting, closed telescopes,
     and the arguments of a β-spine as a substitution for the telescope of
     its head. *)
-Lemma mvp_lam_body_lift m : forall a b n0 k0, mvp_lam_body m a = Some b ->
-  mvp_lam_body m (lift n0 k0 a) = Some (lift n0 (m + k0) b).
+Lemma mvp_lam_body_nolam_inj m : forall m' a b b',
+  mvp_lam_body m a = Some b -> mvp_lam_body m' a = Some b' ->
+  (forall na s1 s2 A B t, b <> tLambda na s1 s2 A B t) -> (forall na s1 s2 A B t, b' <> tLambda na s1 s2 A B t) -> m = m'.
 Proof.
-  induction m as [|m IH]; intros a b n0 k0; cbn [mvp_lam_body].
-  - intros [= ->]. reflexivity.
-  - destruct a; try discriminate. cbn [lift mvp_lam_body]. intros h. rewrite (IH _ _ n0 (S k0) h).
-    f_equal. f_equal. lia.
+  induction m as [|m IH]; intros [|m'] a b b'; cbn [mvp_lam_body]; try reflexivity.
+  - intros [= ->] h hb _. destruct b; try discriminate h. exfalso. exact (hb _ _ _ _ _ _ eq_refl).
+  - intros h [= ->] _ hb. destruct b'; try discriminate h. exfalso. exact (hb _ _ _ _ _ _ eq_refl).
+  - destruct a; try discriminate. intros h h' hb hb'. f_equal. exact (IH _ _ _ _ h h' hb hb').
 Qed.
 
-Lemma mvp_lam_body_ind_inj m : forall m' a i u p i' u' p',
-  mvp_lam_body m a = Some (tInd i u p) -> mvp_lam_body m' a = Some (tInd i' u' p') -> m = m'.
-Proof.
-  induction m as [|m IH]; intros [|m'] a i u p i' u' p'; cbn [mvp_lam_body]; try reflexivity.
-  - intros [= ->]. discriminate.
-  - intros h [= ->]. discriminate h.
-  - destruct a; try discriminate. intros h h'. f_equal. exact (IH _ _ _ _ _ _ _ _ h h').
-Qed.
+(** E2 stage 3 (K1): a body that is an inductive under outer lifts is not
+    a lambda, and stripping the outer lifts commutes with lifting. *)
+Lemma mvp_strip_ind_nolam b i u p : mvp_strip_up b = tInd i u p ->
+  forall na s1 s2 A B t, b <> tLambda na s1 s2 A B t.
+Proof. intros h na s1 s2 A B t e. subst b. discriminate h. Qed.
+
+Lemma mvp_strip_up_lift n0 k0 b : mvp_strip_up (lift n0 k0 b) = lift n0 k0 (mvp_strip_up b).
+Proof. induction b; cbn [lift mvp_strip_up]; try reflexivity; try (by destruct (_ <=? _)). exact IHb. Qed.
 
 Lemma copy_closed_tele_lift n (Δ : context) :
   All (fun d => (d.(decl_body) = None) × closedn 0 d.(decl_type)) Δ -> lift_context n 0 Δ = Δ.
@@ -2219,11 +2246,11 @@ Lemma copy_beta_clam_typed (wfΣt : wf Σt.1) cands X : forall Ξ doms s t',
   mvp_beta target X = Some t' ->
   (forall i A, nth_error doms i = Some A -> closedn 0 A -> ∑ d, nth_error (Ξ ++ Γc) i = Some d × decl_type d = A) ->
   wf_local Σt (md.(ind_params) ,,, (Ξ ++ Γc)) ->
-  Σt ;;; md.(ind_params) ,,, (Ξ ++ Γc) |- t' : tSort s.
+  Σt ;;; md.(ind_params) ,,, (Ξ ++ Γc) |- t' : tSort (match mvp_beta_src target X with Some b => b | None => s end).
 Proof.
   induction X; intros Ξ doms s0 t' hc hok hb hinv hw; try solve [cbn in hc; discriminate].
-  - cbn [mvp_beta_clamb] in hc. cbn [mvp_beta_okb] in hok. cbn [mvp_beta] in hb.
-    move: hc => /andP [/andP [/andP [/andP [/andP [/andP [hcu hfree] hcl] hck] hr] hs] hT].
+  - cbn [mvp_beta_clamb] in hc. cbn [mvp_beta_okb] in hok. cbn [mvp_beta] in hb. cbn [mvp_beta_src].
+    move: hc => /andP [/andP [/andP [/andP [/andP [/andP [/andP [hcu hfree] hcl] hck] hr] hs] hns] hT].
     destruct (mvp_beta target X2) as [t2|] eqn:eb2; [|discriminate]. cbn in hb. injection hb as <-.
     have ht0 : Σ ;;; [] |- X1 : tSort sA.
     { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] X1 _ hck localenv_nil (mvp_ufreeb_wf Σ ue X1 hue hfree)). }
@@ -2239,6 +2266,7 @@ Proof.
       - injection h as <-. exists (vass na sA X1). split; reflexivity.
       - exact (hinv i A0 h hcA). }
     have h := IHX2 (vass na sA X1 :: Ξ) (X1 :: doms) sB t2 hT' hok eq_refl hinv' hw'.
+    move: hns h. destruct (mvp_beta_src target X2); [discriminate|]. intros _ h.
     have es : s0 = Sort.sort_of_product sA sB by move: hs; case: eqb_spec.
     rewrite es. apply type_Prod; [exact hlX|exact h].
   - clear IHX1 IHX2 IHX3 IHX4. cbn [mvp_beta_clamb] in hc.
@@ -2249,18 +2277,29 @@ Proof.
       exact (mvp_clam_cand_of1 _ _ _ _ _ _ _ _ _ _ h). }
     clear hc. apply copy_existsb_sig in hc'. destruct hc' as [[a p] hc]. cbn [fst snd] in hc.
     move: hc => /andP [/andP [hclam hsort] hlam].
-    destruct (copy_clamn_tgt _ _ hclam) as (j & bd & idx & hbody & hts & hall & hIt).
+    destruct (copy_clamn_tgt _ _ hclam) as (bdy & sT & j & bd & idx & hbody & hstrip & hts & hsrc0 & hall & hIt).
     move: hsort. rewrite /mvp_lamn_sortb hts => hsort. apply eqb_eq in hsort. injection hsort as <-.
     apply eqb_eq in hlam.
     have en : #|caps| + #|Ξ| - #|caps| = #|Ξ| by lia.
     rewrite en in hlam.
     cbn [mvp_beta] in hb. cbn [mvp_beta_okb] in hok.
-    destruct (mvp_beta_leaf_inv _ _ _ hb) as (ind & u & pars & hlb & _ & ->).
-    rewrite (mvp_beta_leaf_okb_inv _ _ _ _ _ _ _ hlb) in hok.
+    destruct (mvp_beta_leaf_inv _ _ _ hb) as (b' & ind & u & pars & hlb & hsb & _ & ->).
+    rewrite (mvp_beta_leaf_okb_inv _ _ _ _ _ _ _ _ hlb hsb) in hok.
     rewrite mvp_head_tApp hlam in hlb, hok.
-    have hlb2 := mvp_lam_body_lift _ _ _ #|Ξ| 0 hbody. cbn [lift] in hlb2.
-    have elen := mvp_lam_body_ind_inj _ _ _ _ _ _ _ _ _ hlb hlb2.
-    rewrite elen hlb2 in hlb. injection hlb as <- <- <-.
+    have hlb2 := mvp_lam_body_lift _ _ _ #|Ξ| 0 hbody.
+    have hstrip2 : mvp_strip_up (lift #|Ξ| (#|mvp_lam_tele a| + 0) bdy) =
+      lift #|Ξ| (#|mvp_lam_tele a| + 0) (tInd (mkInd target j) (mvp_instance md)
+        (mvp_params_at #|md.(ind_params)| (#|mvp_lam_tele a| + #|caps|) ++ idx)).
+    { rewrite mvp_strip_up_lift hstrip. reflexivity. }
+    have elen := mvp_lam_body_nolam_inj _ _ _ _ _ hlb hlb2 (mvp_strip_ind_nolam _ _ _ _ hsb) (mvp_strip_ind_nolam _ _ _ _ hstrip2).
+    (* the field is typed at the sort of the block: the source of the
+       innermost lift of the body, or the telescope sort *)
+    have esrc : mvp_beta_src target (tApp na sA sB X1 X2 X3 X4) = mvp_up_src bdy.
+    { cbn [mvp_beta_src]. rewrite mvp_head_tApp hlam elen hlb2. cbv beta iota. rewrite hstrip2. cbn [lift inductive_mind].
+      rewrite eqb_refl. apply mvp_up_src_lift. }
+    rewrite esrc hsrc0. clear esrc.
+    rewrite elen hlb2 in hlb. injection hlb as <-.
+    rewrite hstrip2 in hsb. cbn [lift] in hsb. injection hsb as <- <- <-.
     have ectx : md.(ind_params) ,,, Γc ,,, Ξ = md.(ind_params) ,,, (Ξ ++ Γc) by rewrite /app_context app_assoc.
     have hwk : Σt ;;; md.(ind_params) ,,, (Ξ ++ Γc) ,,, mvp_lam_tele a |-
       lift #|Ξ| #|mvp_lam_tele a| (tInd (mkInd target j) (mvp_instance md)
@@ -2935,7 +2974,8 @@ Lemma copy_fields_typed (wfΣt : wf Σt.1) (A : context) (g : nat) (res : nat ->
      mvp_beta target (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = Some t' ->
      mvp_beta_okb (mvp_wf 0) (fun _ _ => false) (mvp_beta_fdl target k 0 Ξ1 [] ++ mvp_cap_doms caps)
        (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = true /\
-     (mvp_beta_redb ue D target md (#|caps| + #|Ξ1|) t' d.(decl_sort)@[ui] ||
+     (negb (isSome (mvp_beta_src target (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]))) &&
+      mvp_beta_redb ue D target md (#|caps| + #|Ξ1|) t' d.(decl_sort)@[ui] ||
       mvp_beta_alt ue D target md caps k cmd #|Ξ1| (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) d.(decl_sort)@[ui]) = true)
   (hrec : forall Ξ1 d Ξ2, A = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) = false ->
      (∑ b idx cb, (cls #|Ξ1| d.(decl_type) = mk_rec b idx) × ((nth_error cmd.(ind_bodies) b = Some cb) ×
@@ -3020,23 +3060,40 @@ Proof.
         mvp_view_of_term target (mvp_instance md) (mvp_beta_or target X)
         by rw /mvp_copy_field /mvp_copy_field_m copy_classify_fixed.
       (* G6: the field target is [X], or its β-reduct for a lambda key *)
-      have [hX' hty'] : (#|Ξ1| < g -> mvp_beta_or target X = X) ×
-        (Σt ;;; md.(ind_params) ,,, (Ξc ++ Γc) |- mvp_beta_or target X : tSort d.(decl_sort)@[ui]).
-      { rewrite /mvp_beta_or. destruct (mvp_beta target X) as [t'|] eqn:eb.
+      (* E2 stage 3 (K1): a β-field over a lifted body is typed at the
+         source [b] of the innermost lift, which is the copy sort *)
+      set (σX := match mvp_beta_src target X with Some b => b | None => d.(decl_sort)@[ui] end).
+      have [hX' [hty' hrelσ]] : (#|Ξ1| < g -> mvp_beta_or target X = X) ×
+        (Σt ;;; md.(ind_params) ,,, (Ξc ++ Γc) |- mvp_beta_or target X : tSort σX) ×
+        (relevance_of_sort σX = relevance_of_sort d.(decl_sort)).
+      { have eri : relevance_of_sort d.(decl_sort)@[ui] = relevance_of_sort d.(decl_sort) by destruct (decl_sort d).
+        rewrite /mvp_beta_or. destruct (mvp_beta target X) as [t'|] eqn:eb.
         - have hq : g <= #|Ξ1|.
           { destruct (Nat.leb_spec g #|Ξ1|) as [h|h]; [exact h|]. by rewrite (hgb _ _ hnth h) in eb. }
           split; [intros; lia|].
           have [hokb hr] := hbeta Ξ1 d T t' eA hno eb.
-          destruct (mvp_beta_redb ue D target md (#|caps| + #|Ξ1|) t' d.(decl_sort)@[ui]) eqn:hrd.
-          { rewrite -hlc in hrd. exact (mvp_beta_red_typed ue hue wfΣt t' (Ξc ++ Γc) _ hrd hw). }
+          apply Bool.orb_true_elim in hr. destruct hr as [hr|hr].
+          { move: hr => /andP [hns hrd].
+            have esrc : mvp_beta_src target X = None by move: hns; rewrite /X; destruct (mvp_beta_src target _).
+            rewrite /σX esrc. split; [|exact eri].
+            rewrite -hlc in hrd. exact (mvp_beta_red_typed ue hue wfΣt t' (Ξc ++ Γc) _ hrd hw). }
           (* G7c-1: an indexed lambda key, typed by substitution *)
-          cbn [orb] in hr. rewrite /mvp_beta_alt in hr.
+          have hrel0 : relevance_of_sort σX = relevance_of_sort d.(decl_sort).
+          { rewrite -eri /σX. destruct (mvp_beta_src target X) as [b0|] eqn:esrc; [|reflexivity].
+            exact (leq_relevance_eq (mvp_up_chain_leq _ (mvp_up_sound_ext Σ hup) _ _
+              (mvp_beta_alt_up ue D target md caps k cmd #|Ξ1| X _ b0 hr esrc))). }
+          split; [|exact hrel0].
+          rewrite /mvp_beta_alt in hr.
           have eq1 : #|Ξc| = #|Ξ1| by move: hlc; rewrite length_app copy_caps_len; lia.
           have hr' : mvp_beta_clamb ue D target md caps ui (combine k.2 (List.rev cmd.(ind_params))) (#|caps| + #|Ξc|) X
             d.(decl_sort)@[ui] = true by rewrite eq1; exact hr.
           have efl : #|mvp_beta_fdl target k 0 Ξ1 []| = #|Ξc| by rewrite mvp_beta_fdl_length eq1 /=; lia.
           exact (copy_beta_clam_typed wfΣt _ X Ξc _ _ t' hr' hokb eb (copy_beta_fdoms_inv Ξc _ efl hinv3) hw).
         - split; [reflexivity|].
+          have esrc : mvp_beta_src target X = None.
+          { destruct (mvp_beta_src target X) as [b0|] eqn:esrc; [|reflexivity].
+            destruct (mvp_beta_src_some _ _ _ esrc) as [_ [t' e]]. rewrite e in eb. discriminate. }
+          rewrite /σX esrc. split; [|exact eri].
           destruct (lt_dec #|Ξ1| g) as [hlt|hge].
           + have eΞ := hinv1 ltac:(lia).
             have h := copy_lead (subst_instance ui (List.rev Ξ1)) _ _ htyi.
@@ -3053,18 +3110,21 @@ Proof.
       have eft : nested_field_target target uabs o
         (mvp_view_of_term target (mvp_instance md) (mvp_beta_or target X)) = mvp_beta_or target X.
       { change (abstract_ind_instance mt) with (mvp_instance md). apply mvp_view_of_term_target. }
-      have hlt := lift_typing_retype_inst _ _ _ _ _ _ _ _ ui hT' hty'.
-      have eσ : σ0 = d.(decl_sort)@[ui]
+      have hlt := lift_typing_resort _ _ _ _ _ _ _ _ _ hrelσ hT' hty'.
+      have eσ : σ0 = σX
         by rewrite /σ0 /mvp_copy_sort; cbn [decl_type decl_sort]; rewrite copy_classify_fixed.
       rewrite eσ. clear eσ σ0.
+      have hσg : #|Ξ1| < g -> σX = d.(decl_sort)@[ui].
+      { intros hlt0. rewrite /σX. destruct (mvp_beta_src target X) as [b0|] eqn:esrc; [|reflexivity].
+        destruct (mvp_beta_src_some _ _ _ esrc) as [_ [t' e]]. rewrite /X (hgb _ _ hnth hlt0) in e. discriminate. }
       rw ef. econstructor.
       * rw eft. exact hlt.
       * rw eft el. eapply (IH (Ξ1 ++ [d]) (vass _ _ _ :: Ξc)).
         -- exact hd'.
         -- cbn. rw length_app /=. lia.
         -- apply (localenv_cons_abs (Γ := md.(ind_params) ,,, (Ξc ++ Γc))); [exact hw|exact hlt].
-        -- apply hinv1'; [reflexivity|exact hX'].
-        -- apply hinv2'; [reflexivity|exact hX'].
+        -- apply hinv1'; [exact hσg|exact hX'].
+        -- apply hinv2'; [exact hσg|exact hX'].
         -- apply hinv3'. intros _ hb. by rewrite /mvp_beta_or /X hb.
     + have hq : g <= #|Ξ1|.
       { destruct (Nat.leb_spec g #|Ξ1|) as [h|h]; [exact h|].
@@ -3366,8 +3426,12 @@ Proof.
   destruct n as [|n]; [reflexivity|].
   cbn [mvp_inst_sorts mvp_copy_sorts mvp_set_sort map mvp_fields nested_constructor_fields firstn mapi_rec decl_name decl_sort decl_type].
   set (σ0 := mvp_copy_sort _ _ _ _ _ _ _ _ _).
-  have eσ : σ0 = d.(decl_sort)@[ui]
-    by rewrite /σ0 /mvp_copy_sort; cbn [decl_type decl_sort]; rewrite copy_classify_fixed //; exact (h 0 d ltac:(lia) eq_refl).
+  have eσ : σ0 = d.(decl_sort)@[ui].
+  { have e0 := hbn 0 d ltac:(lia) eq_refl. rewrite Nat.add_0_r in e0.
+    rewrite /σ0 /mvp_copy_sort; cbn [decl_type decl_sort]; rewrite copy_classify_fixed; [exact (h 0 d ltac:(lia) eq_refl)|].
+    destruct (mvp_beta_src target _) as [b0|] eqn:esrc; [|reflexivity].
+    destruct (mvp_beta_src_some _ _ _ esrc) as [_ [t' e]].
+    pose proof (eq_trans (eq_sym e0) e) as hh. discriminate hh. }
   rewrite eσ. clear eσ σ0.
   f_equal.
   - rewrite /mvp_copy_field /mvp_copy_field_m copy_classify_fixed; [exact (h 0 d ltac:(lia) eq_refl)|].
