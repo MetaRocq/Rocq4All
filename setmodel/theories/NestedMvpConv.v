@@ -29,10 +29,39 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLi
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpCompile NestedMvpInfer NestedMvpILead.
 Set Default Goal Selector "!".
 
-Inductive mvp_cstep : Set := cs_delta_l | cs_delta_r.
+(** A trace is a list of steps.  [cs_delta_l] / [cs_delta_r] unfold the head
+    constant of the left / right side.  [cs_ind] and [cs_app] are the
+    congruence steps: they end the trace (nothing may follow them) and carry
+    one sub-trace per compared component. *)
+Inductive mvp_cstep : Set :=
+| cs_delta_l | cs_delta_r
+| cs_ind (trs : list (list mvp_cstep))
+| cs_app (trA trB trf tra : list mvp_cstep).
 Definition mvp_ctrace := list mvp_cstep.
 
-(** ** The untrusted generator: head unfoldings along the declaration list *)
+Lemma mvp_ctrace_rect' (P : mvp_ctrace -> Type)
+  (hnil : P [])
+  (hl : forall tr, P tr -> P (cs_delta_l :: tr))
+  (hr : forall tr, P tr -> P (cs_delta_r :: tr))
+  (hind : forall trs tr, All P trs -> P tr -> P (cs_ind trs :: tr))
+  (happ : forall trA trB trf tra tr, P trA -> P trB -> P trf -> P tra -> P tr -> P (cs_app trA trB trf tra :: tr)) :
+  forall tr, P tr.
+Proof.
+  assert (hs : forall s tr, P tr -> P (s :: tr)).
+  { fix recs 1. intros s. destruct s as [| |trs|trA trB trf tra]; intros tr ptr.
+    - now apply hl.
+    - now apply hr.
+    - refine (hind trs tr _ ptr). revert trs. fix go 1. intros [|t trs]; constructor; [|apply go].
+      revert t. fix lst 1. intros [|s' t]; [exact hnil|]. apply recs. apply lst.
+    - refine (happ trA trB trf tra tr _ _ _ _ ptr).
+      + revert trA. fix lst 1. intros [|s' t]; [exact hnil|]. apply recs. apply lst.
+      + revert trB. fix lst 1. intros [|s' t]; [exact hnil|]. apply recs. apply lst.
+      + revert trf. fix lst 1. intros [|s' t]; [exact hnil|]. apply recs. apply lst.
+      + revert tra. fix lst 1. intros [|s' t]; [exact hnil|]. apply recs. apply lst. }
+  intros tr. induction tr as [|s tr IH]; [exact hnil|]. now apply hs.
+Defined.
+
+(** ** The untrusted generators: unfoldings along the declaration list *)
 Fixpoint mvp_head_unfolds (decls : global_declarations) (t : term) : nat × term :=
   match decls with
   | [] => (0, t)
@@ -56,18 +85,107 @@ Fixpoint mvp_head_unfolds (decls : global_declarations) (t : term) : nat × term
 Definition mvp_delta_gen (decls : global_declarations) (T B : term) : mvp_ctrace :=
   repeat cs_delta_l (mvp_head_unfolds decls T).1 ++ repeat cs_delta_r (mvp_head_unfolds decls B).1.
 
+(** The congruence generator.  It unfolds the head of the left side along
+    the declaration list (the body of a constant lives in the declarations
+    before it, so the recursion is lexicographic: the declaration list, then
+    the term), then the head of the right side ([mvp_gen_right], structural
+    on its own copy of the list), then compares two [tInd] nodes or two
+    [tApp] nodes component by component.  It stops as soon as the two sides
+    are equal.  No fuel; nothing is proved about it. *)
+Fixpoint mvp_gen_right (k : term -> mvp_ctrace) (dB : global_declarations) (B : term) {struct dB} : mvp_ctrace :=
+  match dB with
+  | [] => k B
+  | (kn, d) :: rest =>
+    match B with
+    | tConst c u =>
+      match d with
+      | ConstantDecl cb =>
+        if c == kn then
+          match cb.(cst_body) with
+          | Some b => cs_delta_r :: mvp_gen_right k rest (subst_instance u b)
+          | None => k B
+          end
+        else mvp_gen_right k rest B
+      | InductiveDecl _ => mvp_gen_right k rest B
+      end
+    | _ => k B
+    end
+  end.
+
+Fixpoint mvp_cong_gen (all dT : global_declarations) {struct dT} : term -> term -> mvp_ctrace :=
+  fix genT (T : term) {struct T} : term -> mvp_ctrace := fun B =>
+    if T == B then [] else
+    let cong :=
+      mvp_gen_right (fun B' =>
+        if T == B' then [] else
+        match T, B' with
+        | tInd _ _ args, tInd _ _ args' =>
+          [cs_ind ((fix go (l l' : list term) {struct l} : list mvp_ctrace :=
+                      match l, l' with
+                      | a :: l, a' :: l' => genT a a' :: go l l'
+                      | _, _ => []
+                      end) args args')]
+        | tApp _ _ _ A Bc f a, tApp _ _ _ A' Bc' f' a' =>
+          [cs_app (genT A A') (genT Bc Bc') (genT f f') (genT a a')]
+        | _, _ => []
+        end) all B in
+    match T with
+    | tConst c u =>
+      match dT with
+      | [] => cong
+      | (kn, d) :: rest =>
+        match d with
+        | ConstantDecl cb =>
+          if c == kn then
+            match cb.(cst_body) with
+            | Some b => cs_delta_l :: mvp_cong_gen all rest (subst_instance u b) B
+            | None => cong
+            end
+          else mvp_cong_gen all rest T B
+        | InductiveDecl _ => mvp_cong_gen all rest T B
+        end
+      end
+    | _ => cong
+    end.
+
+(** The loop of the [cs_ind] step: one sub-trace per argument; an argument
+    that is the same on both sides is typed ([chk]), the others are compared
+    by their sub-trace ([cvt]) at the type of the telescope entry. *)
+Section ConvArgs.
+Context (chk : term -> term -> bool) (cvt : mvp_ctrace -> term -> term -> term -> bool).
+Fixpoint mvp_conv_args (trs : list mvp_ctrace) (args args' : list term) (Δ : context) {struct trs} : bool :=
+  match trs, args, args', Δ with
+  | [], [], [], [] => true
+  | tr :: trs, a :: args, a' :: args', d :: Δ =>
+    match d.(decl_body) with
+    | None =>
+      (if a == a' then chk a d.(decl_type) else cvt tr d.(decl_type) a a') &&
+      mvp_conv_args trs args args' (subst_telescope [a] 0 Δ)
+    | Some _ => false
+    end
+  | _, _, _, _ => false
+  end.
+End ConvArgs.
+
 Section Conv.
 Context (lk : kername -> option global_decl) (oki : universes_decl -> Instance.t -> bool).
 
-(** ** The checker *)
-Definition mvp_delta_head (s : Sort.t) (t : term) : option term :=
+(** ** The checker
+
+    [mvp_conv_trb Γ tr Ty T B] certifies the typed conversion of [T] and [B]
+    at the type [Ty] in [Γ].  A δ step asks the constant's declared type to
+    be literally [Ty].  A congruence step asks the two nodes to carry the
+    same annotations (inductive and universe instance; binder, sorts), the
+    type of the node to be literally [Ty], and types its unchanged
+    components by [mvp_check_app] (syntactic comparison). *)
+Definition mvp_delta_head (Ty : term) (t : term) : option term :=
   match t with
   | tConst c u =>
     match lk c with
     | Some (ConstantDecl cb) =>
       match cb.(cst_body) with
       | Some b =>
-        if oki cb.(cst_universes) u && (subst_instance u cb.(cst_type) == tSort s)
+        if oki cb.(cst_universes) u && (subst_instance u cb.(cst_type) == Ty)
         then Some (subst_instance u b) else None
       | None => None
       end
@@ -76,19 +194,73 @@ Definition mvp_delta_head (s : Sort.t) (t : term) : option term :=
   | _ => None
   end.
 
-Fixpoint mvp_conv_trb (tr : mvp_ctrace) (s : Sort.t) (T B : term) : bool :=
+(** The recursion is on the step (a step contains its sub-traces);
+    [mvp_conv_trb_gen] walks a trace over a given treatment of the
+    congruence steps. *)
+Section TraceWalk.
+Context (stepb : mvp_cstep -> context -> term -> term -> term -> bool).
+Fixpoint mvp_conv_trb_gen (tr : mvp_ctrace) (Γ : context) (Ty T B : term) {struct tr} : bool :=
   match tr with
   | [] => T == B
-  | cs_delta_l :: tr => match mvp_delta_head s T with Some T' => mvp_conv_trb tr s T' B | None => false end
-  | cs_delta_r :: tr => match mvp_delta_head s B with Some B' => mvp_conv_trb tr s T B' | None => false end
+  | cs_delta_l :: tr => match mvp_delta_head Ty T with Some T' => mvp_conv_trb_gen tr Γ Ty T' B | None => false end
+  | cs_delta_r :: tr => match mvp_delta_head Ty B with Some B' => mvp_conv_trb_gen tr Γ Ty T B' | None => false end
+  | s :: tr => is_nil tr && stepb s Γ Ty T B
+  end.
+End TraceWalk.
+
+Fixpoint mvp_conv_stepb (st : mvp_cstep) (Γ : context) (Ty T B : term) {struct st} : bool :=
+  match st with
+  | cs_delta_l | cs_delta_r => false
+  | cs_ind trs =>
+    match T, B with
+    | tInd i u args, tInd i' u' args' =>
+      (i == i') && (u == u') &&
+      match lk i.(inductive_mind) with
+      | Some (InductiveDecl mdecl) =>
+        match nth_error mdecl.(ind_bodies) i.(inductive_ind) with
+        | Some idecl =>
+          oki mdecl.(ind_universes) u && (tSort (subst_instance_sort u idecl.(ind_sort)) == Ty) &&
+          mvp_conv_args (mvp_check_app lk oki Γ) (fun tr => mvp_conv_trb_gen mvp_conv_stepb tr Γ)
+            trs args args' (List.rev (ind_telescope mdecl idecl u))
+        | None => false
+        end
+      | _ => false
+      end
+    | _, _ => false
+    end
+  | cs_app trA trB trf tra =>
+    match T, B with
+    | tApp na sA sB A Bc f a, tApp na' sA' sB' A' Bc' f' a' =>
+      let Γ' := Γ ,, vass na sA A in
+      (na == na') && (sA == sA') && (sB == sB') &&
+      (relevance_of_sort sA == binder_relevance na) &&
+      mvp_check_app lk oki Γ A (tSort sA) &&
+      (if A == A' then true else mvp_conv_trb_gen mvp_conv_stepb trA Γ (tSort sA) A A') &&
+      (if Bc == Bc' then mvp_check_app lk oki Γ' Bc (tSort sB)
+       else mvp_conv_trb_gen mvp_conv_stepb trB Γ' (tSort sB) Bc Bc') &&
+      (if f == f' then mvp_check_app lk oki Γ f (tProd na sA sB A Bc)
+       else mvp_conv_trb_gen mvp_conv_stepb trf Γ (tProd na sA sB A Bc) f f') &&
+      (if a == a' then mvp_check_app lk oki Γ a A else mvp_conv_trb_gen mvp_conv_stepb tra Γ A a a') &&
+      (Bc {0 := a} == Ty)
+    | _, _ => false
+    end
   end.
 
-(** Two sources of traces. *)
+Definition mvp_conv_trb (Γ : context) (tr : mvp_ctrace) (Ty T B : term) : bool :=
+  mvp_conv_trb_gen mvp_conv_stepb tr Γ Ty T B.
+
+(** Three sources of traces. *)
 Definition mvp_cv_table (tbl : list (term × term × mvp_ctrace)) (Γ : context) (s : Sort.t) (T B : term) : bool :=
-  existsb (fun e => (e.1 == T) && (e.2.1 == B) && mvp_conv_trb e.2.2 s T B) tbl.
+  existsb (fun e => (e.1 == T) && (e.2.1 == B) && mvp_conv_trb Γ e.2.2 (tSort s) T B) tbl.
 
 Definition mvp_cv_delta (decls : global_declarations) (Γ : context) (s : Sort.t) (T B : term) : bool :=
-  mvp_conv_trb (mvp_delta_gen decls T B) s T B.
+  mvp_conv_trb Γ (mvp_delta_gen decls T B) (tSort s) T B.
+
+Definition mvp_cv_cong (decls : global_declarations) (Γ : context) (s : Sort.t) (T B : term) : bool :=
+  mvp_cv_delta decls Γ s T B || mvp_conv_trb Γ (mvp_cong_gen decls decls T B) (tSort s) T B.
+
+Lemma mvp_cv_cong_of_delta decls Γ s T B : mvp_cv_delta decls Γ s T B -> mvp_cv_cong decls Γ s T B.
+Proof. rewrite /mvp_cv_cong => ->. reflexivity. Qed.
 
 Definition mvp_cv_none (Γ : context) (s : Sort.t) (T B : term) : bool := false.
 
@@ -358,8 +530,8 @@ Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u).
 
-Lemma mvp_delta_head_sound Γ s T T' : mvp_delta_head s T = Some T' -> wf_local Σ Γ -> wf_universes Σ T ->
-  convSpec0 typing Σ Γ T T' (tSort s) × wf_universes Σ T'.
+Lemma mvp_delta_head_sound Γ Ty T T' : mvp_delta_head Ty T = Some T' -> wf_local Σ Γ -> wf_universes Σ T ->
+  convSpec0 typing Σ Γ T T' Ty × wf_universes Σ T'.
 Proof.
   destruct T as [| | | | | | | | |kc u| | | | | | |]; cbn; try discriminate.
   destruct (lk kc) as [[cb|]|] eqn:hl; try discriminate.
@@ -382,20 +554,92 @@ Proof.
     exact (consistent_instance_ext_wf _ _ _ hc).
 Qed.
 
-Theorem mvp_conv_trb_sound tr : forall Γ s T B, mvp_conv_trb tr s T B -> wf_local Σ Γ ->
-  wf_universes Σ T -> wf_universes Σ B -> (T = B) + convSpec0 typing Σ Γ T B (tSort s).
+Lemma mvp_conv_sub_sound Γ tr ty a a'
+  (IH : forall Γ Ty T B, mvp_conv_trb Γ tr Ty T B -> wf_local Σ Γ -> wf_universes Σ T -> wf_universes Σ B ->
+        (T = B) + convSpec0 typing Σ Γ T B Ty) :
+  (if a == a' then mvp_check_app lk oki Γ a ty else mvp_conv_trb Γ tr ty a a') ->
+  wf_local Σ Γ -> wf_universes Σ a -> wf_universes Σ a' -> convSpec0 typing Σ Γ a a' ty.
 Proof.
-  induction tr as [|[] tr IH]; intros Γ s T B; cbn.
-  - intros e _ _ _. left. now apply eqb_eq in e.
-  - destruct (mvp_delta_head s T) as [T'|] eqn:hT; [|discriminate]. intros h hw hu hb.
-    destruct (mvp_delta_head_sound Γ s T T' hT hw hu) as [c1 hu'].
-    destruct (IH Γ s T' B h hw hu' hb) as [<-|c2]; right; [exact c1|].
+  destruct (a == a') eqn:e.
+  - apply eqb_eq in e. subst a'. intros hc hw hu _. apply conv_Refl.
+    exact (mvp_check_app_sound lk oki Σ hlk hoki Γ a ty hc hw hu).
+  - intros hc hw hu hu'. destruct (IH Γ ty a a' hc hw hu hu') as [e'|c]; [|exact c].
+    subst a'. rewrite eqb_refl in e. discriminate.
+Qed.
+
+Lemma mvp_conv_args_sound Γ (hw : wf_local Σ Γ) trs :
+  All (fun tr => forall Γ Ty T B, mvp_conv_trb Γ tr Ty T B -> wf_local Σ Γ -> wf_universes Σ T -> wf_universes Σ B ->
+        (T = B) + convSpec0 typing Σ Γ T B Ty) trs ->
+  forall args args' Δ, mvp_conv_args (mvp_check_app lk oki Γ) (mvp_conv_trb Γ) trs args args' Δ ->
+  forallb (wf_universes Σ) args -> forallb (wf_universes Σ) args' ->
+  conv_ctx_inst (fun Γ t u A => convSpec0 typing Σ Γ t u A) Γ args args' Δ.
+Proof.
+  intros X. induction X as [|tr trs htr _ IH]; intros args args' Δ.
+  - destruct args, args', Δ; cbn; try discriminate. intros. constructor.
+  - destruct args as [|a args], args' as [|a' args'], Δ as [|[na [b|] ty s] Δ]; cbn; try discriminate.
+    move=> /andP [hc hr] /andP [hu hus] /andP [hu' hus'].
+    constructor.
+    + exact (mvp_conv_sub_sound Γ tr ty a a' htr hc hw hu hu').
+    + exact (IH _ _ _ hr hus hus').
+Qed.
+
+Theorem mvp_conv_trb_sound tr : forall Γ Ty T B, mvp_conv_trb Γ tr Ty T B -> wf_local Σ Γ ->
+  wf_universes Σ T -> wf_universes Σ B -> (T = B) + convSpec0 typing Σ Γ T B Ty.
+Proof.
+  induction tr as [|tr IH|tr IH|trs tr IHs _|trA trB trf tra tr IHA IHB IHf IHa _] using mvp_ctrace_rect';
+    intros Γ Ty T B.
+  - cbn. intros e _ _ _. left. now apply eqb_eq in e.
+  - rewrite /mvp_conv_trb. cbn [mvp_conv_trb_gen]. destruct (mvp_delta_head Ty T) as [T'|] eqn:hT; [|discriminate]. intros h hw hu hb.
+    destruct (mvp_delta_head_sound Γ Ty T T' hT hw hu) as [c1 hu'].
+    destruct (IH Γ Ty T' B h hw hu' hb) as [<-|c2]; right; [exact c1|].
     exact (conv_Trans typing Σ Γ _ _ _ _ (wf_local_closed_context hw) c1 c2).
-  - destruct (mvp_delta_head s B) as [B'|] eqn:hB; [|discriminate]. intros h hw hu hb.
-    destruct (mvp_delta_head_sound Γ s B B' hB hw hb) as [c1 hb'].
+  - rewrite /mvp_conv_trb. cbn [mvp_conv_trb_gen]. destruct (mvp_delta_head Ty B) as [B'|] eqn:hB; [|discriminate]. intros h hw hu hb.
+    destruct (mvp_delta_head_sound Γ Ty B B' hB hw hb) as [c1 hb'].
     have c1' := conv_Sym typing Σ Γ _ _ _ c1.
-    destruct (IH Γ s T B' h hw hu hb') as [->|c2]; right; [exact c1'|].
+    destruct (IH Γ Ty T B' h hw hu hb') as [->|c2]; right; [exact c1'|].
     exact (conv_Trans typing Σ Γ _ _ _ _ (wf_local_closed_context hw) c2 c1').
+  - rewrite /mvp_conv_trb. cbn [mvp_conv_trb_gen]. destruct tr; [|discriminate]. cbn [is_nil andb mvp_conv_stepb].
+    destruct T as [| | | | | | | | | |ind u args| | | | | |]; try discriminate.
+    destruct B as [| | | | | | | | | |ind' u' args'| | | | | |]; try discriminate.
+    move=> /andP [/andP [ei eu]]. apply eqb_eq in ei. apply eqb_eq in eu. subst ind' u'.
+    destruct (lk (inductive_mind ind)) as [[|mdecl]|] eqn:hl; try discriminate.
+    destruct (nth_error (ind_bodies mdecl) (inductive_ind ind)) as [idecl|] eqn:hb; [|discriminate].
+    move=> /andP [/andP [ho eT] hargs] hw hu hu'. apply eqb_eq in eT.
+    cbn in hu, hu'. move/andP: hu => [hui hua]. move/andP: hu' => [_ hua'].
+    have decl : declared_inductive Σ ind mdecl idecl.
+    { split; [apply lookup_global_Some_if_In; have e := hlk (inductive_mind ind); rewrite /lookup_env in e; rewrite -e; exact hl|exact hb]. }
+    have hc := hoki _ _ ho hui.
+    right. rewrite -eT.
+    refine (conv_Ind typing Σ Γ ind u u args args' mdecl idecl hw decl hc hc _ _).
+    + reflexivity.
+    + exact (mvp_conv_args_sound Γ hw trs IHs _ _ _ hargs hua hua').
+  - rewrite /mvp_conv_trb. cbn [mvp_conv_trb_gen]. destruct tr; [|discriminate]. cbn [is_nil andb mvp_conv_stepb].
+    destruct T as [| | | | | | | |na sA sB A Bc f a| | | | | | | |]; try discriminate.
+    destruct B as [| | | | | | | |na' sA' sB' A' Bc' f' a'| | | | | | | |]; try discriminate.
+    cbv zeta.
+    move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [en esA] esB] er] hcA] hA] hB] hf] ha] eT] hw hu hu'.
+    apply eqb_eq in en. apply eqb_eq in esA. apply eqb_eq in esB. apply eqb_eq in er. apply eqb_eq in eT.
+    subst na' sA' sB'.
+    cbn in hu, hu'. move/and5P: hu => [husA husB huA huB /andP [huf hua]].
+    move/and5P: hu' => [_ _ huA' huB' /andP [huf' hua']].
+    have tA : Σ ;;; Γ |- A : tSort sA := mvp_check_app_sound lk oki Σ hlk hoki Γ A _ hcA hw huA.
+    have lA : lift_typing typing Σ Γ (j_vass_s na A sA).
+    { split; [exact tt|]. exists sA. split; [exact tA|]. constructor. split; [reflexivity|exact er]. }
+    have hw' : wf_local Σ (Γ ,, vass na sA A) by (apply All_local_env_snoc; [exact hw|exact lA]).
+    have cA : convSpec0 typing Σ Γ A A' (tSort sA).
+    { destruct (A == A') eqn:e.
+      - apply eqb_eq in e. subst A'. exact (conv_Refl typing Σ Γ _ _ tA).
+      - destruct (IHA Γ _ A A' hA hw huA huA') as [e'|c]; [|exact c]. subst A'. rewrite eqb_refl in e. discriminate. }
+    have cB := mvp_conv_sub_sound _ trB _ Bc Bc' IHB hB hw' huB huB'.
+    have cf0 := mvp_conv_sub_sound _ trf _ f f' IHf hf hw huf huf'.
+    have ca := mvp_conv_sub_sound _ tra _ a a' IHa ha hw hua hua'.
+    right. rewrite -eT.
+    refine (conv_App typing Σ Γ na na f f' a a' A A' Bc Bc' sA sA sB sB _ _ _ _ _ lA cA cB cf0 ca).
+    + reflexivity.
+    + reflexivity.
+    + now apply/wf_sort_reflect.
+    + reflexivity.
+    + now apply/wf_sort_reflect.
 Qed.
 
 (** What the checks ask of an oracle. *)
@@ -409,12 +653,19 @@ Proof. intros Γ s T B h. discriminate. Qed.
 Lemma mvp_cv_table_sound tbl : mvp_cv_sound (mvp_cv_table tbl).
 Proof.
   intros Γ s T B. rewrite /mvp_cv_table. induction tbl as [|e tbl IH]; cbn; [discriminate|].
-  destruct (mvp_conv_trb e.2.2 s T B) eqn:h; [intros _; exact (mvp_conv_trb_sound _ Γ s T B h)|].
+  destruct (mvp_conv_trb Γ e.2.2 (tSort s) T B) eqn:h; [intros _; exact (mvp_conv_trb_sound _ Γ _ T B h)|].
   rewrite andb_false_r. exact IH.
 Qed.
 
 Lemma mvp_cv_delta_sound decls : mvp_cv_sound (mvp_cv_delta decls).
-Proof. intros Γ s T B h. exact (mvp_conv_trb_sound _ Γ s T B h). Qed.
+Proof. intros Γ s T B h. exact (mvp_conv_trb_sound _ Γ _ T B h). Qed.
+
+Lemma mvp_cv_cong_sound decls : mvp_cv_sound (mvp_cv_cong decls).
+Proof.
+  intros Γ s T B. rewrite /mvp_cv_cong. destruct (mvp_cv_delta decls Γ s T B) eqn:h.
+  - intros _. exact (mvp_cv_delta_sound decls Γ s T B h).
+  - cbn. intros h'. exact (mvp_conv_trb_sound _ Γ _ T B h').
+Qed.
 
 Theorem mvp_inst_check_cv_sound cv (hcv : mvp_cv_sound cv) Γ ts Δ : mvp_inst_check_cv cv Γ ts Δ -> wf_local Σ Γ ->
   forallb (wf_universes Σ) ts -> forallb (fun d => wf_universes Σ d.(decl_type)) Δ ->
@@ -598,8 +849,8 @@ End Conv.
     instance by [mvp_cv_table]) is a one-argument change. *)
 Definition mvp_gate_cv (Σ : global_declarations) (kn : kername) (md : mutual_inductive_body)
   : context -> Sort.t -> term -> term -> bool :=
-  mvp_cv_delta (mvp_ext_lookup Σ kn md) mvp_poly_inst Σ.
+  mvp_cv_cong (mvp_ext_lookup Σ kn md) mvp_poly_inst Σ.
 
 Lemma mvp_gate_cv_of_delta Σ kn md Γ s T B :
   mvp_cv_delta (mvp_ext_lookup Σ kn md) mvp_poly_inst Σ Γ s T B -> mvp_gate_cv Σ kn md Γ s T B.
-Proof. exact. Qed.
+Proof. apply mvp_cv_cong_of_delta. Qed.

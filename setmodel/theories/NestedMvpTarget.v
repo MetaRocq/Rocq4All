@@ -445,8 +445,20 @@ Proof.
   by rewrite (mvp_res_inst_cvib_of_cv _ _ _ _ _ hr) orb_true_r.
 Qed.
 
+(** E1 step 2: the check as it was with the head-δ oracle (the gate oracle
+    before the congruence steps). *)
+Definition mvp_indexed_e1b_capb (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body) : bool :=
+  mvp_indexed_cvb (mvp_cv_delta (mvp_ext_lookup Σ kn md) mvp_poly_inst Σ) Σ kn target md.
+
+Lemma mvp_indexed_e1b_capb_of_e1a Σ kn target md :
+  mvp_indexed_e1a_capb Σ kn target md -> mvp_indexed_e1b_capb Σ kn target md.
+Proof. apply mvp_indexed_cvb_of_e1a. Qed.
+
 Definition mvp_indexed_capb (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body) : bool :=
   mvp_indexed_cvb (mvp_gate_cv Σ kn md) Σ kn target md.
+
+Lemma mvp_indexed_capb_of_e1b Σ kn target md : mvp_indexed_e1b_capb Σ kn target md -> mvp_indexed_capb Σ kn target md.
+Proof. exact (mvp_indexed_cvb_mono _ _ (mvp_gate_cv_of_delta Σ kn md) _ _ _ _). Qed.
 
 Lemma mvp_indexed_capb_of_e1a Σ kn target md : mvp_indexed_e1a_capb Σ kn target md -> mvp_indexed_capb Σ kn target md.
 Proof.

@@ -7458,7 +7458,73 @@ to true under `cvib`, but they have no genuine occurrence, so the gate did not c
 type IS the declared product and whose argument type differs from the declared domain, both `tSort`: B14
 (missing `tUp`), as before.
 
-RESUME HERE (E1 step 1 DONE, steps 2-3 OPEN, E5 deferred, E2 out of scope, 2026-11-10).
+## E1 step 2 DONE: congruence steps `cs_ind` / `cs_app` (2026-11-10)
+
+**Trace format** (`NestedMvpConv.v`). `mvp_cstep := cs_delta_l | cs_delta_r | cs_ind (trs : list mvp_ctrace) |
+cs_app (trA trB trf tra : mvp_ctrace)`, `mvp_ctrace := list mvp_cstep` (a nested inductive; induction principle
+`mvp_ctrace_rect'`). A congruence step ENDS the trace (nothing may follow it) and carries one sub-trace per
+compared component. `cs_app` has four sub-traces (domain, codomain, function, argument), a superset of the
+`cs_app trf tra` of the design: the rule `conv_App` lets the two type annotations differ, and `tApp` nodes whose
+annotations mention an abbreviation are the common case.
+
+**Checker.** `mvp_conv_trb Γ tr Ty T B` now takes the context and a TERM `Ty` as the type of the comparison (the
+oracles call it at `tSort s`; sub-traces are checked at the telescope entry / domain / product). It is recursive
+on the step (`mvp_conv_stepb`, the trace walk is `mvp_conv_trb_gen`).
+- δ step: as before, the constant's declared type must be literally `Ty`.
+- `cs_ind trs`: both sides `tInd` of the same inductive with syntactically equal instance; the node's type
+  `tSort ind_sort@[u]` is literally `Ty`; along the telescope (entries substituted by the LEFT arguments), an
+  argument equal on both sides is typed by `mvp_check_app`, the others are compared by their sub-trace at the
+  entry's type (`mvp_conv_args`).
+- `cs_app trA trB trf tra`: both sides `tApp` with equal binder and sorts; relevance test; `A : tSort sA` by
+  `mvp_check_app`; `A` / `Bc` / `f` / `a` each equal (and typed by `mvp_check_app`) or compared by its sub-trace
+  at `tSort sA` / `tSort sB` (under the binder) / `tProd na sA sB A Bc` / `A`; `Bc{0 := a}` is literally `Ty`.
+Soundness `mvp_conv_trb_sound` (`(T = B) + convSpec0 typing Σ Γ T B Ty`) by `conv_Ind`, `conv_App`, `conv_Refl`
+for the unchanged components, `conv_Trans` / `conv_Sym` as before. Restrictions, decidable: no step for
+`tConstruct` / `tProd` / `tLambda` nodes, no β/ι; unchanged components are typed syntactically (by
+`mvp_check_app`, not up to conversion); a δ step at an argument needs the constant's declared type to be
+literally the type of the telescope entry (otherwise the mismatch is a universe one: B14).
+
+**Generator (untrusted).** `mvp_cong_gen all dT T B` unfolds the head of the left side along the declaration
+list, then the head of the right side (`mvp_gen_right`), then compares two `tInd` or two `tApp` nodes component
+by component; it stops as soon as the two sides are equal. Lexicographic structural recursion (declaration list,
+then term), no fuel, nothing proved about it. `mvp_cv_cong := mvp_cv_delta || (check of the generated trace)`
+(`mvp_cv_cong_of_delta`, `mvp_cv_cong_sound`), and `mvp_gate_cv := mvp_cv_cong ..`. E5 unchanged: the gate
+still takes no certificate; `mvp_cv_table` works with the new steps (test `cvc_table`).
+
+**Gate.** Only the definition of `mvp_gate_cv` changed. Previous check `mvp_indexed_e1b_capb` (the head-δ
+oracle; `mvp_indexed_capb_of_e1b`, `mvp_indexed_e1b_capb_of_e1a`), previous gate `mvp_nested_cap_e1b_checksb` /
+`mvp_nested_cap_e1b_okb` (`mvp_nested_cap_okb_of_e1b`, `mvp_nested_cap_e1b_okb_of_e1a`). Closed gate,
+`mvp_compile`, final theorems: untouched.
+
+**Tests** (`ModelNestedEnvTests.v`; fixtures `cvc_env`, `cvc_ix_block I A` =
+`T : I -> Type0 := node (x : A) (u : list U) : T x`; `e1c_verdicts` = result-index check with the head-δ oracle /
+now, capture gate with the head-δ oracle / now, closed gate, environment gate). Accepted
+(`(false, true, false, true, false, true)`): `cvc_ind_accepted_cap` (`list cva_natalias` and
+`list cva_natalias2` against `list nat`, the shape of `list aname` against `list (binder_annot name)`; two nodes
+deep; the abbreviation on the expected side; `cva_listalias := list nat` against `list cva_natalias` and
+`cvc_listalias2 := list cva_natalias` against `list nat`, the shape of `context` against `list context_decl`),
+`cvc_app_accepted_cap` (`cvc_P cva_natalias` against `cvc_P nat`, both sides abbreviated, an application under
+`list`). Unchanged: `cvc_plain_unchanged`. Rejected: `cvc_rejected` (under `list`: a constant without body, an
+abbreviation of another type, an abbreviation at another sort; two different nodes; under an application:
+another function, a constant without body). Checker and generator alone: `cvc_cong_gen`, `cvc_traces_ok`,
+`cvc_traces_refused` (a step after a congruence step, an empty or missing sub-trace, wrong type of the
+comparison, no body, declared type not the entry's type, different nodes, different functions, different
+annotations).
+
+**Measure (real typing block, probe `e1w/ProbeE1d.v` rerun).** No line moves with respect to step 1: the
+per-constructor result-index table and `mvp_indexed_capb` (false) are the same, and the first failing subterm of
+`type_Ind` / `type_Proj` / `type_Prim` is still an application whose argument is inferred at a `tSort` different
+from the declared domain `tSort` (B14, missing `tUp`); the congruence steps are not reached there.
+
+RESUME HERE (E1 steps 1-2 DONE, step 3 OPEN, E5 deferred, E2 out of scope, 2026-11-10).
+Branch `setmodel-m5`; the commit carrying this paragraph is E1 step 2 (section "E1 step 2 DONE" above), on top of
+`b3284dcac` (step 1). All setmodel targets build; the full chain was NOT rerun on this commit. Do NOT rebase,
+never push. Decisions in force: E5 deferred; E2/B14, Tier 2, β/ι out of scope. Exact next action: (3) the
+copy-side and occurrence telescopes (`mvp_copy_lead_okb`, `mvp_orig_inst_ixb`, `mvp_ctx_check_app`) over
+`mvp_infer_cv` / `mvp_inst_check_cvi`, each `old || new` (or monotone in the oracle) with the previous gate kept
+by name. On the real block none of this can turn the gate green before E2.
+
+Previous RESUME HERE (E1 step 1 DONE, steps 2-3 OPEN, E5 deferred, E2 out of scope, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph is E1 step 1 (section "E1 step 1 DONE" above), on top of
 `48a8415a8`. All setmodel targets build; the full chain was NOT rerun on this commit (it is rerun before the
 last code commit of the E1 series). Do NOT rebase, never push. Decisions in force: E5 deferred (keep the gate

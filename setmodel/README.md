@@ -533,6 +533,13 @@ is `mvp_nested_cap_e1a_okb` with a lemma into the present one, and the
 oracle of the gate is the single definition `mvp_gate_cv` (every check is
 stated over an arbitrary oracle and is monotone in it).
 
+E1 step 2: traces have congruence steps under inductive and application
+nodes (`cs_ind`, `cs_app`), checked by `mvp_conv_trb` and sound by
+`conv_Ind` / `conv_App`; the gate oracle is `mvp_cv_cong` (head unfolding or
+a generated congruence trace). `list natalias` is accepted where `list nat`
+is expected, and an abbreviation of `list nat` where `list natalias` is.
+The previous gate is `mvp_nested_cap_e1b_okb`.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

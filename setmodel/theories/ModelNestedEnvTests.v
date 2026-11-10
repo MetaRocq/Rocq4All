@@ -317,6 +317,29 @@ Definition cvi_farrow_block (f : kername) := idx_node_block
   (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u
     (ncv_result [tApp nm_name Sort.type0 Sort.type0 nmc_nat nmc_nat (tConst f []) (tRel 1)]))).
 
+(** E1 step 2: congruence steps.  [cvc_ix_block I A] is
+    [T : I -> Type0 := node (x : A) (u : list U) : T x]: the result index
+    [x : A] is compared with [I].  [cvc_listalias2 : Type0 := list cva_natalias];
+    [cvc_P], [cvc_Q : Type0 -> Type0] have no body. *)
+Definition cvc_s1 := Sort.super Sort.type0.
+Definition cvc_listalias2_name : kername := (MPfile [], "cvc_listalias2").
+Definition cvc_P_name : kername := (MPfile [], "cvc_P").
+Definition cvc_Q_name : kername := (MPfile [], "cvc_Q").
+Definition cvc_list t := tInd (mkInd nmc_list_name 0) [] [t].
+Definition cvc_arrow := tProd nm_name cvc_s1 cvc_s1 (tSort Sort.type0) (tSort Sort.type0).
+Definition cvc_app (F : kername) t := tApp nm_name cvc_s1 cvc_s1 (tSort Sort.type0) (tSort Sort.type0) (tConst F []) t.
+Definition cvc_env :=
+  (cvc_Q_name, ConstantDecl (cva_const cvc_arrow None)) ::
+  (cvc_P_name, ConstantDecl (cva_const cvc_arrow None)) ::
+  (cvc_listalias2_name, ConstantDecl (cva_const (tSort Sort.type0) (Some (cvc_list cva_natalias)))) :: cva_env.
+Definition cvc_ix_block (I A : term) :=
+  nested_declaration_block nm_source Monomorphic_ctx []
+    [{| nbv_name := "T"; nbv_captures := [];
+        nbv_indices := [{| nb_name := nm_name; nb_sort := Sort.type0; nb_type := I |}];
+        nbv_sort := Sort.type0; nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("node", idx_arg (nfv_constant A) (idx_arg idx_list_u (ncv_result [tRel 1])))] |};
+     idx_u_view] [].
+
 (** G7b-1 (B9): a key argument naming the block at closed index arguments.
     [T : nat -> Type0 := leaf : T 0 | node (l : list (T 0)) : T 1]. *)
 Definition kidx_list a := nfv_constant (tInd (mkInd nmc_list_name 0) [] [a]).
@@ -1295,7 +1318,8 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   (** The trace checker alone: the empty trace is syntactic equality; a step
       on the wrong side, a step too many, a step at the wrong sort, a
       constant without body and a wrong target are refused. *)
-  Definition e1_tr tr s T B := NestedMvpConv.mvp_conv_trb (lookup_global cva_env) NestedMvpInfer.mvp_poly_inst tr s T B.
+  Definition e1_tr tr s T B :=
+    NestedMvpConv.mvp_conv_trb (lookup_global cva_env) NestedMvpInfer.mvp_poly_inst [] tr (tSort s) T B.
   Example cva_traces_ok :
     (e1_tr [NestedMvpConv.cs_delta_l] Sort.type0 cva_natalias nmc_nat,
      e1_tr [NestedMvpConv.cs_delta_r] Sort.type0 nmc_nat cva_natalias,
@@ -1398,6 +1422,142 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
      cvi_tbl_check [] (cvi_succ_block Sort.type0 nmc_nat))
     = (true, false, false, true).
   Proof. vm_compute. reflexivity. Qed.
+
+  (** E1 step 2: congruence steps ([cs_ind], [cs_app]).  The components of
+      [e1c_verdicts] are: the result-index check with the head-δ oracle and
+      now, the capture gate with the head-δ oracle and now, the closed
+      gate, the environment gate. *)
+  Definition e1c_verdicts env md :=
+    (mvp_indexed_e1b_capb env nm_source (mvp_target_name env nm_source) md,
+     mvp_indexed_capb env nm_source (mvp_target_name env nm_source) md,
+     mvp_nested_cap_e1b_okb env nm_source md, mvp_nested_cap_okb env nm_source md,
+     mvp_nested_okb env nm_source md, mvp_env_okb ((nm_source, InductiveDecl md) :: env)).
+  Example cvc_env_ok : mvp_env_okb cvc_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** Accepted now, under an inductive node: [list cva_natalias] and
+      [list cva_natalias2] where [list nat] is expected (the shape of
+      [list aname] against [list (binder_annot name)]), two nodes deep, the
+      abbreviation on the expected side, and a head unfolding followed by a
+      congruence ([cva_listalias := list nat] against [list cva_natalias],
+      [cvc_listalias2 := list cva_natalias] against [list nat]: the shape of
+      [context] against [list context_decl]). *)
+  Example cvc_ind_accepted_cap :
+    (e1c_verdicts cvc_env (cvc_ix_block (cvc_list nmc_nat) (cvc_list cva_natalias)),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_list nmc_nat) (cvc_list (tConst cva_natalias2_name []))),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_list (cvc_list nmc_nat)) (cvc_list (cvc_list cva_natalias))),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_list cva_natalias) (cvc_list nmc_nat)),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_list cva_natalias) (tConst cva_listalias_name [])),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_list nmc_nat) (tConst cvc_listalias2_name [])))
+    = ((false, true, false, true, false, true), (false, true, false, true, false, true),
+       (false, true, false, true, false, true), (false, true, false, true, false, true),
+       (false, true, false, true, false, true), (false, true, false, true, false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Accepted now, under an application node: [cvc_P cva_natalias] where
+      [cvc_P nat] is expected, both sides abbreviated, and an application
+      under an inductive node. *)
+  Example cvc_app_accepted_cap :
+    (e1c_verdicts cvc_env (cvc_ix_block (cvc_app cvc_P_name nmc_nat) (cvc_app cvc_P_name cva_natalias)),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_app cvc_P_name cva_natalias)
+        (cvc_app cvc_P_name (tConst cva_natalias2_name []))),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_list (cvc_app cvc_P_name nmc_nat))
+        (cvc_list (cvc_app cvc_P_name cva_natalias))))
+    = ((false, true, false, true, false, true), (false, true, false, true, false, true),
+       (false, true, false, true, false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Unchanged: the syntactic cases and a head unfolding alone. *)
+  Example cvc_plain_unchanged :
+    (e1c_verdicts cvc_env (cvc_ix_block (cvc_list nmc_nat) (cvc_list nmc_nat)),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_list nmc_nat) (tConst cva_listalias_name [])),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_app cvc_P_name nmc_nat) (cvc_app cvc_P_name nmc_nat)))
+    = ((true, true, true, true, true, true), (true, true, true, true, false, true),
+       (true, true, true, true, false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Rejected: under [list], a constant without body, an abbreviation of
+      another type and an abbreviation at another sort; two different
+      nodes; under an application, another function ([cvc_Q], no body) and a
+      constant without body. *)
+  Example cvc_rejected :
+    (e1c_verdicts cvc_env (cvc_ix_block (cvc_list nmc_nat) (cvc_list (tConst cva_natax_name []))),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_list nmc_nat) (cvc_list (tConst cva_listalias_name []))),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_list nmc_nat) (cvc_list (tConst cva_natalias1_name []))),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_list nmc_nat) nmc_nat),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_app cvc_P_name nmc_nat) (cvc_app cvc_Q_name cva_natalias)),
+     e1c_verdicts cvc_env (cvc_ix_block (cvc_app cvc_P_name nmc_nat) (cvc_app cvc_P_name (tConst cva_natax_name []))))
+    = ((false, false, false, false, false, false), (false, false, false, false, false, false),
+       (false, false, false, false, false, false), (false, false, false, false, false, false),
+       (false, false, false, false, false, false), (false, false, false, false, false, false)).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The congruence generator and the trace checker on their own. *)
+  Definition e1c_tr tr s T B :=
+    NestedMvpConv.mvp_conv_trb (lookup_global cvc_env) NestedMvpInfer.mvp_poly_inst [] tr (tSort s) T B.
+  Definition e1c_gen T B := NestedMvpConv.mvp_cong_gen cvc_env cvc_env T B.
+  Example cvc_cong_gen :
+    (e1c_gen (cvc_list cva_natalias) (cvc_list nmc_nat),
+     e1c_gen (tConst cva_listalias_name []) (cvc_list cva_natalias),
+     e1c_gen (cvc_list (cvc_list (tConst cva_natalias2_name []))) (cvc_list (cvc_list nmc_nat)),
+     e1c_gen (cvc_app cvc_P_name cva_natalias) (cvc_app cvc_P_name nmc_nat),
+     e1c_gen (cvc_list nmc_nat) nmc_nat)
+    = ([NestedMvpConv.cs_ind [[NestedMvpConv.cs_delta_l]]],
+       [NestedMvpConv.cs_delta_l; NestedMvpConv.cs_ind [[NestedMvpConv.cs_delta_r]]],
+       [NestedMvpConv.cs_ind [[NestedMvpConv.cs_ind [[NestedMvpConv.cs_delta_l; NestedMvpConv.cs_delta_l]]]]],
+       [NestedMvpConv.cs_app [] [] [] [NestedMvpConv.cs_delta_l]],
+       [NestedMvpConv.cs_ind []]).
+  Proof. vm_compute. reflexivity. Qed.
+  Example cvc_traces_ok :
+    (e1c_tr [NestedMvpConv.cs_ind [[NestedMvpConv.cs_delta_l]]] Sort.type0 (cvc_list cva_natalias) (cvc_list nmc_nat),
+     e1c_tr [NestedMvpConv.cs_delta_l; NestedMvpConv.cs_ind [[NestedMvpConv.cs_delta_r]]] Sort.type0
+       (tConst cva_listalias_name []) (cvc_list cva_natalias),
+     e1c_tr [NestedMvpConv.cs_ind [[NestedMvpConv.cs_ind [[NestedMvpConv.cs_delta_l; NestedMvpConv.cs_delta_l]]]]] Sort.type0
+       (cvc_list (cvc_list (tConst cva_natalias2_name []))) (cvc_list (cvc_list nmc_nat)),
+     e1c_tr [NestedMvpConv.cs_app [] [] [] [NestedMvpConv.cs_delta_l]] Sort.type0
+       (cvc_app cvc_P_name cva_natalias) (cvc_app cvc_P_name nmc_nat),
+     e1c_tr [NestedMvpConv.cs_ind [[]]] Sort.type0 (cvc_list nmc_nat) (cvc_list nmc_nat))
+    = (true, true, true, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Refused traces: a step after a congruence step; an empty sub-trace
+      for two different arguments; a missing sub-trace; the type of the
+      node is not the type of the comparison; an argument without body; an
+      argument whose declared type is not the type of the telescope entry;
+      two different nodes; two different functions; different annotations
+      on the two application nodes; the type of the application is not the
+      type of the comparison; an empty sub-trace for two different
+      arguments of an application. *)
+  Example cvc_traces_refused :
+    (e1c_tr [NestedMvpConv.cs_ind [[NestedMvpConv.cs_delta_l]]; NestedMvpConv.cs_ind [[]]] Sort.type0
+       (cvc_list cva_natalias) (cvc_list nmc_nat),
+     e1c_tr [NestedMvpConv.cs_ind [[]]] Sort.type0 (cvc_list cva_natalias) (cvc_list nmc_nat),
+     e1c_tr [NestedMvpConv.cs_ind []] Sort.type0 (cvc_list cva_natalias) (cvc_list nmc_nat),
+     e1c_tr [NestedMvpConv.cs_ind [[NestedMvpConv.cs_delta_l]]] Sort.type1 (cvc_list cva_natalias) (cvc_list nmc_nat),
+     e1c_tr [NestedMvpConv.cs_ind [[NestedMvpConv.cs_delta_l]]] Sort.type0
+       (cvc_list (tConst cva_natax_name [])) (cvc_list nmc_nat),
+     e1c_tr [NestedMvpConv.cs_ind [[NestedMvpConv.cs_delta_l]]] Sort.type0
+       (cvc_list (tConst cva_natalias1_name [])) (cvc_list nmc_nat),
+     e1c_tr [NestedMvpConv.cs_ind []] Sort.type0 (cvc_list nmc_nat) nmc_nat,
+     e1c_tr [NestedMvpConv.cs_app [] [] [] [NestedMvpConv.cs_delta_l]] Sort.type0
+       (cvc_app cvc_P_name cva_natalias) (cvc_app cvc_Q_name nmc_nat),
+     e1c_tr [NestedMvpConv.cs_app [] [] [] [NestedMvpConv.cs_delta_l]] Sort.type0
+       (cvc_app cvc_P_name cva_natalias)
+       (tApp nm_name cvc_s1 Sort.type0 (tSort Sort.type0) (tSort Sort.type0) (tConst cvc_P_name []) nmc_nat),
+     e1c_tr [NestedMvpConv.cs_app [] [] [] [NestedMvpConv.cs_delta_l]] Sort.type1
+       (cvc_app cvc_P_name cva_natalias) (cvc_app cvc_P_name nmc_nat),
+     e1c_tr [NestedMvpConv.cs_app [] [] [] []] Sort.type0
+       (cvc_app cvc_P_name cva_natalias) (cvc_app cvc_P_name nmc_nat))
+    = (false, false, false, false, false, false, false, false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The table-driven oracle with a congruence trace. *)
+  Definition cvc_tbl_check tbl md :=
+    mvp_indexed_cvb (NestedMvpConv.mvp_cv_table
+        (NestedMvpInfer.mvp_ext_lookup cvc_env nm_source md) NestedMvpInfer.mvp_poly_inst tbl)
+      cvc_env nm_source (mvp_target_name cvc_env nm_source) md.
+  Example cvc_table :
+    (cvc_tbl_check [(cvc_list cva_natalias, (cvc_list nmc_nat, [NestedMvpConv.cs_ind [[NestedMvpConv.cs_delta_l]]]))]
+       (cvc_ix_block (cvc_list nmc_nat) (cvc_list cva_natalias)),
+     cvc_tbl_check [(cvc_list cva_natalias, (cvc_list nmc_nat, [NestedMvpConv.cs_ind [[]]]))]
+       (cvc_ix_block (cvc_list nmc_nat) (cvc_list cva_natalias)),
+     cvc_tbl_check [] (cvc_ix_block (cvc_list nmc_nat) (cvc_list cva_natalias)))
+    = (true, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+
 
 
   (** G7b-1 (B9, first stage): a key argument may name the block at CLOSED
