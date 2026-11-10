@@ -9228,6 +9228,25 @@ lookup of `Σa = (kn, arities_decl md) :: rest` directly; `mvp_nred_sound` in `(
 `(kn, md') :: rest` (needs `wf` of it at SOME criterion, hence D5); `realized_sound_in .. Σr` to `Pcm`,
 whose second component is the wanted equality); D5; the pass; the arm.
 
+Verification recorded after stage B (2026-11-10, commit `8d566031b`). Whole `setmodel` build
+(`make -k -j16`): exit 0, with `ModelNestedNormBlock.v` compiled. `Print Assumptions` of the public
+theorems: the 27 `Z.*` parameters and the primitive Int63 / Float / String axioms, unchanged; of
+`nb_env_model_cons` and `nb_env_model_cons_tele`: 15 `Z.*` parameters and primitive axioms. Full chain
+(`fullchain_g7.sh`): utils, common, pcuic, template, export, safechecker, setmodel, pipeline all status 0,
+but this run only CONFIRMED UP-TO-DATE files (nothing outside `setmodel/` changed, and `setmodel` had just
+been built). Tool tests: `test-universe-state.py` 0, `test-nested-universe-sharing.py` 0,
+`test-nested-positivity.py` 1 at its last check only ("expected 15 PCUIC typing constructors, found 18",
+upstream-stale). D5 facts read after the commit, for the successor: a trivial criterion
+`{| positive_constructor _ _ _ _ _ := unit |}` has an immediate `PositivityStable` instance (both laws
+of the class, `positive_constructor_weaken` and `positive_constructor_complete`, conclude
+`positive_constructor`); `accepts_production_positivity` of it is immediate, so
+`wf_production_transfer` moves `wf rest`. Context conversion lives in
+`pcuic/theories/Typing/PCUICContextConversionTyp.v`: `conv_ctx` (line 33), `conv_ctx_refl` (94),
+`cc_snoc_all` (171), `context_conversion_typing` (929), `context_conversion_convSpec0` (939),
+`context_conversion_wf_local` (1051), `ctx_inst_conv_ctx` (1072); their exact statements were not read
+yet. Milestones: M1, M2, M3 NOT reached; no gate change in this run; the synthetic environment is not
+written yet.
+
 RESUME HERE (item 3, run 6 stage B: D6 block-level semantic transport DONE, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph adds `theories/ModelNestedNormBlock.v` (a leaf) and
 one line of `_RocqProject.in`. Do NOT rebase, never push. Decisions and rulings as in stage A. The ten
