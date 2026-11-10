@@ -4457,7 +4457,9 @@ completeness side (`UntypedHeadCompleteness.v`, `UntypedNeutralCompleteness.v`,
 `UntypedCaseCompleteness.v`, `UntypedFixCompleteness.v`,
 `UntypedGlobalCompleteness.v`) is NOT DONE in this branch yet.
 
-## 100. Lift erasure relates the stored arities of two arity lifts by shape (decided, to review)
+## 100. Lift erasure relates the stored arities of two arity lifts by shape (RULED 2026-11-10)
+
+Ruling (user, 2026-11-10): "go with 100 and 101 (A)".
 
 **Context.** Note 98 says that `le_upA`, the rule of `lift_erasure` for an
 arity lift, "must relate the two stored arities": the simulation of the push
@@ -4497,17 +4499,9 @@ of annotations with `tApp`.
 
 ---
 
-# Block merged from `fully-annotated-syntax` (merge of 2026-11-09)
+## 101. Untyped nested positivity reflection is false at arity lifts (RULED 2026-11-10: option A)
 
-On `fully-annotated-syntax` the file above was shortened (`bf14eba40`) to the
-condensed summary below. Both are kept. Its numbers clash with the numbering
-above, so they are renumbered with an `F` prefix. Mapping: their section
-`1` is `F1` and their items `1.1` to `1.12` are `F1.1` to `F1.12`; their
-section `2` is `F2`; their section `3` is `F3`. Their own title line
-`# Spec changes awaiting review` became the subsection title below. The text
-is otherwise unchanged.
-
-## 101. Untyped nested positivity reflection is false at arity lifts (STOP, 2026-11-10)
+Ruling (user, 2026-11-10): "go with 100 and 101 (A)".
 
 This is note 61 again, one constructor later. The untyped reflection
 `nested_positivity_reduct_reflect_plus`
@@ -4611,6 +4605,16 @@ the untyped section (`TemplateNestedPositivityReflection.v` compiles up to
 the nested, kernel and pipeline groups, waits for this ruling, because (A)
 changes the constructor list of `positivity_step` that every later induction
 walks.
+
+# Block merged from `fully-annotated-syntax` (merge of 2026-11-09)
+
+On `fully-annotated-syntax` the file above was shortened (`bf14eba40`) to the
+condensed summary below. Both are kept. Its numbers clash with the numbering
+above, so they are renumbered with an `F` prefix. Mapping: their section
+`1` is `F1` and their items `1.1` to `1.12` are `F1.1` to `F1.12`; their
+section `2` is `F2`; their section `3` is `F3`. Their own title line
+`# Spec changes awaiting review` became the subsection title below. The text
+is otherwise unchanged.
 
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
