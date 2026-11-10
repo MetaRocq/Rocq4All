@@ -59,10 +59,44 @@ Definition idx_u_view :=
       (nfv_constant (tInd (mkInd nmc_list_name 0) [] [tInd (mkInd nm_source 1) [] []])) (ncv_result []))] |}.
 Definition idx_block := nested_declaration_block nm_source Monomorphic_ctx []
   [idx_t_view (nfv_recursive 1 []); idx_u_view] [].
-(** G4 restriction: the indexed constructor itself contains a genuine
-    occurrence, [node (n : nat) (u : list U) (t : T n) : T (S n)]. *)
-Definition idx_bad_block := nested_declaration_block nm_source Monomorphic_ctx []
-  [idx_t_view (nfv_constant (tInd (mkInd nmc_list_name 0) [] [tInd (mkInd nm_source 1) [] []])); idx_u_view] [].
+(** G7a (a G4 restriction until then, the block was called [idx_bad_block]):
+    the indexed constructor itself contains a genuine occurrence, and its
+    later field and result index mention the leading field,
+    [node (n : nat) (u : list U) (t : T n) : T (S n)]. *)
+Definition idx_list_u := nfv_constant (tInd (mkInd nmc_list_name 0) [] [tInd (mkInd nm_source 1) [] []]).
+Definition idx_mixed_block := nested_declaration_block nm_source Monomorphic_ctx []
+  [idx_t_view idx_list_u; idx_u_view] [].
+(** G7a, first-version restrictions.  [idx_node_block node] is the block
+    above with [node] as the second constructor of [T]. *)
+Definition idx_arg := ncv_argument nm_name Sort.type0 Sort.type0.
+Definition idx_node_block (node : nested_constructor_view) :=
+  nested_declaration_block nm_source Monomorphic_ctx []
+    [{| nbv_name := "T"; nbv_captures := []; nbv_indices := [idx_nat_binder]; nbv_sort := Sort.type0;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("leaf", ncv_result [idx_zero]); ("node", node)] |}; idx_u_view] [].
+(** A later field mentions a field after the first genuine occurrence:
+    [node (u : list U) (n : nat) (t : T n) : T (S n)]. *)
+Definition idx_late_dep_block := idx_node_block
+  (idx_arg idx_list_u (idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_recursive 0 [tRel 0])
+    (ncv_result [idx_succ (tRel 1)])))).
+(** A later field outside the [mvp_infer] fragment (an application):
+    [node (n : nat) (u : list U) (t : T ((fun x => x) n)) : T (S n)]. *)
+Definition idx_id_app t :=
+  tApp nm_name Sort.type0 Sort.type0 nmc_nat nmc_nat (tLambda nm_name Sort.type0 Sort.type0 nmc_nat nmc_nat (tRel 0)) t.
+Definition idx_late_app_block := idx_node_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u (idx_arg (nfv_recursive 0 [idx_id_app (tRel 1)])
+    (ncv_result [idx_succ (tRel 2)])))).
+(** A result index mentions a field after the first genuine occurrence:
+    [node (n : nat) (u : list U) (m : nat) (t : T n) : T (S m)]; with result
+    [T (S n)] the block is accepted. *)
+Definition idx_res_block (r : nat) := idx_node_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u (idx_arg (nfv_constant nmc_nat)
+    (idx_arg (nfv_recursive 0 [tRel 2]) (ncv_result [idx_succ (tRel r)]))))).
+(** A result index outside the [mvp_infer] fragment:
+    [node (n : nat) (u : list U) (t : T n) : T ((fun x => x) n)]. *)
+Definition idx_res_app_block := idx_node_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u (idx_arg (nfv_recursive 0 [tRel 1])
+    (ncv_result [idx_id_app (tRel 2)])))).
 
 (** G5 stage 2: indexed containers.
     [vec (A : Type0) : nat -> Type0 := vnil : vec A 0
@@ -361,12 +395,51 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof. vm_compute. reflexivity. Qed.
   Example idx_env_ok : mvp_env_okb ((nm_source, InductiveDecl idx_block) :: nmc_ln_env) = true.
   Proof. vm_compute. reflexivity. Qed.
-  Example idx_bad_indexed_rejected :
-    mvp_indexed_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) idx_bad_block = false.
+  (** G7a: genuine occurrences in an indexed body.  The first three were the
+      rejections [idx_bad_indexed_rejected], [idx_bad_rejected] and
+      [idx_bad_rejected_cap] before G7a. *)
+  Example idx_mixed_indexed_ok :
+    mvp_indexed_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) idx_mixed_block = true.
   Proof. vm_compute. reflexivity. Qed.
-  Example idx_bad_rejected : mvp_nested_okb nmc_ln_env nm_source idx_bad_block = false.
+  Example idx_mixed_nested_ok : mvp_nested_okb nmc_ln_env nm_source idx_mixed_block = true.
   Proof. vm_compute. reflexivity. Qed.
-  Example idx_bad_rejected_cap : mvp_nested_cap_okb nmc_ln_env nm_source idx_bad_block = false.
+  Example idx_mixed_nested_cap_ok : mvp_nested_cap_okb nmc_ln_env nm_source idx_mixed_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_mixed_env_ok : mvp_env_okb ((nm_source, InductiveDecl idx_mixed_block) :: nmc_ln_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_lead_nested_ok : mvp_nested_okb nmc_ln_env nm_source (idx_res_block 3) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_lead_nested_cap_ok : mvp_nested_cap_okb nmc_ln_env nm_source (idx_res_block 3) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G7a, first-version restrictions: later fields and result indices see
+      the leading fields only, and must be in the [mvp_infer] fragment. *)
+  Example idx_late_dep_late_rejected :
+    mvp_late_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) idx_late_dep_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_late_dep_rejected : mvp_nested_okb nmc_ln_env nm_source idx_late_dep_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_late_dep_rejected_cap : mvp_nested_cap_okb nmc_ln_env nm_source idx_late_dep_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_late_app_late_rejected :
+    mvp_late_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) idx_late_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_late_app_rejected : mvp_nested_okb nmc_ln_env nm_source idx_late_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_late_app_rejected_cap : mvp_nested_cap_okb nmc_ln_env nm_source idx_late_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_late_indexed_rejected :
+    mvp_indexed_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) (idx_res_block 1) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_late_rejected : mvp_nested_okb nmc_ln_env nm_source (idx_res_block 1) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_late_rejected_cap : mvp_nested_cap_okb nmc_ln_env nm_source (idx_res_block 1) = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_app_indexed_rejected :
+    mvp_indexed_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) idx_res_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_app_rejected : mvp_nested_okb nmc_ln_env nm_source idx_res_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_app_rejected_cap : mvp_nested_cap_okb nmc_ln_env nm_source idx_res_app_block = false.
   Proof. vm_compute. reflexivity. Qed.
   (** G5 stage 2: indexed containers. *)
   Example vec_container_env_ok : mvp_env_okb vec_env = true.
