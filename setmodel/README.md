@@ -485,6 +485,13 @@ it follow. Every inequality needed comes from `sup` and from the source's
 own `check_ind_sorts`; nothing is decided against the constraint graph.
 New accepted shape: `e4_lifted_accepted` (`sbox`/`stree_in` tests).
 
+Status after G7e-2: index contexts over container parameters (item 6 of the
+G7e design) are decided but not implemented; the handoff has the analysis
+and a scoped plan (the instantiated index context must be closed). On the
+re-annotated typing block the remaining failures are implicit cumulativity
+(B14, decision E2 pending) and βδι normalisation (E1); the per-conjunct
+table is in the handoff.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
