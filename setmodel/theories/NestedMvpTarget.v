@@ -1941,17 +1941,76 @@ Proof.
   apply andb_prop in h' as [h' h4]. apply andb_prop in h' as [h' h3]. apply andb_prop in h' as [h1 h2]. auto.
 Qed.
 
+(** G7b-1 (B9): a direct key argument at closed index arguments: an
+    original body of the target at its own parameters (lifted over [m]
+    capture binders) and at index arguments [idx] that are closed,
+    universe-free and check, in the empty context of the earlier
+    declarations [D] (as closed key arguments do), against the body's index
+    telescope, itself closed (it does not mention the block parameters).
+    The container parameter's type read at [ui] is the body's sort: the
+    argument is a fully applied fiber.  Example: [T 0] in [list (T 0)] for
+    [T : nat -> Type]. *)
+Definition mvp_idx_arg_okb (t : term) : bool := closedu 0 t && mvp_univ_free t && closedn 0 t.
+
+Definition mvp_idirect_arg_mb (m : nat) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  match a with
+  | tInd ind u pars =>
+    (ind.(inductive_mind) == target) && (u == mvp_instance md) &&
+    match nth_error md.(ind_bodies) ind.(inductive_ind) with
+    | Some b =>
+      let idx := skipn #|md.(ind_params)| pars in
+      (pars == mvp_params_at #|md.(ind_params)| m ++ idx) &&
+      (subst_instance ui p.(decl_type) == tSort b.(ind_sort)) &&
+      closedn_ctx 0 b.(ind_indices) && forallb mvp_idx_arg_okb idx &&
+      mvp_inst_check (lookup_global D) mvp_mono_inst [] idx (List.rev b.(ind_indices))
+    | None => false
+    end
+  | _ => false
+  end.
+
+Lemma mvp_idirect_arg_mb_inv m ui a p : mvp_idirect_arg_mb m ui a p = true ->
+  ∑ j b idx, a = tInd (mkInd target j) (mvp_instance md) (mvp_params_at #|md.(ind_params)| m ++ idx) /\
+    nth_error md.(ind_bodies) j = Some b /\ subst_instance ui p.(decl_type) = tSort b.(ind_sort) /\
+    closedn_ctx 0 b.(ind_indices) /\ forallb mvp_idx_arg_okb idx /\
+    mvp_inst_check (lookup_global D) mvp_mono_inst [] idx (List.rev b.(ind_indices)).
+Proof.
+  rw /mvp_idirect_arg_mb. destruct a; try discriminate. destruct ind as [mi j].
+  move/andP => [/andP [e1 e2] h].
+  apply eqb_eq in e1, e2. cbn in e1. subst.
+  move: h. change (inductive_ind (mkInd target j)) with j.
+  destruct (nth_error (ind_bodies md) j) as [b|] eqn:hb; [|discriminate].
+  move=> /andP [/andP [/andP [/andP [e3 ht] hcl] hidx] hck]. apply eqb_eq in e3, ht.
+  exists j, b, (skipn #|md.(ind_params)| args). rewrite -e3. by repeat split.
+Qed.
+
+(** A bare variable is not such an argument. *)
+Lemma mvp_idirect_arg_mb_rel m ui j p : mvp_idirect_arg_mb m ui (tRel j) p = false.
+Proof. reflexivity. Qed.
+
 Definition mvp_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  mvp_direct_arg_okb ui a p || mvp_closed_arg_okb ui a p || mvp_lam_arg_okb ui a p ||
+  mvp_idirect_arg_mb 0 ui a p.
+
+(** The pre-G7b key-argument check; [mvp_arg_okb] only widens it. *)
+Definition mvp_arg_old_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   mvp_direct_arg_okb ui a p || mvp_closed_arg_okb ui a p || mvp_lam_arg_okb ui a p.
 
+Lemma mvp_arg_okb_of_old ui a p : mvp_arg_old_okb ui a p -> mvp_arg_okb ui a p.
+Proof. rewrite /mvp_arg_old_okb /mvp_arg_okb. by move=> ->. Qed.
+
 Definition mvp_arg_ok (ui : Instance.t) (a : term) (p : context_decl) : Prop :=
-  mvp_direct_arg_ok ui a p \/ mvp_closed_arg_okb ui a p = true \/ mvp_lam_arg_okb ui a p = true.
+  mvp_direct_arg_ok ui a p \/ mvp_closed_arg_okb ui a p = true \/ mvp_lam_arg_okb ui a p = true \/
+  mvp_idirect_arg_mb 0 ui a p = true.
 
 Lemma mvp_arg_okb_spec ui a p : reflect (mvp_arg_ok ui a p) (mvp_arg_okb ui a p).
 Proof.
   apply iff_reflect. rw /mvp_arg_okb /mvp_arg_ok. split.
-  - intros [h|[h|h]]; apply/orP; [left; apply/orP; left; now apply/mvp_direct_arg_okb_spec|left; apply/orP; now right|now right].
-  - move/orP => [/orP [h|h]|h]; [left; now apply/mvp_direct_arg_okb_spec|right; now left|right; now right].
+  - intros [h|[h|[h|h]]].
+    + move/mvp_direct_arg_okb_spec: h => ->. reflexivity.
+    + rewrite h orb_true_r. reflexivity.
+    + rewrite h orb_true_r. reflexivity.
+    + rewrite h orb_true_r. reflexivity.
+  - move/orP => [/orP [/orP [h|h]|h]|h]; [left; now apply/mvp_direct_arg_okb_spec|right; now left|right; right; now left|right; right; now right].
 Qed.
 
 Definition mvp_args_okb (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
@@ -2058,7 +2117,15 @@ Qed.
 
 Definition mvp_arg_capb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   mvp_direct_arg_mb #|caps| ui a p || mvp_closed_arg_okb ui a p || mvp_lam_arg_mb #|caps| ui a p ||
+  mvp_cap_arg_okb caps ui a p || mvp_idirect_arg_mb #|caps| ui a p.
+
+(** The pre-G7b capture-mode key-argument check; [mvp_arg_capb] only widens it. *)
+Definition mvp_arg_old_capb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  mvp_direct_arg_mb #|caps| ui a p || mvp_closed_arg_okb ui a p || mvp_lam_arg_mb #|caps| ui a p ||
   mvp_cap_arg_okb caps ui a p.
+
+Lemma mvp_arg_capb_of_old caps ui a p : mvp_arg_old_capb caps ui a p -> mvp_arg_capb caps ui a p.
+Proof. rewrite /mvp_arg_old_capb /mvp_arg_capb. by move=> ->. Qed.
 
 Definition mvp_args_capb (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
   forallb2 (mvp_arg_capb caps k.1.2) k.2 (List.rev cmd.(ind_params)) && mvp_cap_telescope_okb caps.
@@ -2066,7 +2133,8 @@ Definition mvp_args_capb (caps : list nested_binder) (k : mvp_key) (cmd : mutual
 Lemma mvp_arg_okb_capb ui a p : mvp_arg_okb ui a p -> mvp_arg_capb [] ui a p.
 Proof.
   intros h. rewrite /mvp_arg_capb. change (#|@nil nested_binder|) with 0.
-  rewrite mvp_direct_arg_mb_0 mvp_lam_arg_mb_0. rewrite /mvp_arg_okb in h. by rewrite h.
+  rewrite mvp_direct_arg_mb_0 mvp_lam_arg_mb_0. rewrite /mvp_arg_okb in h.
+  move/orP: h => [->|->]; [reflexivity|by rewrite orb_true_r].
 Qed.
 
 Lemma mvp_args_okb_capb k cmd : mvp_args_okb k cmd -> mvp_args_capb [] k cmd.

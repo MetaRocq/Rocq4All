@@ -1092,6 +1092,66 @@ Proof.
   change (ind_sort (arities_body b)) with (ind_sort b) in ht. rw (mvp_sort_id _ (mvp_body_sort_wf _ _ hb)) in ht. exact ht.
 Qed.
 
+(** G7b-1: the same at index arguments (the source analogue of
+    [mvp_type_iind]). *)
+Lemma mvp_type_iind_src Ξ j b idx : nth_error md.(ind_bodies) j = Some b ->
+  wf_local Σs (md.(ind_params) ,,, Ξ) ->
+  ctx_inst (typing Σs) (md.(ind_params) ,,, Ξ) idx
+    (subst_telescope (List.rev (mvp_params_at #|md.(ind_params)| #|Ξ|)) 0 (List.rev (subst_instance uabs b.(ind_indices)))) ->
+  Σs ;;; md.(ind_params) ,,, Ξ |- tInd (mkInd kn j) uabs (mvp_params_at #|md.(ind_params)| #|Ξ| ++ idx) : tSort b.(ind_sort).
+Proof.
+  intros hb hw hix.
+  have hpar : ctx_inst (typing Σs) (md.(ind_params) ,,, Ξ) (mvp_params_at #|md.(ind_params)| #|Ξ|)
+    (List.rev (subst_instance uabs md.(ind_params))).
+  { rewrite mvp_params_inst.
+    have e := nested_binders_extended (mvp_params md) #|Ξ|. rewrite mvp_params_context mvp_params_len in e.
+    rewrite -e. exact (ctx_inst_params Σs _ _ mvp_params_assumption mvp_params_closed hw). }
+  have hci : ctx_inst (typing Σs) (md.(ind_params) ,,, Ξ) (mvp_params_at #|md.(ind_params)| #|Ξ| ++ idx)
+    (List.rev (ind_telescope (arities_decl md) (arities_body b) uabs)).
+  { rewrite /ind_telescope. cbn [arities_decl arities_body ind_params ind_indices].
+    rewrite subst_instance_app_ctx /app_context List.rev_app_distr.
+    apply ctx_inst_join; [exact hpar|exact hix|].
+    rewrite mvp_params_inst. exact (assumption_context_rev_In _ mvp_params_assumption). }
+  have hd : declared_inductive Σs (mkInd kn j) (arities_decl md) (arities_body b).
+  { split; [rw /declared_minductive /=; now left|]. cbn. rw nth_error_map hb. reflexivity. }
+  have hc : consistent_instance_ext Σs (arities_decl md).(ind_universes) uabs
+    by exact (abstract_instance_consistent Σ mvp_wf_ext_wk).
+  have ht := type_Ind Σs _ (mkInd kn j) uabs _ _ _ hw hd hc hci.
+  change (ind_sort (arities_body b)) with (ind_sort b) in ht. rw (mvp_sort_id _ (mvp_body_sort_wf _ _ hb)) in ht. exact ht.
+Qed.
+
+(** Weakening an instance of an assumption telescope by a context, for
+    plain typing in any environment. *)
+Lemma ctx_inst_weaken_typing (Σ' : global_env_ext) (Γ Ξ : context) ts Δ : wf Σ'.1 -> wf_local Σ' (Γ ,,, Ξ) ->
+  (forall d, In d Δ -> d.(decl_body) = None) ->
+  ctx_inst (typing Σ') Γ ts Δ ->
+  ctx_inst (typing Σ') (Γ ,,, Ξ) (map (lift0 #|Ξ|) ts) (mapi (fun i => map_decl (lift #|Ξ| i)) Δ).
+Proof.
+  intros wfΣ' hw ha ci.
+  refine (ctx_inst_transport _ _ _ _ (fun n t => lift #|Ξ| n t) _ _ ts Δ _ (tele_mapped_mapi _ _ ha) ci).
+  - intros t0 T0 ht. exact (weakening Σ' Γ Ξ t0 T0 wfΣ' hw ht).
+  - intros t0 n T0. have := distr_lift_subst_rec T0 [t0] #|Ξ| n 0. rw !Nat.add_0_r /=.
+    intros ->. f_equal. f_equal. lia.
+Qed.
+
+Lemma wf_local_decl_universes (Σ' : global_env_ext) (wfΣ' : wf Σ'.1) Γ : wf_local Σ' Γ ->
+  forallb (fun d => wf_universes Σ' d.(decl_type)) Γ.
+Proof.
+  induction 1; cbn; [reflexivity| |].
+  all: rewrite IHX andb_true_r; destruct t0 as [_ [s' [h _]]]; cbn in h;
+    exact (proj1 (andb_prop _ _ (typing_wf_universes (Σ := Σ') wfΣ' h))).
+Qed.
+
+Lemma rev_lift_context_mapi n (J : context) :
+  mapi (fun i => map_decl (lift n i)) (List.rev J) = List.rev (lift_context n 0 J).
+Proof.
+  apply nth_error_ext. intros m. rewrite lift_context_alt rev_mapi !nth_error_mapi.
+  destruct (nth_error (List.rev J) m) as [x|] eqn:ex; [|reflexivity]. cbn. f_equal.
+  have hm : m < #|J| by rewrite -List.length_rev; apply nth_error_Some_length in ex.
+  have -> : Nat.pred #|J| - (Nat.pred #|J| - m) + 0 = m by Lia.lia.
+  reflexivity.
+Qed.
+
 (** *** The copy constructors (step (b3)) *)
 
 (** G2: the universe instance of a key is consistent: it is the instance of
@@ -1311,6 +1371,51 @@ Proof.
     have h := type_Rel Σs _ n _ copy_caps_src hnth.
     have hcl' : closedn 0 nb.(nb_type) by rw et; exact hcT.
     have e := lift_closed (S n) 0 _ hcl'. cbn [decl_type nested_binder_decl vass] in h. rw e in h. exact h. }
+  rewrite orb_false_r.
+  destruct (mvp_idirect_arg_mb D target md #|caps| ui a p) eqn:hid.
+  { (* G7b-1: an original body at closed index arguments *)
+    intros _. destruct (mvp_idirect_arg_mb_inv _ _ _ _ _ _ _ hid) as (j & b & idx & -> & hb & e & hclI & hix & hck).
+    rw e.
+    have hpars : map rn (mvp_params_at #|md.(ind_params)| #|caps|) = mvp_params_at #|md.(ind_params)| #|caps|.
+    { rw /mvp_params_at map_map. reflexivity. }
+    have hu : forallb (wf_universes Σ) idx.
+    { apply forallb_forall. intros t ht. move: (proj1 (forallb_forall _ _) hix t ht) => /andP [/andP [_ hf] _].
+      exact (mvp_univ_free_wf Σ t hf). }
+    have hcl : forall t, In t idx -> closedn 0 t.
+    { intros t ht. move: (proj1 (forallb_forall _ _) hix t ht) => /andP [_ h]. exact h. }
+    have hass : forall d, In d (List.rev b.(ind_indices)) -> d.(decl_body) = None.
+    { intros d hd. apply in_rev in hd.
+      have := proj1 (forallb_forall _ _) (mvp_indexed_okb_assumptions _ _ _ _ hidx b (nth_error_In _ _ hb)) d hd.
+      rewrite /is_assumption. now destruct (decl_body d). }
+    have huΔ : forallb (fun d => wf_universes Σ d.(decl_type)) (List.rev b.(ind_indices)).
+    { rewrite forallb_rev. have h := wf_local_decl_universes Σ wfΣ0 _ (mvp_indices_wf _ _ hb).
+      rewrite /app_context forallb_app in h. exact (proj1 (andb_prop _ _ h)). }
+    have ci : ctx_inst (fun Γ t T => lift_typing typing Σ Γ (TermTyp t T)) [] idx (List.rev b.(ind_indices)).
+    { exact (mvp_inst_check_sound (lookup_global D) mvp_mono_inst Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] _ _ hck
+        localenv_nil hu huΔ). }
+    have ci1 : ctx_inst (typing Σ) [] idx (List.rev b.(ind_indices)).
+    { exact (ctx_inst_impl _ _ _ _ _ ci (fun t T h => unlift_TermTyp h)). }
+    have hfix : forallb (fun t => rn t == t) idx.
+    { refine (ctx_inst_forallb _ _ _ _ _ _ ci1). intros t T ht.
+      have [hft _] := typing_fixed Σ _ _ _ sw wfΣ0 ht mvp_swap_fixes. apply/eqb_spec. exact hft. }
+    have hfm : map rn idx = idx.
+    { rewrite -{2}(map_id idx). apply map_ext_in. intros t ht. apply eqb_eq. exact (proj1 (forallb_forall _ _) hfix t ht). }
+    have ci2 : ctx_inst (typing Σs) [] idx (List.rev b.(ind_indices)).
+    { exact (ctx_inst_impl _ _ _ _ _ ci1 (fun t T ht => weakening_env_typing Σ _ _ _ ht Σs.1 mvp_wf_source (nested_arities_extends Σ kn md))). }
+    have hw' : wf_local Σs ([] ,,, (md.(ind_params) ,,, Γc)) by rewrite app_context_nil_l; exact copy_caps_src.
+    have ci3 := ctx_inst_weaken_typing Σs [] (md.(ind_params) ,,, Γc) idx _ mvp_wf_source hw' hass ci2.
+    rewrite app_context_nil_l rev_lift_context_mapi (closed_ctx_lift _ _ _ hclI) in ci3.
+    have eidx : map (lift0 #|md.(ind_params) ,,, Γc|) idx = idx.
+    { rewrite -{2}(map_id idx). apply map_ext_in. intros t ht. exact (lift_closed _ 0 _ (hcl t ht)). }
+    rewrite eidx in ci3.
+    have hI : Σs ;;; md.(ind_params) ,,, Γc |- tInd (mkInd kn j) uabs (mvp_params_at #|md.(ind_params)| #|Γc| ++ idx) : tSort b.(ind_sort).
+    { apply (mvp_type_iind_src Γc j b idx hb copy_caps_src).
+      rewrite (mvp_indices_inst _ _ hb) (params_tele_lift _ _ _ (mvp_indices_closed _ _ hb)) (closed_ctx_lift _ _ _ hclI).
+      exact ci3. }
+    rewrite copy_caps_len in hI.
+    cbn [nested_map_names]. rewrite /nested_map_inductive /= !map_app copy_swap_target ?hpars ?hfm mvp_swap_kn ?hpars ?hfm.
+    split; [reflexivity|split; [reflexivity|]].
+    change (mvp_instance md) with uabs. exact hI. }
   rewrite orb_false_r.
   destruct (mvp_direct_arg_mb target md #|caps| ui a p) eqn:hd; cbn [orb]; intros hc.
   - clear hc. destruct (mvp_direct_arg_mb_inv _ _ _ _ _ _ hd) as (j & b & -> & hb & e & hbi).
@@ -1666,13 +1771,6 @@ Qed.
 
 
 (** G5 stage 2: the universes of the declaration types of a well-formed context. *)
-Lemma wf_local_decl_universes (Σ' : global_env_ext) (wfΣ' : wf Σ'.1) Γ : wf_local Σ' Γ ->
-  forallb (fun d => wf_universes Σ' d.(decl_type)) Γ.
-Proof.
-  induction 1; cbn; [reflexivity| |].
-  all: rewrite IHX andb_true_r; destruct t0 as [_ [s' [h _]]]; cbn in h;
-    exact (proj1 (andb_prop _ _ (typing_wf_universes (Σ := Σ') wfΣ' h))).
-Qed.
 
 (** G5 stage 2: index arguments of an original occurrence checked by
     [mvp_orig_instb] (in the source arities environment, in

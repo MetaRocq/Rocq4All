@@ -98,6 +98,40 @@ Definition idx_res_app_block := idx_node_block
   (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u (idx_arg (nfv_recursive 0 [tRel 1])
     (ncv_result [idx_id_app (tRel 2)])))).
 
+(** G7b-1 (B9): a key argument naming the block at closed index arguments.
+    [T : nat -> Type0 := leaf : T 0 | node (l : list (T 0)) : T 1]. *)
+Definition kidx_list a := nfv_constant (tInd (mkInd nmc_list_name 0) [] [a]).
+Definition kidx_at i := tInd (mkInd nm_source 0) [] [i].
+Definition kidx_block (node : nested_constructor_view) :=
+  nested_declaration_block nm_source Monomorphic_ctx []
+    [{| nbv_name := "T"; nbv_captures := []; nbv_indices := [idx_nat_binder]; nbv_sort := Sort.type0;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("leaf", ncv_result [idx_zero]); ("node", node)] |}] [].
+Definition kidx_closed_block := kidx_block
+  (idx_arg (kidx_list (kidx_at idx_zero)) (ncv_result [idx_succ idx_zero])).
+(** Together with G7a:
+    [node (n : nat) (l : list (T 1)) (t : T n) : T (S n)]. *)
+Definition kidx_mixed_block := kidx_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg (kidx_list (kidx_at (idx_succ idx_zero)))
+    (idx_arg (nfv_recursive 0 [tRel 1]) (ncv_result [idx_succ (tRel 2)])))).
+(** The index argument is an earlier field (G7b-2, captured index
+    arguments): [node (n : nat) (l : list (T n)) : T (S n)]. *)
+Definition kidx_cap_block := kidx_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg (kidx_list (kidx_at (tRel 0))) (ncv_result [idx_succ (tRel 1)]))).
+(** An index argument outside the [mvp_infer] fragment:
+    [node (l : list (T ((fun x => x) 0))) : T 1]. *)
+Definition kidx_app_block := kidx_block
+  (idx_arg (kidx_list (kidx_at (idx_id_app idx_zero))) (ncv_result [idx_succ idx_zero])).
+(** An ill-typed index argument: [node (l : list (T nat)) : T 1]. *)
+Definition kidx_illtyped_block := kidx_block
+  (idx_arg (kidx_list (kidx_at nmc_nat)) (ncv_result [idx_succ idx_zero])).
+(** A lambda key argument over an indexed body:
+    [node (b : pfbox (fun _ : nat => T 0)) : T 1]. *)
+Definition kidx_lam_block := kidx_block
+  (idx_arg (nfv_constant (tInd (mkInd (MPfile [], "pfbox") 0) []
+     [tLambda nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) (kidx_at idx_zero)]))
+    (ncv_result [idx_succ idx_zero])).
+
 (** G5 stage 2: indexed containers.
     [vec (A : Type0) : nat -> Type0 := vnil : vec A 0
        | vcons (n : nat) (a : A) (v : vec A n) : vec A (S n)]. *)
@@ -440,6 +474,64 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Example idx_res_app_rejected : mvp_nested_okb nmc_ln_env nm_source idx_res_app_block = false.
   Proof. vm_compute. reflexivity. Qed.
   Example idx_res_app_rejected_cap : mvp_nested_cap_okb nmc_ln_env nm_source idx_res_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** G7b-1 (B9, first stage): a key argument may name the block at CLOSED
+      index arguments.  [node (l : list (T 0)) : T 1] is accepted in the
+      closed mode and in the capture mode, alone or together with the G7a
+      shape ([node (n : nat) (l : list (T 1)) (t : T n) : T (S n)]). *)
+  Example kidx_closed_copy_ok : mvp_copy_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) kidx_closed_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_closed_copy_cap_ok : mvp_copy_capb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) kidx_closed_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_closed_nested_ok : mvp_nested_okb nmc_ln_env nm_source kidx_closed_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_closed_nested_cap_ok : mvp_nested_cap_okb nmc_ln_env nm_source kidx_closed_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_closed_env_ok : mvp_env_okb ((nm_source, InductiveDecl kidx_closed_block) :: nmc_ln_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_mixed_nested_ok : mvp_nested_okb nmc_ln_env nm_source kidx_mixed_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_mixed_nested_cap_ok : mvp_nested_cap_okb nmc_ln_env nm_source kidx_mixed_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_mixed_env_ok : mvp_env_okb ((nm_source, InductiveDecl kidx_mixed_block) :: nmc_ln_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** First-version restrictions of G7b-1, all still REJECTED: an index
+      argument that is a field variable ([list (T n)], the G7b-2 target), an
+      index argument outside the [mvp_infer] fragment, an ill-typed index
+      argument, and a lambda key argument over an indexed body. *)
+  Example kidx_cap_copy_rejected : mvp_copy_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) kidx_cap_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_cap_copy_cap_rejected : mvp_copy_capb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) kidx_cap_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_cap_rejected : mvp_nested_okb nmc_ln_env nm_source kidx_cap_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_cap_rejected_cap : mvp_nested_cap_okb nmc_ln_env nm_source kidx_cap_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_app_copy_rejected : mvp_copy_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) kidx_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_app_copy_cap_rejected : mvp_copy_capb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) kidx_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_app_rejected : mvp_nested_okb nmc_ln_env nm_source kidx_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_app_rejected_cap : mvp_nested_cap_okb nmc_ln_env nm_source kidx_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_illtyped_copy_rejected : mvp_copy_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) kidx_illtyped_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_illtyped_copy_cap_rejected : mvp_copy_capb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) kidx_illtyped_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_illtyped_rejected : mvp_nested_okb nmc_ln_env nm_source kidx_illtyped_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_illtyped_rejected_cap : mvp_nested_cap_okb nmc_ln_env nm_source kidx_illtyped_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_lam_copy_rejected : mvp_copy_okb pfbox_env nm_source (mvp_target_name pfbox_env nm_source) kidx_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_lam_copy_cap_rejected : mvp_copy_capb pfbox_env nm_source (mvp_target_name pfbox_env nm_source) kidx_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_lam_rejected : mvp_nested_okb pfbox_env nm_source kidx_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example kidx_lam_rejected_cap : mvp_nested_cap_okb pfbox_env nm_source kidx_lam_block = false.
   Proof. vm_compute. reflexivity. Qed.
   (** G5 stage 2: indexed containers. *)
   Example vec_container_env_ok : mvp_env_okb vec_env = true.
