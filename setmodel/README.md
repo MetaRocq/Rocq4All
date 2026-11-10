@@ -347,6 +347,22 @@ both are pinned by rejected tests (`idx_late_dep_*`, `idx_late_app_*`,
 `idx_res_late_*`, `idx_res_app_*`). No field of the `typing` block is unlocked
 yet (each also needs B9). Next is G7b.
 
+G7b-1, the first stage of G7b (B9), is done (2026-11-10): a key argument of a
+container occurrence may name the block at an indexed body, at the bare
+parameters followed by closed index arguments
+(`node (l : list (T 0)) : T 1`, `kidx_closed_block`), in the closed mode and
+in the capture mode, also together with the G7a shape (`kidx_mixed_block`).
+No compiler change: the checks `mvp_arg_okb` and `mvp_arg_capb` gain the
+disjunct `mvp_idirect_arg_mb` (the old checks imply the new ones:
+`mvp_arg_okb_of_old`, `mvp_arg_capb_of_old`), and the typing layer and both
+semantic modes gain the matching case. First-version restrictions, pinned by
+rejected tests (`kidx_cap_*`, `kidx_app_*`, `kidx_illtyped_*`, `kidx_lam_*`):
+the index arguments are closed, universe-free and in the `mvp_infer` fragment,
+the index telescope of the named body is closed, and lambda key arguments
+still name index-free bodies only. Next is G7b-2: index arguments that are
+earlier fields (`node (n : nat) (l : list (T n)) : T (S n)`), which needs the
+compiler to capture them.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
