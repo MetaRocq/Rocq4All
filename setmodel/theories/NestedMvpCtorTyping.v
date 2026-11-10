@@ -423,6 +423,51 @@ Lemma ctx_inst_forallb (P : context -> term -> term -> Type) Γ ts Δ (f : term 
   (forall t T, P Γ t T -> f t) -> ctx_inst P Γ ts Δ -> forallb f ts.
 Proof. intros hf ci. induction ci; cbn; [reflexivity| |exact IHci]. now rewrite (hf _ _ t0) IHci. Qed.
 
+(** ** G7e (E3): the declared levels of a block are global levels
+
+    [mvp_lv_block md acc] collects the non-variable levels written in the
+    arities and constructor types of [md].  For a well-typed block they are
+    levels of the global universe set, so the declared-levels alternative of
+    [mvp_ufreeb] implies [wf_universes] ([mvp_ufreeb_wf]). *)
+Section Blocks.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {gcc : GuardCheckerCorrect}.
+
+Lemma mvp_lv_block_sub univs retro decls kn md acc :
+  on_global_univs univs -> on_global_decls (lift_typing typing) univs retro decls ->
+  fresh_global kn decls -> on_udecl univs md.(ind_universes) ->
+  on_inductive (lift_typing typing) (mk_global_env univs decls retro, md.(ind_universes)) kn md ->
+  LevelSet.Subset acc (global_levels univs) -> LevelSet.Subset (mvp_lv_block md acc) (global_levels univs).
+Proof.
+  intros hu hd hf hud onI hacc.
+  set Σ : global_env_ext := (mk_global_env univs decls retro, md.(ind_universes)).
+  have wfΣ : wf Σ.1 by split; [exact (box hu)|exact hd].
+  have wfa := wf_arities_env hu hd hf hud onI.
+  rewrite /mvp_lv_block. have hb := onInductives onI.
+  induction hb as [|b n bs o hb IH]; cbn; [exact hacc|].
+  rewrite /mvp_lv_body.
+  apply (mvp_lv_sub Σ).
+  - destruct (onArity o) as [_ [s' [ht _]]].
+    exact (proj1 (andb_prop _ _ (typing_wf_universes (Σ := Σ) wfΣ ht))).
+  - have hc := onConstructors o. rewrite /on_constructors in hc.
+    induction hc as [|c cu cs cus o0 hc IHc]; cbn; [exact IH|].
+    apply (mvp_lv_sub (arities_env Σ kn md)); [|exact IHc].
+    destruct (on_ctype o0) as [_ [s' [ht _]]].
+    exact (proj1 (andb_prop _ _ (typing_wf_universes (Σ := arities_env Σ kn md) wfa ht))).
+Qed.
+
+(** A declared inductive block of a well-formed environment. *)
+Lemma mvp_lv_block_declared univs retro decls kn md acc :
+  on_global_univs univs -> on_global_decls (lift_typing typing) univs retro decls ->
+  lookup_global decls kn = Some (InductiveDecl md) ->
+  LevelSet.Subset acc (global_levels univs) -> LevelSet.Subset (mvp_lv_block md acc) (global_levels univs).
+Proof.
+  intros hu hd hl hacc. induction hd as [|rest k d hd IH [hf ud hud og]]; cbn in hl; [discriminate|].
+  move: hl. case: eqb_spec => [e|_] hl; [|exact (IH hl)].
+  injection hl as ->. cbn in *. exact (mvp_lv_block_sub univs retro rest k md acc hu hd hf hud og hacc).
+Qed.
+End Blocks.
+
 Section Env.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
@@ -1154,6 +1199,30 @@ Qed.
 
 (** *** The copy constructors (step (b3)) *)
 
+(** G7e (E3): the declared levels of a block and of a container of one of
+    its keys are global levels (no level variable is collected, and the
+    monomorphic levels of a well-typed declaration are global). *)
+Lemma mvp_key_levels k cmd : mvp_container D k = Some cmd ->
+  LevelSet.Subset (mvp_levels md cmd) (global_levels Σ0.(universes)).
+Proof.
+  intros hcm. rewrite /mvp_levels.
+  have hlk : lookup_global D k.1.1 = Some (InductiveDecl cmd).
+  { move: hcm. rewrite /mvp_container. destruct (lookup_global D k.1.1) as [[|c]|]; try discriminate. now intros [= ->]. }
+  move: wfΣ0 hlk onI fkn hud. rewrite /Σ /univs /D. clear -pst gcc. destruct Σ0 as [u d r]. cbn. intros [hu hd] hlk onI' fkn' hud'.
+  apply (mvp_lv_block_sub u r d kn md _ (unbox hu) hd fkn' hud' onI').
+  apply (mvp_lv_block_declared u r d k.1.1 cmd _ (unbox hu) hd hlk).
+  intros l hl. apply LevelSet.singleton_spec in hl. subst l. apply global_levels_InSet.
+Qed.
+
+(** Hence the level set of a key, when the declared-levels alternative is
+    used, is valid for [mvp_ufreeb_wf]. *)
+Lemma mvp_key_hue k cmd : mvp_container D k = Some cmd ->
+  mvp_ue_ok (mvp_key_ue D kn k cmd target md) (global_ext_levels Σ).
+Proof.
+  intros hcm. apply mvp_key_ue_ok. intros l hl. apply LevelSet.union_spec. right.
+  exact (mvp_key_levels k cmd hcm l hl).
+Qed.
+
 (** G2: the universe instance of a key is consistent: it is the instance of
     a typed occurrence of the container in a source field. *)
 Lemma mvp_key_consistent k cmd : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
@@ -1193,13 +1262,14 @@ Proof.
   rewrite app_context_nil_l (lift_closed _ _ _ hcl) in h6. exact (h6 _).
 Qed.
 
-Lemma mvp_beta_red_typed (wfΣt : wf Σt.1) t : forall Ξ s, mvp_beta_redb D target md #|Ξ| t s ->
+Lemma mvp_beta_red_typed ue (hue : mvp_ue_ok ue (global_ext_levels Σ)) (wfΣt : wf Σt.1) t :
+  forall Ξ s, mvp_beta_redb ue D target md #|Ξ| t s ->
   wf_local Σt (md.(ind_params) ,,, Ξ) -> Σt ;;; md.(ind_params) ,,, Ξ |- t : tSort s.
 Proof.
   induction t; intros Ξ s0 h hw; cbn in h; try discriminate.
   - move: h => /andP [/andP [/andP [/andP [/andP [/andP [hcu hfree] hcl] hck] hr] hs] hT].
     have ht0 : Σ ;;; [] |- t1 : tSort sA.
-    { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] t1 _ hck localenv_nil (mvp_univ_free_wf Σ t1 hfree)). }
+    { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] t1 _ hck localenv_nil (mvp_ufreeb_wf Σ ue t1 hue hfree)). }
     have hB := mvp_closed_typed_target wfΣt _ _ _ ht0 hcl hw.
     have hlX : lift_typing typing Σt (md.(ind_params) ,,, Ξ) (j_vass_s na t1 sA).
     { split; [exact tt|]. exists sA. split; [exact hB|]. constructor. split; [reflexivity|]. exact (eqb_eq _ _ hr). }
@@ -1245,10 +1315,11 @@ Proof.
 Qed.
 
 Section Copy.
-Context (k : mvp_key) (cmd : mutual_inductive_body)
+Context (ue : option LevelSet.t) (hue : mvp_ue_ok ue (global_ext_levels Σ))
+  (k : mvp_key) (cmd : mutual_inductive_body)
   (hk : In k (mvp_keys D kn target md)) (hcm : mvp_container D k = Some cmd)
   (hcons : consistent_instance_ext Σ cmd.(ind_universes) k.1.2)
-  (hargs : mvp_args_capb D target md (mvp_key_caps D kn target md k) k cmd = true).
+  (hargs : mvp_args_capb ue D target md (mvp_key_caps D kn target md k) k cmd = true).
 Let C := k.1.1.
 Let ui := k.1.2.
 Let Σc := arities_env (Σ0, cmd.(ind_universes)) C cmd.
@@ -1260,7 +1331,7 @@ Let Σc := arities_env (Σ0, cmd.(ind_universes)) C cmd.
 Let caps := mvp_key_caps D kn target md k.
 Let Γc : context := nested_binders_context caps.
 
-Lemma copy_caps_ok : mvp_cap_telescope_okb D caps = true.
+Lemma copy_caps_ok : mvp_cap_telescope_okb ue D caps = true.
 Proof. exact (proj2 (andb_prop _ _ hargs)). Qed.
 
 Lemma copy_caps_len : #|Γc| = #|caps|.
@@ -1273,7 +1344,7 @@ Proof.
   intros hin. have h := proj1 (forallb_forall _ _) copy_caps_ok nb hin.
   move: h. rewrite /mvp_cap_binder_okb => /andP [/andP [/andP [/andP [hcu hfree] hca] hck] hr].
   split; [|split; [exact hca|exact (eqb_eq _ _ hr)]].
-  exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] _ _ hck localenv_nil (mvp_univ_free_wf Σ _ hfree)).
+  exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] _ _ hck localenv_nil (mvp_ufreeb_wf Σ ue _ hue hfree)).
 Qed.
 
 Lemma copy_caps_wf_gen (Σ' : global_env_ext) :
@@ -1381,7 +1452,7 @@ Qed.
 Lemma copy_iind_src Ξ j b idx :
   nth_error md.(ind_bodies) j = Some b ->
   wf_local Σ (md.(ind_params) ,,, Ξ) -> wf_local Σs (md.(ind_params) ,,, Ξ) ->
-  forallb mvp_cidx_arg_okb idx ->
+  forallb (mvp_cidx_arg_okb ue) idx ->
   mvp_inst_check (lookup_global D) mvp_mono_inst (md.(ind_params) ,,, Ξ) idx (List.rev (lift_context #|Ξ| 0 b.(ind_indices))) ->
   map rn idx = idx ×
   Σs ;;; md.(ind_params) ,,, Ξ |- tInd (mkInd kn j) uabs (mvp_params_at #|md.(ind_params)| #|Ξ| ++ idx) : tSort b.(ind_sort).
@@ -1389,7 +1460,7 @@ Proof.
   intros hb hw0 hws hix hck.
   have hu : forallb (wf_universes Σ) idx.
   { apply forallb_forall. intros t ht. move: (proj1 (forallb_forall _ _) hix t ht) => /andP [_ hf].
-    exact (mvp_univ_free_wf Σ t hf). }
+    exact (mvp_ufreeb_wf Σ ue t hue hf). }
   have hwI : wf_local Σ (md.(ind_params) ,,, Ξ ,,, lift_context #|Ξ| 0 b.(ind_indices)).
   { exact (weakening_wf_local (Σ := Σ) (wfΣ := wfΣ0) (mvp_indices_wf _ _ hb) hw0). }
   have huΔ : forallb (fun d => wf_universes Σ d.(decl_type)) (List.rev (lift_context #|Ξ| 0 b.(ind_indices))).
@@ -1416,7 +1487,7 @@ Qed.
 
 (** G7c-1: what an indexed lambda key argument provides: its shape, its
     closed domain, and its body typed over the captures and the binder. *)
-Lemma copy_clam_src a p : mvp_clam_arg_mb D target md caps ui a p = true ->
+Lemma copy_clam_src a p : mvp_clam_arg_mb ue D target md caps ui a p = true ->
   ∑ na na' sA j bd A idx,
     a = tLambda na sA (Sort.super bd.(ind_sort)) A (tSort bd.(ind_sort))
           (tInd (mkInd target j) (mvp_instance md) (mvp_params_at #|md.(ind_params)| (S #|caps|) ++ idx)) ×
@@ -1428,10 +1499,10 @@ Lemma copy_clam_src a p : mvp_clam_arg_mb D target md caps ui a p = true ->
       tInd (mkInd kn j) uabs (mvp_params_at #|md.(ind_params)| (S #|caps|) ++ idx) : tSort bd.(ind_sort).
 Proof.
   intros hc.
-  destruct (mvp_clam_arg_mb_inv _ _ _ _ _ _ _ hc) as (na & na' & sA & b & j & bd & A & idx & ea & ep & hrel & hcu & hfree & hca & hck & hr & hb & eb & hix & hic).
+  destruct (mvp_clam_arg_mb_inv _ _ _ _ _ _ _ _ hc) as (na & na' & sA & b & j & bd & A & idx & ea & ep & hrel & hcu & hfree & hca & hck & hr & hb & eb & hix & hic).
   subst b.
   have hA0 : Σ ;;; [] |- A : tSort sA.
-  { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] A _ hck localenv_nil (mvp_univ_free_wf Σ A hfree)). }
+  { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] A _ hck localenv_nil (mvp_ufreeb_wf Σ ue A hue hfree)). }
   have [hfA _] := typing_fixed Σ _ _ _ sw wfΣ0 hA0 mvp_swap_fixes.
   have hAs : Σs ;;; md.(ind_params) ,,, Γc |- A : tSort sA := copy_closed_src _ _ _ hA0 hca eq_refl copy_caps_src.
   have hA1 : Σ ;;; md.(ind_params) ,,, Γc |- A : tSort sA := copy_closed_0 _ _ _ hA0 hca eq_refl copy_params_caps_wf0.
@@ -1495,7 +1566,7 @@ Proof.
     split; constructor; first [reflexivity | exact e4 | exact (eq_sym e4) | exact h1 | exact h2 | idtac].
 Qed.
 
-Lemma copy_tele_ok Γ T s : mvp_tele_okb D T s = true -> wf_local Σs Γ ->
+Lemma copy_tele_ok Γ T s : mvp_tele_okb ue D T s = true -> wf_local Σs Γ ->
   (forall b, T = tSort b -> wf_sort Σs b) ->
   (rn T = T) × closedn 0 T × Σs ;;; Γ |- T : tSort s.
 Proof.
@@ -1503,12 +1574,12 @@ Proof.
   - cbn [mvp_tele_okb] in h. apply eqb_eq in h. subst s. split; [reflexivity|split; [reflexivity|]].
     apply type_Sort; [exact hw|exact (hb _ eq_refl)].
   - move: h. rewrite /mvp_tele_okb => /andP [/andP [/andP [/andP [hcu hfree] hcl] hck] _].
-    pose proof (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] _ _ hck localenv_nil (mvp_univ_free_wf Σ _ hfree)) as h0.
+    pose proof (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] _ _ hck localenv_nil (mvp_ufreeb_wf Σ ue _ hue hfree)) as h0.
     have [hf _] := typing_fixed Σ _ _ _ sw wfΣ0 h0 mvp_swap_fixes.
     split; [exact hf|split; [exact hcl|]]. exact (copy_closed_src _ _ _ h0 hcl eq_refl hw).
 Qed.
 
-Lemma copy_clamn_src Δ a T : mvp_clamn_spec D target md caps Δ a T ->
+Lemma copy_clamn_src Δ a T : mvp_clamn_spec ue D target md caps Δ a T ->
   wf_local Σ (md.(ind_params) ,,, (Δ ++ Γc)) -> wf_local Σs (md.(ind_params) ,,, (Δ ++ Γc)) ->
   (rn (rn a) = a) × closedn 0 T ×
   (Σs ;;; md.(ind_params) ,,, (Δ ++ Γc) |- rn a : T) ×
@@ -1538,7 +1609,7 @@ Proof.
     exists j, bd, idx. cbn [mvp_lam_tele mvp_lam_body length app].
     repeat split; try assumption. constructor.
   - have hA0 : Σ ;;; [] |- A : tSort sA.
-    { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] A _ hck localenv_nil (mvp_univ_free_wf Σ A hfree)). }
+    { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] A _ hck localenv_nil (mvp_ufreeb_wf Σ ue A hue hfree)). }
     have [hfA _] := typing_fixed Σ _ _ _ sw wfΣ0 hA0 mvp_swap_fixes.
     have hAs : Σs ;;; md.(ind_params) ,,, (Δ ++ Γc) |- A : tSort sA := copy_closed_src _ _ _ hA0 hca eq_refl hws.
     have hA1 : Σ ;;; md.(ind_params) ,,, (Δ ++ Γc) |- A : tSort sA := copy_closed_0 _ _ _ hA0 hca eq_refl hw0.
@@ -1596,7 +1667,7 @@ Qed.
 
 (** The body of a lambda telescope key argument in the target
     environment, over its telescope. *)
-Lemma copy_clamn_tgt a p : mvp_clamn_arg_mb D target md caps ui a p = true ->
+Lemma copy_clamn_tgt a p : mvp_clamn_arg_mb ue D target md caps ui a p = true ->
   ∑ j bd idx,
     (mvp_lam_body #|mvp_lam_tele a| a = Some (tInd (mkInd target j) (mvp_instance md)
        (mvp_params_at #|md.(ind_params)| (#|mvp_lam_tele a| + #|caps|) ++ idx))) ×
@@ -1619,16 +1690,16 @@ Proof.
   exact h.
 Qed.
 
-Lemma copy_arg_src a p : mvp_arg_capb D target md caps ui a p = true ->
+Lemma copy_arg_src a p : mvp_arg_capb ue D target md caps ui a p = true ->
   rn (rn a) = a × closedn 0 (p.(decl_type)@[ui]) × Σs ;;; md.(ind_params) ,,, Γc |- rn a : p.(decl_type)@[ui].
 Proof.
-  rw /mvp_arg_capb. destruct (mvp_clamn_arg_mb D target md caps ui a p) eqn:hcn0.
+  rw /mvp_arg_capb. destruct (mvp_clamn_arg_mb ue D target md caps ui a p) eqn:hcn0.
   { (* G7c-3: a lambda telescope key argument *)
     intros _. move: hcn0. rewrite /mvp_clamn_arg_mb => hc. apply mvp_clamn_mbP in hc.
     destruct (copy_clamn_src [] a _ hc copy_params_caps_wf0 copy_caps_src) as (h1 & h2 & h3 & _).
     split; [exact h1|split; [exact h2|exact h3]]. }
   rewrite orb_false_r.
-  destruct (mvp_clam_arg_mb D target md caps ui a p) eqn:hcl0.
+  destruct (mvp_clam_arg_mb ue D target md caps ui a p) eqn:hcl0.
   { (* G7c-1: a lambda key argument whose body is the block at index
        arguments over the captures and the binder *)
     intros _.
@@ -1660,15 +1731,15 @@ Proof.
     - apply (PCUICAlphaCase.alpha_convSpec0_closed (wfΣ := mvp_wf_source)); [exact (hP na eq_refl)|exact (hP na' hrel)|].
       constructor; first [reflexivity | exact (eq_sym hrel) | idtac]. }
   rewrite orb_false_r.
-  destruct (mvp_cdirect_arg_mb D target md caps ui a p) eqn:hcd.
+  destruct (mvp_cdirect_arg_mb ue D target md caps ui a p) eqn:hcd.
   { (* G7b-2: an original body at index arguments over the captures *)
-    intros _. destruct (mvp_cdirect_arg_mb_inv _ _ _ _ _ _ _ hcd) as (j & b & idx & -> & hb & e & hix & hck).
+    intros _. destruct (mvp_cdirect_arg_mb_inv _ _ _ _ _ _ _ _ hcd) as (j & b & idx & -> & hb & e & hix & hck).
     rw e.
     have hpars : map rn (mvp_params_at #|md.(ind_params)| #|caps|) = mvp_params_at #|md.(ind_params)| #|caps|.
     { rw /mvp_params_at map_map. reflexivity. }
     have hu : forallb (wf_universes Σ) idx.
     { apply forallb_forall. intros t ht. move: (proj1 (forallb_forall _ _) hix t ht) => /andP [_ hf].
-      exact (mvp_univ_free_wf Σ t hf). }
+      exact (mvp_ufreeb_wf Σ ue t hue hf). }
     have hwI : wf_local Σ (md.(ind_params) ,,, Γc ,,, lift_context #|Γc| 0 b.(ind_indices)).
     { exact (weakening_wf_local (Σ := Σ) (wfΣ := wfΣ0) (mvp_indices_wf _ _ hb) copy_params_caps_wf0). }
     have huΔ : forallb (fun d => wf_universes Σ d.(decl_type)) (List.rev (lift_context #|caps| 0 b.(ind_indices))).
@@ -1711,15 +1782,15 @@ Proof.
     have hcl' : closedn 0 nb.(nb_type) by rw et; exact hcT.
     have e := lift_closed (S n) 0 _ hcl'. cbn [decl_type nested_binder_decl vass] in h. rw e in h. exact h. }
   rewrite orb_false_r.
-  destruct (mvp_idirect_arg_mb D target md #|caps| ui a p) eqn:hid.
+  destruct (mvp_idirect_arg_mb ue D target md #|caps| ui a p) eqn:hid.
   { (* G7b-1: an original body at closed index arguments *)
-    intros _. destruct (mvp_idirect_arg_mb_inv _ _ _ _ _ _ _ hid) as (j & b & idx & -> & hb & e & hclI & hix & hck).
+    intros _. destruct (mvp_idirect_arg_mb_inv _ _ _ _ _ _ _ _ hid) as (j & b & idx & -> & hb & e & hclI & hix & hck).
     rw e.
     have hpars : map rn (mvp_params_at #|md.(ind_params)| #|caps|) = mvp_params_at #|md.(ind_params)| #|caps|.
     { rw /mvp_params_at map_map. reflexivity. }
     have hu : forallb (wf_universes Σ) idx.
     { apply forallb_forall. intros t ht. move: (proj1 (forallb_forall _ _) hix t ht) => /andP [/andP [_ hf] _].
-      exact (mvp_univ_free_wf Σ t hf). }
+      exact (mvp_ufreeb_wf Σ ue t hue hf). }
     have hcl : forall t, In t idx -> closedn 0 t.
     { intros t ht. move: (proj1 (forallb_forall _ _) hix t ht) => /andP [_ h]. exact h. }
     have hass : forall d, In d (List.rev b.(ind_indices)) -> d.(decl_body) = None.
@@ -1765,11 +1836,11 @@ Proof.
     split; [reflexivity|split; [reflexivity|]].
     change (mvp_instance md) with uabs.
     have h := mvp_type_ind_src Γc j b hb hbi copy_caps_src. rw copy_caps_len in h. exact h.
-  - move: hc. destruct (mvp_closed_arg_okb D ui a p) eqn:hcl; cbn [orb]; intros hc; last first.
+  - move: hc. destruct (mvp_closed_arg_okb ue D ui a p) eqn:hcl; cbn [orb]; intros hc; last first.
     { (* G6: a lambda key argument [fun x : A => I_j pars]. *)
-      destruct (mvp_lam_arg_mb_inv _ _ _ _ _ _ _ hc) as (na & na' & sA & b & j & bd & A & -> & ep & hrel & hcu & hfree & hca & hck & hr & hb & eb & hbi).
+      destruct (mvp_lam_arg_mb_inv _ _ _ _ _ _ _ _ hc) as (na & na' & sA & b & j & bd & A & -> & ep & hrel & hcu & hfree & hca & hck & hr & hb & eb & hbi).
       have hA0 : Σ ;;; [] |- A : tSort sA.
-      { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] A _ hck localenv_nil (mvp_univ_free_wf Σ A hfree)). }
+      { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] A _ hck localenv_nil (mvp_ufreeb_wf Σ ue A hue hfree)). }
       have [hfA _] := typing_fixed Σ _ _ _ sw wfΣ0 hA0 mvp_swap_fixes.
       have hpars : map rn (mvp_params_at #|md.(ind_params)| (S #|caps|)) = mvp_params_at #|md.(ind_params)| (S #|caps|).
       { rw /mvp_params_at map_map. reflexivity. }
@@ -1800,7 +1871,7 @@ Proof.
         constructor; first [reflexivity | exact (eq_sym hrel) | idtac]. }
     move: hcl. rw /mvp_closed_arg_okb => /andP [/andP [/andP [/andP [hcu hfree] hca] hcT] hck].
     have ht : Σ ;;; [] |- a : p.(decl_type)@[ui].
-    { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] a _ hck localenv_nil (mvp_univ_free_wf Σ a hfree)). }
+    { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] a _ hck localenv_nil (mvp_ufreeb_wf Σ ue a hue hfree)). }
     have [hf _] := typing_fixed Σ _ _ _ sw wfΣ0 ht mvp_swap_fixes.
     rw hf. split; [exact hf|split; [exact hcT|]].
     exact (copy_closed_src _ _ _ ht hca hcT copy_caps_src).
@@ -1890,7 +1961,7 @@ Proof.
 Qed.
 
 Lemma copy_beta_clam_typed (wfΣt : wf Σt.1) cands X : forall Ξ doms s t',
-  mvp_beta_clamb D target md caps ui cands (#|caps| + #|Ξ|) X s = true ->
+  mvp_beta_clamb ue D target md caps ui cands (#|caps| + #|Ξ|) X s = true ->
   mvp_beta_okb (mvp_wf 0) (fun _ _ => false) doms X = true ->
   mvp_beta target X = Some t' ->
   (forall i A, nth_error doms i = Some A -> closedn 0 A -> ∑ d, nth_error (Ξ ++ Γc) i = Some d × decl_type d = A) ->
@@ -1902,12 +1973,12 @@ Proof.
     move: hc => /andP [/andP [/andP [/andP [/andP [/andP [hcu hfree] hcl] hck] hr] hs] hT].
     destruct (mvp_beta target X2) as [t2|] eqn:eb2; [|discriminate]. cbn in hb. injection hb as <-.
     have ht0 : Σ ;;; [] |- X1 : tSort sA.
-    { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] X1 _ hck localenv_nil (mvp_univ_free_wf Σ X1 hfree)). }
+    { exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] X1 _ hck localenv_nil (mvp_ufreeb_wf Σ ue X1 hue hfree)). }
     have hB := mvp_closed_typed_target wfΣt _ _ _ ht0 hcl hw.
     have hlX : lift_typing typing Σt (md.(ind_params) ,,, (Ξ ++ Γc)) (j_vass_s na X1 sA).
     { split; [exact tt|]. exists sA. split; [exact hB|]. constructor. split; [reflexivity|]. exact (eqb_eq _ _ hr). }
     have hw' : wf_local Σt (md.(ind_params) ,,, ((vass na sA X1 :: Ξ) ++ Γc)) by apply localenv_cons_abs; [exact hw|exact hlX].
-    have hT' : mvp_beta_clamb D target md caps ui cands (#|caps| + #|vass na sA X1 :: Ξ|) X2 sB = true.
+    have hT' : mvp_beta_clamb ue D target md caps ui cands (#|caps| + #|vass na sA X1 :: Ξ|) X2 sB = true.
     { cbn [length]. rewrite Nat.add_succ_r. exact hT. }
     have hinv' : forall i A, nth_error (X1 :: doms) i = Some A -> closedn 0 A ->
       ∑ d, nth_error ((vass na sA X1 :: Ξ) ++ Γc) i = Some d × decl_type d = A.
@@ -1918,11 +1989,11 @@ Proof.
     have es : s0 = Sort.sort_of_product sA sB by move: hs; case: eqb_spec.
     rewrite es. apply type_Prod; [exact hlX|exact h].
   - clear IHX1 IHX2 IHX3 IHX4. cbn [mvp_beta_clamb] in hc.
-    have hc' : existsb (fun ap => mvp_clamn_arg_mb D target md caps ui ap.1 ap.2 && mvp_lamn_sortb ui ap.2 s0 &&
+    have hc' : existsb (fun ap => mvp_clamn_arg_mb ue D target md caps ui ap.1 ap.2 && mvp_lamn_sortb ui ap.2 s0 &&
         (mvp_head X3 == lift0 (#|caps| + #|Ξ| - #|caps|) ap.1)) cands = true.
     { apply orb_prop in hc. destruct hc as [hc|hc]; [|exact hc].
       apply existsb_exists in hc. destruct hc as [ap [hin h]]. apply existsb_exists. exists ap. split; [exact hin|].
-      exact (mvp_clam_cand_of1 _ _ _ _ _ _ _ _ _ h). }
+      exact (mvp_clam_cand_of1 _ _ _ _ _ _ _ _ _ _ h). }
     clear hc. apply copy_existsb_sig in hc'. destruct hc' as [[a p] hc]. cbn [fst snd] in hc.
     move: hc => /andP [/andP [hclam hsort] hlam].
     destruct (copy_clamn_tgt _ _ hclam) as (j & bd & idx & hbody & hts & hall & hIt).
@@ -1960,7 +2031,7 @@ Proof.
     rewrite Nat.add_0_r. exact (h pst).
 Qed.
 
-Lemma copy_args_all : All2 (fun a p => mvp_arg_capb D target md caps ui a p = true × is_assumption p) (List.rev k.2) cmd.(ind_params).
+Lemma copy_args_all : All2 (fun a p => mvp_arg_capb ue D target md caps ui a p = true × is_assumption p) (List.rev k.2) cmd.(ind_params).
 Proof.
   have hass : All (fun d => is_assumption d) cmd.(ind_params).
   { move: (proj1 copy_icontainer). rw /mvp_icontainer => /andP [/andP [_ h] _]. exact (forallb_All _ _ h). }
@@ -2550,8 +2621,8 @@ Lemma copy_fields_typed (wfΣt : wf Σt.1) (A : context) (g : nat) (res : nat ->
      mvp_beta target (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = Some t' ->
      mvp_beta_okb (mvp_wf 0) (fun _ _ => false) (mvp_beta_fdl target k 0 Ξ1 [] ++ mvp_cap_doms caps)
        (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = true /\
-     (mvp_beta_redb D target md (#|caps| + #|Ξ1|) t' d.(decl_sort)@[ui] ||
-      mvp_beta_alt D target md caps k cmd #|Ξ1| (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) d.(decl_sort)@[ui]) = true)
+     (mvp_beta_redb ue D target md (#|caps| + #|Ξ1|) t' d.(decl_sort)@[ui] ||
+      mvp_beta_alt ue D target md caps k cmd #|Ξ1| (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) d.(decl_sort)@[ui]) = true)
   (hrec : forall Ξ1 d Ξ2, A = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) = false ->
      (∑ b idx cb, (cls #|Ξ1| d.(decl_type) = mk_rec b idx) × ((nth_error cmd.(ind_bodies) b = Some cb) ×
        ((cb.(ind_sort) = d.(decl_sort)) ×
@@ -2638,12 +2709,12 @@ Proof.
           { destruct (Nat.leb_spec g #|Ξ1|) as [h|h]; [exact h|]. by rewrite (hgb _ _ hnth h) in eb. }
           split; [intros; lia|].
           have [hokb hr] := hbeta Ξ1 d T t' eA hno eb.
-          destruct (mvp_beta_redb D target md (#|caps| + #|Ξ1|) t' d.(decl_sort)@[ui]) eqn:hrd.
-          { rewrite -hlc in hrd. exact (mvp_beta_red_typed wfΣt t' (Ξc ++ Γc) _ hrd hw). }
+          destruct (mvp_beta_redb ue D target md (#|caps| + #|Ξ1|) t' d.(decl_sort)@[ui]) eqn:hrd.
+          { rewrite -hlc in hrd. exact (mvp_beta_red_typed ue hue wfΣt t' (Ξc ++ Γc) _ hrd hw). }
           (* G7c-1: an indexed lambda key, typed by substitution *)
           cbn [orb] in hr. rewrite /mvp_beta_alt in hr.
           have eq1 : #|Ξc| = #|Ξ1| by move: hlc; rewrite length_app copy_caps_len; lia.
-          have hr' : mvp_beta_clamb D target md caps ui (combine k.2 (List.rev cmd.(ind_params))) (#|caps| + #|Ξc|) X
+          have hr' : mvp_beta_clamb ue D target md caps ui (combine k.2 (List.rev cmd.(ind_params))) (#|caps| + #|Ξc|) X
             d.(decl_sort)@[ui] = true by rewrite eq1; exact hr.
           have efl : #|mvp_beta_fdl target k 0 Ξ1 []| = #|Ξc| by rewrite mvp_beta_fdl_length eq1 /=; lia.
           exact (copy_beta_clam_typed wfΣt _ X Ξc _ _ t' hr' hokb eb (copy_beta_fdoms_inv Ξc _ efl hinv3) hw).
@@ -2830,7 +2901,7 @@ Qed.
 Theorem copy_ncc_typed (wfΣt : wf Σt.1) (hrf : mvp_ctors_allb cmd (mvp_rec_fields_okb C cmd 0) = true)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb C cmd 0) = true) (hro : mvp_copy_orderb D C cmd = true)
   (hlead : mvp_copy_lead_okb true D C cmd) (hcix : mvp_copy_indices_capb D cmd)
-  (hbk : mvp_beta_key_okb D target md (mvp_beta_alt D target md caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
+  (hbk : mvp_beta_key_okb ue D target md (mvp_beta_alt ue D target md caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
   b0 bc j c : nth_error cmd.(ind_bodies) b0 = Some bc -> nth_error bc.(ind_ctors) j = Some c ->
   nested_constructor_typed Σt target uabs o (#|md.(ind_bodies)| + (mvp_base D kn target md k + b0)) bc.(ind_sort)@[ui]
@@ -2889,12 +2960,12 @@ Proof.
     + have hib : mvp_is_betab target k (0 + #|Ξ1|) d = false by rewrite /mvp_is_betab hd /mvp_beta_spec /= hnb.
       have hge' : mvp_blead target k 0 (Ξ1 ++ d :: Ξ2) <= #|Ξ1| by rewrite -eA.
       destruct (mvp_blead_stop target k 0 Ξ1 d Ξ2 hge' hd hib) as [h|h]; [exact (False_rect _ (Bool.diff_true_false (eq_trans (eq_sym hf) h)))|].
-      have := proj2 (mvp_beta_fieldsb_spec D target md (mvp_beta_alt D target md caps k cmd) #|caps| (mvp_cap_doms caps) k cmd _ (Some []) false 0 hbc Ξ1 d Ξ2 eA) hd hib ltac:(by rewrite h).
+      have := proj2 (mvp_beta_fieldsb_spec ue D target md (mvp_beta_alt ue D target md caps k cmd) #|caps| (mvp_cap_doms caps) k cmd _ (Some []) false 0 hbc Ξ1 d Ξ2 eA) hd hib ltac:(by rewrite h).
       by rewrite Nat.add_0_l.
     + exact (mvp_copy_orderb_spec D C cmd hro bc c hbI hcI Ξ1 d Ξ2 eA hd hf).
   - intros Ξ1 d Ξ2 t' eA hd hbt.
-    have hf := proj1 (mvp_beta_fieldsb_spec D target md (mvp_beta_alt D target md caps k cmd) #|caps| (mvp_cap_doms caps) k cmd _ (Some []) false 0 hbc Ξ1 d Ξ2 eA).
-    exact (mvp_beta_fieldb_some D target md _ _ _ _ k _ d t' hf hbt).
+    have hf := proj1 (mvp_beta_fieldsb_spec ue D target md (mvp_beta_alt ue D target md caps k cmd) #|caps| (mvp_cap_doms caps) k cmd _ (Some []) false 0 hbc Ξ1 d Ξ2 eA).
+    exact (mvp_beta_fieldb_some ue D target md _ _ _ _ k _ d t' hf hbt).
   - intros Ξ1 d Ξ2 eA hd.
     have hn : nth_error (List.rev c.(cstr_args)) #|Ξ1| = Some d by rw eA nth_error_app2 // Nat.sub_diag.
     have hlfd := hlf' Ξ1 d Ξ2 eA.
@@ -2988,7 +3059,7 @@ Qed.
 Theorem copy_ncc_indices (wfΣt : wf Σt.1) (hrf : mvp_ctors_allb cmd (mvp_rec_fields_okb C cmd 0) = true)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb C cmd 0) = true) (hro : mvp_copy_orderb D C cmd = true)
   (hlead : mvp_copy_lead_okb true D C cmd) (hcix : mvp_copy_indices_capb D cmd)
-  (hbk : mvp_beta_key_okb D target md (mvp_beta_alt D target md caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
+  (hbk : mvp_beta_key_okb ue D target md (mvp_beta_alt ue D target md caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
   b0 bc j c : nth_error cmd.(ind_bodies) b0 = Some bc -> nth_error bc.(ind_ctors) j = Some c ->
   ctx_inst (fun Γ t T => lift_typing typing Σt Γ (TermTyp t T))
@@ -3204,7 +3275,7 @@ Proof.
       - move: he. rewrite eA nth_error_app1; [lia|]. exact.
       - move: hfe'. rewrite /mvp_fixedb. move/andP => [_].
         case: (mvp_occurrence _ _ _ _ _ (decl_type e)) => //. }
-    exact (orig_occ_typed k cmd hk hcm hcons hargs wfΣt _ _ Ξ1 d Ξ2 ind bc Ξc Ξr
+    exact (orig_occ_typed _ (mvp_key_hue k cmd hcm) k cmd hk hcm hcons hargs wfΣt _ _ Ξ1 d Ξ2 ind bc Ξc Ξr
       hfx hcap hceq eA hty ho hbc hs hcixb hinst hl eΞ hw).
   - intros Ξ hl hw hinv hpre. have hc := mvp_compile_original_body D kn target md _ _ hb.
     have [_ [_ hor]] := mvp_indexed_capb_spec _ _ _ _ hidx b hbI.
@@ -3324,10 +3395,11 @@ Lemma mvp_copy_hyps (hord : mvp_order_okb true D kn target md) (hcopy : mvp_copy
   k cmd : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
   mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) /\ mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) /\
   mvp_copy_orderb D k.1.1 cmd /\ mvp_copy_lead_okb true D k.1.1 cmd /\ mvp_copy_indices_capb D cmd /\
-  mvp_beta_key_okb D target md (mvp_beta_alt D target md (mvp_key_caps D kn target md k) k cmd) (Some [])
+  mvp_beta_key_okb (mvp_key_ue D kn k cmd target md) D target md
+    (mvp_beta_alt (mvp_key_ue D kn k cmd target md) D target md (mvp_key_caps D kn target md k) k cmd) (Some [])
     #|mvp_key_caps D kn target md k| (mvp_cap_doms (mvp_key_caps D kn target md k)) k cmd /\
   (forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args)) /\
-  mvp_args_capb D target md (mvp_key_caps D kn target md k) k cmd.
+  mvp_args_capb (mvp_key_ue D kn k cmd target md) D target md (mvp_key_caps D kn target md k) k cmd.
 Proof.
   intros hk hcm.
   destruct (proj1 (mvp_copy_capb_spec D kn target md hcopy) k cmd hk hcm) as (_ & hargs & hrf & hrs & hlead & hcix & hbk).
@@ -3346,7 +3418,7 @@ Proof.
   intros hk hcm hb hc.
   destruct (mvp_copy_hyps hord hcopy k cmd hk hcm) as (hrf & hrs & hro & hlead & hcix & hbk & hassum & hargs).
   have hmono := mvp_key_consistent k cmd hk hcm.
-  exact (copy_arity_wf k cmd hcm hmono hargs b0 bc hb hc).
+  exact (copy_arity_wf _ (mvp_key_hue k cmd hcm) k cmd hcm hmono hargs b0 bc hb hc).
 Qed.
 
 Theorem mvp_copy_ncc_typed (wfΣt : wf Σt.1) (hord : mvp_order_okb true D kn target md) (hcopy : mvp_copy_capb D kn target md)
@@ -3358,7 +3430,7 @@ Proof.
   intros hk hcm hb hj.
   destruct (mvp_copy_hyps hord hcopy k cmd hk hcm) as (hrf & hrs & hro & hlead & hcix & hbk & hassum & hargs).
   have hmono := mvp_key_consistent k cmd hk hcm.
-  exact (copy_ncc_typed k cmd hk hcm hmono hargs wfΣt hrf hrs hro hlead hcix hbk hassum b0 bc j c hb hj).
+  exact (copy_ncc_typed _ (mvp_key_hue k cmd hcm) k cmd hk hcm hmono hargs wfΣt hrf hrs hro hlead hcix hbk hassum b0 bc j c hb hj).
 Qed.
 
 Theorem mvp_copy_ncc_indices (wfΣt : wf Σt.1) (hord : mvp_order_okb true D kn target md) (hcopy : mvp_copy_capb D kn target md)
@@ -3374,6 +3446,6 @@ Proof.
   intros hk hcm hb hj.
   destruct (mvp_copy_hyps hord hcopy k cmd hk hcm) as (hrf & hrs & hro & hlead & hcix & hbk & hassum & hargs).
   have hmono := mvp_key_consistent k cmd hk hcm.
-  exact (copy_ncc_indices k cmd hk hcm hmono hargs wfΣt hrf hrs hro hlead hcix hbk hassum b0 bc j c hb hj).
+  exact (copy_ncc_indices _ (mvp_key_hue k cmd hcm) k cmd hk hcm hmono hargs wfΣt hrf hrs hro hlead hcix hbk hassum b0 bc j c hb hj).
 Qed.
 End Env.

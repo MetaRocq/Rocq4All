@@ -6785,7 +6785,108 @@ on B14. The first constructor that can pass after E2 + E3 + E4 is `type_Construc
 `ctx_inst`), provided `mvp_beta_key_okb` and `mvp_late_okb` pass once their B14 sites are lifted (to be
 re-measured then).
 
-RESUME HERE (G7d DONE = G7d-0 + G7d-1 + G7d-2, 2026-11-10). Branch `setmodel-m5`; G7d-2 is the commit carrying
+### G7e-1 DONE (2026-11-10): E3 (U1), declared universe levels in key telescopes and capture types
+
+Coordinator decisions on the design pass above: E3 go; E4 = option (iii) with the `max` sort, guarded so that
+no compiled target of a block accepted today changes; item 6 go; E2 (B14) NOT decided (the user was asked),
+nothing implemented for it; E1 out of scope.
+
+**What E3 is.** Every place of the copy checks that asked `mvp_univ_free t` (key telescopes, lambda domains,
+closed key arguments, index arguments of keys, capture types, product domains of the β-checks) now asks
+`mvp_ufreeb ue t`, where `ue : option LevelSet.t`:
+`mvp_ufreeb None t` IS `mvp_univ_free t` (by reflexivity, `mvp_ufreeb_none`), and
+`mvp_ufreeb (Some L) t = mvp_univ_free t || mvp_levels_okb L t` (`NestedMvpInfer.v`).
+`mvp_levels_okb L t` is the declared-levels test: on the same term fragment as `mvp_univ_free` (`tRel`,
+`tSort`, `tProd`, `tConst`, `tInd`, `tConstruct` with their arguments), every sort is a `Type` sort and every
+level of every sort and instance belongs to `L`.
+
+**Deviation from the design text, and why (no open choice left).** The design said
+`mvp_univ_free t || wf_universes (rest, φ) t`. That test cannot be evaluated by the gate: the gate
+(`mvp_env_okb`, `mvp_nested_cap_okb`) sees only `global_declarations`, not the global universe set, and giving
+it the universe set (or a `checker_flags`, which `wf_universes` depends on through `on_sortb`) would change the
+hypothesis `mvp_env_okb Σ.1.(declarations)` of the three final theorems (stop rule (c)). So the level set is
+computed from declarations: `mvp_levels md cmd` = `lzero` plus every NON-VARIABLE level occurring in the
+arities and constructor types of the source block `md` and of the container `cmd` (`mvp_lv`, a partial
+traversal: `tSort`, `tProd`, `tLambda`, `tLetIn`, `tApp`, `tConst`, `tInd`, `tConstruct`, `tUp`; other
+constructors contribute nothing, which only makes the set smaller). The proofs get exactly the `wf_universes`
+they need: `mvp_ufreeb_wf Σ ue t : mvp_ue_ok ue (global_ext_levels Σ) -> mvp_ufreeb ue t -> wf_universes Σ t`,
+and the set is declared because the two blocks are well typed: `mvp_lv_block_sub` (source block, from `wf Σ0`,
+freshness, `on_udecl`, `on_inductive`), `mvp_lv_block_declared` (a declared block of a well-formed
+environment), combined in `mvp_key_levels k cmd : mvp_container D k = Some cmd ->
+LevelSet.Subset (mvp_levels md cmd) (global_levels Σ0.(universes))` (`NestedMvpCtorTyping.v`; monomorphic
+levels are never in `levels_of_udecl`, so membership in `global_ext_levels` of a well-universed term gives
+membership in `global_levels`). Why both blocks: key arguments and capture types are subterms of `md`, the
+β-check domains and telescopes come from fields of `cmd`.
+
+**`old || new`, at container level.** `mvp_container_capb_at ue Σ kn k cmd target md` is the former body of
+`mvp_container_capb` with `ue` threaded;
+`mvp_container_capb Σ kn k cmd target md := if mvp_container_capb_at None .. then true else
+mvp_container_capb_at (Some (mvp_levels md cmd)) ..` (same signature as before; the `if` keeps the level set
+unevaluated for every key accepted before, `vm_compute` being strict on `orb`).
+`mvp_container_capb_of_old : mvp_container_capb_at None .. -> mvp_container_capb ..`. `mvp_key_ue` names the
+`ue` actually used (`None` if the old check passes) and `mvp_copy_capb_spec` states the argument and β checks
+at `mvp_key_ue`. `mvp_copy_capb`, `mvp_copy_okb`, the gates and `genv_checked` keep their signatures and
+bodies. The CLOSED forms (`mvp_container_okb`, `mvp_copy_okb`, `mvp_args_okb None`, `mvp_beta_key_okb None`)
+are instantiated at `None`, hence definitionally the pre-E3 checks.
+
+**Per layer.**
+- `NestedMvpInfer.v`: `mvp_lv_univ`/`_sort`/`_inst`, `mvp_lv`, `mvp_univ_okb`, `mvp_sort_okb`,
+  `mvp_levels_okb`, `mvp_ufreeb` (+ `_none`, `_mono`, `_wf`), `mvp_ue_ok`, `mvp_lv_sub` (levels of a
+  well-universed term are global), `mvp_lv_body`, `mvp_lv_block`, `mvp_levels`.
+- `NestedMvpTarget.v`: `ue` is the first variable of `Section CopyChecks` and `Section BetaChecks`; every check
+  defined there that tested `mvp_univ_free`, and everything built on them, takes `ue` first (their `_inv`
+  lemmas take one more argument). New `mvp_container_capb_at`, `mvp_key_ue`, `mvp_key_ue_ok`,
+  `mvp_container_capb_of_old`, `mvp_container_capb_ue`.
+- `NestedMvpCtorTyping.v`: `Section Blocks` (`mvp_lv_block_sub`, `mvp_lv_block_declared`), `mvp_key_levels`,
+  `mvp_key_hue`; `Section Copy` has `ue` and `hue : mvp_ue_ok ue (global_ext_levels Σ)` and uses
+  `mvp_ufreeb_wf Σ ue _ hue` where it used `mvp_univ_free_wf`; `mvp_beta_red_typed` takes `ue hue`.
+  `mvp_copy_arity_wf_caps` now also depends on `hud` and `fkn` (`NestedMvpBodyCheck.v` call adapted).
+- Model: `ModelNestedTauSource.v` (`KeyFit` has `ue`, `hue`; `TContainer` has the hypothesis
+  `keys_levels : forall k cmd, In k (mvp_keys ..) -> mvp_container rest k = Some cmd ->
+  LevelSet.Subset (mvp_levels md cmd) (global_levels univs)`, next to `keys_consistent`),
+  `ModelNestedTauNewInd.v` (same hypothesis, passed on), `ModelNestedEnv.v` (discharges it with
+  `mvp_key_levels`, exactly as `keys_consistent` is discharged from the typing layer),
+  `ModelNestedTauCert.v` (`ue := mvp_key_ue ..`), `ModelGenericBlockRealization.v`
+  (`mvp_closed_arg_mem ue hue`), and the closed-mode files at `None` (`ModelNestedSourceTransfer.v`,
+  `ModelNestedMvpCorr.v`, `ModelNestedMvpParsFit.v`).
+- Statements of `checked_sprop_consistency`, `checked_prop_consistency`, `checked_empty_inductive`: unchanged.
+
+**Restrictions (all decidable, all on blocks rejected before E3).** The new alternative accepts only `Type`
+sorts (a `Prop`/`SProp` sort in a key telescope or capture type is refused, as `mvp_univ_free` refuses it),
+only the term fragment of `mvp_univ_free`, and only non-variable levels (universe variables are refused: `L`
+contains none; capture mode is monomorphic anyway). A level is accepted only if `mvp_lv` finds it in `md` or
+`cmd`, which is the case for every term the checks look at that lies in the traversed fragment.
+NOT done in E3: the key-argument checks still use `mvp_check`/`mvp_mono_inst` (not `mvp_check_app`,
+`mvp_poly_inst`); that is B14-adjacent and was not in the decided scope.
+
+**Tests** (`ModelNestedEnvTests.v`, hand-built): `ubox (P : Type@{u} -> Type@{u+1}) := ub (A : Type@{u})
+(p : P A)`, `Tree := leaf | node (b : ubox (fun _ : Type@{u} => Tree))`, parametrised by the lambda domain.
+`ue3_level_accepted`: with domain `Type@{u}` the pre-E3 capture copy check (`ue3_old_capb`, every key at
+`None`) is false and `mvp_copy_capb`, the capture gate and `mvp_env_okb` are true: this is the only verdict
+E3 changes, and it is the feature. `ue3_type0_unchanged` (domain `Type0`: true before and after),
+`ue3_prop_rejected`/`ue3_prop_env_rejected` (domain `Prop`: refused before and after). The closed gate refuses
+all three, as it refuses `pbox`. No existing test verdict changed (the test file compiled unmodified before
+the new tests were added).
+
+**Measured on the re-annotated typing block** (`g7e/ProbeE.v`, 102 s): `mvp_args_capb` on `ctx_inst` goes
+false -> TRUE (its lambda key `fun Γ t T => typing Σ Γ t T` over `context -> term -> term -> Type@{l}` now
+passes; this was the only U1 site of that key). `primitive_typing_hyps`: `mvp_args_capb` still false (two of
+its four arguments fail in both modes, B14). `mvp_beta_key_okb` false for both keys in both modes (B14).
+Every other conjunct as in the G7d-2 table. `Print Assumptions checked_sprop_consistency`: unchanged
+(27 IZFU `Z.*` parameters, primitive Int63/Float/String axioms).
+
+RESUME HERE (G7e-1 = E3 DONE, 2026-11-10). Branch `setmodel-m5`; G7e-1 is the commit carrying this paragraph,
+on top of G7d-2 `44b03096c`. All setmodel targets build; `Print Assumptions checked_sprop_consistency` unchanged
+(27 IZFU `Z.*` parameters and the primitive Int63/Float/String axioms). The FULL chain (eight directories and
+the three `tools/test-*.py`) has NOT been rerun since G7d-2; it must be rerun before the run is declared
+finished. Do NOT rebase, never push. Decisions in force: E3 go (done), E4 = option (iii) with the `max` sort
+guarded so that no compiled target accepted today changes (stop and report if the needed inequalities cannot be
+obtained without a `leq_sort` graph check; do not fall back to (ii)), item 6 go as `old || new` on
+`mvp_copy_indices_capb`, E2 (B14) NOT decided: implement nothing for it, E1 out of scope.
+Next: E4 (B13), then item 6, then the per-conjunct table (`g7e/ProbeE.v`, run with `g7e/one2.sh`), README, full
+chain.
+
+Previous RESUME HERE (G7d DONE = G7d-0 + G7d-1 + G7d-2, 2026-11-10). Branch `setmodel-m5`; G7d-2 is the commit carrying
 this paragraph, on top of G7d-1 `eb116e06c` and G7d-0 `86d24981f`. Full chain green on its sources (only the
 known last check of `test-nested-positivity.py` fails), `Print Assumptions checked_sprop_consistency` unchanged
 (27 IZFU `Z.*` parameters and the primitive Int63/Float/String axioms). Do NOT rebase onto

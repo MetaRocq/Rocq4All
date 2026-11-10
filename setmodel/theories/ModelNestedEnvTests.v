@@ -748,6 +748,48 @@ Definition mrtree_in (c : kername) :=
 Definition mrtree_block := mrtree_in mrbox_name.
 Definition mrftree_block := mrtree_in mrfbox_name.
 
+(** G7e (E3): a lambda key argument whose domain mentions a declared
+    (monomorphic, non-zero) universe level,
+    [ubox (P : Type@{u} -> Type@{u+1}) : Type@{u+1} := ub (A : Type@{u}) (p : P A)],
+    [Tree : Type@{u+1} := leaf | node (b : ubox (fun _ : Type@{u} => Tree))].
+    The domain [Type@{u}] is not [mvp_univ_free]; since E3 the capture gate
+    accepts it by the declared-levels test [mvp_levels_okb] against
+    [mvp_levels] (the monomorphic levels of the block and of the container).
+    The same shape with domain [Prop] stays rejected: the test, as
+    [mvp_univ_free], accepts only [Type] sorts. *)
+Definition ue3_level : Level.t := Level.level "u".
+Definition ue3_s := sType (Universe.make' ue3_level).
+Definition ue3_s1 := Sort.super ue3_s.
+Definition ue3_s2 := Sort.super ue3_s1.
+Definition ubox_name : kername := (MPfile [], "ubox").
+Definition ubox_in (dom : term) (sd : sort) :=
+  nested_declaration_block ubox_name Monomorphic_ctx
+   [{| nb_name := nm_name; nb_sort := Sort.sort_of_product sd ue3_s2;
+       nb_type := tProd nm_name sd ue3_s2 dom (tSort ue3_s1) |}]
+   [{| nbv_name := "ubox"; nbv_captures := []; nbv_indices := []; nbv_sort := ue3_s1;
+       nbv_elimination := IntoAny; nbv_relevance := Relevant;
+       nbv_constructors := [("ub", ncv_argument nm_name sd ue3_s1 (nfv_constant dom)
+         (ncv_argument nm_name ue3_s1 ue3_s1
+           (nfv_constant (tApp nm_name sd ue3_s2 dom (tSort ue3_s1) (tRel 1) (tRel 0)))
+           (ncv_result [tRel 2])))] |}] [].
+Definition utree_in (dom : term) (sd : sort) :=
+  nested_declaration_block nm_source Monomorphic_ctx []
+   [{| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := ue3_s1;
+       nbv_elimination := IntoAny; nbv_relevance := Relevant;
+       nbv_constructors := [("leaf", ncv_result []);
+         ("node", ncv_argument nm_name ue3_s1 ue3_s1
+            (nfv_constant (tInd (mkInd ubox_name 0) [] [tLambda nm_name sd ue3_s2 dom (tSort ue3_s1) nrs_tree]))
+            (ncv_result []))] |}] [].
+Definition ubox_env dom sd := (ubox_name, InductiveDecl (ubox_in dom sd)) :: nmc_mix_env.
+(** The pre-E3 capture copy check: every key at [ue = None]. *)
+Definition ue3_old_capb env md := forallb (fun k => match mvp_container env k with
+  | Some cmd => mvp_container_capb_at None env nm_source k cmd (mvp_target_name env nm_source) md
+  | None => true end) (mvp_keys env nm_source (mvp_target_name env nm_source) md).
+(** (pre-E3 capture copy check, capture copy check, closed gate, capture gate). *)
+Definition ue3_verdicts (gates : global_declarations -> mutual_inductive_body -> bool * bool) dom sd :=
+  let env := ubox_env dom sd in let md := utree_in dom sd in
+  (ue3_old_capb env md, mvp_copy_capb env nm_source (mvp_target_name env nm_source) md, gates env md).
+
 Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import E := ModelNestedEnv.ModelNestedEnv Z C.
 
@@ -1507,5 +1549,23 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Example mrfbox_env_rejected : mvp_env_okb ((nm_source, InductiveDecl mrftree_block) :: mrfbox_env) = false.
   Proof. vm_compute. reflexivity. Qed.
   Example mrfbox_container_env_ok : mvp_env_okb mrfbox_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G7e (E3): declared universe levels in a key telescope.  With domain
+      [Type@{u}] the block was refused by the capture copy check before E3
+      and is accepted now (the only verdict E3 changes); with domain [Type0]
+      it was already accepted; with domain [Prop] it stays refused.  The
+      closed gate refuses all three (lambda key at an earlier-field redex). *)
+  Definition ue3_gates env md := (mvp_nested_okb env nm_source md, mvp_nested_cap_okb env nm_source md).
+  Example ue3_level_accepted : ue3_verdicts ue3_gates (tSort ue3_s) ue3_s1 = (false, true, (false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  Example ue3_type0_unchanged : ue3_verdicts ue3_gates (tSort Sort.type0) Sort.type1 = (true, true, (false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  Example ue3_prop_rejected : ue3_verdicts ue3_gates (tSort sProp) Sort.type1 = (false, false, (false, false)).
+  Proof. vm_compute. reflexivity. Qed.
+  Example ue3_level_env_ok :
+    mvp_env_okb ((nm_source, InductiveDecl (utree_in (tSort ue3_s) ue3_s1)) :: ubox_env (tSort ue3_s) ue3_s1) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example ue3_prop_env_rejected :
+    mvp_env_okb ((nm_source, InductiveDecl (utree_in (tSort sProp) Sort.type1)) :: ubox_env (tSort sProp) Sort.type1) = false.
   Proof. vm_compute. reflexivity. Qed.
 End ModelNestedEnvTests.

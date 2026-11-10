@@ -2102,7 +2102,7 @@ Lemma mvp_monomorphicb_spec cmd : reflect (cmd.(ind_universes) = Monomorphic_ctx
 Proof. rw /mvp_monomorphicb. destruct (ind_universes cmd); constructor; congruence. Qed.
 
 Section CopyChecks.
-Context (D : global_declarations) (target : kername) (md : mutual_inductive_body).
+Context (ue : option LevelSet.t) (D : global_declarations) (target : kername) (md : mutual_inductive_body).
 
 (** G2: the container parameter is read at the occurrence instance [ui]. *)
 Definition mvp_direct_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
@@ -2137,13 +2137,13 @@ Qed.
 
 (** G6 (B1): a closed key argument.  A term that does not mention the
     block (it is checked in the environment [D] of the earlier
-    declarations), is closed, universe-free ([mvp_univ_free], so it is
+    declarations), is closed, universe-free ([mvp_ufreeb ue], so it is
     universe-well-formed everywhere) and checks by [mvp_check] against the
     container parameter's type read at [ui], itself closed (so the earlier
     key arguments do not substitute into it).  Example: [nat] for the
     parameter of [list]. *)
 Definition mvp_closed_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
-  closedu 0 a && mvp_univ_free a && closedn 0 a && closedn 0 (subst_instance ui p.(decl_type)) &&
+  closedu 0 a && mvp_ufreeb ue a && closedn 0 a && closedn 0 (subst_instance ui p.(decl_type)) &&
   mvp_check (lookup_global D) mvp_mono_inst [] a (subst_instance ui p.(decl_type)).
 
 (** G6 (A): a lambda key argument [fun (x : A) => I_j pars], one binder,
@@ -2159,7 +2159,7 @@ Definition mvp_lam_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : boo
   | tLambda na sA sS A (tSort b) (tInd ind u pars), tProd na' sA' sS' A' (tSort b') =>
     (sA' == sA) && (sS' == sS) && (A' == A) && (b' == b) &&
     (na'.(binder_relevance) == na.(binder_relevance)) &&
-    closedu 0 A && mvp_univ_free A && closedn 0 A &&
+    closedu 0 A && mvp_ufreeb ue A && closedn 0 A &&
     mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) &&
     (relevance_of_sort sA == na.(binder_relevance)) && (sS == Sort.super b) &&
     (ind.(inductive_mind) == target) && (u == mvp_instance md) &&
@@ -2175,7 +2175,7 @@ Lemma mvp_lam_arg_okb_inv ui a p : mvp_lam_arg_okb ui a p = true ->
   ∑ na na' sA b j bd A, a = tLambda na sA (Sort.super b) A (tSort b) (tInd (mkInd target j) (mvp_instance md) (mvp_params_at #|md.(ind_params)| 1)) /\
     subst_instance ui p.(decl_type) = tProd na' sA (Sort.super b) A (tSort b) /\
     na'.(binder_relevance) = na.(binder_relevance) /\
-    closedu 0 A /\ mvp_univ_free A /\ closedn 0 A /\
+    closedu 0 A /\ mvp_ufreeb ue A /\ closedn 0 A /\
     mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) /\
     relevance_of_sort sA = na.(binder_relevance) /\
     nth_error md.(ind_bodies) j = Some bd /\ bd.(ind_sort) = b /\ bd.(ind_indices) = [].
@@ -2205,7 +2205,7 @@ Qed.
     later version.  These checks are not yet part of the gate [mvp_arg_okb]
     (layers (c)/(d) of the G6b entry of the handoff). *)
 Definition mvp_cap_binder_okb (nb : nested_binder) : bool :=
-  closedu 0 nb.(nb_type) && mvp_univ_free nb.(nb_type) && closedn 0 nb.(nb_type) &&
+  closedu 0 nb.(nb_type) && mvp_ufreeb ue nb.(nb_type) && closedn 0 nb.(nb_type) &&
   mvp_check (lookup_global D) mvp_mono_inst [] nb.(nb_type) (tSort nb.(nb_sort)) &&
   (relevance_of_sort nb.(nb_sort) == nb.(nb_name).(binder_relevance)).
 
@@ -2233,7 +2233,7 @@ Qed.
 
 Lemma mvp_cap_telescope_okb_nth caps j nb : mvp_cap_telescope_okb caps = true ->
   nth_error (List.rev caps) j = Some nb ->
-  closedu 0 nb.(nb_type) /\ mvp_univ_free nb.(nb_type) /\ closedn 0 nb.(nb_type) /\
+  closedu 0 nb.(nb_type) /\ mvp_ufreeb ue nb.(nb_type) /\ closedn 0 nb.(nb_type) /\
   mvp_check (lookup_global D) mvp_mono_inst [] nb.(nb_type) (tSort nb.(nb_sort)) = true /\
   relevance_of_sort nb.(nb_sort) = nb.(nb_name).(binder_relevance).
 Proof.
@@ -2252,7 +2252,7 @@ Qed.
     The container parameter's type read at [ui] is the body's sort: the
     argument is a fully applied fiber.  Example: [T 0] in [list (T 0)] for
     [T : nat -> Type]. *)
-Definition mvp_idx_arg_okb (t : term) : bool := closedu 0 t && mvp_univ_free t && closedn 0 t.
+Definition mvp_idx_arg_okb (t : term) : bool := closedu 0 t && mvp_ufreeb ue t && closedn 0 t.
 
 Definition mvp_idirect_arg_mb (m : nat) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   match a with
@@ -2328,7 +2328,7 @@ Qed.
 (** G6b (v1 gate): a bare variable is not an accepted key argument, so an
     accepted key has no captures and its copies have no capture telescope. *)
 Lemma mvp_arg_okb_rel ui j p : mvp_arg_okb ui (tRel j) p = false.
-Proof. rewrite /mvp_arg_okb /mvp_direct_arg_okb /mvp_closed_arg_okb /mvp_lam_arg_okb /=. reflexivity. Qed.
+Proof. rewrite /mvp_arg_okb /mvp_direct_arg_okb /mvp_closed_arg_okb /mvp_lam_arg_okb /=. destruct ue; reflexivity. Qed.
 
 Lemma mvp_args_okb_rel_free k cmd : mvp_args_okb k cmd -> forall j, ~ In (tRel j) k.2.
 Proof.
@@ -2382,7 +2382,7 @@ Definition mvp_lam_arg_mb (m : nat) (ui : Instance.t) (a : term) (p : context_de
   | tLambda na sA sS A (tSort b) (tInd ind u pars), tProd na' sA' sS' A' (tSort b') =>
     (sA' == sA) && (sS' == sS) && (A' == A) && (b' == b) &&
     (na'.(binder_relevance) == na.(binder_relevance)) &&
-    closedu 0 A && mvp_univ_free A && closedn 0 A &&
+    closedu 0 A && mvp_ufreeb ue A && closedn 0 A &&
     mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) &&
     (relevance_of_sort sA == na.(binder_relevance)) && (sS == Sort.super b) &&
     (ind.(inductive_mind) == target) && (u == mvp_instance md) &&
@@ -2401,7 +2401,7 @@ Lemma mvp_lam_arg_mb_inv m ui a p : mvp_lam_arg_mb m ui a p = true ->
   ∑ na na' sA b j bd A, a = tLambda na sA (Sort.super b) A (tSort b) (tInd (mkInd target j) (mvp_instance md) (mvp_params_at #|md.(ind_params)| (S m))) /\
     subst_instance ui p.(decl_type) = tProd na' sA (Sort.super b) A (tSort b) /\
     na'.(binder_relevance) = na.(binder_relevance) /\
-    closedu 0 A /\ mvp_univ_free A /\ closedn 0 A /\
+    closedu 0 A /\ mvp_ufreeb ue A /\ closedn 0 A /\
     mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) /\
     relevance_of_sort sA = na.(binder_relevance) /\
     nth_error md.(ind_bodies) j = Some bd /\ bd.(ind_sort) = b /\ bd.(ind_indices) = [].
@@ -2423,7 +2423,7 @@ Qed.
     context [params ,,, captures] of the copy against the index telescope
     of the body (which lives over the parameters, hence is lifted over the
     captures); no closedness is required. *)
-Definition mvp_cidx_arg_okb (t : term) : bool := closedu 0 t && mvp_univ_free t.
+Definition mvp_cidx_arg_okb (t : term) : bool := closedu 0 t && mvp_ufreeb ue t.
 
 Definition mvp_cdirect_arg_mb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   match a with
@@ -2471,7 +2471,7 @@ Definition mvp_clam_arg_mb (caps : list nested_binder) (ui : Instance.t) (a : te
   | tLambda na sA sS A (tSort b) (tInd ind u pars), tProd na' sA' sS' A' (tSort b') =>
     (sA' == sA) && (sS' == sS) && (A' == A) && (b' == b) &&
     (na'.(binder_relevance) == na.(binder_relevance)) &&
-    closedu 0 A && mvp_univ_free A && closedn 0 A && mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) &&
+    closedu 0 A && mvp_ufreeb ue A && closedn 0 A && mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) &&
     (relevance_of_sort sA == na.(binder_relevance)) && (sS == Sort.super b) &&
     (ind.(inductive_mind) == target) && (u == mvp_instance md) &&
     match nth_error md.(ind_bodies) ind.(inductive_ind) with
@@ -2493,7 +2493,7 @@ Lemma mvp_clam_arg_mb_inv caps ui a p : mvp_clam_arg_mb caps ui a p = true ->
           (tInd (mkInd target j) (mvp_instance md) (mvp_params_at #|md.(ind_params)| (S #|caps|) ++ idx)) /\
     subst_instance ui p.(decl_type) = tProd na' sA (Sort.super b) A (tSort b) /\
     na'.(binder_relevance) = na.(binder_relevance) /\
-    closedu 0 A /\ mvp_univ_free A /\ closedn 0 A /\ mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) /\
+    closedu 0 A /\ mvp_ufreeb ue A /\ closedn 0 A /\ mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) /\
     relevance_of_sort sA = na.(binder_relevance) /\
     nth_error md.(ind_bodies) j = Some bd /\ bd.(ind_sort) = b /\
     forallb mvp_cidx_arg_okb idx /\
@@ -2538,7 +2538,7 @@ Definition mvp_tele_okb (T : term) (s : sort) : bool :=
   match T with
   | tSort b => s == Sort.super b
   | tProd _ _ _ _ _ =>
-    closedu 0 T && mvp_univ_free T && closedn 0 T && mvp_check (lookup_global D) mvp_mono_inst [] T (tSort s) &&
+    closedu 0 T && mvp_ufreeb ue T && closedn 0 T && mvp_check (lookup_global D) mvp_mono_inst [] T (tSort s) &&
     closedu_sort 0 s
   | _ => false
   end.
@@ -2548,7 +2548,7 @@ Fixpoint mvp_clamn_mb (caps : list nested_binder) (Δ : context) (a T : term) {s
   | tLambda na sA sS A B t, tProd na' sA' sS' A' T' =>
     (sA' == sA) && (sS' == sS) && (A' == A) &&
     (na'.(binder_relevance) == na.(binder_relevance)) &&
-    closedu 0 A && mvp_univ_free A && closedn 0 A && mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) &&
+    closedu 0 A && mvp_ufreeb ue A && closedn 0 A && mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) &&
     (relevance_of_sort sA == na.(binder_relevance)) && negb (Sort.is_propositional sS) &&
     mvp_tele_eqb B T' && mvp_tele_okb B sS && mvp_tele_okb T' sS &&
     mvp_clamn_mb caps (vass na sA A :: Δ) t T'
@@ -2581,7 +2581,7 @@ Inductive mvp_clamn_spec (caps : list nested_binder) : context -> term -> term -
       (tSort bd.(ind_sort))
 | clamn_lam Δ na na' sA sS A B t T' :
     na'.(binder_relevance) = na.(binder_relevance) ->
-    closedu 0 A -> mvp_univ_free A -> closedn 0 A -> mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) ->
+    closedu 0 A -> mvp_ufreeb ue A -> closedn 0 A -> mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) ->
     relevance_of_sort sA = na.(binder_relevance) -> Sort.is_propositional sS = false ->
     mvp_tele_eqb B T' -> mvp_tele_okb B sS -> mvp_tele_okb T' sS ->
     mvp_clamn_spec caps (vass na sA A :: Δ) t T' ->
@@ -2791,12 +2791,12 @@ End ContainerChecks.
     container with a β-field at some key must be index-free (its leading
     fields stop at the first β-field). *)
 Section BetaChecks.
-Context (Σ : global_declarations) (target : kername) (md : mutual_inductive_body).
+Context (ue : option LevelSet.t) (Σ : global_declarations) (target : kername) (md : mutual_inductive_body).
 
 Fixpoint mvp_beta_redb (d : nat) (t : term) (s : sort) : bool :=
   match t with
   | tProd na s1 s2 B T =>
-    closedu 0 B && mvp_univ_free B && closedn 0 B &&
+    closedu 0 B && mvp_ufreeb ue B && closedn 0 B &&
     mvp_check (lookup_global Σ) mvp_mono_inst [] B (tSort s1) &&
     (relevance_of_sort s1 == na.(binder_relevance)) &&
     (s == Sort.sort_of_product s1 s2) && mvp_beta_redb (S d) T s2
@@ -2841,14 +2841,14 @@ Fixpoint mvp_beta_clamb (caps : list nested_binder) (ui : Instance.t) (cands : l
   (d : nat) (X : term) (s : sort) : bool :=
   match X with
   | tProd na s1 s2 B T =>
-    closedu 0 B && mvp_univ_free B && closedn 0 B &&
+    closedu 0 B && mvp_ufreeb ue B && closedn 0 B &&
     mvp_check (lookup_global Σ) mvp_mono_inst [] B (tSort s1) &&
     (relevance_of_sort s1 == na.(binder_relevance)) &&
     (s == Sort.sort_of_product s1 s2) && mvp_beta_clamb caps ui cands (S d) T s2
   | tApp _ _ _ _ _ lam _ =>
-    existsb (fun ap => mvp_clam_arg_mb Σ target md caps ui ap.1 ap.2 && mvp_lam_sortb ap.1 s &&
+    existsb (fun ap => mvp_clam_arg_mb ue Σ target md caps ui ap.1 ap.2 && mvp_lam_sortb ap.1 s &&
                        (lam == lift0 (d - #|caps|) ap.1)) cands ||
-    existsb (fun ap => mvp_clamn_arg_mb Σ target md caps ui ap.1 ap.2 && mvp_lamn_sortb ui ap.2 s &&
+    existsb (fun ap => mvp_clamn_arg_mb ue Σ target md caps ui ap.1 ap.2 && mvp_lamn_sortb ui ap.2 s &&
                        (mvp_head lam == lift0 (d - #|caps|) ap.1)) cands
   | _ => false
   end.
@@ -2856,11 +2856,11 @@ Fixpoint mvp_beta_clamb (caps : list nested_binder) (ui : Instance.t) (cands : l
 (** G7c-3: a single-binder candidate of [mvp_beta_clamb] is a telescope
     candidate (the case [n = 1]). *)
 Lemma mvp_clam_cand_of1 caps ui s lam n (ap : term × context_decl) :
-  mvp_clam_arg_mb Σ target md caps ui ap.1 ap.2 && mvp_lam_sortb ap.1 s && (lam == lift0 n ap.1) = true ->
-  mvp_clamn_arg_mb Σ target md caps ui ap.1 ap.2 && mvp_lamn_sortb ui ap.2 s && (mvp_head lam == lift0 n ap.1) = true.
+  mvp_clam_arg_mb ue Σ target md caps ui ap.1 ap.2 && mvp_lam_sortb ap.1 s && (lam == lift0 n ap.1) = true ->
+  mvp_clamn_arg_mb ue Σ target md caps ui ap.1 ap.2 && mvp_lamn_sortb ui ap.2 s && (mvp_head lam == lift0 n ap.1) = true.
 Proof.
-  move=> /andP [/andP [h1 h2] h3]. rewrite (mvp_clamn_arg_mb_of1 _ _ _ _ _ _ _ h1) /=.
-  destruct (mvp_clam_arg_mb_inv _ _ _ _ _ _ _ h1) as (na & na' & sA & b & j & bd & A & idx & ea & ep & _).
+  move=> /andP [/andP [h1 h2] h3]. rewrite (mvp_clamn_arg_mb_of1 _ _ _ _ _ _ _ _ h1) /=.
+  destruct (mvp_clam_arg_mb_inv _ _ _ _ _ _ _ _ h1) as (na & na' & sA & b & j & bd & A & idx & ea & ep & _).
   rewrite ea in h2, h3 |- *. cbn [mvp_lam_sortb] in h2. apply eqb_eq in h2. subst s.
   apply eqb_eq in h3. subst lam.
   rewrite /mvp_lamn_sortb ep. cbn [mvp_tele_sort lift]. rewrite eqb_refl /=.
@@ -3279,11 +3279,11 @@ End BetaChecks.
     containers ([mvp_copy_indices_okb_of_free], [mvp_copy_lead_okb_of_free]). *)
 Definition mvp_container_okb (Σ : global_declarations) (k : mvp_key) (cmd : mutual_inductive_body) (target : kername)
   (md : mutual_inductive_body) : bool :=
-  closedu_instance 0 k.1.2 && mvp_args_okb Σ target md k cmd &&
+  closedu_instance 0 k.1.2 && mvp_args_okb None Σ target md k cmd &&
   mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) &&
   mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) &&
   mvp_copy_lead_okb false Σ k.1.1 cmd && mvp_copy_indices_okb Σ cmd &&
-  mvp_beta_key_okb Σ target md mvp_beta_noalt None 0 [] k cmd.
+  mvp_beta_key_okb None Σ target md mvp_beta_noalt None 0 [] k cmd.
 
 (** G5: the compiled copies satisfy the target restriction of the originals
     (assumption fields, [rec_args_ok], informative sort). This is a
@@ -3303,11 +3303,11 @@ Definition mvp_copy_okb Σ kn target md : bool :=
 
 Lemma mvp_copy_okb_spec Σ kn target md : mvp_copy_okb Σ kn target md = true <->
   (forall k cmd, In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd ->
-    closedu_instance 0 k.1.2 /\ Forall2 (mvp_arg_ok Σ target md k.1.2) k.2 (List.rev cmd.(ind_params)) /\
+    closedu_instance 0 k.1.2 /\ Forall2 (mvp_arg_ok None Σ target md k.1.2) k.2 (List.rev cmd.(ind_params)) /\
     mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) = true /\
     mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true /\
     mvp_copy_lead_okb false Σ k.1.1 cmd = true /\ mvp_copy_indices_okb Σ cmd = true /\
-    mvp_beta_key_okb Σ target md mvp_beta_noalt None 0 [] k cmd = true) /\
+    mvp_beta_key_okb None Σ target md mvp_beta_noalt None 0 [] k cmd = true) /\
   mvp_copies_recb Σ kn target md = true.
 Proof.
   rw /mvp_copy_okb /mvp_container_okb. split.
@@ -3326,7 +3326,7 @@ Lemma mvp_copy_okb_key_caps_nil Σ kn target md k cmd : mvp_copy_okb Σ kn targe
 Proof.
   move/andP => [/forallb_forall h _] hdeps hk e. move: (h k hk). rewrite e /mvp_container_okb.
   move/andP => [/andP [/andP [/andP [/andP [/andP [_ ha] _] _] _] _] _].
-  apply mvp_key_caps_nil; [exact (mvp_deps_okb_simple _ _ _ _ hdeps)|]. exact (mvp_args_okb_rel_free _ _ _ _ _ ha).
+  apply mvp_key_caps_nil; [exact (mvp_deps_okb_simple _ _ _ _ hdeps)|]. exact (mvp_args_okb_rel_free _ _ _ _ _ _ ha).
 Qed.
 
 (** G6b (v1 gate): an accepted occurrence has no captures. *)
@@ -3343,7 +3343,7 @@ Proof.
   have hc : mvp_container Σ k = Some cmd by rewrite /mvp_container hlk.
   move/andP: hok => [/forallb_forall h _]. move: (h k hk). rewrite hc /mvp_container_okb.
   move/andP => [/andP [/andP [/andP [/andP [/andP [_ ha] _] _] _] _] _].
-  have hno := mvp_args_okb_rel_free _ _ _ _ _ ha.
+  have hno := mvp_args_okb_rel_free _ _ _ _ _ _ ha.
   split; [exact (mvp_occurrence_rel_free _ _ _ _ _ _ _ _ ho hsimp hno)|].
   exact (mvp_key_caps_nil _ _ _ _ _ (mvp_deps_okb_simple _ _ _ _ hdeps) hno).
 Qed.
@@ -3382,15 +3382,45 @@ Proof.
     destruct s as [| |l]; try discriminate. cbn. intros v _. reflexivity.
 Qed.
 
-Definition mvp_container_capb (Σ : global_declarations) kn (k : mvp_key) (cmd : mutual_inductive_body) (target : kername)
-  (md : mutual_inductive_body) : bool :=
-  closedu_instance 0 k.1.2 && mvp_args_capb Σ target md (mvp_key_caps Σ kn target md k) k cmd &&
+Definition mvp_container_capb_at (ue : option LevelSet.t) (Σ : global_declarations) kn (k : mvp_key)
+  (cmd : mutual_inductive_body) (target : kername) (md : mutual_inductive_body) : bool :=
+  closedu_instance 0 k.1.2 && mvp_args_capb ue Σ target md (mvp_key_caps Σ kn target md k) k cmd &&
   mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) &&
   mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) &&
   mvp_copy_lead_okb true Σ k.1.1 cmd && mvp_copy_indices_capb Σ cmd &&
-  mvp_beta_key_okb Σ target md (mvp_beta_alt Σ target md (mvp_key_caps Σ kn target md k) k cmd) (Some [])
+  mvp_beta_key_okb ue Σ target md (mvp_beta_alt ue Σ target md (mvp_key_caps Σ kn target md k) k cmd) (Some [])
     #|mvp_key_caps Σ kn target md k| (mvp_cap_doms (mvp_key_caps Σ kn target md k)) k cmd &&
   mvp_cap_sorts_okb (mvp_key_caps Σ kn target md k) k.1.2 cmd.
+
+(** G7e (E3): the capture checks of a key are tried with the old
+    universe-free test first ([None]); only when that fails are they run
+    again with the declared-levels test at the levels of the block and of
+    the container ([mvp_levels]).  So a key accepted before is accepted by
+    the very same computation, and [mvp_key_ue] names the mode that the
+    accepted key was checked in. *)
+Definition mvp_key_ue (Σ : global_declarations) kn (k : mvp_key) (cmd : mutual_inductive_body) (target : kername)
+  (md : mutual_inductive_body) : option LevelSet.t :=
+  if mvp_container_capb_at None Σ kn k cmd target md then None else Some (mvp_levels md cmd).
+
+Definition mvp_container_capb (Σ : global_declarations) kn (k : mvp_key) (cmd : mutual_inductive_body) (target : kername)
+  (md : mutual_inductive_body) : bool :=
+  if mvp_container_capb_at None Σ kn k cmd target md then true
+  else mvp_container_capb_at (Some (mvp_levels md cmd)) Σ kn k cmd target md.
+
+Lemma mvp_container_capb_of_old Σ kn k cmd target md :
+  mvp_container_capb_at None Σ kn k cmd target md -> mvp_container_capb Σ kn k cmd target md.
+Proof. rewrite /mvp_container_capb. by move=> ->. Qed.
+
+Lemma mvp_container_capb_ue Σ kn k cmd target md : mvp_container_capb Σ kn k cmd target md ->
+  mvp_container_capb_at (mvp_key_ue Σ kn k cmd target md) Σ kn k cmd target md.
+Proof.
+  rewrite /mvp_container_capb /mvp_key_ue.
+  destruct (mvp_container_capb_at None Σ kn k cmd target md) eqn:e; [by rewrite e|done].
+Qed.
+
+Lemma mvp_key_ue_ok Σ kn k cmd target md G : LevelSet.Subset (mvp_levels md cmd) G ->
+  mvp_ue_ok (mvp_key_ue Σ kn k cmd target md) G.
+Proof. rewrite /mvp_key_ue. by case: (mvp_container_capb_at None Σ kn k cmd target md). Qed.
 
 Fixpoint mvp_fields_caps_closedb Σ kn target (Tc : context) (g q : nat) (T : context) : bool :=
   match T with
@@ -3449,16 +3479,18 @@ Definition mvp_copy_capb Σ kn target md : bool :=
 Lemma mvp_copy_capb_spec Σ kn target md : mvp_copy_capb Σ kn target md = true ->
   (forall k cmd, In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd ->
     closedu_instance 0 k.1.2 = true /\
-    mvp_args_capb Σ target md (mvp_key_caps Σ kn target md k) k cmd = true /\
+    mvp_args_capb (mvp_key_ue Σ kn k cmd target md) Σ target md (mvp_key_caps Σ kn target md k) k cmd = true /\
     mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) = true /\
     mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true /\
     mvp_copy_lead_okb true Σ k.1.1 cmd = true /\ mvp_copy_indices_capb Σ cmd = true /\
-    mvp_beta_key_okb Σ target md (mvp_beta_alt Σ target md (mvp_key_caps Σ kn target md k) k cmd) (Some [])
+    mvp_beta_key_okb (mvp_key_ue Σ kn k cmd target md) Σ target md
+      (mvp_beta_alt (mvp_key_ue Σ kn k cmd target md) Σ target md (mvp_key_caps Σ kn target md k) k cmd) (Some [])
     #|mvp_key_caps Σ kn target md k| (mvp_cap_doms (mvp_key_caps Σ kn target md k)) k cmd = true) /\
   mvp_copies_recb Σ kn target md = true /\ mvp_caps_closedb Σ kn target md = true.
 Proof.
-  rewrite /mvp_copy_capb /mvp_container_capb.
+  rewrite /mvp_copy_capb.
   move=> /andP [/andP [/forallb_forall h hr] hcc]. split; [|split; [exact hr|exact hcc]]. move=> k cmd hk e. move: (h k hk). rewrite e.
+  move/mvp_container_capb_ue. rewrite /mvp_container_capb_at.
   move/andP => [/andP [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7] _]. repeat split; assumption.
 Qed.
 
@@ -3466,8 +3498,9 @@ Lemma mvp_copy_capb_sorts Σ kn target md k cmd : mvp_copy_capb Σ kn target md 
   In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd ->
   mvp_cap_sorts_okb (mvp_key_caps Σ kn target md k) k.1.2 cmd = true.
 Proof.
-  rewrite /mvp_copy_capb /mvp_container_capb.
-  move=> /andP [/andP [/forallb_forall h _] _] hk e. move: (h k hk). rewrite e. by move/andP => [_ ->].
+  rewrite /mvp_copy_capb.
+  move=> /andP [/andP [/forallb_forall h _] _] hk e. move: (h k hk). rewrite e.
+  move/mvp_container_capb_ue. rewrite /mvp_container_capb_at. by move/andP => [_ ->].
 Qed.
 
 (** The closed gate implies the capture-aware checks (with no capture). *)
@@ -3476,11 +3509,12 @@ Lemma mvp_copy_okb_capb Σ kn target md : mvp_copy_okb Σ kn target md -> mvp_de
 Proof.
   intros hok hdeps. rewrite /mvp_copy_capb. apply/andP; split; [apply/andP; split|].
   - apply/forallb_forall => k hk. destruct (mvp_container Σ k) as [cmd|] eqn:e; [|reflexivity].
-    rewrite /mvp_container_capb (mvp_copy_okb_key_caps_nil _ _ _ _ _ _ hok hdeps hk e).
+    apply mvp_container_capb_of_old.
+    rewrite /mvp_container_capb_at (mvp_copy_okb_key_caps_nil _ _ _ _ _ _ hok hdeps hk e).
     move/andP: hok => [/forallb_forall h _]. move: (h k hk). rewrite e /mvp_container_okb.
     move/andP => [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7].
-    have h7' := mvp_beta_key_okb_of_none Σ target md _ _ _ _ _ (mvp_beta_key_okb_of_old Σ target md (mvp_beta_alt Σ target md [] k cmd) _ _ _ _ _ h7).
-    rewrite h1 (mvp_args_okb_capb _ _ _ _ _ h2) h3 h4 (mvp_copy_lead_okb_app _ _ _ h5) (mvp_copy_indices_capb_of_okb _ _ h6) h7' /= /mvp_cap_sorts_okb.
+    have h7' := mvp_beta_key_okb_of_none None Σ target md _ _ _ _ _ (mvp_beta_key_okb_of_old None Σ target md (mvp_beta_alt None Σ target md [] k cmd) _ _ _ _ _ h7).
+    rewrite h1 (mvp_args_okb_capb _ _ _ _ _ _ h2) h3 h4 (mvp_copy_lead_okb_app _ _ _ h5) (mvp_copy_indices_capb_of_okb _ _ h6) h7' /= /mvp_cap_sorts_okb.
     apply/forallb_forall => bc _. reflexivity.
   - by move/andP: hok => [_ hr].
   - apply/forallb_forall => b hb. apply/forallb_forall => c hc. cbv zeta.
@@ -3518,10 +3552,10 @@ Qed.
 
 Lemma mvp_copy_okb_of_direct Σ kn target md (cmd_ok : forall k cmd, In k (mvp_keys Σ kn target md) ->
     mvp_container Σ k = Some cmd ->
-    closedu_instance 0 k.1.2 && mvp_args_okb Σ target md k cmd &&
+    closedu_instance 0 k.1.2 && mvp_args_okb None Σ target md k cmd &&
     mvp_ctors_allb cmd (mvp_rec_fields_direct_okb k.1.1 cmd 0) &&
     mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) &&
-    mvp_copy_lead_okb false Σ k.1.1 cmd && mvp_copy_indices_okb Σ cmd && mvp_beta_key_okb Σ target md mvp_beta_noalt None 0 [] k cmd)
+    mvp_copy_lead_okb false Σ k.1.1 cmd && mvp_copy_indices_okb Σ cmd && mvp_beta_key_okb None Σ target md mvp_beta_noalt None 0 [] k cmd)
   (hr : mvp_copies_recb Σ kn target md) :
   mvp_copy_okb Σ kn target md.
 Proof.

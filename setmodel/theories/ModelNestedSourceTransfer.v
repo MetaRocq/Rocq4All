@@ -346,7 +346,7 @@ Proof.
   set As := map (interp gt w (penv gt w mt Bs)) k2.
   have hpars := GR.nested_copy_parameters_of_args gt cdecl mt ui [] v k2 Bs (ibs_parameters _ _ ishc) count hlen.
   have hAs : #|As| = ind_npars cdecl by rw /As length_map.
-  have hok2 : mvp_args_okb rest tg md (C, ui, k2) cdecl by apply/mvp_args_okb_spec.
+  have hok2 : mvp_args_okb None rest tg md (C, ui, k2) cdecl by apply/mvp_args_okb_spec.
   have hD : forall c d, lookup_global rest c = Some d -> lookup_global (declarations Σt) c = Some d.
   { intros c d h. cbn. case: eqb_spec => [e|_]; [|exact h]. subst c.
     move: ftg => /fresh_global_iff_lookup_global_None. congruence. }
@@ -384,7 +384,7 @@ Proof.
       { (* G7b-1: a direct argument at closed index arguments reads only the
            parameters. *)
         set x := nested_map_names (mvp_rename kn tg) (mvp_lower q a) in hid |- *.
-        destruct (mvp_idirect_arg_mb_inv _ _ _ _ _ _ _ hid) as (j & bd & idx & hxe & _ & _ & _ & hix & hck).
+        destruct (mvp_idirect_arg_mb_inv _ _ _ _ _ _ _ _ hid) as (j & bd & idx & hxe & _ & _ & _ & hix & hck).
         rw hxe. cbn [interp].
         have hwf : Forall (fun t => mvp_univ_free t -> wfm xpredT 0 t) idx.
         { refine (mvp_inst_check_forall _ _ _ _ _ _ _ hck). intros t T hc hfree.
@@ -403,7 +403,7 @@ Proof.
           exact (proj2 (andb_prop _ _ h1)). }
       1:{ (* G6 (A): a lambda key argument reads only the parameters. *)
         set x := nested_map_names (mvp_rename kn tg) (mvp_lower q a) in hlam |- *.
-        destruct (mvp_lam_arg_okb_inv _ _ _ _ _ _ hlam) as (na & na' & sA & sb & j & bd & A & hxe & _ & _ & _ & hfree & _ & hck & _).
+        destruct (mvp_lam_arg_okb_inv _ _ _ _ _ _ _ hlam) as (na & na' & sA & sb & j & bd & A & hxe & _ & _ & _ & hfree & _ & hck & _).
         rw hxe. cbn [interp]. destruct (Sort.is_propositional (Sort.super sb)); [reflexivity|].
         have ht : (Σt, φ) ;;; [] |- A : tSort sA.
         { exact (mvp_check_sound _ _ (Σt, φ) (fun _ => eq_refl) (mvp_mono_inst_sound _) [] A _

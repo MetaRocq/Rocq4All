@@ -328,7 +328,7 @@ Lemma mvp_copy_arity_wf k cmd b0 bc : In k (mvp_keys D kn target md) -> mvp_cont
   wf_local Σ (nested_binders_context (mvp_params md ++ mvp_key_caps D kn target md k ++ mvp_copy_indices k bc)).
 Proof.
   intros hk hcm hb hc.
-  exact (@mvp_copy_arity_wf_caps cf gc _ mvp_pst gcc Σ0 kn target md wfΣ0 onI hsrc hpa hord hcopy k cmd b0 bc hk hcm hb hc).
+  exact (@mvp_copy_arity_wf_caps cf gc _ mvp_pst gcc Σ0 kn target md wfΣ0 hud fkn onI hsrc hpa hord hcopy k cmd b0 bc hk hcm hb hc).
 Qed.
 
 Lemma mvp_copy_arity_check k cmd b0 bc : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->

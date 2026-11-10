@@ -465,6 +465,16 @@ with an applied index. On the re-annotated typing block the gate still
 fails; the remaining obstacles (B3, B6, B13, B14, U1) are listed in the
 handoff's G7e design pass, which is stopped for a decision.
 
+G7e-1 is done (2026-11-10, decision E3): key telescopes, lambda domains and
+capture types of capture-mode copies may mention declared monomorphic
+universe levels. The universe-free test is kept as the first alternative;
+the second is a declared-levels test against the non-variable levels of the
+source block and of the container (computed from declarations, so the gate
+and the final theorems keep their statements). New accepted shape:
+`ubox (P : Type@{u} -> Type@{u+1})` with the key `fun _ : Type@{u} => Tree`
+(`ue3_*` tests); the same shape over `Prop` stays rejected. On the
+re-annotated typing block the key-argument check of `ctx_inst` now passes.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
