@@ -7944,6 +7944,45 @@ fails at its known stale last check. `Print Assumptions` of the nine public theo
 stage 1 (60 names each). No `Admitted`, `admit`, `Axiom`, new `Parameter` or fuel. NOT verified: anything on
 the real typing block.
 
+## E2 measurement on the block elaborated by the PROTOTYPE (scratch only, 2026-11-10)
+
+Not a result of the repository gate: a proxy for the table rerun of stage 4, done after stage 2 to see which
+lines move. Scratch files `e2w/ProbeE2e.v`, `ProbeE2f.v`, `ProbeE2g.v` (outputs `pE2e.out`, `pE2f.out`,
+`pE2g.out`) in the scratchpad, on top of the design prototype `e2/ProbeElab3.v` (recompiled against the
+stage-2 `.vo` files: 426 s wall, 33.8 GB peak; it binds the elaborated environment and block with
+`Eval vm_compute`, which the repository version must NOT do). The gate functions are the ones of the
+repository at stage 2, applied to `rest := erest.1`, `md := eblock.1`, at two inputs: `mvp_orc_none`, and an
+UNTRUSTED input that accepts every lift pair (`mvp_upb := fun _ _ => true`, empty table; the prototype emits
+a lift only where the Template sort comparison succeeded, and nothing here re-checks that). No constraint
+was decided, so nothing here says the block passes `mvp_env_okb_u`. The probes take about 70 s and 2.3 GB.
+
+- **Conjuncts** (shape / block / params / fields / copies_valid / order / copy_sorts / copy / deps / indexed):
+  `false true true false true false true false false false` at BOTH inputs. Against the E1 table only
+  `copies_valid` differs (it was `false`), and that is not progress: see the last item.
+- **Occurrence index of the result (`mvp_res_inst_cvib`), constructors with an occurrence.** `type_Ind`:
+  `false` without lifts, `true` with them: the ONE line that the lift mechanisms of stages 1-2 move.
+  `type_Construct`: `true` at both inputs (it was `false` on the re-annotated block of E1, so the annotations
+  of the elaborator alone move it). `type_Proj`: `false` at both. Its first failing subterm is an argument
+  whose inferred type is `list@{sup(Set, BasicAst.191, .532, .533, .790, .791, Universes.2081,
+  PCUICPrimitive.76, MSetInterface.28)} term` where the declared domain is
+  `list@{Stdlib.Lists.List.970} (tUp .. term)`: same inductive, DIFFERENT instance, arguments equal once
+  outer lifts are stripped. That is exactly class (c) (container universe instance), out of scope (D1).
+- **Order parts** (late / containers_order / orig_lead): `false true false` at both inputs. Original lead per
+  constructor: `false` for `type_Ind`, `type_Construct`, `type_Proj` at both inputs. NOT classified.
+- **Key `ctx_inst`** (copy lead / copy index context / key arguments / container check, capture mode):
+  `false true true false` at both inputs; copy lead `false` for each of `ctx_inst_nil`, `ctx_inst_ass`,
+  `ctx_inst_def`. NOT classified.
+- **K1 is not optional.** After elaboration the key of `type_Prim` is
+  `primitive_typing_hyps _ (fun .. => tUp _ _ (typing ..)) _ _ _`: the body of the key lambda carries an
+  outer lift (before elaboration it is `typing ..`). The recogniser `mvp_iocc` then returns `false`, the
+  field is refused by `mvp_fields_okb`, the key disappears from `mvp_keys` (only `ctx_inst` is left, which is
+  why `copies_valid` reads `true`) and `type_Prim` has no recognised occurrence. So on the elaborated block
+  the occurrence that the re-annotated block had is LOST until design stage 3 (lifted key body) is done.
+  The key lambda of `ctx_inst` (3 binders, body `typing ..`) carries no lift.
+- The other refused fields are the ones refused before E2 (`All_local_env`, `All`, `case_branch_typing`,
+  `case_side_conditions`, `convSpec0`, the `lift_typing` applications); no field type of the block has an
+  outer lift around a type that mentions the block.
+
 RESUME HERE (E2 stages 0, 1, 1b, 2 DONE, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph is E2 stage 2 (section "E2 stage 2 DONE" above), on
 top of stages 1b, 1, 0 (design document `setmodel/design/E2_TUP_DESIGN.md`). Do NOT rebase, never push.
@@ -7953,7 +7992,9 @@ previous gate and theorems stay by name and text, extended ones beside them (`mv
 `checked_*_x`, `checked_*_u`). State: the capture gate takes the inputs `mvp_orc` (lift oracle + trace table);
 accepted with lifts: a lifted type as index argument of a result (stage 1), a closed key argument with lifts
 (stage 1b), an argument whose type equals the expected one up to outer lifts at the positions compared up to
-conversion (stage 2). Exact next action, in order: (3) K1, lifted key body (design stage 3): FIRST the
+conversion (stage 2). Measured on the prototype (section just above): K1 is REQUIRED for the elaborated block (the key of
+`type_Prim` gets a lifted body and is no longer recognised), `type_Proj` fails on class (c) only, `type_Ind`
+moves to accepted. Exact next action, in order: (3) K1, lifted key body (design stage 3): FIRST the
 invariance lemma of the compiler (compiled target of every previously accepted block unchanged, as
 `mvp_compile_ref` / `mvp_compile_g7e1_unchanged`), then `mvp_lam_body` / `mvp_beta1` / `mvp_beta_leaf` in
 `NestedMvpCompile.v`, `lam_occ_arg`, `mvp_beta_key_okb`, `mvp_key_indices`, the G7c-1 case of
