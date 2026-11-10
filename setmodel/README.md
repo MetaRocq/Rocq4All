@@ -581,8 +581,34 @@ field of the copy at the sort of the block member, and the oracle must
 accept each lift (`mvp_clamn_mb`, `mvp_beta_src`, `mvp_up_chain`). The
 previous recogniser and compiler are kept (`mvp_iocc_s2`,
 `mvp_compile_s2`) and `mvp_k1_invariance` proves that a block accepted
-before has the same keys and the same compiled target. Not yet: lifts under
-a binder (function-typed arguments). Container
+before has the same keys and the same compiled target.
+
+E2 stage 4 is done (2026-11-10): `NestedMvpElab.v` is the untrusted
+elaborator that inserts these lifts in a block translated from Rocq
+(`mvp_elab_tm`, `mvp_elab_block`, `mvp_elab_env`). It is the re-annotation
+pass with a coercion step at the positions where an expected type is known
+(application arguments, arguments of `tInd`/`tConstruct` nodes, constructor
+result indices): `tUp b a t` when a `tSort b` is used at `tSort a`, never
+from a sort to itself. It is total, structural, outside the gate and outside
+every final statement. `mvp_pin_erase` forgets the annotation slots and the
+lifts, and `mvp_elab_block_pin`/`mvp_elab_env_pin` prove that the pass
+changes nothing else (`mvp_pin_blockb` is the boolean form used by the
+tests); `mvp_block_ups` collects the lifts of a block, the candidate pairs
+of `mvp_env_okb_u`. `NestedMvpElabTests.v`: the hand-built blocks of the
+previous stages written without their lifts are refused, and their
+elaborations are accepted; on the PCUIC typing block the pass inserts 517
+lifts (36 distinct pairs) and 2515 in its environment, is idempotent and
+pinned. The typing block itself is still rejected. The classified table of
+every false gate line on the elaborated block is in "E2 measurement on the
+real block elaborated by `NestedMvpElab.v`" of `NESTED_MODEL_HANDOFF.md`:
+of 28 false field-level lines, 20 are field shapes unsupported before E2
+(`All_local_env`/`All` with an applied key, beta-redex fields, the fields
+of `type_Case`, `convSpec0`), and the others need conversion steps the gate
+does not have (delta of a constant declared at another sort, lifts at the
+argument positions of an inductive), a lambda case in the conversion-aware
+inference, a head normalisation in the elaborator, or cumulativity for
+inductive types. Lifts under a binder (function-typed arguments) are not
+supported and turned out not to be needed by any of these lines. Container
 universe instances that differ (`list@{s} X` against `list@{u} (tUp ..)`)
 need cumulativity for inductive types, which is separate work and is not
 part of this development.

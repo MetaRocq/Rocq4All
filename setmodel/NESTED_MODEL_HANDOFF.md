@@ -8100,7 +8100,201 @@ final theorems of `NestedEnvConsistency.v` are untouched. NOT run at this commit
 `setmodel` (`fullchain_g7.sh`; run before the last code commit of the session, see below) and anything on
 the real typing block.
 
-RESUME HERE (E2 stages 0, 1, 1b, 2, 3 DONE, 2026-11-10).
+## E2 stage 4 DONE: the untrusted elaborator `NestedMvpElab.v` (2026-11-10)
+
+**What it is.** `setmodel/theories/NestedMvpElab.v` inserts the universe lifts that a block translated from
+Rocq does not carry. It is the re-annotation pass of `NestedMvpReannot.v` with one more step,
+`mvp_elab_coerce t T E` (a term `t` of computed type `T` used at the expected type `E`), applied where an
+expected type is known: the argument of an application (domain read on the computed type of the function),
+the arguments of `tInd` and `tConstruct` nodes (telescope of the declaration, `mvp_elab_ind_tele`,
+`mvp_elab_ctor_tele`, through `mvp_elab_head_args`), and the result indices of a constructor (index
+telescope of the body, in `mvp_elab_ctor pars idx c`). The coercion goes under the binder when `t` is a
+lambda and `E` a product, keeps `t` when `T` and `E` are equal or equal up to their outer lifts, gives
+`tUp b a t` when `T = tSort b`, `E = tSort a` and `b <> a` (D6: a lift from a sort to itself is never
+emitted), and keeps `t` otherwise. Entry points: `mvp_elab_tm Γ t : term × option term`,
+`mvp_elab_block lk kn md`, `mvp_elab_gdecl`, `mvp_elab_env ds` (fold from the oldest declaration, each one
+elaborated against the already elaborated prefix; constant bodies are not touched), `mvp_elab_decl_in`.
+Everything is total and structural, without fuel. No file of the gate and no theorem depends on it: the pass
+is untrusted, the gate checks its output as it checks any block. D5 stands: `wf_ext` of the elaborated
+environment is a hypothesis of the final theorems, not something this file provides.
+
+**The pin (D3).** `mvp_pin_erase` overwrites the annotation slots the pass may write (as `annot_erase`) and
+removes every `tUp`; `mvp_pin_blockb md md'` and `mvp_pin_envb ds ds'` compare two blocks / environments
+after that erasure. They are the test-level booleans asked by D3. Beyond D3 the pin is also PROVED for every
+input: `mvp_elab_coerce_pin`, `mvp_elab_args_pin`, `mvp_elab_head_args_pin`, `mvp_elab_tm_pin`,
+`mvp_elab_decl_pin`, `mvp_elab_ctx_pin`, `mvp_elab_block_pin`, `mvp_elab_gdecl_pin`, `mvp_elab_env_pin`,
+`mvp_elab_env_names`, and the boolean forms `mvp_elab_block_pinb`, `mvp_elab_env_pinb`. The pin is up to
+annotations and lifts only (no eta is ever performed, so the "eta" of D3 is not used).
+
+**Candidate pairs.** `mvp_ups t`, `mvp_ctx_ups`, `mvp_block_ups md`, `mvp_gdecl_ups`, `mvp_env_ups ds`
+collect the `(s, s')` of the lifts; `mvp_block_ups` of the elaborated block is the `pairs` argument of
+`mvp_env_okb_u`. `mvp_ups_trivial` counts the lifts from a sort to itself (always 0 on an output).
+
+**Tests (`NestedMvpElabTests.v`, 30 s, 1.9 GB).**
+- Fixed points, on the faithful hand-built blocks and environments: `el_mix_env_fix`, `el_c3_fix`,
+  `el_p2f_fix`, `el_kidx_fix`, `el_kidx_clam_fix`; where no lift is needed the pass is the re-annotation pass
+  (`el_is_reannot`); a block that already carries its lifts is a fixed point (`el_lifted_fix`).
+- Lifts are inserted: a result index and a closed key argument (`el_idx_lift`, `el_key_lift`: the output is
+  literally the stage 1 / 1b fixture), a lambda key whose body is the block at a family of a larger sort
+  (`el_k1_lift`: literally the stage 3 fixtures, one and two binders), the emitted pairs (`el_k1_ups`),
+  idempotence (`el_idem`), the pin (`el_pin`) and a block that differs by more than annotations and lifts
+  (`el_pin_separates`, `false`).
+- The gate on elaborated blocks (functor `NestedMvpElabTests (Z : IZFU) (C : ChoiceOp Z)`, verdict tuple of
+  stage 1 in `el_verdicts`): `el_k1_gate` and `el_up_gate`: the blocks WITHOUT lift are
+  `(false, false, false, false, false)`, their elaborations `(false, false, true, false, true)`;
+  `el_k1_u_gate`: `mvp_env_okb_u` with the pairs `mvp_block_ups md` of the elaborated block is `true`, with
+  no pair `false`.
+- The native typing block: `el_kn`, `el_rest0`, `el_rest := mvp_elab_env el_rest0`,
+  `el_typing := mvp_elab_block (lookup_global el_rest) el_kn typing_block` are plain `Definition`s (never
+  bound by `Eval vm_compute`; only booleans and counts are computed). `el_typing_pin = (true, true)` (block
+  and environment), `el_typing_ups = (0, 0, 517, 0, 2515, 0)` (lifts and trivial lifts before: none; after:
+  517 in the block, 2515 in the environment, none trivial), `el_typing_idem = (true, true)`.
+
+**Restrictions of the pass** (it is untrusted, so these are limits of what it finds, not soundness
+conditions; each is visible in the measurement below).
+- R-El1: in an application whose function has a computed type that is not SYNTACTICALLY a product, the
+  input annotation is kept and nothing is coerced (no head normalisation: the pass has no reduction). Seen
+  on field 17 of `type_Proj` (the type of `subst_instance_sort` is an application of `UnivSubst`, a product only after δβ),
+  where the placeholder annotation of the native translation survives.
+- R-El2: only an outer `tSort b` against `tSort a` produces a lift. Nothing is done when the computed and
+  the expected type differ under a binder (class (e)) or in the instance or the arguments of an inductive
+  type (class (c)).
+- R-El3: constant bodies are not elaborated (the gate reads the types).
+
+**Deviations.** The pin is proved in general in addition to the test-level boolean. Constructor result
+indices are coerced too (not in the prototype `e2/ProbeElab3.v`; needed for `el_idx_lift`).
+
+## E2 measurement on the real block elaborated by `NestedMvpElab.v`: classified table (scratch probes, 2026-11-10)
+
+Scratch probes `k1/c/C1.v` ... `C7.v` of the scratchpad (not in the repository; `run.sh` there compiles one
+against the `.vo` files; C1 185 s, the others 14 to 90 s, 1.7 GB; none binds the environment by
+`Eval vm_compute`). `rest2 := mvp_elab_env typing_environment.(declarations)`,
+`md2 := mvp_elab_block (lookup_global rest2) kn typing_block`; the gate functions are the committed ones.
+Inputs: `mvp_orc_none`; an UNTRUSTED oracle accepting every pair (`orc_all`); and, once, the real one (last
+item). "What-if" lines replace the conversion argument of the gate by an unsound comparison up to a
+normaliser, only to find which missing step a line needs: they are not checks.
+
+**Conjuncts** (shape / block / params / fields / copies_valid / order / copy_sorts / copy / deps / indexed):
+`false true true false false false true false false false`, the same at `mvp_orc_none`, at `orc_all` and at
+the real oracle on three pairs. Against the prototype table (section "E2 measurement on the block
+elaborated by the PROTOTYPE") `copies_valid` is `false` again: K1 gives the key `primitive_typing_hyps`
+back, and its copy has the invalid constructor it had before E2. The `primitive_typing_hyps` field of
+`type_Prim` is no longer refused: K1 works on the real block.
+
+**Size.** 18 constructors, 194 fields (Rel 6, Sort 5, Prod 9, Lambda 11, LetIn 12, App 13, Const 8, Ind 11,
+Construct 13, Case 18, Proj 18, Fix 12, CoFix 11, Prim 10, Conv 9, Up 8, Raise 10, Lower 10). Block
+parameters `H : checker_flags`, `gc : GuardChecker`; indices `Σ Γ t T`. Two keys: `ctx_inst` (arguments: a
+3-binder lambda with body `typing ..`, a capture) and `primitive_typing_hyps` (arguments: the block
+parameter `H`, a 4-binder lambda with LIFTED body `typing ..`, two captures).
+
+**Every false line, by first failing subterm.** Classes: (c) container universe instance; (e) lift under a
+binder; CONV a conversion step the gate does not have; SYN a site compared or inferred without conversion;
+ELAB a site the elaborator leaves wrong; SHAPE a field or key shape outside the supported fragment (as
+before E2, independent of lifts).
+
+| conjunct | line | first failing subterm | class |
+|---|---|---|---|
+| shape | `type_Case` | 2 let-in fields | SHAPE |
+| deps | `type_Case` | the same let-in fields | SHAPE |
+| fields | `All_local_env (fun Γ j => lift_typing typing ..) Γ` in Rel, Sort, Const, Ind, Construct, Fix, CoFix, Prim (8 fields) | key argument: 1-binder lambda whose body is an APPLICATION mentioning the block, not the block under lifts | SHAPE |
+| fields | Prod, Lambda, LetIn, App (4 fields) | the field is a β-redex: head a lambda, applied to `Σ Γ (judgment)` | SHAPE |
+| fields | `type_Case`: `case_side_conditions`, `case_branch_typing` (2) | key arguments: a 4-binder lambda with lifted body `typing` (K1 shape) AND a 2-binder lambda with lifted body `All_local_env ..` (a container of the block as key argument) | SHAPE |
+| fields | `type_Fix`: `All` x3; `type_CoFix`: `All` x2 (5) | key argument is an application mentioning the block (no lambda) | SHAPE |
+| fields | `type_Conv`: `convSpec0` (1) | 4-binder lifted `typing` lambda among 8 arguments, one of them a constructor term | SHAPE |
+| copies_valid | `prim_array_hyps` (copy of `primitive_typing_hyps`) | a container (`All`) inside the container | SHAPE |
+| order, late | `type_Proj` field 16 (the recursive premise) | `list@{big} term` against `list@{List.970} (tUp .. term)` | (c) |
+| order, late | `type_Proj` field 17 (`eq_sort .. (subst_instance_sort u ..) s`) | head `subst_instance_sort : UnivSubst (tUp .. t)`, a product only after δβ; placeholder annotation `Pi Sort, Sort` kept | ELAB (R-El1) |
+| order, orig lead | `type_Ind` field 10, `type_Construct` field 12, `type_Proj` field 15 (the `ctx_inst` occurrences) | an argument of type `context` (Proj: `tUp .. context`) at a domain `list (tUp (context_decl (tUp t) (tUp term)))` | CONV + (c) |
+| indexed | `type_Proj`, result index | same subterm as its field 16 | (c) |
+| copy (key `ctx_inst`), lead | `ctx_inst_nil` | `nil : list (context_decl (tUp t) (tUp term))` at the index type `context` | CONV |
+| copy (key `ctx_inst`), lead | `ctx_inst_ass`, `ctx_inst_def` | telescope argument of `cons`: `context` against `list (context_decl (tUp t) (tUp term))` | CONV |
+| copy (key `ctx_inst`), β key | `ctx_inst_ass` field 6 | β-field refused by `mvp_beta_okb`; index side `[index free; no beta; blead ok] = F F F` | not classified |
+| copy (key `primitive_typing_hyps`), args | first key argument `tRel 3` | it is the block parameter `H`: no disjunct of `mvp_arg_capb` accepts a block parameter variable as key argument ("rel is not a capture") | SHAPE |
+| copy (key `primitive_typing_hyps`), lead | `prim_int_hyps`, `prim_float_hyps`, `prim_string_hyps` | result index `existT (fun tag => ..) ..`: `mvp_infer_cv` has no `tLambda` case; with one, the product would differ from the declared one in the binder NAME only | SYN |
+| copy (key `primitive_typing_hyps`), lead | `prim_array_hyps` | the same, plus `array_model (tUp term)` against `array_model (tUp (tUp term))` (stacked lifts at an argument position) | SYN + CONV |
+| copy (key `primitive_typing_hyps`), β key | `prim_array_hyps` fields 2, 3 (β-fields with a lift), field 4 (`All`) | `mvp_beta_okb` refuses 2 and 3; field 4 is checked by `mvp_copy_late_fieldb` (closed inference without conversion) | not classified / SYN |
+
+Detail of the CONV lines. `context` is a constant with body `list (context_decl t term)` (`t` the type of
+sorts).
+(1) Orig leads: the δ step is refused by `mvp_delta_head`, which asks that the DECLARED type of the constant
+be literally the sort of the comparison (the type of `context` is at another sort than the one compared);
+after δ the two sides still differ by lifts at ARGUMENT positions of `list` and `context_decl`, and by the
+`list` instance (class (c)). In the what-ifs these three pass only with "δ + (c)".
+(2) Copy leads of `ctx_inst`: here the δ step is allowed, and the two sides then differ ONLY by lifts under
+the arguments of inductives, two levels deep (stage 2 strips OUTER lifts only; the `cs_ind` congruence asks
+equal instances and convertible arguments, and no step relates `X` and `tUp s s' X` under it). No class (c).
+The three pass in the what-if "δ + argument lifts, exact instances".
+
+**The two open leads, classified.** Orig lead of `type_Ind` / `type_Construct` / `type_Proj`: a missing
+conversion step (δ of a constant declared at another sort) + lifts at inductive-argument positions + class
+(c). Copy lead of `ctx_inst_nil/ass/def`: lifts at inductive-argument positions after an allowed δ; no class
+(c), no class (e).
+
+**Class (e)** (lift under a binder) is the first failing subterm of NO line, and a what-if that also erases
+lifts under binders changes nothing. No design is written for it.
+
+**What-if table** (conversion replaced by equality after the named normalisation; unsound, diagnosis only):
+
+| variant | orig lead false | result index false | copy lead false | late `type_Proj` 16 / 17 |
+|---|---|---|---|---|
+| actual gate | Ind, Construct, Proj | Proj | nil, ass, def, 4 prim | F / F |
+| (c): instances and sorts erased, argument lifts stripped | Ind, Construct, Proj | none | the same 7 | T / F |
+| δ + argument lifts (exact instances) | Ind, Construct, Proj | Proj | 4 prim | F / F |
+| δ + β | as δ | as δ | as δ | F / F |
+| δ + (c), δ + β + (c), and with lifts under binders erased | none | none | 4 prim | T / F |
+
+**If class (c) alone were solved.** Constructors with no false line today: `type_Up`, `type_Raise`,
+`type_Lower` (3 of 18). Field-level false lines: 20 refused fields (14
+constructors), 2 let-in fields (`type_Case`), 3 occurrence fields with a false orig lead (Ind 10, Construct
+12, Proj 15), 2 late fields (Proj 16, 17), 1 occurrence field whose key fails (Prim 9): 28 lines for 194 fields.
+Class (c) alone: +0 constructors, +1 field (`type_Proj` 16), and the result index of `type_Proj`, so the
+whole `indexed` conjunct becomes `true`. No other conjunct moves. With (c) AND δ at any sort AND lifts at
+argument positions: also the 3 orig-lead fields and the 3 copy leads of `ctx_inst`; `type_Proj` is then
+blocked only by field 17 (ELAB), the key `ctx_inst` only by its β key, and the key `primitive_typing_hyps`
+by its first argument, the lambda case, the stacked argument lifts and its β key. The 20 refused fields and
+`type_Case` are untouched by any of this: they are the pre-E2 shape gaps.
+
+**One run of the real oracle.** The elaborated block emits 517 lifts, 36 distinct pairs;
+`global_constraints typing_environment` has 4548 constraints. `mvp_orc_memo` on these constraints with the
+first 3 distinct pairs: the real checker (`leq0_universe_check`) accepts the 3 (`[true; true; true]`, 222 s
+under `vm_compute`, graph construction included and not separated), and the ten conjuncts at that oracle are
+the vector above. The 36-pair run was not done (minutes per pair if the cost is per query; not measured).
+Nothing here says the block passes `mvp_env_okb_u`: it does not.
+
+**Verification (stage 4).** `make -k -j16` of the whole `setmodel` directory: exit 0. `Print Assumptions` of
+the nine public theorems: identical to stage 3 (the elaborator is not in their dependency cone). Full chain
+outside `setmodel` (`fullchain_g7.sh`), run once after stages 3 and 4: `make -k -j16` in `utils`, `common`,
+`pcuic`, `template`, `export`, `safechecker`, `setmodel`, `pipeline` all exit 0, and in each of them there
+was NOTHING to rebuild (stages 3 and 4 touch `setmodel` only, already rebuilt above; no file of `pipeline`
+was recompiled, so this run shows that nothing outside is stale, not that it was recompiled against the new
+`.vo` files). `tools/test-universe-state.py` and `tools/test-nested-universe-sharing.py` pass;
+`tools/test-nested-positivity.py` fails on its last check as before ("expected 15 PCUIC typing
+constructors, found 18", the stale count, typing constructors 0 to 17 pass). No `Admitted`, `admit`, `Axiom`, new
+`Parameter` or fuel. No file of the gate was touched at this stage, so no verdict can have moved.
+
+RESUME HERE (E2 stages 0, 1, 1b, 2, 3, 4 DONE and the real block measured, 2026-11-10).
+Branch `setmodel-m5`; the commit carrying this paragraph is E2 stage 4 (sections "E2 stage 4 DONE" and
+"E2 measurement on the real block elaborated by `NestedMvpElab.v`" above), on top of stage 3. Do NOT rebase,
+never push. Decisions in force: as in the previous paragraph. State: the elaborator exists, is pinned and
+tested; on the real block the gate is `false` on 7 of 10 conjuncts and every false line is classified in the
+table above. E2 as designed is complete; what is left is NOT lift insertion. Next actions, by what they
+unlock (each needs a decision, none is started):
+(a) the conversion steps CONV: δ of a constant whose declared type is at another sort than the comparison
+    (`mvp_delta_head`), and lifts at inductive-argument positions (a `tUp` step under the `cs_ind`
+    congruence, or lift-stripping on both sides when the instances are equal). Without class (c) this
+    unlocks the 3 copy leads of `ctx_inst` only; with class (c) also the 3 orig leads.
+(b) class (c) (ruled out of scope here): alone it unlocks `type_Proj` field 16 and the `indexed` conjunct.
+(c) R-El1 in the elaborator (head normalisation of the function type before reading the domain; needs a
+    reduction in an untrusted pass): `type_Proj` field 17.
+(d) the lambda case of `mvp_infer_cv` and a comparison insensitive to binder names; a block parameter as key
+    argument (`mvp_arg_capb`); the β keys of `ctx_inst_ass` and `prim_array_hyps` (not classified further:
+    start from `mvp_beta_okb` on `ctx_inst_ass` field 6).
+(e) the pre-E2 shape gaps, which are 20 of the 28 false field lines and independent of all the above:
+    `All_local_env (fun Γ j => lift_typing typing ..)`, the β-redex fields of Prod / Lambda / LetIn / App,
+    `All` with an applied key, `case_*`, `convSpec0`, the let-in fields of `type_Case`, a container inside
+    a container (`prim_array_hyps`).
+
+Previous RESUME HERE (E2 stages 0, 1, 1b, 2, 3 DONE, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph is E2 stage 3 (section "E2 stage 3 DONE (K1)" above),
 on top of stages 2, 1b, 1, 0. Do NOT rebase, never push. Decisions in force: as in the previous paragraph,
 plus the rulings of 2026-11-10 (class (c) out of scope, classify only; `mvp_orc_memo` and the stage 2
