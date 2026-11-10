@@ -6600,7 +6600,201 @@ Three obstacle families, none of which D2 addresses:
 So on the real block D2 moves `mvp_res_instb` on one constructor and the index context of `ctx_inst`; the machinery
 is nevertheless the prerequisite of every option above (the `tUp` case would be one more case of `mvp_infer_app`).
 
-RESUME HERE (G7d-1 DONE, 2026-11-10). Branch `setmodel-m5`. G7d-1 is the commit carrying this paragraph, on top of
+### G7d-2 DONE (2026-11-10): copy-side lead/index checks and source-side order checks in capture mode
+
+Every check below now exists in two forms selected by a boolean `app`: `false` is DEFINITIONALLY the pre-G7d check
+(`mvp_infer` with `mvp_mono_inst`) and is the one the closed gate keeps; `true` uses `mvp_infer_app` with
+`mvp_poly_inst` and is the one the capture gate and all soundness proofs use. Each has a proved `false -> true`
+lemma, so nothing accepted before is lost and the closed gate accepts exactly what it did.
+
+- `NestedMvpILead.v`: `Section Lead` takes `app` first; `mvp_lead_ic` is the selector; `mvp_lead_instb`,
+  `mvp_lead_fieldb`, `mvp_lead_fieldsb`, `mvp_copy_lead_ctorb`, `mvp_copy_lead_okb`, `mvp_lead_ctorb_at` and
+  their lemmas take `app` as first explicit argument; monotonicity `mvp_lead_instb_app`, `mvp_lead_fieldb_app`,
+  `mvp_lead_fieldsb_app`, `mvp_lead_ctorb_at_app`, `mvp_copy_lead_okb_app`. New `mvp_copy_indices_capb`
+  (container index contexts with `mvp_ctx_check_app .. mvp_poly_inst`), `_spec`, `mvp_copy_indices_capb_of_okb`;
+  `mvp_copy_indices_okb` is unchanged.
+- `NestedMvpTarget.v`: selectors `mvp_src_check app`, `mvp_src_ic app` (+ `mvp_src_check_app`, `mvp_src_ic_app`);
+  `mvp_late_field0b/1b`, `mvp_late_fieldb`, `mvp_late_fieldsb`, `mvp_late_okb`, `mvp_orig_instb`,
+  `mvp_orig_leadsb`, `mvp_orig_lead_okb`, `mvp_order_okb` and their lemmas take `app` first; monotonicity
+  `mvp_late_fieldsb_app`, `mvp_orig_leadsb_app`, `mvp_order_okb_app`. Closed `mvp_container_okb` uses
+  `mvp_copy_lead_okb false` and `mvp_copy_indices_okb`; capture `mvp_container_capb` uses `mvp_copy_lead_okb true`
+  and `mvp_copy_indices_capb`; `mvp_copy_okb_capb` converts. `mvp_beta_key_okb` keeps `mvp_lead_ctorb_at false`
+  (shared by both modes, meaning unchanged). `mvp_res_instb` untouched (G7d-1 gave it the twin
+  `mvp_res_inst_appb`).
+- `NestedMvpCtorTyping.v`, `NestedMvpBodyCheck.v`: consumers are stated at `true` / `_capb` and use
+  `mvp_check_app_sound`, `mvp_inst_check_app_sound`, `mvp_ctx_check_app_sound` with `mvp_poly_inst_sound`. The
+  move was mechanical because these soundness uses get `wf_universes` independently of `mvp_univ_free`.
+- `ModelNestedStep.v`: closed `mvp_block_checksb` has `mvp_order_okb false`; `nested_target_step` converts with
+  `mvp_order_okb_app`.
+- `ModelNestedEnv.v`: closed `mvp_nested_block_checksb` has `mvp_order_okb false`, capture `mvp_nested_cap_checksb`
+  has `mvp_order_okb true` (and `mvp_indexed_capb` from G7d-1). `mvp_nested_okb_of_cap` takes the two extra
+  hypotheses `mvp_indexed_okb ..` and `mvp_order_okb false ..`; the `genv_checked` discriminator between
+  `nested_step` and `nested_tau_step` is `mvp_copy_okb && mvp_deps_okb && mvp_indexed_okb && mvp_order_okb false`.
+  Before G7d both gates contained these two checks in that (then only) form, so the branch taken on every
+  previously accepted block is unchanged (same move as G7b-2); `genv_checked` is unchanged on blocks accepted
+  before, and the final statements are untouched.
+
+NOT moved (still `mvp_infer`/`mvp_mono_inst` in both modes): the key-argument checks `mvp_args_capb`
+(`mvp_arg_capb`, `mvp_clamn_arg_mb`, `mvp_tele_okb`, `mvp_cap_binder_okb`, `mvp_cap_telescope_okb`) and
+`mvp_beta_key_okb`. Their soundness derives `wf_universes` from `mvp_univ_free` (obstacle U1 of the previous
+section), so moving them is the same work as lifting U1 and is part of the G7e design below, not a mechanical
+`app` switch.
+
+Tests (`ModelNestedEnvTests.v`; no existing verdict changed, no flip of an existing test in G7d-1 or G7d-2;
+the calls `mvp_order_okb`/`mvp_late_okb` of the existing tests take `false`, same verdicts):
+- new blocks: `pvec` (`pvec (A : Type0) : polybox@{Set} nat -> Type0`, constructors `pvnil : pvec A (pbx 0)`,
+  `pvcons n a (v : pvec A (pbx n)) : pvec A (pbx (idx_fn n))`), `pvtree_block idx`
+  (`Tree := leaf | node (n : nat) (v : pvec Tree idx)`), `idx_late_fn_block`, `avec` (index type `list A` over the
+  container parameter).
+- accepted in capture mode only: `pvtree_var_accepted_cap` (index `pbx n`), `pvtree_fn_accepted_cap`
+  (index `pbx (idx_fn n)`), `idx_late_fn_accepted_cap` (late field `T (idx_fn n)`), `pvec_container_env_ok`,
+  `pvec_copy_checks` (closed forms false, capture forms true).
+- rejected pins: `pvtree_illtyped_rejected`, `pvtree_redex_rejected` (lambda-headed application: no reduction,
+  G7e), `pvtree_cstr_rejected` (R6: constrained polymorphic declaration), `avec_param_index_rejected` (index type
+  over a container parameter: G7e), plus the G7d-1 pins `idx_res_fn_bad_rejected`, `idx_res_poly_cstr_rejected`,
+  `idx_res_app_indexed_cap_rejected`.
+- observation (no test kept): a field `polybox@{Set} nat` is an inductive application, hence a container key and
+  not a late field; such a block is accepted by the closed gate already, also over the constrained declaration.
+
+#### Per-conjunct table on the re-annotated typing block after G7d-2 (probe `g7d2/Probe18s.v`, 77 s)
+
+| check | G7d-0 | after G7d-2 (capture form) |
+|---|---|---|
+| `mvp_copy_indices` on `ctx_inst` | false | TRUE (`list term` through `mvp_poly_inst`) |
+| `mvp_copy_indices` on `primitive_typing_hyps` | false | false (`prim_val term`: B14) |
+| `mvp_copy_lead_okb` on both keys | false | false (`context_decl`/`prim_val` applied to `term`: B14) |
+| `mvp_res_inst` on the 4 constructors that need it | 0 of 4 | 1 of 4 (`type_Construct`; `type_Ind`, `type_Proj`, `type_Prim` fail on B14) |
+| `mvp_late_okb` | false | false (per constructor: only `type_Proj` fails) |
+| `mvp_orig_lead_okb` | false | false (fails on `type_Ind`, `type_Construct`, `type_Proj`, `type_Prim`) |
+| `mvp_args_capb`, `mvp_beta_key_okb` | false | false (not moved; U1 and B14) |
+| `mvp_cap_sorts_okb` | false | false (B13) |
+| `mvp_indexed`, `mvp_order`, `mvp_copy_capb`, gate | false | false |
+
+Everything else is as in the G7d-0 table (20 failing fields in 14 of 18 constructors, `prim_array_hyps` the only
+invalid copy constructor, `mvp_caps_okb`/`mvp_copies_recb`/`mvp_caps_closedb`/`mvp_containers_orderb`/all sort
+checks except `mvp_cap_sorts_okb` true).
+
+### G7e design pass (2026-11-10): STOPPED FOR A DECISION (E1-E4)
+
+Written against the measured tables above (re-annotated block: 20 failing fields in 14 of 18 constructors; the
+4 constructors with a recognised field fail on `mvp_args_capb`, `mvp_beta_key_okb`, `mvp_copy_lead_okb`,
+`mvp_cap_sorts_okb`, `mvp_late_okb`/`mvp_orig_lead_okb`, `mvp_res_inst_appb`). The G7 milestone table assumed
+that after G7d the class CI (3 fields) passes and that G7e (B3 + B6) then brings 17 more. The measurement shows
+that four items stand BEFORE any field of the real block can pass, and that three of them are not in the B1-B12
+list. Nothing below is implemented.
+
+#### What the real block needs, in dependency order
+
+1. **B14 (new): implicit cumulativity of the quoted source.** Monomorphic constants and inductives with a
+   parameter `Type@{l}` are applied to `term : Type@{9-level max}` (`context_decl term`, `prim_val term`,
+   `decl_type`, `subst_instance`, `rev`, `dtype`, `predicate`, `branch`, `def`, `mfixpoint`, `binder_annot name`,
+   `leq_sort`/`eq_sort` through `t_`). The fully annotated system has no cumulativity rule; a lift is the explicit
+   node `tUp s s' A` (rules `type_Up`, `type_Raise`, `type_Lower`), and `annotate` inserts none. These subterms
+   are therefore ILL-TYPED as translated: no extension of the gate can accept them, and `mvp_reannot` (annotation
+   slots only, shape preserved) cannot repair them. Hit by: result indices of 12 of 18 constructors, the lead
+   and index checks of both real keys, the constructor `prim_array_hyps`, most constructor field contexts.
+   Only the parameters of POLYMORPHIC inductives are already right (`list term` carries the sort of `term` as
+   its instance, hence `ctx_inst`'s index context passes with `mvp_poly_inst`).
+2. **U1: `mvp_univ_free` on key telescopes and capture types.** `mvp_tele_okb`, `mvp_clamn_mb`,
+   `mvp_cap_binder_okb`, `mvp_arg_capb` demand that the term mention no universe level at all, because the
+   soundness proofs get `wf_universes` for THREE environments (source, target, realised) from
+   `mvp_univ_free_wf` (22 use sites in 5 files). The real key telescope `context -> term -> term -> Type@{l}`
+   mentions a level. It is the only reason the `ctx_inst` lambda key fails `mvp_args_capb`.
+3. **B13 (new): capture sort vs container sort** (`mvp_cap_sort_okb`: propositional, `Type0`, or syntactically
+   the copy's sort). Real data: `context : Type@{max(Set, BasicAst.191, .790, .791)}` and
+   `global_env_ext : Type@{Environment.8939}` captured into copies of sort
+   `max(Set, BasicAst.191, .790, .791, EnvironmentTyping.1927)` (`ctx_inst`) and
+   `max(Set, All_Forall.82, All_Forall.83)` (`primitive_typing_hyps`).
+4. **B3 (δ at the type level), small form**: `aname` vs `binder_annot name`, `context` vs `list context_decl`
+   in result indices and field contexts (syntactic `==` of an inferred type against a declared one up to
+   unfolding a constant).
+5. **B3 + B6 proper** (the original G7e): the keys of classes W, L, A1-A3 are `fun .. => lift_typing0 (..) ..`,
+   `on_def_type ..`, `on_def_body ..`, `on_obligation ..`; after β, δ (`lift_typing0`, `lift_sorting`, `on_def_*`,
+   `on_obligation`) and ι on constructor-headed judgments (`j_vass_s na t s` in the container constructors) they
+   are chains `prod ∘ sigT ∘ prod ∘ Box` over the block: B6 inner-container chains.
+6. **Index types over container parameters** (moved from G7d): `All (A : Type) (P : A -> Type) : list A -> Type`,
+   `All2i`. `mvp_ctx_check_app` runs the index context in the EMPTY context; it has to run in the container's
+   parameter context, and the copy (parameters specialised to closed keys/captures) has to instantiate it. The
+   prototype probe shows `All`/`All2i` index contexts pass in the parameter context (pin today:
+   `avec_param_index_rejected`).
+
+#### Open choices
+
+**E1. Where does βδι normalisation live, and what does the gate accept?** The hard rule "no fuel" excludes a
+total normaliser inside the gate (βδι is not structurally recursive).
+- (a) *Untrusted preprocessing + checked trace.* An elaborator (outside the gate, like `mvp_reannot`) produces
+  the normalised block together with a reduction trace per rewritten subterm; the gate checks each trace by
+  structural recursion on the trace (β step, δ step of a constant found in `rest`, ι step on a
+  constructor-headed scrutinee, congruence) and proves `Σ ;;; Γ |- t ≡ t'` from it. The gate then accepts the
+  ORIGINAL block and compiles the NORMALISED view; needs "convertible field types give the same inductive
+  reading" on the source side (a transfer lemma between two blocks that differ by conversion of field types).
+  Largest proof effort, no change of what the final theorem is about.
+- (b) *Normalise before the gate, accept the normalised block.* The preprocessing rewrites the block's fields
+  to normal form and the gate sees only the normalised block (no trace, no conversion proof). The final
+  theorems then speak about the normalised declaration, which is a different (convertible) inductive from the
+  quoted one: unlike `mvp_reannot`, this is not pinned by a shape lemma. Cheapest; it moves the question "is
+  this the same inductive" outside the formal statement.
+- (c) *Normalise at quoting time* (safechecker side / Rocq-level `Eval` of the inductive's fields before
+  `annotate`): same reading as (b), nothing in setmodel; outside this worktree's remit.
+- Recommendation: (a) restricted to the three step kinds above with traces produced by an untrusted
+  setmodel-side function, developed first on the hand-built shape `P := fun x => prod (T x) unit` under a
+  δ-constant; fall back to (b) only as a measuring device (to obtain the next honest table quickly), never in
+  the final statements.
+
+**E2. B14: who inserts the lifts?**
+- (i) setmodel-side untrusted elaborator `mvp_lift_elab` inserting `tUp`/`Raise`/`Lower` nodes, plus a `tUp`
+  case in `mvp_infer_app` with a decidable `leq_sort` test (see E4). It CHANGES THE SHAPE of the block, so the
+  `annot_erase` pin does not apply; a second eraser (`tUp s s' A -> A`, and the term-level lifts) would pin
+  "same inductive up to lifts".
+- (ii) the same elaboration on the safechecker side (a faithful Template -> annotated translation); makes D1's
+  pass redundant as well. Not editable from here.
+- (iii) a typing judgment with cumulativity: excluded by the standing rule (no cumulativity branch).
+- Recommendation: decide between (i) and (ii) at the coordinator level; (i) is feasible here and is the same
+  kind of object as `mvp_reannot`, but it is an elaborator for the whole cumulativity discipline of the target
+  system (term-level `Raise`/`Lower` included), not a local patch, and what the final theorem says about the
+  quoted `typing` then depends on the eraser being accepted as the notion of "same declaration".
+
+**E3. U1.** Replace `mvp_univ_free t` by `mvp_univ_free t || wf_universes (rest, φ) t` (boolean, computed
+against the global levels of `rest`), with one lemma transporting `wf_universes` along the three environment
+extensions used by the proofs. `old || new`, closed gate unchanged; no design alternative seen. Can be done
+before any decision (it is independent of E1, E2, E4); measured gain on the real block: the `ctx_inst` lambda
+key then passes `mvp_args_capb`.
+
+**E4. B13 and the `leq_sort` test** (also needed by E2 (i) for `tUp`).
+- (i) syntactic level-subset test (`max L <= max L'` when `L ⊆ L'`): accepts `context` in `ctx_inst`, nothing
+  else on the real block.
+- (ii) entailment against the declared constraints through the verified graph of `MetaRocq.Common.uGraph`
+  (`check_leqb_sort` with its correctness lemma; needs the graph of `rest`'s universes built once and the
+  invariant `is_graph_of_uctx`): accepts every true inequality; whether `global_env_ext`/`context` are below the
+  sort of `primitive_typing_hyps`' copy in the declared constraints has to be measured (if not, the copy's sort
+  must be raised: (iii)).
+- (iii) compile the copies at a sort that dominates the captures by construction (the source block's sort, or
+  `max` of the container sort and the capture sorts): changes the compiled target of capture-mode copies with
+  non-`Type0` captures, all rejected today, so allowed; needs the positivity/typing proofs of the copy at the new
+  sort.
+- Recommendation: (iii) with the `max` sort if the copy's sort is free in the compiler (it is today
+  `subst_instance` of the container's sort), otherwise (ii); (i) is not worth a stage of its own.
+
+#### Proposed order once decided
+
+E3 (U1) -> E4 (B13) -> index contexts in the parameter context (item 6; no open choice, `old || new` on
+`mvp_copy_indices_capb`) -> E2 (B14) -> small B3 (item 4, by the E1 mechanism) -> B3 + B6 proper. The first
+three are implementable and testable on hand-built shapes without waiting for E1/E2; they move no constructor
+of the real block to "accepted" because every one of the four constructors with a recognised field also fails
+on B14. The first constructor that can pass after E2 + E3 + E4 is `type_Construct`/`type_Ind` (class CI,
+`ctx_inst`), provided `mvp_beta_key_okb` and `mvp_late_okb` pass once their B14 sites are lifted (to be
+re-measured then).
+
+RESUME HERE (G7d DONE = G7d-0 + G7d-1 + G7d-2, 2026-11-10). Branch `setmodel-m5`; G7d-2 is the commit carrying
+this paragraph, on top of G7d-1 `eb116e06c` and G7d-0 `86d24981f`. Full chain green on its sources (only the
+known last check of `test-nested-positivity.py` fails), `Print Assumptions checked_sprop_consistency` unchanged
+(27 IZFU `Z.*` parameters and the primitive Int63/Float/String axioms). Do NOT rebase onto
+`origin/fully-annotated-syntax` (it moved by 3 commits since the base 74c0c6d30; the coordinator handles
+rebases); never push. Next: the G7e design
+pass below is STOPPED FOR A DECISION on B14 (implicit cumulativity of the quoted source), U1 and B13; nothing of
+G7e is implemented.
+
+Previous RESUME HERE (G7d-1 DONE, 2026-11-10). Branch `setmodel-m5`. G7d-1 is the commit carrying this paragraph, on top of
 G7d-0 `86d24981f`. Setmodel builds green and `Print Assumptions checked_sprop_consistency` is unchanged (27 IZFU
 `Z.*` parameters and the primitive Int63/Float/String axioms); the FULL chain was last run for G7d-0 and must be
 rerun before G7d is declared finished. Do NOT rebase onto `origin/fully-annotated-syntax` (it moved by one commit,

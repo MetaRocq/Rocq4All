@@ -147,6 +147,51 @@ Definition idx_res_poly_block := idx_poly_block
 Definition idx_res_poly_fn_block := idx_poly_block
   (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u (ncv_result [polybox_mk (idx_fn_app (tRel 1))]))).
 
+(** G7d-2: the remaining index checks of capture mode read applications and
+    constraint-free polymorphic instances.  A container indexed by a
+    polymorphic type, with applied indices:
+    [pvec (A : Type0) : polybox@{Set} nat -> Type0 := pvnil : pvec A (pbx 0)
+       | pvcons (n : nat) (a : A) (v : pvec A (pbx n)) : pvec A (pbx (idx_fn n))]. *)
+Definition pvec_name : kername := (MPfile [], "pvec").
+Definition polybox_binder := {| nb_name := nm_name; nb_sort := Sort.type0; nb_type := polybox_nat |}.
+Definition pvec_view :=
+ {| nbv_name := "pvec"; nbv_captures := []; nbv_indices := [polybox_binder]; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("pvnil", ncv_result [tRel 0; polybox_mk idx_zero]);
+      ("pvcons", idx_arg (nfv_constant nmc_nat)
+        (idx_arg (nfv_constant (tRel 1))
+          (idx_arg (nfv_recursive 0 [tRel 2; polybox_mk (tRel 1)])
+            (ncv_result [tRel 3; polybox_mk (idx_fn_app (tRel 2))]))))] |}.
+Definition pvec_block := nested_declaration_block pvec_name Monomorphic_ctx [nmd_parameter] [pvec_view] [].
+Definition pvec_env := (pvec_name, InductiveDecl pvec_block) :: polybox_env.
+Definition pvec_cstr_env := (pvec_name, InductiveDecl pvec_block) :: polybox_cstr_env.
+(** [Tree := leaf | node (n : nat) (v : pvec Tree idx)]. *)
+Definition pvtree_block (idx : term) := nested_declaration_block nm_source Monomorphic_ctx []
+ [{| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+     nbv_elimination := IntoAny; nbv_relevance := Relevant;
+     nbv_constructors := [("leaf", ncv_result []);
+       ("node", idx_arg (nfv_constant nmc_nat)
+         (idx_arg (nfv_constant (tInd (mkInd pvec_name 0) [] [nrs_tree; idx])) (ncv_result [])))] |}] [].
+Definition pvtree_var_block := pvtree_block (polybox_mk (tRel 0)).
+Definition pvtree_fn_block := pvtree_block (polybox_mk (idx_fn_app (tRel 0))).
+(** Ill-typed index argument ([nat] where [polybox nat] is expected), and a
+    lambda-headed application. *)
+Definition pvtree_illtyped_block := pvtree_block (tRel 0).
+Definition pvtree_redex_block := pvtree_block (polybox_mk (idx_id_app (tRel 0))).
+(** A late field: [node (n : nat) (u : list U) (t : T (idx_fn n)) : T (S n)]. *)
+Definition idx_late_fn_block := idx_node_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u (idx_arg (nfv_recursive 0 [idx_fn_app (tRel 1)])
+    (ncv_result [idx_succ (tRel 2)])))).
+(** An index type over a container parameter (G7e):
+    [avec (A : Type0) : list A -> Type0 := avnil : avec A nil]. *)
+Definition avec_name : kername := (MPfile [], "avec").
+Definition avec_view :=
+ {| nbv_name := "avec"; nbv_captures := [];
+    nbv_indices := [{| nb_name := nm_name; nb_sort := Sort.type0; nb_type := tInd (mkInd nmc_list_name 0) [] [tRel 0] |}];
+    nbv_sort := Sort.type0; nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("avnil", ncv_result [tRel 0; tConstruct (mkInd nmc_list_name 0) 0 [] [tRel 0]])] |}.
+Definition avec_block := nested_declaration_block avec_name Monomorphic_ctx [nmd_parameter] [avec_view] [].
+
 (** G7b-1 (B9): a key argument naming the block at closed index arguments.
     [T : nat -> Type0 := leaf : T 0 | node (l : list (T 0)) : T 1]. *)
 Definition kidx_list a := nfv_constant (tInd (mkInd nmc_list_name 0) [] [a]).
@@ -842,14 +887,14 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   (** G7a, first-version restrictions: later fields and result indices see
       the leading fields only, and must be in the [mvp_infer] fragment. *)
   Example idx_late_dep_late_rejected :
-    mvp_late_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) idx_late_dep_block = false.
+    mvp_late_okb false nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) idx_late_dep_block = false.
   Proof. vm_compute. reflexivity. Qed.
   Example idx_late_dep_rejected : mvp_nested_okb nmc_ln_env nm_source idx_late_dep_block = false.
   Proof. vm_compute. reflexivity. Qed.
   Example idx_late_dep_rejected_cap : mvp_nested_cap_okb nmc_ln_env nm_source idx_late_dep_block = false.
   Proof. vm_compute. reflexivity. Qed.
   Example idx_late_app_late_rejected :
-    mvp_late_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) idx_late_app_block = false.
+    mvp_late_okb false nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) idx_late_app_block = false.
   Proof. vm_compute. reflexivity. Qed.
   Example idx_late_app_rejected : mvp_nested_okb nmc_ln_env nm_source idx_late_app_block = false.
   Proof. vm_compute. reflexivity. Qed.
@@ -891,6 +936,41 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Example idx_res_poly_fn_accepted_cap : g7d_verdicts polybox_env idx_res_poly_fn_block = (false, true, false, true).
   Proof. vm_compute. reflexivity. Qed.
   Example idx_res_poly_cstr_rejected : g7d_verdicts polybox_cstr_env idx_res_poly_block = (false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** G7d-2: order, lead and container-index checks of capture mode. *)
+  Definition g7d2_verdicts env md :=
+    let tg := mvp_target_name env nm_source in
+    (mvp_order_okb false env nm_source tg md, mvp_order_okb true env nm_source tg md,
+     mvp_copy_okb env nm_source tg md, mvp_copy_capb env nm_source tg md,
+     mvp_nested_okb env nm_source md, mvp_nested_cap_okb env nm_source md,
+     mvp_env_okb ((nm_source, InductiveDecl md) :: env)).
+  (** Verdicts: (order closed, order capture, copy closed, copy capture,
+      closed gate, capture gate, environment). *)
+  Example pvtree_var_accepted_cap : g7d2_verdicts pvec_env pvtree_var_block = (false, true, false, true, false, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  Example pvtree_fn_accepted_cap : g7d2_verdicts pvec_env pvtree_fn_block = (false, true, false, true, false, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_late_fn_accepted_cap : g7d2_verdicts idx_fn_env idx_late_fn_block = (false, true, true, true, false, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  Example pvec_container_env_ok : mvp_env_okb pvec_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pvec_copy_checks :
+    (NestedMvpILead.mvp_copy_indices_okb pvec_env pvec_block, NestedMvpILead.mvp_copy_indices_capb pvec_env pvec_block,
+     NestedMvpILead.mvp_copy_lead_okb false pvec_env pvec_name pvec_block,
+     NestedMvpILead.mvp_copy_lead_okb true pvec_env pvec_name pvec_block) = (false, true, false, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Still rejected: an ill-typed index argument, a lambda-headed
+      application (no reduction: G7e), a constrained polymorphic
+      declaration (R6), an index type over a container parameter (G7e). *)
+  Example pvtree_illtyped_rejected : g7d2_verdicts pvec_env pvtree_illtyped_block = (false, false, false, true, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  Example pvtree_redex_rejected : g7d2_verdicts pvec_env pvtree_redex_block = (false, false, false, true, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  Example pvtree_cstr_rejected : g7d2_verdicts pvec_cstr_env pvtree_var_block = (false, false, false, false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  Example avec_param_index_rejected :
+    (NestedMvpILead.mvp_copy_indices_okb nmc_ln_env avec_block, NestedMvpILead.mvp_copy_indices_capb nmc_ln_env avec_block) = (false, false).
   Proof. vm_compute. reflexivity. Qed.
 
   (** G7b-1 (B9, first stage): a key argument may name the block at CLOSED

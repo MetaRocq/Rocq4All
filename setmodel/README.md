@@ -454,6 +454,17 @@ re-annotated typing block this unlocks one constructor only: the real
 obstacle is the implicit cumulativity of the quoted source (blocker B14 in
 the handoff), which needs a decision.
 
+G7d-2 is done (2026-11-10): the copy-side lead and index-context checks and
+the source-side order checks (late fields, index arguments of original
+occurrences) exist in two forms selected by a boolean; the closed gate keeps
+the old form definitionally, the capture gate and the soundness proofs use
+the form with applications and constraint-free polymorphic instances. New
+accepted capture-mode shapes: a container indexed over a polymorphic
+inductive with applied index arguments (`pvtree_*`), a late recursive field
+with an applied index. On the re-annotated typing block the gate still
+fails; the remaining obstacles (B3, B6, B13, B14, U1) are listed in the
+handoff's G7e design pass, which is stopped for a decision.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
