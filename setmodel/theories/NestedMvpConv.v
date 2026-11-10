@@ -257,13 +257,47 @@ Proof. rewrite /mvp_cv_cong => ->. reflexivity. Qed.
 
 Definition mvp_cv_none (Γ : context) (s : Sort.t) (T B : term) : bool := false.
 
+(** E2 stage 2: types equal up to OUTER lifts.  [type_Raise] and [type_Lower]
+    make [tUp s s' A] and [A] have the same inhabitants, so a term whose
+    inferred type is [T] may be used where [B] is expected when the two are
+    syntactically equal once every outer lift is stripped.  No normal form of
+    lifts is needed for that (the lifts of the two sides need not be the
+    same, nor compose).  Conditions:
+    - every outer layer [tUp s s' _] of both sides is accepted by the lift
+      oracle (so at the inputs that refuse every lift this comparison is
+      constantly [false], [mvp_cv_lift_none]);
+    - when [T] has outer lifts, [T] itself is typed by the inference
+      ([mvp_infer_app], which has the lift case): there is no validity lemma
+      to obtain the sorting of an inferred type, and lowering needs the
+      sorting of each layer.  [B] is sorted at every use.
+    Lifts under a binder or inside an application are NOT crossed. *)
+Fixpoint mvp_up_strip (T : term) : term :=
+  match T with tUp _ _ A => mvp_up_strip A | _ => T end.
+
+Definition mvp_isup (T : term) : bool := match T with tUp _ _ _ => true | _ => false end.
+
+Fixpoint mvp_up_layersb (T : term) : bool :=
+  match T with tUp s s' A => mvp_upb s s' && mvp_up_layersb A | _ => true end.
+
+Definition mvp_cv_lift (Γ : context) (s : Sort.t) (T B : term) : bool :=
+  (mvp_isup T || mvp_isup B) && mvp_up_layersb T && mvp_up_layersb B &&
+  (mvp_up_strip T == mvp_up_strip B) &&
+  (if mvp_isup T then isSome (mvp_infer_app lk oki Γ T) else true).
+
+(** The oracle of E2 stage 1 (generator or table), kept by name. *)
+Definition mvp_cv_ext_s1 (decls : global_declarations) (Γ : context) (s : Sort.t) (T B : term) : bool :=
+  mvp_cv_cong decls Γ s T B || mvp_cv_table mvp_tbl Γ s T B.
+
 (** E2 stage 1 (E5 option T1): the oracle of the gate.  The computed traces
     ([mvp_cv_cong]), or a trace found in the table of the external inputs
     ([mvp_tbl]).  With the empty table this is [mvp_cv_cong]
     ([mvp_cv_ext_none]); every trace of the table is checked by the same
     checker, so the table needs no hypothesis. *)
 Definition mvp_cv_ext (decls : global_declarations) (Γ : context) (s : Sort.t) (T B : term) : bool :=
-  mvp_cv_cong decls Γ s T B || mvp_cv_table mvp_tbl Γ s T B.
+  mvp_cv_cong decls Γ s T B || mvp_cv_table mvp_tbl Γ s T B || mvp_cv_lift Γ s T B.
+
+Lemma mvp_cv_ext_of_s1 decls Γ s T B : mvp_cv_ext_s1 decls Γ s T B -> mvp_cv_ext decls Γ s T B.
+Proof. rewrite /mvp_cv_ext /mvp_cv_ext_s1 => ->. reflexivity. Qed.
 
 Lemma mvp_cv_ext_of_cong decls Γ s T B : mvp_cv_cong decls Γ s T B -> mvp_cv_ext decls Γ s T B.
 Proof. rewrite /mvp_cv_ext => ->. reflexivity. Qed.
@@ -716,36 +750,92 @@ Proof.
     + now apply/wf_sort_reflect.
 Qed.
 
-(** What the checks ask of an oracle. *)
+(** What the checks ask of an oracle: a term typed at [T] is typed at the
+    sorted [B] (E2 stage 2; before, an oracle had to give equality or a
+    conversion, which is [mvp_cv_conv_sound] and implies this). *)
 Definition mvp_cv_sound (cv : context -> Sort.t -> term -> term -> bool) : Type :=
+  forall Γ s T B, cv Γ s T B -> wf_local Σ Γ ->
+  forall t, Σ ;;; Γ |- t : T -> Σ ;;; Γ |- B : tSort s -> Σ ;;; Γ |- t : B.
+
+Definition mvp_cv_conv_sound (cv : context -> Sort.t -> term -> term -> bool) : Type :=
   forall Γ s T B, cv Γ s T B -> wf_local Σ Γ -> wf_universes Σ T -> wf_universes Σ B ->
   (T = B) + convSpec0 typing Σ Γ T B (tSort s).
+
+Lemma mvp_cv_sound_of_conv cv : mvp_cv_conv_sound cv -> mvp_cv_sound cv.
+Proof.
+  intros hcv Γ s T B hc hw t t0 tB.
+  pose proof (proj2 (andb_prop _ _ (typing_wf_universes wfΣ t0))) as hu0.
+  pose proof (proj1 (andb_prop _ _ (typing_wf_universes wfΣ tB))) as hu1.
+  destruct (hcv Γ s T B hc hw hu0 hu1) as [<-|c]; [exact t0|].
+  exact (type_Conv _ _ _ _ _ _ t0 tB c).
+Qed.
 
 Lemma mvp_cv_none_sound : mvp_cv_sound mvp_cv_none.
 Proof. intros Γ s T B h. discriminate. Qed.
 
-Lemma mvp_cv_table_sound tbl : mvp_cv_sound (mvp_cv_table tbl).
+Lemma mvp_cv_table_conv_sound tbl : mvp_cv_conv_sound (mvp_cv_table tbl).
 Proof.
   intros Γ s T B. rewrite /mvp_cv_table. induction tbl as [|e tbl IH]; cbn; [discriminate|].
   destruct (mvp_conv_trb Γ e.2.2 (tSort s) T B) eqn:h; [intros _; exact (mvp_conv_trb_sound _ Γ _ T B h)|].
   rewrite andb_false_r. exact IH.
 Qed.
 
-Lemma mvp_cv_delta_sound decls : mvp_cv_sound (mvp_cv_delta decls).
+Lemma mvp_cv_table_sound tbl : mvp_cv_sound (mvp_cv_table tbl).
+Proof. exact (mvp_cv_sound_of_conv _ (mvp_cv_table_conv_sound tbl)). Qed.
+
+Lemma mvp_cv_delta_conv_sound decls : mvp_cv_conv_sound (mvp_cv_delta decls).
 Proof. intros Γ s T B h. exact (mvp_conv_trb_sound _ Γ _ T B h). Qed.
 
-Lemma mvp_cv_cong_sound decls : mvp_cv_sound (mvp_cv_cong decls).
+Lemma mvp_cv_delta_sound decls : mvp_cv_sound (mvp_cv_delta decls).
+Proof. exact (mvp_cv_sound_of_conv _ (mvp_cv_delta_conv_sound decls)). Qed.
+
+Lemma mvp_cv_cong_conv_sound decls : mvp_cv_conv_sound (mvp_cv_cong decls).
 Proof.
   intros Γ s T B. rewrite /mvp_cv_cong. destruct (mvp_cv_delta decls Γ s T B) eqn:h.
-  - intros _. exact (mvp_cv_delta_sound decls Γ s T B h).
+  - intros _. exact (mvp_cv_delta_conv_sound decls Γ s T B h).
   - cbn. intros h'. exact (mvp_conv_trb_sound _ Γ _ T B h').
+Qed.
+
+Lemma mvp_cv_cong_sound decls : mvp_cv_sound (mvp_cv_cong decls).
+Proof. exact (mvp_cv_sound_of_conv _ (mvp_cv_cong_conv_sound decls)). Qed.
+
+(** E2 stage 2: lowering and raising along the outer lifts of a sorted type. *)
+Lemma mvp_up_lower Γ t T : forall S, Σ ;;; Γ |- T : S -> Σ ;;; Γ |- t : T -> Σ ;;; Γ |- t : mvp_up_strip T.
+Proof.
+  induction T; intros S hT ht; try exact ht.
+  cbn. destruct (inversion_tUp hT) as [hA [hs' hle]].
+  exact (IHT _ hA (type_Lower _ _ _ _ _ _ ht hA hs' hle)).
+Qed.
+
+Lemma mvp_up_raise Γ t B : forall S, Σ ;;; Γ |- B : S -> Σ ;;; Γ |- t : mvp_up_strip B -> Σ ;;; Γ |- t : B.
+Proof.
+  induction B; intros S hB ht; try exact ht.
+  cbn in ht. destruct (inversion_tUp hB) as [hA [hs' hle]].
+  exact (type_Raise _ _ _ _ _ _ (IHB _ hA ht) hA hs' hle).
+Qed.
+
+Lemma mvp_cv_lift_sound : mvp_cv_sound mvp_cv_lift.
+Proof.
+  intros Γ s T B. rewrite /mvp_cv_lift.
+  move=> /andP [/andP [_ hs] hi] hw t t0 tB.
+  apply eqb_eq in hs.
+  apply (mvp_up_raise Γ t B _ tB). rewrite -hs.
+  destruct (mvp_isup T) eqn:eT.
+  - destruct (mvp_infer_app lk oki Γ T) as [S|] eqn:hT; [|discriminate].
+    pose proof (proj2 (andb_prop _ _ (typing_wf_universes wfΣ t0))) as hu0.
+    have tT : Σ ;;; Γ |- T : S := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) T Γ _ hT hw hu0.
+    exact (mvp_up_lower Γ t T _ tT t0).
+  - have e : mvp_up_strip T = T by (destruct T; try reflexivity; discriminate).
+    rewrite e. exact t0.
 Qed.
 
 Lemma mvp_cv_ext_sound decls : mvp_cv_sound (mvp_cv_ext decls).
 Proof.
   intros Γ s T B. rewrite /mvp_cv_ext. destruct (mvp_cv_cong decls Γ s T B) eqn:h.
   - intros _. exact (mvp_cv_cong_sound decls Γ s T B h).
-  - cbn. exact (mvp_cv_table_sound mvp_tbl Γ s T B).
+  - destruct (mvp_cv_table mvp_tbl Γ s T B) eqn:h'.
+    + intros _. exact (mvp_cv_table_sound mvp_tbl Γ s T B h').
+    + cbn. exact (mvp_cv_lift_sound Γ s T B).
 Qed.
 
 Theorem mvp_inst_check_cv_sound cv (hcv : mvp_cv_sound cv) Γ ts Δ : mvp_inst_check_cv cv Γ ts Δ -> wf_local Σ Γ ->
@@ -763,9 +853,7 @@ Proof.
       [exact (mvp_check_app_sound lk oki Σ hlk hoki Γ t T hca hw hut)|].
     move: hc. rewrite /= /mvp_check_cv. destruct (mvp_infer_app lk oki Γ t) as [T0|] eqn:ht; [|discriminate].
     intros hc. have t0 := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) t Γ _ ht hw hut.
-    pose proof (proj2 (andb_prop _ _ (typing_wf_universes wfΣ t0))) as hu0.
-    destruct (hcv Γ s0 T0 T hc hw hu0 huT) as [<-|c]; [exact t0|].
-    exact (type_Conv _ _ _ _ _ _ t0 tT c). }
+    exact (hcv Γ s0 T0 T hc hw t t0 tT). }
   constructor.
   - split; [exact tt'|]. exists s0. split; [exact tT|]. constructor. now split.
   - apply IH; [exact hr|exact hw|exact huts|].
@@ -782,10 +870,7 @@ Lemma mvp_cmp_cv_sound cv (hcv : mvp_cv_sound cv) Γ s t T B : mvp_cmp_cv cv Γ 
 Proof.
   rewrite /mvp_cmp_cv. intros hc hw t0 tB.
   destruct (T == B) eqn:e; [apply eqb_eq in e; subst T; exact t0|]. cbn in hc.
-  pose proof (proj2 (andb_prop _ _ (typing_wf_universes wfΣ t0))) as hu0.
-  pose proof (proj1 (andb_prop _ _ (typing_wf_universes wfΣ tB))) as hu1.
-  destruct (hcv Γ s T B hc hw hu0 hu1) as [<-|c]; [exact t0|].
-  exact (type_Conv _ _ _ _ _ _ t0 tB c).
+  exact (hcv Γ s T B hc hw t t0 tB).
 Qed.
 
 (** The loop over a telescope: the entry's type is sorted at its recorded
@@ -972,6 +1057,16 @@ Lemma mvp_gate_cv_of_delta {orc : mvp_orc} Σ kn md Γ s T B :
 Proof. intros h. apply mvp_cv_ext_of_cong. exact (mvp_cv_cong_of_delta _ _ _ _ _ _ _ h). Qed.
 
 (** With the empty table the oracle is the computed one. *)
+(** At the inputs that refuse every lift, the comparison up to lifts accepts
+    nothing. *)
+Lemma mvp_cv_lift_none lk oki Γ s T B : mvp_cv_lift lk oki (orc := mvp_orc_none) Γ s T B = false.
+Proof.
+  have hl : forall X, mvp_isup X -> mvp_up_layersb (orc := mvp_orc_none) X = false.
+  { intros X h. destruct X; try discriminate. reflexivity. }
+  rewrite /mvp_cv_lift. destruct (mvp_isup T) eqn:eT; [by rewrite (hl _ eT)|].
+  destruct (mvp_isup B) eqn:eB; [|reflexivity]. by rewrite (hl _ eB) andb_false_r.
+Qed.
+
 Lemma mvp_cv_ext_none lk oki decls Γ s T B :
   mvp_cv_ext lk oki (orc := mvp_orc_none) decls Γ s T B = mvp_cv_cong lk oki (orc := mvp_orc_none) decls Γ s T B.
-Proof. rewrite /mvp_cv_ext. cbn. apply orb_false_r. Qed.
+Proof. rewrite /mvp_cv_ext mvp_cv_lift_none orb_false_r. cbn. apply orb_false_r. Qed.

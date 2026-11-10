@@ -2476,4 +2476,67 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     = (true, false).
   Proof. vm_compute. reflexivity. Qed.
 
+  (** E2 stage 2: types equal up to outer lifts ([mvp_cv_lift], third
+      oracle of [mvp_cv_ext]).  [up_raise_block ity i] is
+      [T : ity -> Type0 := leaf : T i | node (u : list U) : T i];
+      [up_lower_block fty s] is
+      [T : nat -> s := leaf : T 0 | node (n : fty) (u : list U) : T n]. *)
+  Definition up_lidx_block (ity : term) (isort tsort : Sort.t) (i : term) (node : nested_constructor_view) :=
+    nested_declaration_block nm_source Monomorphic_ctx []
+      [{| nbv_name := "T"; nbv_captures := [];
+          nbv_indices := [{| nb_name := nm_name; nb_sort := isort; nb_type := ity |}];
+          nbv_sort := tsort;
+          nbv_elimination := IntoAny; nbv_relevance := Relevant;
+          nbv_constructors := [("leaf", ncv_result [i]); ("node", node)] |}; idx_u_view] [].
+  Definition up_lidx_node (fty : term) (fsort tsort : Sort.t) :=
+    ncv_argument nm_name fsort tsort (nfv_constant fty) (ncv_argument nm_name Sort.type0 tsort idx_list_u (ncv_result [tRel 1])).
+  Definition up_raise_block (ity : term) (i : term) :=
+    up_lidx_block ity Sort.type1 Sort.type0 i (idx_arg idx_list_u (ncv_result [i])).
+  Definition up_lower_block (fty : term) (tsort : Sort.t) :=
+    up_lidx_block nmc_nat Sort.type0 tsort idx_zero (up_lidx_node fty Sort.type1 tsort).
+
+  Example up_lift_ctrl :
+    (up_verdicts up_env (up_raise_block nmc_nat idx_zero), up_verdicts up_env (up_lower_block nmc_nat Sort.type1))
+    = ((true, true, true, true, true), (true, true, true, true, true)).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** Accepted since stage 2, at the inputs [up_orc] only.  Raise: the
+      index type is [tUp Set Type1 nat] (also under a second lift) and the
+      index argument [0 : nat].  Lower: the field is
+      [n : tUp Set Type1 nat] and the index, of type [nat], is [n]. *)
+  Example up_raise_accepted :
+    (up_verdicts up_env (up_raise_block up_nat idx_zero),
+     up_verdicts up_env (up_raise_block (tUp Sort.type1 Sort.type1 up_nat) idx_zero))
+    = ((false, false, true, false, true), (false, false, true, false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  Example up_lower_accepted :
+    up_verdicts up_env (up_lower_block up_nat Sort.type1) = (false, false, true, false, true).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** Rejected at every input: the types differ under the lifts
+      ([Set : Type1] where [tUp Set Type1 nat] is expected); a layer of the
+      expected type is refused by the oracle ([tUp Type1 Set nat]); the
+      inferred type has a layer the inference does not type
+      ([n : tUp Type1 Type2 nat], wrong source sort) or the oracle refuses
+      ([n : tUp Type1 Set nat]). *)
+  Example up_lift_rejected :
+    (up_verdicts up_env (up_raise_block up_nat up_set),
+     up_verdicts up_env (up_raise_block (tUp Sort.type1 Sort.type0 nmc_nat) idx_zero),
+     up_verdicts up_env (up_lower_block (tUp Sort.type1 e4_type2 nmc_nat) Sort.type1),
+     up_verdicts up_env (up_lower_block (tUp Sort.type1 Sort.type0 nmc_nat) Sort.type1))
+    = ((false, false, false, false, false), (false, false, false, false, false),
+       (false, false, false, false, false), (false, false, false, false, false)).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** The oracle itself: at the inputs that refuse every lift it accepts
+      nothing ([mvp_cv_lift_none]); lifts under a binder are not crossed. *)
+  Example up_cv_lift :
+    (NestedMvpConv.mvp_cv_lift (lookup_global up_env) NestedMvpInfer.mvp_poly_inst (orc := up_orc) [] Sort.type1 nmc_nat up_nat,
+     NestedMvpConv.mvp_cv_lift (lookup_global up_env) NestedMvpInfer.mvp_poly_inst (orc := up_orc) [] Sort.type0 up_nat nmc_nat,
+     NestedMvpConv.mvp_cv_lift (lookup_global up_env) NestedMvpInfer.mvp_poly_inst (orc := mvp_orc_none) [] Sort.type1 nmc_nat up_nat,
+     NestedMvpConv.mvp_cv_lift (lookup_global up_env) NestedMvpInfer.mvp_poly_inst (orc := up_orc) [] e4_type2
+       (tProd nm_name Sort.type0 Sort.type1 nmc_nat up_nat) (tProd nm_name Sort.type0 Sort.type0 nmc_nat nmc_nat))
+    = (true, true, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+
 End ModelNestedEnvTests.

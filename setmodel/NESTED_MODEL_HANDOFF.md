@@ -7880,7 +7880,91 @@ status 0, with nothing left to rebuild in any directory (honest account: the cha
 `Print Assumptions` of the nine public theorems: output byte-identical to stage 1 (60 names each). No
 `Admitted`, `admit`, `Axiom`, new `Parameter` or fuel. NOT verified: anything on the real typing block.
 
-RESUME HERE (E2 stages 0, 1, 1b DONE, 2026-11-10).
+## E2 stage 2 DONE: types equal up to outer lifts (2026-11-10)
+
+Design stage 2, with a simpler mechanism than the design's (no lift normal form). Capture mode only.
+
+**Observation.** `type_Raise` and `type_Lower` give `tUp s s' A` and `A` the same inhabitants. So a term whose
+inferred type is `T` can be used where `B` is expected as soon as `T` and `B` are syntactically equal after
+ALL their outer lifts are stripped; the lifts of the two sides need not be the same nor compose, and
+`conv_up_up` / `conv_up_refl` are not used. What lowering and raising need (the sorting of each layer,
+`wf_sort` of the target, the inequality) comes from `inversion_tUp` (`PCUICConversionBoundary.v`) applied to
+a sorting of the whole type. The expected type is sorted at every comparison of the gate. For the inferred
+type there is NO validity lemma in this fork, so the check re-infers it (`mvp_infer_app`, which has the lift
+case since stage 1).
+
+**What exists (`NestedMvpConv.v` only; no other file of `theories/` changed except the tests).**
+- `mvp_up_strip`, `mvp_isup`, `mvp_up_layersb` (every outer layer accepted by the lift oracle), and
+  `mvp_cv_lift Γ s T B := (mvp_isup T || mvp_isup B) && mvp_up_layersb T && mvp_up_layersb B &&
+  (mvp_up_strip T == mvp_up_strip B) && (if mvp_isup T then isSome (mvp_infer_app lk oki Γ T) else true)`.
+- The oracle of the gate: `mvp_cv_ext := mvp_cv_cong || mvp_cv_table mvp_tbl || mvp_cv_lift`. The stage-1
+  oracle is kept as `mvp_cv_ext_s1` with `mvp_cv_ext_of_s1` (old implies new). `mvp_gate_cv` and `mvp_copy_cv`
+  are `mvp_cv_ext`, so the comparison up to lifts lands exactly where conversion is already allowed
+  (`mvp_cmp_cv` in `mvp_infer_cv`: function type against the product, argument type against the domain,
+  telescope entries, final check), i.e. in `mvp_indexed_capb`, `mvp_order_capb`, the copy lead and the
+  container index context of `mvp_copy_capb`. The fixpoints `mvp_infer_cv` / `mvp_infer_app` are unchanged.
+- At the trivial inputs: `mvp_cv_lift_none` (constantly `false`), `mvp_cv_ext_none` still an equality with
+  `mvp_cv_cong`.
+- Soundness notion changed: `mvp_cv_sound cv` is now a typing transport
+  (`cv Γ s T B -> wf_local Σ Γ -> forall t, t : T -> B : tSort s -> t : B`); the previous notion (equality or
+  a conversion) is `mvp_cv_conv_sound`, with `mvp_cv_sound_of_conv`; `mvp_cv_{table,delta,cong}_conv_sound`
+  are the previous proofs and `mvp_cv_{table,delta,cong}_sound` follow. New: `mvp_up_lower`, `mvp_up_raise`,
+  `mvp_cv_lift_sound`, `mvp_cv_ext_sound` (three cases). No downstream file needed a change.
+
+**Accepted (tests in `ModelNestedEnvTests.v`, fixtures `up_raise_block`, `up_lower_block` inside the
+functor).** `up_raise_accepted`: index type `tUp Set Type1 nat` (also under a second lift
+`tUp Type1 Type1 (..)`) with the index argument `0 : nat`; `up_lower_accepted`: field
+`n : tUp Set Type1 nat` used as an index of type `nat`. Verdicts `(false, false, true, false, true)`:
+accepted at the inputs `up_orc` only. Controls `up_lift_ctrl`. `up_cv_lift` pins the oracle directly.
+
+**Restrictions (decidable; rejected test `up_lift_rejected`, all verdicts false).** The stripped types must
+be syntactically equal (`Set : Type1` where `tUp Set Type1 nat` is expected); every outer layer of both sides
+must be accepted by the lift oracle (`tUp Type1 Set nat` as expected type or as field type); an inferred type
+with outer lifts must be typed by `mvp_infer_app` (`n : tUp Type1 Type2 nat`, wrong source sort). Lifts
+under a binder or inside an application are NOT crossed (`up_cv_lift`, fourth component: a product whose
+codomain is lifted is not equal to the plain product).
+
+**Deviations from the design.**
+- No `mvp_up_norm` / `mvp_ty_eqb` and no use of `conv_up_up`: stripping all outer lifts on both sides accepts
+  strictly more than equality of lift normal forms and needs only `type_Raise` / `type_Lower`.
+- The comparison is an oracle of `mvp_cv_ext`, not a change of the `==` positions of `mvp_infer_app` (design
+  G2). Consequence: the sites that still use `mvp_infer_app` / `mvp_check_app` / `mvp_check_up` WITHOUT a
+  conversion oracle compare syntactically: `mvp_fields_okb`, `mvp_args_capb` (key arguments, stage 1b: the
+  type of a lifted key argument must be syntactically the parameter type), `mvp_beta_key_okb`,
+  `mvp_late_okb`, `mvp_blead_okb`, and `mvp_tele_eqb` (R2). These are the checks that E1 left syntactic.
+- Reach toward the typing block, as far as it can be said without the elaborator: class (d) of the design
+  (composed outer lifts, 2 sites) is covered by this comparison when it occurs at a `mvp_cmp_cv` position;
+  class (e) (function-typed arguments, 19 sites: a lift under a binder, needs eta and `conv_up_Prod` /
+  `conv_up_dom`) is NOT covered; class (c) is out of scope (D1).
+
+**Verification (stage 2).** Incremental builds (`NestedMvpConv.v` and its whole reverse-dependency closure up
+to `NestedEnvConsistency.v` and the test files were recompiled by them), then `fullchain_g7.sh e2s2`: all
+directories status 0 with nothing left to rebuild; the two universe python tests pass, the positivity one
+fails at its known stale last check. `Print Assumptions` of the nine public theorems: byte-identical to
+stage 1 (60 names each). No `Admitted`, `admit`, `Axiom`, new `Parameter` or fuel. NOT verified: anything on
+the real typing block.
+
+RESUME HERE (E2 stages 0, 1, 1b, 2 DONE, 2026-11-10).
+Branch `setmodel-m5`; the commit carrying this paragraph is E2 stage 2 (section "E2 stage 2 DONE" above), on
+top of stages 1b, 1, 0 (design document `setmodel/design/E2_TUP_DESIGN.md`). Do NOT rebase, never push.
+Decisions in force: user ruling on class (c) (cumulativity for inductives is separate work, nothing of it
+here); D1-D6 of the header of the design document; capture mode only, the closed gate reads no input; the
+previous gate and theorems stay by name and text, extended ones beside them (`mvp_env_okb_x`, `mvp_env_okb_u`,
+`checked_*_x`, `checked_*_u`). State: the capture gate takes the inputs `mvp_orc` (lift oracle + trace table);
+accepted with lifts: a lifted type as index argument of a result (stage 1), a closed key argument with lifts
+(stage 1b), an argument whose type equals the expected one up to outer lifts at the positions compared up to
+conversion (stage 2). Exact next action, in order: (3) K1, lifted key body (design stage 3): FIRST the
+invariance lemma of the compiler (compiled target of every previously accepted block unchanged, as
+`mvp_compile_ref` / `mvp_compile_g7e1_unchanged`), then `mvp_lam_body` / `mvp_beta1` / `mvp_beta_leaf` in
+`NestedMvpCompile.v`, `lam_occ_arg`, `mvp_beta_key_okb`, `mvp_key_indices`, the G7c-1 case of
+`NestedMvpCtorTyping.v`; (4) the untrusted elaborator `NestedMvpElab.v` (prototype
+`e2/ProbeElab3.v` in the scratchpad of the design, to be recompiled: its `.vo` is stale) and the rerun of the
+per-conjunct table (`e1w` probes) on the elaborated block, computing booleans only (never bind the
+re-annotated environment with `Eval vm_compute`), with the candidate pairs of `mvp_env_okb_u` taken from the
+lifts the elaborator emits; classify each remaining failure as class (c), class (e), a remaining
+closed-inference site (section "E2 stage 1b"), a syntactic site (section "E2 stage 2", deviations), or other.
+
+Previous RESUME HERE (E2 stages 0, 1, 1b DONE, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph is E2 stage 1b (section "E2 stage 1b DONE" above),
 on top of stage 1 and stage 0 (design document `setmodel/design/E2_TUP_DESIGN.md`). Do NOT rebase, never push.
 Decisions in force: user ruling on class (c) (cumulativity for inductives is separate work, nothing of it
