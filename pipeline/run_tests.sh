@@ -132,11 +132,11 @@ expect cut_last_line sprop "PARSE ERROR" tests/out/cut_last_line.ndjson
 # as rocq4all and fails the rocq4all parser.
 printf '%s\nnot an environment\n' "$(head -n 1 $add)" > tests/out/garbled.ndjson
 expect garbled sprop "PARSE ERROR" tests/out/garbled.ndjson
-dialect='"dialect":{"name":"rocq4all","version":"1"},'
+dialect='"dialect":{"name":"rocq4all","version":"2"},'
 sed "1s/$dialect//" $add > tests/out/no_dialect.ndjson
 expect no_dialect sprop "PARSE ERROR" tests/out/no_dialect.ndjson
 expect no_dialect_rocq rocq DECLINED tests/out/no_dialect.ndjson
-sed '1s/"version":"1"}/"version":"2"}/' $add > tests/out/dialect_version.ndjson
+sed '1s/"version":"2"}/"version":"3"}/' $add > tests/out/dialect_version.ndjson
 expect dialect_version sprop "PARSE ERROR" tests/out/dialect_version.ndjson
 sed '1s/"rocq4all"/"lean4"/' $add > tests/out/dialect_name.ndjson
 expect dialect_name sprop "PARSE ERROR" tests/out/dialect_name.ndjson
