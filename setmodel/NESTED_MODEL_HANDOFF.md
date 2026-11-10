@@ -9435,6 +9435,37 @@ run in stage A on the same sources): the ten older public theorems and the seven
 `PCUICTyping.typing` block under `mvp_env_okb_n` (with an empty table the new arm replays `nc_id` everywhere, so
 it is EXPECTED to add nothing over the cap gate, which already refuses; not checked).
 
+### Item 3, run 7 stage C DONE (2026-11-10): the τ transfer no longer asks `wf` of the target environment
+
+This closes the OPEN POINT of the stage B survey, by a third route (neither a production positivity proof for
+intermediate targets nor a criterion-generic `wf Σt`): every use of `wf Σt` in the τ transfer was
+`realized_sound_in Σ g φ Σ modeled wf eq_refl` or `instance_valuation_satisfies Σ Σ ..`, and both accept ANY
+well-formed `Σ0` with `Σ0.(universes) = Σ.(universes)`. So the sections now take
+`{Σ0 : global_env} (wellformed : wf Σ0) (heq0 : Σ0.(universes) = Σ.(universes))` in place of
+`(wellformed : wf Σ)`, and the two sections over the compiled target (`TContainer`, `NewInd`) DROP `wft : wf Σt`
+and use `wfr eq_refl` (the environment `rest`, production). No public statement changes; the gates and the
+interpretations are untouched. RESTATED internal lemmas (one more implicit `Σ0` and one more argument `heq0`
+right after the `wf` argument; callers pass `eq_refl`):
+- `ModelGenericBlockRealization.v` (module `GR`): `block_family_small`, `block_family_small_selected`, the
+  lemmas of `Section ParsFit` that use well-formedness (`mvp_target_arg_small`, `mvp_itarget_arg_small`,
+  `mvp_closed_arg_mem`, `mvp_typed_arg_mem`, `mvp_lam_arg_mem`, `mvp_target_args_tsat`,
+  `mvp_container_pars_fit`), `mvp_copy_pars_fit`. One caller adapted: `ModelNestedSourceTransfer.v:356`.
+- `ModelNestedTau.v`, `Section Img`: `tau_img_spec`, `tau_img_identity`.
+- `ModelNestedTauCopy.v`, sections `TCopy` and `TSource`: the lemmas that use well-formedness
+  (`tau_img_intro`, `tau_img_elim`, `tau_copy_realization`, `tau_source_realization`, `sfields_fwd` and their
+  helpers).
+- `ModelNestedTauSource.v`: `Section Small` (`tau_img_small` and the lemmas after it), `Section KeyFit`
+  (`tau_key_pars_fit` and its helpers), `Section TContainer` (no `wft` any more: `tau_ind_sem_transfer`,
+  `tau_sctors_corr` and the lemmas before them).
+- `ModelNestedTauNewInd.v`, `Section NewInd`: no `wft` any more, in every lemma of the section, including
+  `tau_env_model_cons` (caller adapted in `ModelNestedEnv.v`, `nested_tau_cons_checked_gen`).
+Which lemma of a section actually lost or gained the argument was not listed one by one (use `About`).
+Verified: whole `setmodel` build exit 0 (`mkall.sh`, real recompilation from `ModelGenericBlockRealization.v`
+down); `pa10.sh`: 17 public theorems, each 27 `Z.*` + 33 primitives; no forbidden construct in the diff.
+NEXT in step 4 of (G): abstract `gt` (`nested_tau_step_at g gt`, `tau_target_genv_at gt` in
+`ModelNestedTauGenv.v`; sections `Central`, `CopyCert`, `KeyFit`, `TContainer`, `NewInd` over a variable `gt`
+with `genv_ok gt`, and in `NewInd` `genv_agree (fun c => negb (tg == c)) g0 gt`), see the stage B survey.
+
 RESUME HERE (item 3, run 7 stage A: normalizing gate `mvp_env_okb_n` and M0 DONE, 2026-11-10).
 Branch `setmodel-m5`; do NOT rebase, never push. Rulings as in run 6 stage A (1: class (c) out of scope; 2: the
 η-lift β undecided, implement nothing; 3: elaborator may descend into `tCase` etc., low priority; 5 done). The

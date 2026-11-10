@@ -353,7 +353,7 @@ Proof.
   have hD : forall c d, lookup_global rest c = Some d -> lookup_global (declarations Σt) c = Some d.
   { intros c d h. cbn. case: eqb_spec => [e|_]; [|exact h]. subst c.
     move: ftg => /fresh_global_iff_lookup_global_None. congruence. }
-  pose proof (GR.mvp_copy_pars_fit Σt wft gt modeled rest kn tg md ne _ shs declared_target φ []
+  pose proof (GR.mvp_copy_pars_fit Σt wft eq_refl gt modeled rest kn tg md ne _ shs declared_target φ []
       source_instance v valid hD (C, ui, k2) cdecl Bs cu count hass hok2 hl fit) as fitA.
   set J := #|ind_bodies md| + (mvp_base rest kn tg md (C, ui, k2) + b).
   have hnth : nth_error (mvp_copy_indices rest kn tg md (C, ui, k2) cdecl) b = Some J.

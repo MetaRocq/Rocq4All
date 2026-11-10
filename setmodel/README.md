@@ -747,6 +747,11 @@ target model is obtained): the plain interpretation `block_step` of the target e
 M3 all need that iteration and are not reached. Full chain and tool tests run once: all green except the known
 last check of `tools/test-nested-positivity.py`. See `NESTED_MODEL_HANDOFF.md`, "run 7 stage B".
 
+Gate gaps after E2, item 3, run 7 stage C (2026-11-10): internal refactor, no gate change. The τ transfer
+(`tau_env_model_cons` and the sections below it) no longer asks the compiled target environment to be well
+formed: it uses any well-formed environment with the same universes (the tail `rest`). This removes the open
+point of stage B for the (G) iteration. See `NESTED_MODEL_HANDOFF.md`, "run 7 stage C".
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

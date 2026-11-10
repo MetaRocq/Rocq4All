@@ -47,7 +47,7 @@ Context {cf : checker_flags} (Σ : global_env) (g : genv) (modeled : realized_en
  (declared : declared_minductive Σ kn md)
  φ u (instance : consistent_instance_ext (Σ,φ) md.(ind_universes) u)
  v (valid : satisfies v (global_ext_constraints (Σ,φ)))
- (caps : nat -> nat) (nopi : tau_nopib kn md sel = true) (wellformed : wf Σ).
+ (caps : nat -> nat) (nopi : tau_nopib kn md sel = true) {Σ0 : global_env} (wellformed : wf Σ0) (heq0 : Σ0.(universes) = Σ.(universes)).
 
 Theorem tau_img_small As Is b body : #|As| = md.(ind_npars) -> sel b = true ->
  nth_error md.(ind_bodies) b = Some body ->
@@ -61,7 +61,7 @@ Proof.
  assert (di : declared_inductive Σ (mkInd kn b) md body) by (split; [exact declared|exact eb]).
  assert (e : tau_img g kn md sel caps u v As b Is ≡ ⋃ (repl X f)).
  { apply ZFext; intros y hy.
-   - destruct (fstS (tau_img_spec Σ g modeled kn md sel shape declared φ u instance v valid caps nopi wellformed
+   - destruct (fstS (tau_img_spec Σ g modeled kn md sel shape declared φ u instance v valid caps nopi wellformed heq0
                       As Is b y length selected) hy) as [x [hx r]].
      apply (sndS (ZFinunion _ _)). exists (f x). split; [apply (sndS (in_repl _ _ _)); exists x; split; [exact hx|reflexivity]|].
      apply ZFincomp. split; [|exact r].
@@ -69,7 +69,7 @@ Proof.
    - destruct (fstS (ZFinunion _ _) hy) as [s [hs ys]].
      destruct (fstS (in_repl _ _ _) hs) as [x [hx es]].
      have ys' := transpS (fun s => y ∈ s) es ys. apply ZFincomp in ys'.
-     apply (sndS (tau_img_spec Σ g modeled kn md sel shape declared φ u instance v valid caps nopi wellformed
+     apply (sndS (tau_img_spec Σ g modeled kn md sel shape declared φ u instance v valid caps nopi wellformed heq0
                     As Is b y length selected)).
      exists x. split; [exact hx|exact (sndS ys')]. }
  apply (transpS (fun S => S ∈ 𝕍 n) (sym e)).
@@ -87,7 +87,7 @@ Proof.
      split; [exact ttS|]. rewrite firstn_app_len. destruct fit as [_ fit]. rewrite firstn_all2 in fit; [lia|]. exact fit. }
    have small := GR.realized_completed_family_small Σ g modeled φ (mkInd kn b) md body u v (As ++ Is) di inf
      (proj1 (ibs_bodies _ _ shape b body eb)) instance valid
-     (instance_valuation_satisfies Σ Σ φ md.(ind_universes) u v wellformed eq_refl
+     (instance_valuation_satisfies Σ Σ0 φ md.(ind_universes) u v wellformed heq0
         (rm_udecl _ _ modeled kn md declared) instance valid) fit'.
    apply union_in_univ.
    + apply repl_in_univ; [exact small|]. intros x hx.
@@ -131,7 +131,7 @@ Proof.
  set (f := fun x => { y ϵ 𝕍 n ∣ tau_rel g kn md sel caps u v As (b, (Is, (x, y))) }).
  assert (e : tau_img g kn md sel caps u v As b Is ≡ ⋃ (repl X f)).
  { apply ZFext; intros y hy.
-   - destruct (fstS (tau_img_spec Σ g modeled kn md sel shape declared φ u instance v valid caps nopi wellformed
+   - destruct (fstS (tau_img_spec Σ g modeled kn md sel shape declared φ u instance v valid caps nopi wellformed heq0
                       As Is b y length selected) hy) as [x [hx r]].
      apply (sndS (ZFinunion _ _)). exists (f x). split; [apply (sndS (in_repl _ _ _)); exists x; split; [exact hx|reflexivity]|].
      apply ZFincomp. split; [|exact r].
@@ -139,7 +139,7 @@ Proof.
    - destruct (fstS (ZFinunion _ _) hy) as [s [hs ys]].
      destruct (fstS (in_repl _ _ _) hs) as [x [hx es]].
      have ys' := transpS (fun s => y ∈ s) es ys. apply ZFincomp in ys'.
-     apply (sndS (tau_img_spec Σ g modeled kn md sel shape declared φ u instance v valid caps nopi wellformed
+     apply (sndS (tau_img_spec Σ g modeled kn md sel shape declared φ u instance v valid caps nopi wellformed heq0
                     As Is b y length selected)).
      exists x. split; [exact hx|exact (sndS ys')]. }
  apply (transpS (fun S => S ∈ 𝕍 n) (sym e)).
@@ -166,7 +166,7 @@ End Small.
 
 (** ** The key arguments of a copy fit the container parameters *)
 Section KeyFit.
-Context {cf : checker_flags} (Σ : global_env) (wellformed : wf Σ) (g0 : genv) (hg0 : genv_ok g0)
+Context {cf : checker_flags} (Σ : global_env) {Σ0 : global_env} (wellformed : wf Σ0) (heq0 : Σ0.(universes) = Σ.(universes)) (g0 : genv) (hg0 : genv_ok g0)
  (tg : kername) (mt : mutual_inductive_body) (caps : nat -> nat)
  (nopi : tau_nopib tg mt xpredT = true) (sht : iblock_shape mt xpredT)
  (modeled : realized_env_model Σ (block_step g0 tg mt)) (declared : declared_minductive Σ tg mt)
@@ -258,7 +258,7 @@ Proof.
  have e := tau_rec_interp g0 hg0 tg mt caps nopi count pars ut v ut_length Bs Bs_length q E j [] hE.
  rewrite app_nil_r in e.
  refine (transpS (fun X => X ∈ _) (sym e) _).
- exact (tau_img_small Σ gt modeled tg mt xpredT sht declared φ ut instance v valid caps nopi wellformed
+ exact (tau_img_small Σ gt modeled tg mt xpredT sht declared φ ut instance v valid caps nopi wellformed heq0
           Bs [] j body Bs_length eq_refl found Bs_fit).
 Qed.
 
@@ -273,7 +273,7 @@ Proof.
  rw (interp_sort_relevant_lvl wt _ (proj1 (ibs_bodies _ _ sht j body found))).
  have e := tau_rec_interp g0 hg0 tg mt caps nopi count pars ut v ut_length Bs Bs_length q E j idx hE.
  refine (transpS (fun X => X ∈ _) (sym e) _).
- exact (tau_img_small Σ gt modeled tg mt xpredT sht declared φ ut instance v valid caps nopi wellformed
+ exact (tau_img_small Σ gt modeled tg mt xpredT sht declared φ ut instance v valid caps nopi wellformed heq0
           Bs (map (interp g' wt E) idx) j body Bs_length eq_refl found Bs_fit).
 Qed.
 
@@ -285,7 +285,7 @@ Proof.
    destruct (Sort.to_csort _ b); [apply prop_in_univ|apply prop_in_univ|apply ZFuniv_hierarchy].
  - have ht : (Σ, φ) ;;; [] |- T : tSort s.
    { exact (mvp_check_sound _ _ (Σ, φ) (fun _ => eq_refl) (mvp_mono_inst_sound _) [] T _ hck localenv_nil (mvp_ufreeb_wf _ ue T hue hfree)). }
-   destruct ((realized_sound_in Σ gt φ Σ modeled wellformed eq_refl).1 [] T _ ht) as [hw hb].
+   destruct ((realized_sound_in Σ gt φ Σ0 modeled wellformed heq0).1 [] T _ ht) as [hw hb].
    destruct hb as [hm _].
    have mm := hm v γ valid ttS.
    have e1 := interp_subst_instance gt v ut T γ (rm_ok _ _ modeled).
@@ -347,14 +347,14 @@ Proof.
  - destruct h as [hc hfree].
    refine (transpS (fun X => X ∈ _) (sym (tau_free_interp g0 tg mt caps ut v 0 a Ecap hfree)) _).
    destruct hc as [hc|hc].
-   + exact (GR.mvp_closed_arg_mem Σ wellformed gt modeled φ ut v valid ue hue ui a p Ecap γ hc).
+   + exact (GR.mvp_closed_arg_mem Σ wellformed heq0 gt modeled φ ut v valid ue hue ui a p Ecap γ hc).
    + (* E2 stage 1b: a closed key argument with lifts *)
      destruct (mvp_up_arg_okb_inv _ _ _ _ _ hc) as (L & eL & hcu & hlv & hca & hcT & hck).
      have hL : LevelSet.Subset L (global_ext_levels (Σ, φ)).
      { have h := hue. rewrite eL in h. exact h. }
      have ht : (Σ, φ) ;;; [] |- a : subst_instance ui p.(decl_type).
      { exact (NestedMvpInfer.mvp_check_up_sound (Σ, φ) (hup := hup) L [] a _ hL hck hlv localenv_nil). }
-     exact (GR.mvp_typed_arg_mem Σ wellformed gt modeled φ ut v valid ui a p Ecap γ hcu ht).
+     exact (GR.mvp_typed_arg_mem Σ wellformed heq0 gt modeled φ ut v valid ui a p Ecap γ hcu ht).
  - destruct h as (na & na' & sA & j & body & A & idx & -> & found & hty & hfree).
    refine (transpS (fun X => _ ∈ X) (interp_closedu_instance gt ui ut v γ _ (rm_ok _ _ modeled) cu) _).
    rw hty.
@@ -474,7 +474,7 @@ Let Σr := mk_global_env univs rest retro.
 Let gt := block_step g0 tg mt.
 Let g' := tau_target_genv g0 tg mt caps.
 Let gs := nested_tau_step g0 kn tg mt caps #|md.(ind_bodies)|.
-Context (wft : wf Σt) (modeled : realized_env_model Σt gt)
+Context (modeled : realized_env_model Σt gt)
   (wfr : wf Σr) (modeled0 : realized_env_model Σr g0)
   (ne : kn <> tg) (ftg : fresh_global tg rest)
   (sht : iblock_shape mt xpredT)
@@ -717,7 +717,7 @@ Proof.
   have hlen : #|k2| = ind_npars cdecl by rewrite /k2 length_map.
   have hKs : #|Ks| = ind_npars cdecl by rewrite /Ks length_map.
   assert (fitK : pars_fit gt cdecl (subst_instance_valuation ui v) Ks).
-  { exact (tau_key_pars_fit Σt wft g0 hg0 tg mt caps nopi sht modeled dt φ [] instt v valid m _ Bs cs
+  { exact (tau_key_pars_fit Σt wfr eq_refl g0 hg0 tg mt caps nopi sht modeled dt φ [] instt v valid m _ Bs cs
       ctl csl Bsl fit capfree csfit ue hue ui cu cdecl k2 count hF2). }
   set (J := #|ind_bodies md| + (mvp_base rest kn tg md (C, ui, k2) + b)).
   have hnth : nth_error (mvp_copy_indices rest kn tg md (C, ui, k2) cdecl) b = Some J.
@@ -738,7 +738,7 @@ Proof.
   have cc : forall b' j', nth_error (mvp_copy_indices rest kn tg md (C, ui, k2) cdecl) b' = Some j' -> caps j' = m.
   { intros b' j' h. exact (capscopies cdecl b' j' hcmd h). }
   pose (Is := map (interp g' w Es) (map (nested_map_names (mvp_rename kn tg)) I)).
-  pose proof (e4 := tau_copy_realization Σt gt modeled wft C cdecl xpredT ishc dc tg mt xpredT sht dt φ v valid ui instc
+  pose proof (e4 := tau_copy_realization Σt gt modeled wfr eq_refl C cdecl xpredT ishc dc tg mt xpredT sht dt φ v valid ui instc
     [] instt caps nopi _ m Ks Bs cs cc csl hKs fitK Bsl fit b J Is tb hnth).
   have hok := rm_ok _ _ modeled.
   assert (e3u : forall ind l, g_ind gt ind ui w l ≡ g_ind gt ind ui v l).
@@ -1104,7 +1104,7 @@ Proof.
   have hnpt : ind_npars mt = np := tau_target_npars.
   have Bsl : #|Bs| = ind_npars mt by rewrite hnpt.
   have Asl : #|Bs| = ind_npars md by rewrite hnp.
-  refine (tau_source_realization Σt gt modeled wft tg mt xpredT sht dt φ v valid [] instt caps nopi Bs Bsl fit
+  refine (tau_source_realization Σt gt modeled wfr eq_refl tg mt xpredT sht dt φ v valid [] instt caps nopi Bs Bsl fit
     gs md [] Bs Asl i b b' tau_body_target eq_refl ci hsort _ kn Is tau_sctors_corr).
   intros k c hk.
   have hbin : In b md.(ind_bodies) := nth_error_In _ _ hb.

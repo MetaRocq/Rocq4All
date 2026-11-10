@@ -809,7 +809,7 @@ Proof.
     replace (#|ind_bodies md| + mvp_base rest kn tg md k + b - #|ind_bodies md|) with (mvp_base rest kn tg md k + b) by lia.
     apply (mvp_caps_in_base rest (fun k => #|mvp_key_caps rest kn tg md k|) _ k b hk).
     now rw /mvp_width hcm. }
-  exact (tau_env_model_cons univs retro rest kn md g (mvp_caps_fn rest kn tg md) wft modeled (rm_ok _ _ IH) wfr IH hfresh
+  exact (tau_env_model_cons univs retro rest kn md g (mvp_caps_fn rest kn tg md) modeled (rm_ok _ _ IH) wfr IH hfresh
     (hsh (fun _ => true)) mono hcopy hkc hkl blk certs capsc (mvp_caps_fn_original rest kn tg md)
     hsrc hdeps hfo hbd hcaps hind hpn hpa hnp cls clt nop hud inoc clo).
 Qed.

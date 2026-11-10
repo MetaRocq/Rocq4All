@@ -115,7 +115,7 @@ Let gt := block_step g0 tg mt.
 Let gs := nested_tau_step g0 kn tg mt caps #|md.(ind_bodies)|.
 Let o := #|mvp_originals rest kn tg md|.
 Let body' i b := nested_declaration_body tg (mvp_instance md) o (mvp_params md) i (mvp_original_body rest kn tg md b).
-Context (wft : wf Σt) (modeled : realized_env_model Σt gt) (hg0 : genv_ok g0)
+Context (modeled : realized_env_model Σt gt) (hg0 : genv_ok g0)
   (wfr : wf Σr) (modeled0 : realized_env_model Σr g0)
   (fkn : fresh_global kn rest)
   (sht : iblock_shape mt xpredT)
@@ -237,7 +237,7 @@ Proof.
   have hl := pars_fit_len _ _ _ _ hf.
   have hl1 : #|firstn mt.(ind_npars) args| = #|md.(ind_params)|.
   { rw length_firstn Nat.min_l; [exact hl|]. exact (tau_target_npars rest kn tg md). }
-  pose proof (e := tau_ind_sem_transfer univs retro rest kn tg md g0 hg0 caps wft modeled wfr modeled0 ftg sht mono
+  pose proof (e := tau_ind_sem_transfer univs retro rest kn tg md g0 hg0 caps modeled wfr modeled0 ftg sht mono
     copy keys_consistent keys_levels φ v hv blk certs caps_copies deps fok bnd capsok idx hpa hnp i b hb
     (firstn mt.(ind_npars) args) hl1 hf1 (skipn mt.(ind_npars) args)
     (source_relevant md b src (nth_error_In _ _ hb)) (caps0 i (nth_error_Some_length hb))).
@@ -290,7 +290,7 @@ Proof.
     have hl := pars_fit_len _ _ _ _ hf0.
     have hl1 : #|firstn mt.(ind_npars) args| = mt.(ind_npars).
     { rw length_firstn Nat.min_l; [exact hl|reflexivity]. }
-    pose proof (hi := tau_img_intro Σt gt modeled wft tg mt xpredT sht (ST.declared_target univs retro rest kn tg md)
+    pose proof (hi := tau_img_intro Σt gt modeled wfr eq_refl tg mt xpredT sht (ST.declared_target univs retro rest kn tg md)
       φ v hv [] (target_instance φ) caps tau_nopi _ hl1 hf1 i _ x' x eq_refl r0).
     pose proof (hs := transpS (fun X => x ∈ X) (tau_sem_nil φ v hv i b args hb hf0) hi).
     have hbc := closedu_mindb_body md i b cls hb.
@@ -429,7 +429,7 @@ Lemma tau_rec_preimage j Is a' : a' ∈ tau_img gt tg mt xpredT caps [] v Bs j I
   exS ZFSet (fun a => a ∈ iblock_original gt tg j [] v Bs Is ∧ tau_rel gt tg mt xpredT caps [] v Bs (j, (Is, (a, a')))).
 Proof.
   intros ha'.
-  destruct (tau_img_elim Σt gt modeled wft tg mt xpredT sht (ST.declared_target univs retro rest kn tg md) φ v hv []
+  destruct (tau_img_elim Σt gt modeled wfr eq_refl tg mt xpredT sht (ST.declared_target univs retro rest kn tg md) φ v hv []
               (target_instance φ) caps tau_nopi Bs hl j Is a' eq_refl ha') as [a r].
   exists a. split; [|exact r].
   pose proof (lp := tau_domain gt tg mt xpredT caps [] v Bs _ r). cbn in lp.
@@ -456,7 +456,7 @@ Proof.
       split.
       * refine (transpS (fun X => X ∈ 𝕍 n) (sym fc) _).
         exact (tau_img_small_at Σt gt modeled tg mt xpredT sht (ST.declared_target univs retro rest kn tg md) φ []
-                 (target_instance φ) v hv caps tau_nopi wft n Bs _ j hl eq_refl fit
+                 (target_instance φ) v hv caps tau_nopi wfr eq_refl n Bs _ j hl eq_refl fit
                  (transpS (fun X => X ∈ 𝕍 n) eo s1)).
       * intros a' ha'.
         destruct (tau_rec_preimage j _ a' (transpS (fun X => a' ∈ X) fc ha')) as [a [ha r]].
@@ -527,7 +527,7 @@ Proof.
     rw List.app_nil_r in e. exact e. }
   pose proof (tsmall_vw gt v [] _ _ _ _ hgt (ctel_closed_tgt rest kn md clt i b k c hb hk) (penv_vw gt v [] mt pv hgt hPt) h) as hw.
   pose proof (corr := sctors_corr_left _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ k c
-    (tau_sctors_corr univs retro rest kn tg md g0 hg0 caps wft modeled wfr modeled0 ftg sht mono
+    (tau_sctors_corr univs retro rest kn tg md g0 hg0 caps modeled wfr modeled0 ftg sht mono
        copy keys_consistent keys_levels _ v hv blk certs caps_copies deps fok bnd capsok idx hpa hnp i b hb pv hnp' fit) hk).
   rw (ctor_target rest kn md i b k c hk) in corr.
   have ns := proj1 (forallb_assumption_spec _) (src_assum b c hbi hci).
@@ -603,7 +603,7 @@ Proof.
     rw List.app_nil_r in e. exact e. }
   have hbw := tsat_vw gs v [] _ _ _ bs hgs (ctel_closed_src md cls i b k c hb hk) (penv_vw gs v [] md pv hgs hP) hbs.
   pose proof (corr := sctors_corr_left _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ k c
-    (tau_sctors_corr univs retro rest kn tg md g0 hg0 caps wft modeled wfr modeled0 ftg sht mono
+    (tau_sctors_corr univs retro rest kn tg md g0 hg0 caps modeled wfr modeled0 ftg sht mono
        copy keys_consistent keys_levels _ v hv blk certs caps_copies deps fok bnd capsok idx hpa hnp i b hb pv hnp' fit) hk).
   rw (ctor_target rest kn md i b k c hk) in corr.
   have ns := proj1 (forallb_assumption_spec _) (src_assum b c hbi hci).
@@ -747,14 +747,14 @@ Proof.
     destruct (ctor_target_inv rest kn md i bi k ct tk) as [c [fk ->]].
     have hcin := nth_error_In _ _ fk.
     pose proof (corr := sctors_corr_left _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ k c
-      (tau_sctors_corr univs retro rest kn tg md g0 hg0 caps wft modeled wfr modeled0 ftg sht mono
+      (tau_sctors_corr univs retro rest kn tg md g0 hg0 caps modeled wfr modeled0 ftg sht mono
          copy keys_consistent keys_levels φ v hv blk certs caps_copies deps fok bnd capsok idx hpa hnp i bi hbi As hnpA hf1) fk).
     rw (ctor_target rest kn md i bi k c fk) in corr.
     have ns := proj1 (forallb_assumption_spec _) (src_assum bi c hbin hcin).
     have nt := proj2 (ibs_bodies _ _ sht i _ (ST.body_target rest kn tg md i bi hbi)) k _ (ctor_target rest kn md i bi k c fk) eq_refl.
     pose proof (fields0 := tau_fields_mono gt tg mt xpredT [] v _
       (tau_rel gt tg mt xpredT caps [] v As) (fun p h => fstS h) _ 0 _ values values' fields).
-    destruct (sfields_fwd Σt gt modeled wft tg mt xpredT sht (ST.declared_target univs retro rest kn tg md)
+    destruct (sfields_fwd Σt gt modeled wfr eq_refl tg mt xpredT sht (ST.declared_target univs retro rest kn tg md)
                 φ v hv [] (target_instance φ) caps tau_nopi As hl1 hf1 gs [] kn _ _ _ _ 0 _ _ values values'
                 ns nt corr fields0) as [[len sat] hix].
     rw (caps0 i hi) in cy. cbn in cy.
