@@ -752,6 +752,10 @@ Gate gaps after E2, item 3, run 7 stage C (2026-11-10): internal refactor, no ga
 formed: it uses any well-formed environment with the same universes (the tail `rest`). This removes the open
 point of stage B for the (G) iteration. See `NESTED_MODEL_HANDOFF.md`, "run 7 stage C".
 
+Gate gaps after E2, item 3, run 7 stage D (2026-11-10): additive only. `ModelNestedTauGenv.v` gains the
+readings over an arbitrary interpretation of the target (`nested_tau_step_at`, `tau_target_genv_at`,
+`genv_target_of`); the τ sections are not switched to them yet (recipe in the handoff, "run 7 stage D").
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

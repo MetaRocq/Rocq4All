@@ -9466,13 +9466,46 @@ NEXT in step 4 of (G): abstract `gt` (`nested_tau_step_at g gt`, `tau_target_gen
 `ModelNestedTauGenv.v`; sections `Central`, `CopyCert`, `KeyFit`, `TContainer`, `NewInd` over a variable `gt`
 with `genv_ok gt`, and in `NewInd` `genv_agree (fun c => negb (tg == c)) g0 gt`), see the stage B survey.
 
+### Item 3, run 7 stage D (2026-11-10): generic-target definitions in `ModelNestedTauGenv.v` (ADDITIVE, sections not yet switched)
+
+Added at the end of `Module TauGenv` (nothing existing changed, nothing uses them yet):
+`tau_target_genv_at gt tg mt caps`, `nested_tau_step_at g gt kn tg mt caps nb` (constructors and branches read
+from `gt` directly, no `nested_step`), `tau_target_genv_at_eq` / `nested_tau_step_at_eq` (the old definitions
+are the instances at `gt := block_step g tg mt`, by `reflexivity`),
+`genv_target_of tg g gt := (forall c u v, g.(g_const) c u v ≡ gt.(g_const) c u v) ∧ genv_agree (fun c => negb (tg == c)) g gt`
+(what the transfer asks of `gt` besides being a model: `genv_rename_on` needs ALL constants equal, not only
+those off `tg`), `block_step_target_of`, `tau_target_genv_at_ok`, `nested_tau_step_at_ok` (needs `genv_ok g`
+and `genv_ok gt`), `nested_tau_step_at_rename_on` (under `genv_target_of tg g gt`),
+`tau_target_genv_at_agree`, `nested_tau_step_at_agree`. Verified: whole build exit 0, `pa10.sh` unchanged.
+
+REMAINING for step 4 (started, then REVERTED when context ran out; the tree is green): switch the sections.
+Recipe, checked on `ModelNestedTauCorr.v` up to its first failure (work-in-progress copy in the scratchpad,
+`r7/c/ModelNestedTauCorr.v.wip`, may be lost):
+- `ModelNestedTauCorr.v`, sections `Central` and `CopyCert`: `Context (g0 : genv) (hg0 : genv_ok g0)` becomes
+  `Context (gt : genv) (hgt : genv_ok gt)` (same argument positions); delete `Let gt := block_step g0 tg mt.`;
+  `g' := tau_target_genv_at gt tg mt caps`; `tau_target_genv_agree g0 ..` becomes `tau_target_genv_at_agree gt ..`;
+  `block_step_ok g0 tg mt hg0` becomes `hgt` (lines 166, 351); internal calls `tau_free_interp g0`,
+  `tau_field_interp g0 hg0` take `gt`, `gt hgt`; every `unfold .. tau_target_genv` becomes
+  `tau_target_genv_at` (line 152 was the first failure, only for that reason).
+- `ModelNestedTauSource.v`: `KeyFit` (lines 169-186: `block_step g0 tg mt` written out in three hypotheses and
+  the `Let`), `TContainer` (474-476: `gt`, `g'`, `gs := nested_tau_step_at g0 gt ..`; four uses of
+  `nested_tau_step_rename_on g0 kn tg mt caps _` become `nested_tau_step_at_rename_on g0 gt .. htg` with a new
+  section hypothesis `htg : genv_target_of tg g0 gt`; `unfold g' at 1, tau_target_genv` at 764).
+- `ModelNestedTauNewInd.v`, `NewInd`: `gt` and `hgt` become section variables, `htg : genv_target_of tg g0 gt`
+  replaces the proof of `g0_gt_agree` (line 165) and feeds `gs_gt_rename_on` (553); `hgs` by
+  `nested_tau_step_at_ok`; the unfoldings `rw /gs /nested_tau_step /nested_step` (155, 163, 352, 718, 788)
+  become `/nested_tau_step_at`. `tau_env_model_cons` then concludes at `nested_tau_step_at g0 gt ..`; its caller
+  `nested_tau_cons_checked_gen` (`ModelNestedEnv.v`) passes `(block_step g tg mt) (block_step_ok ..)
+  (block_step_target_of ..)` and its statement stays the same up to `nested_tau_step_at_eq` (conversion).
+Then steps 1 to 3 of the (G) design.
+
 RESUME HERE (item 3, run 7 stage A: normalizing gate `mvp_env_okb_n` and M0 DONE, 2026-11-10).
 Branch `setmodel-m5`; do NOT rebase, never push. Rulings as in run 6 stage A (1: class (c) out of scope; 2: the
 η-lift β undecided, implement nothing; 3: elaborator may descend into `tCase` etc., low priority; 5 done). The
 gate `mvp_env_okb_n` / `mvp_env_okb_nu`, `genv_checked_n` and the `_n` / `_nu` theorems exist (section above);
 the ten conjuncts on the real block were NOT re-measured with the new gate (EXPECTED, not checked: with an empty
 table the pass returns the block itself up to the rebuilt `cstr_type`, so the arm adds nothing to the cap
-alternative of `mvp_env_okb_u`; only `mvp_env_okb_nu_of_u` is proved). Next: step (6); read first the section "run 7 stage B" just above (measurements: (K) and (L) both stop at `mvp_fields_okb`; survey of the τ files for step 4 of the (G) design, with its open point on `wf Σt`). Start with step 4 of (G), then steps 1 to 3, validated on `list (list T)` (the smallest (K) block) before M1. M1 (a β-redex field of the `type_Prod` shape, `lift_typing`-style
+alternative of `mvp_env_okb_u`; only `mvp_env_okb_nu_of_u` is proved). Next: step (6); read first the sections "run 7 stage B", "stage C" (the τ transfer no longer asks `wf` of the target) and "stage D" (generic-target definitions added, the recipe to switch the sections) just above (measurements: (K) and (L) both stop at `mvp_fields_okb`; survey of the τ files for step 4 of the (G) design, with its open point on `wf Σt`). Start with step 4 of (G), then steps 1 to 3, validated on `list (list T)` (the smallest (K) block) before M1. M1 (a β-redex field of the `type_Prod` shape, `lift_typing`-style
 constants over a `Judge` record, normal form `prod unit (sigT ..)` under a lift) needs (U) the lift in the
 normal form (`nc_up` exists in the replayer; the cap gate must accept the normal form at the oracle of the
 synthetic environment), (K) a container applied to non-uniform arguments and (L) a λ key; first measure, on a
