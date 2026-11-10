@@ -626,6 +626,15 @@ block the ten gate conjuncts are unchanged; the copy leads of
 later, on a beta-redex in a telescope entry (see RESUME HERE in
 `NESTED_MODEL_HANDOFF.md`).
 
+Gate gaps after E2, step 1a2 (2026-11-10): the conversion oracle has one
+beta step (`mvp_cv_beta`: the expected type is a beta-redex whose reduct is
+the inferred type; sound by `conv_beta`), guarded by the same mode flag.
+On the PCUIC typing block the ten gate conjuncts are unchanged. The
+measurement found that the elaborator leaves the bodies of constants
+unelaborated, which is what now blocks the copy leads that need an
+unfolding (`context`, `prim_val`); see RESUME HERE in
+`NESTED_MODEL_HANDOFF.md`.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

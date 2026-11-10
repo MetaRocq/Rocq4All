@@ -26,7 +26,7 @@ From MetaRocq.Common Require Import config BasicAst Universes Environment Enviro
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICTyping PCUICCumulativitySpec
   PCUICClosedTyp PCUICGuardSpecification PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICWfUniverses
   PCUICSubslet PCUICSubstitution PCUICCtxInst PCUICConversionBoundary.
-From MetaRocq.PCUIC Require PCUICEquality PCUICAlphaCase.
+From MetaRocq.PCUIC Require PCUICEquality PCUICAlphaCase PCUICAlphaAdmissible.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpCompile NestedMvpInfer NestedMvpILead.
 Set Default Goal Selector "!".
 
@@ -322,12 +322,40 @@ Definition mvp_cv_alpha (Γ : context) (s : Sort.t) (T B : term) : bool :=
 (** E2 stage 1 (E5 option T1): the oracle of the gate.  The computed traces
     ([mvp_cv_cong]), or a trace found in the table of the external inputs
     ([mvp_tbl]), or equality up to outer lifts ([mvp_cv_lift], stage 2), or
-    equality up to binder names ([mvp_cv_alpha], gate gap (d1)).  At the
+    equality up to binder names ([mvp_cv_alpha], gate gap (d1)), or one β
+    step at the head of the expected type ([mvp_cv_beta], (d1b)).  At the
     inputs [mvp_orc_none] this is [mvp_cv_cong] ([mvp_cv_ext_none]); every
     trace of the table is checked by the same checker, so the table needs
     no hypothesis. *)
-Definition mvp_cv_ext (decls : global_declarations) (Γ : context) (s : Sort.t) (T B : term) : bool :=
+Definition mvp_cv_ext_s3 (decls : global_declarations) (Γ : context) (s : Sort.t) (T B : term) : bool :=
   mvp_cv_cong decls Γ s T B || mvp_cv_table mvp_tbl Γ s T B || mvp_cv_lift Γ s T B || mvp_cv_alpha Γ s T B.
+
+(** Gate gap (d1b): ONE β step at the head of the expected type.  The
+    telescope entry of a constructor argument may be a β-redex once the
+    earlier arguments are substituted ([P x] with [P] a lambda, as in
+    [existT (fun tag => ..) tag v]).  [mvp_cv_beta Γ s T B]: [B] is
+    [(fun x => body) a] and [T] is syntactically [body{0:=a}], the codomain
+    annotation of the application node instantiates to the comparison sort,
+    and the body is typed at that codomain under the binder of the node by
+    the syntactic inference (the lambda may carry another binder name than
+    the node, so the typing of the lambda does not give this directly).
+    Sound by [conv_beta]; the other premises come from inverting the typing
+    of [B].  Read only when the mode flag [mvp_extb] is on. *)
+Definition mvp_cv_beta (Γ : context) (s : Sort.t) (T B : term) : bool :=
+  mvp_extb &&
+  match B with
+  | tApp na sA sB A Bc (tLambda _ _ _ _ _ body) a =>
+    (T == body {0 := a}) && (Bc {0 := a} == tSort s) &&
+    mvp_check_app lk oki (Γ ,, vass na sA A) body Bc
+  | _ => false
+  end.
+
+Definition mvp_cv_ext (decls : global_declarations) (Γ : context) (s : Sort.t) (T B : term) : bool :=
+  mvp_cv_cong decls Γ s T B || mvp_cv_table mvp_tbl Γ s T B || mvp_cv_lift Γ s T B || mvp_cv_alpha Γ s T B ||
+  mvp_cv_beta Γ s T B.
+
+Lemma mvp_cv_ext_of_s3 decls Γ s T B : mvp_cv_ext_s3 decls Γ s T B -> mvp_cv_ext decls Γ s T B.
+Proof. rewrite /mvp_cv_ext /mvp_cv_ext_s3 => ->. reflexivity. Qed.
 
 Lemma mvp_cv_ext_of_s2 decls Γ s T B : mvp_cv_ext_s2 decls Γ s T B -> mvp_cv_ext decls Γ s T B.
 Proof. rewrite /mvp_cv_ext /mvp_cv_ext_s2 => ->. reflexivity. Qed.
@@ -918,12 +946,44 @@ Proof.
     + cbn. exact (mvp_cv_lift_sound Γ s T B).
 Qed.
 
-Lemma mvp_cv_ext_sound decls : mvp_cv_sound (mvp_cv_ext decls).
+Lemma mvp_cv_ext_s3_sound decls : mvp_cv_sound (mvp_cv_ext_s3 decls).
 Proof.
-  intros Γ s T B. rewrite /mvp_cv_ext -/(mvp_cv_ext_s2 decls Γ s T B).
+  intros Γ s T B. rewrite /mvp_cv_ext_s3 -/(mvp_cv_ext_s2 decls Γ s T B).
   destruct (mvp_cv_ext_s2 decls Γ s T B) eqn:h.
   - intros _. exact (mvp_cv_ext_s2_sound decls Γ s T B h).
   - cbn. exact (mvp_cv_alpha_sound Γ s T B).
+Qed.
+
+(** Gate gap (d1b): the β step, by [conv_beta]. *)
+Lemma mvp_cv_beta_sound : mvp_cv_sound mvp_cv_beta.
+Proof.
+  intros Γ s T B. rewrite /mvp_cv_beta.
+  destruct mvp_extb; [|discriminate]. cbn [andb].
+  destruct B; try discriminate.
+  lazymatch goal with |- is_true (match ?f with _ => _ end) -> _ => destruct f; try discriminate end.
+  lazymatch goal with
+  | |- is_true ((_ == ?b {0 := ?x}) && (?C {0 := _} == _) && mvp_check_app _ _ (_ ,, vass ?n ?s1 ?D) _ _) -> _ =>
+    set (xbd := b); set (xar := x); set (xBc := C); set (xna := n); set (xsA := s1); set (xA := D)
+  end.
+  move=> /andP [/andP [e1 e2] hb] hw t t0 tB.
+  apply eqb_eq in e1, e2. subst T.
+  pose proof (proj1 (andb_prop _ _ (typing_wf_universes wfΣ tB))) as hu.
+  destruct (PCUICAlphaAdmissible.inversion_tApp tB) as (hj & hBc & hf & ha).
+  have hw' : wf_local Σ (Γ ,, vass xna xsA xA) by (apply All_local_env_snoc; [exact hw|exact hj]).
+  have hub : wf_universes Σ xbd.
+  { cbn in hu. move/and5P: hu => [_ _ _ _ /andP [huf _]].
+    cbn in huf. move/and5P: huf => [_ _ _ _ hub]. exact hub. }
+  have tb := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) _ xbd xBc hb hw' hub.
+  refine (type_Conv _ _ _ _ _ _ t0 tB _). rewrite -e2.
+  apply conv_Sym. exact (conv_beta _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hj hBc tb ha hf).
+Qed.
+
+Lemma mvp_cv_ext_sound decls : mvp_cv_sound (mvp_cv_ext decls).
+Proof.
+  intros Γ s T B. rewrite /mvp_cv_ext -/(mvp_cv_ext_s3 decls Γ s T B).
+  destruct (mvp_cv_ext_s3 decls Γ s T B) eqn:h.
+  - intros _. exact (mvp_cv_ext_s3_sound decls Γ s T B h).
+  - cbn. exact (mvp_cv_beta_sound Γ s T B).
 Qed.
 
 Theorem mvp_inst_check_cv_sound cv (hcv : mvp_cv_sound cv) Γ ts Δ : mvp_inst_check_cv cv Γ ts Δ -> wf_local Σ Γ ->
@@ -1177,7 +1237,7 @@ Qed.
 
 Lemma mvp_cv_ext_none lk oki decls Γ s T B :
   mvp_cv_ext lk oki (orc := mvp_orc_none) decls Γ s T B = mvp_cv_cong lk oki (orc := mvp_orc_none) decls Γ s T B.
-Proof. rewrite /mvp_cv_ext /mvp_cv_alpha mvp_cv_lift_none orb_false_r. cbn. rewrite !orb_false_r. reflexivity. Qed.
+Proof. rewrite /mvp_cv_ext /mvp_cv_alpha /mvp_cv_beta mvp_cv_lift_none orb_false_r. cbn. rewrite !orb_false_r. reflexivity. Qed.
 
 (** The inference grows with the inputs (lift oracle and mode flag): what
     was inferred at E2 stage 4 ([mvp_orc_base], flag off) is inferred with

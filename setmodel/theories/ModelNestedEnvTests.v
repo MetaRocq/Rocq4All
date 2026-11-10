@@ -2762,4 +2762,50 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   (** Previous targets: [mvp_compile] has no external-input argument (it
       does not typecheck with one), so the compiled target of a block does
       not depend on the flag and no target changed with this step. *)
+
+  (** *** Gate gap (d1b): one β step at the head of the expected type
+
+      [mvp_cv_beta]: the expected type is a β-redex [(fun x => body) a] and
+      the inferred type is its reduct.  Here the type of the index of [T]
+      is the redex [(fun _ : nat => nat) 0]; the indices [0] and [1] of the
+      constructors infer [nat].  Verdicts as in [lam_verdicts]. *)
+  Definition beta_redex (na : aname) (body a : term) :=
+    tApp nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0)
+      (tLambda na Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) body) a.
+  Definition beta_idx_block (ity : term) (i : term) :=
+    nested_declaration_block nm_source Monomorphic_ctx []
+      [{| nbv_name := "T"; nbv_captures := [];
+          nbv_indices := [{| nb_name := nm_name; nb_sort := Sort.type0; nb_type := ity |}];
+          nbv_sort := Sort.type0;
+          nbv_elimination := IntoAny; nbv_relevance := Relevant;
+          nbv_constructors := [("leaf", ncv_result [idx_zero]);
+             ("node", idx_arg idx_list_u (ncv_result [i]))] |}; idx_u_view] [].
+  (** Unchanged: the same block with the reduct as index type. *)
+  Example beta_ctrl_unchanged :
+    lam_verdicts idx_fn_env (beta_idx_block nmc_nat (idx_succ idx_zero)) = (true, true, true, true, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Accepted with the flag on only; the binder name of the lambda need
+      not be the one of the application node. *)
+  Example beta_accepted :
+    (lam_verdicts idx_fn_env (beta_idx_block (beta_redex lam_x nmc_nat idx_zero) (idx_succ idx_zero)),
+     lam_verdicts idx_fn_env (beta_idx_block (beta_redex nm_name nmc_nat idx_zero) (idx_succ idx_zero)))
+    = ((false, false, false, true, false, true), (false, false, false, true, false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Refused neighbour: an index that is not of the reduct type. *)
+  Example beta_rejected :
+    lam_verdicts idx_fn_env (beta_idx_block (beta_redex lam_x nmc_nat idx_zero) (tConst idx_fn_name []))
+    = (false, false, false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The oracle alone: accepted; flag off; inferred type not the reduct;
+      body not typed at the codomain annotation; another comparison sort. *)
+  Definition beta_cv (o : mvp_orc) (s : Sort.t) (T B : term) :=
+    NestedMvpConv.mvp_cv_ext (lookup_global idx_fn_env) NestedMvpInfer.mvp_poly_inst (orc := o) idx_fn_env [] s T B.
+  Example beta_oracle :
+    (beta_cv up_orc Sort.type0 nmc_nat (beta_redex lam_x nmc_nat idx_zero),
+     beta_cv (mvp_orc_base up_orc) Sort.type0 nmc_nat (beta_redex lam_x nmc_nat idx_zero),
+     beta_cv up_orc Sort.type0 (tInd (mkInd nmc_list_name 0) [] [nmc_nat]) (beta_redex lam_x nmc_nat idx_zero),
+     beta_cv up_orc Sort.type0 idx_zero (beta_redex lam_x idx_zero idx_zero),
+     beta_cv up_orc Sort.type1 nmc_nat (beta_redex lam_x nmc_nat idx_zero))
+    = (true, false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
 End ModelNestedEnvTests.
