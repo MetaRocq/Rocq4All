@@ -558,7 +558,20 @@ SProp proofs. Literal raw and checked syntax can differ. Correspondence with
 the original source expressions, rather than just the producer's raw payload,
 remains part of the general source round-trip work.
 
-Natural-literal synthesis is a separate route from source `XConst` references.
+`TemplateMutualExpression.v` connects checked reference metadata to structural
+expression readback. `run_mutual_import_expression_readback` proves the inverse
+for actual reachable translations of variables, sorts, references, applications,
+lambdas, products and lets, and for their successful annotations. The source
+fragment is explicit in `mutual_reference_expr`. Its metadata oracle is derived
+internally from the accepted import, including references at generated nonzero
+masks; callers supply no global reference inventory or annotation typing premise.
+This result reads the produced syntax. Lifting it through head contraction and
+assembling stored declaration/certificate payloads into complete source-file
+equality remain open.
+
+Natural-literal synthesis is a separate route from source `XConst` references;
+it is not covered by this expression lemma. Projections and strings are also
+outside its stated source fragment.
 
 Proof controls reject temporary arities, stale universe headers, wrong member
 indices, a second member stored under its own key, and constructor aliases

@@ -178,4 +178,5 @@ theories/TemplateMutualImport.v
 theories/TemplateMutualMetadata.v
 theories/TemplateMutualRecursorPersistence.v
 theories/TemplateMutualPayload.v
+theories/TemplateMutualExpression.v
 theories/TemplateMutualMetadataTests.v
