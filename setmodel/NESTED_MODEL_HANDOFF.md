@@ -5590,6 +5590,15 @@ the lambda key over `params ,,, captures` and the τ semantic layer (`tau_lam_ar
 file at the level of detail of the G6b S1 design, evaluated on the target block, and commit it before
 implementing.
 
+Full chain on the G7b-2 commit e12b2ef36 (2026-11-10): `make -k -j16` in utils, common, pcuic, template,
+export, safechecker, setmodel, pipeline all status 0. Every directory reported "nothing to be done": the subset
+builds (`make` on the four roots `NestedEnvConsistency`, `ModelNestedEnvTests`, `NestedMvpCompileTests`,
+`NestedMvpBodyCheckTests`) had already rebuilt every dependent file, and only setmodel files changed since the
+full chain on afd26b3e0 (checked afterwards: 342 setmodel `.v` files, no missing or stale `.vo`).
+`tools/test-nested-positivity.py`: 52 PASS lines, then the known failure at its last check only
+(`expected 15 PCUIC typing constructors, found 18`, not ours); `tools/test-universe-state.py` and
+`tools/test-nested-universe-sharing.py` pass.
+
 Full chain on the G7a commit 2f74c06e4: `make -k -j16` in `utils`, `common`, `pcuic`, `template`, `export`,
 `safechecker`, `setmodel`, `pipeline`, all status 0 (nothing left to rebuild after the subset chain: all 342
 setmodel `.vo` files were up to date); `tools/test-universe-state.py` and `tools/test-nested-universe-sharing.py`
@@ -5607,6 +5616,11 @@ Build notes: `scratchpad/fastchain2.sh ROOTS` (subset chain, about 3 minutes aft
 `NestedMvpTarget.v`), `scratchpad/rcchain.sh File ..` (single files; its `OCAMLPATH` is fixed), and
 `g7/runprobe.sh FILE OUT` (shows `Eval` output; the gates live in the functor `ModelNestedEnv`, so verdict probes
 must be written inside `ModelNestedEnvTests.v` or a functor over `IZFU`).
+G7b-2 build helpers (scratchpad): `mk.sh Name..` (make with dependencies on `theories/<Name>.vo` in setmodel,
+prints `MK_OK` / `MK_FAIL` and the first error) and `mkk.sh Name..` (same with `make -k`, every error).
+Use them instead of `rcchain.sh` as soon as `NestedMvpCompile.v` or `NestedMvpTarget.v` changes (`rcchain.sh`
+then fails with "inconsistent assumptions" on stale intermediate files). Verdict probes: a temporary
+`Eval vm_compute in (...)` block inside the functor of `ModelNestedEnvTests.v`, read from `mk.log`.
 
 Previous RESUME HERE (G7 design pass done, STOPPED FOR A DECISION, 2026-11-10). Branch `setmodel-m5`, base
 `origin/fully-annotated-syntax` 74c0c6d30 (0 behind). No `.v` file changed since the G6b commits.
