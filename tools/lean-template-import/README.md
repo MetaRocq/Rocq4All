@@ -538,9 +538,25 @@ readback from accepted execution. It also transports checked lookups, universe
 headers, primitive tags, exact body presence, and the certificate's primitive
 reference. `run_mutual_import_source_quotient_semantics` covers every original
 mask-zero quotient, including declarations never referenced by an expression.
-The kernel view can elaborate bodies, so normalized raw primitive readability
-is distinguished from full checked-body equality; that equality remains part
-of the general source round-trip work.
+
+`TemplateMutualPayload.v` transports the fixed primitive reader to the checked
+environment. `run_mutual_import_source_quotient_readback` covers every original
+quotient and `run_mutual_import_translated_quotient_readback` covers actual
+references at all generated masks. The checked certificate's type has the
+normal form of the operational source translation/annotation, and its body
+remains the exact primitive reference.
+
+More generally, `run_mutual_import_payload_normal_form` proves that accepted
+mutual imports preserve all declaration payloads under the existing round-trip
+normal form after naming each inductive block's internal references. Its
+constant projection gives actual checked lookups with the same normalized
+types and bodies for all constants, including recursors and certificates.
+This reuses `kernel_view_named_norm` and `kv_constant_norm`: no caller supplies
+payload equality, a typing invariant or a normalization premise. The normal
+form strips casts and contracts syntactic head expansions; it does not evaluate
+SProp proofs. Literal raw and checked syntax can differ. Correspondence with
+the original source expressions, rather than just the producer's raw payload,
+remains part of the general source round-trip work.
 
 Natural-literal synthesis is a separate route from source `XConst` references.
 
@@ -553,8 +569,9 @@ and done entries that lack their source signature certificate.
 The runtime importer and checker are unchanged.
 
 The completed-reference availability and specialization steps are finished for
-families, constructors, constants, recursors and quotients. They precede equality of source
-and target types, bodies, parameter certificates and complete source files.
+families, constructors, constants, recursors and quotients. They precede equality
+of source and target types, bodies, parameter certificates and complete source
+files.
 
 `LeanMutualBusy.v` proves that every successful translation, ensure and import
 call returns with a subset of its input busy flags. Its functional induction
@@ -569,10 +586,10 @@ a synthetic idle cached state with no emitted declarations demonstrates why the
 done-record reachability requires the separate `LeanMutualDone` proof. Another control
 checks that clearing an inner group preserves a distinct outer busy key.
 
-The remaining import-wide obligations concern quotient primitive semantics,
-temporary-signature payload semantics, declaration-body and parameter-certificate
-contents, and complete source-file equality. No importer
-algorithm, acceptance policy or kernel assumption is changed by these proofs.
+The remaining import-wide obligations concern correspondence with the original
+source types, bodies and parameter certificates, temporary-signature payload
+semantics, and complete source-file equality. No importer algorithm, acceptance
+policy or kernel assumption is changed by these proofs.
 
 The term reader retains the existing member-zero projection restriction. Formal
 fixtures are syntax controls, not well-formed-environment claims.
