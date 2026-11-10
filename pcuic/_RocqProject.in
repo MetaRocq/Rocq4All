@@ -20,6 +20,7 @@ theories/Syntax/PCUICInduction.v
 theories/Syntax/PCUICPosition.v
 theories/Syntax/PCUICReflect.v
 theories/PCUICNatRegistration.v
+theories/PCUICNatLiteralView.v
 theories/PCUICNatRegistrationTests.v
 theories/Syntax/PCUICNamelessDef.v
 theories/Syntax/PCUICOnFreeVars.v
