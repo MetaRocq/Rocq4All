@@ -287,7 +287,7 @@ Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) md.(ind_universes))
   (fkn : fresh_global kn D) (ftg : fresh_global target D) (ne : kn <> target)
   (onI : on_inductive (lift_typing typing) Σ kn md)
   (hsrc : mvp_source_okb md) (hblk : mvp_block_okb md) (hpa : forallb is_assumption md.(ind_params))
-  (hidx : mvp_indexed_okb D kn target md)
+  (hidx : mvp_indexed_capb D kn target md)
   (hfo : mvp_fields_okb D kn target md) (hcv : mvp_copies_validb D kn target md)
   (hord : mvp_order_okb D kn target md) (hsorts : mvp_copy_sorts_okb D kn target md)
   (hcopy : mvp_copy_capb D kn target md) {wd : bool} (hdeps : mvp_deps_gokb wd D kn target md).
@@ -517,7 +517,7 @@ Theorem mvp_compiled_target_environment {cf : checker_flags} {gc : GuardChecker}
   fresh_global kn rest -> fresh_global target rest -> kn <> target ->
   on_inductive (lift_typing typing) (Σ0, md.(ind_universes)) kn md ->
   mvp_source_okb md -> mvp_block_okb md -> forallb is_assumption md.(ind_params) ->
-  mvp_indexed_okb rest kn target md ->
+  mvp_indexed_capb rest kn target md ->
   mvp_fields_okb rest kn target md -> mvp_copies_validb rest kn target md ->
   mvp_order_okb rest kn target md -> mvp_copy_sorts_okb rest kn target md -> mvp_copy_capb rest kn target md ->
   mvp_deps_gokb wd rest kn target md ->
@@ -547,7 +547,7 @@ Theorem mvp_compiled_target_model {cf : checker_flags} {wd : bool} univs retro r
   fresh_global kn rest -> fresh_global target rest -> kn <> target ->
   on_inductive (lift_typing typing) (Σ0, md.(ind_universes)) kn md ->
   mvp_source_okb md -> mvp_block_okb md -> forallb is_assumption md.(ind_params) ->
-  mvp_indexed_okb rest kn target md ->
+  mvp_indexed_capb rest kn target md ->
   mvp_fields_okb rest kn target md -> mvp_copies_validb rest kn target md ->
   mvp_order_okb rest kn target md -> mvp_copy_sorts_okb rest kn target md -> mvp_copy_capb rest kn target md ->
   mvp_deps_gokb wd rest kn target md ->

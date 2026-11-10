@@ -122,6 +122,116 @@ Proof.
 Qed.
 End Inst.
 
+(** ** G7d: the same checks with [mvp_infer_app]
+
+    [mvp_inst_check_app] and [mvp_ctx_check_app] are [mvp_inst_check] and
+    [mvp_ctx_check] over the application-aware inference; their soundness
+    takes the instance oracle of [mvp_infer_app_sound]. *)
+Section InstApp.
+Context (lk : kername -> option global_decl) (oki : universes_decl -> Instance.t -> bool).
+
+Fixpoint mvp_inst_check_app (Γ : context) (ts : list term) (Δ : context) : bool :=
+  match ts, Δ with
+  | [], [] => true
+  | t :: ts, d :: Δ =>
+    match d.(decl_body), mvp_infer_app lk oki Γ d.(decl_type) with
+    | None, Some (tSort _) => mvp_check_app lk oki Γ t d.(decl_type) && mvp_inst_check_app Γ ts (subst_telescope [t] 0 Δ)
+    | _, _ => false
+    end
+  | _, _ => false
+  end.
+
+Lemma mvp_inst_check_app_length Γ ts Δ : mvp_inst_check_app Γ ts Δ -> #|ts| = #|Δ|.
+Proof.
+  induction ts as [|t ts IH] in Δ |- *; destruct Δ as [|d Δ]; cbn; try easy.
+  destruct decl_body; [discriminate|]. destruct mvp_infer_app as [[]|]; try discriminate.
+  move/andP=> [_ h]. rewrite (IH _ h) /subst_telescope mapi_length //.
+Qed.
+
+Lemma mvp_inst_check_app_forall (P : term -> Prop) Γ ts Δ :
+  (forall t T, mvp_check_app lk oki Γ t T -> P t) -> mvp_inst_check_app Γ ts Δ -> Forall P ts.
+Proof.
+  intros hP. induction ts as [|t ts IH] in Δ |- *; destruct Δ as [|d Δ]; cbn; try easy.
+  destruct decl_body; [discriminate|]. destruct mvp_infer_app as [[]|]; try discriminate.
+  move/andP=> [h1 h2]. constructor; [exact (hP _ _ h1)|exact (IH _ h2)].
+Qed.
+
+(** The application-aware checks extend the plain ones, for a larger oracle. *)
+Lemma mvp_inst_check_app_of (oki0 : universes_decl -> Instance.t -> bool)
+  (hoki0 : forall ud u, oki0 ud u -> oki ud u) Γ ts Δ :
+  mvp_inst_check lk oki0 Γ ts Δ -> mvp_inst_check_app Γ ts Δ.
+Proof.
+  induction ts as [|t ts IH] in Δ |- *; destruct Δ as [|d Δ]; cbn; try easy.
+  destruct decl_body; [discriminate|]. destruct (mvp_infer lk oki0 Γ (decl_type d)) as [T|] eqn:e; [|discriminate].
+  rewrite (mvp_infer_app_of_infer lk oki oki0 hoki0 _ _ _ e). destruct T; try discriminate.
+  move/andP=> [h1 h2]. rewrite (mvp_check_app_of_check lk oki oki0 hoki0 _ _ _ h1). exact (IH _ h2).
+Qed.
+
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
+  (hlk : forall k, lk k = lookup_env Σ.1 k)
+  (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u).
+
+Theorem mvp_inst_check_app_sound Γ ts Δ : mvp_inst_check_app Γ ts Δ -> wf_local Σ Γ ->
+  forallb (wf_universes Σ) ts -> forallb (fun d => wf_universes Σ d.(decl_type)) Δ ->
+  ctx_inst (fun Γ t T => lift_typing typing Σ Γ (TermTyp t T)) Γ ts Δ.
+Proof.
+  induction ts as [|t ts IH] in Δ |- *; destruct Δ as [|[na [b|] T s] Δ]; cbn; try easy.
+  { intros. constructor. }
+  destruct mvp_infer_app as [[]|] eqn:hT; try discriminate.
+  move=> /andP [hc hr] hw /andP [hut huts] /andP [huT huΔ].
+  constructor.
+  - split; [exact (mvp_check_app_sound lk oki Σ hlk hoki Γ t T hc hw hut)|].
+    lazymatch type of hT with _ = Some (tSort ?s') => exists s' end. split; [exact (mvp_infer_app_sound lk oki Σ hlk hoki T Γ _ hT hw huT)|]. constructor. now split.
+  - apply IH; [exact hr|exact hw|exact huts|].
+    rewrite /subst_telescope. apply forallb_forall. intros d hd.
+    apply In_nth_error in hd as [i hi]. rewrite nth_error_mapi in hi.
+    destruct (nth_error Δ i) as [d'|] eqn:hd'; [|discriminate]. injection hi as <-.
+    cbn [decl_type map_decl]. rewrite -/(wf_universes _ _) wf_universes_subst; [now constructor|].
+    move/forallb_forall: huΔ. apply. exact (nth_error_In _ _ hd').
+Qed.
+
+Fixpoint mvp_ctx_check_app (Γ : context) (Δ : context) : bool :=
+  match Δ with
+  | [] => true
+  | d :: Δ =>
+    mvp_ctx_check_app Γ Δ &&
+    match d.(decl_body), mvp_infer_app lk oki (Γ ,,, Δ) d.(decl_type) with
+    | None, Some (tSort s) => (s == d.(decl_sort)) && (relevance_of_sort s == d.(decl_name).(binder_relevance))
+    | _, _ => false
+    end
+  end.
+
+Lemma mvp_ctx_check_app_assumptions Γ Δ : mvp_ctx_check_app Γ Δ -> forall d, In d Δ -> d.(decl_body) = None.
+Proof.
+  induction Δ as [|d' Δ IH]; cbn; [easy|]. move=> /andP [h hd] d [<-|hin]; [|exact (IH h d hin)].
+  by destruct decl_body.
+Qed.
+
+Lemma mvp_ctx_check_app_of (oki0 : universes_decl -> Instance.t -> bool)
+  (hoki0 : forall ud u, oki0 ud u -> oki ud u) Γ Δ :
+  mvp_ctx_check lk oki0 Γ Δ -> mvp_ctx_check_app Γ Δ.
+Proof.
+  induction Δ as [|d Δ IH]; cbn; [easy|]. move=> /andP [h hd]. rewrite (IH h). cbn.
+  destruct decl_body; [discriminate|]. destruct (mvp_infer lk oki0 (Γ ,,, Δ) (decl_type d)) as [T|] eqn:e; [|discriminate].
+  now rewrite (mvp_infer_app_of_infer lk oki oki0 hoki0 _ _ _ e).
+Qed.
+
+Theorem mvp_ctx_check_app_sound Γ Δ : mvp_ctx_check_app Γ Δ -> wf_local Σ Γ ->
+  forallb (fun d => wf_universes Σ d.(decl_type)) Δ -> wf_local Σ (Γ ,,, Δ).
+Proof.
+  induction Δ as [|[na [b|] T s] Δ IH]; cbn; [easy| |].
+  { move=> /andP [_ h]. discriminate. }
+  move=> /andP [h hd] hw /andP [huT huΔ].
+  destruct mvp_infer_app as [[]|] eqn:hT; try discriminate.
+  move/andP: hd => [es er].
+  have hw' := IH h hw huΔ.
+  apply localenv_cons_abs; [exact hw'|].
+  split; [exact tt|]. lazymatch type of hT with _ = Some (tSort ?s') => exists s' end.
+  split; [exact (mvp_infer_app_sound lk oki Σ hlk hoki T _ _ hT hw' huT)|].
+  constructor. split; [cbn; symmetry; exact (eqb_eq _ _ es)|cbn; exact (eqb_eq _ _ er)].
+Qed.
+End InstApp.
+
 (** ** The leading-field restriction *)
 
 (** Number of leading fields (outermost first) not mentioning [C]. *)

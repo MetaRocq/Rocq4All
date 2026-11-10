@@ -315,6 +315,65 @@ Proof.
   apply/forallb_forall => c hc'. move: (hc c hc'). rewrite /mvp_cindices_retainedb. by destruct (cstr_indices c).
 Qed.
 
+(** ** G7d: applied and polymorphic result indices (capture mode)
+
+    [mvp_res_inst_appb] is [mvp_res_instb] over the application-aware
+    inference [mvp_infer_app] and the oracle [mvp_poly_inst]: the result
+    indices of a constructor with a genuine occurrence may be annotated
+    applications and may mention constraint-free polymorphic declarations.
+    [mvp_indexed_capb] is [mvp_indexed_okb] with that check; the closed
+    gate keeps [mvp_indexed_okb], which implies it
+    ([mvp_indexed_capb_of_okb]). *)
+Definition mvp_res_inst_appb (Σ : global_declarations) (kn : kername) (md : mutual_inductive_body)
+  (b : one_inductive_body) (c : constructor_body) : bool :=
+  let T := List.rev c.(cstr_args) in
+  let g := mvp_first_occ Σ kn T in
+  forallb (mvp_lower_okb (#|T| - g)) c.(cstr_indices) &&
+  mvp_inst_check_app (mvp_ext_lookup Σ kn md) mvp_poly_inst (md.(ind_params) ,,, List.rev (firstn g T))
+    (map (mvp_lower (#|T| - g)) c.(cstr_indices)) (List.rev (lift_context g 0 b.(ind_indices))).
+
+Lemma mvp_res_inst_appb_of Σ kn md b c : mvp_res_instb Σ kn md b c -> mvp_res_inst_appb Σ kn md b c.
+Proof.
+  rewrite /mvp_res_instb /mvp_res_inst_appb. move=> /andP [-> h] /=.
+  exact (mvp_inst_check_app_of _ _ _ (fun ud u h => mvp_poly_inst_of_mono ud u h) _ _ _ h).
+Qed.
+
+Definition mvp_indexed_capb (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body) : bool :=
+  forallb (fun b => forallb is_assumption b.(ind_indices) &&
+    forallb (mvp_cindices_retainedb kn target #|md.(ind_params)|) b.(ind_ctors) &&
+    (is_nil b.(ind_indices) ||
+     forallb (fun c => (#|c.(cstr_args)| <=? mvp_first_occ Σ kn (List.rev c.(cstr_args))) || mvp_res_inst_appb Σ kn md b c)
+       b.(ind_ctors)))
+    md.(ind_bodies).
+
+Lemma mvp_indexed_capb_of_okb Σ kn target md : mvp_indexed_okb Σ kn target md -> mvp_indexed_capb Σ kn target md.
+Proof.
+  move=> /forallb_forall h. apply/forallb_forall => b hb. move: (h b hb) => /andP [-> /orP [->|hn]] //=.
+  apply/orP; right. move: hn. apply forallb_impl => c _ /orP [->|hr] //.
+  by rewrite (mvp_res_inst_appb_of _ _ _ _ _ hr) orb_true_r.
+Qed.
+
+Lemma mvp_indexed_capb_spec Σ kn target md : mvp_indexed_capb Σ kn target md -> forall b, In b md.(ind_bodies) ->
+  (forall d, In d b.(ind_indices) -> d.(decl_body) = None) /\
+  (forall c t, In c b.(ind_ctors) -> In t c.(cstr_indices) ->
+     closedn (#|md.(ind_params)| + #|c.(cstr_args)|) t /\ no_ind_occ kn t /\ no_ind_occ target t) /\
+  (b.(ind_indices) = [] \/
+   forall c, In c b.(ind_ctors) -> #|c.(cstr_args)| <= mvp_first_occ Σ kn (List.rev c.(cstr_args)) \/
+     mvp_res_inst_appb Σ kn md b c).
+Proof.
+  move=> /forallb_forall h b hb. move: (h b hb) => /andP [/andP [/forallb_forall ha /forallb_forall hr] hn].
+  split; [|split].
+  - intros d hd. move: (ha d hd). rewrite /is_assumption. now destruct (decl_body d).
+  - intros c t hc ht. move: (hr c hc) => /forallb_forall /(_ t ht) /andP [/andP [h1 h2] h3]. easy.
+  - move/orP: hn => [hn|/forallb_forall hc]; [left; now destruct (ind_indices b)|right].
+    intros c hc'. move: (hc c hc') => /orP [hle|hr']; [left; now apply Nat.leb_le|right; exact hr'].
+Qed.
+
+Lemma mvp_indexed_capb_assumptions Σ kn target md : mvp_indexed_capb Σ kn target md -> forall b, In b md.(ind_bodies) ->
+  forallb is_assumption b.(ind_indices).
+Proof. move=> /forallb_forall h b hb. by move: (h b hb) => /andP [/andP [-> _] _]. Qed.
+
+
 Definition mvp_source_closedb (md : mutual_inductive_body) : bool :=
   forallb (fun b => forallb (fun c => mvp_fields_closedb #|md.(ind_params)| 0 (List.rev c.(cstr_args)))
     b.(ind_ctors)) md.(ind_bodies).
@@ -1307,13 +1366,13 @@ Lemma mvp_params_context_length : #|nested_binders_context (mvp_params md)| = np
 Proof. by rewrite /nested_binders_context List.length_rev length_map mvp_params_length. Qed.
 
 Lemma mvp_original_constructor_valid b c : mvp_source_okb md -> mvp_fields_okb Σ kn target md ->
-  mvp_indexed_okb Σ kn target md -> mvp_caps_okb Σ kn target md ->
+  mvp_indexed_capb Σ kn target md -> mvp_caps_okb Σ kn target md ->
   In b md.(ind_bodies) -> In c b.(ind_ctors) ->
   nested_constructor_valid kn target mt o (nested_binders_context (mvp_params md)) (mvp_original_constructor Σ kn target md c).2.
 Proof.
   intros hs hf hidx hcaps hb hc.
   move: hs => /forallb_forall /(_ b hb) /andP [_ /forallb_forall /(_ c hc) /andP [_ hcl]].
-  have [_ [hri _]] := mvp_indexed_okb_spec Σ kn target md hidx b hb.
+  have [_ [hri _]] := mvp_indexed_capb_spec Σ kn target md hidx b hb.
   move: hf => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) hf.
   apply mvp_fields_valid.
   - intros i d Γ' hd hl. rewrite mvp_params_context_length in hl. cbn [Nat.add].
@@ -1430,7 +1489,7 @@ Definition mvp_copies_validb Σ kn target md : bool :=
     (mvp_copies Σ kn target md).
 
 Theorem mvp_compile_valid Σ kn target md : kn <> target -> mvp_source_okb md -> mvp_fields_okb Σ kn target md ->
-  mvp_copies_validb Σ kn target md -> mvp_indexed_okb Σ kn target md ->
+  mvp_copies_validb Σ kn target md -> mvp_indexed_capb Σ kn target md ->
   All (fun bv => All (fun c => nested_constructor_valid kn target (mvp_compile Σ kn target md)
       #|mvp_originals Σ kn target md| (nested_binders_context (mvp_params md)) c.2) bv.(nbv_constructors))
     (mvp_originals Σ kn target md ++ mvp_copies Σ kn target md).

@@ -98,6 +98,55 @@ Definition idx_res_app_block := idx_node_block
   (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u (idx_arg (nfv_recursive 0 [tRel 1])
     (ncv_result [idx_id_app (tRel 2)])))).
 
+(** G7d: result indices in the [mvp_infer_app] fragment (capture mode).
+    [idx_fn : nat -> nat] is a constant with a body; the result index of
+    [node (n : nat) (u : list U) : T (idx_fn n)] is an annotated
+    application of it. *)
+Definition idx_fn_name : kername := (MPfile [], "idx_fn").
+Definition idx_fn_decl : constant_body :=
+  {| cst_type := tProd nm_name Sort.type0 Sort.type0 nmc_nat nmc_nat;
+     cst_body := Some (tLambda nm_name Sort.type0 Sort.type0 nmc_nat nmc_nat (tRel 0));
+     cst_universes := Monomorphic_ctx; cst_relevance := Relevant; cst_quot := None |}.
+Definition idx_fn_app t := tApp nm_name Sort.type0 Sort.type0 nmc_nat nmc_nat (tConst idx_fn_name []) t.
+Definition idx_fn_env := (idx_fn_name, ConstantDecl idx_fn_decl) :: nmc_ln_env.
+Definition idx_res_fn_block := idx_node_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u (ncv_result [idx_fn_app (tRel 1)]))).
+(** The same with a wrong annotation on the application (domain sort
+    [Type1]): rejected, the annotations are checked. *)
+Definition idx_res_fn_bad_block := idx_node_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u
+    (ncv_result [tApp nm_name Sort.type1 Sort.type0 nmc_nat nmc_nat (tConst idx_fn_name []) (tRel 1)]))).
+(** A constraint-free universe-polymorphic declaration,
+    [polybox@{u} (A : Type@{u}) : Type@{u} := pbx : A -> polybox A], used at
+    [polybox@{Set} nat] as the index type of the block:
+    [T : polybox nat -> Type0 := leaf : T (pbx 0)
+       | node (n : nat) (u : list U) : T (pbx n)]
+    ([mvp_poly_inst]).  [polybox_block cs] declares it with the constraints
+    [cs]; a constrained declaration is refused (first-version restriction). *)
+Definition polybox_name : kername := (MPfile [], "polybox").
+Definition polybox_view :=
+ {| nbv_name := "polybox"; nbv_captures := []; nbv_indices := []; nbv_sort := nmc_us;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("pbx", ncv_argument nm_name nmc_us nmc_us (nfv_constant (tRel 0)) (ncv_result [tRel 1]))] |}.
+Definition polybox_block (cs : UnivConstraintSet.t) :=
+  nested_declaration_block polybox_name (Polymorphic_ctx ([nAnon], cs)) [nmc_uparameter] [polybox_view] [].
+Definition polybox_env := (polybox_name, InductiveDecl (polybox_block UnivConstraintSet.empty)) :: idx_fn_env.
+Definition polybox_cstr_env :=
+  (polybox_name, InductiveDecl (polybox_block (UnivConstraintSet.singleton (nmc_ul, UnivConstraintType.ConstraintType.Le, nmc_ul)))) :: idx_fn_env.
+Definition polybox_nat := tInd (mkInd polybox_name 0) [nmc_uset] [nmc_nat].
+Definition polybox_mk t := tConstruct (mkInd polybox_name 0) 0 [nmc_uset] [nmc_nat; t].
+Definition idx_poly_block (node : nested_constructor_view) :=
+  nested_declaration_block nm_source Monomorphic_ctx []
+    [{| nbv_name := "T"; nbv_captures := [];
+        nbv_indices := [{| nb_name := nm_name; nb_sort := Sort.type0; nb_type := polybox_nat |}];
+        nbv_sort := Sort.type0; nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("leaf", ncv_result [polybox_mk idx_zero]); ("node", node)] |}; idx_u_view] [].
+Definition idx_res_poly_block := idx_poly_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u (ncv_result [polybox_mk (tRel 1)]))).
+(** Both: [node (n : nat) (u : list U) : T (pbx (idx_fn n))]. *)
+Definition idx_res_poly_fn_block := idx_poly_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u (ncv_result [polybox_mk (idx_fn_app (tRel 1))]))).
+
 (** G7b-1 (B9): a key argument naming the block at closed index arguments.
     [T : nat -> Type0 := leaf : T 0 | node (l : list (T 0)) : T 1]. *)
 Definition kidx_list a := nfv_constant (tInd (mkInd nmc_list_name 0) [] [a]).
@@ -819,6 +868,29 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Example idx_res_app_rejected : mvp_nested_okb nmc_ln_env nm_source idx_res_app_block = false.
   Proof. vm_compute. reflexivity. Qed.
   Example idx_res_app_rejected_cap : mvp_nested_cap_okb nmc_ln_env nm_source idx_res_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G7d: in capture mode the result indices are read by [mvp_infer_app]
+      with the oracle [mvp_poly_inst] ([mvp_indexed_capb]); the closed gate
+      keeps [mvp_indexed_okb].  A lambda-headed application stays outside
+      the fragment. *)
+  Example idx_res_app_indexed_cap_rejected :
+    mvp_indexed_capb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) idx_res_app_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Definition g7d_verdicts env md :=
+    (mvp_indexed_okb env nm_source (mvp_target_name env nm_source) md,
+     mvp_indexed_capb env nm_source (mvp_target_name env nm_source) md,
+     mvp_nested_okb env nm_source md, mvp_nested_cap_okb env nm_source md).
+  Example idx_res_fn_accepted_cap : g7d_verdicts idx_fn_env idx_res_fn_block = (false, true, false, true).
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_fn_env_ok : mvp_env_okb ((nm_source, InductiveDecl idx_res_fn_block) :: idx_fn_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_fn_bad_rejected : g7d_verdicts idx_fn_env idx_res_fn_bad_block = (false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_poly_accepted_cap : g7d_verdicts polybox_env idx_res_poly_block = (false, true, false, true).
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_poly_fn_accepted_cap : g7d_verdicts polybox_env idx_res_poly_fn_block = (false, true, false, true).
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_res_poly_cstr_rejected : g7d_verdicts polybox_cstr_env idx_res_poly_block = (false, false, false, false).
   Proof. vm_compute. reflexivity. Qed.
 
   (** G7b-1 (B9, first stage): a key argument may name the block at CLOSED

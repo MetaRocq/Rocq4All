@@ -6503,7 +6503,112 @@ Reading of the table.
    in this table yet because those fields fail earlier (unrecognised); it will with `mvp_poly_inst`. The
    fully annotated syntax has no cumulativity, `annotate` inserts no `tUp`, and the pass must not insert one.
 
-RESUME HERE (G7d-0 DONE, 2026-11-10). Branch `setmodel-m5`. G7d-0 is the commit carrying this paragraph, on
+### G7d-1 DONE (2026-11-10): `mvp_infer_app`, `mvp_poly_inst`, applied/polymorphic result indices (capture mode)
+
+First part of G7d proper (decision D2). What exists now:
+
+- `NestedMvpInfer.v`, appended (nothing existing changed): `mvp_infer_app lk oki Γ t` = `mvp_infer` plus the
+  case `tApp na sA sB A B f a` (relevance of `sA` vs `na`; `A` inferred to `tSort sA` in `Γ`; `B` to `tSort sB` in
+  `Γ ,, vass na sA A`; `f` to exactly `tProd na sA sB A B`; `a` to `A`; result `B {0 := a}`; all syntactic
+  equalities, no conversion, no `tLambda` case). `mvp_check_app`. `mvp_infer_app_of_infer oki0 (hoki0 : oki0 ⊆ oki)`:
+  `mvp_infer lk oki0 Γ t = Some T -> mvp_infer_app lk oki Γ t = Some T` (extension, and monotone in the oracle).
+  Soundness `mvp_infer_app_sound` (rule `type_App`), with the REFINED oracle hypothesis
+  `hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u`: the declared-levels
+  part of a polymorphic instance comes from the `wf_universes` hypothesis soundness already has.
+  `mvp_poly_inst ud u` := `u = []` for `Monomorphic_ctx`; `(#|u| == #|c.1|) && UnivConstraintSet.is_empty c.2` for
+  `Polymorphic_ctx c`. `mvp_poly_inst_of_mono`, `mvp_poly_inst_sound`.
+  FIRST-VERSION RESTRICTION R6: a polymorphic declaration with a nonempty constraint set is refused by
+  `mvp_poly_inst` (decidable; widening = check `valid_constraints` of the instantiated constraints against the
+  global graph, which needs a constraint-entailment decision procedure; nothing accepted today is affected, the old
+  oracle `mvp_mono_inst` refuses every nonempty instance). Pinned by `idx_res_poly_cstr_rejected`.
+- `NestedMvpILead.v`, new `Section InstApp` after `End Inst.`: `mvp_inst_check_app`, `mvp_ctx_check_app` with
+  `_length`/`_forall`/`_assumptions`, the extension lemmas `mvp_inst_check_app_of`, `mvp_ctx_check_app_of`, and
+  soundness `mvp_inst_check_app_sound`, `mvp_ctx_check_app_sound` (same statements as the plain ones).
+- `NestedMvpTarget.v`: `mvp_res_inst_appb` (= `mvp_res_instb` over `mvp_inst_check_app (mvp_ext_lookup Σ kn md)
+  mvp_poly_inst`), `mvp_res_inst_appb_of`, `mvp_indexed_capb` (= `mvp_indexed_okb` with that check),
+  `mvp_indexed_capb_of_okb`, `mvp_indexed_capb_spec`, `mvp_indexed_capb_assumptions`. Every PROOF consumer of the
+  result-index check (`mvp_original_constructor_valid`, `mvp_compile_valid`, the section hypothesis of
+  `NestedMvpCtorTyping.v` with `orig_res_inst`, `NestedMvpBodyCheck.v`, `nested_target_step_cap`) now takes
+  `mvp_indexed_capb`; `mvp_indexed_okb` itself and its lemmas are unchanged.
+- Gates (`ModelNestedEnv.v`, `ModelNestedStep.v`): the CLOSED gate `mvp_nested_block_checksb` / `mvp_block_checksb`
+  keeps `mvp_indexed_okb` verbatim and converts with `mvp_indexed_capb_of_okb` at the call of
+  `mvp_compiled_target_environment`. The CAPTURE gate `mvp_nested_cap_checksb` has `mvp_indexed_capb` in place of
+  `mvp_indexed_okb` (implied by the old conjunct, so everything accepted before is accepted).
+  `mvp_nested_okb_of_cap` takes the extra hypothesis `mvp_indexed_okb`; new `mvp_nested_okb_indexed`.
+- `genv_checked`: the discriminator between `nested_step` and `nested_tau_step` is now
+  `mvp_copy_okb && mvp_deps_okb && mvp_indexed_okb` (same move as G7b-2). Both gates contained `mvp_indexed_okb`
+  before, so on every block accepted before G7d-1 the third conjunct is true and the branch is unchanged; a block
+  whose result indices pass only `mvp_indexed_capb` is a capture-mode block (interpreted by `nested_tau_step`, with
+  or without captures). `nested_env_checked` proof adapted; final theorems untouched.
+
+Tests (`ModelNestedEnvTests.v`; no existing verdict changed, so there is NO FLIP of an existing test; the shapes
+below are new and were rejected before G7d-1 by `mvp_indexed_okb`, as their first component still shows).
+`g7d_verdicts env md` = (`mvp_indexed_okb`, `mvp_indexed_capb`, `mvp_nested_okb`, `mvp_nested_cap_okb`):
+`idx_res_fn_accepted_cap` (result index `idx_fn n`, an annotated application of a constant) = (false, true, false,
+true); `idx_res_fn_env_ok`; `idx_res_poly_accepted_cap` (index type `polybox@{Set} nat`, result index `pbx n`) and
+`idx_res_poly_fn_accepted_cap` (`pbx (idx_fn n)`) = (false, true, false, true). Rejected pins:
+`idx_res_fn_bad_rejected` (wrong sort annotation on the application), `idx_res_poly_cstr_rejected` (R6),
+`idx_res_app_indexed_cap_rejected` (lambda-headed application: `mvp_infer_app` has no `tLambda` case; the old
+`idx_res_app_rejected`/`_cap` still hold).
+
+NOT yet moved to the application-aware inference (still `mvp_infer` with `mvp_mono_inst`): the later-field checks
+(`mvp_late_okb`, `mvp_orig_lead_okb`), the container-side checks shared by both modes (`mvp_copy_lead_okb`,
+`mvp_copy_indices_okb`), and the key-argument checks of capture mode (`mvp_args_capb`, `mvp_beta_key_okb`,
+`mvp_clamn_arg_mb`, capture binders). See "G7d-2" below / RESUME HERE.
+
+#### Measured reach of D2 on the real block, and blocker B14 (prototype probes, 2026-11-10)
+
+A proof-free prototype of the application-aware inference with the polymorphic oracle was run on the RE-ANNOTATED
+typing block and environment (`$S/g7d1/Probe27.v`, `Probe28.v`):
+
+- Result indices: of the four constructors that need the check (`type_Ind`, `type_Construct`, `type_Proj`,
+  `type_Prim`) only `type_Construct` passes (it needs the polymorphic `list`). Over all 18 constructors the result
+  indices infer on `type_Sort`, `type_Construct`, `type_Conv`, `type_Up`, `type_Raise`, `type_Lower`.
+- Container index contexts: `ctx_inst` passes (`list term`, polymorphic instance only); `primitive_typing_hyps`
+  fails (`prim_val term`); `All_local_env`, `conv_ctx_inst` pass; `All`, `All2i` pass only inside their parameter
+  context (the G7e item).
+- Container constructors: `ctx_inst` fields infer, its result indices do not; `primitive_typing_hyps` does not.
+- Why `mvp_args_capb` fails on the two collected keys: for `ctx_inst` ONLY because `mvp_tele_okb` requires
+  `mvp_univ_free` of the lambda telescope codomain `context -> term -> term -> Type@{l}` (obstacle U1); every other
+  sub-check of the lambda key passes. For `primitive_typing_hyps` the codomain sort of the lambda differs from the
+  sort of the container's parameter telescope (U2 below).
+
+Three obstacle families, none of which D2 addresses:
+
+- U1 (`mvp_univ_free` on telescopes and capture types that mention real levels). The requirement was a cheap way to
+  get `wf_universes` and instance-invariance; on the real block every sort is a real level. Replace by a
+  declared-levels test (`wf_universeb` against the global level set, decidable) where the proof only needs
+  `wf_universes`; where it needs invariance under the key instance, `closedu 0` is already there. To be designed
+  with G7e.
+- U2 = NEW BLOCKER B14, implicit cumulativity of the source. The fully annotated system has no cumulativity rule
+  (explicit `tUp`, rules `type_Up`/`type_Raise`/`type_Lower`), and `annotate` inserts no `tUp`. The quoted source
+  uses cumulativity everywhere a monomorphic constant or inductive with a parameter `A : Type@{l}` is applied to
+  `term : Type@{9-level max}` (`decl_type`, `subst_instance`, `rev`, `dtype`, `prim_val`, `context_decl`,
+  `binder_annot name`, `predicate`, `branch`, `def`, `mfixpoint`), and where a container's predicate parameter
+  sort differs from the block's sort (`primitive_typing_hyps`). These subterms are ILL-TYPED AS TRANSLATED in the
+  fully annotated system: no gate extension can accept them, and `mvp_reannot` must not repair them (it would
+  change the shape). Options: (i) a `tUp`-inserting elaborator on the setmodel side (untrusted, shape-changing: the
+  shape pin `annot_erase` would have to become "equal up to `tUp`"), plus a `tUp` case in `mvp_infer_app` whose
+  soundness needs `leq_sort` on the global constraints, i.e. a decidable sufficient test (level-subset, or a
+  constraint-graph check); (ii) the same elaboration on the safechecker side when a faithful translation is written
+  there (D1's alternative (a)); (iii) restate the gate on a system with cumulativity (excluded for now: "do not
+  integrate any cumulativity branch"). This is a coordinator/user decision; nothing was implemented.
+- U3 = B13 (capture sort vs container sort, recorded with G7d-0).
+- plus δ (B3): `aname` vs `binder_annot name` (`type_Prod`/`Lambda`/`LetIn`/`App`), `context` vs `list context_decl`
+  (`type_Case`).
+
+So on the real block D2 moves `mvp_res_instb` on one constructor and the index context of `ctx_inst`; the machinery
+is nevertheless the prerequisite of every option above (the `tUp` case would be one more case of `mvp_infer_app`).
+
+RESUME HERE (G7d-1 DONE, 2026-11-10). Branch `setmodel-m5`. G7d-1 is the commit carrying this paragraph, on top of
+G7d-0 `86d24981f`. Setmodel builds green and `Print Assumptions checked_sprop_consistency` is unchanged (27 IZFU
+`Z.*` parameters and the primitive Int63/Float/String axioms); the FULL chain was last run for G7d-0 and must be
+rerun before G7d is declared finished. Do NOT rebase onto `origin/fully-annotated-syntax` (it moved by one commit,
+233110be3; the coordinator handles rebases). Next: G7d-2 = move the remaining capture-mode checks to
+`mvp_infer_app`/`mvp_poly_inst` (list in the paragraph above), each as `old || new` or implied by the old one,
+closed gate untouched; then the G7e design pass, which must also take U1, B13 and B14 into account.
+
+Previous RESUME HERE (G7d-0 DONE, 2026-11-10). Branch `setmodel-m5`. G7d-0 is the commit carrying this paragraph, on
 top of 27457dc8c. Base `origin/fully-annotated-syntax` 74c0c6d30 at the start of the session; do NOT rebase
 (process note above). Nothing is pushed by the agents.
 

@@ -446,6 +446,14 @@ vacuously on `Type0` placeholders, now fails on the real sorts (blocker B13
 in the handoff). Never read back the re-annotated environment with
 `Eval vm_compute` (minutes, tens of gigabytes); compute booleans on it.
 
+G7d-1 is done (2026-11-10): `mvp_infer_app` (inference with a `tApp` case)
+and `mvp_poly_inst` (constraint-free polymorphic instances) exist with
+soundness, and the capture gate reads the result indices of a block with
+them (`mvp_indexed_capb`); the closed gate is unchanged. Measured on the
+re-annotated typing block this unlocks one constructor only: the real
+obstacle is the implicit cumulativity of the quoted source (blocker B14 in
+the handoff), which needs a decision.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
