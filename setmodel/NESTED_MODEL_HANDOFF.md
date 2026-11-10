@@ -9601,6 +9601,28 @@ Verified at `8c70c8afe`: whole `setmodel` build exit 0 (`mkall.sh`); `pa10.sh`: 
 `Admitted` / `admit` / `Axiom` / `Parameter` / fuel; `NestedEnvConsistency.v` and every gate definition
 untouched (the diff is 4 files, 76 insertions, 81 deletions, proofs and section contexts only).
 
+### Item 3, run 8 stage B (2026-11-10): the real block under the normalizing arm (measurements, no code change)
+
+Scratch `k1/b/N6.v` (needs `k1/b/C1.vo` recompiled first, 3 minutes; then 14 s, 1.7 GB), on the elaborated
+real block `md2` (one body, 18 constructors, parameters all assumptions, no projections), EMPTY certificate table:
+- `mvp_norm_block (mvp_norm_lk rest2 kn2 md2) [] kn2 md2 = None`: the pass REFUSES the real block. So the
+  sentence "EXPECTED, not checked: with an empty table the pass returns the block itself" of the previous
+  RESUME HERE is FALSE for the real block; under `mvp_env_okb_n` (any table) the real block can only be
+  accepted through the `mvp_block_okb_x` alternative, never through the normalizing arm as it stands.
+- The only cause is restriction (ii), no let-in constructor argument: `mvp_norm_ctor` succeeds on 17
+  constructors and fails on `type_Case` alone (18 arguments, 2 of them let-ins, exactly those 2 refused by
+  `mvp_norm_decl`). The two let-ins are at positions 10 and 11 (from 0, declaration order); their bodies are
+  applications, their types `context` (a constant) and `term`; the block occurs in neither body nor type
+  (`no_ind_occ kn2`). So lifting (ii) for BLOCK-FREE let-in fields (keep the declaration unchanged, `nc_id`,
+  body and type untouched) is required before any certificate can matter on the real block. Not done in this
+  run: `mvp_norm_decl` returns `None` on a body by design, and the transport `tconv_tele_ceqv` /
+  `nb_env_model_cons_tele` (`ModelNestedNormBlock.v`) is stated for telescopes of assumptions; whether the
+  D6 transport and `mvp_norm_on_inductive` go through with unchanged let-in declarations was not examined.
+- Ten conjuncts on the real block (`k1/b/E4.v`, rerun at this commit): unchanged
+  `[F;T;T;F;F;F;T;F;F;F]` at both oracles; per-key vectors unchanged (`ctx_inst` all true,
+  `primitive_typing_hyps` `[T;T;T;F]`).
+Not measured in this run: `type_Fix` 11, `type_Conv` 8 (`convSpec0`).
+
 RESUME HERE (item 3, run 8 stage A: step 4 of (G) done; iteration blocked at `tau_block_okb`, DECISION NEEDED, 2026-11-10).
 Branch `setmodel-m5`, do NOT rebase, never push. Rulings unchanged (class (c) out of scope; η-lift β undecided,
 implement nothing; elaborator inserts lifts only; `ncs` stays an explicit argument; the normalizing arm stays
@@ -9614,8 +9636,10 @@ first narrow version: accept in `mvp_key_arg` a key argument that is a container
 arguments are `nested_arg` (the (K) shape, no lambda), make `mvp_keys` enumerate the inner occurrence first and
 `mvp_copy_field_m` rewrite the instantiated copy field to the inner copy; target to reproduce: the compiled
 target of the un-nested mutual block (probe `r7/T3.v`); then the `tau_key_pars_fit` case. Independent of the
-choice and still open: the ten conjuncts of the real block under `mvp_env_okb_n` (not measured), the real
-fields behind no ruling (`type_Fix` 11; `type_Conv` 8 = `convSpec0`; the let-in fields `type_Case` 10, 11).
+choice and still open (see "run 8 stage B" just above): the normalizing pass REFUSES the real block at its two
+block-free let-in fields (`type_Case` 10, 11; restriction (ii)), so lifting (ii) for block-free let-ins comes
+before any certificate work on the real block; the real fields behind no ruling (`type_Fix` 11; `type_Conv` 8 =
+`convSpec0`) are not measured.
 Scratch (scratchpad): `mk.sh` / `mkk.sh` (bare names), `mkall.sh`, `pa10.sh`, `r7/rc.sh <name>`; probes
 `r7/T1.v` ((K)/(L) conjuncts), `r7/T2.v` (`tau_block_okb` on the intermediate target; needs
 `Import E.Tau E.TauGenv E.TauCorr` and `Require ModelNestedTau`), `r7/T3.v` (un-nested mutual block);

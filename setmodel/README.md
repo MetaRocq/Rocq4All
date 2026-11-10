@@ -764,6 +764,11 @@ plain compiled target (`tau_block_okb` is false on the intermediate target of `l
 copies (`list (list T)`, `pbox (fun _ => list T)`, M1 to M3) are still refused. A design decision is pending
 (options O1 to O4 in `NESTED_MODEL_HANDOFF.md`, "run 8 stage A").
 
+Gate gaps after E2, item 3, run 8 stage B (2026-11-10): no code change. Measured on the real `typing` block:
+the normalizing pass refuses it with any certificate table, because of the two block-free let-in fields of
+`type_Case` (the pass refuses every let-in constructor argument); the ten gate conjuncts are unchanged. See
+`NESTED_MODEL_HANDOFF.md`, "run 8 stage B".
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
