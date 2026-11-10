@@ -232,9 +232,15 @@ Inductive tau_lamn : nat -> term -> term -> Prop :=
 Definition tau_lamn_arg (ui : Instance.t) (a : term) (p : context_decl) : Prop :=
  tau_lamn m a (subst_instance ui p.(decl_type)).
 
+(** Gate gap (d2): a parameter variable of the block, at a parameter whose
+    type is the (block-free, closed) type of the container parameter. *)
+Definition tau_par_arg (ui : Instance.t) (a : term) (p : context_decl) : Prop :=
+ exists i d, a = tRel (m + i) /\ nth_error mt.(ind_params) i = Some d /\ d.(decl_body) = None /\
+  d.(decl_type) = subst_instance ui p.(decl_type) /\ tau_free tg 0 d.(decl_type) = true.
+
 Definition tau_arg_g (ui : Instance.t) (a : term) (p : context_decl) : Prop :=
  p.(decl_body) = None /\ (tau_direct_arg ui a p \/ tau_closed_arg ui a p \/ tau_lam_arg ui a p \/ tau_cap_arg ui a p \/
-   tau_idirect_arg ui a p \/ tau_lamn_arg ui a p).
+   tau_idirect_arg ui a p \/ tau_lamn_arg ui a p \/ tau_par_arg ui a p).
 
 Lemma tau_cap_env_pars i : Ecap (m + i) ≡ penv gt wt mt Bs i.
 Proof.
@@ -316,7 +322,23 @@ Qed.
 Lemma tau_arg_mem ui (cu : closedu_instance 0 ui) a p γ : tau_arg_g ui a p ->
  interp g' wt Ecap a ∈ interp gt (subst_instance_valuation ui v) γ p.(decl_type).
 Proof.
- intros [_ [h|[h|[h|[h|[h|h]]]]]].
+ intros [_ [h|[h|[h|[h|[h|[h|h]]]]]]].
+ 7:{ (* gate gap (d2): a parameter variable of the block *)
+     destruct h as (i & d & -> & hd & hb & hty & hfree).
+     refine (transpS (fun X => _ ∈ X) (interp_closedu_instance gt ui ut v γ _ (rm_ok _ _ modeled) cu) _).
+     rw -hty. cbn [interp].
+     refine (transpS (fun y => y ∈ _) (sym (tau_cap_env_pars i)) _).
+     unfold penv.
+     assert (hts : tsat gt wt (ptel mt) junk Bs).
+     { pose proof Bs_fit as fit0. destruct fit0 as [_ fit].
+       rewrite firstn_all2 in fit; [lia|]. exact fit. }
+     have hlt := nth_error_Some_length hd.
+     assert (hq : nth_error (ptel mt) (#|mt.(ind_params)| - S i) = Some d).
+     { unfold ptel. rw -nth_error_rev; [exact hlt|exact hd]. }
+     have hmem := tsat_nth _ _ _ _ _ _ _ hts hq hb.
+     have el : #|ptel mt| - S (#|mt.(ind_params)| - S i) = i by (unfold ptel; rw List.length_rev; lia).
+     rw el in hmem.
+     refine (transpS (fun X => _ ∈ X) (interp_closed gt wt 0 _ _ γ _ hfree (fun n hn => match Nat.nlt_0_r n hn with end)) hmem). }
  6:{ refine (transpS (fun X => _ ∈ X) (interp_closedu_instance gt ui ut v γ _ (rm_ok _ _ modeled) cu) _).
      exact (tau_lamn_mem m a _ h Ecap γ tau_cap_env_pars). }
  - destruct h as (j & body & -> & found & hty).
@@ -546,6 +568,17 @@ Proof.
  induction hargs as [|a p args ps h _ IH]; constructor.
  - split; [exact (hpa' p (or_introl eq_refl))|].
    unfold mvp_arg_capb in h.
+   destruct (mvp_par_arg_okb ue rest md capsk k.1.2 a p) eqn:e00.
+   { (* gate gap (d2): a parameter variable of the block *)
+     right; right; right; right; right; right.
+     destruct (mvp_par_arg_okb_inv _ _ _ _ _ _ _ e00) as (i & d & T' & -> & hn & et & hcT & hfree & hck).
+     exists i, (nested_binder_decl (mvp_param_binder d)).
+     split; [reflexivity|split; [|split; [reflexivity|split; [exact et|]]]].
+     - rw /mt. cbn [mvp_compile nested_declaration_block ind_params].
+       rw /nested_binders_context /mvp_params map_rev List.rev_involutive map_map nth_error_map hn. reflexivity.
+     - cbn [decl_type nested_binder_decl mvp_param_binder vass nb_type]. rw et.
+       exact (tau_free_of_check ue hue _ _ hck hfree). }
+   rewrite orb_false_r in h.
    destruct (mvp_up_arg_okb ue rest k.1.2 a p) eqn:e0.
    { (* E2 stage 1b: a closed key argument with lifts *)
      right; left.
@@ -584,7 +617,7 @@ Proof.
      - exact (tau_free_of_check ue hue _ _ hck hfree). }
    destruct (mvp_clamn_arg_mb ue rest tg md capsk k.1.2 a p) eqn:e5.
    { (* G7c-3: a lambda telescope whose body is the block *)
-     right; right; right; right; right.
+     right; right; right; right; right; left.
      exact (tau_lamn_of_spec ue hue capsk [] a _ (mvp_clamn_mbP _ _ _ _ _ _ _ _ e5)). }
    rewrite !orb_false_r in h. destruct (orb_prop _ _ h) as [h'|hcd]; [destruct (orb_prop _ _ h') as [hc|hid]; clear h'|].
    3:{ (* G7b-2: a direct argument at index arguments over the captures *)

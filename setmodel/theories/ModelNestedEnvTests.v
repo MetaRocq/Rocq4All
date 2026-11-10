@@ -2808,4 +2808,74 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
      beta_cv up_orc Sort.type1 nmc_nat (beta_redex lam_x nmc_nat idx_zero))
     = (true, false, false, false, false).
   Proof. vm_compute. reflexivity. Qed.
+  (** Gate gap (d2): a block parameter variable as key argument.  The
+      container [nbox (n : nat) (A : Type0) := mk : A -> nbox n A] has a
+      value parameter; the block [Tree (n : nat) := leaf | node (h : nbox n
+      (Tree n))] passes its own parameter there.  [mvp_par_arg_okb] accepts
+      it (the variable is a block parameter whose declared type is,
+      syntactically, the closed type of the container parameter), under the
+      mode flag only: the six verdicts are those of [lam_verdicts]. *)
+  Definition nbox_name : kername := (MPfile [], "nbox").
+  Definition nbox_view :=
+   {| nbv_name := "nbox"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+      nbv_elimination := IntoAny; nbv_relevance := Relevant;
+      nbv_constructors := [("mk", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tRel 0))
+          (ncv_result [tRel 2; tRel 1]))] |}.
+  Definition nbox_block :=
+    nested_declaration_block nbox_name Monomorphic_ctx [ctxbox_n; nmd_parameter] [nbox_view] [].
+  Definition nbox_env := (nbox_name, InductiveDecl nbox_block) :: nmc_mix_env.
+  Definition par_tree (ps : list term) := tInd (mkInd nm_source 0) [] ps.
+  Definition par_block (pars : list nested_binder) (leafres key res : list term) :=
+    nested_declaration_block nm_source Monomorphic_ctx pars
+     [{| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+         nbv_elimination := IntoAny; nbv_relevance := Relevant;
+         nbv_constructors := [("leaf", ncv_result leafres);
+           ("node", ncv_argument nm_name Sort.type0 Sort.type0
+              (nfv_constant (tInd (mkInd nbox_name 0) [] key)) (ncv_result res))] |}] [].
+  (** [Tree (n : nat) := leaf | node (h : nbox n (Tree n))] *)
+  Definition par_var_block := par_block [ctxbox_n] [tRel 0] [tRel 0; par_tree [tRel 0]] [tRel 1].
+  (** [Tree (n : nat) := leaf | node (h : nbox 0 (Tree n))]: a closed key
+      argument, accepted before this step. *)
+  Definition par_closed_block := par_block [ctxbox_n] [tRel 0] [idx_zero; par_tree [tRel 0]] [tRel 1].
+  (** [Tree (A : Type0) := leaf | node (h : nbox A (Tree A))]: the parameter
+      has another type than the container parameter. *)
+  Definition par_bad_block := par_block [nmd_parameter] [tRel 0] [tRel 0; par_tree [tRel 0]] [tRel 1].
+  (** [Tree (n m : nat) := leaf | node (h : nbox #j (Tree n m))] *)
+  Definition par_two_block (j : nat) :=
+    par_block [ctxbox_n; ctxbox_n] [tRel 1; tRel 0] [tRel j; par_tree [tRel 1; tRel 0]] [tRel 2; tRel 1].
+  (** A variable beyond the block parameters. *)
+  Definition par_oob_block := par_block [ctxbox_n] [tRel 0] [tRel 1; par_tree [tRel 0]] [tRel 1].
+
+  Example par_env_ok : mvp_env_okb nbox_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example par_ctrl_unchanged :
+    lam_verdicts nbox_env par_closed_block = (true, true, true, true, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  Example par_accepted :
+    (lam_verdicts nbox_env par_var_block,
+     lam_verdicts nbox_env (par_two_block 1),
+     lam_verdicts nbox_env (par_two_block 0))
+    = ((false, false, false, true, false, true),
+       (false, false, false, true, false, true),
+       (false, false, false, true, false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  Example par_rejected :
+    (lam_verdicts nbox_env par_bad_block, lam_verdicts nbox_env par_oob_block)
+    = ((false, false, false, false, false, false), (false, false, false, false, false, false)).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The key-argument check alone, at the three inputs (no inputs, the
+      inputs of [up_orc] with the flag off, [up_orc]). *)
+  Definition par_args (o : mvp_orc) (md : mutual_inductive_body) :=
+    let tg := mvp_target_name nbox_env nm_source in
+    map (fun k => match mvp_container nbox_env k with
+      | Some cmd =>
+        mvp_args_capb (orc := o) (Some (NestedMvpInfer.mvp_levels md cmd)) nbox_env tg md
+          (mvp_key_caps nbox_env nm_source tg md k) k cmd
+      | None => false end) (mvp_keys nbox_env nm_source tg md).
+  Example par_args_flag :
+    (par_args mvp_orc_none par_var_block, par_args (mvp_orc_base up_orc) par_var_block,
+     par_args up_orc par_var_block, par_args mvp_orc_none par_closed_block)
+    = ([false], [false], [true], [true]).
+  Proof. vm_compute. reflexivity. Qed.
+
 End ModelNestedEnvTests.

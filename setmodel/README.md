@@ -635,6 +635,14 @@ unelaborated, which is what now blocks the copy leads that need an
 unfolding (`context`, `prim_val`); see RESUME HERE in
 `NESTED_MODEL_HANDOFF.md`.
 
+Gate gaps after E2, step 1b (2026-11-10): a block parameter variable is
+accepted as key argument (`mvp_par_arg_okb`: the variable is a block
+parameter whose declared type is syntactically the closed type of the
+container parameter), guarded by the same mode flag. On the PCUIC typing
+block the key arguments of both keys now pass (`primitive_typing_hyps`
+passes the block parameter `H`); the ten gate conjuncts are unchanged. See
+RESUME HERE in `NESTED_MODEL_HANDOFF.md`.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

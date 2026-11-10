@@ -3280,12 +3280,67 @@ Proof.
   move=> /andP [/andP [/andP [/andP [h1 h2] h3] h4] h5]. exists L. repeat split; assumption.
 Qed.
 
-(** E2 stage 1b: the capture-mode key-argument check gets the lifted closed
-    argument as a last disjunct. *)
+(** Gate gap (d2): a block PARAMETER variable as key argument.  The copies
+    of a container live over the parameters of the block followed by the
+    capture binders, so the [i]-th parameter of the block is the variable
+    [#|caps| + i] there.  It is accepted when its declared type is
+    syntactically the type of the container parameter at the key instance,
+    and that type is closed, universe-free and inferred in the empty
+    context (as for a capture binder, [mvp_cap_binder_okb]).  Example: the
+    first argument [H] of [primitive_typing_hyps H (fun ..) ..] in the
+    typing block, [H : checker_flags] being a parameter of the block.
+    Read only when the mode flag [mvp_extb] is on, so the check at
+    [mvp_orc_none] is unchanged. *)
+Definition mvp_par_arg_okb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  mvp_extb &&
+  match a with
+  | tRel j =>
+    (#|caps| <=? j) &&
+    match nth_error md.(ind_params) (j - #|caps|) with
+    | Some d =>
+      (d.(decl_type) == subst_instance ui p.(decl_type)) && closedn 0 (subst_instance ui p.(decl_type)) &&
+      mvp_ufreeb ue (subst_instance ui p.(decl_type)) &&
+      isSome (mvp_infer (lookup_global D) mvp_mono_inst [] (subst_instance ui p.(decl_type)))
+    | None => false
+    end
+  | _ => false
+  end.
+
+Lemma mvp_par_arg_okb_inv caps ui a p : mvp_par_arg_okb caps ui a p ->
+  ∑ i d T', a = tRel (#|caps| + i) × nth_error md.(ind_params) i = Some d ×
+    d.(decl_type) = subst_instance ui p.(decl_type) × closedn 0 (subst_instance ui p.(decl_type)) ×
+    mvp_ufreeb ue (subst_instance ui p.(decl_type)) ×
+    mvp_check (lookup_global D) mvp_mono_inst [] (subst_instance ui p.(decl_type)) T'.
+Proof.
+  rewrite /mvp_par_arg_okb. destruct mvp_extb; [|discriminate]. cbn [andb].
+  destruct a; try discriminate.
+  move=> /andP [hle h]. apply Nat.leb_le in hle.
+  destruct (nth_error md.(ind_params) (n - #|caps|)) as [d|] eqn:hn; [|discriminate].
+  move: h => /andP [/andP [/andP [e hc] hf] hi]. apply eqb_eq in e.
+  destruct (mvp_infer (lookup_global D) mvp_mono_inst [] (subst_instance ui p.(decl_type))) as [T'|] eqn:hT; [|discriminate].
+  exists (n - #|caps|), d, T'. repeat split; try assumption.
+  - f_equal. lia.
+  - rewrite /mvp_check hT. apply eqb_refl.
+Qed.
+
+(** Gate gap (d2): the capture-mode key-argument check gets the block
+    parameter variable as a last disjunct. *)
 Definition mvp_arg_capb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   mvp_direct_arg_mb #|caps| ui a p || mvp_closed_arg_okb ui a p || mvp_lam_arg_mb #|caps| ui a p ||
   mvp_cap_arg_okb caps ui a p || mvp_idirect_arg_mb #|caps| ui a p || mvp_cdirect_arg_mb caps ui a p ||
+  mvp_clam_arg_mb caps ui a p || mvp_clamn_arg_mb caps ui a p || mvp_up_arg_okb ui a p ||
+  mvp_par_arg_okb caps ui a p.
+
+(** E2 stage 1b to stage 4: the capture-mode key-argument check before the
+    block parameter variable (the lifted closed argument as a last
+    disjunct). *)
+Definition mvp_arg_e2s4_capb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  mvp_direct_arg_mb #|caps| ui a p || mvp_closed_arg_okb ui a p || mvp_lam_arg_mb #|caps| ui a p ||
+  mvp_cap_arg_okb caps ui a p || mvp_idirect_arg_mb #|caps| ui a p || mvp_cdirect_arg_mb caps ui a p ||
   mvp_clam_arg_mb caps ui a p || mvp_clamn_arg_mb caps ui a p || mvp_up_arg_okb ui a p.
+
+Lemma mvp_arg_capb_of_e2s4 caps ui a p : mvp_arg_e2s4_capb caps ui a p -> mvp_arg_capb caps ui a p.
+Proof. rewrite /mvp_arg_e2s4_capb /mvp_arg_capb. by move=> ->. Qed.
 
 (** The capture-mode key-argument check before E2 stage 3 (the telescope
     body is the block itself). *)
@@ -3296,7 +3351,8 @@ Definition mvp_arg_e2s2_capb (caps : list nested_binder) (ui : Instance.t) (a : 
 
 Lemma mvp_arg_capb_of_e2s2 caps ui a p : mvp_arg_e2s2_capb caps ui a p -> mvp_arg_capb caps ui a p.
 Proof.
-  rewrite /mvp_arg_e2s2_capb /mvp_arg_capb.
+  intros h. apply mvp_arg_capb_of_e2s4. move: h.
+  rewrite /mvp_arg_e2s2_capb /mvp_arg_e2s4_capb.
   destruct (mvp_clamn_arg_mb_s2 caps ui a p) eqn:e.
   - intros _. by rewrite (mvp_clamn_arg_mb_of_s2 _ _ _ _ e) !orb_true_r.
   - rewrite orb_false_r. move=> /orP [->|->]; by rewrite ?orb_true_r.
@@ -4823,6 +4879,7 @@ Lemma mvp_arg_capb_none ue D target md caps ui a p :
   mvp_arg_g7c3_capb ue D target md caps ui a p.
 Proof.
   rewrite /mvp_arg_capb /mvp_arg_g7c3_capb /mvp_clamn_arg_mb /mvp_clamn_arg_mb_s2 mvp_clamn_mb_none.
+  change (mvp_par_arg_okb (orc := mvp_orc_none) ue D md caps ui a p) with false. rewrite orb_false_r.
   move=> /orP [h|h]; [exact h|].
   rewrite (mvp_up_arg_okb_none _ _ _ _ _ h). by rewrite !orb_true_r.
 Qed.

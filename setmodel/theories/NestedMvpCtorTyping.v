@@ -1961,7 +1961,19 @@ Qed.
 Lemma copy_arg_src a p : mvp_arg_capb ue D target md caps ui a p = true ->
   rn (rn a) = a × closedn 0 (p.(decl_type)@[ui]) × Σs ;;; md.(ind_params) ,,, Γc |- rn a : p.(decl_type)@[ui].
 Proof.
-  rw /mvp_arg_capb. destruct (mvp_up_arg_okb ue D ui a p) eqn:hup0.
+  rw /mvp_arg_capb. destruct (mvp_par_arg_okb ue D md caps ui a p) eqn:hpar0.
+  { (* gate gap (d2): a parameter variable of the block *)
+    intros _. destruct (mvp_par_arg_okb_inv _ _ _ _ _ _ _ hpar0) as (i & d & T' & -> & hn & et & hcT & _).
+    split; [reflexivity|split; [exact hcT|]].
+    cbn [nested_map_names].
+    have hnth : nth_error (md.(ind_params) ,,, Γc) (#|caps| + i) = Some d.
+    { rw /app_context nth_error_app_ge; [rw copy_caps_len; lia|].
+      rw copy_caps_len. replace (#|caps| + i - #|caps|) with i by lia. exact hn. }
+    have h := type_Rel Σs _ _ _ copy_caps_src hnth.
+    have hcl' : closedn 0 d.(decl_type) by rw et; exact hcT.
+    have e := lift_closed (S (#|caps| + i)) 0 _ hcl'. rw e in h. rw -et. exact h. }
+  rewrite orb_false_r.
+  destruct (mvp_up_arg_okb ue D ui a p) eqn:hup0.
   { (* E2 stage 1b: a closed key argument with lifts *)
     intros _. destruct (mvp_up_arg_okb_inv _ _ _ _ _ hup0) as (L & eL & hcu & hlv & hca & hcT & hck).
     have hL : LevelSet.Subset L (global_ext_levels Σ).
