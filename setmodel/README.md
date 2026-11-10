@@ -739,6 +739,14 @@ normalized block is well formed at a trivial positivity criterion (ruling 5). M0
 `ListTree := lnode : wrap ListTree -> ListTree` with `wrap := fun X => list X` is accepted with the certificate
 "unfold, then beta" and refused by every earlier gate. See the handoff, "Item 3, run 7 stage A DONE".
 
+Gate gaps after E2, item 3, run 7 stage B (2026-11-10): no code change. Measured on synthetic blocks that
+(K) (`list (list T)`) and (L) (`pbox (fun _ => list T)`) are both refused at the field recogniser
+`mvp_fields_okb` only, and surveyed the τ files for step 4 of the (G) iteration (the transfer generic in how the
+target model is obtained): the plain interpretation `block_step` of the target enters through five section
+`Let`s and four unfolding lemmas; open point, `wf` of the target is asked at the production criterion. M1, M2,
+M3 all need that iteration and are not reached. Full chain and tool tests run once: all green except the known
+last check of `tools/test-nested-positivity.py`. See `NESTED_MODEL_HANDOFF.md`, "run 7 stage B".
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

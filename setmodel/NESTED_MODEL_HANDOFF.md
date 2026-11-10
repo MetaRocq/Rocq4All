@@ -9375,13 +9375,73 @@ and the 7 new ones: 17 blocks, each exactly 27 `Z.*` + 33 primitive Int63 / Floa
 `setmodel/` has no `Admitted`, `admit`, `Axiom`, `Parameter`, fuel; the only removed line of
 `NestedEnvConsistency.v` is its import line. NOT run at this stage: `fullchain_g7.sh`, the tool tests.
 
+### Item 3, run 7 stage B (2026-11-10): measurements for step (6), survey for the (G) iteration (no code change)
+
+**(K) and (L) measured on synthetic blocks** (scratch `r7/T1.v`, over `pbox_env` of `ModelNestedEnvTests.v`:
+`pbox (P : nat -> Type0) : Type0 := pb (n : nat) (p : P n)`, `list`, `nat`; block `T := node : F -> T`, i.e.
+`nn_block F`). Conjuncts of `mvp_nested_cap_okb` listed in order (`mvp_source_shapeb`, `mvp_block_okb`, params
+assumptions, `mvp_fields_okb`, `mvp_copies_validb`, `mvp_order_capb`, `mvp_copy_sorts_okb`, `mvp_copy_capb`,
+`mvp_deps_capb`, `mvp_indexed_capb`, `mvp_indices_okb`, `mvp_nested_transfer_okb`, `closedu_mindb md`,
+`closedu_mindb mt`, `no_projsb`; `tau_block_okb` not measured separately):
+| `F` | piece | result |
+|---|---|---|
+| `pbox (fun _ => T)` | today's shape | all true, accepted |
+| `list (list T)` | (K) | only `mvp_fields_okb` false |
+| `pbox (fun _ => list T)` | (L) | only `mvp_fields_okb` false |
+| `list (pbox (fun _ => list T))` | (K) + (L), the M1 normal form up to names | only `mvp_fields_okb` false |
+| `list (pbox (fun _ => T))` | (K) over a λ-key container | only `mvp_fields_okb` false |
+The other conjuncts being true says little: the compiler does not see an occurrence it does not recognise. So
+(K) and (L) both start at the recogniser `mvp_field_okb` / `mvp_iocc` (`NestedMvpIContainer.v:196`,
+`NestedMvpTarget.v:921`), and, as the (G) design says, their copies contain container occurrences again
+(copies of copies): M1, M2, M3 all need the ITERATION, none is a local widening.
+
+**Survey for step 4 of the (G) design (the τ transfer generic in how the target model is obtained).** Read, not
+changed. The dependence on the plain interpretation of the target is thin:
+- `block_step g0 tg mt` enters the τ files only as `Let gt := block_step g0 tg mt` (sections `Central` and
+  `CopyCert` of `ModelNestedTauCorr.v`, `KeyFit` and `TContainer` of `ModelNestedTauSource.v`, `NewInd` of
+  `ModelNestedTauNewInd.v`), through `block_step_ok` (for `genv_ok gt`), and in four lemmas proved by unfolding:
+  `nested_tau_step_rename_on`, `tau_target_genv_agree` (`ModelNestedTauGenv.v`), `gs_g0_agree`,
+  `gs_gt_rename_on` (`ModelNestedTauNewInd.v`). No `ind_of` / `ctor_of` lemma is used elsewhere in these files.
+- The core lemmas (`tau_img_intro`, `tau_img_elim`, `tau_copy_realization`, `tau_source_realization`,
+  `sfields_fwd`, sections of `ModelNestedTau.v`, `ModelNestedTauCopy.v`) are ALREADY stated for an arbitrary
+  `g` with `realized_env_model Σ g` and `wf Σ`.
+- `iblock_shape md sel` (`ModelNestedBlockRealization.v:163`) asks only: parameter count, assumption parameters,
+  non-propositional bodies, no let-in arguments. It does not ask the fields to be plain.
+- `nested_tau_step g kn tg mt caps nb` (`ModelNestedTauGenv.v:121`) reads `tau_ind gt tg mt caps` with
+  `gt := block_step g tg mt` and takes constructors / branches from `nested_step g kn tg mt nb`
+  (`ModelNestedGenv.v:73`, also over `block_step`).
+So step 4 is: definitions `nested_step_at gt`, `nested_tau_step_at gt` with the existing ones as their instances
+at `block_step` (definitionally, so that `genv_checked` and every existing statement stay literally the same);
+in the five sections a variable `gt` with `genv_ok gt`, `realized_env_model Σt gt`, `g_const gt = g_const g0`
+and agreement with `g0` off `tg`, in place of the `Let`; `tau_env_model_cons` restated at `nested_tau_step_at gt`.
+OPEN POINT found by the survey: these sections ask `wft : wf Σt` at the PRODUCTION criterion (`NewInd` line 118,
+`TContainer` line 477, `ModelNestedTauCopy.v` lines 80 and 383, `ModelNestedTau.v` line 434). An intermediate
+target of the iteration is either shown well formed at production (it is a nested block, so its positivity is
+not the one `mvp_compiled_target_environment_gen` proves today) or these `wf` hypotheses are made generic in
+the criterion as ruling 5 did for the source side; which one is cheaper was not measured.
+The remaining steps of the (G) design are unchanged: 1 (the one-level compiler accepts an opaque key and leaves
+the copy fields as β-redexes), 2 (the target is normalized by the pass of stage A at the name `tg`, then gated
+as a source block), 3 (certificate tree), 5 ((U), (L) as widenings of the one-level recognisers).
+
+**Verification of run 7 (at the tree of commit `4f595104b`, run once, 2026-11-10).** `fullchain_g7.sh r7a`:
+`make -k -j16` in `utils`, `common`, `pcuic`, `template`, `export`, `safechecker`, `setmodel`, `pipeline`, all
+status 0. This run only CONFIRMED UP-TO-DATE files (every directory answered within the same minute; the
+`setmodel` files changed in stage A had been compiled before, one by one and then by `mkall.sh`, exit 0).
+`tools/test-universe-state.py` status 0; `tools/test-nested-universe-sharing.py` status 0;
+`tools/test-nested-positivity.py` status 1, at its last check only (`PASS typing constructor 0..17`, then
+`expected 15 PCUIC typing constructors, found 18`: upstream-stale, not ours). `Print Assumptions` (`pa10.sh`,
+run in stage A on the same sources): the ten older public theorems and the seven `_n` / `_nu` theorems each show
+27 `Z.*` parameters plus the 33 primitive Int63 / Float / String axioms. NOT run: the ten conjuncts of the real
+`PCUICTyping.typing` block under `mvp_env_okb_n` (with an empty table the new arm replays `nc_id` everywhere, so
+it is EXPECTED to add nothing over the cap gate, which already refuses; not checked).
+
 RESUME HERE (item 3, run 7 stage A: normalizing gate `mvp_env_okb_n` and M0 DONE, 2026-11-10).
 Branch `setmodel-m5`; do NOT rebase, never push. Rulings as in run 6 stage A (1: class (c) out of scope; 2: the
 η-lift β undecided, implement nothing; 3: elaborator may descend into `tCase` etc., low priority; 5 done). The
 gate `mvp_env_okb_n` / `mvp_env_okb_nu`, `genv_checked_n` and the `_n` / `_nu` theorems exist (section above);
 the ten conjuncts on the real block were NOT re-measured with the new gate (EXPECTED, not checked: with an empty
 table the pass returns the block itself up to the rebuilt `cstr_type`, so the arm adds nothing to the cap
-alternative of `mvp_env_okb_u`; only `mvp_env_okb_nu_of_u` is proved). Next: step (6). M1 (a β-redex field of the `type_Prod` shape, `lift_typing`-style
+alternative of `mvp_env_okb_u`; only `mvp_env_okb_nu_of_u` is proved). Next: step (6); read first the section "run 7 stage B" just above (measurements: (K) and (L) both stop at `mvp_fields_okb`; survey of the τ files for step 4 of the (G) design, with its open point on `wf Σt`). Start with step 4 of (G), then steps 1 to 3, validated on `list (list T)` (the smallest (K) block) before M1. M1 (a β-redex field of the `type_Prod` shape, `lift_typing`-style
 constants over a `Judge` record, normal form `prod unit (sigT ..)` under a lift) needs (U) the lift in the
 normal form (`nc_up` exists in the replayer; the cap gate must accept the normal form at the oracle of the
 synthetic environment), (K) a container applied to non-uniform arguments and (L) a λ key; first measure, on a
