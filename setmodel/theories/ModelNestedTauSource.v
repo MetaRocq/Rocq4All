@@ -179,6 +179,9 @@ Context {cf : checker_flags} (Σ : global_env) (wellformed : wf Σ) (g0 : genv) 
  (cs_fit : forall p B, nth_error capTs p = Some B ->
    nth p cs ∅ ∈ interp (block_step g0 tg mt) (subst_instance_valuation ut v) junk B)
  (ue : option LevelSet.t) (hue : mvp_ue_ok ue (global_ext_levels (Σ, φ))).
+(* E2 stage 1b: the external inputs of the capture gate and the soundness of
+   its lift oracle, for closed key arguments with lifts. *)
+Context {orc : NestedMvpInfer.mvp_orc} {hup : NestedMvpInfer.mvp_up_sound (global_constraints Σ)}.
 Let gt := block_step g0 tg mt.
 Let g' := tau_target_genv g0 tg mt caps.
 Let wt := subst_instance_valuation ut v.
@@ -191,7 +194,8 @@ Definition tau_direct_arg (ui : Instance.t) (a : term) (p : context_decl) : Prop
  exists j body, a = tInd (mkInd tg j) (abstract_instance mt.(ind_universes)) (container_args mt.(ind_npars) m) /\
   nth_error mt.(ind_bodies) j = Some body /\ subst_instance ui p.(decl_type) = tSort body.(ind_sort).
 Definition tau_closed_arg (ui : Instance.t) (a : term) (p : context_decl) : Prop :=
- mvp_closed_arg_okb ue Σ.(declarations) ui a p = true /\ tau_free tg 0 a = true.
+ (mvp_closed_arg_okb ue Σ.(declarations) ui a p = true \/ mvp_up_arg_okb ue Σ.(declarations) ui a p = true) /\
+ tau_free tg 0 a = true.
 Definition tau_lam_arg (ui : Instance.t) (a : term) (p : context_decl) : Prop :=
  exists na na' sA j body A idx,
   a = tLambda na sA (Sort.super body.(ind_sort)) A (tSort body.(ind_sort))
@@ -308,7 +312,15 @@ Proof.
    rw hty. exact (tau_direct_small Ecap m j body tau_cap_env_pars found).
  - destruct h as [hc hfree].
    refine (transpS (fun X => X ∈ _) (sym (tau_free_interp g0 tg mt caps ut v 0 a Ecap hfree)) _).
-   exact (GR.mvp_closed_arg_mem Σ wellformed gt modeled φ ut v valid ue hue ui a p Ecap γ hc).
+   destruct hc as [hc|hc].
+   + exact (GR.mvp_closed_arg_mem Σ wellformed gt modeled φ ut v valid ue hue ui a p Ecap γ hc).
+   + (* E2 stage 1b: a closed key argument with lifts *)
+     destruct (mvp_up_arg_okb_inv _ _ _ _ _ hc) as (L & eL & hcu & hlv & hca & hcT & hck).
+     have hL : LevelSet.Subset L (global_ext_levels (Σ, φ)).
+     { have h := hue. rewrite eL in h. exact h. }
+     have ht : (Σ, φ) ;;; [] |- a : subst_instance ui p.(decl_type).
+     { exact (NestedMvpInfer.mvp_check_up_sound (Σ, φ) (hup := hup) L [] a _ hL hck hlv localenv_nil). }
+     exact (GR.mvp_typed_arg_mem Σ wellformed gt modeled φ ut v valid ui a p Ecap γ hcu ht).
  - destruct h as (na & na' & sA & j & body & A & idx & -> & found & hty & hfree).
    refine (transpS (fun X => _ ∈ X) (interp_closedu_instance gt ui ut v γ _ (rm_ok _ _ modeled) cu) _).
    rw hty.
@@ -421,6 +433,7 @@ Context {orc : NestedMvpInfer.mvp_orc}.
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (g0 : genv) (hg0 : genv_ok g0)
   (caps : nat -> nat).
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
 Let mt := mvp_compile rest kn tg md.
 Let Σt := mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro.
 Let Σr := mk_global_env univs rest retro.
@@ -457,6 +470,16 @@ Proof.
  { destruct ue as [L|]; [|exact I]. intros l hl. apply LevelSet.union_spec. right. exact (hue l hl). }
  have ht : (Σr, φ) ;;; [] |- x : T.
  { exact (mvp_check_sound _ _ (Σr, φ) (fun _ => eq_refl) (mvp_mono_inst_sound _) [] x _ hck localenv_nil (mvp_ufreeb_wf _ ue x hue' hfree)). }
+ have hw := ((realized_sound_in Σr g0 φ Σr modeled0 wfr eq_refl).1 [] x _ ht).1.
+ unfold tau_free. refine (wfm_impl _ _ 0 x _ hw).
+ intros c hc. destruct (eqb_spec c tg) as [e|]; [|reflexivity].
+ exfalso. exact (declared_name_fresh univs retro tg rest c ftg hc e).
+Qed.
+
+(** E2 stage 1b: the same from a typing derivation. *)
+Lemma tau_free_of_typing x T : (Σr, φ) ;;; [] |- x : T -> tau_free tg 0 x = true.
+Proof.
+ intros ht.
  have hw := ((realized_sound_in Σr g0 φ Σr modeled0 wfr eq_refl).1 [] x _ ht).1.
  unfold tau_free. refine (wfm_impl _ _ 0 x _ hw).
  intros c hc. destruct (eqb_spec c tg) as [e|]; [|reflexivity].
@@ -509,13 +532,23 @@ Proof.
  induction hargs as [|a p args ps h _ IH]; constructor.
  - split; [exact (hpa' p (or_introl eq_refl))|].
    unfold mvp_arg_capb in h.
+   destruct (mvp_up_arg_okb ue rest k.1.2 a p) eqn:e0.
+   { (* E2 stage 1b: a closed key argument with lifts *)
+     right; left.
+     destruct (mvp_up_arg_okb_inv _ _ _ _ _ e0) as (L & eL & hcu & hlv & hca & hcT & hck).
+     split.
+     - right. rw /mvp_up_arg_okb eL hcu hlv hca hcT /=. exact (NestedMvpInfer.mvp_check_up_mono _ _ _ tau_lookup_rest _ _ _ hck).
+     - have hL : LevelSet.Subset L (global_ext_levels (Σr, φ)).
+       { have hh := hue. rewrite eL in hh. intros l hl. apply LevelSet.union_spec. right. exact (hh l hl). }
+       exact (tau_free_of_typing _ _ (NestedMvpInfer.mvp_check_up_sound (Σr, φ) (hup := hup) L [] a _ hL hck hlv localenv_nil)). }
+   rewrite orb_false_r in h.
    destruct (mvp_direct_arg_mb tg md #|capsk| k.1.2 a p) eqn:e1.
    { left. destruct (mvp_direct_arg_mb_inv _ _ _ _ _ _ e1) as (j & b & -> & hb & ht & _).
      eexists j, _. split; [|split; [exact (mvp_compile_original_body rest kn tg md j b hb)|exact ht]].
      rw tau_target_npars. reflexivity. }
    destruct (mvp_closed_arg_okb ue rest k.1.2 a p) eqn:e2.
    { right; left. split.
-     - move: e2. rw /mvp_closed_arg_okb. move=> /andP [h1 h2]. rw h1 /=. exact (mvp_check_mono _ _ _ tau_lookup_rest _ _ _ h2).
+     - left. move: e2. rw /mvp_closed_arg_okb. move=> /andP [h1 h2]. rw h1 /=. exact (mvp_check_mono _ _ _ tau_lookup_rest _ _ _ h2).
      - move: e2. rw /mvp_closed_arg_okb. move=> /andP [/andP [/andP [/andP [_ hfree] _] _] hck].
        exact (tau_free_of_check ue hue _ _ hck hfree). }
    destruct (mvp_lam_arg_mb ue rest tg md #|capsk| k.1.2 a p) eqn:e3.

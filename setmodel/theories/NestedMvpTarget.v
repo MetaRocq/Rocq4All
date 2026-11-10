@@ -2995,12 +2995,46 @@ Proof.
   apply eqb_eq in e1, e2, e4, e7. subst. rewrite mvp_super_not_prop !eqb_refl /=. exact h.
 Qed.
 
-(** G7c-3: the capture-mode key-argument check gets the lambda telescope
-    key as a last disjunct. *)
+(** E2 stage 1b: a closed key argument WITH LIFTS, capture mode only.  As
+    [mvp_closed_arg_okb], the closed inference being the one with the lift
+    case ([mvp_check_up]) and the universe test the level test with the
+    lift case ([mvp_levels_upb], against the levels [L] of the mode).  With
+    the inputs that refuse every lift it implies [mvp_closed_arg_okb]
+    ([mvp_up_arg_okb_none]).  Example: [tUp Set u nat] for the parameter of
+    a container whose parameter lives at [Type@{u}]. *)
+Definition mvp_up_arg_okb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  match ue with
+  | Some L =>
+    closedu 0 a && mvp_levels_upb L a && closedn 0 a && closedn 0 (subst_instance ui p.(decl_type)) &&
+    mvp_check_up (lookup_global D) mvp_mono_inst [] a (subst_instance ui p.(decl_type))
+  | None => false
+  end.
+
+Lemma mvp_up_arg_okb_inv ui a p : mvp_up_arg_okb ui a p ->
+  ∑ L, ue = Some L × closedu 0 a × mvp_levels_upb L a × closedn 0 a ×
+    closedn 0 (subst_instance ui p.(decl_type)) ×
+    mvp_check_up (lookup_global D) mvp_mono_inst [] a (subst_instance ui p.(decl_type)).
+Proof.
+  rewrite /mvp_up_arg_okb. destruct ue as [L|]; [|discriminate].
+  move=> /andP [/andP [/andP [/andP [h1 h2] h3] h4] h5]. exists L. repeat split; assumption.
+Qed.
+
+(** E2 stage 1b: the capture-mode key-argument check gets the lifted closed
+    argument as a last disjunct. *)
 Definition mvp_arg_capb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   mvp_direct_arg_mb #|caps| ui a p || mvp_closed_arg_okb ui a p || mvp_lam_arg_mb #|caps| ui a p ||
   mvp_cap_arg_okb caps ui a p || mvp_idirect_arg_mb #|caps| ui a p || mvp_cdirect_arg_mb caps ui a p ||
+  mvp_clam_arg_mb caps ui a p || mvp_clamn_arg_mb caps ui a p || mvp_up_arg_okb ui a p.
+
+(** The pre-E2 capture-mode key-argument check (G7c-3: the lambda telescope
+    key as a last disjunct). *)
+Definition mvp_arg_g7c3_capb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  mvp_direct_arg_mb #|caps| ui a p || mvp_closed_arg_okb ui a p || mvp_lam_arg_mb #|caps| ui a p ||
+  mvp_cap_arg_okb caps ui a p || mvp_idirect_arg_mb #|caps| ui a p || mvp_cdirect_arg_mb caps ui a p ||
   mvp_clam_arg_mb caps ui a p || mvp_clamn_arg_mb caps ui a p.
+
+Lemma mvp_arg_capb_of_g7c3 caps ui a p : mvp_arg_g7c3_capb caps ui a p -> mvp_arg_capb caps ui a p.
+Proof. rewrite /mvp_arg_g7c3_capb /mvp_arg_capb. by move=> ->. Qed.
 
 (** The pre-G7c-3 capture-mode key-argument check. *)
 Definition mvp_arg_g7c2_capb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
@@ -4318,3 +4352,23 @@ Qed.
 
 
 End WithOrc2.
+
+(** E2 stage 1b: with the inputs that refuse every lift, the lifted closed
+    key argument is a closed key argument, so [mvp_arg_capb] is then
+    extensionally the check it was before E2. *)
+Lemma mvp_up_arg_okb_none ue D ui a p :
+  mvp_up_arg_okb (orc := mvp_orc_none) ue D ui a p -> mvp_closed_arg_okb ue D ui a p.
+Proof.
+  rewrite /mvp_up_arg_okb /mvp_closed_arg_okb. destruct ue as [L|]; [|discriminate].
+  rewrite mvp_check_up_none /mvp_ufreeb.
+  move=> /andP [/andP [/andP [/andP [-> h] ->] ->] ->].
+  change (is_true (mvp_levels_okb L a)) in h. rewrite h orb_true_r. reflexivity.
+Qed.
+
+Lemma mvp_arg_capb_none ue D target md caps ui a p :
+  mvp_arg_capb (orc := mvp_orc_none) ue D target md caps ui a p ->
+  mvp_arg_g7c3_capb ue D target md caps ui a p.
+Proof.
+  rewrite /mvp_arg_capb /mvp_arg_g7c3_capb. move=> /orP [h|h]; [exact h|].
+  rewrite (mvp_up_arg_okb_none _ _ _ _ _ h). by rewrite !orb_true_r.
+Qed.

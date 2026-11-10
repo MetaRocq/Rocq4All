@@ -568,8 +568,10 @@ lift (`mvp_orc_none`). Beside them, `mvp_env_okb_x` (any inputs) and
 constraints of `Σ`, once per candidate pair) accept everything the old gate
 accepts, and `checked_*_x` / `checked_*_u` in `NestedEnvConsistency.v` are
 the corresponding final theorems. Accepted so far with a lift: a lifted
-type as index argument of a constructor result. Not yet: a lifted key
-argument, comparison of types up to lifts, a lifted key body. Container
+type as index argument of a constructor result, and (stage 1b) a closed key
+argument containing lifts, as in `pair (tUp Set Type1 nat) Tree`, checked by
+the closed inference extended with the lift case (`mvp_check_up`). Not yet:
+comparison of types up to lifts, a lifted key body. Container
 universe instances that differ (`list@{s} X` against `list@{u} (tUp ..)`)
 need cumulativity for inductive types, which is separate work and is not
 part of this development.

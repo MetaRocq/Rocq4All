@@ -2447,4 +2447,33 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
        (orc := NestedMvpInfer.mvp_orc_none) cva_env [] Sort.type0 cva_natalias nmc_nat)
     = (true, false, false, true).
   Proof. vm_compute. reflexivity. Qed.
+  (** E2 stage 1b: a closed key argument with a lift,
+      [p : up_pair (tUp Set Type1 nat) Tree].  Accepted at the inputs
+      [up_orc] only ([mvp_up_arg_okb], the closed inference with the lift
+      case); before stage 1b the copy check refused it at every input. *)
+  Example up_key_accepted :
+    (up_verdicts up_env (up_tree_block up_set up_nat), up_verdicts up_env (up_tree_block up_nat up_nat))
+    = ((false, false, true, false, true), (false, false, true, false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** Rejected at every input: a key argument whose lift has a false
+      inequality ([tUp Type1 Set Set]), a wrong source sort
+      ([tUp Type1 Type2 nat]), or the wrong target sort for the parameter
+      ([tUp Set Type2 nat] where [Type1] is expected). *)
+  Example up_key_rejected :
+    (up_verdicts up_env (up_tree_block up_set (tUp Sort.type1 Sort.type0 up_set)),
+     up_verdicts up_env (up_tree_block up_set (tUp Sort.type1 e4_type2 nmc_nat)),
+     up_verdicts up_env (up_tree_block up_set (tUp Sort.type0 e4_type2 nmc_nat)))
+    = ((false, false, false, false, false), (false, false, false, false, false),
+       (false, false, false, false, false)).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** The same through the decidable top-level gate: accepted with the
+      candidate pairs, rejected without them. *)
+  Example up_key_u_gate :
+    (mvp_env_okb_u (up_genv ((nm_source, InductiveDecl (up_tree_block up_set up_nat)) :: up_env)) up_pairs [],
+     mvp_env_okb_u (up_genv ((nm_source, InductiveDecl (up_tree_block up_set up_nat)) :: up_env)) [] [])
+    = (true, false).
+  Proof. vm_compute. reflexivity. Qed.
+
 End ModelNestedEnvTests.

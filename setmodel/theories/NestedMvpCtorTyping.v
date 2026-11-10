@@ -1935,7 +1935,18 @@ Qed.
 Lemma copy_arg_src a p : mvp_arg_capb ue D target md caps ui a p = true ->
   rn (rn a) = a × closedn 0 (p.(decl_type)@[ui]) × Σs ;;; md.(ind_params) ,,, Γc |- rn a : p.(decl_type)@[ui].
 Proof.
-  rw /mvp_arg_capb. destruct (mvp_clamn_arg_mb ue D target md caps ui a p) eqn:hcn0.
+  rw /mvp_arg_capb. destruct (mvp_up_arg_okb ue D ui a p) eqn:hup0.
+  { (* E2 stage 1b: a closed key argument with lifts *)
+    intros _. destruct (mvp_up_arg_okb_inv _ _ _ _ _ hup0) as (L & eL & hcu & hlv & hca & hcT & hck).
+    have hL : LevelSet.Subset L (global_ext_levels Σ).
+    { have h := hue. rewrite eL in h. exact h. }
+    have ht : Σ ;;; [] |- a : p.(decl_type)@[ui].
+    { exact (mvp_check_up_sound Σ (hup := hup) L [] a _ hL hck hlv localenv_nil). }
+    have [hf _] := typing_fixed Σ _ _ _ sw wfΣ0 ht mvp_swap_fixes.
+    rw hf. split; [exact hf|split; [exact hcT|]].
+    exact (copy_closed_src _ _ _ ht hca hcT copy_caps_src). }
+  rewrite orb_false_r.
+  destruct (mvp_clamn_arg_mb ue D target md caps ui a p) eqn:hcn0.
   { (* G7c-3: a lambda telescope key argument *)
     intros _. move: hcn0. rewrite /mvp_clamn_arg_mb => hc. apply mvp_clamn_mbP in hc.
     destruct (copy_clamn_src [] a _ hc copy_params_caps_wf0 copy_caps_src) as (h1 & h2 & h3 & _).

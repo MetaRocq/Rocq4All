@@ -7669,7 +7669,10 @@ section 3).
   `Stdlib.Lists.List.400`): `s <= List.400` is true and `List.400 <= s` is false (107 s for the two queries,
   preparation included). So the lift is valid, but the two instances are not equal universes: class (c) cannot
   be discharged by `conv_Ind` (which compares instances by equality) and really needs the cumulativity rule.
-  The same test for the `list@{..82}` sites was still running at this commit.
+  The same test for the `list@{..82}` sites (finished after the stage-0 commit, 255 s): with the same `s`,
+  against each level whose name ends in `.82` and against `Stdlib.Lists.List.970`, `(s <= c, c <= s)` is
+  `(false, false)` for `Primitive.82` and `(true, false)` for `PCUICCumulativitySpec.82`, `All_Forall.82`,
+  `ReflectEq.82` and `List.970`. No class (c) pair is equated by the constraints.
 
 **Not done in stage 0.** The class table of the prototype (`e2/ProbeElab3.v`, design section 3) is NOT pinned
 as tests: reproducing it needs the elaborator on the real environment (6:42 wall and tens of GB for the
@@ -7774,7 +7777,8 @@ elaborator knows them: 33 distinct pairs in the typing block), a refused candida
   case, shared with the closed gate) together with `mvp_ufreeb ue a` (`mvp_levels_okb` has no lift case):
   `mvp_closed_arg_okb` (`NestedMvpTarget.v`). The same closed inference guards the domains of lambda key
   arguments, the index arguments of keys (`mvp_idx_arg_okb`, `mvp_cidx_arg_okb`), the telescopes of
-  `mvp_clamn_mb`, and `tau_tele_ok`. The design (section 4) did not list these sites. See stage 1b.
+  `mvp_clamn_mb`, and `tau_tele_ok`. The design (section 4) did not list these sites. See stage 1b
+  (section below), which closes the gap for closed key arguments.
 
 **Deviations from the design.**
 - The parameter is a class with two fields (lift oracle and trace table) instead of a section variable `upb`,
@@ -7814,7 +7818,85 @@ public theorems `checked_{sprop_consistency,prop_consistency,empty_inductive}{,_
 new `Parameter` or fuel. NOT verified: the gate with lifts on the real typing block (needs the elaborator,
 stage 4), and no run of `mvp_env_okb_u` on real constraints (only the cost of the queries was measured).
 
-RESUME HERE (E2 stages 0-1 DONE, 2026-11-10).
+## E2 stage 1b DONE: closed key arguments with lifts (2026-11-10)
+
+Closes the DESIGN GAP of stage 1 for the first of the closed-inference sites: a closed key argument that
+contains lifts, `p : up_pair (tUp Set Type1 nat) Tree`. Capture mode only.
+
+**What exists.**
+- `NestedMvpInfer.v`, block "E2 stage 1b: the closed inference with lifts" at the end of the file:
+  `mvp_infer_up` / `mvp_check_up` = the text of the closed inference `mvp_infer` (no application case) plus
+  the lift arm of stage 1 (`tUp s s' A` at `tSort s'` when `A` is inferred at exactly `tSort s` and
+  `mvp_upb s s'`); `mvp_levels_upb L t` = `mvp_levels_okb L t` plus a lift arm
+  (`mvp_upb s s' && mvp_sort_okb L s && mvp_sort_okb L s' && ..`). Lemmas: `mvp_infer_up_none`,
+  `mvp_check_up_none` (at `mvp_orc_none` it IS the closed inference), `mvp_levels_upb_none` (by
+  `reflexivity`), `mvp_infer_up_of_infer`, lookup monotonicity `mvp_infer_up_mono` / `mvp_check_up_mono`,
+  `mvp_infer_up_app` / `mvp_check_up_app` (into the application-aware inference), `mvp_levels_upb_wf`,
+  `mvp_check_up_sound` (typing, under `mvp_up_sound` and `L` included in the levels of the environment).
+- `NestedMvpTarget.v`: `mvp_up_arg_okb ue D ui a p` (capture mode `ue = Some L` only: `closedu 0 a`,
+  `mvp_levels_upb L a`, `closedn 0 a`, closed expected type, `mvp_check_up .. [] a (p.(decl_type)@[ui])`),
+  `mvp_up_arg_okb_inv`; it is the new LAST disjunct of `mvp_arg_capb`. The previous text is kept as
+  `mvp_arg_g7c3_capb` with `mvp_arg_capb_of_g7c3` (old implies new). At the trivial inputs nothing is added:
+  `mvp_up_arg_okb_none` (it implies `mvp_closed_arg_okb`) and `mvp_arg_capb_none` (new implies old at
+  `mvp_orc_none`). `mvp_closed_arg_okb`, `mvp_levels_okb`, `mvp_ufreeb` and the closed gate are untouched.
+  Consequence: `mvp_arg_capb` / `mvp_args_capb` now read the inputs (they did not in stage 1).
+- `NestedMvpCtorTyping.v`, `copy_arg_src`: a first case for the new disjunct (typing by
+  `mvp_check_up_sound`, then as the closed case).
+- `ModelGenericBlockRealization.v`: `mvp_typed_arg_mem` (the membership of a closed argument from a typing
+  derivation; the proof is the tail of `mvp_closed_arg_mem`, which is unchanged). That file reads no input.
+- `ModelNestedTauSource.v`: `Section KeyFit` takes `{orc}` and `{hup : mvp_up_sound (global_constraints Σ)}`;
+  `tau_closed_arg` is `(mvp_closed_arg_okb .. \/ mvp_up_arg_okb ..) /\ tau_free ..`; `tau_arg_mem` has the
+  new sub-case; `Section TContainer` takes `{hup : mvp_up_sound univs.2}`; `tau_free_of_typing`;
+  `tau_args_of_capb` has a first case for the new disjunct. `ModelNestedTauNewInd.v`: `Section NewInd` takes
+  `{hup}`. Nothing else changed; `ModelNestedEnv.v` and `NestedEnvConsistency.v` are as in stage 1.
+
+**Accepted (tests in `ModelNestedEnvTests.v`).** `up_key_accepted`:
+`node (c : up_pair Set Set) (p : up_pair (tUp Set Type1 nat) Tree)` and the variant with the lift also in the
+block-free field, verdicts `(false, false, true, false, true)` (closed gate, capture gate without inputs,
+capture gate at `up_orc`, `mvp_env_okb`, `mvp_env_okb_x` at `up_orc`); `up_key_u_gate`: accepted by
+`mvp_env_okb_u` with the candidate pairs, rejected with none.
+
+**Restrictions (decidable; rejected tests).** `up_key_rejected`, all five verdicts false: a key argument
+whose lift has a false inequality (`tUp Type1 Set Set`), a wrong source sort (`tUp Type1 Type2 nat`: the
+inferred sort of the body must be syntactically the source), the wrong target sort for the parameter
+(`tUp Set Type2 nat` where `Type1` is expected: the comparison with the parameter type is syntactic until
+stage 2). A lifted key argument must be closed, application-free (`mvp_infer_up` has no `tApp` case, as the
+closed inference), with every level of its sorts in the level set of the mode (`mvp_levels_upb`), and its
+sorts must be `Type` sorts (`mvp_sort_okb` is false on `Prop` / `SProp`, as for `mvp_levels_okb`).
+
+**Still on the closed inference without lifts (NOT changed).** The domains of lambda key arguments
+(`mvp_lam_arg_okb`), the index arguments of keys (`mvp_idx_arg_okb`, `mvp_cidx_arg_okb`), the telescopes of
+n-ary lambda keys (`mvp_clamn_mb`, `mvp_tele_okb`, `tau_tele_ok`), the container parameter telescope check.
+Each needs the same treatment (an alternative by `mvp_check_up` + `mvp_levels_upb` in capture mode, the
+consumer in `NestedMvpCtorTyping.v` and in `ModelNestedTauSource.v`); none was needed by a hand-built test so
+far. Which of them the typing block needs is to be read off the elaborated block (stage 4).
+
+**Verification (stage 1b).** Incremental builds with the scratch helper (the reverse-dependency closure of
+`NestedMvpInfer.v` in setmodel up to `NestedEnvConsistency.v` and the four test files were recompiled by them),
+then `fullchain_g7.sh e2s1b`: utils, common, pcuic, template, export, safechecker, setmodel, pipeline all
+status 0, with nothing left to rebuild in any directory (honest account: the chain only confirmed that every
+`.vo` is up to date; no `.v` of `setmodel/theories` is newer than its `.vo`). `test-universe-state.py` and
+`test-nested-universe-sharing.py` pass, `test-nested-positivity.py` fails at its known stale last check.
+`Print Assumptions` of the nine public theorems: output byte-identical to stage 1 (60 names each). No
+`Admitted`, `admit`, `Axiom`, new `Parameter` or fuel. NOT verified: anything on the real typing block.
+
+RESUME HERE (E2 stages 0, 1, 1b DONE, 2026-11-10).
+Branch `setmodel-m5`; the commit carrying this paragraph is E2 stage 1b (section "E2 stage 1b DONE" above),
+on top of stage 1 and stage 0 (design document `setmodel/design/E2_TUP_DESIGN.md`). Do NOT rebase, never push.
+Decisions in force: user ruling on class (c) (cumulativity for inductives is separate work, nothing of it
+here); D1-D6 of the header of the design document; capture mode only, the closed gate reads no input; the
+previous gate and theorems stay by name and text, extended ones beside them (`mvp_env_okb_x`, `mvp_env_okb_u`,
+`checked_*_x`, `checked_*_u`). State: the capture gate takes the inputs `mvp_orc` (lift oracle + trace table);
+the inference has the lift case; accepted with a lift: a lifted type as index argument of a result, a closed
+key argument with lifts. Exact next action, in order: (2) comparison of types up to outer lifts and a lift
+normal form (design stage 2: `mvp_up_norm`, `mvp_ty_eqb`, at the three check positions of `mvp_infer_app` /
+`mvp_infer_cv` and in `mvp_check_up`; pinned today as rejected by the third component of `up_idx_rejected` and
+`up_key_rejected`, which will flip to accepted only if the lifts compose to the expected sort); (3) K1, lifted
+key body, invariance lemma of the compiler first (design stage 3); (4) the untrusted elaborator
+`NestedMvpElab.v` and the rerun of the per-conjunct table (`e1w` probes) on the elaborated block; the remaining
+closed-inference sites of the section above when the table asks for them.
+
+Previous RESUME HERE (E2 stages 0-1 DONE, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph is E2 stage 1 (section "E2 stage 1 DONE" above), on
 top of the stage-0 commit (design document `setmodel/design/E2_TUP_DESIGN.md`, section "E2 stage 0"). Do NOT
 rebase, never push. Decisions in force: user ruling on class (c) (cumulativity for inductives is separate work,

@@ -1328,6 +1328,24 @@ Proof.
   rewrite (PCUICUnivSubst.closedu_subst_instance u a hcu) in e. exact e.
 Qed.
 
+(** E2 stage 1b: the same membership from a typing derivation of the closed
+    argument, whatever check produced it (used for closed key arguments with
+    lifts, whose check is not [mvp_check]). *)
+Lemma mvp_typed_arg_mem ui a (p : context_decl) γ γ' : closedu 0 a ->
+  (Σ, φ) ;;; [] |- a : subst_instance ui p.(decl_type) ->
+  interp g w γ a ∈ interp g (subst_instance_valuation ui v) γ' p.(decl_type).
+Proof.
+  intros hcu ht.
+  destruct ((realized_sound_in Σ g φ Σ modeled wellformed eq_refl).1 [] a _ ht) as [hw hb].
+  destruct hb as [hm _].
+  have m := hm v γ' valid ttS.
+  have m' := transpS (fun X => _ ∈ X) (interp_subst_instance g v ui _ γ' (rm_ok _ _ modeled)) m.
+  refine (transpS (fun X => X ∈ _) _ m').
+  refine (trans (interp_closed g v 0 a γ' γ _ hw (fun n hn => match Nat.nlt_0_r n hn with end)) _).
+  have e := interp_subst_instance g v u a γ (rm_ok _ _ modeled).
+  rewrite (PCUICUnivSubst.closedu_subst_instance u a hcu) in e. exact e.
+Qed.
+
 (** G6 (A): a lambda key argument [fun x : A => I_j pars] denotes the
     constant function [x ↦ I_j] over [A], an element of [Π x : A. Type_b]. *)
 Lemma mvp_lam_arg_mem ui (cu : closedu_instance 0 ui) Bs a p γ : #|Bs| = mt.(ind_npars) -> pars_fit g mt w Bs ->
