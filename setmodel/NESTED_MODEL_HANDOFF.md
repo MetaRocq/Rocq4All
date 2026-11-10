@@ -6255,7 +6255,133 @@ This is not a change on an accepted block (the typing block was and is refused a
 flips are confined to the two new keys); it is the list of what G7d and later stages have to make true for
 these two keys. Probe10 itself now takes about 75 s instead of 9 s, since the compiler has copies to build.
 
-RESUME HERE (G7c-3 DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30
+#### G7d design pass (2026-11-10): STOPPED FOR A DECISION (P0 is now binding)
+
+No `.v` file is changed by this entry. Probes: scratchpad `g7d/Probe18.v` (per key and per conjunct),
+`g7d/Probe19.v` (the collected keys in full), `g7d/Probe20.v` (sort annotations of the typing environment),
+`g7/Probe15.v` (index declarations of the containers); working notes `g7d/notes.txt`.
+
+What the real block looks like after G7c-3. Two keys are collected: `ctx_inst [fun Γ t T => typing Σ Γ t T; Γ]`
+and `primitive_typing_hyps [Σ; fun .. => typing ..; _; _]`, two captures each. `mvp_container_capb` per
+conjunct (instance closed / `mvp_args_capb` / `mvp_rec_fields_okb` / `mvp_rec_sorts_okb` /
+`mvp_copy_lead_okb` / `mvp_copy_indices_okb` / `mvp_beta_key_okb` / `mvp_cap_sorts_okb`):
+
+| key | closedu | args | rec fields | rec sorts | lead | indices | beta key | cap sorts |
+|---|---|---|---|---|---|---|---|---|
+| `ctx_inst` | T | F | T | F | F | F | F | T |
+| `primitive_typing_hyps` | T | F | T | T | F | F | F | T |
+
+Also false: `mvp_late_okb`, `mvp_orig_lead_okb`, `mvp_occ_sorts_okb` on the four constructors with a
+recognised field (`type_Ind`, `type_Construct`, `type_Proj`, `type_Prim`), `mvp_res_instb` on the same four
+(it is required only when a constructor has a genuine occurrence; it is also false, but not yet required, on
+ten more, and true only on `type_Conv`, `type_Up`, `type_Raise`, `type_Lower`, whose result indices are bare
+variables), and the compiled copy constructor `prim_array_hyps`.
+True: `mvp_caps_okb`, `mvp_copies_recb`, `mvp_caps_closedb`, `mvp_containers_orderb`, every other compiled
+copy constructor.
+
+Finding 1 (decisive): these failures are not, in the first place, the blockers B4/B4'. They are P0.
+`typing_block` and `typing_environment` are produced by `annotate`/`plain` in
+`safechecker/theories/nested/PCUICNativeTypingData.v` (L65-137), which write `witness_sort := Sort.type0`
+and `witness_type := tSort Sort.type0` into every annotation of `tProd`, `tLambda`, `tApp`, `tLetIn`,
+`tProj`, `tCase` and into every `decl_sort`. Probe20: every parameter and index `decl_sort` of the typing
+block and of `ctx_inst` is `Type0`, while the constant `context` has type `Type@{max(0, BasicAst.191, .790,
+.791)}` and the sort of `term` has nine levels. Probe19: the key lambda `fun Γ t T => typing ..` carries
+`Type0` as the sort of each domain and `tSort Type0` as the type of each body. So:
+- `mvp_args_capb` is false because `mvp_clamn_arg_mb` (G7c-3, restriction R2) checks each telescope domain
+  with `mvp_check .. [] A (tSort s)` at the annotated `s`;
+- `mvp_copy_indices_okb` / `mvp_copy_lead_okb` are false on `context` because `mvp_ctx_check` compares the
+  inferred sort with `decl_sort` (the "sort mismatch" of Probe15 is this placeholder, not cumulativity);
+- a `tApp` case of `mvp_infer` would compare the annotated domain and codomain with the inferred type of
+  the function, and every `tApp` of the block is a `witness_app`.
+Every check G7d is meant to widen is sensitive to annotations, and the soundness proofs need them to be
+right (the typing judgment of the fully annotated syntax does). Hence no design of G7d can change any
+Probe10 verdict on today's `typing_block`; from here on the real block is observable only with faithful
+annotations. The recognition-level unlocking that the task expected at G7d already happened at G7c-3
+(`mvp_field_okb` does not look at annotations).
+
+Finding 2: what B4/B4' really are once annotations are faithful.
+- B4, polymorphic instance. `list` is `Polymorphic_ctx ([nAnon], no constraints)`; `mvp_infer` is run with
+  the oracle `mvp_mono_inst` (monomorphic declarations at the empty instance only), so `list term` infers
+  `None`. `context`, `term`, `prim_val`, `ctx_inst` and the typing block itself are monomorphic.
+- B4', applied terms. The index `prim_val term` is an applied constant. More important and not recorded
+  before: `mvp_res_instb` (G7a) checks the RESULT indices of each block constructor with a genuine
+  occurrence by `mvp_inst_check`, and those of the typing constructors are applied terms
+  (`subst_instance u (ind_type idecl)`, `type_of_constructor ..`, `subst0 ..`, `lift0 (S n) (decl_type decl)`,
+  `mkApps ..`). A `tApp` case of `mvp_infer` is therefore needed by the block's own constructors as soon as
+  one of their container fields is recognised (four today, 14 in the end), not only by container indices.
+- Index types that mention container parameters (`All`: `list A`; `All2i`) are not closed, and
+  `mvp_ctx_check` runs in the empty context. `ctx_inst` and `primitive_typing_hyps` do not need this.
+
+Decision D1 (needed first; P0, a deferred item, so the stop rule applies): where do faithful annotations
+come from?
+- (a) Safechecker/pipeline side: replace `annotate` by a translation that fills real sorts and types (from
+  a typed export, or by running a type inference on the quoted block). Outside setmodel; nothing in this
+  worktree does it today.
+- (b) Setmodel side, untrusted elaborator: a function `mvp_reannot` that recomputes the annotations of a
+  block and of the container declarations it uses (domains by `mvp_infer`-style inference, sorts by the
+  syntactic `sort_of_product`), applied by the probe/pipeline BEFORE the gate. The gate and its soundness
+  are untouched and keep checking the result, so the elaborator needs no proof; no accepted block changes.
+  Cost: one new file. Only the block, the six containers and the constants of their telescopes have to be
+  re-annotated, not the 891 declarations of `typing_environment`.
+- (c) Make the gate insensitive to annotations (compare modulo annotations). Not recommended: the
+  soundness proofs build typing derivations of the annotated syntax, so this moves the elaboration into
+  the proofs of every typing lemma of NestedMvpCtorTyping.v.
+Recommendation: (b), unless a faithful translation already exists elsewhere on the safechecker side (then
+(a)); in both cases as a separate stage G7d-0 before G7d, since without it G7d through G7h can be validated
+only on hand-built shapes. (b) is cheap to drop later if (a) arrives.
+
+Decision D2 (scope of G7d proper; can be developed on hand-built faithful shapes before D1 is settled).
+Three independent pieces, all capture mode only:
+- Q1, `tApp` in the inference. Not by adding a case to `mvp_infer` (it is shared by the closed gate, which
+  would then accept more): a second inference `mvp_infer_app` with the extra case
+  (`infer f == Some (tProd na sA sB A B)`, `check x A`, result `B {0 := x}`), the lemma
+  `mvp_infer .. = Some T -> mvp_infer_app .. = Some T`, and capture-gate variants of the checks that use it
+  (`mvp_res_instb`, `mvp_copy_lead_okb`, `mvp_copy_indices_okb`) written `old || new`. Reach with faithful
+  annotations: the result indices of the block constructors, `prim_val term`.
+- Q2, polymorphic instances. An oracle `mvp_poly_inst` accepting, besides `mvp_mono_inst`, a
+  `Polymorphic_ctx` with NO constraints at an instance of the right length whose levels are declared; its
+  soundness is the hypothesis `hoki : oki ud u -> consistent_instance_ext Σ ud u` that `mvp_infer_sound`
+  already takes. `mvp_mono_inst` occurs 71 times in 8 files; the lemmas are to be generalised over the
+  oracle, the closed gate keeping `mvp_mono_inst`. Reach: `list term` (the `ctx_inst`, `conv_ctx_inst`
+  indices). Declarations with constraints stay refused (first-version restriction, to be pinned).
+- Q3, index telescopes over container parameters (check the index context in the parameter context, or
+  per key after specialisation). Needed by `All`/`All2i` only; proposed for the stage that brings their
+  fields (G7e), not for G7d.
+Proposed G7d = Q1 + Q2, test shape "`ctx_inst`-like container indexed by a polymorphic `list nat` whose
+block has an applied result index", rejected pins for a constrained polymorphic declaration and for an
+index type over a container parameter (Q3). Invariance plan: the closed gate is textually unchanged; each
+capture-gate check becomes `old || new`; `mvp_infer_app` extends `mvp_infer` (lemma above); the oracle is
+monotone (`mvp_mono_inst ud u -> mvp_poly_inst ud u`) and `mvp_infer_mono` transports old verdicts.
+Materially different alternative for Q1/Q2: a mode flag inside `mvp_infer` and a single oracle parameter
+everywhere. Same reach, fewer definitions, but every closed-gate lemma is restated at `flag = false`; the
+separate-function design keeps the closed side untouched and is the one recommended.
+
+Why stopped rather than implemented: (1) D1 is the deferred item P0, now binding, and it decides whether
+G7d can be observed on the real block at all; (2) the expected observable of G7d ("Probe10 first shows
+typing-block fields unlocking") cannot be met by any G7d design on today's block; (3) Q1 has a wider
+footprint than recorded (result indices of the block itself), which changes the expected count of
+constructors per stage in the milestone table (the "Ctors" column assumed `mvp_res_instb` passes).
+
+RESUME HERE (G7c-3 DONE, G7d STOPPED for a decision, 2026-11-10). Branch `setmodel-m5`, base
+`origin/fully-annotated-syntax` 74c0c6d30 (0 behind). Commits of this session: fdb5e7654 (G7c-3 design),
+46afa76c1 (G7c-3, full chain green), then the commit carrying this paragraph (handoff only: G7d design pass).
+Nothing is pushed. Every setmodel `.vo` is fresh with respect to the committed sources (no `.v` changed since
+the full chain of 46afa76c1).
+
+Waiting for: decision D1 (who produces faithful annotations; recommendation (b), an untrusted setmodel-side
+re-annotation applied before the gate, as stage G7d-0) and confirmation of D2 (G7d = Q1 `mvp_infer_app` +
+Q2 `mvp_poly_inst`, capture mode only, Q3 moved to G7e); see "G7d design pass" above.
+Next action once decided: if D1 = (b), write `mvp_reannot` in a new file (add it to BOTH `_RocqProject.in`
+and `_RocqProject`), rerun Probe10/Probe18 on the re-annotated block and record which of the conjuncts of the
+table above turn true; then G7d per D2, starting with `mvp_infer_app` and its extension lemma in
+`NestedMvpInfer.v`. Then G7e, G7f, G7g (B7 data parameters), G7h (B12) as in the milestone table.
+Open widenings left by G7c-3, none needed by a block accepted today: R1 (dependent telescopes), R2 (sorts up
+to `eq_sort`), function fields into the block from partially applied keys (`tau_nopib`), and the unproved
+glue lemma of the invariance argument (an `mvp_check`ed term does not mention an undeclared inductive).
+Working notes: scratchpad `g7c3/design-notes.txt`, `g7d/notes.txt`; probes `g7c3/PC.v`, `g7c3/PS.v`,
+`g7d/Probe18.v`, `g7d/Probe19.v`, `g7d/Probe20.v`.
+
+Previous RESUME HERE (G7c-3 DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30
 (0 behind at the time of the commit). G7c-3 is the commit carrying this paragraph, on top of the design commit
 fdb5e7654; see "G7c-3 design" and "G7c-3 DONE" above. Nothing is pushed.
 
@@ -6422,6 +6548,8 @@ on the blocker list; whichever milestone goes first unlocks no typing field by i
    ANSWERED 2026-11-10: data parameters allowed (G7g after G7f), B12 separately (G7h); see "User decision on B7".
 3. P0. Who produces a faithfully annotated `typing_block` (today's has `witness_*` annotations on every `tApp`);
    without it nothing from G7d on can be observed on the real block.
+   NOW BINDING (2026-11-10): see "G7d design pass", decision D1; G7c-3 was the last stage observable on
+   today's block.
 
 Next action if (A): implement G7a layer by layer per "G7a design" above: (1) checks in `NestedMvpTarget.v`
 (`mvp_late_fieldb` disjunct, `mvp_res_instb`, third conjunct of `mvp_indexed_okb`, late clause of `mvp_depsb`,
