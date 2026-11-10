@@ -6947,7 +6947,7 @@ gate conjunct: the copies are now compiled at the lifted sort (`ctx_inst`: 5 -> 
 valid except `prim_array_hyps`. `Print Assumptions checked_sprop_consistency`: unchanged (27 IZFU `Z.*`
 parameters, primitive Int63/Float/String axioms).
 
-### Item 6 (index contexts over container parameters): NOT IMPLEMENTED, analysis and scoped plan (2026-11-10)
+### Item 6 (index contexts over container parameters): analysis and scoped plan (2026-11-10; IMPLEMENTED since, see "Item 6 DONE" below)
 
 The run stopped before item 6 (context budget). Nothing of it is in the code; the pin
 `avec_param_index_rejected` is unchanged. The analysis below replaces the one-line description in the G7e design
@@ -7028,7 +7028,125 @@ valid except `prim_array_hyps`; `mvp_late_okb` false (only `type_Proj`); `mvp_or
 false -> true (E3), B13 removed from the gate (E4), nothing else moved; no real constructor moved to accepted,
 as the design pass predicted (everything left fails on B14, plus E1 for the fields that are not keys yet).
 
-RESUME HERE (G7e-1 + G7e-2 DONE, item 6 NOT DONE, 2026-11-10). Branch `setmodel-m5`: G7e-1 (E3) `a82e38741`,
+### Item 6 DONE (2026-11-10): index contexts over container parameters, scoped version (closed instantiated context)
+
+Decision (coordinator): the scoped version of the plan above. A container body's index context
+`I := bc.(ind_indices)` may now mention the container's parameters, provided the context instantiated at the
+key, `J k bc := subst_context (rev k.2) 0 I@[k.1.2]` (`mvp_key_indices`), is CLOSED and well formed in the
+EMPTY context over `rest`. This covers `All`-like containers at closed types (`allv nat Tree l`). Capture mode
+only; the closed gate is literally unchanged.
+
+**Restriction (new, decidable, applies only to blocks rejected before item 6).** After instantiation at the
+key, no index type may mention a block parameter, a capture, or the block itself: `J` is checked by
+`mvp_ctx_check_app (lookup_global rest) mvp_poly_inst [] J`, i.e. in the empty local context and with the
+lookup of `rest` (which does not contain the block), plus `mvp_ufreeb ue` on its types (universe mode of the
+key, as for key telescopes since G7e-1). Pinned by `cvec_cap_rejected` (a capture inside an index type: every
+other container conjunct is true, only the index-context conjunct is false) and by `item6_key_restriction`
+(key-level: open variable in the index type / the block in the index type / variable outside the index type =
+false / false / true). A container parameter that occurs in an index type must therefore be instantiated by a
+closed term over `rest`; the general (non-closed) version is a larger design (the twelve Section Copy lemmas
+would have to carry `md.(ind_params) ,,, Γc`), not started.
+
+**Differences from the five-step plan of the previous RESUME HERE** (all on the safe side):
+- Step (1), the syntactic closedness lemmas for `mvp_infer_app`, is NOT needed and was not written. The
+  original-side telescope is `mvp_occ_index_tele Σ k u bc := rev (if <old check on I> then I@[u] else J k bc)`
+  with the test being the old boolean `mvp_ctx_check_app (lookup_global Σ) mvp_poly_inst [] I` itself, not
+  `closedn_ctx 0 I`. When the old check holds, `I` is closed (semantically, from soundness) and the two
+  telescopes agree; when it fails the block was rejected before. The gate-level `old -> new` is then a
+  rewrite of the `if`.
+- Step (4): `mvp_orig_instb` is NOT edited (it is shared with the closed gate through `mvp_order_okb false`).
+  A new family carries the key: `mvp_orig_inst_ixb`, `mvp_orig_leads_ixb`, `mvp_orig_lead_capb`,
+  `mvp_order_capb`. As the plan warned, a plain `old || new` is unsound here, and the formulation is not of
+  that form: `mvp_order_capb` replaces `mvp_order_okb true` in the capture gate, with
+  `mvp_order_capb_of_old : (forall key, old index check of its container) -> mvp_order_okb true -> mvp_order_capb`.
+  The premise is supplied by the OLD copy check, which every block accepted before satisfied
+  (`mvp_order_capb_of_g7e2`, `mvp_order_capb_of_closed`).
+
+**Layers.**
+- `NestedMvpILead.v` (end of file): `mvp_key_indices`, `mvp_copy_ixb ue Σ k bc := <old check on I> ||
+  (<check on J in []> && forallb (mvp_ufreeb ue) (types of J))`, `mvp_copy_indices_keyb ue Σ k cmd` (per key,
+  all bodies), `_spec`, `mvp_copy_indices_keyb_of_capb` (old -> new), `mvp_occ_index_tele`.
+  `mvp_copy_indices_okb` / `mvp_copy_indices_capb` (body level, key independent) are unchanged and still used
+  by the closed gate and as the "old" side.
+- `NestedMvpTarget.v`: the sixth conjunct of `mvp_container_capb_at` is `mvp_copy_indices_keyb ue Σ k cmd`.
+  The literal previous body is `mvp_container_g7e2_capb_at` (and `mvp_container_g7e2_capb`,
+  `mvp_copy_g7e2_capb`), with `mvp_container_capb_at_of_g7e2`, `mvp_copy_g7e2_capb_capb` (old -> new),
+  `mvp_copy_g7e2_capb_indices`, `mvp_copy_g7e1_capb_g7e2`; `mvp_container_g7e1_capb_at` is now defined over the
+  g7e2 form, so `mvp_compile_g7e1_unchanged` keeps its meaning. `mvp_copy_capb_spec` exposes
+  `mvp_copy_indices_keyb (mvp_key_ue ..) Σ k cmd`. Order side: the family above, `mvp_orig_lead_capb_spec`,
+  `mvp_order_capb_of_old`, `_of_g7e2`, `_of_closed`.
+- `NestedMvpCtorTyping.v`: general lemmas `rev_lift_context_nth`, `rev_subst_context_nth`,
+  `mvp_key_indices_nth`, `_length`, `_assumptions`. Section Copy: the per-body hypothesis is
+  `mvp_copy_ixb ue D k bc` and the statements speak about `mvp_key_indices k bc` instead of
+  `subst_instance ui bc.(ind_indices)`. Base lemma `copy_ix_facts` (assumptions of `I`; `closedn_ctx 0 J`;
+  `wf_universes Σu` of `I`; `wf_local Σ J`; `old check -> J = I@[ui]`): old branch as before plus
+  `closed_ctx_subst`; new branch by `mvp_ctx_check_app_sound` at `Σ` with `mvp_ufreeb_wf`.
+  `copy_occ_index_tele : mvp_occ_index_tele D k ui bc = rev J`. `copy_index_inst` is the real generalisation:
+  the lead check is against `rev (lift_context #|Λ| 0 I)` in the container's parameter context (unchanged
+  check `mvp_copy_lead_okb`, whose telescope `mvp_index_tele` already had this form), and the result is
+  transported to `rev J` by `commut_lift_subst_rec` and closedness of `J` (no `closed_ctx_lift` on `I` any
+  more). `orig_index_inst`, `orig_occ_typed` (hypothesis `mvp_orig_inst_ixb ..`), `copy_target_tele`,
+  `copy_arity_wf`, `copy_cap_index_inst(_lift)`, `copy_fields_typed` adapted; after `End Copy` the seven
+  `hord` hypotheses are `mvp_order_capb D kn target md`.
+- `NestedMvpBodyCheck.v`: `hord : mvp_order_capb ..`; `mvp_compiled_target_environment` and
+  `mvp_compiled_target_model` take `mvp_order_capb rest kn target md`.
+- `ModelNestedEnv.v`: the order conjunct of `mvp_nested_cap_checksb` is `mvp_order_capb rest kn tg md`. The
+  literal pre-item-6 capture gate is kept as `mvp_nested_cap_g7e2_checksb` / `mvp_nested_cap_g7e2_okb`
+  (`mvp_order_okb true`, `mvp_copy_g7e2_capb`) with `mvp_nested_cap_okb_of_g7e2 : old gate -> new gate`, so no
+  block accepted before can be rejected. `mvp_env_okb`, `genv_checked`, the closed gate `mvp_nested_okb` and
+  the final theorems are untouched. `ModelNestedStep.v`: the closed -> capture step uses
+  `mvp_order_capb_of_closed`.
+- Compiler: `mvp_compile` and everything under it is NOT edited (finding 1 of the analysis: the copy's index
+  binders were already instantiated at the key), so the compiled target of every block is the same term as
+  before, definitionally; no new `_unchanged` lemma is needed and `mvp_compile_g7e1_unchanged` /
+  `mvp_compile_closed_unchanged` are untouched.
+- Model layer (`ModelNested*`): no change besides the two gate lines above; it only uses
+  `mvp_copy_indices` / `mvp_copy_cindices`, never the checks (verified by the build, not only by grep).
+
+**Tests** (`ModelNestedEnvTests.v`; shapes `allv` = `All`-like `allv (A B : Type0) : list A -> Type0`, and
+`cvec (m : nat) (B : Type0) : pvec nat (pbx m) -> Type0`; tuple `item6_verdicts` = copy check before / now,
+order check before / now, capture gate before / now, closed gate, environment; `item6_keys` = the container
+conjuncts per key with the old and new index conjunct side by side):
+- accepted, NEW (rejected by the pre-item-6 gate, which is exactly the feature): `allv_var_accepted_cap`
+  (`node (l : list nat) (v : allv nat Tree l)`), `allv_nil_accepted_cap` (`node (v : allv nat Tree nil)`),
+  `cvec_closed_accepted_cap` (`node (x : pvec nat (pbx 0)) (v : cvec 0 Tree x)`; passes only in the
+  declared-levels universe mode because the index type mentions `polybox@{Set}`);
+- rejected: `cvec_cap_rejected` (`node (n : nat) (x : pvec nat (pbx n)) (v : cvec n Tree x)`: the capture `n`
+  is in the index type), `allv_illtyped_rejected` (index argument of the wrong type: `mvp_order_capb` false),
+  `item6_key_restriction`;
+- `allv_container_env_ok`: the container environment itself is accepted.
+- NO existing verdict flipped. `avec_param_index_rejected` did not flip, contrary to what the plan expected:
+  it probes only the two body-level checks `mvp_copy_indices_okb` / `mvp_copy_indices_capb`, which are
+  unchanged (its comment now says so). Rose, ptree, uopen, dep_bad, eqbox, nuvec, vbad stay rejected.
+- Two shapes could not be isolated at gate level: the block inside an index type, and a non-variable open key
+  argument, yield no key at all (`mvp_keys` empty) and are rejected by other checks; hence the key-level probe.
+
+**Real typing block** (`item6/ProbeI6.v` = `g7e/ProbeE.v` plus three lines, 166 s; output `item6/pI6.out`):
+the per-conjunct table above is unchanged line for line. New lines: index conjunct old / new(None) /
+new(Some levels) = `ctx_inst` true / true / true, `primitive_typing_hyps` false / false / false;
+`mvp_copy_g7e2_capb`, `mvp_copy_capb`, `mvp_order_okb true`, `mvp_order_capb`, `mvp_orig_lead_okb true`,
+`mvp_orig_lead_capb` all false. As predicted, item 6 does not move the real block.
+
+**Verification.** All setmodel targets build. `Print Assumptions checked_sprop_consistency`: the same 60
+names as after G7e-2 (27 IZFU `Z.*` parameters, 33 primitive Int63/Float/String entries), compared name by
+name (`item6/pa.out.names` against `g7e/pa_e4.out.names`).
+
+RESUME HERE (item 6 DONE, E1 decided = option (a), E2 NOT decided, 2026-11-10). Branch `setmodel-m5`; item 6 is
+the commit carrying this paragraph, on top of `2f14de4f0`. All setmodel targets build; `Print Assumptions
+checked_sprop_consistency` unchanged (same 60 names). The FULL chain has NOT been rerun since `bc788caaa`; it
+must be rerun before the last code commit of the run. Do NOT rebase (`origin/fully-annotated-syntax` is 7
+commits past the base 74c0c6d30); never push.
+Decisions in force (coordinator): item 6 scoped (done); E1 = option (a): an untrusted normaliser outside the
+gate produces reduction traces, the gate checks the traces structurally and still accepts the ORIGINAL block,
+no fuel in the gate or the proofs; E2 (B14, implicit cumulativity / `tUp`) NOT decided: implement nothing for
+it (no `tUp` elaborator, no `tUp` case, no `leq_sort` checker); if E1 turns out to need it, stop and report.
+Exact next action: (1) write the E1 design in this file at the level of detail of the earlier stages (trace
+format, what the gate checks, which soundness lemma each layer needs, invariance on blocks accepted today);
+(2) implement the smallest instance, "small B3" (δ-unfolding of abbreviations such as `aname` vs
+`binder_annot name`, `context` vs `list context_decl`), on hand-built shapes, capture mode only; (3) full
+chain, `Print Assumptions`, per-conjunct table if a stage could move it.
+
+Previous RESUME HERE (G7e-1 + G7e-2 DONE, item 6 NOT DONE, 2026-11-10). Branch `setmodel-m5`: G7e-1 (E3) `a82e38741`,
 G7e-2 (E4) `bc788caaa`, then the documentation commit carrying this paragraph. The FULL chain was rerun on `bc788caaa` (eight directories status 0, `test-universe-state.py` and `test-nested-universe-sharing.py` pass, `test-nested-positivity.py` fails only at its known stale last check "expected 15 PCUIC typing constructors, found 18" after 52 PASS lines).
 `Print Assumptions checked_sprop_consistency` unchanged (27 IZFU `Z.*` parameters and the primitive
 Int63/Float/String axioms; recipe `g7e/PA.v`, run with `g7e/one2.sh`). Do NOT rebase (`origin/fully-annotated-syntax`

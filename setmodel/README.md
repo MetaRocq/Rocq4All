@@ -485,12 +485,22 @@ it follow. Every inequality needed comes from `sup` and from the source's
 own `check_ind_sorts`; nothing is decided against the constraint graph.
 New accepted shape: `e4_lifted_accepted` (`sbox`/`stree_in` tests).
 
-Status after G7e-2: index contexts over container parameters (item 6 of the
-G7e design) are decided but not implemented; the handoff has the analysis
-and a scoped plan (the instantiated index context must be closed). On the
-re-annotated typing block the remaining failures are implicit cumulativity
-(B14, decision E2 pending) and βδι normalisation (E1); the per-conjunct
-table is in the handoff.
+Item 6 of the G7e design is done (2026-11-10, scoped version): the index
+context of a container may mention the container's parameters, provided the
+context instantiated at the key is closed and well formed in the empty
+context (`mvp_copy_indices_keyb`, the old body-level check being the first
+alternative). The original-side index check of the capture gate carries the
+key (`mvp_order_capb`); the previous capture gate is kept as
+`mvp_nested_cap_g7e2_okb` and implies the new one. The compiler is not
+edited. New accepted shapes: an `All`-like container at a closed type
+(`allv_*`, `cvec_closed_*` tests). Restriction: after instantiation no index
+type may mention a block parameter, a capture or the block
+(`cvec_cap_rejected`, `item6_key_restriction`).
+
+Status after item 6: on the re-annotated typing block the remaining failures
+are implicit cumulativity (B14, decision E2 pending) and βδι normalisation
+(E1, decided: untrusted normaliser producing traces that the gate checks);
+the per-conjunct table is in the handoff and item 6 does not move it.
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
