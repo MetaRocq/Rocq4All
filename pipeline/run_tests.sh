@@ -60,14 +60,8 @@ rm -rf tests && mkdir -p tests/out
 if [ -x /usr/bin/time ]; then TIME="/usr/bin/time -f %es,%MKB -o tests/out/time"; else TIME=; fi
 LIMIT=${R4A_TIMEOUT:-300}
 failures=0
-xfailures=0
-XF=
 
-# A known failure is reported, not counted, while XF names its reason.
-fail() {
-  if [ -n "${XF:-}" ]; then echo "  XFAIL: $1 [$XF]"; xfailures=$((xfailures + 1))
-  else echo "  FAIL: $1"; failures=$((failures + 1)); fi
-}
+fail() { echo "  FAIL: $1"; failures=$((failures + 1)); }
 
 # The command-line flags of a word list: "sprop rocq" -> "--sprop --rocq".
 flags_of() { for w in $1; do printf ' --%s' "$w"; done; }
@@ -132,11 +126,21 @@ expect cut_last_line sprop "PARSE ERROR" tests/out/cut_last_line.ndjson
 # as rocq4all and fails the rocq4all parser.
 printf '%s\nnot an environment\n' "$(head -n 1 $add)" > tests/out/garbled.ndjson
 expect garbled sprop "PARSE ERROR" tests/out/garbled.ndjson
-dialect='"dialect":{"name":"rocq4all","version":"2"},'
-sed "1s/$dialect//" $add > tests/out/no_dialect.ndjson
+python3 - "$add" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+header, _, body = Path(sys.argv[1]).read_text().partition('\n')
+missing = json.loads(header)
+del missing['meta']['format']['dialect']
+wrong_version = json.loads(header)
+wrong_version['meta']['format']['dialect']['version'] = 'unsupported'
+for name, metadata in [('no_dialect', missing), ('dialect_version', wrong_version)]:
+    Path('tests/out/' + name + '.ndjson').write_text(json.dumps(metadata) + '\n' + body)
+PY
 expect no_dialect sprop "PARSE ERROR" tests/out/no_dialect.ndjson
 expect no_dialect_rocq rocq DECLINED tests/out/no_dialect.ndjson
-sed '1s/"version":"2"}/"version":"3"}/' $add > tests/out/dialect_version.ndjson
 expect dialect_version sprop "PARSE ERROR" tests/out/dialect_version.ndjson
 sed '1s/"rocq4all"/"lean4"/' $add > tests/out/dialect_name.ndjson
 expect dialect_name sprop "PARSE ERROR" tests/out/dialect_name.ndjson
@@ -187,17 +191,12 @@ printf '%-26s reprint    %s (%d)\n' reprint_no_meta "$reprint_out" "$code"
 [ "$code" -eq 2 ] || fail "--reprint of a file that does not parse: exit $code, expected 2"
 
 # Crafted Lean exports: the verdicts of the manifest, and their exit codes.
-# acc_fixF_eq is Lean-accepted and a known incompleteness of the checker
-# (the manifest has Lean's verdict): its rows are expected failures.
-XF_ACC_FIXF="REJ-LOG (a1): Acc.rec on Acc.intro, excluded by FixRel/SProp iota"
 while read -r name code verdict; do
   case "$name" in '#'*|'') continue ;; esac
-  case "$name" in acc_fixF_eq) XF=$XF_ACC_FIXF ;; *) XF= ;; esac
   expect "$name" sprop "$verdict" "fixtures/lean/crafted/$name.ndjson"
   timeout "$LIMIT" ./checker.exe "fixtures/lean/crafted/$name.ndjson" > /dev/null 2>&1
   got=$?
   [ "$got" -eq "$code" ] || fail "$name: exit code $got, expected $code"
-  XF=
 done < fixtures/lean/crafted/manifest
 
 # --bisect on a checker rejection: the ill-typed constant of bad_ill_typed.
@@ -244,13 +243,6 @@ lean_report() { # lean_report NAME INPUT EXPECTED
   printf '%-26s report     %s (%d)\n' "$1" "$(echo "$out" | head -n 1 | cut -c1-40)..." "$code"
   case "$out" in
     "$3"*"agrees:"*ACCEPT*) [ "$code" -eq 0 ] || fail "$1: exit $code, expected 0" ;;
-    # Known skip (natlit prototype): --explain reads the checked
-    # environment back, and a literal (tNat) does not read back; see the
-    # --back skip below.
-    "$3"*"does not read back"*ACCEPT*)
-      if grep -q '"natVal"\|"strVal"' "$2"; then
-        printf '%-26s report     SKIP (literal: no tNat read-back)\n' "$1"
-      else fail "$1: not reported as $3 and agreeing"; fi ;;
     *) fail "$1: not reported as $3 and agreeing" ;;
   esac
 }
@@ -268,7 +260,6 @@ lean_report DirectImport fixtures/lean/DirectImport.ndjson "admissible:"
 lean_report AppliedProjection ../tools/lean-template-import/tests/AppliedProjection.ndjson "admissible:"
 lean_report ProofRecordEta ../tools/lean-template-import/tests/ProofRecordEta.ndjson "admissible:"
 lean_report record_dep_proj fixtures/lean/crafted/record_dep_proj.ndjson "admissible:"
-lean_report record_ctor_partial fixtures/lean/crafted/record_ctor_partial.ndjson "admissible:"
 lean_report QuotNoSound fixtures/lean/QuotNoSound.ndjson "admissible:"
 lean_report quot_primitives fixtures/lean/crafted/quot_primitives.ndjson "admissible:"
 lean_report QuotImport fixtures/lean/QuotImport.ndjson "admissible:"
@@ -310,7 +301,6 @@ esac
 
 # --back: the back-translation of an accepted file is accepted, and its own
 # back-translation is identical.
-back_skipped=
 back_fixpoint() { # back_fixpoint NAME INPUT
   b=tests/out/$1.back.ndjson
   rm -f "$b" "$b.2"
@@ -318,13 +308,6 @@ back_fixpoint() { # back_fixpoint NAME INPUT
   verdict=$(timeout "$LIMIT" ./checker.exe --back "$b.2" "$b" 2> /dev/null)
   if [ -f "$b" ] && [ "$verdict" = ACCEPT ] && cmp -s "$b" "$b.2"; then
     printf '%-26s back       ACCEPT, fixpoint\n' "$1"
-  elif grep -q '"natVal"\|"strVal"' "$2"; then
-    # Known skip (natlit prototype): the importer reads a literal as tNat,
-    # and the read-back (LeanReadbackTerm lean_of_term) has no tNat arm;
-    # adding one breaks read_not_lit (LeanErase.v).  Listed in
-    # NATLIT_PROTO_LOG.md (S6b).
-    printf '%-26s back       SKIP (literal: no tNat read-back)\n' "$1"
-    back_skipped="$back_skipped $1"
   else
     printf '%-26s back       %s\n' "$1" "$verdict"; fail "--back of $2 is not an accepted fixpoint"
   fi
@@ -335,11 +318,8 @@ back_fixpoint AppliedProjection ../tools/lean-template-import/tests/AppliedProje
 while read -r name code verdict; do
   case "$name" in '#'*|'') continue ;; esac
   case " $no_roundtrip " in *" $name "*) continue ;; esac
-  case "$name" in acc_fixF_eq) XF=$XF_ACC_FIXF ;; *) XF= ;; esac
   [ "$verdict" = ACCEPT ] && back_fixpoint "$name" "fixtures/lean/crafted/$name.ndjson"
-  XF=
 done < fixtures/lean/crafted/manifest
-[ -z "$back_skipped" ] || echo "back skipped (literals):$back_skipped"
 # The false negatives have no back-translation.
 for name in $no_roundtrip; do
   b=tests/out/$name.back.ndjson
@@ -364,36 +344,15 @@ back_rocq() { # back_rocq NAME INPUT
 back_rocq add tests/add.ndjson
 back_rocq eta_heads tests/eta_heads.ndjson
 
-# A small stack: natVal 100000 at a 1 MB stack.  Known skip (natlit
-# prototype): the checker itself ACCEPTs at 1 MB (--survey), but the report
-# path (Driver.lean_report, lean_admissible) canonicalises literals to a
-# unary successor chain (LeanNorm.canon_expr, nat_chain), which needs about
-# 8 MB.  Listed in NATLIT_PROTO_LOG.md (S6b).
-small=$( (ulimit -s 1024 && timeout "$LIMIT" ./checker.exe --survey \
-  fixtures/lean/crafted/natVal_100000.ndjson 2> /dev/null | grep -c 'check[[:space:]]*ok'); true)
-printf '%-26s stack 1MB  SKIP (report path canonicalises literals to unary (LeanNorm), checker itself ACCEPTs at 1 MB: %s ok)\n' \
-  natVal_100000 "$small"
-
-# Natlit hook counters (S6b): --natlit-stats prints
-# "natlit-stats: op_hits=N cap_hits=M" on stderr.  natlit_add_indirect
-# reaches its literals through a definition, so the op fires;
-# natlit_overcap_pow is over the cap, and a REJECT after a cap hit is
-# DECLINED (main.ml).  A run that registers ops prints the P7 trust line.
-natlit_stats() { # natlit_stats NAME MIN_OPS MIN_CAPS VERDICT CODE
-  out=$(timeout "$LIMIT" ./checker.exe --natlit-stats "fixtures/lean/crafted/$1.ndjson" 2>&1)
-  code=$?
-  stats=$(echo "$out" | grep '^natlit-stats:')
-  ops=$(echo "$stats" | sed -n 's/.*op_hits=\([0-9]*\).*/\1/p')
-  caps=$(echo "$stats" | sed -n 's/.*cap_hits=\([0-9]*\).*/\1/p')
-  printf '%-26s natlit     %s (%d), op_hits=%s cap_hits=%s\n' "$1" "$(echo "$out" | grep -x 'ACCEPT\|REJECT\|DECLINED')" "$code" "$ops" "$caps"
-  [ "${ops:-0}" -ge "$2" ] || fail "$1: op_hits ${ops:-none}, expected at least $2"
-  [ "${caps:-0}" -ge "$3" ] || fail "$1: cap_hits ${caps:-none}, expected at least $3"
-  case "$out" in *"$4"*) ;; *) fail "$1: expected $4" ;; esac
-  [ "$code" -eq "$5" ] || fail "$1: exit $code, expected $5"
-  case "$out" in *"trust: "*"trusted, not verified"*) ;; *) fail "$1: no trust line" ;; esac
-}
-natlit_stats natlit_add_indirect 1 0 ACCEPT 0
-natlit_stats natlit_overcap_pow 0 1 "declined: natlit cap" 2
+# Out of stack: natVal 100000 at a 1 MB stack is DECLINED, not a crash.
+small=$( (ulimit -s 1024 && timeout "$LIMIT" ./checker.exe \
+  fixtures/lean/crafted/natVal_100000.ndjson 2> /dev/null); echo " ($?)")
+small=$(echo $small)
+printf '%-26s stack 1MB  %s\n' natVal_100000 "$small"
+case "$small" in
+  *"DECLINED (2)"*) ;;
+  *) fail "a stack overflow must be DECLINED with exit code 2" ;;
+esac
 
 # Usage errors.
 for args in "" "--unknown tests/add.ndjson" "--sprop --prop tests/add.ndjson" \
@@ -435,10 +394,6 @@ lean_conformance() {
            fixtures/lean/QuotNoSound.ndjson \
            tests/out/DirectImport.back.ndjson tests/out/QuotNoSound.back.ndjson \
            tests/out/AppliedProjection.back.ndjson; do
-    if [ ! -f "$f" ] && case " $back_skipped " in *" $(basename "$f" .back.ndjson) "*) true ;; *) false ;; esac; then
-      printf '%-26s lean read  SKIP (no back-translation: literal)\n' "$(basename "$f" .ndjson)"
-      continue
-    fi
     result=$(reader read "$f")
     printf '%-26s lean read  %s\n' "$(basename "$f" .ndjson)" "$result"
     case "$result" in PARSED*) ;; *) fail "lean reader: $f" ;; esac
@@ -464,5 +419,5 @@ lean_conformance() {
 }
 lean_conformance
 
-echo "failures: $failures (expected failures: $xfailures)"
+echo "failures: $failures"
 [ "$failures" -eq 0 ]
