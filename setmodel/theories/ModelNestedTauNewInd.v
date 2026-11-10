@@ -1,0 +1,331 @@
+(** * The value translation τ: the model of a new capturing nested block
+
+    Milestone G6b, option S1.  A nested block whose container keys capture
+    earlier constructor fields is compiled to a target block whose container
+    copies carry the captured values as extra leading fields.  The source
+    inductive is therefore not interpreted by the target original itself but
+    by its image under the value translation τ ([nested_tau_step]).  This file
+    is the τ counterpart of [ModelNestedNewInd]: every field of
+    [new_ind_model] for the source block read through τ.
+
+    The universe instance of the fields that are stated at an arbitrary
+    instance is handled as in [ModelNestedNewInd]: the blocks are universe
+    closed, so τ at any instance is τ at the empty one. *)
+
+From Stdlib Require Import ssreflect ssrbool Lia.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICUnivSubstitutionConv PCUICLiftSubst.
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICInductiveRenaming.
+From MetaRocq.SetModel Require Import SetTheory SetLogic NestedFixedPoint ModelSets ModelPCUICLemmas ModelInterp.
+From MetaRocq.SetModel Require Import ModelSound ModelGlobal ModelInductive ModelCase ModelRel.
+From MetaRocq.SetModel Require Import NestedMutualDeclarations ModelNestedGenv ModelNestedContainerRealization.
+From MetaRocq.SetModel Require Import ModelTelescope NestedMvpCompile NestedMvpTarget.
+From MetaRocq.PCUIC Require Import PCUICInductiveRenamingFacts PCUICWeakeningEnv.
+From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualSyntax NestedMvpInfer NestedMvpIContainer NestedMvpILead ModelNestedMvpCorr.
+From MetaRocq.SetModel Require Import NestedMvpCtorTyping NestedMvpBodyCheck.
+From MetaRocq.SetModel Require Import ModelNestedBlockRealization ModelNestedIndexedRealization ModelGenericBlockRealization.
+From MetaRocq.SetModel Require Import ModelNestedSourceTransfer ModelNestedNewInd ModelNestedEnvCons.
+From MetaRocq.SetModel Require Import ModelNestedTau ModelNestedTauCopy ModelNestedTauGenv ModelNestedTauCorr ModelNestedTauSource.
+
+Set Default Goal Selector "!".
+
+Module ModelNestedTauNewInd (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedTauSource.ModelNestedTauSource Z C.
+Import L.
+Import Tau.
+Import TauCopy.
+Import TauGenv.
+Import TauCorr.
+Import TauSource.
+
+Module TauNewInd.
+
+(** ** τ of a universe-closed block does not depend on the instance *)
+Section AgreeC.
+Context (g : genv) (hg : genv_ok g) (kn : kername) (md : mutual_inductive_body) (sel : nat -> bool)
+ (caps : nat -> nat) (nopi : tau_nopib kn md sel = true) (clo : closedu_mindb md)
+ (u u' : Instance.t) (v : valuation) (As : list ZFSet).
+
+Lemma tau_fields_agree_c (P : nested_pred tau_point) T : forall q E E' values values',
+ tau_nopi_fieldsb kn sel (abstract_instance md.(ind_universes)) md.(ind_npars) q T = true ->
+ closedu_ctxb T ->
+ (forall i, E i ≡ E' i) ->
+ tau_fields g kn md sel u v P q E T values values' -> tau_fields g kn md sel u' v P q E' T values values'.
+Proof.
+ induction T as [|d T IH]; intros q E E' [|a values] [|a' values'] np hc ext h; cbn in h |- *; try (destruct h; fail).
+ - exact ttS.
+ - cbn in np. apply andb_prop in np as [np nrest]. destruct h as [f rest].
+   unfold closedu_ctxb in hc. cbn [forallb] in hc. apply andb_prop in hc as [hd hT].
+   apply andb_prop in hd as [hd _].
+   split; [|refine (IH _ _ _ _ _ nrest hT _ rest); apply scons_ext; [reflexivity|exact ext]].
+   unfold tau_field in *.
+   destruct (classify_ifield kn sel (abstract_instance md.(ind_universes)) md.(ind_npars) q d.(decl_type)) eqn:cl.
+   + destruct (classify_irec_spec _ _ _ _ _ _ _ _ cl) as [et _]. rw et in hd. cbn in hd.
+     apply andb_prop in hd as [_ hd]. rw forallb_app in hd. apply andb_prop in hd as [_ hd].
+     refine (transpS (fun l => P (b, (l, (a, a')))) _ f). apply ST.map_eqS. intros t ht.
+     exact (trans (closedu_interp2 g v u u' E t hg (proj1 (forallb_forall _ _) hd t ht))
+              (interp_ext g _ t E E' ext)).
+   + discriminate np.
+   + destruct f as [m e]. split; [|exact e].
+     exact (transpS (fun X => a ∈ X) (trans (closedu_interp2 g v u u' E _ hg hd) (interp_ext g _ _ E E' ext)) m).
+Qed.
+
+Lemma tau_operator_agree_c (P : nested_pred tau_point) p :
+ tau_operator g kn md sel caps u v As P p -> tau_operator g kn md sel caps u' v As P p.
+Proof.
+ destruct p as [b [I [x y]]]. unfold tau_operator. cbn.
+ destruct (sel b); [|intro h; exact h]. destruct (nth_error md.(ind_bodies) b) as [body|] eqn:eb; [|intro h; exact h].
+ intros [k step]. exists k. destruct (nth_error body.(ind_ctors) k) as [cd|] eqn:ck; [|exact step].
+ destruct step as [values [values' [fit [idx rest]]]]. exists values, values'.
+ have h1 := proj1 (forallb_forall _ _) nopi body (nth_error_In _ _ eb). cbn beta in h1.
+ have np := proj1 (forallb_forall _ _) h1 cd (nth_error_In _ _ ck). cbn beta in np.
+ have hcb := closedu_mindb_body md b body clo eb.
+ have hcc := closedu_bodyb_ctor body k cd hcb ck.
+ have hca : closedu_ctxb (ctel cd) by (rw /ctel closedu_ctxb_rev; exact (closedu_ctorb_args cd hcc)).
+ have hcp : closedu_ctxb (ptel md) by (rw /ptel closedu_ctxb_rev; exact (closedu_mindb_params md clo)).
+ assert (pe : forall i, penv g (subst_instance_valuation u v) md As i ≡ penv g (subst_instance_valuation u' v) md As i).
+ { exact (penv_agree _ _ _ _ _ _ (closedu_tagree2 g v u u' _ hg hcp)). }
+ split; [exact (tau_fields_agree_c P _ _ _ _ _ _ np hca pe fit)|split; [|exact rest]].
+ refine (trans _ idx). unfold cindices. apply ST.map_eqS. intros t ht.
+ refine (trans (closedu_interp2 g v u' u _ t hg (proj1 (forallb_forall _ _) (closedu_ctorb_indices cd hcc) t ht)) _).
+ apply interp_ext. intro i.
+ exact (tenv_agree g _ g _ (ctel cd) _ _ values (closedu_tagree2 g v u' u _ hg hca) (fun i => sym (pe i)) i).
+Qed.
+
+Lemma tau_rel_agree_c p : tau_rel g kn md sel caps u v As p -> tau_rel g kn md sel caps u' v As p.
+Proof.
+ revert p. refine (nested_lfp_least _ (tau_rel g kn md sel caps u' v As) _). intros p step.
+ apply (nested_lfp_closed _ (tau_operator_mono g kn md sel caps u' v As)). exact (tau_operator_agree_c _ _ step).
+Qed.
+End AgreeC.
+
+(** ** The model of the new block *)
+Section NewInd.
+Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
+  (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) (g0 : genv) (caps : nat -> nat).
+Let tg := mvp_target_name rest kn.
+Let mt := mvp_compile rest kn tg md.
+Let Σt := mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro.
+Let Σr := mk_global_env univs rest retro.
+Let Σc := mk_global_env univs ((kn, InductiveDecl md) :: rest) retro.
+Let gt := block_step g0 tg mt.
+Let gs := nested_tau_step g0 kn tg mt caps #|md.(ind_bodies)|.
+Let o := #|mvp_originals rest kn tg md|.
+Let body' i b := nested_declaration_body tg (mvp_instance md) o (mvp_params md) i (mvp_original_body rest kn tg md b).
+Context (wft : wf Σt) (modeled : realized_env_model Σt gt) (hg0 : genv_ok g0)
+  (wfr : wf Σr) (modeled0 : realized_env_model Σr g0)
+  (fkn : fresh_global kn rest)
+  (sht : iblock_shape mt xpredT)
+  (mono : md.(ind_universes) = Monomorphic_ctx)
+  (copy : mvp_copy_capb rest kn tg md = true)
+  (keys_consistent : forall k cmd, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+     consistent_instance_ext (mk_global_env univs rest retro, md.(ind_universes)) cmd.(ind_universes) k.1.2)
+  (blk : tau_block_okb tg mt = true)
+  (certs : forall k cmd, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+    tau_icopies_certb tg mt k.1.1 cmd xpredT k.1.2 (mvp_copy_indices rest kn tg md k cmd)
+      #|mvp_key_caps rest kn tg md k| k.2 (map nb_type (mvp_key_caps rest kn tg md k)) = true)
+  (caps_copies : forall k cmd b j, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+    nth_error (mvp_copy_indices rest kn tg md k cmd) b = Some j -> caps j = #|mvp_key_caps rest kn tg md k|)
+  (caps0 : forall i, i < #|md.(ind_bodies)| -> caps i = 0)
+  (src : mvp_source_okb md) (deps : mvp_deps_okb rest kn tg md) (fok : mvp_fields_okb rest kn tg md)
+  (bnd : mvp_bounded_okb kn md) (capsok : mvp_caps_okb rest kn tg md) (idx : mvp_indices_okb kn tg md)
+  (pnoc : mvp_params_noocb kn tg md) (hpa : forallb is_assumption md.(ind_params))
+  (hnp : md.(ind_npars) = #|md.(ind_params)|)
+  (cls : closedu_mindb md) (clt : closedu_mindb mt) (nop : no_projsb md)
+  (udecl : on_udecl univs md.(ind_universes)).
+
+Let ne : kn <> tg := fun e => mvp_target_name_neq rest kn (eq_sym e).
+Let ftg : fresh_global tg rest := mvp_target_name_fresh rest kn.
+Let hgt : genv_ok gt := block_step_ok g0 tg mt hg0.
+
+Lemma tau_nopi : tau_nopib tg mt xpredT = true.
+Proof. exact (proj1 (andb_prop _ _ blk)). Qed.
+
+Let hgs : genv_ok gs := nested_tau_step_ok g0 kn tg mt caps _ hg0 tau_nopi.
+
+Lemma gs_ind_kn j u v a : j < #|md.(ind_bodies)| ->
+  gs.(g_ind) (mkInd kn j) u v a =
+  tau_img gt tg mt xpredT caps u v (firstn mt.(ind_npars) a) j (skipn mt.(ind_npars) a).
+Proof.
+  intros hj. rw /gs /nested_tau_step. cbn [g_ind inductive_mind inductive_ind].
+  rw eqb_refl (proj2 (Nat.ltb_lt _ _) hj). reflexivity.
+Qed.
+
+Lemma gs_g0_agree : genv_agree (fun c => negb (kn == c)) gs g0.
+Proof.
+  have fr : forall c, negb (kn == c) -> (c == kn) = false.
+  { intros c h. destruct (eqb_spec c kn) as [->|]; [now rw eqb_refl in h|reflexivity]. }
+  rw /gs /nested_tau_step /nested_step. (split; [|split; [|split]]); cbn; try (intros; reflexivity);
+    intros; now rw (fr _ H).
+Qed.
+
+Lemma g0_gt_agree : genv_agree (fun c => negb (tg == c)) g0 gt.
+Proof.
+  have fr : forall c, negb (tg == c) -> (c == tg) = false.
+  { intros c h. destruct (eqb_spec c tg) as [->|]; [now rw eqb_refl in h|reflexivity]. }
+  rw /gt /block_step. (split; [|split; [|split]]); cbn; try (intros; reflexivity).
+  - intros ind u v' args hc. unfold ind_of. now rw (fr _ hc).
+  - intros ind k u v' args hc. unfold ctor_of. now rw (fr _ hc).
+  - intros ind k u v' pv cv hc. unfold branch_of. now rw (fr _ hc).
+Qed.
+
+Lemma params_tagree w : tagree gs w gt w (ptel md).
+Proof.
+  have hF : forall x, Forall (fun d => no_ind_occ x d.(decl_type) /\ option_default (no_ind_occ x) d.(decl_body) true) (ptel md)
+    <-> Forall (fun d => no_ind_occ x d.(decl_type)) (ptel md).
+  { intros x. rw !Forall_forall. split; intros h d hd; [exact (proj1 (h d hd))|split; [exact (h d hd)|]].
+    move: hpa => /forallb_forall /(_ d (proj2 (in_rev _ _) hd)). by destruct d as [na [bd|] ty]. }
+  have hk : Forall (fun d => no_ind_occ kn d.(decl_type)) (ptel md).
+  { apply Forall_rev, Forall_forall. intros d hd. move: pnoc => /forallb_forall /(_ d hd) /andP [h _]. exact h. }
+  have ht : Forall (fun d => no_ind_occ tg d.(decl_type)) (ptel md).
+  { apply Forall_rev, Forall_forall. intros d hd. move: pnoc => /forallb_forall /(_ d hd) /andP [_ h]. exact h. }
+  refine (tagree_trans _ _ _ _ _ _ _ (tagree_noocc gs g0 w kn _ (fun _ _ _ => eqS_refl _) gs_g0_agree (proj2 (hF kn) hk))
+    (tagree_noocc g0 gt w tg _ (fun _ _ _ => eqS_refl _) g0_gt_agree (proj2 (hF tg) ht))).
+Qed.
+
+Lemma target_npars' : mt.(ind_npars) = md.(ind_npars).
+Proof. rw hnp. exact (tau_target_npars rest kn tg md). Qed.
+
+Lemma pars_fit_fwd w args : pars_fit gs md w args -> pars_fit gt mt w args.
+Proof.
+  intros [h1 h2]. rw /pars_fit target_npars' (tau_ptel_target rest kn tg md hpa). split; [exact h1|].
+  exact (tsat_agree _ _ _ _ _ _ _ _ (params_tagree w) (fun _ => eqS_refl _) h2).
+Qed.
+
+Lemma pars_fit_bwd w args : pars_fit gt mt w args -> pars_fit gs md w args.
+Proof.
+  rw /pars_fit target_npars' (tau_ptel_target rest kn tg md hpa). intros [h1 h2]. split; [exact h1|].
+  exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (params_tagree w)) (fun _ => eqS_refl _) h2).
+Qed.
+
+Lemma ptel_closed_src : closedu_ctxb (ptel md).
+Proof. rw /ptel closedu_ctxb_rev. exact (closedu_mindb_params md cls). Qed.
+
+Lemma ptel_closed_tgt : closedu_ctxb (ptel mt).
+Proof. rw /ptel closedu_ctxb_rev. exact (closedu_mindb_params mt clt). Qed.
+
+Lemma nil_instance φ u : consistent_instance_ext (Σc, φ) md.(ind_universes) u -> u = [].
+Proof. rw mono. cbn. destruct u; [reflexivity|discriminate]. Qed.
+
+Lemma target_mono : mt.(ind_universes) = Monomorphic_ctx.
+Proof. rw -mono. reflexivity. Qed.
+
+Lemma target_instance φ : consistent_instance_ext (Σt, φ) mt.(ind_universes) [].
+Proof. rw target_mono. reflexivity. Qed.
+
+Lemma informative_target i b : ind_informative (body' i b).
+Proof. right. discriminate. Qed.
+
+Lemma decl_target' i b : nth_error md.(ind_bodies) i = Some b ->
+  declared_inductive Σt (mkInd tg i) mt (body' i b).
+Proof. exact (decl_target univs retro rest kn md i b). Qed.
+
+(** The source values at the empty instance are the τ image. *)
+Lemma tau_sem_nil φ v (hv : satisfies v (global_ext_constraints (Σt, φ))) i b args :
+  nth_error md.(ind_bodies) i = Some b ->
+  pars_fit gt mt (subst_instance_valuation [] v) args ->
+  tau_img gt tg mt xpredT caps [] v (firstn mt.(ind_npars) args) i (skipn mt.(ind_npars) args) ≡
+  ind_sem gs md b [] v args.
+Proof.
+  intros hb hf.
+  pose proof (hf1 := pars_fit_firstn _ _ _ _ hf).
+  have hl := pars_fit_len _ _ _ _ hf.
+  have hl1 : #|firstn mt.(ind_npars) args| = #|md.(ind_params)|.
+  { rw length_firstn Nat.min_l; [exact hl|]. exact (tau_target_npars rest kn tg md). }
+  pose proof (e := tau_ind_sem_transfer univs retro rest kn tg md g0 hg0 caps wft modeled wfr modeled0 ftg sht mono
+    copy keys_consistent φ v hv blk certs caps_copies deps fok bnd capsok idx hpa hnp i b hb
+    (firstn mt.(ind_npars) args) hl1 hf1 (skipn mt.(ind_npars) args)
+    (source_relevant md b src (nth_error_In _ _ hb)) (caps0 i (nth_error_Some_length hb))).
+  rw firstn_skipn in e. exact e.
+Qed.
+
+Lemma tau_ni_ind : forall φ ind mdecl idecl u v args, declared_inductive Σc ind mdecl idecl ->
+  ind.(inductive_mind) = kn -> ind_informative idecl ->
+  consistent_instance_ext (Σc, φ) mdecl.(ind_universes) u ->
+  satisfies v (global_ext_constraints (Σc, φ)) ->
+  pars_fit gs mdecl (subst_instance_valuation u v) args ->
+  Box (gs.(g_ind) ind u v args ≡ ind_sem gs mdecl idecl u v args).
+Proof.
+  intros φ [m i] mdecl idecl u v args hd hm _ hcu hv hf.
+  destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+  have hu := nil_instance φ u hcu. subst u. rw (gs_ind_kn i _ _ _ (nth_error_Some_length hb)).
+  constructor. exact (tau_sem_nil φ v hv i b args hb (pars_fit_fwd _ args hf)).
+Qed.
+
+(** Elimination of the τ image at an arbitrary instance. *)
+Lemma tau_img_inv i b u v As Is x : nth_error md.(ind_bodies) i = Some b ->
+  x ∈ tau_img gt tg mt xpredT caps u v As i Is ->
+  ∃ x' ∈ gt.(g_ind) (mkInd tg i) u v (As ++ Is), tau_rel gt tg mt xpredT caps u v As (i, (Is, (x', x))).
+Proof.
+  intros hb. unfold tau_img. rw (ST.body_target rest kn tg md i b hb). intros hx.
+  apply ZFincomp in hx. exact (sndS hx).
+Qed.
+
+Lemma tau_ni_sub : forall φ ind mdecl idecl u v args x, declared_inductive Σc ind mdecl idecl ->
+  ind.(inductive_mind) = kn ->
+  ind_informative idecl -> satisfies v (global_ext_constraints (Σc, φ)) ->
+  x ∈ gs.(g_ind) ind u v args ->
+  Box (pars_fit gs mdecl (subst_instance_valuation u v) args ∧
+       x ∈ ind_sem gs mdecl idecl u v args ∧ projs_ok idecl x).
+Proof.
+  intros φ [m i] mdecl idecl u v args x hd hm _ hv hx.
+  destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+  rw (gs_ind_kn i _ _ _ (nth_error_Some_length hb)) in hx.
+  assert (goal : pars_fit gs md (subst_instance_valuation u v) args ∧
+       x ∈ ind_sem gs md b u v args ∧ projs_ok b x); [|constructor; exact goal].
+  destruct (tau_img_inv i b _ _ _ _ _ hb hx) as [x' [hx' r]]. rw firstn_skipn in hx'.
+  destruct (rm_sub _ _ modeled φ (mkInd tg i) mt (body' i b) u v args x' (decl_target' i b hb)
+              (informative_target i b) hv hx') as [h].
+  destruct h as [hf _].
+  pose proof (hf' := pars_fit_bwd _ args hf).
+  split; [exact hf'|split].
+  - pose proof (hf0 := pars_fit_inst gt mt v u [] args hgt ptel_closed_tgt hf).
+    pose proof (r0 := tau_rel_agree_c gt hgt tg mt xpredT caps tau_nopi clt u [] v _ _ r).
+    pose proof (hf1 := pars_fit_firstn _ _ _ _ hf0).
+    have hl := pars_fit_len _ _ _ _ hf0.
+    have hl1 : #|firstn mt.(ind_npars) args| = mt.(ind_npars).
+    { rw length_firstn Nat.min_l; [exact hl|reflexivity]. }
+    pose proof (hi := tau_img_intro Σt gt modeled wft tg mt xpredT sht (ST.declared_target univs retro rest kn tg md)
+      φ v hv [] (target_instance φ) caps tau_nopi _ hl1 hf1 i _ x' x eq_refl r0).
+    pose proof (hs := transpS (fun X => x ∈ X) (tau_sem_nil φ v hv i b args hb hf0) hi).
+    have hbc := closedu_mindb_body md i b cls hb.
+    exact (transpS (fun X => x ∈ X) (ind_sem_agree _ _ _ _ _ _ _ _ args
+             (closedu_ind_agree2 gs v [] u md b hgs (closedu_mindb_params md cls) hbc)) hs).
+  - apply projs_ok_nil. exact (no_projsb_spec md i b nop hb).
+Qed.
+
+Lemma tau_ni_noctors : forall ind mdecl idecl u v args x, declared_inductive Σc ind mdecl idecl ->
+  ind.(inductive_mind) = kn ->
+  idecl.(ind_ctors) = [] -> x ∈ gs.(g_ind) ind u v args -> Box FalseS.
+Proof.
+  intros [m i] mdecl idecl u v args x hd hm he hx.
+  destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+  rw (gs_ind_kn i _ _ _ (nth_error_Some_length hb)) in hx.
+  assert (goal : FalseS); [|constructor; exact goal].
+  destruct (tau_img_inv i b _ _ _ _ _ hb hx) as [x' [hx' r]].
+  destruct (rm_noctors _ _ modeled (mkInd tg i) mt (body' i b) u v _ x' (decl_target' i b hb)
+           ltac:(by rw (body'_ctors rest kn md) he) hx') as [f]. exact f.
+Qed.
+
+Lemma tau_ni_empty : forall ind mdecl idecl u v args, declared_inductive Σc ind mdecl idecl ->
+  ind.(inductive_mind) = kn -> ~ ind_informative idecl ->
+  pars_fit gs mdecl (subst_instance_valuation u v) args ->
+  Box (gs.(g_ind) ind u v args ∈ interp_sort v (subst_instance_sort u idecl.(ind_sort))).
+Proof.
+  intros [m i] mdecl idecl u v args hd hm hni _.
+  destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+  have he := not_informative_ctors _ hni.
+  have hs := source_relevant md b src (nth_error_In _ _ hb).
+  have hcb := closedu_mindb_body md i b cls hb.
+  rw (closedu_subst_instance_univ u _ (closedu_bodyb_sort b hcb)) (interp_sort_relevant_lvl v _ hs).
+  assert (e : gs.(g_ind) (mkInd kn i) u v args ≡ ∅).
+  { apply ZFext; [|exact (empty_sub _)]. intros x hx.
+    destruct (tau_ni_noctors (mkInd kn i) md b u v args x hd eq_refl he hx) as [f]. destruct f. }
+  constructor. exact (transpS (fun X => X ∈ 𝕍 (lvl v (ind_sort b))) (sym e) (empty_in_univ _)).
+Qed.
+
+End NewInd.
+
+End TauNewInd.
+End ModelNestedTauNewInd.
