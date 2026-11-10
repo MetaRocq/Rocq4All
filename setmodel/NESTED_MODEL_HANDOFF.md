@@ -3780,7 +3780,8 @@ as before. Full `make -k -j16` in setmodel passes.
    (t : T n) : T (S n) with U := mk : list U -> U` over `nmc_ln_env`
    (`idx_nested_ok`, `idx_env_ok`). Rejected: `idx_bad_block` (node takes
    `list U`), by `mvp_indexed_okb` (`idx_bad_indexed_rejected`,
-   `idx_bad_rejected`). All earlier verdicts are unchanged (full build):
+   `idx_bad_rejected`; since G7a the block is accepted and is called
+   `idx_mixed_block`, see "G7a DONE"). All earlier verdicts are unchanged (full build):
    GuardTree, UWTree, ulist, natbox and dep_tree accepted; Rose, ptree,
    uopen and dep_bad rejected. NestedMvpBodyCheckTests needed one extra
    `vm_compute` argument.
@@ -5200,7 +5201,110 @@ fiber `iblock_original g kt j ut v Bs (map interp idx)` (`iblock_rec_interp`, `t
 copy's recursive field is `ik_rec j idx`, which `tfield_corr` (`ik_fixed` vs `ik_rec j it`) and `tau_field_okb`
 already allow.
 
-RESUME HERE (G7 design pass done, STOPPED FOR A DECISION, 2026-11-10). Branch `setmodel-m5`, base
+#### G7a DONE (2026-11-10, commit 2f74c06e4)
+
+Implemented as designed above; the differences from the design text are listed here.
+
+**Checks** (`NestedMvpTarget.v`), each `old || new`, with the pre-G7a definition kept and a widening lemma:
+
+| check | pre-G7a definition kept as | widening lemma | new disjunct |
+|---|---|---|---|
+| `mvp_late_fieldb Σ kn md Γg g q d` (now takes the prefix context and `g`) | `mvp_late_field0b`, `mvp_late_fields0b`, `mvp_late_old_okb` | `mvp_late_fieldsb_of_old`, `mvp_late_okb_of_old` | `mvp_late_field1b`: lower by `q - g`, `mvp_check` in `params ,,, rev (firstn g T)` |
+| `mvp_indexed_okb`, third conjunct | `mvp_indexed_old_okb` | `mvp_indexed_okb_of_old` | `mvp_res_instb Σ kn md b c` per constructor |
+| `mvp_depsb`, last clause | `mvp_deps_oldb`, `mvp_deps_old_okb` | `mvp_depsb_of_old`, `mvp_deps_okb_of_old` | `forallb (fun i => noccur_between i 1 ty) nf` |
+
+Spec lemmas: `mvp_late_fieldsb_spec`, `mvp_late_okb_spec` (conclude the disjunction `mvp_late_fieldb` at the
+prefix context), `mvp_indexed_okb_spec` (third conjunct: `ind_indices = [] \/ forall c, In c ctors ->
+#|cstr_args| <= first_occ \/ mvp_res_instb ..`), `mvp_depsb_direct` (a direct recursive field mentions no earlier
+non-fixed field, wherever it is). `mvp_depsb_nonfixed` (unused) is deleted; `mvp_original_fields_rec_args` uses
+the `nf` form in its last branch. `mvp_src_oki` moved up (before `mvp_res_instb`).
+
+**Typing** (`NestedMvpCtorTyping.v`; `NestedMvpBodyCheck.v` only at the call site of
+`mvp_original_ncc_indices`):
+
+- `mvp_fields_typed`: `hlate` concludes the new `mvp_late_fieldb`; second late case (prefix `mvp_check_sound`,
+  swap, weakening by `Ξr`); `hres` gets the prefix invariant `∑ Ξr, Ξ = Ξr ++ swapped prefix` as a last premise.
+- `orig_res_inst` (after `End Copy`): `mvp_inst_check_sound` at `params ,,, Γ0`, `rename_ctx_inst`,
+  `ctx_inst_weaken_ctx` by `Ξr`, relift by `mvp_lower_okb`, telescope `rev (lift_context (n + g) 0 indices)`.
+- `mvp_original_ncc_typed`: new case of the `hres` bullet through `mvp_type_iind`, `params_tele_lift`,
+  `mvp_indices_inst`, `orig_res_inst`.
+- `mvp_original_ncc_indices` now comes AFTER `mvp_original_ncc_typed` and takes `wfΣt hord hsorts hcopy hcaps
+  hdeps` (the new case needs `wf_local` of the whole compiled field context, obtained from
+  `mvp_original_ncc_typed` + `copy_nct_wf`; all six are available at its only call site).
+- New helpers: `closedn_ctx_rev_nth_k`, `params_tele_lift`, `mvp_indices_inst`, `mvp_indices_closed`,
+  `mvp_leading_fields_app`, `mvp_fields_fields_length`, `mvp_original_fields_length`,
+  `mvp_original_fields_prefix`, `mvp_lead_wf_src`. `ctx_inst_weaken_ctx` and `copy_nct_wf` moved before
+  `Section Copy` (inside the section they were generalised over the key and the container).
+
+**Compiler, semantic layer: no change.** Source transfer, realization, the new-inductive model, the closed mode
+and the τ capture mode all compile unchanged, and the computed gates accept the mixed block in both modes
+(`idx_mixed_nested_ok`, `idx_mixed_nested_cap_ok`, `idx_mixed_env_ok`).
+
+**Tests** (`ModelNestedEnvTests.v`). `idx_bad_block` is renamed `idx_mixed_block`. Flips (the only ones):
+
+| before | after |
+|---|---|
+| `idx_bad_indexed_rejected` (`mvp_indexed_okb .. = false`) | `idx_mixed_indexed_ok` (`= true`) |
+| `idx_bad_rejected` (`mvp_nested_okb .. = false`) | `idx_mixed_nested_ok` (`= true`) |
+| `idx_bad_rejected_cap` (`mvp_nested_cap_okb .. = false`) | `idx_mixed_nested_cap_ok` (`= true`) |
+
+New accepted: `idx_mixed_env_ok` (`mvp_env_okb`), `idx_res_lead_nested_ok`, `idx_res_lead_nested_cap_ok`
+(`node (n : nat) (u : list U) (m : nat) (t : T n) : T (S n)`). New rejected (first-version restrictions, each
+pinned on the failing check and on both gates):
+
+| block | shape of `node` | refused by |
+|---|---|---|
+| `idx_late_dep_block` | `(u : list U) (n : nat) (t : T n) : T (S n)` | `mvp_late_okb`, `mvp_deps_okb`, `mvp_indexed_okb` (`idx_late_dep_late_rejected`, `idx_late_dep_rejected`, `_cap`) |
+| `idx_late_app_block` | `(n : nat) (u : list U) (t : T ((fun x => x) n)) : T (S n)` | `mvp_late_okb` only (`idx_late_app_late_rejected`, `idx_late_app_rejected`, `_cap`) |
+| `idx_res_block 1` | `(n : nat) (u : list U) (m : nat) (t : T n) : T (S m)` | `mvp_indexed_okb` only (`idx_res_late_indexed_rejected`, `idx_res_late_rejected`, `_cap`) |
+| `idx_res_app_block` | `(n : nat) (u : list U) (t : T n) : T ((fun x => x) n)` | `mvp_indexed_okb` only (`idx_res_app_indexed_rejected`, `idx_res_app_rejected`, `_cap`) |
+
+Observation made while pinning (not a change): a field `n : nat` placed AFTER the first genuine occurrence is
+itself a container occurrence for `mvp_occurrence` (key `nat`, copied), hence non-fixed; this is why
+`idx_late_dep_block` is refused by `mvp_deps_okb` too, and why "a late fixed field" only arises for
+non-inductive types. The third rejection planned in the design (a late premise mentioning an earlier recursive
+field) is not pinned: it needs a family indexed by the block, which no test environment has; it is refused by
+the unchanged fixed/occurrence clauses of `mvp_depsb`.
+
+**First-version restrictions** (decidable, documented in "G7a design", none rejects a block accepted before:
+the three widening lemmas above): later fields and result indices see the leading prefix only; they must be in
+the `mvp_infer` fragment; keys still name index-free bodies at bare parameters (B9).
+
+**Probe10** (`g3/probe/Probe10.v`, output `g7a/p10.out`): identical to the design-pass output, no typing field
+unlocked, as predicted (every refused field of the typing block also needs B9).
+`Print Assumptions checked_sprop_consistency` (`g7a/pa.out`): identical to before, 27 IZFU `Z.*` parameters and
+the primitive Int63/Float/String axioms.
+
+RESUME HERE (G7a DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30
+(0 behind at the start of G7a).
+
+Decisions recorded (they answer the three questions of the previous RESUME HERE below):
+
+1. Order: (A) G7a (B8) -> G7b (B9) -> G7c (B1 + B10) -> G7d -> G7e -> G7f.
+2. B7: nonuniform container parameters stay forbidden for now; the user's decision on the "data parameters only"
+   variant is pending. Do not work on B7/B12.
+3. P0: the faithfully annotated `typing_block` is pending; it is not needed before G7d.
+
+Next action: G7b (B9, direct keys: `node (n : nat) (l : list (T n)) : T (S n)`). First write its design in this
+file at the level of detail of "G7a design" (the "G7b sketch" above is the starting point: compiler
+`mvp_key_arg`; checks `mvp_direct_arg_okb`, `mvp_lam_arg_okb`, `mvp_direct_arg_mb`, `mvp_lam_arg_mb`; typing
+`mvp_type_ind_src` at indices; semantics `iblock_original .. (map interp idx)`), commit it, then implement layer
+by layer starting with layer 1 (compiler + checks), every changed check `old || new`.
+
+Full chain on the G7a commit 2f74c06e4: `make -k -j16` in `utils`, `common`, `pcuic`, `template`, `export`,
+`safechecker`, `setmodel`, `pipeline`, all status 0 (nothing left to rebuild after the subset chain: all 342
+setmodel `.vo` files were up to date); `tools/test-universe-state.py` and `tools/test-nested-universe-sharing.py`
+pass; `tools/test-nested-positivity.py` passes its 52 checks and fails only at the known last one
+(`NestedPositivitySmoke.ml` expects 15 typing constructors, finds 18; not ours). `Print Assumptions
+checked_sprop_consistency`: 27 IZFU `Z.*` parameters and the primitive Int63/Float/String axioms only, identical
+to the output before G7a.
+
+Build notes: `scratchpad/fastchain2.sh ROOTS` (subset chain, about 3 minutes after a change to
+`NestedMvpTarget.v`), `scratchpad/rcchain.sh File ..` (single files; its `OCAMLPATH` is fixed), and
+`g7/runprobe.sh FILE OUT` (shows `Eval` output; the gates live in the functor `ModelNestedEnv`, so verdict probes
+must be written inside `ModelNestedEnvTests.v` or a functor over `IZFU`).
+
+Previous RESUME HERE (G7 design pass done, STOPPED FOR A DECISION, 2026-11-10). Branch `setmodel-m5`, base
 `origin/fully-annotated-syntax` 74c0c6d30 (0 behind). No `.v` file changed since the G6b commits.
 
 Full chain on this base (first run since the rebase): `make -k -j16` in `utils`, `common`, `pcuic`, `template`,
