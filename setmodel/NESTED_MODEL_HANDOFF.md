@@ -4972,9 +4972,11 @@ Open key arguments (a key argument that is an earlier fixed field of the
 constructor) are accepted end to end under design S1 (value translation τ):
 `ctxbox (P : nat -> Type0) (n : nat) := mk : P n -> ctxbox P n` with
 `node (n : nat) (h : ctxbox (fun k => Tree) n)` passes `mvp_env_okb` and is
-interpreted by `nested_tau_step`. Commits of the last session (after
-017d2ce3e): 1c95e0101 (i), 4e0b196ef (j), 052c4850b (k), 447020bd8 (l),
-4e0bd66d3 (m), 0d23afd52 (n), then the documentation commit.
+interpreted by `nested_tau_step`. Commits of the last session, named by
+subject since the branch was rebased afterwards (`git log --oneline`):
+"setmodel G6b layer (i)" .. "layer (n)" (a79212211, f519878b8, ea6645634,
+b675b17cc, d1324b14b, 30b584c9f), the documentation commit 9de803e94 and the
+port commit 80eba3060 (see "Base" below).
 
 The gate (`ModelNestedEnv.v`). `mvp_env_okb` accepts an inductive block when
 `plain_blockb kn md || mvp_nested_okb rest kn md || mvp_nested_cap_okb rest
@@ -5058,7 +5060,7 @@ Rose, uopen, ptree, dep_bad, idx_bad, nuvec, pbox (lambda key argument, no
 captured field; NOT flipped), eqbox, vbad. Every other verdict is
 unchanged.
 
-Verification at 0d23afd52: `scratchpad/fastchain.sh` green with roots
+Verification at layer (n), before the rebase: `scratchpad/fastchain.sh` green with roots
 `theories/NestedEnvConsistency.vo theories/ModelNestedEnvTests.vo
 theories/NestedMvpCompileTests.vo theories/ModelNestedTau.vo
 theories/NestedMvpBodyCheckTests.vo theories/ModelNestedTauCopy.vo
@@ -5068,7 +5070,7 @@ theories/ModelNestedTauCert.vo`; `Print Assumptions` of
 `checked_sprop_consistency`, `checked_prop_consistency`,
 `checked_empty_inductive`: only the IZFU `Z.*` parameters and the primitive
 Int63/Float/String axioms (same list as before G6b).
-Full chain, run once at 0d23afd52 (2026-11-10): `make -k -j16` exits 0 in
+Full chain, run once at layer (n) ON THE OLD BASE c01895cfe (2026-11-10): `make -k -j16` exits 0 in
 utils, common, template-rocq, pcuic, export, template-pcuic, safechecker,
 setmodel and pipeline; `tools/test-universe-state.py` and
 `tools/test-nested-universe-sharing.py` pass;
@@ -5083,15 +5085,19 @@ origin/fully-annotated-syntax 74c0c6d30). Not touched here.
 Base: origin/fully-annotated-syntax moved during the session to 74c0c6d30
 ("Consolidate Template and remove PCUIC conversion modes": `template-rocq`
 => `template`, `template-pcuic` => `template/translation`, `cumulSpec0` =>
-mode-free `convSpec0`, `cumul_*` => `conv_*`; 52 setmodel files ported
-upstream). This branch is still on c01895cfe (1 behind). Assessment (`git
-merge-tree`): one textual conflict (a comment in `NestedMvpTarget.v`); the
-lines added by this branch that may need porting are few
-(`PCUICAlphaCase.alpha_cumulSpec0_closed`, `leq_sort_subst_instance`,
-`type_Conv` uses in `NestedMvpCtorTyping.v`/`NestedMvpBodyCheck.v`); the cost
-is the from-scratch rebuild, and the scratch scripts
-(`fastchain.sh`, `Rflags.txt`, `OCAMLPATH`) must follow the renamed
-directories.
+mode-free `convSpec0`, `cumul_*` => `conv_*`). The branch was rebased on it
+after the documentation commit (0 behind). One textual conflict (a comment in
+`NestedMvpTarget.v`) and one port: `PCUICAlphaCase.alpha_cumulSpec0_closed`
+=> `alpha_convSpec0_closed` in `NestedMvpCtorTyping.v` (commit 80eba3060;
+the rebased commits before it do not build that file on the new base).
+After the rebase: `./configure.sh local`, from-scratch subset chain green
+(`scratchpad/fastchain2.sh`, same roots as above; it builds utils, common,
+pcuic, template, export fully, then the safechecker and setmodel closures of
+the roots), and `Print Assumptions` of the three final theorems gives the
+same assumption names as before. NOT rerun on the new base: the full chain
+(full safechecker and setmodel, pipeline, the three `tools/test-*.py`) and
+Probe10. The untracked directories `template-rocq/` and `template-pcuic/`
+are build leftovers of the old layout and can be deleted.
 
 Possible follow-ups (none started): lift `tau_nopib` (function fields into a
 capturing block: choice of `τ (a d)` plus rank preservation, see `tau_total`
