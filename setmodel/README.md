@@ -540,6 +540,19 @@ a generated congruence trace). `list natalias` is accepted where `list nat`
 is expected, and an abbreviation of `list nat` where `list natalias` is.
 The previous gate is `mvp_nested_cap_e1b_okb`.
 
+E1 step 3: the remaining telescope checks of capture mode are up to
+conversion as well (`NestedMvpCvLead.v`): the index arguments inside a
+container (`mvp_copy_lead_cvb`), the index context of a container
+(`mvp_copy_indices_cvb`, old check or the conversion-aware
+`mvp_ctx_check_cv`) and the index arguments of an occurrence of an indexed
+container in the block (`mvp_orig_inst_cvb` in `mvp_order_capb`). The copy
+side uses the oracle `mvp_copy_cv` (same trace checker over the earlier
+declarations). `node (n : natalias) (v : vec Tree n)` is accepted, as is a
+container whose own indices are stated with an abbreviation. The previous
+gate is `mvp_nested_cap_e1c_okb`; the closed gate is unchanged. On the real
+typing block these checks still fail first on a missing universe lift
+(`tUp`), which is E2.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

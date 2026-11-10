@@ -340,6 +340,55 @@ Definition cvc_ix_block (I A : term) :=
         nbv_constructors := [("node", idx_arg (nfv_constant A) (idx_arg idx_list_u (ncv_result [tRel 1])))] |};
      idx_u_view] [].
 
+(** E1 step 3: the copy-side and occurrence telescopes up to conversion.
+    Over [cva_env] with [vec]:
+    - occurrence index, [cvl_occ_block s A] is
+      [Tree := leaf | node (n : A) (v : vec Tree n)]: the index argument
+      [n : A] is compared with the index type [nat] of [vec];
+    - copy lead, [cvl_lvec_block X] is the container
+      [cvl_lvec (A : Type0) : nat -> Type0 := lnil : cvl_lvec A 0
+         | lcons (n : X) (a : A) (v : cvl_lvec A n) : cvl_lvec A (S n)]
+      (the index arguments [n] and [S n] inside the container), used by
+      [cvl_lead_tree], [Tree := leaf | node (n : nat) (v : cvl_lvec Tree n)];
+    - container index context, [cvl_ivec_block X] is
+      [cvl_ivec (A : Type0) : forall m : X, vec nat m -> Type0
+         := inil : cvl_ivec A 0 (vnil nat)]
+      (the type [vec nat m] of the second index, with [m : X]), used by
+      [cvl_ix_tree], [Tree := leaf | node (v : cvl_ivec Tree 0 (vnil nat))]. *)
+Definition cvl_vec := (MPfile [], "vec").
+Definition cvl_env := (cvl_vec, InductiveDecl
+  (nested_declaration_block cvl_vec Monomorphic_ctx [nmd_parameter]
+    [{| nbv_name := "vec"; nbv_captures := []; nbv_indices := [idx_nat_binder]; nbv_sort := Sort.type0;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("vnil", ncv_result [tRel 0; idx_zero]);
+          ("vcons", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_constant (tRel 1))
+            (idx_arg (nfv_recursive 0 [tRel 2; tRel 1]) (ncv_result [tRel 3; idx_succ (tRel 2)]))))] |}] [])) :: cva_env.
+Definition cvl_occ_block (s : Sort.t) (A : term) := allv_tree
+  (ncv_argument nm_name s Sort.type0 (nfv_constant A)
+    (idx_arg (nfv_constant (tInd (mkInd cvl_vec 0) [] [nrs_tree; tRel 0])) (ncv_result []))).
+Definition cvl_lvec_name : kername := (MPfile [], "cvl_lvec").
+Definition cvl_lvec_block (X : term) := nested_declaration_block cvl_lvec_name Monomorphic_ctx [nmd_parameter]
+ [{| nbv_name := "cvl_lvec"; nbv_captures := []; nbv_indices := [idx_nat_binder]; nbv_sort := Sort.type0;
+     nbv_elimination := IntoAny; nbv_relevance := Relevant;
+     nbv_constructors := [("lnil", ncv_result [tRel 0; idx_zero]);
+       ("lcons", idx_arg (nfv_constant X) (idx_arg (nfv_constant (tRel 1))
+         (idx_arg (nfv_recursive 0 [tRel 2; tRel 1]) (ncv_result [tRel 3; idx_succ (tRel 2)]))))] |}] [].
+Definition cvl_lead_env (X : term) := (cvl_lvec_name, InductiveDecl (cvl_lvec_block X)) :: cva_env.
+Definition cvl_lead_tree := allv_tree
+  (idx_arg (nfv_constant nmc_nat)
+    (idx_arg (nfv_constant (tInd (mkInd cvl_lvec_name 0) [] [nrs_tree; tRel 0])) (ncv_result []))).
+Definition cvl_ivec_name : kername := (MPfile [], "cvl_ivec").
+Definition cvl_vnil := tConstruct (mkInd cvl_vec 0) 0 [] [nmc_nat].
+Definition cvl_ivec_block (X : term) := nested_declaration_block cvl_ivec_name Monomorphic_ctx [nmd_parameter]
+ [{| nbv_name := "cvl_ivec"; nbv_captures := [];
+     nbv_indices := [{| nb_name := nm_name; nb_sort := Sort.type0; nb_type := X |};
+                     {| nb_name := nm_name; nb_sort := Sort.type0; nb_type := tInd (mkInd cvl_vec 0) [] [nmc_nat; tRel 0] |}];
+     nbv_sort := Sort.type0; nbv_elimination := IntoAny; nbv_relevance := Relevant;
+     nbv_constructors := [("inil", ncv_result [tRel 0; idx_zero; cvl_vnil])] |}] [].
+Definition cvl_ix_env (X : term) := (cvl_ivec_name, InductiveDecl (cvl_ivec_block X)) :: cvl_env.
+Definition cvl_ix_tree := allv_tree
+  (idx_arg (nfv_constant (tInd (mkInd cvl_ivec_name 0) [] [nrs_tree; idx_zero; cvl_vnil])) (ncv_result [])).
+
 (** G7b-1 (B9): a key argument naming the block at closed index arguments.
     [T : nat -> Type0 := leaf : T 0 | node (l : list (T 0)) : T 1]. *)
 Definition kidx_list a := nfv_constant (tInd (mkInd nmc_list_name 0) [] [a]).
@@ -1559,6 +1608,121 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof. vm_compute. reflexivity. Qed.
 
 
+
+  (** E1 step 3: the copy-side and occurrence telescopes are checked up to
+      conversion.  Verdicts: (order check before step 3, order check, copy
+      check before step 3, copy check, capture gate before step 3, capture
+      gate, closed gate, environment); per key: (copy lead check before
+      step 3, now, container index context check before step 3, now). *)
+  Definition e1d_verdicts env md :=
+    let tg := mvp_target_name env nm_source in
+    (mvp_order_e1c_capb env nm_source tg md, mvp_order_capb env nm_source tg md,
+     mvp_copy_e1c_capb env nm_source tg md, mvp_copy_capb env nm_source tg md,
+     mvp_nested_cap_e1c_okb env nm_source md, mvp_nested_cap_okb env nm_source md,
+     mvp_nested_okb env nm_source md, mvp_env_okb ((nm_source, InductiveDecl md) :: env)).
+  Definition e1d_key env md cmd k :=
+    let tg := mvp_target_name env nm_source in
+    let ue := mvp_key_ue env nm_source k cmd tg md in
+    (NestedMvpILead.mvp_copy_lead_okb true env k.1.1 cmd,
+     NestedMvpCvLead.mvp_copy_lead_cvb (NestedMvpCvLead.mvp_copy_cv env) env k.1.1 cmd,
+     NestedMvpILead.mvp_copy_indices_keyb ue env k cmd,
+     NestedMvpCvLead.mvp_copy_indices_cvb (NestedMvpCvLead.mvp_copy_cv env) ue env k cmd).
+  Definition e1d_keys env md cmd :=
+    map (e1d_key env md cmd) (mvp_keys env nm_source (mvp_target_name env nm_source) md).
+  Definition cvl_natax := tConst cva_natax_name [].
+  Definition cvl_listalias := tConst cva_listalias_name [].
+  Example cvl_envs_ok :
+    (mvp_env_okb cvl_env, mvp_env_okb (cvl_lead_env nmc_nat), mvp_env_okb (cvl_lead_env cva_natalias),
+     mvp_env_okb (cvl_ix_env nmc_nat), mvp_env_okb (cvl_ix_env cva_natalias))
+    = (true, true, true, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Occurrence index ([mvp_orig_inst_cvb]): [node (n : A) (v : vec Tree n)]
+      with [A] an abbreviation of [nat] is accepted in capture mode, by the
+      order check alone. *)
+  Example cvl_occ_accepted_cap :
+    (e1d_verdicts cvl_env (cvl_occ_block Sort.type0 cva_natalias),
+     e1d_verdicts cvl_env (cvl_occ_block Sort.type0 (tConst cva_natalias2_name [])))
+    = ((false, true, true, true, false, true, false, true),
+       (false, true, true, true, false, true, false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  Example cvl_occ_plain_unchanged :
+    e1d_verdicts cvl_env (cvl_occ_block Sort.type0 nmc_nat) = (true, true, true, true, true, true, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Rejected: a constant without body, an abbreviation declared at another
+      sort, an abbreviation of another type. *)
+  Example cvl_occ_rejected :
+    (e1d_verdicts cvl_env (cvl_occ_block Sort.type0 cvl_natax),
+     e1d_verdicts cvl_env (cvl_occ_block Sort.type1 (tConst cva_natalias1_name [])),
+     e1d_verdicts cvl_env (cvl_occ_block Sort.type0 cvl_listalias))
+    = ((false, false, true, true, false, false, false, false),
+       (false, false, true, true, false, false, false, false),
+       (false, false, true, true, false, false, false, false)).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Copy lead ([mvp_copy_lead_cvb]): the index arguments inside the
+      container, [lcons (n : X) (a : A) (v : cvl_lvec A n) : cvl_lvec A (S n)]
+      with [X] an abbreviation of [nat], accepted by the copy check alone. *)
+  Example cvl_lead_accepted_cap :
+    (e1d_verdicts (cvl_lead_env cva_natalias) cvl_lead_tree,
+     e1d_keys (cvl_lead_env cva_natalias) cvl_lead_tree (cvl_lvec_block cva_natalias))
+    = ((true, true, false, true, false, true, false, true), [(false, true, true, true)]).
+  Proof. vm_compute. reflexivity. Qed.
+  Example cvl_lead_plain_unchanged :
+    (e1d_verdicts (cvl_lead_env nmc_nat) cvl_lead_tree,
+     e1d_keys (cvl_lead_env nmc_nat) cvl_lead_tree (cvl_lvec_block nmc_nat))
+    = ((true, true, true, true, true, true, true, true), [(true, true, true, true)]).
+  Proof. vm_compute. reflexivity. Qed.
+  Example cvl_lead_rejected :
+    ((e1d_verdicts (cvl_lead_env cvl_natax) cvl_lead_tree,
+      e1d_keys (cvl_lead_env cvl_natax) cvl_lead_tree (cvl_lvec_block cvl_natax)),
+     (e1d_verdicts (cvl_lead_env cvl_listalias) cvl_lead_tree,
+      e1d_keys (cvl_lead_env cvl_listalias) cvl_lead_tree (cvl_lvec_block cvl_listalias)))
+    = (((true, true, false, false, false, false, false, false), [(false, false, true, true)]),
+       ((true, true, false, false, false, false, false, false), [(false, false, true, true)])).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Container index context ([mvp_copy_indices_cvb], over
+      [mvp_ctx_check_cv]): [cvl_ivec (A : Type0) : forall m : X, vec nat m -> Type0]
+      with [X] an abbreviation of [nat]; the type of the second index is
+      typed up to conversion, and so are the index arguments [0] against [X]
+      in the container and at the occurrence. *)
+  Example cvl_ix_accepted_cap :
+    (e1d_verdicts (cvl_ix_env cva_natalias) cvl_ix_tree,
+     e1d_keys (cvl_ix_env cva_natalias) cvl_ix_tree (cvl_ivec_block cva_natalias))
+    = ((false, true, false, true, false, true, false, true), [(false, true, false, true)]).
+  Proof. vm_compute. reflexivity. Qed.
+  Example cvl_ix_plain_unchanged :
+    (e1d_verdicts (cvl_ix_env nmc_nat) cvl_ix_tree,
+     e1d_keys (cvl_ix_env nmc_nat) cvl_ix_tree (cvl_ivec_block nmc_nat))
+    = ((true, true, true, true, true, true, true, true), [(true, true, true, true)]).
+  Proof. vm_compute. reflexivity. Qed.
+  Example cvl_ix_rejected :
+    ((e1d_verdicts (cvl_ix_env cvl_natax) cvl_ix_tree,
+      e1d_keys (cvl_ix_env cvl_natax) cvl_ix_tree (cvl_ivec_block cvl_natax)),
+     (e1d_verdicts (cvl_ix_env cvl_listalias) cvl_ix_tree,
+      e1d_keys (cvl_ix_env cvl_listalias) cvl_ix_tree (cvl_ivec_block cvl_listalias)))
+    = (((false, false, false, false, false, false, false, false), [(false, false, false, false)]),
+       ((false, false, false, false, false, false, false, false), [(false, false, false, false)])).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The oracle is an argument of these checks too: the table-driven oracle
+      in the place of the generator (right trace, wrong trace, no entry,
+      and a block that needs no conversion). *)
+  Definition cvl_tbl_order tbl md :=
+    mvp_order_cvb (NestedMvpConv.mvp_cv_table
+        (NestedMvpInfer.mvp_ext_lookup cvl_env nm_source md) NestedMvpInfer.mvp_poly_inst tbl)
+      cvl_env nm_source (mvp_target_name cvl_env nm_source) md.
+  Definition cvl_tbl_lead tbl :=
+    NestedMvpCvLead.mvp_copy_lead_cvb (NestedMvpConv.mvp_cv_table
+        (lookup_global (cvl_lead_env cva_natalias)) NestedMvpInfer.mvp_poly_inst tbl)
+      (cvl_lead_env cva_natalias) cvl_lvec_name (cvl_lvec_block cva_natalias).
+  Example cvl_table :
+    (cvl_tbl_order [(cva_natalias, (nmc_nat, [NestedMvpConv.cs_delta_l]))] (cvl_occ_block Sort.type0 cva_natalias),
+     cvl_tbl_order [(cva_natalias, (nmc_nat, []))] (cvl_occ_block Sort.type0 cva_natalias),
+     cvl_tbl_order [] (cvl_occ_block Sort.type0 cva_natalias),
+     cvl_tbl_order [] (cvl_occ_block Sort.type0 nmc_nat),
+     cvl_tbl_lead [(cva_natalias, (nmc_nat, [NestedMvpConv.cs_delta_l]))],
+     cvl_tbl_lead [(cva_natalias, (nmc_nat, [NestedMvpConv.cs_delta_r]))],
+     cvl_tbl_lead [])
+    = (true, false, false, true, true, false, false).
+  Proof. vm_compute. reflexivity. Qed.
 
   (** G7b-1 (B9, first stage): a key argument may name the block at CLOSED
       index arguments.  [node (l : list (T 0)) : T 1] is accepted in the

@@ -259,7 +259,7 @@ Definition mvp_nested_cap_i6_checksb (rest : global_declarations) kn (md : mutua
   let tg := mvp_target_name rest kn in
   mvp_source_shapeb md && mvp_block_okb md && forallb is_assumption md.(ind_params) &&
   mvp_fields_okb rest kn tg md && mvp_copies_validb rest kn tg md &&
-  mvp_order_capb rest kn tg md && mvp_copy_sorts_okb rest kn tg md && mvp_copy_capb rest kn tg md &&
+  mvp_order_e1c_capb rest kn tg md && mvp_copy_sorts_okb rest kn tg md && mvp_copy_e1c_capb rest kn tg md &&
   mvp_deps_capb rest kn tg md && mvp_indexed_i6_capb rest kn tg md && mvp_indices_okb kn tg md.
 
 Definition mvp_nested_cap_i6_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
@@ -271,8 +271,8 @@ Definition mvp_nested_cap_i6_okb (rest : global_declarations) (kn : kername) (md
 Lemma mvp_nested_cap_okb_of_i6 rest kn md : mvp_nested_cap_i6_okb rest kn md -> mvp_nested_cap_okb rest kn md.
 Proof.
   rewrite /mvp_nested_cap_i6_okb /mvp_nested_cap_okb /mvp_nested_cap_i6_checksb /mvp_nested_cap_checksb.
-  move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] ->] ->] ->] ->] ->] h10] ->] ->] ->] ->] ->] ->].
-  by rewrite (mvp_indexed_capb_of_i6 _ _ _ _ h10).
+  move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] ->] h6] ->] h8] ->] h10] ->] ->] ->] ->] ->] ->].
+  by rewrite (mvp_order_capb_of_e1c _ _ _ _ h6) (mvp_copy_e1c_capb_capb _ _ _ _ h8) (mvp_indexed_capb_of_i6 _ _ _ _ h10).
 Qed.
 
 (** E1 step 1 (conversion inside the inference).  The capture gate as it
@@ -284,7 +284,7 @@ Definition mvp_nested_cap_e1a_checksb (rest : global_declarations) kn (md : mutu
   let tg := mvp_target_name rest kn in
   mvp_source_shapeb md && mvp_block_okb md && forallb is_assumption md.(ind_params) &&
   mvp_fields_okb rest kn tg md && mvp_copies_validb rest kn tg md &&
-  mvp_order_capb rest kn tg md && mvp_copy_sorts_okb rest kn tg md && mvp_copy_capb rest kn tg md &&
+  mvp_order_e1c_capb rest kn tg md && mvp_copy_sorts_okb rest kn tg md && mvp_copy_e1c_capb rest kn tg md &&
   mvp_deps_capb rest kn tg md && mvp_indexed_e1a_capb rest kn tg md && mvp_indices_okb kn tg md.
 
 Definition mvp_nested_cap_e1a_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
@@ -296,8 +296,8 @@ Definition mvp_nested_cap_e1a_okb (rest : global_declarations) (kn : kername) (m
 Lemma mvp_nested_cap_okb_of_e1a rest kn md : mvp_nested_cap_e1a_okb rest kn md -> mvp_nested_cap_okb rest kn md.
 Proof.
   rewrite /mvp_nested_cap_e1a_okb /mvp_nested_cap_okb /mvp_nested_cap_e1a_checksb /mvp_nested_cap_checksb.
-  move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] ->] ->] ->] ->] ->] h10] ->] ->] ->] ->] ->] ->].
-  by rewrite (mvp_indexed_capb_of_e1a _ _ _ _ h10).
+  move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] ->] h6] ->] h8] ->] h10] ->] ->] ->] ->] ->] ->].
+  by rewrite (mvp_order_capb_of_e1c _ _ _ _ h6) (mvp_copy_e1c_capb_capb _ _ _ _ h8) (mvp_indexed_capb_of_e1a _ _ _ _ h10).
 Qed.
 
 (** E1 step 2 (congruence steps).  The capture gate as it was with the
@@ -307,7 +307,7 @@ Definition mvp_nested_cap_e1b_checksb (rest : global_declarations) kn (md : mutu
   let tg := mvp_target_name rest kn in
   mvp_source_shapeb md && mvp_block_okb md && forallb is_assumption md.(ind_params) &&
   mvp_fields_okb rest kn tg md && mvp_copies_validb rest kn tg md &&
-  mvp_order_capb rest kn tg md && mvp_copy_sorts_okb rest kn tg md && mvp_copy_capb rest kn tg md &&
+  mvp_order_e1c_capb rest kn tg md && mvp_copy_sorts_okb rest kn tg md && mvp_copy_e1c_capb rest kn tg md &&
   mvp_deps_capb rest kn tg md && mvp_indexed_e1b_capb rest kn tg md && mvp_indices_okb kn tg md.
 
 Definition mvp_nested_cap_e1b_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
@@ -319,8 +319,8 @@ Definition mvp_nested_cap_e1b_okb (rest : global_declarations) (kn : kername) (m
 Lemma mvp_nested_cap_okb_of_e1b rest kn md : mvp_nested_cap_e1b_okb rest kn md -> mvp_nested_cap_okb rest kn md.
 Proof.
   rewrite /mvp_nested_cap_e1b_okb /mvp_nested_cap_okb /mvp_nested_cap_e1b_checksb /mvp_nested_cap_checksb.
-  move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] ->] ->] ->] ->] ->] h10] ->] ->] ->] ->] ->] ->].
-  by rewrite (mvp_indexed_capb_of_e1b _ _ _ _ h10).
+  move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] ->] h6] ->] h8] ->] h10] ->] ->] ->] ->] ->] ->].
+  by rewrite (mvp_order_capb_of_e1c _ _ _ _ h6) (mvp_copy_e1c_capb_capb _ _ _ _ h8) (mvp_indexed_capb_of_e1b _ _ _ _ h10).
 Qed.
 
 Lemma mvp_nested_cap_e1b_okb_of_e1a rest kn md : mvp_nested_cap_e1a_okb rest kn md -> mvp_nested_cap_e1b_okb rest kn md.
@@ -328,6 +328,41 @@ Proof.
   rewrite /mvp_nested_cap_e1a_okb /mvp_nested_cap_e1b_okb /mvp_nested_cap_e1a_checksb /mvp_nested_cap_e1b_checksb.
   move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] ->] ->] ->] ->] ->] h10] ->] ->] ->] ->] ->] ->].
   by rewrite (mvp_indexed_e1b_capb_of_e1a _ _ _ _ h10).
+Qed.
+
+(** E1 step 3 (copy-side and occurrence telescopes).  The capture gate as
+    it was after E1 step 2: the lead restriction of the copies, the index
+    contexts of the containers and the index arguments of the original
+    occurrences compared syntactically ([mvp_order_e1c_capb],
+    [mvp_copy_e1c_capb]).  It implies the present gate
+    ([mvp_nested_cap_okb_of_e1c]), and [mvp_compile] was not changed.  The
+    earlier reference gates above ([i6], [e1a], [e1b]) are stated with these
+    literal order and copy checks. *)
+Definition mvp_nested_cap_e1c_checksb (rest : global_declarations) kn (md : mutual_inductive_body) : bool :=
+  let tg := mvp_target_name rest kn in
+  mvp_source_shapeb md && mvp_block_okb md && forallb is_assumption md.(ind_params) &&
+  mvp_fields_okb rest kn tg md && mvp_copies_validb rest kn tg md &&
+  mvp_order_e1c_capb rest kn tg md && mvp_copy_sorts_okb rest kn tg md && mvp_copy_e1c_capb rest kn tg md &&
+  mvp_deps_capb rest kn tg md && mvp_indexed_capb rest kn tg md && mvp_indices_okb kn tg md.
+
+Definition mvp_nested_cap_e1c_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
+  let tg := mvp_target_name rest kn in
+  let mt := mvp_compile rest kn tg md in
+  mvp_nested_cap_e1c_checksb rest kn md && mvp_nested_transfer_okb rest kn tg md &&
+  closedu_mindb md && closedu_mindb mt && no_projsb md && tau_block_okb tg mt.
+
+Lemma mvp_nested_cap_okb_of_e1c rest kn md : mvp_nested_cap_e1c_okb rest kn md -> mvp_nested_cap_okb rest kn md.
+Proof.
+  rewrite /mvp_nested_cap_e1c_okb /mvp_nested_cap_okb /mvp_nested_cap_e1c_checksb /mvp_nested_cap_checksb.
+  move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] ->] h6] ->] h8] ->] ->] ->] ->] ->] ->] ->] ->].
+  by rewrite (mvp_order_capb_of_e1c _ _ _ _ h6) (mvp_copy_e1c_capb_capb _ _ _ _ h8).
+Qed.
+
+Lemma mvp_nested_cap_e1c_okb_of_e1b rest kn md : mvp_nested_cap_e1b_okb rest kn md -> mvp_nested_cap_e1c_okb rest kn md.
+Proof.
+  rewrite /mvp_nested_cap_e1b_okb /mvp_nested_cap_e1c_okb /mvp_nested_cap_e1b_checksb /mvp_nested_cap_e1c_checksb.
+  move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] ->] ->] ->] ->] ->] h10] ->] ->] ->] ->] ->] ->].
+  by rewrite (mvp_indexed_capb_of_e1b _ _ _ _ h10).
 Qed.
 
 Lemma mvp_nested_cap_e1a_okb_of_i6 rest kn md : mvp_nested_cap_i6_okb rest kn md -> mvp_nested_cap_e1a_okb rest kn md.
@@ -341,7 +376,7 @@ Lemma mvp_nested_cap_i6_okb_of_g7e2 rest kn md : mvp_nested_cap_g7e2_okb rest kn
 Proof.
   rewrite /mvp_nested_cap_g7e2_okb /mvp_nested_cap_i6_okb /mvp_nested_cap_g7e2_checksb /mvp_nested_cap_i6_checksb.
   move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] ->] h6] ->] h8] ->] ->] ->] ->] ->] ->] ->] ->].
-  by rewrite (mvp_order_capb_of_g7e2 _ _ _ _ h8 h6) (mvp_copy_g7e2_capb_capb _ _ _ _ h8).
+  by rewrite (mvp_order_e1c_capb_of_g7e2 _ _ _ _ h8 h6) (mvp_copy_g7e2_capb_e1c _ _ _ _ h8).
 Qed.
 
 Lemma mvp_nested_okb_copy rest kn md :

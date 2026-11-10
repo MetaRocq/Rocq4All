@@ -7516,7 +7516,135 @@ per-constructor result-index table and `mvp_indexed_capb` (false) are the same, 
 `type_Ind` / `type_Proj` / `type_Prim` is still an application whose argument is inferred at a `tSort` different
 from the declared domain `tSort` (B14, missing `tUp`); the congruence steps are not reached there.
 
-RESUME HERE (E1 steps 1-2 DONE, step 3 OPEN, E5 deferred, E2 out of scope, 2026-11-10).
+## E1 step 3 DONE: the copy-side and occurrence telescopes up to conversion (2026-11-10)
+
+**What.** The three remaining families of telescope checks of capture mode are stated over the conversion-aware
+inference `mvp_infer_cv` / `mvp_inst_check_cvi` of step 1, each over an arbitrary oracle and monotone in it.
+Closed gate and every definition of `NestedMvpILead.v` literally unchanged (the new checks live in the new file
+`NestedMvpCvLead.v`, after `NestedMvpConv.v`, and in `NestedMvpTarget.v`).
+
+- *Context check* `mvp_ctx_check_cv lk oki cv Γ Δ` (`NestedMvpCvLead.v`): `mvp_ctx_check_app` with the type of
+  each entry inferred by `mvp_infer_cv`. Lemmas `mvp_ctx_check_cv_of_app` (old success implies new success),
+  `mvp_ctx_check_cv_mono`, `mvp_ctx_check_cv_assumptions`, `mvp_ctx_check_cv_sound` (`wf_local Σ (Γ ,,, Δ)`,
+  from `mvp_infer_cv_sound`).
+- *Copy lead* (index arguments inside a container, consumer `copy_index_inst`). `NestedMvpCvLead.v` restates
+  the lead family over an abstract instance check `ic : context -> list term -> context -> bool`:
+  `mvp_lead_instb_g`, `mvp_lead_fieldb_g`, `mvp_lead_fieldsb_g`, `mvp_copy_lead_ctorb_g`, `mvp_copy_lead_gb`,
+  `mvp_lead_ctorb_at_g`, with the specification lemmas of the old family (`_spec`, `_rec`, `_pi`, `_free`,
+  `_nil`) and monotonicity in `ic` (`*_g_mono`). At `ic := mvp_lead_ic true Σ` the generic family is the old one
+  DEFINITIONALLY (`mvp_copy_lead_gb_app` etc., by `reflexivity`). The gate uses
+  `mvp_copy_lead_cvb cv Σ C cmd := mvp_copy_lead_gb (mvp_lead_cvic cv Σ) C cmd` with
+  `mvp_lead_cvic cv Σ := mvp_inst_check_cvi (lookup_global Σ) mvp_poly_inst cv`; old → new is
+  `mvp_copy_lead_cvb_of_app` (through `mvp_inst_check_cvi_of_cv` / `mvp_inst_check_cv_of_app`).
+- *Container index context* (consumer `copy_ix_facts`): `mvp_copy_ix_cvb cv ue Σ k bc := mvp_copy_ixb ue Σ k bc
+  || mvp_ctx_check_cv .. cv [] bc.(ind_indices) || (mvp_ctx_check_cv .. cv [] (mvp_key_indices k bc) &&
+  forallb (mvp_ufreeb ue ∘ decl_type) (mvp_key_indices k bc))`, literally `old || new generic || new at the key`;
+  `mvp_copy_indices_cvb`, `mvp_copy_indices_cvb_of_keyb`, `_mono`, `_spec`. `mvp_occ_index_tele` is unchanged: its
+  `if` still tests the OLD generic check `mvp_ctx_check_app`, so the telescope chosen for a previously accepted
+  block is the same; when only the new generic check holds, the index context is closed (it is well-formed in
+  the empty context), hence the generic and the key telescopes coincide (`copy_ix_facts`, helper `hbr1`).
+- *Occurrence index* (index arguments of an occurrence of an indexed container in the block, consumer
+  `orig_index_inst` / `orig_occ_typed`): `mvp_orig_inst_cvb cv Σ kn md Γ q k t` (as `mvp_orig_inst_ixb`, over
+  `mvp_inst_check_cvi (mvp_ext_lookup Σ kn md) mvp_poly_inst cv`), `mvp_orig_leads_cvb`, `mvp_orig_lead_cvb`,
+  `mvp_order_cvb cv`, with `_of_ixb` / `_of_capb` (old → new) and `_mono` lemmas, and the specification lemmas
+  `mvp_orig_leads_cvb_spec`, `mvp_orig_lead_cvb_spec`.
+
+**Oracles.** Source side (occurrence index, result index): `mvp_gate_cv Σ kn md` as before. Copy side (copy
+lead, container index context): `mvp_copy_cv Σ := mvp_cv_cong (lookup_global Σ) mvp_poly_inst Σ`, the same
+generator and trace checker over the lookup of the earlier declarations alone (the copy-side checks never see
+the block). Both call the untrusted structural generator inside the gate; E5 is untouched (no certificate
+argument, no `checked_*_tr`), and the table-driven oracle `mvp_cv_table` can be put in the place of either
+(tests `cvl_table`).
+
+**Gate.** `mvp_order_capb Σ kn target md := mvp_order_cvb (mvp_gate_cv Σ kn md) ..`; conjuncts 5 and 6 of
+`mvp_container_capb_at` are `mvp_copy_lead_cvb (mvp_copy_cv Σ) Σ k.1.1 cmd` and
+`mvp_copy_indices_cvb (mvp_copy_cv Σ) ue Σ k cmd`. Previous checks kept by name, literally: `mvp_order_e1c_capb`,
+`mvp_container_e1c_capb_at`, `mvp_container_e1c_capb`, `mvp_copy_e1c_capb`, with `mvp_order_capb_of_e1c`,
+`mvp_container_capb_at_of_e1c`, `mvp_container_e1c_capb_capb`, `mvp_copy_e1c_capb_capb`. Previous gate
+`mvp_nested_cap_e1c_checksb` / `mvp_nested_cap_e1c_okb` (`ModelNestedEnv.v`) with `mvp_nested_cap_okb_of_e1c`
+and `mvp_nested_cap_e1c_okb_of_e1b`; the reference gates `mvp_nested_cap_i6_okb`, `_e1a_okb`, `_e1b_okb` are
+stated with the literal previous order and copy checks, so they remain the gates of their time, and
+`mvp_nested_cap_okb_of_i6` / `_of_e1a` / `_of_e1b` / `_of_g7e2` still hold. The compiled target is unchanged
+(`mvp_compile` does not depend on the gate). One observable difference in the proof route only: `mvp_key_ue`
+(the universe mode in which a key is read, `None` when `mvp_container_capb_at None` holds) is computed with the
+new, larger check, so a key formerly read in mode `Some` may now be read in mode `None`; both modes are sound
+and the verdict and the target do not depend on it.
+
+**Soundness.** `NestedMvpCtorTyping.v`: `copy_ix_facts` takes `mvp_copy_ix_cvb (mvp_copy_cv D) ue D k bc` and
+proves the same five facts (four cases: old generic, old key, new generic at `Σu`, new key at `Σ`, by
+`mvp_ctx_check_cv_sound`); `copy_index_inst` uses `mvp_inst_check_cvi_sound` at `Σu` (wf `wfΣ0`) and
+`orig_index_inst` at `Σs` (`mvp_wf_source`), both with `mvp_cv_cong_sound`; the consumers only use the
+`ctx_inst` / `wf_local` derivations, as the design said. Final theorems unchanged.
+
+**Restrictions (each decidable, pinned).** The restrictions of steps 1-2 apply at the new sites: an entry is
+accepted when its inferred type is syntactically the expected one or the oracle's trace is accepted (head δ of
+constants with a body whose declared type is the comparison type, congruence under `tInd` / `tApp`); no β/ι, no
+cumulativity. Not covered by step 3 (still syntactic comparison, as before): `mvp_fields_okb`, `mvp_args_capb`,
+`mvp_beta_key_okb`, `mvp_late_okb` (late fields), `mvp_blead_okb`, and the closed gate.
+
+**Tests (`ModelNestedEnvTests.v`).** Fixtures `cvl_env`, `cvl_occ_block`, `cvl_lvec_block`, `cvl_lead_tree`,
+`cvl_ivec_block`, `cvl_ix_tree`; `e1d_verdicts` = (order check before step 3 / now, copy check before / now,
+capture gate before / now, closed gate, environment), `e1d_keys` = per key (copy lead before / now, container
+index context before / now). Accepted: `cvl_occ_accepted_cap` (`node (n : natalias) (v : vec Tree n)`, also
+`natalias2`; by the order check alone), `cvl_lead_accepted_cap` (container
+`lcons (n : natalias) (a : A) (v : cvl_lvec A n) : cvl_lvec A (S n)`; by the copy lead alone),
+`cvl_ix_accepted_cap` (container `cvl_ivec (A) : forall m : natalias, vec nat m -> Type0`; copy lead, index
+context and occurrence index together). Unchanged: `cvl_occ_plain_unchanged`, `cvl_lead_plain_unchanged`,
+`cvl_ix_plain_unchanged` (all true, closed gate included). Rejected: `cvl_occ_rejected` (constant without body,
+abbreviation at another sort, abbreviation of another type), `cvl_lead_rejected`, `cvl_ix_rejected` (constant
+without body, abbreviation of another type). Oracle as an argument: `cvl_table`.
+
+**Measure (real typing block, probes `e1w/ProbeE1e.v` (table), `e1w/ProbeE1f.v` (first failing subterm),
+`e1w/ProbeE1d.v` (result index) in the scratchpad).** No line moves with step 3.
+- Gate conjuncts shape / block / params / fields / copies_valid / order (before, now) / copy_sorts / copy
+  (before, now) / deps / indexed = false, true, true, false, false, (false, false), true, (false, false), false,
+  false. Order parts: `mvp_late_okb true` false, `mvp_containers_orderb` true, occurrence leads (before, now)
+  (false, false).
+- Occurrence index, per constructor (before, now): `type_Ind`, `type_Construct`, `type_Proj`, `type_Prim`
+  (false, false), the 14 others (true, true). First failing subterm: for the three `ctx_inst` occurrences
+  (`type_Ind` field 10, `type_Construct` field 12, `type_Proj` field 15) an index argument containing
+  `list context_decl`-style nodes: the `tInd` telescope loop infers the argument `context_decl` at a `tSort`
+  different from the `tSort` expected by the parameter of `list`: **B14** (a `Set`-level type passed at a
+  universe-polymorphic `Type` parameter needs `tUp`). For `type_Prim` (occurrence of `primitive_typing_hyps`,
+  field 9) the TYPE of an index entry of the container is an application whose argument is inferred at a
+  `tSort` different from the declared domain `tSort` (function type equal to the declared product, domain and
+  codomain annotations right): **B14**.
+- Copy lead, per key (before, now): `ctx_inst` (false, false), `primitive_typing_hyps` (false, false). First
+  failing subterm: `ctx_inst_nil` / `ctx_inst_ass` / `ctx_inst_def`: result index `@nil context_decl`-style
+  constructor node, telescope loop, argument at a `tSort` different from the expected `tSort`: **B14** (the
+  later failures listed by the probe for `ctx_inst_ass` / `ctx_inst_def` are applications whose codomain
+  annotation is not inferable, below the first one; not classified further). `prim_int_hyps`,
+  `prim_float_hyps`, `prim_string_hyps`, `prim_array_hyps`: type of an index entry, application with argument
+  type ≠ domain, both `tSort`: **B14**.
+- Container index context, per key (old at `None`, now at `None`, old at `Some`, now at `Some`): `ctx_inst`
+  (true, true, true, true); `primitive_typing_hyps` (false, false, false, false), first failing subterm in the
+  type of an index: application, argument type ≠ domain, both `tSort`: **B14**.
+- Result index (`mvp_indexed_capb`, probe `ProbeE1d.v`): unchanged from step 2 (false; `type_Ind`, `type_Proj`,
+  `type_Prim`: B14).
+- No first failure on the real block is a missing conversion step: every first failure of the telescope checks
+  is B14. The conversion steps (δ, `cs_ind`, `cs_app`) are not yet exercised by the real block because B14
+  comes first on every failing path; what is behind B14 cannot be measured before E2.
+
+**Verification.** All setmodel targets build (`make` in `setmodel/`, exit 0). Full chain `fullchain_g7.sh` (utils, common, pcuic, template, export, safechecker, setmodel, pipeline) run on this tree: every `make` status 0; `tools/test-universe-state.py` and `tools/test-nested-universe-sharing.py` pass; `tools/test-nested-positivity.py` fails only at its known stale last check ("expected 15 PCUIC typing constructors, found 18"), after all its typing-constructor checks passed. `Print Assumptions checked_sprop_consistency` (through the functor at an abstract `Z : IZFU`): 60 names, the 27 `Z.*` parameters and the primitive Int63/Float/String axioms, the same list as before E1. `NestedEnvConsistency.v`, `NestedMvpILead.v` and `NestedMvpInfer.v` are byte-identical to `48a8415a8` (final theorems and closed-gate definitions untouched). No `Admitted`/`Axiom`/`Parameter`/fuel added. Not machine-checked: that the compiled target of every previously accepted block is the same term; the argument is that `NestedMvpCompile.v` (where `mvp_compile` lives) is byte-identical to `48a8415a8` and does not mention the gate, and that the pinned verdict tuples of all earlier tests are unchanged.
+
+RESUME HERE (E1 steps 1-3 DONE, E5 deferred, E2 out of scope, 2026-11-10).
+Branch `setmodel-m5`; the commit carrying this paragraph is E1 step 3 (section "E1 step 3 DONE" above), on top of
+`23976e470` (step 2) and `b3284dcac` (step 1). Verification on this commit: see the "Verification" line of the
+section above. Do NOT rebase, never push. Decisions in force: E5 deferred (the gate calls the untrusted
+structural generators `mvp_delta_gen` / `mvp_cong_gen`, only the trace checker `mvp_conv_trb` is trusted; no
+certificate argument, no `checked_*_tr`; `mvp_cv_table` works at every site); E2/B14, Tier 2, β/ι out of scope.
+State of E1 Tier 1: every telescope check of capture mode that the design lists as "later sites" is up to
+conversion (result index `mvp_indexed_capb`, occurrence index `mvp_order_capb`, copy lead and container index
+context in `mvp_copy_capb`); still syntactic: `mvp_fields_okb`, `mvp_args_capb`, `mvp_beta_key_okb`,
+`mvp_late_okb`, `mvp_blead_okb`. On the real typing block no table line moved in steps 1-3 and every first
+failure of a telescope check is B14, so nothing more can be measured or turned green before E2. Exact next
+action: decide E2 (the `tUp` elaborator, design pass in progress elsewhere) together with E5 (what the gate
+takes as input); then (a) implement E2, (b) rerun `e1w/ProbeE1e.v` / `ProbeE1f.v` / `ProbeE1d.v` to see which
+conversion step kinds are missing behind B14 (β/ι are the candidates not implemented), (c) only if the measure
+asks for it, extend the remaining syntactic families (`mvp_fields_okb`, `mvp_args_capb`, `mvp_beta_key_okb`)
+with the same pattern (cv-parametric check, monotone, previous gate by name).
+
+Previous RESUME HERE (E1 steps 1-2 DONE, step 3 OPEN, E5 deferred, E2 out of scope, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph is E1 step 2 (section "E1 step 2 DONE" above), on top of
 `b3284dcac` (step 1). All setmodel targets build; the full chain was NOT rerun on this commit. Do NOT rebase,
 never push. Decisions in force: E5 deferred; E2/B14, Tier 2, β/ι out of scope. Exact next action: (3) the
