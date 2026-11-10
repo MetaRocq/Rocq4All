@@ -431,6 +431,21 @@ where fields unlock: the `ctx_inst` fields of `type_Ind`, `type_Construct`,
 recognised; the block itself is still rejected (the copies of these two keys
 need the index telescopes of G7d).
 
+G7d-0 is done (2026-11-10): `NestedMvpReannot.v` is an untrusted, total
+re-annotation pass (`mvp_reannot_tm`, `mvp_reannot_block`, `mvp_reannot_env`)
+that recomputes the sort and type annotations of `tProd`/`tLambda`/`tApp`/
+`tLetIn` nodes, `decl_sort` and `ind_type_sort` from the components. It is a
+preprocessing step outside the gate and outside every final statement; the
+gate re-checks everything. `annot_erase` forgets exactly the slots the pass
+may write, and `mvp_reannot_block_erase`/`mvp_reannot_env_erase` prove that
+the pass changes nothing else. On the PCUIC typing block
+(`NestedMvpReannotTests.v`) the placeholder annotations written by the native
+translation go from 734 inconsistent slots to 2, and every sort check that
+failed on placeholders now holds; the capture sort check, which held
+vacuously on `Type0` placeholders, now fails on the real sorts (blocker B13
+in the handoff). Never read back the re-annotated environment with
+`Eval vm_compute` (minutes, tens of gigabytes); compute booleans on it.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

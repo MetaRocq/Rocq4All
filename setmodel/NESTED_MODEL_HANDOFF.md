@@ -6362,7 +6362,161 @@ typing-block fields unlocking") cannot be met by any G7d design on today's block
 footprint than recorded (result indices of the block itself), which changes the expected count of
 constructors per stage in the milestone table (the "Ctors" column assumed `mvp_res_instb` passes).
 
-RESUME HERE (G7c-3 DONE, G7d STOPPED for a decision, 2026-11-10). Branch `setmodel-m5`, base
+### Decisions D1 and D2 (coordinator, 2026-11-10)
+
+- D1 = (b). A setmodel-side, UNTRUSTED re-annotation elaborator `mvp_reannot`, applied before the gate, as a
+  new stage G7d-0 that comes before G7d proper. The gate and its soundness proofs stay untouched and nothing
+  accepted today changes. Reason: no faithful translation exists on the safechecker side (`annotate`/`plain`
+  in `safechecker/theories/nested/PCUICNativeTypingData.v` write `witness_*` placeholders); (b) is cheap and
+  becomes merely redundant if a faithful translation appears later. Nothing outside `setmodel/` is edited.
+- D2 = confirmed as proposed: capture mode only; a separate `mvp_infer_app` with a `tApp` case, extending
+  `mvp_infer` by lemma while the closed gate keeps `mvp_infer`; `mvp_poly_inst` for constraint-free
+  polymorphic declarations (`list`); index types over container parameters (`All`, `All2i`) moved to G7e; the
+  `tApp` case also serves the block's own result indices (`mvp_res_instb`).
+- `mvp_reannot` is a preprocessing function with tests. It is not inside the gate nor in any final statement;
+  whether a theorem "if the gate accepts `mvp_reannot` of an environment then ..." is wanted is a later
+  question.
+- Process (coordinator, same day): `origin/fully-annotated-syntax` is being refactored. Do NOT rebase onto it
+  any more, even when a fetch shows it moved; note in the report by how many commits it moved, the coordinator
+  handles rebases between stages. The user decided that this work is published on the remote branch
+  `full-nested-positivity` (the coordinator pushed 27457dc8c there) and that nothing is pushed to
+  `fully-annotated-syntax` until the user says so. The agents never push.
+
+### G7d-0 DONE (2026-11-10): the re-annotation pass and the first honest table
+
+Files: `theories/NestedMvpReannot.v` (after `NestedMvpInfer.v` in `_RocqProject.in` and `_RocqProject`),
+`theories/NestedMvpReannotTests.v` (after `ModelNestedEnvTests.v`; 28 s). No other `.v` file changed.
+
+What the pass is.
+- `mvp_type_of lk Γ t : option term`: NOT recursive, it reads the type of a node on the node itself:
+  `tRel` (lifted `decl_type`), `tSort` (`Sort.super`), `tUp s s' A` (`tSort s'`), `tProd` (`tSort
+  (sort_of_product sA sB)`), `tLambda` (`tProd na sA sB A B`), `tLetIn` (`T {0 := b}`), `tApp` (`B {0 := a}`),
+  `tConst` (`cst_type@[u]`), `tInd` (`tSort ind_sort@[u]`), `tConstruct` (`cstr_node_type`); `None` elsewhere.
+- `mvp_reannot_tm lk Γ t : term × option term`: structural recursion, no fuel, total. `tProd`: both sorts are
+  the sorts read on the re-annotated domain and codomain. `tLambda`: domain sort likewise, the codomain is
+  REPLACED by the type computed for the body, its sort read on it. `tApp`: when the type computed for the
+  function is syntactically a `tProd`, its five components (name, two sorts, domain, codomain) become the
+  annotation. `tLetIn`: result type and sort from the body. `tInd`/`tConstruct`/`tUp`: arguments mapped.
+  Wherever a type is not available the INPUT annotation is kept.
+- It gives up (node returned unchanged, type `None`) on `tCase`, `tFix`, `tCoFix`, `tProj`, `tPrim`, `tEvar`,
+  `tVar`, and it never unfolds or reduces: an application whose function type is not syntactically a product
+  (a constant whose type is a definition, a β-redex in a type) keeps its input annotation. It is not a type
+  checker: no argument is compared with a domain, no universe instance is checked, and it never inserts a
+  `tUp` (that would change the shape).
+- Blocks and environments: `mvp_reannot_ctx` (every `decl_sort` := sort read on the re-annotated type,
+  outermost first), `mvp_reannot_block lk kn md` (parameters, then for each body `ind_indices`, `ind_type`,
+  `ind_type_sort`, then the constructors' `cstr_args`, `cstr_indices`, `cstr_type` with the lookup extended
+  by the block's own re-annotated arities), `mvp_reannot_env` (oldest first, each declaration against the
+  re-annotated older ones; constants: `cst_type` only), `mvp_reannot_env_sel deep` (also the bodies `cst_body`
+  of the selected constants), `mvp_reannot_decl_in rest kn md` (environment and block together).
+- Measure of what is left: `mvp_annot_defects`, `mvp_ctx_defects`, `mvp_block_defects` count the nodes and
+  declarations whose annotation is not the one read on their components.
+
+The shape pin. `annot_erase` resets exactly the slots the pass may write (`tProd`: two sorts; `tLambda`: two
+sorts and the codomain; `tLetIn`: sort and result type; `tApp`: name, two sorts, domain, codomain;
+`decl_sort`; `ind_type_sort`) and nothing else. Proved, for every lookup and every input:
+`mvp_reannot_tm_erase`, `mvp_reannot_ctx_erase`, `mvp_reannot_block_erase :
+annot_erase_block (mvp_reannot_block lk kn md) = annot_erase_block md`, `mvp_reannot_env_erase`,
+`mvp_reannot_env_names` (`map fst` preserved). So what the gate accepts after elaboration is the same
+inductive up to those slots. Note that the codomain of a `tLambda` and the domain/codomain of a `tApp` are
+whole terms: "annotation only" is meant in the sense of the fully annotated syntax, where these slots are
+determined by the typing derivation.
+
+Cost. Computing is cheap, READING BACK is not. `#|mvp_reannot_env rest|` on the 891 declarations of
+`typing_environment`: 2.9 s; block defects through the re-annotated environment: under 4 s. But `Definition
+rest' := Eval vm_compute in mvp_reannot_env rest` takes 6 to 8 minutes and 34 to 40 GB, and the block alone
+25 to 47 s. RULE: never bind the re-annotated block or environment with `Eval vm_compute`; define them
+un-normalised (`Definition rest' := mvp_reannot_env rest.`) and compute booleans and numbers only. All probes
+and the test file follow it.
+
+Measured on the real data (examples in `NestedMvpReannotTests.v`).
+- Block: 734 defects before, 2 after. Both are in `type_Proj`: the application of the constant
+  `subst_instance_sort` (its type is `UnivSubst sort` applied, a definition, not syntactically a product) and
+  the application on top of it. Same shape: true. Idempotent: true. Size of the fields 2057 -> 3317 nodes.
+- Environment, types and inductive blocks: 4502 defects before, 3 after (`convSpec0` 2,
+  `singleton_obligation_1` 1). Idempotent: true. Size 28224 -> 35602 nodes. With the bodies as well
+  (`mvp_reannot_env_sel (fun _ => true)`, 8 s): 4475 body defects before, 194 after in 193 constants (under
+  `tCase`/`tFix`/`tProj`); the block is the same either way, the gate reads no constant body today.
+- Hand-built faithful blocks are fixed points with 0 defects (`c3box`, `c3tree`, `p2fbox`, `p2ftree_lam`,
+  `pf2ftree_lam`, five `kidx_*`, the `kidx_clam_*` and `kidx_pbox_*` blocks). The placeholder variant of
+  `p2fbox` and its tree (`Sort.type1` on `nat -> Type0` and `nat -> nat -> Type0`) is mapped exactly to the
+  faithful one (`ra_p2p_box`, `ra_p2p_tree`, `ra_p2p_env`).
+- NOT a fixed point: the test environments `pbox_env` and `ctxbox_env`. `pbox_param` carries `nb_sort :=
+  Sort.type1` for `nat -> Type0`, the pass writes `Sort.sort_of_product Sort.type0 Sort.type1`
+  (`ra_pbox_env_changes`, `ra_pbox_env`); the blocks over them are fixed points over both versions. So
+  re-annotating an environment accepted today can change it: one more reason to keep the pass out of the
+  gate. Whether the verdicts of the `pbox`/`ctxbox` tests are the same over the re-annotated environments
+  has not been measured (to do when a statement about `mvp_reannot` is wanted).
+
+The per-conjunct table, raw block -> re-annotated block and environment (probes `g7d0/Probe10r.v`,
+`g7d0/Probe18r.v`, 75 to 80 s each; baselines `g7d0/p10.out`, `g7d0/p18.out`).
+
+| Conjunct | raw | re-annotated |
+| --- | --- | --- |
+| `mvp_copy_sorts_okb` | false | TRUE |
+| `mvp_occ_sorts_okb` | false on 4 constructors (`type_Ind`, `type_Construct`, `type_Proj`, `type_Prim`) | TRUE on all 18 |
+| `mvp_rec_sorts_okb`, key `ctx_inst` | false | TRUE (`primitive_typing_hyps`: true, true) |
+| `mvp_cap_sorts_okb`, both keys | true (vacuous: placeholders are `Type0`) | FALSE, see B13 |
+| `mvp_args_capb`, `mvp_copy_lead_okb`, `mvp_copy_indices_okb`, `mvp_beta_key_okb`, both keys | false | false |
+| `closedu_instance`, `mvp_rec_fields_okb`, both keys | true | true |
+| `mvp_caps_okb`, `mvp_copies_recb`, `mvp_caps_closedb`, `mvp_containers_orderb` | true | true |
+| `mvp_late_okb`, `mvp_orig_lead_okb` | false | false |
+| `mvp_res_instb` | false on the 4 constructors that need it; true only on `type_Conv`, `type_Up`, `type_Raise`, `type_Lower` | same |
+| compiled copy constructors | all valid except `prim_array_hyps` | same |
+| `mvp_block_okb` | true | true |
+| `mvp_source_shapeb`, `mvp_fields_okb`, `mvp_copies_validb`, `mvp_order_okb`, `mvp_copy_okb`, `mvp_deps_okb`, `mvp_indexed_okb`, `mvp_copy_capb` | false | false |
+
+Per key, the eight conjuncts of `mvp_container_capb` (closedu / args / rec fields / rec sorts / lead /
+indices / beta key / cap sorts) are now `T F T T F F F F` for both `ctx_inst` and `primitive_typing_hyps`.
+Keys are unchanged: `ctx_inst` (3-binder lambda, `Γ`), `primitive_typing_hyps` (`Σ`, 4-binder lambda, two
+more), two captures each.
+
+Fields (`mvp_field_okb`), unchanged by re-annotation: 20 failing fields in 14 of 18 constructors.
+`All_local_env` in Rel, Sort, Const, Ind, Construct, Fix, CoFix, Prim (8); an applied-variable field in
+Prod, Lambda, LetIn, App (4); `case_side_conditions` and `case_branch_typing` in Case (2); `All` three times
+in Fix and twice in CoFix (5); `convSpec0` in Conv (1). `type_Proj`, `type_Up`, `type_Raise`, `type_Lower`
+have no failing field. (The design-pass table counted 24 fields in 15 constructors before G7b/G7c.)
+
+Reading of the table.
+1. Every SORT conjunct that failed because of placeholders is now true. What remains false is structural:
+   index telescopes and applied indices (`mvp_args_capb`, `mvp_copy_lead_okb`, `mvp_copy_indices_okb`,
+   `mvp_beta_key_okb`, `mvp_res_instb`: G7d), the unrecognised fields (G7e, G7f), and B13 below.
+2. B13 (NEW blocker, found by this measure): capture sort against container sort. `mvp_cap_sort_okb s nb :=
+   is_propositional nb.(nb_sort) || (nb.(nb_sort) == Sort.type0) || (nb.(nb_sort) == s)` (NestedMvpTarget.v,
+   "sufficient, graph-free" for `constructor_arg_smaller nb_sort bc.(ind_sort)@[ui]`, lemma
+   `mvp_cap_sort_okb_smaller`). Real sorts: capture `global_env_ext : Type@{Environment.8939}`, capture
+   `context : Type@{max(Set, BasicAst.191, .790, .791)}`; `ctx_inst` lives in `Type@{max(Set, BasicAst.191,
+   .790, .791, EnvironmentTyping.1927)}`, `primitive_typing_hyps` in `Type@{max(Set, All_Forall.82,
+   All_Forall.83)}`, the typing block in `Type@{EnvironmentTyping.1927}`. So `context` in `ctx_inst` would
+   pass a syntactic level-subset test; `global_env_ext` in `ctx_inst` needs the constraint graph (8939 <=
+   1927); in `primitive_typing_hyps` neither capture sort is below the container sort syntactically.
+   Options, NOT decided: (i) level-subset test `nb_sort ⊆ s` (decidable, graph-free, covers one capture of
+   four); (ii) a decidable entailment test against the declared constraints of the environment (covers what
+   Rocq itself accepted, needs a checker for `leq_sort` on the global graph and its soundness; the proof
+   obligation is exactly `constructor_arg_smaller`); (iii) compile the copies at the sort of the SOURCE block
+   instead of the container's sort when the captures are below it (the captured values are arguments of a
+   constructor of the source block already, so their sorts are below the source block's sort in any
+   well-typed source; changes the compiled target of capture blocks, so it needs the stop rule). This blocks
+   the two recognised keys of the real block whatever G7d does and must be scheduled (proposed: G7d-1 or with
+   G7e); it does not affect any block accepted today.
+3. The universe side of `list term` and similar (a polymorphic instance at a larger type) does not show up
+   in this table yet because those fields fail earlier (unrecognised); it will with `mvp_poly_inst`. The
+   fully annotated syntax has no cumulativity, `annotate` inserts no `tUp`, and the pass must not insert one.
+
+RESUME HERE (G7d-0 DONE, 2026-11-10). Branch `setmodel-m5`. G7d-0 is the commit carrying this paragraph, on
+top of 27457dc8c. Base `origin/fully-annotated-syntax` 74c0c6d30 at the start of the session; do NOT rebase
+(process note above). Nothing is pushed by the agents.
+
+Next action: G7d proper per D2. (1) `mvp_infer_app` in `NestedMvpInfer.v` (a `tApp` case, soundness, the
+extension lemma `mvp_infer t = Some T -> mvp_infer_app t = Some T`), the closed gate keeps `mvp_infer`;
+(2) `mvp_poly_inst`; (3) use both in the capture-mode checks only, each as `old || new`; (4) test shape:
+a `ctx_inst`-like container indexed by a polymorphic `list nat` whose block has an applied result index,
+rejected pins for a constrained polymorphic declaration and for an index type over a container parameter;
+(5) measure on `ra_typing`/`ra_rest` of `NestedMvpReannotTests.v` with `g7d0/Probe10r.v`, `g7d0/Probe18r.v`.
+Then the G7e design pass (B3, B6, index types over container parameters) written against the table above,
+and a decision on B13.
+
+Previous RESUME HERE (G7c-3 DONE, G7d STOPPED for a decision, 2026-11-10). Branch `setmodel-m5`, base
 `origin/fully-annotated-syntax` 74c0c6d30 (0 behind). Commits of this session: fdb5e7654 (G7c-3 design),
 46afa76c1 (G7c-3, full chain green), then the commit carrying this paragraph (handoff only: G7d design pass).
 Nothing is pushed. Every setmodel `.vo` is fresh with respect to the committed sources (no `.v` changed since
