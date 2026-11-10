@@ -118,6 +118,50 @@ Proof.
                     exact (transpS (fun z => tau_rel g kn md sel caps u v As (b, (Is, (x, z)))) (sym ey) r0)]). }
      apply (transpS (fun S => S ∈ 𝕍 n) (sym es')). apply ZFuniv_pair; exact y0n.
 Qed.
+
+(** The same at any level bounding the original family (a recursive field of
+    another body of the block lives at that body's level). *)
+Lemma tau_img_small_at n As Is b : #|As| = md.(ind_npars) -> sel b = true ->
+ pars_fit g md (subst_instance_valuation u v) As ->
+ iblock_original g kn b u v As Is ∈ 𝕍 n ->
+ tau_img g kn md sel caps u v As b Is ∈ 𝕍 n.
+Proof.
+ intros length selected fit small.
+ set (X := iblock_original g kn b u v As Is) in *.
+ set (f := fun x => { y ϵ 𝕍 n ∣ tau_rel g kn md sel caps u v As (b, (Is, (x, y))) }).
+ assert (e : tau_img g kn md sel caps u v As b Is ≡ ⋃ (repl X f)).
+ { apply ZFext; intros y hy.
+   - destruct (fstS (tau_img_spec Σ g modeled kn md sel shape declared φ u instance v valid caps nopi wellformed
+                      As Is b y length selected) hy) as [x [hx r]].
+     apply (sndS (ZFinunion _ _)). exists (f x). split; [apply (sndS (in_repl _ _ _)); exists x; split; [exact hx|reflexivity]|].
+     apply ZFincomp. split; [|exact r].
+     exact (tau_rank g kn md sel caps u v As n nopi _ r (ZFuniv_trans _ _ _ hx small)).
+   - destruct (fstS (ZFinunion _ _) hy) as [s [hs ys]].
+     destruct (fstS (in_repl _ _ _) hs) as [x [hx es]].
+     have ys' := transpS (fun s => y ∈ s) es ys. apply ZFincomp in ys'.
+     apply (sndS (tau_img_spec Σ g modeled kn md sel shape declared φ u instance v valid caps nopi wellformed
+                    As Is b y length selected)).
+     exists x. split; [exact hx|exact (sndS ys')]. }
+ apply (transpS (fun S => S ∈ 𝕍 n) (sym e)).
+ assert (fx : forall x, x ∈ X -> f x ∈ 𝕍 n).
+ { intros x hx.
+   have hxn : x ∈ 𝕍 n := ZFuniv_trans _ _ _ hx small.
+   have lp := fstS (iblock_fixed_point Σ g modeled kn md sel shape declared φ u instance v valid As Is b x length fit selected) hx.
+   destruct (tau_total g kn md sel caps u v As nopi (b, (Is, x)) lp) as [y0 r0]. cbn in r0.
+   have y0n : y0 ∈ 𝕍 n := tau_rank g kn md sel caps u v As n nopi _ r0 hxn.
+   assert (es : f x ≡ setSingl y0).
+   { apply ZFext; intros y hy.
+     - apply ZFincomp in hy. have ey := tau_functional g kn md sel caps u v As _ r0 y (sndS hy). cbn in ey.
+       apply (sndS (ZFinpairing _ _ _)). left. exact (sym ey).
+     - destruct (fstS (ZFinpairing _ _ _) hy) as [ey|ey]; apply ZFincomp;
+         (split; [exact (transpS (fun z => z ∈ 𝕍 n) (sym ey) y0n)|
+                  exact (transpS (fun z => tau_rel g kn md sel caps u v As (b, (Is, (x, z)))) (sym ey) r0)]). }
+   apply (transpS (fun S => S ∈ 𝕍 n) (sym es)). apply ZFuniv_pair; exact y0n. }
+ apply union_in_univ.
+ + apply repl_in_univ; [exact small|exact fx].
+ + intros s hs. destruct (fstS (in_repl _ _ _) hs) as [x [hx es]].
+   apply (transpS (fun S => S ∈ 𝕍 n) (sym es)). exact (fx x hx).
+Qed.
 End Small.
 
 (** ** The key arguments of a copy fit the container parameters *)
