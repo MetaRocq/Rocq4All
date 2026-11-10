@@ -4324,6 +4324,121 @@ lifted function can itself be an application, which needs the same spine
 lemma. (B) A source side lemma flattening lifts in spines before the
 simulation: it changes the ranked tasks, hence the order.
 
+## 98. The positivity twin of the lazy push (decided, to review, 2026-11-10)
+
+**Question.** Note 93 (ruled) says that once the elaborator produces arity
+lifts, positivity reduction gets one step, "the positivity twin of the
+conversion rule `dn_upA_beta`". Note 94 (ruled later the same day) made
+`dn_upA_beta` LAZY: it fires only when the lifted function is a weak head
+normal form, and `dn_step_upA` reduces the function under the lift first.
+Which rule is the positivity twin: the unconditional one displayed in note
+93, or the lazy one?
+
+**Finding.** The unconditional rule cannot be kept. Every typed positivity
+step must be a computational head step
+(`positivity_step_computational`, `typing/PCUICNestedPositivitySpec.v`:
+`positivity_step Σ Γ t u -> typing Σ Γ t T -> D.whred1 Σ Γ t u`); this is
+the termination bridge of the positivity checker. With the lazy
+`dn_upA_beta`, the unconditional push of
+`tApp (tUpA P s' ((fun X => X) g)) a` is not a head step (the head step is
+the beta redex under the lift), and head steps are unique (note 95), so the
+lemma would be false. Stage 1 of note 93 cannot be kept either once step 5
+of the plan lands: `direct_positive_progress` is false at
+`tApp (tUpA P s' (tLambda ..)) a`, where Template takes a beta step and the
+annotated side is stuck.
+
+**Decision.** The twin is the lazy rule, read through note 94. Two
+constructors are added to `positivity_step`
+(`pcuic/theories/PCUICPositivityReduction.v`):
+
+    pos_step_upA T s' f f' :
+      positivity_step Γ f f' ->
+      positivity_step Γ (tUpA T s' f) (tUpA T s' f')
+
+    pos_upA_beta na sA sB A B na' sA' sB' A' B' s s' f a :
+      arity_concl B' = Some s -> pos_lift_value f = true ->
+      positivity_step Γ
+        (tApp na sA sB A B (tUpA (tProd na' sA' sB' A' B') s' f) a)
+        (up_at (B'{0 := a}) s' (tApp na' sA' sB' A' B' f a))
+
+`pos_lift_value` is syntactic, because the file is imported by
+`PCUICTyping` and cannot mention the computational `whnf`: a lambda, an
+under applied fixpoint spine (at most `rarg` arguments), or an arity lift
+of one of these. These are the values after which Template can take a step
+that needs the argument (beta, fixpoint unfolding, reduction of the
+recursive argument). On a typed term each of them is a computational weak
+head normal form, so `positivity_step_computational` maps the two rules to
+`dn_step_upA` and `dn_upA_beta`. At a stuck neutral function neither side
+steps, and the positivity criterion reads the two shapes alike (both must
+not mention the block).
+
+Consequences, so that the next reader does not rediscover them.
+
+- The push is silent on the Template side (`trans_up_at`). The Boolean
+  `positivity_drop` becomes "silent": it is also `true` at `pos_upA_beta`
+  and transparent at `pos_step_upA`. `positivity_step_typed_real` is then
+  false as stated and is replaced by: a typed silent step is a push.
+- A push does not decrease the size (the stored arity is instantiated).
+  The measure for silent steps is the lift debt: `debt (tApp f a) = debt f
+  + lifts f`, `debt (tUpA _ _ f) = debt f`, where `lifts` counts the arity
+  lifts on the head path. A push decreases it by one.
+- After the push at a full application the result is `tUp s s' (..)`, which
+  `pos_arg_up` reads through before `pos_arg_red` continues, so no step
+  under `tUp` is needed. After a push at a partial application the result
+  is `tUpA _ _ (..)` under a larger spine, where `pos_step_app` and
+  `pos_step_upA` continue.
+- `direct_positivity_fix_head_trans`
+  (`typing/TemplateDirectPositivity.v`) is false at
+  `tUpA T s' (tFix ..)`; its hypothesis `spine_unlifted` must also exclude
+  an arity lift at the head, and the callers get it from the push.
+- For the nested path `le_upA` must relate the two stored arities (note
+  93).
+
+**Cost.** `PCUICPositivityReduction.v` is imported by `PCUICTyping.v`, so
+the change rebuilds all of pcuic, the safechecker and the set model. It is
+NOT DONE in this branch yet; the files that depend on
+`TemplateDirectPositivity.v` (typing 7, nested 14, untyped 7, kernel 18,
+pipeline 11) do not build until it is.
+
+**Alternative rejected.** Keeping the unconditional rule and weakening
+`positivity_step_computational` to "some number of head steps reach a
+common reduct" would lose the termination bridge as it is used
+(`positivity_type_reduct_smaller` relies on step uniqueness).
+
+## 99. The untyped checker's neutral soundness reads plain spines (decided, to review, 2026-11-10)
+
+**Question.** The untyped checker's neutral soundness
+(`neutral_sound`, `untyped/UntypedConversionSoundness.v`) is stated for
+every source of the two Template terms, below the root lifts
+(`strip_up t`). Its readers (`trans_fix_inv`, `trans_prod_inv`,
+`trans_rel_inv`, `ordinary_application_origin`, ..) recover the source
+node from the Template node. With an arity lift in the syntax they are
+false: `trans (tUpA T s' (tFix ds k)) = tFix ..`, and
+`trans (tApp (tUpA T s' (tApp x a)) b)` is the flat spine `x a b`, whose
+source spine is cut by a lift.
+
+**Decision.** A source is PLAIN when the head of the spine of `strip_up t`
+is not an arity lift (then no lift lies on its head path). `neutral_sound`
+is stated for plain sources, and its readers take the plainness
+hypothesis. Subcalls stay plain: the head of a plain spine is plain, and a
+scrutinee has an inductive type, which no spine through an arity lift has.
+An arbitrary typed source is first normalized by the declarative push:
+every typed `t : A` converts at `A` to a `t°` with the same erasure that
+is a stack of root lifts over a plain core (push each lift on the head
+path outward with the conversion rule of the applied arity lift, the
+congruences `cumul_App`, `cumul_Up`, `cumul_UpA`). The plain cores are
+compared, and the join of the lifted terms follows by `join_up_left`,
+`join_upA_left` and their right twins, then by transitivity with the
+conversion `t ≡ t°`.
+
+**Why not a syntactic strip of inner lifts.** Removing a lift under an
+application changes the stored product annotation of that application
+(the codomain is the unlifted one), so the stripped term is a function of
+the stored arities and instantiations; the readers would then need the
+substitution algebra the project avoids.
+
+**State.** NOT DONE in this branch yet (see the handoff notes).
+
 ---
 
 # Block merged from `fully-annotated-syntax` (merge of 2026-11-09)
