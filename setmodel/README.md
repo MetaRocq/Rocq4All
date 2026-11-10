@@ -509,6 +509,21 @@ sub-decision (E5: how externally produced certificates reach the gate).
 E2 is decided by the user (the `tUp`s come from an elaborator following the
 direct Template checker); it is recorded in the handoff and not implemented.
 
+The smallest instance of that design is implemented (`NestedMvpConv.v`):
+head-δ conversion certificates (`mvp_cstep`, checker `mvp_conv_trb`, sound
+for typed conversion at a sort) used at one comparison site, the result
+indices of the block's own constructors (`mvp_res_inst_cvb` in
+`mvp_indexed_capb`, capture mode). A result index of type `natalias`, with
+`natalias : Type0 := nat`, is accepted where the family is indexed by `nat`.
+The trace comes from an untrusted generator that is structural on the
+declaration list (no fuel); only the checker is trusted. The check is
+`old || new` per comparison, the previous gate is kept literally as
+`mvp_nested_cap_i6_okb` with a lemma into the present gate, and the compiler
+is unchanged. Restrictions: head position only, the constant's declared
+type must be literally the comparison sort, no β/ι. The real typing block
+does not move (its result-index failures are inference failures of the
+index term, not abbreviation mismatches).
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

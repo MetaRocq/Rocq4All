@@ -7294,7 +7294,138 @@ their own levels, while the comparison sites are at the sorts of `list ..`; afte
 terms carry `tUp` nodes, and the trace format will need the `tUp` congruence listed above. This is NOT
 needed for the instance of this run and is not implemented.
 
-RESUME HERE (item 6 DONE, E1 design WRITTEN, E2 decided but out of scope, 2026-11-10). Branch `setmodel-m5`:
+### E1 smallest instance DONE (2026-11-10): head-δ conversion certificates at result indices ("small B3", Tier 1)
+
+The commit carrying this section implements the smallest instance of the design above. Capture mode only; the closed
+gate, `mvp_compile`, `mvp_reannot` and the final theorems are not edited. Nothing for E2: no `tUp` elaborator, no
+`tUp` case, no `leq_sort` checker.
+
+**What is accepted now.** In the result-index check of the block's own constructors (the conjunct
+`mvp_indexed_capb` of the capture gate), an index `t` whose inferred type `T` is not syntactically the expected
+index type `B` is accepted when `T` and `B` become syntactically equal after unfolding head constants on either
+side, each unfolded constant `c@{u}` having a body, an instance accepted by the oracle (`mvp_poly_inst`) and a
+declared type that is LITERALLY `tSort s` at the instance, where `s` is the sort inferred for `B`. Example:
+`natalias : Type0 := nat`, `T : nat -> Type0 := .. | node (n : natalias) (u : list U) : T n`.
+
+**New restrictions (all on blocks rejected before; decidable).**
+1. Head position only: no unfolding under an application, a product, an inductive's arguments or a binder
+   (`list natalias` vs `list nat` is still rejected). Congruence steps are the planned `cs_ind` / `cs_app` / ..
+   constructors of the trace format.
+2. The constant's declared type must be literally `tSort s` with `s` the comparison sort; an abbreviation declared
+   one universe up (`natalias1 : Type1 := nat` compared at `Type0`) is rejected. Lifting this is cumulativity,
+   that is E2.
+3. δ only: no β, no ι (Tier 2 / later steps of Tier 1).
+4. Only this one comparison site is extended (the top-level comparison of each result index with its index type,
+   `mvp_inst_check_cv`). The comparisons INSIDE `mvp_infer_app` (argument vs domain, function type vs product,
+   arguments of `tInd` / `tConstruct`) and the other telescope checks (`mvp_orig_inst_ixb`, `mvp_copy_lead_okb`,
+   field contexts) are unchanged.
+
+**Deviation from the letter of the E1 decision, to be confirmed (E5).** The decision says the normaliser lives
+OUTSIDE the gate. The hard rule keeps `mvp_env_okb Σ.1.(declarations)`, whose only input is the declaration
+list, so an externally produced table cannot reach the gate without a new argument (decision E5 in the design
+section, still open). For this instance the trace is therefore produced by `mvp_delta_gen`, called by the gate:
+it is untrusted (no lemma about it is used; soundness is that of the checker `mvp_conv_trb` on whatever trace it
+returns), structurally recursive on the declaration list, and has no fuel. The table-driven oracle
+`mvp_cv_table` (the entry point for external traces) is defined and proved sound with the same interface
+(`mvp_cv_sound`), but no gate uses it. If the coordinator wants no generator in the gate at all, the switch is
+one argument of `mvp_res_inst_cvb` once E5 is decided.
+
+**Per layer.**
+- New file `theories/NestedMvpConv.v` (in `_RocqProject.in` and `_RocqProject`). Syntax: `mvp_cstep`
+  (`cs_delta_l | cs_delta_r`), `mvp_ctrace := list mvp_cstep`. Generator (untrusted): `mvp_head_unfolds decls t`
+  (walks the declarations newest first, unfolds the head constant at the declaration defining it),
+  `mvp_delta_gen decls T B`. Checker: `mvp_delta_head lk oki s t`, `mvp_conv_trb lk oki tr s T B` (structural on
+  the trace; `[]` is `T == B`). Oracles: `mvp_cv_table lk oki tbl`, `mvp_cv_delta lk oki decls`, `mvp_cv_none`.
+  Telescope check: `mvp_check_cv`, `mvp_inst_check_cv lk oki cv Γ ts Δ` (per entry
+  `mvp_check_app .. || mvp_check_cv ..`, the pointwise `old || new`), `mvp_inst_check_cv_of_app` (old -> new),
+  `mvp_inst_check_cv_none` (with `mvp_cv_none` it IS the old check), `mvp_inst_check_cv_length`.
+  Soundness (Section Sound, `wf Σ`, `hlk`, `hoki`): `mvp_delta_head_sound` (`conv_delta`, plus `wf_universes`
+  of the unfolded body by `on_declared_constant`, `typing_wf_universes`, `wf_universes_inst`),
+  `mvp_conv_trb_sound : .. -> (T = B) + (Σ ;;; Γ ⊢ T =s B : tSort s)` (`conv_Trans`, `conv_Sym`; the sum avoids
+  `conv_Refl`), `mvp_cv_sound cv` (what a check asks of an oracle), `mvp_cv_none_sound`, `mvp_cv_table_sound`,
+  `mvp_cv_delta_sound`, `mvp_inst_check_cv_sound` (same conclusion as `mvp_inst_check_app_sound`; the converted
+  entries go through `type_Conv`).
+- `NestedMvpTarget.v`: `mvp_res_inst_cvb` (= `mvp_res_inst_appb` over `mvp_inst_check_cv` with
+  `mvp_cv_delta (mvp_ext_lookup Σ kn md) mvp_poly_inst Σ`), `mvp_res_inst_cvb_of_app`; the literal previous check
+  is kept as `mvp_indexed_i6_capb`; `mvp_indexed_capb` now uses `mvp_res_inst_cvb`; `mvp_indexed_capb_of_i6`
+  (old -> new), `mvp_indexed_i6_capb_of_okb`, `mvp_indexed_capb_of_okb` (closed -> capture, unchanged statement);
+  the third component of `mvp_indexed_capb_spec` speaks of `mvp_res_inst_cvb`.
+- `NestedMvpCtorTyping.v`: `orig_res_inst` takes the cv check and uses `mvp_inst_check_cv_sound` with
+  `mvp_cv_delta_sound` at `Σs` (`mvp_wf_source`); its two consumers (`mvp_original_ncc_typed`,
+  `mvp_original_ncc_indices`) read `mvp_res_inst_cvb`. Nothing else changed: the conversion is consumed where the
+  `ctx_inst` of the result indices is built in the source environment, before the transport to the target.
+- `ModelNestedEnv.v`: the gate text is unchanged (`mvp_indexed_capb` is the changed definition). The literal gate
+  before E1 is kept as `mvp_nested_cap_i6_checksb` / `mvp_nested_cap_i6_okb` with `mvp_nested_cap_okb_of_i6`
+  (previous gate -> present gate) and `mvp_nested_cap_i6_okb_of_g7e2`; the pre-item-6 literal gate
+  `mvp_nested_cap_g7e2_*` now names `mvp_indexed_i6_capb` (its literal check of that time).
+- Model layer, `NestedMvpBodyCheck.v`, `ModelNestedStep.v`, `NestedEnvConsistency.v`: not edited.
+
+**Invariance.** Per comparison the new check is `old || new`; `mvp_indexed_capb_of_i6` and
+`mvp_nested_cap_okb_of_i6` give "accepted before implies accepted now" at the conjunct and at the gate. The
+compiler was not edited, so the compiled target of every block is the same term as before (no reference-compile
+lemma is needed). The source-side typing derivation of a newly accepted block contains `type_Conv` steps; the
+compiled target does not see them.
+
+**Tests (`ModelNestedEnvTests.v`).** Shapes `cva_*` (constants `cva_natalias`, `cva_natalias2`, `cva_listalias`,
+`cva_natax`, `cva_natalias1`; `cva_block s A`, `cva_ctrl_block s A`, `cva_right_block`). `e1_verdicts` =
+(result-index check before E1, now, capture gate before E1, now, closed gate, environment gate).
+- Accepted now, rejected before, i.e. the feature: `cva_alias_accepted_cap`, `cva_alias2_accepted_cap` (two
+  unfoldings), `cva_right_accepted_cap` (abbreviation on the expected side):
+  `(false, true, false, true, false, true)`.
+- Unchanged: `cva_plain_unchanged` (all true). No pre-existing test verdict changed (all earlier Examples compile
+  with their expected values).
+- Rejected, pinning the restrictions: `cva_other_rejected` (abbreviation of another type), `cva_nobody_rejected`
+  (constant without body), `cva_sort_rejected` (declared sort `Type1`, comparison at `Type0`): all false, while
+  the control shape (same field, not used as an index) is accepted, so the rejection is the result-index
+  comparison alone.
+- Checker alone: `cva_traces_ok`, `cva_traces_refused` (empty trace, step on the wrong side, a step too many,
+  wrong sort, no body, wrong target), `cva_delta_gen`, `cva_table` (a wrong trace in the table is refused).
+
+**Real typing block: nothing moves, and why (measured).** Probe `e1/ProbeE1.v` (output `e1/pE1.out` in the
+scratchpad): `mvp_indexed_okb` / `mvp_indexed_i6_capb` / `mvp_indexed_capb` = false / false / false; per
+constructor with a genuine occurrence, old / new result-index check: `type_Ind` false / false, `type_Construct`
+true / true, `type_Proj` false / false, `type_Prim` false / false. The diagnostic `e1/ProbeE1b.v`
+(`e1/pE1b.out`) walks the four result indices (`Σ : global_env_ext`, `Γ : context`, `t : term`, `T : term`) of
+these four constructors: lowering succeeds everywhere; indices 1 to 3 already pass the SYNTACTIC comparison (the
+inferred types are literally `global_env_ext`, `context`, `term`); the failures are all at index 4 of `type_Ind`,
+`type_Proj`, `type_Prim`, where `mvp_infer_app` returns `None` on the index TERM itself. So at this site the real
+block has no pending top-level abbreviation mismatch. The failure itself was located (`e1/ProbeE1c.v`,
+`e1/pE1c.out`: path to the first failing subterm): in all three constructors it is an application whose function
+type equals the declared product while the ARGUMENT's inferred type is a `tSort` different from the declared
+DOMAIN, itself a `tSort` (a type passed where a larger universe is expected). That is B14, implicit
+cumulativity, hence E2 and out of this stage's scope. Paths: `type_Ind`: `tConstruct term` argument, three
+applications down the function side; `type_Proj`: inside a `tConstruct list` argument; `type_Prim`: inside the
+declared domain of an application. The other per-conjunct
+lines of the table are untouched by this stage (their checks were not edited). Small B3 in the sense of the G7e
+design pass (`aname` vs `binder_annot name` inside key telescopes and field contexts) lives at the comparison
+sites INSIDE `mvp_infer_app` and at the copy-side telescopes, which this instance does not reach.
+
+**Verification.** All setmodel targets build. `Print Assumptions checked_sprop_consistency`: the same 60 names
+as after item 6 (27 IZFU `Z.*` parameters, the others primitive Int63/Float/String). Full chain rerun on this stage's tree (all code of this commit): the eight directories status 0, `test-universe-state.py` and `test-nested-universe-sharing.py` pass, `test-nested-positivity.py` fails only at its known stale last check ("expected 15 PCUIC typing constructors, found 18") after 52 PASS lines.
+No `Admitted`, `admit`, `Axiom`, `Parameter` or fuel added.
+
+RESUME HERE (item 6 DONE, E1 design + smallest instance DONE, E5 OPEN, E2 decided but out of scope, 2026-11-10).
+Branch `setmodel-m5`: item 6 is `670859a9e`, the E1 design is `7d214e095`, and the commit carrying this paragraph
+is the smallest E1 instance (section "E1 smallest instance DONE" above). The FULL chain was rerun on this commit's tree: eight directories status 0, `test-universe-state.py` and `test-nested-universe-sharing.py` pass, `test-nested-positivity.py` fails only at its known stale last check after 52 PASS lines.
+`Print Assumptions checked_sprop_consistency` unchanged (same 60 names: 27 IZFU `Z.*` parameters plus primitive
+Int63/Float/String). Do NOT rebase (`origin/fully-annotated-syntax` is 7 commits past the base 74c0c6d30); never
+push. Decisions in force: item 6 scoped (done); E1 = option (a); E2 decided by the user (record above) but NOT
+to be implemented from this branch's current scope (no `tUp` elaborator, no `tUp` case, no `leq_sort` checker).
+Waiting on the coordinator: **E5** (how externally produced certificates reach the gate; today the gate calls the
+untrusted structural generator `mvp_delta_gen`, see "Deviation from the letter of the E1 decision").
+Exact next action, in this order: (1) extend Tier 1 to the comparison sites INSIDE inference: `mvp_infer_cv lk oki cv` (copy of `mvp_infer_app`
+with `(Ta == A) || cv ..` at the argument/domain comparison and in the `tInd` / `tConstruct` argument loops),
+`mvp_infer_cv_of_app` (old result preserved: same `Some T`), `mvp_infer_cv_sound`; this is where
+`aname` vs `binder_annot name` and `context` vs `list context_decl` show up (small B3 of the G7e list). The
+comparison sort there is the sort of the domain, which `mvp_infer_app` does not return today: take it from the
+binder annotation `sA` of the `tProd` and from `decl_sort` in telescopes. (2) Add the congruence steps `cs_ind`
+and `cs_app` to the trace format and to `mvp_conv_trb` (needed for `list aname` vs `list (binder_annot name)`);
+their soundness needs `conv_Ind` / `conv_App`, hence typings of the arguments: check them with `mvp_infer_app`
+inside the trace checker. (3) Then the copy-side and occurrence telescopes (`mvp_copy_lead_okb`,
+`mvp_orig_inst_ixb`, `mvp_ctx_check_app`). Tier 2 (compiling a normalised view; β/ι; B3 + B6 proper) needs E5
+and the transfer lemma and is not started. On the real block none of this can turn the gate green before E2.
+
+Previous RESUME HERE (item 6 DONE, E1 design WRITTEN, E2 decided but out of scope, 2026-11-10). Branch `setmodel-m5`:
 item 6 is `670859a9e`; the commit carrying this paragraph adds only documentation (the E2 record and the
 section "E1 design" above). The FULL chain was rerun on `670859a9e`: eight directories status 0,
 `test-universe-state.py` and `test-nested-universe-sharing.py` pass, `test-nested-positivity.py` fails only at
