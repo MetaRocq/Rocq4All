@@ -221,10 +221,10 @@ Lemma quot_arity_shape k : quot_arity_of k = snd (quot_shape k).
 Proof. now destruct k. Qed.
 
 (** The quotient primitives pushed are the fixed ones. *)
-Lemma qconst_ok q m cb : quot_named q -> good_qprim q m (Env.ConstantDecl cb) ->
+Lemma qconst_ok_shape q m cb : LeanNormProps.quot_ok (XDQuot q) -> good_qprim q m (Env.ConstantDecl cb) ->
   quot_const_ok (kn (xq_name q) m) (ExportJsonEnv.canon_cst (map_cst_terms norm_term cb)) = true.
 Proof.
-  intros (hn & hlen & _) (hm & env & uctx & hu & hk).
+  intros (hn & hlen) (hm & env & uctx & hu & hk).
   destruct (uctx_at _ _ _ _ hu) as (cs & -> & hcs & _).
   assert (hkind : quot_kind_of (xq_name q) = Some (xq_kind q)) by (rewrite hn; now destruct (xq_kind q)).
   unfold quot_const_ok. rewrite decode_kn_kn, hkind. rewrite hlen in hm.
@@ -243,6 +243,10 @@ Proof.
     rewrite (univs_ok_cstrs _ _ _ ltac:(now rewrite hlen) hcs).
     rewrite (same_norm_plain _ _ hpt hpT het), (same_norm_plain _ _ hpB hpB0 heB). reflexivity.
 Qed.
+
+Lemma qconst_ok q m cb : quot_named q -> good_qprim q m (Env.ConstantDecl cb) ->
+  quot_const_ok (kn (xq_name q) m) (ExportJsonEnv.canon_cst (map_cst_terms norm_term cb)) = true.
+Proof. intros [named [arity distinct]]. apply qconst_ok_shape. now split. Qed.
 
 (** ** Reading back a file of constants, inductive types and quotients *)
 

@@ -52,6 +52,11 @@ theories/LeanMutualTraceFlow.v
 theories/LeanMutualSourceFamilies.v
 theories/LeanMutualSourceConstructors.v
 theories/LeanMutualSpecializations.v
+theories/LeanMutualQuotientMetadata.v
+theories/LeanMutualQuotientDone.v
+theories/LeanMutualSourceQuotients.v
+theories/LeanMutualQuotientReadback.v
+theories/LeanMutualQuotientTests.v
 theories/LeanMutualReferenceAvailability.v
 theories/LeanMutualFamilyDoneTests.v
 theories/LeanMutualConstantDoneTests.v

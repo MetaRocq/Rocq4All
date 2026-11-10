@@ -10,7 +10,7 @@ From MetaRocq.Export Require Import LeanAst LeanNorm LeanQuotient LeanTranslate 
  LeanMutualTranslate LeanMutualTranslateRun LeanMutualResolve LeanMutualDone
  LeanMutualExecutionTrace LeanMutualTraceFlow LeanMutualRecursorEnsure
  LeanMutualFamilyMetadata LeanMutualFamilyDone LeanMutualSourceFamilies LeanMutualSourceConstructors
- LeanMutualSpecializations LeanMutualConstantDone LeanMutualRecursorMetadata LeanBackInj.
+ LeanMutualSpecializations LeanMutualConstantDone LeanMutualRecursorMetadata LeanBackInj LeanMutualSourceQuotients LeanMutualQuotientDone.
 Import ListNotations.
 
 Lemma mutual_call_prefix_descendant ds groups parent child A operation :
@@ -161,13 +161,13 @@ Proof.
  split;[exact bounded|]. now split.
 Qed.
 
-Definition mutual_source_specialization_record groups symbol mask final :=
+Definition mutual_source_specialization_record ds groups symbol mask final :=
  match symbol with
  | SymC c => ConstantCache.done_recorded (xc_name c) mask (List.length (xc_univs c))
      (ConstantCache.body_present (xc_body c)) final
  | SymI i | SymK i _ => FamilyCache.done_recorded groups i mask final
  | SymR _ r => exists record, In record (st_decls final) /\ mutual_recursor_record_metadata mask r record
- | SymQ _ => False (* Quotient primitive semantics are outside this record contract. *)
+ | SymQ q => QuotientCache.done_recorded ds groups q mask final
  end.
 
 Theorem source_translated_reference_specialization_completed
@@ -186,7 +186,7 @@ Theorem source_translated_reference_specialization_completed
    symbol_of (symbol_table (List.rev (rs_decls resolved))) name = IOk symbol /\
    imap (level env) us = IOk sorts /\
    N.shiftr (sort_mask sorts) (N.of_nat (List.length (symbol_univs symbol))) = 0%N /\
-   ((forall q, symbol <> SymQ q) -> mutual_source_specialization_record groups symbol (sort_mask sorts) final).
+   mutual_source_specialization_record (List.rev (rs_decls resolved)) groups symbol (sort_mask sorts) final.
 Proof.
  intros checked resolution completed reached translated.
  destruct (mutual_translated_reference_request _ _ _ _ _ _ _ _ translated)
@@ -196,7 +196,7 @@ Proof.
    (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups
      (CImport st_init (List.rev (rs_decls resolved))))).
  { eapply mutual_call_prefix_descendant;[exact reached|exact inside]. }
- exists symbol,sorts. split;[exact found|]. split;[exact levels|]. split;[exact bounded|]. intros nonquot.
+ exists symbol,sorts. split;[exact found|]. split;[exact levels|]. split;[exact bounded|].
  pose proof found as lookup. unfold symbol_of in lookup.
  destruct (KernameMap.find (name_key name) (symbol_table (List.rev (rs_decls resolved)))) as [actual|] eqn:table;[|discriminate].
  injection lookup as ->. pose proof (symbol_table_find _ _ _ table) as owned.
@@ -212,5 +212,6 @@ Proof.
  - destruct owned as [observed [member named]]. apply name_key_inj in named. subst name.
    eapply source_recursor_reachable_import_completed;
    [exact checked|exact resolution|now split|exact bounded|exact completed|exact ensure_reached|exact ensured].
- - exfalso. exact (nonquot q eq_refl).
+ - destruct owned as [observed named]. apply name_key_inj in named. subst name.
+   eapply source_quotient_reachable_import_completed;eassumption.
 Qed.

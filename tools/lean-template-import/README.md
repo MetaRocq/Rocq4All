@@ -513,21 +513,47 @@ by translation, the source universe count, canonical family name, and full
 ordered constructor-name inventory in the checked environment, including all
 nonzero specializations produced by such references.
 `run_mutual_import_translated_specialization_references` also supplies checked
-constant availability with exact body presence, and recursor universe arity,
-for every source reference to those kinds. These statements quantify actual
-reachable callbacks of the completed accepted import, rather than requiring a
-caller-provided cache or declaration certificate. Quotient primitive semantics
-remain outside this reference-record contract and are explicitly excluded.
+constant availability with exact body presence, recursor universe arity,
+and quotient primitive/certificate availability for every source reference.
+These statements quantify actual reachable callbacks of the completed accepted
+import, rather than requiring a caller-provided cache or declaration certificate.
+There is no nonquotient side condition.
+
+`LeanMutualQuotientMetadata.v` extracts both quotient records from the actual
+producer. Mask zero has the exact fixed primitive type, no body and the expected
+primitive tag. Supported nonzero masks have the fixed SProp implementation,
+with plain annotated type/body and the same relevance erasures as the schema.
+The source signature certificate retains the operational translation/annotation
+of the exported type, the exact primitive reference as its body, the generated
+universe context and no primitive tag. This source relation records the actual
+annotation state; it does not assume its global typing invariant.
+
+`LeanMutualQuotientDone.v` retains both records when the quotient key is marked
+done, and `LeanMutualSourceQuotients.v` derives its permissions from source
+uniqueness and resolution. Completed-trace settlement covers cached and busy
+quotient requests just as for other constants.
+`run_mutual_import_translated_quotient_semantics` derives the generated mask,
+final primitive/certificate records, and successful normalized raw primitive
+readback from accepted execution. It also transports checked lookups, universe
+headers, primitive tags, exact body presence, and the certificate's primitive
+reference. `run_mutual_import_source_quotient_semantics` covers every original
+mask-zero quotient, including declarations never referenced by an expression.
+The kernel view can elaborate bodies, so normalized raw primitive readability
+is distinguished from full checked-body equality; that equality remains part
+of the general source round-trip work.
+
 Natural-literal synthesis is a separate route from source `XConst` references.
 
 Proof controls reject temporary arities, stale universe headers, wrong member
 indices, a second member stored under its own key, and constructor aliases
 marked done without an emitted record. Positive nonzero-mask controls cover
 exact member addresses and cached aliases retaining completed inventories.
+Quotient controls reject missing implementation bodies, unsupported masks,
+and done entries that lack their source signature certificate.
 The runtime importer and checker are unchanged.
 
 The completed-reference availability and specialization steps are finished for
-families, constructors, constants and recursors. They precede equality of source
+families, constructors, constants, recursors and quotients. They precede equality of source
 and target types, bodies, parameter certificates and complete source files.
 
 `LeanMutualBusy.v` proves that every successful translation, ensure and import

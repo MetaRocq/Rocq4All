@@ -12,7 +12,7 @@ From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import LeanAst LeanFormat LeanQuotient LeanTranslate LeanTranslateRun LeanBack LeanBackInj
  LeanMutualTranslate LeanMutualBack LeanMutualStateGrowth LeanMutualMetadata LeanMutualRecursorMetadata
  LeanMutualRecursorFrame LeanMutualTranslateRun LeanMutualReadbackTerm LeanMutualResolve
- LeanMutualRecursorCompletion LeanNestedRecursorCompletion LeanMutualRecursorEnsure LeanMutualDone LeanMutualBusy LeanMutualRecursorAvailability LeanMutualConstantDone LeanMutualSourceConstants LeanMutualSourceFamilies LeanMutualFamilyMetadata LeanMutualFamilyDone LeanMutualSourceRecursors LeanMutualSpecializations LeanMutualExecutionTrace LeanMutualTraceFlow LeanMutualReferenceAvailability LeanMutualSourceConstructors.
+ LeanMutualRecursorCompletion LeanNestedRecursorCompletion LeanMutualRecursorEnsure LeanMutualDone LeanMutualBusy LeanMutualRecursorAvailability LeanMutualConstantDone LeanMutualSourceConstants LeanMutualSourceFamilies LeanMutualFamilyMetadata LeanMutualFamilyDone LeanMutualSourceRecursors LeanMutualSpecializations LeanMutualExecutionTrace LeanMutualTraceFlow LeanMutualReferenceAvailability LeanMutualSourceConstructors LeanMutualQuotientDone LeanMutualQuotientMetadata LeanMutualSourceQuotients LeanMutualQuotientReadback LeanNormProps TemplateContract.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment
  TemplateKernelView TemplateNestedKernel TemplateMutualImport TemplateMutualMetadata TemplateDirectEnvCheck TemplateEnvUniverses.
 Import ListNotations.
@@ -774,7 +774,7 @@ Qed.
 
 (** Constants and recursors use the same completed execution to retain their
     exact records for every universe specialization produced by references.
-    Quotient primitives have a separate semantics contract. *)
+    Quotients retain their primitive implementation and signature certificate. *)
 Theorem run_mutual_import_translated_specialization_records {tgc : TemplateGuardChecker}
  sprop input checked :
  (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
@@ -795,7 +795,7 @@ Theorem run_mutual_import_translated_specialization_records {tgc : TemplateGuard
      symbol_of (symbol_table (List.rev (rs_decls resolved))) name = IOk symbol /\
      imap (level env) us = IOk sorts /\
      N.shiftr (sort_mask sorts) (N.of_nat (List.length (symbol_univs symbol))) = 0%N /\
-     ((forall q, symbol <> SymQ q) -> mutual_source_specialization_record groups symbol (sort_mask sorts) final)).
+     mutual_source_specialization_record (List.rev (rs_decls resolved)) groups symbol (sort_mask sorts) final).
 Proof.
  intros unique accepted.
  destruct (run_mutual_import_owned_trace sprop input checked accepted)
@@ -837,6 +837,98 @@ Proof.
    eapply mutual_metadata_univ_arity;[apply mutual_kernel_environment_metadata|exact arity].
 Qed.
 
+
+(** The kernel view preserves quotient tags and constant bodies that are
+    certificate references, in addition to headers and body presence. *)
+Definition mutual_quotient_fields (raw viewed : Env.constant_body) :=
+ Env.cst_universes viewed = Env.cst_universes raw /\
+ Env.cst_quot viewed = Env.cst_quot raw /\
+ ConstantCache.body_present (Env.cst_body viewed) = ConstantCache.body_present (Env.cst_body raw) /\
+ (forall key instance, Env.cst_body raw = Some (tConst key instance) ->
+   Env.cst_body viewed = Some (tConst key instance)).
+Lemma mutual_kernel_quotient_fields univs retro prefix key c :
+ exists viewed, kernel_decl_view univs retro prefix key (Env.ConstantDecl c) = Env.ConstantDecl viewed /\
+ mutual_quotient_fields c viewed.
+Proof.
+ unfold kernel_decl_view. destruct (direct_registered_tags retro key).
+ - eexists. split;[reflexivity|]. unfold mutual_quotient_fields,kernel_constant_view,
+     TemplateDirectDeclarationCheck.direct_constant_view. cbn.
+   split;[reflexivity|]. split;[reflexivity|]. split.
+   + destruct (Env.cst_body c);reflexivity.
+   + intros target instance body. rewrite body. reflexivity.
+ - exists c. split;[reflexivity|]. repeat split;auto.
+Qed.
+Lemma mutual_kernel_decls_quotient_fields univs retro declarations key c :
+ In (key,Env.ConstantDecl c) declarations ->
+ exists viewed, In (key,Env.ConstantDecl viewed) (kernel_decls_view univs retro declarations) /\
+ mutual_quotient_fields c viewed.
+Proof.
+ induction declarations as [|[name decl] rest IH];intros present;[contradiction|].
+ cbn [kernel_decls_view]. destruct present as [same|present].
+ - inversion same;subst name decl.
+   destruct (mutual_kernel_quotient_fields univs retro (kernel_decls_view univs retro rest) key c)
+     as [viewed [equation fields]]. exists viewed. split;[left;now rewrite equation|exact fields].
+ - destruct (IH present) as [viewed [included fields]]. exists viewed. split;[now right|exact fields].
+Qed.
+
+Definition mutual_checked_quotient_reference (G:benv) q mask :=
+ exists pc cc own,
+ lookup G (kn (xq_name q) mask) = Some (Env.ConstantDecl pc) /\
+ lookup G (quot_cert_of (kn (xq_name q) mask)) = Some (Env.ConstantDecl cc) /\
+ univ_arity G false (kn (xq_name q) mask) mask = Some (List.length (xq_univs q)) /\
+ univ_arity G false (quot_cert_of (kn (xq_name q) mask)) mask = Some (List.length (xq_univs q)) /\
+ ConstantCache.body_present (Env.cst_body pc) = negb (N.eqb mask 0) /\
+ Env.cst_quot pc = (if N.eqb mask 0 then Some (env_quot_kind (xq_kind q)) else None) /\
+ Env.cst_body cc = Some (tConst (kn (xq_name q) mask) own) /\ Env.cst_quot cc = None.
+
+Lemma mutual_record_quotient_references {tgc:TemplateGuardChecker}
+ sprop raw checked ds groups final q mask :
+ Env.declarations raw = st_decls final ->
+ run_template_nested_kernel_environment sprop raw ↦ Some checked ->
+ QuotientCache.done_recorded ds groups q mask final ->
+ N.shiftr mask (N.of_nat (List.length (xq_univs q))) = 0%N ->
+ mutual_checked_quotient_reference (benv_of checked) q mask.
+Proof.
+ intros decls checked_run [primitive [certificate [present [cert_present metadata]]]] bounded.
+ destruct metadata as [key [cert [env [uctx [pc [cc [own [claimed [state metadata]]]]]]]]].
+ destruct metadata as [context [prim_decl [cert_decl [header [shape [instance [annotated
+   [claimed_type [cert_header [cert_body cert_quot]]]]]]]]]].
+ assert (primary : primitive = (kn (xq_name q) mask,Env.ConstantDecl pc)) by (destruct primitive;cbn in *;congruence).
+ assert (signature : certificate = (quot_cert_of (kn (xq_name q) mask),Env.ConstantDecl cc)) by (destruct certificate;cbn in *;congruence).
+ subst primitive certificate.
+ destruct (mutual_kernel_decls_quotient_fields (Env.universes raw) (Env.retroknowledge raw)
+   (Env.declarations raw) (kn (xq_name q) mask) pc) as [viewpc [included fields]];[now rewrite decls|].
+ destruct (mutual_kernel_decls_quotient_fields (Env.universes raw) (Env.retroknowledge raw)
+   (Env.declarations raw) (quot_cert_of (kn (xq_name q) mask)) cc) as [viewcc [cert_included cert_fields]];[now rewrite decls|].
+ pose proof (proj1 (run_template_nested_kernel_environment_view _ _ _ checked_run)) as view.
+ assert (primary_lookup : lookup (benv_of checked) (kn (xq_name q) mask) = Some (Env.ConstantDecl viewpc)).
+ { apply (LeanBackInj.In_lookup checked _ _ (proj2 (mutual_accepted_keys_unique _ _ _ checked_run))). now rewrite view. }
+ assert (cert_lookup : lookup (benv_of checked) (quot_cert_of (kn (xq_name q) mask)) = Some (Env.ConstantDecl viewcc)).
+ { apply (LeanBackInj.In_lookup checked _ _ (proj2 (mutual_accepted_keys_unique _ _ _ checked_run))). now rewrite view. }
+ assert (count : mutual_universe_arity (quot_univs mask uctx) mask = List.length (xq_univs q)).
+ { rewrite <- (done_source_arity_bounded (xq_univs q) mask bounded).
+   unfold quot_univs. destruct (N.eqb mask 0);[rewrite recursor_plain_universe_arity|];
+   eapply family_context_arity;exact context. }
+ destruct fields as [view_header [view_quot [view_body view_reference]]].
+ destruct cert_fields as [cert_view_header [cert_view_quot [cert_view_body cert_view_reference]]].
+ exists viewpc,viewcc,own. split;[exact primary_lookup|]. split;[exact cert_lookup|].
+ split.
+ - unfold univ_arity. rewrite primary_lookup. cbn. rewrite view_header,header.
+   unfold mutual_universe_arity in count. destruct (quot_univs mask uctx) as [|[names constraints]];cbn in *;now rewrite count.
+ - split.
+   + unfold univ_arity. rewrite cert_lookup. cbn. rewrite cert_view_header,cert_header.
+     unfold mutual_universe_arity in count. destruct (quot_univs mask uctx) as [|[names constraints]];cbn in *;now rewrite count.
+   + split.
+     * rewrite view_body. unfold quotient_primitive_shape in shape.
+       destruct (N.eqb mask 0);cbn;[destruct shape as [_ [-> _]];reflexivity|].
+       destruct shape as [T [B0 [B [_ [_ [_ [-> _]]]]]]]. reflexivity.
+     * split.
+       -- rewrite view_quot. unfold quotient_primitive_shape in shape.
+          destruct (N.eqb mask 0);[exact (proj1 (proj2 (proj2 shape)))|].
+          destruct shape as (T & B0 & B & _ & _ & _ & _ & _ & _ & quotient). exact quotient.
+       -- split;[now apply cert_view_reference|now rewrite cert_view_quot].
+Qed.
+
 Definition mutual_checked_source_specialization groups (G : benv) symbol mask :=
  match symbol with
  | SymC source => exists c, lookup G (kn (xc_name source) mask) = Some (Env.ConstantDecl c) /\
@@ -849,15 +941,15 @@ Definition mutual_checked_source_specialization groups (G : benv) symbol mask :=
      (forall k c, nth_error (xi_ctors source) k = Some c ->
        mutual_ctor_name G target k = Some (LeanNorm.canon_name (xk_name c)))
  | SymR _ r => univ_arity G false (kn_rec (xrec_name r) mask) mask = Some (List.length (xrec_univs r))
- | SymQ _ => False
+ | SymQ q => mutual_checked_quotient_reference G q mask
  end.
 
 Lemma mutual_record_checked_specialization {tgc : TemplateGuardChecker}
- sprop raw checked groups final symbol mask :
+ sprop raw checked ds groups final symbol mask :
  Env.declarations raw = st_decls final ->
  run_template_nested_kernel_environment sprop raw ↦ Some checked ->
  N.shiftr mask (N.of_nat (List.length (symbol_univs symbol))) = 0%N ->
- mutual_source_specialization_record groups symbol mask final ->
+ mutual_source_specialization_record ds groups symbol mask final ->
  mutual_checked_source_specialization groups (benv_of checked) symbol mask.
 Proof.
  intros decls checked_run bounded recorded. destruct symbol as [c|i|i index|i r|q];
@@ -868,7 +960,7 @@ Proof.
  - destruct recorded as [[key decl] [present metadata]].
    eapply (mutual_completed_recursor_reference sprop raw checked final final);
    [apply mutual_growth_seed|exact present|exact metadata|exact decls|exact checked_run].
- - contradiction.
+ - eapply mutual_record_quotient_references;eassumption.
 Qed.
 
 Theorem run_mutual_import_translated_specialization_references {tgc : TemplateGuardChecker}
@@ -891,8 +983,7 @@ Theorem run_mutual_import_translated_specialization_references {tgc : TemplateGu
      symbol_of (symbol_table (List.rev (rs_decls resolved))) name = IOk symbol /\
      imap (level env) us = IOk sorts /\
      N.shiftr (sort_mask sorts) (N.of_nat (List.length (symbol_univs symbol))) = 0%N /\
-     ((forall q, symbol <> SymQ q) ->
-       mutual_checked_source_specialization groups (benv_of checked) symbol (sort_mask sorts))).
+     mutual_checked_source_specialization groups (benv_of checked) symbol (sort_mask sorts)).
 Proof.
  intros unique accepted.
  destruct (run_mutual_import_translated_specialization_records sprop input checked unique accepted)
@@ -903,6 +994,99 @@ Proof.
  destruct (records before env name us t after reached translated)
    as [symbol [sorts [found [levels [bounded completed]]]]].
  exists symbol,sorts. split;[exact found|]. split;[exact levels|]. split;[exact bounded|].
- intros nonquot. eapply mutual_record_checked_specialization;
- [exact decls|exact checked_run|exact bounded|now apply completed].
+ eapply mutual_record_checked_specialization;
+ [exact decls|exact checked_run|exact bounded|exact completed].
+Qed.
+
+(** Fixed quotient semantics and the source signature certificate are derived
+    from accepted import execution, including cached and busy references. The
+    fixed primitive reader is applied to normalized raw payloads; checked
+    headers, tags, body presence and certificate targets are transported
+    separately, without asserting full checked-body/source equality. *)
+Theorem run_mutual_import_translated_quotient_semantics {tgc:TemplateGuardChecker}
+ sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups final raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ Env.declarations raw = st_decls final /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked /\
+ (forall q before env name us t after,
+   symbol_of (symbol_table (List.rev (rs_decls resolved))) name = IOk (SymQ q) ->
+   mutual_call_prefix (List.rev (rs_decls resolved)) groups
+     (CTranslate before env (XConst name us)) _
+     (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups
+       (CImport st_init (List.rev (rs_decls resolved)))) ->
+   graph (mutual_step (symbol_table (List.rev (rs_decls resolved))) groups)
+     (CTranslate before env (XConst name us)) (IOk (t,after)) ->
+   exists sorts primitive certificate pc,
+     imap (level env) us = IOk sorts /\
+     N.shiftr (sort_mask sorts) (N.of_nat (List.length (xq_univs q))) = 0%N /\
+     In primitive (Env.declarations raw) /\ In certificate (Env.declarations raw) /\
+     quotient_records_metadata (List.rev (rs_decls resolved)) groups (sort_mask sorts) q primitive certificate /\
+     primitive = (kn (xq_name q) (sort_mask sorts),Env.ConstantDecl pc) /\
+     quot_const_ok (kn (xq_name q) (sort_mask sorts))
+       (ExportJsonEnv.canon_cst (map_cst_terms norm_term pc)) = true /\
+     mutual_checked_quotient_reference (benv_of checked) q (sort_mask sorts)).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_translated_specialization_records sprop input checked unique accepted)
+   as [f [resolved [groups [final [raw [parsed [resolution [decls [checked_run records]]]]]]]]].
+ exists f,resolved,groups,final,raw.
+ split;[exact parsed|]. split;[exact resolution|]. split;[exact decls|]. split;[exact checked_run|].
+ intros q before env name us t after found reached translated.
+ destruct (records before env name us t after reached translated)
+   as [symbol [sorts [actual [levels [bounded completed]]]]].
+ rewrite found in actual. injection actual as <-.
+ cbn [mutual_source_specialization_record symbol_univs] in completed,bounded.
+ assert (named : LeanNormProps.quot_ok (XDQuot q)).
+ { pose proof (mutual_resolved_quotient_shape _ _ _ resolution) as shapes.
+   apply (proj1 (Forall_forall _ _) shapes). now apply (quotient_symbol_source _ _ _ found). }
+ destruct completed as [primitive [certificate [present [cert_present metadata]]]].
+ destruct (quotient_records_readable _ _ _ _ _ _ named metadata bounded) as [pc [primary readable]].
+ exists sorts,primitive,certificate,pc. split;[exact levels|]. split;[exact bounded|].
+ split;[now rewrite decls|]. split;[now rewrite decls|]. split;[exact metadata|].
+ split;[exact primary|]. split;[exact readable|].
+ eapply mutual_record_quotient_references;[exact decls|exact checked_run| |exact bounded].
+ exists primitive,certificate. split;[exact present|]. split;[exact cert_present|exact metadata].
+Qed.
+
+(** Original quotient declarations are covered even when no expression in the
+    file references them: accepted traversal requests each original mask-zero
+    primitive and its source signature certificate. *)
+Theorem run_mutual_import_source_quotient_semantics {tgc:TemplateGuardChecker}
+ sprop input checked :
+ (forall f, parse_lean input = Some f -> mutual_source_names_unique f = true) ->
+ run_mutual_import sprop input ↦ MutualAccepted checked ->
+ exists f resolved groups final raw,
+ parse_lean input = Some f /\
+ mutual_resolve_lines rs_init nil (lf_lines f) = IOk (resolved,groups) /\
+ Env.declarations raw = st_decls final /\
+ run_template_nested_kernel_environment sprop raw ↦ Some checked /\
+ (forall q, In (XDQuot q) (List.rev (rs_decls resolved)) ->
+   exists primitive certificate pc,
+     In primitive (Env.declarations raw) /\ In certificate (Env.declarations raw) /\
+     quotient_records_metadata (List.rev (rs_decls resolved)) groups 0 q primitive certificate /\
+     primitive = (kn (xq_name q) 0,Env.ConstantDecl pc) /\
+     quot_const_ok (kn (xq_name q) 0) (ExportJsonEnv.canon_cst (map_cst_terms norm_term pc)) = true /\
+     mutual_checked_quotient_reference (benv_of checked) q 0).
+Proof.
+ intros unique accepted.
+ destruct (run_mutual_import_owned_trace sprop input checked accepted)
+   as [f [resolved [groups [final [raw [parsed [resolution [trace [decls [owned checked_run]]]]]]]]]].
+ exists f,resolved,groups,final,raw.
+ split;[exact parsed|]. split;[exact resolution|]. split;[exact decls|]. split;[exact checked_run|].
+ intros q observed.
+ pose proof (source_quotient_import_completed f resolved groups (unique f parsed) resolution q observed final trace) as completed.
+ destruct completed as [primitive [certificate [present [cert_present metadata]]]].
+ assert (named : LeanNormProps.quot_ok (XDQuot q)).
+ { pose proof (mutual_resolved_quotient_shape _ _ _ resolution) as shapes.
+   exact (proj1 (Forall_forall _ _) shapes _ observed). }
+ assert (bounded : N.shiftr 0 (N.of_nat (List.length (xq_univs q))) = 0%N) by apply N.shiftr_0_l.
+ destruct (quotient_records_readable _ _ _ _ _ _ named metadata bounded) as [pc [primary readable]].
+ exists primitive,certificate,pc. split;[now rewrite decls|]. split;[now rewrite decls|].
+ split;[exact metadata|]. split;[exact primary|]. split;[exact readable|].
+ eapply mutual_record_quotient_references;[exact decls|exact checked_run| |exact bounded].
+ exists primitive,certificate. split;[exact present|]. split;[exact cert_present|exact metadata].
 Qed.
