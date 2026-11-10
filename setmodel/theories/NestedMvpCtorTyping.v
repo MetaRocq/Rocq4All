@@ -3451,7 +3451,7 @@ End Copy.
 Lemma orig_res_inst (wfΣt : wf Σt.1) (Γ0 Ξr : context) g n idx i b :
   nth_error md.(ind_bodies) i = Some b -> #|Γ0| = g -> #|Ξr| = n ->
   forallb (mvp_lower_okb n) idx ->
-  mvp_inst_check_cv (mvp_ext_lookup D kn md) mvp_poly_inst (mvp_cv_delta (mvp_ext_lookup D kn md) mvp_poly_inst D)
+  mvp_inst_check_cvi (mvp_ext_lookup D kn md) mvp_poly_inst (mvp_gate_cv D kn md)
     (md.(ind_params) ,,, Γ0)
     (map (mvp_lower n) idx) (List.rev (lift_context g 0 b.(ind_indices))) ->
   wf_local Σs (md.(ind_params) ,,, Γ0) ->
@@ -3481,7 +3481,7 @@ Proof.
   have huΔ : forallb (fun d => wf_universes Σs d.(decl_type)) (List.rev (lift_context #|Γ0| 0 b.(ind_indices))).
   { rewrite forallb_rev. have h := wf_local_decl_universes Σs mvp_wf_source _ (hwl2 _).
     rewrite /app_context forallb_app in h. exact (proj1 (andb_prop _ _ (h _))). }
-  pose proof (mvp_inst_check_cv_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) _
+  pose proof (mvp_inst_check_cvi_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) _
     (mvp_cv_delta_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) D)
     _ _ _ hck hwl hu' huΔ) as ci.
   have ci1 := rename_ctx_inst sw (fun Γ t T => lift_typing typing Σs Γ (TermTyp t T))
@@ -3588,7 +3588,7 @@ Proof.
     + destruct (le_lt_dec #|cstr_args c| (mvp_first_occ D kn (List.rev (cstr_args c)))) as [hle|hgt]; cycle 1.
       { (* G7a: indexed body with a genuine occurrence: the result indices
            are checked in the leading prefix *)
-        have hri : mvp_res_inst_cvb D kn md b c.
+        have hri : mvp_res_inst_cvib (mvp_gate_cv D kn md) D kn md b c.
         { destruct hor as [h|h]; [discriminate|]. destruct (h c hcI) as [h'|h']; [lia|exact h']. }
         have [hlow hck] := andb_prop _ _ hri.
         constructor. rewrite (mvp_cindices_rename _ _ _ _ hb hj) -hl.
@@ -3655,7 +3655,7 @@ Proof.
   - rewrite -hi. rewrite -hi in hci.
     destruct (le_lt_dec #|cstr_args c| (mvp_first_occ D kn (List.rev (cstr_args c)))) as [hle|hgt]; cycle 1.
     { (* G7a: genuine occurrence in an indexed body *)
-      have hri : mvp_res_inst_cvb D kn md b c.
+      have hri : mvp_res_inst_cvib (mvp_gate_cv D kn md) D kn md b c.
       { destruct hor as [h|h]; [discriminate|]. destruct (h c (nth_error_In _ _ hj)) as [h'|h']; [lia|exact h']. }
       have [hlow hck] := andb_prop _ _ hri.
       have hnct := mvp_original_ncc_typed wfΣt hord hsorts hcopy hcaps hdeps i b j c hb hj.

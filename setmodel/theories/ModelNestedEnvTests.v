@@ -291,6 +291,32 @@ Definition cva_right_block :=
         nbv_constructors := [("leaf", ncv_result [idx_zero]);
           ("node", idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u (ncv_result [tRel 1])))] |}; idx_u_view] [].
 
+(** E1 step 1: conversion at the comparison sites inside the inference.
+    [cvi_succ_block A] is [node (n : A) (u : list U) : T (S n)]: the
+    comparison is at the argument of the constructor [S] (the telescope
+    loop).  [cvi_fn_block A] is [node (n : A) (u : list U) : T (idx_fn n)]:
+    the comparison is at the argument of an application.
+    [cvi_arrow : Type0 := nat -> nat] and [cvi_f : cvi_arrow] (no body);
+    [cvi_farrow_block] is [node (n : nat) (u : list U) : T (cvi_f n)]: the
+    comparison is at the type of the function of an application.
+    [cvi_g : cva_listalias] makes the same shape ill-typed. *)
+Definition cvi_arrow_name : kername := (MPfile [], "cvi_arrow").
+Definition cvi_f_name : kername := (MPfile [], "cvi_f").
+Definition cvi_g_name : kername := (MPfile [], "cvi_g").
+Definition cvi_env :=
+  (cvi_g_name, ConstantDecl (cva_const (tConst cva_listalias_name []) None)) ::
+  (cvi_f_name, ConstantDecl (cva_const (tConst cvi_arrow_name []) None)) ::
+  (cvi_arrow_name, ConstantDecl (cva_const (tSort Sort.type0)
+     (Some (tProd nm_name Sort.type0 Sort.type0 nmc_nat nmc_nat)))) ::
+  (idx_fn_name, ConstantDecl idx_fn_decl) :: cva_env.
+Definition cvi_succ_block (s : Sort.t) (A : term) := idx_node_block
+  (ncv_argument nm_name s Sort.type0 (nfv_constant A) (idx_arg idx_list_u (ncv_result [idx_succ (tRel 1)]))).
+Definition cvi_fn_block (s : Sort.t) (A : term) := idx_node_block
+  (ncv_argument nm_name s Sort.type0 (nfv_constant A) (idx_arg idx_list_u (ncv_result [idx_fn_app (tRel 1)]))).
+Definition cvi_farrow_block (f : kername) := idx_node_block
+  (idx_arg (nfv_constant nmc_nat) (idx_arg idx_list_u
+    (ncv_result [tApp nm_name Sort.type0 Sort.type0 nmc_nat nmc_nat (tConst f []) (tRel 1)]))).
+
 (** G7b-1 (B9): a key argument naming the block at closed index arguments.
     [T : nat -> Type0 := leaf : T 0 | node (l : list (T 0)) : T 1]. *)
 Definition kidx_list a := nfv_constant (tInd (mkInd nmc_list_name 0) [] [a]).
@@ -1298,11 +1324,79 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof. vm_compute. reflexivity. Qed.
   Example cva_table :
     (NestedMvpConv.mvp_cv_table (lookup_global cva_env) NestedMvpInfer.mvp_poly_inst
-       [(cva_natalias, (nmc_nat, [NestedMvpConv.cs_delta_l]))] Sort.type0 cva_natalias nmc_nat,
+       [(cva_natalias, (nmc_nat, [NestedMvpConv.cs_delta_l]))] [] Sort.type0 cva_natalias nmc_nat,
      NestedMvpConv.mvp_cv_table (lookup_global cva_env) NestedMvpInfer.mvp_poly_inst
-       [(cva_natalias, (nmc_nat, []))] Sort.type0 cva_natalias nmc_nat,
-     NestedMvpConv.mvp_cv_table (lookup_global cva_env) NestedMvpInfer.mvp_poly_inst [] Sort.type0 cva_natalias nmc_nat)
+       [(cva_natalias, (nmc_nat, []))] [] Sort.type0 cva_natalias nmc_nat,
+     NestedMvpConv.mvp_cv_table (lookup_global cva_env) NestedMvpInfer.mvp_poly_inst [] [] Sort.type0 cva_natalias nmc_nat)
     = (true, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** E1 step 1 (conversion inside the inference, [mvp_infer_cv]).
+      [e1b_verdicts]: the result-index check and the capture gate, after
+      the smallest instance of E1 and now, the closed gate, the environment
+      gate. *)
+  Definition e1b_verdicts env md :=
+    (mvp_indexed_e1a_capb env nm_source (mvp_target_name env nm_source) md,
+     mvp_indexed_capb env nm_source (mvp_target_name env nm_source) md,
+     mvp_nested_cap_e1a_okb env nm_source md, mvp_nested_cap_okb env nm_source md,
+     mvp_nested_okb env nm_source md, mvp_env_okb ((nm_source, InductiveDecl md) :: env)).
+  Example cvi_env_ok : mvp_env_okb cvi_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** Accepted now: the abbreviation is met at the argument of a
+      constructor ([T (S n)], [n : cva_natalias] or [cva_natalias2]), at the
+      argument of an application ([T (idx_fn n)]), or at the type of the
+      function of an application ([T (cvi_f n)], [cvi_f : cvi_arrow]). *)
+  Example cvi_succ_accepted_cap :
+    (e1b_verdicts cvi_env (cvi_succ_block Sort.type0 cva_natalias),
+     e1b_verdicts cvi_env (cvi_succ_block Sort.type0 (tConst cva_natalias2_name [])))
+    = ((false, true, false, true, false, true), (false, true, false, true, false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  Example cvi_fn_accepted_cap :
+    e1b_verdicts cvi_env (cvi_fn_block Sort.type0 cva_natalias) = (false, true, false, true, false, true).
+  Proof. vm_compute. reflexivity. Qed.
+  Example cvi_farrow_accepted_cap :
+    e1b_verdicts cvi_env (cvi_farrow_block cvi_f_name) = (false, true, false, true, false, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Unchanged: the syntactic cases and the smallest instance. *)
+  Example cvi_plain_unchanged :
+    (e1b_verdicts cvi_env (cvi_succ_block Sort.type0 nmc_nat),
+     e1b_verdicts cvi_env (cvi_fn_block Sort.type0 nmc_nat),
+     e1b_verdicts cvi_env (cva_block Sort.type0 cva_natalias))
+    = ((true, true, true, true, true, true), (true, true, true, true, false, true),
+       (true, true, true, true, false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Rejected: an abbreviation of another type, a constant without body
+      and an abbreviation at another sort, at each of the three sites. *)
+  Example cvi_succ_rejected :
+    (e1b_verdicts cvi_env (cvi_succ_block Sort.type0 (tConst cva_listalias_name [])),
+     e1b_verdicts cvi_env (cvi_succ_block Sort.type0 (tConst cva_natax_name [])),
+     e1b_verdicts cvi_env (cvi_succ_block Sort.type1 (tConst cva_natalias1_name [])))
+    = ((false, false, false, false, false, false), (false, false, false, false, false, false),
+       (false, false, false, false, false, false)).
+  Proof. vm_compute. reflexivity. Qed.
+  Example cvi_fn_rejected :
+    (e1b_verdicts cvi_env (cvi_fn_block Sort.type0 (tConst cva_listalias_name [])),
+     e1b_verdicts cvi_env (cvi_fn_block Sort.type0 (tConst cva_natax_name [])),
+     e1b_verdicts cvi_env (cvi_fn_block Sort.type1 (tConst cva_natalias1_name [])))
+    = ((false, false, false, false, false, false), (false, false, false, false, false, false),
+       (false, false, false, false, false, false)).
+  Proof. vm_compute. reflexivity. Qed.
+  Example cvi_farrow_rejected :
+    e1b_verdicts cvi_env (cvi_farrow_block cvi_g_name) = (false, false, false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The oracle is an argument of the check: the table-driven oracle
+      [mvp_cv_table] in the place of the generator, with the right trace,
+      a wrong trace and no entry. *)
+  Definition cvi_tbl_check tbl md :=
+    mvp_indexed_cvb (NestedMvpConv.mvp_cv_table
+        (NestedMvpInfer.mvp_ext_lookup cvi_env nm_source md) NestedMvpInfer.mvp_poly_inst tbl)
+      cvi_env nm_source (mvp_target_name cvi_env nm_source) md.
+  Example cvi_table :
+    (cvi_tbl_check [(cva_natalias, (nmc_nat, [NestedMvpConv.cs_delta_l]))] (cvi_succ_block Sort.type0 cva_natalias),
+     cvi_tbl_check [(cva_natalias, (nmc_nat, []))] (cvi_succ_block Sort.type0 cva_natalias),
+     cvi_tbl_check [] (cvi_succ_block Sort.type0 cva_natalias),
+     cvi_tbl_check [] (cvi_succ_block Sort.type0 nmc_nat))
+    = (true, false, false, true).
   Proof. vm_compute. reflexivity. Qed.
 
 

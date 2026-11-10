@@ -371,7 +371,15 @@ Definition mvp_indexed_i6_capb (Σ : global_declarations) (kn target : kername) 
        b.(ind_ctors)))
     md.(ind_bodies).
 
-Definition mvp_indexed_capb (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body) : bool :=
+(** E1 step 1 (conversion inside the inference).  [mvp_indexed_e1a_capb] is
+    the literal check of the smallest instance (the oracle at the top
+    comparison of a result index only).  [mvp_res_inst_cvib] reads the
+    result indices by [mvp_inst_check_cvi]: the oracle is also used at the
+    comparison sites inside the inference ([mvp_infer_cv]).  The checks are
+    stated over an arbitrary oracle [cv] and are monotone in it; the capture
+    gate takes [mvp_gate_cv].  Nothing accepted is rejected
+    ([mvp_indexed_capb_of_e1a], [mvp_indexed_capb_of_i6]). *)
+Definition mvp_indexed_e1a_capb (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body) : bool :=
   forallb (fun b => forallb is_assumption b.(ind_indices) &&
     forallb (mvp_cindices_retainedb kn target #|md.(ind_params)|) b.(ind_ctors) &&
     (is_nil b.(ind_indices) ||
@@ -379,12 +387,74 @@ Definition mvp_indexed_capb (Σ : global_declarations) (kn target : kername) (md
        b.(ind_ctors)))
     md.(ind_bodies).
 
-Lemma mvp_indexed_capb_of_i6 Σ kn target md : mvp_indexed_i6_capb Σ kn target md -> mvp_indexed_capb Σ kn target md.
+Lemma mvp_indexed_e1a_capb_of_i6 Σ kn target md : mvp_indexed_i6_capb Σ kn target md -> mvp_indexed_e1a_capb Σ kn target md.
 Proof.
   move=> /forallb_forall h. apply/forallb_forall => b hb. move: (h b hb) => /andP [-> /orP [->|hn]] //=.
   apply/orP; right. move: hn. apply forallb_impl => c _ /orP [->|hr] //.
   by rewrite (mvp_res_inst_cvb_of_app _ _ _ _ _ hr) orb_true_r.
 Qed.
+
+Definition mvp_res_inst_cvib (cv : context -> Sort.t -> term -> term -> bool)
+  (Σ : global_declarations) (kn : kername) (md : mutual_inductive_body)
+  (b : one_inductive_body) (c : constructor_body) : bool :=
+  let T := List.rev c.(cstr_args) in
+  let g := mvp_first_occ Σ kn T in
+  forallb (mvp_lower_okb (#|T| - g)) c.(cstr_indices) &&
+  mvp_inst_check_cvi (mvp_ext_lookup Σ kn md) mvp_poly_inst cv
+    (md.(ind_params) ,,, List.rev (firstn g T))
+    (map (mvp_lower (#|T| - g)) c.(cstr_indices)) (List.rev (lift_context g 0 b.(ind_indices))).
+
+Lemma mvp_res_inst_cvib_of_cv Σ kn md b c : mvp_res_inst_cvb Σ kn md b c ->
+  mvp_res_inst_cvib (mvp_cv_delta (mvp_ext_lookup Σ kn md) mvp_poly_inst Σ) Σ kn md b c.
+Proof.
+  rewrite /mvp_res_inst_cvb /mvp_res_inst_cvib. move=> /andP [-> h] /=.
+  exact (mvp_inst_check_cvi_of_cv _ _ _ _ _ _ h).
+Qed.
+
+Lemma mvp_res_inst_cvib_mono (cv1 cv2 : context -> Sort.t -> term -> term -> bool)
+  (hcv : forall Γ s T B, cv1 Γ s T B -> cv2 Γ s T B) Σ kn md b c :
+  mvp_res_inst_cvib cv1 Σ kn md b c -> mvp_res_inst_cvib cv2 Σ kn md b c.
+Proof.
+  rewrite /mvp_res_inst_cvib. move=> /andP [-> h] /=.
+  exact (mvp_inst_check_cvi_mono _ _ cv1 cv2 hcv _ _ _ h).
+Qed.
+
+Definition mvp_indexed_cvb (cv : context -> Sort.t -> term -> term -> bool)
+  (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body) : bool :=
+  forallb (fun b => forallb is_assumption b.(ind_indices) &&
+    forallb (mvp_cindices_retainedb kn target #|md.(ind_params)|) b.(ind_ctors) &&
+    (is_nil b.(ind_indices) ||
+     forallb (fun c => (#|c.(cstr_args)| <=? mvp_first_occ Σ kn (List.rev c.(cstr_args))) || mvp_res_inst_cvib cv Σ kn md b c)
+       b.(ind_ctors)))
+    md.(ind_bodies).
+
+Lemma mvp_indexed_cvb_mono (cv1 cv2 : context -> Sort.t -> term -> term -> bool)
+  (hcv : forall Γ s T B, cv1 Γ s T B -> cv2 Γ s T B) Σ kn target md :
+  mvp_indexed_cvb cv1 Σ kn target md -> mvp_indexed_cvb cv2 Σ kn target md.
+Proof.
+  move=> /forallb_forall h. apply/forallb_forall => b hb. move: (h b hb) => /andP [-> /orP [->|hn]] //=.
+  apply/orP; right. move: hn. apply forallb_impl => c _ /orP [->|hr] //.
+  by rewrite (mvp_res_inst_cvib_mono cv1 cv2 hcv _ _ _ _ _ hr) orb_true_r.
+Qed.
+
+Lemma mvp_indexed_cvb_of_e1a Σ kn target md : mvp_indexed_e1a_capb Σ kn target md ->
+  mvp_indexed_cvb (mvp_cv_delta (mvp_ext_lookup Σ kn md) mvp_poly_inst Σ) Σ kn target md.
+Proof.
+  move=> /forallb_forall h. apply/forallb_forall => b hb. move: (h b hb) => /andP [-> /orP [->|hn]] //=.
+  apply/orP; right. move: hn. apply forallb_impl => c _ /orP [->|hr] //.
+  by rewrite (mvp_res_inst_cvib_of_cv _ _ _ _ _ hr) orb_true_r.
+Qed.
+
+Definition mvp_indexed_capb (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body) : bool :=
+  mvp_indexed_cvb (mvp_gate_cv Σ kn md) Σ kn target md.
+
+Lemma mvp_indexed_capb_of_e1a Σ kn target md : mvp_indexed_e1a_capb Σ kn target md -> mvp_indexed_capb Σ kn target md.
+Proof.
+  intros h. exact (mvp_indexed_cvb_mono _ _ (mvp_gate_cv_of_delta Σ kn md) _ _ _ _ (mvp_indexed_cvb_of_e1a _ _ _ _ h)).
+Qed.
+
+Lemma mvp_indexed_capb_of_i6 Σ kn target md : mvp_indexed_i6_capb Σ kn target md -> mvp_indexed_capb Σ kn target md.
+Proof. intros h. exact (mvp_indexed_capb_of_e1a _ _ _ _ (mvp_indexed_e1a_capb_of_i6 _ _ _ _ h)). Qed.
 
 Lemma mvp_indexed_i6_capb_of_okb Σ kn target md : mvp_indexed_okb Σ kn target md -> mvp_indexed_i6_capb Σ kn target md.
 Proof.
@@ -402,7 +472,7 @@ Lemma mvp_indexed_capb_spec Σ kn target md : mvp_indexed_capb Σ kn target md -
      closedn (#|md.(ind_params)| + #|c.(cstr_args)|) t /\ no_ind_occ kn t /\ no_ind_occ target t) /\
   (b.(ind_indices) = [] \/
    forall c, In c b.(ind_ctors) -> #|c.(cstr_args)| <= mvp_first_occ Σ kn (List.rev c.(cstr_args)) \/
-     mvp_res_inst_cvb Σ kn md b c).
+     mvp_res_inst_cvib (mvp_gate_cv Σ kn md) Σ kn md b c).
 Proof.
   move=> /forallb_forall h b hb. move: (h b hb) => /andP [/andP [/forallb_forall ha /forallb_forall hr] hn].
   split; [|split].

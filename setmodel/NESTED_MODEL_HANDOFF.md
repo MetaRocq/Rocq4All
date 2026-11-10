@@ -7404,7 +7404,72 @@ sites INSIDE `mvp_infer_app` and at the copy-side telescopes, which this instanc
 as after item 6 (27 IZFU `Z.*` parameters, the others primitive Int63/Float/String). Full chain rerun on this stage's tree (all code of this commit): the eight directories status 0, `test-universe-state.py` and `test-nested-universe-sharing.py` pass, `test-nested-positivity.py` fails only at its known stale last check ("expected 15 PCUIC typing constructors, found 18") after 52 PASS lines.
 No `Admitted`, `admit`, `Axiom`, `Parameter` or fuel added.
 
-RESUME HERE (item 6 DONE, E1 design + smallest instance DONE, E5 OPEN, E2 decided but out of scope, 2026-11-10).
+## E1 step 1 DONE: conversion at the comparison sites inside the inference (2026-11-10)
+
+**What.** `NestedMvpConv.v` gains `mvp_infer_cv lk oki cv Γ t`, a copy of `mvp_infer_app` in which every
+comparison of an inferred type with an expected one is `mvp_cmp_cv cv Γ s T B := (T == B) || cv Γ s T B`:
+at the argument of an application (sort `sA`, the binder annotation of the node), at the type of the function
+of an application (sort `Sort.sort_of_product sA sB`, the sort of the annotated product by `type_Prod`), and at
+each argument of a `tInd` / `tConstruct` node (sort `decl_sort` of the telescope entry; shared loop
+`mvp_inst_loop`). `mvp_check_cvi` / `mvp_inst_check_cvi` are the corresponding check and telescope check
+(they also read the entry's type by `mvp_infer_cv`). Lemmas: `mvp_infer_cv_of_app` (old success, same answer),
+`mvp_inst_check_cvi_of_cv` (the smallest instance's check implies the new one), `mvp_infer_cv_mono` /
+`mvp_inst_check_cvi_mono` (monotone in the oracle), `mvp_infer_cv_sound`, `mvp_inst_check_cvi_sound`
+(conversions consumed by `type_Conv`; Tier 1, compiler untouched).
+
+**Soundness of the telescope loop.** A conversion at an entry needs the entry's type sorted at `decl_sort`.
+It comes from the well-formedness of the whole telescope over `Γ` (`conv_boundary_ind_telescope`,
+`conv_boundary_cstr_telescope`), preserved by substituting each typed argument (`substitution_wf_local`,
+`subst_telescope_subst_context`): lemma `mvp_inst_loop_sound`. This uses `wf Σ` (available at every use:
+`mvp_wf_source`).
+
+**Deviation from the letter of the design: the oracle takes the context.** Oracles are now
+`cv : context -> Sort.t -> term -> term -> bool` (`mvp_cv_table tbl Γ s T B`, `mvp_cv_delta decls Γ s T B`,
+`mvp_cv_none`), and `mvp_cv_sound cv` states soundness in that `Γ`. Head-δ ignores `Γ`; the congruence steps of
+step 2 need it (their unchanged components must be typed in `Γ` for `conv_Refl`).
+
+**Gate.** `mvp_gate_cv Σ kn md` (end of `NestedMvpConv.v`) is THE oracle of the capture gate (E5 unchanged: an
+untrusted structural generator, only the trace checker trusted; every check is stated over an arbitrary `cv`,
+so swapping in `mvp_cv_table` is a one-argument change, test `cvi_table`). `NestedMvpTarget.v`:
+`mvp_res_inst_cvib cv` (result indices by `mvp_inst_check_cvi`), `mvp_indexed_cvb cv` (monotone in `cv`),
+`mvp_indexed_capb := mvp_indexed_cvb (mvp_gate_cv Σ kn md)`; the previous check is kept literally as
+`mvp_indexed_e1a_capb` with `mvp_indexed_capb_of_e1a` (and `mvp_indexed_capb_of_i6` through it).
+`ModelNestedEnv.v`: previous gate `mvp_nested_cap_e1a_checksb` / `mvp_nested_cap_e1a_okb`, lemmas
+`mvp_nested_cap_okb_of_e1a`, `mvp_nested_cap_e1a_okb_of_i6`. Consumer `orig_res_inst`
+(`NestedMvpCtorTyping.v`) now uses `mvp_inst_check_cvi_sound`. Closed gate, `mvp_compile`, final theorems:
+untouched.
+
+**Restrictions (decidable, pinned).** The oracle limits of the smallest instance are unchanged (head δ only,
+the constant's declared type literally the comparison sort, no β/ι). Tests (`ModelNestedEnvTests.v`, fixtures
+`cvi_env`, `cvi_succ_block`, `cvi_fn_block`, `cvi_farrow_block`; `e1b_verdicts` = result-index check before/now,
+capture gate before/now, closed gate, environment gate): accepted `cvi_succ_accepted_cap` (`T (S n)`,
+`n : natalias` or `natalias2`), `cvi_fn_accepted_cap` (`T (idx_fn n)`), `cvi_farrow_accepted_cap`
+(`T (cvi_f n)`, `cvi_f : cvi_arrow := nat -> nat`), unchanged `cvi_plain_unchanged`; rejected
+`cvi_succ_rejected`, `cvi_fn_rejected` (abbreviation of another type, constant without body, abbreviation at
+another sort), `cvi_farrow_rejected` (function of type `list nat`'s abbreviation); `cvi_table` (table oracle:
+right trace, wrong trace, no entry, syntactic case).
+
+**Measure (real typing block, probe `e1w/ProbeE1d.v`).** Result-index check per constructor
+(no occurrence / `appb` / `cvb` / `cvib`): `type_Prod`, `type_Lambda`, `type_LetIn`, `type_App` move from false
+to true under `cvib`, but they have no genuine occurrence, so the gate did not consult the check for them;
+`type_Rel`, `type_Const`, `type_Case`, `type_Fix`, `type_CoFix` (no occurrence) and `type_Ind`, `type_Proj`,
+`type_Prim` (occurrence) stay false. The line `mvp_indexed_capb` stays false. First failing subterm of
+`type_Ind` / `type_Proj` / `type_Prim` under `mvp_infer_cv` with the gate oracle: an application whose function
+type IS the declared product and whose argument type differs from the declared domain, both `tSort`: B14
+(missing `tUp`), as before.
+
+RESUME HERE (E1 step 1 DONE, steps 2-3 OPEN, E5 deferred, E2 out of scope, 2026-11-10).
+Branch `setmodel-m5`; the commit carrying this paragraph is E1 step 1 (section "E1 step 1 DONE" above), on top of
+`48a8415a8`. All setmodel targets build; the full chain was NOT rerun on this commit (it is rerun before the
+last code commit of the E1 series). Do NOT rebase, never push. Decisions in force: E5 deferred (keep the gate
+calling the untrusted structural generator, no certificate argument, no `checked_*_tr`, keep `mvp_cv_table`
+working); E2/B14, Tier 2, β/ι out of scope. Exact next action: (2) congruence steps `cs_ind` / `cs_app` in the
+trace format and in `mvp_conv_trb` (generalise its type index from a sort to a term; unchanged components typed
+by `mvp_check_app`; soundness by `conv_Ind` / `conv_App`), with a structural congruence generator and the gate
+oracle `old || new`; (3) the copy-side and occurrence telescopes (`mvp_copy_lead_okb`, `mvp_orig_inst_ixb`,
+`mvp_ctx_check_app`) over `mvp_infer_cv`. On the real block none of this can turn the gate green before E2.
+
+Previous RESUME HERE (item 6 DONE, E1 design + smallest instance DONE, E5 OPEN, E2 decided but out of scope, 2026-11-10).
 Branch `setmodel-m5`: item 6 is `670859a9e`, the E1 design is `7d214e095`, and the commit carrying this paragraph
 is the smallest E1 instance (section "E1 smallest instance DONE" above). The FULL chain was rerun on this commit's tree: eight directories status 0, `test-universe-state.py` and `test-nested-universe-sharing.py` pass, `test-nested-positivity.py` fails only at its known stale last check after 52 PASS lines.
 `Print Assumptions checked_sprop_consistency` unchanged (same 60 names: 27 IZFU `Z.*` parameters plus primitive

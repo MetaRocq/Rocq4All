@@ -275,6 +275,38 @@ Proof.
   by rewrite (mvp_indexed_capb_of_i6 _ _ _ _ h10).
 Qed.
 
+(** E1 step 1 (conversion inside the inference).  The capture gate as it
+    was after the smallest instance of E1: the oracle used at the top
+    comparison of a result index only ([mvp_indexed_e1a_capb]).  It implies
+    the present gate ([mvp_nested_cap_okb_of_e1a]), and [mvp_compile] was
+    not changed. *)
+Definition mvp_nested_cap_e1a_checksb (rest : global_declarations) kn (md : mutual_inductive_body) : bool :=
+  let tg := mvp_target_name rest kn in
+  mvp_source_shapeb md && mvp_block_okb md && forallb is_assumption md.(ind_params) &&
+  mvp_fields_okb rest kn tg md && mvp_copies_validb rest kn tg md &&
+  mvp_order_capb rest kn tg md && mvp_copy_sorts_okb rest kn tg md && mvp_copy_capb rest kn tg md &&
+  mvp_deps_capb rest kn tg md && mvp_indexed_e1a_capb rest kn tg md && mvp_indices_okb kn tg md.
+
+Definition mvp_nested_cap_e1a_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
+  let tg := mvp_target_name rest kn in
+  let mt := mvp_compile rest kn tg md in
+  mvp_nested_cap_e1a_checksb rest kn md && mvp_nested_transfer_okb rest kn tg md &&
+  closedu_mindb md && closedu_mindb mt && no_projsb md && tau_block_okb tg mt.
+
+Lemma mvp_nested_cap_okb_of_e1a rest kn md : mvp_nested_cap_e1a_okb rest kn md -> mvp_nested_cap_okb rest kn md.
+Proof.
+  rewrite /mvp_nested_cap_e1a_okb /mvp_nested_cap_okb /mvp_nested_cap_e1a_checksb /mvp_nested_cap_checksb.
+  move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] ->] ->] ->] ->] ->] h10] ->] ->] ->] ->] ->] ->].
+  by rewrite (mvp_indexed_capb_of_e1a _ _ _ _ h10).
+Qed.
+
+Lemma mvp_nested_cap_e1a_okb_of_i6 rest kn md : mvp_nested_cap_i6_okb rest kn md -> mvp_nested_cap_e1a_okb rest kn md.
+Proof.
+  rewrite /mvp_nested_cap_i6_okb /mvp_nested_cap_e1a_okb /mvp_nested_cap_i6_checksb /mvp_nested_cap_e1a_checksb.
+  move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] ->] ->] ->] ->] ->] h10] ->] ->] ->] ->] ->] ->].
+  by rewrite (mvp_indexed_e1a_capb_of_i6 _ _ _ _ h10).
+Qed.
+
 Lemma mvp_nested_cap_i6_okb_of_g7e2 rest kn md : mvp_nested_cap_g7e2_okb rest kn md -> mvp_nested_cap_i6_okb rest kn md.
 Proof.
   rewrite /mvp_nested_cap_g7e2_okb /mvp_nested_cap_i6_okb /mvp_nested_cap_g7e2_checksb /mvp_nested_cap_i6_checksb.

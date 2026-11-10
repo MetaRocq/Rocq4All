@@ -524,6 +524,15 @@ type must be literally the comparison sort, no β/ι. The real typing block
 does not move (its result-index failures are inference failures of the
 index term, not abbreviation mismatches).
 
+E1 step 1: the conversion oracle is also consulted at the comparison sites
+inside the inference (`mvp_infer_cv`: argument and function type of an
+application, arguments of inductive and constructor nodes, each at the sort
+recorded in the syntax), so `T (S n)` with `n : natalias` is accepted. The
+old inference result is preserved (`mvp_infer_cv_of_app`), the previous gate
+is `mvp_nested_cap_e1a_okb` with a lemma into the present one, and the
+oracle of the gate is the single definition `mvp_gate_cv` (every check is
+stated over an arbitrary oracle and is monotone in it).
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
