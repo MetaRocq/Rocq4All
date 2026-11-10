@@ -9047,6 +9047,11 @@ Verification of this stage: per-file builds of the three new files, whole-direct
 (`mvp_nred_sound`, `mvp_nred_typed`: 33 primitive Int63 / Float / String axioms only; `mvp_nred_model`,
 `mvp_nred_interp`: the same plus 26 `Z.*`; the ten public theorems: unchanged, 27 `Z.*` + 33 primitive),
 no forbidden construct in the three files, no existing `.v` file modified (`_RocqProject.in` +3 lines).
+After the commit, `fullchain_g7.sh nb1` (utils, common, pcuic, template, export, safechecker, setmodel,
+pipeline): all eight exit 0, every one only confirming up-to-date files (nothing outside `setmodel` was
+touched); `tools/test-universe-state.py` PASS, `tools/test-nested-universe-sharing.py` PASS,
+`tools/test-nested-positivity.py` fails only at its last check ("expected 15 PCUIC typing constructors,
+found 18", upstream-stale; the 18 constructor checks before it pass).
 
 
 RESUME HERE (item 3: N-B part (i) first stage DONE: certified steps + typed conversion + model reading, 2026-11-10).
