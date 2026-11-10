@@ -579,10 +579,27 @@ Context (src : mvp_source_okb md) (fok : mvp_fields_okb rest kn tg md) (bnd : mv
 Let c' := nested_declaration_constructor tg (mvp_instance md) #|mvp_originals rest kn tg md| (mvp_params md) r srt
   (mvp_original_constructor rest kn tg md c).
 
+(* G7e (E4): in the capture-free (closed) path no copy has captures, so
+   the compiled original keeps the source field sorts. *)
+Lemma ctor_orig_sorts :
+  mvp_orig_sorts rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args))) 0 (List.rev c.(cstr_args)) =
+  List.rev c.(cstr_args).
+Proof.
+  apply mvp_orig_sorts_id. intros i d ind k cmd hi ho hcm.
+  have hk := mvp_keys_complete rest kn tg md b c i d ind k hb hc hi ho.
+  rewrite (mvp_copy_okb_key_caps_nil rest kn tg md k cmd copy deps hk hcm). apply mvp_cap_sorts_okb_nil.
+Qed.
+
 Lemma ctor_fields : ctel c' = nested_constructor_fields tg (mvp_instance md) #|mvp_originals rest kn tg md|
-    (mvp_fields (mvp_original_field rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args)))) 0 (List.rev c.(cstr_args))
+    (mvp_fields (mvp_original_field rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args)))) 0
+      (mvp_orig_sorts rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args))) 0 (List.rev c.(cstr_args)))
       (fun q => mvp_params_at (mvp_npars md) q ++ map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices))).
 Proof. by rw /ctel /c' /= List.rev_involutive. Qed.
+
+Lemma ctor_fields_src : ctel c' = nested_constructor_fields tg (mvp_instance md) #|mvp_originals rest kn tg md|
+    (mvp_fields (mvp_original_field rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args)))) 0 (List.rev c.(cstr_args))
+      (fun q => mvp_params_at (mvp_npars md) q ++ map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices))).
+Proof. by rw ctor_fields ctor_orig_sorts. Qed.
 
 Lemma ctor_assumptions : context_assumptions c'.(cstr_args) = context_assumptions c.(cstr_args).
 Proof.
@@ -592,7 +609,7 @@ Proof.
   rw (context_assumptions_forallb _ hall).
   have e := ctor_fields. rw /ctel in e. rw -(List.rev_involutive (cstr_args c')) e.
   rw context_assumptions_rev context_assumptions_forallb; [apply nested_fields_assumptions|].
-  by rw nested_fields_length List.length_rev.
+  by rw nested_fields_length mvp_orig_sorts_length List.length_rev.
 Qed.
 
 Lemma ctor_indices : c'.(cstr_indices) = map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices).
@@ -613,14 +630,14 @@ Proof.
   - rw /ctel forallb_rev. move: src => /forallb_forall /(_ _ hb) /andP [_ /forallb_forall /(_ _ hc) /andP [h _]].
     rw -forallb_rev. exact h.
   - have e := ctor_fields. rw e. apply nested_fields_assumptions.
-  - rw ctor_fields nested_fields_length /ctel. reflexivity.
+  - rw ctor_fields nested_fields_length mvp_orig_sorts_length /ctel. reflexivity.
   - exact hpenv.
 Qed.
 
 Theorem ctor_tsat_transfer bs :
   tsat gs w (ctel c) (penv gs w md pv) bs ↔ tsat gt w (ctel c') (penv gt w mt pv) bs.
 Proof.
-  rw ctor_fields.
+  rw ctor_fields_src.
   pose proof (tsat_fields_transfer (mvp_first_occ rest kn (List.rev c.(cstr_args))) 0 (List.rev c.(cstr_args))
     (fun q => mvp_params_at (mvp_npars md) q ++ map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices))
     pv (penv gs w md pv) bs (source_field_facts b c fok bnd hb hc) hl fit hpenv) as h.
@@ -636,7 +653,7 @@ Qed.
 Theorem ctor_tset_transfer :
   tset gs w (ctel c) (penv gs w md pv) ≡ tset gt w (ctel c') (penv gt w mt pv).
 Proof.
-  rw ctor_fields.
+  rw ctor_fields_src.
   refine (trans (tset_fields_transfer (mvp_first_occ rest kn (List.rev c.(cstr_args))) 0 (List.rev c.(cstr_args)) _ pv (penv gs w md pv)
     (source_field_facts b c fok bnd hb hc) hl fit hpenv) _).
   apply tset_agree; [|exact hpenv].
@@ -645,7 +662,7 @@ Qed.
 Theorem ctor_tsmall_transfer n :
   tsmall gs w n (ctel c) (penv gs w md pv) ↔ tsmall gt w n (ctel c') (penv gt w mt pv).
 Proof.
-  rw ctor_fields.
+  rw ctor_fields_src.
   pose proof (tsmall_fields_transfer (mvp_first_occ rest kn (List.rev c.(cstr_args))) n 0 (List.rev c.(cstr_args))
     (fun q => mvp_params_at (mvp_npars md) q ++ map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices))
     pv (penv gs w md pv) (source_field_facts b c fok bnd hb hc) hl fit hpenv) as h.

@@ -818,6 +818,17 @@ Proof.
       (src_occb_ok _ _ _ _ htg)).
 Qed.
 
+(* G7e (E4): the types of the compiled fields do not depend on the sort
+   annotations of the field list. *)
+Lemma mvp_fields_types t u oo f res : forall (T T' : context) q0, map decl_type T = map decl_type T' ->
+  map decl_type (nested_constructor_fields t u oo (mvp_fields f q0 T res)) =
+  map decl_type (nested_constructor_fields t u oo (mvp_fields f q0 T' res)).
+Proof.
+  induction T as [|d T IH]; intros [|d' T'] q0 e; try discriminate; [reflexivity|].
+  cbn in e. injection e as e1 e2.
+  cbn [mvp_fields nested_constructor_fields map vass decl_type]. rewrite e1. now rewrite (IH T' _ e2).
+Qed.
+
 Lemma tau_sfields_corr L : forall q R Es Et res,
   (forall i d, nth_error L i = Some d -> nth_error Tc (q + i) = Some d) ->
   (forall i, Es (q + i) ≡ penv gt w mt Bs i) -> (forall i, Et (q + i) ≡ penv gt w mt Bs i) ->
@@ -976,13 +987,22 @@ Proof.
   have okb := hctors (F c) (in_map F _ _ hc).
   set (c' := F c) in *.
   have eargs : List.rev c'.(cstr_args) = nested_constructor_fields tg (mvp_instance md) #|mvp_originals rest kn tg md|
-    (mvp_fields (mvp_original_field rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args)))) 0 (List.rev c.(cstr_args))
+    (mvp_fields (mvp_original_field rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args)))) 0
+      (mvp_orig_sorts rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args))) 0 (List.rev c.(cstr_args)))
       (fun q => mvp_params_at (mvp_npars md) q ++ map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices))).
   { by rewrite /c' /= List.rev_involutive. }
+  (* G7e (E4): only the sort annotations of the occurrence fields differ
+     from the source field list; the semantic checks read the types. *)
+  have etys := mvp_fields_types tg (mvp_instance md) #|mvp_originals rest kn tg md|
+    (mvp_original_field rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args))))
+    (fun q => mvp_params_at (mvp_npars md) q ++ map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices)) _ _ 0
+    (mvp_orig_sorts_types rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args))) 0 (List.rev c.(cstr_args))).
   have eidx : c'.(cstr_indices) = map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices).
   { rewrite /c' /= ST.nested_fields_result skipn_app skipn_all2; [by rewrite mvp_params_at_length /mvp_params List.length_rev length_map|].
     by rewrite mvp_params_at_length /mvp_params List.length_rev length_map Nat.sub_diag skipn_0. }
   rewrite eargs eidx in okb |- *.
+  erewrite tau_fields_okb_types in okb; [|exact etys].
+  eapply sfields_corr_types; [exact (eq_sym etys)|].
   apply (tau_sfields_corr b hbin c hc Bs hl fit (List.rev c.(cstr_args)) 0 [] _ _ _).
   - intros j d hj. exact hj.
   - intros j. exact (tau_penv_transfer Bs j).

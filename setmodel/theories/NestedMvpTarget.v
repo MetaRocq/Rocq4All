@@ -1376,6 +1376,8 @@ Proof.
   move: hf => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) hf.
   apply mvp_fields_valid.
   - intros i d Γ' hd hl. rewrite mvp_params_context_length in hl. cbn [Nat.add].
+    destruct (mvp_orig_sorts_nth _ _ _ _ _ _ _ _ _ hd) as [d0 [hd0 ->]]. clear hd. rename hd0 into hd.
+    cbn [mvp_set_sort decl_type]. set (d := d0) in *.
     apply mvp_original_field_valid.
     + exact hl.
     + rewrite hl. have := mvp_fields_closedb_nth _ _ _ hcl i d hd. by rewrite /np /mvp_npars Nat.add_comm.
@@ -1388,7 +1390,7 @@ Proof.
     apply All_app_inv; [apply mvp_params_retained; cbn; lia|].
     apply All_map, All_of_In. intros t ht. have [h1 [h2 h3]] := hri c t hc ht.
     apply mvp_retained; [|exact h2|exact h3]. rewrite hl. eapply closed_upwards; [exact h1|].
-    rewrite List.length_rev /np /mvp_npars. lia.
+    rewrite mvp_orig_sorts_length List.length_rev /np /mvp_npars. lia.
 Qed.
 End Valid.
 
@@ -3364,11 +3366,8 @@ Qed.
     ones, so the propositional branches of [check_ind_sorts] never apply).
     Sufficient, graph-free: the capture sort is propositional, or [Set], or
     the body's own sort. *)
-Definition mvp_cap_sort_okb (s : sort) (nb : nested_binder) : bool :=
-  Sort.is_propositional nb.(nb_sort) || (nb.(nb_sort) == Sort.type0) || (nb.(nb_sort) == s).
-
-Definition mvp_cap_sorts_okb (caps : list nested_binder) (ui : Instance.t) (cmd : mutual_inductive_body) : bool :=
-  forallb (fun bc => forallb (mvp_cap_sort_okb bc.(ind_sort)@[ui]) caps) cmd.(ind_bodies).
+(* G7e (E4): [mvp_cap_sort_okb] and [mvp_cap_sorts_okb] now live in
+   NestedMvpCompile.v, where they select the sort of a copy. *)
 
 Lemma mvp_cap_sort_okb_smaller φ s nb : Sort.is_propositional s = false -> mvp_cap_sort_okb s nb ->
   constructor_arg_smaller φ nb.(nb_sort) s.
@@ -3389,8 +3388,21 @@ Definition mvp_container_capb_at (ue : option LevelSet.t) (Σ : global_declarati
   mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) &&
   mvp_copy_lead_okb true Σ k.1.1 cmd && mvp_copy_indices_capb Σ cmd &&
   mvp_beta_key_okb ue Σ target md (mvp_beta_alt ue Σ target md (mvp_key_caps Σ kn target md k) k cmd) (Some [])
-    #|mvp_key_caps Σ kn target md k| (mvp_cap_doms (mvp_key_caps Σ kn target md k)) k cmd &&
-  mvp_cap_sorts_okb (mvp_key_caps Σ kn target md k) k.1.2 cmd.
+    #|mvp_key_caps Σ kn target md k| (mvp_cap_doms (mvp_key_caps Σ kn target md k)) k cmd.
+
+(** G7e (E4): until G7e-1 the capture check of a key also asked
+    [mvp_cap_sorts_okb].  That test is no longer a condition of acceptance:
+    it is the switch of the compiler ([mvp_key_sort]), which keeps the
+    copy at the container's sort when the test holds and otherwise raises
+    it to the supremum with the capture sorts.  The former check implies
+    the current one. *)
+Definition mvp_container_g7e1_capb_at (ue : option LevelSet.t) (Σ : global_declarations) kn (k : mvp_key)
+  (cmd : mutual_inductive_body) (target : kername) (md : mutual_inductive_body) : bool :=
+  mvp_container_capb_at ue Σ kn k cmd target md && mvp_cap_sorts_okb (mvp_key_caps Σ kn target md k) k.1.2 cmd.
+
+Lemma mvp_container_capb_at_of_g7e1 ue Σ kn k cmd target md :
+  mvp_container_g7e1_capb_at ue Σ kn k cmd target md -> mvp_container_capb_at ue Σ kn k cmd target md.
+Proof. by move/andP => [h _]. Qed.
 
 (** G7e (E3): the capture checks of a key are tried with the old
     universe-free test first ([None]); only when that fails are they run
@@ -3476,6 +3488,84 @@ Definition mvp_copy_capb Σ kn target md : bool :=
     | None => true end) (mvp_keys Σ kn target md) &&
   mvp_copies_recb Σ kn target md && mvp_caps_closedb Σ kn target md.
 
+(** G7e (E4): the capture copy check as it was before E4 (with the capture
+    sort test [mvp_cap_sorts_okb] of every key).  It is kept as a
+    reference: it implies the present check, and on the blocks it accepts
+    the compiler output is the output of the previous compiler
+    ([mvp_compile_ref]), so no accepted block changed its target. *)
+Definition mvp_container_g7e1_capb (Σ : global_declarations) kn (k : mvp_key) (cmd : mutual_inductive_body)
+  (target : kername) (md : mutual_inductive_body) : bool :=
+  if mvp_container_g7e1_capb_at None Σ kn k cmd target md then true
+  else mvp_container_g7e1_capb_at (Some (mvp_levels md cmd)) Σ kn k cmd target md.
+Definition mvp_copy_g7e1_capb Σ kn target md : bool :=
+  forallb (fun k => match mvp_container Σ k with
+    | Some cmd => mvp_container_g7e1_capb Σ kn k cmd target md
+    | None => true end) (mvp_keys Σ kn target md) &&
+  mvp_copies_recb Σ kn target md && mvp_caps_closedb Σ kn target md.
+
+Lemma mvp_container_g7e1_capb_capb Σ kn k cmd target md :
+  mvp_container_g7e1_capb Σ kn k cmd target md -> mvp_container_capb Σ kn k cmd target md.
+Proof.
+  rewrite /mvp_container_g7e1_capb /mvp_container_capb /mvp_container_g7e1_capb_at.
+  destruct (mvp_container_capb_at None Σ kn k cmd target md); [done|]. cbn. by move/andP => [h _].
+Qed.
+
+Lemma mvp_container_g7e1_capb_sorts Σ kn k cmd target md :
+  mvp_container_g7e1_capb Σ kn k cmd target md ->
+  mvp_cap_sorts_okb (mvp_key_caps Σ kn target md k) k.1.2 cmd = true.
+Proof.
+  rewrite /mvp_container_g7e1_capb /mvp_container_g7e1_capb_at.
+  destruct (mvp_container_capb_at None Σ kn k cmd target md); cbn.
+  - by destruct mvp_cap_sorts_okb; [|move/andP => [_ h]].
+  - by move/andP => [_ h].
+Qed.
+
+Lemma mvp_copy_g7e1_capb_capb Σ kn target md :
+  mvp_copy_g7e1_capb Σ kn target md -> mvp_copy_capb Σ kn target md.
+Proof.
+  move/andP => [/andP [h1 h2] h3]. rewrite /mvp_copy_capb h2 h3 !andb_true_r.
+  apply forallb_forall. intros k hk. move: (proj1 (forallb_forall _ _) h1 k hk).
+  destruct (mvp_container Σ k) as [cmd|]; [|done]. apply mvp_container_g7e1_capb_capb.
+Qed.
+
+Lemma mvp_copy_g7e1_capb_sorts Σ kn target md : mvp_copy_g7e1_capb Σ kn target md ->
+  forall k cmd, In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd ->
+  mvp_cap_sorts_okb (mvp_key_caps Σ kn target md k) k.1.2 cmd = true.
+Proof.
+  move/andP => [/andP [h1 _] _] k cmd hk hc. move: (proj1 (forallb_forall _ _) h1 k hk). rewrite hc.
+  apply mvp_container_g7e1_capb_sorts.
+Qed.
+
+(** The compiled target is the one of the previous compiler when every
+    key passes the capture sort test. *)
+Theorem mvp_compile_ref_eq Σ kn target md :
+  (forall k cmd, In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd ->
+     mvp_cap_sorts_okb (mvp_key_caps Σ kn target md k) k.1.2 cmd = true) ->
+  mvp_compile Σ kn target md = mvp_compile_ref Σ kn target md.
+Proof.
+  intros h. rewrite /mvp_compile /mvp_compile_ref (mvp_copies_ref Σ kn target md h). f_equal.
+  rewrite /mvp_originals /mvp_ref_originals. apply map_ext_in. intros b hb.
+  rewrite /mvp_original_body /mvp_ref_original_body. f_equal. apply map_ext_in. intros c hc.
+  rewrite /mvp_original_constructor /mvp_ref_original_constructor. f_equal. f_equal.
+  apply mvp_orig_sorts_id. intros i d ind k cmd hi ho hcm.
+  exact (h k cmd (mvp_keys_complete Σ kn target md b c i d ind k hb hc hi ho) hcm).
+Qed.
+
+(** In particular the target of every block that passed the capture copy
+    check before E4 is unchanged. *)
+Corollary mvp_compile_g7e1_unchanged Σ kn target md : mvp_copy_g7e1_capb Σ kn target md ->
+  mvp_compile Σ kn target md = mvp_compile_ref Σ kn target md.
+Proof. intros h. exact (mvp_compile_ref_eq Σ kn target md (mvp_copy_g7e1_capb_sorts Σ kn target md h)). Qed.
+
+(** Likewise for the blocks of the closed gate (they have no captures). *)
+Corollary mvp_compile_closed_unchanged Σ kn target md :
+  mvp_copy_okb Σ kn target md -> mvp_deps_okb Σ kn target md ->
+  mvp_compile Σ kn target md = mvp_compile_ref Σ kn target md.
+Proof.
+  intros copy deps. apply mvp_compile_ref_eq. intros k cmd hk hcm.
+  rewrite (mvp_copy_okb_key_caps_nil Σ kn target md k cmd copy deps hk hcm). apply mvp_cap_sorts_okb_nil.
+Qed.
+
 Lemma mvp_copy_capb_spec Σ kn target md : mvp_copy_capb Σ kn target md = true ->
   (forall k cmd, In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd ->
     closedu_instance 0 k.1.2 = true /\
@@ -3491,16 +3581,7 @@ Proof.
   rewrite /mvp_copy_capb.
   move=> /andP [/andP [/forallb_forall h hr] hcc]. split; [|split; [exact hr|exact hcc]]. move=> k cmd hk e. move: (h k hk). rewrite e.
   move/mvp_container_capb_ue. rewrite /mvp_container_capb_at.
-  move/andP => [/andP [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7] _]. repeat split; assumption.
-Qed.
-
-Lemma mvp_copy_capb_sorts Σ kn target md k cmd : mvp_copy_capb Σ kn target md = true ->
-  In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd ->
-  mvp_cap_sorts_okb (mvp_key_caps Σ kn target md k) k.1.2 cmd = true.
-Proof.
-  rewrite /mvp_copy_capb.
-  move=> /andP [/andP [/forallb_forall h _] _] hk e. move: (h k hk). rewrite e.
-  move/mvp_container_capb_ue. rewrite /mvp_container_capb_at. by move/andP => [_ ->].
+  move/andP => [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7]. repeat split; assumption.
 Qed.
 
 (** The closed gate implies the capture-aware checks (with no capture). *)
@@ -3514,8 +3595,7 @@ Proof.
     move/andP: hok => [/forallb_forall h _]. move: (h k hk). rewrite e /mvp_container_okb.
     move/andP => [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7].
     have h7' := mvp_beta_key_okb_of_none None Σ target md _ _ _ _ _ (mvp_beta_key_okb_of_old None Σ target md (mvp_beta_alt None Σ target md [] k cmd) _ _ _ _ _ h7).
-    rewrite h1 (mvp_args_okb_capb _ _ _ _ _ _ h2) h3 h4 (mvp_copy_lead_okb_app _ _ _ h5) (mvp_copy_indices_capb_of_okb _ _ h6) h7' /= /mvp_cap_sorts_okb.
-    apply/forallb_forall => bc _. reflexivity.
+    rewrite h1 (mvp_args_okb_capb _ _ _ _ _ _ h2) h3 h4 (mvp_copy_lead_okb_app _ _ _ h5) (mvp_copy_indices_capb_of_okb _ _ h6) h7'. reflexivity.
   - by move/andP: hok => [_ hr].
   - apply/forallb_forall => b hb. apply/forallb_forall => c hc. cbv zeta.
     apply mvp_fields_caps_closedb_free. intros i d [ind k] hi ho. cbn in ho |- *.
@@ -3578,6 +3658,18 @@ Qed.
 Lemma mvp_fields_assumption_ctx tg u o f q L res :
   forallb is_assumption (nested_constructor_fields tg u o (mvp_fields f q L res)).
 Proof. induction L in q |- *; cbn; [reflexivity|]. exact (IHL _). Qed.
+
+(** G7e (E4): [rec_args_ok] on compiled fields reads only the field types,
+    not the sort annotations of the source context. *)
+Lemma mvp_fields_rec_args_types tg u o f res : forall T T' q recs, map decl_type T = map decl_type T' ->
+  rec_args_ok tg recs (nested_constructor_fields tg u o (mvp_fields f q T res)) =
+  rec_args_ok tg recs (nested_constructor_fields tg u o (mvp_fields f q T' res)).
+Proof.
+  induction T as [|d T IH]; intros [|d' T'] q recs e; try discriminate; [reflexivity|].
+  cbn in e. injection e as e1 e2.
+  cbn [mvp_fields nested_constructor_fields rec_args_ok vass decl_type decl_body option_default].
+  rewrite e1. now rewrite (IH T' _ _ e2).
+Qed.
 
 Lemma mvp_original_fields_rec_args {w} Σ kn target md g res : forall T q nf recs,
   mvp_depsgb w Σ kn target g nf q T ->
@@ -3653,7 +3745,9 @@ Proof.
     move: hdeps => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) hd.
     rewrite /nested_mvp_orig_constructorb /mvp_original_constructor /=. apply/andP; split.
     + exact (mvp_fields_assumption_ctx _ _ _ _ _ _ _).
-    + apply (mvp_original_fields_rec_args _ _ _ _ _ _ _ _ [] [] hd); [|intros ? []|intros ? []].
+    + rewrite (mvp_fields_rec_args_types _ _ _ _ _ _ (List.rev (cstr_args c)));
+        [exact (mvp_orig_sorts_types _ _ _ _ _ _ _)|].
+      apply (mvp_original_fields_rec_args _ _ _ _ _ _ _ _ [] [] hd); [|intros ? []|intros ? []].
       intros d hd'. apply In_rev in hd'.
       move: hfo => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd') /andP [h _]. exact h.
   - exact (proj1 (proj2 (mvp_copy_capb_spec Σ kn target md hcopy))).

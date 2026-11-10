@@ -6875,7 +6875,88 @@ its four arguments fail in both modes, B14). `mvp_beta_key_okb` false for both k
 Every other conjunct as in the G7d-2 table. `Print Assumptions checked_sprop_consistency`: unchanged
 (27 IZFU `Z.*` parameters, primitive Int63/Float/String axioms).
 
-RESUME HERE (G7e-1 = E3 DONE, 2026-11-10). Branch `setmodel-m5`; G7e-1 is the commit carrying this paragraph,
+### G7e-2 DONE (2026-11-10): E4 (B13), the sort of a copy with captures (option (iii), `max` sort)
+
+Decision E4: option (iii), guarded so that nothing accepted before changes. Implemented as decided; the
+inequalities were all obtained WITHOUT any `leq_sort` decision against the constraint graph (see "Sort
+inequalities" below).
+
+**What changed, by layer.**
+- Compiler (`NestedMvpCompile.v`). `mvp_cap_sort_okb`/`mvp_cap_sorts_okb` moved here (from `NestedMvpTarget.v`)
+  and became the COMPILER's switch. `mvp_sort_lift caps s` = fold of `Sort.sup` over the capture sorts, on
+  `sType` only (other sorts untouched); `mvp_cap_sort caps ui cmd s := if mvp_cap_sorts_okb caps ui cmd then s
+  else mvp_sort_lift caps s`; `mvp_key_sort k cmd s` is that at the captures of the key. The copy body has
+  `nbv_sort := mvp_key_sort k cmd (ind_sort b)@[ui]`. Since there is no implicit cumulativity, every sort
+  ANNOTATION that names the sort of a copy follows it: the field of a source constructor that is an occurrence
+  of the key (`mvp_orig_sort`/`mvp_orig_sorts`, positional pre-pass on the constructor arguments), the
+  recursive field of a copy and the codomain sort of a pi field of a copy (`mvp_copy_sort`/`mvp_copy_sorts`,
+  `mvp_copy_field_m` pi case). `mvp_fields` itself is unchanged (the field list is pre-transformed, as
+  `mvp_inst_sorts` already did). All of it is under the `if`, so it is literally the previous value when the
+  capture sort test passes.
+- Unchanged-target lemma. `mvp_compile_ref` (end of `Section Compile`) is the compiler as it was before E4
+  (reference only). `mvp_compile_ref_eq` (`NestedMvpTarget.v`): `mvp_compile = mvp_compile_ref` whenever every
+  key with a container passes `mvp_cap_sorts_okb`. `mvp_copy_g7e1_capb` is the capture copy check as it was
+  before E4; `mvp_copy_g7e1_capb_capb` (old implies new) and `mvp_compile_g7e1_unchanged`
+  (`mvp_copy_g7e1_capb .. -> mvp_compile .. = mvp_compile_ref ..`): the compiled target of every block that
+  passed the capture copy check before E4 is unchanged. `mvp_compile_closed_unchanged`: same for the closed
+  gate (no captures).
+- Gate (`NestedMvpTarget.v`). `mvp_container_capb_at` lost its last conjunct `mvp_cap_sorts_okb` (so `old ->
+  new` is a projection: `mvp_container_capb_at_of_g7e1`); `mvp_copy_capb_sorts` is gone. The closed gate is
+  literally unchanged. NO new restriction was needed: non-propositionality of the copy bodies and of the source
+  bodies comes from checks that were already there (`copy_body_ishape`, `mvp_source_okb`).
+- Typing (`NestedMvpCtorTyping.v`). New `Section SortLift` (P1-P4 below, `mvp_sort_lift_wf`,
+  `mvp_cap_sort_relevance`, the four `mvp_arg_smaller_lift_*`); `lift_typing_resort`; `copy_key_sort_wf`,
+  `copy_key_sort_rel`, `mvp_copy_sort_wf`; `orig_occ_typed` concludes at `mvp_key_sort ..`; `mvp_fields_typed`,
+  `copy_fields_typed`, `copy_fields_lead`, `copy_ncc_typed`, `mvp_copy_ncc_typed` are stated on the re-sorted
+  field lists / the key sort.
+- Body check (`NestedMvpBodyCheck.v`). `mvp_check_ind_sorts_gen`, `mvp_original_universes_smaller` (P3),
+  `mvp_copy_universes_smaller` (P1, P2, P4); `mvp_copy_body_check` splits on `mvp_cap_sorts_okb`: true = the
+  former proof on identities, false = the lifted sort.
+- Model. Closed path (`ModelNestedMvpCorr`, `ModelNestedSourceTransfer`, `ModelNestedNewInd`): the captures are
+  empty, so the re-sorting is the identity (`mvp_capfree_key_sort`, `ST.ctor_orig_sorts`). Capture path: the
+  semantic checks read only the TYPES of the fields (`tau_fields_okb_types`, `sfields_corr_types`,
+  `mvp_fields_types`); `ModelNestedTauCert` is restated on `mvp_copy_sorts`/`mvp_key_sort` and uses
+  `mvp_cap_sort_propositional`. No statement of `ModelNestedEnv.v` or `NestedEnvConsistency.v` changed.
+
+**Sort inequalities (graph-free).** With `lift := mvp_sort_lift caps`, all proved from `val_sup` and `lia`
+(`unfold_univ_rel`), the existing `leq_universe_sup_l/_r/_mon`, and hypotheses that were already there:
+- P1 `mvp_sort_lift_cap`: every capture is `constructor_arg_smaller` than `lift (sType u)` (by construction).
+- P2 `mvp_sort_lift_le`: `sType u <= lift (sType u)`; by transitivity the container's own (instantiated) field
+  bounds carry over to the copy.
+- P3 `mvp_sort_lift_lub`: `lift (sType u) <= s` from `sType u <= s` and every capture below `s`. Used for the
+  source body holding the copy as a field: `sType u <= s` is the source's own `check_ind_sorts` (the occurrence
+  field), and the captures are EARLIER FIELDS of the same source constructor (`mvp_caps_okb_spec`), so their
+  bounds are in the same `check_ind_sorts`. This is the least-upper-bound property of `sup`, no graph query.
+- P4 `mvp_sort_lift_mon`, `mvp_sort_lift_pi`: recursive and pi fields of a copy (`lift a <= lift b` from
+  `a <= b`; `sort_of_product s1 (lift x) <= lift b` from `sort_of_product s1 x <= b`).
+- `mvp_sort_lift_wf`: the lifted sort is well formed (capture sorts from the typed capture telescope).
+
+**Tests** (`ModelNestedEnvTests.v`, `sbox_in`/`stree_in`/`e4_*`): `sbox (P : nat -> Type@{s}) : Type@{s}`,
+`T : Type0 -> Type@{t}` with `node (A : Type0) (b : sbox (fun _ => T A)) : T A`. `e4_lifted_accepted`
+(`s = t = Type2`: refused before E4, accepted now, copy compiled at `sup(Type2, Type1)`; this is the only
+verdict E4 changes), `e4_equal_unchanged` (`Type1`: accepted before and now), `e4_illtyped_rejected`
+(`s = Type2`, `t = Type3`: stays refused), `e4_lifted_env_ok`, `e4_illtyped_env_rejected`,
+`e4_equal_target_unchanged` and `e4_pbox_cap_target_unchanged` (`mvp_compile = mvp_compile_ref` by computation),
+`e4_pbox_cap_old_check`. No existing test verdict changed.
+
+**Measured on the re-annotated typing block** (`g7e/ProbeE.v`, 142 s, output `g7e/pE4.out`). Every line of the
+table after G7e-1 is unchanged. `mvp_cap_sorts_okb` is false for both keys, as before, but it is no longer a
+gate conjunct: the copies are now compiled at the lifted sort (`ctx_inst`: 5 -> 6 level expressions,
+`primitive_typing_hyps`: 3 -> 7). Remaining failing conjuncts of `mvp_container_capb_at`: `ctx_inst` = lead
+(B14) and beta key (B14); `primitive_typing_hyps` = args, lead, indices (B14) and beta key. Copy constructors
+valid except `prim_array_hyps`. `Print Assumptions checked_sprop_consistency`: unchanged (27 IZFU `Z.*`
+parameters, primitive Int63/Float/String axioms).
+
+RESUME HERE (G7e-2 = E4 DONE, 2026-11-10). Branch `setmodel-m5`; G7e-2 is the commit carrying this paragraph,
+on top of G7e-1 `a82e38741` and G7d-2 `44b03096c`. All setmodel targets build; `Print Assumptions
+checked_sprop_consistency` unchanged. The FULL chain (eight directories and the three `tools/test-*.py`) has
+NOT been rerun since G7d-2; it must be rerun before the run is declared finished. Do NOT rebase, never push.
+Decisions in force: E3 done, E4 done, item 6 go as `old || new` on `mvp_copy_indices_capb` (container index
+contexts in the container's parameter context, instantiated in the copy), E2 (B14) NOT decided: implement
+nothing for it, E1 out of scope.
+Next: item 6, then the per-conjunct table (`g7e/ProbeE.v`, run with `g7e/one2.sh`), README, full chain.
+
+Previous RESUME HERE (G7e-1 = E3 DONE, 2026-11-10). Branch `setmodel-m5`; G7e-1 is the commit carrying this paragraph,
 on top of G7d-2 `44b03096c`. All setmodel targets build; `Print Assumptions checked_sprop_consistency` unchanged
 (27 IZFU `Z.*` parameters and the primitive Int63/Float/String axioms). The FULL chain (eight directories and
 the three `tools/test-*.py`) has NOT been rerun since G7d-2; it must be rerun before the run is declared

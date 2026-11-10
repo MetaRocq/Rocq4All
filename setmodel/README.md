@@ -475,6 +475,16 @@ and the final theorems keep their statements). New accepted shape:
 (`ue3_*` tests); the same shape over `Prop` stays rejected. On the
 re-annotated typing block the key-argument check of `ctx_inst` now passes.
 
+G7e-2 is done (2026-11-10, decision E4): a capture may live at a sort that
+is not the sort of the container. The capture sort test is no longer a gate
+condition; it is the compiler's switch. When it passes, the compiled target
+is literally the previous one (`mvp_compile_ref_eq`,
+`mvp_compile_g7e1_unchanged`); otherwise the copy is compiled at the `sup`
+of the container sort and the capture sorts, and the sort annotations naming
+it follow. Every inequality needed comes from `sup` and from the source's
+own `check_ind_sorts`; nothing is decided against the constraint graph.
+New accepted shape: `e4_lifted_accepted` (`sbox`/`stree_in` tests).
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
