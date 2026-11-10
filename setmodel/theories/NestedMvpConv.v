@@ -350,9 +350,110 @@ Definition mvp_cv_beta (Γ : context) (s : Sort.t) (T B : term) : bool :=
   | _ => false
   end.
 
-Definition mvp_cv_ext (decls : global_declarations) (Γ : context) (s : Sort.t) (T B : term) : bool :=
+Definition mvp_cv_ext_s4 (decls : global_declarations) (Γ : context) (s : Sort.t) (T B : term) : bool :=
   mvp_cv_cong decls Γ s T B || mvp_cv_table mvp_tbl Γ s T B || mvp_cv_lift Γ s T B || mvp_cv_alpha Γ s T B ||
   mvp_cv_beta Γ s T B.
+
+(** Gate gap, step 2b: a STRUCTURAL comparison, by recursion on the
+    inferred type (no trace, no fuel).  [mvp_xcv T Γ Ty B] certifies the
+    typed conversion of [T] and [B] at [Ty] in [Γ]:
+    - [T] and [B] are syntactically equal; or
+    - first, ONE δβ step at the head of the expected side
+      ([mvp_dbeta_head]): [B] is [c a] with [c] a constant whose declared
+      type is literally the product annotated on the application node and
+      whose body is a lambda carrying the same binder, sorts, domain and
+      codomain; the argument is typed at the domain by the syntactic
+      inference and the instantiated codomain is [Ty]; [B] is replaced by
+      the instantiated body;
+    - then the two sides are the same inductive at the SAME universe
+      instance with arguments related in the same way at the telescope
+      entries (an unchanged argument is typed by the syntactic inference);
+    - or two lambdas with binders of equal relevance, the same sorts,
+      domain and codomain (both typed by the syntactic inference) and
+      DISTINCT bodies related in the same way under the binder; [Ty] is
+      the product of the left lambda up to the NAME of its binder (same
+      relevance, sorts, domain and codomain), the codomain being sorted
+      under the binder of [Ty] too;
+    - or [T] is [tUp s s'' A] and the expected side is the stacked lift
+      [tUp s' s'' (tUp s s' A)], both steps accepted by [mvp_upb]
+      ([conv_up_up]).
+    Nothing relates two universe instances of an inductive.  Read only when
+    the mode flag [mvp_extb] is on ([mvp_cv_xcv]). *)
+Section XArgs.
+Context (chk : term -> term -> bool) (cvt : term -> term -> term -> bool).
+Fixpoint mvp_xconv_args (args args' : list term) (Δ : context) {struct args} : bool :=
+  match args, args', Δ with
+  | [], [], [] => true
+  | a :: args, a' :: args', d :: Δ =>
+    match d.(decl_body) with
+    | None =>
+      (if a == a' then chk a d.(decl_type) else cvt a d.(decl_type) a') &&
+      mvp_xconv_args args args' (subst_telescope [a] 0 Δ)
+    | Some _ => false
+    end
+  | _, _, _ => false
+  end.
+End XArgs.
+
+Definition mvp_dbeta_head (Γ : context) (Ty B : term) : option term :=
+  match B with
+  | tApp na sA sB A Bc (tConst c u) a =>
+    match mvp_delta_head (tProd na sA sB A Bc) (tConst c u) with
+    | Some (tLambda na' sA' sB' A' B' t) =>
+      if (na == na') && (sA == sA') && (sB == sB') && (A == A') && (Bc == B') &&
+         mvp_check_app lk oki Γ a A && (Bc {0 := a} == Ty)
+      then Some (t {0 := a}) else None
+    | _ => None
+    end
+  | _ => None
+  end.
+
+Definition mvp_dbeta_red (Γ : context) (Ty B : term) : term :=
+  match mvp_dbeta_head Γ Ty B with Some B' => B' | None => B end.
+
+Fixpoint mvp_xcv (T : term) (Γ : context) (Ty B : term) {struct T} : bool :=
+  (T == B) || (T == mvp_dbeta_red Γ Ty B) ||
+  match T, mvp_dbeta_red Γ Ty B with
+  | tInd i u args, tInd i' u' args' =>
+    (i == i') && (u == u') &&
+    match lk i.(inductive_mind) with
+    | Some (InductiveDecl mdecl) =>
+      match nth_error mdecl.(ind_bodies) i.(inductive_ind) with
+      | Some idecl =>
+        oki mdecl.(ind_universes) u && (tSort (subst_instance_sort u idecl.(ind_sort)) == Ty) &&
+        mvp_xconv_args (mvp_check_app lk oki Γ) (fun a ty a' => mvp_xcv a Γ ty a')
+          args args' (List.rev (ind_telescope mdecl idecl u))
+      | None => false
+      end
+    | _ => false
+    end
+  | tLambda na s1 s2 A Bc t, tLambda na' s1' s2' A' Bc' t' =>
+    let Γ' := Γ ,, vass na s1 A in
+    (binder_relevance na == binder_relevance na') && (s1 == s1') && (s2 == s2') && (A == A') && (Bc == Bc') &&
+    (relevance_of_sort s1 == binder_relevance na) &&
+    mvp_check_app lk oki Γ A (tSort s1) && mvp_check_app lk oki Γ' Bc (tSort s2) &&
+    negb (t == t') && mvp_xcv t Γ' Bc t' &&
+    match Ty with
+    | tProd na0 s10 s20 A0 B0 =>
+      (binder_relevance na0 == binder_relevance na) && (s10 == s1) && (s20 == s2) && (A0 == A) && (B0 == Bc) &&
+      mvp_check_app lk oki (Γ ,, vass na0 s1 A) Bc (tSort s2)
+    | _ => false
+    end
+  | tUp s s'' A, tUp s' s3 (tUp s0 s0' A') =>
+    (s0 == s) && (s0' == s') && (s3 == s'') && (A == A') &&
+    mvp_upb s s' && mvp_upb s' s'' && mvp_check_app lk oki Γ A (tSort s) && (tSort s'' == Ty)
+  | _, _ => false
+  end.
+
+Definition mvp_cv_xcv (Γ : context) (s : Sort.t) (T B : term) : bool :=
+  mvp_extb && mvp_xcv T Γ (tSort s) B.
+
+Definition mvp_cv_ext (decls : global_declarations) (Γ : context) (s : Sort.t) (T B : term) : bool :=
+  mvp_cv_cong decls Γ s T B || mvp_cv_table mvp_tbl Γ s T B || mvp_cv_lift Γ s T B || mvp_cv_alpha Γ s T B ||
+  mvp_cv_beta Γ s T B || mvp_cv_xcv Γ s T B.
+
+Lemma mvp_cv_ext_of_s4 decls Γ s T B : mvp_cv_ext_s4 decls Γ s T B -> mvp_cv_ext decls Γ s T B.
+Proof. rewrite /mvp_cv_ext /mvp_cv_ext_s4 => ->. reflexivity. Qed.
 
 Lemma mvp_cv_ext_of_s3 decls Γ s T B : mvp_cv_ext_s3 decls Γ s T B -> mvp_cv_ext decls Γ s T B.
 Proof. rewrite /mvp_cv_ext /mvp_cv_ext_s3 => ->. reflexivity. Qed.
@@ -978,12 +1079,178 @@ Proof.
   apply conv_Sym. exact (conv_beta _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hj hBc tb ha hf).
 Qed.
 
-Lemma mvp_cv_ext_sound decls : mvp_cv_sound (mvp_cv_ext decls).
+Lemma mvp_cv_ext_s4_sound decls : mvp_cv_sound (mvp_cv_ext_s4 decls).
 Proof.
-  intros Γ s T B. rewrite /mvp_cv_ext -/(mvp_cv_ext_s3 decls Γ s T B).
+  intros Γ s T B. rewrite /mvp_cv_ext_s4 -/(mvp_cv_ext_s3 decls Γ s T B).
   destruct (mvp_cv_ext_s3 decls Γ s T B) eqn:h.
   - intros _. exact (mvp_cv_ext_s3_sound decls Γ s T B h).
   - cbn. exact (mvp_cv_beta_sound Γ s T B).
+Qed.
+
+(** Step 2b: the structural comparison. *)
+Lemma mvp_dbeta_head_sound Γ Ty B B' : mvp_dbeta_head Γ Ty B = Some B' -> wf_local Σ Γ -> wf_universes Σ B ->
+  convSpec0 typing Σ Γ B B' Ty × wf_universes Σ B'.
+Proof.
+  destruct B as [| | | | | | | |na sA sB A Bc f a| | | | | | | |]; cbn [mvp_dbeta_head]; try discriminate.
+  destruct f as [| | | | | | | | |c u| | | | | | |]; try discriminate.
+  destruct (mvp_delta_head _ _) as [L|] eqn:hd; [|discriminate].
+  destruct L as [| | | | | |na' sA' sB' A' B'0 t| | | | | | | | | |]; try discriminate.
+  lazymatch goal with |- (if ?c then _ else _) = _ -> _ => destruct c eqn:hc; [|discriminate] end.
+  intros [= <-] hw hu.
+  move/andP: hc => [/andP [/andP [/andP [/andP [/andP [en esA] esB] eA] eB] ha] eT].
+  apply eqb_eq in en. apply eqb_eq in esA. apply eqb_eq in esB. apply eqb_eq in eA. apply eqb_eq in eB.
+  apply eqb_eq in eT. subst na' sA' sB' A' B'0.
+  cbn in hu. move/and5P: hu => [husA husB huA huB /andP [huf hua]].
+  have ta : Σ ;;; Γ |- a : A := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ a A ha hw hua.
+  (* the constant and its body at the annotated product *)
+  move: hd. cbn [mvp_delta_head].
+  destruct (lk c) as [[cb|]|] eqn:hl; try discriminate.
+  destruct (cst_body cb) as [b|] eqn:hb; [|discriminate].
+  destruct (oki _ _) eqn:ho; [|discriminate]. cbn.
+  destruct (_ == _) eqn:he; [|discriminate]. apply eqb_eq in he.
+  intros [= eb].
+  have hd : declared_constant Σ c cb.
+  { apply lookup_global_Some_if_In. have e := hlk c. rewrite /lookup_env in e. rewrite -e. exact hl. }
+  have hc := hoki _ _ ho huf.
+  have ht : Σ ;;; Γ |- tConst c u : (cst_type cb)@[u] by exact (type_Const _ _ _ _ _ hw hd hc).
+  pose proof (conv_delta typing Σ Γ c cb b hd u ht hb) as c1.
+  destruct (conv_boundary_delta (wfΣ := wfΣ) hd ht hb) as [_ tl].
+  rewrite he in c1, tl, ht. rewrite eb in c1, tl.
+  destruct (PCUICAlphaAdmissible.inversion_tLambda tl) as (lA & tBc & tt).
+  have tA : Σ ;;; Γ |- A : tSort sA.
+  { destruct lA as [_ [sx [hty hs]]]. cbn in hs. destruct hs as [e _]. cbn in e. destruct e as [e _]. subst sx. exact hty. }
+  have cf0 : convSpec0 typing Σ Γ (tApp na sA sB A Bc (tConst c u) a) (tApp na sA sB A Bc (tLambda na sA sB A Bc t) a) (Bc {0 := a}).
+  { refine (conv_App typing Σ Γ na na _ _ a a A A Bc Bc sA sA sB sB _ _ _ _ _ lA
+      (conv_Refl typing Σ Γ _ _ tA) (conv_Refl typing Σ _ _ _ tBc) c1 (conv_Refl typing Σ Γ _ _ ta)).
+    - reflexivity.
+    - reflexivity.
+    - now apply/wf_sort_reflect.
+    - reflexivity.
+    - now apply/wf_sort_reflect. }
+  pose proof (conv_beta typing Σ Γ na A t a Bc sA sB na A Bc sA sB lA tBc tt ta tl) as cb0.
+  split.
+  - rewrite -eT. exact (conv_Trans typing Σ Γ _ _ _ _ (wf_local_closed_context hw) cf0 cb0).
+  - exact (proj1 (andb_prop _ _ (typing_wf_universes wfΣ (substitution0 tt ta)))).
+Qed.
+
+Lemma mvp_xconv_args_sound Γ (hw : wf_local Σ Γ) args :
+  All (fun a => forall Γ Ty B, mvp_xcv a Γ Ty B -> wf_local Σ Γ -> wf_universes Σ a -> wf_universes Σ B ->
+        (a = B) + convSpec0 typing Σ Γ a B Ty) args ->
+  forall args' Δ, mvp_xconv_args (mvp_check_app lk oki Γ) (fun a ty a' => mvp_xcv a Γ ty a') args args' Δ ->
+  forallb (wf_universes Σ) args -> forallb (wf_universes Σ) args' ->
+  conv_ctx_inst (fun Γ t u A => convSpec0 typing Σ Γ t u A) Γ args args' Δ.
+Proof.
+  intros X. induction X as [|a args ha _ IH]; intros args' Δ.
+  - destruct args', Δ; cbn; try discriminate. intros. constructor.
+  - destruct args' as [|a' args'], Δ as [|[na [b|] ty s] Δ]; cbn; try discriminate.
+    move=> /andP [hc hr] /andP [hu hus] /andP [hu' hus'].
+    constructor.
+    + destruct (a == a') eqn:e.
+      * apply eqb_eq in e. subst a'. apply conv_Refl.
+        exact (mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ a ty hc hw hu).
+      * destruct (ha Γ ty a' hc hw hu hu') as [e'|c]; [|exact c].
+        subst a'. rewrite eqb_refl in e. discriminate.
+    + exact (IH _ _ hr hus hus').
+Qed.
+
+Theorem mvp_xcv_sound T : forall Γ Ty B, mvp_xcv T Γ Ty B -> wf_local Σ Γ ->
+  wf_universes Σ T -> wf_universes Σ B -> (T = B) + convSpec0 typing Σ Γ T B Ty.
+Proof.
+  have red : forall Γ Ty T B, wf_local Σ Γ -> wf_universes Σ B ->
+    (wf_universes Σ (mvp_dbeta_red Γ Ty B) -> (T = mvp_dbeta_red Γ Ty B) + convSpec0 typing Σ Γ T (mvp_dbeta_red Γ Ty B) Ty) ->
+    (T = B) + convSpec0 typing Σ Γ T B Ty.
+  { intros Γ Ty T0 B hw hb. rewrite /mvp_dbeta_red.
+    destruct (mvp_dbeta_head Γ Ty B) as [B'|] eqn:hd; [|intros h; exact (h hb)].
+    destruct (mvp_dbeta_head_sound Γ Ty B B' hd hw hb) as [c1 hb'].
+    have c1' := conv_Sym typing Σ Γ _ _ _ c1.
+    intros h. destruct (h hb') as [->|c2]; right; [exact c1'|].
+    exact (conv_Trans typing Σ Γ _ _ _ _ (wf_local_closed_context hw) c2 c1'). }
+  induction T using term_forall_list_ind; intros Γ Ty B; cbn [mvp_xcv];
+    (destruct (_ == B) eqn:e0; [intros _ _ _ _; left; now apply eqb_eq in e0|]); cbn [orb];
+    intros h hw hu hb; apply (red Γ Ty _ B hw hb); intros hb1; move: h;
+    (destruct (_ == mvp_dbeta_red Γ Ty B) eqn:e1; [intros _; left; now apply eqb_eq in e1|]); cbn [orb];
+    try discriminate.
+  - (* lambda, by [conv_Lambda]; the type is moved to [Ty] by [conv_Prod] *)
+    destruct (mvp_dbeta_red Γ Ty B) as [| | | | | |na' s1' s2' A' Bc' t'| | | | | | | | | |]; try discriminate.
+    cbv zeta.
+    move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [er es1] es2] eA] eB] erel] hcA] hcB] hne] hx] hTy].
+    apply eqb_eq in er. apply eqb_eq in es1. apply eqb_eq in es2. apply eqb_eq in eA. apply eqb_eq in eB.
+    apply eqb_eq in erel. subst s1' s2' A' Bc'.
+    cbn in hu, hb1. move/and5P: hu => [hus1 hus2 huA huB hut]. move/and5P: hb1 => [_ _ _ _ hut'].
+    have tA : Σ ;;; Γ |- T1 : tSort sA := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ T1 _ hcA hw huA.
+    have lA : lift_typing typing Σ Γ (j_vass_s n T1 sA).
+    { split; [exact tt|]. exists sA. split; [exact tA|]. constructor. split; [reflexivity|exact erel]. }
+    have hw' : wf_local Σ (Γ ,, vass n sA T1) by (apply All_local_env_snoc; [exact hw|exact lA]).
+    have tB : Σ ;;; Γ ,, vass n sA T1 |- T2 : tSort sB
+      := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) _ T2 _ hcB hw' huB.
+    destruct (IHT3 _ _ _ hx hw' hut hut') as [e|ct]; [subst t'; rewrite eqb_refl in hne; discriminate|].
+    have cl : convSpec0 typing Σ Γ (tLambda n sA sB T1 T2 T3) (tLambda na' sA sB T1 T2 t') (tProd n sA sB T1 T2).
+    { refine (conv_Lambda typing Σ Γ n na' T1 T1 T2 T2 sA sA sB sB T3 t' er _ _ _ _ lA
+        (conv_Refl typing Σ Γ _ _ tA) (conv_Refl typing Σ _ _ _ tB) ct).
+      - reflexivity.
+      - now apply/wf_sort_reflect.
+      - reflexivity.
+      - now apply/wf_sort_reflect. }
+    right.
+    destruct Ty as [| | | | |na0 s10 s20 A0 B0| | | | | | | | | | |]; try discriminate.
+    move/andP: hTy => [/andP [/andP [/andP [/andP [er0 e1'] e2'] e3'] e4'] hcB0].
+    apply eqb_eq in er0. apply eqb_eq in e1'. apply eqb_eq in e2'. apply eqb_eq in e3'. apply eqb_eq in e4'.
+    subst s10 s20 A0 B0.
+    have lA0 : lift_typing typing Σ Γ (j_vass_s na0 T1 sA).
+    { split; [exact tt|]. exists sA. split; [exact tA|]. constructor. split; [reflexivity|]. rewrite er0. exact erel. }
+    have hw0 : wf_local Σ (Γ ,, vass na0 sA T1) by (apply All_local_env_snoc; [exact hw|exact lA0]).
+    have tB0 : Σ ;;; Γ ,, vass na0 sA T1 |- T2 : tSort sB
+      := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) _ T2 _ hcB0 hw0 huB.
+    pose proof (type_Prod _ _ _ _ _ _ _ lA0 tB0) as tTy.
+    have cP : convSpec0 typing Σ Γ (tProd n sA sB T1 T2) (tProd na0 sA sB T1 T2) (tSort (Sort.sort_of_product sA sB)).
+    { refine (conv_Prod typing Σ Γ n na0 T1 T1 T2 T2 sA sA sB sB _ _ _ _ _ lA
+        (conv_Refl typing Σ Γ _ _ tA) (conv_Refl typing Σ _ _ _ tB)).
+      - symmetry. exact er0.
+      - reflexivity.
+      - now apply/wf_sort_reflect.
+      - reflexivity.
+      - now apply/wf_sort_reflect. }
+    exact (conv_Conv typing Σ Γ _ _ _ _ _ cl tTy cP).
+  - (* inductive at one universe instance, by [conv_Ind] *)
+    destruct (mvp_dbeta_red Γ Ty B) as [| | | | | | | | | |ind' u' args'| | | | | |]; try discriminate.
+    move=> /andP [/andP [ei eu]]. apply eqb_eq in ei. apply eqb_eq in eu. subst ind' u'.
+    destruct (lk (inductive_mind i)) as [[|mdecl]|] eqn:hl; try discriminate.
+    destruct (nth_error (ind_bodies mdecl) (inductive_ind i)) as [idecl|] eqn:hbd; [|discriminate].
+    move=> /andP [/andP [ho eT] hargs]. apply eqb_eq in eT.
+    cbn in hu, hb1. move/andP: hu => [hui hua]. move/andP: hb1 => [_ hua'].
+    have decl : declared_inductive Σ i mdecl idecl.
+    { split; [apply lookup_global_Some_if_In; have e := hlk (inductive_mind i); rewrite /lookup_env in e; rewrite -e; exact hl|exact hbd]. }
+    have hc := hoki _ _ ho hui.
+    right. rewrite -eT.
+    refine (conv_Ind typing Σ Γ i u u args args' mdecl idecl hw decl hc hc _ _).
+    + reflexivity.
+    + exact (mvp_xconv_args_sound Γ hw args X _ _ hargs hua hua').
+  - (* stacked lift, by [conv_up_up] *)
+    destruct (mvp_dbeta_red Γ Ty B) as [| | | |s1 s3 Y| | | | | | | | | | | |]; try discriminate.
+    destruct Y as [| | | |s0 s0' A'| | | | | | | | | | | |]; try discriminate.
+    move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [e_0 e_1] e_2] e_3] hu1] hu2] hcA] eT].
+    apply eqb_eq in e_0. apply eqb_eq in e_1. apply eqb_eq in e_2. apply eqb_eq in e_3. apply eqb_eq in eT.
+    subst s0 s0' s3 A'.
+    cbn in hu, hb1. move/andP: hu => [/andP [hs hs'] huA]. move/andP: hb1 => [/andP [hs1 _] _].
+    have tA : Σ ;;; Γ |- T : tSort s := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ T _ hcA hw huA.
+    right. rewrite -eT. refine (conv_Sym typing Σ Γ _ _ _ _).
+    refine (conv_up_up typing Σ Γ T s s1 s' tA _ _ (mvp_up_sound_ext Σ hup _ _ hu1) (mvp_up_sound_ext Σ hup _ _ hu2)).
+    + now apply/wf_sort_reflect.
+    + now apply/wf_sort_reflect.
+Qed.
+
+Lemma mvp_cv_xcv_sound : mvp_cv_sound mvp_cv_xcv.
+Proof.
+  apply mvp_cv_sound_of_conv. intros Γ s T B. rewrite /mvp_cv_xcv.
+  move=> /andP [_ h]. exact (mvp_xcv_sound T Γ _ B h).
+Qed.
+
+Lemma mvp_cv_ext_sound decls : mvp_cv_sound (mvp_cv_ext decls).
+Proof.
+  intros Γ s T B. rewrite /mvp_cv_ext -/(mvp_cv_ext_s4 decls Γ s T B).
+  destruct (mvp_cv_ext_s4 decls Γ s T B) eqn:h.
+  - intros _. exact (mvp_cv_ext_s4_sound decls Γ s T B h).
+  - cbn. exact (mvp_cv_xcv_sound Γ s T B).
 Qed.
 
 Theorem mvp_inst_check_cv_sound cv (hcv : mvp_cv_sound cv) Γ ts Δ : mvp_inst_check_cv cv Γ ts Δ -> wf_local Σ Γ ->
@@ -1237,7 +1504,7 @@ Qed.
 
 Lemma mvp_cv_ext_none lk oki decls Γ s T B :
   mvp_cv_ext lk oki (orc := mvp_orc_none) decls Γ s T B = mvp_cv_cong lk oki (orc := mvp_orc_none) decls Γ s T B.
-Proof. rewrite /mvp_cv_ext /mvp_cv_alpha /mvp_cv_beta mvp_cv_lift_none orb_false_r. cbn. rewrite !orb_false_r. reflexivity. Qed.
+Proof. rewrite /mvp_cv_ext /mvp_cv_alpha /mvp_cv_beta /mvp_cv_xcv mvp_cv_lift_none orb_false_r. cbn. rewrite !orb_false_r. reflexivity. Qed.
 
 (** The inference grows with the inputs (lift oracle and mode flag): what
     was inferred at E2 stage 4 ([mvp_orc_base], flag off) is inferred with

@@ -2995,4 +2995,94 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
        (false, false, false, false, false, false), [[false; false; false]]).
   Proof. vm_compute. reflexivity. Qed.
 
+  (** *** Gate gaps after E2, step 2b: the structural comparison [mvp_xcv]
+
+      Sixth oracle of [mvp_cv_ext], read only when the mode flag is on: one
+      δβ step at the head of the expected type ([c a] with [c] a constant
+      whose body is a lambda), then congruence under an inductive at the
+      SAME universe instance, under a lambda, and the stacked lift.
+      [xfam : nat -> Type0 := fun _ : nat => list nat]; the index of [T] has
+      type [xfam 0] and the indices of the constructors infer [list nat].
+      Verdicts as in [lam_verdicts]. *)
+  Definition xfam_name : kername := (MPfile [], "xfam").
+  Definition xfam_ty := tProd nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0).
+  Definition xfam_lam (na : aname) (D body : term) := tLambda na Sort.type0 Sort.type1 D (tSort Sort.type0) body.
+  Definition xlist_nat := tInd (mkInd nmc_list_name 0) [] [nmc_nat].
+  Definition xnil := tConstruct (mkInd nmc_list_name 0) 0 [] [nmc_nat].
+  Definition xfam_env (body : option term) := (xfam_name, ConstantDecl (cva_const xfam_ty body)) :: pbox_env.
+  Definition xfam_app (a : term) :=
+    tApp nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) (tConst xfam_name []) a.
+  Definition xfam_idx_block (ity i : term) := nested_declaration_block nm_source Monomorphic_ctx []
+      [{| nbv_name := "T"; nbv_captures := [];
+          nbv_indices := [{| nb_name := nm_name; nb_sort := Sort.type0; nb_type := ity |}];
+          nbv_sort := Sort.type0; nbv_elimination := IntoAny; nbv_relevance := Relevant;
+          nbv_constructors := [("leaf", ncv_result [xnil]); ("node", idx_arg idx_list_u (ncv_result [i]))] |};
+       idx_u_view] [].
+  Definition xbody := Some (xfam_lam nm_name nmc_nat xlist_nat).
+  Example xcv_env_ok : (mvp_env_okb (xfam_env xbody), mvp_env_okb (xfam_env None)) = (true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Unchanged: the same block with the unfolded index type. *)
+  Example xcv_ctrl_unchanged :
+    lam_verdicts (xfam_env xbody) (xfam_idx_block xlist_nat xnil) = (true, true, true, true, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Accepted with the flag on only. *)
+  Example xcv_accepted :
+    lam_verdicts (xfam_env xbody) (xfam_idx_block (xfam_app idx_zero) xnil)
+    = (false, false, false, true, false, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Refused neighbours: an index that is not of the unfolded type; a
+      constant without body; a body whose lambda carries another binder name
+      than the application node (the δβ step asks the same binder); an
+      argument that is not typed at the domain. *)
+  Example xcv_rejected :
+    (lam_verdicts (xfam_env xbody) (xfam_idx_block (xfam_app idx_zero) idx_zero),
+     lam_verdicts (xfam_env None) (xfam_idx_block (xfam_app idx_zero) xnil),
+     lam_verdicts (xfam_env (Some (xfam_lam lam_x nmc_nat xlist_nat))) (xfam_idx_block (xfam_app idx_zero) xnil),
+     lam_verdicts (xfam_env xbody) (xfam_idx_block (xfam_app xnil) xnil))
+    = ((false, false, false, false, false, false), (false, false, false, false, false, false),
+       (false, false, false, false, false, false), (false, false, false, false, false, false)).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The oracle alone, under an inductive and a lambda:
+      [pbox (fun x => list nat)] against [pbox (fun x => xfam x)].  Accepted;
+      flag off; another binder name on the left (same relevance: accepted);
+      an irrelevant binder; another domain; equal bodies under binders of
+      different names (refused: the bodies must differ); a closed argument
+      of the constant (accepted). *)
+  Definition xcv_cv (o : mvp_orc) (T B : term) :=
+    NestedMvpConv.mvp_cv_ext (lookup_global (xfam_env xbody)) NestedMvpInfer.mvp_poly_inst (orc := o)
+      (xfam_env xbody) [] Sort.type0 T B.
+  Definition xpbox (P : term) := tInd (mkInd pbox_name 0) [] [P].
+  Example xcv_oracle :
+    (xcv_cv up_orc (xpbox (xfam_lam lam_x nmc_nat xlist_nat)) (xpbox (xfam_lam lam_x nmc_nat (xfam_app (tRel 0)))),
+     xcv_cv (mvp_orc_base up_orc) (xpbox (xfam_lam lam_x nmc_nat xlist_nat))
+       (xpbox (xfam_lam lam_x nmc_nat (xfam_app (tRel 0)))),
+     xcv_cv up_orc (xpbox (xfam_lam nm_name nmc_nat xlist_nat)) (xpbox (xfam_lam lam_x nmc_nat (xfam_app (tRel 0)))),
+     xcv_cv up_orc (xpbox (xfam_lam lam_irr nmc_nat xlist_nat)) (xpbox (xfam_lam lam_x nmc_nat (xfam_app (tRel 0)))),
+     xcv_cv up_orc (xpbox (xfam_lam lam_x nmc_nat xlist_nat)) (xpbox (xfam_lam lam_x xlist_nat (xfam_app (tRel 0)))),
+     xcv_cv up_orc (xpbox (xfam_lam lam_x nmc_nat xlist_nat)) (xpbox (xfam_lam nm_name nmc_nat xlist_nat)),
+     xcv_cv up_orc (xpbox (xfam_lam lam_x nmc_nat xlist_nat)) (xpbox (xfam_lam lam_x nmc_nat (xfam_app idx_zero))))
+    = (true, false, true, false, false, false, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The stacked lift, [tUp s s'' A] against [tUp s' s'' (tUp s s' A)]:
+      accepted; refused without lift oracle, for another base, for a wrong
+      middle sort, and at another comparison type. *)
+  Definition xcv_t2 := Sort.super Sort.type1.
+  Definition xcv_up (o : mvp_orc) (Ty T B : term) :=
+    NestedMvpConv.mvp_xcv (lookup_global (xfam_env xbody)) NestedMvpInfer.mvp_poly_inst (orc := o) T [] Ty B.
+  Example xcv_stacked_lift :
+    (xcv_up up_orc (tSort xcv_t2) (tUp Sort.type0 xcv_t2 nmc_nat)
+       (tUp Sort.type1 xcv_t2 (tUp Sort.type0 Sort.type1 nmc_nat)),
+     xcv_up mvp_orc_none (tSort xcv_t2) (tUp Sort.type0 xcv_t2 nmc_nat)
+       (tUp Sort.type1 xcv_t2 (tUp Sort.type0 Sort.type1 nmc_nat)),
+     xcv_up up_orc (tSort xcv_t2) (tUp Sort.type0 xcv_t2 nmc_nat)
+       (tUp Sort.type1 xcv_t2 (tUp Sort.type0 Sort.type1 xlist_nat)),
+     xcv_up up_orc (tSort xcv_t2) (tUp Sort.type0 xcv_t2 nmc_nat)
+       (tUp Sort.type1 xcv_t2 (tUp Sort.type0 Sort.type0 nmc_nat)),
+     xcv_up up_orc (tSort Sort.type1) (tUp Sort.type0 xcv_t2 nmc_nat)
+       (tUp Sort.type1 xcv_t2 (tUp Sort.type0 Sort.type1 nmc_nat)))
+    = (true, false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Previous targets: as for the other oracle steps, [mvp_compile] has no
+      external-input argument, so no compiled target depends on this step. *)
+
 End ModelNestedEnvTests.

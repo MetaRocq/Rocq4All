@@ -667,6 +667,17 @@ key `ctx_inst` now passes its whole container check
 leads of the scalar primitives, stacked lifts and open redex arguments of
 `prim_array_hyps`). Ten conjuncts unchanged.
 
+Gate gaps after E2, step 2b (2026-11-10): the conversion oracle has a sixth
+disjunct `mvp_cv_xcv`, read only with the flag `mvp_extb` on: a trace-free
+structural comparison `mvp_xcv` (one δβ step at the head of the expected
+type, congruence under an inductive at the same universe instance and under
+a lambda, the stacked lift `tUp s s'' A` against `tUp s' s'' (tUp s s' A)`),
+sound by `mvp_xcv_sound`; previous oracle `mvp_cv_ext_s4`. On the real block
+the copy leads of `prim_int/float/string/array_hyps` are now true, so all
+seven copy leads are; the key `primitive_typing_hyps` fails only at the β
+key of `prim_array_hyps` fields 2, 3 (open redex arguments, not started).
+Ten conjuncts unchanged.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
