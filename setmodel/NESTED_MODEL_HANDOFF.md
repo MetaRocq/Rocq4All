@@ -7627,6 +7627,54 @@ without body, abbreviation of another type). Oracle as an argument: `cvl_table`.
 
 **Verification.** All setmodel targets build (`make` in `setmodel/`, exit 0). Full chain `fullchain_g7.sh` (utils, common, pcuic, template, export, safechecker, setmodel, pipeline) run on this tree: every `make` status 0; `tools/test-universe-state.py` and `tools/test-nested-universe-sharing.py` pass; `tools/test-nested-positivity.py` fails only at its known stale last check ("expected 15 PCUIC typing constructors, found 18"), after all its typing-constructor checks passed. `Print Assumptions checked_sprop_consistency` (through the functor at an abstract `Z : IZFU`): 60 names, the 27 `Z.*` parameters and the primitive Int63/Float/String axioms, the same list as before E1. `NestedEnvConsistency.v`, `NestedMvpILead.v` and `NestedMvpInfer.v` are byte-identical to `48a8415a8` (final theorems and closed-gate definitions untouched). No `Admitted`/`Axiom`/`Parameter`/fuel added. Not machine-checked: that the compiled target of every previously accepted block is the same term; the argument is that `NestedMvpCompile.v` (where `mvp_compile` lives) is byte-identical to `48a8415a8` and does not mention the gate, and that the pinned verdict tuples of all earlier tests are unchanged.
 
+## E2 stage 0: the `tUp` design in the repository, cost of deciding lifts (2026-11-10)
+
+**Design document.** `setmodel/design/E2_TUP_DESIGN.md` (the design pass of 2026-11-10, with a header giving
+the status, the user ruling on class (c) and the coordinator decisions D1-D6). Read it before any E2 work; the
+stage sections below only record what was done and where it deviates.
+
+**User ruling and decisions in force.**
+- Lifts are explicit (`tUp s s' A`, `type_Up` / `type_Raise` / `type_Lower`); they are computed by an untrusted
+  elaborator placed where the Template checker compares sorts, and the gate gets a `tUp` case.
+- D1. Class (c) of the design (container universe instances such as `list@{s} X` against `list@{List.400}
+  (tUp ..)`, 21 sites of the typing block) needs cumulativity for inductive types. It belongs to the separate
+  cumulative-inductives work, which is not ready: NOTHING of it is implemented or imitated here (no instance
+  conversion, nothing from `origin/cumulative-typing` / `origin/restore-universe-cumulativity`). DEPENDENCY:
+  when cumulative inductives land upstream, the gate (trace checker, `cs_ind`) and the model need a case for
+  the new conversion rule; until then the typing block cannot be accepted whole.
+- D2 + E5. The inference takes the lift oracle as a parameter; the existing gate `mvp_env_okb` and the existing
+  final theorems stay; an extended gate with the extra inputs (lift oracle, external trace table) is added
+  beside them, implied by the old gate.
+- D3. The pin of the elaborator against the checker is a test-level boolean, at the elaborator stage.
+- D4. K1 (the compiler's β-step strips the outer lift of a key body), with an invariance lemma first.
+- D5. `wf_ext` of the elaborated environment stays a hypothesis of the theorems. It is NOT met today: the
+  constant bodies of the quoted typing environment carry placeholder annotations.
+- D6. The elaborator never emits `tUp b b`.
+
+**Measurements** (probes `ProbeU2.v`, `ProbeU3.v`, `ProbeU4.v` in the scratch directory `e2w/`; `Time Eval vm_compute` of
+booleans, never binding the environment; `typing_environment` has 191 levels and 4,548 constraints, design
+section 3).
+- `prepare_universe_state LevelSet.empty ϕ` on the constraints of the typing environment: 46.3 s to 46.5 s
+  (a model exists). Maximum resident memory of the probe: 1.1 GB.
+- `leq0_universe_check ϕ` with the state prepared once: 2 queries 57.9 s in total, 20 queries 200.1 s in
+  total, 80 queries 1203.8 s in total. So 6 to 15 s PER QUERY after the preparation (the cost depends on the pair). The pairs were taken from the constraints
+  themselves (both directions), e.g. `Corelib.Init.Datatypes.190 <= Corelib.Init.Logic.19` true, converse false.
+- Consequence for the gate: a query per lift site is not affordable (144 lifts in the block, each met by
+  several checks). The decidable instance of stage 1 therefore queries the checker once per CANDIDATE pair
+  (`mvp_orc_memo`; 33 distinct pairs in the block, 46 s of preparation plus 33 queries of 6 to 15 s each, a few minutes) and then only looks pairs up.
+- `template_sort_leq` was not timed (it is the checker of `safechecker/`, over the Template universe
+  structures; not needed for the decision above).
+- Class (c): the constraints do NOT equate the two sides of a class (c) pair. Tested on the pair of the design
+  (`option` / `list` instance `s = max(Set, BasicAst.191, BasicAst.532, BasicAst.533)` against
+  `Stdlib.Lists.List.400`): `s <= List.400` is true and `List.400 <= s` is false (107 s for the two queries,
+  preparation included). So the lift is valid, but the two instances are not equal universes: class (c) cannot
+  be discharged by `conv_Ind` (which compares instances by equality) and really needs the cumulativity rule.
+  The same test for the `list@{..82}` sites was still running at this commit.
+
+**Not done in stage 0.** The class table of the prototype (`e2/ProbeElab3.v`, design section 3) is NOT pinned
+as tests: reproducing it needs the elaborator on the real environment (6:42 wall and tens of GB for the
+prototype, which binds the elaborated environment). It belongs to the elaborator stage, as booleans.
+
 RESUME HERE (E1 steps 1-3 DONE, E5 deferred, E2 out of scope, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph is E1 step 3 (section "E1 step 3 DONE" above), on top of
 `23976e470` (step 2) and `b3284dcac` (step 1). Verification on this commit: see the "Verification" line of the
