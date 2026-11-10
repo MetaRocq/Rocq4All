@@ -5770,6 +5770,77 @@ Probe10 after G7c-1: identical to the output after G7b-2 (no field of the typing
 block needs G7c-2/3 first). `Print Assumptions checked_sprop_consistency`: identical (27 IZFU `Z.*` parameters
 and the primitive Int63/Float/String axioms).
 
+#### G7c-2 design (2026-11-10, after G7c-1; from reading the code, NOT built, no probe run)
+
+Split in two sub-stages. G7c-2a: the β-redex argument is an earlier FIELD of the container constructor
+(`pbox (P : nat -> Type) := mk (i : nat) : P i -> pbox P`; with G7c-1 this gives the milestone target
+`node (n : nat) (h : cbox (fun k => T n k)) : T (S n) 0`). G7c-2b: lambda keys of INDEXED containers, blocked
+today by the conjunct `mvp_cmd_index_freeb cmd || no β-field` of `mvp_beta_key_okb`; the reason for that
+conjunct has not been investigated yet (do it before designing 2b; `All_local_env`-like containers of the
+typing block need it). The other half of B10, a redex argument that is a container PARAMETER instantiated by a
+bare capture, already works (G7c-1 targets on `ctxbox`).
+
+G7c-2a, facts. `mvp_beta_okb aok xok doms X` tests at its leaf `aok A && (nth_error doms i == Some A || xok x A)`
+with `aok = mvp_wf 0`, and `mvp_wf 0 (tRel 0) = false`: the dummy entries `tRel 0` that
+`mvp_beta_doms cd q := repeat (tRel 0) q ++ cd` gives to the `q` earlier container fields never match, and
+`mvp_beta_okb` is MONOTONE in `doms` (replacing dummies by closed types only adds acceptances). Also
+`mvp_beta_doms [] q = []`: without captures there are no domains at all, in the capture mode too (`pbox_lam`).
+
+Plan, per layer:
+
+- Layer 1 (`NestedMvpTarget.v`). Entry of an earlier container field `dc` at depth `q`, purely syntactic:
+  `mvp_beta_fdom k q dc := let X := mvp_beta_spec k q dc.(decl_type) in
+   if no_ind_occ k.1.1 dc.(decl_type) && negb (β-field) && closedn 0 X then X else tRel 0`.
+  Thread an accumulator `fd : option (list term)` through `mvp_beta_fieldb` / `mvp_beta_fieldsb` /
+  `mvp_beta_key_okb`: `None` = the old domains `mvp_beta_doms cd q` (closed gate, literally unchanged),
+  `Some l` = domains `l ++ cd`, next `Some (mvp_beta_fdom k q dc :: l)`; the capture gate starts at `Some []`.
+  Lemmas: monotonicity of `mvp_beta_okb` in `doms` (induction on `X`), hence `old -> new` for the capture gate
+  (`mvp_beta_key_okb_of_old`-style); `mvp_beta_fieldsb_spec` must expose the accumulated list at a field
+  (closed form `mvp_beta_fdoms k Ξ1`).
+- Layer 2 (`NestedMvpCtorTyping.v`). `copy_fields_typed` is an induction with the invariants `hinv1`, `hinv2`
+  on the copy context `Ξc`; each step pushes `vass d.(decl_name) d.(decl_sort)@[ui] t` where for a fixed field
+  `t = mvp_beta_or target X`, i.e. `X` itself when the field is not a β-field. Add a third invariant: for every
+  earlier field `d0` at position `i` of `rev Ξ1` with `no_ind_occ C d0.(decl_type)` and no β, the `i`-th entry
+  of `Ξc` has type `subst (rev k.2) (#|Ξ1| - S i) d0.(decl_type)@[ui]`. `copy_beta_doms_inv` then covers
+  `i < q` (the entry is closed, so `lift0 (S i) A = A` for `type_Rel`); `hbeta` is stated with the new domains.
+  `copy_beta_clam_typed` and `mvp_beta_red_typed` are already generic in `doms` / do not use them.
+- Layer 3 (closed mode): none (`None` accumulator; `ModelGenericBlockRealization.v` L1121 keeps `doms = []`).
+- Layer 4 (capture mode), the crux. `tfields_corr` (`ModelNestedTauCopy.v` L131) quantifies over ARBITRARY
+  field values (`forall a a', tfield_link .. a a' -> ..`), while the β-lemma `tau_spec_beta`
+  (`ModelNestedTauCorr.v` L339, via `GR.interp_mvp_beta`) needs the value of the earlier field to be a member of
+  the lambda's domain. Both consumers of `tfields_corr` have that membership at hand when the container field is
+  `ik_fixed` (forward: it is the field's own `iblock_field` goal, to be proved before the link is asserted;
+  backward: it is the hypothesis `ff`). So: (i) `tfield_link` takes `Ec` and gains, when the container side is
+  `ik_fixed`, the conjunct `a' ∈ interp g wc Ec tc`; (ii) `tau_ienv_rel` (L302) takes the accumulated list `fd`
+  and gains `forall i B, nth_error fd i = Some B -> mvp_wf 0 B = true -> Ec i ∈ interp g' wt (tau_mix q Ec Et) B`
+  (moved across environments by `interp_closed0_mem` + `GR.mvp_wf_wfm`); (iii) `tau_ienv_rel_scons` establishes
+  the new entry from the link, `no_ind_occ_fixed` (`ModelNestedTauSource.v` L303) and `tau_ifixed_corr` (its
+  hypothesis `tau_free tg (q + npars) tc` is the fixed case of `tau_ifield_certb`); (iv) `tau_ifield_certb` /
+  `tau_ifields_certb` take the accumulator and use the domains `fd ++ rev capTs`; the `i < q` case of
+  `tau_spec_beta` uses (ii) instead of discriminating the dummy; (v) `ModelNestedTauCert.v` derives the
+  certificate from `mvp_beta_fieldsb` with the same syntactic entries (`tau_spec q tc = mvp_beta_spec k q tc`).
+- Tests: expected flips `pbox_lam_rejected_cap` (`ptree_lam_block` in `pbox_env`: today only `mvp_copy_capb`
+  fails, `tau_block_okb` is true) and whatever intermediate test pins its copy check; new accepted
+  `pbox (fun k => T k)`, `pbox (fun _ => T n)` over `kidx_block`; rejected: closed mode (`pbox_lam_rejected`
+  stays), a redex argument bound by a non-fixed or non-closed-typed earlier field, a domain mismatch.
+- Restrictions of G7c-2a (all on blocks rejected today): capture mode only; the earlier field is a fixed,
+  non-β field whose key-specialised type is closed and syntactically the lambda's domain.
+- Risk: layer 4 (i) changes a definition used by both transport directions; if the forward direction cannot
+  produce the membership before the link (order of the proof in `tfields_transport_fwd`, L180), fall back to
+  carrying the membership only in the backward direction and proving the forward β-equation from the target
+  side (`tau_field` of a fixed target field gives `a ∈ interp .. tt`).
+
+G7c-3 determination (by reading, to be confirmed by a verdict probe before any compiler edit). A multi-binder
+lambda key over the block is rejected today by the COPY CHECK in both modes: no disjunct of `mvp_arg_okb` /
+`mvp_arg_capb` accepts it (`mvp_lam_arg_mb` / `mvp_clam_arg_mb` want the body to be literally `tInd`;
+`mvp_closed_arg_okb` runs `mvp_check` against `lookup_global D`, where the block is not declared; the direct
+disjuncts want `tInd`, the capture one `tRel`). If the occurrence is not collected as a key at all, the
+uncompiled field is refused by `tau_block_okb` and by the closed gate (as `kidx_clam_pi_block`). And `mvp_beta`
+only fires on a lambda whose body is `tInd` of the TARGET, which can only come from a key argument (containers
+live in `D`, which does not mention the target). So a widened `mvp_beta` agrees with the old one on every
+accepted block, and the stop rule is NOT expected to apply; G7c-3 still needs the invariance lemma
+(new `mvp_beta` = old `mvp_beta` under the copy check of blocks accepted before).
+
 RESUME HERE (G7c-1 DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30
 (0 behind at the time of the commit). G7c-1 is the commit carrying this paragraph; see "G7c-1 DONE" above.
 
@@ -5788,11 +5859,12 @@ at its last check only (`expected 15 PCUIC typing constructors, found 18`, not o
 `Print Assumptions checked_sprop_consistency` identical to G7b-2 (27 IZFU `Z.*` parameters, primitive
 Int63/Float/String axioms).
 
-Next action: G7c-2 (B10: β-redex argument bound by an earlier container FIELD; lambda keys of indexed
-containers). Write its design in this file first (see the notes under "G7c-2" in "G7c design"; the semantic
-side is the crux: `tfields_corr` (`ModelNestedTauCopy.v`) quantifies over arbitrary field values, the β-lemma
-`tau_spec_beta` (`ModelNestedTauCorr.v`) needs the value of the earlier field to be a member of its type).
-Then G7c-3 (multi-binder lambda keys; compiler change in `mvp_beta` with an invariance lemma).
+Next action: G7c-2a as in "G7c-2 design" above (designed from the code, nothing built, no probe run). Order:
+layer 4 (i) first (`tfield_link` with the membership, both transport lemmas of `ModelNestedTauCopy.v`: this is
+the risk), then layer 1, layer 2 (third invariant of `copy_fields_typed`), the rest of layer 4, tests on `pbox`,
+probes, full chain. Then G7c-2b (first find out why `mvp_beta_key_okb` asks `mvp_cmd_index_freeb`), then G7c-3
+(confirm the determination above by a probe, then the compiler change in `mvp_beta` with its invariance lemma).
+Working notes of the G7c-1 session: scratchpad `g7c1-notes.txt`; probe outputs in scratchpad `g7c/`.
 
 Previous RESUME HERE (G7b-2 DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30.
 Commits since the design pass a0b6204f9: 2f74c06e4 (G7a), 33bfacc24 (G7a docs), 688840e13 (G7b design),
