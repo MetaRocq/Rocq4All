@@ -203,7 +203,6 @@ Definition eta_test_prefix : Ast.Env.global_declarations :=
 
 Ltac environment_test_exec :=
   cbv beta iota zeta delta [direct_global_declarations direct_global_declaration
-    direct_constant_check direct_constant_eta direct_constant_eta_view template_cumul_elaborate
     eta_test_prefix eta_test_nat eta_test_h eta_test_zero eta_test_d_type
     direct_constant_declaration direct_constant_view direct_declaration
     direct_freshb direct_registered_tags direct_registered direct_primitive_constant List.filter
