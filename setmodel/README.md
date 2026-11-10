@@ -756,6 +756,14 @@ Gate gaps after E2, item 3, run 7 stage D (2026-11-10): additive only. `ModelNes
 readings over an arbitrary interpretation of the target (`nested_tau_step_at`, `tau_target_genv_at`,
 `genv_target_of`); the τ sections are not switched to them yet (recipe in the handoff, "run 7 stage D").
 
+Gate gaps after E2, item 3, run 8 stage A (2026-11-10): internal refactor, no gate change. The τ transfer
+(`tau_env_model_cons` and the sections `Central`, `CopyCert`, `KeyFit`, `TContainer`, `NewInd`) is now generic
+in the interpretation `gt` of the compiled target (step 4 of the (G) design). Measured: the iteration "compile
+one level, gate the compiled target as a source block" is blocked, because the per-level transfer requires a
+plain compiled target (`tau_block_okb` is false on the intermediate target of `list (list T)`); copies of
+copies (`list (list T)`, `pbox (fun _ => list T)`, M1 to M3) are still refused. A design decision is pending
+(options O1 to O4 in `NESTED_MODEL_HANDOFF.md`, "run 8 stage A").
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

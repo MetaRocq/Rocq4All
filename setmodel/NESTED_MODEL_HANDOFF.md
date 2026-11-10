@@ -9478,6 +9478,7 @@ those off `tg`), `block_step_target_of`, `tau_target_genv_at_ok`, `nested_tau_st
 and `genv_ok gt`), `nested_tau_step_at_rename_on` (under `genv_target_of tg g gt`),
 `tau_target_genv_at_agree`, `nested_tau_step_at_agree`. Verified: whole build exit 0, `pa10.sh` unchanged.
 
+(DONE in run 8 stage A, commit `8c70c8afe`; the recipe below is what was applied.)
 REMAINING for step 4 (started, then REVERTED when context ran out; the tree is green): switch the sections.
 Recipe, checked on `ModelNestedTauCorr.v` up to its first failure (work-in-progress copy in the scratchpad,
 `r7/c/ModelNestedTauCorr.v.wip`, may be lost):
@@ -9499,7 +9500,128 @@ Recipe, checked on `ModelNestedTauCorr.v` up to its first failure (work-in-progr
   (block_step_target_of ..)` and its statement stays the same up to `nested_tau_step_at_eq` (conversion).
 Then steps 1 to 3 of the (G) design.
 
-RESUME HERE (item 3, run 7 stage A: normalizing gate `mvp_env_okb_n` and M0 DONE, 2026-11-10).
+### Item 3, run 8 stage A DONE (2026-11-10): step 4 of (G) finished (τ transfer over a variable target interpretation); the (G) iteration as designed is BLOCKED at `tau_block_okb` (measured); no gate change
+
+Commit `8c70c8afe`. No gate, no public statement, no test changed. MK, ML, M1, M2, M3: NONE reached.
+
+**Step 4 of (G), done.** The sections `Central`, `CopyCert` (`ModelNestedTauCorr.v`), `KeyFit`, `TContainer`
+(`ModelNestedTauSource.v`) and `NewInd` (`ModelNestedTauNewInd.v`) no longer fix the interpretation of the
+compiled target to `block_step g0 tg mt`. They take a variable `gt` with `hgt : genv_ok gt` and (in
+`TContainer`, `NewInd`) `tgof : genv_target_of tg g0 gt`; `g' := tau_target_genv_at gt tg mt caps`,
+`gs := nested_tau_step_at g0 gt kn tg mt caps #|md.(ind_bodies)|`. `tau_env_model_cons` concludes
+`realized_env_model ((kn, InductiveDecl md) :: rest) (nested_tau_step_at g0 gt ..)` from ANY
+`modeled : realized_env_model ((tg, InductiveDecl mt) :: rest) gt`. Its only caller,
+`nested_tau_cons_checked_gen` (`ModelNestedEnv.v`), passes `gt := block_step g tg (mvp_compile ..)`,
+`block_step_ok ..`, `block_step_target_of ..`; its statement is literally unchanged (the conclusion at
+`nested_tau_step` is convertible, `nested_tau_step_at_eq`).
+
+Restated internal lemmas (all inside the functor modules, none public; `NestedEnvConsistency.v` untouched):
+- `ModelNestedTauCorr.v`, `Central` and `CopyCert`: every lemma takes `(gt : genv) (hgt : genv_ok gt)` in the
+  argument positions of the former `(g0 : genv) (hg0 : genv_ok g0)`: `tau_free_interp`, `tau_free_interp_map`,
+  `tau_abstract_agree`, `tau_penv`, `tau_rec_interp`, `tau_field_interp`; `tau_cap_env` (now
+  `tau_cap_env gt mt v ut m Bs cs`: it LOST its `tg` argument, which was only used through `block_step`),
+  `tau_spec`, `tau_ienv_rel`, `tau_mix`, `tau_fd_inv`, `tau_mix_rel`, `tau_ienv_shift`, `tau_ifixed_corr`,
+  `tau_spec_beta`, `tau_idx_corr`, `tau_ifield_corr_of_cert`, `tau_ienv_rel_scons`, `tau_fd_inv_scons`,
+  `tau_ifields_corr_of_cert`, `tau_fields_fixed_eq`, `tau_fields_fixed_refl`, `tau_ifields_cert_indices`,
+  `tau_cap_indices_interp`, `tau_ictor_corr_of_cert`, `tau_ictors_corr_of_cert`, `tau_icopies_corr`.
+- `ModelNestedTauSource.v`, `KeyFit` (17 lemmas, `tau_direct_arg` .. `tau_key_pars_fit`): `gt`, `hgt` in place of
+  `g0`, `hg0`; the hypotheses `modeled`, `Bs_fit`, `cs_fit` read `gt`. `TContainer` (19 lemmas,
+  `tau_lookup_rest` .. `tau_ind_sem_transfer`): context `(g0 : genv) (hg0 : genv_ok g0) (gt : genv)
+  (hgt : genv_ok gt) (caps ..)`, new hypothesis `(tgof : genv_target_of tg g0 gt)` BEFORE `modeled`
+  (`htg` was already a local name there, hence `tgof`). The realized-soundness facts stay on `g0`.
+- `ModelNestedTauNewInd.v`, `NewInd` (49 lemmas): context `(g0 gt : genv)`; hypotheses `(hg0 : genv_ok g0)
+  (hgt : genv_ok gt) (tgof : genv_target_of tg g0 gt)` after `modeled`; `hgs` by `nested_tau_step_at_ok`;
+  `gs_g0_agree` by `nested_tau_step_at_agree`; `g0_gt_agree` from `tgof`; NEW lemma `g0_gt_const`
+  (`g0.(g_const) c u v ≡ gt.(g_const) c u v`, the first component of `tgof`); `gs_gt_rename_on` re-proved from
+  `tgof`. Argument order of `tau_env_model_cons`:
+  `univs retro rest kn md g0 gt caps modeled hg0 hgt tgof wfr modeled0 fkn sht mono ..` (rest unchanged).
+
+**Finding: step 4 is necessary but NOT sufficient; the outside-in iteration "normalize, compile ONE level,
+gate the compiled target as a source block" cannot be closed with the present τ.** The stage B survey looked at
+`block_step` only. The real dependence on a PLAIN target is `blk : tau_block_okb tg mt = true`, a conjunct of
+`mvp_nested_cap_okb` and a hypothesis of `TContainer`, `NewInd`, `tau_env_model_cons`:
+- `tau_field_okb` (`ModelNestedTauCorr.v:61`) asks of every target field classified `ik_fixed` (anything that
+  is neither a direct recursive occurrence nor a Π into the block, `classify_ifield`,
+  `ModelNestedIndexedRealization.v:45`) that it be `tau_free tg`, i.e. not mention the target block at all;
+- this is semantic, not an artefact: on an `ik_fixed` field τ is the IDENTITY (`tau_field`,
+  `ModelNestedTau.v:74-90`: `a ∈ interp .. t ∧ a' ≡ a`). A target field `list T` or a β-redex `key x̄` holds
+  values of the block, which τ must translate (it strips the captured parameters of the copies), so τ would have
+  to act THROUGH the container. No such action (a relational / functorial action of a container on τ) exists.
+MEASURED (scratch `r7/T2.v`, over `pbox_env`): the intermediate target a one-level compile of
+`T := node : list (list T) -> T` would produce, `T := lnode : L -> T; L := nil | cons : list T -> L -> L`
+(built from the compiled target of `nmc_listtree_block` by wrapping the head field of `cons`):
+`tau_block_okb tg mt1 = false` with `tau_nopib tg mt1 xpredT = true` (so the failing conjunct is
+`tau_fields_okb`), against `tau_block_okb = true` on the plain target; and `mvp_nested_cap_okb pbox_env tg mt1
+= true`, `mvp_fields_okb .. = true`: the intermediate target IS acceptable as a source block (step 2 of (G) is
+fine on this instance); what fails is the transfer from its model back to the declared block.
+MEASURED (scratch `r7/T3.v`): the hand un-nested MUTUAL source block
+`T := lnode : list L1 -> T; L1 := lnil | lcons : T -> L1 -> L1` (and the variant with a second field `L1`) is
+accepted TODAY: all fifteen conjuncts and `mvp_nested_cap_okb` true, `mvp_env_okb_x = mvp_env_okb_n [] = true`;
+its compiled target is the plain three-body block `[lnode : #2]; [lnil; lcons : #0 -> #1 -> #1];
+[nil; cons : #1 -> #2 -> #2]`, exactly the flat target wanted for `list (list T)`.
+NOT measured, by reading and reasoning only: (a) inside-out order has the same obstruction (after un-nesting
+the inner occurrence the remaining field `list L1` is `ik_fixed` and mentions the target); (b) when a level has
+NO capture (`caps ≡ 0`) τ is the identity (`tau_identity`, `tau_img_identity`) and the `tau_free` requirement is
+incidental, but `interp g' t ≡ interp gt t` on fields mentioning `tg` still needs a congruence lemma that does
+not exist; (c) the real block needs captures below the first level: `All_local_env (lift_typing typing Σ) Γ`
+is capture-free at level 1 (`Σ` is a parameter), but the normalized field of the copy,
+`prod unit (sigT (fun s => prod (typing Σ Γ t (tSort s)) ..))`, has key arguments mentioning the copy's own
+fields `Γ`, `t`.
+
+**Options (a decision is needed; each changes scope, none is settled by the rulings in force).**
+- (O1) Give τ a relational action on container occurrences (for a strictly positive container `C` and a
+  relation `R` on the block values, the lifting `C R` on `interp (C K)`), replacing the identity clause on
+  `ik_fixed` fields that mention `tg`. Keeps the one-level iteration and the certificate tree of the (G)
+  design; a new semantic development on top of `ModelNestedTau*.v` (τ is today a FUNCTION defined by recursion
+  on the target's own constructors; a container's values are not built from them).
+- (O2) FLAT multi-level compile: one compile along the certificate tree to the plain final target, one τ with
+  composite captures. The generic core already has the needed case `(ik_fixed, ik_rec)` (source container
+  occurrence against a target copy body: `interp g wc Ec tc ≡ timg j ..`, `ModelNestedTauCopy.v:119`). A key
+  argument that is itself a container occurrence then behaves like a `nested_arg` key pointing at an EARLIER
+  COPY instead of a source body: `tau_key_pars_fit` gets one more case, proved by induction on the order of the
+  copies (inner first). Cost is on the syntactic side: `mvp_key_arg` (`NestedMvpIContainer.v:196`), the compile
+  (`NestedMvpCompile.v`, `mvp_key`, `mvp_keys`, `mvp_copy_field_m`, `mvp_copies`) and its typing
+  (`NestedMvpTarget.v`, `NestedMvpCtorTyping.v`, about 9000 lines tied to the three present key classes). The
+  measurement on the un-nested block above shows the flat target is what the present compile already emits when
+  the inner copy is a declared body.
+- (O3) Capture-free intermediate levels only (τ = identity there, plus the congruence lemma of (b)). Reaches the
+  synthetic MK / ML; by (c) it is NOT on the path to the real block.
+- (O4) Source-level un-nesting as a pre-pass, in the style of the normalizing arm: replace an inner container
+  occurrence at an accepted key by a new body of the declared block (the measured accepted shape), and transport
+  the model back (`ModelNestedNormBlock.v` style, plus "a declared copy is the container at its key"). Only for
+  inner occurrences closed over the block parameters: a captured occurrence would need an indexed or
+  non-uniformly parameterized new body. Same scope limit as (O3).
+Recommendation of the run that found this (opinion): (O2); (O1) is the alternative if the certificate tree and
+the opaque-key story of run 6 must be kept as designed. In both, M2 / M3 (opaque key `fun x̄ => stuck`) still
+need the copy fields `key x̄` to be normalized BEFORE they are classified, i.e. normalization interleaved with
+the enumeration of the copies, not a pass after the compile.
+
+Verified at `8c70c8afe`: whole `setmodel` build exit 0 (`mkall.sh`); `pa10.sh`: 17 public theorems, each 27
+`Z.*` parameters plus the 33 primitive Int63 / Float / String names, nothing else; the diff has no
+`Admitted` / `admit` / `Axiom` / `Parameter` / fuel; `NestedEnvConsistency.v` and every gate definition
+untouched (the diff is 4 files, 76 insertions, 81 deletions, proofs and section contexts only).
+
+RESUME HERE (item 3, run 8 stage A: step 4 of (G) done; iteration blocked at `tau_block_okb`, DECISION NEEDED, 2026-11-10).
+Branch `setmodel-m5`, do NOT rebase, never push. Rulings unchanged (class (c) out of scope; η-lift β undecided,
+implement nothing; elaborator inserts lifts only; `ncs` stays an explicit argument; the normalizing arm stays
+cap-gate-only; public statements untouched). Read the section just above first. State: the τ transfer is
+generic in the target interpretation (`tau_env_model_cons` over `gt`, `genv_target_of`), which every option
+below can use; NO gate accepts `list (list T)` (K), `pbox (fun _ => list T)` (L) or any of M1 to M3. Do not
+start steps 1 to 3 of the (G) design as written in "run 6": the per-level τ transfer requires a plain compiled
+target (`tau_block_okb`), measured. Wait for the choice among (O1) relational action of containers on τ,
+(O2) flat multi-level compile with one τ (recommended), (O3) / (O4) capture-free only. If (O2) is chosen, a
+first narrow version: accept in `mvp_key_arg` a key argument that is a container occurrence whose own key
+arguments are `nested_arg` (the (K) shape, no lambda), make `mvp_keys` enumerate the inner occurrence first and
+`mvp_copy_field_m` rewrite the instantiated copy field to the inner copy; target to reproduce: the compiled
+target of the un-nested mutual block (probe `r7/T3.v`); then the `tau_key_pars_fit` case. Independent of the
+choice and still open: the ten conjuncts of the real block under `mvp_env_okb_n` (not measured), the real
+fields behind no ruling (`type_Fix` 11; `type_Conv` 8 = `convSpec0`; the let-in fields `type_Case` 10, 11).
+Scratch (scratchpad): `mk.sh` / `mkk.sh` (bare names), `mkall.sh`, `pa10.sh`, `r7/rc.sh <name>`; probes
+`r7/T1.v` ((K)/(L) conjuncts), `r7/T2.v` (`tau_block_okb` on the intermediate target; needs
+`Import E.Tau E.TauGenv E.TauCorr` and `Require ModelNestedTau`), `r7/T3.v` (un-nested mutual block);
+`r7/c/*.pre4` (τ files before the switch).
+
+Previous RESUME HERE (item 3, run 7 stage A: normalizing gate `mvp_env_okb_n` and M0 DONE, 2026-11-10).
 Branch `setmodel-m5`; do NOT rebase, never push. Rulings as in run 6 stage A (1: class (c) out of scope; 2: the
 η-lift β undecided, implement nothing; 3: elaborator may descend into `tCase` etc., low priority; 5 done). The
 gate `mvp_env_okb_n` / `mvp_env_okb_nu`, `genv_checked_n` and the `_n` / `_nu` theorems exist (section above);
