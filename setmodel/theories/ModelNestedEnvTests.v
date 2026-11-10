@@ -8,7 +8,7 @@ From MetaRocq.PCUIC Require Import PCUICAst.
 From MetaRocq.SetModel Require Import SetTheory NestedMutualSyntax NestedMutualSyntaxTests
   NestedMutualDeclarations NestedMutualDeclarationsTests NestedMutualBoxTests ModelNestedUniverseGuardTests
   NestedSupportedTarget NestedMvpCompile NestedMvpTarget NestedRepeatedSpecializationTests
-  NestedMvpCompileTests NestedMvpInfer ModelNestedGenv ModelNestedEnv.
+  NestedMvpCompileTests NestedMvpInfer NestedMvpNorm NestedMvpNormPass ModelNestedGenv ModelNestedEnv.
 (* E2: the checks of this file are stated at the external inputs that refuse
    every lift ([mvp_orc_none]), i.e. at the gate as it was before E2. *)
 #[local] Existing Instance NestedMvpInfer.mvp_orc_none.
@@ -1133,6 +1133,28 @@ Definition k1_block (c : kername) (s : Sort.t) (key : term) := k1_block_f c s s 
 Definition k1_lying_orc : mvp_orc := {| mvp_upb := fun _ _ => true; mvp_tbl := []; mvp_extb := false |}.
 Definition k1_up := tUp Sort.type0 Sort.type1.
 Definition k1_list t := tInd (mkInd nmc_list_name 0) [] [t].
+
+(** M0 of the normalizing gate [mvp_env_okb_n] (item 3, option N-B): a
+    synthetic environment [nn_env] with a transparent constant
+    [nn_wrap : Type0 -> Type0 := fun X => list X] over [list] and [nat], and
+    the block [ListTree := lnode : nn_wrap ListTree -> ListTree].  The field
+    reaches the block only through the constant: every earlier gate refuses
+    it.  The certificate [nn_cert] (unfold the head, then beta) normalizes the
+    field to [list ListTree], the block of [nmc_listtree_block]. *)
+Definition nn_wrap_name : kername := (MPfile [], "nn_wrap").
+Definition nn_wrap_body := tLambda nm_name cvc_s1 cvc_s1 (tSort Sort.type0) (tSort Sort.type0) (cvc_list (tRel 0)).
+Definition nn_env := (nn_wrap_name, ConstantDecl (cva_const cvc_arrow (Some nn_wrap_body))) :: nmc_ln_env.
+(** The neighbour whose constant has no body: [nc_delta] cannot be replayed. *)
+Definition nn_env_opaque := (nn_wrap_name, ConstantDecl (cva_const cvc_arrow None)) :: nmc_ln_env.
+Definition nn_tree_view (F : term) :=
+ {| nbv_name := "ListTree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("lnode", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant F) (ncv_result []))] |}.
+Definition nn_block (F : term) := nested_declaration_block nm_source Monomorphic_ctx [] [nn_tree_view F] [].
+Definition nn_field := cvc_app nn_wrap_name nrs_tree.
+Definition nn_nat_field := cvc_app nn_wrap_name nmc_nat.
+Definition nn_cert := nc_seq (nc_fun nc_delta) nc_beta.
+Definition nn_ncs := [(nn_field, nn_cert)].
 
 Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import E := ModelNestedEnv.ModelNestedEnv Z C.
@@ -3084,5 +3106,59 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof. vm_compute. reflexivity. Qed.
   (** Previous targets: as for the other oracle steps, [mvp_compile] has no
       external-input argument, so no compiled target depends on this step. *)
+
+  (** M0 of the normalizing gate [mvp_env_okb_n].  The verdicts are, in
+      order: the four alternatives of [mvp_env_okb_x] on the block, the
+      normalizing arm [mvp_nested_norm_okb], the gate [mvp_env_okb_x] and the
+      gate [mvp_env_okb_n] on the whole environment. *)
+  Definition nn_verdicts ncs env md :=
+    (mvp_block_okb_x env nm_source md, mvp_nested_norm_okb ncs env nm_source md,
+     mvp_env_okb_x ((nm_source, InductiveDecl md) :: env), mvp_env_okb_n ncs ((nm_source, InductiveDecl md) :: env)).
+  Example nn_env_ok : mvp_env_okb nn_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** The pass: the normalized block is literally the block declared with the
+      normal form, [nmc_listtree_block]. *)
+  Example nn_pass : mvp_norm_block (mvp_norm_lk nn_env nm_source (nn_block nn_field)) nn_ncs nm_source (nn_block nn_field)
+     = Some nmc_listtree_block.
+  Proof. vm_compute. reflexivity. Qed.
+  (** Accepted: refused by every alternative of [mvp_env_okb_x], accepted by
+      the normalizing arm. *)
+  Example nn_m0_accepted : nn_verdicts nn_ncs nn_env (nn_block nn_field) = (false, true, false, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Refused neighbours: no certificate (the field is kept, and it is not a
+      shape of the cap gate); a certificate for another field; a certificate
+      that does not replay ([nc_beta] on a constant head); a certificate that
+      stops at the beta-redex; the constant without body. *)
+  Example nn_m0_no_cert : nn_verdicts [] nn_env (nn_block nn_field) = (false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  Example nn_m0_other_key : nn_verdicts [(nn_nat_field, nn_cert)] nn_env (nn_block nn_field) = (false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  Example nn_m0_bad_cert : nn_verdicts [(nn_field, nc_beta)] nn_env (nn_block nn_field) = (false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  Example nn_m0_partial_cert : nn_verdicts [(nn_field, nc_fun nc_delta)] nn_env (nn_block nn_field) = (false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  Example nn_m0_opaque : nn_verdicts nn_ncs nn_env_opaque (nn_block nn_field) = (false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Previously accepted blocks keep their path whatever the table says:
+      the block declared with the normal form, and a block whose field
+      [nn_wrap nat] does not mention the block (a plain block), are accepted
+      by [mvp_env_okb_x]; [genv_checked_n] then takes the step of
+      [genv_checked] ([genv_checked_n_x], [mvp_env_okb_n_of_x]). *)
+  Example nn_m0_direct : nn_verdicts nn_ncs nn_env nmc_listtree_block = (true, true, true, true)
+    /\ nn_verdicts [] nn_env nmc_listtree_block = (true, true, true, true).
+  Proof. split; vm_compute; reflexivity. Qed.
+  Example nn_m0_plain : nn_verdicts [(nn_nat_field, nn_cert)] nn_env (nn_block nn_nat_field) = (true, true, true, true)
+    /\ nn_verdicts [] nn_env (nn_block nn_nat_field) = (true, true, true, true).
+  Proof. split; vm_compute; reflexivity. Qed.
+  Example nn_m0_direct_same : genv_checked_n nn_ncs ((nm_source, InductiveDecl nmc_listtree_block) :: nn_env)
+    = genv_checked ((nm_source, InductiveDecl nmc_listtree_block) :: nn_env).
+  Proof. apply genv_checked_n_x. vm_compute. reflexivity. Qed.
+  (** Previous targets: the target the normalizing arm compiles is the target
+      of the block declared with the normal form, and the constant in the
+      environment does not change it. *)
+  Example nn_m0_target :
+    mvp_compile nn_env nm_source (mvp_target_name nn_env nm_source) nmc_listtree_block
+    = mvp_compile nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) nmc_listtree_block.
+  Proof. vm_compute. reflexivity. Qed.
 
 End ModelNestedEnvTests.

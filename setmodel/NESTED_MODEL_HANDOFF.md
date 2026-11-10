@@ -9247,7 +9247,155 @@ of the class, `positive_constructor_weaken` and `positive_constructor_complete`,
 yet. Milestones: M1, M2, M3 NOT reached; no gate change in this run; the synthetic environment is not
 written yet.
 
-RESUME HERE (item 3, run 6 stage B: D6 block-level semantic transport DONE, 2026-11-10).
+### Item 3, run 7 stage A DONE (2026-11-10): steps (1) to (5), the normalizing gate `mvp_env_okb_n`, M0
+
+The six remaining steps of run 6: (1) D5, (2) `tele_ceqv` from typed certificates, (3) ruling 5, (4) the gate
+arm and the `_n` theorems, (5) the synthetic environment and M0 are DONE. (6) (U), (K), (L), (G) is not started.
+**M0 passes in the repository gate.** M1, M2, M3 not reached.
+
+**New file `theories/NestedMvpNormPass.v`** (top level, no functor, 559 lines; in `_RocqProject.in` after
+`NestedMvpNormTests.v`).
+- Trivial criterion (D5): `mvp_triv_pc : PositivityCriterion := {| positive_constructor _ _ _ _ _ := unit |}`,
+  `mvp_triv_pst : @PositivityStable mvp_triv_pc`, `mvp_triv_accepts : accepts_production_positivity mvp_triv_pc`.
+- The pass (D2), `Section Pass` over `lk : kername -> option global_decl`, `ncs : list (term × mvp_nc)`, `kn`:
+  `mvp_ncert t` (first entry of `ncs` whose key `== t`, else `nc_id`); `mvp_nonrecb t` (the head of
+  `(FixShape.decompose_prods t sProp)` is not a `tInd` of `kn`); `mvp_norm_decl d` (REFUSES let-in fields;
+  `t' := mvp_nred lk (mvp_ncert d.type) d.type`, refuses when the replay fails; requires
+  `(t' == d.type) || mvp_nonrecb d.type`; result `vass d.name d.sort t'`); `mvp_ctor_type md i b args idx` (the
+  `cstr_eq` formula); `mvp_norm_ctor`, `mvp_norm_body` (requires `ind_projs = []`), `mvp_norm_block md : option
+  mutual_inductive_body` (requires `forallb is_assumption md.(ind_params)` and `pcuic_inductive_variance_ok kn md'`,
+  the latter because `onVariance` is a boolean on the whole block). Option maps `mvp_omap`, `mvp_omapi` with
+  `mvp_omap_All2`, `mvp_omap_Forall2`, `mvp_omapi_nth`, `mvp_omapi_nth_rev`, `mvp_omapi_map`, `mvp_omapi_Forall2`.
+  Inversions `mvp_norm_decl_inv`, `mvp_norm_body_inv`, `mvp_norm_block_inv`; `mvp_norm_arities :
+  arities_decl md' = arities_decl md`.
+- `Section Conv` (generic criterion): `nconv_ctx Σ Γ Δ Δ'` (per position a GUARDED conversion: typing of the
+  declared type in the DECLARED prefix gives `convSpec0 .. A A' (tSort s)`), `mvp_norm_args_nconv` (from the pass
+  equation, by `mvp_nred_sound`), `nconv_ctx_refl`, `nconv_it_mkProd` (congruence of `it_mkProd_or_LetIn` by
+  `conv_Prod`), `nconv_wf` (`wf_local (Γ,,,Δ) -> wf_local (Γ,,,Δ') × conv_ctx Σ (Γ,,,Δ') (Γ,,,Δ)`), `nconv_sorts`.
+- `Section OnInd`: `mvp_norm_on_constructor` (`on_ctype` by `nconv_it_mkProd` twice + `conv_typing`; `on_cargs`
+  by `nconv_sorts`; `on_cindices` by `context_conversion_typing`; positivity is `tt`), `mvp_norm_cover`,
+  `mvp_norm_on_body`, `Theorem mvp_norm_on_inductive : wf (arities_env Σ kn md).1 -> (lk = lookup of the arities
+  environment) -> on_inductive(production) Σ kn md -> mvp_norm_block lk ncs kn md = Some md' ->
+  on_inductive (pc := mvp_triv_pc) (lift_typing typing) Σ kn md'`.
+- `tconv_ctx Σ Γ Δ Δ'` (unguarded per-position `convSpec0` in the declared prefix), `nconv_tconv`, `tconv_ctx_map`.
+  `mvp_norm_lk rest kn md := lookup_global ((kn, InductiveDecl (arities_decl md)) :: rest)`: THE lookup the gate
+  replays certificates with (a certificate may unfold constants of `rest` and see the ARITIES of the block, never
+  its constructors). `Section Block`: `mvp_norm_wf_arities`, `mvp_norm_oi` (`on_inductive md'` at the trivial
+  criterion in `rest`), `mvp_norm_wf` (`wf (positivity_criterion := mvp_triv_pc)` of `(kn, md') :: rest`),
+  `mvp_norm_conv_up` (`weakening_env_convSpec0_lookup` + `PCUICCompletion.conv_complete` at the trivial
+  criterion), `Theorem mvp_norm_fields : tconv_ctx (Σn, φ) md.(ind_params) c.(cstr_args) c'.(cstr_args)` for
+  matching constructors.
+
+**`theories/ModelNestedNormBlock.v`** (extended). Top level: `mvp_nonrecb_nb`, `mvp_norm_nb_block :
+mvp_norm_block .. = Some md' -> nb_block kn md md'`, `mvp_norm_args_assumptions`. In the functor:
+`tele_ceqv_snoc`, `tconv_ctx_length`, `tconv_tele_ceqv : (convSpec0 -> Pcm in (Σ, φ)) -> satisfies w .. ->
+tconv_ctx (Σ, φ) Γ Δ Δ' -> tele_ceqv g w Γ (rev Δ) (rev Δ')` (step (2); the `Pcm` reading is the second
+component of `realized_sound_in` at the model of the NORMALIZED environment, with `Σ0 := rest`).
+
+**Ruling 5 (step (3)).** RESTATED internal lemmas, all in `Section Env` of `theories/NestedMvpBodyCheck.v`: the
+section now has `Context {pc : PositivityCriterion} {mvp_pst : PositivityStable}` (before: a local instance at
+the production criterion) and `(wfp : wf (positivity_criterion := pcuic_positivity_criterion) Σ0)
+(acc : accepts_production_positivity pc)` in place of `(wfΣ0 : wf Σ0)` (now `Let wfΣ0 :=
+wf_production_transfer acc Σ0 wfp`); the source `onI` is at `pc`. Every lemma of the section therefore gained
+the parameter `pc` (checked with `Check @..`): `mvp_original_indices_eq`, `mvp_original_arity_wf`,
+`mvp_params_wf_ext`, `mvp_original_arity_check`, `mvp_copy_arity_wf`, `mvp_copy_arity_check`,
+`mvp_arities_check`, `mvp_params_typed_ext`, `mvp_target_arities_wf` (conclusion now PINNED at the production
+criterion), `mvp_original_body_check`, `mvp_copy_body_check`, `mvp_bodies_check`, `mvp_params_valid`,
+`mvp_params_typed` (14 lemmas; `mvp_params_wf_ext`, `mvp_params_typed_ext`, `mvp_params_typed` gained only `pc`,
+the others also `acc`, most also `mvp_pst`). NEW next to them: `mvp_target_arities_wf_pc` (the same at `pc`) and
+`Theorem mvp_compiled_target_environment_gen` (source `on_inductive` at any criterion that accepts the production
+one; the TARGET environment is well formed at the PRODUCTION criterion). UNCHANGED statements, new proofs:
+`mvp_compiled_target_environment` (the `_gen` theorem at the production criterion, `acc := fun .. h => h`),
+`mvp_compiled_target_model`. In `theories/ModelNestedEnv.v`, `Section WithOrc2`, NEW lemmas next to the old ones
+(old statements literally unchanged, old proofs now call them): `mvp_occurrences_okb_bounded`,
+`nested_target_step_cap_gen`, `Theorem nested_tau_cons_checked_gen {pc} {pst}` (source `on_inductive` at `pc`,
+hypotheses `wf(production) rest`, `accepts_production_positivity pc`, and the scope closedness
+`mvp_closedb (declared_name ..) md` as a HYPOTHESIS, because `G.ind_closed_typed` is production-only; the
+generic `_typed` lemmas of `ModelTypedOccurrences.v` are used at `wf_production_transfer acc _ wfr`).
+`nested_tau_cons_checked` is the `_gen` theorem at the production criterion with `mvp_closedb_typed`. No public
+statement changed. Proof pitfall: under a binder `{pc}`, `wf X` resolves to `pc`; pin production with
+`(positivity_criterion := pcuic_positivity_criterion)`.
+
+**The gate (step (4)), end of the functor of `theories/ModelNestedEnv.v`.** The functor now
+`Include`s `ModelNestedNormBlock.ModelNestedNormBlock Z C` (which includes `ModelNestedTauCert`).
+- DEVIATION from D1, to keep ruling D3 (b) literal: the certificate table is NOT a field of the class `mvp_orc`
+  (that would touch its six explicit records and the existing definitions); it is an explicit argument
+  `ncs : list (term × mvp_nc)` of the new gate, of the new interpretation and of the `_n` theorems. Same trust:
+  untrusted input, every entry replayed by `mvp_nred`.
+- `Section AtNone3`: `genv_block_step g rest kn md` (the block step of `genv_checked`, named) and
+  `genv_checked_block` (by `reflexivity`); `nested_tau_step_agree`.
+- `Section Normalizing` (`{orc}`, `ncs`): `genv_norm_step g rest kn md'` (`nested_tau_step` at the compiled
+  target and caps of `md'`); `mvp_block_okb_x rest kn md` (the four alternatives of `mvp_env_okb_x`);
+  `mvp_nested_norm_okb rest kn md := match mvp_norm_block (mvp_norm_lk rest kn md) ncs kn md with Some md' =>
+  negb (is_nil md.(ind_bodies)) && closedu_mindb md && mvp_closedb (declared_name (.. (kn, md') :: rest ..)) md'
+  && mvp_nested_cap_okb (orc := orc) rest kn md' | None => false end`;
+  `Fixpoint mvp_env_okb_n` (per block `(mvp_block_okb_x rest kn md || mvp_nested_norm_okb rest kn md) && ..`);
+  `mvp_env_okb_n_of_x : mvp_env_okb_x decls -> mvp_env_okb_n decls` (same oracle, any table), `mvp_env_okb_n_of`;
+  `Fixpoint genv_checked_n` (per block: the step of `genv_checked` when `mvp_block_okb_x` holds, else
+  `genv_norm_step` at the normalized block); `genv_checked_n_x : mvp_env_okb_x decls -> genv_checked_n decls =
+  genv_checked decls` (previous interpretations and compiled targets unchanged);
+  `Theorem nested_norm_cons_checked` (one block: `mvp_norm_oi`, `nested_tau_cons_checked_gen` at
+  `mvp_triv_pc`, then `nb_env_model_cons_tele` with `tconv_tele_ceqv` and `mvp_norm_fields`);
+  `Theorem nested_env_model_n` (the `_x` proof with the extra case). After the section: `mvp_env_okb_nu Σ pairs
+  tbl ncs` (the `_u` oracle), `mvp_env_okb_nu_of_u`, `genv_checked_nu_u`.
+- DECIDABLE RESTRICTIONS of the normalizing arm (each a boolean of `mvp_nested_norm_okb` or of the pass):
+  (i) every certificate replays (`mvp_nred` at `mvp_norm_lk`); (ii) no let-in constructor argument in the block
+  (the pass refuses the whole block: `type_Case` 10/11 and `type_Conv` 8's container are not concerned, the
+  restriction is on the fields of the block being normalized, and the real `typing` block has none); (iii) a
+  CHANGED field is not a recursive argument of the declared block (`mvp_nonrecb`); (iv) no projections; (v)
+  parameters are assumptions; (vi) `pcuic_inductive_variance_ok kn md'`; (vii) at least one body; (viii)
+  `closedu_mindb md`; (ix) scope closedness of `md'` (`mvp_closedb`, a typed FACT for the declared block, a
+  CHECK for the normalized one); (x) the normalized block passes the CAP gate `mvp_nested_cap_okb` (so it is
+  monomorphic, and a normal form that only the plain or the closed gate accept is not taken by this arm: the
+  cap gate does accept plain blocks, measured on `nn_wrap nat`). The arm is only tried after the four old
+  alternatives.
+- `theories/NestedEnvConsistency.v` (existing statements untouched; the import line gained `NestedMvpNorm`):
+  core `checked_model_n`, `checked_consistency_gen_n`, `checked_empty_inductive_n`, `checked_consistency_gen_nu`,
+  `checked_empty_inductive_nu`; public, in `NestedEnvConsistency (Z : IZFU)`: `checked_model_n`,
+  `checked_sprop_consistency_n`, `checked_prop_consistency_n`, `checked_empty_inductive_n` (hypotheses of the
+  `_x` theorems with `mvp_env_okb_n ncs ..` and the extra argument `ncs`), and
+  `checked_{sprop_consistency,prop_consistency,empty_inductive}_nu` (gate `mvp_env_okb_nu Σ.1 pairs tbl ncs`).
+
+**M0 (step (5)), `theories/ModelNestedEnvTests.v`.** Synthetic environment `nn_env`: the constant
+`nn_wrap : Type0 -> Type0 := fun X => list X` over `nmc_ln_env` (`list`, `nat`); block `nn_block nn_field`
+= `ListTree := lnode : nn_wrap ListTree -> ListTree`; table `nn_ncs = [(nn_field, nc_seq (nc_fun nc_delta)
+nc_beta)]`. Verdict tuple `nn_verdicts ncs env md` = (`mvp_block_okb_x`, `mvp_nested_norm_okb`,
+`mvp_env_okb_x`, `mvp_env_okb_n`). Examples: `nn_env_ok`; `nn_pass` (the pass returns literally
+`nmc_listtree_block`); `nn_m0_accepted` = `(false, true, false, true)`; refused neighbours, all
+`(false, false, false, false)`: `nn_m0_no_cert`, `nn_m0_other_key`, `nn_m0_bad_cert` (`nc_beta` on a constant
+head), `nn_m0_partial_cert` (δ only, the β-redex stays), `nn_m0_opaque` (constant without body); previous paths:
+`nn_m0_direct`, `nn_m0_plain` (all four `true`, with and without table), `nn_m0_direct_same`
+(`genv_checked_n = genv_checked` by `genv_checked_n_x`), `nn_m0_target` (same compiled target). As everywhere
+in that file the environment is hand-built syntax and the tests are BOOLEAN verdicts: `wf_ext nn_env` is not
+proved, so `checked_model_n` is not instantiated on it.
+
+**Verification of this stage.** Whole build `make -k -j16` exit 0 (about 55 s: the changed files had been
+compiled one by one before). `Print Assumptions` (`k1/pa/PA10.v`, `pa10.sh`) on the 10 old public theorems
+and the 7 new ones: 17 blocks, each exactly 27 `Z.*` + 33 primitive Int63 / Float / String names. Diff of
+`setmodel/` has no `Admitted`, `admit`, `Axiom`, `Parameter`, fuel; the only removed line of
+`NestedEnvConsistency.v` is its import line. NOT run at this stage: `fullchain_g7.sh`, the tool tests.
+
+RESUME HERE (item 3, run 7 stage A: normalizing gate `mvp_env_okb_n` and M0 DONE, 2026-11-10).
+Branch `setmodel-m5`; do NOT rebase, never push. Rulings as in run 6 stage A (1: class (c) out of scope; 2: the
+η-lift β undecided, implement nothing; 3: elaborator may descend into `tCase` etc., low priority; 5 done). The
+gate `mvp_env_okb_n` / `mvp_env_okb_nu`, `genv_checked_n` and the `_n` / `_nu` theorems exist (section above);
+the ten conjuncts on the real block were NOT re-measured with the new gate (EXPECTED, not checked: with an empty
+table the pass returns the block itself up to the rebuilt `cstr_type`, so the arm adds nothing to the cap
+alternative of `mvp_env_okb_u`; only `mvp_env_okb_nu_of_u` is proved). Next: step (6). M1 (a β-redex field of the `type_Prod` shape, `lift_typing`-style
+constants over a `Judge` record, normal form `prod unit (sigT ..)` under a lift) needs (U) the lift in the
+normal form (`nc_up` exists in the replayer; the cap gate must accept the normal form at the oracle of the
+synthetic environment), (K) a container applied to non-uniform arguments and (L) a λ key; first measure, on a
+synthetic block in `ModelNestedEnvTests.v` style, which conjunct of `mvp_nested_cap_checksb` refuses the normal
+form, exactly as `nn_verdicts` does for M0. M2 / M3 need (G), the opaque key: "normalize, then compile ONE
+level" along a certificate tree; the arm of this stage normalizes ONCE, before the cap gate, so (G) needs either
+a second pass on the compiled target or certificates keyed at the copies. Known limits of the arm to lift when a
+milestone asks for it: let-in fields refuse the block; changed fields must be non-recursive in the declared
+block; the normal form must pass the cap gate (not the closed gate).
+Scratch (scratchpad): `mk.sh` / `mke.sh` (bare names), `mkall.sh`, `pa10.sh` (old + new public theorems),
+`r7/rc.sh <name>` (compile a probe `r7/<name>.v` against the project), `r7/T0.v` (M0 probe),
+`notes/run7.txt` (facts and upstream statements used), `r7/*.orig` (files before ruling 5).
+
+Previous RESUME HERE (item 3, run 6 stage B: D6 block-level semantic transport DONE, 2026-11-10).
 Branch `setmodel-m5`; the commit carrying this paragraph adds `theories/ModelNestedNormBlock.v` (a leaf) and
 one line of `_RocqProject.in`. Do NOT rebase, never push. Decisions and rulings as in stage A. The ten
 conjuncts on the real block and the classified table are unchanged (nothing is wired to the gate). Next, in

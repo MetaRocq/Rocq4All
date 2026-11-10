@@ -728,6 +728,17 @@ types that denote the same sets (`nb_env_model_cons`, `nb_env_model_cons_tele`).
 universe-closed, no projections, changed fields are not recursive arguments. See the handoff, "Item 3, run 6
 stage B DONE".
 
+Gate gaps after E2, item 3, run 7 stage A (2026-11-10): the normalizing gate exists. New gate
+`mvp_env_okb_n ncs` (and `mvp_env_okb_nu` at the memo oracle) = the alternatives of `mvp_env_okb_x`, or: the
+block, with its constructor argument types replaced by the reducts of replayed certificates (`ncs`, untrusted),
+passes the cap gate. New theorems `checked_model_n`, `checked_{sprop_consistency,prop_consistency,
+empty_inductive}_n` and `_nu`; the existing gates, interpretations and statements are untouched
+(`mvp_env_okb_x -> mvp_env_okb_n`, `genv_checked_n = genv_checked` on environments the old gate accepts). The
+model of the declared block is obtained from the model of the normalized one by semantic transport; the
+normalized block is well formed at a trivial positivity criterion (ruling 5). M0 passes: a block
+`ListTree := lnode : wrap ListTree -> ListTree` with `wrap := fun X => list X` is accepted with the certificate
+"unfold, then beta" and refused by every earlier gate. See the handoff, "Item 3, run 7 stage A DONE".
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
