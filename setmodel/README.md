@@ -400,8 +400,18 @@ closed gate, which is unchanged), and the capture-mode correspondence of
 container fields (`tfield_link`) carries the membership of fixed field values.
 Restrictions pinned by rejected tests (`pboxd_lam_*`, `pboxr_lam_*`,
 `pboxb_lam_*`): the earlier field is fixed, not a β-field, and its type is
-syntactically the closed domain of the lambda. Next is G7c-2b (lambda keys of
-indexed containers), then G7c-3 (multi-binder lambda keys).
+syntactically the closed domain of the lambda. G7c-2b is done (2026-11-10):
+in the capture mode a lambda key may be an argument of an indexed container
+(`pall (P : nat -> Type) : nat -> Type` with
+`pallS (n : nat) (p : P n) (r : pall P n) : pall P (S n)`, tests `pall_lam_*`,
+`kidx_pall_*`), provided the indices of recursive fields and of the result
+mention only fields before the first β-field (`mvp_blead_okb`; rejected pins
+`pallbad_lam_*`, `pallres_lam_*`); the closed gate is unchanged. G7c-3
+(multi-binder lambda keys) is stopped for a decision: such keys are not
+recognised as key arguments at all today (no copy is made and
+`mvp_fields_okb` rejects the block in both modes, tests `p2box_lam_*`,
+`pf2box_lam_*`), so the stage is larger than a compiler change in `mvp_beta`;
+see "G7c-3 probe" in `NESTED_MODEL_HANDOFF.md`.
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model

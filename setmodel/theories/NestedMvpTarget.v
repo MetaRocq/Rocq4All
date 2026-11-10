@@ -2591,9 +2591,30 @@ Fixpoint mvp_blead (k : mvp_key) (q : nat) (A : context) : nat :=
 Definition mvp_cmd_index_freeb (cmd : mutual_inductive_body) : bool :=
   forallb (fun cb => is_nil cb.(ind_indices) && forallb (fun c => is_nil c.(cstr_indices)) cb.(ind_ctors)) cmd.(ind_bodies).
 
+(** G7c-2b: the lead checks of an indexed container at the β-lead [mvp_blead]
+    (indices of recursive fields and of the result mention only the fields before
+    the first β-field). *)
+Definition mvp_blead_okb (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+  forallb (fun bc => forallb (fun c =>
+    mvp_lead_ctorb_at Σ k.1.1 cmd (mvp_blead k 0 (List.rev c.(cstr_args))) bc c) bc.(ind_ctors)) cmd.(ind_bodies).
+
+(** The index side of the key check: no index at all, or no β-field (then the
+    lead checks of [mvp_copy_lead_okb] apply as they are), or -- with the field
+    accumulator only, i.e. never in the closed gate -- the lead checks at the β-lead. *)
+Definition mvp_beta_idx_okb (fd : option (list term)) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+  mvp_cmd_index_freeb cmd || mvp_ctors_allb cmd (mvp_no_betab k 0) ||
+  match fd with Some _ => mvp_blead_okb k cmd | None => false end.
+
 Definition mvp_beta_key_okb (alt : nat -> term -> sort -> bool) (fd : option (list term)) (m : nat) (cd : list term) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
   mvp_ctors_allb cmd (mvp_beta_fieldsb alt fd m cd k cmd false 0) &&
-  (mvp_cmd_index_freeb cmd || mvp_ctors_allb cmd (mvp_no_betab k 0)).
+  mvp_beta_idx_okb fd k cmd.
+
+(** In the closed gate the index side is literally the old one. *)
+Lemma mvp_beta_idx_okb_none k cmd :
+  mvp_beta_idx_okb None k cmd = mvp_cmd_index_freeb cmd || mvp_ctors_allb cmd (mvp_no_betab k 0).
+Proof. rewrite /mvp_beta_idx_okb. apply orb_false_r. Qed.
+Lemma mvp_beta_idx_okb_of_none l k cmd : mvp_beta_idx_okb None k cmd -> mvp_beta_idx_okb (Some l) k cmd.
+Proof. rewrite mvp_beta_idx_okb_none /mvp_beta_idx_okb. by move=> ->. Qed.
 
 (** The alternative only widens the check. *)
 Lemma mvp_beta_fieldb_of_old alt fd m cd k q dc : mvp_beta_fieldb mvp_beta_noalt fd m cd k q dc -> mvp_beta_fieldb alt fd m cd k q dc.
@@ -2669,7 +2690,7 @@ Qed.
 
 Lemma mvp_beta_key_okb_of_none alt m cd k cmd : mvp_beta_key_okb alt None m cd k cmd -> mvp_beta_key_okb alt (Some []) m cd k cmd.
 Proof.
-  rewrite /mvp_beta_key_okb. move/andP => [h1 ->]. rewrite andb_true_r.
+  rewrite /mvp_beta_key_okb. move/andP => [h1 h0]. rewrite (mvp_beta_idx_okb_of_none [] _ _ h0) andb_true_r.
   move: h1. rewrite /mvp_ctors_allb. move/forallb_forall => h1. apply/forallb_forall => b hb.
   move: (h1 b hb). move/forallb_forall => h2. apply/forallb_forall => c hc.
   exact (mvp_beta_fieldsb_of_none alt _ _ _ _ _ [] _ _ eq_refl (h2 c hc)).

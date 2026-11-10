@@ -5923,7 +5923,111 @@ computed for `mvp_lead C A` (fields before the first non-fixed field). Without �
 (`mvp_blead_no_beta`); for index-free containers the lead checks are trivial. Nothing else (no semantic layer)
 uses the conjunct.
 
-RESUME HERE (G7c-2a DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30
+#### G7c-2b DONE (2026-11-10): lambda keys of indexed containers (capture mode)
+
+Why `mvp_beta_key_okb` asked `mvp_cmd_index_freeb cmd || no β-field`: only for the TYPING of the copy
+(`copy_ncc_typed`, `copy_ncc_indices` in `NestedMvpCtorTyping.v`); no semantic layer uses the conjunct. Those
+proofs cut the leading fields at the β-lead `mvp_blead` (fields before the first non-fixed or β-field), while
+the lead checks of `mvp_copy_lead_okb` (`NestedMvpILead.v`: indices of recursive fields and of the result avoid
+the non-leading fields and instantiate the index telescope over `params ,,, leading fields`) are stated at
+`mvp_lead` (fields before the first field mentioning the container). Without β-field the two agree
+(`mvp_blead_no_beta`); with a β-field the proof only went through when there is no index at all.
+
+Design (implemented as designed, no deviation):
+- `NestedMvpILead.v`: `mvp_lead_ctorb_at g bc c`, the body of `mvp_copy_lead_ctorb` at an arbitrary lead length
+  `g` (`mvp_lead_ctorb_at_lead`: at `g = mvp_lead` it is `mvp_copy_lead_ctorb` by `reflexivity`), with
+  `mvp_lead_ctorb_at_spec`.
+- `NestedMvpTarget.v`: `mvp_blead_okb k cmd` (that check at `g = mvp_blead k 0 (rev args)` for every constructor);
+  `mvp_beta_idx_okb fd k cmd := mvp_cmd_index_freeb cmd || mvp_ctors_allb cmd (mvp_no_betab k 0) ||
+  match fd with Some _ => mvp_blead_okb k cmd | None => false end` replaces the second conjunct of
+  `mvp_beta_key_okb`. The closed gate passes `fd = None`: `mvp_beta_idx_okb_none` shows it is the old conjunct
+  (`orb_false_r`); the capture gate is `old || new` (`mvp_beta_idx_okb_of_none`, used by
+  `mvp_beta_key_okb_of_none`).
+- `NestedMvpCtorTyping.v`: in both proofs the branch `mvp_cmd_index_freeb cmd = false` splits by `orP`: the old
+  no-β case, or the new check, which gives the two lead facts at `g = mvp_blead` directly.
+- No other file changed: the semantic layers (`ModelNestedMvpCorr.v`, `ModelNestedTauCert.v`,
+  `ModelNestedTauCorr.v`) only use the first conjunct; the index certificates of the copies are generic.
+
+New restriction (decidable, only on blocks rejected before): for a lambda key of an indexed container, the
+indices of recursive fields and of the result may mention only the fields BEFORE the first β-field
+(`mvp_blead_okb`). Cheap to widen later only if the copy typing is reorganised around a longer lead.
+
+Tests (`ModelNestedEnvTests.v`), no existing verdict changed (no flip in this stage). Container
+`pall (P : nat -> Type0) : nat -> Type0 := pall0 : pall P 0 | pallS (n : nat) (p : P n) (r : pall P n) : pall P (S n)`.
+- accepted in capture mode, rejected in closed mode: `pall_lam_*` (`Tree := leaf | node (n : nat)
+  (b : pall (fun _ => Tree) n)`), `kidx_pall_*` (`node (n : nat) (b : pall (fun k => T k) n) : T (S n)`):
+  `_copy_cap_ok`, `_copy_rejected`, `_rejected`, `_nested_cap_ok`, `_env_ok`; `pall_container_env_ok`.
+- rejected pins: `pallbad_lam_*` (index of a recursive field is a field after the β-field), `pallres_lam_*`
+  (index of the result is a field after the β-field): `_copy_cap_rejected`, `_rejected`, `_rejected_cap`,
+  `_env_rejected`; `pallbad_container_env_ok`, `pallres_container_env_ok`.
+Probe verdicts (copy_okb, copy_capb, closed gate, capture gate, env with block, env of container):
+`pall` (F,T,F,T,T,T); `kidx_pall` (F,T,F,T,T,T); `pallbad` (F,F,F,F,F,T); `pallres` (F,F,F,F,F,T).
+Probe10 and `Print Assumptions checked_sprop_consistency` identical to G7c-2a: no typing-block field unlocks.
+
+#### G7c-3 probe (2026-11-10): determination NOT confirmed as stated, STOPPED for a decision
+
+Verdict probe on `p2box (P : nat -> nat -> Type0) := pb2x (n m : nat) (p : P n m)` and
+`pf2box (P : nat -> nat -> Type0) := pf2x (f : forall n m, P n m)`, each used as
+`Tree := leaf | node (b : c (fun _ _ : nat => Tree))`:
+(copy_okb, copy_capb, closed gate, capture gate, env with block, env of container) = (T,T,F,F,F,T) for both.
+Per conjunct of the gates (`ModelNestedEnv.v`): everything is true EXCEPT `mvp_fields_okb`.
+So multi-binder lambda keys ARE rejected today in both modes, but NOT by the copy check: the lambda is not
+recognised as a key argument at all (the recognisers of `NestedMvpTarget.v`, matches at the
+`tLambda na sA sS A (tSort b) (tInd ind u pars), tProd ..` clauses and their inversion lemmas, want one
+binder whose codomain is literally a sort), so `mvp_iocc` fails, NO copy is made, the copy checks hold
+vacuously, the compiled target keeps the field `p2box (fun _ _ => ..)`, and `mvp_fields_okb` refuses it. This
+is the second alternative foreseen in the "G7c-3 determination" paragraph. Pinned by `p2box_lam_*`,
+`pf2box_lam_*` (`_fields_rejected`, `_copy_vacuous`, `_rejected`, `_rejected_cap`, `_env_rejected`,
+`_container_env_ok`).
+
+Consequence: G7c-3 is not "a compiler change in `mvp_beta` with an invariance lemma". Widening `mvp_beta`
+alone changes nothing observable (no key is collected, so no copy has a β-field with a two-binder lambda).
+Multi-binder support needs, in this order: (1) key-argument recognition of a lambda telescope (closed and
+capture recognisers `mvp_lam_arg_mb` / `mvp_clam_arg_mb`, the parameter-type test `A -> Type_b` generalised to
+`A1 -> .. -> An -> Type_b`, their inversion lemmas and the typing of the copy arguments); (2) `mvp_beta`,
+`mvp_beta_okb`, `mvp_beta_redb`, `mvp_beta_clamb` on an application spine, with the invariance lemma (same
+result where the old function returns `Some`); (3) n-ary `copy_beta_clam_typed` (iterated `substitution`),
+`GR.interp_mvp_beta`, `tau_spec_beta`; (4) the field-domain accumulator of G7c-2a per argument. That is a
+stage of the size of G7c-1 + G7c-2a together, and the task's stop rule (not confirmed => stop) applies.
+
+Options:
+- (A) Do the full multi-binder stage as (1)-(4), capture mode only, with the first-version restrictions of
+  G7c-1/2a per argument (closed domains, redex arguments captures or earlier fixed fields). Only blocks rejected
+  today are affected (they fail `mvp_fields_okb`); the invariance of the compiled target must be proved through
+  the recognisers (a single-binder key is recognised and compiled exactly as before), not through the copy
+  check. Cost: about 2 stages.
+- (B) Skip G7c-3 and go to G7d (B4 + B4'), which is where the first typing-block fields unlock according to
+  the milestone table; come back to multi-binder keys only if a typing-block field needs a container
+  parameter of arity >= 2 (Probe10 did not change in G7c-1, 2a, 2b, so G7c so far unlocked no field).
+- (C) Do only step (2) now (spine-aware `mvp_beta` with invariance) as preparation. Not recommended: nothing
+  can be observed or tested until (1) exists.
+Recommendation: (B), after checking the typing-block field list for a parameter `P : A -> B -> Type`; if one
+is needed, (A).
+
+RESUME HERE (G7c-2b DONE, G7c-3 STOPPED for a decision, 2026-11-10). Branch `setmodel-m5`, base
+`origin/fully-annotated-syntax` 74c0c6d30 (0 behind at the time of the commit). G7c-2b is the commit carrying
+this paragraph; see "G7c-2b DONE" and "G7c-3 probe" above.
+
+Decision 8 (made under the stop-rule exemption, only blocks rejected before are affected): lambda keys of
+indexed containers are accepted in capture mode when the lead checks hold at the β-lead (`mvp_blead_okb`), i.e.
+indices of recursive fields and of the result mention only fields before the first β-field. The closed gate is
+unchanged (`mvp_beta_idx_okb_none`).
+
+Full chain on the G7c-2b tree (2026-11-10, run on exactly the sources of the G7c-2b commit before committing):
+`make -k -j16` in utils, common, pcuic, template, export, safechecker, setmodel, pipeline all status 0 (the
+whole of setmodel had been rebuilt by `make -k -j16` just before, so the chain itself had nothing left to
+compile); 342 setmodel `.v` files, no missing or stale `.vo`. `tools/test-nested-positivity.py`: 52 PASS lines,
+then the known failure at its last check only (`expected 15 PCUIC typing constructors, found 18`, not ours);
+`tools/test-universe-state.py` and `tools/test-nested-universe-sharing.py` pass. Probe10 and
+`Print Assumptions checked_sprop_consistency` identical to G7c-2a (27 IZFU `Z.*` parameters, primitive
+Int63/Float/String axioms).
+
+Next action: a DECISION on G7c-3 (options (A)/(B)/(C) in "G7c-3 probe" above; recommendation (B): go to G7d
+unless a typing-block field needs a container parameter of arity >= 2). Nothing of G7c-3 is implemented; the
+tests `p2box_lam_*`, `pf2box_lam_*` pin today's rejection (by `mvp_fields_okb`, in both modes).
+Working notes of the G7c-2 session: scratchpad `g7c2-notes.txt`; probe outputs in scratchpad `g7c2/`, `g7c2b/`.
+
+Previous RESUME HERE (G7c-2a DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30
 (0 behind at the time of the commit). G7c-2a is the commit carrying this paragraph; see "G7c-2a DONE" above.
 
 Decision 7 (made under the stop-rule exemption, only blocks rejected before are affected, cheap to widen): the

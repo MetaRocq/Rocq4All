@@ -2640,10 +2640,13 @@ Proof.
       { move: hfr => /forallb_forall /(_ bc hbI) /andP [_ /forallb_forall /(_ c hcI)]. by destruct (cstr_indices c). }
       split; [intros; apply mvp_lead_fieldb_free; [exact hfree|exact hind]|].
       rewrite hci /mvp_index_tele (hind bc hbI). apply mvp_lead_instb_nil.
-    - cbn in hbfree.
-      have hnb := proj1 (mvp_ctors_allb_spec cmd _) hbfree bc c hbI hcI.
-      have eg : g = mvp_lead C (List.rev c.(cstr_args)) := mvp_blead_no_beta target k 0 _ hnb.
-      rewrite eg. split; [exact hlf|exact hlr]. }
+    - move: hbfree. rewrite /mvp_beta_idx_okb hfr /=. move/orP => [hbfree|hbl].
+      + have hnb := proj1 (mvp_ctors_allb_spec cmd _) hbfree bc c hbI hcI.
+        have eg : g = mvp_lead C (List.rev c.(cstr_args)) := mvp_blead_no_beta target k 0 _ hnb.
+        rewrite eg. split; [exact hlf|exact hlr].
+      + (* G7c-2b: the lead checks were asked at the β-lead *)
+        move: hbl => /forallb_forall /(_ bc hbI) /forallb_forall /(_ c hcI) hbl.
+        have [h1 h2] := mvp_lead_ctorb_at_spec D C cmd g bc c hbl. split; [exact h1|exact h2]. }
   have hT : forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 ->
      lift_typing typing Σc (cmd.(ind_params) ,,, List.rev Ξ1) (j_vass_s d.(decl_name) d.(decl_type) d.(decl_sort)).
   { intros Ξ1 d Ξ2 e. apply (sorts_local_ctx_nth _ _ _ _ _ hcargs Ξ1 d Ξ2 e). apply hbody. rw e.
@@ -2800,10 +2803,13 @@ Proof.
       { move: hfr => /forallb_forall /(_ bc hbI) /andP [_ /forallb_forall /(_ c hcI)]. by destruct (cstr_indices c). }
       split; [intros; apply mvp_lead_fieldb_free; [exact hfree|exact hind]|].
       rewrite hci /mvp_index_tele (hind bc hbI). apply mvp_lead_instb_nil.
-    - cbn in hbfree.
-      have hnb := proj1 (mvp_ctors_allb_spec cmd _) hbfree bc c hbI hcI.
-      have eg : g = mvp_lead C (List.rev c.(cstr_args)) := mvp_blead_no_beta target k 0 _ hnb.
-      rewrite eg. split; [exact hlf|exact hlr]. }
+    - move: hbfree. rewrite /mvp_beta_idx_okb hfr /=. move/orP => [hbfree|hbl].
+      + have hnb := proj1 (mvp_ctors_allb_spec cmd _) hbfree bc c hbI hcI.
+        have eg : g = mvp_lead C (List.rev c.(cstr_args)) := mvp_blead_no_beta target k 0 _ hnb.
+        rewrite eg. split; [exact hlf|exact hlr].
+      + (* G7c-2b: the lead checks were asked at the β-lead *)
+        move: hbl => /forallb_forall /(_ bc hbI) /forallb_forall /(_ c hcI) hbl.
+        have [h1 h2] := mvp_lead_ctorb_at_spec D C cmd g bc c hbl. split; [exact h1|exact h2]. }
   have hT : forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 ->
      lift_typing typing Σc (cmd.(ind_params) ,,, List.rev Ξ1) (j_vass_s d.(decl_name) d.(decl_type) d.(decl_sort)).
   { intros Ξ1 d Ξ2 e. apply (sorts_local_ctx_nth _ _ _ _ _ hcargs Ξ1 d Ξ2 e). apply hbody. rw e.
