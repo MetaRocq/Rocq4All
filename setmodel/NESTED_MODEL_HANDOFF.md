@@ -9623,7 +9623,107 @@ real block `md2` (one body, 18 constructors, parameters all assumptions, no proj
   `primitive_typing_hyps` `[T;T;T;F]`).
 Not measured in this run: `type_Fix` 11, `type_Conv` 8 (`convSpec0`).
 
-RESUME HERE (item 3, run 8 stage A: step 4 of (G) done; iteration blocked at `tau_block_okb`, DECISION NEEDED, 2026-11-10).
+### Item 3, run 9 stage 0 (2026-11-10): design of O2, the flat multi-level compile (design only, no code change)
+
+Decision of the coordinator: O2. A key argument that is itself a container occurrence is compiled to a
+REFERENCE TO AN EARLIER COPY; there is one τ and the compiled target is the plain final block.
+Facts read in the code that fix the design (checked by reading, not by a build):
+- `tau_direct_arg` (`ModelNestedTauSource.v:192`) is stated over the bodies of the TARGET `mt`, any index `j`:
+  `a = tInd (mkInd tg j) inst (container_args npars m)`, `nth_error mt.(ind_bodies) j = Some body`, the
+  parameter type is `tSort body.(ind_sort)`. So `tau_key_pars_fit` already covers a key argument that is a
+  target body of index `j >= #originals` (a copy). Same for the lambda classes (`tau_lam_arg`, `tau_lamn_arg`).
+- `tfield_corr` (`ModelNestedTauCopy.v:115`) has the case `(ik_fixed, ik_rec j it)`:
+  `interp g wc Ec tc ≡ timg j ..`, and `tau_ifield_certb` (`ModelNestedTauCorr.v:289`) accepts a fixed
+  container field when the target field is LITERALLY `tau_spec q tc` (the field substituted by the key
+  arguments). Hence, if the key argument stored in the key is the target reference to the earlier copy,
+  the copy certificate of the outer key needs no new case.
+- `nfv_valid_recursive` (`NestedMutualSyntax.v`) asks `i < originals`; a reference to a copy must be an
+  `nfv_container` view (`nested_field_target` = `tInd (mkInd owner (originals + copy)) u (captures ++ indices)`).
+- the copy-constructor typing (`copy_fields_typed`, `NestedMvpCtorTyping.v:2973`) substitutes the key
+  arguments into the container's constructor; with a key argument that is a target `tInd` the substituted
+  field is literally the target field (as for the direct class today), so neither the lead (`mvp_blead`) nor
+  the β machinery is touched.
+REJECTED variant (A1): store the renamed source term (`list T_tg`) as key argument and recognise it in the
+copy field by a lookup among the keys. It keeps the enumeration of keys non circular, but the copy field then
+differs from the substituted container field up to nothing in the target (`list T_tg` and its copy are not
+convertible there), so `copy_fields_typed` needs a new field class beside β, `tau_ifield_certb` a third
+disjunct with a table of earlier keys, and `tau_key_pars_fit` a new argument class.
+
+CHOSEN (A2). Notation: `o := #|md.(ind_bodies)|`, `np := mvp_npars`.
+(1) Recogniser (`NestedMvpIContainer.v`). New key class `mvp_inner_occ Σ kn a` ("inner occurrence"):
+  `a = tInd ind u args`, `inductive_mind ind != kn`, the head is an `mvp_icontainer` of `Σ` whose body `ind` has
+  no index, `#|args| = ind_npars`, `negb (no_ind_occ kn a)`, and every argument is a key argument of the classes
+  admitted at that stage. `mvp_key_arg Σ kn a := nested_arg kn a || lam_occ_arg kn a || rel_occ_arg a ||
+  mvp_inner_occ Σ kn a` (it gains the argument `Σ`). The class is disjoint from the three present ones at the
+  head (`direct_occ` has head `kn`; a block-free term is refused by `negb no_ind_occ`; not a lambda, not a
+  `tRel`). Frozen: `mvp_key_arg_r9 kn a` (today's three classes), `mvp_iocc_r9`, with `mvp_iocc_of_r9`,
+  `mvp_iocc_eq_r9` (equal when no argument is an inner occurrence), `mvp_iocc_not_r9`.
+  Termination, no fuel: stage 1 admits only `nested_arg` arguments inside an inner occurrence (depth 2, no
+  recursion). From stage 3 `mvp_inner_occ` is a `Fixpoint` on the term, the recursive call going through
+  `forallb` over `args` (structural); the compile is by recursion on a level `n` bounded by the nesting depth
+  of the field (`mvp_depth a`, a structural function of the term), see (2).
+(2) Compile (`NestedMvpCompile.v`, Section Compile). Keys are ordered INNER FIRST and the base of a key is its
+  position, as today (`mvp_base_in`):
+  - `mvp_occurrence0` := today's `mvp_occurrence`, kept literally (key arguments `rename ∘ abstract`).
+  - `mvp_inner_keys` := `mvp_dedup` of the keys `mvp_occurrence0 g q a` of all inner occurrences `a` among
+    the key arguments of the fields (field order, argument order). They are old-style keys.
+  - `mvp_arg_c q a` := if `mvp_inner_occ a` and `mvp_occurrence0 g q a = Some (ind', k')` then
+    `tInd (mkInd target (o + mvp_base_in mvp_inner_keys k' + inductive_ind ind')) mvp_instance
+     (mvp_params_at np 0)` (capture-free inner key: the reference lives at the depth of the key, parameters
+    only) else today's `rename (abstract cs q a)`.
+  - `mvp_occurrence` := today's definition with `mvp_arg_c` in place of `rename ∘ abstract`.
+  - `mvp_keys := mvp_dedup (mvp_inner_keys ++ <today's concat over fields, with the new mvp_occurrence>)`.
+    When no key argument is an inner occurrence, `mvp_inner_keys = []` and `mvp_arg_c` is today's function, so
+    `mvp_keys` is today's list. `mvp_dedup` keeps first occurrences, so `mvp_base k' = mvp_base_in
+    mvp_inner_keys k'` for `k'` among the inner keys (lemma `mvp_base_inner`, the only fact the references need).
+  - `mvp_copy_field_m`, case `mk_fixed`: the view `nfv_recursive i args` with `o <= i` computed by
+    `mvp_view_of_term` becomes `nfv_container (mkInd k'.1.1 (i - o - mvp_base k')) k'.1.2 k'.2 args []
+    (i - o)` where `k'` is the key whose copies contain `i - o` (`mvp_key_at`). For a previously accepted block
+    this view never occurs: `nested_field_validb` refuses `nfv_recursive i` with `o <= i`.
+  - `mvp_copies`, `mvp_copies_of`, `mvp_compile`: unchanged text.
+  General depth (stage 3): `mvp_inner_keys := L_0 ++ L_1 ++ .. ++ L_{d-1}`, `L_n` the keys of the inner
+  occurrences of nesting level exactly `n`, compiled with the bases in `L_0 ++ .. ++ L_{n-1}`; recursion on
+  `n < d`, `d := max mvp_depth` over the key arguments of the block. No fuel: `d` is read off the terms and an
+  occurrence of level `n` has all its inner occurrences of level `< n`.
+  Frozen compiler: `mvp_compile_r9` (literal copy of today's Section Compile from `mvp_occurrence` on, as
+  `mvp_compile_s2` was made), theorem `mvp_compile_eq_r9 : mvp_has_inner Σ kn md = false ->
+  mvp_copies_validb .. -> mvp_compile = mvp_compile_r9`.
+(3) Gate. `mvp_direct_arg_mb` (and at later stages the lambda classes) looks the body `j` up in `md.(ind_bodies)`.
+  New disjunct of `mvp_arg_capb` (eleventh): `mvp_copyref_arg_mb`: `a = tInd (mkInd target (o + c)) inst
+  (mvp_params_at np m)`, `c` is the copy `b` of a key `k'` with `mvp_base k' + b = c`, `mvp_base k' < mvp_base k`
+  (the ORDER: strictly earlier key), `k'` capture-free and index-free, and the parameter type at `ui` is
+  `tSort (mvp_key_sort k' ..)`. The previous `mvp_arg_capb` is frozen as `mvp_arg_r9_capb` with `_of_`.
+  `mvp_field_okb` uses the widened `mvp_iocc`; the previous gate conjuncts are kept under suffixed names and the
+  cap gate becomes `old || new` through the `_of_` lemmas, as for G7c-3 / E1 / E2.
+(4) Typing of the target (`NestedMvpTarget.v`, `NestedMvpCtorTyping.v`). Reused as they are: everything about
+  originals and about copies whose key has no copy reference. To generalize: (a) `Section Keys`
+  (`mvp_keys_inv`, `mvp_field_keys_ok`: a key is read off a field OR off a key argument of a field),
+  `mvp_key_consistent`, `mvp_key_levels`; (b) `copy_arg_src` / `copy_args_all`: one more argument class, typed
+  by the arity of the copy (`mvp_type_ind` for a copy body: lemma to add, the copy is declared in the target
+  with sort `mvp_key_sort`); (c) the field of a copy that is a copy reference: view `nfv_container`, typed by
+  the same lemma; (d) `orig_occ_typed` and `tau_container_field_transfer` read `k.2` through `mvp_arg_c`.
+(5) τ. `tau_args_of_capb` maps the new disjunct to `tau_direct_arg` at `j = o + c` (no new `tau_arg_g`
+  class). The copy certificate `tau_compile_icopies_certb` needs no new case (the copy field is literally
+  `tau_spec`). NEW, by induction on the position of the key in `mvp_keys` (inner first):
+  `tau_container_field_transfer` for a source occurrence `C (C' T)`: the source argument `interp gs (C' T)`
+  must be `≡ interp g' (tInd tg (o + c)) = timg (o + c)`, which is the copy realization of the inner key `k'`
+  (`tau_copy_realization` for `k'`, already proved when the outer key is reached because `mvp_base k' <
+  mvp_base k`). `tau_block_okb tg mt` holds on the final plain target (measured on the hand block, `r7/T3.v`).
+Stages, each one building and committed:
+- stage 1 (definitions + invariance): (1), (2) at depth 2, frozen `_r9` recogniser and compiler, invariance
+  theorems, repairs of the lemmas of `Section Keys`. The gate still REFUSES MK (no disjunct of `mvp_arg_capb`
+  accepts a copy reference); measurement: the compiled target of MK equals the target of `r7/T3.v`.
+- stage 2 (MK accepted): (3), (4), (5) for an index-free, capture-free inner key with `nested_arg` arguments.
+- stage 3 (ML): the lambda classes with a copy reference in the body (`mvp_lam_arg_mb` at `j >= o`); inner
+  occurrences under one closed binder (`mvp_lower`); general depth (levels).
+- stage 4: captures below the first level (the inner key has captures; the reference carries
+  `mvp_cap_args`); stage 5: normalization interleaved with the enumeration (M2, M3, M1).
+
+RESUME HERE (item 3, run 9 stage 0: O2 chosen, design written, no code yet, 2026-11-10).
+Branch `setmodel-m5`, do NOT rebase, never push. Rulings unchanged. Read the section just above ("run 9 stage 0").
+Next step: stage 1 of that plan. Nothing is half done in the code: HEAD builds as at run 8.
+
+Previous RESUME HERE (item 3, run 8 stage A: step 4 of (G) done; iteration blocked at `tau_block_okb`, DECISION NEEDED, 2026-11-10).
 Branch `setmodel-m5`, do NOT rebase, never push. Rulings unchanged (class (c) out of scope; η-lift β undecided,
 implement nothing; elaborator inserts lifts only; `ncs` stays an explicit argument; the normalizing arm stays
 cap-gate-only; public statements untouched). Read the section just above first. State: the τ transfer is

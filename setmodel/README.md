@@ -769,6 +769,10 @@ the normalizing pass refuses it with any certificate table, because of the two b
 `type_Case` (the pass refuses every let-in constructor argument); the ten gate conjuncts are unchanged. See
 `NESTED_MODEL_HANDOFF.md`, "run 8 stage B".
 
+Gate gaps after E2, item 3, run 9 stage 0 (2026-11-10): no code change. Option O2 chosen for copies of copies
+(a key argument that is a container occurrence is compiled to a reference to an earlier copy; keys ordered
+inner first; one tau; plain final target). Design and staging in `NESTED_MODEL_HANDOFF.md`, "run 9 stage 0".
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
