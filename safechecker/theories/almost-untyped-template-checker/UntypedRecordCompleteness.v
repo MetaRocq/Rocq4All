@@ -27,7 +27,7 @@ From Equations.Prop Require Import DepElim.
 From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC Require PCUICConversionChain PCUICAnnotatedTypingUnique.
 From MetaRocq.PCUIC.Conversion Require PCUICChainCollapse.
-From MetaRocq.SafeChecker Require TemplateConversionVerdicts PCUICNestedPositivityNormalization.
+From MetaRocq.SafeChecker Require TemplateConversionVerdicts PCUICNormalCoreSize.
 Import TemplateConversionAgreements.TemplateConversionRecordTelescope.
 Import PCUICAnnotatedTypingUnique.
 
@@ -44,7 +44,7 @@ Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:Pos
 Local Abbreviation universes := (template_universes Σ).
 Local Abbreviation body := (Untyped.step declarations universes).
 Local Abbreviation exec := (orec_returns body).
-Local Abbreviation nf_core_size := PCUICNestedPositivityNormalization.nf_core_size.
+Local Abbreviation nf_core_size := PCUICNormalCoreSize.nf_core_size.
 
 (** Each argument of an arguments certificate has a certificate of its
     own, with a smaller normal form. *)
@@ -58,9 +58,9 @@ Proof.
  all: injection shape as <- <- <- <-.
  - constructor.
  - constructor.
-   + eexists _, _, _, _. split; [eassumption|cbn [PCUICNestedPositivityNormalization.nf_core_size]; lia].
+   + eexists _, _, _, _. split; [eassumption|cbn [PCUICNormalCoreSize.nf_core_size]; lia].
    + eapply All_impl; [eassumption|]. intros x (A' & nA' & s' & m & cert & lt).
-     exists A', nA', s', m. split; [exact cert|cbn [PCUICNestedPositivityNormalization.nf_core_size]; lia].
+     exists A', nA', s', m. split; [exact cert|cbn [PCUICNormalCoreSize.nf_core_size]; lia].
  - assumption.
 Qed.
 
@@ -244,7 +244,7 @@ Proof.
  match goal with h : C.certified_derivation _ (C.nj_args _ _ _ _) |- _ =>
    pose proof (certs := args_certificates _ h _ _ _ _ eq_refl) end.
  apply All_app in certs as [_ certs].
- cbn [PCUICNestedPositivityNormalization.nf_core_size] in sizes.
+ cbn [PCUICNormalCoreSize.nf_core_size] in sizes.
  assert (bounded : All (fun x => ∑ A0 nA0 s0 m, C.deep_normal Σ Γ x m A0 nA0 s0 × nf_core_size m < nf_core_size n)
    (PCUICCumulativitySpec.record_projections ind mdecl idecl inst args t)).
  { eapply All_impl; [exact certs|]. intros x (A0 & nA0 & s0 & m & cx & lt).

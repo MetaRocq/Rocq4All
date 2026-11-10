@@ -13,7 +13,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PCUICGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require PCUICArityRaise.
-From MetaRocq.SafeChecker Require PCUICNestedPositivityNormalization TemplateConversionVerdicts TemplateConversionSimulations.
+From MetaRocq.SafeChecker Require PCUICNormalCoreSize TemplateConversionVerdicts TemplateConversionSimulations.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalRenaming
   PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
@@ -108,15 +108,15 @@ Qed.
 (** The size of a normal form ignoring its lifts. Normal forms that agree
     compare their annotations up to lifts ([el_gen]), so they have the same
     lift free size (TO_REVIEW note 80). *)
-Abbreviation nf_core_size := PCUICNestedPositivityNormalization.nf_core_size.
+Abbreviation nf_core_size := PCUICNormalCoreSize.nf_core_size.
 
 Lemma nf_core_size_pos n : 0 < nf_core_size n.
 Proof.
- induction n; cbn [PCUICNestedPositivityNormalization.nf_core_size]; lia.
+ induction n; cbn [PCUICNormalCoreSize.nf_core_size]; lia.
 Qed.
 
 Lemma normal_form_eqb_size phi x y : normal_form_eqb phi x y = true -> nf_core_size x = nf_core_size y.
-Proof. exact (PCUICNestedPositivityNormalization.nested_nf_eqb_core_size phi x y). Qed.
+Proof. exact (PCUICNormalCoreSize.nested_nf_eqb_core_size phi x y). Qed.
 
 (** ** Tasks and their order *)
 
