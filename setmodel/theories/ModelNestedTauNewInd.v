@@ -779,6 +779,117 @@ Proof.
   exact hq.
 Qed.
 
+Lemma gs_ctor_kn j k u v a : j < #|md.(ind_bodies)| ->
+  gs.(g_ctor) (mkInd kn j) k u v a = gt.(g_ctor) (mkInd tg j) k u v a.
+Proof. intros hj. rw /gs /nested_tau_step /nested_step /= eqb_refl. by rw (proj2 (Nat.ltb_lt _ _) hj). Qed.
+
+Lemma tau_ni_ctor : forall ind k mdecl idecl u v args, declared_inductive Σc ind mdecl idecl ->
+  ind.(inductive_mind) = kn ->
+  Box (gs.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args).
+Proof.
+  intros [m i] k mdecl idecl u v args hd hm.
+  destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+  rw (gs_ctor_kn i _ _ _ _ (nth_error_Some_length hb)).
+  destruct (rm_ctor _ _ modeled (mkInd tg i) k mt (body' i b) u v args (decl_target' i b hb)) as [e].
+  constructor. refine (trans e _). rw /ctor_sem /ctor_val target_npars'. reflexivity.
+Qed.
+
+Lemma tau_ni_irr : forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
+  idecl.(ind_relevance) = Irrelevant -> Sort.is_propositional idecl.(ind_sort).
+Proof.
+  intros [m i] mdecl idecl hd hm hr.
+  destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+  exact (rm_irr _ _ modeled (mkInd tg i) mt (body' i b) (decl_target' i b hb) hr).
+Qed.
+
+Lemma tau_ni_single_ctors : forall ind mdecl idecl (s : sort) k cdecl,
+  declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
+  Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
+  is_allowed_ind_elimination idecl.(ind_kelim) s ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> k = 0.
+Proof.
+  intros [m i] mdecl idecl s k cdecl hd hm hp.
+  destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+  by rw (source_relevant md b src (nth_error_In _ _ hb)) in hp.
+Qed.
+
+Lemma tau_ni_proj_rec : forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
+  idecl.(ind_projs) <> [] ->
+  ∑ cdecl, (idecl.(ind_ctors) = [cdecl]) ×
+    on_projections mdecl ind.(inductive_mind) ind.(inductive_ind) idecl idecl.(ind_indices) cdecl ×
+    (Sort.is_propositional idecl.(ind_sort) -> forallb Sort.is_propositional (asorts cdecl.(cstr_args))).
+Proof.
+  intros [m i] mdecl idecl hd hm hp.
+  destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+  exfalso. exact (hp (no_projsb_spec md i b nop hb)).
+Qed.
+
+Lemma tau_ni_udecl : forall mdecl, declared_minductive Σc kn mdecl -> on_udecl Σc.(universes) mdecl.(ind_universes).
+Proof.
+  intros mdecl hdm.
+  destruct (declared_minductive_cons_inv univs retro kn (InductiveDecl md) rest kn mdecl fkn hdm)
+    as [[_ e]|[hne _]]; [|now elim hne].
+  injection e as <-. exact udecl.
+Qed.
+
+Lemma tau_ni_idxcl (clo : mvp_closedb (declared_name Σc) md) : forall ind mdecl idecl,
+  declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
+  tclosed (declared_name Σc) #|mdecl.(ind_params)| (List.rev idecl.(ind_indices)).
+Proof.
+  intros [m i] mdecl idecl hd hm.
+  destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
+  exact (mvp_closedb_indices _ md i b clo hb).
+Qed.
+
+Lemma tau_ni_closed (clo : mvp_closedb (declared_name Σc) md) :
+  forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl ->
+  ind.(inductive_mind) = kn -> ind_closed (declared_name Σc) mdecl idecl.
+Proof.
+  intros [m i] mdecl idecl hd hm.
+  destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m.
+  exact (mvp_closedb_spec _ md i idecl clo hb).
+Qed.
+
+Lemma tau_ni_recarg : forall ind mdecl idecl k cdecl q dd Δd ind' u' args' s',
+  declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
+  nth_error idecl.(ind_ctors) k = Some cdecl ->
+  nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
+  PCUICInductiveRenaming.decompose_prods dd.(decl_type) Sort.sProp = (Δd, tInd ind' u' args', s') ->
+  ind'.(inductive_mind) = ind.(inductive_mind) -> u' = abstract_ind_instance mdecl.
+Proof.
+  intros [m i] mdecl idecl k cdecl q dd Δd ind' u' args' s' hd hm.
+  destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b, cdecl into c.
+  intros hk hq _ hdec hm'. cbn in hm'.
+  have hbi := nth_error_In _ _ hb. have hci := nth_error_In _ _ hk.
+  assert (h : mvp_field_okb rest kn tg md dd.(decl_type)).
+  { move: fok => /forallb_forall /(_ b hbi) /forallb_forall /(_ c hci) /forallb_forall
+      /(_ dd (nth_error_In _ _ hq)). exact. }
+  move: h => /andP [_ /orP [/orP [hn|hn]|hn]].
+  - destruct (decl_type dd) eqn:et; cbn in hn; try discriminate.
+    cbn in hdec. injection hdec as _ e1 _ _ _. rw -e1 in hm'.
+    move: hn => /andP [hn _]. by rw hm' eqb_refl in hn.
+  - have h := decompose_prods_noocc kn _ _ _ _ _ hn hdec. cbn in h.
+    move: h => /andP [h _]. by rw hm' eqb_refl in h.
+  - destruct (decompose_prods_rec_shape _ _ _ _ _ _ _ _ hn hdec) as [ind0 [args0 [e _]]].
+    injection e as _ e2 _. rw e2. reflexivity.
+Qed.
+
+(** ** The new block's model and the environment step, through the value
+    translation *)
+Definition tau_new_ind_model (clo : mvp_closedb (declared_name Σc) md) : new_ind_model Σc gs kn :=
+  {| ni_ind := tau_ni_ind; ni_sub := tau_ni_sub; ni_empty := tau_ni_empty; ni_noctors := tau_ni_noctors;
+     ni_ctor := tau_ni_ctor; ni_branch := tau_ni_branch; ni_closed := tau_ni_closed clo;
+     ni_udecl := tau_ni_udecl; ni_small := tau_ni_small; ni_single_ctors := tau_ni_single_ctors;
+     ni_single_args := tau_ni_single_args; ni_irr := tau_ni_irr; ni_proj_rec := tau_ni_proj_rec;
+     ni_field_prop := tau_ni_field_prop; ni_rec := tau_ni_rec; ni_recarg := tau_ni_recarg;
+     ni_idxcl := tau_ni_idxcl clo; ni_cidx := tau_ni_cidx |}.
+
+Theorem tau_env_model_cons (clo : mvp_closedb (declared_name Σc) md) :
+  realized_env_model Σc gs.
+Proof.
+  exact (env_model_cons_ind univs retro kn md rest g0 gs fkn modeled0 hgs gs_g0_agree (tau_new_ind_model clo)).
+Qed.
+
 End NewInd.
 
 End TauNewInd.
