@@ -3161,4 +3161,64 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     = mvp_compile nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) nmc_listtree_block.
   Proof. vm_compute. reflexivity. Qed.
 
+  (** Run 9 stage 1 (O2, the flat multi-level compile): a container
+      occurrence as key argument of a container occurrence, [list (list T)].
+      The recogniser [mvp_iocc] sees it (the previous one, [mvp_iocc_r9],
+      does not); the compile enumerates the inner key first and emits, up to
+      the names of bodies and constructors, the target of the hand un-nested
+      mutual block [T := lnode : list L1 -> T; L1 := lnil | lcons : T -> L1 -> L1]. *)
+  Definition r9_view (nm : string) ctors :=
+   {| nbv_name := nm; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+      nbv_elimination := IntoAny; nbv_relevance := Relevant; nbv_constructors := ctors |}.
+  Definition r9_arg t rest := ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant t) rest.
+  Definition r9_block F := nested_declaration_block nm_source Monomorphic_ctx []
+    [r9_view "ListTree" [("lnode", r9_arg F (ncv_result []))]] [].
+  Definition r9_T := tInd (mkInd nm_source 0) [] [].
+  Definition r9_L1 := tInd (mkInd nm_source 1) [] [].
+  Definition r9_K := r9_block (cvc_list (cvc_list r9_T)).
+  Definition r9_hand := nested_declaration_block nm_source Monomorphic_ctx []
+    [r9_view "ListTree" [("lnode", r9_arg (cvc_list r9_L1) (ncv_result []))];
+     r9_view "L1" [("lnil", ncv_result []); ("lcons", r9_arg r9_T (r9_arg r9_L1 (ncv_result [])))]] [].
+  Definition r9_shape (md : mutual_inductive_body) :=
+    (md.(ind_npars), md.(ind_params), md.(ind_universes),
+     map (fun b => (b.(ind_indices), b.(ind_sort), b.(ind_type), b.(ind_kelim), b.(ind_relevance),
+        map (fun c => (c.(cstr_args), c.(cstr_indices), c.(cstr_type), c.(cstr_arity))) b.(ind_ctors))) md.(ind_bodies)).
+  Definition r9_tg := mvp_target_name pbox_env nm_source.
+  Definition r9_compile md := mvp_compile pbox_env nm_source r9_tg md.
+  Definition r9_compile_prev md := mvp_compile_r9 pbox_env nm_source r9_tg md.
+  Definition r9_verdicts md :=
+    (mvp_nested_cap_okb pbox_env nm_source md, mvp_env_okb_x ((nm_source, InductiveDecl md) :: pbox_env),
+     mvp_env_okb_n [] ((nm_source, InductiveDecl md) :: pbox_env)).
+
+  Example r9_K_recognised : NestedMvpIContainer.mvp_iocc pbox_env nm_source (cvc_list (cvc_list r9_T)) = true
+    /\ NestedMvpIContainer.mvp_iocc_r9 pbox_env nm_source (cvc_list (cvc_list r9_T)) = false
+    /\ mvp_fields_okb pbox_env nm_source r9_tg r9_K = true.
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Inner key first: [list T] then [list <copy of list T>]. *)
+  Example r9_K_keys : mvp_keys pbox_env nm_source r9_tg r9_K
+    = [(nmc_list_name, [], [tInd (mkInd r9_tg 0) [] []]); (nmc_list_name, [], [tInd (mkInd r9_tg 1) [] []])].
+  Proof. vm_compute. reflexivity. Qed.
+  Example r9_K_target_hand : eqb (r9_shape (r9_compile r9_K)) (r9_shape (r9_compile r9_hand)) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example r9_K_target_checks : mvp_copies_validb pbox_env nm_source r9_tg r9_K = true
+    /\ E.TauCorr.tau_block_okb r9_tg (r9_compile r9_K) = true.
+  Proof. split; vm_compute; reflexivity. Qed.
+  (** Previous targets unchanged: blocks without an inner occurrence compile
+      as before ([mvp_compile_eq_r9] is the general statement); the block [K]
+      is the first whose target differs from the previous compiler's. *)
+  Example r9_prev_targets : r9_compile (r9_block (cvc_list r9_T)) = r9_compile_prev (r9_block (cvc_list r9_T))
+    /\ r9_compile r9_hand = r9_compile_prev r9_hand
+    /\ r9_compile nmc_listtree_block = r9_compile_prev nmc_listtree_block
+    /\ eqb (r9_compile r9_K) (r9_compile_prev r9_K) = false.
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  Example r9_hand_accepted : r9_verdicts r9_hand = (true, true, true)
+    /\ r9_verdicts (r9_block (cvc_list r9_T)) = (true, true, true).
+  Proof. split; vm_compute; reflexivity. Qed.
+  (** Stage 1: the gate still refuses [K], at the per-key-argument check of
+      [mvp_copy_capb] (a reference to an earlier copy is in no class of
+      [mvp_arg_capb], [mvp_arg_capb_copyref]); every other conjunct holds. *)
+  Example r9_K_refused_stage1 : r9_verdicts r9_K = (false, false, false)
+    /\ mvp_copy_capb pbox_env nm_source r9_tg r9_K = false.
+  Proof. split; vm_compute; reflexivity. Qed.
+
 End ModelNestedEnvTests.

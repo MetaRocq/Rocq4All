@@ -639,7 +639,7 @@ Qed.
 (** G6b: a container occurrence with captures denotes the value-indexed copy
     it is compiled to, at the values of its captured fields. *)
 Theorem tau_container_field_transfer g q t ind k Bs Es :
-  mvp_occurrence rest kn tg g q t = Some (ind, k) -> In k (mvp_keys rest kn tg md) ->
+  mvp_occurrence rest kn tg md g q t = Some (ind, k) -> In k (mvp_keys rest kn tg md) ->
   src_occb kn tg #|md.(ind_bodies)| t ->
   #|Bs| = np -> pars_fit gt mt w Bs -> (forall i, Es (q + i) ≡ penv gt w mt Bs i) ->
   #|mvp_occ_captures rest q t| = #|mvp_key_caps rest kn tg md k| ->
@@ -664,6 +664,16 @@ Proof.
   have hcin := fun i => proj1 (mvp_occ_captures_spec rest q ind0 ui args i).
   remember (mvp_occ_captures rest q (tInd ind0 ui args)) as occ eqn:eocc. clear eocc.
   intros heq; injection heq; clear heq; intros hk hind; subst ind k.
+  (* run 9, stage 1: the cap gate accepts no key with an inner occurrence yet *)
+  have ekc : map (fun a => mvp_arg_c rest kn tg md g q occ a) (firstn (mvp_ind_npars rest ind0 args) args)
+    = map (fun a => nested_map_names (mvp_rename kn tg) (mvp_abstract occ q a)) (firstn (mvp_ind_npars rest ind0 args) args).
+  { have hcmd0 : mvp_container rest (inductive_mind ind0, ui,
+        map (fun a => mvp_arg_c rest kn tg md g q occ a) (firstn (mvp_ind_npars rest ind0 args) args)) = Some cdecl
+      by rewrite /mvp_container /= hlk.
+    destruct (proj1 (mvp_copy_capb_spec rest kn tg md copy) _ _ hin hcmd0) as (_ & hargs0 & _).
+    refine (mvp_args_capb_arg_c _ rest tg md kn _ g q occ _ (inductive_mind ind0) ui cdecl _ hargs0).
+    move: ftg => /fresh_global_iff_lookup_global_None. exact. }
+  rewrite ?ekc in hin caplen csfit cert capscopies |- *.
   rewrite /mvp_occ_indices.
   rewrite ?hnp' in hin caplen csfit cert capscopies hcomp hcin |- *.
   set (P := firstn (ind_npars cdecl) args) in *.
@@ -804,7 +814,7 @@ Lemma tau_rec_arg_facts b c dd Δd ind' u' args' s' : In b md.(ind_bodies) -> In
   PCUICInductiveRenaming.decompose_prods dd.(decl_type) Sort.sProp = (Δd, tInd ind' u' args', s') ->
   ind'.(inductive_mind) = kn ->
   ind'.(inductive_ind) < #|md.(ind_bodies)| /\ forallb (no_ind_occ kn) args' /\
-  (forall g q, mvp_occurrence rest kn tg g q dd.(decl_type) = None) /\
+  (forall g q, mvp_occurrence rest kn tg md g q dd.(decl_type) = None) /\
   src_occb kn tg #|md.(ind_bodies)| dd.(decl_type).
 Proof.
   intros hbi hci hd hdec hm.
@@ -856,14 +866,14 @@ Qed.
 
 Lemma tau_field_corr q d Es : nth_error Tc q = Some d ->
   (forall i, Es (q + i) ≡ penv gt w mt Bs i) ->
-  (forall p e, p < q -> nth_error Tc p = Some e -> mvp_fixedb rest kn tg fo p e.(decl_type) ->
+  (forall p e, p < q -> nth_error Tc p = Some e -> mvp_fixedb rest kn tg md fo p e.(decl_type) ->
      closedn 0 e.(decl_type) -> Es (q - 1 - p) ∈ interp gt w junk (rn e.(decl_type))) ->
   interp gs w Es d.(decl_type) ≡
   interp g' w Es (nested_field_target tg (mvp_instance md) o (mvp_original_field rest kn tg md fo q d.(decl_type))).
 Proof.
   intros hq hEs capinv.
   destruct (tau_field_facts q d hq) as [hbody htg].
-  destruct (mvp_occurrence rest kn tg fo q (decl_type d)) as [[ind k]|] eqn:hocc.
+  destruct (mvp_occurrence rest kn tg md fo q (decl_type d)) as [[ind k]|] eqn:hocc.
   - have hk := mvp_keys_complete rest kn tg md b c q d ind k hb hc hq hocc.
     move: (deps) => /forallb_forall /(_ _ hb) /forallb_forall /(_ _ hc) hdeps.
     have hcaps := mvp_caps_okb_spec rest kn tg md b c q d ind k capsok hb hc hq hocc.
@@ -914,7 +924,7 @@ Lemma tau_sfields_corr L : forall q R Es Et res,
   tau_env_rel R Es Et ->
   tau_fields_okb tg mt q R (nested_constructor_fields tg (mvp_instance md) o
     (mvp_fields (mvp_original_field rest kn tg md fo) q L res)) (map rn c.(cstr_indices)) = true ->
-  (forall p e, p < q -> nth_error Tc p = Some e -> mvp_fixedb rest kn tg fo p e.(decl_type) ->
+  (forall p e, p < q -> nth_error Tc p = Some e -> mvp_fixedb rest kn tg md fo p e.(decl_type) ->
      closedn 0 e.(decl_type) -> Es (q - 1 - p) ∈ interp gt w junk (rn e.(decl_type))) ->
   sfields_corr gt tg mt xpredT v [] caps Bs gs [] kn q L
     (nested_constructor_fields tg (mvp_instance md) o (mvp_fields (mvp_original_field rest kn tg md fo) q L res))
@@ -1006,7 +1016,7 @@ Proof.
         -- rewrite hq in hpe. injection hpe as <-.
            have e0 : S q - 1 - q = 0 by lia. rewrite e0. cbn [scons].
            destruct (andb_prop _ _ hfix) as [hnokn hnone].
-           destruct (mvp_occurrence rest kn tg fo q (decl_type d)) as [ik|] eqn:hocc; [discriminate|].
+           destruct (mvp_occurrence rest kn tg md fo q (decl_type d)) as [ik|] eqn:hocc; [discriminate|].
            have ett : tt = rn (decl_type d) by rewrite /tt /mvp_original_field hocc mvp_view_of_term_target.
            destruct (tau_field_facts q d hq) as [_ htg]. destruct (andb_prop _ _ htg) as [hnotg _].
            have hno := no_ind_occ_mvp_rename_target kn tg _ hnokn hnotg.

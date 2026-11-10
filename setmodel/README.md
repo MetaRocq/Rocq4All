@@ -773,6 +773,13 @@ Gate gaps after E2, item 3, run 9 stage 0 (2026-11-10): no code change. Option O
 (a key argument that is a container occurrence is compiled to a reference to an earlier copy; keys ordered
 inner first; one tau; plain final target). Design and staging in `NESTED_MODEL_HANDOFF.md`, "run 9 stage 0".
 
+Gate gaps after E2, item 3, run 9 stage 1 (2026-11-10): flat multi-level compile in. `mvp_iocc` recognises a
+container occurrence as key argument (`mvp_inner_occ`, depth 2, capture-free, index-free); `mvp_keys` lists
+inner keys first; `T := node : list (list T) -> T` compiles to the target of the hand un-nested mutual block
+(test `r9_K_target_hand`). Previous recogniser and compiler frozen as `mvp_iocc_r9`, `mvp_compile_r9`
+(`mvp_compile_eq_r9`). The gate still refuses that block, only at `mvp_copy_capb` (test `r9_K_refused_stage1`);
+accepting it is stage 2. Handoff: "run 9 stage 1 DONE".
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

@@ -106,11 +106,11 @@ Proof.
   destruct (eqb_spec c c') as [->|]; [intros [= ->]; now left|intros h; right; exact (IH h)].
 Qed.
 
-Lemma mvp_field_keys_inv Σ kn target g q T k : In k (mvp_field_keys Σ kn target g q T) ->
-  exists d q' ind, In d T /\ mvp_occurrence Σ kn target g q' d.(decl_type) = Some (ind, k).
+Lemma mvp_field_keys_inv Σ kn target {md} g q T k : In k (mvp_field_keys Σ kn target md g q T) ->
+  exists d q' ind, In d T /\ mvp_occurrence Σ kn target md g q' d.(decl_type) = Some (ind, k).
 Proof.
   induction T as [|d T IH] in q |- *; cbn; [intros []|].
-  destruct (mvp_occurrence Σ kn target g q (decl_type d)) as [[ind k']|] eqn:e.
+  destruct (mvp_occurrence Σ kn target md g q (decl_type d)) as [[ind k']|] eqn:e.
   - intros [<-|h]; [now exists d, q, ind; split; [left|]|].
     destruct (IH _ h) as [d' [q' [ind' [hi ho]]]]. exists d', q', ind'. split; [right|]; assumption.
   - intros h. destruct (IH _ h) as [d' [q' [ind' [hi ho]]]]. exists d', q', ind'. split; [right|]; assumption.
@@ -553,34 +553,21 @@ Proof.
   intros c h. exact h.
 Qed.
 
-(** Task 4: the occurrence certificate [mvp_occurrences_okb] follows from
-    the typing of the block and of the containers ([container_fields_typed]),
-    the scope closedness of the containers ([rm_closed]) and the target
-    freeness of the source fields (checked by [mvp_fields_okb]). *)
-Lemma mvp_occurrences_okb_bounded {cf : checker_flags} univs retro rest kn md (g : genv) :
+(** Run 9 (O2): the certificate of ONE occurrence with the previous
+    (source) key arguments, and the container half of the certificate for
+    every key (inner keys included), which is all the tau route uses. *)
+Lemma mvp_occ_key_certb {cf : checker_flags} univs retro rest kn md (g : genv) ind' ui args cs q :
   wf (mk_global_env univs rest retro) ->
   realized_env_model (mk_global_env univs rest retro) g ->
-  mvp_bounded_okb kn md ->
-  mvp_fields_okb rest kn (mvp_target_name rest kn) md ->
-  mvp_occurrences_okb rest kn (mvp_target_name rest kn) md.
+  mvp_iocc rest kn (tInd ind' ui args) = true ->
+  ind_occ_ok (kn_bounded kn #|md.(ind_bodies)|) (tInd ind' ui args) ->
+  no_ind_occ (mvp_target_name rest kn) (tInd ind' ui args) ->
+  mvp_key_certb rest (mvp_target_name rest kn) md
+    (inductive_mind ind', ui, map (fun a => nested_map_names (mvp_rename kn (mvp_target_name rest kn)) (mvp_abstract cs q a))
+       (firstn (mvp_ind_npars rest ind' args) args)).
 Proof.
-  intros wfr IH hbd hfo. set (tg := mvp_target_name rest kn) in *.
-  rw /mvp_occurrences_okb. apply forallb_forall. intros k hk. have hk0 := hk.
-  apply mvp_dedup_incl in hk.
-  apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [b [<- hb]].
-  apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [c [<- hc]].
-  rw /mvp_ctor_keys in hk.
-  destruct (mvp_field_keys_inv _ _ _ _ _ _ _ hk) as [d [q [ind [hd ho]]]].
-  apply in_rev in hd.
-  move: hbd => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd) hbd.
-  move: hfo => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd) /andP [htg _].
-  move: ho. rw /mvp_occurrence.
-  destruct (mvp_iocc rest kn (decl_type d)) eqn:hn; [|discriminate].
-  destruct (_ <=? q); [|discriminate].
-  destruct (decl_type d) eqn:et; try discriminate.
-  rename ind0 into ind'. rewrite ?et in hn.
+  intros wfr IH hn hbd htg. set (tg := mvp_target_name rest kn) in *.
   destruct (mvp_iocc_split _ _ _ _ _ hn) as (cdecl & body & hl & hbody & hic & hnp' & hlen' & _).
-  intros [= <- e2]. subst k.
   have hics := proj1 (mvp_icontainer_spec _) hic.
   rewrite hnp'.
   rw /mvp_key_certb /mvp_container /= hl. apply/andP; split.
@@ -602,17 +589,109 @@ Proof.
     + rw forallb_rev. exact hcf.
 Qed.
 
+Lemma mvp_keys_container_ok {cf : checker_flags} univs retro rest kn md (g : genv) :
+  wf (mk_global_env univs rest retro) ->
+  realized_env_model (mk_global_env univs rest retro) g ->
+  mvp_source_okb md ->
+  forall k cmd, In k (mvp_keys rest kn (mvp_target_name rest kn) md) -> mvp_container rest k = Some cmd ->
+  mvp_container_ok (mvp_target_name rest kn) k cmd.
+Proof.
+  intros wfr IH hsrc k cmd hk hcm. set (tg := mvp_target_name rest kn) in *.
+  destruct (mvp_keys_ok rest kn tg md hsrc k hk) as [[cmd' [e [hic _]]] _]. rw hcm in e. injection e as <-.
+  have hics := proj1 (mvp_icontainer_spec _) hic.
+  have hl : lookup_global rest k.1.1 = Some (InductiveDecl cmd).
+  { move: hcm. rw /mvp_container. destruct (lookup_global rest k.1.1) as [[|cd]|]; try discriminate. now intros [= ->]. }
+  have hcf := container_fields_typed univs retro rest tg _ cmd wfr (mvp_target_name_fresh rest kn) hl.
+  rw /mvp_container_ok. apply forallb_forall. intros bc hbc. apply forallb_forall. intros ct hct.
+  destruct (In_nth_error _ _ hbc) as [i hi].
+  have hcl := rm_closed _ _ IH (mkInd k.1.1 i) cmd bc (conj (lookup_global_In_decl _ _ _ hl) hi).
+  destruct hcl as [_ _ hctors]. move: (proj1 (Forall_forall _ _) hctors ct hct) => [hta _].
+  move: hcf => /forallb_forall /(_ bc hbc) /forallb_forall /(_ ct hct) hcf.
+  cbn. apply (mvp_container_fields_ok_of (declared_name (mk_global_env univs rest retro))).
+  + rw Nat.add_0_l -(ics_count _ hics). exact hta.
+  + rw forallb_rev. exact hcf.
+Qed.
+
+Lemma mvp_icontainer_ok_of_count target k cmd :
+  mvp_container_ok target k cmd -> mvp_container_countb k.1.1 cmd -> mvp_icontainer_ok target k cmd.
+Proof.
+  rewrite /mvp_container_ok /mvp_container_countb /mvp_icontainer_ok.
+  move=> /forallb_forall hok /forallb_forall hcnt. apply forallb_forall. intros bc hbc.
+  move: (hok bc hbc) (hcnt bc hbc) => /forallb_forall hok' /forallb_forall hcnt'.
+  apply forallb_forall. intros c hc. move: (hok' c hc) (hcnt' c hc) => hf /andP [hfc ->].
+  by rewrite (mvp_icontainer_fields_ok_of _ _ _ _ _ _ _ _ hf hfc).
+Qed.
+
+(** Task 4: the occurrence certificate [mvp_occurrences_okb] follows from
+    the typing of the block and of the containers ([container_fields_typed]),
+    the scope closedness of the containers ([rm_closed]) and the target
+    freeness of the source fields (checked by [mvp_fields_okb]).  Run 9:
+    the certificate bounds the heads of the key arguments below the
+    originals, which fails for a reference to an earlier copy; the closed
+    gate refuses such a key ([mvp_args_okb_arg_c]), hence the hypothesis
+    [mvp_copy_okb]. *)
+Lemma mvp_occurrences_okb_bounded {cf : checker_flags} univs retro rest kn md (g : genv) :
+  wf (mk_global_env univs rest retro) ->
+  realized_env_model (mk_global_env univs rest retro) g ->
+  mvp_bounded_okb kn md ->
+  mvp_fields_okb rest kn (mvp_target_name rest kn) md ->
+  mvp_copy_okb rest kn (mvp_target_name rest kn) md ->
+  mvp_occurrences_okb rest kn (mvp_target_name rest kn) md.
+Proof.
+  intros wfr IH hbd hfo copy. set (tg := mvp_target_name rest kn) in *.
+  rw /mvp_occurrences_okb. apply forallb_forall. intros k hk. have hk0 := hk.
+  apply mvp_dedup_incl in hk. apply in_app_or in hk as [hk|hk].
+  { destruct (mvp_inner_keys_inv _ _ _ _ _ hk) as (b & c & Ξ1 & d & Ξ2 & ind' & u' & args' & a & ind & g0 & hb & hc & e & hd & ha & hi & ho).
+    have hdin : In d (cstr_args c) by apply in_rev; rewrite e; apply in_or_app; right; left.
+    move: hbd => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hdin) hbd.
+    move: hfo => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hdin) /andP [htg _].
+    rewrite hd in hbd htg. cbn in hbd, htg. move/andP: hbd => [_ hbd]. move/andP: htg => [_ htg].
+    move: hbd => /forallb_forall /(_ a ha) hba. move: htg => /forallb_forall /(_ a ha) hta.
+    move: ho. rw /mvp_occurrence0.
+    destruct (mvp_iocc rest kn a) eqn:hn; [|discriminate].
+    destruct (_ <=? _); [|discriminate].
+    destruct a; try discriminate. intros [= <- <-].
+    exact (mvp_occ_key_certb univs retro rest kn md g _ _ _ _ _ wfr IH hn hba hta). }
+  apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [b [<- hb]].
+  apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [c [<- hc]].
+  rw /mvp_ctor_keys in hk.
+  destruct (mvp_field_keys_inv _ _ _ _ _ _ _ hk) as [d [q [ind [hd ho]]]].
+  apply in_rev in hd.
+  move: hbd => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd) hbd.
+  move: hfo => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd) /andP [htg _].
+  move: ho. rw /mvp_occurrence.
+  destruct (mvp_iocc rest kn (decl_type d)) eqn:hn; [|discriminate].
+  destruct (_ <=? q); [|discriminate].
+  destruct (decl_type d) eqn:et; try discriminate.
+  rename ind0 into ind'. rewrite ?et in hn.
+  intros [= <- e2]. subst k.
+  set (g0 := mvp_first_occ rest kn (List.rev (cstr_args c))) in *.
+  have ekc : map (fun a => mvp_arg_c rest kn tg md g0 q (mvp_occ_captures rest q (tInd ind' ui args)) a) (firstn (mvp_ind_npars rest ind' args) args)
+    = map (fun a => nested_map_names (mvp_rename kn tg) (mvp_abstract (mvp_occ_captures rest q (tInd ind' ui args)) q a)) (firstn (mvp_ind_npars rest ind' args) args).
+  { destruct (mvp_iocc_split _ _ _ _ _ hn) as (cdecl & body & hlk & _).
+    have hcmd0 : mvp_container rest (inductive_mind ind', ui,
+        map (fun a => mvp_arg_c rest kn tg md g0 q (mvp_occ_captures rest q (tInd ind' ui args)) a) (firstn (mvp_ind_npars rest ind' args) args)) = Some cdecl
+      by rw /mvp_container /= hlk.
+    destruct (proj1 (proj1 (mvp_copy_okb_spec rest kn tg md) copy) _ _ hk0 hcmd0) as (_ & hargs0 & _).
+    refine (mvp_args_okb_arg_c None rest tg md kn _ q _ _ (inductive_mind ind') ui cdecl _ _).
+    - move: (mvp_target_name_fresh rest kn) => /fresh_global_iff_lookup_global_None. exact.
+    - apply/mvp_args_okb_spec. exact hargs0. }
+  rewrite ekc.
+  exact (mvp_occ_key_certb univs retro rest kn md g _ _ _ _ _ wfr IH hn hbd htg).
+Qed.
+
 Theorem mvp_occurrences_okb_typed {cf : checker_flags} univs retro rest kn md (g : genv) :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   realized_env_model (mk_global_env univs rest retro) g ->
   on_udecl univs md.(ind_universes) ->
   on_inductive (lift_typing typing) (mk_global_env univs rest retro, md.(ind_universes)) kn md ->
   mvp_fields_okb rest kn (mvp_target_name rest kn) md ->
+  mvp_copy_okb rest kn (mvp_target_name rest kn) md ->
   mvp_occurrences_okb rest kn (mvp_target_name rest kn) md.
 Proof.
-  intros wfr hfresh IH hud hon hfo.
+  intros wfr hfresh IH hud hon hfo copy.
   exact (mvp_occurrences_okb_bounded univs retro rest kn md g wfr IH
-    (mvp_bounded_okb_typed univs retro rest kn md wfr hfresh hud hon) hfo).
+    (mvp_bounded_okb_typed univs retro rest kn md wfr hfresh hud hon) hfo copy).
 Qed.
 
 (** One nested step, from the checks and the typing of the source block. *)
@@ -638,7 +717,7 @@ Proof.
   unfold mvp_block_checksb in hb'.
   move: hb' => /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [hsrc hblk] hpa] hfo] _] _] _] hcopy] hdeps] _].
   have htr := mvp_transfer_okb_of rest kn _ md
-    (mvp_occurrences_okb_typed univs retro rest kn md g wfr hfresh IH hud hon hfo) htr0.
+    (mvp_occurrences_okb_typed univs retro rest kn md g wfr hfresh IH hud hon hfo hcopy) htr0.
   have hkc : forall k cmd, In k (mvp_keys rest kn (mvp_target_name rest kn) md) -> mvp_container rest k = Some cmd ->
       consistent_instance_ext (mk_global_env univs rest retro, md.(ind_universes)) cmd.(ind_universes) k.1.2.
   { intros k cmd hk hcm.
@@ -764,9 +843,6 @@ Proof.
   have hpn : mvp_params_noocb kn tg md := mvp_params_noocb_typed univs retro rest kn md wfg hfresh hon.
   have hbd : mvp_bounded_okb kn md := mvp_bounded_okb_typed univs retro rest kn md wfg hfresh hud hon.
   have inoc := mvp_indices_nooc_typed univs retro rest kn md wfg hfresh hon.
-  have hio : mvp_ioccurrences_okb rest kn tg md
-    := mvp_ioccurrences_okb_of rest kn tg md
-         (mvp_occurrences_okb_bounded univs retro rest kn md g wfr IH hbd hfo) hcnt.
   have mono : ind_universes md = Monomorphic_ctx by apply/mvp_monomorphicb_spec.
   have hcaps : mvp_caps_okb rest kn tg md by move: (hcv) => /andP [-> _].
   have nopi : tau_nopib tg (mvp_compile rest kn tg md) xpredT by move: (blk) => /andP [-> _].
@@ -789,7 +865,9 @@ Proof.
         (map nb_type (mvp_key_caps rest kn tg md k)) = true.
   { intros k cmd hk hcm.
     have hok : mvp_icontainer_ok tg k cmd.
-    { move: (proj1 (forallb_forall _ _) hio k hk). rw /mvp_ikey_certb hcm. now move=> /andP [_ h]. }
+    { apply mvp_icontainer_ok_of_count.
+      - exact (mvp_keys_container_ok univs retro rest kn md g wfr IH hsrc k cmd hk hcm).
+      - move: (proj1 (forallb_forall _ _) hcnt k hk). now rw hcm. }
     have hcnt' : #|cmd.(ind_params)| = cmd.(ind_npars).
     { destruct (mvp_keys_ok rest kn tg md hsrc k hk) as [[cmd' [e [hic _]]] _]. rw hcm in e. injection e as <-.
       exact (ics_count _ (proj1 (mvp_icontainer_spec _) hic)). }

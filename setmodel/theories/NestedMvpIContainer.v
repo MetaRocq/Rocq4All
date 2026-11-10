@@ -193,7 +193,7 @@ Definition rel_occ_arg (a : term) : bool := match a with tRel _ => true | _ => f
 
 Definition mvp_key_arg (kn : kername) (a : term) : bool := nested_arg kn a || lam_occ_arg kn a || rel_occ_arg a.
 
-Definition mvp_iocc (Σ : global_declarations) (kn : kername) (t : term) : bool :=
+Definition mvp_iocc_r9 (Σ : global_declarations) (kn : kername) (t : term) : bool :=
   match t with
   | tInd ind _ args =>
     negb (ind.(inductive_mind) == kn) &&
@@ -215,8 +215,8 @@ Definition mvp_iocc (Σ : global_declarations) (kn : kername) (t : term) : bool 
 (** ** G7c-3 invariance of the recogniser
 
     [mvp_iocc1] is the recogniser before G7c-3 (single-binder lambda keys).
-    [mvp_iocc] only widens it ([mvp_iocc_of1]), and a type recognised by
-    [mvp_iocc] alone mentions the block ([mvp_iocc_not1]): its head is another
+    [mvp_iocc_r9] only widens it ([mvp_iocc_r9_of1]), and a type recognised by
+    [mvp_iocc_r9] alone mentions the block ([mvp_iocc_r9_not1]): its head is another
     inductive, so it failed the old field check (see [mvp_field_okb1] in
     NestedMvpTarget.v). *)
 Definition mvp_key_arg1 (kn : kername) (a : term) : bool := nested_arg kn a || lam_occ_arg1 kn a || rel_occ_arg a.
@@ -289,11 +289,11 @@ Proof.
   intros b hb. exact (h b (or_intror hb)).
 Qed.
 
-Lemma mvp_iocc_eq1 Σ kn t :
+Lemma mvp_iocc_r9_eq1 Σ kn t :
   (forall ind u args a, t = tInd ind u args -> In a args -> lam_occ_arg kn a = true -> lam_occ_arg1 kn a = true) ->
-  mvp_iocc Σ kn t = mvp_iocc1 Σ kn t.
+  mvp_iocc_r9 Σ kn t = mvp_iocc1 Σ kn t.
 Proof.
-  intros h. rewrite /mvp_iocc1 /mvp_iocc. destruct t; try reflexivity.
+  intros h. rewrite /mvp_iocc1 /mvp_iocc_r9. destruct t; try reflexivity.
   destruct (negb _); [|reflexivity]. cbn [andb].
   destruct (lookup_global _ _) as [[|cdecl]|]; try reflexivity.
   destruct (nth_error _ _) as [idecl|]; try reflexivity.
@@ -302,9 +302,9 @@ Proof.
   rewrite -(firstn_skipn (ind_npars cdecl) args). apply in_or_app. by left.
 Qed.
 
-Lemma mvp_iocc_of1 Σ kn t : mvp_iocc1 Σ kn t = true -> mvp_iocc Σ kn t = true.
+Lemma mvp_iocc_r9_of1 Σ kn t : mvp_iocc1 Σ kn t = true -> mvp_iocc_r9 Σ kn t = true.
 Proof.
-  rewrite /mvp_iocc1 /mvp_iocc. destruct t; try discriminate.
+  rewrite /mvp_iocc1 /mvp_iocc_r9. destruct t; try discriminate.
   destruct (negb _); [|discriminate]. cbn [andb].
   destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
   destruct (nth_error _ _) as [idecl|]; try discriminate.
@@ -312,10 +312,10 @@ Proof.
   apply forallb_forall. intros a ha. exact (mvp_key_arg_of1 kn a (proj1 (forallb_forall _ _) hk a ha)).
 Qed.
 
-Lemma mvp_iocc_not1 Σ kn t : mvp_iocc Σ kn t = true -> mvp_iocc1 Σ kn t = false ->
+Lemma mvp_iocc_r9_not1 Σ kn t : mvp_iocc_r9 Σ kn t = true -> mvp_iocc1 Σ kn t = false ->
   no_ind_occ kn t = false /\ exists ind u args, t = tInd ind u args /\ (ind.(inductive_mind) == kn) = false.
 Proof.
-  rewrite /mvp_iocc1 /mvp_iocc. destruct t; try discriminate.
+  rewrite /mvp_iocc1 /mvp_iocc_r9. destruct t; try discriminate.
   destruct (inductive_mind ind == kn) eqn:ek; [discriminate|]. cbn [negb andb].
   destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
   destruct (nth_error _ _) as [idecl|]; try discriminate.
@@ -328,10 +328,10 @@ Qed.
 (** ** E2 stage 3 (K1) invariance of the recogniser
 
     [mvp_iocc_s2] is the recogniser before stage 3 (the body of a lambda
-    key is the block itself).  [mvp_iocc] only widens it ([mvp_iocc_of_s2]),
+    key is the block itself).  [mvp_iocc_r9] only widens it ([mvp_iocc_r9_of_s2]),
     the two are equal on a type none of whose arguments has a lifted
-    telescope body ([mvp_iocc_eq_s2]), and a type recognised by [mvp_iocc]
-    alone mentions the block ([mvp_iocc_not_s2]): it failed the previous
+    telescope body ([mvp_iocc_r9_eq_s2]), and a type recognised by [mvp_iocc_r9]
+    alone mentions the block ([mvp_iocc_r9_not_s2]): it failed the previous
     field check ([mvp_field_okb_s2] in NestedMvpTarget.v). *)
 Definition mvp_key_arg_s2 (kn : kername) (a : term) : bool := nested_arg kn a || lam_occ_arg_s2 kn a || rel_occ_arg a.
 
@@ -392,11 +392,11 @@ Qed.
 
 (** The two recognisers agree on a type none of whose arguments is a lambda
     telescope with a lifted body. *)
-Lemma mvp_iocc_eq_s2 Σ kn t :
+Lemma mvp_iocc_r9_eq_s2 Σ kn t :
   match t with tInd _ _ args => forallb mvp_lam_noup args | _ => true end ->
-  mvp_iocc Σ kn t = mvp_iocc_s2 Σ kn t.
+  mvp_iocc_r9 Σ kn t = mvp_iocc_s2 Σ kn t.
 Proof.
-  intros h. rewrite /mvp_iocc_s2 /mvp_iocc. destruct t; try reflexivity.
+  intros h. rewrite /mvp_iocc_s2 /mvp_iocc_r9. destruct t; try reflexivity.
   destruct (negb _); [|reflexivity]. cbn [andb].
   destruct (lookup_global _ _) as [[|cdecl]|]; try reflexivity.
   destruct (nth_error _ _) as [idecl|]; try reflexivity.
@@ -404,9 +404,9 @@ Proof.
   move: h. rewrite -{1}(firstn_skipn (ind_npars cdecl) args) forallb_app. by move=> /andP [-> _].
 Qed.
 
-Lemma mvp_iocc_of_s2 Σ kn t : mvp_iocc_s2 Σ kn t = true -> mvp_iocc Σ kn t = true.
+Lemma mvp_iocc_r9_of_s2 Σ kn t : mvp_iocc_s2 Σ kn t = true -> mvp_iocc_r9 Σ kn t = true.
 Proof.
-  rewrite /mvp_iocc_s2 /mvp_iocc. destruct t; try discriminate.
+  rewrite /mvp_iocc_s2 /mvp_iocc_r9. destruct t; try discriminate.
   destruct (negb _); [|discriminate]. cbn [andb].
   destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
   destruct (nth_error _ _) as [idecl|]; try discriminate.
@@ -424,10 +424,10 @@ Proof.
   apply forallb_forall. intros a ha. exact (mvp_key_arg_s2_of1 kn a (proj1 (forallb_forall _ _) hk a ha)).
 Qed.
 
-Lemma mvp_iocc_not_s2 Σ kn t : mvp_iocc Σ kn t = true -> mvp_iocc_s2 Σ kn t = false ->
+Lemma mvp_iocc_r9_not_s2 Σ kn t : mvp_iocc_r9 Σ kn t = true -> mvp_iocc_s2 Σ kn t = false ->
   no_ind_occ kn t = false /\ exists ind u args, t = tInd ind u args /\ (ind.(inductive_mind) == kn) = false.
 Proof.
-  rewrite /mvp_iocc_s2 /mvp_iocc. destruct t; try discriminate.
+  rewrite /mvp_iocc_s2 /mvp_iocc_r9. destruct t; try discriminate.
   destruct (inductive_mind ind == kn) eqn:ek; [discriminate|]. cbn [negb andb].
   destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
   destruct (nth_error _ _) as [idecl|]; try discriminate.
@@ -437,8 +437,8 @@ Proof.
   rewrite -(firstn_skipn (ind_npars cdecl) args) forallb_app h /=. by rewrite andb_false_r.
 Qed.
 
-Lemma mvp_iocc_spec Σ kn t :
-  mvp_iocc Σ kn t <->
+Lemma mvp_iocc_r9_spec Σ kn t :
+  mvp_iocc_r9 Σ kn t <->
   exists ind u args cdecl idecl,
     t = tInd ind u args /\ inductive_mind ind <> kn /\
     lookup_global Σ ind.(inductive_mind) = Some (InductiveDecl cdecl) /\
@@ -461,7 +461,7 @@ Proof.
 Qed.
 
 (** The historical occurrence check implies the indexed one. *)
-Lemma nested_occ_iocc Σ kn t : nested_occ Σ kn t -> mvp_iocc Σ kn t.
+Lemma nested_occ_iocc_r9 Σ kn t : nested_occ Σ kn t -> mvp_iocc_r9 Σ kn t.
 Proof.
   destruct t; cbn; try discriminate. move/andP => [hk h]. rw hk /=.
   destruct lookup_global as [[|cdecl]|]; try discriminate.
@@ -475,3 +475,198 @@ Proof.
   rw hi hidx e /= Nat.add_0_r Nat.eqb_refl firstn_all skipn_all
     (forallb_impl _ _ _ (fun a _ h => orb_true_intro _ _ (or_introl (orb_true_intro _ _ (or_introl h)))) ha). reflexivity.
 Qed.
+
+(** ** Run 9 (O2): copies of copies, the recogniser
+
+    [mvp_iocc_r9] above is the recogniser as it was until run 9 (key
+    arguments of the three classes of [mvp_key_arg]); it is kept literally,
+    with its lemmas.  The present recogniser admits a fourth class of key
+    argument, an INNER OCCURRENCE [mvp_inner_occ]: the argument is itself an
+    occurrence of an index-free container body at arguments that are direct
+    occurrences of the block or closed block-free terms ([nested_arg]), and
+    it mentions the block.  No recursion at this stage (nesting depth 2).
+    The class is disjoint from the three others ([mvp_inner_occ_not_key]).
+    [mvp_iocc] only widens [mvp_iocc_r9] ([mvp_iocc_of_r9]), the two are
+    equal on a type none of whose arguments is an inner occurrence
+    ([mvp_iocc_eq_r9]), and a type recognised by [mvp_iocc] alone mentions
+    the block and has a non-block inductive head ([mvp_iocc_not_r9]). *)
+Definition mvp_inner_occ (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  match a with
+  | tInd ind _ args =>
+    negb (ind.(inductive_mind) == kn) &&
+    match lookup_global Σ ind.(inductive_mind) with
+    | Some (InductiveDecl cdecl) =>
+      match nth_error cdecl.(ind_bodies) ind.(inductive_ind) with
+      | Some idecl =>
+        mvp_icontainer cdecl && is_nil idecl.(ind_indices) && (#|args| =? cdecl.(ind_npars)) &&
+        forallb (nested_arg kn) args && negb (forallb (no_ind_occ kn) args)
+      | None => false
+      end
+    | _ => false
+    end
+  | _ => false
+  end.
+
+Definition mvp_key_arg_x (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  mvp_key_arg kn a || mvp_inner_occ Σ kn a.
+
+Definition mvp_iocc (Σ : global_declarations) (kn : kername) (t : term) : bool :=
+  match t with
+  | tInd ind _ args =>
+    negb (ind.(inductive_mind) == kn) &&
+    match lookup_global Σ ind.(inductive_mind) with
+    | Some (InductiveDecl cdecl) =>
+      match nth_error cdecl.(ind_bodies) ind.(inductive_ind) with
+      | Some idecl =>
+        mvp_icontainer cdecl &&
+        (#|args| =? cdecl.(ind_npars) + #|idecl.(ind_indices)|) &&
+        forallb (mvp_key_arg_x Σ kn) (firstn cdecl.(ind_npars) args) &&
+        forallb (no_ind_occ kn) (skipn cdecl.(ind_npars) args)
+      | None => false
+      end
+    | _ => false
+    end
+  | _ => false
+  end.
+
+Lemma mvp_inner_occ_iocc_r9 Σ kn a : mvp_inner_occ Σ kn a = true -> mvp_iocc_r9 Σ kn a = true.
+Proof.
+  rewrite /mvp_inner_occ /mvp_iocc_r9. destruct a; try discriminate.
+  destruct (negb _); [|discriminate]. cbn [andb].
+  destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
+  destruct (nth_error _ _) as [idecl|]; try discriminate.
+  move=> /andP [/andP [/andP [/andP [-> hi] /Nat.eqb_spec hn] ha] _].
+  destruct (ind_indices idecl); [|cbn in hi; discriminate hi]. cbn [andb length].
+  rewrite Nat.add_0_r -hn Nat.eqb_refl firstn_all skipn_all /= andb_true_r.
+  apply forallb_forall => x hx. rewrite /mvp_key_arg (proj1 (forallb_forall _ _) ha x hx). reflexivity.
+Qed.
+
+Lemma mvp_iocc_r9_args Σ kn ind u args : mvp_iocc_r9 Σ kn (tInd ind u args) = true ->
+  exists cdecl, lookup_global Σ ind.(inductive_mind) = Some (InductiveDecl cdecl) /\
+    forallb (mvp_key_arg kn) (firstn cdecl.(ind_npars) args) = true.
+Proof.
+  rewrite /mvp_iocc_r9. destruct (negb _); [|discriminate]. cbn [andb].
+  destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
+  destruct (nth_error _ _) as [idecl|]; try discriminate.
+  move=> /andP [/andP [_ hk] _]. by exists cdecl.
+Qed.
+
+Lemma mvp_inner_occ_occ Σ kn a : mvp_inner_occ Σ kn a = true -> no_ind_occ kn a = false.
+Proof.
+  rewrite /mvp_inner_occ. destruct a; try discriminate.
+  destruct (negb _); [|discriminate]. cbn [andb].
+  destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
+  destruct (nth_error _ _) as [idecl|]; try discriminate.
+  move=> /andP [_ /negbTE h]. cbn. by rewrite h andb_false_r.
+Qed.
+
+Lemma mvp_inner_occ_not_key Σ kn a : mvp_inner_occ Σ kn a = true -> mvp_key_arg kn a = false.
+Proof.
+  intros h. have ho := mvp_inner_occ_occ _ _ _ h. move: h ho.
+  rewrite /mvp_inner_occ /mvp_key_arg /nested_arg. destruct a; try discriminate.
+  destruct (inductive_mind ind == kn) eqn:ek; [discriminate|]. intros _ ho.
+  rewrite ho /= ek /=. reflexivity.
+Qed.
+
+Lemma mvp_key_arg_x_of Σ kn a : mvp_key_arg kn a = true -> mvp_key_arg_x Σ kn a = true.
+Proof. rewrite /mvp_key_arg_x. by move=> ->. Qed.
+
+Lemma mvp_key_args_x_eq Σ kn l : (forall a, In a l -> mvp_inner_occ Σ kn a = false) ->
+  forallb (mvp_key_arg_x Σ kn) l = forallb (mvp_key_arg kn) l.
+Proof.
+  induction l as [|a l IH]; cbn [forallb]; [reflexivity|]. intros h.
+  rewrite IH; [intros b hb; exact (h b (or_intror hb))|].
+  by rewrite /mvp_key_arg_x (h a (or_introl eq_refl)) orb_false_r.
+Qed.
+
+Lemma mvp_key_args_x_not Σ kn l : forallb (mvp_key_arg_x Σ kn) l = true -> forallb (mvp_key_arg kn) l = false ->
+  forallb (no_ind_occ kn) l = false.
+Proof.
+  induction l as [|a l IH]; cbn [forallb]; [discriminate|]. move=> /andP [ha hl].
+  destruct (mvp_key_arg kn a) eqn:e1; cbn [andb].
+  - intros h. by rewrite (IH hl h) andb_false_r.
+  - intros _. move: ha. rewrite /mvp_key_arg_x e1 /=. intros h. by rewrite (mvp_inner_occ_occ _ _ _ h).
+Qed.
+
+Lemma mvp_iocc_of_r9 Σ kn t : mvp_iocc_r9 Σ kn t = true -> mvp_iocc Σ kn t = true.
+Proof.
+  rewrite /mvp_iocc_r9 /mvp_iocc. destruct t; try discriminate.
+  destruct (negb _); [|discriminate]. cbn [andb].
+  destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
+  destruct (nth_error _ _) as [idecl|]; try discriminate.
+  move=> /andP [/andP [-> hk] ->]. rewrite andb_true_r /=.
+  apply forallb_forall. intros a ha. exact (mvp_key_arg_x_of Σ kn a (proj1 (forallb_forall _ _) hk a ha)).
+Qed.
+
+Lemma mvp_iocc_eq_r9 Σ kn t :
+  (forall ind u args a, t = tInd ind u args -> In a args -> mvp_inner_occ Σ kn a = false) ->
+  mvp_iocc Σ kn t = mvp_iocc_r9 Σ kn t.
+Proof.
+  intros h. rewrite /mvp_iocc_r9 /mvp_iocc. destruct t; try reflexivity.
+  destruct (negb _); [|reflexivity]. cbn [andb].
+  destruct (lookup_global _ _) as [[|cdecl]|]; try reflexivity.
+  destruct (nth_error _ _) as [idecl|]; try reflexivity.
+  rewrite (mvp_key_args_x_eq Σ kn (firstn (ind_npars cdecl) args)); [|reflexivity].
+  intros a ha. apply (h _ _ _ a eq_refl).
+  rewrite -(firstn_skipn (ind_npars cdecl) args). apply in_or_app. now left.
+Qed.
+
+Lemma mvp_iocc_not_r9 Σ kn t : mvp_iocc Σ kn t = true -> mvp_iocc_r9 Σ kn t = false ->
+  no_ind_occ kn t = false /\ exists ind u args, t = tInd ind u args /\ (ind.(inductive_mind) == kn) = false.
+Proof.
+  rewrite /mvp_iocc_r9 /mvp_iocc. destruct t; try discriminate.
+  destruct (inductive_mind ind == kn) eqn:ek; [discriminate|]. cbn [negb andb].
+  destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
+  destruct (nth_error _ _) as [idecl|]; try discriminate.
+  move=> /andP [/andP [h12 hk] hidx] h1. rewrite h12 hidx andb_true_r /= in h1.
+  split; [|by eexists _, _, _].
+  cbn. have h := mvp_key_args_x_not Σ kn _ hk h1.
+  rewrite -(firstn_skipn (ind_npars cdecl) args) forallb_app h /=. by rewrite andb_false_r.
+Qed.
+
+(** The lemmas of the earlier recognisers, for the present one. *)
+Lemma mvp_iocc_of1 Σ kn t : mvp_iocc1 Σ kn t = true -> mvp_iocc Σ kn t = true.
+Proof. intros h. exact (mvp_iocc_of_r9 _ _ _ (mvp_iocc_r9_of1 _ _ _ h)). Qed.
+
+Lemma mvp_iocc_not1 Σ kn t : mvp_iocc Σ kn t = true -> mvp_iocc1 Σ kn t = false ->
+  no_ind_occ kn t = false /\ exists ind u args, t = tInd ind u args /\ (ind.(inductive_mind) == kn) = false.
+Proof.
+  intros h h1. destruct (mvp_iocc_r9 Σ kn t) eqn:e;
+    [exact (mvp_iocc_r9_not1 _ _ _ e h1)|exact (mvp_iocc_not_r9 _ _ _ h e)].
+Qed.
+
+Lemma mvp_iocc_of_s2 Σ kn t : mvp_iocc_s2 Σ kn t = true -> mvp_iocc Σ kn t = true.
+Proof. intros h. exact (mvp_iocc_of_r9 _ _ _ (mvp_iocc_r9_of_s2 _ _ _ h)). Qed.
+
+Lemma mvp_iocc_not_s2 Σ kn t : mvp_iocc Σ kn t = true -> mvp_iocc_s2 Σ kn t = false ->
+  no_ind_occ kn t = false /\ exists ind u args, t = tInd ind u args /\ (ind.(inductive_mind) == kn) = false.
+Proof.
+  intros h h1. destruct (mvp_iocc_r9 Σ kn t) eqn:e;
+    [exact (mvp_iocc_r9_not_s2 _ _ _ e h1)|exact (mvp_iocc_not_r9 _ _ _ h e)].
+Qed.
+
+Lemma mvp_iocc_spec Σ kn t :
+  mvp_iocc Σ kn t <->
+  exists ind u args cdecl idecl,
+    t = tInd ind u args /\ inductive_mind ind <> kn /\
+    lookup_global Σ ind.(inductive_mind) = Some (InductiveDecl cdecl) /\
+    nth_error cdecl.(ind_bodies) ind.(inductive_ind) = Some idecl /\
+    icontainer_spec cdecl /\ #|args| = cdecl.(ind_npars) + #|idecl.(ind_indices)| /\
+    forallb (mvp_key_arg_x Σ kn) (firstn cdecl.(ind_npars) args) /\
+    forallb (no_ind_occ kn) (skipn cdecl.(ind_npars) args).
+Proof.
+  split.
+  - destruct t; cbn; try discriminate. move/andP => [hk h].
+    destruct lookup_global as [[|cdecl]|] eqn:hl; try discriminate.
+    destruct nth_error as [idecl|] eqn:hb; [|discriminate].
+    move/andP: h => [/andP [/andP [hc /Nat.eqb_spec hn] ha] hi].
+    lazymatch goal with |- exists _ _ _ _ _, tInd ?i ?v ?l = _ /\ _ => exists i, v, l, cdecl, idecl end.
+    refine (conj eq_refl (conj _ (conj hl (conj hb (conj (proj1 (mvp_icontainer_spec _) hc) (conj hn (conj ha hi))))))).
+    move=> e. move: hk. rw e eqb_refl. discriminate.
+  - move=> [ind [u [args [cdecl [idecl [-> [hk [hl [hb [hc [hn [ha hi]]]]]]]]]]]]. cbn.
+    rw hl hb hn Nat.eqb_refl ha hi (proj2 (mvp_icontainer_spec _) hc).
+    destruct (eqb_spec (inductive_mind ind) kn); [contradiction|reflexivity].
+Qed.
+
+Lemma nested_occ_iocc Σ kn t : nested_occ Σ kn t -> mvp_iocc Σ kn t.
+Proof. intros h. exact (mvp_iocc_of_r9 _ _ _ (nested_occ_iocc_r9 _ _ _ h)). Qed.
