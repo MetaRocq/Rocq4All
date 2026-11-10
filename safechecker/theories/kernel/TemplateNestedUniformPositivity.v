@@ -74,10 +74,11 @@ Definition declaration_uniform_signature_source kn (signature:template_mutual_si
     of a body prepares them once for all of its constructors. *)
 Definition declaration_uniform_signature_universes declarations environment kn
  (signature:template_mutual_signature) :=
- template_environment_universes
+ template_environment_universes_nat
    (UnivConstraintSet.union (constraints_of_udecl signature.(signature_universes))
      environment.(nested_global_constraints)) environment.(nested_retroknowledge)
-   (staged_quot_names_of (stage_arities declarations kn signature)).
+   (staged_quot_names_of (stage_arities declarations kn signature))
+   (staged_nat_ops_of (stage_arities declarations kn signature)) NatLit.nat_max_bits.
 
 (** [declaration_uniform_constructor], read from a block signature, with the
     universes of the block already prepared. *)
@@ -239,6 +240,7 @@ Proof.
  fold (abstract_ind_instance md).
  rw length_map nested_typed_parameter_context_trans firstn_map.
  rw (staged_quot_names_translated _ _ (stage_arities_translation (Σ,md.(ind_universes)) declarations kn md prefix)).
+ try rw (staged_nat_ops_translated _ _ (stage_arities_translation (Σ,md.(ind_universes)) declarations kn md prefix)).
  reflexivity.
 Qed.
 

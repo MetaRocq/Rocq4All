@@ -766,7 +766,7 @@ Definition nat_eqn_typed (univs : ContextSet.t) (decls : Env.global_declarations
     (universes : template_universe_comparison) (Γ : Env.context) (l r : term) : partial bool :=
   let '(valid_sort, valid_instance) := nat_typing_params univs in
   let guard := fun (_ : bool) (_ : Env.context) (_ : TemplateBasicAst.mfixpoint term) => false in
-  let infer t Δ := TemplateDirectCheckCasts.template_direct_infer_terms decls universes
+  let infer t Δ := TemplateDirectCheckEliminations.template_direct_infer_terms decls universes
                      valid_sort valid_instance guard t Δ in
   p_bind (TemplateDirectDeclarationCheck.direct_context decls universes valid_sort valid_instance guard [] Γ)
     (fun ok => match ok with

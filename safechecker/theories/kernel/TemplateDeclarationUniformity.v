@@ -245,10 +245,10 @@ Definition declaration_uniform_constructor declarations environment kn md i cd :
  let nrec := md.(Ast.Env.ind_npars_rec) in
  let staged := stage_arities declarations kn (completed_mutual_signature md) in
  let source_declarations := staged_completed_view staged in
- let universes := template_environment_universes
+ let universes := template_environment_universes_nat
    (UnivConstraintSet.union (constraints_of_udecl md.(Ast.Env.ind_universes))
      environment.(nested_global_constraints)) environment.(nested_retroknowledge)
-     (staged_quot_names_of staged) in
+     (staged_quot_names_of staged) (staged_nat_ops_of staged) NatLit.nat_max_bits in
  let run := staged_split_run staged universes in
  let parameters := firstn nrec (map Ast.tRel (List.rev (seq 0 md.(Ast.Env.ind_npars)))) in
  p_bind (declaration_uniform_abstraction source_declarations run (mkInd kn i) (mkInd kn i)

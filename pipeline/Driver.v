@@ -243,11 +243,11 @@ Definition nat_ops_registered (s : string) (h : defined (import_env s)) : option
     extraction), as the shell does for [streamed_main]: a run that does not
     terminate gives no line.  This is not a verdict and has no theorem. *)
 From MetaRocq.Export Require LeanQuotient LeanAst LeanTranslateRun.
-From MetaRocq.SafeChecker Require Import TemplateDirectEnvCheck TemplateDirectInductiveCheck.
+From MetaRocq.SafeChecker Require Import TemplateDirectEnvCheck TemplateDirectInductive.
 From MetaRocq.SafeChecker Require TemplateEnvUniverses TemplateEnvWalk.
 From MetaRocq.SafeChecker Require TemplateDirectNatOps.
 From MetaRocq.SafeChecker Require TemplateDirectNatProbes.
-From MetaRocq.SafeChecker Require TemplateNestedInductiveCheck.
+From MetaRocq.SafeChecker Require TemplateNestedPositivityLinks.
 From MetaRocq.Common Require Import Universes.
 Module SurveyRetro := MetaRocq.Common.Environment.Retroknowledge.
 Section Survey.
@@ -428,7 +428,8 @@ Definition survey_check_one (univs : ContextSet.t) (retro : SurveyRetro.t)
     (fe : TemplateFenv.fenv) (kn : kername) (raw : Ast.Env.global_decl) :
     option Ast.Env.global_decl :=
   value (direct_global_declaration sprop (direct_completed_guard template_recursive_guard)
-    (TemplateNestedInductiveCheck.nested_inductive sprop template_recursive_guard) univs retro fe kn raw)
+    (TemplateNestedPositivityLinks.nested_inductive sprop template_recursive_guard template_uniform_positivity_check)
+    univs retro fe kn raw)
     (survey_defined _ _).
 
 (** The references of [LeanTranslateRun.term_refs], with an accumulator:

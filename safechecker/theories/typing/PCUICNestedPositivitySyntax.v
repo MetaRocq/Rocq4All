@@ -67,7 +67,6 @@ Proof.
 Qed.
 Definition nested_signature_models (Σ:global_env_ext) (signature:nested_head_signature) :=
  (forall ind md body u, declared_inductive Σ ind md body ->
- | tNat ind n => tNat ind n
    signature ind None = Some (context_assumptions (List.rev (ind_telescope md body u)))) *
  (forall ind c md body cd u, declared_constructor Σ (ind,c) md body cd ->
    signature ind (Some c) = Some (context_assumptions (List.rev (cstr_telescope ind md cd u)))).
@@ -1117,7 +1116,8 @@ Inductive lift_erasure : term -> term -> Type :=
     lift_erasure (tCoFix mfix idx) (tCoFix mfix' idx)
 | le_prim p p' :
     annotation_skeleton (tPrim p) = annotation_skeleton (tPrim p') ->
-    lift_erasure (tPrim p) (tPrim p').
+    lift_erasure (tPrim p) (tPrim p')
+| le_nat ind n : lift_erasure (tNat ind n) (tNat ind n).
 
 Definition def_erasure_with (R : term -> term -> Type) (d d' : def sort term) :=
   (d.(dname) = d'.(dname)) × (R d.(dtype) d'.(dtype) × (R d.(dbody) d'.(dbody) × (d.(rarg) = d'.(rarg)))).
@@ -1170,6 +1170,7 @@ Hypothesis hcofix : forall mfix mfix' idx,
   P (tCoFix mfix idx) (tCoFix mfix' idx).
 Hypothesis hprim : forall p p', annotation_skeleton (tPrim p) = annotation_skeleton (tPrim p') ->
   P (tPrim p) (tPrim p').
+Hypothesis hnat : forall ind n, P (tNat ind n) (tNat ind n).
 
 Fixpoint lift_erasure_rect' t t' (e : lift_erasure t t') {struct e} : P t t' :=
   let fix terms l l' (a : All2 lift_erasure l l') {struct a} : All2 P l l' :=
@@ -1223,6 +1224,7 @@ Fixpoint lift_erasure_rect' t t' (e : lift_erasure t t') {struct e} : P t t' :=
   | le_fix mfix mfix' idx h => hfix mfix mfix' idx h (defs _ _ h)
   | le_cofix mfix mfix' idx h => hcofix mfix mfix' idx h (defs _ _ h)
   | le_prim p p' h => hprim p p' h
+  | le_nat ind n => hnat ind n
   end.
 End ErasureInduction.
 
@@ -1309,6 +1311,7 @@ Proof.
     eapply All2_compose; [|exact X0|eassumption].
     intros d d' d'' [n1 [t1 [b1 r1]]] [n2 [t2 [b2 r2]]]. repeat split; try congruence; eauto.
   - inversion ev; subst. constructor. congruence.
+  - exact ev.
 Qed.
 
 Lemma erased_context_length Γ Γ' :

@@ -303,7 +303,7 @@ Lemma strip_prods_nl n t Δ T :
   strip_prods n t = Some (Δ, T) -> strip_prods n (nl t) = Some (nlctx Δ, nl T).
 Proof.
   induction n in t, Δ, T |- *; cbn; [now intros [= <- <-]|].
-  rw strip_up_nl. destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | |]; try discriminate. cbn.
+  rw strip_up_nl. destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | | | ]; try discriminate. cbn.
   destruct (strip_prods n B) as [[Δ' T']|] eqn:e; cbn; [|discriminate].
   intros [= <- <-]. rw (IHn _ _ _ e) /= nlctx_app //.
 Qed.
@@ -312,7 +312,7 @@ Lemma strip_prods_s_nl n t z Δ T z' :
   strip_prods_s n t z = Some (Δ, T, z') -> strip_prods_s n (nl t) z = Some (nlctx Δ, nl T, z').
 Proof.
   induction n in t, z, Δ, T, z' |- *; cbn; [now intros [= <- <- <-]|].
-  rw strip_up_nl. destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | |]; try discriminate. cbn.
+  rw strip_up_nl. destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | | | ]; try discriminate. cbn.
   destruct (strip_prods_s n B sB) as [[[Δ' T'] z'']|] eqn:e; cbn; [|discriminate].
   intros [= <- <- <-]. rw (IHn _ _ _ _ _ e) /= nlctx_app //.
 Qed.
@@ -473,9 +473,9 @@ Proof.
   rw /def_shape_lk /map_def_anon. cbn [dtype dbody rarg].
   destruct (strip_prods (rarg d) (dtype d)) as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
   rw (strip_prods_nl _ _ _ _ e). cbn [obind].
-  rw strip_up_nl. destruct (strip_up T) as [| | | | | na sA0 sB X B| | | | | | | | | | |]; try discriminate.
+  rw strip_up_nl. destruct (strip_up T) as [| | | | | na sA0 sB X B| | | | | | | | | | | | ]; try discriminate.
   cbn [nl]. rw strip_up_s_nl. destruct (strip_up_s X sA0) as [X' sA] eqn:ex.
-  destruct X' as [| | | | | | | | | | ind u args| | | | | |]; try discriminate. cbn [nl].
+  destruct X' as [| | | | | | | | | | ind u args| | | | | | | ]; try discriminate. cbn [nl].
   rw /nl_lookup.
   destruct (lk (inductive_mind ind)) as [mdecl|]; cbn [obind option_map]; try discriminate.
   rw length_map uniform_prefix_nl.

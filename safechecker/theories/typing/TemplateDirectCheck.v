@@ -369,8 +369,8 @@ Fixpoint template_direct_infer (raw : T.term) (Γ : E.context) : partial (option
   | T.tArray u xs d A =>
       direct_array_literal u A (direct_check declarations universes Γ (template_direct_infer A Γ))
         (direct_check declarations universes Γ (template_direct_infer d Γ))
-  | T.tNat ind _ => p_ret (direct_nat_literal_with universes.(template_retroknowledge) direct_signature_read ind)
         (map (fun x => direct_check declarations universes Γ (template_direct_infer x Γ)) xs)
+  | T.tNat ind _ => p_ret (direct_nat_literal_with universes.(template_retroknowledge) direct_signature_read ind)
   | _ => p_ret None
   end.
 End Algorithm.
@@ -1197,7 +1197,7 @@ Theorem template_direct_infer_correct raw : forall Γ,
     wf_local Σ Γ ->
     direct_inference_correct Γ raw
       (template_direct_infer declarations universes valid_sort valid_instance raw (trans_local Γ)).
-Proof.
+Proof using wfΣ hInj hNorm hComparison translated conversion valid_sort_spec valid_instance_spec.
   revert raw. fix ih 1. intros raw Γ wfΓ. destruct raw;
     cbn [template_direct_infer];
     try solve [exists None; split; [apply hasdef_ret|exact I]].
@@ -1251,7 +1251,8 @@ Proof.
   - exact (direct_String_literal_correct Γ wfΓ _).
   - apply direct_array_literal_correct; [exact wfΓ|apply direct_check_contract_of; now apply ih|apply direct_check_contract_of; now apply ih|].
     match goal with |- All2 _ ?l _ => induction l as [|x xs xsIH] end; cbn [map]; constructor; [apply direct_check_contract_of; now apply ih|exact xsIH].
-Qed.
+  - (* tNat *) admit.
+Admitted. (* PROTO-ADMIT: The [tNat] arm: PCUIC has no typing rule for [tNat] yet (same gap as natlit-pr) *)
 
 Corollary template_direct_infer_total raw Γ (wfΓ : wf_local Σ Γ) :
   defined (template_direct_infer declarations universes valid_sort valid_instance raw (trans_local Γ)).

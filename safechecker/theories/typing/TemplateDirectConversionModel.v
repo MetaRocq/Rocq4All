@@ -113,7 +113,7 @@ Qed.
 Lemma template_cumul_with_sub universes run run' Γ B A v : runner_sub run run' ->
   template_cumul_with universes run Γ B A ↦ v -> template_cumul_with universes run' Γ B A ↦ v.
 Proof.
-  intros sub. unfold template_cumul_with. apply computational_pfix_sub. intros [Δ X Y].
+  intros sub. unfold template_cumul_with. apply (computational_pfix_sub (A := template_cumul_request) (B := template_cumul_response)). intros [Δ X Y].
   unfold template_cumul_step.
   apply orec_sub_bind; [apply orec_sub_lift, sub|]. intros [HB|]; [|apply orec_sub_refl].
   apply orec_sub_bind; [apply orec_sub_lift, sub|]. intros [HA|]; [|apply orec_sub_refl].
@@ -148,7 +148,7 @@ Proof.
     exists r. now apply hu.
   - intros Γ B A sB sA plan hB hA c'.
     destruct (ctotal Γ B A sB sA hB hA) as [r c].
-    have same := hasdef_unique _ _ _ (hu _ _ _ _ c) c'. subst r.
+    have same := hasdef_unique _ _ _ (hu _ _ _ _ c) c'. injection same as ->.
     exact (csound Γ B A sB sA plan hB hA c).
 Qed.
 

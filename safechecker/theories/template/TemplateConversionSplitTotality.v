@@ -1894,7 +1894,7 @@ Qed.
 
 Lemma template_split_completed_leaves Γ t T (typed : typing Σ Γ t T) (leaf : template_split_leaf t) :
  template_split_leaf_reader Γ t.
-Proof.
+Proof using wfΣ translated.
  destruct t; try contradiction.
  - exact (template_split_immediate_leaf _ _ (template_constant_immediate_complete wfΣ translated typed) I).
  - exact (template_split_inductive_reader_total _ _ _ _ _ typed).

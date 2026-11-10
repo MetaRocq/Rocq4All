@@ -124,7 +124,7 @@ Lemma orec_sub_lift {C} (u u' : partial C) :
   (forall v, u ↦ v -> u' ↦ v) -> orec_sub (o_lift (A := A) (B := B) u) (o_lift u').
 Proof.
   intros sub. cbn. exists (defined u'). eexists. split; [reflexivity|].
-  intros h. have hu : u ↦ value u h by (apply hasdef_equiv with (h := h); reflexivity).
+  intros h. assert (hu : u ↦ value u h) by (apply hasdef_equiv with (h := h); reflexivity).
   destruct (sub _ hu) as [h' e]. exists h'. cbn. now rewrite (e h').
 Qed.
 

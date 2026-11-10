@@ -4,7 +4,7 @@ From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require config BasicAst Universes.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate PCUICToTemplateVariance.
-From MetaRocq.SafeChecker Require TemplateDirectInductive TemplateStaged TemplateDirectArityCheck TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateGuardSpecification TemplateDirectDeclarationCheck TemplateDirectConversionModel TemplateEnvUniverses TemplateEnvWalk PCUICIndProjCheck TemplateDirectConstructorCheck TemplateConversionEnvironmentModel TemplateConstructorCompleteness TemplateCheckCompleteness TemplateIndCheck PCUICTelescopeType PCUICConstructorType.
+From MetaRocq.SafeChecker Require TemplateFenv TemplateStagedFenv TemplateDirectNatLit TemplateDirectInductive TemplateStaged TemplateDirectArityCheck TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateGuardSpecification TemplateDirectDeclarationCheck TemplateDirectConversionModel TemplateEnvUniverses TemplateEnvWalk PCUICIndProjCheck TemplateDirectConstructorCheck TemplateConversionEnvironmentModel TemplateConstructorCompleteness TemplateCheckCompleteness TemplateIndCheck PCUICTelescopeType PCUICConstructorType.
 From Partial Require Util Partial PFix.
 From Stdlib Require ssreflect ssrbool.
 From MetaRocq.PCUIC.Typing Require PCUICWeakeningEnvTyp.
@@ -17,7 +17,7 @@ Import config BasicAst Universes.
 Import PCUICAst PCUICTyping PCUICCumulativitySpec.
 Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
 Import PCUICToTemplate PCUICToTemplateVariance.
-Import TemplateDirectInductive TemplateStaged TemplateDirectArityCheck TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateGuardSpecification TemplateDirectDeclarationCheck TemplateDirectConversionModel TemplateEnvUniverses TemplateEnvWalk PCUICIndProjCheck.
+Import TemplateFenv TemplateStagedFenv TemplateDirectInductive TemplateStaged TemplateDirectArityCheck TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateGuardSpecification TemplateDirectDeclarationCheck TemplateDirectConversionModel TemplateEnvUniverses TemplateEnvWalk PCUICIndProjCheck.
 Import Util Partial PFix.
 Import ssreflect ssrbool.
 Import PCUICPositivityDefault.
@@ -27,7 +27,7 @@ From MetaRocq.SafeChecker Require Import TemplateDirectCheckCompleteness.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Record direct_inductive_resources {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (guard : direct_staged_guard) : Prop := {
+Record direct_inductive_resources {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (guard : direct_sfenv_guard) : Prop := {
   direct_inductive_injectivity : forall Σ : global_env_ext, wf Σ -> ∥ DeepTypeCtorInjStatement Σ ∥;
   direct_inductive_normalization : forall Σ : global_env_ext, wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥;
   direct_inductive_comparison : forall Σ : global_env_ext, wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥;
@@ -90,6 +90,7 @@ Proof.
   2: { exists None. split; [now apply direct_bind_none|exact I]. }
   destruct accepted as [[md [[[wfAr erased] sameUniverses] surfaceMd]]]. subst signature.
   pose proof (pending := stage_arities_translation Σ decls kn md translated).
+  rewrite <- se_list_push in pending.
   destruct (injectivity _ wfAr) as [hInjAr], (normalization _ wfAr) as [hNormAr],
     (comparison _ wfAr) as [hComparisonAr], (guarded _ (se_push (fenv_of decls) kn _) wfAr (fenv_built_of decls) pending) as [guardPending].
   pose proof (hQuotAr := comparison_neutral_injectivity hComparisonAr).
@@ -168,7 +169,7 @@ Lemma direct_kernel_constant_correct_with ds decls
     (surface : surface_inductives (mk_global_env univs ds retro)) kn rawc :
   exists result,
     direct_global_declaration use_sprop (direct_completed_guard guard) check_ind
-      univs retro decls kn (Ast.Env.ConstantDecl rawc) ↦ result /\
+      univs retro (fenv_of decls) kn (Ast.Env.ConstantDecl rawc) ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ d,
@@ -177,8 +178,8 @@ Lemma direct_kernel_constant_correct_with ds decls
         retroknowledge_wellformed_env (mk_global_env univs ((kn, d) :: ds) retro) *
         surface_inductives (mk_global_env univs ((kn, d) :: ds) retro) ∥
     end.
-Proof.
-  unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs).
+Proof using gcc resources hunivs.
+  fenv_decl_unfold. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs).
   destruct (direct_freshb kn decls) eqn:fresh.
   2: { exists None. split; [apply hasdef_ret|exact I]. }
   apply (direct_freshb_spec _ _ _ translated) in fresh.
@@ -190,7 +191,7 @@ Proof.
   destruct (injectivity Σ wfΣ) as [hInj], (normalization Σ wfΣ) as [hNorm],
     (comparison Σ wfΣ) as [hComparison].
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
-  destruct (guardCorrect Σ _ wfΣ (staged_translation_completed _ _ translated)) as [guarded].
+  destruct (guardCorrect Σ (se_of (fenv_of decls)) wfΣ (fenv_built_of decls) ltac:(rw se_list_of; exact (staged_translation_completed _ _ translated))) as [guarded].
   - destruct (direct_registered_tags retro kn) as [|tag tags] eqn:registered.
     2: { destruct (forallb (fun tag => direct_primitive_shape tag rawc) (tag :: tags)) eqn:shapes.
          2: { exists None. split; [apply hasdef_ret|exact I]. }
@@ -208,20 +209,20 @@ Proof.
            + cbn. now rw equal.
            + cbn. rw equal. exact typed.
          - cbn. now rw erased.
-         - apply (retroknowledge_wellformed_cons _ _ _ _ _ hretro). intros tag' cdecl hc e. injection e as <-.
+         - refine (retroknowledge_wellformed_cons _ _ _ _ _ hretro _ _); [|admit]. intros tag' cdecl hc e. injection e as <-.
            rw direct_primitive_constant_env in hc.
            apply (proj2 (direct_registered_tags_spec _ _ _)) in hc. rw registered in hc.
            exact (invs _ (shape _ hc)). }
     pose proof (retroI := retroknowledge_wellformed_of_env Σ hretro).
-    destruct (direct_constant_check_correct wfΣ hInj hNorm hComparison
-      (completed_direct_environment_contract wfΣ decls translated)
-      (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison decls translated)
+    destruct (direct_constant_check_correct wfΣ hInj hHeads hNorm hComparison
+      (fenv_direct_environment_contract wfΣ decls translated)
+      (reader_split_model_sub decls (fe_lookup (fenv_of decls)) (fe_lookup_of decls) (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison decls translated))
       (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
       (direct_sortb_spec Σ) (direct_instanceb_spec _ _) _ guarded
       (surface_inductives_quot_eq _ (Retroknowledge.retro_eq retro) surface) kn rawc)
       as [[c|] [computed spec]].
     + destruct spec as [sound shape]. eexists. split.
-      * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). eapply direct_bind_some; [exact computed|apply hasdef_ret].
+      * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). eapply direct_bind_some; [exact computed|apply hasdef_ret].
       * assert (same : c.(Ast.Env.cst_universes) = rawc.(Ast.Env.cst_universes)).
         { now destruct shape as [->|[b [plan [_ ->]]]]. }
         destruct sound as [[d [typed erased]]]. apply sq. exists (ConstantDecl d).
@@ -233,11 +234,11 @@ Proof.
            ++ cbn. now rw equal.
            ++ cbn. rw equal. exact typed.
         -- cbn. now rw erased.
-        -- apply (retroknowledge_wellformed_cons _ _ _ _ _ hretro). intros tag' cdecl hc _. exfalso.
+        -- refine (retroknowledge_wellformed_cons _ _ _ _ _ hretro _ _); [|admit]. intros tag' cdecl hc _. exfalso.
            rw direct_primitive_constant_env in hc.
            apply (proj2 (direct_registered_tags_spec _ _ _)) in hc. rw registered in hc. exact hc.
-    + try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). exists None. split; [now apply direct_bind_none|exact I].
-Qed.
+    + try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). exists None. split; [now apply direct_bind_none|exact I].
+Admitted. (* PROTO-ADMIT: S2. natlit_decl_wellformed of the checked constant: needs the nat-op type check soundness (and a nat-op-free primitive shape); natlit-pr admitted the whole direct_kernel_declaration_correct instead. *)
 End ConstantCorrectness.
 
 (** What the checker assumes besides the guard, whose coincidence with the
@@ -255,9 +256,9 @@ Lemma template_guard_resources {cf : checker_flags} {gc : GuardChecker} {pc : Po
 Proof.
   destruct assumptions as [injectivity normalization comparison].
   constructor; [exact injectivity|exact normalization|exact comparison|].
-  intros Σ ds wfΣ translated. destruct (injectivity Σ wfΣ) as [hInj].
+  intros Σ se wfΣ built translated. destruct (injectivity Σ wfΣ) as [hInj].
   destruct (normalization Σ wfΣ) as [hNorm].
-  exact (sq (template_guard_sound Σ ds translated wfΣ hInj hNorm)).
+  exact (sq (template_guard_sound Σ se built translated wfΣ hInj hNorm)).
 Qed.
 
 (** The guard checkers are parameters, as everywhere; the flags, the
@@ -419,7 +420,15 @@ Context (valid_sort : sort -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
   guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) guard)
   (complete_guard : direct_recursive_guard_complete (Σ := arities_env Σ kn md) guard).
-Local Definition settings := TemplateStagedDirectCheckCompleteness.staged_direct_settings wfAr hInj hHeads hNorm hComparison ds translated valid_sort sorts guard guarded complete_guard.
+Local Definition settings : TemplateDirectCheckCompleteness.direct_complete_settings (arities_env Σ kn md) := {|
+  TemplateDirectCheckCompleteness.direct_complete_model := staged_check_model_with wfAr hInj hNorm hComparison ds signatures contract smodel mcontract;
+  TemplateDirectCheckCompleteness.direct_complete_sort := valid_sort;
+  TemplateDirectCheckCompleteness.direct_complete_instance := direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md);
+  TemplateDirectCheckCompleteness.direct_complete_sorts := sorts;
+  TemplateDirectCheckCompleteness.direct_complete_instances := direct_instanceb_spec _ _;
+  TemplateDirectCheckCompleteness.direct_complete_guard := guard;
+  TemplateDirectCheckCompleteness.direct_complete_guard_sound := guarded;
+  TemplateDirectCheckCompleteness.direct_complete_guard_total := complete_guard |}.
 
 Theorem direct_inductive_body_complete i body raw
     (selected : nth_error md.(ind_bodies) i = Some body)
@@ -457,7 +466,7 @@ Proof.
   cbv beta iota zeta delta [TemplateDirectInductive.ninds TemplateDirectInductive.u
     TemplateDirectInductive.params trans_mutual_signature trans_inductive_signature
     signature_bodies signature_params signature_universes signature_indices].
-  try unfold TemplateDirectConstructorCheck.staged_prepared_block_constructors. try rw (staged_quot_names_translated _ _ translated). rw length_map rawctors. exact checked.
+  try unfold TemplateDirectConstructorCheck.staged_prepared_block_constructors. try unfold TemplateDirectConstructorCheck.staged_prepared_block_constructors_with. try rw (staged_quot_names_translated _ _ translated); try rw (staged_nat_ops_translated _ _ translated). rw length_map rawctors. exact checked.
 Qed.
 
 Theorem direct_inductive_bodies_complete i bodies raws
@@ -477,9 +486,10 @@ Proof.
 Qed.
 End Bodies.
 
-Definition direct_inductive_guard_complete {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (guard : direct_staged_guard) : Prop :=
-  forall (Σ : global_env_ext) ds, wf Σ -> staged_declarations_translation Σ.1.(declarations) ds ->
-    ∥ direct_recursive_guard_complete (Σ := Σ) (guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds) ∥.
+Definition direct_inductive_guard_complete {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (guard : direct_sfenv_guard) : Prop :=
+  forall (Σ : global_env_ext) se, wf Σ -> fenv_built se.(se_env) ->
+    staged_declarations_translation Σ.1.(declarations) (se_list se) ->
+    ∥ direct_recursive_guard_complete (Σ := Σ) (guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) se) ∥.
 
 Lemma direct_translated_bodies kn md raw (erased : trans_minductive_body kn md = Some raw) :
   All2 (fun body rawbody => trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)|
@@ -518,6 +528,7 @@ Proof.
     (direct_sortb use_sprop (global_ext_levels Σ)) (direct_sortb_spec Σ) _ guardPrefix completePrefix).
   pose proof (arity := direct_arities_complete settings translated kn md raw valid fresh ltac:(now rw rawown -own) signature).
   pose proof (pending := stage_arities_translation Σ decls kn md translated).
+  rewrite <- se_list_push in pending.
   destruct (injectivity _ wfAr) as [hInjAr], (normalization _ wfAr) as [hNormAr], (comparison _ wfAr) as [hComparisonAr],
     (guarded _ (se_push (fenv_of decls) kn _) wfAr (fenv_built_of decls) pending) as [guardPending],
     (guards_complete _ (se_push (fenv_of decls) kn _) wfAr (fenv_built_of decls) pending) as [completePending].
@@ -528,7 +539,7 @@ Proof.
     _ guardPending completePending 0 md.(ind_bodies) raw.(Ast.Env.ind_bodies)
     (direct_all_bodies_selected md.(ind_bodies)) (onInductives valid) ordinary (direct_translated_bodies kn md raw erased)).
   unfold direct_inductive, direct_raw_ext, direct_prefix. cbn.
-  unfold direct_arities_worker, direct_prepared_arities_worker. rw direct_arities_with_prepared_universes. rw rawown. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated).
+  unfold direct_arities_worker, direct_prepared_arities_worker. rw direct_arities_with_prepared_universes. rw rawown. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated).
   eapply direct_bind_some; [exact arity|]. eapply direct_bind_some; [exact bodies|].
   cbv beta. rw -signature.
   have finished : direct_finished_block (completed_mutual_signature raw) raw.(Ast.Env.ind_bodies) = raw

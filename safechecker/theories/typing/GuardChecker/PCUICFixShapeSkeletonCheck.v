@@ -134,7 +134,7 @@ Lemma strip_prods_skel n t Δ T :
 Proof.
   induction n in t, Δ, T |- *; cbn; [now intros [= <- <-]|].
   rw strip_up_skel -(skel_strip_up t).
-  destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | |]; try discriminate.
+  destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | | | ]; try discriminate.
   cbn [annotation_skeleton strip_prods].
   destruct (strip_prods n B) as [[Δ' T']|] eqn:e; cbn [obind]; [|discriminate].
   intros [= <- <-]. rw (IHn _ _ _ e) /= rsc_snoc //.
@@ -169,7 +169,7 @@ Lemma strip_prods_s_skel n t z Δ T z' z0 :
 Proof.
   induction n in t, z, Δ, T, z', z0 |- *; cbn; [now intros [= <- <- <-]|].
   rw strip_up_skel -(skel_strip_up t).
-  destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | |]; try discriminate.
+  destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | | | ]; try discriminate.
   cbn [annotation_skeleton strip_prods_s].
   destruct (strip_prods_s n B sB) as [[[Δ' T'] z'']|] eqn:e; cbn [obind]; [|discriminate].
   intros [= <- <- <-]. rw (IHn _ _ _ _ _ Sort.type0 e) /= rsc_snoc.
@@ -332,10 +332,10 @@ Proof.
   destruct (strip_prods (rarg d) (dtype d)) as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
   rw (strip_prods_skel _ _ _ _ e). cbn [obind].
   rw strip_up_skel -(skel_strip_up T).
-  destruct (strip_up T) as [| | | | | na sA0 sB X B| | | | | | | | | | |]; try discriminate.
+  destruct (strip_up T) as [| | | | | na sA0 sB X B| | | | | | | | | | | | ]; try discriminate.
   cbn [annotation_skeleton]. rw strip_up_s_skel -(skel_strip_up X) -(strip_up_s_fst X sA0).
   destruct (strip_up_s X sA0) as [X' sA] eqn:ex. cbn [fst].
-  destruct X' as [| | | | | | | | | | ind ui args| | | | | |]; try discriminate.
+  destruct X' as [| | | | | | | | | | ind ui args| | | | | | | ]; try discriminate.
   cbn [annotation_skeleton]. rw /skel_lookup. destruct (lk (inductive_mind ind)) as [mdecl|]; cbn [obind option_map]; [|discriminate].
   change (ind_npars (guard_block_skeleton mdecl)) with (ind_npars mdecl).
   rw uniform_prefix_skel length_map.
@@ -347,8 +347,8 @@ Proof.
   rw (strip_lambdas_skel _ _ _ eb). cbn [obind].
   destruct (peel_lambdas body) as [nrest core] eqn:ep.
   destruct (strip_prods_s nrest B sB) as [[[Δr B'] sB']|] eqn:er; cbn [obind]; [|discriminate].
-  destruct core as [| | | | | | | | | | | | ci p c brs | | | |]; try discriminate.
-  destruct c as [i| | | | | | | | | | | | | | | |]; try discriminate.
+  destruct core as [| | | | | | | | | | | | ci p c brs | | | | | ]; try discriminate.
+  destruct c as [i| | | | | | | | | | | | | | | | | ]; try discriminate.
   rw (peel_lambdas_skel _ _ (tCase ci p (tRel i) brs) ltac:(intros ??? h; discriminate h) ep).
   rw (strip_prods_s_skel _ _ _ _ _ _ Sort.type0 er). cbn [obind].
   rw skel_tCase. cbn [annotation_skeleton].
@@ -983,7 +983,7 @@ Proof.
   destruct (negb _); [discriminate|].
   rw nth_error_app1; [lia|].
   destruct (nth_error stk _) as [ra|]; [|discriminate].
-  destruct (decompose_app (aa_arg ra)) as [[jj| | | | | | | | | | | | | | | |] bargs]; try discriminate.
+  destruct (decompose_app (aa_arg ra)) as [[jj| | | | | | | | | | | | | | | | |] bargs]; try discriminate.
   destruct (_ && _); [|discriminate].
   rw firstn_app (_ : nF + nth k' nIs 0 + 1 - #|stk| = 0); [lia|].
   rw firstn_O app_nil_r (skipn_app_le (nF + nth k' nIs 0 + 1)); [lia|].
@@ -1002,7 +1002,7 @@ Lemma strip_prods_s_assumptions n t z Δ T z' :
   strip_prods_s n t z = Some (Δ, T, z') -> context_assumptions Δ = #|Δ|.
 Proof.
   induction n in t, z, Δ, T, z' |- *; cbn; [now intros [= <- _ _]|].
-  destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | |]; try discriminate. cbn.
+  destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | | | ]; try discriminate. cbn.
   destruct (strip_prods_s n B sB) as [[[Δ' T'] z'']|] eqn:e; cbn; [|discriminate].
   intros [= <- _ _]. rw context_assumptions_app length_app (IHn _ _ _ _ _ e) /=. lia.
 Qed.

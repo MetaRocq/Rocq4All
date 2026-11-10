@@ -16,7 +16,8 @@ From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDire
   TemplateDirectInductive TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck
   TemplateDirectCheckCompleteness TemplateDirectConversionModel TemplateStaged
   TemplateEnvUniverses TemplateEnvWalk TemplateDirectArityCheck PCUICIndProjCheck
-  TemplateUniformityPrimitives TemplateDeclarationUniformity TemplateDeclarationUniformityKernel.
+  TemplateUniformityPrimitives TemplateDeclarationUniformity TemplateDeclarationUniformityKernel
+  TemplateFenv TemplateStagedFenv TemplateDirectNatLit.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -32,8 +33,8 @@ Definition direct_uniform_environment (env : Ast.Env.global_env) : nested_positi
 (** The inductive worker: the direct block checks, then the uniform-parameter
     check of the checked block against the prefix. *)
 Definition direct_uniform_inductive sprop guard : direct_inductive_worker :=
-  fun env kn raw =>
-    direct_bind (direct_inductive sprop guard env kn raw) (fun out =>
+  fun fe env kn raw =>
+    direct_bind (direct_inductive sprop guard fe env kn raw) (fun out =>
       p_bind (declaration_uniform_block env.1.(Ast.Env.declarations) (direct_uniform_environment env.1) kn out)
         (fun accepted => p_ret (if accepted then Some out else None))).
 
@@ -59,7 +60,7 @@ Lemma direct_constant_declaration_shape sprop guard check_ind univs retro decls 
   exists c', checked = Ast.Env.ConstantDecl c'.
 Proof.
   cbv beta zeta delta [direct_global_declaration].
-  destruct (direct_freshb kn decls); [|intro h; apply uniform_return_observation in h; discriminate].
+  destruct (fe_freshb decls kn); [|intro h; apply uniform_return_observation in h; discriminate].
   match goal with |- (if ?b then _ else _) ↦ _ -> _ => destruct b end;
     [|intro h; apply uniform_return_observation in h; discriminate].
   destruct (direct_registered_tags retro kn).
@@ -80,7 +81,7 @@ Lemma direct_uniform_inductive_sound ds decls
     (udecl : on_udecl univs (raw_universes_decl (Ast.Env.InductiveDecl rawm))) :
   let Σ := (mk_global_env univs ds retro, raw_universes_decl (Ast.Env.InductiveDecl rawm)) : global_env_ext in
   exists result,
-    direct_uniform_inductive use_sprop guard (direct_raw_ext Σ decls) kn rawm ↦ result /\
+    direct_uniform_inductive use_sprop guard (fenv_of decls) (direct_raw_ext Σ decls) kn rawm ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ m,
@@ -149,7 +150,7 @@ Proof.
     split; [|exact surface'].
     destruct d as [|md]; [exact I|].
     cbn in erased. destruct (trans_minductive_body kn md); cbn in erased; discriminate.
-  - unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs).
+  - fenv_decl_unfold. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs).
     destruct (direct_freshb kn decls) eqn:fresh.
     2: { exists None. split; [apply hasdef_ret|exact I]. }
     apply (direct_freshb_spec _ _ _ translated) in fresh.
@@ -157,19 +158,24 @@ Proof.
     2: { exists None. split; [apply hasdef_ret|exact I]. }
     destruct (direct_uniform_inductive_sound ds decls wfds translated hretro kn rawm fresh udecl)
       as [[checked|] [computed sound]].
-    + exists (Some (Ast.Env.InductiveDecl checked)). split.
-      * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated).
-        eapply direct_bind_some; [exact computed|apply hasdef_ret].
+    + destruct (TemplateDirectNatLit.natlit_registered_shapeb retro kn checked) eqn:shape.
+      2: { exists None. split; [|exact I]. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated).
+           eapply direct_bind_some; [exact computed|]. cbv beta. rw shape. apply hasdef_ret. }
+      exists (Some (Ast.Env.InductiveDecl checked)). split.
+      * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated).
+        eapply direct_bind_some; [exact computed|]. cbv beta. rw shape. apply hasdef_ret.
       * destruct sound as [[m [[[[typed erased] equal] surfaceM] certificates]]]. apply sq. exists (InductiveDecl m).
         split; [split; [split|]|].
         -- refine {| kn_fresh := fresh; on_udecl_udecl := _; on_global_decl_d := _ |}.
            ++ cbn. rw equal. exact udecl.
            ++ cbn. rw equal. exact typed.
         -- cbn. now rw erased.
-        -- apply (retroknowledge_wellformed_cons _ _ _ _ _ hretro). intros tag' cdecl _ e. discriminate e.
+        -- refine (retroknowledge_wellformed_cons _ _ _ _ _ hretro _
+             (TemplateDirectNatLit.natlit_registered_shapeb_sound _ _ _ _ shape erased)).
+           intros tag' cdecl _ e. discriminate e.
         -- split; [exact certificates|].
            apply surface_inductives_cons; [exact surface|now intros ? [= <-]].
-    + try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated).
+    + try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated).
       exists None. split; [now apply direct_bind_none|exact I].
 Qed.
 
@@ -202,7 +208,7 @@ Proof.
         -- constructor; assumption.
         -- now apply trans_global_declarations_cons.
         -- split; [exact certificates|]. destruct d; exact certificate.
-    + exists None. split; [|exact I]. eapply direct_bind_some; [exact computed|now apply direct_bind_none].
+    + exists None. split; [|exact I]. apply direct_global_declarations_cons. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). eapply direct_bind_some; [exact computed|now apply direct_bind_none].
 Qed.
 End Correctness.
 

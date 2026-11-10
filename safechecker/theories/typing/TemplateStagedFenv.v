@@ -41,7 +41,7 @@ Definition se_direct_signatures (se : sfenv)
   direct_signature_read := se_view_lookup se
 |}.
 
-Definition se_direct_environment_contract {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
+Definition se_direct_environment_contract {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext}
     (wfΣ : wf Σ) (se : sfenv) (built : fenv_built se.(se_env))
     (translated : staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) (se_list se)) :
   direct_environment_contract Σ (staged_completed_view (se_list se)) (se_direct_signatures se).
@@ -62,9 +62,9 @@ Qed.
 (** [staged_direct_check_model] over an arbitrary signature backend of the
     staged view and an arbitrary staged conversion model, given their
     contracts (for instance [se_direct_signatures] and [se_split_model]). *)
-Definition staged_check_model_with {cf : checker_flags} {gc : GuardChecker}
+Definition staged_check_model_with {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
     {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {retro : RetroknowledgeWellformed Σ}
-    (wfΣ : wf Σ) (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
     (hComparison : DeclarativeComparisonInjectivity Σ) ds
     (signatures : direct_signature_backend (staged_completed_view ds))
     (contract : direct_environment_contract Σ (staged_completed_view ds) signatures)

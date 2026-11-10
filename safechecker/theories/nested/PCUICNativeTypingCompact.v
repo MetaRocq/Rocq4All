@@ -51,6 +51,7 @@ Fixpoint native_compact_term (c : term) : term :=
                              (native_compact_term) (native_compact_term)) mfix in
     tCoFix mfix' idx
   | tPrim p => tPrim (mapu_prim (native_compact_universe) (native_compact_term) p)
+  | tNat ind n => tNat ind n
   end.
 
 Lemma native_compact_term_eq t : native_compact_term t = t.

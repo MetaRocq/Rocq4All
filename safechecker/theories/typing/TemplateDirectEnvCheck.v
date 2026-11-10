@@ -17,7 +17,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateEnvUniverses
   TemplateBidirectional TemplateDirectCheck TemplateDirectCheckEliminations
   TemplateDirectCheckCompleteness TemplateDirectDeclarationCheck.
 From MetaRocq.SafeChecker Require Import TemplateDirectConversionModel TemplateConversionTwoContexts TemplateConversionFoundations.
-From MetaRocq.SafeChecker Require Import TemplateConversionCumul.
+From MetaRocq.SafeChecker Require Import TemplateConversionCumul
   TemplateFenv TemplateConversionReader.
 From MetaRocq.SafeChecker Require Import TemplateDirectNatLit.
 From Partial Require Import Util Partial.
@@ -422,21 +422,22 @@ Qed.
 
 Lemma direct_constant_check_adaptation {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) decls
     (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls) raw c
-    (shape : (c = direct_constant_view decls (direct_instanceb (global_ext_levels Σ) Σ) raw) +
+    (shape : (c = direct_constant_view decls (signature_backend := fenv_direct_signatures decls (fenv_of decls))
+        (direct_instanceb (global_ext_levels Σ) Σ) raw) +
       ∑ b plan, (raw.(Ast.Env.cst_body) = Some b) *
-        (c = direct_constant_eta_view decls (direct_instanceb (global_ext_levels Σ) Σ) raw
-          (template_cumul_elaborate plan (direct_cast_view decls (direct_instanceb (global_ext_levels Σ) Σ) b)))) :
+        (c = direct_constant_eta_view decls (signature_backend := fenv_direct_signatures decls (fenv_of decls))
+          (direct_instanceb (global_ext_levels Σ) Σ) raw
+          (template_cumul_elaborate plan (direct_cast_view decls (signature_backend := fenv_direct_signatures decls (fenv_of decls)) (direct_instanceb (global_ext_levels Σ) Σ) b)))) :
   direct_decl_adaptation (Ast.Env.ConstantDecl raw) (Ast.Env.ConstantDecl c).
 Proof.
   destruct shape as [->|[b [plan [hb ->]]]].
   { exact (constant_adaptation_eta _ _ (direct_constant_view_adaptation Σ decls wfΣ translated raw)). }
-  pose proof (environment := completed_direct_environment_contract wfΣ decls translated).
+  pose proof (environment := fenv_direct_environment_contract wfΣ decls translated).
   cbn. unfold constant_adaptation, direct_constant_eta_view. cbn.
-  split; [exact (_; (ltac:(eapply direct_cast_view_adaptation; eauto using direct_instanceb_spec), eta_refl _))|].
+  split; [eexists; split; [|apply eta_refl]; eapply direct_cast_view_adaptation; eauto using direct_instanceb_spec|].
   split; [|split; [reflexivity|split; reflexivity]].
-  rw hb. cbn. exists (direct_cast_view decls (direct_instanceb (global_ext_levels Σ) Σ) b). split.
-  - eapply direct_cast_view_adaptation; eauto using direct_instanceb_spec.
-  - apply template_cumul_elaborate_expansion.
+  rw hb. cbn. eexists. split; [|apply template_cumul_elaborate_expansion].
+  eapply direct_cast_view_adaptation; eauto using direct_instanceb_spec.
 Qed.
 
 Definition direct_inductive_correct {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (check_ind : direct_inductive_worker) : Prop :=

@@ -201,8 +201,8 @@ Definition direct_constant_declaration (retro : Retroknowledge.t) (kn : kername)
     declared type by Cumul, and the body is elaborated by the plan; the
     checked constant is then read back up to eta expansion (note 46). *)
 Definition direct_constant_eta (raw : Ast.Env.constant_body) : partial (option Ast.term) :=
-  match raw.(Ast.Env.cst_quot), raw.(Ast.Env.cst_body) with
-  | None, Some b =>
+  match raw.(Ast.Env.cst_quot), raw.(Ast.Env.cst_nat_op), raw.(Ast.Env.cst_body) with
+  | None, None, Some b =>
     direct_bind (direct_sort declarations universes [] (infer raw.(Ast.Env.cst_type) [])) (fun s =>
       if eqb (relevance_of_sort s) raw.(Ast.Env.cst_relevance) then
         direct_bind (infer b []) (fun B =>
@@ -212,14 +212,14 @@ Definition direct_constant_eta (raw : Ast.Env.constant_body) : partial (option A
               | None => p_ret None
               end))
       else p_ret None)
-  | _, _ => p_ret None
+  | _, _, _ => p_ret None
   end.
 
 Definition direct_constant_eta_view (raw : Ast.Env.constant_body) b : Ast.Env.constant_body :=
   {| Ast.Env.cst_type := view raw.(Ast.Env.cst_type); Ast.Env.cst_body := Some b;
      Ast.Env.cst_universes := raw.(Ast.Env.cst_universes);
      Ast.Env.cst_relevance := raw.(Ast.Env.cst_relevance);
-     Ast.Env.cst_quot := raw.(Ast.Env.cst_quot) |}.
+     Ast.Env.cst_quot := raw.(Ast.Env.cst_quot); Ast.Env.cst_nat_op := raw.(Ast.Env.cst_nat_op) |}.
 
 (** The checked constant: the term directed check first, the Cumul check as
     a fallback. *)
@@ -668,6 +668,8 @@ Proof.
   unfold direct_constant_eta.
   destruct raw.(Ast.Env.cst_quot) as [k|] eqn:plain.
   { exists None. split; [apply hasdef_ret|exact I]. }
+  destruct raw.(Ast.Env.cst_nat_op) as [r|] eqn:hnat.
+  { exists None. split; [apply hasdef_ret|exact I]. }
   destruct raw.(Ast.Env.cst_body) as [rawb|] eqn:hasbody.
   2: { exists None. split; [apply hasdef_ret|exact I]. }
   pose proof (correct := template_direct_infer_terms_view_correct wfΣ hInj hNorm hComparison translated conversion
@@ -697,11 +699,11 @@ Proof.
     sortedT typedA ran) as [_ elaborated].
   destruct (elaborated t typedt) as [[t' [typedt' erasedt']]].
   apply sq. exists {| cst_type := A; cst_body := Some t'; cst_universes := raw.(Ast.Env.cst_universes);
-    cst_relevance := raw.(Ast.Env.cst_relevance); cst_quot := None |}. split.
+    cst_relevance := raw.(Ast.Env.cst_relevance); cst_quot := None; cst_nat_op := None |}. split.
   - split; [|exact (box I)].
     split; [exact typedt'|]. exists s. split; [exact typedA|].
     constructor; split; [exact I|now apply eqb_eq in rel].
-  - unfold trans_constant_body, direct_constant_eta_view. cbn. rw erasedA erasedt' erasedt. now rw plain.
+  - unfold trans_constant_body, direct_constant_eta_view. cbn. rw erasedA erasedt' erasedt. now rw plain hnat.
 Qed.
 
 Lemma direct_constant_check_correct (eq_surface : quot_eq_surface Σ.1 Σ.1.(retroknowledge).(Retroknowledge.retro_eq)) kn raw :

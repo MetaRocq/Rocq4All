@@ -41,7 +41,7 @@ Section UnivSubst.
     strip_prods n (subst_instance u t) = Some (subst_instance u Δ, subst_instance u T).
   Proof.
     induction n in t, Δ, T |- *; cbn; [now intros [= <- <-]|].
-    rw strip_up_si. destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | |]; try discriminate. cbn.
+    rw strip_up_si. destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | | | ]; try discriminate. cbn.
     destruct (strip_prods n B) as [[Δ' T']|] eqn:e; cbn; [|discriminate].
     intros [= <- <-]. rw (IHn _ _ _ e) /= subst_instance_app //.
   Qed.
@@ -52,7 +52,7 @@ Section UnivSubst.
     Some (subst_instance u Δ, subst_instance u T, subst_instance_sort u z').
   Proof.
     induction n in t, z, Δ, T, z' |- *; cbn; [now intros [= <- <- <-]|].
-    rw strip_up_si. destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | |]; try discriminate. cbn.
+    rw strip_up_si. destruct (strip_up t) as [| | | | | na sA sB A B| | | | | | | | | | | | ]; try discriminate. cbn.
     destruct (strip_prods_s n B sB) as [[[Δ' T'] z'']|] eqn:e; cbn; [|discriminate].
     intros [= <- <- <-]. rw (IHn _ _ _ _ _ e) /= subst_instance_app //.
   Qed.

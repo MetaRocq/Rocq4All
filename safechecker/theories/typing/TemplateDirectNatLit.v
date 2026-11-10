@@ -113,6 +113,74 @@ Definition natlit_registered_shapeb (retro : MetaRocq.Common.Environment.Retrokn
   | Some b => negb (eqb b kn) || natlit_bool_shapeb (mkInd kn 0) md
   | None => true end.
 
+(** A checked inductive passing the registered-shape test satisfies
+    [natlit_decl_wellformed]. *)
+Lemma natlit_registered_shapeb_sound retro kn md m :
+  natlit_registered_shapeb retro kn m = true ->
+  trans_minductive_body kn md = Some m ->
+  natlit_decl_wellformed retro kn (InductiveDecl md).
+Proof.
+  intros shape erased. unfold natlit_registered_shapeb in shape.
+  apply andb_true_iff in shape as [hn hb]. split.
+  - intros e. rewrite e in hn. cbn in hn.
+    destruct (ReflectEq.eqb_spec kn kn) as [_|ne]; [|exfalso; exact (ne eq_refl)]. cbn in hn.
+    destruct (natlit_nat_shapeb_spec (mkInd kn 0) md m erased) as [ok|_]; [exact ok|discriminate hn].
+  - intros e. rewrite e in hb. cbn in hb.
+    destruct (ReflectEq.eqb_spec kn kn) as [_|ne]; [|exfalso; exact (ne eq_refl)]. cbn in hb.
+    destruct (natlit_bool_shapeb_spec (mkInd kn 0) md m erased) as [ok|_]; [exact ok|discriminate hb].
+Qed.
+
+(** A declaration satisfying [natlit_decl_wellformed] passes the
+    registered-shape test once checked. *)
+Lemma natlit_registered_shapeb_complete retro kn md m :
+  natlit_decl_wellformed retro kn (InductiveDecl md) ->
+  trans_minductive_body kn md = Some m ->
+  natlit_registered_shapeb retro kn m = true.
+Proof.
+  intros [hn hb] erased. unfold natlit_registered_shapeb.
+  apply andb_true_iff; split.
+  - destruct (MetaRocq.Common.Environment.Retroknowledge.retro_nat retro) as [n|] eqn:e; [|reflexivity].
+    destruct (ReflectEq.eqb_spec n kn) as [eq|_]; cbn; [|reflexivity]. subst n.
+    destruct (natlit_nat_shapeb_spec (mkInd kn 0) md m erased) as [_|bad]; [reflexivity|].
+    exfalso. apply bad, hn; first [exact e|reflexivity].
+  - destruct (MetaRocq.Common.Environment.Retroknowledge.retro_bool retro) as [b|] eqn:e; [|reflexivity].
+    destruct (ReflectEq.eqb_spec b kn) as [eq|_]; cbn; [|reflexivity]. subst b.
+    destruct (natlit_bool_shapeb_spec (mkInd kn 0) md m erased) as [_|bad]; [reflexivity|].
+    exfalso. apply bad, hb; first [exact e|reflexivity].
+Qed.
+
+Lemma natlit_registered_shapeb_decl retro kn d raw :
+  natlit_decl_wellformed retro kn d ->
+  trans_global_decl kn d = Some raw ->
+  forall m, raw = Ast.Env.InductiveDecl m -> natlit_registered_shapeb retro kn m = true.
+Proof.
+  intros wfd erased m ->. destruct d as [cd|md]; cbn in erased; [discriminate|].
+  destruct (trans_minductive_body kn md) as [rawmd|] eqn:body; [|discriminate].
+  cbn in erased. injection erased as ->.
+  exact (natlit_registered_shapeb_complete retro kn md m wfd body).
+Qed.
+
+(** [natlit_wellformed] is read through membership, so it passes to the
+    tail of an environment and yields the head's [natlit_decl_wellformed]. *)
+Lemma natlit_wellformed_tail univs retro kn d ds :
+  natlit_wellformed (mk_global_env univs ((kn, d) :: ds) retro) ->
+  natlit_wellformed (mk_global_env univs ds retro).
+Proof.
+  intros [hn [hb ho]]. split; [|split].
+  - intros kn' md e h. exact (hn kn' md e (or_intror h)).
+  - intros kn' md e h. exact (hb kn' md e (or_intror h)).
+  - intros c cd op h e. exact (ho c cd op (or_intror h) e).
+Qed.
+
+Lemma natlit_wellformed_head univs retro kn d ds :
+  natlit_wellformed (mk_global_env univs ((kn, d) :: ds) retro) ->
+  natlit_decl_wellformed retro kn d.
+Proof.
+  intros [hn [hb ho]]. destruct d as [cd|md]; cbn.
+  - intros op e. exact (ho kn cd op (or_introl eq_refl) e).
+  - split; intros e; [exact (hn kn md e (or_introl eq_refl))|exact (hb kn md e (or_introl eq_refl))].
+Qed.
+
 (** [t] is [natT ind]. *)
 Definition is_natT (ind : inductive) (t : T.term) : bool :=
   match t with T.tInd i [] => eqb i ind | _ => false end.

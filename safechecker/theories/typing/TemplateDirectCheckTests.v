@@ -70,7 +70,7 @@ Ltac direct_test_exec :=
   cbv beta iota zeta delta [Ast.isApp map eqb relevance_of_sort direct_test_name binder_relevance
     template_direct_infer template_direct_infer_casts template_direct_infer_terms direct_cast_view direct_spine direct_product
     direct_lambda direct_let direct_apply direct_application direct_cast direct_sort direct_check direct_head
-    direct_check_with direct_redex_head direct_product_view template_cumul_conv];
+    direct_check_with direct_redex_head direct_product_view template_cumul_conv model_head model_convert model_cumul split_model staged_split_model];
   try match goal with H : valid_sort _ = true |- _ => rw H end;
   lazymatch goal with
   | |- p_ret _ ↦ _ => apply hasdef_ret
@@ -632,7 +632,7 @@ Ltac heads_step :=
   cbv beta iota zeta delta [Ast.isApp map eqb relevance_of_sort heads_name binder_relevance
     template_direct_infer template_direct_infer_casts template_direct_infer_terms direct_cast_view direct_spine direct_product
     direct_lambda direct_let direct_apply direct_application direct_global_infer direct_global_checked_view direct_cast direct_sort direct_check direct_head
-    direct_check_with direct_redex_head direct_product_view template_cumul_conv];
+    direct_check_with direct_redex_head direct_product_view template_cumul_conv model_head model_convert model_cumul split_model staged_split_model];
   lazymatch goal with
   | |- direct_global_application _ _ _ _ _ _ ↦ _ =>
       cbn [direct_global_application]; heads_step
@@ -695,7 +695,7 @@ Ltac heads_step :=
 
 Ltac heads_exec :=
   unfold heads_run;
-  cbv beta iota zeta delta [template_direct_infer_casts template_direct_infer_terms direct_cast_view Ast.isApp Ast.mkApps map];
+  cbv beta iota zeta delta [template_direct_infer_casts template_direct_infer_terms direct_cast_view Ast.isApp Ast.mkApps map model_head model_convert model_cumul split_model staged_split_model];
   repeat match goal with
   | |- context [@direct_global_head ?ds ?sig ?vi ?raw] =>
       let result := eval vm_compute in (@direct_global_head ds sig vi raw) in
@@ -837,7 +837,7 @@ Example direct_saturated_constructor_with_parameter_definition :
       [Ast.tInd heads_unit []; Ast.tConstruct heads_unit 0 []]) [] ↦
     Some (Ast.mkApps (Ast.tInd heads_box []) [Ast.tInd heads_unit []]).
 Proof.
-  cbv beta iota zeta delta [template_direct_infer_casts template_direct_infer_terms direct_cast_view Ast.isApp Ast.mkApps map];
+  cbv beta iota zeta delta [template_direct_infer_casts template_direct_infer_terms direct_cast_view Ast.isApp Ast.mkApps map model_head model_convert model_cumul split_model staged_split_model];
   repeat match goal with
   | |- context [@direct_global_head ?ds ?sig ?vi ?raw] =>
       let result := eval vm_compute in (@direct_global_head ds sig vi raw) in
@@ -906,7 +906,7 @@ Definition cases_type := Ast.mkApps (Ast.tLambda heads_name (Ast.tInd cases_bool
 Ltac cases_step :=
   cbv beta iota zeta delta [Ast.isApp Ast.mkApps Ast.map_predicate Ast.map_branch Ast.pparams Ast.preturn Ast.puinst Ast.pcontext Ast.pinvert Ast.bcontext Ast.bbody Ast.Env.ind_ctors app map fst snd nth_error option_map eqb relevance_of_sort heads_name binder_relevance
     template_direct_infer template_direct_infer_casts template_direct_infer_terms direct_cast_view direct_spine direct_product
-    direct_lambda direct_let direct_apply direct_application direct_global_infer direct_global_checked_view direct_cast direct_sort direct_check direct_head direct_case direct_case_branches direct_check_with direct_redex_head direct_product_view template_cumul_conv];
+    direct_lambda direct_let direct_apply direct_application direct_global_infer direct_global_checked_view direct_cast direct_sort direct_check direct_head direct_case direct_case_branches direct_check_with direct_redex_head direct_product_view template_cumul_conv model_head model_convert model_cumul split_model staged_split_model];
   lazymatch goal with
   | |- context [@direct_global_head ?ds ?sig ?vi ?raw] =>
       let result := eval vm_compute in (@direct_global_head ds sig vi raw) in
@@ -982,7 +982,7 @@ Ltac cases_step :=
   | |- ?G => fail 1 "Unsupported execution goal:" G
   end.
 
-Ltac cases_exec := cbv beta iota zeta delta [cases_run cases_predicate cases_info cases_branches cases_branch cases_context cases_tt]; cases_step.
+Ltac cases_exec := cbv beta iota zeta delta [cases_run cases_predicate cases_info cases_branches cases_branch cases_context cases_tt model_head model_convert model_cumul split_model staged_split_model]; cases_step.
 
 Example direct_case_boolean :
   cases_run (Ast.tCase cases_info cases_predicate (Ast.tRel 0) cases_branches) cases_context ↦ Some cases_type.
@@ -1132,7 +1132,7 @@ Definition projection_run raw Γ := template_direct_infer_casts projection_decla
 
 Ltac projection_exec :=
   unfold projection_run;
-  cbv beta iota zeta delta [template_direct_infer_casts template_direct_infer_terms direct_cast_view direct_projection Ast.isApp map];
+  cbv beta iota zeta delta [template_direct_infer_casts template_direct_infer_terms direct_cast_view direct_projection Ast.isApp map model_head model_convert model_cumul split_model staged_split_model];
   repeat match goal with
   | |- context [direct_global_head ?ds ?vi ?raw] =>
       let result := eval vm_compute in (direct_global_head ds vi raw) in
@@ -1290,7 +1290,7 @@ Ltac hs :=
   cbv beta iota zeta delta [Ast.isApp map option_map nth_error List.rev app eqb relevance_of_sort heads_name binder_relevance
     template_direct_infer template_direct_infer_casts template_direct_infer_terms direct_cast_view direct_spine direct_product
     direct_lambda direct_let direct_apply direct_application direct_global_infer direct_global_checked_view direct_cast direct_sort direct_check direct_head
-    direct_check_with direct_redex_head direct_product_view template_cumul_conv]; 
+    direct_check_with direct_redex_head direct_product_view template_cumul_conv model_head model_convert model_cumul split_model staged_split_model]; 
   lazymatch goal with
   | |- direct_global_application _ _ _ _ _ _ ↦ _ => 
       cbn [direct_global_application]; hs
@@ -1356,7 +1356,7 @@ Ltac recursive_exec :=
     direct_recursive_types direct_recursive_bodies direct_recursive_definitions
     recursive_context recursive_identity recursive_reference recursive_bad_type recursive_bad_body
     recursive_signature_type template_fix_context TemplateBasicAst.map_def map mapi mapi_rec rev app
-    TemplateBasicAst.dtype TemplateBasicAst.dbody TemplateBasicAst.dname TemplateBasicAst.rarg];
+    TemplateBasicAst.dtype TemplateBasicAst.dbody TemplateBasicAst.dname TemplateBasicAst.rarg model_head model_convert model_cumul split_model staged_split_model];
   hs.
 
 (** One symbolic run per recursive kind, shared by the examples: the guard

@@ -183,9 +183,30 @@ Ltac runner_chain sub :=
    | exact (fun h => h)
    | apply sub ].
 
+Lemma template_join_with_sub run run' Γ B A v : runner_sub run run' ->
+  template_join_with run Γ B A ↦ v -> template_join_with run' Γ B A ↦ v.
+Proof.
+  intros sub. unfold template_join_with.
+  apply (computational_pfix_sub (A := template_join_request) (B := template_join_response)). intros [Δ X Y].
+  unfold template_join_step.
+  apply orec_sub_bind; [apply orec_sub_lift, sub|]. intros [HB|]; [|apply orec_sub_refl].
+  apply orec_sub_bind; [apply orec_sub_lift, sub|]. intros [HA|]; [|apply orec_sub_refl].
+  destruct (template_join_heads HB HA); [apply orec_sub_refl| |].
+  - destruct (eqb _ _); [|apply orec_sub_refl].
+    apply orec_sub_bind; [apply orec_sub_lift; intros w; apply sub|]. intros ?. apply orec_sub_refl.
+  - apply orec_sub_bind; [apply orec_sub_lift; intros w; apply sub|]. intros ?. apply orec_sub_refl.
+Qed.
+
 Lemma infer_template_conversion_with_sub run run' Γ t u v : runner_sub run run' ->
   infer_template_conversion_with run Γ t u ↦ v -> infer_template_conversion_with run' Γ t u ↦ v.
-Proof. intros sub. unfold infer_template_conversion_with. runner_chain sub. Qed.
+Proof.
+  intros sub. unfold infer_template_conversion_with.
+  apply reader_bind_mono; [apply sub|]. intros [A|] v1; cbv beta; [|exact (fun h => h)].
+  apply reader_bind_mono; [apply sub|]. intros [B|] v2; cbv beta; [|exact (fun h => h)].
+  apply reader_bind_mono; [intros w; apply (template_join_with_sub _ _ _ _ _ _ sub)|].
+  intros [[J|]|] v3; cbv beta; try exact (fun h => h).
+  apply reader_bind_mono; [apply sub|]. intros [sJ|] v4; cbv beta; [apply sub|exact (fun h => h)].
+Qed.
 
 Lemma split_run_reader_sub lk lk' universes : (forall kn, lk kn = lk' kn) ->
   runner_sub (template_split_run lk universes) (template_split_run lk' universes).

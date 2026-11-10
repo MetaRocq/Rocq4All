@@ -3,7 +3,7 @@ From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require config BasicAst UniversesDec Universes.
 From MetaRocq.PCUIC Require PCUICAst PCUICTyping PCUICIndexedSingleton PCUICCtxInst PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICPositivityDefault PCUICWeakeningEnvTyp PCUICLiftSubst PCUICAstUtils PCUICGlobalEnv PCUICUnivSubst PCUICNestedPositivity PCUICTelescopeWf PCUICWeakeningEnv PCUICWfUniverses PCUICPrimitiveFree.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate PCUICToTemplateVariance.
-From MetaRocq.SafeChecker Require TemplateEnvUniverses TemplateDirectConstructorCheck TemplateConstructorReadback PCUICTelescopeType TemplateDirectPositivity TemplateConversionEnvironmentModel PCUICNestedPositivitySpec TemplateConversion TemplateConversionFoundations TemplateSyntaxEquality TemplateDirectArityCheck TemplateIndCheck TemplateCheckCompleteness TemplateStaged TemplateDirectConversionModel TemplateDirectDeclarationCheck TemplateDirectCheck TemplateDirectEnvCheck PartialFixpoint TemplateConstructorCompleteness TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateConversionTwoContexts.
+From MetaRocq.SafeChecker Require TemplateEnvUniverses TemplateDirectConstructorCheck TemplateConstructorReadback PCUICTelescopeType TemplateDirectPositivity TemplateConversionEnvironmentModel PCUICNestedPositivitySpec TemplateConversion TemplateConversionFoundations TemplateSyntaxEquality TemplateDirectArityCheck TemplateIndCheck TemplateCheckCompleteness TemplateStaged TemplateDirectConversionModel TemplateDirectDeclarationCheck TemplateDirectCheck TemplateDirectEnvCheck PartialFixpoint TemplateConstructorCompleteness TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateConversionTwoContexts TemplateFenv TemplateStagedFenv.
 From Stdlib Require ssreflect ssrbool Program.Equality Lia.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From Partial Require Util Partial PFix.
@@ -946,7 +946,7 @@ Import utils.
 Import config BasicAst UniversesDec Universes.
 Import PCUICAst.
 Import PCUICToTemplateVariance.
-Import TemplateStaged TemplateDirectConversionModel TemplateDirectDeclarationCheck TemplateDirectCheck TemplateDirectArityCheck TemplateDirectConstructorCheck TemplateDirectEnvCheck.
+Import TemplateStaged TemplateDirectConversionModel TemplateDirectDeclarationCheck TemplateDirectCheck TemplateDirectArityCheck TemplateDirectConstructorCheck TemplateDirectEnvCheck TemplateFenv TemplateStagedFenv.
 Import Util Partial PFix.
 Set Default Goal Selector "!".
 
@@ -1555,12 +1555,12 @@ Proof.
     cbv beta iota zeta delta [TemplateDirectInductive.ninds TemplateDirectInductive.u
       TemplateDirectInductive.params trans_mutual_signature trans_inductive_signature
       signature_bodies signature_params signature_universes signature_indices].
-    try unfold staged_prepared_block_constructors. try rw (staged_quot_names_translated _ _ translated). rw length_map. exact computed.
+    try unfold staged_prepared_block_constructors. try unfold staged_prepared_block_constructors_with. try rw (staged_quot_names_translated _ _ translated); try rw (staged_nat_ops_translated _ _ translated). rw length_map. exact computed.
   - exists None. split; [|exact I]. unfold direct_inductive_body. apply direct_bind_none.
     cbv beta iota zeta delta [TemplateDirectInductive.ninds TemplateDirectInductive.u
       TemplateDirectInductive.params trans_mutual_signature trans_inductive_signature
       signature_bodies signature_params signature_universes signature_indices].
-    try unfold staged_prepared_block_constructors. try rw (staged_quot_names_translated _ _ translated). rw length_map. exact computed.
+    try unfold staged_prepared_block_constructors. try unfold staged_prepared_block_constructors_with. try rw (staged_quot_names_translated _ _ translated); try rw (staged_nat_ops_translated _ _ translated). rw length_map. exact computed.
 Qed.
 End Body.
 

@@ -557,8 +557,9 @@ Proof.
   exists b, B, plan. split; [reflexivity|split; [reflexivity|split; [exact hplan|reflexivity]]].
 Qed.
 
-Lemma kernel_uniform_inductive_inv sprop guard (env : Ast.Env.global_env_ext) kn raw checked :
-  direct_uniform_inductive sprop guard env kn raw ↦ Some checked ->
+Lemma kernel_uniform_inductive_inv sprop guard decls (env : Ast.Env.global_env_ext) kn raw checked
+    (hdecls : env.1.(Ast.Env.declarations) = decls) :
+  direct_uniform_inductive sprop guard (fenv_of decls) env kn raw ↦ Some checked ->
   checked = kernel_inductive_view env.1.(Ast.Env.universes) env.1.(Ast.Env.declarations) kn raw /\
   kernel_decl_ok (Ast.Env.InductiveDecl raw).
 Proof.
@@ -566,7 +567,7 @@ Proof.
   apply kernel_direct_bind_inv in h as [out [hout h]].
   apply uniform_bind_observation in h as [accepted [_ h]].
   apply kernel_ret_inv in h. destruct accepted; [injection h as <-|discriminate].
-  exact (kernel_inductive_inv _ _ _ _ _ _ hout).
+  exact (kernel_inductive_inv _ _ _ _ _ _ _ hdecls hout).
 Qed.
 
 Lemma kernel_global_declaration_inv sprop guard iguard univs retro decls kn raw d :
@@ -591,7 +592,8 @@ Proof.
   - apply kernel_direct_bind_inv in h as [checked [hchecked h]].
     destruct (TemplateDirectNatLit.natlit_registered_shapeb _ _ _); [|kernel_none].
     apply kernel_ret_inv in h. injection h as <-.
-    apply kernel_uniform_inductive_inv in hchecked as [-> hok]. split; [left; reflexivity|exact hok].
+    pose proof (fun hd => kernel_uniform_inductive_inv _ _ decls _ _ _ _ hd hchecked) as hv.
+    specialize (hv eq_refl) as [-> hok]. split; [left; reflexivity|exact hok].
 Qed.
 
 Lemma kernel_global_declarations_inv sprop guard iguard univs retro raws ds :

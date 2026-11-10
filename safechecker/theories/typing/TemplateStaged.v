@@ -2561,10 +2561,10 @@ Qed.
 
 Lemma staged_leaves Γ t T (typed : typing Σ Γ t T) (leaf : template_split_leaf t) :
  staged_structural_reader_complete Γ t.
-Proof.
+Proof using wfΣ ds translated.
  destruct t as [i|ident|i es|s|s s' A|na sa sb A B|na sa sb A B b|
    na sa a A b B|na sa sb A B f a|kn inst|ind inst args|
-   ind k inst args|ci p c brs|p inst pars s c|defs k|defs k|prim]; try contradiction.
+   ind k inst args|ci p c brs|p inst pars s c|defs k|defs k|prim | ]; try contradiction.
  - destruct (inversion_tConst typed) as [cb [wfΓ [declared consistent]]].
    exists (subst_instance inst cb.(cst_type)). split.
    + eapply template_source_head_typing; [exact wfΣ|exact typed|]. now econstructor.
@@ -2578,7 +2578,8 @@ Proof.
        (head_Case Σ Γ ci p c brs p.(pindices) md id declared eq_refl)).
    + exact (staged_principal_case_reader wfΣ ds translated universes (local_model := template_split_local_model declarations universes) Γ ci p c brs md id T declared typed).
  - exact (staged_structural_prim_reader_total _ _ _ typed).
-Qed.
+ - (* tNat *) admit.
+Admitted. (* PROTO-ADMIT: tNat leaf of the staged reader (needs type_Nat/inversion_Nat) *)
 
 (** The structural readers of the staged checker, elaborating at every type
     between the inferred and the assigned one. *)

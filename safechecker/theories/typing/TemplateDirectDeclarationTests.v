@@ -85,6 +85,9 @@ Ltac declaration_graph :=
   | |- template_backend_cumul _ _ _ _ _ ↦ _ =>
       unfold template_backend_cumul, template_cumul_with; refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
       unfold graph; apply orec_returns_graph; declaration_graph
+  | |- template_cumul_with _ _ _ _ _ ↦ _ =>
+      unfold template_cumul_with; refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
+      unfold graph; apply orec_returns_graph; declaration_graph
   | |- orec_returns _ (o_ret _) _ => apply returns_ret
   | |- orec_returns _ (orec_bind (o_lift _) _) _ =>
       eapply orec_returns_bind; [refine (test_o_lift_returns _ _ _ _); declaration_graph|cbv beta iota; declaration_graph]

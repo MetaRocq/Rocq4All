@@ -85,7 +85,7 @@ Proof.
   unfold quot_name_kind, direct_quot_name. destruct name as [c|]; [|intros []].
   destruct (lookup_env Σ.1 c) as [[cd|md]|] eqn:look; [|intros []|intros []].
   intros h. destruct (forward _ _ look) as [raw [erased found]].
-  cbn in erased. injection erased as <-. rw found. cbn [Ast.Env.cst_quot trans_constant_body].
+  cbn in erased. injection erased as <-. rw (direct_read_agree (direct_model_translation settings)) found. cbn [Ast.Env.cst_quot trans_constant_body].
   rw h. apply eqb_refl.
 Qed.
 
@@ -99,7 +99,7 @@ Proof.
   destruct md.(ind_bodies) as [|pb [|pb' rest]] eqn:hbodies; try (exact (False_ind _ h)).
   destruct h as [hsort [hctors [hdecls htypes]]].
   cbn in erased. destruct pb.(ind_kelim) as [kelim|]; cbn in erased; [|discriminate].
-  injection erased as <-. rw found.
+  injection erased as <-. rw (direct_read_agree (direct_model_translation settings)) found.
   cbn [Ast.Env.ind_universes Ast.Env.ind_npars Ast.Env.ind_bodies Ast.Env.ind_sort
     Ast.Env.ind_ctors Ast.Env.ind_indices Ast.Env.ind_params].
   have hpars : 0 < #|md.(ind_params)| := quot_eq_params_nonempty settings.(direct_complete_environment) e md look hnpars.
@@ -156,7 +156,7 @@ Lemma direct_constant_declaration_complete (forward : direct_forward_translation
     Σ.1.(retroknowledge) kn (trans_constant_body d) ↦ Some s.
 Proof.
   destruct typed as [[body [s [sorted [[unused rel]]]]] [quot]].
-  destruct d as [ty bd univs rl qt]. cbn in body, sorted, rel, quot.
+  destruct d as [ty bd univs rl qt nt]. destruct nt as [nop|]; [admit|]. cbn in body, sorted, rel, quot.
   unfold direct_constant_declaration. cbn [Ast.Env.cst_quot trans_constant_body].
   split.
   { unfold direct_constant_view, trans_constant_body. cbn.
@@ -173,14 +173,14 @@ Proof.
     exists (quot_sort q m e k). unfold direct_quot_declaration. rw hrq hrm hre.
     have checks : direct_quot_checks declarations valid_sort valid_instance Σ.1.(retroknowledge) kn k q m e
       (trans_constant_body {| cst_type := quot_type q m e k; cst_body := None; cst_universes := univs;
-        cst_relevance := rl; cst_quot := Some k |}) = true.
+        cst_relevance := rl; cst_quot := Some k; cst_nat_op := None |}) = true.
     { unfold direct_quot_checks, trans_constant_body.
       cbn [Ast.Env.cst_type Ast.Env.cst_body Ast.Env.cst_universes Ast.Env.cst_relevance option_map direct_no_body].
       have wfΣ := settings.(direct_complete_environment).
       destruct (proj1 (andb_true_iff _ _) (typing_wf_universes wfΣ sorted)) as [wfu _].
       destruct (quot_schema_wf_sorts _ _ _ _ wfu) as [hsP [hsu hsv]].
       have typedQ := quot_schema_typed wfΣ q m e hrq hrm hre k kn hsP hsu hsv hnames.
-      have hrel := sort_relevance_unique wfΣ settings.(direct_complete_injectivity) settings.(direct_complete_normalization) sorted typedQ.
+      have hrel := sort_relevance_unique wfΣ settings.(direct_complete_injectivity) settings.(direct_complete_normalization) sorted typedQ. specialize (hrel pst gcc).
       rw (proj2 (PCUICEnvironment.quot_universesb_spec _ _) huniv).
       rw -hrel rel eqb_refl.
       rw (direct_quot_sorts_complete _ hsP hsu hsv) (direct_quot_names_complete forward _ _ hnames).
@@ -193,7 +193,7 @@ Proof.
   - destruct (direct_declaration_complete [] rl ty bd s (body, (s; (sorted, (box (conj eq_refl rel))))))
       as [r [checked same]].
     exists r. exact checked.
-Qed.
+Admitted. (* PROTO-ADMIT: S2.  A tagged well-typed constant need not pass [direct_nat_op_checks] (Nat registered and declared, universe-free ([NatLit.nat_univ_free_ctx]), body present).  Only the [cst_nat_op = Some _] branch is open. *)
 (** The checked constant is read back exactly: the term directed check
     accepts it, so the Cumul fallback is not reached. *)
 Lemma direct_constant_check_complete (forward : direct_forward_translation) kn d

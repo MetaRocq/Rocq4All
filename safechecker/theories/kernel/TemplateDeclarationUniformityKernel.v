@@ -754,6 +754,7 @@ Proof.
    nested_typed_parameter_context_trans firstn_map
    (declaration_uniform_source_trans kn md i body cd raw block).
  rw (staged_quot_names_translated _ _ (stage_arities_translation (Σ,md.(ind_universes)) declarations kn md prefix)).
+ try rw (staged_nat_ops_translated _ _ (stage_arities_translation (Σ,md.(ind_universes)) declarations kn md prefix)).
  reflexivity.
 Qed.
 
