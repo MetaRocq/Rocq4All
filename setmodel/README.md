@@ -613,6 +613,19 @@ universe instances that differ (`list@{s} X` against `list@{u} (tUp ..)`)
 need cumulativity for inductive types, which is separate work and is not
 part of this development.
 
+Gate gaps after E2, step 1a (2026-11-10): the conversion-aware inference
+`mvp_infer_cv` has a lambda case (domain and codomain at their annotated
+sorts, body at the codomain, sound by `type_Lambda`), and the conversion
+oracle has a comparison insensitive to binder names (`mvp_alpha_eqb`,
+`mvp_cv_alpha`: products and lambdas with equal sorts and relevance, sound
+by `alpha_convSpec0_closed`). Both are guarded by a mode flag `mvp_extb` of
+the external inputs, off in `mvp_orc_none`, so `mvp_env_okb` is unchanged
+and only `mvp_env_okb_x` / `mvp_env_okb_u` accept more. On the PCUIC typing
+block the ten gate conjuncts are unchanged; the copy leads of
+`prim_int_hyps`, `prim_float_hyps`, `prim_string_hyps` now fail one step
+later, on a beta-redex in a telescope entry (see RESUME HERE in
+`NESTED_MODEL_HANDOFF.md`).
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

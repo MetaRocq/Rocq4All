@@ -458,23 +458,31 @@ Qed.
     of every check that uses one of them; the other field, [mvp_tbl], is
     the external table of conversion traces of E5 option T1 (read by
     [NestedMvpConv.mvp_gate_cv]; every trace is checked, so the table needs
-    no hypothesis).
+    no hypothesis).  The third field, [mvp_extb], is a MODE flag and no
+    oracle: it switches on the checks added after E2 stage 4 that do not
+    depend on a lift (the lambda case of [NestedMvpConv.mvp_infer_cv] and
+    the comparison of types up to binder names
+    [NestedMvpConv.mvp_cv_alpha]).  Each of them is sound for both values
+    of the flag; the flag only keeps the gate at [mvp_orc_none] literally
+    the function it was, so that [mvp_env_okb] is unchanged and the
+    extended gate stays of the [old || new] form.
 
     Soundness asks that the lift oracle be sound for [leq_sort] over the
     GLOBAL constraints of the environment (class [mvp_up_sound], found by
     instance resolution), which are contained in the constraints of every
     extension of it by a universe context ([mvp_up_sound_ext]).
 
-    - [mvp_orc_none] refuses every lift and has the empty table.  With it
+    - [mvp_orc_none] refuses every lift, has the empty table and the flag
+      off.  With it
       the inference is the function it was before E2
       ([mvp_infer_app_none], [NestedMvpConv.mvp_infer_cv_none]), and it is
       sound over every constraint set ([mvp_up_none_sound]).
     - [mvp_orc_check ϕ tbl] decides [leq_sort ϕ] by [leq0_universe_check]
-      ([mvp_up_check_sound], no hypothesis on [ϕ]).
+      ([mvp_up_check_sound], no hypothesis on [ϕ]); the flag is on.
     - [mvp_orc_memo ϕ pairs tbl] decides the candidate [pairs] once, with
       the same checker, and afterwards only looks a lift up among the
       candidates that passed ([mvp_up_memo_sound], no hypothesis on [ϕ] nor
-      on [pairs]).  This is the instance of the top-level gate: on the
+      on [pairs]); the flag is on.  This is the instance of the top-level gate: on the
       constraints of the quoted typing environment one query of the checker
       costs seconds (see the handoff), and the inference meets the same
       lift many times.
@@ -491,9 +499,14 @@ Inductive mvp_cstep : Set :=
 | cs_app (trA trB trf tra : list mvp_cstep).
 Definition mvp_ctrace := list mvp_cstep.
 
-Class mvp_orc := { mvp_upb : sort -> sort -> bool; mvp_tbl : list (term × term × mvp_ctrace) }.
+Class mvp_orc := { mvp_upb : sort -> sort -> bool; mvp_tbl : list (term × term × mvp_ctrace); mvp_extb : bool }.
 
-Definition mvp_orc_none : mvp_orc := {| mvp_upb := fun _ _ => false; mvp_tbl := [] |}.
+Definition mvp_orc_none : mvp_orc := {| mvp_upb := fun _ _ => false; mvp_tbl := []; mvp_extb := false |}.
+
+(** The same inputs with the mode flag off: the inputs as they were at E2
+    stage 4. *)
+Definition mvp_orc_base (orc : mvp_orc) : mvp_orc :=
+  {| mvp_upb := @mvp_upb orc; mvp_tbl := @mvp_tbl orc; mvp_extb := false |}.
 
 Definition mvp_sort_leqb (chk : Universe.t -> Universe.t -> bool) (s s' : sort) : bool :=
   match s, s' with
@@ -506,7 +519,7 @@ Definition mvp_sort_leqb (chk : Universe.t -> Universe.t -> bool) (s s' : sort) 
 (** The universe state is prepared once, by the [let]. *)
 Definition mvp_orc_check (ϕ : UnivConstraintSet.t) (tbl : list (term × term × mvp_ctrace)) : mvp_orc :=
   let chk := leq0_universe_check ϕ in
-  {| mvp_upb := mvp_sort_leqb chk; mvp_tbl := tbl |}.
+  {| mvp_upb := mvp_sort_leqb chk; mvp_tbl := tbl; mvp_extb := true |}.
 
 (** The candidate pairs are decided once, by the [let]; a lift is then
     accepted when it is one of the candidates that passed.  [pairs] is
@@ -515,17 +528,24 @@ Definition mvp_orc_memo (ϕ : UnivConstraintSet.t) (pairs : list (Sort.t × Sort
   (tbl : list (term × term × mvp_ctrace)) : mvp_orc :=
   let chk := leq0_universe_check ϕ in
   let ok := filter (fun p => mvp_sort_leqb chk p.1 p.2) pairs in
-  {| mvp_upb := fun s s' => existsb (fun p => (p.1 == s) && (p.2 == s')) ok; mvp_tbl := tbl |}.
+  {| mvp_upb := fun s s' => existsb (fun p => (p.1 == s) && (p.2 == s')) ok; mvp_tbl := tbl; mvp_extb := true |}.
 
 Class mvp_up_sound {orc : mvp_orc} (ϕ : UnivConstraintSet.t) : Prop :=
   mvp_up_sound_prf : forall s s', mvp_upb s s' -> leq_sort ϕ s s'.
 
-(** One oracle accepts at least the lifts another does. *)
+(** One oracle accepts at least the lifts another does, and has the mode
+    flag on when the other has. *)
 Definition mvp_up_le (o1 o2 : mvp_orc) : Prop :=
-  forall s s', @mvp_upb o1 s s' -> @mvp_upb o2 s s'.
+  (forall s s', @mvp_upb o1 s s' -> @mvp_upb o2 s s') /\ (@mvp_extb o1 -> @mvp_extb o2).
 
 Lemma mvp_up_none_le orc : mvp_up_le mvp_orc_none orc.
-Proof. intros s s'; cbn; discriminate. Qed.
+Proof. split; [intros s s'|]; cbn; discriminate. Qed.
+
+Lemma mvp_up_base_le orc : mvp_up_le (mvp_orc_base orc) orc.
+Proof. split; [intros s s' h; exact h|cbn; discriminate]. Qed.
+
+Lemma mvp_up_base_sound {orc : mvp_orc} ϕ : mvp_up_sound ϕ -> @mvp_up_sound (mvp_orc_base orc) ϕ.
+Proof. intros h s s'. exact (h s s'). Qed.
 
 Lemma mvp_up_none_sound ϕ : @mvp_up_sound mvp_orc_none ϕ.
 Proof. intros s s'; cbn; discriminate. Qed.
@@ -947,7 +967,7 @@ Proof.
     rewrite (Pa _ _ ea). move/andP => [h1 h2]. rewrite h1. exact (IHX _ h2).
   - destruct (mvp_infer_app lk oki (orc := up1) Γ t) eqn:e1; [|discriminate]. rewrite (IHt _ _ e1).
     destruct (_ == _); [|discriminate]. cbn. destruct (@mvp_upb up1 s s') eqn:e2; [|discriminate].
-    now rewrite (hle _ _ e2).
+    now rewrite (proj1 hle _ _ e2).
 Qed.
 
 Lemma mvp_check_app_up_mono lk oki (up1 up2 : mvp_orc) (hle : mvp_up_le up1 up2) Γ t T :

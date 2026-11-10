@@ -1130,7 +1130,7 @@ Definition k1_block_f (c : kername) (s sf : Sort.t) (key : term) := nested_decla
      nbv_constructors := [("leaf", ncv_result []);
        ("node", ncv_argument nm_name sf sf (nfv_constant (tInd (mkInd c 0) [] [key])) (ncv_result []))] |}; k1_u_view] [].
 Definition k1_block (c : kername) (s : Sort.t) (key : term) := k1_block_f c s s key.
-Definition k1_lying_orc : mvp_orc := {| mvp_upb := fun _ _ => true; mvp_tbl := [] |}.
+Definition k1_lying_orc : mvp_orc := {| mvp_upb := fun _ _ => true; mvp_tbl := []; mvp_extb := false |}.
 Definition k1_up := tUp Sort.type0 Sort.type1.
 Definition k1_list t := tInd (mkInd nmc_list_name 0) [] [t].
 
@@ -2492,7 +2492,8 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
       the table is the entry point for traces produced outside. *)
   Definition up_tbl_orc (tr : NestedMvpInfer.mvp_ctrace) : NestedMvpInfer.mvp_orc :=
     {| NestedMvpInfer.mvp_upb := fun _ _ => false;
-       NestedMvpInfer.mvp_tbl := [(cva_natalias, (nmc_nat, tr))] |}.
+       NestedMvpInfer.mvp_tbl := [(cva_natalias, (nmc_nat, tr))];
+       NestedMvpInfer.mvp_extb := false |}.
   Example up_table :
     (NestedMvpConv.mvp_cv_ext (lookup_global cva_env) NestedMvpInfer.mvp_poly_inst
        (orc := up_tbl_orc [NestedMvpInfer.cs_delta_l]) [] [] Sort.type0 cva_natalias nmc_nat,
@@ -2683,4 +2684,82 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
      == mvp_compile_s2 pbox_env nm_source (mvp_target_name pbox_env nm_source) kidx_pbox_cap_block)
     = (true, true, true, true, true, true).
   Proof. vm_compute. reflexivity. Qed.
+
+  (** Option (d) of the real-block plan, step a: a function at a result
+      index ([tLambda] case of [mvp_infer_cv]) and the comparison that
+      ignores binder names ([mvp_cv_alpha], fourth oracle of [mvp_cv_ext]).
+      Both are guarded by the mode flag [mvp_extb], off at [mvp_orc_none]
+      and at [mvp_orc_base _], on at [mvp_orc_check _ _] ([up_orc]).
+      [lam_idx_block i] is
+      [T : (nat -> nat) -> Type0 := leaf : T idx_fn | node (u : list U) : T i].
+      Verdicts: (closed gate, capture gate at [mvp_orc_none], capture gate
+      at the inputs of [up_orc] with the flag off, capture gate at [up_orc],
+      [mvp_env_okb], [mvp_env_okb_x] at [up_orc]). *)
+  Definition lam_verdicts env md :=
+    (mvp_nested_okb (orc := mvp_orc_none) env nm_source md,
+     mvp_nested_cap_okb (orc := mvp_orc_none) env nm_source md,
+     mvp_nested_cap_okb (orc := mvp_orc_base up_orc) env nm_source md,
+     mvp_nested_cap_okb (orc := up_orc) env nm_source md,
+     mvp_env_okb ((nm_source, InductiveDecl md) :: env),
+     mvp_env_okb_x (orc := up_orc) ((nm_source, InductiveDecl md) :: env)).
+  Definition lam_arrow := tProd nm_name Sort.type0 Sort.type0 nmc_nat nmc_nat.
+  Definition lam_x := mkBindAnn (nNamed "x") Relevant.
+  Definition lam_irr := mkBindAnn nAnon Irrelevant.
+  Definition lam_idx_block (i : term) :=
+    nested_declaration_block nm_source Monomorphic_ctx []
+      [{| nbv_name := "T"; nbv_captures := [];
+          nbv_indices := [{| nb_name := nm_name; nb_sort := Sort.sort_of_product Sort.type0 Sort.type0;
+                             nb_type := lam_arrow |}];
+          nbv_sort := Sort.type0;
+          nbv_elimination := IntoAny; nbv_relevance := Relevant;
+          nbv_constructors := [("leaf", ncv_result [tConst idx_fn_name []]);
+             ("node", idx_arg idx_list_u (ncv_result [i]))] |}; idx_u_view] [].
+  Definition lam_tm (na : aname) (body : term) := tLambda na Sort.type0 Sort.type0 nmc_nat nmc_nat body.
+  (** Unchanged: the same block with a constant at the index. *)
+  Example lam_ctrl_unchanged :
+    lam_verdicts idx_fn_env (lam_idx_block (tConst idx_fn_name [])) = (true, true, true, true, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Accepted with the flag on only: [fun _ : nat => 0-th variable] with
+      the binder of the declared index type (the lambda case alone), the
+      same with a named binder [x] (the inferred product differs from the
+      declared one in the binder name: [mvp_cv_alpha]), and
+      [fun x : nat => S x]. *)
+  Example lam_accepted :
+    (lam_verdicts idx_fn_env (lam_idx_block (lam_tm nm_name (tRel 0))),
+     lam_verdicts idx_fn_env (lam_idx_block (lam_tm lam_x (tRel 0))),
+     lam_verdicts idx_fn_env (lam_idx_block (lam_tm lam_x (idx_succ (tRel 0)))))
+    = ((false, false, false, true, false, true), (false, false, false, true, false, true),
+       (false, false, false, true, false, true)).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Rejected at every input: a body of another type
+      ([fun x : nat => idx_fn]), a binder whose relevance is not the one of
+      its sort, a wrong codomain sort annotation, and a function of another
+      type ([fun x : Type0 => 0]). *)
+  Example lam_rejected :
+    (lam_verdicts idx_fn_env (lam_idx_block (lam_tm lam_x (tConst idx_fn_name []))),
+     lam_verdicts idx_fn_env (lam_idx_block (lam_tm lam_irr (tRel 0))),
+     lam_verdicts idx_fn_env (lam_idx_block (tLambda lam_x Sort.type0 Sort.type1 nmc_nat nmc_nat (tRel 0))),
+     lam_verdicts idx_fn_env (lam_idx_block (tLambda lam_x Sort.type1 Sort.type0 (tSort Sort.type0) nmc_nat idx_zero)))
+    = ((false, false, false, false, false, false), (false, false, false, false, false, false),
+       (false, false, false, false, false, false), (false, false, false, false, false, false)).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The oracle alone, [nat -> nat] with a named binder against the
+      anonymous one: accepted with the flag on, refused with the flag off;
+      refused for binders of different relevance and for another codomain;
+      accepted under a binder ([nat -> nat -> nat]). *)
+  Definition lam_cv (o : mvp_orc) (T B : term) :=
+    NestedMvpConv.mvp_cv_ext (lookup_global idx_fn_env) NestedMvpInfer.mvp_poly_inst (orc := o)
+      idx_fn_env [] (Sort.sort_of_product Sort.type0 Sort.type0) T B.
+  Definition lam_prod na B := tProd na Sort.type0 Sort.type0 nmc_nat B.
+  Example lam_alpha_oracle :
+    (lam_cv up_orc (lam_prod lam_x nmc_nat) (lam_prod nm_name nmc_nat),
+     lam_cv (mvp_orc_base up_orc) (lam_prod lam_x nmc_nat) (lam_prod nm_name nmc_nat),
+     lam_cv up_orc (lam_prod lam_irr nmc_nat) (lam_prod nm_name nmc_nat),
+     lam_cv up_orc (lam_prod lam_x nmc_nat) (lam_prod nm_name (tInd (mkInd nmc_list_name 0) [] [nmc_nat])),
+     lam_cv up_orc (lam_prod lam_x (lam_prod lam_x nmc_nat)) (lam_prod nm_name (lam_prod nm_name nmc_nat)))
+    = (true, false, false, false, true).
+  Proof. vm_compute. reflexivity. Qed.
+  (** Previous targets: [mvp_compile] has no external-input argument (it
+      does not typecheck with one), so the compiled target of a block does
+      not depend on the flag and no target changed with this step. *)
 End ModelNestedEnvTests.
