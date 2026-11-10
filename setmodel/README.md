@@ -326,9 +326,13 @@ telescopes and `tApp` in `mvp_infer`: first 3 fields, `ctx_inst`), G7e (βδι
 normalisation and inner-container chains: 20 fields), G7f (let-in fields, bare
 block parameters as key arguments: 22 fields). `case_branch_typing` (through
 `All2i`, whose counter is a nonuniform parameter) and `convSpec0` need
-nonuniform container parameters, which stay forbidden: under that rule
-`type_Case` and `type_Conv` are not reachable (ceiling 22 of 24 fields, 16 of
-18 constructors). The quoted `typing_block` carries placeholder annotations on
+nonuniform container parameters. By a user decision of 2026-11-10 nonuniform
+container DATA parameters (`All2i`'s counter, `convSpec0`'s context) are
+allowed, read as an index of the copy, while nonuniform predicate/type
+parameters stay forbidden; this is scheduled after G7f as G7g (reaching
+`type_Case`), followed by G7h for containers that are themselves nested
+inductives (`convSpec0`, needed by `type_Conv`). Neither is implemented yet,
+so today the ceiling is 22 of 24 fields, 16 of 18 constructors. The quoted `typing_block` carries placeholder annotations on
 applications, so a faithfully annotated block is also needed before the typing
 layer can run on it (not before G7d).
 
@@ -406,12 +410,26 @@ in the capture mode a lambda key may be an argument of an indexed container
 `pallS (n : nat) (p : P n) (r : pall P n) : pall P (S n)`, tests `pall_lam_*`,
 `kidx_pall_*`), provided the indices of recursive fields and of the result
 mention only fields before the first β-field (`mvp_blead_okb`; rejected pins
-`pallbad_lam_*`, `pallres_lam_*`); the closed gate is unchanged. G7c-3
-(multi-binder lambda keys) is stopped for a decision: such keys are not
-recognised as key arguments at all today (no copy is made and
-`mvp_fields_okb` rejects the block in both modes, tests `p2box_lam_*`,
-`pf2box_lam_*`), so the stage is larger than a compiler change in `mvp_beta`;
-see "G7c-3 probe" in `NESTED_MODEL_HANDOFF.md`.
+`pallbad_lam_*`, `pallres_lam_*`); the closed gate is unchanged. G7c-3 is
+done (2026-11-10): in the capture mode a container parameter of type
+`A1 -> .. -> An -> Type` may be instantiated with a lambda telescope
+`fun x1 .. xn => T idx` over the block (tests `p2fbox_lam_*`, and the
+`ctx_inst` shape `c3box_lam_*` with a 3-binder key over a captured index);
+the copy field `(fun x1 .. xn => T idx) a1 .. an` is reduced by one
+simultaneous substitution (`mvp_beta` over application spines). First-version
+restrictions, pinned by rejected tests: the telescope is non-dependent with
+closed checked domains (`pdbox_lam_*`), sort annotations are compared
+syntactically (`p2box_lam_*`, hand-annotated with `Sort.type1`), a function
+field into the block stays refused (`pf2fbox_lam_*`, `mrfbox_*`), and the
+closed gate stays single-redex and has no multi-binder keys (`mrbox_rejected`,
+`c3box_lam_rejected`). Invariance on previously accepted blocks is proved by
+the `..1` lemmas (`mvp_fields_okb1_spec`, `mvp_beta_or_valid1`,
+`mvp_beta_fieldsb_eq1`, `mvp_beta_fieldsb_closed1`); see "G7c-3 DONE" in
+`NESTED_MODEL_HANDOFF.md`. On the PCUIC typing block this is the first stage
+where fields unlock: the `ctx_inst` fields of `type_Ind`, `type_Construct`,
+`type_Proj` and the `primitive_typing_hyps` field of `type_Prim` are now
+recognised; the block itself is still rejected (the copies of these two keys
+need the index telescopes of G7d).
 
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model

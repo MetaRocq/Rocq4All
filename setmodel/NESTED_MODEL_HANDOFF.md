@@ -4990,7 +4990,9 @@ oracle only. Anything that runs `mvp_infer`/`mvp_check` on applied terms cannot 
 From the G6b analysis: B1 lambda keys whose bodies mention captures, multi-binder lambda keys; B2 captured field
 types that depend on earlier fields; B3 δ/ι (in fact full βδι normalisation: of the key, of the specialised copy
 field, or of the source field itself); B4 index types beyond `mvp_ctx_check`; B5 let-in fields; B6 inner-container
-chains (the G7 row of the plan); B7 nonuniform container parameters (FORBIDDEN, user decision).
+chains (the G7 row of the plan); B7 nonuniform container parameters (was FORBIDDEN by user decision; UPDATED
+2026-11-10: nonuniform DATA parameters are ALLOWED, read as an index of the copy, milestone G7g after G7f;
+nonuniform predicate/type parameters stay forbidden; see "User decision on B7 (2026-11-10)" below).
 
 Found by this pass (not in the G6b list):
 
@@ -5055,9 +5057,13 @@ Reading of the table:
   shape**: on an index-free block the body of a lambda key is `tInd target j u params`, which has no room for a
   capture; a capture can only sit in the lambda DOMAIN. `fun k => T n k` needs B9.
 - The cheapest class is CI (no δ, no chain). It needs B8 B9 B1 B10 B4 B4'.
-- CB and CV need B7. Under the standing rule (nonuniform container parameters forbidden) `type_Case` and
-  `type_Conv` are never accepted: the ceiling is 22 of 24 fields, 16 of 18 constructors. CB's nonuniform
-  parameter is a DATA parameter (`n : nat` of `All2i`), a milder case than `convSpec0`'s; it is still B7.
+- CB and CV need B7. Under the rule standing at the time of this pass (nonuniform container parameters
+  forbidden) `type_Case` and `type_Conv` are never accepted: the ceiling is 22 of 24 fields, 16 of 18
+  constructors. CB's nonuniform parameter is a DATA parameter (`n : nat` of `All2i`), a milder case than
+  `convSpec0`'s; it is still B7. UPDATED 2026-11-10 (user decision): nonuniform DATA parameters are allowed
+  (milestone G7g), which lifts B7 for `type_Case` (via `All2i`) and is one of the two things `type_Conv` needs;
+  the other is B12 (a container that is itself a nested inductive: `convSpec0`, 41 constructors), milestone G7h,
+  no design yet.
 - A faithfully annotated `typing_block` (real `tApp` annotations instead of `witness_*`) is a prerequisite for
   the typing layer of every one of the 15 constructors. This is safechecker-side data, not a setmodel blocker;
   listed as P0 below.
@@ -5074,7 +5080,20 @@ Cumulative count of accepted typing FIELDS (of 24) and fully accepted constructo
 | G7d | B4 + B4': index telescopes with polymorphic instances, applied types and container parameters; `tApp` in `mvp_infer` | `ctx_inst`-like container over `list term` | 3 (CI) | 4 (+Proj) |
 | G7e | B3 + B6: βδι normalisation of keys and specialised fields; inner-container chains | `lift_typing0` unfolded to prod ∘ sigT ∘ prod ∘ Box | 20 (+L 4, W 8, A 5) | 15 (+Prod Lambda LetIn App Rel Sort Const Ind Construct Fix CoFix) |
 | G7f | B5 + B11: let-in fields; bare block parameters as key arguments | `primitive_typing_hyps cf ..` | 22 (+PH, CS) | 16 (+Prim) |
-| - | B7 (+ B12) | `All2i`, `convSpec0` | 24 | 18 |
+| G7g | B7 for DATA parameters only (user decision 2026-11-10): a nonuniform container parameter that is data (`All2i`'s counter `n : nat`, `convSpec0`'s context `Γ`) is read as an index of the copy; nonuniform predicate/type parameters stay forbidden. Starts with a design pass (the compiler turns a container parameter into a copy index, so the invariance requirement on already accepted blocks applies) | `All2i` | 23 (+CB) | 17 (+Case) |
+| G7h | B12: a container that is itself a nested inductive (`convSpec0`, 41 constructors); needs G7g as well; no design yet | `convSpec0` | 24 | 18 |
+
+#### User decision on B7 (2026-11-10, relayed by the coordinator during G7c-3)
+
+Nonuniform container DATA parameters are now ALLOWED. Scope: a nonuniform container parameter that is data
+(e.g. `All2i`'s counter `n : nat`, `convSpec0`'s context `Γ`), read as an index of the copy. Nonuniform
+predicate/type parameters stay forbidden. This lifts B7 for `type_Case` (via `All2i`) and is one of the two
+things `type_Conv` needs; the other is B12 (a container that is itself a nested inductive: `convSpec0`, 41
+constructors), a separate item with no design yet. Schedule: after G7f, as milestones G7g (B7 data parameters)
+then G7h (B12), G7g starting with a design pass: the compiler turns a container parameter into a copy index, so
+the invariance requirement on already accepted blocks applies (collected keys, compiled target and both gate
+verdicts unchanged on every block accepted at that time, proved as lemmas). Nothing of B7/B12 is implemented
+yet; G7c-3 .. G7f do not touch them.
 
 P0 (faithful annotations on `typing_block`) is needed before the Fields/Ctors columns can be OBSERVED on the real
 block from G7d on. B2 is not needed by any typing field (the captured `Σ`, `Γ`, `mfix`, `args` have closed
@@ -6093,7 +6112,163 @@ Expected flips (capture mode only): `p2box_lam_fields_rejected`, `p2box_lam_reje
 New rejected pins: a 2-binder key with a dependent / non-closed domain; a closed-mode multi-redex container
 field at a direct key; the `c3box` shape is added as an accepted test if the gate takes it.
 
-RESUME HERE (G7c-2b DONE, G7c-3 STOPPED for a decision, 2026-11-10). Branch `setmodel-m5`, base
+#### G7c-3 DONE (2026-11-10): multi-binder lambda keys, capture mode only
+
+Implemented as designed above (option (A)); the single-binder case is the `n = 1` instance and every old
+definition is kept under a `1`-suffixed name. What is accepted now, in capture mode only: a container
+parameter of type `A1 -> .. -> An -> Type` instantiated with `fun x1 .. xn => T idx` (`T` in the block, `idx`
+over the block parameters, captures and the binders), e.g. the `ctx_inst` shape
+`c3box (P : nat -> nat -> nat -> Type) (n : nat) := mk (i j : nat) (p : P n i j)` used as
+`node (n : nat) (b : c3box (fun g _ _ => T g) n) : T (S n)` (3-binder key over a captured index).
+
+By layer (files under `theories/`):
+- recognition, `NestedMvpIContainer.v`: `lam_occ_arg` is a fixpoint over the lambda telescope (old:
+  `lam_occ_arg1`); `mvp_key_arg`, `mvp_iocc` textually unchanged (old: `mvp_key_arg1`, `mvp_iocc1`).
+- compiler, `NestedMvpCompile.v`: `mvp_app_spine`, `mvp_head`, `mvp_args`, `mvp_lam_body`, `mvp_beta_leaf`;
+  `mvp_beta` reduces an application spine of `n` arguments at a telescope of exactly `n` lambdas over the
+  target by one simultaneous substitution; `mvp_beta_okb` asks the old per-argument condition of every
+  argument (`mvp_beta_argsb`). Old: `mvp_beta1`, `mvp_beta_okb1`, `mvp_beta_or1`.
+- gate checks, `NestedMvpTarget.v`: `mvp_tele_eqb`, `mvp_tele_okb`, `mvp_clamn_mb`, `mvp_clamn_arg_mb`
+  (reflected by the Type-valued `mvp_clamn_spec`, `mvp_clamn_mbP`); `mvp_arg_capb` = the seven old disjuncts
+  `|| mvp_clamn_arg_mb` (old: `mvp_arg_g7c2_capb`, `mvp_arg_capb_of_g7c2`); `mvp_beta_clamb` leaf = old
+  `existsb || ` n-ary `existsb` (`mvp_lamn_sortb`, `mvp_clam_cand_of1`); `mvp_beta_fieldb` gets the conjunct
+  `mvp_beta_single fd X` (closed mode stays single-redex). The closed key check `mvp_arg_okb` is untouched.
+- typing, `NestedMvpCtorTyping.v`: n-ary branch of `copy_arg_src` (`copy_clamn_src`, `copy_clamn_tgt`,
+  `copy_tele_eq`, `copy_tele_ok`) and of `copy_beta_clam_typed` (closed telescope weakened over the copy
+  fields, `subslet` of the spine arguments, PCUIC `substitution`; no subject reduction).
+- semantics: `ModelGenericBlockRealization.v` `interp_mvp_beta` same statement, proof over spines
+  (`beta_app`, `beta_push`, `interp_app_spine`, `beta_fold_app`); τ layer `ModelNestedTauSource.v`:
+  `tau_lamn`, `tau_lamn_arg` as sixth disjunct of `tau_arg_g`, `tau_lamn_mem`, `tau_lamn_of_spec`,
+  new case of `tau_args_of_capb`. Nothing else changed (ModelNestedEnv.v, the three final theorems and
+  `genv_checked` are untouched).
+
+New restrictions (all decidable, all on keys/fields rejected before; decisions made under the stop-rule
+exemption "affects only blocks rejected today and cheap to widen", recorded here):
+- R1 non-dependent telescope: every binder domain of the lambda key is closed, universe-free and
+  `mvp_check`ed in the empty context (no capture and no earlier binder in a domain). Pin: `pdbox_lam_*`
+  (rejected already by `mvp_fields_okb`: the recogniser asks `closedn 0 A`).
+- R2 annotation discipline: the parameter type's Π-telescope and the lambda's codomain annotations are
+  compared syntactically (`mvp_tele_eqb`, up to binder names) and checked by the syntactic `mvp_check` at
+  exactly the annotated sort, so the annotation of `nat -> Type0` must be the inferred
+  `Sort.sort_of_product Sort.type0 Sort.type1`, not `Sort.type1`. The hand-written pins `p2box`/`pf2box`
+  carry `Sort.type1` and STAY REJECTED (they are now pins of R2, see flips below); `p2fbox`/`pf2fbox` are the
+  faithfully annotated variants. Blocks coming from the checker carry inferred annotations. Widening = compare
+  sorts up to `eq_sort`/cumulativity instead of syntactically (deferred, cheap).
+- R3 `mvp_tele_okb` also asks `closedu_sort 0 s` of the annotated sort (redundant with the universe-freeness
+  of the `mvp_check`ed domain; needed by the τ transport as stated).
+- R4 the key body is the block itself at its parameters (not another lambda application, not a container).
+- R5 closed mode stays single-redex (`mvp_beta_single`): a container field `(fun a b => P) x y` at a direct
+  key is refused by the closed gate as before (pin `mrbox_rejected`), and accepted in capture mode
+  (`mrbox_accepted_cap`): this multi-argument β-field at a direct key is a second, intended capture-mode
+  acceptance of the spine `mvp_beta` besides multi-binder keys.
+- a function field into the block produced by a partially applied key (`pf2fbox`, `mrfbox`: the copy field is
+  `forall n m, Tree`) stays rejected by `tau_nopib`, as for one binder (`pfbox`).
+
+Invariance on blocks accepted before G7c-3 (lemmas; all in the three files above):
+- I1 recognition. `lam_occ_arg_of1`, `lam_occ_arg_single`, `mvp_key_arg_of1`, `mvp_iocc_of1` (old implies
+  new); `mvp_key_arg_eq1`, `mvp_key_args_eq1`, `mvp_iocc_eq1` (EQUAL whenever no argument is a lambda
+  telescope of two or more binders over the block); `lam_occ_arg_occ`, `mvp_key_args_not1`, `mvp_iocc_not1`
+  (a newly recognised type is a `tInd` of another inductive that mentions the block);
+  `mvp_field_okb1`/`mvp_fields_okb1` (the field check before G7c-3), `mvp_field_okb1_new` (a newly recognised
+  field was refused by it), `mvp_field_okb1_iocc`, `mvp_field_okb_of1`, `mvp_fields_okb1_spec`
+  (`mvp_fields_okb1 -> mvp_fields_okb` and the two recognisers agree on every constructor field). Every use
+  of `mvp_iocc` by the compiler and the gates is at a source field type (`mvp_occurrence`, `mvp_genuine`,
+  `mvp_first_occ`: checked by grep), so on a block passing the old field check the collected keys and the
+  compiled originals are the same.
+- I2 compiler. `mvp_beta_of1` (old reduct = new reduct), `mvp_beta_okb_of1`; `mvp_beta_occ` (a term reduced
+  by `mvp_beta` mentions the target), `mvp_beta_view` (its view is `nfv_constant`), `mvp_beta_new_invalid` (a
+  copy field reduced by `mvp_beta` and not by `mvp_beta1` had an INVALID view: the block failed
+  `mvp_copies_validb`, which both gates ask), `mvp_beta_or_valid1` (on a valid old view `mvp_beta = mvp_beta1`
+  and `mvp_beta_or = mvp_beta_or1`), `mvp_beta_or_of1`. `mvp_beta` reaches the compiler only through
+  `mvp_beta_or` in the `mk_fixed` case of `mvp_copy_field_m`, so the compiled copies are the same.
+- I3 gate checks. `mvp_beta_fieldb1`, `mvp_is_betab1`, `mvp_fdom1`, `mvp_beta_fdom1`, `mvp_no_betab1`,
+  `mvp_beta_fieldsb1` (the checks before G7c-3) and `mvp_beta_agree1`/`mvp_beta_agree` (the two reductions
+  agree on the key-specialised fields): `mvp_beta_fieldb_eq1`, `mvp_is_betab_eq1`, `mvp_beta_fdom_eq1`,
+  `mvp_no_betab_eq1`, `mvp_beta_fieldsb_eq1` (under agreement every check EQUALS the old one, in both modes);
+  `mvp_beta_fieldb_some1`, `mvp_beta_fieldb_agree`, `mvp_beta_fieldsb_agree`, `mvp_beta_fieldsb_closed1`
+  (the closed field check implies agreement and the old check). Capture gate: `mvp_arg_capb_of_g7c2`,
+  `mvp_clamn_arg_mb_of1`, `mvp_clam_cand_of1` (every changed check is `old || new`).
+- Argued, not stated as one theorem (it would need a second copy of the compiler and of both gates over the
+  `1`-definitions): (a) old gate true => same verdict, keys and target: old gate asks `mvp_fields_okb1` and
+  `mvp_copies_validb` on the old copies, so I1 gives the same keys and originals, I2 the same copies (hence
+  `mvp_beta_agree` on every copy field), I3 equal β-checks, and the remaining checks are `old || new` or
+  untouched. (b) new closed gate true => old closed gate true: `mvp_beta_fieldsb_closed1` for the β-checks;
+  for the field check, a newly recognised field yields a key argument that is a lambda whose body is a
+  lambda over the target, and the closed `mvp_arg_okb` has no disjunct for it (`mvp_direct_arg_okb` and
+  `mvp_idirect_arg_mb` ask a `tInd`, `mvp_lam_arg_okb` a lambda whose body is a `tInd`,
+  `mvp_closed_arg_okb` an `mvp_check` in the environment WITHOUT the target); the last point (an
+  `mvp_check`ed term does not mention an undeclared inductive) is not proved as a lemma, it is pinned by
+  `p2fbox_lam_rejected`, `c3box_lam_rejected`, `mrbox_rejected` and by the unchanged closed verdicts of the
+  whole test file. No verdict of `NestedMvpCompileTests.v` and no previously accepted verdict of
+  `ModelNestedEnvTests.v` changed.
+
+Tests (`ModelNestedEnvTests.v`). Verdict tuples (fields_okb, copy_okb closed, copy_capb, closed gate, capture
+gate, env with block, container env): p2box/pf2box (T,F,F,F,F,F,T); p2fbox (T,F,T,F,T,T,T);
+pf2fbox (T,F,T,F,F,F,T); c3box (T,F,T,F,T,T,T); pdbox (F,T,T,F,F,F,T); mrbox (T,F,T,F,T,T,T);
+mrfbox (T,F,T,F,F,F,T).
+- Flips (exactly the feature): `p2box_lam_fields_rejected` -> `p2box_lam_shape_recognised` and
+  `pf2box_lam_fields_rejected` -> `pf2box_lam_shape_recognised` (`mvp_fields_okb` now true: the shape is
+  recognised). `p2box_lam_copy_vacuous`/`pf2box_lam_copy_vacuous` (no key before, vacuously true) are replaced
+  by `_lam_copy_rejected` and `_lam_copy_cap_rejected` (there is a key now and it fails R2).
+- DEVIATION from the expected flips of the design entry: `p2box_lam_rejected_cap` and `p2box_lam_env_rejected`
+  did NOT flip, because the hand-written `p2box` annotates `nat -> Type0` with `Sort.type1` (R2). The
+  acceptance is shown on the faithful variant instead.
+- New accepted: `p2fbox_lam_fields_ok`, `p2fbox_lam_copy_cap_ok`, `p2fbox_lam_accepted_cap`,
+  `p2fbox_lam_env_accepted`, `pf2fbox_lam_copy_cap_ok`, `c3box_lam_fields_ok`, `c3box_lam_copy_cap_ok`,
+  `c3box_lam_accepted_cap`, `c3box_lam_env_accepted`, `mrbox_copy_cap_ok`, `mrbox_accepted_cap`,
+  `mrbox_env_accepted`, and the container environments `p2box_container_env_ok`, `pf2box_container_env_ok`,
+  `p2fbox_container_env_ok`, `pf2fbox_container_env_ok`, `c3box_container_env_ok`, `pdbox_container_env_ok`,
+  `mrbox_container_env_ok`, `mrfbox_container_env_ok`.
+- New rejected pins: `p2box_lam_copy_rejected`, `p2box_lam_copy_cap_rejected`, `pf2box_lam_copy_rejected`,
+  `pf2box_lam_copy_cap_rejected` (R2); `p2fbox_lam_copy_rejected`, `p2fbox_lam_rejected`, `c3box_lam_rejected`
+  (closed mode has no multi-binder keys); `pf2fbox_lam_rejected`, `pf2fbox_lam_rejected_cap`,
+  `pf2fbox_lam_env_rejected` (function field into the block); `pdbox_lam_fields_rejected`,
+  `pdbox_lam_rejected`, `pdbox_lam_rejected_cap`, `pdbox_lam_env_rejected` (R1); `mrbox_copy_rejected`,
+  `mrbox_rejected` (R5); `mrfbox_copy_rejected`, `mrfbox_rejected`, `mrfbox_rejected_cap`,
+  `mrfbox_env_rejected`. Unchanged: `p2box_lam_rejected`, `p2box_lam_rejected_cap`, `p2box_lam_env_rejected`
+  and the `pf2box` ones; rose, ptree, uopen, dep_bad, eqbox, nuvec, vbad rejected in both modes.
+
+Verification of the G7c-3 tree (2026-11-10, run on exactly the sources of the G7c-3 commit before committing):
+`make -k -j16` in utils, common, pcuic, template, export, safechecker, setmodel, pipeline all status 0; 342
+setmodel `.v` files, no missing or stale `.vo`. `tools/test-nested-positivity.py`: 52 PASS lines, then the
+known failure at its last check only (`expected 15 PCUIC typing constructors, found 18`, not ours);
+`tools/test-universe-state.py` and `tools/test-nested-universe-sharing.py` pass.
+`Print Assumptions checked_sprop_consistency` is identical to G7c-2b (27 IZFU `Z.*` parameters and the
+primitive Int63/Float/String axioms, nothing else).
+
+Probe10 on the typing block (scratchpad `g7c3/p10.g7c3.out` against `g7/p10.g7b2.out`): this is the first
+stage where typing-block fields unlock, at the recognition level only. `mvp_field_okb` flips from false to
+true on four fields: the `ctx_inst` field of `type_Ind`, `type_Construct` and `type_Proj` (3-binder lambda key
+`[fun Γ t T => typing ..; Γ]`) and the `primitive_typing_hyps` field of `type_Prim` (4-binder lambda key
+`[Σ; fun .. => typing ..; _; _]`). The first occurrence moves accordingly (`type_Ind` 11 to 10,
+`type_Construct` 13 to 12, `type_Proj` 18 to 15, `type_Prim` 10 to 9). The block is still rejected in both
+modes: `mvp_fields_okb` stays false (remaining refused fields: `All_local_env` in eight constructors, the four
+`tApp`-headed fields of `type_Prod`/`type_Lambda`/`type_LetIn`/`type_App`, `case_side_conditions` and
+`case_branch_typing`, the `All` fields of `type_Fix`/`type_CoFix`, `convSpec0`). Because two keys are now
+collected (per-key probe, scratchpad `g7d/Probe18.v`: `ctx_inst` with arguments `[lam3; rel]` and
+`primitive_typing_hyps` with `[rel; lam4; rel; rel]`), the downstream checks that were vacuously true on the
+typing block now report false: `mvp_copies_validb`, `mvp_order_okb` (`mvp_late_okb` and `mvp_orig_lead_okb`
+false, `mvp_containers_orderb` true), `mvp_copy_sorts_okb`, `mvp_copy_okb`, `mvp_indexed_okb`,
+`mvp_copy_capb` (`mvp_container_okb` and `mvp_container_capb` false on both keys; `mvp_caps_okb`,
+`mvp_copies_recb`, `mvp_caps_closedb` true), and `mvp_depsb` on `type_Ind`, `type_Construct`, `type_Proj`.
+This is not a change on an accepted block (the typing block was and is refused at `mvp_fields_okb`, and the
+flips are confined to the two new keys); it is the list of what G7d and later stages have to make true for
+these two keys. Probe10 itself now takes about 75 s instead of 9 s, since the compiler has copies to build.
+
+RESUME HERE (G7c-3 DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30
+(0 behind at the time of the commit). G7c-3 is the commit carrying this paragraph, on top of the design commit
+fdb5e7654; see "G7c-3 design" and "G7c-3 DONE" above. Nothing is pushed.
+
+Next action: G7d (B4 + B4': richer index telescopes, `tApp` in `mvp_infer`), starting with a design pass in
+this file (which typing-block fields does Probe10 show unlocking, which checks change, invariance plan), then
+implementation. Then G7e, G7f, G7g (B7 data parameters, user decision above), G7h (B12) as in the milestone
+table. Open widenings left by G7c-3, none needed by a block accepted today: R1 (dependent telescopes), R2
+(sorts up to `eq_sort`), function fields into the block from partially applied keys (`tau_nopib`), and the
+unproved glue lemma of the invariance argument (an `mvp_check`ed term does not mention an undeclared
+inductive; would turn (b) above into a theorem).
+Working notes of the G7c-3 session: scratchpad `g7c3/design-notes.txt`; probes `g7c3/PC.v`, `g7c3/PS.v`.
+
+Previous RESUME HERE (G7c-2b DONE, G7c-3 STOPPED for a decision, 2026-11-10). Branch `setmodel-m5`, base
 `origin/fully-annotated-syntax` 74c0c6d30 (0 behind at the time of the commit). G7c-2b is the commit carrying
 this paragraph; see "G7c-2b DONE" and "G7c-3 probe" above.
 
@@ -6175,8 +6350,10 @@ afd26b3e0 (G7b-1), ecbffb29d (G7b-1 docs), then the G7b-2 commit carrying this p
 Decisions recorded:
 
 1. Order: (A) G7a (B8) -> G7b (B9) -> G7c (B1 + B10) -> G7d -> G7e -> G7f.
-2. B7: nonuniform container parameters stay forbidden for now; the user's decision on the "data parameters only"
-   variant is pending. Do not work on B7/B12.
+2. B7: DECIDED by the user on 2026-11-10: nonuniform container DATA parameters are allowed (read as an index of
+   the copy; nonuniform predicate/type parameters stay forbidden). Scheduled after G7f as G7g (B7 data
+   parameters, design pass first), then G7h (B12). Do not work on B7/B12 before G7f is done. (Previously:
+   forbidden, decision on the "data parameters only" variant pending.)
 3. P0: the faithfully annotated `typing_block` is pending; it is not needed before G7d.
 4. G7b-2 capture collection: (c') (old captures first, then every earlier field free in some key argument);
    option (a) dropped. See "G7b-2 design (VALIDATED ...)".
@@ -6242,6 +6419,7 @@ on the blocker list; whichever milestone goes first unlocks no typing field by i
    blocks first; (C) normalisation (B3) first. See "Ordering" above.
 2. B7. Keep it forbidden (ceiling 22/24 fields, 16/18 constructors), or allow nonuniform DATA parameters
    (`All2i`'s `n : nat`, read as a copy index: +1 field, `type_Case` complete), or all of it (`convSpec0`, with B12).
+   ANSWERED 2026-11-10: data parameters allowed (G7g after G7f), B12 separately (G7h); see "User decision on B7".
 3. P0. Who produces a faithfully annotated `typing_block` (today's has `witness_*` annotations on every `tApp`);
    without it nothing from G7d on can be observed on the real block.
 
