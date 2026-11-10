@@ -502,6 +502,13 @@ are implicit cumulativity (B14, decision E2 pending) and βδι normalisation
 (E1, decided: untrusted normaliser producing traces that the gate checks);
 the per-conjunct table is in the handoff and item 6 does not move it.
 
+The E1 design is written in the handoff ("E1 design"): conversion
+certificates checked by structural recursion on a trace, in two tiers
+(checks up to conversion; compiling a normalised view), with one open
+sub-decision (E5: how externally produced certificates reach the gate).
+E2 is decided by the user (the `tUp`s come from an elaborator following the
+direct Template checker); it is recorded in the handoff and not implemented.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

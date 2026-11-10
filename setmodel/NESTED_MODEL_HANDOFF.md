@@ -7131,7 +7131,186 @@ new(Some levels) = `ctx_inst` true / true / true, `primitive_typing_hyps` false 
 names as after G7e-2 (27 IZFU `Z.*` parameters, 33 primitive Int63/Float/String entries), compared name by
 name (`item6/pa.out.names` against `g7e/pa_e4.out.names`).
 
-RESUME HERE (item 6 DONE, E1 decided = option (a), E2 NOT decided, 2026-11-10). Branch `setmodel-m5`; item 6 is
+### E2 (B14) DECIDED by the user (2026-11-10): recorded here, NOT implemented, not in this run's scope
+
+Decision as transmitted by the coordinator: the `tUp`s are computed by a function that follows the direct
+Template checker's own recursion (its soundness proof already builds the lifted annotated witness:
+`infer_template_direct_sound` in `safechecker/theories/typing/TemplateDirectCheck.v`,
+`check_template_direct_environment_sound` in `TemplateDirectEnvCheck.v`, sort test `template_sort_leq` with
+`template_sort_leq_sound` in `safechecker/theories/template/TemplateConversionCumulSound.v`). Its output
+replaces `annotate` + `mvp_reannot` as the gate's input, the gate gets a `tUp` case decided by
+`template_sort_leq`, and the "same declaration" pin becomes `trans (elab raw) = raw`. A longer-term
+alternative (stating the set-model theorem at Template level) is noted but not chosen. A separate read-only
+design pass writes to the scratchpad directory `e2/` (`DESIGN.md`); it does not touch this worktree.
+Nothing of E2 is in the code: no `tUp` elaborator, no `tUp` case in `mvp_infer_app`, no `leq_sort` checker.
+
+### E1 design (2026-11-10): conversion certificates, option (a)
+
+Decision (coordinator): E1 = option (a) of the G7e design pass. An untrusted normaliser produces reduction
+traces; the gate checks traces by structural recursion on the trace and still accepts the ORIGINAL block, so
+the final theorems keep speaking about the original declaration. No fuel in the gate or in the proofs.
+
+#### Facts the design rests on (read in the code, 2026-11-10)
+
+- The typing judgment has `type_Conv : t : A -> B : tSort s -> Σ ;;; Γ ⊢ A =s B : tSort s -> t : B`
+  (`pcuic/theories/PCUICTyping.v`), where `=s` is the TYPED conversion `convSpec0`
+  (`PCUICCumulativitySpec.v:882`), indexed by one type. Rules used below: `conv_Trans` (needs
+  `is_closed_context Γ`), `conv_Sym`, `conv_Refl` (needs a typing), `conv_delta` (`tConst c u =s body@[u] :
+  cst_type@[u]`, premise: the `type_Const` typing), `conv_beta`, `conv_iota_rel`, and the typed congruences
+  `conv_Ind` / `conv_Construct` (arguments compared by `conv_ctx_inst` along the declaration's telescope),
+  `conv_App`, `conv_Prod`, `conv_Lambda`. Every congruence carries typing premises for the annotations of the
+  node, so a congruence step of a trace needs the types of the subterms: the trace checker has to call the
+  inference function, it cannot be a purely syntactic rewriting check.
+- Every place where the gate compares an inferred type with an expected one is a syntactic `==` in
+  `NestedMvpInfer.v` / `NestedMvpILead.v`: `mvp_check_app` (`T' == T`), the two `inst` loops of
+  `mvp_infer_app` (arguments of `tInd` and `tConstruct` against the telescope), the `tApp` case
+  (`Tf == tProd ..`, `Ta == A`), and through `mvp_check_app` the telescope checks `mvp_inst_check_app` and
+  `mvp_ctx_check_app`. The gate families built on them: field contexts (`mvp_fields_okb`), result indices
+  (`mvp_res_inst_appb` in `mvp_indexed_capb`), original-side index instances (`mvp_orig_inst_ixb` in
+  `mvp_order_capb`), copy-side lead and index contexts (`mvp_copy_lead_okb`, `mvp_copy_indices_keyb`), key
+  arguments and captures (`mvp_args_capb`, `mvp_beta_key_okb`).
+
+#### Two tiers
+
+**Tier 1: checks up to conversion (this is all that small B3 needs).** A comparison site `T == B` becomes
+`(T == B) || cv s T B` where `cv` is a checked-conversion oracle and `s` is the sort at which `B` has just been
+inferred. Soundness of the site: `t : T` (as today), `B : tSort s` (already established at each site, or
+inferred in the new branch), `T =s B : tSort s` from the oracle, hence `t : B` by `type_Conv`. The conversions
+live ONLY in typing derivations. The compiler is not touched: the compiled target of every block is the same
+term as before, definitionally, and no transfer lemma between blocks is needed. Invariance on blocks accepted
+today is pointwise (`old -> old || new` at each site).
+
+**Tier 2: compiling a normalised view (B3 + B6 proper).** When the compiler has to SEE a structure that only
+exists after reduction (a key `fun .. => lift_typing0 ..` that becomes a chain `prod ∘ sigT ∘ prod ∘ Box` after
+βδι), a certificate per field is not enough: the gate needs the normalised field types `md'` and has to compile
+from them. Sketch, NOT validated against the code: the certificate is, per constructor field, a normalised type
+and a trace; the gate checks each trace (`field type of md =s field type of md'` in the field's context), runs
+today's checks and `mvp_compile` on `md'`, and accepts `md`. The proofs then need one of: (i) a transfer lemma
+"two blocks whose constructor field types are pairwise convertible have the same reading" (an environment
+conversion lemma for typing derivations: every `tConstruct`/`tCase` on the block is retyped with `type_Conv`;
+large, generic, independent of nesting); or (ii) keep `md` as the source everywhere and use the traces only on
+the target side, where the τ translation relates an original field `P x` to the copy applied to its captures
+(the conversion is then used once, in the typing of the compiled constructor). (ii) looks smaller but was not
+examined. Tier 2 is not started and must begin with its own design pass.
+
+#### Trace format
+
+    Inductive mvp_cstep := cs_delta_l | cs_delta_r.          (* implemented in the small instance *)
+    Definition mvp_ctrace := list mvp_cstep.
+
+`cs_delta_l` unfolds the head constant of the left term, `cs_delta_r` of the right term; the empty trace is
+syntactic equality. Planned extensions, in the order the real block needs them (none implemented):
+`cs_ind (trs : list mvp_ctrace)` (congruence under a saturated `tInd`, same inductive and instance; rule
+`conv_Ind`, each argument compared at the telescope entry's type and sort: needed for `list aname` against
+`list (binder_annot name)`), the same for `tConstruct`; `cs_prod`, `cs_app`, `cs_lambda` (typed congruences);
+`cs_beta` (on an annotated redex `tApp na sA sB A B (tLambda ..) a`, rule `conv_beta`), `cs_iota` (rule
+`conv_iota_rel`, constructor-headed scrutinee); a `tUp` congruence (`conv_Up`) once E2 is implemented. With
+congruences the trace becomes a tree and the checker takes the inference function as a parameter.
+
+#### What the gate checks (trace checker, trusted part)
+
+`mvp_delta_head lk oki s t`: `t = tConst c u`, `lk c = Some (ConstantDecl cb)`, `cb.(cst_body) = Some b`,
+`oki cb.(cst_universes) u`, and `cb.(cst_type)@[u] == tSort s`; result `b@[u]`. The sort test is what makes
+the step usable in a conversion indexed by `tSort s` (a constant whose declared sort differs from the sort of
+the comparison would need a lift, i.e. E2).
+`mvp_conv_trb lk oki tr s T B`, by structural recursion on `tr`: `[]` is `T == B`; `cs_delta_l :: tr`
+replaces `T` by its head unfolding and continues; `cs_delta_r :: tr` does so for `B`. No fuel: the trace is
+the decreasing argument, and a wrong or too short trace is simply rejected.
+
+Soundness lemma of the checker (`mvp_conv_trb_sound`): with `wf Σ`, `hlk : forall k, lk k = lookup_env Σ.1 k`,
+`hoki` (as for `mvp_infer_app_sound`), `wf_local Σ Γ`, `wf_universes Σ T`, `wf_universes Σ B`:
+`mvp_conv_trb lk oki tr s T B -> (T = B) + (Σ ;;; Γ ⊢ T =s B : tSort s)`. Each step is `conv_delta` (its
+typing premise is `type_Const`), a right step goes through `conv_Sym`, steps compose by `conv_Trans`
+(`is_closed_context` from `wf_local`). The sum avoids `conv_Refl`, hence no typing of `T` or `B` is needed.
+`wf_universes` of an unfolded body: the constant is declared in a well-formed environment, its body is typed
+there (`typing_wf_universes`), and `wf_universes_inst` instantiates it.
+
+#### Where the traces come from, and the one point that needs a decision (E5)
+
+The oracle is a parameter of the checks: `cv : Sort.t -> term -> term -> bool` with the soundness hypothesis
+`hcv : cv s T B -> .. -> (T = B) + (Σ ;;; Γ ⊢ T =s B : tSort s)`. Two instances are provided:
+- `mvp_cv_table lk oki tbl`: looks the pair `(T, B)` up in a table `tbl : list (term × term × mvp_ctrace)` and
+  checks the trace found. This is the entry point for an EXTERNAL untrusted normaliser.
+- `mvp_cv_delta decls lk oki`: computes a trace with `mvp_delta_gen decls T B` and checks it. The generator
+  walks the declaration list `decls` (newest first) and unfolds the head constant at each declaration that
+  defines it; it is structurally recursive on `decls`, so it needs no fuel, and NOTHING is proved about it (it
+  is untrusted in the sense of option (a): only its output is checked).
+
+The capture gate uses `mvp_cv_delta rest`. Reason, and deviation from the letter of the decision: the hard rule
+says the hypothesis `mvp_env_okb Σ.1.(declarations)` of the final theorems keeps its shape, and the gate
+receives nothing but the declarations; an externally produced table can only reach the gate through a new
+argument. For δ alone this does not matter (the generator is structural). For β and ι it will: no structural
+generator exists, so Tier 2 needs externally produced traces.
+**E5 (open, for the coordinator; stop rule (c)).** How do external certificates reach the gate?
+- (T1) a certificate-indexed gate `mvp_env_okb_tr tbl decls` with `mvp_env_okb decls` kept as the instance
+  without certificate, and NEW final theorems `checked_*_tr : mvp_env_okb_tr tbl Σ.1.(declarations) -> ..`
+  beside the three existing ones (which keep their statements and become corollaries). The proofs between the
+  gate and the final theorems (`genv_checked`, `ModelNestedStep.v`, `NestedEnvConsistency.v`) are generalised
+  over `tbl`.
+- (T2) keep the gate's shape and restrict certificates to what a structural in-gate generator can produce
+  (δ only). Not enough for B3 + B6 proper.
+- (T3) store the certificates in the environment. Not recommended: the declarations would no longer be the
+  quoted ones.
+Recommendation: T1, decided before Tier 2 starts. Nothing in Tier 1 depends on the answer: every check takes
+`cv` as a parameter, and switching the gate from `mvp_cv_delta rest` to `mvp_cv_table .. tbl` is local.
+
+#### Soundness lemma needed by each layer (Tier 1)
+
+- `NestedMvpConv.v` (new): the checker and `mvp_conv_trb_sound`, `mvp_cv_table_sound`, `mvp_cv_delta_sound`
+  (both are the checker's lemma: nothing about the table or the generator).
+- Telescope check: `mvp_inst_check_cv lk oki cv Γ ts Δ` is `mvp_inst_check_app` with the argument comparison
+  `mvp_check_app Γ t ty || mvp_check_cv ..`; `mvp_inst_check_cv_sound` has the SAME conclusion as
+  `mvp_inst_check_app_sound` (`ctx_inst (lift_typing Σ) Γ ts Δ`) with the extra hypotheses `wf Σ` and `hcv`;
+  `mvp_inst_check_cv_of_app : mvp_inst_check_app -> mvp_inst_check_cv` for every `cv`.
+- Gate family: the check is restated with `mvp_inst_check_cv`; the consumers of the old boolean only use the
+  `ctx_inst` derivation given by the soundness lemma, so they change by one line. The derivation is then
+  renamed and weakened into the target environment by typing-level lemmas (`rename_ctx_inst`,
+  `mvp_lift_typing_swap`), which carry `type_Conv` nodes like any other.
+- Later sites, same pattern: `mvp_orig_inst_ixb` (consumer `orig_index_inst`), `mvp_copy_lead_okb` (consumer
+  `copy_index_inst`); then conversion INSIDE inference (arguments of `tInd` / `tConstruct` / `tApp`), which
+  needs a new inference function `mvp_infer_cv` with its own soundness theorem and a lemma
+  `mvp_infer_app Γ t = Some T -> mvp_infer_cv Γ t = Some T`, after which every family switches at once.
+- Compiler, τ translation, model layer: nothing in Tier 1.
+
+#### Invariance on blocks accepted today
+
+Every changed check is pointwise `old || new` (`mvp_inst_check_cv_of_app`), the previous capture gate is kept
+literally (`mvp_nested_cap_i6_okb`) with a lemma `previous gate -> new gate`, the closed gate is not edited,
+and `mvp_compile` is not edited (compiled targets definitionally unchanged).
+
+#### Smallest instance implemented first ("small B3", head δ)
+
+Site: result indices. `mvp_res_inst_cvb` is `mvp_res_inst_appb` over `mvp_inst_check_cv` with
+`cv := mvp_cv_delta rest`; `mvp_indexed_capb` uses it. Hand-built shape: an indexed nested block one of whose
+fields has an abbreviation as its type and is used as a result index (`n : natalias` with
+`natalias := nat`, conclusion `.. : T n`). Rejected shapes: an abbreviation of another type, an abbreviation
+whose declared sort is not the sort of the comparison, a constant without body.
+
+#### Relation with E2 (B14)
+
+On hand-built shapes Tier 1 needs no `tUp`. On the real block it cannot be measured before E2: the
+abbreviations of the quoted source (`context`, `aname`) are monomorphic constants whose declared sorts are
+their own levels, while the comparison sites are at the sorts of `list ..`; after the E2 elaboration the
+terms carry `tUp` nodes, and the trace format will need the `tUp` congruence listed above. This is NOT
+needed for the instance of this run and is not implemented.
+
+RESUME HERE (item 6 DONE, E1 design WRITTEN, E2 decided but out of scope, 2026-11-10). Branch `setmodel-m5`:
+item 6 is `670859a9e`; the commit carrying this paragraph adds only documentation (the E2 record and the
+section "E1 design" above). The FULL chain was rerun on `670859a9e`: eight directories status 0,
+`test-universe-state.py` and `test-nested-universe-sharing.py` pass, `test-nested-positivity.py` fails only at
+its known stale last check after 52 PASS lines. `Print Assumptions checked_sprop_consistency` unchanged (same
+60 names). Do NOT rebase (`origin/fully-annotated-syntax` is 7 commits past the base 74c0c6d30); never push.
+Decisions in force: item 6 scoped (done); E1 = option (a) (design above; open sub-decision E5 on how external
+certificates reach the gate, needed only for Tier 2); E2 decided by the user (record above) but NOT to be
+implemented from this branch's current scope: no `tUp` elaborator, no `tUp` case, no `leq_sort` checker.
+Exact next action: implement the smallest instance of the E1 design, in this order: (1) new file
+`NestedMvpConv.v` (in `_RocqProject.in` and `_RocqProject`): `mvp_cstep`, `mvp_delta_head`, `mvp_conv_trb`,
+`mvp_conv_trb_sound`, `mvp_cv_table`, `mvp_delta_gen`, `mvp_cv_delta`; (2) `mvp_inst_check_cv` with
+`_sound` and `_of_app`; (3) `mvp_res_inst_cvb` in `mvp_indexed_capb`, consumer `orig_res_inst`
+(`NestedMvpCtorTyping.v`), previous capture gate kept as `mvp_nested_cap_i6_okb`; (4) tests; then the full
+chain and `Print Assumptions`.
+
+Previous RESUME HERE (item 6 DONE, E1 decided = option (a), E2 NOT decided, 2026-11-10). Branch `setmodel-m5`; item 6 is
 the commit carrying this paragraph, on top of `2f14de4f0`. All setmodel targets build; `Print Assumptions
 checked_sprop_consistency` unchanged (same 60 names). The FULL chain has NOT been rerun since `bc788caaa`; it
 must be rerun before the last code commit of the run. Do NOT rebase (`origin/fully-annotated-syntax` is 7
