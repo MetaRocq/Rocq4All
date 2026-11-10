@@ -5565,6 +5565,92 @@ Probe10 after G7b-2: identical to the output after G7b-1 (no field of the typing
 Int63/Float/String axioms). The three final theorems of `NestedEnvConsistency.v` are untouched; their statement
 mentions `genv_checked`, whose discriminator changed without changing its value on blocks accepted before.
 
+#### G7c design (2026-11-10; probe facts VALIDATED, implementation plan from reading the code, NOT built)
+
+G7c is split in three stages. Only the first two are needed for the milestone target
+`cbox (P : nat -> Type) := mk (i : nat) : P i -> cbox P`, `node (n : nat) (h : cbox (fun k => T n k)) : T (S n) 0`
+(a single-binder lambda); the third is needed by the typing block (`fun Γ t T => typing Σ Γ t T`).
+
+Facts established by a verdict probe (temporary `Eval` block in `ModelNestedEnvTests.v`, removed) on
+`T : nat -> Type` (`kidx_block`) in `ctxbox_env`, `ctxbox (P : nat -> Type) (n : nat) := mk : P n -> ctxbox P n`:
+
+| Block | `node` | copy_okb | copy_capb | deps strict | deps weak | copies_valid | tau_block | closed gate | cap gate |
+|---|---|---|---|---|---|---|---|---|---|
+| L0 | `(n : nat) (h : ctxbox (fun k => T 0) n) : T (S n)` | false | false | true | true | true | true | false | false |
+| L1 | `(n : nat) (h : ctxbox (fun k => T k) n) : T (S n)` | false | false | true | true | true | true | false | false |
+| L2 | `(n : nat) (h : ctxbox (fun _ => T n) n) : T (S n)` | false | false | false | true | true | true | false | false |
+
+- The COMPILER is already right: key of L1 `(ctxbox, [], [fun k : nat => target.0 [tRel 0]; tRel 0])`, of L2
+  `[fun _ : nat => target.0 [tRel 1]; tRel 0]` (inside the lambda the capture is `tRel 1`), and both compile to
+  `node (n : nat) (h : ctxbox_T n) : T (S n)` with the copy `ctxbox_T : nat -> Type := mk (n : nat) (x : T n) :
+  ctxbox_T n` (the β-reduct). No compiler change for G7c-1 (the (c') collection and `mvp_beta` suffice).
+- `tau_block_okb` and `mvp_copies_validb` hold on the compiled targets; the weak dependency check holds. The ONLY
+  failing check is `mvp_copy_capb`: `mvp_lam_arg_mb` asks `pars == mvp_params_at np (S m)` and an index-free
+  body, and `mvp_beta_redb` asks the same of the reduct.
+- `tau_nopib` (capture mode, v1 restriction of `tau_total`) refuses every function field into the block in the
+  compiled target. Hence in the capture mode a lambda key is usable only when the β-redex argument of the
+  container field is NOT Π-bound: a container parameter instantiated by a capture (`ctxbox`, accepted since
+  G6b) or an earlier container field (B10, `pbox` / `cbox`). `pfbox (fun _ => T n)` (`kidx_cap_lam_block`,
+  copy field `forall k, T n`) stays rejected by `tau_block_okb` even after G7c: lifting `tau_nopib` is a
+  separate item (see "Possible follow-ups" of G6b).
+
+G7c-1 (B1, single binder, capture mode only). Targets L0, L1, L2 above (to be added as tests with their
+closed-mode rejections).
+
+- Layer 0: none.
+- Layer 1 (`NestedMvpTarget.v`). (a) `mvp_clam_arg_mb caps ui a p`: `a = tLambda na sA sS A (tSort b)
+  (tInd ind u pars)` against `tProd na' sA sS A (tSort b)` with the conditions of `mvp_lam_arg_mb` on `A`
+  (closed, universe-free, `mvp_check .. [] A (tSort sA)`, relevance, `sS == Sort.super b`), block name,
+  `u == mvp_instance md`, `pars == mvp_params_at np (S #|caps|) ++ idx`, `bd.(ind_sort) == b`,
+  `forallb mvp_cidx_arg_okb idx` and `mvp_inst_check (lookup_global D) mvp_mono_inst (md.(ind_params) ,,,
+  nested_binders_context caps ,, vass na sA A) idx (rev (lift_context (S #|caps|) 0 bd.(ind_indices)))`.
+  New LAST disjunct of `mvp_arg_capb` (`old || new`, keep the G7b-2 check as `mvp_arg_g7b2_capb`).
+  (b) `mvp_beta_redb`, `tInd` case: `old || new` where `new` only fixes the shape (block name, instance,
+  `firstn np pars == mvp_params_at np d`, body found, `ind_sort == s`); the index arguments of the reduct are
+  NOT rechecked (see layer 2). `mvp_beta_redb_spine` is unaffected.
+- Layer 2 (`NestedMvpCtorTyping.v`). (a) `copy_arg_src`: new branch, `type_Lambda` over the G7b-2 branch at the
+  context `params ,,, Γc ,, vass na A` (`mvp_inst_check_sound`, `mvp_type_iind_src (vass na A :: Γc)`).
+  (b) `mvp_beta_red_typed` (used once, at the β-field of a copy constructor, L2179) currently types the reduct
+  from the boolean alone. Design R2 (recommended): type the indexed reduct by SUBSTITUTION, not by a second
+  check: the lambda key argument is typed in `Σt ;;; params ,,, Γc`, so by inversion its body is typed under
+  the binder; weaken to the copy context; the redex argument `x` has type `A` there (`mvp_beta_okb`: `x` is a
+  variable whose entry in `mvp_beta_doms` is syntactically the closed `A`: a capture, or a Π-bound variable of
+  the spine); conclude with the PCUIC substitution lemma. The lemma then needs the provenance of `t'`
+  (`mvp_beta target X = Some t'`, `mvp_beta_okb .. X`, the key typing) instead of `mvp_beta_redb` alone.
+  Fallback R1: run `mvp_inst_check` on the reduct's index arguments; it needs a context for the earlier copy
+  fields, whose types mention the target and are not checkable against `lookup_global D`; rejected unless R2
+  resists. FIRST THING TO VALIDATE in G7c-1: that the key arguments are available typed in `Σt` at the point
+  of L2179 (the fixed, non-β copy fields are typed by substituting them), and the exact PCUIC lemma
+  (`substitution` / `subst_typing` on the annotated syntax). No `subject_reduction` is used anywhere in
+  setmodel and none should be needed.
+- Layer 3 (closed mode): none; `mvp_lam_arg_okb` is unchanged, the closed gate rejects L0-L2 (`mvp_copy_okb`).
+- Layer 4 (`ModelNestedTauSource.v`): `tau_lam_arg` gets `container_args npars (S m) ++ idx` (no condition on
+  `idx`); in `tau_arg_mem` the lam case uses `tau_idirect_small (scons x Ecap) (S m) j body idx` instead of
+  `tau_direct_small`; one new case in `tau_args_of_capb`. The β correspondence of the copy fields
+  (`tau_ifield_certb`: `Some tt == mvp_beta tg (tau_spec q tc)`, `ModelNestedTauCert.v`, and the semantic
+  β-lemma `ModelNestedTauCorr.v` L341) is stated for an arbitrary lambda body and uses `mvp_beta_okb` only, so
+  it should not change (to be confirmed by the build).
+- Restrictions of G7c-1 (all on blocks rejected today): capture mode only; one binder; `A` closed; the body is
+  the block at the uniform parameters and at index arguments in the `mvp_infer` fragment over
+  `params ,,, captures ,, k`; the redex argument is a capture or Π-bound (the latter then dies on `tau_nopib`).
+
+G7c-2 (B10). The redex argument is an earlier FIELD of the container constructor (`pbox`, `cbox`:
+`mk (i : nat) : P i -> cbox P`), and lambda keys of indexed containers (`mvp_cmd_index_freeb`). Today
+`mvp_beta_doms cd q := repeat (tRel 0) q ++ cd` gives the `q` earlier container fields a dummy domain, so such
+a redex is refused. Plan: replace the dummies by the key-specialised types of the earlier FIXED container
+fields (as far as they are closed after specialisation), keep the dummy for the others (`old || new` per
+entry); typing by R2 unchanged (the copy context has the field at that type); the semantic β-lemma
+(`mvp_beta_doms_nth` discriminates the dummy case) must be fed the field values. Expected flip:
+`pbox_lam_rejected_cap` (to check: the closed-mode `pbox_lam` tests share `mvp_beta_doms` with `cd = []`,
+where the function returns `[]`; decide whether the closed mode follows). The milestone target `cbox` block
+needs G7c-1 + G7c-2.
+
+G7c-3 (multi-binder lambda keys). `mvp_beta` (compiler) recognises ONE application of ONE lambda over a `tInd`.
+A key `fun k1 .. kn => T ..` needs the full application spine, i.e. a COMPILER change in `mvp_beta` /
+`mvp_beta_okb`, with an invariance lemma (the new function agrees with the old one where the old one returns
+`Some`; where it newly returns `Some`, the unreduced field made the block rejected before). Which check
+rejects such blocks today has not been determined: if none does, the stop rule applies.
+
 RESUME HERE (G7b-2 DONE, 2026-11-10). Branch `setmodel-m5`, base `origin/fully-annotated-syntax` 74c0c6d30.
 Commits since the design pass a0b6204f9: 2f74c06e4 (G7a), 33bfacc24 (G7a docs), 688840e13 (G7b design),
 afd26b3e0 (G7b-1), ecbffb29d (G7b-1 docs), then the G7b-2 commit carrying this paragraph and its docs commit.
@@ -5581,14 +5667,11 @@ Decisions recorded:
    check has a strict and a weak strength; the closed gate keeps the strict one, the capture gate takes the
    weak one, and `genv_checked` discriminates on `mvp_copy_okb && mvp_deps_okb`.
 
-Next action: G7c (B1 + B10): multi-binder lambda keys at indices whose bodies mention captures, and β-fields
-on container fields/parameters. Target: `cbox (P : nat -> Type) := mk (i : nat) : P i -> cbox P`,
-`node (n : nat) (h : cbox (fun k => T n k)) : T (S n) 0`; the smallest pinned rejected block is
-`kidx_cap_lam_block`. No compiler change is expected for the captures (the (c') collection already captures
-every field free in a lambda key); the work is in `mvp_lam_arg_mb` / `mvp_beta_key_okb` (checks), the typing of
-the lambda key over `params ,,, captures` and the τ semantic layer (`tau_lam_arg`). Start with a design in this
-file at the level of detail of the G6b S1 design, evaluated on the target block, and commit it before
-implementing.
+Next action: G7c-1 as in "G7c design" above (the design is committed; nothing of G7c is implemented). First
+validate the R2 point of layer 2 (key arguments typed in `Σt` at the β-field of the copy constructor, PCUIC
+substitution lemma), then layer 1 (a), layer 2 (a), layer 4, layer 1 (b) + layer 2 (b), tests L0/L1/L2 in
+`ctxbox_env`, Probe10, `Print Assumptions`, full chain. Then G7c-2 (B10), then G7c-3 (multi-binder, compiler
+change in `mvp_beta`, needs its own invariance lemma).
 
 Full chain on the G7b-2 commit e12b2ef36 (2026-11-10): `make -k -j16` in utils, common, pcuic, template,
 export, safechecker, setmodel, pipeline all status 0. Every directory reported "nothing to be done": the subset
