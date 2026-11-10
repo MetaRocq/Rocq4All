@@ -291,7 +291,8 @@ Definition natlit_type1 (Σ : Ast.Env.global_env) : Ast.Env.global_env :=
        | Ast.Env.InductiveDecl m =>
          if eqb kn nat_kn then
            (kn, Ast.Env.InductiveDecl {| Ast.Env.ind_finite := m.(Ast.Env.ind_finite);
-             Ast.Env.ind_npars := m.(Ast.Env.ind_npars); Ast.Env.ind_params := m.(Ast.Env.ind_params);
+             Ast.Env.ind_npars := m.(Ast.Env.ind_npars); Ast.Env.ind_npars_rec := m.(Ast.Env.ind_npars_rec);
+             Ast.Env.ind_params := m.(Ast.Env.ind_params);
              Ast.Env.ind_bodies := map natlit_type1_body m.(Ast.Env.ind_bodies);
              Ast.Env.ind_universes := m.(Ast.Env.ind_universes);
              Ast.Env.ind_variance := m.(Ast.Env.ind_variance) |})

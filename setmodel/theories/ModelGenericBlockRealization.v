@@ -34,7 +34,7 @@ From MetaRocq.SetModel Require Import NestedMvpCompile NestedMvpTarget NestedMvp
     by [no_ind_occ]) satisfies [p]. *)
 Fixpoint ind_occ_ok (p : inductive -> bool) (t : term) : bool :=
   match t with
-  | tRel _ | tVar _ | tSort _ | tConst _ _ => true
+  | tRel _ | tVar _ | tSort _ | tConst _ _ | tNat _ _ => true
   | tUp _ _ A => ind_occ_ok p A
   | tEvar ev args => forallb (ind_occ_ok p) args
   | tProd _ _ _ A B => ind_occ_ok p A && ind_occ_ok p B

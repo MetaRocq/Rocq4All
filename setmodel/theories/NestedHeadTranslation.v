@@ -43,6 +43,7 @@ Fixpoint nested_translate_heads (ρ : nested_head_translation) k (t : term) : te
  | tFix ds i => tFix (map (map_def (nested_translate_heads ρ k) (nested_translate_heads ρ (#|ds|+k))) ds) i
  | tCoFix ds i => tCoFix (map (map_def (nested_translate_heads ρ k) (nested_translate_heads ρ (#|ds|+k))) ds) i
  | tPrim p => tPrim (map_prim (nested_translate_heads ρ k) p)
+ | tNat ind n => tNat ind n
  end.
 Definition nested_lift_head_target k target :=
  {| nht_inductive := target.(nht_inductive); nht_instance := target.(nht_instance);

@@ -9,6 +9,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTypedGeneric TemplateNestedPositivityLinks TemplateNestedPositivityTypedChecker TemplateNestedPositivitySoundness TemplateNestedKernel TemplateDirectKernelEnvironment TemplateDirectInductiveCorrectness PCUICNestedPositivitySpec.
+From MetaRocq.SafeChecker Require TemplateDirectNatLit.
 From MetaRocq.SetModel Require Import NestedGenericExpansion NestedTypedGenericBlockChecking.
 From Partial Require Import Partial.
 From Stdlib Require Import ssreflect ssrbool.
@@ -50,7 +51,7 @@ Proof.
    apply nested_partial_bind_inv in accepted as [ok [executed remaining]].
    destruct ok; [|destruct remaining as [domain impossible]; discriminate (impossible domain)].
    assert (registered_prefix:retroknowledge_wellformed_env (mk_global_env univs prefix retro)).
-   { intros tag name cd tagged found. exact (registered tag name cd tagged (or_intror found)). }
+   { split; [intros tag name cd tagged found; exact (proj1 registered tag name cd tagged (or_intror found))|exact (TemplateDirectNatLit.natlit_wellformed_tail _ _ _ _ _ (proj2 registered))]. }
    destruct (IH rawprefix prefix_erased registered_prefix executed) as [previous].
    destruct d as [cd|md].
    + apply sq. exact (previous,tt).

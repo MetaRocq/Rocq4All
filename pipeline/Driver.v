@@ -247,7 +247,7 @@ From MetaRocq.SafeChecker Require Import TemplateDirectEnvCheck TemplateDirectIn
 From MetaRocq.SafeChecker Require TemplateEnvUniverses TemplateEnvWalk.
 From MetaRocq.SafeChecker Require TemplateDirectNatOps.
 From MetaRocq.SafeChecker Require TemplateDirectNatProbes.
-From MetaRocq.SafeChecker Require TemplateNestedPositivityLinks.
+From MetaRocq.SafeChecker Require TemplateNestedPositivityLinks TemplateNestedUniformPositivity.
 From MetaRocq.Common Require Import Universes.
 Module SurveyRetro := MetaRocq.Common.Environment.Retroknowledge.
 Section Survey.
@@ -428,7 +428,7 @@ Definition survey_check_one (univs : ContextSet.t) (retro : SurveyRetro.t)
     (fe : TemplateFenv.fenv) (kn : kername) (raw : Ast.Env.global_decl) :
     option Ast.Env.global_decl :=
   value (direct_global_declaration sprop (direct_completed_guard template_recursive_guard)
-    (TemplateNestedPositivityLinks.nested_inductive sprop template_recursive_guard template_uniform_positivity_check)
+    (TemplateNestedPositivityLinks.nested_inductive sprop template_recursive_guard TemplateNestedUniformPositivity.template_uniform_positivity_check)
     univs retro fe kn raw)
     (survey_defined _ _).
 
