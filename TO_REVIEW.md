@@ -4268,6 +4268,58 @@ certifier for the ordinary search, with an agreement lemma against the
 guarded certifier at empty guards: the agreement is false on a singleton
 case with non-proof fields.
 
+## 97. The Template model contract gains an induction principle on calls (decided, to review, 2026-11-10)
+
+**Question.** `trans` erases an arity lift, so the source spine
+`mkApps (tUpA T s' f) args` is the Template spine `mkApps (trans f) args'`.
+When `f` reduces, the source evaluates `f` under the lift first (note 94),
+then the whole spine again. Template instead evaluates `trans f` as the
+head of the spine. The old proof of the matching fact for an ordinary head
+(`template_partial_reducing_application_head`) used
+`template_application_spine_no_prefix`, whose new hypothesis `plain` (the
+head is not a lift) is not provable here, and the lift case had no proof at
+all. The model contract `template_local_model` exposed calls only through
+constructors and inversions, with no way to argue by induction on an
+execution.
+
+**Decision.** The contract gains three fields, all proved for the single
+instance `template_backend_local_model` (no assumption):
+
+- `template_local_grd`, `template_local_grd_inv`: introduction and
+  inversion of a guard node of an execution tree.
+- `template_local_call_ind`: for a predicate `P` on requests and results,
+  if every local request whose step tree runs with all recursive calls
+  satisfying `P` (the new inductive `template_exec_with call P tree value`)
+  satisfies `P`, and every non local request satisfies `P`, then every call
+  satisfies `P`. The backend proof is strong induction on the graph of the
+  partial fixpoint (`graph_strong_ind`, `orec_returns_with`).
+
+With it, the generic section of `TemplateConversionPartialProofs.v` proves
+by induction on executions:
+
+- `template_generic_whnf_value`: an answer of the evaluator answers itself.
+- `template_generic_whnf_spine`: if `whnf X = Some R` and
+  `whnf (mkApps R l) = r` then `whnf (mkApps X l) = r`.
+
+**Use.** `template_partial_reducing_application_head` and its wrapped twin
+now conclude by `template_generic_whnf_spine`, with no case analysis on the
+answer of the head and no `no_prefix` or `plain` hypothesis. The new
+`template_partial_wrap_reducing_lift_head` is the same argument for a lift
+at the head, ranked by `template_wrap_lift_smaller`
+(`TemplateConversionHeadRanks.v`). `template_partial_head_step` gets its two
+missing cases: `dn_upA_beta` is silent on the Template side
+(`trans_up_at`), and `dn_step_upA` evaluates the lifted function as the
+head of the Template spine.
+
+**Unchanged.** The statements of `template_partial_head_step`, of the
+partial checker's verdict theorems, and of every root. No new assumption.
+
+**Alternatives rejected.** (A) Extending the atom analysis of
+`template_generic_flat_application` with a lift case: the answer of the
+lifted function can itself be an application, which needs the same spine
+lemma. (B) A source side lemma flattening lifts in spines before the
+simulation: it changes the ranked tasks, hence the order.
+
 ---
 
 # Block merged from `fully-annotated-syntax` (merge of 2026-11-09)
