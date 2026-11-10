@@ -4022,7 +4022,9 @@ Decision at submission: (a) stays in the code because it is ruled; (b) is
 the candidate if the pairing of the structural guard with a Template guard
 matters. Ruled (b) since, and implemented (see the top of this note).
 
-## 93. Positivity reduction and the arity lift (decided, to review, 2026-11-09)
+## 93. Positivity reduction and the arity lift (RULED 2026-11-10)
+
+Ruling (user, 2026-11-10): "go with 93 and 96".
 
 Question left open by note 87: positivity reduction
 (`pcuic/theories/PCUICPositivityReduction.v`) has the lift dropping steps
@@ -4217,7 +4219,9 @@ and the statements `normal_derivation_determinism` is used for
 (`deep_whnf_nostep`, `deep_type_unique`, `deep_normal_unique`,
 `weak_head_step_unique`, `whred_prefix`). No new assumption.
 
-## 96. The typed machine pushes an applied arity lift in the guarded search (decided, to review, 2026-11-10)
+## 96. The typed machine pushes an applied arity lift in the guarded search (RULED 2026-11-10)
+
+Ruling (user, 2026-11-10): "go with 93 and 96".
 
 **Context.** Under note 94 (A) the push
 `tApp (tUpA (x:A', B') s' f) a ~> up_at B'[a] s' (f a)` needs a weak head

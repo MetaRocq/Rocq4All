@@ -156,8 +156,10 @@ Lemma template_join_heads_other HX HY : head_class HX = 2 -> not_up HX ->
 Proof.
  intros k nu. rewrite <- (strip_up_not_up nu) in k.
  destruct (trans HX) eqn:e; try reflexivity.
- - rewrite (TemplateConversionCumulSound.trans_strip_up_sort _ _ e) in k. discriminate.
- - destruct (TemplateConversionCumulSound.trans_strip_up_prod _ _ _ _ e) as (? & ? & ? & ? & [e' _]).
+ - rewrite (TemplateConversionCumulSound.trans_strip_up_sort _ _
+     (TemplateConversionCumulSound.not_up_arity_unlifted _ nu) e) in k. discriminate.
+ - destruct (TemplateConversionCumulSound.trans_strip_up_prod _ _ _ _
+     (TemplateConversionCumulSound.not_up_arity_unlifted _ nu) e) as (? & ? & ? & ? & [e' _]).
    rewrite e' in k. discriminate.
 Qed.
 
@@ -280,8 +282,10 @@ Lemma template_cumul_heads_other HX HY : head_class HX = 2 -> not_up HX ->
 Proof.
  intros k nu. rewrite <- (strip_up_not_up nu) in k.
  destruct (trans HX) eqn:e; try reflexivity.
- - rewrite (TemplateConversionCumulSound.trans_strip_up_sort _ _ e) in k. discriminate.
- - destruct (TemplateConversionCumulSound.trans_strip_up_prod _ _ _ _ e) as (? & ? & ? & ? & [e' _]).
+ - rewrite (TemplateConversionCumulSound.trans_strip_up_sort _ _
+     (TemplateConversionCumulSound.not_up_arity_unlifted _ nu) e) in k. discriminate.
+ - destruct (TemplateConversionCumulSound.trans_strip_up_prod _ _ _ _
+     (TemplateConversionCumulSound.not_up_arity_unlifted _ nu) e) as (? & ? & ? & ? & [e' _]).
    rewrite e' in k. discriminate.
 Qed.
 
@@ -422,8 +426,10 @@ Lemma template_cumul_heads_other_r HX HY : head_class HY = 2 -> not_up HY ->
 Proof.
  intros k nu. rewrite <- (strip_up_not_up nu) in k.
  destruct (trans HY) eqn:e; try (destruct (trans HX); reflexivity).
- - rewrite (TemplateConversionCumulSound.trans_strip_up_sort _ _ e) in k. discriminate.
- - destruct (TemplateConversionCumulSound.trans_strip_up_prod _ _ _ _ e) as (? & ? & ? & ? & [e' _]).
+ - rewrite (TemplateConversionCumulSound.trans_strip_up_sort _ _
+     (TemplateConversionCumulSound.not_up_arity_unlifted _ nu) e) in k. discriminate.
+ - destruct (TemplateConversionCumulSound.trans_strip_up_prod _ _ _ _
+     (TemplateConversionCumulSound.not_up_arity_unlifted _ nu) e) as (? & ? & ? & ? & [e' _]).
    rewrite e' in k. discriminate.
 Qed.
 
