@@ -4842,7 +4842,15 @@ above anyway, and then the pushes prove nothing more.
 **State.** DONE in `typing/TemplateDirectCheck.v`,
 `typing/TemplateDirectCheckEliminations.v`,
 `typing/TemplateDirectCheckCompleteness.v`,
-`template/TemplateConversionCumulSound.v`; tests in progress.
+`template/TemplateConversionCumulSound.v`. Tests in
+`typing/TemplateDirectDeclarationTests.v`:
+`environment_accepts_top_level_arity_lift`,
+`environment_accepts_inner_arity_lift` (`f (h 0)`),
+`environment_accepts_dependent_arity_lift` (`Q (h 0) p`, the term of note
+46), `environment_accepts_binary_arity_lift`,
+`environment_accepts_inner_binary_arity_lift` (two binders),
+`environment_rejects_inner_arity_lowering`; each accepted declaration is
+returned unchanged.
 
 ---
 
@@ -5017,8 +5025,9 @@ root of a body nothing changes. The statements of the roots are unchanged.
 **State.** `PCUICCumulativitySpec.v` and the four transport lemmas of pcuic
 (`isLambda_up_subst_instance`, `isLambda_up_rename`, `isLambda_up_inst`,
 `wf_fixpoint_raised`) are edited; `TemplateRecursiveWellformed.v` uses
-`direct_isLambda_up`. The set model's renaming lemma `wffix_rn`
-(`NestedInductiveRenamingTyping.v`) follows with plan step 4.
+`direct_isLambda_up`; pcuic and the safechecker build with it. The set
+model's renaming lemma `wffix_rn` (`NestedInductiveRenamingTyping.v`) is
+NOT DONE: the set model has no arity lift yet (plan step 4).
 
 ---
 
