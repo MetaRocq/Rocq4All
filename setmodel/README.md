@@ -700,6 +700,16 @@ conversion with boundary per certified step, a normalized block run through
 the existing capture step, transport of the model to the declared block) is
 in the handoff; no code yet. Ten conjuncts unchanged.
 
+Gate gaps after E2, item 3, N-B part (i) first stage (2026-11-10):
+`NestedMvpNorm.v` has reduction certificates (beta, delta, iota, zeta and
+congruences), replayed without fuel, proved to give a typed conversion from
+the typing of the term alone; `ModelNestedNorm.v` reads it in a realized
+model (equal denotations, membership). Not wired to the gate. On the PCUIC
+typing block 11 of the 20 refused fields normalize completely with certified
+steps; the other 8 that need it stop on elaboration defects of the quoted
+data (a constructor node at an unlifted container parameter, a missing
+eta-expanded lift). Ten conjuncts unchanged.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
