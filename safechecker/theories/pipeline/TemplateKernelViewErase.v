@@ -511,7 +511,7 @@ Proof.
   rewrite kv_bodies_map, !mapi_rec_length, !length_map, !kv_context_view_length, norm_context_view, !map_map. f_equal.
   apply kv_map_mapi_Forall. eapply Forall_impl; [exact ok|]. intros b hb i.
   unfold kernel_name_body, kernel_body_view, map_ibody_terms, direct_arity_signature. kvcbn.
-  rewrite norm_context_view, !map_map, kv_projections_view_norm. f_equal.
+  rewrite norm_context_view, !map_map. f_equal.
   - unfold kernel_arity_ok in hb. rewrite hb. apply kv_norm_products.
     + apply norm_context_view.
     + apply kv_norm_products; [apply norm_context_view|reflexivity].

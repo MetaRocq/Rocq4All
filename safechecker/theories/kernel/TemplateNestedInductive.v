@@ -14,7 +14,8 @@ From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTypedChecker
   TemplateNestedPositivitySoundness TemplateDirectInductiveCorrectness TemplateConversionFoundations
   TemplateNestedPositivityChecker TemplateDirectInductive TemplateDirectConstructorCheck
  TemplateIndCheck PCUICConstructorType
-  PCUICTelescopeType PCUICNestedPositivitySpec TemplateNestedPositivityLinks.
+  PCUICTelescopeType PCUICNestedPositivitySpec TemplateNestedPositivityLinks
+  TemplateFenv TemplateStagedFenv.
 From Partial Require Import Util Partial.
 From Stdlib Require ssreflect ssrbool Lia Program.Equality.
 From MetaRocq.PCUIC Require PCUICPositivityDefault PCUICWeakeningEnvTyp PCUICGlobalEnv PCUICCumulativitySpec PCUICUnivSubst PCUICCtxInst.
@@ -498,7 +499,7 @@ Proof.
  { eapply(pcomplete Σ wfΣ hretroW kernel kn md wfAr fresh _ completed);
      eassumption. }
  subst accepted.
- pose proof(direct_finish_constructor_metadata_complete Σ kn md ds i body raw datas valid erased same)as expected.
+ pose proof(direct_finish_constructor_metadata_complete Σ kn md i body raw datas valid erased same)as expected.
  symmetry. eapply direct_hasdef_unique;[exact expected|exact finished].
 Qed.
 
@@ -764,6 +765,8 @@ Context {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} (Σ:globa
  (hInj:DeepTypeCtorInjStatement(arities_env Σ kn md)) (hNorm:TypingCertificates.DeepNormalizationIn(arities_env Σ kn md))
  (hComparison:DeclarativeComparisonInjectivity(arities_env Σ kn md))
  ds (translated:staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
+ (signatures:direct_signature_backend (staged_completed_view ds))
+ (contract:direct_environment_contract (arities_env Σ kn md) (staged_completed_view ds) signatures)
  (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) guard)
  (smodel:staged_conversion_model ds)

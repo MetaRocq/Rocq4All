@@ -25,6 +25,13 @@ Proof.
   destruct t; cbn; intros h; rtoProp; try (now rewrite h); try easy.
 Qed.
 
+Lemma kx_nat_decompose_app t :
+  exportable t -> exportable (TemplatePartial.nat_decompose_app t).1 && forallb exportable (TemplatePartial.nat_decompose_app t).2.
+Proof.
+  destruct t; try (intros h; rewrite TemplatePartial.nat_decompose_app_other; [exact I|]; now apply kx_decompose_app).
+  intros _. cbn. unfold nat_construct_view. destruct (NatLit.pred_view _); reflexivity.
+Qed.
+
 Lemma kx_forallb_firstn n l : forallb exportable l -> forallb exportable (firstn n l).
 Proof. induction l in n |- *; destruct n; cbn; rtoProp; intuition. Qed.
 
@@ -211,7 +218,7 @@ Lemma kx_quot_mk_spine t m3 : exportable t -> p_quot_mk_spine Σ t = Some m3 -> 
 Proof.
   unfold p_quot_mk_spine. intros ht. pose proof (kx_decompose_app t ht) as hd.
   destruct (decompose_app t) as [head margs]. cbn in hd. move/andP: hd => [_ hargs].
-  destruct head as [| | | | | | | | |mk ui| | | | | | | | | |]; try discriminate.
+  destruct head as [| | | | | | | | |mk ui| | | | | | | | | | |]; try discriminate.
   destruct margs as [|? [|? [|m [|]]]]; try discriminate.
   destruct (template_lookup Σ mk) as [[cb|]|]; try discriminate.
   destruct (Env.cst_quot cb) as [[]|]; try discriminate. intros [= <-]. cbn in hargs. now rtoProp.
@@ -232,19 +239,54 @@ Proof.
   cbn. rewrite (kx_quot_mk_spine _ _ harg' em). now apply kx_forallb_skipn.
 Qed.
 
+(** The delta step of a constant applied to [args]. *)
+Local Ltac kx_delta hΓ hargs :=
+  let el := fresh "el" in let hd := fresh "hd" in let hb := fresh "hb" in
+  let d := fresh "d" in let cb := fresh "cb" in let body := fresh "body" in
+  destruct (template_lookup _ _) as [d|] eqn:el; os; [|now apply kx_mkApps];
+  pose proof (kx_template_lookup _ _ _ hΣ el) as hd;
+  destruct d as [cb|]; os; [|now apply kx_mkApps]; cbn in hd; apply andb_true_iff in hd as [_ hb];
+  revert hb; destruct (Env.cst_body cb) as [body|]; intros hb; os; [|now apply kx_mkApps];
+  apply os_call; [exact hΓ| |easy]; apply kx_mkApps; [now apply exportable_subst_instance|exact hargs].
+
+(** The quotient step of a constant (unchanged from the base). *)
+Local Ltac kx_quot kn :=
+  destruct (template_quot_registered universes kn); os; [|(now apply kx_mkApps)];
+  destruct (template_lookup Σ kn) as [[cb|]|]; os; try (now apply kx_mkApps);
+  destruct (Env.cst_quot cb) as [[]|]; os; try (now apply kx_mkApps);
+  (now apply os_quot).
+
 Lemma os_application Γ f args :
   exportable_ctx Γ -> exportable f -> forallb exportable args ->
   ostep whnf_post (p_application_step Σ universes Γ f args) exportable_oterm.
 Proof.
   intros hΓ hf hargs. unfold p_application_step.
-  destruct f as [ |  |  |  |  |  | na ty body |  |  | kn inst |  |  |  |  | mfix idx |  |  |  |  | ]; os; try now apply kx_mkApps.
+  pose proof hargs as hargs0.
+  destruct f as [ |  |  |  |  |  | na ty body |  |  | kn inst |  | ind k u |  |  | mfix idx |  |  |  |  |  | ]; os; try now apply kx_mkApps.
   - destruct args as [|a rest]; os; [now apply kx_mkApps|]. cbn in hf, hargs. rtoProp.
     apply os_call; [exact hΓ| |easy]. apply kx_mkApps; [|assumption].
     apply exportable_subst; cbn; rtoProp; auto.
-  - destruct (template_quot_registered universes kn); os; [|now apply kx_mkApps].
-    destruct (template_lookup Σ kn) as [[cb|]|]; os; try now apply kx_mkApps.
-    destruct (Env.cst_quot cb) as [[]|]; os; try now apply kx_mkApps.
-    all: now apply os_quot.
+  - (* A flagged [Nat] operation: computed on two literals, else delta. *)
+    destruct (template_nat_role universes kn) as [[op|aux]|]; cbv beta zeta.
+    + destruct args as [|a [|b [|c rest]]]; try solve [kx_delta hΓ hargs0].
+      cbn in hargs. rtoProp.
+      os. intros [a'|] ha'; os; [|easy]. specialize (ha' hΓ ltac:(assumption)).
+      intros [b'|] hb'; os; [|easy]. specialize (hb' hΓ ltac:(assumption)).
+      destruct (nat_value_of a') as [[ia x]|], (nat_value_of b') as [[ib y]|]; try solve [kx_delta hΓ hargs0].
+      unfold NatLit.nat_op_fired, NatLit.nat_cap_declined.
+      destruct (NatLit.nat_op_checked_at _ _ _ _) as [r|]; os; [|easy].
+      unfold nat_result_term. destruct r as [n|bo]; [easy|].
+      destruct (MetaRocq.Common.Environment.Retroknowledge.retro_bool _); cbn; easy.
+    + kx_quot kn.
+    + kx_quot kn.
+  - (* [Nat.succ] of a literal folds. *)
+    destruct k as [|[|k]]; os; try now apply kx_mkApps.
+    destruct args as [|a [|b rest]]; os; try (apply kx_mkApps; [exact hf|exact hargs0]).
+    destruct (template_nat_registered universes ind); os; [|apply kx_mkApps; [exact hf|exact hargs0]].
+    cbn in hargs. rtoProp.
+    apply os_bind_call; [exact hΓ|assumption|easy|]. intros a' ha'.
+    destruct (nat_value_of a') as [[ia n]|]; os; [|apply kx_mkApps; [exact hf|exact hargs0]].
+    unfold NatLit.nat_cap_declined. destruct (NatLit.succ_checked_at _ n); os; easy.
   - destruct (template_unfold false mfix idx) as [[rarg body]|] eqn:eu; os; [|easy].
     pose proof (kx_unfold _ _ _ _ _ hf eu) as hbody.
     destruct (nth_error args rarg) as [arg|] eqn:ea; os; [|now apply kx_mkApps].
@@ -254,7 +296,7 @@ Proof.
     { rewrite forallb_app /=; rtoProp; repeat split;
         try apply kx_forallb_firstn; try apply kx_forallb_skipn; assumption. }
     destruct (decompose_app arg') as [head ?]. destruct head; os; try now apply kx_mkApps.
-    apply os_call; [exact hΓ| |easy]. now apply kx_mkApps.
+    all: apply os_call; [exact hΓ| |easy]; now apply kx_mkApps.
 Qed.
 
 Lemma os_projection Γ pr c' :
@@ -263,7 +305,7 @@ Lemma os_projection Γ pr c' :
 Proof.
   intros hΓ hc. unfold p_projection_step. pose proof (kx_decompose_app c' hc) as hd.
   destruct (decompose_app c') as [head args]. cbn in hd. move/andP: hd => [hh hargs].
-  destruct head as [ |  |  |  |  |  |  |  |  |  |  | ind k u |  |  |  | mfix idx |  |  |  | ]; os; try exact hc.
+  destruct head as [ |  |  |  |  |  |  |  |  |  |  | ind k u |  |  |  | mfix idx |  |  |  |  | ]; os; try exact hc.
   - destruct (eqb ind (proj_ind pr)); os; [|easy].
     destruct (nth_error args _) as [field|] eqn:ef; os; [|easy].
     apply os_call; [exact hΓ|exact (nth_error_forallb ef hargs)|easy].
@@ -292,8 +334,8 @@ Proof.
   destruct (kx_template_inductive _ _ _ _ hΣ ei) as [hparams hid].
   destruct (Env.ind_relevance id).
   - apply os_bind_call; [exact hΓ|exact hc|easy|]. intros c' hc'.
-    pose proof (kx_decompose_app c' hc') as hd.
-    destruct (decompose_app c') as [head args]. cbn in hd. move/andP: hd => [_ hargs].
+    pose proof (kx_nat_decompose_app c' hc') as hd.
+    destruct (TemplatePartial.nat_decompose_app c') as [head args]. cbn in hd. move/andP: hd => [_ hargs].
     destruct head; os; try (cbn; rtoProp; now repeat split).
     destruct (eqb ind (ci_ind ci)); os; [|easy].
     destruct (template_instance_compare universes _ _) as [[]|]; os; try easy.
@@ -344,11 +386,19 @@ Proof.
     pose proof (kx_decompose_app f' hf') as hd.
     destruct (decompose_app f') as [head prefix]. cbn in hd. move/andP: hd => [hh hp].
     apply os_application; [exact hΓ|exact hh|]. now rewrite forallb_app hp.
-  - case el: (template_lookup _ _) => [d|]; os; [|easy].
-    pose proof (kx_template_lookup _ _ _ hΣ el) as hd.
-    destruct d as [cb|]; os; [|easy]. cbn in hd. move/andP: hd => [_ hb].
-    move: hb. case: (Env.cst_body cb) => [body|] hb; os; [|easy].
-    apply os_call; [exact hΓ| |easy]. now apply exportable_subst_instance.
+  - destruct (template_nat_role _ _) as [[op|aux]|]; os; [exact ht| |].
+    + case el: (template_lookup _ _) => [d|]; os; [|easy].
+      pose proof (kx_template_lookup _ _ _ hΣ el) as hd.
+      destruct d as [cb|]; os; [|easy]. cbn in hd. move/andP: hd => [_ hb].
+      move: hb. case: (Env.cst_body cb) => [body|] hb; os; [|easy].
+      apply os_call; [exact hΓ| |easy]. now apply exportable_subst_instance.
+    + case el: (template_lookup _ _) => [d|]; os; [|easy].
+      pose proof (kx_template_lookup _ _ _ hΣ el) as hd.
+      destruct d as [cb|]; os; [|easy]. cbn in hd. move/andP: hd => [_ hb].
+      move: hb. case: (Env.cst_body cb) => [body|] hb; os; [|easy].
+      apply os_call; [exact hΓ| |easy]. now apply exportable_subst_instance.
+  - lazymatch goal with |- ostep _ (match ?k with 0 => _ | S _ => _ end) _ => destruct k end; os; [|exact ht].
+    destruct (template_nat_registered _ _); os; [easy|exact ht].
   - apply os_case; [exact hΓ|]. cbn. rtoProp. now repeat split.
   - apply os_bind_call; [exact hΓ|assumption|easy|]. intros c' hc'. now apply os_projection.
 Qed.

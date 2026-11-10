@@ -77,8 +77,8 @@ Proof.
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
   assert (prefix : staged_declarations_translation ds (se_list (se_of (fenv_of decls))))
     by (rw se_list_of; exact (staged_translation_completed _ _ translated)).
-  destruct (guardCorrect Σ _ wfΣ (fenv_built_of decls) prefix) as [guarded],
-    (complete Σ _ wfΣ (fenv_built_of decls) prefix) as [completeGuard].
+  destruct (guardCorrect Σ (se_of (fenv_of decls)) wfΣ (fenv_built_of decls) prefix) as [guarded],
+    (complete Σ (se_of (fenv_of decls)) wfΣ (fenv_built_of decls) prefix) as [completeGuard].
   pose (settings := {| direct_complete_model := fenv_direct_check_model wfΣ hInj hHeads hNorm hComparison decls translated;
     direct_complete_sort := direct_sortb use_sprop (global_ext_levels Σ);
     direct_complete_instance := direct_instanceb (global_ext_levels Σ) Σ;
@@ -288,8 +288,8 @@ Proof.
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
   assert (prefix : staged_declarations_translation ds (se_list (se_of (fenv_of decls))))
     by (rw se_list_of; exact (staged_translation_completed _ _ translated)).
-  destruct (guardCorrect Σ _ wfΣ (fenv_built_of decls) prefix) as [guarded],
-    (complete Σ _ wfΣ (fenv_built_of decls) prefix) as [completeGuard].
+  destruct (guardCorrect Σ (se_of (fenv_of decls)) wfΣ (fenv_built_of decls) prefix) as [guarded],
+    (complete Σ (se_of (fenv_of decls)) wfΣ (fenv_built_of decls) prefix) as [completeGuard].
   pose (settings := {| direct_complete_model := fenv_direct_check_model wfΣ hInj hHeads hNorm hComparison decls translated;
     direct_complete_sort := direct_sortb use_sprop (global_ext_levels Σ);
     direct_complete_instance := direct_instanceb (global_ext_levels Σ) Σ;
@@ -317,7 +317,7 @@ Proof.
     assert (res : direct_inductive_resources guard) by (constructor; assumption).
     pose proof (checked := TemplateDirectInductiveCorrectness.direct_inductive_complete guard res complete (hretroW := retroknowledge_wellformed_of_env Σ hprefix)
       Σ decls wfΣ translated kn md rawmd eq_refl fresh universesValid valid ordinary body).
-    eapply direct_bind_some; [|cbv beta; rw (hshape _ eq_refl); apply hasdef_ret].
+    eapply (direct_bind_some _ _ rawmd); [|cbv beta; rw (hshape _ eq_refl); apply hasdef_ret].
     unfold direct_uniform_inductive. eapply direct_bind_some; [exact checked|].
     assert (formed : wf (arities_env (mk_global_env univs ds retro, md.(ind_universes)) kn md))
       by (eapply wf_arities_env; eassumption).

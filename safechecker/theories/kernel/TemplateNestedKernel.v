@@ -32,7 +32,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateDeclarationUniformityKernel
   TemplateDeclarationUniformity TemplateGuardSpecification TemplateDirectCheck
-  TemplateDirectInductiveCorrectness TemplateNestedPositivityLinks.
+  TemplateDirectInductiveCorrectness TemplateNestedPositivityLinks
+  TemplateFenv TemplateStagedFenv TemplateDirectNatLit TemplateConversionReader.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Template Require Ast.
@@ -75,7 +76,7 @@ Theorem nested_kernel_declarations_sound raws checked
    surface_inductives (mk_global_env univs ds retro) ∥.
 Proof.
  induction raws as [|[kn raw] rest ih] in checked,execution |- *.
- - apply direct_global_declarations_nil in execution. injection execution as <-.
+ - apply direct_global_declarations_nil in execution. injection execution as e. subst checked.
    apply sq. exists []; split; [split; [split; [constructor|reflexivity]|apply retroknowledge_wellformed_nil]|].
    intros kn' m. discriminate.
  - apply direct_global_declarations_cons in execution.
@@ -548,7 +549,7 @@ Lemma nested_uniform_declarations_simulation sprop guard iguard univs retro raws
    univs retro raws ↦ Some outs.
 Proof.
  induction raws as [|[kn raw] rest ih] in outs, execution, accepted |- *.
- { apply direct_global_declarations_nil in execution. subst outs. now apply direct_global_declarations_nil. }
+ { apply direct_global_declarations_nil in execution. injection execution as e. subst outs. now apply direct_global_declarations_nil. }
  apply direct_global_declarations_cons in execution. apply direct_global_declarations_cons.
  apply nested_direct_bind_some_inv in execution as [decls [computed remaining]].
  apply nested_direct_bind_some_inv in remaining as [head [declared returned]].
@@ -744,8 +745,9 @@ Proof.
     + apply kernel_direct_bind_inv in h as [c' [hc h]].
       apply kernel_ret_inv in h. injection h as <-. split; [|exact I].
       apply kernel_constant_check_inv in hc as [->|[b [B [plan [quot [body [hplan ->]]]]]]].
-      * left. reflexivity.
-      * right. eexists c, _. split; [reflexivity|]. split; [reflexivity|]. split; [|reflexivity].
+      * left. f_equal. rewrite fenv_constant_view. reflexivity.
+      * unfold direct_constant_eta_view. rewrite !fenv_cast_view in hplan |- *.
+        right. eexists c, _. split; [reflexivity|]. split; [reflexivity|]. split; [|reflexivity].
         exists b, B, plan. split; [exact quot|split; [exact body|split; [|reflexivity]]].
         refine (template_cumul_with_sub _ _ _ _ _ _ _ _ hplan).
         exact (split_run_reader_sub _ _ _ (fe_lookup_of decls)).
@@ -763,7 +765,7 @@ Lemma nested_kernel_global_declarations_inv sprop guard iguard positivity univs 
   kernel_decls_rel univs retro raws ds /\ Forall (fun kd => kernel_decl_ok kd.2) raws.
 Proof.
   induction raws as [|[kn raw] rest ih] in ds |- *.
-  - intros h. apply direct_global_declarations_nil in h. injection h as <-. split; constructor.
+  - intros h. apply direct_global_declarations_nil in h. injection h as e. subst ds. split; constructor.
   - intros h. apply direct_global_declarations_cons in h.
     apply kernel_direct_bind_inv in h as [decls [hdecls h]].
     apply ih in hdecls as [hrel hok].

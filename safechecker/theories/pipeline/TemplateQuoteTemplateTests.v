@@ -23,7 +23,7 @@ From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDire
   TemplateConversion TemplateConversionTwoContexts TemplateConversionBackend
   TemplateDirectPositivity TemplateDirectCheck TemplateDirectDeclarationTests
   TemplateDirectInductiveTests TemplateConversionTestFixtures PartialFixpoint
-  TemplateDirectConversionModel TemplateDirectQuotTests.
+  TemplateDirectConversionModel TemplateDirectQuotTests TemplateFenv.
 From Partial Require Import Util Partial.
 
 Set Default Goal Selector "!".
@@ -281,7 +281,7 @@ Definition wrap_decl := Eval vm_compute in option_get dummy_decl (option_map fst
 Definition wrap_before := Eval vm_compute in option_get [] (option_map snd wrap_split).
 Example wrap_accepted :
   direct_global_declaration true quot_test_guard quot_test_worker wrap_univs wrap_retro
-    wrap_before (here "wrap") wrap_decl ↦ Some wrap_decl.
+    (fenv_of wrap_before) (here "wrap") wrap_decl ↦ Some wrap_decl.
 Proof. quot_step. Qed.
 MetaRocq Quote Recursively Definition q_nest := nest.
 Definition nest_univs := Ast.Env.universes (fst q_nest).
@@ -291,7 +291,7 @@ Definition nest_decl := Eval vm_compute in option_get dummy_decl (option_map fst
 Definition nest_before := Eval vm_compute in option_get [] (option_map snd nest_split).
 Example nest_accepted :
   direct_global_declaration true quot_test_guard quot_test_worker nest_univs nest_retro
-    nest_before (here "nest") nest_decl ↦ Some nest_decl.
+    (fenv_of nest_before) (here "nest") nest_decl ↦ Some nest_decl.
 Proof. quot_step. Qed.
 MetaRocq Quote Recursively Definition q_both := both.
 Definition both_univs := Ast.Env.universes (fst q_both).
@@ -301,5 +301,5 @@ Definition both_decl := Eval vm_compute in option_get dummy_decl (option_map fst
 Definition both_before := Eval vm_compute in option_get [] (option_map snd both_split).
 Example both_accepted :
   direct_global_declaration true quot_test_guard quot_test_worker both_univs both_retro
-    both_before (here "both") both_decl ↦ Some both_decl.
+    (fenv_of both_before) (here "both") both_decl ↦ Some both_decl.
 Proof. quot_step. Qed.

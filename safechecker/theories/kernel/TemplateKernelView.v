@@ -52,7 +52,7 @@ From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment
   TemplateDirectInductive TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck
   TemplateDirectCheckEliminations TemplateDirectArityCheck TemplateStaged TemplateDirectConstructorCheck
-  TemplateDirectConversionModel TemplateConstructorReadback TemplateConversion TemplateConversionTwoContexts TemplateEnvUniverses TemplateConversionCumul TemplateFenv TemplateExportSupport TemplateDirectCheckApplication TemplateStagedFenv.
+  TemplateDirectConversionModel TemplateConstructorReadback TemplateConversion TemplateConversionTwoContexts TemplateEnvUniverses TemplateConversionCumul TemplateFenv TemplateExportSupport TemplateDirectCheckApplication TemplateStagedFenv TemplateConversionReader.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateVariance.
@@ -215,8 +215,8 @@ Definition kernel_env_ok (raw : Ast.Env.global_env) : Prop :=
 (** The universe comparison a constant of the declarations [decls] with
     universes [udecl] is checked with. *)
 Definition kernel_universes univs retro (decls : Ast.Env.global_declarations) udecl :=
-  template_prepared_universes (UniversesDec.prepare_universes (direct_ext_constraints univs udecl)) retro
-    (template_quot_names_of decls).
+  template_prepared_universes_nat (UniversesDec.prepare_universes (direct_ext_constraints univs udecl)) retro
+    (template_quot_names_of decls) (template_nat_ops_of decls) NatLit.nat_max_bits.
 
 Definition kernel_constant_eta univs retro (decls : Ast.Env.global_declarations)
     (c c' : Ast.Env.constant_body) : Prop :=
@@ -530,9 +530,21 @@ Proof.
     exact (fe_lookup_of decls kn).
 Qed.
 
+Lemma fenv_cast_view decls valid_instance t :
+  @direct_cast_view decls (fenv_direct_signatures decls (fenv_of decls)) valid_instance t =
+  @direct_cast_view decls (completed_direct_signatures decls) valid_instance t.
+Proof.
+  apply direct_cast_view_ext.
+  - intros ind. cbn [direct_signature_lookup fenv_direct_signatures completed_direct_signatures].
+    now rw fe_signature_of.
+  - intros kn. cbn [direct_signature_read fenv_direct_signatures completed_direct_signatures].
+    exact (fe_lookup_of decls kn).
+Qed.
+
 (** The checked constant is its view or, by the Cumul fallback, the body
     elaborated by the plan of an accepted comparison. *)
-Lemma kernel_constant_check_inv decls universes `{backend : direct_conversion_model decls universes}
+Lemma kernel_constant_check_inv decls universes `{signature_backend : direct_signature_backend decls}
+    `{backend : direct_conversion_model decls universes}
     valid_sort valid_instance guard retro kn raw c :
   direct_constant_check decls universes valid_sort valid_instance guard retro kn raw ↦ Some c ->
   c = direct_constant_view decls valid_instance raw \/
@@ -548,6 +560,7 @@ Proof.
   apply kernel_ret_inv in h. injection h as <-. right.
   unfold direct_constant_eta in hb.
   destruct (Ast.Env.cst_quot raw) eqn:quot; [kernel_none|].
+  destruct (Ast.Env.cst_nat_op raw) eqn:natop; [kernel_none|].
   destruct (Ast.Env.cst_body raw) as [b|] eqn:body; [|kernel_none].
   apply kernel_direct_bind_inv in hb as [s [_ hb]].
   destruct eqb; [|kernel_none].
@@ -582,8 +595,9 @@ Proof.
     + apply kernel_direct_bind_inv in h as [c' [hc h]].
       apply kernel_ret_inv in h. injection h as <-. split; [|exact I].
       apply kernel_constant_check_inv in hc as [->|[b [B [plan [quot [body [hplan ->]]]]]]].
-      * left. reflexivity.
-      * right. eexists c, _. split; [reflexivity|]. split; [reflexivity|]. split; [|reflexivity].
+      * left. f_equal. rewrite fenv_constant_view. reflexivity.
+      * unfold direct_constant_eta_view. rewrite !fenv_cast_view in hplan |- *.
+        right. eexists c, _. split; [reflexivity|]. split; [reflexivity|]. split; [|reflexivity].
         exists b, B, plan. split; [exact quot|split; [exact body|split; [|reflexivity]]].
         refine (template_cumul_with_sub _ _ _ _ _ _ _ _ hplan).
         exact (split_run_reader_sub _ _ _ (fe_lookup_of decls)).
@@ -601,7 +615,7 @@ Lemma kernel_global_declarations_inv sprop guard iguard univs retro raws ds :
   kernel_decls_rel univs retro raws ds /\ Forall (fun kd => kernel_decl_ok kd.2) raws.
 Proof.
   induction raws as [|[kn raw] rest ih] in ds |- *.
-  - intros h. apply direct_global_declarations_nil in h. injection h as <-. split; constructor.
+  - intros h. apply direct_global_declarations_nil in h. injection h as e. subst ds. split; constructor.
   - intros h. apply direct_global_declarations_cons in h.
     apply kernel_direct_bind_inv in h as [decls [hdecls h]].
     apply ih in hdecls as [hrel hok].

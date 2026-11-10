@@ -18,7 +18,7 @@ From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDire
   TemplateConversion TemplateConversionTwoContexts TemplateConversionBackend
   TemplateDirectPositivity TemplateDirectCheck TemplateDirectDeclarationTests
   TemplateDirectInductiveTests TemplateConversionTestFixtures PartialFixpoint
-  TemplateDirectConversionModel TemplateDirectQuotTests.
+  TemplateDirectConversionModel TemplateDirectQuotTests TemplateFenv.
 From Partial Require Import Util Partial.
 
 Set Default Goal Selector "!".
@@ -41,7 +41,7 @@ Fixpoint decl_and_before (kn : kername) (l : Ast.Env.global_declarations)
 
 Definition dummy_decl : Ast.Env.global_decl :=
   Ast.Env.InductiveDecl (Ast.Env.Build_mutual_inductive_body Finite 0 0 [] [] Monomorphic_ctx None).
-Definition prop_worker := direct_inductive false inductive_test_guard.
+Definition prop_worker := direct_inductive false quot_sfenv_guard.
 
 MetaRocq Quote Recursively Definition q_wrap_true := (wrap True).
 Definition wrap_true_kn := here "wrap@Prop".
@@ -54,7 +54,7 @@ Example wrap_true_found : match wrap_true_split with Some _ => true | None => fa
 Proof. reflexivity. Qed.
 Example wrap_true_accepted :
   direct_global_declaration false quot_test_guard prop_worker wrap_true_univs wrap_true_retro
-    wrap_true_before wrap_true_kn wrap_true_decl ↦ Some wrap_true_decl.
+    (fenv_of wrap_true_before) wrap_true_kn wrap_true_decl ↦ Some wrap_true_decl.
 Proof. quot_step. Qed.
 
 MetaRocq Quote Recursively Definition q_prod_true := (prod True True).
@@ -68,7 +68,7 @@ Example prod_true_found : match prod_true_split with Some _ => true | None => fa
 Proof. reflexivity. Qed.
 Example prod_true_accepted :
   direct_global_declaration false quot_test_guard prop_worker prod_true_univs prod_true_retro
-    prod_true_before prod_true_kn prod_true_decl ↦ Some prod_true_decl.
+    (fenv_of prod_true_before) prod_true_kn prod_true_decl ↦ Some prod_true_decl.
 Proof. quot_step. Qed.
 
 MetaRocq Quote Recursively Definition q_tm2_true := (tm2 True nat).
@@ -82,7 +82,7 @@ Example tm2_true_found : match tm2_true_split with Some _ => true | None => fals
 Proof. reflexivity. Qed.
 Example tm2_true_accepted :
   direct_global_declaration false quot_test_guard prop_worker tm2_true_univs tm2_true_retro
-    tm2_true_before tm2_true_kn tm2_true_decl ↦ Some tm2_true_decl.
+    (fenv_of tm2_true_before) tm2_true_kn tm2_true_decl ↦ Some tm2_true_decl.
 Proof. quot_step. Qed.
 
 MetaRocq Quote Recursively Definition q_unwrap_true := unwrap_true.
@@ -96,7 +96,7 @@ Example unwrap_true_found : match unwrap_true_split with Some _ => true | None =
 Proof. reflexivity. Qed.
 Example unwrap_true_accepted :
   direct_global_declaration false quot_test_guard prop_worker unwrap_true_univs unwrap_true_retro
-    unwrap_true_before unwrap_true_kn unwrap_true_decl ↦ Some unwrap_true_decl.
+    (fenv_of unwrap_true_before) unwrap_true_kn unwrap_true_decl ↦ Some unwrap_true_decl.
 Proof. quot_step. Qed.
 
 MetaRocq Quote Recursively Definition q_wrap_true_nat := wrap_true_nat.
@@ -110,7 +110,7 @@ Example wrap_true_nat_found : match wrap_true_nat_split with Some _ => true | No
 Proof. reflexivity. Qed.
 Example wrap_true_nat_accepted :
   direct_global_declaration false quot_test_guard prop_worker wrap_true_nat_univs wrap_true_nat_retro
-    wrap_true_nat_before wrap_true_nat_kn wrap_true_nat_decl ↦ Some wrap_true_nat_decl.
+    (fenv_of wrap_true_nat_before) wrap_true_nat_kn wrap_true_nat_decl ↦ Some wrap_true_nat_decl.
 Proof. quot_step. Qed.
 
 MetaRocq Quote Recursively Definition q_fst_true := fst_true.
@@ -124,5 +124,5 @@ Example fst_true_found : match fst_true_split with Some _ => true | None => fals
 Proof. reflexivity. Qed.
 Example fst_true_accepted :
   direct_global_declaration false quot_test_guard prop_worker fst_true_univs fst_true_retro
-    fst_true_before fst_true_kn fst_true_decl ↦ Some fst_true_decl.
+    (fenv_of fst_true_before) fst_true_kn fst_true_decl ↦ Some fst_true_decl.
 Proof. quot_step. Qed.

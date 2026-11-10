@@ -46,7 +46,7 @@ Section CastExt.
 Context (d1 d2 : Env.global_declarations) (s1 : direct_signature_backend d1) (s2 : direct_signature_backend d2)
   (vi : universes_decl -> Instance.t -> bool)
   (hs : forall ind, @direct_signature_lookup d1 s1 ind = @direct_signature_lookup d2 s2 ind)
-  (hc : forall ind k, template_constructor d1 ind k = template_constructor d2 ind k).
+  (hc : forall ind k, template_constructor_with (@direct_signature_read d1 s1) ind k = template_constructor_with (@direct_signature_read d2 s2) ind k).
 
 Lemma direct_saturated_ext f n : @direct_saturated d1 s1 f n = @direct_saturated d2 s2 f n.
 Proof. destruct f; cbn; try reflexivity; [now rewrite hs|now rewrite hc]. Qed.
@@ -189,7 +189,7 @@ Qed.
 Definition cst_with_body (c : Env.constant_body) b : Env.constant_body :=
   {| Env.cst_type := c.(Env.cst_type); Env.cst_body := Some b;
      Env.cst_universes := c.(Env.cst_universes); Env.cst_relevance := c.(Env.cst_relevance);
-     Env.cst_quot := c.(Env.cst_quot) |}.
+     Env.cst_quot := c.(Env.cst_quot); Env.cst_nat_op := c.(Env.cst_nat_op) |}.
 
 Definition decl_body_rel (R : term -> term -> Prop) (d d' : Env.global_decl) : Prop :=
   d = d' \/ exists c b b', d = Env.ConstantDecl c /\ c.(Env.cst_body) = Some b /\ R b b' /\
