@@ -2197,11 +2197,11 @@ Proof.
   rewrite closedn_ctx_cons IH /= /test_decl hb /=. exact (closed_upwards _ hc ltac:(lia)).
 Qed.
 
-Lemma copy_beta_args_all Γ doms : wf_local Σt Γ ->
+Lemma copy_beta_args_all {aok : term -> bool} Γ doms : wf_local Σt Γ ->
   (forall i A, nth_error doms i = Some A -> closedn 0 A -> ∑ d, nth_error Γ i = Some d × decl_type d = A) ->
   forall a nn kk xs, All (fun d => (d.(decl_body) = None) × closedn 0 d.(decl_type)) (mvp_lam_tele a) ->
   #|xs| = #|mvp_lam_tele a| ->
-  mvp_beta_argsb (mvp_wf 0) (fun _ _ => false) doms (lift nn kk a) xs = true ->
+  mvp_beta_argsb aok (fun _ _ => false) doms (lift nn kk a) xs = true ->
   All2 (fun x d => (d.(decl_body) = None) × closedn 0 d.(decl_type) × Σt ;;; Γ |- x : d.(decl_type))
     (mvp_args_subst xs) (mvp_lam_tele a).
 Proof.
@@ -2252,9 +2252,9 @@ Proof.
     injection h as <-. exists (nested_binder_decl nb). split; reflexivity.
 Qed.
 
-Lemma copy_beta_clam_typed (wfΣt : wf Σt.1) cands X : forall Ξ doms s t',
+Lemma copy_beta_clam_typed {aok : term -> bool} (wfΣt : wf Σt.1) cands X : forall Ξ doms s t',
   mvp_beta_clamb ue D target md caps ui cands (#|caps| + #|Ξ|) X s = true ->
-  mvp_beta_okb (mvp_wf 0) (fun _ _ => false) doms X = true ->
+  mvp_beta_okb aok (fun _ _ => false) doms X = true ->
   mvp_beta target X = Some t' ->
   (forall i A, nth_error doms i = Some A -> closedn 0 A -> ∑ d, nth_error (Ξ ++ Γc) i = Some d × decl_type d = A) ->
   wf_local Σt (md.(ind_params) ,,, (Ξ ++ Γc)) ->
@@ -2984,7 +2984,7 @@ Lemma copy_fields_typed (wfΣt : wf Σt.1) (A : context) (g : nat) (res : nat ->
      g <= #|Ξ1| -> mvp_copy_late_fieldb D cmd #|Ξ1| d)
   (hbeta : forall Ξ1 d Ξ2 t', A = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) ->
      mvp_beta target (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = Some t' ->
-     mvp_beta_okb (mvp_wf 0) (fun _ _ => false) (mvp_beta_fdl target k 0 Ξ1 [] ++ mvp_cap_doms caps)
+     mvp_beta_okb (mvp_beta_aok (Some [])) (fun _ _ => false) (mvp_beta_fdl target k 0 Ξ1 [] ++ mvp_cap_doms caps)
        (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = true /\
      (negb (isSome (mvp_beta_src target (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]))) &&
       mvp_beta_redb ue D target md (#|caps| + #|Ξ1|) t' d.(decl_sort)@[ui] ||

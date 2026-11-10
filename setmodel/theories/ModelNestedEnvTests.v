@@ -2937,4 +2937,62 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     = ([[true; true; true; false]], [[false; false; true; false]], [[false; false; false; false]]).
   Proof. vm_compute. reflexivity. Qed.
 
+  (** Gate gaps after E2, step 1c (c1): a closed constant as domain
+      annotation of a β-field redex.  [pboxc D (P : D -> Type0) : Type0 :=
+      pb (n : D) (p : P n)] and [Tree := leaf | node (b : pboxc D (fun _ : D
+      => Tree))]: the copy of [pb] has the β-field [(fun _ : D => Tree) n],
+      whose domain annotation is [D].  With [D := nat] nothing changes; with
+      [D] a declared constant (with or without body) the field is accepted
+      in capture mode when the flag is on; an undeclared constant and a
+      domain which is itself a redex stay refused. *)
+  Definition pboxc_name : kername := (MPfile [], "pboxc").
+  Definition pboxc_param (D : term) := {| nb_name := nm_name; nb_sort := Sort.type1;
+    nb_type := tProd nm_name Sort.type0 Sort.type1 D (tSort Sort.type0) |}.
+  Definition pboxc_view (D : term) :=
+   {| nbv_name := "pboxc"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+      nbv_elimination := IntoAny; nbv_relevance := Relevant;
+      nbv_constructors := [("pb", idx_arg (nfv_constant D)
+        (idx_arg (nfv_constant (tApp nm_name Sort.type0 Sort.type1 D (tSort Sort.type0) (tRel 1) (tRel 0)))
+          (ncv_result [tRel 2])))] |}.
+  Definition pboxc_block D := nested_declaration_block pboxc_name Monomorphic_ctx [pboxc_param D] [pboxc_view D] [].
+  Definition pboxc_env D := (pboxc_name, InductiveDecl (pboxc_block D)) ::
+    (cva_natax_name, ConstantDecl (cva_const (tSort Sort.type0) None)) ::
+    (cva_natalias_name, ConstantDecl (cva_const (tSort Sort.type0) (Some nmc_nat))) :: nmc_mix_env.
+  Definition ptreec_block (D : term) := nested_declaration_block nm_source Monomorphic_ctx []
+   [{| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+      nbv_elimination := IntoAny; nbv_relevance := Relevant;
+      nbv_constructors := [("leaf", ncv_result []);
+        ("node", idx_arg (nfv_constant (tInd (mkInd pboxc_name 0) []
+            [tLambda nm_name Sort.type0 Sort.type1 D (tSort Sort.type0) nrs_tree])) (ncv_result []))] |}] [].
+  Definition bdom_natax := tConst cva_natax_name [].
+  Definition bdom_unknown := tConst (MPfile [], "no_such_constant") [].
+  Definition bdom_redex := tApp nm_name Sort.type1 Sort.type1 (tSort Sort.type0) (tSort Sort.type0)
+    (tLambda nm_name Sort.type1 Sort.type1 (tSort Sort.type0) (tSort Sort.type0) (tRel 0)) nmc_nat.
+  Definition bdom_verdicts D := lam_verdicts (pboxc_env D) (ptreec_block D).
+  (** The container check of each key: no inputs, the inputs of [up_orc]
+      with the flag off, [up_orc]. *)
+  Definition bdom_parts D :=
+    let env := pboxc_env D in let md := ptreec_block D in
+    let tg := mvp_target_name env nm_source in
+    map (fun k => match mvp_container env k with
+      | Some cmd =>
+        [mvp_container_capb_at (orc := mvp_orc_none) None env nm_source k cmd tg md;
+         mvp_container_capb_at (orc := mvp_orc_base up_orc) None env nm_source k cmd tg md;
+         mvp_container_capb_at (orc := up_orc) None env nm_source k cmd tg md]
+      | None => [] end) (mvp_keys env nm_source tg md).
+  Example bdom_ctrl_unchanged :
+    (lam_verdicts pbox_env ptree_lam_block, bdom_verdicts nmc_nat, bdom_parts nmc_nat)
+    = ((false, true, true, true, true, true), (false, true, true, true, true, true), [[true; true; true]]).
+  Proof. vm_compute. reflexivity. Qed.
+  Example bdom_accepted :
+    (bdom_verdicts cva_natalias, bdom_parts cva_natalias, bdom_verdicts bdom_natax, bdom_parts bdom_natax)
+    = ((false, false, false, true, false, true), [[false; false; true]],
+       (false, false, false, true, false, true), [[false; false; true]]).
+  Proof. vm_compute. reflexivity. Qed.
+  Example bdom_rejected :
+    (bdom_verdicts bdom_unknown, bdom_parts bdom_unknown, bdom_verdicts bdom_redex, bdom_parts bdom_redex)
+    = ((false, false, false, false, false, false), [[false; false; false]],
+       (false, false, false, false, false, false), [[false; false; false]]).
+  Proof. vm_compute. reflexivity. Qed.
+
 End ModelNestedEnvTests.

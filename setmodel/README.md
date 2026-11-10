@@ -659,6 +659,14 @@ On the real block the index side of the key `ctx_inst` is now true; its β
 key still fails on a closed constant used as domain annotation (next
 step). Ten conjuncts unchanged.
 
+Gate gaps after E2, step 1c (c1) (2026-11-10): the domain annotation of a
+β-field redex may be a closed constant (`mvp_wfc`, capture mode, flag
+`mvp_extb` on; previous text `mvp_beta_fieldb_e2`). On the real block the
+key `ctx_inst` now passes its whole container check
+(`mvp_container_capb_at`); the key `primitive_typing_hyps` does not (copy
+leads of the scalar primitives, stacked lifts and open redex arguments of
+`prim_array_hyps`). Ten conjuncts unchanged.
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
