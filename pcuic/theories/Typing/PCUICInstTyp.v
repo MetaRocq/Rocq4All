@@ -23,7 +23,6 @@ From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Set Equations With UIP.
@@ -758,7 +757,7 @@ Ltac inst_fix_cumul rule guard_inst wf_inst :=
     eapply All2_impl; [exact hmf|];
     (* a definition records the sort of its type, so the comparison shares
        that sort instead of quantifying one *)
-    cbn; intros d d' [[cty icty] [[cbod icbod] [hrarg [hname hsort]]]];
+    cbn; intros d d' [[cty icty] [[cbod icbod] [[hrarg] [[hname] [hsort]]]]];
     repeat split;
     [ exact (icty _ _ hΔ hσ hΓ)
     | rw hlen inst_fix_context_up;
@@ -989,12 +988,20 @@ Proof.
     + exact (prim_hyps_conj_map Σ _ (Δ := Δ) hp
                (fun t T _ ht => ht _ _ hΔ hσ) (fun s => eq_refl) (fun u hu => hu)).
 
-  (* T14. type_Cumul *)
+  (* T14. type_Conv *)
   - intros Γ t A B s ht iht hB ihB cum icum Δ σ hΔ hσ.
-    eapply type_Cumul.
+    eapply type_Conv.
     + eapply iht; tea.
     + exact (ihB _ _ hΔ hσ).
     + exact (icum _ _ hΔ hσ (wf_local_closed_context (typing_wf_local ht))).
+
+  (* T15-T17. the lift rules *)
+  - intros Γ A s s' hA ihA hws hle Δ σ hΔ hσ.
+    cbn. eapply type_Up; [exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
+  - intros Γ t A s s' ht iht hA ihA hws hle Δ σ hΔ hσ.
+    cbn. eapply type_Raise; [exact (iht _ _ hΔ hσ)|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
+  - intros Γ t A s s' ht iht hA ihA hws hle Δ σ hΔ hσ.
+    eapply type_Lower; [exact (iht _ _ hΔ hσ)|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
 
   (* ---------------------------------------------------------------- *)
   (* C1. cumul_Trans *)
@@ -1332,7 +1339,7 @@ Proof.
       eapply All2_impl; [exact hmf|].
       (* a definition records the sort of its type, so the comparison shares
          that sort instead of quantifying one *)
-      cbn. intros d d' [[cty icty] [[cbod icbod] [hrarg [hname hsort]]]].
+      cbn. intros d d' [[cty icty] [[cbod icbod] [[hrarg] [[hname] [hsort]]]]].
       repeat split.
       * exact (icty _ _ hΔ hσ hΓ).
       * rw hlen inst_fix_context_up.
@@ -1375,7 +1382,7 @@ Proof.
         intros x y [_ ih]. exact (ih _ _ hΔ hσ hΓ).
 
   (* C17. cumul_beta *)
-  - intros Γ pb na A t a B sA sB X hB ihB ht iht ha iha Δ σ hΔ hσ hΓ.
+  - intros Γ pb na A t a B sA sB na' A' B' sA' sB' X hB ihB ht iht ha iha hl ihl Δ σ hΔ hσ hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
       by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
@@ -1384,6 +1391,7 @@ Proof.
     + eapply ihB; [exact wfext|now eapply well_subst_Up].
     + eapply iht; [exact wfext|now eapply well_subst_Up].
     + exact (iha _ _ hΔ hσ).
+    + have h := ihl _ _ hΔ hσ. cbn in h. rw ?inst_up_Up in h. exact h.
 
   (* C18. cumul_zeta *)
   - intros Γ pb na A t a B sA sB X ht iht hB ihB Δ σ hΔ hσ hΓ.
@@ -1623,6 +1631,70 @@ Proof.
     + exact (ihu _ _ hΔ hσ).
     + specialize (ic _ _ hΔ hσ hΓ).
       rw !inst_record_eta in ic. exact ic.
+
+  (* C31-C36. the lift rules *)
+  - intros Γ pb t u A s s' c ic hA ihA hws hle Δ σ hΔ hσ hΓ.
+    cbn. eapply cumul_Raise; [exact (ic _ _ hΔ hσ hΓ)|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
+  - intros Γ pb t u A s s' c ic hA ihA hws hle Δ σ hΔ hσ hΓ.
+    eapply cumul_Lower; [exact (ic _ _ hΔ hσ hΓ)|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
+  - intros Γ pb A A' s s' t t' w1 w2 w3 w4 e1 e2 l1 l2 c ic Δ σ hΔ hσ hΓ.
+    cbn. eapply cumul_Up; tea. exact (ic _ _ hΔ hσ hΓ).
+  - intros Γ pb A s s' hA ihA hws hc Δ σ hΔ hσ hΓ.
+    cbn. eapply cumul_up_refl; tea. exact (ihA _ _ hΔ hσ).
+  - intros Γ pb A s s' s'' hA ihA w1 w2 l1 l2 Δ σ hΔ hσ hΓ.
+    cbn. eapply cumul_up_up; tea. exact (ihA _ _ hΔ hσ).
+  - intros Γ pb na A B sA sB s' X hB ihB hws hle Δ σ hΔ hσ hΓ.
+    assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
+      by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
+    assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
+      by (constructor; [exact hΔ|exact HA]).
+    cbn. rw !inst_up_Up. eapply cumul_up_Prod; tea.
+    eapply ihB; [exact wfext|now eapply well_subst_Up].
+  - intros Γ pb na A B s1 s1' s2 X hB ihB hB' ihB' w1 w2 l Δ σ hΔ hσ hΓ.
+    assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] s1))
+      by exact (lt_inst (j := j_vass_s na A s1) X hΔ hσ).
+    pose proof (lift_typing_vass_up (Σ := Σ) HA w1 l) as HA'.
+    assert (wfext : wf_local Σ (Δ ,, vass na s1 A.[σ]))
+      by (constructor; [exact hΔ|exact HA]).
+    assert (wfext' : wf_local Σ (Δ ,, vass na s1' (tUp s1 s1' A.[σ])))
+      by (constructor; [exact hΔ|exact HA']).
+    cbn. rw !inst_up_Up. eapply cumul_up_dom; [exact HA| | |exact w1|exact w2|exact l].
+    + eapply ihB; [exact wfext|now eapply well_subst_Up].
+    + eapply ihB'; [exact wfext'|].
+      change (tUp s1 s1' A.[σ]) with (tUp s1 s1' A).[σ].
+      change (tUp s1 s1' A.[σ]) with (tUp s1 s1' A).[σ] in wfext'.
+      now eapply well_subst_Up.
+  (* C38. cumul_case_up: instantiation commutes with [lift_predicate]. *)
+  - intros Γ pb ci p c brs s' T hw hl ht iht hu ihu Δ σ hΔ hσ hΓ.
+    specialize (iht _ _ hΔ hσ). specialize (ihu _ _ hΔ hσ). cbn in iht, ihu |- *.
+    change (inst_predicate σ (lift_predicate p s')) with (lift_predicate (inst_predicate σ p) s') in iht |- *.
+    eapply cumul_case_up; [exact hw|exact hl|exact iht|exact ihu].
+
+  (* C39-C40. the block type lift rules *)
+  - intros Γ pb mfix mfix' idx T ht iht hu ihu hm Δ σ hΔ hσ hΓ.
+    assert (hlen : #|mfix'| = #|mfix|) by (symmetry; exact (All2_length hm)).
+    cbn. eapply cumul_fix_up; [exact (iht _ _ hΔ hσ)|exact (ihu _ _ hΔ hσ)|].
+    unfold cumul_mfixpoint_up in *. apply All2_map.
+    eapply All2_impl; [exact hm|].
+    cbn. intros d d' [[cty icty] [hbod [hrarg [hname hsort]]]].
+    repeat split.
+    * exact (icty _ _ hΔ hσ hΓ).
+    * rw (unbox hbod) hlen. reflexivity.
+    * exact (unbox hrarg).
+    * exact (unbox hname).
+    * exact (unbox hsort).
+  - intros Γ pb mfix mfix' idx T ht iht hu ihu hm Δ σ hΔ hσ hΓ.
+    assert (hlen : #|mfix'| = #|mfix|) by (symmetry; exact (All2_length hm)).
+    cbn. eapply cumul_cofix_up; [exact (iht _ _ hΔ hσ)|exact (ihu _ _ hΔ hσ)|].
+    unfold cumul_mfixpoint_up in *. apply All2_map.
+    eapply All2_impl; [exact hm|].
+    cbn. intros d d' [[cty icty] [hbod [hrarg [hname hsort]]]].
+    repeat split.
+    * exact (icty _ _ hΔ hσ hΓ).
+    * rw (unbox hbod) hlen. reflexivity.
+    * exact (unbox hrarg).
+    * exact (unbox hname).
+    * exact (unbox hsort).
   Unshelve. all: exact wfΣ.
 Qed.
 

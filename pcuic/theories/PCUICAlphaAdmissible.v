@@ -41,7 +41,6 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICConversionChain PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 
@@ -94,13 +93,13 @@ Lemma inversion_tPrim {Γ p T} :
     × primitive_invariants (prim_val_tag p) cdecl
     × primitive_typing_hyps typing Σ Γ p.
 Proof using All.
-  intro h. depind h; [|eauto]. do 2 eexists; eauto.
+  intro h. depind h; [|eauto..]. do 2 eexists; eauto.
 Qed.
 
 (** ** Inversion of typing, node by node
 
     Typing is syntax directed, so each node's derivation ends with its own rule
-    followed by trailing [type_Cumul] steps, and inverting it returns the
+    followed by trailing [type_Conv] steps, and inverting it returns the
     node's OWN data: every variable the rule speaks about is stored on the
     term. *)
 
@@ -109,15 +108,16 @@ Lemma inversion_tConst {Γ c ui T} :
   ∑ decl, wf_local Σ Γ × declared_constant Σ c decl
           × consistent_instance_ext Σ decl.(cst_universes) ui.
 Proof using All.
-  intro h. depind h; [|eauto]. eexists; eauto.
+  intro h. depind h; [|eauto..]. eexists; eauto.
 Qed.
 
 Lemma inversion_tProd {Γ na sA sB A B T} :
   Σ ;;; Γ |- tProd na sA sB A B : T ->
   lift_typing typing Σ Γ (j_vass_s na A sA)
   × (Σ ;;; Γ ,, vass na sA A |- B : tSort sB).
-Proof using All.
-  intro h. depind h; [now split|eauto].
+Proof using Type.
+  clear wfΣ gcc positivity_stable positivity_criterion.
+  intro h. depind h; [now split|eauto..].
 Qed.
 
 Lemma inversion_tLambda {Γ na sA sB A B t T} :
@@ -126,7 +126,7 @@ Lemma inversion_tLambda {Γ na sA sB A B t T} :
   × (Σ ;;; Γ ,, vass na sA A |- B : tSort sB)
   × (Σ ;;; Γ ,, vass na sA A |- t : B).
 Proof using All.
-  intro h. depind h; [split; [assumption|split; assumption]|eauto].
+  intro h. depind h; [split; [assumption|split; assumption]|eauto..].
 Qed.
 
 Lemma inversion_tApp {Γ na sA sB A B f a T} :
@@ -137,7 +137,7 @@ Lemma inversion_tApp {Γ na sA sB A B f a T} :
   × (Σ ;;; Γ |- a : A).
 Proof using All.
   intro h.
-  depind h; [split; [assumption|split; [assumption|split; assumption]]|eauto].
+  depind h; [split; [assumption|split; [assumption|split; assumption]]|eauto..].
 Qed.
 
 Lemma inversion_tLetIn {Γ na sB b B t T U} :
@@ -146,8 +146,9 @@ Lemma inversion_tLetIn {Γ na sB b B t T U} :
           (Judge (Some b) B (Some sB) (Some na.(binder_relevance)))
         × (Σ ;;; Γ ,, vdef na sB b B |- T : tSort sT)
         × (Σ ;;; Γ ,, vdef na sB b B |- t : T).
-Proof using All.
-  intro h. depind h; [|eauto].
+Proof using Type.
+  clear wfΣ gcc positivity_stable positivity_criterion.
+  intro h. depind h; [|eauto..].
   eexists; split; [eassumption|split; eassumption].
 Qed.
 
@@ -156,9 +157,29 @@ Lemma inversion_tInd {Γ ind ui args T} :
   ∑ mdecl idecl, wf_local Σ Γ × declared_inductive Σ ind mdecl idecl
     × consistent_instance_ext Σ mdecl.(ind_universes) ui
     × ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl ui)).
-Proof using All.
-  intro h. depind h; [|eauto].
+Proof using Type.
+  clear wfΣ gcc positivity_stable positivity_criterion.
+  intro h. depind h; [|eauto..].
   do 2 eexists; split; [eassumption|split; [eassumption|split; eassumption]].
+Qed.
+
+(** A typed inductive node supplies one argument per telescope assumption.
+    This fact uses typing alone, independently of positivity. *)
+Lemma typing_inductive_argument_count {Γ ind u args T} :
+  typing Σ Γ (tInd ind u args) T ->
+  ∑ mib component, declared_inductive Σ ind mib component ×
+    (#|args| = (context_assumptions mib.(ind_params) +
+      context_assumptions component.(ind_indices))%nat).
+Proof using Type.
+  clear wfΣ gcc positivity_stable positivity_criterion.
+  intro typed.
+  destruct (inversion_tInd typed) as [mib [component [_ [declared [_ instantiated]]]]].
+  exists mib, component. split; [exact declared|].
+  pose proof (ctx_inst_length instantiated) as count.
+  rw context_assumptions_rev in count.
+  unfold ind_telescope in count.
+  rw context_assumptions_subst_instance context_assumptions_app in count.
+  lia.
 Qed.
 
 Lemma inversion_tConstruct {Γ ind k ui args T} :
@@ -168,7 +189,7 @@ Lemma inversion_tConstruct {Γ ind k ui args T} :
     × consistent_instance_ext Σ mdecl.(ind_universes) ui
     × ctx_inst (typing Σ) Γ args (List.rev (cstr_telescope ind mdecl cdecl ui)).
 Proof using All.
-  intro h. depind h; [|eauto].
+  intro h. depind h; [|eauto..].
   do 3 eexists; split; [eassumption|split; [eassumption|split; eassumption]].
 Qed.
 
@@ -182,7 +203,7 @@ Lemma inversion_tProj {Γ pr u pars s c T} :
     × (Σ ;;; Γ |- subst0 (c :: List.rev pars) pd.(proj_type)@[u] : tSort s)
     × compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) s.
 Proof using All.
-  intro h. depind h; [|eauto].
+  intro h. depind h; [|eauto..].
   do 4 eexists.
   refine (_, (_, (_, (_, (_, (_, _)))))); eassumption.
 Qed.
@@ -195,7 +216,7 @@ Lemma inversion_tFix {Γ mfix n T} :
     × wf_fixpoint Σ mfix
     × All (fun ob => (Σ ;;; Γ |- ob_lambda ob : ob_pi ob) × (Σ ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob))) (guard_obligations Σ mfix).
 Proof using All.
-  intro h. depind h; [|eauto]. eexists; repeat split; eassumption.
+  intro h. depind h; [|eauto..]. eexists; repeat split; eassumption.
 Qed.
 
 Lemma inversion_tCoFix {Γ mfix n T} :
@@ -205,7 +226,7 @@ Lemma inversion_tCoFix {Γ mfix n T} :
     × All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix
     × wf_cofixpoint Σ mfix.
 Proof using All.
-  intro h. depind h; [|eauto]. eexists; repeat split; eassumption.
+  intro h. depind h; [|eauto..]. eexists; repeat split; eassumption.
 Qed.
 
 (** ** Reading a conversion at another problem
@@ -279,9 +300,9 @@ Lemma alpha_vdef_cc {Γ} {na na' : aname} {sB sB' b b' B B'} :
 Proof using wfΣ gc gcc positivity_stable.
   intros eqna es hj hj' cB cb.
   pose proof (hb := unlift_TermTyp hj).
-  pose proof (hjc := hj'). destruct hj as [_ (sb & hB & eb & hrel)].
+  pose proof (hjc := hj'). destruct hj as [_ (sb & hB & [[eb hrel]])].
   cbn in hB, eb. subst sb.
-  destruct hj' as [hb' (sb' & hB' & eb' & hrel')]. cbn in hb', hB', eb'. subst sb'.
+  destruct hj' as [hb' (sb' & hB' & [[eb' hrel']])]. cbn in hb', hB', eb'. subst sb'.
   pose proof (wfΓ := typing_wf_local hB).
   pose proof (ws := typing_wf_sort wfΣ hB).
   pose proof (ws' := typing_wf_sort wfΣ hB').
@@ -293,7 +314,7 @@ Proof using wfΣ gc gcc positivity_stable.
   - exact ws.
   - exact hjc.
   - exact (typing_sort_move ws ws' es wfΓ hB).
-  - eapply type_Cumul; [exact hb|exact hB'l|exact cB].
+  - eapply type_Conv; [exact hb|exact hB'l|exact cB].
   - eapply cumul_sort_move; [exact ws|exact ws'|exact es|exact wfΓ|].
     eapply cumul_Sym. exact cB.
   - eapply cumul_Cumul; [|exact hB'l|exact cB]. eapply cumul_Sym. exact cb.
@@ -321,7 +342,7 @@ Lemma judge_type_sorting {Γ} {na : aname} {s b B} :
     (Judge (Some b) B (Some s) (Some na.(binder_relevance))) ->
   Σ ;;; Γ |- B : tSort s.
 Proof using Type.
-  intros [_ (s0 & hB & e & _)]. cbn in e. subst s0. exact hB.
+  intros [_ (s0 & hB & [[e _]])]. cbn in e. subst s0. exact hB.
 Qed.
 
 
@@ -474,6 +495,25 @@ Proof using wfΣ gc gcc positivity_stable.
   - exact (typing_wf_sort wfΣ hB').
 Qed.
 
+(** ** Explicit lifts *)
+
+Lemma alpha_Up {Γ pb s s' t t' A A' T T'} :
+  compare_sort Σ Conv s t -> compare_sort Σ Conv s' t' ->
+  alpha_ih A A' ->
+  Σ ;;; Γ |- tUp s s' A : T ->
+  Σ ;;; Γ |- tUp t t' A' : T' ->
+  cumulSpec0 typing Σ Γ pb (tUp s s' A) (tUp t t' A') T.
+Proof using wfΣ gc gcc positivity_stable.
+  intros es es' ihA hl hr.
+  destruct (inversion_tUp hl) as (hA & ws' & l).
+  destruct (inversion_tUp hr) as (hA' & wt' & l').
+  eapply conv_retarget; [|exact hl].
+  eapply cumul_Up; try eassumption.
+  - exact (typing_wf_sort wfΣ hA).
+  - exact (typing_wf_sort wfΣ hA').
+  - exact (ihA Γ Conv (tSort s) (tSort t) hA hA').
+Qed.
+
 (** ** Abstractions *)
 
 Lemma alpha_Lambda {Γ pb na na' sA sA' sB sB' A A' B B' t t' T T'} :
@@ -593,8 +633,8 @@ Proof using wfΣ gc gcc positivity_stable.
       × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix').
   { eapply All2_impl; [exact hmix|].
     intros d d' ((jty & ihty & _ & _ & ename & esort) & jty').
-    destruct jty as [_ (s0 & hdty & e & _)]. cbn in hdty, e. subst s0.
-    destruct jty' as [_ (s1 & hdty' & e' & _)]. cbn in hdty', e'. subst s1.
+    destruct jty as [_ (s0 & hdty & [[e _]])]. cbn in hdty, e. subst s0.
+    destruct jty' as [_ (s1 & hdty' & [[e' _]])]. cbn in hdty', e'. subst s1.
     pose proof (c := ihty Γ Conv (tSort d.(dsort)) (tSort d'.(dsort)) hdty hdty').
     exact (c, (snd (cumul_typing wfΣ Γ Conv _ _ _ c), (ename, esort))). }
   (* the two blocks' own contexts, related by those comparisons *)
@@ -606,7 +646,7 @@ Proof using wfΣ gc gcc positivity_stable.
   intros d d' (((jbod & (_ & ihbod & hrarg & ename & esort)) & jbod') & ctypes).
   pose proof (hbody := unlift_TermTyp jbod).
   pose proof (hbody' := unlift_TermTyp jbod').
-  refine (fst ctypes, (_, (hrarg, (ename, esort)))).
+  refine (fst ctypes, (_, (box hrarg, (box ename, box esort)))).
   exact (ihbod (Γ ,,, fix_context mfix) Conv _ _ hbody
            (context_cumulativity_typing hcc hwfix hbody')).
 Qed.
@@ -879,8 +919,67 @@ Qed.
 
 Theorem alpha_admissible_pred (hCase : AlphaCaseStatement) :
   forall t, alpha_pred t.
-  Proof using All.
-  Admitted. (* PROTO-ADMIT: tNat leaf case of the alpha induction (eq_Nat to cumul refl), same as the tPrim case *)
+Proof using All.
+  intro t. induction t using PCUICInduction.term_forall_list_ind;
+    intros napp v he Γ pb A B hl hr.
+  - depelim he. exact (cumul_spec_refl _ _ _ _ _ _ hl).
+  - exact (False_rect _ (typing_tVar_absurd hl)).
+  - exact (False_rect _ (typing_tEvar_absurd hl)).
+  - depelim he. exact (alpha_Sort c hl hr).
+  - depelim he.
+    eapply alpha_Prod; [eassumption|eassumption|eassumption| | |exact hl|exact hr].
+    + exact (IHt1 _ _ ltac:(eassumption)).
+    + exact (IHt2 _ _ ltac:(eassumption)).
+  - depelim he.
+    eapply alpha_Lambda;
+      [eassumption|eassumption|eassumption| | | |exact hl|exact hr].
+    + exact (IHt1 _ _ ltac:(eassumption)).
+    + exact (IHt2 _ _ ltac:(eassumption)).
+    + exact (IHt3 _ _ ltac:(eassumption)).
+  - depelim he.
+    eapply alpha_LetIn; [eassumption|eassumption| | | | |exact hl|exact hr].
+    + exact (IHt1 _ _ ltac:(eassumption)).
+    + exact (IHt2 _ _ ltac:(eassumption)).
+    + exact (IHt3 _ _ ltac:(eassumption)).
+    + exact (IHt4 _ _ ltac:(eassumption)).
+  - depelim he.
+    eapply alpha_App;
+      [eassumption|eassumption|eassumption| | | | |exact hl|exact hr].
+    + exact (IHt1 _ _ ltac:(eassumption)).
+    + exact (IHt2 _ _ ltac:(eassumption)).
+    + exact (IHt3 _ _ ltac:(eassumption)).
+    + exact (IHt4 _ _ ltac:(eassumption)).
+  - depelim he. exact (alpha_Const ltac:(eassumption) hl hr).
+  - depelim he.
+    exact (alpha_Ind ltac:(eassumption) (alpha_All2_ih X ltac:(eassumption)) hl hr).
+  - depelim he.
+    exact (alpha_Construct ltac:(eassumption)
+             (alpha_All2_ih X ltac:(eassumption)) hl hr).
+  - depelim he. destruct X as (ihpars & ihindices & ihpctx & ihret).
+    eapply hCase;
+      [| |exact X0|eassumption|eassumption|eassumption|exact hl|exact hr].
+    + exact (ihpars, (ihindices, (ihpctx, ihret))).
+    + exact IHt.
+  - depelim he.
+    eapply alpha_Proj;
+      [exact (alpha_All2_ih X ltac:(eassumption))
+      |exact (IHt _ _ ltac:(eassumption))
+      |eassumption|eassumption|exact hl|exact hr].
+  - depelim he. exact (alpha_Fix (alpha_All2_mfix X ltac:(eassumption)) hl hr).
+  - depelim he. exact (alpha_CoFix (alpha_All2_mfix X ltac:(eassumption)) hl hr).
+  - depelim he. eapply alpha_Prim; [|exact hl|exact hr].
+    match goal with o : onPrims _ _ p _ |- _ => destruct o as [i|f|st|a a' hu edef ety evals] end.
+    1-3: constructor.
+    destruct X as (ihty & ihdef & ihvals).
+    constructor.
+    + exact hu.
+    + exact (ihdef 0 _ edef).
+    + exact (ihty 0 _ ety).
+    + eapply All2_impl; [exact (All2_All_mix_left ihvals evals)|].
+      intros x y [ih e]. exact (ih 0 _ e).
+  - depelim he. exact (alpha_Up c c0 (IHt _ _ ltac:(eassumption)) hl hr).
+  - depelim he. exact (cumul_spec_refl _ _ _ _ _ _ hl).
+Qed.
 
 (** The two endpoints at ONE type, which is the shape the deleted rule had.
     Every use the tree made of that rule is now either this corollary or, more

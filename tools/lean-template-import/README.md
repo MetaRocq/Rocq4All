@@ -19,6 +19,15 @@ theorem. A declined import remains distinct from positivity rejection.
 Lean NDJSON → Template environment → extracted Rocq4All environment checker
 ```
 
+Primitive-projection types pass through the same staged term view as constructor
+fields when their imported metadata does not already match the checked fields.
+The exact projection validator still checks names, relevance, counts, record
+flags and canonical types; the returned declaration stores the validated viewed
+metadata. This handles higher-order eta expansion such as `H FreeM` becoming
+`H (fun F A => FreeM F A)`, without accepting arbitrary replacement types.
+`tests/EtaProjection.lean` and its Lean/raw Template exports reproduce this case;
+the importer suite also checks malformed projection metadata remains rejected.
+
 ## Build and run
 
 The importer is part of the extracted pipeline, `pipeline/checker.exe`: the
@@ -121,8 +130,8 @@ Only the word `ACCEPT` on stdout means that the file was accepted; scripts
 must test for it rather than for exit code 0 alone.  `--reprint` exits 0
 without checking anything.
 
-The environment is checked by the direct kernel checker
-(`check_template_kernel_environment`), which needs every match to carry its
+The environment is checked by the nested kernel checker
+(`run_template_nested_kernel_environment`), which needs every match to carry its
 scrutinee's indices; the translation supplies them.  The guard checkers are
 parameters of the checker. The executable uses `accept_all_guard` and
 `direct_unguarded_template_guard`: it checks `wf_fixpoint`/`wf_cofixpoint`
@@ -223,7 +232,7 @@ these and `proof_irrelevance`. Like it, they take the guard checkers as
 parameters and the checker's certificate as a hypothesis (checker flags
 with the given `sprop`, the correctness of the PCUIC guard, the coincidence
 of the Template guard with it (`TemplateGuardCoincide`, for fixpoints and cofixpoints), its fixpoint
-obligation soundness (`TemplateGuardObligations`), and `direct_kernel_assumptions`: `Property1`,
+obligation soundness (`TemplateGuardObligations`), and `direct_kernel_assumptions`: `DeepTypeCtorInjStatement`,
 `DeepNormalizationIn` and `DeclarativeComparisonInjectivity` of every
 well-formed environment). `export/FORMAT.md` (section 13) lists the format
 theorems in full.
@@ -265,7 +274,7 @@ theorems in full.
   `norm_lean` (below). The laws make these relations
   the place to read what acceptance means; they do not by themselves exclude
   a trivial instance, the stated relations do.
-* The partial pipeline (`safechecker/theories/TemplateNestedExportPipeline.v`):
+* The partial pipeline (`safechecker/theories/pipeline/TemplateNestedExportPipeline.v`):
   `run_unified_main_sound`, under the kernel certificate: if
   `run_unified_main sprop s ↦ CheckAccepted out`, then
   `import_env s ↦ ImportOk raw`, the checker returns an environment `Σt`
@@ -278,7 +287,7 @@ theorems in full.
   reprints to itself. Acceptance depends on the checker alone
   (`run_unified_main_accepted`). The checker's soundness theorem does not
   relate `Σt` to `raw`; `run_template_nested_kernel_environment_view`
-  (`safechecker/theories/TemplateNestedKernelView.v`) does, for either dialect:
+  (`safechecker/theories/kernel/TemplateNestedKernel.v`, section `TemplateNestedKernelView`) does, for either dialect:
   `Σt = kernel_env_view raw`, a function of the input computed without
   checking. It keeps the universes, the retroknowledge and the names and
   order of the declarations, copies what the checker does not elaborate
@@ -393,7 +402,7 @@ theorems in full.
   on the checks the read-back makes (kinds of references, every reading
   in normal form, distinct kernel names, a structural comparison with the
   input's normal form); the declaration-level lemmas are in
-  `export/theories/LeanErase.v`. `unified_roundtrip`
+  `export/theories/LeanErase.v`. `run_unified_roundtrip`
   states the round trip for both dialects at once.
 * The kernel of the Lean normal form (`export/theories/LeanEquiv.v`,
   closed): `norm_lean_equiv`, `norm_lean f = norm_lean f' <-> lean_equiv f f'`,
@@ -419,7 +428,7 @@ What the executable trusts beyond these theorems is listed in the header of
 and the executable never builds (checker flags with the given `sprop`, the
 correctness of the PCUIC guard, the coincidence of the Template guard with
 it (`TemplateGuardCoincide`, for fixpoints and cofixpoints), its fixpoint
-obligation soundness (`TemplateGuardObligations`), and `direct_kernel_assumptions`: `Property1`, `DeepNormalizationIn` and
+obligation soundness (`TemplateGuardObligations`), and `direct_kernel_assumptions`: `DeepTypeCtorInjStatement`, `DeepNormalizationIn` and
 `DeclarativeComparisonInjectivity` of every well-formed environment), and
 the runtime guard parameter `direct_unguarded_template_guard`. Its specification
 is relative to `accept_all_guard`; it checks the syntactic recursive-block
@@ -472,9 +481,10 @@ The translation follows the old importer's last version (commit `acd934f5b`),
 including its constructor parameters, projection types, match indices and
 applied projections; the differential runs below were made against an earlier
 version (`72a514d9e`).
-Like the old importer's last version, the pipeline checks with the direct
-kernel checker (`check_template_kernel_environment`), now the only checker.
-Its soundness theorem (`check_template_kernel_environment_sound`) relates
+The pipeline checks with the nested kernel checker
+(`run_template_nested_kernel_environment`); the direct kernel checker
+remains only as the reference the nested one refines.
+Its soundness theorem (`run_template_nested_kernel_environment_sound`) relates
 the checked environment to a well-formed PCUIC environment, not to the
 imported one: the round-trip check relates it to the input. The
 translation also gives eta to Type structures whose fields are all proofs

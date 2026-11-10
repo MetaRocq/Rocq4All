@@ -2,9 +2,10 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICSigmaCalculus
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICClosed PCUICTyping PCUICSigmaCalculus
      PCUICWeakeningEnv.
 From MetaRocq.PCUIC Require Export PCUICGuardCorrectSpec.
+From MetaRocq.PCUIC Require Import PCUICInductiveRenaming.
 
 (** * The laws of the obligations of a guard
 
@@ -25,6 +26,61 @@ From MetaRocq.PCUIC Require Export PCUICGuardCorrectSpec.
     declare more). *)
 Definition inductive_lookup_agree (Σ Σ' : global_env) : Prop :=
   forall kn m, lookup_env Σ kn = Some (InductiveDecl m) -> lookup_env Σ' kn = Some (InductiveDecl m).
+
+(** ** Raising the type of a definition (TO_REVIEW note 37)
+
+    [up_def s d] is the definition [d] read at the larger sort [s]: same
+    name, body and recursive argument, its type lifted at its root from its
+    sort [d.(dsort)] to [s].  [check_one_fix] and [check_one_cofix] strip the
+    lifts at the root of a type before decomposing it, so the raise keeps
+    [wf_fixpoint] ([wf_fixpoint_raised]) and [wf_cofixpoint]
+    ([wf_cofixpoint_raised]). *)
+Definition up_def (s : sort) (d : def sort term) : def sort term :=
+  {| dname := d.(dname); dtype := tUp d.(dsort) s d.(dtype); dbody := d.(dbody);
+     rarg := d.(rarg); dsort := s |}.
+
+(** [mfix'] is [mfix] with some of its definitions raised. *)
+Definition raised_mfix (mfix mfix' : mfixpoint) : Prop :=
+  Forall2 (fun d d' => d' = d \/ exists s, d' = up_def s d) mfix mfix'.
+
+(** *** A raise keeps [wf_fixpoint] and [wf_cofixpoint] *)
+
+Lemma check_one_fix_up s d : check_one_fix (up_def s d) = check_one_fix d.
+Proof. destruct d; reflexivity. Qed.
+
+Lemma check_one_cofix_up s d : check_one_cofix (up_def s d) = check_one_cofix d.
+Proof. destruct d; reflexivity. Qed.
+
+Lemma raised_mfix_map {A} (f : def sort term -> A) mfix mfix' :
+  (forall s d, f (up_def s d) = f d) ->
+  raised_mfix mfix mfix' -> map f mfix' = map f mfix.
+Proof.
+  intros hf r. induction r as [|d d' l l' h r IH]; cbn; [reflexivity|].
+  rewrite IH. f_equal. destruct h as [->|[s ->]]; [reflexivity|exact (hf _ _)].
+Qed.
+
+Lemma raised_mfix_forallb (f : def sort term -> bool) mfix mfix' :
+  (forall s d, f (up_def s d) = f d) ->
+  raised_mfix mfix mfix' -> forallb f mfix' = forallb f mfix.
+Proof.
+  intros hf r. induction r as [|d d' l l' h r IH]; cbn; [reflexivity|].
+  rewrite IH. f_equal. destruct h as [->|[s ->]]; [reflexivity|exact (hf _ _)].
+Qed.
+
+Lemma wf_fixpoint_raised Σ mfix mfix' :
+  wf_fixpoint Σ mfix -> raised_mfix mfix mfix' -> wf_fixpoint Σ mfix'.
+Proof.
+  intros wf r. unfold wf_fixpoint, wf_fixpoint_gen in *.
+  rewrite (raised_mfix_forallb (isLambda ∘ dbody) mfix mfix'); [reflexivity|exact r|].
+  now rewrite (raised_mfix_map _ _ _ check_one_fix_up r).
+Qed.
+
+Lemma wf_cofixpoint_raised Σ mfix mfix' :
+  wf_cofixpoint Σ mfix -> raised_mfix mfix mfix' -> wf_cofixpoint Σ mfix'.
+Proof.
+  intros wf r. unfold wf_cofixpoint, wf_cofixpoint_gen in *.
+  now rewrite (raised_mfix_map _ _ _ check_one_cofix_up r).
+Qed.
 
 Class GuardObligationsCorrect `{checker_flags} {gc : GuardChecker} :=
 {
@@ -55,6 +111,25 @@ Class GuardObligationsCorrect `{checker_flags} {gc : GuardChecker} :=
     fix_guard Σ Γ mfix ->
     All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
     guard_obligations Σ (rename_mfix mfix f) = map (inst_ob (ren f)) (guard_obligations Σ mfix) ;
+
+  (* Raising the types of a guarded block keeps its obligations
+     (TO_REVIEW note 37); the guard itself is kept by
+     [guard_term_reannotation], the raise keeping the skeleton. *)
+  guard_obligations_raise (Σ : global_env_ext) Γ mfix mfix' :
+    fix_guard Σ Γ mfix -> raised_mfix mfix mfix' ->
+    guard_obligations Σ mfix' = guard_obligations Σ mfix ;
+  (* Renaming global inductives ([PCUICInductiveRenaming.v]) along an
+     injective [f], into an environment declaring the renamed blocks (possibly
+     with appended bodies preserving the uniform prefix).  Like the laws
+     above, it is asked only when the (renamed) obligations are typed, in
+     the target environment: a checker that falls back to an untypable
+     obligation when the annotations do not fit need not commute then. *)
+  guard_obligations_rename_inductives f (Σ Σ' : global_env) φ Γ mfix :
+    rename_inductives_agree f Σ Σ' -> fix_guard (Σ, φ) Γ mfix ->
+    All (on_obligation (typing (Σ', φ)) (nested_map_context f Γ))
+      (map (rename_ob f) (guard_obligations (Σ, φ) mfix)) ->
+    guard_obligations (Σ', φ) (map (nested_map_def f) mfix) =
+      map (rename_ob f) (guard_obligations (Σ, φ) mfix) ;
 }.
 
 (** ** Consequences, in the shape the typing proofs use *)

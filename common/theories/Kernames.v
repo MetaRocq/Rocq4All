@@ -19,6 +19,8 @@ Definition qualid  := string. (* e.g. Datatypes.nat *)
     order is reversed to improve sharing. E.g. A.B.C is ["C";"B";"A"] *)
 Definition dirpath := list ident.
 
+From MetaRocq.Utils Require Import MRNoConfusion.
+
 Module IdentOT := StringOT.
 Module IdentOTOrig := OrdersAlt.Backport_OT IdentOT.
 
@@ -90,8 +92,10 @@ Module ModPathComp.
   Definition eq_univ : RelationClasses.Equivalence eq := _.
 
   Definition mpbound_compare dp id k dp' id' k' :=
-    compare_cont (DirPathOT.compare dp dp')
-      (compare_cont (IdentOT.compare id id') (Nat.compare k k')).
+    match DirPathOT.compare dp dp' with
+    | Eq => match IdentOT.compare id id' with Eq => Nat.compare k k' | c => c end
+    | c => c
+    end.
 
   Fixpoint compare mp mp' :=
     match mp, mp' with
@@ -99,7 +103,7 @@ Module ModPathComp.
     | MPbound dp id k, MPbound dp' id' k' =>
       mpbound_compare dp id k dp' id' k'
     | MPdot mp id, MPdot mp' id' =>
-      compare_cont (compare mp mp') (IdentOT.compare id id')
+      match compare mp mp' with Eq => IdentOT.compare id id' | c => c end
     | MPfile _, _ => Gt
     | _, MPfile _ => Lt
     | MPbound _ _ _, _ => Gt
@@ -228,7 +232,7 @@ Module KernameComp.
   Definition compare kn kn' :=
     match kn, kn' with
     | (mp, id), (mp', id') =>
-      compare_cont (ModPathComp.compare mp mp') (IdentOT.compare id id')
+      match ModPathComp.compare mp mp' with Eq => IdentOT.compare id id' | c => c end
     end.
 
   Infix "?=" := compare (at level 70, no associativity).

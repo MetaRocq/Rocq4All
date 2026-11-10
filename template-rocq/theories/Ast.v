@@ -26,6 +26,8 @@ Record predicate {term} := mk_predicate {
 Arguments predicate : clear implicits.
 Arguments mk_predicate {_}.
 
+From MetaRocq.Utils Require Import MRNoConfusion.
+
 Derive NoConfusion for predicate.
 Global Instance predicate_eq_dec term :
   Classes.EqDec term ->
@@ -582,6 +584,8 @@ Module Env.
     (** Number of parameters (including non-uniform ones), _without_ counting let-in parameters.
         This should be equal to `context_assumptions ind_params`. *)
     ind_npars : nat;
+    (** Certified prefix of recursively uniform parameter assumptions. *)
+    ind_npars_rec : nat;
     (** Context of parameters (including non-uniform ones), _with_ let-in parameters. *)
     ind_params : context;
     (** Components of the mutual inductive block. Order is important. *)

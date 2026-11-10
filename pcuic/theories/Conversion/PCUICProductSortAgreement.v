@@ -5,8 +5,8 @@
     well typed products may carry syntactically distinct ones.  While
     [dtca_Prod] forced the two sorts to be the same term, no constructor of
     [deep_type_ctor_agree] related such a pair, since [dtca_ne] wants both sides
-    neutral and a product is not, so [Property1] was refutable: the theorem at
-    the end of this file was [Property1 Σ -> False].  Now that [dtca_Prod]
+    neutral and a product is not, so [DeepTypeCtorInjStatement] was refutable: the theorem at
+    the end of this file was [DeepTypeCtorInjStatement Σ -> False].  Now that [dtca_Prod]
     compares the sorts, the same example is an agreement, and this file is the
     regression test for it. *)
 
@@ -19,7 +19,6 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalCertificate PCUICNormalInjectivity.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Import TypingCertificates.
@@ -45,7 +44,7 @@ Definition obs_na : aname :=
   {| binder_name := nAnon; binder_relevance := Relevant |}.
 
 (** A context whose only entry has type [tSort s1], so that [tRel 0] is a term
-    of that type and can serve as a domain at [s1] and, after one [type_Cumul],
+    of that type and can serve as a domain at [s1] and, after one [type_Conv],
     at [s2]. *)
 Definition obs_Γ : context := [vass obs_na (Sort.super s1) (tSort s1)].
 Definition obs_dom := tRel 0.
@@ -61,7 +60,7 @@ Lemma obs_context_wf : wf_local Σ obs_Γ.
 Proof using All.
   constructor; [constructor|].
   split; [exact tt|].
-  exists (Sort.super s1). split; [|split].
+  exists (Sort.super s1). split; [|constructor; split].
   - apply type_Sort; [constructor|exact hw1].
   - reflexivity.
   - exact obs_sort_super.
@@ -77,7 +76,7 @@ Lemma obs_judge_s1 :
   lift_typing typing Σ obs_Γ (j_vass_s obs_na obs_dom s1).
 Proof using All.
   split; [exact tt|].
-  exists s1. split; [exact obs_dom_s1|split; [reflexivity|exact hrel1]].
+  exists s1. split; [exact obs_dom_s1|constructor; split; [reflexivity|exact hrel1]].
 Qed.
 
 Lemma obs_cod_typing s (hj : lift_typing typing Σ obs_Γ (j_vass_s obs_na obs_dom s)) :
@@ -93,7 +92,7 @@ Proof using All. apply dn_whnf_prod. Qed.
 Lemma obs_whnf_P2 : whnf Σ obs_Γ obs_P2.
 Proof using All. apply dn_whnf_prod. Qed.
 
-(** The agreement the two products stand in.  This is what [Property1] has to
+(** The agreement the two products stand in.  This is what [DeepTypeCtorInjStatement] has to
     produce for them, and it is now expressible: the two stored sorts are
     related by [compare_sort], not by being the same term. *)
 Theorem obs_products_agree :
@@ -101,15 +100,12 @@ Theorem obs_products_agree :
 Proof using All.
   unfold obs_P1, obs_P2. eapply dtca_Prod.
   - reflexivity.
-  - exact hcmp.
+  - eapply leq_relevance_eq. apply eq_leq_sort. exact hcmp.
   - exact hw2.
   - reflexivity.
   - exact hwsuper.
-  - split; [exact obs_dom_s1|split; [exact obs_dom_s1|]].
-    apply cumul_Refl. exact obs_dom_s1.
-  - split; [exact (obs_cod_typing s1 obs_judge_s1)|
-      split; [exact (obs_cod_typing s1 obs_judge_s1)|]].
-    apply cumul_Refl. exact (obs_cod_typing s1 obs_judge_s1).
+  - exact (PCUICConversionChain.chain_nil _ _ _).
+  - apply pbchain_nil.
 Qed.
 
 End ComparedProductSorts.

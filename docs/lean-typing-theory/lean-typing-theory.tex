@@ -15,7 +15,7 @@
 \setlist{nosep,leftmargin=*}
 \setlength{\emergencystretch}{2em}
 \newcommand{\code}[1]{\texttt{\detokenize{#1}}}
-\newcommand{\src}[2]{\href{https://github.com/tabareau/Rocq4All/blob/5582ad98373620525c9881603805a8d234a857d0/#1}{#2}}
+\newcommand{\src}[2]{\href{https://github.com/tabareau/Rocq4All/blob/b095d2c1307a7d72379390954954e371b793e5db/#1}{#2}}
 \newcommand{\ty}[3]{#1\vdash #2:#3}
 \newcommand{\cv}[4]{#1\vdash #2\equiv #3:#4}
 \newcommand{\Sort}[1]{\mathsf{Sort}(#1)}
@@ -76,7 +76,7 @@ judgments are
 \]
 They denote \code{typing} and
 \code{cumulSpec0 typing}\,$\Sigma$\,$\Gamma$\,\code{Conv}, respectively.
-The source retains the names \code{Cumul} and \code{type_Cumul}, but
+The source retains the names \code{Cumul} and \code{type_Conv}, but
 \emph{type change is by conversion, not by universe cumulativity}.
 All universe comparisons in the active conversion rules are equalities.
 
@@ -179,7 +179,7 @@ type lifted by $n+1$.
  {\ty\Gamma{\mathsf{let}^{s_A}(x:=a:A;t:B)}{B[a/x]}}{Let}
 \judgerule{\ty\Gamma t A\qquad\ty\Gamma B{\Sort{s}}\qquad
  \cv\Gamma A B{\Sort{s}}}{\ty\Gamma t B}{Conv}
-The last rule is \code{type_Cumul}. There is no rule deriving
+The last rule is \code{type_Conv}. There is no rule deriving
 $t:\Sort{\UU(v)}$ from $t:\Sort{\UU(u)}$ merely because $u\leq v$.
 
 \subsection{Global declarations and elimination}
@@ -255,10 +255,13 @@ because the general comparison theorems quantify over it.
 Global well-formedness checks declarations in an accepted prefix. Constants
 have sorted declared types and, when present, bodies of those types.
 Inductive blocks require well-formed parameters, arities and constructors,
-strict positivity, universe bounds, allowed eliminations and coherent
-projections. Pending arities provide types during constructor checking but
+positivity, universe bounds, allowed eliminations and coherent projections.
+Positivity is an abstract criterion (\code{PositivityCriterion}), a
+parameter of well-formedness only; the production instance accepts nested
+occurrences and checks the recorded uniform parameters
+(\code{ind_npars_rec}). Pending arities provide types during constructor checking but
 no eliminators; completion transports the resulting judgments [S10].
-Native primitive nodes have no active typing rule in this revision.
+Native primitive values are typed by \code{type_Prim}.
 
 \section{Typed definitional equality}
 
@@ -463,7 +466,7 @@ correctness result uses three substantive interfaces [S5--S7]:
 \item \textbf{Normalization existence}, \code{DeepNormalizationIn}: from
  $\ty\Gamma t A$ and $\ty\Gamma A{\Sort{s}}$, produce $n_A,n$ and
  $\mathcal N_\Sigma(\Gamma;t\Downarrow n:A\Downarrow n_A;s)$.
-\item \textbf{Type-head agreement}, \code{Property1}: convertible sorted
+\item \textbf{Type-head agreement}, \code{DeepTypeCtorInjStatement}: convertible sorted
  weak-head-normal types agree as sorts, products, inductives, or neutral
  types. Product components and saturated inductive arguments satisfy the
  corresponding declarative comparisons.
@@ -720,10 +723,13 @@ terms already justified as typed by earlier successful checks. Structural
 induction on raw syntax, combined with semantic-call totality, proves
 all-input termination relative to the stated certificates and well-formed
 ambient context. A successful result has an annotated typing witness only
-under squash. The complete environment checker adds staged declaration
-checking and positivity. This differs from the almost untyped conversion
-theorem, whose inputs are assumed typed. The production direct checker uses
-the split backend; the separate \code{UntypedSafeChecker} result does not
+under squash. The environment checkers add staged declaration checking,
+positivity and uniform parameters. The executable kernel is the nested one
+(\code{run_template_nested_kernel_environment}): sound for every accepted
+run, complete for fixpoint-free blocks whose container openings decrease,
+with formally terminating nested inspection. The direct kernel, with
+ordinary positivity, is its total, complete refinement reference. This differs from the almost untyped conversion
+theorem, whose inputs are assumed typed. Both kernels use the split backend; the separate \code{UntypedSafeChecker} result does not
 by itself replace that backend.
 
 Three boundaries delimit the result:
@@ -736,8 +742,9 @@ Three boundaries delimit the result:
  and a PCUIC set-model consistency result exists separately; those results
  do not certify the default extracted guard [S11].
 \item The Lean importer is not a proved typing-preserving translation of the
- full Lean kernel. In this revision it declines nested and mutual inductive
- imports, although the internal theory supports mutual blocks. Quotient
+ full Lean kernel. In this revision it declines mutual inductive imports,
+ although the internal theory supports mutual blocks; nested inductives are
+ imported with their recursor groups. Quotient
  reduction, record elimination and native primitive support also have the
  restrictions stated above. Correctness is relative to the translated
  calculus and environment, not unrestricted Lean input [S12].
@@ -748,8 +755,7 @@ Three boundaries delimit the result:
 \section{Rule inventory}\label{sec:inventory}
 
 All active typing and conversion constructors are listed below [S2, S3].
-Commented primitive rules are excluded; administrative premises remain in
-the cited definitions.
+Administrative premises remain in the cited definitions.
 
 \begin{center}\small
 \begin{tabularx}{\linewidth}{@{}lX@{}}
@@ -758,7 +764,7 @@ Typing constructors & Presentation \\
 \midrule
 \code{type_Rel}, \code{type_Sort} & Variables and universe formation.\\
 \code{type_Prod}, \code{type_Lambda}, \code{type_App} & Annotated dependent functions.\\
-\code{type_LetIn}, \code{type_Cumul} & Definitions and conversion of the assigned type.\\
+\code{type_LetIn}, \code{type_Conv} & Definitions and conversion of the assigned type.\\
 \code{type_Const}, \code{type_Ind}, \code{type_Construct} & Global declarations and saturated nodes.\\
 \code{type_Case}, \code{type_Proj} & Dependent elimination and primitive projections.\\
 \code{type_Fix}, \code{type_CoFix} & Guarded recursive blocks.\\
@@ -820,28 +826,30 @@ assembled theorem bodies take precedence over historical progress notes.
  \src{pcuic/theories/Conversion/PCUICNormalComplete.v}{comparison completeness};
  \src{pcuic/theories/Conversion/PCUICNormalComparisonEquivalence.v}{normal-comparison equivalence}.
 \item \src{template-pcuic/theories/PCUICToTemplate.v}{Erasure};
- \src{safechecker/theories/TemplateConversionTwoContexts.v}{split algorithm};
- \src{safechecker/theories/TemplateConversionPartial.v}{local reduction and singleton guard};
- \src{safechecker/theories/TemplateConversionHeadRanks.v}{head and reader ranks};
- \src{safechecker/theories/TemplateConversionSplitTotality.v}{split totality and reader theorems}.
-\item \src{UntypedSafeChecker/theories/UntypedConversion.v}{Almost untyped algorithm};
- \src{UntypedSafeChecker/theories/UntypedRelevance.v}{relevance correctness};
- \src{UntypedSafeChecker/theories/UntypedConversionSoundness.v}{soundness invariants};
- \src{UntypedSafeChecker/theories/UntypedLocalSoundness.v}{assembled soundness};
- \src{UntypedSafeChecker/theories/UntypedCompleteness.v}{normal-form-size induction};
- \src{UntypedSafeChecker/theories/UntypedGlobalCompleteness.v}{assembled termination and completeness}.
-\item \src{safechecker/theories/TemplateDirectCheck.v}{Direct term inference};
- \src{safechecker/theories/TemplateDirectKernelEnvironment.v}{public environment checker};
- \src{safechecker/theories/TemplateDirectKernelCompleteness.v}{environment completeness};
- \src{safechecker/theories/TemplateDirectInductiveCheck.v}{staged inductive checking};
- \src{safechecker/theories/TemplateDirectPositivity.v}{positivity checking}.
+ \src{safechecker/theories/template/TemplateConversionTwoContexts.v}{split algorithm};
+ \src{safechecker/theories/template/TemplateConversionPartial.v}{local reduction and singleton guard};
+ \src{safechecker/theories/template/TemplateConversionHeadRanks.v}{head and reader ranks};
+ \src{safechecker/theories/template/TemplateConversionSplitTotality.v}{split totality and reader theorems}.
+\item \src{safechecker/theories/untyped/UntypedConversion.v}{Almost untyped algorithm};
+ \src{safechecker/theories/untyped/UntypedRelevance.v}{relevance correctness};
+ \src{safechecker/theories/untyped/UntypedConversionSoundness.v}{soundness invariants};
+ \src{safechecker/theories/untyped/UntypedLocalSoundness.v}{assembled soundness};
+ \src{safechecker/theories/untyped/UntypedCompleteness.v}{normal-form-size induction};
+ \src{safechecker/theories/untyped/UntypedGlobalCompleteness.v}{assembled termination and completeness}.
+\item \src{safechecker/theories/typing/TemplateDirectCheck.v}{Direct term inference};
+ \src{safechecker/theories/kernel/TemplateNestedKernel.v}{executable nested environment checker};
+ \src{safechecker/theories/kernel/TemplateNestedUniformPositivity.v}{nested positivity and uniform parameters};
+ \src{safechecker/theories/kernel/TemplateDirectKernelEnvironment.v}{direct reference checker};
+ \src{safechecker/theories/kernel/TemplateDirectKernelCompleteness.v}{direct environment completeness};
+ \src{safechecker/theories/typing/TemplateDirectInductive.v}{staged inductive checking};
+ \src{safechecker/theories/typing/TemplateDirectPositivity.v}{positivity checking}.
 \item \src{pcuic/theories/PCUICGuardSpecification.v}{Guard contract};
- \src{safechecker/theories/GuardChecker/PCUICUncheckedGuard.v}{accept-all instance};
- \src{safechecker/theories/GuardChecker/PCUICStructuralGuardCorrect.v}{structural guard contract proof};
- \src{safechecker/theories/GuardChecker/TemplateDirectUnguardedGuard.v}{executable Template guard};
+ \src{safechecker/theories/support/GuardChecker/PCUICUncheckedGuard.v}{accept-all instance};
+ \src{safechecker/theories/typing/GuardChecker/PCUICStructuralGuardCorrect.v}{structural guard contract proof};
+ \src{safechecker/theories/kernel/GuardChecker/TemplateDirectUnguardedGuard.v}{executable Template guard};
  \src{setmodel/README.md}{scope of the set-model result}.
 \item \src{export/theories/LeanTranslate.v}{Importer};
  \src{tools/lean-template-import/README.md}{translation and implementation limits};
- \src{safechecker/theories/TemplateExportPipeline.v}{pipeline specification}.
+ \src{safechecker/theories/pipeline/TemplateExportPipeline.v}{pipeline specification}.
 \end{enumerate}
 \end{document}

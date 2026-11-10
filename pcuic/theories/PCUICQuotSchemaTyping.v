@@ -111,7 +111,7 @@ Qed.
     is built by syntax-directed application and the equation is closed by
     computation. *)
 Section PrimedRules.
-Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext}.
 
 Lemma type_Rel' Γ n decl T :
   wf_local Σ Γ -> nth_error Γ n = Some decl ->
@@ -151,7 +151,7 @@ Proof. intros wf h hu hargs ->. now econstructor. Qed.
 End PrimedRules.
 
 Section QuotSchemaTyping.
-Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (quot quot_mk eq : kername)
   (hrq : Σ.1.(retroknowledge).(Retroknowledge.retro_quot) = Some quot)
   (hrm : Σ.1.(retroknowledge).(Retroknowledge.retro_quot_mk) = Some quot_mk)
@@ -181,7 +181,7 @@ Proof.
   destruct (lookup_env Σ.1 c) as [[d|]|] eqn:hl => //. intros hk.
   exists c, d.
   destruct (lookup_on_global_env wfΣ hl) as [Σ' [wfΣ' [ext [_ hq]]]].
-  unfold on_quot_decl in hq. rw hk in hq. destruct hq as [_ [hun [hs _]]].
+  destruct hq as [hq]. unfold on_quot_decl in hq. rw hk in hq. destruct hq as [_ [hun [hs _]]].
   unfold quot_schema in hs.
   assert (hretro : Σ'.1.(retroknowledge) = Σ.1.(retroknowledge)).
   { destruct ext as [_ _ e]. exact e. }
@@ -275,7 +275,7 @@ Proof.
 Qed.
 
 Ltac typj h :=
-  exact (tt, (_; (h, conj eq_refl eq_refl))).
+  exact (tt, (_; (h, box (conj eq_refl eq_refl)))).
 
 Ltac wfs :=
   repeat first [assumption | apply wf_sort_super | apply wf_sort_product].

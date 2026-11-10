@@ -49,7 +49,7 @@ Proof. intros h tag. exact (primitive_free_constant Σ tag h). Qed.
 Lemma typing_tPrim_absurd {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
   {hfree : PrimitiveFree Σ} {Γ p T} : Σ ;;; Γ |- tPrim p : T -> False.
 Proof.
-  intro h. depind h; [|eauto].
+  intro h. depind h; [|eauto..].
   rewrite (primitive_free_constant _ _ hfree) in e. discriminate e.
 Qed.
 
@@ -244,8 +244,8 @@ Definition prim_array_decl (op : option NatLit.nat_role) : constant_body :=
 Lemma prim_scalar_decl_typed {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (kn : kername) op :
   on_constant_decl (lift_typing typing) (Σ, Monomorphic_ctx) kn (prim_scalar_decl op).
 Proof.
-  unfold on_constant_decl. split; [|exact I]. cbn. split; [exact tt|].
-  exists (Sort.super Sort.type0). split; [|split; [exact I|apply relevance_super]].
+  unfold on_constant_decl. split; [|exact (box I)]. cbn. split; [exact tt|].
+  exists (Sort.super Sort.type0). split; [|constructor; split; [exact I|apply relevance_super]].
   apply type_Sort; [constructor|apply wf_sort_type0].
 Qed.
 
@@ -267,9 +267,9 @@ Proof.
   assert (dom : lift_typing typing (Σ, Polymorphic_ctx array_uctx) []
     (j_vass_s na (tSort prim_array_sort) (Sort.super prim_array_sort))).
   { split; [exact tt|]. exists (Sort.super prim_array_sort).
-    split; [apply type_Sort; [constructor|exact wfs]|split; [reflexivity|apply relevance_super]]. }
-  unfold on_constant_decl. split; [|exact I]. cbn. split; [exact tt|].
-  eexists. split; [|split; [exact I|]].
+    split; [apply type_Sort; [constructor|exact wfs]|constructor; split; [reflexivity|apply relevance_super]]. }
+  unfold on_constant_decl. split; [|exact (box I)]. cbn. split; [exact tt|].
+  eexists. split; [|constructor; split; [exact I|]].
   - unfold tImpl. cbn [lift]. eapply type_Prod; [exact dom|].
     apply type_Sort; [|exact wfs]. constructor; [constructor|exact dom].
   - reflexivity.

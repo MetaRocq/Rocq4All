@@ -19,6 +19,8 @@ Arguments All {A} P%_type _.
 Arguments All_nil {_ _}.
 Arguments All_cons {_ _ _ _}.
 (* Scheme All for All. *)
+From MetaRocq.Utils Require Import MRNoConfusion.
+
 Derive Signature NoConfusion for All.
 #[global] Hint Constructors All : core.
 
@@ -673,6 +675,23 @@ Lemma All_forallb {A} (p : A -> bool) l : All p l -> is_true (forallb p l).
 Proof.
   move/All_Forall. apply forallb_Forall.
 Qed.
+
+(** Boolean side conditions carried in [Type] without a Prop-to-Type coercion. *)
+Lemma forallb_All_box {A} (p : A -> bool) l :
+  forallb p l -> All (fun x => Box (p x)) l.
+Proof.
+  induction l as [|x xs IH]; cbn; intro h.
+  - constructor.
+  - apply andb_true_iff in h as [hx hxs].
+    constructor; [exact (box hx)|exact (IH hxs)].
+Qed.
+
+Lemma All_box_forallb {A} (p : A -> bool) l :
+  All (fun x => Box (p x)) l -> forallb p l.
+Proof.
+  induction 1 as [|x xs [hx] tail IH]; cbn; auto.
+Qed.
+
 
 Lemma All_firstn {A} {P : A -> Type} {l} {n} : All P l -> All P (firstn n l).
 Proof. intros HPL; induction HPL in n |- * ; simpl; destruct n; try econstructor; eauto. Qed.
@@ -4360,4 +4379,18 @@ Lemma All2i_Alli_mix_left {A B k Q R} {l : list A} {l' : list B}
 Proof.
   move=> + h; elim: h=> [n|n x y xs ys r rs ih] q; depelim q; constructor=> //.
   by apply: ih.
+Qed.
+
+(** Building an indexed relation from pointwise lookup. *)
+Lemma All2i_from_nth_error {A B} (R : nat -> A -> B -> Type) k (xs : list A) (ys : list B) :
+  #|xs| = #|ys| ->
+  (forall i x y, nth_error xs i = Some x -> nth_error ys i = Some y -> R (k + i)%nat x y) ->
+  All2i R k xs ys.
+Proof.
+  induction xs as [|x xs ih] in k, ys |- *; destruct ys as [|y ys]; cbn;
+    intros count entries; try discriminate; constructor.
+  - replace k with (k + 0)%nat by lia. exact (entries 0 x y eq_refl eq_refl).
+  - apply ih; [lia|]. intros i x' y' left right.
+    replace (S k + i)%nat with (k + S i)%nat by lia.
+    exact (entries (S i) x' y' left right).
 Qed.

@@ -11,7 +11,6 @@ From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Set Default Goal Selector "!".
@@ -476,14 +475,14 @@ Proof using wfΣ gc gcc positivity_stable.
     assert (hwhead : wf_local Σ (Γ ,,, Δ ,, vass na sd T)).
     { exact (All_local_env_app_inv hw).1. }
     destruct (All_local_env_tip hwhead) as [hwΔ hj].
-    destruct hj as [_ (sd' & hT & es & rel)]. cbn in es. subst sd'.
+    destruct hj as [_ (sd' & hT & [[es rel]])]. cbn in es. subst sd'.
     pose proof (hwΓ := (All_local_env_app_inv hwΔ).1).
     pose proof (hT' := substitution (Δ := []) (conv_subslet2_right hsub) hT).
     pose proof (cT := typing_subst_congr_list2 hwΓ hwΔ
       (cumul_ctx_pb_refl hwΔ) hsub hT).
     match goal with h : typed_cumul _ _ _ _ |- _ => destruct h as [ca [ha ha']] end.
     assert (ha'' : Σ ;;; Γ |- i' : subst0 s' T).
-    { eapply type_Cumul; eassumption. }
+    { eapply type_Conv; eassumption. }
     assert (hsub' : conv_subslet2 (Σ := Σ) Γ (i :: s) (i' :: s')
       (Δ ,, vass na sd T) (Δ ,, vass na sd T)).
     { econstructor; eassumption. }
@@ -573,7 +572,7 @@ Proof using All.
     rw subst_telescope_cons.
     destruct d as [na [b|] ty sd]; cbn in hjd |- *; cbn in hc.
     + (* a let: it consumes no argument and contributes its own body *)
-      destruct hjd as [hb (s0 & hty & es & rel)]. cbn in hb, hty, es. subst s0.
+      destruct hjd as [hb (s0 & hty & [[es rel]])]. cbn in hb, hty, es. subst s0.
       depelim hc.
       assert (cty : cumulSpec0 typing Σ Γ Conv (subst0 s ty@[u])
                       (subst0 s' ty@[v]) (subst0 s (tSort sd@[u]))).
@@ -609,7 +608,7 @@ Proof using All.
         rw -(subst_app_telescope [subst0 s' b@[v]] s' 0 tel0@[v]). exact hr'.
       * exists ss, ss'. rw -!app_assoc. exact (h1, (h2, h3)).
     + (* an assumption: each side keeps its own argument, retyped *)
-      destruct hjd as [_ (s0 & hty & es & rel)]. cbn in hty, es. subst s0.
+      destruct hjd as [_ (s0 & hty & [[es rel]])]. cbn in hty, es. subst s0.
       depelim hc. destruct t0 as [ca [ha ha']].
       cbn in ca, ha, ha'.
       assert (cty : cumulSpec0 typing Σ Γ Conv (subst0 s ty@[u])
@@ -620,7 +619,7 @@ Proof using All.
                    (decl_type_at_left look hty cu cv hcmp wfΓ)). }
       cbn in cty.
       assert (htyv' : Σ ;;; Γ |- subst0 s' ty@[v] : tSort sd@[u]).
-      { eapply type_Cumul with (A := tSort sd@[v]) (s := Sort.super sd@[u]).
+      { eapply type_Conv with (A := tSort sd@[v]) (s := Sort.super sd@[u]).
         - pose proof (h := substitution (Δ := []) hsr
                              (conv_boundary_decl_typing look hty cv wfΓ)).
           cbn in h. exact h.
@@ -630,7 +629,7 @@ Proof using All.
             |exact (wfsort_decl look hty cu)|].
           symmetry. exact (sort_decl hcmp). }
       assert (hiv : Σ ;;; Γ |- i' : subst0 s' ty@[v]).
-      { eapply type_Cumul; [exact ha'|exact htyv'|exact cty]. }
+      { eapply type_Conv; [exact ha'|exact htyv'|exact cty]. }
       assert (hsub' : conv_subslet2 (Σ := Σ) Γ (i :: s) (i' :: s')
                 ((Δ ,, vass na sd ty)@[u]) ((Δ ,, vass na sd ty)@[v])).
       { rw !subst_instance_context_cons. cbn.

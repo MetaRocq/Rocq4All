@@ -4,20 +4,23 @@
     independent of the safe checker. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction.
 Local Open Scope type_scope.
 
 Definition erased_context (Γ : context) : context :=
   map (fun d => vass d.(decl_name) Sort.type0 (tSort Sort.type0)) Γ.
 
 (** Keep computational nodes and their binding structure, replacing caches
-    with closed placeholders. Inductive applications retain their saturation. *)
+    with closed placeholders. Inductive applications retain their saturation,
+    and matches retain their inversion indices. *)
 Fixpoint annotation_skeleton (t : term) : term :=
   match t with
   | tRel n => tRel n
   | tVar n => tVar n
   | tEvar n args => tEvar n (map annotation_skeleton args)
   | tSort s => tSort s
+  (* [trans] erases a lift, so the skeleton does too. *)
+  | tUp _ _ A => annotation_skeleton A
   | tProd na _ _ A B => tProd na Sort.type0 Sort.type0 (annotation_skeleton A) (annotation_skeleton B)
   | tLambda na _ _ A _ b => tLambda na Sort.type0 Sort.type0 (annotation_skeleton A) (tSort Sort.type0) (annotation_skeleton b)
   | tLetIn na _ b A t _ => tLetIn na Sort.type0 (annotation_skeleton b) (annotation_skeleton A) (annotation_skeleton t) (tSort Sort.type0)
@@ -27,7 +30,8 @@ Fixpoint annotation_skeleton (t : term) : term :=
   | tConstruct ind k u args => tConstruct ind k u (map annotation_skeleton args)
   | tCase ci p c brs => tCase ci
       {| puinst := p.(puinst); psort := Sort.type0;
-         pparams := map annotation_skeleton p.(pparams); pindices := [];
+         pparams := map annotation_skeleton p.(pparams);
+         pindices := map annotation_skeleton p.(pindices);
          pcontext := erased_context p.(pcontext); preturn := annotation_skeleton p.(preturn) |}
       (annotation_skeleton c)
       (map (fun b => {| bcontext := erased_context b.(bcontext); bbody := annotation_skeleton b.(bbody) |}) brs)
@@ -37,6 +41,16 @@ Fixpoint annotation_skeleton (t : term) : term :=
   | tPrim p => tPrim (map_prim annotation_skeleton p)
   | tNat ind n => tNat ind n
   end.
+
+(** Erasing annotations twice preserves the first computational view. *)
+Lemma annotation_skeleton_idempotent t :
+  annotation_skeleton (annotation_skeleton t) = annotation_skeleton t.
+Proof.
+  induction t using term_forall_list_ind; cbn in *;
+    autorewrite with map; unfold map_def_su in *; cbn in *;
+    autorewrite with map; unfold erased_context; autorewrite with map;
+    cbn; solve_all; try easy; repeat progress (f_equal; solve_all).
+Qed.
 
 Definition skeleton_def : def sort term -> def sort term :=
   map_def_su (fun _ : sort => Sort.type0) annotation_skeleton annotation_skeleton.
@@ -65,7 +79,7 @@ Definition guard_inductive_skeleton (body : one_inductive_body) : one_inductive_
      ind_relevance := body.(ind_relevance) |}.
 
 Definition guard_block_skeleton (block : mutual_inductive_body) : mutual_inductive_body :=
-  {| ind_finite := block.(ind_finite); ind_npars := block.(ind_npars);
+  {| ind_finite := block.(ind_finite); ind_npars := block.(ind_npars); ind_npars_rec := block.(ind_npars_rec);
      ind_params := recursive_skeleton_context block.(ind_params);
      ind_bodies := map guard_inductive_skeleton block.(ind_bodies);
      ind_universes := block.(ind_universes); ind_variance := block.(ind_variance) |}.

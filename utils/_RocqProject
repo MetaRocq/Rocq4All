@@ -11,6 +11,10 @@ theories/bytestring.v
 theories/MRPrelude.v
 theories/MRReflect.v
 theories/All_Forall.v
+theories/MRPositive.v
+theories/MRWellFounded.v
+theories/MRNatural.v
+theories/MRMaxCase.v
 theories/MRArith.v
 theories/MRCompare.v
 theories/MREquality.v
@@ -23,6 +27,7 @@ theories/MRProd.v
 theories/MRPred.v
 theories/MRRelations.v
 theories/MRSquash.v
+theories/MRNoConfusion.v
 theories/MRString.v
 theories/MRUtils.v
 theories/ReflectEq.v

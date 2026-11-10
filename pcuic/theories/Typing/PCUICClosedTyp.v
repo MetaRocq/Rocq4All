@@ -15,7 +15,6 @@ From Stdlib Require Import ssreflect ssrbool.
 From Equations Require Import Equations.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion}.
 
 
@@ -40,7 +39,7 @@ Proof.
   { destruct p.(proj_arg); discriminate projection_found. }
   destruct (ind_ctors idecl) as [|? []] eqn:Heq; try contradiction.
   apply on_projs in projections. rw projected in projections.
-  pose proof (nth_error_alli projection_found projections) as onp.
+  pose proof (unbox (nth_error_alli projection_found projections)) as onp.
   red in onp.
   destruct (nth_error (smash_context [] _) _) eqn:Heq'; try contradiction.
   destruct onp as [onna onp]. rw {}onp.
@@ -748,6 +747,7 @@ Lemma term_closedn_list_ind :
     (forall k (m : mfixpoint) (n : nat), tFixProp (P k) (P (#|fix_context m| + k)) m -> P k (tFix m n)) ->
     (forall k (m : mfixpoint) (n : nat), tFixProp (P k) (P (#|fix_context m| + k)) m -> P k (tCoFix m n)) ->
     (forall k p, tPrimProp (P k) p -> P k (tPrim p)) ->
+    (forall k s s' (A : term), P k A -> P k (tUp s s' A)) ->
     (forall k ind n, P k (tNat ind n)) ->
     forall k (t : term), closedn k t -> P k t.
 Proof.

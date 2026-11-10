@@ -22,7 +22,7 @@ From MetaRocq.Template Require Import Loader.
 From MetaRocq.Template Require Ast.
 From MetaRocq.Export Require ExportJsonEnv ExportTests ImportUnified.
 From MetaRocq.Pipeline Require Import Driver.
-From MetaRocq.SafeChecker Require Import TemplateNestedKernelEnvironmentTests.
+From MetaRocq.SafeChecker Require Import TemplateNestedKernelTests.
 Import ListNotations.
 Local Open Scope bs_scope.
 
@@ -200,7 +200,7 @@ Definition env_named_block : Ast.Env.global_env :=
   {| Ast.Env.universes := Σ.(Ast.Env.universes); Ast.Env.retroknowledge := Σ.(Ast.Env.retroknowledge);
      Ast.Env.declarations := map (fun '(kn, d) => (kn, match d with
        | Ast.Env.InductiveDecl m => Ast.Env.InductiveDecl
-           {| Ast.Env.ind_finite := m.(Ast.Env.ind_finite); Ast.Env.ind_npars := m.(Ast.Env.ind_npars);
+           {| Ast.Env.ind_finite := m.(Ast.Env.ind_finite); Ast.Env.ind_npars := m.(Ast.Env.ind_npars); Ast.Env.ind_npars_rec := m.(Ast.Env.ind_npars_rec);
               Ast.Env.ind_params := m.(Ast.Env.ind_params);
               Ast.Env.ind_bodies := map (fun b =>
                 {| Ast.Env.ind_name := b.(Ast.Env.ind_name); Ast.Env.ind_indices := b.(Ast.Env.ind_indices);
@@ -344,6 +344,12 @@ Definition test_environments : list (string * string * string * Ast.Env.global_e
    (* Polymorphic definitions, a cumulative inductive, constraints *)
    ("universes", sprop, ACCEPT, ExportTests.quoted_universes.1);
    ("cofix", sprop, ACCEPT, ExportTests.quoted_cofix.1);
+   ("recursive_aliases", prop, ACCEPT, ExportTests.quoted_recursive_aliases.1);
+   ("reflexive_transports", prop, ACCEPT, ExportTests.quoted_reflexive_transports.1);
+   ("closed_wf", prop, ACCEPT, ExportTests.quoted_closed_wf.1);
+   ("closed_prop_choice", prop, ACCEPT, ExportTests.exported_closed_prop_choice.1);
+   ("natural_induction", prop, ACCEPT, ExportTests.quoted_natural_induction.1);
+   ("positive_induction", prop, ACCEPT, ExportTests.quoted_positive_induction.1);
    ("inverted", sprop, ACCEPT, quoted_inverted_set.1);
    ("logic", prop, ACCEPT, quoted_logic.1);
    ("le_trans", prop, ACCEPT, quoted_le_trans.1);

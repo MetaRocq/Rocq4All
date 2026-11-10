@@ -14,7 +14,6 @@ From Stdlib Require Import ssreflect ssrbool.
 From Equations Require Import Equations.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Set Default Goal Selector "!".
@@ -155,7 +154,7 @@ Proof using All.
     assert (hplen : #|id.(ind_projs)| = nfields) by exact (on_projs_all _ _ _ _ _ _ hps).
     destruct (nth_error id.(ind_projs) k) as [pd|] eqn:hpd.
     2:{ apply nth_error_None in hpd. lia. }
-    pose proof (hp := nth_error_alli hpd (on_projs _ _ _ _ _ _ hps)).
+    pose proof (hp := unbox (nth_error_alli hpd (on_projs _ _ _ _ _ _ hps))).
     change (on_projection md id ind.(inductive_mind) ind.(inductive_ind) cd k pd) in hp.
     change (match nth_error fields (nfields - S k) with
       | Some d => on_proj md id ind.(inductive_mind) ind.(inductive_ind) k pd d
@@ -375,7 +374,17 @@ Proof using Type.
       as [md [id [cd [pd [hd [cu [hc [hlen [hi [hs [hcompat hr]]]]]]]]]]].
     exists md, id, cd, pd.
     refine (hd, (cu, (hc, (hlen, (hi, (hs, (hcompat, _))))))).
-    intros t h. eapply type_Cumul; [exact (hr _ h)|exact ht2|exact c].
+    intros t h. eapply type_Conv; [exact (hr _ h)|exact ht2|exact c].
+  - destruct IHht1
+      as [md [id [cd [pd [hd [cu [hc [hlen [hi [hs [hcompat hr]]]]]]]]]]].
+    exists md, id, cd, pd.
+    refine (hd, (cu, (hc, (hlen, (hi, (hs, (hcompat, _))))))).
+    intros t h. eapply type_Raise; [exact (hr _ h)|exact ht2|eassumption|eassumption].
+  - destruct IHht1
+      as [md [id [cd [pd [hd [cu [hc [hlen [hi [hs [hcompat hr]]]]]]]]]]].
+    exists md, id, cd, pd.
+    refine (hd, (cu, (hc, (hlen, (hi, (hs, (hcompat, _))))))).
+    intros t h. eapply type_Lower; [exact (hr _ h)|exact ht2|eassumption|eassumption].
 Qed.
 
 Lemma annotated_ind_instance {Γ ind u args T md id} :
@@ -389,6 +398,8 @@ Proof using wfΣ gc.
       unshelve eapply declared_inductive_to_gen in hd2; tea.
       exact (declared_inductive_inj hd1 hd2). }
     destruct he as [-> ->]. assumption.
+  - eauto.
+  - eauto.
   - eauto.
 Qed.
 
@@ -515,7 +526,7 @@ Lemma projection_field_data {pd k} :
       subst0 (rprojs w k ++ List.rev pars) A@[w]).
 Proof using hd hlenpars hps wfΣ gc gcc positivity_stable.
   intros hpd hk.
-  pose proof (hp := nth_error_alli hpd (on_projs _ _ _ _ _ _ hps)).
+  pose proof (hp := unbox (nth_error_alli hpd (on_projs _ _ _ _ _ _ hps))).
   change (match nth_error fields (nfields - S k) with
     | Some d => on_proj md id ind.(inductive_mind) ind.(inductive_ind) k pd d
     | None => False end) in hp.

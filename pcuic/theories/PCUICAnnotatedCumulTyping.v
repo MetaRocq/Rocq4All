@@ -4,12 +4,12 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICGlobalEnv PCUICTyping
   PCUICCumulativitySpec PCUICConversionBoundary PCUICBranchInstantiation
-  PCUICIrrelevantIota PCUICProjectionConversion PCUICAnnotatedTypingBoundary.
+  PCUICIrrelevantIota PCUICProjectionConversion PCUICAnnotatedTypingBoundary
+  PCUICWfUniverses.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 
@@ -44,7 +44,7 @@ Proof.
   assert (cs' : compare_sort Σ Conv s' s) by (unfold s, s'; rw compare_sort_type; symmetry; exact hu).
   assert (hj : forall Δ, wf_local Σ Δ ->
     lift_typing typing Σ Δ (j_vass_s {| binder_name := nAnon; binder_relevance := rel_of_Type |} (tSort s) (Sort.super s))).
-  { intros Δ wfΔ. refine (tt, (Sort.super s; (type_Sort _ _ _ wfΔ wfs, conj eq_refl _))).
+  { intros Δ wfΔ. refine (tt, (Sort.super s; (type_Sort _ _ _ wfΔ wfs, box (conj eq_refl _)))).
     apply relevance_super. }
   assert (sortconv : forall Δ, wf_local Σ Δ -> cumulSpec0 typing Σ Δ Conv (tSort s) (tSort s') (tSort (Sort.super s))).
   { intros Δ wfΔ. eapply cumul_Cumul.
@@ -52,7 +52,7 @@ Proof.
     - apply type_Sort; [exact wfΔ|apply wf_sort_super'; exact wfs].
     - apply cumul_Sort; [exact wfΔ|apply wf_sort_super'; exact wfs'|apply wf_sort_super'; exact wfs|].
       apply compare_sort_super'. exact cs'. }
-  eapply type_Cumul; [exact (type_Prim _ _ (primArray; primArrayModel a') prim_ty cdecl wfΓ hprim hdecl hinv' hp')|exact sorted|].
+  eapply type_Conv; [exact (type_Prim _ _ (primArray; primArrayModel a') prim_ty cdecl wfΓ hprim hdecl hinv' hp')|exact sorted|].
   apply cumul_Sym.
   rw !prim_type_equation_4. cbn zeta. fold s s'.
   change (tSort s) with ((tSort s){0 := a.(array_type)}) at 3.
@@ -73,6 +73,107 @@ Proof.
   - exact hty.
 Qed.
 
+(** Explicit universe lifts (TO_REVIEW 1.12). *)
+
+(** A code of a sort is a code of any sort equal to it. *)
+Lemma conv_boundary_sort_retype {Γ X a b} :
+  Σ ;;; Γ |- X : tSort a -> wf_sort Σ b -> compare_sort Σ Conv a b ->
+  Σ ;;; Γ |- X : tSort b.
+Proof.
+  intros h wb e.
+  pose proof (wfΓ := typing_wf_local h).
+  pose proof (wa := typing_wf_sort wfΣ h).
+  eapply type_Conv; [exact h| |].
+  - apply type_Sort; [exact wfΓ|exact wb].
+  - apply cumul_Sort; assumption.
+Qed.
+
+Lemma conv_boundary_Raise {Γ t u A s s'} :
+  conv_boundary (Σ := Σ) Γ t u A -> Σ ;;; Γ |- A : tSort s -> wf_sort Σ s' ->
+  leq_sort (global_ext_constraints Σ) s s' ->
+  conv_boundary (Σ := Σ) Γ t u (tUp s s' A).
+Proof. intros [ht hu] hA ws l. split; eapply type_Raise; eassumption. Qed.
+
+Lemma conv_boundary_Lower {Γ t u A s s'} :
+  conv_boundary (Σ := Σ) Γ t u (tUp s s' A) -> Σ ;;; Γ |- A : tSort s -> wf_sort Σ s' ->
+  leq_sort (global_ext_constraints Σ) s s' ->
+  conv_boundary (Σ := Σ) Γ t u A.
+Proof. intros [ht hu] hA ws l. split; eapply type_Lower; eassumption. Qed.
+
+Lemma conv_boundary_Up {Γ A A' s s' t t'} :
+  wf_sort Σ s -> wf_sort Σ s' -> wf_sort Σ t -> wf_sort Σ t' ->
+  compare_sort Σ Conv s t -> compare_sort Σ Conv s' t' ->
+  leq_sort (global_ext_constraints Σ) s s' -> leq_sort (global_ext_constraints Σ) t t' ->
+  conv_boundary (Σ := Σ) Γ A A' (tSort s) ->
+  conv_boundary (Σ := Σ) Γ (tUp s s' A) (tUp t t' A') (tSort s').
+Proof.
+  intros ws ws' wt wt' cst cs't' l lt [hA hA'].
+  split.
+  - apply type_Up; assumption.
+  - apply (conv_boundary_sort_retype (a := t')); [|exact ws'|exact (compare_sort_sym' cs't')].
+    apply type_Up; [exact (conv_boundary_sort_retype hA' wt cst)|exact wt'|exact lt].
+Qed.
+
+Lemma conv_boundary_up_refl {Γ A s s'} :
+  Σ ;;; Γ |- A : tSort s -> wf_sort Σ s' -> compare_sort Σ Conv s s' ->
+  conv_boundary (Σ := Σ) Γ (tUp s s' A) A (tSort s').
+Proof.
+  intros hA ws' e. split.
+  - apply type_Up; [exact hA|exact ws'|now apply eq_leq_sort].
+  - exact (conv_boundary_sort_retype hA ws' e).
+Qed.
+
+Lemma conv_boundary_up_up {Γ A s s' s''} :
+  Σ ;;; Γ |- A : tSort s -> wf_sort Σ s' -> wf_sort Σ s'' ->
+  leq_sort (global_ext_constraints Σ) s s' -> leq_sort (global_ext_constraints Σ) s' s'' ->
+  conv_boundary (Σ := Σ) Γ (tUp s' s'' (tUp s s' A)) (tUp s s'' A) (tSort s'').
+Proof.
+  intros hA ws' ws'' l1 l2. split.
+  - apply type_Up; [apply type_Up; assumption|exact ws''|exact l2].
+  - apply type_Up; [exact hA|exact ws''|etransitivity; eassumption].
+Qed.
+
+Lemma conv_boundary_up_Prod {Γ na A B sA sB s'} :
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  Σ ;;; Γ ,, vass na sA A |- B : tSort sB ->
+  wf_sort Σ s' ->
+  leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s' ->
+  conv_boundary (Σ := Σ) Γ (tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B))
+    (tProd na sA s' A (tUp sB s' B)) (tSort s').
+Proof.
+  intros hj hB ws' l.
+  destruct (sort_of_product_up _ _ _ _ l) as [lB e].
+  split.
+  - apply type_Up; [apply type_Prod; assumption|exact ws'|exact l].
+  - apply (conv_boundary_sort_retype (a := Sort.sort_of_product sA s')); [|exact ws'|exact e].
+    apply type_Prod; [exact hj|apply type_Up; assumption].
+Qed.
+
+Lemma sort_of_product_mono_dom φ s1 s1' s2 :
+  leq_sort φ s1 s1' ->
+  leq_sort φ (Sort.sort_of_product s1 s2) (Sort.sort_of_product s1' s2).
+Proof.
+  destruct s2 as [| | u2], s1 as [| | u1], s1' as [| | u1']; cbn => //= h.
+  all: try reflexivity.
+  all: unfold leq_universe, leq0_universe in *;
+    intros v Hv; try specialize (h v Hv); rw ?val_sup in h |- *; lia.
+Qed.
+
+Lemma conv_boundary_up_dom {Γ na A B s1 s1' s2} :
+  lift_typing typing Σ Γ (j_vass_s na A s1) ->
+  Σ ;;; Γ ,, vass na s1 A |- B : tSort s2 ->
+  Σ ;;; Γ ,, vass na s1' (tUp s1 s1' A) |- B : tSort s2 ->
+  wf_sort Σ s1' -> wf_sort Σ (Sort.sort_of_product s1' s2) ->
+  leq_sort (global_ext_constraints Σ) s1 s1' ->
+  conv_boundary (Σ := Σ) Γ (tProd na s1' s2 (tUp s1 s1' A) B)
+    (tUp (Sort.sort_of_product s1 s2) (Sort.sort_of_product s1' s2) (tProd na s1 s2 A B))
+    (tSort (Sort.sort_of_product s1' s2)).
+Proof.
+  intros hj hB hB' w1 w2 l. split.
+  - apply type_Prod; [exact (lift_typing_vass_up hj w1 l)|exact hB'].
+  - apply type_Up; [apply type_Prod; assumption|exact w2|exact (sort_of_product_mono_dom _ _ _ _ l)].
+Qed.
+
 Theorem cumul_typing Γ pb t u A :
   @cumulSpec0 cf gc typing Σ Γ pb t u A ->
   conv_boundary (Σ := Σ) Γ t u A.
@@ -84,7 +185,9 @@ Proof.
       conv_boundary_Ind, conv_boundary_Construct, conv_boundary_Sort, conv_boundary_Const, conv_boundary_App, conv_boundary_Lambda,
       conv_boundary_Prod, conv_boundary_LetIn, conv_boundary_Fix, conv_boundary_CoFix, conv_boundary_beta, conv_boundary_zeta,
       conv_boundary_rel, conv_boundary_fix, conv_boundary_delta, conv_boundary_quot, conv_boundary_PI, conv_boundary_η_fun,
-      conv_boundary_η_record, conv_boundary_Proj, iota_rel_conv_boundary, iota_irrel_conv_boundary.
+      conv_boundary_η_record, conv_boundary_Proj, iota_rel_conv_boundary, iota_irrel_conv_boundary,
+      conv_boundary_Raise, conv_boundary_Lower, conv_boundary_Up, conv_boundary_up_refl,
+      conv_boundary_up_up, conv_boundary_up_Prod, conv_boundary_up_dom.
   - split; [eapply typing_case_redex|assumption].
     all: try eassumption.
     all: shelve.

@@ -5,7 +5,10 @@ the calculus, their stability properties, and the deep normalization theory
 used to decide conversion. The list of compiled files is
 [`../_RocqProject.in`](../_RocqProject.in); every file below is in it.
 
-Global declaration well-formedness is parameterized by `PositivityCriterion`.
+Global declaration well-formedness is parameterized by `PositivityCriterion`,
+like the guard by `GuardChecker`; the production instance is opt-in through
+[PCUICPositivityDefault](PCUICPositivityDefault.v), as are the `PositivityStable`
+instances and the production `PositivityReduction`.
 The default conversion-aware criterion and the ordinary nested alternative
 implement `PositivityStable`; see [the interface and its logical boundary](../../docs/abstract-positivity.md).
 
@@ -20,7 +23,7 @@ implement `PositivityStable`; see [the interface and its logical boundary](../..
   [PCUICAst](PCUICAst.v).
 - **Typed conversion.** There is no untyped reduction or cumulativity relation.
   Conversion is `cumulSpec0`, a judgment `Σ ;;; Γ ⊢ t ≤s[pb] u : A` indexed by
-  a type, defined mutually with typing (`type_Cumul` stores a conversion
+  a type, defined mutually with typing (`type_Conv` stores a conversion
   derivation). Most stability results are therefore proved simultaneously
   for typing and conversion.
 - **Conv/Typ split.** Files named `*Conv.v` (in `Conversion/`) hold the
@@ -106,7 +109,7 @@ implement `PositivityStable`; see [the interface and its logical boundary](../..
 | [PCUICIndexedSingletonTests](PCUICIndexedSingletonTests.v) | Tests of index recovery and of the boundary of singleton elimination
 | [PCUICTyping](PCUICTyping.v) | Typing derivations, well-formed environments (`wf`), `typing_size` and `env_prop`
 | [PCUICConversionChain](PCUICConversionChain.v) | Heterogeneous chains of typed conversion steps
-| [PCUICCumulSize](PCUICCumulSize.v) | A size counting the conversion premise of `type_Cumul`, for simultaneous induction on typing and conversion
+| [PCUICCumulSize](PCUICCumulSize.v) | A size counting the conversion premise of `type_Conv`, for simultaneous induction on typing and conversion
 
 ### Global environment
 
@@ -176,7 +179,7 @@ implement `PositivityStable`; see [the interface and its logical boundary](../..
 | [PCUICNormalDerivationTests](Conversion/PCUICNormalDerivationTests.v) | Regression examples for computational normalization
 | [PCUICNormalCertificate](Conversion/PCUICNormalCertificate.v) | Certified deep normalization, with typing evidence (`TypingCertificates`)
 | [PCUICNormalCertificateRename](Conversion/PCUICNormalCertificateRename.v) | Renaming a normalization certificate
-| [PCUICNormalInjectivity](Conversion/PCUICNormalInjectivity.v) | Injectivity interfaces: `Property1`, `Property2App`, `DeclarativeNeutralInjectivity`, `CertifiedNeutralAppComparison`
+| [PCUICNormalInjectivity](Conversion/PCUICNormalInjectivity.v) | Injectivity interfaces: `DeepTypeCtorInjStatement`, `NeutralAppInjStatement`, `DeclarativeNeutralInjectivity`, `CertifiedNeutralAppComparison`
 | [PCUICProductSortAgreement](Conversion/PCUICProductSortAgreement.v) | Regression test: products with compared, not shared, sorts
 | [PCUICNormalValueInjectivity](Conversion/PCUICNormalValueInjectivity.v) | Information about canonical values obtained from declarative conversion
 | [PCUICContextSelfInstantiation](Conversion/PCUICContextSelfInstantiation.v) | Instantiating a telescope by its own variables, unfolding its definitions

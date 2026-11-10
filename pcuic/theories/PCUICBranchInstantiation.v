@@ -11,7 +11,6 @@ From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Set Default Goal Selector "!".
@@ -188,13 +187,13 @@ Lemma inversion_tConstruct_decl {Γ ind k ui args T} :
   ∑ mdecl idecl cdecl, declared_constructor Σ (ind, k) mdecl idecl cdecl
     × consistent_instance_ext Σ mdecl.(ind_universes) ui.
 Proof using wfΣ gc.
-  intro h. depind h; [|eauto]. do 3 eexists; split; eassumption.
+  intro h. depind h; [|eauto..]. do 3 eexists; split; eassumption.
 Qed.
 
 (** The constructor's congruence asks for BOTH instances to be declared.  The
     scrutinee's typing carries that for its own instance: typing is syntax
     directed, so the derivation of a constructor node ends with
-    [type_Construct] followed by trailing [type_Cumul] steps, and the
+    [type_Construct] followed by trailing [type_Conv] steps, and the
     declaration it names is the one declaredness already fixes. *)
 Lemma constructor_instance_consistent {Γ ind k ui args T md' id' cd'} :
   declared_constructor Σ (ind, k) md' id' cd' ->
@@ -266,7 +265,7 @@ Proof using wfΣ gc gcc positivity_stable.
     - exact (constructor_instance_consistent (conj hd hcd) hc).
     - now symmetry.
     - exact (cumul_ctx_inst_refl hi). }
-  eapply type_Cumul; [exact hredty| |].
+  eapply type_Conv; [exact hredty| |].
   - exact (case_type_sorting hd hp hs hc).
   - exact (case_type_scrutinee_conv hd hp hs hc0 hc hcconv).
 Qed.

@@ -15,12 +15,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumul
   PCUICWfUniverses PCUICAlphaAdmissible PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalSound PCUICNormalComplete
-  PCUICNormalFormEquality PCUICNormalStructuralComplete.
+  PCUICNormalFormEquality PCUICNormalStructuralComplete PCUICChainCollapse.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From Stdlib Require Import ssreflect ssrbool.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Import TypingCertificates.
@@ -45,16 +44,26 @@ Proof.
   apply snaf_proof.
 Qed.
 
+(** A proof form is never read at a weak-head normal type, including
+    through the raises over lifts (TO_REVIEW 1.12, note 17). *)
+Lemma deep_normal_whnf_not_proof {cf : checker_flags} {gc : GuardChecker} {Σ Γ t p A nA s} :
+  deep_normal_whnf Σ Γ t (nfProof p) A nA s -> False.
+Proof.
+  revert t nA s. induction A; intros t0 nA0 s0 cert;
+    unfold deep_normal_whnf in cert; depelim cert; try discriminate.
+  all: try match goal with
+    h : certified_derivation _ (nj_neutral _ _ (nfProof _) _ _) |- _ =>
+      pose proof (normal_derivation_neutral_nf Σ _ h) as impossible;
+      discriminate impossible
+    end.
+  all: eapply IHA; eassumption.
+Qed.
+
 Lemma deep_normal_proof_sort {cf : checker_flags} {gc : GuardChecker} {Σ Γ t p A nA s} :
   deep_normal Σ Γ t (nfProof p) A nA s -> s = sSProp.
 Proof.
   intro cert. unfold deep_normal in cert. depelim cert.
-  - unfold deep_normal_whnf in cert3. depelim cert3; try discriminate.
-    all: exfalso. match goal with
-      h : certified_derivation _ (nj_neutral _ _ (nfProof _) _ _) |- _ =>
-        pose proof (normal_derivation_neutral_nf Σ _ h) as impossible;
-        discriminate impossible
-    end.
+  - exfalso. exact (deep_normal_whnf_not_proof cert3).
   - reflexivity.
 Qed.
 
@@ -187,7 +196,7 @@ End DeclarativeAtomicComparison.
 
 Section DeclarativeApplicationInjectivity.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
 (** A neutral type remains neutral when its certified type form is exposed. *)
 Lemma deep_type_whne_certificate {Γ t n s} :
@@ -206,20 +215,24 @@ Proof.
   - exfalso. exact (deep_whne_not_product Σ Γ _ _ _ _ _ neutral).
   - exfalso. exact (deep_whne_not_ind Σ Γ _ _ _ neutral).
   - eexists. eexists. eassumption.
+  - exfalso. exact (deep_whne_not_up Σ Γ _ _ _ neutral).
 Qed.
 
-(** Declarative application injectivity and type-constructor injectivity
-    also connect the two stored product annotations. *)
-Lemma property2app_annotation_agreement
-    (injective : Property2App Σ)
+(** Declarative application injectivity relates the two stored product
+    annotations up to lifts: both are types of the second head, so they are
+    related by a chain, which collapses to [lagree] (domains convert,
+    codomains are related by chains).  Constructor agreement of the two
+    products is false with lifts, since a head may be stored at a product
+    with a lifted codomain (TO_REVIEW 1.12, note 18). *)
+Lemma neutral_app_inj_annotation_agreement
+    (injective : NeutralAppInjStatement Σ)
     Γ na na' sa sa' sb sb' A A' B B' f g a b r :
   isFixApp f = false -> isFixApp g = false ->
   whne Σ Γ (tApp na sa sb A B f a) ->
   whne Σ Γ (tApp na' sa' sb' A' B' g b) ->
   cumulSpec0 typing Σ Γ Conv
     (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' g b) (tSort r) ->
-  deep_type_ctor_agree Σ Γ Conv
-    (tProd na sa sb A B) (tProd na' sa' sb' A' B').
+  @lagree _ _ Σ Γ (tProd na sa sb A B) (tProd na' sa' sb' A' B').
 Proof.
   intros ordinary ordinary' neutral neutral' converted.
   destruct (injective Γ na na' sa sa' sb sb' A A' B B' f g a b r
@@ -228,14 +241,9 @@ Proof.
   destruct (inversion_App_parts typed) as [binder [body [function argument]]].
   destruct (inversion_App_parts typed') as [binder' [body' [function' argument']]].
   pose proof (type_Prod Σ Γ na A B sa sb binder body) as product.
-  pose proof (type_Prod Σ Γ na' A' B' sa' sb' binder' body') as product'.
-  assert (compatible : cumulSpec0 typing Σ Γ Conv
-    (tProd na sa sb A B) (tProd na' sa' sb' A' B')
-    (tSort (Sort.sort_of_product sa sb))).
-  { apply (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort wfΣ).
-    - exact (typing_unique wfΣ Γ g _ _ (cumul_typing wfΣ _ _ _ _ _ heads).2 function').
-    - exact product. }
-  eapply hInj; [apply dn_whnf_prod|apply dn_whnf_prod|exact product|exact product'|exact compatible].
+  exact (chain_lagree wfΣ hNorm hInj product (dn_whnf_prod _ _ _ _ _ _ _)
+    (dn_whnf_prod _ _ _ _ _ _ _)
+    (typing_unique wfΣ Γ g _ _ (cumul_typing wfΣ _ _ _ _ _ heads).2 function')).
 Qed.
 
 (** Declarative injectivity supplies the component conversions. Completeness
@@ -256,14 +264,16 @@ Lemma neutral_app_comparison_from_declarative_agreement
     declarative_neutral_agree Σ Γ f g ->
     cumulSpec0 typing Σ Γ Conv f g (tProd na sa sb A B) ->
     normal_form_eqb Σ nf mf = true) ->
-  (cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ->
-    @TypeComparisonCompleteAt cf gc Σ Γ A A') ->
+  (Chain Σ Γ A A' ->
+    forall nA mA,
+      deep_type Σ Γ A nA sa -> deep_type Σ Γ A' mA sa' ->
+      normal_type_el_eqb Σ sa nA sa' mA = true) ->
   (normal_ctx_bridge Σ (Γ ,, vass na sa A) (Γ ,, vass na' sa' A') ->
-    cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv B B' (tSort sb) ->
+    Chain Σ (Γ ,, vass na sa A) B B' ->
     forall nB mB,
       deep_type Σ (Γ ,, vass na sa A) B nB sb ->
       deep_type Σ (Γ ,, vass na' sa' A') B' mB sb' ->
-      normal_form_eqb Σ nB mB = true) ->
+      normal_type_el_eqb Σ sb nB sb' mB = true) ->
   (cumulSpec0 typing Σ Γ Conv a b A ->
     forall narg marg nA mA,
       deep_normal Σ Γ a narg A nA sa ->
@@ -273,16 +283,13 @@ Lemma neutral_app_comparison_from_declarative_agreement
 Proof.
   intros ordinary ordinary' converted left right
     headComplete domainComplete codomainComplete argComplete.
-  dependent destruction converted.
-  rename e into binders, c into domainSort, c0 into codomainSort,
-    c1 into domains, c2 into codomains, c3 into heads, c4 into args.
-  match goal with h : declarative_neutral_agree Σ Γ f g |- _ =>
-    pose proof h as headAgreement
-  end.
-  assert (equalDomainSort : normal_sort_eqb Σ sa sa' = true).
-  { apply normal_sort_eqb_spec. exact domainSort. }
-  assert (equalCodomainSort : normal_sort_eqb Σ sb sb' = true).
-  { apply normal_sort_eqb_spec. exact codomainSort. }
+  destruct (declarative_neutral_app_left converted)
+    as (na'' & sa'' & sb'' & A'' & B'' & g' & b' & node & binders & domainSort
+        & codomainSort & domains & codomains & heads & args & headAgreement).
+  noconf node.
+  assert (equalDomainSort :
+    (relevance_of_sort sa == relevance_of_sort sa') = true).
+  { now rw domainSort eqb_refl. }
   assert (equalBinder : (na.(binder_relevance) == na'.(binder_relevance)) = true).
   { unfold eq_binder_annot in binders. now rw binders eqb_refl. }
   destruct (normal_derivation_neutral_app_form _ left ordinary)
@@ -295,19 +302,19 @@ Proof.
   destruct (normal_derivation_neutral_app_inv right)
     as (na1 & A1 & B1 & g0 & b0 & Sg & Tg & node' & rel' & binder' & function' & head' & dom' & cod' & arg').
   noconf node. noconf node'.
-  pose proof (domainComplete domains _ _ _ _ dom dom') as domainEqual.
-  pose proof (normal_ctx_bridge_vass wfΣ
+  pose proof (domainComplete domains _ _ dom dom') as domainEqual.
+  pose proof (normal_ctx_bridge_vass_chain wfΣ
     (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ dom)))
     (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod))
     (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod'))
-    binders domains equalDomainSort) as contextBridge.
+    domains) as contextBridge.
   pose proof (codomainComplete contextBridge codomains
     _ _ cod cod') as codomainEqual.
   pose proof (headComplete _ _ _ _ _ _ head head' headAgreement heads) as headEqual.
   pose proof (argComplete args _ _ _ _ arg arg') as argumentEqual.
   cbn [normal_form_eqb].
-  now rw equalBinder equalDomainSort equalCodomainSort
-    domainEqual codomainEqual headEqual argumentEqual.
+  now rw equalBinder equalDomainSort domainEqual headEqual argumentEqual
+    codomainSort codomainEqual eqb_refl.
 Qed.
 
 (** Full source injectivity gives the application step at every positive
@@ -326,14 +333,16 @@ Lemma neutral_app_comparison_from_full_injectivity
     declarative_neutral_agree Σ Γ f g ->
     cumulSpec0 typing Σ Γ Conv f g (tProd na sa sb A B) ->
     normal_form_eqb Σ nf mf = true) ->
-  (cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ->
-    @TypeComparisonCompleteAt cf gc Σ Γ A A') ->
+  (Chain Σ Γ A A' ->
+    forall nA mA,
+      deep_type Σ Γ A nA sa -> deep_type Σ Γ A' mA sa' ->
+      normal_type_el_eqb Σ sa nA sa' mA = true) ->
   (normal_ctx_bridge Σ (Γ ,, vass na sa A) (Γ ,, vass na' sa' A') ->
-    cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv B B' (tSort sb) ->
+    Chain Σ (Γ ,, vass na sa A) B B' ->
     forall nB mB,
       deep_type Σ (Γ ,, vass na sa A) B nB sb ->
       deep_type Σ (Γ ,, vass na' sa' A') B' mB sb' ->
-      normal_form_eqb Σ nB mB = true) ->
+      normal_type_el_eqb Σ sb nB sb' mB = true) ->
   (cumulSpec0 typing Σ Γ Conv a b A ->
     forall narg marg nA mA,
       deep_normal Σ Γ a narg A nA sa ->
@@ -359,9 +368,11 @@ Proof.
 Qed.
 
 Lemma neutral_app_comparison_from_components
-    (injective : Property2App Σ)
+    (injective : NeutralAppInjStatement Σ)
     Γ na na' sa sa' sb sb' A A' B B' f g a b r n m Tx Ty sx sy :
   isFixApp f = false -> isFixApp g = false ->
+  deep_type_ctor_agree Σ Γ Conv
+    (tProd na sa sb A B) (tProd na' sa' sb' A' B') ->
   cumulSpec0 typing Σ Γ Conv
     (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' g b) (tSort r) ->
   deep_neutral Σ Γ (tApp na sa sb A B f a) n Tx sx ->
@@ -370,14 +381,16 @@ Lemma neutral_app_comparison_from_components
     deep_neutral Σ Γ f nf Tf Sf -> deep_neutral Σ Γ g mf Tg Sg ->
     cumulSpec0 typing Σ Γ Conv f g (tProd na sa sb A B) ->
     normal_form_eqb Σ nf mf = true) ->
-  (cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ->
-    @TypeComparisonCompleteAt cf gc Σ Γ A A') ->
+  (Chain Σ Γ A A' ->
+    forall nA mA,
+      deep_type Σ Γ A nA sa -> deep_type Σ Γ A' mA sa' ->
+      normal_type_el_eqb Σ sa nA sa' mA = true) ->
   (normal_ctx_bridge Σ (Γ ,, vass na sa A) (Γ ,, vass na' sa' A') ->
-    cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv B B' (tSort sb) ->
+    Chain Σ (Γ ,, vass na sa A) B B' ->
     forall nB mB,
       deep_type Σ (Γ ,, vass na sa A) B nB sb ->
       deep_type Σ (Γ ,, vass na' sa' A') B' mB sb' ->
-      normal_form_eqb Σ nB mB = true) ->
+      normal_type_el_eqb Σ sb nB sb' mB = true) ->
   (cumulSpec0 typing Σ Γ Conv a b A ->
     forall narg marg nA mA,
       deep_normal Σ Γ a narg A nA sa ->
@@ -385,21 +398,21 @@ Lemma neutral_app_comparison_from_components
       normal_form_eqb Σ narg marg = true) ->
   normal_form_eqb Σ n m = true.
 Proof.
-  intros ordinary ordinary' converted left right
+  intros ordinary ordinary' annotationAgreement converted left right
     headComplete domainComplete codomainComplete argComplete.
   pose proof (normal_derivation_neutral_whne wfΣ left) as neutral.
   pose proof (normal_derivation_neutral_whne wfΣ right) as neutral'.
   destruct (injective Γ na na' sa sa' sb sb' A A' B B' f g a b r
     ordinary ordinary' neutral neutral' converted) as [heads args].
-  pose proof (property2app_annotation_agreement injective
-    Γ na na' sa sa' sb sb' A A' B B' f g a b r
-    ordinary ordinary' neutral neutral' converted) as annotationAgreement.
   destruct (deep_product_agreement annotationAgreement)
     as [binders [domainSort [domainWf [codomainSort [codomainWf [domains codomains]]]]]].
-  assert (equalDomainSort : normal_sort_eqb Σ sa sa' = true).
-  { apply normal_sort_eqb_spec. exact domainSort. }
-  assert (equalCodomainSort : normal_sort_eqb Σ sb sb' = true).
-  { apply normal_sort_eqb_spec. exact codomainSort. }
+  pose proof (pbchain_chain codomains) as codomainChain.
+  assert (equalDomainSort :
+    (relevance_of_sort sa == relevance_of_sort sa') = true).
+  { now rw domainSort eqb_refl. }
+  assert (equalCodomainRel :
+    (relevance_of_sort sb == relevance_of_sort sb') = true).
+  { now rw codomainSort eqb_refl. }
   assert (equalBinder : (na.(binder_relevance) == na'.(binder_relevance)) = true).
   { unfold eq_binder_annot in binders. now rw binders eqb_refl. }
   destruct (normal_derivation_neutral_app_form _ left ordinary)
@@ -412,19 +425,19 @@ Proof.
   destruct (normal_derivation_neutral_app_inv right)
     as (na1 & A1 & B1 & g0 & b0 & Sg & Tg & node' & rel' & binder' & function' & head' & dom' & cod' & arg').
   noconf node. noconf node'.
-  pose proof (domainComplete (sconv_conv domains) _ _ _ _ dom dom') as domainEqual.
-  pose proof (normal_ctx_bridge_vass wfΣ
+  pose proof (domainComplete domains _ _ dom dom') as domainEqual.
+  pose proof (normal_ctx_bridge_vass_chain wfΣ
     (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ dom)))
     (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod))
     (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod'))
-    binders (sconv_conv domains) equalDomainSort) as contextBridge.
-  pose proof (codomainComplete contextBridge (sconv_conv codomains)
+    domains) as contextBridge.
+  pose proof (codomainComplete contextBridge codomainChain
     _ _ cod cod') as codomainEqual.
   pose proof (headComplete _ _ _ _ _ _ head head' heads) as headEqual.
   pose proof (argComplete args _ _ _ _ arg arg') as argumentEqual.
   cbn [normal_form_eqb].
-  now rw equalBinder equalDomainSort equalCodomainSort
-    domainEqual codomainEqual headEqual argumentEqual.
+  now rw equalBinder equalDomainSort domainEqual headEqual argumentEqual
+    equalCodomainRel codomainEqual.
 Qed.
 
 (** Projection agreement supplies the declared parameter telescope and
@@ -485,10 +498,12 @@ Qed.
     type-valued argument forms compare using declarative application
     injectivity. The target certificates and annotations may differ. *)
 Lemma neutral_app_structural_comparison
-    (injective : Property2App Σ)
+    (injective : NeutralAppInjStatement Σ)
     Γ na na' sa sa' sb sb' A A' B B' f a b r
     nf nA nB narg m Tx Ty sx sy :
   isFixApp f = false ->
+  deep_type_ctor_agree Σ Γ Conv
+    (tProd na sa sb A B) (tProd na' sa' sb' A' B') ->
   structural_type_form nA -> structural_type_form nB ->
   structural_type_form narg ->
   cumulSpec0 typing Σ Γ Conv
@@ -498,26 +513,30 @@ Lemma neutral_app_structural_comparison
   deep_neutral Σ Γ (tApp na' sa' sb' A' B' f b) m Ty sy ->
   normal_form_eqb Σ (nfApp na.(binder_relevance) sa sb nf nA nB narg) m = true.
 Proof.
-  intros ordinary domainShape codomainShape argumentShape converted left right.
+  intros ordinary annotationAgreement domainShape codomainShape argumentShape converted left right.
   destruct (normal_derivation_neutral_app_inv left)
     as (na0 & A0 & B0 & f0 & a0 & Sf & Tf & node & rel & binder & function & head & dom & cod & arg).
   noconf node.
   eapply (neutral_app_comparison_from_components injective);
-    [exact ordinary|exact ordinary|exact converted|exact left|exact right| | | |].
+    [exact ordinary|exact ordinary|exact annotationAgreement|exact converted|exact left|exact right| | | |].
   - intros nf0 mf0 Tf0 Tg0 Sf0 Sg0 head0 head1 _.
     exact (normal_derivation_determinism wfΣ hNorm hInj _ head0 _ _ _ head1).1.
-  - intros domains nf0 mf0 s0 s1 dom0 dom1.
-    pose proof (structural_type_comparison_complete wfΣ hInj _ domainShape
-      _ _ _ _ _ _ _ _
+  - intros domains nf0 mf0 dom0 dom1.
+    pose proof (structural_chain_el_comparison_complete wfΣ hNorm hInj _ domainShape
+      _ _ _ _ _ _ _
       (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ dom)))
       dom dom1 domains) as agrees.
-    exact (normal_form_eqb_trans _ _ _ _
-      (normal_form_eqb_sym _ _ _ (deep_type_unique wfΣ hNorm hInj dom dom0).1) agrees).
+    refine (normal_type_el_eqb_trans _ _ _ _ _ _ _
+      (normal_form_eqb_el _ _ _ _ _
+        (normal_form_eqb_sym _ _ _ (deep_type_unique wfΣ hNorm hInj dom dom0).1)
+        (normal_sort_eqb_refl _ _)) agrees).
   - intros bridge codomains nf0 mf0 cod0 cod1.
-    pose proof (structural_type_comparison_complete wfΣ hInj _ codomainShape
-      _ _ _ _ _ _ _ _ bridge cod cod1 codomains) as agrees.
-    exact (normal_form_eqb_trans _ _ _ _
-      (normal_form_eqb_sym _ _ _ (deep_type_unique wfΣ hNorm hInj cod cod0).1) agrees).
+    pose proof (structural_chain_el_comparison_complete wfΣ hNorm hInj _ codomainShape
+      _ _ _ _ _ _ _ bridge cod cod1 codomains) as agrees.
+    refine (normal_type_el_eqb_trans _ _ _ _ _ _ _
+      (normal_form_eqb_el _ _ _ _ _
+        (normal_form_eqb_sym _ _ _ (deep_type_unique wfΣ hNorm hInj cod cod0).1)
+        (normal_sort_eqb_refl _ _)) agrees).
   - intros arguments nf0 mf0 nA0 mA0 arg0 arg1.
     pose proof (deep_normal_structural_comparison wfΣ hNorm hInj
       argumentShape arg arg1 arguments) as agrees.
@@ -563,18 +582,22 @@ Proof.
       exact (normal_form_eqb_trans _ _ _ _
         (normal_form_eqb_sym _ _ _ (normal_derivation_determinism wfΣ hNorm hInj _ hf _ _ _ hf0).1)
         equal).
-    + intros domains nf0 mf0 s0 s1 dom0 dom1.
-      pose proof (structural_type_comparison_complete wfΣ hInj _ domShape
-        _ _ _ _ _ _ _ _
+    + intros domains nf0 mf0 dom0 dom1.
+      pose proof (structural_chain_el_comparison_complete wfΣ hNorm hInj _ domShape
+        _ _ _ _ _ _ _
         (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ dom)))
         dom dom1 domains) as equal.
-      exact (normal_form_eqb_trans _ _ _ _
-        (normal_form_eqb_sym _ _ _ (deep_type_unique wfΣ hNorm hInj dom dom0).1) equal).
+      refine (normal_type_el_eqb_trans _ _ _ _ _ _ _
+        (normal_form_eqb_el _ _ _ _ _
+          (normal_form_eqb_sym _ _ _ (deep_type_unique wfΣ hNorm hInj dom dom0).1)
+          (normal_sort_eqb_refl _ _)) equal).
     + intros bridge codomains nf0 mf0 cod0 cod1.
-      pose proof (structural_type_comparison_complete wfΣ hInj _ codShape
-        _ _ _ _ _ _ _ _ bridge cod cod1 codomains) as equal.
-      exact (normal_form_eqb_trans _ _ _ _
-        (normal_form_eqb_sym _ _ _ (deep_type_unique wfΣ hNorm hInj cod cod0).1) equal).
+      pose proof (structural_chain_el_comparison_complete wfΣ hNorm hInj _ codShape
+        _ _ _ _ _ _ _ bridge cod cod1 codomains) as equal.
+      refine (normal_type_el_eqb_trans _ _ _ _ _ _ _
+        (normal_form_eqb_el _ _ _ _ _
+          (normal_form_eqb_sym _ _ _ (deep_type_unique wfΣ hNorm hInj cod cod0).1)
+          (normal_sort_eqb_refl _ _)) equal).
     + intros arguments nf0 mf0 nA0 mA0 arg0 arg1.
       assert (equal : normal_form_eqb Σ narg mf0 = true).
       { destruct argShape as [narg argShape|proposition].
@@ -611,17 +634,19 @@ Proof.
   - exfalso. now eapply deep_whne_not_product.
   - exfalso. now eapply deep_whne_not_ind.
   - assumption.
+  - exfalso. now eapply deep_whne_not_up.
 Qed.
 
 Lemma deep_type_whnf_whne_certificate {Γ A n S} :
   whne Σ Γ A -> deep_type_whnf Σ Γ A n S ->
-  ∑ s' U, deep_neutral Σ Γ A n (tSort s') U.
+  ∑ T U, deep_neutral Σ Γ A n T U.
 Proof.
   intros neutral cert. unfold deep_type_whnf in cert. depelim cert.
   - exfalso. now eapply deep_whne_not_sort.
   - exfalso. now eapply deep_whne_not_product.
   - exfalso. now eapply deep_whne_not_ind.
   - eexists. eexists. eassumption.
+  - exfalso. now eapply deep_whne_not_up.
 Qed.
 
 (** Comparison of type-valued neutral spines, including reduction of their
@@ -644,7 +669,7 @@ Proof.
     redLeft redRight converted) as headConv.
   destruct (deep_type_whnf_neutral_inv Γ A0 n S
     (structural_neutral_form_neutral n shape) headLeft)
-    as [sA [UA [neLeft sortsLeft]]].
+    as [sA [UA neLeft]].
   pose proof (normal_derivation_neutral_whne wfΣ neLeft) as neutralLeft.
   pose proof (hInj Γ Conv A0 B0 S S' S
     (dn_whnf_ne Σ Γ A0 neutralLeft) (deep_type_red_whnf redRight)
@@ -667,7 +692,7 @@ Corollary structural_neutral_type_comparison_iff
 Proof.
   intros shape left right. split.
   - intro equal.
-    exact (normal_derivation_comparison_sound wfΣ _ left
+    exact ((normal_derivation_comparison_sound wfΣ _ left).1
       Γ Γ A B m S S'
       (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ left)))
       left right equal).
@@ -676,32 +701,28 @@ Qed.
 
 Corollary structural_neutral_type_chain_comparison
     (injective : DeclarativeNeutralInjectivity Σ)
-    {Γ A B n m S S'} :
+    {Γ A B n m S'} :
   structural_neutral_form n -> Chain Σ Γ A B ->
-  deep_type Σ Γ A n S -> deep_type Σ Γ B m S' ->
+  deep_type Σ Γ A n sSProp -> deep_type Σ Γ B m S' ->
   normal_form_eqb Σ n m = true.
 Proof.
   intros shape chain left right.
   eapply structural_neutral_type_comparison_complete;
     [exact injective|exact shape|exact left|exact right|].
-  exact (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
-    wfΣ chain (deep_type_has_type Σ _ _ _ _ left)).
+  exact (chain_sprop_conv wfΣ hNorm hInj chain (deep_type_has_type Σ _ _ _ _ left)).1.
 Qed.
 
 Corollary structural_neutral_inferred_type_comparison
     (injective : DeclarativeNeutralInjectivity Σ)
-    {Γ t A B n m S S'} :
+    {Γ t A B n m S'} :
   structural_neutral_form n ->
   typing Σ Γ t A -> typing Σ Γ t B ->
-  deep_type Σ Γ A n S -> deep_type Σ Γ B m S' ->
+  deep_type Σ Γ A n sSProp -> deep_type Σ Γ B m S' ->
   normal_form_eqb Σ n m = true.
 Proof.
   intros shape typed typed' left right.
-  eapply structural_neutral_type_comparison_complete;
-    [exact injective|exact shape|exact left|exact right|].
-  exact (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
-    wfΣ (typing_unique wfΣ Γ t A B typed typed')
-    (deep_type_has_type Σ _ _ _ _ left)).
+  exact (structural_neutral_type_chain_comparison injective shape
+    (typing_unique wfΣ Γ t A B typed typed') left right).
 Qed.
 
 (** Recovering universe typing from the comparison lets the two term
@@ -745,7 +766,7 @@ Proof.
   pose proof (chain_sort_indices wfΣ hNorm hInj typesChain
     (deep_type_has_type Σ _ _ _ _ leftType)
     (deep_type_has_type Σ _ _ _ _ rightType)) as sorts.
-  assert (isSProp' : s' = sSProp) by (destruct s'; cbn in sorts; tauto).
+  assert (isSProp' : s' = sSProp) by (destruct s'; cbn in sorts; first [reflexivity|discriminate sorts]).
   subst s'.
   rw (deep_normal_prop_form left eq_refl) (deep_normal_prop_form right eq_refl).
   cbn [normal_form_eqb].

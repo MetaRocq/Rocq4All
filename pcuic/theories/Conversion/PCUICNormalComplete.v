@@ -2,7 +2,7 @@
 (** Comparison completeness for certified deep normal forms.
 
     [deep_normal_comparison_complete] assumes [wf Σ], [DeepNormalizationIn],
-    [Property1], and [CertifiedNeutralAppComparison]. Convertible terms normalized at a common
+    [DeepTypeCtorInjStatement], and [CertifiedNeutralAppComparison]. Convertible terms normalized at a common
     type have equal forms under [normal_form_eqb].
 
     The proof compares applications of a fresh neutral function to the two
@@ -31,7 +31,7 @@ From MetaRocq.PCUIC Require PCUICAnnotatedTypingBoundary.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity
-  PCUICNormalSound PCUICNormalStructuralComplete.
+  PCUICNormalSound PCUICNormalStructuralComplete PCUICChainCollapse.
 From Stdlib Require Import ssreflect ssrbool.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
@@ -42,7 +42,6 @@ From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 Import TypingCertificates.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 
@@ -120,6 +119,18 @@ Proof.
   intro h.
   pose proof (snd (normal_derivation_whne_value _ h)) as hh.
   unfold head_cofix in hh. rw head_mkApps in hh. cbn in hh. discriminate hh.
+Qed.
+
+(** A lift is never weak head neutral: no neutral rule concludes on it. *)
+Lemma whne_not_up Γ s s' A : whne Σ Γ (tUp s s' A) -> False.
+Proof.
+  intros h. inversion h.
+  all: match goal with
+    | H : mkApps _ ?l = _ |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    | H : _ = mkApps _ ?l |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    end.
 Qed.
 
 (** * Determinism of fixpoint application
@@ -313,7 +324,8 @@ Definition quot_step_property (j : normalization_judgment) : Type :=
             * (∑ Tq, typing Σ Γ a.(aa_arg) Tq × is_relevant typing Σ Γ Tq)
             * ((∑ mk u' decl' m1 m2 m3,
                   declared_constant Σ mk decl' * (decl'.(cst_quot) = Some QuotMk)
-                  * (a.(aa_arg) = mkApps (tConst mk u') [m1; m2; m3]))
+                  * (a.(aa_arg) = mkApps (tConst mk u') [m1; m2; m3])
+                  * (m = 4 -> principal_annotsb decl'.(cst_type)@[u'] [m1; m2; m3] = true))
                + (∑ a', whred1 Σ Γ a.(aa_arg) a'))
   | _ => unit
   end.
@@ -335,7 +347,7 @@ Proof.
   - (* the lift contraction *)
     exists 5. split; [left; split; [now rw -(huniq _ d)|reflexivity]|].
     exists n6. split; [split; [reflexivity|eexists; split; eassumption]|].
-    left. exists mk, u', decl', mk1, mk2, mk3. repeat split; eassumption.
+    left. exists mk, u', decl', mk1, mk2, mk3. repeat split; try eassumption. discriminate.
   - (* the lift argument step *)
     exists 5. split; [left; split; [now rw -(huniq _ d)|reflexivity]|].
     exists n6. split; [split; [reflexivity|eexists; split; eassumption]|].
@@ -343,7 +355,7 @@ Proof.
   - (* the ind contraction *)
     exists 4. split; [right; split; [now rw -(huniq _ d)|reflexivity]|].
     exists n5. split; [split; [reflexivity|eexists; split; eassumption]|].
-    left. exists mk, u', decl', mk1, mk2, mk3. repeat split; eassumption.
+    left. exists mk, u', decl', mk1, mk2, mk3. repeat split; try eassumption. intros _; assumption.
   - (* the ind argument step *)
     exists 4. split; [right; split; [now rw -(huniq _ d)|reflexivity]|].
     exists n5. split; [split; [reflexivity|eexists; split; eassumption]|].
@@ -377,7 +389,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
 (** Normalization and type-constructor injectivity provide sort coherence
     and distinguish weak-head type shapes in the uniqueness proof. *)
 Context (hNorm : DeepNormalizationIn Σ).
-Context (hInj : Property1 Σ).
+Context (hInj : DeepTypeCtorInjStatement Σ).
 
 (** Convertible terms normalized at the same assigned type have equal
     normal forms. Both normalization derivations are supplied by the caller. *)
@@ -490,7 +502,7 @@ Proof.
   intros d hk.
   unshelve eapply declared_constant_to_gen in d; tea.
   destruct (lookup_on_global_env wfΣ d) as [Σ' [_ [_ [_ hq]]]].
-  unfold on_quot_decl in hq. rw hk in hq. exact (proj1 hq).
+  destruct hq as [hq]. unfold on_quot_decl in hq. rw hk in hq. exact (proj1 hq).
 Qed.
 
 (** The boolean tests of the neutral rules agree with the declarations the
@@ -519,6 +531,18 @@ Proof.
   intros d hk. unfold quot_eliminator_headb.
   rw decompose_app_mkApps; [reflexivity|].
   rw (quot_kind_of_declared d) hk. reflexivity.
+Qed.
+
+Lemma quot_mk_principal_spineb_eq {mk u decl m1 m2 m3} :
+  declared_constant Σ mk decl -> decl.(cst_quot) = Some QuotMk ->
+  quot_mk_principal_spineb Σ (mkApps (tConst mk u) [m1; m2; m3])
+  = principal_annotsb decl.(cst_type)@[u] [m1; m2; m3].
+Proof.
+  intros d hk. unfold quot_mk_principal_spineb.
+  rw decompose_app_mkApps; [reflexivity|].
+  unshelve eapply declared_constant_to_gen in d; tea.
+  unfold lookup_constant, lookup_constant_gen.
+  unfold declared_constant_gen in d. rw d. cbn. rw hk. reflexivity.
 Qed.
 
 Lemma quot_mk_spineb_true {mk u decl m1 m2 m3} :
@@ -731,7 +755,47 @@ Lemma whnf_no_step_of_whne : whne_no_step -> whnf_no_step.
 Proof.
   intros hne Γ t u h hs. depelim h; [now eapply hne|..].
   all: try (pose proof (step_not_value_former _ _ _ hs) as hv; discriminate hv).
-  exact (step_not_mkApps_cofix _ _ _ _ _ hs).
+  (* a cofixpoint applied to a spine is weak head normal without being a value
+     former, and it is the head that rules a step out there *)
+  1: exact (step_not_mkApps_cofix _ _ _ _ _ hs).
+  (* a stuck lift: its sorts differ and its body is a neutral, an inductive
+     or a sort, none of which steps or is itself a lift or a product *)
+  all: depelim hs; try congruence;
+    try (match goal with h : whne _ _ (tUp _ _ _) |- _ => depelim h end);
+    try (match goal with h : whne _ _ (tProd _ _ _ _ _) |- _ => depelim h end);
+    try (now eapply hne);
+    try (match goal with h : whred1 _ _ _ _ |- _ =>
+           pose proof (step_not_value_former _ _ _ h) as hv; discriminate hv end).
+  all: try (match goal with
+    | H : tUp _ _ _ = mkApps _ ?l |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    | H : mkApps _ ?l = tUp _ _ _ |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    end).
+  all: try (match goal with h : certified_derivation _ (nj_whne _ (tUp _ _ _)) |- _ => inversion h end).
+  all: try (match goal with h : certified_derivation _ (nj_whne _ (tProd _ _ _ _ _)) |- _ => inversion h end).
+  all: try (match goal with
+    | H : tUp _ _ _ = mkApps _ ?l |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    | H : mkApps _ ?l = tUp _ _ _ |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    end).
+  all: try (match goal with
+    | H : mkApps _ ?l = _ |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    | H : _ = mkApps _ ?l |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    end).
+  all: try (match goal with
+    | hs : certified_derivation _ (nj_step _ (tInd _ _ _) _) |- _ => inversion hs
+    | hs : certified_derivation _ (nj_step _ (tSort _) _) |- _ => inversion hs
+    end).
+  all: try (match goal with
+    | H : mkApps _ ?l = _ |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    | H : _ = mkApps _ ?l |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    end).
 Qed.
 
 Definition red_whnf_property (j : normalization_judgment) : Type :=
@@ -832,7 +896,7 @@ Qed.
 (** * Sort coherence
 
     Typing uniqueness connects the sorts of a type by a conversion chain.
-    Normalization exposes intermediate weak-head forms, and [Property1]
+    Normalization exposes intermediate weak-head forms, and [DeepTypeCtorInjStatement]
     identifies forms convertible to sorts. Typing uniqueness also aligns the
     sort indices used by successive steps of the chain. *)
 Lemma retype_conv_at_sorts {Γ X r s} :
@@ -902,72 +966,13 @@ Proof.
   - exfalso. pose proof (whne_not_value_former _ _ w) as hv. discriminate hv.
 Qed.
 
-(** The invariant carried along a chain: the point is convertible to a sort
-    that compares with the one the chain started from. *)
-Definition sort_reach Γ (s0 : sort) (X : term) : Type :=
-  ∑ sx r, (typing Σ Γ X (tSort r)
-           * cumulSpec0 typing Σ Γ Conv X (tSort sx) (tSort r))
-          * compare_sort Σ Conv s0 sx.
-
-Lemma sort_reach_step {Γ s0 X Y} :
-  sort_reach Γ s0 X -> cstep Σ Γ X Y -> sort_reach Γ s0 Y.
-Proof.
-  intros (sx & r & (hXr & hXs) & c0) [s hst].
-  destruct (cumul_typing wfΣ Γ Conv _ _ _ hst) as [hXsort hYsort].
-  (* move the invariant's conversion to the index this step uses *)
-  pose proof (retype_conv_at_sorts hXr hXsort Conv _ _ hXs) as hXs'.
-  destruct (type_whnf_at hYsort) as [Y' [hwY' hYY']].
-  pose proof (typing_closed_context hXsort) as hcl.
-  assert (hc : cumulSpec0 typing Σ Γ Conv (tSort sx) Y' (tSort s)).
-  { exact (cumul_Trans typing Σ Γ Conv (tSort sx) Y Y' (tSort s) hcl
-      (cumul_Trans typing Σ Γ Conv (tSort sx) X Y (tSort s) hcl
-        (cumul_Sym typing Σ Γ Conv X (tSort sx) (tSort s) hXs') hst)
-      hYY'). }
-  destruct (whnf_conv_sort hwY' hc) as [sy [-> csy]].
-  exists sy, s. split; [split|].
-  - exact hYsort.
-  - exact hYY'.
-  - etransitivity; eassumption.
-Qed.
-
-Lemma chain_sort_reach {Γ s0 X Z} :
-  sort_reach Γ s0 X -> Chain Σ Γ X Z -> sort_reach Γ s0 Z.
-Proof.
-  intros hr ch. induction ch as [X|X Y Z st ch IH] in hr |- *.
-  - exact hr.
-  - exact (IH (sort_reach_step hr st)).
-Qed.
-
-(** Hence the endpoints of a chain between sorts compare. *)
-Theorem chain_sorts {Γ s0 S} :
-  Chain Σ Γ (tSort s0) (tSort S) -> compare_sort Σ Conv s0 S.
-Proof.
-  intro ch. depelim ch; [reflexivity|].
-  (* the first step gives the invariant, the rest transports it *)
-  destruct c as [s hst].
-  destruct (cumul_typing wfΣ Γ Conv _ _ _ hst) as [h0 hY].
-  destruct (type_whnf_at hY) as [Y' [hwY' hYY']].
-  assert (hc : cumulSpec0 typing Σ Γ Conv (tSort s0) Y' (tSort s)).
-  { exact (cumul_Trans typing Σ Γ Conv (tSort s0) Y Y' (tSort s)
-      (typing_closed_context h0) hst hYY'). }
-  destruct (whnf_conv_sort hwY' hc) as [sy [-> csy]].
-  assert (hr : sort_reach Γ s0 Y).
-  { exists sy, s. split; [split|exact csy].
-    - exact hY.
-    - exact hYY'. }
-  destruct (chain_sort_reach hr ch) as (sx & r & (hSr & hSx) & c0).
-  (* Apply [Property1] at the final sort endpoint. *)
-  destruct (whnf_conv_sort (dn_whnf_sort Σ Γ sx) hSx) as [s' [e cS]].
-  noconf e. etransitivity; [exact c0|]. symmetry. exact cS.
-Qed.
-
 (** The sorts assigned to one type compare by typing uniqueness and sort
     coherence along the resulting conversion chain. *)
 Theorem sort_of_type_unique {Γ A s s'} :
   typing Σ Γ A (tSort s) -> typing Σ Γ A (tSort s') ->
   compare_sort Σ Conv s s'.
 Proof.
-  intros h h'. exact (chain_sorts (typing_unique wfΣ Γ A _ _ h h')).
+  exact (sort_of_type_compare wfΣ hNorm hInj).
 Qed.
 
 (** Sort and relevance coherence separate competing normalization rules. *)
@@ -979,6 +984,10 @@ Lemma compare_sort_is_prop pb s s' :
   compare_sort Σ pb s s' -> Sort.is_sprop s = Sort.is_sprop s'.
 Proof. destruct pb, s, s'; cbn; try now idtac. Qed.
 
+Lemma relevance_is_sprop (s s' : sort) :
+  relevance_of_sort s = relevance_of_sort s' -> Sort.is_sprop s = Sort.is_sprop s'.
+Proof. destruct s, s'; cbn; intro e; try reflexivity; discriminate e. Qed.
+
 (** A term whose type lives in [sSProp] is read as a proof and one whose type
     does not is read through its head, so [dn_normal_proof] and
     [dn_normal_red] never both apply. *)
@@ -989,19 +998,12 @@ Proof.
   intros h h'. exact (compare_sort_is_prop _ _ _ (sort_of_type_unique h h')).
 Qed.
 
-(** Along a chain, consecutive steps share their middle point, so the sorts
-    the steps are indexed by all compare; hence the sorts of the two ends
-    compare, even though the ends are not sorts themselves. *)
+(** Along a chain the sorts of the two ends need not compare (a lift moves the
+    sort), but they agree on relevance. *)
 Lemma chain_sort_indices {Γ A B s s'} :
   Chain Σ Γ A B -> typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s') ->
-  compare_sort Σ Conv s s'.
-Proof.
-  intro ch. induction ch as [A|A X B [r st] ch IH] in s, s' |- *; intros hA hB.
-  - exact (sort_of_type_unique hA hB).
-  - destruct (cumul_typing wfΣ Γ Conv _ _ _ st) as [hAr hXr].
-    etransitivity; [exact (sort_of_type_unique hA hAr)|].
-    exact (IH _ _ hXr hB).
-Qed.
+  relevance_of_sort s = relevance_of_sort s'.
+Proof. exact (chain_sort_relevance wfΣ hNorm hInj). Qed.
 
 (** Relevance agrees across the types assigned to a term. This separates
     fixpoint contraction at a relevant recursive argument from a stuck
@@ -1010,9 +1012,9 @@ Lemma term_relevance_unique {Γ t A B} :
   typing Σ Γ t A -> typing Σ Γ t B ->
   is_relevant typing Σ Γ A -> is_irrelevant typing Σ Γ B -> False.
 Proof.
-  intros ht ht' [s [hs hr]] [s' [hs' hr']].
-  pose proof (chain_sort_indices (typing_unique wfΣ Γ t A B ht ht') hs hs') as c.
-  pose proof (compare_sort_relevance _ _ _ c) as e. congruence.
+  intros ht ht' [s [hs [hr]]] [s' [hs' [hr']]].
+  pose proof (chain_sort_indices (typing_unique wfΣ Γ t A B ht ht') hs hs') as e.
+  congruence.
 Qed.
 
 (** * A weak-head neutral does not step
@@ -1394,11 +1396,12 @@ Lemma quot_ind_contraction_not_whnf Γ ind u decl mk u' decl' n1 n2 n3 n4 n5
   declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
   declared_constant Σ mk decl' -> decl'.(cst_quot) = Some QuotMk ->
   n5.(aa_arg) = mkApps (tConst mk u') [m1; m2; m3] ->
+  principal_annotsb decl'.(cst_type)@[u'] [m1; m2; m3] = true ->
   typing Σ Γ n5.(aa_arg) Tq -> is_relevant typing Σ Γ Tq ->
   whnf Σ Γ (mkApps (tConst ind u) [n1; n2; n3; n4; n5]) -> False.
 Proof.
-  intros d hk dmk hmk hspine harg hrel hw. quot_spine_not_whnf hw.
-  rw hspine (quot_mk_spineb_true dmk hmk) in e0. discriminate e0.
+  intros d hk dmk hmk hspine hprin harg hrel hw. quot_spine_not_whnf hw.
+  rw hspine (quot_mk_principal_spineb_eq dmk hmk) hprin in e0. discriminate e0.
 Qed.
 
 Lemma quot_ind_argument_not_whnf Γ ind u decl n1 n2 n3 n4 n5 Tq :
@@ -1450,7 +1453,7 @@ Proof.
                   (quot_constant_body d e))
         as [m [[[hk hm]|[hk hm]] [a [[hnth hrel] hcase]]]]; subst m; cbn in hnth;
         [noconf hnth|congruence].
-      destruct hcase as [[mk [u' [decl' [m1 [m2 [m3 [[dmk hmk] hspine]]]]]]]|[a' hstep]];
+      destruct hcase as [[mk [u' [decl' [m1 [m2 [m3 [[[dmk hmk] hspine] hprin]]]]]]]|[a' hstep]];
         [|exact (IHh _ hstep)].
       rw hspine (quot_mk_spineb_true dmk hmk) in e0. discriminate e0. }
   9:{ exfalso.
@@ -1466,9 +1469,9 @@ Proof.
                   (quot_constant_body d e))
         as [m [[[hk hm]|[hk hm]] [a [[hnth hrel] hcase]]]]; subst m; cbn in hnth;
         [congruence|noconf hnth].
-      destruct hcase as [[mk [u' [decl' [m1 [m2 [m3 [[dmk hmk] hspine]]]]]]]|[a' hstep]];
+      destruct hcase as [[mk [u' [decl' [m1 [m2 [m3 [[[dmk hmk] hspine] hprin]]]]]]]|[a' hstep]];
         [|exact (IHh _ hstep)].
-      rw hspine (quot_mk_spineb_true dmk hmk) in e0. discriminate e0. }
+      rw hspine (quot_mk_principal_spineb_eq dmk hmk) (hprin eq_refl) in e0. discriminate e0. }
   9:{ exfalso.
       destruct (normal_derivation_step_quot _ hu _ _ _ _ eq_refl d
                   (fun d' hd' => declared_constant_unique d hd')
@@ -1608,8 +1611,11 @@ Proof.
            pose proof (whne_not_value_former _ _ H) as hv;
            discriminate hv
        end).
-  cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
-  rw (huniq _ _ _ _ _ _ h1 h'1) (huniq _ _ _ _ _ _ h2 h'2).
+  cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+  rw (normal_form_eqb_el _ _ _ _ _ (huniq _ _ _ _ _ _ h1 h'1)
+      (normal_sort_eqb_refl _ _))
+    (normal_form_eqb_el _ _ _ _ _ (huniq _ _ _ _ _ _ h2 h'2)
+      (normal_sort_eqb_refl _ _)).
   reflexivity.
 Qed.
 
@@ -1680,7 +1686,7 @@ Proof.
   induction h; cbn [context_unique_property] in *; try exact tt.
   - intros m hm. depelim hm. apply normal_form_eqb_refl.
   - intros m hm. depelim hm. cbn [normal_form_eqb].
-    rw !eqb_refl !normal_sort_eqb_refl.
+    rw !eqb_refl ?normal_sort_eqb_refl.
     rw (htype _ _ _ _ _ _ h2 hm2) (IHh1 _ hm1). reflexivity.
   - intros m hm. depelim hm. cbn [normal_form_eqb].
     rw eqb_refl normal_sort_eqb_refl.
@@ -1755,8 +1761,9 @@ Proof.
   induction h; cbn [mfix_unique_property] in *; try exact tt.
   - intros m hm. depelim hm. apply normal_form_eqb_refl.
   - intros m hm. depelim hm. cbn [normal_form_eqb].
-    rw !eqb_refl !normal_sort_eqb_refl.
-    rw (htype _ _ _ _ _ _ h1 hm1)
+    rw !eqb_refl.
+    rw (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h1 hm1)
+         (normal_sort_eqb_refl _ _))
        (hterm _ _ _ _ _ _ _ _ _ h2 hm2) (IHh3 _ hm3).
     reflexivity.
 Qed.
@@ -1817,6 +1824,7 @@ Proof.
   intros hw h h'. depelim h; depelim h'.
   all: try (pose proof (whne_not_value_former _ _ hw) as hv;
     discriminate hv).
+  all: try (exfalso; exact (whne_not_up _ _ _ _ hw)).
   exact (hneutral _ _ _ _ _ _ _ _ h2 h'2).
 Qed.
 
@@ -1853,6 +1861,7 @@ Proof.
       apply (f_equal head) in em; rw head_mkApps in em;
       cbn in em; discriminate em).
   - reflexivity.
+  - exact IHh.
   - exact IHh1.
 Qed.
 
@@ -1871,6 +1880,7 @@ Proof.
       apply (f_equal head) in em; rw head_mkApps in em;
       cbn in em; discriminate em).
   - reflexivity.
+  - exact IHh.
   - exact IHh1.
 Qed.
 
@@ -1910,10 +1920,11 @@ Lemma neutral_app_components_unique
     (nfApp na.(binder_relevance) sA sB nf' nA' nB' narg') = true.
 Proof.
   intros efn hA hA' hB hB' ha ha'.
-  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+  cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
   rw efn
-     (htype _ _ _ _ _ _ hA hA')
-     (htype _ _ _ _ _ _ hB hB')
+     (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hA hA') (normal_sort_eqb_refl _ _))
+     (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hB hB')
+        (normal_sort_eqb_refl _ _))
      (hterm _ _ _ _ _ _ _ _ _ ha ha').
   reflexivity.
 Qed.
@@ -1961,6 +1972,7 @@ Proof.
     apply (f_equal head) in em. rw head_mkApps in em. cbn in em.
     rw (head_tapp (mk_app_annot na sA sB t1_1 t1_2 t1_4) t1_3) in em.
     rw -em in hf. discriminate hf.
+  - exact IHh.
   - exact IHh1.
 Qed.
 
@@ -2009,6 +2021,7 @@ Proof.
       apply (f_equal head) in em; rw head_mkApps in em;
       cbn in em; discriminate em).
   - exists nparams, nc. reflexivity.
+  - exact IHh.
   - exact IHh1.
 Qed.
 
@@ -2068,8 +2081,10 @@ Proof.
   - intros m s' hm. exact (type_whnf_sort_unique _ _ _ _ _ _
       (dn_type_sort Σ Γ s S t e) hm).
   - intros m s' hm. depelim hm.
-    + cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
-      rw (IHh1 _ _ hm1) (IHh2 _ _ hm2). reflexivity.
+    + cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+      rw (normal_form_eqb_el _ _ _ _ _ (IHh1 _ _ hm1) (normal_sort_eqb_refl _ _))
+        (normal_form_eqb_el _ _ _ _ _ (IHh2 _ _ hm2) (normal_sort_eqb_refl _ _)).
+      reflexivity.
     + exfalso. pose proof (whne_not_value_former _ _ hm1) as hv.
       discriminate hv.
   - intros m s' hm. exact (type_whnf_ind_unique
@@ -2089,6 +2104,13 @@ Proof.
           pose proof (whne_not_value_former _ _ H) as hv
       end. discriminate hv.
     + exact (hneutral _ _ _ _ _ _ _ _ h2 hm2).
+    + exfalso. exact (whne_not_up _ _ _ _ h1).
+  - (* a stuck lift: the other derivation is a stuck lift of the same body *)
+    intros m s0 hm. depelim hm.
+    + exfalso. exact (whne_not_up _ _ _ _ hm1).
+    + cbn [normal_form_eqb]. rw ?eqb_refl ?normal_sort_eqb_refl.
+      match goal with H : certified_derivation Σ (nj_type_whnf _ _ _ _) |- _ =>
+        rw (IHh _ _ H) end. now rw ?andb_true_r.
 Qed.
 
 Lemma type_unique_of_no_step_term_neutral
@@ -2145,8 +2167,10 @@ Proof.
     apply normal_form_eqb_refl.
   - (* Both walks consume the same list of annotations, so their rules align. *)
     intros U m Y hm. depelim hm.
-    cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
-    rw (htype _ _ _ _ _ _ h2 hm1) (htype _ _ _ _ _ _ h3 hm2)
+    cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+    rw (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h2 hm1) (normal_sort_eqb_refl _ _))
+       (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h3 hm2)
+         (normal_sort_eqb_refl _ _))
        (hterm _ _ _ _ _ _ _ _ _ h4 hm3) (IHh7 _ _ _ hm7).
     reflexivity.
 Qed.
@@ -2194,6 +2218,7 @@ Proof.
     unfold isFixApp in e. rw he in e. discriminate e.
   - apply mkApps_notApp_inj in he as [eh _]; [|reflexivity|reflexivity].
     noconf eh. exists nds, nargs. reflexivity.
+  - exact (IHh _ _ _ he).
   - exact (IHh1 _ _ _ he).
 Qed.
 
@@ -2254,6 +2279,7 @@ Proof.
     exact (relevance_absurd hd (ic_declared d) hr (ic_relevance d)).
   - intros md id hd hr. exfalso.
     exact (relevance_absurd hd d hr e0).
+  - exact IHh.
   - exact IHh1.
 Qed.
 
@@ -2276,24 +2302,25 @@ Proof.
   destruct (normal_derivation_neutral_case_relevant _ h' _ _ hd hr)
     as (nparams' & nctx' & nret' & nbs' & nc' & ->).
   destruct (normal_derivation_neutral_case_inv wfΣ hd hr h)
-    as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 &
+    as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 & ?s_nTc0 &
         he0 & _ & _ & _ & _ & _ & hd0 & _ & _ & _ & _ &
         hargs0 & hctx0 & hret0 & hbr0 & hc0 & _ & _ & _).
   destruct (normal_derivation_neutral_case_inv wfΣ hd hr h')
-    as (ci1 & p1 & c1 & brs1 & md1 & id1 & si1 & sI1 & nI1 & Tc1 & nTc1 &
+    as (ci1 & p1 & c1 & brs1 & md1 & id1 & si1 & sI1 & nI1 & Tc1 & nTc1 & ?s_nTc1 &
         he1 & _ & _ & _ & _ & _ & hd1 & _ & _ & _ & _ &
         hargs1 & hctx1 & hret1 & hbr1 & hc1 & _ & _ & _).
   noconf he0. noconf he1.
   pose proof hd0 as hdg0. pose proof hd1 as hdg1.
   unshelve eapply declared_inductive_to_gen in hdg0, hdg1; tea.
   destruct (declared_inductive_inj hdg0 hdg1) as [<- <-].
-  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+  cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
   rw (normal_form_eqb_refl _ (normal_instance p.(puinst)))
      (args_unique_of_term_unique hterm _ _ _ _ _ hargs0 hargs1)
      (context_unique_of_type_term_unique htype hterm _ _ _ _ hctx0 hctx1)
-     (htype _ _ _ _ _ _ hret0 hret1)
-     (branches_unique_of_type_term_unique htype hterm
-       _ _ _ _ _ _ _ _ _ _ hbr0 hbr1)
+     (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hret0 hret1)
+        (normal_sort_eqb_refl _ _))
+     (branches_el_gen_of_eqb _ _ _ _ _ (branches_unique_of_type_term_unique htype hterm
+       _ _ _ _ _ _ _ _ _ _ hbr0 hbr1) (normal_sort_eqb_refl _ _))
      (hscrut _ _ _ _ _ _ hc0 hc1).
   reflexivity.
 Qed.
@@ -2325,6 +2352,7 @@ Proof.
     pose proof (ic_one_branch d) as eb. discriminate eb.
   - intros md id hd hctors hr.
     exists nparams, nctx, nret, nc. reflexivity.
+  - exact IHh.
   - exact IHh1.
 Qed.
 
@@ -2343,10 +2371,10 @@ Proof.
   destruct (normal_derivation_neutral_case_empty _ h' _ _ hd hctors hr)
     as (nparams' & nctx' & nret' & nc' & ->).
   destruct (normal_derivation_neutral_case_empty_inv wfΣ hd hr h)
-    as (ci0 & p0 & c0 & md0 & id0 & nI0 & he0 & _ & _ & _ & _ & _ &
+    as (ci0 & p0 & c0 & md0 & id0 & nI0 & ?s_nI0 & he0 & _ & _ & _ & _ & _ &
         hd0 & _ & _ & _ & _ & hargs0 & hctx0 & hret0 & hc0).
   destruct (normal_derivation_neutral_case_empty_inv wfΣ hd hr h')
-    as (ci1 & p1 & c1 & md1 & id1 & nI1 & he1 & _ & _ & _ & _ & _ &
+    as (ci1 & p1 & c1 & md1 & id1 & nI1 & ?s_nI1 & he1 & _ & _ & _ & _ & _ &
         hd1 & _ & _ & _ & _ & hargs1 & hctx1 & hret1 & hc1).
   noconf he0. noconf he1.
   destruct hc0 as [hreturn0 hnormal0].
@@ -2354,11 +2382,12 @@ Proof.
   pose proof hd0 as hdg0. pose proof hd1 as hdg1.
   unshelve eapply declared_inductive_to_gen in hdg0, hdg1; tea.
   destruct (declared_inductive_inj hdg0 hdg1) as [<- <-].
-  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+  cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
   rw (normal_form_eqb_refl _ (normal_instance p.(puinst)))
      (args_unique_of_term_unique hterm _ _ _ _ _ hctx0 hctx1)
      (context_unique_of_type_term_unique htype hterm _ _ _ _ hret0 hret1)
-     (htype _ _ _ _ _ _ hreturn0 hreturn1)
+     (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hreturn0 hreturn1)
+        (normal_sort_eqb_refl _ _))
      (hterm _ _ _ _ _ _ _ _ _ hnormal0 hnormal1).
   reflexivity.
 Qed.
@@ -2388,6 +2417,7 @@ Proof.
     exists nparams, nctx, nret, nbs, nc, nl, nr. reflexivity.
   - intro d'. exfalso.
     pose proof (ic_one_branch d') as eb. discriminate eb.
+  - exact IHh.
   - exact IHh1.
 Qed.
 
@@ -2405,10 +2435,10 @@ Proof.
   destruct (normal_derivation_neutral_case_irrel _ h' d)
     as (nparams' & nctx' & nret' & nbs' & nc' & nl' & nr' & ->).
   destruct (normal_derivation_neutral_case_irrel_inv h)
-    as (ci0 & p0 & c0 & brs0 & d0 & nI0 & he0 & _ & _ & _ & _ & _ &
+    as (ci0 & p0 & c0 & brs0 & d0 & nI0 & ?s_nI0 & he0 & _ & _ & _ & _ & _ &
         hleft0 & hright0 & _ & _ & hargs0 & hctx0 & hret0 & hbr0 & hc0).
   destruct (normal_derivation_neutral_case_irrel_inv h')
-    as (ci1 & p1 & c1 & brs1 & d1 & nI1 & he1 & _ & _ & _ & _ & _ &
+    as (ci1 & p1 & c1 & brs1 & d1 & nI1 & ?s_nI1 & he1 & _ & _ & _ & _ & _ &
         hleft1 & hright1 & _ & _ & hargs1 & hctx1 & hret1 & hbr1 & hc1).
   noconf he0. noconf he1.
   destruct (ic_components_unique d0 d1) as [[[emd eid] ecd] ebr].
@@ -2418,16 +2448,19 @@ Proof.
   rw emd eid ecd ebr in hbr1.
   rw -(ic_context_unique d0 d1) -(ic_left_unique d0 d1) in hleft1.
   rw -(ic_context_unique d0 d1) -(ic_right_unique d0 d1) in hright1.
-  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+  cbn [normal_form_eqb list_el_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
   rw (normal_form_eqb_refl _ (normal_instance p.(puinst)))
      (args_unique_of_term_unique hterm _ _ _ _ _ hargs0 hargs1)
      (context_unique_of_type_term_unique htype hterm _ _ _ _ hctx0 hctx1)
-     (htype _ _ _ _ _ _ hret0 hret1)
-     (branches_unique_of_type_term_unique htype hterm
-       _ _ _ _ _ _ _ _ _ _ hbr0 hbr1)
+     (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hret0 hret1)
+        (normal_sort_eqb_refl _ _))
+     (branches_el_gen_of_eqb _ _ _ _ _ (branches_unique_of_type_term_unique htype hterm
+       _ _ _ _ _ _ _ _ _ _ hbr0 hbr1) (normal_sort_eqb_refl _ _))
      (hterm _ _ _ _ _ _ _ _ _ hc0 hc1)
-     (htype _ _ _ _ _ _ hleft0 hleft1)
-     (htype _ _ _ _ _ _ hright0 hright1).
+     (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hleft0 hleft1)
+        (normal_sort_eqb_refl _ _))
+     (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hright0 hright1)
+        (normal_sort_eqb_refl _ _)).
   reflexivity.
 Qed.
 
@@ -2475,6 +2508,7 @@ Proof.
   - intros m B s' hm.
     eapply (neutral_fix_unique htype hterm);
       [eapply dn_neutral_fix; eassumption|exact hm].
+  - intros m B s'' hm. exact (IHh _ _ _ hm).
   - intros m B s' hm. exact (IHh1 _ _ _ hm).
 Qed.
 
@@ -2544,8 +2578,10 @@ Proof.
            pose proof (whne_not_value_former _ _ hw) as hv;
            discriminate hv
        end).
-  cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
-  rw (htype _ _ _ _ _ _ h2 h'2) (htype _ _ _ _ _ _ h3 h'3).
+  cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+  rw (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h2 h'2) (normal_sort_eqb_refl _ _))
+    (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h3 h'3)
+      (normal_sort_eqb_refl _ _)).
   reflexivity.
 Qed.
 
@@ -2579,18 +2615,22 @@ Proof.
   assert (base : forall T, typing Σ Γ (tPrim p) T -> ∑ c cd, primitive_constant Σ (prim_val_tag p) = Some c ×
     declared_constant Σ c cd × primitive_invariants (prim_val_tag p) cd ×
     primitive_typing_hyps typing Σ Γ p × typing Σ Γ (tPrim p) (prim_type p c)).
-  { intros T hT. depind hT; [|eauto]. do 2 eexists. repeat split; try eassumption.
+  { intros T hT. depind hT; [|eauto..]. do 2 eexists. repeat split; try eassumption.
     eapply type_Prim; eassumption. }
   destruct (base _ h) as (c & cd & hc & hd & hinv & hyps & hbase).
-  pose proof (conv := PCUICComputationalNormalSound.ComputationalSoundness.typing_types_comparison wfΣ h hbase sorted).
-  destruct (PCUICAnnotatedTypingBoundary.prim_type_sorting (typing_wf_local h) hd hinv hyps) as [r' sortedP].
+  pose proof (ch := typing_unique wfΣ Γ _ _ _ h hbase).
   assert (whnfP : whnf Σ Γ (prim_type p c)).
   { destruct p as [tag m]; destruct m as [i|f|st|a]; cbn in hinv; destruct hinv as [_ hbod _]; simp prim_type.
     1-3: exact (dn_whnf_ne _ _ _ (dn_whne_const _ _ _ _ _ hd hbod)).
     cbn zeta. exact (dn_whnf_ne _ _ _ (dn_whne_app _ _ _ _ _ _ _ _ _ (dn_whne_const _ _ _ _ _ hd hbod) eq_refl (quot_eliminator_headb_const _ _ _))). }
-  destruct (property1_product_left hInj Γ Conv na sA sB A B _ r r' r
-    (dn_whnf_prod _ _ _ _ _ _ _) whnfP sorted sortedP conv) as (? & ? & ? & ? & ? & shape & _).
-  destruct p as [tag m]; destruct m as [i|f|st|a]; simp prim_type in shape; discriminate shape.
+  (* the chain collapses to a product on the right, which the primitive type
+     is not *)
+  assert (shape : is_prod (prim_type p c) = false).
+  { destruct p as [tag m]; destruct m as [i|f|st|a]; simp prim_type; reflexivity. }
+  pose proof (chain_lagree wfΣ hNorm hInj sorted (dn_whnf_prod _ _ _ _ _ _ _) whnfP ch) as la.
+  inversion la; subst; try discriminate.
+  match goal with H : tProd _ _ _ _ _ = prim_type p c |- _ =>
+    rw -H in shape; discriminate shape end.
 Qed.
 
 Lemma prim_not_at_ind Γ p i u args r :
@@ -2601,16 +2641,20 @@ Proof.
   assert (base : forall T, typing Σ Γ (tPrim p) T -> ∑ c cd, primitive_constant Σ (prim_val_tag p) = Some c ×
     declared_constant Σ c cd × primitive_invariants (prim_val_tag p) cd ×
     primitive_typing_hyps typing Σ Γ p × typing Σ Γ (tPrim p) (prim_type p c)).
-  { intros T hT. depind hT; [|eauto]. do 2 eexists. repeat split; try eassumption.
+  { intros T hT. depind hT; [|eauto..]. do 2 eexists. repeat split; try eassumption.
     eapply type_Prim; eassumption. }
   destruct (base _ h) as (c & cd & hc & hd & hinv & hyps & hbase).
-  pose proof (conv := PCUICComputationalNormalSound.ComputationalSoundness.typing_types_comparison wfΣ h hbase sorted).
-  destruct (PCUICAnnotatedTypingBoundary.prim_type_sorting (typing_wf_local h) hd hinv hyps) as [r' sortedP].
+  pose proof (ch := typing_unique wfΣ Γ _ _ _ h hbase).
   assert (whnfP : whnf Σ Γ (prim_type p c)).
   { destruct p as [tag m]; destruct m as [i'|f|st|a]; cbn in hinv; destruct hinv as [_ hbod _]; simp prim_type.
     1-3: exact (dn_whnf_ne _ _ _ (dn_whne_const _ _ _ _ _ hd hbod)).
     cbn zeta. exact (dn_whnf_ne _ _ _ (dn_whne_app _ _ _ _ _ _ _ _ _ (dn_whne_const _ _ _ _ _ hd hbod) eq_refl (quot_eliminator_headb_const _ _ _))). }
-  destruct (property1_ind_left hInj Γ Conv i u args _ r r' r
+  assert (coreP : lift_core (prim_type p c) = prim_type p c).
+  { destruct p as [tag m]; destruct m as [i'|f|st|a]; simp prim_type; reflexivity. }
+  pose proof (conv := chain_core_collapse wfΣ hNorm hInj sorted (dn_whnf_ind _ _ _ _ _)
+    whnfP eq_refl eq_refl coreP ch).
+  destruct (PCUICAnnotatedTypingBoundary.prim_type_sorting (typing_wf_local h) hd hinv hyps) as [r' sortedP].
+  destruct (type_ctor_inj_ind_left hInj Γ Conv i u args _ r r' r
     (dn_whnf_ind _ _ _ _ _) whnfP sorted sortedP conv) as (? & ? & ? & ? & shape & _).
   destruct p as [tag m]; destruct m as [i'|f|st|a]; simp prim_type in shape; discriminate shape.
 Qed.
@@ -2632,9 +2676,10 @@ Proof.
   all: try (exfalso; match goal with
     | h : prim_type _ _ = tProd _ _ _ _ _ |- _ => simp prim_type in h; discriminate h
     | h : tProd _ _ _ _ _ = prim_type _ _ |- _ => simp prim_type in h; discriminate h end).
-  cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
-  rw (htype _ _ _ _ _ _ h1 h'1)
-     (htype _ _ _ _ _ _ h2 h'2)
+  cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+  rw (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h1 h'1) (normal_sort_eqb_refl _ _))
+     (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h2 h'2)
+        (normal_sort_eqb_refl _ _))
      (hterm _ _ _ _ _ _ _ _ _ h3 h'3).
   reflexivity.
 Qed.
@@ -2800,13 +2845,14 @@ Qed.
 Lemma normal_whnf_neutral_unique (hneutral : NeutralNormalUnique)
     Γ t A n m mA s' B r :
   deep_neutral Σ Γ t n B r ->
-  (match A with tProd _ _ _ _ _ => False | _ => True end) ->
+  (match A with tProd _ _ _ _ _ | tUp _ _ _ => False | _ => True end) ->
   (forall i u args md id, A = tInd i u args ->
     declared_inductive Σ i md id -> eta_record id = false) ->
   deep_normal_whnf Σ Γ t m A mA s' ->
   normal_form_eqb Σ n m = true.
 Proof.
   intros hn hp he hm. depelim hm; try contradiction.
+  all: try (exfalso; cbn in hp; exact hp).
   all: try (pose proof (neutral_not_value_former _ _ _ _ _ hn) as hv;
     discriminate hv).
   all: try (exfalso;
@@ -2817,6 +2863,7 @@ Proof.
       (declared_constructor_inductive' d)).
     congruence.
   - exact (hneutral _ _ _ _ _ _ _ _ hn hm2).
+  - exfalso. exact (whne_not_up _ _ _ _ (normal_derivation_neutral_whne hn)).
 Qed.
 
 Lemma prims_unique_of_term_unique (hterm : DeepNormalUnique) Γ A nA mA s s' :
@@ -2828,13 +2875,20 @@ Proof.
   rw (hterm _ _ _ _ _ _ _ _ _ h1 h'1) (IH _ _ h2 h'2). reflexivity.
 Qed.
 
+Lemma prim_type_not_up p c :
+  match prim_type p c with tUp _ _ _ => False | _ => True end.
+Proof. destruct p as [tag m]; destruct m; simp prim_type; cbn; exact I. Qed.
+
 Lemma normal_whnf_prim_unique (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
     Γ p A n m nA mA s s' :
+  (* the primitive's own type is no lift, so the lift rule is not in play *)
+  match A with tUp _ _ _ => False | _ => True end ->
   deep_normal_whnf Σ Γ (tPrim p) n A nA s ->
   deep_normal_whnf Σ Γ (tPrim p) m A mA s' ->
   normal_form_eqb Σ n m = true.
 Proof.
-  intros h h'. depelim h; depelim h'; try contradiction.
+  intros hA h h'. depelim h; depelim h'; try contradiction.
+  all: try (exfalso; cbn in hA; exact hA).
   all: try (exfalso; match goal with
     | H : _ = tPrim _ |- _ => (apply (f_equal head) in H; rw head_mkApps in H; cbn in H; discriminate H) || discriminate H
     | H : tPrim _ = _ |- _ => (apply (f_equal head) in H; rw head_mkApps in H; cbn in H; discriminate H) || discriminate H
@@ -2889,13 +2943,13 @@ Proof.
       [exact (args_unique_of_term_unique hterm)|
        eapply dn_normal_construct; eassumption|exact hc].
   - eapply normal_whnf_prim_unique;
-      [exact htype|exact hterm|eapply dn_normal_prim_int; eassumption|exact hc].
+      [exact htype|exact hterm|apply prim_type_not_up|eapply dn_normal_prim_int; eassumption|exact hc].
   - eapply normal_whnf_prim_unique;
-      [exact htype|exact hterm|eapply dn_normal_prim_float; eassumption|exact hc].
+      [exact htype|exact hterm|apply prim_type_not_up|eapply dn_normal_prim_float; eassumption|exact hc].
   - eapply normal_whnf_prim_unique;
-      [exact htype|exact hterm|eapply dn_normal_prim_string; eassumption|exact hc].
+      [exact htype|exact hterm|apply prim_type_not_up|eapply dn_normal_prim_string; eassumption|exact hc].
   - eapply normal_whnf_prim_unique;
-      [exact htype|exact hterm|eapply dn_normal_prim_array; eassumption|exact hc].
+      [exact htype|exact hterm|apply prim_type_not_up|eapply dn_normal_prim_array; eassumption|exact hc].
   - eapply normal_whnf_record_unique;
       [exact (args_unique_of_term_unique hterm)|exact d|exact e|
        eapply dn_normal_record; eassumption|exact hc].
@@ -2906,6 +2960,28 @@ Proof.
        eapply dn_normal_cofix; eassumption|exact hc].
   - eapply normal_whnf_neutral_unique;
       [exact hneutral|exact h2|exact y|exact e|exact hc].
+  - (* a stuck lift read as a term of its sort *)
+    depelim hc; try contradiction.
+    all: try (exfalso; match goal with H : match tUp _ _ _ with _ => _ end |- _ => exact H end).
+    all: try (exfalso; match goal with H : certified_derivation _ (nj_neutral _ (tUp _ _ _) _ _ _) |- _ =>
+      exact (whne_not_up _ _ _ _ (normal_derivation_neutral_whne H)) end).
+    (* both read the stuck lift as a type of its sort *)
+    destruct (inversion_tUp t) as [_ [ws' _]].
+    assert (hd : forall nB, certified_derivation Σ (nj_type_whnf Γ A nB s) ->
+      deep_type Σ Γ (tUp s s' A) (nfUp s s' nB) S).
+    { intros nB hB. eapply dn_type_red; [eapply dn_red_type;
+        [exact t|apply dn_red_refl|eassumption|apply cumul_Refl; exact t]|].
+      eapply dn_type_up; eassumption. }
+    match goal with H : certified_derivation _ (nj_type_whnf _ A ?n1 s),
+      H' : certified_derivation _ (nj_type_whnf _ A ?n2 s) |- normal_form_eqb _ (nfUp _ _ ?n1) (nfUp _ _ ?n2) = _ =>
+      exact (htype _ _ _ _ _ _ (hd _ H) (hd _ H')) end.
+  - (* a term at a stuck lift is read at the body's type *)
+    depelim hc; try contradiction.
+    all: try (exfalso; match goal with H : match tUp _ _ _ with _ => _ end |- _ => exact H end).
+    all: try (exfalso; match goal with H : tUp _ _ _ = prim_type ?p ?c |- _ =>
+      pose proof (prim_type_not_up p c) as hp; rw -H in hp; exact hp end).
+    match goal with H : certified_derivation _ (nj_normal_whnf _ _ candidate _ _ _) |- _ =>
+      exact (IHh2 _ _ _ H) end.
 Qed.
 
 Lemma normal_whnf_unique_of_type_term_neutral
@@ -3030,6 +3106,114 @@ Proof.
   congruence.
 Qed.
 
+(** * Neutral types up to one lowering
+
+    A neutral read at a stuck lift of an inductive [tUp s s' (tInd ..)] is also
+    read at the inductive itself ([dn_neutral_lower], TO_REVIEW note 44), so
+    two readings of one neutral have types that weak head reduce to terms
+    equal up to that one lift. *)
+Definition strip_ind_up (t : term) : term :=
+  match t with
+  | tUp _ _ (tInd i u args) => tInd i u args
+  | _ => t
+  end.
+
+Definition neutral_types_related Γ (A B : term) : Type :=
+  ∑ C D, whred Σ Γ A C × whred Σ Γ B D × strip_ind_up C = strip_ind_up D.
+
+Lemma neutral_types_related_of_joinable {Γ A B} :
+  whred_joinable Γ A B -> neutral_types_related Γ A B.
+Proof. intros [C [h1 h2]]. exists C, C. repeat split; assumption. Qed.
+
+Lemma neutral_types_related_refl {Γ A} : neutral_types_related Γ A A.
+Proof. apply neutral_types_related_of_joinable, whred_joinable_refl. Qed.
+
+Lemma neutral_types_related_sym {Γ A B} :
+  neutral_types_related Γ A B -> neutral_types_related Γ B A.
+Proof. intros (C & D & h1 & h2 & e). exists D, C. repeat split; auto. Qed.
+
+Lemma red_from_up_ind {Γ s s' i u args X} :
+  whred Σ Γ (tUp s s' (tInd i u args)) X ->
+  (X = tUp s s' (tInd i u args)) + (X = tInd i u args).
+Proof.
+  intro h. depelim h; [left; reflexivity|right].
+  depelim h1;
+    try solve [exfalso; pose proof (step_not_value_former _ _ _ h1) as hv;
+      discriminate hv].
+  all: try solve [exfalso; apply (f_equal head) in H; rw head_mkApps in H;
+    discriminate H].
+  exact (red_from_value_former _ (tInd i u args) _ eq_refl h2).
+Qed.
+
+Lemma strip_ind_up_cases t :
+  (∑ a b i u args, t = tUp a b (tInd i u args)) + (strip_ind_up t = t).
+Proof.
+  destruct t; try (right; reflexivity).
+  destruct t; try (right; reflexivity).
+  left. do 5 eexists. reflexivity.
+Qed.
+
+Lemma strip_ind_up_red {Γ C D X} :
+  strip_ind_up C = strip_ind_up D -> whred Σ Γ D X ->
+  ∑ C', whred Σ Γ C C' × strip_ind_up C' = strip_ind_up X.
+Proof.
+  intros e r.
+  destruct (strip_ind_up_cases D) as [(a & b & i & u & args & ->)|eD].
+  - exists C. split; [apply dn_red_refl|].
+    destruct (red_from_up_ind r) as [->| ->]; exact e.
+  - rw eD in e.
+    destruct (strip_ind_up_cases C) as [(a & b & i & u & args & ->)|eC].
+    + cbn in e. subst D.
+      rw (red_from_value_former _ (tInd i u args) _ eq_refl r).
+      exists (tUp a b (tInd i u args)). split; [apply dn_red_refl|reflexivity].
+    + rw eC in e. subst D. exists X. split; [exact r|reflexivity].
+Qed.
+
+Lemma neutral_types_related_red_r {Γ A B B'} :
+  whred Σ Γ B B' -> neutral_types_related Γ A B -> neutral_types_related Γ A B'.
+Proof.
+  intros r (C & D & h1 & h2 & e).
+  destruct (whred_prefix h2 r) as [hDB'|hB'D].
+  - destruct (strip_ind_up_red e hDB') as (C' & hC & e').
+    exists C', B'. repeat split; [exact (whred_trans h1 hC)|apply dn_red_refl|exact e'].
+  - exists C, D. repeat split; assumption.
+Qed.
+
+Lemma neutral_types_related_red_l {Γ A A' B} :
+  whred Σ Γ A A' -> neutral_types_related Γ A B -> neutral_types_related Γ A' B.
+Proof.
+  intros r h. apply neutral_types_related_sym.
+  apply (neutral_types_related_red_r r). now apply neutral_types_related_sym.
+Qed.
+
+Lemma neutral_types_related_lower_l {Γ s s' i u args B} :
+  neutral_types_related Γ (tUp s s' (tInd i u args)) B ->
+  neutral_types_related Γ (tInd i u args) B.
+Proof.
+  intros (C & D & h1 & h2 & e). exists (tInd i u args), D.
+  repeat split; [apply dn_red_refl|exact h2|].
+  rw -e. destruct (red_from_up_ind h1) as [->| ->]; reflexivity.
+Qed.
+
+Lemma neutral_types_related_lower_r {Γ s s' i u args A} :
+  neutral_types_related Γ A (tUp s s' (tInd i u args)) ->
+  neutral_types_related Γ A (tInd i u args).
+Proof.
+  intros h. apply neutral_types_related_sym, (neutral_types_related_lower_l (s := s) (s' := s')).
+  now apply neutral_types_related_sym.
+Qed.
+
+(** Two value formers other than an inductive under no lift are related only
+    when equal; a weak head normal type of a neutral is read this way. *)
+Lemma neutral_types_related_value_former {Γ A B} :
+  neutral_types_related Γ A B ->
+  value_former A = true -> value_former B = true -> A = B.
+Proof.
+  intros (C & D & h1 & h2 & e) hA hB.
+  rw (red_from_value_former _ _ _ hA h1) (red_from_value_former _ _ _ hB h2) in e.
+  destruct A; try discriminate hA; destruct B; try discriminate hB; exact e.
+Qed.
+
 Definition determinism_property (j : normalization_judgment) : Type :=
   match j with
   | nj_step Γ t _ => whnf Σ Γ t -> False
@@ -3062,7 +3246,7 @@ Definition determinism_property (j : normalization_judgment) : Type :=
           normal_form_eqb Σ nA mA = true × normal_sort_eqb Σ s s' = true)
   | nj_neutral Γ t n A _ =>
       forall m B s', deep_neutral Σ Γ t m B s' ->
-        normal_form_eqb Σ n m = true × whred_joinable Γ A B
+        normal_form_eqb Σ n m = true × neutral_types_related Γ A B
   | nj_spine Γ h T args n U =>
       forall m V, deep_spine Σ Γ h T args m V ->
         normal_form_eqb Σ n m = true × whred_joinable Γ U V
@@ -3081,6 +3265,11 @@ Definition determinism_property (j : normalization_judgment) : Type :=
 
 End NormalizationUniqueness.
 
+Ltac prim_type_absurd H :=
+  first [rewrite prim_type_equation_1 in H | rewrite prim_type_equation_2 in H
+        | rewrite prim_type_equation_3 in H | rewrite prim_type_equation_4 in H | idtac];
+  cbn zeta in H; discriminate H.
+
 (** Simultaneous weak-head determinism and normal-form uniqueness. *)
 Ltac relevance_clash_det :=
   exfalso;
@@ -3092,7 +3281,7 @@ Ltac relevance_clash_det :=
 
 Section Det.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
 (** The eliminator side condition against a declaration, outside the section
     that identifies them. *)
@@ -3106,6 +3295,163 @@ Ltac quot_eliminator_absurd_det :=
     D : declared_constant _ _ ?decl, K : cst_quot ?decl = Some QuotInd |- _ =>
       rw (quot_eliminator_headb_ind wfΣ D K) in E; discriminate E
   end.
+
+Lemma whnf_up_whnf_body Γ s s' A : whnf Σ Γ (tUp s s' A) -> whnf Σ Γ A.
+Proof.
+  try unfold whnf. intros h. inversion h; subst.
+  all: try (exfalso; eapply whne_not_up; eassumption).
+  all: try (exfalso; match goal with
+    | H : mkApps _ ?l = _ |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    | H : _ = mkApps _ ?l |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    end).
+  all: first [eapply dn_whnf_ne; eassumption | eapply dn_whnf_ind | eapply dn_whnf_sort].
+Qed.
+
+Lemma whnf_up_sorts Γ s s' A : whnf Σ Γ (tUp s s' A) -> normal_sort_eqb Σ s s' = false.
+Proof.
+  try unfold whnf. intros h. inversion h; try assumption.
+  all: try (exfalso; eapply whne_not_up; eassumption).
+  all: match goal with
+    | H : mkApps _ ?l = _ |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    | H : _ = mkApps _ ?l |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    end.
+Qed.
+
+Lemma whnf_up_body Γ s s' A : whnf Σ Γ (tUp s s' A) ->
+  match A with tUp _ _ _ | tProd _ _ _ _ _ => False | _ => True end.
+Proof.
+  try unfold whnf. intros h. inversion h; subst; try exact I.
+  all: try (exfalso; eapply whne_not_up; eassumption).
+  all: try (exfalso; match goal with
+    | H : mkApps _ ?l = _ |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    | H : _ = mkApps _ ?l |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    end).
+  all: match goal with H : certified_derivation _ (nj_whne _ ?B) |- _ =>
+    destruct B; try exact I;
+    [exact (whne_not_up _ _ _ _ H)
+    |pose proof (whne_not_value_former _ _ H) as hv; discriminate hv] end.
+Qed.
+
+(** A lift steps by one of its three contractions or inside its body. *)
+Lemma whred1_up_inv Γ s s' A u : whred1 Σ Γ (tUp s s' A) u ->
+  (normal_sort_eqb Σ s s' = true) +
+  (match A with tUp _ _ _ | tProd _ _ _ _ _ => True | _ => False end) +
+  {A' & whred1 Σ Γ A A'}.
+Proof.
+  try unfold whred1. intros h. inversion h; subst.
+  all: try (exfalso; match goal with
+    | H : mkApps _ ?l = _ |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    | H : _ = mkApps _ ?l |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    end).
+  all: first [left; left; assumption | left; right; exact I
+             | right; eexists; eassumption].
+Qed.
+
+Lemma type_whnf_up_inv {Γ s s' A m S} :
+  deep_type_whnf Σ Γ (tUp s s' A) m S ->
+  {nA' & ((m = nfUp s s' nA') × (normal_sort_eqb Σ S s' = true))
+    × deep_type_whnf Σ Γ A nA' s}.
+Proof.
+  try unfold deep_type_whnf. intros h. depelim h.
+  all: try (exfalso; eapply whne_not_up; eassumption).
+  eexists; split; [split; [reflexivity|assumption]|assumption].
+Qed.
+
+Lemma normal_whnf_up_inv {Γ s s' A m S mA U} :
+  deep_normal_whnf Σ Γ (tUp s s' A) m (tSort S) mA U ->
+  {nA' & ((m = nfUp s s' nA') × (mA = nfSort S))
+    × (deep_type_whnf Σ Γ (tSort S) (nfSort S) U × deep_type_whnf Σ Γ A nA' s)}.
+Proof.
+  try unfold deep_normal_whnf. intros h. depelim h.
+  all: try (exfalso; match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+    exact (whne_not_up _ _ _ _ (normal_derivation_neutral_whne wfΣ H)) end).
+  eexists; split; [split; reflexivity|split; assumption].
+Qed.
+
+Lemma normal_whnf_at_up_inv {Γ t n s s' A mA S} :
+  deep_normal_whnf Σ Γ t n (tUp s s' A) mA S ->
+  {nA' & ((mA = nfUp s s' nA') × (normal_sort_eqb Σ S s' = true))
+    × deep_normal_whnf Σ Γ t n A nA' s}.
+Proof.
+  try unfold deep_normal_whnf. intros h. depelim h.
+  all: try (cbn in *; contradiction).
+  all: try (exfalso; match goal with H : _ = prim_type _ _ |- _ => prim_type_absurd H end).
+  eexists; split; [split; [reflexivity|assumption]|assumption].
+Qed.
+
+(** The sort under a chain of lifts, if any. *)
+Fixpoint up_core_sort (W : term) : option sort :=
+  match W with
+  | tUp _ _ A => up_core_sort A
+  | tSort r => Some r
+  | _ => None
+  end.
+
+(** A term reducing to a chain of lifts over a sort is not a lift of an
+    inductive. *)
+Lemma strip_ind_up_core_sort {Γ C W r} :
+  whred Σ Γ C W -> up_core_sort W = Some r -> strip_ind_up C = C.
+Proof.
+  intros h e. destruct (strip_ind_up_cases C) as [(a & b & i & u & args & ->)|eC];
+    [|exact eC].
+  destruct (red_from_up_ind h) as [->| ->]; cbn in e; discriminate e.
+Qed.
+
+(** A weak head normal type whose normal form is a sort up to lifts is a
+    chain of lifts over that sort, and takes no step (TO_REVIEW 1.12,
+    note 17). *)
+Lemma type_whnf_sort_el_core {Γ W n S u s} :
+  deep_type_whnf Σ Γ W n S -> normal_type_el_eqb Σ u (nfSort s) S n = true ->
+  ∑ r, (up_core_sort W = Some r) × normal_sort_eqb Σ s r = true.
+Proof.
+  induction n in Γ, W, S |- *; try unfold deep_type_whnf; intros h hel.
+  all: depelim h; try (cbn in hel; discriminate hel);
+    try match goal with H : _ = _ |- _ => discriminate H end;
+    try match goal with H : nfSort _ = nfSort _ |- _ => injection H; intros; subst end;
+    try match goal with H : nfUp _ _ _ = nfUp _ _ _ |- _ => injection H; intros; subst end.
+  all: try (match goal with
+    | H : certified_derivation Σ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (normal_derivation_neutral_nf Σ _ H) as hf;
+      cbn [neutral_nf_property neutral_nf] in hf; discriminate hf end).
+  all: try (cbn in hel; rw andb_false_r in hel; discriminate hel).
+  - cbn in hel. apply andb_true_iff in hel. destruct hel as [_ hel].
+    eexists; split; [reflexivity|exact hel].
+  - rw normal_type_el_eqb_up_r in hel. cbn [up_core_sort].
+    eapply IHn; eassumption.
+Qed.
+
+Lemma type_whnf_sort_el_no_step {Γ W n S u0 s u} :
+  whnf Σ Γ W -> deep_type_whnf Σ Γ W n S ->
+  normal_type_el_eqb Σ u0 (nfSort s) S n = true -> whred1 Σ Γ W u -> False.
+Proof.
+  induction n in Γ, W, S, u |- *; try unfold deep_type_whnf; intros hw h hel hs.
+  all: depelim h; try (cbn in hel; discriminate hel);
+    try match goal with H : _ = _ |- _ => discriminate H end;
+    try match goal with H : nfSort _ = nfSort _ |- _ => injection H; intros; subst end;
+    try match goal with H : nfUp _ _ _ = nfUp _ _ _ |- _ => injection H; intros; subst end.
+  all: try (match goal with
+    | H : certified_derivation Σ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (normal_derivation_neutral_nf Σ _ H) as hf;
+      cbn [neutral_nf_property neutral_nf] in hf; discriminate hf end).
+  all: try (cbn in hel; rw andb_false_r in hel; discriminate hel).
+  - pose proof (step_not_value_former _ _ _ hs) as hv. discriminate hv.
+  - rw normal_type_el_eqb_up_r in hel.
+    destruct (whred1_up_inv _ _ _ _ _ hs) as [[e'|hb]|[A' hA]].
+    + pose proof (whnf_up_sorts _ _ _ _ hw) as e''. congruence.
+    + pose proof (whnf_up_body _ _ _ _ hw) as hb'.
+      match goal with |- False => idtac end.
+      match type of hb with match ?x with _ => _ end => destruct x end;
+        cbn in hb, hb'; contradiction.
+    + eapply IHn; [exact (whnf_up_whnf_body _ _ _ _ hw)|eassumption|exact hel|exact hA].
+Qed.
 
 Theorem normal_derivation_determinism j
     (h : certified_derivation Σ j) : @determinism_property cf gc Σ j.
@@ -3126,7 +3472,7 @@ Proof.
   all: try solve [intro hw; eapply (quot_lift_contraction_not_whnf wfΣ hNorm hInj);
     [| | | | | | |exact hw]; [| | | |eassumption| |]; eassumption].
   all: try solve [intro hw; eapply (quot_ind_contraction_not_whnf wfΣ hNorm hInj);
-    [| | | | | | |exact hw]; [| | | |eassumption| |]; eassumption].
+    [| | | | | | | |exact hw]; [| | | |eassumption| | |]; eassumption].
   all: try solve [intro hw; eapply (quot_lift_argument_not_whnf wfΣ hNorm hInj);
     [eassumption|eassumption|eassumption|eassumption|exact IHh|exact hw]].
   all: try solve [intro hw; eapply (quot_ind_argument_not_whnf wfΣ hNorm hInj);
@@ -3253,7 +3599,7 @@ Proof.
                   (quot_constant_body wfΣ d e))
         as [m [[[hk hm]|[hk hm]] [a [[hnth hrel] hcase]]]]; subst m; cbn in hnth;
         [noconf hnth|congruence].
-      destruct hcase as [[mk [u' [decl' [m1 [m2 [m3 [[dmk hmk] hspine]]]]]]]|[a' hstep]];
+      destruct hcase as [[mk [u' [decl' [m1 [m2 [m3 [[[dmk hmk] hspine] hprin]]]]]]]|[a' hstep]];
         [|exact (IHh _ hstep)].
       rw hspine (quot_mk_spineb_true wfΣ dmk hmk) in e0. discriminate e0. }
   1:{ intros w hu. exfalso.
@@ -3269,9 +3615,9 @@ Proof.
                   (quot_constant_body wfΣ d e))
         as [m [[[hk hm]|[hk hm]] [a [[hnth hrel] hcase]]]]; subst m; cbn in hnth;
         [congruence|noconf hnth].
-      destruct hcase as [[mk [u' [decl' [m1 [m2 [m3 [[dmk hmk] hspine]]]]]]]|[a' hstep]];
+      destruct hcase as [[mk [u' [decl' [m1 [m2 [m3 [[[dmk hmk] hspine] hprin]]]]]]]|[a' hstep]];
         [|exact (IHh _ hstep)].
-      rw hspine (quot_mk_spineb_true wfΣ dmk hmk) in e0. discriminate e0. }
+      rw hspine (quot_mk_principal_spineb_eq wfΣ dmk hmk) (hprin eq_refl) in e0. discriminate e0. }
   1:{ intros w hu. exfalso.
       destruct (normal_derivation_step_quot _ hu _ _ _ _ eq_refl d
                   (fun d' hd' => declared_constant_unique wfΣ d hd')
@@ -3302,7 +3648,7 @@ Proof.
         destruct (IHh2 _ _ hm2) as [eb _].
         split.
         + cbn [normal_form_eqb].
-          rw !eqb_refl !normal_sort_eqb_refl ea eb.
+          rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
           reflexivity.
         + eapply normal_sort_eqb_trans; [exact e|].
           apply normal_sort_eqb_sym. exact e0.
@@ -3330,12 +3676,41 @@ Proof.
         end. }
   1:{ intros m s'' hm. depelim hm;
       try (pose proof (whne_not_value_former _ _ h1) as hv;
-        discriminate hv).
-      destruct (IHh2 _ _ _ hm2) as [en ej].
-      pose proof (whred_joinable_tSort ej) as es.
-      subst s'0. split; [exact en|].
-      eapply normal_sort_eqb_trans; [exact e|].
-      apply normal_sort_eqb_sym. eassumption. }
+        discriminate hv);
+      try (exfalso; exact (whne_not_up _ _ _ _ h1)).
+      destruct (IHh2 _ _ _ hm2) as [en (C & D & hC1 & hC2 & eCD)].
+      split; [exact en|].
+      (* both inferred types reduce to whnfs that are chains of lifts over a
+         sort; neither takes a step, so they are the same term *)
+      depelim h3. depelim h3_1.
+      depelim hm3. depelim hm3_1.
+      assert (toC : forall X C W n S u s, whnf Σ Γ W ->
+        deep_type_whnf Σ Γ W n S -> normal_type_el_eqb Σ u (nfSort s) S n = true ->
+        whred Σ Γ X C -> whred Σ Γ X W -> whred Σ Γ C W).
+      { intros X C0 W n0 S1 u1 s1 hw hd he hXC hXW.
+        destruct (whred_prefix wfΣ hXC hXW) as [hCW|hWC]; [exact hCW|].
+        unfold whred in hWC. depelim hWC; [apply dn_red_refl|].
+        exfalso. eapply type_whnf_sort_el_no_step; eassumption. }
+      pose proof (toC _ _ _ _ _ _ _ h3_1_2 h3_2 e hC1 h3_1_1) as hCW.
+      pose proof (toC _ _ _ _ _ _ _ hm3_1_2 hm3_2 e0 hC2 hm3_1_1) as hCW0.
+      (* both reducts reach chains of lifts over a sort, so neither is a lift
+         of an inductive and the two are equal *)
+      assert (C = D) as <-.
+      { destruct (type_whnf_sort_el_core h3_2 e) as [r0 [er0 _]].
+        destruct (type_whnf_sort_el_core hm3_2 e0) as [r1 [er1 _]].
+        rw (strip_ind_up_core_sort hCW er0) (strip_ind_up_core_sort hCW0 er1) in eCD.
+        exact eCD. }
+      assert (eW : A'0 = A'2).
+      { destruct (whred_prefix wfΣ hCW hCW0) as [h'|h']; unfold whred in h';
+          depelim h'; try reflexivity; exfalso.
+        - eapply (type_whnf_sort_el_no_step h3_1_2 h3_2 e); eassumption.
+        - eapply (type_whnf_sort_el_no_step hm3_1_2 hm3_2 e0); eassumption. }
+      subst A'2.
+      destruct (type_whnf_sort_el_core h3_2 e) as [r [er1 er2]].
+      destruct (type_whnf_sort_el_core hm3_2 e0) as [r' [er1' er2']].
+      rw er1 in er1'. injection er1' as <-.
+      eapply normal_sort_eqb_trans; [exact er2|].
+      apply normal_sort_eqb_sym. exact er2'. }
   1:{ split.
       - intros m mA s' hm. depelim hm.
         all: try (exfalso; match goal with
@@ -3396,7 +3771,7 @@ Proof.
         destruct (IHh1 _ _ hm1) as [_ es].
         split.
         + cbn [normal_form_eqb].
-          rw !eqb_refl !normal_sort_eqb_refl ea eb.
+          rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
           reflexivity.
         + split; [apply normal_form_eqb_refl|exact es].
       - exfalso.
@@ -3420,11 +3795,11 @@ Proof.
           destruct (fst IHh3 _ _ _ hm3) as [ef _].
           split.
           * cbn [normal_form_eqb].
-            rw !eqb_refl !normal_sort_eqb_refl ea eb ef.
+            rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)) ef.
             reflexivity.
           * split.
             -- cbn [normal_form_eqb].
-               rw !eqb_refl !normal_sort_eqb_refl ea eb.
+               rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
                reflexivity.
             -- eapply normal_sort_eqb_trans; [exact e|].
                apply normal_sort_eqb_sym. exact e0.
@@ -3434,7 +3809,7 @@ Proof.
           destruct (IHh2 _ _ hm2) as [eb _].
           split.
           * cbn [normal_form_eqb].
-            rw !eqb_refl !normal_sort_eqb_refl ea eb.
+            rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
             reflexivity.
           * eapply normal_sort_eqb_trans; [exact e|].
             apply normal_sort_eqb_sym. exact e0.
@@ -3695,6 +4070,8 @@ Proof.
       intros m mA s'' hm. depelim hm; try contradiction;
         try (pose proof (neutral_not_value_former wfΣ _ _ _ _ _ h2)
           as hv; discriminate hv).
+      all: try (exfalso; match goal with H : match tUp _ _ _ with _ => _ end |- _ => exact H end).
+      all: try (exfalso; exact (whne_not_up _ _ _ _ (normal_derivation_neutral_whne wfΣ h2))).
       - exfalso.
         specialize (e ind u params mdecl idecl eq_refl
           (declared_constructor_inductive' d)).
@@ -3714,11 +4091,13 @@ Proof.
         match goal with
         | hx : nth_error Γ i = Some ?d |- _ => rw e in hx; noconf hx
         end.
-        split; [apply normal_form_eqb_refl|apply whred_joinable_refl].
+        split; [apply normal_form_eqb_refl|apply neutral_types_related_refl].
       - exfalso. head_absurd.
+      - destruct (IHhm _ _ _ eq_refl) as [en ej].
+        split; [exact en|]. exact (neutral_types_related_lower_r ej).
       - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
         split; [exact en|].
-        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+        depelim hm2. exact (neutral_types_related_red_r wfΣ hm2_1 ej). }
   1:{ intros m B s' hm. unfold deep_neutral in hm.
       remember (nj_neutral Γ (tConst c u) m B s') as j' eqn:ej' in hm.
       revert m B s' ej'.
@@ -3726,36 +4105,39 @@ Proof.
       - pose proof d as dg. pose proof d0 as dg0.
         unshelve eapply declared_constant_to_gen in dg, dg0; tea.
         rw (declared_constant_inj _ _ dg dg0).
-        split; [apply normal_form_eqb_refl|apply whred_joinable_refl].
+        split; [apply normal_form_eqb_refl|apply neutral_types_related_refl].
       - exfalso. head_absurd.
+      - destruct (IHhm _ _ _ eq_refl) as [en ej].
+        split; [exact en|]. exact (neutral_types_related_lower_r ej).
       - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
         split; [exact en|].
-        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+        depelim hm2. exact (neutral_types_related_red_r wfΣ hm2_1 ej). }
   1:{ intros m B0 s' hm. unfold deep_neutral in hm.
       remember (nj_neutral Γ (tApp na sA sB A B f a) m B0 s')
         as j' eqn:ej' in hm.
       revert m B0 s' ej'.
       induction hm; intros m2 B2 sB2 ej'; noconf ej'.
-      - destruct (IHh2 _ _ _ hm2) as [ef [C [r1 r2]]].
+      - destruct (IHh2 _ _ _ hm2) as [ef ej].
         destruct (IHh3 _ _ hm3) as [ea _].
         destruct (IHh4 _ _ hm4) as [eb _].
         destruct (fst IHh5 _ _ _ hm5) as [earg _].
         (* both heads' types are products, which do not reduce, so the two
            products, hence the two result types, are the same term *)
-        pose proof (red_from_value_former Γ (tProd na' sA' sB' A' B') C eq_refl r1) as same1.
-        pose proof (red_from_value_former Γ (tProd na'0 sA'0 sB'0 A'0 B'0) C eq_refl r2) as same2.
-        rw same1 in same2. noconf same2.
-        split; [|apply whred_joinable_refl].
+        pose proof (neutral_types_related_value_former ej eq_refl eq_refl) as same.
+        noconf same.
+        split; [|apply neutral_types_related_refl].
         cbn [normal_form_eqb].
-        rw !eqb_refl !normal_sort_eqb_refl ef ea eb earg.
+        rw !eqb_refl ?normal_sort_eqb_refl ef (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)) earg.
         reflexivity.
       - exfalso. symmetry in H. apply (f_equal head) in H.
         rw (head_tapp (mk_app_annot na sA sB A B a) f)
           head_mkApps in H.
         unfold isFixApp in e. rw H in e. discriminate e.
+      - destruct (IHhm _ _ _ eq_refl) as [en ej].
+        split; [exact en|]. exact (neutral_types_related_lower_r ej).
       - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
         split; [exact en|].
-        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+        depelim hm2. exact (neutral_types_related_red_r wfΣ hm2_1 ej). }
   1:{ intros m B s' hm. unfold deep_neutral in hm.
       remember (nj_neutral Γ (tProj p u params s c) m B s')
         as j' eqn:ej' in hm.
@@ -3766,19 +4148,20 @@ Proof.
         destruct (declared_projection_inj dg dg0)
           as [<- [<- [<- <-]]].
         pose proof (IHh3 _ hm3) as eparams.
-        destruct (IHh4 _ _ _ hm4) as [ec [C [r1 r2]]].
-        pose proof (red_from_value_former Γ (tInd (proj_ind p) u' args) C eq_refl r1) as same1.
-        pose proof (red_from_value_former Γ (tInd (proj_ind p) u'0 args0) C eq_refl r2) as same2.
-        rw same1 in same2. noconf same2.
-        split; [|apply whred_joinable_refl].
+        destruct (IHh4 _ _ _ hm4) as [ec ej].
+        pose proof (neutral_types_related_value_former ej eq_refl eq_refl) as same.
+        noconf same.
+        split; [|apply neutral_types_related_refl].
         cbn [normal_form_eqb].
-        rw !eqb_refl !normal_sort_eqb_refl
+        rw !eqb_refl ?normal_sort_eqb_refl
           (normal_form_eqb_refl _ (normal_instance u)) eparams ec.
         reflexivity.
       - exfalso. head_absurd.
+      - destruct (IHhm _ _ _ eq_refl) as [en ej].
+        split; [exact en|]. exact (neutral_types_related_lower_r ej).
       - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
         split; [exact en|].
-        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+        depelim hm2. exact (neutral_types_related_red_r wfΣ hm2_1 ej). }
   1:{ intros m B s' hm. unfold deep_neutral in hm.
       remember (nj_neutral Γ (tCase ci p c brs) m B s')
         as j' eqn:ej' in hm.
@@ -3792,11 +4175,12 @@ Proof.
         destruct (IHh4 _ _ hm4) as [er _].
         pose proof (IHh5 _ hm5) as ebs.
         destruct (IHh7 _ _ _ hm7) as [escr _].
-        split; [|apply whred_joinable_refl].
-        cbn [normal_form_eqb].
-        rw !eqb_refl !normal_sort_eqb_refl
+        split; [|apply neutral_types_related_refl].
+        cbn [normal_form_eqb list_el_gen].
+        rw !eqb_refl ?normal_sort_eqb_refl
           (normal_form_eqb_refl _ (normal_instance (puinst p)))
-          ep ecx er ebs escr.
+          ep ecx (normal_form_eqb_el _ _ _ _ _ er (normal_sort_eqb_refl _ _))
+          (branches_el_gen_of_eqb _ _ _ _ _ ebs (normal_sort_eqb_refl _ _)) escr.
         reflexivity.
       - exfalso.
         exact (relevance_absurd wfΣ d (ic_declared d0) e
@@ -3807,9 +4191,11 @@ Proof.
         destruct (declared_inductive_inj dg dg0) as [_ ->].
         congruence.
       - exfalso. head_absurd.
+      - destruct (IHhm _ _ _ eq_refl) as [en ej].
+        split; [exact en|]. exact (neutral_types_related_lower_r ej).
       - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
         split; [exact en|].
-        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+        depelim hm2. exact (neutral_types_related_red_r wfΣ hm2_1 ej). }
   1:{ intros m B s' hm. unfold deep_neutral in hm.
       remember (nj_neutral Γ (tCase ci p c brs) m B s')
         as j' eqn:ej' in hm.
@@ -3834,18 +4220,20 @@ Proof.
         pose proof (IHh6 _ hm6) as ebs.
         pose proof (fst (fst IHh7 _ _ _ hm7)) as escr.
         rw emd eid.
-        split; [|apply whred_joinable_refl].
-        cbn [normal_form_eqb].
-        rw !eqb_refl !normal_sort_eqb_refl
+        split; [|apply neutral_types_related_refl].
+        cbn [normal_form_eqb list_el_gen].
+        rw !eqb_refl ?normal_sort_eqb_refl
           (normal_form_eqb_refl _ (normal_instance (puinst p)))
-          ep ecx eret ebs escr el er.
+          ep ecx (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _)) (branches_el_gen_of_eqb _ _ _ _ _ ebs (normal_sort_eqb_refl _ _)) escr (normal_form_eqb_el _ _ _ _ _ el (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ er (normal_sort_eqb_refl _ _)).
         reflexivity.
       - exfalso. pose proof (ic_one_branch d) as eb.
         congruence.
       - exfalso. head_absurd.
+      - destruct (IHhm _ _ _ eq_refl) as [en ej].
+        split; [exact en|]. exact (neutral_types_related_lower_r ej).
       - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
         split; [exact en|].
-        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+        depelim hm2. exact (neutral_types_related_red_r wfΣ hm2_1 ej). }
   1:{ intros m B s' hm. unfold deep_neutral in hm.
       remember (nj_neutral Γ (tCase ci p c []) m B s')
         as j' eqn:ej' in hm.
@@ -3862,16 +4250,18 @@ Proof.
         pose proof (IHh2 _ hm2) as ecx.
         destruct (IHh3 _ _ hm3) as [eret _].
         destruct (fst IHh4 _ _ _ hm4) as [escr _].
-        split; [|apply whred_joinable_refl].
-        cbn [normal_form_eqb].
-        rw !eqb_refl !normal_sort_eqb_refl
+        split; [|apply neutral_types_related_refl].
+        cbn [normal_form_eqb list_el_gen].
+        rw !eqb_refl ?normal_sort_eqb_refl
           (normal_form_eqb_refl _ (normal_instance (puinst p)))
-          ep ecx eret escr.
+          ep ecx (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _)) escr.
         reflexivity.
       - exfalso. head_absurd.
+      - destruct (IHhm _ _ _ eq_refl) as [en ej].
+        split; [exact en|]. exact (neutral_types_related_lower_r ej).
       - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
         split; [exact en|].
-        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+        depelim hm2. exact (neutral_types_related_red_r wfΣ hm2_1 ej). }
   1:{ intros m B s' hm. unfold deep_neutral in hm.
       remember (nj_neutral Γ (mkApps (tFix mfix idx) args) m B s')
         as j' eqn:ej' in hm.
@@ -3887,16 +4277,21 @@ Proof.
         noconf he. subst args0. rw e in e0. noconf e0.
         pose proof (IHh2 _ hm2) as eds.
         destruct (IHh3 _ _ hm3) as [ens ej].
-        split; [|exact ej].
+        split; [|exact (neutral_types_related_of_joinable ej)].
         cbn [normal_form_eqb]. rw !eqb_refl eds ens.
         reflexivity.
+      - destruct (IHhm _ _ _ eq_refl) as [en ej].
+        split; [exact en|]. exact (neutral_types_related_lower_r ej).
       - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
         split; [exact en|].
-        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+        depelim hm2. exact (neutral_types_related_red_r wfΣ hm2_1 ej). }
+  1:{ intros m B s'' hm.
+      destruct (IHh _ _ _ hm) as [en ej].
+      split; [exact en|]. exact (neutral_types_related_lower_l ej). }
   1:{ intros m B s' hm.
       destruct (IHh1 _ _ _ hm) as [en ej].
       split; [exact en|].
-      depelim h2. exact (whred_joinable_red_l wfΣ h2_1 ej). }
+      depelim h2. exact (neutral_types_related_red_l wfΣ h2_1 ej). }
   (* [dn_spine_nil]: the other walk on an empty list is the same rule, so the
      two results are the incoming type itself. *)
   1:{ intros m V hm. depelim hm.
@@ -3912,7 +4307,8 @@ Proof.
       destruct (IHh7 _ _ hm7) as [es ej].
       split; [|exact ej].
       cbn [normal_form_eqb].
-      rw !eqb_refl !normal_sort_eqb_refl ea eb earg es.
+      rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) earg es
+        (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
       reflexivity. }
   all: try solve [intros m hm; depelim hm;
     apply normal_form_eqb_refl].
@@ -3926,14 +4322,14 @@ Proof.
       pose proof (IHh1 _ hm1) as ecx.
       destruct (IHh2 _ _ hm2) as [ea _].
       cbn [normal_form_eqb].
-      rw !eqb_refl !normal_sort_eqb_refl ea ecx.
+      rw !eqb_refl ?normal_sort_eqb_refl ea ecx.
       reflexivity. }
   1:{ intros m hm. depelim hm.
       pose proof (IHh1 _ hm1) as ecx.
       destruct (IHh2 _ _ hm2) as [ea _].
       destruct (fst IHh3 _ _ _ hm3) as [eb _].
       cbn [normal_form_eqb].
-      rw !eqb_refl !normal_sort_eqb_refl ea eb ecx.
+      rw !eqb_refl ?normal_sort_eqb_refl ea eb ecx.
       reflexivity. }
   1:{ intros m hm. depelim hm.
       pose proof (IHh1 _ hm1) as ecx.
@@ -3947,15 +4343,68 @@ Proof.
       destruct (fst IHh2 _ _ _ hm2) as [eb _].
       pose proof (IHh3 _ hm3) as eds.
       cbn [normal_form_eqb].
-      rw !eqb_refl !normal_sort_eqb_refl ety eb eds.
+      rw !eqb_refl ?normal_sort_eqb_refl
+        (normal_form_eqb_el _ _ _ _ _ ety (normal_sort_eqb_refl _ _)) eb eds.
       reflexivity. }
+  (* The lift rules. *)
+  all: try solve [intros hw; pose proof (whnf_up_sorts _ _ _ _ hw); congruence].
+  all: try solve [intros hw; pose proof (whnf_up_body _ _ _ _ hw) as hb;
+    cbn in hb; exact hb].
+  all: try solve [intros u0 hu;
+    destruct (whred1_up_inv _ _ _ _ _ hu) as [[he|hb]|[A' hA]];
+    [congruence
+    |try (match goal with H : certified_derivation _ (nj_whne _ ?B) |- _ =>
+       destruct B; cbn in hb; try contradiction;
+       first [exact (whne_not_up _ _ _ _ H)
+             |pose proof (whne_not_value_former _ _ H) as hv; discriminate hv] end);
+     cbn in hb; contradiction
+    |first [eauto
+           |pose proof (step_not_value_former _ _ _ hA) as hv; discriminate hv]]].
+  all: try solve [intros hw; apply whnf_up_whnf_body in hw; eauto].
+  all: try solve [intros u0 hu;
+    destruct (whred1_up_inv _ _ _ _ _ hu) as [[he|hb]|[A' hA]];
+    [congruence|cbn in hb; exact hb
+    |unfold whred1 in hA; inversion hA; match goal with
+    | H : mkApps _ ?l = _ |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    | H : _ = mkApps _ ?l |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    end]].
+  1:{ intros m s0 hm.
+      destruct (type_whnf_up_inv hm) as [nA' [[-> e'] hA]].
+      destruct (IHh _ _ hA) as [en _].
+      split; [cbn [normal_form_eqb]; rw !normal_sort_eqb_refl en; reflexivity|].
+      eapply normal_sort_eqb_trans; [eassumption|apply normal_sort_eqb_sym; exact e']. }
+  1:{ split.
+      - intros m mA s0 hm.
+        destruct (normal_whnf_up_inv hm) as [nA' [[-> ->] [hT hA]]].
+        match goal with IH : forall m s', deep_type_whnf _ _ A m s' -> _ |- _ =>
+          destruct (IH _ _ hA) as [en _] end.
+        match goal with IH : forall m s', deep_type_whnf _ _ (tSort S) m s' -> _ |- _ =>
+          destruct (IH _ _ hT) as [_ es] end.
+        split; [cbn [normal_form_eqb]; rw !normal_sort_eqb_refl en; reflexivity|].
+        split; [apply normal_form_eqb_refl|exact es].
+      - match goal with IH : forall m s', deep_type_whnf _ _ (tSort S) m s' -> _ |- _ =>
+          exact IH end. }
+  1:{ split.
+      - intros m mA s0 hm.
+        destruct (normal_whnf_at_up_inv hm) as [nA' [[-> e'] hn]].
+        destruct (fst IHh2 _ _ _ hn) as [en [ea _]].
+        split; [exact en|].
+        split; [cbn [normal_form_eqb]; rw !normal_sort_eqb_refl ea; reflexivity|].
+        eapply normal_sort_eqb_trans; [eassumption|apply normal_sort_eqb_sym; exact e'].
+      - intros mA s0 hm.
+        destruct (type_whnf_up_inv hm) as [nA' [[-> e'] hA]].
+        destruct (snd IHh2 _ _ hA) as [ea _].
+        split; [cbn [normal_form_eqb]; rw !normal_sort_eqb_refl ea; reflexivity|].
+        eapply normal_sort_eqb_trans; [eassumption|apply normal_sort_eqb_sym; exact e']. }
 Qed.
 
 End Det.
 
 Section DeterminismConsequences.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
 Theorem deep_type_unique {Γ A n m s s'} :
   deep_type Σ Γ A n s -> deep_type Σ Γ A m s' ->
@@ -3982,7 +4431,7 @@ End DeterminismConsequences.
 
 Section ProofIrrelevanceCase.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
 Lemma deep_normal_prop_form {Γ t n A nA s} :
   deep_normal Σ Γ t n A nA s -> Sort.is_sprop s = true -> n = nfProof nA.
@@ -4008,7 +4457,7 @@ End ProofIrrelevanceCase.
 
 Section ComparisonInterfaces.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
 Definition ComparisonCompleteAt Γ t u A : Type :=
   forall n m nA mA s s',
@@ -4030,6 +4479,19 @@ Proof.
   destruct s; cbn in e; [reflexivity|contradiction|contradiction].
 Qed.
 
+(** An el comparison whose left form is a core form may change its left
+    sort to any sort equal to it. *)
+Lemma normal_type_el_eqb_core_retype_l {s0 s1 x s y} :
+  nf_el_core x = true -> normal_sort_eqb Σ s1 s0 = true ->
+  normal_type_el_eqb Σ s0 x s y = true -> normal_type_el_eqb Σ s1 x s y = true.
+Proof.
+  intros hx e h.
+  rw (el_gen_generic _ _ _ _ _ _ hx) in h. rw (el_gen_generic _ _ _ _ _ _ hx).
+  apply andb_true_iff in h. destruct h as [h1 h2].
+  apply andb_true_iff. split; [|exact h2].
+  exact (normal_sort_eqb_trans _ _ _ _ e h1).
+Qed.
+
 Lemma deep_normal_whnf_sort_type {Γ t n S nS s'} :
   deep_normal_whnf Σ Γ t n (tSort S) nS s' -> deep_type_whnf Σ Γ t n S.
 Proof.
@@ -4039,8 +4501,8 @@ Proof.
   - (* a product *) noconf eA. eapply dn_type_prod; eassumption.
   - (* an applied inductive *) noconf eA. eapply dn_type_ind; eassumption.
   - (* a neutral.  Its expected type normalizes to its own sort, so the
-       recorded normal form is a sort, and then so is the normal form of the
-       type the neutral was inferred at. *)
+       recorded normal form is that sort, and the neutral's inferred type is
+       the sort up to lifts, which is what [dn_type_neutral] asks. *)
     noconf eA.
     match goal with hty : certified_derivation Σ (nj_type_whnf _ (tSort _) _ _) |- _ =>
       pose proof hty as hty'; depelim hty'
@@ -4048,23 +4510,17 @@ Proof.
     2:{ exfalso. match goal with
         | hw : certified_derivation Σ (nj_whne _ (tSort _)) |- _ =>
             exact (deep_whne_not_sort Σ _ _ hw) end. }
-    destruct nA'; cbn in e0; try discriminate e0.
-    unfold deep_type in h3. depelim h3.
-    depelim h3_2.
-    all: try (exfalso; match goal with H : nfSort _ = _ |- _ => discriminate H end).
-    2:{ exfalso.
-        match goal with hn : certified_derivation Σ (nj_neutral _ _ _ _ _) |- _ =>
-          pose proof (normal_derivation_neutral_nf Σ _ hn) as hnf end.
-        cbn in hnf. discriminate hnf. }
-    eapply dn_type_neutral.
-    + exact t1.
-    + exact (normal_derivation_neutral_whne wfΣ h2).
-    + eapply dn_neutral_red; eassumption.
-    + match goal with H : nfSort _ = nfSort _ |- _ => injection H as <- end.
-      eassumption.
-    + (* the sort of the sort the neutral stands at, which [dn_type_sort]
-         carries for that very type *)
-      eassumption.
+    match goal with hn : certified_derivation Σ (nj_neutral _ _ _ _ _) |- _ =>
+      eapply dn_type_neutral;
+        [eassumption|exact (normal_derivation_neutral_whne wfΣ hn)
+        |exact hn|eassumption|] end.
+    refine (normal_type_el_eqb_core_retype_l _ (normal_sort_eqb_sym _ _ _ _) _);
+      [reflexivity|eassumption|eassumption].
+  - (* a stuck lift: its normal form is the lift node's type form *)
+    noconf eA.
+    match goal with ht : Σ ;;; Γ |- tUp _ _ _ : tSort _ |- _ =>
+      destruct (inversion_tUp ht) as [_ [ws' _]] end.
+    eapply dn_type_up; eassumption.
 Qed.
 
 Lemma deep_normal_sort_type {Γ t n S nS s'} :
@@ -4120,7 +4576,7 @@ End ComparisonInterfaces.
 
 Section WeakHeadExpansion.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
 (** The two halves of a reduction to weak-head normal form. *)
 Lemma deep_red_term_parts {Γ t t' A s} :
@@ -4155,20 +4611,57 @@ End WeakHeadExpansion.
 
 Section StructuralTermComparison.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
-(** A canonical type form normalized as a term is assigned a universe. *)
-Lemma deep_normal_whnf_structural_sort {Γ t n A nA s} :
-  structural_type_form n -> deep_normal_whnf Σ Γ t n A nA s ->
-  ∑ R, A = tSort R.
+(** A term normalized at a chain of lifts over a sort is a type: the raises
+    peel the lifts, and [type_Lower] moves any typing at the chain down to
+    the sort (TO_REVIEW 1.12, note 17). *)
+Lemma deep_normal_whnf_lifted_sort_type {Γ t n A nA s} :
+  up_core_sort A <> None -> deep_normal_whnf Σ Γ t n A nA s ->
+  ∑ R, deep_type_whnf Σ Γ t n R ×
+    (forall u, typing Σ Γ u A -> typing Σ Γ u (tSort R)).
 Proof.
-  intros shape cert. destruct shape; unfold deep_normal_whnf in cert;
-    depelim cert; try discriminate; try (eexists; reflexivity).
-  all: exfalso; match goal with
+  revert t n nA s. induction A; intros t0 n0 nA0 s0 hA cert.
+  all: try (eexists; split;
+    [exact (deep_normal_whnf_sort_type wfΣ cert)|exact (fun u hu => hu)]; fail).
+  all: cbn [up_core_sort] in hA; try (exfalso; exact (hA eq_refl)).
+  pose proof cert as cert'. unfold deep_normal_whnf in cert'. depelim cert'.
+  all: try contradiction.
+  all: try (exfalso; match goal with H : tUp _ _ _ = prim_type _ _ |- _ =>
+    cbn in H; discriminate H end).
+  all: destruct (IHA _ _ _ _ hA cert'2) as [R [hR low]];
+    destruct (inversion_tUp t2) as [hX [wb lab]];
+    exists R; split; [exact hR|];
+    intros u' hu; apply low;
+    exact (type_Lower _ _ _ _ _ _ hu hX wb lab).
+Qed.
+
+(** A canonical type form normalized as a term is assigned a universe up to
+    lifts: the assigned type is a chain of lifts over a sort, read through by
+    [dn_normal_raise], and [type_Lower] moves any typing at it down to the
+    sort (TO_REVIEW 1.12, note 17). *)
+Lemma deep_normal_whnf_structural_type {Γ t n A nA s} :
+  structural_type_form n -> deep_normal_whnf Σ Γ t n A nA s ->
+  ∑ R, deep_type_whnf Σ Γ t n R ×
+    (forall u, typing Σ Γ u A -> typing Σ Γ u (tSort R)).
+Proof.
+  revert t n nA s. induction A; intros t0 n0 nA0 s0 shape cert.
+  all: try (eexists; split;
+    [exact (deep_normal_whnf_sort_type wfΣ cert)|exact (fun u hu => hu)]; fail).
+  all: pose proof shape as shape'; pose proof cert as cert';
+    unfold deep_normal_whnf in cert'; depelim shape'; depelim cert';
+    try discriminate.
+  all: try (exfalso; match goal with
     H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
       pose proof (normal_derivation_neutral_nf Σ _ H) as neutral;
       cbn [neutral_nf_property neutral_nf] in neutral; discriminate neutral
-  end.
+  end).
+  (* the raise through a stuck lift; its inner reading is at [A] *)
+  all: destruct (IHA _ _ _ _ shape cert'2) as [R [hR low]];
+    destruct (inversion_tUp t2) as [hX [wb lab]];
+    exists R; split; [exact hR|];
+    intros u' hu; apply low;
+    exact (type_Lower _ _ _ _ _ _ hu hX wb lab).
 Qed.
 
 (** Recover type normalization from a structural term form. *)
@@ -4177,11 +4670,12 @@ Lemma deep_normal_structural_type {Γ t n A nA s} :
   ∑ R, deep_type Σ Γ t n R.
 Proof.
   intros shape cert. unfold deep_normal in cert. depelim cert.
-  - destruct (deep_normal_whnf_structural_sort shape cert3) as [R node].
-    subst A'. exists R. eapply dn_type_red.
-    + unfold deep_red_term in cert2. depelim cert2.
-      eapply dn_red_type; eassumption.
-    + exact (deep_normal_whnf_sort_type wfΣ cert3).
+  - destruct (deep_normal_whnf_structural_type shape cert3) as [R [node low]].
+    exists R. eapply dn_type_red; [|exact node].
+    unfold deep_red_term in cert2. depelim cert2.
+    pose proof (low _ t2) as htR.
+    eapply dn_red_type; try eassumption.
+    exact (normal_conversion_retype wfΣ htR c).
   - depelim shape; discriminate.
 Qed.
 
@@ -4195,20 +4689,33 @@ Proof.
   - pose proof (type_Sort Σ Γ R (typing_wf_local sorted)
       (typing_wf_sort wfΣ sorted)) as sortSorted.
     pose proof cert2 as termRed. unfold deep_red_term in termRed. depelim termRed.
-    pose proof (PCUICComputationalNormalSound.ComputationalSoundness.typing_types_comparison
-      wfΣ sorted t2 sortSorted) as compatible.
-    pose proof (hInj Γ Conv (tSort R) A' (Sort.super R) s (Sort.super R)
-      (dn_whnf_sort Σ Γ R) (deep_type_red_whnf cert1) sortSorted t1 compatible) as agreement.
+    (* the assigned type and the universe are related by a chain, so the
+       assigned type's whnf is a sort up to one lift *)
+    pose proof (deep_type_red_whnf cert1) as wA'.
+    pose proof (chain_lagree wfΣ hNorm hInj sortSorted (dn_whnf_sort Σ Γ R) wA'
+      (typing_unique wfΣ Γ t _ _ sorted t2)) as la.
+    depelim la. cbn [lift_core] in c0 |- *.
+    assert (wX : whnf Σ Γ (lift_core A')).
+    { destruct A'; cbn [lift_core]; try exact wA'.
+      exact (whnf_up_whnf_body _ _ _ _ wA'). }
+    destruct (cumul_typing wfΣ _ _ _ _ _ c0) as [_ hX].
+    pose proof (hInj Γ Conv (tSort R) (lift_core A') _ _ _
+      (dn_whnf_sort Σ Γ R) wX sortSorted hX c0) as agreement.
     destruct (deep_sort_agreement_left agreement) as [R' [node _]].
-    subst A'. exists R'. eapply dn_type_red.
-    + eapply dn_red_type; eassumption.
-    + exact (deep_normal_whnf_sort_type wfΣ cert3).
+    assert (hcore : up_core_sort A' <> None).
+    { destruct A'; cbn [lift_core] in node; cbn [up_core_sort];
+        try (subst; cbn; discriminate); try discriminate node. }
+    destruct (deep_normal_whnf_lifted_sort_type hcore cert3) as [R'' [nodeT low]].
+    exists R''. eapply dn_type_red; [|exact nodeT].
+    eapply dn_red_type; try eassumption.
+    + exact (low _ t2).
+    + exact (normal_conversion_retype wfΣ (low _ t2) c).
   - pose proof (type_Sort Σ Γ R (typing_wf_local sorted)
       (typing_wf_sort wfΣ sorted)) as sortSorted.
     pose proof (chain_sort_indices wfΣ hNorm hInj
       (typing_unique wfΣ Γ t A (tSort R) t1 sorted)
       (deep_type_has_type Σ _ _ _ _ cert) sortSorted) as impossible.
-    exfalso. destruct R; cbn in impossible; contradiction.
+    exfalso. destruct R; cbn in impossible; first [discriminate impossible|contradiction].
 Qed.
 
 (** Structural type forms compare as terms at arbitrary assigned types. *)
@@ -4224,7 +4731,7 @@ Proof.
     (deep_type_has_type Σ _ _ _ _ leftType)) as typeConverted.
   destruct (deep_normal_typed_at_sort right
     (cumul_typing wfΣ _ _ _ _ _ typeConverted).2) as [R' rightType].
-  exact (structural_type_comparison_complete wfΣ hInj _ shape
+  exact (structural_type_comparison_complete wfΣ hNorm hInj _ shape
     _ _ _ _ _ _ _ _
     (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ leftType)))
     leftType rightType typeConverted).
@@ -4251,11 +4758,11 @@ Proof.
   pose proof (chain_sort_indices wfΣ hNorm hInj typesChain
     (deep_type_has_type Σ _ _ _ _ leftType)
     (deep_type_has_type Σ _ _ _ _ rightType)) as sorts.
-  assert (isSProp' : s' = sSProp) by (destruct s'; cbn in sorts; tauto).
+  assert (isSProp' : s' = sSProp) by (destruct s'; cbn in sorts; first [reflexivity|discriminate sorts]).
   subst s'.
   rw (deep_normal_prop_form left eq_refl) (deep_normal_prop_form right eq_refl).
   cbn [normal_form_eqb].
-  exact (structural_type_chain_comparison wfΣ hInj shape typesChain leftType rightType).
+  exact (structural_type_chain_comparison wfΣ hNorm hInj shape typesChain leftType rightType).
 Qed.
 
 End StructuralTermComparison.
@@ -4335,7 +4842,7 @@ End TransportStatements.
 Section NeutralObservationCompleteness.
 
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (happ : CertifiedNeutralAppComparison Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (happ : CertifiedNeutralAppComparison Σ).
 
 (** Observe the forms through a fresh variable of type [A -> Type₀], retyped
     to [B -> Type₀] on the right. Weakening supplies both argument derivations.
@@ -4366,9 +4873,15 @@ Proof.
   pose proof (hA := deep_type_has_type Σ _ _ _ _ hAn).
   pose proof (hB := deep_type_has_type Σ _ _ _ _ hBn).
   pose proof (hwΓ := typing_wf_local hA).
-  pose proof (es := chain_sort_indices wfΣ hNorm hInj
-    (chain_cons (r; hAB) (chain_nil Σ Γ B)) hA hB).
   pose proof (hABs := conversion_retype wfΣ hAB hA).
+  (* [B] is also a type of sort [s], and a term normalized twice at one type
+     records one sort: the two sorts agree (TO_REVIEW 1.12, note 17) *)
+  assert (es : compare_sort Σ Conv s s').
+  { pose proof (hBs := (cumul_typing wfΣ _ _ _ _ _ hABs).2).
+    destruct (deep_type_normalization_in (Σ := Σ)
+      (deep_normal_soundness Σ _ _ _ _ _ _ hm) hBs) as [nB2 [m2 hm2]].
+    exact (proj1 (normal_sort_eqb_spec _ _ _)
+      (deep_normal_unique wfΣ hNorm hInj hm2 hm).2.2). }
   set (na := {| binder_name := nAnon; binder_relevance := relevance_of_sort s |}).
   set (U := Sort.super Sort.type0).
   set (P := tProd na s U A (tSort Sort.type0)).
@@ -4377,7 +4890,7 @@ Proof.
   set (fn := {| binder_name := nAnon; binder_relevance := relevance_of_sort S |}).
   set (dd := vass fn S P).
   assert (hj : lift_typing typing Σ Γ (j_vass_s na A s)).
-  { split; [exact tt|]. exists s. split; [exact hA|]. split; reflexivity. }
+  { split; [exact tt|]. exists s. split; [exact hA|]. constructor; split; reflexivity. }
   assert (hwA : wf_local Σ (Γ ,, vass na s A)).
   { apply localenv_cons_abs; assumption. }
   pose proof (hProp := type_Sort Σ (Γ ,, vass na s A) Sort.type0 hwA (wf_sort_type0 Σ)).
@@ -4389,7 +4902,7 @@ Proof.
     apply cumul_Refl. exact hProp. }
   assert (hw : wf_local Σ (Γ ,, dd)).
   { apply localenv_cons_abs; [exact hwΓ|].
-    split; [exact tt|]. exists S. split; [exact hP|]. split; reflexivity. }
+    split; [exact tt|]. exists S. split; [exact hP|]. constructor; split; reflexivity. }
   pose proof (hr := nren_weaken (Ξ := [dd]) hw).
   pose proof (htn := certified_derivation_rename hn _ _ hr).
   pose proof (hum := certified_derivation_rename hm _ _ hr).
@@ -4405,7 +4918,7 @@ Proof.
   pose proof (hPP'l := nren_cumul hr hP hPP').
   rw -!lift_rename in hPP'l.
   cbn [lift P P'] in hPP'l, hPl, hf.
-  pose proof (hf' := type_Cumul Σ (Γ ,, dd) (tRel 0) _ _ S hf
+  pose proof (hf' := type_Conv Σ (Γ ,, dd) (tRel 0) _ _ S hf
     (cumul_typing wfΣ _ Conv _ _ _ hPP'l).2 hPP'l).
   assert (hne0 : deep_neutral Σ (Γ ,, dd) (tRel 0) (nfRel 0) (lift0 1 P) S).
   { eapply dn_neutral_rel with (decl := dd); [reflexivity|apply dn_whne_rel; reflexivity
@@ -4458,7 +4971,7 @@ Proof.
     (* the head's type is [P], so the argument is also normalized at its
        domain [A], a fresh certificate *)
     assert (huA : typing Σ (Γ ,, dd) (lift0 1 u) (lift0 1 A)).
-    { eapply type_Cumul; [exact hul|exact hAlT|]. apply cumul_Sym.
+    { eapply type_Conv; [exact hul|exact hAlT|]. apply cumul_Sym.
       exact (conversion_retype wfΣ hABl hAlT). }
     destruct (deep_type_normalization_in (Σ := Σ) huA hAlT) as [nA' [narg' hua]].
     eapply dn_neutral_app with (na' := na) (sA' := s) (sB' := U) (A' := lift0 1 A) (B' := tSort Sort.type0); [exact hneR|reflexivity|exact hj'l| |exact hne0
@@ -4511,7 +5024,7 @@ End NeutralObservationCompleteness.
 
 Section AnnotationInvariance.
 Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 Context (happ : CertifiedNeutralAppComparison Σ).
 
 End AnnotationInvariance.

@@ -11,7 +11,6 @@ From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Set Default Goal Selector "!".
@@ -77,7 +76,7 @@ Proof.
   set (s := sType a.(array_universe)).
   assert (wfs : wf_sort Σ s) by exact wfl.
   assert (hj : lift_typing typing Σ Γ (j_vass_s {| binder_name := nAnon; binder_relevance := rel_of_Type |} (tSort s) (Sort.super s))).
-  { refine (tt, (Sort.super s; (type_Sort _ _ _ wfΓ wfs, conj eq_refl _))).
+  { refine (tt, (Sort.super s; (type_Sort _ _ _ wfΓ wfs, box (conj eq_refl _)))).
     apply relevance_super. }
   rw prim_type_equation_4. cbn zeta. fold s.
   change (tSort s) with ((tSort s){0 := a.(array_type)}) at 2.
@@ -139,6 +138,12 @@ Proof.
   - match goal with hw : wf_local _ _, d : declared_constant _ _ _,
       inv : primitive_invariants _ _, hyps : primitive_typing_hyps _ _ _ _ |- _ =>
       exact (prim_type_sorting hw d inv hyps) end.
+  - exists s. exact ht2.
+  (* the lift rules: a lift is typed at its target sort, a raised type by
+     [type_Up], and a lowered type is the lift's body *)
+  - exists (Sort.super s'). apply type_Sort; [exact (typing_wf_local ht)|].
+    exact w.
+  - exists s'. now apply type_Up.
   - exists s. exact ht2.
 Qed.
 

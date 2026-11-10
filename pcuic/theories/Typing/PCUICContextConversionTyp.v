@@ -16,7 +16,6 @@ From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Set Equations With UIP.
@@ -80,7 +79,7 @@ Proof using Type.
   (* the declaration records the sort its two types are compared at, and
      [wf_local] types it AT that sort, so the judgement's universe field pins
      the sort the typing hands back *)
-  destruct decl as [na [b|] ty ds]; intros (Htm & s & Hty & e & _); cbn in *;
+  destruct decl as [na [b|] ty ds]; intros (Htm & s & Hty & [[e _]]); cbn in *;
     subst s.
   - eapply all_decls_alpha_vdef.
     + reflexivity.
@@ -149,7 +148,7 @@ Lemma typing_sort_move {Γ t s s'} :
   wf_local Σ Γ -> Σ ;;; Γ |- t : tSort s -> Σ ;;; Γ |- t : tSort s'.
 Proof using Type.
   intros ws ws' cs hw ht.
-  eapply type_Cumul; [exact ht|now apply type_Sort|now apply cumul_Sort].
+  eapply type_Conv; [exact ht|now apply type_Sort|now apply cumul_Sort].
 Qed.
 
 Lemma cumul_sort_move {Γ pb t u s s'} :
@@ -438,7 +437,7 @@ Proof using wfΣ gc gcc positivity_stable.
     assert (hlt : S n <= #|Γ'|)
       by (apply nth_error_Some_length in hnth'; lia).
     destruct (cumul_decls_type hd) as [s [hcum hty]].
-    eapply type_Cumul.
+    eapply type_Conv.
     + exact (type_Rel Σ Γ' n decl' w hnth').
     + exact (cc_lift_typing w hlt hty).
     + eapply cumulSpec0_change_pb. exact (cc_lift_cumul w hlt hcum).
@@ -538,9 +537,17 @@ Proof using wfΣ gc gcc positivity_stable.
     + exact (ihdef _ h w).
     + eapply All_impl; [exact hvals|]. intros x [_ ih]. exact (ih _ h w).
 
-  (* T14. type_Cumul *)
+  (* T14. type_Conv *)
   - intros Γ t A B s ht iht hB ihB cum icum Γ' h w.
-    exact (type_Cumul Σ Γ' t A B s (iht _ h w) (ihB _ h w) (icum _ h w)).
+    exact (type_Conv Σ Γ' t A B s (iht _ h w) (ihB _ h w) (icum _ h w)).
+
+  (* T15-T17. the lift rules *)
+  - intros Γ A s s' hA ihA hws hle Γ' h w.
+    eapply type_Up; [exact (ihA _ h w)|exact hws|exact hle].
+  - intros Γ t A s s' ht iht hA ihA hws hle Γ' h w.
+    eapply type_Raise; [exact (iht _ h w)|exact (ihA _ h w)|exact hws|exact hle].
+  - intros Γ t A s s' ht iht hA ihA hws hle Γ' h w.
+    eapply type_Lower; [exact (iht _ h w)|exact (ihA _ h w)|exact hws|exact hle].
 
   (* ---------------------------------------------------------------- *)
   (* C1. cumul_Trans *)
@@ -744,7 +751,7 @@ Proof using wfΣ gc gcc positivity_stable.
     + eapply All2_impl; [exact hvals|]. intros x y [_ ih]. exact (ih _ h w).
 
   (* C17. cumul_beta *)
-  - intros Γ pb na A t a B sA sB X hB ihB ht iht ha iha Γ' h w.
+  - intros Γ pb na A t a B sA sB na' A' B' sA' sB' X hB ihB ht iht ha iha hl ihl Γ' h w.
     assert (HA : lift_typing0 (typing Σ Γ') (j_vass_s na A sA)) by exact (lt_cc X h w).
     destruct (cc_snoc_all (decl := vass na sA A) h w HA) as [wext hext].
     eapply cumul_beta.
@@ -752,6 +759,7 @@ Proof using wfΣ gc gcc positivity_stable.
     + exact (ihB _ hext wext).
     + exact (iht _ hext wext).
     + exact (iha _ h w).
+    + exact (ihl _ h w).
 
   (* C18. cumul_zeta *)
   - intros Γ pb na A t a B sA sB X ht iht hB ihB Γ' h w.
@@ -900,6 +908,40 @@ Proof using wfΣ gc gcc positivity_stable.
     + exact (iht _ h w).
     + exact (ihu _ h w).
     + exact (ic _ h w).
+
+  (* C31-C36. the lift rules *)
+  - intros Γ pb t u A s s' c ic hA ihA hws hle Γ' h w.
+    eapply cumul_Raise; [exact (ic _ h w)|exact (ihA _ h w)|exact hws|exact hle].
+  - intros Γ pb t u A s s' c ic hA ihA hws hle Γ' h w.
+    eapply cumul_Lower; [exact (ic _ h w)|exact (ihA _ h w)|exact hws|exact hle].
+  - intros Γ pb A A' s s' t t' w1 w2 w3 w4 e1 e2 l1 l2 c ic Γ' h w.
+    eapply cumul_Up; tea. exact (ic _ h w).
+  - intros Γ pb A s s' hA ihA hws hc Γ' h w.
+    eapply cumul_up_refl; tea. exact (ihA _ h w).
+  - intros Γ pb A s s' s'' hA ihA w1 w2 l1 l2 Γ' h w.
+    eapply cumul_up_up; tea. exact (ihA _ h w).
+  - intros Γ pb na A B sA sB s' X hB ihB hws hle Γ' h w.
+    assert (HA : lift_typing0 (typing Σ Γ') (j_vass_s na A sA)) by exact (lt_cc X h w).
+    destruct (cc_snoc_all (decl := vass na sA A) h w HA) as [wext hext].
+    eapply cumul_up_Prod; tea. exact (ihB _ hext wext).
+  - intros Γ pb na A B s1 s1' s2 X hB ihB hB' ihB' w1 w2 l Γ' h w.
+    assert (HA : lift_typing0 (typing Σ Γ') (j_vass_s na A s1)) by exact (lt_cc X h w).
+    pose proof (lift_typing_vass_up (Σ := Σ) HA w1 l) as HA'.
+    destruct (cc_snoc_all (decl := vass na s1 A) h w HA) as [wext hext].
+    destruct (cc_snoc_all (decl := vass na s1' (tUp s1 s1' A)) h w HA') as [wext' hext'].
+    eapply cumul_up_dom; [exact HA|exact (ihB _ hext wext)|exact (ihB' _ hext' wext')|exact w1|exact w2|exact l].
+
+  (* C38-C40. the match return and block type lift rules *)
+  - intros Γ pb ci p c brs s' T hw hl ht iht hu ihu Γ' h w.
+    eapply cumul_case_up; [exact hw|exact hl|exact (iht _ h w)|exact (ihu _ h w)].
+  - intros Γ pb mfix mfix' idx T ht iht hu ihu hm Γ' h w.
+    eapply cumul_fix_up; [exact (iht _ h w)|exact (ihu _ h w)|].
+    unfold cumul_mfixpoint_up in *. eapply All2_impl; [exact hm|].
+    intros d d' [[cty icty] rest]. exact (icty _ h w, rest).
+  - intros Γ pb mfix mfix' idx T ht iht hu ihu hm Γ' h w.
+    eapply cumul_cofix_up; [exact (iht _ h w)|exact (ihu _ h w)|].
+    unfold cumul_mfixpoint_up in *. eapply All2_impl; [exact hm|].
+    intros d d' [[cty icty] rest]. exact (icty _ h w, rest).
 Qed.
 
 (** ** The convenient corollaries *)
@@ -979,7 +1021,7 @@ Proof using wfΣ gc gcc positivity_stable.
         eapply cumulSpec0_change_pb; exact ct. }
       assert (tb : typing Σ d' b t').
       { apply (context_conversion_typing ihh hwΔ').
-        eapply type_Cumul; [exact (unlift_TermTyp hjd)|exact tt'|].
+        eapply type_Conv; [exact (unlift_TermTyp hjd)|exact tt'|].
         eapply cumulSpec0_change_pb; exact ct. }
       eapply all_decls_alpha_vdef;
         [now symmetry|now symmetry|exact (cb', tb)|exact (ct', tt)].
@@ -1026,7 +1068,7 @@ Proof using wfΣ gc gcc positivity_stable.
            eapply cumul_Cumul;
              [exact (context_conversion_cumulSpec0 h hwΔ eqb.1)|exact ht|
               now apply cumul_Sym].
-        -- eapply type_Cumul;
+        -- eapply type_Conv;
              [exact (context_conversion_typing h hwΔ eqb.2)|exact ht|
               now apply cumul_Sym].
       * split;

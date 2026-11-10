@@ -36,8 +36,8 @@ proofs.
 | Relation | Theorem | Conditions |
 | --- | --- | --- |
 | Certified | `deep_normal_comparison_sound` | `wf Σ`, supplied normalizations at a common type, and equal forms. |
-| Computational | `ComputationalComparison.comp_deep_normal_comparison_sound` | `wf Σ`, `Property1`, supplied normalizations at a common type, equal forms, source typings, and the type sortings. |
-| Certified | `deep_normal_comparison_complete` | `wf Σ`, `DeepNormalizationIn`, `Property1`, `Property2App`, supplied normalizations, and declarative conversion. |
+| Computational | `ComputationalComparison.comp_deep_normal_comparison_sound` | `wf Σ`, `DeepTypeCtorInjStatement`, supplied normalizations at a common type, equal forms, source typings, and the type sortings. |
+| Certified | `deep_normal_comparison_complete` | `wf Σ`, `DeepNormalizationIn`, `DeepTypeCtorInjStatement`, `NeutralAppInjStatement`, supplied normalizations, and declarative conversion. |
 
 The soundness theorems are in
 [PCUICNormalSound.v](pcuic/theories/Conversion/PCUICNormalSound.v) and
@@ -60,10 +60,10 @@ For computational `normal_derivation`, the theorem additionally requires
 source typings and type sortings.
 [PCUICComputationalNormalCertification.v](pcuic/theories/Conversion/PCUICComputationalNormalCertification.v)
 proves `ComputationalNormalCertification` by induction on the computational
-derivation under `wf Σ` and `Property1`. It recovers the typing evidence for
+derivation under `wf Σ` and `DeepTypeCtorInjStatement`. It recovers the typing evidence for
 certified derivations while preserving both supplied normal forms.
 `certify_computational_projection_step` proves the projection step of this
-bridge from source typing, `wf Σ`, and `Property1`. Both reduction relations
+bridge from source typing, `wf Σ`, and `DeepTypeCtorInjStatement`. Both reduction relations
 compare universe instances and permit convertible parameters.
 
 ## Renaming and context transport
@@ -77,4 +77,4 @@ transports certified derivations along typed context renamings.
 The completeness observer uses these results to weaken both argument
 normalizations under a fresh neutral function and recover the comparison in
 the original context. Further transport, substitution, case, and annotation
-results are described in [the completeness overview](COMPLETENESS_PLAN.md).
+results are in `PCUICNormalComparisonInduction.v`.

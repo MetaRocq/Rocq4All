@@ -48,7 +48,7 @@ Lemma check_ind_elimination Σ kelim ctors cdecls finite s :
   cdecls <> [] -> check_ind_sorts Σ kelim ctors cdecls finite s ->
   is_allowed_ind_elimination kelim s = true.
 Proof.
-  intros nonempty [permissions bounds].
+  intros nonempty [[permissions] bounds].
   destruct permissions as [allowed|[_ empty]]; [exact allowed|contradiction].
 Qed.
 
@@ -61,7 +61,7 @@ Lemma check_completed_ind_elimination Σ kelim ctors cdecls finite s :
   check_ind_sorts Σ (Some kelim) ctors cdecls finite s ->
   is_allowed_elimination kelim s = true.
 Proof.
-  intros [[allowed|[unfinished _]] _];
+  intros [[[allowed|[unfinished _]]] _];
     [exact allowed|discriminate unfinished].
 Qed.
 
@@ -254,11 +254,39 @@ Inductive typing `{checker_flags} {gc : GuardChecker} : forall (Σ : global_env_
 
  (* The historical name is retained, but changing a type requires
     conversion. Universe cumulativity is not a typing rule. *)
- | type_Cumul : forall Σ Γ t A B s,
+ | type_Conv : forall Σ Γ t A B s,
     Σ ;;; Γ |- t : A ->
     Σ ;;; Γ |- B : tSort s ->
    cumulSpec0 typing Σ Γ Conv A B (tSort s) ->
     Σ ;;; Γ |- t : B 
+
+(** Explicit universe lifts (TO_REVIEW 1.12).  [tUp s s' A] is the code
+    [A : tSort s] read as a code of [tSort s'].  [leq_sort] relates SProp to
+    SProp, Prop to Prop and Type to Type only, so a lift never changes a
+    type's relevance.  The three rules come after [type_Conv] so that proofs
+    by induction keep their case order. *)
+| type_Up : forall Σ Γ A s s',
+    Σ ;;; Γ |- A : tSort s ->
+    wf_sort Σ s' ->
+    leq_sort (global_ext_constraints Σ) s s' ->
+    Σ ;;; Γ |- tUp s s' A : tSort s'
+
+(* Tarski coherence [El (tUp s s' A) = El A], as two rules that move a term
+   between the two types without changing it.  [type_Conv] stays conversion
+   only; "types equal up to lifts" is the closure of the three rules. *)
+| type_Raise : forall Σ Γ t A s s',
+    Σ ;;; Γ |- t : A ->
+    Σ ;;; Γ |- A : tSort s ->
+    wf_sort Σ s' ->
+    leq_sort (global_ext_constraints Σ) s s' ->
+    Σ ;;; Γ |- t : tUp s s' A
+
+| type_Lower : forall Σ Γ t A s s',
+    Σ ;;; Γ |- t : tUp s s' A ->
+    Σ ;;; Γ |- A : tSort s ->
+    wf_sort Σ s' ->
+    leq_sort (global_ext_constraints Σ) s s' ->
+    Σ ;;; Γ |- t : A
 
 where " Σ ;;; Γ |- t : T " := (typing Σ Γ t T)
 and "'wf_local' Σ Γ " := (All_local_env (lift_typing1 (typing Σ)) Γ).
@@ -347,7 +375,7 @@ Defined.
 Global Hint Resolve has_sort_isTypeRel : pcuic.
 
 Definition isWfArity {cf:checker_flags} {gc : GuardChecker} Σ (Γ : context) T :=
-  (isType Σ Γ T × { ctx & { s & (destArity [] T = Some (ctx, s)) } }).
+  (isType Σ Γ T × { ctx & { s & Box (destArity [] T = Some (ctx, s)) } }).
 
 Definition tybranches {cf} {gc : GuardChecker} Σ Γ ci mdecl idecl p ps ptm n ctors brs :=
   All2i
@@ -467,8 +495,12 @@ Proof.
   - match goal with h : primitive_typing_hyps _ _ _ _ |- _ =>
       exact (S (Nat.max (All_local_env_size (typing_size _) _ a)
                  (primitive_typing_hyps_size _ typing_size _ _ _ h))) end.
-  (* type_Cumul *)
+  (* type_Conv *)
   - exact (S (Nat.max d1 d2)).
+  (* type_Up, type_Raise, type_Lower *)
+  - match goal with H : size |- _ => exact (S H) end.
+  - match goal with H1 : size, H2 : size |- _ => exact (S (Nat.max H1 H2)) end.
+  - match goal with H1 : size, H2 : size |- _ => exact (S (Nat.max H1 H2)) end.
 Defined.
 
 Lemma typing_size_pos `{checker_flags} {gc : GuardChecker} {Σ Γ t T} (d : Σ ;;; Γ |- t : T) : typing_size d > 0.
@@ -562,13 +594,10 @@ Arguments lexprod [A B].
 
 (** We make these well-formedness conditions type-classes as they are genrally
     globally available. *)
-(** The production criterion follows the typed, proof-opaque nested checker.
-    Abstract metatheory sections override this default with their parameter. *)
-#[global] Instance pcuic_positivity_criterion {cf : checker_flags} {gc : GuardChecker} :
-    PositivityCriterion := comparison_positivity_criterion (cumulSpec0 typing).
-
+(** The positivity criterion is a parameter of the whole development, like
+    the guard condition. The production instance is opt-in, in
+    [PCUICPositivityDefault]. *)
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion}.
 
 Definition wf `{checker_flags} {gc : GuardChecker} := on_global_env (lift_typing typing).
@@ -578,7 +607,7 @@ Existing Class wf.
 
 Lemma wf_env_non_var_levels (Σ : global_env) `{checker_flags} {gc : GuardChecker} (hΣ : ∥ wf Σ ∥) :
   LS.For_all (negb ∘ Level.is_var) (PCUICLookup.global_levels Σ).
-Proof. now destruct hΣ as [[[_ [? _]] _]]. Qed.
+Proof. destruct hΣ as [[[Hglob] decls]]. now destruct Hglob as [_ [? _]]. Qed.
 
 Definition wf_ext `{checker_flags} {gc : GuardChecker} := on_global_env_ext (lift_typing typing).
 Existing Class wf_ext.
@@ -593,7 +622,7 @@ Coercion wf_ext_wf : wf_ext >-> wf.
 
 Lemma wf_ext_consistent {cf:checker_flags} {gc : GuardChecker} Σ :
   wf_ext Σ -> consistent Σ.
-Proof. intros [_ [_ [_ ?]]]. assumption. Qed.
+Proof. intros [_ [hu]]. destruct hu as [_ [_ consistent]]. exact consistent. Qed.
 #[local] Hint Resolve wf_ext_consistent : core.
 
 (** ** The environment a constructor is typed in is well formed
@@ -624,11 +653,11 @@ Proof.
   - exact X.(ind_type_sort_eq).
   - exact X.(onArity).
   - constructor.
-  - exact I.
+  - exact tt.
   - (* No constructor sorts need checking, and no elimination is permitted. *)
     unfold check_ind_sorts. cbn.
-    split; [right; split; reflexivity|].
-    destruct Sort.to_family; constructor.
+    split; [constructor; right; split; reflexivity|].
+    constructor. destruct Sort.to_family; constructor.
   - exact X.(ind_relevance_compat).
 Qed.
 
@@ -636,7 +665,8 @@ Lemma on_inductive_arities `{cf : checker_flags} {gc : GuardChecker} {Σ mind md
   on_inductive (lift_typing typing) Σ mind mdecl ->
   on_inductive (lift_typing typing) Σ mind (arities_decl mdecl).
 Proof.
-  intros [onI onP onN]. constructor; [|exact onP|exact onN].
+  intros [onI onP onN onV onNR]. constructor;
+    [|exact onP|exact onN|exact (pcuic_inductive_variance_ok_arities_decl _ _ onV)|exact onNR].
   cbn. apply forall_nth_error_Alli. intros i x hx.
   rw nth_error_map in hx.
   destruct (nth_error mdecl.(ind_bodies) i) as [idecl|] eqn:e; cbn in hx;
@@ -656,7 +686,7 @@ Lemma wf_arities_env `{cf : checker_flags} {gc : GuardChecker} {univs retro Σde
         kn mdecl).1.
 Proof.
   intros hu hd hfresh hudecl X.
-  split; [exact hu|]. cbn. constructor; [exact hd|]. constructor.
+  split; [exact (box hu)|]. cbn. constructor; [exact hd|]. constructor.
   - exact hfresh.
   - exact hudecl.
   - exact (on_inductive_arities X).
@@ -1005,10 +1035,39 @@ Lemma typing_ind_env_app_size `{cf : checker_flags} {gc : GuardChecker} :
        Σ ;;; Γ |- A <=s B : tSort s ->
        P Σ Γ t B) ->
 
+   (* type_Up, type_Raise, type_Lower *)
+   (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (A : term) (s s' : sort),
+       PΓ Σ Γ ->
+       Σ ;;; Γ |- A : tSort s ->
+       P Σ Γ A (tSort s) ->
+       wf_sort Σ s' ->
+       leq_sort (global_ext_constraints Σ) s s' ->
+       P Σ Γ (tUp s s' A) (tSort s')) ->
+
+   (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (t A : term) (s s' : sort),
+       PΓ Σ Γ ->
+       Σ ;;; Γ |- t : A ->
+       P Σ Γ t A ->
+       Σ ;;; Γ |- A : tSort s ->
+       P Σ Γ A (tSort s) ->
+       wf_sort Σ s' ->
+       leq_sort (global_ext_constraints Σ) s s' ->
+       P Σ Γ t (tUp s s' A)) ->
+
+   (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (t A : term) (s s' : sort),
+       PΓ Σ Γ ->
+       Σ ;;; Γ |- t : tUp s s' A ->
+       P Σ Γ t (tUp s s' A) ->
+       Σ ;;; Γ |- A : tSort s ->
+       P Σ Γ A (tSort s) ->
+       wf_sort Σ s' ->
+       leq_sort (global_ext_constraints Σ) s s' ->
+       P Σ Γ t A) ->
+
       env_prop P Pj PΓ.
 Proof.
   intros P Pj Pdecl PΓ.
-  intros Xj XΓ X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13 Σ wfΣ Γ t T H.
+  intros Xj XΓ X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13 XUp XRaise XLower Σ wfΣ Γ t T H.
   (* NOTE (Danil): while porting to 8.9, I had to split original "pose" into 2 pieces,
     otherwise it takes forever to execure the "pose", for some reason *)
   pose proof (@Fix_F { Σ & { wfΣ : wf Σ.1 & { Γ & { t & { T & Σ ;;; Γ |- t : T }}}}}) as p0.
@@ -1030,14 +1089,14 @@ Proof.
   intros (Σ & wfΣ & Γ & t & t0 & H). simpl.
   intros IH. simpl in IH.
   split.
-  - clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13.
+  - clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13 XUp XRaise XLower.
     destruct Σ as [Σ φ].
     red. cbn. do 2 red in wfΣ. cbn in wfΣ.
     destruct Σ as [univs Σ]; cbn in *.
     set (Σg:= {| universes := univs; declarations := Σ |}) in *.
-    destruct wfΣ; split => //.
-    unfold Σg in o |- *; cbn in o.
-    rename o into ongu. rename o0 into o. cbn in o |- *.
+    destruct wfΣ as [ongu o]; split => //.
+    unfold Σg in ongu |- *; cbn in ongu.
+    cbn in o |- *.
     destruct o. { constructor. }
     rename o0 into Xg.
     set (wfΣ := (ongu, o) : on_global_env (lift_typing typing) {| universes := univs; declarations := Σ |}).
@@ -1062,8 +1121,8 @@ Proof.
            indices are typed in is well formed, whatever the block. *)
         assert (wfar : wf (arities_env (Σ', udecl) kn m).1)
           by (subst Σ' udecl;
-              exact (wf_arities_env ongu o kn_fresh on_udecl_udecl Xg)).
-        destruct Xg as [onI onP onNP]; constructor; eauto.
+              exact (wf_arities_env (unbox ongu) o kn_fresh on_udecl_udecl Xg)).
+        destruct Xg as [onI onP onNP onV]; constructor; eauto.
         { (* The block's bodies.  Two induction hypotheses are needed, and the
              general [IH] is kept for that reason: one at the tail environment,
              for the arity, and one at [arities_env], for the constructors.
@@ -1286,7 +1345,7 @@ Proof.
         eapply (X14 _ _ _  H). simpl. lia.
         eapply (X14 _ _ _  H0). simpl. lia.
 
-    -- clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X11 X12 X13.
+    -- clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X11 X12 X13 XUp XRaise XLower.
         eapply X10; eauto; clear X10. simpl in *.
         * assert(forall Γ0 (t T : term) (Hty : Σ;;; Γ0 |- t : T),
                   typing_size Hty <
@@ -1335,7 +1394,7 @@ Proof.
           ++ split; [eapply X with (Hty := p.1)|eapply X with (Hty := p.2)]; cbn; lia.
           ++ apply IHa2. intros. eapply X with (Hty := Hty). cbn. lia.
 
-    -- clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X12 X13.
+    -- clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X12 X13 XUp XRaise XLower.
         eapply X11; eauto; clear X11. simpl in *.
         * assert(forall Γ0 (t T : term) (Hty : Σ;;; Γ0 |- t : T),
                   typing_size Hty <
@@ -1376,7 +1435,7 @@ Proof.
 
     (* [type_Prim]: the components of an array are typing premises, and the
        hypothesis asks for them under [P]. *)
-    -- clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X13.
+    -- clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X13 XUp XRaise XLower.
        eapply X12; eauto; clear X12. simpl in X14.
        match goal with h : primitive_typing_hyps _ _ _ _ |- _ => generalize dependent h end.
        intros h X14; destruct h as [i|f|s|arr wfl hty hdef hvals]; cbn in X14; constructor; auto.
@@ -1393,6 +1452,10 @@ Proof.
          ++ apply (Xv _ _ px). cbn. lia.
          ++ apply IH. intros t T Hty H. apply (Xv _ _ Hty). cbn. lia.
 
+    (* [type_Up], [type_Raise] and [type_Lower]. *)
+    -- eapply XUp; eauto; unshelve eapply X14; simpl; eauto; lia.
+    -- eapply XRaise; eauto; unshelve eapply X14; simpl; eauto; lia.
+    -- eapply XLower; eauto; unshelve eapply X14; simpl; eauto; lia.
 Qed.
 
 Lemma typing_ind_env `{cf : checker_flags} {gc : GuardChecker} :
@@ -1582,11 +1645,52 @@ Lemma typing_ind_env `{cf : checker_flags} {gc : GuardChecker} :
         Σ ;;; Γ |- A <=s B : tSort s ->
         P Σ Γ t B) ->
 
+   (* type_Up, type_Raise, type_Lower *)
+   (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (A : term) (s s' : sort),
+       PΓ Σ Γ ->
+       Σ ;;; Γ |- A : tSort s ->
+       P Σ Γ A (tSort s) ->
+       wf_sort Σ s' ->
+       leq_sort (global_ext_constraints Σ) s s' ->
+       P Σ Γ (tUp s s' A) (tSort s')) ->
+
+   (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (t A : term) (s s' : sort),
+       PΓ Σ Γ ->
+       Σ ;;; Γ |- t : A ->
+       P Σ Γ t A ->
+       Σ ;;; Γ |- A : tSort s ->
+       P Σ Γ A (tSort s) ->
+       wf_sort Σ s' ->
+       leq_sort (global_ext_constraints Σ) s s' ->
+       P Σ Γ t (tUp s s' A)) ->
+
+   (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (t A : term) (s s' : sort),
+       PΓ Σ Γ ->
+       Σ ;;; Γ |- t : tUp s s' A ->
+       P Σ Γ t (tUp s s' A) ->
+       Σ ;;; Γ |- A : tSort s ->
+       P Σ Γ A (tSort s) ->
+       wf_sort Σ s' ->
+       leq_sort (global_ext_constraints Σ) s s' ->
+       P Σ Γ t A) ->
+
        env_prop P Pj PΓ.
 Proof.
   intros P Pj Pdecl PΓ; unfold env_prop.
-  intros Xj XΓ X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13 Σ wfΣ Γ t T H.
+  intros Xj XΓ X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13 XUp XRaise XLower Σ wfΣ Γ t T H.
   apply typing_ind_env_app_size; eauto.
+Qed.
+
+(** A binder at a lifted domain is well sorted at the target sort; used by the
+    transports of [cumul_up_dom]. *)
+Lemma lift_typing_vass_up {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} {Γ} {na : aname} {A s1 s1'} :
+  lift_typing typing Σ Γ (j_vass_s na A s1) -> wf_sort Σ s1' ->
+  leq_sort (global_ext_constraints Σ) s1 s1' ->
+  lift_typing typing Σ Γ (j_vass_s na (tUp s1 s1' A) s1').
+Proof.
+  intros (_ & s & hA & b) w l. destruct b as [[e r]]. cbn in e, r; subst s.
+  split; [exact tt|]. exists s1'. split; [eapply type_Up; eassumption|].
+  constructor. split; [reflexivity|]. cbn. rewrite -(leq_relevance_eq l). exact r.
 Qed.
 
 End AbstractPositivity.

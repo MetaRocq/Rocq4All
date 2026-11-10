@@ -7,6 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils
      PCUICNamelessDef PCUICRenameDef PCUICInstDef PCUICWeakeningEnv.
 
 From MetaRocq.PCUIC Require Export PCUICGuard PCUICGuardObligations.
+From MetaRocq.PCUIC Require Import PCUICInductiveRenaming.
 
 (** Required preservation properties for a Fix or CoFix acceptance predicate.
     The predicate parameter lets each implementation prove its own correctness,
@@ -88,6 +89,15 @@ Record GuardFixCofixCorrect {cf : checker_flags} {gc : GuardChecker}
     guard_predicate Σ Γ mfix ->
     guard_predicate Σ Δ (rename_mfix mfix f) ;
 
+  (* Renaming global inductives along an injective [f]
+     ([PCUICInductiveRenaming.rename_inductives_agree]): the target
+     environment declares, at [f kn], the renamed block of every source block
+     [kn], possibly with appended bodies preserving its uniform prefix. *)
+  guard_rename_inductives_condition f (Σ Σ' : global_env) φ Γ mfix :
+    rename_inductives_agree f Σ Σ' ->
+    guard_predicate (Σ, φ) Γ mfix ->
+    guard_predicate (Σ', φ) (nested_map_context f Γ) (map (nested_map_def f) mfix) ;
+
 }.
 
 (** The full specification packages separate Fix and CoFix evidence for the
@@ -154,6 +164,11 @@ Definition guard_rename {cf : checker_flags} {gc : GuardChecker}
   @guard_rename_condition cf gc b (guard b) (guard_correct_kind b) H pc.
 Arguments guard_rename {cf gc gcc H pc} b P Σ {wfΣ}.
 
+Definition guard_rename_inductives {cf : checker_flags} {gc : GuardChecker}
+    {gcc : GuardCheckerCorrect} (b : FixCoFix) :=
+  @guard_rename_inductives_condition cf gc b (guard b) (guard_correct_kind b).
+Arguments guard_rename_inductives {cf gc gcc} b.
+
 Definition fix_guard_eq_term `{checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} := guard_eq_term Fix.
 Definition fix_guard_subst_instance `{checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} := guard_subst_instance Fix.
 Definition fix_guard_complete `{checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} := guard_complete Fix.
@@ -169,3 +184,36 @@ Definition cofix_guard_extends `{checker_flags} {gc : GuardChecker} {gcc : Guard
 Definition cofix_guard_context_cumulativity `{checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} := guard_context_cumulativity CoFix.
 Definition cofix_guard_inst `{checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {pc : PositivityCriterion} := guard_inst CoFix.
 Definition cofix_guard_rename `{checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {pc : PositivityCriterion} := guard_rename CoFix.
+
+(** ** Raised blocks (TO_REVIEW note 37)
+
+    A raise lifts the type of a definition at its root and changes its
+    sort, which the skeleton erases, so a raised block of a guarded block is
+    guarded, and it has the same obligations ([guard_obligations_raise]). *)
+Lemma up_def_skeleton s d : skeleton_def (up_def s d) = skeleton_def d.
+Proof. reflexivity. Qed.
+
+Lemma raised_mfix_skeleton mfix mfix' :
+  raised_mfix mfix mfix' -> map skeleton_def mfix = map skeleton_def mfix'.
+Proof.
+  induction 1 as [|d d' l l' h _ IH]; cbn; [reflexivity|].
+  f_equal; [|exact IH].
+  destruct h as [-> | [s ->]]; [reflexivity|]. symmetry. exact (up_def_skeleton _ _).
+Qed.
+
+Lemma guard_raise {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+    b (Σ : global_env_ext) Γ mfix mfix' :
+  raised_mfix mfix mfix' -> guard b Σ Γ mfix -> guard b Σ Γ mfix'.
+Proof. intros h. apply guard_term_reannotation, raised_mfix_skeleton, h. Qed.
+
+(** A raised block of a guarded block is guarded, and its obligations are
+    typed when those of the block are. *)
+Lemma fix_guard_raise {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+    {P : fix_obligation -> Type} (Σ : global_env_ext) Γ mfix mfix' :
+  raised_mfix mfix mfix' -> fix_guard Σ Γ mfix ->
+  All P (guard_obligations Σ mfix) ->
+  fix_guard Σ Γ mfix' × All P (guard_obligations Σ mfix').
+Proof.
+  intros hr hg hall. split; [exact (guard_raise Fix Σ Γ mfix mfix' hr hg)|].
+  rewrite (guard_obligations_raise Σ Γ mfix mfix' hg hr). exact hall.
+Qed.

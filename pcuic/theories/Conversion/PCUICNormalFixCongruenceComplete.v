@@ -12,7 +12,6 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
 From Stdlib Require Import ssreflect ssrbool.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Import TypingCertificates.
@@ -44,7 +43,7 @@ Qed.
 
 Section FixCongruenceComparison.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
 Theorem spine_reduction_congruence_comparison {Γ args args'}
     (agreement : All2 (spine_entry_reduction_congruence Σ Γ) args args') :
@@ -67,7 +66,9 @@ Proof.
       arguments whred_joinable_refl left3 right3).1 as earg.
     pose proof (IHagreement _ _ _ _ _ _ _ _ left7 right7) as erest.
     cbn [normal_form_eqb]. unfold eq_binder_annot in names.
-    now rw names eqb_refl !normal_sort_eqb_refl edom ecod earg erest.
+    now rw names !eqb_refl ?normal_sort_eqb_refl
+      (normal_form_eqb_el _ _ _ _ _ edom (normal_sort_eqb_refl _ _))
+      (normal_form_eqb_el _ _ _ _ _ ecod (normal_sort_eqb_refl _ _)) earg erest.
 Qed.
 
 Theorem mfix_reduction_congruence_comparison {Γ Ξ Ξ' defs defs' n m} :
@@ -93,7 +94,8 @@ Proof.
       bodies whred_joinable_refl left2 moved).1 as eb.
     pose proof (IHagreement _ _ left3 right3) as erest.
     cbn [normal_form_eqb]. unfold eq_binder_annot in names.
-    now rw names !eqb_refl normal_sort_eqb_refl ety eb erest.
+    now rw names !eqb_refl
+      (normal_form_eqb_el _ _ _ _ _ ety (normal_sort_eqb_refl _ _)) eb erest.
 Qed.
 
 Theorem neutral_fix_reduction_congruence_comparison

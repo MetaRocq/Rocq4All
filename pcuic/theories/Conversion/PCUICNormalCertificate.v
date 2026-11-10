@@ -127,10 +127,13 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
       (iota_red ci.(ci_npar) p args br))
 | dn_iota_irrel Γ ci p c brs
-    (d : irrelevant_case_data Σ Γ ci p c brs) nl nr :
+    (d : irrelevant_case_data Σ Γ ci p c brs) nl nr nparams :
     certified_derivation (nj_type (ic_context d) (ic_left d) nl d.(ic_sort)) ->
     certified_derivation (nj_type (ic_context d) (ic_right d) nr d.(ic_sort)) ->
     normal_case_guard Σ (ic_cdecl d) nl nr = true ->
+    (* The parameter forms, as [dn_whne_case_irrel] carries them. *)
+    certified_derivation (nj_args Γ (p.(pparams) ++ p.(pindices))
+      (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) nparams) ->
     certified_derivation (nj_step Γ (tCase ci p c brs) (ic_reduct d))
 | dn_cofix_proj Γ p u pars s mfix idx args narg fn T :
     typing Σ Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args)) T ->
@@ -203,6 +206,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
     declared_constant Σ mk decl' -> decl'.(cst_quot) = Some QuotMk ->
     n5.(aa_arg) = mkApps (tConst mk u') [mk1; mk2; mk3] ->
+    principal_annotsb decl'.(cst_type)@[u'] [mk1; mk2; mk3] = true ->
     typing Σ Γ n5.(aa_arg) Tq ->
     is_relevant typing Σ Γ Tq ->
     quot_function_domain decl.(cst_type) u n1 n2 n3 = Some (tProd na sA sB A B) ->
@@ -255,10 +259,14 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_whne Γ c) ->
     certified_derivation (nj_whne Γ (tCase ci p c brs))
 | dn_whne_case_irrel Γ ci p c brs
-    (d : irrelevant_case_data Σ Γ ci p c brs) nl nr :
+    (d : irrelevant_case_data Σ Γ ci p c brs) nl nr nparams :
     certified_derivation (nj_type (ic_context d) (ic_left d) nl d.(ic_sort)) ->
     certified_derivation (nj_type (ic_context d) (ic_right d) nr d.(ic_sort)) ->
     normal_case_guard Σ (ic_cdecl d) nl nr = false ->
+    (* The parameter forms, as [dn_neutral_case_irrel] carries them: they
+       relate the branch contexts of two matches of equal erasure. *)
+    certified_derivation (nj_args Γ (p.(pparams) ++ p.(pindices))
+      (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) nparams) ->
     certified_derivation (nj_whne Γ (tCase ci p c brs))
 | dn_whne_case_empty Γ ci p c brs mdecl idecl :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
@@ -303,7 +311,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
 | dn_whne_quot_ind_stuck Γ ind u decl n1 n2 n3 n4 n5 :
     declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
     certified_derivation (nj_whne Γ n5.(aa_arg)) ->
-    quot_mk_spineb Σ n5.(aa_arg) = false ->
+    quot_mk_principal_spineb Σ n5.(aa_arg) = false ->
     certified_derivation (nj_whne Γ (mkApps (tConst ind u) [n1; n2; n3; n4; n5]))
 | dn_whne_quot_ind_irrel Γ ind u decl n1 n2 n3 n4 n5 Tq :
     declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
@@ -360,12 +368,13 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (List.rev (ind_telescope mdecl idecl u)) nargs) ->
     certified_derivation (nj_type_whnf Γ (tInd i u args)
       (nfInd i (normal_instance u) nargs) S)
-| dn_type_neutral Γ A nA s s' S :
+| dn_type_neutral Γ A nA s A' nA' S :
     typing Σ Γ A (tSort s) -> certified_derivation (nj_whne Γ A) ->
-    certified_derivation (nj_neutral Γ A nA (tSort s') S) ->
-    normal_sort_eqb Σ s s' = true ->
-    (* The neutral stands at [tSort s'], whose own sort is its successor. *)
-    normal_sort_eqb Σ S (Sort.super s') = true ->
+    (* The neutral stands at an inferred type [A'] of sort [S] whose normal
+       form is the sort [s] up to lifts, as at [dn_normal_neutral]. *)
+    certified_derivation (nj_neutral Γ A nA A' S) ->
+    certified_derivation (nj_type Γ A' nA' S) ->
+    normal_type_el_eqb Σ (Sort.super s) (nfSort s) S nA' = true ->
     certified_derivation (nj_type_whnf Γ A nA s)
 
 | dn_normal_red Γ t t' A A' n nA s :
@@ -491,21 +500,22 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_mfix Γ (fix_context mfix) mfix nds) ->
     certified_derivation (nj_spine Γ (tCoFix mfix idx) decl.(dtype) args nargs T) ->
     certified_derivation (nj_type Γ T nT sT) ->
-    normal_form_eqb Σ nI nT = true ->
-    (* As at a constructor node: equal forms, so comparable sorts. *)
-    normal_sort_eqb Σ s sT = true ->
+    (* The declared type may carry lifts the stored one lacks: the forms
+       agree up to lifts, so only the relevance of the sorts agrees. *)
+    normal_type_el_eqb Σ s nI sT nT = true ->
+    relevance_of_sort s = relevance_of_sort sT ->
     certified_derivation (nj_normal_whnf Γ (mkApps (tCoFix mfix idx) args)
       (nfCoFix idx nds nargs) (tInd i u params) nI s)
 | dn_normal_neutral Γ t A n nA s A' nA' s' :
     typing Σ Γ t A -> certified_derivation (nj_type_whnf Γ A nA s) ->
-    (match A with tProd _ _ _ _ _ => False | _ => True end) ->
+    (match A with tProd _ _ _ _ _ | tUp _ _ _ => False | _ => True end) ->
     (forall i u args mdecl idecl, A = tInd i u args ->
       declared_inductive Σ i mdecl idecl -> eta_record idecl = false) ->
     certified_derivation (nj_neutral Γ t n A' s') ->
     certified_derivation (nj_type Γ A' nA' s') ->
-    normal_form_eqb Σ nA nA' = true ->
-    (* Equal forms, so comparable sorts. *)
-    normal_sort_eqb Σ s s' = true ->
+    (* Equal forms up to lifts, so the relevance of the sorts agrees. *)
+    normal_type_el_eqb Σ s nA s' nA' = true ->
+    relevance_of_sort s = relevance_of_sort s' ->
     certified_derivation (nj_normal_whnf Γ t n A nA s)
 
 | dn_neutral_rel Γ i decl s :
@@ -699,6 +709,16 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_spine Γ (tFix mfix idx) decl.(dtype) args nargs A) ->
     certified_derivation (nj_neutral Γ (mkApps (tFix mfix idx) args)
       (nfFix idx nds nargs) A s)
+(* A neutral at a stuck lift of an inductive is also a neutral at the
+   inductive, as [type_Lower] types it there, with that rule's premises
+   (TO_REVIEW note 44): this is what lets a projection or a match take a
+   scrutinee read at [tUp s s' (tInd ..)]. *)
+| dn_neutral_lower Γ t n s s' i u args :
+    certified_derivation (nj_neutral Γ t n (tUp s s' (tInd i u args)) s') ->
+    typing Σ Γ (tInd i u args) (tSort s) ->
+    wf_sort Σ s' ->
+    leq_sort (global_ext_constraints Σ) s s' ->
+    certified_derivation (nj_neutral Γ t n (tInd i u args) s)
 | dn_neutral_red Γ t A A' s n :
     certified_derivation (nj_neutral Γ t n A s) ->
     certified_derivation (nj_red_type Γ A A' s) ->
@@ -727,8 +747,9 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
         h a.(aa_arg))
       (B'{0 := a.(aa_arg)}) args nargs T') ->
-    normal_sort_eqb Σ sT
-      (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) = true ->
+    (* A lifted product type has a larger sort than its annotation. *)
+    relevance_of_sort sT =
+      relevance_of_sort (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) ->
     certified_derivation (nj_type Γ T nT sT) ->
     certified_derivation (nj_spine Γ h T
       (a :: args)
@@ -788,7 +809,69 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_mfix Γ Ξ ds nds) ->
     certified_derivation (nj_mfix Γ Ξ (d :: ds)
       (nfCons (nfMfix d.(dname).(binder_relevance) d.(rarg)
-        d.(dsort) nty nb) nds)).
+        d.(dsort) nty nb) nds))
+(** Explicit universe lifts (see the design sketch in [pcuic/PCUICLiftDesign.txt]). A lift between equal
+    sorts is dropped, two lifts merge, and a lift on a product moves into the
+    codomain; otherwise the lift is stuck and its normal form is [nfUp]. A
+    lift is never weak-head neutral: it is a type, and its own whnf rules
+    below keep [dn_type_neutral] from applying to it. *)
+| dn_up_refl Γ s s' A :
+    normal_sort_eqb Σ s s' = true ->
+    certified_derivation (nj_step Γ (tUp s s' A) A)
+| dn_up_up Γ s s' s'' A :
+    normal_sort_eqb Σ s' s'' = false ->
+    certified_derivation (nj_step Γ (tUp s' s'' (tUp s s' A)) (tUp s s'' A))
+| dn_up_prod Γ s s' na sA sB A B :
+    normal_sort_eqb Σ s s' = false ->
+    normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true ->
+    certified_derivation (nj_step Γ (tUp s s' (tProd na sA sB A B))
+      (tProd na sA s' A (tUp sB s' B)))
+| dn_step_up Γ s s' A A' :
+    normal_sort_eqb Σ s s' = false ->
+    (match A with tUp _ _ _ => False | _ => True end) ->
+    certified_derivation (nj_step Γ A A') ->
+    certified_derivation (nj_step Γ (tUp s s' A) (tUp s s' A'))
+| dn_whnf_up_ne Γ s s' A :
+    normal_sort_eqb Σ s s' = false ->
+    certified_derivation (nj_whne Γ A) ->
+    certified_derivation (nj_whnf Γ (tUp s s' A))
+| dn_whnf_up_ind Γ s s' i u args :
+    normal_sort_eqb Σ s s' = false ->
+    certified_derivation (nj_whnf Γ (tUp s s' (tInd i u args)))
+| dn_whnf_up_sort Γ s s' k :
+    normal_sort_eqb Σ s s' = false ->
+    certified_derivation (nj_whnf Γ (tUp s s' (tSort k)))
+| dn_type_up Γ s s' A nA S :
+    typing Σ Γ (tUp s s' A) (tSort S) ->
+    wf_sort Σ s' -> normal_sort_eqb Σ S s' = true ->
+    normal_sort_eqb Σ s s' = false ->
+    leq_sort (global_ext_constraints Σ) s s' ->
+    certified_derivation (nj_type_whnf Γ A nA s) ->
+    certified_derivation (nj_type_whnf Γ (tUp s s' A) (nfUp s s' nA) S)
+(* A stuck lift read as a term of a sort, as [dn_normal_ind]. *)
+| dn_normal_up Γ s s' A nA S U :
+    typing Σ Γ (tUp s s' A) (tSort S) ->
+    certified_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
+    normal_sort_eqb Σ S s' = true ->
+    normal_sort_eqb Σ s s' = false ->
+    leq_sort (global_ext_constraints Σ) s s' ->
+    (* The lift is stuck, as at [dn_normal_at_up]: an unstuck lift is read
+       through its reduct. *)
+    certified_derivation (nj_whnf Γ (tUp s s' A)) ->
+    certified_derivation (nj_type_whnf Γ A nA s) ->
+    certified_derivation (nj_normal_whnf Γ (tUp s s' A) (nfUp s s' nA)
+      (tSort S) (nfSort S) U)
+(* A term at a stuck lift is normalized at the lifted type. *)
+| dn_normal_at_up Γ t n s s' A nA S :
+    typing Σ Γ t (tUp s s' A) ->
+    typing Σ Γ (tUp s s' A) (tSort S) ->
+    wf_sort Σ s' -> normal_sort_eqb Σ S s' = true ->
+    normal_sort_eqb Σ s s' = false ->
+    leq_sort (global_ext_constraints Σ) s s' ->
+    (* The lifted type is stuck (a whnf), so no redex hides under it. *)
+    certified_derivation (nj_whnf Γ (tUp s s' A)) ->
+    certified_derivation (nj_normal_whnf Γ t n A nA s) ->
+    certified_derivation (nj_normal_whnf Γ t n (tUp s s' A) (nfUp s s' nA) S).
 
 Derive Signature for certified_derivation.
 End Derivations.
@@ -835,7 +918,9 @@ Definition irrelevant_case_guard_decision {cf : checker_flags} {gc : GuardChecke
     (Σ : global_env_ext) (Γ : context) ci p c brs
     (d : irrelevant_case_data Σ Γ ci p c brs) nl nr
     (hl : deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort))
-    (hr : deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort)) :
+    (hr : deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort)) nparams
+    (hp : deep_args Σ Γ (p.(pparams) ++ p.(pindices))
+      (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) nparams) :
   whred1 Σ Γ (tCase ci p c brs) (ic_reduct d) +
   whne Σ Γ (tCase ci p c brs).
 Proof.
@@ -856,7 +941,7 @@ Lemma normal_derivation_boundary {cf : checker_flags} {gc : GuardChecker} Σ j
 Proof.
   induction h; cbn [normalization_boundary] in *; try exact tt;
     unfold deep_type, deep_type_whnf in *;
-    eauto using dn_type_red, dn_type_sort, dn_type_prod, dn_type_ind.
+    eauto using dn_type_red, dn_type_sort, dn_type_prod, dn_type_ind, dn_type_up.
 Qed.
 
 Lemma deep_normal_boundary {cf : checker_flags} {gc : GuardChecker} Σ Γ t n A nA s :
@@ -898,12 +983,13 @@ Lemma normal_derivation_typing {cf : checker_flags} {gc : GuardChecker} (Σ : gl
 Proof.
   induction h; cbn [normalization_typing] in *; try exact tt; try assumption.
   - inversion h1; subst. inversion h2; subst.
-    eapply type_Cumul; [eassumption | eassumption |].
+    eapply type_Conv; [eassumption | eassumption |].
     eapply cumul_Sym. eassumption.
   - eapply type_Rel; [eapply typing_wf_local; eassumption | eassumption].
   - exact (@ic_case_typing cf gc Σ Γ ci p c brs d).
+  - eapply type_Lower; eassumption.
   - inversion h2; subst.
-    eapply type_Cumul; [exact IHh1 | exact t0 | eassumption].
+    eapply type_Conv; [exact IHh1 | exact t0 | eassumption].
   - constructor.
   - econstructor; eassumption.
   - econstructor; eassumption.
@@ -922,7 +1008,7 @@ Lemma neutral_app_function_typing {cf : checker_flags} {gc : GuardChecker} {Σ �
   typing Σ Γ f (tProd na sA sB A B).
 Proof.
   intros binder head codomain compatible.
-  eapply type_Cumul.
+  eapply type_Conv.
   - exact (normal_derivation_typing Σ _ head).
   - eapply type_Prod; [exact binder|].
     exact (deep_type_has_type Σ _ _ _ _ codomain).
@@ -937,7 +1023,7 @@ Lemma neutral_proj_scrutinee_typing {cf : checker_flags} {gc : GuardChecker} {Σ
   typing Σ Γ c (tInd p.(proj_ind) u params).
 Proof.
   intros head target compatible.
-  eapply type_Cumul.
+  eapply type_Conv.
   - exact (normal_derivation_typing Σ _ head).
   - exact (deep_type_has_type Σ _ _ _ _ target).
   - exact compatible.

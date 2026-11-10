@@ -156,3 +156,6 @@ pipeline/extracted_ref_bs/
 pipeline/_build_ref_bs/
 pipeline/tests/
 pipeline/*.exe
+
+# Python build and extraction helpers
+__pycache__/

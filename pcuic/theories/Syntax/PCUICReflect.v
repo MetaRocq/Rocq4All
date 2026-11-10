@@ -46,6 +46,8 @@ Local Ltac term_dec_tac term_dec :=
          | x : projection, y : projection |- _ => fcase (eq_dec x y)
          end.
 
+From MetaRocq.Utils Require Import MRNoConfusion.
+
 Derive NoConfusion NoConfusionHom for term.
 
 (** The conjunctions below are written as [if] rather than [andb]. Call-by-value
@@ -67,6 +69,9 @@ Fixpoint eqb_term (u v : term) : bool :=
 
   | tSort u, tSort u' =>
     eqb u u'
+
+  | tUp s s1 A, tUp s' s1' A' =>
+    eqb s s' &&& eqb s1 s1' &&& eqb_term A A'
 
   | tApp na sA sB A B u v, tApp na' sA' sB' A' B' u' v' =>
     eqb na na' &&& eqb sA sA' &&& eqb sB sB' &&&
@@ -140,10 +145,10 @@ Proof.
   intros eqpq; split; intros []; constructor; intuition.
 Qed.
 
-Lemma reflectProp_noConfusion {A} {noconf : NoConfusionPackage A} (x y : A) b : reflectProp (x = y) b <-> reflectProp (NoConfusion x y) b.
+Lemma reflectProp_noConfusion {A} {noconf : MRNoConfusion.NoConfusionPackage A} (x y : A) b : reflectProp (x = y) b <-> reflectProp (MRNoConfusion.NoConfusion x y) b.
 Proof.
   eapply reflectProp_equiv.
-  split. eapply noConfusion_inv. eapply noConfusion.
+  split. eapply MRNoConfusion.noConfusion_inv. eapply MRNoConfusion.noConfusion.
 Qed.
 
 Lemma reflect_prop_list {A} {l l' : list A} {p : A -> A -> bool} :
@@ -247,6 +252,9 @@ Proof.
       destruct (r dtype0); t'; destruct (r0 dbody0); t';
       destruct (eqb_spec rarg rarg0); t'; destruct (eqb_spec dname dname0); t';
       destruct (eqb_spec dsort dsort0); t').
+  (* [tUp], the last case of the induction principle. *)
+  2: (match goal with |- reflectProp (tUp ?a ?b ?A = tUp ?c ?d ?B) _ =>
+        destruct (eqb_spec a c); t'; destruct (eqb_spec b d); t'; destruct (IHx B); t' end).
   (* [tPrim] is untouched by the annotation. *)
   apply reflectProp_noConfusion; cbn.
   destruct p, p; cbn in *; destruct prim, p; cbn; nodec.
@@ -385,9 +393,9 @@ Proof.
 Qed.
 
 Definition eqb_mutual_inductive_body (x y : mutual_inductive_body) :=
-  let (f, n, p, b, u, v) := x in
-  let (f', n', p', b', u', v') := y in
-  eqb f f' && eqb n n' && eqb b b' && eqb p p' && eqb u u' && eqb v v'.
+  let (f, n, nr, p, b, u, v) := x in
+  let (f', n', nr', p', b', u', v') := y in
+  eqb f f' && eqb n n' && eqb nr nr' && eqb b b' && eqb p p' && eqb u u' && eqb v v'.
 
 #[program, global]
 Instance reflect_mutual_inductive_body : ReflectEq mutual_inductive_body :=

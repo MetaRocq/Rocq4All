@@ -9,7 +9,6 @@ From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Set Default Goal Selector "!".
@@ -20,6 +19,7 @@ Inductive completes : global_env -> global_env -> Type :=
     declared_minductive Σ kn md ->
     lookup_env Σ kn = Some (InductiveDecl md) ->
     md.(ind_bodies) <> [] ->
+    (forall other, declared_minductive Σ kn other -> other = md) ->
     completes (add_global_decl Σ (kn, InductiveDecl (arities_decl md))) Σ.
 
 Lemma completes_inductive Σ Σ' ind md id : completes Σ Σ' ->
@@ -32,23 +32,41 @@ Lemma completes_inductive Σ Σ' ind md id : completes Σ Σ' ->
        reads it, [cumul_iota_rel], keeps it here. *)
     id.(ind_relevance) = id'.(ind_relevance).
 Proof.
-  intros [Σ0 kn md0 hm hl hn] [hd hi].
-  destruct (eq_dec (kn, InductiveDecl (arities_decl md0))
-                  (inductive_mind ind, InductiveDecl md)) as [he|he].
-  - injection he as he he'. subst kn md. cbn in hi.
-    rw nth_error_map in hi.
-    destruct (nth_error (ind_bodies md0) (inductive_ind ind)) as [id'|] eqn:hb;
-      cbn in hi; [|discriminate hi].
-    injection hi as <-. exists md0, id'. repeat split; assumption || reflexivity.
+  intros [Σ0 kn md0 hm hl hn unique] [hd hi].
+  (* Compare names, not complete declarations: the latter's equality test
+     depends on proof irrelevance for universe-set invariants. *)
+  destruct (eq_dec kn (inductive_mind ind)) as [same|different].
+  - subst kn.
+    assert (details : exists body,
+      nth_error md0.(ind_bodies) ind.(inductive_ind) = Some body /\
+      md.(ind_params) = md0.(ind_params) /\
+      md.(ind_universes) = md0.(ind_universes) /\
+      id.(ind_indices) = body.(ind_indices) /\
+      id.(ind_sort) = body.(ind_sort) /\
+      id.(ind_relevance) = body.(ind_relevance)).
+    { destruct hd as [same|present].
+      - injection same as same. subst md. cbn in hi. rw nth_error_map in hi.
+        destruct (nth_error md0.(ind_bodies) ind.(inductive_ind)) as [body|] eqn:found;
+          cbn in hi; [|discriminate]. injection hi as <-.
+        exists body. repeat split; assumption || reflexivity.
+      - specialize (unique md present). subst md.
+        exists id. repeat split; assumption || reflexivity. }
+    destruct (nth_error md0.(ind_bodies) ind.(inductive_ind)) as [body|] eqn:found.
+    + exists md0, body. repeat split; try assumption.
+      all: destruct details as [body' [found' facts]];
+        injection found' as <-; tauto.
+    + exfalso. destruct details as [body [found' _]]. discriminate.
   - exists md, id. repeat split; try reflexivity; [|exact hi].
-    destruct hd as [hd|hd]; [contradiction|exact hd].
+    destruct hd as [same|present]; [|exact present].
+    injection same as same _. contradiction.
+
 Qed.
 
 Lemma completes_inductive_allowed Σ Σ' ind md id : completes Σ Σ' ->
   declared_inductive Σ ind md id -> id.(ind_kelim) <> None ->
   declared_inductive Σ' ind md id.
 Proof.
-  intros [Σ0 kn md0 hm hl hne] [[he|hd] hi] hn.
+  intros [Σ0 kn md0 hm hl hne unique] [[he|hd] hi] hn.
   - injection he as he he'. subst kn md. cbn in hi.
     rw nth_error_map in hi.
     destruct (nth_error (ind_bodies md0) (inductive_ind ind)); cbn in hi;
@@ -59,7 +77,7 @@ Qed.
 Lemma completes_constructor Σ Σ' ref md id cd : completes Σ Σ' ->
   declared_constructor Σ ref md id cd -> declared_constructor Σ' ref md id cd.
 Proof.
-  intros [Σ0 kn md0 hm hl hne] [[[he|hd] hi] hc].
+  intros [Σ0 kn md0 hm hl hne unique] [[[he|hd] hi] hc].
   - injection he as he he'. subst kn md. cbn in hi.
     rw nth_error_map in hi.
     destruct (nth_error (ind_bodies md0) (inductive_ind ref.1)); cbn in hi;
@@ -246,10 +264,10 @@ Section Helpers.
     cumul_predicate (fun Γ t u A => @cumulSpec0 cf gc typing Σx Γ Conv t u A)
       (compare_universe Σx Conv) Γ p p' ptel ps.
   Proof using cf gc Σ0 φ Σ' ext.
-    intros [Hpars [Huniv [Hctx [_ Hret]]]].
+    intros [Hpars [[Huniv] [Hctx [_ Hret]]]].
     refine (_ , (_ , (Hctx , _))).
     - now apply cumul_ctx_inst_cp.
-    - eapply cmp_universe_instance_impl; tea.
+    - constructor. eapply cmp_universe_instance_impl; tea.
       destruct ext; intros x y h; exact h.
     - now apply Hret.
   Qed.
@@ -267,6 +285,10 @@ Section Helpers.
   Lemma csort_cp pb s s' : compare_sort Σ pb s s' -> compare_sort Σx pb s s'.
   Proof using cf Σ0 φ Σ' ext. destruct ext; trivial. Qed.
 
+  Lemma lsort_cp s s' : leq_sort (global_ext_constraints Σ) s s' ->
+    leq_sort (global_ext_constraints Σx) s s'.
+  Proof using cf Σ0 φ Σ' ext. exact (csort_cp Cumul s s'). Qed.
+
   (** As in [PCUICCumulSize.all2_mfix_conj]: the element predicate mentions
       [fix_context mfix], the very list the [All2] ranges over, so the
       induction has to be run with that context as a separate parameter. *)
@@ -274,17 +296,17 @@ Section Helpers.
     All2 (fun d d' =>
       (CPc Σ Conv Γ d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
       (CPc Σ Conv (Γ ,,, Δ) d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype))) ×
-      d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix' ->
+      Box (d.(rarg) = d'.(rarg)) × Box (eq_binder_annot d.(dname) d'.(dname))
+      × Box (compare_sort Σ Conv d.(dsort) d'.(dsort))) mfix mfix' ->
     All2 (fun d d' =>
       (@cumulSpec0 cf gc typing Σx Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
       (@cumulSpec0 cf gc typing Σx (Γ ,,, Δ) Conv d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype))) ×
-      d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σx Conv d.(dsort) d'.(dsort)) mfix mfix'.
+      Box (d.(rarg) = d'.(rarg)) × Box (eq_binder_annot d.(dname) d'.(dname))
+      × Box (compare_sort Σx Conv d.(dsort) d'.(dsort))) mfix mfix'.
   Proof using cf gc Σ0 φ Σ' ext.
     intro H. induction H as [|x y l l' r rs IH]; constructor.
     - destruct r as [[_ Hty] [[_ Hbod] [Hrarg [Hname Hsort]]]].
-      refine (_ , (_ , (Hrarg , (Hname , csort_cp Conv _ _ Hsort)))).
+      refine (_ , (_ , (Hrarg , (Hname , box (csort_cp Conv _ _ (unbox Hsort)))))).
       + now apply Hty.
       + now apply Hbod.
     - exact IH.
@@ -296,6 +318,19 @@ Section Helpers.
       (compare_sort Σx Conv) Γ mfix mfix'.
   Proof using cf gc Σ0 φ Σ' ext.
     exact (all2_mfix_cp Γ (fix_context mfix) mfix mfix').
+  Qed.
+
+  Lemma cummfix_up_cp Γ (mfix mfix' : mfixpoint) :
+    cumul_mfixpoint_up (CPc Σ Conv) (leq_sort (global_ext_constraints Σ)) Γ mfix mfix' ->
+    cumul_mfixpoint_up (fun Γ t u A => @cumulSpec0 cf gc typing Σx Γ Conv t u A)
+      (leq_sort (global_ext_constraints Σx)) Γ mfix mfix'.
+  Proof using cf gc Σ0 φ Σ' ext.
+    unfold cumul_mfixpoint_up.
+    intro H. induction H as [|x y l l' r rs IH]; constructor.
+    - destruct r as [[_ Hty] [Hbody [Hrarg [Hname Hsort]]]].
+      refine (_ , (Hbody , (Hrarg , (Hname , box (lsort_cp _ _ (unbox Hsort)))))).
+      now apply Hty.
+    - exact IH.
   Qed.
 
   (** Side conditions that mention the global environment only through the
@@ -382,8 +417,8 @@ End Helpers.
 Create HintDb cp.
 #[local] Hint Resolve lt_cp wfl_cp odt_cp odb_cp ctxi_cp csc_cp cbt_cp
   prim_cp isrel_cp isirrel_cp all3_cp cumul_ctx_inst_cp
-  cumpred_cp cumbrs_cp cummfix_cp cumprims_cp
-  wfsort_cp wfuniv_cp cie_cp csort_cp cui_cp
+  cumpred_cp cumbrs_cp cummfix_cp cummfix_up_cp cumprims_cp
+  wfsort_cp wfuniv_cp cie_cp csort_cp lsort_cp cui_cp
   wffix_cp wfcofix_cp fixg_cp cofixg_cp obs_cp
   dcase_cp dconst_cp dctor_cp dproj_cp primc_cp : cp.
 
@@ -423,7 +458,10 @@ Proof.
   - eapply type_Fix; eauto with cp.
   - eapply type_CoFix; eauto with cp.
   - eapply type_Prim; eauto with cp.
-  - eapply type_Cumul; eauto with cp.
+  - eapply type_Conv; eauto with cp.
+  - eapply type_Up; eauto with cp.
+  - eapply type_Raise; eauto with cp.
+  - eapply type_Lower; eauto with cp.
   (* --- the 30 cumulSpec0 constructors --------------------------------- *)
   - eapply cumul_Trans; eauto with cp.
   - eapply cumul_Sym; eauto with cp.
@@ -468,6 +506,16 @@ Proof.
   - eapply cumul_PI; eauto with cp.
   - eapply cumul_η_fun; eauto with cp.
   - eapply cumul_η_record; eauto with cp.
+  - eapply cumul_Raise; eauto with cp.
+  - eapply cumul_Lower; eauto with cp.
+  - eapply cumul_Up; eauto with cp.
+  - eapply cumul_up_refl; eauto with cp.
+  - eapply cumul_up_up; eauto with cp.
+  - eapply cumul_up_Prod; eauto with cp.
+  - eapply cumul_up_dom; eauto with cp.
+  - eapply cumul_case_up; eauto with cp.
+  - eapply cumul_fix_up; eauto with cp.
+  - eapply cumul_cofix_up; eauto with cp.
 Qed.
 
 
@@ -478,8 +526,12 @@ Proof.
   intros hw hd hn ht.
   pose proof (hl := hd).
   unshelve eapply declared_minductive_to_gen in hl; tea.
+  assert (unique : forall other, declared_minductive Σ kn other -> other = md).
+  { intros other present.
+    pose proof (declared_minductive_to_gen (wfΣ := hw) present) as lookup.
+    unfold declared_minductive_gen in lookup, hl. rewrite hl in lookup. now injection lookup. }
   destruct Σ as [Σ φ].
-  exact ((completion_all _ _).1 _ _ _ ht Σ (completes_intro _ _ _ hd hl hn)).
+  exact ((completion_all _ _).1 _ _ _ ht Σ (completes_intro _ _ _ hd hl hn unique)).
 Qed.
 
 Lemma cumul_complete {cf} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext} {kn md Γ pb t u T} :
@@ -490,8 +542,12 @@ Proof.
   intros hw hd hn ht.
   pose proof (hl := hd).
   unshelve eapply declared_minductive_to_gen in hl; tea.
+  assert (unique : forall other, declared_minductive Σ kn other -> other = md).
+  { intros other present.
+    pose proof (declared_minductive_to_gen (wfΣ := hw) present) as lookup.
+    unfold declared_minductive_gen in lookup, hl. rewrite hl in lookup. now injection lookup. }
   destruct Σ as [Σ φ].
-  exact ((completion_all _ _).2 _ _ _ _ _ ht Σ (completes_intro _ _ _ hd hl hn)).
+  exact ((completion_all _ _).2 _ _ _ _ _ ht Σ (completes_intro _ _ _ hd hl hn unique)).
 Qed.
 
 End AbstractPositivity.

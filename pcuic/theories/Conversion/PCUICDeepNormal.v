@@ -142,10 +142,13 @@ Inductive normal_derivation : normalization_judgment -> Type :=
       (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
       (iota_red ci.(ci_npar) p args br))
 | dn_iota_irrel Γ ci p c brs
-    (d : irrelevant_case_data Σ Γ ci p c brs) nl nr :
+    (d : irrelevant_case_data Σ Γ ci p c brs) nl nr nparams :
     normal_derivation (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
     normal_derivation (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
     normal_case_guard Σ (ic_cdecl d) nl nr = true ->
+    (* The parameter forms, as [dn_whne_case_irrel] carries them. *)
+    normal_derivation (nj_args Γ (p.(pparams) ++ p.(pindices))
+      (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) nparams) ->
     normal_derivation (nj_step Γ (tCase ci p c brs) (ic_reduct d))
 | dn_cofix_proj Γ p u pars s mfix idx args narg fn :
     unfold_cofix mfix idx = Some (narg, fn) ->
@@ -206,6 +209,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
     declared_constant Σ mk decl' -> decl'.(cst_quot) = Some QuotMk ->
     n5.(aa_arg) = mkApps (tConst mk u') [mk1; mk2; mk3] ->
+    principal_annotsb decl'.(cst_type)@[u'] [mk1; mk2; mk3] = true ->
     isSortRel n5.(aa_sdom) Relevant ->
     quot_function_domain decl.(cst_type) u n1 n2 n3 = Some (tProd na sA sB A B) ->
     normal_derivation (nj_step Γ
@@ -251,10 +255,14 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     idecl.(ind_relevance) = Relevant -> normal_derivation (nj_whne Γ c) ->
     normal_derivation (nj_whne Γ (tCase ci p c brs))
 | dn_whne_case_irrel Γ ci p c brs
-    (d : irrelevant_case_data Σ Γ ci p c brs) nl nr :
+    (d : irrelevant_case_data Σ Γ ci p c brs) nl nr nparams :
     normal_derivation (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
     normal_derivation (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
     normal_case_guard Σ (ic_cdecl d) nl nr = false ->
+    (* The parameter forms, as [dn_neutral_case_irrel] carries them: they
+       relate the branch contexts of two matches of equal erasure. *)
+    normal_derivation (nj_args Γ (p.(pparams) ++ p.(pindices))
+      (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) nparams) ->
     normal_derivation (nj_whne Γ (tCase ci p c brs))
 | dn_whne_case_empty Γ ci p c brs mdecl idecl :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
@@ -294,7 +302,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_whne_quot_ind_stuck Γ ind u decl n1 n2 n3 n4 n5 :
     declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
     normal_derivation (nj_whne Γ n5.(aa_arg)) ->
-    quot_mk_spineb Σ n5.(aa_arg) = false ->
+    quot_mk_principal_spineb Σ n5.(aa_arg) = false ->
     normal_derivation (nj_whne Γ (mkApps (tConst ind u) [n1; n2; n3; n4; n5]))
 | dn_whne_quot_ind_irrel Γ ind u decl n1 n2 n3 n4 n5 :
     declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
@@ -344,13 +352,14 @@ Inductive normal_derivation : normalization_judgment -> Type :=
       (List.rev (ind_telescope mdecl idecl u)) nargs) ->
     normal_derivation (nj_type_whnf Γ (tInd i u args)
       (nfInd i (normal_instance u) nargs) S)
-| dn_type_neutral Γ A nA s s' S :
+| dn_type_neutral Γ A nA s A' nA' S :
     wf_sort Σ s ->
-    (* The neutral stands at [tSort s'], whose own sort is its successor. *)
-    normal_sort_eqb Σ S (Sort.super s') = true ->
+    (* The neutral stands at an inferred type [A'] of sort [S] whose normal
+       form is the sort [s] up to lifts, as at [dn_normal_neutral]. *)
+    normal_derivation (nj_type Γ A' nA' S) ->
     normal_derivation (nj_whne Γ A) ->
-    normal_derivation (nj_neutral Γ A nA (tSort s') S) ->
-    normal_sort_eqb Σ s s' = true ->
+    normal_derivation (nj_neutral Γ A nA A' S) ->
+    normal_type_el_eqb Σ (Sort.super s) (nfSort s) S nA' = true ->
     normal_derivation (nj_type_whnf Γ A nA s)
 | dn_normal_red Γ t t' A A' n nA s :
     normal_derivation (nj_red_type Γ A A' s) ->
@@ -463,22 +472,23 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_mfix Γ (fix_context mfix) mfix nds) ->
     normal_derivation (nj_spine Γ (tCoFix mfix idx) decl.(dtype) args nargs T) ->
     normal_derivation (nj_type Γ T nT sT) ->
-    normal_form_eqb Σ nI nT = true ->
-    (* As at a constructor node: equal forms, so comparable sorts. *)
-    normal_sort_eqb Σ s sT = true ->
+    (* The declared type may carry lifts the stored one lacks: the forms
+       agree up to lifts, so only the relevance of the sorts agrees. *)
+    normal_type_el_eqb Σ s nI sT nT = true ->
+    relevance_of_sort s = relevance_of_sort sT ->
     normal_derivation (nj_normal_whnf Γ (mkApps (tCoFix mfix idx) args)
       (nfCoFix idx nds nargs) (tInd i u params) nI s)
 | dn_normal_neutral Γ t A n nA s A' nA' s' :
-    (* The stored type and the inferred one have equal normal forms, so their
-       sorts compare too. *)
-    normal_sort_eqb Σ s s' = true ->
+    (* The stored type and the inferred one have equal normal forms up to
+       lifts, so the relevance of their sorts agrees. *)
+    relevance_of_sort s = relevance_of_sort s' ->
     normal_derivation (nj_type_whnf Γ A nA s) ->
-    (match A with tProd _ _ _ _ _ => False | _ => True end) ->
+    (match A with tProd _ _ _ _ _ | tUp _ _ _ => False | _ => True end) ->
     (forall i u args mdecl idecl, A = tInd i u args ->
       declared_inductive Σ i mdecl idecl -> eta_record idecl = false) ->
     normal_derivation (nj_neutral Γ t n A' s') ->
     normal_derivation (nj_type Γ A' nA' s') ->
-    normal_form_eqb Σ nA nA' = true ->
+    normal_type_el_eqb Σ s nA s' nA' = true ->
     normal_derivation (nj_normal_whnf Γ t n A nA s)
 | dn_neutral_rel Γ i decl s nA :
     nth_error Γ i = Some decl ->
@@ -630,6 +640,12 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_type Γ A nA s) ->
     normal_derivation (nj_neutral Γ (mkApps (tFix mfix idx) args)
       (nfFix idx nds nargs) A s)
+(* A neutral at a stuck lift of an inductive is also a neutral at the
+   inductive, as [type_Lower] types it there (TO_REVIEW note 44): this is what
+   lets a projection or a match take a scrutinee read at [tUp s s' (tInd ..)]. *)
+| dn_neutral_lower Γ t n s s' i u args :
+    normal_derivation (nj_neutral Γ t n (tUp s s' (tInd i u args)) s') ->
+    normal_derivation (nj_neutral Γ t n (tInd i u args) s)
 | dn_neutral_red Γ t A A' s n :
     normal_derivation (nj_neutral Γ t n A s) ->
     normal_derivation (nj_red_type Γ A A' s) ->
@@ -640,14 +656,15 @@ Inductive normal_derivation : normalization_judgment -> Type :=
        builds.  Unlike [dn_neutral_app] the type itself is NOT required to be a
        product, because a spine starts at a definition's declared type, which
        may be let-headed, and nothing re-indexes a spine's incoming type. *)
-    normal_sort_eqb Σ sT
-      (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) = true ->
+    (* A lifted product type has a larger sort than its annotation. *)
+    relevance_of_sort sT =
+      relevance_of_sort (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) ->
     normal_derivation (nj_type Γ T nT sT) ->
     isSortRel a.(aa_sdom) a.(aa_name).(binder_relevance) ->
     normal_derivation (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
     normal_derivation (nj_type (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
       a.(aa_cod) nB a.(aa_scod)) ->
-    normal_form_eqb Σ nT
+    normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
       (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
     normal_derivation (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
     (* The spine continues at the codomain of the product the incoming type
@@ -726,7 +743,65 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_mfix Γ Ξ ds nds) ->
     normal_derivation (nj_mfix Γ Ξ (d :: ds)
       (nfCons (nfMfix d.(dname).(binder_relevance) d.(rarg)
-        d.(dsort) nty nb) nds)).
+        d.(dsort) nty nb) nds))
+(** Explicit universe lifts (see the design sketch in [pcuic/PCUICLiftDesign.txt]). A lift between equal
+    sorts is dropped, two lifts merge, and a lift on a product moves into the
+    codomain; otherwise the lift is stuck and its normal form is [nfUp]. A
+    lift is never weak-head neutral: it is a type, and its own whnf rules
+    below keep [dn_type_neutral] from applying to it. *)
+| dn_up_refl Γ s s' A :
+    normal_sort_eqb Σ s s' = true ->
+    normal_derivation (nj_step Γ (tUp s s' A) A)
+| dn_up_up Γ s s' s'' A :
+    normal_sort_eqb Σ s' s'' = false ->
+    normal_derivation (nj_step Γ (tUp s' s'' (tUp s s' A)) (tUp s s'' A))
+| dn_up_prod Γ s s' na sA sB A B :
+    normal_sort_eqb Σ s s' = false ->
+    normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true ->
+    normal_derivation (nj_step Γ (tUp s s' (tProd na sA sB A B))
+      (tProd na sA s' A (tUp sB s' B)))
+| dn_step_up Γ s s' A A' :
+    normal_sort_eqb Σ s s' = false ->
+    (match A with tUp _ _ _ => False | _ => True end) ->
+    normal_derivation (nj_step Γ A A') ->
+    normal_derivation (nj_step Γ (tUp s s' A) (tUp s s' A'))
+| dn_whnf_up_ne Γ s s' A :
+    normal_sort_eqb Σ s s' = false ->
+    normal_derivation (nj_whne Γ A) ->
+    normal_derivation (nj_whnf Γ (tUp s s' A))
+| dn_whnf_up_ind Γ s s' i u args :
+    normal_sort_eqb Σ s s' = false ->
+    normal_derivation (nj_whnf Γ (tUp s s' (tInd i u args)))
+| dn_whnf_up_sort Γ s s' k :
+    normal_sort_eqb Σ s s' = false ->
+    normal_derivation (nj_whnf Γ (tUp s s' (tSort k)))
+| dn_type_up Γ s s' A nA S :
+    wf_sort Σ S -> wf_sort Σ s' -> normal_sort_eqb Σ S s' = true ->
+    normal_sort_eqb Σ s s' = false ->
+    leq_sort (global_ext_constraints Σ) s s' ->
+    normal_derivation (nj_type_whnf Γ A nA s) ->
+    normal_derivation (nj_type_whnf Γ (tUp s s' A) (nfUp s s' nA) S)
+(* A stuck lift read as a term of a sort, as [dn_normal_ind]. *)
+| dn_normal_up Γ s s' A nA S U :
+    wf_sort Σ S ->
+    normal_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
+    normal_sort_eqb Σ S s' = true ->
+    normal_sort_eqb Σ s s' = false ->
+    leq_sort (global_ext_constraints Σ) s s' ->
+    (* The lift is stuck, as for [dn_normal_at_up]. *)
+    normal_derivation (nj_whnf Γ (tUp s s' A)) ->
+    normal_derivation (nj_type_whnf Γ A nA s) ->
+    normal_derivation (nj_normal_whnf Γ (tUp s s' A) (nfUp s s' nA)
+      (tSort S) (nfSort S) U)
+(* A term at a stuck lift is normalized at the lifted type. *)
+| dn_normal_at_up Γ t n s s' A nA S :
+    wf_sort Σ S -> wf_sort Σ s' -> normal_sort_eqb Σ S s' = true ->
+    normal_sort_eqb Σ s s' = false ->
+    leq_sort (global_ext_constraints Σ) s s' ->
+    (* The lifted type is stuck (a whnf), so no redex hides under it. *)
+    normal_derivation (nj_whnf Γ (tUp s s' A)) ->
+    normal_derivation (nj_normal_whnf Γ t n A nA s) ->
+    normal_derivation (nj_normal_whnf Γ t n (tUp s s' A) (nfUp s s' nA) S).
 
 Derive Signature for normal_derivation.
 End Derivations.
@@ -773,7 +848,9 @@ Definition irrelevant_case_guard_decision {cf : checker_flags} {gc : GuardChecke
     (Σ : global_env_ext) (Γ : context) ci p c brs
     (d : irrelevant_case_data Σ Γ ci p c brs) nl nr
     (hl : deep_type Σ (ic_context d) (ic_left d) nl p.(psort))
-    (hr : deep_type Σ (ic_context d) (ic_right d) nr p.(psort)) :
+    (hr : deep_type Σ (ic_context d) (ic_right d) nr p.(psort)) nparams
+    (hp : deep_args Σ Γ (p.(pparams) ++ p.(pindices))
+      (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) nparams) :
   whred1 Σ Γ (tCase ci p c brs) (ic_reduct d) +
   whne Σ Γ (tCase ci p c brs).
 Proof.
@@ -794,7 +871,7 @@ Lemma normal_derivation_boundary {cf : checker_flags} {gc : GuardChecker} Σ j
 Proof.
   induction h; cbn [normalization_boundary] in *; try exact tt;
     unfold deep_type, deep_type_whnf in *;
-    eauto using dn_type_red, dn_type_sort, dn_type_prod, dn_type_ind.
+    eauto using dn_type_red, dn_type_sort, dn_type_prod, dn_type_ind, dn_type_up.
 Qed.
 
 Lemma deep_normal_boundary {cf : checker_flags} {gc : GuardChecker} Σ Γ t n A nA s :

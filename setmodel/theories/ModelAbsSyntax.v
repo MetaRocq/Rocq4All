@@ -61,8 +61,42 @@ Section AbsSpine.
        All2 (annot_abs k) args args' × (r = mkApps h' (args' ++ stk))) +
     (∑ i args args', (t = mkApps (tRel i) args) × (is_fixvar k i) × All2 (annot_abs k) args args' ×
        (call k (k + nloc + nfix - 1 - i) (args' ++ stk) = Some r)).
-       Proof using nloc nfix nih call.
-       Admitted. (* PROTO-ADMIT: tNat leaf case of abstract on a spine *)
+  Proof.
+    induction t; intros d stk r e.
+    2-8,10-18: left; match type of e with abstract _ _ _ _ _ _ ?t = _ =>
+      have hp : plain_head d t by reflexivity end;
+      rw (abstract_head _ _ _ hp) in e;
+      destruct (abs d [] _) as [h'|] eqn:eh; cbn in e; [|discriminate];
+      injection e as <-; eexists _, [], h', []; repeat split; [exact eh|constructor].
+    - (* tRel *)
+      cbn [abstract] in e. destruct (is_fixvar d n) eqn:hf.
+      + right. rw /is_fixvar in hf. rw hf in e.
+        exists n, [], []. repeat split; [rw /is_fixvar hf //|constructor|exact e].
+      + left. rw /is_fixvar in hf. rw hf in e. injection e as <-.
+        exists (tRel n), [], (abstract_var nloc nfix nih d n), []. repeat split.
+        * rw /plain_head /= /is_fixvar hf //.
+        * cbn [abstract]. rw hf //.
+        * constructor.
+    - (* tApp *)
+      cbn [abstract] in e.
+      destruct (abs d [] t1) as [A'|] eqn:eA; cbn [obind] in e; [|discriminate].
+      destruct (abs (S d) [] t2) as [B'|] eqn:eB; cbn [obind] in e; [|discriminate].
+      destruct (abs d [] t4) as [v'|] eqn:ev; cbn [obind] in e; [|discriminate].
+      have ha : annot_abs d (mk_app_annot na sA sB t1 t2 t4) (mk_app_annot na sA sB A' B' v').
+      { repeat split; assumption. }
+      destruct (IHt3 _ _ _ e) as [[h [args [h' [args' [et [hp [eh [hl er]]]]]]]]|
+                                   [i [args [args' [et [hf [hl ec]]]]]]].
+      + left. exists h, (args ++ [mk_app_annot na sA sB t1 t2 t4]), h', (args' ++ [mk_app_annot na sA sB A' B' v']).
+        repeat split; [|exact hp|exact eh|..].
+        * rw mkApps_app et //.
+        * apply All2_app; [exact hl|constructor; [exact ha|constructor]].
+        * rw er -app_assoc //.
+      + right. exists i, (args ++ [mk_app_annot na sA sB t1 t2 t4]), (args' ++ [mk_app_annot na sA sB A' B' v']).
+        repeat split; [|exact hf|..].
+        * rw mkApps_app et //.
+        * apply All2_app; [exact hl|constructor; [exact ha|constructor]].
+        * rw -app_assoc. exact ec.
+  Qed.
 
   Lemma abstract_fixvar k stk i : is_fixvar k i ->
     abs k stk (tRel i) = call k (k + nloc + nfix - 1 - i) stk.
@@ -275,6 +309,7 @@ Definition erase_dummy : term := tSort sProp.
 Fixpoint erase (t : term) : term :=
   match t with
   | tEvar ev args => tEvar ev (map erase args)
+  | tUp s s' A => tUp s s' (erase A)
   | tLambda na sA sB T C M => tLambda na sA sB (erase T) (erase C) (erase M)
   | tApp na sA sB A B u v => tApp erase_name sProp (erase_sort sB) erase_dummy erase_dummy (erase u) (erase v)
   | tProd na sA sB A B => tProd na sA sB (erase A) (erase B)
@@ -335,7 +370,8 @@ Definition head_tag (t : term) : nat :=
   | tRel _ => 0 | tVar _ => 1 | tEvar _ _ => 2 | tSort _ => 3 | tProd _ _ _ _ _ => 4
   | tLambda _ _ _ _ _ _ => 5 | tLetIn _ _ _ _ _ _ => 6 | tApp _ _ _ _ _ _ _ => 7
   | tConst _ _ => 8 | tInd _ _ _ => 9 | tConstruct _ _ _ _ => 10 | tCase _ _ _ _ => 11
-  | tProj _ _ _ _ _ => 12 | tFix _ _ => 13 | tCoFix _ _ => 14 | tPrim _ => 15 | tNat _ _ => 16
+  | tProj _ _ _ _ _ => 12 | tFix _ _ => 13 | tCoFix _ _ => 14 | tPrim _ => 15
+  | tUp _ _ _ => 16 | tNat _ _ => 17
   end.
 
 Lemma head_tag_erase t : head_tag (erase t) = head_tag t.
@@ -703,6 +739,7 @@ Section AbsLift.
       destruct X as [hty [hdef hval]].
       rw (hty j c k _ [] _ hc eq_refl eo0) /= (hdef j c k _ [] _ hc eq_refl eo1) /=.
       rw (lift_list _ _ _ _ _ hval hc eo2) //.
+    - (* tUp *) rw (IHt j c k _ [] _ hc eq_refl eo) //.
   Qed.
 
   Lemma abstract_lift0 j k t r : abs k [] t = Some r -> abs (j + k) [] (lift0 j t) = Some (lift0 j r).
@@ -871,6 +908,7 @@ Section AbsSubst.
       destruct X as [hty [hdef hval]].
       rw (hty j f _ _ [] hf eq_refl eq_refl) /= (hdef j f _ _ [] hf eq_refl eq_refl) /=.
       rw (subst_list _ _ _ hval hf) //.
+    - (* tUp *) rw (IHw j f _ _ [] hf eq_refl eq_refl) //.
   Qed.
 
   (** Substituting abstractions into the canonical preimage. *)

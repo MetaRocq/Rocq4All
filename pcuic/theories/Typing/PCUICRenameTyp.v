@@ -26,7 +26,6 @@ From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Set Equations With UIP.
@@ -229,6 +228,20 @@ Proof.
     simpl. now rw shiftn_add IHt3.
 Qed.
 
+Lemma rename_decompose_prod_assum_up f Γ t :
+    decompose_prod_assum_up (rename_context f Γ) (rename (shiftn #|Γ| f) t)
+    = let '(Γ, t) := decompose_prod_assum_up Γ t in (rename_context f Γ, rename (shiftn #|Γ| f) t).
+Proof.
+  induction t in Γ |- *. all: try reflexivity.
+  - apply IHt.
+  - specialize (IHt2 (Γ ,, vass na sA t1)).
+    rw rename_context_snoc /= in IHt2.
+    simpl. now rw shiftn_add IHt2.
+  - specialize (IHt3 (Γ ,, vdef na sB t1 t2)).
+    rw rename_context_snoc /= in IHt3.
+    simpl. now rw shiftn_add IHt3.
+Qed.
+
 Lemma rename_app_context f Γ Δ :
   rename_context f (Γ ,,, Δ) =
   rename_context f Γ ,,, rename_context (shiftn #|Γ| f) Δ.
@@ -264,14 +277,20 @@ Proof.
       rw e. reflexivity.
 Qed.
 
+Lemma rename_strip_up f t :
+  strip_up (rename f t) = rename f (strip_up t).
+Proof.
+  induction t => //=.
+Qed.
+
 Lemma rename_check_one_fix f (mfix : mfixpoint) d x :
   check_one_fix d = Some x ->
   check_one_fix (map_def (rename f) (rename (shiftn #|mfix| f)) d) = Some x.
 Proof.
   destruct d; simpl.
-  move: (rename_decompose_prod_assum f [] dtype).
+  move: (rename_decompose_prod_assum_up f [] dtype).
   rw shiftn0. intros ->.
-  destruct decompose_prod_assum.
+  destruct decompose_prod_assum_up.
   rw -(rename_smash_context f []).
   destruct nth_error eqn:hnth => //.
   pose proof (nth_error_Some_length hnth). len in H.
@@ -285,8 +304,9 @@ Proof.
   rw nth_error_rename_context /= hnth /= in hnth'. noconf hnth'.
   simpl.
   (* [check_one_fix] MATCHES the argument's type, since an inductive type is a
-     fully applied node, and a renaming leaves that head alone. *)
-  destruct (decl_type c0) => //=.
+     fully applied node, and a renaming leaves that head and the lifts above
+     it alone. *)
+  induction (decl_type c0) => //=.
 Qed.
 
 Lemma rename_check_one_cofix f (mfix : mfixpoint) d x :
@@ -294,12 +314,12 @@ Lemma rename_check_one_cofix f (mfix : mfixpoint) d x :
   check_one_cofix (map_def (rename f) (rename (shiftn #|mfix| f)) d) = Some x.
 Proof.
   destruct d; simpl.
-  move: (rename_decompose_prod_assum f [] dtype).
+  move: (rename_decompose_prod_assum_up f [] dtype).
   rw shiftn0. intros ->.
-  destruct decompose_prod_assum.
+  destruct decompose_prod_assum_up.
   (* As in [check_one_fix]: the conclusion is MATCHED, and a renaming leaves a
-     node's head inductive alone. *)
-  destruct t => /= //.
+     node's head inductive and the lifts above it alone. *)
+  induction t => /= //.
 Qed.
 
 Lemma rename_wf_fixpoint (Σ : global_env) f mfix :
@@ -1046,7 +1066,7 @@ Ltac rename_fix_cumul rule guard_rename wf_rename :=
       relativize (lift0 _ _); [exact icbod|];
       len; rw -{1}(Nat.add_0_r #|mfix|) rename_shiftnk;
       f_equal; apply (rename_ext _ _ (shiftn0 f))
-    | exact hrarg | exact hname | exact hsort ] ].
+    | exact (unbox hrarg) | exact (unbox hname) | exact (unbox hsort) ] ].
 
 (** Renaming commutes with the type of a primitive value: a scalar's type is a
     constant and an array's type applies the array constant to the element
@@ -1291,12 +1311,20 @@ Proof.
     + exact (prim_hyps_conj_map Σ _ (Δ := Δ) hp
                (fun t T _ ht => ht _ _ _ hf) (fun s => eq_refl) (fun u hu => hu)).
 
-  (* T14. type_Cumul *)
+  (* T14. type_Conv *)
   - intros Γ t A B s ht iht hB ihB cum icum P Δ f hf.
-    eapply type_Cumul.
+    eapply type_Conv.
     + eapply iht; tea.
     + exact (ihB _ _ _ hf).
     + exact (icum _ _ _ hf (wf_local_closed_context (typing_wf_local ht))).
+
+  (* T15-T17. the lift rules *)
+  - intros Γ A s s' hA ihA hws hle P Δ f hf.
+    cbn. eapply type_Up; [exact (ihA _ _ _ hf)|exact hws|exact hle].
+  - intros Γ t A s s' ht iht hA ihA hws hle P Δ f hf.
+    cbn. eapply type_Raise; [exact (iht _ _ _ hf)|exact (ihA _ _ _ hf)|exact hws|exact hle].
+  - intros Γ t A s s' ht iht hA ihA hws hle P Δ f hf.
+    eapply type_Lower; [exact (iht _ _ _ hf)|exact (ihA _ _ _ hf)|exact hws|exact hle].
 
   (* ---------------------------------------------------------------- *)
   (* C1. cumul_Trans *)
@@ -1672,9 +1700,9 @@ Proof.
         relativize (lift0 _ _); [exact icbod|].
         len. rw -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
         f_equal. apply (rename_ext _ _ (shiftn0 f)).
-      * exact hrarg.
-      * exact hname.
-      * exact hsort.
+      * exact (unbox hrarg).
+      * exact (unbox hname).
+      * exact (unbox hsort).
     + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f g1 hob1); [|obligations_typed].
       intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst. exact (ih _ _ _ hf, ihs _ _ _ hf).
     + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix' f g2 hob2); [|obligations_typed].
@@ -1704,7 +1732,7 @@ Proof.
         intros x y [_ ih]. exact (ih _ _ _ hf hΓ).
 
   (* C17. cumul_beta *)
-  - intros Γ pb na A t a B sA sB X hB ihB ht iht ha iha P Δ f hf hΓ.
+  - intros Γ pb na A t a B sA sB na' A' B' sA' sB' X hB ihB ht iht ha iha hl ihl P Δ f hf hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f A) sA))
       by exact (lt_rename (j := j_vass_s na A sA) X hf).
     assert (hren : renaming (shiftnP 1 (shiftnP #|Γ| P)) Σ (Γ ,, vass na sA A)
@@ -1715,6 +1743,7 @@ Proof.
     + eapply ihB. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren.
     + eapply iht. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren.
     + exact (iha _ _ _ hf).
+    + exact (ihl _ _ _ hf).
 
   (* C18. cumul_zeta *)
   - intros Γ pb na A t a B sA sB X ht iht hB ihB P Δ f hf hΓ.
@@ -1969,6 +1998,72 @@ Proof.
     + exact (ihu _ _ _ hf).
     + specialize (ic _ _ _ hf hΓ).
       rw !rename_record_eta in ic. exact ic.
+
+  (* C31-C36. the lift rules *)
+  - intros Γ pb t u A s s' c ic hA ihA hws hle P Δ f hf hΓ.
+    cbn. eapply cumul_Raise; [exact (ic _ _ _ hf hΓ)|exact (ihA _ _ _ hf)|exact hws|exact hle].
+  - intros Γ pb t u A s s' c ic hA ihA hws hle P Δ f hf hΓ.
+    eapply cumul_Lower; [exact (ic _ _ _ hf hΓ)|exact (ihA _ _ _ hf)|exact hws|exact hle].
+  - intros Γ pb A A' s s' t t' w1 w2 w3 w4 e1 e2 l1 l2 c ic P Δ f hf hΓ.
+    cbn. eapply cumul_Up; tea. exact (ic _ _ _ hf hΓ).
+  - intros Γ pb A s s' hA ihA hws hc P Δ f hf hΓ.
+    cbn. eapply cumul_up_refl; tea. exact (ihA _ _ _ hf).
+  - intros Γ pb A s s' s'' hA ihA w1 w2 l1 l2 P Δ f hf hΓ.
+    cbn. eapply cumul_up_up; tea. exact (ihA _ _ _ hf).
+  - intros Γ pb na A B sA sB s' X hB ihB hws hle P Δ f hf hΓ.
+    assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f A) sA))
+      by exact (lt_rename (j := j_vass_s na A sA) X hf).
+    cbn. eapply cumul_up_Prod; tea.
+    eapply ihB.
+    eapply renaming_extP. { now rw -(shiftnP_add 1). }
+    eapply renaming_vass. 2: exact hf.
+    constructor; [apply hf|exact HA].
+  - intros Γ pb na A B s1 s1' s2 X hB ihB hB' ihB' w1 w2 l P Δ f hf hΓ.
+    assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f A) s1))
+      by exact (lt_rename (j := j_vass_s na A s1) X hf).
+    pose proof (lift_typing_vass_up (Σ := Σ) HA w1 l) as HA'.
+    cbn. eapply cumul_up_dom; [exact HA| | |exact w1|exact w2|exact l].
+    + eapply ihB.
+      eapply renaming_extP. { now rw -(shiftnP_add 1). }
+      eapply renaming_vass. 2: exact hf.
+      constructor; [apply hf|exact HA].
+    + eapply ihB'.
+      eapply renaming_extP. { now rw -(shiftnP_add 1). }
+      change (tUp s1 s1' (rename f A)) with (rename f (tUp s1 s1' A)).
+      change (tUp s1 s1' (rename f A)) with (rename f (tUp s1 s1' A)) in HA'.
+      eapply renaming_vass. 2: exact hf.
+      constructor; [apply hf|exact HA'].
+  (* C38. cumul_case_up: renaming commutes with [lift_predicate]. *)
+  - intros Γ pb ci p c brs s' T hw hl ht iht hu ihu P Δ f hf hΓ.
+    specialize (iht _ _ _ hf). specialize (ihu _ _ _ hf). cbn in iht, ihu |- *.
+    change (rename_predicate f (lift_predicate p s')) with (lift_predicate (rename_predicate f p) s').
+    eapply cumul_case_up; [exact hw|exact hl|exact iht|exact ihu].
+
+  (* C39-C40. the block type lift rules *)
+  - intros Γ pb mfix mfix' idx T ht iht hu ihu hm P Δ f hf hΓ.
+    assert (hlen : #|mfix'| = #|mfix|) by (symmetry; exact (All2_length hm)).
+    cbn. eapply cumul_fix_up; [exact (iht _ _ _ hf)|exact (ihu _ _ _ hf)|].
+    unfold cumul_mfixpoint_up in *. apply All2_map.
+    eapply All2_impl; [exact hm|].
+    cbn. intros d d' [[cty icty] [hbod [hrarg [hname hsort]]]].
+    repeat split.
+    * exact (icty _ _ _ hf hΓ).
+    * rw (unbox hbod) hlen. reflexivity.
+    * exact (unbox hrarg).
+    * exact (unbox hname).
+    * exact (unbox hsort).
+  - intros Γ pb mfix mfix' idx T ht iht hu ihu hm P Δ f hf hΓ.
+    assert (hlen : #|mfix'| = #|mfix|) by (symmetry; exact (All2_length hm)).
+    cbn. eapply cumul_cofix_up; [exact (iht _ _ _ hf)|exact (ihu _ _ _ hf)|].
+    unfold cumul_mfixpoint_up in *. apply All2_map.
+    eapply All2_impl; [exact hm|].
+    cbn. intros d d' [[cty icty] [hbod [hrarg [hname hsort]]]].
+    repeat split.
+    * exact (icty _ _ _ hf hΓ).
+    * rw (unbox hbod) hlen. reflexivity.
+    * exact (unbox hrarg).
+    * exact (unbox hname).
+    * exact (unbox hsort).
   Unshelve. all: exact wfΣ.
 Qed.
 

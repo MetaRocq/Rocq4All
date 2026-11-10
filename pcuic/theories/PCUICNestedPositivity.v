@@ -22,6 +22,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Export PCUICAst PCUICTyping PCUICPositivityReduction.
 From Stdlib Require Import ssreflect ssrbool.
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
 Set Default Goal Selector "!".
 
 
@@ -60,7 +61,8 @@ Proof.
       heads Γ t reduct reduced rest |
       heads Γ ind u args active absent |
       heads Γ ind u args container body nrec declared single independent zero foreign
-        parameters prefix count absent closed constructors].
+        parameters prefix count absent closed captures constructors |
+      heads Γ s s' A inner].
     + now apply npa_closed.
     + destruct current as [name lookup].
       destruct (All2_nth_error_Some _ _ arities lookup) as [body' [found counts]].
@@ -84,6 +86,7 @@ Proof.
         destruct payload as [abstracted [abstracted_ok checked]]. exists abstracted. split.
         -- exact abstracted_ok.
         -- eapply nested_positive_container_block_transport; exact checked.
+    + apply npa_up. eapply nested_positive_argument_block_transport; exact inner.
   - destruct positive as [heads Γ marker u args absent |
       heads Γ marker u na sA sB A B domain codomain |
       heads Γ marker u na s b A B T rest |
@@ -130,7 +133,8 @@ Proof.
       heads Γ t reduct reduced rest |
       heads Γ ind u args active absent |
       heads Γ ind u args container body nrec declared single independent zero foreign
-        parameters prefix count absent closed constructors].
+        parameters prefix count absent closed captures constructors |
+      heads Γ s s' A inner].
     + now apply cpa_closed.
     + destruct current as [name lookup].
       destruct (All2_nth_error_Some _ _ arities lookup) as [body' [found counts]].
@@ -154,6 +158,7 @@ Proof.
         destruct payload as [abstracted [abstracted_ok checked]]. exists abstracted. split.
         -- exact abstracted_ok.
         -- eapply comparison_positive_container_block_transport; exact checked.
+    + apply cpa_up. eapply comparison_positive_argument_block_transport; exact inner.
   - destruct positive as [heads Γ marker u args absent |
       heads Γ marker u na sA sB A B domain codomain |
       heads Γ marker u na s b A B T rest |

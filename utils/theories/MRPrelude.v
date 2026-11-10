@@ -1,6 +1,7 @@
 From Corelib Require Import ssreflect ssrfun.
 From Stdlib Require Import Ascii String ZArith Lia Morphisms.
 From Equations Require Import Equations.
+From MetaRocq.Utils Require Export MRNoConfusion.
 Set Equations Transparent.
 
 (* Do not change, [ascii_dec] and [string_dec] are extracted specifically *)
@@ -143,11 +144,6 @@ Arguments exist {A P}.
 Definition inspect {A} (x : A) : { y : A | x = y } := exist x eq_refl.
 
 Arguments symmetry {A R Symmetric} {x y}.
-
-Lemma uip_bool (b1 b2 : bool) (p q : b1 = b2) : p = q.
-Proof.
-  destruct q. apply Eqdep_dec.UIP_refl_bool.
-Qed.
 
 Lemma iff_forall {A} B C (H : forall x : A, B x <-> C x)
   : (forall x, B x) <-> (forall x, C x).

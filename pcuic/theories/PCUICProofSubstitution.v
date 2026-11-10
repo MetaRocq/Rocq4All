@@ -10,7 +10,6 @@ From Stdlib Require Import ssreflect ssrbool.
 From Equations Require Import Equations.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Set Default Goal Selector "!".
@@ -192,14 +191,14 @@ Proof using wfΣ gc gcc positivity_stable.
     pose proof (ha' := hτ.1 0 _ eq_refl).
     cbn in ha, ha'. sigma in ha. sigma in ha'.
     assert (ha'' : Σ ;;; Δ |- τ 0 : A.[↑ ∘s σ]).
-    { eapply type_Cumul; [exact ha'|exact hAσ|]. apply cumul_Sym. exact hAc. }
+    { eapply type_Conv; [exact ha'|exact hAσ|]. apply cumul_Sym. exact hAc. }
     refine {| cs_wf := hΔ; cs_wf' := hΔ; cs_srcwf := hw;
               cs_left := hσ; cs_right := hτ;
               cs_cc := cumul_ctx_pb_refl hΔ; cs_src := cumul_ctx_pb_refl hw |}.
     intros [|x] decl hn.
     + cbn in hn. injection hn as <-. cbn. sigma.
       eapply cumul_PI; [exact ha|exact ha''|].
-      exists sSProp. split; [exact hAσ|reflexivity].
+      exists sSProp. split; [exact hAσ|constructor; reflexivity].
     + pose proof (hc := cs_conv _ _ _ _ _ _ hconv x decl hn). sigma in hc. sigma. exact hc.
 Qed.
 
@@ -264,7 +263,7 @@ Proof using wfΣ gc gcc positivity_stable.
   rw -hlen in hc.
   assert (hX : Σ ;;; Γ |- subst0 s A : tSort sd)
     by exact (substitution (Δ := []) hs hA).
-  eapply type_Cumul.
+  eapply type_Conv.
   - exact (type_Rel Σ _ #|pre| (vass na sd A) hw ltac:(
       rw /app_context he nth_error_app_lt; [rw length_app /=; lia|];
       rw nth_error_app_ge; [lia|]; now rw Nat.sub_diag)).

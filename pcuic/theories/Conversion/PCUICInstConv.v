@@ -16,7 +16,6 @@ From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Set Equations With UIP.
@@ -980,6 +979,29 @@ Proof.
     simpl. now rw up_up IHt3.
 Qed.
 
+Lemma inst_decompose_prod_assum_up f Γ t :
+  decompose_prod_assum_up (inst_context f Γ) (inst (up #|Γ| f) t)
+  = let '(Γ, t) := decompose_prod_assum_up Γ t in
+    let '(Γ', t') := decompose_prod_assum_up [] (inst (up #|Γ| f) t) in
+    (Γ' ++ inst_context f Γ, t').
+Proof.
+  induction t in Γ |- *. all: simpl; try (rw ?app_nil_r; reflexivity).
+  all: try (now rw decompose_prod_assum_up_ctx).
+  - apply IHt.
+  - specialize (IHt2 (Γ ,, vass na sA t1)).
+    rw inst_context_snoc /= in IHt2.
+    rewrite <-up_Upn in IHt2.
+    simpl. now rw up_up IHt2.
+  - specialize (IHt3 (Γ ,, vdef na sB t1 t2)).
+    rw inst_context_snoc /= in IHt3.
+    simpl. rewrite <- up_Upn in IHt3.
+    simpl. now rw up_up IHt3.
+Qed.
+
+Lemma decompose_prod_assum_up_strip_ind Γ t x :
+  destInd (strip_up t) = Some x -> decompose_prod_assum_up Γ t = (Γ, strip_up t).
+Proof. induction t => //=. Qed.
+
 (* An inductive type is a fully applied NODE, so there is no spine to see
    through. *)
 Lemma decompose_prod_assum_tInd ctx ind u args :
@@ -1023,15 +1045,31 @@ Proof.
     + simpl. rw Nat.sub_succ -IHΓ; simpl in *; (lia || congruence).
 Qed.
 
+(** A substitution keeps the lifts at the head of a type and the inductive
+    under them. *)
+Lemma strip_up_inst_destInd σ t x :
+  destInd (strip_up t) = Some x -> destInd (strip_up t.[σ]) = Some x.
+Proof. induction t => //=. Qed.
+
+(** A substitution may put a lift at the head of a variable, so it commutes
+    with [strip_up] away from them. *)
+Lemma inst_strip_up σ t :
+  (forall n, strip_up t <> tRel n) -> strip_up t.[σ] = (strip_up t).[σ].
+Proof. induction t => //= h. now elim (h n). Qed.
+
+Lemma decompose_prod_assum_strip_ind Γ t x :
+  destInd (strip_up t) = Some x -> decompose_prod_assum Γ t = (Γ, t).
+Proof. destruct t => //=. Qed.
+
 Lemma inst_check_one_fix f (mfix : mfixpoint) d x :
   check_one_fix d = Some x ->
   check_one_fix (map_def (inst f) (inst (up #|mfix| f)) d) = Some x.
 Proof.
   destruct d; simpl.
-  move: (inst_decompose_prod_assum f [] dtype).
+  move: (inst_decompose_prod_assum_up f [] dtype).
   rw up_0. intros ->.
-  destruct decompose_prod_assum.
-  destruct decompose_prod_assum as [Γ' t'].
+  destruct decompose_prod_assum_up.
+  destruct decompose_prod_assum_up as [Γ' t'].
   rw smash_context_app (smash_context_acc (inst_context _ _)).
   rw -(inst_smash_context f []).
   destruct nth_error eqn:hnth => //.
@@ -1050,8 +1088,9 @@ Proof.
   rw /= nth_error_inst_context /= hnth /= in hnth'. noconf hnth'.
   simpl.
   (* [check_one_fix] MATCHES the argument's type, since an inductive type is a
-     fully applied node, and a substitution leaves that head alone. *)
-  destruct (decl_type c0) => //=.
+     fully applied node, and a substitution leaves that head and the lifts
+     above it alone. *)
+  induction (decl_type c0) => //=.
 Qed.
 
 Lemma inst_check_one_cofix f (mfix : mfixpoint) d x :
@@ -1059,14 +1098,16 @@ Lemma inst_check_one_cofix f (mfix : mfixpoint) d x :
   check_one_cofix (map_def (inst f) (inst (up #|mfix| f)) d) = Some x.
 Proof.
   destruct d; simpl.
-  move: (inst_decompose_prod_assum f [] dtype).
+  move: (inst_decompose_prod_assum_up f [] dtype).
   rw up_0. intros ->.
-  destruct decompose_prod_assum.
-  destruct decompose_prod_assum eqn:dp.
+  destruct decompose_prod_assum_up.
+  destruct decompose_prod_assum_up eqn:dp.
   (* As in [check_one_fix]: the conclusion is MATCHED, and a substitution leaves
-     a node's head inductive alone. *)
-  destruct t eqn:ht => /= //.
-  simp sigma in dp. rw decompose_prod_assum_tInd in dp. noconf dp => //.
+     a node's head inductive and the lifts above it alone. *)
+  destruct (destInd (strip_up t)) as [x'|] eqn:ht => //= hx.
+  have hi := strip_up_inst_destInd (up #|c| f) _ _ ht.
+  rw (decompose_prod_assum_up_strip_ind [] _ _ hi) in dp. noconf dp.
+  now rw strip_up_idem hi.
 Qed.
 
 Lemma inst_wf_fixpoint Σ f mfix :
@@ -1331,6 +1372,7 @@ Proof.
   - f_equal; solve_all.
     * eapply map_predicate_shift_eq_spec; solve_all; eauto using up_ext_cond.
     * apply map_branch_shift_eq_spec; solve_all; eauto using up_ext_cond.
+  - f_equal; eauto.
 Qed.
 
 Lemma inst_on_free_vars n t σ :
@@ -1473,3 +1515,81 @@ Hint Rewrite rename_context_inst_context : sigma.
 Hint Rewrite inst_subst0 : sigma.
 #[global]
 Hint Rewrite subst10_inst : sigma.
+
+
+(** Composition, lifting, and finite substitution on contexts. *)
+Lemma inst_context_shift Δ n :
+  inst_context (shiftk n) Δ = lift_context n 0 Δ.
+Proof.
+  unfold inst_context, lift_context. apply fold_context_k_ext. intros k t.
+  rw Nat.add_0_r lift_rename rename_inst -ren_rshiftk Upn_ren -lift_renaming_spec.
+  reflexivity.
+Qed.
+
+Lemma inst_context_compose σ τ Δ :
+  inst_context τ (inst_context σ Δ) = inst_context (σ ∘s τ) Δ.
+Proof.
+  unfold inst_context. rw fold_context_k_compose.
+  apply fold_context_k_ext. intros k t. cbn [Basics.compose].
+  rw inst_assoc. apply inst_ext. apply Upn_compose.
+Qed.
+
+Lemma inst_context_upshift ctx n k :
+  inst_context (⇑^k (shiftk n)) ctx = lift_context n k ctx.
+Proof.
+  unfold inst_context, lift_context. apply fold_context_k_ext. intros i t.
+  rw lift_rename rename_inst. apply inst_ext.
+  rw -Upn_Upn. symmetry. apply ren_lift_renaming.
+Qed.
+
+Lemma inst_context_insert_cancel values n Δ :
+  inst_context (subst_consn values (shiftk n)) (lift_context #|values| 0 Δ) =
+    lift_context n 0 Δ.
+Proof.
+  rw -(inst_context_shift Δ #|values|) inst_context_compose.
+  rw -(inst_context_shift Δ n).
+  apply inst_context_ext; [|reflexivity].
+  apply subst_consn_shiftn. reflexivity.
+Qed.
+
+Lemma inst_consn_closed values n t :
+  closedn #|values| t ->
+  inst (subst_consn values (shiftk n)) t = subst0 values t.
+Proof.
+  intro closed. rw subst0_inst. apply inst_ext_closed with (k := #|values|); [|exact closed].
+  intros i bound. unfold subst_consn.
+  destruct (nth_error values i) as [value|] eqn:found; [reflexivity|].
+  apply nth_error_None in found. lia.
+Qed.
+
+Lemma inst_up_ext_closed σ τ m k t :
+  (forall j, j < k -> σ j = τ j) -> closedn (m + k) t ->
+  inst (⇑^m σ) t = inst (⇑^m τ) t.
+Proof.
+  intros same closed. eapply inst_ext_closed; [|exact closed].
+  intros j bound. unfold Upn.
+  destruct (Nat.lt_ge_cases j m) as [below|above].
+  - rw !subst_idsn_consn_lt; try lia. reflexivity.
+  - rw !subst_consn_ge; try (rw idsn_length; lia).
+    unfold subst_compose. rw idsn_length (same (j - m) ltac:(lia)). reflexivity.
+Qed.
+
+Lemma inst_upshift_term t n k :
+  inst (⇑^k (shiftk n)) t = lift n k t.
+Proof.
+  rw lift_rename rename_inst. apply inst_ext. symmetry. apply ren_lift_renaming.
+Qed.
+
+Lemma inst_upn_lift n σ t :
+  inst (⇑^n σ) (lift0 n t) = lift0 n (inst σ t).
+Proof.
+  pose proof (inst_lift σ n 0 t) as lifted.
+  now rw Nat.add_0_r Upn_0 in lifted.
+Qed.
+
+Lemma inst_context_upn_lift n σ Δ :
+  inst_context (⇑^n σ) (lift_context n 0 Δ) = lift_context n 0 (inst_context σ Δ).
+Proof.
+  pose proof (inst_context_lift σ n 0 Δ) as lifted.
+  now rw !up_Upn Nat.add_0_r Upn_0 in lifted.
+Qed.

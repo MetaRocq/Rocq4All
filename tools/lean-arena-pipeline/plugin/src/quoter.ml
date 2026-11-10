@@ -56,6 +56,198 @@ let hnf_type env ty =
   in
   hnf_type true ty
 
+(* A local, checked Prop-only proof can replace the Stdlib induction body.
+   Keep the source declaration's name and type, and quote/check the replacement
+   dependency normally. The compatibility modules register each source/target pair. *)
+let registered_induction_body env c key =
+  match Rocqlib.lib_ref_opt (key ^ ".source"),
+        Rocqlib.lib_ref_opt (key ^ ".target") with
+  | Some (GlobRef.ConstRef source), Some (GlobRef.ConstRef target)
+    when KerName.equal (Constant.canonical c) (Constant.canonical source) ->
+      let original = Environ.lookup_constant c env in
+      let replacement = Environ.lookup_constant target env in
+      begin match original.const_universes, replacement.const_universes,
+                  replacement.const_body with
+      | Monomorphic, Monomorphic, Def _ ->
+          if not (Reductionops.is_conv env (Evd.from_env env)
+            (EConstr.of_constr original.const_type)
+            (EConstr.of_constr replacement.const_type)) then
+            CErrors.user_err (str "Induction quotation replacement has a different type");
+          Some (Constr.mkConst target)
+      | _ -> CErrors.user_err
+          (str "Induction quotation replacement must be transparent and monomorphic")
+      end
+  | _ -> None
+
+let induction_body env c =
+  let rec find = function
+    | [] -> None
+    | key :: rest ->
+        match registered_induction_body env c key with
+        | Some body -> Some body
+        | None -> find rest
+  in
+  find ["metarocq.quotation.positive_induction";
+        "metarocq.quotation.integer_induction";
+        "metarocq.quotation.natural_induction";
+        "metarocq.quotation.natural_bi_induction";
+        "metarocq.quotation.natural_strong_induction"]
+
+(* Reduce only fully applied equality transports whose proof computes to
+   reflexivity. In particular, equal endpoints alone do not justify this step.
+   Keep the transported value unexpanded, and preserve any extra arguments.
+   Kernel conversion checks the result, including the registered identities. *)
+let reflexive_transport env sigma f args original =
+  match Constr.kind f, Rocqlib.lib_ref_opt "core.eq.rect",
+        Rocqlib.lib_ref_opt "core.eq.refl" with
+  | Constr.Const (c, _), Some (GlobRef.ConstRef rect),
+    Some (GlobRef.ConstructRef refl)
+    when Array.length args >= 6 &&
+      KerName.equal (Constant.canonical c) (Constant.canonical rect) ->
+      let proof = Reduction.whd_all env args.(5) in
+      let head, _ = Constr.decompose_app proof in
+      begin match Constr.kind head with
+      | Constr.Construct (ctor, _) when Names.Construct.CanOrd.equal ctor refl ->
+          let result = Constr.mkApp (args.(3), Array.sub args 6 (Array.length args - 6)) in
+          if Reductionops.is_conv env sigma (EConstr.of_constr original)
+              (EConstr.of_constr result) then Some result else None
+      | _ -> None
+      end
+  | _ -> None
+
+(* Specialize transparent helper applications at a proposition or propositional family.
+   This removes the implicit Prop-to-Type use at their interface by ordinary
+   reduction, without changing the declaration or coercing any sort. Opaque
+   helpers and data-valued families remain untouched. *)
+let propositional_helper env sigma f args original =
+  let rec family_sort env depth ty =
+    match Constr.kind (Reduction.whd_all env ty) with
+    | Constr.Prod (na, domain, codomain) ->
+        family_sort (Environ.push_rel
+          (Context.Rel.Declaration.LocalAssum (na, domain)) env) (depth + 1) codomain
+    | Constr.Sort s -> Some (depth, s)
+    | _ -> None in
+  let rec needs_specialization ty index =
+    if index >= Array.length args then false else
+    match Constr.kind (Reduction.whd_all env ty) with
+    | Constr.Prod (_, domain, codomain) ->
+        let specializes = match family_sort env 0 domain with
+          | Some (arity, s) when (match s with Sorts.Type _ | Sorts.Set -> true | _ -> false) ->
+              let actual = EConstr.to_constr sigma
+                (Retyping.get_type_of env sigma (EConstr.of_constr args.(index))) in
+              begin match family_sort env 0 actual with
+              | Some (actual_arity, actual_sort) ->
+                  actual_arity = arity && Sorts.is_prop actual_sort
+              | _ -> false end
+          | _ -> false in
+        specializes || needs_specialization (Vars.subst1 args.(index) codomain) (index + 1)
+    | _ -> false in
+  match Constr.kind f with
+  | Constr.Const (c, u) ->
+      begin match (Environ.lookup_constant c env).const_body with
+      | Def _ when needs_specialization (Typeops.type_of_constant_in env (c, u)) 0 ->
+          let result = Reduction.whd_all env original in
+          if not (Constr.equal original result) &&
+              Reductionops.is_conv env sigma (EConstr.of_constr original)
+                (EConstr.of_constr result) then Some result else None
+      | _ -> None end
+  | _ -> None
+
+(* A registered Prop-only proof may replace an applied Type-valued order-case
+   helper. Unlike reduction, this reconstructs a proof: check the candidate in
+   the kernel and compare its type with the original proposition. Never use it
+   for a Type-valued predicate or without the predicate argument. *)
+let propositional_case_proof env sigma f args original =
+  let key = "metarocq.quotation.positive_max_case" in
+  match Constr.kind f, Rocqlib.lib_ref_opt (key ^ ".source"),
+        Rocqlib.lib_ref_opt (key ^ ".target") with
+  | Constr.Const (c, _), Some (GlobRef.ConstRef source),
+    Some (GlobRef.ConstRef target)
+    when Array.length args >= 3 &&
+      KerName.equal (Constant.canonical c) (Constant.canonical source) ->
+      let predicate_type = (Typeops.infer env args.(2)).Environ.uj_type in
+      let is_prop = match Constr.kind (Reduction.whd_all env predicate_type) with
+        | Constr.Prod (na, domain, codomain) ->
+            let extended = Environ.push_rel
+              (Context.Rel.Declaration.LocalAssum (na, domain)) env in
+            begin match Constr.kind (Reduction.whd_all extended codomain) with
+            | Constr.Sort s -> Sorts.is_prop s | _ -> false end
+        | _ -> false in
+      if not is_prop then None else
+      let () = if KerName.equal (Constant.canonical source) (Constant.canonical target) then
+        CErrors.user_err (str "Proposition quotation replacement must differ from its source") in
+      let replacement = Environ.lookup_constant target env in
+      begin match replacement.const_universes, replacement.const_body with
+      | Monomorphic, Def _ ->
+          let expected = (Typeops.infer env original).Environ.uj_type in
+          begin match Constr.kind (Reduction.whd_all env
+              (Typeops.infer env expected).Environ.uj_type) with
+          | Constr.Sort s when Sorts.is_prop s ->
+              let result = Constr.mkApp (Constr.mkConst target, args) in
+              let actual = try (Typeops.infer env result).Environ.uj_type
+                with e when CErrors.noncritical e ->
+                  CErrors.user_err (str "Proposition quotation replacement is not well typed") in
+              if not (Reductionops.is_conv env sigma (EConstr.of_constr actual)
+                  (EConstr.of_constr expected)) then
+                CErrors.user_err (str "Proposition quotation replacement has a different type");
+              Some result
+          | _ -> None end
+      | _ -> CErrors.user_err
+          (str "Proposition quotation replacement must be transparent and monomorphic")
+      end
+  | _ -> None
+
+let normalize_eliminator_application env sigma f args original =
+  match propositional_case_proof env sigma f args original with
+  | Some _ as result -> result
+  | None ->
+      match reflexive_transport env sigma f args original with
+      | Some _ as result -> result
+      | None -> propositional_helper env sigma f args original
+
+(* An immediate proof let may become dead after elimination reduction. Avoid
+   retaining its now-unused type/dependencies, but keep bindings used by the
+   transported value. Inspect one body node, not entire let spines. *)
+let normalize_eliminator env sigma trm =
+  match Constr.kind trm with
+  | Constr.App (f, args) -> normalize_eliminator_application env sigma f args trm
+  | Constr.LetIn (na, value, ty, body) ->
+      begin match Constr.kind body with
+      | Constr.App (f, args) ->
+          let env = Environ.push_rel
+            (Context.Rel.Declaration.LocalDef (na, value, ty)) env in
+          begin match normalize_eliminator_application env sigma f args body with
+          | Some body -> Some (if Vars.noccurn 1 body then Vars.subst1 value body
+                              else Constr.mkLetIn (na, value, ty, body))
+          | None -> None
+          end
+      | _ -> None
+      end
+  | _ -> None
+
+(* PCUIC reads recursive argument/result heads syntactically. Expose only
+   those parts of the declared type while quoting an already typed Rocq block.
+   Reduction follows the local telescope, including let-bound aliases. This
+   changes annotations by conversion; the exported block is still checked by
+   the ordinary recursive-shape and guard checks. [None] selects a cofixpoint
+   result, [Some n] a fixpoint's decreasing argument. *)
+let rec expose_recursive_type env argument ty =
+  let ty = Reduction.whd_all env ty in
+  match Constr.kind ty with
+  | Constr.Prod (na, domain, codomain) ->
+      begin match argument with
+      | Some 0 ->
+          let exposed = Reduction.whd_all env domain in
+          if exposed == domain then ty else Constr.mkProd (na, exposed, codomain)
+      | _ ->
+          let env = Environ.push_rel
+            (Context.Rel.Declaration.LocalAssum (na, domain)) env in
+          let argument = Option.map (fun n -> n - 1) argument in
+          let exposed = expose_recursive_type env argument codomain in
+          if exposed == codomain then ty else Constr.mkProd (na, domain, exposed)
+      end
+  | _ -> ty
+
 (* The indices of a scrutinee's type, which MetaLean's direct checker expects
    on every match while Rocq records them only for [CaseInvert]. *)
 let case_indices env ci discr =
@@ -118,6 +310,9 @@ sig
   val quote_univ_constraint : Univ.UnivConstraint.t -> quoted_univ_constraint
   val quote_univ_level : Univ.Level.t -> quoted_univ_level
   val quote_univ_instance : UVars.Instance.t -> quoted_univ_instance
+  (* an instance of (possibly algebraic) universes, as computed for an
+     occurrence of a template inductive *)
+  val quote_univ_instance_universes : Univ.Universe.t array -> quoted_univ_instance
   val quote_univ_constraints : Univ.UnivConstraints.t -> quoted_univ_constraints
   val quote_univ_context : UVars.UContext.t -> quoted_univ_context
   val quote_contextset : Univ.ContextSet.t -> quoted_contextset
@@ -162,6 +357,7 @@ sig
   val mk_mutual_inductive_body :
     quoted_mind_finiteness
     -> quoted_int (* number of params (no lets) *)
+    -> quoted_int (* uniform recursive parameter prefix *)
     -> quoted_context (* parameters context with lets *)
     -> quoted_one_inductive_body list
     -> quoted_universes_decl
@@ -208,14 +404,237 @@ struct
     | Declarations.Monomorphic -> UVars.UContext.empty
     | Polymorphic ctx -> UVars.AbstractContext.repr ctx
 
-  let get_template_instance mind = match mind.Declarations.mind_template with
-  | None -> None
-  | Some templ -> Some templ.template_defaults  
-  
-  let on_template_instance tinst f u =
-    match tinst with
-    | None -> u
-    | Some inst -> f inst u
+  (* Template inductives by translation.  A Rocq template inductive is
+     quoted as a universe-polymorphic cumulative block over its template
+     levels (the universe part of [template_context]; its sort qualities are
+     fixed to [Type]), and each occurrence gets the instance Rocq's kernel
+     computes from the sorts of the parameter arguments
+     ([Typeops.make_param_univs], [Inductive.instantiate_template_universes]),
+     with [template_defaults] for missing arguments.  Occurrences that Rocq
+     lowers to [Prop]/[SProp] are rejected. *)
+
+  let template_error msg =
+    CErrors.user_err Pp.(str "Template inductive translation: " ++ msg)
+
+  let template_nlevels templ = snd (UVars.AbstractContext.size templ.template_context)
+
+  (* the sort of each parameter argument, as [Typeops.make_param_univs]
+     (lazily: only the template parameter positions are forced) *)
+  let template_param_univs env sigma what args =
+    List.map (fun arg ~default:_ ->
+      let argt = Retyping.get_type_of env sigma (EConstr.of_constr arg) in
+      let argt = EConstr.Unsafe.to_constr (Reductionops.nf_evar sigma argt) in
+      match snd (Reduction.dest_arity env argt) with
+      | exception Reduction.NotArity ->
+        template_error Pp.(str "a parameter argument of " ++ what () ++ str " is not a type")
+      | Sorts.SProp ->
+        template_error Pp.(str "a parameter argument of " ++ what () ++ str " is in SProp")
+      | Sorts.Prop -> Inductive.TemplateProp
+      | Sorts.Set -> Inductive.TemplateUniv Univ.Universe.type0
+      | Sorts.Type u | Sorts.GSort (_, u) -> Inductive.TemplateUniv u
+      | Sorts.VSort (q, u) -> Inductive.TemplateAboveProp (q, u)) args
+
+  (* Collector for the universes of the instances computed while quoting
+     the constructor arguments of a template block (variance decision). *)
+  let template_instance_log : Univ.Level.Set.t ref option ref = ref None
+
+  (* Specialised copies at [Prop].  An occurrence that Rocq lowers to
+     [Prop] (the conclusion quality of the block is instantiated at [Prop],
+     i.e. all the template parameters carrying it are propositions) is quoted
+     as an occurrence of a copy of the whole block: the qualities are
+     substituted ([Prop] for the lowered ones, [Type] for the others), the
+     template levels still occurring are renumbered into the polymorphic
+     context of the copy (monomorphic if none remains), the own occurrences
+     point to the copy, and the copy is checked by the kernel
+     ([IndTyping.typecheck_inductive]), which also computes its eliminations.
+     The copy is named [<label>@Prop] (or [<label>@Prop_<code>] when only some
+     qualities are lowered, [code] giving P/T per quality); ['@'] cannot occur
+     in a Rocq identifier, so no user name clashes. *)
+
+  (* copy (canonical name, as a string) -> number of levels of the copy *)
+  let template_copies : (string, int) Hashtbl.t = Hashtbl.create 17
+  (* (original, quality code) -> copy, its body and the retained levels *)
+  let template_copy_table :
+    (string, MutInd.t * Declarations.mutual_inductive_body * int array) Hashtbl.t = Hashtbl.create 17
+
+  let template_copy_suffix = "@Prop"
+
+  let is_template_copy mind = Hashtbl.mem template_copies (MutInd.to_string mind)
+
+  let template_copy env mind mib templ qsubst =
+    let nq, nl = UVars.AbstractContext.size templ.template_context in
+    let quals = Array.init nq (fun j ->
+      match Int.Map.find_opt j qsubst with
+      | Some q when Sorts.Quality.equal q Sorts.Quality.qprop -> Sorts.Quality.qprop
+      | _ -> Sorts.Quality.qtype) in
+    let code = String.concat "" (Array.to_list (Array.map (fun q ->
+      if Sorts.Quality.equal q Sorts.Quality.qprop then "P" else "T") quals)) in
+    let key = MutInd.to_string mind ^ "|" ^ code in
+    match Hashtbl.find_opt template_copy_table key with
+    | Some c -> c
+    | None ->
+      let suffix =
+        if Array.for_all (Sorts.Quality.equal Sorts.Quality.qprop) quals then template_copy_suffix
+        else template_copy_suffix ^ "_" ^ code in
+      let suffixed id = Id.of_string_soft (Id.to_string id ^ suffix) in
+      let canon = MutInd.canonical mind in
+      let mind' = MutInd.make1 (KerName.make (KerName.modpath canon) (suffixed (KerName.label canon))) in
+      (* the levels still occurring once the qualities are substituted *)
+      let qinst = UVars.Instance.of_array (quals, Array.init nl Univ.Level.var) in
+      let occurring =
+        let acc = ref Univ.Level.Set.empty in
+        let add c = acc := Vars.universes_of_constr ~init:!acc (Vars.subst_instance_constr qinst c) in
+        let addctx = List.iter (Context.Rel.Declaration.iter_constr add) in
+        addctx mib.mind_params_ctxt;
+        Array.iter (fun oib ->
+          addctx oib.mind_arity_ctxt; add (Constr.mkSort oib.mind_sort);
+          Array.iter add oib.mind_user_lc) mib.mind_packets;
+        !acc in
+      let retained = Array.of_list (List.filter (fun i ->
+        Univ.Level.Set.mem (Univ.Level.var i) occurring) (List.init nl Fun.id)) in
+      let nr = Array.length retained in
+      let rank = Array.make nl (-1) in
+      let () = Array.iteri (fun k i -> rank.(i) <- k) retained in
+      let inst = UVars.Instance.of_array (quals, Array.init nl (fun i ->
+        if rank.(i) >= 0 then Univ.Level.var rank.(i) else Univ.Level.set)) in
+      let rec rename c = match Constr.kind c with
+        | Constr.Ind ((m, i), u) when MutInd.CanOrd.equal m mind -> Constr.mkIndU ((mind', i), u)
+        | Constr.Construct (((m, i), j), u) when MutInd.CanOrd.equal m mind ->
+          Constr.mkConstructU (((mind', i), j), u)
+        | _ -> Constr.map rename c in
+      let tr c = rename (Vars.subst_instance_constr inst c) in
+      let trctx = Context.Rel.map tr in
+      let universes =
+        if nr = 0 then Monomorphic
+        else
+          let names = UVars.AbstractContext.names templ.template_context in
+          let lmap = Array.fold_left (fun m i ->
+            Univ.Level.Map.add (Univ.Level.var i) (Univ.Level.var rank.(i)) m) Univ.Level.Map.empty retained in
+          let keep l = match Univ.Level.var_index l with None -> true | Some i -> rank.(i) >= 0 in
+          let cstrs = Univ.UnivConstraints.filter (fun (l, _, r) -> keep l && keep r)
+              (PConstraints.univs (UVars.AbstractContext.constraints templ.template_context)) in
+          let cstrs = UVars.subst_univs_constraints lmap cstrs in
+          Polymorphic (UVars.AbstractContext.make
+            { UVars.quals = [||]; univs = Array.map (fun i -> names.UVars.univs.(i)) retained }
+            (PConstraints.of_univs cstrs)) in
+      let packets = Array.map (fun oib ->
+        { oib with
+          mind_typename = suffixed oib.mind_typename;
+          mind_arity_ctxt = trctx oib.mind_arity_ctxt;
+          mind_sort = UVars.subst_instance_sort inst oib.mind_sort;
+          mind_user_arity = tr oib.mind_user_arity;
+          mind_user_lc = Array.map tr oib.mind_user_lc;
+          mind_nf_lc = Array.map (fun (ctx, ty) -> (trctx ctx, tr ty)) oib.mind_nf_lc;
+          mind_relevance = UVars.subst_instance_relevance inst oib.mind_relevance;
+          mind_record = (match oib.mind_record with
+            | PrimRecord r -> PrimRecord { r with
+                relevances = Array.map (UVars.subst_instance_relevance inst) r.relevances;
+                tys = Array.map tr r.tys }
+            | r -> r) }) mib.mind_packets in
+      (* the kernel checks the copy and computes its eliminations *)
+      let ntyps = Array.length packets in
+      let nparamdecls = List.length mib.mind_params_ctxt in
+      let entry_of oib =
+        let arity = Term.it_mkProd_or_LetIn (Constr.mkSort oib.mind_sort)
+            (fst (CList.chop (List.length oib.mind_arity_ctxt - nparamdecls) oib.mind_arity_ctxt)) in
+        let lc = Array.to_list (Array.map (fun (ctx, ty) ->
+          let ty = Inductive.abstract_constructor_type_relatively_to_inductive_types_context ntyps mind'
+              (Term.it_mkProd_or_LetIn ty ctx) in
+          let ctx, concl = Term.decompose_prod_decls ty in
+          Term.it_mkProd_or_LetIn concl (fst (CList.chop (List.length ctx - nparamdecls) ctx)))
+          oib.mind_nf_lc) in
+        { Entries.mind_entry_typename = oib.mind_typename; mind_entry_arity = arity;
+          mind_entry_consnames = Array.to_list oib.mind_consnames; mind_entry_lc = lc } in
+      let entry = {
+        Entries.mind_entry_record = (match packets with
+          | [| { mind_record = PrimRecord { id; _ }; _ } |] -> Some (Some [| id |])
+          | [| { mind_record = FakeRecord; _ } |] -> Some None
+          | _ -> None);
+        mind_entry_finite = mib.mind_finite;
+        mind_entry_params = trctx mib.mind_params_ctxt;
+        mind_entry_inds = Array.to_list (Array.map entry_of packets);
+        mind_entry_universes = (match universes with
+          | Monomorphic -> Entries.Monomorphic_ind_entry
+          | Polymorphic ctx -> Entries.Polymorphic_ind_entry ctx);
+        mind_entry_variance = None;
+        mind_entry_private = mib.mind_private } in
+      let _, _, _, _, _, _, _, data =
+        (* the copy is a closed block: check it outside the local context the
+           occurrence was met in *)
+        let env = Environ.pop_rel_context (Environ.nb_rel env) env in
+        try IndTyping.typecheck_inductive env ~sec_univs:None entry
+        with e when CErrors.noncritical e ->
+          template_error Pp.(str "the kernel rejects the copy of " ++ MutInd.print mind ++
+                             str " at Prop: " ++ CErrors.print e) in
+      let packets = Array.mapi (fun k oib ->
+        let _, _, squashed, _ = data.(k) in
+        (* Rocq eliminates a lowered occurrence as the original block *)
+        let () = match mib.mind_packets.(k).mind_squashed, squashed with
+          | None, Some _ ->
+            template_error Pp.(str "the copy of " ++ MutInd.print mind ++
+              str " at Prop has fewer eliminations than Rocq allows on its lowered occurrences")
+          | _ -> () in
+        { oib with mind_squashed = squashed }) packets in
+      let mib' = { mib with
+        mind_packets = packets;
+        mind_params_ctxt = trctx mib.mind_params_ctxt;
+        mind_universes = universes;
+        mind_template = None;
+        mind_variance = None } in
+      let c = (mind', mib', retained) in
+      Hashtbl.add template_copy_table key c;
+      Hashtbl.replace template_copies (MutInd.to_string mind') nr;
+      c
+
+  (* The target of an occurrence of the template inductive [mind] applied
+     to [args] (all its arguments; only the parameters are read): the block
+     itself or its copy at [Prop], with the universe instance. *)
+  let template_occurrence env sigma mind mib what args =
+    match mib.Declarations.mind_template with
+    | None -> None
+    | Some templ ->
+      let _, _, subst =
+        Inductive.instantiate_template_universes mib (template_param_univs env sigma what args) in
+      let inst = Array.init (template_nlevels templ) (fun i ->
+        match Int.Map.find_opt i (snd subst) with
+        | Some u -> u
+        | None -> UVars.subst_instance_universe templ.template_defaults
+                    (Univ.Universe.make (Univ.Level.var i))) in
+      (* a block whose conclusion is [Prop] itself (e.g. [eq]) is not
+         lowered: its translation concludes in [Prop] too *)
+      let target = match templ.template_concl, Inductive.Template.template_subst_sort subst templ.template_concl with
+        | (Sorts.Prop | Sorts.SProp), _ -> (mind, mib, inst)
+        | _, Sorts.SProp ->
+          template_error Pp.(str "the occurrence " ++ what () ++
+            str " has its sort lowered to SProp, which this translation does not handle")
+        | _, Sorts.Prop ->
+          let mind', mib', retained = template_copy env mind mib templ (fst subst) in
+          (mind', mib', Array.map (fun i -> inst.(i)) retained)
+        | _ -> (mind, mib, inst) in
+      let (_, _, inst) = target in
+      let () = match !template_instance_log with
+        | None -> ()
+        | Some r -> Array.iter (fun u -> r := Univ.Level.Set.union (Univ.Universe.levels u) !r) inst in
+      Some target
+
+  (* The universe context of the translated block: the template levels
+     with their universe constraints, without sort qualities. *)
+  let template_universes_decl templ =
+    let names = UVars.AbstractContext.names templ.template_context in
+    let cstrs = UVars.AbstractContext.constraints templ.template_context in
+    let ctx = UVars.AbstractContext.make { UVars.quals = [||]; univs = names.UVars.univs }
+        (PConstraints.of_univs (PConstraints.univs cstrs)) in
+    Q.mkPolymorphic_ctx (Q.quote_abstract_univ_context ctx)
+
+  (* Template level [i] is [Irrelevant] unless it occurs in [used] (the
+     levels of the constructor arguments and indices and of the projection
+     types, including the instances computed for nested template
+     occurrences), where the irrelevant variance condition forbids it; it is
+     then [Invariant]. *)
+  let template_variance templ used =
+    List.init (template_nlevels templ) (fun i ->
+      if Univ.Level.Set.mem (Univ.Level.var i) used then UVars.Variance.Invariant
+      else UVars.Variance.Irrelevant)
 
   let quote_universes_entry = function
     (* this tree's [Monomorphic_entry] carries no context set: monomorphic
@@ -224,7 +643,7 @@ struct
     | Polymorphic_entry ctx ->
       Q.mkPolymorphic_entry (Q.quote_univ_context (UVars.AbstractContext.repr ctx))
 
-  let quote_universes_decl decl templ =
+  let quote_universes_decl decl _templ =
     match decl with
     | Monomorphic -> Q.mkMonomorphic_ctx ()
     | Polymorphic ctx -> Q.mkPolymorphic_ctx (Q.quote_abstract_univ_context ctx)
@@ -306,19 +725,40 @@ struct
      nesting depth, so each physically shared subterm is quoted once and its
      quotation shared. A quotation depends on the declaration's universe names
      (polymorphic levels are decoded through them), so the table is scoped to
-     one declaration. It ignores [env]: binders only extend the local context,
-     and quoting a de Bruijn index or a global reference does not read it. *)
+     one declaration. Open terms also depend on the local context: recursive
+     annotation exposure, case indices and projection instances read it.
+     Closed terms still share across contexts. Free de Bruijn depths are
+     computed once per physical node, so this test also preserves DAG sharing. *)
   module Shared = Hashtbl.Make (struct
     type t = Constr.t
     let equal = (==)
     let hash c = Hashtbl.hash_param 40 200 c
   end)
-  let shared = ref (Shared.create 1024)
+  module ContextShared = Hashtbl.Make (struct
+    type t = Constr.t * Constr.rel_context
+    let equal (t, ctx) (t', ctx') = t == t' && ctx == ctx'
+    let hash (t, _) = Hashtbl.hash_param 40 200 t
+  end)
+  let shared = ref (ContextShared.create 1024)
+  let free_depths = ref (Shared.create 1024)
+  let rec free_depth t =
+    match Shared.find_opt !free_depths t with
+    | Some depth -> depth
+    | None ->
+        let depth = match Constr.kind t with
+          | Constr.Rel n -> n
+          | _ -> Constr.fold_constr_with_binders succ
+              (fun binders depth child -> max depth (free_depth child - binders))
+              0 0 t in
+        Shared.add !free_depths t depth;
+        depth
+  let with_fresh_sharing f =
+    let saved, saved_depths = !shared, !free_depths in
+    shared := ContextShared.create 1024;
+    free_depths := Shared.create 1024;
+    Fun.protect ~finally:(fun () -> shared := saved; free_depths := saved_depths) f
   let with_names names f =
-    Q.with_universe_names names (fun () ->
-      let saved = !shared in
-      shared := Shared.create 1024;
-      Fun.protect ~finally:(fun () -> shared := saved) f)
+    Q.with_universe_names names (fun () -> with_fresh_sharing f)
   let worth_sharing c =
     match Constr.kind c with
     | Constr.Rel _ | Constr.Var _ | Constr.Sort _ | Constr.Const _
@@ -341,18 +781,25 @@ struct
     aux Univ.Level.Set.empty c
 
   let quote_term_remember
-      (add_constant : KerName.t -> 'a -> 'a)
-      (add_inductive : Names.inductive -> Declarations.mutual_inductive_body -> 'a -> 'a) =
+      ?(remember_universes = fun _ -> ())
+      (add_constant : KerName.t -> UVars.Instance.t -> 'a -> KerName.t * 'a)
+      (add_inductive : Names.inductive -> UVars.Instance.t -> Declarations.mutual_inductive_body -> 'a -> Names.inductive * 'a) =
     let rec quote_term (acc : 'a) env sigma trm =
       if not (worth_sharing trm) then quote_term_node acc env sigma trm else
-      match Shared.find_opt !shared trm with
+      let ctx = if free_depth trm = 0 then [] else Environ.rel_context (snd env) in
+      let key = (trm, ctx) in
+      match ContextShared.find_opt !shared key with
       | Some q -> (q, acc)
       | None ->
         let (q, acc) = quote_term_node acc env sigma trm in
-        Shared.add !shared trm q; (q, acc)
+        ContextShared.add !shared key q; (q, acc)
     and quote_term_node (acc : 'a) env sigma trm =
       let aux acc env trm =
-      match Constr.kind trm with
+      match normalize_eliminator (snd env) sigma trm with
+      | Some reduced ->
+          remember_universes (universes_of_dag reduced);
+          quote_term acc env sigma reduced
+      | None -> match Constr.kind trm with
       | Constr.Rel i -> (Q.mkRel (Q.quote_int (i - 1)), acc)
       | Constr.Var v -> (Q.mkVar (Q.quote_ident v), acc)
       | Constr.Evar (n,args) ->
@@ -384,23 +831,16 @@ struct
       	(Q.mkLetIn (Q.quote_aname n) e' t' b', acc)
 
       | Constr.App (f,xs) ->
-        let (f',acc) = quote_term acc env sigma f in
+        let (f',acc) = quote_head acc env sigma f (Array.to_list xs) in
         let (xs',acc) = quote_terms quote_term acc env sigma xs in
         (Q.mkApp f' xs', acc)
 
       | Constr.Const (c,pu) ->
         let kn = Constant.canonical c in
-        (Q.mkConst (Q.quote_kn kn) (Q.quote_univ_instance pu), add_constant kn acc)
+        let kn, acc = add_constant kn pu acc in
+        (Q.mkConst (Q.quote_kn kn) (Q.quote_univ_instance (Sort_specialization.erase pu)), acc)
 
-      | Constr.Construct ((mind,c),pu) ->
-        let mib = Environ.lookup_mind (fst mind) (snd env) in
-         (Q.mkConstruct (quote_inductive' mind, Q.quote_int (c - 1)) (Q.quote_univ_instance pu),
-          add_inductive mind mib acc)
-
-      | Constr.Ind (mind,pu) ->
-         (Q.mkInd (quote_inductive' mind) (Q.quote_univ_instance pu),
-          let mib = Environ.lookup_mind (fst mind) (snd env) in
-          add_inductive mind mib acc)
+      | Constr.Construct _ | Constr.Ind _ -> quote_head acc env sigma trm []
 
       | Constr.Case (ci,u,pars, _, _, discr, brs)
         when eta_record_projections (snd env) ci <> None ->
@@ -409,15 +849,25 @@ struct
         let mind = ci.Constr.ci_ind in
         let mib = Environ.lookup_mind (fst mind) (snd env) in
         let (t, acc) = quote_term acc env sigma (case_as_projections u ps discr brctx bbody) in
-        (t, add_inductive mind mib acc)
+        let _, acc = add_inductive mind u mib acc in (t, acc)
 
       | Constr.Case (ci,u,pars, ((predctx, pred), relevance), iv, discr, brs) ->
-        let ind = Q.quote_inductive (Q.quote_kn (Names.MutInd.canonical (fst ci.Constr.ci_ind)),
-                                      Q.quote_int (snd ci.Constr.ci_ind)) in
+        let mib = Environ.lookup_mind (fst ci.Constr.ci_ind) (snd env) in
+        let what () = Printer.pr_constr_env (snd env) sigma trm in
+        let target = template_occurrence (snd env) sigma (fst ci.Constr.ci_ind) mib what (Array.to_list pars) in
+        (* a lowered occurrence is a case on the copy at [Prop] *)
+        let ind, acc = match target with
+          | None -> add_inductive ci.Constr.ci_ind u mib acc
+          | Some (mind', mib', _) ->
+            let _, acc = add_inductive ci.Constr.ci_ind u mib acc in
+            add_inductive (mind', snd ci.Constr.ci_ind) UVars.Instance.empty mib' acc in
+        let ind = quote_inductive' ind in
         let npar = Q.quote_int ci.Constr.ci_npar in
         let q_relevance = Q.quote_relevance relevance in
         let acc, q_pars = CArray.fold_left_map (fun acc par -> let (qt, acc) = quote_term acc env sigma par in acc, qt) acc pars in
-        let qu = Q.quote_univ_instance u in
+        let qu = match target with
+          | Some (_, _, inst) -> Q.quote_univ_instance_universes inst
+          | None -> Q.quote_univ_instance (Sort_specialization.erase u) in
         let pctx = CaseCompat.case_predicate_context (snd env) ci u pars predctx in
         let qpctx = quote_name_annots predctx in
         let (qpred,acc) = quote_term acc (push_rel_context pctx env) sigma pred in
@@ -440,13 +890,32 @@ struct
       | Constr.Fix fp -> quote_fixpoint acc env sigma fp
       | Constr.CoFix fp -> quote_cofixpoint acc env sigma fp
       | Constr.Proj (p,_,c) ->
-         let ind = quote_inductive' (Projection.inductive p) in
+         let original = Projection.inductive p in
+         let mib = Environ.lookup_mind (fst original) (snd env) in
+         let nq, _ = UVars.AbstractContext.size (Declareops.universes_context mib.mind_universes) in
+         let cty = lazy (Reduction.whd_all (snd env) (getType (snd env) c)) in
+         let u = if nq = 0 then UVars.Instance.empty else
+           match Constr.kind (fst (Constr.decompose_app (Lazy.force cty))) with
+           | Constr.Ind (_, u) -> u
+           | _ -> CErrors.user_err Pp.(str "Cannot expose sort-polymorphic projection instance.") in
+         (* a projection out of a lowered occurrence projects out of the copy *)
+         let target = match mib.Declarations.mind_template with
+           | None -> None
+           | Some _ ->
+             let _, args = Constr.decompose_app_list (Lazy.force cty) in
+             let what () = Printer.pr_constr_env (snd env) sigma trm in
+             template_occurrence (snd env) sigma (fst original) mib what args in
+         let ind, acc = match target with
+           | None -> add_inductive original u mib acc
+           | Some (mind', mib', _) ->
+             let _, acc = add_inductive original u mib acc in
+             add_inductive (mind', snd original) UVars.Instance.empty mib' acc in
+         let ind = quote_inductive' ind in
          let pars = Q.quote_int (Projection.npars p) in
          let arg  = Q.quote_int (Projection.arg p)   in
          let p' = Q.quote_proj ind pars arg in
          let t', acc = quote_term acc env sigma c in
-         let mib = Environ.lookup_mind (fst (Projection.inductive p)) (snd env) in
-         (Q.mkProj p' t', add_inductive (Projection.inductive p) mib acc)
+         (Q.mkProj p' t', acc)
       | Constr.Int i -> (Q.mkInt (Q.quote_int63 i), acc)
       | Constr.Float f -> (Q.mkFloat (Q.quote_float64 f), acc)
       | Constr.String s -> (Q.mkString (Q.quote_pstring s), acc)
@@ -459,32 +928,77 @@ struct
         Q.mkArray (Q.universe_of_level (Q.quote_univ_level u)) arr' ~default:def' ~ty:ty', acc
       in
       aux acc env trm
-    and quote_recdecl (acc : 'a) env sigma b (ns,ts,ds) =
+    (* an inductive or constructor head applied to [args]: a template
+       inductive gets the instance computed from its parameter arguments *)
+    and quote_head acc env sigma f args =
+      (* the target block (the original, or its copy at [Prop] after the
+         original), its instance and the accumulator *)
+      let template_inst mind pu =
+        let mib = Environ.lookup_mind (fst mind) (snd env) in
+        let what () = Printer.pr_constr_env (snd env) sigma (Constr.mkApp (f, Array.of_list args)) in
+        match template_occurrence (snd env) sigma (fst mind) mib what args with
+        | None ->
+          let mind, acc = add_inductive mind pu mib acc in
+          mind, Q.quote_univ_instance (Sort_specialization.erase pu), acc
+        | Some (mind', mib', inst) ->
+          let _, acc = add_inductive mind pu mib acc in
+          let ind', acc = add_inductive (mind', snd mind) UVars.Instance.empty mib' acc in
+          ind', Q.quote_univ_instance_universes inst, acc in
+      match Constr.kind f with
+      | Constr.Construct ((mind,c),pu) ->
+        let mind, qu, acc = template_inst mind pu in
+        (Q.mkConstruct (quote_inductive' mind, Q.quote_int (c - 1)) qu, acc)
+      | Constr.Ind (mind,pu) ->
+        let mind, qu, acc = template_inst mind pu in
+        (Q.mkInd (quote_inductive' mind) qu, acc)
+      | _ -> quote_term acc env sigma f
+    and quote_recdecl (acc : 'a) env sigma b (ns,ts,ds) exposed_types =
       let ctxt =
         CArray.map2_i (fun i na t -> (Context.Rel.Declaration.LocalAssum (na, Vars.lift i t))) ns ts in
       let envfix = push_rel_context (CArray.rev_to_list ctxt) env in
       let ns' = Array.map quote_binder ns in
       let b' = Q.quote_int b in
-      let ts', acc = quote_terms quote_term acc env sigma ts in
+      (* Retain dependencies and universe levels from the original annotation,
+         even when exposure removes its only reference to an alias. Keep the
+         original recursive context for kernel retyping during body quotation. *)
+      let original_types, acc = quote_terms quote_term acc env sigma ts in
+      let ts', acc =
+        if CArray.for_all2 (==) ts exposed_types then original_types, acc
+        else quote_terms quote_term acc env sigma exposed_types in
       let ds', acc = quote_terms quote_term acc envfix sigma ds in
       ((b',(ns',ts',ds')), acc)
-    and quote_fixpoint acc env sigma ((a,b),decl) =
+    and quote_fixpoint acc env sigma ((a,b),(_,ts,_ as decl)) =
       let a' = Array.map Q.quote_int a in
-      let (b',decl'),acc = quote_recdecl acc env sigma b decl in
+      let exposed = CArray.map2 (fun arg ty ->
+        expose_recursive_type (snd env) (Some arg) ty) a ts in
+      let (b',decl'),acc = quote_recdecl acc env sigma b decl exposed in
       (Q.mkFix ((a',b'),decl'), acc)
     and quote_cofixpoint acc env sigma (a,(_, ts, _ as decl)) =
-      let arities = cofixpoint_arities ts in
+      let exposed = Array.map (expose_recursive_type (snd env) None) ts in
+      let arities = cofixpoint_arities exposed in
       let qarities = Array.map Q.quote_int arities in
-      let (a',decl'),acc = quote_recdecl acc env sigma a decl in
+      let (a',decl'),acc = quote_recdecl acc env sigma a decl exposed in
       (Q.mkCoFix ((qarities,a'),decl'), acc)
-    and quote_minductive_type (acc : 'a) env sigma (t : MutInd.t) mib =
+    and quote_minductive_type (acc : 'a) env sigma (t : MutInd.t) mib inst =
       with_names (universe_names mib.Declarations.mind_universes) (fun () ->
-      let uctx = get_abstract_inductive_universes mib.Declarations.mind_universes in
-      let inst = UVars.UContext.instance uctx in
-      let tinst = get_template_instance mib in
+      (* a template block is quoted over its abstract template levels: its
+         raw contexts, arities and sorts mention them as bound variables *)
+      let templ = mib.Declarations.mind_template in
+      let type_of_inductive oib = match templ with
+        | None -> Inductive.type_of_inductive ((mib,oib),Sort_specialization.erase inst)
+        | Some _ -> Term.mkArity (oib.mind_arity_ctxt, inductive_sort oib) in
+      let used = ref Univ.Level.Set.empty in
+      let record_levels c = used := Vars.universes_of_constr ~init:!used c in
+      let copy = is_template_copy t in
+      let logging f = match templ with
+        | None when not copy -> f ()
+        | _ ->
+          let saved = !template_instance_log in
+          template_instance_log := Some used;
+          Fun.protect ~finally:(fun () -> template_instance_log := saved) f in
       let indtys =
         (CArray.map_to_list (fun oib ->
-           let ty = Inductive.type_of_inductive ((mib,oib),inst) in
+           let ty = type_of_inductive oib in
            (Context.Rel.Declaration.LocalAssum (Context.annotR (Names.Name oib.mind_typename), ty))) mib.mind_packets)
       in
       let envind = push_rel_context (List.rev indtys) env in
@@ -498,29 +1012,31 @@ struct
               (Array.to_list oib.mind_nf_lc)
               (Array.to_list oib.mind_consnrealargs)
           in
-          let indty = Inductive.type_of_inductive ((mib,oib),inst) in
+          let indty = type_of_inductive oib in
           let indices, pars =
             let ctx = oib.mind_arity_ctxt in
             CList.chop (List.length ctx - List.length mib.mind_params_ctxt) ctx
           in
           let indices, acc = quote_rel_context quote_term acc (push_rel_context pars env) sigma indices in
           let indty, acc = quote_term acc env sigma indty in
-          let indsort = Q.quote_sort (on_template_instance tinst UVars.subst_instance_sort (inductive_sort oib)) in
+          let indsort = Q.quote_sort (inductive_sort oib) in
           let (reified_ctors,acc) =
             List.fold_left (fun (ls,acc) (nm,(ctx, ty),ar) ->
-              let ty = Term.it_mkProd_or_LetIn ty (on_template_instance tinst Vars.subst_instance_context ctx) in
+              let ty = Term.it_mkProd_or_LetIn ty ctx in
               let ty = Inductive.abstract_constructor_type_relatively_to_inductive_types_context ntyps t ty in
               let ctx, concl = Term.decompose_prod_decls ty in
               let argctx, parsctx =
                 CList.chop (List.length ctx - List.length mib.mind_params_ctxt) ctx
               in
               let envcstr = push_rel_context parsctx envind in
-              let qargctx, acc = quote_rel_context quote_term acc envcstr sigma argctx in
+              let () = List.iter (Context.Rel.Declaration.iter_constr record_levels) argctx in
+              let qargctx, acc = logging (fun () -> quote_rel_context quote_term acc envcstr sigma argctx) in
               let qindices, acc =
                 let hd, args = Constr.decompose_app concl in
                 let pars, args = CArray.chop mib.mind_nparams args in
                 let envconcl = push_rel_context argctx envcstr in
-                quote_terms quote_term acc envconcl sigma args
+                let () = Array.iter record_levels args in
+                logging (fun () -> quote_terms quote_term acc envconcl sigma args)
               in
               let (ty,acc) = quote_term acc envind sigma ty in
               ((Q.quote_ident nm, qargctx, Array.to_list qindices, ty, Q.quote_int ar) :: ls, acc))
@@ -536,7 +1052,8 @@ struct
                 let indbinder = Context.Rel.Declaration.LocalAssum (Context.annotR (Names.Name id),indty) in
                 let envpars = push_rel_context (indbinder :: ctxwolet) env in
                 let ps, acc = CArray.fold_right3 (fun proj ty rel (ls,acc) ->
-                  let (ty, acc) = quote_term acc envpars sigma ty in
+                  let () = record_levels ty in
+                  let (ty, acc) = logging (fun () -> quote_term acc envpars sigma ty) in
                   let na = Q.quote_ident (Names.Label.to_id proj) in
                   let rel = Q.quote_relevance rel in
                   ((na, rel, ty) :: ls, acc)) projections tys relevances ([],acc)
@@ -554,80 +1071,136 @@ struct
         ([],acc) (Array.to_list mib.mind_packets)
       in
       let nparams = Q.quote_int mib.Declarations.mind_nparams in
-      let paramsctx, acc = quote_rel_context quote_term acc env sigma (on_template_instance tinst Vars.subst_instance_context mib.Declarations.mind_params_ctxt) in
-      let uctx = quote_universes_decl mib.Declarations.mind_universes mib.Declarations.mind_template in
-      let var = Option.map (CArray.map_to_list Q.quote_variance) mib.Declarations.mind_variance in
+      let paramsctx, acc = quote_rel_context quote_term acc env sigma mib.Declarations.mind_params_ctxt in
+      let uctx, var = match templ with
+        | None when copy ->
+          (* a copy at [Prop]: its levels are irrelevant unless used *)
+          let n = Hashtbl.find template_copies (MutInd.to_string t) in
+          quote_universes_decl mib.Declarations.mind_universes None,
+          if n = 0 then None
+          else Some (List.init n (fun i -> Q.quote_variance
+            (if Univ.Level.Set.mem (Univ.Level.var i) !used then UVars.Variance.Invariant
+             else UVars.Variance.Irrelevant)))
+        | None ->
+          quote_universes_decl mib.Declarations.mind_universes None,
+          Option.map (CArray.map_to_list Q.quote_variance) mib.Declarations.mind_variance
+        | Some templ ->
+          template_universes_decl templ,
+          Some (List.map Q.quote_variance (template_variance templ !used)) in
       let bodies = List.map Q.mk_one_inductive_body (List.rev ls) in
       let finite = Q.quote_mind_finiteness mib.Declarations.mind_finite in
       (* let templatePoly = Q.quote_bool mi.mind_template in *)
-      let mind = Q.mk_mutual_inductive_body finite nparams paramsctx bodies uctx var in
+      let nparams_rec = Q.quote_int mib.Declarations.mind_nparams_rec in
+      let mind = Q.mk_mutual_inductive_body finite nparams nparams_rec paramsctx bodies uctx var in
       (ref_name, Q.mk_inductive_decl mind, acc))
     in ((fun acc env -> quote_term acc (false, env)),
-        (fun acc env t mib ->
-        quote_minductive_type acc (false, env) t mib))
+        (fun acc env sigma t mib inst ->
+        (* a copy at [Prop] is not in the global environment *)
+        let env = if Environ.mem_mind t env then env else Environ.add_mind t mib env in
+        quote_minductive_type acc (false, env) sigma t mib inst))
+
+  let require_plain_instance u =
+    if Array.length (Sort_specialization.qualities u) <> 0 then
+      CErrors.user_err Pp.(str "Sort-polymorphic references require recursive environment quotation.")
 
   let quote_term env sigma trm =
-    let (fn,_) = quote_term_remember (fun _ () -> ()) (fun _ _ () -> ()) in
-    fst (fn () env sigma trm)
+    let (fn,_) = quote_term_remember (fun k u () -> require_plain_instance u; k, ()) (fun i u _ () -> require_plain_instance u; i, ()) in
+    with_fresh_sharing (fun () -> fst (fn () env sigma trm))
 
   let quote_mind_decl env sigma trm mib =
-    let (_,fn) = quote_term_remember (fun _ () -> ()) (fun _ _ () -> ()) in
-    let (_, indd, _) = fn () env sigma trm mib in indd
+    let (_,fn) = quote_term_remember (fun k u () -> require_plain_instance u; k, ()) (fun i u _ () -> require_plain_instance u; i, ()) in
+    let inst = UVars.make_abstract_instance (Declareops.universes_context mib.mind_universes) in
+    require_plain_instance inst;
+    let (_, indd, _) = fn () env sigma trm mib inst in indd
 
   type defType =
-    Ind of Names.inductive * mutual_inductive_body
-  | Const of KerName.t
+    Ind of Names.inductive * UVars.Instance.t * mutual_inductive_body
+  | Const of KerName.t * UVars.Instance.t
 
   let universes_of_ctx ctx =
     Context.Rel.fold_inside (fun univs d -> Univ.Level.Set.union univs
       (Context.Rel.Declaration.fold_constr (fun c univs -> Univ.Level.Set.union univs (Vars.universes_of_constr c)) d univs))
       ~init:Univ.Level.Set.empty ctx
 
+  (* The global levels of what [quote_minductive_type] emits: the
+     parameters, arities (with their conclusion sort), sorts, constructor and
+     projection types.  A template block is emitted over its abstract
+     template levels (bound variables, dropped from the kept levels); its
+     [template_defaults] are kept too, since an occurrence missing parameter
+     arguments is quoted at those, and so are the global levels of its
+     template constraints. *)
   let universes_of_mib mib =
-    let pars = mib.mind_params_ctxt in
-    let univs = universes_of_ctx pars in
-      Array.fold_left (fun univs oib ->
-        let univsty = universes_of_ctx oib.mind_arity_ctxt in
-        Array.fold_left (fun univs cty ->
-          let univscty = Vars.universes_of_constr cty in
-          Univ.Level.Set.union univs univscty)
-          univsty oib.mind_user_lc)
-        univs mib.mind_packets
+    let inst = UVars.UContext.instance (get_abstract_inductive_universes mib.mind_universes) in
+    let of_constr univs c = Vars.universes_of_constr ~init:univs c in
+    let univs = universes_of_ctx mib.mind_params_ctxt in
+    let univs = match mib.mind_template with
+      | None -> univs
+      | Some templ ->
+        let _, defaults = UVars.Instance.to_array templ.template_defaults in
+        let univs = Array.fold_left (fun univs l -> Univ.Level.Set.add l univs) univs defaults in
+        let cstrs = PConstraints.univs (UVars.AbstractContext.constraints templ.template_context) in
+        Univ.UnivConstraints.fold (fun (l, _, l') univs ->
+          Univ.Level.Set.add l (Univ.Level.Set.add l' univs)) cstrs univs in
+    Array.fold_left (fun univs oib ->
+      let univs = Univ.Level.Set.union univs (universes_of_ctx oib.mind_arity_ctxt) in
+      let univs = match mib.mind_template with
+        | None -> of_constr univs (Inductive.type_of_inductive ((mib,oib),inst))
+        | Some _ -> univs in
+      let univs = of_constr univs (Constr.mkSort (inductive_sort oib)) in
+      let univs = Array.fold_left (fun univs (ctx, ty) ->
+        of_constr univs (Term.it_mkProd_or_LetIn ty ctx)) univs oib.mind_nf_lc in
+      let univs = Array.fold_left of_constr univs oib.mind_user_lc in
+      match oib.mind_record with
+      | PrimRecord { tys; _ } -> Array.fold_left of_constr univs tys
+      | NotRecord | FakeRecord -> univs)
+      univs mib.mind_packets
 
   let quote_term_rec ~bypass ~opaque_access ?(with_universes=true) ?(with_restriction=true) env sigma trm =
+    with_fresh_sharing (fun () ->
+    let specialized_name = Sort_specialization.allocator env in
     let visited_terms = ref Names.KNset.empty in
     let visited_types = ref Mindset.empty in
     let universes = ref Univ.Level.Set.empty in
     let constants = ref [] in
     let add quote_term quote_type trm acc =
       match trm with
-      | Ind ((mi,idx), mib) ->
-        let t = mi in
+      | Ind ((mi,idx), u, mib) ->
+        let kn = specialized_name (MutInd.canonical mi) u in
+        let t = MutInd.make kn kn in
         if Mindset.mem t !visited_types then ()
         else
           begin
             visited_types := Mindset.add t !visited_types;
+            let subst, univs = Sort_specialization.universe_context mib.mind_universes u in
+            let mib = if Array.length (Sort_specialization.qualities u) = 0 then mib else
+                Sort_specialization.specialize_mind subst univs mib in
             let univs = universes_of_mib mib in
             let () = universes := Univ.Level.Set.union univs !universes in
-            let (kn,d,acc) =
-              try quote_type acc env sigma mi mib
+            let (_,d,acc) =
+              try quote_type acc env sigma mi mib subst
               with e ->
                 Feedback.msg_debug (str"Exception raised while checking " ++ MutInd.print mi);
                 raise e
             in
-            constants := (kn,d) :: !constants
+            constants := (Q.quote_kn (MutInd.canonical t),d) :: !constants
           end
-      | Const kn ->
+      | Const (original, u) ->
+        let kn = specialized_name original u in
         if Names.KNset.mem kn !visited_terms then ()
         else
           begin
             visited_terms := Names.KNset.add kn !visited_terms ;
             if Sys.getenv_opt "METALEAN_TRACE" <> None then
               Printf.eprintf "quote constant %s\n%!" (KerName.to_string kn);
-            let c = Names.Constant.make kn kn in
+            let c = Names.Constant.make original original in
             let cd = Environ.lookup_constant c env in
+            let subst, univs = Sort_specialization.universe_context cd.const_universes u in
+            let specialize = if Array.length (Sort_specialization.qualities u) = 0
+              then (fun t -> t) else Vars.subst_instance_constr subst in
             with_names (universe_names cd.const_universes) (fun () ->
-            let body = match cd.const_body with
+            let body = match induction_body env c with
+              | Some body -> Some body
+              | None -> (match cd.const_body with
               | Undef _ -> None
               | Primitive t ->
                   warn_primitive_turned_into_axiom (CPrimitives.to_string t);
@@ -646,12 +1219,13 @@ struct
                       if not (Univ.ContextSet.is_empty csts) then
                         warn_ignoring_private_polymorphic_universes ()
                     in Some c
-                else None
+                else None)
             in
             let tm, acc =
               match body with
               | None -> None, acc
               | Some tm ->
+                let tm = specialize tm in
                 let univs = universes_of_dag tm in
                 let () = universes := Univ.Level.Set.union univs !universes in
                 try let (tm, acc) = quote_term acc (Global.env ()) (Evd.from_env @@ Global.env ()) tm in
@@ -660,9 +1234,9 @@ struct
                   Feedback.msg_debug (str"Exception raised while checking body of " ++ KerName.print kn);
                   raise e
             in
-            let uctx = quote_universes_decl cd.const_universes None in
+            let uctx = quote_universes_decl univs None in
             let ty, acc =
-              let ty = cd.const_type in
+              let ty = specialize cd.const_type in
               let univs = Vars.universes_of_constr ty in
               let () = universes := Univ.Level.Set.union univs !universes in
               (try quote_term acc (Global.env ()) (Evd.from_env @@ Global.env ()) ty
@@ -670,7 +1244,7 @@ struct
                   Feedback.msg_debug (str"Exception raised while checking type of " ++ KerName.print kn);
                   raise e)
             in
-            let rel = Q.quote_relevance cd.const_relevance in
+            let rel = Q.quote_relevance (UVars.subst_instance_relevance subst cd.const_relevance) in
             let cst_bdy = Q.mk_constant_body ty tm uctx rel in
             let decl = Q.mk_constant_decl cst_bdy in
             constants := (Q.quote_kn kn, decl) :: !constants)
@@ -680,8 +1254,11 @@ struct
       let a = ref (fun _ _ _ -> assert false) in
       let b = ref (fun _ _ _ -> assert false) in
       let (x,y) =
-	      quote_term_remember (fun x () -> add !a !b (Const x) ())
-          (fun y mib () -> add !a !b (Ind (y, mib)) ())
+	      quote_term_remember ~remember_universes:(fun levels ->
+            universes := Univ.Level.Set.union levels !universes)
+          (fun k u () -> add !a !b (Const (k,u)) (); specialized_name k u, ())
+          (fun (mi,i) u mib () -> add !a !b (Ind ((mi,i), u, mib)) ();
+            let kn = specialized_name (MutInd.canonical mi) u in (MutInd.make kn kn, i), ())
       in
       a := x ;
       b := y ;
@@ -712,7 +1289,7 @@ struct
       in Q.quote_retroknowledge pre
     in
     let env = Q.mk_global_env univs decls retro in
-    Q.mk_program env tm
+    Q.mk_program env tm)
 
   let quote_rel_context env sigma ctx =
     fst (quote_rel_context (fun acc env sigma t -> (quote_term (snd env) sigma t, acc)) () ((), env) sigma ctx)

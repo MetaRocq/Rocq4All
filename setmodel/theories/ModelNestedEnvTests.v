@@ -1,0 +1,331 @@
+(* Distributed under the terms of the MIT license. *)
+(** Tests for the B4 environment check [mvp_env_okb] of [ModelNestedEnv.v]:
+    GuardTree over GuardBox passes, Tree over Rose over Box is rejected
+    (Rose fails the copy restriction [mvp_copy_okb]); a source with plain
+    block-free fields before its occurrence passes. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.PCUIC Require Import PCUICAst.
+From MetaRocq.SetModel Require Import SetTheory NestedMutualSyntax NestedMutualSyntaxTests
+  NestedMutualDeclarations NestedMutualDeclarationsTests NestedMutualBoxTests ModelNestedUniverseGuardTests
+  NestedSupportedTarget NestedMvpCompile NestedMvpTarget NestedRepeatedSpecializationTests
+  NestedMvpCompileTests ModelNestedGenv ModelNestedEnv.
+
+(** [natbox (n : nat) : Type0 := nb], a container with a term parameter. *)
+Definition dep_natbox_name : kername := (MPfile [], "dep_natbox").
+Definition dep_natbox_param := {| nb_name := nm_name; nb_sort := Sort.type0; nb_type := nmc_nat |}.
+Definition dep_natbox_view :=
+ {| nbv_name := "natbox"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("nb", ncv_result [tRel 0])] |}.
+Definition dep_natbox_block := nested_declaration_block dep_natbox_name Monomorphic_ctx [dep_natbox_param] [dep_natbox_view] [].
+Definition dep_env := (dep_natbox_name, InductiveDecl dep_natbox_block) :: nmc_mix_env.
+(** G3: [node (n : nat) (v : natbox n) (l : list Tree) : Tree], a later
+    fixed field depending on an earlier fixed field. *)
+Definition dep_tree_view :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("leaf", ncv_result []);
+      ("node", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant nmc_nat)
+        (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tInd (mkInd dep_natbox_name 0) [] [tRel 0]))
+          (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tInd (mkInd nmc_list_name 0) [] [nrs_tree])) (ncv_result []))))] |}.
+Definition dep_tree_block := nested_declaration_block nm_source Monomorphic_ctx [] [dep_tree_view] [].
+(** G3 restriction: [node (l : list Tree) (v : natbox l)] (ill-typed, but
+    syntactically a field mentioning an occurrence field) is rejected by
+    [mvp_deps_okb]. *)
+Definition dep_bad_view :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("node", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tInd (mkInd nmc_list_name 0) [] [nrs_tree]))
+          (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tInd (mkInd dep_natbox_name 0) [] [tRel 0])) (ncv_result [])))] |}.
+Definition dep_bad_block := nested_declaration_block nm_source Monomorphic_ctx [] [dep_bad_view] [].
+(** G4: an indexed body without genuine occurrence, mutual with a nested one:
+    [T : nat -> Type0 := leaf : T 0 | node (n : nat) (u : U) (t : T n) : T (S n)
+     with U : Type0 := mk : list U -> U]. *)
+Definition idx_zero := tConstruct (mkInd nmc_nat_name 0) 0 [] [].
+Definition idx_succ t := tConstruct (mkInd nmc_nat_name 0) 1 [] [t].
+Definition idx_nat_binder := {| nb_name := nm_name; nb_sort := Sort.type0; nb_type := nmc_nat |}.
+Definition idx_t_view (node_u : nested_field_view) :=
+ {| nbv_name := "T"; nbv_captures := []; nbv_indices := [idx_nat_binder]; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("leaf", ncv_result [idx_zero]);
+      ("node", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant nmc_nat)
+        (ncv_argument nm_name Sort.type0 Sort.type0 node_u
+          (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_recursive 0 [tRel 1])
+            (ncv_result [idx_succ (tRel 2)]))))] |}.
+Definition idx_u_view :=
+ {| nbv_name := "U"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("mk", ncv_argument nm_name Sort.type0 Sort.type0
+      (nfv_constant (tInd (mkInd nmc_list_name 0) [] [tInd (mkInd nm_source 1) [] []])) (ncv_result []))] |}.
+Definition idx_block := nested_declaration_block nm_source Monomorphic_ctx []
+  [idx_t_view (nfv_recursive 1 []); idx_u_view] [].
+(** G4 restriction: the indexed constructor itself contains a genuine
+    occurrence, [node (n : nat) (u : list U) (t : T n) : T (S n)]. *)
+Definition idx_bad_block := nested_declaration_block nm_source Monomorphic_ctx []
+  [idx_t_view (nfv_constant (tInd (mkInd nmc_list_name 0) [] [tInd (mkInd nm_source 1) [] []])); idx_u_view] [].
+
+(** G5 stage 2: indexed containers.
+    [vec (A : Type0) : nat -> Type0 := vnil : vec A 0
+       | vcons (n : nat) (a : A) (v : vec A n) : vec A (S n)]. *)
+Definition vec_name : kername := (MPfile [], "vec").
+Definition vec_view :=
+ {| nbv_name := "vec"; nbv_captures := []; nbv_indices := [idx_nat_binder]; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("vnil", ncv_result [tRel 0; idx_zero]);
+      ("vcons", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant nmc_nat)
+        (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tRel 1))
+          (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_recursive 0 [tRel 2; tRel 1])
+            (ncv_result [tRel 3; idx_succ (tRel 2)]))))] |}.
+Definition vec_block := nested_declaration_block vec_name Monomorphic_ctx [nmd_parameter] [vec_view] [].
+Definition vec_env := (vec_name, InductiveDecl vec_block) :: nmc_mix_env.
+(** [Tree := leaf | node (n : nat) (v : vec Tree n)]. *)
+Definition vtree_node (idx : term) :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("leaf", ncv_result []);
+      ("node", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant nmc_nat)
+        (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tInd (mkInd vec_name 0) [] [nrs_tree; idx]))
+          (ncv_result [])))] |}.
+Definition vtree_block := nested_declaration_block nm_source Monomorphic_ctx [] [vtree_node (tRel 0)] [].
+(** [vlist (A : Type0) : list nat -> Type0 := vlnil : vlist A nil
+       | vlcons (x : nat) (l : list nat) (a : A) (v : vlist A l) : vlist A (x :: l)]. *)
+Definition vlist_name : kername := (MPfile [], "vlist").
+Definition ln_type := tInd (mkInd nmc_list_name 0) [] [nmc_nat].
+Definition ln_nil := tConstruct (mkInd nmc_list_name 0) 0 [] [nmc_nat].
+Definition ln_cons x l := tConstruct (mkInd nmc_list_name 0) 1 [] [nmc_nat; x; l].
+Definition vlist_view :=
+ {| nbv_name := "vlist"; nbv_captures := [];
+    nbv_indices := [{| nb_name := nm_name; nb_sort := Sort.type0; nb_type := ln_type |}]; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("vlnil", ncv_result [tRel 0; ln_nil]);
+      ("vlcons", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant nmc_nat)
+        (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant ln_type)
+          (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tRel 2))
+            (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_recursive 0 [tRel 3; tRel 1])
+              (ncv_result [tRel 4; ln_cons (tRel 3) (tRel 2)])))))] |}.
+Definition vlist_block := nested_declaration_block vlist_name Monomorphic_ctx [nmd_parameter] [vlist_view] [].
+Definition vlist_env := (vlist_name, InductiveDecl vlist_block) :: nmc_ln_env.
+(** [Tree := leaf | node (l : list nat) (v : vlist Tree l)]. *)
+Definition vltree_view :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("leaf", ncv_result []);
+      ("node", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant ln_type)
+        (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tInd (mkInd vlist_name 0) [] [nrs_tree; tRel 0]))
+          (ncv_result [])))] |}.
+Definition vltree_block := nested_declaration_block nm_source Monomorphic_ctx [] [vltree_view] [].
+(** Rejected: [vec] declared with a nonuniform parameter ([ind_npars_rec = 0]). *)
+Definition nuvec_block :=
+  {| ind_finite := vec_block.(ind_finite); ind_npars := vec_block.(ind_npars); ind_npars_rec := 0;
+     ind_params := vec_block.(ind_params); ind_bodies := vec_block.(ind_bodies);
+     ind_universes := vec_block.(ind_universes); ind_variance := vec_block.(ind_variance) |}.
+Definition nuvec_env := (vec_name, InductiveDecl nuvec_block) :: nmc_mix_env.
+(** Rejected: a lambda key argument,
+    [pbox (P : nat -> Type0) : Type0 := pb (n : nat) (p : P n)],
+    [Tree := leaf | node (b : pbox (fun _ : nat => Tree))]. *)
+Definition pbox_name : kername := (MPfile [], "pbox").
+Definition pbox_param := {| nb_name := nm_name; nb_sort := Sort.type1;
+  nb_type := tProd nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) |}.
+Definition pbox_view :=
+ {| nbv_name := "pbox"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("pb", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant nmc_nat)
+      (ncv_argument nm_name Sort.type0 Sort.type0
+        (nfv_constant (tApp nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) (tRel 1) (tRel 0)))
+        (ncv_result [tRel 2])))] |}.
+Definition pbox_block := nested_declaration_block pbox_name Monomorphic_ctx [pbox_param] [pbox_view] [].
+Definition pbox_env := (pbox_name, InductiveDecl pbox_block) :: nmc_mix_env.
+Definition ptree_lam_view :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("leaf", ncv_result []);
+      ("node", ncv_argument nm_name Sort.type0 Sort.type0
+        (nfv_constant (tInd (mkInd pbox_name 0) []
+          [tLambda nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) nrs_tree]))
+        (ncv_result []))] |}.
+Definition ptree_lam_block := nested_declaration_block nm_source Monomorphic_ctx [] [ptree_lam_view] [].
+(** Rejected: an All-like container whose index type mentions its parameter,
+    [eqbox (A : Type0) : A -> Type0 := eb (a : A) : eqbox A a],
+    [Tree := leaf | node (n : nat) (e : eqbox Tree n)] (only the container
+    shape matters here). *)
+Definition eqbox_name : kername := (MPfile [], "eqbox").
+Definition eqbox_view :=
+ {| nbv_name := "eqbox"; nbv_captures := [];
+    nbv_indices := [{| nb_name := nm_name; nb_sort := Sort.type0; nb_type := tRel 0 |}]; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("eb", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tRel 0))
+      (ncv_result [tRel 1; tRel 0]))] |}.
+Definition eqbox_block := nested_declaration_block eqbox_name Monomorphic_ctx [nmd_parameter] [eqbox_view] [].
+Definition eqbox_env := (eqbox_name, InductiveDecl eqbox_block) :: nmc_mix_env.
+Definition eqtree_view :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("leaf", ncv_result []);
+      ("node", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant nmc_nat)
+        (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tInd (mkInd eqbox_name 0) [] [nrs_tree; tRel 0])) (ncv_result [])))] |}.
+Definition eqtree_block := nested_declaration_block nm_source Monomorphic_ctx [] [eqtree_view] [].
+(** Rejected: an original index argument mentioning an earlier occurrence,
+    [node (l : list Tree) (v : vec Tree l)] (ill-typed, syntactic test). *)
+Definition vbad_view :=
+ {| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant;
+    nbv_constructors := [("leaf", ncv_result []);
+      ("node", ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tInd (mkInd nmc_list_name 0) [] [nrs_tree]))
+        (ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant (tInd (mkInd vec_name 0) [] [nrs_tree; tRel 0]))
+          (ncv_result [])))] |}.
+Definition vbad_block := nested_declaration_block nm_source Monomorphic_ctx [] [vbad_view] [].
+
+Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
+  Module Import E := ModelNestedEnv.ModelNestedEnv Z C.
+
+  (** GuardTree = leaf | node (GuardBox GuardTree), over the plain GuardBox. *)
+  Definition guard_env := (nm_source, InductiveDecl guard_tree_block) :: nmc_env.
+
+  Example guard_tree_nested_ok : mvp_nested_okb nmc_env nm_source guard_tree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+
+  Example guard_env_ok : mvp_env_okb guard_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** Tree over Rose over Box: rejected. *)
+  Definition rose_env := (nm_source, InductiveDecl nrs_tree_block) :: nrs_env.1.(declarations).
+
+  Example rose_env_rejected : mvp_env_okb rose_env = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** The failing block is the new Tree block (its copy check rejects Rose). *)
+  Example rose_tree_rejected : mvp_nested_okb nrs_env.1.(declarations) nm_source nrs_tree_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** Block-free fields before the first genuine occurrence are plain fixed
+      fields (G13 fix): [node : list nat -> nat -> Box Tree -> Tree] is accepted
+      and the compiled block has only the genuine Box key. *)
+  Definition plain_env := (nm_source, InductiveDecl nmc_plain_block) :: nmc_mix_env.
+
+  Example plain_tree_nested_ok : mvp_nested_okb nmc_mix_env nm_source nmc_plain_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+
+  Example plain_env_ok : mvp_env_okb plain_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+
+  Example plain_env_keys :
+    map (fun k => k.1.1) (mvp_keys nmc_mix_env nm_source (mvp_target_name nmc_mix_env nm_source) nmc_plain_block) =
+    [nm_target].
+  Proof. vm_compute. reflexivity. Qed.
+  (** [node : list nat -> list Tree -> Tree] (rejected before the fix). *)
+  Definition ln_env := (nm_source, InductiveDecl nmc_ln_block) :: nmc_ln_env.
+  Example ln_env_ok : mvp_env_okb ln_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G1: fields after the occurrence: [node : Box Tree -> nat -> Tree]. *)
+  (** [nmc_misordered] (a [Type0] field after [Box Tree], source in Type1)
+      passes every check but [mvp_copy_okb]: like [nmc_bigtree] its key
+      argument lives in Type1 while [Box]'s parameter has type Type0. *)
+  Example misordered_copy_rejected : mvp_copy_okb nmc_env nm_source (mvp_target_name nmc_env nm_source) nmc_misordered = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example latenat_nested_ok : mvp_nested_okb nmc_mix_env nm_source nmc_latenat_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Definition latenat_env := (nm_source, InductiveDecl nmc_latenat_block) :: nmc_mix_env.
+  Example latenat_env_ok : mvp_env_okb latenat_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G1: [node : Box Tree -> (nat -> nat) -> Tree] (rejected before G1). *)
+  Example latefun_nested_ok : mvp_nested_okb nmc_mix_env nm_source nmc_latefun_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Definition latefun_env := (nm_source, InductiveDecl nmc_latefun_block) :: nmc_mix_env.
+  Example latefun_env_ok : mvp_env_okb latefun_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G1: a container with a product recursive field,
+      [Tree := node : WTree Tree -> Tree] with [WTree A := wnode : (nat -> WTree A) -> WTree A]. *)
+  Example wtree_nested_ok : mvp_nested_okb nmc_wt_env nm_source nmc_wtree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Definition wtree_env := (nm_source, InductiveDecl nmc_wtree_block) :: nmc_wt_env.
+  Example wtree_env_ok : mvp_env_okb wtree_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G1 x G2: polymorphic container with an [mk_pi] recursive field,
+      [node : UWTree@{Set} Tree -> Tree]. *)
+  Example uwt_container_env_ok : mvp_env_okb nmc_uwt_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example uwtree_nested_ok : mvp_nested_okb nmc_uwt_env nm_source nmc_uwtree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Definition uwtree_env := (nm_source, InductiveDecl nmc_uwtree_block) :: nmc_uwt_env.
+  Example uwtree_env_ok : mvp_env_okb uwtree_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** G2: universe-polymorphic container [list@{u}] instantiated at [Set]:
+      [node : list@{Set} Tree -> Tree] is accepted, end to end. *)
+  Definition ulist_env := (nm_source, InductiveDecl nmc_ulisttree_block) :: nmc_ulist_env.
+  Example ulist_container_env_ok : mvp_env_okb nmc_ulist_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example ulist_tree_nested_ok : mvp_nested_okb nmc_ulist_env nm_source nmc_ulisttree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example ulist_env_ok : mvp_env_okb ulist_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** A key instance mentioning a bound universe variable is rejected. *)
+  Example uopen_tree_rejected : mvp_nested_okb nmc_ulist_env nm_source nmc_uopen_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G2b restriction: a universe-polymorphic source is still rejected
+      ([mvp_monomorphicb md] in [mvp_nested_transfer_okb]). *)
+  Definition ptree_block :=
+    nested_declaration_block nm_source (Polymorphic_ctx ([nAnon], UnivConstraintSet.empty)) []
+      [nmc_ulisttree_view] [].
+  Example ptree_rejected : mvp_nested_okb nmc_ulist_env nm_source ptree_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G3: dependent fields. *)
+  Example dep_container_env_ok : mvp_env_okb dep_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example dep_tree_deps_ok :
+    mvp_deps_okb dep_env nm_source (mvp_target_name dep_env nm_source) dep_tree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example dep_tree_nested_ok : mvp_nested_okb dep_env nm_source dep_tree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example dep_tree_env_ok : mvp_env_okb ((nm_source, InductiveDecl dep_tree_block) :: dep_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example dep_bad_deps_rejected :
+    mvp_deps_okb dep_env nm_source (mvp_target_name dep_env nm_source) dep_bad_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example dep_bad_rejected : mvp_nested_okb dep_env nm_source dep_bad_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G4: indexed source blocks. *)
+  Example idx_nested_ok : mvp_nested_okb nmc_ln_env nm_source idx_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_env_ok : mvp_env_okb ((nm_source, InductiveDecl idx_block) :: nmc_ln_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_bad_indexed_rejected :
+    mvp_indexed_okb nmc_ln_env nm_source (mvp_target_name nmc_ln_env nm_source) idx_bad_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example idx_bad_rejected : mvp_nested_okb nmc_ln_env nm_source idx_bad_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** G5 stage 2: indexed containers. *)
+  Example vec_container_env_ok : mvp_env_okb vec_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example vtree_nested_ok : mvp_nested_okb vec_env nm_source vtree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example vtree_env_ok : mvp_env_okb ((nm_source, InductiveDecl vtree_block) :: vec_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example vlist_container_env_ok : mvp_env_okb vlist_env = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example vltree_nested_ok : mvp_nested_okb vlist_env nm_source vltree_block = true.
+  Proof. vm_compute. reflexivity. Qed.
+  Example vltree_env_ok : mvp_env_okb ((nm_source, InductiveDecl vltree_block) :: vlist_env) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** Nonuniform container parameter: no genuine occurrence ([mvp_iocc]
+      requires [mvp_icontainer]), so the field is refused by [mvp_fields_okb]. *)
+  Example nuvec_no_keys : mvp_keys nuvec_env nm_source (mvp_target_name nuvec_env nm_source) vtree_block = [].
+  Proof. vm_compute. reflexivity. Qed.
+  Example nuvec_fields_rejected : mvp_fields_okb nuvec_env nm_source (mvp_target_name nuvec_env nm_source) vtree_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example nuvec_rejected : mvp_nested_okb nuvec_env nm_source vtree_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** Lambda key argument: not a [nested_arg], refused by [mvp_fields_okb]. *)
+  Example pbox_fields_rejected : mvp_fields_okb pbox_env nm_source (mvp_target_name pbox_env nm_source) ptree_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example pbox_lam_rejected : mvp_nested_okb pbox_env nm_source ptree_lam_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** Index type mentioning the container parameter: refused by the copy check. *)
+  Example eqbox_copy_rejected : mvp_copy_okb eqbox_env nm_source (mvp_target_name eqbox_env nm_source) eqtree_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example eqbox_rejected : mvp_nested_okb eqbox_env nm_source eqtree_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  (** Original index argument mentioning an earlier occurrence: refused by [mvp_deps_okb]. *)
+  Example vbad_deps_rejected : mvp_deps_okb vec_env nm_source (mvp_target_name vec_env nm_source) vbad_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+  Example vbad_rejected : mvp_nested_okb vec_env nm_source vbad_block = false.
+  Proof. vm_compute. reflexivity. Qed.
+End ModelNestedEnvTests.

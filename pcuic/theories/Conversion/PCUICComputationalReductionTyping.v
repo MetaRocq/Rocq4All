@@ -19,7 +19,6 @@ Local Open Scope type_scope.
 Module ComputationalReductionTyping.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Import ComputationalSoundness.
@@ -141,7 +140,7 @@ Proof.
       (mkApps (tCoFix mfix idx) args))) by (eapply type_Case; eassumption).
   eapply typing_along_cumul_path;
     [exact (typing_unique_path wfΣ _ _ _ _ hsource ht)|].
-  eapply type_Cumul; [eapply type_Case; eassumption|exact hsort|].
+  eapply type_Conv; [eapply type_Case; eassumption|exact hsort|].
   now apply cumul_Sym.
 Qed.
 

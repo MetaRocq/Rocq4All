@@ -18,7 +18,6 @@ From Equations.Prop Require Import DepElim.
 From Equations Require Import Equations.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 
@@ -500,7 +499,7 @@ Lemma levels_global_constraint {cf : checker_flags} {gc : GuardChecker} Σ (hΣ 
     /\ LS.Subset (levels c.2) (global_levels Σ).
 Proof.
   intros inc.
-  destruct hΣ. destruct o. specialize (H c inc).
+  destruct hΣ as [[hglobal] _]. destruct hglobal as [H _]. specialize (H c inc).
   destruct c as [[l eq] r]; apply H.
 Qed.
 
@@ -1138,7 +1137,7 @@ Global Instance subst_instance_inductive_body : UnivSubst one_inductive_body
 
 Definition map_mutual_inductive_body' fu f mib :=
   {| ind_finite := mib.(ind_finite);
-     ind_npars := mib.(ind_npars);
+     ind_npars := mib.(ind_npars); ind_npars_rec := mib.(ind_npars_rec);
      ind_params := map_context_su fu f mib.(ind_params);
      ind_bodies := List.map (map_one_inductive_body' fu f) mib.(ind_bodies);
      ind_universes := mib.(ind_universes);
@@ -1472,6 +1471,16 @@ Proof.
   - apply IHt3.
 Qed.
 
+Lemma subst_instance_decompose_prod_assum_up u Γ t :
+  subst_instance u (decompose_prod_assum_up Γ t)
+  = decompose_prod_assum_up (subst_instance u Γ) (subst_instance u t).
+Proof.
+  induction t in Γ |- *; cbnr.
+  - apply IHt.
+  - apply IHt2.
+  - apply IHt3.
+Qed.
+
 Lemma subst_instance_smash u Γ Δ :
   subst_instance u (smash_context Δ Γ) =
   smash_context (subst_instance u Δ) (subst_instance u Γ).
@@ -1489,6 +1498,10 @@ Proof.
   f_equal.
 Qed.
 
+Lemma strip_up_subst_instance u t :
+  strip_up (subst_instance u t) = subst_instance u (strip_up t).
+Proof. induction t; simpl; auto. Qed.
+
 (** [check_one_fix] reads the recursive argument's type off the declaration
     [decompose_prod_assum] produces, and an inductive type is a fully applied
     NODE, so it matches on that type instead of decomposing an application: the
@@ -1498,14 +1511,14 @@ Lemma subst_instance_check_one_fix u mfix :
   = List.map check_one_fix mfix.
 Proof.
   apply map_ext. intros [na ty bod rarg ds]; simpl.
-  rw decompose_prod_assum_ctx.
-  destruct (decompose_prod_assum _ ty) eqn:decomp.
-  rw -(subst_instance_decompose_prod_assum u []) decomp /=.
+  rw decompose_prod_assum_up_ctx.
+  destruct (decompose_prod_assum_up _ ty) eqn:decomp.
+  rw -(subst_instance_decompose_prod_assum_up u []) decomp /=.
   rw app_context_nil_l -(subst_instance_smash u _ []).
   rw /subst_instance /= /subst_instance_context /map_context_su -map_rev
      nth_error_map.
   destruct nth_error as [d|] eqn:Hnth; simpl; auto.
-  rw /map_decl_su /= destInd_subst_instance.
+  rw /map_decl_su /= strip_up_subst_instance destInd_subst_instance.
   destruct destInd as [[i u']|]; simpl; auto.
 Qed.
 
@@ -1514,10 +1527,10 @@ Lemma subst_instance_check_one_cofix u mfix :
   = List.map check_one_cofix mfix.
 Proof.
   apply map_ext. intros [na ty bod rarg ds]; simpl.
-  rw decompose_prod_assum_ctx.
-  destruct (decompose_prod_assum _ ty) eqn:decomp.
-  rw -(subst_instance_decompose_prod_assum u []) decomp /=.
-  rw destInd_subst_instance.
+  rw decompose_prod_assum_up_ctx.
+  destruct (decompose_prod_assum_up _ ty) eqn:decomp.
+  rw -(subst_instance_decompose_prod_assum_up u []) decomp /=.
+  rw strip_up_subst_instance destInd_subst_instance.
   destruct destInd as [[i u']|]; simpl; auto.
 Qed.
 

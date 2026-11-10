@@ -7,7 +7,6 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICLiftSu
   PCUICClosedTyp PCUICClosedConv PCUICGlobalEnv.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 
@@ -660,7 +659,8 @@ Proof.
   (* --- 17. cumul_beta ------------------------------------------ proved -- *)
   (* The redex is an application whose function is a lambda, and the two nodes
      record the same domain and codomain. *)
-  - intros Γ pb na A t a B sA sB hj hBs hty hta hΓ.
+  - intros Γ pb na A t a B sA sB na' A' B' sA' sB' hj hBs hty hta hl hΓ.
+    destruct (Hty _ _ _ hΓ hl) as [hlam _]. cbn in hlam.
     destruct hj as [_ (s & hAs & _)].
     destruct (Hty _ _ _ hΓ hAs) as [hA _].
     assert (hΓ' : is_closed_context (Γ ,, vass na sA A))
@@ -669,7 +669,7 @@ Proof.
     destruct (Hty _ _ _ hΓ hta) as [ha _].
     rw open_snoc in ht. rw open_snoc in hB.
     repeat split => //=.
-    + now rw hA hB ht ha.
+    + now rw hA hB hlam ha.
     + now apply on_free_vars_subst1.
     + now apply on_free_vars_subst1.
 
@@ -865,6 +865,47 @@ Proof.
      projections, and nothing of it is needed here: both endpoints are typed. *)
   - intros Γ pb t u ind mdecl idecl cdecl ui args _ _ ht hu _ _ hΓ.
     destruct (Hty _ _ _ hΓ ht) as [ht' hind].
+    destruct (Hty _ _ _ hΓ hu) as [hu' _].
+    repeat split => //.
+
+  (* --- 31-36. the lift rules ------------------------------------------- *)
+  - intros Γ pb t u A s s' _ ih _ _ _ hΓ.
+    destruct (ih hΓ) as [ht [hu hA]]. repeat split => //.
+  - intros Γ pb t u A s s' _ ih _ _ _ hΓ.
+    destruct (ih hΓ) as [ht [hu hA]]. repeat split => //.
+  - intros Γ pb A A' s s' t t' _ _ _ _ _ _ _ _ _ ih hΓ.
+    destruct (ih hΓ) as [ha [ha' _]]. repeat split => //.
+  - intros Γ pb A s s' hA _ _ hΓ.
+    destruct (Hty _ _ _ hΓ hA) as [ha _]. repeat split => //.
+  - intros Γ pb A s s' s'' hA _ _ _ _ hΓ.
+    destruct (Hty _ _ _ hΓ hA) as [ha _]. repeat split => //.
+  - intros Γ pb na A B sA sB s' [_ (sx & hsA & _)] hB _ _ hΓ.
+    destruct (Hty _ _ _ hΓ hsA) as [hA _].
+    assert (hΓ' : is_closed_context (Γ ,, vass na sA A))
+      by now apply on_free_vars_ctx_snoc_ass.
+    destruct (Hty _ _ _ hΓ' hB) as [hb _].
+    rw open_snoc in hb.
+    repeat split => //=; now rw hA hb.
+  - intros Γ pb na A B s1 s1' s2 [_ (sx & hsA & _)] hB _ _ _ _ hΓ.
+    destruct (Hty _ _ _ hΓ hsA) as [hA _].
+    assert (hΓ' : is_closed_context (Γ ,, vass na s1 A))
+      by now apply on_free_vars_ctx_snoc_ass.
+    destruct (Hty _ _ _ hΓ' hB) as [hb _].
+    rw open_snoc in hb.
+    repeat split => //=; now rw hA hb.
+
+  (* --- 38-40. lifts out of a match return and a block's types ----------- *)
+  (* Both endpoints are typed at the common type. *)
+  - intros Γ pb ci p c brs s' T _ _ ht hu hΓ.
+    destruct (Hty _ _ _ hΓ ht) as [ht' hT].
+    destruct (Hty _ _ _ hΓ hu) as [hu' _].
+    repeat split => //.
+  - intros Γ pb mfix mfix' idx T ht hu _ hΓ.
+    destruct (Hty _ _ _ hΓ ht) as [ht' hT].
+    destruct (Hty _ _ _ hΓ hu) as [hu' _].
+    repeat split => //.
+  - intros Γ pb mfix mfix' idx T ht hu _ hΓ.
+    destruct (Hty _ _ _ hΓ ht) as [ht' hT].
     destruct (Hty _ _ _ hΓ hu) as [hu' _].
     repeat split => //.
 Qed.

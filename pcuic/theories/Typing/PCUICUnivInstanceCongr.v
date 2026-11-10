@@ -18,12 +18,12 @@
 
     The induction is the one [Typing/PCUICUnivSubstitutionTyp.v] makes, with the
     same motive on conversions, namely [unit]: the recursion only ever goes
-    through [typing], and [type_Cumul]'s nested conversion derivation is moved
+    through [typing], and [type_Conv]'s nested conversion derivation is moved
     by [cumulSpec0_subst_instance] rather than by an induction hypothesis.
 
     Each case is its node's congruence, so the derivation this file BUILDS
     rests on nothing but those congruences.  One case transports a conversion
-    the input derivation already contained, [type_Cumul]'s; what the theorem
+    the input derivation already contained, [type_Conv]'s; what the theorem
     says is that the congruence adds no rule of its own, which is what deleting
     [cumul_Alpha] needed.
 
@@ -61,7 +61,6 @@ From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 
@@ -411,12 +410,12 @@ Proof using All.
   constructor; [exact ih|].
   destruct decl as [na [b|] ty sd]; cbn in X |- *; rename X into hj.
   - (* a let-bound declaration *)
-    destruct hj as [hb (s & hty & es & rel)]. cbn in hb, hty, es. subst s.
+    destruct hj as [hb (s & hty & [[es rel]])]. cbn in hb, hty, es. subst s.
     assert (cty : @cumulSpec0 cf gc typing Σ' Γ@[u] Conv ty@[u] ty@[u']
                     (tSort sd@[u]))
       by exact (hty.2 _ _ _ cu cu' hcmp).
     assert (htyu' : Σ' ;;; Γ@[u] |- ty@[u'] : tSort sd@[u]).
-    { eapply type_Cumul with (A := tSort sd@[u']) (s := Sort.super sd@[u]).
+    { eapply type_Conv with (A := tSort sd@[u']) (s := Sort.super sd@[u]).
       - eapply context_cumulativity_typing; [exact ih|exact w|].
         exact (typing_subst_instance (wfΣ := wfΣ) cu' hty.1).
       - apply type_Sort; [exact w|]. exact (wfsort_ui cu hty.1).
@@ -426,18 +425,18 @@ Proof using All.
         + cbn. symmetry. now apply sort_ui. }
     eapply all_decls_alpha_vdef; [reflexivity|exact (sort_ui hcmp)| |].
     + split; [exact (hb.2 _ _ _ cu cu' hcmp)|].
-      eapply type_Cumul with (A := ty@[u']) (s := sd@[u]).
+      eapply type_Conv with (A := ty@[u']) (s := sd@[u]).
       * eapply context_cumulativity_typing; [exact ih|exact w|].
         exact (typing_subst_instance (wfΣ := wfΣ) cu' hb.1).
       * exact (typing_subst_instance (wfΣ := wfΣ) cu hty.1).
       * eapply cumul_Sym. exact cty.
     + split; [now apply cumul_conv_pb|exact htyu'].
   - (* an assumption *)
-    destruct hj as [_ (s & hty & es & rel)]. cbn in hty, es. subst s.
+    destruct hj as [_ (s & hty & [[es rel]])]. cbn in hty, es. subst s.
     eapply all_decls_alpha_vass; [reflexivity|exact (sort_ui hcmp)|].
     split.
     + apply (cumul_conv_pb (pb := Cumul)). exact (hty.2 _ _ _ cu cu' hcmp).
-    + eapply type_Cumul with (A := tSort sd@[u']) (s := Sort.super sd@[u]).
+    + eapply type_Conv with (A := tSort sd@[u']) (s := Sort.super sd@[u]).
       * eapply context_cumulativity_typing; [exact ih|exact w|].
         exact (typing_subst_instance (wfΣ := wfΣ) cu' hty.1).
       * apply type_Sort; [exact w|]. exact (wfsort_ui cu hty.1).
@@ -751,7 +750,7 @@ Proof using All.
                        (List.map (map_branch (subst_instance u') id) brs)
                      : (case_type predctx p p.(pindices) c)@[u]).
     { pose proof (h := typing_subst_instance (wfΣ := wfΣ) cu' htc). cbn in h.
-      eapply type_Cumul
+      eapply type_Conv
         with (A := (case_type predctx p p.(pindices) c)@[u']) (s := ps@[u]).
       - exact (context_cumulativity_typing hctx w h).
       - exact (typing_subst_instance (wfΣ := wfΣ) cu Hres).
@@ -779,7 +778,7 @@ Proof using All.
         { unfold ind_telescope. rw -rev_subst_instance.
           now rw subst_instance_two_context. }
         rw !map_app etel in cw. exact cw.
-      - now eapply subst_equal_inst_inst; [tc|].
+      - constructor. now eapply subst_equal_inst_inst; [tc|].
       - apply eq_ctx_names_refl.
       - pose proof (h := IHpret _ _ _ cu cu' hcmp).
         rw subst_instance_app_ctx in h.
@@ -934,7 +933,7 @@ Proof using All.
         { exact (ih _ _ _ cu cu' hcmp). }
         exact IH.
 
-  (* T14. type_Cumul.  The nested conversion derivation is moved by
+  (* T14. type_Conv.  The nested conversion derivation is moved by
      [cumulSpec0_subst_instance], not by an induction hypothesis: the motive on
      conversions is [unit]. *)
   - intros Γ t A B s ht iht hB ihB cum icum u u' univs cu cu' hcmp.
@@ -942,6 +941,32 @@ Proof using All.
     + exact (iht _ _ _ cu cu' hcmp).
     + exact (typing_subst_instance (wfΣ := wfΣ) cu hB).
     + exact (cumulSpec0_subst_instance (wfΣ := wfΣ) cu cum).
+
+  (* T15-T17. the lift rules: [cumul_Up] at the two instances, and the raise
+     and lower congruences on the left node's sorts. *)
+  - intros Γ A s s' hA ihA hws hle u u' univs cu cu' hcmp.
+    cbn. eapply cumul_Up.
+    + exact (wfsort_ui cu hA).
+    + eapply (wf_sort_subst_instance Σ); [exact wfΣ1|exact hws|exact cu].
+    + exact (wfsort_ui cu' hA).
+    + eapply (wf_sort_subst_instance Σ); [exact wfΣ1|exact hws|exact cu'].
+    + exact (sort_ui hcmp).
+    + exact (sort_ui hcmp).
+    + refine (compare_sort_subst_instance Cumul _ _ u _ _ _ hle); now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
+    + refine (compare_sort_subst_instance Cumul _ _ u' _ _ _ hle); now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
+    + exact (ihA _ _ _ cu cu' hcmp).
+  - intros Γ t A s s' ht iht hA ihA hws hle u u' univs cu cu' hcmp.
+    cbn. eapply cumul_Raise.
+    + exact (iht _ _ _ cu cu' hcmp).
+    + exact (typing_subst_instance (wfΣ := wfΣ) cu hA).
+    + eapply (wf_sort_subst_instance Σ); [exact wfΣ1|exact hws|exact cu].
+    + refine (compare_sort_subst_instance Cumul _ _ u _ _ _ hle); now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
+  - intros Γ t A s s' ht iht hA ihA hws hle u u' univs cu cu' hcmp.
+    eapply cumul_Lower.
+    + exact (iht _ _ _ cu cu' hcmp).
+    + exact (typing_subst_instance (wfΣ := wfΣ) cu hA).
+    + eapply (wf_sort_subst_instance Σ); [exact wfΣ1|exact hws|exact cu].
+    + refine (compare_sort_subst_instance Cumul _ _ u _ _ _ hle); now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
 Qed.
 
 (** ** The congruence
@@ -1135,11 +1160,11 @@ Proof using wfΣ gc gcc positivity_stable.
   constructor; [exact ih|].
   destruct decl0 as [na [b|] ty sd]; cbn in X |- *; rename X into hj.
   - (* a let-bound declaration *)
-    destruct hj as [hb (s0 & hty & es & rel)]. cbn in hb, hty, es. subst s0.
+    destruct hj as [hb (s0 & hty & [[es rel]])]. cbn in hb, hty, es. subst s0.
     pose proof (cty := instance_conv_decl_ctx look hty cu cv hcmp wfΓ).
     cbn in cty.
     assert (htyv : Σ ;;; Γ ,,, Γ0@[u] |- ty@[v] : tSort sd@[u]).
-    { eapply type_Cumul with (A := tSort sd@[v]) (s := Sort.super sd@[u]).
+    { eapply type_Conv with (A := tSort sd@[v]) (s := Sort.super sd@[u]).
       - eapply context_cumulativity_typing; [exact ih|exact w|].
         exact (conv_boundary_decl_typing look hty cv wfΓ).
       - apply type_Sort; [exact w|]. exact (wfsort_decl look hty cu).
@@ -1149,20 +1174,20 @@ Proof using wfΣ gc gcc positivity_stable.
         + cbn. symmetry. exact (sort_decl hcmp). }
     eapply all_decls_alpha_vdef; [reflexivity|exact (sort_decl hcmp)| |].
     + split; [exact (instance_conv_decl_ctx look hb cu cv hcmp wfΓ)|].
-      eapply type_Cumul with (A := ty@[v]) (s := sd@[u]).
+      eapply type_Conv with (A := ty@[v]) (s := sd@[u]).
       * eapply context_cumulativity_typing; [exact ih|exact w|].
         exact (conv_boundary_decl_typing look hb cv wfΓ).
       * exact (conv_boundary_decl_typing look hty cu wfΓ).
       * eapply cumul_Sym. exact cty.
     + split; [now apply cumul_conv_pb|exact htyv].
   - (* an assumption *)
-    destruct hj as [_ (s0 & hty & es & rel)]. cbn in hty, es. subst s0.
+    destruct hj as [_ (s0 & hty & [[es rel]])]. cbn in hty, es. subst s0.
     eapply all_decls_alpha_vass; [reflexivity|exact (sort_decl hcmp)|].
     split.
     + apply (cumul_conv_pb (pb := Cumul)).
       pose proof (h := instance_conv_decl_ctx look hty cu cv hcmp wfΓ).
       cbn in h. exact h.
-    + eapply type_Cumul with (A := tSort sd@[v]) (s := Sort.super sd@[u]).
+    + eapply type_Conv with (A := tSort sd@[v]) (s := Sort.super sd@[u]).
       * eapply context_cumulativity_typing; [exact ih|exact w|].
         exact (conv_boundary_decl_typing look hty cv wfΓ).
       * apply type_Sort; [exact w|]. exact (wfsort_decl look hty cu).
@@ -1187,7 +1212,7 @@ Proof using wfΣ gc gcc positivity_stable.
   intros look hty cu cv hcmp wfΓ.
   destruct (ctx_instances_cc look (typing_wf_local hty) cu cv hcmp wfΓ)
     as [w ih].
-  eapply type_Cumul with (A := tSort sd@[v]) (s := Sort.super sd@[u]).
+  eapply type_Conv with (A := tSort sd@[v]) (s := Sort.super sd@[u]).
   - eapply context_cumulativity_typing; [exact ih|exact w|].
     exact (conv_boundary_decl_typing look hty cv wfΓ).
   - apply type_Sort; [exact w|]. exact (wfsort_decl look hty cu).
@@ -1209,7 +1234,7 @@ Proof using wfΣ gc gcc positivity_stable.
   intros look hb hty cu cv hcmp wfΓ.
   destruct (ctx_instances_cc look (typing_wf_local hty) cu cv hcmp wfΓ)
     as [w ih].
-  eapply type_Cumul with (A := ty@[v]) (s := sd@[u]).
+  eapply type_Conv with (A := ty@[v]) (s := sd@[u]).
   - eapply context_cumulativity_typing; [exact ih|exact w|].
     exact (conv_boundary_decl_typing look hb cv wfΓ).
   - exact (conv_boundary_decl_typing look hty cu wfΓ).

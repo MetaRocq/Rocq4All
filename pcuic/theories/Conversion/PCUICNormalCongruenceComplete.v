@@ -13,7 +13,6 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
 From Stdlib Require Import ssreflect ssrbool.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Import TypingCertificates.
@@ -62,7 +61,7 @@ Inductive neutral_reduction_congruence {cf : checker_flags} {gc : GuardChecker}
 
 Section CongruenceComparison.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
 Theorem branches_reduction_congruence_comparison
     {Γ ci md id p k ctors brs brs' n m} :
@@ -140,11 +139,11 @@ Proof.
   destruct (normal_derivation_neutral_case_relevant wfΣ _ right _ _ declared relevant)
     as (mp & mctx & mret & mbs & mc & shape'). subst m.
   destruct (normal_derivation_neutral_case_inv wfΣ declared relevant left)
-    as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 &
+    as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 & ?s_nTc0 &
       node0 & _ & _ & _ & _ & _ & declared0 & _ & _ & _ & branchTyping0 &
       args0 & context0 & return0 & branches0 & scrutinee0 & _ & _ & _).
   destruct (normal_derivation_neutral_case_inv wfΣ declared relevant right)
-    as (ci2 & p2 & c2 & brs2 & md2 & id2 & si2 & sI2 & nI2 & Tc2 & nTc2 &
+    as (ci2 & p2 & c2 & brs2 & md2 & id2 & si2 & sI2 & nI2 & Tc2 & nTc2 & ?s_nTc2 &
       node2 & _ & _ & _ & _ & _ & declared2 & _ & _ & _ & _ &
       args2 & context2 & return2 & branches2 & scrutinee2 & _ & _ & _).
   noconf node0. noconf node2.
@@ -170,9 +169,11 @@ Proof.
     eapply All2i_impl; [exact branchesTyped|].
     intros i cd br typed. exact typed.1. }
   pose proof (scrutineeComplete _ _ _ _ _ _ scrutinee0 scrutinee2) as ec.
-  cbn [normal_form_eqb].
-  now rw !eqb_refl !normal_sort_eqb_refl
-    (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx eret ebs ec.
+  cbn [normal_form_eqb list_el_gen].
+  now rw !eqb_refl ?normal_sort_eqb_refl
+    (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx
+    (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _))
+    (branches_el_gen_of_eqb _ _ _ _ _ ebs (normal_sort_eqb_refl _ _)) ec.
 Qed.
 
 Theorem neutral_reduction_congruence_comparison
@@ -199,7 +200,9 @@ Proof.
     pose proof (deep_normal_joinable_comparison wfΣ hNorm hInj
       w whred_joinable_refl arg arg').1 as ea.
     cbn [normal_form_eqb]. unfold eq_binder_annot in e.
-    now rw e eqb_refl !normal_sort_eqb_refl ef edom ecod ea.
+    now rw e !eqb_refl ?normal_sort_eqb_refl ef
+      (normal_form_eqb_el _ _ _ _ _ edom (normal_sort_eqb_refl _ _))
+      (normal_form_eqb_el _ _ _ _ _ ecod (normal_sort_eqb_refl _ _)) ea.
   - destruct (normal_derivation_neutral_proj_form _ left) as (np & nc & ->).
     destruct (normal_derivation_neutral_proj_form _ right) as (mp & mc & ->).
     destruct (normal_derivation_neutral_proj_inv left)

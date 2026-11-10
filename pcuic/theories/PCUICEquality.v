@@ -183,6 +183,8 @@ Inductive eq_decl_upto_names : context_decl -> context_decl -> Type :=
     eq_binder_annot na na' -> eq_decl_upto_names (vass na s T) (vass na' s T)
   | compare_vdef {na na' s b T} :
     eq_binder_annot na na' -> eq_decl_upto_names (vdef na s b T) (vdef na' s b T).
+From MetaRocq.Utils Require Import MRNoConfusion.
+
 Derive Signature NoConfusion for eq_decl_upto_names.
 #[global] Hint Constructors eq_decl_upto_names : pcuic.
 
@@ -460,6 +462,13 @@ Inductive eq_term_upto_univ_napp Σ
 | eq_Prim i i' :
     onPrims (fun t t' => Σ ⊢ t <==[ Conv , 0 ] t') (cmp_universe Conv) i i' ->
     Σ ⊢ tPrim i <==[ pb , napp ] tPrim i'
+
+(** Both sorts of a lift are compared for conversion. *)
+| eq_Up s s' t t' A A' :
+    cmp_sort Conv s t ->
+    cmp_sort Conv s' t' ->
+    Σ ⊢ A <==[ Conv , 0 ] A' ->
+    Σ ⊢ tUp s s' A <==[ pb , napp ] tUp t t' A'
 
 | eq_Nat ind n :
     Σ ⊢ tNat ind n <==[ pb , napp ] tNat ind n

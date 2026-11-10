@@ -43,6 +43,7 @@ Fixpoint nameless (t : term) : bool :=
   | tVar n => true
   | tEvar n l => forallb nameless l
   | tSort s => true
+  | tUp _ _ A => nameless A
   | tProd na _ _ A B => banon na && nameless A && nameless B
   | tLambda na _ _ A B b => banon na && nameless A && nameless B && nameless b
   | tLetIn na _ b B t T =>
@@ -117,6 +118,7 @@ Fixpoint nl (t : term) : term :=
   | tVar n => tVar n
   | tEvar n l => tEvar n (map nl l)
   | tSort s => tSort s
+  | tUp s s' A => tUp s s' (nl A)
   | tProd na sA sB A B => tProd (anonymize na) sA sB (nl A) (nl B)
   | tLambda na sA sB A B b => tLambda (anonymize na) sA sB (nl A) (nl B) (nl b)
   | tLetIn na sB b B t T =>
@@ -171,6 +173,7 @@ Definition nl_mutual_inductive_body m :=
   Build_mutual_inductive_body
     m.(ind_finite)
     m.(ind_npars)
+    m.(ind_npars_rec)
     (nlctx m.(ind_params))
     (map nl_one_inductive_body m.(ind_bodies))
     m.(ind_universes) m.(ind_variance).

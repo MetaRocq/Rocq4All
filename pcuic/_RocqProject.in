@@ -3,6 +3,9 @@
 -R ../common/theories MetaRocq.Common
 
 theories/PCUICAst.v
+theories/PCUICUniformParameters.v
+theories/PCUICUniformParametersTests.v
+theories/PCUICUniformParametersObstructionTests.v
 theories/Syntax/PCUICAnnotationSkeleton.v
 
 theories/utils/PCUICOnOne.v
@@ -31,10 +34,13 @@ theories/PCUICEquality.v
 theories/PCUICContextSubst.v
 theories/PCUICSigmaCalculus.v
 theories/PCUICFixObligation.v
+theories/PCUICInductiveRenaming.v
+theories/PCUICInductiveRenamingFacts.v
 theories/PCUICGuard.v
 theories/PCUICCumulativitySpec.v
 theories/PCUICPositivityReduction.v
 theories/PCUICTyping.v
+theories/PCUICPositivityDefault.v
 theories/PCUICNestedPositivity.v
 theories/PCUICNestedPositivityTests.v
 theories/PCUICNestedPositivityIndexedTests.v
@@ -47,6 +53,8 @@ theories/PCUICPositivitySpecification.v
 theories/Conversion/PCUICWeakeningEnvConv.v
 theories/Typing/PCUICWeakeningEnvTyp.v
 theories/PCUICComparisonPositivity.v
+theories/PCUICUniformPositivity.v
+theories/PCUICUniformDeclaration.v
 theories/Conversion/PCUICClosedConv.v
 theories/Typing/PCUICClosedTyp.v
 theories/Conversion/PCUICOnFreeVarsConv.v
@@ -97,12 +105,17 @@ theories/Conversion/PCUICNormalRenaming.v
 theories/Conversion/PCUICDeepNormal.v
 theories/Conversion/PCUICNormalDerivationTests.v
 theories/Conversion/PCUICDeepNormalDeterminism.v
+theories/Conversion/PCUICErasureSimulation.v
+theories/Conversion/PCUICErasureDeterminism.v
 theories/Conversion/PCUICNormalCertificate.v
 theories/Conversion/PCUICNormalCertificateRename.v
 theories/Conversion/PCUICNormalInjectivity.v
 theories/Conversion/PCUICProductSortAgreement.v
 theories/Conversion/PCUICNormalSound.v
 theories/PCUICQuotSchemaTyping.v
+theories/Conversion/PCUICChainCollapse.v
+theories/Conversion/PCUICArityRaise.v
+theories/Conversion/PCUICRaiseJoin.v
 theories/Conversion/PCUICQuotReductRetyping.v
 theories/Conversion/PCUICComputationalNormalSound.v
 theories/Conversion/PCUICComputationalReductionTyping.v
@@ -119,11 +132,15 @@ theories/Conversion/PCUICContextSelfInstantiation.v
 theories/Conversion/PCUICConstructorObserver.v
 theories/Conversion/PCUICNormalComparisonSteps.v
 theories/Conversion/PCUICNormalComparisonInduction.v
+theories/Conversion/PCUICFixArgumentRelevance.v
+theories/Conversion/PCUICErasureMismatch.v
 theories/Conversion/PCUICNormalCongruenceComplete.v
 theories/Conversion/PCUICNormalCaseComplete.v
 theories/Conversion/PCUICProjectionRetyping.v
 theories/Conversion/PCUICComputationalNormalCertification.v
 theories/Conversion/PCUICNormalComparisonEquivalence.v
+theories/Conversion/PCUICErasureNormalDeterminism.v
+theories/Conversion/PCUICTemplateVarianceTests.v
 theories/PCUICCaseInstantiation.v
 theories/PCUICPrimitiveFree.v
 

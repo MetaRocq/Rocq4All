@@ -6,6 +6,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCtxInst PCUICAlphaA
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelGlobal
   ModelRelBlock ConsistencySpec.
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
+From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
 
 (** * Axioms in the model
 
@@ -171,7 +173,7 @@ Lemma ind_node_fit φ Γ ind u args T v γ :
     Box (pars_fit g mdecl (subst_instance_valuation u v) (map (interp g v γ) args)).
 Proof.
   intros ht hv hγ.
-  destruct (@inversion_tInd _ _ _ _ _ (Σr, φ) wfr _ _ _ _ _ ht) as [mdecl [idecl [_ [hd [hu hinst]]]]].
+  destruct (inversion_tInd ht) as [mdecl [idecl [_ [hd [hu hinst]]]]].
   exists mdecl, idecl. split; [exact hd|]. split; [exact hu|].
   destruct (sound_in Σr φ Σr hm wfr eq_refl) as [snd _].
   assert (hinst' : ctx_inst (fun Δ t T => ((Σr, φ) ;;; Δ |- t : T) × Pty (Σr, φ) g Δ t T)
@@ -286,7 +288,7 @@ Proof.
   intros [_ [hnp hb]].
   destruct (lookup_on_global_env wfr hl) as [Σ' [_ [_ hoi]]]. cbn in hoi.
   have hn := onNpars hoi. clear hoi.
-  destruct m as [fin np params bodies univs var]; cbn in *. subst np.
+  destruct m as [fin np nprec params bodies univs var]; cbn in *. subst np.
   destruct bodies as [|b [|b' bs]]; cbn in hb; try solve [destruct hb].
   destruct hb as [hs [hc [hbod hty]]].
   destruct b; cbn in *.
@@ -452,7 +454,7 @@ Lemma typing_Prod_dom φ Γ na sA sB A B T :
   (Σr, φ) ;;; Γ |- tProd na sA sB A B : T -> (Σr, φ) ;;; Γ |- A : tSort sA.
 Proof.
   intros h. remember (tProd na sA sB A B) as t eqn:e.
-  induction h; try discriminate e; [|exact (IHh1 e)].
+  induction h; try discriminate e; [|exact (IHh1 e)|exact (IHh1 e)|exact (IHh1 e)].
   injection e as -> -> -> -> ->. exact (fst (lift_sort l)).
 Qed.
 
@@ -640,7 +642,7 @@ Lemma ind_node_tele φ Γ ind u args T v γ :
            (skipn mdecl.(ind_npars) (map (interp g v γ) args))).
 Proof.
   intros ht hv hγ.
-  destruct (@inversion_tInd _ _ _ _ _ (Σr, φ) wfr _ _ _ _ _ ht) as [mdecl [idecl [_ [hd [hu hinst]]]]].
+  destruct (inversion_tInd ht) as [mdecl [idecl [_ [hd [hu hinst]]]]].
   exists mdecl, idecl. split; [exact hd|].
   destruct (sound_in Σr φ Σr hm wfr eq_refl) as [snd _].
   assert (hinst' : ctx_inst (fun Δ t T => ((Σr, φ) ;;; Δ |- t : T) × Pty (Σr, φ) g Δ t T)

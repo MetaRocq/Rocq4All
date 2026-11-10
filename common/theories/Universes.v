@@ -42,6 +42,8 @@ Record valuation_inf :=
 Class EvaluableInf (A : Type) := val_inf : valuation_inf -> A -> option nat.
 
 (** Levels are Set or Level or lvar *)
+From MetaRocq.Utils Require Import MRNoConfusion.
+
 Module Level.
   Inductive t_ : Set :=
   | lzero
@@ -341,7 +343,31 @@ Module LevelExpr.
 End LevelExpr.
 
 Module LevelExprSet.
-  Include MSetList.MakeWithLeibniz LevelExpr.
+  (* Same raw implementation as Stdlib's [MakeWithLeibniz]; its final
+     proof-field equality uses boxed decidable equality here. *)
+  Module E := LevelExpr.
+  Module Raw := MSetList.MakeRaw LevelExpr.
+  Include Raw2SetsOn LevelExpr Raw.
+
+  Lemma eq_leibniz_list : forall xs ys, eqlistA LevelExpr.eq xs ys -> xs = ys.
+  Proof.
+    induction xs as [|x xs]; intros [|y ys] H; inversion H; [ | ].
+    - reflexivity.
+    - f_equal.
+      + apply LevelExpr.eq_leibniz; congruence.
+      + apply IHxs; subst; assumption.
+  Qed.
+
+  Lemma eq_leibniz : forall s s', eq s s' -> s = s'.
+  Proof.
+    intros [xs Hxs] [ys Hys] Heq.
+    change (equivlistA LevelExpr.eq xs ys) in Heq.
+    assert (H : eqlistA LevelExpr.eq xs ys).
+    { rewrite <- Raw.isok_iff in Hxs, Hys.
+      apply SortA_equivlistA_eqlistA with LevelExpr.lt; auto with *. }
+    apply eq_leibniz_list in H. subst ys.
+    apply BoxedEquality.map_box_eq. apply BoxedEquality.unique_dec. decide equality.
+  Qed.
 
   #[program] Instance reflect_eq : ReflectEq t :=
     {| eqb := equal |}.
@@ -1091,6 +1117,8 @@ Inductive universes_decl : Type :=
 | Monomorphic_ctx
 | Polymorphic_ctx (cst : AUContext.t).
 
+From MetaRocq.Utils Require Import MRNoConfusion.
+
 Derive NoConfusion for universes_decl.
 
 Definition levels_of_udecl u :=
@@ -1738,7 +1766,7 @@ Module Sort.
             | _ => idtac
             end.
       all: repeat constructor; try apply f_equal; try assumption.
-      f_equal; apply Eqdep_dec.UIP_dec; decide equality.
+      apply BoxedEquality.map_box_eq. apply BoxedEquality.unique_dec. decide equality.
     Qed.
     Definition eq_dec (x y : t) : {x = y} + {x <> y}.
     Proof. repeat decide equality. apply Universe.eq_dec_univ0. Defined.
@@ -2248,6 +2276,19 @@ Lemma impredicative_product {ϕ l u} :
   leq_sort ϕ (Sort.sort_of_product l u) u.
 Proof.
   destruct u => //; reflexivity.
+Qed.
+
+(** A lift [tUp (sort_of_product sA sB) s' (tProd ...)] pushed into the
+    codomain (TO_REVIEW 1.12): the codomain fits below [s'], and the product
+    with codomain sort [s'] lives at [s']. *)
+Lemma sort_of_product_up ϕ sA sB s' :
+  leq_sort ϕ (Sort.sort_of_product sA sB) s' ->
+  leq_sort ϕ sB s' × eq_sort ϕ (Sort.sort_of_product sA s') s'.
+Proof.
+  destruct sB as [| | uB], s' as [| | u'], sA as [| | uA]; cbn => //= h.
+  all: split; cbn; try exact I; try exact h; try reflexivity.
+  all: unfold eq_universe, eq0_universe, leq_universe, leq0_universe in *;
+    intros v Hv; specialize (h v Hv); rw ?val_sup in h |- *; lia.
 Qed.
 
 Section UniverseLemmas.

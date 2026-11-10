@@ -52,6 +52,8 @@ Lemma term_forall_list_ind :
     (forall (m : mfixpoint) (n : nat), tFixProp P P m -> P (tFix m n)) ->
     (forall (m : mfixpoint) (n : nat), tFixProp P P m -> P (tCoFix m n)) ->
     (forall p, tPrimProp P p -> P (tPrim p)) ->
+    (* last, so that bullet-ordered proofs keep their order *)
+    (forall s s' (A : term), P A -> P (tUp s s' A)) ->
     (forall ind n, P (tNat ind n)) ->
     forall t : term, P t.
 Proof.
@@ -208,7 +210,6 @@ Definition mkApps_decompose_app t :
 
   End Reverse_Induction.
 
-From Equations Require Import Equations.
 
 Lemma liftP_ctx_ind (P : term -> Type) (ctx : context) :
   (forall y, size y < context_size size ctx -> P y) ->

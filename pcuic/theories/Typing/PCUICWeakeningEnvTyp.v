@@ -1,6 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
 (** Environment weakening for typing and typed conversion, proved
-   simultaneously because [type_Cumul] stores a conversion derivation. *)
+   simultaneously because [type_Conv] stores a conversion derivation. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils
@@ -30,7 +30,6 @@ Ltac my_rename_hyp h th :=
 Ltac rename_hyp h ht ::= my_rename_hyp h ht.
 
 Section AbstractPositivity.
-#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Lemma extends_wf_local_gen `{cf : checker_flags} {gc : GuardChecker} R Σ Γ (wfΓ : wf_local Σ Γ) :
@@ -112,7 +111,7 @@ Qed.
 Local Hint Resolve lookup_agree_primitive_constant : extends.
 
 (* [weakening_env] (the env_prop giving weakening of typing over global env
-   extension) is DROPPED: its [type_Cumul] case must transport the stored
+   extension) is DROPPED: its [type_Conv] case must transport the stored
    [cumulSpec0] derivation, which in this fork requires the simultaneous
    induction principle [typing_cumulSpec0_ind].  Nothing in stage 0 needs it.
    Consequently [weaken_env_prop_typing] and the [on_declared_*] /
@@ -209,7 +208,7 @@ Proof.
       [tc|exact HP|exact HPar| |exact wfΣ'|exact HH|exact on_global_decl_d].
     destruct wfΣ as [? wfΣ]; inversion wfΣ; subst; split; tea.
   - destruct o. apply IHonΣ; auto.
-    destruct wfΣ. split => //. now depelim o0.
+    destruct wfΣ as [hu hdecls]. split => //. now depelim hdecls.
 Qed.
 
 Lemma weakening_env_lookup_on_global_env `{checker_flags} {gc : GuardChecker} P Σ Σ' c decl :
@@ -505,10 +504,10 @@ Section Helpers.
     cumul_predicate (fun Γ t u A => @cumulSpec0 cf gc typing Σx Γ Conv t u A)
       (compare_universe Σx Conv) Γ p p' ptel ps.
   Proof using cf gc Σ0 φ Σ' ext.
-    intros [Hpars [Huniv [Hctx [_ Hret]]]].
+    intros [Hpars [[Huniv] [Hctx [_ Hret]]]].
     refine (_ , (_ , (Hctx , _))).
     - now apply cumul_ctx_inst_wk.
-    - eapply cmp_universe_instance_impl; tea.
+    - constructor. eapply cmp_universe_instance_impl; tea.
       now eapply subrel_lookup_agree_cmp_universe.
     - now apply Hret.
   Qed.
@@ -526,6 +525,10 @@ Section Helpers.
   Lemma csort_wk pb s s' : compare_sort Σ pb s s' -> compare_sort Σx pb s s'.
   Proof using cf Σ0 φ Σ' ext. apply subrelations_compare_lookup_agree; tea. Qed.
 
+  Lemma lsort_wk s s' : leq_sort (global_ext_constraints Σ) s s' ->
+    leq_sort (global_ext_constraints Σx) s s'.
+  Proof using cf Σ0 φ Σ' ext. exact (csort_wk Cumul s s'). Qed.
+
   (** As in [PCUICCumulSize.all2_mfix_conj]: the element predicate mentions
       [fix_context mfix], the very list the [All2] ranges over, so the
       induction has to be run with that context as a separate parameter. *)
@@ -533,17 +536,17 @@ Section Helpers.
     All2 (fun d d' =>
       (CPw Σ Conv Γ d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
       (CPw Σ Conv (Γ ,,, Δ) d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype))) ×
-      d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix' ->
+      Box (d.(rarg) = d'.(rarg)) × Box (eq_binder_annot d.(dname) d'.(dname))
+      × Box (compare_sort Σ Conv d.(dsort) d'.(dsort))) mfix mfix' ->
     All2 (fun d d' =>
       (@cumulSpec0 cf gc typing Σx Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
       (@cumulSpec0 cf gc typing Σx (Γ ,,, Δ) Conv d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype))) ×
-      d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σx Conv d.(dsort) d'.(dsort)) mfix mfix'.
+      Box (d.(rarg) = d'.(rarg)) × Box (eq_binder_annot d.(dname) d'.(dname))
+      × Box (compare_sort Σx Conv d.(dsort) d'.(dsort))) mfix mfix'.
   Proof using cf gc Σ0 φ Σ' ext.
     intro H. induction H as [|x y l l' r rs IH]; constructor.
     - destruct r as [[_ Hty] [[_ Hbod] [Hrarg [Hname Hsort]]]].
-      refine (_ , (_ , (Hrarg , (Hname , csort_wk Conv _ _ Hsort)))).
+      refine (_ , (_ , (Hrarg , (Hname , box (csort_wk Conv _ _ (unbox Hsort)))))).
       + now apply Hty.
       + now apply Hbod.
     - exact IH.
@@ -555,6 +558,19 @@ Section Helpers.
       (compare_sort Σx Conv) Γ mfix mfix'.
   Proof using cf gc Σ0 φ Σ' ext.
     exact (all2_mfix_wk Γ (fix_context mfix) mfix mfix').
+  Qed.
+
+  Lemma cummfix_up_wk Γ (mfix mfix' : mfixpoint) :
+    cumul_mfixpoint_up (CPw Σ Conv) (leq_sort (global_ext_constraints Σ)) Γ mfix mfix' ->
+    cumul_mfixpoint_up (fun Γ t u A => @cumulSpec0 cf gc typing Σx Γ Conv t u A)
+      (leq_sort (global_ext_constraints Σx)) Γ mfix mfix'.
+  Proof using cf gc Σ0 φ Σ' ext.
+    unfold cumul_mfixpoint_up.
+    intro H. induction H as [|x y l l' r rs IH]; constructor.
+    - destruct r as [[_ Hty] [Hbody [Hrarg [Hname Hsort]]]].
+      refine (_ , (Hbody , (Hrarg , (Hname , box (lsort_wk _ _ (unbox Hsort)))))).
+      now apply Hty.
+    - exact IH.
   Qed.
 
   Lemma cumprims_wk Γ p p' :
@@ -649,8 +665,8 @@ End Helpers.
 Create HintDb wk.
 #[local] Hint Resolve lt_wk wfl_wk odt_wk odb_wk ctxi_wk csc_wk cbt_wk
   prim_wk isrel_wk isirrel_wk all3_wk cumul_ctx_inst_wk
-  cumpred_wk cumbrs_wk cummfix_wk cumprims_wk
-  wfsort_wk wfuniv_wk cie_wk csort_wk cui_wk cindu_wk cctru_wk
+  cumpred_wk cumbrs_wk cummfix_wk cummfix_up_wk cumprims_wk
+  wfsort_wk wfuniv_wk cie_wk csort_wk lsort_wk cui_wk cindu_wk cctru_wk
   wffix_wk wfcofix_wk fixg_wk cofixg_wk obs_wk
   dconst_wk dind_wk dctor_wk dproj_wk primc_wk : wk.
 
@@ -686,7 +702,10 @@ Proof using Type.
   - eapply type_Fix; eauto with wk.
   - eapply type_CoFix; eauto with wk.
   - eapply type_Prim; eauto with wk.
-  - eapply type_Cumul; eauto with wk.
+  - eapply type_Conv; eauto with wk.
+  - eapply type_Up; eauto with wk.
+  - eapply type_Raise; eauto with wk.
+  - eapply type_Lower; eauto with wk.
   (* --- the 29 cumulSpec0 constructors --------------------------------- *)
   - eapply cumul_Trans; eauto with wk.
   - eapply cumul_Sym; eauto with wk.
@@ -721,6 +740,16 @@ Proof using Type.
   - eapply cumul_PI; eauto with wk.
   - eapply cumul_η_fun; eauto with wk.
   - eapply cumul_η_record; eauto with wk.
+  - eapply cumul_Raise; eauto with wk.
+  - eapply cumul_Lower; eauto with wk.
+  - eapply cumul_Up; eauto with wk.
+  - eapply cumul_up_refl; eauto with wk.
+  - eapply cumul_up_up; eauto with wk.
+  - eapply cumul_up_Prod; eauto with wk.
+  - eapply cumul_up_dom; eauto with wk.
+  - eapply cumul_case_up; eauto with wk.
+  - eapply cumul_fix_up; eauto with wk.
+  - eapply cumul_cofix_up; eauto with wk.
 Qed.
 
 (** ** The two judgements, packaged for a general [Σ : global_env_ext]. *)
@@ -976,20 +1005,24 @@ Hint Unfold weaken_env_prop weaken_env_prop_gen : pcuic.
 #[export]
 Hint Resolve weaken_wf_local | 100 : pcuic.
 
-(** Stability of the production criterion uses lookup weakening. *)
-#[global] Instance comparison_positivity_stable
+(** Stability of the production criterion uses lookup weakening. The instance
+    is opt-in, as the criterion itself is: import this module where the
+    production criterion is meant. *)
+#[export] Instance comparison_positivity_stable
     {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} :
     @PositivityStable (comparison_positivity_criterion (cumulSpec0 typing)).
 Proof.
   constructor.
   - intros Σ Σ' φ kn md i T agreement positive.
-    eapply comparison_positive_constructor_impl; [| | | | |exact positive].
+    eapply comparison_positive_constructor_impl; [| | | | | |exact positive].
     + intros. now eapply positivity_reduction_lookup.
     + intros univs Γ pb t u A converted.
       exact (weakening_env_cumulSpec0_lookup (Σ, univs) Γ pb t u A converted Σ' agreement).
     + intros. now eapply positivity_reduction_lookup.
     + intros. now eapply lookup_agree_declared_inductive.
     + intros. now eapply positivity_lookup_fresh.
-  - intros Σ kn source target i T universes arities positive.
+    + intros Γ t captures. eapply nested_capture_free_lookup; [|exact captures].
+      intros name fresh. eapply positivity_lookup_fresh; eassumption.
+  - intros Σ kn source target i T universes arities signature positive.
     eapply comparison_positive_constructor_block_transport; eassumption.
 Qed.
