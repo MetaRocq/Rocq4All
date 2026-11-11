@@ -3496,4 +3496,74 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Example r11_C1_refused : r10_verdicts (r10_blk (cvc_list (r10_ctx (r9_lam r9_T) (idx_succ (tRel 0))))) = (false, false, false).
   Proof. vm_compute; reflexivity. Qed.
 
+
+  (** ** Run 12 (D): dependent containers.  A key argument is checked
+      against the parameter type instantiated by the earlier arguments
+      ([mvp_dargs_capb]); that type must be closed and block-free, so an
+      earlier argument occurring in a later parameter type is a closed
+      argument ([mvp_dsafe_argb]).  [m_sigT (A : Type0) (P : A -> Type0)]. *)
+  Definition r12_t0 := Sort.type0. Definition r12_t1 := Sort.type1.
+  Definition r12_prod_name : kername := (MPfile [], "m_prod").
+  Definition r12_sig_name : kername := (MPfile [], "m_sigT").
+  Definition r12_P0 := {| nb_name := nm_name; nb_sort := r12_t1; nb_type := tSort r12_t0 |}.
+  Definition r12_prod_block := nested_declaration_block r12_prod_name Monomorphic_ctx [r12_P0; r12_P0]
+    [{| nbv_name := "prod"; nbv_captures := []; nbv_indices := []; nbv_sort := r12_t0;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("pair", ncv_argument nm_name r12_t0 r12_t0 (nfv_constant (tRel 1))
+          (ncv_argument nm_name r12_t0 r12_t0 (nfv_constant (tRel 1)) (ncv_result [tRel 3; tRel 2])))] |}] [].
+  Definition r12_PP := {| nb_name := nm_name; nb_sort := r12_t1;
+    nb_type := tProd nm_name r12_t0 r12_t1 (tRel 0) (tSort r12_t0) |}.
+  Definition r12_sig_block := nested_declaration_block r12_sig_name Monomorphic_ctx [r12_P0; r12_PP]
+    [{| nbv_name := "sigT"; nbv_captures := []; nbv_indices := []; nbv_sort := r12_t0;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("existT", ncv_argument nm_name r12_t0 r12_t0 (nfv_constant (tRel 1))
+          (ncv_argument nm_name r12_t0 r12_t0
+             (nfv_constant (tApp nm_name r12_t0 r12_t1 (tRel 2) (tSort r12_t0) (tRel 1) (tRel 0)))
+             (ncv_result [tRel 3; tRel 2])))] |}] [].
+  Definition r12_env := (r12_sig_name, InductiveDecl r12_sig_block) :: (r12_prod_name, InductiveDecl r12_prod_block) :: pbox_env.
+  Definition r12_prodt a b := tInd (mkInd r12_prod_name 0) [] [a; b].
+  Definition r12_sigt a p := tInd (mkInd r12_sig_name 0) [] [a; p].
+  Definition r12_T := tInd (mkInd nm_source 0) [] [].
+  Definition r12_lam b := tLambda nm_name r12_t0 r12_t1 nmc_nat (tSort r12_t0) b.
+  Definition r12_view nm ctors := {| nbv_name := nm; nbv_captures := []; nbv_indices := []; nbv_sort := r12_t0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant; nbv_constructors := ctors |}.
+  Definition r12_arg F rest := ncv_argument nm_name r12_t0 r12_t0 F rest.
+  Definition r12_blk F := nested_declaration_block nm_source Monomorphic_ctx []
+    [r12_view "T" [("leaf", ncv_result []); ("node", r12_arg (nfv_constant F) (ncv_result []))]] [].
+  Definition r12_verdicts md :=
+    (mvp_block_okb_x r12_env nm_source md, mvp_env_okb_x ((nm_source, InductiveDecl md) :: r12_env),
+     mvp_env_okb_n [] ((nm_source, InductiveDecl md) :: r12_env)).
+  Definition r12_tg := mvp_target_name r12_env nm_source.
+  Definition r12_compile md := mvp_compile r12_env nm_source r12_tg md.
+  Example r12_env_ok : mvp_env_okb r12_env = true.
+  Proof. vm_compute; reflexivity. Qed.
+  (** [node (s : m_sigT nat (fun _ => T))] and its hand un-nested block. *)
+  Definition r12_D1 := r12_blk (r12_sigt nmc_nat (r12_lam r12_T)).
+  Definition r12_D1_hand := nested_declaration_block nm_source Monomorphic_ctx []
+    [r12_view "T" [("leaf", ncv_result []); ("node", r12_arg (nfv_recursive 1 []) (ncv_result []))];
+     r12_view "S" [("existT", r12_arg (nfv_constant nmc_nat) (r12_arg (nfv_recursive 0 []) (ncv_result [])))]] [].
+  Example r12_D1_accepted : r12_verdicts r12_D1 = (true, true, true)
+    /\ r12_verdicts r12_D1_hand = (true, true, true)
+    /\ eqb (r9_shape (r12_compile r12_D1)) (r9_shape (r12_compile r12_D1_hand)) = true.
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** A dependent container inside another container: [m_prod nat (m_sigT
+      nat (fun _ => T))]; the inner copy comes first in the target. *)
+  Definition r12_D2 := r12_blk (r12_prodt nmc_nat (r12_sigt nmc_nat (r12_lam r12_T))).
+  Definition r12_D2_hand := nested_declaration_block nm_source Monomorphic_ctx []
+    [r12_view "T" [("leaf", ncv_result []); ("node", r12_arg (nfv_recursive 2 []) (ncv_result []))];
+     r12_view "S" [("existT", r12_arg (nfv_constant nmc_nat) (r12_arg (nfv_recursive 0 []) (ncv_result [])))];
+     r12_view "P" [("pair", r12_arg (nfv_constant nmc_nat) (r12_arg (nfv_recursive 1 []) (ncv_result [])))]] [].
+  Example r12_D2_accepted : r12_verdicts r12_D2 = (true, true, true)
+    /\ r12_verdicts r12_D2_hand = (true, true, true)
+    /\ eqb (r9_shape (r12_compile r12_D2)) (r9_shape (r12_compile r12_D2_hand)) = true
+    /\ r12_verdicts (r12_blk (cvc_list (r12_sigt nmc_nat (r12_lam r12_T)))) = (true, true, true)
+    /\ r12_verdicts (r12_blk (r12_sigt nmc_nat (r12_lam (cvc_list r12_T)))) = (true, true, true).
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Refused neighbours: the first argument mentions the block and occurs
+      in the type of the second parameter. *)
+  Example r12_D_refused :
+    r12_verdicts (r12_blk (r12_sigt r12_T (r12_lam r12_T))) = (false, false, false)
+    /\ r12_verdicts (r12_blk (r12_sigt (cvc_list r12_T) (r12_lam nmc_nat))) = (false, false, false).
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+
 End ModelNestedEnvTests.

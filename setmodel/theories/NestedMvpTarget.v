@@ -3879,8 +3879,71 @@ Definition mvp_arg_old_capb (caps : list nested_binder) (ui : Instance.t) (a : t
 Lemma mvp_arg_capb_of_old caps ui a p : mvp_arg_old_capb caps ui a p -> mvp_arg_capb caps ui a p.
 Proof. intros h. apply mvp_arg_capb_of_r9. move: h. rewrite /mvp_arg_old_capb /mvp_arg_r9_capb. by move=> ->. Qed.
 
-Definition mvp_args_capb (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+(** Run 11: the check of the key arguments of a key against the raw
+    (closed) parameter types, frozen under its own name at run 12. *)
+Definition mvp_args_r11_capb (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
   forallb2 (mvp_arg_capb caps k.1.2) k.2 (List.rev cmd.(ind_params)) && mvp_cap_telescope_okb caps.
+
+(** Run 12 (D): dependent key arguments.  Argument [i] is checked by the
+    same classes against the parameter type instantiated by the earlier
+    arguments, [T_i = subst prev 0 (p_i@[ui])] ([prev] most recent first).
+    Decidable restriction: [T_i] is assumption-typed, closed, universe-closed,
+    universe-free and inferred to be a type in the source environment, and an
+    earlier argument whose variable occurs in [p_i@[ui]] is a closed-class
+    argument (closed, universe-closed, typed in the source environment, hence
+    block-free).  So [T_i] is closed and block-free. *)
+Definition mvp_inst_decl (ui : Instance.t) (s : list term) (p : context_decl) : context_decl :=
+  vass p.(decl_name) p.(decl_sort) (subst s 0 (subst_instance ui p.(decl_type))).
+
+Definition mvp_dsafe_argb (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  mvp_closed_arg_okb ui a p || mvp_up_arg_okb ui a p.
+
+Definition mvp_ddeps_okb (safe : list bool) (t : term) : bool :=
+  forallb (fun j => nth j safe false || noccur_between j 1 t) (seq 0 #|safe|).
+
+Definition mvp_dtype_okb (T : term) : bool :=
+  closedn 0 T && closedu 0 T && mvp_ufreeb ue T &&
+  match mvp_infer (lookup_global D) mvp_mono_inst [] T with Some (tSort _) => true | _ => false end.
+
+Fixpoint mvp_dargs_go (caps : list nested_binder) (ui : Instance.t) (prev : list term) (safe : list bool)
+  (args : list term) (ps : context) : bool :=
+  match args, ps with
+  | [], [] => true
+  | a :: args, p :: ps =>
+    is_assumption p && mvp_dtype_okb (mvp_inst_decl ui prev p).(decl_type) &&
+    mvp_ddeps_okb safe (subst_instance ui p.(decl_type)) &&
+    mvp_arg_capb caps ui a (mvp_inst_decl ui prev p) &&
+    mvp_dargs_go caps ui (a :: prev) (mvp_dsafe_argb ui a (mvp_inst_decl ui prev p) :: safe) args ps
+  | _, _ => false
+  end.
+
+Definition mvp_dargs_capb (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+  mvp_dargs_go caps k.1.2 [] [] k.2 (List.rev cmd.(ind_params)) && mvp_cap_telescope_okb caps.
+
+Definition mvp_args_capb (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+  mvp_args_r11_capb caps k cmd || mvp_dargs_capb caps k cmd.
+
+Lemma mvp_args_capb_of_r11 caps k cmd : mvp_args_r11_capb caps k cmd -> mvp_args_capb caps k cmd.
+Proof. rewrite /mvp_args_capb. by move=> ->. Qed.
+
+Lemma mvp_args_capb_telescope caps k cmd : mvp_args_capb caps k cmd -> mvp_cap_telescope_okb caps.
+Proof. rewrite /mvp_args_capb /mvp_args_r11_capb /mvp_dargs_capb. by move=> /orP [/andP [_ ->]|/andP [_ ->]]. Qed.
+
+Lemma mvp_dargs_go_in caps ui prev safe args ps a : mvp_dargs_go caps ui prev safe args ps -> In a args ->
+  exists p, mvp_arg_capb caps ui a p.
+Proof.
+  elim: args ps prev safe => [|a0 args ih] [|p ps] prev safe //=.
+  move=> /andP [/andP [_ h1] h2] [<-|hin]; [by exists (mvp_inst_decl ui prev p)|exact (ih _ _ _ h2 hin)].
+Qed.
+
+(** Every argument accepted by [mvp_args_capb] passes a per-argument class. *)
+Lemma mvp_args_capb_in caps k cmd a : mvp_args_capb caps k cmd -> In a k.2 -> exists p, mvp_arg_capb caps k.1.2 a p.
+Proof.
+  rewrite /mvp_args_capb /mvp_args_r11_capb /mvp_dargs_capb. move=> /orP [/andP [h _]|/andP [h _]] hin.
+  - move: h. generalize (List.rev (ind_params cmd)). elim: (k.2) hin => [|a0 l ih] hin [|p ps] //=.
+    move=> /andP [h1 h2]. destruct hin as [<-|hin]; [by exists p|exact (ih hin _ h2)].
+  - exact (mvp_dargs_go_in _ _ _ _ _ _ _ h hin).
+Qed.
 
 (** Run 9, stage 2: the previous check of the key arguments of a key, kept
     under its own name, and the lemma "previous implies current". *)
@@ -3889,7 +3952,8 @@ Definition mvp_args_r9_capb (caps : list nested_binder) (k : mvp_key) (cmd : mut
 
 Lemma mvp_args_capb_of_r9 caps k cmd : mvp_args_r9_capb caps k cmd -> mvp_args_capb caps k cmd.
 Proof.
-  rewrite /mvp_args_r9_capb /mvp_args_capb. move=> /andP [h ->]. rewrite andb_true_r.
+  intros h. apply mvp_args_capb_of_r11. move: h.
+  rewrite /mvp_args_r9_capb /mvp_args_r11_capb. move=> /andP [h ->]. rewrite andb_true_r.
   move: h. generalize (List.rev (ind_params cmd)). elim: (k.2) => [|a l ih] [|p ps] //=.
   move=> /andP [h1 h2]. by rewrite (mvp_arg_capb_of_r9 _ _ _ _ h1) (ih _ h2).
 Qed.
@@ -3928,7 +3992,8 @@ Qed.
 
 Lemma mvp_args_okb_capb k cmd : mvp_args_okb k cmd -> mvp_args_capb [] k cmd.
 Proof.
-  rewrite /mvp_args_okb /mvp_args_capb /mvp_cap_telescope_okb. cbn [forallb]. rewrite andb_true_r.
+  intros h. apply mvp_args_capb_of_r11. move: h.
+  rewrite /mvp_args_okb /mvp_args_r11_capb /mvp_cap_telescope_okb. cbn [forallb]. rewrite andb_true_r.
   generalize (List.rev cmd.(ind_params)) => l'. generalize k.2 => l. generalize k.1.2 => ui.
   induction l as [|a l IH] in l' |- *; destruct l' as [|p l']; cbn; try easy.
   move/andP => [ha hl]. by rewrite (mvp_arg_okb_capb _ _ _ ha) (IH _ hl).

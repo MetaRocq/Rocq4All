@@ -824,6 +824,11 @@ occurrence is accepted by `_n`; still refused: (U) a lift around a container occ
 containers with a dependent parameter telescope (`sigT (A) (P : A -> Type)`), because each key argument is
 checked against the raw (closed) parameter type. M1-M3 all need (D) and (U). Handoff: "run 11 stage 3".
 
+Item 3, run 12 stage 1 (2026-11-11): (D) DONE. Dependent container telescopes (`m_sigT nat (fun _ => T)`, also
+nested inside another container) are accepted: each key argument is checked against the parameter type
+instantiated by the earlier arguments (`mvp_dargs_capb`, gate `old || new`). Restriction: an earlier argument
+occurring in a later parameter type must be closed and block-free. Handoff: "run 12 stage 1".
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

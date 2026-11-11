@@ -10107,6 +10107,55 @@ Admitted/admit/Axiom/Parameter in the diffs.
 
 ### Item 3, run 11 stage 3: M1 measured, design note for normalization interleaved with copies, 2026-11-11
 
+**RESUME HERE (run 12 stage 1: (D) DONE, 2026-11-11).** Dependent container telescopes are accepted.
+Coordinator's question checked first (true, no obstruction): the container model already reads each parameter
+in the instantiated telescope: `pars_fit g mdecl w args` is `tsat g w (ptel mdecl) junk (firstn npars args)`
+(ModelSound.v), and `tsat` (ModelTelescope.v) interprets the type of parameter i in `scons b_{i-1} (.. γ)`.
+Before run 12 this was used only trivially, because every accepted parameter type was closed.
+
+*Gate* (NestedMvpTarget.v, Section CopyChecks). `mvp_args_capb := mvp_args_r11_capb || mvp_dargs_capb`. The old
+check is frozen as `mvp_args_r11_capb` with `mvp_args_capb_of_r11`; `mvp_args_capb_of_r9` and `mvp_args_okb_capb`
+go through it. `mvp_dargs_go caps ui prev safe args ps` walks the telescope. For argument a_i at parameter p_i:
+(1) `is_assumption p_i`; (2) the instantiated type
+`T_i := (mvp_inst_decl ui prev p_i).(decl_type) = subst prev 0 (p_i.(decl_type)@[ui])` passes `mvp_dtype_okb`:
+closedn 0, closedu 0, `mvp_ufreeb ue`, and `mvp_infer [] T_i = Some (tSort _)`; (3) `mvp_ddeps_okb safe
+(p_i.dt@[ui])`: every earlier argument whose de Bruijn variable occurs in the raw type is *safe*, i.e. accepted
+by `mvp_dsafe_argb` = `mvp_closed_arg_okb || mvp_up_arg_okb` (closed, universe-closed, typed in the
+environment without the block); (4) `mvp_arg_capb caps ui a_i (mvp_inst_decl ui prev p_i)`, the unchanged class
+checks at the instantiated decl. **Restriction (decidable, documented):** an earlier argument that occurs in a
+later parameter type must be a closed block-free argument (`A` in `sigT A P` is e.g. `nat`, `unit`, a sort type),
+and every instantiated parameter type must be closed and block-free. Refused neighbours (tests):
+`sigT T (fun _ => T)`, `sigT (list T) (fun _ => nat)`.
+
+*Typing* (NestedMvpCtorTyping.v). `copy_ptype_ok T` packs what the per-argument lemmas needed from
+`In p cmd.(ind_params)` (swap-fixed, well-formed sort, well-formed product codomain sort); `copy_arg_tgt*_g`
+take it, and `copy_arg_tgt*` keep their old statements as wrappers. `copy_dtype_ok` derives it from
+`mvp_dtype_okb` through `mvp_infer_sound` and `typing_fixed`. `copy_dsubslet` builds the substitution step by
+step with `cons_let_ass` (the condition is typing at `subst0 s T`, the instantiated type). `copy_subslet_tgt`
+(same statement) splits on the r11 disjunct: old proof via `subslet_closed`, new via `copy_dsubslet`.
+`copy_args_all` now takes the r11 disjunct explicitly (its only user is `copy_subslet_tgt`); `copy_caps_ok` uses
+`mvp_args_capb_telescope`.
+
+*τ* (ModelNestedTauSource.v). Per-argument body extracted as `tau_arg_of_capb` (any ui, any decl).
+`tau_args_of_capb` now states the r11 disjunct. New in Section KeyFit: `tau_dsafe t := closedu 0 t /\ tau_free
+tg 0 t`, the inductive `tau_dargs ui prev args ps`, `tau_dsafe_interp` (a safe term denotes the same set in the
+target genv at `wt`/any env and in the container genv at `siv ui v`/any env), `tau_dargs_tsat` (chain:
+`tau_arg_mem` at the instantiated decl with env `γ1 i := γ (i + #|prev|)`, then `interp_subst_list`, then
+`interp_noccur` with `P k := noccur_between k 1 (p.dt@[ui])`, then `interp_closedu_instance`), and
+`tau_key_args := Forall2 .. \/ tau_dargs .. []` with `tau_key_pars_fit_any`. Outside: `tau_dargs_of_go`,
+`tau_key_args_of_capb`; the copy-transfer call site uses them; `tau_inner_copy_ref` uses `mvp_args_capb_in`.
+
+*Evidence.* ModelNestedEnvTests.v, `r12_*` (vm_compute on verdicts, never on the elaborated environment):
+`r12_D1_accepted` (`m_sigT nat (fun _ => T)`, verdicts `(block_okb_x, env_x, env_n)` = (t,t,t), and the target
+equals, up to names (`r9_shape`), the target of the hand un-nested block T/S); `r12_D2_accepted`
+(`m_prod nat (m_sigT nat (fun _ => T))` equals the hand block T/S/P, where the inner copy comes first; also
+`list (m_sigT nat (fun _ => T))` and `m_sigT nat (fun _ => list T)` accepted); `r12_D_refused`. Previous targets
+unchanged: `mvp_compile` does not read the gate, and the old gate implies the new one (`mvp_args_capb_of_r11`). All
+earlier tests in the file still pass.
+
+*Next.* (U) (`tUp type0 type1 (list (pbox (λ_.T)))` in field position), then interleaved normalization and
+M1–M3, per the work order of run 12.
+
 **RESUME HERE (run 11 stage 3, measurement and design only, no code).** C1 (`fa99b859f`) and C4 (`ab0de8373`) are
 committed and green (whole setmodel build `MKALL_EXIT=0`, PA10 27 `Z.*` + 33 primitive, `fullchain_g7.sh r11` at
 `ab0de8373`). Work item 2 was started by measurement probes (scratch, not committed), with these results.
