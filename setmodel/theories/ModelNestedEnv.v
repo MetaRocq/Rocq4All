@@ -640,53 +640,36 @@ Lemma mvp_occurrences_okb_bounded {cf : checker_flags} univs retro rest kn md (g
 Proof.
   intros wfr IH hbd hfo copy. set (tg := mvp_target_name rest kn) in *.
   rw /mvp_occurrences_okb. apply forallb_forall. intros k hk. have hk0 := hk.
-  apply mvp_dedup_incl in hk. apply in_app_or in hk as [hk|hk].
-  { destruct (mvp_inner_keys_inv _ _ _ _ _ hk) as (b & c & Ξ1 & d & Ξ2 & ind' & u' & args' & a & n & t' & ind & g0 & hb & hc & e & hd & ha & hi & ho).
-    have hdin : In d (cstr_args c) by apply in_rev; rewrite e; apply in_or_app; right; left.
-    move: hbd => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hdin) hbd.
-    move: hfo => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hdin) /andP [htg _].
-    rewrite hd in hbd htg. cbn in hbd, htg. move/andP: hbd => [_ hbd]. move/andP: htg => [_ htg].
-    move: hbd => /forallb_forall /(_ a ha) hba. move: htg => /forallb_forall /(_ a ha) hta.
-    (* run 9 stage 3: the inner occurrence is the argument, or the body of
-       a lambda argument *)
-    destruct (mvp_inner_view_inv _ _ _ _ _ _ hi) as [(-> & -> & _)|(-> & _ & _ & na & sA & sS & A & B & ->)].
-    - move: ho. rw /mvp_occurrence0.
-      destruct (mvp_iocc rest kn a) eqn:hn; [|discriminate].
-      destruct (_ <=? _); [|discriminate].
-      destruct a; try discriminate. intros e0. inversion e0. subst.
-      exact (mvp_occ_key_certb univs retro rest kn md g _ _ _ _ _ wfr IH hn hba hta).
-    - cbn in hba, hta. move/andP: hba => [_ hba]. move/andP: hta => [_ hta].
-      move: ho. rw /mvp_occurrence0.
-      destruct (mvp_iocc rest kn t') eqn:hn; [|discriminate].
-      destruct (_ <=? _); [|discriminate].
-      destruct t'; try discriminate. intros e0. inversion e0. subst.
-      exact (mvp_occ_key_certb univs retro rest kn md g _ _ _ _ _ wfr IH hn hba hta). }
-  apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [b [<- hb]].
-  apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [c [<- hc]].
-  rw /mvp_ctor_keys in hk.
-  destruct (mvp_field_keys_inv _ _ _ _ _ _ _ hk) as [d [q [ind [hd ho]]]].
-  apply in_rev in hd.
-  move: hbd => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd) hbd.
-  move: hfo => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd) /andP [htg _].
-  move: ho. rw /mvp_occurrence.
-  destruct (mvp_iocc rest kn (decl_type d)) eqn:hn; [|discriminate].
-  destruct (_ <=? q); [|discriminate].
-  destruct (decl_type d) eqn:et; try discriminate.
-  rename ind0 into ind'. rewrite ?et in hn.
-  intros [= <- e2]. subst k.
+  (* run 9 stage 4: the key of an occurrence reachable from a field *)
+  destruct (mvp_keys_inv_reach rest kn tg md k hk) as (b & c & Ξ1 & d & Ξ2 & q & t & ind & args & hb & hc & e & hr & ho & et & _ & _).
+  have hdin : In d (cstr_args c) by apply in_rev; rewrite e; apply in_or_app; right; left.
+  move: hbd => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hdin) hbd.
+  move: hfo => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hdin) /andP [htg _].
+  have [hbt htt] : ind_occ_ok (kn_bounded kn #|md.(ind_bodies)|) t /\ no_ind_occ tg t.
+  { refine (mvp_reach_pres rest kn (fun t => ind_occ_ok (kn_bounded kn #|md.(ind_bodies)|) t /\ no_ind_occ tg t) _ _ _ _ _ _ _ hr (conj hbd htg)).
+    - intros ind0 u0 args0 a0 [h1 h2] ha0. cbn in h1, h2. move/andP: h1 => [_ h1]. move/andP: h2 => [_ h2].
+      split; [exact (proj1 (forallb_forall _ _) h1 a0 ha0)|exact (proj1 (forallb_forall _ _) h2 a0 ha0)].
+    - intros na sA sS A B b0 [h1 h2]. cbn in h1, h2. move/andP: h1 => [_ h1]. move/andP: h2 => [_ h2]. by split. }
+  clear hr hbd htg. subst t. destruct k as [[km ui] kargs]. cbn in hbt, htt.
   set (g0 := mvp_first_occ rest kn (List.rev (cstr_args c))) in *.
-  have ekc : map (fun a => mvp_arg_c rest kn tg md g0 q (mvp_occ_captures rest q (tInd ind' ui args)) a) (firstn (mvp_ind_npars rest ind' args) args)
-    = map (fun a => nested_map_names (mvp_rename kn tg) (mvp_abstract (mvp_occ_captures rest q (tInd ind' ui args)) q a)) (firstn (mvp_ind_npars rest ind' args) args).
+  have [hn hle] := mvp_occurrence_some _ _ _ _ _ _ _ ho.
+  move: ho. rewrite /mvp_occurrence hn (proj2 (Nat.leb_le _ _) hle) /=.
+  intros e0. injection e0 as ekm ekargs. subst km kargs.
+  set (cs := mvp_occ_captures rest q (tInd ind ui args)) in *.
+  have ekc : map (fun a => mvp_arg_c rest kn tg md g0 q cs a) (firstn (mvp_ind_npars rest ind args) args)
+    = map (fun a => nested_map_names (mvp_rename kn tg) (mvp_abstract cs q a)) (firstn (mvp_ind_npars rest ind args) args).
   { destruct (mvp_iocc_split _ _ _ _ _ hn) as (cdecl & body & hlk & _).
-    have hcmd0 : mvp_container rest (inductive_mind ind', ui,
-        map (fun a => mvp_arg_c rest kn tg md g0 q (mvp_occ_captures rest q (tInd ind' ui args)) a) (firstn (mvp_ind_npars rest ind' args) args)) = Some cdecl
+    have hcmd0 : mvp_container rest (inductive_mind ind, ui,
+        map (fun a => mvp_arg_c rest kn tg md g0 q cs a) (firstn (mvp_ind_npars rest ind args) args)) = Some cdecl
       by rw /mvp_container /= hlk.
     destruct (proj1 (proj1 (mvp_copy_okb_spec rest kn tg md) copy) _ _ hk0 hcmd0) as (_ & hargs0 & _).
-    refine (mvp_args_okb_arg_c None rest tg md kn _ q _ _ (inductive_mind ind') ui cdecl _ _).
+    refine (mvp_args_okb_arg_c None rest tg md kn _ q _ _ (inductive_mind ind) ui cdecl _ _).
     - move: (mvp_target_name_fresh rest kn) => /fresh_global_iff_lookup_global_None. exact.
     - apply/mvp_args_okb_spec. exact hargs0. }
   rewrite ekc.
-  exact (mvp_occ_key_certb univs retro rest kn md g _ _ _ _ _ wfr IH hn hbd htg).
+  have hbt' : ind_occ_ok (kn_bounded kn #|md.(ind_bodies)|) (tInd ind ui args) by exact hbt.
+  have htt' : no_ind_occ tg (tInd ind ui args) by exact htt.
+  exact (mvp_occ_key_certb univs retro rest kn md g _ _ _ _ _ wfr IH hn hbt' htt').
 Qed.
 
 Theorem mvp_occurrences_okb_typed {cf : checker_flags} univs retro rest kn md (g : genv) :

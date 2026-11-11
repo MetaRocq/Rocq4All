@@ -1254,6 +1254,20 @@ Lemma mvp_reach_inv g q t q2 t2 : mvp_reach g q t q2 t2 ->
   (q2 = q /\ t2 = t) \/ exists q1 t1, mvp_step g q t q1 t1 /\ mvp_reach g q1 t1 q2 t2.
 Proof. destruct 1; [left; split; reflexivity|right; eauto]. Qed.
 
+(** A property inherited by the arguments of an inductive type and by the
+    body of a lambda holds along reachability. *)
+Lemma mvp_reach_pres (P : term -> Prop) g q t q2 t2 :
+  (forall ind u args a, P (tInd ind u args) -> In a args -> P a) ->
+  (forall na sA sS A B b, P (tLambda na sA sS A B b) -> P b) ->
+  mvp_reach g q t q2 t2 -> P t -> P t2.
+Proof.
+  intros hI hL. induction 1 as [|q t q1 t1 q2 t2 hs hr IH]; [done|]. intros hp. apply IH.
+  destruct hs as (ind & u & args & a & n & -> & _ & ha & hv & ->).
+  have hpa := hI _ _ _ _ hp (mvp_in_firstn _ _ _ ha).
+  destruct (mvp_inner_view_inv _ _ _ _ hv) as [(_ & e & _)|(_ & _ & _ & na & sA & sS & A & B & e)]; subst; [done|].
+  exact (hL _ _ _ _ _ _ hpa).
+Qed.
+
 (** [K] contains the key of every occurrence reachable from [t]. *)
 Definition mvp_closed_keys (K : list mvp_key) (g q : nat) (t : term) : Prop :=
   forall q2 t2 ind k, mvp_reach g q t q2 t2 -> mvp_occ_k K g q2 t2 = Some (ind, k) -> In k K.

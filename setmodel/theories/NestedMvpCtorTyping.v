@@ -1473,13 +1473,29 @@ Proof.
   exact (mvp_key_levels k cmd hcm l hl).
 Qed.
 
+(** Run 9 stage 4 (D1): an occurrence reachable from a typed term is typed
+    (in some context): each step goes to a parameter of a typed inductive
+    type, or to the body of a lambda parameter. *)
+Lemma mvp_reach_typed g q t q2 t2 : mvp_reach D kn g q t q2 t2 ->
+  forall Γ T, Σs ;;; Γ |- t : T -> exists Γ2 T2, inhabited (Σs ;;; Γ2 |- t2 : T2).
+Proof.
+  induction 1 as [q t|q t q1 t1 q2 t2 hs hr IH]; intros Γ T hty.
+  - exists Γ, T. constructor. exact hty.
+  - destruct hs as (ind & u & args & a & n & -> & _ & ha & hv & ->).
+    destruct (PCUICAlphaAdmissible.inversion_tInd hty) as [mdecl [idecl [_ [_ [_ hsp]]]]].
+    destruct (ctx_inst_in_typed _ _ _ _ _ hsp (mvp_in_firstn _ _ _ ha)) as [T0 [h0]].
+    destruct (mvp_inner_view_inv _ _ _ _ _ _ hv) as [(_ & e & _)|(_ & _ & _ & na & sA & sS & A & B & e)]; subst.
+    + exact (IH _ _ h0).
+    + destruct (mvp_lambda_body_typed _ _ _ _ h0 _ _ _ _ _ _ eq_refl) as [B' hlb]. exact (IH _ _ hlb).
+Qed.
+
 (** G2: the universe instance of a key is consistent: it is the instance of
-    a typed occurrence of the container in a source field. *)
+    a typed occurrence of the container reachable from a source field. *)
 Lemma mvp_key_consistent k cmd : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
   consistent_instance_ext Σ cmd.(ind_universes) k.1.2.
 Proof.
   intros hk hcm.
-  destruct (mvp_keys_inv D kn target md k hk) as (b & c & Ξ1 & d & Ξ2 & ind & args & hb & hc & e & hd & hm & hne).
+  destruct (mvp_keys_inv_reach D kn target md k hk) as (b & c & Ξ1 & d & Ξ2 & q & t & ind & args & hb & hc & e & hr & _ & -> & hm & hne).
   destruct (In_nth_error _ _ hb) as [i hi]. destruct (In_nth_error _ _ hc) as [j hj].
   destruct (All2_nth_sig _ _ _ _ _ hj (onConstructors (mvp_source_body _ _ hi))) as [cu [_ oc]].
   move: (hsrc) => /forallb_forall /(_ b hb) /andP [_ /forallb_forall /(_ c hc) /andP [hnd _]].
@@ -1487,17 +1503,7 @@ Proof.
   have hbd : d.(decl_body) = None by apply hbody; rewrite e; apply in_or_app; right; now left.
   destruct (sorts_local_ctx_nth _ _ _ _ _ (on_cargs oc) Ξ1 d Ξ2 e hbd) as [_ [s [hty _]]].
   cbn in hty.
-  (* run 9: the key is read off the field, or off one of its key arguments *)
-  have [Γ0 [T0 [hty0]]] : exists Γ0 T0, inhabited (Σs ;;; Γ0 |- tInd ind k.1.2 args : T0).
-  { destruct hd as [hd|(ind' & u' & args' & a & hd & hin & ha)]; rewrite hd in hty.
-    - eexists _, _. constructor. exact hty.
-    - destruct (PCUICAlphaAdmissible.inversion_tInd hty) as [mdecl [idecl [_ [_ [_ hsp]]]]].
-      destruct (ctx_inst_in_typed _ _ _ _ _ hsp hin) as [T0 [h0]].
-      destruct ha as [->|(na & sA & sS & A & B & ->)].
-      + eexists _, _. constructor. exact h0.
-      + (* stage 3: the occurrence is the body of a lambda key argument *)
-        destruct (mvp_lambda_body_typed _ _ _ _ h0 _ _ _ _ _ _ eq_refl) as [B' hlb].
-        eexists _, _. constructor. exact hlb. }
+  have [Γ0 [T0 [hty0]]] := mvp_reach_typed _ _ _ _ _ hr _ _ hty.
   destruct (PCUICAlphaAdmissible.inversion_tInd hty0) as [mdecl [idecl [_ [[hdm _] [hu _]]]]].
   have e' : mdecl = cmd.
   { move: hdm hcm. rewrite /declared_minductive /mvp_container /lookup_env /= hm.

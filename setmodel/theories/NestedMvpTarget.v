@@ -836,6 +836,19 @@ Proof.
   - intros hin. destruct (IH _ hin) as (Ξ1 & d' & Ξ2 & ind' & args & -> & h). now exists (d :: Ξ1), d', Ξ2, ind', args.
 Qed.
 
+Lemma mvp_field_keys_inv_occ g q T k : In k (mvp_field_keys Σ kn target md g q T) ->
+  exists Ξ1 d Ξ2 ind, T = Ξ1 ++ d :: Ξ2 /\ mvp_occurrence Σ kn target md g (q + #|Ξ1|) d.(decl_type) = Some (ind, k).
+Proof.
+  induction T as [|d T IH] in q |- *; [intros []|]. cbn.
+  destruct (mvp_occurrence Σ kn target md g q (decl_type d)) as [[ind k']|] eqn:e.
+  - intros [<-|hin].
+    + exists [], d, T, ind. rewrite Nat.add_0_r. by split.
+    + destruct (IH _ hin) as (Ξ1 & d' & Ξ2 & ind' & -> & h). exists (d :: Ξ1), d', Ξ2, ind'.
+      cbn. rewrite -plus_n_Sm. by split.
+  - intros hin. destruct (IH _ hin) as (Ξ1 & d' & Ξ2 & ind' & -> & h). exists (d :: Ξ1), d', Ξ2, ind'.
+    cbn. rewrite -plus_n_Sm. by split.
+Qed.
+
 (** Run 9: a key is read off a field whose type is the occurrence, or (an
     inner key) off a key argument of a field whose type is an occurrence. *)
 Lemma mvp_keys_inv k : In k (mvp_keys Σ kn target md) ->
@@ -863,6 +876,30 @@ Proof.
   apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [c [<- hc]].
   destruct (mvp_field_keys_inv _ _ _ _ hk) as (Ξ1 & d & Ξ2 & ind & args & e & hd & h).
   exists b, c, Ξ1, d, Ξ2, ind, args. repeat split; try assumption; try apply h. now left.
+Qed.
+(** Run 9 stage 4 (D1): every key is the compiled key of an occurrence
+    reachable from a source field (general depth). *)
+Lemma mvp_keys_inv_reach k : In k (mvp_keys Σ kn target md) ->
+  exists b c Ξ1 d Ξ2 q t ind args, In b md.(ind_bodies) /\ In c b.(ind_ctors) /\
+    List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 /\
+    mvp_reach Σ kn (mvp_first_occ Σ kn (List.rev c.(cstr_args))) #|Ξ1| d.(decl_type) q t /\
+    mvp_occurrence Σ kn target md (mvp_first_occ Σ kn (List.rev c.(cstr_args))) q t = Some (ind, k) /\
+    t = tInd ind k.1.2 args /\ ind.(inductive_mind) = k.1.1 /\ k.1.1 <> kn.
+Proof.
+  intros hk. apply mvp_dedup_incl in hk. apply in_app_or in hk as [hk|hk].
+  { destruct (mvp_inner_keys_inv0 Σ kn target md k hk) as (b & c & i & d & q1 & t1 & q2 & t2 & ind0 & hb & hc & hi & hst & hr & ho).
+    rewrite -mvp_occurrence_k in ho.
+    destruct (mvp_occurrence_inv _ _ _ _ _ ho) as (args & ea & hm & hne).
+    edestruct nth_error_split as (Ξ1 & Ξ2 & e & hl); [exact hi|]. subst i.
+    exists b, c, Ξ1, d, Ξ2, q2, t2, ind0, args. repeat split; try assumption.
+    econstructor; eassumption. }
+  apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [b [<- hb]].
+  apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [c [<- hc]].
+  rewrite /mvp_ctor_keys in hk.
+  destruct (mvp_field_keys_inv_occ _ _ _ _ hk) as (Ξ1 & d & Ξ2 & ind & e & ho).
+  destruct (mvp_occurrence_inv _ _ _ _ _ ho) as (args & ea & hm & hne).
+  exists b, c, Ξ1, d, Ξ2, #|Ξ1|, d.(decl_type), ind, args. repeat split; try assumption.
+  constructor.
 Qed.
 End Keys.
 
