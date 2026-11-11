@@ -7195,6 +7195,95 @@ target needs the extracted exporter or a chunked export). No
 rejection of class (ii) instance to instance, (iii) strict
 covariance, or (iv) unrelated, has been seen so far.
 
+## 120. Field retyping: what the proof needs, and a restricted grammar of field types as the fallback (decided, to review, 2026-11-11)
+
+Status: analysis only, nothing implemented. Written before any
+attempt at the lemma of 119.2, because it decides the size of the
+fragment.
+
+### 120.1 No counterexample found; why the general lemma is large
+
+`irr_free` (`PCUICAst.v`) reads sort nodes and instances and skips
+annotations. So in a field type the irrelevant level `i` can only
+enter through (a) a parameter whose own type mentions `i`, (b) an own
+occurrence of the block, (c) an annotation sort. Every other use of
+such a parameter `A : Type@{i}` at a fixed sort must go through a
+lift `tUp i k A` (otherwise a sort node with `i` would be needed), and
+two such lifts at the two instances are related by `conv_up_up`
+(`tUp 1 k (tUp 0 1 nat)` and `tUp 0 k nat`). I tried the shapes named
+by the coordinator:
+
+* a `tCase` with branches `tUp i k A`: the motive is a sort node, so
+  it is at a fixed level `k`; the two instances are convertible by
+  congruence and `conv_up_up`. Not a counterexample.
+* a `tLambda` whose DOMAIN is the moving parameter, inside an argument
+  of a constant, `P (tUp i k A) (fun x : A => x)`: the two instances
+  hold `fun x : nat => x` and `fun x : tUp 0 1 nat => x`, which no
+  congruence relates (the domains are not convertible); they are
+  equal only through function eta at the common type. Open: whether
+  the eta rule of `convSpec0` closes it.
+
+So the lemma is true in the model in general (it is `irr_parametric`),
+and I found no field accepted by `irr_free` for which it fails
+syntactically. But its proof in general is a binary relation over
+ALL typing rules ("the two instances of a term are convertible at the
+lifted type"), with a context version (a hypothesis of type `A`
+replaced by one of type `tUp s s' A`, which the context conversion
+lemmas do not cover), i.e. a development of the size of
+`PCUICContextConversionTyp.v` plus `PCUICInstTyp.v`.
+
+### 120.2 Decision: prove it on a grammar of field types, and make the check reject the rest
+
+Old text (Stage A, per constructor):
+
+    irr_free_let_bodies irr params && irr_free_context irr own c.(cstr_args)
+      && forallb (irr_free irr own) c.(cstr_indices)
+
+New text (planned): the same, and each argument type must be in the
+grammar `F`, where "moving" means a parameter whose type mentions an
+irrelevant level, or an earlier argument whose type is moving:
+
+    F ::= tProd na _ _ F F
+        | tSort s                      (s free of the irrelevant levels)
+        | a moving parameter, applied to arguments that are variables
+        | an own occurrence of the block at its parameters
+        | any term in which no moving variable occurs
+
+Retyping is then direct: `conv_up_Prod` and `conv_up_dom` for the
+first line, `type_Raise` for a parameter, `conv_upA_beta` for an
+applied family parameter, `conv_up_Ind` for an own occurrence, and
+equality for the last line. A field outside `F` makes the level
+Invariant for the quoter and rejected for the checker; nothing is
+shrunk silently, and the grammar can grow with the proof.
+
+Checked by reading (not by a run): the 14 variance blocks of the
+closure of `typing` (119.5) stay inside `F`: `list`, `option`, `prod`,
+`VarMap.t`, `Pol`, `PExpr` store parameters and own occurrences;
+`sigT`, `sig`, `ex`, `sigma` store `x : A` and `P x` with `P` a family
+parameter applied to a variable; `eq`, `DefaultRelation`, `Params`
+have no argument at a moving type. To be confirmed by running the new
+check on the quoted closure before it is committed.
+
+### 120.3 The request on `dtca_Ind_irr` (two lifts)
+
+When both sides are under a lift, `A = tUp s1 s' X` and
+`B = tUp s2 s'' Y`: the statement `DeepTypeCtorInjStatement` gives
+both typed at sorts and convertible at one `tSort S`, and
+`A : tSort s'`, `B : tSort s''` are their principal types, so `s'`
+and `s''` are related by `Chain` to `S` through unicity of typing up
+to `Chain`. The case will carry it explicitly, so that no user has to
+rederive it: add the premise `eq_sort Σ s' s''` to a constructor
+`under_lift_both`, replacing the two independent `under_lift`
+premises of 118.4 by one relation
+
+    lift_pair X Y A B ::= (A = X, B = Y, same sort)
+                        | (A = tUp sX s' X, B = Y, ind_sort@[u'] = s')
+                        | (A = X, B = tUp sY s' Y, ind_sort@[u] = s')
+                        | (A = tUp sX s' X, B = tUp sY s'' Y, eq_sort Σ s' s'')
+
+This is a change to the text planned in 118.4 only; nothing of it is
+in the tree.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
