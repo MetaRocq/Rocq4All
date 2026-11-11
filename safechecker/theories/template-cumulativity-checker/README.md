@@ -29,9 +29,11 @@ the retained evaluator's delta priority.
 After each exposure, syntactic equality or a successful same-constant
 arguments-only probe accepts. The probe inspects original argument spines,
 including dependent arguments. Its root whole-comparison fallback is disabled;
-child arguments use an independent certified frontend oracle with its own retained
-reference computations. This service is explicit rather than a self-recursive
-oracle call.
+child arguments use the independent certified recursive base engine. Its own
+oracle is the retained frontend, so lambdas inside argument probes now receive
+binder recursion. The policies are explicitly layered rather than a
+self-recursive oracle call; deeper nested argument fallbacks can still reach the
+frontend. This is not a claim of universal lazy behavior inside every oracle.
 
 On a false or unknown probe,
 [TemplateConversionDeltaFocusStrict.v](TemplateConversionDeltaFocusStrict.v)
@@ -122,7 +124,9 @@ whole repository has been rebuilt.
 
 Run `python3 tools/benchmark-lazy-delta.py --workdir /tmp/lazy-delta-bench` after
 building. `--template-typechecking --under-binder` measures inference comparisons
-under a lambda; `--height-scheduling` selects different-head fixtures. Results
+under a lambda; `--height-scheduling` selects different-head fixtures.
+`--lambda-argument` puts that lambda inside an argument of an ignoring constant
+and measures the independent oracle route. Results
 record source hashes. The existing JSON files in `tools/benchmarks` describe their
 recorded earlier runtimes, including failed-probe overhead; they are synthetic
 comparison samples rather than whole-checker speedups.
@@ -134,3 +138,12 @@ and 56–60 microseconds in the recursive engine. Ignored-argument fallback
 remained about 21 ms; trivial comparisons have additional probe overhead.
 These are synthetic process-CPU measurements with environment construction
 excluded, collected alongside compilation, rather than whole-checker timings.
+
+The argument-oracle follow-up in `tools/benchmarks/argument-oracle.json` measures
+`h (fun x => f value)` against `h (fun x => f alias)`. On the identical depth-500
+fixture, the previous public checker took 22.47 ms and the additional recursive
+oracle layer took 73.75 microseconds. Completed and pending-staged Template
+samples took about 80 and 84 microseconds. Trivial cases incur additional
+overhead; the case requiring inner delta unfolding still takes about 21 ms.
+Reproduce this route with `--lambda-argument`. The additional layer does not
+eliminate every deeper frontend fallback.

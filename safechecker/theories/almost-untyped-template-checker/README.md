@@ -17,9 +17,16 @@ transparent function constants block before quotient dispatch.
 
 Matching constant heads compare their original argument spines before delta.
 The arguments-only probe disables its root whole-comparison fallback and uses
-`untyped_frontend_conversion` as an independent certified child-argument oracle.
-That service retains its own reference computations. It is not a recursive call
-back into the paired loop.
+`untyped_recursive_base_conversion` as an independent certified child-argument
+oracle. This base engine runs the recursive policy with the older
+`untyped_frontend_conversion` service. Lambda arguments therefore receive the
+base engine's binder recursion instead of immediately entering eager reference
+comparison. Both policies share the same parameterized implementation and proofs;
+the public policy does not call itself as its oracle.
+
+This is one additional independent recursive layer. Argument comparisons nested
+inside the base engine can still reach its frontend's reference fallback; this
+does not establish universal lazy behavior at arbitrary nesting depth.
 
 A successful syntactic shortcut or argument probe can accept. False or unknown
 probes allow strict focused unfolding: higher stored height first, both available
@@ -46,10 +53,16 @@ Principal modules:
 - [UntypedRecursiveSoundness.v](UntypedRecursiveSoundness.v): public checker
   soundness through the actual head-loop graph.
 - [UntypedRecursiveCompleteness.v](UntypedRecursiveCompleteness.v): public
-  `untyped_complete`, type-code completeness and reference-verdict agreement.
+  `untyped_complete`, type-code completeness, the base engine's contracts and
+  reference-verdict agreement.
 - [UntypedRecursiveTests.v](UntypedRecursiveTests.v) and
   [UntypedConversionTests.v](UntypedConversionTests.v): recursive public-entry
   regressions, including real aliases under binders, branches and fix bodies.
+- [UntypedNestedArgumentTests.v](UntypedNestedArgumentTests.v): lambda-argument
+  routing, dependent binders, universes, negative/fallback cases, completed/staged
+  entries and an explicit deeper-nesting boundary. The separate
+  [source checks](UntypedNestedArgumentSourceTests.v) verify annotated body
+  typings and erasures independently of the malformed routing witness.
 - [UntypedLazyDeltaSoundness.v](UntypedLazyDeltaSoundness.v),
   [UntypedLazyDeltaCompleteness.v](UntypedLazyDeltaCompleteness.v) and
   [UntypedLazyDeltaTests.v](UntypedLazyDeltaTests.v): the independent argument

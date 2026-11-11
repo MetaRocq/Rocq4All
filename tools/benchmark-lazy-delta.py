@@ -7,6 +7,8 @@ The fallback case instead passes nonconvertible arguments to that same function.
 With --height-scheduling the left head aliases a different right head, and the
 reference is the argument-first comparator without height scheduling.
 Timing excludes building the environment and reports mean OCaml process CPU time.
+With --lambda-argument, put that comparison inside a lambda passed to a new
+constant which ignores it, exposing the cost of the independent argument oracle.
 """
 from __future__ import annotations
 
@@ -134,6 +136,8 @@ def main() -> None:
                         help="compare different constant heads against the argument-first worker")
     parser.add_argument("--under-binder", action="store_true",
                         help="compare applications inside an unused lambda")
+    parser.add_argument("--lambda-argument", action="store_true",
+                        help="compare lambdas passed as arguments to an ignoring constant")
     parser.add_argument("--template-typechecking", action="store_true",
                         help="measure the completed Template inference comparison entry")
     parser.add_argument("--staged", action="store_true",
@@ -187,9 +191,32 @@ def main() -> None:
             subprocess.run(prefix + command, cwd=work, env=env, check=True, stdout=log, stderr=log)
 
         source = HEIGHT_SOURCE if args.height_scheduling else ROCQ_SOURCE
+        if args.lambda_argument:
+            source = source.replace("Definition bench_declarations depth :=",
+                                    "Definition bench_inner_declarations depth :=", 1)
+            marker = "Definition bench_left :="
+            height = " 1" if args.height_scheduling else ""
+            outer = ("Definition bench_outer := T.tConst (bench_kn \"outer\") [].\n"
+                     "Definition bench_callback := T.tProd bench_na bench_universe bench_universe.\n"
+                     "Definition bench_declarations depth :=\n"
+                     " (bench_kn \"outer\", E.ConstantDecl (bench_decl\n"
+                     "   (T.tProd bench_na bench_callback bench_universe)\n"
+                     "   (T.tLambda bench_na bench_callback bench_type)" + height + "))\n"
+                     " :: bench_inner_declarations depth.\n")
+            source = source.replace(marker, outer + "Definition bench_left_argument_core :=", 1)
+            source = source.replace("Definition bench_right (fallback",
+                                    "Definition bench_right_argument_core (fallback", 1)
+            marker = "Definition bench_reference declarations fallback :="
+            wrapper = ("Definition bench_left := T.tApp bench_outer\n"
+                       " [T.tLambda bench_na bench_universe bench_left_argument_core].\n"
+                       "Definition bench_right fallback := T.tApp bench_outer\n"
+                       " [T.tLambda bench_na bench_universe (bench_right_argument_core fallback)].\n")
+            source = source.replace(marker, wrapper + marker, 1)
         if args.under_binder:
             source = source.replace("Definition bench_left :=", "Definition bench_left_core :=", 1)
             source = source.replace("Definition bench_right (fallback", "Definition bench_right_core (fallback", 1)
+            source = source.replace("Definition bench_right fallback :=",
+                                    "Definition bench_right_core fallback :=", 1)
             marker = "Definition bench_reference declarations fallback :="
             wrapper = ("Definition bench_left := T.tLambda bench_na bench_universe bench_left_core.\n"
                        "Definition bench_right fallback := T.tLambda bench_na bench_universe (bench_right_core fallback).\n")
@@ -254,6 +281,7 @@ Separate Extraction bench_declarations bench_reference bench_lazy.
         "ocaml_version": subprocess.check_output(prefix + ["ocamlc", "--version"], cwd=work, env=env, text=True).strip(),
         "build_directory": str(work),
         "under_binder": args.under_binder,
+        "lambda_argument": args.lambda_argument,
         "template_typechecking": args.template_typechecking,
         "staged": args.staged,
         "samples": [json.loads(line) for line in output.splitlines()],

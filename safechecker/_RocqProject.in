@@ -272,6 +272,9 @@ theories/almost-untyped-template-checker/UntypedRecursiveSoundness.v
 theories/almost-untyped-template-checker/UntypedRecursiveCompleteness.v
 
 theories/almost-untyped-template-checker/UntypedRecursiveTests.v
+theories/almost-untyped-template-checker/UntypedNestedArgumentFixtures.v
+theories/almost-untyped-template-checker/UntypedNestedArgumentSourceTests.v
+theories/almost-untyped-template-checker/UntypedNestedArgumentTests.v
 
 
 theories/template-cumulativity-checker/TemplateRecursiveExecutionTests.v
