@@ -5888,6 +5888,46 @@ what the guard accepts, for a case typing excludes.
 
 **State.** With this, all 335 files of `setmodel/theories` build.
 
+## 114. The extracted typing block test counted 15 typing constructors; typing has 19 (decided, to review, 2026-11-10)
+
+**Problem.** The full mode of `tools/test-nested-positivity.py` runs
+`safechecker/tests/NestedPositivitySmoke.ml`, which feeds every quoted
+constructor of `typing` to the nested positivity checker and then checks how
+many it saw. The expected number was the literal 15, written on 2026-11-04
+(commit `e6ebf5e2d`), before the lift rules `type_Up`, `type_Raise`,
+`type_Lower` and `type_UpA` were added. The list is computed from the real
+inductive (`nt_native_types` in
+`safechecker/theories/kernel/TemplateNestedKernelTests.v`), so the run accepted
+all 19 constructors and then stopped with
+
+    Fatal error: exception Failure("expected 15 PCUIC typing constructors, found 19")
+
+before reaching the exhaustive fixtures that follow. The failure is older than
+the arity lift work: the constant was already stale at `70b8c3cb8`. It was not
+seen because only the `--environment-only` mode had been run.
+
+**Decision.** The constant is now 19, in the test and in its message.
+
+Old text:
+
+    if index <> 15 then
+      failwith (Printf.sprintf "expected 15 PCUIC typing constructors, found %d" index);
+
+New text:
+
+    if index <> 19 then
+      failwith (Printf.sprintf "expected 19 PCUIC typing constructors, found %d" index);
+
+This does not weaken the test: every constructor is still run and must be
+accepted, and the count is still checked, against the number of constructors
+`typing` has today.
+
+**Alternative rejected.** Drop the count. It guards against a silently
+truncated constructor list, so it stays.
+
+**State.** The full mode passes: 19 typing constructors accepted, all
+exhaustive and block fixtures pass, including the two fixtures of note 108.
+
 # Block merged from `fully-annotated-syntax` (merge of 2026-11-09)
 
 On `fully-annotated-syntax` the file above was shortened (`bf14eba40`) to the
