@@ -45,6 +45,7 @@ Definition mvp_zeta_ctor (md : mutual_inductive_body) (i : nat) (b : one_inducti
 
 Definition mvp_zeta_body (md : mutual_inductive_body) (i : nat) (b : one_inductive_body) :
   option one_inductive_body :=
+  if Sort.is_sprop b.(ind_sort) then None else
   match b.(ind_projs) with
   | [] =>
     Some {| ind_name := b.(ind_name); ind_indices := b.(ind_indices); ind_sort := b.(ind_sort);
@@ -106,4 +107,24 @@ Proof.
   rw /mvp_zeta_block. destruct mvp_omapi as [bs'|]; [|discriminate].
   destruct (forallb _ _ && _) eqn:h; [|discriminate]. intros [= <-]. move/andP: h => [h1 h2].
   cbn. repeat split; assumption.
+Qed.
+
+Lemma mvp_zeta_body_inv kn md i b b' : mvp_zeta_body kn md i b = Some b' ->
+  Sort.is_sprop b.(ind_sort) = false /\ b.(ind_projs) = [] /\
+  b' = {| ind_name := b.(ind_name); ind_indices := b.(ind_indices); ind_sort := b.(ind_sort);
+          ind_type := b.(ind_type); ind_type_sort := b.(ind_type_sort); ind_kelim := b.(ind_kelim);
+          ind_ctors := map (mvp_zeta_ctor kn md i b) b.(ind_ctors); ind_projs := [];
+          ind_relevance := b.(ind_relevance) |}.
+Proof.
+  rw /mvp_zeta_body. destruct (Sort.is_sprop _) eqn:hs; [discriminate|].
+  destruct (ind_projs b) eqn:hp; [|discriminate]. intros [= <-]. now repeat split.
+Qed.
+
+Lemma mvp_zeta_arities kn md md' : mvp_zeta_block kn md = Some md' ->
+  arities_decl md' = arities_decl md.
+Proof.
+  intros h. destruct (mvp_zeta_block_inv _ _ _ h) as [e1 [e2 [e3 [e4 [e5 [e6 [_ [_ e7]]]]]]]].
+  unfold arities_decl. rw e1 e2 e3 e4 e5 e6. f_equal.
+  refine (mvp_omapi_map _ arities_body arities_body _ _ _ _ e7).
+  intros i x y hy. destruct (mvp_zeta_body_inv _ _ _ _ _ hy) as [_ [_ ->]]. reflexivity.
 Qed.
