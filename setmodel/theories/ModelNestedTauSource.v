@@ -691,7 +691,7 @@ Proof.
 Qed.
 
 Section TContainer.
-Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab}.
+Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab} {hxf : NestedMvpCompile.mvp_hxf}.
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (g0 : genv) (hg0 : genv_ok g0) (gt : genv) (hgt : genv_ok gt)
   (caps : nat -> nat).
@@ -972,7 +972,8 @@ Lemma tau_hole_x_not_copy capsk ui a p J u args : mvp_hole_x_mb rest tg md capsk
 Proof.
  rewrite /mvp_hole_x_mb. move/orP => [h|h].
  - exact (tau_hole_not_copy _ _ _ _ _ _ _ h).
- - exact (tau_hole_p_not_copy _ _ _ _ _ _ _ h).
+ - move/andP: h => [_ h].
+  exact (tau_hole_p_not_copy _ _ _ _ _ _ _ h).
 Qed.
 
 Lemma tau_hole_x_not_lamcopy capsk ui a p na sA sS A B J u args : mvp_hole_x_mb rest tg md capsk ui a p = true ->
@@ -980,7 +981,8 @@ Lemma tau_hole_x_not_lamcopy capsk ui a p na sA sS A B J u args : mvp_hole_x_mb 
 Proof.
  rewrite /mvp_hole_x_mb. move/orP => [h|h].
  - exact (tau_hole_not_lamcopy _ _ _ _ _ _ _ _ _ _ _ _ h).
- - exact (tau_hole_p_not_lamcopy _ _ _ _ _ _ _ _ _ _ _ _ h).
+ - move/andP: h => [_ h].
+  exact (tau_hole_p_not_lamcopy _ _ _ _ _ _ _ _ _ _ _ _ h).
 Qed.
 
 Lemma tau_params_context : forallb is_assumption md.(ind_params) ->
@@ -1232,6 +1234,7 @@ Proof.
  intros mem hP. rewrite /mvp_nokdb. destruct (mvp_ftcert t) as [c|] eqn:ec; [|discriminate].
  intros h. apply orb_prop in h as [h|hd].
  { apply (tau_nok_sound_r17 hX Dl γ t t' mem). by rewrite /mvp_nokdb_r17 ec. }
+ apply andb_prop in hd as [_ hd].
  destruct (mvp_tbl_dpredb_inv _ _ _ _ _ _ _ hd) as (j & b & t0 & t0' & hb & hl & -> & -> & cu & cu' & hi & hs & ha & hcu & hwc & [T hT] & hr).
  set (H := mvp_hole_ref tg md #|Dl| j).
  set (Γd := md.(ind_params) ,,, mvp_dctx rest (mvp_dpre tg Dl)).
@@ -1438,7 +1441,7 @@ Proof.
  - left. exact (tau_arg_r14_of_capb ue hue capsk ui a p hpb h14).
  - right. move: h. rewrite /mvp_hole_x_mb. move/orP => [h|h].
    + left. exact (tau_hole_of_mb #|capsk| ui a p h).
-   + right. exact (tau_hole_p_of_mb capsk ui a p h).
+   + right. move/andP: h => [_ h]. exact (tau_hole_p_of_mb capsk ui a p h).
 Qed.
 
 (** The key arguments accepted by the run-11 capture check (kept under its

@@ -99,7 +99,7 @@ Ltac noccur_ihs k0 d0 := repeat match goal with |- context [id ?x] => change (id
      match goal with H : _ |- _ => apply H; [lia | rewrite -hK -Nat.add_succ_r; assumption | replace (D + (k0 - d0) - D) with (k0 - d0) by lia; assumption] end end.
 
 Section WithOrc1.
-Context {orc : mvp_orc} {ft : mvp_ftab}.
+Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf}.
 
 Lemma noccur_between_subst1_gen b : forall k n d x, d <= k -> noccur_between (S k) n b ->
   noccur_between (k - d) n x -> noccur_between k n (subst [x] d b).
@@ -1255,7 +1255,7 @@ Definition mvp_deps_gokb (w : bool) Σ kn target md : bool :=
 Notation mvp_deps_okb := (mvp_deps_gokb false).
 Notation mvp_deps_capb := (mvp_deps_gokb true).
 Section WithOrc2.
-Context {orc : mvp_orc} {ft : mvp_ftab}.
+Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf}.
 
 
 Lemma mvp_depsgb_of_strict w Σ kn target {md} g nf q T : mvp_depsb Σ kn target md g nf q T -> mvp_depsgb w Σ kn target md g nf q T.
@@ -3902,7 +3902,7 @@ Qed.
 
 (** Both hole arms. *)
 Definition mvp_hole_x_mb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
-  mvp_hole_arg_mb #|caps| ui a p || mvp_hole_arg_p_mb caps ui a p.
+  mvp_hole_arg_mb #|caps| ui a p || mvp_hx && mvp_hole_arg_p_mb caps ui a p.
 
 (** Run 16 (table): a reduction certificate [c] of the copy-field table,
     checked on a key-specialised fixed field [t] with reduct [t'].  The
@@ -4118,10 +4118,14 @@ Definition mvp_nokdb_r17 (Dl : list term) (t t' : term) : bool :=
 (** Run 18: the oracle read by the model certificate, with the replay
     under the block parameters added. *)
 Definition mvp_nokdb (Dl : list term) (t t' : term) : bool :=
-  match mvp_ftcert t with Some c => mvp_tbl_redb c t t' || mvp_tbl_dredb Dl c t t' || mvp_tbl_dpredb Dl c t t' | None => false end.
+  match mvp_ftcert t with Some c => mvp_tbl_redb c t t' || mvp_tbl_dredb Dl c t t' || mvp_hx && mvp_tbl_dpredb Dl c t t' | None => false end.
 
 Lemma mvp_nokdb_of_r17 Dl t t' : mvp_nokdb_r17 Dl t t' -> mvp_nokdb Dl t t'.
 Proof. rewrite /mvp_nokdb_r17 /mvp_nokdb. destruct (mvp_ftcert t); [|done]. by move=> ->. Qed.
+
+(** Run 19: with the mode switch off, the oracle is the run 17 one. *)
+Lemma mvp_nokdb_off Dl t t' : mvp_hx = false -> mvp_nokdb Dl t t' = mvp_nokdb_r17 Dl t t'.
+Proof. move=> e. rewrite /mvp_nokdb /mvp_nokdb_r17 e. destruct (mvp_ftcert t); [|done]. by rewrite /= orb_false_r. Qed.
 
 Lemma mvp_nokdb_of_nokb Dl t t' : mvp_nokb t t' -> mvp_nokdb Dl t t'.
 Proof. rewrite /mvp_nokb /mvp_nokdb. destruct (mvp_ftcert t); [|done]. by move=> ->. Qed.
@@ -4167,6 +4171,12 @@ Definition mvp_arg_capb (caps : list nested_binder) (ui : Instance.t) (a : term)
 
 Lemma mvp_arg_capb_of_r17 caps ui a p : mvp_arg_r17_capb caps ui a p -> mvp_arg_capb caps ui a p.
 Proof. rewrite /mvp_arg_r17_capb /mvp_arg_capb /mvp_hole_x_mb. by move=> /orP [->|->]; rewrite ?orb_true_r. Qed.
+
+(** Run 19: with the mode switch off, the check is the run 17 one, so the
+    plain and frozen gates (which resolve [mvp_hxf] to [mvp_hx_off]) keep
+    their run 17 acceptance. *)
+Lemma mvp_arg_capb_off caps ui a p : mvp_hx = false -> mvp_arg_capb caps ui a p = mvp_arg_r17_capb caps ui a p.
+Proof. move=> e. by rewrite /mvp_arg_capb /mvp_arg_r17_capb /mvp_hole_x_mb e /= orb_false_r. Qed.
 
 Lemma mvp_arg_capb_of_r14 caps ui a p : mvp_arg_r14_capb caps ui a p -> mvp_arg_capb caps ui a p.
 Proof. rewrite /mvp_arg_capb. by move=> ->. Qed.

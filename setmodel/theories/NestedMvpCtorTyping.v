@@ -24,7 +24,7 @@ From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclaratio
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Section WithOrc1.
-Context {orc : mvp_orc} {ft : mvp_ftab}.
+Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf}.
 
 
 (** ** The identity instantiation of a parameter telescope *)
@@ -2771,7 +2771,7 @@ Proof.
   - exact (copy_arg_tgt_r14_g wfΣt a p hp h).
   - move: h'. rw /mvp_hole_x_mb. destruct (mvp_hole_arg_mb D target md #|caps| ui a p) eqn:h1 => /= h'.
     + exact (copy_arg_tgt_hole wfΣt a p h1).
-    + exact (copy_arg_tgt_hole_p wfΣt a p h').
+    + move/andP: h' => [_ h']. exact (copy_arg_tgt_hole_p wfΣt a p h').
 Qed.
 
 Lemma copy_arg_tgt_s5 (wfΣt : wf Σt.1) a p : In p cmd.(ind_params) ->
