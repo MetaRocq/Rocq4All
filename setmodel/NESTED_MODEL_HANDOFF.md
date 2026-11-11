@@ -10133,6 +10133,8 @@ Commit `360d31930` (M3b stage 2) plus the docs commit of this run.
     `par_accepted` was (false,false,false,true,false,true), now (false,true,true,true,true,true);
     `par_args_flag` was ([false],[false],[true],[true]), now all [true] (parameter-variable key `nbox n (Tree n)`
     accepted without the universe oracle). Comments in the tests record the old values.
+  - `fullchain_g7.sh r18` at `360d31930`: all 8 directories status 0 but nothing rebuilt (already built by mkall,
+    no upstream change); `tus`, `sharing` pass; `tnp` fails with the known `expected 15 PCUIC typing constructors, found 18` (not ours).
   - Checked: `mkall` exit 0; PA10 (17 public theorems): 60 names = 27 `Z.*` + 33 primitive; no
     Admitted/admit/Axiom/Parameter/fuel in the diff; public statements untouched.
 - Real `typing` block, probes only (scratch `r21/H.v`, `HA.v`, `run1.sh`/`run1a.sh`; never the whole env):
