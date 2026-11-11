@@ -801,7 +801,7 @@ Proof.
  induction 1 as [Δ j bd idx hne hb hidx hinst|Δ na na' sA sS A B t T' hrel hcu hfree hcl hck hr hsp heq hB hT' _ IH
                 |Δ s1 s2 A hu h1 h2 _ IH].
  3:{ move: h1 h2 => /andP [h1 _] /andP [h2 _]. exact (tau_lamn_up Σt tg mt ue _ s1 s2 A hu h1 h2 IH). }
- - have hc := mvp_compile_original_body rest kn tg md j bd hb.
+ - have hc := mvp_compile_original_body (ft:=mvp_ft_nil) rest kn tg md j bd hb.
    have h := tau_lamn_leaf (orc := orc) Σt tg mt ue (#|Δ| + #|capsk|) j _ idx hc.
    rw tau_target_npars in h. exact h.
  - apply tau_lamn_lam; [exact (tau_free_of_check ue hue _ _ hck hfree)|exact hsp|exact (tau_tele_ok_of _ _ _ hT')|exact IH].
@@ -883,7 +883,7 @@ Proof.
    destruct (mvp_lam_arg_mb ue rest tg md #|capsk| ui a p) eqn:e3.
    { right; right; left.
      destruct (mvp_lam_arg_mb_inv _ _ _ _ _ _ _ _ e3) as (na & na' & sA & b & j & bd & A & -> & ep & hrel & hcu & hfree & hca & hck & hr & hb & eb & hbi).
-     subst b. have hc := mvp_compile_original_body rest kn tg md j bd hb.
+     subst b. have hc := mvp_compile_original_body (ft:=mvp_ft_nil) rest kn tg md j bd hb.
      refine (ex_intro _ na (ex_intro _ na' (ex_intro _ sA (ex_intro _ j (ex_intro _ _ (ex_intro _ A (ex_intro _ [] (conj _ (conj hc (conj ep _)))))))))).
      - rw tau_target_npars app_nil_r. reflexivity.
      - exact (tau_free_of_check ue hue _ _ hck hfree). }
@@ -893,7 +893,7 @@ Proof.
         arguments over the captures and the binder *)
      right; right; left.
      destruct (mvp_clam_arg_mb_inv _ _ _ _ _ _ _ _ e4) as (na & na' & sA & b & j & bd & A & idx & -> & ep & hrel & hcu & hfree & hca & hck & hr & hb & eb & _).
-     subst b. have hc := mvp_compile_original_body rest kn tg md j bd hb.
+     subst b. have hc := mvp_compile_original_body (ft:=mvp_ft_nil) rest kn tg md j bd hb.
      refine (ex_intro _ na (ex_intro _ na' (ex_intro _ sA (ex_intro _ j (ex_intro _ _ (ex_intro _ A (ex_intro _ idx (conj _ (conj hc (conj ep _)))))))))).
      - rw tau_target_npars. reflexivity.
      - exact (tau_free_of_check ue hue _ _ hck hfree). }
@@ -1278,7 +1278,7 @@ Proof.
   have hlt : lookup_global rest tg = None by (move: ftg => /fresh_global_iff_lookup_global_None; exact).
   have ho0k : mvp_occ_k rest kn tg md (mvp_inner_keys rest kn tg md) g (n + q) (tInd ind1 u1 args1) = Some (ind', k')
     by rewrite -mvp_occurrence_k; exact ho0.
-  have hbody := mvp_compile_body rest kn tg md k' cdecl' (inductive_ind ind1) body' hk' hc' hb'.
+  have hbody := mvp_compile_body (ft:=mvp_ft_nil) rest kn tg md k' cdecl' (inductive_ind ind1) body' hk' hc' hb'.
   rewrite (mvp_base_inner rest kn tg md k' hk'i) -(proj2 ek') in hbody.
   set (B0 := nested_declaration_body _ _ _ _ _ _) in hbody.
   have hBi : List.rev B0.(ind_indices) = map nested_binder_decl (mvp_key_caps rest kn tg md k').

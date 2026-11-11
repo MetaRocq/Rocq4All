@@ -2809,6 +2809,10 @@ Qed.
 Definition mvp_copy_field (C : kername) (cmd : mutual_inductive_body) (k : mvp_key) (q : nat) (tc : term)
   : nested_field_view := mvp_copy_field_m C cmd k #|mvp_key_caps k| q tc.
 
+(** The run 15 copy field (frozen). *)
+Definition mvp_copy_field_r15 (C : kername) (cmd : mutual_inductive_body) (k : mvp_key) (q : nat) (tc : term)
+  : nested_field_view := mvp_copy_field_m_r15 C cmd k #|mvp_key_caps k| q tc.
+
 (** G2: the fields of a copy are the container's fields read at the
     occurrence instance [k.1.2].  Classification reads the raw field (whose
     recursive references carry the container's abstract instance), the
@@ -3004,6 +3008,13 @@ Definition mvp_copy_constructor C cmd k (c : constructor_body) : ident * nested_
   let m := #|mvp_key_caps k| in
   (c.(cstr_name), nested_parameters_prepend (mvp_key_caps k)
      (mvp_fields (mvp_copy_field C cmd k) 0 (mvp_copy_sorts C cmd k 0 (List.rev (mvp_inst_sorts k.1.2 c.(cstr_args))))
+       (fun q => mvp_params_at mvp_npars (m + q) ++ mvp_cap_args m q ++ mvp_copy_cindices k c q))).
+
+(** Run 16: the run 15 copy constructor (frozen; no certificate table). *)
+Definition mvp_copy_constructor_r15 C cmd k (c : constructor_body) : ident * nested_constructor_view :=
+  let m := #|mvp_key_caps k| in
+  (c.(cstr_name), nested_parameters_prepend (mvp_key_caps k)
+     (mvp_fields (mvp_copy_field_r15 C cmd k) 0 (mvp_copy_sorts C cmd k 0 (List.rev (mvp_inst_sorts k.1.2 c.(cstr_args))))
        (fun q => mvp_params_at mvp_npars (m + q) ++ mvp_cap_args m q ++ mvp_copy_cindices k c q))).
 
 (** G5: the copy of an indexed container body has the container indices

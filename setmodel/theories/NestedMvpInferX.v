@@ -467,7 +467,7 @@ Proof.
         eapply type_Conv; [exact (IHb _ _ hR hw')|exact ts|]. eapply conv_Sym. exact hconv. }
     have tC := type_Case _ _ _ _ _ _ _ _ _ _ decl tret tc side brty tct.
     eapply type_Conv; [exact tC| |eapply mvp_nbeta_sound; [exact wfΣ|exact tct|exact hi]].
-    exact (mvp_nred_typed lk Σ wfΣ hlk nc_beta _ _ _ _ tct hi).
+    exact (mvp_nred_typed lk Σ wfΣ (mvp_lk_weak lk _ hlk) nc_beta _ _ _ _ tct hi).
 Qed.
 
 Corollary mvp_check_x_sound Γ t T : mvp_check_x Γ t T -> wf_local Σ Γ -> Σ ;;; Γ |- t : T.

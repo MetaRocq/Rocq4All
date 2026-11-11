@@ -180,7 +180,7 @@ Lemma tau_compile_ictor_certb b bc c : nth_error cmd.(ind_bodies) b = Some bc ->
        (mvp_key_sort Σ kn target md k cmd (subst_instance k.1.2 bc.(ind_sort))) (mvp_copy_constructor Σ kn target md Cn cmd k c)) = true.
 Proof.
   intros hb hcc.
-  have hbt := mvp_compile_body Σ kn target md k cmd b bc hin hc hb.
+  have hbt := mvp_compile_body (ft:=mvp_ft_nil) Σ kn target md k cmd b bc hin hc hb.
   have hbf : mvp_beta_fieldsb ue Σ target md alt (Some []) m (mvp_cap_doms caps) k cmd false 0 (List.rev c.(cstr_args)).
   { move: hbk => /andP [hb1 _]. exact (proj1 (mvp_ctors_allb_spec cmd _) hb1 bc c (nth_error_In _ _ hb) hcc). }
   move: hok => /forallb_forall /(_ bc (nth_error_In _ _ hb)) /forallb_forall /(_ c hcc) /andP [hf hci].

@@ -99,7 +99,7 @@ Ltac noccur_ihs k0 d0 := repeat match goal with |- context [id ?x] => change (id
      match goal with H : _ |- _ => apply H; [lia | rewrite -hK -Nat.add_succ_r; assumption | replace (D + (k0 - d0) - D) with (k0 - d0) by lia; assumption] end end.
 
 Section WithOrc1.
-Context {orc : mvp_orc}.
+Context {orc : mvp_orc} {ft : mvp_ftab}.
 
 Lemma noccur_between_subst1_gen b : forall k n d x, d <= k -> noccur_between (S k) n b ->
   noccur_between (k - d) n x -> noccur_between k n (subst [x] d b).
@@ -585,11 +585,11 @@ Proof.
     | (f_equal; try exact (IHt k); solve_all) ].
 Qed.
 
-Lemma mvp_copy_field_nondep C cmd k n t : All (fun v => exists m, closedn m v) (List.rev k.2) ->
+Lemma mvp_copy_field_nondep C cmd k n t : mvp_ftl = [] -> All (fun v => exists m, closedn m v) (List.rev k.2) ->
   noccur_between 0 n t ->
   noccur_between 0 n (nested_field_target target u o (mvp_copy_field Σ kn target md C cmd k n t)).
 Proof.
-  intros hs h. unfold mvp_copy_field, mvp_copy_field_m. generalize #|mvp_key_caps Σ kn target md k| => m.
+  intros hft hs h. unfold mvp_copy_field, mvp_copy_field_m. generalize #|mvp_key_caps Σ kn target md k| => m.
   destruct (mvp_classify C _ _ _ n t) eqn:ec.
   - destruct (mvp_classify_rec _ _ _ _ _ _ _ _ ec) as [-> _]. cbn in h |- *.
     rewrite forallb_app mvp_params_at_noccur /=; [lia|]. rewrite forallb_app mvp_cap_args_noccur /=; [lia|].
@@ -606,7 +606,7 @@ Proof.
   - rewrite mvp_view_c_target_o mvp_view_of_term_target.
     have h' : noccur_between 0 n (subst (List.rev k.2) n t@[k.1.2]).
     { apply (noccur_between_subst_closed _ 0 n _); [|exact hs]. by rewrite noccur_between_subst_instance. }
-    rewrite mvp_fix_red_noentry // /mvp_beta_or. destruct mvp_beta eqn:eb; [|exact h']. exact (mvp_beta_noccur _ _ _ _ _ h' eb).
+    rewrite mvp_fix_red_noentry ?/mvp_ftcert ?hft // /mvp_beta_or. destruct mvp_beta eqn:eb; [|exact h']. exact (mvp_beta_noccur _ _ _ _ _ h' eb).
 Qed.
 End Fields.
 
@@ -1255,7 +1255,7 @@ Definition mvp_deps_gokb (w : bool) Σ kn target md : bool :=
 Notation mvp_deps_okb := (mvp_deps_gokb false).
 Notation mvp_deps_capb := (mvp_deps_gokb true).
 Section WithOrc2.
-Context {orc : mvp_orc}.
+Context {orc : mvp_orc} {ft : mvp_ftab}.
 
 
 Lemma mvp_depsgb_of_strict w Σ kn target {md} g nf q T : mvp_depsb Σ kn target md g nf q T -> mvp_depsgb w Σ kn target md g nf q T.
@@ -1980,16 +1980,16 @@ Qed.
     previous field check and whose previous copies are valid, the stage 3
     field check holds, the key set and the compiled target are the previous
     ones, and no copy field crosses a lift. *)
-Theorem mvp_k1_invariance Σ kn target md :
+Theorem mvp_k1_invariance Σ kn target md : mvp_ftl = [] ->
   mvp_fields_okb_s2 Σ kn target md = true -> mvp_copies_validb_s2 Σ kn target md = true ->
   mvp_fields_okb Σ kn target md = true /\
   mvp_keys Σ kn target md = mvp_keys_s2 Σ kn target md /\
   mvp_compile Σ kn target md = mvp_compile_s2 Σ kn target md /\
   (forall k cmd, In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd -> mvp_key_noupb target k cmd).
 Proof.
-  intros hf hv. destruct (mvp_fields_okb_s2_spec _ _ _ _ hf) as [h1 hi]. split; [exact h1|].
+  intros hft hf hv. destruct (mvp_fields_okb_s2_spec _ _ _ _ hf) as [h1 hi]. split; [exact h1|].
   have hn := mvp_copies_validb_s2_nonew _ _ _ _ hv. split; [exact (mvp_keys_eq_s2 _ _ _ _ hi)|]. split.
-  - exact (mvp_compile_eq_s2 _ _ _ _ hi eq_refl hn).
+  - exact (mvp_compile_eq_s2 _ _ _ _ hi hft hn).
   - intros k cmd hk hc. apply mvp_key_nonewb_noup. apply (hn k cmd); [|exact hc].
     by rewrite -(mvp_keys_eq_s2 _ _ _ _ hi).
 Qed.
