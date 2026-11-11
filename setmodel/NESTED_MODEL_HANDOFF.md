@@ -10107,6 +10107,42 @@ Admitted/admit/Axiom/Parameter in the diffs.
 
 ### Item 3, run 11 stage 3: M1 measured, design note for normalization interleaved with copies, 2026-11-11
 
+**RESUME HERE (run 14 stage 3: option (b) for (K') blocked on typing STRENGTHENING; no code change, decision needed, 2026-11-11).**
+The coordinator chose option (b): type the key arguments from the source declaration. This was investigated
+before writing any code. Finding: (b) needs a typing-strengthening lemma, and neither PCUIC nor setmodel in
+this fork has one.
+- The source typing that `hon` gives. `on_cargs` (common/theories/EnvironmentTyping.v:2054) is
+  `sorts_local_ctx (arities_env Σ kn md) md.(ind_params) cstr_args`. So the field `C key` is typed in
+  `Σs ;;; params ,,, Δ`, where `Δ` holds the fields BEFORE it. Inverting `tInd C ui args` then types `key`
+  in that same context `params ,,, Δ`.
+- What the consumers need. `copy_arg_tgt_g` (NestedMvpCtorTyping.v, Section Copy) needs
+  `Σt ;;; params ,,, Γc |- a : p@[ui]` (and `copy_arg_src` needs the `Σs` form), where `Γc` is the capture
+  telescope of the key. Since the copy is a separate inductive parametrized by `params ,,, Γc`, the earlier
+  fields `Δ` must be removed. That step is strengthening, even when `key` is closed.
+- There is no strengthening lemma anywhere. PCUICClosedTyp.v:703 says the closedness preservation it would
+  need is DROPPED ("this fork has no red1_ind_all"). The setmodel files avoid strengthening on purpose
+  (NestedMvpInfer.v header: "mvp_infer_sound ... replaces strengthening"; NestedCaptureTyping.v,
+  NestedCaptureRenaming.v, NestedMvpILead.v, NestedMvpCompile.v:580 and NestedMvpTarget.v:2034 say the same).
+- What (b) can do without strengthening, called (b0). It only applies when `Δ = []`, that is when the
+  container field is the FIRST constructor argument and its whole type is the `tInd` (and `Γc = []`). That
+  covers synthetic M2 (`node : zbox key -> T`), but not M3 and not the real block. In the real block, keys
+  such as `ctx_inst [fun Γ t T => typing Σ Γ t T; Γ]` come after other fields and are open in the parameters.
+- Options for the coordinator:
+  - (a) Extend `mvp_infer`/`mvp_check` with `tLambda` and `tCase`. The soundness proof works in any context,
+    so no strengthening is needed. Cost: the `type_Case` soundness proof (predicate context, branches,
+    `ctx_inst`, `wf_predicate`/`wf_branches`), decidable and with no fuel. This covers every key shape that
+    is built from these constructors. Keys that go through constants need `tConst`, which `mvp_infer`
+    already handles when the type is syntactic.
+  - (b0) As described above. Cheap, and acceptance only grows (`old || new`), but it reaches M2 only.
+  - (s) Prove typing strengthening for this fork. This is research-level here: there is no reduction theory,
+    and conversion would also have to be strengthened.
+- Also not done: the `_eq` lemma saying that (K) leaves compiled targets unchanged. It is not cheap,
+  because `mvp_iocc` is used deep inside `mvp_compile`, so stating it needs a frozen copy of the compiler
+  (or a congruence proof through it). A local `mvp_iocc_r13 = mvp_iocc` lemma alone does not give target
+  equality.
+- Decision 3 (copy-field normalization), restriction (ii) and the real-block re-measurement were not started,
+  because their milestone (opaque-key M2) depends on (K').
+
 **RESUME HERE (run 14 stage 2: (K) key recognizer DONE; opaque M2 blocked on key-argument TYPING, decision needed, 2026-11-11).**
 Decision 2 of run 14.
 - NestedMvpIContainer.v: `mvp_opq_arg kn a` accepts `tLambda _ _ _ A _ t` when `A` is block-free and

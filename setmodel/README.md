@@ -824,6 +824,12 @@ occurrence is accepted by `_n`; still refused: (U) a lift around a container occ
 containers with a dependent parameter telescope (`sigT (A) (P : A -> Type)`), because each key argument is
 checked against the raw (closed) parameter type. M1-M3 all need (D) and (U). Handoff: "run 11 stage 3".
 
+Item 3, run 14 stage 3 (2026-11-11), investigation only: option (b) for (K') (typing key arguments from the source
+`on_cargs`) needs typing strengthening from `params ,,, earlier fields` to `params ,,, captures`, and the fork has no
+strengthening lemma. Without it, (b) only covers a container field that is the first argument (synthetic M2, not M3,
+not the real block). Waiting on a decision between (a) `mvp_infer` with tLambda/tCase, (b0) the restricted form, and
+proving strengthening. Handoff: "run 14 stage 3".
+
 Item 3, run 14 stage 2 (2026-11-11): (K) recognizer done. The opaque lambda key `mvp_opq_arg` is part of
 `mvp_key_arg_x`; the old form is frozen as `_r13`. Opaque M2 now fails only at `mvp_copies_validb`, which
 needs ι-normalization, and at `mvp_args_capb`, which is blocker (K'): no checker can type a lambda/`match`
