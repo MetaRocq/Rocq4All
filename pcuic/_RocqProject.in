@@ -34,6 +34,7 @@ theories/PCUICNatPredicates.v
 theories/PCUICNatChoiceSubstitution.v
 theories/PCUICNatDependentArguments.v
 theories/PCUICNatBooleanFrame.v
+theories/PCUICNatBooleanFrameTransport.v
 theories/PCUICNatFuelArithmetic.v
 theories/PCUICNatMultiplication.v
 theories/PCUICNatPower.v

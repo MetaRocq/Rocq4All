@@ -155,6 +155,8 @@ theories/template-typechecker/TemplateNatPredicateFunction.v
 theories/template-typechecker/TemplateNatChoiceFunction.v
 theories/template-typechecker/TemplateNatBooleanFrameValidation.v
 theories/template-typechecker/TemplateNatBooleanFrameTests.v
+theories/template-typechecker/TemplateNatWorkerObservation.v
+theories/template-typechecker/TemplateNatWorkerEquation.v
 theories/template-typechecker/TemplateNatBooleanValidation.v
 theories/template-typechecker/TemplateNatShiftLeftValidation.v
 theories/template-typechecker/TemplateNatArithmeticEvaluator.v

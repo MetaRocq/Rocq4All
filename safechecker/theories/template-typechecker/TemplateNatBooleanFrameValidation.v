@@ -5,7 +5,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes NatRegistration.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICPrimitiveFree
  PCUICNatArithmetic PCUICNatChoice PCUICNatContinuations PCUICNatBoolean
- PCUICNatBooleanFrame PCUICSubstCongr PCUICSubslet PCUICNatLiteralShape PCUICNatLiteralSyntax PCUICNatLiteralTyping.
+ PCUICNatBooleanFrame PCUICNatBooleanFrameTransport PCUICSubstCongr PCUICSubslet PCUICNatLiteralShape PCUICNatLiteralSyntax PCUICNatLiteralTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From MetaRocq.Template Require Import AstUtils.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateSyntaxEquality.
@@ -547,6 +547,32 @@ Proof.
  eapply direct_bind_some;[exact yes_run|].
  destruct no_result as [no|];[eapply direct_bind_some;[exact no_run|]|eapply direct_bind_none;exact no_run].
  apply hasdef_ret.
+Qed.
+
+(** Use only the original typed arguments and a certified data conversion.
+    Typing of the same opaque proof maps at the chosen boundary is derived. *)
+Lemma arithmetic_checked_frame_data_conversion raw_negate raw_positive raw_negative raw_body
+ (certificate : arithmetic_frame_body_certificate raw_negate raw_positive raw_negative raw_body)
+ bit raw_proof Γ P b map_yes map_no yes no :
+ arithmetic_frame_boundary_certificate raw_negate raw_positive raw_negative raw_body certificate bit raw_proof ->
+ wf_local Σ Γ ->
+ subslet Σ Γ [no;yes;map_no;map_yes;b;P]
+  (arithmetic_boolean_frame_context key boolean (checked_frame_negate certificate)
+    (checked_frame_positive certificate) (checked_frame_negative certificate)) ->
+ convSpec0 typing Σ Γ b (arithmetic_boolean boolean bit) (literal_nat_type boolean) ->
+ ∥ ∑ proof, (trans proof = raw_proof) *
+  convSpec0 typing Σ Γ (subst0 [no;yes;map_no;map_yes;b;P] (checked_frame_body certificate))
+   (subst0 [no;yes;map_no;map_yes;P]
+    (arithmetic_proof_apply key (arithmetic_frame_handler_domain boolean (checked_frame_negate certificate) bit)
+     (arithmetic_frame_handler key boolean (checked_frame_negate certificate) bit) proof))
+   (literal_nat_type key) ∥.
+Proof.
+ intros checked local arguments comparison.
+ destruct checked as [proof [[proof_typed proof_erased] equation]].
+ apply sq. exists proof. split;[exact proof_erased|].
+ eapply arithmetic_frame_converted_boundary;
+ [exact wfΣ|exact local|exact (checked_frame_body_typed _ _ _ _ certificate)|
+  exact arguments|exact comparison|exact equation].
 Qed.
 
 End Correctness.

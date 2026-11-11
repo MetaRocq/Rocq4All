@@ -409,3 +409,44 @@ Deviations:
 Build: `make -k -j24 all` exit 0; `make -k -C pipeline test` exit 0
 (runtime tests, natlit_tests, run_tests.sh failures: 0, streaming
 differential PASS); checker.exe links libgmp (zarith).
+
+
+### Reference-preserving worker discovery and dependent transport
+
+The next worker-registration layer can now record a conditional encountered by
+an unchanged reference reduction. `ObservedRecursion` preserves heterogeneous
+callback answers and guards; its graph and partial-run theorems show that an
+observation changes neither the answer nor reference termination. The worker
+observer records candidate `dite` calls with a closed inductive result head;
+that syntactic filter does not establish the result type or an equation. A name match or a
+recorded call is never an arithmetic certificate.
+
+`PCUICNatBooleanFrameTransport` replaces the frame's Boolean argument by its
+certified constructor value while retaining the same opaque proof maps and
+handlers. It derives both the related six-argument substitution and the typed
+five-argument boundary substitution. The Source frame corollary therefore
+uses the original typed arguments and actual Boolean conversion; callers need
+not provide a separate boundary-typing certificate.
+
+`TemplateNatWorkerEquation` independently validates an open context, checks
+both endpoints at the actual Nat type, and checks their equation with the
+frozen reference runner. Acceptance yields actual Source terms, their typings,
+exact erasures and conversion; totality uses the existing checker resources.
+It is a conservative private checker, not an activated arithmetic rule.
+
+A diagnostic run on actual Lean 4.34.1 `Nat.div.go` found its genuine
+`dite Nat (y <= x) (Nat.decLe y x)` and its recursive bound lemma. The ordinary
+checker accepted the generic successor-step equation and a reflexive control
+(about 10.3 seconds each). The new private endpoint checker still declines
+that hand-built right endpoint, so connecting the actual schema to automatic
+registration remains unfinished. Neither this experiment nor an observation
+licenses GMP evaluation. Division, remainder, gcd, right shift and the three
+bitwise operations remain on ordinary reduction.
+
+This checkpoint passed the standard observer/transport/Source builds, five
+heterogeneous/guard observer controls, three discovery controls, and the nine
+existing finite-frame operational controls. Seven affected modules passed
+independent kernel checking with separate `-norec` options. A combined audit of
+27 theorem references introduced no assumptions beyond the existing checker
+baselines. Build-source coverage accounts for 886 Rocq sources. No arithmetic
+entry point or runtime verdict was changed by this checkpoint.
