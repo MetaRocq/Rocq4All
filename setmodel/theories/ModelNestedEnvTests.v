@@ -3393,8 +3393,30 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Example r10_level1_accepted : r10_verdicts r10_B1 = (true, true, true)
     /\ r10_verdicts r10_C2a = (true, true, true) /\ r10_verdicts r10_C3a = (true, true, true).
   Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Run 10 stage 3: [r10_C2] (an inner occurrence capturing an earlier
+      field) is now accepted; its target is the hand un-nested block
+      [T n | L1 n := lnil | lcons (T n) (L1 n) | L2 n := lnil2 | lcons2 (L1 n) (L2 n)]
+      up to names. *)
+  Definition r10_ibody nm ctors := {| nbv_name := nm; nbv_captures := []; nbv_indices := [idx_nat_binder];
+    nbv_sort := Sort.type0; nbv_elimination := IntoAny; nbv_relevance := Relevant; nbv_constructors := ctors |}.
+  Definition r10_C2_hand := nested_declaration_block nm_source Monomorphic_ctx []
+    [r10_ibody "T" [("leaf", ncv_result [idx_zero]);
+       ("node", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_recursive 2 [tRel 0]) (ncv_result [idx_succ (tRel 1)])))];
+     r10_ibody "L1" [("lnil", idx_arg (nfv_constant nmc_nat) (ncv_result [tRel 0]));
+       ("lcons", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_recursive 0 [tRel 0])
+          (idx_arg (nfv_recursive 1 [tRel 1]) (ncv_result [tRel 2]))))];
+     r10_ibody "L2" [("lnil2", idx_arg (nfv_constant nmc_nat) (ncv_result [tRel 0]));
+       ("lcons2", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_recursive 1 [tRel 0])
+          (idx_arg (nfv_recursive 2 [tRel 1]) (ncv_result [tRel 2]))))]] [].
+  Example r10_C2_accepted : r10_verdicts r10_C2 = (true, true, true)
+    /\ r9_verdicts r10_C2 = (true, true, true)
+    /\ r9_verdicts r10_C2_hand = (true, true, true)
+    /\ eqb (r9_shape (r9_compile r10_C2)) (r9_shape (r9_compile r10_C2_hand)) = true
+    /\ mvp_copies_validb pbox_env nm_source r9_tg r10_C2 = true
+    /\ E.TauCorr.tau_block_okb r9_tg (r9_compile r10_C2) = true.
+  Proof. repeat split; vm_compute; reflexivity. Qed.
   Example r10_captures_refused : r10_verdicts r10_C1 = (false, false, false)
-    /\ r10_verdicts r10_C2 = (false, false, false) /\ r10_verdicts r10_C3 = (false, false, false)
+    /\ r10_verdicts r10_C3 = (false, false, false)
     /\ r10_verdicts r10_C4 = (false, false, false).
   Proof. repeat split; vm_compute; reflexivity. Qed.
 

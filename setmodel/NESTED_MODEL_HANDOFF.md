@@ -10105,6 +10105,48 @@ the reach-form coverage). Consumers ported: `mvp_key_consistent` (CtorTyping, vi
 dependents); `Print Assumptions` of the 17 public theorems: 60 names, 27 `Z.*` + 33 primitive; no
 Admitted/admit/Axiom/Parameter in the diffs.
 
+### Item 3, run 10 stages 2-3 DONE: captures below the first level (C2 class), 2026-11-11
+
+RESUME HERE (item 3, run 10 stage 3 done: an inner occurrence reached without a lambda may capture earlier
+fields; C2 `kidx: node (n : nat) (l : list (list (T n))) : T (S n)` ACCEPTED, 2026-11-11). Commits:
+`9bf4cd495` (stage 2a: view and references), `99ebc6984` (stage 2b: key captures at inner occurrences),
+stage 3 commit (gate class, typing, tau, tests). What was done, against the stage 1 design below:
+(a) `mvp_inner_view` and its inlined copies drop `is_nil` at n = 0 (n = 1 unchanged). Frozen `_s4` copies
+    (`mvp_inner_view_s4`, `mvp_occ_k_s4`, visit chain, `mvp_inner_keys_s4`, `mvp_arg_c_s4`); equality theorems
+    `mvp_inner_keys_eq_s4 : mvp_src_nc -> ..`, `mvp_arg_c_eq_s4` (deviation from the design wording: the
+    hypothesis is the inductive `mvp_nc` "every n = 0 inner occurrence below a field is capture-free", named
+    `mvp_src_nc`, not `mvp_src_s4`). `mvp_arg_c_eq_s3` / `mvp_occurrence_eq_s3` / `mvp_inner_key_eq_s2` /
+    `mvp_arg_c_eq_s2` got the capture-free hypothesis (no users outside Compile; restated, not public).
+(b) Reference: `params_at np (n + #|cs|) ++ mvp_ref_idx n cs ic`, `mvp_ref_idx n cs ic :=
+    map (fun i => tRel (n + mvp_cap_index cs (i - n))) (rev ic)` (no `tApp`).
+(c) `mvp_key_caps`: fields first, then `mvp_ctor_inner_caps` (new `mvp_inner_caps`, key arguments only; a
+    lambda arm returns `Some []` on a match and does not recurse). Old one frozen `mvp_key_caps_r10a`,
+    `mvp_key_caps_eq_r10a : mvp_src_nc -> ..`; `mvp_key_caps_nil`, `_eq_s2`, `_eq_r9` re-proved with the
+    inner search shown None / Some [] under their hypotheses (`mvp_inner_caps_simple`, `_s2`, `_r9`).
+(d) Gate class `mvp_ccopyref_arg_mb caps ui a p` (NestedMvpTarget.v): `a = tInd (target, j) inst pars`,
+    `#|bodies| <= j`, compiled body b at j, `pars == params_at np #|caps| ++ rs`, p's type the copy sort,
+    `mvp_rel_inst_check (params ,,, Gc) rs (subst_telescope .. (rev b.ind_indices@[inst]))` (each r a `tRel`,
+    each index an assumption whose type is `lift0 (S r)` of the r-th context type) and
+    `forallb2 (mvp_ccap_typeb caps) rs (rev b.ind_indices)` (r < #|caps|, index type = `nb_type` of capture
+    `#|caps|-1-r`). Disjunct of `mvp_arg_capb`; previous one frozen `mvp_arg_s5_capb`, `mvp_arg_capb_of_s5`.
+    Typing: `copy_arg_tgt` = `copy_arg_tgt_s5` (old proof) or the new case via `mvp_rel_inst_check_sound`
+    (Section Rels, NestedMvpCtorTyping.v) and `mvp_type_iind`.
+(e) tau: `tau_args_of_capb` maps the class to `tau_idirect_arg`; `tau_inner_copy_ref` now returns the length
+    of the inner captures and the position-wise fit read off the class; `tau_ref_stmt` takes `f` with
+    `E2 (f i) == E1 i` on the inner captures plus caplen / csfit (no more `captures = []`, `key_caps = []`);
+    `tau_inner_arg` gets the outer caplen / csfit; `tau_inner_ref_interp` closes with `tau_rec_interp` on
+    the index list. Public statements unchanged.
+Tests (`ModelNestedEnvTests.v`): `r10_C2_accepted` (both cap/x/n verdicts, hand block `r10_C2_hand` = T, L1 n,
+L2 n with n an index, accepted too, compiled targets equal under `r9_shape`, `mvp_copies_validb`,
+`tau_block_okb`); `r10_captures_refused` keeps C1, C3, C4 refused; `r10_level1_accepted` and all run 9 tests
+(targets of ML2, D3, PL2, MK, ML1 against their hand blocks, `r9_s4_prev`) unchanged.
+Still refused, decidable restrictions: captures under a lambda (C3, `pbox (fun k => list (T k))`, captures the
+lambda variable); inner occurrences with open block-free or lambda-over-direct arguments (C1
+`list (ctxbox (fun _ => T) n)`, C4), which need the recogniser `mvp_inner_occ` widened.
+Verified: whole setmodel build `MKALL_EXIT=0`; `Print Assumptions` (PA10): 27 `Z.*` + 33 primitive.
+Next: work order 2 (normalization interleaved with the enumeration, M1 / M2 / M3), design note first; the
+real-block shapes M2 (`All_local_env`) likely also need C1-style recognition (open context argument).
+
 ### Item 3, run 10 stage 1 design: captures below the first level (C2 class), 2026-11-11
 
 Stage 0 (`ea35ccd99`, `r10_captures_refused`): C1 `list (ctxbox (fun _ => T) n)`, C2
