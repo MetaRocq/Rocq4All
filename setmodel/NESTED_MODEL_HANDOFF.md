@@ -10107,6 +10107,36 @@ Admitted/admit/Axiom/Parameter in the diffs.
 
 ### Item 3, run 11 stage 3: M1 measured, design note for normalization interleaved with copies, 2026-11-11
 
+**RESUME HERE (run 16 stage 5, probes only: synthetic M3 measured, 2026-11-11).**
+Probe `scratchpad/r17/M3.v` (not committed). Container `zall (A : Type0) (P : A -> Type0) : list A -> Type0`
+(`znil`, `zcons (a : A) (p : P a) (l : list A) (v : zall A P l)`); constant
+`odt := fun (P : nat -> Type0) (k d : nat) => P k` (stands for `on_def_type`).
+- M3a: `T := leaf | node (l : list nat) (v : zall nat (fun d => odt (fun _ => T) 0 d) l)`.
+  - Nine of the eleven cap conjuncts are true, including `mvp_copy_capb` (the run 15 hole arm accepts the
+    opaque key). `mvp_copies_validb` is false without the table, as expected. Note: the probe's
+    annotations must use `Sort.sort_of_product` sorts; `mvp_infer_xa` compares sorts syntactically.
+  - The copy field `P a` specialises to `(fun d => odt (fun _ => T) 0 d) a`. The certificate
+    `nc_seq nc_beta (nc_seq (nc_fun (nc_fun (nc_fun nc_delta))) (nc_seq (nc_fun (nc_fun nc_beta))
+    (nc_seq (nc_fun nc_beta) (nc_seq nc_beta nc_beta))))` reduces it to `tInd tg 0`.
+  - With that entry, `mvp_nested_cap_okb (ft := table)` is TRUE, but `mvp_tbl_okb` is FALSE, so
+    `mvp_env_okb_n` refuses.
+  - Reason: the field is OPEN (it mentions the earlier field `a`), and the stage 3 replay checker
+    requires `closedn 1` after hole abstraction, i.e. typing under the hole alone. M2's field was closed.
+- M3b (block parameter `n : nat`, key `fun d => odt (fun _ => T n) n d`): `mvp_keys` finds no key and
+  `mvp_fields_okb` is false. So a key that is open in the block parameters is refused before the hole arm
+  is reached. The approved hole-arm widening alone does not reach M3b; the key enumeration and
+  `mvp_fields_okb` would have to accept parameter-open keys too. Not attempted.
+- Design for M3a (not implemented):
+  - Give `nok` the field domain list: `nok D t t'`, where `hnok` assumes
+    `forall i B, nth_error D i = Some B -> mvp_wfc 0 B -> γ i ∈ interp B`. Factor this membership out of
+    `tau_spec_beta`, which already proves it for `fd ++ rev capTs`.
+  - Replay under `hole :: map vass D` for the closed domain entries.
+  - Move the gate check from the per-table `mvp_tbl_okb` into a per-field recursion mirroring
+    `mvp_beta_fieldsb`'s `fd` (`mvp_beta_fdoms fd cd q`, `mvp_beta_spec k q dc`), and thread it through
+    `tau_copy_ifields_certb`.
+  - This restates the stage 3 internal lemmas (`mvp_nokb`, `tau_nok_sound`, `tau_spec_beta`'s `nok`
+    disjunct); public statements are unchanged.
+
 **RESUME HERE (run 16: decision 3 option (i) done, opaque-key M2 accepted under `_n`, 2026-11-11).**
 Commits `18b957db3` (stage 1), `fe3d3ac5e` (stage 2), `1a0a18448` (stage 3), `71ddda873` (stage 4).
 *Correction to run 15 stage 3:* for M2 `mvp_beta tg sfld = None`. The specialised copy field is

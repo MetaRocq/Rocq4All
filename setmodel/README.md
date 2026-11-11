@@ -835,6 +835,9 @@ Run 16 (2026-11-11): decision 3 option (i) done. The copy-field certificate tabl
 (`NestedMvpNctConv.v`); the model side replays the certificate under a hole (`mvp_tbl_okb`, `tau_nok_sound`). The new
 `_n` arm is `mvp_nested_tbl_okb`; run 15 versions are frozen as `_r15`. Opaque-key M2 is accepted with the entry and
 refused without (`r16_M2_*`). Handoff: "run 16".
+Run 16 stage 5 (probes): synthetic M3a (`All`-like container, key `fun d => odt (fun _ => T) 0 d`) passes the cap gate with a
+table entry, but `mvp_tbl_okb` refuses because the copy field is open in an earlier field. M3b (parameter-open key) is refused by
+`mvp_keys`/`mvp_fields_okb`. Design in handoff "run 16 stage 5".
 
 Item 3, run 14 stage 3 (2026-11-11), investigation only: option (b) for (K') (typing key arguments from the source
 `on_cargs`) needs typing strengthening from `params ,,, earlier fields` to `params ,,, captures`, and the fork has no
