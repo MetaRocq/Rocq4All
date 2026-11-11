@@ -18,13 +18,34 @@ shortcut. Worker validation must establish the actual step contracts on the
 frozen reference runner. No new public assumption or SProp proof-body reduction
 is introduced.
 
-Validation of this increment: the actual root pipeline and legacy declaration/
+Validation of `dd19b99fa`: the actual root pipeline and legacy declaration/
 Prop regressions compile; 48 numeric and 28 Boolean real-Lean/adversarial cases
 pass. A combined audit of 98 theorem references adds no assumptions against the
 existing baseline. All 24 changed theory modules pass independent kernel checks
 with one `-norec` per module. The dependent substitution and finite-equation
 instantiation helpers are checked preparation; they do not enable the seven
 remaining operations.
+
+Finite conditional validation is now implemented in
+`TemplateNatBooleanFrameValidation.v`. It checks the actual proposition-code
+functions and the Nat-valued frame body, discovers an opaque argument in each
+Boolean boundary result, independently checks that argument's type, and checks
+both data equations with the reference runner. Soundness ties both equations to
+one checked Source body; totality and dependent instantiation are proved. The
+private inferrer uses the complete term checker with a syntax-preservation
+check, so cases are supported without weakening the exact-erasure contract.
+These certificates still need to be connected to the actual fuel workers;
+none of the seven remaining shortcuts is enabled by this development.
+
+The finite-frame increment passes nine operational controls: accepted body
+typing, independently typed opaque arguments, genuine two-branch registration,
+rejection of unconditional handlers, and rejection of an ill-typed discovered
+argument. These fixtures make operational claims, not environment-typing
+claims. Standard builds and five independent per-module kernel checks pass;
+a combined audit of 42 theorem references introduces no assumptions beyond
+the existing checker baseline. Source coverage accounts for 881 Rocq files.
+The execution tests use finite reference graphs rather than computing the
+definedness proposition of a partial fixed point.
 
 Next validation dependency: Lean's `Nat.decLe` is built from `Nat.ble` and a
 proof-producing decision wrapper, and `Nat.decLt n m` uses `decLe (succ n) m`.

@@ -153,6 +153,8 @@ theories/template-typechecker/TemplateNatSubtractionValidation.v
 theories/template-typechecker/TemplateNatBooleanFunction.v
 theories/template-typechecker/TemplateNatPredicateFunction.v
 theories/template-typechecker/TemplateNatChoiceFunction.v
+theories/template-typechecker/TemplateNatBooleanFrameValidation.v
+theories/template-typechecker/TemplateNatBooleanFrameTests.v
 theories/template-typechecker/TemplateNatBooleanValidation.v
 theories/template-typechecker/TemplateNatShiftLeftValidation.v
 theories/template-typechecker/TemplateNatArithmeticEvaluator.v
