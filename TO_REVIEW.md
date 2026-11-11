@@ -5934,6 +5934,235 @@ truncated constructor list, so it stays.
 **State.** The full mode passes: 19 typing constructors accepted, all
 exhaustive and block fixtures pass, including the two fixtures of note 108.
 
+## 115. The arity lift branch is rebased onto the mode free upstream (decided, to review, 2026-11-11)
+
+**Problem.** `arity-lift` (41 commits on the merge base `9b2008b03`) had to be
+rebased onto `origin/fully-annotated-syntax` at `98e8e0c1d` (14 commits). Since
+the base, upstream renamed the checker directories, renamed the injectivity
+assumptions, removed the PCUIC conversion modes, merged the two Template
+packages into one, added `NatLit`, and added the delta height and lazy delta
+comparison. Several of these touch the arity lift, so the rebase needed
+decisions. They are recorded here; the earlier notes keep their text, with the
+names and paths they had when they were written.
+
+**What was done.** A real `git rebase`, commits and messages kept. 40 of the 41
+commits are on top of `98e8e0c1d`. The commit "Match the dialect rejection
+tests to the exporter's dialect version" (`e82eebf74` before the rebase) became
+empty and was skipped: upstream rewrote these tests of `pipeline/run_tests.sh`
+so that they no longer depend on the version number, and upstream's text was
+taken. The rebased commits are not expected to build one by one. Three new
+commits repair the tip, one per package group (PCUIC, the checker, the set
+model), and one records this note.
+
+**Name mapping used.**
+
+Directories (ours follow upstream's layout):
+
+| before | after |
+| --- | --- |
+| `safechecker/theories/untyped` | `safechecker/theories/almost-untyped-template-checker` |
+| `safechecker/theories/kernel` | `safechecker/theories/environment-checker` |
+| `safechecker/theories/nested` | `safechecker/theories/nested-checker` |
+| `safechecker/theories/typed` | `safechecker/theories/pcuic-typechecker` |
+| `safechecker/theories/template` | `safechecker/theories/template-cumulativity-checker` |
+| `safechecker/theories/typing` | `safechecker/theories/template-typechecker` |
+| `template-rocq`, `template-pcuic` | `template` (one package) |
+
+Our three new files went where upstream moved their directory:
+`almost-untyped-template-checker/UntypedSpineNormal.v`,
+`nested-checker/PCUICNormalCoreSize.v`, `pcuic-typechecker/PCUICRaiseLift.v`,
+each with its entry in `safechecker/_RocqProject.in` next to the file it
+followed before.
+
+Identifiers, in every line our commits added:
+
+| before | after |
+| --- | --- |
+| `Property1` | `DeepTypeCtorInjStatement` |
+| `Property2App` | `NeutralAppInjStatement` |
+| `cumulSpec0 typing Σ Γ pb t u A`, `≤s[pb]` | `convSpec0 typing Σ Γ t u A`, `=s` |
+| `cumul_X` (rules and lemmas) | `conv_X` |
+| `cumul_UpA`, `cumul_upA_beta` | `conv_UpA`, `conv_upA_beta` |
+| `compare_sort Σ Conv`, `compare_universe Σ Conv` | `eq_sort Σ`, `eq_universe Σ` |
+| `typing_cumulSpec0_ind`, `Pcumul Γ pb`, `cumulT Γ Conv` | `typing_convSpec0_ind`, `Pconversion Γ`, `conv_relationT Γ` |
+| `cumul_typing w _ _ _ _ _ c` | `conv_typing w _ _ _ _ c` |
+| `context_cumulativity_typing` | `context_conversion_typing` |
+| `direct_model_cumul_complete`, `_total`, `_sound` | `direct_model_conv_complete`, `_total`, `_sound` |
+| `untyped_complete` (reference checker) | `untyped_reference_complete` |
+| `cumul_complete` | `conv_complete` |
+
+Where a mode argument stood (`Conv`, or a bound `pb`), it is dropped.
+
+**Statements that differ from both parents.** Upstream has no arity lift and
+our side had modes, so the arity lift rules exist in neither parent in the form
+they have now.
+
+1. The two conversion rules, in `pcuic/theories/PCUICCumulativitySpec.v`.
+
+   Before the rebase:
+
+       cumul_UpA : forall T T' s' t' f f' sU,
+         typing Σ Γ (tUpA T s' f) (arity_up T s') ->
+         typing Σ Γ (tUpA T' t' f') (arity_up T s') ->
+         Σ ;;; Γ ⊢ T ≤s[Conv] T' : tSort sU ->
+         compare_sort Σ Conv s' t' ->
+         Σ ;;; Γ ⊢ f ≤s[Conv] f' : T ->
+         Σ ;;; Γ ⊢ tUpA T s' f ≤s[pb] tUpA T' t' f' : arity_up T s'
+
+   Now:
+
+       conv_UpA : forall T T' s' t' f f' sU,
+         typing Σ Γ (tUpA T s' f) (arity_up T s') ->
+         typing Σ Γ (tUpA T' t' f') (arity_up T s') ->
+         Σ ;;; Γ ⊢ T =s T' : tSort sU ->
+         eq_sort Σ s' t' ->
+         Σ ;;; Γ ⊢ f =s f' : T ->
+         Σ ;;; Γ ⊢ tUpA T s' f =s tUpA T' t' f' : arity_up T s'
+
+   `cumul_upA_beta` becomes `conv_upA_beta` with the same six premises and the
+   conclusion written with `=s` in place of `≤s[pb]`. Nothing is lost: the
+   premises were already at `Conv`, and upstream has one relation where there
+   were two modes. Both rules stand after `conv_cofix_up`, as cases 41 and 42
+   of the two principles of that file and of `typing_convSpec0_ind`
+   (`pcuic/theories/PCUICCumulSize.v`). The typing rule `type_UpA`, with its
+   premise `arity_relevant` of note 112, is unchanged.
+
+2. The syntactic comparison, `pcuic/theories/PCUICEquality.v`:
+
+       eq_UpA T T' s' t' f f' :
+         Σ ⊢ T ==[ 0 ] T' -> cmp_sort s' t' -> Σ ⊢ f ==[ 0 ] f' ->
+         Σ ⊢ tUpA T s' f ==[ napp ] tUpA T' t' f'
+
+   (before: `<==[ Conv , 0 ]` on the premises, `cmp_sort Conv s' t'`,
+   `<==[ pb , napp ]` on the conclusion).
+
+3. `alpha_UpA` and its helpers `alpha_arity_up_sort`, `alpha_arity_up`
+   (`pcuic/theories/PCUICAlphaAdmissible.v`) lose the mode: their hypotheses
+   read `eq_term_upto_univ_napp empty_global_env (eq_universe Σ) (eq_sort Σ) 0 X X'`
+   and `eq_sort Σ s' t'`, the conclusion `convSpec0 typing Σ Γ (tUpA T s' f) (tUpA T' t' f') X`.
+
+4. Upstream's `trans_nonlambda_source`
+   (`template-cumulativity-checker/TemplateConversionDeltaHeightSoundness.v`)
+   excluded lambdas and sort lifts; it now excludes arity lifts too, since
+   an arity lift erases to its body, which may be a lambda:
+
+       (match t with tLambda _ _ _ _ _ _ | tUp _ _ _ => False | _ => True end) -> ...
+       (match t with tLambda _ _ _ _ _ _ | tUp _ _ _ | tUpA _ _ _ => False | _ => True end) -> ...
+
+   The lemma is no longer used (item 2 of the next list).
+
+5. Upstream's delta height lemmas take one argument fewer. In the same file
+   `beta_apply_single_sound`, `expose_beta_sound`, `unfold_beta_sound`,
+   `next_sound`, `steps_sound`, `schedule_sound`, and in
+   `TemplateConversionDeltaHeightCorrectness.v` `delta_height_progress`,
+   `delta_height_common`, `delta_height_types`, `delta_height_sound`, no
+   longer depend on the section hypothesis
+   `hHeads : DeclarativeNeutralInjectivity Σ`. Their statements are upstream's;
+   they are stronger, not weaker.
+
+6. New lemma, `almost-untyped-template-checker/UntypedSpineNormal.v`:
+
+       Lemma strip_lifts_typing {Γ t T} :
+         typing Σ Γ t T -> ∑ T', typing Σ Γ (strip_lifts t) T'.
+
+No root statement differs from both parents. The roots listed for the gate
+were compared one by one at the tip, at upstream and before the rebase: each
+is either upstream's statement or ours. The eight roots that note 111 put in
+equality form (`check_template_kernel_environment_view`,
+`lean_roundtrip_of_view`, `lean_roundtrip_proved`, `run_unified_roundtrip`,
+`run_unified_roundtrip_rocq`, `run_template_nested_kernel_environment_view`,
+`rocq_roundtrip_proved`, `rocq_roundtrip_proved_of_view`) keep that form;
+upstream had not changed their statements since the base. The two eta pipeline
+files stay deleted. Upstream's changes to them since the base were read first:
+split import lines, the helper renames `backend_cumul_plan_exportable` to
+`backend_conv_plan_exportable` and `exportable_cumul_elaborate` to
+`exportable_conv_elaborate`, and the new field `cst_height` copied in a
+constant body. None is a statement change, so nothing was carried over.
+
+**Upstream definitions and proofs that gained an arity lift case with real
+content.**
+
+1. `unfold_head_sound` and `expose_beta_sound`
+   (`TemplateConversionDeltaHeightSoundness.v`), inductions on a PCUIC term
+   whose erasure is unfolded or beta exposed at the head. New case: the lift
+   node is inverted (`inversion_tUpA_parts`), the induction hypothesis is
+   used on the body, and the result is the same lift around the new body,
+   related by the congruence `upA_step_comparison_sound`. This mirrors
+   upstream's sort lift case, which uses `conv_Up`.
+
+2. `beta_apply_single_sound` (same file). Upstream took the head `f` of the
+   application apart by cases: a lambda gives a beta step, a sort lift is
+   refuted by typing, anything else is not a lambda after erasure. An arity
+   lift fits none of these: `tUpA T s' (tLambda ..)` is typed at a product and
+   erases to a lambda, so the erased application does take a beta step. The
+   proof now reads the head below its lifts (`source_surface_core`) and, when
+   a lambda is found there, uses `source_beta_sound`, the lemma of
+   `TemplateConversionSimulations.v` that moves each arity lift to the reduct
+   with `conv_upA_beta` and then takes the beta step. The statement is
+   upstream's. This is why `hHeads` is no longer needed (item 5 above).
+
+3. Upstream's lazy delta proofs follow note 99. That note gave
+   `neutral_sound`, `trans_const_inv` and `ordinary_application_origin` the
+   hypothesis that the source's spine is plain (no arity lift at an applied
+   head), because an erased application may come from a source whose head is
+   lifted. Upstream's new files were written against the statements without
+   it. Adapted, with no statement of theirs changed:
+   `lazy_delta_constant_heads`, `lazy_delta_application_congruence`,
+   `lazy_delta_neutral_comparison`
+   (`TemplateConversionLazyDeltaSoundness.v`), `lazy_delta_initial_spine`,
+   `lazy_delta_types_complete` (`TemplateConversionLazyDeltaCompleteness.v`),
+   and the two acceptance theorems of
+   `almost-untyped-template-checker/UntypedLazyDeltaSoundness.v`. The neutral
+   comparison goes through `neutral_join`, which first replaces each source by
+   its plain normal form (`spine_normal`). `lazy_delta_initial_spine` does the
+   same before reading the spine, and types the result with
+   `strip_lifts_typing`.
+
+Mechanical cases, for the record: the size function and the cases 41 and 42 of
+the principles; the renaming, instantiation and universe substitution cases
+of `conv_UpA` and `conv_upA_beta`; `sort_of_type_compare` now concludes
+`eq_sort`, read as such by `arity_sort_nonpropositional` of note 112. The new
+upstream files on Template terms (constant argument comparison before delta
+unfolding, definition heights, `NatLit`) have no arity lift case: a Template
+term has no lift node.
+
+**Alternatives rejected.**
+
+- Merge instead of rebase. The request was a rebase, and it keeps one commit
+  per step of the arity lift.
+- Keep `hHeads` on the delta height lemmas, to leave upstream's argument lists
+  alone. The proofs do not use it any more, and a section hypothesis that a
+  proof does not use is not an argument of the lemma.
+- Restate upstream's lazy delta lemmas with plain spine hypotheses. Their
+  callers have typed sources and nothing else, so the hypothesis would have
+  reached `untyped_checker_sound` and `untyped_complete`. Normalising inside
+  the proof costs nothing and leaves every statement as upstream wrote it.
+- Refute an arity lift at the head of `beta_apply_single_sound`, as upstream
+  does for a sort lift. It is false: a lifted lambda is typed at a product.
+
+**State (2026-11-11).** The seven packages of upstream's layout build from a
+clean tree (utils 48 files, common 26, pcuic 142, template 20, export 41,
+safechecker 207, setmodel 335; upstream folded `template-rocq` and
+`template-pcuic` into `template`, so the eight packages of the earlier gate
+are now seven). The `.v` diff against `98e8e0c1d` adds no `Admitted`, `admit`
+or `Axiom`; its seven `Parameter` and `Hypothesis` lines (a module type field
+for `tUpA` and section hypotheses of local principles) are the seven the
+branch had before the rebase. `Print Assumptions`, root by root against the
+outputs taken before the rebase: the 27 checker roots, the 6 pipeline roots
+and the 30 set model roots have the same axiom sets (34 names on the checker
+side, the primitive integer, float and string axioms and
+`ProofIrrelevance.proof_irrelevance`; 74 names on the set model side).
+Upstream's two new roots, `UntypedLazyDeltaCompleteness.untyped_complete` and
+`UntypedLazyDeltaSoundness.untyped_checker_sound`, depend on 33 names, the
+primitive ones only, which is the count upstream reports. `make -C pipeline
+test` passes (0 failures, 278 streaming cases; the Lean reader part is skipped
+by the harness, no `lean4export` on this machine). The full mode of
+`tools/test-nested-positivity.py` passes (56 checks, the typing block with its
+19 constructors, the two fixtures of notes 107 and 108). The arity lift
+examples of `TemplateDirectDeclarationTests.v` (`d_simple`, the top level,
+inner `f (h 0)`, dependent `Q (h 0) p`, binary and inner binary lifts) compile
+with the checker.
+
 # Block merged from `fully-annotated-syntax` (merge of 2026-11-09)
 
 On `fully-annotated-syntax` the file above was shortened (`bf14eba40`) to the
