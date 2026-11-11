@@ -289,9 +289,11 @@ Context (xok : term -> term -> bool)
     is the previous certificate). *)
 (** Run 17 (M3a): the oracle reads the domain entries [D] of the earlier
     fields and captures; its soundness may assume that the environment
-    inhabits the closed ones. *)
+    inhabits the closed ones.  Run 18 (M3b): and that past [D] it is the
+    environment of the target parameters. *)
 Context (nok : list term -> term -> term -> bool)
  (hnok : forall D γ t t', (forall i B, nth_error D i = Some B -> mvp_wfc 0 B = true -> γ i ∈ interp g' wt junk B) ->
+    (forall i, γ (#|D| + i) ≡ penv gt wt mt Bs i) ->
     nok D t t' = true -> interp g' wt γ t ≡ interp g' wt γ t').
 
 Definition tau_spec q (t : term) : term := subst (List.rev key) q (subst_instance uc t).
@@ -409,7 +411,10 @@ Lemma tau_spec_beta fd q R Ec Et tc tt : tau_ienv_rel q R Ec Et -> #|fd| = q -> 
  interp g' wt (tau_mix q Ec Et) (tau_spec q tc) ≡ interp g' wt (tau_mix q Ec Et) tt.
 Proof.
  intros rel fl fi h. have mem := tau_dom_mem fd q R Ec Et rel fl fi.
- apply orb_prop in h as [h|hn]; [|exact (hnok _ _ _ _ mem hn)].
+ assert (hpe : forall i, tau_mix q Ec Et (#|fd ++ List.rev capTs| + i) ≡ penv gt wt mt Bs i).
+ { intros i. rewrite length_app List.length_rev capTs_length fl. unfold tau_mix.
+   destruct (Nat.ltb_spec (q + m + i) q); [lia|]. exact (tau_ienv_shift q R Ec Et rel i). }
+ apply orb_prop in h as [h|hn]; [|exact (hnok _ _ _ _ mem hpe hn)].
  apply orb_prop in h as [e|h]; [apply eqb_eq in e; subst tt; reflexivity|].
  apply andb_prop in h as [okb e]. apply eqb_eq in e.
  refine (GR.interp_mvp_beta g' wt tg (mvp_wfc 0) xok (fun A hA => mvp_wfc_wfm 0 A hA)
