@@ -3843,6 +3843,83 @@ Proof.
   - by destruct (ind_indices b).
 Qed.
 
+(** Run 16 (table): a reduction certificate [c] of the copy-field table,
+    checked on a key-specialised fixed field [t] with reduct [t'].  The
+    target occurrence is abstracted to a hole ([mvp_habs] is untrusted, the
+    round trip is checked), the abstracted term is inferred in [D] under the
+    hole binder, and the certificate is replayed there.  Restricted to blocks
+    without parameters and index-free hole bodies. *)
+Definition mvp_tbl_red_at (c : NestedMvpNorm.mvp_nc) (t t' : term) (j : nat) (b : one_inductive_body) : bool :=
+  let H := mvp_hole_ref 0 j in
+  let t0 := mvp_habs H 0 t in
+  is_nil md.(ind_params) && (subst [H] 0 t0 == t) && closedn 1 t0 && closedu 0 t0 &&
+  is_nil b.(ind_indices) && mvp_sort_free b.(ind_sort) &&
+  isSome (mvp_infer_xa (lookup_global D) mvp_mono_inst mvp_sort_free [mvp_hole_decl b.(ind_sort)] t0) &&
+  match NestedMvpNorm.mvp_nred (lookup_global D) c t0 with
+  | Some t0' => (subst [H] 0 t0' == t') && closedu 0 t0'
+  | None => false end.
+
+Definition mvp_tbl_redb (c : NestedMvpNorm.mvp_nc) (t t' : term) : bool :=
+  existsb (fun j => match nth_error md.(ind_bodies) j with
+    | Some b => mvp_tbl_red_at c t t' j b
+    | None => false end) (seq 0 #|md.(ind_bodies)|).
+
+(** The reduction oracle read by the model certificate: only fields with a
+    table entry; [false] at the empty table. *)
+Definition mvp_nokb (t t' : term) : bool :=
+  match mvp_ftcert t with Some c => mvp_tbl_redb c t t' | None => false end.
+
+Lemma mvp_nokb_nil t t' : mvp_ftl = [] -> mvp_nokb t t' = false.
+Proof. rewrite /mvp_nokb /mvp_ftcert. by move=> ->. Qed.
+
+(** The gate conjunct: every table entry that reduces is checked. *)
+Definition mvp_tbl_okb : bool :=
+  forallb (fun p => match NestedMvpNorm.mvp_nred (lookup_global D) p.2 p.1 with
+    | Some t' => mvp_tbl_redb p.2 p.1 t'
+    | None => true end) mvp_ftl.
+
+Lemma mvp_tbl_okb_nil (hft : mvp_ftl = []) : mvp_tbl_okb.
+Proof. by rewrite /mvp_tbl_okb hft. Qed.
+
+Lemma mvp_tbl_okb_nokb t c t' : mvp_tbl_okb -> mvp_ftcert t = Some c ->
+  NestedMvpNorm.mvp_nred (lookup_global D) c t = Some t' -> mvp_nokb t t'.
+Proof.
+  rewrite /mvp_tbl_okb /mvp_nokb /mvp_ftcert. intros hok.
+  destruct (find (fun p => p.1 == t) mvp_ftl) as [[t1 c1]|] eqn:hf; [|discriminate].
+  cbn. intros [= <-] hr.
+  have hin := find_some _ _ hf. destruct hin as [hin e]. cbn in e. apply eqb_eq in e. subst t1.
+  have := proj1 (forallb_forall _ _) hok _ hin. cbn. by rewrite hr.
+Qed.
+
+Lemma mvp_tbl_redb_inv c t t' : mvp_tbl_redb c t t' = true ->
+  ∑ j b t0 t0', nth_error md.(ind_bodies) j = Some b /\ md.(ind_params) = [] /\
+    t = subst [mvp_hole_ref 0 j] 0 t0 /\ t' = subst [mvp_hole_ref 0 j] 0 t0' /\
+    closedn 1 t0 /\ closedu 0 t0 /\ closedu 0 t0' /\ b.(ind_indices) = [] /\ mvp_sort_free b.(ind_sort) /\
+    (exists T, mvp_infer_xa (lookup_global D) mvp_mono_inst mvp_sort_free [mvp_hole_decl b.(ind_sort)] t0 = Some T) /\
+    NestedMvpNorm.mvp_nred (lookup_global D) c t0 = Some t0'.
+Proof.
+  rewrite /mvp_tbl_redb. intros h.
+  have [j _ hj] : { j : nat & In j (seq 0 #|md.(ind_bodies)|) & (match nth_error md.(ind_bodies) j with
+    | Some b => mvp_tbl_red_at c t t' j b | None => false end) = true }.
+  { move: h. generalize (seq 0 #|md.(ind_bodies)|). intros l h.
+    induction l as [|x l ih]; cbn [existsb] in h; [discriminate|].
+    move: h. set (f := match nth_error md.(ind_bodies) x with Some b => _ | None => false end).
+    destruct f eqn:hx; intros h.
+    - exists x; [now left|exact hx].
+    - destruct (ih h) as [y hy hy']. exists y; [now right|exact hy']. }
+  destruct (nth_error md.(ind_bodies) j) as [b|] eqn:hb; [|discriminate].
+  move: hj. rewrite /mvp_tbl_red_at. set (t0 := mvp_habs _ 0 t).
+  destruct (mvp_infer_xa _ _ _ _ t0) as [T|] eqn:hT; [|by rewrite !andb_false_r andb_false_l].
+  destruct (NestedMvpNorm.mvp_nred _ c t0) as [t0'|] eqn:hr; [|by rewrite andb_false_r].
+  move/andP => [/andP [/andP [/andP [/andP [/andP [/andP [hp e] c1] c2] hi] hs] _] /andP [e' c3]].
+  apply eqb_eq in e. apply eqb_eq in e'. exists j, b, t0, t0'. repeat split; try assumption.
+  - by destruct (ind_params md).
+  - by rewrite e.
+  - by rewrite e'.
+  - by destruct (ind_indices b).
+  - by exists T.
+Qed.
+
 Definition mvp_arg_capb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   mvp_arg_r14_capb caps ui a p || mvp_hole_arg_mb #|caps| ui a p.
 

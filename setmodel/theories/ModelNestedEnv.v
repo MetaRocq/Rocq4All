@@ -169,7 +169,8 @@ Qed.
     [mvp_copy_okb] (see the tests at the end). *)
 
 Section WithOrc1.
-Context {orc : NestedMvpInfer.mvp_orc}.
+Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab}.
+Context (hftnil : NestedMvpCompile.mvp_ftl = []).
 
 (** [mvp_block_checksb] without the closedness conjunct of [mvp_source_okb]
     ([mvp_source_closedb], derived from typing by [mvp_fields_closed_typed]). *)
@@ -517,7 +518,8 @@ Qed.
 End AtNone1.
 
 Section WithOrc2.
-Context {orc : NestedMvpInfer.mvp_orc}.
+Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab}.
+Context (hftnil : NestedMvpCompile.mvp_ftl = []).
 
 Lemma mvp_nested_okb_spec rest kn md : mvp_nested_okb rest kn md ->
   let tg := mvp_target_name rest kn in
@@ -718,7 +720,7 @@ Proof.
   destruct (nested_target_step univs retro rest kn md g wfr IH hud hfresh hon hb) as [wft modeled].
   have hnp : md.(ind_npars) = #|md.(ind_params)|.
   { rewrite -(onNpars hon). exact (assumptions_context_length _ hpa). }
-  exact (nested_env_model_cons univs retro rest kn md g wft modeled (rm_ok _ _ IH) hfresh
+  exact (nested_env_model_cons univs retro rest kn md g hftnil wft modeled (rm_ok _ _ IH) hfresh
     (fun sel => nested_compiled_target_iblock_shape _ _ _ _ _ sel
                   (mvp_compile_itargetb rest kn (mvp_target_name rest kn) md hsrc hdeps hfo (mvp_copy_okb_capb _ _ _ _ hcopy hdeps)))
     htr hcopy hkc hsrc hdeps hfo hbd hind hpn hpa hnp cls clt nop hud clo IH).
@@ -819,12 +821,12 @@ Theorem nested_tau_cons_checked_gen {cf : checker_flags} {pc : PositivityCriteri
   on_udecl univs md.(ind_universes) ->
   on_inductive (pc := pc) (lift_typing typing) (mk_global_env univs rest retro, md.(ind_universes)) kn md ->
   mvp_closedb (declared_name (mk_global_env ContextSet.empty ((kn, InductiveDecl md) :: rest) Retroknowledge.empty)) md ->
-  mvp_nested_cap_okb rest kn md ->
+  mvp_tbl_okb rest (mvp_target_name rest kn) md -> mvp_nested_cap_okb rest kn md ->
   realized_env_model (mk_global_env univs ((kn, InductiveDecl md) :: rest) retro)
     (nested_tau_step g kn (mvp_target_name rest kn) (mvp_compile rest kn (mvp_target_name rest kn) md)
        (mvp_caps_fn rest kn (mvp_target_name rest kn) md) #|md.(ind_bodies)|).
 Proof.
-  intros wfr acc hfresh IH hud hon clo hck.
+  intros wfr acc hfresh IH hud hon clo htbl hck.
   have wfg : wf (positivity_criterion := pc) (mk_global_env univs rest retro) := wf_production_transfer acc _ wfr.
   set (tg := mvp_target_name rest kn) in *.
   move: hck. rw /mvp_nested_cap_okb /mvp_nested_cap_checksb /mvp_nested_transfer_okb -/tg.
@@ -854,7 +856,7 @@ Proof.
   have certs : forall k cmd, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
       tau_icopies_certb tg (mvp_compile rest kn tg md) k.1.1 cmd (fun _ => true) k.1.2
         (mvp_copy_indices rest kn tg md k cmd) #|mvp_key_caps rest kn tg md k| k.2
-        (map nb_type (mvp_key_caps rest kn tg md k)) (mvp_xokb (mvp_key_ue rest kn k cmd tg md) rest) = true.
+        (map nb_type (mvp_key_caps rest kn tg md k)) (mvp_xokb (mvp_key_ue rest kn k cmd tg md) rest) (mvp_nokb rest tg md) = true.
   { intros k cmd hk hcm.
     have hok : mvp_icontainer_ok tg k cmd.
     { apply mvp_icontainer_ok_of_count.
@@ -866,7 +868,7 @@ Proof.
     have hfree := tau_container_free_typed univs retro rest tg g k cmd IH ftg hcm hcnt'.
     destruct (mvp_copy_capb_spec rest kn tg md hcopy) as [hkeys _].
     destruct (hkeys k cmd hk hcm) as (_ & _ & _ & _ & _ & _ & hbk).
-    exact (tau_compile_icopies_certb rest kn tg md k cmd hk hcm hok hfree hbk nopi). }
+    exact (tau_compile_icopies_certb rest kn tg md k cmd htbl hk hcm hok hfree hbk nopi). }
   have capsc : forall k cmd b j, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
       nth_error (mvp_copy_indices rest kn tg md k cmd) b = Some j ->
       mvp_caps_fn rest kn tg md j = #|mvp_key_caps rest kn tg md k|.
@@ -891,16 +893,16 @@ Theorem nested_tau_cons_checked {cf : checker_flags} univs retro rest kn md (g :
   realized_env_model (mk_global_env univs rest retro) g ->
   on_udecl univs md.(ind_universes) ->
   on_inductive (lift_typing typing) (mk_global_env univs rest retro, md.(ind_universes)) kn md ->
-  mvp_nested_cap_okb rest kn md ->
+  mvp_tbl_okb rest (mvp_target_name rest kn) md -> mvp_nested_cap_okb rest kn md ->
   realized_env_model (mk_global_env univs ((kn, InductiveDecl md) :: rest) retro)
     (nested_tau_step g kn (mvp_target_name rest kn) (mvp_compile rest kn (mvp_target_name rest kn) md)
        (mvp_caps_fn rest kn (mvp_target_name rest kn) md) #|md.(ind_bodies)|).
 Proof.
-  intros wfr hfresh IH hud hon hck.
+  intros wfr hfresh IH hud hon htbl hck.
   exact (nested_tau_cons_checked_gen
     (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := structural_guard_checker_correct))
     univs retro rest kn md g wfr (fun _ _ _ _ _ h => h) hfresh IH hud hon
-    (mvp_closedb_typed univs retro rest kn md g wfr hfresh IH hud hon) hck).
+    (mvp_closedb_typed univs retro rest kn md g wfr hfresh IH hud hon) htbl hck).
 Qed.
 
 End WithOrc2.
@@ -953,14 +955,14 @@ Proof.
       destruct (mvp_copy_okb rest kn (mvp_target_name rest kn) md && mvp_deps_okb rest kn (mvp_target_name rest kn) md &&
                 mvp_indexed_okb rest kn (mvp_target_name rest kn) md &&
                 mvp_order_okb false rest kn (mvp_target_name rest kn) md) eqn:hco.
-      * apply (nested_cons_checked univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon).
+      * apply (nested_cons_checked (ft := mvp_ft_nil) eq_refl univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon).
         destruct (mvp_nested_okb rest kn md) eqn:hn; [reflexivity|].
         rw -hn. move/andP: hco => [/andP [/andP [hco hde] hix] hor]. exact (mvp_nested_okb_of_cap rest kn md hblk hco hde hix hor).
       * destruct (mvp_nested_okb rest kn md) eqn:hn.
         { exfalso. have h' := mvp_nested_okb_copy rest kn md hn. have h'' := mvp_nested_okb_deps rest kn md hn.
           have h3 := mvp_nested_okb_indexed rest kn md hn. have h4 := mvp_nested_okb_order rest kn md hn.
           rw h' h'' h3 h4 in hco. discriminate. }
-        exact (nested_tau_cons_checked univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon hblk).
+        exact (nested_tau_cons_checked univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon (mvp_tbl_okb_nil (ft := mvp_ft_nil) _ _ _ eq_refl) hblk).
 Qed.
 
 End AtNone2.
@@ -1054,7 +1056,7 @@ Proof.
       destruct (mvp_copy_okb (orc := o0) rest kn (mvp_target_name rest kn) md && mvp_deps_okb rest kn (mvp_target_name rest kn) md &&
                 mvp_indexed_okb rest kn (mvp_target_name rest kn) md &&
                 mvp_order_okb (orc := o0) false rest kn (mvp_target_name rest kn) md) eqn:hco.
-      * apply (nested_cons_checked (orc := o0) (hup := NestedMvpInfer.mvp_up_none_sound _)
+      * apply (nested_cons_checked (orc := o0) (hup := NestedMvpInfer.mvp_up_none_sound _) (ft := mvp_ft_nil) eq_refl
                  univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon).
         destruct (mvp_nested_okb (orc := o0) rest kn md) eqn:hn; [reflexivity|].
         rw -hn. move/andP: hco => [/andP [/andP [hco hde] hix] hor].
@@ -1069,9 +1071,9 @@ Proof.
           rw h' h'' h3 h4 in hco. discriminate. }
         destruct (mvp_nested_cap_okb (orc := o0) rest kn md) eqn:hc0.
         { exact (nested_tau_cons_checked (orc := o0) (hup := NestedMvpInfer.mvp_up_none_sound _)
-                   univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon hc0). }
+                   univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon (mvp_tbl_okb_nil (ft := mvp_ft_nil) _ _ _ eq_refl) hc0). }
         exact (nested_tau_cons_checked (orc := orc) (hup := hup)
-                 univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon hblk).
+                 univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon (mvp_tbl_okb_nil (ft := mvp_ft_nil) _ _ _ eq_refl) hblk).
 Qed.
 
 End Extended.
@@ -1318,7 +1320,7 @@ Proof.
   have hud' : on_udecl univs md'.(ind_universes) by rw huni.
   have modeled' : realized_env_model (mk_global_env univs ((kn, InductiveDecl md') :: rest) retro) (genv_norm_step g rest kn md').
   { apply (nested_tau_cons_checked_gen (pc := mvp_triv_pc) (pst := mvp_triv_pst) (orc := orc) (hup := hup)
-             univs retro rest kn md' g wfr mvp_triv_accepts hfresh IH hud'); [|exact clo|exact hck].
+             univs retro rest kn md' g wfr mvp_triv_accepts hfresh IH hud'); [|exact clo|reflexivity|exact hck].
     rw huni. exact oi'. }
   have hck' := hck. move: hck'. rw /mvp_nested_cap_okb /mvp_nested_transfer_okb.
   move=> /andP [/andP [/andP [/andP [/andP [_ /andP [hmono _]] cls'] _] _] _].
@@ -1421,7 +1423,7 @@ Proof.
   have hud' : on_udecl univs md2.(ind_universes) by rw huni2 huni.
   have modeled' : realized_env_model (mk_global_env univs ((kn, InductiveDecl md2) :: rest) retro) (genv_norm_step g rest kn md2).
   { apply (nested_tau_cons_checked_gen (pc := mvp_triv_pc) (pst := mvp_triv_pst) (orc := orc) (hup := hup)
-             univs retro rest kn md2 g wfr mvp_triv_accepts hfresh IH hud'); [|exact clo|exact hck].
+             univs retro rest kn md2 g wfr mvp_triv_accepts hfresh IH hud'); [|exact clo|reflexivity|exact hck].
     rw huni2 huni. exact oi'. }
   have hck' := hck. move: hck'. rw /mvp_nested_cap_okb /mvp_nested_transfer_okb.
   move=> /andP [/andP [/andP [/andP [/andP [_ /andP [hmono _]] cls'] _] _] _].
@@ -1492,7 +1494,7 @@ Proof.
         destruct (mvp_copy_okb (orc := o0) rest kn (mvp_target_name rest kn) md && mvp_deps_okb rest kn (mvp_target_name rest kn) md &&
                   mvp_indexed_okb rest kn (mvp_target_name rest kn) md &&
                   mvp_order_okb (orc := o0) false rest kn (mvp_target_name rest kn) md) eqn:hco.
-        -- apply (nested_cons_checked (orc := o0) (hup := NestedMvpInfer.mvp_up_none_sound _)
+        -- apply (nested_cons_checked (orc := o0) (hup := NestedMvpInfer.mvp_up_none_sound _) (ft := mvp_ft_nil) eq_refl
                    univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon).
            destruct (mvp_nested_okb (orc := o0) rest kn md) eqn:hn; [reflexivity|].
            rw -hn. move/andP: hco => [/andP [/andP [hco hde] hix] hor].
@@ -1507,9 +1509,9 @@ Proof.
              rw h' h'' h3 h4 in hco. discriminate. }
            destruct (mvp_nested_cap_okb (orc := o0) rest kn md) eqn:hc0.
            { exact (nested_tau_cons_checked (orc := o0) (hup := NestedMvpInfer.mvp_up_none_sound _)
-                      univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon hc0). }
+                      univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon (mvp_tbl_okb_nil (ft := mvp_ft_nil) _ _ _ eq_refl) hc0). }
            exact (nested_tau_cons_checked (orc := orc) (hup := hup)
-                    univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon hblk).
+                    univs Retroknowledge.empty rest kn md _ wfr hfresh IH hud hon (mvp_tbl_okb_nil (ft := mvp_ft_nil) _ _ _ eq_refl) hblk).
     + cbn in hblk. destruct (mvp_nested_norm_okb rest kn md) eqn:hno.
       * move: hno. rw /mvp_nested_norm_okb.
         destruct (mvp_norm_block (mvp_norm_lk rest kn md) ncs kn md) as [md'|] eqn:hn; [|discriminate].
