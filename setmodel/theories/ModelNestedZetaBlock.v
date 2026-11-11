@@ -10,7 +10,7 @@
 From Stdlib Require Import ssreflect ssrbool Lia.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICUnivSubst PCUICUnivSubstitutionConv.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICUnivSubst PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets ModelPCUICLemmas ModelInterp.
@@ -201,6 +201,106 @@ Proof.
   - exact (sndS (zs_tsat Γ γ bs) h3).
 Qed.
 
+(** ** The zeta map at a depth, semantically *)
+
+Lemma zs_env_agree (j : nat) (E Ea Eb : nat -> ZFSet) :
+  (forall i, i < j -> Ea i ≡ Eb i) -> (forall i, Ea (j + i) ≡ E i) -> (forall i, Eb (j + i) ≡ E i) ->
+  forall m, Ea m ≡ Eb m.
+Proof.
+  intros hlo ha hb m. destruct (Nat.ltb_spec m j) as [hm|hm]; [exact (hlo m hm)|].
+  replace m with (j + (m - j)) by lia. exact (trans (ha _) (sym (hb _))).
+Qed.
+
+Lemma zs_zt_shift Γ : forall γ bs,
+  sem_shift g v (fun j => mvp_zt j Γ) (tenv g v (List.rev (smash_context [] Γ)) γ bs) (tenv g v (List.rev Γ) γ bs).
+Proof.
+  induction Γ as [|d Γ IH]; intros γ bs j t Ea Eb hlo ha hb.
+  - cbn in *. apply interp_ext. exact (zs_env_agree j γ Ea Eb hlo ha hb).
+  - destruct (decl_body d) as [b|] eqn:hdb.
+    + rw (mvp_smash_nil_let _ _ _ hdb) in ha. cbn [mvp_zt]. rw hdb.
+      set (Er := tenv g v (List.rev Γ) γ bs).
+      set (Ec := fun m => if m <? j then Eb m else Er (m - j)).
+      refine (trans (IH γ bs j _ Ea Ec _ ha _) _).
+      * intros i hi. unfold Ec. rw (proj2 (Nat.ltb_lt _ _) hi). exact (hlo i hi).
+      * intros i. unfold Ec. rw (proj2 (Nat.ltb_ge _ _) (ltac:(lia) : j <= j + i)).
+        replace (j + i - j) with i by lia. reflexivity.
+      * have e := sem_shift_subst g v [b] 0 Er j t Ec Eb.
+        rw Nat.add_0_r in e. apply e.
+        -- intros i hi. unfold Ec. now rw (proj2 (Nat.ltb_lt _ _) hi).
+        -- intros i. unfold Ec. rw (proj2 (Nat.ltb_ge _ _) (ltac:(lia) : j <= j + i)).
+           replace (j + i - j) with i by lia. reflexivity.
+        -- intros i. refine (trans (hb i) _). refine (trans _ (sym (zs_subst1_env b Er i))).
+           cbn [List.rev]. refine (trans (tenv_app g v _ _ _ _ i) _). cbn. rw hdb. reflexivity.
+    + rw (mvp_smash_nil_ass _ _ hdb) in ha. cbn [mvp_zt]. rw hdb.
+      set (Er := tenv g v (List.rev Γ) γ bs).
+      apply (IH γ bs (S j) t Ea Eb).
+      * intros i hi. destruct (Nat.ltb_spec i j) as [hij|hij]; [exact (hlo i hij)|].
+        replace i with (j + 0) by lia. refine (trans (ha 0) _). refine (trans _ (sym (hb 0))).
+        cbn [List.rev]. refine (trans (tenv_app g v _ _ _ _ 0) _). refine (trans _ (sym (tenv_app g v _ _ _ _ 0))).
+        cbn. rw hdb. cbn.
+        rw !context_assumptions_rev mvp_zeta_smash_assumptions. reflexivity.
+      * intros i. replace (S j + i) with (j + S i) by lia. refine (trans (ha (S i)) _).
+        cbn [List.rev]. refine (trans (tenv_app g v _ _ _ _ (S i)) _). cbn. rw hdb. reflexivity.
+      * intros i. replace (S j + i) with (j + S i) by lia. refine (trans (hb (S i)) _).
+        cbn [List.rev]. refine (trans (tenv_app g v _ _ _ _ (S i)) _). cbn. rw hdb. reflexivity.
+Qed.
+
 End ZetaSem.
+
+
+(** ** Interpretations that differ only on the branches of the block *)
+
+Lemma zs_nocase_box g g' v t kn :
+  (forall c u v, g.(g_const) c u v ≡ g'.(g_const) c u v) ->
+  (forall ind u v args, g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ->
+  (forall ind k u v args, g.(g_ctor) ind k u v args ≡ g'.(g_ctor) ind k u v args) ->
+  (forall ind k u v pv cv, negb (kn == ind.(inductive_mind)) ->
+     g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) ind k u v pv cv) ->
+  Box (forall γ, mvp_nocase kn t -> interp g v γ t ≡ interp g' v γ t).
+Proof.
+  intros hc hi hk hb.
+  induction t using term_forall_list_ind; constructor; intros γ ht; cbn in *;
+    rtoProp; try reflexivity; try discriminate.
+  - destruct IHt1 as [IHt1], IHt2 as [IHt2].
+    destruct Sort.is_propositional.
+    + apply propPi_ext; [now apply IHt1|intros a _; now apply IHt2].
+    + apply setPi_ext; [now apply IHt1|intros a _; now apply IHt2].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    destruct Sort.is_propositional; [reflexivity|].
+    apply lam_ext; [now apply IHt1|intros a _; now apply IHt3].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    refine (trans (IHt3 _ ltac:(assumption)) _). apply interp_ext.
+    intros [|j0]; [now apply IHt1|reflexivity].
+  - destruct IHt3 as [IHt3], IHt4 as [IHt4].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal2 app (IHt3 γ ltac:(assumption)) (IHt4 γ ltac:(assumption))).
+  - now apply hc.
+  - refine (trans (fequal (g_ind g i u v) _) (hi i u v _)).
+    apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
+  - refine (trans (fequal (g_ctor g i n u v) _) (hk i n u v _)).
+    apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
+  - destruct X as [hpars _]. destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
+            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (interp g' v γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
+    + now apply IHt.
+    + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
+      match goal with hb : Box _ |- _ => destruct hb as [h] end.
+      constructor. intros j.
+      refine (trans (h _ ltac:(assumption)) _). apply interp_ext.
+      intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
+      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ ltac:(assumption))).
+  - destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ ltac:(assumption))).
+  - have ha := forallb_All _ _ ht. apply fix_val_ext.
+    + apply map_eqS. eapply All_impl; [exact (All_mix X ha)|]. intros d [[[h] _] hd]. constructor.
+      rtoProp. exact (h γ ltac:(assumption)).
+    + apply nth_map_fun_ext. eapply All_impl; [exact (All_mix X ha)|]. intros d [[_ [h]] hd]. constructor.
+      intros vals. rtoProp. exact (h _ ltac:(assumption)).
+  - destruct IHt as [IHt]. exact (IHt γ ht).
+Qed.
 
 End ModelNestedZetaBlock.

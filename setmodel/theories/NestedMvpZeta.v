@@ -128,3 +128,138 @@ Proof.
   refine (mvp_omapi_map _ arities_body arities_body _ _ _ _ e7).
   intros i x y hy. destruct (mvp_zeta_body_inv _ _ _ _ _ hy) as [_ [_ ->]]. reflexivity.
 Qed.
+
+(** ** The zeta map at a depth *)
+
+(** [mvp_zeta_term acc Γ] only reads the length of [acc]. *)
+Fixpoint mvp_zt (n : nat) (Γ : context) (t : term) : term :=
+  match Γ with
+  | [] => t
+  | d :: Γ =>
+    match d.(decl_body) with
+    | Some b => mvp_zt n Γ (subst [b] n t)
+    | None => mvp_zt (S n) Γ t
+    end
+  end.
+
+Lemma mvp_zeta_term_zt Γ : forall acc t, mvp_zeta_term acc Γ t = mvp_zt #|acc| Γ t.
+Proof.
+  induction Γ as [|[na [b|] ty s] Γ IH]; intros acc t; cbn; [reflexivity| |].
+  - rw IH subst_context_length. reflexivity.
+  - rw IH length_app /= Nat.add_1_r. reflexivity.
+Qed.
+
+Lemma mvp_zt_prod Γ : forall n na sA sB A B,
+  mvp_zt n Γ (tProd na sA sB A B) = tProd na sA sB (mvp_zt n Γ A) (mvp_zt (S n) Γ B).
+Proof.
+  induction Γ as [|[na' [b|] ty s] Γ IH]; intros n na sA sB A B; cbn; [reflexivity| |].
+  - rw IH. reflexivity.
+  - rw IH. reflexivity.
+Qed.
+
+Lemma mvp_zt_up Γ : forall n s l A, mvp_zt n Γ (tUp s l A) = tUp s l (mvp_zt n Γ A).
+Proof.
+  induction Γ as [|[na' [b|] ty s'] Γ IH]; intros n s l A; cbn; [reflexivity| |]; now rw IH.
+Qed.
+
+Lemma mvp_zt_ind Γ : forall n ind u args, mvp_zt n Γ (tInd ind u args) = tInd ind u (map (mvp_zt n Γ) args).
+Proof.
+  induction Γ as [|[na' [b|] ty s'] Γ IH]; intros n ind u args; cbn; [now rw map_id| |].
+  - rw IH map_map. reflexivity.
+  - now rw IH.
+Qed.
+
+(** The smashed context: an assumption is read through the lets outside it. *)
+Lemma mvp_smash_cons Γ : forall d acc,
+  smash_context (d :: acc) Γ = map_decl (mvp_zt #|acc| Γ) d :: smash_context acc Γ.
+Proof.
+  induction Γ as [|[na [b|] ty s] Γ IH]; intros d acc; cbn.
+  - now rw map_decl_id.
+  - rw subst_context_snoc IH subst_context_length compose_map_decl Nat.add_0_r. reflexivity.
+  - change ((d :: acc) ++ ?x) with (d :: (acc ++ x)). rw IH length_app /= Nat.add_1_r. reflexivity.
+Qed.
+
+Lemma mvp_smash_nil_ass d Γ : d.(decl_body) = None ->
+  smash_context [] (d :: Γ) = map_decl (mvp_zt 0 Γ) d :: smash_context [] Γ.
+Proof. intros hb. destruct d as [na bo ty s]; cbn in hb; subst bo. exact (mvp_smash_cons Γ _ []). Qed.
+
+Lemma mvp_smash_nil_let d b Γ : d.(decl_body) = Some b -> smash_context [] (d :: Γ) = smash_context [] Γ.
+Proof. intros hb. destruct d as [na bo ty s]; cbn in hb; subst bo. reflexivity. Qed.
+
+(** The position of an assumption in the smashed context. *)
+Lemma mvp_smash_nth Γ : forall q dd, nth_error Γ q = Some dd -> dd.(decl_body) = None ->
+  exists pre, smash_context [] Γ = pre ++ map_decl (mvp_zt 0 (skipn (S q) Γ)) dd :: smash_context [] (skipn (S q) Γ) /\
+    #|pre| = context_assumptions (firstn q Γ).
+Proof.
+  induction Γ as [|d Γ IH]; intros q dd hq hb; [destruct q; discriminate|].
+  destruct q as [|q]; cbn in hq.
+  - injection hq as <-. exists []. rw (mvp_smash_nil_ass _ _ hb). split; reflexivity.
+  - destruct (IH q dd hq hb) as [pre [e hl]]. destruct (decl_body d) as [b|] eqn:hd.
+    + exists pre. rw (mvp_smash_nil_let _ _ _ hd) e. split; [reflexivity|]. cbn. now rw hd.
+    + exists (map_decl (mvp_zt 0 Γ) d :: pre). rw (mvp_smash_nil_ass _ _ hd) e. split; [reflexivity|].
+      cbn. rw hd hl. reflexivity.
+Qed.
+
+(** The shape of a recursive argument survives the zeta map. *)
+Lemma mvp_decompose_subst σ T : forall k0 s0 Δ ind u args s',
+  PCUICInductiveRenaming.decompose_prods T s0 = (Δ, tInd ind u args, s') ->
+  exists Δ', PCUICInductiveRenaming.decompose_prods (subst σ k0 T) s0 = (Δ', tInd ind u (map (subst σ (k0 + #|Δ|)) args), s') /\
+    #|Δ'| = #|Δ|.
+Proof.
+  induction T; intros k0 s0 Δ ind' u' args' s'' h; cbn in h |- *; try discriminate.
+  - exact (IHT k0 _ Δ ind' u' args' s'' h).
+  - match type of h with context [PCUICInductiveRenaming.decompose_prods ?B ?sB] =>
+      destruct (PCUICInductiveRenaming.decompose_prods B sB) as [[Δ2 T2'] s2'] eqn:e2 end.
+    injection h as <- -> <-.
+    destruct (IHT2 (S k0) _ Δ2 ind' u' args' _ e2) as [Δ' [e hl]]. rw e.
+    eexists. split.
+    + replace (k0 + #|Δ2 ++ _|) with (S k0 + #|Δ2|) by (rw length_app /=; lia). reflexivity.
+    + rw !length_app hl. reflexivity.
+  - injection h as <- <- <- <- <-. exists []. rw Nat.add_0_r. split; reflexivity.
+Qed.
+
+Lemma mvp_decompose_zt Γ : forall n T s Δ ind u args s',
+  PCUICInductiveRenaming.decompose_prods T s = (Δ, tInd ind u args, s') ->
+  exists Δ', PCUICInductiveRenaming.decompose_prods (mvp_zt n Γ T) s = (Δ', tInd ind u (map (mvp_zt (n + #|Δ|) Γ) args), s') /\
+    #|Δ'| = #|Δ|.
+Proof.
+  induction Γ as [|[na [b|] ty s0] Γ IH]; intros n T s Δ ind u args s' h; cbn.
+  - exists Δ. rw map_id. split; [exact h|reflexivity].
+  - destruct (mvp_decompose_subst [b] T n s Δ ind u args s' h) as [Δ1 [e1 l1]].
+    destruct (IH n _ s Δ1 ind u _ s' e1) as [Δ2 [e2 l2]]. exists Δ2. rw e2 map_map l1. split; [reflexivity|lia].
+  - destruct (IH (S n) T s Δ ind u args s' h) as [Δ2 [e2 l2]]. exists Δ2. rw e2. split; [|exact l2].
+    do 3 f_equal; try lia.
+Qed.
+
+(** ** No match on the block (restriction z6)
+
+    The model of the zeta'd block interprets the matches on the block with
+    the branch telescopes of the zeta'd constructors; the source block's own
+    terms must not read them. *)
+Fixpoint mvp_nocase (kn : kername) (t : term) : bool :=
+  match t with
+  | tProd _ _ _ A B => mvp_nocase kn A && mvp_nocase kn B
+  | tLambda _ _ _ A B t => mvp_nocase kn A && mvp_nocase kn B && mvp_nocase kn t
+  | tLetIn _ _ b B t T => mvp_nocase kn b && mvp_nocase kn B && mvp_nocase kn t && mvp_nocase kn T
+  | tApp _ _ _ A B u w => mvp_nocase kn A && mvp_nocase kn B && mvp_nocase kn u && mvp_nocase kn w
+  | tInd _ _ args => forallb (mvp_nocase kn) args
+  | tConstruct _ _ _ args => forallb (mvp_nocase kn) args
+  | tCase ci p c brs =>
+    negb (kn == ci.(ci_ind).(inductive_mind)) && forallb (mvp_nocase kn) p.(pparams) && mvp_nocase kn c &&
+    forallb (fun br => mvp_nocase kn br.(bbody)) brs
+  | tProj _ _ _ _ c => mvp_nocase kn c
+  | tFix mfix _ => forallb (fun d => mvp_nocase kn d.(dtype) && mvp_nocase kn d.(dbody)) mfix
+  | tUp _ _ A => mvp_nocase kn A
+  | _ => true
+  end.
+
+Definition mvp_nocase_decl kn (d : context_decl) : bool :=
+  option_default (mvp_nocase kn) d.(decl_body) true && mvp_nocase kn d.(decl_type).
+
+Definition mvp_nocase_ctx kn (Γ : context) : bool := forallb (mvp_nocase_decl kn) Γ.
+
+Definition mvp_nocase_block kn (md : mutual_inductive_body) : bool :=
+  mvp_nocase_ctx kn md.(ind_params) &&
+  forallb (fun b => mvp_nocase_ctx kn b.(ind_indices) &&
+    forallb (fun c => mvp_nocase_ctx kn c.(cstr_args) && forallb (mvp_nocase kn) c.(cstr_indices)) b.(ind_ctors))
+    md.(ind_bodies).
