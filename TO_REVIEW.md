@@ -6280,6 +6280,35 @@ and why the pieces cannot land one by one, is in 116.8. The work continues
 with the model lemma (116.4); the choice it held is closed there, by the
 coordinating agent and not by you, so it is yours to overrule.
 
+**Ruling on the shape of the rules (user, 2026-11-11, relayed):** "you need to
+implement it with the lift commuting with inductive type constructor using a
+conversion rule for cumulative inductive type". This rules the SHAPE of the
+rules of 116.1 and 116.3 only; the note as a whole stays decided, to review.
+Sections 116.1, 116.3, 116.5 and 116.6 below still hold the two sided design
+written before this ruling (a lift over an inductive type stays stuck and two
+lifted nodes are compared); they are to be rewritten to the commuting shape
+before any rule is written, with the two sided design kept as a rejected
+alternative. Section 116.4 (the model lemma) is the same lemma for both
+shapes and is not affected.
+
+**Second ruling, on the instance to instance rule (user, 2026-11-11, relayed):**
+asked whether to keep, next to the commutation rule, a rule relating two
+`tInd` nodes of one block at two instances, the user answered "only if needed
+for now". So the design is the commutation rule ONLY; an instance to instance
+rule is added only for a pair shown not derivable from commutation and the
+existing lift rules AND needed by one of the examples of the task; a pair that
+is not derivable and that no listed example needs is left out and recorded as a
+known incompleteness. No rule of this note is the rule of Timany and Sozeau
+taken as is: in their system subtyping between instances is the primitive and
+one argument list serves both instances, whereas here `nat` and `tUp 0 1 nat`
+are neither convertible nor at one type.
+
+**State of step 3 (2026-11-11):** the model lemma of 116.4 is proved for every
+plain block (variants, propositional and relevant recursive blocks) as the new
+field `bo_var` of `block_ok` in `setmodel/theories/ModelGlobal.v`, with no
+specification change and every root unchanged. Not done: the environment field
+and the generic and nested blocks.
+
 ### 116.1 A change to the CONTENT of an open assumption is forced (needs your eye first)
 
 The task says the open assumptions keep their text. For
