@@ -10046,6 +10046,77 @@ Restated (NestedMvpTarget.v): `mvp_inner_keys_complete` takes `mvp_occurrence ..
 statements, proved from the reach form plus the s3 collapse (to be generalised in 4b); the old occurrence0
 inverse is kept as `mvp_inner_keys_s3_inv`; new `mvp_step_closed`, `mvp_reach_closed`, `mvp_inner_keys_ok`.
 
+### Item 3, run 9 stage 4 DONE (D1, general depth), 2026-11-11
+
+Commits: `01f6eb5a5` (design note), `a3e009324` (4a: traversal, recogniser unchanged), `004232bbd` (key
+inverse in reach form), `8f79a3ec6` (tau inner reference by induction), `c9fa06d7d` (4b: recursive
+recogniser, ML2 / three-level tests).
+
+**Accepted now** (`ModelNestedEnvTests.v`, all `vm_compute`): ML2 `list (pbox (fun _ => list T))`
+(`r9_ML2_keys`, `r9_ML2_accepted`: verdicts (true,true,true), hand block T, L1 (list T), P (pb : nat -> L1),
+L2 (list P) accepted, target equal to the hand block under `r9_shape`, `mvp_copies_validb`, `tau_block_okb`,
+closed gate `mvp_nested_okb` still false), `list (list (list T))` (`r9_D3_accepted`, keys list T / list L1 /
+list L2, hand block T, L1, L2, L3), `pbox (fun _ => list (list T))` (`r9_PL2_accepted`, hand block T, L1, L2,
+P). Sharing at depth: `r9_deep_shared` (a deep key shared with a shallower field in either order; the keys
+of `list (list T)` + `list (list (list T))` equal those of `list (list (list T))`). Refused neighbours
+(`r9_s4_refused`): `list (pbox (fun _ => T))`, `pbox (fun _ => pbox (fun _ => T))`, two lambdas,
+`list (pbox (fun _ => pbox (fun _ => T)))`. Previous targets (`r9_s4_prev`): on MK, ML1 and a mixed
+stage 3 block the traversal gives exactly `mvp_inner_keys_s3`; the MK / ML1 hand-block equalities and an
+r9 block's `mvp_compile = mvp_compile_r9` still hold. The old tests `r9_refused_neighbours` and
+`r9_ML1_refused` were removed: three of their refused cases are now accepted (on purpose), the others moved
+to `r9_s4_refused`.
+
+**Recogniser (NestedMvpIContainer.v).** `mvp_inner_occ` is a Fixpoint: the arguments of an inner occurrence
+are `nested_arg`, an inner occurrence, or one lambda (closed, block-free domain) over an inner occurrence
+(the argument test is inline and convertible with `nested_arg || mvp_inner_x`). Frozen: `mvp_inner_occ_s3`,
+`mvp_lam_inner_occ_s3`, `mvp_inner_x_s3`, `mvp_key_arg_x_s3`, `mvp_iocc_s3`, with old-implies-new lemmas
+`mvp_inner_occ_of_s3`, `mvp_lam_inner_occ_of_s3`, `mvp_inner_x_of_s3`, `mvp_key_arg_x_of_s3`,
+`mvp_iocc_of_s3`. `mvp_inner_occ_inv` restated (arguments `nested_arg || mvp_inner_x`); the old statement is
+`mvp_inner_occ_s3_inv`. `mvp_inner_occ_arg` (the depth-2 fact, false now) deleted; new
+`mvp_inner_occ_iocc`. Decidable restrictions kept: inner occurrences index-free containers with exactly
+npars arguments, capture-free (see below), at most one lambda per level.
+
+**Compile (NestedMvpCompile.v).** As in the "Revision during implementation" paragraph: `mvp_occ_k K`,
+`mvp_visit`, `mvp_visit_arg` (inline; view lemma `mvp_visit_arg_view`), `mvp_visit_args`, `mvp_fields_visit`,
+`mvp_ctor_visit`, `mvp_inner_keys` (fold, append-only, starts from `[]`), `mvp_arg_c` references
+`mvp_occ_k mvp_inner_keys` / `mvp_base_in mvp_inner_keys`, `mvp_occurrence_k`. Invariants proved:
+`mvp_visit_spec` (extension + closure + NoDup), `mvp_inner_keys_spec`, `mvp_inner_keys_nodup`,
+`mvp_inner_keys_complete0`, `mvp_inner_keys_inv0` (reach form), `mvp_occ_k_stable`, `mvp_closed_ext`,
+`mvp_base_in_app`, `mvp_reach_pres`. Bases never move: inner keys are a prefix of `mvp_keys`
+(`mvp_base_inner`, same statement, NoDup now from `mvp_inner_keys_nodup`). No measure, no height.
+
+**Stage 3 -> 4 whole-compile statement** (decision 2, by-product of the D1 step (b), no third frozen chain):
+`mvp_src_s3` ("every inner view below a field is an `mvp_inner_occ_s3`"), `Theorem mvp_inner_keys_eq_s3 :
+mvp_src_s3 -> mvp_inner_keys = mvp_inner_keys_s3`, `mvp_arg_c_eq_s3`, `mvp_occurrence_eq_s3`; together with
+`mvp_iocc_of_s3` and the unchanged text of `mvp_keys` / copies this gives the stage 3 compile on stage 3
+blocks. It is stated componentwise, not as one `mvp_compile = mvp_compile_s3` equation (there is no
+`mvp_compile_s3` definition by decision 2). The K1 and R9 invariance theorems are unchanged.
+
+**Removed / restated lemmas.** Removed: `mvp_keys_inv` and the 13-component `mvp_inner_keys_inv` (Target;
+false at depth > 2), `mvp_inner_occ_arg`. Replaced by `mvp_keys_inv_reach` (a key is the occurrence at a
+`mvp_reach` descendant of a field) and `mvp_inner_keys_inv0`. Restated: `mvp_inner_keys_complete` (hypothesis
+on `mvp_occurrence`, not `mvp_occurrence0`), `tau_inner_copy_ref` (same), `tau_inner_ref_interp` (now
+`forall t, tau_ref_stmt cert capscopies t`, by induction `mvp_occ_ind`, conclusion boxed in `Box` because `≡`
+is SProp; coverage hypothesis over `mvp_step`/`mvp_reach`), `tau_container_field_transfer` (its `hinn` is
+the reach-form coverage). Consumers ported: `mvp_key_consistent` (CtorTyping, via `mvp_reach_typed`),
+`mvp_occurrences_okb_bounded` (ModelNestedEnv, via `mvp_reach_pres`). Public statements unchanged.
+
+**Verified.** Whole setmodel build `MKALL_EXIT=0` at `c9fa06d7d` (fresh rebuild of the changed files and
+dependents); `Print Assumptions` of the 17 public theorems: 60 names, 27 `Z.*` + 33 primitive; no
+Admitted/admit/Axiom/Parameter in the diffs.
+
+RESUME HERE (item 3, run 9 stage 4 done: general-depth enumeration D1, ML2 / list(list(list T)) /
+pbox(fun _ => list(list T)) accepted, 2026-11-11). Next (work order 3): captures below the first level.
+Today `mvp_inner_view` / `mvp_visit_arg` require `is_nil (mvp_occ_captures ..)` at the inner occurrence,
+so an inner occurrence mentioning a variable bound by an earlier field or by a lambda of the outer key
+argument falls back to the old (nested) form and is refused by the cap gates. Design to do: the inner copy
+gets the captures as indices (as level-1 copies already do via `mvp_key_caps`), and the reference becomes
+`tApp (tInd (target, j) inst params) (map tRel caps)` with the rels re-based into the outer copy's index
+context; this needs (i) a gate class `mvp_copyref_arg_mb` variant accepting an applied reference to an
+indexed copy (today it requires the copy body index-free), (ii) `copy_arg_tgt` for the applied form,
+(iii) the n-case of `tau_inner_ref_interp` reading the captures through `tau_cap_env`. Then work order 4
+(normalization interleaved with the enumeration: M1, M2, M3) and the side item (`type_Case` 10/11).
+
 RESUME HERE (item 3, run 9 stage 3 done: MK and ML1 accepted, ML2 refused at recognition, 2026-11-11).
 Next is STAGE 4 = general depth (ML2 `list (pbox (fun _ => list T))`, and with it `list (list (list T))`,
 `pbox (fun _ => list (list T))`, `pbox (fun _ => pbox (fun _ => T))`, all refused today, `r9_ML1_refused` and

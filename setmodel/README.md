@@ -794,6 +794,13 @@ copy reference (`mvp_beta_copyb`). Still refused (`r9_ML1_refused`, `r9_refused_
 `list (pbox (fun _ => list T))` (ML2), `list (list (list T))`, `pbox (fun _ => list (list T))`; they need the
 enumeration of keys redesigned (options D1, D2, D3 in the handoff). Handoff: "run 9 stage 3 DONE".
 
+Gate gaps after E2, item 3, run 9 stage 4 (2026-11-11): general-depth key enumeration (option D1, append-only
+traversal, inner keys first, bases never move, no measure) and a recursive inner-occurrence recogniser.
+ACCEPTED with the target of the hand un-nested block: ML2 `list (pbox (fun _ => list T))`, `list (list (list T))`,
+`pbox (fun _ => list (list T))` (`r9_ML2_accepted`, `r9_D3_accepted`, `r9_PL2_accepted`); neighbours refused
+(`r9_s4_refused`); stage 2/3 inner keys unchanged (`r9_s4_prev`, `mvp_inner_keys_eq_s3`). Still refused:
+inner occurrences with captures (next step). Handoff: "run 9 stage 4 DONE".
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
