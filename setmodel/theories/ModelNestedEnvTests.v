@@ -3814,4 +3814,14 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
      mvp_env_okb_n r16_ncs ((nm_source, InductiveDecl r15_M2) :: r14_envZ)) = (false, true, true).
   Proof. vm_compute; reflexivity. Qed.
 
+  (** Run 17 (M3b, stage 1): the parameter-open opaque key recogniser
+      ([mvp_opq_arg_p]) finds the key of [r17_M3b] and the field check
+      passes; the block is still refused (see [r17_neighbours]) by the
+      capture check of the key (the hole arm asks the abstracted key to be
+      closed) and by the table replay (blocks without parameters only). *)
+  Example r17_M3b_keys :
+    (#|mvp_keys r17_env nm_source r17_tg r17_M3b|, mvp_fields_okb r17_env nm_source r17_tg r17_M3b,
+     #|mvp_keys r17_env nm_source r17_tg r17_M3a|) = (1, true, 1).
+  Proof. vm_compute; reflexivity. Qed.
+
 End ModelNestedEnvTests.

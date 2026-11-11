@@ -838,6 +838,11 @@ refused without (`r16_M2_*`). Handoff: "run 16".
 Run 16 stage 5 (probes): synthetic M3a (`All`-like container, key `fun d => odt (fun _ => T) 0 d`) passes the cap gate with a
 table entry, but `mvp_tbl_okb` refuses because the copy field is open in an earlier field. M3b (parameter-open key) is refused by
 `mvp_keys`/`mvp_fields_okb`. Design in handoff "run 16 stage 5".
+Run 17 (2026-11-11): M3a done. The copy-field replay is a per-field gate (`mvp_tbl_fok`, under the earlier fields;
+old `mvp_tbl_okb` implies it); `_n` arm `mvp_nested_tbl_okb := mvp_tbl_fok && cap`, run 16 frozen as `_r16`
+(tests `r17_M3a_*`). Let-in (ii) blocked upstream: `mvp_source_shapeb` refuses let-in fields (decision needed).
+M3b stage 1: parameter-open opaque key recogniser `mvp_opq_arg_p` (`old || new`); M3b still refused by the hole arm
+(closed keys only) and the table replay (parameter-free blocks only). Handoff: "run 17".
 
 Item 3, run 14 stage 3 (2026-11-11), investigation only: option (b) for (K') (typing key arguments from the source
 `on_cargs`) needs typing strengthening from `params ,,, earlier fields` to `params ,,, captures`, and the fork has no
