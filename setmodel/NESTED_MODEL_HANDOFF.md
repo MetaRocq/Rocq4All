@@ -10110,7 +10110,7 @@ Admitted/admit/Axiom/Parameter in the diffs.
 RESUME HERE (item 3, run 10 stage 3 done: an inner occurrence reached without a lambda may capture earlier
 fields; C2 `kidx: node (n : nat) (l : list (list (T n))) : T (S n)` ACCEPTED, 2026-11-11). Commits:
 `9bf4cd495` (stage 2a: view and references), `99ebc6984` (stage 2b: key captures at inner occurrences),
-stage 3 commit (gate class, typing, tau, tests). What was done, against the stage 1 design below:
+`b93653fa0` (stage 3: gate class, typing, tau, tests). What was done, against the stage 1 design below:
 (a) `mvp_inner_view` and its inlined copies drop `is_nil` at n = 0 (n = 1 unchanged). Frozen `_s4` copies
     (`mvp_inner_view_s4`, `mvp_occ_k_s4`, visit chain, `mvp_inner_keys_s4`, `mvp_arg_c_s4`); equality theorems
     `mvp_inner_keys_eq_s4 : mvp_src_nc -> ..`, `mvp_arg_c_eq_s4` (deviation from the design wording: the
