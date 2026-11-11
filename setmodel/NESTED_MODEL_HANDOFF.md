@@ -9959,6 +9959,73 @@ In all three the tau side needs `tau_inner_ref_interp` by induction on the depth
 and the environments as arguments; what is missing is the hypothesis `mvp_occurrence0 = mvp_occurrence` for the
 viewed occurrence), and `copy_arg_tgt`/`tau_args_of_capb` are unchanged (the gate classes read compiled keys).
 
+### Item 3, run 9 stage 4: design of D1 (general-depth key enumeration), 2026-11-11
+
+Coordinator decision: D1 (append-only, state-passing traversal, structural on the term, no measure). D2 is
+not allowed; D3 only on a precisely stated obstruction recorded here. Stage-2-to-3 whole-compile theorem: yes, as
+the by-product of the `_s3` freeze of step (b), no further frozen chain.
+
+**Definitions (NestedMvpCompile.v, Section Compile).**
+- `mvp_add k acc := if existsb (eqb k) acc then acc else acc ++ [k]` (append if absent).
+- `mvp_occ_k K g q t` (Fixpoint, structural on `t`): the compiled key of the occurrence `t` at depth `q`
+  AGAINST a key list `K`. Same shape as today's `mvp_occurrence`, but a key argument with an inner view
+  `(n, t')` is compiled to the reference `o + (mvp_base_in K k' + ind')` where `(ind', k')` is the recursive
+  `mvp_occ_k K g (n + q) t'` (today: `mvp_occurrence0`, which inserts no reference). The recursive call is on
+  an argument of `t` or on the body of a lambda argument (nested recursion through `map` over the arguments;
+  `firstn` is applied to the mapped list, not to the arguments, so the guard sees subterms). Non-recursive
+  companion `mvp_arg_k K g q cs a` with the unfolding lemma `mvp_occ_k_eq` (today's shape, via `mvp_inner_view`).
+- `mvp_visit acc g q t` (Fixpoint, structural on `t`): if `t` is an occurrence (`mvp_iocc && g <=? q`), fold
+  over its arguments, visiting the inner view `(n, t')` of each one at depth `n + q`; then `mvp_add` the key
+  `mvp_occ_k acc' g q t` computed against the state `acc'` reached after the arguments. The fold runs over all
+  arguments; an index argument is block-free and has no inner view (lemma), so only key arguments act.
+  `mvp_visit_args` is the fold alone (the arguments of a field occurrence, not its own key).
+- Two phases over the fields of all constructors, in the order of today's definitions:
+  `mvp_inner_keys := fold of mvp_visit_args from []` (phase 1, every inner key at every depth, innermost first),
+  `mvp_keys := fold of (add (mvp_occ_k acc g i field)) from mvp_inner_keys` (phase 2, the field keys).
+  The two phases keep today's order exactly at depth <= 2 (all inner keys of all constructors, then the field
+  keys), so the targets of stage 2/3 blocks do not move. Bases never move: every step only appends.
+- `mvp_arg_c g q cs a` and `mvp_occurrence g q t` keep their text, with `mvp_occ_k mvp_keys` in place of
+  `mvp_occurrence0` and `mvp_base_in mvp_keys` (= `mvp_base`) in place of `mvp_base_in mvp_inner_keys`.
+  Lemma `mvp_occ_k_keys : mvp_occ_k mvp_keys g q t = mvp_occurrence g q t`.
+
+**Invariants (proved by induction on the term, `term_forall_list_ind`).**
+- Reachability `mvp_reach g q t q' t'` (inductive Prop): reflexive, and a step from an occurrence `t`
+  (`mvp_iocc && g <=? q`) to the inner view `(n, t')` of one of its key arguments at depth `n + q`.
+  `mvp_reach_s` is the strict version (at least one step).
+- (P) prefix: `mvp_visit acc g q t = acc ++ ext`, same for `mvp_visit_args` and the phase-2 step.
+- (B) base stability: `In k K -> mvp_base_in (K ++ E) k = mvp_base_in K k` (first match; no NoDup needed).
+- (C) coverage: `mvp_covered K g q t := forall q' t', mvp_reach_s g q t q' t' -> exists ind k,
+  mvp_occ_k K g q' t' = Some (ind, k) /\ In k K`.
+- (S) stability: `mvp_covered K g q t -> (forall k, In k K -> mvp_base_in K' k = mvp_base_in K k) ->
+  mvp_occ_k K g q t = mvp_occ_k K' g q t`; corollary: coverage is preserved by extension.
+- (V) visit: after `R := mvp_visit acc g q t`, `mvp_covered R g q t` and (occurrence) the key `mvp_occ_k R g q t`
+  is in `R`; after `mvp_visit_args`, coverage.
+- (N) `NoDup acc -> NoDup (mvp_visit acc ..)` (by `mvp_add`); hence `NoDup mvp_inner_keys`, `NoDup mvp_keys`.
+- Characterisation `mvp_keys_eq : mvp_keys = mvp_dedup (mvp_inner_keys ++ concat (.. mvp_ctor_keys ..))`,
+  i.e. today's defining equation, from (S) (each field key computed during phase 2 against the current state
+  equals `mvp_occurrence` against the final list) and `fold of mvp_add from acc = mvp_dedup (acc ++ l)` for a
+  NoDup `acc`. Every existing proof that unfolded `mvp_keys` rewrites with `mvp_keys_eq` instead.
+- Inner-first order: a reference produced in a key points at a key that was in the state when the key was
+  computed, hence strictly earlier (by (P)); `NoDup` follows from (N) as above.
+
+**What replaces each removed lemma.**
+- `mvp_keys_inv` (key = field occurrence or depth-1 inner occurrence): a key is `mvp_occurrence g q' t'` for a
+  `t'` reachable (`mvp_reach`) from a field occurrence of a constructor (field position `i`, `g = mvp_first_occ`).
+- `mvp_keys_complete`: unchanged statement (field occurrence keys), proof through `mvp_keys_eq`; new
+  `mvp_keys_complete_reach`: the key of every reachable occurrence is in `mvp_keys`.
+- `mvp_inner_keys_inv` / `mvp_inner_keys_complete`: the same with `mvp_reach_s` and `mvp_occurrence` (the
+  compiled key) in place of the depth-1 view and `mvp_occurrence0`.
+- `mvp_base_inner`: no longer needed by the compile (references use `mvp_base` directly); kept as the (B)
+  instance for the `_s3` equality.
+- `mvp_occurrence_eq0` / `mvp_inner_occ_arg`: replaced by the recursive reading; the tau lemma
+  `tau_inner_ref_interp` becomes an induction on the inner occurrence, its inner case being the inner case of
+  `tau_container_field_transfer` one level down.
+
+**Staging.** 4a: D1 compile with the present (non-recursive) recogniser: same keys and targets as stage 3,
+every downstream proof ported (green, acceptance unchanged). 4b: recursive `mvp_inner_occ` (today's kept as
+`mvp_inner_occ_s3`, old -> new), tau induction, ML2 and neighbours. 4c: `_s3` freeze and
+`mvp_compile = mvp_compile_s3` under "every inner occurrence of the source has `nested_arg` arguments".
+
 RESUME HERE (item 3, run 9 stage 3 done: MK and ML1 accepted, ML2 refused at recognition, 2026-11-11).
 Next is STAGE 4 = general depth (ML2 `list (pbox (fun _ => list T))`, and with it `list (list (list T))`,
 `pbox (fun _ => list (list T))`, `pbox (fun _ => pbox (fun _ => T))`, all refused today, `r9_ML1_refused` and
