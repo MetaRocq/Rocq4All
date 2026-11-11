@@ -813,6 +813,12 @@ ACCEPTED with the hand block's shape (`r11_C1_accepted`); `list (pbox (fun _ => 
 accepted (`r11_s4_neighbours_accepted`). Old recogniser frozen as `mvp_inner_occ_r10` (`mvp_inner_occ_of_r10`,
 `mvp_inner_occ_eq_r10`). C4 (capture below a lambda) and C3 still refused. Handoff: "run 11 stage 1 DONE".
 
+Gate gaps after E2, item 3, run 11 stage 2 (2026-11-11): C4 class. A lambda argument of an inner occurrence may
+capture earlier fields (`pbox (fun _ => ctxbox (fun _ => T) n)`), never its own variable (C3, still refused).
+New gate classes `mvp_lamccopyref_arg_mb` (argument) and `mvp_beta_ccopyb` (β-field), each `old || new` with
+old frozen (`mvp_arg_r10_capb`, `mvp_beta_alt_r10`); typing `mvp_beta_redcc_typed`, `copy_arg_tgt`; tau
+`tau_inner_arg` lambda case. Handoff: "run 11 stage 2 DONE".
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

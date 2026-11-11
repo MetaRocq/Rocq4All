@@ -10105,9 +10105,73 @@ the reach-form coverage). Consumers ported: `mvp_key_consistent` (CtorTyping, vi
 dependents); `Print Assumptions` of the 17 public theorems: 60 names, 27 `Z.*` + 33 primitive; no
 Admitted/admit/Axiom/Parameter in the diffs.
 
+### Item 3, run 11 stage 2 DONE: field captures below a lambda argument of an inner occurrence (C4), 2026-11-11
+
+RESUME HERE (run 11 stage 2 DONE; C1 and C4 accepted; next: work-order item 2,
+the design note on normalization interleaved with copy enumeration, then
+M1-M3).  C4 `node (n : nat) (p : pbox (fun _ => ctxbox (fun _ => T) n))` is
+accepted; its compiled block equals the hand block
+`T := leaf | node (n : nat) (P n)`, `C n := mk : T -> C n`,
+`P n := pb : nat -> C n -> P n` (`r11_C4_accepted`).  C3 (capture of the
+lambda's own variable, `pbox (fun k => list (T k))`) is still refused.
+
+- Compile (NestedMvpCompile.v): the lambda arms of `mvp_inner_view`,
+  `mvp_occ_k`, `mvp_visit`, `mvp_visit_arg`, `mvp_inner_caps` test
+  `mvp_lam_capb (S q) b := negb (existsb (Nat.eqb 0) (mvp_occ_captures (S q) b))`
+  (no capture is the lambda variable) instead of `is_nil ..`.  The lambda arm
+  of `mvp_inner_caps` returns `Some (mvp_cap_binders Tc (S q) caps)` on a match
+  (index i >= 1 below the lambda is field i-1 outside).  The reference built
+  by `mvp_occ_k` is unchanged (`mvp_ref_idx 1 cs ..` was already general).
+  `_s4` frozen copies untouched.
+- Restated internal (not public): `mvp_nc` (and `mvp_nc_inv`, `mvp_arg_nc`)
+  gets a third clause "a lambda-over-inner argument has a capture-free body";
+  under it `mvp_lam_cond_eq` shows the new lambda test equals the old one, so
+  `mvp_inner_keys_eq_s4`, `mvp_arg_c_eq_s4`, `mvp_key_caps_eq_r10a` keep their
+  statements (`mvp_src_nc` is stronger).  `mvp_inner_view_eq_s4` takes the
+  lambda hypothesis (no users).  `mvp_inner_view_inv` concludes
+  `mvp_lam_capb (S q) t`.  `mvp_inner_caps_gen` takes a lambda hypothesis;
+  `mvp_inner_noccb` covers lambda-over-inner arguments too; the s2/r9 users
+  use `mvp_inner_x a = false`.
+- Gate (NestedMvpTarget.v), each `old || new` with old frozen:
+  (a) argument class `mvp_lamccopyref_arg_mb caps ui a p`: a lambda (closed
+      checked universe-free domain, as `mvp_lamcopyref_arg_mb`) over
+      `tInd (target, j) inst (params_at np (S #|caps|) ++ rs)`, `#|bodies| <= j`,
+      `rs` checked by `mvp_rel_inst_check (params ,,, Gc ,, vass na sA A)` and
+      `forallb2 (mvp_lccap_typeb caps) rs (rev bd.indices)` (each index a
+      `tRel (S r)`, r a capture of the right type; `tRel 0` refused = C3).
+      `mvp_arg_capb := mvp_arg_r10_capb || mvp_lamccopyref_arg_mb`
+      (`mvp_arg_capb_of_r10`).
+  (b) β-field alternative `mvp_beta_ccopyb` / `mvp_beta_redccb caps o t s`:
+      the β-reduct of a copy field may end in a reference to an indexed copy
+      at capture variables below `o` binders, checked by the new
+      `mvp_rel_inst_check_at o (params ,,, Gc)` (variables >= o, looked up at
+      r - o).  `mvp_beta_alt := mvp_beta_alt_r10 || mvp_beta_ccopyb`
+      (`mvp_beta_alt_of_r10`; `_of_r9` now goes through it).
+- Typing (NestedMvpCtorTyping.v): `mvp_rel_inst_check_at_sound`
+  (`wf_local (Γ ,,, Ξ) -> check_at #|Ξ| Γ rs Δ -> ctx_inst (Γ ,,, Ξ) rs Δ`),
+  `mvp_beta_redcc_typed` (via `mvp_type_iind (Ξ ++ Gc)`), `copy_arg_tgt`
+  gets the lambda branch (`mvp_type_iind (vass na sA A :: Gc)`), old one kept
+  as `copy_arg_tgt_r10`.
+- tau (ModelNestedTauSource.v): `tau_args_of_capb` maps the new class to
+  `tau_lam_arg` with idx = rs; `tau_inner_copy_ref` (internal, sole user
+  `tau_inner_arg`) restated to `nth_error (mvp_ref_idx n ..) p = Some (tRel (n + r))`;
+  lambda case of `tau_inner_arg` reads the body at `scons x` with
+  `f i = 1 + mvp_cap_index occ (i - 1)`, new `tau_inner_caps_sub_lam`
+  (capture `S i` of the body is capture i of the outer occurrence).
+- Tests (ModelNestedEnvTests.v): `r11_C4_accepted` (C4, hand block, shape
+  equality, `mvp_copies_validb`, `tau_block_okb`, also
+  `list (pbox (fun _ => ctxbox (fun _ => T) n))` and
+  `pbox (fun _ => ctxbox (fun _ => list T) n)`); `r11_C4_refused`
+  (`ctxbox .. (S n)` below the lambda); `r10_captures_refused` keeps C3 only.
+  All earlier tests (run 9/10 targets, previous-target checks) unchanged.
+- Restriction (decidable, documented): below a lambda argument of an inner
+  occurrence, the inner occurrence may capture fields but not the lambda's
+  variable (C3), and each copy index must be a bare variable.
+- Verification: see the commit (whole setmodel build + PA10).
+
 ### Item 3, run 11 stage 1 DONE: open block-free / lambda-over-direct arguments inside an inner occurrence (C1), 2026-11-11
 
-RESUME HERE (run 11 stage 1 DONE; C4 next). The argument class of an inner
+(superseded) RESUME HERE (run 11 stage 1 DONE; C4 next). The argument class of an inner
 occurrence (`mvp_inner_occ`, NestedMvpIContainer.v) is widened from
 `nested_arg` to `mvp_key_arg` (= `nested_arg || lam_occ_arg || rel_occ_arg`):
 an inner container may now take, at a parameter, a lambda telescope over a

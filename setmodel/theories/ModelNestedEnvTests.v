@@ -3432,8 +3432,7 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     /\ mvp_copies_validb pbox_env nm_source r9_tg r10_C2 = true
     /\ E.TauCorr.tau_block_okb r9_tg (r9_compile r10_C2) = true.
   Proof. repeat split; vm_compute; reflexivity. Qed.
-  Example r10_captures_refused : r10_verdicts r10_C3 = (false, false, false)
-    /\ r10_verdicts r10_C4 = (false, false, false).
+  Example r10_captures_refused : r10_verdicts r10_C3 = (false, false, false).
   Proof. repeat split; vm_compute; reflexivity. Qed.
   (** Run 11 stage 1 (C1): an inner occurrence may take an open block-free
       argument (an earlier field, [rel_occ_arg]) or a lambda over a direct
@@ -3458,6 +3457,30 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     /\ r10_verdicts (r10_blk (cvc_list (cvc_list (r10_ctx (r9_lam r9_T) (tRel 0))))) = (true, true, true)
     /\ r10_verdicts (r10_blk (cvc_list (r10_ctx (r9_lam (cvc_list r9_T)) (tRel 0)))) = (true, true, true).
   Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Run 11 stage 2 (C4): a lambda argument of an inner occurrence may
+      capture an earlier field (not its own variable, C3).  [r10_C4] =
+      [node (n : nat) (p : pbox (fun _ => ctxbox (fun _ => T) n))]; the
+      compiled block equals the hand un-nested block
+      [T := leaf | node (n : nat) (p : P n)], [C n := mk : T -> C n],
+      [P n := pb : nat -> C n -> P n] (copies in key order). *)
+  Definition r11_C4_hand := nested_declaration_block nm_source Monomorphic_ctx []
+    [r9_view "T" [("leaf", ncv_result []);
+       ("node", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_recursive 2 [tRel 0]) (ncv_result [])))];
+     r10_ibody "C" [("mk", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_recursive 0 []) (ncv_result [tRel 1])))];
+     r10_ibody "P" [("pb", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_constant nmc_nat)
+        (idx_arg (nfv_recursive 1 [tRel 1]) (ncv_result [tRel 2]))))]] [].
+  Example r11_C4_accepted : r10_verdicts r10_C4 = (true, true, true)
+    /\ r10_verdicts r11_C4_hand = (true, true, true)
+    /\ eqb (r9_shape (r11_compile r10_C4)) (r9_shape (r11_compile r11_C4_hand)) = true
+    /\ mvp_copies_validb r10_env nm_source r11_tg r10_C4 = true
+    /\ E.TauCorr.tau_block_okb r11_tg (r11_compile r10_C4) = true
+    /\ r10_verdicts (r10_blk (cvc_list (kidx_pbox (r9_lam (r10_ctx (r9_lam r9_T) (tRel 1)))))) = (true, true, true)
+    /\ r10_verdicts (r10_blk (kidx_pbox (r9_lam (r10_ctx (r9_lam (cvc_list r9_T)) (tRel 1))))) = (true, true, true).
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Refused neighbour: the captured index is not a variable. *)
+  Example r11_C4_refused :
+    r10_verdicts (r10_blk (kidx_pbox (r9_lam (r10_ctx (r9_lam r9_T) (idx_succ (tRel 1)))))) = (false, false, false).
+  Proof. vm_compute; reflexivity. Qed.
   (** Previous targets unchanged: on the fields of the run 9/10 blocks no
       inner-occurrence argument is a key argument outside [nested_arg]
       ([mvp_r10_args]), so the recogniser is the run 10 one there
