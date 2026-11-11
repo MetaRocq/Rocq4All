@@ -663,9 +663,10 @@ Proof.
   { eexists. rewrite /mvp_arg_old nested_map_names_closed. apply mvp_abstract_closed. exact H. }
   rewrite /mvp_arg_c. destruct (mvp_inner_view Σ kn q a) as [[n t]|]; [|exact hold].
   destruct (mvp_occ_k Σ kn target md (mvp_inner_keys Σ kn target md) g (n + q) t) as [[ind' k']|]; [|exact hold].
-  destruct hold as [m0 hm0]. exists (m0 + (n + #|cs| + mvp_npars md)).
+  destruct hold as [m0 hm0]. exists (m0 + S (n + #|cs| + mvp_npars md)).
   apply mvp_rewrap_closed; [eapply closed_upwards; [exact hm0|lia]|].
-  intros M' hM. cbn. apply forallb_forall. intros x hx.
+  intros M' hM. cbn. rewrite forallb_app (mvp_ref_idx_closed _ _ _ M'); [lia|]. rewrite andb_true_r.
+  apply forallb_forall. intros x hx.
   eapply closed_upwards; [exact (proj1 (forallb_forall _ _) (mvp_params_at_closed (mvp_npars md) (n + #|cs|)) x hx)|lia].
 Qed.
 
