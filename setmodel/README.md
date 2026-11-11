@@ -843,6 +843,11 @@ old `mvp_tbl_okb` implies it); `_n` arm `mvp_nested_tbl_okb := mvp_tbl_fok && ca
 (tests `r17_M3a_*`). Let-in (ii) blocked upstream: `mvp_source_shapeb` refuses let-in fields (decision needed).
 M3b stage 1: parameter-open opaque key recogniser `mvp_opq_arg_p` (`old || new`); M3b still refused by the hole arm
 (closed keys only) and the table replay (parameter-free blocks only). Handoff: "run 17".
+Run 18 (2026-11-11): M3b done: parameter-open hole arm (`mvp_hole_arg_p_mb`) and table replay with block parameters
+(`mvp_tbl_dpredb`), both `old || new` (frozen `mvp_arg_r17_capb`, `mvp_nokdb_r17`); tests `r18_*`. Widening through the shared
+`mvp_arg_capb`: `par_accepted`/`par_args_flag` changed (old values in comments). Real block re-measured: conjuncts unchanged,
+10 false field lines (was 28), Fix 11 = arity-lift, Conv 8 = `convSpec0` not an icontainer; no certificate accepted yet.
+Let-in (ii) deferred. Handoff: "run 18".
 
 Item 3, run 14 stage 3 (2026-11-11), investigation only: option (b) for (K') (typing key arguments from the source
 `on_cargs`) needs typing strengthening from `params ,,, earlier fields` to `params ,,, captures`, and the fork has no
