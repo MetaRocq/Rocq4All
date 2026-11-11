@@ -7159,6 +7159,42 @@ specification changed:
   sides of `conv_up_Ind` denote the same set, and the left side is in
   the sort. So the rule of note 118 is valid in the set model.
 
+### 119.5 The acceptance target, measured (2026-11-11)
+
+Target (user, relayed): the checker accepts the inductive declaration
+`typing` of `pcuic/theories/PCUICTyping.v` with its dependency
+closure. Measured with the extracted checker of `pipeline/`
+(`checker.exe --prop --rocq --bisect`) on environments quoted by
+`MetaRocq Quote Recursively` and printed by `ExportJsonEnv.print_env`:
+
+* the closure has 2733 declarations and 152 inductive blocks, 14 of
+  them with a variance (`sigma`, `sig`, `DefaultRelation`, `PExpr`,
+  `VarMap.t`, `Pol`, `Params`, `sigT`, `option`, `ex`, `list`, `eq`,
+  `prod` Irrelevant; `RingMicromega.Formula` Invariant). No block is
+  Covariant, so note 117 is not needed for this target as far as the
+  declarations go.
+* the earliest 300 declarations are ACCEPTED today.
+* the first rejection is declaration 301,
+  `MetaRocq.Common.Universes.LevelExprSet.Raw.Ok`, and the cause is
+  isolated by variants: `fun s : LevelExprSet.Raw.t => LevelExprSet.Raw.isok s`
+  is rejected, the same body with `s : list LevelExpr.t` is accepted.
+  `Raw.t` is `list@{max(Set,u0)} elt` with `elt : Type@{u0}` the sort
+  of a functor argument, and `isok` takes `list@{Set} (prod Level.t nat)`.
+  Two instances of the Irrelevant block `list` with no lift at the
+  root: class (i), derivable by the commutation rule read right to
+  left followed by `type_Lower`.
+* a minimal second case: with `p7 (A : Type) (x : A) : x = x`, the
+  declaration `p7 bool true : true = true` is rejected; `eq@{u}` at
+  the lifted `bool` against `eq@{Set} bool`: class (i), pair 2 of
+  116.1 (rule at `s' = Prop`, then `conv_up_refl`).
+
+Not measured: everything after declaration 301 (the first failure
+hides the rest; the export of more than about 1000 declarations in
+one piece runs out of memory at 48 GB, so the gate test for this
+target needs the extracted exporter or a chunked export). No
+rejection of class (ii) instance to instance, (iii) strict
+covariance, or (iv) unrelated, has been seen so far.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
