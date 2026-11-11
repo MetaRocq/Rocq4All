@@ -970,7 +970,7 @@ Qed.
 Lemma tau_hole_x_not_copy capsk ui a p J u args : mvp_hole_x_mb rest tg md capsk ui a p = true ->
   #|md.(ind_bodies)| <= J -> a = tInd (mkInd tg J) u args -> False.
 Proof.
- rewrite /mvp_hole_x_mb. move/orP => [h|h].
+ rewrite mvp_hole_x_mb_orb. move/orP => [h|h].
  - exact (tau_hole_not_copy _ _ _ _ _ _ _ h).
  - move/andP: h => [_ h].
   exact (tau_hole_p_not_copy _ _ _ _ _ _ _ h).
@@ -979,7 +979,7 @@ Qed.
 Lemma tau_hole_x_not_lamcopy capsk ui a p na sA sS A B J u args : mvp_hole_x_mb rest tg md capsk ui a p = true ->
   #|md.(ind_bodies)| <= J -> a = tLambda na sA sS A B (tInd (mkInd tg J) u args) -> False.
 Proof.
- rewrite /mvp_hole_x_mb. move/orP => [h|h].
+ rewrite mvp_hole_x_mb_orb. move/orP => [h|h].
  - exact (tau_hole_not_lamcopy _ _ _ _ _ _ _ _ _ _ _ _ h).
  - move/andP: h => [_ h].
   exact (tau_hole_p_not_lamcopy _ _ _ _ _ _ _ _ _ _ _ _ h).
@@ -1231,7 +1231,7 @@ Lemma tau_nok_sound
   (forall i, γ (#|Dl| + i) ≡ P i) ->
   mvp_nokdb rest tg md Dl t t' = true -> interp g' w γ t ≡ interp g' w γ t'.
 Proof.
- intros mem hP. rewrite /mvp_nokdb. destruct (mvp_ftcert t) as [c|] eqn:ec; [|discriminate].
+ intros mem hP. rewrite mvp_nokdb_orb. destruct (mvp_ftcert t) as [c|] eqn:ec; [|discriminate].
  intros h. apply orb_prop in h as [h|hd].
  { apply (tau_nok_sound_r17 hX Dl γ t t' mem). by rewrite /mvp_nokdb_r17 ec. }
  apply andb_prop in hd as [_ hd].
@@ -1436,10 +1436,10 @@ Lemma tau_arg_of_capb ue (hue : mvp_ue_ok ue (global_levels univs)) capsk ui a p
   p.(decl_body) = None -> mvp_arg_capb ue rest tg md kn capsk ui a p = true ->
   tau_arg_g Σt tg mt φ #|capsk| (map nb_type capsk) ue ui a p.
 Proof.
- intros hpb h. split; [exact hpb|]. move: h. rewrite /mvp_arg_capb.
+ intros hpb h. split; [exact hpb|]. move: h. rewrite mvp_arg_capb_orb.
  destruct (mvp_arg_r14_capb ue rest tg md kn capsk ui a p) eqn:h14 => /= h.
  - left. exact (tau_arg_r14_of_capb ue hue capsk ui a p hpb h14).
- - right. move: h. rewrite /mvp_hole_x_mb. move/orP => [h|h].
+ - right. move: h. rewrite mvp_hole_x_mb_orb. move/orP => [h|h].
    + left. exact (tau_hole_of_mb #|capsk| ui a p h).
    + right. move/andP: h => [_ h]. exact (tau_hole_p_of_mb capsk ui a p h).
 Qed.
@@ -1838,7 +1838,7 @@ Proof.
       nth_error (mvp_key_caps rest kn tg md k) (#|mvp_key_caps rest kn tg md k| - 1 - r) = Some c /\
       r < #|mvp_key_caps rest kn tg md k| /\ B = c.(nb_type)).
   { intros -> ->. split; [reflexivity|]. intros [|pp] B0' hp'; discriminate. }
-  move: hp. rewrite /mvp_arg_c einn. cbv beta iota. rewrite ho0k /mvp_arg_capb /mvp_arg_r14_capb.
+  move: hp. rewrite /mvp_arg_c einn. cbv beta iota. rewrite ho0k mvp_arg_capb_orb /mvp_arg_r14_capb.
   destruct (mvp_inner_view_inv _ _ _ _ _ _ einn) as [(-> & _ & _)|(-> & _ & hcn1 & na & sA & sS & A & B & ->)].
   - cbn [mvp_rewrap]. intros hp.
     apply orb_prop in hp as [hp|hp]; [|exfalso; refine (tau_hole_x_not_copy _ _ _ _ _ _ _ hp _ eq_refl); lia].
