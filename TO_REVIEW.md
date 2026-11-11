@@ -5435,9 +5435,11 @@ and only by becoming equalities.
 
 **State.** DONE.
 
-## 112. The set model cannot interpret `type_UpA`: nothing fixes the stored codomain sorts of the arity (decided, to review, 2026-11-10: option A)
+## 112. The set model cannot interpret `type_UpA`: nothing fixes the stored codomain sorts of the arity (RULED 2026-11-11: option A)
 
-Decision (coordinator, 2026-11-10, awaiting the user's ruling): option A.
+Ruling (user, 2026-11-11): "accept 112 to 114 and push"
+
+Decision (coordinator, 2026-11-10): option A.
 
 Found while porting `setmodel` to the arity lift (the port is the semantic
 check of the lift rules). It was first written as a stop: the port of
@@ -5744,7 +5746,9 @@ are its point.
 `setmodel/theories/ModelSound.v` with its three new cases. The files that
 depend on `ModelSound.v` are ported in the commits that follow this one.
 
-## 113. The set model's guard lemmas follow the checker through arity lifts; the two decompositions agree on spines with no arity lift (decided, to review, 2026-11-10)
+## 113. The set model's guard lemmas follow the checker through arity lifts; the two decompositions agree on spines with no arity lift (RULED 2026-11-11)
+
+Ruling (user, 2026-11-11): "accept 112 to 114 and push"
 
 **Problem.** The guard checker reads a constructor argument type in two
 ways. `FixShape.decompose_prods` (pcuic `PCUICInductiveRenaming.v`) reads
@@ -5884,7 +5888,9 @@ what the guard accepts, for a case typing excludes.
 
 **State.** With this, all 335 files of `setmodel/theories` build.
 
-## 114. The extracted typing block test counted 15 typing constructors; typing has 19 (decided, to review, 2026-11-10)
+## 114. The extracted typing block test counted 15 typing constructors; typing has 19 (RULED 2026-11-11)
+
+Ruling (user, 2026-11-11): "accept 112 to 114 and push"
 
 **Problem.** The full mode of `tools/test-nested-positivity.py` runs
 `safechecker/tests/NestedPositivitySmoke.ml`, which feeds every quoted
