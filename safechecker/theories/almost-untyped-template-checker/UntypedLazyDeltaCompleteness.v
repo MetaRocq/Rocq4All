@@ -95,7 +95,7 @@ Theorem untyped_height_complete Γ t u A s
     untyped_height_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some answer /\
     (answer = true <-> ∥ convSpec0 typing Σ Γ t u A ∥).
 Proof.
-  exact (delta_height_common wfΣ hInj hHeads hNorm
+  exact (delta_height_common wfΣ hInj hNorm
     (TemplateConversionFoundations.TemplateConversionEnvironment.template_constants_of_translation wfΣ translated)
     _ untyped_argument_defined untyped_argument_complete Γ t u A s left right sorted).
 Qed.
@@ -105,7 +105,7 @@ Lemma untyped_height_defined Γ t u A B s r
     (related : comparable_types (Σ := Σ) Γ A B) :
   exists answer : bool, untyped_height_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some answer.
 Proof.
-  exact (delta_height_progress wfΣ hInj hHeads hNorm
+  exact (delta_height_progress wfΣ hInj hNorm
     (TemplateConversionFoundations.TemplateConversionEnvironment.template_constants_of_translation wfΣ translated)
     _ untyped_argument_defined Γ t u A B s r left right sortedL sortedR related).
 Qed.

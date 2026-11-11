@@ -61,14 +61,14 @@ Proof.
     (untyped_reference_conversion declarations universes) untyped_lazy_delta_reference_sound
     _ _ _ computed) as [fallback|neutral].
   - exact (untyped_reference_checker_sound wfΣ hInj hHeads hNorm hComparison translated Γ t u fallback).
-  - intros A B left right related. exact (heterogeneous_join wfΣ
-      (neutral eq_refl Γ t u eq_refl eq_refl eq_refl)).
+  - intros A B left right related. exact (neutral_join wfΣ hInj hNorm neutral
+      eq_refl Γ t u eq_refl eq_refl eq_refl).
 Qed.
 Theorem untyped_height_checker_sound Γ t u :
   untyped_height_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some true ->
   untyped_convertible (Σ := Σ) Γ t u.
 Proof.
-  exact (delta_height_sound wfΣ hInj hHeads hNorm
+  exact (delta_height_sound wfΣ hInj hNorm
     (TemplateConversionFoundations.TemplateConversionEnvironment.template_constants_of_translation wfΣ translated)
     _ untyped_argument_checker_sound Γ t u).
 Qed.
@@ -89,7 +89,7 @@ Proof.
     (untyped_height_conversion declarations universes) untyped_height_reference_sound
     _ _ _ computed) as [fallback|neutral].
   - exact (untyped_height_checker_sound Γ t u fallback).
-  - intros A B left right related. exact (heterogeneous_join wfΣ
-      (neutral eq_refl Γ t u eq_refl eq_refl eq_refl)).
+  - intros A B left right related. exact (neutral_join wfΣ hInj hNorm neutral
+      eq_refl Γ t u eq_refl eq_refl eq_refl).
 Qed.
 End Soundness.
