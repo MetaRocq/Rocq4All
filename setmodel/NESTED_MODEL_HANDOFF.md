@@ -10107,6 +10107,22 @@ Admitted/admit/Axiom/Parameter in the diffs.
 
 ### Item 3, run 11 stage 3: M1 measured, design note for normalization interleaved with copies, 2026-11-11
 
+**RESUME HERE (run 15 stage 3, docs only: decision 3 needs a ruling, 2026-11-11).**
+Before starting decision 3 I read `mvp_copy_field_m` (NestedMvpCompile.v:2731). For M2 the copy field
+`tApp key' O` *is* recognised by `mvp_beta`: it β-reduces to `match O with O => T | S _ => nat end`.
+So `mvp_beta` returns `Some`, not `None`, and the agreed hook ("freeze `mvp_copy_field_m` as `_r13`,
+change only the branch where `mvp_beta` returns `None`") never fires on M2. The ι step has to be applied
+*after* a successful β. That means changing the `Some` branch as well, i.e. the β-field reading of
+existing accepted blocks, unless it is guarded, e.g. normalize only when the β-reduct is not already a
+view (`mvp_view_of_term` gives no container/product) and the table has an entry for (key, field).
+Ruling needed: (i) allow the hook on the `Some` branch, guarded by a table entry, so blocks without
+an entry are unchanged; or (ii) let the certificate replace β altogether for keyed fields (cert = β;ι
+through `mvp_nred`). No code was changed for decision 3. Fullchain `r15` at `ab79f46df` rebuilt only the
+two setmodel test files `NestedMvpReannotTests.v` and `NestedMvpElabTests.v`. All other directories were
+up to date: mkall had already built the setmodel sources and nothing outside setmodel changed. tnp fails
+with "expected 15 PCUIC typing constructors, found 18", the same failure as in r13s2/r14s2 (pre-existing,
+unrelated); tus and sharing pass.
+
 **RESUME HERE (run 15 stage 2: (K') done through option (a); opaque key M2 passes the capture check, 2026-11-11).**
 Stage 1 (`de57b1a24`): new file `NestedMvpInferX.v` with a second inferencer. `mvp_infer_l` is structural
 (tRel, tSort if `ws s`, tProd, tLambda, tApp, tConst, tInd, tConstruct). `mvp_infer_x` adds tLambda and tCase on
