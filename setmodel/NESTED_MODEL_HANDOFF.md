@@ -10107,6 +10107,30 @@ Admitted/admit/Axiom/Parameter in the diffs.
 
 ### Item 3, run 11 stage 3: M1 measured, design note for normalization interleaved with copies, 2026-11-11
 
+**RESUME HERE (run 13 stage 2: M1 passes; M2/M3 and side item (ii) not started, 2026-11-11).**
+- M1 PASSES with no interleaved normalization: test `r13_M1` (ModelNestedEnvTests.v, env `r12_env` = synthetic
+  `m_sigT`, `m_prod` over `pbox_env`): the β-redex field `(fun X : Type0 => tUp type0 type0 (m_prod nat X))
+  (m_sigT nat (fun _ => T))` with certificate `[(field, nc_beta)]` gives `(block_x, norm, strip, env_x, env_n)
+  = (f,f,t,f,t)`: the norm pass reduces it to `tUp (m_prod nat (m_sigT nat (fun _ => T)))`, the strip pass drops
+  the lift, the cap gate accepts the (D) shape. Same verdict for the normal form directly; unlifted normal form
+  `(t,t,t,t,t)`; the redex without certificate `(f,f,f,f,f)`. The lift is at equal sorts (typed form, see
+  `r13_U_requested` in stage 1). As measured in run 11 stage 3, M1's copy fields are already normal after
+  instantiation and `mvp_beta`.
+- Interleaved normalization of copy fields: NOT STARTED. Why it is needed and where: M2 (`All_local_env`-style)
+  and M3 (`All (on_def_type ..)`) have a key lambda whose body is stuck on a variable of the lambda (a match /
+  constant over the judgment), which reduces only after instantiation at a constructor of the container (the
+  container field `P Γ (j_vass na t)`). No source-side certificate can reduce it (the redex does not exist at
+  the source), and a block preprocessing pass (as norm/strip) cannot reach copy fields. So the hook is the
+  compiler: `mvp_beta`/`mvp_beta_or` inside `mvp_copy_field_m` (NestedMvpCompile.v:2731), with about 90 uses in
+  9 files (NestedMvpTarget 30, NestedMvpCompile 27, NestedMvpCtorTyping 13, ModelGenericBlockRealization 5,
+  ModelNestedMvpCorr 4, ModelNestedTauCorr 4, others). A synthetic M2 needs a `tCase` (or a constant whose body
+  matches) in the key lambda; not built yet. Plan as in run 11 stage 3 (i)-(iii).
+- Side item restriction (ii) (block-free let-in fields, `type_Case` 10, 11): NOT STARTED. Needed changes:
+  `mvp_norm_decl`/`mvp_strip_decl` keep a block-free let-in unchanged; `nconv_ctx`/`mvp_norm_on_constructor`
+  with let-ins (`sorts_local_ctx` skips let-ins); the model transport `nb_env_model_cons_tele` and
+  `tele_ceqv_teqv` are stated for telescopes of assumptions (hypothesis `Forall (decl_body = None)`), so the
+  transport must be extended to let-ins with equal bodies.
+
 **RESUME HERE (run 13 stage 1: (U) DONE as a lift-dropping pass, 2026-11-11).** A field `tUp s s' X`
 whose body is a container occurrence mentioning the block is accepted under `_n`/`_nu` (not `_x`), compiled
 to the field `X` at sort `s`, i.e. the bare copy reference, as decided. Implementation choice (deviation from
