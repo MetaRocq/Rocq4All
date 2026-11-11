@@ -3522,7 +3522,7 @@ Proof.
     + set (X := subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]).
       have ef : mvp_copy_field D kn target md C cmd k #|Ξ1| d.(decl_type) =
         mvp_view_c D kn target md (mvp_view_of_term target (mvp_instance md) (mvp_beta_or target X))
-        by rw /mvp_copy_field /mvp_copy_field_m copy_classify_fixed.
+        by rw /mvp_copy_field /mvp_copy_field_m copy_classify_fixed; try (rewrite /mvp_fix_red /mvp_beta_or; destruct (mvp_beta target _)).
       (* G6: the field target is [X], or its β-reduct for a lambda key *)
       (* E2 stage 3 (K1): a β-field over a lifted body is typed at the
          source [b] of the innermost lift, which is the copy sort *)
@@ -3920,7 +3920,7 @@ Proof.
   - rewrite /mvp_copy_field /mvp_copy_field_m copy_classify_fixed; [exact (h 0 d ltac:(lia) eq_refl)|].
     have e0 := hbn 0 d ltac:(lia) eq_refl. rewrite Nat.add_0_r in e0.
     change (abstract_ind_instance mt) with (mvp_instance md).
-    first [rewrite mvp_view_c_target|rewrite mvp_view_c_target_o]. rewrite mvp_view_of_term_target /mvp_beta_or e0. reflexivity.
+    first [rewrite mvp_view_c_target|rewrite mvp_view_c_target_o]. rewrite mvp_view_of_term_target /mvp_fix_red e0. reflexivity.
   - apply IH.
     + intros i d' hi hd'. exact (h (S i) d' ltac:(lia) hd').
     + intros i d' hi hd'. rewrite Nat.add_succ_comm. exact (hbn (S i) d' ltac:(lia) hd').

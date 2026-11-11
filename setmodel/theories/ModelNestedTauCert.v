@@ -139,7 +139,7 @@ Proof.
   - destruct (mvp_classify_pi _ _ _ _ _ _ _ _ _ _ _ _ ec) as [-> [hp _]]. cbn [nested_field_target].
     have -> : #|mvp_key_caps Σ kn target md k| + S q = S (q + m) by rw /m /caps; lia.
     rw (iclassify_canonical_pi target) //. rewrite /mvp_key_sort mvp_cap_sort_propositional. by destruct s2; try discriminate.
-  - intros _. rw /mvp_beta_or. rw hw /=. destruct (mvp_beta target (subst (List.rev k.2) q tc@[k.1.2])) as [t'|] eqn:eb.
+  - intros _. rw /mvp_fix_red mvp_ftcert_nil. rw hw /=. destruct (mvp_beta target (subst (List.rev k.2) q tc@[k.1.2])) as [t'|] eqn:eb.
     + rw ?mvp_view_c_target ?mvp_view_c_target_o mvp_view_of_term_target /tau_spec (hbg t' eq_refl) eb eqb_refl /=. apply orb_true_r.
     + rw ?mvp_view_c_target ?mvp_view_c_target_o mvp_view_of_term_target /tau_spec. now rw eqb_refl.
 Qed.

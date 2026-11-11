@@ -606,7 +606,7 @@ Proof.
   - rewrite mvp_view_c_target_o mvp_view_of_term_target.
     have h' : noccur_between 0 n (subst (List.rev k.2) n t@[k.1.2]).
     { apply (noccur_between_subst_closed _ 0 n _); [|exact hs]. by rewrite noccur_between_subst_instance. }
-    rewrite /mvp_beta_or. destruct mvp_beta eqn:eb; [|exact h']. exact (mvp_beta_noccur _ _ _ _ _ h' eb).
+    rewrite mvp_fix_red_noentry // /mvp_beta_or. destruct mvp_beta eqn:eb; [|exact h']. exact (mvp_beta_noccur _ _ _ _ _ h' eb).
 Qed.
 End Fields.
 
@@ -1989,7 +1989,7 @@ Theorem mvp_k1_invariance Σ kn target md :
 Proof.
   intros hf hv. destruct (mvp_fields_okb_s2_spec _ _ _ _ hf) as [h1 hi]. split; [exact h1|].
   have hn := mvp_copies_validb_s2_nonew _ _ _ _ hv. split; [exact (mvp_keys_eq_s2 _ _ _ _ hi)|]. split.
-  - exact (mvp_compile_eq_s2 _ _ _ _ hi hn).
+  - exact (mvp_compile_eq_s2 _ _ _ _ hi eq_refl hn).
   - intros k cmd hk hc. apply mvp_key_nonewb_noup. apply (hn k cmd); [|exact hc].
     by rewrite -(mvp_keys_eq_s2 _ _ _ _ hi).
 Qed.
