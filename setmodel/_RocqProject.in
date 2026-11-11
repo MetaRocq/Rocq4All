@@ -334,6 +334,7 @@ theories/NestedMvpInferX.v
 theories/NestedMvpInferXTests.v
 theories/NestedMvpNormTests.v
 theories/NestedMvpNormPass.v
+theories/NestedMvpZeta.v
 theories/NestedMvpNctConv.v
 theories/NestedMvpStripPass.v
 theories/NestedMvpCtxInst.v
@@ -355,6 +356,7 @@ theories/ModelNestedTauNewInd.v
 theories/ModelNestedTauCert.v
 theories/ModelTypedOccurrences.v
 theories/ModelNestedNormBlock.v
+theories/ModelNestedZetaBlock.v
 theories/ModelNestedEnv.v
 theories/ModelNestedEnvTests.v
 theories/NestedMvpReannotTests.v
