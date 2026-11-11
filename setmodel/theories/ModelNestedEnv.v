@@ -641,17 +641,26 @@ Proof.
   intros wfr IH hbd hfo copy. set (tg := mvp_target_name rest kn) in *.
   rw /mvp_occurrences_okb. apply forallb_forall. intros k hk. have hk0 := hk.
   apply mvp_dedup_incl in hk. apply in_app_or in hk as [hk|hk].
-  { destruct (mvp_inner_keys_inv _ _ _ _ _ hk) as (b & c & Ξ1 & d & Ξ2 & ind' & u' & args' & a & ind & g0 & hb & hc & e & hd & ha & hi & ho).
+  { destruct (mvp_inner_keys_inv _ _ _ _ _ hk) as (b & c & Ξ1 & d & Ξ2 & ind' & u' & args' & a & n & t' & ind & g0 & hb & hc & e & hd & ha & hi & ho).
     have hdin : In d (cstr_args c) by apply in_rev; rewrite e; apply in_or_app; right; left.
     move: hbd => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hdin) hbd.
     move: hfo => /forallb_forall /(_ b hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hdin) /andP [htg _].
     rewrite hd in hbd htg. cbn in hbd, htg. move/andP: hbd => [_ hbd]. move/andP: htg => [_ htg].
     move: hbd => /forallb_forall /(_ a ha) hba. move: htg => /forallb_forall /(_ a ha) hta.
-    move: ho. rw /mvp_occurrence0.
-    destruct (mvp_iocc rest kn a) eqn:hn; [|discriminate].
-    destruct (_ <=? _); [|discriminate].
-    destruct a; try discriminate. intros [= <- <-].
-    exact (mvp_occ_key_certb univs retro rest kn md g _ _ _ _ _ wfr IH hn hba hta). }
+    (* run 9 stage 3: the inner occurrence is the argument, or the body of
+       a lambda argument *)
+    destruct (mvp_inner_view_inv _ _ _ _ _ _ hi) as [(-> & -> & _)|(-> & _ & _ & na & sA & sS & A & B & ->)].
+    - move: ho. rw /mvp_occurrence0.
+      destruct (mvp_iocc rest kn a) eqn:hn; [|discriminate].
+      destruct (_ <=? _); [|discriminate].
+      destruct a; try discriminate. intros e0. inversion e0. subst.
+      exact (mvp_occ_key_certb univs retro rest kn md g _ _ _ _ _ wfr IH hn hba hta).
+    - cbn in hba, hta. move/andP: hba => [_ hba]. move/andP: hta => [_ hta].
+      move: ho. rw /mvp_occurrence0.
+      destruct (mvp_iocc rest kn t') eqn:hn; [|discriminate].
+      destruct (_ <=? _); [|discriminate].
+      destruct t'; try discriminate. intros e0. inversion e0. subst.
+      exact (mvp_occ_key_certb univs retro rest kn md g _ _ _ _ _ wfr IH hn hba hta). }
   apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [b [<- hb]].
   apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [c [<- hc]].
   rw /mvp_ctor_keys in hk.

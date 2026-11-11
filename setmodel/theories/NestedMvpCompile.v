@@ -889,7 +889,32 @@ Fixpoint mvp_base_in (keys : list mvp_key) (k : mvp_key) : nat :=
   | k' :: keys => if k == k' then 0 else mvp_width k' + mvp_base_in keys k
   end.
 
+(** Run 9, stage 3 (ML1): the inner occurrence of a key argument, with the
+    number of lambdas above it (0, or 1 for [fun _ : A => C (I ..)]).  The
+    occurrence under the lambda lives one binder deeper; it is capture-free
+    there. *)
+Definition mvp_inner_view (q : nat) (a : term) : option (nat * term) :=
+  if mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a) then Some (0, a)
+  else match a with
+       | tLambda _ _ _ _ _ t =>
+         if mvp_lam_inner_occ Σ kn a && is_nil (mvp_occ_captures (S q) t) then Some (1, t) else None
+       | _ => None
+       end.
+
+Fixpoint mvp_rewrap (n : nat) (a r : term) : term :=
+  match n, a with
+  | S n, tLambda na sA sS A B b => tLambda na sA sS A B (mvp_rewrap n b r)
+  | _, _ => r
+  end.
+
 Definition mvp_inner_key (g q : nat) (a : term) : list mvp_key :=
+  match mvp_inner_view q a with
+  | Some (n, t) => match mvp_occurrence0 g (n + q) t with Some (_, k) => [k] | None => [] end
+  | None => []
+  end.
+
+(** The stage 2 reading (no lambda), kept under its own name. *)
+Definition mvp_inner_key_s2 (g q : nat) (a : term) : list mvp_key :=
   if mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a) then
     match mvp_occurrence0 g q a with Some (_, k) => [k] | None => [] end
   else [].
@@ -919,6 +944,21 @@ Definition mvp_arg_old (cs : list nat) (q : nat) (a : term) : term :=
   nested_map_names mvp_rename (mvp_abstract cs q a).
 
 Definition mvp_arg_c (g q : nat) (cs : list nat) (a : term) : term :=
+  match mvp_inner_view q a with
+  | Some (n, t) =>
+    match mvp_occurrence0 g (n + q) t with
+    | Some (ind', k') =>
+      mvp_rewrap n (mvp_arg_old cs q a)
+        (tInd (mkInd target (#|md.(ind_bodies)| + (mvp_base_in mvp_inner_keys k' + inductive_ind ind')))
+          mvp_instance (mvp_params_at mvp_npars (n + #|cs|)))
+    | None => mvp_arg_old cs q a
+    end
+  | None => mvp_arg_old cs q a
+  end.
+
+(** The stage 2 compilation of a key argument (no lambda), kept under its
+    own name. *)
+Definition mvp_arg_c_s2 (g q : nat) (cs : list nat) (a : term) : term :=
   if mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a) then
     match mvp_occurrence0 g q a with
     | Some (ind', k') =>
@@ -928,9 +968,55 @@ Definition mvp_arg_c (g q : nat) (cs : list nat) (a : term) : term :=
     end
   else mvp_arg_old cs q a.
 
-Lemma mvp_arg_c_old g q cs a : mvp_inner_occ Σ kn a = false ->
+Lemma mvp_inner_view_0 q a : mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a) = true ->
+  mvp_inner_view q a = Some (0, a).
+Proof. rewrite /mvp_inner_view. by move=> ->. Qed.
+
+Lemma mvp_inner_view_inv q a n t : mvp_inner_view q a = Some (n, t) ->
+  (n = 0 /\ t = a /\ mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a) = true) \/
+  (n = 1 /\ mvp_lam_inner_occ Σ kn a = true /\ is_nil (mvp_occ_captures (S q) t) = true /\
+   exists na sA sS A B, a = tLambda na sA sS A B t).
+Proof.
+  rewrite /mvp_inner_view. destruct (mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a)) eqn:e.
+  - intros [= <- <-]. by left.
+  - destruct a; try discriminate.
+    match goal with |- (if ?c then _ else _) = _ -> _ => destruct c eqn:e' end; [|discriminate].
+    intros [= <- <-]. right. move/andP: e' => [h1 h2]. split; [reflexivity|]. split; [exact h1|]. split; [exact h2|].
+    by eexists _, _, _, _, _.
+Qed.
+
+Lemma mvp_inner_view_none q a : mvp_inner_x Σ kn a = false -> mvp_inner_view q a = None.
+Proof.
+  rewrite /mvp_inner_x /mvp_inner_view. move=> /orP h.
+  destruct (mvp_inner_occ Σ kn a); [exfalso; apply h; by left|]. cbn [andb].
+  destruct (mvp_lam_inner_occ Σ kn a); [exfalso; apply h; by right|]. destruct a; reflexivity.
+Qed.
+
+Lemma mvp_inner_view_x q a n t : mvp_inner_view q a = Some (n, t) -> mvp_inner_x Σ kn a = true.
+Proof.
+  intros h. destruct (mvp_inner_x Σ kn a) eqn:e; [reflexivity|]. by rewrite (mvp_inner_view_none q a e) in h.
+Qed.
+
+Lemma mvp_inner_view_nolam q a : mvp_lam_inner_occ Σ kn a = false ->
+  mvp_inner_view q a = if mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a) then Some (0, a) else None.
+Proof.
+  rewrite /mvp_inner_view. intros h. destruct (_ && _); [reflexivity|]. rewrite h. destruct a; reflexivity.
+Qed.
+
+(** Without a lambda over an inner occurrence, the stage 2 readings. *)
+Lemma mvp_inner_key_eq_s2 g q a : mvp_lam_inner_occ Σ kn a = false -> mvp_inner_key g q a = mvp_inner_key_s2 g q a.
+Proof.
+  intros h. rewrite /mvp_inner_key /mvp_inner_key_s2 (mvp_inner_view_nolam q a h). by destruct (_ && _).
+Qed.
+
+Lemma mvp_arg_c_eq_s2 g q cs a : mvp_lam_inner_occ Σ kn a = false -> mvp_arg_c g q cs a = mvp_arg_c_s2 g q cs a.
+Proof.
+  intros h. rewrite /mvp_arg_c /mvp_arg_c_s2 (mvp_inner_view_nolam q a h). by destruct (_ && _).
+Qed.
+
+Lemma mvp_arg_c_old g q cs a : mvp_inner_x Σ kn a = false ->
   mvp_arg_c g q cs a = nested_map_names mvp_rename (mvp_abstract cs q a).
-Proof. rewrite /mvp_arg_c. by move=> ->. Qed.
+Proof. intros h. by rewrite /mvp_arg_c (mvp_inner_view_none q a h). Qed.
 
 Definition mvp_occurrence (g q : nat) (t : term) : option (inductive * mvp_key) :=
   if mvp_iocc Σ kn t && (g <=? q) then
@@ -952,8 +1038,8 @@ Proof.
   destruct (mvp_iocc_r9_args _ _ _ _ _ h) as [cdecl [hl hk]].
   f_equal; f_equal; f_equal. apply map_ext_in => a ha. apply mvp_arg_c_old.
   move: ha. rewrite /mvp_ind_npars hl => ha.
-  destruct (mvp_inner_occ Σ kn a) eqn:e; [|reflexivity].
-  have := proj1 (forallb_forall _ _) hk a ha. by rewrite (mvp_inner_occ_not_key _ _ _ e).
+  destruct (mvp_inner_x Σ kn a) eqn:e; [|reflexivity].
+  have := proj1 (forallb_forall _ _) hk a ha. by rewrite (mvp_inner_x_not_key _ _ _ e).
 Qed.
 
 Lemma mvp_occ_inner_nil g q t : (mvp_iocc Σ kn t = true -> mvp_iocc_r9 Σ kn t = true) -> mvp_occ_inner g q t = [].
@@ -963,7 +1049,8 @@ Proof.
   destruct (mvp_iocc_r9_args _ _ _ _ _ (h eq_refl)) as [cdecl [hl hk]].
   rewrite /mvp_ind_npars hl. move: hk. generalize (firstn (ind_npars cdecl) args) => l.
   induction l as [|a l IH]; [reflexivity|]. cbn [map concat forallb]. move=> /andP [ha hl']. rewrite (IH hl') /mvp_inner_key.
-  destruct (mvp_inner_occ Σ kn a) eqn:e; [|reflexivity]. by rewrite (mvp_inner_occ_not_key _ _ _ e) in ha.
+  destruct (mvp_inner_x Σ kn a) eqn:e; [by rewrite (mvp_inner_x_not_key _ _ _ e) in ha|].
+  by rewrite (mvp_inner_view_none q a e).
 Qed.
 
 Lemma mvp_field_inner_nil g q T :
@@ -1036,7 +1123,7 @@ Qed.
 
 Lemma mvp_occurrence_capfree g q t ind k : mvp_occurrence g q t = Some (ind, k) -> mvp_occ_captures q t = [] ->
   exists u args, (t = tInd ind u args) /\
-    (k = (ind.(inductive_mind), u, map (fun a => if mvp_inner_occ Σ kn a then mvp_arg_c g q [] a
+    (k = (ind.(inductive_mind), u, map (fun a => if mvp_inner_x Σ kn a then mvp_arg_c g q [] a
         else nested_map_names mvp_rename (mvp_lower q a)) (firstn (mvp_ind_npars ind args) args))) /\
     mvp_iocc Σ kn t /\ g <= q.
 Proof.
@@ -1045,7 +1132,7 @@ Proof.
   remember (mvp_occ_captures q (tInd ind' u args)) as caps eqn:ec0. intros [= <- <-] ec. exists u, args.
   rewrite ec.
   move/andP: hc => [hio /Nat.leb_le hg]. split; [reflexivity|]. split; [|split; [exact hio|exact hg]].
-  f_equal. apply map_ext => a. destruct (mvp_inner_occ Σ kn a) eqn:ei; [reflexivity|].
+  f_equal. apply map_ext => a. destruct (mvp_inner_x Σ kn a) eqn:ei; [reflexivity|].
   by rewrite (mvp_arg_c_old _ _ _ _ ei) mvp_abstract_nil.
 Qed.
 

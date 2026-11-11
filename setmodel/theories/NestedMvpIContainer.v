@@ -507,8 +507,21 @@ Definition mvp_inner_occ (Σ : global_declarations) (kn : kername) (a : term) : 
   | _ => false
   end.
 
+(** Run 9, stage 3 (ML1): a key lambda whose body is an inner occurrence,
+    [fun _ : A => C (I ..)] with [A] closed and block-free.  [mvp_inner_x]
+    is the class of the key arguments compiled to (a lambda over) a
+    reference to an earlier copy. *)
+Definition mvp_lam_inner_occ (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  match a with
+  | tLambda _ _ _ A _ t => no_ind_occ kn A && closedn 0 A && mvp_inner_occ Σ kn t
+  | _ => false
+  end.
+
+Definition mvp_inner_x (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  mvp_inner_occ Σ kn a || mvp_lam_inner_occ Σ kn a.
+
 Definition mvp_key_arg_x (Σ : global_declarations) (kn : kername) (a : term) : bool :=
-  mvp_key_arg kn a || mvp_inner_occ Σ kn a.
+  mvp_key_arg kn a || mvp_inner_x Σ kn a.
 
 Definition mvp_iocc (Σ : global_declarations) (kn : kername) (t : term) : bool :=
   match t with
@@ -594,10 +607,38 @@ Proof.
   move: hn => /forallb_forall /(_ a ha) hna. rewrite /mvp_key_arg hna in hk. discriminate.
 Qed.
 
+Lemma mvp_lam_inner_occ_inv Σ kn a : mvp_lam_inner_occ Σ kn a = true ->
+  exists na sA sS A S t, a = tLambda na sA sS A S t /\ no_ind_occ kn A = true /\ closedn 0 A = true /\
+    mvp_inner_occ Σ kn t = true.
+Proof.
+  destruct a; try discriminate. cbn. move=> /andP [/andP [h1 h2] h3]. by eexists _, _, _, _, _, _.
+Qed.
+
+Lemma mvp_lam_inner_occ_not Σ kn a : mvp_lam_inner_occ Σ kn a = true -> mvp_inner_occ Σ kn a = false.
+Proof. destruct a; try discriminate. reflexivity. Qed.
+
+Lemma mvp_inner_x_occ Σ kn a : mvp_inner_x Σ kn a = true -> no_ind_occ kn a = false.
+Proof.
+  rewrite /mvp_inner_x. destruct (mvp_inner_occ Σ kn a) eqn:e; [intros _; exact (mvp_inner_occ_occ _ _ _ e)|].
+  cbn [orb]. intros h. destruct (mvp_lam_inner_occ_inv _ _ _ h) as (na & sA & sS & A & S & t & -> & _ & _ & ht).
+  cbn. by rewrite (mvp_inner_occ_occ _ _ _ ht) !andb_false_r.
+Qed.
+
+Lemma mvp_inner_x_not_key Σ kn a : mvp_inner_x Σ kn a = true -> mvp_key_arg kn a = false.
+Proof.
+  rewrite /mvp_inner_x. destruct (mvp_inner_occ Σ kn a) eqn:e; [intros _; exact (mvp_inner_occ_not_key _ _ _ e)|].
+  cbn [orb]. intros h. have ho := mvp_inner_x_occ Σ kn a. rewrite /mvp_inner_x e h in ho. specialize (ho eq_refl).
+  destruct (mvp_lam_inner_occ_inv _ _ _ h) as (na & sA & sS & A & S & t & -> & _ & _ & ht).
+  rewrite /mvp_key_arg /nested_arg ho /= !orb_false_r.
+  move: ht. rewrite /mvp_inner_occ. destruct t; try discriminate.
+  destruct (inductive_mind ind == kn) eqn:ek; [discriminate|]. intros _. cbn.
+  by rewrite ek /= andb_false_r.
+Qed.
+
 Lemma mvp_key_arg_x_of Σ kn a : mvp_key_arg kn a = true -> mvp_key_arg_x Σ kn a = true.
 Proof. rewrite /mvp_key_arg_x. by move=> ->. Qed.
 
-Lemma mvp_key_args_x_eq Σ kn l : (forall a, In a l -> mvp_inner_occ Σ kn a = false) ->
+Lemma mvp_key_args_x_eq Σ kn l : (forall a, In a l -> mvp_inner_x Σ kn a = false) ->
   forallb (mvp_key_arg_x Σ kn) l = forallb (mvp_key_arg kn) l.
 Proof.
   induction l as [|a l IH]; cbn [forallb]; [reflexivity|]. intros h.
@@ -611,7 +652,7 @@ Proof.
   induction l as [|a l IH]; cbn [forallb]; [discriminate|]. move=> /andP [ha hl].
   destruct (mvp_key_arg kn a) eqn:e1; cbn [andb].
   - intros h. by rewrite (IH hl h) andb_false_r.
-  - intros _. move: ha. rewrite /mvp_key_arg_x e1 /=. intros h. by rewrite (mvp_inner_occ_occ _ _ _ h).
+  - intros _. move: ha. rewrite /mvp_key_arg_x e1 /=. intros h. by rewrite (mvp_inner_x_occ _ _ _ h).
 Qed.
 
 Lemma mvp_iocc_of_r9 Σ kn t : mvp_iocc_r9 Σ kn t = true -> mvp_iocc Σ kn t = true.
@@ -625,7 +666,7 @@ Proof.
 Qed.
 
 Lemma mvp_iocc_eq_r9 Σ kn t :
-  (forall ind u args a, t = tInd ind u args -> In a args -> mvp_inner_occ Σ kn a = false) ->
+  (forall ind u args a, t = tInd ind u args -> In a args -> mvp_inner_x Σ kn a = false) ->
   mvp_iocc Σ kn t = mvp_iocc_r9 Σ kn t.
 Proof.
   intros h. rewrite /mvp_iocc_r9 /mvp_iocc. destruct t; try reflexivity.

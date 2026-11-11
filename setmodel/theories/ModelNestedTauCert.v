@@ -103,7 +103,7 @@ Let caps := mvp_key_caps Σ kn target md k.
 Let m := #|caps|.
 Let capTs := map nb_type caps.
 Let ue := mvp_key_ue Σ kn k cmd target md.
-Let alt := mvp_beta_alt ue Σ target md caps k cmd.
+Let alt := mvp_beta_alt ue Σ target md kn caps k cmd.
 
 Lemma tau_copy_nth b : b < w -> nth_error copies b = Some (o + (base + b)).
 Proof.

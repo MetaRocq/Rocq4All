@@ -9854,7 +9854,132 @@ pair `mvp_arg_okb_copyref`, `mvp_args_okb_arg_c` and the `ekc` step of `containe
 syntactically the sort of the container parameter; with stage 1: inner occurrence index-free, fully applied,
 `nested_arg` arguments (depth 2), capture-free.
 
-RESUME HERE (item 3, run 9 stage 2 done: MK accepted, 2026-11-11). Next is STAGE 3 = ML1,
+### Item 3, run 9 stage 3 DONE (2026-11-11): ML1 (`pbox (fun _ => list T)`) accepted by the repository gate
+
+Verified at this stage: whole `setmodel` build exit 0; `Print Assumptions` of the 17 public theorems unchanged
+(60 distinct names: the 27 `Z.*` parameters and the 33 primitive Int63/Float/String names);
+`NestedEnvConsistency.v` untouched; no `Admitted`/`admit`/`Axiom`/`Parameter`/fuel in the diff.
+
+**Result.** `T := lnode : pbox (fun _ : nat => list T) -> T` is accepted by `mvp_nested_cap_okb`,
+`mvp_env_okb_x`, `mvp_env_okb_n []` and (through the capture arm) `mvp_env_okb`; the closed block gate
+`mvp_nested_okb` still refuses it. Keys, inner first: `(list, [], [tgt#0])`, `(pbox, [], [fun _ : nat => tgt#1])`.
+Compiled target: `ListTree := lnode : #2`, `list := nil | cons : #0 -> #1 -> #1`, `pbox := pb : nat -> #1 -> #2`;
+it is equal (`r9_shape`, i.e. up to names) to the target of the hand un-nested block
+`T := lnode : pbox (fun _ => L1) -> T with L1 := lnil | lcons : T -> L1 -> L1` (`r9_ML1_accepted`).
+
+**What is in.**
+- `NestedMvpIContainer.v`: `mvp_lam_inner_occ Σ kn a` (`a = tLambda _ _ _ A _ t`, `no_ind_occ kn A`, `closedn 0 A`,
+  `mvp_inner_occ Σ kn t`: ONE lambda over a stage 2 inner occurrence), `mvp_inner_x := mvp_inner_occ || mvp_lam_inner_occ`,
+  `mvp_key_arg_x := mvp_key_arg || mvp_inner_x` (was `mvp_key_arg || mvp_inner_occ`: an `old || new` extension);
+  lemmas `mvp_lam_inner_occ_inv`, `mvp_lam_inner_occ_not`, `mvp_inner_x_occ`, `mvp_inner_x_not_key`.
+- `NestedMvpCompile.v`: `mvp_inner_view q a : option (nat * term)` (`Some (0, a)` for a capture-free inner
+  occurrence, `Some (1, t)` for a lambda over an inner occurrence `t` capture-free at depth `S q`), `mvp_rewrap`,
+  `mvp_inner_key g q a` (key of the viewed occurrence, read at depth `n + q`), `mvp_arg_c g q cs a` (the lambda
+  of the abstracted argument is kept, its body is replaced by the reference
+  `tInd (target, #|bodies| + (mvp_base_in mvp_inner_keys k' + ind')) mvp_instance (mvp_params_at npars (n + #|cs|))`).
+  Frozen stage 2 forms `mvp_inner_key_s2`, `mvp_arg_c_s2`, with `mvp_inner_key_eq_s2`, `mvp_arg_c_eq_s2`
+  (equal when `mvp_lam_inner_occ Σ kn a = false`); `mvp_inner_view_0`, `_inv`, `_none`, `_x`, `_nolam`.
+- `NestedMvpTarget.v`: gate class `mvp_lamcopyref_arg_mb m ui a p` (the lambda class `mvp_lam_arg_mb` with the
+  body looked up in the COMPILED block at an index `>= #|bodies|`, index-free, sort equal to the codomain sort)
+  with `mvp_lamcopyref_arg_mb_inv`; `mvp_arg_capb := mvp_arg_r9_capb || mvp_copyref_arg_mb || mvp_lamcopyref_arg_mb`;
+  frozen `mvp_arg_s2_capb` with `mvp_arg_capb_of_s2` (old implies new); `mvp_arg_r9_capb_lamcopyref`,
+  `mvp_arg_okb_lamcopyref` (the previous classes and the closed gate refuse a lambda over a copy reference);
+  `mvp_rewrap_closed`, `mvp_inner_view_closed`.
+  Section BetaChecks now has `kn` in its context: `mvp_beta_redcb d t s` (as `mvp_beta_redb`, the leaf being a
+  COPY body of the compiled block: index `>= #|bodies|`, index-free, sort `s`, `mvp_ufreeb ue (tSort s)`),
+  `mvp_beta_copyb caps q X s` (the field has no source head and its beta-reduct passes `mvp_beta_redcb`),
+  frozen `mvp_beta_alt_r9` (the former `mvp_beta_alt`), `mvp_beta_alt := mvp_beta_alt_r9 || mvp_beta_copyb`,
+  `mvp_beta_alt_of_r9`. This was the last refusing conjunct for ML1 (`mvp_beta_key_okb` of the `pbox` key:
+  the reduct of `P n` is a reference to the copy of `list`). The closed mode keeps `mvp_beta_noalt`.
+- `NestedMvpCtorTyping.v`: `copy_wf_local_prod_sort`, third case of `copy_arg_tgt` (the lambda over a copy
+  reference typed directly in the target arities environment), `mvp_beta_redc_typed`, the copy-leaf case in the
+  beta branch of the copy field typing proof, `mvp_lambda_body_typed` (a typed lambda has a typed body; by
+  induction on the derivation, no well-formedness hypothesis) used in the new lambda case of `mvp_key_consistent`.
+- `ModelNestedTauSource.v`: `tau_args_of_capb` maps the new class to `tau_lam_arg`; `tau_abstract_lam`,
+  `tau_src_occb_lam`, `tau_interp_lam_ext`, `tau_inner_view_occ`, `tau_inner_ref_interp` (an inner occurrence
+  read at any depth equals the reference to its copy), the `n = 1` case of `tau_container_field_transfer`
+  (`lam_ext`, the domain by the abstraction principle, the body by `tau_inner_ref_interp` one binder deeper).
+- `ModelNestedEnv.v`: the inner-key branch of the proof of `mvp_occurrences_okb` handles the two views.
+  `ModelNestedTauCert.v`: one call gained `kn`.
+- Tests (`ModelNestedEnvTests.v`): `r9_ML1_keys`, `r9_ML1_accepted` (verdicts, hand block accepted, targets equal,
+  hand target unchanged against `mvp_compile_r9`, closed gate refuses), `r9_ML1_shared` (inner key shared with an
+  outer key in both orders, next to `K`, block-free body accepted with unchanged target), `r9_ML1_refused`
+  (`list (pbox (fun _ => list T))` = ML2, `pbox (fun _ => list (list T))`, `pbox (fun _ => pbox (fun _ => T))`,
+  two lambdas); `r9_refused_neighbours` lost its ML1 line; helper `item6_key` passes `nm_source` to `mvp_beta_alt`.
+
+**Targets of previously accepted blocks.** Blocks accepted before run 9: `mvp_compile_eq_r9` (unchanged, still
+proved). Blocks first accepted at stage 2 (MK family): the two compiler functions that changed are proved equal
+to their frozen stage 2 forms on every key argument that is not a lambda over an inner occurrence
+(`mvp_inner_key_eq_s2`, `mvp_arg_c_eq_s2`), and the stage 2 recogniser refuses such an argument; there is NO
+whole-compile theorem against a frozen stage 2 compiler (it would need a third copy of the compile chain). The
+tests `r9_K_keys`, `r9_K_target_hand` still pin the MK target. To state if wanted: `mvp_compile = mvp_compile_s2`
+under "no key argument of the block satisfies `mvp_lam_inner_occ`".
+
+**Restated internal lemmas (stage 3).** `mvp_key_args_x_eq`, `mvp_iocc_eq_r9` (hypothesis over `mvp_inner_x`);
+`mvp_arg_c_old` (hypothesis `mvp_inner_x Σ kn a = false`); `mvp_occurrence_capfree` (`if mvp_inner_x ..`);
+`mvp_occ_inner_inv`, `mvp_field_inner_inv`, `mvp_inner_keys_inv` (return the view `n`, `t'` and the occurrence
+at depth `n + q`); `mvp_keys_inv` (the inner alternative: the argument is the occurrence or a lambda over it);
+`mvp_inner_keys_complete` (hypotheses over `mvp_inner_view`); `tau_container_field_transfer_core` (`hinner` over
+`mvp_inner_view`, and it receives the abstraction principle
+`forall X, (forall i, i < q -> noccur_between i 1 X) -> interp g' w Es X ≡ interp g' w Ecap (mvp_abstract occ q X)`);
+`tau_inner_copy_ref` and `tau_container_field_transfer` (inner-keys hypothesis over `mvp_inner_view`);
+every statement mentioning `mvp_beta_alt` gained `kn` (`mvp_beta_alt_up`, `mvp_beta_fieldb_e2_of_s2`,
+`mvp_beta_fieldb_of_s2`, `mvp_beta_key_okb_up`, the `hbeta`/`hbk` hypotheses of the copy field typing lemmas). Proof-only changes: `mvp_arg_c_closed`, `mvp_args_okb_arg_c`, `mvp_occurrence_eq0`,
+`mvp_occ_inner_nil`, `mvp_keys_ok`, `mvp_key_consistent` (statement unchanged).
+
+**New restrictions, all decidable.** (1) exactly one lambda over the inner occurrence; (2) its domain block-free
+and closed (`no_ind_occ kn A && closedn 0 A`, as for `lam_occ_arg`); (3) the inner occurrence under the lambda is
+a stage 2 inner occurrence (index-free container, fully applied, `nested_arg` arguments) and capture-free at
+depth `S q` (so it does not mention the bound variable or a field variable); (4) gate class: the referenced copy
+body is index-free and its sort is the codomain sort of the lambda and of the container parameter; (5) the
+beta alternative: the reduct is a telescope of closed checked domains ending in a copy reference whose sort
+passes `mvp_ufreeb`.
+
+**ML2 is not in: where it stops.** `T := node : list (pbox (fun _ => list T)) -> T` is refused at recognition:
+`mvp_inner_occ` asks `forallb (nested_arg kn) args`, and the argument `fun _ => list T` of the inner `pbox` is
+neither a direct occurrence nor block-free. Accepting it is NOT one more class: the key of the middle container
+then contains a reference to the copy of the innermost one, so the inner keys are no longer equal to their
+uncompiled form (`mvp_occurrence_eq0` is what stages 2 and 3 rest on: inner keys are compiled by
+`mvp_occurrence0`, which inserts no reference, and `mvp_base_inner` says that their base in `mvp_inner_keys` is
+their base in `mvp_keys`). With three levels the enumeration of keys and the compilation of key arguments
+become mutually dependent. Three ways to cut the knot, none started:
+- (D1) append-only state-passing enumeration, structural on the term: visit fields in order, depth first; an
+  occurrence first visits its key arguments (threading the list of keys found so far), compiles its key with
+  the references to the copies already in the list, and is appended if absent. Inner keys come first by
+  construction, bases never move (the list only grows at the end), no measure. `mvp_keys` becomes the final
+  state; `mvp_keys_complete`, `mvp_keys_inv`, `mvp_base_inner` are replaced by invariants of the traversal.
+- (D2) levels indexed by the height of the occurrence: `keys_at (S h) := dedup (keys_at h ++ keys of the
+  occurrences of height <= h compiled against keys_at h)`, `mvp_keys := keys_at (S (max height))`. Closest to
+  the present definitions (stage 2 is `h = 1`), but it recurses on a number computed from the block: it is a
+  measure, not a budget that can run out, yet it has to be cleared against the "no fuel" rule.
+- (D3) two passes: enumerate UNCOMPILED keys (recursive `mvp_occurrence0`, inner first, dedup), then compile
+  each key by replacing inner occurrences by references to their base in that list. No mutual dependency, but
+  it needs injectivity of the compile map on the enumerated keys to keep `NoDup (mvp_keys ..)`.
+In all three the tau side needs `tau_inner_ref_interp` by induction on the depth (it already takes the depth
+and the environments as arguments; what is missing is the hypothesis `mvp_occurrence0 = mvp_occurrence` for the
+viewed occurrence), and `copy_arg_tgt`/`tau_args_of_capb` are unchanged (the gate classes read compiled keys).
+
+RESUME HERE (item 3, run 9 stage 3 done: MK and ML1 accepted, ML2 refused at recognition, 2026-11-11).
+Next is STAGE 4 = general depth (ML2 `list (pbox (fun _ => list T))`, and with it `list (list (list T))`,
+`pbox (fun _ => list (list T))`, `pbox (fun _ => pbox (fun _ => T))`, all refused today, `r9_ML1_refused` and
+`r9_refused_neighbours`). It needs the choice between D1, D2, D3 above (recommended: D1; D2 only if a recursion
+on the height is ruled not to be fuel). Order of work for D1: (a) recogniser: make `mvp_inner_occ` recursive
+(arguments `nested_arg`, or an inner occurrence, or one lambda over an inner occurrence), keep the present one
+as `mvp_inner_occ_s3` with old -> new; (b) the traversal `mvp_visit acc g q t : list mvp_key * option (inductive * mvp_key)`
+and `mvp_keys` as its fold over the fields, the present compiler frozen as `_s3` with an equality theorem under
+"every inner occurrence has `nested_arg` arguments" (this also gives the whole-compile statement missing for
+stage 2 -> 3); (c) invariants: `NoDup`, prefix stability of `mvp_base_in`, completeness for field occurrences
+and for viewed inner occurrences; (d) `tau_inner_ref_interp` by induction, with the core lemma applied at the
+inner key (its `hinner` is already the general form); (e) tests: ML2 accepted with the target of the hand block
+`T := node : L2 -> T with L2 := nil2 | cons2 : pbox (fun _ => L1) -> L2 -> L2 with L1 := ..`, the four neighbours
+above, previous targets. After stage 4: captures below level 1 (today an inner occurrence must be capture-free:
+`is_nil (mvp_occ_captures ..)` in `mvp_inner_view`; a captured inner occurrence falls back to the old abstraction
+and, by reading the gate classes, the field is then refused; not tested), then normalization interleaved with the enumeration of copies
+(M2, M3, M1), which nothing of run 9 touches yet. The side item (restriction (ii) of the normalizing pass,
+`type_Case` 10 and 11) was not started. `fullchain_g7.sh` was run once at the stage 3 commit (see the report of
+run 9).
+
+Previous RESUME HERE (item 3, run 9 stage 2 done: MK accepted, 2026-11-11). Next is STAGE 3 = ML1,
 `pbox (fun _ => list T)` (refused today, test `r9_refused_neighbours`, third component), then ML2
 `list (pbox (fun _ => list T))` (depth 3). ML1 needs, in this order: (a) recogniser: a key lambda whose body is
 an inner occurrence (`lam_occ_arg` accepts only a direct occurrence under the lambda; add the disjunct to
