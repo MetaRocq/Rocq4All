@@ -807,6 +807,12 @@ reached without a lambda may capture earlier fields: its copy takes them as indi
 with the target of the hand block (`r10_C2_accepted`); C1/C3/C4 still refused (`r10_captures_refused`); previous
 targets unchanged (`mvp_inner_keys_eq_s4`, `mvp_key_caps_eq_r10a`, run 9 tests). Handoff: "run 10 stages 2-3 DONE".
 
+Gate gaps after E2, item 3, run 11 stage 1 (2026-11-11): C1 class. The arguments of an inner occurrence may be
+any key argument (lambda over a direct occurrence, variable): `node (n) (l : list (ctxbox (fun _ => T) n))`
+ACCEPTED with the hand block's shape (`r11_C1_accepted`); `list (pbox (fun _ => T))` and two neighbours now
+accepted (`r11_s4_neighbours_accepted`). Old recogniser frozen as `mvp_inner_occ_r10` (`mvp_inner_occ_of_r10`,
+`mvp_inner_occ_eq_r10`). C4 (capture below a lambda) and C3 still refused. Handoff: "run 11 stage 1 DONE".
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

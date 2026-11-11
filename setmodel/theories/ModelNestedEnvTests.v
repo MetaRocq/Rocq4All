@@ -3343,10 +3343,27 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
       ([list (pbox (fun _ => T))]), a lambda directly under a lambda
       (two pbox levels and two binders), and index/parameter misuse. *)
   Example r9_s4_refused :
-    r9_verdicts (r9_block (cvc_list (kidx_pbox (r9_lam r9_T)))) = (false, false, false)
-    /\ r9_verdicts (r9_block (kidx_pbox (r9_lam (kidx_pbox (r9_lam r9_T))))) = (false, false, false)
-    /\ r9_verdicts (r9_block (kidx_pbox (r9_lam (r9_lam (cvc_list r9_T))))) = (false, false, false)
-    /\ r9_verdicts (r9_block (cvc_list (kidx_pbox (r9_lam (kidx_pbox (r9_lam r9_T)))))) = (false, false, false).
+    r9_verdicts (r9_block (kidx_pbox (r9_lam (r9_lam (cvc_list r9_T))))) = (false, false, false).
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Run 11 (C1/C4 widening of [mvp_inner_occ]): three run 9 refused
+      neighbours are now accepted, since a lambda telescope over a direct
+      occurrence ([lam_occ_arg]) is an argument of an inner occurrence:
+      [list (pbox (fun _ => T))], [pbox (fun _ => pbox (fun _ => T))] and
+      [list (pbox (fun _ => pbox (fun _ => T)))].  The first one compiles to
+      the hand un-nested block
+      [ListTree := lnode (L) | P := pb (n : nat) (T) | L := lnil | lcons P L]
+      up to names. *)
+  Definition r11_LP_hand := nested_declaration_block nm_source Monomorphic_ctx []
+    [r9_view "ListTree" [("lnode", r9_arg (r9_I 2) (ncv_result []))];
+     r9_view "P" [("pb", r9_arg nmc_nat (r9_arg r9_T (ncv_result [])))];
+     r9_view "L" [("lnil", ncv_result []); ("lcons", r9_arg (r9_I 1) (r9_arg (r9_I 2) (ncv_result [])))]] [].
+  Example r11_s4_neighbours_accepted :
+    r9_verdicts (r9_block (cvc_list (kidx_pbox (r9_lam r9_T)))) = (true, true, true)
+    /\ r9_verdicts (r9_block (kidx_pbox (r9_lam (kidx_pbox (r9_lam r9_T))))) = (true, true, true)
+    /\ r9_verdicts (r9_block (cvc_list (kidx_pbox (r9_lam (kidx_pbox (r9_lam r9_T)))))) = (true, true, true)
+    /\ r9_verdicts r11_LP_hand = (true, true, true)
+    /\ eqb (r9_shape (r9_compile (r9_block (cvc_list (kidx_pbox (r9_lam r9_T))))))
+          (r9_shape (r9_compile r11_LP_hand)) = true.
   Proof. repeat split; vm_compute; reflexivity. Qed.
   (** Previous targets unchanged: on the stage 2/3 blocks the traversal
       yields the stage 3 inner keys ([mvp_inner_keys_eq_s3] in the large),
@@ -3415,9 +3432,45 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     /\ mvp_copies_validb pbox_env nm_source r9_tg r10_C2 = true
     /\ E.TauCorr.tau_block_okb r9_tg (r9_compile r10_C2) = true.
   Proof. repeat split; vm_compute; reflexivity. Qed.
-  Example r10_captures_refused : r10_verdicts r10_C1 = (false, false, false)
-    /\ r10_verdicts r10_C3 = (false, false, false)
+  Example r10_captures_refused : r10_verdicts r10_C3 = (false, false, false)
     /\ r10_verdicts r10_C4 = (false, false, false).
   Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Run 11 stage 1 (C1): an inner occurrence may take an open block-free
+      argument (an earlier field, [rel_occ_arg]) or a lambda over a direct
+      occurrence ([lam_occ_arg]).  [r10_C1] =
+      [node (n : nat) (h : list (ctxbox (fun _ => T) n))] is accepted; its
+      target is the hand un-nested block
+      [T := leaf | node (n : nat) (L n) | C n := mk (T) | L n := lnil | lcons (C n) (L n)]
+      up to names.  Refused neighbour: an index-shaped argument that is
+      neither closed nor a bare variable ([ctxbox (fun _ => T) (S n)]). *)
+  Definition r11_tg := mvp_target_name r10_env nm_source.
+  Definition r11_compile md := mvp_compile r10_env nm_source r11_tg md.
+  Definition r11_C1_hand := nested_declaration_block nm_source Monomorphic_ctx []
+    [r9_view "T" [("leaf", ncv_result []);
+       ("node", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_recursive 2 [tRel 0]) (ncv_result [])))];
+     r10_ibody "C" [("mk", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_recursive 0 []) (ncv_result [tRel 1])))];
+     r10_ibody "L" [("lnil", idx_arg (nfv_constant nmc_nat) (ncv_result [tRel 0]));
+       ("lcons", idx_arg (nfv_constant nmc_nat) (idx_arg (nfv_recursive 1 [tRel 0])
+          (idx_arg (nfv_recursive 2 [tRel 1]) (ncv_result [tRel 2]))))]] [].
+  Example r11_C1_accepted : r10_verdicts r10_C1 = (true, true, true)
+    /\ r10_verdicts r11_C1_hand = (true, true, true)
+    /\ eqb (r9_shape (r11_compile r10_C1)) (r9_shape (r11_compile r11_C1_hand)) = true
+    /\ r10_verdicts (r10_blk (cvc_list (cvc_list (r10_ctx (r9_lam r9_T) (tRel 0))))) = (true, true, true)
+    /\ r10_verdicts (r10_blk (cvc_list (r10_ctx (r9_lam (cvc_list r9_T)) (tRel 0)))) = (true, true, true).
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Previous targets unchanged: on the fields of the run 9/10 blocks no
+      inner-occurrence argument is a key argument outside [nested_arg]
+      ([mvp_r10_args]), so the recogniser is the run 10 one there
+      ([mvp_inner_occ_eq_r10]); the run 9/10 target tests above are rerun
+      unchanged against the widened recogniser. *)
+  Example r11_prev_recogniser :
+    forallb (NestedMvpIContainer.mvp_r10_args nm_source)
+      [cvc_list (cvc_list (kidx_at (tRel 0))); cvc_list (kidx_pbox (r9_lam (cvc_list r9_T)));
+       cvc_list (cvc_list (cvc_list r9_T)); kidx_pbox (r9_lam (cvc_list r9_T))] = true
+    /\ NestedMvpIContainer.mvp_r10_args nm_source (cvc_list (kidx_pbox (r9_lam r9_T))) = false
+    /\ NestedMvpIContainer.mvp_r10_args nm_source (cvc_list (r10_ctx (r9_lam r9_T) (tRel 0))) = false.
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  Example r11_C1_refused : r10_verdicts (r10_blk (cvc_list (r10_ctx (r9_lam r9_T) (idx_succ (tRel 0))))) = (false, false, false).
+  Proof. vm_compute; reflexivity. Qed.
 
 End ModelNestedEnvTests.

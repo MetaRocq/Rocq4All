@@ -10105,6 +10105,46 @@ the reach-form coverage). Consumers ported: `mvp_key_consistent` (CtorTyping, vi
 dependents); `Print Assumptions` of the 17 public theorems: 60 names, 27 `Z.*` + 33 primitive; no
 Admitted/admit/Axiom/Parameter in the diffs.
 
+### Item 3, run 11 stage 1 DONE: open block-free / lambda-over-direct arguments inside an inner occurrence (C1), 2026-11-11
+
+RESUME HERE (run 11 stage 1 DONE; C4 next). The argument class of an inner
+occurrence (`mvp_inner_occ`, NestedMvpIContainer.v) is widened from
+`nested_arg` to `mvp_key_arg` (= `nested_arg || lam_occ_arg || rel_occ_arg`):
+an inner container may now take, at a parameter, a lambda telescope over a
+direct occurrence (`ctxbox (fun _ => T) n`) or a bare variable.  Nothing else
+changed: the inner reading (`mvp_occ_k` / `mvp_arg_old`) already handled these
+classes as at level 1, and the gate / tau / typing needed no edit.
+
+- Frozen: `mvp_inner_occ_r10` (the run 10 recogniser).  Old-implies-new:
+  `mvp_inner_occ_of_r10`.  Equality on the old domain: `mvp_inner_occ_eq_r10`
+  under the decidable `mvp_r10_args kn a` (no argument of an inner occurrence,
+  recursively, is a lam/rel key argument that is not `nested_arg`).
+  `mvp_inner_occ_inv` now concludes `mvp_key_arg kn x || mvp_inner_x Σ kn x`
+  (its two users in ModelNestedTauSource.v only use earlier components).
+- Accepted (ModelNestedEnvTests.v, all `vm_compute; reflexivity`):
+  C1 `node (n : nat) (l : list (ctxbox (fun _ => T) n))` (`r11_C1_accepted`)
+  with the shape of the hand block (T; C n := mk : T; L n := lnil | lcons (C n) (L n));
+  also `list (list (ctxbox (fun _ => T) n))`, `list (ctxbox (fun _ => list T) n)`.
+- Newly accepted by the same widening (previously in `r9_s4_refused`, now in
+  `r11_s4_neighbours_accepted`): `list (pbox (fun _ => T))` (shape equal to the hand
+  block ListTree/P/L), `pbox (fun _ => pbox (fun _ => T))`,
+  `list (pbox (fun _ => pbox (fun _ => T)))`: `pbox (fun _ => T)` below a
+  field is now an inner occurrence.  This widens acceptance only.
+- Refused neighbours: `list (ctxbox (fun _ => T) (S n))` (`r11_C1_refused`,
+  the index of a copy must be a capture variable), `pbox (fun _ _ => list T)`
+  (`r9_s4_refused`), C3 and C4 (`r10_captures_refused`).
+- Previous targets unchanged: `r11_prev_recogniser` checks `mvp_r10_args` on the
+  run 9/10 targets (so `mvp_inner_occ_eq_r10` applies) and the run 9/10 tests
+  are unchanged.
+- C4 (`pbox (fun _ => ctxbox (fun _ => T) n)`, a field captured below a
+  lambda) is still refused by the stage-1 restriction "capture-free under a
+  lambda" (`is_nil (mvp_occ_captures (S q) b)` in the lambda arms of
+  `mvp_inner_view`, `mvp_occ_k`, `mvp_visit`, `mvp_visit_arg`,
+  `mvp_inner_caps`).  Plan: allow field captures (never the lambda variable,
+  C3), add a gate class "lambda over a reference to an indexed copy" (the
+  semantic side, `tau_lamn_leaf`, already accepts arbitrary indices).
+- Verification: whole setmodel build `MKALL_EXIT=0`, PA10: 27 `Z.*` + 33 primitive.
+
 ### Item 3, run 10 stages 2-3 DONE: captures below the first level (C2 class), 2026-11-11
 
 RESUME HERE (item 3, run 10 stage 3 done: an inner occurrence reached without a lambda may capture earlier
