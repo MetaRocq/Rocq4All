@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check GMP addition/multiplication/power/subtraction against actual Lean and adversarial bodies.
+"""Check GMP addition/multiplication/power/subtraction/left shift against actual Lean and adversarial bodies.
 
 The generic equations must validate Lean's generated brecOn/helper implementations.
 A same-name, same-type projection must retain its actual semantics instead of
@@ -42,13 +42,14 @@ def main():
         power = next(i for i, n in names.items() if n["str"] == '["Nat","pow"]@0')
         subtraction = next(i for i, n in names.items() if n["str"] == '["Nat","sub"]@0')
         predecessor = next(i for i, n in names.items() if n["str"] == '["Nat","pred"]@0')
+        shift_left = next(i for i, n in names.items() if n["str"] == '["Nat","shiftLeft"]@0')
         declarations = []
         for row in rows:
             if any(k in row for k in ("rconst", "rinductive", "rcinductive")):
                 declarations.append(row)
-                if row.get("rconst", {}).get("name") == subtraction:
+                if row.get("rconst", {}).get("name") == shift_left:
                     break
-        assert declarations[-1]["rconst"]["name"] == subtraction
+        assert declarations[-1]["rconst"]["name"] == shift_left
         banks = [r for r in rows if not any(k in r for k in ("rconst", "rinductive", "rcinductive"))]
         cases = []
         for operation in ("add", "mul", "sub"):
@@ -78,6 +79,20 @@ def main():
             ("pow_mul_dependency_fallback", "pow", 3, 4, 1, "mul", 0),
             ("pow_wrong_add_dependency", "pow", 3, 3, 27, "add", 1),
             ("pow_add_dependency_fallback", "pow", 3, 3, 0, "add", 0),
+        ])
+        cases.extend([
+            ("shl_zero", "shl", 123456789, 0, 123456789, None, 0),
+            ("shl_small", "shl", 5, 3, 40, None, 0),
+            ("shl_million", "shl", 10**6, 20, 10**6 << 20, None, 0),
+            ("shl_large_count", "shl", 1, 4096, 1 << 4096, None, 0),
+            ("shl_large_input", "shl", (1 << 4096) + 1, 12, ((1 << 4096) + 1) << 12, None, 0),
+            ("shl_wrong_result", "shl", 5, 3, 41, None, 1),
+            ("shl_wrong_body", "shl", 5, 3, 40, "shl", 1),
+            ("shl_wrong_body_fallback", "shl", 5, 3, 5, "shl", 0),
+            ("shl_wrong_mul_dependency", "shl", 5, 3, 40, "mul", 1),
+            ("shl_mul_dependency_fallback", "shl", 5, 3, 2, "mul", 0),
+            ("shl_wrong_add_dependency", "shl", 5, 3, 40, "add", 1),
+            ("shl_add_dependency_fallback", "shl", 5, 3, 0, "add", 0),
         ])
         # A same-type dependency is insufficient: a false addition makes this
         # multiplication implementation return zero, not its claimed product.
@@ -122,10 +137,10 @@ def main():
                 if malicious == "pred":
                     projection = binder("lam", nat_type(), emit("bvar", 0))
                 target = {"add": addition, "mul": multiplication, "pow": power,
-                          "sub": subtraction, "pred": predecessor}[malicious]
+                          "sub": subtraction, "pred": predecessor, "shl": shift_left}[malicious]
                 next(r["rconst"] for r in decls if r.get("rconst", {}).get("name") == target)["body"] = projection
             def binary_call(operator, lhs, rhs):
-                function = emit("const", {"name": {"add": addition, "mul": multiplication, "pow": power, "sub": subtraction}[operator], "us": []})
+                function = emit("const", {"name": {"add": addition, "mul": multiplication, "pow": power, "sub": subtraction, "shl": shift_left}[operator], "us": []})
                 return app(app(function, lhs), rhs)
 
             if operation.startswith("nested_"):

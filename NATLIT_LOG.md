@@ -1,4 +1,43 @@
-## Verified arithmetic for Lean imports
+## Remaining-operation work in progress
+
+Verified comparison acceleration now covers `Nat.beq` and `Nat.ble`, with an
+actual completed Bool declaration, checked function typing and all four open
+zero/successor cases. Left shift uses Lean's changing-input recurrence and
+independently validates addition and multiplication. The fresh actual-Lean
+suites pass 48 numeric and 28 Boolean cases, including wrong results, forged
+functions/dependencies and genuine fallback results.
+
+The full ten-operation gap is **not complete**. Right shift, bitwise and/or/xor,
+division, remainder and gcd still use ordinary reduction. Common fuel-worker
+and bitwise correctness, Source worker-step theorems, opaque-proof continuation
+composition, dependent substitution and typed function checking prepare their
+validation; these private step/equation contracts are not runtime certificates.
+In particular, the mathematically true flat halving successor equation is
+rejected by Lean's actual fuel-based implementation. It cannot authorize a
+shortcut. Worker validation must establish the actual step contracts on the
+frozen reference runner. No new public assumption or SProp proof-body reduction
+is introduced.
+
+Validation of this increment: the actual root pipeline and legacy declaration/
+Prop regressions compile; 48 numeric and 28 Boolean real-Lean/adversarial cases
+pass. A combined audit of 98 theorem references adds no assumptions against the
+existing baseline. All 24 changed theory modules pass independent kernel checks
+with one `-norec` per module. The dependent substitution and finite-equation
+instantiation helpers are checked preparation; they do not enable the seven
+remaining operations.
+
+Next validation dependency: Lean's `Nat.decLe` is built from `Nat.ble` and a
+proof-producing decision wrapper, and `Nat.decLt n m` uses `decLe (succ n) m`.
+The wrapper must be certified at its two Boolean input cases, with its actual
+proof maps checked at their proposition types. This can use the already checked
+Boolean evaluation without reducing proof bodies. Those executed certificates
+must then discharge the actual fuel-worker step contracts and entry conditions.
+Division/remainder unlock the halving required by right shift and bitwise
+workers; gcd additionally needs its actual remainder-based worker validation.
+Neither a mathematically equivalent flat recurrence nor a private hypothesis
+record discharges this obligation.
+
+## Historical four-operation milestone (`2caa06222`)
 
 Natural addition, truncated subtraction, multiplication and exponentiation can
 now use the existing Zarith/GMP operations during constant-declaration
@@ -24,8 +63,9 @@ reconstructed by the reference runner. Requests without arithmetic recipes
 bypass validation. Proof-irrelevance precedence and SProp opacity are preserved.
 
 The GMP guards retain the existing result-size and exponent-count bounds.
-Division, remainder, gcd, Boolean comparisons and bitwise/shift operations still
-use ordinary reduction; they have no trusted arithmetic hooks.
+At this historical milestone, division, remainder, gcd, Boolean comparisons and
+bitwise/shift operations still used ordinary reduction. Current scope is listed
+in the work-in-progress section above; no unchecked hooks were introduced.
 
 `pipeline/fixtures/lean/VerifiedArithmetic.ndjson` contains actual Lean 4.34.1
 implementations, including generated recursor helpers. The durable

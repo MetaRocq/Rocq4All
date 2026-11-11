@@ -6,7 +6,7 @@ From MetaRocq.Common Require Import BasicAst Universes.
 From MetaRocq.Common Require NatLit.
 From MetaRocq.Template Require Import Ast AstUtils.
 From MetaRocq.TemplatePCUIC Require Import TemplateSyntaxEquality TemplateNatLiteralInference.
-From MetaRocq.SafeChecker Require Import TemplateNatArithmeticValidation TemplateNatMultiplicationValidation TemplateNatPowerValidation TemplateNatPredecessorValidation TemplateNatSubtractionValidation TemplateDirectCheck.
+From MetaRocq.SafeChecker Require Import TemplateNatArithmeticValidation TemplateNatMultiplicationValidation TemplateNatPowerValidation TemplateNatPredecessorValidation TemplateNatSubtractionValidation TemplateNatShiftLeftValidation TemplateDirectCheck.
 From Partial Require Import Partial Util.
 
 Inductive arithmetic_expression :=
@@ -14,11 +14,12 @@ Inductive arithmetic_expression :=
 | arithmetic_addition (function : Ast.term) (lhs rhs : arithmetic_expression)
 | arithmetic_multiplication (function : Ast.term) (lhs rhs : arithmetic_expression)
 | arithmetic_power (function : Ast.term) (lhs rhs : arithmetic_expression)
-| arithmetic_subtraction (function : Ast.term) (lhs rhs : arithmetic_expression).
+| arithmetic_subtraction (function : Ast.term) (lhs rhs : arithmetic_expression)
+| arithmetic_shift_left (function : Ast.term) (lhs rhs : arithmetic_expression).
 Fixpoint arithmetic_expression_raw expression : Ast.term :=
  match expression with
  | arithmetic_literal ind value => Ast.tNat ind value
- | arithmetic_addition function lhs rhs | arithmetic_multiplication function lhs rhs | arithmetic_power function lhs rhs | arithmetic_subtraction function lhs rhs =>
+ | arithmetic_addition function lhs rhs | arithmetic_multiplication function lhs rhs | arithmetic_power function lhs rhs | arithmetic_subtraction function lhs rhs | arithmetic_shift_left function lhs rhs =>
    arithmetic_raw_call function (arithmetic_expression_raw lhs) (arithmetic_expression_raw rhs)
  end.
 Definition arithmetic_addition_hint function : bool :=
@@ -61,6 +62,15 @@ Definition arithmetic_subtraction_hint function : bool :=
    String.prefix "[""Sub"",""sub""]@" key.2
  | _ => false
  end.
+Definition arithmetic_shift_left_hint function : bool :=
+ match fst (AstUtils.decompose_app function) with
+ | Ast.tConst key _ => String.prefix "Nat.shiftLeft@" key.2 || eqb key.2 "Nat.shiftLeft" ||
+   String.prefix "HShiftLeft.hShiftLeft@" key.2 || String.prefix "ShiftLeft.shiftLeft@" key.2 ||
+   String.prefix "[""Nat"",""shiftLeft""]@" key.2 ||
+   String.prefix "[""HShiftLeft"",""hShiftLeft""]@" key.2 ||
+   String.prefix "[""ShiftLeft"",""shiftLeft""]@" key.2
+ | _ => false end.
+
 (** A name is only a dependency candidate. Its type and open equations are
     independently checked before using it as addition. *)
 Fixpoint arithmetic_addition_dependency (declarations : Ast.Env.global_declarations) : option Ast.term :=
@@ -96,7 +106,7 @@ Fixpoint arithmetic_parse (raw : Ast.term) : option arithmetic_expression :=
  | Ast.tNat ind value => Some (arithmetic_literal ind value)
  | Ast.tApp function args =>
    if arithmetic_addition_hint function || arithmetic_multiplication_hint function ||
-      arithmetic_power_hint function || arithmetic_subtraction_hint function then
+      arithmetic_power_hint function || arithmetic_subtraction_hint function || arithmetic_shift_left_hint function then
    let arguments := map (fun arg => (arg,arithmetic_parse arg)) args in
    match rev arguments with
    | (_,Some rhs) :: (_,Some lhs) :: parameters =>
@@ -105,7 +115,8 @@ Fixpoint arithmetic_parse (raw : Ast.term) : option arithmetic_expression :=
        Some (arithmetic_addition prefix lhs rhs)
      else if arithmetic_multiplication_hint prefix then Some (arithmetic_multiplication prefix lhs rhs)
      else if arithmetic_power_hint prefix then Some (arithmetic_power prefix lhs rhs)
-     else if arithmetic_subtraction_hint prefix then Some (arithmetic_subtraction prefix lhs rhs) else None
+     else if arithmetic_subtraction_hint prefix then Some (arithmetic_subtraction prefix lhs rhs)
+     else if arithmetic_shift_left_hint prefix then Some (arithmetic_shift_left prefix lhs rhs) else None
    | _ => None
    end else None
  | _ => None
@@ -189,11 +200,25 @@ Fixpoint arithmetic_evaluate declarations universes valid_sort valid_instance ex
    else p_ret None))
    end
 
+ | arithmetic_shift_left function lhs rhs =>
+   match arithmetic_addition_dependency declarations, arithmetic_multiplication_dependency declarations with
+   | Some addition, Some multiplication =>
+   direct_bind (arithmetic_evaluate declarations universes valid_sort valid_instance lhs)
+    (fun '(ind,a) =>
+   direct_bind (arithmetic_evaluate declarations universes valid_sort valid_instance rhs)
+    (fun '(ind',b) =>
+   if arithmetic_same_family ind ind' then
+    direct_bind (arithmetic_validate_shift_left declarations universes valid_sort valid_instance ind addition multiplication function)
+     (fun _ => p_ret (match NatLit.nat_op_checked NatLit.NatShiftLeft a b with
+       | Some (NatLit.RNat result) => Some (ind,result) | _ => None end))
+   else p_ret None))
+   | _, _ => p_ret None
+   end
  end.
 
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
- PCUICNatArithmetic PCUICNatMultiplication PCUICNatPower PCUICNatSubtraction PCUICNatLiteralShape PCUICNatLiteralInversion PCUICNatLiteralSyntax
+ PCUICNatArithmetic PCUICNatMultiplication PCUICNatPower PCUICNatShiftLeft PCUICNatSubtraction PCUICNatLiteralShape PCUICNatLiteralInversion PCUICNatLiteralSyntax
  PCUICPrimitiveFree PCUICClosedTyp PCUICAnnotatedCumulTyping PCUICWeakeningTyp PCUICLiftSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
@@ -220,7 +245,7 @@ Theorem arithmetic_evaluate_sound expression : forall ind value,
  arithmetic_evaluate declarations (template_universes Σ) valid_sort valid_instance expression
     ↦ Some (ind,value) -> arithmetic_value_correct expression ind value.
 Proof.
- induction expression as [i n|function lhs ihl rhs ihr|function lhs ihl rhs ihr|function lhs ihl rhs ihr|function lhs ihl rhs ihr]; intros ind value evaluated;
+ induction expression as [i n|function lhs ihl rhs ihr|function lhs ihl rhs ihr|function lhs ihl rhs ihr|function lhs ihl rhs ihr|function lhs ihl rhs ihr]; intros ind value evaluated;
   cbn [arithmetic_evaluate] in evaluated.
  - destruct template_nat_literal_type eqn:accepted;
     apply arithmetic_validation_return_inv in evaluated; [|discriminate evaluated].
@@ -377,6 +402,47 @@ Proof.
      * exact (arithmetic_subtraction_conversion wfΣ view found [] g f localenv_nil typedg
          (arithmetic_predecessor_conversion wfΣ view found g typedg predecessor_laws [] localenv_nil)
          (arithmetic_open_subtraction_instances wfΣ view found g f typedg typedf laws [] localenv_nil) a b).
+ - destruct (arithmetic_addition_dependency declarations) as [addition|];
+    [|apply arithmetic_validation_return_inv in evaluated; discriminate evaluated].
+   destruct (arithmetic_multiplication_dependency declarations) as [multiplication|];
+    [|apply arithmetic_validation_return_inv in evaluated; discriminate evaluated].
+   unfold direct_bind in evaluated.
+   apply arithmetic_validation_bind_inv in evaluated.
+   destruct evaluated as [[[i a]|] [left_run rest]];
+    [|apply arithmetic_validation_return_inv in rest; discriminate rest].
+   apply arithmetic_validation_bind_inv in rest.
+   destruct rest as [[[j b]|] [right_run rest]];
+    [|apply arithmetic_validation_return_inv in rest; discriminate rest].
+   destruct (arithmetic_same_family_spec i j) as [same|different]; [subst j|].
+   2: { apply arithmetic_validation_return_inv in rest. discriminate rest. }
+   apply arithmetic_validation_bind_inv in rest.
+   destruct rest as [[checked|] [validated rest]];
+    [|apply arithmetic_validation_return_inv in rest; discriminate rest].
+   destruct checked.
+   destruct (NatLit.nat_op_checked NatLit.NatShiftLeft a b) as [[result|result]|] eqn:calculated;
+    apply arithmetic_validation_return_inv in rest; try discriminate rest.
+   injection rest as <- <-.
+   pose proof (NatLit.nat_op_checked_spec _ _ _ _ calculated) as calculated_exact.
+   cbn [NatLit.nat_op_eval] in calculated_exact. injection calculated_exact as ->.
+   destruct (ihl _ _ left_run) as [[tl [[typedl erasedl] convertedl]]].
+   destruct (ihr _ _ right_run) as [[tr [[typedr erasedr] convertedr]]].
+   destruct (literal_typed_metadata Σ [] (tNat i a) (tInd i [] []) (conv_typing wfΣ _ _ _ _ convertedl).2)
+      as [md [[view found] member]].
+   destruct i as [key index]; cbn in member; subst index.
+   destruct (arithmetic_shift_left_validation_sound wfΣ hInj hHeads hNorm hComparison
+     translated view found valid_sort valid_instance sorts instances
+     addition multiplication function validated) as [[g [m [f [[[[typedg erasedg] addition_laws] [[typedm erasedm] multiplication_laws]] [[typedf erasedf] laws]]]]]].
+   apply sq. exists (arithmetic_call key f tl tr). split.
+   + split.
+     * eapply arithmetic_call_typing; eassumption.
+     * rewrite arithmetic_call_erasure, erasedf, erasedl, erasedr. reflexivity.
+   + eapply conv_Trans; [constructor| |].
+     * eapply arithmetic_call_congruence; eassumption.
+     * exact (arithmetic_shift_left_conversion wfΣ view found [] m f localenv_nil typedf
+         (arithmetic_multiplication_conversion wfΣ view found [] g m localenv_nil typedg
+           (arithmetic_open_addition_instances wfΣ view found g typedg addition_laws [] localenv_nil)
+           (arithmetic_open_multiplication_instances wfΣ view found g m typedg typedm multiplication_laws [] localenv_nil))
+         (arithmetic_open_shift_left_instances wfΣ view found m f typedm typedf laws [] localenv_nil) a b).
 Qed.
 Lemma arithmetic_value_in_context expression ind value Γ :
  arithmetic_value_correct expression ind value -> wf_local Σ Γ ->
@@ -400,7 +466,7 @@ Qed.
 Lemma arithmetic_evaluate_total expression :
  exists result, arithmetic_evaluate declarations (template_universes Σ) valid_sort valid_instance expression ↦ result.
 Proof.
- induction expression as [ind n|function lhs [left_result runleft] rhs [right_result runright]|function lhs [left_result runleft] rhs [right_result runright]|function lhs [left_result runleft] rhs [right_result runright]|function lhs [left_result runleft] rhs [right_result runright]].
+ induction expression as [ind n|function lhs [left_result runleft] rhs [right_result runright]|function lhs [left_result runleft] rhs [right_result runright]|function lhs [left_result runleft] rhs [right_result runright]|function lhs [left_result runleft] rhs [right_result runright]|function lhs [left_result runleft] rhs [right_result runright]].
  - eexists. apply hasdef_ret.
  - cbn [arithmetic_evaluate]. destruct left_result as [[ind a]|].
    2: { exists None. now apply direct_bind_none. }
@@ -482,6 +548,29 @@ Proof.
    destruct ind as [key member_index]; cbn in member; subst member_index.
    destruct (arithmetic_subtraction_validation_total wfΣ hInj hHeads hNorm hComparison
      translated view found valid_sort valid_instance sorts instances raw_predecessor function) as [checked runchecked].
+   destruct checked as [[]|].
+   + eexists. eapply direct_bind_some; [exact runleft|].
+     eapply direct_bind_some; [exact runright|]. cbv beta iota zeta. rewrite arithmetic_same_family_refl.
+     eapply direct_bind_some; [exact runchecked|apply hasdef_ret].
+   + exists None. eapply direct_bind_some; [exact runleft|].
+     eapply direct_bind_some; [exact runright|]. cbv beta iota zeta. rewrite arithmetic_same_family_refl. now apply direct_bind_none.
+ - cbn [arithmetic_evaluate]. destruct (arithmetic_addition_dependency declarations) as [addition|].
+   2: { exists None. apply hasdef_ret. }
+   destruct (arithmetic_multiplication_dependency declarations) as [multiplication|].
+   2: { exists None. apply hasdef_ret. } destruct left_result as [[ind a]|].
+   2: { exists None. now apply direct_bind_none. }
+   destruct right_result as [[ind' b]|].
+   2: { exists None. eapply direct_bind_some; [exact runleft|now apply direct_bind_none]. }
+   destruct (arithmetic_same_family_spec ind ind') as [same|different].
+   2: { exists None. eapply direct_bind_some; [exact runleft|].
+       eapply direct_bind_some; [exact runright|]. cbv beta iota zeta. destruct (arithmetic_same_family_spec ind ind'); [contradiction|apply hasdef_ret]. }
+   subst ind'.
+   destruct (arithmetic_evaluate_sound lhs ind a runleft) as [[t [[typed erased] converted]]].
+   destruct (literal_typed_metadata Σ [] (tNat ind a) (tInd ind [] [])
+     (conv_typing wfΣ _ _ _ _ converted).2) as [md [[view found] member]].
+   destruct ind as [key member_index]; cbn in member; subst member_index.
+   destruct (arithmetic_shift_left_validation_total wfΣ hInj hHeads hNorm hComparison
+     translated view found valid_sort valid_instance sorts instances addition multiplication function) as [checked runchecked].
    destruct checked as [[]|].
    + eexists. eapply direct_bind_some; [exact runleft|].
      eapply direct_bind_some; [exact runright|]. cbv beta iota zeta. rewrite arithmetic_same_family_refl.

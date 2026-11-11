@@ -424,5 +424,8 @@ lean_conformance
 python3 ../tools/lean-template-import/tests/test_verified_arithmetic.py ./checker.exe ||
   fail "verified arithmetic: real Lean and adversarial bodies"
 
+python3 ../tools/lean-template-import/tests/test_verified_boolean_arithmetic.py ./checker.exe ||
+  fail "verified Boolean arithmetic: real Lean and adversarial bodies"
+
 echo "failures: $failures"
 [ "$failures" -eq 0 ]

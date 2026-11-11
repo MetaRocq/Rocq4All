@@ -12,7 +12,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTw
  TemplateDirectConversionModel TemplateConversionCumul TemplateConversionEnvironmentModel
  TemplateConversionSplitInferred TemplateConversionSplitTotality TemplateConversionPartialProofs
  TemplateConversionFoundations TemplateConversionSplitTypes PCUICSafeConversionView TemplateNatArithmeticBackend
- TemplateNatArithmeticBackendProofs TemplateDirectCheckCompleteness TemplateDirectDeclarationCheckCompleteness.
+ TemplateNatArithmeticBackendProofs TemplateNatBooleanBackend TemplateNatBooleanBackendProofs TemplateDirectCheckCompleteness TemplateDirectDeclarationCheckCompleteness.
 From Partial Require Import Partial Util.
 Import TemplateConversionTwoContextsInferredTotal TemplateConversionTwoContextsLocalModel.
 Local Open Scope type_scope.
@@ -20,11 +20,11 @@ Local Open Scope type_scope.
 Definition direct_arithmetic_constant_check declarations universes valid_sort valid_instance
  guard retro kn raw :=
  p_bind (direct_constant_declaration declarations universes
-  (backend := arithmetic_driver declarations universes valid_sort valid_instance)
+  (backend := arithmetic_boolean_driver declarations universes valid_sort valid_instance)
   valid_sort valid_instance guard retro kn raw) (fun primary => match primary with
  | Some _ => p_ret (Some (direct_constant_view declarations valid_instance raw))
  | None => p_bind (direct_constant_eta declarations universes
-    (backend := arithmetic_driver declarations universes valid_sort valid_instance)
+    (backend := arithmetic_boolean_driver declarations universes valid_sort valid_instance)
     valid_sort valid_instance guard raw) (fun accelerated => match accelerated with
     | None => p_ret None
     | Some _ => direct_bind (direct_constant_eta declarations universes
@@ -48,7 +48,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
 
 Local Instance certified_backend : template_split_backend declarations (template_universes Σ) :=
- arithmetic_certified_backend wfΣ hInj hHeads hNorm hComparison
+ arithmetic_boolean_certified_backend wfΣ hInj hHeads hNorm hComparison
    declarations translated valid_sort valid_instance sorts instances.
 Local Instance certified_source_reader : template_split_source_reader Σ declarations
  (template_universes Σ) certified_backend.
