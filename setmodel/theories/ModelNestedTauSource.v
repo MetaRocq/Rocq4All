@@ -556,7 +556,7 @@ Qed.
 (** The key arguments accepted by the capture check have one of the four
     semantic forms. *)
 Lemma tau_args_of_capb ue (hue : mvp_ue_ok ue (global_levels univs)) capsk k cmd : forallb is_assumption cmd.(ind_params) ->
-  mvp_args_capb ue rest tg md capsk k cmd = true ->
+  mvp_args_capb ue rest tg md kn capsk k cmd = true ->
   Forall2 (tau_arg_g Σt tg mt #|capsk| (map nb_type capsk) ue k.1.2) k.2 (List.rev cmd.(ind_params)).
 Proof.
  intros hpa hargs. unfold mvp_args_capb in hargs. apply andb_prop in hargs as [hargs htel].
@@ -566,6 +566,13 @@ Proof.
  induction hargs as [|a p args ps h _ IH]; constructor.
  - split; [exact (hpa' p (or_introl eq_refl))|].
    unfold mvp_arg_capb in h.
+   destruct (mvp_copyref_arg_mb rest tg md kn #|capsk| k.1.2 a p) eqn:ecr.
+   { (* run 9 stage 2: a reference to an earlier copy is a direct argument
+        read in the compiled target *)
+     left. destruct (mvp_copyref_arg_mb_inv _ _ _ _ _ _ _ _ ecr) as (j & b & -> & _ & hb & ht & _).
+     eexists j, b. split; [|split; [exact hb|exact ht]].
+     rw tau_target_npars. reflexivity. }
+   rewrite orb_false_r in h. unfold mvp_arg_r9_capb in h.
    destruct (mvp_par_arg_okb ue rest md capsk k.1.2 a p) eqn:e00.
    { (* gate gap (d2): a parameter variable of the block *)
      right; right; right; right; right; right.
@@ -638,7 +645,7 @@ Qed.
 
 (** G6b: a container occurrence with captures denotes the value-indexed copy
     it is compiled to, at the values of its captured fields. *)
-Theorem tau_container_field_transfer g q t ind k Bs Es :
+Lemma tau_container_field_transfer_core g q t ind k Bs Es :
   mvp_occurrence rest kn tg md g q t = Some (ind, k) -> In k (mvp_keys rest kn tg md) ->
   src_occb kn tg #|md.(ind_bodies)| t ->
   #|Bs| = np -> pars_fit gt mt w Bs -> (forall i, Es (q + i) ≡ penv gt w mt Bs i) ->
@@ -650,32 +657,28 @@ Theorem tau_container_field_transfer g q t ind k Bs Es :
        #|mvp_key_caps rest kn tg md k| k.2 (map nb_type (mvp_key_caps rest kn tg md k)) = true) ->
   (forall cmd b j, mvp_container rest k = Some cmd ->
      nth_error (mvp_copy_indices rest kn tg md k cmd) b = Some j -> caps j = #|mvp_key_caps rest kn tg md k|) ->
-  interp gs w Es t ≡
+  (forall ind0 u args a, t = tInd ind0 u args -> In a (firstn (mvp_ind_npars rest ind0 args) args) ->
+     mvp_inner_occ rest kn a && is_nil (mvp_occ_captures rest q a) = true ->
+     interp g' w Es (nested_map_names (mvp_rename kn tg) a) ≡
+     interp g' w (tau_cap_env gt mt v [] #|mvp_key_caps rest kn tg md k| Bs (map Es (List.rev (mvp_occ_captures rest q t))))
+       (mvp_arg_c rest kn tg md g q (mvp_occ_captures rest q t) a)) ->
+  interp g' w Es (nested_map_names (mvp_rename kn tg) t) ≡
   interp g' w Es (nested_field_target tg (mvp_instance md) #|mvp_originals rest kn tg md|
     (mvp_original_field rest kn tg md g q t)).
 Proof.
-  intros hocc hin htg hl fit hγ caplen csfit cert capscopies.
+  intros hocc hin htg hl fit hγ caplen csfit cert capscopies hinner.
   rewrite /mvp_original_field hocc.
   move: hocc. rewrite /mvp_occurrence. destruct (mvp_iocc rest kn t) eqn:hn; [|discriminate]. destruct (g <=? q); [|discriminate].
   destruct t; try discriminate.
+  have hinner' := fun a => hinner _ _ _ a eq_refl. clear hinner. rename hinner' into hinner.
   destruct (mvp_iocc_split _ _ _ _ _ hn) as (cdecl & body & hlk & hb & hic & hnp' & hlen' & _ & _ & hneq').
   (* G7b-2: every field free in a key argument is captured ((c') collection). *)
   have hcomp := fun i => proj2 (mvp_occ_captures_spec rest q ind0 ui args i).
   have hcin := fun i => proj1 (mvp_occ_captures_spec rest q ind0 ui args i).
   remember (mvp_occ_captures rest q (tInd ind0 ui args)) as occ eqn:eocc. clear eocc.
   intros heq; injection heq; clear heq; intros hk hind; subst ind k.
-  (* run 9, stage 1: the cap gate accepts no key with an inner occurrence yet *)
-  have ekc : map (fun a => mvp_arg_c rest kn tg md g q occ a) (firstn (mvp_ind_npars rest ind0 args) args)
-    = map (fun a => nested_map_names (mvp_rename kn tg) (mvp_abstract occ q a)) (firstn (mvp_ind_npars rest ind0 args) args).
-  { have hcmd0 : mvp_container rest (inductive_mind ind0, ui,
-        map (fun a => mvp_arg_c rest kn tg md g q occ a) (firstn (mvp_ind_npars rest ind0 args) args)) = Some cdecl
-      by rewrite /mvp_container /= hlk.
-    destruct (proj1 (mvp_copy_capb_spec rest kn tg md copy) _ _ hin hcmd0) as (_ & hargs0 & _).
-    refine (mvp_args_capb_arg_c _ rest tg md kn _ g q occ _ (inductive_mind ind0) ui cdecl _ hargs0).
-    move: ftg => /fresh_global_iff_lookup_global_None. exact. }
-  rewrite ?ekc in hin caplen csfit cert capscopies |- *.
   rewrite /mvp_occ_indices.
-  rewrite ?hnp' in hin caplen csfit cert capscopies hcomp hcin |- *.
+  rewrite ?hnp' in hin caplen csfit cert capscopies hcomp hcin hinner |- *.
   set (P := firstn (ind_npars cdecl) args) in *.
   set (I := skipn (ind_npars cdecl) args).
   have hsplit : args = P ++ I by rewrite /P /I firstn_skipn.
@@ -687,7 +690,7 @@ Proof.
   clear hnp' hn.
   destruct ind0 as [C b]. cbn [inductive_mind inductive_ind fst snd] in *.
   have hneq : negb (C == kn) by destruct (eqb_spec C kn); [contradiction|reflexivity].
-  set (k2 := map (fun a => nested_map_names (mvp_rename kn tg) (mvp_abstract occ q a)) P) in *.
+  set (k2 := map (fun a => mvp_arg_c rest kn tg md g q occ a) P) in *.
   have hcmd : mvp_container rest (C, ui, k2) = Some cdecl by rewrite /mvp_container /= hlk.
   specialize (cert _ hcmd).
   set (capsk := mvp_key_caps rest kn tg md (C, ui, k2)) in *.
@@ -761,8 +764,6 @@ Proof.
   { rewrite /mvp_rename. move: hneq. by case: eqb_spec. }
   have hinst : mvp_instance md = [] by rewrite /mvp_instance mono.
   cbn [nested_field_target fst snd]. rewrite hinst mvp_originals_length.
-  refine (trans (GR.interp_rename_on _ _ gs g' w Es _ (nested_tau_step_at_rename_on g0 gt kn tg mt caps #|md.(ind_bodies)| tgof)
-    (src_occb_ok _ _ _ _ htg)) _).
   cbn [nested_map_names].
   change (GR.rename_to kn tg) with (mvp_rename kn tg).
   have hmi : nested_map_inductive (mvp_rename kn tg) (mkInd C b) = mkInd C b by rewrite /nested_map_inductive /= hrn.
@@ -775,6 +776,9 @@ Proof.
     rewrite {1}hsplit !map_app. fold Is.
     apply (fequal (fun l => g_ind gt (mkInd C b) ui v (l ++ Is))).
     rewrite /Ks /k2 !map_map. apply ST.map_eqS. intros a ha. cbv beta.
+    destruct (mvp_inner_occ rest kn a && is_nil (mvp_occ_captures rest q a)) eqn:einn; [exact (hinner a ha einn)|].
+    have -> : mvp_arg_c rest kn tg md g q occ a = nested_map_names (mvp_rename kn tg) (mvp_abstract occ q a)
+      by rewrite /mvp_arg_c einn.
     rewrite mvp_abstract_rename.
     apply interp_abstract.
     - intros i hi hni. rewrite noccur_between_nested_map_names.
@@ -793,6 +797,140 @@ Proof.
     (map tRel (List.rev occ) ++ map (nested_map_names (mvp_rename kn tg)) I) hγ).
   rewrite map_app map_map in h. apply sym.
   rewrite eu hnpt in h. exact h.
+Qed.
+
+(** Run 9, stage 2: an inner occurrence among the key arguments.  Its key is
+    an inner key, the gate gives that the copy it refers to has no index, so
+    the key has no capture; the core lemma applied to the inner occurrence
+    itself then gives the value of the reference to its copy. *)
+Lemma tau_firstn_in {A} n (l : list A) a : In a (firstn n l) -> In a l.
+Proof. intros h. rewrite -(firstn_skipn n l). apply in_or_app. now left. Qed.
+
+Lemma tau_forallb2_in_l {A B} (f : A -> B -> bool) l l' a : forallb2 f l l' = true -> In a l -> exists b, f a b = true.
+Proof.
+  induction l as [|x l IH] in l' |- *; [intros _ []|]. destruct l' as [|y l']; [discriminate|]. cbn.
+  move=> /andP [h1 h2] [<-|hin]; [now exists y|exact (IH _ h2 hin)].
+Qed.
+
+Lemma tau_inner_occ_tInd a : mvp_inner_occ rest kn a = true -> exists ind u args, a = tInd ind u args.
+Proof. destruct a; try discriminate. intros _. eauto. Qed.
+
+Lemma tau_src_occb_arg ind u args a : src_occb kn tg #|md.(ind_bodies)| (tInd ind u args) -> In a args ->
+  src_occb kn tg #|md.(ind_bodies)| a.
+Proof.
+  rewrite /src_occb. move=> /andP [h1 h2] ha. move: h1 h2. cbn. move=> /andP [_ h1] /andP [_ h2].
+  apply/andP; split; [exact (proj1 (forallb_forall _ _) h1 a ha)|exact (proj1 (forallb_forall _ _) h2 a ha)].
+Qed.
+
+Lemma tau_inner_copy_ref g q ind0 u args ind k ind1 u1 args1 ind' k' :
+  mvp_occurrence rest kn tg md g q (tInd ind0 u args) = Some (ind, k) -> In k (mvp_keys rest kn tg md) ->
+  In (tInd ind1 u1 args1) (firstn (mvp_ind_npars rest ind0 args) args) ->
+  mvp_inner_occ rest kn (tInd ind1 u1 args1) && is_nil (mvp_occ_captures rest q (tInd ind1 u1 args1)) = true ->
+  mvp_occurrence0 rest kn tg g q (tInd ind1 u1 args1) = Some (ind', k') ->
+  In k' (mvp_inner_keys rest kn tg md) ->
+  mvp_key_caps rest kn tg md k' = [].
+Proof.
+  intros hocc hin ha einn ho0 hk'i.
+  have hk' : In k' (mvp_keys rest kn tg md) by (apply mvp_dedup_complete, in_or_app; left; exact hk'i).
+  move: (einn) => /andP [hio hcn].
+  destruct (mvp_inner_occ_inv _ _ _ _ _ hio) as (cdecl' & body' & hlk' & hb' & hidx' & hlen' & hna').
+  have ek' : k'.1.1 = inductive_mind ind1 /\ ind' = ind1.
+  { move: ho0. rewrite /mvp_occurrence0.
+    match goal with |- (if ?c then _ else _) = _ -> _ => destruct c; [|discriminate] end.
+    intros e. inversion e. split; reflexivity. }
+  have hc' : mvp_container rest k' = Some cdecl' by rewrite /mvp_container (proj1 ek') hlk'.
+  move: hocc. rewrite /mvp_occurrence. destruct (mvp_iocc rest kn (tInd ind0 u args)) eqn:hn; [|discriminate].
+  destruct (g <=? q) eqn:hgq; [|discriminate]. intros hocc. injection hocc as _ ek.
+  destruct (mvp_iocc_split _ _ _ _ _ hn) as (cdecl & body & hlk & _).
+  have hcmd : mvp_container rest k = Some cdecl by rewrite -ek /mvp_container /= hlk.
+  destruct (proj1 (mvp_copy_capb_spec rest kn tg md copy) _ _ hin hcmd) as (_ & hargs & _).
+  move: hargs. rewrite /mvp_args_capb => /andP [hargs _].
+  destruct (tau_forallb2_in_l _ _ _ (mvp_arg_c rest kn tg md g q (mvp_occ_captures rest q (tInd ind0 u args)) (tInd ind1 u1 args1)) hargs) as [p hp].
+  { rewrite -ek /=. apply in_map_iff. eexists; split; [reflexivity|exact ha]. }
+  move: hp. rewrite /mvp_arg_c einn ho0 /mvp_arg_capb.
+  rewrite mvp_arg_r9_capb_copyref; [move: ftg => /fresh_global_iff_lookup_global_None; exact|lia|].
+  cbn [orb]. intros hp.
+  destruct (mvp_copyref_arg_mb_inv rest tg md kn _ _ _ _ hp) as (j & b0 & ej & _ & hnth & _ & hix).
+  injection ej as ej. subst j.
+  rewrite -(mvp_base_inner rest kn tg md k' hk'i) (proj2 ek') in hnth.
+  rewrite (mvp_compile_body rest kn tg md k' cdecl' (inductive_ind ind1) body' hk' hc' hb') in hnth.
+  injection hnth as <-. cbn in hix. rewrite /nested_body_indices /nested_binders_context /= in hix.
+  destruct (mvp_key_caps rest kn tg md k') as [|x l]; [reflexivity|]. exfalso.
+  apply (f_equal (@List.length _)) in hix. cbn in hix. rewrite ?length_app ?length_rev ?length_map in hix. cbn in hix. lia.
+Qed.
+
+Theorem tau_container_field_transfer g q t ind k Bs Es :
+  mvp_occurrence rest kn tg md g q t = Some (ind, k) -> In k (mvp_keys rest kn tg md) ->
+  src_occb kn tg #|md.(ind_bodies)| t ->
+  #|Bs| = np -> pars_fit gt mt w Bs -> (forall i, Es (q + i) ≡ penv gt w mt Bs i) ->
+  #|mvp_occ_captures rest q t| = #|mvp_key_caps rest kn tg md k| ->
+  (forall p B, nth_error (map nb_type (mvp_key_caps rest kn tg md k)) p = Some B ->
+     nth p (map Es (List.rev (mvp_occ_captures rest q t))) ∅ ∈ interp gt w junk B) ->
+  (forall k cmd, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+     tau_icopies_certb tg mt k.1.1 cmd xpredT k.1.2 (mvp_copy_indices rest kn tg md k cmd)
+       #|mvp_key_caps rest kn tg md k| k.2 (map nb_type (mvp_key_caps rest kn tg md k)) = true) ->
+  (forall k cmd b j, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+     nth_error (mvp_copy_indices rest kn tg md k cmd) b = Some j -> caps j = #|mvp_key_caps rest kn tg md k|) ->
+  (forall ind0 u args a ind' k', t = tInd ind0 u args -> In a (firstn (mvp_ind_npars rest ind0 args) args) ->
+     mvp_inner_occ rest kn a && is_nil (mvp_occ_captures rest q a) = true ->
+     mvp_occurrence0 rest kn tg g q a = Some (ind', k') -> In k' (mvp_inner_keys rest kn tg md)) ->
+  interp gs w Es t ≡
+  interp g' w Es (nested_field_target tg (mvp_instance md) #|mvp_originals rest kn tg md|
+    (mvp_original_field rest kn tg md g q t)).
+Proof.
+  intros hocc hin htg hl fit hγ caplen csfit cert capscopies hinn.
+  refine (trans (GR.interp_rename_on _ _ gs g' w Es _ (nested_tau_step_at_rename_on g0 gt kn tg mt caps #|md.(ind_bodies)| tgof)
+    (src_occb_ok _ _ _ _ htg)) _).
+  refine (tau_container_field_transfer_core g q t ind k Bs Es hocc hin htg hl fit hγ caplen csfit
+    (fun cmd h => cert k cmd hin h) (fun cmd b j h => capscopies k cmd b j hin h) _).
+  intros ind0 u args a -> ha einn.
+  destruct (andb_prop _ _ einn) as [hio hcn].
+  destruct (tau_inner_occ_tInd _ hio) as (ind1 & u1 & args1 & ->).
+  have hgq : (g <=? q) = true.
+  { move: hocc. rewrite /mvp_occurrence. destruct (mvp_iocc rest kn _); [|discriminate]. by destruct (g <=? q). }
+  have hr9 := mvp_inner_occ_iocc_r9 _ _ _ hio.
+  have ho0 : exists k', mvp_occurrence0 rest kn tg g q (tInd ind1 u1 args1) = Some (ind1, k').
+  { rewrite /mvp_occurrence0 (mvp_iocc_of_r9 _ _ _ hr9) hgq /=. eexists; reflexivity. }
+  destruct ho0 as [k' ho0].
+  have hk'i := hinn _ _ _ _ _ _ eq_refl ha einn ho0.
+  have hk' : In k' (mvp_keys rest kn tg md) by (apply mvp_dedup_complete, in_or_app; left; exact hk'i).
+  have hkc := tau_inner_copy_ref g q ind0 u args ind k _ _ _ _ _ hocc hin ha einn ho0 hk'i.
+  have hoa : mvp_occurrence rest kn tg md g q (tInd ind1 u1 args1) = Some (ind1, k') by rewrite mvp_occurrence_eq0.
+  have hcn' : mvp_occ_captures rest q (tInd ind1 u1 args1) = []
+    by (destruct (mvp_occ_captures rest q (tInd ind1 u1 args1)); [reflexivity|discriminate hcn]).
+  have hsa : src_occb kn tg #|md.(ind_bodies)| (tInd ind1 u1 args1)
+    by exact (tau_src_occb_arg _ _ _ _ htg (tau_firstn_in _ _ _ ha)).
+  destruct (mvp_inner_occ_inv _ _ _ _ _ hio) as (cdecl' & body' & hlk' & hb' & hidx' & hlen' & hna').
+  refine (trans (tau_container_field_transfer_core g q (tInd ind1 u1 args1) ind1 k' Bs Es hoa hk' hsa hl fit hγ _ _
+    (fun cmd h => cert k' cmd hk' h) (fun cmd b j h => capscopies k' cmd b j hk' h) _) _).
+  - by rewrite hcn' hkc.
+  - rewrite hkc. intros [|p] B; discriminate.
+  - intros ind2 u2 args2 a2 e2 ha2 einn2. exfalso. injection e2 as <- <- <-.
+    destruct (andb_prop _ _ einn2) as [hio2 _]. rewrite (mvp_inner_occ_arg _ _ _ _ _ _ hio (tau_firstn_in _ _ _ ha2)) in hio2. discriminate.
+  - rewrite /mvp_original_field hoa /mvp_arg_c einn ho0. cbn [nested_field_target].
+    rewrite hcn'. cbn [List.rev map app].
+    have -> : mvp_occ_indices rest kn tg (tInd ind1 u1 args1) = []
+      by rewrite /mvp_occ_indices /mvp_ind_npars hlk' -hlen' skipn_all.
+    rewrite -(mvp_base_inner rest kn tg md k' hk'i).
+    have lo : #|mvp_originals rest kn tg md| = #|md.(ind_bodies)| by rewrite /mvp_originals length_map.
+    rewrite lo.
+    set (J' := #|md.(ind_bodies)| + (mvp_base rest kn tg md k' + inductive_ind ind1)).
+    set (occ := mvp_occ_captures rest q (tInd ind0 u args)) in *.
+    have nopi : tau_nopib tg mt xpredT = true by destruct (andb_prop _ _ blk).
+    have eu : ind_universes mt = Monomorphic_ctx by (rewrite -mono; reflexivity).
+    have hnpt : ind_npars mt = np := tau_target_npars.
+    have Bsl : #|Bs| = ind_npars mt by rewrite hnpt.
+    have utl : #|([] : Instance.t)| = #|abstract_instance (ind_universes mt)| by rewrite eu.
+    have cnt := ibs_count _ _ sht. have pars := ibs_parameters _ _ sht.
+    assert (hγc : forall i, tau_cap_env gt mt v [] #|mvp_key_caps rest kn tg md k| Bs (map Es (List.rev occ)) (#|occ| + i)
+      ≡ penv gt w mt Bs i).
+    { intros i. rewrite caplen. unfold tau_cap_env. destruct (Nat.ltb_spec (#|mvp_key_caps rest kn tg md k| + i) #|mvp_key_caps rest kn tg md k|); [lia|].
+      replace (#|mvp_key_caps rest kn tg md k| + i - #|mvp_key_caps rest kn tg md k|) with i by lia. reflexivity. }
+    pose proof (h1 := tau_rec_interp gt hgt tg mt caps nopi cnt pars [] v utl Bs Bsl q Es J' [] hγ).
+    pose proof (h2 := tau_rec_interp gt hgt tg mt caps nopi cnt pars [] v utl Bs Bsl #|occ| _ J' [] hγc).
+    rewrite eu hnpt in h1. rewrite eu hnpt in h2. rewrite app_nil_r in h1. rewrite app_nil_r in h2.
+    rewrite !app_nil_r /mvp_instance mono.
+    exact (trans h1 (sym h2)).
 Qed.
 
 
@@ -879,7 +1017,8 @@ Proof.
     have hcaps := mvp_caps_okb_spec rest kn tg md b c q d ind k capsok hb hc hq hocc.
     have hccl := proj2 (proj2 (mvp_copy_capb_spec _ _ _ _ copy)).
     refine (tau_container_field_transfer fo q _ ind k Bs Es hocc hk htg hl fit hEs _ _
-      (fun cmd h => certs k cmd hk h) (fun cmd b0 j h => caps_copies k cmd b0 j hk h)).
+      certs caps_copies
+      (fun ind0 u args a ind' k' e ha einn ho => mvp_inner_keys_complete rest kn tg md b c q d ind k ind0 u args a ind' k' hb hc hq hocc e ha einn ho)).
     + rewrite -hcaps mvp_cap_binders_length. reflexivity.
     + intros p B hp. rewrite -hcaps /mvp_cap_binders nth_error_map nth_error_mapi in hp.
       destruct (nth_error (List.rev (mvp_occ_captures rest q (decl_type d))) p) as [i|] eqn:hi; [|discriminate].

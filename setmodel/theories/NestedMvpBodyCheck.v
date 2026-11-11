@@ -285,6 +285,50 @@ Proof.
   - now apply NoDup_filter.
 Qed.
 
+(** Run 9, stage 2: the inner keys are a prefix of the keys, so an inner key
+    has the same base in both lists. *)
+Lemma mvp_filter_filter {A} (P Q : A -> bool) l : filter P (filter Q l) = filter (fun x => P x && Q x) l.
+Proof.
+  induction l as [|a l IH]; [reflexivity|]. cbn. destruct (P a) eqn:hp, (Q a) eqn:hq; cbn; rewrite ?hp ?IH; reflexivity.
+Qed.
+
+Lemma mvp_filter_true {A} (l : list A) : filter (fun _ => true) l = l.
+Proof. induction l as [|a l IH]; [reflexivity|]. cbn. now rewrite IH. Qed.
+
+Lemma mvp_base_in_dedup_app Σ (P : mvp_key -> bool) l1 l2 k : In k l1 -> P k = true ->
+  mvp_base_in Σ (filter P (mvp_dedup (l1 ++ l2))) k = mvp_base_in Σ (filter P (mvp_dedup l1)) k.
+Proof.
+  induction l1 as [|k0 l1 IH] in P |- *; [intros []|]. intros hin hP.
+  have hstep : k <> k0 -> In k l1 /\ (P k && negb (k0 == k)) = true.
+  { intros ne. destruct hin as [e|hin]; [congruence|]. split; [exact hin|].
+    rewrite hP /=. destruct (eqb_spec k0 k); [congruence|reflexivity]. }
+  cbn [app mvp_dedup filter]. rewrite !mvp_filter_filter.
+  destruct (P k0) eqn:hP0.
+  - cbn [mvp_base_in]. destruct (eqb_spec k k0) as [->|ne]; [reflexivity|]. f_equal.
+    destruct (hstep ne) as [h1 h2]. exact (IH _ h1 h2).
+  - have ne : k <> k0 by (intros ->; congruence).
+    destruct (hstep ne) as [h1 h2]. exact (IH _ h1 h2).
+Qed.
+
+Lemma mvp_dedup_nodup_id l : NoDup l -> mvp_dedup l = l.
+Proof.
+  induction 1 as [|k l hn hnd IH]; [reflexivity|]. cbn. rewrite IH. f_equal.
+  clear -hn. induction l as [|k' l IH]; [reflexivity|]. cbn.
+  destruct (eqb_spec k k') as [->|ne]; [exfalso; apply hn; now left|]. cbn. f_equal.
+  apply IH. intros h; apply hn; now right.
+Qed.
+
+Lemma mvp_base_inner Σ kn target md k : In k (mvp_inner_keys Σ kn target md) ->
+  mvp_base Σ kn target md k = mvp_base_in Σ (mvp_inner_keys Σ kn target md) k.
+Proof.
+  intros hin. rewrite /mvp_base /mvp_keys.
+  have h := mvp_base_in_dedup_app Σ (fun _ => true) _
+    (concat (map (fun b => concat (map (fun c => mvp_ctor_keys Σ kn target md (List.rev c.(cstr_args))) b.(ind_ctors))) md.(ind_bodies)))
+    k hin eq_refl.
+  rewrite !mvp_filter_true in h. rewrite h.
+  rewrite {1}/mvp_inner_keys. rewrite (mvp_dedup_nodup_id _ (mvp_dedup_nodup _)). reflexivity.
+Qed.
+
 Lemma mvp_copies_in_inv Σ kn target md keys r v : NoDup keys ->
   nth_error (concat (map (mvp_copies_of Σ kn target md) keys)) r = Some v ->
   { k & { cmd & { b & { bc & [× In k keys, mvp_container Σ k = Some cmd, nth_error cmd.(ind_bodies) b = Some bc,

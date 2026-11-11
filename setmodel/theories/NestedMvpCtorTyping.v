@@ -1565,7 +1565,7 @@ Context (ue : option LevelSet.t) (hue : mvp_ue_ok ue (global_ext_levels Σ))
   (k : mvp_key) (cmd : mutual_inductive_body)
   (hk : In k (mvp_keys D kn target md)) (hcm : mvp_container D k = Some cmd)
   (hcons : consistent_instance_ext Σ cmd.(ind_universes) k.1.2)
-  (hargs : mvp_args_capb ue D target md (mvp_key_caps D kn target md k) k cmd = true).
+  (hargs : mvp_args_capb ue D target md kn (mvp_key_caps D kn target md k) k cmd = true).
 Let C := k.1.1.
 Let ui := k.1.2.
 Let Σc := arities_env (Σ0, cmd.(ind_universes)) C cmd.
@@ -1974,10 +1974,10 @@ Proof.
   exact h.
 Qed.
 
-Lemma copy_arg_src a p : mvp_arg_capb ue D target md caps ui a p = true ->
+Lemma copy_arg_src a p : mvp_arg_r9_capb ue D target md caps ui a p = true ->
   rn (rn a) = a × closedn 0 (p.(decl_type)@[ui]) × Σs ;;; md.(ind_params) ,,, Γc |- rn a : p.(decl_type)@[ui].
 Proof.
-  rw /mvp_arg_capb. destruct (mvp_par_arg_okb ue D md caps ui a p) eqn:hpar0.
+  rw /mvp_arg_r9_capb. destruct (mvp_par_arg_okb ue D md caps ui a p) eqn:hpar0.
   { (* gate gap (d2): a parameter variable of the block *)
     intros _. destruct (mvp_par_arg_okb_inv _ _ _ _ _ _ _ hpar0) as (i & d & T' & -> & hn & et & hcT & _).
     split; [reflexivity|split; [exact hcT|]].
@@ -2351,7 +2351,7 @@ Proof.
     rewrite Nat.add_0_r. exact (h pst).
 Qed.
 
-Lemma copy_args_all : All2 (fun a p => mvp_arg_capb ue D target md caps ui a p = true × is_assumption p) (List.rev k.2) cmd.(ind_params).
+Lemma copy_args_all : All2 (fun a p => mvp_arg_capb ue D target md kn caps ui a p = true × is_assumption p) (List.rev k.2) cmd.(ind_params).
 Proof.
   have hass : All (fun d => is_assumption d) cmd.(ind_params).
   { move: (proj1 copy_icontainer). rw /mvp_icontainer => /andP [/andP [_ h] _]. exact (forallb_All _ _ h). }
@@ -2359,17 +2359,78 @@ Proof.
   exact (All2_All_mix_right hass h).
 Qed.
 
-Lemma copy_args_inv : map rn (map rn (List.rev k.2)) = List.rev k.2.
+(** Run 9 stage 2 (O2): the key arguments are typed in the TARGET arities
+    environment.  The previous classes are typed in the source environment
+    and swapped ([copy_arg_src]); a reference to an earlier copy has no
+    source counterpart and is typed directly ([mvp_type_ind]). *)
+Lemma copy_params_inst_wf : wf_local Σ cmd.(ind_params)@[ui].
 Proof.
-  rw map_map. have h := copy_args_all. induction h as [|a p l ps [ha _] _ IH]; [reflexivity|].
-  cbn. rw IH (copy_arg_src a p ha).1. reflexivity.
+  exact (wf_local_subst_instance_decl Σ cmd.(ind_params) C (InductiveDecl cmd) ui wfΣ0
+    (declared_minductive_to_gen (wfΣ := wfΣ0) copy_declared) (onParams copy_onI) hcons).
 Qed.
 
-Lemma copy_subslet_src : subslet Σs (md.(ind_params) ,,, Γc) (map rn (List.rev k.2)) cmd.(ind_params)@[ui].
+Lemma copy_params_inst_fixed : map_context rn cmd.(ind_params)@[ui] = cmd.(ind_params)@[ui].
+Proof. exact (env_prop_wf_local fixed_env_prop Σ wfΣ0 _ copy_params_inst_wf sw mvp_swap_fixes). Qed.
+
+Lemma copy_map_context_fixed_in (f : term -> term) (l : context) d :
+  map_context f l = l -> In d l -> f d.(decl_type) = d.(decl_type).
 Proof.
-  apply subslet_closed. apply All2_map_left. rw /subst_instance /subst_instance_context /map_context_su.
-  apply All2_map_right. apply (All2_impl copy_args_all). intros a p [ha hp].
-  destruct (copy_arg_src a p ha) as [_ [e ht]]. split; [|split].
+  rewrite /map_context. induction l as [|x l IH]; [intros _ []|]. cbn [map]. intros e [<-|hin].
+  - injection e as e1 _. exact (f_equal decl_type e1).
+  - injection e as _ e2. exact (IH e2 hin).
+Qed.
+
+Lemma copy_param_in p : In p cmd.(ind_params) ->
+  exists d, In d cmd.(ind_params)@[ui] /\ d.(decl_type) = p.(decl_type)@[ui].
+Proof.
+  intros hin. rewrite /subst_instance /subst_instance_context /map_context_su.
+  eexists. split; [exact (in_map _ _ _ hin)|reflexivity].
+Qed.
+
+Lemma copy_param_fixed p : In p cmd.(ind_params) -> rn (p.(decl_type)@[ui]) = p.(decl_type)@[ui].
+Proof.
+  intros hin. destruct (copy_param_in p hin) as (d & hd & <-).
+  exact (copy_map_context_fixed_in rn _ _ copy_params_inst_fixed hd).
+Qed.
+
+Lemma copy_wf_local_sort (Γ : context) : wf_local Σ Γ -> forall d s, In d Γ -> d.(decl_type) = tSort s -> wf_sort Σ s.
+Proof.
+  induction 1; intros d0 s0 hin e; [destruct hin| |];
+  (destruct hin as [<-|hin]; [|eauto]); cbn in e; subst;
+  match goal with H : _ |- _ => destruct H as (_ & s' & hs & _); cbn in hs;
+    have hu : is_true (wf_universes Σ (tSort s0)) by exact (proj1 (andb_prop _ _ (typing_wf_universes (Σ := Σ) wfΣ0 hs)))
+  end; cbn in hu; now apply/wf_sort_reflect.
+Qed.
+
+Lemma copy_param_sort_wf p s : In p cmd.(ind_params) -> p.(decl_type)@[ui] = tSort s -> wf_sort Σ s.
+Proof.
+  intros hin e. destruct (copy_param_in p hin) as (d & hd & ed). rewrite -ed in e.
+  exact (copy_wf_local_sort _ copy_params_inst_wf d s hd e).
+Qed.
+
+Lemma copy_arg_tgt (wfΣt : wf Σt.1) a p : In p cmd.(ind_params) ->
+  mvp_arg_capb ue D target md kn caps ui a p = true ->
+  closedn 0 (p.(decl_type)@[ui]) × Σt ;;; md.(ind_params) ,,, Γc |- a : p.(decl_type)@[ui].
+Proof.
+  intros hp. rw /mvp_arg_capb. destruct (mvp_arg_r9_capb ue D target md caps ui a p) eqn:h9.
+  - intros _. destruct (copy_arg_src a p h9) as [e [hcl ht]]. split; [exact hcl|].
+    have h := mvp_typing_swap _ _ _ ht. rw mvp_params_app copy_caps_fixed e (copy_param_fixed p hp) in h. exact h.
+  - cbn [orb]. intros hc.
+    destruct (mvp_copyref_arg_mb_inv _ _ _ _ _ _ _ _ hc) as (j & b & -> & hj & hb & hs & hi).
+    rw hs. split; [reflexivity|].
+    have hw : wf_local Σt (md.(ind_params) ,,, Γc) := copy_caps_wf_tgt wfΣt _ mvp_params_wf_target.
+    have h := mvp_type_ind Γc j b hb hi (copy_param_sort_wf p _ hp hs) hw.
+    rw copy_caps_len in h. exact h.
+Qed.
+
+Lemma copy_subslet_tgt (wfΣt : wf Σt.1) : subslet Σt (md.(ind_params) ,,, Γc) (List.rev k.2) cmd.(ind_params)@[ui].
+Proof.
+  apply subslet_closed. rw /subst_instance /subst_instance_context /map_context_su.
+  apply All2_map_right.
+  have hall : All (fun p => In p cmd.(ind_params)) cmd.(ind_params).
+  { apply Forall_All, Forall_forall. intros x hx. exact hx. }
+  apply (All2_impl (All2_All_mix_right hall copy_args_all)). intros a p [[ha hp] hin].
+  destruct (copy_arg_tgt wfΣt a p hin ha) as [e ht]. split; [|split].
   - destruct p as [na [bd|] ty s]; easy.
   - exact e.
   - exact ht.
@@ -2378,37 +2439,34 @@ Qed.
 Lemma copy_caps_app Ξ : nested_map_context sw (Ξ ++ Γc) = nested_map_context sw Ξ ++ Γc.
 Proof. rewrite /nested_map_context /map_context map_app. f_equal. exact copy_caps_fixed. Qed.
 
-Lemma copy_lead_term Ξ t T :
+Lemma copy_lead_term (wfΣt : wf Σt.1) Ξ t T :
   Σ ;;; cmd.(ind_params)@[ui] ,,, Ξ |- t : T ->
   Σt ;;; md.(ind_params) ,,, (subst_context (List.rev k.2) 0 Ξ ++ Γc) |- subst (List.rev k.2) #|Ξ| t : subst (List.rev k.2) #|Ξ| T.
 Proof.
   intros h1.
-  have [htf hTf] := typing_fixed Σ _ _ _ sw wfΣ0 h1 mvp_swap_fixes.
   have hwl := typing_wf_local h1.
-  have hΓf := env_prop_wf_local fixed_env_prop Σ wfΣ0 _ hwl sw mvp_swap_fixes.
   have hcl := closed_wf_local (Σ := Σ) wfΣ0 hwl.
   have htcl := subject_closed (Σ := Σ) (wfΣ := wfΣ0) h1.
   have hTcl := type_closed (Σ := Σ) (wfΣ := wfΣ0) h1.
-  have h2 : Σs ;;; [] ,,, (cmd.(ind_params)@[ui] ,,, Ξ) |- t : T.
-  { rw app_context_nil_l. exact (weakening_env_typing Σ _ _ _ h1 Σs.1 mvp_wf_source (nested_arities_extends Σ kn md)). }
-  have hw : wf_local Σs ([] ,,, (md.(ind_params) ,,, Γc)) by rw app_context_nil_l; exact copy_caps_src.
-  have h3 := weakening_typing (gcc := gcc) (wfΣ := mvp_wf_source) hw h2.
+  have h2 : Σt ;;; [] ,,, (cmd.(ind_params)@[ui] ,,, Ξ) |- t : T.
+  { rw app_context_nil_l. exact (weakening_env_typing Σ _ _ _ h1 Σt.1 wfΣt (nested_arities_extends Σ target mt)). }
+  have hw : wf_local Σt ([] ,,, (md.(ind_params) ,,, Γc)).
+  { rw app_context_nil_l. exact (copy_caps_wf_tgt wfΣt _ mvp_params_wf_target). }
+  have h3 := weakening_typing (gcc := gcc) (wfΣ := wfΣt) hw h2.
   rw (closed_ctx_lift _ _ _ hcl) (lift_closed _ _ _ htcl) (lift_closed _ _ _ hTcl) /= app_context_nil_l app_context_assoc in h3.
-  have h4 := substitution (gcc := gcc) (wfΣ := mvp_wf_source) (Γ := md.(ind_params) ,,, Γc) (Γ' := cmd.(ind_params)@[ui]) (Δ := Ξ) copy_subslet_src h3.
-  specialize (h4 pst). cbn in h4. have h5 := mvp_typing_swap _ _ _ h4.
-  have ectx : md.(ind_params) ,,, Γc ,,, subst_context (map rn (List.rev k.2)) 0 Ξ =
-    md.(ind_params) ,,, (subst_context (map rn (List.rev k.2)) 0 Ξ ++ Γc).
+  have h4 := substitution (gcc := gcc) (wfΣ := wfΣt) (Γ := md.(ind_params) ,,, Γc) (Γ' := cmd.(ind_params)@[ui]) (Δ := Ξ)
+    (copy_subslet_tgt wfΣt) h3.
+  specialize (h4 pst). cbn in h4.
+  have ectx : md.(ind_params) ,,, Γc ,,, subst_context (List.rev k.2) 0 Ξ =
+    md.(ind_params) ,,, (subst_context (List.rev k.2) 0 Ξ ++ Γc).
   { rewrite /app_context app_assoc. reflexivity. }
-  rw ectx mvp_params_app copy_caps_app /nested_map_context nested_map_names_subst_context !nested_map_names_subst copy_args_inv htf hTf in h5.
-  move: hΓf. rw /app_context /map_context map_app => hΓf.
-  destruct (app_inj_length_l _ _ _ _ hΓf (length_map _ _)) as [hΞ _].
-  rw /map_context in h5. rw hΞ in h5. exact h5.
+  rw ectx in h4. exact h4.
 Qed.
 
-Lemma copy_lead Ξ T s :
+Lemma copy_lead (wfΣt : wf Σt.1) Ξ T s :
   Σ ;;; cmd.(ind_params)@[ui] ,,, Ξ |- T : tSort s ->
   Σt ;;; md.(ind_params) ,,, (subst_context (List.rev k.2) 0 Ξ ++ Γc) |- subst (List.rev k.2) #|Ξ| T : tSort s.
-Proof. intros h. exact (copy_lead_term Ξ T (tSort s) h). Qed.
+Proof. intros h. exact (copy_lead_term wfΣt Ξ T (tSort s) h). Qed.
 
 (** G1 x G2: a container typing in the container's own universe context
     ([Σu]), read at the key instance. Late container fields are checked
@@ -2523,7 +2581,7 @@ Qed.
 (** G5: an index instance checked in the container ([mvp_inst_check_sound],
     in [Σu]) read in the target, under the key universe instance and the
     key parameter substitution. *)
-Lemma copy_lead_inst Ξ ts Δ :
+Lemma copy_lead_inst (wfΣt : wf Σt.1) Ξ ts Δ :
   (forall d, In d Δ -> d.(decl_body) = None) ->
   ctx_inst (fun Γ t T => lift_typing typing Σu Γ (TermTyp t T)) (cmd.(ind_params) ,,, Ξ) ts Δ ->
   ctx_inst (fun Γ t T => lift_typing typing Σt Γ (TermTyp t T)) (md.(ind_params) ,,, (subst_context (List.rev k.2) 0 Ξ@[ui] ++ Γc))
@@ -2537,7 +2595,7 @@ Proof.
   refine (ctx_inst_transport _ _ _ _ (fun n t => subst (List.rev k.2) (#|Ξ| + n) t@[ui]) _ _ ts Δ _ (tele_mapped_mapi _ _ ha) ci).
   - intros t0 T0 hj. refine (lift_TermTyp_map _ _ _ _ (fun t => subst (List.rev k.2) (#|Ξ| + 0) t@[ui]) _ _ _ _ hj).
     + intros a A ht. have hi := copy_univ_inst _ _ _ ht.
-      rw subst_instance_app_ctx in hi. have h := copy_lead_term _ _ _ hi.
+      rw subst_instance_app_ctx in hi. have h := copy_lead_term wfΣt _ _ _ hi.
       rw subst_instance_length in h; rw Nat.add_0_r. exact h.
     + intros s. exists s@[ui]. reflexivity.
   - intros t0 n T0. rw !PCUICUnivSubst.subst_instance_subst /=.
@@ -2681,7 +2739,7 @@ Proof.
   pose proof (mvp_inst_check_cvi_sound (lookup_global D) mvp_poly_inst Σu wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σu) _
     (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σu wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σu) D)
     _ _ _ hck hwl hu' huΔ) as ci.
-  have ci1 := copy_lead_inst Λ _ _ ha ci.
+  have ci1 := copy_lead_inst wfΣt Λ _ _ ha ci.
   have hw1 : wf_local Σt (md.(ind_params) ,,, (subst_context (List.rev k.2) 0 (subst_instance ui Λ) ++ Γc) ,,, Ξ')
     by move: hw; rewrite /app_context -(app_assoc Ξ').
   have ha1 : forall d, In d (mapi (fun i => map_decl (fun t => subst (List.rev k.2) (#|Λ| + i) t@[ui]))
@@ -2899,7 +2957,7 @@ Proof.
     _ _ _ hc hwp hu.
   have hi := copy_univ_inst _ _ _ hs. cbn [subst_instance subst_instance_constr] in hi.
   change (cmd.(ind_params)@[ui]) with (cmd.(ind_params)@[ui] ,,, []) in hi.
-  have h2 := copy_lead [] _ _ hi. cbn in h2.
+  have h2 := copy_lead wfΣt [] _ _ hi. cbn in h2.
   have hw' : wf_local Σt (md.(ind_params) ,,, Γc ,,, Ξc) by move: hw; rewrite /app_context -(app_assoc Ξc).
   have h3 := weakening Σt (md.(ind_params) ,,, Γc) Ξc _ _ wfΣt hw' h2. cbn in h3.
   rewrite {1}/app_context -(app_assoc Ξc).
@@ -3124,7 +3182,7 @@ Proof.
           rewrite /σX esrc. split; [|exact eri].
           destruct (lt_dec #|Ξ1| g) as [hlt|hge].
           + have eΞ := hinv1 ltac:(lia).
-            have h := copy_lead (subst_instance ui (List.rev Ξ1)) _ _ htyi.
+            have h := copy_lead wfΣt (subst_instance ui (List.rev Ξ1)) _ _ htyi.
             rw ?subst_instance_length ?List.length_rev -eΞ in h. exact h.
           + (* G1 late field, typed in the container's universe context, then instantiated (G2) *)
             have hl8 := hlate Ξ1 d T eA hno eb ltac:(lia).
@@ -3848,7 +3906,7 @@ Lemma mvp_copy_hyps (hord : mvp_order_capb D kn target md) (hcopy : mvp_copy_cap
     (mvp_beta_alt (mvp_key_ue D kn k cmd target md) D target md (mvp_key_caps D kn target md k) k cmd) (Some [])
     #|mvp_key_caps D kn target md k| (mvp_cap_doms (mvp_key_caps D kn target md k)) k cmd /\
   (forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args)) /\
-  mvp_args_capb (mvp_key_ue D kn k cmd target md) D target md (mvp_key_caps D kn target md k) k cmd.
+  mvp_args_capb (mvp_key_ue D kn k cmd target md) D target md kn (mvp_key_caps D kn target md k) k cmd.
 Proof.
   intros hk hcm.
   destruct (proj1 (mvp_copy_capb_spec D kn target md hcopy) k cmd hk hcm) as (_ & hargs & hrf & hrs & hlead & hcix & hbk).

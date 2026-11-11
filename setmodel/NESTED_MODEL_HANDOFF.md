@@ -9793,7 +9793,82 @@ every conjunct of `mvp_nested_cap_okb` true EXCEPT `mvp_copy_capb` (the second k
 **New restriction, decidable**: an inner occurrence is index-free, fully applied to its parameters only, with
 `nested_arg` arguments (closed block-free terms or direct occurrences), i.e. capture-free and of depth 2.
 
-RESUME HERE (item 3, run 9 stage 1 done: flat compile in, MK target right, gate refuses MK only at `mvp_copy_capb`, 2026-11-10). Next is STAGE 2 = MK accepted. (a) `NestedMvpTarget.v`, Section CopyChecks: an eleventh disjunct `mvp_copyref_arg_mb` of `mvp_arg_capb` for `a = tInd (mkInd target j) (mvp_instance md) (mvp_params_at npars m)` with `#|bodies| <= j`, `mvp_key_at keys (j - #|bodies|) = Some (k', b)`, `k'` capture-free (`mvp_key_caps k' = []`), index-free container body `b`, sort of the parameter equal to the sort of that copy body, and `mvp_base k' < mvp_base k` (the order; needs `mvp_base_inner`); freeze today's `mvp_arg_capb` as `mvp_arg_r9_capb` with `_of_`; delete `mvp_arg_capb_copyref` / `mvp_args_capb_arg_c` and the `ekc` step of `tau_container_field_transfer`. (b) `NestedMvpCtorTyping.v` `copy_arg_src` / `copy_args_all`: the new class is typed by the arity of the copy body in `arities_env` (same proof shape as the `mvp_direct_arg_mb` class, body looked up among the copies). (c) `ModelNestedTauSource.v`: `tau_args_of_capb` maps the new disjunct to `tau_direct_arg` at `j` (already stated over the target `mt` for any `j`); in `tau_container_field_transfer` the step `hpen` must relate the interpretation of the copy reference to the interpretation of the SOURCE argument `list T` (image of the inner copy under tau = the inner container at the transferred argument): induction on the position of the key, inner keys first. Stage-1 measurement says every other conjunct already holds for MK, including `tau_block_okb`. Then stages 3 to 5 of the design note (run 9 stage 0).
+### Item 3, run 9 stage 2 DONE (2026-11-11): MK accepted by the repository gate
+
+Verified at this stage: whole `setmodel` build exit 0; `Print Assumptions` of the 17 public theorems unchanged
+(60 names: 27 `Z.*` + 33 primitive); `NestedEnvConsistency.v` untouched; no `Admitted`/`admit`/`Axiom`/`Parameter`/
+fuel in the diff. `fullchain_g7.sh` NOT run at this stage.
+
+**Result.** `T := node : list (list T) -> T` (`r9_K`) passes `mvp_nested_cap_okb`, `mvp_env_okb_x`,
+`mvp_env_okb_n []` and (same capture-mode arm) `mvp_env_okb`; its compiled target is the one of the hand
+un-nested block (`r9_K_target_hand`, stage 1). The closed-mode block gate `mvp_nested_okb` still refuses it
+(no copy-reference class there, on purpose: `mvp_arg_okb` is unchanged).
+
+**What is in.**
+- `NestedMvpTarget.v`, Section CopyChecks (now also over `kn`): the former ten-disjunct key-argument check is
+  frozen as `mvp_arg_r9_capb`; new class `mvp_copyref_arg_mb m ui a p`: `a = tInd (mkInd target j) u pars` with
+  `#|bodies| <= j`, `u = mvp_instance md`, `pars = mvp_params_at #|params| m`, the body `j` of
+  `mvp_compile D kn target md` exists, has NO indices, and its sort is the sort of the container parameter
+  (`subst_instance ui p.(decl_type) == tSort b.(ind_sort)`). `mvp_arg_capb := mvp_arg_r9_capb || mvp_copyref_arg_mb`.
+  Lemmas `mvp_copyref_arg_mb_inv`, `mvp_arg_capb_of_r9`, `mvp_arg_r9_capb_copyref`; frozen `mvp_args_r9_capb`
+  with `mvp_args_capb_of_r9` (previous implies current). The gate names (`mvp_copy_capb`, `mvp_nested_cap_okb`,
+  `mvp_env_okb*`) are kept; their acceptance grows only through this disjunct. No frozen copy of the whole
+  block gate was made (the compiler it is stated over is `mvp_compile`, equal to `mvp_compile_r9` on the
+  blocks without inner occurrence by `mvp_compile_eq_r9`).
+- `NestedMvpIContainer.v`: `mvp_inner_occ_inv`, `mvp_inner_occ_arg` (an argument of an inner occurrence is no
+  inner occurrence: depth 2).
+- `NestedMvpBodyCheck.v`: `mvp_filter_filter`, `mvp_filter_true`, `mvp_base_in_dedup_app`, `mvp_dedup_nodup_id`,
+  `mvp_base_inner` (the base of an inner key in `mvp_keys` is its base in `mvp_inner_keys`: the index the
+  compiler writes is the index of the copy).
+- `NestedMvpTarget.v`: `mvp_field_inner_nth`, `mvp_inner_keys_complete` (the key of an inner occurrence of a
+  constructor field is in `mvp_inner_keys`).
+- `NestedMvpCtorTyping.v`: the key arguments of a copy are now typed in the TARGET arities environment
+  (a reference to a copy is not typable in the source): `ctx_inst_in_typed`, `copy_params_inst_wf`,
+  `copy_params_inst_fixed`, `copy_map_context_fixed_in`, `copy_param_in`, `copy_param_fixed`,
+  `copy_wf_local_sort`, `copy_param_sort_wf`, `copy_arg_tgt`, `copy_subslet_tgt`.
+- `ModelNestedTauSource.v`: `tau_args_of_capb` has a case for the new class (a reference to a copy is a direct
+  argument of the tau certificate, `tau_direct_arg`); the field transfer is split into
+  `tau_container_field_transfer_core` (conclusion on the renamed field, with a hypothesis `hinner` giving the
+  interpretation of each inner key argument) and `tau_container_field_transfer` (original conclusion), which
+  discharges `hinner` by `tau_inner_copy_ref` (the gate class gives `mvp_key_caps k' = []` for the inner key,
+  hence both sides are `tau_rec_interp` at the same copy index). Helpers `tau_firstn_in`, `tau_forallb2_in_l`,
+  `tau_inner_occ_tInd`, `tau_src_occb_arg`.
+
+**Tests** (`ModelNestedEnvTests.v`, end of file): `r9_K_accepted`; `r9_K_shared` (inner key also an outer key, both
+orders, and twice); `r9_refused_neighbours` (`list (list (list T))`, `list (pbox (fun _ => T))`,
+`pbox (fun _ => list T)`: all three verdicts false); `r9_prev_accepted` (`list (list nat)`, `pbox (fun _ => T)`:
+accepted as before, target equal to the one of `mvp_compile_r9`). `r9_K_refused_stage1` removed (it stated the
+stage 1 refusal). Test helpers `item6_key`, `par_args` got the new `kn` argument of `mvp_args_capb`.
+
+**Restated internal lemmas** (no public statement changed): `mvp_arg_capb_none` (hypothesis now over
+`mvp_arg_r9_capb`); `mvp_arg_capb_of_old` and the other `mvp_arg_capb_of_*`, `mvp_arg_okb_capb`,
+`mvp_args_okb_capb`, `mvp_args_capb` and its users (gained `kn`); `copy_arg_src` (over `mvp_arg_r9_capb`);
+`copy_lead_term`, `copy_lead`, `copy_lead_inst` (new first hypothesis `wf Σt.1`); `copy_args_inv`,
+`copy_subslet_src` REMOVED (replaced by `copy_arg_tgt`, `copy_subslet_tgt`); stage 1 scaffolding
+`mvp_args_capb_arg_c` DELETED and `mvp_arg_capb_copyref` RENAMED `mvp_arg_r9_capb_copyref`;
+`tau_container_field_transfer` (hypotheses `cert`, `capscopies` now over ALL keys of the block, new last
+hypothesis "inner keys of the field are in `mvp_inner_keys`"; its stage 1 `ekc` step is gone). The closed-gate
+pair `mvp_arg_okb_copyref`, `mvp_args_okb_arg_c` and the `ekc` step of `container_field_transfer` stay.
+
+**New restrictions, decidable**: the copy referenced by a key argument has no indices and its sort is
+syntactically the sort of the container parameter; with stage 1: inner occurrence index-free, fully applied,
+`nested_arg` arguments (depth 2), capture-free.
+
+RESUME HERE (item 3, run 9 stage 2 done: MK accepted, 2026-11-11). Next is STAGE 3 = ML1,
+`pbox (fun _ => list T)` (refused today, test `r9_refused_neighbours`, third component), then ML2
+`list (pbox (fun _ => list T))` (depth 3). ML1 needs, in this order: (a) recogniser: a key lambda whose body is
+an inner occurrence (`lam_occ_arg` accepts only a direct occurrence under the lambda; add the disjunct to
+`mvp_key_arg_x` in `NestedMvpIContainer.v`, keep `mvp_iocc_r9`); (b) compiler: `mvp_inner_key` / `mvp_arg_c` under
+the binder (`q` shifted by the lambda telescope, copy parameters `mvp_params_at np (q + n)`); (c) gate: a
+"lambda over a copy reference" class next to `mvp_copyref_arg_mb` (model: `mvp_lam_arg_mb` with the body check
+of `mvp_copyref_arg_mb`); (d) `copy_arg_tgt` case; (e) `tau_args_of_capb` case and the `hinner` case of
+`tau_container_field_transfer` under a lambda (model: the existing lambda case of `interp_abstract`). ML2 needs
+`mvp_inner_occ` recursive (an argument of an inner occurrence may be a key argument of the extended class) and
+`mvp_inner_keys` closed under inner keys of inner keys, innermost first; `mvp_inner_occ_arg` (depth 2) is then
+false and `tau_inner_copy_ref` must take the copy index from the recursive enumeration. Nothing is half done:
+HEAD builds, all tests pass.
+
+Previous RESUME HERE (item 3, run 9 stage 1 done: flat compile in, MK target right, gate refuses MK only at `mvp_copy_capb`, 2026-11-10). Next is STAGE 2 = MK accepted. (a) `NestedMvpTarget.v`, Section CopyChecks: an eleventh disjunct `mvp_copyref_arg_mb` of `mvp_arg_capb` for `a = tInd (mkInd target j) (mvp_instance md) (mvp_params_at npars m)` with `#|bodies| <= j`, `mvp_key_at keys (j - #|bodies|) = Some (k', b)`, `k'` capture-free (`mvp_key_caps k' = []`), index-free container body `b`, sort of the parameter equal to the sort of that copy body, and `mvp_base k' < mvp_base k` (the order; needs `mvp_base_inner`); freeze today's `mvp_arg_capb` as `mvp_arg_r9_capb` with `_of_`; delete `mvp_arg_capb_copyref` / `mvp_args_capb_arg_c` and the `ekc` step of `tau_container_field_transfer`. (b) `NestedMvpCtorTyping.v` `copy_arg_src` / `copy_args_all`: the new class is typed by the arity of the copy body in `arities_env` (same proof shape as the `mvp_direct_arg_mb` class, body looked up among the copies). (c) `ModelNestedTauSource.v`: `tau_args_of_capb` maps the new disjunct to `tau_direct_arg` at `j` (already stated over the target `mt` for any `j`); in `tau_container_field_transfer` the step `hpen` must relate the interpretation of the copy reference to the interpretation of the SOURCE argument `list T` (image of the inner copy under tau = the inner container at the transferred argument): induction on the position of the key, inner keys first. Stage-1 measurement says every other conjunct already holds for MK, including `tau_block_okb`. Then stages 3 to 5 of the design note (run 9 stage 0).
 
 Previous RESUME HERE (item 3, run 9 stage 0: O2 chosen, design written, no code yet, 2026-11-10).
 Branch `setmodel-m5`, do NOT rebase, never push. Rulings unchanged. Read the section just above ("run 9 stage 0").

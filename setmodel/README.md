@@ -780,6 +780,12 @@ inner keys first; `T := node : list (list T) -> T` compiles to the target of the
 (`mvp_compile_eq_r9`). The gate still refuses that block, only at `mvp_copy_capb` (test `r9_K_refused_stage1`);
 accepting it is stage 2. Handoff: "run 9 stage 1 DONE".
 
+Gate gaps after E2, item 3, run 9 stage 2 (2026-11-11): `T := node : list (list T) -> T` is ACCEPTED by the
+gate (`mvp_nested_cap_okb`, `mvp_env_okb_x`, `mvp_env_okb_n`; tests `r9_K_accepted`, `r9_K_shared`), through one
+new key-argument class `mvp_copyref_arg_mb` (reference to an earlier capture-free, index-free copy); previous
+check frozen as `mvp_arg_r9_capb` / `mvp_args_r9_capb`. Still refused: depth 3, `list (pbox (fun _ => T))`,
+`pbox (fun _ => list T)` (`r9_refused_neighbours`). Handoff: "run 9 stage 2 DONE".
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary

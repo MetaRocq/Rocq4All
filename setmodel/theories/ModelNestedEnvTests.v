@@ -1401,7 +1401,7 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     let tg := mvp_target_name env nm_source in
     let caps := mvp_key_caps env nm_source tg md k in
     let ue := mvp_key_ue env nm_source k cmd tg md in
-    (closedu_instance 0 k.1.2, mvp_args_capb ue env tg md caps k cmd,
+    (closedu_instance 0 k.1.2, mvp_args_capb ue env tg md nm_source caps k cmd,
      mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0), mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0),
      NestedMvpILead.mvp_copy_lead_okb true env k.1.1 cmd, NestedMvpILead.mvp_copy_indices_capb env cmd,
      NestedMvpILead.mvp_copy_indices_keyb ue env k cmd,
@@ -2891,7 +2891,7 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     let tg := mvp_target_name nbox_env nm_source in
     map (fun k => match mvp_container nbox_env k with
       | Some cmd =>
-        mvp_args_capb (orc := o) (Some (NestedMvpInfer.mvp_levels md cmd)) nbox_env tg md
+        mvp_args_capb (orc := o) (Some (NestedMvpInfer.mvp_levels md cmd)) nbox_env tg md nm_source
           (mvp_key_caps nbox_env nm_source tg md k) k cmd
       | None => false end) (mvp_keys nbox_env nm_source tg md).
   Example par_args_flag :
@@ -3214,11 +3214,41 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Example r9_hand_accepted : r9_verdicts r9_hand = (true, true, true)
     /\ r9_verdicts (r9_block (cvc_list r9_T)) = (true, true, true).
   Proof. split; vm_compute; reflexivity. Qed.
-  (** Stage 1: the gate still refuses [K], at the per-key-argument check of
-      [mvp_copy_capb] (a reference to an earlier copy is in no class of
-      [mvp_arg_capb], [mvp_arg_capb_copyref]); every other conjunct holds. *)
-  Example r9_K_refused_stage1 : r9_verdicts r9_K = (false, false, false)
-    /\ mvp_copy_capb pbox_env nm_source r9_tg r9_K = false.
-  Proof. split; vm_compute; reflexivity. Qed.
+  (** Stage 2: the gate accepts [K].  The per-key-argument check has the
+      new class [mvp_copyref_arg_mb] (a reference to an earlier,
+      capture-free and index-free copy).  The closed-mode block gate
+      [mvp_nested_okb] has no such class and still refuses [K]; the
+      environment gates accept it through the capture-mode arm. *)
+  Definition r9_lam body := tLambda nm_name Sort.type0 Sort.type1 nmc_nat (tSort Sort.type0) body.
+  Definition r9_block2 F G := nested_declaration_block nm_source Monomorphic_ctx []
+    [r9_view "ListTree" [("lnode", r9_arg F (r9_arg G (ncv_result [])))]] [].
+  Example r9_K_accepted : r9_verdicts r9_K = (true, true, true)
+    /\ mvp_copy_capb pbox_env nm_source r9_tg r9_K = true
+    /\ mvp_env_okb ((nm_source, InductiveDecl r9_K) :: pbox_env) = true
+    /\ mvp_nested_okb pbox_env nm_source r9_K = false.
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** The inner key shared with an outer key, in both orders, and the same
+      occurrence twice. *)
+  Example r9_K_shared : r9_verdicts (r9_block2 (cvc_list (cvc_list r9_T)) (cvc_list r9_T)) = (true, true, true)
+    /\ r9_verdicts (r9_block2 (cvc_list r9_T) (cvc_list (cvc_list r9_T))) = (true, true, true)
+    /\ r9_verdicts (r9_block2 (cvc_list (cvc_list r9_T)) (cvc_list (cvc_list r9_T))) = (true, true, true).
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Refused neighbours: depth 3 ([list (list (list T))]: the argument of
+      an inner occurrence must be a direct occurrence or block-free), an
+      inner occurrence with a key lambda ([list (pbox (fun _ => T))]), and
+      a key lambda whose body is a container occurrence
+      ([pbox (fun _ => list T)], milestone ML, not in yet). *)
+  Example r9_refused_neighbours :
+    r9_verdicts (r9_block (cvc_list (cvc_list (cvc_list r9_T)))) = (false, false, false)
+    /\ r9_verdicts (r9_block (cvc_list (kidx_pbox (r9_lam r9_T)))) = (false, false, false)
+    /\ r9_verdicts (r9_block (kidx_pbox (r9_lam (cvc_list r9_T)))) = (false, false, false).
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Previously accepted neighbours keep their verdict and their target:
+      a block-free nested argument is no inner occurrence. *)
+  Example r9_prev_accepted : r9_verdicts (r9_block (cvc_list (cvc_list nmc_nat))) = (true, true, true)
+    /\ r9_verdicts (r9_block (kidx_pbox (r9_lam r9_T))) = (true, true, true)
+    /\ r9_compile (r9_block (cvc_list (cvc_list nmc_nat))) = r9_compile_prev (r9_block (cvc_list (cvc_list nmc_nat)))
+    /\ r9_compile (r9_block (kidx_pbox (r9_lam r9_T))) = r9_compile_prev (r9_block (kidx_pbox (r9_lam r9_T))).
+  Proof. repeat split; vm_compute; reflexivity. Qed.
 
 End ModelNestedEnvTests.

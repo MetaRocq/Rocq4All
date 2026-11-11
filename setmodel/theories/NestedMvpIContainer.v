@@ -568,6 +568,32 @@ Proof.
   rewrite ho /= ek /=. reflexivity.
 Qed.
 
+(** Run 9, stage 2: what the recogniser of an inner occurrence gives. *)
+Lemma mvp_inner_occ_inv Σ kn ind u args : mvp_inner_occ Σ kn (tInd ind u args) = true ->
+  exists cdecl idecl, lookup_global Σ ind.(inductive_mind) = Some (InductiveDecl cdecl) /\
+    nth_error cdecl.(ind_bodies) ind.(inductive_ind) = Some idecl /\ idecl.(ind_indices) = [] /\
+    #|args| = cdecl.(ind_npars) /\ forallb (nested_arg kn) args = true.
+Proof.
+  cbn. intros h. apply andb_prop in h as [_ h]. revert h.
+  destruct (lookup_global Σ (inductive_mind ind)) as [[|cdecl]|] eqn:hl; try discriminate.
+  destruct (nth_error (ind_bodies cdecl) (inductive_ind ind)) as [idecl|] eqn:hb; [|discriminate].
+  intros h.
+  apply andb_prop in h as [h _]. apply andb_prop in h as [h h4]. apply andb_prop in h as [h h3].
+  apply andb_prop in h as [_ h2].
+  exists cdecl, idecl. split; [reflexivity|]. split; [exact hb|]. split; [|split; [|exact h4]].
+  - revert h2. destruct (ind_indices idecl); [reflexivity|discriminate].
+  - apply Nat.eqb_eq. exact h3.
+Qed.
+
+Lemma mvp_inner_occ_arg Σ kn ind u args a : mvp_inner_occ Σ kn (tInd ind u args) = true -> In a args ->
+  mvp_inner_occ Σ kn a = false.
+Proof.
+  intros h ha. destruct (mvp_inner_occ_inv _ _ _ _ _ h) as (_ & _ & _ & _ & _ & _ & hn).
+  destruct (mvp_inner_occ Σ kn a) eqn:e; [|reflexivity].
+  have hk := mvp_inner_occ_not_key _ _ _ e.
+  move: hn => /forallb_forall /(_ a ha) hna. rewrite /mvp_key_arg hna in hk. discriminate.
+Qed.
+
 Lemma mvp_key_arg_x_of Σ kn a : mvp_key_arg kn a = true -> mvp_key_arg_x Σ kn a = true.
 Proof. rewrite /mvp_key_arg_x. by move=> ->. Qed.
 

@@ -890,7 +890,7 @@ Fixpoint mvp_base_in (keys : list mvp_key) (k : mvp_key) : nat :=
   end.
 
 Definition mvp_inner_key (g q : nat) (a : term) : list mvp_key :=
-  if mvp_inner_occ Σ kn a then
+  if mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a) then
     match mvp_occurrence0 g q a with Some (_, k) => [k] | None => [] end
   else [].
 
@@ -919,7 +919,7 @@ Definition mvp_arg_old (cs : list nat) (q : nat) (a : term) : term :=
   nested_map_names mvp_rename (mvp_abstract cs q a).
 
 Definition mvp_arg_c (g q : nat) (cs : list nat) (a : term) : term :=
-  if mvp_inner_occ Σ kn a then
+  if mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a) then
     match mvp_occurrence0 g q a with
     | Some (ind', k') =>
       tInd (mkInd target (#|md.(ind_bodies)| + (mvp_base_in mvp_inner_keys k' + inductive_ind ind')))
