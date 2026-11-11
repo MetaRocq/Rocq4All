@@ -824,6 +824,11 @@ occurrence is accepted by `_n`; still refused: (U) a lift around a container occ
 containers with a dependent parameter telescope (`sigT (A) (P : A -> Type)`), because each key argument is
 checked against the raw (closed) parameter type. M1-M3 all need (D) and (U). Handoff: "run 11 stage 3".
 
+Item 3, run 14 stage 0 (2026-11-11), measurement only: synthetic M2 () is blocked by
+(K) the key recognizer refusing an opaque lambda key and (X)  hardwired to false (β argument ), and
+copy-field normalization also needs new arms in the model certificate checkers. Waiting on a scope decision.
+Handoff: "run 14 stage 0".
+
 Item 3, run 13 stage 2 (2026-11-11): M1 passes under `_n` (β-redex to `tUp (m_prod nat (m_sigT nat (fun _ => T)))`,
 norm then strip, test `r13_M1`). M2/M3 need copy-field normalization in the compiler (not started); side item
 (ii) not started. Handoff: "run 13 stage 2".
