@@ -25,6 +25,10 @@ theories/PCUICNatLiteralRenaming.v
 theories/PCUICNatLiteralView.v
 theories/PCUICNatLiteralSyntax.v
 theories/PCUICNatLiteralTyping.v
+theories/PCUICNatArithmetic.v
+theories/PCUICNatMultiplication.v
+theories/PCUICNatPower.v
+theories/PCUICNatSubtraction.v
 theories/PCUICNatLiteralTypingTests.v
 theories/PCUICNatRegistrationTests.v
 theories/PCUICNatLiteralNodeTests.v

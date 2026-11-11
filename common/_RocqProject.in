@@ -3,6 +3,7 @@
 
 theories/Primitive.v
 theories/NatLit.v
+theories/NatArithmetic.v
 theories/UnivConstraintType.v
 theories/config.v
 theories/Kernames.v

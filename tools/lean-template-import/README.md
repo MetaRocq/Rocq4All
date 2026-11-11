@@ -636,3 +636,15 @@ LEAN_PATH=. lean4export QuotImport -- \
   liftTypeType liftTypeProp liftPropType liftPropProp liftTypeTypeMk liftPropTypeMk \
   indType indProp > QuotNoSound.ndjson
 ```
+
+### Verified arithmetic
+
+The checker accelerates closed natural additions, truncated subtractions,
+multiplications and powers occurring in constant-declaration conversion checks.
+It validates generic defining equations of the actual imported implementations
+and their dependencies with the reference checker before invoking GMP. A failed
+validation keeps ordinary reduction available; matching a familiar name or type
+is insufficient. Other arithmetic currently uses ordinary reduction.
+
+Run `python3 tools/lean-template-import/tests/test_verified_arithmetic.py pipeline/checker.exe`
+from the repository root for the actual Lean and forged-body regressions. These checks also run in the standard pipeline suite.

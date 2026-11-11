@@ -419,5 +419,10 @@ lean_conformance() {
 }
 lean_conformance
 
+# Open-law registration must cover actual Lean bodies and reject impostors,
+# including a false dependency of an otherwise well-typed multiplication.
+python3 ../tools/lean-template-import/tests/test_verified_arithmetic.py ./checker.exe ||
+  fail "verified arithmetic: real Lean and adversarial bodies"
+
 echo "failures: $failures"
 [ "$failures" -eq 0 ]

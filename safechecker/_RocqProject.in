@@ -100,6 +100,7 @@ theories/template-cumulativity-checker/TemplateConversionSplitTypes.v
 theories/template-cumulativity-checker/TemplateConversionSplitValues.v
 theories/template-cumulativity-checker/TemplateConversionTestFixtures.v
 theories/template-cumulativity-checker/TemplateConversionTwoContexts.v
+theories/template-cumulativity-checker/TemplateCertifiedStrategy.v
 theories/template-cumulativity-checker/TemplateNatLiteralPerformanceTests.v
 theories/template-cumulativity-checker/TemplateConversionVerdicts.v
 theories/template-cumulativity-checker/TemplateIndCheck.v
@@ -142,6 +143,18 @@ theories/template-typechecker/TemplateDirectArityCheckCompleteness.v
 theories/template-typechecker/TemplateDirectArityTests.v
 theories/template-typechecker/TemplateDirectBlockConstructorsCompleteness.v
 theories/template-typechecker/TemplateDirectCheck.v
+theories/template-typechecker/TemplateNatArithmeticValidation.v
+theories/template-typechecker/TemplateNatBinaryFunction.v
+theories/template-typechecker/TemplateNatMultiplicationValidation.v
+theories/template-typechecker/TemplateNatPowerValidation.v
+theories/template-typechecker/TemplateNatUnaryFunction.v
+theories/template-typechecker/TemplateNatPredecessorValidation.v
+theories/template-typechecker/TemplateNatSubtractionValidation.v
+theories/template-typechecker/TemplateNatArithmeticEvaluator.v
+theories/template-typechecker/TemplateNatArithmeticParsingTests.v
+theories/template-typechecker/TemplateNatArithmeticBackend.v
+theories/template-typechecker/TemplateNatArithmeticBackendProofs.v
+theories/template-typechecker/TemplateNatArithmeticDeclaration.v
 theories/template-typechecker/TemplateDirectCheckApplication.v
 theories/template-typechecker/TemplateDirectCheckCompleteness.v
 theories/template-typechecker/TemplateDirectCheckEliminations.v

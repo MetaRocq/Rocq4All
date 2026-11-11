@@ -1,3 +1,54 @@
+## Verified arithmetic for Lean imports
+
+Natural addition, truncated subtraction, multiplication and exponentiation can
+now use the existing Zarith/GMP operations during constant-declaration
+conversion checks. Both operands must have finite arithmetic recipes with
+closed, typed implementations. The checker validates generic defining equations
+against the actual imported functions and helpers using a frozen reference
+runner. Names select candidates; types or names alone never authorize arithmetic.
+
+Addition checks its zero/successor equations. Multiplication independently
+validates addition, exponentiation independently validates multiplication and
+addition, and subtraction independently validates the actual predecessor.
+Every dependency is checked at its actual declaration in the current prefix.
+A failed registration preserves ordinary reduction, including the genuine
+behavior of a forged same-name function. This is definitional equation checking,
+not reflection of imported equality proofs or sampling of numerals.
+
+`CertifiedShortcut` proves that proposed answers belong to the reference graph
+and that the accelerated runner refines that graph. Computational Drivers are
+separate from certified Backends, allowing ordinary inference, staged checking,
+constant correctness/completeness and export metadata to retain their contracts.
+The primary constant check is accelerated; accepted eta export plans are still
+reconstructed by the reference runner. Requests without arithmetic recipes
+bypass validation. Proof-irrelevance precedence and SProp opacity are preserved.
+
+The GMP guards retain the existing result-size and exponent-count bounds.
+Division, remainder, gcd, Boolean comparisons and bitwise/shift operations still
+use ordinary reduction; they have no trusted arithmetic hooks.
+
+`pipeline/fixtures/lean/VerifiedArithmetic.ndjson` contains actual Lean 4.34.1
+implementations, including generated recursor helpers. The durable
+`test_verified_arithmetic.py` checks 36 dependent-conversion cases: million-sized
+and 4097-bit operands, nested arithmetic, wrong results, forged same-name bodies,
+forged addition/multiplication/predecessor dependencies, and correct ordinary
+fallback results. It runs as part of `pipeline/run_tests.sh`. No external Lean
+installation is required for these regressions.
+
+The combined assumptions audit covers 123 theorem/factory references, including
+proposal soundness/totality, the four operation validators and evaluator, runner
+refinement, constant correctness/completeness and public import/kernel soundness.
+It adds no assumptions relative to the existing checker baseline.
+
+Final validation: full Common and PCUIC builds; all 187 typed-SafeChecker
+modules (excluding the separate almost-untyped checker); 39 independently
+kernel-checked changed modules, each checked with its own `-norec`; 447,734
+carrier/Zarith differential checks with zero failures; and the complete
+pipeline/import suites with zero failures. The only optional external-reader
+skip is the pre-existing absent `lean4export` dependency. All 36 new actual-Lean
+and adversarial cases run without skips. Source coverage accounts for 858 Rocq
+files (847 in `make all`, six additional `all-local`, five external arena).
+
 # Staged registration on nat-literal
 
 The registration foundation is in `common/theories/NatRegistration.v`,
@@ -147,8 +198,8 @@ existing positive shortcut and SProp proof irrelevance, before requesting
 type or value normalization. Its correctness follows from finite constructor
 observers: the new proof derives literal injectivity, accounts for erased
 universe lifts, and preserves the existing public soundness/completeness
-assumptions. No accelerated arithmetic hooks or trusted operation bodies are
-installed.
+assumptions. At the literal-only milestone no arithmetic hooks were installed;
+the separately verified arithmetic stage is documented at the top of this log.
 
 Performance regression measurements (median of three complete CLI runs on
 identical dependent-comparison inputs, comparing the preceding executable

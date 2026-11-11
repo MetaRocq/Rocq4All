@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateNatArithmeticDeclaration.
 (* Distributed under the terms of the MIT license. *)
 (** * A direct Template environment walk
 
@@ -243,7 +244,7 @@ Definition direct_global_declaration : Ast.Env.global_declarations ->
           | [] =>
             let prepared := direct_declaration_universes univs ambient udecl in
             let valid_instance := direct_prepared_instanceb levels prepared in
-            direct_bind (direct_constant_declaration decls (template_prepared_universes prepared retro (template_summary_of decls))
+            direct_bind (direct_arithmetic_constant_check decls (template_prepared_universes prepared retro (template_summary_of decls))
               (direct_sortb sprop levels) valid_instance (guard Σ) retro kn c)
               (fun _ => p_ret (Some (Ast.Env.ConstantDecl (direct_constant_view decls valid_instance c))))
           | tags =>
@@ -404,9 +405,8 @@ Proof.
            rw direct_primitive_constant_env in hc.
            apply (proj2 (direct_registered_tags_spec _ _ _)) in hc. rw registered in hc.
            exact (invs _ (shape _ hc)). }
-    destruct (direct_constant_declaration_correct wfΣ hInj hNorm hComparison
-      (completed_direct_environment_contract wfΣ decls translated)
-      (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison decls translated)
+    destruct (direct_arithmetic_constant_check_correct wfΣ hInj hHeads hNorm hComparison
+      decls translated
       (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
       (direct_sortb_spec Σ) (direct_instanceb_spec _ _) _ guarded eq_surface kn rawc)
       as [[s|] [computed sound]].
