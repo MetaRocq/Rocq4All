@@ -9976,8 +9976,11 @@ above, previous targets. After stage 4: captures below level 1 (today an inner o
 `is_nil (mvp_occ_captures ..)` in `mvp_inner_view`; a captured inner occurrence falls back to the old abstraction
 and, by reading the gate classes, the field is then refused; not tested), then normalization interleaved with the enumeration of copies
 (M2, M3, M1), which nothing of run 9 touches yet. The side item (restriction (ii) of the normalizing pass,
-`type_Case` 10 and 11) was not started. `fullchain_g7.sh` was run once at the stage 3 commit (see the report of
-run 9).
+`type_Case` 10 and 11) was not started. `fullchain_g7.sh r9s3` was run once at the stage 3 commit `702fe13bc`: utils, common, pcuic, template, export,
+safechecker, setmodel, pipeline all status 0, and in all eight the run only confirmed up-to-date files (nothing
+was recompiled; the `setmodel` objects are those of the whole build of stage 3); `test-universe-state.py` and
+`test-nested-universe-sharing.py` pass; `test-nested-positivity.py` passes typing constructors 0 to 17 and fails
+only at its last check ("expected 15 PCUIC typing constructors, found 18", upstream-stale).
 
 Previous RESUME HERE (item 3, run 9 stage 2 done: MK accepted, 2026-11-11). Next is STAGE 3 = ML1,
 `pbox (fun _ => list T)` (refused today, test `r9_refused_neighbours`, third component), then ML2
