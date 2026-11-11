@@ -824,6 +824,12 @@ occurrence is accepted by `_n`; still refused: (U) a lift around a container occ
 containers with a dependent parameter telescope (`sigT (A) (P : A -> Type)`), because each key argument is
 checked against the raw (closed) parameter type. M1-M3 all need (D) and (U). Handoff: "run 11 stage 3".
 
+Item 3, run 14 stage 1 (2026-11-11): (X) done. A β copy field may have a closed argument, checked by the oracle
+`mvp_xokb` (closed, universe-free, `mvp_check` against a domain inferred to be a sort). The oracle is cap-gate
+only; the old forms are frozen as `mvp_beta_*_r13`. On the model side, `tau_icopies_certb` takes `xok`, and
+`tau_xok_mem` proves membership. β-M2 (`zbox (fun _ => T)`) is accepted (tests `r14_X_key`, `r14_X_M2beta`).
+Handoff: "run 14 stage 1".
+
 Item 3, run 14 stage 0 (2026-11-11), measurement only: synthetic M2 (`zbox P := zb : P O`) is blocked by
 (K) the key recognizer refusing an opaque lambda key and (X) `xok` hardwired to false (β argument `O`), and
 copy-field normalization also needs new arms in the model certificate checkers. Waiting on a scope decision.

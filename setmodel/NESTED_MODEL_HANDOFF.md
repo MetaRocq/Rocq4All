@@ -10107,6 +10107,42 @@ Admitted/admit/Axiom/Parameter in the diffs.
 
 ### Item 3, run 11 stage 3: M1 measured, design note for normalization interleaved with copies, 2026-11-11
 
+**RESUME HERE (run 14 stage 1: (X) closed copy-field arguments DONE; β-M2 accepted, 2026-11-11).**
+Decision 1 of run 14. A β copy field `(fun .. => B) x` may now have an argument `x` that is closed instead of
+a variable bound by the field's own products.
+- Oracle, NestedMvpTarget.v (Section BetaChecks): `mvp_xtypeb A` holds when `A` is `ue`-free and
+  `mvp_infer [] A = Some (tSort _)`. `mvp_xokb x A` holds when `x` and `A` are both `closedu 0` and
+  `closedn 0`, `x` is `ue`-free, `mvp_check [] x A` holds, and `mvp_xtypeb A` holds. A is checked to be a
+  type because this fork's PCUIC has no validity lemma, and the model needs `tau_free A`. It is decidable,
+  with no fuel and nothing trusted.
+- `mvp_beta_xok fd` is `mvp_xokb` on the cap gate (`fd = Some _`) and `fun _ _ => false` on the closed gate
+  (`fd = None`). So the closed gate and `nested_ifield_certb` are literally unchanged
+  (`mvp_beta_fieldb_r13_none`). This deviates from the coordinator's list: `nested_ifield_certb` did not need
+  the arm. `mvp_beta_fieldb` uses it in place of `fun _ _ => false`.
+- Frozen old forms `mvp_beta_fieldb_r13`, `mvp_beta_fieldsb_r13` and `mvp_beta_key_okb_r13`, with
+  old-implies-new lemmas `mvp_beta_*_of_r13` (via `mvp_beta_okb_xok_mono`). The compiler (`mvp_compile`,
+  `mvp_beta`) is untouched, so every compiled target is unchanged by construction.
+- Restated lemma: `mvp_beta_fieldb_none_e2` now states its equality for `mvp_beta_fieldb_r13` (it has no users).
+- Typing side, NestedMvpCtorTyping.v:
+  - `mvp_closed_typed_target_ty` types a closed term at any closed type in the target environment.
+  - `mvp_xokb_typed` types the argument from the oracle.
+  - `copy_beta_args_all` and `copy_beta_clam_typed` now take a generic `xok` together with a typing hypothesis.
+- Model side:
+  - ModelNestedTauCorr.v, Section CopyCert, gets `Context xok (hxok : xok x A -> interp g' wt x ∈ interp g' wt A)`.
+    `tau_ifield_certb` up to `tau_icopies_certb` gain a trailing `xok` argument, and `tau_icopies_corr`
+    gains `xok hxok`.
+  - ModelNestedTauCert.v and ModelNestedTauNewInd.v instantiate the argument with
+    `mvp_xokb (mvp_key_ue ..) rest`. The `certs` proof in ModelNestedEnv.v does the same.
+  - The discharge is `tau_xok_mem` and `tau_xtype_free`, both in ModelNestedTauSource.v Section TContainer.
+    It goes through `realized_sound_in` on `Σt`, transfers by closedu to `siv ut v`, and then transfers from
+    `gt` to `g'` by `interp_genv` and `tau_free`.
+- Tests `r14_X_key` and `r14_X_M2beta` in ModelNestedEnvTests.v:
+  - The key verdict is `_r13` false, new true.
+  - On `(md :: envZ)`, `mvp_block_okb_x`, `mvp_env_okb_x` and `mvp_env_okb_n []` are all true.
+- Probe `r14/M2d.v`: all 11 cap conjuncts are true for the β key.
+- `mkall` is green, and `pa10` gives 60 names (27 `Z.*` plus primitives).
+- Next: (K), the opaque-lambda key case, then copy-field normalization (decision 3).
+
 **RESUME HERE (run 14 stage 0: measurement only, no code change; copy-field normalization and M2 blocked on a scope decision, 2026-11-11).**
 Probes `r14/M2a.v`..`M2d.v` (scratchpad). Synthetic M2 env `envZ := zbox :: nmc_mix_env` with
 `zbox (P : nat -> Type0) := zb : P O -> zbox P` (the field applies the parameter to a constructor), and the
