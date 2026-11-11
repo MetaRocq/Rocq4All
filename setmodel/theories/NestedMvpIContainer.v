@@ -490,7 +490,7 @@ Qed.
     equal on a type none of whose arguments is an inner occurrence
     ([mvp_iocc_eq_r9]), and a type recognised by [mvp_iocc] alone mentions
     the block and has a non-block inductive head ([mvp_iocc_not_r9]). *)
-Definition mvp_inner_occ (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+Definition mvp_inner_occ_s3 (Σ : global_declarations) (kn : kername) (a : term) : bool :=
   match a with
   | tInd ind _ args =>
     negb (ind.(inductive_mind) == kn) &&
@@ -511,6 +511,47 @@ Definition mvp_inner_occ (Σ : global_declarations) (kn : kername) (a : term) : 
     [fun _ : A => C (I ..)] with [A] closed and block-free.  [mvp_inner_x]
     is the class of the key arguments compiled to (a lambda over) a
     reference to an earlier copy. *)
+Definition mvp_lam_inner_occ_s3 (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  match a with
+  | tLambda _ _ _ A _ t => no_ind_occ kn A && closedn 0 A && mvp_inner_occ_s3 Σ kn t
+  | _ => false
+  end.
+
+Definition mvp_inner_x_s3 (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  mvp_inner_occ_s3 Σ kn a || mvp_lam_inner_occ_s3 Σ kn a.
+
+Definition mvp_key_arg_x_s3 (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  mvp_key_arg kn a || mvp_inner_x_s3 Σ kn a.
+
+(** Run 9, stage 4 (D1, general depth): the recogniser of an inner
+    occurrence is recursive.  An argument of an inner occurrence is a direct
+    occurrence of the block or a closed block-free term ([nested_arg]), or
+    again an inner occurrence, or a lambda with a closed block-free domain
+    over one ([mvp_inner_x], unfolded below so that the recursion is
+    structural).  The stage 3 recogniser (arguments [nested_arg] only, depth
+    2) is kept above under the suffix [_s3], with [mvp_inner_occ_of_s3]. *)
+Fixpoint mvp_inner_occ (Σ : global_declarations) (kn : kername) (a : term) {struct a} : bool :=
+  match a with
+  | tInd ind _ args =>
+    negb (ind.(inductive_mind) == kn) &&
+    match lookup_global Σ ind.(inductive_mind) with
+    | Some (InductiveDecl cdecl) =>
+      match nth_error cdecl.(ind_bodies) ind.(inductive_ind) with
+      | Some idecl =>
+        mvp_icontainer cdecl && is_nil idecl.(ind_indices) && (#|args| =? cdecl.(ind_npars)) &&
+        forallb (fun x => nested_arg kn x || (mvp_inner_occ Σ kn x ||
+          match x with
+          | tLambda _ _ _ A _ t => no_ind_occ kn A && closedn 0 A && mvp_inner_occ Σ kn t
+          | _ => false
+          end)) args &&
+        negb (forallb (no_ind_occ kn) args)
+      | None => false
+      end
+    | _ => false
+    end
+  | _ => false
+  end.
+
 Definition mvp_lam_inner_occ (Σ : global_declarations) (kn : kername) (a : term) : bool :=
   match a with
   | tLambda _ _ _ A _ t => no_ind_occ kn A && closedn 0 A && mvp_inner_occ Σ kn t
@@ -542,9 +583,29 @@ Definition mvp_iocc (Σ : global_declarations) (kn : kername) (t : term) : bool 
   | _ => false
   end.
 
-Lemma mvp_inner_occ_iocc_r9 Σ kn a : mvp_inner_occ Σ kn a = true -> mvp_iocc_r9 Σ kn a = true.
+(** The occurrence recogniser of run 9 stage 3, kept literally. *)
+Definition mvp_iocc_s3 (Σ : global_declarations) (kn : kername) (t : term) : bool :=
+  match t with
+  | tInd ind _ args =>
+    negb (ind.(inductive_mind) == kn) &&
+    match lookup_global Σ ind.(inductive_mind) with
+    | Some (InductiveDecl cdecl) =>
+      match nth_error cdecl.(ind_bodies) ind.(inductive_ind) with
+      | Some idecl =>
+        mvp_icontainer cdecl &&
+        (#|args| =? cdecl.(ind_npars) + #|idecl.(ind_indices)|) &&
+        forallb (mvp_key_arg_x_s3 Σ kn) (firstn cdecl.(ind_npars) args) &&
+        forallb (no_ind_occ kn) (skipn cdecl.(ind_npars) args)
+      | None => false
+      end
+    | _ => false
+    end
+  | _ => false
+  end.
+
+Lemma mvp_inner_occ_s3_iocc_r9 Σ kn a : mvp_inner_occ_s3 Σ kn a = true -> mvp_iocc_r9 Σ kn a = true.
 Proof.
-  rewrite /mvp_inner_occ /mvp_iocc_r9. destruct a; try discriminate.
+  rewrite /mvp_inner_occ_s3 /mvp_iocc_r9. destruct a; try discriminate.
   destruct (negb _); [|discriminate]. cbn [andb].
   destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
   destruct (nth_error _ _) as [idecl|]; try discriminate.
@@ -566,7 +627,7 @@ Qed.
 
 Lemma mvp_inner_occ_occ Σ kn a : mvp_inner_occ Σ kn a = true -> no_ind_occ kn a = false.
 Proof.
-  rewrite /mvp_inner_occ. destruct a; try discriminate.
+  destruct a; try discriminate. cbn [mvp_inner_occ].
   destruct (negb _); [|discriminate]. cbn [andb].
   destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
   destruct (nth_error _ _) as [idecl|]; try discriminate.
@@ -576,13 +637,13 @@ Qed.
 Lemma mvp_inner_occ_not_key Σ kn a : mvp_inner_occ Σ kn a = true -> mvp_key_arg kn a = false.
 Proof.
   intros h. have ho := mvp_inner_occ_occ _ _ _ h. move: h ho.
-  rewrite /mvp_inner_occ /mvp_key_arg /nested_arg. destruct a; try discriminate.
+  rewrite /mvp_key_arg /nested_arg. destruct a; try discriminate. cbn [mvp_inner_occ].
   destruct (inductive_mind ind == kn) eqn:ek; [discriminate|]. intros _ ho.
   rewrite ho /= ek /=. reflexivity.
 Qed.
 
-(** Run 9, stage 2: what the recogniser of an inner occurrence gives. *)
-Lemma mvp_inner_occ_inv Σ kn ind u args : mvp_inner_occ Σ kn (tInd ind u args) = true ->
+(** Run 9, stage 2: what the stage 3 recogniser of an inner occurrence gives. *)
+Lemma mvp_inner_occ_s3_inv Σ kn ind u args : mvp_inner_occ_s3 Σ kn (tInd ind u args) = true ->
   exists cdecl idecl, lookup_global Σ ind.(inductive_mind) = Some (InductiveDecl cdecl) /\
     nth_error cdecl.(ind_bodies) ind.(inductive_ind) = Some idecl /\ idecl.(ind_indices) = [] /\
     #|args| = cdecl.(ind_npars) /\ forallb (nested_arg kn) args = true.
@@ -598,13 +659,21 @@ Proof.
   - apply Nat.eqb_eq. exact h3.
 Qed.
 
-Lemma mvp_inner_occ_arg Σ kn ind u args a : mvp_inner_occ Σ kn (tInd ind u args) = true -> In a args ->
-  mvp_inner_occ Σ kn a = false.
+(** Stage 4: what the recursive recogniser of an inner occurrence gives. *)
+Lemma mvp_inner_occ_inv Σ kn ind u args : mvp_inner_occ Σ kn (tInd ind u args) = true ->
+  exists cdecl idecl, lookup_global Σ ind.(inductive_mind) = Some (InductiveDecl cdecl) /\
+    nth_error cdecl.(ind_bodies) ind.(inductive_ind) = Some idecl /\ idecl.(ind_indices) = [] /\
+    #|args| = cdecl.(ind_npars) /\ forallb (fun x => nested_arg kn x || mvp_inner_x Σ kn x) args = true.
 Proof.
-  intros h ha. destruct (mvp_inner_occ_inv _ _ _ _ _ h) as (_ & _ & _ & _ & _ & _ & hn).
-  destruct (mvp_inner_occ Σ kn a) eqn:e; [|reflexivity].
-  have hk := mvp_inner_occ_not_key _ _ _ e.
-  move: hn => /forallb_forall /(_ a ha) hna. rewrite /mvp_key_arg hna in hk. discriminate.
+  cbn [mvp_inner_occ]. intros h. apply andb_prop in h as [_ h]. revert h.
+  destruct (lookup_global Σ (inductive_mind ind)) as [[|cdecl]|] eqn:hl; try discriminate.
+  destruct (nth_error (ind_bodies cdecl) (inductive_ind ind)) as [idecl|] eqn:hb; [|discriminate].
+  intros h.
+  apply andb_prop in h as [h _]. apply andb_prop in h as [h h4]. apply andb_prop in h as [h h3].
+  apply andb_prop in h as [_ h2].
+  exists cdecl, idecl. split; [reflexivity|]. split; [exact hb|]. split; [|split; [|exact h4]].
+  - revert h2. destruct (ind_indices idecl); [reflexivity|discriminate].
+  - apply Nat.eqb_eq. exact h3.
 Qed.
 
 Lemma mvp_lam_inner_occ_inv Σ kn a : mvp_lam_inner_occ Σ kn a = true ->
@@ -630,7 +699,7 @@ Proof.
   cbn [orb]. intros h. have ho := mvp_inner_x_occ Σ kn a. rewrite /mvp_inner_x e h in ho. specialize (ho eq_refl).
   destruct (mvp_lam_inner_occ_inv _ _ _ h) as (na & sA & sS & A & S & t & -> & _ & _ & ht).
   rewrite /mvp_key_arg /nested_arg ho /= !orb_false_r.
-  move: ht. rewrite /mvp_inner_occ. destruct t; try discriminate.
+  move: ht. destruct t; try discriminate. cbn [mvp_inner_occ].
   destruct (inductive_mind ind == kn) eqn:ek; [discriminate|]. intros _. cbn.
   by rewrite ek /= andb_false_r.
 Qed.
@@ -714,7 +783,54 @@ Qed.
 
 (** An inner occurrence is an occurrence (stage 4: through any depth). *)
 Lemma mvp_inner_occ_iocc Σ kn a : mvp_inner_occ Σ kn a = true -> mvp_iocc Σ kn a = true.
-Proof. intros h. exact (mvp_iocc_of_r9 _ _ _ (mvp_inner_occ_iocc_r9 _ _ _ h)). Qed.
+Proof.
+  destruct a; try discriminate. intros h.
+  destruct (mvp_inner_occ_inv _ _ _ _ _ h) as (cdecl & idecl & hl & hb & hi & hn & ha).
+  move: h. cbn [mvp_inner_occ]. rewrite hl hb.
+  move=> /andP [hne /andP [/andP [/andP [/andP [hc _] _] _] _]].
+  rewrite /mvp_iocc hne hl hb hc hi /= -hn Nat.add_0_r Nat.eqb_refl firstn_all skipn_all /= andb_true_r.
+  apply forallb_forall => x hx. rewrite /mvp_key_arg_x /mvp_key_arg.
+  destruct (orP (proj1 (forallb_forall _ _) ha x hx)) as [h1|h1]; rewrite h1; [reflexivity|by rewrite !orb_true_r].
+Qed.
+
+(** Stage 4: the stage 3 recogniser only narrows the present one. *)
+Lemma mvp_inner_occ_of_s3 Σ kn a : mvp_inner_occ_s3 Σ kn a = true -> mvp_inner_occ Σ kn a = true.
+Proof.
+  destruct a; try discriminate. rewrite /mvp_inner_occ_s3. cbn [mvp_inner_occ].
+  destruct (negb _); [|discriminate]. cbn [andb].
+  destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
+  destruct (nth_error _ _) as [idecl|]; try discriminate.
+  move=> /andP [/andP [h1 h2] h3]. rewrite h1 h3 andb_true_r /=.
+  apply forallb_forall => x hx. by rewrite (proj1 (forallb_forall _ _) h2 x hx).
+Qed.
+
+Lemma mvp_lam_inner_occ_of_s3 Σ kn a : mvp_lam_inner_occ_s3 Σ kn a = true -> mvp_lam_inner_occ Σ kn a = true.
+Proof.
+  destruct a; try discriminate. cbn. move=> /andP [h1 h2]. by rewrite h1 (mvp_inner_occ_of_s3 _ _ _ h2).
+Qed.
+
+Lemma mvp_inner_x_of_s3 Σ kn a : mvp_inner_x_s3 Σ kn a = true -> mvp_inner_x Σ kn a = true.
+Proof.
+  rewrite /mvp_inner_x_s3 /mvp_inner_x. move=> /orP [h|h].
+  - by rewrite (mvp_inner_occ_of_s3 _ _ _ h).
+  - by rewrite (mvp_lam_inner_occ_of_s3 _ _ _ h) orb_true_r.
+Qed.
+
+Lemma mvp_key_arg_x_of_s3 Σ kn a : mvp_key_arg_x_s3 Σ kn a = true -> mvp_key_arg_x Σ kn a = true.
+Proof.
+  rewrite /mvp_key_arg_x_s3 /mvp_key_arg_x. move=> /orP [h|h]; [by rewrite h|].
+  by rewrite (mvp_inner_x_of_s3 _ _ _ h) orb_true_r.
+Qed.
+
+Lemma mvp_iocc_of_s3 Σ kn t : mvp_iocc_s3 Σ kn t = true -> mvp_iocc Σ kn t = true.
+Proof.
+  rewrite /mvp_iocc_s3 /mvp_iocc. destruct t; try discriminate.
+  destruct (negb _); [|discriminate]. cbn [andb].
+  destruct (lookup_global _ _) as [[|cdecl]|]; try discriminate.
+  destruct (nth_error _ _) as [idecl|]; try discriminate.
+  move=> /andP [/andP [-> hk] ->]. rewrite andb_true_r /=.
+  apply forallb_forall. intros a ha. exact (mvp_key_arg_x_of_s3 Σ kn a (proj1 (forallb_forall _ _) hk a ha)).
+Qed.
 
 Lemma mvp_iocc_spec Σ kn t :
   mvp_iocc Σ kn t <->

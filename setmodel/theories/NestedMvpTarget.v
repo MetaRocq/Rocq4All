@@ -775,25 +775,6 @@ Proof.
   rewrite -mvp_occurrence_k in ho. exact (mvp_occurrence_ok _ _ _ _ _ _ h2 ho).
 Qed.
 
-(** Stage 4a (D1): while the recogniser is the run 9 stage 3 one, an inner
-    key is read off the inner occurrence of a key argument of a field (no
-    step below an inner occurrence, [mvp_reach_inner_s3]). *)
-Lemma mvp_inner_keys_inv k : In k (mvp_inner_keys Σ kn target md) ->
-  exists b c Ξ1 d Ξ2 ind' u' args' a n t' ind g, In b md.(ind_bodies) /\ In c b.(ind_ctors) /\
-    List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 /\ d.(decl_type) = tInd ind' u' args' /\ In a args' /\
-    mvp_inner_view Σ kn #|Ξ1| a = Some (n, t') /\ mvp_occurrence0 Σ kn target g (n + #|Ξ1|) t' = Some (ind, k).
-Proof.
-  intros hk.
-  destruct (mvp_inner_keys_inv0 Σ kn target md k hk) as (b & c & i & d & q1 & t1 & q2 & t2 & ind0 & hb & hc & hi & hst & hr & ho).
-  destruct hst as (ind' & u' & args' & a & n & hd & _ & ha & hv & ->).
-  have hocc : mvp_inner_occ Σ kn t1 = true by eapply mvp_inner_view_occ; exact hv.
-  have [e1 e2] : q2 = n + i /\ t2 = t1 by eapply mvp_reach_inner_s3; [exact hocc|exact hr].
-  subst q2 t2. rewrite mvp_occ_k_r9 in ho; [exact (mvp_inner_occ_iocc_r9 _ _ _ hocc)|].
-  edestruct nth_error_split as (Ξ1 & Ξ2 & e & hl); [exact hi|]. subst i.
-  exists b, c, Ξ1, d, Ξ2, ind', u', args', a, n, t1, ind0, (mvp_first_occ Σ kn (List.rev c.(cstr_args))).
-  repeat split; try assumption. exact (mvp_in_firstn _ _ _ ha).
-Qed.
-
 Lemma mvp_keys_ok : mvp_source_okb md -> forall k, In k (mvp_keys Σ kn target md) -> mvp_key_ok k.
 Proof.
   intros hs k hk. apply mvp_dedup_incl in hk. apply in_app_or in hk as [hk|hk].
@@ -851,32 +832,6 @@ Qed.
 
 (** Run 9: a key is read off a field whose type is the occurrence, or (an
     inner key) off a key argument of a field whose type is an occurrence. *)
-Lemma mvp_keys_inv k : In k (mvp_keys Σ kn target md) ->
-  exists b c Ξ1 d Ξ2 ind args, In b md.(ind_bodies) /\ In c b.(ind_ctors) /\
-    List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 /\
-    (d.(decl_type) = tInd ind k.1.2 args \/
-     exists ind' u' args' a, d.(decl_type) = tInd ind' u' args' /\ In a args' /\
-       (a = tInd ind k.1.2 args \/ exists na sA sS A B, a = tLambda na sA sS A B (tInd ind k.1.2 args))) /\
-    ind.(inductive_mind) = k.1.1 /\ k.1.1 <> kn.
-Proof.
-  intros hk. apply mvp_dedup_incl in hk. apply in_app_or in hk as [hk|hk].
-  { destruct (mvp_inner_keys_inv0 Σ kn target md k hk) as (b & c & i & d & q1 & t1 & q2 & t2 & ind0 & hb & hc & hi & hst & hr & ho).
-    destruct hst as (ind' & u' & args' & a & n & hd & _ & ha & hi' & ->).
-    have hocc : mvp_inner_occ Σ kn t1 = true by eapply mvp_inner_view_occ; exact hi'.
-    have [e1 e2] : q2 = n + i /\ t2 = t1 by eapply mvp_reach_inner_s3; [exact hocc|exact hr].
-    subst q2 t2. rewrite -mvp_occurrence_k in ho.
-    destruct (mvp_occurrence_inv _ _ _ _ _ ho) as (args & ea & hm & hne). subst t1.
-    edestruct nth_error_split as (Ξ1 & Ξ2 & e & hl); [exact hi|].
-    exists b, c, Ξ1, d, Ξ2, ind0, args. repeat split; try assumption. right. exists ind', u', args', a.
-    split; [exact hd|split; [exact (mvp_in_firstn _ _ _ ha)|]]. clear hi. rename hi' into hi.
-    destruct (mvp_inner_view_inv _ _ _ _ _ _ hi) as [(_ & e' & _)|(_ & _ & _ & na & sA & sS & A & B & e')].
-    - left. by symmetry.
-    - right. by exists na, sA, sS, A, B. }
-  apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [b [<- hb]].
-  apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [c [<- hc]].
-  destruct (mvp_field_keys_inv _ _ _ _ hk) as (Ξ1 & d & Ξ2 & ind & args & e & hd & h).
-  exists b, c, Ξ1, d, Ξ2, ind, args. repeat split; try assumption; try apply h. now left.
-Qed.
 (** Run 9 stage 4 (D1): every key is the compiled key of an occurrence
     reachable from a source field (general depth). *)
 Lemma mvp_keys_inv_reach k : In k (mvp_keys Σ kn target md) ->

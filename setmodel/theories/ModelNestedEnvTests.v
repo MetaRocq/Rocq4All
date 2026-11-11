@@ -3233,13 +3233,6 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     /\ r9_verdicts (r9_block2 (cvc_list r9_T) (cvc_list (cvc_list r9_T))) = (true, true, true)
     /\ r9_verdicts (r9_block2 (cvc_list (cvc_list r9_T)) (cvc_list (cvc_list r9_T))) = (true, true, true).
   Proof. repeat split; vm_compute; reflexivity. Qed.
-  (** Refused neighbours: depth 3 ([list (list (list T))]: the argument of
-      an inner occurrence must be a direct occurrence or block-free), an
-      inner occurrence with a key lambda ([list (pbox (fun _ => T))]). *)
-  Example r9_refused_neighbours :
-    r9_verdicts (r9_block (cvc_list (cvc_list (cvc_list r9_T)))) = (false, false, false)
-    /\ r9_verdicts (r9_block (cvc_list (kidx_pbox (r9_lam r9_T)))) = (false, false, false).
-  Proof. repeat split; vm_compute; reflexivity. Qed.
   (** Previously accepted neighbours keep their verdict and their target:
       a block-free nested argument is no inner occurrence. *)
   Example r9_prev_accepted : r9_verdicts (r9_block (cvc_list (cvc_list nmc_nat))) = (true, true, true)
@@ -3279,18 +3272,93 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     /\ r9_compile (r9_block (kidx_pbox (r9_lam (cvc_list nmc_nat))))
        = r9_compile_prev (r9_block (kidx_pbox (r9_lam (cvc_list nmc_nat)))).
   Proof. repeat split; vm_compute; reflexivity. Qed.
-  (** Refused neighbours of ML1: the milestone ML2
-      ([list (pbox (fun _ => list T))]: an inner occurrence whose argument
-      is itself a lambda over an inner occurrence), depth 2 under the
-      lambda, a lambda under the lambda, and two lambdas. *)
-  Example r9_ML1_refused :
-    r9_verdicts (r9_block (cvc_list (kidx_pbox (r9_lam (cvc_list r9_T))))) = (false, false, false)
-    /\ r9_verdicts (r9_block (kidx_pbox (r9_lam (cvc_list (cvc_list r9_T))))) = (false, false, false)
-    /\ r9_verdicts (r9_block (kidx_pbox (r9_lam (kidx_pbox (r9_lam r9_T))))) = (false, false, false)
-    /\ r9_verdicts (r9_block (kidx_pbox (r9_lam (r9_lam (cvc_list r9_T))))) = (false, false, false).
-  Proof. repeat split; vm_compute; reflexivity. Qed.
   (** The stage 2 targets are those of stage 2: [K] still has the target of
       its hand block ([r9_K_target_hand] above), and its keys are unchanged
       ([r9_K_keys]). *)
+
+
+  (** ** Run 9 stage 4: general-depth key enumeration (D1).
+
+      The inner occurrences of a key argument are now recognised at any
+      depth (recursive [mvp_inner_occ]), and the keys are enumerated by an
+      append-only traversal, inner keys first.  ML2 [list (pbox (fun _ =>
+      list T))], [list (list (list T))] and [pbox (fun _ => list (list T))]
+      are accepted, each with the target of its fully un-nested hand block
+      (equal up to names); the neighbours stay refused. *)
+  Definition r9_I j := tInd (mkInd nm_source j) [] [].
+  Definition r9_ML2 := r9_block (cvc_list (kidx_pbox (r9_lam (cvc_list r9_T)))).
+  Definition r9_ML2_hand := nested_declaration_block nm_source Monomorphic_ctx []
+    [r9_view "ListTree" [("lnode", r9_arg (r9_I 3) (ncv_result []))];
+     r9_view "L1" [("lnil", ncv_result []); ("lcons", r9_arg r9_T (r9_arg (r9_I 1) (ncv_result [])))];
+     r9_view "P" [("pb", r9_arg nmc_nat (r9_arg (r9_I 1) (ncv_result [])))];
+     r9_view "L2" [("lnil2", ncv_result []); ("lcons2", r9_arg (r9_I 2) (r9_arg (r9_I 3) (ncv_result [])))]] [].
+  Definition r9_D3 := r9_block (cvc_list (cvc_list (cvc_list r9_T))).
+  Definition r9_D3_hand := nested_declaration_block nm_source Monomorphic_ctx []
+    [r9_view "ListTree" [("lnode", r9_arg (r9_I 3) (ncv_result []))];
+     r9_view "L1" [("lnil", ncv_result []); ("lcons", r9_arg r9_T (r9_arg (r9_I 1) (ncv_result [])))];
+     r9_view "L2" [("lnil2", ncv_result []); ("lcons2", r9_arg (r9_I 1) (r9_arg (r9_I 2) (ncv_result [])))];
+     r9_view "L3" [("lnil3", ncv_result []); ("lcons3", r9_arg (r9_I 2) (r9_arg (r9_I 3) (ncv_result [])))]] [].
+  Definition r9_PL2 := r9_block (kidx_pbox (r9_lam (cvc_list (cvc_list r9_T)))).
+  Definition r9_PL2_hand := nested_declaration_block nm_source Monomorphic_ctx []
+    [r9_view "ListTree" [("lnode", r9_arg (r9_I 3) (ncv_result []))];
+     r9_view "L1" [("lnil", ncv_result []); ("lcons", r9_arg r9_T (r9_arg (r9_I 1) (ncv_result [])))];
+     r9_view "L2" [("lnil2", ncv_result []); ("lcons2", r9_arg (r9_I 1) (r9_arg (r9_I 2) (ncv_result [])))];
+     r9_view "P" [("pb", r9_arg nmc_nat (r9_arg (r9_I 2) (ncv_result [])))]] [].
+  Example r9_ML2_keys : mvp_keys pbox_env nm_source r9_tg r9_ML2
+    = [(nmc_list_name, [], [tInd (mkInd r9_tg 0) [] []]);
+       (pbox_name, [], [r9_lam (tInd (mkInd r9_tg 1) [] [])]);
+       (nmc_list_name, [], [tInd (mkInd r9_tg 2) [] []])].
+  Proof. vm_compute; reflexivity. Qed.
+  Example r9_ML2_accepted : r9_verdicts r9_ML2 = (true, true, true)
+    /\ r9_verdicts r9_ML2_hand = (true, true, true)
+    /\ eqb (r9_shape (r9_compile r9_ML2)) (r9_shape (r9_compile r9_ML2_hand)) = true
+    /\ r9_compile r9_ML2_hand = r9_compile_prev r9_ML2_hand
+    /\ mvp_copies_validb pbox_env nm_source r9_tg r9_ML2 = true
+    /\ E.TauCorr.tau_block_okb r9_tg (r9_compile r9_ML2) = true
+    /\ mvp_nested_okb pbox_env nm_source r9_ML2 = false.
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  Example r9_D3_accepted : r9_verdicts r9_D3 = (true, true, true)
+    /\ r9_verdicts r9_D3_hand = (true, true, true)
+    /\ eqb (r9_shape (r9_compile r9_D3)) (r9_shape (r9_compile r9_D3_hand)) = true
+    /\ r9_compile r9_D3_hand = r9_compile_prev r9_D3_hand
+    /\ mvp_keys pbox_env nm_source r9_tg r9_D3
+       = [(nmc_list_name, [], [tInd (mkInd r9_tg 0) [] []]);
+          (nmc_list_name, [], [tInd (mkInd r9_tg 1) [] []]);
+          (nmc_list_name, [], [tInd (mkInd r9_tg 2) [] []])].
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  Example r9_PL2_accepted : r9_verdicts r9_PL2 = (true, true, true)
+    /\ r9_verdicts r9_PL2_hand = (true, true, true)
+    /\ eqb (r9_shape (r9_compile r9_PL2)) (r9_shape (r9_compile r9_PL2_hand)) = true
+    /\ r9_compile r9_PL2_hand = r9_compile_prev r9_PL2_hand.
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Sharing at depth: deep keys shared with shallower fields, in either order. *)
+  Example r9_deep_shared :
+    r9_verdicts (r9_block2 (cvc_list (kidx_pbox (r9_lam (cvc_list r9_T)))) (cvc_list r9_T)) = (true, true, true)
+    /\ r9_verdicts (r9_block2 (cvc_list (cvc_list r9_T)) (cvc_list (cvc_list (cvc_list r9_T)))) = (true, true, true)
+    /\ r9_verdicts (r9_block2 (kidx_pbox (r9_lam (cvc_list r9_T))) (cvc_list (kidx_pbox (r9_lam (cvc_list r9_T))))) = (true, true, true)
+    /\ mvp_keys pbox_env nm_source r9_tg (r9_block2 (cvc_list (cvc_list r9_T)) (cvc_list (cvc_list (cvc_list r9_T))))
+       = mvp_keys pbox_env nm_source r9_tg r9_D3.
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Refused neighbours: a direct occurrence under a lambda inside a list
+      ([list (pbox (fun _ => T))]), a lambda directly under a lambda
+      (two pbox levels and two binders), and index/parameter misuse. *)
+  Example r9_s4_refused :
+    r9_verdicts (r9_block (cvc_list (kidx_pbox (r9_lam r9_T)))) = (false, false, false)
+    /\ r9_verdicts (r9_block (kidx_pbox (r9_lam (kidx_pbox (r9_lam r9_T))))) = (false, false, false)
+    /\ r9_verdicts (r9_block (kidx_pbox (r9_lam (r9_lam (cvc_list r9_T))))) = (false, false, false)
+    /\ r9_verdicts (r9_block (cvc_list (kidx_pbox (r9_lam (kidx_pbox (r9_lam r9_T)))))) = (false, false, false).
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  (** Previous targets unchanged: on the stage 2/3 blocks the traversal
+      yields the stage 3 inner keys ([mvp_inner_keys_eq_s3] in the large),
+      and the stage 2/3 hand-block equalities above still hold. *)
+  Example r9_s4_prev :
+    mvp_inner_keys pbox_env nm_source r9_tg r9_K = mvp_inner_keys_s3 pbox_env nm_source r9_tg r9_K
+    /\ mvp_inner_keys pbox_env nm_source r9_tg r9_ML1 = mvp_inner_keys_s3 pbox_env nm_source r9_tg r9_ML1
+    /\ mvp_inner_keys pbox_env nm_source r9_tg (r9_block2 (kidx_pbox (r9_lam (cvc_list r9_T))) (cvc_list (cvc_list r9_T)))
+       = mvp_inner_keys_s3 pbox_env nm_source r9_tg (r9_block2 (kidx_pbox (r9_lam (cvc_list r9_T))) (cvc_list (cvc_list r9_T)))
+    /\ eqb (r9_shape (r9_compile r9_K)) (r9_shape (r9_compile r9_hand)) = true
+    /\ eqb (r9_shape (r9_compile r9_ML1)) (r9_shape (r9_compile r9_ML1_hand)) = true
+    /\ r9_compile (r9_block (kidx_pbox (r9_lam r9_T))) = r9_compile_prev (r9_block (kidx_pbox (r9_lam r9_T))).
+  Proof. repeat split; vm_compute; reflexivity. Qed.
 
 End ModelNestedEnvTests.
