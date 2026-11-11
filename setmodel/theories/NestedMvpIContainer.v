@@ -712,6 +712,10 @@ Proof.
     [exact (mvp_iocc_r9_not_s2 _ _ _ e h1)|exact (mvp_iocc_not_r9 _ _ _ h e)].
 Qed.
 
+(** An inner occurrence is an occurrence (stage 4: through any depth). *)
+Lemma mvp_inner_occ_iocc Σ kn a : mvp_inner_occ Σ kn a = true -> mvp_iocc Σ kn a = true.
+Proof. intros h. exact (mvp_iocc_of_r9 _ _ _ (mvp_inner_occ_iocc_r9 _ _ _ h)). Qed.
+
 Lemma mvp_iocc_spec Σ kn t :
   mvp_iocc Σ kn t <->
   exists ind u args cdecl idecl,
