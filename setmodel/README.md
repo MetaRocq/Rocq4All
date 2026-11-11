@@ -819,6 +819,11 @@ New gate classes `mvp_lamccopyref_arg_mb` (argument) and `mvp_beta_ccopyb` (β-f
 old frozen (`mvp_arg_r10_capb`, `mvp_beta_alt_r10`); typing `mvp_beta_redcc_typed`, `copy_arg_tgt`; tau
 `tau_inner_arg` lambda case. Handoff: "run 11 stage 2 DONE".
 
+Item 3, run 11 stage 3 (2026-11-11), measurement only: a β/δβ-redex field normalizing to a C1/C4 nested
+occurrence is accepted by `_n`; still refused: (U) a lift around a container occurrence, and a new piece (D),
+containers with a dependent parameter telescope (`sigT (A) (P : A -> Type)`), because each key argument is
+checked against the raw (closed) parameter type. M1-M3 all need (D) and (U). Handoff: "run 11 stage 3".
+
 `ModelRealizedEnvironment.v` proves typing/conversion soundness and conditional
 consistency for an explicit semantic environment satisfying the full model
 contract. Successful emission reading constructs that contract for the ordinary
