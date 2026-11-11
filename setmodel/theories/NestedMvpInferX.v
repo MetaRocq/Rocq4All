@@ -30,8 +30,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes UniversesDec Environment EnvironmentTyping Reflect.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
   PCUICTyping PCUICCumulativitySpec PCUICWfUniverses PCUICEquality.
-From MetaRocq.PCUIC Require Import PCUICAnnotatedSpine.
-From MetaRocq.SetModel Require Import NestedMvpNorm.
+From MetaRocq.PCUIC Require Import PCUICAnnotatedSpine PCUICUnivSubst.
+From MetaRocq.SetModel Require Import NestedMvpNorm NestedMvpInfer.
 Set Default Goal Selector "!".
 
 Section InferX.
@@ -477,3 +477,78 @@ Proof.
 Qed.
 End Sound.
 End InferX.
+
+(** ** Hole abstraction (run 15, K')
+
+    [mvp_habs H k t] replaces, under [k] binders, every subterm equal to
+    [lift0 k H] by the variable [tRel k] and shifts the other free
+    variables at or above [k] by one: it is [lift 1 k] with a hook.  It is
+    untrusted: the gate checks the round trip [subst [H] 0 (mvp_habs H 0 a)
+    = a] syntactically, so no property of [mvp_habs] is ever used. *)
+Fixpoint mvp_habs (H : term) (k : nat) (t : term) : term :=
+  if t == lift0 k H then tRel k else
+  match t with
+  | tRel i => tRel (if Nat.leb k i then S i else i)
+  | tEvar ev args => tEvar ev (List.map (mvp_habs H k) args)
+  | tUp s s' A => tUp s s' (mvp_habs H k A)
+  | tLambda na sA sB T C M =>
+      tLambda na sA sB (mvp_habs H k T) (mvp_habs H (S k) C) (mvp_habs H (S k) M)
+  | tApp na sA sB A B u v =>
+      tApp na sA sB (mvp_habs H k A) (mvp_habs H (S k) B) (mvp_habs H k u) (mvp_habs H k v)
+  | tProd na sA sB A B => tProd na sA sB (mvp_habs H k A) (mvp_habs H (S k) B)
+  | tLetIn na sB b t b' T =>
+      tLetIn na sB (mvp_habs H k b) (mvp_habs H k t) (mvp_habs H (S k) b') (mvp_habs H (S k) T)
+  | tCase ind p c brs =>
+    let p' := map_predicate_k id (mvp_habs H) k p in
+    let brs' := map_branches_k (mvp_habs H) id k brs in
+    tCase ind p' (mvp_habs H k c) brs'
+  | tInd ind ui args => tInd ind ui (List.map (mvp_habs H k) args)
+  | tConstruct ind c ui args => tConstruct ind c ui (List.map (mvp_habs H k) args)
+  | tProj p ui pars s c => tProj p ui (List.map (mvp_habs H k) pars) s (mvp_habs H k c)
+  | tFix mfix idx =>
+    let k' := List.length mfix + k in
+    tFix (List.map (map_def (mvp_habs H k) (mvp_habs H k')) mfix) idx
+  | tCoFix mfix idx =>
+    let k' := List.length mfix + k in
+    tCoFix (List.map (map_def (mvp_habs H k) (mvp_habs H k')) mfix) idx
+  | tPrim p => tPrim (map_prim (mvp_habs H k) p)
+  | x => x
+  end.
+
+(** The hole binder: relevant, anonymous. *)
+Definition mvp_hole_name : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.
+
+Definition mvp_hole_decl (s : sort) : context_decl := vass mvp_hole_name (Sort.super s) (tSort s).
+
+Lemma mvp_sort_free_closedu k s : mvp_sort_free s -> closedu k (tSort s).
+Proof.
+  destruct s as [| |u]; cbn; try done.
+  intros h. move/LevelExprSet.for_all_spec: h => h.
+  apply/LevelExprSet.for_all_spec. intros x hx. specialize (h x hx). cbn in h.
+  destruct x as [l n]. cbn in *. move: h. case: eqb_spec => [-> _|]; [reflexivity|discriminate].
+Qed.
+
+Lemma mvp_super_relevant s : relevance_of_sort (Sort.super s) = Relevant.
+Proof. by destruct s. Qed.
+
+Section HoleSound.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {gcc : PCUICGuardSpecification.GuardCheckerCorrect}.
+Context (Σ : global_env_ext) (wfΣ : wf Σ) (lk : kername -> option global_decl)
+  (hlk : forall k, lk k = lookup_env Σ.1 k).
+
+Lemma mvp_sort_free_wf_sort s : mvp_sort_free s -> wf_sort Σ s.
+Proof. intros h. apply/wf_sort_reflect. exact (mvp_sort_free_wf Σ s h). Qed.
+
+(** A term checked by [mvp_check_x] (closed sorts, monomorphic instances)
+    under one hole variable of type [Type_s] is typed there. *)
+Lemma mvp_check_x_hole_sound Γ s t T : mvp_sort_free s -> wf_local Σ Γ ->
+  mvp_check_x lk mvp_mono_inst mvp_sort_free (Γ ,, mvp_hole_decl s) t T ->
+  Σ ;;; Γ ,, mvp_hole_decl s |- t : T.
+Proof.
+  intros hs hw hc. apply (mvp_check_x_sound lk mvp_mono_inst mvp_sort_free Σ wfΣ hlk (mvp_mono_inst_sound Σ)
+    mvp_sort_free_wf_sort); [exact hc|].
+  apply localenv_cons_abs; [exact hw|]. apply mvp_vass_typing; [exact (mvp_super_relevant s)|].
+  apply type_Sort; [exact hw|exact (mvp_sort_free_wf_sort s hs)].
+Qed.
+End HoleSound.
