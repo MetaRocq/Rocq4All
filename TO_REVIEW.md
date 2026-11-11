@@ -5934,7 +5934,9 @@ truncated constructor list, so it stays.
 **State.** The full mode passes: 19 typing constructors accepted, all
 exhaustive and block fixtures pass, including the two fixtures of note 108.
 
-## 115. The arity lift branch is rebased onto the mode free upstream (decided, to review, 2026-11-11)
+## 115. The arity lift branch is rebased onto the mode free upstream (RULED 2026-11-11)
+
+Ruling (user, 2026-11-11): "go with 115, delete trans_nonlambda_source"
 
 **Problem.** `arity-lift` (41 commits on the merge base `9b2008b03`) had to be
 rebased onto `origin/fully-annotated-syntax` at `98e8e0c1d` (14 commits). Since
@@ -6043,13 +6045,16 @@ they have now.
 
 4. Upstream's `trans_nonlambda_source`
    (`template-cumulativity-checker/TemplateConversionDeltaHeightSoundness.v`)
-   excluded lambdas and sort lifts; it now excludes arity lifts too, since
-   an arity lift erases to its body, which may be a lambda:
+   is deleted, by the ruling above. It said that a term which is neither a
+   lambda nor a sort lift does not erase to a lambda:
 
-       (match t with tLambda _ _ _ _ _ _ | tUp _ _ _ => False | _ => True end) -> ...
-       (match t with tLambda _ _ _ _ _ _ | tUp _ _ _ | tUpA _ _ _ => False | _ => True end) -> ...
+       (match t with tLambda _ _ _ _ _ _ | tUp _ _ _ => False | _ => True end) ->
+       Ast.isLambda (trans t) = false
 
-   The lemma is no longer used (item 2 of the next list).
+   This is false at an arity lift, which erases to its body, and its only
+   caller, `beta_apply_single_sound`, no longer uses it (item 2 of the next
+   list). The rebase first kept it with `tUpA _ _ _` added to the excluded
+   shapes; with no caller left it is removed instead.
 
 5. Upstream's delta height lemmas take one argument fewer. In the same file
    `beta_apply_single_sound`, `expose_beta_sound`, `unfold_beta_sound`,
