@@ -10026,6 +10026,26 @@ every downstream proof ported (green, acceptance unchanged). 4b: recursive `mvp_
 `mvp_inner_occ_s3`, old -> new), tau induction, ML2 and neighbours. 4c: `_s3` freeze and
 `mvp_compile = mvp_compile_s3` under "every inner occurrence of the source has `nested_arg` arguments".
 
+**Revision during implementation (stage 4a, as built).** Phase 2 is NOT a fold: `mvp_keys` keeps its text
+`mvp_dedup (mvp_inner_keys ++ concat (.. mvp_ctor_keys ..))`, and the references inside keys are taken against
+`mvp_inner_keys` (phase 1 result), not `mvp_keys`: `mvp_arg_c` uses `mvp_occ_k mvp_inner_keys` and
+`mvp_base_in mvp_inner_keys`, so `mvp_occurrence_k : mvp_occurrence = mvp_occ_k mvp_inner_keys`. No circularity
+(phase 1 does not read `mvp_keys`), `mvp_keys_eq` is not needed (definitional), `mvp_base_inner` keeps its
+statement (proof now uses `mvp_inner_keys_nodup` from (N)), and downstream unfoldings of `mvp_keys` are untouched.
+`mvp_visit_arg` is defined in the inline (non-`mvp_inner_view`) form so that `mvp_visit_eq` is by conversion;
+the view form is the lemma `mvp_visit_arg_view`. Proved in NestedMvpCompile.v: `mvp_occ_k_eq`,
+`mvp_occurrence_k`, `mvp_occ_ind` (term induction through key arguments and lambda bodies), `mvp_step`,
+`mvp_reach` (+ `_trans`, `_inv`), `mvp_closed_keys`, `mvp_covered`, `mvp_base_in_app` (B), `mvp_occ_k_stable` (S),
+`mvp_closed_ext`/`mvp_covered_ext`, `mvp_add_*`, `mvp_fold_app` (P), `mvp_visit_spec` (V+N), `mvp_visit_args_spec`,
+`mvp_fields_visit_spec`, `mvp_inner_keys_spec`, `mvp_inner_keys_nodup`, `mvp_inner_keys_complete0`,
+`mvp_inner_keys_inv0` (reach form), `mvp_step_inner_s3`/`mvp_reach_inner_s3` (collapse while the recogniser is
+s3), `mvp_occ_k_r9`, and the 4a equalities `mvp_inner_keys_eq_s3 : mvp_inner_keys = mvp_inner_keys_s3`,
+`mvp_arg_c_eq_s3`, `mvp_occurrence_eq_s3` (old definitions kept as `mvp_inner_keys_s3`, `mvp_arg_c_s3`).
+Restated (NestedMvpTarget.v): `mvp_inner_keys_complete` takes `mvp_occurrence .. (n+i) t'` instead of
+`mvp_occurrence0` (proof via `mvp_inner_keys_complete0`); `mvp_inner_keys_inv`, `mvp_keys_inv` keep their old
+statements, proved from the reach form plus the s3 collapse (to be generalised in 4b); the old occurrence0
+inverse is kept as `mvp_inner_keys_s3_inv`; new `mvp_step_closed`, `mvp_reach_closed`, `mvp_inner_keys_ok`.
+
 RESUME HERE (item 3, run 9 stage 3 done: MK and ML1 accepted, ML2 refused at recognition, 2026-11-11).
 Next is STAGE 4 = general depth (ML2 `list (pbox (fun _ => list T))`, and with it `list (list (list T))`,
 `pbox (fun _ => list (list T))`, `pbox (fun _ => pbox (fun _ => T))`, all refused today, `r9_ML1_refused` and

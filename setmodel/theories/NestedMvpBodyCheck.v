@@ -326,7 +326,8 @@ Proof.
     (concat (map (fun b => concat (map (fun c => mvp_ctor_keys Σ kn target md (List.rev c.(cstr_args))) b.(ind_ctors))) md.(ind_bodies)))
     k hin eq_refl.
   rewrite !mvp_filter_true in h. rewrite h.
-  rewrite {1}/mvp_inner_keys. rewrite (mvp_dedup_nodup_id _ (mvp_dedup_nodup _)). reflexivity.
+  (* stage 4 (D1): the inner keys are duplicate-free by construction *)
+  rewrite (mvp_dedup_nodup_id _ (mvp_inner_keys_nodup Σ kn target md)). reflexivity.
 Qed.
 
 Lemma mvp_copies_in_inv Σ kn target md keys r v : NoDup keys ->

@@ -906,10 +906,12 @@ Proof.
   destruct (tau_forallb2_in_l _ _ _ (mvp_arg_c rest kn tg md g q (mvp_occ_captures rest q (tInd ind0 u args)) a) hargs) as [p hp].
   { rewrite -ek /=. apply in_map_iff. eexists; split; [reflexivity|exact ha]. }
   have hlt : lookup_global rest tg = None by (move: ftg => /fresh_global_iff_lookup_global_None; exact).
+  have ho0k : mvp_occ_k rest kn tg md (mvp_inner_keys rest kn tg md) g (n + q) (tInd ind1 u1 args1) = Some (ind', k')
+    by rewrite mvp_occ_k_r9; [exact (mvp_inner_occ_iocc_r9 _ _ _ hio)|exact ho0].
   have hJ : exists b0, nth_error (mvp_compile rest kn tg md).(ind_bodies)
       (#|md.(ind_bodies)| + (mvp_base_in rest (mvp_inner_keys rest kn tg md) k' + inductive_ind ind')) = Some b0 /\
     b0.(ind_indices) = [].
-  { move: hp. rewrite /mvp_arg_c einn. cbv beta iota. rewrite ho0 /mvp_arg_capb.
+  { move: hp. rewrite /mvp_arg_c einn. cbv beta iota. rewrite ho0k /mvp_arg_capb.
     destruct (mvp_inner_view_inv _ _ _ _ _ _ einn) as [(-> & _ & _)|(-> & _ & _ & na & sA & sS & A & B & ->)].
     - cbn [mvp_rewrap]. rewrite mvp_arg_r9_capb_copyref; [exact hlt|lia|]. cbn [orb]. intros hp.
       destruct (orb_prop _ _ hp) as [hc|hc]; [|exfalso; move: hc; by rewrite /mvp_lamcopyref_arg_mb].
@@ -1027,7 +1029,9 @@ Proof.
   destruct ho0 as [k' ho0].
   have hk'i := hinn _ _ _ _ _ _ _ _ eq_refl ha einn ho0.
   have hkc := tau_inner_copy_ref g q ind0 u args ind k a n _ _ _ hocc hin ha einn ho0 hk'i.
-  rewrite /mvp_arg_c einn. cbv beta iota. rewrite ho0.
+  have ho0k : mvp_occ_k rest kn tg md (mvp_inner_keys rest kn tg md) g (n + q) (tInd ind1 u1 args1) = Some (ind1, k')
+    by rewrite mvp_occ_k_r9; [exact hr9|exact ho0].
+  rewrite /mvp_arg_c einn. cbv beta iota. rewrite ho0k.
   destruct (mvp_inner_view_inv _ _ _ _ _ _ einn) as [(-> & ea & h)|(-> & hli & hcn & na & sA & sS & A & B & ea)].
   - subst a. destruct (andb_prop _ _ h) as [_ hcn]. cbn [mvp_rewrap].
     have hcn' : mvp_occ_captures rest q (tInd ind1 u1 args1) = []
@@ -1138,7 +1142,8 @@ Proof.
     have hccl := proj2 (proj2 (mvp_copy_capb_spec _ _ _ _ copy)).
     refine (tau_container_field_transfer fo q _ ind k Bs Es hocc hk htg hl fit hEs _ _
       certs caps_copies
-      (fun ind0 u args a n t' ind' k' e ha einn ho => mvp_inner_keys_complete rest kn tg md b c q d ind k ind0 u args a n t' ind' k' hb hc hq hocc e ha einn ho)).
+      (fun ind0 u args a n t' ind' k' e ha einn ho => mvp_inner_keys_complete rest kn tg md b c q d ind k ind0 u args a n t' ind' k' hb hc hq hocc e ha einn
+        (ltac:(rewrite mvp_occurrence_eq0; [exact (mvp_inner_occ_iocc_r9 _ _ _ (tau_inner_view_occ _ _ _ _ einn))|exact ho])))).
     + rewrite -hcaps mvp_cap_binders_length. reflexivity.
     + intros p B hp. rewrite -hcaps /mvp_cap_binders nth_error_map nth_error_mapi in hp.
       destruct (nth_error (List.rev (mvp_occ_captures rest q (decl_type d))) p) as [i|] eqn:hi; [|discriminate].

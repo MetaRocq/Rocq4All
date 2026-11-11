@@ -662,7 +662,7 @@ Proof.
   intros H. have hold : exists m', closedn m' (mvp_arg_old kn target cs q a).
   { eexists. rewrite /mvp_arg_old nested_map_names_closed. apply mvp_abstract_closed. exact H. }
   rewrite /mvp_arg_c. destruct (mvp_inner_view Σ kn q a) as [[n t]|]; [|exact hold].
-  destruct (mvp_occurrence0 Σ kn target g (n + q) t) as [[ind' k']|]; [|exact hold].
+  destruct (mvp_occ_k Σ kn target md (mvp_inner_keys Σ kn target md) g (n + q) t) as [[ind' k']|]; [|exact hold].
   destruct hold as [m0 hm0]. exists (m0 + (n + #|cs| + mvp_npars md)).
   apply mvp_rewrap_closed; [eapply closed_upwards; [exact hm0|lia]|].
   intros M' hM. cbn. apply forallb_forall. intros x hx.
@@ -724,7 +724,7 @@ Proof.
     exists (d :: Ξ1), d', Ξ2, ind', u', args', a, n, t', ind. cbn [length]. rewrite Nat.add_succ_r. now repeat split.
 Qed.
 
-Lemma mvp_inner_keys_inv k : In k (mvp_inner_keys Σ kn target md) ->
+Lemma mvp_inner_keys_s3_inv k : In k (mvp_inner_keys_s3 Σ kn target md) ->
   exists b c Ξ1 d Ξ2 ind' u' args' a n t' ind g, In b md.(ind_bodies) /\ In c b.(ind_ctors) /\
     List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 /\ d.(decl_type) = tInd ind' u' args' /\ In a args' /\
     mvp_inner_view Σ kn #|Ξ1| a = Some (n, t') /\ mvp_occurrence0 Σ kn target g (n + #|Ξ1|) t' = Some (ind, k).
@@ -751,13 +751,53 @@ Proof.
   - have := IH _ hT. by replace (S q + #|Ξ1| + m) with (q + S #|Ξ1| + m) by lia.
 Qed.
 
+(** Stage 4 (D1): closedness along the traversal, and the inner keys. *)
+Lemma mvp_step_closed g q t q1 t1 m : mvp_step Σ kn g q t q1 t1 -> closedn (q + m) t -> closedn (q1 + m) t1.
+Proof.
+  intros (ind & u & args & a & n & -> & _ & ha & ev & ->) hcl.
+  apply (mvp_inner_view_closed q a n t1 m ev). cbn in hcl.
+  exact (proj1 (forallb_forall _ _) hcl a (mvp_in_firstn _ _ _ ha)).
+Qed.
+
+Lemma mvp_reach_closed g q t q2 t2 m : mvp_reach Σ kn g q t q2 t2 -> closedn (q + m) t -> closedn (q2 + m) t2.
+Proof.
+  induction 1 as [|q0 t0 q1 t1 q3 t3 hs hr IH]; [done|]. intros h. apply IH.
+  exact (mvp_step_closed _ _ _ _ _ m hs h).
+Qed.
+
+Lemma mvp_inner_keys_ok : mvp_source_okb md -> forall k, In k (mvp_inner_keys Σ kn target md) -> mvp_key_ok k.
+Proof.
+  intros hs k hk.
+  destruct (mvp_inner_keys_inv0 Σ kn target md k hk) as (b & c & i & d & q1 & t1 & q2 & t2 & ind & hb & hc & hi & hst & hr & ho).
+  move: hs => /forallb_forall /(_ b hb) /andP [_ /forallb_forall /(_ c hc) /andP [_ hcl]].
+  have hd := mvp_fields_closedb_nth _ _ _ hcl _ _ hi. cbn [Nat.add] in hd.
+  have h2 := mvp_reach_closed _ _ _ _ _ _ hr (mvp_step_closed _ _ _ _ _ _ hst hd).
+  rewrite -mvp_occurrence_k in ho. exact (mvp_occurrence_ok _ _ _ _ _ _ h2 ho).
+Qed.
+
+(** Stage 4a (D1): while the recogniser is the run 9 stage 3 one, an inner
+    key is read off the inner occurrence of a key argument of a field (no
+    step below an inner occurrence, [mvp_reach_inner_s3]). *)
+Lemma mvp_inner_keys_inv k : In k (mvp_inner_keys Σ kn target md) ->
+  exists b c Ξ1 d Ξ2 ind' u' args' a n t' ind g, In b md.(ind_bodies) /\ In c b.(ind_ctors) /\
+    List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 /\ d.(decl_type) = tInd ind' u' args' /\ In a args' /\
+    mvp_inner_view Σ kn #|Ξ1| a = Some (n, t') /\ mvp_occurrence0 Σ kn target g (n + #|Ξ1|) t' = Some (ind, k).
+Proof.
+  intros hk.
+  destruct (mvp_inner_keys_inv0 Σ kn target md k hk) as (b & c & i & d & q1 & t1 & q2 & t2 & ind0 & hb & hc & hi & hst & hr & ho).
+  destruct hst as (ind' & u' & args' & a & n & hd & _ & ha & hv & ->).
+  have hocc : mvp_inner_occ Σ kn t1 = true by eapply mvp_inner_view_occ; exact hv.
+  have [e1 e2] : q2 = n + i /\ t2 = t1 by eapply mvp_reach_inner_s3; [exact hocc|exact hr].
+  subst q2 t2. rewrite mvp_occ_k_r9 in ho; [exact (mvp_inner_occ_iocc_r9 _ _ _ hocc)|].
+  edestruct nth_error_split as (Ξ1 & Ξ2 & e & hl); [exact hi|]. subst i.
+  exists b, c, Ξ1, d, Ξ2, ind', u', args', a, n, t1, ind0, (mvp_first_occ Σ kn (List.rev c.(cstr_args))).
+  repeat split; try assumption. exact (mvp_in_firstn _ _ _ ha).
+Qed.
+
 Lemma mvp_keys_ok : mvp_source_okb md -> forall k, In k (mvp_keys Σ kn target md) -> mvp_key_ok k.
 Proof.
   intros hs k hk. apply mvp_dedup_incl in hk. apply in_app_or in hk as [hk|hk].
-  { destruct (mvp_inner_keys_inv _ hk) as (b & c & Ξ1 & d & Ξ2 & ind' & u' & args' & a & n & t' & ind & g & hb & hc & e & hd & ha & hi & ho).
-    move: hs => /forallb_forall /(_ b hb) /andP [_ /forallb_forall /(_ c hc) /andP [_ hcl]].
-    rewrite e in hcl. have hcd := mvp_fields_closedb_mid _ _ _ _ _ hcl. rewrite hd in hcd. cbn in hcd.
-    exact (mvp_occurrence0_ok _ g (n + #|Ξ1|) t' ind k (mvp_inner_view_closed _ _ _ _ _ hi (proj1 (forallb_forall _ _) hcd a ha)) ho). }
+  { exact (mvp_inner_keys_ok hs k hk). }
   apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [b [<- hb]].
   apply in_concat in hk as [l [hl hk]]. apply in_map_iff in hl as [c [<- hc]].
   move: hs => /forallb_forall /(_ b hb) /andP [_ /forallb_forall /(_ c hc) /andP [_ hcl]].
@@ -807,10 +847,15 @@ Lemma mvp_keys_inv k : In k (mvp_keys Σ kn target md) ->
     ind.(inductive_mind) = k.1.1 /\ k.1.1 <> kn.
 Proof.
   intros hk. apply mvp_dedup_incl in hk. apply in_app_or in hk as [hk|hk].
-  { destruct (mvp_inner_keys_inv _ hk) as (b & c & Ξ1 & d & Ξ2 & ind' & u' & args' & a & n & t' & ind & g & hb & hc & e & hd & ha & hi & ho).
-    destruct (mvp_occurrence0_inv _ _ _ _ _ ho) as (args & ea & hm & hne). subst t'.
-    exists b, c, Ξ1, d, Ξ2, ind, args. repeat split; try assumption. right. exists ind', u', args', a.
-    split; [exact hd|split; [exact ha|]].
+  { destruct (mvp_inner_keys_inv0 Σ kn target md k hk) as (b & c & i & d & q1 & t1 & q2 & t2 & ind0 & hb & hc & hi & hst & hr & ho).
+    destruct hst as (ind' & u' & args' & a & n & hd & _ & ha & hi' & ->).
+    have hocc : mvp_inner_occ Σ kn t1 = true by eapply mvp_inner_view_occ; exact hi'.
+    have [e1 e2] : q2 = n + i /\ t2 = t1 by eapply mvp_reach_inner_s3; [exact hocc|exact hr].
+    subst q2 t2. rewrite -mvp_occurrence_k in ho.
+    destruct (mvp_occurrence_inv _ _ _ _ _ ho) as (args & ea & hm & hne). subst t1.
+    edestruct nth_error_split as (Ξ1 & Ξ2 & e & hl); [exact hi|].
+    exists b, c, Ξ1, d, Ξ2, ind0, args. repeat split; try assumption. right. exists ind', u', args', a.
+    split; [exact hd|split; [exact (mvp_in_firstn _ _ _ ha)|]]. clear hi. rename hi' into hi.
     destruct (mvp_inner_view_inv _ _ _ _ _ _ hi) as [(_ & e' & _)|(_ & _ & _ & na & sA & sS & A & B & e')].
     - left. by symmetry.
     - right. by exists na, sA, sS, A, B. }
@@ -1555,20 +1600,16 @@ Lemma mvp_inner_keys_complete Σ kn target md b c i d ind k ind0 u args a n t' i
   d.(decl_type) = tInd ind0 u args ->
   In a (firstn (mvp_ind_npars Σ ind0 args) args) ->
   mvp_inner_view Σ kn i a = Some (n, t') ->
-  mvp_occurrence0 Σ kn target (mvp_first_occ Σ kn (List.rev c.(cstr_args))) (n + i) t' = Some (ind', k') ->
+  mvp_occurrence Σ kn target md (mvp_first_occ Σ kn (List.rev c.(cstr_args))) (n + i) t' = Some (ind', k') ->
   In k' (mvp_inner_keys Σ kn target md).
 Proof.
   intros hb hc hi hocc hd ha einn ho.
   have [hio hle] : mvp_iocc Σ kn (tInd ind0 u args) = true /\ (mvp_first_occ Σ kn (List.rev c.(cstr_args)) <=? i) = true.
   { move: hocc. rewrite hd /mvp_occurrence. destruct (mvp_iocc Σ kn (tInd ind0 u args)); [|discriminate].
     destruct (_ <=? i); [split; reflexivity|discriminate]. }
-  apply mvp_dedup_complete. apply in_concat.
-  eexists; split; [apply in_map_iff; exists b; split; [reflexivity|exact hb]|].
-  apply in_concat. eexists; split; [apply in_map_iff; exists c; split; [reflexivity|exact hc]|].
-  apply (mvp_field_inner_nth Σ kn target _ 0 _ i d k' hi). cbn [Nat.add].
-  rewrite hd /mvp_occ_inner hio hle /=. apply in_concat.
-  exists (mvp_inner_key Σ kn target (mvp_first_occ Σ kn (List.rev c.(cstr_args))) i a). split; [now apply in_map|].
-  rewrite /mvp_inner_key einn ho. now left.
+  rewrite mvp_occurrence_k in ho.
+  apply (mvp_inner_keys_complete0 Σ kn target md b c i d (n + i) t' (n + i) t' ind' k' hb hc hi); [|constructor|exact ho].
+  exists ind0, u, args, a, n. rewrite hd. split; [reflexivity|split; [by rewrite hio hle|split; [exact ha|split; [exact einn|reflexivity]]]].
 Qed.
 
 (** Fields before the first genuine occurrence are not genuine. *)
@@ -3068,7 +3109,7 @@ Proof.
   induction l as [|a l IH] in l' |- *; [reflexivity|]. destruct l' as [|p l']; [discriminate|].
   cbn. move/andP => [ha hr]. f_equal; [|exact (IH _ hr)].
   move: ha. rewrite /mvp_arg_c. destruct (mvp_inner_view D kn q a) as [[n t]|] eqn:ev; [|reflexivity].
-  destruct (mvp_occurrence0 D kn target g (n + q) t) as [[ind' k']|]; [|reflexivity].
+  destruct (mvp_occ_k D kn target md (mvp_inner_keys D kn target md) g (n + q) t) as [[ind' k']|]; [|reflexivity].
   destruct (mvp_inner_view_inv _ _ _ _ _ _ ev) as [(-> & -> & _)|(-> & _ & _ & na & sA & sS & A & B & ->)].
   - cbn [mvp_rewrap]. rewrite mvp_arg_okb_copyref; [exact hl|lia|discriminate].
   - rewrite /mvp_arg_old. cbn. rewrite mvp_arg_okb_lamcopyref; [exact hl|lia|discriminate].

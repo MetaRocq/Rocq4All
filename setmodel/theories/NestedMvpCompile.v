@@ -907,6 +907,119 @@ Fixpoint mvp_rewrap (n : nat) (a r : term) : term :=
   | _, _ => r
   end.
 
+Definition mvp_arg_old (cs : list nat) (q : nat) (a : term) : term :=
+  nested_map_names mvp_rename (mvp_abstract cs q a).
+
+(** Run 9, stage 4 (D1): general-depth key enumeration.  [mvp_add] appends a
+    key when it is absent (append-only: bases never move). *)
+Definition mvp_add (k : mvp_key) (acc : list mvp_key) : list mvp_key :=
+  if existsb (fun k' => k == k') acc then acc else acc ++ [k].
+
+(** The key of the occurrence [t] at depth [q] read against the key list
+    [K]: a key argument with an inner view [(n, t')] is compiled to the
+    reference to the copy of the key of [t'] (read against [K], recursively,
+    at depth [n + q]).  Structural on [t]: the recursive calls are on an
+    argument of [t] or on the body of a lambda argument ([mvp_inner_view],
+    inlined). *)
+Fixpoint mvp_occ_k (K : list mvp_key) (g q : nat) (t : term) {struct t} : option (inductive * mvp_key) :=
+  match t with
+  | tInd ind u args =>
+    if mvp_iocc Σ kn (tInd ind u args) && (g <=? q) then
+      Some (ind, (ind.(inductive_mind), u, firstn (mvp_ind_npars ind args) (map (fun a =>
+        if mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a) then
+          match mvp_occ_k K g (0 + q) a with
+          | Some (ind', k') =>
+            mvp_rewrap 0 (mvp_arg_old (mvp_occ_captures q (tInd ind u args)) q a)
+              (tInd (mkInd target (#|md.(ind_bodies)| + (mvp_base_in K k' + inductive_ind ind')))
+                mvp_instance (mvp_params_at mvp_npars (0 + #|mvp_occ_captures q (tInd ind u args)|)))
+          | None => mvp_arg_old (mvp_occ_captures q (tInd ind u args)) q a
+          end
+        else match a with
+          | tLambda _ _ _ _ _ b =>
+            if mvp_lam_inner_occ Σ kn a && is_nil (mvp_occ_captures (S q) b) then
+              match mvp_occ_k K g (1 + q) b with
+              | Some (ind', k') =>
+                mvp_rewrap 1 (mvp_arg_old (mvp_occ_captures q (tInd ind u args)) q a)
+                  (tInd (mkInd target (#|md.(ind_bodies)| + (mvp_base_in K k' + inductive_ind ind')))
+                    mvp_instance (mvp_params_at mvp_npars (1 + #|mvp_occ_captures q (tInd ind u args)|)))
+              | None => mvp_arg_old (mvp_occ_captures q (tInd ind u args)) q a
+              end
+            else mvp_arg_old (mvp_occ_captures q (tInd ind u args)) q a
+          | _ => mvp_arg_old (mvp_occ_captures q (tInd ind u args)) q a
+          end) args)))
+    else None
+  | _ => None
+  end.
+
+(** The compiled key argument against [K] (non-recursive reading). *)
+Definition mvp_arg_k (K : list mvp_key) (g q : nat) (cs : list nat) (a : term) : term :=
+  match mvp_inner_view q a with
+  | Some (n, t) =>
+    match mvp_occ_k K g (n + q) t with
+    | Some (ind', k') =>
+      mvp_rewrap n (mvp_arg_old cs q a)
+        (tInd (mkInd target (#|md.(ind_bodies)| + (mvp_base_in K k' + inductive_ind ind')))
+          mvp_instance (mvp_params_at mvp_npars (n + #|cs|)))
+    | None => mvp_arg_old cs q a
+    end
+  | None => mvp_arg_old cs q a
+  end.
+
+(** The traversal: the inner occurrences of the key arguments first (each
+    one visited recursively), then the key of [t] itself, read against the
+    state reached after its arguments. *)
+Fixpoint mvp_visit (acc : list mvp_key) (g q : nat) (t : term) {struct t} : list mvp_key :=
+  match t with
+  | tInd ind u args =>
+    if mvp_iocc Σ kn (tInd ind u args) && (g <=? q) then
+      let acc' := fold_left (fun acc a =>
+        if mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a) then mvp_visit acc g (0 + q) a
+        else match a with
+          | tLambda _ _ _ _ _ b =>
+            if mvp_lam_inner_occ Σ kn a && is_nil (mvp_occ_captures (S q) b) then mvp_visit acc g (1 + q) b
+            else acc
+          | _ => acc
+          end) args acc in
+      match mvp_occ_k acc' g q (tInd ind u args) with
+      | Some (_, k) => mvp_add k acc'
+      | None => acc'
+      end
+    else acc
+  | _ => acc
+  end.
+
+(** The visit of one argument (the inlined [mvp_inner_view]; see
+    [mvp_visit_arg_view]). *)
+Definition mvp_visit_arg (g q : nat) (acc : list mvp_key) (a : term) : list mvp_key :=
+  if mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a) then mvp_visit acc g (0 + q) a
+  else match a with
+    | tLambda _ _ _ _ _ b =>
+      if mvp_lam_inner_occ Σ kn a && is_nil (mvp_occ_captures (S q) b) then mvp_visit acc g (1 + q) b
+      else acc
+    | _ => acc
+    end.
+
+(** The inner keys below a field (not the field's own key). *)
+Definition mvp_visit_args (acc : list mvp_key) (g q : nat) (t : term) : list mvp_key :=
+  match t with
+  | tInd ind u args => if mvp_iocc Σ kn t && (g <=? q) then fold_left (mvp_visit_arg g q) args acc else acc
+  | _ => acc
+  end.
+
+Fixpoint mvp_fields_visit (acc : list mvp_key) (g q : nat) (T : context) : list mvp_key :=
+  match T with
+  | [] => acc
+  | d :: T => mvp_fields_visit (mvp_visit_args acc g q d.(decl_type)) g (S q) T
+  end.
+
+Definition mvp_ctor_visit (acc : list mvp_key) (T : context) : list mvp_key :=
+  mvp_fields_visit acc (mvp_first_occ T) 0 T.
+
+(** Stage 4: the inner keys, at every depth, innermost first. *)
+Definition mvp_inner_keys : list mvp_key :=
+  fold_left (fun acc b => fold_left (fun acc c => mvp_ctor_visit acc (List.rev c.(cstr_args))) b.(ind_ctors) acc)
+    md.(ind_bodies) [].
+
 Definition mvp_inner_key (g q : nat) (a : term) : list mvp_key :=
   match mvp_inner_view q a with
   | Some (n, t) => match mvp_occurrence0 g (n + q) t with Some (_, k) => [k] | None => [] end
@@ -936,17 +1049,32 @@ Fixpoint mvp_field_inner (g q : nat) (T : context) : list mvp_key :=
 
 Definition mvp_ctor_inner (T : context) : list mvp_key := mvp_field_inner (mvp_first_occ T) 0 T.
 
-Definition mvp_inner_keys : list mvp_key :=
+(** The stage 3 inner keys, kept under their own name. *)
+Definition mvp_inner_keys_s3 : list mvp_key :=
   mvp_dedup (concat (map (fun b => concat (map (fun c => mvp_ctor_inner (List.rev c.(cstr_args)))
     b.(ind_ctors))) md.(ind_bodies))).
 
-Definition mvp_arg_old (cs : list nat) (q : nat) (a : term) : term :=
-  nested_map_names mvp_rename (mvp_abstract cs q a).
-
-Definition mvp_arg_c (g q : nat) (cs : list nat) (a : term) : term :=
+(** The stage 3 compilation of a key argument, kept under its own name. *)
+Definition mvp_arg_c_s3 (g q : nat) (cs : list nat) (a : term) : term :=
   match mvp_inner_view q a with
   | Some (n, t) =>
     match mvp_occurrence0 g (n + q) t with
+    | Some (ind', k') =>
+      mvp_rewrap n (mvp_arg_old cs q a)
+        (tInd (mkInd target (#|md.(ind_bodies)| + (mvp_base_in mvp_inner_keys_s3 k' + inductive_ind ind')))
+          mvp_instance (mvp_params_at mvp_npars (n + #|cs|)))
+    | None => mvp_arg_old cs q a
+    end
+  | None => mvp_arg_old cs q a
+  end.
+
+(** Stage 4: a key argument whose inner view is an occurrence is compiled
+    to the reference to the copy of its key read against the inner keys
+    ([mvp_occ_k], recursively). *)
+Definition mvp_arg_c (g q : nat) (cs : list nat) (a : term) : term :=
+  match mvp_inner_view q a with
+  | Some (n, t) =>
+    match mvp_occ_k mvp_inner_keys g (n + q) t with
     | Some (ind', k') =>
       mvp_rewrap n (mvp_arg_old cs q a)
         (tInd (mkInd target (#|md.(ind_bodies)| + (mvp_base_in mvp_inner_keys k' + inductive_ind ind')))
@@ -956,13 +1084,16 @@ Definition mvp_arg_c (g q : nat) (cs : list nat) (a : term) : term :=
   | None => mvp_arg_old cs q a
   end.
 
+Lemma mvp_arg_c_k g q cs a : mvp_arg_c g q cs a = mvp_arg_k mvp_inner_keys g q cs a.
+Proof. reflexivity. Qed.
+
 (** The stage 2 compilation of a key argument (no lambda), kept under its
     own name. *)
 Definition mvp_arg_c_s2 (g q : nat) (cs : list nat) (a : term) : term :=
   if mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a) then
     match mvp_occurrence0 g q a with
     | Some (ind', k') =>
-      tInd (mkInd target (#|md.(ind_bodies)| + (mvp_base_in mvp_inner_keys k' + inductive_ind ind')))
+      tInd (mkInd target (#|md.(ind_bodies)| + (mvp_base_in mvp_inner_keys_s3 k' + inductive_ind ind')))
         mvp_instance (mvp_params_at mvp_npars #|cs|)
     | None => mvp_arg_old cs q a
     end
@@ -1009,14 +1140,18 @@ Proof.
   intros h. rewrite /mvp_inner_key /mvp_inner_key_s2 (mvp_inner_view_nolam q a h). by destruct (_ && _).
 Qed.
 
-Lemma mvp_arg_c_eq_s2 g q cs a : mvp_lam_inner_occ Σ kn a = false -> mvp_arg_c g q cs a = mvp_arg_c_s2 g q cs a.
+Lemma mvp_arg_c_eq_s2 g q cs a : mvp_lam_inner_occ Σ kn a = false -> mvp_arg_c_s3 g q cs a = mvp_arg_c_s2 g q cs a.
 Proof.
-  intros h. rewrite /mvp_arg_c /mvp_arg_c_s2 (mvp_inner_view_nolam q a h). by destruct (_ && _).
+  intros h. rewrite /mvp_arg_c_s3 /mvp_arg_c_s2 (mvp_inner_view_nolam q a h). by destruct (_ && _).
 Qed.
 
 Lemma mvp_arg_c_old g q cs a : mvp_inner_x Σ kn a = false ->
   mvp_arg_c g q cs a = nested_map_names mvp_rename (mvp_abstract cs q a).
 Proof. intros h. by rewrite /mvp_arg_c (mvp_inner_view_none q a h). Qed.
+
+Lemma mvp_arg_c_old_s3 g q cs a : mvp_inner_x Σ kn a = false ->
+  mvp_arg_c_s3 g q cs a = nested_map_names mvp_rename (mvp_abstract cs q a).
+Proof. intros h. by rewrite /mvp_arg_c_s3 (mvp_inner_view_none q a h). Qed.
 
 Definition mvp_occurrence (g q : nat) (t : term) : option (inductive * mvp_key) :=
   if mvp_iocc Σ kn t && (g <=? q) then
@@ -1029,6 +1164,555 @@ Definition mvp_occurrence (g q : nat) (t : term) : option (inductive * mvp_key) 
     end
   else None.
 
+(** The stage 3 occurrence, kept under its own name. *)
+Definition mvp_occurrence_s3 (g q : nat) (t : term) : option (inductive * mvp_key) :=
+  if mvp_iocc Σ kn t && (g <=? q) then
+    match t with
+    | tInd ind u args =>
+      Some (ind, (ind.(inductive_mind), u,
+        map (fun a => mvp_arg_c_s3 g q (mvp_occ_captures q (tInd ind u args)) a)
+          (firstn (mvp_ind_npars ind args) args)))
+    | _ => None
+    end
+  else None.
+
+(** ** Stage 4 (D1): the traversal and its invariants *)
+
+Lemma mvp_in_firstn {A} n (l : list A) a : In a (firstn n l) -> In a l.
+Proof. intros h. rewrite -(firstn_skipn n l). apply in_or_app. now left. Qed.
+
+Lemma mvp_occ_k_eq K g q t : mvp_occ_k K g q t =
+  if mvp_iocc Σ kn t && (g <=? q) then
+    match t with
+    | tInd ind u args =>
+      Some (ind, (ind.(inductive_mind), u,
+        map (mvp_arg_k K g q (mvp_occ_captures q (tInd ind u args))) (firstn (mvp_ind_npars ind args) args)))
+    | _ => None
+    end
+  else None.
+Proof.
+  destruct t as [| | | | | | | | | | ind u args| | | | | |]; try reflexivity.
+  cbn [mvp_occ_k]. destruct (_ && _); [|reflexivity]. rewrite firstn_map. f_equal; f_equal; f_equal.
+  apply map_ext => a. rewrite /mvp_arg_k /mvp_inner_view.
+  destruct (mvp_inner_occ Σ kn a && is_nil (mvp_occ_captures q a)); [reflexivity|].
+  destruct a; try reflexivity; destruct (_ && _); reflexivity.
+Qed.
+
+Lemma mvp_occurrence_k g q t : mvp_occurrence g q t = mvp_occ_k mvp_inner_keys g q t.
+Proof. rewrite mvp_occ_k_eq /mvp_occurrence. reflexivity. Qed.
+
+Lemma mvp_visit_arg_view g q acc a : mvp_visit_arg g q acc a =
+  match mvp_inner_view q a with Some (n, t) => mvp_visit acc g (n + q) t | None => acc end.
+Proof.
+  rewrite /mvp_visit_arg /mvp_inner_view. destruct (_ && _); [reflexivity|].
+  destruct a; try reflexivity; destruct (_ && _); reflexivity.
+Qed.
+
+Lemma mvp_visit_eq acc g q t : mvp_visit acc g q t =
+  if mvp_iocc Σ kn t && (g <=? q) then
+    match mvp_occ_k (mvp_visit_args acc g q t) g q t with
+    | Some (_, k) => mvp_add k (mvp_visit_args acc g q t)
+    | None => mvp_visit_args acc g q t
+    end
+  else acc.
+Proof.
+  destruct t as [| | | | | | | | | | ind u args| | | | | |]; try reflexivity.
+  cbn [mvp_visit mvp_visit_args]. destruct (_ && _); reflexivity.
+Qed.
+
+(** Structural induction reaching the bodies of lambda arguments. *)
+Lemma mvp_occ_ind (P : term -> Prop) :
+  (forall t, (forall ind u args, t = tInd ind u args -> forall a, In a args ->
+     P a /\ forall na sA sS A B b, a = tLambda na sA sS A B b -> P b) -> P t) ->
+  forall t, P t.
+Proof.
+  intros h.
+  enough (H : forall t, P t /\ forall na sA sS A B b, t = tLambda na sA sS A B b -> P b)
+    by (intros t; exact (proj1 (H t))).
+  induction t using term_forall_list_ind.
+  all: split; [apply h; intros ind0 u0 args0 e; try discriminate|intros na0 sA0 sS0 A0 B0 b0 e; try discriminate].
+  all: try (injection e; intros; subst; tauto).
+  injection e; intros; subst.
+  match goal with H : In ?x ?l, X : All _ ?l |- _ =>
+    clear -X H; induction X; [destruct H|destruct H; [subst; assumption|auto]] end.
+Qed.
+
+(** One step: from an occurrence to the inner occurrence of one of its key
+    arguments; [mvp_reach] is the reflexive-transitive closure. *)
+Definition mvp_step (g q : nat) (t : term) (q' : nat) (t' : term) : Prop :=
+  exists ind u args a n, t = tInd ind u args /\ mvp_iocc Σ kn t && (g <=? q) = true /\
+    In a (firstn (mvp_ind_npars ind args) args) /\ mvp_inner_view q a = Some (n, t') /\ q' = n + q.
+
+Inductive mvp_reach (g : nat) : nat -> term -> nat -> term -> Prop :=
+| mvp_reach_refl q t : mvp_reach g q t q t
+| mvp_reach_cons q t q1 t1 q2 t2 : mvp_step g q t q1 t1 -> mvp_reach g q1 t1 q2 t2 -> mvp_reach g q t q2 t2.
+
+Lemma mvp_reach_trans g q t q1 t1 q2 t2 : mvp_reach g q t q1 t1 -> mvp_reach g q1 t1 q2 t2 -> mvp_reach g q t q2 t2.
+Proof. induction 1; [done|]. intros h. econstructor; [eassumption|]. auto. Qed.
+
+Lemma mvp_reach_inv g q t q2 t2 : mvp_reach g q t q2 t2 ->
+  (q2 = q /\ t2 = t) \/ exists q1 t1, mvp_step g q t q1 t1 /\ mvp_reach g q1 t1 q2 t2.
+Proof. destruct 1; [left; split; reflexivity|right; eauto]. Qed.
+
+(** [K] contains the key of every occurrence reachable from [t]. *)
+Definition mvp_closed_keys (K : list mvp_key) (g q : nat) (t : term) : Prop :=
+  forall q2 t2 ind k, mvp_reach g q t q2 t2 -> mvp_occ_k K g q2 t2 = Some (ind, k) -> In k K.
+
+(** ... and of every one strictly below [t]. *)
+Definition mvp_covered (K : list mvp_key) (g q : nat) (t : term) : Prop :=
+  forall q1 t1, mvp_step g q t q1 t1 -> mvp_closed_keys K g q1 t1.
+
+Lemma mvp_closed_covered K g q t : mvp_closed_keys K g q t -> mvp_covered K g q t.
+Proof. intros h q1 t1 hs q2 t2 ind k hr. apply h. econstructor; eassumption. Qed.
+
+Lemma mvp_closed_reach K g q t q2 t2 : mvp_closed_keys K g q t -> mvp_reach g q t q2 t2 -> mvp_closed_keys K g q2 t2.
+Proof. intros h hr q3 t3 ind k hr'. apply h. exact (mvp_reach_trans _ _ _ _ _ _ _ hr hr'). Qed.
+
+Lemma mvp_closed_intro K g q t : (forall ind k, mvp_occ_k K g q t = Some (ind, k) -> In k K) ->
+  mvp_covered K g q t -> mvp_closed_keys K g q t.
+Proof.
+  intros h hc q2 t2 ind k hr ho. destruct (mvp_reach_inv _ _ _ _ _ hr) as [[-> ->]|(q1 & t1 & hs & hr')].
+  - exact (h _ _ ho).
+  - exact (hc _ _ hs _ _ _ _ hr' ho).
+Qed.
+
+Lemma mvp_base_in_app K E k : In k K -> mvp_base_in (K ++ E) k = mvp_base_in K k.
+Proof.
+  induction K as [|k' K IH]; [intros []|]. intros h. cbn [app mvp_base_in].
+  destruct (k == k') eqn:e; [reflexivity|]. f_equal. apply IH.
+  destruct h as [<-|h]; [by rewrite eqb_refl in e|exact h].
+Qed.
+
+(** Stability: a key read against [K] does not depend on the bases of keys
+    outside [K]. *)
+Lemma mvp_occ_k_stable g t : forall q K K', mvp_covered K g q t ->
+  (forall k, In k K -> mvp_base_in K' k = mvp_base_in K k) -> mvp_occ_k K' g q t = mvp_occ_k K g q t.
+Proof.
+  induction t as [t IH] using mvp_occ_ind. intros q K K' hc hb.
+  rewrite !mvp_occ_k_eq. destruct (mvp_iocc Σ kn t && (g <=? q)) eqn:ec; [|reflexivity].
+  destruct t as [| | | | | | | | | | ind u args| | | | | |]; try reflexivity.
+  f_equal; f_equal; f_equal. apply map_ext_in => a ha. rewrite /mvp_arg_k.
+  destruct (mvp_inner_view q a) as [[n t']|] eqn:ev; [|reflexivity].
+  have hs : mvp_step g q (tInd ind u args) (n + q) t' by exists ind, u, args, a, n.
+  have hcl := hc _ _ hs.
+  have IHt' : mvp_occ_k K' g (n + q) t' = mvp_occ_k K g (n + q) t'.
+  { destruct (IH ind u args eq_refl a (mvp_in_firstn _ _ _ ha)) as [Pa Pb].
+    destruct (mvp_inner_view_inv _ _ _ _ ev) as [(-> & -> & _)|(-> & _ & _ & na & sA & sS & A & B & ->)].
+    - apply Pa; [exact (mvp_closed_covered _ _ _ _ hcl)|exact hb].
+    - apply (Pb na sA sS A B t' eq_refl); [exact (mvp_closed_covered _ _ _ _ hcl)|exact hb]. }
+  rewrite IHt'. destruct (mvp_occ_k K g (n + q) t') as [[ind' k']|] eqn:eo; [|reflexivity].
+  rewrite (hb k' (hcl _ _ _ _ (mvp_reach_refl _ _ _) eo)). reflexivity.
+Qed.
+
+Lemma mvp_closed_ext_eq K E g q t q2 t2 : mvp_closed_keys K g q t -> mvp_reach g q t q2 t2 ->
+  mvp_occ_k (K ++ E) g q2 t2 = mvp_occ_k K g q2 t2.
+Proof.
+  intros h hr. apply mvp_occ_k_stable.
+  - exact (mvp_closed_covered _ _ _ _ (mvp_closed_reach _ _ _ _ _ _ h hr)).
+  - intros k hk. exact (mvp_base_in_app _ _ _ hk).
+Qed.
+
+Lemma mvp_closed_ext K E g q t : mvp_closed_keys K g q t -> mvp_closed_keys (K ++ E) g q t.
+Proof.
+  intros h q2 t2 ind k hr ho. rewrite (mvp_closed_ext_eq _ _ _ _ _ _ _ h hr) in ho.
+  apply in_or_app. left. exact (h _ _ _ _ hr ho).
+Qed.
+
+Lemma mvp_covered_ext K E g q t : mvp_covered K g q t -> mvp_covered (K ++ E) g q t.
+Proof. intros h q1 t1 hs. apply mvp_closed_ext. exact (h _ _ hs). Qed.
+
+Lemma mvp_add_ext k acc : exists E, mvp_add k acc = acc ++ E.
+Proof. rewrite /mvp_add. destruct existsb; [exists []; by rewrite app_nil_r|by eexists]. Qed.
+
+Lemma mvp_add_in k acc : In k (mvp_add k acc).
+Proof.
+  rewrite /mvp_add. destruct existsb eqn:e.
+  - apply existsb_exists in e as [x [hx e]]. destruct (eqb_spec k x) as [->|]; [exact hx|discriminate].
+  - apply in_or_app. right. now left.
+Qed.
+
+Lemma mvp_add_inv k acc k' : In k' (mvp_add k acc) -> In k' acc \/ k' = k.
+Proof.
+  rewrite /mvp_add. destruct existsb; [now left|]. intros h.
+  apply in_app_or in h as [h|[<-|[]]]; [now left|now right].
+Qed.
+
+Lemma mvp_add_nodup k acc : NoDup acc -> NoDup (mvp_add k acc).
+Proof.
+  rewrite /mvp_add. destruct existsb eqn:e; [done|]. intros h.
+  have hk : ~ In k acc.
+  { intros hk. have e' : existsb (fun k' => k == k') acc = true.
+    { apply existsb_exists. exists k. split; [exact hk|by rewrite eqb_refl]. }
+    by rewrite e' in e. }
+  clear e. induction h as [|x l hx hl ih]; cbn; constructor.
+  - intros [].
+  - constructor.
+  - intros hin. apply in_app_or in hin as [hin|[<-|[]]]; [exact (hx hin)|apply hk; now left].
+  - apply ih. intros hin. apply hk. now right.
+Qed.
+
+(** Generic append-only folds. *)
+Lemma mvp_fold_ext {A} (F : list mvp_key -> A -> list mvp_key) (Q : list mvp_key -> A -> Prop) l acc :
+  (forall acc x, In x l -> (exists E, F acc x = acc ++ E) /\ Q (F acc x) x /\ (NoDup acc -> NoDup (F acc x))) ->
+  (forall K E x, In x l -> Q K x -> Q (K ++ E) x) ->
+  (exists E, fold_left F l acc = acc ++ E) /\ (forall x, In x l -> Q (fold_left F l acc) x) /\
+  (NoDup acc -> NoDup (fold_left F l acc)).
+Proof.
+  induction l as [|x l IH] in acc |- *; intros hF hQ; cbn [fold_left].
+  - split; [exists []; by rewrite app_nil_r|split; [intros ? []|done]].
+  - destruct (hF acc x (or_introl eq_refl)) as [[E1 e1] [hq hn]].
+    destruct (IH (F acc x)) as [[E2 e2] [hq' hn']].
+    { intros acc' y hy. exact (hF acc' y (or_intror hy)). }
+    { intros K E y hy. exact (hQ K E y (or_intror hy)). }
+    split; [exists (E1 ++ E2); by rewrite e2 e1 app_assoc|split].
+    + intros y [<-|hy]; [|exact (hq' y hy)]. rewrite e2. exact (hQ _ _ _ (or_introl eq_refl) hq).
+    + intros h. exact (hn' (hn h)).
+Qed.
+
+Lemma mvp_fold_app {A} (F : list mvp_key -> A -> list mvp_key) l acc :
+  (forall acc x, In x l -> exists E, F acc x = acc ++ E) -> exists E, fold_left F l acc = acc ++ E.
+Proof.
+  induction l as [|x l IH] in acc |- *; intros hF; cbn [fold_left]; [exists []; by rewrite app_nil_r|].
+  destruct (hF acc x (or_introl eq_refl)) as [E1 e1].
+  destruct (IH (F acc x)) as [E2 e2]; [intros ? y hy; exact (hF _ y (or_intror hy))|].
+  exists (E1 ++ E2). by rewrite e2 e1 app_assoc.
+Qed.
+
+Lemma mvp_fold_inv {A} (F : list mvp_key -> A -> list mvp_key) (R : list mvp_key -> A -> mvp_key -> Prop) l acc k :
+  (forall acc x, In x l -> exists E, F acc x = acc ++ E) ->
+  (forall acc x k, In x l -> In k (F acc x) -> In k acc \/ R (F acc x) x k) ->
+  (forall K E x k, In x l -> R K x k -> R (K ++ E) x k) ->
+  In k (fold_left F l acc) -> In k acc \/ exists x, In x l /\ R (fold_left F l acc) x k.
+Proof.
+  induction l as [|x l IH] in acc |- *; intros hF hI hR; cbn [fold_left]; [now left|]. intros h.
+  have hF' : forall acc x, In x l -> exists E, F acc x = acc ++ E by (intros ? ? hy; exact (hF _ _ (or_intror hy))).
+  destruct (IH (F acc x) hF' (fun acc y k hy => hI acc y k (or_intror hy))
+    (fun K E y k hy => hR K E y k (or_intror hy)) h) as [h1|(y & hy & hr)].
+  - destruct (hI acc x k (or_introl eq_refl) h1) as [h2|h2]; [now left|right].
+    exists x. split; [now left|].
+    destruct (mvp_fold_app F l (F acc x) hF') as [E e].
+    rewrite e. exact (hR _ _ _ _ (or_introl eq_refl) h2).
+  - right. exists y. split; [now right|exact hr].
+Qed.
+
+Lemma mvp_iocc_args_split ind u args : mvp_iocc Σ kn (tInd ind u args) ->
+  forallb (no_ind_occ kn) (skipn (mvp_ind_npars ind args) args).
+Proof.
+  rewrite /mvp_iocc /mvp_ind_npars. destruct (negb _); [|discriminate]. cbn [andb].
+  destruct lookup_global as [[|c]|]; try discriminate. destruct nth_error; [|discriminate].
+  by move/andP=> [_ ->].
+Qed.
+
+Lemma mvp_view_firstn ind u args q a n t' : mvp_iocc Σ kn (tInd ind u args) -> In a args ->
+  mvp_inner_view q a = Some (n, t') -> In a (firstn (mvp_ind_npars ind args) args).
+Proof.
+  intros h ha ev. have e := firstn_skipn (mvp_ind_npars ind args) args.
+  rewrite -e in ha. apply in_app_or in ha as [ha|ha]; [exact ha|exfalso].
+  have h1 := proj1 (forallb_forall _ _) (mvp_iocc_args_split _ _ _ h) a ha.
+  by rewrite (mvp_inner_x_occ _ _ _ (mvp_inner_view_x _ _ _ _ ev)) in h1.
+Qed.
+
+Lemma mvp_visit_spec g t : forall q acc,
+  (exists E, mvp_visit acc g q t = acc ++ E) /\ mvp_closed_keys (mvp_visit acc g q t) g q t /\
+  (NoDup acc -> NoDup (mvp_visit acc g q t)).
+Proof.
+  induction t as [t IH] using mvp_occ_ind. intros q acc.
+  rewrite mvp_visit_eq. destruct (mvp_iocc Σ kn t && (g <=? q)) eqn:ec.
+  2:{ split; [exists []; by rewrite app_nil_r|split; [|done]]. apply mvp_closed_intro.
+      - intros ind k h. rewrite mvp_occ_k_eq ec in h. discriminate.
+      - intros q1 t1 (ind' & u' & args' & a & n & e & hc & _). congruence. }
+  destruct t as [| | | | | | | | | | ind u args| | | | | |]; try discriminate.
+  have eS : mvp_visit_args acc g q (tInd ind u args) = fold_left (mvp_visit_arg g q) args acc.
+  { cbn [mvp_visit_args]. by rewrite ec. }
+  rewrite eS.
+  destruct (mvp_fold_ext (mvp_visit_arg g q)
+    (fun K a => forall n t', mvp_inner_view q a = Some (n, t') -> mvp_closed_keys K g (n + q) t') args acc)
+    as [[E1 e1] [hq hn]].
+  { intros acc0 a ha. rewrite mvp_visit_arg_view. destruct (mvp_inner_view q a) as [[n t']|] eqn:ev.
+    - destruct (IH ind u args eq_refl a ha) as [Pa Pb].
+      have Pt : (exists E, mvp_visit acc0 g (n + q) t' = acc0 ++ E) /\
+        mvp_closed_keys (mvp_visit acc0 g (n + q) t') g (n + q) t' /\ (NoDup acc0 -> NoDup (mvp_visit acc0 g (n + q) t')).
+      { destruct (mvp_inner_view_inv _ _ _ _ ev) as [(-> & -> & _)|(-> & _ & _ & na & sA & sS & A & B & ->)].
+        - exact (Pa _ _).
+        - exact (Pb na sA sS A B t' eq_refl _ _). }
+      destruct Pt as [h1 [h2 h3]]. split; [exact h1|split; [|exact h3]]. intros n0 t0 [= <- <-]. exact h2.
+    - split; [exists []; by rewrite app_nil_r|split; [discriminate|done]]. }
+  { intros K E a _ h n t' ev. exact (mvp_closed_ext _ _ _ _ _ (h n t' ev)). }
+  have hcov : mvp_covered (fold_left (mvp_visit_arg g q) args acc) g q (tInd ind u args).
+  { intros q1 t1 (ind' & u' & args' & a & n & e & _ & ha & ev & ->). injection e as <- <- <-.
+    exact (hq a (mvp_in_firstn _ _ _ ha) n t1 ev). }
+  destruct (mvp_occ_k (fold_left (mvp_visit_arg g q) args acc) g q (tInd ind u args)) as [[ind0 k0]|] eqn:eo.
+  - destruct (mvp_add_ext k0 (fold_left (mvp_visit_arg g q) args acc)) as [E2 e2].
+    split; [exists (E1 ++ E2); by rewrite e2 e1 app_assoc|split].
+    + rewrite e2. apply mvp_closed_intro; [|exact (mvp_covered_ext _ _ _ _ _ hcov)].
+      intros ind1 k1. rewrite (mvp_occ_k_stable g _ q _ _ hcov (fun k hk => mvp_base_in_app _ _ _ hk)) eo.
+      intros [= _ <-]. rewrite -e2. apply mvp_add_in.
+    + intros h. exact (mvp_add_nodup _ _ (hn h)).
+  - split; [exists E1; exact e1|split; [|exact hn]]. apply mvp_closed_intro; [|exact hcov].
+    intros ? ? h. rewrite eo in h. discriminate.
+Qed.
+
+Lemma mvp_visit_args_spec g q t acc :
+  (exists E, mvp_visit_args acc g q t = acc ++ E) /\ mvp_covered (mvp_visit_args acc g q t) g q t /\
+  (NoDup acc -> NoDup (mvp_visit_args acc g q t)).
+Proof.
+  destruct t as [| | | | | | | | | | ind u args| | | | | |]; cbn [mvp_visit_args];
+    try (split; [exists []; by rewrite app_nil_r|split; [intros ? ? (? & ? & ? & ? & ? & ?e & _); discriminate|done]]).
+  destruct (mvp_iocc Σ kn (tInd ind u args) && (g <=? q)) eqn:ec.
+  2:{ split; [exists []; by rewrite app_nil_r|split; [|done]]. intros q1 t1 (ind' & u' & args' & a & n & e & hc & _). congruence. }
+  destruct (mvp_fold_ext (mvp_visit_arg g q)
+    (fun K a => forall n t', mvp_inner_view q a = Some (n, t') -> mvp_closed_keys K g (n + q) t') args acc)
+    as [h1 [hq hn]].
+  { intros acc0 a ha. rewrite mvp_visit_arg_view. destruct (mvp_inner_view q a) as [[n t']|] eqn:ev.
+    - destruct (mvp_visit_spec g t' (n + q) acc0) as [h1 [h2 h3]]. split; [exact h1|split; [|exact h3]].
+      intros n0 t0 [= <- <-]. exact h2.
+    - split; [exists []; by rewrite app_nil_r|split; [discriminate|done]]. }
+  { intros K E a _ h n t' ev. exact (mvp_closed_ext _ _ _ _ _ (h n t' ev)). }
+  split; [exact h1|split; [|exact hn]].
+  intros q1 t1 (ind' & u' & args' & a & n & e & _ & ha & ev & ->). injection e as <- <- <-.
+  exact (hq a (mvp_in_firstn _ _ _ ha) n t1 ev).
+Qed.
+
+Lemma mvp_visit_args_inv_gen g q ind u args acc k :
+  (forall a n t' acc0 k0, In a args -> mvp_inner_view q a = Some (n, t') -> In k0 (mvp_visit acc0 g (n + q) t') ->
+     In k0 acc0 \/ exists q2 t2 ind1, mvp_reach g (n + q) t' q2 t2 /\
+       mvp_occ_k (mvp_visit acc0 g (n + q) t') g q2 t2 = Some (ind1, k0)) ->
+  In k (mvp_visit_args acc g q (tInd ind u args)) -> In k acc \/
+  exists q1 t1 q2 t2 ind1, mvp_step g q (tInd ind u args) q1 t1 /\ mvp_reach g q1 t1 q2 t2 /\
+    mvp_closed_keys (mvp_visit_args acc g q (tInd ind u args)) g q1 t1 /\
+    mvp_occ_k (mvp_visit_args acc g q (tInd ind u args)) g q2 t2 = Some (ind1, k).
+Proof.
+  intros hIH. cbn [mvp_visit_args]. destruct (mvp_iocc Σ kn (tInd ind u args) && (g <=? q)) eqn:ec; [|now left].
+  intros hin.
+  pose R := fun K a k => exists n t' q2 t2 ind1, mvp_inner_view q a = Some (n, t') /\
+     mvp_closed_keys K g (n + q) t' /\ mvp_reach g (n + q) t' q2 t2 /\ mvp_occ_k K g q2 t2 = Some (ind1, k).
+  have hext : forall acc0 a, In a args -> exists E, mvp_visit_arg g q acc0 a = acc0 ++ E.
+  { intros acc0 a _. rewrite mvp_visit_arg_view. destruct (mvp_inner_view q a) as [[n t']|].
+    - exact (proj1 (mvp_visit_spec g t' (n + q) acc0)).
+    - exists []. by rewrite app_nil_r. }
+  have hinv : forall acc0 a k0, In a args -> In k0 (mvp_visit_arg g q acc0 a) ->
+      In k0 acc0 \/ R (mvp_visit_arg g q acc0 a) a k0.
+  { intros acc0 a k0 ha h. rewrite /R mvp_visit_arg_view in h |- *.
+    destruct (mvp_inner_view q a) as [[n t']|] eqn:ev; [|now left].
+    destruct (hIH a n t' acc0 k0 ha ev h) as [h'|(q2 & t2 & ind1 & hr & ho)]; [now left|right].
+    exists n, t', q2, t2, ind1. split; [reflexivity|split; [exact (proj1 (proj2 (mvp_visit_spec g t' (n + q) acc0)))|]].
+    split; [exact hr|exact ho]. }
+  have hmono : forall K E a k0, In a args -> R K a k0 -> R (K ++ E) a k0.
+  { intros K E a k0 _ (n & t' & q2 & t2 & ind1 & ev & hc & hr & ho). exists n, t', q2, t2, ind1.
+    split; [exact ev|split; [exact (mvp_closed_ext _ _ _ _ _ hc)|split; [exact hr|]]].
+    rewrite (mvp_closed_ext_eq _ _ _ _ _ _ _ hc hr). exact ho. }
+  destruct (mvp_fold_inv (mvp_visit_arg g q) R args acc k hext hinv hmono hin)
+    as [h|(a & ha & n & t' & q2 & t2 & ind1 & ev & hc & hr & ho)]; [now left|right].
+  exists (n + q), t', q2, t2, ind1. split.
+  { exists ind, u, args, a, n. split; [reflexivity|split; [exact ec|split; [|split; [exact ev|reflexivity]]]].
+    exact (mvp_view_firstn _ _ _ _ _ _ _ (proj1 (andb_prop _ _ ec)) ha ev). }
+  split; [exact hr|split; [exact hc|exact ho]].
+Qed.
+
+Lemma mvp_visit_inv g t : forall q acc k, In k (mvp_visit acc g q t) -> In k acc \/
+  exists q2 t2 ind, mvp_reach g q t q2 t2 /\ mvp_occ_k (mvp_visit acc g q t) g q2 t2 = Some (ind, k).
+Proof.
+  induction t as [t IH] using mvp_occ_ind. intros q acc k.
+  destruct (mvp_visit_args_spec g q t acc) as [_ [hcov _]].
+  rewrite mvp_visit_eq. destruct (mvp_iocc Σ kn t && (g <=? q)) eqn:ec; [|intros h; now left].
+  destruct t as [| | | | | | | | | | ind u args| | | | | |]; try discriminate.
+  have hIH : forall a n t' acc0 k0, In a args -> mvp_inner_view q a = Some (n, t') ->
+      In k0 (mvp_visit acc0 g (n + q) t') -> In k0 acc0 \/
+     exists q2 t2 ind1, mvp_reach g (n + q) t' q2 t2 /\ mvp_occ_k (mvp_visit acc0 g (n + q) t') g q2 t2 = Some (ind1, k0).
+  { intros a n t' acc0 k0 ha ev. destruct (IH ind u args eq_refl a ha) as [Pa Pb].
+    destruct (mvp_inner_view_inv _ _ _ _ ev) as [(-> & -> & _)|(-> & _ & _ & na & sA & sS & A & B & ->)].
+    - exact (Pa _ _ _).
+    - exact (Pb na sA sS A B t' eq_refl _ _ _). }
+  have hS := mvp_visit_args_inv_gen g q ind u args acc k hIH.
+  destruct (mvp_occ_k (mvp_visit_args acc g q (tInd ind u args)) g q (tInd ind u args)) as [[ind0 k0]|] eqn:eo.
+  - destruct (mvp_add_ext k0 (mvp_visit_args acc g q (tInd ind u args))) as [E2 e2]. intros hin.
+    destruct (mvp_add_inv _ _ _ hin) as [hin'|ek]; [clear hin; rename hin' into hin|subst k]; rewrite e2.
+    + destruct (hS hin) as [h|(q1 & t1 & q2 & t2 & ind1 & hs & hr & hc & ho)]; [now left|right].
+      exists q2, t2, ind1. split; [econstructor; eassumption|].
+      rewrite (mvp_closed_ext_eq _ _ _ _ _ _ _ hc hr). exact ho.
+    + right. exists q, (tInd ind u args), ind0. split; [constructor|].
+      rewrite (mvp_occ_k_stable g _ q _ _ hcov (fun k hk => mvp_base_in_app _ _ _ hk)). exact eo.
+  - intros hin. destruct (hS hin) as [h|(q1 & t1 & q2 & t2 & ind1 & hs & hr & hc & ho)]; [now left|right].
+    exists q2, t2, ind1. split; [econstructor; eassumption|exact ho].
+Qed.
+
+Lemma mvp_visit_args_inv g q t acc k : In k (mvp_visit_args acc g q t) -> In k acc \/
+  exists q1 t1 q2 t2 ind1, mvp_step g q t q1 t1 /\ mvp_reach g q1 t1 q2 t2 /\
+    mvp_closed_keys (mvp_visit_args acc g q t) g q1 t1 /\ mvp_occ_k (mvp_visit_args acc g q t) g q2 t2 = Some (ind1, k).
+Proof.
+  destruct t as [| | | | | | | | | | ind u args| | | | | |]; try (cbn [mvp_visit_args]; intros h; now left).
+  apply mvp_visit_args_inv_gen. intros a n t' acc0 k0 _ _. apply mvp_visit_inv.
+Qed.
+
+Lemma mvp_fields_visit_spec g T : forall q acc,
+  (exists E, mvp_fields_visit acc g q T = acc ++ E) /\
+  (forall i d, nth_error T i = Some d -> mvp_covered (mvp_fields_visit acc g q T) g (q + i) d.(decl_type)) /\
+  (NoDup acc -> NoDup (mvp_fields_visit acc g q T)).
+Proof.
+  induction T as [|d T IH]; intros q acc; cbn [mvp_fields_visit].
+  - split; [exists []; by rewrite app_nil_r|split; [intros [|i] ? [=]|done]].
+  - destruct (mvp_visit_args_spec g q d.(decl_type) acc) as [[E1 e1] [hc hn]].
+    destruct (IH (S q) (mvp_visit_args acc g q d.(decl_type))) as [[E2 e2] [hc' hn']].
+    split; [exists (E1 ++ E2); by rewrite e2 e1 app_assoc|split].
+    + intros [|i] d' hi; cbn in hi.
+      * injection hi as <-. rewrite e2 Nat.add_0_r. exact (mvp_covered_ext _ _ _ _ _ hc).
+      * rewrite Nat.add_succ_r. exact (hc' i d' hi).
+    + intros h. exact (hn' (hn h)).
+Qed.
+
+Lemma mvp_fields_visit_inv g T : forall q acc k, In k (mvp_fields_visit acc g q T) -> In k acc \/
+  exists i d q1 t1 q2 t2 ind, nth_error T i = Some d /\ mvp_step g (q + i) d.(decl_type) q1 t1 /\
+    mvp_reach g q1 t1 q2 t2 /\ mvp_closed_keys (mvp_fields_visit acc g q T) g q1 t1 /\
+    mvp_occ_k (mvp_fields_visit acc g q T) g q2 t2 = Some (ind, k).
+Proof.
+  induction T as [|d T IH]; intros q acc k; cbn [mvp_fields_visit]; [intros h; now left|]. intros h.
+  destruct (IH _ _ _ h) as [h1|(i & d' & q1 & t1 & q2 & t2 & ind & hi & hs & hr & hc & ho)].
+  - destruct (mvp_visit_args_inv g q d.(decl_type) acc k h1) as [h2|(q1 & t1 & q2 & t2 & ind & hs & hr & hc & ho)];
+      [now left|right].
+    destruct (mvp_fields_visit_spec g T (S q) (mvp_visit_args acc g q d.(decl_type))) as [[E e] _].
+    exists 0, d, q1, t1, q2, t2, ind. rewrite Nat.add_0_r e.
+    split; [reflexivity|split; [exact hs|split; [exact hr|split]]].
+    + exact (mvp_closed_ext _ _ _ _ _ hc).
+    + rewrite (mvp_closed_ext_eq _ _ _ _ _ _ _ hc hr). exact ho.
+  - right. exists (S i), d', q1, t1, q2, t2, ind. rewrite Nat.add_succ_r.
+    split; [exact hi|split; [exact hs|split; [exact hr|split; [exact hc|exact ho]]]].
+Qed.
+
+(** The inner keys: no duplicate, and every key strictly below a field
+    occurrence is among them. *)
+Lemma mvp_inner_keys_spec : NoDup mvp_inner_keys /\
+  forall b c i d, In b md.(ind_bodies) -> In c b.(ind_ctors) -> nth_error (List.rev c.(cstr_args)) i = Some d ->
+    mvp_covered mvp_inner_keys (mvp_first_occ (List.rev c.(cstr_args))) i d.(decl_type).
+Proof.
+  pose Qc := fun K (c : constructor_body) => forall i d, nth_error (List.rev c.(cstr_args)) i = Some d ->
+    mvp_covered K (mvp_first_occ (List.rev c.(cstr_args))) i d.(decl_type).
+  have hc : forall (b : one_inductive_body) acc,
+    (exists E, fold_left (fun acc c => mvp_ctor_visit acc (List.rev c.(cstr_args))) b.(ind_ctors) acc = acc ++ E) /\
+    (forall c, In c b.(ind_ctors) -> Qc (fold_left (fun acc c => mvp_ctor_visit acc (List.rev c.(cstr_args))) b.(ind_ctors) acc) c) /\
+    (NoDup acc -> NoDup (fold_left (fun acc c => mvp_ctor_visit acc (List.rev c.(cstr_args))) b.(ind_ctors) acc)).
+  { intros b acc. apply mvp_fold_ext.
+    - intros acc0 c _. rewrite /mvp_ctor_visit.
+      destruct (mvp_fields_visit_spec (mvp_first_occ (List.rev c.(cstr_args))) (List.rev c.(cstr_args)) 0 acc0) as [h1 [h2 h3]].
+      split; [exact h1|split; [|exact h3]]. intros i d hi. exact (h2 i d hi).
+    - intros K E c _ h i d hi. exact (mvp_covered_ext _ _ _ _ _ (h i d hi)). }
+  have hnil : NoDup (@nil mvp_key) by constructor.
+  destruct (mvp_fold_ext (fun acc b => fold_left (fun acc c => mvp_ctor_visit acc (List.rev c.(cstr_args))) b.(ind_ctors) acc)
+    (fun K b => forall c, In c b.(ind_ctors) -> Qc K c) md.(ind_bodies) []) as [_ [hq hn]].
+  - intros acc b _. destruct (hc b acc) as [h1 [h2 h3]]. split; [exact h1|split; [exact h2|exact h3]].
+  - intros K E b _ h c hc' i d hi. exact (mvp_covered_ext _ _ _ _ _ (h c hc' i d hi)).
+  - split; [exact (hn hnil)|]. intros b c i d hb hc' hi. exact (hq b hb c hc' i d hi).
+Qed.
+
+Lemma mvp_inner_keys_nodup : NoDup mvp_inner_keys.
+Proof. exact (proj1 mvp_inner_keys_spec). Qed.
+
+Lemma mvp_inner_keys_complete0 b c i d q1 t1 q2 t2 ind k : In b md.(ind_bodies) -> In c b.(ind_ctors) ->
+  nth_error (List.rev c.(cstr_args)) i = Some d ->
+  mvp_step (mvp_first_occ (List.rev c.(cstr_args))) i d.(decl_type) q1 t1 ->
+  mvp_reach (mvp_first_occ (List.rev c.(cstr_args))) q1 t1 q2 t2 ->
+  mvp_occ_k mvp_inner_keys (mvp_first_occ (List.rev c.(cstr_args))) q2 t2 = Some (ind, k) -> In k mvp_inner_keys.
+Proof. intros hb hc hi hs hr ho. exact (proj2 mvp_inner_keys_spec b c i d hb hc hi _ _ hs _ _ _ _ hr ho). Qed.
+
+Lemma mvp_inner_keys_inv0 k : In k mvp_inner_keys ->
+  exists b c i d q1 t1 q2 t2 ind, In b md.(ind_bodies) /\ In c b.(ind_ctors) /\
+    nth_error (List.rev c.(cstr_args)) i = Some d /\
+    mvp_step (mvp_first_occ (List.rev c.(cstr_args))) i d.(decl_type) q1 t1 /\
+    mvp_reach (mvp_first_occ (List.rev c.(cstr_args))) q1 t1 q2 t2 /\
+    mvp_occ_k mvp_inner_keys (mvp_first_occ (List.rev c.(cstr_args))) q2 t2 = Some (ind, k).
+Proof.
+  pose Rc := fun K (c : constructor_body) k => exists i d q1 t1 q2 t2 ind, nth_error (List.rev c.(cstr_args)) i = Some d /\
+    mvp_step (mvp_first_occ (List.rev c.(cstr_args))) i d.(decl_type) q1 t1 /\
+    mvp_reach (mvp_first_occ (List.rev c.(cstr_args))) q1 t1 q2 t2 /\
+    mvp_closed_keys K (mvp_first_occ (List.rev c.(cstr_args))) q1 t1 /\
+    mvp_occ_k K (mvp_first_occ (List.rev c.(cstr_args))) q2 t2 = Some (ind, k).
+  have hRc : forall K E c k, Rc K c k -> Rc (K ++ E) c k.
+  { intros K E c k0 (i & d & q1 & t1 & q2 & t2 & ind & hi & hs & hr & hc & ho). exists i, d, q1, t1, q2, t2, ind.
+    split; [exact hi|split; [exact hs|split; [exact hr|split; [exact (mvp_closed_ext _ _ _ _ _ hc)|]]]].
+    rewrite (mvp_closed_ext_eq _ _ _ _ _ _ _ hc hr). exact ho. }
+  pose Fc := fun acc (c : constructor_body) => mvp_ctor_visit acc (List.rev c.(cstr_args)).
+  have hextc : forall acc c, exists E, Fc acc c = acc ++ E.
+  { intros acc c. exact (proj1 (mvp_fields_visit_spec _ _ 0 acc)). }
+  have hinvc : forall acc c k, In k (Fc acc c) -> In k acc \/ Rc (Fc acc c) c k.
+  { intros acc c k0 h. destruct (mvp_fields_visit_inv _ _ 0 acc k0 h)
+      as [h'|(i & d & q1 & t1 & q2 & t2 & ind & hi & hs & hr & hc & ho)]; [now left|right].
+    exists i, d, q1, t1, q2, t2, ind. split; [exact hi|split; [exact hs|split; [exact hr|split; [exact hc|exact ho]]]]. }
+  pose Fb := fun acc (b : one_inductive_body) => fold_left Fc b.(ind_ctors) acc.
+  pose Rb := fun K (b : one_inductive_body) k => exists c, In c b.(ind_ctors) /\ Rc K c k.
+  have hextb : forall acc b, In b md.(ind_bodies) -> exists E, Fb acc b = acc ++ E.
+  { intros acc b _. apply mvp_fold_app. intros acc0 c _. apply hextc. }
+  have hinvb : forall acc b k, In b md.(ind_bodies) -> In k (Fb acc b) -> In k acc \/ Rb (Fb acc b) b k.
+  { intros acc b k0 _ h.
+    exact (mvp_fold_inv Fc Rc b.(ind_ctors) acc k0 (fun acc0 c _ => hextc acc0 c)
+      (fun acc0 c k1 _ => hinvc acc0 c k1) (fun K E c k1 _ => hRc K E c k1) h). }
+  have hRb : forall K E b k, In b md.(ind_bodies) -> Rb K b k -> Rb (K ++ E) b k.
+  { intros K E b k0 _ [c [hc h]]. exists c. split; [exact hc|exact (hRc _ _ _ _ h)]. }
+  intros hk. destruct (mvp_fold_inv Fb Rb md.(ind_bodies) [] k hextb hinvb hRb hk)
+    as [[]|(b & hb & c & hc & i & d & q1 & t1 & q2 & t2 & ind & hi & hs & hr & _ & ho)].
+  exists b, c, i, d, q1, t1, q2, t2, ind.
+  split; [exact hb|split; [exact hc|split; [exact hi|split; [exact hs|split; [exact hr|exact ho]]]]].
+Qed.
+
+(** The inner occurrence of a view is an inner occurrence; with the stage 3
+    recogniser (arguments [nested_arg]) it has no step below it. *)
+Lemma mvp_inner_view_occ q a n t : mvp_inner_view q a = Some (n, t) -> mvp_inner_occ Σ kn t = true.
+Proof.
+  intros h. destruct (mvp_inner_view_inv _ _ _ _ h) as [(_ & -> & h1)|(_ & h1 & _ & na & sA & sS & A & B & ->)].
+  - by move/andP: h1 => [-> _].
+  - destruct (mvp_lam_inner_occ_inv _ _ _ h1) as (na' & sA' & sS' & A' & S' & t' & e & _ & _ & ht).
+    injection e; intros; subst. exact ht.
+Qed.
+
+Lemma mvp_fold_visit_none g q l acc : (forall a, In a l -> mvp_inner_view q a = None) ->
+  fold_left (mvp_visit_arg g q) l acc = acc.
+Proof.
+  induction l as [|a l IH] in acc |- *; intros h; [reflexivity|]. cbn [fold_left].
+  rewrite mvp_visit_arg_view (h a (or_introl eq_refl)). apply IH. intros a' ha. apply h. now right.
+Qed.
+
+Lemma mvp_visit_args_r9 acc g q t : (mvp_iocc Σ kn t = true -> mvp_iocc_r9 Σ kn t = true) ->
+  mvp_visit_args acc g q t = acc.
+Proof.
+  intros h. destruct t as [| | | | | | | | | | ind u args| | | | | |]; try reflexivity. cbn [mvp_visit_args].
+  destruct (mvp_iocc Σ kn (tInd ind u args)) eqn:hio; [|reflexivity]. cbn [andb]. destruct (g <=? q); [|reflexivity].
+  destruct (mvp_iocc_r9_args _ _ _ _ _ (h eq_refl)) as [cdecl [hl hk]].
+  have hs := mvp_iocc_args_split _ _ _ hio. rewrite /mvp_ind_npars hl in hs.
+  apply mvp_fold_visit_none. intros a ha.
+  destruct (mvp_inner_x Σ kn a) eqn:e; [|exact (mvp_inner_view_none q a e)]. exfalso.
+  have ea := firstn_skipn (ind_npars cdecl) args. rewrite -ea in ha. apply in_app_or in ha as [ha|ha].
+  - have := proj1 (forallb_forall _ _) hk a ha. by rewrite (mvp_inner_x_not_key _ _ _ e).
+  - have := proj1 (forallb_forall _ _) hs a ha. by rewrite (mvp_inner_x_occ _ _ _ e).
+Qed.
+
+Lemma mvp_fields_visit_r9 acc g q T :
+  (forall d, In d T -> mvp_iocc Σ kn d.(decl_type) = true -> mvp_iocc_r9 Σ kn d.(decl_type) = true) ->
+  mvp_fields_visit acc g q T = acc.
+Proof.
+  induction T as [|d T IH] in q |- *; intros h; [reflexivity|]. cbn [mvp_fields_visit].
+  rewrite mvp_visit_args_r9; [exact (h d (or_introl eq_refl))|]. apply IH. intros d' hd. apply h. now right.
+Qed.
+
+Lemma mvp_fold_id {A} (F : list mvp_key -> A -> list mvp_key) l acc :
+  (forall acc x, In x l -> F acc x = acc) -> fold_left F l acc = acc.
+Proof.
+  induction l as [|x l IH] in acc |- *; intros h; [reflexivity|]. cbn [fold_left].
+  rewrite (h acc x (or_introl eq_refl)). apply IH. intros ? y hy. apply h. now right.
+Qed.
+
+Lemma mvp_step_inner_s3 g q t q1 t1 : mvp_inner_occ Σ kn t = true -> ~ mvp_step g q t q1 t1.
+Proof.
+  intros hi (ind & u & args & a & n & -> & _ & ha & ev & _).
+  destruct (mvp_inner_occ_inv _ _ _ _ _ hi) as (cdecl & idecl & _ & _ & _ & _ & hn).
+  have h1 := proj1 (forallb_forall _ _) hn a (mvp_in_firstn _ _ _ ha).
+  have h2 := mvp_inner_x_not_key _ _ _ (mvp_inner_view_x _ _ _ _ ev).
+  rewrite /mvp_key_arg h1 in h2. discriminate.
+Qed.
+
+Lemma mvp_reach_inner_s3 g q1 t1 q2 t2 : mvp_inner_occ Σ kn t1 = true -> mvp_reach g q1 t1 q2 t2 -> q2 = q1 /\ t2 = t1.
+Proof.
+  intros hi hr. destruct (mvp_reach_inv _ _ _ _ _ hr) as [h|(q0 & t0 & hs & _)]; [exact h|].
+  exfalso. exact (mvp_step_inner_s3 _ _ _ _ _ hi hs).
+Qed.
+
 (** Run 9: on a type of the previous recogniser the occurrence is read as
     before, and it has no inner key. *)
 Lemma mvp_occurrence_eq0 g q t : mvp_iocc_r9 Σ kn t = true -> mvp_occurrence g q t = mvp_occurrence0 g q t.
@@ -1040,6 +1724,122 @@ Proof.
   move: ha. rewrite /mvp_ind_npars hl => ha.
   destruct (mvp_inner_x Σ kn a) eqn:e; [|reflexivity].
   have := proj1 (forallb_forall _ _) hk a ha. by rewrite (mvp_inner_x_not_key _ _ _ e).
+Qed.
+
+(** Stage 4 (D1): on a type of the run 9 recogniser the traversal reads
+    the occurrence as [mvp_occurrence0], whatever the key list. *)
+Lemma mvp_occ_k_r9 K g q t : mvp_iocc_r9 Σ kn t = true -> mvp_occ_k K g q t = mvp_occurrence0 g q t.
+Proof.
+  intros h. rewrite mvp_occ_k_eq /mvp_occurrence0. destruct (mvp_iocc Σ kn t && (g <=? q)); [|reflexivity].
+  destruct t as [| | | | | | | | | | ind u args| | | | | |]; try reflexivity.
+  destruct (mvp_iocc_r9_args _ _ _ _ _ h) as [cdecl [hl hk]].
+  f_equal; f_equal; f_equal. apply map_ext_in => a ha. rewrite /mvp_arg_k mvp_inner_view_none; [|reflexivity].
+  move: ha. rewrite /mvp_ind_npars hl => ha.
+  destruct (mvp_inner_x Σ kn a) eqn:e; [|reflexivity].
+  have := proj1 (forallb_forall _ _) hk a ha. by rewrite (mvp_inner_x_not_key _ _ _ e).
+Qed.
+
+(** Stage 4a (D1): with the run 9 stage 3 recogniser the traversal yields
+    exactly the previous inner keys, and the compiled key arguments are the
+    previous ones ([mvp_arg_c_eq_s3]); hence the whole compiler is the run 9
+    stage 3 compiler.  In stage 4b these statements take the hypothesis
+    that no inner occurrence has an inner occurrence as argument. *)
+Definition mvp_fold_add (acc l : list mvp_key) : list mvp_key := fold_left (fun acc k => mvp_add k acc) l acc.
+
+Lemma mvp_fold_add_cons acc k l : mvp_fold_add acc (k :: l) = mvp_fold_add (mvp_add k acc) l.
+Proof. reflexivity. Qed.
+
+Lemma mvp_fold_add_app acc l1 l2 : mvp_fold_add acc (l1 ++ l2) = mvp_fold_add (mvp_fold_add acc l1) l2.
+Proof. by rewrite /mvp_fold_add fold_left_app. Qed.
+
+Lemma mvp_fold_add_concat acc ls : mvp_fold_add acc (concat ls) = fold_left mvp_fold_add ls acc.
+Proof. induction ls as [|l ls IH] in acc |- *; [reflexivity|]. cbn [concat fold_left]. by rewrite mvp_fold_add_app IH. Qed.
+
+Lemma mvp_filter_and (P Q : mvp_key -> bool) X : filter P (filter Q X) = filter (fun x => P x && Q x) X.
+Proof.
+  induction X as [|x X IH]; [reflexivity|]. cbn.
+  destruct (Q x) eqn:hq; destruct (P x) eqn:hp; cbn; rewrite ?hp ?hq IH; reflexivity.
+Qed.
+
+Lemma mvp_filter_ext' (P Q : mvp_key -> bool) X : (forall x, P x = Q x) -> filter P X = filter Q X.
+Proof. intros h. induction X as [|x X IH]; [reflexivity|]. cbn. by rewrite h IH. Qed.
+
+Lemma mvp_fold_add_dedup acc l :
+  mvp_fold_add acc l = acc ++ filter (fun k => negb (existsb (fun k' => k == k') acc)) (mvp_dedup l).
+Proof.
+  induction l as [|k l IH] in acc |- *; [by rewrite /= app_nil_r|].
+  rewrite mvp_fold_add_cons IH /mvp_add. cbn [mvp_dedup filter].
+  destruct (existsb (fun k' => k == k') acc) eqn:e; cbn [negb].
+  - f_equal. rewrite mvp_filter_and. apply mvp_filter_ext'. intros x. cbv beta.
+    destruct (eqb_spec k x) as [<-|ne]; [by rewrite e|by rewrite andb_true_r].
+  - rewrite -app_assoc. cbn [app]. f_equal. f_equal.
+    rewrite mvp_filter_and. apply mvp_filter_ext'. intros x. cbv beta.
+    rewrite existsb_app /= orb_false_r negb_orb. f_equal.
+    destruct (eqb_spec x k) as [->|ne]; [by rewrite eqb_refl|]. destruct (eqb_spec k x); [congruence|reflexivity].
+Qed.
+
+Lemma mvp_fold_add_nil l : mvp_fold_add [] l = mvp_dedup l.
+Proof.
+  rewrite mvp_fold_add_dedup. cbn [app existsb negb].
+  induction (mvp_dedup l) as [|x X IH]; [reflexivity|]. cbn. by rewrite IH.
+Qed.
+
+Lemma mvp_visit_inner_s3 acc g q t : mvp_inner_occ Σ kn t = true ->
+  mvp_visit acc g q t = match mvp_occurrence0 g q t with Some (_, k) => mvp_add k acc | None => acc end.
+Proof.
+  intros h. have h9 := mvp_inner_occ_iocc_r9 _ _ _ h.
+  rewrite mvp_visit_eq mvp_visit_args_r9; [intros _; exact h9|].
+  rewrite mvp_occ_k_r9; [exact h9|]. rewrite /mvp_occurrence0.
+  destruct (mvp_iocc Σ kn t && (g <=? q)); reflexivity.
+Qed.
+
+Lemma mvp_visit_arg_s3 g q acc a : mvp_visit_arg g q acc a = mvp_fold_add acc (mvp_inner_key g q a).
+Proof.
+  rewrite mvp_visit_arg_view /mvp_inner_key. destruct (mvp_inner_view q a) as [[n t]|] eqn:ev; [|reflexivity].
+  rewrite mvp_visit_inner_s3; [exact (mvp_inner_view_occ _ _ _ _ ev)|].
+  destruct (mvp_occurrence0 g (n + q) t) as [[? k]|]; reflexivity.
+Qed.
+
+Lemma mvp_visit_args_s3 acc g q t : mvp_visit_args acc g q t = mvp_fold_add acc (mvp_occ_inner g q t).
+Proof.
+  rewrite /mvp_visit_args /mvp_occ_inner. destruct t as [| | | | | | | | | | ind u args| | | | | |]; try reflexivity.
+  destruct (mvp_iocc Σ kn (tInd ind u args) && (g <=? q)) eqn:ec; [|reflexivity].
+  have hs : forall a, In a (skipn (mvp_ind_npars ind args) args) -> mvp_inner_view q a = None.
+  { intros a ha. destruct (mvp_inner_view q a) as [[n t']|] eqn:ev; [|reflexivity]. exfalso.
+    have h1 := proj1 (forallb_forall _ _) (mvp_iocc_args_split _ _ _ (proj1 (andb_prop _ _ ec))) a ha.
+    by rewrite (mvp_inner_x_occ _ _ _ (mvp_inner_view_x _ _ _ _ ev)) in h1. }
+  transitivity (fold_left (mvp_visit_arg g q) (firstn (mvp_ind_npars ind args) args ++ skipn (mvp_ind_npars ind args) args) acc).
+  { by rewrite firstn_skipn. }
+  rewrite fold_left_app (mvp_fold_visit_none g q _ _ hs) mvp_fold_add_concat. clear hs.
+  induction (firstn (mvp_ind_npars ind args) args) as [|a l IH] in acc |- *; [reflexivity|].
+  cbn [map fold_left]. rewrite IH mvp_visit_arg_s3. reflexivity.
+Qed.
+
+Lemma mvp_fields_visit_s3 acc g q T : mvp_fields_visit acc g q T = mvp_fold_add acc (mvp_field_inner g q T).
+Proof.
+  induction T as [|d T IH] in acc, q |- *; [reflexivity|]. cbn [mvp_fields_visit mvp_field_inner].
+  by rewrite IH mvp_visit_args_s3 mvp_fold_add_app.
+Qed.
+
+Theorem mvp_inner_keys_eq_s3 : mvp_inner_keys = mvp_inner_keys_s3.
+Proof.
+  rewrite /mvp_inner_keys /mvp_inner_keys_s3 -mvp_fold_add_nil mvp_fold_add_concat.
+  generalize (@nil mvp_key) as acc. induction (ind_bodies md) as [|b bs IH]; intros acc; [reflexivity|].
+  cbn [map fold_left]. rewrite IH. f_equal.
+  rewrite mvp_fold_add_concat. induction (ind_ctors b) as [|c cs IH'] in acc |- *; [reflexivity|].
+  cbn [map fold_left]. rewrite IH'. f_equal. by rewrite /mvp_ctor_visit /mvp_ctor_inner mvp_fields_visit_s3.
+Qed.
+
+Theorem mvp_arg_c_eq_s3 g q cs a : mvp_arg_c g q cs a = mvp_arg_c_s3 g q cs a.
+Proof.
+  rewrite /mvp_arg_c /mvp_arg_c_s3 mvp_inner_keys_eq_s3. destruct (mvp_inner_view q a) as [[n t]|] eqn:ev; [|reflexivity].
+  rewrite mvp_occ_k_r9; [exact (mvp_inner_occ_iocc_r9 _ _ _ (mvp_inner_view_occ _ _ _ _ ev))|reflexivity].
+Qed.
+
+Corollary mvp_occurrence_eq_s3 g q t : mvp_occurrence g q t = mvp_occurrence_s3 g q t.
+Proof.
+  rewrite /mvp_occurrence /mvp_occurrence_s3. destruct (_ && _); [|reflexivity].
+  destruct t; try reflexivity. do 3 f_equal. apply map_ext => a. apply mvp_arg_c_eq_s3.
 Qed.
 
 Lemma mvp_occ_inner_nil g q t : (mvp_iocc Σ kn t = true -> mvp_iocc_r9 Σ kn t = true) -> mvp_occ_inner g q t = [].
@@ -1074,11 +1874,17 @@ Proof.
   rewrite (h x (or_introl eq_refl)) IH; [|reflexivity]. intros y hy. apply h. now right.
 Qed.
 
-Lemma mvp_inner_keys_nil : mvp_src_r9 -> mvp_inner_keys = [].
+Lemma mvp_inner_keys_s3_nil : mvp_src_r9 -> mvp_inner_keys_s3 = [].
 Proof.
-  intros h. rewrite /mvp_inner_keys mvp_concat_map_nil; [|reflexivity].
+  intros h. rewrite /mvp_inner_keys_s3 mvp_concat_map_nil; [|reflexivity].
   intros b hb. apply mvp_concat_map_nil => c hc. apply mvp_field_inner_nil.
   intros d hd. apply (h b c d hb hc). exact (proj2 (in_rev _ _) hd).
+Qed.
+
+Lemma mvp_inner_keys_nil : mvp_src_r9 -> mvp_inner_keys = [].
+Proof.
+  intros h. rewrite /mvp_inner_keys. apply mvp_fold_id => acc b hb. apply mvp_fold_id => acc0 c hc.
+  rewrite /mvp_ctor_visit. apply mvp_fields_visit_r9. intros d hd. apply (h b c d hb hc). exact (proj2 (in_rev _ _) hd).
 Qed.
 
 (** G5: the index arguments of an occurrence (renamed, at the field's own
