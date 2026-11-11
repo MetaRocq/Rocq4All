@@ -10107,6 +10107,40 @@ Admitted/admit/Axiom/Parameter in the diffs.
 
 ### Item 3, run 11 stage 3: M1 measured, design note for normalization interleaved with copies, 2026-11-11
 
+**RESUME HERE (run 14 stage 2: (K) key recognizer DONE; opaque M2 blocked on key-argument TYPING, decision needed, 2026-11-11).**
+Decision 2 of run 14.
+- NestedMvpIContainer.v: `mvp_opq_arg kn a` accepts `tLambda _ _ _ A _ t` when `A` is block-free and
+  `closedn 0`, `t` is `closedn 1`, and `t` mentions the block.
+- `mvp_key_arg_x := mvp_key_arg || mvp_inner_x || mvp_opq_arg`. The old form is frozen as
+  `mvp_key_arg_x_r13`, with `mvp_key_arg_x_of_r13`. Other lemmas: `mvp_opq_arg_occ`.
+- Restated lemmas (no users outside the file): `mvp_key_args_x_eq` and `mvp_iocc_eq_r9` now also assume
+  `mvp_opq_arg kn a = false`. `mvp_key_args_x_not` is reproved and its statement is unchanged.
+- Every proof goes through unchanged. Opaque keys are compiled by the generic renaming (`mvp_arg_old`), and
+  the model only uses the cap-gate re-checks.
+- One verdict changed: `pdbox_lam_fields_rejected`. Its `mvp_fields_okb` is now true, because the dependent
+  telescope is an opaque key. The test name is kept, and every whole-gate verdict for it is still false.
+- Not proved formally: that compiled targets are unchanged. The compiler code is untouched, but `mvp_iocc`
+  now recognizes more occurrences. On blocks that passed the old gate, every argument was an old key
+  argument, so `mvp_iocc` takes the same value on them, but there is no `_eq` lemma for that. In practice
+  no whole-gate verdict changed in the test suite.
+- Measured with probe `r14/M2e.v`, the opaque key `fun j => match j with O => T | S _ => nat end` on envZ.
+  `mvp_fields_okb` now passes. The 11 cap conjuncts give `(t,t,t,t,F,t,t,F,t,t,t)`:
+  - `mvp_copies_validb` fails, as expected. The copy field `key' O` needs ι-normalization (decision 3,
+    `nc_beta; nc_iota`).
+  - `mvp_copy_capb` fails because of `mvp_args_capb`. `mvp_beta_key_okb` is true there.
+- Blocker (K'), key-argument typing. `mvp_arg_capb` types each key argument syntactically: closed arguments
+  with `mvp_check`, and lambdas only over a direct copy reference. `mvp_infer` handles only tRel, tSort,
+  tProd, tConst, tInd and tConstruct, so no arm can type `fun j => match j ..`. The model
+  (`tau_key_args_of_capb`) and typing sides rely on that check. Options, to be decided by the coordinator:
+  - (a) extend `mvp_infer` with `tLambda` and `tCase`. That means a soundness proof for `type_Case`
+    (predicate, branches, `ctx_inst`), decidable and with no fuel.
+  - (b) take the key typing from the source declaration: `on_cargs` of `md` types the field `zbox key`, then
+    invert the tInd application, strengthen (the key is closed), rename source to target
+    (NestedInductiveRenamingTyping), and weaken to `Σt`, then use `mvp_typed_arg_mem` on the model side.
+    This needs `hon` threaded down to `tau_key_args` and to NestedMvpCtorTyping.
+  Without one of these, decision 3's opaque-key milestone cannot be reached, even with copy-field
+  normalization.
+
 **RESUME HERE (run 14 stage 1: (X) closed copy-field arguments DONE; β-M2 accepted, 2026-11-11).**
 Decision 1 of run 14. A β copy field `(fun .. => B) x` may now have an argument `x` that is closed instead of
 a variable bound by the field's own products.

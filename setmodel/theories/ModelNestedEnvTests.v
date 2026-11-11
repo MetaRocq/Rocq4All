@@ -2346,8 +2346,11 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof. vm_compute. reflexivity. Qed.
   Example c3box_container_env_ok : mvp_env_okb c3box_env = true.
   Proof. vm_compute. reflexivity. Qed.
-  (** Rejected: a dependent lambda telescope (not even a key shape). *)
-  Example pdbox_lam_fields_rejected : mvp_fields_okb pdbox_env nm_source (mvp_target_name pdbox_env nm_source) pdtree_lam_block = false.
+  (** Rejected: a dependent lambda telescope.  Since run 14 (K) it is a key
+      shape (an opaque lambda key [mvp_opq_arg]: closed block-free domain, body
+      closed under the binder), so [mvp_fields_okb] passes; the gates still
+      refuse it. *)
+  Example pdbox_lam_fields_rejected : mvp_fields_okb pdbox_env nm_source (mvp_target_name pdbox_env nm_source) pdtree_lam_block = true.
   Proof. vm_compute. reflexivity. Qed.
   Example pdbox_lam_rejected : mvp_nested_okb pdbox_env nm_source pdtree_lam_block = false.
   Proof. vm_compute. reflexivity. Qed.

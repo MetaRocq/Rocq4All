@@ -824,6 +824,11 @@ occurrence is accepted by `_n`; still refused: (U) a lift around a container occ
 containers with a dependent parameter telescope (`sigT (A) (P : A -> Type)`), because each key argument is
 checked against the raw (closed) parameter type. M1-M3 all need (D) and (U). Handoff: "run 11 stage 3".
 
+Item 3, run 14 stage 2 (2026-11-11): (K) recognizer done. The opaque lambda key `mvp_opq_arg` is part of
+`mvp_key_arg_x`; the old form is frozen as `_r13`. Opaque M2 now fails only at `mvp_copies_validb`, which
+needs ι-normalization, and at `mvp_args_capb`, which is blocker (K'): no checker can type a lambda/`match`
+key. Waiting on a decision between extending `mvp_infer` and source typing. Handoff: "run 14 stage 2".
+
 Item 3, run 14 stage 1 (2026-11-11): (X) done. A β copy field may have a closed argument, checked by the oracle
 `mvp_xokb` (closed, universe-free, `mvp_check` against a domain inferred to be a sort). The oracle is cap-gate
 only; the old forms are frozen as `mvp_beta_*_r13`. On the model side, `tau_icopies_certb` takes `xok`, and
