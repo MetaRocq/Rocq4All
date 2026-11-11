@@ -10105,6 +10105,39 @@ the reach-form coverage). Consumers ported: `mvp_key_consistent` (CtorTyping, vi
 dependents); `Print Assumptions` of the 17 public theorems: 60 names, 27 `Z.*` + 33 primitive; no
 Admitted/admit/Axiom/Parameter in the diffs.
 
+### Item 3, run 10 stage 1 design: captures below the first level (C2 class), 2026-11-11
+
+Stage 0 (`ea35ccd99`, `r10_captures_refused`): C1 `list (ctxbox (fun _ => T) n)`, C2
+`list (list (T n))` (index family), C3 `pbox (fun k => list (T k))`, C4 `pbox (fun _ => ctxbox (fun _ => T) n)`
+all refused; level-1 neighbours accepted. C1/C4 fail at RECOGNITION (an inner occurrence's argument must be
+closed or a direct occurrence; `fun _ => T` and the open `n` are not allowed), C3 captures a LAMBDA variable,
+C2 is recognised and refused only because the inner occurrence captures the field `n`.
+
+Scope of stage 1: the C2 class = an inner occurrence reached WITHOUT a lambda (view `(0, a)`) may capture
+earlier fields. Under a lambda the inner occurrence stays capture-free (decidable restriction, kept): since the
+captures of an argument's inner occurrence are among the captures of the occurrence above it, everything
+below a lambda is then capture-free too. C1/C4 (recogniser widening) and C3 (lambda-bound captures) are later.
+
+Design (deviation from the RESUME wording: no `tApp`; `tInd` already carries parameters ++ indices):
+(a) `mvp_inner_view` drops the `is_nil` test at n = 0 (also in the inlined copies `mvp_occ_k`, `mvp_visit`,
+    `mvp_visit_arg`); n = 1 unchanged. Frozen: `_s4` copies of view / occ_k / visit chain / inner keys /
+    arg_c / occurrence / key_caps, with componentwise equality theorems under `mvp_src_s4` ("every n = 0 inner
+    view below a field is capture-free"), as stage 4 did for stage 3.
+(b) The reference to the copy of an inner occurrence t' (captures ic at depth n + q) in a key argument of an
+    occurrence with captures cs is `tInd (target, J) inst (mvp_params_at np (n + #|cs|) ++
+    map (fun i => tRel (n + mvp_cap_index cs (i - n))) (rev ic))` (= the old term when ic = []).
+(c) `mvp_key_caps k`: field occurrences first (unchanged), then, only if no field occurrence has key k, the
+    first inner occurrence (any depth) with key k, `mvp_cap_binders Tc (n+q) ic`. Previous results unchanged.
+(d) New gate class `mvp_ccopyref_arg_mb caps ui a p` (disjunct of `mvp_arg_capb`, previous one frozen as
+    `mvp_arg_s5_capb` with old -> new): a = `tInd (target, j) inst (params_at np #|caps| ++ map tRel rs)`,
+    j a copy position of the compiled block, p's type the copy sort, `#|rs| = #|indices of copy j|`, and
+    position-wise: r < #|caps|, the r-th binder of the capture context has the SAME (closed, universe-closed)
+    type as the index binder of the copy. Per key, decidable; it gives the target typing (type_Rel,
+    closed types) and, in tau, the fit of the inner capture values from the fit of the outer ones.
+(e) tau: `tau_ref_stmt` generalised: reference `params_at np m2 ++ map (tRel o f) (rev ic)` with
+    `E2 (f i) == E1 i` on the captures, and the inner fit/length as hypotheses; `tau_inner_copy_ref`
+    replaced by the facts read off the class ((d)) at the outer key; `tau_rec_interp` with the index list.
+
 RESUME HERE (item 3, run 9 stage 4 done: general-depth enumeration D1, ML2 / list(list(list T)) /
 pbox(fun _ => list(list T)) accepted, 2026-11-11). Next (work order 3): captures below the first level.
 Today `mvp_inner_view` / `mvp_visit_arg` require `is_nil (mvp_occ_captures ..)` at the inner occurrence,
