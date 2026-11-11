@@ -10107,6 +10107,19 @@ Admitted/admit/Axiom/Parameter in the diffs.
 
 ### Item 3, run 11 stage 3: M1 measured, design note for normalization interleaved with copies, 2026-11-11
 
+**RESUME HERE (run 12 stage 2: verification of stage 1 and (U) obstruction, 2026-11-11).** No code change
+after `e700e90f4`. Full chain `fullchain_g7.sh r12s1` on that tree: the eight `make` directories status 0,
+`test-universe-state.py` and `test-nested-universe-sharing.py` pass, `test-nested-positivity.py` fails only
+at its known stale last check ("expected 15 PCUIC typing constructors, found 18"). `pa10.sh`: 60 names, the 27
+`Z.*` parameters plus primitive Int63/Float/String axioms. (U) NOT STARTED, obstruction checked: the design
+note says to keep the lift in the compiled field, but `nested_field_view` (NestedMutualSyntax.v) has no lift
+constructor (`nfv_constant | nfv_recursive | nfv_container | nfv_product`), so keeping it needs a syntax
+change. The alternative, compiling `tUp s s' X` in an original field to the bare copy reference (as
+`mvp_beta_leaf`/`mvp_strip_up` already does for key lambdas; `interp (tUp _ _ A) = interp A`), needs no
+syntax change and matches the hand un-nested block, but touches `mvp_original_field` (55 uses in 6 files) and
+possibly `mvp_occurrence` (about 150 uses in 8 files), with "previous targets unchanged" lemmas. Decision
+needed: which of the two forms. Next after (U): interleaved normalization, then M1-M3, per run 11 stage 3.
+
 **RESUME HERE (run 12 stage 1: (D) DONE, 2026-11-11).** Dependent container telescopes are accepted.
 Coordinator's question checked first (true, no obstruction): the container model already reads each parameter
 in the instantiated telescope: `pars_fit g mdecl w args` is `tsat g w (ptel mdecl) junk (firstn npars args)`
