@@ -74,6 +74,7 @@ Ruling (user, 2026-11-11): "For 117, you need to do similar to the tUpA work"
 The ruling was relayed by the coordinating agent. Not implemented yet: option
 B (the explicit coercion node) comes after phase 1 (note 116) is green, as its
 own series, with its design written first as a new note (decided, to review).
+The design note is note 148 (2026-11-12); no phase 2 code exists.
 
 The irrelevant fragment itself is designed (note 116) but not implemented
 yet beyond its declaration check; see the state paragraph at the top of
@@ -11009,6 +11010,342 @@ route fails and only A or C remain.
 Not started because of this stop: all of task 1 (the field, the masked
 tests, the restated lemmas, the untyped checker), and what depends on a
 green safechecker (tests, the `typing` target, the gate).
+
+## 148. Phase 2 design (note 117, option B): strict covariance by an explicit coercion node `tUpI`, in the manner of `tUpA` (decided, to review, 2026-11-12)
+
+Ruling carried out (user, 2026-11-11, section 1.0): "For 117, you need to do
+similar to the tUpA work". This note is the design asked for before any
+phase 2 code. NOTHING below is implemented, and nothing below is verified by
+a proof or a compile: every claim is by reasoning on the rules as they are
+in the tree, and the points I could not settle by reading are listed in
+148.9. Phase 2 code must not start before note 147 is resolved (148.8).
+
+### 148.1 The problem, restated on the tree
+
+    Inductive Box@{u} : Type@{u+1} := box (A : Type@{u}).     (* u Covariant *)
+
+`Box@{0}` and `Box@{1}` have different elements; in phase 1 the position is
+compared by `eq_universe` and `b : Box@{0}` is rejected where `Box@{1}` is
+expected. No equation between the two types, lifted or not, holds in the set
+model (`tUp 1 2 Box@{0}` is still the smaller set), so `conv_up_Ind` cannot
+be widened to `Covariant` positions. What holds is an inclusion, and by the
+ruling an inclusion is carried by a term former, as the inclusion of an
+arity into a raised arity is carried by `tUpA`.
+
+### 148.2 The node
+
+    tUpI (i : inductive) (u u' : Instance.t) (args : list term) (t : term)
+
+The node carries what its typing rule speaks about and nothing it can
+compute: the block, the source instance, the target instance, the arguments
+of the SOURCE node, the coerced term. The arguments of the target node are
+computed, as `arity_up T s'` is computed for `tUpA T s' f`:
+
+    ind_up_args mdecl idecl u u' args : list term
+
+walks `List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))` and raises
+each argument by its entry: at a sort entry `tSort l`, the argument `a`
+becomes `tUp l@[u] l@[u'] a` when the two sorts differ and stays `a`
+otherwise; at an arity entry it becomes `tUpA T@[u] s' a` likewise; at any
+other entry it is unchanged. This is the function behind the relation
+`All2 up_shape` of `conv_up_Ind`, and it is defined exactly on the
+telescopes phase 1 calls movable.
+
+Why the source arguments are stored and the target ones computed, and not
+the reverse: the typing rule has the premise `t : tInd i u args`, and the
+conclusion type must be a function of the node (unicity of typing). The
+stored `args` are COMPARED with the arguments of the type of `t` by the
+congruence rule, never forced equal by a side condition, as the stored arity
+of `tUpA` is.
+
+### 148.3 Which blocks: `ind_cov`
+
+A new boolean, next to `ind_movable`, and a new reading of the variance:
+
+    ind_cov i mdecl idecl : option (list Variance.t)
+
+`Some v` when the block has `ind_variance = Some v`, is movable in the sense
+of phase 1 for its parameters and indices (so that `ind_up_args` is
+defined), is finite, has no primitive projection and is not an eta record
+(the exclusions of notes 131 and 134, for the same reasons), and every
+constructor field type, read along the constructor telescope, is in the
+grammar below. First series, deliberately small:
+
+1. a type in which no `Covariant` level occurs: the field is unchanged;
+2. `tSort l`: the field `A` becomes `tUp l@[u] l@[u'] A` (this is the `Box`
+   case; a sort expression is monotone in every level, so
+   `leq_sort l@[u] l@[u']` follows from the instance comparison);
+3. a node of the block itself at the block's own levels,
+   `tInd i' [levels] args0` with `i'` in the mutual block: the field `x`
+   becomes `tUpI i' u u' args0@[u] x`.
+
+Left out of the first series and recorded as known incompleteness until an
+example asks for them ("only if needed for now"): a field that is a function
+into one of the three shapes (its coercion is an eta expansion
+`fun x => coerce (f x)`, which needs the codomain rule first); a field that
+is a node of ANOTHER covariant block at an instance reading the covariant
+levels (`Box2@{u} := box2 (b : Box@{u})`); a field whose type mentions a
+covariant level under a lift.
+
+A level occurring in the domain of a function field (contravariantly) is in
+none of the shapes, so the block has `ind_cov = None` and is compared as in
+phase 1. Whether the existing declaration check of the variance already
+rejects a declaration claiming `Covariant` for such a level was not checked
+for this note; `ind_cov` does not rely on it.
+
+### 148.4 The typing rule
+
+    | type_UpI : forall Σ Γ i u u' args t mdecl idecl v s,
+        declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some v ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+        cmp_universe_instance_variance_le Σ v u u' ->
+        Σ ;;; Γ |- t : tInd i u args ->
+        Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s ->
+        Σ ;;; Γ |- tUpI i u u' args t : tInd i u' (ind_up_args mdecl idecl u u' args)
+
+`cmp_universe_instance_variance_le` is the directed comparison: any two
+levels at an `Irrelevant` position, `eq_universe` at an `Invariant` one,
+`leq_universe` (left below right) at a `Covariant` one. The last premise
+plays the part of the premise `arity_up T s' : tSort sU` of `type_UpA`: the
+target type is typed in the rule, not derived from a lemma.
+
+Typed instance: `i = Box`, `u = [0]`, `u' = [1]`, `args = []`,
+`t = box@{0} nat` : `tUpI Box [0] [1] [] (box@{0} nat) : Box@{1}`.
+
+Unicity of typing up to `Chain` is kept as stated: the term changes when
+the type does, and the type of the node is a function of the node and of
+the declaration. `Chain`, `chain_sym`, `type_Raise` and `type_Lower` are not
+touched. `type_Lower` does not cross the node: there is no rule taking
+`tUpI .. t` back to `Box@{0}`.
+
+### 148.5 The conversion rules
+
+In the family of `conv_UpA` and `conv_upA_beta`. Each mirrors the typing
+rule on both sides.
+
+1. Congruence, at the left node's type:
+
+       | conv_UpI : forall i u u' v v' args args' t t' T,
+           typing Σ Γ (tUpI i u u' args t) T ->
+           typing Σ Γ (tUpI i v v' args' t') T ->
+           (instances compared pairwise by eq_universe) ->
+           conv_ctx_inst (...) Γ args args' (List.rev (ind_telescope mdecl idecl u)) ->
+           Σ ;;; Γ ⊢ t =s t' : tInd i u args ->
+           Σ ;;; Γ ⊢ tUpI i u u' args t =s tUpI i v v' args' t' : T
+
+2. Computation on a constructor. This is the rule that makes Rocq's
+   `box@{0} A` and `box@{1} A` convertible after elaboration:
+
+       | conv_upI_construct : forall i k u u' args pars fields mdecl idecl cdecl,
+           (premises of type_UpI at t := tConstruct i k u (pars ++ fields)) ->
+           typing Σ Γ (tConstruct i k u' (ind_up_pars .. pars ++ ctor_up_fields .. fields))
+             (tInd i u' (ind_up_args mdecl idecl u u' args)) ->
+           Σ ;;; Γ ⊢ tUpI i u u' args (tConstruct i k u (pars ++ fields))
+               =s tConstruct i k u' (ind_up_pars .. pars ++ ctor_up_fields .. fields)
+               : tInd i u' (ind_up_args mdecl idecl u u' args)
+
+   `ctor_up_fields` is the function of 148.3 (unchanged, `tUp`, or `tUpI`
+   on a recursive field). The reduct is typed by a premise, as in
+   `conv_beta` and `conv_upA_beta`. Typed instance:
+   `tUpI Box [0] [1] [] (box@{0} nat) =s box@{1} (tUp 0 1 nat) : Box@{1}`.
+
+   Unlike `conv_up_Ind`, this rule CAN be a reduction step and I propose it
+   is one: the reduct is a function of the redex (the target instance is
+   stored in the node), so the reason of note 118.3 does not apply. Then a
+   weak head normal form of a type `tInd i u' ..` is a constructor at `u'`
+   or a neutral, and the canonical forms lemma for constructors keeps its
+   shape.
+
+3. Computation at a match, the analogue of `conv_upA_beta` (an applied
+   arity lift is pushed into the application; a matched coercion is pushed
+   into the match). For `tUpA` the tree has no neutral case: I checked that
+   `declarative_neutral_agree` has the cases `dna_rel`, `dna_const`,
+   `dna_app`, `dna_case`, `dna_proj`, `dna_fix`, `dna_cofix`, `dna_prim`
+   and none for an arity lift, and that the normal form judgment has
+   `nj_whnf Γ (tUpA T s' f)`: an arity lift is a weak head normal VALUE of
+   its product type, and it computes when it is applied. The same choice
+   here: `tUpI i u u' args n` over a neutral `n` is a weak head normal
+   value of the node type, and
+
+       | conv_upI_case : forall ci p c brs p0 brs0 ...,
+           typing Σ Γ (tCase ci p (tUpI ci u u' args c) brs) T ->
+           typing Σ Γ (tCase ci p0 c brs0) T ->
+           p0 = case_down_predicate mdecl idecl u u' args p ->
+           brs0 = case_down_branches mdecl idecl u u' brs ->
+           Σ ;;; Γ ⊢ tCase ci p (tUpI ci u u' args c) brs =s tCase ci p0 c brs0 : T
+
+   where `case_down_predicate` is the predicate at instance `u` and at the
+   source parameters, its return type being that of `p` with the scrutinee
+   variable replaced by its coercion, and `case_down_branches` substitutes,
+   in each branch body, each field variable by its coercion
+   (`ctor_up_fields` on variables). Both sides are typed by premises. The
+   exact form of the two functions is the main work of series T1 and is NOT
+   written out here; it is where this design can fail (148.9 (2)).
+   A step, like `conv_upA_beta`.
+
+4. Agreement with phase 1 and composition, NOT in the first series ("only
+   if needed for now"). When `u` and `u'` differ at irrelevant positions
+   only, `t` already inhabits the target node by `conv_up_Ind` and
+   `type_Conv`, and `tUpI i u u' args t =s t` would be the natural equation
+   (with `u = u'`, the analogue of `conv_up_refl`); likewise
+   `tUpI i u' u'' args' (tUpI i u u' args t) =s tUpI i u u'' args t` (the
+   analogue of `conv_up_up`). On constructors both follow from rule 2. On
+   neutrals they are not derivable; they are left out until a test shows
+   that elaboration produces both sides for one Rocq term. Elaboration is to
+   insert the node only where the phase 1 route fails, and one node per
+   move, so that it does not produce them.
+
+### 148.6 What changes in the assumptions and the normal forms
+
+- `DeepTypeCtorInjStatement`: text and CONTENT unchanged. No new equation
+  between types is added; `Box@{0}` and `Box@{1}` stay distinct types.
+- `DeclarativeNeutralInjectivity`: text and content unchanged, PROVIDED
+  rule 3 is taken: a match on a coerced neutral is not a neutral, it steps
+  to a match on the neutral itself, and a coercion that is not matched is a
+  value. Without rule 3 the relation would need a new case (a match whose
+  scrutinee is a coercion), which is a change of the content of an open
+  assumption; that is the reason for rule 3.
+- Canonical forms: a closed weak head normal term of a node type is a
+  constructor (rule 2 leaves no coercion over a constructor). An open one is
+  a constructor, a neutral, or a coercion over a neutral. The lemmas that
+  invert a weak head normal term of an inductive type gain that third case,
+  as those for a product type have the arity lift next to the lambda.
+- `DeclarativeComparisonInjectivity`: text unchanged. Coinductive blocks are
+  excluded from `ind_cov` so that `coinductive_constructor_arguments` is not
+  contradicted by rule 2 (the argument of note 134.1 applies verbatim with
+  `tUpI` in place of the conversion).
+- `DeepNormalizationIn`: text unchanged; the normal form judgment gains the
+  steps of rules 2 and 3, the congruence step under the node, and the value
+  form. Step determinism (note 95): rule 2 fires at a node over a
+  constructor, the congruence step when the body is not weak head normal,
+  rule 3 at a match over a node whose body is weak head normal and not a
+  constructor; when the body is a constructor the match first sees rule 2
+  under the scrutinee. The cases are disjoint as far as I can see. Reasoned,
+  not checked. Normalization with the new steps is covered by the
+  assumption as before, whose text does not change but whose content
+  (the step relation it speaks about) grows, as it did for `tUpA`.
+- A block with `ind_cov = None`, in particular every block with
+  `ind_variance = None`, has no typed `tUpI` node: nothing changes for it.
+
+### 148.7 The set model
+
+The node is read as its body, as `tUp` and `tUpA` are:
+`interp g v γ (tUpI i u u' args t) = interp g v γ t`. The case of
+`type_UpI` in `model_sound` is then the inclusion
+
+    interp (tInd i u args) ⊆ interp (tInd i u' (ind_up_args .. args))
+
+Note 118.6 says the lemma behind `bo_var` (`fib_lfp_irr`) is stated for any
+transitive relation on valuations, so that a directed relation gives the
+inclusion instead of the equality. I have NOT re-read that lemma for this
+note. Two things the proof needs and that can fail, in the manner of
+note 112:
+
+1. the fibre operator must be MONOTONE in the valuation for the fields of
+   the grammar of 148.3: shape 1 is constant, shape 2 is a universe set and
+   is monotone in the level, shape 3 is the recursive occurrence. This is
+   where the grammar comes from, and why function fields are left out of the
+   first series (monotone in the codomain only).
+2. the reading of the block's sort must not change kind between `u` and
+   `u'`: a block is read as a proposition or as a set by
+   `Sort.is_propositional` of its sort, and an instance substitutes levels
+   into a sort without changing its family, so the two readings agree.
+   Reasoned from the definition of `subst_instance_sort`; not proved.
+
+Rule 2 is then the identity in the model provided the constructor encoding
+does not record the instance; if the encoding of a constructor records its
+parameters, rule 2 needs the parameters to be read equally, which holds
+because a lift is read as its body. Rule 3 is the identity provided a match
+is read through the encoding of the scrutinee only, and the coerced fields
+are read as the fields. Neither was checked against `ModelSound.v`.
+
+No new hypothesis on the set model is expected. If item 1 or 2 fails, STOP
+with a note, as for note 112.
+
+### 148.8 Template side, checkers, elaboration
+
+- Erasure: `tUpI i u u' args t` erases to the erasure of `t`, as the two
+  lifts do. The Template term then has type `Box@{0}` where `Box@{1}` is
+  expected, so the Template comparison in `Cumul` mode must accept two heads
+  of a covariant block with `leq` at `Covariant` positions, and two
+  constructors likewise in both modes (Rocq's behaviour for a fully applied
+  constructor of a cumulative block). Elaboration (`raise_lift`, `up_at`,
+  the inference followed by the Cumul comparison of note 105) inserts the
+  node at the one place where "raise then commute" fails today.
+- This is the SAME obstruction as notes 146 and 147, one level up: the
+  Template checker must know `ind_cov` of the annotated block, and `ind_cov`
+  reads the annotated field types. Phase 2 therefore DEPENDS on the
+  resolution of note 147; whatever route is taken there (147.3) must carry a
+  second mask, or one mask with three values per position. No phase 2 code
+  before that.
+- Readers that read through lifts (positivity, nested positivity, guard,
+  uniform parameters, annotation skeleton, the nested rank) read through the
+  node. The guard must see `tUpI .. x` as a subterm of whatever `x` is a
+  subterm of; rule 2 keeps the recursive fields under a `tUpI`, so the
+  structural order on a coerced constructor's fields needs this reading.
+- PCUIC conversion view: a new head tag for the value form, and the steps
+  of rules 2 and 3.
+
+### 148.9 Open points for the reviewer
+
+1. The node shape of 148.2 (source arguments stored, target computed). The
+   alternative is to store the target arguments too and compare them in the
+   typing rule; rejected here because it duplicates data that the telescope
+   determines, which the spine convention of this project avoids.
+2. Rule 3 (the match pushed through the node). It is what keeps the content
+   of `DeclarativeNeutralInjectivity` unchanged and what mirrors
+   `conv_upA_beta`, but its two functions are not written out, and the
+   return type of the pushed predicate must be typed at the lower instance.
+   If they cannot be defined so that both sides are typed, the fallback is
+   a stuck match over a coercion with a new case in the neutral relation,
+   which changes the content of an open assumption and must come back to
+   you first. Projections need no rule: a body with primitive projections
+   has `ind_cov = None`.
+3. The first series' grammar (148.3) and what it leaves out.
+4. Whether the acceptance target needs phase 2 at all: note 119 found no
+   `Covariant` position in the closure of `typing` as far as the probes
+   went; that classification was to be redone by task 5 and was NOT redone
+   (note 147).
+
+### 148.10 Series and cost
+
+`tUpA` is mentioned in 211 `.v` files of pcuic, safechecker, setmodel,
+template and common; a new term former touches the same places. Proposed
+order, each series green on its own package before the next:
+
+- T1 (pcuic): the node, `ind_up_args`, `ctor_up_fields`, `ind_cov`,
+  `type_UpI`, the rules of 148.5 (1, 2, 3), the generic metatheory
+  (renaming, substitution, instances, weakening, closedness, sizes), unicity
+  of typing, the normal forms and their soundness and completeness cases.
+- T2 (setmodel): the monotonicity lemma and the three cases of
+  `model_sound`. This is the semantic check of T1 and should be done before
+  the checkers, as the port of the set model was for `tUpA` (note 112).
+- T3 (safechecker): view, Template erasure and elaboration, masks (after
+  note 147), the readers of 148.8, the roots.
+- T4: tests. Accepted: `b : Box@{0}` at `Box@{1}`; `box@{0} A` against
+  `box@{1} A`; a match at `Box@{1}` on a coerced constructor; a recursive
+  covariant block. Rejected: the reverse direction; a contravariant
+  occurrence declared covariant; a coercion at an `Invariant` position.
+  The phase 1 test "covariant `Box` rejected" changes sides in this series
+  and must be moved, with a note.
+
+### 148.11 Rejected alternatives
+
+- Option A of section 1.0 (a silent one way raise): unicity up to `Chain`
+  fails as stated.
+- A directed `Chain`: every use of `chain_sym` in the unicity proof and in
+  the checker's comparison would be revisited; the ruling chose the node.
+- A type equation `tUp s s' (I@{u} args) =s I@{u'} args'` at covariant
+  positions: false in the set model (148.1).
+- Computing at the eliminator only (rule 3 and no rule on constructors):
+  `tUpI .. (box@{0} A)` and `box@{1} (tUp 0 1 A)` would be distinct closed
+  normal forms of one type, and Rocq identifies them. The rule on
+  constructors is the one that mirrors Rocq.
+- Computing on constructors only (rule 2 and no rule at a match): a match
+  on a coerced neutral is then a new neutral, and the content of
+  `DeclarativeNeutralInjectivity` changes (148.6).
 
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
