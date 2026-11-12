@@ -9946,6 +9946,88 @@ still has five users. The set model renaming files
 sit behind `PCUICConversionCongruence.v`; `rename_ind_movable` is rewritten as an implication
 with the inductive name but is NOT compiled and NOT committed.
 
+## 139. Node arguments at equal instances in the checker lemmas (decided, to review, 2026-11-12)
+
+Status: partial. The files named below compile; the safechecker as a whole
+does not yet (first failure `pcuic-typechecker/PCUICSafeConversionView.v`,
+line 919).
+
+### 139.1 What changed and why
+
+With `conv_up_Ind` two nodes of a movable block can convert at one sort with
+arguments that do not convert (note 138.2). The checker lemmas that read a
+conversion of two nodes back into a conversion of their arguments are
+therefore false as they stood. The view only reaches its node and
+constructor cases after it has decided that the two instances are equal
+(otherwise it returns `ViewDeep`), and at equal instances the statements
+hold again, for every block. They are restated with that hypothesis.
+
+`safechecker/theories/pcuic-typechecker/PCUICConversionCongruence.v`:
+
+- the section gains the context variable
+  `hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥`. Every root of the
+  safechecker already carries this assumption, so no root gains a
+  hypothesis (to be confirmed by the Print Assumptions gate).
+- `ind_node_conv_walk_at`. OLD (at `90a1d5f1e`):
+  `(w : wf Σ) (hd : declared_inductive Σ ind md id)
+   (hL : typing Σ Γ (tInd ind u args) (tSort s))
+   (hR : typing Σ Γ (tInd ind u' args') (tSort s'))
+   (hconv : convSpec0 typing Σ Γ (tInd ind u args) (tInd ind u' args') (tSort s)) :
+   ∥ conv_ctx_inst .. Γ args args' (List.rev (ind_telescope md id u)) ∥`.
+  NEW: the same with one more hypothesis after `hd`,
+  `(einst : PCUICEquality.cmp_universe_instance (eq_universe Σ) u u')`.
+- `ind_node_arguments_moved`: same extra hypothesis `einst` after `hd`.
+- `ind_node_conv_walk` (one instance on both sides): statement unchanged.
+- the two uses of the deleted `typing_ind_types_comparison` (note 132.6)
+  are replaced by `ind_types_conv` below.
+
+`safechecker/theories/pcuic-typechecker/PCUICConstructorComparison.v`:
+
+- `construct_arguments_conversion_inverse` gains, after `nonproof`,
+  `(instances : PCUICEquality.cmp_universe_instance (eq_universe Σ) inst inst')`.
+  The fields come from the observers as before; the parameters now come
+  from the two declared conclusions, which are chain related through the
+  common type and convert at equal instances.
+
+### 139.2 New statements (`PCUICSafeConversionElChains.v`, section with the comparison assumption)
+
+- `app_annot_conv`: one `conv_App` step changing the annotations of an
+  application of an arity.
+- `args_chain_eq_conv u u' tel`: from `forall l, eq_sort Σ l@[u] l@[u']`, a
+  movable telescope, an `args_chain` in `Γ` and in every one variable
+  extension of `Γ`, and the two `ctx_inst` typings, concludes
+  `conv_ctx_inst` of the two argument lists. Sort entries collapse by
+  `chain_conversion_at_sort`; an arity entry is compared by `conv_η_fun`,
+  using the chain of the extended context at the fresh variable.
+- `ind_nodes_args_chain`: two convertible nodes of a block with a variance
+  have chain related arguments, whichever constructor of the agreement
+  the injectivity assumption returns.
+- `ind_nodes_eq_walk`: two convertible nodes at equal instances have
+  `conv_ctx_inst` arguments (every block).
+- `typing_types_conv_at_sort`: two types of one term whose sorts agree
+  convert (unicity up to a chain, collapsed).
+- `ind_types_conv`: two node types of one term at equal instances convert.
+  This is what replaces `typing_ind_types_comparison`, whose old statement
+  (no hypothesis on the instances) is false now.
+
+### 139.3 Rejected
+
+- A hypothesis `ind_var ind md id = None` on the walk lemmas (tried first):
+  the callers cannot discharge it for a movable block at equal instances,
+  which is the common case (`list nat` against `list nat`).
+- Keeping `PCUICConversionCongruence.v` free of the comparison assumption:
+  a chain between two types of one sort is a conversion only through
+  completeness of the normal form comparison.
+
+### 139.4 Not done
+
+The comparison of two nodes of a movable block at instances that differ
+on an irrelevant level is not implemented in any checker: the view falls
+to `ViewDeep` there, and whether its completeness proofs survive is not
+known yet. The callers in `PCUICSafeConversionView.v`,
+`TemplateConversionSplitTypes.v`, `TemplateConversionSimulations.v` are not
+ported.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
