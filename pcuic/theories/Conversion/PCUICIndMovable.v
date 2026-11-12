@@ -13,7 +13,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICTyping PCUICCumulativitySpec PCUICContextSubst PCUICUnivSubst PCUICClosed
   PCUICCtxInst PCUICConversionBoundary.
-From MetaRocq.PCUIC Require Import Conversion.PCUICIndCommutation.
+From MetaRocq.PCUIC Require Import PCUICEquality Typing.PCUICClosedTyp Conversion.PCUICUnivSubstitutionConv Conversion.PCUICIndCommutation.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool Lia.
 
@@ -165,7 +165,31 @@ Proof.
 Qed.
 
 (** The arguments of a node of a block with a movable telescope, raised to
-    the join of two instances. *)
+    an instance above its own. *)
+Lemma raise_args_ind_to Γ i u uJ args mdecl idecl :
+  let tel := List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)) in
+  wf_local Σ Γ ->
+  declared_inductive Σ i mdecl idecl ->
+  ind_movable mdecl idecl = true ->
+  (forall l : sort, leq_sort Σ l@[u] l@[uJ]) ->
+  consistent_instance_ext Σ mdecl.(ind_universes) uJ ->
+  ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
+  ctx_inst (typing Σ) Γ (raise_args u uJ tel args) (List.rev (ind_telescope mdecl idecl uJ)).
+Proof.
+  intros tel wfΓ hd hm hleq huJ ha.
+  pose proof (conv_boundary_ind_telescope wfΓ hd huJ).1 as hwf.
+  apply wf_local_sort_entries in hwf.
+  unfold ind_telescope in *.
+  rewrite rev_subst_instance in ha. rewrite rev_subst_instance.
+  rewrite -(subst_telescope_empty 0 (subst_instance u _)) in ha.
+  rewrite -(subst_telescope_empty 0 (subst_instance uJ _)).
+  eapply (movable_ctx_inst u uJ hleq Γ tel 0 [] []);
+    [exact hm|reflexivity| |constructor|exact ha].
+  apply All_rev. apply All_map_inv in hwf.
+  eapply All_impl; [exact hwf|]. intros d hd' l e. apply hd'. cbn. now rewrite e.
+Qed.
+
+(** The same, to the join of two instances. *)
 Lemma raise_args_ind Γ i u u' args mdecl idecl :
   let tel := List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)) in
   let uJ := join_instance u u' in
@@ -178,16 +202,121 @@ Lemma raise_args_ind Γ i u u' args mdecl idecl :
   ctx_inst (typing Σ) Γ (raise_args u uJ tel args) (List.rev (ind_telescope mdecl idecl uJ)).
 Proof.
   intros tel uJ wfΓ hd hm hlen huJ ha.
-  pose proof (conv_boundary_ind_telescope wfΓ hd huJ).1 as hwf.
-  apply wf_local_sort_entries in hwf.
-  unfold ind_telescope in *.
-  rewrite rev_subst_instance in ha. rewrite rev_subst_instance.
-  rewrite -(subst_telescope_empty 0 (subst_instance u _)) in ha.
-  rewrite -(subst_telescope_empty 0 (subst_instance uJ _)).
-  eapply (movable_ctx_inst u uJ (fun l => leq_sort_join_l _ l u u' hlen) Γ tel 0 [] []);
-    [exact hm|reflexivity| |constructor|exact ha].
-  apply All_rev. apply All_map_inv in hwf.
-  eapply All_impl; [exact hwf|]. intros d hd' l e. apply hd'. cbn. now rewrite e.
+  exact (raise_args_ind_to Γ i u uJ args mdecl idecl wfΓ hd hm
+    (fun l => leq_sort_join_l _ l u u' hlen) huJ ha).
+Qed.
+
+Lemma movable_tel_assumptions k (tel : context) :
+  movable_tel k tel = true -> context_assumptions tel = #|tel|.
+Proof.
+  induction tel as [|[na [b|] ty sd] tel ih] in k |- *; cbn; auto.
+  - discriminate.
+  - intro h. apply andb_true_iff in h as [_ h]. now rewrite (ih _ h).
+Qed.
+
+(** The join is the least instance above both. *)
+Lemma leq_sort_join_lub φ (s : sort) u u' U :
+  #|u| = #|u'| ->
+  leq_sort φ (subst_instance_sort u s) U ->
+  leq_sort φ (subst_instance_sort u' s) U ->
+  leq_sort φ (subst_instance_sort (join_instance u u') s) U.
+Proof.
+  intro h. destruct s as [| |l]; cbn; auto.
+  destruct U as [| |l']; cbn; auto.
+  intros h1 h2 w hw. specialize (h1 w hw). specialize (h2 w hw).
+  cbn in *.
+  rewrite !subst_instance_universe_val' in h1, h2 |- *.
+  rewrite (val_universe_join w u u' l h).
+  apply Nat.max_lub; assumption.
+Qed.
+
+Lemma ctx_inst_length_args Γ args Δ :
+  ctx_inst (typing Σ) Γ args Δ -> #|args| = context_assumptions Δ.
+Proof. exact ctx_inst_length. Qed.
+
+(** Two nodes of a cumulative block with a movable telescope, whose arguments
+    raised to the join of their instances are convertible there, are equal
+    under a lift to any sort above both (TO_REVIEW notes 124 and 126).  This
+    is the soundness of the comparison of their normal forms. *)
+Lemma conv_Ind_irr_upper Γ i u u' args args' mdecl idecl v U :
+  let tel := List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)) in
+  let uJ := join_instance u u' in
+  wf_local Σ Γ ->
+  declared_inductive Σ i mdecl idecl ->
+  mdecl.(ind_variance) = Some v ->
+  ind_movable mdecl idecl = true ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+  ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
+  ctx_inst (typing Σ) Γ args' (List.rev (ind_telescope mdecl idecl u')) ->
+  conv_ctx_inst (fun Γ t u A => convSpec0 typing Σ Γ t u A) Γ
+    (raise_args u uJ tel args) (raise_args u' uJ tel args')
+    (List.rev (ind_telescope mdecl idecl uJ)) ->
+  wf_sort Σ U ->
+  leq_sort Σ idecl.(ind_sort)@[u] U ->
+  leq_sort Σ idecl.(ind_sort)@[u'] U ->
+  convSpec0 typing Σ Γ (tUp idecl.(ind_sort)@[u] U (tInd i u args))
+      (tUp idecl.(ind_sort)@[u'] U (tInd i u' args')) (tSort U).
+Proof.
+  intros tel uJ wfΓ hd hv hm hu hu' hc ha ha' hconv wU lU lU'.
+  pose proof (cmp_variance_length _ _ _ _ hc) as hlen.
+  assert (huJ : consistent_instance_ext Σ mdecl.(ind_universes) uJ)
+    by now apply consistent_instance_ext_join.
+  pose proof (raise_args_ind_to Γ i u uJ args mdecl idecl wfΓ hd hm
+    (fun l => leq_sort_join_l _ l u u' hlen) huJ ha) as haJ.
+  pose proof (raise_args_ind_to Γ i u' uJ args' mdecl idecl wfΓ hd hm
+    (fun l => leq_sort_join_r _ l u u' hlen) huJ ha') as haJ'.
+  fold tel in haJ, haJ'.
+  pose proof (conv_boundary_ind_telescope wfΓ hd huJ).2 as wJ.
+  pose proof (conv_boundary_ind_telescope wfΓ hd hu).2 as wu.
+  pose proof (conv_boundary_ind_telescope wfΓ hd hu').2 as wu'.
+  set (sJ := idecl.(ind_sort)@[uJ]) in *.
+  assert (lJ : leq_sort Σ sJ U)
+    by exact (leq_sort_join_lub _ _ u u' U hlen lU lU').
+  assert (hty : Σ ;;; Γ |- tInd i u args : tSort idecl.(ind_sort)@[u])
+    by (eapply type_Ind; tea).
+  assert (hty' : Σ ;;; Γ |- tInd i u' args' : tSort idecl.(ind_sort)@[u'])
+    by (eapply type_Ind; tea).
+  assert (htyJ : Σ ;;; Γ |- tInd i uJ (raise_args u uJ tel args) : tSort sJ)
+    by (eapply type_Ind; tea).
+  pose proof (typing_closed_context htyJ) as hcl.
+  assert (hlenA : #|args| = #|tel|).
+  { rewrite (ctx_inst_length_args _ _ _ ha) context_assumptions_rev.
+    unfold ind_telescope. rewrite context_assumptions_subst_instance.
+    rewrite -(context_assumptions_rev (ind_params mdecl ,,, ind_indices idecl)).
+    exact (movable_tel_assumptions _ _ hm). }
+  assert (hlenA' : #|args'| = #|tel|).
+  { rewrite (ctx_inst_length_args _ _ _ ha') context_assumptions_rev.
+    unfold ind_telescope. rewrite context_assumptions_subst_instance.
+    rewrite -(context_assumptions_rev (ind_params mdecl ,,, ind_indices idecl)).
+    exact (movable_tel_assumptions _ _ hm). }
+  assert (c1 : convSpec0 typing Σ Γ (tUp idecl.(ind_sort)@[u] sJ (tInd i u args))
+      (tInd i uJ (raise_args u uJ tel args)) (tSort sJ)).
+  { exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ wfΓ hd hv hm hu huJ
+             (cmp_variance_join_l _ _ _ _ hc) ha haJ
+             (raise_args_up_shape u uJ tel args hlenA) wJ
+             (leq_sort_join_l _ _ _ _ hlen) ltac:(reflexivity)). }
+  assert (c3 : convSpec0 typing Σ Γ (tUp idecl.(ind_sort)@[u'] sJ (tInd i u' args'))
+      (tInd i uJ (raise_args u' uJ tel args')) (tSort sJ)).
+  { exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ wfΓ hd hv hm hu' huJ
+             (cmp_variance_join_r _ _ _ _ hc) ha' haJ'
+             (raise_args_up_shape u' uJ tel args' hlenA') wJ
+             (leq_sort_join_r _ _ _ _ hlen) ltac:(reflexivity)). }
+  assert (c2 : convSpec0 typing Σ Γ (tInd i uJ (raise_args u uJ tel args))
+      (tInd i uJ (raise_args u' uJ tel args')) (tSort sJ)).
+  { eapply conv_Ind; tea. reflexivity. }
+  assert (c : convSpec0 typing Σ Γ (tUp idecl.(ind_sort)@[u] sJ (tInd i u args))
+      (tUp idecl.(ind_sort)@[u'] sJ (tInd i u' args')) (tSort sJ)).
+  { eapply conv_Trans; [exact hcl|exact c1|].
+    eapply conv_Trans; [exact hcl|exact c2|]. apply conv_Sym. exact c3. }
+  eapply conv_Trans; [exact hcl| |].
+  - apply conv_Sym.
+    exact (conv_up_up _ _ _ _ _ _ _ hty wJ wU (leq_sort_join_l _ _ _ _ hlen) lJ).
+  - eapply conv_Trans; [exact hcl| |].
+    + exact (conv_Up typing Σ Γ _ _ sJ U sJ U wJ wU wJ wU ltac:(reflexivity)
+        ltac:(reflexivity) lJ lJ c).
+    + exact (conv_up_up _ _ _ _ _ _ _ hty' wJ wU (leq_sort_join_r _ _ _ _ hlen) lJ).
 Qed.
 
 End MovableInd.
