@@ -87,7 +87,7 @@ Lemma direct_iota_progress Γ ci k inst args p brs br md id
  (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
  (selected : nth_error brs k = Some br)
  (lengths : #|args| = ci.(ci_npar) + context_assumptions br.(bcontext))
- (instances : iota_instance_eqb Σ ci.(ci_ind) md id inst p.(puinst) = true) :
+ (instances : PCUICDeepNormal.iota_instance_eqb Σ ci.(ci_ind) md id inst p.(puinst) = true) :
  direct_eliminator_step (Σ := Σ) Γ (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) <> None.
 Proof.
  cbn [direct_eliminator_step].
