@@ -434,19 +434,54 @@ frozen reference runner. Acceptance yields actual Source terms, their typings,
 exact erasures and conversion; totality uses the existing checker resources.
 It is a conservative private checker, not an activated arithmetic rule.
 
-A diagnostic run on actual Lean 4.34.1 `Nat.div.go` found its genuine
-`dite Nat (y <= x) (Nat.decLe y x)` and its recursive bound lemma. The ordinary
-checker accepted the generic successor-step equation and a reflexive control
-(about 10.3 seconds each). The new private endpoint checker still declines
-that hand-built right endpoint, so connecting the actual schema to automatic
-registration remains unfinished. Neither this experiment nor an observation
-licenses GMP evaluation. Division, remainder, gcd, right shift and the three
-bitwise operations remain on ordinary reduction.
+A run on actual Lean 4.34.1 `Nat.div.go` found its genuine
+`dite Nat (y <= x) (Nat.decLe y x)` and its recursive bound lemma. The private
+checker now certifies the generic division and remainder successor equations
+and their entry equations; forged zero equations reject. The earlier refusal
+was in the diagnostic harness: it omitted the implicit zero universe level,
+so the polymorphic `dite` instance failed validation. The new
+`arithmetic_worker_environment_check` derives ambient levels and constraints
+exactly as declaration checking does. Its Source soundness and totality are
+proved from actual environment translation. Seven operational universe tests
+cover implicit-zero availability, real polymorphic constant inference,
+unavailable levels and wrong instance arity.
 
-This checkpoint passed the standard observer/transport/Source builds, five
+`TemplateNatFrameArguments` independently checks dependent frame arguments.
+Acceptance yields a genuine typed Source substitution, including opaque proof
+maps, and a typed instance of the same checked frame body with exact raw
+erasure. Worker certificates likewise support arbitrary typed instantiation
+and Source/raw substitution correspondence. Neither these certificates nor
+an observation alone licenses GMP evaluation. Deriving the mathematical
+fuel-step contracts and connecting them to runtime registration remains open;
+division, remainder, gcd, right shift and the three bitwise operations still
+use ordinary reduction.
+
+`test_verified_worker_equations.py` builds a temporary extracted validator
+against the checked libraries; it never replaces the checker. Its actual Lean
+4.34.1 fixture covers `Nat.div.go`, `Nat.modCore.go`, their division/modCore
+entries and generated helpers. Twelve open-equation controls include four
+reflexive and four forged negative controls. Three further controls certify
+the real `dite`/Bool-equality decision frame and its dependent arguments, reject
+an ill-typed proof-map argument, and reject a constant forged frame. The test
+is part of `pipeline/run_tests.sh`; no sampled arithmetic result is used to
+authorize an operation.
+
+The earlier `89b6d1e9e` checkpoint passed the standard observer/transport/Source builds, five
 heterogeneous/guard observer controls, three discovery controls, and the nine
 existing finite-frame operational controls. Seven affected modules passed
 independent kernel checking with separate `-norec` options. A combined audit of
 27 theorem references introduced no assumptions beyond the existing checker
 baselines. Build-source coverage accounts for 886 Rocq sources. No arithmetic
 entry point or runtime verdict was changed by this checkpoint.
+
+The environment/argument-certificate increment passed the full rebuilt
+repository Pipeline suite (`failures: 0`), including all fifteen new
+worker/frame controls. A combined 42-reference assumptions audit added
+nothing to the existing baselines. `TemplateNatWorkerEquation`,
+`TemplateNatWorkerUniverseTests`, and `TemplateNatFrameArguments` passed
+independent kernel checking with separate `-norec` arguments. Standard
+focused builds, Python compilation, whitespace checks and 888-source coverage
+passed. The initial full-suite attempt used an older extracted executable
+and timed out on left shift; rebuilding the actual repository executables
+and repeating the full suite eliminated that stale-artifact failure. These
+checks do not claim the seven remaining runtime shortcuts are implemented.

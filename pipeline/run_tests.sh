@@ -427,5 +427,10 @@ python3 ../tools/lean-template-import/tests/test_verified_arithmetic.py ./checke
 python3 ../tools/lean-template-import/tests/test_verified_boolean_arithmetic.py ./checker.exe ||
   fail "verified Boolean arithmetic: real Lean and adversarial bodies"
 
+# This builds a temporary extracted validator for open worker equations and
+# the actual decision frame; no GMP worker shortcut is granted by the test.
+python3 ../tools/lean-template-import/tests/test_verified_worker_equations.py ./checker.exe ||
+  fail "verified worker equations: universe scope, actual schemas and forged controls"
+
 echo "failures: $failures"
 [ "$failures" -eq 0 ]
