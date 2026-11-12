@@ -9595,6 +9595,65 @@ The constructor dispatch (`certified_comparison_constructor_shape`,
 `term_comparison_below_successor`) for the masked constructor form, and the
 rest of pcuic after the change of `ind_movable`, are not yet compiled.
 
+### 134.5 The constructor rule on a block with a variance that is not movable (added 2026-11-12)
+
+`conv_Construct_irr` is guarded by `mdecl.(ind_variance) = Some v`, not by
+`ind_var`. Question: on a block with a variance that is NOT movable (a
+coinductive block after 134.2, a record, a telescope with a let, ...), can
+the rule relate two constructors whose parameters are not convertible, and
+so contradict `coinductive_constructor_arguments` again?
+
+Answer: no, under the injectivity and normalization assumptions that the
+roots using `coinductive_constructor_arguments` already have. The argument
+is a theorem of the tree, compiled with pcuic
+(`Conversion/PCUICConstructorObserver.v`):
+
+```coq
+Theorem constructor_parameters_convert (injective : DeepTypeCtorInjStatement Σ) (hNorm : DeepNormalizationIn Σ)
+    {Γ ind ctor ctor' md id cd cd' u u' args args' U} :
+  declared_constructor Σ (ind, ctor) md id cd ->
+  declared_constructor Σ (ind, ctor') md id cd' ->
+  convSpec0 typing Σ Γ (tConstruct ind ctor u args) (tConstruct ind ctor' u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ a b T)
+    (firstn md.(ind_npars) args) (firstn md.(ind_npars) args') +
+  (∑ v, ind_var ind md id = Some v).
+```
+
+Reading: the two constructors are typed at `U` (premises of the rule, or
+`conv_typing`), each has its principal type `tInd ind u (pars ++ idx)`,
+`tInd ind u' (pars' ++ idx')`, and typing is unique up to `Chain`, so the two
+nodes are related by a chain. `DeepTypeCtorInjStatement` then gives one of
+two agreements: `dtca_Ind` (instances equal for `eq_universe`, arguments
+convertible, hence the parameters), or `dtca_Ind_irr`, whose premise is
+`ind_var i mdecl idecl = Some v`. On a block that is not movable `ind_var`
+is `None`, the second summand is empty, and the parameters are convertible.
+On such a block the rule therefore only relates constructors that
+`conv_Construct` relates up to the irrelevant levels of the instance, and
+whose parameters are convertible; the conclusion of
+`coinductive_constructor_arguments` (all arguments convertible) is not
+contradicted: the fields are convertible by the last premise of the rule.
+
+What this is NOT: a proof without assumptions. Without
+`DeepTypeCtorInjStatement` nothing in the tree excludes a chain between two
+nodes of a non movable block at different instances; that is the content of
+the assumption, as for every other type former. So the consistency of
+`coinductive_constructor_arguments` with the rule rests on the injectivity
+assumption, next to which it is used (I did not check every
+user of `DeclarativeComparisonInjectivity` for a `DeepTypeCtorInjStatement`
+hypothesis in scope; the argument above is by reading
+`constructor_parameters_convert`, which is compiled, not by a new proof).
+
+Decision: the premise `ind_movable i mdecl idecl = true` is NOT added to
+`conv_Construct_irr`. Reasons: it is not needed for the point above; the
+rule takes no `ind_movable` test today, and its users (the pcuic metatheory
+files, `Conversion/PCUICFieldRetyping.v`, the set model case of
+`ModelSound.v`, the renaming case of `NestedInductiveRenamingTyping.v`) build
+or consume it at `ind_variance = Some v`.
+If the reviewer prefers the rule to be visibly dead on non movable blocks,
+the premise can be added at the cost of threading `ind_var` through those
+users; with it the rule would still have typed instances (any movable
+block).
+
 ## 135. Completeness of the masked constructor form: field theorems, form generalization, dispatch (decided, to review, 2026-11-12)
 
 Amends note 133.1 and completes note 134.4. Files:
