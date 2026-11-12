@@ -11847,6 +11847,218 @@ annotation variables on its two sides (read in its binder list, its premises
 were not read). If the producers cannot, option E stops for arity FIELDS, and
 by 150.8 that question goes to the user.
 
+### 150.10 The three cheap risks, settled or not (2026-11-12)
+
+(a) Arity field case of `fields_retype` (150.9). READ, not compiled.
+`ctor_align_parts` has one user, `ctor_node_align`
+(`pcuic/theories/Conversion/PCUICComputationalNormalSound.v:803`), which
+already takes `hNorm : DeepNormalizationIn Σ` and
+`hInj : DeepTypeCtorInjStatement Σ`. So `fields_retype`, `ctor_walk_retype`
+and `ctor_align_parts` may take the same two arguments: internal lemmas, no
+root gains a hypothesis. The quantified form proposed in 150.9 is WITHDRAWN:
+its producer at a raised argument is `conv_upA_beta`, whose inner application
+carries the annotations stored in the `tUpA` node, not free ones, so the
+chain cannot be proved for every typed pair of annotations there. What is
+needed instead is lemma A1, NOT proved:
+
+```coq
+Lemma app_annotations_chain Γ na sA sB A B na' sA' sB' A' B' f a s s' :
+  Σ ;;; Γ |- tApp na sA sB A B f a : tSort s ->
+  Σ ;;; Γ |- tApp na' sA' sB' A' B' f a : tSort s' ->
+  Chain Σ Γ (tApp na sA sB A B f a) (tApp na' sA' sB' A' B' f a).
+```
+
+Tools read: `inversion_App_parts` (`PCUICNormalSound.v:2255`, gives
+`f : tProd na sA sB A B` exactly), `typing_unique` and
+`chain_lagree wfΣ hNorm hInj` (as used in
+`PCUICNormalAppInjectivity.v:231`: the two products are related, domains
+convert, codomains are related by chains), `conv_App` (asks `eq_sort` of the
+stored sorts and a CONVERSION of the codomains). A1 follows where the
+codomains convert. Where they differ by a lift (`B = tSort l` against
+`B' = tUp _ _ (tSort l)`), `conv_App` does not apply; a route through
+`conv_η_fun` and `conv_beta` (whose redex and abstraction have independent
+annotations) was sketched and not checked. Status: not failed, not proved.
+This is the first thing to prove in step 2; if A1 is false at a lifted
+codomain, arity fields stop and the question goes to the user.
+
+(b) Valuations in `up_ind_sem` (150.5). READ: the hypotheses of `up_ind_sem`
+(`setmodel/theories/ModelSound.v:3121`) are boxed statements quantified over
+`v` and `γ` under `satisfies v (global_ext_constraints Σ)`. Every valuation in
+scope satisfies the constraints, so `lvl v` agrees on two stored sorts equal
+by `eq_sort` (the lemma itself is to prove). The fallback on `setPi` is not
+needed.
+
+(c) MEASURED. Probe `/tmp/claude-1004/r77/pt/Q12.v` (output `Q12.out`,
+compiled, exit 0): on the quoted closure of `typing`, for each of the 14
+blocks with a variance, every entry, field, arity field argument and
+constructor index is classified as accepted by a structural clause, accepted
+by both `closedn && closedu` and `first_order`, accepted by the closed clause
+only (LOST under option E), or rejected by both. Result: NO item is lost.
+Closed items found, all `first_order`: fields `positive` (`PExpr.PEX`,
+`Pol.Pinj`, `Pol.PX`), `N` (`PExpr.PEpow`), `Op2` (`Formula`), parameter
+`nat` (`Params`), and the variable argument of the arity fields of `sigma`,
+`sig`, `sigT`, `ex`. `list`, `option`, `prod`, `eq`, `VarMap.t` have
+structural clauses only. Rejected by both tests, as before:
+`DefaultRelation` (parameter `relation A`, a constant applied to a variable)
+and `Formula` (fields `PExpr@{u} T`, not universe closed; variance
+Invariant). `sigma` has two projections and is not movable under either
+test. The probe is a Template approximation of the test, not the test: it
+does not model the early exits of `ind_movable` nor the own occurrence check
+in full. Standard library blocks outside this closure were not quoted.
+
+Accepted loss, stated plainly: a closed entry or field whose erasure
+contains a constant, a product, an application of a non constructor, a
+match and so on makes its block lose cumulativity under option E where the
+present test kept it. Concrete example:
+
+```coq
+Definition N' := nat.
+Polymorphic Cumulative Inductive Tagged@{u} (A : Type@{u}) : Type@{u} :=
+| tag : N' -> A -> Tagged A.
+```
+
+`Tagged` is movable today (the field `N'` is `closedn` and `closedu`) and is
+not under option E (`tConst N'` is not `first_order`); the same block with
+`nat` written in place of `N'` stays movable. The same holds for a field
+`nat -> nat`.
+
+### 150.11 Old text of the definitions of 150.2 (quoted from `PCUICCumulativitySpec.v` at `c7cbdf127`, comments and lemmas omitted)
+
+```coq
+Definition entry_movable (pre : list term) (ty : term) : bool :=
+  match ty with
+  | tSort _ => true
+  | tRel j =>
+    match nth_error pre j with
+    | Some (tSort _) => true
+    | _ => false
+    end
+  | tProd _ sA sB (tRel j) (tSort l) =>
+    match nth_error pre j with
+    | Some (tSort lA) => eqb sA lA && eqb sB (Sort.super l)
+    | _ => false
+    end
+  | _ => closedn 0 ty && closedu 0 ty
+  end.
+
+Definition entry_sort_ok (d : context_decl) : bool :=
+  match d.(decl_type) with
+  | tProd _ _ _ _ _ => negb (Sort.is_sprop d.(decl_sort))
+  | _ => true
+  end.
+
+Fixpoint movable_tel (pre : list term) (tel : context) : bool :=
+  match tel with
+  | [] => true
+  | d :: tel =>
+    match d.(decl_body) with
+    | None => entry_movable pre d.(decl_type) && entry_sort_ok d
+    | Some _ => false
+    end && movable_tel (d.(decl_type) :: pre) tel
+  end.
+
+Fixpoint is_rels (k n : nat) (args : list term) : bool :=
+  match args, n with
+  | [], 0 => true
+  | tRel j :: args, S n => Nat.eqb j (k + n) && is_rels k n args
+  | _, _ => false
+  end.
+
+Definition own_occurrence (i : inductive) (mdecl : mutual_inductive_body) (k : nat)
+    (ty : term) : bool :=
+  match ty with
+  | tInd j uj args =>
+    eqb j i
+    && eqb uj (Instance.of_level_instance (abstract_instance mdecl.(ind_universes)))
+    && is_rels k #|mdecl.(ind_params)| args
+  | _ => false
+  end.
+
+Definition arity_field_ok (mdecl : mutual_inductive_body) (k : nat) (ty : term) : bool :=
+  match ty with
+  | tApp na sA sB (tRel jA) (tSort l) (tRel jP) x =>
+    closedn k x && closedu 0 x && Nat.leb k jP &&
+    match nth_error mdecl.(ind_params) (jP - k) with
+    | Some d =>
+      match d.(decl_type) with
+      | tProd na' sA' sB' (tRel j) (tSort l') =>
+        eqb na na' && eqb sA sA' && eqb sB sB' && eqb l l'
+        && Nat.eqb jA (k + ((jP - k) + 1 + j))
+        && Nat.ltb ((jP - k) + 1 + j) #|mdecl.(ind_params)|
+      | _ => false
+      end
+    | None => false
+    end
+  | _ => false
+  end.
+
+Definition field_ok (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
+    (k : nat) (ty : term) : bool :=
+  (closedn k ty && closedu 0 ty)
+  || arity_field_ok mdecl k ty
+  || match ty with
+     | tRel j =>
+       Nat.leb k j &&
+       match nth_error mdecl.(ind_params) (j - k) with
+       | Some d => match d.(decl_type) with tSort _ => true | _ => false end
+       | None => false
+       end
+     | _ => own && own_occurrence i mdecl k ty
+     end.
+
+Fixpoint fields_ok (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
+    (k : nat) (tel : context) : bool :=
+  match tel with
+  | [] => true
+  | d :: tel =>
+    match d.(decl_body) with
+    | None => field_ok own i mdecl k d.(decl_type)
+    | Some _ => false
+    end && fields_ok own i mdecl (S k) tel
+  end.
+
+Definition other_entry (ty : term) : bool :=
+  match ty with
+  | tSort _ => false
+  | tProd _ _ _ (tRel _) (tSort _) => false
+  | _ => true
+  end.
+
+Definition index_ok (mdecl : mutual_inductive_body) (k : nat) (t : term) : bool :=
+  (closedn k t && closedu 0 t)
+  || match t with
+     | tRel j =>
+       Nat.leb k j &&
+       match nth_error mdecl.(ind_params) (j - k) with
+       | Some d => other_entry d.(decl_type)
+       | None => false
+       end
+     | _ => false
+     end.
+
+Definition ctor_movable (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
+    (cdecl : constructor_body) : bool :=
+  fields_ok own i mdecl 0 (List.rev cdecl.(cstr_args))
+  && forallb (index_ok mdecl #|cdecl.(cstr_args)|) cdecl.(cstr_indices).
+
+Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) : bool :=
+  if eta_record idecl then false else
+  if isCoFinite mdecl.(ind_finite) then false else
+  match idecl.(ind_projs) with
+  | [] =>
+    movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+    && forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices)
+    && forallb (ctor_movable (match idecl.(ind_indices) with [] => true | _ => false end)
+         i mdecl) idecl.(ind_ctors)
+  | _ :: _ => false
+  end.
+
+Definition ind_var (i : inductive) (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
+    : option (list Variance.t) :=
+  if ind_movable i mdecl idecl then mdecl.(ind_variance) else None.
+```
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
