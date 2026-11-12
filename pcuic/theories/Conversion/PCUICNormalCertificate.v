@@ -484,7 +484,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     normal_type_el_eqb Σ s nI sT nT = true ->
     certified_derivation (nj_normal_whnf Γ (tConstruct i k u args)
       (nfConstruct i k (ctor_mask vr u)
-        (el_args u (List.rev mdecl.(ind_params)) nargs)) (tInd i v params) nI s)
+        (nfCons (nfEl sT nT) (nf_skipn mdecl.(ind_npars) nargs))) (tInd i v params) nI s)
 (* Primitive values are values; the form of a scalar is its literal, the
    form of an array records its universe, type, default and values. *)
 | dn_normal_prim_int Γ i c nA s :

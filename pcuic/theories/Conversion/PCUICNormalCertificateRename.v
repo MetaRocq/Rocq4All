@@ -1065,11 +1065,11 @@ Lemma ren_normal_constructV {i k u args md id cd vr v params nI s nargs nT sT} :
   normal_type_el_eqb Σ s nI sT nT = true ->
   certified_derivation Σ (nj_normal_whnf Δ (rename g (tConstruct i k u args))
     (rename_nf g (nfConstruct i k (ctor_mask vr u)
-      (el_args u (List.rev md.(ind_params)) nargs)))
+      (nfCons (nfEl sT nT) (nf_skipn md.(ind_npars) nargs))))
     (rename g (tInd i v params)) (rename_nf g nI) s).
 Proof.
   intros hd heta hvar ht hI hargs hT hnf. unfold ctor_mask. cbn [rename rename_nf] in *.
-  rw rename_nf_masked_instance rename_nf_el_args.
+  rw rename_nf_masked_instance rename_nf_nf_skipn.
   rw (rename_cstr_telescope g hd) in hargs.
   assert (hlen : #|args| = context_assumptions (cstr_telescope i md cd u)).
   { pose proof (hl := nj_args_length hargs).

@@ -2516,7 +2516,10 @@ Proof.
         split.
         + cbn [normal_form_eqb].
           rw !eqb_refl (normal_form_eqb_refl _ (ctor_mask vr u)).
-          exact (el_args_eqb _ _ _ _ _ (IHh2 _ hm2)).
+          destruct (IHh3 _ _ hm3) as [enT esT].
+          cbn [andb]. apply andb_true_iff; split.
+          * exact (normal_form_eqb_el _ _ _ _ _ enT esT).
+          * exact (nf_skipn_eqb _ _ _ _ (IHh2 _ hm2)).
         + split; assumption.
       - exfalso.
         pose proof (declared_constructor_inductive' d) as dg.
