@@ -12201,6 +12201,42 @@ The erased machinery is developed additively, under new names in new files, with
 commit; the definitions of `PCUICCumulativitySpec.v` are switched and `PCUICNormalSound.v` is split
 (note 151.3) in one step once the new lemmas are proved.
 
+### 152.5 Text as implemented: the classification reads the lift cores, not the erasure
+
+Compiled in `pcuic/theories/Conversion/PCUICErasedEntryChain.v` (the planned text of 152.3 is superseded):
+
+```coq
+  match up_core ty with
+  | tSort _ => forall S, typing Σ Γ a (tSort S) -> Chain Σ Γ a a'
+  | tProd na sA sB D C =>
+      match up_core D with
+      | tRel _ =>
+          match up_core C with
+          | tSort _ => forall x S, typing Σ Γ (tApp na sA@[u] sB@[u] (subst0 s D@[u]) (subst s 1 C@[u]) a x) (tSort S) ->
+                       Chain Σ Γ (tApp ... u ... s ... a x) (tApp ... u' ... s' ... a' x)
+          | _ => forall T, typing Σ Γ a T -> convSpec0 typing Σ Γ a a' T
+          end
+      | _ => forall T, typing Σ Γ a T -> convSpec0 typing Σ Γ a a' T
+      end
+  | _ => forall T, typing Σ Γ a T -> convSpec0 typing Σ Γ a a' T
+  end
+```
+
+Reason: `ea` also erases `tUpA`. A `tUpA` over a sort or at the root of an arity entry is ill typed, but
+showing so needs `chain_prod_sort_absurd`, which comes after the collapse of chains. `up_core` strips `tUp`
+only, so on such a ghost entry the relation falls back to the conversion clause, which is always derivable
+from a conversion of arguments and is vacuous on a typed declaration. On every typed entry the two
+classifications agree (to be proved after the collapse, with the movability test, which does read `ea`).
+The relation no longer mentions the earlier entries `pre`: the domain `D` of an arity entry is a tower over
+any variable, and the conversion of the two instances of the tower is proved from the conversion of the
+earlier arguments.
+
+Proved, with `wf Σ` only and no movability hypothesis:
+`entry_chain_e_trans`, `args_chain_e_trans` (`PCUICErasedEntryChain.v`);
+`tower_inst_conv`, `entry_chain_e_of_conv`, `args_chain_e_of_conv` (`PCUICErasedArgsChain.v`), the last
+under `forall l, eq_sort Σ l@[u] l@[u']`, `forall l, wf_sort Σ l@[u] -> wf_sort Σ l@[u']`, and a telescope
+without let entries.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.

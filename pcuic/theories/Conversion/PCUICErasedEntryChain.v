@@ -2,9 +2,10 @@
 (** * The entry relation read on the erasure (TO_REVIEW note 152)
 
     [entry_chain_e] is the relation between the arguments of two nodes of a
-    movable block at one entry of the declared telescope, with the entry
-    classified by the erasure of its type.  Its clauses are guarded by
-    typing, so that it is transitive without any movability hypothesis and
+    movable block at one entry of the declared telescope.  The entry is
+    classified by its shape under the lifts [tUp] at the root, at the domain
+    and at the codomain, which is the shape the erased test of movability
+    accepts on a typed entry.  Its clauses are guarded by typing, so that it is transitive without any movability hypothesis and
     before the collapse of chains.  Developed beside
     [PCUICNormalInjectivity.entry_chain], which it is to replace. *)
 From Equations.Prop Require Import DepElim.
@@ -20,20 +21,24 @@ Set Default Goal Selector "!".
 
 Definition entry_chain_e {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (Γ : context)
     (u u' : Instance.t) (s s' : list term) (ty : term) (a a' : term) : Type :=
-  match ea ty with
+  match up_core ty with
   | tSort _ => forall S, typing Σ Γ a (tSort S) -> Chain Σ Γ a a'
-  | tProd _ _ _ (tRel _) (tSort _) =>
-      match up_core ty with
-      | tProd na sA sB D C =>
-          forall x S,
-            typing Σ Γ
-              (tApp na (subst_instance_sort u sA) (subst_instance_sort u sB)
-                 (subst0 s D@[u]) (subst s 1 C@[u]) a x) (tSort S) ->
-            Chain Σ Γ
-              (tApp na (subst_instance_sort u sA) (subst_instance_sort u sB)
-                 (subst0 s D@[u]) (subst s 1 C@[u]) a x)
-              (tApp na (subst_instance_sort u' sA) (subst_instance_sort u' sB)
-                 (subst0 s' D@[u']) (subst s' 1 C@[u']) a' x)
+  | tProd na sA sB D C =>
+      match up_core D with
+      | tRel _ =>
+          match up_core C with
+          | tSort _ =>
+              forall x S,
+                typing Σ Γ
+                  (tApp na (subst_instance_sort u sA) (subst_instance_sort u sB)
+                     (subst0 s D@[u]) (subst s 1 C@[u]) a x) (tSort S) ->
+                Chain Σ Γ
+                  (tApp na (subst_instance_sort u sA) (subst_instance_sort u sB)
+                     (subst0 s D@[u]) (subst s 1 C@[u]) a x)
+                  (tApp na (subst_instance_sort u' sA) (subst_instance_sort u' sB)
+                     (subst0 s' D@[u']) (subst s' 1 C@[u']) a' x)
+          | _ => forall T, typing Σ Γ a T -> convSpec0 typing Σ Γ a a' T
+          end
       | _ => forall T, typing Σ Γ a T -> convSpec0 typing Σ Γ a a' T
       end
   | _ => forall T, typing Σ Γ a T -> convSpec0 typing Σ Γ a a' T
@@ -81,7 +86,7 @@ Proof.
   { intros h1 h2 T hT.
     refine (conv_Trans typing Σ Γ _ _ _ _ hcl (h1 T hT) (h2 T _)).
     exact (conv_typing wfΣ _ _ _ _ (h1 T hT)).2. }
-  destruct (ea ty) as [] eqn:E; try exact hconv.
+  destruct (up_core ty) as [] eqn:E; try exact hconv.
   - intros h1 h2 S hS.
     refine (chain_trans (h1 S hS) _).
     destruct (chain_target_sorted (h1 S hS) _ hS) as [S' hS'].
