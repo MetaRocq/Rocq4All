@@ -1130,13 +1130,27 @@ Proof.
     (dn_whnf_ind Σ Δ ind u params) eq_refl eq_refl rightSorted
     (deep_type_red_whnf typeRedRight)
     (chain_bridge_reverse wfΣ bridge wfΔ (raises_chain raisedL headTypes)))
-    as (r & R & coreSorted & coreWhnf & coreConv).
+    as [(r & R & coreSorted & coreWhnf & coreConv)|lifted].
+  2:{ exfalso.
+      destruct lifted as (i0 & u0 & u0' & a0 & a0' & md0 & id0 & vr & e0 & _ & declaration
+        & variance & _).
+      noconf e0. pose proof (proj1 declared) as di. pose proof declaration as di0.
+      unshelve eapply declared_inductive_to_gen in di, di0; tea.
+      destruct (declared_inductive_inj di di0) as [<- <-].
+      destruct (ind_var_movable _ _ _ _ variance) as [movable _].
+      rewrite (ind_movable_no_eta _ _ _ movable) in record. discriminate record. }
   pose proof (injective Δ  _ (lift_core TR) sIL R r
     (dn_whnf_ind Σ Δ ind u params) coreWhnf
     (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ leftSorted) coreSorted coreConv)
     as agreement.
   destruct (deep_ind_agreement_left agreement)
-    as (v & params' & md0 & id0 & node & rest).
+    as [(v & params' & md0 & id0 & node & rest)
+       |(v0 & params0 & md0 & id0 & vr & declaration & variance & _)].
+  2:{ exfalso. pose proof (proj1 declared) as di. pose proof declaration as di0.
+      unshelve eapply declared_inductive_to_gen in di, di0; tea.
+      destruct (declared_inductive_inj di di0) as [<- <-].
+      destruct (ind_var_movable _ _ _ _ variance) as [movable _].
+      rewrite (ind_movable_no_eta _ _ _ movable) in record. discriminate record. }
   destruct (normal_whnf_record_form_core declared record node headRight) as (margs & shape).
   subst m.
   exact (record_normal_forms_declarative_comparison_step normalizes injective termsComplete bridge
