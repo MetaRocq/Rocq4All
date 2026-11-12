@@ -10721,6 +10721,185 @@ agree with the PCUIC test); restricting the rule `conv_up_Ind` to blocks
 whose erasure determines movability (it would change the specification for
 the sake of one checker).
 
+### 146.4 Decision (coordinator, 2026-11-12)
+
+Not a user ruling; the note stays "decided, to review".
+
+- 146.3 is taken as written: the mask is DATA given to the algorithms through
+  a new field `template_instance_mask : inductive -> option (list Variance.t)`
+  of `template_universe_comparison`. Explicit argument passing only.
+- For item 4 (environment checker): the mask of each block is to be computed
+  where the block is elaborated and checked, from `ind_var` of the annotated
+  PCUIC declaration the checker produces for that block, and carried in the
+  checked environment state. It must not be an input trusted from the user
+  and must not be recomputed from the erased declaration. The roots
+  `check_template_kernel_environment_sound/complete` keep their statements.
+  If that is impossible without changing a root statement: stop with a note.
+
+The second point could NOT be carried out: see note 147. Nothing of 146.3 is
+implemented at this commit.
+
+## 147. The environment checker never computes an annotated declaration, so it has no `ind_var` to read; work stopped (decided, to review, 2026-11-12)
+
+Status: STOP note. No code. The safechecker is in the state of the handoff
+commit `4badf45e0` (only the `pcuic-typechecker` group compiles).
+
+### 147.1 Finding (read in the code)
+
+The decision 146.4 assumes that the environment checker produces an
+annotated PCUIC declaration for each block. It does not.
+
+- The inductive worker has the type
+  `direct_inductive_worker := Ast.Env.global_env_ext -> kername ->
+  Ast.Env.mutual_inductive_body -> partial (option Ast.Env.mutual_inductive_body)`
+  (`template-typechecker/TemplateDirectEnvCheck.v`, line 82).
+  `direct_inductive` (`TemplateDirectInductive.v`, line 1083) runs the arity
+  stage, the bodies stage and `template_variance_okb`, all on Template
+  syntax, and returns the Template block `direct_finished_block signature
+  bodies`. `direct_global_declaration` (`TemplateDirectEnvCheck.v`, line 230)
+  stores that Template block in the checked prefix and nothing else.
+- The PCUIC declaration exists only in the correctness statement, squashed
+  and existentially quantified (`direct_inductive_correct`, same file, line
+  296):
+
+      | Some checked => ∥ ∑ m,
+          on_inductive (lift_typing typing) Σ kn m *
+          (trans_minductive_body kn m = Some checked) * (m.(ind_universes) = Σ.2) *
+          mutual_inductive_adaptation template_adaptation raw checked * inductive_surface m ∥
+
+  A boolean of the checker cannot be read out of a squashed witness, and the
+  state of the checker (`Ast.Env.global_declarations`) has no place for it.
+- Every later check runs the conversion at
+  `template_prepared_universes prepared retro (template_quot_names_of decls)`
+  (line 246 of the same file, and the other callers of `template_prepared_universes` and `template_environment_universes`), a value built from the
+  constraints, the retroknowledge and the Template declarations only.
+
+So the mask of 146.3 has exactly three possible sources in the environment
+checker: an input, a recomputation from the Template block, or nothing. The
+decision 146.4 forbids the first two.
+
+### 147.2 Why this cannot be repaired inside the proofs
+
+With the field `template_instance_mask`, the lemmas of the conversion layer
+are stated at `template_universes Σ`, whose mask is `ind_var` read in the
+PCUIC environment `Σ`. The environment checker meets them in two ways:
+
+- soundness: the checker runs with some mask `M`, a function of the
+  Template prefix; the proof CHOOSES the witness `Σ`; it needs
+  `M i = Some v -> ind_var i md id = Some v` in the witness, or the masked
+  comparison accepts two nodes that no rule relates;
+- completeness: `Σ` is GIVEN, with `trans_global_env Σ = Some raw`; the
+  proof needs `ind_var i md id = Some v -> M i = Some v`, or the checker
+  rejects a use of `conv_up_Ind`.
+
+The two blocks of note 146.2, `T1@{u} (A : Type@{u}) (x : tUp Set Type@{0}
+nat)` and `T2@{u} (A : Type@{u}) (x : tUp Set Type@{u} nat)`, variance
+`[Irrelevant]`, have the same erasure up to the name. Both pass
+`on_inductive` (reasoned, not run: `type_Up` asks `leq_sort Set Type@{u}`,
+true at every `u`; `irr_free` does not read the two sorts of a `tUp`, read in
+`PCUICAst.v` line 938). `ind_var` is `Some [Irrelevant]` on `T1` and `None`
+on `T2` (`entry_movable` falls to `closedn 0 ty && closedu 0 ty`, and
+`closedu` reads the sorts of the lift, `PCUICAst.v` line 691). Hence:
+
+- NO function `M` of the Template prefix is equal to `ind_var` in every well
+  formed `Σ` that erases to that prefix. A proof of completeness that uses
+  the equality `M = ind_var` is impossible, whatever computes `M`.
+- The roots themselves are not contradictory. The environment `T1; c` where
+  `c` uses `conv_up_Ind` on `T1` forces the checker to mask on the erased
+  block (completeness at `Σ1`), and soundness is then met by the witness
+  `Σ1`. What the roots force is a checker that masks a block as soon as SOME
+  annotation of it is movable, and a soundness proof whose witness carries a
+  movable annotation of that block.
+
+### 147.3 What would have to change (exact statements)
+
+Route A, the decision 146.4 taken literally (mask read from a PCUIC
+declaration). The checker has none, so the mask becomes an argument, and
+both roots change. Current statements
+(`environment-checker/TemplateDirectKernelEnvironment.v` 288,
+`TemplateDirectKernelCompleteness.v` 386):
+
+    Theorem check_template_kernel_environment_sound {gc} {tgc} sprop raw certificate checked :
+      check_template_kernel_environment sprop raw certificate = Some checked ->
+      ∥ ∑ (cf : checker_flags) Σ,
+        @wf (uniform_comparison_positivity_criterion (convSpec0 typing)) cf gc Σ *
+        (trans_global_env Σ = Some checked) ∥.
+
+    Theorem check_template_kernel_environment_complete ... Σ raw (valid : wf Σ) ...
+        (erased : trans_global_env Σ = Some raw) ... :
+      check_template_kernel_environment use_sprop raw certificate = Some raw.
+
+They would become (with `masks : inductive -> option (list Variance.t)` a new
+argument of `check_template_kernel_environment`, and `masks_of Σ i` the
+value `ind_var i md id` of the block looked up in `Σ`):
+
+      check_template_kernel_environment sprop masks raw certificate = Some checked ->
+      ∥ ∑ cf Σ, wf Σ * (trans_global_env Σ = Some checked)
+                * (forall i v, masks i = Some v -> masks_of Σ i = Some v) ∥
+
+      check_template_kernel_environment use_sprop (masks_of Σ) raw certificate = Some raw
+
+The first has a new conclusion, the second a new argument, and `masks` is an
+input that the checker must still CHECK to prove the first: this is route B
+again. Route A is therefore rejected here; it is listed because the decision
+asks for the statement that would change.
+
+Route B, no root changes, against the letter of 146.4: a boolean
+`template_movableb` on the checked Template block (the Template reading of
+`ind_movable`: no let entry, entry types that are a sort, a variable bound to
+a sort entry, an arity over such a variable, or a closed type without
+universe variables; the constructor tests of note 130; not a record, not
+coinductive), stored with the block or recomputed by lookup, and two new
+internal theorems:
+
+- (B1, easy direction) `trans_minductive_body kn m = Some checked ->
+  ind_movable i m id = true -> template_movableb checked k = true`: the
+  erasure of a term closed for universes is closed for universes, and the
+  shapes are kept.
+- (B2, hard direction) `direct_inductive_correct` strengthened: when
+  `template_movableb checked k = true`, the witness `m` has `ind_movable i m
+  id = true`. This asks that the annotation built by the correctness proof
+  of the arity stage and of the bodies stage is the canonical one (`x : nat`
+  annotated without a lift, an arity entry stored at exactly `sA = lA`, `sB =
+  super l`, a declared sort that is not `SProp`). NOT examined; it may fail
+  for the annotation the present proofs build, and then the witness has to
+  be changed.
+- Completeness at a `Σ` whose block is annotated like `T2` (not movable,
+  erasure movable) no longer follows from an equality of masks. It needs the
+  conversion completeness lemmas restated with a mask that is only ABOVE
+  `ind_var`: `ind_var i md id = Some v -> M i = Some v`. This is enough for
+  them (two nodes related at `ind_var = None` have equal instances, and
+  equal instances have equal masks under any `v`), but every completeness
+  lemma of the template and untyped layers that mentions `template_universes
+  Σ` would be restated over a pair `(universes, above)`. Old and new text of
+  those lemmas would go in a later note.
+
+Route C, change the specification so that `ind_var` is a function of the
+erasure: `entry_movable` and `arity_field_ok` would read no stored
+annotation and no sort of a lift. Rejected in note 146 for changing the
+rule for the sake of a checker; it also touches notes 126, 127, 130 and 137
+and the proofs `PCUICIndMovable.movable_ctx_inst` and field retyping, where
+`closedu 0 ty` is what makes an entry invariant under the instance.
+
+Route D, the erased declaration keeps `ind_variance` only when the block is
+movable (146.3 item 4, second alternative): changes `trans_minductive_body`
+and the roundtrip roots, and the checker must still decide (B2) to accept a
+block declared with a variance. No gain over route B.
+
+### 147.4 Recommendation
+
+Route B, if the reviewer lifts the clause "must not be recomputed from the
+erased declaration" of 146.4. What that clause protects against (a
+Template test that disagrees with `ind_var`, note 146.2) is handled by B2
+on the soundness side and by the "above" form on the completeness side, not
+by an equality. B2 must be examined before any code is written: if the
+canonical annotation of a universe closed entry is not universe closed, the
+route fails and only A or C remain.
+
+Not started because of this stop: all of task 1 (the field, the masked
+tests, the restated lemmas, the untyped checker), and what depends on a
+green safechecker (tests, the `typing` target, the gate).
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
