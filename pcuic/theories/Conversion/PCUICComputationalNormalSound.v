@@ -912,15 +912,15 @@ Proof.
         (tSort (idecl.(ind_sort)@[u']))).
     { eapply conv_Ind; [exact hw|exact hd|exact cup|exact cup|reflexivity
         |exact (conv_ctx_inst_of_All2 hwI hall)]. }
-    eapply conversion_retype; [exact wfΣ| |exact hc].
     assert (hvar : mdecl.(ind_variance) = Some v).
     { unfold ind_var in hv. destruct (ind_movable i mdecl idecl); [exact hv|discriminate]. }
     pose proof (on_declared_inductive hd) as [oi _].
     eapply conv_Construct_irr with (v := v);
       [exact hw|exact hdc|exact hvar|exact cu0|exact cup|exact hcv
-      |rw -(onNpars oi); lia|rw -(onNpars oi); lia| |exact hwalk].
-    rw (cstr_node_type_aligned i mdecl cdecl u' pars' fields hnp).
-    eapply type_Conv; [exact hc|exact (conv_typing wfΣ _ _ _ _ hcI).2|exact hcI].
+      |rw -(onNpars oi); lia|rw -(onNpars oi); lia|exact hc| |].
+    + eapply type_Conv; [exact hA2|exact (conv_typing wfΣ _ _ _ _ hcI).1|].
+      apply conv_Sym. exact hcI.
+    + exact (conv_ctx_inst_of_All2 htel (All2_retypable_refl (Σ := Σ) (Γ := Γ) _)).
 Qed.
 
 (** Projection of a constructor whose parameters are only CONVERTIBLE to the
