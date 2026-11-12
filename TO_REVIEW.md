@@ -9130,6 +9130,339 @@ Lemma completes_inductive_variance Σ Σ' ind md id v : completes Σ Σ' ->
 - pcuic past `Conversion/PCUICNormalSound.v`; the safechecker.
 - 132.5.
 
+## 133. Completeness for cumulative blocks: plain constructor hypotheses and the chain comparison at a node (decided, to review, 2026-11-12)
+
+Scope: `pcuic/theories/Conversion/PCUICNormalComparisonSteps.v` only. No rule,
+no root theorem and no assumption changes. Verified by compiling that file.
+The wiring into `PCUICNormalComparisonInduction.v` is not done at the time of
+writing and will be recorded in a later note.
+
+### 133.1 Five internal argument theorems gain `ind_var ind md id = None`
+
+`constructor_parameters_convert` and `converted_constructor_instances`
+conclude sums since note 132.6: for a block compared up to its variance the
+parameters of two convertible constructors need not be convertible. The five
+theorems below conclude `All2` conversions of ALL arguments, which is false
+for such a block (`@nil@{u} A` and `@nil@{u'} A'` at a common lifted type).
+Each gains the hypothesis `ind_var ind md id = None`, placed after
+`eta_record id = false`. Every caller holds a certificate with a plain
+constructor form `nfConstruct i k (normal_instance u) nargs`, and the new
+lemmas `deep_normal_whnf_construct_plain_no_variance` and
+`deep_normal_construct_plain_no_variance` read `ind_var i md id = None` off
+that form, since the masked form belongs to the other rule (note 132.4). No
+caller loses generality: the masked form is compared by its own step.
+
+Rejected alternative: let the five theorems conclude sums like their two
+sources. Their callers go on to compare all the argument forms pairwise, and a
+right summand would have to be refuted at each of them by the same reading of
+the form; a hypothesis states it once.
+
+Old and new text (the only difference is the added hypothesis):
+`parameterized_constructor_arguments_convert_with_lets`, old:
+
+```coq
+Theorem parameterized_constructor_arguments_convert_with_lets
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ ind ctor md id cd u u' args args' U} :
+  declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_ind_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T) args args'.
+```
+
+new:
+
+```coq
+Theorem parameterized_constructor_arguments_convert_with_lets
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ ind ctor md id cd u u' args args' U} :
+  declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  ind_var ind md id = None ->
+  is_allowed_ind_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T) args args'.
+```
+`parameterized_constructor_arguments_convert`, old:
+
+```coq
+Theorem parameterized_constructor_arguments_convert
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ ind ctor md id cd u u' args args' U} :
+  declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
+  assumption_context id.(ind_indices) ->
+  (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_ind_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T) args args'.
+```
+
+new:
+
+```coq
+Theorem parameterized_constructor_arguments_convert
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ ind ctor md id cd u u' args args' U} :
+  declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
+  assumption_context id.(ind_indices) ->
+  (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  ind_var ind md id = None ->
+  is_allowed_ind_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T) args args'.
+```
+`parameterized_constructor_arguments_convert_at_prop_variable_with_lets`, old:
+
+```coq
+Theorem parameterized_constructor_arguments_convert_at_prop_variable_with_lets
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ ind ctor md id cd u u' args args' U proposition fallback} :
+  declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_ind_elimination id.(ind_kelim) sProp ->
+  option_map decl_body (nth_error Γ proposition) = Some None ->
+  typing Σ Γ (tRel proposition) (tSort sProp) ->
+  typing Σ Γ fallback (tRel proposition) ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T) args args'.
+```
+
+new:
+
+```coq
+Theorem parameterized_constructor_arguments_convert_at_prop_variable_with_lets
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ ind ctor md id cd u u' args args' U proposition fallback} :
+  declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  ind_var ind md id = None ->
+  is_allowed_ind_elimination id.(ind_kelim) sProp ->
+  option_map decl_body (nth_error Γ proposition) = Some None ->
+  typing Σ Γ (tRel proposition) (tSort sProp) ->
+  typing Σ Γ fallback (tRel proposition) ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T) args args'.
+```
+`parameterized_constructor_arguments_convert_prop_with_lets`, old:
+
+```coq
+Theorem parameterized_constructor_arguments_convert_prop_with_lets
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ ind ctor md id cd u u' args args' U P p} :
+  declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_ind_elimination id.(ind_kelim) sProp ->
+  typing Σ Γ P (tSort sProp) -> typing Σ Γ p P ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T) args args'.
+```
+
+new:
+
+```coq
+Theorem parameterized_constructor_arguments_convert_prop_with_lets
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ ind ctor md id cd u u' args args' U P p} :
+  declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  ind_var ind md id = None ->
+  is_allowed_ind_elimination id.(ind_kelim) sProp ->
+  typing Σ Γ P (tSort sProp) -> typing Σ Γ p P ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T) args args'.
+```
+`prop_constructor_arguments_convert_with_lets`, old:
+
+```coq
+Theorem prop_constructor_arguments_convert_with_lets
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ ind ctor md id cd u u' args args' U} :
+  declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
+  id.(ind_sort) = sProp ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_ind_elimination id.(ind_kelim) sProp ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T) args args'.
+```
+
+new:
+
+```coq
+Theorem prop_constructor_arguments_convert_with_lets
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ ind ctor md id cd u u' args args' U} :
+  declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
+  id.(ind_sort) = sProp ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  ind_var ind md id = None ->
+  is_allowed_ind_elimination id.(ind_kelim) sProp ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T) args args'.
+```
+### 133.2 New statements
+
+The chain comparison at a node of a movable cumulative block,
+`indV_el_comparison_step`, is the content of the `varP` oracle of
+`chain_el_comparison_complete_in` (note 132.6), with the term comparison below
+the size of the form as an extra oracle. Its proof: `certified_indV_inv` reads
+the left node and a chain from it to the left type; `ind_chain_core_right`
+(from `chain_core_right`, the injectivity statement, `deep_ind_agreement_left`
+and `ind_chain_of_ctx_inst`) reads on the right a node of the same block with
+an instance related by the variance and arguments related by
+`ind_args_chain`; the masks are equal by `masked_instance_cmp_eqb`, the
+converse of `masked_instance_eqb_cmp`; the argument forms are equal by
+`indV_args_comparison`.
+
+`indV_args_comparison` walks the declared telescope. A sort entry is compared
+by the chain oracle, an entry that is neither a sort nor an arity by the term
+oracle at the conversion the entry chain gives. For an arity entry the form
+is the body of the eta expansion under a fresh variable, while the arity
+clause of `entry_chain` only speaks of arguments typed in the ambient
+context. The lemma therefore also takes the family of entry chains in every
+one variable extension of the context, on the lifted arguments, and uses it
+at `tRel 0`. `indV_el_comparison_step` produces that family by weakening the
+chain between the two core nodes and applying `ind_chain_core_right` again in
+the extended context, where a node is still a weak head normal form.
+
+Rejected alternative: change the arity clause of `entry_chain` to quantify
+over context extensions. That changes the content of `ind_injective_irr`, hence
+of `dtca_Ind_irr` in `DeepTypeCtorInjStatement`, beyond what the hard rules
+allow, and it is not needed.
+```coq
+Lemma masked_instance_cmp_eqb v u u' :
+  cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+  normal_form_eqb Σ (masked_instance v u) (masked_instance v u') = true.
+```
+```coq
+Lemma chain_bridge {Γ Δ X Z} :
+  normal_ctx_bridge Σ Γ Δ -> Chain Σ Δ X Z -> Chain Σ Γ X Z.
+```
+```coq
+Lemma args_chain_bridge {Γ Δ u u' s s' tel args args'} :
+  normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
+  args_chain Σ Δ u u' s s' tel args args' ->
+  args_chain Σ Γ u u' s s' tel args args'.
+```
+```coq
+Lemma app_head_chain {Γ na sA sB A l f g y} :
+  convSpec0 typing Σ Γ f g (tProd na sA sB A (tSort l)) ->
+  typing Σ Γ y A ->
+  Chain Σ Γ (tApp na sA sB A (tSort l) f y) (tApp na sA sB A (tSort l) g y).
+```
+```coq
+Lemma indV_args_comparison {k} u u' (tel : context) :
+  el_comparison_below Σ k -> term_comparison_below Σ k ->
+  forall pre s s' Γ Δ args args' n m,
+    normal_ctx_bridge Σ Γ Δ ->
+    movable_tel pre tel = true ->
+    (forall j l, nth_error pre j = Some (tSort l) ->
+       ∑ x x', (nth_error s j = Some x) × (nth_error s' j = Some x') ×
+         Chain Σ Γ x x') ->
+    args_chain Σ Γ u u' s s' tel args args' ->
+    (forall na so X, wf_local Σ (Γ ,, vass na so X) ->
+       args_chain Σ (Γ ,, vass na so X) u u' (map (lift0 1) s) (map (lift0 1) s') tel
+         (map (lift0 1) args) (map (lift0 1) args')) ->
+    deep_args Σ Γ args (subst_telescope s 0 (subst_instance u tel)) n ->
+    deep_args Σ Δ args' (subst_telescope s' 0 (subst_instance u' tel)) m ->
+    nf_size (el_args u tel n) < k ->
+    normal_form_eqb Σ (el_args u tel n) (el_args u' tel m) = true.
+```
+```coq
+Lemma ind_chain_core_right (normalizes : DeepNormalizationIn Σ)
+    (injective : DeepTypeCtorInjStatement Σ) {Δ i u args md id v T S S'} :
+  typing Σ Δ (tInd i u args) (tSort S) ->
+  declared_inductive Σ i md id -> ind_var i md id = Some v ->
+  typing Σ Δ T (tSort S') -> whnf Σ Δ T -> Chain Σ Δ (tInd i u args) T ->
+  ∑ u' args', (lift_core T = tInd i u' args') ×
+    cmp_universe_instance_variance (eq_universe Σ) v u u' ×
+    ind_args_chain Σ Δ md id u u' args args'.
+```
+```coq
+Lemma deep_type_whnf_indV_parts {Γ i u args m S} md id v :
+  declared_inductive Σ i md id -> ind_var i md id = Some v ->
+  deep_type_whnf Σ Γ (tInd i u args) m S ->
+  ∑ nargs sx,
+    (m = nfIndV i sx (masked_instance v u)
+       (el_args u (ind_declared_telescope md id) nargs)) ×
+    deep_args Σ Γ args (List.rev (ind_telescope md id u)) nargs.
+```
+```coq
+Lemma deep_type_whnf_core_indV {Γ B m S i u args} md id v :
+  lift_core B = tInd i u args ->
+  declared_inductive Σ i md id -> ind_var i md id = Some v ->
+  deep_type_whnf Σ Γ B m S ->
+  ∑ nargs sx,
+    (nf_strip_up m = nfIndV i sx (masked_instance v u)
+       (el_args u (ind_declared_telescope md id) nargs)) ×
+    deep_args Σ Γ args (List.rev (ind_telescope md id u)) nargs.
+```
+```coq
+Theorem indV_el_comparison_step (normalizes : DeepNormalizationIn Σ)
+    (injective : DeepTypeCtorInjStatement Σ) {i s0 mi ma} :
+  el_comparison_below Σ (nf_size (nfIndV i s0 mi ma)) ->
+  term_comparison_below Σ (nf_size (nfIndV i s0 mi ma)) ->
+  forall Γ Δ A B m s s',
+    normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ -> whnf Σ Δ B ->
+    deep_type_whnf Σ Γ A (nfIndV i s0 mi ma) s -> deep_type_whnf Σ Δ B m s' ->
+    Chain Σ Γ A B ->
+    normal_type_el_eqb Σ s (nfIndV i s0 mi ma) s' m = true.
+```
+```coq
+Lemma deep_normal_whnf_construct_plain_no_variance Γ t A nA s i k u nargs md id cd :
+  declared_constructor Σ (i, k) md id cd ->
+  eta_record id = false ->
+  deep_normal_whnf Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  ind_var i md id = None.
+```
+```coq
+Lemma deep_normal_construct_plain_no_variance {Γ t A nA s i k u nargs md id cd} :
+  declared_constructor Σ (i, k) md id cd ->
+  eta_record id = false ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  ind_var i md id = None.
+```
+```coq
+Lemma plain_constructor_instances
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ)
+    {Γ i k k' u u' args args' md id cd T} :
+  declared_constructor Σ (i, k) md id cd -> ind_var i md id = None ->
+  convSpec0 typing Σ Γ
+    (tConstruct i k u args) (tConstruct i k' u' args') T ->
+  cmp_universe_instance (eq_universe Σ) u u'.
+```
+### 133.3 Proofs adjusted with no statement change
+
+`normal_whnf_record_form`, `nonrecord_ind_type_positive`,
+`relevant_ind_type_sort`, `el_gen_sorts_eqb_steps`,
+`inductive_typed_term_canonical_type_no_confusion`, the tactic
+`whnf_inductive_type_of_head`, `cofix_whnf_positive_type`,
+`proof_form_type_irrelevant` and the primitive inversion gain the cases of the
+masked forms (`dn_type_indV`, `dn_normal_constructV`, the `nf_up` form of a
+lifted type); `construct_nonrecord_field_comparison_step` and the five
+constructor comparison steps use `plain_constructor_instances`.
+
+### 133.4 What is not verified
+
+The comparison induction (`PCUICNormalComparisonInduction.v`) does not yet
+use `indV_el_comparison_step`; the type comparison step for the masked
+inductive form and the completeness of the masked constructor form are not
+written.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
