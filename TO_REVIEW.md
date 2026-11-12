@@ -8484,6 +8484,652 @@ the constructor rule of note 129 at an empty field list; it can be added
 with the constructor forms if such a block is met in the acceptance
 target).
 
+## 132. The constructor rule restated on two typed nodes; the form of a constructor of a cumulative block; statements changed since notes 128 to 131 (decided, to review, 2026-11-12)
+
+**Needs your eye first: 132.1 changes the text of a rule of `convSpec0`
+that note 129.3 announced.** Status: the rule and everything below is in
+the working series (S2, not mergeable alone), compiled through
+`Conversion/PCUICNormalSound.v`. This note amends note 129: its 129.3
+(rule text), 129.5 (constructor forms) and the last paragraph of 129.3 on
+the side condition of `dn_iota` are superseded by what follows. The
+justification of the rule (129.2, subject reduction of a dependent match)
+is unchanged.
+
+### 132.1 `conv_Construct_irr`: old and new text
+
+Old (note 129.3, commit `9fc15cc08`):
+
+```
+| conv_Construct_irr : forall i k u u' pars pars' fields mdecl idecl cdecl v,
+    All_local_env (lift_typing1 (typing Σ)) Γ ->
+    declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    mdecl.(ind_variance) = Some v ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+    cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+    #|pars| = mdecl.(ind_npars) -> #|pars'| = mdecl.(ind_npars) ->
+    typing Σ Γ (tConstruct i k u (pars ++ fields))
+      (cstr_node_type i mdecl cdecl u' (pars' ++ fields)) ->
+    ctx_inst (typing Σ) Γ (pars' ++ fields) (List.rev (cstr_telescope i mdecl cdecl u')) ->
+    Σ ;;; Γ ⊢ tConstruct i k u (pars ++ fields) =s tConstruct i k u' (pars' ++ fields)
+         : cstr_node_type i mdecl cdecl u' (pars' ++ fields)
+```
+
+New (commit `31c74ffc3`, `pcuic/theories/PCUICCumulativitySpec.v`):
+
+```
+| conv_Construct_irr : forall i k u u' pars pars' fields fields' mdecl idecl cdecl v T,
+    All_local_env (lift_typing1 (typing Σ)) Γ ->
+    declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    mdecl.(ind_variance) = Some v ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+    cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+    #|pars| = mdecl.(ind_npars) ->
+    #|pars'| = mdecl.(ind_npars) ->
+    typing Σ Γ (tConstruct i k u (pars ++ fields)) T ->
+    typing Σ Γ (tConstruct i k u' (pars' ++ fields')) T ->
+    conv_ctx_inst (fun Γ t u A => Σ ;;; Γ ⊢ t =s u : A) Γ
+      (pars ++ fields) (pars ++ fields')
+      (List.rev (cstr_telescope i mdecl cdecl u)) ->
+    Σ ;;; Γ ⊢ tConstruct i k u (pars ++ fields) =s tConstruct i k u' (pars' ++ fields')
+        : T
+```
+
+Three changes:
+
+1. The right node is typed by a premise, at the type of the conclusion,
+   and no longer by a walk `ctx_inst` of the MIXED list `pars' ++ fields`
+   along the right telescope.
+2. The fields may differ: `fields'` is compared with `fields` by
+   `conv_ctx_inst` along the LEFT telescope, under the LEFT parameters
+   (the first `ind_npars` entries of that premise compare `pars` with
+   itself). This is the premise of `conv_Construct` restricted to the
+   fields. The parameters `pars` and `pars'` are still not compared.
+3. The conclusion is at a type `T` of both nodes, not at the computed type
+   of the right node.
+
+Typed instance (unchanged):
+`cons@{0} nat x l =s cons@{1} (tUp 0 1 nat) x l : list@{1} (tUp 0 1 nat)`,
+with `T := list@{1} (tUp 0 1 nat)`, the left node typed at `T` by
+`type_Raise` then `type_Conv` along `conv_up_Ind`, and the last premise by
+reflexivity.
+
+### 132.2 Why the restatement
+
+The first text could not be used where the rule is needed second: the
+soundness of equal normal forms (`Conversion/PCUICNormalSound.v`). That
+file sits before `PCUICChainCollapse.v` and `PCUICFieldRetyping.v` and must
+not use `DeepTypeCtorInjStatement` or `DeepNormalizationIn` (its theorems
+are the ones the injectivity statement is later read through). Given two
+constructors `c@{u} pars fields` and `c@{u'} pars' fields'` of a cumulative
+block with equal forms, soundness has: the two typings, a `Chain` between
+the two node types (from the equal forms of the types), and the fields
+pairwise convertible. The old premise asks for the walk of
+`pars' ++ fields` along the telescope at `u'`: the left fields typed under
+the right parameters. That is field retyping, which needs one chain per
+parameter, hence injectivity of the type former, which is not available
+there. With the new text soundness needs only what it has: the right node
+retyped at the left node's type along the chain, and the comparison of the
+fields under the left parameters.
+
+The old rule also forced a second step in every use (the rule, then
+`conv_Construct` at `(u', pars')` to change the fields); the new rule does
+both at once, and the old rule is the instance `fields' := fields` with
+`T` the computed type of the right node.
+
+### 132.3 Why the conclusion at an arbitrary common type is right
+
+The conclusion is at a type `T` typing both nodes, the form every rule of
+`convSpec0` whose two sides have no syntactically common type takes
+(guidance of the task: "both nodes typed in the premises, conclusion at a
+type typing both sides, never a type read off one side"). I checked
+whether `T` should be tightened to a node of the block and decided
+against it:
+
+- Model: `ctor_sem mdecl idecl k u v args = ctor_val idecl k (skipn mdecl.(ind_npars) args)`
+  reads neither the instance nor the parameters. The two sides denote the
+  same set as soon as the fields are pointwise equal, which the last
+  premise gives; `T` plays no part. So the rule is valid for every `T`.
+  (The set model case is written for the OLD text and is not compiled
+  yet; it will be redone on this argument and this note amended if the
+  case needs more.)
+- The premise is not vacuous for unrelated parameters only in appearance:
+  by unicity of typing up to `Chain`, `T` is chain related to
+  `I@{u} pars idx` and to `I@{u'} pars' idx'`, so the two nodes are chain
+  related. `nil@{0} nat` and `nil@{0} bool` have no common type and the
+  rule does not relate them. The rule relates exactly two constructors
+  whose node types are the same type up to lifts.
+- Restricting `T` to `cstr_node_type i mdecl cdecl u' (pars' ++ fields')`
+  would lose the closure of the conclusion under `type_Conv` on the type,
+  which the boundary lemma of every other rule has, and would make the
+  left premise a type read off the right side (the reason rulings 49, 50
+  and 53 removed the implicit variance comparison).
+
+The rule still cannot fire on a block with `ind_variance = None`. It does
+not ask for `ind_movable`: for a block that is cumulative and not movable
+`conv_up_Ind` does not fire, so (under the injectivity assumption, whose
+case for such a block is the invariant one) the two typing premises force
+`u` and `u'` to agree up to `eq_universe` and the parameters to convert;
+the rule then relates nothing `conv_Construct` does not. This is reasoned,
+not proved as a lemma. If you prefer the premise `ind_movable i mdecl idecl = true`
+for uniformity with `conv_up_Ind`, it costs one line in each rule case.
+
+### 132.4 The normal form of a constructor of a cumulative block
+
+Old `dn_normal_construct` (`Conversion/PCUICDeepNormal.v`, twin in
+`PCUICNormalCertificate.v`): as below without the premise
+`ind_var i mdecl idecl = None`.
+
+New:
+
+```
+| dn_normal_construct Γ i k u args mdecl idecl cdecl v params
+    nI s nargs nT sT :
+    declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    eta_record idecl = false ->
+    ind_var i mdecl idecl = None ->
+    normal_derivation (nj_type_whnf Γ (tInd i v params) nI s) ->
+    normal_derivation (nj_args Γ args
+      (List.rev (cstr_telescope i mdecl cdecl u)) nargs) ->
+    normal_derivation (nj_type Γ (cstr_node_type i mdecl cdecl u args) nT sT) ->
+    normal_form_eqb Σ nI nT = true ->
+    normal_sort_eqb Σ s sT = true ->
+    normal_derivation (nj_normal_whnf Γ (tConstruct i k u args)
+      (nfConstruct i k (normal_instance u) nargs) (tInd i v params) nI s)
+| dn_normal_constructV Γ i k u args mdecl idecl cdecl vr v params
+    nI s nargs nT sT :
+    declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    eta_record idecl = false ->
+    ind_var i mdecl idecl = Some vr ->
+    normal_derivation (nj_type_whnf Γ (tInd i v params) nI s) ->
+    normal_derivation (nj_args Γ args
+      (List.rev (cstr_telescope i mdecl cdecl u)) nargs) ->
+    normal_derivation (nj_type Γ (cstr_node_type i mdecl cdecl u args) nT sT) ->
+    normal_type_el_eqb Σ s nI sT nT = true ->
+    normal_derivation (nj_normal_whnf Γ (tConstruct i k u args)
+      (nfConstruct i k (ctor_mask vr u)
+        (nfCons (nfEl sT nT) (nf_skipn mdecl.(ind_npars) nargs))) (tInd i v params) nI s)
+```
+
+with (`Conversion/PCUICNormalForms.v`)
+
+```
+Definition ctor_mask (v : list Variance.t) (u : Instance.t) : normal_form :=
+  nfCons nfNil (masked_instance v u).
+Fixpoint nf_skipn (k : nat) (n : normal_form) : normal_form :=
+  match k, n with
+  | S k, nfCons _ n => nf_skipn k n
+  | _, _ => n
+  end.
+```
+
+`ind_var i mdecl idecl` is `mdecl.(ind_variance)` when
+`ind_movable i mdecl idecl` holds and `None` otherwise (note 130), so blocks with no variance, and cumulative blocks that
+are not movable, keep the old rule and the old form. In the new form:
+
+- the instance is masked at the irrelevant positions (the rule does not
+  compare them);
+- the parameters are replaced by ONE component, the form `nfEl sT nT` of
+  the computed node type up to lifts, followed by the forms of the fields;
+- the stored type and the computed type are compared up to lifts
+  (`normal_type_el_eqb`), where the old rule compares them strictly.
+
+The tag `ctor_mask` wraps the masked instance because `masked_instance v u`
+is `normal_instance u` when `v` has no irrelevant position, and the shape
+lemmas of `PCUICNormalSound.v`, stated on `nfConstruct i k (normal_instance u) nargs`,
+must be able to tell the two rules apart from the form alone
+(`normal_instance_not_ctor_mask`).
+
+Soundness of the form (`deep_normal_constructV_context_comparison`,
+`PCUICNormalSound.v`, compiled): equal masks give the variance comparison,
+equal `nfEl` components give a `Chain` between the two node types, the
+right constructor is retyped at the left node type, the fields are
+pairwise convertible, and `conv_Construct_irr` concludes.
+
+Rejected forms:
+
+- Masked instance and fields only, parameters dropped (129.5): UNSOUND as
+  a form. Soundness compares forms of terms at unrelated types, and
+  `nil@{0} nat` and `nil@{0} bool` would receive one form while no rule
+  converts them at any type.
+- `el_args u (List.rev mdecl.(ind_params)) nargs` (each sort parameter
+  under `nfEl`, the fields as they are; first implementation, commit
+  `f13458bcd`): sound, but its soundness needs one chain per parameter
+  from equal forms, which is again injectivity inside `PCUICNormalSound.v`.
+  The node type as a whole gives one chain between the node types, which
+  is all the restated rule asks.
+- A new constructor of `normal_form` for the cumulative constructor:
+  every function and every induction on forms gains a case; the tag does
+  the same work with two lemmas.
+
+### 132.5 The side condition of `dn_iota`
+
+Note 129.3 planned to relax the instance premise of `dn_iota` and
+`dn_proj` to the masked comparison for a block with `ind_var = Some v`.
+State today: `iota_step_comparison_injective` no longer needs the instance
+hypothesis (132.6), but the declarative premise of `dn_iota`
+(`PCUICDeepNormal.v`, about line 129) is still the unmasked comparison
+`normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst)) = true`.
+With that premise a match whose scrutinee was built at the lower instance
+has no normal derivation, so the relaxation is still to be done; old and
+new text will be added here when it is.
+
+### 132.6 Statements changed after notes 128, 130 and 131
+
+Old text at `af037a9b2` (the last gated commit) unless said otherwise,
+new text at `90a1d5f1e`. Context arguments (`cf`, `gc`, `gcc`, `Σ`, `wfΣ`,
+`hNorm`, `hInj`) are unchanged in every statement and are elided where
+they are long.
+
+**`iota_step_comparison_injective`** (`Conversion/PCUICComputationalNormalSound.v`)
+loses the hypothesis
+`normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst)) = true`:
+the instances are now read off the typing of the redex (unicity of typing,
+`chain_ind_agree`), and in the cumulative branch the redex is aligned with
+`conv_Construct_irr`. This is a strengthening.
+
+Old:
+
+```
+Theorem iota_step_comparison_injective {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
+    {Γ ci k u args p brs br mdecl idecl T} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Relevant ->
+  nth_error brs k = Some br ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst)) = true ->
+  typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) T ->
+  convSpec0 typing Σ Γ  (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+    (iota_red ci.(ci_npar) p args br) T.
+```
+
+New:
+
+```
+Theorem iota_step_comparison_injective {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
+    {Γ ci k u args p brs br mdecl idecl T} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Relevant ->
+  nth_error brs k = Some br ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) T ->
+  convSpec0 typing Σ Γ  (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+    (iota_red ci.(ci_npar) p args br) T.
+```
+
+**`typed_constructor_inductive_instances`** (`Conversion/PCUICNormalValueInjectivity.v`)
+is DELETED: it is false with `conv_up_Ind` (`nil@{0} nat : list@{1} (tUp 0 1 nat)`
+by `type_Raise` and `type_Conv`). Its users go through `chain_ind_agree`.
+Old text:
+
+```
+Lemma typed_constructor_inductive_instances {Γ i k u args v params} :
+  typing Σ Γ (tConstruct i k u args) (tInd i v params) ->
+  cmp_universe_instance (eq_universe Σ ) u v.
+```
+
+**`typing_ind_types_comparison`** (`Conversion/PCUICComputationalNormalSound.v`)
+is REPLACED by `chain_ind_agree`: two node types of one term do not
+convert at one sort in a cumulative block (128.3), they agree in one of
+the two ways of note 128.
+
+Old:
+
+```
+Lemma typing_ind_types_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
+    {Γ t i u l i' u' l' s} :
+  typing Σ Γ t (tInd i u l) -> typing Σ Γ t (tInd i' u' l') ->
+  typing Σ Γ (tInd i u l) (tSort s) ->
+  convSpec0 typing Σ Γ  (tInd i u l) (tInd i' u' l') (tSort s).
+```
+
+New:
+
+```
+(deleted)
+```
+
+```
+Lemma chain_ind_agree {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
+    {Γ i u u' l l' s s'} :
+  typing Σ Γ (tInd i u l) (tSort s) -> typing Σ Γ (tInd i u' l') (tSort s') ->
+  Chain Σ Γ (tInd i u l) (tInd i u' l') ->
+  ind_injective_eq (Σ := Σ) Γ i u u' l l' + ind_injective_irr (Σ := Σ) Γ i u u' l l'.
+```
+
+**`converted_constructor_results`, `converted_constructor_instances`**
+(`Conversion/PCUICNormalValueInjectivity.v`): the old conclusions are false
+for the two sides of `conv_Construct_irr`; the conclusion is a sum whose
+right summand is the cumulative case.
+
+Old:
+
+```
+Theorem converted_constructor_results {Γ i i' k k' u u' args args' T} :
+  convSpec0 typing Σ Γ
+    (tConstruct i k u args) (tConstruct i' k' u' args') T ->
+  ∑ md id cd cd',
+    (i = i') ×
+    declared_constructor Σ (i, k) md id cd ×
+    declared_constructor Σ (i', k') md id cd' ×
+    cmp_universe_instance (eq_universe Σ ) u u' ×
+    conv_ctx_inst (fun Δ t v A => convSpec0 typing Σ Δ  t v A)
+      Γ (constructor_result_arguments i md cd u args)
+      (constructor_result_arguments i' md cd' u' args')
+      (List.rev (ind_telescope md id u)).
+```
+
+New:
+
+```
+Theorem converted_constructor_results {Γ i i' k k' u u' args args' T} :
+  convSpec0 typing Σ Γ
+    (tConstruct i k u args) (tConstruct i' k' u' args') T ->
+  ∑ md id cd cd',
+    (i = i') ×
+    declared_constructor Σ (i, k) md id cd ×
+    declared_constructor Σ (i', k') md id cd' ×
+    ((cmp_universe_instance (eq_universe Σ ) u u' ×
+      conv_ctx_inst (fun Δ t v A => convSpec0 typing Σ Δ  t v A)
+        Γ (constructor_result_arguments i md cd u args)
+        (constructor_result_arguments i' md cd' u' args')
+        (List.rev (ind_telescope md id u))) +
+     (∑ v, (ind_var i md id = Some v) ×
+        cmp_universe_instance_variance (eq_universe Σ) v u u' ×
+        ind_args_chain Σ Γ md id u u'
+          (constructor_result_arguments i md cd u args)
+          (constructor_result_arguments i' md cd' u' args'))).
+```
+
+Old:
+
+```
+Corollary converted_constructor_instances {Γ i i' k k' u u' args args' T} :
+  convSpec0 typing Σ Γ
+    (tConstruct i k u args) (tConstruct i' k' u' args') T ->
+  cmp_universe_instance (eq_universe Σ ) u u'.
+```
+
+New:
+
+```
+Corollary converted_constructor_instances {Γ i i' k k' u u' args args' T} :
+  convSpec0 typing Σ Γ
+    (tConstruct i k u args) (tConstruct i' k' u' args') T ->
+  cmp_universe_instance (eq_universe Σ ) u u' +
+  (∑ md id v, declared_inductive Σ i md id × (ind_var i md id = Some v) ×
+     cmp_universe_instance_variance (eq_universe Σ) v u u').
+```
+
+**`constructor_parameters_convert`, `constructor_parameter_only_arguments_convert`**
+(`Conversion/PCUICConstructorObserver.v`): the parameters of two converted
+constructors of a cumulative block are not convertible (`nat` and
+`tUp 0 1 nat`); the conclusion is a sum.
+
+Old:
+
+```
+Theorem constructor_parameters_convert (injective : DeepTypeCtorInjStatement Σ) (hNorm : DeepNormalizationIn Σ)
+    {Γ ind ctor ctor' md id cd cd' u u' args args' U} :
+  declared_constructor Σ (ind, ctor) md id cd ->
+  declared_constructor Σ (ind, ctor') md id cd' ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor' u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T)
+    (firstn md.(ind_npars) args) (firstn md.(ind_npars) args').
+```
+
+New:
+
+```
+Theorem constructor_parameters_convert (injective : DeepTypeCtorInjStatement Σ) (hNorm : DeepNormalizationIn Σ)
+    {Γ ind ctor ctor' md id cd cd' u u' args args' U} :
+  declared_constructor Σ (ind, ctor) md id cd ->
+  declared_constructor Σ (ind, ctor') md id cd' ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor' u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T)
+    (firstn md.(ind_npars) args) (firstn md.(ind_npars) args') +
+  (∑ v, ind_var ind md id = Some v).
+```
+
+Old:
+
+```
+Theorem constructor_parameter_only_arguments_convert (injective : DeepTypeCtorInjStatement Σ) (hNorm : DeepNormalizationIn Σ)
+    {Γ ind ctor ctor' md id cd cd' u u' args args' U} :
+  declared_constructor Σ (ind, ctor) md id cd -> cd.(cstr_args) = [] ->
+  declared_constructor Σ (ind, ctor') md id cd' -> cd'.(cstr_args) = [] ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor' u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T) args args'.
+```
+
+New:
+
+```
+Theorem constructor_parameter_only_arguments_convert (injective : DeepTypeCtorInjStatement Σ) (hNorm : DeepNormalizationIn Σ)
+    {Γ ind ctor ctor' md id cd cd' u u' args args' U} :
+  declared_constructor Σ (ind, ctor) md id cd -> cd.(cstr_args) = [] ->
+  declared_constructor Σ (ind, ctor') md id cd' -> cd'.(cstr_args) = [] ->
+  convSpec0 typing Σ Γ
+    (tConstruct ind ctor u args) (tConstruct ind ctor' u' args') U ->
+  All2 (fun a b => ∑ T, convSpec0 typing Σ Γ  a b T) args args' +
+  (∑ v, ind_var ind md id = Some v).
+```
+
+**`type_whnf_up_inv`, `normal_whnf_up_inv`, `normal_whnf_at_up_inv`**
+(`Conversion/PCUICDeepNormalDeterminism.v`, duplicates in
+`PCUICNormalComplete.v`): the form is `nf_up s s' nA'` where it was
+`nfUp s s' nA'`, with (`Conversion/PCUICNormalForms.v`; this is the form
+change of the lift rules announced in 128.3: a lift over a node of a
+movable block is that node's form at the target sort, not an `nfUp`)
+
+```
+Definition nf_up (s s' : sort) (n : normal_form) : normal_form :=
+  match n with
+  | nfIndV i _ m a => nfIndV i s' m a
+  | n => nfUp s s' n
+  end.
+```
+
+Old:
+
+```
+Lemma type_whnf_up_inv {Γ s s' A m S} :
+  deep_type_whnf Σ Γ (tUp s s' A) m S ->
+  {nA' & ((m = nfUp s s' nA') × (normal_sort_eqb Σ S s' = true))
+    × deep_type_whnf Σ Γ A nA' s}.
+```
+
+New:
+
+```
+Lemma type_whnf_up_inv {Γ s s' A m S} :
+  deep_type_whnf Σ Γ (tUp s s' A) m S ->
+  {nA' & ((m = nf_up s s' nA') × (normal_sort_eqb Σ S s' = true))
+    × deep_type_whnf Σ Γ A nA' s}.
+```
+
+Old:
+
+```
+Lemma normal_whnf_up_inv {Γ s s' A m S mA U} :
+  deep_normal_whnf Σ Γ (tUp s s' A) m (tSort S) mA U ->
+  {nA' & ((m = nfUp s s' nA') × (mA = nfSort S))
+    × (deep_type_whnf Σ Γ (tSort S) (nfSort S) U × deep_type_whnf Σ Γ A nA' s)}.
+```
+
+New:
+
+```
+Lemma normal_whnf_up_inv {Γ s s' A m S mA U} :
+  deep_normal_whnf Σ Γ (tUp s s' A) m (tSort S) mA U ->
+  {nA' & ((m = nf_up s s' nA') × (mA = nfSort S))
+    × (deep_type_whnf Σ Γ (tSort S) (nfSort S) U × deep_type_whnf Σ Γ A nA' s)}.
+```
+
+Old:
+
+```
+Lemma normal_whnf_at_up_inv {Γ t n s s' A mA S} :
+  deep_normal_whnf Σ Γ t n (tUp s s' A) mA S ->
+  {nA' & ((mA = nfUp s s' nA') × (normal_sort_eqb Σ S s' = true))
+    × deep_normal_whnf Σ Γ t n A nA' s}.
+```
+
+New:
+
+```
+Lemma normal_whnf_at_up_inv {Γ t n s s' A mA S} :
+  deep_normal_whnf Σ Γ t n (tUp s s' A) mA S ->
+  {nA' & ((mA = nf_up s s' nA') × (normal_sort_eqb Σ S s' = true))
+    × deep_normal_whnf Σ Γ t n A nA' s}.
+```
+
+**`deep_type_whnf_not_up`, `deep_type_whnf_lift_core`, `chain_core_right`**
+(`Conversion/PCUICNormalStructuralComplete.v`): a form that is not an
+`nfUp` may now be the form of a lifted node of a movable block, so the
+first gains the hypothesis `nf_is_indV n = false` and the two others
+conclude a sum whose right summand is the cumulative node.
+
+Old:
+
+```
+Lemma deep_type_whnf_not_up {Γ A n S} :
+  (forall s0 s1 n', n <> nfUp s0 s1 n') -> deep_type_whnf Σ Γ A n S ->
+  lift_core A = A.
+```
+
+New:
+
+```
+Lemma deep_type_whnf_not_up {Γ A n S} :
+  (forall s0 s1 n', n <> nfUp s0 s1 n') -> nf_is_indV n = false ->
+  deep_type_whnf Σ Γ A n S ->
+  lift_core A = A.
+```
+
+Old:
+
+```
+Lemma deep_type_whnf_lift_core {Γ B m S} :
+  whnf Σ Γ B -> deep_type_whnf Σ Γ B m S ->
+  whnf Σ Γ (lift_core B) ×
+  deep_type_whnf Σ Γ (lift_core B) (nf_strip_up m) (nf_core_sort S m).
+```
+
+New:
+
+```
+Lemma deep_type_whnf_lift_core {Γ B m S} :
+  whnf Σ Γ B -> deep_type_whnf Σ Γ B m S ->
+  (whnf Σ Γ (lift_core B) ×
+   deep_type_whnf Σ Γ (lift_core B) (nf_strip_up m) (nf_core_sort S m)) +
+  var_node (lift_core B).
+```
+
+Old:
+
+```
+Lemma chain_core_right {Δ X T S S'} :
+  typing Σ Δ X (tSort S) -> whnf Σ Δ X -> is_prod X = false -> lift_core X = X ->
+  typing Σ Δ T (tSort S') -> whnf Σ Δ T -> Chain Σ Δ X T ->
+  ∑ r R, typing Σ Δ (lift_core T) (tSort R) × whnf Σ Δ (lift_core T) ×
+    convSpec0 typing Σ Δ  X (lift_core T) (tSort r).
+```
+
+New:
+
+```
+Lemma chain_core_right {Δ X T S S'} :
+  typing Σ Δ X (tSort S) -> whnf Σ Δ X -> is_prod X = false -> lift_core X = X ->
+  typing Σ Δ T (tSort S') -> whnf Σ Δ T -> Chain Σ Δ X T ->
+  (∑ r R, typing Σ Δ (lift_core T) (tSort R) × whnf Σ Δ (lift_core T) ×
+    convSpec0 typing Σ Δ  X (lift_core T) (tSort r)) +
+  var_nodes (Σ := Σ) Δ X (lift_core T).
+```
+
+**`chain_el_comparison_complete_in`** (same file) gains the oracle `varP`
+for the form `nfIndV`: the structural induction cannot compare the
+arguments of two nodes of a movable block by itself (it needs the
+injectivity case `dtca_Ind_irr`), so the caller provides the comparison,
+with the induction hypothesis at smaller forms in hand. The oracle is a
+parameter of an internal theorem, not a hypothesis of a root; the real
+oracle is to be supplied at `PCUICNormalComparisonInduction.v` (not done:
+that file does not compile yet).
+
+Old:
+
+```
+Theorem chain_el_comparison_complete_in (P : normal_form -> Type)
+  (P_up : forall s s' n, P (nfUp s s' n) -> P n)
+  (P_prod : forall r sa sb nA nB, P (nfProd r sa sb nA nB) -> P nA × P nB)
+  (whnfP : forall Γ Δ A n s, P n -> nf_el_core n = true ->
+    normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
+    deep_type_whnf Σ Γ A n s -> whnf Σ Δ A)
+  (compP : forall Γ Δ A B n m s s' R, P n -> nf_el_core n = true ->
+    normal_ctx_bridge Σ Γ Δ -> deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
+    convSpec0 typing Σ Γ  A B (tSort R) -> normal_form_eqb Σ n m = true) :
+  forall n, P n -> forall Γ Δ A B m s s',
+    normal_ctx_bridge Σ Γ Δ -> deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
+    Chain Σ Γ A B -> normal_type_el_eqb Σ s n s' m = true.
+```
+
+New:
+
+```
+Theorem chain_el_comparison_complete_in (P : normal_form -> Type)
+  (P_up : forall s s' n, P (nfUp s s' n) -> P n)
+  (P_prod : forall r sa sb nA nB, P (nfProd r sa sb nA nB) -> P nA × P nB)
+  (whnfP : forall Γ Δ A n s, P n -> nf_el_core n = true ->
+    normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
+    deep_type_whnf Σ Γ A n s -> whnf Σ Δ A)
+  (compP : forall Γ Δ A B n m s s' R, P n -> nf_el_core n = true ->
+    normal_ctx_bridge Σ Γ Δ -> deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
+    convSpec0 typing Σ Γ  A B (tSort R) -> normal_form_eqb Σ n m = true)
+  (* A node of a movable cumulative block: the oracle compares its
+     arguments, with the comparison at the smaller forms in hand. *)
+  (varP : forall i s0 mi ma, P (nfIndV i s0 mi ma) ->
+    (forall n', nf_size n' < nf_size (nfIndV i s0 mi ma) -> P n' ->
+      forall Γ Δ A B m s s',
+      normal_ctx_bridge Σ Γ Δ -> deep_type Σ Γ A n' s -> deep_type Σ Δ B m s' ->
+      Chain Σ Γ A B -> normal_type_el_eqb Σ s n' s' m = true) ->
+    forall Γ Δ A B m s s',
+      normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ -> whnf Σ Γ A -> whnf Σ Δ B ->
+      deep_type_whnf Σ Γ A (nfIndV i s0 mi ma) s -> deep_type_whnf Σ Δ B m s' ->
+      Chain Σ Γ A B ->
+      normal_type_el_eqb Σ s (nfIndV i s0 mi ma) s' m = true) :
+  forall n, P n -> forall Γ Δ A B m s s',
+    normal_ctx_bridge Σ Γ Δ -> deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
+    Chain Σ Γ A B -> normal_type_el_eqb Σ s n s' m = true.
+```
+
+**`completes_inductive_variance`** (`Typing/PCUICCompletion.v`) is new: an
+inductive with a variance is declared in the completed environment with
+the same declaration.
+
+```
+Lemma completes_inductive_variance Σ Σ' ind md id v : completes Σ Σ' ->
+  declared_inductive Σ ind md id -> md.(ind_variance) = Some v ->
+  declared_inductive Σ' ind md id.
+```
+
+### 132.7 What is not verified
+
+- The set model case of the restated rule, and the renaming case of
+  `setmodel/theories/NestedInductiveRenamingTyping.v`: the committed text
+  (`c5e623490`) is for the old rule and was never compiled.
+- pcuic past `Conversion/PCUICNormalSound.v`; the safechecker.
+- 132.5.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
