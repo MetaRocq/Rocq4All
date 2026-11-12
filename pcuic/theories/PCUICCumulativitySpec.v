@@ -1016,6 +1016,7 @@ Definition ctor_movable (own : bool) (i : inductive) (mdecl : mutual_inductive_b
     rule compares two such nodes across instances (TO_REVIEW note 131). *)
 Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
     (idecl : one_inductive_body) : bool :=
+  if eta_record idecl then false else
   match idecl.(ind_projs) with
   | [] =>
     movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
@@ -1028,13 +1029,24 @@ Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
 Lemma ind_movable_no_projs i mdecl idecl : ind_movable i mdecl idecl = true ->
   idecl.(ind_projs) = [].
 Proof.
-  unfold ind_movable. destruct (ind_projs idecl); [reflexivity|discriminate].
+  unfold ind_movable. destruct (eta_record idecl); [discriminate|].
+  destruct (ind_projs idecl); [reflexivity|discriminate].
+Qed.
+
+(** A record with eta is not movable either: with no projection declared,
+    that is the block with one constructor, no index and no field, whose
+    values are compared by eta (TO_REVIEW note 131). *)
+Lemma ind_movable_no_eta i mdecl idecl : ind_movable i mdecl idecl = true ->
+  eta_record idecl = false.
+Proof.
+  unfold ind_movable. destruct (eta_record idecl); [discriminate|reflexivity].
 Qed.
 
 Lemma ind_movable_tel i mdecl idecl : ind_movable i mdecl idecl = true ->
   movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))) = true.
 Proof.
-  unfold ind_movable. destruct (ind_projs idecl); [|discriminate].
+  unfold ind_movable. destruct (eta_record idecl); [discriminate|].
+  destruct (ind_projs idecl); [|discriminate].
   destruct (movable_tel _ _); [reflexivity|discriminate].
 Qed.
 

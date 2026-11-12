@@ -8441,6 +8441,49 @@ certification. No statement about projections changes.
 - Keeping such blocks movable and leaving the projection sites open: not
   possible without an admitted statement.
 
+### 131.5 Amendment: a record with eta is not movable either
+
+Found at the comparison of two eta expanded record values
+(`record_normal_forms_declarative_comparison_step`): the proof compares
+parameters and projections at equal instances, which a node of another
+instance does not give. With no projection declared (131.2), the only
+record with eta left is the block with one constructor, no index and no
+field (`eta_record` holds of it by the unit eta ruling). It is excluded
+as well.
+
+Old text (131.2):
+
+```coq
+Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) : bool :=
+  match idecl.(ind_projs) with
+  | [] => ...
+  | _ :: _ => false
+  end.
+```
+
+New text:
+
+```coq
+Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) : bool :=
+  if eta_record idecl then false else
+  match idecl.(ind_projs) with
+  | [] => ...
+  | _ :: _ => false
+  end.
+
+Lemma ind_movable_no_eta i mdecl idecl : ind_movable i mdecl idecl = true ->
+  eta_record idecl = false.
+```
+
+Consequence: a universe polymorphic unit like block with a variance is
+invariant in phase 1. Rejected alternative: a second eta rule comparing
+the two expansions across instances (for a block with no field this is
+the constructor rule of note 129 at an empty field list; it can be added
+with the constructor forms if such a block is met in the acceptance
+target).
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.

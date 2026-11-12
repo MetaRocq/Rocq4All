@@ -427,11 +427,16 @@ Proof.
     (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ sorted)
     (normal_derivation_type_sorting Σ _ headRight)
     (normal_ctx_bridge_conv_reverse wfΣ bridge wfΔ headConv)) as agreement.
-  destruct (deep_ind_agreement_left agreement)
-    as (u' & args' & md' & id' & node' & declared' & inst & inst' & instances & convertedArgs).
-  subst B0.
   destruct (deep_type_whnf_ind_var headLeft) as (mdL & idL & declaredL & varianceL).
-  destruct (deep_type_whnf_ind_parts _ _ declaredL varianceL headRight)
+  destruct (deep_ind_agreement_left agreement)
+    as [(u' & args' & md' & id' & node' & declared' & inst & inst' & instances & convertedArgs)
+       |(u' & args' & md' & id' & v & declared' & variance' & _)].
+  2:{ exfalso. pose proof declaredL as hdg. pose proof declared' as hdg'.
+      unshelve eapply declared_inductive_to_gen in hdg, hdg'; tea.
+      destruct (PCUICGlobalEnv.declared_inductive_inj hdg hdg') as [hmd hid]. subst.
+      cbn in varianceL. congruence. }
+  subst B0.
+  destruct (deep_type_whnf_ind_parts wfΣ _ _ declaredL varianceL headRight)
     as (margs & md0 & id0 & shape & argumentForms).
   subst m.
   pose proof (conv_ctx_inst_All2 convertedArgs) as pairs.
@@ -1001,7 +1006,13 @@ Proof.
     sortedLeft sortedRight (dn_whnf_ind Σ Γ ind u params) (dn_whnf_ind Σ Γ ind v params')
     eq_refl eq_refl eq_refl) as types.
   destruct (deep_ind_agreement_left types)
-    as (v0 & params0 & md0 & id0 & node & declaration & consistent & consistent' & instances & parameters).
+    as [(v0 & params0 & md0 & id0 & node & declaration & consistent & consistent' & instances & parameters)
+       |(v0 & params0 & md0 & id0 & vr & declaration & variance & _)].
+  2:{ exfalso. pose proof (proj1 declared) as di. pose proof declaration as di0.
+      unshelve eapply declared_inductive_to_gen in di, di0; tea.
+      destruct (declared_inductive_inj di di0) as [<- <-].
+      destruct (ind_var_movable _ _ _ _ variance) as [movable _].
+      rewrite (ind_movable_no_eta _ _ _ movable) in record. discriminate record. }
   noconf node.
   pose proof (proj1 declared) as di. pose proof declaration as di0.
   unshelve eapply declared_inductive_to_gen in di, di0; tea.
