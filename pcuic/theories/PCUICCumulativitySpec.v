@@ -953,11 +953,34 @@ Definition own_occurrence (i : inductive) (mdecl : mutual_inductive_body) (k : n
   | _ => false
   end.
 
+(** A field whose type is an arity parameter applied to a term built from
+    earlier fields only, as the second field of a dependent pair: the
+    annotations of the application are those of the declared type of the
+    parameter (TO_REVIEW note 137). *)
+Definition arity_field_ok (mdecl : mutual_inductive_body) (k : nat) (ty : term) : bool :=
+  match ty with
+  | tApp na sA sB (tRel jA) (tSort l) (tRel jP) x =>
+    closedn k x && closedu 0 x && Nat.leb k jP &&
+    match nth_error mdecl.(ind_params) (jP - k) with
+    | Some d =>
+      match d.(decl_type) with
+      | tProd na' sA' sB' (tRel j) (tSort l') =>
+        eqb na na' && eqb sA sA' && eqb sB sB' && eqb l l'
+        && Nat.eqb jA (k + ((jP - k) + 1 + j))
+        && Nat.ltb ((jP - k) + 1 + j) #|mdecl.(ind_params)|
+      | _ => false
+      end
+    | None => false
+    end
+  | _ => false
+  end.
+
 (** The type of a field that follows [k] fields.  [own] tells whether the
     block's own type may occur: it may when the body has no index. *)
 Definition field_ok (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
     (k : nat) (ty : term) : bool :=
   (closedn k ty && closedu 0 ty)
+  || arity_field_ok mdecl k ty
   || match ty with
      | tRel j =>
        Nat.leb k j &&

@@ -86,6 +86,39 @@ Proof.
     + cbn [nth]. exact (IHh m hm hd).
 Qed.
 
+(** The chain of a parameter that is an arity, applied to an argument, read
+    off the agreement of the arguments. *)
+Lemma args_chain_arity_nth {Γ u u'} : forall tel s s' args args' m d na sA sB j l,
+  args_chain Σ Γ u u' s s' tel args args' ->
+  nth_error tel m = Some d -> d.(decl_type) = tProd na sA sB (tRel j) (tSort l) ->
+  forall x, typing Σ Γ x (nth j (List.rev (firstn m args) ++ s) (tRel 0)) ->
+  Chain Σ Γ
+    (tApp na (subst_instance_sort u sA) (subst_instance_sort u sB)
+       (nth j (List.rev (firstn m args) ++ s) (tRel 0))
+       (tSort (subst_instance_sort u l)) (nth m args (tRel 0)) x)
+    (tApp na (subst_instance_sort u' sA) (subst_instance_sort u' sB)
+       (nth j (List.rev (firstn m args') ++ s') (tRel 0))
+       (tSort (subst_instance_sort u' l)) (nth m args' (tRel 0)) x).
+Proof.
+  intros tel s s' args args' m d na sA sB j l h. induction h in m |- *; intros hm hd x tx.
+  - destruct m; discriminate hm.
+  - destruct m as [|m]; cbn in hm.
+    + noconf hm. rewrite hd in e. cbn in tx |- *. exact (e x tx).
+    + cbn [firstn nth List.rev] in tx |- *. rewrite -!app_assoc in tx |- *.
+      exact (IHh m hm hd x tx).
+Qed.
+
+Lemma rev_firstn_nth (pars idx : list term) n m j : #|pars| = n -> m + 1 + j < n ->
+  nth j (List.rev (firstn (n - S m) (pars ++ idx)) ++ []) (tRel 0)
+  = nth (m + 1 + j) (List.rev pars) (tRel 0).
+Proof.
+  intros hl hlt. rewrite app_nil_r firstn_app.
+  replace (n - S m - #|pars|) with 0 by lia. rewrite firstn_O app_nil_r.
+  rewrite -{2}(firstn_skipn (n - S m) pars) rev_app_distr.
+  rewrite app_nth2; rewrite List.length_rev length_skipn; [lia|].
+  f_equal. lia.
+Qed.
+
 (** The walk of the fields, moved from the parameters [ps] at [u] to the
     parameters [ps'] at [u'], both given the most recent first. *)
 Lemma fields_retype {Γ own i mdecl u u'} {ps ps' : list term} :
@@ -94,13 +127,23 @@ Lemma fields_retype {Γ own i mdecl u u'} {ps ps' : list term} :
   #|ps| = #|mdecl.(ind_params)| -> #|ps'| = #|mdecl.(ind_params)| ->
   (forall m d l, nth_error mdecl.(ind_params) m = Some d -> d.(decl_type) = tSort l ->
      Chain Σ Γ (nth m ps (tRel 0)) (nth m ps' (tRel 0))) ->
+  (forall m d na sA sB j l, nth_error mdecl.(ind_params) m = Some d ->
+     d.(decl_type) = tProd na sA sB (tRel j) (tSort l) -> m + 1 + j < #|mdecl.(ind_params)| ->
+     forall x, typing Σ Γ x (nth (m + 1 + j) ps (tRel 0)) ->
+     Chain Σ Γ
+       (tApp na (subst_instance_sort u sA) (subst_instance_sort u sB)
+          (nth (m + 1 + j) ps (tRel 0))
+          (tSort (subst_instance_sort u l)) (nth m ps (tRel 0)) x)
+       (tApp na (subst_instance_sort u' sA) (subst_instance_sort u' sB)
+          (nth (m + 1 + j) ps' (tRel 0))
+          (tSort (subst_instance_sort u' l)) (nth m ps' (tRel 0)) x)) ->
   (own = true -> Chain Σ Γ (tInd i u (List.rev ps)) (tInd i u' (List.rev ps'))) ->
   forall ftel fs fields,
   fields_ok own i mdecl #|fs| ftel = true ->
   ctx_inst (typing Σ) Γ fields (subst_telescope (fs ++ ps) 0 (subst_instance u ftel)) ->
   ctx_inst (typing Σ) Γ fields (subst_telescope (fs ++ ps') 0 (subst_instance u' ftel)).
 Proof.
-  intros cu cu' hl hl' hsort hown.
+  intros cu cu' hl hl' hsort harity hown.
   induction ftel as [|d ftel ih]; intros fs fields hok hc.
   - cbn in hc. depelim hc. constructor.
   - destruct d as [na [b|] ty sd]; cbn in hok; [discriminate|].
@@ -123,7 +166,56 @@ Proof.
       rewrite (subst_app_simpl fs ps' 0 ty) (subst_closedn ps' _ ty hcn).
       rewrite (subst_app_simpl fs ps 0 ty) (subst_closedn ps _ ty hcn) in ht.
       exact ht.
-    + destruct ty; try (apply andb_true_iff in hd as [ho hd]; cbn in hd; discriminate hd).
+    + destruct (arity_field_ok mdecl #|fs| ty) eqn:har; cbn [orb] in hd.
+      { clear hd hcl. unfold arity_field_ok in har.
+        destruct ty; try discriminate har.
+        repeat match type of har with context [match ?t with _ => _ end] =>
+          is_var t; destruct t; try discriminate har end.
+        match type of har with context [closedn _ ?X] => rename X into x0 end.
+        match type of har with context [Nat.leb _ ?J] => rename J into jP end.
+        apply andb_true_iff in har as [har hpd]. apply andb_true_iff in har as [hx hle].
+        apply andb_true_iff in hx as [hcn hcu]. apply Nat.leb_le in hle.
+        destruct (nth_error (ind_params mdecl) (jP - #|fs|)) as [dP|] eqn:ed; [|discriminate].
+        destruct (decl_type dP) eqn:edt; try discriminate hpd.
+        repeat match type of hpd with context [match ?t with _ => _ end] =>
+          is_var t; destruct t; try discriminate hpd end.
+        apply andb_true_iff in hpd as [hpd hlt]. apply Nat.ltb_lt in hlt.
+        match type of hlt with _ + 1 + ?J < _ => rename J into j end.
+        apply andb_true_iff in hpd as [hpd hjA]. apply Nat.eqb_eq in hjA.
+        apply andb_true_iff in hpd as [hpd el]. apply andb_true_iff in hpd as [hpd esB].
+        apply andb_true_iff in hpd as [ena esA].
+        apply eqb_eq in ena. apply eqb_eq in esA. apply eqb_eq in esB. apply eqb_eq in el.
+        subst.
+        pose proof (nth_error_Some_length ed) as hltP.
+        change (typing Σ Γ i0 (tApp na1 (subst_instance_sort u' sA0)
+          (subst_instance_sort u' sB0) (subst0 (fs ++ ps') (tRel (#|fs| + (jP - #|fs| + 1 + j))))
+          (tSort (subst_instance_sort u' u1)) (subst0 (fs ++ ps') (tRel jP))
+          (subst0 (fs ++ ps') (subst_instance u' x0)))).
+        change (typing Σ Γ i0 (tApp na1 (subst_instance_sort u sA0)
+          (subst_instance_sort u sB0) (subst0 (fs ++ ps) (tRel (#|fs| + (jP - #|fs| + 1 + j))))
+          (tSort (subst_instance_sort u u1)) (subst0 (fs ++ ps) (tRel jP))
+          (subst0 (fs ++ ps) (subst_instance u x0)))) in ht.
+        rewrite (closedu_subst_instance _ _ hcu).
+        rewrite (closedu_subst_instance _ _ hcu) in ht.
+        rewrite (subst_app_simpl fs ps' 0 x0) (subst_closedn ps' _ x0 hcn).
+        rewrite (subst_app_simpl fs ps 0 x0) (subst_closedn ps _ x0 hcn) in ht.
+        rewrite (subst0_rel_nth (fs ++ ps') jP (nth (jP - #|fs|) ps' (tRel 0))).
+        { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. lia. }
+        rewrite (subst0_rel_nth (fs ++ ps) jP (nth (jP - #|fs|) ps (tRel 0))) in ht.
+        { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. lia. }
+        set (jA := #|fs| + (jP - #|fs| + 1 + j)) in *.
+        rewrite (subst0_rel_nth (fs ++ ps') jA (nth (jP - #|fs| + 1 + j) ps' (tRel 0))).
+        { rewrite nth_error_app_ge; [subst jA; lia|].
+          replace (jA - #|fs|) with (jP - #|fs| + 1 + j) by (subst jA; lia).
+          apply nth_error_nth'. lia. }
+        rewrite (subst0_rel_nth (fs ++ ps) jA (nth (jP - #|fs| + 1 + j) ps (tRel 0))) in ht.
+        { rewrite nth_error_app_ge; [subst jA; lia|].
+          replace (jA - #|fs|) with (jP - #|fs| + 1 + j) by (subst jA; lia).
+          apply nth_error_nth'. lia. }
+        destruct (annotated_typing_boundary ht) as [s0 hT].
+        destruct (inversion_App_parts hT) as [_ [_ [_ tx]]].
+        exact (chain_retype wfΣ (harity _ _ _ _ _ _ _ ed edt hlt _ tx) ht). }
+      destruct ty; try (apply andb_true_iff in hd as [ho hd]; cbn in hd; discriminate hd).
       * apply andb_true_iff in hd as [hle hd]. apply Nat.leb_le in hle.
         destruct (nth_error (ind_params mdecl) (n - #|fs|)) as [d|] eqn:ed; [|discriminate].
         destruct (decl_type d) eqn:edt; try discriminate.
@@ -175,13 +267,23 @@ Lemma ctor_walk_retype {Γ own i mdecl cdecl u u'} {pars pars' fields : list ter
   #|pars| = #|mdecl.(ind_params)| -> #|pars'| = #|mdecl.(ind_params)| ->
   (forall m d l, nth_error mdecl.(ind_params) m = Some d -> d.(decl_type) = tSort l ->
      Chain Σ Γ (nth m (List.rev pars) (tRel 0)) (nth m (List.rev pars') (tRel 0))) ->
+  (forall m d na sA sB j l, nth_error mdecl.(ind_params) m = Some d ->
+     d.(decl_type) = tProd na sA sB (tRel j) (tSort l) -> m + 1 + j < #|mdecl.(ind_params)| ->
+     forall x, typing Σ Γ x (nth (m + 1 + j) (List.rev pars) (tRel 0)) ->
+     Chain Σ Γ
+       (tApp na (subst_instance_sort u sA) (subst_instance_sort u sB)
+          (nth (m + 1 + j) (List.rev pars) (tRel 0))
+          (tSort (subst_instance_sort u l)) (nth m (List.rev pars) (tRel 0)) x)
+       (tApp na (subst_instance_sort u' sA) (subst_instance_sort u' sB)
+          (nth (m + 1 + j) (List.rev pars') (tRel 0))
+          (tSort (subst_instance_sort u' l)) (nth m (List.rev pars') (tRel 0)) x)) ->
   (own = true -> Chain Σ Γ (tInd i u pars) (tInd i u' pars')) ->
   fields_ok own i mdecl 0 (List.rev cdecl.(cstr_args)) = true ->
   ctx_inst (typing Σ) Γ pars' (List.rev (subst_instance u' mdecl.(ind_params))) ->
   ctx_inst (typing Σ) Γ (pars ++ fields) (List.rev (cstr_telescope i mdecl cdecl u)) ->
   ctx_inst (typing Σ) Γ (pars' ++ fields) (List.rev (cstr_telescope i mdecl cdecl u')).
 Proof.
-  intros hnl cu cu' hl hl' hsort hown hok hp hc.
+  intros hnl cu cu' hl hl' hsort harity hown hok hp hc.
   unfold cstr_telescope, app_context in hc |- *.
   rewrite rev_app_distr in hc. rewrite rev_app_distr.
   assert (ha : context_assumptions (List.rev (subst_instance u mdecl.(ind_params))) = #|pars|).
@@ -193,7 +295,7 @@ Proof.
   rewrite rev_subst_instance in hf.
   pose proof (fields_retype (own := own) (i := i) (ps := List.rev pars)
     (ps' := List.rev pars') cu cu'
-    ltac:(len; exact hl) ltac:(len; exact hl') hsort
+    ltac:(len; exact hl) ltac:(len; exact hl') hsort harity
     ltac:(rewrite !rev_involutive; exact hown)
     (List.rev cdecl.(cstr_args)) [] fields hok hf) as hf'.
   eapply (ctx_inst_app hp).
@@ -315,6 +417,26 @@ Lemma node_sort_chain m d l :
 Proof using hl hl' hch.
   intros hm hd. destruct (node_entry_position m d hm) as [hn [e e']].
   rewrite -e -e'. exact (args_chain_sort_nth _ _ _ _ _ _ _ _ hch hn hd).
+Qed.
+
+Lemma node_arity_chain m d na sA sB j l :
+  nth_error mdecl.(ind_params) m = Some d ->
+  d.(decl_type) = tProd na sA sB (tRel j) (tSort l) -> m + 1 + j < #|mdecl.(ind_params)| ->
+  forall x, typing Σ Γ x (nth (m + 1 + j) (List.rev pars) (tRel 0)) ->
+  Chain Σ Γ
+    (tApp na (subst_instance_sort u sA) (subst_instance_sort u sB)
+       (nth (m + 1 + j) (List.rev pars) (tRel 0))
+       (tSort (subst_instance_sort u l)) (nth m (List.rev pars) (tRel 0)) x)
+    (tApp na (subst_instance_sort u' sA) (subst_instance_sort u' sB)
+       (nth (m + 1 + j) (List.rev pars') (tRel 0))
+       (tSort (subst_instance_sort u' l)) (nth m (List.rev pars') (tRel 0)) x).
+Proof using hl hl' hch.
+  intros hm hd hlt x tx. destruct (node_entry_position m d hm) as [hn [e e']].
+  rewrite -e -e'.
+  rewrite -(rev_firstn_nth pars idx _ m j hl hlt).
+  rewrite -(rev_firstn_nth pars' idx' _ m j hl' hlt).
+  rewrite -(rev_firstn_nth pars idx _ m j hl hlt) in tx.
+  exact (args_chain_arity_nth _ _ _ _ _ _ _ _ _ _ _ _ hch hn hd x tx).
 Qed.
 
 Lemma node_other_conv m d :
@@ -466,8 +588,9 @@ Proof.
     lia. }
   assert (hwalk : ctx_inst (typing Σ) Γ (pars' ++ fields)
                     (List.rev (cstr_telescope i mdecl cdecl u'))).
-  { refine (ctor_walk_retype hnp cu cu' hl hl' _ _ hfo hp hcw).
+  { refine (ctor_walk_retype hnp cu cu' hl hl' _ _ _ hfo hp hcw).
     - intros m d l. exact (node_sort_chain hl hl' hch m d l).
+    - intros m d na sA sB j l. exact (node_arity_chain hl hl' hch m d na sA sB j l).
     - intro ho. destruct idecl.(ind_indices) eqn:ei; [|discriminate ho].
       destruct (node_no_index hl hl' hch ei) as [e e'].
       rewrite e e' !app_nil_r in chn. exact chn. }

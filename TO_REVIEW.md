@@ -9808,6 +9808,88 @@ its users have no declaration in scope.
 **136.5 Verified by compiling:** the file. Not verified at the time of writing:
 safechecker, setmodel.
 
+### 137. Movability extended to arity fields: amends note 130 (decided, to review, 2026-11-12)
+
+Implements the ruling "126 should be extended to arity": a constructor field whose type
+is an arity parameter applied to a term built from earlier fields, as the second field
+`P x` of `sigT`, `ex`, `sig`.
+
+**137.1 Old text** (`pcuic/theories/PCUICCumulativitySpec.v`, `field_ok`):
+
+```
+Definition field_ok own i mdecl k ty : bool :=
+  (closedn k ty && closedu 0 ty)
+  || match ty with
+     | tRel j => Nat.leb k j && (parameter j - k is declared at a sort)
+     | _ => own && own_occurrence i mdecl k ty
+     end.
+```
+
+**New text.** A new disjunct `arity_field_ok mdecl k ty` between the first and the match:
+
+```
+Definition arity_field_ok mdecl k ty : bool :=
+  match ty with
+  | tApp na sA sB (tRel jA) (tSort l) (tRel jP) x =>
+    closedn k x && closedu 0 x && Nat.leb k jP &&
+    match nth_error mdecl.(ind_params) (jP - k) with
+    | Some d =>
+      match d.(decl_type) with
+      | tProd na' sA' sB' (tRel j) (tSort l') =>
+        eqb na na' && eqb sA sA' && eqb sB sB' && eqb l l'
+        && Nat.eqb jA (k + ((jP - k) + 1 + j))
+        && Nat.ltb ((jP - k) + 1 + j) #|mdecl.(ind_params)|
+      | _ => false
+      end
+    | None => false
+    end
+  | _ => false
+  end.
+```
+
+Reading: under `k` fields the head `tRel jP` is a parameter declared at
+`tProd na sA sB (tRel j) (tSort l)` (an arity over an earlier parameter, the shape
+`entry_movable` already admits for parameters, note 126), the annotations of the
+application are literally those of that declared type, the domain annotation `tRel jA`
+is that earlier parameter seen from the field, and the argument `x` mentions only
+earlier fields and no universe of the block.
+
+**137.2 Why it is sound for the constructor walk.** The agreement of two nodes
+(`entry_chain`, note 128) already gives, at an arity parameter, a chain between the two
+applications at EVERY argument typed in the domain. The argument `x`, after substitution,
+is the same term on both sides (it mentions fields only, and the walk keeps the fields),
+and it is typed at the domain by inversion of the field's own type. So the field is
+retyped by `chain_retype` along that chain. No list of earlier field types is needed
+(this simplifies the design sketched before).
+
+**137.3 Statements.** New, in `Conversion/PCUICFieldRetyping.v`: `args_chain_arity_nth`
+(the chain of an arity entry at position `m`, at the substitution
+`List.rev (firstn m args) ++ s`), `rev_firstn_nth`, `node_arity_chain`.
+Changed: `fields_retype` and `ctor_walk_retype` gain, after the hypothesis on sort
+parameters, the hypothesis
+
+```
+forall m d na sA sB j l, nth_error mdecl.(ind_params) m = Some d ->
+  d.(decl_type) = tProd na sA sB (tRel j) (tSort l) -> m + 1 + j < #|mdecl.(ind_params)| ->
+  forall x, typing Σ Γ x (nth (m + 1 + j) ps (tRel 0)) ->
+  Chain Σ Γ (tApp na sA@[u] sB@[u] (nth (m + 1 + j) ps (tRel 0)) (tSort l@[u]) (nth m ps (tRel 0)) x)
+            (tApp na sA@[u'] sB@[u'] (nth (m + 1 + j) ps' (tRel 0)) (tSort l@[u']) (nth m ps' (tRel 0)) x)
+```
+
+discharged in `ctor_align_parts` by `node_arity_chain`. `ctor_align_parts` keeps its
+statement. No rule of `convSpec0` changes text; `conv_up_Ind` and the constructor rule
+apply to more blocks through `ind_movable`.
+
+**137.4 Rejected.** (a) An argument `x` mentioning parameters: the two sides would then
+differ and a further chain on `x` would be needed, with no measured need. (b) Comparing
+the annotations up to conversion instead of literally: needs a conversion step inside
+the chain for no known example. (c) A general application spine `P x y`: `entry_movable`
+only admits arities of one argument (note 126).
+
+**137.5 Not movable still:** fields that are applications of a parameter to a parameter,
+iterated arities, and everything listed in notes 130 and 131 (primitive and eta records)
+and 134 (coinductive blocks).
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
