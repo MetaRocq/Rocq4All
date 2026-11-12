@@ -12,7 +12,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEqual
   PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICDeepNormalDeterminism PCUICNormalSyntax PCUICNormalCertificate
-  PCUICNormalInjectivity PCUICNormalSound PCUICChainCollapse PCUICQuotReductRetyping PCUICErasedMovable PCUICProductChains PCUICIndMovable.
+  PCUICNormalInjectivity PCUICNormalSound PCUICChainCollapse PCUICQuotReductRetyping PCUICErasedMovable PCUICProductChains PCUICIndCommutation PCUICIndMovable.
 From MetaRocq.PCUIC Require Import PCUICEraseAnnotations PCUICLiftTower.
 From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
 From Stdlib Require Import ssreflect ssrbool.
@@ -391,6 +391,47 @@ Proof.
 Qed.
 
 End Raise.
+
+(** ** The arguments of a node of a movable block, raised to an upper instance *)
+
+Lemma raise_args_ind_to_e Γ i u uJ args mdecl idecl :
+  let tel := List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)) in
+  wf_local Σ Γ ->
+  declared_inductive Σ i mdecl idecl ->
+  Er.ind_movable i mdecl idecl = true ->
+  (forall l : sort, leq_sort Σ l@[u] l@[uJ]) ->
+  consistent_instance_ext Σ mdecl.(ind_universes) uJ ->
+  ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
+  ctx_inst (typing Σ) Γ (raise_args_e u uJ tel args) (List.rev (ind_telescope mdecl idecl uJ)).
+Proof.
+  intros tel wfΓ hd hm hleq huJ ha.
+  pose proof (conv_boundary_ind_telescope wfΓ hd huJ).1 as hwf.
+  unfold ind_telescope in *.
+  rewrite rev_subst_instance in ha. rewrite rev_subst_instance.
+  rewrite -(List.rev_involutive (ind_params mdecl ,,, ind_indices idecl)@[uJ]) in hwf.
+  rewrite rev_subst_instance in hwf.
+  rewrite -(subst_telescope_empty 0 (subst_instance u _)) in ha.
+  rewrite -(subst_telescope_empty 0 (subst_instance uJ _)).
+  rewrite -(subst_telescope_empty 0 (subst_instance uJ _)) in hwf.
+  exact (movable_ctx_inst_e u uJ hleq Γ tel [] [] [] args (Er.ind_movable_tel _ _ _ hm) hwf
+    (raise_inv_e_nil u uJ Γ) ha).
+Qed.
+
+Lemma raise_args_ind_e Γ i u u' args mdecl idecl :
+  let tel := List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)) in
+  let uJ := join_instance u u' in
+  wf_local Σ Γ ->
+  declared_inductive Σ i mdecl idecl ->
+  Er.ind_movable i mdecl idecl = true ->
+  #|u| = #|u'| ->
+  consistent_instance_ext Σ mdecl.(ind_universes) uJ ->
+  ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
+  ctx_inst (typing Σ) Γ (raise_args_e u uJ tel args) (List.rev (ind_telescope mdecl idecl uJ)).
+Proof.
+  intros tel uJ wfΓ hd hm hlen huJ ha.
+  exact (raise_args_ind_to_e Γ i u uJ args mdecl idecl wfΓ hd hm
+    (fun l => leq_sort_join_l _ l u u' hlen) huJ ha).
+Qed.
 
 End ErasedRaise.
 End AbstractPositivity.

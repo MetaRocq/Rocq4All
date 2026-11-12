@@ -150,4 +150,35 @@ Proof.
     eexists _, _, _, _, _, _. split; [reflexivity|exact hn].
 Qed.
 
+Lemma ind_movable_no_projs i mdecl idecl : ind_movable i mdecl idecl = true ->
+  idecl.(ind_projs) = [].
+Proof.
+  unfold ind_movable. destruct (eta_record idecl); [discriminate|].
+  destruct (isCoFinite _); [discriminate|].
+  destruct (ind_projs idecl); [reflexivity|discriminate].
+Qed.
+
+Lemma ind_movable_no_eta i mdecl idecl : ind_movable i mdecl idecl = true ->
+  eta_record idecl = false.
+Proof.
+  unfold ind_movable. destruct (eta_record idecl); [discriminate|reflexivity].
+Qed.
+
+Lemma ind_movable_finite i mdecl idecl : ind_movable i mdecl idecl = true ->
+  isCoFinite mdecl.(ind_finite) = false.
+Proof.
+  unfold ind_movable. destruct (eta_record idecl); [discriminate|].
+  destruct (isCoFinite _); [discriminate|reflexivity].
+Qed.
+
+Lemma ind_movable_tel i mdecl idecl : ind_movable i mdecl idecl = true ->
+  movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))) = true.
+Proof.
+  unfold ind_movable. destruct (eta_record idecl); [discriminate|].
+  destruct (isCoFinite _); [discriminate|].
+  destruct (ind_projs idecl); [|discriminate].
+  destruct (movable_tel _ _); [reflexivity|discriminate].
+Qed.
+
 End Er.
+
