@@ -10028,6 +10028,89 @@ known yet. The callers in `PCUICSafeConversionView.v`,
 `TemplateConversionSplitTypes.v`, `TemplateConversionSimulations.v` are not
 ported.
 
+## 140. The checkers must compare nodes of movable blocks up to irrelevant levels: finding and design (decided, to review, 2026-11-12)
+
+Status: finding and design only. Nothing of this note is implemented. The
+safechecker does not compile past
+`pcuic-typechecker/PCUICSafeConversionView.v` line 919.
+
+### 140.1 Finding
+
+The executable conversion (`PCUICSafeConversionView.v`, and its twins in
+the template and untyped checkers) decides two nodes `tInd i u args`,
+`tInd i u' args'`, and two constructors, only at equal instances:
+
+- `type_formers_disagree` (View, about line 4681) REJECTS two nodes whose
+  instances differ: `negb (eqb i j && normal_form_eqb Σ (normal_instance
+  inst) (normal_instance inst'))`, with the refutation
+  `disagreeing_type_formers_refuted`.
+- `congruence_ind` and `congruence_construct` (View, about lines 587 and
+  600) return `ViewDeep` when `instance_agree` fails.
+- `constructor_instance_at_family` (View, about line 2385) states that a
+  constructor typed at `tInd ind inst' indices` has its own instance equal
+  to `inst'`; used in `PCUICSafeConversionHeadComparison.v` 986,
+  `PCUICSafeConversionHeadProgress.v` 590,
+  `TemplateConversionSplitTypes.v` 1305.
+
+All three are wrong for a movable block once `conv_up_Ind` is a rule.
+Counterexample (reasoned, not run): `T@{u} (A : Type@{u}) : Type@{max(u,5)}`
+with `u` irrelevant. `T@{0} A` and `T@{1} (tUp 0 1 A)` both live in
+`Type@{5}` and convert there (`conv_up_Ind`, then `conv_up_refl` since the
+two sorts of the lift agree). The first function rejects the pair, the
+second gives up, and `c@{0} A` is typed at `T@{1} (tUp 0 1 A)` by
+`type_Conv`, which refutes the third statement. So the completeness roots
+of the checkers (`isconv_term_iff`, `isconv_template_iff`,
+`isconv_template_split_total`) cannot be re-proved without changing the
+ALGORITHM. No root is weakened by this note; the roots are simply not
+re-established yet.
+
+### 140.2 Design (to implement)
+
+1. `type_formers_disagree` on two nodes of one block: look the block up;
+   with `ind_var i md id = Some v` compare `masked_instance v inst` and
+   `masked_instance v inst'` instead of the full instances. Refutation:
+   the injectivity assumption gives equal instances or
+   `cmp_universe_instance_variance`, and both give equal masks
+   (`masked_instance_cmp_eqb`, note 133).
+2. The chain comparison `el_cores` (View, about line 14700) is the place
+   where two cores are compared up to lifts. New branch when both cores
+   are nodes of one block with `ind_var = Some v`: decide the masks, then
+   walk the declared telescope `List.rev (ind_params ,,, ind_indices)`:
+   a sort entry recurses in the chain comparison (`el_compare`) on the two
+   arguments; an arity entry recurses under one binder on the two
+   applications to the fresh variable; any other entry is an ordinary
+   conversion request at the left type, the right argument retyped by
+   `chain_retype`. Success builds `ind_args_chain` and then the chain by
+   `conv_up_Ind` through the join instance (`indV_upper`, note 127).
+   Refutation: `chain_cores` now returns `var_nodes` (note 138.2), whose
+   `ind_args_chain` gives each entry back. Termination: the certificates
+   of the arguments are below the certificate of the node, because the
+   masked form `nfIndV i s m (el_args u tel nargs)` contains the argument
+   forms (`indV_args_comparison` of note 133 walks exactly this).
+3. A comparison of two nodes AT ONE SORT whose masks agree but whose
+   instances differ (`congruence_ind` falling to `ViewDeep`): route it to
+   the chain comparison of 2 and close by `chain_conversion_at_sort`.
+4. Two constructors of a movable block with equal masks: compare the
+   FIELDS only (`skipn ind_npars`), conclude by `conv_Construct_irr`
+   (both sides are typed at the common type the request carries).
+   Refutation by the field theorems of note 135.1.
+5. `constructor_instance_at_family`: restate with the mask for a block
+   with a variance, and adapt its three users.
+6. Certificates built inside checker proofs with `dn_type_ind`,
+   `dn_normal_ind`, `dn_normal_construct` need the split on `ind_var`
+   (`PCUICCertifiedNormalComputation.v` 236, 253, 256;
+   `PCUICNormalization.v` 243, 319, 336;
+   `PCUICNormalizationCompleteness.v` 313;
+   `UntypedGlobalCompleteness.v` 516).
+
+### 140.3 Rejected
+
+- Leaving the checker incomplete on movable blocks: the completeness
+  roots would need a hypothesis "no block has a variance", which weakens
+  them.
+- Making the view compare the arguments of two nodes at one sort directly
+  by conversion: false, as the counterexample shows.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
