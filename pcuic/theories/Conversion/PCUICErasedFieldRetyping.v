@@ -140,5 +140,177 @@ Proof.
     exact (chain_prod_sort_absurd wfΣ hNorm hInj hsp (chain_trans chBx chS)).
 Qed.
 
+(** ** The chain between the two readings of a field type *)
+
+(** A declared type whose erasure is accepted as closed is a tower of lifts
+    over that erasure. *)
+Lemma core_first_order {Γ σ k0 u S ty k} :
+  typing Σ Γ (subst σ k0 ty@[u]) (tSort S) ->
+  Er.first_order k (ea ty) = true -> up_core ty = ea ty.
+Proof.
+  intros h. rewrite -ea_up_core.
+  destruct (up_core ty) eqn:E.
+  all: try solve [exfalso; exact (up_core_not_up _ _ _ _ E)].
+  all: try solve [exfalso; exact (core_not_upA wfΣ hNorm hInj h _ _ _ E)].
+  all: cbn; try discriminate; try reflexivity.
+  all: match goal with |- context [map ea ?l] => destruct l end; cbn; try discriminate; reflexivity.
+Qed.
+
+Lemma first_order_subst_eq e : forall (fs ps ps' : list term) u u',
+  Er.first_order #|fs| e = true -> subst0 (fs ++ ps) e@[u] = subst0 (fs ++ ps') e@[u'].
+Proof.
+  intros fs ps ps' u u' h.
+  rewrite (Er.first_order_subst_instance u _ _ h) (Er.first_order_subst_instance u' _ _ h).
+  destruct e; try discriminate h; cbn in h.
+  - apply Nat.ltb_lt in h.
+    rewrite (subst0_rel_nth (fs ++ ps) n (nth n fs (tRel 0))).
+    { rewrite nth_error_app_lt; [exact h|]. apply nth_error_nth'. exact h. }
+    rewrite (subst0_rel_nth (fs ++ ps') n (nth n fs (tRel 0))).
+    { rewrite nth_error_app_lt; [exact h|]. apply nth_error_nth'. exact h. }
+    reflexivity.
+  - destruct args; [reflexivity|discriminate h].
+  - destruct args; [reflexivity|discriminate h].
+Qed.
+
+(** From a chain between the cores to a chain between the two types. *)
+Lemma field_chain_of_core {Γ ty} {σ σ' : list term} {u u' S S'} :
+  typing Σ Γ (subst0 σ ty@[u]) (tSort S) ->
+  typing Σ Γ (subst0 σ' ty@[u']) (tSort S') ->
+  Chain Σ Γ (subst0 σ (up_core ty)@[u]) (subst0 σ' (up_core ty)@[u']) ->
+  Chain Σ Γ (subst0 σ ty@[u]) (subst0 σ' ty@[u']).
+Proof.
+  intros h h' ch.
+  exact (chain_trans (along_chain_to ty _ _ _ _ _ h)
+    (chain_trans ch (along_chain_from ty _ _ _ _ _ h'))).
+Qed.
+
+Lemma field_chain_atom {Γ ty} {fs ps ps' : list term} {u u' S S'} :
+  typing Σ Γ (subst0 (fs ++ ps) ty@[u]) (tSort S) ->
+  typing Σ Γ (subst0 (fs ++ ps') ty@[u']) (tSort S') ->
+  Er.first_order #|fs| (ea ty) = true ->
+  Chain Σ Γ (subst0 (fs ++ ps) ty@[u]) (subst0 (fs ++ ps') ty@[u']).
+Proof.
+  intros h h' hfo. apply (field_chain_of_core h h').
+  rewrite (core_first_order h hfo) (first_order_subst_eq _ fs ps ps' u u' hfo).
+  apply chain_nil.
+Qed.
+
+Lemma field_chain_var {Γ ty} {fs ps ps' : list term} {u u' S S'} j :
+  typing Σ Γ (subst0 (fs ++ ps) ty@[u]) (tSort S) ->
+  typing Σ Γ (subst0 (fs ++ ps') ty@[u']) (tSort S') ->
+  ea ty = tRel j -> #|fs| <= j -> j - #|fs| < #|ps| -> j - #|fs| < #|ps'| ->
+  Chain Σ Γ (nth (j - #|fs|) ps (tRel 0)) (nth (j - #|fs|) ps' (tRel 0)) ->
+  Chain Σ Γ (subst0 (fs ++ ps) ty@[u]) (subst0 (fs ++ ps') ty@[u']).
+Proof.
+  intros h h' e hle hlt hlt' ch. apply (field_chain_of_core h h').
+  rewrite (shape_rel wfΣ hNorm hInj h j e).
+  change ((tRel j)@[u']) with (tRel j). change ((tRel j)@[u]) with (tRel j).
+  rewrite (subst0_rel_nth (fs ++ ps') j (nth (j - #|fs|) ps' (tRel 0))).
+  { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. exact hlt'. }
+  rewrite (subst0_rel_nth (fs ++ ps) j (nth (j - #|fs|) ps (tRel 0))).
+  { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. exact hlt. }
+  exact ch.
+Qed.
+
+(** ** The arity field *)
+
+Lemma ea_upA_core f : ea (upA_core f) = ea f.
+Proof. induction f; try reflexivity. cbn. assumption. Qed.
+
+Lemma upA_core_shape f j : ea f = tRel j ->
+  (upA_core f = tRel j) + (∑ s s' g, upA_core f = tUp s s' g).
+Proof.
+  induction f; cbn; intro e; try discriminate e.
+  - left. exact e.
+  - right. eexists _, _, _. reflexivity.
+  - exact (IHf2 e).
+Qed.
+
+(** A lift at the head of a typed application is absurd. *)
+Lemma app_head_not_up {Γ na a b A B s s' g x T} :
+  typing Σ Γ (tApp na a b A B (tUp s s' g) x) T -> False.
+Proof.
+  intro h. destruct (inversion_App_parts h) as [hjA [hB [hf hx]]].
+  destruct (inversion_tUp hf) as [hg [w l]].
+  pose proof (type_Up _ _ _ _ _ hg w l) as h2.
+  pose proof (typing_unique wfΣ _ _ _ _ hf h2) as ch.
+  destruct (annotated_typing_boundary hf) as [sp hsp].
+  exact (chain_prod_sort_absurd wfΣ hNorm hInj hsp ch).
+Qed.
+
+(** The head of a typed application whose head erases to a variable: under
+    its arity lifts it is that variable. *)
+Lemma app_head_core {Γ σ k u na a b A B f x T j} :
+  typing Σ Γ (tApp na a b A B (subst σ k (upA_core f)@[u]) x) T ->
+  ea f = tRel j -> upA_core f = tRel j.
+Proof.
+  intros h e. destruct (upA_core_shape f j e) as [e'|[s [s' [g e']]]]; [exact e'|].
+  exfalso. rewrite e' in h. cbn in h. exact (app_head_not_up h).
+Qed.
+
+(** The argument of an arity field, in a context where the head is a
+    variable whose type is an arity over a variable: it carries no lift
+    (TO_REVIEW note 156). *)
+Lemma app_arg_literal {G u na a b A B f x S0 jP k dP nD aD bD D C jD} :
+  typing Σ G (tApp na a b A B f@[u] x) (tSort S0) ->
+  ea f = tRel jP ->
+  nth_error G jP = Some dP ->
+  up_core dP.(decl_type) = tProd nD aD bD D C -> up_core D = tRel jD ->
+  option_map decl_body (nth_error G (S (jP + jD))) = Some None ->
+  Er.first_order k (ea x) = true -> ea x = x.
+Proof.
+  intros h ef hn ec eD hnl hfo.
+  rewrite -(subst_empty 0 f@[u]) in h.
+  destruct (app_upA_chain f _ _ _ _ _ _ _ _ _ _ _ h) as (na' & a' & b' & A' & B' & S' & h' & _).
+  pose proof (app_head_core h' ef) as ecore. rewrite ecore in h'.
+  change ((tRel jP)@[u]) with (tRel jP) in h'. rewrite subst_empty in h'.
+  destruct (inversion_App_parts h') as [hjA [hB [hf hx]]].
+  pose proof (type_Rel _ _ _ _ (typing_wf_local hf) hn) as hr.
+  pose proof (typing_unique wfΣ _ _ _ _ hr hf) as ch.
+  destruct (annotated_typing_boundary hr) as [sr hsr].
+  pose proof (chain_trans (chain_sym (chain_to_core hsr)) ch) as ch2.
+  rewrite up_core_lift ec in ch2. cbn in ch2.
+  destruct (up_core_typed hsr) as [sc hsc]. rewrite up_core_lift ec in hsc. cbn in hsc.
+  destruct (chain_product_collapse wfΣ hNorm hInj hsc ch2) as [chA _].
+  destruct (PCUICAlphaAdmissible.inversion_tProd hsc) as [hjD _].
+  destruct hjD as [_ [sD [hD _]]]. cbn in hD.
+  pose proof (chain_to_core hD) as chD. rewrite up_core_lift eD in chD.
+  change (lift0 (S jP) (tRel jD)) with (tRel (S (jP + jD))) in chD.
+  refine (no_lift_at_atom hx (chain_trans (chain_sym chA) chD) eq_refl _ hfo).
+  apply dn_whnf_ne. apply dn_whne_rel. exact hnl.
+Qed.
+
+(** The two readings of an arity field are related by a chain, given the
+    chain of the parameter it applies. *)
+Lemma field_chain_arity {Γ ty} {fs ps ps' : list term} {u u' S S'} na a b A B f x jP :
+  typing Σ Γ (subst0 (fs ++ ps) ty@[u]) (tSort S) ->
+  typing Σ Γ (subst0 (fs ++ ps') ty@[u']) (tSort S') ->
+  up_core ty = tApp na a b A B f x ->
+  ea f = tRel jP -> #|fs| <= jP -> jP - #|fs| < #|ps| -> jP - #|fs| < #|ps'| ->
+  ea x = x -> Er.first_order #|fs| x = true ->
+  (forall x0 n1 a1 b1 A1 B1 S1 n2 a2 b2 A2 B2 S2,
+     typing Σ Γ (tApp n1 a1 b1 A1 B1 (nth (jP - #|fs|) ps (tRel 0)) x0) (tSort S1) ->
+     typing Σ Γ (tApp n2 a2 b2 A2 B2 (nth (jP - #|fs|) ps' (tRel 0)) x0) (tSort S2) ->
+     Chain Σ Γ (tApp n1 a1 b1 A1 B1 (nth (jP - #|fs|) ps (tRel 0)) x0)
+       (tApp n2 a2 b2 A2 B2 (nth (jP - #|fs|) ps' (tRel 0)) x0)) ->
+  Chain Σ Γ (subst0 (fs ++ ps) ty@[u]) (subst0 (fs ++ ps') ty@[u']).
+Proof.
+  intros h h' ec ef hle hlt hlt' ex hfo har. apply (field_chain_of_core h h').
+  destruct (along_typed _ _ _ _ _ _ h) as [S0 hc].
+  destruct (along_typed _ _ _ _ _ _ h') as [S0' hc'].
+  rewrite ec in hc, hc' |- *. cbn in hc, hc' |- *.
+  rewrite -(first_order_subst_eq x fs ps ps' u u' hfo) in hc' |- *.
+  destruct (app_upA_chain f _ _ _ _ _ _ _ _ _ _ _ hc) as (n1 & a1 & b1 & A1 & B1 & S1 & t1 & c1).
+  destruct (app_upA_chain f _ _ _ _ _ _ _ _ _ _ _ hc') as (n2 & a2 & b2 & A2 & B2 & S2 & t2 & c2).
+  pose proof (app_head_core t1 ef) as ecore. rewrite ecore in t1, t2, c1, c2.
+  change ((tRel jP)@[u']) with (tRel jP) in t2, c2.
+  change ((tRel jP)@[u]) with (tRel jP) in t1, c1.
+  rewrite (subst0_rel_nth (fs ++ ps') jP (nth (jP - #|fs|) ps' (tRel 0))) in t2, c2.
+  { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. exact hlt'. }
+  rewrite (subst0_rel_nth (fs ++ ps) jP (nth (jP - #|fs|) ps (tRel 0))) in t1, c1.
+  { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. exact hlt. }
+  exact (chain_trans c1 (chain_trans (har _ _ _ _ _ _ _ _ _ _ _ _ _ t1 t2) (chain_sym c2))).
+Qed.
+
 End ErasedFieldRetyping.
 End AbstractPositivity.
