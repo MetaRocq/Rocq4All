@@ -13538,6 +13538,153 @@ Proof.
      declared nonrecord nonproof instances ht hu parent.(origin_request).(problem_type_sorted) converted).
 Defined.
 
+(** Fields of a cumulative block (TO_REVIEW note 145): the right fields are
+    looked up in their own telescope by relevance only, because the stored
+    sort of a field depends on the instance; an argument shared by both
+    sides (a parameter after alignment) converts with itself. *)
+Fixpoint find_retained_field_prefix parent Γ target (wanted : sort) Δ tel s args
+    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s Δ Δ ∥)
+    (hwf : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥)
+    (typed : ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥)
+    (covered : retained_args_covered parent Γ args (subst_telescope s 0 tel))
+    (supported : view_problem_supported parent) {struct tel} :
+  option (sigT (fun argument : retained_argument parent Γ target =>
+    eqb (relevance_of_sort wanted) (relevance_of_sort argument.(retained_argument_sort)) = true)).
+Proof.
+ destruct tel as [|decl tel]; [exact None|].
+ pose (support := retained_telescope_support Γ parent).
+ pose proof (current := ctx_inst_cons_move typed).
+ pose proof (cover := telescope_covered_cons_move support s decl tel args covered).
+ destruct decl as [na [body|] T sd].
+ - refine (find_retained_field_prefix parent Γ target wanted (Δ ,, vdef na sd body T) tel
+     (subst0 s body :: s) args
+     (prefix_extend_def wfΣ hsub (prefix_head_let hwf))
+     (prefix_tail_wf hwf) (ctx_inst_prefix_move (ctx_inst_def_tail current)) _ supported).
+   exact (telescope_covered_prefix_move support (subst0 s body) s tel args
+     (retained_args_def_tail parent Γ na sd (subst0 s T) (subst0 s body)
+       args (subst_telescope s 1 tel) cover)).
+ - destruct args as [|a args].
+   { exfalso. destruct current as [missing]. depelim missing. }
+   pose (ha := ctx_inst_ass_head current).
+   destruct (eqb a target && eqb (relevance_of_sort wanted) (relevance_of_sort sd)) eqn:same.
+   + destruct (andb_prop _ _ same) as [sameTerm sameSort].
+     refine (Some (existT _ {| retained_argument_type := subst0 s T;
+       retained_argument_sort := sd; retained_argument_typed := _;
+       retained_argument_sorted := prefix_left_sorting wfΣ hsub (prefix_head_sorted hwf);
+       retained_argument_lower := _ |} sameSort)).
+     * now rewrite <- (eqb_eq _ _ sameTerm).
+     * intros q shape. apply (retained_args_head parent Γ na sd (subst0 s T) a args
+         (subst_telescope s 1 tel) cover supported q).
+       now rewrite (eqb_eq _ _ sameTerm).
+   + assert (reflected : ∥ convSpec0 typing Σ Γ  a a (subst0 s T) ∥).
+     { destruct ha as [ha]. exact (sq (conv_Refl typing Σ Γ  a _ ha)). }
+     refine (find_retained_field_prefix parent Γ target wanted (Δ ,, vass na sd T) tel
+       (a :: s) args (prefix_extend hsub ha ha reflected) (prefix_tail_wf hwf)
+       (ctx_inst_prefix_move (ctx_inst_ass_tail current)) _ supported).
+     exact (telescope_covered_prefix_move support a s tel args
+       (retained_args_ass_tail parent Γ na sd (subst0 s T) a args
+         (subst_telescope s 1 tel) cover)).
+Defined.
+
+Definition find_retained_field parent Γ target (wanted : sort) tel args
+    (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
+    (typed : ∥ ctx_inst (typing Σ) Γ args tel ∥)
+    (covered : retained_args_covered parent Γ args tel)
+    (supported : view_problem_supported parent) :
+  option (sigT (fun argument : retained_argument parent Γ target =>
+    eqb (relevance_of_sort wanted) (relevance_of_sort argument.(retained_argument_sort)) = true)).
+Proof.
+ refine (find_retained_field_prefix parent Γ target wanted [] tel [] args
+   conv_subslet2_empty hwf (ctx_inst_empty_move typed) _ supported).
+ rewrite subst_telescope_empty. exact covered.
+Defined.
+
+Definition try_origin_field_comparator (parent : origin_view_problem)
+    ownTel ownArgs
+    (ownWf : ∥ wf_local Σ (parent.(request_origin).(origin_context) ,,, List.rev ownTel) ∥)
+    (ownTyped : ∥ ctx_inst (typing Σ) parent.(request_origin).(origin_context) ownArgs ownTel ∥)
+    (ownCovered : retained_args_covered (origin_problem parent.(request_origin))
+      parent.(request_origin).(origin_context) ownArgs ownTel)
+    (supported : origin_forest_supported parent)
+    (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request))) :
+  attempt_supported_prefix_comparator parent.(origin_request).(problem_context)
+    (retained_telescope_support parent.(origin_request).(problem_context) parent.(origin_request)).
+Proof.
+ intros na a a' B sd args tel covered ha hb hB.
+ destruct (eqb a a') eqn:shared.
+ { refine (Some (ConvSuccess _)). destruct ha as [ha]. apply sq.
+   rewrite <- (eqb_eq _ _ shared). exact (conv_Refl typing Σ _ a _ ha). }
+ assert (left_supported : view_problem_supported parent.(origin_request)).
+ { destruct supported as [[cert [l [r [eq [hl hr]]]]]]. exact (sq (existT _ l hl)). }
+ assert (right_supported : view_problem_supported (origin_problem parent.(request_origin))).
+ { destruct supported as [[cert [l [r [eq [hl hr]]]]]]. exact (sq (existT _ r hr)). }
+ destruct (find_retained_field (origin_problem parent.(request_origin))
+   parent.(request_origin).(origin_context) a' sd ownTel ownArgs ownWf ownTyped ownCovered right_supported)
+   as [[argument sameSort]|]; [|exact None].
+ pose (q := {| problem_context := parent.(origin_request).(problem_context);
+   problem_left := a; problem_right := a'; problem_type := B; problem_sort := sd;
+   problem_kind := CompareValue; problem_left_typed := ha;
+   problem_right_typed := hb; problem_type_sorted := hB |}).
+ pose (origin := @Build_view_problem_origin q parent.(request_origin).(origin_context)
+   argument.(retained_argument_type) argument.(retained_argument_sort)
+   argument.(retained_argument_typed) argument.(retained_argument_sorted)
+   parent.(request_origin).(origin_contexts) (eqb_eq _ _ sameSort)).
+ pose (child := {| origin_request := q; request_origin := origin |}).
+ assert (lower : origin_forest_lt child parent).
+ { apply (origin_forest_components_lower child parent supported).
+   - exact (retained_args_head parent.(origin_request) _ na sd B a args tel covered left_supported q eq_refl).
+   - exact (argument.(retained_argument_lower) (origin_problem origin) eq_refl). }
+ exact (option_map (retained_value_decision q eq_refl) (later child lower)).
+Defined.
+
+Definition try_compare_origin_constructor_var parent ind k inst args inst' args' md id cd result_inst params own_inst own_params
+    (shape : parent.(origin_request).(problem_left) = tConstruct ind k inst args)
+    (right_shape : parent.(origin_request).(problem_right) = tConstruct ind k inst' args')
+    (type_shape : parent.(origin_request).(problem_type) = tInd ind result_inst params)
+    (own_shape : parent.(request_origin).(origin_type) = tInd ind own_inst own_params)
+    (declared : declared_constructor Σ (ind,k) md id cd)
+    (nonrecord : eta_record id = false)
+    (value : parent.(origin_request).(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+    (supported : origin_forest_supported parent)
+    (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request))) :
+  option (view_problem_result parent.(origin_request)).
+Proof.
+ pose proof parent.(origin_request).(problem_left_typed) as ht. rewrite shape in ht.
+ pose proof parent.(origin_request).(problem_right_typed) as hu. rewrite right_shape in hu.
+ pose proof parent.(request_origin).(origin_right_typed) as own. rewrite right_shape in own.
+ pose (covered := retained_constructor_arguments parent.(origin_request) ind k inst args md id cd
+   result_inst params shape type_shape declared nonrecord value nonproof).
+ assert (own_nonproof : Sort.is_sprop parent.(request_origin).(origin_sort) = false).
+ { rewrite origin_relevance. exact nonproof. }
+ pose (ownCovered := retained_constructor_arguments (origin_problem parent.(request_origin)) ind k inst' args' md id cd
+   own_inst own_params right_shape own_shape declared nonrecord value own_nonproof).
+ pose proof (construct_field_alignment wfΣ hInj hNorm declared ht hu) as aligned.
+ pose proof (map_squash fst aligned) as moved. pose proof (map_squash snd aligned) as hv.
+ assert (instances : cmp_universe_instance (compare_universe Σ Conv) inst inst)
+   by exact (instance_comparison_refl eq_refl).
+ destruct (try_supported_telescope_result parent.(origin_request).(problem_context)
+   (retained_telescope_support parent.(origin_request).(problem_context) parent.(origin_request))
+   (try_origin_field_comparator parent (List.rev (cstr_telescope ind md cd inst')) args'
+     (construct_telescope_wf wfΣ declared own) (map_squash snd (construct_node_data wfΣ declared own))
+     ownCovered supported later)
+   (List.rev (cstr_telescope ind md cd inst)) args
+   (firstn md.(ind_npars) args ++ skipn md.(ind_npars) args')
+   (construct_telescope_wf wfΣ declared ht) (map_squash snd (construct_node_data wfΣ declared ht))
+   (map_squash snd (construct_node_data wfΣ declared hv)) covered)
+   as [[walk|error no]|]; [| |exact None].
+ - refine (Some (ConvSuccess _)). rewrite shape, right_shape.
+   apply (construct_alignment_forward wfΣ moved).
+   exact (construct_conversion wfΣ eq_refl eq_refl declared ht hv instances
+     (map_squash (fun w => conv_ctx_inst_impl w (fun _ _ _ d => d.1)) walk)).
+ - refine (Some (ConvError (original_error parent.(origin_request).(problem_left)
+     parent.(origin_request).(problem_right) error) _)).
+   intro converted. apply no. rewrite shape, right_shape in converted.
+   exact (construct_arguments_conversion_inverse wfΣ hInj hHeads hNorm hComparison eq_refl eq_refl
+     declared nonrecord nonproof instances ht hv parent.(origin_request).(problem_type_sorted)
+     (construct_alignment_backward wfΣ moved converted)).
+Defined.
+
 Definition try_origin_constructor_optional (parent : origin_view_problem)
     (value : parent.(origin_request).(problem_kind) = CompareValue)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
@@ -13564,11 +13711,18 @@ Proof.
  destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact None].
  destruct (nth_error id.(ind_ctors) k) as [cd|] eqn:ctor; [|exact None].
  destruct (eta_record id) eqn:nonrecord; [exact None|].
- destruct (instance_agree inst inst') as [instances|]; [|exact None].
  assert (declared : declared_constructor Σ (ind,k) md id cd).
  { split; [|exact ctor]. apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen. }
- refine (try_compare_origin_constructor parent ind k inst args inst' args' md id cd
-   result_inst params own_inst own_params shape _ _ _ declared nonrecord instances value nonproof supported later).
+ destruct (instance_agree inst inst') as [instances|];
+   [refine (try_compare_origin_constructor parent ind k inst args inst' args' md id cd
+     result_inst params own_inst own_params shape _ _ _ declared nonrecord instances value nonproof supported later)
+   |destruct (ind_var ind md id) as [v|];
+     [refine (try_compare_origin_constructor_var parent ind k inst args inst' args' md id cd
+       result_inst params own_inst own_params shape _ _ _ declared nonrecord value nonproof supported later)
+     |exact None]].
+ - now rewrite <- (eqb_eq _ _ family), <- (eqb_eq _ _ index).
+ - now rewrite <- (eqb_eq _ _ result_family).
+ - now rewrite <- (eqb_eq _ _ own_family).
  - now rewrite <- (eqb_eq _ _ family), <- (eqb_eq _ _ index).
  - now rewrite <- (eqb_eq _ _ result_family).
  - now rewrite <- (eqb_eq _ _ own_family).

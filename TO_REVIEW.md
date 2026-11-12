@@ -10454,6 +10454,152 @@ before.
 - Dropping the head rejection: the completeness proof of the view uses
   it to close the pairs of different shapes.
 
+## 145. The view walks the declared telescope of a cumulative block, and compares two of its constructors by their fields (decided, to review, 2026-11-12)
+
+Implements note 143.3 (the walk of the view, until now "designed, not
+implemented"), the repair of note 144, and item 4 of note 140.2. No rule of
+`cumulSpec0`, no rule of `normal_derivation`, no root statement and no open
+assumption text changes in this note. Everything below is in the safechecker,
+group `pcuic-typechecker`.
+
+### 145.1 The walk of the view
+
+`PCUICSafeConversionNodeWalk.v`:
+
+- `other_decider` gained one hypothesis. Old text:
+  `forall T T' U U' a a', entry_cover a a' T T' U U' -> ∥typing Σ Γ a' T∥ -> option (conversion_result (∥convSpec0 typing Σ Γ a a' T∥))`.
+  New text: the same with `relevance_of_sort U = relevance_of_sort U' ->`
+  inserted before the result. The walk discharges it by the new lemma
+  `instance_sort_relevance v v' l : relevance_of_sort (subst_instance_sort v l) = relevance_of_sort (subst_instance_sort v' l)`.
+  Reason: the view compares an ordinary entry through an origin request, and
+  an origin stores exactly this equation (`origin_sorts`).
+- The section variable `w : wf Σ` became `sw : ∥ wf Σ ∥` (the walk is a
+  computation of the view, which only holds the squashed proof).
+
+`PCUICSafeConversionView.v`, Section `ElCompare`:
+
+- `hn_normalize` returns one more component. Old result type:
+  `option ({ f : term & (∥C.whred Σ ctx term f∥) * (∥C.whnf Σ ctx f∥) })`.
+  New: `option ({ f : term & ((∥C.whred Σ ctx term f∥) * (∥C.whnf Σ ctx f∥)) * (∥convSpec0 typing Σ ctx term f type∥) })`.
+  The conversion is composed from the conversions of the head steps; there is
+  no general lemma from `C.whred` to a conversion.
+- New Section `VarWalk` (parameters `Γ Δ u u' moves B bound small rec cover_small`):
+  the three deciders `vw_sort` (a sort entry: the chain comparison `rec` on
+  the two arguments), `vw_other` (an ordinary entry: an origin request to
+  `later`), `vw_arity` (a product entry: both functions are head normalized by
+  `hn_normalize`, then the chain comparison runs under the binder on the eta
+  bodies), and `vw_nodes`, which tests the masks
+  `normal_form_eqb Σ (masked_instance v u) (masked_instance v u')` and then
+  runs `NW.walk` over `ind_declared_telescope md id`. Success is
+  `EC.ind_nodes_goal_chain`, refutation is `EC.ind_nodes_goal`.
+- `el_cores` gained a last argument
+  `recurse : forall st', el_lt st' st -> option (el_result st')`, and its
+  branch on a pair of nodes of one movable block (a stub returning `None` in
+  the handoff commit) now calls `vw_nodes`.
+- New helper lemmas `sort_sorted_nonproof`, `hn_well_founded`,
+  `el_side_node_walk`, `value_side_represents`.
+
+### 145.2 The head rejection (repair of note 144)
+
+- `var_pair_test`. Old: `var_pair X Y + (forall Γ, var_nodes Γ X Y -> False)`.
+  New: `var_pair X Y + (var_pair X Y -> False)`; new lemma
+  `var_nodes_pair : var_nodes Γ X Y -> var_pair X Y`.
+- `positive_normal_head_tag`. Old conclusion: `source_head_tag t = form_head_tag n`
+  (false, note 144). New conclusion:
+  `source_head_tag t = form_head_tag n \/ (source_head_tag t = 8 /\ exists i sx m a, n = nfIndV i sx m a)`.
+- `positive_head_tags_agree` gained the hypothesis
+  `distinct : var_pair (lift_core t) (lift_core u) -> False`; conclusion
+  unchanged.
+- New: `strip_lifts`, `whnf_strip_lifts` (a weak head normal lift has no
+  nested lift, so `strip_lifts t = lift_core t`), `var_core`,
+  `var_core_of_form` (a certificate whose form is `nfIndV i ..` has a node of
+  a movable block `i` under its lifts).
+- `try_origin_head_rejection` returns `None` when the two lift cores are a
+  `var_pair` (it rejected them in the handoff commit whenever one side was
+  lifted). Blocks with `ind_variance = None` never form a `var_pair`, so the
+  stage is unchanged on them.
+- New stage `try_origin_var_cores`, placed in `try_origin_value_heads` after
+  `try_head_shapes` and before `try_origin_neutral_rejection`: when the
+  problem type and the own type are sorts, both sides are weak head normal
+  and the lift cores are a `var_pair`, it runs `vw_nodes` on the cores and
+  concludes by `EC.chain_core_left`, `EC.chain_core_right` and
+  `chain_conversion_at_sort` (success) or `EC.chain_of_cores` (refutation).
+  The branch of `try_origin_lifts_optional` on two lifted nodes of a movable
+  block (the second stub) calls it.
+- Totality statements that gained the same hypothesis `distinct`
+  (`PCUICSafeConversionHeadComparison.v`): `try_origin_head_rejection_total`,
+  `failed_head_tags_agree`, `try_origin_lifts_optional_total`. New totality
+  lemmas: `hn_normalize_total`, `vw_sort_total`, `vw_other_total`,
+  `vw_arity_total`, `vw_nodes_total`, `try_origin_var_cores_total`.
+- `origin_positive_own` gained the hypothesis
+  `ownCore : lift_core origin_type = origin_type`. It is needed: with
+  `dtca_Ind_irr` a positive type `tInd i u args` agrees with
+  `tUp s s' (tInd i u' args')`, which is not positive. Both callers hold the
+  hypothesis already (the stage that peels a lift from the own type has
+  stopped).
+
+### 145.3 Two constructors of a cumulative block (item 4 of note 140.2)
+
+Finding. Before this note the view returned `None` (no answer) on
+`tConstruct i k u args` against `tConstruct i k u' args'` when `u` and `u'`
+agree only up to the mask: `try_origin_constructor_optional` requires
+`instance_agree u u'`. With `constructor_instance_at_family` restated up to
+the mask (note 142) the totality lemma `constructor_pair_not_stopped` could
+not be proved.
+
+Decision. Not the direct use of `conv_Construct_irr` planned in 140.2, but an
+alignment, which needs no new comparison of parameters:
+
+1. New lemma `construct_field_alignment` (`PCUICConstructorComparison.v`),
+   from `ctor_node_align` (note 129) and unicity of typing: if
+   `tConstruct i k u args : A` and `tConstruct i k u' args' : A` then
+   `tConstruct i k u' args'` converts at `A` with
+   `tConstruct i k u (firstn npars args ++ skipn npars args')`, and the latter
+   has type `A`. The statement has no variance hypothesis.
+2. New `try_compare_origin_constructor_var`: it compares
+   `tConstruct i k u args` with the aligned right constructor by the ordinary
+   walk of the telescope at the ONE instance `u`
+   (`try_supported_telescope_result`, `construct_conversion`,
+   `construct_arguments_conversion_inverse`, all with the reflexive instance
+   comparison), and transports the answer along the alignment
+   (`construct_alignment_forward`, `construct_alignment_backward`).
+3. The comparator of that walk is new, `try_origin_field_comparator`. It
+   differs from `try_origin_prefix_comparator` in two points. An argument
+   equal on both sides (`eqb a a'`, which is every parameter after the
+   alignment) succeeds by `conv_Refl`. The own certificate of a right field is
+   looked up in the right telescope at `u'` by
+   `find_retained_field` whose test is
+   `eqb a target && eqb (relevance_of_sort wanted) (relevance_of_sort sd)`
+   where the old lookup tested `normal_sort_eqb Σ wanted sd`: the stored sort
+   of a field depends on the instance, and an origin needs the relevance only.
+4. `try_origin_constructor_optional`: when `instance_agree inst inst'`
+   succeeds the old route runs, unchanged. When it fails and
+   `ind_var ind md id = Some v` the new route runs. Otherwise `None`, as
+   before. So a block with `ind_variance = None`, and a variance block that is
+   not movable, behave exactly as before.
+
+Statements changed for totality:
+
+- `try_origin_constructor_optional_total`: the hypothesis
+  `instances : cmp_universe_instance (compare_universe Σ Conv) inst inst'`
+  became
+  `instances : cmp_universe_instance (compare_universe Σ Conv) inst inst' \/ exists v, ind_var ind md id = Some v`.
+- New: `telescope_arg_pairs`, `telescope_relevance_related`,
+  `telescope_field_pairs`, `telescope_relevance_instances`, `mixed_arguments`,
+  `find_retained_field_prefix_total`, `find_retained_field_total`,
+  `try_supported_prefix_result_total_paired`,
+  `try_supported_telescope_result_total_paired`,
+  `try_origin_field_comparator_total`, `try_origin_field_telescope_total`,
+  `try_compare_origin_constructor_var_total`.
+
+To review. (a) The alignment route is sound on every block, and would also
+answer on a block without variance whose two instances differ; it is
+restricted to `ind_var = Some v` only to keep the old behaviour elsewhere
+(there the instances are equal anyway when both constructors have one type,
+by the unmasked `constructor_instance_at_family`). (b) The rule
+`conv_Construct_irr` is not used by the view; it stays in the specification
+and is used by the normalizer side (`deep_normal_constructV_context_comparison`).
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
