@@ -29,6 +29,7 @@ From MetaRocq.SafeChecker Require Export PCUICSafeConversion.
 From MetaRocq.SafeChecker Require Import PCUICConversionCongruence PCUICConstructorComparison PCUICRecursiveEtaOrder.
 From MetaRocq.SafeChecker Require Export PCUICCertifiedComparisonOrder.
 From MetaRocq.SafeChecker Require PCUICSafeConversionElChains.
+From MetaRocq.SafeChecker Require PCUICSafeConversionNodeWalk.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
 From Stdlib Require Import Init.Wf Arith.Wf_nat Logic.Eqdep_dec.
 
@@ -36,6 +37,7 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Module C := TypingCertificates.
 Module EC := PCUICSafeConversionElChains.
+Module NW := PCUICSafeConversionNodeWalk.
 
 Definition source_head_tag t : nat :=
  match t with
@@ -2133,19 +2135,19 @@ Definition var_pair (X Y : term) : Type :=
     declared_inductive Σ i md id × (ind_var i md id = Some v).
 
 Definition var_pair_test (X Y : term) :
-  var_pair X Y + (forall Γ, var_nodes (Σ := Σ) Γ X Y -> False).
+  var_pair X Y + (var_pair X Y -> False).
 Proof.
   destruct X as [| | | | | | | | | | i u args | | | | | | |];
-    try (right; intros Γ0 (?&?&?&?&?&?&?&?&eL&?); discriminate eL).
+    try (right; intros (?&?&?&?&?&?&?&?&eL&?); discriminate eL).
   destruct Y as [| | | | | | | | | | j u' args' | | | | | | |];
-    try (right; intros Γ0 (?&?&?&?&?&?&?&?&?&eR&?); discriminate eR).
+    try (right; intros (?&?&?&?&?&?&?&?&?&eR&?); discriminate eR).
   destruct (eqb i j) eqn:family.
-  2: { right. intros Γ0 (?&?&?&?&?&?&?&?&eL&eR&?).
+  2: { right. intros (?&?&?&?&?&?&?&?&eL&eR&?).
        injection eL as -> _ _. injection eR as -> _ _.
        rewrite eqb_refl in family. discriminate family. }
   apply eqb_eq in family. subst j.
   destruct (lookup_inductive Σ i) as [[md id]|] eqn:found.
-  2: { right. intros Γ0 (?&?&?&?&?&md0&id0&?&eL&eR&declared&?).
+  2: { right. intros (?&?&?&?&?&md0&id0&?&eL&eR&declared&?).
        injection eL as -> _ _. destruct wfΣ as [w].
        unshelve eapply declared_inductive_to_gen in declared; tea.
        pose proof (declared_inductive_lookup_gen declared) as found'.
@@ -2154,12 +2156,18 @@ Proof.
   { apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen. }
   destruct (ind_var i md id) as [v|] eqn:hv.
   - left. exists i, u, u', args, args', md, id, v. split; [reflexivity|]. split; [reflexivity|]. split; assumption.
-  - right. intros Γ0 (?&?&?&?&?&md0&id0&v0&eL&eR&declared'&hv'&?).
+  - right. intros (?&?&?&?&?&md0&id0&v0&eL&eR&declared'&hv').
     injection eL as -> _ _. destruct wfΣ as [w].
     unshelve eapply declared_inductive_to_gen in declared'; tea.
     pose proof (declared_inductive_lookup_gen declared') as found'.
     unfold lookup_inductive in found. rewrite found' in found.
     injection found as -> ->. rewrite hv in hv'. discriminate hv'.
+Defined.
+
+Lemma var_nodes_pair Γ X Y (nodes : var_nodes (Σ := Σ) Γ X Y) : var_pair X Y.
+Proof.
+  destruct nodes as (i&u&u'&args&args'&md&id&v&eL&eR&declared&hv&?).
+  exists i, u, u', args, args', md, id, v. repeat split; try assumption; apply declared.
 Defined.
 
 (** Eliminator steps carry computational evidence until the full head spine
@@ -14942,6 +14950,46 @@ Proof.
   - unfold comparison_forest_lt in *. cbn [comparison_forest_size] in *. lia.
 Qed.
 
+Lemma sort_sorted_nonproof Γ l U (typed : ∥ typing Σ Γ (tSort l) (tSort U) ∥) :
+  Sort.is_sprop U = false.
+Proof.
+  destruct typed as [h], wfΣ as [w], hNorm as [norm], hInj as [inj].
+  pose proof (type_Sort Σ Γ l (typing_wf_local h) (PCUICWfUniverses.typing_sort_wf w h)) as h'.
+  pose proof (sort_of_type_compare w norm inj h h') as e.
+  destruct U, l; cbn in e |- *; first [reflexivity|contradiction].
+Qed.
+
+(** The argument walk of a node that is the core of a represented side. *)
+Lemma el_side_node_walk Γ X sX cert i u args md id
+    (rep : el_side_represents Γ X sX cert) (head : ∥ C.whnf Σ Γ X ∥)
+    (nonprod : is_prod X = false) (core : lift_core X = tInd i u args)
+    (declared : declared_inductive Σ i md id) :
+  exists n (walk : C.deep_args Σ Γ args
+    (subst_telescope [] 0 (subst_instance u (ind_declared_telescope md id))) n),
+    NW.csize walk <= comparison_certificate_size cert.
+Proof.
+  destruct head as [head].
+  assert (tel : List.rev (ind_telescope md id u) =
+    subst_telescope [] 0 (subst_instance u (ind_declared_telescope md id))).
+  { rewrite PCUICCtxInst.subst_telescope_empty. unfold ind_telescope, ind_declared_telescope.
+    apply PCUICUnivSubst.rev_subst_instance. }
+  destruct (el_side_core Γ X sX cert rep head nonprod)
+    as [cert' [[(ns&n&nA&normal&np&->)|(n&normal&->)] le]].
+  - revert normal le. rewrite core. intros normal le.
+    destruct (retained_ind_args Γ _ i u args md id _ ns n nA declared normal np
+      (sq (C.dn_red_refl Σ _ _))) as [nf [walk lt]].
+    destruct (NW.deep_args_transport Γ args _ _ nf tel walk) as [walk' e].
+    exists nf, walk'. unfold NW.csize, comparison_certificate_lt in *. lia.
+  - revert normal le. rewrite core. intros normal le.
+    destruct (retained_type_ind_args Γ _ i u args md id _ n declared normal
+      (sq (C.dn_red_refl Σ _ _))) as [nf [walk lt]].
+    destruct (NW.deep_args_transport Γ args _ _ nf tel walk) as [walk' e].
+    exists nf, walk'. unfold NW.csize, comparison_certificate_lt in *. lia.
+Qed.
+
+Lemma hn_well_founded : well_founded hn_lt.
+Proof. exact (supported_retained_forest_request_well_founded hn_represents). Qed.
+
 Section ElCompare.
 Context (guards : typed_view_attempt) (parent : origin_view_problem)
   (supported : origin_forest_supported parent)
@@ -14978,8 +15026,9 @@ Definition hn_guards (st : hn_state) (below : hn_below st parent) : typed_view_a
 
 Fixpoint hn_normalize (st : hn_state) (below : hn_below st parent)
     (accessible : Acc hn_lt st) {struct accessible} :
-    option ({ f : term & (∥ C.whred Σ st.(hn_context) st.(hn_term) f ∥) *
-      (∥ C.whnf Σ st.(hn_context) f ∥) }).
+    option ({ f : term & ((∥ C.whred Σ st.(hn_context) st.(hn_term) f ∥) *
+      (∥ C.whnf Σ st.(hn_context) f ∥)) *
+      (∥ convSpec0 typing Σ st.(hn_context) st.(hn_term) f st.(hn_type) ∥) }).
 Proof.
   destruct accessible as [lower].
   pose (g := hn_guards st below).
@@ -14989,32 +15038,277 @@ Proof.
     assert (smaller : hn_lt (hn_step st u typed) st)
       by exact (hn_step_lower st u typed parent supported below step (map_squash snd both)).
     destruct (hn_normalize _ (hn_below_lower _ st parent smaller below) (lower _ smaller))
-      as [[f [reduction head]]|]; [|exact None].
-    apply Some. exists f. split; [|exact head].
-    destruct step as [step], reduction as [reduction].
-    exact (sq (C.dn_red_step Σ _ _ _ _ step reduction)). }
+      as [[f [[reduction head] converted]]|]; [|exact None].
+    apply Some. exists f. split; [split; [|exact head]|].
+    - destruct step as [step], reduction as [reduction].
+      exact (sq (C.dn_red_step Σ _ _ _ _ step reduction)).
+    - destruct both as [[t0 c0]], converted as [c1], wfΣ as [w].
+      pose proof st.(hn_typed) as [t1]. apply sq.
+      eapply conv_Trans; [exact (typing_closed_context (wfΣ := w) t1)|exact c0|exact c1]. }
   destruct (guarded_whnf_head_using g st.(hn_context) st.(hn_term) st.(hn_typed)) as [head|];
     [|exact None].
-  apply Some. exists st.(hn_term). split; [exact (sq (C.dn_red_refl Σ _ _))|exact head].
+  apply Some. exists st.(hn_term). split; [split; [exact (sq (C.dn_red_refl Σ _ _))|exact head]|].
+  pose proof st.(hn_typed) as [t1]. exact (sq (conv_Refl typing Σ _ _ _ t1)).
 Defined.
+
+(** The comparison of two nodes of a movable block walks their arguments
+    ([PCUICSafeConversionNodeWalk.walk], TO_REVIEW notes 143 and 144).  The
+    three comparisons of the entries are given here once, for a bound [B] on
+    the sizes of the two argument walks and a recursion [rec] on the states
+    below that bound. *)
+Section VarWalk.
+Context (Γ Δ : context) (u u' : Instance.t) (moves : ∥ EC.ctx_moves (Σ := Σ) Γ Δ ∥)
+  (B : nat -> nat -> Prop)
+  (bound : forall certs, origin_forest_represents parent certs ->
+    exists bl br, B bl br /\ bl + br <= comparison_forest_size certs)
+  (small : el_state -> Type)
+  (rec : forall st', small st' -> option (el_result st'))
+  (cover_small : forall st',
+    (forall bl br, B bl br -> exists certs', el_represents st' certs' /\
+      comparison_forest_size certs' < bl + br) -> small st').
+
+Lemma vw_inhab : exists bl br, B bl br.
+Proof.
+  destruct supported as [[certs represented]].
+  destruct (bound certs represented) as [bl [br [b _]]]. exists bl, br. exact b.
+Qed.
+
+Lemma vw_left_typed {a a' T T' U U'} (cover : NW.entry_cover (Σ := Σ) Γ Δ B a a' T T' U U') :
+  ∥ typing Σ Γ a T ∥ /\ ∥ typing Σ Γ T (tSort U) ∥.
+Proof.
+  destruct vw_inhab as [bl [br b]].
+  destruct (cover bl br b) as [[nh [nA [ty [d _]]]] _]. split; apply sq.
+  - exact (C.normal_derivation_typing Σ _ d).
+  - exact (C.deep_type_has_type Σ _ _ _ _ ty).
+Qed.
+
+Lemma vw_right_typed {a a' T T' U U'} (cover : NW.entry_cover (Σ := Σ) Γ Δ B a a' T T' U U') :
+  ∥ typing Σ Δ a' T' ∥ /\ ∥ typing Σ Δ T' (tSort U') ∥.
+Proof.
+  destruct vw_inhab as [bl [br b]].
+  destruct (cover bl br b) as [_ [nh [nA [ty [d _]]]]]. split; apply sq.
+  - exact (C.normal_derivation_typing Σ _ d).
+  - exact (C.deep_type_has_type Σ _ _ _ _ ty).
+Qed.
+
+Definition vw_sort : NW.sort_decider (Σ := Σ) Γ Δ u u' B.
+Proof.
+  intros l U U' a a' cover.
+  pose (st' := Build_el_state Γ Δ a a' (subst_instance_sort u l) (subst_instance_sort u' l)
+    (proj1 (vw_left_typed cover)) (proj1 (vw_right_typed cover)) moves).
+  refine (rec st' (cover_small st' _)).
+  intros bl br b.
+  destruct (cover bl br b) as [[nh [nA [ty [d sd]]]] [nh' [nA' [ty' [d' sd']]]]].
+  exists [pack_comparison_certificate d; pack_comparison_certificate d']. split.
+  - exists (pack_comparison_certificate d), (pack_comparison_certificate d').
+    split; [reflexivity|]. split; right.
+    + exists nh, nA, U, d. split; [|reflexivity].
+      exact (sort_sorted_nonproof _ _ _ (proj2 (vw_left_typed cover))).
+    + exists nh', nA', U', d'. split; [|reflexivity].
+      exact (sort_sorted_nonproof _ _ _ (proj2 (vw_right_typed cover))).
+  - unfold NW.csize in *. cbn [comparison_forest_size]. lia.
+Defined.
+
+Definition vw_other : NW.other_decider (Σ := Σ) Γ Δ B.
+Proof.
+  intros T T' U U' a a' cover typed' rel.
+  pose (q := {| problem_context := Γ; problem_left := a; problem_right := a';
+    problem_type := T; problem_sort := U; problem_kind := CompareValue;
+    problem_left_typed := proj1 (vw_left_typed cover); problem_right_typed := typed';
+    problem_type_sorted := proj2 (vw_left_typed cover) |}).
+  pose (child := {| origin_request := q;
+    request_origin := @Build_view_problem_origin q Δ T' U'
+      (proj1 (vw_right_typed cover)) (proj2 (vw_right_typed cover)) moves rel |}).
+  assert (lower : origin_forest_lt child parent).
+  { split; [exact supported|]. intros certs represented.
+    destruct (bound certs represented) as [bl [br [b le]]].
+    destruct (cover bl br b) as [[nh [nA [ty [d sd]]]] [nh' [nA' [ty' [d' sd']]]]].
+    exists [pack_comparison_certificate d; pack_comparison_certificate d']. split.
+    - exists (pack_comparison_certificate d), (pack_comparison_certificate d').
+      split; [reflexivity|]. split; left.
+      + exists U, nh, nA, d. split; reflexivity.
+      + exists U', nh', nA', d'. split; reflexivity.
+    - unfold comparison_forest_lt, NW.csize in *. cbn [comparison_forest_size]. lia. }
+  exact (option_map (retained_value_decision q eq_refl) (later child lower)).
+Defined.
+
+Definition vw_arity : NW.arity_decider (Σ := Σ) Γ Δ u u' B.
+Proof.
+  intros na sA sB l x x' U U' a a' chx cover np np'.
+  unfold NW.arity_type in cover.
+  pose proof (vw_left_typed cover) as [ha hT]. pose proof (vw_right_typed cover) as [ha' hT'].
+  pose (stL := Build_hn_state Γ a _ ha). pose (stR := Build_hn_state Δ a' _ ha').
+  assert (belowL : hn_below stL parent).
+  { intros certs represented. destruct (bound certs represented) as [bl [br [b le]]].
+    destruct (cover bl br b) as [[nh [nA [ty [d sd]]]] _].
+    exists [pack_comparison_certificate d]. split.
+    - exists nh, nA, U, d. split; [exact np|reflexivity].
+    - unfold comparison_forest_lt, NW.csize in *. cbn [comparison_forest_size]. lia. }
+  assert (belowR : hn_below stR parent).
+  { intros certs represented. destruct (bound certs represented) as [bl [br [b le]]].
+    destruct (cover bl br b) as [_ [nh [nA [ty [d sd]]]]].
+    exists [pack_comparison_certificate d]. split.
+    - exists nh, nA, U', d. split; [exact np'|reflexivity].
+    - unfold comparison_forest_lt, NW.csize in *. cbn [comparison_forest_size]. lia. }
+  destruct (hn_normalize stL belowL (Acc_intro_generator 1000 hn_well_founded stL))
+    as [[f [[redL headL] convL]]|]; [|exact None].
+  destruct (hn_normalize stR belowR (Acc_intro_generator 1000 hn_well_founded stR))
+    as [[f' [[redR headR] convR]]|]; [|exact None].
+  cbn [stL stR hn_context hn_term hn_type] in redL, headL, convL, redR, headR, convR.
+  assert (hf : ∥ typing Σ Γ f (tProd na (subst_instance_sort u sA) (subst_instance_sort u sB) x
+    (tSort (subst_instance_sort u l))) ∥).
+  { pose proof convL as [c]. destruct wfΣ as [w]. exact (sq (conv_typing w _ _ _ _ c).2). }
+  assert (hf' : ∥ typing Σ Δ f' (tProd na (subst_instance_sort u' sA) (subst_instance_sort u' sB) x'
+    (tSort (subst_instance_sort u' l))) ∥).
+  { pose proof convR as [c]. destruct wfΣ as [w]. exact (sq (conv_typing w _ _ _ _ c).2). }
+  pose (st' := Build_el_state
+    (Γ ,, vass na (subst_instance_sort u sA) x) (Δ ,, vass na (subst_instance_sort u' sA) x')
+    (tApp na (subst_instance_sort u sA) (subst_instance_sort u sB) (lift0 1 x)
+      (lift 1 1 (tSort (subst_instance_sort u l))) (lift0 1 f) (tRel 0))
+    (tApp na (subst_instance_sort u' sA) (subst_instance_sort u' sB) (lift0 1 x')
+      (lift 1 1 (tSort (subst_instance_sort u' l))) (lift0 1 f') (tRel 0))
+    (subst_instance_sort u l) (subst_instance_sort u' l)
+    (eta_expansion_typing wfΣ hT hf) (eta_expansion_typing wfΣ hT' hf')
+    (origin_contexts_vass Γ Δ na na _ _ x x' moves
+      (typing_context (eta_codomain wfΣ hT)) (typing_context (eta_codomain wfΣ hT')) chx)).
+  assert (sm : small st').
+  { apply cover_small. intros bl br b.
+    destruct (cover bl br b) as [[nh [nA [ty [d sd]]]] [nh' [nA' [ty' [d' sd']]]]].
+    destruct (retained_function_body Γ a f na _ _ x _ U nh nA d np redL headL)
+      as [nf [nB [body lt]]].
+    destruct (retained_function_body Δ a' f' na _ _ x' _ U' nh' nA' d' np' redR headR)
+      as [nf' [nB' [body' lt']]].
+    exists [pack_comparison_certificate body; pack_comparison_certificate body']. split.
+    - exists (pack_comparison_certificate body), (pack_comparison_certificate body').
+      split; [reflexivity|]. split; right.
+      + exists nf, nB, (subst_instance_sort u sB), body. split; [|reflexivity].
+        exact (sort_sorted_nonproof _ _ _ (eta_codomain wfΣ hT)).
+      + exists nf', nB', (subst_instance_sort u' sB), body'. split; [|reflexivity].
+        exact (sort_sorted_nonproof _ _ _ (eta_codomain wfΣ hT')).
+    - unfold comparison_certificate_lt, NW.csize in *. cbn [comparison_forest_size]. lia. }
+  assert (cl : ∥ convSpec0 typing Σ (Γ ,, vass na (subst_instance_sort u sA) x)
+    (tApp na (subst_instance_sort u sA) (subst_instance_sort u sB) (lift0 1 x)
+      (tSort (subst_instance_sort u l)) (lift0 1 a) (tRel 0))
+    (tApp na (subst_instance_sort u sA) (subst_instance_sort u sB) (lift0 1 x)
+      (tSort (subst_instance_sort u l)) (lift0 1 f) (tRel 0))
+    (tSort (subst_instance_sort u l)) ∥)
+    by exact (eta_fun_conversion_inverse wfΣ hT ha hf convL).
+  assert (cr : ∥ convSpec0 typing Σ (Γ ,, vass na (subst_instance_sort u sA) x)
+    (tApp na (subst_instance_sort u' sA) (subst_instance_sort u' sB) (lift0 1 x')
+      (tSort (subst_instance_sort u' l)) (lift0 1 f') (tRel 0))
+    (tApp na (subst_instance_sort u' sA) (subst_instance_sort u' sB) (lift0 1 x')
+      (tSort (subst_instance_sort u' l)) (lift0 1 a') (tRel 0))
+    (tSort (subst_instance_sort u' l)) ∥).
+  { apply (el_own_conversion st').
+    pose proof (eta_fun_conversion_inverse wfΣ hT' ha' hf' convR) as [c].
+    exact (sq (conv_Sym typing Σ _ _ _ _ c)). }
+  destruct (rec st' sm) as [[yes|e no]|]; [| |exact None].
+  - apply Some, ConvSuccess. destruct yes as [yes], cl as [cl], cr as [cr]. apply sq.
+    unfold NW.arity_chain.
+    exact (EC.chain_step_left cl (EC.chain_step_right (conv_Sym typing Σ _ _ _ _ cr) yes)).
+  - apply Some, (ConvError e). intros [ch]. apply no.
+    destruct cl as [cl], cr as [cr]. apply sq. unfold NW.arity_chain in ch.
+    exact (EC.chain_step_left (conv_Sym typing Σ _ _ _ _ cl) (EC.chain_step_right cr ch)).
+Defined.
+
+(** Two nodes of one movable block: the masks of the instances, then the
+    walk of the arguments. *)
+Definition vw_nodes {i args args' md id v s s'} (declared : declared_inductive Σ i md id)
+    (hv : ind_var i md id = Some v)
+    (hl : ∥ typing Σ Γ (tInd i u args) (tSort s) ∥)
+    (hr : ∥ typing Σ Γ (tInd i u' args') (tSort s') ∥)
+    (cover : NW.args_cover (Σ := Σ) Γ Δ u u' B [] [] (ind_declared_telescope md id) args args') :
+    option (conversion_result (∥ Chain Σ Γ (tInd i u args) (tInd i u' args') ∥)).
+Proof.
+  destruct (normal_form_eqb Σ (masked_instance v u) (masked_instance v u')) eqn:masks.
+  2: { apply Some, (@ConvError _ (shape_rejection_error (tInd i u args) (tInd i u' args'))).
+       intros [chain]. destruct hl as [hl0], hr as [hr0].
+       pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj].
+       pose proof hComparison as [comp].
+       destruct (EC.ind_nodes_goal w norm inj declared hv hl0 hr0 chain) as [cmp _].
+       rewrite (PCUICNormalComparisonSteps.masked_instance_cmp_eqb _ _ _ cmp) in masks.
+       discriminate masks. }
+  assert (mov : movable_tel [] (ind_declared_telescope md id) = true).
+  { apply (ind_movable_tel i). exact (ind_var_movable _ _ _ _ hv).1. }
+  assert (inv : NW.walk_inv (Σ := Σ) Γ [] [] []).
+  { intros j l e. destruct j; discriminate e. }
+  destruct (NW.walk wfΣ Γ Δ u u' moves B vw_inhab
+    (shape_rejection_error (tInd i u args) (tInd i u' args'))
+    vw_sort vw_other vw_arity _ [] [] [] args args' mov inv cover) as [[yes|e no]|];
+    [| |exact None].
+  - apply Some, ConvSuccess. destruct yes as [yes], hl as [hl0], hr as [hr0].
+    pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj].
+    pose proof hComparison as [comp]. apply sq.
+    eapply (EC.ind_nodes_goal_chain w norm inj comp declared hv hl0 hr0); [|exact yes].
+    unshelve eapply PCUICNormalSound.masked_instance_eqb_cmp; try exact w; [|exact masks].
+    unshelve eapply PCUICIndMovable.declared_variance_length; try exact w;
+      try exact declared; try exact (ind_var_movable _ _ _ _ hv).2.
+    exact (PCUICNormalSound.ind_typing_consistent w _ _ _ _ _ _ _ declared hl0).
+  - apply Some, (ConvError e). intros [chain]. apply no.
+    destruct hl as [hl0], hr as [hr0].
+    pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj].
+    pose proof hComparison as [comp]. apply sq.
+    exact (EC.ind_nodes_goal w norm inj declared hv hl0 hr0 chain).2.
+Defined.
+
+End VarWalk.
 
 Definition el_cores {Γ Δ X Y sX sY}
     (hX : ∥ typing Σ Γ X (tSort sX) ∥) (hY : ∥ typing Σ Γ Y (tSort sY) ∥)
     (hYo : ∥ typing Σ Δ Y (tSort sY) ∥) (contexts : ∥ EC.ctx_moves (Σ := Σ) Γ Δ ∥)
     (below : el_below (Build_el_state Γ Δ X Y sX sY hX hYo contexts) parent)
     (wX : ∥ C.whnf Σ Γ X ∥) (wY : ∥ C.whnf Σ Γ Y ∥) (wYo : ∥ C.whnf Σ Δ Y ∥)
-    (pX : is_prod X = false) (pY : is_prod Y = false) :
+    (pX : is_prod X = false) (pY : is_prod Y = false)
+    (recurse : forall st', el_lt st' (Build_el_state Γ Δ X Y sX sY hX hYo contexts) ->
+      option (el_result st')) :
     option (conversion_result (∥ Chain Σ Γ X Y ∥)).
 Proof.
   destruct (var_pair_test (lift_core X) (lift_core Y)) as [pair|ordinary].
-  { exact None. }
+  { destruct pair as (i&u&u'&args&args'&md&id&v&eX&eY&declared&hv).
+    pose (st := Build_el_state Γ Δ X Y sX sY hX hYo contexts).
+    pose (B := fun bl br : nat => exists l r, el_represents st [l; r] /\
+      bl = comparison_certificate_size l /\ br = comparison_certificate_size r).
+    assert (bound : forall certs, origin_forest_represents parent certs ->
+      exists bl br, B bl br /\ bl + br <= comparison_forest_size certs).
+    { intros certs represented.
+      destruct (below certs represented) as [certs' [[l [r [-> sides]]] lt]].
+      exists (comparison_certificate_size l), (comparison_certificate_size r). split.
+      - exists l, r. split; [exists l, r; split; [reflexivity|exact sides]|split; reflexivity].
+      - unfold comparison_forest_lt in lt. cbn [comparison_forest_size] in lt. lia. }
+    assert (cover_small : forall st', (forall bl br, B bl br -> exists certs',
+      el_represents st' certs' /\ comparison_forest_size certs' < bl + br) -> el_lt st' st).
+    { intros st' smaller. apply (el_step_lower st st' parent supported below).
+      intros certs [l [r [-> sides]]].
+      destruct (smaller (comparison_certificate_size l) (comparison_certificate_size r))
+        as [certs' [represented' lt]].
+      - exists l, r. split; [exists l, r; split; [reflexivity|exact sides]|split; reflexivity].
+      - exists certs'. split; [exact represented'|].
+        unfold comparison_forest_lt. cbn [comparison_forest_size]. lia. }
+    assert (cover : NW.args_cover (Σ := Σ) Γ Δ u u' B [] [] (ind_declared_telescope md id)
+      args args').
+    { intros bl br [l [r [[l0 [r0 [e [sl sr]]]] [-> ->]]]]. injection e as <- <-.
+      cbn [st el_context el_own el_left el_right el_left_sort el_right_sort] in sl, sr. split.
+      - exact (el_side_node_walk Γ X sX l i u args md id sl wX pX eX declared).
+      - exact (el_side_node_walk Δ Y sY r i u' args' md id sr wYo pY eY declared). }
+    assert (hl : ∥ typing Σ Γ (tInd i u args) (tSort (EC.core_sort X sX)) ∥).
+    { pose proof hX as [h]. rewrite <- eX. exact (sq (EC.core_typing h)). }
+    assert (hr : ∥ typing Σ Γ (tInd i u' args') (tSort (EC.core_sort Y sY)) ∥).
+    { pose proof hY as [h]. rewrite <- eY. exact (sq (EC.core_typing h)). }
+    destruct (vw_nodes Γ Δ u u' contexts B bound (fun st' => el_lt st' st) recurse cover_small
+      declared hv hl hr cover) as [[yes|e no]|]; [| |exact None].
+    - apply Some, ConvSuccess. pose proof hX as [hX0]. pose proof hY as [hY0].
+      destruct yes as [yes]. apply sq.
+      apply (EC.chain_core_left hX0), (EC.chain_core_right hY0). rewrite eX, eY. exact yes.
+    - apply Some, (ConvError e). intros [chain]. apply no.
+      pose proof hX as [hX0]. pose proof hY as [hY0]. apply sq.
+      rewrite <- eX, <- eY. exact (EC.chain_of_cores hX0 hY0 chain). }
   destruct (normal_sort_eqb Σ (EC.core_sort X sX) (EC.core_sort Y sY)) eqn:sorts.
   2: { apply Some. apply (@ConvError _ (shape_rejection_error X Y)). intros [chain].
        pose proof hX as [hX0]. pose proof hY as [hY0]. pose proof wX as [wX0]. pose proof wY as [wY0].
        pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj].
        destruct (EC.chain_cores w norm inj hX0 wX0 wY0 pX
          (EC.core_typing hX0) (EC.core_typing hY0) chain) as [[e _]|nodes];
-         [congruence|exact (ordinary _ nodes)]. }
+         [congruence|exact (ordinary (var_nodes_pair _ _ _ nodes))]. }
   assert (sorts' : compare_sort Σ Conv (EC.core_sort X sX) (EC.core_sort Y sY))
     by now apply normal_sort_eqb_spec.
   assert (ws : wf_sort Σ (EC.core_sort X sX))
@@ -15035,7 +15329,7 @@ Proof.
     pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj].
     apply sq. destruct (EC.chain_cores w norm inj hX0 wX0 wY0 pX
       (EC.core_typing hX0) (EC.core_typing hY0) chain) as [[_ cores]|nodes];
-      [exact cores|destruct (ordinary _ nodes)].
+      [exact cores|destruct (ordinary (var_nodes_pair _ _ _ nodes))].
 Defined.
 
 Definition el_products {Γ Δ na sa sb A B na' sa' sb' A' B' sX sY}
@@ -15101,7 +15395,7 @@ Proof.
      pose proof wfΣ as [w]; pose proof hNorm as [norm]; pose proof hInj as [inj];
      exact (EC.chain_prod_core_absurd w norm inj hX0 wX0 wY0
        ltac:(rewrite pX, pY; discriminate) chain).
-  2: exact (el_cores hX hY hYo contexts below wX wY wYo pX pY).
+  2: exact (el_cores hX hY hYo contexts below wX wY wYo pX pY recurse).
   destruct X; try discriminate pX. destruct Y; try discriminate pY.
   exact (el_products hX hYo contexts below recurse).
 Defined.
@@ -16378,20 +16672,89 @@ Proof.
  rewrite (mkApps_nonempty (tCoFix ds idx) (a :: args) a ltac:(discriminate)) in cofixHead |- *.
  cbn [source_head_tag mkApp] in *. now rewrite cofixHead.
 Qed.
+(** A weak-head normal type, or a weak-head normal term, whose form is a node
+    of a movable block is such a node under its lifts (TO_REVIEW note 144). *)
+Fixpoint strip_lifts (t : term) : term :=
+  match t with tUp _ _ R => strip_lifts R | _ => t end.
+
+Lemma whnf_strip_lifts Γ t (head : ∥ TypingCertificates.whnf Σ Γ t ∥) :
+  strip_lifts t = lift_core t.
+Proof.
+  destruct t; try reflexivity. cbn [strip_lifts lift_core].
+  destruct t; try reflexivity. exfalso. destruct head as [head].
+  depelim head.
+  all: try solve [inversion head;
+    match goal with H0 : mkApps _ _ = tUp _ _ _ |- _ =>
+    apply PCUICNormalSound.mkApps_eq_up in H0; discriminate H0 end].
+  all: repeat match goal with H0 : tUp _ _ _ = mkApps _ _ |- _ => symmetry in H0 end.
+  all: try solve [match goal with H0 : mkApps _ _ = tUp _ _ _ |- _ =>
+    apply PCUICNormalSound.mkApps_eq_up in H0; discriminate H0 end].
+Qed.
+
+Definition var_core (i : inductive) (t : term) : Prop :=
+  exists u args md id v, strip_lifts t = tInd i u args /\
+    declared_inductive Σ i md id /\ ind_var i md id = Some v.
+
+Definition var_core_property (j : normalization_judgment) : Prop :=
+  match j with
+  | nj_type_whnf _ A nA _ => forall i sx m a, nA = nfIndV i sx m a -> var_core i A
+  | nj_normal_whnf _ t n _ _ _ => forall i sx m a, n = nfIndV i sx m a -> var_core i t
+  | _ => True
+  end.
+
+Lemma var_core_of_form j (h : TypingCertificates.certified_derivation Σ j) : var_core_property j.
+Proof.
+  induction h; cbn [var_core_property] in *; try exact I;
+    intros vi vsx vm va ve; try discriminate ve.
+  all: try solve [eauto].
+  all: try solve [injection ve as <- _ _ _; unfold var_core; cbn [strip_lifts];
+    eexists _, _, _, _, _; split; [reflexivity|split; eassumption]].
+  all: try solve [match goal with
+    | hn : TypingCertificates.certified_derivation _ (TypingCertificates.nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (PCUICNormalSound.normal_derivation_neutral_nf Σ _ hn) as nn;
+      cbn in nn; rewrite ve in nn; discriminate nn end].
+  all: destruct nA; cbn [nf_up] in ve; try discriminate ve; injection ve as <- _ _ _.
+  all: match goal with IH : forall i sx m a, _ |- _ => exact (IH _ _ _ _ eq_refl) end.
+Qed.
+
+Lemma form_indV_eqb n i sx m a (equal : normal_form_eqb Σ n (nfIndV i sx m a) = true) :
+  exists sx' m' a', n = nfIndV i sx' m' a'.
+Proof.
+  destruct n; cbn [normal_form_eqb] in equal; try discriminate equal.
+  repeat (apply andb_prop in equal as [equal ?]).
+  match goal with e : eqb _ i = true |- _ => apply eqb_eq in e; subst end.
+  eexists _, _, _. reflexivity.
+Qed.
+Lemma form_indV_eqb_left n i sx m a (equal : normal_form_eqb Σ (nfIndV i sx m a) n = true) :
+  exists sx' m' a', n = nfIndV i sx' m' a'.
+Proof.
+  destruct n; cbn [normal_form_eqb] in equal; try discriminate equal.
+  repeat (apply andb_prop in equal as [equal ?]).
+  match goal with e : eqb i _ = true |- _ => apply eqb_eq in e; subst end.
+  eexists _, _, _. reflexivity.
+Qed.
+(** TO_REVIEW note 144: on a positive type the head of a weak head normal
+    term is read off its form, except for a lift over a node of a movable
+    block, whose form is the node form. *)
 Lemma positive_normal_head_tag Γ t n A nA s
  (normal : TypingCertificates.deep_normal_whnf Σ Γ t n A nA s)
- (positive : ∥ declarative_positive_type Σ Γ A ∥) : source_head_tag t = form_head_tag n.
+ (positive : ∥ declarative_positive_type Σ Γ A ∥) :
+ source_head_tag t = form_head_tag n \/
+ (source_head_tag t = 8 /\ exists i sx m a, n = nfIndV i sx m a).
 Proof.
  pose proof (positive_type_head positive) as [stable [nonfunction nonrecord]].
- unfold TypingCertificates.deep_normal_whnf in normal. depelim normal; try reflexivity.
+ unfold TypingCertificates.deep_normal_whnf in normal. depelim normal; try (left; reflexivity).
  - contradiction.
  - exfalso. specialize (nonrecord ind u params mdecl idecl eq_refl (declared_constructor_inductive' d)). congruence.
- - apply cofix_source_head_tag.
- - pose proof wfΣ as [w].
+ - left. apply cofix_source_head_tag.
+ - left. pose proof wfΣ as [w].
    pose proof (PCUICNormalComplete.normal_derivation_neutral_whne w normal2) as neutral.
    rewrite (neutral_source_head_tag _ _ neutral).
    pose proof (PCUICNormalSound.normal_derivation_neutral_nf Σ _ normal2) as neutralForm.
    destruct n; cbn [neutral_nf form_head_tag] in *; try reflexivity; discriminate neutralForm.
+ - (* a stuck lift read as a term of a sort *)
+   destruct nA0; cbn [nf_up source_head_tag form_head_tag]; try (left; reflexivity).
+   right. split; [reflexivity|]. eexists _, _, _, _. reflexivity.
  - (* a lifted type is not positive *)
    cbn in nonfunction. contradiction.
 Qed.
@@ -16400,6 +16763,7 @@ Lemma positive_head_tags_agree Γ t u A s
  (sorted : ∥ typing Σ Γ A (tSort s) ∥) (nonproof : Sort.is_sprop s = false)
  (positive : ∥ declarative_positive_type Σ Γ A ∥)
  (head : ∥ TypingCertificates.whnf Σ Γ t ∥) (head' : ∥ TypingCertificates.whnf Σ Γ u ∥)
+ (distinct : var_pair (lift_core t) (lift_core u) -> False)
  (converted : ∥ convSpec0 typing Σ Γ  t u A ∥) : source_head_tag t = source_head_tag u.
 Proof.
  pose proof wfΣ as [w]. pose proof hInj as [inj]. pose proof hNorm as [norm]. pose proof hComparison as [comp].
@@ -16409,9 +16773,27 @@ Proof.
  pose proof (positive_type_head positive) as [typeHead _].
  destruct (retained_value_head _ _ _ _ _ _ _ normal nonproof typeHead (sq (TypingCertificates.dn_red_refl Σ Γ t)) head) as [endpoint below].
  destruct (retained_value_head _ _ _ _ _ _ _ normal' nonproof typeHead (sq (TypingCertificates.dn_red_refl Σ Γ u)) head') as [endpoint' below'].
- rewrite (positive_normal_head_tag _ _ _ _ _ _ endpoint positive), (positive_normal_head_tag _ _ _ _ _ _ endpoint' positive).
- apply (form_head_tag_eqb Σ).
- exact ((certified_normal_comparison_iff_from_injectivity w norm inj comp normal normal').2 converted).
+ pose proof ((certified_normal_comparison_iff_from_injectivity w norm inj comp normal normal').2 converted) as equal.
+ assert (nodes : forall i sx fm fa sx' fm' fa', n = nfIndV i sx fm fa -> m = nfIndV i sx' fm' fa' -> False).
+ { intros i sx fm fa sx' fm' fa' en em.
+   pose proof (var_core_of_form _ endpoint) as vl. pose proof (var_core_of_form _ endpoint') as vr.
+   cbn [var_core_property] in vl, vr.
+   destruct (vl _ _ _ _ en) as [ul [al [md [id [v [el [decl hv]]]]]]].
+   destruct (vr _ _ _ _ em) as [ur [ar [md' [id' [v' [er [decl' hv']]]]]]].
+   rewrite (whnf_strip_lifts _ _ head) in el. rewrite (whnf_strip_lifts _ _ head') in er.
+   pose proof decl as dg. pose proof decl' as dg'.
+   unshelve eapply declared_inductive_to_gen in dg; tea.
+   unshelve eapply declared_inductive_to_gen in dg'; tea.
+   destruct (declared_inductive_inj dg dg') as [-> ->].
+   apply distinct. exists i, ul, ur, al, ar, md, id, v. repeat split; try assumption; apply decl. }
+ destruct (positive_normal_head_tag _ _ _ _ _ _ endpoint positive) as [tl|[tl [i [sx [fm [fa en]]]]]];
+ destruct (positive_normal_head_tag _ _ _ _ _ _ endpoint' positive) as [tr|[tr [i' [sx' [fm' [fa' em]]]]]].
+ - rewrite tl, tr. exact (form_head_tag_eqb Σ _ _ equal).
+ - exfalso. subst m. destruct (form_indV_eqb _ _ _ _ _ equal) as [sx [fm [fa en]]].
+   exact (nodes _ _ _ _ _ _ _ en eq_refl).
+ - exfalso. subst n. destruct (form_indV_eqb_left _ _ _ _ _ equal) as [sx' [fm' [fa' em]]].
+   exact (nodes _ _ _ _ _ _ _ eq_refl em).
+ - congruence.
 Qed.
 Lemma origin_whnf_common (parent : origin_view_problem)
  (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
@@ -16433,6 +16815,10 @@ Definition try_origin_head_rejection (guards : typed_view_attempt) (parent : ori
 Proof.
  destruct (eqb (source_head_tag parent.(origin_request).(problem_left))
    (source_head_tag parent.(origin_request).(problem_right))) eqn:tags; [exact None|].
+ (* TO_REVIEW note 144: two nodes of one movable block are not separated by
+    their head tags (one of them may sit under a stuck lift). *)
+ destruct (var_pair_test (lift_core parent.(origin_request).(problem_left))
+   (lift_core parent.(origin_request).(problem_right))) as [pair|distinct]; [exact None|].
  destruct (decide_positive_type_typed_using guards parent.(origin_request).(problem_type_sorted)) as [positive|]; [|exact None].
  destruct (decide_positive_type_typed_using guards parent.(request_origin).(origin_type_sorted)) as [ownPositive|]; [|exact None].
  destruct (guarded_whnf_head_using guards _ _ parent.(origin_request).(problem_left_typed)) as [head|]; [|exact None].
@@ -16442,7 +16828,7 @@ Proof.
  eapply positive_head_tags_agree;
    [exact parent.(origin_request).(problem_left_typed)|exact parent.(origin_request).(problem_right_typed)
    |exact parent.(origin_request).(problem_type_sorted)|exact nonproof|exact positive|exact head
-   |exact (origin_whnf_common parent nonproof ownPositive ownHead)|exact converted].
+   |exact (origin_whnf_common parent nonproof ownPositive ownHead)|exact distinct|exact converted].
 Defined.
 
 Lemma origin_opaque_common (parent : origin_view_problem)
@@ -16565,6 +16951,96 @@ Proof.
    eapply neutral_problem_lower; [exact value| |exact supportedR|exact ownPositive|exact right].
    cbn. rewrite (origin_relevance p.(request_origin)). exact nonproof.
 Qed.
+(** ** Two nodes of one movable block at a sort (TO_REVIEW notes 140.2,
+    143 and 144).  Their cores, each possibly under one stuck lift, are
+    compared by the masked instances and by the walk over the declared
+    telescope; neither the sorts of the lifts nor the head tags are read. *)
+Lemma value_side_represents (p : view_problem) S cert
+    (value : p.(problem_kind) = CompareValue) (shape : p.(problem_type) = tSort S)
+    (nonproof : Sort.is_sprop p.(problem_sort) = false)
+    (represented : view_problem_represents p cert) :
+  el_side_represents p.(problem_context) p.(problem_left) S cert.
+Proof.
+  destruct p as [Γ t u A s kind ht hu hs]. cbn in *. subst kind A.
+  destruct represented as [[ns [n [nA [normal [relevance ->]]]]]|[S' [shape' [n [normal ->]]]]].
+  - right. exists n, nA, ns, normal. split; [exact (eq_trans relevance nonproof)|reflexivity].
+  - left. cbn in shape'. injection shape' as <-. exists n, normal. reflexivity.
+Qed.
+
+Definition try_origin_var_cores (guards : typed_view_attempt) (parent : origin_view_problem)
+    (value : parent.(origin_request).(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+    (supported : origin_forest_supported parent)
+    (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request))) :
+  option (view_problem_result parent.(origin_request)).
+Proof.
+ refine (match parent.(origin_request).(problem_type) as T return
+   parent.(origin_request).(problem_type) = T -> _ with
+ | tSort S0 => fun type_shape => _ | _ => fun _ => None end eq_refl).
+ refine (match parent.(request_origin).(origin_type) as T return
+   parent.(request_origin).(origin_type) = T -> _ with
+ | tSort S1 => fun own_shape => _ | _ => fun _ => None end eq_refl).
+ destruct (var_pair_test (lift_core parent.(origin_request).(problem_left))
+   (lift_core parent.(origin_request).(problem_right))) as [pair|]; [|exact None].
+ destruct (guarded_whnf_head_using guards _ _ parent.(origin_request).(problem_left_typed)) as [headL|]; [|exact None].
+ destruct (guarded_whnf_head_using guards _ _ parent.(request_origin).(origin_right_typed)) as [headOwn|]; [|exact None].
+ destruct pair as (i&u&u'&args&args'&md&id&v&eX&eY&declared&hv).
+ pose proof parent.(origin_request).(problem_left_typed) as hl. rewrite type_shape in hl.
+ pose proof parent.(origin_request).(problem_right_typed) as hr. rewrite type_shape in hr.
+ pose proof parent.(request_origin).(origin_right_typed) as own. rewrite own_shape in own.
+ set (Γ := parent.(origin_request).(problem_context)) in *.
+ set (Δ := parent.(request_origin).(origin_context)) in *.
+ set (X := parent.(origin_request).(problem_left)) in *.
+ set (Y := parent.(origin_request).(problem_right)) in *.
+ assert (pX : is_prod X = false) by (destruct X; try reflexivity; discriminate eX).
+ assert (pY : is_prod Y = false) by (destruct Y; try reflexivity; discriminate eY).
+ pose (B := fun bl br : nat => exists l r, origin_forest_represents parent [l; r] /\
+   bl = comparison_certificate_size l /\ br = comparison_certificate_size r).
+ assert (bound : forall certs, origin_forest_represents parent certs ->
+   exists bl br, B bl br /\ bl + br <= comparison_forest_size certs).
+ { intros certs represented. pose proof represented as [l [r [-> sides]]].
+   exists (comparison_certificate_size l), (comparison_certificate_size r). split.
+   - exists l, r. split; [exact represented|split; reflexivity].
+   - cbn [comparison_forest_size]. lia. }
+ assert (cover_small : forall st', (forall bl br, B bl br -> exists certs',
+   el_represents st' certs' /\ comparison_forest_size certs' < bl + br) -> el_below st' parent).
+ { intros st' smaller certs represented. pose proof represented as [l [r [-> sides]]].
+   destruct (smaller (comparison_certificate_size l) (comparison_certificate_size r))
+     as [certs' [represented' lt]].
+   - exists l, r. split; [exact represented|split; reflexivity].
+   - exists certs'. split; [exact represented'|].
+     unfold comparison_forest_lt. cbn [comparison_forest_size]. lia. }
+ assert (cover : NW.args_cover (Σ := Σ) Γ Δ u u' B [] [] (ind_declared_telescope md id)
+   args args').
+ { intros bl br [l [r [[l0 [r0 [e [sl sr]]]] [-> ->]]]]. injection e as <- <-. split.
+   - exact (el_side_node_walk Γ X S0 l i u args md id
+       (value_side_represents _ S0 l value type_shape nonproof sl) headL pX eX declared).
+   - refine (el_side_node_walk Δ Y S1 r i u' args' md id
+       (value_side_represents (origin_problem parent.(request_origin)) S1 r value own_shape _ sr)
+       headOwn pY eY declared).
+     cbn. rewrite (origin_relevance parent.(request_origin)). exact nonproof. }
+ assert (hl' : ∥ typing Σ Γ (tInd i u args) (tSort (EC.core_sort X S0)) ∥).
+ { pose proof hl as [h]. rewrite <- eX. exact (sq (EC.core_typing h)). }
+ assert (hr' : ∥ typing Σ Γ (tInd i u' args') (tSort (EC.core_sort Y S0)) ∥).
+ { pose proof hr as [h]. rewrite <- eY. exact (sq (EC.core_typing h)). }
+ destruct (vw_nodes guards parent supported later Γ Δ u u' parent.(request_origin).(origin_contexts) B bound
+   (fun st' => el_below st' parent)
+   (fun st' below => el_compare guards parent supported later st' below
+      (supported_retained_forest_request_well_founded el_represents st'))
+   cover_small declared hv hl' hr' cover) as [[yes|e no]|]; [| |exact None].
+ - apply Some, ConvSuccess. rewrite type_shape.
+   pose proof hl as [hl0]. pose proof hr as [hr0]. destruct yes as [yes].
+   pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj].
+   pose proof hComparison as [comp]. apply sq.
+   refine (PCUICNormalComparisonInduction.chain_conversion_at_sort w norm inj comp _ hl0 hr0 _).
+   + apply (EC.chain_core_left hl0), (EC.chain_core_right hr0).
+     fold X Y. rewrite eX, eY. exact yes.
+   + apply normal_sort_eqb_spec. reflexivity.
+ - apply Some, (ConvError e). rewrite type_shape. intros [converted]. apply no.
+   pose proof hl as [hl0]. pose proof hr as [hr0]. apply sq.
+   rewrite <- eX, <- eY. exact (EC.chain_of_cores hl0 hr0 (chain_of_conversion converted)).
+Defined.
+
 (** ** Two stuck lifts at a sort: equal source and target sorts, and the
     cores compared at the source sort as a strict request. *)
 Definition try_origin_lifts_optional (guards : typed_view_attempt) (parent : origin_view_problem)
@@ -16597,14 +17073,15 @@ Proof.
  pose proof headL as wl. rewrite left_shape in wl.
  pose proof headR as wr. rewrite right_shape in wr.
  destruct (var_pair_test X Y) as [pair|ordinary].
- { exact None. }
+ { (* two nodes of one movable block: the stage above decides them *)
+   exact (try_origin_var_cores guards parent value nonproof supported later). }
  destruct (normal_sort_eqb Σ s t && normal_sort_eqb Σ s' t') eqn:agree.
  2: { refine (Some (ConvError (shape_rejection_error (tUp s s' X) (tUp t t' Y)) _)).
       intro converted. rewrite left_shape, right_shape, type_shape in converted.
       destruct wfΣ as [w], hNorm as [norm], hInj as [inj], converted as [c], hl as [tl], hr as [tr],
         wl as [wl], wr as [wr].
       destruct (EC.stuck_lifts_conversion w norm inj tl tr wl wr c) as [[[e e'] _]|nodes];
-        [|destruct (ordinary _ nodes)].
+        [|destruct (ordinary (var_nodes_pair _ _ _ nodes))].
       rewrite e, e' in agree. discriminate agree. }
  apply andb_prop in agree. destruct agree as [eS eS'].
  assert (sorts : compare_sort Σ Conv s t) by (apply (normal_sort_eqb_spec Σ); exact eS).
@@ -16648,7 +17125,7 @@ Proof.
    destruct wfΣ as [w], hNorm as [norm], hInj as [inj], converted as [c], hl as [tl], hr as [tr],
      wl as [wl], wr as [wr].
    destruct (EC.stuck_lifts_conversion w norm inj tl tr wl wr c) as [[_ cores]|nodes];
-     [exact (sq cores)|destruct (ordinary _ nodes)].
+     [exact (sq cores)|destruct (ordinary (var_nodes_pair _ _ _ nodes))].
 Defined.
 
 Definition try_origin_value_neutral (guards : typed_view_attempt) (parent : origin_view_problem)
@@ -17147,6 +17624,8 @@ let retained_guards := try_origin_type_guards retained_guards parent value nonpr
           | Some answer => Some answer
           | None => match try_head_shapes _ _ _ _ _ p.(problem_left_typed) p.(problem_right_typed) p.(problem_type_sorted) with
           | Some answer => Some answer
+          | None => match try_origin_var_cores retained_guards parent value nonproof supported (later retained_guards) with
+          | Some answer => Some answer
           | None => match try_origin_neutral_rejection retained_guards parent nonproof with
           | Some answer => Some (retained_value_decision p value answer)
           | None => match try_origin_head_rejection retained_guards parent nonproof with
@@ -17184,6 +17663,7 @@ let retained_guards := try_origin_type_guards retained_guards parent value nonpr
                 end
               end
             end
+          end
           end
           end
           end
