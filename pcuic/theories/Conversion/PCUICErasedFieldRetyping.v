@@ -22,6 +22,7 @@ From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.PCUIC Require Import PCUICErasedMovableTest PCUICCtxInst PCUICContextSubst
   PCUICAnnotatedBeta PCUICUnivSubst PCUICLiftSubst.
 From Stdlib Require Import Lia.
+From MetaRocq.PCUIC Require PCUICUnivSubstitutionConv.
 
 Set Default Goal Selector "!".
 
@@ -497,6 +498,161 @@ Proof.
   - reflexivity.
   - unfold ind_telescope. rewrite Ei. cbn. unfold app_context. cbn.
     exact (conv_ctx_inst_of_rconv hci hall).
+Qed.
+
+(** ** The walk of the fields *)
+
+Lemma shape_app {Γ σ k u S ty} (h : typing Σ Γ (subst σ k ty@[u]) (tSort S)) n a b A B f x :
+  ea ty = tApp n a b A B f x ->
+  ∑ na sa sb A' B' f' x', (up_core ty = tApp na sa sb A' B' f' x') × (ea f' = f) × (ea x' = x).
+Proof.
+  intro e. rewrite -ea_up_core in e.
+  destruct (up_core ty) eqn:E; cbn in e; try discriminate e.
+  all: try solve [exfalso; exact (up_core_not_up _ _ _ _ E)].
+  all: try solve [exfalso; exact (core_not_upA wfΣ hNorm hInj h _ _ _ E)].
+  pose proof (f_equal (fun t => match t with tApp _ _ _ _ _ g _ => g | _ => t end) e) as ef.
+  pose proof (f_equal (fun t => match t with tApp _ _ _ _ _ _ y => y | _ => t end) e) as ex.
+  cbn in ef, ex. do 7 eexists. split; [reflexivity|split; assumption].
+Qed.
+
+Lemma shape_ind {Γ σ k u S ty} (h : typing Σ Γ (subst σ k ty@[u]) (tSort S)) j uj args :
+  ea ty = tInd j uj args ->
+  ∑ args0, (up_core ty = tInd j uj args0) × (map ea args0 = args).
+Proof.
+  intro e. rewrite -ea_up_core in e.
+  destruct (up_core ty) eqn:E; cbn in e; try discriminate e.
+  all: try solve [exfalso; exact (up_core_not_up _ _ _ _ E)].
+  all: try solve [exfalso; exact (core_not_upA wfΣ hNorm hInj h _ _ _ E)].
+  injection e as -> -> e. eexists. split; [reflexivity|exact e].
+Qed.
+
+Lemma arity_field_ok_inv mdecl k ty : Er.arity_field_ok mdecl k ty = true ->
+  ∑ n a b A B jP x n0 a0 b0 j l,
+    (ea ty = tApp n a b A B (tRel jP) x) × (Er.first_order k x = true) × (k <= jP) ×
+    (option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) (jP - k))
+       = Some (tProd n0 a0 b0 (tRel j) (tSort l))).
+Proof.
+  unfold Er.arity_field_ok. intro h.
+  destruct (ea ty) eqn:E; cbn in h; try discriminate h.
+  match goal with E : ea ty = tApp _ _ _ _ _ ?f _ |- _ => destruct f; try discriminate h end.
+  apply andb_true_iff in h as [h hm]. apply andb_true_iff in h as [hfo hle].
+  destruct (option_map (fun d => ea (decl_type d)) (nth_error (ind_params mdecl) (n - k)))
+    as [e0|] eqn:hp; [|discriminate hm].
+  destruct e0; try discriminate hm.
+  match goal with hp : _ = Some (tProd _ _ _ ?D ?C) |- _ =>
+    destruct D; try discriminate hm; destruct C; try discriminate hm end.
+  apply Nat.leb_le in hle.
+  do 12 eexists. repeat split; try eassumption; reflexivity.
+Qed.
+
+Lemma option_map_nth_lt {A B} (f : A -> B) (l : list A) m y :
+  option_map f (nth_error l m) = Some y -> m < #|l|.
+Proof.
+  destruct (nth_error l m) eqn:E; [|discriminate]. intros _. exact (nth_error_Some_length E).
+Qed.
+
+(** The argument of an arity field carries no lift.  This is a property of
+    the declaration, proved in the context of its own variables. *)
+Definition field_literal (ty : term) : Prop :=
+  forall na a b A B f x, up_core ty = tApp na a b A B f x -> ea x = x.
+
+Lemma fields_retype_e {Γ own i mdecl idecl u u'} {ps ps' : list term} :
+  declared_inductive Σ i mdecl idecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  #|ps| = #|mdecl.(ind_params)| -> #|ps'| = #|mdecl.(ind_params)| ->
+  (forall m l, option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) m) = Some (tSort l) ->
+     Chain Σ Γ (nth m ps (tRel 0)) (nth m ps' (tRel 0))) ->
+  (forall m n0 a0 b0 j l,
+     option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) m)
+       = Some (tProd n0 a0 b0 (tRel j) (tSort l)) ->
+     forall x0 n1 a1 b1 A1 B1 S1 n2 a2 b2 A2 B2 S2,
+     typing Σ Γ (tApp n1 a1 b1 A1 B1 (nth m ps (tRel 0)) x0) (tSort S1) ->
+     typing Σ Γ (tApp n2 a2 b2 A2 B2 (nth m ps' (tRel 0)) x0) (tSort S2) ->
+     Chain Σ Γ (tApp n1 a1 b1 A1 B1 (nth m ps (tRel 0)) x0)
+       (tApp n2 a2 b2 A2 B2 (nth m ps' (tRel 0)) x0)) ->
+  (own = true ->
+     (Er.own_params mdecl idecl = true) ×
+     ctx_inst (typing Σ) Γ (List.rev ps) (List.rev (subst_instance u mdecl.(ind_params))) ×
+     ctx_inst (typing Σ) Γ (List.rev ps') (List.rev (subst_instance u' mdecl.(ind_params))) ×
+     Chain Σ Γ (tInd i u (List.rev ps)) (tInd i u' (List.rev ps'))) ->
+  forall ftel fs fields,
+  Er.fields_ok own i mdecl #|fs| ftel = true ->
+  All (fun d => field_literal d.(decl_type)) ftel ->
+  wf_local Σ (Γ ,,, List.rev (subst_telescope (fs ++ ps') 0 (subst_instance u' ftel))) ->
+  ctx_inst (typing Σ) Γ fields (subst_telescope (fs ++ ps) 0 (subst_instance u ftel)) ->
+  ctx_inst (typing Σ) Γ fields (subst_telescope (fs ++ ps') 0 (subst_instance u' ftel)).
+Proof.
+  intros hdecl cu cu' hl hl' hsort harity hown.
+  induction ftel as [|d ftel ih]; intros fs fields hok hlit hwf hc.
+  - cbn in hc. depelim hc. constructor.
+  - destruct d as [na [b|] ty sd]; cbn in hok; [discriminate|].
+    apply andb_true_iff in hok as [hd hok].
+    depelim hlit. cbn in f.
+    rewrite PCUICUnivSubst.subst_instance_cons subst_telescope_cons in hc. cbn in hc.
+    rewrite PCUICUnivSubst.subst_instance_cons subst_telescope_cons in hwf. cbn in hwf.
+    depelim hc.
+    rewrite PCUICUnivSubst.subst_instance_cons subst_telescope_cons. cbn.
+    rewrite -(subst_app_telescope [_] (fs ++ ps) 0) in hc.
+    match goal with H : typing _ _ i0 _ |- _ => rename H into ht end.
+    change (typing Σ Γ i0 (subst0 (fs ++ ps) ty@[u])) in ht.
+    apply wf_tel_head in hwf.
+    destruct (wf_tel_sorted Γ _ _ (subst0 (fs ++ ps') ty@[u']) _ hwf) as [S2 hT2].
+    destruct (annotated_typing_boundary ht) as [S1 hT1].
+    assert (ch : Chain Σ Γ (subst0 (fs ++ ps) ty@[u]) (subst0 (fs ++ ps') ty@[u'])).
+    2:{ pose proof (chain_retype wfΣ ch ht) as ht2.
+        pose proof (wf_tel_step wfΣ _ _ _ _ _ i0 hwf ht2) as hwf'.
+        rewrite -(subst_app_telescope [i0] (fs ++ ps') 0) in hwf'.
+        constructor; [exact ht2|].
+        rewrite -(subst_app_telescope [_] (fs ++ ps') 0).
+        exact (ih (i0 :: fs) inst hok hlit hwf' hc). }
+    unfold Er.field_ok in hd.
+    destruct (Er.first_order #|fs| (ea ty)) eqn:hfo; [|
+      destruct (Er.arity_field_ok mdecl #|fs| ty) eqn:har; [|cbn in hd]].
+    + exact (field_chain_atom hT1 hT2 hfo).
+    + destruct (arity_field_ok_inv _ _ _ har)
+        as (n & a & b & A & B & jP & x & n0 & a0 & b0 & j & l & E & hfx & hle & hp).
+      destruct (shape_app hT1 _ _ _ _ _ _ _ E)
+        as (na1 & sa1 & sb1 & A1 & B1 & f1 & x1 & ec & ef & ex).
+      pose proof (f _ _ _ _ _ _ _ ec) as elit.
+      rewrite elit in ex. subst x.
+      pose proof (option_map_nth_lt _ _ _ _ hp) as hlt.
+      refine (field_chain_arity _ _ _ _ _ _ _ jP hT1 hT2 ec ef hle ltac:(lia) ltac:(lia)
+                elit hfx _).
+      exact (harity _ _ _ _ _ _ hp).
+    + destruct (ea ty) eqn:E.
+      all: try solve [apply andb_true_iff in hd as [_ hoc]; discriminate hoc].
+      * apply andb_true_iff in hd as [hle hp]. apply Nat.leb_le in hle.
+        destruct (option_map (fun d => ea (decl_type d)) (nth_error (ind_params mdecl) (n - #|fs|)))
+          as [e0|] eqn:hp'; [|discriminate hp].
+        destruct e0; try discriminate hp.
+        pose proof (option_map_nth_lt _ _ _ _ hp') as hlt.
+        exact (field_chain_var n hT1 hT2 E hle ltac:(lia) ltac:(lia) (hsort _ _ hp')).
+      * apply andb_true_iff in hd as [ho hd]. cbn in hd.
+        apply andb_true_iff in hd as [hd hr]. apply andb_true_iff in hd as [hj hu].
+        apply eqb_eq in hj. apply eqb_eq in hu. subst ind ui.
+        destruct (hown ho) as [hop [hps [hps' chown]]].
+        destruct (shape_ind hT1 _ _ _ E) as [args0 [ec em]]. subst args.
+        refine (field_chain_of_core hT1 hT2 _).
+        destruct (along_typed _ _ _ _ _ _ hT1) as [R1 hc1].
+        destruct (along_typed _ _ _ _ _ _ hT2) as [R2 hc2].
+        rewrite ec in hc1, hc2 |- *.
+        set (X := Instance.of_level_instance (abstract_instance (ind_universes mdecl))) in *.
+        change (typing Σ Γ (tInd i (subst_instance u X)
+          (map (subst0 (fs ++ ps)) (map (subst_instance u) args0))) (tSort R1)) in hc1.
+        change (typing Σ Γ (tInd i (subst_instance u' X)
+          (map (subst0 (fs ++ ps')) (map (subst_instance u') args0))) (tSort R2)) in hc2.
+        change (Chain Σ Γ (tInd i (subst_instance u X)
+          (map (subst0 (fs ++ ps)) (map (subst_instance u) args0)))
+          (tInd i (subst_instance u' X)
+          (map (subst0 (fs ++ ps')) (map (subst_instance u') args0)))).
+        unfold X in *. rewrite (PCUICUnivSubstitutionConv.subst_instance_id_mdecl Σ u mdecl cu) in hc1 |- *.
+        rewrite (PCUICUnivSubstitutionConv.subst_instance_id_mdecl Σ u' mdecl cu') in hc2 |- *.
+        rewrite !map_map in hc1, hc2 |- *.
+        pose proof (own_core_conv hdecl hop hl hr hps hc1) as c1.
+        pose proof (own_core_conv hdecl hop hl' hr hps' hc2) as c2.
+        exact (chain_trans (chain_of_conv c1)
+                 (chain_trans chown (chain_sym (chain_of_conv c2)))).
 Qed.
 
 End ErasedFieldRetyping.
