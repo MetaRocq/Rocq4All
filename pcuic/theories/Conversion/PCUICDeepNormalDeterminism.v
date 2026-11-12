@@ -2515,7 +2515,7 @@ Proof.
         destruct (IHh1 _ _ hm1) as [en es].
         split.
         + cbn [normal_form_eqb].
-          rw !eqb_refl (normal_form_eqb_refl _ (masked_instance vr u)).
+          rw !eqb_refl (normal_form_eqb_refl _ (ctor_mask vr u)).
           exact (el_args_eqb _ _ _ _ _ (IHh2 _ hm2)).
         + split; assumption.
       - exfalso.

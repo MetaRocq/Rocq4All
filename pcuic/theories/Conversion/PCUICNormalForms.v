@@ -81,6 +81,28 @@ Fixpoint masked_instance (v : list Variance.t) (u : Instance.t) : normal_form :=
       end
   end.
 
+(** The instance of a constructor of a variance block.  The leading [nfNil]
+    keeps this form apart from [normal_instance u] whatever the variance, so
+    a constructor form tells which of the two constructor rules made it
+    (TO_REVIEW note 132). *)
+Definition ctor_mask (v : list Variance.t) (u : Instance.t) : normal_form :=
+  nfCons nfNil (masked_instance v u).
+
+Lemma normal_instance_not_ctor_mask u v u' : normal_instance u <> ctor_mask v u'.
+Proof. destruct u; discriminate. Qed.
+
+(** Refutes an equation between a constructor form at a plain instance and
+    one at the tagged instance of a cumulative block. *)
+Ltac ctor_mask_absurd :=
+  exfalso;
+  match goal with
+  | H : nfConstruct _ _ _ _ = nfConstruct _ _ (ctor_mask _ _) _ |- _ =>
+      injection H; intros; eapply normal_instance_not_ctor_mask; eassumption
+  | H : nfConstruct _ _ (ctor_mask _ _) _ = nfConstruct _ _ _ _ |- _ =>
+      injection H; intros; eapply normal_instance_not_ctor_mask;
+      symmetry; eassumption
+  end.
+
 (** The arguments of a node of a variance block: the form of the argument of
     a sort entry [tSort l] of the declared telescope is wrapped in [nfEl] at
     the entry's sort (TO_REVIEW note 127).  A movable telescope has no let

@@ -2111,6 +2111,7 @@ Proof.
   unfold deep_normal_whnf in h. dependent destruction h; try discriminate; try nf_up_absurd.
   all: try peel_absurd.
   all: try neutral_intro_absurd.
+  all: try ctor_mask_absurd.
   injection H as hrel hsa hsb hnDom hnCod.
   subst. do 5 eexists. split; [reflexivity|].
   split; [eassumption|]. split; [reflexivity|]. exact hw.
@@ -2152,6 +2153,7 @@ Proof.
   unfold deep_normal_whnf in h. dependent destruction h; try discriminate; try nf_up_absurd.
   all: try peel_absurd.
   all: try neutral_intro_absurd.
+  all: try ctor_mask_absurd.
   injection H as hi hu' hnargs.
   apply normal_instance_injective in hu'.
   subst. do 3 eexists. split; [reflexivity|]. split; [eassumption|]. exact hw.
@@ -2172,6 +2174,7 @@ Proof.
   unfold deep_normal_whnf in h. dependent destruction h; try discriminate; try nf_up_absurd.
   all: try peel_absurd.
   all: try neutral_intro_absurd.
+  all: try ctor_mask_absurd.
   - injection H as hi hki hu' hnargs.
     apply normal_instance_injective in hu'. subst.
     do 4 eexists. split; [reflexivity|]. split; eassumption.
@@ -3202,6 +3205,7 @@ Proof.
   intros h hu. unfold deep_normal_whnf in h. dependent destruction h; try discriminate; try nf_up_absurd.
   all: try peel_absurd.
   all: try neutral_intro_absurd.
+  all: try ctor_mask_absurd.
   injection H as hr hsa hsb hnDom hnCod hnBody. subst.
   do 3 eexists; reflexivity.
 Qed.
@@ -8033,6 +8037,7 @@ Proof.
   unfold deep_normal_whnf in h. dependent destruction h; try discriminate; try nf_up_absurd.
   all: try peel_absurd.
   all: try neutral_intro_absurd.
+  all: try ctor_mask_absurd.
   nf_up_inj.
   do 3 eexists. split; [reflexivity|]. split; [eassumption|]. exact hw.
 Qed.
@@ -8044,6 +8049,7 @@ Lemma deep_normal_whnf_up_as_type {cf : checker_flags} {gc : GuardChecker}
 Proof.
   intro h. unfold deep_normal_whnf in h. depelim h; try discriminate; try nf_up_absurd.
   all: try neutral_intro_absurd.
+  all: try ctor_mask_absurd.
   all: try (exfalso; match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
     pose proof (normal_derivation_neutral_nf _ _ H) as hf;
     cbn [neutral_nf_property neutral_nf] in hf; discriminate hf end).
@@ -8939,6 +8945,7 @@ Proof.
   unfold deep_normal_whnf in h. dependent destruction h; try discriminate; try nf_up_absurd.
   all: try peel_absurd.
   all: try neutral_intro_absurd.
+  all: try ctor_mask_absurd.
   all: do 2 eexists; split; [eassumption|exact hw].
 Qed.
 

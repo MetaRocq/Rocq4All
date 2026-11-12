@@ -468,7 +468,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_type Γ (cstr_node_type i mdecl cdecl u args) nT sT) ->
     normal_type_el_eqb Σ s nI sT nT = true ->
     normal_derivation (nj_normal_whnf Γ (tConstruct i k u args)
-      (nfConstruct i k (masked_instance vr u)
+      (nfConstruct i k (ctor_mask vr u)
         (el_args u (List.rev mdecl.(ind_params)) nargs)) (tInd i v params) nI s)
 (* Eta for a record, and the criterion is that the inductive IS a record,
    not that it declares a projection: a record with no fields declares none,
