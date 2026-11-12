@@ -10850,6 +10850,9 @@ Not a user ruling; the note stays "decided, to review".
 The second point could NOT be carried out: see note 147. Nothing of 146.3 is
 implemented at this commit.
 
+Decision (coordinator, 2026-11-12): route B of note 147. The coordinator lifted the clause "must not be recomputed from the erased declaration" of this section; it was the coordinator's own clause, not a user ruling, and note 147 shows it rested on a wrong picture of the environment checker. What stays: the mask is never a trusted input, and no root statement changes. This note stays "decided, to review".
+
+
 ## 147. The environment checker never computes an annotated declaration, so it has no `ind_var` to read; work stopped (decided, to review, 2026-11-12)
 
 Status: STOP note. No code. The safechecker is in the state of the handoff
@@ -11010,6 +11013,10 @@ route fails and only A or C remain.
 Not started because of this stop: all of task 1 (the field, the masked
 tests, the restated lemmas, the untyped checker), and what depends on a
 green safechecker (tests, the `typing` target, the gate).
+
+### 147.5 Decision (coordinator, 2026-11-12): route B
+
+Route B is taken, with the order: examine B2 first, before any checker code; if the present witness is not canonical, change the witness and not the specification; if B2 cannot hold even with a changed witness, stop with the exact entry shape that fails, without falling to route A, C or D. This note stays "decided, to review". The examination of B2 is note 149.
 
 ## 148. Phase 2 design (note 117, option B): strict covariance by an explicit coercion node `tUpI`, in the manner of `tUpA` (decided, to review, 2026-11-12)
 
@@ -11346,6 +11353,84 @@ order, each series green on its own package before the next:
 - Computing on constructors only (rule 2 and no rule at a match): a match
   on a coerced neutral is then a new neutral, and the content of
   `DeclarativeNeutralInjectivity` changes (148.6).
+
+## 149. Route B, point B2: the witness of the declaration checker is not canonical, and one clause of `ind_movable` cannot be reached by a local change of witness; work stopped before any checker code (decided, to review, 2026-11-12)
+
+Status: examination by reading the code, nothing compiled, no `.v` file changed. Every claim below is reasoned from the texts cited, not machine checked.
+
+### 149.1 The question
+
+B2 of note 147.3: when the Template test `template_movableb` accepts the erased block, the soundness root must exhibit a well formed annotated environment whose block has `ind_movable = true`, because the checker then masks instances and a masked comparison is a conversion only on a movable block (`conv_up_Ind`). The "above" form of completeness forces the other inclusion: for EVERY well formed annotated block, `ind_movable = true` must imply that the test accepts its erasure. So the test must accept the erasure of every clause of `ind_movable`, and B2 must then hold for every clause.
+
+### 149.2 The present witness is not canonical
+
+The witness is existential at every level and nothing in its construction controls annotations:
+
+1. `direct_inference_spec` (TemplateDirectCheck.v:399) is `∥ ∑ t T, typing Σ Γ t T * (trans t = raw) * (trans T = A) ∥`. Only the erasure of `t` is known.
+2. In `direct_apply_correct` (TemplateDirectCheck.v:734) the witness is `tApp na sa sb A B f a` where `tProd na sa sb A B` is the surface core of a head `H` given by `direct_product_view_total`, which only states `typing Σ Γ H (tSort s)`, a conversion from the inferred type, and the erasure of `H`. `H` comes from the conversion model contract, which rests on `DeepNormalizationIn` (PCUICNormalCertificate.v:1108), an assumption that returns some normal form certificate. The annotations `sa sb A B` of the application are therefore fixed only up to conversion, and its sorts only up to `eq_sort Σ`.
+3. In `direct_check_correct` (TemplateDirectCheck.v:462) the witness is the output of `PCUICRaiseLift.raise_lift`, a term or a lift of it, whose stored sorts come from `annotated_typing_boundary` (an existential sort).
+4. Telescopes go through `direct_surface_context_correct` (TemplateDirectDeclarationCheck.v:356), which strips the outer lift of each entry type (`source_surface_core`) and stores an existential `decl_sort`. This gives `not_up` on parameter and index types (`inductive_surface`), and nothing below the head.
+
+A sort fixed only up to `eq_sort Σ` matters as soon as the block's constraints equate a universe variable with a closed universe (for example a constraint `u <= Set`): a witness may then store `Type@{u}` where the canonical annotation stores `Set`, and `closedu 0` or a syntactic `eqb` of sorts fails on it.
+
+### 149.3 Clause by clause
+
+For each clause of `ind_movable` (PCUICCumulativitySpec.v:1044), whether the erasure forces the annotated shape (so that ANY witness has it), or whether a changed witness can be obtained by replacing one type by a convertible one and transporting the rest of the declaration by context conversion.
+
+| Clause | Erased shape | Forced by the erasure | Local change of witness |
+|---|---|---|---|
+| `entry_movable`, sort entry | `tSort s` | yes, by `trans_sort_inv` and `not_up` | not needed |
+| `entry_movable`, variable entry | `tRel j` | yes, by `trans_rel_inv` and `not_up` | not needed |
+| `entry_movable`, arity entry `tProd _ sA sB (tRel j) (tSort l)` with `sA` the sort of entry `j` and `sB = Sort.super l`, syntactically | `tProd na (tRel j) (tSort l)` | no: the domain may be `tUp lA s' (tRel j)`, the codomain a lift of `tSort l`, and `sA`, `sB` are fixed up to `eq_sort Σ` only | not by a conversion: `forall _ : tUp lA s' X, Type l` and `forall _ : X, Type l` are not convertible (the variable `P` they declare has two different domains), so the later entries and the fields `P x` must be elaborated again |
+| `entry_sort_ok` | product entry | yes: a product whose codomain is a sort is typed at a sort that is not `SProp` (reasoned, lemma not written) | not needed |
+| `entry_movable`, last clause `closedn 0 ty && closedu 0 ty` | closed term without universe variable | only for `tInd j []` without argument; no for any type with an application, a lift, a binder or an argument, by 149.2 | needs statement S of 149.4 |
+| `field_ok`, variable field | `tRel j` | yes if `not_up` is established for field types (today `inductive_surface` gives it for parameters and indices only) | easy |
+| `field_ok`, own occurrence, arguments syntactically `tRel` | `mkApps (tInd i u) rels` | no: an argument may be `tUp s s' (tRel j)` with `eq_sort Σ s s'` | yes: `conv_up_refl` gives a conversion to the unlifted argument at the same sort, then congruence of `tInd` and context conversion for the later fields |
+| `arity_field_ok`, `tApp na sA sB (tRel jA) (tSort l) (tRel jP) x` with the four annotations equal to those of the declared entry, `x` closed without universe variable | `mkApps (tRel jP) [x]` | no (149.2 item 2), and `x` falls under the generic clause | annotations: yes, by conversion once the arity entry is canonical; `x`: needs S |
+| `field_ok`, first clause `closedn k ty && closedu 0 ty` | term over the earlier fields without universe variable | no | needs S |
+| `index_ok`, first clause | same | no | needs S |
+| `index_ok`, parameter | `tRel j` | yes given `not_up` on the index | easy |
+| `eta_record`, `isCoFinite`, `ind_projs = []`, `other_entry`, no let entry | read from data the erasure keeps | yes | not needed |
+
+The variance condition of `on_inductive` is not an obstacle to a change of witness: `pcuic_inductive_variance_ok` (PCUICAst.v:1014) goes through `irr_free`, which reads no annotation of `tUp`, `tUpA`, `tApp`, `tProd` or `tLambda` and no `decl_sort`, so it has the same value on two annotated declarations with the same erasure (reasoned from the text of `irr_free`, PCUICAst.v about line 925).
+
+### 149.4 The statement that B2 needs
+
+Three clauses (closed entry, closed field, closed index) and the argument of an arity field accept ARBITRARY terms. For them B2 is exactly:
+
+S. If `Σ ;;; Γ |- t : T`, the erasure `trans t` has no universe variable, and the variables free in `t` have types without universe variable, then there is `t'` with `closedu 0 t' = true`, `trans t' = trans t` and `Σ ;;; Γ |- t =s t' : T`.
+
+and, for the arity entry, a second elaboration of everything that mentions the entry.
+
+I could not derive S from what the tree proves, and I do not claim it false. What I found:
+
+1. S is not a property of the present witness (149.2), and it is not a consequence of statements about erasure alone: with a block constraint that equates `u` and `Set`, `tUp Set Type@{u} nat` and `tUp Set Set nat` have the same erasure, the same type up to conversion, and only one is `closedu`.
+2. A proof of S by induction on the typing of `t` is an elaboration: at `tUp s s' A` the target `s'` is not visible in the erasure of the node, it is fixed by the place where the node stands, so the induction needs a checking mode and an inference mode; at an application it needs a product head of a `closedu` type that is itself `closedu`, that is, a head obtained by a reduction that preserves `closedu`. The tree's source of heads is `DeepNormalizationIn`, whose text gives a normal form certificate and a conversion, with no control of the sorts stored in the normal form. The text of an open assumption may not change (hard rule), so S would have to be proved without it, by a canonical elaboration with its own argument of termination, or the correctness of the whole term checker (TemplateDirectCheck.v, TemplateDirectCheckEliminations.v, TemplateDirectCheckApplication.v, TemplateDirectConstructorCheck.v, the conversion model contract of TemplateDirectConversionModel.v, about 6000 lines) would have to be restated with an invariant "the witness of a term without universe variable is `closedu`", which meets the same normalization step in `direct_product_view_total`.
+3. A substitution of the universe variables by closed universes proves S when the block's constraints have a closed solution over the global levels, and such a solution need not exist: with global levels `g1 < g2` and block constraints `g1 < u < g2` no closed universe expression is provably strictly between `g1` and `g2`.
+
+So the exact shapes at which B2 stops are:
+
+- a parameter or index entry `x : ty`, a field `x : ty` and a constructor index `t` accepted by the clause `closedn _ _ && closedu 0 _` whenever the term has at least one hidden annotation (any application, lift, product or abstraction, any inductive with an argument): smallest instance, the entry `x : list@{Set} nat`, whose witness argument is a lift of `nat` whose stored sorts are known up to `eq_sort Σ` only;
+- the arity entry `P : forall _ : X, Type l`, whose witness domain may be a lift and whose replacement is not a conversion.
+
+The first is not shown impossible; it is shown to need S, which is a theorem of the size of a second correctness proof of the elaborator and whose provability from the assumptions as stated is in doubt at the normalization step. Under the coordinator's instruction ("if B2 cannot hold even with a changed witness, stop with the exact entry shape") I stop here rather than start that development unannounced, and I do not fall to another route.
+
+### 149.5 The remark on `conv_up_up` (not implemented, possible later extension)
+
+Checked on the rule texts only. The entry `x : tUp Set Type@{u} nat` of block T2 (note 146.2) is excluded by `closedu 0`. It does look raisable: by `conv_up_up` (PCUICCumulativitySpec.v:1705), `tUp Type@{u} Type@{u'} (tUp Set Type@{u} nat)` is convertible to `tUp Set Type@{u'} nat` at `tSort Type@{u'}`, which is the entry of T2 at `u'`. So an argument `a` of the entry at `u` would be related to an argument at `u'` through a lift of its TYPE, which is the situation of a sort entry one level down: the argument walks need a third relation "the same term up to a lift of its type" next to "equal" and "lifted", and `up_shape` has no such case for a term that is not a type. So the exclusion is a limit of the grammar and not an obstruction of principle, as the coordinator supposed, but lifting it is a change of `entry_chain`, `up_shape` and `movable_ctx_inst`, not of `entry_movable` alone.
+
+### 149.6 What this suggests (for the coordinator, nothing taken)
+
+The clauses that block B2 are exactly those where `ind_movable` reads a hidden annotation: `closedu 0` on an arbitrary term, and the syntactic `eqb` of stored sorts in the arity entry and the arity field. Two ways out exist and neither is mine to take:
+
+- E (specification, a narrowing of route C of note 147): make these clauses read the erasure only, that is, replace `closedu 0 ty` by "no universe variable in the instances and sorts that the erasure keeps" and compare the stored sorts of the arity entry by `eq_sort Σ` or not at all. Then `ind_var` is a function of the erasure, B1 and B2 are both immediate, and the cost moves to pcuic: `PCUICIndMovable.movable_ctx_inst` and the walks use `closedu 0 ty` to get `ty@[u] = ty` syntactically, and would have to work with `ty@[u]` convertible to `ty@[u']` up to lifts, which is the extension of 149.5 applied to every closed entry. This changes notes 126, 127, 130 and 137 and the rule guard of `conv_up_Ind`.
+- F (proof): prove S. Before any estimate, the first thing to settle is whether a `closedu` product head can be obtained without `DeepNormalizationIn`.
+
+A narrower Template test alone is not a way out: by 149.1 the "above" form of completeness needs the test to accept the erasure of every movable block, so the test cannot drop a clause that `ind_movable` keeps.
+
+### 149.7 Consequences
+
+Nothing of task 1 is implemented: no field `template_instance_mask`, no masked test, no restated lemma. The safechecker is as at the handoff commit `4badf45e0`: only the group `pcuic-typechecker` compiles, `TemplateConversionFoundations.v` stops at `template_iota_instance_agreement`. The two set model renaming files, `UntypedFixCompleteness.v`, the tests, the `typing` target and the gate depend on a green safechecker and are not started.
 
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
