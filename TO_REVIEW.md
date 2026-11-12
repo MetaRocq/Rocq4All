@@ -12237,6 +12237,32 @@ Proved, with `wf Σ` only and no movability hypothesis:
 under `forall l, eq_sort Σ l@[u] l@[u']`, `forall l, wf_sort Σ l@[u] -> wf_sort Σ l@[u']`, and a telescope
 without let entries.
 
+## 153. The erased test as a module beside the current one; shape lemmas after the collapse (decided, to review, 2026-11-13)
+
+### 153.1 `Er`: the text of note 150.2, not yet the definition the rules use
+
+`pcuic/theories/PCUICErasedMovableTest.v` holds, in a module `Er`, the definitions of note 150.2 verbatim
+(`first_order`, `entry_movable`, `movable_tel`, `arity_field_ok`, `field_ok`, `fields_ok`, `other_entry`,
+`index_ok`, `ctor_movable`, `ind_movable`), with `Er.entry_movable_ea` and `Er.first_order_subst_instance`
+(`first_order k e = true -> e@[u] = e`). `conv_up_Ind` and `conv_Construct_irr` still read the OLD
+`ind_movable` of `PCUICCumulativitySpec.v`: no rule and no statement changed in this commit. The lemmas
+over the new test are proved against `Er` first, with pcuic green, and the switch (replace the text in the
+spec, drop the module) is one later step.
+
+### 153.2 Shape lemmas (under the normalization and injectivity assumptions)
+
+`pcuic/theories/Conversion/PCUICErasedMovable.v`, section with `hNorm` and `hInj`:
+`upA_not_sorted` (`tUpA T s' f : tSort s -> False`), `sorted_ea_sort`
+(`T : tSort s -> ea T = tSort l -> up_core T = tSort l`), `sorted_ea_rel`, `sorted_ea_arity`
+(`ea T = tProd n a b (tRel j) (tSort l)` gives `up_core T = tProd na sA sB D C` with
+`up_core D = tRel j` and `up_core C = tSort l`). They are what makes the classification of
+`entry_chain_e` (on `up_core`, note 152.5) agree with the classification of `Er.entry_movable` (on `ea`)
+on a typed telescope. They need the two assumptions because excluding an arity lift at a type position
+goes through `chain_prod_sort_absurd`.
+
+Consequence for the order of files (note 151.3 stands): every lemma that reads the erased test on a typed
+entry comes after `PCUICChainCollapse.v`.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.

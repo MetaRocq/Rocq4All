@@ -39,6 +39,7 @@ theories/PCUICInductiveRenamingFacts.v
 theories/PCUICGuard.v
 theories/PCUICEraseAnnotations.v
 theories/PCUICCumulativitySpec.v
+theories/PCUICErasedMovableTest.v
 theories/PCUICPositivityReduction.v
 theories/PCUICTyping.v
 theories/PCUICPositivityDefault.v
