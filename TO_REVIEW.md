@@ -10111,6 +10111,63 @@ re-established yet.
 - Making the view compare the arguments of two nodes at one sort directly
   by conversion: false, as the counterexample shows.
 
+## 141. The instance premise of `dn_iota` is masked on a movable block (decided, to review, 2026-11-12)
+
+This is the relaxation announced in notes 129.3 and 132.5. It changes one
+premise of one declarative rule; no root statement and no open assumption
+changes.
+
+### 141.1 What changed and why
+
+A match whose scrutinee is a constructor built at a lower instance of a
+movable block (`ind_var = Some v`) is well typed: the scrutinee
+`tConstruct i k u args` stands at `tInd i p.(puinst) ..` by
+`conv_up_Ind`, where `u` and `p.(puinst)` differ at irrelevant levels
+only. The old premise demanded equal instances, so such a match had no
+normal derivation, and the normalization assumption would have been
+false on it.
+
+Old premise of `dn_iota` (`pcuic/theories/Conversion/PCUICDeepNormal.v`):
+
+    normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst)) = true
+
+New premise:
+
+    iota_instance_eqb Σ ci.(ci_ind) mdecl idecl u p.(puinst) = true
+
+with the new definition, in the same file:
+
+    Definition iota_instance_eqb {cf} (Σ : global_env_ext) (i : inductive)
+        mdecl idecl (u u' : Instance.t) : bool :=
+      match ind_var i mdecl idecl with
+      | Some v => normal_form_eqb Σ (masked_instance v u) (masked_instance v u')
+      | None => normal_form_eqb Σ (normal_instance u) (normal_instance u')
+      end.
+
+For a block with `ind_variance = None` (all Lean blocks), and for any
+block that is not movable, `ind_var` is `None` and the premise is the old
+one, unchanged. The old premise implies the new one
+(`iota_instance_eqb_of_normal`), so every derivation built before is
+still built.
+
+Soundness of the certified rule does not use this premise: `C.dn_iota`
+carries the typing of the scrutinee and of the match, and
+`iota_step_comparison_injective` reads the instances off the typing
+(note 132.6).
+
+### 141.2 Not changed
+
+`dn_proj` keeps the unmasked comparison. A block with primitive
+projections is never movable (note 131), so the two comparisons coincide
+on it and no relaxation is needed.
+
+### 141.3 Rejected
+
+- Dropping the premise: it would change the rule on a block with no
+  variance, and such blocks must behave exactly as before.
+- Masking by `ind_variance` in place of `ind_var`: this would relax the
+  rule on coinductive blocks and records, which note 134 keeps rigid.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
