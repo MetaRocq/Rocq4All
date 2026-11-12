@@ -16,11 +16,10 @@ Module Er.
 
 (** Inductive types and constructors at universe closed instances, applied
     to such terms, and variables below [k]. *)
-Fixpoint first_order (k : nat) (e : term) : bool :=
+Definition first_order (k : nat) (e : term) : bool :=
   match e with
   | tRel j => Nat.ltb j k
-  | tInd _ uj args | tConstruct _ _ uj args =>
-    closedu_instance 0 uj && forallb (first_order k) args
+  | tInd _ uj [] | tConstruct _ _ uj [] => closedu_instance 0 uj
   | _ => false
   end.
 
@@ -123,19 +122,32 @@ Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
 Lemma entry_movable_ea pre ty ty' : ea ty = ea ty' -> entry_movable pre ty = entry_movable pre ty'.
 Proof. unfold entry_movable. intros ->. reflexivity. Qed.
 
-(** A first order erasure does not change under an instance. *)
+(** An accepted closed erasure does not change under an instance. *)
 Lemma first_order_subst_instance u k e : first_order k e = true -> e@[u] = e.
 Proof.
-  revert k. induction e using PCUICInduction.term_forall_list_ind; intros k0 h; try discriminate h.
-  - reflexivity.
-  - cbn in h |- *. apply andb_true_iff in h as [hu ha]. f_equal.
-    + apply closedu_subst_instance_instance. exact hu.
-    + clear hu. induction X; cbn in *; [reflexivity|].
-      apply andb_true_iff in ha as [h1 h2]. f_equal; [exact (p _ h1)|exact (IHX h2)].
-  - cbn in h |- *. apply andb_true_iff in h as [hu ha]. f_equal.
-    + apply closedu_subst_instance_instance. exact hu.
-    + clear hu. induction X; cbn in *; [reflexivity|].
-      apply andb_true_iff in ha as [h1 h2]. f_equal; [exact (p _ h1)|exact (IHX h2)].
+  destruct e; try discriminate; cbn; [reflexivity| |].
+  all: match goal with |- context [match ?l with _ => _ end] => destruct l end; try discriminate.
+  all: intro h; cbn; f_equal; apply closedu_subst_instance_instance; exact h.
+Qed.
+
+Lemma entry_movable_inv pre ty : entry_movable pre ty = true ->
+  (∑ l, ea ty = tSort l)
+  + (∑ j lA, (ea ty = tRel j) × (nth_error pre j = Some (tSort lA)))
+  + (∑ n a b j l lA, (ea ty = tProd n a b (tRel j) (tSort l)) × (nth_error pre j = Some (tSort lA)))
+  + ((first_order 0 (ea ty) = true) × (forall l, ea ty <> tSort l)).
+Proof.
+  unfold entry_movable.
+  destruct (ea ty) eqn:E; intro h; try discriminate h.
+  all: try solve [right; split; [exact h|intros l0 e0; discriminate e0]].
+  - left; left; right.
+    destruct (nth_error pre n) as [[]|] eqn:hn; try discriminate h. eexists _, _. split; [reflexivity|exact hn].
+  - left; left; left. eexists; reflexivity.
+  - match goal with |- context [tProd _ _ _ ?D ?C] =>
+      destruct D; try discriminate h; destruct C; try discriminate h end.
+    left; right.
+    match goal with H : context [nth_error pre ?n] |- _ =>
+      destruct (nth_error pre n) as [[]|] eqn:hn; try discriminate h end.
+    eexists _, _, _, _, _, _. split; [reflexivity|exact hn].
 Qed.
 
 End Er.

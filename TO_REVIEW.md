@@ -12263,6 +12263,72 @@ goes through `chain_prod_sort_absurd`.
 Consequence for the order of files (note 151.3 stands): every lemma that reads the erased test on a typed
 entry comes after `PCUICChainCollapse.v`.
 
+## 154. The closed clause accepts argument free nodes only; obligation K becomes a chain (decided, to review, 2026-11-13)
+
+### 154.1 `first_order`, old and new text
+
+Old text (note 150.2):
+
+```coq
+Fixpoint first_order (k : nat) (e : term) : bool :=
+  match e with
+  | tRel j => Nat.ltb j k
+  | tInd _ uj args | tConstruct _ _ uj args =>
+    closedu_instance 0 uj && forallb (first_order k) args
+  | _ => false
+  end.
+```
+
+New text (`Er.first_order`, `pcuic/theories/PCUICErasedMovableTest.v`):
+
+```coq
+Definition first_order (k : nat) (e : term) : bool :=
+  match e with
+  | tRel j => Nat.ltb j k
+  | tInd _ uj [] | tConstruct _ _ uj [] => closedu_instance 0 uj
+  | _ => false
+  end.
+```
+
+Reason. Obligation R of note 150.4 is not false for a node with arguments, but its proof is a
+congruence over nested argument lists: `conv_Ind` and `conv_Construct` along the telescopes of
+arbitrary blocks, with lifts and arity lifts hidden inside the arguments, each stored sort compared by
+unicity of sorts. For an argument free node the two instances of the type have the SAME core under
+their lifts, and R is `chain_same_core` (`PCUICLiftTower.v`). Note 150.2 already says that wider
+classes come later, each with its own proof of R.
+
+Loss, beyond note 150.10: a closed entry, field, index or arity field argument whose erasure is an
+inductive type or a constructor WITH arguments (`list nat`, `S O`, `@nil nat`). The closed items
+measured on the 14 variance blocks of the `typing` target (PROGRESS 256: `positive`, `N`, `Op2`,
+`nat`) are all argument free.
+
+### 154.2 K is not proved as stated; the raise goes through chains
+
+The text of K in note 150.4 asks for a canonical type `canon pre (ea ty)` and a CONVERSION
+`ty =s tUp s0 s (canon ..)`. The canonical arity cannot be a function of the erasure (its binder sorts
+are stored annotations), and the conversion collapses a tower of lifts, which needs unicity of sorts.
+What the consumers need is weaker and is what is proved: the argument of an entry at instance `u`
+is retyped at the entry at the upper instance through a CHAIN of types
+(`chain_retype`), built from `along_chain_to` / `along_chain_from` (lifts of a declared type, at an
+instance and a substitution), `prod_cod_chain_of` and `prod_dom_chain_of`
+(`pcuic/theories/Conversion/PCUICProductChains.v`: a chain of codomains, or of domains under a sort
+codomain, gives a chain of products). These two lemmas use the normalization and injectivity
+assumptions (unicity of sorts).
+
+### 154.3 The raised argument
+
+`raise_arg_e` (`pcuic/theories/Conversion/PCUICErasedRaise.v`) reads the declared type through
+`up_core`: a sort entry gives `tUp l@u l@uJ a`; an arity entry `tProd na sA sB D C` (cores `tRel _`
+and `tSort l`) gives `tUpA (tProd na sA@uJ (super l@u) (subst0 sJ D@[uJ]) (tSort l@u)) l@uJ a`;
+otherwise `a`. One lift at most, so `up_shape` in `conv_up_Ind` keeps its text.
+
+### 154.4 Open: terms with an accepted erasure
+
+A constructor index or the argument of an arity field is a TERM; its erasure hides lifts that, after
+instantiation, are not excludable (`eq Type nat nat`). The plan is to exclude them in the generic
+context of the declaration (`on_cindices`), by the absurdity of a chain from a sort or a product to a
+type whose core is a variable or an inductive type. Not proved yet.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
