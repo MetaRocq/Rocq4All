@@ -120,6 +120,7 @@ theories/Conversion/PCUICIndMovable.v
 theories/Conversion/PCUICArityRaise.v
 theories/Conversion/PCUICRaiseJoin.v
 theories/Conversion/PCUICQuotReductRetyping.v
+theories/Conversion/PCUICErasedMovable.v
 theories/Conversion/PCUICComputationalNormalSound.v
 theories/Conversion/PCUICComputationalReductionTyping.v
 theories/Conversion/PCUICComputationalNormalComparison.v

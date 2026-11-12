@@ -12059,6 +12059,85 @@ Definition ind_var (i : inductive) (mdecl : mutual_inductive_body) (idecl : one_
   if ind_movable i mdecl idecl then mdecl.(ind_variance) else None.
 ```
 
+## 151. Obligations of note 150: A1 is proved; K and R meet a dependency cycle at the telescope entries (decided, to review, 2026-11-13)
+
+### 151.1 A1 is true
+
+`pcuic/theories/Conversion/PCUICErasedMovable.v` (new file) proves, under the two open assumptions
+`DeepNormalizationIn Σ` and `DeepTypeCtorInjStatement Σ` taken as section arguments (note 150.10 (a)):
+
+```coq
+Lemma app_annotations_chain Γ na sA sB A B na' sA' sB' A' B' f a s s' :
+  Σ ;;; Γ |- tApp na sA sB A B f a : tSort s ->
+  Σ ;;; Γ |- tApp na' sA' sB' A' B' f a : tSort s' ->
+  Chain Σ Γ (tApp na sA sB A B f a) (tApp na' sA' sB' A' B' f a).
+```
+
+The proof is `conv_app_step` (`PCUICQuotReductRetyping.v`, already in the tree) at the two types of `f`,
+which unicity of typing relates by a chain. So arity fields are not sent back: the case where the two
+codomains differ by a lift is covered.
+
+### 151.2 K and R are not false, but they are not local lemmas
+
+Once `entry_movable` reads the erasure only, every fact of the form "the stored annotation is the one
+typing forces" is a fact of sort unicity. This already holds with no tower of lifts at all. For an arity
+entry `f : tProd na sA sB (tRel j) (tSort l)` the old test read
+
+```coq
+  | tProd _ sA sB (tRel j) (tSort l) =>
+    match nth_error pre j with
+    | Some (tSort lA) => eqb sA lA && eqb sB (Sort.super l)
+```
+
+and the raise of the argument (`tUpA`, then `conv_up_dom`) used these two syntactic equalities. With the
+test of 150.2 typing gives only `tRel j : tSort sA` and `tRel j : tSort lA`, and `tSort l : tSort sB` and
+`tSort l : tSort (Sort.super l)`. The equalities `eq_sort sA lA` and `eq_sort sB (Sort.super l)` are then
+instances of `sort_of_type_compare` (`PCUICChainCollapse.v`), which rests on `chain_collapse` and on the two
+open assumptions. The same holds for a tower in the codomain (`type_UpA` wants a syntactic arity, and
+`conv_up_Prod`, `conv_up_up` match the middle sort syntactically) and for excluding a root `tUpA` over an
+entry whose erasure is a sort (`chain_prod_sort_absurd`).
+
+The cycle: `movable_ctx_inst` (`PCUICIndMovable.v`) is used by `indV_upper_core` and `indV_upper` in
+`PCUICNormalSound.v`, and `PCUICNormalSound.v` is imported by `PCUICChainCollapse.v`, where
+`sort_of_type_compare` is proved. So K cannot be used where its consumer stands today.
+
+Consequences for the texts of 150.4:
+1. `canon` is not a function of `(pre, ea ty)`: the binder sorts of the canonical arity are stored sorts.
+   It is a function of the annotated type.
+2. K as a conversion, and R for a `first_order` type that has arguments, need the two open assumptions.
+   Only the movement of a TERM through a tower of lifts is free of them (`type_Lower` with
+   `inversion_tUp`, back by `type_Raise`), and R for an erasure `tInd j uj []`.
+
+### 151.3 Decision: split `PCUICNormalSound.v`, let the entry lemmas take the two assumptions
+
+Measured: `PCUICChainCollapse.v` uses no name of `PCUICNormalSound.v` defined after line 8651
+(`ind_typing_consistent`), and `indV_upper_core` starts at line 8666. So the cycle is broken by a split:
+
+1. `PCUICNormalSound.v` keeps its first part, statements unchanged, free of assumptions.
+2. `movable_ctx_inst`, `raise_args_ind_to`, `raise_args_ind`, `conv_Ind_irr_upper` move after
+   `PCUICChainCollapse.v` and take the two assumptions.
+3. A new file holds `indV_upper_core` to `deep_normal_comparison_sound`, in a section with the two
+   assumptions.
+
+Statements that change (old text: no assumption; new text: the same conclusion with
+`(hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)` added):
+`normal_derivation_comparison_sound`, `deep_normal_comparison_sound`, and the four lemmas of item 2.
+Every file that uses them already holds both assumptions in a section, and
+`comp_deep_normal_comparison_sound` already takes them. No root theorem of the safechecker may gain a
+hypothesis from this: to be checked at the gate on the statement of each root, not on its axioms only.
+
+The alternative, keeping the entry lemmas free of assumptions, admits no arity entry at all, hence drops
+`sigT` and `ex`, against the ruling that note 126 extends to arities.
+
+### 151.4 Telescope entries inside `PCUICChainCollapse.v`
+
+`args_chain_trans` and `args_chain_of_conv` stand before `chain_collapse`, so they cannot use sort
+unicity. They are to be redone on the erased shapes with the free movement of terms through towers and
+`conversion_retype`. If a `first_order` entry with arguments cannot be handled there, telescope ENTRIES
+are restricted to closed nodes without arguments (`tInd j uj []`), and the full `first_order` class is
+kept for FIELDS. Measured on the 14 variance blocks (150.10 (c)): no block is lost by that restriction.
+This item is open until the proofs are written.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
