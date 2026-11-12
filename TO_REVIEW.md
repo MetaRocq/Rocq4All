@@ -12412,6 +12412,62 @@ form.
   declared telescope at the upper instance (`ctx_inst`, both in the left
   context). The caller gets them from `movable_ctx_inst_e`.
 
+## 156. Open point 154.4: a term with an accepted erasure, at the type of an index or of an arity argument, carries no lift (decided, to review, 2026-11-13)
+
+### 156.1 Decision
+
+Point 154.4 is settled by a PROOF, not by a change of the test. The test
+reads the erasure only, so it cannot see a lift; no text of the test
+changes.
+
+### 156.2 Statements proved (`pcuic/theories/Conversion/PCUICErasedFieldRetyping.v`; assumptions `wf Σ`, `DeepNormalizationIn Σ`, `DeepTypeCtorInjStatement Σ`)
+
+```coq
+Definition atom (X : term) : bool :=
+  match X with tRel _ | tInd _ _ _ => true | _ => false end.
+
+Lemma chain_former_atom_absurd {Γ W X s0} :
+  (match W with tSort _ | tProd _ _ _ _ _ => True | _ => False end) ->
+  typing Σ Γ W (tSort s0) -> atom X = true -> whnf Σ Γ X -> Chain Σ Γ W X -> False.
+
+Lemma no_lift_at_atom {Γ t T X k} :
+  typing Σ Γ t T -> Chain Σ Γ T X -> atom X = true -> whnf Σ Γ X ->
+  Er.first_order k (ea t) = true -> ea t = t.
+```
+
+A lift `tUp s s' A` has a sort for type and an arity lift `tUpA P K f` has a
+product for type; neither is related by a chain to a variable that is not a
+let or to a node of an inductive type. So a term whose erasure is a
+variable or an argument free node, typed at such a type, is its own
+erasure.
+
+### 156.3 Where it applies
+
+The context in which the parameters and the fields are variables is
+`Γ ,,, cstr_telescope i mdecl cdecl u`, well formed IN `Σ` by
+`conv_boundary_cstr_telescope`; no change of global environment is needed,
+so the two assumptions on `Σ` apply. There:
+
+- a constructor index is typed at the declared type of its index entry,
+  whose erasure the test restricts (`other_entry` and `entry_movable`) to a
+  variable or an argument free node;
+- the argument `x` of an arity field `P x` is typed at the domain of the
+  type of `P`, related by a chain to the domain of the declared type of the
+  parameter, whose erasure is a variable.
+
+### 156.4 What the lemma does not cover (not a loss of the test, work left)
+
+- The HEAD of an arity field may carry arity lifts: `tApp (tUpA P K (tRel jP)) x`
+  is typable and erases to `tApp (tRel jP) x`. It is not excluded; it is
+  related by a chain to the application of the core
+  (`conv_upA_beta` then a lowering).
+- The arguments of an occurrence of the block itself in a field (clause
+  `own_occurrence`) erase to the parameters; an argument at a sort
+  parameter may be a tower of lifts over the variable (for instance the
+  trivial lift `tUp l l A`). The two nodes are then related through the
+  entry relation of their arguments (`args_chain_e`), not literally equal
+  to the nodes over the parameters. Not proved yet.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
