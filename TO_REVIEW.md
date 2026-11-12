@@ -12468,6 +12468,91 @@ so the two assumptions on `Σ` apply. There:
   entry relation of their arguments (`args_chain_e`), not literally equal
   to the nodes over the parameters. Not proved yet.
 
+## 157. The block's own occurrence in a field is accepted only under plain parameters (decided, to review, 2026-11-13)
+
+**157.1 What changes.** In the erased test (module `Er` of
+`pcuic/theories/PCUICErasedMovableTest.v`, not yet the test of the
+specification) the flag `own`, which allows a field whose type is the block
+itself at its parameters, was "the block has no index". Old text, inside
+`Er.ind_movable`:
+
+```
+&& forallb (ctor_movable (match idecl.(ind_indices) with [] => true | _ => false end)
+     i mdecl) idecl.(ind_ctors)
+```
+
+New text:
+
+```
+Definition own_entry (ty : term) : bool :=
+  match ea ty with
+  | tSort _ => true
+  | tInd _ uj [] => closedu_instance 0 uj
+  | _ => false
+  end.
+
+Definition own_params (mdecl : mutual_inductive_body) (idecl : one_inductive_body) : bool :=
+  match idecl.(ind_indices) with
+  | [] => forallb (fun d => match d.(decl_body) with Some _ => false | None => own_entry d.(decl_type) end)
+            mdecl.(ind_params)
+  | _ :: _ => false
+  end.
+
+... && forallb (ctor_movable (own_params mdecl idecl) i mdecl) idecl.(ind_ctors)
+```
+
+**157.2 Why.** The test reads the erasure of the field type, so the field
+`tInd i X args0` is only known to have arguments that ERASE to the parameter
+variables. Each argument may carry lifts: at a sort parameter a trivial tower
+`tUp l l' A` with `l` and `l'` equal sorts, at an arity parameter a `tUpA`.
+The retyping of the fields needs the node at these arguments to be convertible
+to the node at the parameter values. This is proved
+(`own_core_conv` in `Conversion/PCUICErasedFieldRetyping.v`) when every
+parameter entry is a sort (the tower is trivial by sort unicity and antisymmetry,
+`tower_var_conv`, rule `conv_up_refl`) or a closed node without argument (a lift
+at such a type is absurd, `atom_var_literal`). It is not proved at an arity
+parameter (it would need an eta argument for a trivial arity lift) nor at a
+parameter whose type is an earlier parameter (the instantiated type is then an
+arbitrary type of the ambient context, where a lift cannot be refuted).
+
+**157.3 What is lost in phase 1.** A block with a recursive field is not
+movable as soon as one of its parameters is an arity or has a variable type.
+Concrete blocks:
+
+```
+Inductive dlist (A : Type) (P : A -> Type) :=
+| dnil | dcons : forall a : A, P a -> dlist A P -> dlist A P.
+
+Inductive t (A : Type) (a : A) := c : t A a -> t A a.
+```
+
+`list`, `option`, `prod`, `sigT`, `ex` and a `vector` like block without index
+are unaffected (`sigT` and `ex` have an arity parameter and no recursive
+field). The Template test must mirror the flag.
+
+**157.4 Statements proved** (section with `wfΣ`, `hNorm`, `hInj`):
+
+```
+Lemma tower_var_leq t : forall Γ σ k u j s r,
+  ea t = tRel j ->
+  typing Σ Γ (subst σ k t@[u]) (tSort s) -> typing Σ Γ (subst σ k (tRel j)) (tSort r) ->
+  leq_sort Σ r s.
+Lemma tower_var_conv t : forall Γ σ k u j s r,
+  ea t = tRel j ->
+  typing Σ Γ (subst σ k t@[u]) (tSort s) -> typing Σ Γ (subst σ k (tRel j)) (tSort r) ->
+  eq_sort Σ r s ->
+  conv Γ (subst σ k t@[u]) (subst σ k (tRel j)) (tSort s).
+Lemma own_core_conv {Γ i mdecl idecl u} {fs ps : list term} {args0 S} :
+  declared_inductive Σ i mdecl idecl ->
+  Er.own_params mdecl idecl = true ->
+  #|ps| = #|mdecl.(ind_params)| ->
+  is_rels #|fs| #|mdecl.(ind_params)| (map ea args0) = true ->
+  ctx_inst (typing Σ) Γ (List.rev ps) (List.rev (subst_instance u mdecl.(ind_params))) ->
+  typing Σ Γ (tInd i u (map (fun t => subst0 (fs ++ ps) t@[u]) args0)) (tSort S) ->
+  convSpec0 typing Σ Γ (tInd i u (map (fun t => subst0 (fs ++ ps) t@[u]) args0))
+    (tInd i u (List.rev ps)) (tSort S).
+```
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.

@@ -105,6 +105,22 @@ Definition ctor_movable (own : bool) (i : inductive) (mdecl : mutual_inductive_b
   fields_ok own i mdecl 0 (List.rev cdecl.(cstr_args))
   && forallb (index_ok mdecl #|cdecl.(cstr_args)|) cdecl.(cstr_indices).
 
+(** A parameter entry under which the block's own occurrence is accepted:
+    its erased type is a sort or a closed node without argument. *)
+Definition own_entry (ty : term) : bool :=
+  match ea ty with
+  | tSort _ => true
+  | tInd _ uj [] => closedu_instance 0 uj
+  | _ => false
+  end.
+
+Definition own_params (mdecl : mutual_inductive_body) (idecl : one_inductive_body) : bool :=
+  match idecl.(ind_indices) with
+  | [] => forallb (fun d => match d.(decl_body) with Some _ => false | None => own_entry d.(decl_type) end)
+            mdecl.(ind_params)
+  | _ :: _ => false
+  end.
+
 Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
     (idecl : one_inductive_body) : bool :=
   if eta_record idecl then false else
@@ -113,8 +129,7 @@ Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
   | [] =>
     movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
     && forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices)
-    && forallb (ctor_movable (match idecl.(ind_indices) with [] => true | _ => false end)
-         i mdecl) idecl.(ind_ctors)
+    && forallb (ctor_movable (own_params mdecl idecl) i mdecl) idecl.(ind_ctors)
   | _ :: _ => false
   end.
 

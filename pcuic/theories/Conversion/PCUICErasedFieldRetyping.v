@@ -382,5 +382,122 @@ Proof.
       (chain_trans (typing_unique wfΣ _ _ _ _ h2 h) ch)).
 Qed.
 
+(** The arguments of an own occurrence, read against a telescope whose
+    entries are sorts or closed nodes, convert to the parameter values. *)
+Lemma own_args_rconv (tel : context) : forall Γ σ u s1 s2 args0 vals,
+  forallb (fun d => match d.(decl_body) with Some _ => false | None => Er.own_entry d.(decl_type) end)
+    tel = true ->
+  ctx_inst (typing Σ) Γ (map (fun t => subst0 σ t@[u]) args0) (subst_telescope s1 0 tel@[u]) ->
+  ctx_inst (typing Σ) Γ vals (subst_telescope s2 0 tel@[u]) ->
+  All2 (fun t v => ∑ j, (ea t = tRel j) × (v = subst0 σ (tRel j))) args0 vals ->
+  All2 (rconv (Σ := Σ) Γ) (map (fun t => subst0 σ t@[u]) args0) vals.
+Proof.
+  induction tel as [|d tel0 ih]; intros Γ σ u s1 s2 args0 vals hm h1 h2 ha.
+  - cbn in h1, h2. depelim h1. depelim h2. destruct args0; [|discriminate]. constructor.
+  - cbn [forallb] in hm. apply andb_true_iff in hm as [hd hm].
+    destruct d as [na [b|] ty sd]; cbn in hd; [discriminate|].
+    rewrite subst_instance_cons subst_telescope_cons in h1.
+    rewrite subst_instance_cons subst_telescope_cons in h2.
+    destruct args0 as [|t args0]; [cbn in h1; depelim h1|].
+    destruct vals as [|v vals]; [depelim ha|].
+    depelim ha. destruct s as [j [ej ev]].
+    cbn in h1, h2. depelim h1. depelim h2.
+    match goal with h : _ ;;; _ |- subst0 σ t@[u] : _ |- _ =>
+      assert (ht : Σ ;;; Γ |- subst0 σ t@[u] : subst s1 0 ty@[u]) by exact h; clear h end.
+    match goal with h : _ ;;; _ |- v : _ |- _ =>
+      assert (hv : Σ ;;; Γ |- v : subst s2 0 ty@[u]) by exact h; clear h end.
+    rewrite -(subst_app_telescope [_] s1 0) in h1.
+    rewrite -(subst_app_telescope [_] s2 0) in h2.
+    cbn [map]. constructor; [|exact (ih _ _ _ _ _ _ _ hm h1 h2 ha)].
+    destruct (annotated_typing_boundary ht) as [S1 hT1].
+    destruct (annotated_typing_boundary hv) as [S2 hT2].
+    pose proof (along_lower _ _ _ _ _ _ _ hT1 ht) as ht'.
+    pose proof (along_lower _ _ _ _ _ _ _ hT2 hv) as hv'.
+    unfold Er.own_entry in hd.
+    destruct (ea ty) eqn:E; try discriminate hd.
+    + rewrite (shape_sort wfΣ hNorm hInj hT1 _ E) in ht', hv'. cbn in ht', hv'.
+      subst v.
+      pose proof (tower_var_conv t _ _ _ _ _ _ _ ej ht' hv' ltac:(reflexivity)) as c.
+      intros A hA. exact (conversion_retype wfΣ c hA).
+    + destruct args; [|discriminate hd].
+      assert (hfo : Er.first_order 0 (ea ty) = true) by (rewrite E; exact hd).
+      rewrite (shape_atom wfΣ hNorm hInj hT1 hfo) in ht'.
+      pose proof (core_first_order hT1 hfo) as ec. rewrite ec E in ht'.
+      subst v.
+      assert (el : subst0 σ t@[u] = subst0 σ (tRel j)).
+      { eapply (atom_var_literal t _ _ _ _ _ _ _ ej ht').
+        - apply chain_nil.
+        - reflexivity.
+        - apply dn_whnf_ind. }
+      rewrite el.
+      intros A hA. exact (conv_Refl typing Σ Γ _ _ hA).
+Qed.
+
+Lemma conv_ctx_inst_of_rconv {Γ args args' Ξ} :
+  ctx_inst (typing Σ) Γ args Ξ ->
+  All2 (rconv (Σ := Σ) Γ) args args' ->
+  conv_ctx_inst (fun Δ t v A => convSpec0 typing Σ Δ t v A) Γ args args' Ξ.
+Proof.
+  intro h.
+  induction h as [|na sd t i inst Ξ' hi h ih|na sd b t inst Ξ' h ih] in args' |- *;
+    intro ha.
+  - depelim ha. constructor.
+  - depelim ha. constructor; [now auto|now auto].
+  - constructor. now auto.
+Qed.
+
+Lemma is_rels_own k n : forall (args0 : list term) (σ : list term),
+  is_rels k n (map ea args0) = true ->
+  All2 (fun t v => ∑ j, (ea t = tRel j) × (v = subst0 σ (tRel j)))
+    args0 (map (subst0 σ) (map ea args0)).
+Proof.
+  induction n as [|n ih]; intros [|a args0] σ h; cbn in h; try discriminate.
+  - constructor.
+  - destruct (ea a); discriminate.
+  - destruct (ea a) eqn:E; try discriminate.
+    apply andb_true_iff in h as [_ h]. cbn [map]. rewrite E.
+    constructor; [|exact (ih _ _ h)].
+    eexists; split; [exact E|reflexivity].
+Qed.
+
+(** The node of an own occurrence converts to the node at the parameter
+    values. *)
+Lemma own_core_conv {Γ i mdecl idecl u} {fs ps : list term} {args0 S} :
+  declared_inductive Σ i mdecl idecl ->
+  Er.own_params mdecl idecl = true ->
+  #|ps| = #|mdecl.(ind_params)| ->
+  is_rels #|fs| #|mdecl.(ind_params)| (map ea args0) = true ->
+  ctx_inst (typing Σ) Γ (List.rev ps) (List.rev (subst_instance u mdecl.(ind_params))) ->
+  typing Σ Γ (tInd i u (map (fun t => subst0 (fs ++ ps) t@[u]) args0)) (tSort S) ->
+  convSpec0 typing Σ Γ (tInd i u (map (fun t => subst0 (fs ++ ps) t@[u]) args0))
+    (tInd i u (List.rev ps)) (tSort S).
+Proof.
+  intros hd ho hl hr hps h.
+  destruct (PCUICAlphaAdmissible.inversion_tInd h) as (md' & id' & wfl & hd' & cu & hci).
+  destruct (declared_inductive_inj
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd')
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)) as [e1 e2].
+  subst md' id'.
+  unfold Er.own_params in ho. unfold ind_telescope in hci.
+  destruct (ind_indices idecl) eqn:Ei; [|discriminate ho].
+  cbn in hci. unfold app_context in hci. cbn in hci.
+  pose proof (is_rels_own _ _ _ (fs ++ ps) hr) as ha.
+  rewrite (is_rels_subst _ _ _ fs ps hr eq_refl ltac:(lia)) in ha.
+  rewrite -hl firstn_all in ha.
+  rewrite -(forallb_rev _ (ind_params mdecl)) in ho.
+  assert (hci' : ctx_inst (typing Σ) Γ (map (fun t => subst0 (fs ++ ps) t@[u]) args0)
+            (subst_telescope [] 0 (subst_instance u (List.rev (ind_params mdecl))))).
+  { rewrite subst_telescope_empty -rev_subst_instance. exact hci. }
+  assert (hps' : ctx_inst (typing Σ) Γ (List.rev ps)
+            (subst_telescope [] 0 (subst_instance u (List.rev (ind_params mdecl))))).
+  { rewrite subst_telescope_empty -rev_subst_instance. exact hps. }
+  pose proof (own_args_rconv _ _ _ _ _ _ _ _ ho hci' hps' ha) as hall.
+  refine (conversion_retype wfΣ _ h).
+  eapply (conv_Ind typing Σ Γ i u u _ _ mdecl idecl wfl hd cu cu).
+  - reflexivity.
+  - unfold ind_telescope. rewrite Ei. cbn. unfold app_context. cbn.
+    exact (conv_ctx_inst_of_rconv hci hall).
+Qed.
+
 End ErasedFieldRetyping.
 End AbstractPositivity.
