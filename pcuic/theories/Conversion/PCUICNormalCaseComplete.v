@@ -124,9 +124,9 @@ Proof.
   pose proof (normal_derivation_type_sorting Σ _ hB0) as tB0.
   destruct (chain_core_right wfΣ hNorm hInj tA0 whA notProd coreA tB0 whB ch0)
     as [[r [R [tC [wC conv]]]]|lifted];
-    [|exfalso; exact (deep_type_whnf_core_not_var core hA0 lifted)].
+    [|exfalso; exact (deep_type_whnf_core_not_var wfΣ core hA0 lifted)].
   destruct (deep_type_whnf_lift_core whB hB0) as [[_ hC]|lifted];
-    [|exfalso; exact (core_conv_var_node_absurd core hA0 whA wC tA0 tC conv lifted)].
+    [|exfalso; exact (core_conv_var_node_absurd wfΣ hInj core hA0 whA wC tA0 tC conv lifted)].
   pose proof (normal_derivation_type_sorting Σ _ hC) as tC'.
   destruct (deep_type_whnf_neutral_inv Γ A0 n S
     (structural_neutral_form_neutral n shape) hA0) as [sA [UA neLeft]].

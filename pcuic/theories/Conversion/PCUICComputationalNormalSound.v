@@ -993,12 +993,11 @@ Theorem iota_step_comparison_injective {cf : checker_flags} {gc : GuardChecker} 
   idecl.(ind_relevance) = Relevant ->
   nth_error brs k = Some br ->
   #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
-  normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst)) = true ->
   typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) T ->
   convSpec0 typing Σ Γ  (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
     (iota_red ci.(ci_npar) p args br) T.
 Proof.
-  intros hd hrel hbr hlen eu ht.
+  intros hd hrel hbr hlen ht.
   destruct (annotated_case_parts ht) as [ps [md [id [hdi [hp [hc [hs hb]]]]]]].
   assert (md = mdecl /\ id = idecl) as [-> ->].
   { pose proof hdi as hg'. pose proof hd as hg.
