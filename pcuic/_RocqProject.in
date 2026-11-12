@@ -37,6 +37,7 @@ theories/PCUICFixObligation.v
 theories/PCUICInductiveRenaming.v
 theories/PCUICInductiveRenamingFacts.v
 theories/PCUICGuard.v
+theories/PCUICEraseAnnotations.v
 theories/PCUICCumulativitySpec.v
 theories/PCUICPositivityReduction.v
 theories/PCUICTyping.v
@@ -46,6 +47,7 @@ theories/PCUICNestedPositivityTests.v
 theories/PCUICNestedPositivityIndexedTests.v
 theories/PCUICIndexedSingletonTests.v
 theories/PCUICConversionChain.v
+theories/PCUICLiftTower.v
 theories/PCUICCumulSize.v
 
 theories/PCUICWeakeningEnv.v

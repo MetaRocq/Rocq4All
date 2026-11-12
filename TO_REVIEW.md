@@ -12138,6 +12138,69 @@ are restricted to closed nodes without arguments (`tInd j uj []`), and the full 
 kept for FIELDS. Measured on the 14 variance blocks (150.10 (c)): no block is lost by that restriction.
 This item is open until the proofs are written.
 
+## 152. The entry relation under the erased test: clauses guarded by typing; the meaning of the injectivity assumption (decided, to review, 2026-11-13)
+
+### 152.1 Two files added, no statement changed
+
+`pcuic/theories/PCUICLiftTower.v`: `up_core` strips the lifts `tUp` at the root of a type. Free of every
+assumption: `tower_lower` (`T : tSort s -> t : T -> t : up_core T`), `tower_raise`, `chain_to_core`,
+`chain_from_core`, `chain_same_core`.
+
+`pcuic/theories/PCUICEraseAnnotations.v`: `erase_annotations` (`ea`), `erase_context`, `erase_def`,
+`erase_lift`, `erase_subst`, `erase_subst_instance`, moved verbatim out of
+`Conversion/PCUICErasureSimulation.v` (which now exports the new file), so that
+`PCUICCumulativitySpec.v` can read the erasure (note 150.1).
+
+### 152.2 `entry_chain` has to change, and it sits inside an open assumption
+
+`entry_chain` (`Conversion/PCUICNormalInjectivity.v`) matches the annotated entry type:
+
+```coq
+  match ty with
+  | tSort _ => Chain Σ Γ a a'
+  | tProd na sA sB (tRel j) (tSort l) => forall x, typing Σ Γ x (nth j s (tRel 0)) -> Chain Σ Γ (tApp ...) (tApp ...)
+  | _ => forall T, typing Σ Γ a T -> convSpec0 typing Σ Γ a a' T
+  end
+```
+
+It is reached from the conclusion of the open assumption `DeepTypeCtorInjStatement` (through
+`ind_args_chain`). Under the erased test of note 150 an entry `tUp s s' (tSort l)` is movable, falls in the
+last clause, and the assumption would then claim that an argument and its lift convert: false. So the
+definition must follow the test. The TEXT of the assumption does not change; what it unfolds to does.
+This is to be reviewed as a change of an assumption.
+
+### 152.3 Planned text (not yet in the tree)
+
+A lift `tUpA` at the root of an entry is erased by `ea`, cannot be excluded before `chain_collapse`
+(that needs `chain_prod_sort_absurd`), and no rule lowers a term through it. So the clauses are guarded by
+typing instead of resting on the test:
+
+```coq
+  match ea ty with
+  | tSort _ => forall S, typing Σ Γ a (tSort S) -> Chain Σ Γ a a'
+  | tProd _ _ _ (tRel j) (tSort _) =>
+      match up_core ty with
+      | tProd na sA sB D C =>
+          forall x S,
+            typing Σ Γ (tApp na sA@[u] sB@[u] (subst0 s D@[u]) (subst s 1 C@[u]) a x) (tSort S) ->
+            Chain Σ Γ (tApp na sA@[u] sB@[u] (subst0 s D@[u]) (subst s 1 C@[u]) a x)
+                      (tApp na sA@[u'] sB@[u'] (subst0 s' D@[u']) (subst s' 1 C@[u']) a' x)
+      | _ => forall T, typing Σ Γ a T -> convSpec0 typing Σ Γ a a' T
+      end
+  | _ => forall T, typing Σ Γ a T -> convSpec0 typing Σ Γ a a' T
+  end
+```
+
+With the guards, transitivity of the relation needs no movability hypothesis (the middle typing is the
+target of a chain from a typed source), and the relation is produced from a conversion of arguments by
+`conversion_retype` and `tower_lower`. Reasoned, not yet proved.
+
+### 152.4 Order of work
+
+The erased machinery is developed additively, under new names in new files, with pcuic green at each
+commit; the definitions of `PCUICCumulativitySpec.v` are switched and `PCUICNormalSound.v` is split
+(note 151.3) in one step once the new lemmas are proved.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
