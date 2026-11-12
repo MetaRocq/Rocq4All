@@ -111,6 +111,29 @@ Proof.
     apply andb_true_iff in h as [_ h]. cbn [map]. now rewrite (ih _ h).
 Qed.
 
+(** An entry that [entry_chain] relates by a conversion. *)
+Definition other_entry (ty : term) : bool :=
+  match ty with
+  | tSort _ => false
+  | tProd _ _ _ (tRel _) (tSort _) => false
+  | _ => true
+  end.
+
+(** An index of a constructor's conclusion, under [k] fields: a term that
+    mentions neither a parameter nor a universe of the block, or a parameter
+    whose entry is related by a conversion. *)
+Definition index_ok (mdecl : mutual_inductive_body) (k : nat) (t : term) : bool :=
+  (closedn k t && closedu 0 t)
+  || match t with
+     | tRel j =>
+       Nat.leb k j &&
+       match nth_error mdecl.(ind_params) (j - k) with
+       | Some d => other_entry d.(decl_type)
+       | None => false
+       end
+     | _ => false
+     end.
+
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
@@ -198,6 +221,113 @@ Proof.
         unfold X. rewrite (subst_instance_id_mdecl Σ u' mdecl cu').
         unfold X in ht. rewrite (subst_instance_id_mdecl Σ u mdecl cu) in ht.
         exact (chain_retype wfΣ (hown ho) ht).
+Qed.
+
+(** A conversion read at any type of its left side. *)
+Definition rconv Γ (t t' : term) : Type :=
+  forall A, typing Σ Γ t A -> convSpec0 typing Σ Γ t t' A.
+
+Lemma rconv_sym {Γ t t' T} : rconv Γ t t' -> typing Σ Γ t T -> rconv Γ t' t.
+Proof.
+  intros h ht A hA.
+  exact (conversion_retype wfΣ (conv_Sym typing Σ Γ _ _ _ (h T ht)) hA).
+Qed.
+
+Lemma rconv_trans {Γ t t' t''} : rconv Γ t t' -> rconv Γ t' t'' -> rconv Γ t t''.
+Proof.
+  intros h h' A hA. pose proof (h A hA) as c.
+  exact (conv_trans wfΣ c (h' A (conv_typing wfΣ _ _ _ _ c).2)).
+Qed.
+
+Lemma entry_chain_other {Γ u u' s s' ty a a'} :
+  other_entry ty = true -> entry_chain Σ Γ u u' s s' ty a a' -> rconv Γ a a'.
+Proof.
+  intros ho h. destruct ty; cbn in ho; try discriminate; try exact h.
+  destruct ty1; try exact h. destruct ty2; try exact h. discriminate.
+Qed.
+
+Lemma args_chain_other_nth {Γ u u'} : forall tel s s' args args' m d,
+  args_chain Σ Γ u u' s s' tel args args' ->
+  nth_error tel m = Some d -> other_entry d.(decl_type) = true ->
+  rconv Γ (nth m args (tRel 0)) (nth m args' (tRel 0)).
+Proof.
+  intros tel s s' args args' m d h. induction h in m |- *; intros hm hd.
+  - destruct m; discriminate hm.
+  - destruct m as [|m]; cbn in hm.
+    + noconf hm. exact (entry_chain_other hd e).
+    + cbn [nth]. exact (IHh m hm hd).
+Qed.
+
+Lemma args_chain_other_All2 {Γ u u'} : forall tel s s' args args',
+  args_chain Σ Γ u u' s s' tel args args' ->
+  forallb (fun d => other_entry d.(decl_type)) tel = true ->
+  All2 (rconv Γ) args args'.
+Proof.
+  intros tel s s' args args' h. induction h; intro ho.
+  - constructor.
+  - cbn in ho. apply andb_true_iff in ho as [hd ho].
+    constructor; [exact (entry_chain_other hd e)|exact (IHh ho)].
+Qed.
+
+Lemma args_chain_skip {Γ u u'} : forall tel1 tel2 s s' args args',
+  args_chain Σ Γ u u' s s' (tel1 ++ tel2) args args' ->
+  ∑ s1 s1', args_chain Σ Γ u u' s1 s1' tel2 (skipn #|tel1| args) (skipn #|tel1| args').
+Proof.
+  induction tel1 as [|d tel1 ih]; intros tel2 s s' args args' h.
+  - exists s, s'. exact h.
+  - cbn in h. depelim h. cbn [length skipn]. exact (ih _ _ _ _ _ h).
+Qed.
+
+(** One index of the constructor's conclusion, read at the two nodes. *)
+Lemma index_agree {Γ mdecl u u'} {ps ps' fs : list term} {t q T} :
+  #|ps| = #|mdecl.(ind_params)| -> #|ps'| = #|mdecl.(ind_params)| ->
+  (forall m d, nth_error mdecl.(ind_params) m = Some d ->
+     other_entry d.(decl_type) = true ->
+     rconv Γ (nth m ps (tRel 0)) (nth m ps' (tRel 0))) ->
+  index_ok mdecl #|fs| t = true ->
+  rconv Γ (subst0 (fs ++ ps) t@[u]) q ->
+  typing Σ Γ (subst0 (fs ++ ps) t@[u]) T ->
+  rconv Γ q (subst0 (fs ++ ps') t@[u']).
+Proof.
+  intros hl hl' hpar hok hq hT. unfold index_ok in hok.
+  destruct (closedn #|fs| t && closedu 0 t) eqn:hcl; cbn [orb] in hok.
+  - apply andb_true_iff in hcl as [hcn hcu].
+    rewrite (closedu_subst_instance _ _ hcu).
+    rewrite (closedu_subst_instance _ _ hcu) in hq, hT.
+    rewrite (subst_app_simpl fs ps' 0 t) (subst_closedn ps' _ t hcn).
+    rewrite (subst_app_simpl fs ps 0 t) (subst_closedn ps _ t hcn) in hq, hT.
+    exact (rconv_sym hq hT).
+  - destruct t; try discriminate.
+    apply andb_true_iff in hok as [hle hd]. apply Nat.leb_le in hle.
+    destruct (nth_error (ind_params mdecl) (n - #|fs|)) as [d|] eqn:ed; [|discriminate].
+    pose proof (hpar _ _ ed hd) as c.
+    pose proof (nth_error_Some_length ed) as hlt.
+    change ((tRel n)@[u']) with (tRel n).
+    change ((tRel n)@[u]) with (tRel n) in hq, hT.
+    rewrite (subst0_rel_nth (fs ++ ps') n (nth (n - #|fs|) ps' (tRel 0))).
+    { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. lia. }
+    rewrite (subst0_rel_nth (fs ++ ps) n (nth (n - #|fs|) ps (tRel 0))) in hq, hT.
+    { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. lia. }
+    exact (rconv_trans (rconv_sym hq hT) c).
+Qed.
+
+Lemma indices_agree {Γ mdecl u u'} {ps ps' fs : list term} :
+  #|ps| = #|mdecl.(ind_params)| -> #|ps'| = #|mdecl.(ind_params)| ->
+  (forall m d, nth_error mdecl.(ind_params) m = Some d ->
+     other_entry d.(decl_type) = true ->
+     rconv Γ (nth m ps (tRel 0)) (nth m ps' (tRel 0))) ->
+  forall cidx pidx,
+  forallb (index_ok mdecl #|fs|) cidx = true ->
+  All2 (rconv Γ) (map (fun t => subst0 (fs ++ ps) t@[u]) cidx) pidx ->
+  All (fun a => ∑ T, typing Σ Γ a T) (map (fun t => subst0 (fs ++ ps) t@[u]) cidx) ->
+  All2 (rconv Γ) pidx (map (fun t => subst0 (fs ++ ps') t@[u']) cidx).
+Proof.
+  intros hl hl' hpar.
+  induction cidx as [|t cidx ih]; intros pidx hok h2 hty; cbn in *.
+  - depelim h2. constructor.
+  - apply andb_true_iff in hok as [ht hok]. depelim h2. depelim hty.
+    destruct s as [T hT].
+    constructor; [exact (index_agree hl hl' hpar ht r hT)|exact (ih _ hok h2 hty)].
 Qed.
 
 End FieldRetyping.
