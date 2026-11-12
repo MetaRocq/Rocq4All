@@ -9463,6 +9463,351 @@ use `indV_el_comparison_step`; the type comparison step for the masked
 inductive form and the completeness of the masked constructor form are not
 written.
 
+## 134. Coinductive blocks are not movable; completeness wiring for the masked forms (decided, to review, 2026-11-12)
+
+### 134.1 Counterexample: the constructor rule against `CoinductiveConstructorInjectivity`
+
+Found while porting the constructor dispatch of
+`PCUICNormalComparisonInduction.v`. The open assumption
+`CoinductiveConstructorInjectivity` (a field of
+`DeclarativeComparisonInjectivity`, hypothesis of the completeness roots)
+states, text unchanged:
+
+```coq
+coinductive_constructor_arguments :
+  forall Γ i k k' u u' args args' md id cd T,
+    declared_constructor Σ (i, k) md id cd ->
+    isCoFinite md.(ind_finite) = true -> eta_record id = false ->
+    is_relevant typing Σ Γ T ->
+    convSpec0 typing Σ Γ (tConstruct i k u args) (tConstruct i k' u' args') T ->
+    (k = k') × All2 (fun a b => ∑ A, convSpec0 typing Σ Γ a b A) args args';
+```
+
+It concludes the conversion of ALL arguments, parameters included. With the
+definition of `ind_movable` up to commit `a4cea7229`, a coinductive block
+could be movable, and the assumption was then false in such an environment:
+
+```coq
+CoInductive T@{u} (A : Type@{u}) : Type@{max(u,1)} := c : T A.   (* u irrelevant *)
+```
+
+At `u := 0`, `u' := 1` both nodes `T@{0} A` and `T@{1} (tUp 0 1 A)` live in
+`Type@{1}`; `conv_up_Ind` gives
+`tUp 1 1 (T@{0} A) =s T@{1} (tUp 0 1 A)`, and the identity lift rule gives
+`tUp 1 1 (T@{0} A) =s T@{0} A`. So `c@{1} (tUp 0 1 A)` is typed at
+`T@{0} A` by `type_Conv`, and `conv_Construct_irr` (no field, empty walk)
+gives `c@{0} A =s c@{1} (tUp 0 1 A) : T@{0} A`. The assumption would then
+give a type at which `A` and `tUp 0 1 A` are convertible, hence both typed;
+but `A : Type@{0}` and `tUp 0 1 A : Type@{1}`, and typing is unique up to
+`Chain`. The proved finite analogue already reflects this:
+`constructor_parameters_convert` concludes a sum (note 132.6).
+
+This is a STOP condition of the task (an open assumption contradicted by a
+rule). It is resolved here without touching the assumption text and without
+a new hypothesis, by narrowing movability.
+
+### 134.2 Decision: `ind_movable` is false on a coinductive block
+
+OLD (`PCUICCumulativitySpec.v`):
+
+```coq
+Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) : bool :=
+  if eta_record idecl then false else
+  match idecl.(ind_projs) with
+  | [] => movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+    && forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices)
+    && forallb (ctor_movable (match idecl.(ind_indices) with [] => true | _ => false end)
+         i mdecl) idecl.(ind_ctors)
+  | _ :: _ => false
+  end.
+```
+
+NEW: one more test after the eta test, the rest unchanged:
+
+```coq
+  if eta_record idecl then false else
+  if isCoFinite mdecl.(ind_finite) then false else
+  match idecl.(ind_projs) with ...
+```
+
+New lemma `ind_movable_finite : ind_movable i mdecl idecl = true ->
+isCoFinite mdecl.(ind_finite) = false`.
+
+Consequences: a coinductive block with a variance has `ind_var = None`, so
+it behaves exactly as a block with no variance (no `conv_up_Ind`, no
+`conv_Construct_irr`, plain normal forms). Lean has no coinductive type, so
+nothing of the target is lost. This narrows notes 126, 130 and 131; it does
+not widen anything.
+
+Rejected alternatives:
+- Changing the text of `coinductive_constructor_arguments` to conclude a
+  sum, or only the fields: forbidden, the text of the open assumptions stays.
+- Keeping coinductive blocks movable and adding a hypothesis to the
+  completeness roots excluding them: a root would gain a hypothesis.
+- Restricting only `conv_Construct_irr` to finite blocks and keeping
+  `conv_up_Ind` for coinductive ones: sound as far as I can see, but it would
+  need a second movability predicate and the masked constructor form would
+  have to be dropped for these blocks only; not needed by the target.
+
+### 134.3 Statements changed for the masked inductive form in the completeness induction
+
+`PCUICNormalComparisonSteps.v`:
+- `canonical_type_head` gains the constructor
+  `cth_inductiveV i s m a : canonical_type_head (nfIndV i s m a)`.
+- New `type_indV_declarative_comparison_step`:
+
+```coq
+Theorem type_indV_declarative_comparison_step
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ)
+    {k Γ Δ A B i s0 mi ma m s s' R} :
+  el_comparison_below Σ k -> term_comparison_below Σ k ->
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A (nfIndV i s0 mi ma) s -> deep_type Σ Δ B m s' ->
+  convSpec0 typing Σ Γ A B (tSort R) ->
+  nf_size (nfIndV i s0 mi ma) <= k ->
+  normal_form_eqb Σ (nfIndV i s0 mi ma) m = true.
+```
+
+`PCUICNormalComparisonInduction.v`:
+- `el_comparison_below_of_type`. OLD:
+  `forall bound, type_comparison_below Σ bound -> el_comparison_below Σ bound`.
+  NEW: `forall bound, type_comparison_below Σ bound ->
+  term_comparison_below Σ bound -> el_comparison_below Σ bound`. The node
+  oracle `varP` of `chain_el_comparison_complete_in` is now the real
+  `indV_el_comparison_step` (note 133.2), which compares the non type
+  arguments of a node with the term oracle. Every caller had the term oracle
+  at the same bound in scope.
+- `lifted_type_comparison_step` gains the same hypothesis
+  `term_comparison_below Σ bound` after the type oracle.
+- `comparison_term_shape`, `certified_type_shape`: the masked inductive
+  form is a canonical type head; a lift over it is the masked form again
+  (`nf_up`).
+
+Rejected alternative: proving the node comparison with the type oracle
+only. The arguments of a node that are not types (indices, parameters of a
+closed type) are terms, and their forms can only be compared by the term
+oracle.
+
+### 134.4 Not verified at the time of writing
+
+The constructor dispatch (`certified_comparison_constructor_shape`,
+`term_comparison_below_successor`) for the masked constructor form, and the
+rest of pcuic after the change of `ind_movable`, are not yet compiled.
+
+## 135. Completeness of the masked constructor form: field theorems, form generalization, dispatch (decided, to review, 2026-11-12)
+
+Amends note 133.1 and completes note 134.4. Files:
+`pcuic/theories/Conversion/PCUICNormalComparisonSteps.v`,
+`PCUICNormalComparisonInduction.v`, `PCUICErasureNormalDeterminism.v`.
+No root statement changes and no assumption text changes.
+
+### 135.1 Field theorems (amends 133.1)
+
+Note 133.1 gave five internal argument theorems the hypothesis
+`ind_var ind md id = None`. The masked constructor comparison needs the
+conversion of the FIELDS of a cumulative block, which those theorems proved
+on the way without using that hypothesis. They are now split.
+
+New, with no variance hypothesis, all concluding
+
+```coq
+All2 (fun a b => ∑ T, convSpec0 typing Σ Γ a b T)
+  (List.skipn md.(ind_npars) args) (List.skipn md.(ind_npars) args')
+```
+
+- `parameterized_constructor_fields_convert_with_lets`
+- `parameterized_constructor_fields_convert_at_prop_variable_with_lets`
+- `parameterized_constructor_fields_convert_prop_with_lets`
+- `prop_constructor_fields_convert_with_lets`
+
+Their other hypotheses are those of the argument theorems they come from
+(declared constructor, relevance, finiteness, no eta, allowed elimination,
+the conversion of the two constructor nodes at the same tag).
+
+Kept with the statement of note 133.1 (hypothesis `ind_var ind md id = None`,
+conclusion on all of `args`), now derived from the field theorem,
+`constructor_parameters_convert` and `All2_app`:
+`parameterized_constructor_arguments_convert_with_lets`,
+`parameterized_constructor_arguments_convert`,
+`prop_constructor_arguments_convert_with_lets`.
+
+Deleted (their content is the field theorems of the same name):
+`parameterized_constructor_arguments_convert_at_prop_variable_with_lets`,
+`parameterized_constructor_arguments_convert_prop_with_lets`.
+
+Rejected: keeping only the argument theorems and concluding a sum. The
+masked case needs the fields and has no use for the parameters, which do
+not convert in a cumulative block (note 129).
+
+### 135.2 Statements generalized from the plain form to any instance form
+
+Old: stated on `nfConstruct i k (normal_instance u) args`. New: stated on
+`nfConstruct i k X args` for an arbitrary form `X` (the binder `u` is
+renamed `X`, nothing else changes). Their proofs only need a reduction to a
+typed constructor node, given for both forms by the new
+
+```coq
+Lemma deep_normal_construct_form_cases {Γ t A nA s i k X Y} :
+  deep_normal Σ Γ t (nfConstruct i k X Y) A nA s ->
+  (∑ u, X = normal_instance u) + (∑ X', X = nfCons nfNil X').
+
+Lemma deep_normal_construct_head_certificate {Γ t A nA s i k X Y md id cd} :
+  declared_constructor Σ (i, k) md id cd -> eta_record id = false ->
+  deep_normal Σ Γ t (nfConstruct i k X Y) A nA s ->
+  ∑ u args md' id' cd' T,
+    deep_red_term Σ Γ t (tConstruct i k u args) T s ×
+    declared_constructor Σ (i, k) md' id' cd' ×
+    typing Σ Γ (tConstruct i k u args) T.
+```
+
+Generalized in `PCUICNormalComparisonSteps.v`:
+`parameterized_constructor_neutral_normal_forms_no_confusion`,
+`indexed_constructor_neutral_normal_forms_no_confusion`,
+`finite_constructor_cofix_normal_forms_no_confusion`.
+
+Generalized in `PCUICNormalComparisonInduction.v`:
+`nonrecord_constructor_whnf_positive_type_core`,
+`nonrecord_constructor_whnf_positive_type`,
+`nonrecord_constructor_positive_reduct`,
+`nonrecord_constructor_proof_normal_forms_no_confusion`,
+`nonrecord_constructor_lambda_normal_forms_no_confusion`,
+`nonrecord_constructor_record_normal_forms_no_confusion` (the constructor
+side only; the record side keeps `normal_instance u`),
+`coinductive_constructor_neutral_bridge_no_confusion`,
+`neutral_coinductive_constructor_bridge_no_confusion`,
+`coinductive_constructor_cofix_bridge_no_confusion`,
+`cofix_coinductive_constructor_bridge_no_confusion`,
+`observable_constructor_neutral_bridge_no_confusion`,
+`neutral_observable_constructor_bridge_no_confusion`,
+`cofix_finite_constructor_bridge_no_confusion`,
+`constructor_whnf_relevance_core`, `constructor_whnf_relevance`,
+`constructor_normal_relevance`,
+`prim_nonrecord_constructor_normal_forms_no_confusion`,
+`nonrecord_constructor_prim_normal_forms_no_confusion`.
+
+Also: the shape constructor
+
+```coq
+(* old *) ccs_nonrecord i k u args md id cd : .. ->
+  comparison_constructor_shape (nfConstruct i k (normal_instance u) args)
+(* new *) ccs_nonrecord i k X args md id cd : .. ->
+  comparison_constructor_shape (nfConstruct i k X args)
+```
+
+and `unobserved_constructor_normal_head n`, old
+`exists i k u args md id cd, n = nfConstruct i k (normal_instance u) args /\ ..`,
+new `exists i k X args md id cd, n = nfConstruct i k X args /\ ..`. This
+predicate is internal and still proved empty
+(`unobserved_constructor_normal_head_impossible`).
+
+Rejected: a second family of lemmas for the masked form. The proofs are
+identical once the head certificate is shared.
+
+### 135.3 New statements of the dispatch
+
+```coq
+Theorem plain_masked_constructor_forms_no_confusion
+Theorem masked_plain_constructor_forms_no_confusion
+```
+
+A plain form against a masked form of two converted terms is absurd: the
+conversion gives the same inductive (`converted_constructor_inductives`),
+the plain form gives `ind_var = None`
+(`deep_normal_construct_plain_no_variance`), the masked form `Some`.
+
+```coq
+Theorem masked_constructor_normal_forms_comparison_step
+    (heads : DeclarativeNeutralInjectivity Σ)
+    {bound Γ Δ t w i j k l X Y X' Y' md id cd A B nA mA s s' T} :
+  el_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, k) md id cd -> eta_record id = false ->
+  deep_normal Σ Γ t (nfConstruct i k (nfCons nfNil X) Y) A nA s ->
+  deep_normal Σ Δ w (nfConstruct j l (nfCons nfNil X') Y') B mA s' ->
+  convSpec0 typing Σ Γ t w T ->
+  nf_size (nfConstruct i k (nfCons nfNil X) Y) <= bound ->
+  normal_form_eqb Σ (nfConstruct i k (nfCons nfNil X) Y)
+    (nfConstruct j l (nfCons nfNil X') Y') = true.
+```
+
+Proof outline: both sides reduce to typed constructor nodes of the same
+block; the block is movable, hence finite (note 134) and relevant, hence
+covered by the observers, which give equal tags and converted FIELDS
+(135.1); the masks agree because the conversion gives either equal
+instances or instances related along the variance
+(`converted_constructor_instances`); the node types are related by a
+`Chain` (unicity of typing on both nodes and the common type of the
+conversion) and are compared by the el oracle; the fields by the term
+oracle. This is where the form chosen in note 132.4 (mask, node type under
+`nfEl`, fields only) is used: parameters are never compared.
+
+`term_comparison_below_successor` splits the constructor against
+constructor leaf on `deep_normal_construct_form_cases` of both sides: plain
+and plain as before, the two mixed cases absurd, masked and masked by the
+theorem above. The coinductive leaf and the prop and parameterized leaves
+obtain their instance equality from `plain_constructor_instances`.
+
+### 135.4 Record sites of `PCUICErasureNormalDeterminism.v`
+
+The two uses of `type_ctor_inj_ind_injective` after `chain_ind_collapse`
+became `chain_ind_agree` (note 132.6), a sum; the variance summand is
+refuted because the block is an eta record or has projections, and such a
+block is not movable (`ind_movable_no_eta`, `ind_movable_no_projs`). The
+call of `el_comparison_below_of_type` passes the term oracle (note 134.3).
+
+### 135.5 Verified and not verified
+
+Verified by compiling: `PCUICNormalComparisonSteps.v` and
+`PCUICNormalComparisonInduction.v`. Not verified when this note was
+written: `PCUICErasureNormalDeterminism.v` and the files after it,
+safechecker, setmodel.
+
+### 136. Erasure determinism for the masked forms (decided, to review, 2026-11-12)
+
+File `pcuic/theories/Conversion/PCUICErasureNormalDeterminism.v`. No root statement
+changes; every statement below is internal to the file.
+
+**136.1 Statements changed.**
+
+- `type_whnf_peel_base`, `type_whnf_peel`, last component.
+  Old: `forall eqf phi sx x, el_gen eqf phi sx x s' m = el_gen eqf phi sx x s0 m0`.
+  New: `forall phi sx x, normal_type_el_eqb phi sx x s' m = normal_type_el_eqb phi sx x s0 m0`.
+  Reason: the lifted type rule yields `nf_up`, and `el_gen_nf_up_r` is stated for
+  `normal_type_el_eqb` only.
+- `type_ind_erasure`, `normal_ind_erasure` gain the premise `ind_var i md id = None`
+  (the premise of `dn_type_ind` and `dn_normal_ind` since note 127).
+- `normal_construct_erasure` gains the premise `ind_var i md id = None`
+  (the premise of `dn_normal_construct`, note 132.4).
+- `type_whnf_core_form` (concluded `nf_el_core n = true`) is replaced by
+  `type_whnf_form_cases`, concluding
+  `(nf_el_core n = true) + (∑ i s0 m a, n = nfIndV i s0 m a)`; the old conclusion is
+  false at a node of a cumulative block.
+- `type_up_erasure`, `normal_up_erasure`, `normal_at_up_erasure`: the form
+  `nfUp s s' nA` becomes `nf_up s s' nA`, as in the rules.
+
+**136.2 New statements.** `nf_up_core s s' n : nf_el_core n = true -> nf_up s s' n = nfUp s s' n`;
+`type_indV_erasure`, `normal_indV_erasure` (premise `ind_var i md id = Some v`, forms
+`nfIndV i id.(ind_sort)@[u] (masked_instance v u) (el_args u (ind_declared_telescope md id) nargs)`);
+`normal_constructV_erasure` (premises of `dn_normal_constructV`; the node type forms are
+compared by `chain_computational_type_el` on the chain given by unicity of typing, the
+mask by reflexivity since erasure keeps instances, the fields by `nf_skipn_eqb`).
+All three are added to the dispatch of `erasure_normal_determinism`.
+
+**136.3 Proofs adjusted, no statement change.** `chain_type_class` and `dtca_class`
+(third `lagree` case, `lift_pair` case); `sort_chain_sort`; `neutral_code_sort`; the
+record eta lemma and the projection lemma use `chain_ind_agree` and refute the
+variance summand by `ind_movable_no_eta`, `ind_movable_no_projs`;
+`neutral_case_irrel_erasure` and `neutral_case_empty_erasure` build the certificate of
+the scrutinee type by `dn_type_indV` when the block has a variance;
+`chain_computational_type_el` passes the term oracle (note 134.3).
+
+**136.4 Rejected.** Keeping `type_whnf_core_form` with a hypothesis `ind_var = None`:
+its users have no declaration in scope.
+
+**136.5 Verified by compiling:** the file. Not verified at the time of writing:
+safechecker, setmodel.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.

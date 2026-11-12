@@ -450,6 +450,7 @@ Proof.
   pose proof (context_assumptions_length_bound idecl.(ind_indices)) as bi.
   assert (hnp : context_assumptions mdecl.(ind_params) = #|mdecl.(ind_params)|) by lia.
   unfold ind_movable in hm. destruct (eta_record idecl); [discriminate hm|].
+  destruct (isCoFinite _); [discriminate hm|].
   destruct (ind_projs idecl); [|discriminate hm].
   apply andb_prop in hm as [hm hctors]. apply andb_prop in hm as [_ hoth].
   pose proof (forallb_nth_error _ _ k hctors) as hcm.
@@ -504,6 +505,7 @@ Lemma ind_var_other_indices i mdecl idecl v :
 Proof using wfΣ.
   intro hv. destruct (ind_var_movable _ _ _ _ hv) as [hm _].
   unfold ind_movable in hm. destruct (eta_record idecl); [discriminate hm|].
+  destruct (isCoFinite _); [discriminate hm|].
   destruct (ind_projs idecl); [|discriminate hm].
   apply andb_prop in hm as [hm _]. apply andb_prop in hm as [_ hoth]. exact hoth.
 Qed.

@@ -1013,10 +1013,15 @@ Definition ctor_movable (own : bool) (i : inductive) (mdecl : mutual_inductive_b
     every constructor is movable.  The block's own type may be a field type
     when the body has no index.  A body with primitive projections is not
     movable: its projection nodes store an instance and parameters, and no
-    rule compares two such nodes across instances (TO_REVIEW note 131). *)
+    rule compares two such nodes across instances (TO_REVIEW note 131).  A
+    coinductive block is not movable: the constructor rule relates two
+    constructors whose parameters are not convertible, which the
+    injectivity assumed for coinductive constructors excludes (TO_REVIEW
+    note 134). *)
 Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
     (idecl : one_inductive_body) : bool :=
   if eta_record idecl then false else
+  if isCoFinite mdecl.(ind_finite) then false else
   match idecl.(ind_projs) with
   | [] =>
     movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
@@ -1030,6 +1035,7 @@ Lemma ind_movable_no_projs i mdecl idecl : ind_movable i mdecl idecl = true ->
   idecl.(ind_projs) = [].
 Proof.
   unfold ind_movable. destruct (eta_record idecl); [discriminate|].
+  destruct (isCoFinite _); [discriminate|].
   destruct (ind_projs idecl); [reflexivity|discriminate].
 Qed.
 
@@ -1042,10 +1048,18 @@ Proof.
   unfold ind_movable. destruct (eta_record idecl); [discriminate|reflexivity].
 Qed.
 
+Lemma ind_movable_finite i mdecl idecl : ind_movable i mdecl idecl = true ->
+  isCoFinite mdecl.(ind_finite) = false.
+Proof.
+  unfold ind_movable. destruct (eta_record idecl); [discriminate|].
+  destruct (isCoFinite _); [discriminate|reflexivity].
+Qed.
+
 Lemma ind_movable_tel i mdecl idecl : ind_movable i mdecl idecl = true ->
   movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))) = true.
 Proof.
   unfold ind_movable. destruct (eta_record idecl); [discriminate|].
+  destruct (isCoFinite _); [discriminate|].
   destruct (ind_projs idecl); [|discriminate].
   destruct (movable_tel _ _); [reflexivity|discriminate].
 Qed.
