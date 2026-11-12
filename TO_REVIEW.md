@@ -7423,6 +7423,64 @@ invariance of the candidate family through the nested positivity development
 (a stronger notion of invariant family in `ModelNestedInvariantFixedPoint.v`
 and its clients).
 
+## 123. S2 after S1: what was established by reasoning, and the order of the work (decided, to review, 2026-11-12)
+
+**Decided by the agent, to review.** Nothing here is mechanized except the two
+lemmas named in the last paragraph. State of the branch: S1 is committed and
+gated (rule, model, note 122); S2 is not started in the tree. With S1 alone
+`DeepTypeCtorInjStatement` is false on an environment with a variance block,
+so the branch must not be merged before S2.
+
+**1. The commutation rule alone is enough; the ruling "commutation only" need
+not be reversed.** Two nodes `I@{u} args` and `I@{u'} args'` that the model
+identifies at a common sort are both images of a common lower node: strip the
+head lift of every argument that has one, and put at each irrelevant position
+the least level above the principal levels of the stripped arguments and the
+lower bounds of the block's constraints. That instance satisfies the
+constraints because the pointwise lower of two satisfying instances that
+agree elsewhere does. The conversion then follows from the rule used twice
+(`conv_Ind_irr_common`), with `conv_Ind` and `conv_up_up` when an argument is
+lifted in two stages. Proving the existence of the lower instance in general
+is heavy. Candidate simplification for phase 1 (not applied): refuse
+`Irrelevant` at a level that occurs in the block's constraints, so that the
+lower instance is read off the arguments. The 13 irrelevant blocks of the
+closure of `typing` come from the quoter and have no constraints.
+
+**2. Field retyping is a congruence of `Chain`.** `type_Raise` and
+`type_Lower` do not change the term, so retyping the fields of
+`c@{u} pars fields` at `(u', pars')` needs, for each field type `T` in the
+grammar of note 120.2, that `T` at `(u, pars)` and at `(u', pars')` are
+related by `Chain`. Parameter: by hypothesis. No moving variable: congruence
+of universe instances (`PCUICUnivInstanceCongr.v`), since an `irr_free` type
+does not mention the irrelevant levels. Product: `conv_up_Prod`,
+`conv_up_dom`. Own occurrence: `Chain` related arguments give convertible
+nodes at a common sort, through `chain_collapse` (lift cores) and point 1.
+
+**3. Normal forms.** Forms are compared by `normal_form_eqb` modulo the
+constraints. For a block with a variance the form of a type node must be
+canonical: irrelevant instance positions masked, the head `nfUp` or `nfUpA`
+of each argument form stripped, and a stuck lift over the node given the form
+of the node (the judgment carries the sort). Soundness of equal forms is
+point 1. Constructor forms need the same masking, and then the constructor
+rule of note 116.3 (note 121, point 3). 77 files mention `normal_instance`;
+each executable checker computes forms and proves them sound and complete, so
+this is the bulk of S2.
+
+**Order.** (a) point 1 for blocks without constraints on irrelevant levels,
+as a lemma from stripped arguments; (b) point 2; (c) `dtca_Ind_irr` with the
+relation of note 120.3 and an equivalence on arguments, with its inversion
+lemmas (patch kept at `/tmp/claude-1004/r77/wip_dtca_case.patch`); (d) the
+canonical forms in `PCUICDeepNormal.v` and the twin certificate, then
+determinism, soundness and completeness; (e) relaxed iota and projection;
+(f) checkers, Template comparison, elaboration by lift; (g) tests and the
+acceptance target.
+
+**Mechanized so far for S2** (`pcuic/theories/Conversion/PCUICIndCommutation.v`):
+`conv_Ind_irr_sort` (two nodes whose sorts agree, one carrying the arguments
+of the other under lifts, are convertible; this is the case measured on
+`p7 bool true` in note 119.5) and `conv_Ind_irr_common` (two images of one
+lower node are convertible).
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
