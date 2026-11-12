@@ -7481,6 +7481,70 @@ of the other under lifts, are convertible; this is the case measured on
 `p7 bool true` in note 119.5) and `conv_Ind_irr_common` (two images of one
 lower node are convertible).
 
+**Correction to note 121, point 3 (2026-11-12).** The evidence given there
+for the constructor rule was wrong as stated. Without a constructor rule no
+lemma of the tree becomes false: `converted_constructor_instances` stays true
+(no rule relates `cons@{0} nat 0 nil` and `cons@{1} (tUp 0 1 nat) 0 nil`),
+and constructor forms that keep their instance stay sound and complete. What
+does become false, with S1 and independently of any constructor rule, is
+`typed_constructor_inductive_instances`
+(`Conversion/PCUICNormalValueInjectivity.v`): `cons@{0} nat 0 nil` has the type
+`list@{1} (tUp 0 1 nat)` by `type_Raise` and `conv_up_Ind`, with instances
+`[0]` and `[1]`. That is the iota question of note 119, to be repaired by the
+relaxed instance premise. The real case for the constructor rule is a Rocq
+one, reasoned and not yet measured: a monomorphic lemma over a template
+polymorphic type, such as `app_nil_r : forall A (l : list A), l ++ [] = l`,
+used at `nat` gives `nil@{g} (tUp 0 g nat)` where the user's statement has
+`nil@{Set} nat`, and the two must be convertible at `list@{g} (tUp 0 g nat)`.
+The coordinating agent allows the rule on real evidence, under the user's
+"only if needed for now"; it is to be added when a declaration of the closure
+of `typing` is measured to need it, with the two terms written out.
+
+## 124. No restriction on the constraints of a cumulative block: the common instance is the JOIN (decided, to review, 2026-11-12)
+
+**Decided by the agent, to review. It does not take a decision of the
+coordinating agent (not a user ruling).** The coordinating agent decided to
+take the simplification of note 123.1 (refuse `Irrelevant` at a level that
+occurs in the block's constraints), on condition that none of the 13
+irrelevant blocks of the closure of `typing` is lost.
+
+**Measured** (`/tmp/claude-1004/r77/pt/Q10.v`): 13 of the 14 variance blocks
+of the closure have no constraint. One would be lost:
+`Corelib.Classes.SetoidTactics.DefaultRelation`, variance `[Irrelevant]`, one
+level, constraint `lvar 0 <= Corelib.Relations.Relation_Definitions.21`. So
+the condition fails and the simplification is not taken.
+
+**No check is needed at all.** Note 123.1 looked for a common LOWER instance
+of two nodes `tInd i u args` and `tInd i u' args'`, and a lower instance can
+violate a lower bound. Take the common UPPER instance instead: `u ⊔ u'`,
+the pointwise supremum at the irrelevant positions (the two agree elsewhere),
+with each argument raised by a lift. Reasoned, not yet mechanized:
+
+- consistency: a universe expression is a supremum of `level + n`, and that
+  commutes with the pointwise maximum of two valuations. So for a constraint
+  `l <= r` (or `l = r`) valid at `u` and at `u'`, the value of `l` at
+  `u ⊔ u'` is the maximum of its two values, and the same for `r`; the
+  constraint holds. Any constraint set is preserved, including lower bounds
+  and equations;
+- arguments: raising is always typable (`type_Up` on a type argument,
+  `tUpA` on a family, `type_Raise` on a term), whereas lowering needs the
+  stripped argument typed at the lower sort;
+- the two nodes are then related through the join `J`: `tUp s s' A =s J` and
+  `tUp t s' B =s J` by `conv_up_Ind`, so `A` and `B` are related by `Chain`
+  (`chain_raise`, then `chain_lower`), and convertible when their sorts are
+  equal (`conv_up_refl`, as in pair 2 of 116.1).
+
+`variance_universes_ok` and `template_variance_universes_ok` keep their text.
+A first version of this note restricted lower bounds and equations on
+irrelevant levels (definition `irr_lower_free`); it was withdrawn before any
+build, the join making it unnecessary.
+
+**Next step:** the join lemma in `Conversion/PCUICIndCommutation.v`
+(`consistent_instance_ext` of the pointwise supremum of two consistent
+instances that agree outside the irrelevant positions; the raised argument
+list and its `ctx_inst`), replacing the lower instance of note 123 order
+item (a).
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
