@@ -10600,6 +10600,127 @@ by the unmasked `constructor_instance_at_family`). (b) The rule
 `conv_Construct_irr` is not used by the view; it stays in the specification
 and is used by the normalizer side (`deep_normal_constructV_context_comparison`).
 
+## 146. The template and untyped checkers cannot recompute movability from the erased declaration (decided, to review, 2026-11-12)
+
+### 146.1 What was done
+
+Certificates built in checker proofs now split on `ind_var` (item 6 of note
+140.2), in `safechecker/theories/template-cumulativity-checker`:
+
+- `PCUICNormalization.v`: `normalize_term_sort` (node read as a term of a
+  sort) builds `dn_normal_indV` when `ind_var ind md id = Some v` and
+  `dn_normal_ind` otherwise; `normalize_term_ind` builds
+  `dn_normal_constructV` on a movable block (the node type is normalized at
+  its own sort `ind_sort@[v]`, test `normal_type_el_eqb`) and
+  `dn_normal_construct` otherwise; `normalize_term_head_certificate` has a
+  case for `dn_type_indV`.
+- `PCUICNormalizationCompleteness.v`: the cases for the var node are added;
+  `computational_lift_ind_type` returns the form `nf_up s s' nI` (it was
+  `nfUp s s' nI`, which is not the form of a lifted var node).
+- `PCUICCertifiedHeadComputation.v`. Old statement, FALSE on a movable block
+  (a constructor at instance `u` is typed at the node at `v` as soon as the
+  masks agree):
+
+      Lemma certified_constructor_instance Γ ind k u args v indices :
+        typing Σ Γ (tConstruct ind k u args) (tInd ind v indices) ->
+        normal_form_eqb Σ (normal_instance u) (normal_instance v) = true.
+
+  New statement, with a new lemma `chain_nodes_iota_instance` (two nodes of
+  one block related by a chain pass the test of `dn_iota`):
+
+      Lemma certified_constructor_instance Γ ind k u args v indices md id :
+        declared_inductive Σ ind md id ->
+        typing Σ Γ (tConstruct ind k u args) (tInd ind v indices) ->
+        PCUICDeepNormal.iota_instance_eqb Σ ind md id u v = true.
+
+- `TemplateCheckCompleteness.v`: `reconstructed_inductive_conversion` now
+  concludes `{s & convSpec0 .. (tInd i u l) (tInd i' u' l') (tSort s)} +
+  var_nodes Γ (tInd i u l) (tInd i' u' l')` (it was the first summand alone);
+  its only user, the projection case of `TemplateConversionSimulations.v`,
+  refutes the second summand with `var_nodes_projection_absurd` (a block with
+  projections is never movable).
+- `TemplateConversionFoundations.v`: `template_projection_instance_agreement`
+  keeps its statement (same refutation).
+
+### 146.2 Finding: where the safechecker stops
+
+`template_iota_instance_agreement` (`TemplateConversionFoundations.v`) is
+FALSE with cumulative inductives:
+
+    (typed : typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) T) :
+    (template_universes Σ).(template_instance_compare) inst p.(puinst) = Some true
+
+Counterexample: `T@{u} (A : Type@{u}) : Type@{max(u,5)} := c`, variance
+`[Irrelevant]`, movable. `match c@{0} A return P with ..` whose predicate is
+at instance `[1]` (parameters `tUp 0 1 A`) is well typed, since the scrutinee
+`c@{0} A` is typed at `T@{1} (tUp 0 1 A)` by `conv_up_Ind`; the template test
+compares `[0]` with `[1]` unmasked and answers `Some false`. The iota step of
+the template reducer (`TemplateConversionPartial.v`, the `Relevant` branch)
+then refuses to reduce, so the template checker is INCOMPLETE on such a
+match, and likewise `neutral_step` (`TemplateConversionTwoContexts.v`) and
+the untyped checker (`UntypedConversion.v`) answer `Some false` on two nodes
+or two constructors of a movable block with different irrelevant levels.
+The roots `isconv_template_split_total`, `isconv_template_iff` and the
+untyped roots are therefore not provable until the algorithms compare
+MASKED instances. No root was weakened: the files from
+`TemplateConversionFoundations.v` on do not compile at this commit.
+
+The masked comparison needs `ind_var` at each such comparison, and
+`ind_var` CANNOT be recomputed from the erased Template declaration:
+
+- `ind_movable` reads annotations that the erasure `PCUICToTemplate.trans`
+  drops. `entry_movable` accepts a closed entry by `closedn 0 ty && closedu 0
+  ty`, and `closedu k (tUp s s' A) = closedu_sort k s && closedu_sort k s' &&
+  closedu k A`, while `trans (tUp _ _ A) = trans A`.
+- Counterexample: the two blocks `T1@{u} (A : Type@{u}) (x : tUp Set
+  Type@{0} nat)` and `T2@{u} (A : Type@{u}) (x : tUp Set Type@{u} nat)`,
+  both with variance `[Irrelevant]`. Their erasures are equal up to the
+  name. The telescope of `T1` is movable; the entry of `x` in `T2` has a
+  universe variable, so `T2` is not movable, `ind_var` is `None`, and no rule
+  relates `T2@{0} A x` and `T2@{1} A' x'`. A checker reading only the erased
+  declaration answers the same on both, so it is unsound on `T2` or
+  incomplete on `T1`.
+
+The same holds for the product annotations `sA sB` compared by
+`entry_movable` and `arity_field_ok`, and for `entry_sort_ok` (which could be
+read from the binder relevance, but the two others cannot).
+
+### 146.3 Decision (to review), not implemented
+
+The mask is DATA handed to the algorithms, as the universe comparison
+already is (parameters, not recomputation):
+
+1. `template_universe_comparison` gains a field
+   `template_instance_mask : inductive -> option (list Variance.t)`;
+   `neutral_step` (heads `tInd` and `tConstruct`), the iota test of
+   `TemplateConversionPartial.v` and their untyped copies compare
+   `masked` instances when the field answers `Some v`, and the whole
+   instances otherwise. Constant heads (`tConst`) stay unmasked.
+2. `template_universes Σ` (the instance the PCUIC facing roots use) sets it
+   to `fun i => match lookup_inductive Σ i with Some (md, id) => ind_var i md
+   id | None => None end`; `template_exact_universes` sets it to `fun _ =>
+   None`.
+3. The arguments of two nodes of a movable block erase to terms that the
+   existing argument walk already compares with their own inferred types
+   on each side (`arguments Γ Δ A B xs ys`), and lifts are erased, so no
+   walk of the declared telescope is expected on the Template side. This is
+   REASONED, not checked by a proof.
+4. Open point for the reviewer: the environment checker
+   (`check_template_kernel_environment_*`) starts from a Template
+   environment (`template_environment_universes constraints retro quots`)
+   and has no PCUIC declaration to read `ind_var` from. Either the mask of
+   each block is computed where the block is annotated and checked (the
+   annotation search produces the PCUIC declaration, on which `ind_movable`
+   is a boolean), and stored next to the constraints, or the erased
+   declaration keeps `ind_variance` only when the block is movable. The
+   second changes `PCUICToTemplate` and the roundtrip roots, so the first is
+   preferred. Nothing of items 1 to 4 is implemented.
+
+Rejected: a Template side copy of `ind_movable` (146.2 shows that it cannot
+agree with the PCUIC test); restricting the rule `conv_up_Ind` to blocks
+whose erasure determines movability (it would change the specification for
+the sake of one checker).
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
