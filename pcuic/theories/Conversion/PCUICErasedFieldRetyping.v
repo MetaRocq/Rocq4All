@@ -312,5 +312,75 @@ Proof.
   exact (chain_trans c1 (chain_trans (har _ _ _ _ _ _ _ _ _ _ _ _ _ t1 t2) (chain_sym c2))).
 Qed.
 
+(** ** The arguments of an own occurrence *)
+
+(** A type that erases to a variable is that variable under lifts, and the
+    lifts only go up. *)
+Lemma tower_var_leq t : forall Γ σ k u j s r,
+  ea t = tRel j ->
+  typing Σ Γ (subst σ k t@[u]) (tSort s) -> typing Σ Γ (subst σ k (tRel j)) (tSort r) ->
+  leq_sort Σ r s.
+Proof.
+  induction t; intros Γ σ k0 w j s0 r e h hX; cbn in e; try discriminate e.
+  - injection e as ->. apply eq_leq_sort. exact (sort_of_type_compare wfΣ hNorm hInj hX h).
+  - cbn in h. destruct (inversion_tUp h) as [hA [wf l]].
+    pose proof (type_Up _ _ _ _ _ hA wf l) as h2.
+    pose proof (sort_of_type_compare wfΣ hNorm hInj h2 h) as e2.
+    pose proof (IHt _ _ _ _ _ _ _ e hA hX) as l1.
+    etransitivity; [exact l1|]. etransitivity; [exact l|]. apply eq_leq_sort. exact e2.
+  - exfalso. cbn in h. exact (upA_not_sorted wfΣ hNorm hInj h).
+Qed.
+
+(** At the sort of the variable itself the lifts are trivial, and the type
+    converts to the variable. *)
+Lemma tower_var_conv t : forall Γ σ k u j s r,
+  ea t = tRel j ->
+  typing Σ Γ (subst σ k t@[u]) (tSort s) -> typing Σ Γ (subst σ k (tRel j)) (tSort r) ->
+  eq_sort Σ r s ->
+  conv Γ (subst σ k t@[u]) (subst σ k (tRel j)) (tSort s).
+Proof.
+  induction t; intros Γ σ k0 w j s0 r e h hX ers; cbn in e; try discriminate e.
+  - injection e as ->. exact (conv_Refl typing Σ Γ _ _ h).
+  - cbn in h |- *. destruct (inversion_tUp h) as [hA [wf l]].
+    pose proof (type_Up _ _ _ _ _ hA wf l) as h2.
+    pose proof (sort_of_type_compare wfΣ hNorm hInj h2 h) as e2.
+    pose proof (tower_var_leq t _ _ _ _ _ _ _ e hA hX) as l1.
+    assert (e1 : eq_sort Σ r (subst_instance_sort w s)).
+    { apply leq_sort_antisym; [exact l1|].
+      etransitivity; [exact l|]. apply eq_leq_sort. etransitivity; [exact e2|]. symmetry. exact ers. }
+    pose proof (IHt _ _ _ _ _ _ _ e hA hX e1) as c2.
+    assert (e12 : eq_sort Σ (subst_instance_sort w s) (subst_instance_sort w s')).
+    { etransitivity; [symmetry; exact e1|]. etransitivity; [exact ers|]. symmetry. exact e2. }
+    pose proof (conv_up_refl typing Σ Γ _ _ _ hA wf e12) as c1.
+    pose proof (conversion_retype wfΣ c1 h) as c1'.
+    pose proof (conversion_retype wfΣ c2 (conv_typing wfΣ _ _ _ _ c1').2) as c2'.
+    exact (conv_Trans typing Σ Γ _ _ _ _ (typing_closed_context h) c1' c2').
+  - exfalso. cbn in h. exact (upA_not_sorted wfΣ hNorm hInj h).
+Qed.
+
+(** At a type related by a chain to a node of an inductive type, a term that
+    erases to a variable is that variable. *)
+Lemma atom_var_literal t : forall Γ σ k u j T X,
+  ea t = tRel j ->
+  typing Σ Γ (subst σ k t@[u]) T -> Chain Σ Γ T X -> atom X = true -> whnf Σ Γ X ->
+  subst σ k t@[u] = subst σ k (tRel j).
+Proof.
+  destruct t; intros Γ σ k0 w j T X e h ch hX wX; cbn in e; try discriminate e.
+  - injection e as ->. reflexivity.
+  - exfalso. cbn in h. destruct (inversion_tUp h) as [hA [wf l]].
+    pose proof (type_Up _ _ _ _ _ hA wf l) as h2.
+    destruct (annotated_typing_boundary h2) as [s0 hs].
+    exact (chain_former_atom_absurd (W := tSort _) I hs hX wX
+      (chain_trans (typing_unique wfΣ _ _ _ _ h2 h) ch)).
+  - exfalso. cbn in h.
+    destruct (PCUICAlphaAdmissible.inversion_tUpA h)
+      as (na1 & sA1 & sB1 & A1 & B1 & s1 & sT & sU & e0 & hg & hT & hc & hws & hle & hU).
+    rewrite e0 in h, hg, hT, hU.
+    pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT hc (PCUICTyping.typing_tUpA_relevant h) hws hle hU) as h2.
+    cbn [PCUICAst.arity_up] in h2, hU.
+    exact (chain_former_atom_absurd (W := tProd _ _ _ _ _) I hU hX wX
+      (chain_trans (typing_unique wfΣ _ _ _ _ h2 h) ch)).
+Qed.
+
 End ErasedFieldRetyping.
 End AbstractPositivity.
