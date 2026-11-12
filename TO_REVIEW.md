@@ -10352,6 +10352,108 @@ entry. The same walk decides two nodes compared at a sort (item 3).
 - Wrapping the two nodes in lifts to the sup sort and sending an ordinary request: there
   is no certificate for the lifted terms below the certificate of the request.
 
+## 144. The head tags of the conversion view do not separate a lifted node of a movable block from a plain one (decided, to review, 2026-11-12)
+
+Status: finding, and the repair planned for the head rejection stage of
+`PCUICSafeConversionView.v`. No root statement and no open assumption
+changes. Nothing changes for a block with `ind_var = None`.
+
+### 144.1 Finding
+
+The view rejects two weak head normal values whose heads have different
+shapes (`try_origin_head_rejection`). The test compares
+`source_head_tag` of the two sides, and its soundness rests on
+
+```coq
+Lemma positive_normal_head_tag Γ t n A nA s
+  (normal : TypingCertificates.deep_normal_whnf Σ Γ t n A nA s)
+  (positive : ∥ declarative_positive_type Σ Γ A ∥) :
+  source_head_tag t = form_head_tag n.
+
+Lemma positive_head_tags_agree Γ t u A s ... 
+  (head : ∥ whnf Σ Γ t ∥) (head' : ∥ whnf Σ Γ u ∥)
+  (converted : ∥ convSpec0 typing Σ Γ t u A ∥) :
+  source_head_tag t = source_head_tag u.
+```
+
+Both statements are false once `conv_up_Ind` is a rule.
+
+Counterexample (reasoned, not run). Take a movable block
+`T@{u} (A : Type@{u}) : Type@{max(u,5)}` with `u` irrelevant, and
+`A : Type@{0}`. Let `s` be the sort of `T@{0} A` and `s'` a strictly
+higher sort, the sort of `T@{7} (tUp 0 7 A)`. Then
+
+- `t := tUp s s' (tInd T [0] [A])` is weak head normal: the lift over a
+  node of a variance block is stuck (note 118). Its source tag is 8
+  (`tUp`), and its normal form is `nfIndV T s' m a` (`nf_up` rewrites the
+  recorded sort of a masked node and adds no lift, note 127), whose form
+  tag is 3. So `source_head_tag t <> form_head_tag n`, at the type
+  `tSort s'`, which is positive (`dpt_sort`).
+- `u := tInd T [7] [tUp 0 7 A]` is weak head normal with source tag 3, and
+  `t` converts with `u` at `tSort s'` by `conv_up_Ind`. So the second
+  statement fails as well: tags 8 and 3 on a convertible pair.
+
+Consequence: the head rejection stage would answer `ConvError` on the
+convertible pair `(t, u)`, which is unsound for the refutation it
+carries. The stage is therefore not kept as it is.
+
+Users of `positive_head_tags_agree`: the head rejection stage of the
+view, and `TemplateConversionSplitValues.v` at two sites where one side
+is a constructor (tag 4).
+
+### 144.2 Repair (decided)
+
+1. The tag lemma is weakened to what holds. Old conclusion:
+
+   ```coq
+   source_head_tag t = form_head_tag n
+   ```
+
+   New conclusion:
+
+   ```coq
+   source_head_tag t = form_head_tag n \/
+   (source_head_tag t = 8 /\ form_head_tag n = 3 /\
+    exists i u args md id v, lift_core t = tInd i u args /\
+      declared_inductive Σ i md id /\ ind_var i md id = Some v)
+   ```
+
+2. `positive_head_tags_agree` gains the hypothesis that the cores of the
+   two sides are not two nodes of one movable block,
+   `var_pair (lift_core t) (lift_core u) -> False`. With it the proof
+   goes: if one side is in the second disjunct, the two forms are equal,
+   so the other side has form tag 3 as well, hence is a node or a lifted
+   node, of the same block by the comparison of the forms, and the pair
+   of cores is a `var_pair`. The two users where one side is a
+   constructor discharge the hypothesis by `lift_core (tConstruct ..) =
+   tConstruct ..`.
+3. A new stage `try_origin_var_cores` runs before the neutral rejection
+   and the head rejection. It fires when the request and its origin are
+   at sorts, both sides are weak head normal, and the cores of the two
+   sides are a `var_pair`. It tests the masks of the two instances, then
+   walks the arguments (`PCUICSafeConversionNodeWalk.walk`, note 143) and
+   concludes by `ind_nodes_goal_chain`, `chain_core_left`,
+   `chain_core_right` and `chain_conversion_at_sort`; a refutation goes
+   through `chain_of_cores` and `ind_nodes_goal`. This is item 3 of note
+   140.2, and it subsumes the case of two lifted nodes in
+   `try_origin_lifts_optional`.
+4. The head rejection stage keeps its tag test, and runs only when the
+   cores are not a `var_pair` (decided by `var_pair_test`, whose right
+   summand becomes `var_pair X Y -> False`).
+
+For a block with no variance `var_pair` never holds, the new stage never
+fires, and the head rejection rejects exactly the pairs it rejected
+before.
+
+### 144.3 Rejected
+
+- Giving a lifted node of a movable block the source tag 3: the tag is
+  read off the head constructor of the term, and a lift over any other
+  stuck type must keep tag 8 to be told apart from a node. The tag would
+  need the environment and the weak head status of the core.
+- Dropping the head rejection: the completeness proof of the view uses
+  it to close the pairs of different shapes.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
