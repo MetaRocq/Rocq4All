@@ -91,5 +91,54 @@ Proof.
     exact (chain_former_atom_absurd (W := tProd _ _ _ _ _) I hU hX wX (chain_trans ch0 ch)).
 Qed.
 
+(** The head of an arity field under its arity lifts. *)
+Fixpoint upA_core (f : term) : term :=
+  match f with tUpA _ _ g => upA_core g | _ => f end.
+
+(** An application of a head under arity lifts, when it is a type, is related
+    by a chain to the application of the core of the head: each lift leaves
+    the application by [conv_upA_beta] and is then lowered (TO_REVIEW note
+    156.4). *)
+Lemma app_upA_chain f : forall Γ σ k u na a b A B x S,
+  typing Σ Γ (tApp na a b A B (subst σ k f@[u]) x) (tSort S) ->
+  ∑ na' a' b' A' B' S',
+    typing Σ Γ (tApp na' a' b' A' B' (subst σ k (upA_core f)@[u]) x) (tSort S') ×
+    Chain Σ Γ (tApp na a b A B (subst σ k f@[u]) x)
+      (tApp na' a' b' A' B' (subst σ k (upA_core f)@[u]) x).
+Proof.
+  induction f; intros Γ σ k0 w na0 a0 b0 A0 B0 x S0 h.
+  all: try solve [exists na0, a0, b0, A0, B0, S0; split; [exact h|apply chain_nil]].
+  cbn in h |- *. fold (upA_core f2).
+  destruct (inversion_App_parts h) as [hjA [hB [hf hx]]].
+  destruct (PCUICAlphaAdmissible.inversion_tUpA hf)
+    as (na1 & sA1 & sB1 & A1 & B1 & s1 & sT & sU & e & hg & hT & hc & hws & hle & hU).
+  rewrite e in h, hf, hg, hT, hU |- *.
+  pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT hc (PCUICTyping.typing_tUpA_relevant hf) hws hle hU) as h2.
+  pose proof (typing_unique wfΣ _ _ _ _ h2 hf) as ch0. cbn [PCUICAst.arity_up] in ch0, hU.
+  destruct (chain_product_collapse wfΣ hNorm hInj hU ch0) as [chA chB].
+  pose proof (chain_retype wfΣ (chain_sym chA) hx) as hx1.
+  pose proof (type_App _ _ _ _ _ _ _ _ _ hjA hB hf hx) as happ.
+  pose proof (typing_unique wfΣ _ _ _ _ happ h) as chS.
+  pose proof (chB x hx1) as chBx.
+  destruct (PCUICAlphaAdmissible.inversion_tProd hT) as [hjA1 hB1].
+  destruct B1; cbn in hc; try discriminate hc.
+  - injection hc as hc. subst s1. cbn in chBx.
+    pose proof (type_App _ _ _ _ _ _ _ _ _ hjA1 hB1 hg hx1) as happ1. cbn in happ1.
+    pose proof (type_Up _ _ _ _ _ happ1 hws hle) as hup.
+    pose proof (chain_retype wfΣ chBx hup) as hup'.
+    pose proof (conv_upA_beta typing Σ Γ na0 a0 b0 A0 B0 na1 sA1 sB1 A1 (tSort u) u _ _ x
+      hjA hB hx eq_refl hf hup') as c.
+    cbn [up_at subst1 subst] in c.
+    pose proof (conversion_retype wfΣ c h) as c'.
+    destruct (IHf2 Γ σ k0 w _ _ _ _ _ x _ happ1) as (nb & ab & bb & Ab & Bb & Sb & hty & chg).
+    exists nb, ab, bb, Ab, Bb, Sb. split; [exact hty|].
+    exact (chain_trans (chain_of_conv c') (chain_lower happ1 hws hle chg)).
+  - exfalso.
+    destruct (annotated_typing_boundary happ) as [sx hsx].
+    destruct (chain_target_sorted wfΣ (chain_sym chBx) _ hsx) as [sp hsp].
+    cbn in hsp, chBx.
+    exact (chain_prod_sort_absurd wfΣ hNorm hInj hsp (chain_trans chBx chS)).
+Qed.
+
 End ErasedFieldRetyping.
 End AbstractPositivity.
