@@ -8337,7 +8337,7 @@ Definition indV_inv_property (j : normalization_judgment) : Type :=
       forall i s m a, n = nfIndV i s m a ->
       ∑ u args mdecl idecl v nargs sl,
         declared_inductive Σ i mdecl idecl ×
-        (ind_var mdecl idecl = Some v) ×
+        (ind_var i mdecl idecl = Some v) ×
         (m = masked_instance v u) ×
         (a = el_args u (ind_declared_telescope mdecl idecl) nargs) ×
         deep_args Σ Γ args (List.rev (ind_telescope mdecl idecl u)) nargs ×
@@ -8627,11 +8627,11 @@ Proof.
   - exists Sort.type0. split; cbn; intros w hw; cbn; apply val_zero_exprs.
 Qed.
 
-Lemma ind_var_some mdecl idecl v :
-  ind_var mdecl idecl = Some v ->
-  ind_movable mdecl idecl = true /\ mdecl.(ind_variance) = Some v.
+Lemma ind_var_some i mdecl idecl v :
+  ind_var i mdecl idecl = Some v ->
+  ind_movable i mdecl idecl = true /\ mdecl.(ind_variance) = Some v.
 Proof.
-  unfold ind_var. destruct (ind_movable mdecl idecl); [|discriminate].
+  unfold ind_var. destruct (ind_movable i mdecl idecl); [|discriminate].
   intro h. split; [reflexivity|exact h].
 Qed.
 
@@ -8652,7 +8652,7 @@ Qed.
     normalization derivation, so both soundness proofs use it. *)
 Lemma indV_upper_core Γ i u u' args args' mdecl idecl v sl sl' U :
   declared_inductive Σ i mdecl idecl ->
-  ind_var mdecl idecl = Some v ->
+  ind_var i mdecl idecl = Some v ->
   typing Σ Γ (tInd i u args) (tSort sl) ->
   typing Σ Γ (tInd i u' args') (tSort sl') ->
   normal_form_eqb Σ (masked_instance v u) (masked_instance v u') = true ->
@@ -8671,7 +8671,7 @@ Lemma indV_upper_core Γ i u u' args args' mdecl idecl v sl sl' U :
     (tUp (subst_instance_sort u' idecl.(ind_sort)) U (tInd i u' args')) (tSort U).
 Proof.
   intros hd hv tI tI' em hwalk wU lU lU'.
-  destruct (ind_var_some _ _ _ hv) as [hmov hvar].
+  destruct (ind_var_some _ _ _ _ hv) as [hmov hvar].
   pose proof (typing_wf_local tI) as wfΓ.
   pose proof (ind_typing_consistent _ _ _ _ _ _ _ hd tI) as hu.
   pose proof (ind_typing_consistent _ _ _ _ _ _ _ hd tI') as hu'.
@@ -8739,7 +8739,7 @@ Qed.
 Lemma indV_upper Γ Δ i u u' args args' mdecl idecl v nargs nargs' sl sl' U :
   normal_ctx_bridge Σ Γ Δ ->
   declared_inductive Σ i mdecl idecl ->
-  ind_var mdecl idecl = Some v ->
+  ind_var i mdecl idecl = Some v ->
   typing Σ Γ (tInd i u args) (tSort sl) ->
   typing Σ Δ (tInd i u' args') (tSort sl') ->
   deep_args Σ Γ args (List.rev (ind_telescope mdecl idecl u)) nargs ->
@@ -8755,7 +8755,7 @@ Lemma indV_upper Γ Δ i u u' args args' mdecl idecl v nargs nargs' sl sl' U :
     (tUp (subst_instance_sort u' idecl.(ind_sort)) U (tInd i u' args')) (tSort U).
 Proof.
   intros hbr hd hv tI tI' ha ha' em ea hV wU lU lU'.
-  destruct (ind_var_some _ _ _ hv) as [hmov hvar].
+  destruct (ind_var_some _ _ _ _ hv) as [hmov hvar].
   pose proof (typing_wf_local tI) as wfΓ.
   pose proof (ind_typing_consistent _ _ _ _ _ _ _ hd tI) as hu.
   pose proof (ind_typing_consistent _ _ _ _ _ _ _ hd tI') as hu'.
@@ -8782,7 +8782,7 @@ Proof.
     rewrite -(subst_telescope_empty 0 (subst_instance u _)) in ha.
     rewrite -(subst_telescope_empty 0 (subst_instance u' _)) in ha'.
     exact (indV_args_walk u u' uJ hleq hleq' _ [] [] [] [] [] Γ Δ args args' nargs nargs'
-      hbr hmov hwf (walk_inv_nil u u' uJ Γ Δ) ha ha' ea hV).
+      hbr (ind_movable_tel _ _ _ hmov) hwf (walk_inv_nil u u' uJ Γ Δ) ha ha' ea hV).
 Qed.
 
 (** One node form, read under any lift. *)
@@ -8790,7 +8790,7 @@ Lemma deep_type_indV_side Γ A i s m a S0 :
   deep_type Σ Γ A (nfIndV i s m a) S0 ->
   ∑ u args mdecl idecl v nargs sl,
     declared_inductive Σ i mdecl idecl ×
-    (ind_var mdecl idecl = Some v) ×
+    (ind_var i mdecl idecl = Some v) ×
     (m = masked_instance v u) ×
     (a = el_args u (ind_declared_telescope mdecl idecl) nargs) ×
     deep_args Σ Γ args (List.rev (ind_telescope mdecl idecl u)) nargs ×

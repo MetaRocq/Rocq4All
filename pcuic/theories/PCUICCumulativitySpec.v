@@ -933,14 +933,104 @@ Fixpoint movable_tel (pre : list term) (tel : context) : bool :=
     end && movable_tel (d.(decl_type) :: pre) tel
   end.
 
-Definition ind_movable (mdecl : mutual_inductive_body) (idecl : one_inductive_body) : bool :=
-  movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))).
+(** [is_rels k n args]: [args] are the [n] variables above the [k] most
+    recent ones, the outermost first. *)
+Fixpoint is_rels (k n : nat) (args : list term) : bool :=
+  match args, n with
+  | [], 0 => true
+  | tRel j :: args, S n => Nat.eqb j (k + n) && is_rels k n args
+  | _, _ => false
+  end.
+
+(** The block's own type at its parameters, under [k] fields. *)
+Definition own_occurrence (i : inductive) (mdecl : mutual_inductive_body) (k : nat)
+    (ty : term) : bool :=
+  match ty with
+  | tInd j uj args =>
+    eqb j i
+    && eqb uj (Instance.of_level_instance (abstract_instance mdecl.(ind_universes)))
+    && is_rels k #|mdecl.(ind_params)| args
+  | _ => false
+  end.
+
+(** The type of a field that follows [k] fields.  [own] tells whether the
+    block's own type may occur: it may when the body has no index. *)
+Definition field_ok (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
+    (k : nat) (ty : term) : bool :=
+  (closedn k ty && closedu 0 ty)
+  || match ty with
+     | tRel j =>
+       Nat.leb k j &&
+       match nth_error mdecl.(ind_params) (j - k) with
+       | Some d => match d.(decl_type) with tSort _ => true | _ => false end
+       | None => false
+       end
+     | _ => own && own_occurrence i mdecl k ty
+     end.
+
+Fixpoint fields_ok (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
+    (k : nat) (tel : context) : bool :=
+  match tel with
+  | [] => true
+  | d :: tel =>
+    match d.(decl_body) with
+    | None => field_ok own i mdecl k d.(decl_type)
+    | Some _ => false
+    end && fields_ok own i mdecl (S k) tel
+  end.
+
+(** An entry that [entry_chain] relates by a conversion. *)
+Definition other_entry (ty : term) : bool :=
+  match ty with
+  | tSort _ => false
+  | tProd _ _ _ (tRel _) (tSort _) => false
+  | _ => true
+  end.
+
+(** An index of a constructor's conclusion, under [k] fields: a term that
+    mentions neither a parameter nor a universe of the block, or a parameter
+    whose entry is related by a conversion. *)
+Definition index_ok (mdecl : mutual_inductive_body) (k : nat) (t : term) : bool :=
+  (closedn k t && closedu 0 t)
+  || match t with
+     | tRel j =>
+       Nat.leb k j &&
+       match nth_error mdecl.(ind_params) (j - k) with
+       | Some d => other_entry d.(decl_type)
+       | None => false
+       end
+     | _ => false
+     end.
+
+(** A constructor whose fields and conclusion can be read at another node
+    of the block (TO_REVIEW note 130). *)
+Definition ctor_movable (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
+    (cdecl : constructor_body) : bool :=
+  fields_ok own i mdecl 0 (List.rev cdecl.(cstr_args))
+  && forallb (index_ok mdecl #|cdecl.(cstr_args)|) cdecl.(cstr_indices).
+
+(** The telescope is movable, every index is compared by a conversion, and
+    every constructor is movable.  The block's own type may be a field type
+    when the body has no index. *)
+Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) : bool :=
+  movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+  && forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices)
+  && forallb (ctor_movable (match idecl.(ind_indices) with [] => true | _ => false end)
+       i mdecl) idecl.(ind_ctors).
+
+Lemma ind_movable_tel i mdecl idecl : ind_movable i mdecl idecl = true ->
+  movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))) = true.
+Proof.
+  unfold ind_movable.
+  destruct (movable_tel _ _); [reflexivity|discriminate].
+Qed.
 
 (** The variance the conversion rules use: the declared one when the
-    telescope is movable, none otherwise. *)
-Definition ind_var (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
+    block is movable, none otherwise. *)
+Definition ind_var (i : inductive) (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
     : option (list Variance.t) :=
-  if ind_movable mdecl idecl then mdecl.(ind_variance) else None.
+  if ind_movable i mdecl idecl then mdecl.(ind_variance) else None.
 
 (** [up_shape a b]: [b] is [a], or [a] under one explicit lift.  It relates
     the arguments of the two nodes of [conv_up_Ind] (TO_REVIEW note 118). *)
@@ -1644,7 +1734,7 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     All_local_env (lift_typing1 (typing Σ)) Γ ->
     declared_inductive Σ i mdecl idecl ->
     mdecl.(ind_variance) = Some v ->
-    ind_movable mdecl idecl = true ->
+    ind_movable i mdecl idecl = true ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
     consistent_instance_ext Σ mdecl.(ind_universes) u' ->
     cmp_universe_instance_variance (eq_universe Σ) v u u' ->
@@ -2223,7 +2313,7 @@ Section ConvSpec0IndAll.
         All_local_env (lift_typing1 (typing Σ)) Γ ->
         declared_inductive Σ i mdecl idecl ->
         mdecl.(ind_variance) = Some v ->
-        ind_movable mdecl idecl = true ->
+        ind_movable i mdecl idecl = true ->
         consistent_instance_ext Σ mdecl.(ind_universes) u ->
         consistent_instance_ext Σ mdecl.(ind_universes) u' ->
         cmp_universe_instance_variance (eq_universe Σ) v u u' ->
@@ -3099,7 +3189,7 @@ Section ConvSpec0Rect.
         (Hw : All_local_env (lift_typing1 (typing Σ)) Γ)
         (Hd : declared_inductive Σ i mdecl idecl)
         (Hv : mdecl.(ind_variance) = Some v)
-        (Hm : ind_movable mdecl idecl = true)
+        (Hm : ind_movable i mdecl idecl = true)
         (Hu : consistent_instance_ext Σ mdecl.(ind_universes) u)
         (Hu' : consistent_instance_ext Σ mdecl.(ind_universes) u')
         (Hc : cmp_universe_instance_variance (eq_universe Σ) v u u')

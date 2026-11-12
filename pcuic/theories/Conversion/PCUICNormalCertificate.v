@@ -362,7 +362,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (nfProd na.(binder_relevance) sA sB nA nB) S)
 | dn_type_ind Γ i u args mdecl idecl S nargs :
     declared_inductive Σ i mdecl idecl ->
-    ind_var mdecl idecl = None ->
+    ind_var i mdecl idecl = None ->
     typing Σ Γ (tInd i u args) (tSort S) ->
     normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
     certified_derivation (nj_args Γ args
@@ -374,7 +374,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
    (TO_REVIEW note 127). *)
 | dn_type_indV Γ i u args mdecl idecl v S nargs :
     declared_inductive Σ i mdecl idecl ->
-    ind_var mdecl idecl = Some v ->
+    ind_var i mdecl idecl = Some v ->
     typing Σ Γ (tInd i u args) (tSort S) ->
     normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
     certified_derivation (nj_args Γ args
@@ -430,7 +430,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (nfProd na.(binder_relevance) sA sB nA nB) S)
 | dn_normal_ind Γ i u args mdecl idecl S U nargs :
     declared_inductive Σ i mdecl idecl ->
-    ind_var mdecl idecl = None ->
+    ind_var i mdecl idecl = None ->
     typing Σ Γ (tInd i u args) (tSort S) ->
     certified_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
     normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
@@ -443,7 +443,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
    (TO_REVIEW note 127). *)
 | dn_normal_indV Γ i u args mdecl idecl v S U nargs :
     declared_inductive Σ i mdecl idecl ->
-    ind_var mdecl idecl = Some v ->
+    ind_var i mdecl idecl = Some v ->
     typing Σ Γ (tInd i u args) (tSort S) ->
     certified_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
     normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->

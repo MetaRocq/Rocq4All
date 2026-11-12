@@ -29,52 +29,6 @@ Import TypingCertificates.
 
 Set Default Goal Selector "!".
 
-(** [is_rels k n args]: [args] are the [n] variables above the [k] most
-    recent ones, the outermost first. *)
-Fixpoint is_rels (k n : nat) (args : list term) : bool :=
-  match args, n with
-  | [], 0 => true
-  | tRel j :: args, S n => Nat.eqb j (k + n) && is_rels k n args
-  | _, _ => false
-  end.
-
-(** The block's own type at its parameters, under [k] fields. *)
-Definition own_occurrence (i : inductive) (mdecl : mutual_inductive_body) (k : nat)
-    (ty : term) : bool :=
-  match ty with
-  | tInd j uj args =>
-    eqb j i
-    && eqb uj (Instance.of_level_instance (abstract_instance mdecl.(ind_universes)))
-    && is_rels k #|mdecl.(ind_params)| args
-  | _ => false
-  end.
-
-(** The type of a field that follows [k] fields.  [own] tells whether the
-    block's own type may occur: it may when the body has no index. *)
-Definition field_ok (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
-    (k : nat) (ty : term) : bool :=
-  (closedn k ty && closedu 0 ty)
-  || match ty with
-     | tRel j =>
-       Nat.leb k j &&
-       match nth_error mdecl.(ind_params) (j - k) with
-       | Some d => match d.(decl_type) with tSort _ => true | _ => false end
-       | None => false
-       end
-     | _ => own && own_occurrence i mdecl k ty
-     end.
-
-Fixpoint fields_ok (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
-    (k : nat) (tel : context) : bool :=
-  match tel with
-  | [] => true
-  | d :: tel =>
-    match d.(decl_body) with
-    | None => field_ok own i mdecl k d.(decl_type)
-    | Some _ => false
-    end && fields_ok own i mdecl (S k) tel
-  end.
-
 Lemma firstn_S_nth {A} (l : list A) n x :
   nth_error l n = Some x -> firstn (S n) l = firstn n l ++ [x].
 Proof.
@@ -110,29 +64,6 @@ Proof.
   - destruct a; try discriminate.
     apply andb_true_iff in h as [_ h]. cbn [map]. now rewrite (ih _ h).
 Qed.
-
-(** An entry that [entry_chain] relates by a conversion. *)
-Definition other_entry (ty : term) : bool :=
-  match ty with
-  | tSort _ => false
-  | tProd _ _ _ (tRel _) (tSort _) => false
-  | _ => true
-  end.
-
-(** An index of a constructor's conclusion, under [k] fields: a term that
-    mentions neither a parameter nor a universe of the block, or a parameter
-    whose entry is related by a conversion. *)
-Definition index_ok (mdecl : mutual_inductive_body) (k : nat) (t : term) : bool :=
-  (closedn k t && closedu 0 t)
-  || match t with
-     | tRel j =>
-       Nat.leb k j &&
-       match nth_error mdecl.(ind_params) (j - k) with
-       | Some d => other_entry d.(decl_type)
-       | None => false
-       end
-     | _ => false
-     end.
 
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.

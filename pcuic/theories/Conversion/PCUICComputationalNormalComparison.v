@@ -3631,7 +3631,7 @@ Lemma comp_deep_normal_whnf_ind_inv {Γ t n A nA s}
     declared_inductive Σ i mdecl idecl ×
     consistent_instance_ext Σ mdecl.(ind_universes) u ×
     normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ×
-    ind_var mdecl idecl = None ×
+    ind_var i mdecl idecl = None ×
     comp_residuals hargs.
 Proof.
   unfold deep_normal_whnf in h.
@@ -4783,7 +4783,7 @@ Definition comp_indV_inv_property {j} (h : normal_derivation Σ j) : Type :=
       ∑ u args mdecl idecl v nargs sl
         (hargs : deep_args Σ Γ args (List.rev (ind_telescope mdecl idecl u)) nargs),
         declared_inductive Σ i mdecl idecl ×
-        (ind_var mdecl idecl = Some v) ×
+        (ind_var i mdecl idecl = Some v) ×
         (m = masked_instance v u) ×
         (a = el_args u (ind_declared_telescope mdecl idecl) nargs) ×
         typing Σ Γ (tInd i u args) (tSort sl) ×
@@ -4847,7 +4847,7 @@ Lemma comp_indV_side {Γ A i s m a S0} (hA : deep_type Σ Γ A (nfIndV i s m a) 
   ∑ u args mdecl idecl v nargs sl
     (hargs : deep_args Σ Γ args (List.rev (ind_telescope mdecl idecl u)) nargs),
     declared_inductive Σ i mdecl idecl ×
-    (ind_var mdecl idecl = Some v) ×
+    (ind_var i mdecl idecl = Some v) ×
     (m = masked_instance v u) ×
     (a = el_args u (ind_declared_telescope mdecl idecl) nargs) ×
     typing Σ Γ (tInd i u args) (tSort sl) ×
@@ -4912,7 +4912,7 @@ Proof.
     eapply (indV_upper_core wfΣ Γ i u u' args args' md id v sl sl' U hd hv tI tI'Γ em);
       [|exact wU|transitivity S0; assumption|transitivity S1; assumption].
     intros uJ hleq hleq' hwf.
-    destruct (ind_var_some _ _ _ hv) as [hmov _].
+    destruct (ind_var_some _ _ _ _ hv) as [hmov _].
     destruct (typing_ind_args tI i u args eq_refl) as [md1 [id1 [hd1 [cu1 hi1]]]].
     destruct (typing_ind_args tI' i u' args' eq_refl) as [md2 [id2 [hd2 [cu2 hi2]]]].
     pose proof hd1 as hdg1. pose proof hd2 as hdg2.
@@ -4929,7 +4929,7 @@ Proof.
     rewrite (eu u) (eu u').
     intros hargs rargs cat hargs' rargs' cat'.
     exact (comp_indV_args_walk u u' uJ hleq hleq' _ [] [] [] [] [] Γ Δ args args' nargs nargs'
-      hbr hmov hwf (walk_inv_nil (Σ := Σ) u u' uJ Γ Δ) hargs hargs' cat cat' rargs rargs' ea hV).
+      hbr (ind_movable_tel _ _ _ hmov) hwf (walk_inv_nil (Σ := Σ) u u' uJ Γ Δ) hargs hargs' cat cat' rargs rargs' ea hV).
 Qed.
 
 Lemma comp_up_core {j} (h : normal_derivation Σ j) : up_core_property j.

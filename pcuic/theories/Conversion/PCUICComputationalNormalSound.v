@@ -80,6 +80,7 @@ Proof.
     try exact tt; try (intros atom ea; discriminate ea);
     try (intros atom ea; inversion ea; reflexivity); try assumption.
   all: try (rw read_normal_instance_encode; intros a ea; now inversion ea).
+  all: intros atom ea; destruct nA; discriminate ea.
 Qed.
 
 Theorem deep_normal_whnf_atomic_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -1633,7 +1634,8 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
   | dn_type_sort _ _ _ _ _ _ => unit
   | dn_type_prod _ _ _ _ _ _ _ _ _ _ _ _ h4 h5 =>
       comp_residuals h4 × comp_residuals h5
-  | dn_type_ind _ _ _ _ _ _ _ _ _ _ _ _ h5 => comp_residuals h5
+  | dn_type_ind _ _ _ _ _ _ _ _ _ _ _ _ _ h5 => comp_residuals h5
+  | dn_type_indV _ _ _ _ _ _ _ _ _ _ _ _ _ _ h5 => comp_residuals h5
   | dn_type_neutral _ _ _ _ _ _ _ _ hT h3 h4 _ =>
       comp_residuals hT × comp_residuals h3 × comp_residuals h4
   | dn_normal_red _ _ _ _ _ _ _ _ h1 h2 h3 _ =>
@@ -1644,7 +1646,9 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
       comp_residuals h2 × comp_residuals h4 × comp_residuals h5
   | dn_normal_fun _ _ _ _ _ _ _ _ _ _ _ h1 _ _ _ h5 h6 h7 =>
       comp_residuals h1 × comp_residuals h5 × comp_residuals h6 × comp_residuals h7
-  | dn_normal_ind _ _ _ _ _ _ _ _ _ _ _ h3 _ h5 =>
+  | dn_normal_ind _ _ _ _ _ _ _ _ _ _ _ _ h3 _ h5 =>
+      comp_residuals h3 × comp_residuals h5
+  | dn_normal_indV _ _ _ _ _ _ _ _ _ _ _ _ _ h3 _ h5 =>
       comp_residuals h3 × comp_residuals h5
   | dn_normal_construct _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h4 h5 h6 _ _ =>
       comp_residuals h4 × comp_residuals h5 × comp_residuals h6

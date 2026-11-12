@@ -111,7 +111,7 @@ Qed.
 Lemma deep_type_whnf_sort_source {Γ T s S} :
   deep_type_whnf Σ Γ T (nfSort s) S -> T = tSort s.
 Proof.
-  intro cert. unfold deep_type_whnf in cert. depelim cert; try discriminate; try congruence.
+  intro cert. unfold deep_type_whnf in cert. depelim cert; try discriminate; try congruence; try nf_up_absurd.
   exfalso. pose proof (normal_derivation_neutral_nf Σ _ cert2) as neutral.
   discriminate neutral.
 Qed.
@@ -172,13 +172,36 @@ Proof.
   - exact IHcert.
 Qed.
 
-Lemma deep_type_whnf_ind_parts {Γ i u args m S} :
+(** The variance status of the block a node form was read from. *)
+Lemma deep_type_whnf_ind_var {Γ i u args m S} :
+  deep_type_whnf Σ Γ (tInd i u args) m S ->
+  ∑ md id, declared_inductive Σ i md id ×
+    match m with
+    | nfInd _ _ _ => ind_var i md id = None
+    | nfIndV _ _ _ _ => ∑ v, ind_var i md id = Some v
+    | _ => False
+    end.
+Proof.
+  intro cert. unfold deep_type_whnf in cert. depelim cert.
+  - eexists. eexists. split; [eassumption|assumption].
+  - eexists. eexists. split; [eassumption|]. eexists. eassumption.
+  - exfalso. eapply deep_whne_not_ind; eassumption.
+Qed.
+
+Lemma deep_type_whnf_ind_parts {Γ i u args m S} md0 id0 :
+  declared_inductive Σ i md0 id0 -> ind_var i md0 id0 = None ->
   deep_type_whnf Σ Γ (tInd i u args) m S ->
   ∑ nargs md id, m = nfInd i (normal_instance u) nargs ×
     deep_args Σ Γ args (List.rev (ind_telescope md id u)) nargs.
 Proof.
-  intro cert. unfold deep_type_whnf in cert. depelim cert.
+  intros hd0 hv0 cert. unfold deep_type_whnf in cert. depelim cert.
   - eexists. eexists. eexists. split; [reflexivity|eassumption].
+  - exfalso.
+    match goal with hd : declared_inductive _ _ ?md ?id |- _ =>
+      lazymatch md with md0 => fail | _ =>
+      pose proof hd0 as hdg; pose proof hd as hdg' end end.
+    unshelve eapply declared_inductive_to_gen in hdg, hdg'; tea.
+    destruct (PCUICGlobalEnv.declared_inductive_inj hdg hdg') as [hmd hid]. subst. congruence.
   - exfalso. eapply deep_whne_not_ind; eassumption.
 Qed.
 
@@ -233,7 +256,8 @@ Proof.
       as (u' & args' & md' & id' & node' & declared' & inst & inst' & instances & arguments').
     pose proof (conv_ctx_inst_nil_inv arguments' eq_refl) as ->.
     subst B0.
-    destruct (deep_type_whnf_ind_parts headRight)
+    destruct (deep_type_whnf_ind_var headLeft) as (mdL & idL & declaredL & varianceL).
+    destruct (deep_type_whnf_ind_parts _ _ declaredL varianceL headRight)
       as (nargs & md0 & id0 & shape' & argumentForms).
     subst m. pose proof (deep_args_nil_form Σ _ _ _ argumentForms) as ->.
     cbn [normal_form_eqb]. rw eqb_refl /= andb_true_r.
@@ -372,7 +396,7 @@ Qed.
 Lemma deep_type_whnf_up_sorts {Γ T s s' nA S} :
   deep_type_whnf Σ Γ T (nfUp s s' nA) S -> normal_sort_eqb Σ s s' = false.
 Proof.
-  intro h. unfold deep_type_whnf in h. depelim h; try discriminate.
+  intro h. unfold deep_type_whnf in h. depelim h; try discriminate; try nf_up_absurd.
   all: try (exfalso; match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
     pose proof (normal_derivation_neutral_nf _ _ H) as hf;
     cbn [neutral_nf_property neutral_nf] in hf; discriminate hf end).

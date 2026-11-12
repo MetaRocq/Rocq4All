@@ -8157,6 +8157,196 @@ no variance keep today's forms.
   constructor rule is needed either way, and with it the old iota rule
   suffices.
 
+## 130. Movability reads the constructors, and takes the inductive's name (decided, to review, 2026-11-12)
+
+Status: implemented in the working series (S2, not mergeable alone). It
+realises 129.4: the grammar of field types is a boolean, and that boolean
+is part of `ind_movable`, hence of the premise of `conv_up_Ind` and of
+`ind_var`. A block that fails it behaves exactly as a block with no
+variance. Blocks with `ind_variance = None` are untouched.
+
+### 130.1 Old and new text
+
+Old (note 127):
+
+```coq
+Definition ind_movable (mdecl : mutual_inductive_body) (idecl : one_inductive_body) : bool :=
+  movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))).
+
+Definition ind_var (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
+    : option (list Variance.t) :=
+  if ind_movable mdecl idecl then mdecl.(ind_variance) else None.
+```
+
+New:
+
+```coq
+Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) : bool :=
+  movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+  && forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices)
+  && forallb (ctor_movable (match idecl.(ind_indices) with [] => true | _ => false end)
+       i mdecl) idecl.(ind_ctors).
+
+Definition ind_var (i : inductive) (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
+    : option (list Variance.t) :=
+  if ind_movable i mdecl idecl then mdecl.(ind_variance) else None.
+```
+
+with the new booleans, all in `pcuic/theories/PCUICCumulativitySpec.v`:
+
+```coq
+Definition ctor_movable (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
+    (cdecl : constructor_body) : bool :=
+  fields_ok own i mdecl 0 (List.rev cdecl.(cstr_args))
+  && forallb (index_ok mdecl #|cdecl.(cstr_args)|) cdecl.(cstr_indices).
+
+Definition field_ok (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
+    (k : nat) (ty : term) : bool :=
+  (closedn k ty && closedu 0 ty)
+  || match ty with
+     | tRel j =>
+       Nat.leb k j &&
+       match nth_error mdecl.(ind_params) (j - k) with
+       | Some d => match d.(decl_type) with tSort _ => true | _ => false end
+       | None => false
+       end
+     | _ => own && own_occurrence i mdecl k ty
+     end.
+
+Definition own_occurrence (i : inductive) (mdecl : mutual_inductive_body) (k : nat)
+    (ty : term) : bool :=
+  match ty with
+  | tInd j uj args =>
+    eqb j i
+    && eqb uj (Instance.of_level_instance (abstract_instance mdecl.(ind_universes)))
+    && is_rels k #|mdecl.(ind_params)| args
+  | _ => false
+  end.
+
+Definition other_entry (ty : term) : bool :=
+  match ty with
+  | tSort _ => false
+  | tProd _ _ _ (tRel _) (tSort _) => false
+  | _ => true
+  end.
+
+Definition index_ok (mdecl : mutual_inductive_body) (k : nat) (t : term) : bool :=
+  (closedn k t && closedu 0 t)
+  || match t with
+     | tRel j =>
+       Nat.leb k j &&
+       match nth_error mdecl.(ind_params) (j - k) with
+       | Some d => other_entry d.(decl_type)
+       | None => false
+       end
+     | _ => false
+     end.
+```
+
+`fields_ok own i mdecl k tel` walks a telescope of fields (no let entry,
+`field_ok` at `k`, then `S k`); `is_rels k n args` says that `args` are the
+`n` variables above the `k` most recent ones.
+
+The rule premise of `conv_up_Ind` changes from `ind_movable mdecl idecl =
+true` to `ind_movable i mdecl idecl = true`; the rules `dn_type_ind`,
+`dn_normal_ind`, `dn_type_indV`, `dn_normal_indV` and the case
+`dtca_Ind_irr` read `ind_var i mdecl idecl` where they read `ind_var mdecl
+idecl`. No other statement text changes.
+
+### 130.2 What a movable constructor is
+
+A field type, under `k` earlier fields, is one of:
+
+1. a term that mentions no parameter and no universe of the block
+   (`closedn k`, `closedu 0`); it may mention earlier fields;
+2. a parameter whose entry is a sort (`A` in `cons : A -> list A -> list A`);
+3. the block's own type at its own parameters and universes, when the
+   body has no index (`list A` in `cons`).
+
+An index of the conclusion is a term with no parameter and no universe
+of the block, or a parameter whose entry is compared by a conversion
+(`x` in `eq_refl : eq A x x`). Every index entry of the block must itself
+be compared by a conversion (not a sort, not an arity).
+
+NOT YET covered at this commit, and REQUIRED before phase 1 closes: a
+field whose type is an arity parameter applied to earlier fields (`P x`
+in `existT`), and to parameters if `sig` or `ex` need it. Without it
+`sigT`, `ex`, `sig`, `sigma` are not movable, which would undo the ruling
+"126 should be extended to arity", made so that these four blocks are
+cumulative. The case is added to `field_ok` and `fields_retype` right
+after `pcuic` is green with the present grammar, and before the
+safechecker work; this note is then amended with the new text of
+`field_ok`. If the case turns out impossible, the series stops with a
+counterexample in a new note.
+
+Staying out for now (the block is then treated as having no variance):
+function fields, nested occurrences (`list (tree A)`), occurrences in
+mutual bodies, an own occurrence in an indexed body. The run of the
+acceptance target reports every block of the closure that has a
+variance and is not movable, with the field that excludes it.
+
+### 130.3 Why the inductive's name
+
+Case 3 must recognise the block's own type, and a declaration does not
+carry its own name. The alternatives were:
+
+- a separate rule premise `ctors_movable i mdecl idecl = true` next to
+  `ind_movable mdecl idecl = true`: rejected, since `ind_var` (read by the
+  canonical forms and by `dtca_Ind_irr`) would have to take the name
+  anyway, and two premises that always travel together are one premise;
+- no own occurrence case: rejected, `list` would not be movable, and
+  `list` is the first acceptance test;
+- recognising the own occurrence by position in the block
+  (`inductive_ind` only): rejected, a nested occurrence of another block
+  at the same position would pass.
+
+Consequence for the nested renaming (`setmodel`
+`NestedInductiveRenaming.v`): a renaming of kernel names need not be
+injective, so `rename_ind_movable` is now an implication (movable before,
+hence movable after) and no longer an equality. Its one user, the
+`conv_up_Ind` case of `typing_rename_all`, needs that direction only.
+
+Consequence for completion (`Typing/PCUICCompletion.v`): `arities_decl`
+drops the constructors, so the case of `conv_up_Ind` no longer transports
+`ind_movable` field by field. It uses the new
+
+```coq
+Lemma completes_inductive_variance Σ Σ' ind md id v : completes Σ Σ' ->
+  declared_inductive Σ ind md id -> md.(ind_variance) = Some v ->
+  declared_inductive Σ' ind md id.
+```
+
+(a declaration with a variance is not the arity view, note 122).
+
+### 130.4 Lemmas the grammar buys (`Conversion/PCUICFieldRetyping.v`)
+
+```coq
+Lemma fields_retype {Γ own i mdecl u u'} {ps ps' : list term} :
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  #|ps| = #|mdecl.(ind_params)| -> #|ps'| = #|mdecl.(ind_params)| ->
+  (forall m d l, nth_error mdecl.(ind_params) m = Some d -> d.(decl_type) = tSort l ->
+     Chain Σ Γ (nth m ps (tRel 0)) (nth m ps' (tRel 0))) ->
+  (own = true -> Chain Σ Γ (tInd i u (List.rev ps)) (tInd i u' (List.rev ps'))) ->
+  forall ftel fs fields, fields_ok own i mdecl #|fs| ftel = true ->
+  ctx_inst (typing Σ) Γ fields (subst_telescope (fs ++ ps) 0 (subst_instance u ftel)) ->
+  ctx_inst (typing Σ) Γ fields (subst_telescope (fs ++ ps') 0 (subst_instance u' ftel)).
+```
+
+and `indices_agree` (the indices of the conclusion read at the two nodes
+are related by retypable conversions). Both are proved, with no
+assumption.
+
+### 130.5 Rejected alternatives
+
+- Field retyping for every field type by a logical relation over `Chain`:
+  this is the induction of el completeness, which sits after the step
+  soundness that needs the lemma (129.1).
+- Checking the grammar at declaration time: same objection as in note
+  126, the declaration check is not available to the conversion rules,
+  and a rule premise keeps Lean blocks untouched by construction.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.

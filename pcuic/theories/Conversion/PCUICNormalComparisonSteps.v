@@ -430,7 +430,8 @@ Proof.
   destruct (deep_ind_agreement_left agreement)
     as (u' & args' & md' & id' & node' & declared' & inst & inst' & instances & convertedArgs).
   subst B0.
-  destruct (deep_type_whnf_ind_parts headRight)
+  destruct (deep_type_whnf_ind_var headLeft) as (mdL & idL & declaredL & varianceL).
+  destruct (deep_type_whnf_ind_parts _ _ declaredL varianceL headRight)
     as (margs & md0 & id0 & shape & argumentForms).
   subst m.
   pose proof (conv_ctx_inst_All2 convertedArgs) as pairs.
