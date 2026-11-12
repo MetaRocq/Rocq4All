@@ -125,6 +125,48 @@ Proof.
   checked_worker_right := right |};assumption.
 Qed.
 
+(** Registration can pin validation to a known well-typed Source context.
+    The executable checks stay unchanged; acceptance does not force callers to
+    identify the independently inferred context's erased annotations. *)
+Theorem arithmetic_worker_equation_check_sound_in_context Γ lhs rhs :
+ wf_local Σ Γ ->
+ arithmetic_worker_equation_check declarations (template_universes Σ) valid_sort valid_instance
+  (mkInd key 0) (trans_local Γ) lhs rhs ↦ Some tt ->
+ ∥ ∑ certificate : arithmetic_worker_equation_certificate (trans_local Γ) lhs rhs,
+   checked_worker_context _ _ _ certificate = Γ ∥.
+Proof.
+ intros local. unfold arithmetic_worker_equation_check.
+ destruct (template_nat_literal_type declarations (mkInd key 0)) as [raw_type|] eqn:native;
+ [|intros impossible;apply arithmetic_validation_return_inv in impossible;discriminate].
+ intros observed. unfold direct_bind in observed.
+ destruct (arithmetic_validation_bind_inv _ _ _ observed) as [[context_result|] [context_run next]];
+ [|apply arithmetic_validation_return_inv in next;discriminate].
+ destruct (arithmetic_validation_bind_inv _ _ _ next) as [[left_result|] [left_run next']];
+ [|apply arithmetic_validation_return_inv in next';discriminate].
+ destruct (arithmetic_validation_bind_inv _ _ _ next') as [[right_result|] [right_run comparison_run]];
+ [|apply arithmetic_validation_return_inv in comparison_run;discriminate].
+ destruct (arithmetic_worker_term_accepted Γ lhs left_result local left_run)
+   as [[left [left_typed left_erased]]].
+ destruct (arithmetic_worker_term_accepted Γ rhs right_result local right_run)
+   as [[right [right_typed right_erased]]].
+ destruct (arithmetic_validation_bind_inv _ _ _ comparison_run) as [[answer|] [compared returned]];
+ [|apply arithmetic_validation_return_inv in returned;discriminate].
+ destruct answer;apply arithmetic_validation_return_inv in returned;[|discriminate].
+ destruct (isconv_template_split_total wfΣ hInj hHeads hNorm hComparison translated
+   (sq left_typed) (sq right_typed) (sq (literal_rule_type_typing Γ key md view local found)))
+   as [answer [execution agrees]].
+ rewrite left_erased,right_erased in execution.
+ pose proof (direct_hasdef_unique _ _ _ execution compared) as same.
+ injection same as same. subst answer.
+ destruct (proj1 agrees eq_refl) as [equation].
+ apply sq.
+ exists {| checked_worker_context := Γ; checked_worker_left := left; checked_worker_right := right;
+  checked_worker_context_wf := local;checked_worker_context_erasure := eq_refl;
+  checked_worker_left_typed := left_typed;checked_worker_right_typed := right_typed;
+  checked_worker_left_erasure := left_erased;checked_worker_right_erasure := right_erased;
+  checked_worker_equation := equation |};reflexivity.
+Qed.
+
 Theorem arithmetic_worker_equation_check_total context lhs rhs :
  exists result, arithmetic_worker_equation_check declarations (template_universes Σ)
   valid_sort valid_instance (mkInd key 0) context lhs rhs ↦ result.

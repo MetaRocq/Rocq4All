@@ -485,3 +485,32 @@ passed. The initial full-suite attempt used an older extracted executable
 and timed out on left shift; rebuilding the actual repository executables
 and repeating the full suite eliminated that stale-artifact failure. These
 checks do not claim the seven remaining runtime shortcuts are implemented.
+
+### Composing the checked worker equations
+
+`TemplateNatWorkerConversion` retains squashed witnesses of actual PCUIC
+conversions at Nat, together with exact raw erasures. Existing typed erasure
+coherence composes independently inferred middle terms without equating their
+cached annotations. The relation has derived symmetry, transitivity,
+argument-substitution and successor congruence, and realizes a result as an
+actual typed conversion to a compact literal. Executed open-worker
+certificates and finite decision-frame certificates feed this relation.
+`arithmetic_worker_equation_check_sound_in_context` can pin acceptance to an
+already well-typed Source context with the same erasure; it changes no program
+or callback and assumes no new checker resource.
+
+The division/remainder induction and entry composition now work with
+Prop-valued step contracts. This matters because the independently checked
+Source witnesses and opaque proof arguments remain squashed; registration
+must not manufacture an unsquashed pointwise conversion oracle. The induction
+uses the existing Lean worker counter mathematically, introduces no checker
+evaluation fuel, and never evaluates a proof body. Zero-divisor entries are
+covered explicitly.
+
+These theorems are **conditional on registration deriving the actual step and
+entry contracts**. That derivation and the seven runtime shortcuts remain
+unfinished; the new relation is not a conversion rule or a license to enable
+GMP evaluation. Standard focused builds passed, as did the fifteen actual
+worker/frame regression controls, independent checking of three affected
+modules, and a combined audit of 57 theorem references with no added
+assumptions. Coverage accounts for 889 Rocq sources.

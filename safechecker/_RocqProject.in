@@ -158,6 +158,7 @@ theories/template-typechecker/TemplateNatFrameArguments.v
 theories/template-typechecker/TemplateNatBooleanFrameTests.v
 theories/template-typechecker/TemplateNatWorkerObservation.v
 theories/template-typechecker/TemplateNatWorkerEquation.v
+theories/template-typechecker/TemplateNatWorkerConversion.v
 theories/template-typechecker/TemplateNatWorkerUniverseTests.v
 theories/template-typechecker/TemplateNatBooleanValidation.v
 theories/template-typechecker/TemplateNatShiftLeftValidation.v
