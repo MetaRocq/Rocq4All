@@ -17,16 +17,22 @@ transparent function constants block before quotient dispatch.
 
 Matching constant heads compare their original argument spines before delta.
 The arguments-only probe disables its root whole-comparison fallback and uses
-`untyped_recursive_base_conversion` as an independent certified child-argument
-oracle. This base engine runs the recursive policy with the older
-`untyped_frontend_conversion` service. Lambda arguments therefore receive the
-base engine's binder recursion instead of immediately entering eager reference
-comparison. Both policies share the same parameterized implementation and proofs;
-the public policy does not call itself as its oracle.
+`untyped_structural_argument_conversion` as its child-argument oracle. It follows
+matching lambda bodies under the left binder and matching constant argument
+spines recursively through the original syntax. There is no fixed number of
+lambda/application boundaries: structural recursion justifies every descent.
+Dependent argument domains are reconstructed from typed application spines.
 
-This is one additional independent recursive layer. Argument comparisons nested
-inside the base engine can still reach its frontend's reference fallback; this
-does not establish universal lazy behavior at arbitrary nesting depth.
+Other shapes, and unsuccessful structural probes, use the independent certified
+`untyped_recursive_base_conversion`. That base engine runs the recursive policy
+with the older `untyped_frontend_conversion` service. Reduction inside that
+fallback does not restart the structural phase, and can still reach eager
+reference comparison. This removes the fixed nesting limit for the structural
+path; it does not establish unrestricted recursive speculation after reductions.
+In particular, an original argument discarded by reduction need not occur in
+its parent's normalization certificate. The implementation preserves the existing
+normalization assumptions rather than assuming accessibility of that larger
+speculative call relation.
 
 A successful syntactic shortcut or argument probe can accept. False or unknown
 probes allow strict focused unfolding: higher stored height first, both available
@@ -52,6 +58,8 @@ Principal modules:
   and staged source instances.
 - [UntypedRecursiveSoundness.v](UntypedRecursiveSoundness.v): public checker
   soundness through the actual head-loop graph.
+- [UntypedStructuralArguments.v](UntypedStructuralArguments.v): structural
+  oracle soundness and typed definedness, including descent under binders.
 - [UntypedRecursiveCompleteness.v](UntypedRecursiveCompleteness.v): public
   `untyped_complete`, type-code completeness, the base engine's contracts and
   reference-verdict agreement.
@@ -60,7 +68,7 @@ Principal modules:
   regressions, including real aliases under binders, branches and fix bodies.
 - [UntypedNestedArgumentTests.v](UntypedNestedArgumentTests.v): lambda-argument
   routing, dependent binders, universes, negative/fallback cases, completed/staged
-  entries and an explicit deeper-nesting boundary. The separate
+  entries and arbitrary structural nesting. The separate
   [source checks](UntypedNestedArgumentSourceTests.v) verify annotated body
   typings and erasures independently of the malformed routing witness.
 - [UntypedLazyDeltaSoundness.v](UntypedLazyDeltaSoundness.v),

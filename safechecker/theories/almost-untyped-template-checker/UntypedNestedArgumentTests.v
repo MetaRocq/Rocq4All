@@ -1,12 +1,15 @@
 (* Distributed under the terms of the MIT license. *)
-(** One additional independent oracle layer reaches lambdas in arguments.
-    The deeper counterexample below records the remaining policy boundary. *)
+(** Structural argument speculation crosses arbitrary lambda/application
+    nesting. Reductions at leaves retain an independent certified comparator. *)
 From MetaRocq.Utils Require Import utils PartialFixpoint.
 From MetaRocq.Common Require Import BasicAst Universes.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionLazyHead
  TemplateConversionLazyHeadTestFixtures TemplateConversionTestFixtures
- TemplateDirectConversionModel TemplateConversionTwoContexts TemplateStaged.
+ TemplateDirectConversionModel TemplateConversionTwoContexts TemplateStaged
+ TemplateConversionStructuralArguments TemplateConversionLazyHeadGraph
+ TemplateConversionDeltaFocusStrictNext TemplateConversionDeltaFree
+ TemplateConversionPartial TemplateConversionLazyDelta.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
  UntypedRecursiveTests UntypedNestedArgumentFixtures.
 From Partial Require Import Util Partial PFix.
@@ -81,13 +84,199 @@ Example negative_arguments_preserve_reference_rejection :
   (N.outer N.value) (N.outer N.different_value) ↦ Some false.
 Proof. apply untyped_graph_value; solve_partial_graph. Qed.
 
-(** Another argument boundary still reaches the old eager oracle. This is an
-    operational limit, not an assertion about rejection of well-typed terms. *)
-Example two_argument_boundaries_still_need_another_oracle_layer :
+(** The former two-boundary limit is now traversed structurally. *)
+Example two_argument_boundaries_use_structural_recursion :
  untyped_conversion N.routing_environment template_exact_universes []
-  (N.deeper N.value) (N.deeper N.alias) ↦ None.
+  (N.deeper N.value) (N.deeper N.alias) ↦ Some true.
 Proof. nested_public. Qed.
-Example another_independent_layer_reaches_two_argument_boundaries :
+
+(** The family is deliberately ill-formed as an environment-routing fixture:
+    missing enclosing function bodies make eager fallback observable. The
+    theorem quantifies over all depths rather than testing a larger fixed
+    collection of oracle layers. *)
+Fixpoint structural_nesting depth argument :=
+ match depth with
+ | 0 => N.inner argument
+ | S depth => tApp N.h [tLambda N.na N.value (structural_nesting depth argument)]
+ end.
+
+Lemma routing_sort_expose Γ :
+ TemplateDeltaFree.expose N.routing_environment template_exact_universes Γ N.value ↦ Some N.value.
+Proof.
+ unfold TemplateDeltaFree.expose, TemplateDeltaFree.run.
+ apply (proj1 (@computational_pfix_graph_iff template_request template_response
+   (TemplateDeltaFree.step N.routing_environment template_exact_universes)
+   (request_whnf Γ N.value) (Some N.value))). constructor.
+Qed.
+
+Lemma routing_loop_alias argument Γ :
+ TemplateLazyHead.run N.routing_environment template_exact_universes argument Γ
+   N.value N.alias ↦ Some true.
+Proof.
+ unfold TemplateLazyHead.run.
+ apply (proj1 (@computational_pfix_graph_iff TemplateLazyHead.query TemplateLazyHead.response
+   (TemplateLazyHead.step N.routing_environment template_exact_universes argument)
+   (Γ,(N.value,N.alias)) (Some true))).
+ eapply TemplateLazyHeadGraph.step_enter with
+   (l := N.value) (r := N.alias) (accepted := None).
+ - exact (routing_sort_expose Γ).
+ - apply TemplateDeltaFree.constants_remain_opaque.
+ - vm_compute. reflexivity.
+ - change (p_ret (None : option bool) ↦ None). apply hasdef_ret.
+ - assert (next : TemplateDeltaStrictNext.next_after_probe N.routing_environment
+     template_exact_universes (N.value,N.alias) = Some (N.value,Universes.subst_instance [] N.value))
+      by (vm_compute; reflexivity).
+   rewrite next.
+   eapply TemplateLazyHeadGraph.step_shortcut with
+     (l:=N.value) (r:=Universes.subst_instance [] N.value).
+   + apply routing_sort_expose.
+   + unfold TemplateDeltaFree.expose, TemplateDeltaFree.run.
+     apply (proj1 (@computational_pfix_graph_iff template_request template_response
+       (TemplateDeltaFree.step N.routing_environment template_exact_universes)
+       (request_whnf Γ (Universes.subst_instance [] N.value))
+       (Some (Universes.subst_instance [] N.value)))). constructor.
+   + vm_compute. reflexivity.
+Qed.
+
+Lemma routing_base_alias Γ :
+ untyped_recursive_base_conversion N.routing_environment template_exact_universes Γ
+   N.value N.alias ↦ Some true.
+Proof.
+ unfold untyped_recursive_base_conversion, untyped_recursive_conversion_with.
+ apply untyped_recursive_graph_value_with.
+ eapply recursive_enter_with with (observed := Some true).
+ - change (TemplateLazyHead.run N.routing_environment template_exact_universes
+     (untyped_frontend_conversion N.routing_environment template_exact_universes) Γ
+       N.value N.alias ↦ Some true).
+   apply routing_loop_alias.
+ - reflexivity.
+Qed.
+
+Lemma structural_nesting_with_reference reference
+ (leaf : forall Γ, reference Γ N.value N.alias ↦ Some true) depth Γ :
+ TemplateStructuralArguments.run N.routing_environment template_exact_universes reference Γ
+  (structural_nesting depth N.value) (structural_nesting depth N.alias) ↦ Some true.
+Proof.
+ unfold TemplateStructuralArguments.run.
+ revert Γ. induction depth as [|depth ih]; intro Γ.
+ - cbn [structural_nesting TemplateStructuralArguments.compare].
+   paired_loop_probe ltac:(apply leaf).
+ - cbn [structural_nesting TemplateStructuralArguments.compare].
+   paired_loop_probe ltac:(first [apply ih|apply leaf]).
+Qed.
+
+Lemma structural_argument_policy_at_every_depth depth Γ :
+ untyped_structural_argument_conversion N.routing_environment template_exact_universes Γ
+  (structural_nesting depth N.value) (structural_nesting depth N.alias) ↦ Some true.
+Proof.
+ unfold untyped_structural_argument_conversion.
+ apply structural_nesting_with_reference. exact routing_base_alias.
+Qed.
+
+Lemma structural_binder_at_every_depth depth Γ :
+ untyped_structural_argument_conversion N.routing_environment template_exact_universes Γ
+  (tLambda N.na N.value (structural_nesting depth N.value))
+  (tLambda N.na N.value (structural_nesting depth N.alias)) ↦ Some true.
+Proof.
+ change (TemplateLazyDelta.positive_or_else
+  (untyped_structural_argument_conversion N.routing_environment template_exact_universes
+    (Ast.Env.vass N.na N.value :: Γ)
+    (structural_nesting depth N.value) (structural_nesting depth N.alias))
+  (fun _ => untyped_recursive_base_conversion N.routing_environment template_exact_universes Γ
+    (tLambda N.na N.value (structural_nesting depth N.value))
+    (tLambda N.na N.value (structural_nesting depth N.alias))) ↦ Some true).
+ apply TemplateLazyDelta.positive_or_else_accept.
+ apply structural_argument_policy_at_every_depth.
+Qed.
+
+Lemma structural_nesting_probe reference depth Γ
+ (child : reference Γ
+   (tLambda N.na N.value (structural_nesting depth N.value))
+   (tLambda N.na N.value (structural_nesting depth N.alias)) ↦ Some true) :
+ TemplateLazyHead.arguments_only N.routing_environment template_exact_universes reference Γ
+  (structural_nesting (S depth) N.value) (structural_nesting (S depth) N.alias) ↦ Some true.
+Proof.
+ cbn [structural_nesting]. paired_loop_probe ltac:(exact child).
+Qed.
+
+Ltac nested_structural_public inner_depth :=
+ apply untyped_recursive_graph_value;
+ eapply recursive_enter with (observed := Some true);
+ [ lazymatch goal with
+   | |- @UntypedRecursive.probe ?ds ?uv ?backend ?ctx ?t ?u ↦ ?answer =>
+     let left_relevance := eval vm_compute in (Untyped.template_relevance ds ctx t) in
+     let right_relevance := eval vm_compute in (Untyped.template_relevance ds ctx u) in
+     unfold UntypedRecursive.probe, UntypedRecursive.probe_with,
+       UntypedRecursivePolicy.probe_with;
+     change ((match left_relevance, right_relevance with
+       | Some Relevant, Some Relevant => @TemplateLazyHead.run ds uv backend
+         (@untyped_structural_argument_conversion ds uv backend) ctx t u
+       | _, _ => p_ret None end) ↦ answer);
+     cbn beta iota zeta;
+     unfold TemplateLazyHead.run;
+     lazymatch goal with
+     | |- @computational_pfix ?Q ?R ?body ?q ↦ ?result =>
+       apply (proj1 (@computational_pfix_graph_iff Q R body q result))
+     end;
+     paired_loop_exposure ds uv backend ctx t ltac:(fun left_head left_run =>
+     paired_loop_exposure ds uv backend ctx u ltac:(fun right_head right_run =>
+       eapply TemplateLazyHeadGraph.step_enter with
+         (l := left_head) (r := right_head) (accepted := Some true);
+       [exact left_run|exact right_run|vm_compute; reflexivity
+       |apply (structural_nesting_probe _ inner_depth);
+          apply structural_binder_at_every_depth
+       |reflexivity]))
+   end
+ |reflexivity].
+
+Example public_eight_argument_boundaries :
+ untyped_conversion N.routing_environment template_exact_universes []
+  (structural_nesting 8 N.value) (structural_nesting 8 N.alias) ↦ Some true.
+Proof. nested_structural_public 7. Qed.
+
+Example public_sixteen_argument_boundaries :
+ untyped_conversion N.routing_environment template_exact_universes []
+  (structural_nesting 16 N.value) (structural_nesting 16 N.alias) ↦ Some true.
+Proof. nested_structural_public 15. Qed.
+
+Example nested_dependent_binders_preserve_structural_context :
+ untyped_conversion N.routing_environment template_exact_universes []
+  (tApp N.h [tLambda N.na N.universe
+    (tLambda N.na (tRel 0) (structural_nesting 4 N.dependent_value))])
+  (tApp N.h [tLambda N.na N.universe
+    (tLambda N.na (tRel 0) (structural_nesting 4 N.dependent_alias))]) ↦ Some true.
+Proof. nested_public. Qed.
+
+(** Speculative rejection cannot reject a constant function's applications:
+    the retained comparator unfolds the function and discards its argument. *)
+Example structural_failed_arguments_use_certified_fallback :
+ untyped_conversion N.valid_environment template_exact_universes []
+  (N.outer N.value) (N.outer N.different_value) ↦ Some true.
+Proof. nested_public. Qed.
+
+(** A reduction at a structural leaf returns to the independent comparator.
+    In the routing fixture its eager fallback cannot read the missing bodies.
+    The corresponding valid terms are still accepted below. *)
+Definition reduced_nested_argument argument :=
+ tApp N.h [tLambda N.na N.value
+   (tLetIn N.na N.value N.universe (N.deeper argument))].
+
+Example reduction_inside_argument_retains_independent_oracle_boundary :
+ untyped_conversion N.routing_environment template_exact_universes []
+  (reduced_nested_argument N.value) (reduced_nested_argument N.alias) ↦ None.
+Proof. nested_public. Qed.
+
+Example reduction_inside_valid_argument_public :
+ untyped_conversion N.valid_environment template_exact_universes []
+  (reduced_nested_argument N.value) (reduced_nested_argument N.alias) ↦ Some true.
+Proof. nested_public. Qed.
+
+Example reduction_inside_valid_argument_reference :
+ untyped_reference_conversion N.valid_environment template_exact_universes []
+  (reduced_nested_argument N.value) (reduced_nested_argument N.alias) ↦ Some true.
+Proof. apply untyped_graph_value; solve_partial_graph. Qed.
+
+Example generic_policy_accepts_structural_argument_oracle :
  untyped_recursive_conversion_with N.routing_environment template_exact_universes
   (untyped_conversion N.routing_environment template_exact_universes) []
   (N.deeper N.value) (N.deeper N.alias) ↦ Some true.
@@ -98,10 +287,10 @@ Example deeper_valid_terms_still_agree :
   (N.deeper N.value) (N.deeper N.alias) ↦ Some true.
 Proof. nested_public. Qed.
 
-Example completed_template_entry_uses_recursive_argument_policy :
+Example completed_template_entry_uses_structural_argument_policy :
  infer_template_backend_conversion N.routing_environment template_exact_universes []
-  (N.outer N.value) (N.outer N.alias) ↦ Some true.
-Proof. unfold infer_template_backend_conversion. nested_public. Qed.
+  (structural_nesting 4 N.value) (structural_nesting 4 N.alias) ↦ Some true.
+Proof. unfold infer_template_backend_conversion. nested_structural_public 3. Qed.
 
 Definition nested_pending_signature : template_mutual_signature :=
  {| signature_finite := Finite; signature_npars := 0; signature_npars_rec := 0;
@@ -117,8 +306,8 @@ Section Pending.
 Local Instance nested_pending_backend :
  template_split_backend nested_pending_environment template_exact_universes :=
  staged_split_backend nested_pending_declarations template_exact_universes.
-Example pending_template_entry_uses_recursive_argument_policy :
+Example pending_template_entry_uses_structural_argument_policy :
  infer_template_backend_conversion nested_pending_environment template_exact_universes []
-  (N.outer N.value) (N.outer N.alias) ↦ Some true.
+  (structural_nesting 2 N.value) (structural_nesting 2 N.alias) ↦ Some true.
 Proof. unfold infer_template_backend_conversion. nested_public. Qed.
 End Pending.

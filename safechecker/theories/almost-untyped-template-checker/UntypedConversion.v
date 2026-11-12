@@ -367,7 +367,8 @@ Definition untyped_frontend_conversion declarations universes `{backend : templa
     comparisons have an extra oracle phase; every ordinary recursive call in
     the retained step is interpreted by this machine, including binder, eta,
     record, branch and recursive-body comparisons. *)
-From MetaRocq.SafeChecker Require Import TemplateConversionLazyHead.
+From MetaRocq.SafeChecker Require Import TemplateConversionLazyHead
+  TemplateConversionStructuralArguments.
 Module UntypedRecursivePolicy.
 (** The argument oracle is independent of the recursive machine using it. *)
 Definition probe_with declarations universes `{backend : template_split_backend declarations universes}
@@ -398,10 +399,16 @@ Definition untyped_recursive_conversion_with declarations universes `{backend : 
     argument_compare Γ t u :=
   untyped_recursive_run_with declarations universes argument_compare (untyped_conv Γ t u).
 
-(** The previous certified machine remains an independent argument oracle.
-    This adds one oracle layer; deeper oracle fallback can still be eager. *)
+(** The retained recursive machine remains an independent leaf comparator. *)
 Definition untyped_recursive_base_conversion declarations universes `{backend : template_split_backend declarations universes} :=
   untyped_recursive_conversion_with declarations universes (untyped_frontend_conversion declarations universes).
+
+(** Speculation follows original lambda bodies and constant arguments to any
+    structural depth. Reduction at leaves uses the independent base machine;
+    it does not recursively restart this structural phase after reduction. *)
+Definition untyped_structural_argument_conversion declarations universes `{backend : template_split_backend declarations universes} :=
+  TemplateStructuralArguments.run declarations universes
+    (untyped_recursive_base_conversion declarations universes).
 
 Module UntypedRecursive.
 Include UntypedRecursivePolicy.
@@ -410,9 +417,9 @@ Definition base_probe declarations universes `{backend : template_split_backend 
 Definition base_step declarations universes `{backend : template_split_backend declarations universes} :=
   step_with declarations universes (untyped_frontend_conversion declarations universes).
 Definition probe declarations universes `{backend : template_split_backend declarations universes} :=
-  probe_with declarations universes (untyped_recursive_base_conversion declarations universes).
+  probe_with declarations universes (untyped_structural_argument_conversion declarations universes).
 Definition step declarations universes `{backend : template_split_backend declarations universes} :=
-  step_with declarations universes (untyped_recursive_base_conversion declarations universes).
+  step_with declarations universes (untyped_structural_argument_conversion declarations universes).
 End UntypedRecursive.
 Definition untyped_recursive_run declarations universes `{backend : template_split_backend declarations universes} q :=
   computational_pfix (UntypedRecursive.step declarations universes) q.
@@ -446,7 +453,7 @@ Definition recursive_execution_with declarations universes `{backend : template_
 Definition recursive_base_execution declarations universes `{backend : template_split_backend declarations universes} :=
   recursive_execution_with declarations universes (untyped_frontend_conversion declarations universes).
 Definition recursive_execution declarations universes `{backend : template_split_backend declarations universes} :=
-  recursive_execution_with declarations universes (untyped_recursive_base_conversion declarations universes).
+  recursive_execution_with declarations universes (untyped_structural_argument_conversion declarations universes).
 
 (** Every recursive ordinary comparison returns through the certified lazy entry. *)
 Definition untyped_conversion declarations universes `{backend : template_split_backend declarations universes} Γ t u : partial (option bool) :=

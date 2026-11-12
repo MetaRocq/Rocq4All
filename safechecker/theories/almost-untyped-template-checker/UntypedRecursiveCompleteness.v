@@ -43,6 +43,7 @@ From MetaRocq.UntypedSafeChecker Require Import
 From MetaRocq.SafeChecker Require Import TemplateConversionLazyDeltaCorrectness
  TemplateConversionLazyDeltaCompleteness TemplateConversionDeltaHeightCorrectness.
 From MetaRocq.SafeChecker Require Import TemplateConversionLazyHeadTotality.
+From MetaRocq.UntypedSafeChecker Require Import UntypedStructuralArguments.
 Section RecursiveCompleteness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
@@ -310,26 +311,43 @@ Proof.
   Γ t u s r left right).
 Qed.
 
-(** μ1 uses the completed μ0 machine as an independent argument oracle. *)
+Lemma untyped_structural_argument_defined Γ t u A B s r
+ (left : typing Σ Γ t A) (right : typing Σ Γ u B)
+ (sortedL : typing Σ Γ A (tSort s)) (sortedR : typing Σ Γ B (tSort r))
+ (related : comparable_types (Σ:=Σ) Γ A B) :
+ exists answer, untyped_structural_argument_conversion declarations universes
+  (trans_local Γ) (trans t) (trans u) ↦ Some answer.
+Proof.
+ unfold untyped_structural_argument_conversion.
+ eapply structural_arguments_defined; [exact wfΣ|exact hInj|exact hHeads|
+  exact hNorm|exact hComparison| |exact untyped_recursive_base_defined|
+  exact left|exact right|exact sortedL|exact sortedR|exact related].
+ intros Γraw tRaw uRaw computed _ Δ ta tb -> -> ->.
+ exact (untyped_recursive_base_checker_sound wfΣ hInj hHeads hNorm hComparison
+  translated Δ ta tb computed).
+Qed.
+
+(** Structural speculation has no fixed oracle-layer limit. Reduction at its
+    leaves is still handled by the independent, certified base machine. *)
 #[local] Instance recursive_correct :
  @untyped_execution_correct cf gc pc pst Σ declarations backend
   (recursive_execution declarations universes) :=
- recursive_correct_with (untyped_recursive_base_conversion declarations universes)
-  (recursive_base_argument_sound wfΣ hInj hHeads hNorm hComparison translated)
-  untyped_recursive_base_defined.
+ recursive_correct_with (untyped_structural_argument_conversion declarations universes)
+  (recursive_structural_argument_sound wfΣ hInj hHeads hNorm hComparison translated)
+  untyped_structural_argument_defined.
 Lemma recursive_request_sound q v :
  graph (UntypedRecursive.step declarations universes) q v ->
  sound_request (Σ:=Σ) (declarations:=declarations) q v.
 Proof.
- exact (recursive_request_sound_with (untyped_recursive_base_conversion declarations universes)
-  (recursive_base_argument_sound wfΣ hInj hHeads hNorm hComparison translated) q v).
+ exact (recursive_request_sound_with (untyped_structural_argument_conversion declarations universes)
+  (recursive_structural_argument_sound wfΣ hInj hHeads hNorm hComparison translated) q v).
 Qed.
 Lemma recursive_exec_under {X} tree (result:X) :
  orec_returns (UntypedRecursive.step declarations universes) tree result ->
  returns_under declarations universes (sound_request (Σ:=Σ) (declarations:=declarations)) tree result.
 Proof.
- exact (recursive_exec_under_with (untyped_recursive_base_conversion declarations universes)
-  (recursive_base_argument_sound wfΣ hInj hHeads hNorm hComparison translated) tree result).
+ exact (recursive_exec_under_with (untyped_structural_argument_conversion declarations universes)
+  (recursive_structural_argument_sound wfΣ hInj hHeads hNorm hComparison translated) tree result).
 Qed.
 Lemma recursive_probe_defined Γ t u A B s r
  (left : typing Σ Γ t A) (right : typing Σ Γ u B)
@@ -338,9 +356,9 @@ Lemma recursive_probe_defined Γ t u A B s r
  exists observed, UntypedRecursive.probe declarations universes
   (trans_local Γ) (trans t) (trans u) ↦ observed.
 Proof.
- exact (recursive_probe_with_defined (untyped_recursive_base_conversion declarations universes)
-  (recursive_base_argument_sound wfΣ hInj hHeads hNorm hComparison translated)
-  untyped_recursive_base_defined Γ t u A B s r left right sortedL sortedR related).
+ exact (recursive_probe_with_defined (untyped_structural_argument_conversion declarations universes)
+  (recursive_structural_argument_sound wfΣ hInj hHeads hNorm hComparison translated)
+  untyped_structural_argument_defined Γ t u A B s r left right sortedL sortedR related).
 Qed.
 Theorem untyped_complete Γ t u A s
  (left : typing Σ Γ t A) (right : typing Σ Γ u A) (sorted : typing Σ Γ A (tSort s)) :
@@ -348,9 +366,9 @@ Theorem untyped_complete Γ t u A s
   (trans_local Γ) (trans t) (trans u) ↦ Some answer /\
   (answer=true <-> ∥ convSpec0 typing Σ Γ t u A ∥).
 Proof.
- exact (untyped_complete_with (untyped_recursive_base_conversion declarations universes)
-  (recursive_base_argument_sound wfΣ hInj hHeads hNorm hComparison translated)
-  untyped_recursive_base_defined Γ t u A s left right sorted).
+ exact (untyped_complete_with (untyped_structural_argument_conversion declarations universes)
+  (recursive_structural_argument_sound wfΣ hInj hHeads hNorm hComparison translated)
+  untyped_structural_argument_defined Γ t u A s left right sorted).
 Qed.
 Theorem untyped_lazy_delta_agrees_with_reference Γ t u A s
  (left : typing Σ Γ t A) (right : typing Σ Γ u A) (sorted : typing Σ Γ A (tSort s)) :
@@ -359,9 +377,9 @@ Theorem untyped_lazy_delta_agrees_with_reference Γ t u A s
   untyped_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some answer.
 Proof.
  exact (untyped_lazy_delta_agrees_with_reference_with
-  (untyped_recursive_base_conversion declarations universes)
-  (recursive_base_argument_sound wfΣ hInj hHeads hNorm hComparison translated)
-  untyped_recursive_base_defined Γ t u A s left right sorted).
+  (untyped_structural_argument_conversion declarations universes)
+  (recursive_structural_argument_sound wfΣ hInj hHeads hNorm hComparison translated)
+  untyped_structural_argument_defined Γ t u A s left right sorted).
 Qed.
 Theorem untyped_types_complete Γ t u s r
  (left : typing Σ Γ t (tSort s)) (right : typing Σ Γ u (tSort r)) :
@@ -369,8 +387,8 @@ Theorem untyped_types_complete Γ t u s r
   (trans_local Γ) (trans t) (trans u) ↦ Some answer /\
   (answer=true <-> ∥ Chain Σ Γ t u ∥).
 Proof.
- exact (untyped_types_complete_with (untyped_recursive_base_conversion declarations universes)
-  (recursive_base_argument_sound wfΣ hInj hHeads hNorm hComparison translated)
-  untyped_recursive_base_defined Γ t u s r left right).
+ exact (untyped_types_complete_with (untyped_structural_argument_conversion declarations universes)
+  (recursive_structural_argument_sound wfΣ hInj hHeads hNorm hComparison translated)
+  untyped_structural_argument_defined Γ t u s r left right).
 Qed.
 End RecursiveCompleteness.

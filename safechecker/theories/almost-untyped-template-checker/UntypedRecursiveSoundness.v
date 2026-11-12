@@ -38,6 +38,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversionDeltaHeightCorrectnes
 From MetaRocq.UntypedSafeChecker Require Import UntypedLazyDeltaSoundness UntypedConversionGraph UntypedConversionSoundness UntypedConversionStepSoundness UntypedCaseAssembly.
 From MetaRocq.SafeChecker Require Import TemplateConversionLazyHeadSoundness.
 From MetaRocq.UntypedSafeChecker Require Import UntypedRelevance.
+From MetaRocq.UntypedSafeChecker Require Import UntypedStructuralArguments.
 Section RecursiveSoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
@@ -143,12 +144,31 @@ Proof.
  exact (untyped_convertible_conversion wfΣ hInj hHeads hNorm hComparison
   (untyped_recursive_base_checker_sound Γ t u computed) left right related).
 Qed.
+Lemma recursive_structural_comparison_sound Γ' t' u' :
+ untyped_structural_argument_conversion declarations universes Γ' t' u' ↦ Some true ->
+ comparison_sound (Σ:=Σ) Γ' t' u' (Some true).
+Proof.
+ unfold untyped_structural_argument_conversion.
+ eapply structural_arguments_sound; [exact wfΣ|exact hInj|exact hHeads|
+  exact hNorm|exact hComparison|].
+ intros Γraw tRaw uRaw computed _ Γ t u -> -> ->.
+ exact (untyped_recursive_base_checker_sound Γ t u computed).
+Qed.
+Lemma recursive_structural_argument_sound Γ' t' u' :
+ untyped_structural_argument_conversion declarations universes Γ' t' u' ↦ Some true ->
+ lazy_delta_comparison_sound (Σ:=Σ) Γ' t' u'.
+Proof.
+ intros computed Γ t u context_eq left_eq right_eq A B left right related.
+ exact (untyped_convertible_conversion wfΣ hInj hHeads hNorm hComparison
+  (recursive_structural_comparison_sound _ _ _ computed eq_refl Γ t u
+    context_eq left_eq right_eq) left right related).
+Qed.
 Lemma recursive_probe_sound Γ' t' u' :
  UntypedRecursive.probe declarations universes Γ' t' u' ↦ Some true ->
  comparison_sound (Σ:=Σ) Γ' t' u' (Some true).
 Proof.
  exact (recursive_probe_with_sound
-  (untyped_recursive_base_conversion declarations universes) recursive_base_argument_sound Γ' t' u').
+  (untyped_structural_argument_conversion declarations universes) recursive_structural_argument_sound Γ' t' u').
 Qed.
 Lemma recursive_step_sound q result :
  returns_under declarations universes (sound_request (Σ:=Σ) (declarations:=declarations))
@@ -156,14 +176,14 @@ Lemma recursive_step_sound q result :
  sound_request (Σ:=Σ) (declarations:=declarations) q result.
 Proof.
  exact (recursive_step_with_sound
-  (untyped_recursive_base_conversion declarations universes) recursive_base_argument_sound q result).
+  (untyped_structural_argument_conversion declarations universes) recursive_structural_argument_sound q result).
 Qed.
 Theorem untyped_recursive_checker_sound Γ t u :
  untyped_recursive_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some true ->
  untyped_convertible (Σ:=Σ) Γ t u.
 Proof.
  exact (untyped_recursive_checker_sound_with
-  (untyped_recursive_base_conversion declarations universes) recursive_base_argument_sound Γ t u).
+  (untyped_structural_argument_conversion declarations universes) recursive_structural_argument_sound Γ t u).
 Qed.
 Theorem untyped_checker_sound Γ t u :
  untyped_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some true ->

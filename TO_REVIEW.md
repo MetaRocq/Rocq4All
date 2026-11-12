@@ -2648,10 +2648,14 @@ may differ from the old one up to universes. The order uses derivations only.
    the right operand's is re-obtained in each step.
 4. **Lazy delta.** Lean compares `c a` with `c b` before unfolding `c`. The
    certificate of `c a` need not cover `a`, so speculative comparisons are not
-   bounded by 5.2. Proposal: a speculative mode that does no reduction
-   (syntax and universes only); it terminates on term size and needs only
-   soundness, a failure falling back to unfolding. Full speculation would need
-   strong normalisation, which is not assumed.
+   bounded by 5.2. The structural argument oracle now follows matching lambda
+   bodies and constant application spines to arbitrary syntax depth; this
+   recursion performs no reduction and terminates on the original syntax.
+   Other shapes and failed probes delegate to an independently certified base
+   comparator. The outer head loop separately decreases retained head work
+   when unfolding. Reduction within the base comparator does not restart the
+   structural oracle. Full speculation would need strong normalisation, which
+   is not assumed.
 5. **Cheaper relevance** — done. `Untyped.template_relevance` reads a
    term's relevance off its annotations as Rocq's `relevance_of_term` does
    (binder of a variable, declaration of a constant, inductive of a
@@ -3941,6 +3945,7 @@ uniformity comparison.
 
 - Normalization, `DeepTypeCtorInjStatement`, declarative injectivity remain assumptions.
 - No structural Template guard; consistency corollary for checker runs.
-- `UntypedSafeChecker` is complete but not used by the kernel; lazy delta
-  (old plan step 4) not done.
+- Template checker entries use the certified recursive lazy-delta comparator.
+  Unrestricted speculative reduction remains open under the present
+  normalization assumptions (see old plan step 4 above).
 - General nested set-model completion unfinished.

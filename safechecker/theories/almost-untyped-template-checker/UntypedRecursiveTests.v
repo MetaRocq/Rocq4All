@@ -4,7 +4,8 @@ From MetaRocq.Common Require Import BasicAst Universes.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
  TemplateConversionTestFixtures TemplateConversionLazyDelta TemplateConversionLazyDeltaBackend
- TemplateConversionDeltaHeights TemplateConversionLazyHead TemplateConversionLazyHeadTestFixtures.
+ TemplateConversionDeltaHeights TemplateConversionLazyHead TemplateConversionLazyHeadTestFixtures
+ TemplateConversionStructuralArguments.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
  UntypedLazyDeltaTests.
 From Partial Require Import Util Partial PFix.
@@ -14,7 +15,7 @@ Open Scope bs_scope.
 Ltac recursive_probe :=
  lazymatch goal with
  | |- @UntypedRecursive.probe ?ds ?uv ?backend ?ctx ?t ?u ↦ ?answer =>
-   recursive_probe_with ds uv backend (@untyped_recursive_base_conversion ds uv backend) ctx t u
+   recursive_probe_with ds uv backend (@untyped_structural_argument_conversion ds uv backend) ctx t u
  | |- @UntypedRecursive.probe_with ?ds ?uv ?backend ?argument ?ctx ?t ?u ↦ ?answer =>
    recursive_probe_with ds uv backend argument ctx t u
  end
@@ -32,6 +33,10 @@ with recursive_probe_with ds uv backend argument ctx t u :=
  end
 with recursive_leaf :=
  first [lazymatch goal with
+ | |- @untyped_structural_argument_conversion ?ds ?uv ?backend ?ctx ?t ?u ↦ ?answer =>
+   unfold untyped_structural_argument_conversion, TemplateStructuralArguments.run;
+   recursive_structural
+ | |- TemplateStructuralArguments.compare _ _ _ _ _ _ ↦ _ => recursive_structural
  | |- @untyped_conversion ?ds ?uv ?backend ?ctx ?t ?u ↦ ?answer =>
    unfold untyped_conversion, untyped_recursive_conversion;
    apply untyped_recursive_graph_value; recursive_graph
@@ -41,6 +46,10 @@ with recursive_leaf :=
  | |- @untyped_recursive_conversion_with ?ds ?uv ?backend ?argument ?ctx ?t ?u ↦ ?answer =>
    unfold untyped_recursive_conversion_with; apply untyped_recursive_graph_value_with; recursive_graph
  end | ld_exec]
+with recursive_structural :=
+ first [progress cbn [TemplateStructuralArguments.compare];
+     paired_loop_probe recursive_leaf
+ | paired_loop_probe recursive_leaf]
 with recursive_tree :=
   first [apply returns_ret
   | lazymatch goal with
@@ -62,8 +71,7 @@ with recursive_tree :=
     end]
 
 with recursive_graph :=
- first [solve_partial_graph
- | lazymatch goal with
+ first [lazymatch goal with
    | |- @graph _ _ ?body (untyped_conv ?ctx ?t ?u) ?answer =>
      let reduced := eval cbv beta delta [UntypedRecursive.step UntypedRecursive.base_step] in body in
      change (graph reduced (untyped_conv ctx t u) answer);
@@ -78,6 +86,7 @@ with recursive_graph :=
          [exact observed_run | cbn beta iota zeta; first [reflexivity|recursive_tree]]
      end
    end
+ | solve_partial_graph
  | apply orec_returns_graph; cbn [UntypedRecursive.step_with UntypedRecursive.step]; recursive_tree].
 
 Definition recursive_alias := Ast.tConst ((fst ld_kn, "recursive_alias")) [].
