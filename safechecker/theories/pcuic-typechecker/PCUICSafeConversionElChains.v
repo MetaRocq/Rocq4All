@@ -342,7 +342,10 @@ Lemma chain_prod_core_absurd {Γ W Z s0} :
   is_prod W <> is_prod Z -> Chain Σ Γ W Z -> False.
 Proof.
   intros h wW wZ different ch.
-  destruct (chain_lagree w norm inj h wW wZ ch); cbn [is_prod] in different; congruence.
+  destruct (chain_lagree w norm inj h wW wZ ch) as [| |T U i u u' args args' md id v eT eU];
+    cbn [is_prod] in different; try congruence.
+  apply different. destruct T; cbn [lift_core] in eT; try discriminate eT;
+    destruct U; cbn [lift_core] in eU; try discriminate eU; reflexivity.
 Qed.
 
 Lemma chain_cores {Γ W Z s0 c c'}
@@ -350,11 +353,13 @@ Lemma chain_cores {Γ W Z s0 c c'}
     (pW : is_prod W = false)
     (tW0 : typing Σ Γ (lift_core W) (tSort c)) (tZ0 : typing Σ Γ (lift_core Z) (tSort c'))
     (ch : Chain Σ Γ W Z) :
-  normal_sort_eqb Σ c c' = true × conv Γ (lift_core W) (lift_core Z) (tSort c).
+  (normal_sort_eqb Σ c c' = true × conv Γ (lift_core W) (lift_core Z) (tSort c))
+  + var_nodes (Σ := Σ) Γ (lift_core W) (lift_core Z).
 Proof.
   destruct (chain_lagree w norm inj h wW wZ ch) as [na sA sB A B na' sA' sB' A' B' r hd hcod
-    |T U r pT pU cc]; [discriminate pW|].
-  split; [exact (conv_sorts_agree w norm inj tW0 tZ0 cc)|exact (conversion_retype w cc tW0)].
+    |T U r pT pU cc|T U i u u' args args' md id v eT eU hd hv hc hargs]; [discriminate pW| |].
+  - left. split; [exact (conv_sorts_agree w norm inj tW0 tZ0 cc)|exact (conversion_retype w cc tW0)].
+  - right. exists i, u, u', args, args', md, id, v. exact (eT, (eU, (hd, (hv, (hc, hargs))))).
 Qed.
 
 (** Two stuck lifts in weak-head normal form at one sort convert exactly when
@@ -363,10 +368,12 @@ Lemma stuck_lifts_conversion {Γ s s' X t t' Y S}
     (tl : typing Σ Γ (tUp s s' X) (tSort S)) (tr : typing Σ Γ (tUp t t' Y) (tSort S))
     (wl : C.whnf Σ Γ (tUp s s' X)) (wr : C.whnf Σ Γ (tUp t t' Y))
     (c : conv Γ (tUp s s' X) (tUp t t' Y) (tSort S)) :
-  (normal_sort_eqb Σ s t = true × normal_sort_eqb Σ s' t' = true) × conv Γ X Y (tSort s).
+  ((normal_sort_eqb Σ s t = true × normal_sort_eqb Σ s' t' = true) × conv Γ X Y (tSort s))
+  + var_nodes (Σ := Σ) Γ X Y.
 Proof.
   destruct (inversion_tUp tl) as [tX [ws' ls]]. destruct (inversion_tUp tr) as [tY [wt' lt]].
-  destruct (chain_cores tl wl wr eq_refl tX tY (chain_cons (S; c) (chain_nil _ _ _))) as [e cv].
+  destruct (chain_cores tl wl wr eq_refl tX tY (chain_cons (S; c) (chain_nil _ _ _))) as [[e cv]|hv];
+    [left|right; exact hv].
   split; [split; [exact e|]|exact cv].
   pose proof (sort_of_type_compare w norm inj (type_Up _ _ _ _ _ tX ws' ls) tl) as c1.
   pose proof (sort_of_type_compare w norm inj (type_Up _ _ _ _ _ tY wt' lt) tr) as c2.
@@ -464,8 +471,8 @@ Proof.
   pose proof (deep_normal_sort_type w right) as right'.
   pose proof (normal_ctx_bridge_refl (Σ := Σ) (typing_wf_local hA)) as bridge.
   destruct (joint_comparison_induction w norm inj hComp (S (PCUICNormalRenaming.nf_size nA)))
-    as [types _].
-  pose proof (el_comparison_below_of_type w norm inj _ types nA ltac:(lia) Γ Γ A B nB s s'
+    as [types [terms _]].
+  pose proof (el_comparison_below_of_type w norm inj _ types terms nA ltac:(lia) Γ Γ A B nB s s'
     bridge left' right' chain) as el.
   exact ((normal_derivation_comparison_sound w _ left').2
     Γ Γ A B nB s s' bridge left' right' el).

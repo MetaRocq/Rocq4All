@@ -9890,6 +9890,62 @@ only admits arities of one argument (note 126).
 iterated arities, and everything listed in notes 130 and 131 (primitive and eta records)
 and 134 (coinductive blocks).
 
+### 138. First safechecker and set model ports for the cumulative rules (decided, to review, 2026-11-12)
+
+Status: partial. The safechecker does NOT build as a whole yet (see 138.4).
+
+**138.1 Set model, `conv_Construct_irr` (restated rule of note 132).** The case of
+`model_sound` (`setmodel/theories/ModelSound.v`) is rewritten for the restated rule. The
+interpretation of a constructor reads only the arguments after the parameters
+(`ctor_sem mdecl idecl k u v args := ctor_val idecl k (skipn mdecl.(ind_npars) args)`), so the
+case takes the semantic equality of `pars ++ fields` and `pars ++ fields'` given by
+`conv_ctx_inst_sem`, applies `skipn mdecl.(ind_npars)` to both sides, and concludes by
+congruence. No model hypothesis is added; the statement of `model_sound` is unchanged.
+Verified: `ModelSound.vo` compiles.
+
+**138.2 Statements changed in `safechecker/theories/pcuic-typechecker/PCUICSafeConversionElChains.v`.**
+Two chain related weak head normal types need no longer have convertible cores: the cores
+may be two nodes of a movable block (`lagree_var`, note 128).
+
+- `chain_cores`. Old conclusion:
+  `normal_sort_eqb Σ c c' = true × conv Γ (lift_core W) (lift_core Z) (tSort c)`.
+  New conclusion:
+  `(normal_sort_eqb Σ c c' = true × conv Γ (lift_core W) (lift_core Z) (tSort c)) + var_nodes Γ (lift_core W) (lift_core Z)`.
+- `stuck_lifts_conversion`. Old conclusion:
+  `(normal_sort_eqb Σ s t = true × normal_sort_eqb Σ s' t' = true) × conv Γ X Y (tSort s)`.
+  New conclusion: the same, `+ var_nodes Γ X Y`.
+- `chain_prod_core_absurd`: statement unchanged, proof covers the new case.
+
+Counterexample to the old texts: `T@{u} (A : Type@{u}) : Type@{u}` movable with `u`
+irrelevant; `tUp 0 2 (T@{0} A)` and `tUp 1 2 (T@{1} (tUp 0 1 A))` are stuck lifts convertible
+at `Type@{2}` (`conv_up_Ind` twice), with different inner sorts and bodies that live at
+different sorts.
+
+Rejected: keeping the old conclusions under a hypothesis `ind_var = None` on the cores;
+the callers do not know the head of the core before the case analysis, a sum reads better.
+
+**138.3 Smaller ports (statements unchanged).** `PCUICRecursiveEtaOrder.v`
+(`certified_type_eta_accessible`, one more bullet), `PCUICCertifiedComparisonOrder.v`
+(`deep_type_whnf_reindex_sort`, bullet for `dn_type_indV`), `PCUICNormalCoreSize.v`
+(`el_gen_core`), and the four users of `el_comparison_below_of_type`, which now pass the term
+oracle of `joint_comparison_induction` (note 134.3): `UntypedFixCompleteness.v`,
+`PCUICNormalCoreSize.v`, `PCUICNormalizationCompleteness.v`, `PCUICSafeConversionElChains.v`.
+
+**138.4 Not done, not verified.** Everything in the safechecker from
+`PCUICConversionCongruence.v` on. The node walk lemmas `ind_node_conv_walk_at`,
+`ind_node_arguments_moved`, `ind_node_conv_walk` conclude that the arguments of two
+convertible nodes convert pairwise; that is false for a movable block when the instances
+differ on an irrelevant level (`T@{0} A` and `T@{1} (tUp 0 1 A)` at a common sort). The
+checkers compare two nodes by instance equality and a pairwise walk, and two stuck lifts by
+their sorts and bodies; both are incomplete for movable blocks, so the ALGORITHMS of the three
+checkers must change at such nodes (compare by variance, then walk the declared telescope
+comparing sort entries through their lifts to a common sort) before the completeness roots
+can be re proved. `ComputationalSoundness.typing_ind_types_comparison` (deleted, note 132.6)
+still has five users. The set model renaming files
+(`NestedInductiveRenaming.v`, `NestedInductiveRenamingTyping.v`) import safechecker files that
+sit behind `PCUICConversionCongruence.v`; `rename_ind_movable` is rewritten as an implication
+with the inductive name but is NOT compiled and NOT committed.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
