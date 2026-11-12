@@ -12329,6 +12329,89 @@ instantiation, are not excludable (`eq Type nat nat`). The plan is to exclude th
 context of the declaration (`on_cindices`), by the absurdity of a chain from a sort or a product to a
 type whose core is a variable or an inductive type. Not proved yet.
 
+## 155. The normal form layer read through the towers of lifts (decided, to review, 2026-11-13)
+
+### 155.1 What is added
+
+New file `pcuic/theories/Conversion/PCUICTowerNormal.v`, beside the old walk
+of `PCUICNormalSound.v` (the specification still uses the old test; the
+switch of note 150.7 is not in this commit). Nothing existing is changed.
+
+The reader of the declared type of an argument, old text
+(`PCUICNormalForms.v`):
+
+```coq
+Definition el_arg (u : Instance.t) (ty : term) (a : normal_form) : normal_form :=
+  match ty with
+  | tSort l => nfEl (subst_instance_sort u l) a
+  | tProd _ _ _ (tRel _) (tSort l) =>
+    match a with
+    | nfLambda _ _ _ _ _ body => nfElFam (subst_instance_sort u l) body
+    | _ => a
+    end
+  | _ => a
+  end.
+```
+
+New text, beside it:
+
+```coq
+Definition el_arg_e (u : Instance.t) (ty : term) (a : normal_form) : normal_form :=
+  match up_core ty with
+  | tSort l => nfEl (subst_instance_sort u l) a
+  | tProd _ _ _ D C =>
+    match up_core D, up_core C with
+    | tRel _, tSort l =>
+      match a with
+      | nfLambda _ _ _ _ _ body => nfElFam (subst_instance_sort u l) body
+      | _ => a
+      end
+    | _, _ => a
+    end
+  | _ => a
+  end.
+```
+
+`up_core` strips the lifts at the root of a type. On a declared type with
+no lift the two readers agree.
+
+### 155.2 Consequence for an open assumption, to judge
+
+`el_args` occurs in the rules `dn_type_indV` and `dn_normal_indV` of the
+normalization judgment. At the switch `el_arg` takes the body of
+`el_arg_e`, so the UNFOLDED content of `DeepNormalizationIn` changes while
+its text does not, exactly as note 152.2 says for
+`DeepTypeCtorInjStatement` through `entry_chain`. The change concerns only
+blocks with `ind_variance = Some _` whose declared telescope has an entry
+written with a lift at its root (or at the root of the domain or codomain
+of an arity entry); on every other block the two readers compute the same
+form.
+
+### 155.3 Statements proved (assumptions: `wf Σ`, `DeepNormalizationIn Σ`, `DeepTypeCtorInjStatement Σ`)
+
+- `tower_sort_step`, `tower_sort_red`: a weak head reduction of a tower over
+  a sort keeps the sort at the core.
+- `tower_prod_step`, `tower_prod_red`, `tower_prod_whnf`: a tower over a
+  product reduces to towers over products with the same binder, domain sort
+  and domain, and its weak head normal form IS that product.
+- `tower_sort_normal_is_type`: a term normalized at a tower over a sort has
+  the form its normalization as a type gives.
+- `deep_normal_at_tower_prod_inv`: a term normalized at a tower over an
+  arity is a lambda form. The old `deep_normal_at_prod_inv` asked
+  `Sort.is_sprop sA = false`, which the old test supplied by
+  `entry_sort_ok`; the new one asks `up_core C = tSort l` and refutes the
+  `SProp` case by typing (`tower_arity_not_sprop`), so `entry_sort_ok` is
+  not needed (note 150.2).
+- `arity_raise_conv_e`, `arity_walk_conv`: the raised forms of two arity
+  arguments are convertible. The old `arity_raise_conv_red` is not reused:
+  its domain is the canonical `tUp a J X`, while the erased raise annotates
+  with the declared domain at the upper instance, which is a tower.
+- `indV_args_walk_e`: the walk. Old hypothesis removed:
+  `All (fun d => forall l, arity_concl (decl_type d) = Some l -> wf_sort Σ l@uJ) tel`.
+  New hypotheses: the two raised argument lists are typed against the
+  declared telescope at the upper instance (`ctx_inst`, both in the left
+  context). The caller gets them from `movable_ctx_inst_e`.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
