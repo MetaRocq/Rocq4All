@@ -6284,12 +6284,11 @@ coordinating agent and not by you, so it is yours to overrule.
 implement it with the lift commuting with inductive type constructor using a
 conversion rule for cumulative inductive type". This rules the SHAPE of the
 rules of 116.1 and 116.3 only; the note as a whole stays decided, to review.
-Sections 116.1, 116.3, 116.5 and 116.6 below still hold the two sided design
-written before this ruling (a lift over an inductive type stays stuck and two
-lifted nodes are compared); they are to be rewritten to the commuting shape
-before any rule is written, with the two sided design kept as a rejected
-alternative. Section 116.4 (the model lemma) is the same lemma for both
-shapes and is not affected.
+Sections 116.1, 116.3, 116.5 and 116.6 below were rewritten on 2026-11-12 to
+the commuting shape, as it stands in the tree; the two sided design written
+before this ruling (two lifted nodes compared at a common sort) is kept in
+each of them as a rejected alternative. Section 116.4 (the model lemma) is
+the same lemma for both shapes and is not affected.
 
 **Second ruling, on the instance to instance rule (user, 2026-11-11, relayed):**
 asked whether to keep, next to the commutation rule, a rule relating two
@@ -6326,96 +6325,97 @@ declaration by declaration, sorted by cause, is recorded in note 119.
 
 ### 116.1 A change to the CONTENT of an open assumption is forced (needs your eye first)
 
-**See note 118: the rule is now one commutation rule; the case below is kept
-(118.4), the reading of the pairs is replaced by 118.2.**
+**Rewritten 2026-11-12 to the commutation design (notes 118, 126, 128). The
+two sided design is at the end, as a rejected alternative.**
 
 The task says the open assumptions keep their text. For
-`DeepTypeCtorInjStatement` that is impossible once the type equation exists,
-whatever its orientation. The statement itself keeps its text; the relation
-it concludes, `deep_type_ctor_agree`, must gain a case.
+`DeepTypeCtorInjStatement` the statement keeps its text; the relation it
+concludes, `deep_type_ctor_agree`, gains ONE case. That is a change of the
+content of an open assumption, and it is forced by the commutation rule
+`conv_up_Ind` (116.3), whatever else is decided.
 
-Old text (`pcuic/theories/Conversion/PCUICNormalInjectivity.v`), the two cases
-concerned:
+Counterexamples to the old relation once `conv_up_Ind` exists. Each pair is
+weak head normal on both sides, typed, convertible, and related by no old
+case:
 
-    | dtca_Ind i u u' args args' mdecl idecl :
-        declared_inductive Σ i mdecl idecl ->
-        consistent_instance_ext Σ mdecl.(ind_universes) u ->
-        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
-        cmp_universe_instance (eq_universe Σ) u u' ->
-        conv_ctx_inst (fun Δ t v A => convSpec0 typing Σ Δ t v A) Γ args args'
-          (List.rev (ind_telescope mdecl idecl u)) ->
-        deep_type_ctor_agree Σ Γ (tInd i u args) (tInd i u' args')
-    | dtca_Up s s' t t' A A' :
-        eq_sort Σ s t -> wf_sort Σ t -> eq_sort Σ s' t' -> wf_sort Σ t' ->
-        sconv Σ Γ A A' s ->
-        deep_type_ctor_agree Σ Γ (tUp s s' A) (tUp t t' A')
-
-Counterexamples to the old text under the new equation. All four pairs are
-weak head normal on both sides, typed, and convertible, and no old case
-relates them:
-
-1. `prod@{1,0} (tUp 0 1 nat) nat` and `prod@{0,1} nat (tUp 0 1 nat)`: two
-   `tInd` nodes at `Type@{1}` with different instances. Both are equal to
-   `tUp 0 1 (prod@{0,0} nat nat)`. `dtca_Ind` wants equal instances.
-2. For a `Prop` sorted block with an irrelevant level, say a polymorphic
-   `eq@{u} (A : Type@{u}) (x : A) : A -> Prop` declared `[Irrelevant]`:
-   `eq@{0} nat 0 0` and `eq@{1} (tUp 0 1 nat) 0 0` are both in `Prop`, so
-   there is no top lift at all to orient a reduction by.
+1. `tUp 0 1 (list@{0} nat)` and `list@{1} (tUp 0 1 nat)` at `Type@{1}`: this
+   is the conclusion of the rule itself. A stuck lift against a node; there
+   was no mixed case.
+2. `prod@{1,0} (tUp 0 1 nat) nat` and `prod@{0,1} nat (tUp 0 1 nat)`: two
+   nodes at `Type@{1}` with different instances, both convertible to
+   `tUp 0 1 (prod@{0,0} nat nat)` by the rule, hence to each other by
+   symmetry and transitivity. `dtca_Ind` wants equal instances.
 3. `tUp 0 2 (list@{0} nat)` and `tUp 1 2 (list@{1} (tUp 0 1 nat))`: two stuck
-   lifts with different source sorts. `dtca_Up` wants equal source sorts.
-4. `tUp 0 1 (list@{0} nat)` and `list@{1} (tUp 0 1 nat)`: a stuck lift and an
-   inductive type. There is no mixed case.
+   lifts with different source sorts (the rule on the left, the rule under
+   `conv_up_up` on the right). `dtca_Up` wants equal source sorts.
 
-Why no orientation removes the problem (the three I tried):
+The lift over a node stays weak head normal: the rule is a conversion rule
+and not a reduction step (ruling; note 118.3 gives the reason it cannot be a
+step in this tree: the target instance is not a function of the lift, for
+`prod@{u,v}` at `Type@{max(u,v)}` the lift from 0 to 1 has the targets
+`{1,0}`, `{0,1}` and `{1,1}`).
 
-- push the lift in, `tUp s s' (tInd i u args)` reduces to `tInd i u' args'`:
-  `u'` is not a function of `(s, s', u)`. For `prod@{u,v}` at
-  `Type@{max(u,v)}` the lift from 0 to 1 has three targets, `{1,0}`, `{0,1}`,
-  `{1,1}`, and pair 2 has no lift to push.
-- pull the lift out, `tInd i u' args'` reduces to a lift of a minimal
-  instance: the weak head normal form of an inductive type would depend on
-  the deep normal forms of its arguments, and a minimal instance exists only
-  when every irrelevant level is pinned by an argument. A phantom level, or a
-  level under a constraint, has none.
-- normalize instances to a join: it does not exist for a pair of nodes that
-  disagree on which argument carries the lift (pair 1) without rewriting the
-  arguments, which is the second option again.
+The added case, as it is in `pcuic/theories/Conversion/PCUICNormalInjectivity.v`
+(note 128; `dtca_Ind` and `dtca_Up` keep their text and remain the only
+cases for a block whose `ind_var` is `None`, in particular every block
+without a variance):
 
-So both forms stay weak head normal and the agreement relation compares the
-instances outside the irrelevant positions and the arguments up to lifts.
-This is the same move as note 37 made for products (`dtca_Prod` compares
-domains and codomains by `Chain`), for the same reason: Timany and Sozeau's
-conversion is not injective on instances, by design.
-
-New text (planned), one added case; `dtca_Ind` and `dtca_Up` keep their text
-and stay the only cases for a block with `ind_variance = None`, so nothing
-changes for a Lean block:
-
-    Inductive under_lift : term -> term -> Type :=
-    | under_lift_here X : under_lift X X
-    | under_lift_up s s' X : under_lift X (tUp s s' X).
+    Inductive lift_pair (X Y : term) : term -> term -> Type :=
+    | lift_pair_here : lift_pair X Y X Y
+    | lift_pair_left sa s' : lift_pair X Y (tUp sa s' X) Y
+    | lift_pair_right sb s' : lift_pair X Y X (tUp sb s' Y)
+    | lift_pair_both sa s' sb s'' : lift_pair X Y (tUp sa s' X) (tUp sb s'' Y).
 
     | dtca_Ind_irr i u u' args args' mdecl idecl v A B :
         declared_inductive Σ i mdecl idecl ->
-        ind_variance mdecl = Some v ->
+        ind_var i mdecl idecl = Some v ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+        cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+        ind_args_chain Σ Γ mdecl idecl u u' args args' ->
+        lift_pair (tInd i u args) (tInd i u' args') A B ->
+        deep_type_ctor_agree Σ Γ A B.
+
+`ind_var i mdecl idecl` is the variance of a MOVABLE block and `None`
+otherwise (note 126, extended to arity entries by note 127, to the
+constructors by note 130, narrowed by notes 131 and 134). `ind_args_chain`
+walks the declared telescope: two arguments at a sort entry are related by
+`Chain`, at an arity entry by `Chain` at every argument, at any other entry
+by a conversion (note 128).
+
+Until this case existed the old relation was refutable in any environment
+declaring a movable block and inhabiting two of its instances, so the rule
+and the case landed in one series (note 121).
+
+`DeclarativeNeutralInjectivity` and `DeepNormalizationIn` keep text and
+content. `DeclarativeComparisonInjectivity` keeps its text; its field
+`coinductive_constructor_arguments` is the reason coinductive blocks are not
+movable (note 134).
+
+**Rejected alternative: the two sided design (written before the ruling).**
+No oriented rule; one rule `conv_Ind_irr` relating
+`tUp s S (tInd i u args)` and `tUp s' S (tInd i u' args')` at a sort `S`
+above both, with a premise `args_up_conv` relating the arguments up to one
+lift on either side, and the case
+
+    | dtca_Ind_irr i u u' args args' mdecl idecl v A B :
+        declared_inductive Σ i mdecl idecl -> ind_variance mdecl = Some v ->
         consistent_instance_ext Σ mdecl.(ind_universes) u ->
         consistent_instance_ext Σ mdecl.(ind_universes) u' ->
         cmp_universe_instance_variance (eq_universe Σ) v u u' ->
         args_up_conv (fun Δ x y T => convSpec0 typing Σ Δ x y T) Γ args args' ->
-        under_lift (tInd i u args) A ->
-        under_lift (tInd i u' args') B ->
+        under_lift (tInd i u args) A -> under_lift (tInd i u' args') B ->
         deep_type_ctor_agree Σ Γ A B
 
-`args_up_conv` is the premise of the rule in 116.3. Until this case is added
-the old text is refutable on any environment that declares a block with an
-irrelevant level and inhabits two of its instances; on such an environment
-every root that takes `DeepTypeCtorInjStatement` would be vacuous. For that
-reason the spec rules of 116.3 are NOT committed alone: they land together
-with this case, the matching cases of the normal form judgment and the
-comparator (116.6), or not at all.
-
-`DeclarativeNeutralInjectivity`, `DeclarativeComparisonInjectivity` and
-`DeepNormalizationIn` keep text and content: see 116.5 for the stuck match.
+Rejected by the ruling ("the lift commuting with inductive type constructor
+using a conversion rule"). Its technical weaknesses, found later: the
+premise relates the arguments with no reference to the declared telescope,
+so nothing said at which type two arguments are compared (the present case
+walks the telescope); and it fired on every block with a variance, including
+those whose arguments cannot be raised (a let in the telescope, an entry
+whose type reads an irrelevant level in a way no lift follows), for which
+the two nodes are not typed at a common sort by any derivation
+(note 126).
 
 ### 116.2 The irrelevance condition is too weak: let bound parameters (done)
 
@@ -6536,9 +6536,11 @@ Both hold for a declaration that is well typed at every valuation of its
 constraints, so neither is a counterexample. They decide how the model lemma
 is proved (116.4).
 
-### 116.3 The rules (planned)
+### 116.3 The rules
 
-**Superseded where it differs by note 118 (commutation rule only, by ruling).**
+**Rewritten 2026-11-12 to the rules as they are in
+`pcuic/theories/PCUICCumulativitySpec.v`. The two sided rules are at the
+end, as a rejected alternative.**
 
 Instances are compared by the existing
 `cmp_universe_instance_variance (eq_universe Σ) v u u'`
@@ -6546,46 +6548,95 @@ Instances are compared by the existing
 position, `eq_universe` at an `Invariant` or `Covariant` one. A `Covariant`
 position is therefore treated as `Invariant` in phase 1.
 
-Arguments are compared up to one lift on either side, at any type both
-sides have:
+The commutation rule (ruling; notes 118 and 126). A lift on a node of a
+movable block goes into the node: the instance may move at the irrelevant
+positions and each argument is itself or itself under one lift.
 
     Inductive up_shape : term -> term -> Type :=
-    | up_shape_id a : up_shape a a
-    | up_shape_up s s' a : up_shape a (tUp s s' a)
-    | up_shape_upA T s' a : up_shape a (tUpA T s' a).
+    | up_shape_id : forall a, up_shape a a
+    | up_shape_up : forall s s' a, up_shape a (tUp s s' a)
+    | up_shape_upA : forall T s' a, up_shape a (tUpA T s' a).
 
-    Inductive args_up_conv (conv_relation : context -> term -> term -> term -> Type)
-        (Γ : context) : list term -> list term -> Type :=
-    | args_up_conv_nil : args_up_conv conv_relation Γ [] []
-    | args_up_conv_cons a a' x y T l l' :
-        up_shape a x -> up_shape a' y ->
-        conv_relation Γ x y T ->
-        args_up_conv conv_relation Γ l l' ->
-        args_up_conv conv_relation Γ (a :: l) (a' :: l').
-
-A type parameter `A : Type@{u}` at the lower node and `A' : Type@{u'}` at
-the higher one are related by `tUp u u' A =s A' : Type@{u'}`; a family
-parameter by `tUpA T s' F =s F' : arity_up T s'`; a term parameter or an
-index by `a =s a' : T` with no lift, `T` being reached on the lower side by
-`type_Raise`. The relation is two sided because neither node is the higher
-one in general (pair 1 of 116.1). A parameter whose type mentions the level
-contravariantly, `G : Type@{u} -> Set`, has no lift shape that changes its
-domain, so the premise is never met and the rule does not fire: such a block
-behaves as if the level were invariant, which is what Timany and Sozeau's
-side condition on the parameters gives.
-
-The type rule. It mirrors `type_Ind` twice and `type_Up` twice, and
-concludes at a sort both nodes are lifted to:
-
-    | conv_Ind_irr : forall i u u' args args' mdecl idecl v S,
+    | conv_up_Ind : forall i u u' args args' mdecl idecl v s',
         All_local_env (lift_typing1 (typing Σ)) Γ ->
         declared_inductive Σ i mdecl idecl ->
         mdecl.(ind_variance) = Some v ->
+        ind_movable i mdecl idecl = true ->
         consistent_instance_ext Σ mdecl.(ind_universes) u ->
         consistent_instance_ext Σ mdecl.(ind_universes) u' ->
         cmp_universe_instance_variance (eq_universe Σ) v u u' ->
         ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
         ctx_inst (typing Σ) Γ args' (List.rev (ind_telescope mdecl idecl u')) ->
+        All2 up_shape args args' ->
+        wf_sort Σ s' ->
+        leq_sort (global_ext_constraints Σ) (idecl.(ind_sort)@[u]) s' ->
+        eq_sort Σ (idecl.(ind_sort)@[u']) s' ->
+        Σ ;;; Γ ⊢ tUp (idecl.(ind_sort)@[u]) s' (tInd i u args) =s tInd i u' args' : tSort s'
+
+Both nodes are typed by the premises (the two `ctx_inst`), and the
+conclusion type is the sort of the right node, stated by `eq_sort` and not
+read off a side. Typed instance: `i = list`, `u = [0]`, `u' = [1]`,
+`args = [nat]`, `args' = [tUp 0 1 nat]`, `s' = Type@{1}`:
+`tUp 0 1 (list@{0} nat) =s list@{1} (tUp 0 1 nat) : Type@{1}`. This is the
+equation the accepted example needs: `l : list@{0} nat` is moved by
+`type_Raise` to `tUp 0 1 (list@{0} nat)` and then by conversion to the
+domain of `f`.
+
+No rule relates two nodes at two instances directly ("only if needed for
+now"). Two nodes at one sort are related through a common lower node by the
+rule, symmetry and transitivity when such a node exists; the pairs that are
+not derivable are recorded in notes 118.2 and 124 (the common instance is
+the join).
+
+The rule does not fire on a block that is not movable (`ind_movable`,
+notes 126, 127, 130, 131, 134): a telescope entry that cannot be raised, a
+let, an eta record, a body with primitive projections, a coinductive block.
+Such a block behaves as if every level were invariant.
+
+The constructor rule (notes 129 and 132), as it is in the tree:
+
+    | conv_Construct_irr : forall i k u u' pars pars' fields fields' mdecl idecl cdecl v T,
+        All_local_env (lift_typing1 (typing Σ)) Γ ->
+        declared_constructor Σ (i, k) mdecl idecl cdecl ->
+        mdecl.(ind_variance) = Some v ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+        cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+        #|pars| = mdecl.(ind_npars) ->
+        #|pars'| = mdecl.(ind_npars) ->
+        typing Σ Γ (tConstruct i k u (pars ++ fields)) T ->
+        typing Σ Γ (tConstruct i k u' (pars' ++ fields')) T ->
+        conv_ctx_inst (fun Γ t u A => Σ ;;; Γ ⊢ t =s u : A) Γ
+          (pars ++ fields) (pars ++ fields')
+          (List.rev (cstr_telescope i mdecl cdecl u)) ->
+        Σ ;;; Γ ⊢ tConstruct i k u (pars ++ fields) =s tConstruct i k u' (pars' ++ fields') : T
+
+Both nodes are typed at the type `T` the rule concludes at; the parameters
+are not compared (they are determined by `T` up to lifts), the fields are
+compared along the LEFT node's telescope. Typed instance:
+`cons@{0} nat a l` and `cons@{1} (tUp 0 1 nat) a l` at
+`T = list@{1} (tUp 0 1 nat)`. The rule is guarded by the variance and not by
+movability; note 134.5 says why that is harmless on a block that is not
+movable.
+
+No rule fires on a block with `ind_variance = None`, and `conv_Ind`,
+`conv_Construct` keep their text.
+
+Iota and projections need no new declarative conversion rule: a match at
+`puinst` on a constructor built at another instance is first rewritten by
+`conv_Construct_irr` under the scrutinee congruence, then `conv_iota_rel`,
+`conv_iota_irrel` or `conv_proj` fires with its present text (note 129;
+field retyping is note 120). The normal form judgment follows by one
+relaxed premise of `dn_iota` (note 141).
+
+Unicity of typing up to `Chain` is untouched: no typing rule is added, terms
+still move only by `type_Raise`, `type_Lower` and conversion, and a
+conversion step is a `Chain` step.
+
+**Rejected alternative: the two sided rules (written before the ruling).**
+
+    | conv_Ind_irr : forall i u u' args args' mdecl idecl v S,
+        ... (* both nodes typed, as above *) ->
         args_up_conv (fun Γ x y T => Σ ;;; Γ ⊢ x =s y : T) Γ args args' ->
         wf_sort Σ S ->
         leq_sort Σ (idecl.(ind_sort)@[u]) S ->
@@ -6593,46 +6644,17 @@ concludes at a sort both nodes are lifted to:
         Σ ;;; Γ ⊢ tUp (idecl.(ind_sort)@[u]) S (tInd i u args)
               =s tUp (idecl.(ind_sort)@[u']) S (tInd i u' args') : tSort S
 
-Typed instance: `i = list`, `u = [0]`, `u' = [1]`, `args = [nat]`,
-`args' = [tUp 0 1 nat]`, `S = Type@{1}`, the argument premise by
-`up_shape_up 0 1 nat`, `up_shape_id` and reflexivity. With `conv_up_refl`
-on the right this is the oriented equation
-`tUp 0 1 (list@{0} nat) =s list@{1} (tUp 0 1 nat) : Type@{1}`, which is the
-one the accepted example needs: `l : list@{0} nat` is moved by `type_Raise`
-to `tUp 0 1 (list@{0} nat)` and then by conversion to the domain of `f`.
-
-The constructor rule. Both nodes are typed at one type, in the style of
-`conv_case_up`; the type is not read off either side:
-
-    | conv_Construct_irr : forall i k u u' args args' mdecl idecl cdecl v T,
-        declared_constructor Σ (i, k) mdecl idecl cdecl ->
-        mdecl.(ind_variance) = Some v ->
-        cmp_universe_instance_variance (eq_universe Σ) v u u' ->
-        typing Σ Γ (tConstruct i k u args) T ->
-        typing Σ Γ (tConstruct i k u' args') T ->
-        args_up_conv (fun Γ x y T => Σ ;;; Γ ⊢ x =s y : T) Γ args args' ->
-        Σ ;;; Γ ⊢ tConstruct i k u args =s tConstruct i k u' args' : T
-
-Typed instance: `cons@{0} nat a l` and `cons@{1} (tUp 0 1 nat) a l` at
-`T = list@{1} (tUp 0 1 nat)`; the left node has that type by `type_Raise` and
-the type rule, the fields `a` and `l` fit the right telescope by `type_Raise`
-and the type rule again.
-
-No rule fires on a block with `ind_variance = None`, so Lean blocks are
-untouched, and `conv_Ind`, `conv_Construct` keep their text.
-
-Iota and projections need NO new declarative rule. A match at `puinst` on a
-constructor built at a lower instance is first rewritten by
-`conv_Construct_irr` (under `conv_Case`'s scrutinee congruence) to the
-constructor at `puinst` with the case's parameters, and then `conv_iota_rel`,
-`conv_iota_irrel` or `conv_proj` fires with its present text. What this
-needs is that the fields fit the telescope at the case's instance and
-parameters; that is the syntactic counterpart of 116.4 and is the content of
-the extension of `dn_iota` in 116.6.
-
-Unicity of typing up to `Chain` is untouched: no typing rule is added, terms
-still move only by `type_Raise`, `type_Lower` and conversion, and a
-conversion step is a `Chain` step.
+with `args_up_conv` relating each pair of arguments up to one lift (`tUp`
+or `tUpA`) on either side at any type both sides have, and a constructor
+rule with the same premise on all arguments. The oriented equation was the
+instance `S := sort of the right node` followed by `conv_up_refl`. Rejected
+by the ruling. What it had that the present rules lack: it related two
+nodes that disagree on which argument carries the lift
+(`prod@{1,0} (tUp 0 1 nat) nat` and `prod@{0,1} nat (tUp 0 1 nat)`) in one
+step, where the commutation rule goes through the common lower node. What
+it lacked: the premise did not follow the declared telescope, and the
+constructor rule compared parameters that the typing of the two nodes at
+`T` already determines.
 
 ### 116.4 The set model (planned, not started; what the proof needs)
 
@@ -6707,50 +6729,63 @@ model, that is a stop condition and is reported as such.
 
 ### 116.5 What phase 1 does not identify
 
-**Superseded where it differs by note 118 (commutation rule only, by ruling).**
+**Rewritten 2026-11-12. Not re-verified against the tree in this pass: the
+first item is the text of 2026-11-11 carried over.**
 
-Two STUCK matches (or projections) that differ only at irrelevant positions
-of their instance stay distinct: `conv_Case` and `conv_Proj` keep comparing
-`puinst` by equality and the parameters without lifts. Rocq identifies them.
-This is sound and keeps `DeclarativeNeutralInjectivity` (`dna_case`,
-`dna_proj`) true as written; it is incomplete with respect to Rocq only for
-a conversion problem between two neutral matches at different template
-instances, which elaboration by lift does not produce (it raises the
-scrutinee to the instance of the match it elaborates). If a test shows the
-readback of a real Rocq term needs it, it becomes a note.
+1. Two STUCK matches (or projections) that differ only at irrelevant
+   positions of their instance stay distinct: `conv_Case` and `conv_Proj`
+   compare the instance and the parameters as before. Rocq identifies them.
+   This keeps `DeclarativeNeutralInjectivity` (`dna_case`, `dna_proj`) true
+   as written; it is incomplete with respect to Rocq only for a conversion
+   problem between two neutral matches at different instances, which
+   elaboration by lift does not produce (it raises the scrutinee to the
+   instance of the match it elaborates).
+2. Two nodes of a block that is not movable, at two instances (116.3):
+   never related, whatever the variance says.
+3. Two nodes of a movable block at one sort that have no common lower node
+   under the constraints in force (notes 118.2 and 124).
+4. A `Covariant` position: compared by `eq_universe`. A lift into a strictly
+   covariant position (`Box@{u} := box : Type@{u} -> Box`) is phase 2,
+   note 117.
 
-### 116.6 Normal forms and the checker (planned)
+**Rejected alternative (two sided design).** With the rule between two
+lifted nodes, item 3 would not exist: the two nodes are compared directly at
+a sort above both. The ruling "only if needed for now" leaves item 3 as a
+known incompleteness until an example of the task needs it.
 
-**Superseded where it differs by note 118 (commutation rule only, by ruling).**
+### 116.6 Normal forms and the checker
 
-Which side is normal: both. `tUp s s' (tInd i u args)` with `s <> s'` stays
-a weak head normal form (`dn_whnf_up_ind`) and so does `tInd i u args`
-(`dn_whnf_ind`); no step is added, so step determinism (note 95) is not
-touched. What changes is the comparison of two normal types, in the same
-place and manner as note 37 did for products:
+**Rewritten 2026-11-12 to what is in the tree, with pointers to the notes
+that give the statements. The two sided plan is at the end, as a rejected
+alternative. State: pcuic and the `pcuic-typechecker` group are built; the
+Template and untyped checkers are NOT (notes 146 and 147).**
 
-- `normal_form_eqb` takes only the constraints, not the environment, so the
-  FORM carries the variance: `dn_type_ind`, `dn_normal_ind` and
-  `dn_normal_construct` record, for a block with a variance, the instance
-  with its irrelevant positions erased, and the arguments in `el` form (top
-  lifts stripped, the carried sorts dropped at parameter positions whose
-  telescope type is a sort or an arity). For a block with no variance the
-  form is unchanged.
-- `el_gen` at two `nfInd` cores of a variance block does not compare the
-  carried core sorts (they differ exactly when the instances do).
-- `dn_normal_construct` compares the stored type and the node type by the
-  comparison above instead of exact equality, and `dn_iota`, `dn_proj`
-  compare the constructor instance with `puinst` up to irrelevant positions.
-  Soundness of these two is the syntactic irrelevance lemma: for an
-  `irr_free` field type, the instances at `(u, params)` and
-  `(u', params')` with `args_up_conv params params'` are related by `Chain`.
-- Template side: the comparison of two fully applied inductive heads ignores
-  irrelevant positions in Conv as well as in Cumul; elaboration (`raise_lift`,
-  `up_at`, the inference followed by Cumul comparison of note 105) inserts
-  `tUp` on a type parameter and `tUpA` on a family parameter when the
-  instances differ at an irrelevant position. Positivity, guard, nested
-  positivity, uniform parameters and the annotation skeleton read the new
-  arguments as lifts, which they already read through.
+Which side is normal: both. `tUp s s' (tInd i u args)` stays weak head
+normal and so does `tInd i u args`; no reduction step is added, so step
+determinism (note 95) is not touched. What changes is the FORM recorded for
+a node of a movable block, and the comparison of two such forms:
+
+- Deep normal forms (`pcuic/theories/Conversion/PCUICDeepNormal.v`): a node
+  of a block with `ind_var = Some v` has the masked form
+  `nfIndV i (ind_sort@[u]) (masked_instance v u) args`, and a constructor of
+  such a block a masked constructor form (notes 127, 132, 135). A block with
+  `ind_var = None` keeps the plain form, unchanged.
+- The instance premise of `dn_iota` is masked on a movable block (note 141).
+- Completeness of the comparison of two masked forms goes through the chain
+  comparison at a node (notes 133 to 135) and the canonical forms of
+  note 127.
+- The PCUIC conversion view (`safechecker/theories/pcuic-typechecker`):
+  instance tests masked (note 142); two nodes of a movable block are
+  compared by a walk of the declared telescope, a sort entry by the chain
+  comparison, an arity entry under its binder, any other entry by an
+  ordinary request (notes 143 and 145.1); the head tags separate a lifted
+  node from a plain one (notes 144, 145.2); two constructors of a
+  cumulative block are compared by their fields (note 145.3).
+- Template and untyped checkers: the same masked comparison is needed at
+  `tInd` and `tConstruct` heads and at the iota test (note 140). The mask is
+  `ind_var`, which is NOT a function of the erased declaration (note 146.2),
+  and the environment checker has no annotated declaration to read it from
+  (note 147). Not implemented; work stopped there.
 
 What a Rocq inductive looks like after quoting (found, not changed): a
 template polymorphic block becomes a polymorphic block with one level per
@@ -6759,6 +6794,17 @@ in a constructor argument, index or projection type; each occurrence carries
 the instance Rocq computed (`list nat` is `tInd list [0] [nat]`,
 `list (list A)` under a binder is `list@{max(0,s)} (list@{s} A)`); a Prop
 lowered occurrence is a copy of the block; `nat` has no variance.
+
+**Rejected alternative: the plan of the two sided design.** The form of a
+node of ANY block with a variance recorded the instance with its irrelevant
+positions erased and the arguments in `el` form (top lifts stripped, the
+carried sorts dropped at parameter positions whose telescope type is a sort
+or an arity); `el_gen` at two such cores did not compare the carried core
+sorts; the Template comparison of two inductive heads ignored irrelevant
+positions in Conv as well as in Cumul, decided from `ind_variance` alone.
+Rejected with the two sided rules; and wrong as planned on a block that is
+not movable, where the mask must not apply (note 146.2 gives a block with
+the variance `[Irrelevant]` whose two instances are not convertible).
 
 ### 116.7 Alternatives rejected
 
@@ -10387,7 +10433,12 @@ Definition arity_body Γ u u' s s' na sA sB j l a a' : Type :=
   the left domain (with `j < #|s|`, `j < #|s'|` and the extended context well formed).
 - `chain_of_cores`: a chain of two sorted types gives the chain of their cores.
 
-### 143.3 The walk of the view (designed, not implemented)
+### 143.3 The walk of the view (superseded by note 145.1, which is implemented)
+
+**Superseded 2026-11-12.** The walk is implemented and compiled in the
+`pcuic-typechecker` group as described in note 145.1; where the text below
+differs from 145.1, 145.1 is what the tree does. The text is kept as the
+design it started from.
 
 In `el_cores`, before the test of the core sorts: when both cores are nodes of the same
 block with `ind_var = Some v`, test `masked_instance v`, then walk
