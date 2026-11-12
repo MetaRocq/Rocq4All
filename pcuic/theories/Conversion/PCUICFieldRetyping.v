@@ -484,5 +484,28 @@ Proof.
     + exact (node_indices_conv hl hl' hch hoth).
 Qed.
 
+(** What the sites read off the movability of a cumulative block. *)
+Lemma ind_var_no_let i mdecl idecl v :
+  ind_var i mdecl idecl = Some v ->
+  context_assumptions mdecl.(ind_params) = #|mdecl.(ind_params)|.
+Proof using wfΣ.
+  intro hv. destruct (ind_var_movable _ _ _ _ hv) as [hm _].
+  pose proof (movable_tel_assumptions _ _ (ind_movable_tel _ _ _ hm)) as hnl.
+  rewrite context_assumptions_rev context_assumptions_app List.length_rev length_app in hnl.
+  pose proof (context_assumptions_length_bound mdecl.(ind_params)) as bp.
+  pose proof (context_assumptions_length_bound idecl.(ind_indices)) as bi.
+  lia.
+Qed.
+
+Lemma ind_var_other_indices i mdecl idecl v :
+  ind_var i mdecl idecl = Some v ->
+  forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices) = true.
+Proof using wfΣ.
+  intro hv. destruct (ind_var_movable _ _ _ _ hv) as [hm _].
+  unfold ind_movable in hm.
+  apply andb_prop in hm as [hm _]. apply andb_prop in hm as [_ hoth]. exact hoth.
+Qed.
+
 End FieldRetyping.
 End AbstractPositivity.
+
