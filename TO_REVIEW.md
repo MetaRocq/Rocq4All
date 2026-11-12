@@ -11813,6 +11813,40 @@ arity"; in that case the work stops with a note and that question goes to
 the user. If R fails for `first_order`, closed entries leave the test
 entirely and `PExpr`, `Pol`, `VarMap.t` stop being movable.
 
+### 150.9 The main open risk of 150.4, looked at after the note (read, 2026-11-12)
+
+Read: `fields_retype`, `ctor_walk_retype`, `indices_agree`, `ctor_align_parts`
+(`pcuic/theories/Conversion/PCUICFieldRetyping.v`) have `wf Σ` in scope and
+NO assumption; their one user is `PCUICComputationalNormalSound.v:904`
+(soundness of normal forms, also without assumption). Injectivity of products
+exists only as `type_ctor_inj_product_injective`
+(`PCUICNormalInjectivity.v:676`), under `DeepTypeCtorInjStatement`. So the
+risk is real: the arity field case cannot recover the annotations
+`sA sB A B` of the field's application from the declared type of the
+parameter by inverting a conversion of products, unless the soundness of
+normal forms gains that assumption, which it must not.
+
+Way around it, reasoned only: state the arity case of `entry_chain` with the
+annotations of the application QUANTIFIED instead of read from the declared
+type:
+
+```coq
+| tProd _ _ _ (tRel j) (tSort _) (* on [ea ty] *) =>
+    forall na sA sB A B na' sA' sB' A' B' x T T',
+      typing Σ Γ (tApp na sA sB A B a x) T ->
+      typing Σ Γ (tApp na' sA' sB' A' B' a' x) T' ->
+      Chain Σ Γ (tApp na sA sB A B a x) (tApp na' sA' sB' A' B' a' x)
+```
+
+The field case then applies the chain to the annotations the field carries,
+whatever they are. The cost moves to the producers of `entry_chain` (the
+raise by `tUpA` through `conv_upA_beta`, the collapse of
+`PCUICChainCollapse.v`, the walk of the view), which must prove the chain for
+every typed pair of annotations; `conv_upA_beta` already has independent
+annotation variables on its two sides (read in its binder list, its premises
+were not read). If the producers cannot, option E stops for arity FIELDS, and
+by 150.8 that question goes to the user.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
