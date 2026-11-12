@@ -441,6 +441,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     declared_constructor Σ (i, k) mdecl idecl cdecl ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
     eta_record idecl = false ->
+    ind_var i mdecl idecl = None ->
     normal_derivation (nj_type_whnf Γ (tInd i v params) nI s) ->
     normal_derivation (nj_args Γ args
       (List.rev (cstr_telescope i mdecl cdecl u)) nargs) ->
@@ -451,6 +452,24 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_sort_eqb Σ s sT = true ->
     normal_derivation (nj_normal_whnf Γ (tConstruct i k u args)
       (nfConstruct i k (normal_instance u) nargs) (tInd i v params) nI s)
+(* A constructor of a variance block with movable arguments: its type and
+   the computed one are two nodes of the block, compared up to lifts; the
+   irrelevant instance positions are masked and a sort parameter is recorded
+   as a type (TO_REVIEW note 132). *)
+| dn_normal_constructV Γ i k u args mdecl idecl cdecl vr v params
+    nI s nargs nT sT :
+    declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    eta_record idecl = false ->
+    ind_var i mdecl idecl = Some vr ->
+    normal_derivation (nj_type_whnf Γ (tInd i v params) nI s) ->
+    normal_derivation (nj_args Γ args
+      (List.rev (cstr_telescope i mdecl cdecl u)) nargs) ->
+    normal_derivation (nj_type Γ (cstr_node_type i mdecl cdecl u args) nT sT) ->
+    normal_type_el_eqb Σ s nI sT nT = true ->
+    normal_derivation (nj_normal_whnf Γ (tConstruct i k u args)
+      (nfConstruct i k (masked_instance vr u)
+        (el_args u (List.rev mdecl.(ind_params)) nargs)) (tInd i v params) nI s)
 (* Eta for a record, and the criterion is that the inductive IS a record,
    not that it declares a projection: a record with no fields declares none,
    and its expansion is the constructor applied to the parameters alone. *)

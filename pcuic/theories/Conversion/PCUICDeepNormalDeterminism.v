@@ -2486,6 +2486,38 @@ Proof.
           rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
           exact (IHh2 _ hm2).
         + split; assumption.
+      - exfalso. pose proof d as dg. pose proof d0 as dg0.
+        unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
+        destruct (declared_constructor_inj dg dg0) as [-> [-> ->]]. congruence.
+      - exfalso.
+        pose proof (declared_constructor_inductive' d) as dg.
+        pose proof (declared_constructor_inductive' d0) as dg0.
+        unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+        destruct (declared_inductive_inj dg dg0) as [_ ->].
+        congruence.
+      - exfalso. head_absurd.
+      - exfalso.
+        match goal with
+        | H : normal_derivation Σ (nj_neutral _ (tConstruct _ _ _ _) _ _ _) |- _ =>
+          pose proof (neutral_not_value_former _ _ _ _ _ H) as hv;
+          discriminate hv
+        end. }
+  1:{ split; [|exact IHh1].
+      intros m mA s' hm. depelim hm.
+      all: try (exfalso; match goal with | H : _ = prim_type _ _ |- _ => prim_type_absurd H | H : prim_type _ _ = _ |- _ => prim_type_absurd H | H : _ = tPrim _ |- _ => discriminate H | H : tPrim _ = _ |- _ => discriminate H end).
+      - exfalso. pose proof d as dg. pose proof d0 as dg0.
+        unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
+        destruct (declared_constructor_inj dg dg0) as [-> [-> ->]]. congruence.
+      - pose proof d as dg. pose proof d0 as dg0.
+        unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
+        destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
+        assert (vr0 = vr) as -> by congruence.
+        destruct (IHh1 _ _ hm1) as [en es].
+        split.
+        + cbn [normal_form_eqb].
+          rw !eqb_refl (normal_form_eqb_refl _ (masked_instance vr u)).
+          exact (el_args_eqb _ _ _ _ _ (IHh2 _ hm2)).
+        + split; assumption.
       - exfalso.
         pose proof (declared_constructor_inductive' d) as dg.
         pose proof (declared_constructor_inductive' d0) as dg0.
@@ -2637,6 +2669,12 @@ Proof.
         unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
         destruct (declared_inductive_inj dg dg0) as [_ ->].
         congruence.
+      - exfalso.
+        pose proof (declared_constructor_inductive' d) as dg.
+        pose proof (declared_constructor_inductive' d0) as dg0.
+        unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+        destruct (declared_inductive_inj dg dg0) as [_ ->].
+        congruence.
       - pose proof d as dg. pose proof d0 as dg0.
         unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
         destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
@@ -2666,6 +2704,7 @@ Proof.
   1:{ split; [|exact IHh1].
       intros m mA s' hm. depelim hm.
       all: try (exfalso; match goal with | H : _ = prim_type _ _ |- _ => prim_type_absurd H | H : prim_type _ _ = _ |- _ => prim_type_absurd H | H : _ = tPrim _ |- _ => discriminate H | H : tPrim _ = _ |- _ => discriminate H end).
+      - exfalso. head_absurd.
       - exfalso. head_absurd.
       - exfalso.
         pose proof d as dg.
