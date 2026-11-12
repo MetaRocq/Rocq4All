@@ -731,8 +731,9 @@ Proof.
     - exact (IHh1 _ ht).
     - exact (IHh2 _ hI).2.
     - exact (IHh3 (certification_args_typing_of_ctx_inst hwP hip)).
-    - apply conv_Sym. exact (chain_ind_collapse wfΣ hNorm hInj (IHh2 _ hI).1
-        (typing_unique wfΣ Γ c _ _ hc hcTc)).
+    - apply conv_Sym. destruct (chain_ind_collapse wfΣ hNorm hInj (IHh2 _ hI).1
+        (typing_unique wfΣ Γ c _ _ hc hcTc)) as [heads|lifted]; [exact heads|].
+      exfalso. exact (var_nodes_projection_absurd wfΣ d lifted).
     - exact hn.
     - exact (IHh6 _ hs).2.
     - exact heq.

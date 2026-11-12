@@ -8347,6 +8347,100 @@ assumption.
   126, the declaration check is not available to the conversion rules,
   and a rule premise keeps Lean blocks untouched by construction.
 
+## 131. A body with primitive projections is not movable (decided, to review, 2026-11-12)
+
+**Needs your eye: this leaves the primitive record `sigma` of Equations
+invariant in phase 1.** `sigT`, `ex`, `sig` are not primitive records
+and are not concerned.
+
+### 131.1 What fails
+
+A projection node stores an instance, the parameters and the sort of the
+field: `tProj p u pars s c`. Its canonical derivation `dn_neutral_proj`
+reads the result type off the type INFERRED for the scrutinee,
+`tInd p.(proj_ind) u' args`, and connects the two nodes by a premise
+
+```coq
+convSpec0 typing Σ Γ (tInd p.(proj_ind) u' args) (tInd p.(proj_ind) u params) (tSort sr)
+```
+
+and `projection_retyping_full`
+(`pcuic/theories/Conversion/PCUICProjectionRetyping.v`) retypes the
+projection through `conv_Proj`, which asks for equal instances,
+convertible parameters, and one sort for the field at both nodes
+(`eq_sort Σ s pd.(proj_sort)@[v]`).
+
+For a record with a variance all three fail. Take the primitive record
+`sigma@{u} (A : Type@{u}) (B : A -> Type@{u})` and a scrutinee built at
+level 0 and seen, by `conv_up_Ind`, at level 1. The stored node says
+`u = [1]`, `pars = [tUp 0 1 A0; ..]`, `s = 1`; the inferred type says
+`u' = [0]`, `args = [A0; ..]`, and the field `pr1` has sort 0 there. The
+two nodes are related by a chain only, the parameters do not convert, and
+`eq_sort 1 0` is false. So the statement of `projection_retyping_full`
+is false for such a block, and `dn_neutral_proj` cannot be built.
+
+### 131.2 Decision
+
+`ind_movable` answers `false` when the body has primitive projections,
+so that such a block behaves as invariant, exactly as before this work.
+
+Old text (note 130.1):
+
+```coq
+Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) : bool :=
+  movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+  && forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices)
+  && forallb (ctor_movable (match idecl.(ind_indices) with [] => true | _ => false end)
+       i mdecl) idecl.(ind_ctors).
+```
+
+New text:
+
+```coq
+Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) : bool :=
+  match idecl.(ind_projs) with
+  | [] =>
+    movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+    && forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices)
+    && forallb (ctor_movable (match idecl.(ind_indices) with [] => true | _ => false end)
+         i mdecl) idecl.(ind_ctors)
+  | _ :: _ => false
+  end.
+```
+
+New lemmas: `ind_movable_no_projs` (the spec) and
+
+```coq
+Lemma var_nodes_projection_absurd {Γ p md id cd pd u v a a'} :
+  declared_projection Σ p md id cd pd ->
+  var_nodes Γ (tInd p.(proj_ind) u a) (tInd p.(proj_ind) v a') -> False.
+```
+
+(`PCUICChainCollapse.v`), which closes the lifted branch at
+`projection_retyping_full` and at the `dn_neutral_proj` case of the
+certification. No statement about projections changes.
+
+### 131.3 What supporting it would take (not done)
+
+1. A rule comparing `tProj p u pars s c` and `tProj p v args s' c`
+   across instances (an instance to instance rule, to be added "only if
+   needed"), valid in the model since the projection reads the scrutinee
+   only.
+2. `dn_neutral_proj` concluding at the sort of the field at the inferred
+   node, and a normal form of the projection that masks the instance and
+   drops the parameters.
+3. The agreement of the field types at the two nodes, which the grammar
+   of note 130 gives.
+
+### 131.4 Rejected alternatives
+
+- Changing `conv_Proj` to compare instances by variance: it would change
+  a rule for every record, and the sort premise would still fail.
+- Keeping such blocks movable and leaving the projection sites open: not
+  possible without an admitted statement.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.

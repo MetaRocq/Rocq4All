@@ -812,6 +812,22 @@ Definition var_nodes (Γ : context) (X Y : term) : Type :=
     cmp_universe_instance_variance (eq_universe Σ) v u u' ×
     ind_args_chain Σ Γ mdecl idecl u u' args args'.
 
+(** A body with primitive projections is not movable, so two of its nodes
+    are never in the second case (TO_REVIEW note 131). *)
+Lemma var_nodes_projection_absurd {Γ p md id cd pd u v a a'} :
+  declared_projection Σ p md id cd pd ->
+  var_nodes Γ (tInd p.(proj_ind) u a) (tInd p.(proj_ind) v a') -> False.
+Proof.
+  intros [[hd _] [hn _]] (i0 & u1 & u1' & b & b' & md0 & id0 & v0 & e & e' & hd0 & hv & _).
+  noconf e.
+  destruct (declared_inductive_inj
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [-> ->].
+  destruct (ind_var_movable _ _ _ _ hv) as [hm _].
+  rewrite (ind_movable_no_projs _ _ _ hm) in hn.
+  destruct (proj_arg p); discriminate hn.
+Qed.
+
 (** Weak-head normal types that are neither products nor lifts, related by a
     chain, convert at the sort of the first, or are two nodes of a movable
     cumulative block. *)

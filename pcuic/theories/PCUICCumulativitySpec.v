@@ -1011,18 +1011,30 @@ Definition ctor_movable (own : bool) (i : inductive) (mdecl : mutual_inductive_b
 
 (** The telescope is movable, every index is compared by a conversion, and
     every constructor is movable.  The block's own type may be a field type
-    when the body has no index. *)
+    when the body has no index.  A body with primitive projections is not
+    movable: its projection nodes store an instance and parameters, and no
+    rule compares two such nodes across instances (TO_REVIEW note 131). *)
 Definition ind_movable (i : inductive) (mdecl : mutual_inductive_body)
     (idecl : one_inductive_body) : bool :=
-  movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
-  && forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices)
-  && forallb (ctor_movable (match idecl.(ind_indices) with [] => true | _ => false end)
-       i mdecl) idecl.(ind_ctors).
+  match idecl.(ind_projs) with
+  | [] =>
+    movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+    && forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices)
+    && forallb (ctor_movable (match idecl.(ind_indices) with [] => true | _ => false end)
+         i mdecl) idecl.(ind_ctors)
+  | _ :: _ => false
+  end.
+
+Lemma ind_movable_no_projs i mdecl idecl : ind_movable i mdecl idecl = true ->
+  idecl.(ind_projs) = [].
+Proof.
+  unfold ind_movable. destruct (ind_projs idecl); [reflexivity|discriminate].
+Qed.
 
 Lemma ind_movable_tel i mdecl idecl : ind_movable i mdecl idecl = true ->
   movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))) = true.
 Proof.
-  unfold ind_movable.
+  unfold ind_movable. destruct (ind_projs idecl); [|discriminate].
   destruct (movable_tel _ _); [reflexivity|discriminate].
 Qed.
 
