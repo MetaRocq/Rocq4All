@@ -14600,3 +14600,45 @@ uniformity comparison.
   Unrestricted speculative reduction remains open under the present
   normalization assumptions (see old plan step 4 above).
 - General nested set-model completion unfinished.
+
+## 165. Untyped movable-node completeness: proof architecture
+
+The public soundness contract keeps the three cases introduced in 163.6;
+ordinary completeness and definedness continue to use `lazy_delta_base_types`.
+Movable arity arguments are compared using final-sort-raised witnesses with the
+same Template erasure. Their assigned products are related by a domain Chain,
+and their pointwise argument goal supplies conversion of the raised witnesses.
+This reduces the new argument task to the existing completeness hypothesis.
+
+The private movable-head witness retains an actual node Chain alongside
+`var_nodes`. The Chain supplies agreement after weakening under a fresh binder.
+Bare argument agreement in the original context would be insufficient: its
+arity clause can be vacuous when the domain has no inhabitants in that context.
+
+`nf_core_size` now descends through `nfIndV`, `nfEl` and `nfElFam`. Lambda cost
+counts the body; the lambda and eta comparison cases do not visit its annotation
+normal forms. Consequently `el_arg` and `el_args` do not decrease this measure,
+and the argument bounds retained in movable node certificates suffice for the
+raised-witness comparisons. Existing comparison and Chain size-invariance
+statements are preserved. This changes the termination proof without adding a
+normalization hypothesis.
+
+Movable constructor comparison obtains its parameter agreement from common
+result typing. Its positive premise requires conversions of the remaining
+fields. V certificates retain the normalized result family and the remaining
+fields, so parameter bounds are recovered through the encoded result family.
+Nonmovable constructors continue to use full instance and argument comparison.
+
+The helper modules separate arity joins, normalization/measure facts, entry
+comparison, inductive walks and constructor fields. `TemplateMovableMaskTests`
+checks 44 metadata and comparison-dispatch examples, including pending arity
+mask suppression. These declaration-data tests do not establish end-to-end
+acceptance of the fixtures by the environment checker. Four additional CoreSize
+regressions cover the termination-measure boundaries.
+
+The positivity traversal uses a separate full rank, `nested_positive_size`: it
+visits lambda annotations that conversion ignores. Its comparison and Chain
+invariance lemmas therefore accompany the full rank rather than borrowing the
+conversion measure. Movable telescope bounds track the preceding sort entries;
+an arity parameter's domain refers to one of those retained entries. This keeps
+annotation traversal accounted for despite the compressed `nfElFam` encoding.
