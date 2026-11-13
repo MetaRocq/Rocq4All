@@ -160,6 +160,9 @@ theories/template-typechecker/TemplateNatBooleanFrameTests.v
 theories/template-typechecker/TemplateNatWorkerObservation.v
 theories/template-typechecker/TemplateNatWorkerEquation.v
 theories/template-typechecker/TemplateNatWorkerConversion.v
+theories/template-typechecker/TemplateNatMeasureWorkerConversion.v
+theories/template-typechecker/TemplateNatMeasureWorkerSignature.v
+theories/template-typechecker/TemplateNatMeasureWorkerStep.v
 theories/template-typechecker/TemplateNatWorkerFunction.v
 theories/template-typechecker/TemplateNatWorkerBound.v
 theories/template-typechecker/TemplateNatWorkerDependencies.v

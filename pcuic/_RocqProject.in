@@ -32,6 +32,7 @@ theories/PCUICNatChoice.v
 theories/PCUICNatContinuations.v
 theories/PCUICNatPredicates.v
 theories/PCUICNatWorkerSignature.v
+theories/PCUICNatMeasureWorker.v
 theories/PCUICNatWorkerArguments.v
 theories/PCUICNatWorkerEntry.v
 theories/PCUICNatWorkerBound.v

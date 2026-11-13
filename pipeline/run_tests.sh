@@ -435,5 +435,9 @@ python3 ../tools/lean-template-import/tests/test_verified_division.py ./checker.
 python3 ../tools/lean-template-import/tests/test_verified_worker_equations.py ./checker.exe ||
   fail "verified worker equations: universe scope, actual schemas and forged controls"
 
+# Nat-measure worker certificates remain separate from enabling GMP proposals.
+python3 ../tools/lean-template-import/tests/test_verified_measure_worker_equations.py ./checker.exe ||
+  fail "verified Nat-measure workers: actual gcd/bitwise entries and forged controls"
+
 echo "failures: $failures"
 [ "$failures" -eq 0 ]

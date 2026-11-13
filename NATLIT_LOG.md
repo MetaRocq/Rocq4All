@@ -795,3 +795,65 @@ Gcd and bitwise and/or/xor are still uncertified runtime operations. The
 existing numerical implementations do not authorize shortcuts for their
 source functions; those require their own checked source schemas and
 conversion proofs. This checkpoint does not claim all fourteen operations.
+
+## Nat-measure workers: checked schemas and typed refinement
+
+Continued the remaining gcd and bitwise work from the production
+`0bcc56024` checkpoint. GMP shortcuts for these four operations are **not yet
+enabled**.
+
+Lean 4.34.1 compiles gcd through `WellFounded.Nat.fix.go`, specialized to a
+`PSigma Nat (fun _ => Nat)` state. Its public entry supplies
+`Nat.eager (measure state + 1)` and an opaque bound proof. The usual open
+public gcd successor equation does not certify definitionally: recursive
+entries choose different sufficient bounds. The actual bounded worker's
+zero and recursive equations, and the public-to-worker entry, do certify.
+The recursive proof mapper uses the actual checked `Nat.mod_lt`,
+`Nat.le_of_lt_add_one`, and `Nat.lt_of_lt_of_le` declarations. Synthetic proof
+binders must retain their irrelevant relevance annotation.
+
+Added `PCUICNatMeasureWorker.v` for the four-argument dependent worker
+signature: counter, two state values, opaque bound proof. It proves telescope
+well-formedness, application typing, dependent substitutions, and transport
+of the unchanged proof through certified data conversions.
+`TemplateNatMeasureWorkerSignature.v` recovers actual typed bound and worker
+functions using complete inference, with proved soundness and totality.
+`TemplateNatMeasureWorkerStep.v` checks zero/successor equations in canonical
+dependent contexts, pins their Source certificates to those contexts, and
+instantiates them in arbitrary well-formed contexts.
+
+`TemplateNatMeasureWorkerConversion.v` proves erased typed conversion to
+compact gcd and each bitwise result from their private worker-step contracts,
+including the sufficient initial counter. It uses numerical bounds
+independently of proof possession. These contracts must still be derived
+from the complete registered implementations; they are not new public
+checker assumptions and do not authorize runtime proposals.
+
+The genuine `VerifiedMeasureWorkers.ndjson` fixture exports gcd, land, lor
+and xor from Lean 4.34.1 Init. Its regression suite checks 44 controls: actual
+gcd worker equations and entry, each bitwise worker's two stopping cases and
+entry, actual eager framing and its Boolean boundaries, dependent signatures,
+and dependent gcd step registrations. Forged states, bounds, result types,
+and binder relevance are rejected. A well-typed constant-zero worker is
+explicitly accepted as a signature only, illustrating why the separate
+numerical equation obligations remain necessary. The test is included in the
+pipeline suite and reuses the existing extracted-validator builder.
+
+Verification: the four new proof modules compile and pass independent kernel
+checking; the assumptions audit covers 30 theorem references with no
+additional assumptions. No SProp proof body is reduced and no admission or
+axiom was added.
+
+Next, in order:
+
+1. Derive the gcd worker's private numerical contract from the checked step
+   certificates, actual typed bound mapper, and independently certified public
+   remainder implementation.
+2. Connect the checked eager frame and actual certified Nat equality operation
+   to the public entry's compact sufficient counter, transporting its bound
+   proof unchanged.
+3. Add exact gcd candidate reification, evaluator soundness/totality and large
+   dependent-conversion tests, including forged bodies and genuine fallbacks.
+4. Complete bitwise positive-step certification, including certified parity,
+   halving and recomposition, then connect the three specialized entries to
+   their already proved numerical contracts.

@@ -275,11 +275,11 @@ def run(command, *, cwd=None):
     return result
 
 
-def build_probe(directory):
+def build_probe(directory, *, probe_source=PROBE, probe_main=MAIN):
     extracted = directory / "extracted"
     extracted.mkdir()
     source = directory / "WorkerEquationRuntime.v"
-    source.write_text(PROBE)
+    source.write_text(probe_source)
     command = ["rocq", "compile", "-q", "-native-compiler", "no"]
     for line in (ROOT / "safechecker/_RocqProject").read_text().splitlines():
         words = shlex.split(line, comments=True)
@@ -289,7 +289,7 @@ def build_probe(directory):
     run(command, cwd=directory)
     for name in ("byte_string.ml", "shell.ml", "natlit_glue.ml"):
         shutil.copyfile(ROOT / "pipeline" / name, extracted / name)
-    (extracted / "main.ml").write_text(MAIN)
+    (extracted / "main.ml").write_text(probe_main)
     sources = sorted(p.name for p in extracted.iterdir() if p.suffix in (".ml", ".mli"))
     order = run(["ocamlfind", "ocamldep", "-sort", *sources], cwd=extracted).stdout.split()
     packages = "rocq-runtime.kernel,unix,zarith"
