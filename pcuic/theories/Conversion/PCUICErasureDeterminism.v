@@ -26,6 +26,7 @@ Fixpoint spine_up_free (t : term) : bool :=
   | tApp _ _ _ _ _ f _ => spine_up_free f
   | tUp _ _ _ => false
   | tUpA _ _ _ => false
+  | tUpI _ _ _ _ _ => false
   | _ => true
   end.
 
