@@ -278,6 +278,19 @@ Proof.
  rewrite e in h0, c. exact (PCUICChainCollapse.chain_prod_sort_absurd wfΣ hNorm hInj h0 c).
 Qed.
 
+(** An inductive node is never chain related to a type whose core is a product. *)
+Lemma ind_chain_arity_absurd {Γ i u args T S s na sA sB D C} : typing Σ Γ (tInd i u args) (tSort S) ->
+ typing Σ Γ T (tSort s) -> uc T = tProd na sA sB D C ->
+ PCUICConversionChain.Chain Σ Γ (tInd i u args) T -> False.
+Proof.
+ intros hI hT e ch.
+ pose proof (c := PCUICConversionChain.chain_trans ch (PCUICConversionChain.chain_sym (chain_up_core hT))).
+ rewrite e in c.
+ pose proof (la := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj hI
+   ltac:(apply TypingCertificates.dn_whnf_ind) ltac:(apply TypingCertificates.dn_whnf_prod) c).
+ depelim la; cbn in *; discriminate.
+Qed.
+
 (** Two chain related terms typed at sorts are [untyped_convertible]: at
     chain related types they are convertible, at two sorts the [Chain] is the
     property itself, and they are never typed at arities. *)
