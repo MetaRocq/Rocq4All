@@ -15655,3 +15655,378 @@ two instances), `cumulative_block` (a two-constructor template block at two
 unrelated levels with a common lower level), all ACCEPT, and
 `cumulative_invariant` (the same comparison at a block whose level occurs in a
 constructor argument, so its variance is `Invariant`), REJECT.
+
+## 167. Phase 2 revised against the tree: the coercion node `tUpI`, rules, Template masks (decided, to review, 2026-11-13)
+
+This note revises note 148 (the phase 2 design, note 117 RULED option B)
+against the tree at `e8145d01c`, where movability is read on the erasure
+(notes 150 to 158) and the Template side carries the variance mask as data
+(notes 146.4, 147.5, 149.8, 160). It settles every open point of 148.9.
+Nothing below is compiled yet; the typing arguments are by reasoning on the
+rules of the tree, written out so that they can be checked.
+
+### 167.1 A finding first: which blocks Rocq declares covariant
+
+Probe (Rocq 9, `Set Universe Polymorphism`, `Set Polymorphic Inductive
+Cumulativity`, `About` with `Set Printing Universes`):
+
+| declaration | inferred variance |
+|---|---|
+| `Inductive Box@{u} (A : Type@{u}) : Type@{u} := box : A -> Box A` | `*u` (Irrelevant) |
+| `Inductive Squash@{u} (A : Type@{u}) : SProp := squash : A -> Squash A` (Stdlib.Logic.StrictProp) | `*u` |
+| `Inductive Box2@{u} : Type@{u+1} := box2 (A : Type@{u})` | `+u` (Covariant) |
+
+Rocq infers `Covariant` only for a level that occurs in a constructor FIELD;
+a level that occurs only in the type of a parameter is `Irrelevant`. In the
+tree, `ind_movable` (note 158) accepts no field whose erasure mentions a
+level (fields are closed nodes, variables, `P x`, or the own occurrence), so
+for a block that Rocq declares, a `Covariant` level never occurs in a
+movable block unless the user writes the variance by hand (`Box@{+u}`,
+which Rocq accepts because a declared variance may be stricter than the
+inferred one). The only universe polymorphic cumulative file of the
+installed Stdlib is `Logic/StrictProp.v`: `Squash` is `*u`, `Box` and `Ssig`
+are records (excluded, notes 131 and 134), `sEmpty` and `sUnit` have no
+level. So 148.9 (4) is settled: the acceptance target needs no phase 2;
+phase 2 serves developments with a level stored in a field (`Box2`) or a
+hand written `+u`. The example suggested for the tests, `Box@{u} (A :
+Type@{u}) := box : A -> Box A`, is accepted by phase 1 already when Rocq
+declares it (`*u`); the phase 2 tests use `Box2` and a hand declared
+`Box@{+u}` (167.9).
+
+### 167.2 The node (148.9 (1): kept)
+
+    tUpI (i : inductive) (u u' : Instance.t) (args : list term) (t : term)
+
+the last constructor of `term`, after `tUpA`, so positional patterns keep
+their meaning. Source instance, target instance, source arguments stored;
+target arguments computed. Erasure: `trans (tUpI i u u' args t) = trans t`,
+as for `tUp` and `tUpA`; Template has no node.
+
+### 167.3 Which blocks: `ind_cov` (148.9 (3): the grammar)
+
+Beside `ind_movable` in PCUICCumulativitySpec.v, on the erasure `ea` like the
+phase 1 test, so that the Template side can mirror it on shapes:
+
+```
+Definition cov_field_ok (own : bool) i mdecl (k : nat) (ty : term) : bool :=
+  field_ok own i mdecl k ty
+  || match ea ty with tSort _ => true | _ => false end.
+
+Fixpoint cov_fields_ok own i mdecl k (tel : context) : bool :=
+  match tel with
+  | [] => true
+  | d :: tel =>
+    match d.(decl_body) with
+    | None => cov_field_ok own i mdecl k d.(decl_type)
+    | Some _ => false
+    end && cov_fields_ok own i mdecl (S k) tel
+  end.
+
+Definition ctor_cov own i mdecl (cdecl : constructor_body) : bool :=
+  cov_fields_ok own i mdecl 0 (List.rev cdecl.(cstr_args))
+  && forallb (index_ok mdecl #|cdecl.(cstr_args)|) cdecl.(cstr_indices).
+
+Definition ind_cov (i : inductive) mdecl idecl : option (list Variance.t) :=
+  if eta_record idecl then None else
+  if isCoFinite mdecl.(ind_finite) then None else
+  match idecl.(ind_projs) with
+  | [] =>
+    if movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+       && forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices)
+       && forallb (ctor_cov (own_params mdecl idecl) i mdecl) idecl.(ind_ctors)
+    then mdecl.(ind_variance) else None
+  | _ :: _ => None
+  end.
+```
+
+So a block is COVARIANT-MOVABLE when it is movable in the sense of note 158
+except that a field may also erase to a sort. Field shapes and their
+coercions (`cov_coerce`, 167.4):
+
+1. a phase 1 field (`field_ok`: a closed node at a closed instance, an
+   earlier field, a variable bound to a sort parameter, `P x` over an arity
+   parameter): coerced by the identity, the term moves by `type_Raise`
+   (and `conv_upA_beta` for `P x`), as in phase 1;
+2. a field erasing to `tSort l`: coerced by `tUp l@[u] l@[u'] y` when the two
+   sorts differ syntactically, the identity otherwise;
+3. the own occurrence (`own_occurrence`, under `own_params`, so without
+   index): coerced by `tUpI i u u' pars y`.
+
+Examples. Covariant-movable with Rocq's own variance: `Box2@{+u} : Type@{u+1}
+:= box2 (A : Type@{u})`; `Tel@{+u} : Type@{u+1} := tnil | tcons (A :
+Type@{u}) (rest : Tel)` (shape 2 and 3). Covariant-movable only with a hand
+written `+u`: `Box@{+u} (A : Type@{u}) := box : A -> Box A`; `list@{+u}`.
+Not covariant-movable: `Pi@{+u} := pi (f : Type@{u} -> nat)` (a function
+field; Rocq would also declare `u` invariant, and the field is in no shape);
+`W@{+u} := w (A : Type@{u}) (a : A)` is accepted (shape 2 then shape 1 over
+an earlier field). Left out of the first series, as in 148.3: a function
+field into a shape, a node of another covariant block, a field under a lift.
+No Stdlib block is covariant-movable with its declared variance (167.1).
+
+`ind_var i mdecl idecl = Some v -> ind_cov i mdecl idecl = Some v` (a phase 1
+field is a covariant field), so the two masks agree where both are defined.
+
+The test does not trust the declared variance: the levels that move are
+fixed by the instance comparison (167.4), and every place a level may occur
+in a covariant-movable block is a sort of a parameter, an arity codomain, a
+sort field or the block's sort, all monotone.
+
+### 167.4 Definitions and the typing rule
+
+The target arguments, walking `List.rev (ind_params ,,, ind_indices)` with the
+erased types of the earlier entries, and the SOURCE arguments substituted
+into the annotated entry type:
+
+```
+up_entry u u' ty_u a :=        (* ty_u: the entry type at u, at the source args *)
+  match ea ty with
+  | tSort l => if eqb l@[u] l@[u'] then a else tUp l@[u] l@[u'] a
+  | tProd _ _ _ (tRel _) (tSort l) =>
+      if eqb l@[u] l@[u'] then a else
+      match ty_u with tProd _ _ _ _ _ => tUpA ty_u l@[u'] a | _ => a end
+  | _ => a
+  end.
+ind_up_args mdecl idecl u u' args : list term   (* entrywise up_entry *)
+ind_up_pars mdecl idecl u u' pars := ind_up_args mdecl idecl u u' pars
+  (* the walk stops with the list: the first #|pars| results depend on pars only *)
+cov_coerce i mdecl u u' pars k ty y :=
+  match ea ty with
+  | tSort l => if eqb l@[u] l@[u'] then y else tUp l@[u] l@[u'] y
+  | e => if own_occurrence i mdecl k e then tUpI i u u' pars y else y
+  end.
+ctor_up_fields i mdecl cdecl u u' pars fields :=
+  mapi (fun k y => cov_coerce i mdecl u u' pars k (field k type) y) fields.
+```
+
+The instance comparison is DIRECTED at covariant positions and EXACT
+elsewhere (a change from 148.4, which let irrelevant positions move):
+
+```
+cmp_universe_instance_cov Σ v u u' :=
+  per position: Covariant -> leq_universe Σ, Invariant | Irrelevant -> eq_universe Σ
+```
+
+Reason: an irrelevant level may occur in a parameter's sort, and moving it
+down would make `ind_up_args` ill typed; letting it move would also need the
+declared variance to be checked, which `ind_cov` avoids. Irrelevant moves
+stay with phase 1 (`conv_up_Ind`), and elaboration composes the two.
+
+```
+| type_UpI : forall Σ Γ i u u' args t mdecl idecl v s,
+    declared_inductive Σ i mdecl idecl ->
+    ind_cov i mdecl idecl = Some v ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+    cmp_universe_instance_cov Σ v u u' ->
+    Σ ;;; Γ |- t : tInd i u args ->
+    Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s ->
+    Σ ;;; Γ |- tUpI i u u' args t : tInd i u' (ind_up_args mdecl idecl u u' args)
+```
+
+The last premise types the target, as `type_UpA` types `arity_up`; when an
+arity parameter's domain would move (`P : A -> Type@{l}` with the level of `A`
+covariant and moving), the target is ill typed and the node is not typed:
+known incompleteness, not unsoundness. Unicity of typing up to `Chain`: the
+type is a function of the node and the declaration; `Chain`, `chain_sym`,
+`type_Raise`, `type_Lower` untouched; `type_Lower` does not cross the node.
+
+### 167.5 Conversion rules, exact text
+
+```
+| conv_UpI : forall i u u' w w' args args' t t' T mdecl idecl,
+    declared_inductive Σ i mdecl idecl ->
+    typing Σ Γ (tUpI i u u' args t) T ->
+    typing Σ Γ (tUpI i w w' args' t') T ->
+    cmp_universe_instance (eq_universe Σ) u w ->
+    cmp_universe_instance (eq_universe Σ) u' w' ->
+    conv_ctx_inst (fun Γ t u A => Σ ;;; Γ ⊢ t =s u : A) Γ args args'
+      (List.rev (ind_telescope mdecl idecl u)) ->
+    Σ ;;; Γ ⊢ t =s t' : tInd i u args ->
+    Σ ;;; Γ ⊢ tUpI i u u' args t =s tUpI i w w' args' t' : T
+
+| conv_upI_construct : forall i k u u' args pars fields mdecl idecl cdecl T,
+    declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    #|pars| = mdecl.(ind_npars) ->
+    typing Σ Γ (tUpI i u u' args (tConstruct i k u (pars ++ fields))) T ->
+    typing Σ Γ (tConstruct i k u' (ind_up_pars mdecl idecl u u' pars
+                  ++ ctor_up_fields i mdecl cdecl u u' pars fields)) T ->
+    Σ ;;; Γ ⊢ tUpI i u u' args (tConstruct i k u (pars ++ fields))
+        =s tConstruct i k u' (ind_up_pars mdecl idecl u u' pars
+                                ++ ctor_up_fields i mdecl cdecl u u' pars fields) : T
+
+| conv_upI_case : forall ci p c brs u u' args mdecl idecl T,
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T ->
+    typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
+                   (case_down_branches ci mdecl idecl u u' args brs)) T ->
+    Σ ;;; Γ ⊢ tCase ci p (tUpI ci.(ci_ind) u u' args c) brs
+        =s tCase ci (case_down_predicate ci mdecl u u' args p) c
+                    (case_down_branches ci mdecl idecl u u' args brs) : T
+
+| conv_upI_refl : forall i u u' args t mdecl idecl T,
+    declared_inductive Σ i mdecl idecl ->
+    cmp_universe_instance (eq_universe Σ) u u' ->
+    typing Σ Γ (tUpI i u u' args t) T ->
+    typing Σ Γ t T ->
+    Σ ;;; Γ ⊢ tUpI i u u' args t =s t : T
+
+| conv_upI_upI : forall i u u' u'' args args' t T,
+    typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
+    typing Σ Γ (tUpI i u u'' args t) T ->
+    Σ ;;; Γ ⊢ tUpI i u' u'' args' (tUpI i u u' args t) =s tUpI i u u'' args t : T
+```
+
+`conv_upI_refl` and `conv_upI_upI` revise 148.5 (4), which left them out.
+They are needed, not optional: `tUpI i 1 2 _ (tUpI i 0 1 _ x)` and
+`tUpI i 0 2 _ x` are typed at one type and have one erasure (`x`), and the
+Template and untyped checkers compare erasures, so without the composition
+rule their soundness fails on such a pair; the identity rule is the same
+argument with `tUpI i u u _ x` and `x`. Both mirror `conv_up_refl` and
+`conv_up_up`, both are the identity in the set model.
+
+### 167.6 The match push rule: the two functions, and why both sides are typed (148.9 (2))
+
+Let `n = ind_npars`, `pars = firstn n args`, `idx = skipn n args`,
+`m = #|idx|`.
+
+```
+case_down_predicate ci mdecl u u' args p :=
+  {| pparams := pars; pindices := idx; psort := p.(psort); puinst := u;
+     pcontext := p.(pcontext);
+     preturn := subst [tUpI ci.(ci_ind) u u'
+                         (map (lift0 (S m)) pars ++ [tRel m; ...; tRel 1]) (tRel 0)]
+                      0 (lift 1 1 p.(preturn)) |}
+
+case_down_branches ci mdecl idecl u u' args brs :=
+  for the branch br of constructor cdecl, with q = #|cstr_args cdecl|
+  (no let among the fields, by ind_cov):
+  {| bcontext := br.(bcontext);
+     bbody := subst (List.rev (ctor_up_fields ci.(ci_ind) mdecl cdecl u u'
+                                 (map (lift0 q) pars) [tRel (q-1); ...; tRel 0]))
+                    0 (lift q q br.(bbody)) |}
+```
+
+`pcontext` and `bcontext` are kept: `case_side_conditions` and
+`case_branch_typing` compare them up to names with the UNINSTANTIATED
+`ind_predicate_context` and `cstr_branch_context`, so they do not depend on
+the instance or the parameters.
+
+Typing of the right side, from a typing of the left side. The left side gives
+`c : tInd i u args` and `tInd i u' args' : tSort s` with
+`args' = ind_up_args .. args = pars' ++ idx` (index entries are `other_entry`,
+so `up_entry` leaves the indices unchanged), and the left match gives
+`p.(puinst)`, `p.(pparams)`, `p.(pindices)` related to `u'`, `pars'`, `idx`.
+
+- Side conditions at `u`, `pars`, `idx`: `eq_npars`, `wf_predicate`
+  (lengths), `cons` (from `type_UpI`), `conv_pctx` (unchanged context),
+  `allowed_elim` and `elim_relevance` (they read `ind_kelim`, `psort` and
+  `ci`, none of which moves), `ind_inst` (inversion of `c`'s typing),
+  `not_cofinite`, `no_eta`, `indices_eq`, `sort_eq`.
+- The return type: in `Γ ,,, predctx_u` (indices at `u` over `pars`, then
+  `x : tInd i u (pars ++ idx vars)`), the substituted term
+  `tUpI i u u' (pars ++ idx vars) x` has type
+  `tInd i u' (pars' ++ idx vars)` by `type_UpI` (its target premise follows
+  from the left side's: the parameters are the same, each index variable has
+  the index type at `u`, a variable of a sort parameter or a closed node,
+  and moves to the type at `u'`, the lifted parameter or the same node, by
+  `type_Raise`). So the substitution maps `predctx_u` into the left
+  predicate context, and `preturn'` is sorted by `psort` by the substitution
+  lemma.
+- The branches: in `Γ ,,, fields_u` (constructor fields at `u` over `pars`),
+  each coerced field has the field type at `u'` over `pars'` and over the
+  earlier COERCED fields: shape 1 by `type_Raise` (and `conv_upA_beta` for
+  `P x`, whose arity parameter is typed at its target entry by the target
+  premise), shape 2 by `type_Up`, shape 3 by `type_UpI` (its target is the
+  node at `pars'` and no index, the same type as the scrutinee's target). So
+  `bbody'` has the left branch type with the field variables replaced by the
+  coerced fields: the motive at `cstr_indices@u'[pars', coerced]` and at
+  `tConstruct i k u' (pars' ++ coerced)`. The right side asks for the motive
+  at `cstr_indices@u[pars, fields]` and at `tUpI i u u' (pars ++ that)
+  (tConstruct i k u (pars ++ fields))` substituted in `preturn'`. The indices
+  are syntactically equal (`index_ok`: closed nodes, variables of
+  non-sort parameters, fields of shape 1); the scrutinee terms are related by
+  `conv_upI_construct`, whose two premises are the two typings just built.
+  `type_Conv` closes.
+- The case types of the two sides are both `case_type` applied to
+  `idx ++ [the coerced scrutinee]`, the motives related by the definition of
+  `preturn'`; both sides are typed at the left type `T` by `type_Conv`.
+
+So the fallback of 148.9 (2) (a stuck match over a coercion, a new neutral
+case) is NOT taken; no STOP. Confluence with rule 2 at a match on a coerced
+constructor: both orders reach the branch body at the coerced fields.
+
+### 167.7 Normal forms and steps
+
+`tUpI i u u' args t` with `t` weak head normal, not a constructor, not a
+`tUpI`, and `u`, `u'` not pointwise equal, is a weak head normal VALUE of
+its node type (as `tUpA` over a neutral is of a product type). Steps,
+deterministic: under the node while the body is not weak head normal;
+`conv_upI_upI` when the body is a node; `conv_upI_construct` when it is a
+constructor; `conv_upI_refl` when the instances are pointwise equal; at a
+match, `conv_upI_case` whenever the scrutinee is syntactically a node (so
+rule 2 never fires under a scrutinee). Canonical forms: a closed weak head
+normal term of a node type is a constructor; an open one is a constructor,
+a neutral, or a coercion over a neutral.
+
+### 167.8 Template side, checkers, elaboration
+
+- The mask (route of note 160) gains a second list:
+  `template_env_summary` gets `summary_covs : mask_entries`, computed by
+  `template_block_covs kn md`, one entry per body passing
+  `sh_ind_cov`, the mirror of `ind_cov` on `mv_shape` (the shape `sort` is
+  already there); proved `p_ind_cov : ind_cov = sh_ind_cov (shapes)`,
+  `template_block_covs_trans` (no typing, with the same `own_bad` side
+  condition as `template_movable_parts_trans`, discharged by
+  `declared_fields_not_own_bad`), and
+  `pcuic_covs_lookup : declared_inductive Σ ind mdecl idecl ->
+   mask_lookup (pcuic_covs_of Σ.1.(declarations)) ind = ind_cov ind mdecl idecl`.
+  `template_universe_comparison` gets `template_cov_mask : inductive -> option
+  (list Variance.t)`. Nothing is trusted: the environment checker computes
+  both lists from the Template blocks it holds.
+- The Template checker decides covariance from the erasure through
+  `template_cov_mask`: at two `tInd` heads in `Cumul` mode, a covariant
+  position is compared by the level comparison `leq` (left below right);
+  at two constructor heads (both modes) and at the iota instance test, a
+  covariant position is NOT compared (blended, as irrelevant positions are
+  blended by `template_masked_compare`), since the PCUIC sides are a
+  coerced and an uncoerced constructor whose erasures carry the source
+  instance; invariant positions, and irrelevant positions of a block that is
+  not phase 1 movable, are compared by equality.
+- Elaboration: where the inferred type is `tInd i u args`, the expected one
+  `tInd i u' args'`, `ind_cov i = Some v`, and the phase 1 route fails, insert
+  `tUpI i u u' args t` once (`cmp_universe_instance_cov` decides the
+  instances) and continue the existing comparison at
+  `tInd i u' (ind_up_args .. args)`.
+- Readers through lifts (positivity, nested positivity, guard, uniform
+  parameters, annotation skeleton, nested rank, sizes) read through the node
+  as through `tUpA`; the guard reads `tUpI .. y` as a subterm wherever `y`
+  is one, for the recursive fields rule 2 coerces.
+- The set model: `interp (tUpI .. t) = interp t`. The case of `type_UpI` is
+  the inclusion of the two node interpretations, by induction on the least
+  fixed point at `u` with the fibre operator monotone in the covariant
+  levels (sort fields: cumulative universes; shape 1: the same set; shape 3:
+  the induction hypothesis). To be proved in T2 with no hypothesis on the
+  model; if it cannot, STOP (148.7).
+
+### 167.9 Tests (T4)
+
+Accept, through the real checker in pipeline/Inputs.v: `Box2@{+u}` at
+`Box2@{a}` used as `Box2@{b}` with `a <= b`; `box2@{a} X` against
+`box2@{b} X` (a match on a coerced constructor); `Box@{+u} (A : Type@{u})`
+declared by hand, at `a` used at `b`. Reject: the reverse direction
+(`Box2@{b}` used as `Box2@{a}`); an invariant level (`Pi@{u}`) moved; the
+phase 1 `cumulative_invariant` test stays rejected (its level is in a field
+of a non-sort shape).
+
+### 167.10 Assumptions and statements
+
+- Texts of open assumptions: none changes.
+- Content: `DeepNormalizationIn` grows (the steps of 167.7);
+  `DeclarativeComparisonInjectivity` grows by a new value head (two values
+  `tUpI` compare by `conv_UpI`'s components); if its conclusion relation
+  enumerates head pairs, that relation gains one case (a definition, not the
+  assumption's text) and the old relation must be shown refutable or
+  extended, to be reported with old and new text. `DeclarativeNeutralInjectivity`
+  and `DeepTypeCtorInjStatement`: content unchanged (no new neutral; a node
+  is never a type).
+- Root theorems: no statement is to change; any change found is a STOP.
