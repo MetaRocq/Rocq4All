@@ -14115,6 +14115,62 @@ decided, to settle when the arity case is implemented):
   literally, or the join reads the tower as the PCUIC walk does
   (`tower_head`, `tower_arity_bridge` in `PCUICSafeConversionView.v`).
 
+163.6 Decision (coordinator, 2026-11-13) on 163.5 (decided, to review, 2026-11-13).
+(a) to (c) of 163.5 stand: `Chain` join at two sorts, a third (arity) case in
+`comparable_types`, `neutral_convertible`, no root text change.
+(d) point 1: the arity case keeps `PCUICConversionChain.Chain Σ Γ D D'` and
+does NOT require conversion. Reason: by `entry_movable` (PCUICCumulativitySpec.v)
+the domain of an arity entry is `tRel j` with `pre[j]` a SORT entry, and the
+two arguments of a sort entry in two nodes are only chain related (for example
+`nat` against `tUp 0 1 nat`). `arity_body` stays as it is: its right
+application is typed under `vass na' sA' D'`, and the comparison moves it to
+the left context `vass na sA D` with `ctx_moves_vass_chain` (a `Chain` between
+the binder types suffices), as the PCUIC node walk does
+(`template_split_arity_bridge`). The obstacle stated in 163.5 (d) (a `Chain`
+between applications at `D` and `D'` would need `D ≡ D'`) does not arise,
+because each `Chain` lives in its own context and the right one is transported.
+(d) point 2: `A`, `B` are read through `up_core`, as the PCUIC walk does: a
+value typed at a tower is typed at its core product (`PCUICLiftTower.tower_lower`),
+and `tower_arity_bridge` is applied with `T :=` the core product.
+Implemented (compiled) in `UntypedConversionSoundness.v`, final text:
+```
+Definition comparable_types Γ A B : Type :=
+ (PCUICConversionChain.Chain Σ Γ A B
+  + (∑ s s', (A = tSort s) * (B = tSort s')))
+ + (∑ na sA sB D C na' sA' sB' D' C' l l',
+    (up_core A = tProd na sA sB D C) * (up_core C = tSort l) *
+    (up_core B = tProd na' sA' sB' D' C') * (up_core C' = tSort l') *
+    PCUICConversionChain.Chain Σ Γ D D').
+Definition comparable_join Γ t u A B (c : comparable_types Γ A B) : Prop :=
+ match c with
+ | inl (inl _) => template_erased_join Σ Γ Γ t u
+ | inl (inr _) => ∥ Chain Σ Γ t u ∥
+ | inr (na; sA; sB; D; C; na'; sA'; sB'; D'; C'; _) =>
+     ∥ arity_body Γ na sA sB D C na' sA' sB' D' C' t u ∥
+ end.
+Definition untyped_convertible Γ t u : Prop :=
+ forall A B, typing Σ Γ t A -> typing Σ Γ u B -> forall c : comparable_types Γ A B,
+ comparable_join Γ t u A B c.
+Definition neutral_convertible Γ t u : Prop :=
+ match t with
+ | tInd _ _ _ => untyped_convertible Γ t u
+ | _ => template_heterogeneous_conversion Σ Γ t u
+ end.
+```
+Old `untyped_convertible`: `forall A B, typing Σ Γ t A -> typing Σ Γ u B ->
+comparable_types Γ A B -> template_erased_join Σ Γ Γ t u`. Old last line of
+`neutral_sound`: `template_heterogeneous_conversion Σ Γ (strip_up t) (strip_up u)`;
+new: `neutral_convertible Γ (strip_up t) (strip_up u)`.
+Changed lemma statements: `neutral_join` (conclusion `join Γ Γ t u`) is
+replaced by `neutral_convertible_sound` (same hypotheses, conclusion
+`untyped_convertible Γ t u`, extra hypothesis `hComparison`);
+`shortcut_sound` keeps its text and now also takes `hComparison` (section
+`Comparable`). New lemmas: `convertible_of_joins` (join at all typings gives
+`untyped_convertible`), `type_chain_convertible` (a `Chain` of two terms typed
+at sorts gives `untyped_convertible`), `chain_up_core`,
+`arity_chain_sort_absurd`, `ind_under_lifts_sorted`, `lifts_at_sort`,
+`neutral_cases`. None of them changes a root or adds a hypothesis to a root.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
