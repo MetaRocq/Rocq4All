@@ -11020,6 +11020,8 @@ Route B is taken, with the order: examine B2 first, before any checker code; if 
 
 ## 148. Phase 2 design (note 117, option B): strict covariance by an explicit coercion node `tUpI`, in the manner of `tUpA` (decided, to review, 2026-11-12)
 
+Superseded by note 167 (RULED 2026-11-13) wherever the two differ.
+
 Ruling carried out (user, 2026-11-11, section 1.0): "For 117, you need to do
 similar to the tUpA work". This note is the design asked for before any
 phase 2 code. NOTHING below is implemented, and nothing below is verified by
@@ -15656,7 +15658,9 @@ unrelated levels with a common lower level), all ACCEPT, and
 `cumulative_invariant` (the same comparison at a block whose level occurs in a
 constructor argument, so its variance is `Invariant`), REJECT.
 
-## 167. Phase 2 revised against the tree: the coercion node `tUpI`, rules, Template masks (decided, to review, 2026-11-13)
+## 167. Phase 2 revised against the tree: the coercion node `tUpI`, rules, Template masks (decided, to review, 2026-11-13) (RULED 2026-11-13)
+
+Ruling (user, 2026-11-13): "go with 167, continue the implementation"
 
 This note revises note 148 (the phase 2 design, note 117 RULED option B)
 against the tree at `e8145d01c`, where movability is read on the erasure
