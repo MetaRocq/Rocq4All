@@ -980,6 +980,34 @@ Proof using All.
     rw subst_instance_arity_up.
     cbn [subst_instance subst_instance_constr] in dL, dR', ihT', ihg' |- *.
     eapply conv_UpA; [exact dL|exact dR'|exact ihT'|exact (sort_ui hcmp)|exact ihg'].
+
+  (* T19. type_UpI: [conv_UpI] at the two instances, the right node moved to
+     the left instance's context and type as at T18, and the two argument
+     lists walked along the telescope as at T8 (TO_REVIEW 169). *)
+  - intros Γ i ui ui' args t mdecl idecl v s wfΓ hd hv cu0 cu0' hcmp0 ht iht ci hT ihT
+      u u' univs cu cu' hcmp.
+    destruct (ctx_conv_ui cu cu' hcmp wfΓ) as [w hctx].
+    have d := type_UpI Σ Γ i ui ui' args t mdecl idecl v s hd hv cu0 cu0' hcmp0 ht
+                (ctx_inst_impl _ _ _ _ _ ci (fun _ _ h => fst h)) hT.
+    pose proof (dL := typing_subst_instance (wfΣ := wfΣ) cu d).
+    pose proof (dR := context_conversion_typing hctx w (typing_subst_instance (wfΣ := wfΣ) cu' d)).
+    pose proof (hTL := typing_subst_instance (wfΣ := wfΣ) cu hT).
+    have dR' : (Σ.1, univs) ;;; Γ@[u] |- (tUpI i ui ui' args t)@[u']
+                 : (tInd i ui' (ind_up_args mdecl idecl ui ui' args))@[u].
+    { eapply type_Conv; [exact dR|exact hTL|].
+      eapply conv_Sym. exact (ihT _ _ _ cu cu' hcmp). }
+    have iht' := iht _ _ _ cu cu' hcmp.
+    pose proof (c := ctx_inst_uic ci cu cu' hcmp).
+    rw -rev_subst_instance subst_instance_ind_telescope in c.
+    change ((tUpI i ui ui' args t)@[u])
+      with (tUpI i ui@[u] ui'@[u] (map (subst_instance u) args) t@[u]) in dL |- *.
+    change ((tUpI i ui ui' args t)@[u'])
+      with (tUpI i ui@[u'] ui'@[u'] (map (subst_instance u') args) t@[u']) in dR' |- *.
+    change ((tInd i ui args)@[u]) with (tInd i ui@[u] (map (subst_instance u) args)) in iht'.
+    eapply conv_UpI; [exact hd|exact hv|exact dL|exact dR'
+                      |now eapply subst_equal_inst_inst; [tc|]
+                      |now eapply subst_equal_inst_inst; [tc|]
+                      |exact c|exact iht'].
 Qed.
 
 (** ** The congruence

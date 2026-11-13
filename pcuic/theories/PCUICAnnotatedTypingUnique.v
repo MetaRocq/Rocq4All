@@ -66,7 +66,11 @@ Inductive head_type {cf : checker_flags} (Σ : global_env_ext) (Γ : context) :
 | head_Up s s' A :
     head_type Σ Γ (tUp s s' A) (tSort s')
 | head_UpA T s' f :
-    head_type Σ Γ (tUpA T s' f) (arity_up T s').
+    head_type Σ Γ (tUpA T s' f) (arity_up T s')
+| head_UpI i u u' args t mdecl idecl :
+    declared_inductive Σ i mdecl idecl ->
+    head_type Σ Γ (tUpI i u u' args t)
+      (tInd i u' (ind_up_args mdecl idecl u u' args)).
 
 Derive Signature for head_type.
 
@@ -98,6 +102,9 @@ Proof.
   - congruence.
   - congruence.
   - congruence.
+  - unshelve eapply declared_inductive_to_gen in d; tea.
+    unshelve eapply declared_inductive_to_gen in d0; tea.
+    destruct (declared_inductive_inj d d0) as [-> ->]. reflexivity.
 Qed.
 
 (** Removing trailing [type_Conv], [type_Raise] and [type_Lower] rules

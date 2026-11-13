@@ -147,6 +147,8 @@ Proof.
   - exists s. exact ht2.
   (* a lifted family is typed at its raised arity, the rule's last premise *)
   - eexists. eassumption.
+  (* a coercion is typed at its target, the rule's last premise *)
+  - eexists. eassumption.
 Qed.
 
 End AbstractPositivity.
