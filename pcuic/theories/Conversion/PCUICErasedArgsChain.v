@@ -71,12 +71,12 @@ Proof.
     rewrite e' (All2_length hs). intro h. exact (conv_Refl typing Σ Γ _ _ h).
 Qed.
 
-Lemma entry_chain_e_of_conv {Γ s s' ty a a'} :
+Lemma entry_chain_of_conv {Γ s s' ty a a'} :
   All2 (fun a a' => forall T, Σ ;;; Γ |- a : T -> conv Γ a a' T) s s' ->
   conv Γ a a' (subst0 s ty@[u]) ->
-  entry_chain_e Σ Γ u u' s s' ty a a'.
+  entry_chain Σ Γ u u' s s' ty a a'.
 Proof.
-  intros hs ce. unfold entry_chain_e.
+  intros hs ce. unfold entry_chain.
   assert (hconv : forall T, Σ ;;; Γ |- a : T -> conv Γ a a' T)
     by (intros T hT; exact (conversion_retype wfΣ ce hT)).
   destruct (up_core ty) as [] eqn:E; try exact hconv.
@@ -108,12 +108,12 @@ Proof.
     + exact (conv_Refl typing Σ Γ _ _ hx).
 Qed.
 
-Lemma args_chain_e_of_conv {Γ} tel : forall s s' args args',
+Lemma args_chain_of_conv {Γ} tel : forall s s' args args',
   All (fun d => decl_body d = None) tel ->
   All2 (fun a a' => forall T, Σ ;;; Γ |- a : T -> conv Γ a a' T) s s' ->
   conv_ctx_inst (fun Δ t w T => conv Δ t w T) Γ args args'
     (subst_telescope s 0 (subst_instance u tel)) ->
-  args_chain_e Σ Γ u u' s s' tel args args'.
+  args_chain Σ Γ u u' s s' tel args args'.
 Proof.
   induction tel as [|d tel ih]; intros s s' args args' hl hs hc.
   - cbn in hc. depelim hc. constructor.
@@ -124,7 +124,7 @@ Proof.
     rewrite -(subst_app_telescope [_] s 0) in hc.
     match goal with c : convSpec0 _ _ _ _ _ _ |- _ => rename c into ce end.
     constructor.
-    + cbn [decl_type]. exact (entry_chain_e_of_conv hs ce).
+    + cbn [decl_type]. exact (entry_chain_of_conv hs ce).
     + apply ih; [assumption| |exact hc].
       constructor; [|exact hs].
       intros T hT. exact (conversion_retype wfΣ ce hT).

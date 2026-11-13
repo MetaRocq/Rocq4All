@@ -16,61 +16,11 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
 From MetaRocq.PCUIC Require Import PCUICEraseAnnotations PCUICLiftTower.
 From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
 From Stdlib Require Import ssreflect ssrbool.
-From MetaRocq.PCUIC Require Import PCUICErasedMovableTest PCUICCtxInst PCUICContextSubst
+From MetaRocq.PCUIC Require Import PCUICCtxInst PCUICContextSubst
   PCUICAnnotatedBeta PCUICUnivSubst PCUICLiftSubst.
 From Stdlib Require Import Lia.
 
 Set Default Goal Selector "!".
-
-(** The argument of an entry whose type is, under its lifts, a sort gains a
-    lift; the argument of an entry whose type is, under its lifts, an arity
-    over an earlier entry gains an arity lift at the raised domain; the
-    other arguments are kept.  The declared type is read through
-    [up_core]: on a typed telescope this is the classification the erased
-    test makes (TO_REVIEW notes 152.5 and 153.2). *)
-Definition raise_arg_e (u uJ : Instance.t) (sJ : list term) (ty a : term) : term :=
-  match up_core ty with
-  | tSort l => tUp (subst_instance_sort u l) (subst_instance_sort uJ l) a
-  | tProd na sA sB D C =>
-    match up_core D, up_core C with
-    | tRel _, tSort l =>
-      tUpA (tProd na (subst_instance_sort uJ sA) (Sort.super (subst_instance_sort u l))
-              (subst0 sJ D@[uJ]) (tSort (subst_instance_sort u l)))
-        (subst_instance_sort uJ l) a
-    | _, _ => a
-    end
-  | _ => a
-  end.
-
-Fixpoint raise_args_from_e (u uJ : Instance.t) (sJ : list term) (tel : context)
-    (args : list term) : list term :=
-  match tel, args with
-  | d :: tel, a :: args =>
-    let a' := raise_arg_e u uJ sJ d.(decl_type) a in
-    a' :: raise_args_from_e u uJ (a' :: sJ) tel args
-  | _, _ => []
-  end.
-
-Definition raise_args_e (u uJ : Instance.t) (tel : context) (args : list term) : list term :=
-  raise_args_from_e u uJ [] tel args.
-
-Lemma raise_arg_e_up_shape u uJ sJ ty a : up_shape a (raise_arg_e u uJ sJ ty a).
-Proof.
-  unfold raise_arg_e. destruct (up_core ty); try constructor.
-  match goal with |- context [match up_core ?D with _ => _ end] => destruct (up_core D) end;
-    try constructor.
-  match goal with |- context [match up_core ?C with _ => _ end] => destruct (up_core C) end;
-    constructor.
-Qed.
-
-Lemma raise_args_from_e_up_shape u uJ sJ tel args :
-  #|args| = #|tel| -> All2 up_shape args (raise_args_from_e u uJ sJ tel args).
-Proof.
-  revert sJ args. induction tel as [|d tel ih]; intros sJ [|a args] hlen; cbn in hlen |- *;
-    try discriminate; constructor.
-  - apply raise_arg_e_up_shape.
-  - apply ih. lia.
-Qed.
 
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
@@ -163,7 +113,7 @@ Proof.
   cbn in eD, eC. do 5 eexists. split; [reflexivity|split; assumption].
 Qed.
 
-Lemma shape_atom : Er.first_order 0 (ea ty) = true ->
+Lemma shape_atom : first_order 0 (ea ty) = true ->
   forall s' k' u', subst s' k' (up_core ty)@[u'] = up_core ty.
 Proof.
   rewrite -ea_up_core.
@@ -209,25 +159,25 @@ Proof. reflexivity. Qed.
 Lemma subst_inst_sort s k u l : subst s k (tSort l)@[u] = tSort (subst_instance_sort u l).
 Proof. reflexivity. Qed.
 
-Lemma raise_arg_e_sort u uJ sJ ty a l : up_core ty = tSort l ->
-  raise_arg_e u uJ sJ ty a = tUp (subst_instance_sort u l) (subst_instance_sort uJ l) a.
-Proof. unfold raise_arg_e. now intros ->. Qed.
+Lemma raise_arg_sort u uJ sJ ty a l : up_core ty = tSort l ->
+  raise_arg u uJ sJ ty a = tUp (subst_instance_sort u l) (subst_instance_sort uJ l) a.
+Proof. unfold raise_arg. now intros ->. Qed.
 
-Lemma raise_arg_e_rel u uJ sJ ty a j : up_core ty = tRel j -> raise_arg_e u uJ sJ ty a = a.
-Proof. unfold raise_arg_e. now intros ->. Qed.
+Lemma raise_arg_rel u uJ sJ ty a j : up_core ty = tRel j -> raise_arg u uJ sJ ty a = a.
+Proof. unfold raise_arg. now intros ->. Qed.
 
-Lemma raise_arg_e_arity u uJ sJ ty a na sA sB D C j l :
+Lemma raise_arg_arity u uJ sJ ty a na sA sB D C j l :
   up_core ty = tProd na sA sB D C -> up_core D = tRel j -> up_core C = tSort l ->
-  raise_arg_e u uJ sJ ty a =
+  raise_arg u uJ sJ ty a =
   tUpA (tProd na (subst_instance_sort uJ sA) (Sort.super (subst_instance_sort u l))
           (subst0 sJ D@[uJ]) (tSort (subst_instance_sort u l)))
        (subst_instance_sort uJ l) a.
-Proof. unfold raise_arg_e. intros -> -> ->. reflexivity. Qed.
+Proof. unfold raise_arg. intros -> -> ->. reflexivity. Qed.
 
-Lemma raise_arg_e_atom u uJ sJ ty a :
-  Er.first_order 0 (ea ty) = true -> raise_arg_e u uJ sJ ty a = a.
+Lemma raise_arg_atom u uJ sJ ty a :
+  first_order 0 (ea ty) = true -> raise_arg u uJ sJ ty a = a.
 Proof.
-  rewrite -ea_up_core. unfold raise_arg_e.
+  rewrite -ea_up_core. unfold raise_arg.
   destruct (up_core ty); cbn; try discriminate; intros; reflexivity.
 Qed.
 
@@ -237,18 +187,18 @@ Context (hleq : forall l : sort,
   leq_sort (global_ext_constraints Σ) (subst_instance_sort u l) (subst_instance_sort uJ l)).
 
 (** [pre] lists the ERASED declared types of the entries walked so far. *)
-Inductive raise_inv_e (Γ : context) : list term -> list term -> list term -> Type :=
-| raise_inv_e_nil : raise_inv_e Γ [] [] []
-| raise_inv_e_cons e x y pre s sJ :
-    raise_inv_e Γ pre s sJ ->
+Inductive raise_inv (Γ : context) : list term -> list term -> list term -> Type :=
+| raise_inv_nil : raise_inv Γ [] [] []
+| raise_inv_cons e x y pre s sJ :
+    raise_inv Γ pre s sJ ->
     (forall l, e = tSort l ->
        (Σ ;;; Γ |- x : tSort (subst_instance_sort u l)) ×
        wf_sort Σ (subst_instance_sort uJ l) ×
        (y = tUp (subst_instance_sort u l) (subst_instance_sort uJ l) x)) ->
-    raise_inv_e Γ (e :: pre) (x :: s) (y :: sJ).
+    raise_inv Γ (e :: pre) (x :: s) (y :: sJ).
 
-Lemma raise_inv_e_nth Γ pre s sJ j lA :
-  raise_inv_e Γ pre s sJ -> nth_error pre j = Some (tSort lA) ->
+Lemma raise_inv_nth Γ pre s sJ j lA :
+  raise_inv Γ pre s sJ -> nth_error pre j = Some (tSort lA) ->
   ∑ x, (nth_error s j = Some x) ×
        (nth_error sJ j = Some (tUp (subst_instance_sort u lA) (subst_instance_sort uJ lA) x)) ×
        (Σ ;;; Γ |- x : tSort (subst_instance_sort u lA)) ×
@@ -260,18 +210,18 @@ Proof.
   - apply ih.
 Qed.
 
-Lemma movable_ctx_inst_e Γ (tel : context) :
+Lemma movable_ctx_inst Γ (tel : context) :
   forall pre s sJ args,
-    Er.movable_tel pre tel = true ->
+    movable_tel pre tel = true ->
     wf_local Σ (Γ ,,, List.rev (subst_telescope sJ 0 (subst_instance uJ tel))) ->
-    raise_inv_e Γ pre s sJ ->
+    raise_inv Γ pre s sJ ->
     ctx_inst (typing Σ) Γ args (subst_telescope s 0 (subst_instance u tel)) ->
-    ctx_inst (typing Σ) Γ (raise_args_from_e u uJ sJ tel args)
+    ctx_inst (typing Σ) Γ (raise_args_from u uJ sJ tel args)
       (subst_telescope sJ 0 (subst_instance uJ tel)).
 Proof.
   induction tel as [|d tel0 ih]; intros pre s sJ args hm hwf hs hc.
   - cbn in hc |- *. depelim hc. constructor.
-  - cbn [Er.movable_tel] in hm. apply andb_true_iff in hm as [hd hm].
+  - cbn [movable_tel] in hm. apply andb_true_iff in hm as [hd hm].
     destruct d as [na [b|] ty sd]; cbn in hd, hm; [discriminate|].
     rewrite subst_instance_cons subst_telescope_cons in hc.
     rewrite subst_instance_cons subst_telescope_cons in hwf.
@@ -284,12 +234,12 @@ Proof.
     apply wf_tel_head in hwf.
     destruct (wf_tel_sorted Γ _ _ (subst sJ 0 ty@[uJ]) _ hwf) as [SJ hTJ].
     destruct (annotated_typing_boundary hi) as [Su hTu].
-    assert (fin : forall y, raise_arg_e u uJ sJ ty i = y ->
+    assert (fin : forall y, raise_arg u uJ sJ ty i = y ->
               Σ ;;; Γ |- y : subst sJ 0 ty@[uJ] ->
-              raise_inv_e Γ (ea ty :: pre) (i :: s) (y :: sJ) ->
+              raise_inv Γ (ea ty :: pre) (i :: s) (y :: sJ) ->
               ctx_inst (typing Σ) Γ
-                (raise_arg_e u uJ sJ ty i ::
-                 raise_args_from_e u uJ (raise_arg_e u uJ sJ ty i :: sJ) tel0 args)
+                (raise_arg u uJ sJ ty i ::
+                 raise_args_from u uJ (raise_arg u uJ sJ ty i :: sJ) tel0 args)
                 (vass na (subst_instance_sort uJ sd) (subst sJ 0 ty@[uJ]) ::
                  subst_telescope sJ 1 (subst_instance uJ tel0))).
     { intros y ey hy hs'. rewrite ey.
@@ -297,7 +247,7 @@ Proof.
       rewrite -(subst_app_telescope [y] sJ 0) in hwf'.
       pose proof (ih _ (i :: s) (y :: sJ) _ hm hwf' hs' hc) as hJ.
       constructor; [exact hy|]. now rewrite -(subst_app_telescope [y] sJ 0). }
-    destruct (Er.entry_movable_inv _ _ hd)
+    destruct (entry_movable_inv _ _ hd)
       as [[[[l e]|[j [lA [e hj]]]]|[n [a [b [j [l [lA [e hj]]]]]]]]|[hfo hns]].
     + (* a sort *)
       pose proof (shape_sort hTu l e) as ec.
@@ -307,19 +257,19 @@ Proof.
       rewrite ec subst_inst_sort in h0.
       pose proof (sort_typing_wf_sort _ _ _ h0) as wl.
       apply (fin (tUp (subst_instance_sort u l) (subst_instance_sort uJ l) i)).
-      * exact (raise_arg_e_sort _ _ _ _ _ _ ec).
+      * exact (raise_arg_sort _ _ _ _ _ _ ec).
       * apply (along_raise ty _ _ _ _ _ _ hTJ). rewrite ec subst_inst_sort.
         eapply type_Up; [exact hi0|exact wl|apply hleq].
       * constructor; [exact hs|]. intros l0 e0. rewrite e in e0. injection e0 as <-.
         split; [exact hi0|split; [exact wl|reflexivity]].
     + (* an earlier variable *)
       pose proof (shape_rel hTu j e) as ec.
-      destruct (raise_inv_e_nth _ _ _ _ _ _ hs hj) as [x [hx [hy [tx wA]]]].
+      destruct (raise_inv_nth _ _ _ _ _ _ hs hj) as [x [hx [hy [tx wA]]]].
       pose proof (along_lower ty _ _ _ _ _ _ hTu hi) as hi0.
       rewrite ec in hi0. change (Σ ;;; Γ |- i : subst0 s (tRel j)) in hi0.
       rewrite (subst0_rel_nth _ _ _ hx) in hi0.
       apply (fin i).
-      * exact (raise_arg_e_rel _ _ _ _ _ _ ec).
+      * exact (raise_arg_rel _ _ _ _ _ _ ec).
       * apply (along_raise ty _ _ _ _ _ _ hTJ). rewrite ec.
         change (Σ ;;; Γ |- i : subst0 sJ (tRel j)).
         rewrite (subst0_rel_nth _ _ _ hy).
@@ -327,7 +277,7 @@ Proof.
       * constructor; [exact hs|]. intros l0 e0. rewrite e in e0. discriminate e0.
     + (* an arity over an earlier sort entry *)
       destruct (shape_prod hTu _ _ _ _ _ e) as [na0 [sA [sB [D [C [ec [eD eC]]]]]]].
-      destruct (raise_inv_e_nth _ _ _ _ _ _ hs hj) as [x [hx [hy [tx wA]]]].
+      destruct (raise_inv_nth _ _ _ _ _ _ hs hj) as [x [hx [hy [tx wA]]]].
       pose proof (along_lower ty _ _ _ _ _ _ hTu hi) as hi0.
       rewrite ec subst_inst_prod in hi0.
       destruct (along_typed ty _ _ _ _ _ hTu) as [Pu hPu].
@@ -376,7 +326,7 @@ Proof.
       rewrite cC subst_inst_sort in chCJ.
       pose proof (prod_cod_chain_of wfΣ hNorm hInj hjDJ chCJ _ _ (type_Sort Σ _ lJ wfJ wlJ) hCJ) as ch3.
       apply (fin y).
-      * exact (raise_arg_e_arity _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC).
+      * exact (raise_arg_arity _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC).
       * apply (along_raise ty _ _ _ _ _ _ hTJ). rewrite ec subst_inst_prod.
         exact (chain_retype wfΣ ch3 hy').
       * constructor; [exact hs|]. intros l0 e0. rewrite e in e0. discriminate e0.
@@ -385,7 +335,7 @@ Proof.
       pose proof (along_lower ty _ _ _ _ _ _ hTu hi) as hi0.
       rewrite eat in hi0.
       apply (fin i).
-      * exact (raise_arg_e_atom _ _ _ _ _ hfo).
+      * exact (raise_arg_atom _ _ _ _ _ hfo).
       * apply (along_raise ty _ _ _ _ _ _ hTJ). rewrite eat. exact hi0.
       * constructor; [exact hs|]. intros l0 e0. destruct (hns _ e0).
 Qed.
@@ -394,15 +344,15 @@ End Raise.
 
 (** ** The arguments of a node of a movable block, raised to an upper instance *)
 
-Lemma raise_args_ind_to_e Γ i u uJ args mdecl idecl :
+Lemma raise_args_ind_to Γ i u uJ args mdecl idecl :
   let tel := List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)) in
   wf_local Σ Γ ->
   declared_inductive Σ i mdecl idecl ->
-  Er.ind_movable i mdecl idecl = true ->
+  ind_movable i mdecl idecl = true ->
   (forall l : sort, leq_sort Σ l@[u] l@[uJ]) ->
   consistent_instance_ext Σ mdecl.(ind_universes) uJ ->
   ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
-  ctx_inst (typing Σ) Γ (raise_args_e u uJ tel args) (List.rev (ind_telescope mdecl idecl uJ)).
+  ctx_inst (typing Σ) Γ (raise_args u uJ tel args) (List.rev (ind_telescope mdecl idecl uJ)).
 Proof.
   intros tel wfΓ hd hm hleq huJ ha.
   pose proof (conv_boundary_ind_telescope wfΓ hd huJ).1 as hwf.
@@ -413,24 +363,109 @@ Proof.
   rewrite -(subst_telescope_empty 0 (subst_instance u _)) in ha.
   rewrite -(subst_telescope_empty 0 (subst_instance uJ _)).
   rewrite -(subst_telescope_empty 0 (subst_instance uJ _)) in hwf.
-  exact (movable_ctx_inst_e u uJ hleq Γ tel [] [] [] args (Er.ind_movable_tel _ _ _ hm) hwf
-    (raise_inv_e_nil u uJ Γ) ha).
+  exact (movable_ctx_inst u uJ hleq Γ tel [] [] [] args (ind_movable_tel _ _ _ hm) hwf
+    (raise_inv_nil u uJ Γ) ha).
 Qed.
 
-Lemma raise_args_ind_e Γ i u u' args mdecl idecl :
+Lemma raise_args_ind Γ i u u' args mdecl idecl :
   let tel := List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)) in
   let uJ := join_instance u u' in
   wf_local Σ Γ ->
   declared_inductive Σ i mdecl idecl ->
-  Er.ind_movable i mdecl idecl = true ->
+  ind_movable i mdecl idecl = true ->
   #|u| = #|u'| ->
   consistent_instance_ext Σ mdecl.(ind_universes) uJ ->
   ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
-  ctx_inst (typing Σ) Γ (raise_args_e u uJ tel args) (List.rev (ind_telescope mdecl idecl uJ)).
+  ctx_inst (typing Σ) Γ (raise_args u uJ tel args) (List.rev (ind_telescope mdecl idecl uJ)).
 Proof.
   intros tel uJ wfΓ hd hm hlen huJ ha.
-  exact (raise_args_ind_to_e Γ i u uJ args mdecl idecl wfΓ hd hm
+  exact (raise_args_ind_to Γ i u uJ args mdecl idecl wfΓ hd hm
     (fun l => leq_sort_join_l _ l u u' hlen) huJ ha).
+Qed.
+
+(** Two nodes of a cumulative block with a movable telescope, whose arguments
+    raised to the join of their instances are convertible there, are equal
+    under a lift to any sort above both (TO_REVIEW notes 124 and 126).  This
+    is the soundness of the comparison of their normal forms. *)
+Lemma conv_Ind_irr_upper Γ i u u' args args' mdecl idecl v U :
+  let tel := List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)) in
+  let uJ := join_instance u u' in
+  wf_local Σ Γ ->
+  declared_inductive Σ i mdecl idecl ->
+  mdecl.(ind_variance) = Some v ->
+  ind_movable i mdecl idecl = true ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+  ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
+  ctx_inst (typing Σ) Γ args' (List.rev (ind_telescope mdecl idecl u')) ->
+  conv_ctx_inst (fun Γ t u A => convSpec0 typing Σ Γ t u A) Γ
+    (raise_args u uJ tel args) (raise_args u' uJ tel args')
+    (List.rev (ind_telescope mdecl idecl uJ)) ->
+  wf_sort Σ U ->
+  leq_sort Σ idecl.(ind_sort)@[u] U ->
+  leq_sort Σ idecl.(ind_sort)@[u'] U ->
+  convSpec0 typing Σ Γ (tUp idecl.(ind_sort)@[u] U (tInd i u args))
+      (tUp idecl.(ind_sort)@[u'] U (tInd i u' args')) (tSort U).
+Proof.
+  intros tel uJ wfΓ hd hv hm hu hu' hc ha ha' hconv wU lU lU'.
+  pose proof (cmp_variance_length _ _ _ _ hc) as hlen.
+  assert (huJ : consistent_instance_ext Σ mdecl.(ind_universes) uJ)
+    by now apply consistent_instance_ext_join.
+  pose proof (raise_args_ind_to Γ i u uJ args mdecl idecl wfΓ hd hm
+    (fun l => leq_sort_join_l _ l u u' hlen) huJ ha) as haJ.
+  pose proof (raise_args_ind_to Γ i u' uJ args' mdecl idecl wfΓ hd hm
+    (fun l => leq_sort_join_r _ l u u' hlen) huJ ha') as haJ'.
+  fold tel in haJ, haJ'.
+  pose proof (conv_boundary_ind_telescope wfΓ hd huJ).2 as wJ.
+  pose proof (conv_boundary_ind_telescope wfΓ hd hu).2 as wu.
+  pose proof (conv_boundary_ind_telescope wfΓ hd hu').2 as wu'.
+  set (sJ := idecl.(ind_sort)@[uJ]) in *.
+  assert (lJ : leq_sort Σ sJ U)
+    by exact (leq_sort_join_lub _ _ u u' U hlen lU lU').
+  assert (hty : Σ ;;; Γ |- tInd i u args : tSort idecl.(ind_sort)@[u])
+    by (eapply type_Ind; tea).
+  assert (hty' : Σ ;;; Γ |- tInd i u' args' : tSort idecl.(ind_sort)@[u'])
+    by (eapply type_Ind; tea).
+  assert (htyJ : Σ ;;; Γ |- tInd i uJ (raise_args u uJ tel args) : tSort sJ)
+    by (eapply type_Ind; tea).
+  pose proof (typing_closed_context htyJ) as hcl.
+  assert (hlenA : #|args| = #|tel|).
+  { rewrite (ctx_inst_length_args _ _ _ ha) context_assumptions_rev.
+    unfold ind_telescope. rewrite context_assumptions_subst_instance.
+    rewrite -(context_assumptions_rev (ind_params mdecl ,,, ind_indices idecl)).
+    exact (movable_tel_assumptions _ _ (ind_movable_tel _ _ _ hm)). }
+  assert (hlenA' : #|args'| = #|tel|).
+  { rewrite (ctx_inst_length_args _ _ _ ha') context_assumptions_rev.
+    unfold ind_telescope. rewrite context_assumptions_subst_instance.
+    rewrite -(context_assumptions_rev (ind_params mdecl ,,, ind_indices idecl)).
+    exact (movable_tel_assumptions _ _ (ind_movable_tel _ _ _ hm)). }
+  assert (c1 : convSpec0 typing Σ Γ (tUp idecl.(ind_sort)@[u] sJ (tInd i u args))
+      (tInd i uJ (raise_args u uJ tel args)) (tSort sJ)).
+  { exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ wfΓ hd hv hm hu huJ
+             (cmp_variance_join_l _ _ _ _ hc) ha haJ
+             (raise_args_up_shape u uJ tel args hlenA) wJ
+             (leq_sort_join_l _ _ _ _ hlen) ltac:(reflexivity)). }
+  assert (c3 : convSpec0 typing Σ Γ (tUp idecl.(ind_sort)@[u'] sJ (tInd i u' args'))
+      (tInd i uJ (raise_args u' uJ tel args')) (tSort sJ)).
+  { exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ wfΓ hd hv hm hu' huJ
+             (cmp_variance_join_r _ _ _ _ hc) ha' haJ'
+             (raise_args_up_shape u' uJ tel args' hlenA') wJ
+             (leq_sort_join_r _ _ _ _ hlen) ltac:(reflexivity)). }
+  assert (c2 : convSpec0 typing Σ Γ (tInd i uJ (raise_args u uJ tel args))
+      (tInd i uJ (raise_args u' uJ tel args')) (tSort sJ)).
+  { eapply conv_Ind; tea. reflexivity. }
+  assert (c : convSpec0 typing Σ Γ (tUp idecl.(ind_sort)@[u] sJ (tInd i u args))
+      (tUp idecl.(ind_sort)@[u'] sJ (tInd i u' args')) (tSort sJ)).
+  { eapply conv_Trans; [exact hcl|exact c1|].
+    eapply conv_Trans; [exact hcl|exact c2|]. apply conv_Sym. exact c3. }
+  eapply conv_Trans; [exact hcl| |].
+  - apply conv_Sym.
+    exact (conv_up_up _ _ _ _ _ _ _ hty wJ wU (leq_sort_join_l _ _ _ _ hlen) lJ).
+  - eapply conv_Trans; [exact hcl| |].
+    + exact (conv_Up typing Σ Γ _ _ sJ U sJ U wJ wU wJ wU ltac:(reflexivity)
+        ltac:(reflexivity) lJ lJ c).
+    + exact (conv_up_up _ _ _ _ _ _ _ hty' wJ wU (leq_sort_join_r _ _ _ _ hlen) lJ).
 Qed.
 
 End ErasedRaise.

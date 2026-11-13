@@ -19,35 +19,11 @@ From MetaRocq.PCUIC Require Import PCUICEraseAnnotations PCUICLiftTower.
 From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp.
 From Stdlib Require Import ssreflect ssrbool.
-From MetaRocq.PCUIC Require Import PCUICErasedMovableTest PCUICCtxInst PCUICContextSubst
+From MetaRocq.PCUIC Require Import PCUICCtxInst PCUICContextSubst
   PCUICAnnotatedBeta PCUICUnivSubst PCUICLiftSubst.
 From Stdlib Require Import Lia.
 
 Set Default Goal Selector "!".
-
-(** The form of an argument of a node of a cumulative block, by the lift
-    core of the declared type of its entry. *)
-Definition el_arg_e (u : Instance.t) (ty : term) (a : normal_form) : normal_form :=
-  match up_core ty with
-  | tSort l => nfEl (subst_instance_sort u l) a
-  | tProd _ _ _ D C =>
-    match up_core D, up_core C with
-    | tRel _, tSort l =>
-      match a with
-      | nfLambda _ _ _ _ _ body => nfElFam (subst_instance_sort u l) body
-      | _ => a
-      end
-    | _, _ => a
-    end
-  | _ => a
-  end.
-
-Fixpoint el_args_e (u : Instance.t) (tel : context) (n : normal_form) : normal_form :=
-  match tel, n with
-  | d :: tel, nfCons a n =>
-      nfCons (el_arg_e u d.(decl_type) a) (el_args_e u tel n)
-  | _, _ => n
-  end.
 
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
@@ -423,22 +399,22 @@ Proof.
   all: first [solve [injection e as -> -> -> -> ->; reflexivity] | cbn; eauto].
 Qed.
 
-Lemma el_arg_e_sort u ty a l : up_core ty = tSort l ->
-  el_arg_e u ty a = nfEl (subst_instance_sort u l) a.
-Proof. unfold el_arg_e. now intros ->. Qed.
+Lemma el_arg_sort u ty a l : up_core ty = tSort l ->
+  el_arg u ty a = nfEl (subst_instance_sort u l) a.
+Proof. unfold el_arg. now intros ->. Qed.
 
-Lemma el_arg_e_rel u ty a j : up_core ty = tRel j -> el_arg_e u ty a = a.
-Proof. unfold el_arg_e. now intros ->. Qed.
+Lemma el_arg_rel u ty a j : up_core ty = tRel j -> el_arg u ty a = a.
+Proof. unfold el_arg. now intros ->. Qed.
 
-Lemma el_arg_e_arity u ty r a b nD nC nb na sA sB D C j l :
+Lemma el_arg_arity u ty r a b nD nC nb na sA sB D C j l :
   up_core ty = tProd na sA sB D C -> up_core D = tRel j -> up_core C = tSort l ->
-  el_arg_e u ty (nfLambda r a b nD nC nb) = nfElFam (subst_instance_sort u l) nb.
-Proof. unfold el_arg_e. intros -> -> ->. reflexivity. Qed.
+  el_arg u ty (nfLambda r a b nD nC nb) = nfElFam (subst_instance_sort u l) nb.
+Proof. unfold el_arg. intros -> -> ->. reflexivity. Qed.
 
-Lemma el_arg_e_atom u ty a :
-  Er.first_order 0 (ea ty) = true -> el_arg_e u ty a = a.
+Lemma el_arg_atom u ty a :
+  first_order 0 (ea ty) = true -> el_arg u ty a = a.
 Proof.
-  rewrite -ea_up_core. unfold el_arg_e.
+  rewrite -ea_up_core. unfold el_arg.
   destruct (up_core ty); cbn; try discriminate; intros; reflexivity.
 Qed.
 
@@ -512,11 +488,11 @@ Context (hleq' : forall l : sort,
     ([sJ], [sJ']), along the ERASED declared types of their entries
     ([pre]): the two arguments of a sort entry are types whose lifts are
     convertible. *)
-Inductive walk_inv_e (Γ Δ : context) :
+Inductive walk_inv (Γ Δ : context) :
     list term -> list term -> list term -> list term -> list term -> Type :=
-| walk_inv_e_nil : walk_inv_e Γ Δ [] [] [] [] []
-| walk_inv_e_cons ty x x' y y' pre s s' sJ sJ' :
-    walk_inv_e Γ Δ pre s s' sJ sJ' ->
+| walk_inv_nil : walk_inv Γ Δ [] [] [] [] []
+| walk_inv_cons ty x x' y y' pre s s' sJ sJ' :
+    walk_inv Γ Δ pre s s' sJ sJ' ->
     (forall l, ty = tSort l ->
        typing Σ Γ x (tSort (subst_instance_sort u l)) ×
        typing Σ Δ x' (tSort (subst_instance_sort u' l)) ×
@@ -524,10 +500,10 @@ Inductive walk_inv_e (Γ Δ : context) :
        (y = tUp (subst_instance_sort u l) (subst_instance_sort uJ l) x) ×
        (y' = tUp (subst_instance_sort u' l) (subst_instance_sort uJ l) x') ×
        convSpec0 typing Σ Γ y y' (tSort (subst_instance_sort uJ l))) ->
-    walk_inv_e Γ Δ (ty :: pre) (x :: s) (x' :: s') (y :: sJ) (y' :: sJ').
+    walk_inv Γ Δ (ty :: pre) (x :: s) (x' :: s') (y :: sJ) (y' :: sJ').
 
-Lemma walk_inv_e_nth Γ Δ pre s s' sJ sJ' j lA :
-  walk_inv_e Γ Δ pre s s' sJ sJ' -> nth_error pre j = Some (tSort lA) ->
+Lemma walk_inv_nth Γ Δ pre s s' sJ sJ' j lA :
+  walk_inv Γ Δ pre s s' sJ sJ' -> nth_error pre j = Some (tSort lA) ->
   ∑ x x', (nth_error s j = Some x) × (nth_error s' j = Some x') ×
     (nth_error sJ j = Some (tUp (subst_instance_sort u lA) (subst_instance_sort uJ lA) x)) ×
     (nth_error sJ' j = Some (tUp (subst_instance_sort u' lA) (subst_instance_sort uJ lA) x')) ×
@@ -549,28 +525,28 @@ Qed.
 
 (** Model: [indV_args_walk].  The declared types are read through
     [up_core]; the raised argument lists are known to be typed (this is
-    [movable_ctx_inst_e]), and that typing replaces the sort data the old
+    [movable_ctx_inst]), and that typing replaces the sort data the old
     test stored ([entry_sort_ok]). *)
-Lemma indV_args_walk_e (tel : context) :
+Lemma indV_args_walk (tel : context) :
   forall pre s s' sJ sJ' Γ Δ args args' n m,
     normal_ctx_bridge Σ Γ Δ ->
-    Er.movable_tel pre tel = true ->
-    walk_inv_e Γ Δ pre s s' sJ sJ' ->
-    ctx_inst (typing Σ) Γ (raise_args_from_e u uJ sJ tel args)
+    movable_tel pre tel = true ->
+    walk_inv Γ Δ pre s s' sJ sJ' ->
+    ctx_inst (typing Σ) Γ (raise_args_from u uJ sJ tel args)
       (subst_telescope sJ 0 (subst_instance uJ tel)) ->
-    ctx_inst (typing Σ) Γ (raise_args_from_e u' uJ sJ' tel args')
+    ctx_inst (typing Σ) Γ (raise_args_from u' uJ sJ' tel args')
       (subst_telescope sJ' 0 (subst_instance uJ tel)) ->
     deep_args Σ Γ args (subst_telescope s 0 (subst_instance u tel)) n ->
     deep_args Σ Δ args' (subst_telescope s' 0 (subst_instance u' tel)) m ->
-    normal_form_eqb Σ (el_args_e u tel n) (el_args_e u' tel m) = true ->
-    argsV_sound (Σ := Σ) (el_args_e u tel n) ->
+    normal_form_eqb Σ (el_args u tel n) (el_args u' tel m) = true ->
+    argsV_sound (Σ := Σ) (el_args u tel n) ->
     All2 (fun x y => forall T, typing Σ Γ x T -> convSpec0 typing Σ Γ x y T)
-      (raise_args_from_e u uJ sJ tel args) (raise_args_from_e u' uJ sJ' tel args').
+      (raise_args_from u uJ sJ tel args) (raise_args_from u' uJ sJ' tel args').
 Proof.
   induction tel as [|d tel0 ih];
     intros pre s s' sJ sJ' Γ Δ args args' n m hbr hm hinv hcJ hcJ' ha hb e hV.
   - cbn in ha, hb. unfold deep_args in ha, hb. depelim ha. depelim hb. constructor.
-  - cbn [Er.movable_tel] in hm. apply andb_true_iff in hm as [hd hm].
+  - cbn [movable_tel] in hm. apply andb_true_iff in hm as [hd hm].
     destruct d as [na [b|] ty sd]; cbn in hd, hm; [discriminate|].
     destruct (deep_args_tel_cons_inv _ _ _ _ _ _ _ _ _ ha)
       as (a & rest & nh & nr & nA & -> & -> & ha2 & ha3).
@@ -578,9 +554,9 @@ Proof.
       as (a' & rest' & mh & mr & mA & -> & -> & hb2 & hb3).
     rewrite subst_instance_cons subst_telescope_cons in hcJ.
     rewrite subst_instance_cons subst_telescope_cons in hcJ'.
-    cbn [el_args_e raise_args_from_e decl_type] in *.
-    remember (raise_arg_e u uJ sJ ty a) as y eqn:ey.
-    remember (raise_arg_e u' uJ sJ' ty a') as y' eqn:ey'.
+    cbn [el_args raise_args_from decl_type] in *.
+    remember (raise_arg u uJ sJ ty a) as y eqn:ey.
+    remember (raise_arg u' uJ sJ' ty a') as y' eqn:ey'.
     destruct (ctx_inst_cons_inv _ _ _ _ _ _ _ hcJ) as [hy hcJ2].
     destruct (ctx_inst_cons_inv _ _ _ _ _ _ _ hcJ') as [hy' hcJ2'].
     cbn in hy, hy'.
@@ -596,14 +572,14 @@ Proof.
     pose proof (normal_ctx_bridge_typing wfΣ hbr hTuΔ) as hTu'.
     destruct (annotated_typing_boundary hy) as [SJ hTJ].
     destruct (annotated_typing_boundary hy') as [SJ' hTJ'].
-    destruct (Er.entry_movable_inv _ _ hd)
+    destruct (entry_movable_inv _ _ hd)
       as [[[[l e]|[j [lA [e hj]]]]|[n0 [a0 [b0 [j [l [lA [e hj]]]]]]]]|[hfo hns]].
     + (* a sort *)
       pose proof (shape_sort wfΣ hNorm hInj hTu l e) as ec.
-      rewrite (raise_arg_e_sort _ _ _ _ _ _ ec) in ey.
-      rewrite (raise_arg_e_sort _ _ _ _ _ _ ec) in ey'. subst y y'.
-      rewrite (el_arg_e_sort u _ _ _ ec) (el_arg_e_sort u' _ _ _ ec) in eh.
-      rewrite (el_arg_e_sort u _ _ _ ec) in hE.
+      rewrite (raise_arg_sort _ _ _ _ _ _ ec) in ey.
+      rewrite (raise_arg_sort _ _ _ _ _ _ ec) in ey'. subst y y'.
+      rewrite (el_arg_sort u _ _ _ ec) (el_arg_sort u' _ _ _ ec) in eh.
+      rewrite (el_arg_sort u _ _ _ ec) in hE.
       cbn [nf_strip_el normal_form_eqb] in eh, hE.
       pose proof (tower_sort_normal_is_type ha2 (up_core_subst_inst_sort ty s 0 u l ec)) as hta.
       pose proof (tower_sort_normal_is_type hb2 (up_core_subst_inst_sort ty s' 0 u' l ec)) as htb.
@@ -626,10 +602,10 @@ Proof.
         exact (tya0, (tyb0, (w, (eq_refl, (eq_refl, hU))))).
     + (* an earlier variable *)
       pose proof (shape_rel wfΣ hNorm hInj hTu j e) as ec.
-      rewrite (raise_arg_e_rel _ _ _ _ _ _ ec) in ey.
-      rewrite (raise_arg_e_rel _ _ _ _ _ _ ec) in ey'. subst y y'.
-      rewrite (el_arg_e_rel u _ _ _ ec) (el_arg_e_rel u' _ _ _ ec) in eh.
-      rewrite (el_arg_e_rel u _ _ _ ec) in hN.
+      rewrite (raise_arg_rel _ _ _ _ _ _ ec) in ey.
+      rewrite (raise_arg_rel _ _ _ _ _ _ ec) in ey'. subst y y'.
+      rewrite (el_arg_rel u _ _ _ ec) (el_arg_rel u' _ _ _ ec) in eh.
+      rewrite (el_arg_rel u _ _ _ ec) in hN.
       rewrite (nf_strip_el_id _ hne) in hN.
       constructor.
       * intros T hT. exact (hN Γ Δ _ _ _ _ _ _ _ _ _ T hbr ha2 hb2 eh hT).
@@ -637,7 +613,7 @@ Proof.
         constructor; [exact hinv|]. intros l0 e0. rewrite e in e0. discriminate e0.
     + (* an arity over an earlier sort entry *)
       destruct (shape_prod wfΣ hNorm hInj hTu _ _ _ _ _ e) as [na0 [sA [sB [D [C [ec [eD eC]]]]]]].
-      destruct (walk_inv_e_nth _ _ _ _ _ _ _ _ _ hinv hj)
+      destruct (walk_inv_nth _ _ _ _ _ _ _ _ _ hinv hj)
         as (x & x' & hx & hx' & hyx & hyx' & tx & tx' & wA & cX).
       pose proof (normal_ctx_bridge_typing wfΣ hbr tx') as tx'Γ.
       destruct (along_typed ty _ _ _ _ _ hTu) as [Pu hPu].
@@ -651,8 +627,8 @@ Proof.
       destruct (arity_entry_canon Γ ty s' sJ' na0 sA sB D C j l lA x' u' uJ Su' SJ'
         ec cD cC hTu' hTJ' hx' hyx' tx'Γ wA (hleq' lA))
         as (hjDJ' & wlu' & _ & c1' & chD' & chT').
-      rewrite (raise_arg_e_arity _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC) in ey.
-      rewrite (raise_arg_e_arity _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC) in ey'. subst y y'.
+      rewrite (raise_arg_arity _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC) in ey.
+      rewrite (raise_arg_arity _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC) in ey'. subst y y'.
       pose proof (up_core_subst_inst_sort C s 1 u l cC) as ecC.
       pose proof (up_core_subst_inst_sort C s' 1 u' l cC) as ecC'.
       destruct (deep_normal_at_tower_prod_inv _ _ _ _ _ _ _ _ _ _ _ ha2
@@ -661,9 +637,9 @@ Proof.
       destruct (deep_normal_at_tower_prod_inv _ _ _ _ _ _ _ _ _ _ _ hb2
         (up_core_subst_inst_prod ty s' 0 u' _ _ _ _ _ ec) _ ecC')
         as (b1' & C1' & f1' & r' & mD & mC & mb & eC1' & -> & cT' & cg' & hbody' & hg').
-      rewrite (el_arg_e_arity u _ _ _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC)
-        (el_arg_e_arity u' _ _ _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC) in eh.
-      rewrite (el_arg_e_arity u _ _ _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC) in hE.
+      rewrite (el_arg_arity u _ _ _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC)
+        (el_arg_arity u' _ _ _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC) in eh.
+      rewrite (el_arg_arity u _ _ _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC) in hE.
       cbn [nf_strip_el normal_form_eqb] in eh, hE.
       rewrite ecC in eC1. rewrite ecC' in eC1'.
       pose proof (tower_sort_normal_is_type hbody eC1) as htL.
@@ -697,10 +673,10 @@ Proof.
       * eapply (ih (ea ty :: pre) (a :: s) (a' :: s') (_ :: sJ) (_ :: sJ')); try eassumption.
         constructor; [exact hinv|]. intros l0 e0. rewrite e in e0. discriminate e0.
     + (* an argument free closed node *)
-      rewrite (raise_arg_e_atom _ _ _ _ _ hfo) in ey.
-      rewrite (raise_arg_e_atom _ _ _ _ _ hfo) in ey'. subst y y'.
-      rewrite (el_arg_e_atom u _ _ hfo) (el_arg_e_atom u' _ _ hfo) in eh.
-      rewrite (el_arg_e_atom u _ _ hfo) in hN.
+      rewrite (raise_arg_atom _ _ _ _ _ hfo) in ey.
+      rewrite (raise_arg_atom _ _ _ _ _ hfo) in ey'. subst y y'.
+      rewrite (el_arg_atom u _ _ hfo) (el_arg_atom u' _ _ hfo) in eh.
+      rewrite (el_arg_atom u _ _ hfo) in hN.
       rewrite (nf_strip_el_id _ hne) in hN.
       constructor.
       * intros T hT. exact (hN Γ Δ _ _ _ _ _ _ _ _ _ T hbr ha2 hb2 eh hT).

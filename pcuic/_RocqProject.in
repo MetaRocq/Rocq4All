@@ -39,7 +39,6 @@ theories/PCUICInductiveRenamingFacts.v
 theories/PCUICGuard.v
 theories/PCUICEraseAnnotations.v
 theories/PCUICCumulativitySpec.v
-theories/PCUICErasedMovableTest.v
 theories/PCUICPositivityReduction.v
 theories/PCUICTyping.v
 theories/PCUICPositivityDefault.v
@@ -129,6 +128,7 @@ theories/Conversion/PCUICProductChains.v
 theories/Conversion/PCUICErasedRaise.v
 theories/Conversion/PCUICErasedArgsChain.v
 theories/Conversion/PCUICTowerNormal.v
+theories/Conversion/PCUICNormalSoundVariance.v
 theories/Conversion/PCUICErasedFieldRetyping.v
 theories/Conversion/PCUICComputationalNormalSound.v
 theories/Conversion/PCUICComputationalReductionTyping.v

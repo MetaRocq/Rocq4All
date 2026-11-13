@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * The entry relation read on the erasure (TO_REVIEW note 152)
 
-    [entry_chain_e] is the relation between the arguments of two nodes of a
+    [entry_chain] is the relation between the arguments of two nodes of a
     movable block at one entry of the declared telescope.  The entry is
     classified by its shape under the lifts [tUp] at the root, at the domain
     and at the codomain, which is the shape the erased test of movability
@@ -19,7 +19,7 @@ From Stdlib Require Import ssreflect ssrbool.
 
 Set Default Goal Selector "!".
 
-Definition entry_chain_e {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (Γ : context)
+Definition entry_chain {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (Γ : context)
     (u u' : Instance.t) (s s' : list term) (ty : term) (a a' : term) : Type :=
   match up_core ty with
   | tSort _ => forall S, typing Σ Γ a (tSort S) -> Chain Σ Γ a a'
@@ -44,14 +44,14 @@ Definition entry_chain_e {cf : checker_flags} {gc : GuardChecker} (Σ : global_e
   | _ => forall T, typing Σ Γ a T -> convSpec0 typing Σ Γ a a' T
   end.
 
-Inductive args_chain_e {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (Γ : context)
+Inductive args_chain {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (Γ : context)
     (u u' : Instance.t) : list term -> list term -> context -> list term -> list term -> Type :=
-| args_chain_e_nil s s' : args_chain_e Σ Γ u u' s s' [] [] []
-| args_chain_e_cons s s' d tel a a' args args' :
-    entry_chain_e Σ Γ u u' s s' d.(decl_type) a a' ->
-    args_chain_e Σ Γ u u' (a :: s) (a' :: s') tel args args' ->
-    args_chain_e Σ Γ u u' s s' (d :: tel) (a :: args) (a' :: args').
-Derive Signature for args_chain_e.
+| args_chain_nil s s' : args_chain Σ Γ u u' s s' [] [] []
+| args_chain_cons s s' d tel a a' args args' :
+    entry_chain Σ Γ u u' s s' d.(decl_type) a a' ->
+    args_chain Σ Γ u u' (a :: s) (a' :: s') tel args args' ->
+    args_chain Σ Γ u u' s s' (d :: tel) (a :: args) (a' :: args').
+Derive Signature for args_chain.
 
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
@@ -73,13 +73,13 @@ Proof.
   - exact (IH _ h).
 Qed.
 
-Lemma entry_chain_e_trans {Γ u u' u'' s s' s'' ty a a' a''} :
+Lemma entry_chain_trans {Γ u u' u'' s s' s'' ty a a' a''} :
   is_closed_context Γ ->
-  entry_chain_e Σ Γ u u' s s' ty a a' ->
-  entry_chain_e Σ Γ u' u'' s' s'' ty a' a'' ->
-  entry_chain_e Σ Γ u u'' s s'' ty a a''.
+  entry_chain Σ Γ u u' s s' ty a a' ->
+  entry_chain Σ Γ u' u'' s' s'' ty a' a'' ->
+  entry_chain Σ Γ u u'' s s'' ty a a''.
 Proof.
-  intro hcl. unfold entry_chain_e.
+  intro hcl. unfold entry_chain.
   assert (hconv : (forall T, typing Σ Γ a T -> conv Γ a a' T) ->
                   (forall T, typing Σ Γ a' T -> conv Γ a' a'' T) ->
                   forall T, typing Σ Γ a T -> conv Γ a a'' T).
@@ -101,16 +101,16 @@ Proof.
     exact (h2 x S' hS').
 Qed.
 
-Lemma args_chain_e_trans {Γ} u u' u'' tel : forall s s' s'' args args' args'',
+Lemma args_chain_trans {Γ} u u' u'' tel : forall s s' s'' args args' args'',
   is_closed_context Γ ->
-  args_chain_e Σ Γ u u' s s' tel args args' ->
-  args_chain_e Σ Γ u' u'' s' s'' tel args' args'' ->
-  args_chain_e Σ Γ u u'' s s'' tel args args''.
+  args_chain Σ Γ u u' s s' tel args args' ->
+  args_chain Σ Γ u' u'' s' s'' tel args' args'' ->
+  args_chain Σ Γ u u'' s s'' tel args args''.
 Proof.
   induction tel as [|d tel ih]; intros s s' s'' args args' args'' hcl h1 h2.
   - depelim h1. depelim h2. constructor.
   - depelim h1. depelim h2. constructor.
-    + eapply entry_chain_e_trans; eassumption.
+    + eapply entry_chain_trans; eassumption.
     + eapply ih; eassumption.
 Qed.
 
