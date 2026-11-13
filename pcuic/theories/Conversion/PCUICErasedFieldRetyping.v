@@ -854,5 +854,160 @@ Proof.
   rewrite !List.rev_involutive. repeat split; assumption.
 Qed.
 
+(** ** The entries of a node, read off the erased agreement
+
+    The agreement of two argument lists gives a chain at a sort entry and a
+    chain of applications at an arity entry.  The erased agreement is guarded
+    by typing, which the walk of the left arguments provides. *)
+Lemma args_chain_e_sort_nth {Γ u u'} : forall tel s s' args args' m d l,
+  context_assumptions tel = #|tel| ->
+  args_chain_e Σ Γ u u' s s' tel args args' ->
+  ctx_inst (typing Σ) Γ args (subst_telescope s 0 (subst_instance u tel)) ->
+  nth_error tel m = Some d -> ea d.(decl_type) = tSort l ->
+  Chain Σ Γ (nth m args (tRel 0)) (nth m args' (tRel 0)).
+Proof.
+  intros tel s s' args args' m d l hnl h.
+  induction h as [|s s' d0 tel a a' args args' e h IH] in m, hnl |- *; intros hc hm hd.
+  - destruct m; discriminate hm.
+  - destruct d0 as [na [b|] ty sd].
+    { cbn in hnl. pose proof (context_assumptions_length_bound tel). lia. }
+    cbn in hnl.
+    rewrite PCUICUnivSubst.subst_instance_cons subst_telescope_cons in hc. cbn in hc.
+    depelim hc.
+    rewrite -(subst_app_telescope [_] s 0) in hc.
+    match goal with H : typing _ _ a _ |- _ => rename H into ht end.
+    change (typing Σ Γ a (subst0 s ty@[u])) in ht.
+    destruct m as [|m]; cbn in hm.
+    + noconf hm. cbn in hd, e.
+      destruct (annotated_typing_boundary ht) as [S1 hT1].
+      pose proof (shape_sort wfΣ hNorm hInj hT1 _ hd) as ec.
+      unfold entry_chain_e in e. rewrite ec in e.
+      pose proof (along_lower _ _ _ _ _ _ _ hT1 ht) as ht'. rewrite ec in ht'.
+      exact (e _ ht').
+    + cbn [nth]. exact (IH m ltac:(lia) hc hm hd).
+Qed.
+
+Lemma args_chain_e_arity_nth {Γ u u'} : forall tel s s' args args' m d n0 a0 b0 j l,
+  context_assumptions tel = #|tel| ->
+  args_chain_e Σ Γ u u' s s' tel args args' ->
+  ctx_inst (typing Σ) Γ args (subst_telescope s 0 (subst_instance u tel)) ->
+  nth_error tel m = Some d -> ea d.(decl_type) = tProd n0 a0 b0 (tRel j) (tSort l) ->
+  forall x0 n1 a1 b1 A1 B1 S1 n2 a2 b2 A2 B2 S2,
+    typing Σ Γ (tApp n1 a1 b1 A1 B1 (nth m args (tRel 0)) x0) (tSort S1) ->
+    typing Σ Γ (tApp n2 a2 b2 A2 B2 (nth m args' (tRel 0)) x0) (tSort S2) ->
+    Chain Σ Γ (tApp n1 a1 b1 A1 B1 (nth m args (tRel 0)) x0)
+      (tApp n2 a2 b2 A2 B2 (nth m args' (tRel 0)) x0).
+Proof.
+  intros tel s s' args args' m d n0 a0 b0 j l hnl h.
+  induction h as [|s s' d0 tel a a' args args' e h IH] in m, hnl |- *; intros hc hm hd.
+  - destruct m; discriminate hm.
+  - destruct d0 as [na [b|] ty sd].
+    { cbn in hnl. pose proof (context_assumptions_length_bound tel). lia. }
+    cbn in hnl.
+    rewrite PCUICUnivSubst.subst_instance_cons subst_telescope_cons in hc. cbn in hc.
+    depelim hc.
+    rewrite -(subst_app_telescope [_] s 0) in hc.
+    match goal with H : typing _ _ a _ |- _ => rename H into ht end.
+    change (typing Σ Γ a (subst0 s ty@[u])) in ht.
+    destruct m as [|m]; cbn in hm.
+    2:{ cbn [nth]. exact (IH m ltac:(lia) hc hm hd). }
+    noconf hm. cbn in hd, e. cbn [nth].
+    intros x0 n1 a1 b1 A1 B1 S1 n2 a2 b2 A2 B2 S2 hL hR.
+    destruct (annotated_typing_boundary ht) as [S0 hT0].
+    destruct (shape_prod wfΣ hNorm hInj hT0 _ _ _ _ _ hd)
+      as (na1 & sA & sB & D & C & ec & eD & eC).
+    destruct (along_typed _ _ _ _ _ _ hT0) as [SP hP].
+    pose proof (along_lower _ _ _ _ _ _ _ hT0 ht) as ht'.
+    rewrite ec subst_inst_prod in hP, ht'.
+    destruct (PCUICAlphaAdmissible.inversion_tProd hP) as [hj hC].
+    pose proof (shape_rel wfΣ hNorm hInj (vass_s_sorted hj) j eD) as cD.
+    pose proof (shape_sort wfΣ hNorm hInj hC l eC) as cC.
+    unfold entry_chain_e in e. rewrite ec cD cC in e.
+    destruct (inversion_App_parts hL) as [_ [_ [hf hx]]].
+    destruct (annotated_typing_boundary hf) as [SU hU].
+    pose proof (typing_unique wfΣ _ _ _ _ hf ht') as ch0.
+    destruct (chain_product_collapse wfΣ hNorm hInj hU ch0) as [chA _].
+    pose proof (chain_retype wfΣ chA hx) as hx'.
+    pose proof (type_App Σ Γ a na1 _ _ _ _ x0 hj hC ht' hx') as happ.
+    assert (eq : (subst s 1 C@[u]){0 := x0} = subst (x0 :: s) 0 C@[u]).
+    { unfold subst1. rewrite (subst_app_simpl [x0] s 0). reflexivity. }
+    rewrite eq in happ.
+    destruct (annotated_typing_boundary happ) as [SC hSC].
+    pose proof (along_lower _ _ _ _ _ _ _ hSC happ) as happ'.
+    rewrite cC subst_inst_sort in happ'.
+    pose proof (e x0 _ happ') as mid.
+    destruct (chain_target_sorted wfΣ mid _ happ') as [SR hRc].
+    exact (chain_trans (app_annotations_chain wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hL happ')
+             (chain_trans mid
+                (app_annotations_chain wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRc hR))).
+Qed.
+
+
+(** ** The indices of a constructor's conclusion are literal
+
+    In the context of the declaration, read at an instance, an argument at an
+    entry that is neither a sort nor an arity has a type chained to a variable
+    of the context or to a closed node. *)
+Lemma walk_atoms {G u} : forall tel pre σ args,
+  Er.movable_tel pre tel = true ->
+  (forall j lA, nth_error pre j = Some (tSort lA) ->
+     ∑ x, (nth_error σ j = Some x) × (atom x = true) × whnf Σ G x) ->
+  (forall m d a l, nth_error tel m = Some d -> nth_error args m = Some a ->
+     ea d.(decl_type) = tSort l -> (atom a = true) × whnf Σ G a) ->
+  ctx_inst (typing Σ) G args (subst_telescope σ 0 (subst_instance u tel)) ->
+  forall m d a, nth_error tel m = Some d -> nth_error args m = Some a ->
+    Er.other_entry d.(decl_type) = true ->
+    ∑ T X, typing Σ G a T × Chain Σ G T X × (atom X = true) × whnf Σ G X.
+Proof.
+  induction tel as [|d0 tel ih]; intros pre σ args hmv hpre hargs hc m d a hm ha ho.
+  - destruct m; discriminate hm.
+  - destruct d0 as [na [b|] ty sd]; cbn in hmv; [discriminate hmv|].
+    apply andb_true_iff in hmv as [hd0 hmv].
+    rewrite PCUICUnivSubst.subst_instance_cons subst_telescope_cons in hc. cbn in hc.
+    depelim hc.
+    rewrite -(subst_app_telescope [_] σ 0) in hc.
+    match goal with H : typing _ _ ?i _ |- _ => rename H into ht end.
+    destruct m as [|m]; cbn in hm, ha.
+    + noconf hm. noconf ha. cbn in ho.
+      match type of ht with typing _ _ ?i _ =>
+        change (typing Σ G i (subst0 σ ty@[u])) in ht end.
+      destruct (annotated_typing_boundary ht) as [S1 hT1].
+      exists (subst0 σ ty@[u]).
+      destruct (Er.entry_movable_inv _ _ hd0)
+        as [[[[l e]|[j [lA [e hj]]]]|[n [a0 [b0 [j [l [lA [e hj]]]]]]]]|[hfo hns]].
+      * unfold Er.other_entry in ho. rewrite e in ho. discriminate ho.
+      * destruct (hpre _ _ hj) as [x [hx [hax hwx]]].
+        exists x. repeat split; try assumption.
+        pose proof (along_chain_to _ _ _ _ _ _ hT1) as c.
+        rewrite (shape_rel wfΣ hNorm hInj hT1 j e) in c.
+        change ((tRel j)@[u]) with (tRel j) in c.
+        rewrite (subst0_rel_nth _ _ _ hx) in c. exact c.
+      * unfold Er.other_entry in ho. rewrite e in ho. discriminate ho.
+      * pose proof (core_first_order hT1 hfo) as ec.
+        pose proof (along_chain_to _ _ _ _ _ _ hT1) as c.
+        destruct (along_typed _ _ _ _ _ _ hT1) as [S0 hcore].
+        rewrite ec in c, hcore.
+        destruct (ea ty) eqn:E; cbn in hfo; try discriminate hfo.
+        all: match type of hfo with context [match ?l with _ => _ end] =>
+               destruct l; try discriminate hfo end.
+        -- cbn in c. eexists. repeat split; [exact ht|exact c|reflexivity|apply dn_whnf_ind].
+        -- exfalso. cbn in hcore.
+           destruct (PCUICAlphaAdmissible.inversion_tConstruct hcore)
+             as (md & id & cd & wf & hdc & cu & hci).
+           pose proof (type_Construct _ _ _ _ _ _ _ _ _ wf hdc cu hci) as h2.
+           destruct (annotated_typing_boundary hcore) as [s0 hs0].
+           refine (chain_former_atom_absurd (W := tSort S0) (X := cstr_node_type _ _ _ _ _)
+                     I hs0 eq_refl _ (typing_unique wfΣ _ _ _ _ hcore h2)).
+           apply dn_whnf_ind.
+    + refine (ih (ea ty :: pre) (_ :: σ) _ hmv _ _ hc m d a hm ha ho).
+      * intros [|j] lA hj; cbn in hj.
+        -- noconf hj.
+           match goal with |- context [nth_error (?i :: σ) 0] =>
+             destruct (hargs 0 _ i lA eq_refl eq_refl H) as [h1 h2]; exists i end.
+           repeat split; assumption.
+        -- exact (hpre _ _ hj).
+      * intros m0 d1 a1 l1 hm1 ha1 e1. exact (hargs (S m0) d1 a1 l1 hm1 ha1 e1).
+Qed.
+
 End ErasedFieldRetyping.
 End AbstractPositivity.
