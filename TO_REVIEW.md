@@ -14308,8 +14308,9 @@ Decision, changed statements (old and new text):
      typing Σ Γ t X -> typing Σ Γ u Y -> comparable_types (Σ := Σ) Γ X Y ->
      wf_local Σ (Γ ,, vass na sa C) -> PCUICConversionChain.Chain Σ Γ C D' ->
      typing Σ Γ t (tProd na' sa' sb' D' B) -> typing Σ Γ (tProd na' sa' sb' D' B) (tSort s) ->
-     under (Untyped.conv ...) (Some true) ->
-     ∥ convSpec0 typing Σ Γ t u X ∥.
+     under (Untyped.conv (Ast.Env.vass na (trans C) :: trans_local Γ)
+       (Ast.mkApps (Ast.lift 1 0 (trans t)) [Ast.tRel 0]) (Ast.mkApps (Ast.lift 1 0 (trans u)) [Ast.tRel 0])) (Some true) ->
+     ∥ convSpec0 typing Σ Γ  t u X ∥.
    ```
    New text: the hypothesis `comparable_types (Σ := Σ) Γ X Y ->` is removed
    and the conclusion is
