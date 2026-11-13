@@ -23,6 +23,27 @@ from test_verified_worker_equations import ROOT, TIMEOUT, run
 
 MEASURE_PROBE = r"""
 
+Definition gcd_worker_registration_probe environment nat boolean bound function core remainder proof quotient :=
+ match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
+ ExportJsonTerm.parse_term_file boolean, ExportJsonTerm.parse_term_file bound,
+ ExportJsonTerm.parse_term_file function, ExportJsonTerm.parse_term_file core,
+ ExportJsonTerm.parse_term_file remainder, ExportJsonTerm.parse_term_file proof with
+ | Some env, Some (Ast.tInd ind []), Some (Ast.tInd boolean []), Some bound,
+   Some function, Some core, Some remainder, Some proof =>
+   let levels := TemplateDirectEnvCheck.direct_ext_levels env.(Ast.Env.universes) Monomorphic_ctx in
+   let constraints := TemplateDirectEnvCheck.direct_ext_constraints env.(Ast.Env.universes) Monomorphic_ctx in
+   let universes := TemplateConversion.template_environment_universes (snd env.(Ast.Env.universes))
+    env.(Ast.Env.retroknowledge) (template_quot_names_of env.(Ast.Env.declarations)) in
+   let input := {| gcd_bound := bound; gcd_function := function;
+    gcd_remainder_core := arithmetic_worker_entry_candidate ind boolean core quotient;
+    gcd_remainder := remainder; gcd_recursive_proof := proof |} in
+   p_bind (arithmetic_gcd_worker_check env.(Ast.Env.declarations) universes
+    (TemplateDirectEnvCheck.direct_sortb true levels)
+    (TemplateDirectCheck.direct_instanceb levels constraints) ind boolean input)
+    (fun answer => p_ret (Some (match answer with Some _ => true | None => false end)))
+ | _,_,_,_,_,_,_,_ => p_ret None
+ end.
+
 Definition measure_function_probe environment nat bound function :=
  match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
  ExportJsonTerm.parse_term_file bound, ExportJsonTerm.parse_term_file function with
@@ -59,13 +80,15 @@ def build_measure_probe(directory):
     source = probe_support.PROBE.replace(
         'From Stdlib Require Import Extraction.',
         'From Stdlib Require Import Extraction.\n'
-        'From MetaRocq.SafeChecker Require Import TemplateNatMeasureWorkerSignature TemplateNatMeasureWorkerStep.')
+        'From MetaRocq.SafeChecker Require Import TemplateNatMeasureWorkerSignature TemplateNatMeasureWorkerStep TemplateNatGcdWorkerRegistration TemplateNatWorkerCandidates.')
     source = source.replace(
         'Separate Extraction entry_registration_probe',
-        MEASURE_PROBE + '\nSeparate Extraction measure_function_probe measure_step_probe entry_registration_probe')
+        MEASURE_PROBE + '\nSeparate Extraction gcd_worker_registration_probe measure_function_probe measure_step_probe entry_registration_probe')
     main = probe_support.MAIN.replace(
         'if Sys.argv.(1) = "--entry-registration" then',
-        'if Sys.argv.(1) = "--measure-signature" then\n'
+        'if Sys.argv.(1) = "--gcd-worker-registration" || Sys.argv.(1) = "--gcd-quotient-core" then\n'
+        '      WorkerEquationRuntime.gcd_worker_registration_probe (read 2) (read 3) (read 4) (read 5) (read 6) (read 7) (read 8) (read 9) (Sys.argv.(1) = "--gcd-quotient-core")\n'
+        '    else if Sys.argv.(1) = "--measure-signature" then\n'
         '      WorkerEquationRuntime.measure_function_probe (read 2) (read 3) (read 4) (read 5)\n'
         '    else if Sys.argv.(1) = "--measure-step" then\n'
         '      WorkerEquationRuntime.measure_step_probe (read 2) (read 3) (read 4) (read 5) (read 6) (Sys.argv.(7) = "successor")\n'
@@ -294,6 +317,24 @@ def step_cases(w):
         yield name + "_dependent_step", worker, right, selected[name], expected
 
 
+def registration_cases(w):
+    _, actual = measure_worker(w, w.declarations[w.key("Nat", "gcd", "_unary")]["body"])
+    worker_rhs = next(rhs for name, _, rhs, _ in gcd_equations(w) if name == "gcd_worker_successor")
+    while "lam" in w.expressions[worker_rhs]:
+        worker_rhs = w.expressions[worker_rhs]["lam"]["body"]
+    _, arguments = w.decompose(worker_rhs)
+    mapper = arguments[-1]
+    core, remainder = w.const("Nat", "modCore"), w.const("Nat", "mod")
+    yield "gcd_actual_complete_worker_registration", actual, core, remainder, mapper, False, True
+    yield "gcd_registration_bad_mapper", actual, core, remainder, w.var(1), False, False
+    yield "gcd_registration_bad_remainder", actual, core, w.const("Nat", "add"), mapper, False, False
+    yield "gcd_registration_bad_core", actual, w.const("Nat", "div"), remainder, mapper, False, False
+    yield "gcd_registration_quotient_role", actual, w.const("Nat", "div"), remainder, mapper, True, False
+    zero = w.lam(w.nat, w.lam(w.nat, w.lam(w.nat,
+        w.lam(w.lt(w.var(1), w.var(2)), w.zero, proof=True))))
+    yield "gcd_registration_typed_zero_worker", zero, core, remainder, mapper, False, False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checker", type=Path)
@@ -333,6 +374,17 @@ def main():
                 wire.write(path, term)
             result = subprocess.run([str(validator), "--measure-step", str(environment), *map(str, paths),
                                      "successor" if positive else "zero"], capture_output=True, text=True, timeout=TIMEOUT)
+            verdict = "CERTIFIED" if expected else "REJECT"
+            assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
+            print(f"{name}: {verdict}", flush=True)
+        for name, worker, core, remainder, mapper, quotient, expected in registration_cases(wire):
+            boolean = wire.emit("ind", {"name": wire.key("Bool"), "idx": 0, "us": []})
+            paths = [directory / part for part in ("nat", "boolean", "bound", "worker", "core", "remainder", "mapper")]
+            for path, term in zip(paths, (wire.nat, boolean, wire.const("Nat", "lt"), worker, core, remainder, mapper)):
+                wire.write(path, term)
+            mode = "--gcd-quotient-core" if quotient else "--gcd-worker-registration"
+            result = subprocess.run([str(validator), mode, str(environment), *map(str, paths)],
+                                    capture_output=True, text=True, timeout=TIMEOUT)
             verdict = "CERTIFIED" if expected else "REJECT"
             assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
             print(f"{name}: {verdict}", flush=True)

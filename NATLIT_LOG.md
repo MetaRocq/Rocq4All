@@ -857,3 +857,41 @@ Next, in order:
 4. Complete bitwise positive-step certification, including certified parity,
    halving and recomposition, then connect the three specialized entries to
    their already proved numerical contracts.
+
+
+## Registered gcd worker computes the numerical gcd
+
+The actual measure-worker registration is now complete, with soundness and
+termination proofs in `TemplateNatGcdWorkerRegistration.v`. Acceptance requires
+the dependent worker signature, independently certified public remainder and
+its core entry, the actual typed recursive bound mapper, and both checked
+worker equations. A quotient core is rejected. Names do not authorize a
+shortcut.
+
+`TemplateNatGcdWorkerNumerical.v` derives the private numerical step contract
+from that registration. It instantiates the checked equations and bound
+mapper, converts the actual remainder call through its existing certificate,
+and transports the same opaque proof along the converted data arguments.
+The sufficient-counter correctness theorem, initial-counter specialization,
+and typed actual worker-call conversion to compact `N.gcd` are proved.
+The validator uses rocq-partial; `fuel` in these lemmas denotes the imported
+Lean worker's counter. Source SProp proof bodies remain opaque.
+
+Validation:
+
+- Targeted project build completed, including the refreshed worker and
+  public remainder dependencies.
+- All 50 genuine/forged measure-worker controls passed. Six new complete gcd
+  registration controls cover the actual worker and rejection of a bad bound
+  mapper, wrong remainder, wrong core, quotient core, and typed constant-zero
+  worker.
+- Independent kernel checking passed for all six measure/gcd modules.
+- An audit of 56 theorem references, including the initial-counter corollary
+  and typed-call theorem, found no assumptions beyond the existing baseline.
+
+The first remaining task from the preceding checkpoint is closed. Gcd runtime
+acceleration still needs the checked eager frame and actual equality operation
+to convert its public entry's initial counter, followed by exact candidate
+reification and evaluator soundness/termination. Bitwise positive-step
+certification and entry integration also remain. The production proposer still
+uses ordinary reduction for gcd and bitwise and/or/xor.
