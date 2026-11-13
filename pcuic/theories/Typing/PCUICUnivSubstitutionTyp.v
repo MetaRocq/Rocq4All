@@ -126,6 +126,21 @@ Proof using All.
   all: now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
 Qed.
 
+(** The same for the comparison a covariant coercion carries: a covariant
+    position compares by [leq_universe], the others by [eq_universe]. *)
+Lemma cuiv_cov_su {v ui ui' u univs} :
+  cmp_universe_instance_cov Σ v ui ui' ->
+  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+  cmp_universe_instance_cov (Σ.1, univs) v ui@[u] ui'@[u].
+Proof using All.
+  intros hcmp cu. unfold cmp_universe_instance_cov in *.
+  induction hcmp; cbn; constructor; [|assumption].
+  match goal with H : cmp_universe_variance_cov _ _ ?vx _ _ |- _ => destruct vx; cbn in * end.
+  all: first [ eapply leq_universe_subst_instance; [|eassumption]
+             | eapply eq_universe_subst_instance; [|eassumption] ].
+  all: now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
+Qed.
+
 (** A walk along a telescope, transported.  [PCUICCumulSize.ctx_inst_conj_map]
     cannot serve here: its [hcons] hypothesis asks that the context map send a
     cons to [map_decl h], the map that rebuilds a declaration from a map on
@@ -678,6 +693,19 @@ Proof using All.
           | refine (eq_sort_subst_instance _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
           | refine (leq_sort_subst_instance _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
           | (eapply (wf_sort_subst_instance Σ); tea; exact wfΣ1) ].
+
+  (* T19. type_UpI.  The target arguments commute with the instance
+     (168.7). *)
+  - intros Γ i ui ui' args t mdecl idecl v s wfΓ hd hv cu0 cu0' hcmp ht iht hT ihT u univs cu.
+    have h1 := iht _ _ cu. have h2 := ihT _ _ cu.
+    change ((tInd i ui args)@[u]) with (tInd i ui@[u] (map (subst_instance u) args)) in h1.
+    change ((tInd i ui' (ind_up_args mdecl idecl ui ui' args))@[u])
+      with (tInd i ui'@[u] (map (subst_instance u) (ind_up_args mdecl idecl ui ui' args))) in h2 |- *.
+    change ((tUpI i ui ui' args t)@[u])
+      with (tUpI i ui@[u] ui'@[u] (map (subst_instance u) args) t@[u]).
+    rw subst_instance_ind_up_args in h2 |- *.
+    eapply type_UpI; [exact hd|exact hv| | |exact (cuiv_cov_su hcmp cu)|exact h1|exact h2].
+    all: destruct Σ as [Σ0 φ]; cbn in *; eapply (consistent_ext_trans Σ0 φ univs); tea.
 
   (* ---------------------------------------------------------------- *)
   (* C1. conv_Trans *)
@@ -1405,6 +1433,69 @@ Proof using All.
     + exact ih2.
     + pose proof (c := conv_ctx_inst_su ha cu).
       rw -rev_subst_instance subst_instance_cstr_telescope !map_app in c. exact c.
+  (* C45. conv_UpI.  The arguments are walked as for [conv_up_Ind]. *)
+  - intros Γ i ui ui' wi wi' args args' t t' T mdecl idecl v hd hv ht iht ht' iht' cu1 cu2 ha hb ihb
+      u univs cu.
+    rw [(tUpI i ui ui' args t)@[u]]/= [(tUpI i wi wi' args' t')@[u]]/=.
+    have h1 := iht _ _ cu. have h2 := iht' _ _ cu. have h3 := ihb _ _ cu.
+    rw [(tUpI i ui ui' args t)@[u]]/= in h1.
+    rw [(tUpI i wi wi' args' t')@[u]]/= in h2.
+    rw [(tInd i ui args)@[u]]/= in h3.
+    eapply conv_UpI; [exact hd|exact hv|exact h1|exact h2| | | |exact h3].
+    + apply precompose_subst_instance.
+      eapply cmp_universe_instance_impl; [|eassumption].
+      apply eq_universe_subst_instance.
+      now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
+    + apply precompose_subst_instance.
+      eapply cmp_universe_instance_impl; [|eassumption].
+      apply eq_universe_subst_instance.
+      now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
+    + pose proof (c := conv_ctx_inst_su ha cu).
+      rw -rev_subst_instance subst_instance_ind_telescope in c. exact c.
+  (* C46. conv_upI_construct *)
+  - intros Γ i k ui ui' args pars fields mdecl idecl cdecl T hd hl ht iht ht' iht' u univs cu.
+    have h1 := iht _ _ cu. have h2 := iht' _ _ cu.
+    change ((tUpI i ui ui' args (tConstruct i k ui (pars ++ fields)))@[u])
+      with (tUpI i ui@[u] ui'@[u] (map (subst_instance u) args)
+              (tConstruct i k ui@[u] (map (subst_instance u) (pars ++ fields)))) in h1 |- *.
+    change ((tConstruct i k ui' (ind_up_pars mdecl idecl ui ui' pars
+              ++ ctor_up_fields i mdecl cdecl ui ui' pars fields))@[u])
+      with (tConstruct i k ui'@[u] (map (subst_instance u) (ind_up_args mdecl idecl ui ui' pars
+              ++ ctor_up_fields i mdecl cdecl ui ui' pars fields)))
+      in h2 |- *.
+    rw !map_app in h1 h2 |- *.
+    rw subst_instance_ind_up_args subst_instance_ctor_up_fields in h2 |- *.
+    eapply conv_upI_construct; [exact hd|now len|exact h1|exact h2].
+  (* C47. conv_upI_case *)
+  - intros Γ ci p c brs ui ui' args mdecl idecl T v hd hv ht iht ht' iht' u univs cu.
+    have h1 := iht _ _ cu. have h2 := iht' _ _ cu.
+    pose (fp := fun q : predicate term => map_predicate (subst_instance_instance u)
+                 (subst_instance_sort u) (subst_instance u) (subst_instance u) id q).
+    pose (fb := fun l : list (branch term) => map (map_branch (subst_instance u) id) l).
+    change ((tCase ci p (tUpI ci.(ci_ind) ui ui' args c) brs)@[u])
+      with (tCase ci (fp p) (tUpI ci.(ci_ind) ui@[u] ui'@[u] (map (subst_instance u) args) c@[u])
+              (fb brs)) in h1 |- *.
+    change ((tCase ci (case_down_predicate ci mdecl ui ui' args p) c
+              (case_down_branches ci mdecl idecl ui ui' args brs))@[u])
+      with (tCase ci (fp (case_down_predicate ci mdecl ui ui' args p)) c@[u]
+              (fb (case_down_branches ci mdecl idecl ui ui' args brs))) in h2 |- *.
+    rw /fp /fb subst_instance_case_down_predicate subst_instance_case_down_branches in h2 |- *.
+    eapply conv_upI_case; [exact hd|exact hv|exact h1|exact h2].
+  (* C48. conv_upI_refl *)
+  - intros Γ i ui ui' args t mdecl idecl T v hd hv hcmp ht iht ht' iht' u univs cu.
+    have h1 := iht _ _ cu. have h2 := iht' _ _ cu.
+    rw [(tUpI i ui ui' args t)@[u]]/= in h1 |- *.
+    eapply conv_upI_refl; [exact hd|exact hv| |exact h1|exact h2].
+    apply precompose_subst_instance.
+    eapply cmp_universe_instance_impl; [|eassumption].
+    apply eq_universe_subst_instance.
+    now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
+  (* C49. conv_upI_upI *)
+  - intros Γ i ui ui' ui'' args args' t T ht iht ht' iht' u univs cu.
+    have h1 := iht _ _ cu. have h2 := iht' _ _ cu.
+    rw [(tUpI i ui' ui'' args' (tUpI i ui ui' args t))@[u]]/= in h1 |- *.
+    rw [(tUpI i ui ui'' args t)@[u]]/= in h2 |- *.
+    eapply conv_upI_upI; [exact h1|exact h2].
 Qed.
 
 (** ** The convenient corollaries *)

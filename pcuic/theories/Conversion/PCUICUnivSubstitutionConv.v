@@ -1858,3 +1858,111 @@ Hint Resolve wf_ext_wk_wf : core.
 #[global] Hint Rewrite subst_instance_expand_lets_ctx : substu.
 #[global] Hint Resolve subst_instance_wf_predicate
   subst_instance_wf_branch subst_instance_wf_branches : pcuic.
+
+(** ** The functions behind the covariant coercion [tUpI] (TO_REVIEW 167.4,
+    168.7): every lift is inserted unconditionally, so each commutes with a
+    universe instance syntactically. *)
+
+Lemma subst_instance_up_entry w tyu tyu' Tu a :
+  (up_entry tyu tyu' Tu a)@[w] = up_entry tyu@[w] tyu'@[w] Tu@[w] a@[w].
+Proof.
+  rw /up_entry !PCUICEraseAnnotations.erase_subst_instance.
+  set (e := PCUICEraseAnnotations.erase_annotations tyu).
+  set (e' := PCUICEraseAnnotations.erase_annotations tyu').
+  clearbody e e'.
+  destruct e; cbn; try reflexivity.
+  all: destruct e'; cbn; try reflexivity.
+  all: repeat (match goal with
+               | |- context [match ?x with _ => _ end] => is_var x; destruct x
+               | |- context [match subst_instance _ ?x with _ => _ end] => is_var x; destruct x
+               end; cbn; try reflexivity).
+Qed.
+
+Lemma subst_instance_up_tel w tel tel' pre args :
+  map (subst_instance w) (up_tel tel tel' pre args)
+  = up_tel tel@[w] tel'@[w] (map (subst_instance w) pre) (map (subst_instance w) args).
+Proof.
+  induction tel as [|d tel IH] in tel', pre, args |- *.
+  - reflexivity.
+  - destruct tel' as [|d' tel']; [reflexivity|].
+    destruct args as [|a args]; [reflexivity|].
+    change (up_tel (d :: tel) (d' :: tel') pre (a :: args))
+      with (up_entry d.(decl_type) d'.(decl_type) (subst pre 0 d.(decl_type)) a
+              :: up_tel tel tel' (a :: pre) args).
+    change ((d :: tel)@[w]) with (map_decl_su (subst_instance_sort w) (subst_instance w) d :: tel@[w]).
+    change ((d' :: tel')@[w]) with (map_decl_su (subst_instance_sort w) (subst_instance w) d' :: tel'@[w]).
+    cbn [map up_tel].
+    rw subst_instance_up_entry subst_instance_subst IH.
+    reflexivity.
+Qed.
+
+Lemma subst_instance_ind_up_args w mdecl idecl u u' args :
+  map (subst_instance w) (ind_up_args mdecl idecl u u' args)
+  = ind_up_args mdecl idecl u@[w] u'@[w] (map (subst_instance w) args).
+Proof.
+  rw /ind_up_args subst_instance_up_tel -!rev_subst_instance !subst_instance_ind_telescope.
+  reflexivity.
+Qed.
+
+Lemma subst_instance_cov_coerce w i mdecl u u' pars k ty y :
+  (cov_coerce i mdecl u u' pars k ty y)@[w]
+  = cov_coerce i mdecl u@[w] u'@[w] (map (subst_instance w) pars) k ty y@[w].
+Proof.
+  rw /cov_coerce. destruct (PCUICEraseAnnotations.erase_annotations ty); cbn; try reflexivity.
+  all: try (match goal with |- context [if ?b then _ else _] => destruct b end; reflexivity).
+  all: f_equal; apply subst_instance_univ_two.
+Qed.
+
+Lemma subst_instance_ctor_up_fields w i mdecl cdecl u u' pars fields :
+  map (subst_instance w) (ctor_up_fields i mdecl cdecl u u' pars fields)
+  = ctor_up_fields i mdecl cdecl u@[w] u'@[w] (map (subst_instance w) pars)
+      (map (subst_instance w) fields).
+Proof.
+  rw /ctor_up_fields /mapi. generalize 0.
+  induction fields as [|y fields IH]; intros n; [reflexivity|].
+  cbn [mapi_rec map]. rw subst_instance_cov_coerce IH. reflexivity.
+Qed.
+
+Lemma subst_instance_rels w l :
+  map (subst_instance w) (List.rev (map tRel l)) = List.rev (map tRel l).
+Proof. rw map_rev map_map. reflexivity. Qed.
+
+Lemma subst_instance_case_down_predicate w ci mdecl u u' args p :
+  map_predicate (subst_instance_instance w) (subst_instance_sort w) (subst_instance w)
+    (subst_instance w) id (case_down_predicate ci mdecl u u' args p)
+  = case_down_predicate ci mdecl u@[w] u'@[w] (map (subst_instance w) args)
+      (map_predicate (subst_instance_instance w) (subst_instance_sort w) (subst_instance w)
+         (subst_instance w) id p).
+Proof.
+  rw /case_down_predicate /map_predicate /=.
+  rw firstn_map skipn_map. f_equal.
+  destruct #|pcontext p|; [reflexivity|].
+  rw subst_instance_subst subst_instance_lift. f_equal.
+  cbn. f_equal. f_equal.
+  rw map_app map_map map_map subst_instance_rels. f_equal.
+  apply map_ext. intros x. apply subst_instance_lift.
+Qed.
+
+Lemma subst_instance_case_down_branch w ci mdecl u u' pars cdecl br :
+  map_branch (subst_instance w) id (case_down_branch ci mdecl u u' pars cdecl br)
+  = case_down_branch ci mdecl u@[w] u'@[w] (map (subst_instance w) pars) cdecl
+      (map_branch (subst_instance w) id br).
+Proof.
+  rw /case_down_branch /map_branch /=. f_equal.
+  rw subst_instance_subst subst_instance_lift. f_equal.
+  change (subst_instance w (List.rev ?l)) with (map (subst_instance w) (List.rev l)).
+  rw map_rev subst_instance_ctor_up_fields subst_instance_rels !map_map. do 2 f_equal.
+  apply map_ext. intros x. apply subst_instance_lift.
+Qed.
+
+Lemma subst_instance_case_down_branches w ci mdecl idecl u u' args brs :
+  map (map_branch (subst_instance w) id) (case_down_branches ci mdecl idecl u u' args brs)
+  = case_down_branches ci mdecl idecl u@[w] u'@[w] (map (subst_instance w) args)
+      (map (map_branch (subst_instance w) id) brs).
+Proof.
+  rw /case_down_branches firstn_map.
+  generalize (firstn (ind_npars mdecl) args). intros pars.
+  generalize (ind_ctors idecl). intros ctors.
+  induction ctors as [|c ctors IH] in brs |- *; destruct brs as [|b brs]; try reflexivity.
+  cbn. rw subst_instance_case_down_branch IH. reflexivity.
+Qed.

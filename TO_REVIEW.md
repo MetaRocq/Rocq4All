@@ -16130,7 +16130,7 @@ New (`pcuic/theories/PCUICCumulativitySpec.v`):
 
     | tSort s, tSort s' => tUp s s' a
     | tProd _ _ _ (tRel _) (tSort _), tProd _ _ _ (tRel _) (tSort s') =>
-        match Tu with tProd _ _ _ _ _ => tUpA Tu s' a | _ => a end
+        tUpA Tu s' a
     (cov_coerce)  | tSort l => tUp l@[u] l@[u'] y
 
 Reason: typing is closed under a universe substitution
@@ -16145,3 +16145,8 @@ does. A lift between equal sorts is the identity by `conv_up_refl` (and its
 arity analogue), so no new conversion is created; the target type of a
 coercion at an invariant position is `tUp s s a` instead of `a`, convertible
 to it. The checkers compute the same functions.
+
+Decision (coordinator, 2026-11-13): unconditional lifts accepted, for
+stability under universe substitution. The same decision accepts 168.6 (the
+`ind_cov = Some v` premise on `conv_UpI`, `conv_upI_case` and
+`conv_upI_refl`).

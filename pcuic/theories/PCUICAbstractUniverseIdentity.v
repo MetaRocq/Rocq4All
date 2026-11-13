@@ -106,6 +106,7 @@ Proof.
   all: try solve [solve_all; rw /map_def_su /=; destruct x; cbn in *;
     rtoProp; f_equal; eauto].
   all: try solve [change (u@[declaration_instance Σ] = u); apply hi; rtoProp; assumption].
+  all: try solve [change (u'@[declaration_instance Σ] = u'); apply hi; rtoProp; assumption].
   destruct p. cbn in *. unfold map_predicate; cbn.
   rtoProp. f_equal; eauto; try solve [apply hi; assumption];
     try solve [solve_all].

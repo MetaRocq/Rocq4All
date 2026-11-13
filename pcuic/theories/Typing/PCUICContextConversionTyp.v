@@ -525,6 +525,9 @@ Proof using wfΣ gc gcc positivity_stable.
     eapply type_Lower; [exact (iht _ h w)|exact (ihA _ h w)|exact hws|exact hle].
   - intros Γ na sA sB A B s s' sT sU g wfΓ hg ihg hT ihT hc hrel hws hle hU ihU Γ' h w.
     eapply type_UpA; [exact (ihg _ h w)|exact (ihT _ h w)|exact hc|exact hrel|exact hws|exact hle|exact (ihU _ h w)].
+  (* T19. type_UpI *)
+  - intros Γ i u u' args t mdecl idecl v s wfΓ hd hv cu cu' hcmp ht iht hT ihT Γ' h w.
+    eapply type_UpI; [exact hd|exact hv|exact cu|exact cu'|exact hcmp|exact (iht _ h w)|exact (ihT _ h w)].
 
   (* ---------------------------------------------------------------- *)
   (* C1. conv_Trans *)
@@ -945,6 +948,23 @@ Proof using wfΣ gc gcc positivity_stable.
                                |exact hcmp|exact hl|exact hl'|exact (iht _ h w)
                                |exact (iht' _ h w)
                                |exact (conv_ctx_inst_cc ha h w)].
+  (* C45. conv_UpI *)
+  - intros Γ i u u' w0 w0' args args' t t' T mdecl idecl v hd hv ht iht ht' iht' cu cu' ha hb ihb
+      Γ' h w.
+    eapply conv_UpI; [exact hd|exact hv|exact (iht _ h w)|exact (iht' _ h w)|exact cu|exact cu'
+                     |exact (conv_ctx_inst_cc ha h w)|exact (ihb _ h w)].
+  (* C46. conv_upI_construct *)
+  - intros Γ i k u u' args pars fields mdecl idecl cdecl T hd hl ht iht ht' iht' Γ' h w.
+    eapply conv_upI_construct; [exact hd|exact hl|exact (iht _ h w)|exact (iht' _ h w)].
+  (* C47. conv_upI_case *)
+  - intros Γ ci p c brs u u' args mdecl idecl T v hd hv ht iht ht' iht' Γ' h w.
+    eapply conv_upI_case; [exact hd|exact hv|exact (iht _ h w)|exact (iht' _ h w)].
+  (* C48. conv_upI_refl *)
+  - intros Γ i u u' args t mdecl idecl T v hd hv cu ht iht ht' iht' Γ' h w.
+    eapply conv_upI_refl; [exact hd|exact hv|exact cu|exact (iht _ h w)|exact (iht' _ h w)].
+  (* C49. conv_upI_upI *)
+  - intros Γ i u u' u'' args args' t T ht iht ht' iht' Γ' h w.
+    eapply conv_upI_upI; [exact (iht _ h w)|exact (iht' _ h w)].
 Qed.
 
 (** ** The convenient corollaries *)
