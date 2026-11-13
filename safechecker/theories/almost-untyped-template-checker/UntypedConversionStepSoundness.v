@@ -118,13 +118,14 @@ Qed.
 Lemma untyped_convertible_vass_chain {Γ na na' s s' C C' t u T} :
  wf_local Σ (Γ ,, vass na s C) -> wf_local Σ (Γ ,, vass na' s' C') -> PCUICConversionChain.Chain Σ Γ C C' ->
  typing Σ (Γ ,, vass na' s' C') t T -> typing Σ (Γ ,, vass na' s' C') u T ->
- untyped_convertible (Σ := Σ) (Γ ,, vass na s C) t u -> untyped_convertible (Σ := Σ) (Γ ,, vass na' s' C') t u.
+ untyped_convertible (Σ := Σ) (Γ ,, vass na s C) t u ->
+ TemplateConversionSimulations.TemplateConversionJoin.template_erased_join Σ (Γ ,, vass na' s' C') (Γ ,, vass na' s' C') t u.
 Proof.
- intros hw hw' ch ht hu h A0 B0 _ _ _ A B left right.
+ intros hw hw' ch ht hu h A B left right.
  destruct (normal_ctx_transport_vass_chain wfΣ (na' := na') (s' := s') hw ch) as [_ [toC _]].
  destruct (normal_ctx_transport_vass_chain wfΣ (na' := na) (s' := s) hw' (PCUICConversionChain.chain_sym ch))
    as [_ [_ toC']].
- destruct (h T T (toC [] _ _ ht) (toC [] _ _ hu) (inl (PCUICConversionChain.chain_nil _ _ _)) _ _
+ destruct (h T T (toC [] _ _ ht) (toC [] _ _ hu) (inl (inl (PCUICConversionChain.chain_nil _ _ _))) _ _
    (toC [] _ _ left) (toC [] _ _ right)) as [(t1 & u1 & c1 & d1 & e)].
  apply sq. exists t1, u1. split; [|split]; [exact (toC' [] _ _ _ c1)|exact (toC' [] _ _ _ d1)|exact e].
 Qed.
@@ -319,7 +320,8 @@ Qed.
 Lemma eta_sound Γ na sa sb C B s t u
  (product : typing Σ Γ (tProd na sa sb C B) (tSort s))
  (left : typing Σ Γ t (tProd na sa sb C B)) (right : typing Σ Γ u (tProd na sa sb C B))
- (bodies : untyped_convertible (Σ := Σ) (Γ ,, vass na sa C) (eta_body na sa sb C B t) (eta_body na sa sb C B u)) :
+ (bodies : TemplateConversionSimulations.TemplateConversionJoin.template_erased_join Σ (Γ ,, vass na sa C) (Γ ,, vass na sa C)
+   (eta_body na sa sb C B t) (eta_body na sa sb C B u)) :
  ∥ convSpec0 typing Σ Γ  t u (tProd na sa sb C B) ∥.
 Proof.
  pose proof (etaT := eta_body_conversion Γ na sa sb C B s t product left).
@@ -327,8 +329,8 @@ Proof.
  destruct (conv_typing wfΣ _  _ _ _ etaT) as [_ bodyT].
  destruct (conv_typing wfΣ _  _ _ _ etaU) as [_ bodyU].
  pose proof (codomain := inversion_Prod_codom product).
- destruct (untyped_convertible_conversion wfΣ hInj hHeads hNorm hComparison bodies bodyT bodyU
-   (PCUICConversionChain.chain_nil _ _ _)) as [converted].
+ destruct (TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erased_join_conversion
+   wfΣ hInj hHeads hNorm hComparison bodies bodyT bodyU (PCUICConversionChain.chain_nil _ _ _)) as [converted].
  assert (closed : is_closed_context (Γ ,, vass na sa C))
    by exact (wf_local_closed_context (typing_wf_local bodyT)).
  apply (eta_fun_conversion (sq wfΣ) (sq product) (sq left) (sq right)). apply sq.
