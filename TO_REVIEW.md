@@ -14352,6 +14352,60 @@ products (domains and codomains compared as sorts give chains through the
 `inl (inr _)` case) and concludes through `type_chain_convertible`;
 `sort_head_sound` concludes through `convertible_of_joins`.
 
+### 163.9 The lazy delta and delta height layers take the type relation as a parameter (decided, to review, 2026-11-13)
+
+Context. The generic lazy delta files (`TemplateConversionLazyDeltaCompleteness.v`,
+`TemplateConversionDeltaHeightCorrectness.v`) are shared by the typed Template checker and the
+almost untyped checker. They required the pairs of types of compared operands to be
+`comparable_types`. With 163.5 to 163.6 that relation has a third case (arities with Chain
+related domains). The typed Template reference (`TemplateConversionLazyDeltaInferred.v`) only
+compares at a common type or at two sorts, so it cannot be defined in the arity case.
+
+Decision. Both sections take the relation as a parameter, with a map from a base relation:
+
+```
+Definition lazy_delta_base_types {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) Γ A B : Type :=
+  PCUICConversionChain.Chain Σ Γ A B + ∑ s s', A = tSort s × B = tSort s'.
+Context ... {related : context -> term -> term -> Type}
+  {related_base : forall Γ A B, lazy_delta_base_types Σ Γ A B -> related Γ A B}.   (* LazyDeltaCompleteness *)
+Context ... (related : context -> term -> term -> Type)
+  (related_base : forall Γ A B, lazy_delta_base_types Σ Γ A B -> related Γ A B).   (* HeightCorrectness *)
+```
+
+The typed Template side instantiates `related := lazy_delta_base_types Σ`, `related_base := id`
+(its old relation, the two case `comparable_types` before 163.5, written out); the untyped side
+instantiates `related := comparable_types`, `related_base := fun _ _ _ x => inl x`.
+
+Changed statements (old, then new; every occurrence of the type relation premise):
+
+```
+(* LazyDeltaCompleteness, Context reference_defined, and lazy_delta_defined's last premise *)
+old:  comparable_types (Σ := Σ) Γ A B ->        (related : comparable_types (Σ := Σ) Γ A B) :
+new:  related Γ A B ->                          (related_types : related Γ A B) :
+(* record field *)
+old:  pair_types : comparable_types (Σ := Σ) pair_context pair_left_type pair_right_type
+new:  pair_types : related pair_context pair_left_type pair_right_type
+(* HeightCorrectness: the `ready` premise of delta_height_progress, delta_height_common,
+   delta_height_types, and delta_height_progress's last premise *)
+old:  comparable_types (Σ := Σ) Γ A B ->        (related : comparable_types (Σ := Σ) Γ A B) :
+new:  related Γ A B ->                          (relatedAB : related Γ A B) :
+(* LazyDeltaInferred.lazy_delta_inferred_reference_defined, HeightInferred.height_argument_ready *)
+old:  (comparable : comparable_types (Σ := Σ) Γ A B) :     (related : comparable_types (Σ := Σ) Γ A B) :
+new:  (comparable : lazy_delta_base_types Σ Γ A B) :       (related : lazy_delta_base_types Σ Γ A B) :
+```
+
+`delta_height_sound` keeps its text (`untyped_convertible` premise and conclusion); its proof now
+moves the comparable join along the scheduled reductions with
+`UntypedConversionStepSoundness.comparable_join_conversions` (163.8), so the file requires
+`UntypedConversionStepSoundness`. The conclusions of the typed roots
+(`lazy_delta_inferred_common`, `lazy_delta_inferred_types`, `delta_height_inferred_*`,
+`height_lazy_inferred_*`) are unchanged.
+
+Reason. Option 4 (162.7) only moves the untyped checker's guarantee; the typed Template checker
+keeps its old contract, so the shared layer must not force the arity case on it.
+Alternative rejected: proving the typed reference defined at arities (would need a common upper
+arity through `type_UpA`, a new obligation on the typed checker).
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
