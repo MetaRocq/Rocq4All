@@ -13697,6 +13697,106 @@ conclusion and is to be restricted to `ind_var ind md id = None` (its proof
 assumes the right arguments typed in the left telescope, which holds there).
 The steps still to land are listed in 162.5 as they are done.
 
+162.5 Constructor nodes and the rest of TemplateConversionSplitTypes.v
+(decided, to review, 2026-11-13).
+
+(a) New theorem in TemplateConversionSplitMovable.v (section Nodes), the
+constructor node of a block with `ind_var ind md id = Some v`. The rule
+`conv_Construct_irr` compares the fields in the LEFT telescope, with the left
+parameters on both sides, and never compares the right parameters as
+arguments; the conclusion therefore names the aligned list
+`firstn npars args ++ skipn npars args'`, as the PCUIC view does
+(`try_compare_origin_constructor_var`):
+
+    Theorem template_split_movable_constructor_node_agreement ind k inst args md id cd v n T
+     (declared : declared_constructor Σ (ind,k) md id cd)
+     (hv : ind_var ind md id = Some v)
+     (consistent : consistent_instance_ext Σ md.(ind_universes) inst)
+     (typed : typing Σ Γ (tConstruct ind k inst args) T)
+     (left : C.deep_args Σ Γ args (List.rev (cstr_telescope ind md cd inst)) n)
+     ind' k' inst' args' md' id' cd' m U
+     (declared' : declared_constructor Σ (ind',k') md' id' cd')
+     (consistent' : consistent_instance_ext Σ md'.(ind_universes) inst')
+     (common_typed : typing Σ Γ (tConstruct ind' k' inst' args') T)
+     (own : typing Σ Δ (tConstruct ind' k' inst' args') U)
+     (right : C.deep_args Σ Δ args' (List.rev (cstr_telescope ind' md' cd' inst')) m)
+     (bounded : csize left + csize right <= comparison_forest_size evidence.1) :
+     exists answer, graph body (split_neutral (trans_local Γ) (trans_local Δ)
+       (trans (tConstruct ind k inst args)) (trans (tConstruct ind' k' inst' args'))) (Some answer) /\
+       (answer = true <->
+         template_global_head_agree Σ (Ast.tConstruct ind k inst) (Ast.tConstruct ind' k' inst') /\
+         ∥ conv_ctx_inst (fun Ξ a b A => convSpec0 typing Σ Ξ a b A) Γ args
+             (firstn md.(ind_npars) args ++ skipn md.(ind_npars) args')
+             (List.rev (cstr_telescope ind md cd inst)) ∥).
+
+Proof: the parameters are walked by the movable prefix walk (162.3) over
+`rev params`; the parameter goal is read off `EC.ind_nodes_goal` on the two
+principal family types of the nodes (`constructor_at_parameterized_family`,
+`typing_unique`) and cut to the parameters by the new `args_goal_app_prefix`;
+the fields are walked by `template_split_declared_prefix_agreement` with
+`values = values' = rev (firstn npars args)`, the right fields being typed in
+the left telescope through `construct_field_alignment`. New helper lemmas,
+same file: `movable_tel_app_l`, `movable_tel_assumptions`,
+`args_goal_app_prefix`, `template_split_telescope_relevances_subst`,
+`template_split_subst_products_all`.
+
+(b) `template_split_constructor_agreement` splits on `ind_var`. For `Some v`
+it uses (a), then `construct_conversion` at the left instance on the aligned
+node and `construct_alignment_forward` for soundness, and
+`construct_alignment_backward` with `construct_arguments_conversion_inverse`
+for completeness; the masked head comes from `constructor_instance_at_family`
+on both nodes and `template_masked_some`. For `None` the old proof is kept.
+
+(c) Changed statements in TemplateConversionSplitTypes.v (all internal, none
+is a root):
+
+- `template_split_inductive_node_agreement`,
+  `template_split_constructor_node_agreement`,
+  `template_split_inductive_conversion_iff`: new hypothesis
+  `(hv : ind_var ind md id = None)` after `declared`; the conclusions are
+  unchanged. `template_split_inductive_conversion_iff` lost its unused
+  `hHeads` argument.
+- `template_split_constructor_agreement`,
+  `template_split_constructor_frame_agreement`,
+  `template_split_type_inductives_agreement`,
+  `template_split_exposed_types_agreement`: two new recursion hypotheses
+  before `earlier`, both already available at every caller (they are the
+  induction hypotheses the totality proof carries):
+
+      (earlier_heads : forall Γ t (query : template_head_task (Σ := Σ) Γ t),
+        template_partial_evidence_lt
+          (template_task_forest (task_head Γ t query), template_task_syntax (task_head Γ t query)) evidence ->
+        forall T, typing Σ Γ t T -> is_relevant typing Σ Γ T ->
+        graph (@template_split_body declarations (template_universes Σ) backend)
+          (split_local (request_whnf (trans_local Γ) (trans t)))
+          (Some (trans query.(head_task_end))))
+      (earlier_types : forall child residual,
+        template_partial_represents (partial_comparison (simulation_types child)) residual ->
+        template_partial_evidence_lt residual evidence ->
+        template_split_type_agreement wfΣ hInj hHeads hNorm hComparison declarations child)
+
+  Reason: a sort entry of the movable walk compares two types (162.1).
+- Section `Branches` gained the context variable
+  `(hComparison : DeclarativeComparisonInjectivity Σ)` (already an open
+  assumption of every root; text unchanged), needed by
+  `branch_body_moved_raised`.
+- `template_split_type_ctor_canonical_agreement`. Old:
+
+      (agreement : deep_type_ctor_agree Σ Γ  t u) :
+      template_split_canonical_type t = template_split_canonical_type u.
+
+  New:
+
+      (agreement : deep_type_ctor_agree Σ Γ  t u) (neutral : C.whne Σ Γ t) :
+      template_split_canonical_type u = false.
+
+  The old text is false since `dtca_Ind_irr` relates `tInd` to
+  `tUp s s' (tInd ..)`; its only caller (`template_split_mixed_chain_absurd`)
+  uses it with a neutral left side.
+- New lemma `template_split_record_var_absurd` (a record with eta is never
+  movable); the two record eta proofs refute the `var_nodes` and
+  `ind_injective_irr` cases with it.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
