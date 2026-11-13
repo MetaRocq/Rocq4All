@@ -396,4 +396,47 @@ Proof.
     now apply type_Nat with (view := view).
 Qed.
 
+(** The remainder branch returns the recursive result directly. *)
+Lemma arithmetic_worker_recursive_body_typing Γ worker mapper a b fuel hy hf :
+ wf_local Σ Γ ->
+ typing Σ [] worker (arithmetic_worker_signature key bound zero) ->
+ typing Σ [] mapper (arithmetic_worker_bound_signature key bound order subtract zero) ->
+ typing Σ Γ hy (arithmetic_predicate_call key bound zero (tNat (mkInd key 0) b)) ->
+ typing Σ Γ hf (arithmetic_predicate_call key bound (tNat (mkInd key 0) a)
+   (literal_nat_next key (tNat (mkInd key 0) fuel))) ->
+ typing Σ (Γ ,, vass arithmetic_proof_binder sSProp
+  (arithmetic_predicate_call key order (tNat (mkInd key 0) b) (tNat (mkInd key 0) a)))
+  (arithmetic_worker_recursive_call worker mapper
+   (tNat (mkInd key 0) a) (tNat (mkInd key 0) b) (tNat (mkInd key 0) fuel)
+   (lift0 1 hy) (tRel 0) (lift0 1 hf))
+  (literal_nat_type key).
+Proof.
+ intros local worker_typed mapper_typed thy thf.
+ set (x := tNat (mkInd key 0) a).
+ set (y := tNat (mkInd key 0) b).
+ set (f := tNat (mkInd key 0) fuel).
+ assert (tx : typing Σ [] x (literal_nat_type key)) by exact (type_Nat Σ [] key a md view localenv_nil found).
+ assert (ty : typing Σ [] y (literal_nat_type key)) by exact (type_Nat Σ [] key b md view localenv_nil found).
+ assert (tf : typing Σ [] f (literal_nat_type key)) by exact (type_Nat Σ [] key fuel md view localenv_nil found).
+ pose proof (literal_rule_next_typing wfΣ [] key md view f localenv_nil found tf) as next_typed.
+ pose proof (arithmetic_predicate_call_typing view found sprop_valid [] order y x
+   localenv_nil order_typed ty tx) as source0.
+ pose proof (arithmetic_predicate_call_typing view found sprop_valid [] bound zero y
+   localenv_nil bound_typed zero_typed ty) as hy_sorted.
+ pose proof (arithmetic_predicate_call_typing view found sprop_valid [] bound x (literal_nat_next key f)
+   localenv_nil bound_typed tx next_typed) as hf_sorted.
+ pose proof (weaken_ctx (wfΣ := wfΣ) Γ local source0) as source.
+ pose proof (arithmetic_proof_context Γ _ source) as extended.
+ pose proof (arithmetic_worker_closed_proof_weaken Γ _ _ hy source hy_sorted thy) as hy_here.
+ pose proof (arithmetic_worker_closed_proof_weaken Γ _ _ hf source hf_sorted thf) as hf_here.
+ assert (hle : typing Σ (Γ ,, vass arithmetic_proof_binder sSProp
+   (arithmetic_predicate_call key order y x)) (tRel 0) (arithmetic_predicate_call key order y x)).
+ { pose proof (type_Rel Σ _ 0 (vass arithmetic_proof_binder sSProp
+    (arithmetic_predicate_call key order y x)) extended eq_refl) as variable.
+   cbn [BasicAst.decl_type] in variable.
+   now rewrite (lift_closed 1 0 _ (subject_closed source0)) in variable. }
+ apply arithmetic_worker_recursive_call_typing;try assumption;
+  now apply type_Nat with (view := view).
+Qed.
+
 End Typing.

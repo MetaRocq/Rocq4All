@@ -14,9 +14,10 @@ composition, dependent substitution and typed function checking prepare their
 validation; these private step/equation contracts are not runtime certificates.
 In particular, the mathematically true flat halving successor equation is
 rejected by Lean's actual fuel-based implementation. It cannot authorize a
-shortcut. Worker validation must establish the actual step contracts on the
-frozen reference runner. No new public assumption or SProp proof-body reduction
-is introduced.
+shortcut. Accepted worker registration now establishes the step contracts used by the
+numerical theorems described below. Public-entry registration and runtime
+activation are still separate unfinished obligations. No new public assumption
+or SProp proof-body reduction is introduced.
 
 Validation of `dd19b99fa`: the actual root pipeline and legacy declaration/
 Prop regressions compile; 48 numeric and 28 Boolean real-Lean/adversarial cases
@@ -34,8 +35,9 @@ both data equations with the reference runner. Soundness ties both equations to
 one checked Source body; totality and dependent instantiation are proved. The
 private inferrer uses the complete term checker with a syntax-preservation
 check, so cases are supported without weakening the exact-erasure contract.
-These certificates still need to be connected to the actual fuel workers;
-none of the seven remaining shortcuts is enabled by this development.
+These certificates are now connected to the registered fuel-worker steps in
+`TemplateNatWorkerNumerical.v`; none of the seven remaining runtime shortcuts
+is enabled by that mathematical connection alone.
 
 The finite-frame increment passes nine operational controls: accepted body
 typing, independently typed opaque arguments, genuine two-branch registration,
@@ -712,7 +714,51 @@ constant-zero worker. Four affected modules pass independent kernel checking. Th
 146-reference combined assumptions audit adds no assumptions and covers the
 new registration and instantiation results.
 
-This is still registration infrastructure. Connecting its instantiated frame
-comparison to the selected recursive/stopping equation, deriving the
-numerical step contracts, and installing the seven remaining GMP shortcuts
-are unfinished. The production acceleration list is unchanged.
+At checkpoint `fdb0eeabb`, connecting the instantiated frame to the selected
+branch and deriving the numerical step contracts were unfinished. The next
+section records those proofs. Runtime activation remains unfinished and the
+production acceleration list is unchanged.
+
+
+### Numerical correctness derived from accepted worker registration
+
+`TemplateNatWorkerPoint.v` now derives the actual binary less-equal comparison,
+selected dependent frame, proposition-code agreement, and canonical recursive
+or stopping handler from the same registration certificate. The concrete
+step equation is instantiated at typed arguments and composed with those
+branch equations. The constructor successor used by the generic Lean schema
+is reconciled with compact successor fuel using an actual related dependent
+substitution; the identical opaque bound proof is retained.
+
+`TemplateNatWorkerRemainder.v` supplies the parallel handler whose result is
+the recursive value directly. `TemplateNatWorkerNumerical.v` therefore derives
+both private step contracts internally and proves that every bounded actual
+registered division/remainder worker call converts to its mathematical binary
+result. The caller does not supply a step-equation oracle. Fully annotated
+Source application typing and typed-erasure coherence connect that result to
+the actual worker function. Numerical induction is a proof, not evaluation
+fuel in the checker.
+
+`PCUICNatWorkerEntry.v` and `TemplateNatWorkerEntry.v` type and independently
+check the actual initial-bound mapper. Initial-worker correctness constructs
+that mapper's proof argument, transports its assigned proposition across
+successor-fuel conversion, and derives the numerical bound independently of
+the proof. No SProp proof body is evaluated or used as evidence of numerical
+truth.
+
+The fresh extracted worker suite now checks the actual division and remainder
+entry decision-frame equations as well as the successor equations, and checks
+the genuine initial-bound mapper against wrong-arity and wrong-result controls.
+This increment still does not install a runtime division/remainder shortcut:
+registration of the public entry functions and its runtime factory remain,
+as does the extra public `Nat.mod` wrapper. The other five operations remain
+ordinary reduction. No additional GMP operation is claimed by these theorems.
+
+
+Validation of this numerical-worker increment: focused standard Core/Source
+builds, seven independent module checks (one `-norec` each), a combined
+189-reference assumptions audit with no additions, and 60 fresh extracted
+actual-Lean positive/negative controls pass. Source coverage accounts for
+905 files. The runtime controls validate registrations and initial-map types;
+they do not claim that the production evaluator executes division or remainder
+through GMP yet.

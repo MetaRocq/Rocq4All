@@ -166,6 +166,10 @@ theories/template-typechecker/TemplateNatWorkerCodes.v
 theories/template-typechecker/TemplateNatWorkerBranch.v
 theories/template-typechecker/TemplateNatWorkerPositive.v
 theories/template-typechecker/TemplateNatWorkerRegistration.v
+theories/template-typechecker/TemplateNatWorkerPoint.v
+theories/template-typechecker/TemplateNatWorkerRemainder.v
+theories/template-typechecker/TemplateNatWorkerNumerical.v
+theories/template-typechecker/TemplateNatWorkerEntry.v
 theories/template-typechecker/TemplateNatWorkerBranchTests.v
 theories/template-typechecker/TemplateNatWorkerUniverseTests.v
 theories/template-typechecker/TemplateNatBooleanValidation.v

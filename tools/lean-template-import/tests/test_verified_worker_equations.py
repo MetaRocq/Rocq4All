@@ -23,7 +23,7 @@ TIMEOUT = int(os.environ.get("R4A_TIMEOUT", "120"))
 
 PROBE = r"""
 From MetaRocq.Pipeline Require Import Driver.
-From MetaRocq.SafeChecker Require Import TemplateNatWorkerEquation TemplateNatArithmeticBackend TemplateNatBooleanFrameValidation TemplateNatFrameArguments TemplateNatWorkerFunction TemplateNatWorkerBound TemplateNatWorkerDependencies TemplateNatWorkerCodes
+From MetaRocq.SafeChecker Require Import TemplateNatWorkerEquation TemplateNatArithmeticBackend TemplateNatBooleanFrameValidation TemplateNatFrameArguments TemplateNatWorkerFunction TemplateNatWorkerBound TemplateNatWorkerEntry TemplateNatWorkerDependencies TemplateNatWorkerCodes
  TemplateDirectCheck TemplateDirectEnvCheck TemplateConversion TemplateConversionFoundations.
 From MetaRocq.TemplatePCUIC Require Import TemplateNatLiteralInference TemplateNatBooleanType.
 From MetaRocq.Export Require Import ExportJsonEnv ExportJsonTerm.
@@ -84,6 +84,20 @@ Definition frame_probe environment nat boolean negate positive negative body (in
  | _, _ => p_ret (Some false) end
  | _,_,_,_,_,_,_ => p_ret None
  end.
+Definition initial_bound_probe environment nat bound mapper :=
+ match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
+ ExportJsonTerm.parse_term_file bound, ExportJsonTerm.parse_term_file mapper with
+ | Some env, Some (Ast.tInd ind []), Some bound, Some mapper =>
+   let levels := direct_ext_levels env.(Ast.Env.universes) Monomorphic_ctx in
+   let constraints := direct_ext_constraints env.(Ast.Env.universes) Monomorphic_ctx in
+   let universes := template_environment_universes constraints env.(Ast.Env.retroknowledge)
+     (template_quot_names_of env.(Ast.Env.declarations)) in
+   p_bind (arithmetic_initial_bound_check env.(Ast.Env.declarations) universes
+     (direct_sortb true levels) (direct_instanceb levels constraints) ind bound mapper)
+    (fun answer => p_ret (Some (match answer with Some _ => true | None => false end)))
+ | _,_,_,_ => p_ret None
+ end.
+
 Definition bound_map_probe environment nat bound order subtract mapper :=
  match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
  ExportJsonTerm.parse_term_file bound, ExportJsonTerm.parse_term_file order,
@@ -194,7 +208,7 @@ Definition registration_probe environment inputs (quotient : bool) :=
  end.
 
 
-Separate Extraction registration_probe code_probe dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
+Separate Extraction initial_bound_probe registration_probe code_probe dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
 
 """
 
@@ -209,6 +223,8 @@ let () =
       WorkerEquationRuntime.code_probe (read 2) (read 3) (read 4)
     else if Sys.argv.(1) = "--dependencies" then
       WorkerEquationRuntime.dependencies_probe (read 2) (read 3) (read 4) (read 5) (read 6) (read 7) (read 8) (read 9)
+    else if Sys.argv.(1) = "--initial-bound" then
+      WorkerEquationRuntime.initial_bound_probe (read 2) (read 3) (read 4) (read 5)
     else if Sys.argv.(1) = "--bound-map" then
       WorkerEquationRuntime.bound_map_probe (read 2) (read 3) (read 4) (read 5) (read 6) (read 7)
     else if Array.length Sys.argv >= 8 then
@@ -221,7 +237,7 @@ let () =
     else WorkerEquationRuntime.worker_probe (read 1) (read 2) (read 3) in
   match answer.Partial.value (Obj.repr ()) with
   | None -> print_endline "PARSE ERROR"; exit 2
-  | Some true -> print_endline (if Array.length Sys.argv = 6 || Sys.argv.(1) = "--bound-map" || Sys.argv.(1) = "--dependencies" then "TYPED" else "CERTIFIED")
+  | Some true -> print_endline (if Array.length Sys.argv = 6 || Sys.argv.(1) = "--initial-bound" || Sys.argv.(1) = "--bound-map" || Sys.argv.(1) = "--dependencies" then "TYPED" else "CERTIFIED")
   | Some false -> print_endline "REJECT"; exit 1
 '''
 
@@ -526,6 +542,12 @@ def worker_signature_cases(base, directory):
             changed = inputs.copy()
             changed[position] = replacement
             yield role + "_dependencies_" + label, changed, 1
+    yield "actual_initial_bound_map", [nat, bound,
+        file("initial-bound", constant("Nat", "lt_succ_self"))], 0
+    yield "wrong_initial_bound_map_arity", [nat, bound,
+        file("bad-initial-bound", constant("Nat", "div_rec_fuel_lemma"))], 1
+    yield "wrong_initial_bound_result", [nat, bound,
+        file("bad-initial-result", constant("Nat", "add"))], 1
     yield "actual_recursive_bound_map", [nat, bound, order, subtract,
         file("recursive-bound", constant("Nat", "div_rec_fuel_lemma"))], 0
     yield "wrong_recursive_bound_map_arity", [nat, bound, order, subtract,
@@ -600,13 +622,13 @@ def typed_zero_worker_equation(base):
     return bank, replace(lhs), replace(rhs)
 
 
-def worker_frame_equation(base, frame_path, kind):
+def worker_frame_equation(base, frame_path, kind, entry=False):
     """Instantiate the independently tested Boolean frame in a real worker step.
 
     This is capture-avoiding syntax construction, not a certificate. The extracted
     reference checker must independently validate the complete open equation.
     """
-    bank, lhs, rhs, _ = equations(base, kind, False)
+    bank, lhs, rhs, _ = equations(base, kind, entry)
     expressions = {r["ie"]: r for r in bank if "ie" in r}
     frame_rows = [json.loads(line) for line in frame_path.read_text().splitlines()]
     frame_expressions = {r["ie"]: r for r in frame_rows if "ie" in r}
@@ -643,7 +665,8 @@ def worker_frame_equation(base, frame_path, kind):
         return transform(term, lambda i, d: ("bvar", i + amount if i >= d else i))
     def call(name):
         head = ("const", {"name": names[name], "us": []})
-        for argument in (("bvar", 4), ("bvar", 1)):
+        for argument in ((("natLit", {"name": names[("Nat",)], "idx": 0, "value": 1}), ("bvar", 0))
+                         if entry else (("bvar", 4), ("bvar", 1))):
             head = "app", {"fn": head, "arg": argument}
         return head
     original = tree(expressions, rhs)
@@ -813,7 +836,7 @@ def main():
             assert result.returncode == expected and result.stdout.strip() == ("CERTIFIED" if expected == 0 else "REJECT"), result
         signatures = {name: (paths, expected) for name, paths, expected in worker_signature_cases(base, directory)}
         for case, (paths, expected) in signatures.items():
-            result = subprocess.run([str(validator), *(["--dependencies"] if "_dependencies" in case else ["--bound-map"] if "recursive_bound_map" in case else []), str(environment), *(str(p) for p in paths)],
+            result = subprocess.run([str(validator), *(["--dependencies"] if "_dependencies" in case else ["--initial-bound"] if "initial_bound" in case else ["--bound-map"] if "recursive_bound_map" in case else []), str(environment), *(str(p) for p in paths)],
                                     capture_output=True, text=True, timeout=TIMEOUT)
             assert result.returncode == expected, (case, result.returncode, result.stdout, result.stderr)
             assert result.stdout.strip() == ("TYPED" if expected == 0 else "REJECT"), result.stdout
@@ -854,19 +877,20 @@ def main():
             assert result.returncode == expected, (case, result.returncode, result.stdout, result.stderr)
             print(f"{case}: {result.stdout.strip()} ({time.monotonic() - started:.3f}s)", flush=True)
         actual_frame = next(decision_frame_cases(base, directory))[1][-1]
-        for kind in ("division", "remainder"):
-            bank, lhs, rhs = worker_frame_equation(base, actual_frame, kind)
+        for kind, entry in (("division", False), ("remainder", False),
+                            ("division", True), ("remainder", True)):
+            bank, lhs, rhs = worker_frame_equation(base, actual_frame, kind, entry)
             paths = []
             for label, root in (("left", lhs), ("right", rhs)):
                 alias = dict(next(r for r in bank if r.get("ie") == root))
                 alias["ie"] = max(r["ie"] for r in bank if "ie" in r) + 1
-                path = directory / (kind + "-frame-" + label + ".ndjson")
+                path = directory / (kind + ("-entry" if entry else "-step") + "-frame-" + label + ".ndjson")
                 path.write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in [*bank, alias]))
                 paths.append(path)
             result = subprocess.run([str(validator), str(environment), *(str(p) for p in paths)],
                                     capture_output=True, text=True, timeout=TIMEOUT)
             assert (result.returncode, result.stdout.strip()) == (0, "CERTIFIED"), result
-            print(kind + "_instantiated_decision_frame: CERTIFIED", flush=True)
+            print(kind + ("_entry" if entry else "_step") + "_instantiated_decision_frame: CERTIFIED", flush=True)
         print("all verified worker equation checks passed", flush=True)
 
 
