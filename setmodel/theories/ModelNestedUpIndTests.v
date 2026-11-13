@@ -1,0 +1,63 @@
+(* Distributed under the terms of the MIT license. *)
+(** Run 23, step (1a): tests of the type-level [conv_up_Ind] conversion
+    case [NestedMvpConv.mvp_cv_upind], read only at an oracle with the mode
+    flag [mvp_fasb] on ([mvp_orc_fas]).  The container is the constraint-free
+    polymorphic [polybox@{u} (A : Type@{u}) : Type@{u} := pbx : A -> polybox A]
+    of [ModelNestedEnvTests], declared with the variance [Irrelevant]
+    ([vpb_env]); the comparison is [polybox@{Set} nat] against
+    [polybox@{Type1} (tUp Set Type1 nat)] at [Type@{Type1}]. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.PCUIC Require Import PCUICAst.
+From MetaRocq.SetModel Require Import SetTheory NestedMutualSyntax NestedMutualSyntaxTests
+  NestedMutualDeclarations NestedMutualDeclarationsTests NestedMutualBoxTests ModelNestedUniverseGuardTests
+  NestedSupportedTarget NestedMvpIContainer NestedMvpCompile NestedMvpTarget NestedRepeatedSpecializationTests
+  NestedMvpCompileTests NestedMvpInfer NestedMvpConv NestedMvpNorm NestedMvpNormPass NestedMvpStripPass ModelNestedGenv
+  ModelNestedEnv ModelNestedEnvTests NestedMvpZeta SupportedNestedSpec ModelNestedNewInd.
+
+Module ModelNestedUpIndTests (Import Z : IZFU) (Import C : ChoiceOp Z).
+  Module Import T := ModelNestedEnvTests.ModelNestedEnvTests Z C.
+  Local Open Scope bs_scope.
+
+  Definition with_var (v : option (list Variance.t)) (m : mutual_inductive_body) : mutual_inductive_body :=
+    Build_mutual_inductive_body m.(ind_finite) m.(ind_npars) m.(ind_npars_rec) m.(ind_params) m.(ind_bodies)
+      m.(ind_universes) v.
+  Definition vpb_env v := (polybox_name, InductiveDecl (with_var v (polybox_block UnivConstraintSet.empty))) :: idx_fn_env.
+  Definition ut1 : Universe.t := Universe.make LevelExpr.type1.
+  Definition pb (u : Universe.t) (a : term) := tInd (mkInd polybox_name 0) [u] [a].
+  Definition s1 : sort := subst_instance_sort [ut1] nmc_us.
+  Definition orc_ok : mvp_orc := mvp_orc_check UnivConstraintSet.empty [].
+  Definition cv (o : mvp_orc) env (s : sort) (A B : term) : bool :=
+    mvp_cv_ext (lookup_global env) mvp_poly_inst (orc := o) [] [] s A B.
+  Definition irr := Some [Variance.Irrelevant].
+  Definition upnat := tUp Sort.type0 Sort.type1 nmc_nat.
+
+  (** Accepted at [mvp_orc_fas orc_ok] only; the same inputs with the flag
+      off (every oracle before run 23) refuse. *)
+  Example upind_accept :
+    (cv (mvp_orc_fas orc_ok) (vpb_env irr) s1 (pb nmc_uset nmc_nat) (pb ut1 upnat),
+     cv orc_ok (vpb_env irr) s1 (pb nmc_uset nmc_nat) (pb ut1 upnat),
+     cv (mvp_orc_base orc_ok) (vpb_env irr) s1 (pb nmc_uset nmc_nat) (pb ut1 upnat),
+     cv mvp_orc_none (vpb_env irr) s1 (pb nmc_uset nmc_nat) (pb ut1 upnat))
+    = (true, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** Refused neighbours, all at the flag on: no variance (the shipped
+      [polybox], and FAS's rule needs one); an [Invariant] variance with a
+      moved instance; an argument that is not the left one under one lift;
+      the comparison at another sort than the right node's; an oracle that
+      grants no lift; the lift in the wrong direction. *)
+  Example upind_refuse :
+    (cv (mvp_orc_fas orc_ok) (vpb_env None) s1 (pb nmc_uset nmc_nat) (pb ut1 upnat),
+     cv (mvp_orc_fas orc_ok) (vpb_env (Some [Variance.Invariant])) s1 (pb nmc_uset nmc_nat) (pb ut1 upnat),
+     cv (mvp_orc_fas orc_ok) (vpb_env irr) s1 (pb nmc_uset nmc_nat) (pb ut1 (tUp Sort.type0 Sort.type1 polybox_nat)),
+     cv (mvp_orc_fas orc_ok) (vpb_env irr) Sort.type0 (pb nmc_uset nmc_nat) (pb ut1 upnat),
+     cv (mvp_orc_fas mvp_orc_none) (vpb_env irr) s1 (pb nmc_uset nmc_nat) (pb ut1 upnat),
+     cv (mvp_orc_fas orc_ok) (vpb_env irr) (subst_instance_sort [nmc_uset] nmc_us) (pb ut1 upnat) (pb nmc_uset nmc_nat))
+    = (false, false, false, false, false, false).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** The pinned identical argument ([up_shape_id]) is accepted as well. *)
+  Example upind_same_arg :
+    cv (mvp_orc_fas orc_ok) (vpb_env irr) s1 (pb nmc_uset nmc_nat) (pb ut1 nmc_nat) = true.
+  Proof. vm_compute. reflexivity. Qed.
+End ModelNestedUpIndTests.

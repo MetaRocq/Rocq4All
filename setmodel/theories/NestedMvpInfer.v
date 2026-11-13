@@ -499,14 +499,21 @@ Inductive mvp_cstep : Set :=
 | cs_app (trA trB trf tra : list mvp_cstep).
 Definition mvp_ctrace := list mvp_cstep.
 
-Class mvp_orc := { mvp_upb : sort -> sort -> bool; mvp_tbl : list (term × term × mvp_ctrace); mvp_extb : bool }.
+(** Run 23 (coordinator ruling 1): a fourth field [mvp_fasb], a MODE flag
+    read only by the conversion oracle [NestedMvpConv.mvp_cv_upind] (the
+    type-level [conv_up_Ind] case).  Every oracle defined before run 23
+    ([mvp_orc_none], [mvp_orc_base], [mvp_orc_check], [mvp_orc_memo]) has it
+    OFF, so every gate run at them keeps exactly its acceptance; only the
+    run 23 arm passes [mvp_orc_fas orc]. *)
+Class mvp_orc := { mvp_upb : sort -> sort -> bool; mvp_tbl : list (term × term × mvp_ctrace); mvp_extb : bool;
+  mvp_fasb : bool }.
 
-Definition mvp_orc_none : mvp_orc := {| mvp_upb := fun _ _ => false; mvp_tbl := []; mvp_extb := false |}.
+Definition mvp_orc_none : mvp_orc := {| mvp_upb := fun _ _ => false; mvp_tbl := []; mvp_extb := false; mvp_fasb := false |}.
 
 (** The same inputs with the mode flag off: the inputs as they were at E2
     stage 4. *)
 Definition mvp_orc_base (orc : mvp_orc) : mvp_orc :=
-  {| mvp_upb := @mvp_upb orc; mvp_tbl := @mvp_tbl orc; mvp_extb := false |}.
+  {| mvp_upb := @mvp_upb orc; mvp_tbl := @mvp_tbl orc; mvp_extb := false; mvp_fasb := false |}.
 
 Definition mvp_sort_leqb (chk : Universe.t -> Universe.t -> bool) (s s' : sort) : bool :=
   match s, s' with
@@ -519,7 +526,7 @@ Definition mvp_sort_leqb (chk : Universe.t -> Universe.t -> bool) (s s' : sort) 
 (** The universe state is prepared once, by the [let]. *)
 Definition mvp_orc_check (ϕ : UnivConstraintSet.t) (tbl : list (term × term × mvp_ctrace)) : mvp_orc :=
   let chk := leq0_universe_check ϕ in
-  {| mvp_upb := mvp_sort_leqb chk; mvp_tbl := tbl; mvp_extb := true |}.
+  {| mvp_upb := mvp_sort_leqb chk; mvp_tbl := tbl; mvp_extb := true; mvp_fasb := false |}.
 
 (** The candidate pairs are decided once, by the [let]; a lift is then
     accepted when it is one of the candidates that passed.  [pairs] is
@@ -528,7 +535,12 @@ Definition mvp_orc_memo (ϕ : UnivConstraintSet.t) (pairs : list (Sort.t × Sort
   (tbl : list (term × term × mvp_ctrace)) : mvp_orc :=
   let chk := leq0_universe_check ϕ in
   let ok := filter (fun p => mvp_sort_leqb chk p.1 p.2) pairs in
-  {| mvp_upb := fun s s' => existsb (fun p => (p.1 == s) && (p.2 == s')) ok; mvp_tbl := tbl; mvp_extb := true |}.
+  {| mvp_upb := fun s s' => existsb (fun p => (p.1 == s) && (p.2 == s')) ok; mvp_tbl := tbl; mvp_extb := true; mvp_fasb := false |}.
+
+(** Run 23: the same inputs with the [conv_up_Ind] mode on (and the
+    extension flag on, which the oracle reads first). *)
+Definition mvp_orc_fas (orc : mvp_orc) : mvp_orc :=
+  {| mvp_upb := @mvp_upb orc; mvp_tbl := @mvp_tbl orc; mvp_extb := true; mvp_fasb := true |}.
 
 Class mvp_up_sound {orc : mvp_orc} (ϕ : UnivConstraintSet.t) : Prop :=
   mvp_up_sound_prf : forall s s', mvp_upb s s' -> leq_sort ϕ s s'.
@@ -545,6 +557,9 @@ Lemma mvp_up_base_le orc : mvp_up_le (mvp_orc_base orc) orc.
 Proof. split; [intros s s' h; exact h|cbn; discriminate]. Qed.
 
 Lemma mvp_up_base_sound {orc : mvp_orc} ϕ : mvp_up_sound ϕ -> @mvp_up_sound (mvp_orc_base orc) ϕ.
+Proof. intros h s s'. exact (h s s'). Qed.
+
+Lemma mvp_up_fas_sound {orc : mvp_orc} ϕ : mvp_up_sound ϕ -> @mvp_up_sound (mvp_orc_fas orc) ϕ.
 Proof. intros h s s'. exact (h s s'). Qed.
 
 Lemma mvp_up_none_sound ϕ : @mvp_up_sound mvp_orc_none ϕ.
