@@ -530,7 +530,8 @@ Lemma arity_field_ok_inv mdecl k ty : Er.arity_field_ok mdecl k ty = true ->
   ∑ n a b A B jP x n0 a0 b0 j l,
     (ea ty = tApp n a b A B (tRel jP) x) × (Er.first_order k x = true) × (k <= jP) ×
     (option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) (jP - k))
-       = Some (tProd n0 a0 b0 (tRel j) (tSort l))).
+       = Some (tProd n0 a0 b0 (tRel j) (tSort l))) ×
+    ((jP - k) + 1 + j < #|mdecl.(ind_params)|).
 Proof.
   unfold Er.arity_field_ok. intro h.
   destruct (ea ty) eqn:E; cbn in h; try discriminate h.
@@ -541,7 +542,7 @@ Proof.
   destruct e0; try discriminate hm.
   match goal with hp : _ = Some (tProd _ _ _ ?D ?C) |- _ =>
     destruct D; try discriminate hm; destruct C; try discriminate hm end.
-  apply Nat.leb_le in hle.
+  apply Nat.leb_le in hle. apply Nat.ltb_lt in hm.
   do 12 eexists. repeat split; try eassumption; reflexivity.
 Qed.
 
@@ -611,7 +612,7 @@ Proof.
       destruct (Er.arity_field_ok mdecl #|fs| ty) eqn:har; [|cbn in hd]].
     + exact (field_chain_atom hT1 hT2 hfo).
     + destruct (arity_field_ok_inv _ _ _ har)
-        as (n & a & b & A & B & jP & x & n0 & a0 & b0 & j & l & E & hfx & hle & hp).
+        as (n & a & b & A & B & jP & x & n0 & a0 & b0 & j & l & E & hfx & hle & hp & hjl).
       destruct (shape_app hT1 _ _ _ _ _ _ _ E)
         as (na1 & sa1 & sb1 & A1 & B1 & f1 & x1 & ec & ef & ex).
       pose proof (f _ _ _ _ _ _ _ ec) as elit.
@@ -653,6 +654,116 @@ Proof.
         pose proof (own_core_conv hdecl hop hl' hr hps' hc2) as c2.
         exact (chain_trans (chain_of_conv c1)
                  (chain_trans chown (chain_sym (chain_of_conv c2)))).
+Qed.
+
+(** ** The argument of an arity field is literal *)
+
+Lemma shape_prod_typed {Γ T S} n a b j l :
+  typing Σ Γ T (tSort S) -> ea T = tProd n a b (tRel j) (tSort l) ->
+  ∑ na sA sB D C, (up_core T = tProd na sA sB D C) × (ea D = tRel j).
+Proof.
+  intros h e. rewrite -ea_up_core in e.
+  destruct (up_core_typed h) as [s0 h0].
+  destruct (up_core T) eqn:E; cbn in e; try discriminate e.
+  all: try solve [exfalso; exact (up_core_not_up _ _ _ _ E)].
+  all: try solve [exfalso; exact (upA_not_sorted wfΣ hNorm hInj h0)].
+  pose proof (f_equal (fun t => match t with tProd _ _ _ D _ => D | _ => t end) e) as eD.
+  cbn in eD. do 5 eexists. split; [reflexivity|exact eD].
+Qed.
+
+Lemma shape_rel_typed {Γ T S} j :
+  typing Σ Γ T (tSort S) -> ea T = tRel j -> up_core T = tRel j.
+Proof.
+  intros h e. rewrite -ea_up_core in e.
+  destruct (up_core_typed h) as [s0 h0].
+  destruct (up_core T) eqn:E; cbn in e; try discriminate e.
+  all: try solve [exfalso; exact (up_core_not_up _ _ _ _ E)].
+  all: try solve [exfalso; exact (upA_not_sorted wfΣ hNorm hInj h0)].
+  exact e.
+Qed.
+
+Lemma app_arg_literal_e {G u na a b A B f x S0 jP k dP n0 a0 b0 jD l} :
+  typing Σ G (tApp na a b A B f@[u] x) (tSort S0) ->
+  ea f = tRel jP ->
+  nth_error G jP = Some dP ->
+  ea dP.(decl_type) = tProd n0 a0 b0 (tRel jD) (tSort l) ->
+  option_map decl_body (nth_error G (S (jP + jD))) = Some None ->
+  Er.first_order k (ea x) = true -> ea x = x.
+Proof.
+  intros h ef hn ec hnl hfo.
+  rewrite -(subst_empty 0 f@[u]) in h.
+  destruct (app_upA_chain f _ _ _ _ _ _ _ _ _ _ _ h) as (na' & a' & b' & A' & B' & S' & h' & _).
+  pose proof (app_head_core h' ef) as ecore. rewrite ecore in h'.
+  change ((tRel jP)@[u]) with (tRel jP) in h'. rewrite subst_empty in h'.
+  destruct (inversion_App_parts h') as [hjA [hB [hf hx]]].
+  pose proof (type_Rel _ _ _ _ (typing_wf_local hf) hn) as hr.
+  pose proof (typing_unique wfΣ _ _ _ _ hr hf) as ch.
+  destruct (annotated_typing_boundary hr) as [sr hsr].
+  pose proof (chain_trans (chain_sym (chain_to_core hsr)) ch) as ch2.
+  destruct (shape_prod_typed (T := lift0 (S jP) (decl_type dP)) n0 a0 b0 (S (jP + jD)) l hsr
+              ltac:(rewrite erase_lift ec; reflexivity))
+    as (na1 & sA1 & sB1 & D1 & C1 & ec1 & eD1).
+  rewrite ec1 in ch2.
+  destruct (up_core_typed hsr) as [sc hsc]. rewrite ec1 in hsc.
+  destruct (chain_product_collapse wfΣ hNorm hInj hsc ch2) as [chA _].
+  destruct (PCUICAlphaAdmissible.inversion_tProd hsc) as [hjD _].
+  destruct hjD as [_ [sD [hD _]]]. cbn in hD.
+  pose proof (chain_to_core hD) as chD. rewrite (shape_rel_typed _ hD eD1) in chD.
+  refine (no_lift_at_atom hx (chain_trans (chain_sym chA) chD) eq_refl _ hfo).
+  apply dn_whnf_ne. apply dn_whne_rel. exact hnl.
+Qed.
+
+Lemma ea_instance_fix x u k :
+  ea x@[u] = x@[u] -> Er.first_order k (ea x) = true -> ea x = x.
+Proof.
+  intros e hfo.
+  rewrite erase_subst_instance (Er.first_order_subst_instance _ _ _ hfo) in e.
+  destruct x; cbn in e, hfo |- *; try discriminate hfo; try reflexivity.
+  all: try solve [destruct args; [reflexivity|discriminate hfo]].
+  all: rewrite e in hfo; discriminate hfo.
+Qed.
+
+Lemma fields_literal_gen {own i mdecl u} (ftel : context) : forall G k,
+  (forall m d, nth_error mdecl.(ind_params) m = Some d ->
+     (decl_body d = None) × (nth_error G (k + m) = Some (map_decl (subst_instance u) d))) ->
+  wf_local Σ (G ,,, List.rev (subst_instance u ftel)) ->
+  Er.fields_ok own i mdecl k ftel = true ->
+  All (fun d => field_literal d.(decl_type)) ftel.
+Proof.
+  induction ftel as [|d ftel ih]; intros G k HG hwf hok; [constructor|].
+  destruct d as [na [b|] ty sd]; cbn in hok; [discriminate|].
+  apply andb_true_iff in hok as [hd hok].
+  rewrite PCUICUnivSubst.subst_instance_cons in hwf.
+  apply wf_tel_head in hwf.
+  destruct (wf_tel_sorted G _ _ ty@[u] _ hwf) as [S0 hT].
+  constructor.
+  2:{ refine (ih _ (S k) _ hwf hok). intros m d hm.
+      destruct (HG m d hm) as [hb hn]. split; [exact hb|exact hn]. }
+  cbn. intros na1 a1 b1 A1 B1 f x ec.
+  pose proof (ea_up_core ty) as E0. rewrite ec in E0. cbn in E0.
+  unfold Er.field_ok in hd. rewrite -E0 in hd.
+  cbn [Er.first_order orb] in hd.
+  destruct (Er.arity_field_ok mdecl k ty) eqn:har.
+  2:{ cbn in hd. rewrite andb_false_r in hd. discriminate hd. }
+  destruct (arity_field_ok_inv _ _ _ har)
+    as (n & a & b & A & B & jP & x0 & n0 & a0 & b0 & j & l & E & hfx & hle & hp & hjl).
+  rewrite -E0 in E. injection E as _ _ _ _ _ ef ex.
+  destruct (nth_error (ind_params mdecl) (jP - k)) as [dp|] eqn:hdp; [|discriminate hp].
+  cbn in hp. injection hp as hp.
+  destruct (HG _ _ hdp) as [_ hn].
+  assert (ek : (k + (jP - k))%nat = jP) by lia. rewrite ek in hn.
+  destruct (nth_error (ind_params mdecl) (jP - k + 1 + j)) as [d2|] eqn:hd2.
+  2:{ apply nth_error_None in hd2. lia. }
+  destruct (HG _ _ hd2) as [hb2 hn2].
+  assert (ek2 : (k + (jP - k + 1 + j))%nat = S (jP + j)) by lia. rewrite ek2 in hn2.
+  destruct (up_core_typed hT) as [sc hc].
+  rewrite up_core_subst_instance ec in hc. cbn in hc.
+  assert (el : ea x@[u] = x@[u]).
+  { eapply (app_arg_literal_e (k := k) hc ef hn).
+    - cbn. rewrite erase_subst_instance hp. cbn. reflexivity.
+    - rewrite hn2. cbn. rewrite hb2. reflexivity.
+    - rewrite erase_subst_instance ex (Er.first_order_subst_instance _ _ _ hfx). exact hfx. }
+  refine (ea_instance_fix _ _ k el _). rewrite ex. exact hfx.
 Qed.
 
 End ErasedFieldRetyping.
