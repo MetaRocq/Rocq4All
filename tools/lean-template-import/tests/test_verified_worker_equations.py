@@ -23,7 +23,7 @@ TIMEOUT = int(os.environ.get("R4A_TIMEOUT", "120"))
 
 PROBE = r"""
 From MetaRocq.Pipeline Require Import Driver.
-From MetaRocq.SafeChecker Require Import TemplateNatWorkerEquation TemplateNatArithmeticBackend TemplateNatBooleanFrameValidation TemplateNatFrameArguments TemplateNatWorkerFunction TemplateNatWorkerBound
+From MetaRocq.SafeChecker Require Import TemplateNatWorkerEquation TemplateNatArithmeticBackend TemplateNatBooleanFrameValidation TemplateNatFrameArguments TemplateNatWorkerFunction TemplateNatWorkerBound TemplateNatWorkerDependencies
  TemplateDirectCheck TemplateDirectEnvCheck TemplateConversion TemplateConversionFoundations.
 From MetaRocq.TemplatePCUIC Require Import TemplateNatLiteralInference TemplateNatBooleanType.
 From MetaRocq.Export Require Import ExportJsonEnv ExportJsonTerm.
@@ -101,6 +101,25 @@ Definition bound_map_probe environment nat bound order subtract mapper :=
  | _,_,_,_,_,_ => p_ret None
  end.
 
+
+Definition dependencies_probe environment nat bound worker order predecessor subtract mapper :=
+ match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
+ ExportJsonTerm.parse_term_file bound, ExportJsonTerm.parse_term_file worker,
+ ExportJsonTerm.parse_term_file order, ExportJsonTerm.parse_term_file predecessor,
+ ExportJsonTerm.parse_term_file subtract, ExportJsonTerm.parse_term_file mapper with
+ | Some env, Some (Ast.tInd ind []), Some bound, Some worker, Some order,
+   Some predecessor, Some subtract, Some mapper =>
+   let levels := TemplateDirectEnvCheck.direct_ext_levels env.(Ast.Env.universes) Monomorphic_ctx in
+   let constraints := TemplateDirectEnvCheck.direct_ext_constraints env.(Ast.Env.universes) Monomorphic_ctx in
+   let universes := TemplateConversion.template_environment_universes (snd env.(Ast.Env.universes))
+    env.(Ast.Env.retroknowledge) (template_quot_names_of env.(Ast.Env.declarations)) in
+   p_bind (arithmetic_worker_dependencies_check env.(Ast.Env.declarations) universes
+    (TemplateDirectEnvCheck.direct_sortb true levels)
+    (TemplateDirectCheck.direct_instanceb levels constraints) ind bound worker order predecessor subtract mapper)
+    (fun answer => p_ret (Some (match answer with Some _ => true | None => false end)))
+ | _,_,_,_,_,_,_,_ => p_ret None
+ end.
+
 Set Extraction Output Directory "extracted".
 
 Definition function_probe environment nat bound zero function :=
@@ -134,7 +153,7 @@ Definition step_probe environment nat bound function rhs :=
     (fun answer => p_ret (Some (match answer with Some _ => true | None => false end)))
  | _,_,_,_,_ => p_ret None
  end.
-Separate Extraction bound_map_probe worker_probe frame_probe function_probe step_probe.
+Separate Extraction dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
 
 """
 
@@ -142,7 +161,9 @@ MAIN = r'''
 let () =
   let read n = Byte_string.read_snapshot Sys.argv.(n) in
   let answer =
-    if Sys.argv.(1) = "--bound-map" then
+    if Sys.argv.(1) = "--dependencies" then
+      WorkerEquationRuntime.dependencies_probe (read 2) (read 3) (read 4) (read 5) (read 6) (read 7) (read 8) (read 9)
+    else if Sys.argv.(1) = "--bound-map" then
       WorkerEquationRuntime.bound_map_probe (read 2) (read 3) (read 4) (read 5) (read 6) (read 7)
     else if Array.length Sys.argv >= 8 then
       WorkerEquationRuntime.frame_probe (read 1) (read 2) (read 3) (read 4) (read 5) (read 6) (read 7)
@@ -154,7 +175,7 @@ let () =
     else WorkerEquationRuntime.worker_probe (read 1) (read 2) (read 3) in
   match answer.Partial.value (Obj.repr ()) with
   | None -> print_endline "PARSE ERROR"; exit 2
-  | Some true -> print_endline (if Array.length Sys.argv = 6 || Sys.argv.(1) = "--bound-map" then "TYPED" else "CERTIFIED")
+  | Some true -> print_endline (if Array.length Sys.argv = 6 || Sys.argv.(1) = "--bound-map" || Sys.argv.(1) = "--dependencies" then "TYPED" else "CERTIFIED")
   | Some false -> print_endline "REJECT"; exit 1
 '''
 
@@ -441,6 +462,24 @@ def worker_signature_cases(base, directory):
     ordered = emit("lam", {"name": 0, "binderInfo": "default", "type": nat_id, "body": ordered})
     order = file("order", ordered)
     subtract = file("subtract", constant("Nat", "sub"))
+    predecessor = file("predecessor", constant("Nat", "pred"))
+    identity = file("identity-predecessor", emit("lam", {"name": 0, "binderInfo": "default",
+        "type": nat_id, "body": right}))
+    projection = file("projection-subtract", emit("lam", {"name": 0, "binderInfo": "default", "type": nat_id,
+        "body": emit("lam", {"name": 0, "binderInfo": "default", "type": nat_id, "body": left})}))
+    for role, target in (("division", ("Nat", "div", "go")), ("remainder", ("Nat", "modCore", "go"))):
+        worker = file(role + "-dependencies", constant(*target))
+        mapper = file(role + "-bound-helper", constant("Nat", "div_rec_fuel_lemma"))
+        inputs = [nat, bound, worker, order, predecessor, subtract, mapper]
+        yield role + "_dependencies", inputs, 0
+        # All wrong functions have real types; equations must deny authorization.
+        for label, position, replacement in (("identity_predecessor", 4, identity),
+            ("projection_subtract", 5, projection),
+            ("wrong_mapper", 6, file(role + "-wrong-mapper", constant("Nat", "lt_succ_self"))),
+            ("wrong_order_type", 3, file(role + "-wrong-order", constant("Nat", "add")))):
+            changed = inputs.copy()
+            changed[position] = replacement
+            yield role + "_dependencies_" + label, changed, 1
     yield "actual_recursive_bound_map", [nat, bound, order, subtract,
         file("recursive-bound", constant("Nat", "div_rec_fuel_lemma"))], 0
     yield "wrong_recursive_bound_map_arity", [nat, bound, order, subtract,
@@ -628,7 +667,7 @@ def main():
                 print(f"{label} {case}: {result.stdout.strip()} ({time.monotonic() - started:.3f}s)", flush=True)
         signatures = {name: (paths, expected) for name, paths, expected in worker_signature_cases(base, directory)}
         for case, (paths, expected) in signatures.items():
-            result = subprocess.run([str(validator), *(["--bound-map"] if "recursive_bound_map" in case else []), str(environment), *(str(p) for p in paths)],
+            result = subprocess.run([str(validator), *(["--dependencies"] if "_dependencies" in case else ["--bound-map"] if "recursive_bound_map" in case else []), str(environment), *(str(p) for p in paths)],
                                     capture_output=True, text=True, timeout=TIMEOUT)
             assert result.returncode == expected, (case, result.returncode, result.stdout, result.stderr)
             assert result.stdout.strip() == ("TYPED" if expected == 0 else "REJECT"), result.stdout

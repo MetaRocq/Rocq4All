@@ -9,7 +9,7 @@ From MetaRocq.Common Require NatLit.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICPrimitiveFree
  PCUICAnnotatedCumulTyping PCUICClosedTyp PCUICConversionChain
  PCUICNatLiteralShape PCUICNatLiteralSyntax PCUICNatLiteralTyping
- PCUICNatArithmetic PCUICNatFuelArithmetic PCUICInstDef PCUICSigmaCalculus
+ PCUICNatArithmetic PCUICNatContinuations PCUICNatFuelArithmetic PCUICInstDef PCUICSigmaCalculus
  PCUICNatBooleanFrame PCUICNatChoice PCUICSubstitution PCUICSubslet PCUICNatBoolean PCUICSubstCongr PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
  PCUICNormalInjectivity PCUICNormalComparisonInduction.
@@ -355,3 +355,41 @@ Proof.
 Qed.
 
 End Workers.
+
+Section HandlerBeta.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+ {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+ {Σ : global_env_ext} {key md} (view : literal_nat_rule_view key md)
+ (found : lookup_env Σ.1 key = Some (InductiveDecl md)).
+
+(** A data-valued handler may consume an opaque SProp argument. Only the
+    surrounding Nat-valued lambda is reduced; the proof is substituted, never
+    inspected or reduced. This is the beta step after finite-frame selection. *)
+Lemma arithmetic_worker_handler_beta Γ P body proof :
+ typing Σ Γ P (tSort sSProp) ->
+ typing Σ (Γ ,, vass arithmetic_proof_binder sSProp P) body (literal_nat_type key) ->
+ typing Σ Γ proof P ->
+ arithmetic_worker_conversion Σ Γ key
+  (Ast.mkApps (Ast.tLambda arithmetic_proof_binder (trans P) (trans body)) [trans proof])
+  (Ast.subst [trans proof] 0 (trans body)).
+Proof.
+ intros source typed argument.
+ pose proof (arithmetic_proof_context Γ P source) as local.
+ pose proof (literal_rule_type_typing _ key md view local found) as result_sorted.
+ assert (function : typing Σ Γ
+   (tLambda arithmetic_proof_binder sSProp Sort.type1 P (literal_nat_type key) body)
+   (tProd arithmetic_proof_binder sSProp Sort.type1 P (literal_nat_type key))).
+ { apply type_Lambda;[now apply arithmetic_proof_domain|exact result_sorted|exact typed]. }
+ assert (converted : convSpec0 typing Σ Γ
+   (tApp arithmetic_proof_binder sSProp Sort.type1 P (literal_nat_type key)
+     (tLambda arithmetic_proof_binder sSProp Sort.type1 P (literal_nat_type key) body) proof)
+   (body{0:=proof}) (literal_nat_type key)).
+ { change (convSpec0 typing Σ Γ
+   (tApp arithmetic_proof_binder sSProp Sort.type1 P (literal_nat_type key)
+     (tLambda arithmetic_proof_binder sSProp Sort.type1 P (literal_nat_type key) body) proof)
+   (body{0:=proof}) ((literal_nat_type key){0:=proof})).
+   apply conv_beta;[now apply arithmetic_proof_domain|exact result_sorted|exact typed|exact argument|exact function]. }
+ apply sq;refine {| worker_conversion_equation := converted |};[reflexivity|].
+ exact (TemplateConversionTranslation.trans_subst body [proof] 0).
+Qed.
+End HandlerBeta.

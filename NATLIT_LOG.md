@@ -580,3 +580,46 @@ by capture-avoiding instantiation of the independently tested Boolean frame.
 The unchanged reference checker certifies both complete open equations. This
 confirms their syntactic compatibility with the real workers, while the
 registration-to-numerical-contract theorem remains to be implemented.
+
+### Joint worker-dependency validation and recursive argument conversion
+
+`TemplateNatWorkerDependencies.v` now validates the dependent worker, its bound
+predicate, the order predicate, the predecessor/subtraction implementations and
+the actual recursive-bound mapper in one frozen-reference computation. The
+predicate checker uses complete inference with the existing exact-erasure guard;
+this is necessary for the actual eta-expanded inductive `Nat.le` predicate.
+Accepted checking yields one Source record retaining every typing, erasure and
+the independently proved predecessor/subtraction laws. Soundness and totality
+are proved from the existing checker resources. The record is a dependency
+certificate, not a division or remainder certificate.
+
+The recursive-call theorem derives subtraction's binary result from those
+executed laws. It constructs the actual dependent bound-map application, retypes
+that unchanged proof at the proposition about the binary difference, and proves
+conversion of the recursive worker call to the call on that difference. No
+numerical inequality follows from proof existence, and no proof body is reduced.
+The Core argument/substitution and application lemmas retain full annotations.
+
+Validation: 38 fresh extracted controls, including both actual dependency sets
+and rejection of an identity predecessor, projection subtraction, wrong-arity
+mapper and non-proposition-valued order function; eight separately checked
+modules; a combined 113-reference assumptions audit without additions; focused
+standard builds and source coverage. These are a new increment beyond the
+preceding signature/bound-map validation counts.
+
+The seven outstanding shortcuts remain disabled. The missing registration
+connection is now the pointwise branch selection: instantiate the independently
+checked Boolean frame and the generic worker equation in the same typed
+context, connect its selected handler application to the recursive-call theorem
+above (or the stopping value), and derive the numerical step contract. The
+existing entry-composition theorem can then be applied. A checked dependency
+record or candidate successor equation alone still cannot enable GMP division.
+
+The canonical positive handler is also typed, including weakening of the two
+surrounding opaque proof arguments under its new order-proof binder. Its erasure
+is the actual lambda containing successor, recursive call, subtraction and the
+six-argument bound mapper in the correct positions. The Nat-valued handler-beta
+lemma substitutes the chosen proof into that lambda without reducing the proof.
+The final 113-reference audit and eight-module kernel check include these
+handler lemmas. The dependent finite-frame branch-selection connection described
+above is still required; no new runtime operator is enabled by this checkpoint.

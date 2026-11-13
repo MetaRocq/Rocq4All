@@ -11,7 +11,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateDirectCheck
  TemplateDirectConversionModel TemplateConversionEnvironmentModel TemplateConversionFoundations
- TemplateConversionSplitInferred TemplateNatArithmeticValidation TemplateNatBooleanFrameValidation.
+ TemplateConversionSplitInferred TemplateNatArithmeticValidation TemplateNatBooleanFrameValidation TemplateNatWorkerFunction.
 From Partial Require Import Util Partial.
 Local Open Scope type_scope.
 
@@ -109,4 +109,38 @@ Proof.
   decl_body decl_type decl_name decl_sort mkApps PCUICAst.mkApp PCUICTerm.mk_app_annot
   PCUICToTemplate.trans aa_name aa_sdom aa_scod aa_dom aa_cod aa_arg].
  try rewrite !AstUtils.mkApps_app;reflexivity.
+Qed.
+
+(** Expose the data-handler syntax, retaining the lifted surrounding proofs
+    and the newly bound order proof in their actual argument positions. *)
+Lemma arithmetic_recursive_handler_erasure key bound order subtract zero worker mapper a b fuel hy hf :
+ trans (arithmetic_worker_positive_handler (key := key) bound order subtract zero
+    worker mapper a b fuel hy hf) =
+ Ast.tLambda arithmetic_proof_binder
+  (arithmetic_raw_call (trans order) (Ast.tNat (mkInd key 0) b) (Ast.tNat (mkInd key 0) a))
+  (Ast.mkApps (Ast.tConstruct (mkInd key 0) 1 [])
+   [Ast.mkApps (trans worker)
+    [Ast.tNat (mkInd key 0) b;Ast.lift 1 0 (trans hy);Ast.tNat (mkInd key 0) fuel;
+     arithmetic_raw_call (trans subtract) (Ast.tNat (mkInd key 0) a) (Ast.tNat (mkInd key 0) b);
+     Ast.mkApps (trans mapper)
+      [Ast.tNat (mkInd key 0) a;Ast.tNat (mkInd key 0) b;Ast.tNat (mkInd key 0) fuel;
+       Ast.lift 1 0 (trans hy);Ast.tRel 0;Ast.lift 1 0 (trans hf)]]]).
+Proof.
+ unfold arithmetic_worker_positive_handler;cbn zeta.
+ match goal with |- _ = ?expected =>
+ change (Ast.tLambda arithmetic_proof_binder
+  (trans (arithmetic_predicate_call key order (tNat (mkInd key 0) b) (tNat (mkInd key 0) a)))
+  (Ast.mkApps (Ast.tConstruct (mkInd key 0) 1 [])
+   [trans (arithmetic_worker_recursive_call (key := key) bound order subtract zero worker mapper
+     (tNat (mkInd key 0) a) (tNat (mkInd key 0) b) (tNat (mkInd key 0) fuel)
+     (lift0 1 hy) (tRel 0) (lift0 1 hf))]) = expected)
+ end.
+ unfold arithmetic_worker_recursive_call.
+ rewrite arithmetic_worker_application_erasure.
+ rewrite arithmetic_recursive_bound_application_erasure.
+ rewrite arithmetic_call_erasure.
+ unfold arithmetic_predicate_call,arithmetic_apply,arithmetic_raw_call.
+ cbn [trans].
+ rewrite !TemplateConversionTranslation.trans_lift.
+ rewrite !AstUtils.mkApps_app;reflexivity.
 Qed.

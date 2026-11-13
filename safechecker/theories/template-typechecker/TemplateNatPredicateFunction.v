@@ -21,14 +21,14 @@ From MetaRocq.Template Require Import AstUtils.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversionFoundations TemplateConversionSplitTotality.
 
-From MetaRocq.SafeChecker Require Import TemplateNatArithmeticValidation TemplateConversionEnvironmentModel TemplateConversionSplitInferred.
+From MetaRocq.SafeChecker Require Import TemplateNatArithmeticValidation TemplateNatBooleanFrameValidation TemplateConversionEnvironmentModel TemplateConversionSplitInferred.
 Definition arithmetic_raw_predicate_type ind :=
  Ast.tProd arithmetic_raw_binder (arithmetic_raw_nat ind)
   (Ast.tProd arithmetic_raw_binder (arithmetic_raw_nat ind) (Ast.tSort sSProp)).
 Definition arithmetic_predicate_function_check declarations universes (valid_sort : sort -> bool) valid_instance ind raw_function :=
  if valid_sort sSProp then
  direct_check declarations universes []
-  (template_direct_infer declarations universes valid_sort valid_instance raw_function [])
+  (arithmetic_frame_infer declarations universes valid_sort valid_instance raw_function [])
   (arithmetic_raw_predicate_type ind)
  else p_ret None.
 
@@ -62,9 +62,10 @@ Proof.
  pose proof (completed_direct_environment_contract wfΣ declarations translated) as environment.
  pose proof (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated) as comparison.
  assert (inferred : direct_inference_correct (Σ := Σ) [] raw_function
-    (template_direct_infer declarations (template_universes Σ)
+    (arithmetic_frame_infer declarations (template_universes Σ)
       valid_sort valid_instance raw_function [])).
- { eapply template_direct_infer_correct; eauto. constructor. }
+ { exact (arithmetic_frame_infer_correct wfΣ hInj hHeads hNorm hComparison translated
+    valid_sort valid_instance sorts instances [] raw_function localenv_nil). }
  assert (sorted : typing Σ [] (arithmetic_predicate_binary_type key) (tSort Sort.type1)).
  { apply (arithmetic_predicate_binary_sorted view found sprop_valid). constructor. }
  change (arithmetic_raw_predicate_type (mkInd key 0)) with (trans (arithmetic_predicate_binary_type key)).

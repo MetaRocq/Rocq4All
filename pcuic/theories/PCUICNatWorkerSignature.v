@@ -8,7 +8,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICNatArithmetic
  PCUICNatPredicates PCUICNatContinuations PCUICNatChoice PCUICNatLiteralShape
  PCUICNatLiteralSyntax PCUICNatLiteralTyping PCUICWeakeningTyp PCUICLiftSubst PCUICAnnotatedCumulTyping
- PCUICSigmaCalculus PCUICAnnotatedSpine PCUICAnnotatedBeta PCUICWfUniverses PCUICTelescopeType PCUICClosedTyp PCUICCtxInst PCUICSubslet PCUICSubstCongr.
+ PCUICNatDependentArguments PCUICSigmaCalculus PCUICAnnotatedSpine PCUICAnnotatedBeta PCUICWfUniverses PCUICTelescopeType PCUICClosedTyp PCUICCtxInst PCUICSubslet PCUICSubstCongr.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICContextSelfInstantiation PCUICInstConv.
 
@@ -248,6 +248,39 @@ Proof.
  pose proof (arithmetic_worker_prefix_arguments Γ y hy fuel x local ty thy tf tx) as four.
  constructor;[exact four|].
  change (typing Σ Γ hf (subst0 [x;fuel;hy;y] (arithmetic_predicate_call key bound (tRel 0) (tRel 1)))).
+ rewrite arithmetic_worker_predicate_substitution.
+ change (typing Σ Γ hf (arithmetic_predicate_call key bound (lift0 0 x) (lift0 0 fuel))).
+ now rewrite !lift0_p.
+Qed.
+
+(** Changing the dividend by a certified data conversion transports the
+    dependent bound argument unchanged. Its proof body is never inspected. *)
+Lemma arithmetic_worker_input_conversion Γ y hy fuel x x' hf :
+ wf_local Σ Γ ->
+ typing Σ Γ y (literal_nat_type key) ->
+ typing Σ Γ hy (arithmetic_predicate_call key bound zero y) ->
+ typing Σ Γ fuel (literal_nat_type key) ->
+ convSpec0 typing Σ Γ x x' (literal_nat_type key) ->
+ typing Σ Γ hf (arithmetic_predicate_call key bound x fuel) ->
+ conv_subslet (Σ := Σ) Γ [hf;x;fuel;hy;y] [hf;x';fuel;hy;y]
+  (arithmetic_worker_signature_context key bound zero).
+Proof.
+ intros local ty thy tf converted thf.
+ pose proof (conv_typing wfΣ _ _ _ _ converted) as [tx tx'].
+ pose proof (arithmetic_worker_prefix_arguments Γ y hy fuel x local ty thy tf tx) as prefix.
+ pose proof (subslet_ass_inv prefix) as [three _].
+ pose proof (conv_subslet_refl three) as related.
+ assert (four : conv_subslet (Σ := Σ) Γ [x;fuel;hy;y] [x';fuel;hy;y]
+  (List.skipn 1 (arithmetic_worker_signature_context key bound zero))).
+ { apply conv_subslet_ass;[exact related|exact tx|exact tx'|exact converted]. }
+ pose proof arithmetic_worker_signature_context_wf as source.
+ destruct (All_local_env_tip source).2 as [_ [s [sorted _]]].
+ eapply (arithmetic_dependent_argument_sort wfΣ
+  Γ (List.skipn 1 (arithmetic_worker_signature_context key bound zero))
+  [x;fuel;hy;y] [x';fuel;hy;y] arithmetic_proof_binder sSProp s
+  (arithmetic_worker_bound key bound) hf local sorted four).
+ change (typing Σ Γ hf (subst0 [x;fuel;hy;y]
+  (arithmetic_predicate_call key bound (tRel 0) (tRel 1)))).
  rewrite arithmetic_worker_predicate_substitution.
  change (typing Σ Γ hf (arithmetic_predicate_call key bound (lift0 0 x) (lift0 0 fuel))).
  now rewrite !lift0_p.
