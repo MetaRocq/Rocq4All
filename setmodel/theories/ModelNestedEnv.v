@@ -1638,7 +1638,12 @@ Qed.
     the block compiled with it, plus the replay conjunct [mvp_tbl_okb].
     The run 15 gate and interpretation are kept as [mvp_env_okb_n_r15] and
     [genv_checked_n_r15]. *)
-Definition mvp_ft_of : NestedMvpCompile.mvp_ftab := {| NestedMvpCompile.mvp_ftl := ncs |}.
+(* Run 23 (ruling 1b): the table's [nc_iirr] flag is the oracle's FAS flag
+   [mvp_fasb], false in every oracle record before run 23 (so every arm
+   keeps its replay), true only at [mvp_orc_fas], i.e. in the [_n] arm
+   [mvp_nested_f_okb]. *)
+Definition mvp_ft_of : NestedMvpCompile.mvp_ftab :=
+  {| NestedMvpCompile.mvp_ftl := ncs ; NestedMvpCompile.mvp_ftx := @NestedMvpInfer.mvp_fasb orc |}.
 
 (** Run 17 (M3a): the replay conjunct is the per-field [mvp_tbl_fok]
     (replay under the closed earlier-field domains); the run 16 arm is kept

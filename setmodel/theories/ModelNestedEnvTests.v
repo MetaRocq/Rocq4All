@@ -3824,7 +3824,7 @@ Module ModelNestedEnvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Definition r17_cert := nc_seq nc_beta (nc_seq (nc_fun (nc_fun (nc_fun nc_delta)))
     (nc_seq (nc_fun (nc_fun nc_beta)) (nc_seq (nc_fun nc_beta) (nc_seq nc_beta nc_beta)))).
   Definition r17_ncs := [(r17_sf (r17_key r17_M3a), r17_cert)].
-  Definition r17_ft ncs := {| mvp_ftl := ncs |}.
+  Definition r17_ft ncs := {| mvp_ftl := ncs ; mvp_ftx := false |}.
 
   (** The per-field replay accepts the field the run 16 replay refuses. *)
   Example r17_M3a_tbl :

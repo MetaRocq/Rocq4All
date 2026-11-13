@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** Run 23, step (1a): tests of the type-level [conv_up_Ind] conversion
+(** Run 23, steps (1a) and (1b, below): tests of the type-level [conv_up_Ind] conversion
     case [NestedMvpConv.mvp_cv_upind], read only at an oracle with the mode
     flag [mvp_fasb] on ([mvp_orc_fas]).  The container is the constraint-free
     polymorphic [polybox@{u} (A : Type@{u}) : Type@{u} := pbx : A -> polybox A]
@@ -59,5 +59,43 @@ Module ModelNestedUpIndTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   (** The pinned identical argument ([up_shape_id]) is accepted as well. *)
   Example upind_same_arg :
     cv (mvp_orc_fas orc_ok) (vpb_env irr) s1 (pb nmc_uset nmc_nat) (pb ut1 nmc_nat) = true.
+  Proof. vm_compute. reflexivity. Qed.
+  (** ** Step (1b): [conv_Construct_irr] then ι ([NestedMvpNorm.nc_iirr]),
+      read only at the flag [mvp_nirr] on.  The redex is a match at the
+      predicate instance [Type1] and parameter [tUp Set Type1 nat] on the
+      node [pbx@{Set} nat t]. *)
+  Definition an : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.
+  Definition pbx (u : Universe.t) (a t : term) := tConstruct (mkInd polybox_name 0) 0 [u] [a; t].
+  Definition iredex (pu : Universe.t) (pp : term) (c : term) :=
+    tCase (mk_case_info (mkInd polybox_name 0) 1 Relevant)
+      {| pparams := [pp]; pindices := []; psort := Sort.type0; puinst := [pu];
+         pcontext := [vass an Sort.type0 (pb pu pp)]; preturn := nmc_nat |}
+      c [mk_branch [vass an Sort.type0 (tRel 0)] (tRel 0)].
+  Definition nr (fl : mvp_nfl) v c t := mvp_nred (nfl := fl) (lookup_global (vpb_env v)) c t.
+
+  Example iirr_accept :
+    (nr mvp_nfl_on irr nc_iirr (iredex ut1 upnat (pbx nmc_uset nmc_nat (tRel 7))),
+     nr mvp_nfl_off irr nc_iirr (iredex ut1 upnat (pbx nmc_uset nmc_nat (tRel 7))),
+     nr mvp_nfl_on irr nc_iota (iredex ut1 upnat (pbx nmc_uset nmc_nat (tRel 7))))
+    = (Some (tRel 7), None, None).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** Refused neighbours at the flag on: no variance; [Invariant]; a
+      predicate parameter that is not the node's under one lift; a moved
+      field type that is not a lift of the old one. *)
+  Example iirr_refuse :
+    (nr mvp_nfl_on None nc_iirr (iredex ut1 upnat (pbx nmc_uset nmc_nat (tRel 7))),
+     nr mvp_nfl_on (Some [Variance.Invariant]) nc_iirr (iredex ut1 upnat (pbx nmc_uset nmc_nat (tRel 7))),
+     nr mvp_nfl_on irr nc_iirr (iredex ut1 polybox_nat (pbx nmc_uset nmc_nat (tRel 7))),
+     nr mvp_nfl_on irr nc_iirr (iredex ut1 (tUp Sort.type0 Sort.type1 polybox_nat) (pbx nmc_uset nmc_nat (tRel 7))))
+    = (None, None, None, None).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** The same instance (no move) also replays (variance-free positions are
+      equal), and agrees with the plain ι step. *)
+  Example iirr_same :
+    (nr mvp_nfl_on irr nc_iirr (iredex nmc_uset nmc_nat (pbx nmc_uset nmc_nat (tRel 7))),
+     nr mvp_nfl_off irr nc_iota (iredex nmc_uset nmc_nat (pbx nmc_uset nmc_nat (tRel 7))))
+    = (Some (tRel 7), Some (tRel 7)).
   Proof. vm_compute. reflexivity. Qed.
 End ModelNestedUpIndTests.
