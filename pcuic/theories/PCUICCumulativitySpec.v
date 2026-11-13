@@ -1102,6 +1102,115 @@ Definition ind_var (i : inductive) (mdecl : mutual_inductive_body) (idecl : one_
     : option (list Variance.t) :=
   if ind_movable i mdecl idecl then mdecl.(ind_variance) else None.
 
+(** * Phase 2: covariant movable blocks and the coercion node [tUpI]
+    (TO_REVIEW notes 167 and 168). *)
+
+(** A field of a covariant movable block: a field of a movable block, or a
+    field whose erased type is a sort. *)
+Definition cov_field_ok (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
+    (k : nat) (ty : term) : bool :=
+  field_ok own i mdecl k ty
+  || match ea ty with tSort _ => true | _ => false end.
+
+Fixpoint cov_fields_ok (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
+    (k : nat) (tel : context) : bool :=
+  match tel with
+  | [] => true
+  | d :: tel =>
+    match d.(decl_body) with
+    | None => cov_field_ok own i mdecl k d.(decl_type)
+    | Some _ => false
+    end && cov_fields_ok own i mdecl (S k) tel
+  end.
+
+Definition ctor_cov (own : bool) (i : inductive) (mdecl : mutual_inductive_body)
+    (cdecl : constructor_body) : bool :=
+  cov_fields_ok own i mdecl 0 (List.rev cdecl.(cstr_args))
+  && forallb (index_ok mdecl #|cdecl.(cstr_args)|) cdecl.(cstr_indices).
+
+Definition ind_cov_movable (i : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) : bool :=
+  if eta_record idecl then false else
+  if isCoFinite mdecl.(ind_finite) then false else
+  match idecl.(ind_projs) with
+  | [] =>
+    movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+    && forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices)
+    && forallb (ctor_cov (own_params mdecl idecl) i mdecl) idecl.(ind_ctors)
+  | _ :: _ => false
+  end.
+
+Definition ind_cov (i : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) : option (list Variance.t) :=
+  if ind_cov_movable i mdecl idecl then mdecl.(ind_variance) else None.
+
+Definition cmp_universe_variance_cov (eq leq : Universe.t -> Universe.t -> Prop) v u u' :=
+  match v with
+  | Variance.Covariant => leq u u'
+  | _ => eq u u'
+  end.
+
+Definition cmp_universe_instance_cov `{checker_flags} (Σ : global_env_ext) v u u' :=
+  Forall3 (cmp_universe_variance_cov (eq_universe Σ) (leq_universe Σ)) v u u'.
+
+(** The target argument of one telescope entry: [tyu] and [tyu'] are the
+    entry's type in the telescope at the source and at the target instance,
+    [Tu] is [tyu] at the earlier SOURCE arguments.  A sort entry is raised by
+    [tUp], an arity entry by [tUpA], any other entry is kept. *)
+Definition up_entry (tyu tyu' Tu a : term) : term :=
+  match ea tyu, ea tyu' with
+  | tSort s, tSort s' => if eqb s s' then a else tUp s s' a
+  | tProd _ _ _ (tRel _) (tSort s), tProd _ _ _ (tRel _) (tSort s') =>
+    if eqb s s' then a else
+    match Tu with tProd _ _ _ _ _ => tUpA Tu s' a | _ => a end
+  | _, _ => a
+  end.
+
+Fixpoint up_tel (tel tel' : context) (pre : list term) (args : list term) : list term :=
+  match tel, tel', args with
+  | d :: tel, d' :: tel', a :: args =>
+    up_entry d.(decl_type) d'.(decl_type) (subst pre 0 d.(decl_type)) a
+      :: up_tel tel tel' (a :: pre) args
+  | _, _, _ => args
+  end.
+
+Definition ind_up_args mdecl idecl u u' args :=
+  up_tel (List.rev (ind_telescope mdecl idecl u)) (List.rev (ind_telescope mdecl idecl u')) [] args.
+
+Definition cov_coerce i mdecl (u u' : Instance.t) (pars : list term) (k : nat) (ty y : term) :=
+  match ea ty with
+  | tSort l =>
+    let s := subst_instance_sort u l in let s' := subst_instance_sort u' l in
+    if eqb s s' then y else tUp s s' y
+  | e => if own_occurrence i mdecl k e then tUpI i u u' pars y else y
+  end.
+
+Definition ctor_field_type cdecl k :=
+  match nth_error (List.rev cdecl.(cstr_args)) k with Some d => d.(decl_type) | None => tRel 0 end.
+
+Definition ctor_up_fields i mdecl cdecl u u' pars (fields : list term) :=
+  mapi (fun k y => cov_coerce i mdecl u u' pars k (ctor_field_type cdecl k) y) fields.
+
+Definition case_down_predicate (ci : case_info) mdecl u u' args (p : predicate term) :=
+  let pars := firstn mdecl.(ind_npars) args in
+  let idx := skipn mdecl.(ind_npars) args in
+  let m := #|idx| in
+  {| pparams := pars; pindices := idx; psort := p.(psort); puinst := u;
+     pcontext := p.(pcontext);
+     preturn := subst [tUpI ci.(ci_ind) u u'
+                         (map (lift0 (S m)) pars ++ List.rev (map tRel (seq 1 m))) (tRel 0)]
+                      0 (lift 1 1 p.(preturn)) |}.
+
+Definition case_down_branch (ci : case_info) mdecl u u' pars cdecl (br : branch term) :=
+  let q := #|cdecl.(cstr_args)| in
+  {| bcontext := br.(bcontext);
+     bbody := subst (List.rev (ctor_up_fields ci.(ci_ind) mdecl cdecl u u' (map (lift0 q) pars)
+                                 (List.rev (map tRel (seq 0 q)))))
+                    0 (lift q q br.(bbody)) |}.
+
+Definition case_down_branches (ci : case_info) mdecl idecl u u' args brs :=
+  map2 (case_down_branch ci mdecl u u' (firstn mdecl.(ind_npars) args)) idecl.(ind_ctors) brs.
+
 (** [up_shape a b]: [b] is [a], or [a] under one explicit lift.  It relates
     the arguments of the two nodes of [conv_up_Ind] (TO_REVIEW note 118). *)
 Inductive up_shape : term -> term -> Type :=

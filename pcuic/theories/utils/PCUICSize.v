@@ -41,6 +41,7 @@ Fixpoint size t : nat :=
   | tEvar ev args => S (list_size size args)
   | tUp _ _ A => S (size A)
   | tUpA T _ f => S (size T + size f)
+  | tUpI _ _ _ args t => S (list_size size args + size t)
   | tLambda na _ _ T C M => S (size T + size C + size M)
   | tApp _ _ _ A B u v => S (size A + size B + size u + size v)
   | tProd na _ _ A B => S (size A + size B)

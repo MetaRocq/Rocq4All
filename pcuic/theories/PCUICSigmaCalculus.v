@@ -129,6 +129,7 @@ Fixpoint rename (f : renamingT) t : term :=
   | tEvar ev args => tEvar ev (List.map (rename f) args)
   | tUp s s' A => tUp s s' (rename f A)
   | tUpA T s' g => tUpA (rename f T) s' (rename f g)
+  | tUpI i u u' args t => tUpI i u u' (List.map (rename f) args) (rename f t)
   | tLambda na sA sB T C M =>
       tLambda na sA sB (rename f T) (rename (shiftn 1 f) C) (rename (shiftn 1 f) M)
   | tApp na sA sB A B u v =>
@@ -528,6 +529,7 @@ Fixpoint inst s u :=
   | tEvar ev args => tEvar ev (List.map (inst s) args)
   | tUp s0 s1 A => tUp s0 s1 (inst s A)
   | tUpA T s1 f => tUpA (inst s T) s1 (inst s f)
+  | tUpI i u u' args t => tUpI i u u' (List.map (inst s) args) (inst s t)
   | tLambda na sA sB T C M =>
       tLambda na sA sB (inst s T) (inst (up 1 s) C) (inst (up 1 s) M)
   | tApp na sA sB A B u v =>

@@ -28,6 +28,7 @@ Fixpoint erase_annotations (t : term) : term :=
   | tSort s => tSort s
   | tUp _ _ A => erase_annotations A
   | tUpA _ _ f => erase_annotations f
+  | tUpI _ _ _ _ t => erase_annotations t
   | tProd na _ _ A B =>
       tProd na er_sort er_sort (erase_annotations A) (erase_annotations B)
   | tLambda na _ _ A _ b =>

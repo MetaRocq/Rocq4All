@@ -191,6 +191,8 @@ Module PrintTermTree.
     | tSort s => string_of_sort s
     | tUp s s' A => "Up(" ^ string_of_sort s ^ "," ^ string_of_sort s' ^ "," ^ print_term Γ top false A ^ ")"
     | tUpA T s' f => "UpA(" ^ print_term Γ top false T ^ "," ^ string_of_sort s' ^ "," ^ print_term Γ top false f ^ ")"
+    | tUpI i u u' args t => "UpI(" ^ string_of_inductive i ^ print_universe_instance u ^ print_universe_instance u'
+        ^ "," ^ print_list (print_term Γ top false) " " args ^ "," ^ print_term Γ top false t ^ ")"
     | tProd na _ _ dom codom =>
       let na' := fresh_name Σ Γ na.(binder_name) (Some dom) in
       parens top

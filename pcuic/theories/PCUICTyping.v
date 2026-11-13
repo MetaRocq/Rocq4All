@@ -307,6 +307,20 @@ Inductive typing `{checker_flags} {gc : GuardChecker} : forall (Σ : global_env_
     Σ ;;; Γ |- arity_up (tProd na sA sB A B) s' : tSort sU ->
     Σ ;;; Γ |- tUpA (tProd na sA sB A B) s' f : arity_up (tProd na sA sB A B) s'
 
+(** The covariant coercion (TO_REVIEW note 167).  A node [t] of a covariant
+    movable block at the instance [u] is read at the instance [u'], above [u]
+    at the covariant positions and equal to it elsewhere; the target arguments
+    are computed by [ind_up_args].  The last premise types the target. *)
+| type_UpI : forall Σ Γ i u u' args t mdecl idecl v s,
+    declared_inductive Σ i mdecl idecl ->
+    ind_cov i mdecl idecl = Some v ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+    cmp_universe_instance_cov Σ v u u' ->
+    Σ ;;; Γ |- t : tInd i u args ->
+    Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s ->
+    Σ ;;; Γ |- tUpI i u u' args t : tInd i u' (ind_up_args mdecl idecl u u' args)
+
 where " Σ ;;; Γ |- t : T " := (typing Σ Γ t T)
 and "'wf_local' Σ Γ " := (All_local_env (lift_typing1 (typing Σ)) Γ).
 Derive Signature for typing.
@@ -521,6 +535,8 @@ Proof.
   - match goal with H1 : size, H2 : size |- _ => exact (S (Nat.max H1 H2)) end.
   (* type_UpA *)
   - match goal with H1 : size, H2 : size, H3 : size |- _ => exact (S (Nat.max H1 (Nat.max H2 H3))) end.
+  (* type_UpI: the coerced term and the target type *)
+  - match goal with H1 : size, H2 : size |- _ => exact (S (Nat.max H1 H2)) end.
 Defined.
 
 Lemma typing_size_pos `{checker_flags} {gc : GuardChecker} {Σ Γ t T} (d : Σ ;;; Γ |- t : T) : typing_size d > 0.
@@ -1110,10 +1126,23 @@ Lemma typing_ind_env_app_size `{cf : checker_flags} {gc : GuardChecker} :
        P Σ Γ (arity_up (tProd na sA sB A B)  s') (tSort sU) ->
        P Σ Γ (tUpA (tProd na sA sB A B) s' f) (arity_up (tProd na sA sB A B) s')) ->
 
+   (* type_UpI *)
+   (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) i u u' args t mdecl idecl v s,
+       PΓ Σ Γ ->
+       declared_inductive Σ i mdecl idecl ->
+       ind_cov i mdecl idecl = Some v ->
+       consistent_instance_ext Σ mdecl.(ind_universes) u ->
+       consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+       cmp_universe_instance_cov Σ v u u' ->
+       Σ ;;; Γ |- t : tInd i u args -> P Σ Γ t (tInd i u args) ->
+       Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s ->
+       P Σ Γ (tInd i u' (ind_up_args mdecl idecl u u' args)) (tSort s) ->
+       P Σ Γ (tUpI i u u' args t) (tInd i u' (ind_up_args mdecl idecl u u' args))) ->
+
       env_prop P Pj PΓ.
 Proof.
   intros P Pj Pdecl PΓ.
-  intros Xj XΓ X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13 XUp XRaise XLower XUpA Σ wfΣ Γ t T H.
+  intros Xj XΓ X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13 XUp XRaise XLower XUpA XUpI Σ wfΣ Γ t T H.
   (* NOTE (Danil): while porting to 8.9, I had to split original "pose" into 2 pieces,
     otherwise it takes forever to execure the "pose", for some reason *)
   pose proof (@Fix_F { Σ & { wfΣ : wf Σ.1 & { Γ & { t & { T & Σ ;;; Γ |- t : T }}}}}) as p0.
@@ -1135,7 +1164,7 @@ Proof.
   intros (Σ & wfΣ & Γ & t & t0 & H). simpl.
   intros IH. simpl in IH.
   split.
-  - clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13 XUp XRaise XLower XUpA.
+  - clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13 XUp XRaise XLower XUpA XUpI.
     destruct Σ as [Σ φ].
     red. cbn. do 2 red in wfΣ. cbn in wfΣ.
     destruct Σ as [univs Σ]; cbn in *.
@@ -1391,7 +1420,7 @@ Proof.
         eapply (X14 _ _ _  H). simpl. lia.
         eapply (X14 _ _ _  H0). simpl. lia.
 
-    -- clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X11 X12 X13 XUp XRaise XLower XUpA.
+    -- clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X11 X12 X13 XUp XRaise XLower XUpA XUpI.
         eapply X10; eauto; clear X10. simpl in *.
         * assert(forall Γ0 (t T : term) (Hty : Σ;;; Γ0 |- t : T),
                   typing_size Hty <
@@ -1440,7 +1469,7 @@ Proof.
           ++ split; [eapply X with (Hty := p.1)|eapply X with (Hty := p.2)]; cbn; lia.
           ++ apply IHa2. intros. eapply X with (Hty := Hty). cbn. lia.
 
-    -- clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X12 X13 XUp XRaise XLower XUpA.
+    -- clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X12 X13 XUp XRaise XLower XUpA XUpI.
         eapply X11; eauto; clear X11. simpl in *.
         * assert(forall Γ0 (t T : term) (Hty : Σ;;; Γ0 |- t : T),
                   typing_size Hty <
@@ -1481,7 +1510,7 @@ Proof.
 
     (* [type_Prim]: the components of an array are typing premises, and the
        hypothesis asks for them under [P]. *)
-    -- clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X13 XUp XRaise XLower XUpA.
+    -- clear X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X13 XUp XRaise XLower XUpA XUpI.
        eapply X12; eauto; clear X12. simpl in X14.
        match goal with h : primitive_typing_hyps _ _ _ _ |- _ => generalize dependent h end.
        intros h X14; destruct h as [i|f|s|arr wfl hty hdef hvals]; cbn in X14; constructor; auto.
@@ -1503,6 +1532,7 @@ Proof.
     -- eapply XRaise; eauto; unshelve eapply X14; simpl; eauto; lia.
     -- eapply XLower; eauto; unshelve eapply X14; simpl; eauto; lia.
     -- eapply XUpA; eauto; unshelve eapply X14; simpl; eauto; lia.
+    -- eapply XUpI; eauto; unshelve eapply X14; simpl; eauto; lia.
 Qed.
 
 Lemma typing_ind_env `{cf : checker_flags} {gc : GuardChecker} :
@@ -1736,10 +1766,23 @@ Lemma typing_ind_env `{cf : checker_flags} {gc : GuardChecker} :
        P Σ Γ (arity_up (tProd na sA sB A B)  s') (tSort sU) ->
        P Σ Γ (tUpA (tProd na sA sB A B) s' f) (arity_up (tProd na sA sB A B) s')) ->
 
+   (* type_UpI *)
+   (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) i u u' args t mdecl idecl v s,
+       PΓ Σ Γ ->
+       declared_inductive Σ i mdecl idecl ->
+       ind_cov i mdecl idecl = Some v ->
+       consistent_instance_ext Σ mdecl.(ind_universes) u ->
+       consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+       cmp_universe_instance_cov Σ v u u' ->
+       Σ ;;; Γ |- t : tInd i u args -> P Σ Γ t (tInd i u args) ->
+       Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s ->
+       P Σ Γ (tInd i u' (ind_up_args mdecl idecl u u' args)) (tSort s) ->
+       P Σ Γ (tUpI i u u' args t) (tInd i u' (ind_up_args mdecl idecl u u' args))) ->
+
        env_prop P Pj PΓ.
 Proof.
   intros P Pj Pdecl PΓ; unfold env_prop.
-  intros Xj XΓ X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13 XUp XRaise XLower XUpA Σ wfΣ Γ t T H.
+  intros Xj XΓ X X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13 XUp XRaise XLower XUpA XUpI Σ wfΣ Γ t T H.
   apply typing_ind_env_app_size; eauto.
 Qed.
 

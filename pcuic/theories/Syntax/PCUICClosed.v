@@ -187,6 +187,7 @@ Proof.
     rw Nat.add_assoc in b.
     rw (Nat.add_comm k #|m|) in b.
     rw b //.
+  - f_equal; [|now rw IHt]. solve_all.
 Qed.
 
 Lemma closedn_subst s k k' t :
@@ -232,6 +233,7 @@ Proof.
     do 3 (f_equal; intuition eauto).
   - unfold test_def, map_def. simpl.
     do 3 (f_equal; intuition eauto).
+  - rw IHt. f_equal. solve_all.
 Qed.
 
 Lemma closedn_ctx_tip n (d : context_decl) : closedn_ctx n [d] = closed_decl n d.

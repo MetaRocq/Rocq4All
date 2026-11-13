@@ -24,6 +24,8 @@ Fixpoint annotation_skeleton (t : term) : term :=
   (* [trans] erases an arity lift too; the guard strips it where it
      compares with variables (TO_REVIEW note 92). *)
   | tUpA _ _ f => annotation_skeleton f
+  (* and a covariant coercion (TO_REVIEW note 167) *)
+  | tUpI _ _ _ _ t => annotation_skeleton t
   | tProd na _ _ A B => tProd na Sort.type0 Sort.type0 (annotation_skeleton A) (annotation_skeleton B)
   | tLambda na _ _ A _ b => tLambda na Sort.type0 Sort.type0 (annotation_skeleton A) (tSort Sort.type0) (annotation_skeleton b)
   | tLetIn na _ b A t _ => tLetIn na Sort.type0 (annotation_skeleton b) (annotation_skeleton A) (annotation_skeleton t) (tSort Sort.type0)

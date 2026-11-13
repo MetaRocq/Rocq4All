@@ -316,7 +316,13 @@ Abbreviation test_branches_k p test k brs :=
      with [T = Π Δ. tSort s] a syntactic arity with at least one binder and
      [leq_sort s s'], it has type [arity_up T s' = Π Δ. tSort s'].  Its empty
      telescope instance is [tUp s s' f].  It binds nothing.  It is the last
-     constructor so that positional patterns on [term] keep their meaning. *).
+     constructor so that positional patterns on [term] keep their meaning. *)
+| tUpI (ind : inductive) (u u' : Instance.t) (args : list term) (t : term)
+  (* [tUpI ind u u' args t] is the covariant coercion of a node of a
+     covariant movable block (TO_REVIEW note 167): for [t : tInd ind u args]
+     it has type [tInd ind u' args'], with [args'] computed from [args] by
+     [ind_up_args].  It binds nothing.  It is the last constructor so that
+     positional patterns on [term] keep their meaning. *).
 
 Derive NoConfusion for term.
 
@@ -408,6 +414,7 @@ Fixpoint lift n k t : term :=
   | tEvar ev args => tEvar ev (List.map (lift n k) args)
   | tUp s s' A => tUp s s' (lift n k A)
   | tUpA T s' f => tUpA (lift n k T) s' (lift n k f)
+  | tUpI i u u' args t => tUpI i u u' (List.map (lift n k) args) (lift n k t)
   | tLambda na sA sB T C M =>
       tLambda na sA sB (lift n k T) (lift n (S k) C) (lift n (S k) M)
   | tApp na sA sB A B u v =>
@@ -451,6 +458,7 @@ Fixpoint subst s k u :=
   | tEvar ev args => tEvar ev (List.map (subst s k) args)
   | tUp s0 s1 A => tUp s0 s1 (subst s k A)
   | tUpA T s1 f => tUpA (subst s k T) s1 (subst s k f)
+  | tUpI i u u' args t => tUpI i u u' (List.map (subst s k) args) (subst s k t)
   | tLambda na sA sB T C M =>
       tLambda na sA sB (subst s k T) (subst s (S k) C) (subst s (S k) M)
   | tApp na sA sB A B u v =>
@@ -491,6 +499,7 @@ Fixpoint closedn k (t : term) : bool :=
   | tEvar ev args => List.forallb (closedn k) args
   | tUp _ _ A => closedn k A
   | tUpA T _ f => closedn k T && closedn k f
+  | tUpI _ _ _ args t => forallb (closedn k) args && closedn k t
   | tProd _ _ _ T M => closedn k T && closedn (S k) M
   | tLambda _ _ _ T C M => closedn k T && closedn (S k) C && closedn (S k) M
   | tApp _ _ _ A B u v =>
@@ -538,6 +547,7 @@ Fixpoint nlict (t : term) : bool :=
   | tEvar ev args => List.forallb nlict args
   | tUp _ _ A => nlict A
   | tUpA T _ f => nlict T && nlict f
+  | tUpI _ _ _ args t => forallb nlict args && nlict t
   | tProd _ _ _ T M => nlict T && nlict M
   | tLambda _ _ _ T C M => nlict T && nlict C && nlict M
   | tApp _ _ _ A B u v => nlict A && nlict B && nlict u && nlict v
@@ -568,6 +578,7 @@ Fixpoint noccur_between k n (t : term) : bool :=
   | tEvar ev args => List.forallb (noccur_between k n) args
   | tUp _ _ A => noccur_between k n A
   | tUpA T _ f => noccur_between k n T && noccur_between k n f
+  | tUpI _ _ _ args t => forallb (noccur_between k n) args && noccur_between k n t
   | tProd _ _ _ T M => noccur_between k n T && noccur_between (S k) n M
   | tLambda _ _ _ T C M =>
       noccur_between k n T && noccur_between (S k) n C && noccur_between (S k) n M
@@ -607,6 +618,9 @@ Instance subst_instance_constr : UnivSubst term :=
   | tEvar ev args => tEvar ev (List.map (subst_instance_constr u) args)
   | tUp s s' A => tUp (subst_instance_sort u s) (subst_instance_sort u s') (subst_instance_constr u A)
   | tUpA T s' f => tUpA (subst_instance_constr u T) (subst_instance_sort u s') (subst_instance_constr u f)
+  | tUpI i v v' args t =>
+      tUpI i (subst_instance_instance u v) (subst_instance_instance u v')
+        (List.map (subst_instance_constr u) args) (subst_instance_constr u t)
   | tSort s => tSort (subst_instance_sort u s)
   | tConst c u' => tConst c (subst_instance_instance u u')
   | tInd i u' args =>
@@ -690,6 +704,8 @@ Fixpoint closedu (k : nat) (t : term) : bool :=
   | tEvar ev args => forallb (closedu k) args
   | tUp s s' A => closedu_sort k s && closedu_sort k s' && closedu k A
   | tUpA T s' f => closedu k T && closedu_sort k s' && closedu k f
+  | tUpI _ u u' args t =>
+      closedu_instance k u && closedu_instance k u' && forallb (closedu k) args && closedu k t
   | tProd _ sA sB T M =>
       closedu_sort k sA && closedu_sort k sB && closedu k T && closedu k M
   | tLambda _ sA sB T C M =>
@@ -738,6 +754,7 @@ Fixpoint no_ind_occ (kn : kername) (t : term) : bool :=
   | tEvar ev args => forallb (no_ind_occ kn) args
   | tUp _ _ A => no_ind_occ kn A
   | tUpA _ _ f => no_ind_occ kn f (* the arity is an annotation, as at [tApp] *)
+  | tUpI _ _ _ _ t => no_ind_occ kn t (* the node and arguments are annotations *)
   | tProd _ _ _ A B => no_ind_occ kn A && no_ind_occ kn B
   | tLambda _ _ _ A _ t => no_ind_occ kn A && no_ind_occ kn t
   | tLetIn _ _ b B t _ =>
@@ -781,6 +798,7 @@ Fixpoint all_ind_occ (P : kername -> bool) (t : term) : bool :=
   | tPrim p => test_prim (all_ind_occ P) p
   | tUp _ _ A => all_ind_occ P A
   | tUpA _ _ f => all_ind_occ P f
+  | tUpI _ _ _ _ t => all_ind_occ P t
   end.
 
 (** Occurrence of the variables [k..k+n-1] in the computational skeleton
@@ -809,6 +827,7 @@ Fixpoint noccur_plain (k n : nat) (t : term) : bool :=
   | tPrim p => test_prim (noccur_plain k n) p
   | tUp _ _ A => noccur_plain k n A
   | tUpA _ _ f => noccur_plain k n f
+  | tUpI _ _ _ _ t => noccur_plain k n t
   end.
 
 Module PCUICTerm <: Term.
@@ -938,6 +957,7 @@ Section IrrelevantFree.
     | tProj _ _ _ _ c => irr_free c
     | tUp _ _ A => irr_free A
     | tUpA _ _ f => irr_free f
+    | tUpI _ _ _ _ t => irr_free t
     | tFix mfix _ | tCoFix mfix _ =>
         forallb (fun d => irr_free d.(dtype) && irr_free d.(dbody)) mfix
     | tPrim p => test_primu irr_free_universe irr_free p

@@ -76,6 +76,9 @@ Fixpoint eqb_term (u v : term) : bool :=
   | tUpA T s1 f, tUpA T' s1' f' =>
     eqb_term T T' &&& eqb s1 s1' &&& eqb_term f f'
 
+  | tUpI i u u1 args t, tUpI i' u' u1' args' t' =>
+    eqb i i' &&& eqb u u' &&& eqb u1 u1' &&& forallb2 eqb_term args args' &&& eqb_term t t'
+
   | tApp na sA sB A B u v, tApp na' sA' sB' A' B' u' v' =>
     eqb na na' &&& eqb sA sA' &&& eqb sB sB' &&&
     eqb_term A A' &&& eqb_term B B' &&& eqb_term u u' &&& eqb_term v v'
@@ -259,6 +262,9 @@ Proof.
         destruct (eqb_spec a c); t'; destruct (eqb_spec b d); t'; destruct (IHx B); t' end).
   2: (match goal with |- reflectProp (tUpA ?a ?b ?A = tUpA ?c ?d ?B) _ =>
         destruct (IHx1 c); t'; destruct (eqb_spec b d); t'; destruct (IHx2 B); t' end).
+  2: (match goal with |- reflectProp (tUpI ?a ?b ?c ?l ?A = tUpI ?a' ?b' ?c' ?l' ?B) _ =>
+        destruct (eqb_spec a a'); t'; destruct (eqb_spec b b'); t'; destruct (eqb_spec c c'); t';
+        destruct (reflect_prop_list (l' := l') X); t'; destruct (IHx B); t' end).
   (* [tPrim] is untouched by the annotation. *)
   apply reflectProp_noConfusion; cbn.
   destruct p, p; cbn in *; destruct prim, p; cbn; nodec.

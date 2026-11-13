@@ -24,6 +24,9 @@ Fixpoint string_of_term (t : term) :=
   | tSort s => "Sort(" ^ string_of_sort s ^ ")"
   | tUp s s' A => "Up(" ^ string_of_sort s ^ "," ^ string_of_sort s' ^ "," ^ string_of_term A ^ ")"
   | tUpA T s' f => "UpA(" ^ string_of_term T ^ "," ^ string_of_sort s' ^ "," ^ string_of_term f ^ ")"
+  | tUpI i u u' args t => "UpI(" ^ string_of_inductive i ^ "," ^ string_of_universe_instance u
+                            ^ "," ^ string_of_universe_instance u' ^ "," ^ string_of_list string_of_term args
+                            ^ "," ^ string_of_term t ^ ")"
   | tProd na _ _ b t => "Prod(" ^ string_of_aname na ^ "," ^
                             string_of_term b ^ "," ^ string_of_term t ^ ")"
   | tLambda na _ _ b c t => "Lambda(" ^ string_of_aname na ^ "," ^ string_of_term b

@@ -64,6 +64,8 @@ Lemma term_forall_list_ind :
     (* last, so that bullet-ordered proofs keep their order *)
     (forall s s' (A : term), P A -> P (tUp s s' A)) ->
     (forall T s' (f : term), P T -> arity_doms P T -> P f -> P (tUpA T s' f)) ->
+    (forall i u u' (args : list term) (t : term), All P args -> P t ->
+        P (tUpI i u u' args t)) ->
     forall t : term, P t.
 Proof.
   intros until t. revert t.
@@ -136,6 +138,11 @@ Proof.
     destruct a. cbn.
     revert array_value.
     fix auxm 1; destruct array_value; constructor; [|apply auxm].
+    apply auxt.
+  (* the arguments stored by a covariant coercion *)
+  * revert args.
+    fix auxl' 1.
+    destruct args; constructor; [|apply auxl'].
     apply auxt.
 Defined.
 

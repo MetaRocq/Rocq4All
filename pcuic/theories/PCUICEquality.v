@@ -472,6 +472,15 @@ Inductive eq_term_upto_univ_napp Σ
     cmp_sort s' t' ->
     Σ ⊢ f ==[ 0 ] f' ->
     Σ ⊢ tUpA T s' f ==[ napp ] tUpA T' t' f'
+
+(** A covariant coercion compares its two instances, its arguments and its
+    body (TO_REVIEW note 167). *)
+| eq_UpI i u u' w w' args args' t t' :
+    cmp_universe_instance cmp_universe u w ->
+    cmp_universe_instance cmp_universe u' w' ->
+    All2 (fun x y => Σ ⊢ x ==[ 0 ] y) args args' ->
+    Σ ⊢ t ==[ 0 ] t' ->
+    Σ ⊢ tUpI i u u' args t ==[ napp ] tUpI i w w' args' t'
 where " Σ ⊢ t ==[ napp ] u " := (eq_term_upto_univ_napp Σ _ _  napp t u) : type_scope.
 
 Abbreviation eq_term_upto_univ Σ cmp_universe cmp_sort  := (eq_term_upto_univ_napp Σ cmp_universe cmp_sort  0) (only parsing).
@@ -786,6 +795,7 @@ Proof.
   1: (eapply eq_CoFix; unfold eq_mfixpoint in *; apply All2_sym; solve_all; now symmetry).
   1: (econstructor; depelim o; cbn in X; constructor; intuition eauto;
       eapply All2_All_mix_left in a0 as h; eauto; cbn in h; eapply All2_sym; solve_all).
+  1: (econstructor; try (eapply Forall2_symP; eauto); [apply All2_sym; solve_all|eauto]).
 Qed.
 
 #[global]
@@ -931,6 +941,12 @@ Proof.
     eapply All2_All_mix_left in harr as h; eauto.
     eapply All2_trans'; tea.
     intros ??? [[IH]]; repeat split; eauto.
+  - dependent destruction e2.
+    econstructor; try now etransitivity; eauto.
+    eapply All2_All_mix_left in X as h; eauto.
+    eapply All2_trans'; [|exact h|tea].
+    intros ? ? ? [[IH ?] ?]. now eapply IH.
+    eapply IHu; eauto.
 Qed.
 
 #[global]
@@ -1118,6 +1134,10 @@ Proof.
     cbn. intros x [? ?] y (?&?&?&?&?). repeat split; eauto.
   - intros h; depelim h. depelim o; constructor; cbn in X; constructor; intuition eauto.
     solve_all.
+  - inversion 1; subst; constructor.
+    1-2: eapply cmp_universe_instance_impl'; eauto.
+    1: (eapply All2_impl'; tea; eapply All_impl; eauto).
+    eapply (IHt 0 0); eauto.
 Qed.
 
 #[global]
@@ -1166,6 +1186,10 @@ Proof.
     cbn. intros x [? ?] y (?&?&?&?&?). repeat split; eauto.
   - inversion 1; subst; constructor. depelim X1; cbn in X; constructor; intuition eauto.
     solve_all.
+  - inversion 1; subst; constructor.
+    1-2: eapply cmp_universe_instance_impl'; eauto.
+    1: (eapply All2_impl'; tea; eapply All_impl; eauto).
+    eauto.
 Qed.
 
 #[global]

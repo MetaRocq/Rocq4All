@@ -79,6 +79,7 @@ Fixpoint on_free_vars (p : nat -> bool) (t : term) : bool :=
   | tEvar ev args => List.forallb (on_free_vars p) args
   | tUp _ _ A => on_free_vars p A
   | tUpA T _ f => on_free_vars p T && on_free_vars p f
+  | tUpI _ _ _ args t => forallb (on_free_vars p) args && on_free_vars p t
   | tProd _ _ _ T M => on_free_vars p T && on_free_vars (shiftnP 1 p) M
   | tLambda _ _ _ T C M =>
     [&& on_free_vars p T, on_free_vars (shiftnP 1 p) C & on_free_vars (shiftnP 1 p) M]
@@ -149,6 +150,8 @@ Proof.
     eapply b; rw H //.
   - solve_all.
   - f_equal; eauto.
+  - f_equal; [|now apply IHt].
+    eapply All_forallb_eq_forallb; tea; intros x hx; now apply hx.
 Qed.
 
 #[global]
@@ -247,6 +250,7 @@ Proof.
     rw shiftnP_closedP shiftnP_xpredT.
     now len in b.
   - solve_all.
+  - f_equal; [|now apply H]. solve_all.
 Qed.
 
 Lemma closedn_on_free_vars {P n t} : closedn n t -> on_free_vars (shiftnP n P) t.
@@ -284,6 +288,8 @@ Proof.
   - unfold test_def. solve_all.
   - unfold test_def; solve_all.
   - solve_all.
+  - rw forallb_map. f_equal; [|now apply H].
+    eapply All_forallb_eq_forallb; tea; intros x hx; now rw hx.
 Qed.
 
 Definition on_free_vars_decl P (d : context_decl) :=
@@ -398,6 +404,8 @@ Proof.
     len; rw shiftnP_strengthenP. f_equal; eauto.
   - solve_all.
   - now rw ?IHt1 ?IHt2.
+  - f_equal; [|now apply IHt].
+    eapply All_forallb_eq_forallb; tea; intros x hx; now rw hx.
 Qed.
 
 Definition on_free_vars_terms p s :=
