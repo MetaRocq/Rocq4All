@@ -13797,6 +13797,40 @@ is a root):
   movable); the two record eta proofs refute the `var_nodes` and
   `ind_injective_irr` cases with it.
 
+162.6 TemplateConversionSplitValues.v and TemplateConversionSplitTotality.v.
+Proofs only, except one lemma statement.
+(a) SplitValues: both callers of `positive_head_tags_agree` now pass the
+new `distinct` premise (the left node is a constructor, so it is never a
+movable pair); `template_split_eta_types_covered` gained the case
+`dtca_Ind_irr`, closed because a movable block is never an eta record
+(`ind_movable` is false when `eta_record` holds), so the non eta branch
+applies; the call of the branch section drops `hHeads` (162.5).
+(b) SplitTotality: the new normal form cases (`dn_normal_ind` for a
+variance block, `dn_normal_constructV`) are dispatched like the old ones;
+`deep_ind_agreement_left`, `type_ctor_inj_ind_left` and `chain_lagree`
+return the extra movable case, which is refuted where the inductive is an
+eta record or has projections (`ind_movable_no_projs`), and which cannot
+occur at a sort.  The constructor frame and the exposed type call pass
+`earlier_heads` and `earlier_types` (162.5 (c)).
+(c) Changed statement. Old text:
+
+    Lemma template_backend_reader_inductive {Γ c ind u args}
+     (typed : typing Σ Γ c (tInd ind u args))
+     (reader : template_backend_reader_complete Γ c (tInd ind u args)) : ...
+
+New text:
+
+    Lemma template_backend_reader_inductive {Γ c ind u args md id}
+     (declared : declared_inductive Σ ind md id) (projections : id.(ind_projs) <> [])
+     (typed : typing Σ Γ c (tInd ind u args))
+     (reader : template_backend_reader_complete Γ c (tInd ind u args)) : ...
+
+Its only caller is the projection case of
+`template_backend_reader_full_total`, where the declared projection gives
+both premises.  The reason: the computed head may be another node of a
+movable block under a lift, at which the scrutinee is not typed; a block
+with projections is never movable, so the case does not arise.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
