@@ -1,8 +1,8 @@
 ## Current verified arithmetic status
 
 The production declaration checker now includes checked worker registrations
-for `Nat.div` and `Nat.modCore`, the actual public `Nat.mod` wrapper, and right
-shift. Registration validates the imported implementations with the frozen
+for `Nat.div` and `Nat.modCore`, the actual public `Nat.mod` wrapper, right
+shift, and `Nat.gcd`. Registration validates the imported implementations with the frozen
 reference checker before binary evaluation. Actual division typeclass prefixes
 use the complete checked inference path; their instance is part of the checked
 function, not a name-based authorization.
@@ -13,8 +13,11 @@ finite decision-frame proof keeps its SProp proof argument opaque and reduces
 only the enclosing Nat-valued handler. Evaluator soundness, totality and
 weakening use the existing checker assumptions.
 
-Gcd and bitwise and/or/xor remain outside runtime certification. Their numerical
+Bitwise and/or/xor remain outside runtime certification. Their numerical
 implementations and private mathematical contracts are not runtime certificates.
+The gcd registration also certifies the actual eager counter, its Boolean frame,
+initial bound proof and public entry. The sufficient-counter worker theorem
+then yields the compact gcd result.
 No new public mathematical premise or SProp proof-body reduction is introduced.
 
 The earlier checkpoints below retain their validation results and limitations
@@ -895,3 +898,51 @@ to convert its public entry's initial counter, followed by exact candidate
 reification and evaluator soundness/termination. Bitwise positive-step
 certification and entry integration also remain. The production proposer still
 uses ordinary reduction for gcd and bitwise and/or/xor.
+
+
+## 2026-11-13: certified public gcd acceleration and bitwise recomposition
+
+The production worker evaluator now certifies and computes actual `Nat.gcd`
+calls. Untrusted candidate generation recovers the imported public wrapper,
+its Nat-measure specialization, packed state, recursive functional and initial
+bound proof. It beta-substitutes only data lambdas. Independent validation
+checks the actual worker, public remainder and core, recursive proof mapper,
+initial proof and public entry equation. Names only select candidate schemas.
+
+The eager-counter bridge is closed. A complete-inference unary validator
+accepts the actual function and its eta expansion. Checked Nat-equality laws,
+a typed Nat/Bool decision frame and both frozen boundary equations prove
+that the actual eager counter preserves every compact Nat. The public-entry
+proof transports the unchanged opaque bound proof to the compact successor
+counter and composes the registered worker theorem with the checked entry.
+Evaluator reification, soundness, termination and fallback include this path.
+No SProp proof body is evaluated and no public mathematical premise is added.
+
+A separate genuine gcd fixture keeps adversarial modulo tests meaningful:
+gcd imports modulo-correctness lemmas, whose types would become invalid after
+those tests deliberately replace modulo implementations. The dedicated gcd
+tests cover 4097-bit inputs, zero cases, common factors, powers of two, wrong
+answers, forged public functions and forged recursive functionals, including
+acceptance of their genuine ordinary-reduction results.
+
+Bitwise recomposition is also proved from independently checked addition and
+four open Boolean boundaries of the actual Nat/Bool/Bool frame. Its numerical
+result is twice the recursive result plus the selected bit. All three truth
+tables certify; constant-zero results, forged addition, wrong domains and
+wrong operation classifications reject. This certificate does not enable a
+bitwise shortcut by itself.
+
+Validation:
+
+- The normal Pipeline checker and fixture-export executables built successfully.
+- The full standard pipeline suite completed with zero failures, including
+  59 division/remainder/shift/interface controls, 13 gcd conversion controls,
+  and 76 measure/eager/entry/recomposition certificate controls.
+- Independent kernel checking passed for 29 arithmetic and integration modules.
+- An audit of 114 theorem references, including evaluator and final checker
+  soundness, found no assumptions beyond the existing baseline.
+
+Remaining: derive the positive bitwise-worker steps from checked actual
+schemas, compose their sufficient-counter and public-entry proofs, then
+activate and adversarially test `Nat.land`, `Nat.lor` and `Nat.xor` in the
+production evaluator. Those three operations still use ordinary reduction.

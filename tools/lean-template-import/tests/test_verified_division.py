@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Large actual-Lean worker entries, forged bodies, and ordinary fallbacks.
+"""Actual Lean division, remainder, shift and gcd entries, with adversarial controls.
 
 These tests exercise dependent data conversion; checking an expression merely
 has type Nat would not test the proposed GMP answer.
@@ -7,6 +7,7 @@ has type Nat would not test the proposed GMP answer.
 import argparse
 import copy
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -17,14 +18,17 @@ ROOT = Path(__file__).resolve().parents[3]
 TIMEOUT = int(os.environ.get("R4A_TIMEOUT", "120"))
 
 
-def main():
+def main(*, fixture=ROOT / "pipeline/fixtures/lean/VerifiedDivisionWorkers.ndjson", only=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checker", type=Path)
-    checker = parser.parse_args().checker.resolve()
+    parser.add_argument("--only", default=only, help="run cases for one operation")
+    parser.add_argument("--fixture", type=Path, default=fixture)
+    options = parser.parse_args()
+    checker = options.checker.resolve()
     with tempfile.TemporaryDirectory(prefix="verified-division-") as temporary:
         directory = Path(temporary)
         exported = directory / "environment.ndjson"
-        imported = subprocess.run([str(checker), "--lean", str(ROOT / "pipeline/fixtures/lean/VerifiedDivisionWorkers.ndjson"), str(exported)],
+        imported = subprocess.run([str(checker), "--lean", str(options.fixture), str(exported)],
                                   capture_output=True, text=True, timeout=TIMEOUT)
         assert imported.returncode == 0, (imported.stdout, imported.stderr)
         rows = [json.loads(line) for line in exported.read_text().splitlines()]
@@ -48,6 +52,9 @@ def main():
         }
         declarations = [r for r in rows if any(k in r for k in ("rconst", "rinductive", "rcinductive"))]
         banks = [r for r in rows if not any(k in r for k in ("rconst", "rinductive", "rcinductive"))]
+        if json.dumps(("Nat", "gcd"), separators=(",", ":")) + "@0" in names:
+            functions["gcd"] = key("Nat", "gcd")
+        assert not options.only or options.only in functions, options.only
         cases = []
         for operation, calculate in (("div", lambda a,b: a // b if b else 0),
                                      ("modCore", lambda a,b: a % b if b else a),
@@ -83,7 +90,19 @@ def main():
         cases += [("nested_mod_div", "div", huge, 37, (huge % 1000003) // 37, False, 0),
                   ("nested_div_mod", "mod", huge, 37, (huge // 1000003) % 37, False, 0),
                   ("nested_div_mod_wrong", "mod", huge, 37, (huge // 1000003) % 37 + 1, False, 1)]
+        for label, a, b in (("zero_left", 0, (1 << 4096)+17), ("zero_right", (1 << 4096)+17, 0),
+                            ("both_zero", 0, 0), ("small", 17, 5), ("equal", (1 << 4096)+17, (1 << 4096)+17),
+                            ("huge_coprime", (1 << 4096)+17, 37), ("common_factor", ((1 << 512)+3)*6, ((1 << 512)+3)*35),
+                            ("power_of_two", 1 << 4096, 1 << 2048)):
+            cases.append(("gcd_"+label, "gcd", a, b, math.gcd(a,b), False, 0))
+        cases += [("gcd_wrong_result", "gcd", 17, 5, 2, False, 1),
+                  ("gcd_forged_claim", "gcd", 17, 5, 1, True, 1),
+                  ("gcd_forged_fallback", "gcd", 17, 5, 17, True, 0),
+                  ("gcd_functional_claim", "gcd", 17, 5, 1, "functional", 1),
+                  ("gcd_functional_fallback", "gcd", 17, 5, 0, "functional", 0)]
         for case, operation, a, b, expected, forged, verdict in cases:
+            if operation not in functions or (options.only and operation != options.only):
+                continue
             records, decls = copy.deepcopy(banks), copy.deepcopy(declarations)
             fresh = max(r.get("ie", -1) for r in records) + 1
             def emit(tag, value):
@@ -97,7 +116,27 @@ def main():
             def binder(tag, domain, body):
                 return emit(tag, {"name": 0, "binderInfo": "default", "type": domain, "body": body})
             typ_nat = emit("ind", {"name": nat, "idx": 0, "us": []})
-            if forged == "worker":
+            if forged == "functional":
+                expressions = {r["ie"]: r for r in records if "ie" in r}
+                unary = next(r["rconst"] for r in decls if r.get("rconst", {}).get("name") == key("Nat", "gcd", "_unary"))
+                cursor, arguments = unary["body"], []
+                while "app" in expressions[cursor]:
+                    arguments.append(expressions[cursor]["app"]["arg"])
+                    cursor = expressions[cursor]["app"]["fn"]
+                arguments.reverse()
+                assert len(arguments) == 4
+                functional, domains = arguments[3], []
+                while "lam" in expressions[functional]:
+                    domain = copy.deepcopy(expressions[functional]["lam"])
+                    domains.append(domain); functional = domain["body"]
+                fake = literal(0)
+                for domain in reversed(domains):
+                    domain["body"] = fake; fake = emit("lam", domain)
+                rebuilt = cursor
+                for argument in arguments[:3] + [fake]:
+                    rebuilt = app(rebuilt, argument)
+                unary["body"] = rebuilt
+            elif forged == "worker":
                 worker_name = key("Nat", "div" if operation == "div" else "modCore", "go")
                 worker = next(r["rconst"] for r in decls if r.get("rconst", {}).get("name") == worker_name)
                 expressions = {r["ie"]:r for r in records if "ie" in r}
@@ -163,8 +202,8 @@ def main():
             started = time.monotonic()
             result = subprocess.run([str(checker), str(path)], capture_output=True, text=True, timeout=TIMEOUT)
             assert result.returncode == verdict, (case, verdict, result.returncode, result.stdout, result.stderr)
-            print(f"verified division {case}: {result.stdout.strip()} ({time.monotonic()-started:.3f}s)", flush=True)
-    print("all verified division checks passed")
+            print(f"verified arithmetic {case}: {result.stdout.strip()} ({time.monotonic()-started:.3f}s)", flush=True)
+    print("all verified arithmetic worker checks passed")
 
 
 if __name__ == "__main__":

@@ -640,7 +640,7 @@ LEAN_PATH=. lean4export QuotImport -- \
 ### Verified arithmetic
 
 The checker accelerates closed natural additions, truncated subtractions,
-multiplications, powers, division, remainder and both shifts occurring in
+multiplications, powers, division, remainder, gcd and both shifts occurring in
 constant-declaration conversion checks. Boolean `Nat.beq` and `Nat.ble` calls also use checked binary
 evaluation with the actual completed Bool declaration.
 It validates generic defining equations of the actual imported implementations
@@ -650,8 +650,10 @@ is insufficient. Division and `Nat.modCore` validate the actual dependent
 worker, its opaque proof arguments and its public entry equation. Public
 `Nat.mod` additionally validates its zero and smaller-input wrapper branches.
 Overloaded division and remainder prefixes use the complete inference path,
-with the actual instance checked as part of registration. Gcd and bitwise and/or/xor still use
-ordinary reduction.
+with the actual instance checked as part of registration. Gcd validates its
+actual Nat-measure worker, recursive bound mapper, public entry and eager
+initial counter. SProp bound proofs remain opaque. Bitwise and/or/xor still
+use ordinary reduction.
 
 Run `python3 tools/lean-template-import/tests/test_verified_arithmetic.py pipeline/checker.exe`
 from the repository root for the actual Lean and forged-body regressions. These checks also run in the standard pipeline suite. The companion
@@ -660,4 +662,6 @@ large inputs and forged implementations. `test_verified_division.py` covers
 division, both remainder entries, right shift and arithmetic through actual Lean
 typeclass instances, including zero divisors, 4097-bit inputs, wrong answers,
 forged functions, forged workers and forged instances. Its dependent typing
-tests require conversion to the proposed numeric result.
+tests require conversion to the proposed numeric result. `test_verified_gcd.py`
+covers gcd on large inputs and forged public functions and recursive functionals,
+with genuine ordinary-reduction fallbacks in a separate environment.

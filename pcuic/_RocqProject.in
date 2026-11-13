@@ -27,6 +27,8 @@ theories/PCUICNatLiteralSyntax.v
 theories/PCUICNatLiteralTyping.v
 theories/PCUICNatArithmetic.v
 theories/PCUICNatBoolean.v
+theories/PCUICNatBooleanArgument.v
+theories/PCUICNatTwoBooleanArguments.v
 theories/PCUICNatBooleanInjectivity.v
 theories/PCUICNatChoice.v
 theories/PCUICNatContinuations.v

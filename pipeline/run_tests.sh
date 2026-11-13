@@ -430,6 +430,9 @@ python3 ../tools/lean-template-import/tests/test_verified_boolean_arithmetic.py 
 python3 ../tools/lean-template-import/tests/test_verified_division.py ./checker.exe ||
   fail "verified division, remainder and right shift: actual Lean, forged bodies and fallbacks"
 
+python3 ../tools/lean-template-import/tests/test_verified_gcd.py ./checker.exe ||
+  fail "verified gcd tests failed"
+
 # This builds a temporary extracted validator for open worker equations and
 # the actual decision frame; no GMP worker shortcut is granted by the test.
 python3 ../tools/lean-template-import/tests/test_verified_worker_equations.py ./checker.exe ||

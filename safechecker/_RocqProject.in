@@ -180,6 +180,13 @@ theories/template-typechecker/TemplateNatWorkerEntryResult.v
 theories/template-typechecker/TemplateNatWorkerCandidates.v
 theories/template-typechecker/TemplateNatGcdWorkerRegistration.v
 theories/template-typechecker/TemplateNatGcdWorkerNumerical.v
+theories/template-typechecker/TemplateNatEagerValidation.v
+theories/template-typechecker/TemplateNatEagerNumerical.v
+theories/template-typechecker/TemplateNatBitFrameValidation.v
+theories/template-typechecker/TemplateNatBitFrameNumerical.v
+theories/template-typechecker/TemplateNatGcdEntryRegistration.v
+theories/template-typechecker/TemplateNatGcdEntryNumerical.v
+theories/template-typechecker/TemplateNatGcdCandidates.v
 theories/template-typechecker/TemplateNatShiftRightValidation.v
 theories/template-typechecker/TemplateNatWorkerDataBranch.v
 theories/template-typechecker/TemplateNatModWrapperRegistration.v

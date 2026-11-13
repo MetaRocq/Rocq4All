@@ -23,6 +23,68 @@ from test_verified_worker_equations import ROOT, TIMEOUT, run
 
 MEASURE_PROBE = r"""
 
+Definition bit_frame_registration_probe environment nat boolean addition frame (is_or is_xor : bool) :=
+ match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
+ ExportJsonTerm.parse_term_file boolean, ExportJsonTerm.parse_term_file addition, ExportJsonTerm.parse_term_file frame with
+ | Some env, Some (Ast.tInd ind []), Some (Ast.tInd boolean []), Some addition, Some frame =>
+   let levels := TemplateDirectEnvCheck.direct_ext_levels env.(Ast.Env.universes) Monomorphic_ctx in
+   let constraints := TemplateDirectEnvCheck.direct_ext_constraints env.(Ast.Env.universes) Monomorphic_ctx in
+   let universes := TemplateConversion.template_environment_universes (snd env.(Ast.Env.universes))
+    env.(Ast.Env.retroknowledge) (template_quot_names_of env.(Ast.Env.declarations)) in
+   let input := {| bit_frame_operation := if is_or then bit_or else if is_xor then bit_xor else bit_and;
+     bit_frame_addition := addition;bit_frame_function := frame |} in
+   p_bind (arithmetic_bit_frame_check env.(Ast.Env.declarations) universes
+    (TemplateDirectEnvCheck.direct_sortb true levels)
+    (TemplateDirectCheck.direct_instanceb levels constraints) ind boolean input)
+    (fun answer => p_ret (Some (match answer with Some _ => true | None => false end)))
+ | _,_,_,_,_ => p_ret None
+ end.
+
+
+Definition gcd_entry_registration_probe environment nat boolean function (badproof badfunction : bool) :=
+ match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
+ ExportJsonTerm.parse_term_file boolean, ExportJsonTerm.parse_term_file function with
+ | Some env, Some (Ast.tInd ind []), Some (Ast.tInd boolean []), Some function =>
+   let levels := TemplateDirectEnvCheck.direct_ext_levels env.(Ast.Env.universes) Monomorphic_ctx in
+   let constraints := TemplateDirectEnvCheck.direct_ext_constraints env.(Ast.Env.universes) Monomorphic_ctx in
+   let universes := TemplateConversion.template_environment_universes (snd env.(Ast.Env.universes))
+    env.(Ast.Env.retroknowledge) (template_quot_names_of env.(Ast.Env.declarations)) in
+   match arithmetic_gcd_entry_candidate env.(Ast.Env.declarations) ind boolean function with
+   | None => p_ret (Some false)
+   | Some candidate =>
+     let input := {| gcd_entry_worker := candidate.(gcd_entry_worker);
+       gcd_entry_eager := candidate.(gcd_entry_eager);
+       gcd_entry_function := if badfunction then
+        Ast.tLambda arithmetic_raw_binder (Ast.tInd ind [])
+         (Ast.tLambda arithmetic_raw_binder (Ast.tInd ind []) (Ast.tRel 1))
+        else candidate.(gcd_entry_function);
+       gcd_entry_initial_proof := if badproof then Ast.tNat ind (NatLit.of_N 0)
+        else candidate.(gcd_entry_initial_proof) |} in
+     p_bind (arithmetic_gcd_entry_check env.(Ast.Env.declarations) universes
+      (TemplateDirectEnvCheck.direct_sortb true levels)
+      (TemplateDirectCheck.direct_instanceb levels constraints) ind boolean input)
+      (fun answer => p_ret (Some (match answer with Some _ => true | None => false end)))
+   end
+ | _,_,_,_ => p_ret None
+ end.
+
+Definition eager_registration_probe environment nat boolean function equality frame :=
+ match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
+ ExportJsonTerm.parse_term_file boolean, ExportJsonTerm.parse_term_file function,
+ ExportJsonTerm.parse_term_file equality, ExportJsonTerm.parse_term_file frame with
+ | Some env, Some (Ast.tInd ind []), Some (Ast.tInd boolean []), Some function, Some equality, Some frame =>
+   let levels := TemplateDirectEnvCheck.direct_ext_levels env.(Ast.Env.universes) Monomorphic_ctx in
+   let constraints := TemplateDirectEnvCheck.direct_ext_constraints env.(Ast.Env.universes) Monomorphic_ctx in
+   let universes := TemplateConversion.template_environment_universes (snd env.(Ast.Env.universes))
+    env.(Ast.Env.retroknowledge) (template_quot_names_of env.(Ast.Env.declarations)) in
+   let input := {| eager_function := function;eager_equality := equality;eager_frame := frame |} in
+   p_bind (arithmetic_eager_check env.(Ast.Env.declarations) universes
+    (TemplateDirectEnvCheck.direct_sortb true levels)
+    (TemplateDirectCheck.direct_instanceb levels constraints) ind boolean input)
+    (fun answer => p_ret (Some (match answer with Some _ => true | None => false end)))
+ | _,_,_,_,_,_ => p_ret None
+ end.
+
 Definition gcd_worker_registration_probe environment nat boolean bound function core remainder proof quotient :=
  match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
  ExportJsonTerm.parse_term_file boolean, ExportJsonTerm.parse_term_file bound,
@@ -80,13 +142,19 @@ def build_measure_probe(directory):
     source = probe_support.PROBE.replace(
         'From Stdlib Require Import Extraction.',
         'From Stdlib Require Import Extraction.\n'
-        'From MetaRocq.SafeChecker Require Import TemplateNatMeasureWorkerSignature TemplateNatMeasureWorkerStep TemplateNatGcdWorkerRegistration TemplateNatWorkerCandidates.')
+        'From MetaRocq.SafeChecker Require Import TemplateNatMeasureWorkerSignature TemplateNatMeasureWorkerStep TemplateNatGcdWorkerRegistration TemplateNatWorkerCandidates TemplateNatEagerValidation TemplateNatGcdEntryRegistration TemplateNatGcdCandidates TemplateNatArithmeticValidation TemplateNatBitFrameValidation.\nFrom MetaRocq.Common Require Import NatArithmeticBits.')
     source = source.replace(
         'Separate Extraction entry_registration_probe',
-        MEASURE_PROBE + '\nSeparate Extraction gcd_worker_registration_probe measure_function_probe measure_step_probe entry_registration_probe')
+        MEASURE_PROBE + '\nSeparate Extraction bit_frame_registration_probe gcd_entry_registration_probe eager_registration_probe gcd_worker_registration_probe measure_function_probe measure_step_probe entry_registration_probe')
     main = probe_support.MAIN.replace(
         'if Sys.argv.(1) = "--entry-registration" then',
-        'if Sys.argv.(1) = "--gcd-worker-registration" || Sys.argv.(1) = "--gcd-quotient-core" then\n'
+        'if Sys.argv.(1) = "--bit-frame-registration" then\n'
+        '      WorkerEquationRuntime.bit_frame_registration_probe (read 2) (read 3) (read 4) (read 5) (read 6) (Sys.argv.(7) = "lor") (Sys.argv.(7) = "xor")\n'
+        '    else if Sys.argv.(1) = "--gcd-entry-registration" then\n'
+        '      WorkerEquationRuntime.gcd_entry_registration_probe (read 2) (read 3) (read 4) (read 5) (Sys.argv.(6) = "1") (Sys.argv.(6) = "2")\n'
+        '    else if Sys.argv.(1) = "--eager-registration" then\n'
+        '      WorkerEquationRuntime.eager_registration_probe (read 2) (read 3) (read 4) (read 5) (read 6) (read 7)\n'
+        '    else if Sys.argv.(1) = "--gcd-worker-registration" || Sys.argv.(1) = "--gcd-quotient-core" then\n'
         '      WorkerEquationRuntime.gcd_worker_registration_probe (read 2) (read 3) (read 4) (read 5) (read 6) (read 7) (read 8) (read 9) (Sys.argv.(1) = "--gcd-quotient-core")\n'
         '    else if Sys.argv.(1) = "--measure-signature" then\n'
         '      WorkerEquationRuntime.measure_function_probe (read 2) (read 3) (read 4) (read 5)\n'
@@ -267,6 +335,23 @@ def bitwise_equations(w):
         yield operation + "_public_entry_forged", public, two(call(eager, a, w.next(b), initial)), False
 
 
+def eager_registration_cases(w):
+    boolean = w.emit("ind", {"name": w.key("Bool"), "idx": 0, "us": []})
+    _, _, rhs, _ = next(eager_equations(w))
+    body = w.expressions[rhs]["lam"]["body"]
+    frame_head, _ = w.decompose(body)
+    eager = w.const("WellFounded", "Nat", "eager")
+    beq = w.const("Nat", "beq")
+    yield "eager_registration", eager, beq, frame_head, True
+    yield "eager_eta_registration", w.lam(w.nat, w.app(eager, w.var(0))), beq, frame_head, True
+    yield "eager_wrong_function", w.lam(w.nat, w.next(w.var(0))), beq, frame_head, False
+    true = w.emit("construct", {"name": w.key("Bool"), "idx": 0, "cidx": 1, "us": []})
+    yield "eager_wrong_equality", eager, w.lam(w.nat, w.lam(w.nat, true)), frame_head, False
+    yield "eager_inequality_condition", eager, w.const("Nat", "ble"), frame_head, False
+    yield "eager_wrong_frame_result", eager, beq, w.lam(w.nat, w.lam(boolean, w.next(w.var(1)))), False
+    yield "eager_wrong_frame_domain", eager, beq, w.lam(w.nat, w.lam(w.nat, w.var(1))), False
+
+
 def eager_equations(w):
     boolean = w.emit("ind", {"name": w.key("Bool"), "idx": 0, "us": []})
     true = w.emit("construct", {"name": w.key("Bool"), "idx": 0, "cidx": 1, "us": []})
@@ -335,10 +420,37 @@ def registration_cases(w):
     yield "gcd_registration_typed_zero_worker", zero, core, remainder, mapper, False, False
 
 
+
+def bit_frame_cases(w):
+    boolean = w.emit("ind", {"name": w.key("Bool"), "idx": 0, "us": []})
+    true = w.emit("construct", {"name": w.key("Bool"), "idx": 0, "cidx": 1, "us": []})
+    equality = w.emit("ind", {"name": w.key("Eq"), "idx": 0, "us": [1]})
+    addition = w.const("Nat", "add")
+    projection = w.lam(w.nat, w.lam(w.nat, w.var(1)))
+    for operation in ("land", "lor", "xor"):
+        _, public_arguments = w.decompose(w.declarations[w.key("Nat", operation)]["body"])
+        bit = w.app(public_arguments[0], w.var(1), w.var(0))
+        condition = w.app(equality, boolean, bit, true)
+        decision = w.app(w.const("instDecidableEqBool"), bit, true)
+        doubled = w.app(addition, w.var(2), w.var(2))
+        body = w.app(w.const("ite", universes=[1]), w.nat, condition, decision, w.next(doubled), doubled)
+        frame = w.lam(w.nat, w.lam(boolean, w.lam(boolean, body)))
+        yield operation + "_bit_frame", operation, addition, frame, True
+        # Each result depends on the Nat argument; finite checks must be open equations.
+        wrong = w.lam(w.nat, w.lam(boolean, w.lam(boolean, w.zero)))
+        yield operation + "_bit_frame_constant_zero", operation, addition, wrong, False
+        yield operation + "_bit_frame_wrong_addition", operation, projection, frame, False
+        wrong_domain = w.lam(w.nat, w.lam(w.nat, w.lam(boolean, body)))
+        yield operation + "_bit_frame_wrong_domain", operation, addition, wrong_domain, False
+        other = "lor" if operation == "land" else "land"
+        yield operation + "_bit_frame_wrong_operation", other, addition, frame, False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checker", type=Path)
     parser.add_argument("--validator", type=Path, help="reuse the worker-equation validator")
+    parser.add_argument("--only-bit-frames", action="store_true")
     args = parser.parse_args()
     os.environ["OCAMLPATH"] = str(ROOT / "template") + os.pathsep + os.environ.get("OCAMLPATH", "")
     with tempfile.TemporaryDirectory(prefix="verified-measure-workers-") as temporary:
@@ -349,41 +461,76 @@ def main():
         assert imported.stdout.strip() == "ACCEPT", imported
         wire = Wire([json.loads(line) for line in environment.read_text().splitlines()])
         validator = args.validator.resolve() if args.validator else build_measure_probe(directory)
-        for name, left, right, expected in chain(gcd_equations(wire), bitwise_equations(wire), eager_equations(wire)):
-            lhs, rhs = directory / "left.ndjson", directory / "right.ndjson"
-            wire.write(lhs, left)
-            wire.write(rhs, right)
-            started = time.monotonic()
-            result = subprocess.run([str(validator), str(environment), str(lhs), str(rhs)],
-                                    capture_output=True, text=True, timeout=TIMEOUT)
-            verdict = "CERTIFIED" if expected else "REJECT"
-            assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
-            print(f"{name}: {verdict} ({time.monotonic() - started:.3f}s)", flush=True)
-        for name, bound, worker, expected in signature_cases(wire):
-            paths = [directory / part for part in ("nat", "bound", "worker")]
-            for path, term in zip(paths, (wire.nat, bound, worker)):
-                wire.write(path, term)
-            result = subprocess.run([str(validator), "--measure-signature", str(environment), *map(str, paths)],
-                                    capture_output=True, text=True, timeout=TIMEOUT)
-            verdict = "TYPED" if expected else "REJECT"
-            assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
-            print(f"{name}: {verdict}", flush=True)
-        for name, worker, rhs, positive, expected in step_cases(wire):
-            paths = [directory / part for part in ("nat", "bound", "worker", "rhs")]
-            for path, term in zip(paths, (wire.nat, wire.const("Nat", "lt"), worker, rhs)):
-                wire.write(path, term)
-            result = subprocess.run([str(validator), "--measure-step", str(environment), *map(str, paths),
-                                     "successor" if positive else "zero"], capture_output=True, text=True, timeout=TIMEOUT)
-            verdict = "CERTIFIED" if expected else "REJECT"
-            assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
-            print(f"{name}: {verdict}", flush=True)
-        for name, worker, core, remainder, mapper, quotient, expected in registration_cases(wire):
+        if not args.only_bit_frames:
+            for name, left, right, expected in chain(gcd_equations(wire), bitwise_equations(wire), eager_equations(wire)):
+                lhs, rhs = directory / "left.ndjson", directory / "right.ndjson"
+                wire.write(lhs, left)
+                wire.write(rhs, right)
+                started = time.monotonic()
+                result = subprocess.run([str(validator), str(environment), str(lhs), str(rhs)],
+                                        capture_output=True, text=True, timeout=TIMEOUT)
+                verdict = "CERTIFIED" if expected else "REJECT"
+                assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
+                print(f"{name}: {verdict} ({time.monotonic() - started:.3f}s)", flush=True)
+            for name, bound, worker, expected in signature_cases(wire):
+                paths = [directory / part for part in ("nat", "bound", "worker")]
+                for path, term in zip(paths, (wire.nat, bound, worker)):
+                    wire.write(path, term)
+                result = subprocess.run([str(validator), "--measure-signature", str(environment), *map(str, paths)],
+                                        capture_output=True, text=True, timeout=TIMEOUT)
+                verdict = "TYPED" if expected else "REJECT"
+                assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
+                print(f"{name}: {verdict}", flush=True)
+            for name, worker, rhs, positive, expected in step_cases(wire):
+                paths = [directory / part for part in ("nat", "bound", "worker", "rhs")]
+                for path, term in zip(paths, (wire.nat, wire.const("Nat", "lt"), worker, rhs)):
+                    wire.write(path, term)
+                result = subprocess.run([str(validator), "--measure-step", str(environment), *map(str, paths),
+                                         "successor" if positive else "zero"], capture_output=True, text=True, timeout=TIMEOUT)
+                verdict = "CERTIFIED" if expected else "REJECT"
+                assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
+                print(f"{name}: {verdict}", flush=True)
+            for name, worker, core, remainder, mapper, quotient, expected in registration_cases(wire):
+                boolean = wire.emit("ind", {"name": wire.key("Bool"), "idx": 0, "us": []})
+                paths = [directory / part for part in ("nat", "boolean", "bound", "worker", "core", "remainder", "mapper")]
+                for path, term in zip(paths, (wire.nat, boolean, wire.const("Nat", "lt"), worker, core, remainder, mapper)):
+                    wire.write(path, term)
+                mode = "--gcd-quotient-core" if quotient else "--gcd-worker-registration"
+                result = subprocess.run([str(validator), mode, str(environment), *map(str, paths)],
+                                        capture_output=True, text=True, timeout=TIMEOUT)
+                verdict = "CERTIFIED" if expected else "REJECT"
+                assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
+                print(f"{name}: {verdict}", flush=True)
+            for name, function, equality, frame, expected in eager_registration_cases(wire):
+                boolean = wire.emit("ind", {"name": wire.key("Bool"), "idx": 0, "us": []})
+                paths = [directory / part for part in ("nat", "boolean", "function", "equality", "frame")]
+                for path, term in zip(paths, (wire.nat, boolean, function, equality, frame)):
+                    wire.write(path, term)
+                result = subprocess.run([str(validator), "--eager-registration", str(environment), *map(str, paths)],
+                                        capture_output=True, text=True, timeout=TIMEOUT)
+                verdict = "CERTIFIED" if expected else "REJECT"
+                assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
+                print(f"{name}: {verdict}", flush=True)
+            for name, function, mode, expected in [
+                    ("gcd_public_registration", wire.const("Nat", "gcd"), 0, True),
+                    ("gcd_public_bad_initial_proof", wire.const("Nat", "gcd"), 1, False),
+                    ("gcd_public_bad_function", wire.const("Nat", "gcd"), 2, False),
+                    ("gcd_public_unrelated_candidate", wire.const("Nat", "mod"), 0, False)]:
+                boolean = wire.emit("ind", {"name": wire.key("Bool"), "idx": 0, "us": []})
+                paths = [directory / part for part in ("nat", "boolean", "function")]
+                for path, term in zip(paths, (wire.nat, boolean, function)):
+                    wire.write(path, term)
+                result = subprocess.run([str(validator), "--gcd-entry-registration", str(environment),
+                                         *map(str, paths), str(mode)], capture_output=True, text=True, timeout=TIMEOUT)
+                verdict = "CERTIFIED" if expected else "REJECT"
+                assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
+                print(f"{name}: {verdict}", flush=True)
+        for name, operation, addition, frame, expected in bit_frame_cases(wire):
             boolean = wire.emit("ind", {"name": wire.key("Bool"), "idx": 0, "us": []})
-            paths = [directory / part for part in ("nat", "boolean", "bound", "worker", "core", "remainder", "mapper")]
-            for path, term in zip(paths, (wire.nat, boolean, wire.const("Nat", "lt"), worker, core, remainder, mapper)):
+            paths = [directory / part for part in ("nat", "boolean", "addition", "frame")]
+            for path, term in zip(paths, (wire.nat, boolean, addition, frame)):
                 wire.write(path, term)
-            mode = "--gcd-quotient-core" if quotient else "--gcd-worker-registration"
-            result = subprocess.run([str(validator), mode, str(environment), *map(str, paths)],
+            result = subprocess.run([str(validator), "--bit-frame-registration", str(environment), *map(str, paths), operation],
                                     capture_output=True, text=True, timeout=TIMEOUT)
             verdict = "CERTIFIED" if expected else "REJECT"
             assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
