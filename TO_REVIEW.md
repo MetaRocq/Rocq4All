@@ -13831,6 +13831,65 @@ both premises.  The reason: the computed head may be another node of a
 movable block under a lift, at which the scrutinee is not typed; a block
 with projections is never movable, so the case does not arise.
 
+### 162.7 STOP: the almost untyped checker at a movable node (decided, to review, 2026-11-13)
+
+Work on the almost untyped checker stopped here; nothing below is
+implemented. Status: `UntypedRecordSoundness.v` is repaired (commit
+`5020a37a1`); `UntypedNeutralSoundness.v` is repaired up to `up_not_ind`
+(uncommitted, the file does not compile) and fails at
+`global_application_sound` (line 456), the inductive head case.
+
+The handoff commit `d82ad43aa` made the head test of this checker masked
+(`global_heads` and `neutral_step` in `UntypedConversion.v` call
+`template_masked_compare`), as in the split checker. Its soundness roots
+(`untyped_reference_checker_sound`, `untyped_checker_sound`, and through
+the obligations `untyped_sound`) conclude `untyped_convertible Γ t u`: for
+ANY two typings `t : A`, `u : B` with `A`, `B` both sorts or chained, an
+erased join `t =s t' : A`, `u =s u' : B`, `ea t' = ea u'`. Two nodes of a
+movable block at instances that differ at an irrelevant level have types
+`tSort ind_sort@[u]` and `tSort ind_sort@[u']`. A join can only be built
+through a common LOWER node `tInd i w a` (`conv_up_Ind` lowers, a conversion
+at a fixed type cannot raise, and `ea` keeps instances): `w` must satisfy
+`ind_sort@[w] <= ind_sort@[u]`, `ind_sort@[w] <= ind_sort@[u']`, and the
+stripped arguments must be typed at `w`. The PCUIC side never needed this:
+its soundness goes UP to `join_instance u u'` (`conv_Ind_irr_upper`,
+`PCUICErasedRaise.v`), and the split checker compares at one type.
+
+Reasoned counterexample to the soundness root with the masked test (not
+checked by Rocq): block `T@{i} (X : Type@{i}) : Type@{i}` with variance
+`[Irrelevant]`, no constraints, movable; levels `a < c`, `a < d`, `c` and `d`
+unrelated. `T@{c} (tUp (a+1) c (tSort a))` and `T@{d} (tUp (a+1) d (tSort a))`
+erase to the same Template term up to the instance, the masked test accepts
+them, and a join needs a level expression `w` with `a+1 <= w <= c` and
+`w <= d`, which the constraints do not give. With the old, unmasked test the
+completeness root `untyped_reference_complete` fails instead: for `eq`
+(`Prop` sorted, irrelevant level), `eq@{0} nat 0 0` and
+`eq@{1} (tUp 0 1 nat) 0 0` are convertible at `Prop` by `conv_up_refl` and
+`conv_up_Ind`, and the unmasked test rejects them.
+
+So no change of the head test alone keeps both roots: soundness at two types
+needs a common lower instance read off the stripped arguments (the lemma
+planned as item (a) of the S2 analysis, never written, and doubted in
+general for constrained or phantom levels, NOTES 1222), plus a lowering of
+the arguments the checker accepted only up to joins; for constructor nodes
+at two types also a term lift (`tUpA`) of a constructor node. Options, for
+your decision:
+
+1. restrict the soundness root of this checker to a type relation that
+   excludes two different sorts (for example `Chain` only, dropping the
+   "both sorts" disjunct of `comparable_types`): a change of a root
+   statement, so not done;
+2. a typed step in this checker at a masked node (infer the two node sorts,
+   accept masked instances only when the sorts are equal and one instance is
+   below the other at every irrelevant position): sound with the lower node
+   as the join, but incomplete for incomparable instances at one sort
+   (`T@{c}` and `T@{d}` over a stripped argument at `a`, at `Prop`);
+3. prove the common lower instance lemma in general (large, truth open).
+
+The other packages of the safechecker (template typechecker, environment
+and nested checkers) do not import the untyped checker and are repaired
+independently.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
