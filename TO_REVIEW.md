@@ -14100,6 +14100,21 @@ through its conversion at the left type, applied to the variable).
 
 (c) `neutral_convertible` of 163.1 is kept.
 
+(d) Open points of (b), found before implementing it (2026-11-13, not yet
+decided, to settle when the arity case is implemented):
+- The right side of `arity_body` applies `u` at the annotation `D'` to the
+  variable of the LEFT binder `D`; by `type_App` and the typed endpoints of a
+  nontrivial `Chain`, it can hold only when `D` and `D'` are convertible. The
+  condition `Chain Σ Γ D D'` of (b) is then too weak and should read
+  `convSpec0 typing Σ Γ D D' (tSort sA)`; this is what a movable telescope
+  gives if the domain variable of an arity entry always refers to an entry at
+  a level the mask keeps (to check against `entry_movable` / `movable_tel`).
+- (b) reads `A` and `B` through `up_core`; a value typed at an outer tower
+  `tUp s s' (tProd ...)` is not typed at the bare product (`conv_up_Prod` moves
+  the tower to the codomain), so either the case asks `A`, `B` to be products
+  literally, or the join reads the tower as the PCUIC walk does
+  (`tower_head`, `tower_arity_bridge` in `PCUICSafeConversionView.v`).
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
