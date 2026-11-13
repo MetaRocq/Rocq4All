@@ -1,23 +1,24 @@
-## Remaining-operation work in progress
+## Current verified arithmetic status
 
-Verified comparison acceleration now covers `Nat.beq` and `Nat.ble`, with an
-actual completed Bool declaration, checked function typing and all four open
-zero/successor cases. Left shift uses Lean's changing-input recurrence and
-independently validates addition and multiplication. The fresh actual-Lean
-suites pass 48 numeric and 28 Boolean cases, including wrong results, forged
-functions/dependencies and genuine fallback results.
+The production declaration checker now includes checked worker registrations
+for `Nat.div` and `Nat.modCore`, the actual public `Nat.mod` wrapper, and right
+shift. Registration validates the imported implementations with the frozen
+reference checker before binary evaluation. Actual division typeclass prefixes
+use the complete checked inference path; their instance is part of the checked
+function, not a name-based authorization.
 
-The full ten-operation gap is **not complete**. Right shift, bitwise and/or/xor,
-division, remainder and gcd still use ordinary reduction. Common fuel-worker
-and bitwise correctness, Source worker-step theorems, opaque-proof continuation
-composition, dependent substitution and typed function checking prepare their
-validation; these private step/equation contracts are not runtime certificates.
-In particular, the mathematically true flat halving successor equation is
-rejected by Lean's actual fuel-based implementation. It cannot authorize a
-shortcut. Accepted worker registration now establishes the step contracts used by the
-numerical theorems described below. Public-entry registration and runtime
-activation are still separate unfinished obligations. No new public assumption
-or SProp proof-body reduction is introduced.
+The public remainder proof handles zero input, divisor zero, the smaller-input
+branch and the call to the independently certified remainder worker. The
+finite decision-frame proof keeps its SProp proof argument opaque and reduces
+only the enclosing Nat-valued handler. Evaluator soundness, totality and
+weakening use the existing checker assumptions.
+
+Gcd and bitwise and/or/xor remain outside runtime certification. Their numerical
+implementations and private mathematical contracts are not runtime certificates.
+No new public mathematical premise or SProp proof-body reduction is introduced.
+
+The earlier checkpoints below retain their validation results and limitations
+at the time they were recorded.
 
 Validation of `dd19b99fa`: the actual root pipeline and legacy declaration/
 Prop regressions compile; 48 numeric and 28 Boolean real-Lean/adversarial cases
@@ -762,3 +763,35 @@ actual-Lean positive/negative controls pass. Source coverage accounts for
 905 files. The runtime controls validate registrations and initial-map types;
 they do not claim that the production evaluator executes division or remainder
 through GMP yet.
+
+
+### 2026-11-13: activate checked division, public remainder and right shift
+
+The production declaration checker now proposes compact division, core/public
+remainder and right-shift results through a certified worker backend. It checks
+the actual dependent worker, initial bound mapper, entry handlers and entry
+equation against the frozen reference checker. Public remainder additionally
+checks its zero/successor wrapper equations and dependent decision frame.
+The numerical proof handles zero divisors and the smaller-input branch.
+SProp proof arguments stay opaque throughout the data-conversion proof.
+
+Overloaded division and remainder require the complete inference path for
+their actual instance applications; the older inference path rejected those
+prefixes and silently left huge examples to ordinary reduction. The new worker
+function validator has its own correctness/totality proofs. Names select
+candidates only; forged workers, wrappers and instances fail validation,
+and their genuine behavior remains available through ordinary fallback.
+
+Final validation passes: normal Pipeline executable/quoted-test builds; the
+complete pipeline suite (zero failures); 59 dependent-conversion controls;
+18 independent module kernel checks; a 62-reference assumptions audit with
+no additions; 447734 native arithmetic differential checks; 1001 compact
+bytestring samples; and 311 streaming/original-reader comparisons. Actual
+4097-bit `/` and `%` through Lean instances complete in roughly 1.6--1.7s,
+including fixture import. The genuine Lean fixture source is retained in
+`pipeline/fixtures/lean/VerifiedArithmeticInterfaces.lean`.
+
+Gcd and bitwise and/or/xor are still uncertified runtime operations. The
+existing numerical implementations do not authorize shortcuts for their
+source functions; those require their own checked source schemas and
+conversion proofs. This checkpoint does not claim all fourteen operations.

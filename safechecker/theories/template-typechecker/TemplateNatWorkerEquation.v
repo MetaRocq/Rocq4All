@@ -205,7 +205,7 @@ End Correctness.
 (** Use the same ambient-universe bookkeeping as the declaration checker.
     In particular [global_levels] contains the always available zero level,
     even when the exported set of declared levels is empty. *)
-From MetaRocq.SafeChecker Require Import TemplateDirectEnvCheck TemplateConversionFoundations.
+From MetaRocq.SafeChecker Require Import TemplateDirectUniverseLevels TemplateConversionFoundations.
 Definition arithmetic_worker_environment_check sprop (raw : Ast.Env.global_env)
  (uctx : universes_decl) ind context lhs rhs :=
  let levels := direct_ext_levels raw.(Ast.Env.universes) uctx in

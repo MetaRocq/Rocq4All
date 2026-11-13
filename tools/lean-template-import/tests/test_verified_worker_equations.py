@@ -186,7 +186,7 @@ Definition code_probe environment expression expected :=
    else p_ret None
  | _,_,_ => p_ret None end.
 
-From MetaRocq.SafeChecker Require Import TemplateNatWorkerRegistration.
+From MetaRocq.SafeChecker Require Import TemplateNatWorkerRegistration TemplateNatWorkerEntryRegistration.
 Definition registration_probe environment inputs (quotient : bool) :=
  match ExportJsonEnv.parse_env environment,
    map_option_out (map ExportJsonTerm.parse_term_file inputs) with
@@ -208,7 +208,29 @@ Definition registration_probe environment inputs (quotient : bool) :=
  end.
 
 
-Separate Extraction initial_bound_probe registration_probe code_probe dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
+Definition entry_registration_probe environment inputs (quotient : bool) :=
+ match ExportJsonEnv.parse_env environment,
+   map_option_out (map ExportJsonTerm.parse_term_file inputs) with
+ | Some raw, Some [Ast.tInd nind [];Ast.tInd bind [];bound;worker;order;predecessor;
+     subtract;mapper;comparison;negate;positive;negative;body;map_yes;map_no;initial_map;entry_function] =>
+ let levels := direct_ext_levels raw.(Ast.Env.universes) Monomorphic_ctx in
+ let constraints := direct_ext_constraints raw.(Ast.Env.universes) Monomorphic_ctx in
+ let universes := template_environment_universes constraints raw.(Ast.Env.retroknowledge)
+   (template_quot_names_of raw.(Ast.Env.declarations)) in
+ p_bind (arithmetic_worker_entry_check raw.(Ast.Env.declarations) universes
+   (direct_sortb true levels) (direct_instanceb levels constraints) nind bind
+   {| entry_registration := {| registration_quotient := quotient;registration_bound := bound;registration_worker := worker;
+      registration_order := order;registration_predecessor := predecessor;registration_subtract := subtract;
+      registration_mapper := mapper;registration_comparison := comparison;registration_negate := negate;
+      registration_positive := positive;registration_negative := negative;registration_frame := body;
+      registration_map_yes := map_yes;registration_map_no := map_no |};
+      entry_initial_map := initial_map;entry_function := entry_function |})
+   (fun result => p_ret (Some (match result with Some _ => true | None => false end)))
+ | _,_ => p_ret None
+ end.
+
+
+Separate Extraction entry_registration_probe initial_bound_probe registration_probe code_probe dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
 
 """
 
@@ -216,7 +238,10 @@ MAIN = r'''
 let () =
   let read n = Byte_string.read_snapshot Sys.argv.(n) in
   let answer =
-    if Sys.argv.(1) = "--registration" then
+    if Sys.argv.(1) = "--entry-registration" then
+      WorkerEquationRuntime.entry_registration_probe (read 3)
+        (Stdlib.List.init 17 (fun i -> read (i + 4))) (Sys.argv.(2) = "division")
+    else if Sys.argv.(1) = "--registration" then
       WorkerEquationRuntime.registration_probe (read 3)
         (Stdlib.List.init 15 (fun i -> read (i + 4))) (Sys.argv.(2) = "division")
     else if Sys.argv.(1) = "--codes" then
@@ -752,6 +777,37 @@ def worker_registration_cases(base, directory):
             yield role + "_joint_" + label, [role, *changed], 1
 
 
+def worker_entry_registration_cases(base, directory):
+    bank = [row for row in base if any(k in row for k in ("in", "il", "ie"))]
+    names = {row["str"]["str"]: row["in"] for row in bank if "in" in row and "str" in row}
+    fresh = max(row.get("ie", -1) for row in bank) + 1
+    def constant(label, *parts):
+        nonlocal fresh
+        key = names[json.dumps(parts, separators=(",", ":")) + "@0"]
+        path = directory / ("entry-registration-" + label + ".ndjson")
+        path.write_text("\n".join(json.dumps(row) for row in [*bank,
+            {"ie": fresh, "const": {"name": key, "us": []}}]) + "\n")
+        fresh += 1
+        return path
+    initial = constant("initial", "Nat", "lt_succ_self")
+    bad_initial = constant("bad-initial", "Nat", "div_rec_fuel_lemma")
+    nat = names['["Nat"]@0']
+    index = fresh; fresh += 4
+    forged = directory / "entry-registration-zero-function.ndjson"
+    forged.write_text("\n".join(json.dumps(row) for row in [*bank,
+        {"ie": index, "ind": {"name": nat, "idx": 0, "us": []}},
+        {"ie": index + 1, "natLit": {"name": nat, "idx": 0, "value": 0}},
+        {"ie": index + 2, "lam": {"name": 0, "binderInfo": "default", "type": index, "body": index + 1}},
+        {"ie": index + 3, "lam": {"name": 0, "binderInfo": "default", "type": index, "body": index + 2}}]) + "\n")
+    actuals = {case: paths for case, paths, expected in worker_registration_cases(base, directory) if expected == 0}
+    for role, function in (("division", "div"), ("remainder", "modCore")):
+        paths = actuals[role + "_joint_registration"]
+        entry = constant(role, "Nat", function)
+        yield role + "_entry_registration", [*paths, initial, entry], 0
+        yield role + "_entry_wrong_initial", [*paths, bad_initial, entry], 1
+        yield role + "_entry_typed_forgery", [*paths, initial, forged], 1
+
+
 def worker_code_cases(base, directory):
     """Actual predicate beta conversion is checked as code, never as a proof."""
     bank = [row for row in base if any(k in row for k in ("in", "il", "ie"))]
@@ -827,6 +883,12 @@ def main():
             wanted = "CERTIFIED" if expected == 0 else "REJECT"
             if result.returncode != expected or result.stdout.strip() != wanted:
                 raise AssertionError((case, result.returncode, result.stdout, result.stderr))
+            print(case, result.stdout.strip(), flush=True)
+        for case, paths, expected in worker_entry_registration_cases(base, directory):
+            role, *inputs = paths
+            result = subprocess.run([str(validator), "--entry-registration", role, str(environment),
+                *(str(path) for path in inputs)], capture_output=True, text=True, timeout=TIMEOUT)
+            assert result.returncode == expected and result.stdout.strip() == ("CERTIFIED" if expected == 0 else "REJECT"), (case, result.returncode, result.stdout, result.stderr)
             print(case, result.stdout.strip(), flush=True)
         for case, paths, expected in worker_code_cases(base, directory):
             started = time.monotonic()

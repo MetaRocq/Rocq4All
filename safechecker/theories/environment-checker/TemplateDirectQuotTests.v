@@ -153,7 +153,7 @@ Ltac quot_force_arg e k :=
   end.
 
 From MetaRocq.Utils Require Import CertifiedShortcut.
-From MetaRocq.SafeChecker Require Import TemplateNatArithmeticBackend TemplateNatBooleanBackend TemplateCertifiedStrategy.
+From MetaRocq.SafeChecker Require Import TemplateNatArithmeticBackend TemplateNatBooleanBackend TemplateNatWorkerBackend TemplateCertifiedStrategy.
 
 Ltac quot_step :=
   cbv beta iota zeta delta [template_cumul_conv direct_cumul_run];
@@ -164,9 +164,9 @@ Ltac quot_step :=
       unfold direct_bind; eapply hasdef_bind; [quot_step|cbv beta iota; quot_step]
   | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [quot_step|quot_step]
   | |- template_split_run _ _ _ ↦ _ => apply template_split_graph_value; solve_partial_graph
-  | |- @template_backend_run ?ds ?universes (arithmetic_boolean_driver _ _ _ _) ?request ↦ _ =>
+  | |- @template_backend_run ?ds ?universes (arithmetic_worker_driver _ _ _ _) ?request ↦ _ =>
       unfold template_backend_run;
-      cbn [arithmetic_boolean_driver template_shortcut_driver template_split_execute template_backend_driver
+      cbn [arithmetic_worker_driver template_shortcut_driver template_split_execute template_backend_driver
         template_completed_backend template_reference_backend];
       unfold shortcut_run;
       refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);

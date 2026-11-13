@@ -43,6 +43,7 @@ theories/PCUICNatFuelArithmetic.v
 theories/PCUICNatMultiplication.v
 theories/PCUICNatPower.v
 theories/PCUICNatShiftLeft.v
+theories/PCUICNatShiftRight.v
 theories/PCUICNatSubtraction.v
 theories/PCUICNatLiteralTypingTests.v
 theories/PCUICNatRegistrationTests.v

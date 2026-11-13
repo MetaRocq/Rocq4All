@@ -60,7 +60,7 @@ Ltac declaration_reduce_ifs :=
 
 From MetaRocq.Utils Require Import CertifiedShortcut.
 From MetaRocq.SafeChecker Require Import TemplateNatArithmeticDeclaration
- TemplateNatArithmeticBackend TemplateNatBooleanBackend TemplateCertifiedStrategy.
+ TemplateNatArithmeticBackend TemplateNatBooleanBackend TemplateNatWorkerBackend TemplateCertifiedStrategy.
 
 Ltac declaration_graph :=
   cbv beta iota zeta delta [Ast.Env.cst_type Ast.Env.cst_body Ast.Env.cst_quot
@@ -82,9 +82,9 @@ Ltac declaration_graph :=
       unfold direct_declaration; declaration_graph
   | |- direct_constant_eta _ _ _ _ _ _ ↦ _ =>
       unfold direct_constant_eta; declaration_graph
-  | |- @template_backend_run ?ds ?universes (arithmetic_boolean_driver _ _ _ _) ?request ↦ _ =>
+  | |- @template_backend_run ?ds ?universes (arithmetic_worker_driver _ _ _ _) ?request ↦ _ =>
       unfold template_backend_run;
-      cbn [arithmetic_boolean_driver template_shortcut_driver template_split_execute template_backend_driver
+      cbn [arithmetic_worker_driver template_shortcut_driver template_split_execute template_backend_driver
         template_completed_backend template_reference_backend];
       unfold shortcut_run;
       refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
