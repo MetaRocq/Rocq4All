@@ -76,7 +76,7 @@ Local Abbreviation nf_core_size := PCUICNormalCoreSize.nf_core_size.
 
 (** The data of a head comparison: the two heads, their certificates, the
     induction hypothesis on the left certificate, and the typings. *)
-Lemma comparable_sym Γ X Y : comparable_types (Σ := Σ) Γ X Y -> comparable_types (Σ := Σ) Γ Y X.
+Lemma comparable_sym Γ X Y : lazy_delta_base_types Σ Γ X Y -> lazy_delta_base_types Σ Γ Y X.
 Proof.
  intros [ch|(s0 & s0' & [-> ->])].
  - left. exact (PCUICConversionChain.chain_sym ch).
@@ -100,7 +100,7 @@ Record head_input := {
  hi_ih : forall child, task_size child < nf_core_size hi_n -> @task_progress cf gc pc pst Σ declarations backend engine child;
  hi_left : typing Σ hi_Γ hi_t hi_A; hi_right : typing Σ hi_Γ hi_u hi_A2;
  hi_sorted : typing Σ hi_Γ hi_A (tSort hi_s); hi_sorted' : typing Σ hi_Γ hi_A2 (tSort hi_s');
- hi_comparable : comparable_types (Σ := Σ) hi_Γ hi_A hi_A2;
+ hi_comparable : lazy_delta_base_types Σ hi_Γ hi_A hi_A2;
  hi_sprop : Sort.is_sprop hi_s = false;
  hi_nu : unlifted hi_t; hi_nu' : unlifted hi_u }.
 
@@ -805,7 +805,7 @@ Proof.
    pose proof (sizeK := normal_form_eqb_size _ _ _
      (terms _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _ _ _ _ _
        (normal_ctx_bridge_refl (typing_wf_local left)) i.(hi_cert0) certK i.(hi_red))).
-   assert (compK : comparable_types (Σ := Σ) Γ (tInd ind inst args) i.(hi_A2)).
+   assert (compK : lazy_delta_base_types Σ Γ (tInd ind inst args) i.(hi_A2)).
    { destruct comparable as [ch|(a & a' & eA & _)].
      - left. exact (PCUICConversionChain.chain_trans (PCUICConversionChain.chain_sym chAK) ch).
      - exfalso. rewrite eA in chAK.

@@ -65,7 +65,7 @@ Let reference_obligations :=
 Lemma untyped_lazy_delta_reference_defined Γ t u A B s r
   (left : typing Σ Γ t A) (right : typing Σ Γ u B)
   (sortedL : typing Σ Γ A (tSort s)) (sortedR : typing Σ Γ B (tSort r))
-  (comparable : comparable_types (Σ := Σ) Γ A B) :
+  (comparable : lazy_delta_base_types Σ Γ A B) :
   exists answer : bool, untyped_reference_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some answer.
 Proof.
   destruct (@TypingCertificates.deep_type_normalization_in cf gc Σ hNorm Γ t A s left sortedL)
@@ -82,7 +82,7 @@ Theorem untyped_argument_complete Γ t u A s
     untyped_argument_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some answer /\
     (answer = true <-> ∥ convSpec0 typing Σ Γ t u A ∥).
 Proof.
-  eapply lazy_delta_complete; [exact wfΣ|exact hInj|exact hHeads|exact hNorm|exact hComparison| | | |exact left|exact right|exact sorted].
+  eapply (lazy_delta_complete (related := lazy_delta_base_types Σ) (related_base := fun _ _ _ x => x)); [exact wfΣ|exact hInj|exact hHeads|exact hNorm|exact hComparison| | | |exact left|exact right|exact sorted].
   - exact (untyped_lazy_delta_reference_sound wfΣ hInj hHeads hNorm hComparison translated).
   - exact untyped_lazy_delta_reference_defined.
   - exact (UntypedGlobalCompleteness.untyped_reference_complete wfΣ hInj hHeads hNorm hComparison translated).
@@ -90,10 +90,10 @@ Qed.
 Lemma untyped_argument_defined Γ t u A B s r
     (left : typing Σ Γ t A) (right : typing Σ Γ u B)
     (sortedL : typing Σ Γ A (tSort s)) (sortedR : typing Σ Γ B (tSort r))
-    (related : comparable_types (Σ := Σ) Γ A B) :
+    (related : lazy_delta_base_types Σ Γ A B) :
   exists answer : bool, untyped_argument_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some answer.
 Proof.
-  eapply lazy_delta_defined; [exact wfΣ|exact hInj|exact hHeads|exact hNorm|exact hComparison| | |
+  eapply (lazy_delta_defined (related := lazy_delta_base_types Σ) (related_base := fun _ _ _ x => x)); [exact wfΣ|exact hInj|exact hHeads|exact hNorm|exact hComparison| | |
     exact left|exact right|exact sortedL|exact sortedR|exact related].
   - exact (untyped_lazy_delta_reference_sound wfΣ hInj hHeads hNorm hComparison translated).
   - exact untyped_lazy_delta_reference_defined.
@@ -106,17 +106,17 @@ Theorem untyped_height_complete Γ t u A s
 Proof.
   exact (delta_height_common wfΣ hInj hHeads hNorm
     (source_constants _ _ _ translated)
-    _ untyped_argument_defined untyped_argument_complete Γ t u A s left right sorted).
+    _ (lazy_delta_base_types Σ) (fun _ _ _ x => x) untyped_argument_defined untyped_argument_complete Γ t u A s left right sorted).
 Qed.
 Lemma untyped_height_defined Γ t u A B s r
     (left : typing Σ Γ t A) (right : typing Σ Γ u B)
     (sortedL : typing Σ Γ A (tSort s)) (sortedR : typing Σ Γ B (tSort r))
-    (related : comparable_types (Σ := Σ) Γ A B) :
+    (related : lazy_delta_base_types Σ Γ A B) :
   exists answer : bool, untyped_height_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some answer.
 Proof.
   exact (delta_height_progress wfΣ hInj hHeads hNorm
     (source_constants _ _ _ translated)
-    _ untyped_argument_defined Γ t u A B s r left right sortedL sortedR related).
+    _ (lazy_delta_base_types Σ) untyped_argument_defined Γ t u A B s r left right sortedL sortedR related).
 Qed.
 Theorem untyped_frontend_complete Γ t u A s
     (left : typing Σ Γ t A) (right : typing Σ Γ u A) (sorted : typing Σ Γ A (tSort s)) :
@@ -124,7 +124,7 @@ Theorem untyped_frontend_complete Γ t u A s
     untyped_frontend_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some answer /\
     (answer = true <-> ∥ convSpec0 typing Σ Γ t u A ∥).
 Proof.
-  eapply lazy_delta_complete; [exact wfΣ|exact hInj|exact hHeads|exact hNorm|exact hComparison| | | |
+  eapply (lazy_delta_complete (related := lazy_delta_base_types Σ) (related_base := fun _ _ _ x => x)); [exact wfΣ|exact hInj|exact hHeads|exact hNorm|exact hComparison| | | |
     exact left|exact right|exact sorted].
   - exact (untyped_height_reference_sound wfΣ hInj hHeads hNorm hComparison translated).
   - exact untyped_height_defined.

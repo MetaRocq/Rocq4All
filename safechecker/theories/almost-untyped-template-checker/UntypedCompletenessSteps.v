@@ -112,7 +112,7 @@ Proof. exact (PCUICNormalComplete.sort_is_prop_unique wfΣ hNorm hInj). Qed.
 
 (** An answer that is complete is correct, by soundness. *)
 Lemma progress_of_answer Γ t u A A' answer
- (left : typing Σ Γ t A) (right : typing Σ Γ u A') (comparable : comparable_types (Σ := Σ) Γ A A') :
+ (left : typing Σ Γ t A) (right : typing Σ Γ u A') (comparable : lazy_delta_base_types Σ Γ A A') :
  exec (Untyped.conv_step declarations universes (trans_local Γ) (trans t) (trans u)) (Some answer) ->
  (@untyped_related cf gc pc pst Σ Γ t u -> answer = true) ->
  @value_progress cf gc pc pst Σ declarations backend engine Γ t u A.
@@ -120,8 +120,7 @@ Proof.
  intros execution complete.
  pose proof (derivation := execution_enter Γ t u A A' answer left right comparable execution complete).
  exists answer. split; [exact derivation|]. split; [|exact complete].
- intros ->. exact (execution_sound _ _ derivation eq_refl Γ t u eq_refl eq_refl eq_refl
-   A A' left right comparable).
+ intros ->. exact (execution_sound _ _ derivation eq_refl Γ t u eq_refl eq_refl eq_refl).
 Qed.
 
 (** ** Lifted heads *)
@@ -197,7 +196,7 @@ Qed.
 
 (** When one operand of a comparable pair is a type, so is the other. *)
 Lemma comparable_types_sorted Γ t u A A' :
- typing Σ Γ t A -> typing Σ Γ u A' -> comparable_types (Σ := Σ) Γ A A' ->
+ typing Σ Γ t A -> typing Σ Γ u A' -> lazy_delta_base_types Σ Γ A A' ->
  (∑ k, typing Σ Γ t (tSort k)) + (∑ k, typing Σ Γ u (tSort k)) ->
  ∑ k k', typing Σ Γ t (tSort k) × typing Σ Γ u (tSort k').
 Proof.
@@ -250,7 +249,7 @@ Record untyped_head_obligations := {
    convSpec0 typing Σ Γ  t0 t A -> C.whnf Σ Γ t -> C.whnf Σ Γ u -> unlifted t -> unlifted u ->
    (forall child, task_size child < nf_core_size n -> @task_progress cf gc pc pst Σ declarations backend engine child) ->
    typing Σ Γ t A -> typing Σ Γ u A2 -> typing Σ Γ A (tSort s) -> typing Σ Γ A2 (tSort s') ->
-   comparable_types (Σ := Σ) Γ A A2 -> Sort.is_sprop s = false ->
+   lazy_delta_base_types Σ Γ A A2 -> Sort.is_sprop s = false ->
    exists answer,
      exec (Untyped.head_step declarations universes (trans_local Γ) (trans t) (trans u)) (Some answer) /\
      ((∥ convSpec0 typing Σ Γ  t u A ∥ +
@@ -263,7 +262,7 @@ Theorem values_complete (ho : untyped_head_obligations) Γ t u A A' s s' n nA
  (earlier : forall child, task_lt child (utask_values Γ t u A A' s s' n nA certL) ->
    @task_progress cf gc pc pst Σ declarations backend engine child)
  (left : typing Σ Γ t A) (right : typing Σ Γ u A') (sorted : typing Σ Γ A (tSort s))
- (sorted' : typing Σ Γ A' (tSort s')) (comparable : comparable_types (Σ := Σ) Γ A A') :
+ (sorted' : typing Σ Γ A' (tSort s')) (comparable : lazy_delta_base_types Σ Γ A A') :
  @value_progress cf gc pc pst Σ declarations backend engine Γ t u A.
 Proof.
  assert (leftIH : forall child, task_size child < nf_core_size n ->
