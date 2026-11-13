@@ -13,6 +13,7 @@ From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms.
 From MetaRocq.PCUIC Require PCUICAst.
 From MetaRocq.TemplatePCUIC Require Import TemplateSyntaxEquality.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplateMovable.
 From Stdlib Require Import ssreflect ssrbool.
 Module T := Ast.
 Module E := Ast.Env.
@@ -60,18 +61,57 @@ Definition template_masked_compare (universes : template_universe_comparison)
 Definition template_quot_registered (universes : template_universe_comparison) (kn : kername) : bool :=
   existsb (fun c => eqb c kn) universes.(template_quot_names).
 
+(** What a universe comparison reads off the declarations of an environment:
+    the names of its quotient constants and the variance masks of its movable
+    cumulative blocks (TO_REVIEW note 160). Both are DATA computed from the
+    declarations; neither is a trusted input. *)
+Record template_env_summary := {
+  summary_quots : list kername;
+  summary_masks : PCUICToTemplateMovable.mask_entries }.
+
+Definition template_empty_summary : template_env_summary :=
+  {| summary_quots := []; summary_masks := [] |}.
+
 (** The quotient constants of Template declarations. *)
-Definition template_quot_names_of (ds : E.global_declarations) : list kername :=
+Definition template_quots_of (ds : E.global_declarations) : list kername :=
   map fst (filter (fun kd => match kd.2 with
     | E.ConstantDecl cb => match cb.(E.cst_quot) with Some _ => true | None => false end
     | _ => false end) ds).
 
 (** The same list read off PCUIC declarations. *)
-Definition pcuic_quot_names_of (ds : PCUICAst.PCUICEnvironment.global_declarations) : list kername :=
+Definition pcuic_quots_of (ds : PCUICAst.PCUICEnvironment.global_declarations) : list kername :=
   map fst (filter (fun kd => match kd.2 with
     | PCUICAst.PCUICEnvironment.ConstantDecl cb =>
         match cb.(PCUICAst.PCUICEnvironment.cst_quot) with Some _ => true | None => false end
     | _ => false end) ds).
+
+(** The masks of Template declarations: one entry per movable body of a
+    block that declares a variance, by the Template test of
+    [PCUICToTemplateMovable] run on the block itself. *)
+Fixpoint template_masks_of (ds : E.global_declarations) : PCUICToTemplateMovable.mask_entries :=
+  match ds with
+  | [] => []
+  | (kn, E.InductiveDecl md) :: ds =>
+      PCUICToTemplateMovable.template_block_masks kn md ++ template_masks_of ds
+  | _ :: ds => template_masks_of ds
+  end.
+
+(** The same list read off PCUIC declarations: the Template test run on the
+    translated parts of each block. *)
+Fixpoint pcuic_masks_of (ds : PCUICAst.PCUICEnvironment.global_declarations)
+    : PCUICToTemplateMovable.mask_entries :=
+  match ds with
+  | [] => []
+  | (kn, PCUICAst.PCUICEnvironment.InductiveDecl md) :: ds =>
+      PCUICToTemplateMovable.pcuic_block_masks kn md ++ pcuic_masks_of ds
+  | _ :: ds => pcuic_masks_of ds
+  end.
+
+Definition template_summary_of (ds : E.global_declarations) : template_env_summary :=
+  {| summary_quots := template_quots_of ds; summary_masks := template_masks_of ds |}.
+
+Definition pcuic_summary_of (ds : PCUICAst.PCUICEnvironment.global_declarations) : template_env_summary :=
+  {| summary_quots := pcuic_quots_of ds; summary_masks := pcuic_masks_of ds |}.
 
 (** Exact equality settles equal universes. Unequal Type universes and
     instances require a constraint-aware oracle, rather than syntactic rejection. *)
@@ -103,7 +143,7 @@ Defined.
     consume only universe constraints, sorts and instances; they construct no
     annotated terms or computational term normal forms. *)
 Definition template_prepared_universes (prepared : prepared_universes) (retro : MetaRocq.Common.Environment.Retroknowledge.t)
-  (quots : list kername) : template_universe_comparison :=
+  (summary : template_env_summary) : template_universe_comparison :=
   let compare := prepared_universe_eq_dec prepared in
   let compare_sort := eq_sort__dec compare in
   {| template_sort_compare := fun s t => Some (if compare_sort s t then true else false);
@@ -111,21 +151,21 @@ Definition template_prepared_universes (prepared : prepared_universes) (retro : 
        Some (if template_prepared_leq_sort_dec prepared s t then true else false);
      template_instance_compare := fun u v =>
        Some (forallb2 (fun x y => if compare x y then true else false) u v);
-     template_instance_mask := fun _ => None;
+     template_instance_mask := PCUICToTemplateMovable.mask_lookup summary.(summary_masks);
      template_retroknowledge := retro;
-     template_quot_names := quots |}.
+     template_quot_names := summary.(summary_quots) |}.
 (** Constraint-only universes register no primitive types. *)
 Definition template_constraint_universes constraints :=
-  template_prepared_universes (prepare_universes constraints) MetaRocq.Common.Environment.Retroknowledge.empty [].
+  template_prepared_universes (prepare_universes constraints) MetaRocq.Common.Environment.Retroknowledge.empty template_empty_summary.
 (** The universes of an environment also carry its registered primitive types. *)
 Definition template_environment_universes constraints (retro : MetaRocq.Common.Environment.Retroknowledge.t)
-  (quots : list kername) :=
-  template_prepared_universes (prepare_universes constraints) retro quots.
+  (summary : template_env_summary) :=
+  template_prepared_universes (prepare_universes constraints) retro summary.
 (** The universes and primitive types of a PCUIC environment. *)
 Definition template_universes (Σ : PCUICAst.PCUICEnvironment.global_env_ext) :=
   template_environment_universes (PCUICAst.PCUICLookup.global_ext_constraints Σ)
     Σ.1.(PCUICAst.PCUICEnvironment.retroknowledge)
-    (pcuic_quot_names_of Σ.1.(PCUICAst.PCUICEnvironment.declarations)).
+    (pcuic_summary_of Σ.1.(PCUICAst.PCUICEnvironment.declarations)).
 
 Lemma template_universes_retroknowledge (Σ : PCUICAst.PCUICEnvironment.global_env_ext) :
   (template_universes Σ).(template_retroknowledge) = Σ.1.(PCUICAst.PCUICEnvironment.retroknowledge).
