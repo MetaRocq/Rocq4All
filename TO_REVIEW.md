@@ -13584,6 +13584,119 @@ To judge: items 7 (no unfolding of aliases), 13 (function fields), 17
 later; each needs a rule for moving a lift through the corresponding
 field shape and is phase 2 material.
 
+### 162. The Template mirror of the walk of a movable block (decided, to review, 2026-11-13)
+
+This note closes, in steps, the blocker recorded in 160.10. It is written with
+the commits that implement it and is extended as the later steps land.
+
+162.1 Check of the checker code. `compare_step`
+(TemplateConversionTwoContexts.v) was reread against the claim of 160.10 that
+the checker needs no further change. The claim is confirmed. The walk
+`TemplateSplit.arguments` reads each side's own product type, so the right
+argument is compared at the right entry type. At an entry whose type is a sort
+the two types translate to `Ast.tSort` (the translation erases lifts), the
+product and record tests fail, and the comparison is the type comparison of the
+two arguments. At an arity entry both types are products with one binder
+relevance, and the checker compares the eta bodies of the head normal forms of
+the two arguments under the extended contexts, at the codomains, which are
+sorts again. At any other entry the comparison is the value comparison that was
+there before. The only change of code was made in the previous session: the
+masked instance test at the heads (note 160).
+
+162.2 The head relation. Old text (TemplateConversionAgreements.v):
+
+    Definition template_global_head_agree {cf : checker_flags} (Σ : global_env_ext) h g : Prop :=
+     match h,g with
+     | Ast.tInd i u, Ast.tInd j v => i = j /\ cmp_universe_instance (compare_universe Σ Conv) u v
+     | Ast.tConstruct i k u, Ast.tConstruct j l v =>
+       i = j /\ k = l /\ cmp_universe_instance (compare_universe Σ Conv) u v
+     | _,_ => False end.
+
+New text:
+
+    Definition template_global_head_agree {cf : checker_flags} (Σ : global_env_ext) h g : Prop :=
+     match h,g with
+     | Ast.tInd i u, Ast.tInd j v =>
+       i = j /\ template_masked_compare (template_universes Σ) i u v = Some true
+     | Ast.tConstruct i k u, Ast.tConstruct j l v =>
+       i = j /\ k = l /\ template_masked_compare (template_universes Σ) i u v = Some true
+     | _,_ => False end.
+
+The relation now states what the checker computes at a head. On a block without
+a mask (`template_instance_mask` answers `None`) the masked test is the whole
+instance test, so the relation is the old one there. New lemmas beside it:
+`template_blend_instance_refl`, `template_masked_compare_some`,
+`template_masked_compare_refl`. The statement of
+`template_split_global_head_agreement` is unchanged and its proof no longer
+needs a well formed environment.
+
+162.3 The walk. New file
+safechecker/theories/template-cumulativity-checker/TemplateConversionSplitMovable.v,
+compiled before TemplateConversionSplitTests.v. It reuses the Prop level lemmas
+of the PCUIC walk (PCUICSafeConversionNodeWalk.v, note 159) and proves, by
+induction on the declared telescope,
+
+    Theorem template_split_movable_walk tel :
+     forall pre s s' args args' S Tb S' Tb',
+     movable_tel pre tel = true -> NW.walk_inv (Σ := Σ) Γ pre s s' ->
+     NW.args_cover (Σ := Σ) Γ Δ u u' B s s' tel args args' ->
+     template_movable_relevances u tel -> template_movable_relevances u' tel ->
+     exists answer, exec (TemplateSplit.arguments (trans_local Γ) (trans_local Δ)
+       (trans (it_mkProd_or_LetIn (List.rev (subst_telescope s 0 tel@[u])) S Tb))
+       (trans (it_mkProd_or_LetIn (List.rev (subst_telescope s' 0 tel@[u'])) S' Tb'))
+       (map trans args) (map trans args')) (Some answer) /\
+       (answer = true <-> ∥ EC.args_goal (Σ := Σ) Γ u u' s s' tel args args' ∥) /\
+       (All2 (fun a b => template_partial_shortcut (trans a) (trans b) = true) args args' -> answer = true).
+
+where `B bl br` fixes the sizes of the two argument certificates. The three
+kinds of entry are three lemmas:
+
+- `template_split_sort_entry_agreement`: an entry whose type is a tower over a
+  sort. The certificate of the argument at the tower is read at the core sort
+  (`retained_tower_sort_residual`) and the pair is a type child of the
+  induction (`earlier_types`); the answer is true exactly when the two
+  arguments are joined by a chain.
+- `template_split_arity_entry_agreement`: an entry `P : A -> Type` over a
+  parameter. The certificate exposes the product the tower reduces to and the
+  head normal form of the argument (`template_split_normal_parts`,
+  `template_split_arity_side`); the head runs come from `earlier_heads`, the
+  eta bodies are a type child, and `template_split_arity_bridge` moves the
+  chain between the eta bodies of the head normal forms and
+  `EC.arity_body` of the arguments themselves.
+- any other entry: the present value child
+  (`template_split_retained_argument_agreement`), the right argument retyped at
+  the left entry type by `NW.other_retype`.
+
+So the node lemmas of a movable block need the three induction hypotheses
+(`earlier_heads`, `earlier_types`, `earlier_values`) where the present ones
+need only the value children.
+
+162.4 Inductive nodes. New theorem, same file, for a block with
+`ind_var ind md id = Some v`:
+
+    Theorem template_split_movable_inductive_node_agreement ind inst args md id v n T
+     (declared : declared_inductive Σ ind md id)
+     (hv : ind_var ind md id = Some v)
+     (consistent : consistent_instance_ext Σ md.(ind_universes) inst)
+     (typed : typing Σ Γ (tInd ind inst args) T)
+     (left : C.deep_args Σ Γ args (List.rev (ind_telescope md id inst)) n)
+     ind' inst' args' md' id' m U
+     (declared' : declared_inductive Σ ind' md' id')
+     (consistent' : consistent_instance_ext Σ md'.(ind_universes) inst')
+     (own : typing Σ Δ (tInd ind' inst' args') U)
+     (right : C.deep_args Σ Δ args' (List.rev (ind_telescope md' id' inst')) m)
+     (bounded : csize left + csize right <= comparison_forest_size evidence.1) :
+     exists answer, graph body (split_neutral (trans_local Γ) (trans_local Δ)
+       (trans (tInd ind inst args)) (trans (tInd ind' inst' args'))) (Some answer) /\
+       (answer = true <->
+         template_global_head_agree Σ (Ast.tInd ind inst) (Ast.tInd ind' inst') /\
+         ∥ EC.args_goal (Σ := Σ) Γ inst inst' [] [] (ind_declared_telescope md id) args args' ∥).
+
+The present theorem `template_split_inductive_node_agreement` keeps its
+conclusion and is to be restricted to `ind_var ind md id = None` (its proof
+assumes the right arguments typed in the left telescope, which holds there).
+The steps still to land are listed in 162.5 as they are done.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
