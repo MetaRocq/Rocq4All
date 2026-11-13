@@ -22,6 +22,29 @@ from test_verified_worker_equations import ROOT, TIMEOUT, run
 
 
 MEASURE_PROBE = r"""
+Definition bit_entry_registration_probe environment nat boolean function (is_or is_xor badproof badfunction : bool) :=
+ match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
+ ExportJsonTerm.parse_term_file boolean, ExportJsonTerm.parse_term_file function with
+ | Some env, Some (Ast.tInd ind []), Some (Ast.tInd boolean []), Some function =>
+   let operation := if is_or then bit_or else if is_xor then bit_xor else bit_and in
+   match arithmetic_bit_entry_candidate env.(Ast.Env.declarations) ind boolean operation function with
+   | None => p_ret (Some false)
+   | Some proposed =>
+     let input := {| bit_entry_worker := proposed.(bit_entry_worker);bit_entry_eager := proposed.(bit_entry_eager);
+       bit_entry_function := if badfunction then Ast.tLambda arithmetic_raw_binder (Ast.tInd ind [])
+        (Ast.tLambda arithmetic_raw_binder (Ast.tInd ind []) (Ast.tRel 1)) else proposed.(bit_entry_function);
+       bit_entry_initial_proof := if badproof then Ast.tNat ind (NatLit.of_N 0) else proposed.(bit_entry_initial_proof) |} in
+     let levels := TemplateDirectEnvCheck.direct_ext_levels env.(Ast.Env.universes) Monomorphic_ctx in
+     let constraints := TemplateDirectEnvCheck.direct_ext_constraints env.(Ast.Env.universes) Monomorphic_ctx in
+     let universes := TemplateConversion.template_environment_universes (snd env.(Ast.Env.universes))
+      env.(Ast.Env.retroknowledge) (template_quot_names_of env.(Ast.Env.declarations)) in
+     p_bind (arithmetic_bit_entry_check env.(Ast.Env.declarations) universes
+      (TemplateDirectEnvCheck.direct_sortb true levels) (TemplateDirectCheck.direct_instanceb levels constraints)
+      ind boolean input) (fun answer => p_ret (Some (match answer with Some _ => true | None => false end)))
+   end
+ | _,_,_,_ => p_ret None
+ end.
+
 
 Definition bit_frame_registration_probe environment nat boolean addition frame (is_or is_xor : bool) :=
  match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
@@ -142,13 +165,15 @@ def build_measure_probe(directory):
     source = probe_support.PROBE.replace(
         'From Stdlib Require Import Extraction.',
         'From Stdlib Require Import Extraction.\n'
-        'From MetaRocq.SafeChecker Require Import TemplateNatMeasureWorkerSignature TemplateNatMeasureWorkerStep TemplateNatGcdWorkerRegistration TemplateNatWorkerCandidates TemplateNatEagerValidation TemplateNatGcdEntryRegistration TemplateNatGcdCandidates TemplateNatArithmeticValidation TemplateNatBitFrameValidation.\nFrom MetaRocq.Common Require Import NatArithmeticBits.')
+        'From MetaRocq.SafeChecker Require Import TemplateNatMeasureWorkerSignature TemplateNatMeasureWorkerStep TemplateNatGcdWorkerRegistration TemplateNatWorkerCandidates TemplateNatEagerValidation TemplateNatGcdEntryRegistration TemplateNatGcdCandidates TemplateNatArithmeticValidation TemplateNatBitFrameValidation TemplateNatBitEntryRegistration TemplateNatBitCandidates.\nFrom MetaRocq.Common Require Import NatArithmeticBits.')
     source = source.replace(
         'Separate Extraction entry_registration_probe',
-        MEASURE_PROBE + '\nSeparate Extraction bit_frame_registration_probe gcd_entry_registration_probe eager_registration_probe gcd_worker_registration_probe measure_function_probe measure_step_probe entry_registration_probe')
+        MEASURE_PROBE + '\nSeparate Extraction bit_entry_registration_probe bit_frame_registration_probe gcd_entry_registration_probe eager_registration_probe gcd_worker_registration_probe measure_function_probe measure_step_probe entry_registration_probe')
     main = probe_support.MAIN.replace(
         'if Sys.argv.(1) = "--entry-registration" then',
-        'if Sys.argv.(1) = "--bit-frame-registration" then\n'
+        'if Sys.argv.(1) = "--bit-entry-registration" then\n'
+        '      WorkerEquationRuntime.bit_entry_registration_probe (read 2) (read 3) (read 4) (read 5) (Sys.argv.(6) = "lor") (Sys.argv.(6) = "xor") (Sys.argv.(7) = "1") (Sys.argv.(7) = "2")\n'
+        '    else if Sys.argv.(1) = "--bit-frame-registration" then\n'
         '      WorkerEquationRuntime.bit_frame_registration_probe (read 2) (read 3) (read 4) (read 5) (read 6) (Sys.argv.(7) = "lor") (Sys.argv.(7) = "xor")\n'
         '    else if Sys.argv.(1) = "--gcd-entry-registration" then\n'
         '      WorkerEquationRuntime.gcd_entry_registration_probe (read 2) (read 3) (read 4) (read 5) (Sys.argv.(6) = "1") (Sys.argv.(6) = "2")\n'
@@ -446,11 +471,32 @@ def bit_frame_cases(w):
         yield operation + "_bit_frame_wrong_operation", other, addition, frame, False
 
 
+def check_bit_entries(w, validator, environment, directory):
+    boolean = w.emit("ind", {"name": w.key("Bool"), "idx": 0, "us": []})
+    nat_path, bool_path = directory / "bit-entry-nat.ndjson", directory / "bit-entry-bool.ndjson"
+    w.write(nat_path, w.nat)
+    w.write(bool_path, boolean)
+    for operation in ("land", "lor", "xor"):
+        for suffix, function, mode, expected in (
+            ("actual", w.const("Nat", operation), "0", True),
+            ("bad_initial", w.const("Nat", operation), "1", False),
+            ("bad_function", w.const("Nat", operation), "2", False),
+            ("unrelated_function", w.const("Nat", "add"), "0", False),
+        ):
+            path = directory / (operation + "-" + suffix + ".ndjson")
+            w.write(path, function)
+            observed = subprocess.run([str(validator), "--bit-entry-registration", str(environment), str(nat_path), str(bool_path), str(path), operation, mode], capture_output=True, text=True, timeout=TIMEOUT)
+            want = "CERTIFIED" if expected else "REJECT"
+            print(operation + "_entry_" + suffix + ": " + observed.stdout.strip(), flush=True)
+            assert (observed.returncode, observed.stdout.strip()) == (0 if expected else 1, want), observed.stderr
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checker", type=Path)
     parser.add_argument("--validator", type=Path, help="reuse the worker-equation validator")
     parser.add_argument("--only-bit-frames", action="store_true")
+    parser.add_argument("--only-bit-entries", action="store_true")
     args = parser.parse_args()
     os.environ["OCAMLPATH"] = str(ROOT / "template") + os.pathsep + os.environ.get("OCAMLPATH", "")
     with tempfile.TemporaryDirectory(prefix="verified-measure-workers-") as temporary:
@@ -461,6 +507,10 @@ def main():
         assert imported.stdout.strip() == "ACCEPT", imported
         wire = Wire([json.loads(line) for line in environment.read_text().splitlines()])
         validator = args.validator.resolve() if args.validator else build_measure_probe(directory)
+        if args.only_bit_entries:
+            check_bit_entries(wire, validator, environment, directory)
+            print("all verified bit entry checks passed", flush=True)
+            return
         if not args.only_bit_frames:
             for name, left, right, expected in chain(gcd_equations(wire), bitwise_equations(wire), eager_equations(wire)):
                 lhs, rhs = directory / "left.ndjson", directory / "right.ndjson"
@@ -535,6 +585,8 @@ def main():
             verdict = "CERTIFIED" if expected else "REJECT"
             assert (result.returncode, result.stdout.strip()) == (0 if expected else 1, verdict), (name, result)
             print(f"{name}: {verdict}", flush=True)
+        if not args.only_bit_frames:
+            check_bit_entries(wire, validator, environment, directory)
         print("all verified measure worker equation checks passed", flush=True)
 
 

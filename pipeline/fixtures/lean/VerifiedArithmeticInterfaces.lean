@@ -5,5 +5,8 @@ import Init
 namespace VerifiedArithmetic
 
 def modInterface (a b : Nat) : Nat := a % b
+def bitAndInterface (a b : Nat) : Nat := a &&& b
+def bitOrInterface (a b : Nat) : Nat := a ||| b
+def bitXorInterface (a b : Nat) : Nat := a ^^^ b
 
 end VerifiedArithmetic

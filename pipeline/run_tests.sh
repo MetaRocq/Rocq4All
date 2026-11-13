@@ -432,6 +432,8 @@ python3 ../tools/lean-template-import/tests/test_verified_division.py ./checker.
 
 python3 ../tools/lean-template-import/tests/test_verified_gcd.py ./checker.exe ||
   fail "verified gcd tests failed"
+python3 ../tools/lean-template-import/tests/test_verified_bitwise.py ./checker.exe \
+  || fail "verified bitwise runtime checks failed"
 
 # This builds a temporary extracted validator for open worker equations and
 # the actual decision frame; no GMP worker shortcut is granted by the test.

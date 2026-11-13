@@ -2,12 +2,12 @@
 (** Worker calls are evaluated only after checking an actual public-entry
     certificate. The original numeric evaluator remains the leaf evaluator. *)
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
+From MetaRocq.Common Require Import BasicAst Universes NatArithmeticBits.
 From MetaRocq.Common Require NatLit.
 From MetaRocq.Template Require Import Ast AstUtils.
 From MetaRocq.TemplatePCUIC Require Import TemplateSyntaxEquality TemplateNatBooleanType.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateDirectCheck
- TemplateNatArithmeticValidation TemplateNatArithmeticEvaluator TemplateNatWorkerEntryRegistration TemplateNatWorkerCandidates TemplateNatShiftRightValidation TemplateNatModWrapperRegistration TemplateNatGcdCandidates TemplateNatGcdEntryRegistration.
+ TemplateNatArithmeticValidation TemplateNatArithmeticEvaluator TemplateNatWorkerEntryRegistration TemplateNatWorkerCandidates TemplateNatShiftRightValidation TemplateNatModWrapperRegistration TemplateNatGcdCandidates TemplateNatGcdEntryRegistration TemplateNatBitCandidates TemplateNatBitEntryRegistration.
 From Partial Require Import Partial Util.
 
 Inductive arithmetic_worker_expression :=
@@ -16,11 +16,12 @@ Inductive arithmetic_worker_expression :=
     (lhs rhs : arithmetic_worker_expression)
 | worker_remainder (function : Ast.term) (lhs rhs : arithmetic_worker_expression)
 | worker_gcd (function : Ast.term) (lhs rhs : arithmetic_worker_expression)
+| worker_bits (operation : bit_operation) (function : Ast.term) (lhs rhs : arithmetic_worker_expression)
 | worker_shift_right (function : Ast.term) (lhs rhs : arithmetic_worker_expression).
 Fixpoint arithmetic_worker_expression_raw expression :=
  match expression with
  | worker_numeric expression => arithmetic_expression_raw expression
- | worker_quotient _ function lhs rhs | worker_remainder function lhs rhs | worker_gcd function lhs rhs | worker_shift_right function lhs rhs =>
+ | worker_quotient _ function lhs rhs | worker_remainder function lhs rhs | worker_gcd function lhs rhs | worker_bits _ function lhs rhs | worker_shift_right function lhs rhs =>
    arithmetic_raw_call function (arithmetic_worker_expression_raw lhs) (arithmetic_worker_expression_raw rhs)
  end.
 Definition arithmetic_worker_hint function : option bool :=
@@ -47,6 +48,18 @@ Definition arithmetic_worker_gcd_hint function :=
  match fst (AstUtils.decompose_app function) with
  | Ast.tConst key _ => String.prefix "[""Nat"",""gcd""]@" key.2 || String.prefix "Nat.gcd@" key.2
  | _ => false end.
+Definition arithmetic_bit_native_operation operation :=
+ match operation with bit_and => NatLit.NatLand | bit_or => NatLit.NatLor | bit_xor => NatLit.NatXor end.
+Definition arithmetic_worker_bits_hint function : option bit_operation :=
+ match fst (AstUtils.decompose_app function) with
+ | Ast.tConst key _ =>
+  if String.prefix "[""Nat"",""land""]@" key.2 || String.prefix "Nat.land@" key.2 ||
+     String.prefix "[""HAnd"",""hAnd""]@" key.2 || String.prefix "[""AndOp"",""and""]@" key.2 then Some bit_and else
+  if String.prefix "[""Nat"",""lor""]@" key.2 || String.prefix "Nat.lor@" key.2 ||
+     String.prefix "[""HOr"",""hOr""]@" key.2 || String.prefix "[""OrOp"",""or""]@" key.2 then Some bit_or else
+  if String.prefix "[""Nat"",""xor""]@" key.2 || String.prefix "Nat.xor@" key.2 ||
+     String.prefix "[""HXor"",""hXor""]@" key.2 || String.prefix "[""XorOp"",""xor""]@" key.2 then Some bit_xor else None
+ | _ => None end.
 Fixpoint arithmetic_worker_parse raw :=
  match arithmetic_parse raw with
  | Some expression => Some (worker_numeric expression)
@@ -55,7 +68,8 @@ Fixpoint arithmetic_worker_parse raw :=
      match (if arithmetic_worker_shift_right_hint function then Some worker_shift_right else
         if arithmetic_worker_mod_hint function then Some worker_remainder else
         if arithmetic_worker_gcd_hint function then Some worker_gcd else
-        match arithmetic_worker_hint function with Some quotient => Some (worker_quotient quotient) | None => None end) with
+        match arithmetic_worker_bits_hint function with Some operation => Some (worker_bits operation) | None =>
+        match arithmetic_worker_hint function with Some quotient => Some (worker_quotient quotient) | None => None end end) with
      | Some construct =>
        let parsed := map (fun argument => (argument,arithmetic_worker_parse argument)) arguments in
        match List.rev parsed with
@@ -135,6 +149,23 @@ Fixpoint arithmetic_worker_evaluate declarations universes valid_sort valid_inst
        end
      end
    else p_ret None))
+ | worker_bits operation function lhs rhs =>
+   direct_bind (arithmetic_worker_evaluate declarations universes valid_sort valid_instance lhs) (fun '(ind,a) =>
+   direct_bind (arithmetic_worker_evaluate declarations universes valid_sort valid_instance rhs) (fun '(ind',b) =>
+   if arithmetic_same_family ind ind' then
+     let boolean := arithmetic_worker_boolean_family ind in
+     match template_boolean_literal_type declarations boolean with
+     | None => p_ret None
+     | Some _ =>
+       match arithmetic_bit_entry_candidate declarations ind boolean operation function with
+       | None => p_ret None
+       | Some entry => direct_bind (arithmetic_bit_entry_check declarations universes valid_sort valid_instance ind boolean entry) (fun _ =>
+       match NatLit.nat_op_checked (arithmetic_bit_native_operation operation) a b with
+       | Some (NatLit.RNat value) => p_ret (Some (ind,value))
+       | _ => p_ret None end)
+       end
+     end
+   else p_ret None))
  | worker_shift_right function lhs rhs =>
    direct_bind (arithmetic_worker_evaluate declarations universes valid_sort valid_instance lhs) (fun '(ind,a) =>
    direct_bind (arithmetic_worker_evaluate declarations universes valid_sort valid_instance rhs) (fun '(ind',b) =>
@@ -157,7 +188,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICPrimitiveFree
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
  PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateNatWorkerEntryResult TemplateNatModWrapperResult TemplateNatGcdEntryNumerical.
+From MetaRocq.SafeChecker Require Import TemplateNatWorkerEntryResult TemplateNatModWrapperResult TemplateNatGcdEntryNumerical TemplateNatBitEntryNumerical.
 Local Open Scope type_scope.
 Section Soundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -176,7 +207,7 @@ Theorem arithmetic_worker_evaluate_sound expression : forall ind value,
  arithmetic_worker_evaluate declarations (template_universes Σ) valid_sort valid_instance expression
    ↦ Some (ind,value) -> arithmetic_worker_value_correct expression ind value.
 Proof.
- induction expression as [expression|quotient function lhs ihl rhs ihr|function lhs ihl rhs ihr|function lhs ihl rhs ihr|function lhs ihl rhs ihr];intros ind value evaluated;
+ induction expression as [expression|quotient function lhs ihl rhs ihr|function lhs ihl rhs ihr|function lhs ihl rhs ihr|operation function lhs ihl rhs ihr|function lhs ihl rhs ihr];intros ind value evaluated;
    cbn [arithmetic_worker_evaluate] in evaluated.
  - exact (arithmetic_evaluate_sound wfΣ hInj hHeads hNorm hComparison declarations translated
      valid_sort valid_instance sorts instances expression ind value evaluated).
@@ -322,6 +353,48 @@ Proof.
    2:{ apply arithmetic_validation_return_inv in rest2;discriminate. }
    destruct template_boolean_literal_type as [boolean_type|] eqn:boolean_checked;
      [|apply arithmetic_validation_return_inv in rest2;discriminate].
+   destruct (arithmetic_bit_entry_candidate declarations i (arithmetic_worker_boolean_family i) operation function)
+     as [entry|] eqn:candidate;[|apply arithmetic_validation_return_inv in rest2;discriminate].
+   destruct (arithmetic_validation_bind_inv _ _ _ rest2) as [[checked|] [registered rest3]];
+     [destruct checked|apply arithmetic_validation_return_inv in rest3;discriminate].
+   destruct (NatLit.nat_op_checked (arithmetic_bit_native_operation operation) a b)
+     as [[computed|bit]|] eqn:calculated;
+     apply arithmetic_validation_return_inv in rest3;try discriminate.
+   injection rest3 as <- <-.
+   destruct (ihl _ _ run_left) as [[left [[left_typed left_erased] left_converted]]].
+   destruct (ihr _ _ run_right) as [[right [[right_typed right_erased] right_converted]]].
+   destruct (literal_typed_metadata Σ [] (tNat i a) (tInd i [] [])
+     (conv_typing wfΣ _ _ _ _ left_converted).2) as [md [[view found] member]].
+   destruct i as [key index];cbn in member;subst index.
+   unfold arithmetic_worker_boolean_family in boolean_checked,registered.
+   destruct (template_boolean_literal_type_metadata _ _ _ translated boolean_checked) as [[bmd [bfound bview]]].
+   destruct (arithmetic_bit_entry_check_sound wfΣ hInj hHeads hNorm hComparison translated
+     valid_sort valid_instance sorts instances view found bview bfound entry registered) as [certificate].
+   pose proof (arithmetic_bit_entry_call_correct wfΣ hInj hHeads hNorm hComparison
+     view found bview bfound entry certificate [] localenv_nil (NatLit.to_N a) (NatLit.to_N b)) as numeric.
+   rewrite (arithmetic_bit_entry_candidate_operation _ _ _ _ _ _ candidate), !NatLit.of_N_to_N in numeric.
+   assert (computed_value : computed = NatLit.of_N
+     (bit_result operation (NatLit.to_N a) (NatLit.to_N b))).
+   { pose proof (NatLit.nat_op_checked_spec _ _ _ _ calculated) as exact_value.
+     destruct operation;cbn [arithmetic_bit_native_operation NatLit.nat_op_eval NatLit.land NatLit.lor NatLit.lxor bit_result] in exact_value |- *;
+       now injection exact_value. }
+   rewrite computed_value;destruct numeric as [numeric].
+   apply sq;exists (arithmetic_call key (bit_entry_source_function _ _ _ _ certificate) left right);split.
+   + split.
+     * eapply (arithmetic_call_typing view found);[exact (bit_entry_function_typed _ _ _ _ certificate)|exact left_typed|exact right_typed].
+     * rewrite arithmetic_call_erasure,(bit_entry_function_erased _ _ _ _ certificate),(arithmetic_bit_entry_candidate_function _ _ _ _ _ _ candidate),left_erased,right_erased;reflexivity.
+   + eapply conv_Trans;[constructor| |].
+     * eapply (arithmetic_call_congruence wfΣ view found);[exact (bit_entry_function_typed _ _ _ _ certificate)|exact left_converted|exact right_converted].
+     * exact numeric.
+ - unfold direct_bind in evaluated.
+   destruct (arithmetic_validation_bind_inv _ _ _ evaluated) as [[[i a]|] [run_left rest]];
+     [|apply arithmetic_validation_return_inv in rest;discriminate].
+   destruct (arithmetic_validation_bind_inv _ _ _ rest) as [[[j b]|] [run_right rest2]];
+     [|apply arithmetic_validation_return_inv in rest2;discriminate].
+   destruct (arithmetic_same_family_spec i j);[subst j|].
+   2:{ apply arithmetic_validation_return_inv in rest2;discriminate. }
+   destruct template_boolean_literal_type as [boolean_type|] eqn:boolean_checked;
+     [|apply arithmetic_validation_return_inv in rest2;discriminate].
    destruct (arithmetic_validation_bind_inv _ _ _ rest2) as [[checked|] [registered rest3]];
      [destruct checked|apply arithmetic_validation_return_inv in rest3;discriminate].
    destruct (NatLit.nat_op_checked NatLit.NatShiftRight a b)
@@ -370,7 +443,7 @@ Lemma arithmetic_worker_evaluate_total expression :
  exists result,arithmetic_worker_evaluate declarations (template_universes Σ)
    valid_sort valid_instance expression ↦ result.
 Proof.
- induction expression as [expression|quotient function lhs ihl rhs ihr|function lhs ihl rhs ihr|function lhs ihl rhs ihr|function lhs ihl rhs ihr].
+ induction expression as [expression|quotient function lhs ihl rhs ihr|function lhs ihl rhs ihr|function lhs ihl rhs ihr|operation function lhs ihl rhs ihr|function lhs ihl rhs ihr].
  - exact (arithmetic_evaluate_total wfΣ hInj hHeads hNorm hComparison declarations translated
      valid_sort valid_instance sorts instances expression).
  - cbn [arithmetic_worker_evaluate].
@@ -469,6 +542,42 @@ Proof.
    exists (match result with
      | None => None
      | Some _ => match NatLit.nat_op_checked NatLit.NatGcd a b with
+       | Some (NatLit.RNat value) => Some (mkInd key 0,value) | _ => None end end).
+   eapply direct_bind_some;[exact run_left|];eapply direct_bind_some;[exact run_right|].
+   cbv beta iota zeta;rewrite arithmetic_same_family_refl.
+   unfold arithmetic_worker_boolean_family in candidate |- *;rewrite boolean_checked,candidate.
+   destruct result as [checked|];[|now apply direct_bind_none].
+   eapply direct_bind_some;[exact registered|].
+   destruct NatLit.nat_op_checked as [[value|bit]|];apply hasdef_ret.
+ - cbn [arithmetic_worker_evaluate].
+   destruct ihl as [[[i a]|] run_left];
+     [|exists None;now apply direct_bind_none].
+   destruct ihr as [[[j b]|] run_right].
+   2:{ exists None;eapply direct_bind_some;[exact run_left|now apply direct_bind_none]. }
+   destruct (arithmetic_same_family_spec i j) as [same|different].
+   2:{ exists None;eapply direct_bind_some;[exact run_left|];eapply direct_bind_some;[exact run_right|].
+       cbv beta iota zeta;destruct (arithmetic_same_family_spec i j);[congruence|apply hasdef_ret]. }
+   subst j.
+   destruct (template_boolean_literal_type declarations (arithmetic_worker_boolean_family i))
+     as [boolean_type|] eqn:boolean_checked.
+   2:{ exists None;eapply direct_bind_some;[exact run_left|];eapply direct_bind_some;[exact run_right|].
+       cbv beta iota zeta;rewrite arithmetic_same_family_refl,boolean_checked;apply hasdef_ret. }
+   destruct (arithmetic_worker_evaluate_sound lhs i a run_left) as [[source [[typed erased] converted]]].
+   destruct (literal_typed_metadata Σ [] (tNat i a) (tInd i [] [])
+     (conv_typing wfΣ _ _ _ _ converted).2) as [md [[view found] member]].
+   destruct i as [key index];cbn in member;subst index.
+   unfold arithmetic_worker_boolean_family in boolean_checked.
+   destruct (template_boolean_literal_type_metadata _ _ _ translated boolean_checked) as [[bmd [bfound bview]]].
+   destruct (arithmetic_bit_entry_candidate declarations (mkInd key 0)
+      (arithmetic_worker_boolean_family (mkInd key 0)) operation function) as [entry|] eqn:candidate.
+   2:{ exists None;eapply direct_bind_some;[exact run_left|];eapply direct_bind_some;[exact run_right|].
+       cbv beta iota zeta;rewrite arithmetic_same_family_refl.
+       unfold arithmetic_worker_boolean_family in candidate |- *;rewrite boolean_checked,candidate;apply hasdef_ret. }
+   destruct (arithmetic_bit_entry_check_total wfΣ hInj hHeads hNorm hComparison translated
+     valid_sort valid_instance sorts instances view found bview bfound entry) as [result registered].
+   exists (match result with
+     | None => None
+     | Some _ => match NatLit.nat_op_checked (arithmetic_bit_native_operation operation) a b with
        | Some (NatLit.RNat value) => Some (mkInd key 0,value) | _ => None end end).
    eapply direct_bind_some;[exact run_left|];eapply direct_bind_some;[exact run_right|].
    cbv beta iota zeta;rewrite arithmetic_same_family_refl.

@@ -187,6 +187,12 @@ theories/template-typechecker/TemplateNatBitFrameNumerical.v
 theories/template-typechecker/TemplateNatGcdEntryRegistration.v
 theories/template-typechecker/TemplateNatGcdEntryNumerical.v
 theories/template-typechecker/TemplateNatGcdCandidates.v
+theories/template-typechecker/TemplateNatBitEqualityValidation.v
+theories/template-typechecker/TemplateNatBitWorkerRegistration.v
+theories/template-typechecker/TemplateNatBitWorkerNumerical.v
+theories/template-typechecker/TemplateNatBitEntryRegistration.v
+theories/template-typechecker/TemplateNatBitEntryNumerical.v
+theories/template-typechecker/TemplateNatBitCandidates.v
 theories/template-typechecker/TemplateNatShiftRightValidation.v
 theories/template-typechecker/TemplateNatWorkerDataBranch.v
 theories/template-typechecker/TemplateNatModWrapperRegistration.v

@@ -2,7 +2,8 @@
 
 The production declaration checker now includes checked worker registrations
 for `Nat.div` and `Nat.modCore`, the actual public `Nat.mod` wrapper, right
-shift, and `Nat.gcd`. Registration validates the imported implementations with the frozen
+shift, `Nat.gcd`, and bitwise `Nat.land`, `Nat.lor`, and `Nat.xor`.
+Registration validates the imported implementations with the frozen
 reference checker before binary evaluation. Actual division typeclass prefixes
 use the complete checked inference path; their instance is part of the checked
 function, not a name-based authorization.
@@ -13,8 +14,11 @@ finite decision-frame proof keeps its SProp proof argument opaque and reduces
 only the enclosing Nat-valued handler. Evaluator soundness, totality and
 weakening use the existing checker assumptions.
 
-Bitwise and/or/xor remain outside runtime certification. Their numerical
-implementations and private mathematical contracts are not runtime certificates.
+Bitwise registration validates the actual measure worker, division and remainder
+dependencies, recursive proof mapper, zero-left/right and positive equations,
+finite parity decisions, four recomposition boundaries and public entry.
+The numerical proof derives each recursive step from those certificates and
+proves the independently sufficient counter computes the binary bitwise result.
 The gcd registration also certifies the actual eager counter, its Boolean frame,
 initial bound proof and public entry. The sufficient-counter worker theorem
 then yields the compact gcd result.
@@ -946,3 +950,44 @@ Remaining: derive the positive bitwise-worker steps from checked actual
 schemas, compose their sufficient-counter and public-entry proofs, then
 activate and adversarially test `Nat.land`, `Nat.lor` and `Nat.xor` in the
 production evaluator. Those three operations still use ordinary reduction.
+
+## Production bitwise acceleration (2026-11-13)
+
+The production worker evaluator now certifies `Nat.land`, `Nat.lor` and
+`Nat.xor`, including the actual homogeneous and heterogeneous Lean operator
+instances. Candidate construction preserves the supplied public function and
+requested operation; familiar names only select untrusted schemas.
+
+Registration checks the actual dependent measure-worker signature, independently
+certified division and public/core remainder, recursive bound-proof mapper,
+zero-left/right and positive worker equations, four recomposition boundaries,
+eager initial counter, initial proof and public entry equation. Actual parity
+is decidable equality after remainder by two. Its two reachable closed cases
+are checked independently; the numerical proof establishes that those cases
+exhaust the remainder image, avoiding the nondefinitional general successor
+equality law. Source SProp proof bodies remain opaque.
+
+The numerical bridge derives every recursive step from accepted certificates,
+transports the same opaque bound proof across certified data conversions, and
+proves a sufficiently bounded worker computes `N.land`, `N.lor` or `N.lxor`.
+The public-entry theorem and evaluator soundness/totality use the existing
+checker assumptions, with no added mathematical premise or admitted proof.
+
+Validation completed: normal Pipeline checker/export executables; 57 dependent
+bitwise-conversion controls against both fresh isolated extraction and the
+normal executable, including 4097-bit operands, zero cases, mixed nested calls,
+wrong results, forged public functions/recursive functionals/instances, and
+genuine ordinary-reduction fallbacks; 35 independent module kernel checks;
+a 163-theorem audit with no assumptions beyond the existing baseline; 447734
+GMP differential checks; 1001 bytestring samples; and 323 streaming comparisons
+with exact verdict, diagnostic and output equality. The default measure suite
+also includes twelve complete-bit-entry acceptance/rejection controls.
+
+All fourteen planned numeric/Boolean operation tags now have certified source
+acceleration paths; ordinary reduction remains available when validation or
+the existing evaluation guards decline a shortcut.
+
+The full standard pipeline suite passed with `failures: 0`, including 59
+division/remainder/shift/interface controls, 13 gcd controls, 57 bitwise
+controls, and all 88 measure/eager/entry/frame controls. Existing parser
+regression proofs also rebuilt successfully.

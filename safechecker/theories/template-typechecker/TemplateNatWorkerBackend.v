@@ -14,7 +14,7 @@ From Partial Require Import Partial Util.
 
 From MetaRocq.SafeChecker Require Import TemplateNatArithmeticBackend TemplateNatBooleanBackend TemplateNatWorkerEvaluator.
 Definition arithmetic_worker_is_call expression :=
- match expression with worker_numeric _ => false | worker_quotient _ _ _ _ | worker_remainder _ _ _ | worker_gcd _ _ _ | worker_shift_right _ _ _ => true end.
+ match expression with worker_numeric _ => false | worker_quotient _ _ _ _ | worker_remainder _ _ _ | worker_bits _ _ _ _ | worker_gcd _ _ _ | worker_shift_right _ _ _ => true end.
 Definition arithmetic_worker_compare_proposal declarations universes valid_sort valid_instance
  (q : template_split_request) : partial (option (template_split_response q)) :=
  match q as q return partial (option (template_split_response q)) with
