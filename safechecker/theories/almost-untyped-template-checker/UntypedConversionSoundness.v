@@ -27,7 +27,7 @@ From MetaRocq.SafeChecker Require TemplateConversionVerdicts TemplateConversionS
 From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
 From MetaRocq.SafeChecker Require TemplateConversionSplitTypes PCUICSafeConversionView PCUICSafeConversionElChains.
 From MetaRocq.PCUIC Require PCUICLiftTower PCUICEraseAnnotations PCUICAnnotatedTypingUnique PCUICAnnotatedTypingBoundary PCUICAlphaAdmissible PCUICConversionBoundary.
-From MetaRocq.PCUIC.Conversion Require PCUICChainCollapse.
+From MetaRocq.PCUIC.Conversion Require PCUICChainCollapse PCUICConstructorObserver PCUICComputationalNormalSound.
 Import TemplateConversionSimulations.TemplateConversionSpine.
 Set Default Goal Selector "!".
 
@@ -110,6 +110,9 @@ Definition comparison_sound Γ' t' u' (r : option bool) : Prop :=
 Definition neutral_convertible Γ t u : Prop :=
  match t with
  | tInd _ _ _ => untyped_convertible Γ t u
+ | tConstruct i _ _ _ => untyped_convertible Γ t u ×
+     (forall md id, declared_inductive Σ i md id -> ind_var i md id = None ->
+      template_heterogeneous_conversion Σ Γ t u)
  | _ => template_heterogeneous_conversion Σ Γ t u
  end.
 
@@ -391,8 +394,69 @@ Proof.
 Qed.
 
 Lemma neutral_cases {Γ x y} : neutral_convertible Γ x y ->
- template_heterogeneous_conversion Σ Γ x y \/ exists i v args, x = tInd i v args /\ untyped_convertible Γ x y.
-Proof. destruct x; cbn [neutral_convertible]; intro h; try (left; exact h). right. eauto. Qed.
+ template_heterogeneous_conversion Σ Γ x y \/ (exists i v args, x = tInd i v args /\ untyped_convertible Γ x y)
+ \/ (exists i k v args, x = tConstruct i k v args /\ untyped_convertible Γ x y).
+Proof.
+ destruct x; cbn [neutral_convertible]; intro h; try (left; exact h); right; [left|right].
+ - eauto 6.
+ - destruct h as [h _]. eauto 6.
+Qed.
+
+(** A constructor node is typed at a type chain related to an inductive type. *)
+Lemma construct_family {Γ i k v args T} : typing Σ Γ (tConstruct i k v args) T ->
+ ∑ a S, PCUICConversionChain.Chain Σ Γ T (tInd i v a) × typing Σ Γ (tInd i v a) (tSort S).
+Proof.
+ intro h. destruct (PCUICAlphaAdmissible.inversion_tConstruct (wfΣ := wfΣ) h) as (md & id & cd & wfl & d & ci & ok).
+ destruct (PCUICConstructorObserver.constructor_at_parameterized_family (wfΣ := wfΣ) d h) as [_ [_ fam]].
+ destruct (typed_sort fam) as [S hS].
+ exact (_; S; (PCUICAnnotatedTypingUnique.typing_unique wfΣ Γ _ _ _ h fam, hS)).
+Qed.
+
+(** No lift sits above a term typed at an inductive type. *)
+Lemma lifts_at_ind {Γ t T i v a} : typing Σ Γ t T -> PCUICConversionChain.Chain Σ Γ T (tInd i v a) -> SL t = t.
+Proof.
+ intros h ch. destruct t; try reflexivity; exfalso;
+   destruct (PCUICComputationalNormalSound.ComputationalSoundness.typing_principal h) as [H0 [hh [hH ch0]]]; depelim hh.
+ - destruct (PCUICConversionBoundary.inversion_tUp hH) as [_ [w _]].
+   exact (TemplateConversionSimulation.chain_sort_inductive_absurd wfΣ hInj hNorm (typing_wf_local h) w
+     (PCUICConversionChain.chain_trans ch0 ch)).
+ - destruct (PCUICAlphaAdmissible.inversion_tUpA hH)
+     as (na & sA & sB & A0 & B0 & s & sT & sU & eT & hf & hT & ec & w & l & hup).
+   subst. cbn [arity_up] in hH, ch0, hup.
+   exact (PCUICChainCollapse.chain_prod_ind_absurd wfΣ hNorm hInj hup (PCUICConversionChain.chain_trans ch0 ch)).
+Qed.
+
+(** A constructor node is never below a lift. *)
+Lemma construct_under_lifts {Γ t T i k v args} : typing Σ Γ t T -> SL t = tConstruct i k v args ->
+ t = tConstruct i k v args.
+Proof.
+ induction t in T |- *; intros h e; cbn [SL] in e; try exact e.
+ - destruct (PCUICConversionBoundary.inversion_tUp h) as [hX _].
+   pose proof (IHt _ hX e) as ->. exfalso.
+   destruct (construct_family hX) as (a0 & S & ch & hI).
+   exact (TemplateConversionSimulation.chain_sort_inductive_absurd wfΣ hInj hNorm (typing_wf_local hX)
+     (PCUICWfUniverses.typing_wf_sort wfΣ hX) ch).
+ - destruct (PCUICAlphaAdmissible.inversion_tUpA h)
+     as (na & sA & sB & A0 & B0 & s & sT & sU & eT & hf & hT & ec & w & l & hup).
+   subst. pose proof (IHt2 _ hf e) as ->. exfalso.
+   destruct (construct_family hf) as (a0 & S & ch & hI).
+   exact (PCUICChainCollapse.chain_prod_ind_absurd wfΣ hNorm hInj hT ch).
+Qed.
+
+(** The types of a constructor node and of any other term are comparable
+    only by a chain. *)
+Lemma construct_comparable {Γ i k v args A B} : typing Σ Γ (tConstruct i k v args) A ->
+ forall c : comparable_types Γ A B, ∑ ch, c = inl (inl ch).
+Proof.
+ intros left c. destruct (construct_family left) as (a & S & chI & hI).
+ destruct c as [[chAB|(sx & sy & eA & eB)]|(na & sA & sB & D & C & na' & sA' & sB' & D' & C' & l & l' & ((((eA & eC) & eB) & eC') & dom))].
+ - exact (chAB; eq_refl).
+ - exfalso. subst A.
+   exact (TemplateConversionSimulation.chain_sort_inductive_absurd wfΣ hInj hNorm (typing_wf_local left)
+     (PCUICWfUniverses.typing_wf_sort wfΣ left) chI).
+ - exfalso. destruct (typed_sort left) as [S0 hS0].
+   exact (ind_chain_arity_absurd hI hS0 eA (PCUICConversionChain.chain_sym chI)).
+Qed.
 
 (** An accepted neutral comparison is [untyped_convertible] for any two
     sources: both are normalised to plain spines first. Below the lifts, two
@@ -407,7 +471,7 @@ Proof.
    (eq_trans et (eq_sym (eq_trans (TemplateConversionSplitNeutrals.TemplateConversionPartialSoundness.trans_strip_lifts t0) et0)))
    (eq_trans eu (eq_sym (eq_trans (TemplateConversionSplitNeutrals.TemplateConversionPartialSoundness.trans_strip_lifts u0) eu0)))).
  unfold spine_plain in h. rewrite !strip_up_strip_lifts in h. specialize (h pt pu).
- destruct (neutral_cases h) as [hh|(i & v & args & e & hc)].
+ destruct (neutral_cases h) as [hh|[(i & v & args & e & hc)|(i & k & v & args & e & hc)]].
  - refine (convertible_of_joins _ A B left right c).
    refine (join_conversion (t0 := t0) (u0 := u0) _ _ _).
    + intros X hX. exact (PCUICNormalSound.conversion_retype wfΣ ct hX).
@@ -432,6 +496,23 @@ Proof.
    refine (type_chain_convertible _ tS uS A B left right c).
    exact (PCUICSafeConversionElChains.chain_step_left ctS (PCUICSafeConversionElChains.chain_step_right cuS
      (PCUICConversionChain.chain_trans (PCUICConversionChain.chain_sym c0) (PCUICConversionChain.chain_trans inner c1)))).
+ - pose proof (t0A := snd (PCUICAnnotatedCumulTyping.conv_typing wfΣ _ _ _ _ ct)).
+   pose proof (u0B := snd (PCUICAnnotatedCumulTyping.conv_typing wfΣ _ _ _ _ cu)).
+   pose proof (ex := construct_under_lifts t0A e).
+   pose proof (t0A' := t0A). rewrite ex in t0A'.
+   destruct (construct_comparable t0A' c) as [chAB ->].
+   destruct (construct_family t0A') as (a & S & chI & hI).
+   pose proof (ey := lifts_at_ind u0B (PCUICConversionChain.chain_trans (PCUICConversionChain.chain_sym chAB) chI)).
+   rewrite ey in hc; try rewrite e in hc; rewrite <- ex in hc.
+   refine (convertible_of_joins _ A B left right (inl (inl chAB))).
+   refine (join_conversion (t0 := t0) (u0 := u0) _ _ _).
+   + intros X hX. exact (PCUICNormalSound.conversion_retype wfΣ ct hX).
+   + intros X hX. exact (PCUICNormalSound.conversion_retype wfΣ cu hX).
+   + intros A' B' l' r'.
+     pose proof (j := hc A' B' l' r'
+       (inl (inl (PCUICConversionChain.chain_trans (PCUICAnnotatedTypingUnique.typing_unique wfΣ Γ _ _ _ l' t0A)
+         (PCUICConversionChain.chain_trans chAB (PCUICAnnotatedTypingUnique.typing_unique wfΣ Γ _ _ _ u0B r')))))).
+     cbn [comparable_join] in j. exact (j A' B' l' r').
 Qed.
 
 (** ** Discharged pieces *)

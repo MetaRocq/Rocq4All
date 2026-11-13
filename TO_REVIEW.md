@@ -14102,7 +14102,10 @@ through its conversion at the left type, applied to the variable).
 
 (d) Open points of (b), found before implementing it (2026-11-13, not yet
 decided, to settle when the arity case is implemented):
-- The right side of `arity_body` applies `u` at the annotation `D'` to the
+- [SUPERSEDED by 163.6 (d) point 1 and the review remark of 2026-11-13 below:
+  the sentence is wrong, a `Chain` already suffices to retype the variable,
+  no conversion of the domains is required anywhere.]
+  The right side of `arity_body` applies `u` at the annotation `D'` to the
   variable of the LEFT binder `D`; by `type_App` and the typed endpoints of a
   nontrivial `Chain`, it can hold only when `D` and `D'` are convertible. The
   condition `Chain Σ Γ D D'` of (b) is then too weak and should read
@@ -14170,6 +14173,97 @@ replaced by `neutral_convertible_sound` (same hypotheses, conclusion
 at sorts gives `untyped_convertible`), `chain_up_core`,
 `arity_chain_sort_absurd`, `ind_under_lifts_sorted`, `lifts_at_sort`,
 `neutral_cases`. None of them changes a root or adds a hypothesis to a root.
+
+Review remark (2026-11-13), from the user's review agent on `db4859c53`:
+[P1] the masked head comparison of `UntypedConversion.v` (`global_heads`,
+`neutral_step`, `template_masked_compare`) accepts instances for which the old
+downward join is unsound, and `UntypedNeutralSoundness.v` still expected the
+unmasked comparator. Answer: this is what the option 4 contract of 162.7 and
+163 replaces; the masked node cases of `UntypedNeutralSoundness.v` are proved
+against the NEW contract (`neutral_convertible`, `untyped_convertible` with
+`comparable_join`) with the masked test, see 163.7. [P2] 163.5 (d) point 1
+claimed that applying the right function to the left variable needs
+convertible domains. That is wrong: a `Chain` between the domains suffices to
+retype the variable (`PCUICSafeConversionElChains.v`, around line 709, transports
+the typing along the chain). Answer: `Chain D D'` is kept (163.6), the typing
+of the variable is transported along the chain by that code, conversion is
+required nowhere; the old sentence of 163.5 (d) is marked superseded.
+
+### 163.7 Constructor nodes in `neutral_convertible`; masked node cases proved (decided, to review, 2026-11-13)
+
+Context: 162.7 option 4 and 163.6. The masked inductive and constructor node
+cases of `global_application_sound` (UntypedNeutralSoundness.v) are now proved
+against the new contract, so the replacement contract of 163.6 is implemented
+for the neutral step.
+
+Decision 1 (statement change, not a root). In
+`UntypedConversionSoundness.v`, `neutral_convertible` also treats constructor
+nodes specially.
+
+Old text:
+```
+Definition neutral_convertible Γ t u : Prop :=
+ match t with
+ | tInd _ _ _ => untyped_convertible Γ t u
+ | _ => template_heterogeneous_conversion Σ Γ t u
+ end.
+```
+New text:
+```
+Definition neutral_convertible Γ t u : Prop :=
+ match t with
+ | tInd _ _ _ => untyped_convertible Γ t u
+ | tConstruct i _ _ _ => untyped_convertible Γ t u ×
+     (forall md id, declared_inductive Σ i md id -> ind_var i md id = None ->
+      template_heterogeneous_conversion Σ Γ t u)
+ | _ => template_heterogeneous_conversion Σ Γ t u
+ end.
+```
+Reason: two constructor nodes compared by the almost untyped checker can sit at
+unrelated types (two instances `v`, `v'` of a block with a variance give types
+`tInd i v ..` and `tInd i v' ..` with no chain between them in general), and
+`conv_Construct_irr` needs a common type, so the heterogeneous conversion is
+not provable for masked constructor nodes. `untyped_convertible` supplies a
+`comparable_types` witness, which for a constructor can only be a `Chain` of
+the two types (`construct_comparable`); the right node is then retyped at the
+left type and aligned (`ctor_node_align`, then `constructor_nodes_conversion`
+at the same instance). The second component keeps the old heterogeneous
+conversion for blocks without variance, so those behave exactly as before; it
+is what projections need: the subject of a projection is typed at a record,
+and a record has no variance (`ind_movable_no_projs`), so
+`neutral_projection_subject` recovers the heterogeneous conversion of the
+subjects.
+
+`neutral_cases`, old text:
+```
+Lemma neutral_cases {Γ x y} : neutral_convertible Γ x y ->
+ template_heterogeneous_conversion Σ Γ x y \/ exists i v args, x = tInd i v args /\ untyped_convertible Γ x y.
+```
+New text:
+```
+Lemma neutral_cases {Γ x y} : neutral_convertible Γ x y ->
+ template_heterogeneous_conversion Σ Γ x y \/ (exists i v args, x = tInd i v args /\ untyped_convertible Γ x y)
+ \/ (exists i k v args, x = tConstruct i k v args /\ untyped_convertible Γ x y).
+```
+`neutral_convertible_sound` keeps its statement; its proof has a third case
+for constructors (`construct_under_lifts`, `construct_comparable`,
+`construct_family`, `lifts_at_ind`).
+
+Decision 2 (proof structure). `global_application_sound` keeps its statement.
+Its node cases now read the masked comparison (`template_masked_compare`) and
+no longer go through `template_constraint_instance_accepts`. New lemmas in
+UntypedNeutralSoundness.v: `heterogeneous_neutral`, `untyped_movable_walk`
+(the untyped analogue of the movable telescope walk, giving `EC.args_goal`),
+`neutral_of_typed_head`, `constructor_nodes_convertible`,
+`inductive_nodes_convertible` (mask `Some`: `masked_instance_eqb_cmp`, the
+walk, `ind_nodes_goal_chain`, `type_chain_convertible`; mask `None`: the old
+`inductive_nodes_conversion`), `constructor_neutral_of_typed_right`,
+`constructor_nodes_neutral`, `neutral_ordinary_head` (an ordinary application
+head is not a node: an applied node has no prefix, a bare one is a global
+head), `neutral_projection_subject`. New lemmas in
+UntypedConversionSoundness.v: `construct_family`, `lifts_at_ind`,
+`construct_under_lifts`, `construct_comparable`. No root and no assumption
+text changes.
 
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
