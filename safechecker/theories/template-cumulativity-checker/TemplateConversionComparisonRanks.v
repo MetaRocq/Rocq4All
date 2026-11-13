@@ -17,7 +17,7 @@ End TemplateConversionQueryResidual.
 
 (** * [TemplateConversionSortProgress] *)
 From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
-From MetaRocq.PCUIC.Conversion Require PCUICNormalRenaming PCUICComputationalNormalSound PCUICNormalSound PCUICNormalComplete.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalRenaming PCUICComputationalNormalSound PCUICNormalSound PCUICNormalSoundVariance PCUICNormalComplete.
 From MetaRocq.Template Require Ast AstUtils.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
 From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionFoundations TemplateCheckCompleteness.
@@ -63,7 +63,7 @@ Lemma template_type_forms_verdict Γ A B n m s r
 Proof.
  split.
  - intro equal. sq.
-   exact ((normal_derivation_comparison_sound wfΣ _ left).1 Γ Γ A B m s r
+   exact ((normal_derivation_comparison_sound wfΣ hNorm hInj _ left).1 Γ Γ A B m s r
      (normal_ctx_bridge_refl (typing_wf_local (C.deep_type_has_type Σ Γ A n s left)))
      left right equal).
  - intros [converted].
