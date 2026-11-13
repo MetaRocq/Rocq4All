@@ -165,6 +165,7 @@ theories/template-typechecker/TemplateNatWorkerDependencies.v
 theories/template-typechecker/TemplateNatWorkerCodes.v
 theories/template-typechecker/TemplateNatWorkerBranch.v
 theories/template-typechecker/TemplateNatWorkerPositive.v
+theories/template-typechecker/TemplateNatWorkerRegistration.v
 theories/template-typechecker/TemplateNatWorkerBranchTests.v
 theories/template-typechecker/TemplateNatWorkerUniverseTests.v
 theories/template-typechecker/TemplateNatBooleanValidation.v

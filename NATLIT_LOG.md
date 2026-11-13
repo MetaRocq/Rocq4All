@@ -687,3 +687,32 @@ dependency and decision-frame controls. Concrete registration still must
 supply the checked frame/body/code instances for the generic worker equation
 and compose the stopping and recursive branches into the numerical step
 contract before a division shortcut can be enabled.
+
+### Joint worker registration and dependent point instantiation
+
+`TemplateNatWorkerRegistration.v` now checks a single untrusted request for
+its actual dependencies, generic less-equal equations, both decision-frame
+cases, dependent frame arguments, and the generic worker equation. The
+recursive handler and stopping expression are constructed by the checker;
+quotient and remainder roles have different schemas. Soundness retains all
+actual Source witnesses in one certificate, with the step equation pinned to
+that dependency descriptor's canonical Source context. Totality composes
+only the frozen reference checks.
+
+The certificate also derives typed point substitutions for the generic step,
+the six dependent frame arguments, and the same checked frame body. Closed
+telescope types are preserved under argument substitution; opaque proofs
+are substituted without normalizing their bodies. No caller supplies a
+pointwise argument certificate.
+
+A fresh extracted validator passes 55 actual-Lean positive/negative controls,
+including both roles, switched-role rejection, a well-typed but false Boolean
+comparison, malformed comparisons, forged frames/maps and a correctly typed
+constant-zero worker. Four affected modules pass independent kernel checking. The expanded
+146-reference combined assumptions audit adds no assumptions and covers the
+new registration and instantiation results.
+
+This is still registration infrastructure. Connecting its instantiated frame
+comparison to the selected recursive/stopping equation, deriving the
+numerical step contracts, and installing the seven remaining GMP shortcuts
+are unfinished. The production acceleration list is unchanged.

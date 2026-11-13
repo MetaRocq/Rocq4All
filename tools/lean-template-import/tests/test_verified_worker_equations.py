@@ -171,7 +171,30 @@ Definition code_probe environment expression expected :=
       (fun answer => p_ret (Some (match answer with Some _ => true | None => false end))))
    else p_ret None
  | _,_,_ => p_ret None end.
-Separate Extraction code_probe dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
+
+From MetaRocq.SafeChecker Require Import TemplateNatWorkerRegistration.
+Definition registration_probe environment inputs (quotient : bool) :=
+ match ExportJsonEnv.parse_env environment,
+   map_option_out (map ExportJsonTerm.parse_term_file inputs) with
+ | Some raw, Some [Ast.tInd nind [];Ast.tInd bind [];bound;worker;order;predecessor;
+     subtract;mapper;comparison;negate;positive;negative;body;map_yes;map_no] =>
+ let levels := direct_ext_levels raw.(Ast.Env.universes) Monomorphic_ctx in
+ let constraints := direct_ext_constraints raw.(Ast.Env.universes) Monomorphic_ctx in
+ let universes := template_environment_universes constraints raw.(Ast.Env.retroknowledge)
+   (template_quot_names_of raw.(Ast.Env.declarations)) in
+ p_bind (arithmetic_worker_registration_check raw.(Ast.Env.declarations) universes
+   (direct_sortb true levels) (direct_instanceb levels constraints) nind bind
+   {| registration_quotient := quotient;registration_bound := bound;registration_worker := worker;
+      registration_order := order;registration_predecessor := predecessor;registration_subtract := subtract;
+      registration_mapper := mapper;registration_comparison := comparison;registration_negate := negate;
+      registration_positive := positive;registration_negative := negative;registration_frame := body;
+      registration_map_yes := map_yes;registration_map_no := map_no |})
+   (fun result => p_ret (Some (match result with Some _ => true | None => false end)))
+ | _,_ => p_ret None
+ end.
+
+
+Separate Extraction registration_probe code_probe dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
 
 """
 
@@ -179,7 +202,10 @@ MAIN = r'''
 let () =
   let read n = Byte_string.read_snapshot Sys.argv.(n) in
   let answer =
-    if Sys.argv.(1) = "--codes" then
+    if Sys.argv.(1) = "--registration" then
+      WorkerEquationRuntime.registration_probe (read 3)
+        (Stdlib.List.init 15 (fun i -> read (i + 4))) (Sys.argv.(2) = "division")
+    else if Sys.argv.(1) = "--codes" then
       WorkerEquationRuntime.code_probe (read 2) (read 3) (read 4)
     else if Sys.argv.(1) = "--dependencies" then
       WorkerEquationRuntime.dependencies_probe (read 2) (read 3) (read 4) (read 5) (read 6) (read 7) (read 8) (read 9)
@@ -652,6 +678,57 @@ def worker_frame_equation(base, frame_path, kind):
     return bank, lhs, emit(body)
 
 
+def worker_registration_cases(base, directory):
+    """Joint real implementation/frame/argument/equation checks, not GMP grants."""
+    signatures = {name: paths for name, paths, _ in worker_signature_cases(base, directory)}
+    frame = next(iter(decision_frame_cases(base, directory)))[1]
+    bank = [r for r in base if any(k in r for k in ("in", "il", "ie"))]
+    names = {r["str"]["str"]: r["in"] for r in bank if "in" in r and "str" in r}
+    next_id = max(r["ie"] for r in bank if "ie" in r) + 1
+    def constant_file(label, *parts):
+        nonlocal next_id
+        name = names[json.dumps(parts, separators=(",", ":")) + "@0"]
+        path = directory / ("registration-" + label + ".ndjson")
+        rows = [*bank, {"ie": next_id, "const": {"name": name, "us": []}}]
+        next_id += 1
+        path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+        return path
+    # Well-typed but false comparison implementation: type checking alone
+    # cannot authorize branch selection.
+    nat_name = names['["Nat"]@0']; bool_name = names['["Bool"]@0']
+    literal_type = next_id; false_value = next_id + 1
+    inner = next_id + 2; outer = next_id + 3; next_id += 4
+    forged_comparison = directory / "registration-false-comparison.ndjson"
+    forged_rows = [*bank,
+        {"ie": literal_type, "ind": {"name": nat_name, "idx": 0, "us": []}},
+        {"ie": false_value, "construct": {"name": bool_name, "idx": 0, "cidx": 0, "us": []}},
+        {"ie": inner, "lam": {"name": 0, "binderInfo": "default", "type": literal_type, "body": false_value}},
+        {"ie": outer, "lam": {"name": 0, "binderInfo": "default", "type": literal_type, "body": inner}}]
+    forged_comparison.write_text("\n".join(json.dumps(row) for row in forged_rows) + "\n")
+    comparison = constant_file("ble", "Nat", "ble")
+    map_yes = constant_file("map-yes", "Nat", "le_of_ble_eq_true")
+    map_no = constant_file("map-no", "Nat", "not_le_of_not_ble_eq_true")
+    for role in ("division", "remainder"):
+        deps = signatures[role + "_dependencies"]
+        actual = [deps[0], frame[1], *deps[1:], comparison, *frame[2:], map_yes, map_no]
+        assert len(actual) == 15
+        yield role + "_joint_registration", [role, *actual], 0
+        # Each candidate below has been independently checked by earlier controls.
+        # Registering it must still fail when its law/type/frame is wrong.
+        yield role + "_joint_wrong_role", ["remainder" if role == "division" else "division", *actual], 1
+        changes = [("forged_comparison", 8, forged_comparison),
+                   ("wrong_mapper", 7, signatures[role + "_dependencies_wrong_mapper"][-1]),
+                   ("wrong_comparison", 8, deps[5]),
+                   ("wrong_proof_map", 13, deps[5]),
+                   ("forged_frame", 12, next(paths[-1] for name, paths, _ in decision_frame_cases(base, directory)
+                                             if name == "forged_constant_frame"))]
+        if role == "division":
+            changes.append(("typed_zero_worker", 3, signatures["typed_zero_worker_still_requires_equations"][-1]))
+        for label, index, replacement in changes:
+            changed = actual.copy(); changed[index] = replacement
+            yield role + "_joint_" + label, [role, *changed], 1
+
+
 def worker_code_cases(base, directory):
     """Actual predicate beta conversion is checked as code, never as a proof."""
     bank = [row for row in base if any(k in row for k in ("in", "il", "ie"))]
@@ -721,6 +798,13 @@ def main():
                 assert result.returncode == expected, (kind, case, result.returncode, result.stdout, result.stderr)
                 assert result.stdout.strip() == ("CERTIFIED" if expected == 0 else "REJECT"), result.stdout
                 print(f"{label} {case}: {result.stdout.strip()} ({time.monotonic() - started:.3f}s)", flush=True)
+        for case, paths, expected in worker_registration_cases(base, directory):
+            result = subprocess.run([str(validator), "--registration", paths[0], str(environment),
+                          *map(str, paths[1:])], capture_output=True, text=True, timeout=TIMEOUT)
+            wanted = "CERTIFIED" if expected == 0 else "REJECT"
+            if result.returncode != expected or result.stdout.strip() != wanted:
+                raise AssertionError((case, result.returncode, result.stdout, result.stderr))
+            print(case, result.stdout.strip(), flush=True)
         for case, paths, expected in worker_code_cases(base, directory):
             started = time.monotonic()
             result = subprocess.run([str(validator), "--codes", str(environment), *(str(p) for p in paths)],
