@@ -331,6 +331,7 @@ Proof.
     pose proof (IHt _ _ _ _ _ _ _ e hA hX) as l1.
     etransitivity; [exact l1|]. etransitivity; [exact l|]. apply eq_leq_sort. exact e2.
   - exfalso. cbn in h. exact (upA_not_sorted wfΣ hNorm hInj h).
+  - exfalso. cbn in h. exact (upI_not_sorted wfΣ hNorm hInj h).
 Qed.
 
 (** At the sort of the variable itself the lifts are trivial, and the type
@@ -358,6 +359,7 @@ Proof.
     pose proof (conversion_retype wfΣ c2 (conv_typing wfΣ _ _ _ _ c1').2) as c2'.
     exact (conv_Trans typing Σ Γ _ _ _ _ (typing_closed_context h) c1' c2').
   - exfalso. cbn in h. exact (upA_not_sorted wfΣ hNorm hInj h).
+  - exfalso. cbn in h. exact (upI_not_sorted wfΣ hNorm hInj h).
 Qed.
 
 (** At a type related by a chain to a node of an inductive type, a term that
@@ -668,6 +670,7 @@ Proof.
   destruct (up_core T) eqn:E; cbn in e; try discriminate e.
   all: try solve [exfalso; exact (up_core_not_up _ _ _ _ E)].
   all: try solve [exfalso; exact (upA_not_sorted wfΣ hNorm hInj h0)].
+  all: try solve [exfalso; exact (upI_not_sorted wfΣ hNorm hInj h0)].
   pose proof (f_equal (fun t => match t with tProd _ _ _ D _ => D | _ => t end) e) as eD.
   cbn in eD. do 5 eexists. split; [reflexivity|exact eD].
 Qed.
@@ -680,6 +683,7 @@ Proof.
   destruct (up_core T) eqn:E; cbn in e; try discriminate e.
   all: try solve [exfalso; exact (up_core_not_up _ _ _ _ E)].
   all: try solve [exfalso; exact (upA_not_sorted wfΣ hNorm hInj h0)].
+  all: try solve [exfalso; exact (upI_not_sorted wfΣ hNorm hInj h0)].
   exact e.
 Qed.
 

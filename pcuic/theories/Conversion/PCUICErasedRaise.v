@@ -87,9 +87,16 @@ Proof.
   rewrite e in h0. cbn in h0. exact (upA_not_sorted wfΣ hNorm hInj h0).
 Qed.
 
+Lemma core_not_upI i0 u0 u1 a0 t0 : up_core ty = tUpI i0 u0 u1 a0 t0 -> False.
+Proof.
+  intro e. destruct (along_typed _ _ _ _ _ _ h) as [S0 h0].
+  rewrite e in h0. cbn in h0. exact (upI_not_sorted wfΣ hNorm hInj h0).
+Qed.
+
 Ltac core_cases E :=
   try solve [exfalso; exact (up_core_not_up _ _ _ _ E)];
-  try solve [exfalso; exact (core_not_upA _ _ _ E)].
+  try solve [exfalso; exact (core_not_upA _ _ _ E)];
+  try solve [exfalso; exact (core_not_upI _ _ _ _ _ E)].
 
 Lemma shape_sort l : ea ty = tSort l -> up_core ty = tSort l.
 Proof.

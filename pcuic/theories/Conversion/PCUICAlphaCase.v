@@ -25,7 +25,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEqual
   PCUICInstTyp PCUICWeakeningTyp PCUICCtxInst PCUICRenameTyp
   PCUICAnnotatedBeta PCUICSubstCongr PCUICSubstitution
   PCUICContextSubst PCUICSubslet PCUICCaseInstantiation
-  PCUICAlphaAdmissible.
+  PCUICAlphaAdmissible PCUICEraseAnnotations.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
   PCUICNormalSound.
 From MetaRocq.PCUIC.Typing Require Import PCUICUnivInstanceCongr.
@@ -921,6 +921,253 @@ Proof using wfΣ gc gcc positivity_stable.
   exact (conv_retarget (cstep) hl).
 Qed.
 
+(** ** Covariant coercions (TO_REVIEW note 167)
+
+    The type of a coercion is the inductive at its target instance applied to
+    [ind_up_args], which the node does not carry: two coercions' types are
+    related by walking the declared telescope at the four instances, entry by
+    entry, with the universe instance and substitution congruences. *)
+
+Lemma movable_tel_no_lets pre tel :
+  movable_tel pre tel -> All (fun d => decl_body d = None) tel.
+Proof.
+  induction tel as [|d tel ih] in pre |- *; cbn; [constructor|].
+  destruct (decl_body d) eqn:e; [discriminate|].
+  move/andP => [_ h]. constructor; [exact e|exact (ih _ h)].
+Qed.
+
+Lemma ind_cov_no_lets {i mdecl idecl v} :
+  ind_cov i mdecl idecl = Some v ->
+  All (fun d => decl_body d = None)
+    (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))).
+Proof.
+  unfold ind_cov, ind_cov_movable.
+  destruct eta_record; [discriminate|].
+  destruct isCoFinite; [discriminate|].
+  destruct ind_projs; [|discriminate].
+  destruct movable_tel eqn:e; [|discriminate].
+  intros _. exact (movable_tel_no_lets _ _ e).
+Qed.
+
+Lemma up_entry_inst ty u u' T a :
+  up_entry ty@[u] ty@[u'] T a =
+  match ea ty with
+  | tSort l => tUp l@[u] l@[u'] a
+  | tProd _ _ _ (tRel _) (tSort l) => tUpA T l@[u'] a
+  | _ => a
+  end.
+Proof.
+  unfold up_entry. rw !erase_subst_instance.
+  destruct (ea ty); cbn; try reflexivity.
+  all: repeat match goal with |- context [subst_instance _ ?y] =>
+    is_var y; destruct y; cbn; try reflexivity end.
+Qed.
+
+Lemma arity_up_prod_np {na a b D B l s k u x} :
+  ea B = tSort l ->
+  arity_up (tProd na a b D (subst s k B@[u])) x = tProd na a (Sort.super x) D (tSort x).
+Proof. destruct B; cbn; intro e; try discriminate e; reflexivity. Qed.
+
+Section UpTel.
+Context {c : kername} {decl : global_decl} {u u' w w' : Instance.t}
+        (look : lookup_env Σ.1 c = Some decl)
+        (cu : consistent_instance_ext Σ (universes_decl_of_decl decl) u)
+        (cw : consistent_instance_ext Σ (universes_decl_of_decl decl) w)
+        (cu' : consistent_instance_ext Σ (universes_decl_of_decl decl) u')
+        (cw' : consistent_instance_ext Σ (universes_decl_of_decl decl) w')
+        (hcmp : cmp_universe_instance (eq_universe Σ) u w)
+        (hcmp' : cmp_universe_instance (eq_universe Σ) u' w')
+        {Γ : context} (wfΓ : wf_local Σ Γ).
+
+(** One entry: a sort entry is a lift, an arity entry an arity lift, any
+    other entry is left as it is. *)
+Lemma alpha_up_entry {Δ ty sd s s' sA sA' a a'} :
+  (Σ.1, universes_decl_of_decl decl) ;;; Δ |- ty : tSort sd ->
+  conv_subslet2 (Σ := Σ) Γ s s' Δ@[u] Δ@[w] ->
+  conv_subslet2 (Σ := Σ) Γ sA sA' Δ@[u'] Δ@[w'] ->
+  convSpec0 typing Σ Γ a a' (subst0 s ty@[u]) ->
+  Σ ;;; Γ |- up_entry ty@[u] ty@[u'] (subst0 s ty@[u]) a : subst0 sA ty@[u'] ->
+  Σ ;;; Γ |- up_entry ty@[w] ty@[w'] (subst0 s' ty@[w]) a' : subst0 sA' ty@[w'] ->
+  convSpec0 typing Σ Γ (up_entry ty@[u] ty@[u'] (subst0 s ty@[u]) a)
+    (up_entry ty@[w] ty@[w'] (subst0 s' ty@[w]) a') (subst0 sA ty@[u'])
+  × (Σ ;;; Γ |- up_entry ty@[w] ty@[w'] (subst0 s' ty@[w]) a' : subst0 sA ty@[u']).
+Proof using All.
+  intros hty hsub hsubA ca hx hx'.
+  pose proof (cty := subst_instance_conv_decl2 look hty cu' cw' hcmp' wfΓ hsubA).
+  pose proof (hx'' := type_Conv _ _ _ _ _ _ hx' (conv_typing wfΣ _ _ _ _ cty).1
+                        (conv_Sym typing Σ Γ _ _ _ cty)).
+  split; [|exact hx''].
+  pose proof (cT := subst_instance_conv_decl2 look hty cu cw hcmp wfΓ hsub).
+  rw !up_entry_inst in hx hx'' |- *.
+  destruct (ea ty) eqn:E.
+  all: try solve [exact (conv_retarget ca hx)].
+  - (* a sort entry *)
+    destruct (inversion_tUp hx) as (hA & ws' & le).
+    destruct (inversion_tUp hx'') as (hA' & wt' & le').
+    eapply conv_retarget; [|exact hx].
+    eapply conv_Up;
+      [exact (typing_wf_sort wfΣ hA)|exact ws'|exact (typing_wf_sort wfΣ hA')
+      |exact wt'|exact (sort_decl hcmp)|exact (sort_decl hcmp')|exact le|exact le'
+      |exact (conv_retarget ca hA)].
+  - (* an arity entry *)
+    match goal with |- context [match ?D with _ => _ end] => destruct D end.
+    all: try solve [exact (conv_retarget ca hx)].
+    match goal with |- context [match ?B with _ => _ end] => destruct B end.
+    all: try solve [exact (conv_retarget ca hx)].
+    destruct (PCUICAlphaAdmissible.inversion_tUpA hx)
+      as (xna & xsA & xsB & xA & xB & xs & xsT & xsU & eT & hf & hT & hc & ws & le & hU).
+    destruct (PCUICAlphaAdmissible.inversion_tUpA hx'')
+      as (yna & ysA & ysB & yA & yB & ys & ysT & ysU & eT2 & hf2 & hT2 & hc2 & ws2 & le2 & hU2).
+    destruct ty; cbn in E, eT, eT2; try discriminate.
+    injection E as _ _ _ eD eB.
+    injection eT as <- <- <- <- <-. injection eT2 as <- <- <- <- <-.
+    pose proof (dL := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf hT hc
+                        (PCUICTyping.typing_tUpA_relevant hx) ws le hU).
+    pose proof (dR := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf2 hT2 hc2
+                        (PCUICTyping.typing_tUpA_relevant hx'') ws2 le2 hU2).
+    pose proof (hU' := hU). rw (arity_up_prod_np eB) in hU'.
+    pose proof (hU2' := hU2). rw (arity_up_prod_np eB) in hU2'.
+    destruct (PCUICAlphaAdmissible.inversion_tProd hU') as [hjD hcod].
+    destruct (PCUICAlphaAdmissible.inversion_tProd hU2') as [_ hcod2].
+    destruct (PCUICAlphaAdmissible.inversion_tProd
+                (Σ := (Σ.1, universes_decl_of_decl decl)) hty) as [hjD1 _].
+    pose proof (hD1 := conv_boundary_vass_typ hjD1).
+    eapply conv_retarget; [|exact hx].
+    eapply conv_UpA; [exact dL| |exact (conv_retarget cT hT)
+                     |exact (sort_decl hcmp')|exact ca].
+    eapply type_Conv; [exact dR|exact hU|].
+    apply conv_Sym.
+    rw !(arity_up_prod_np eB).
+    eapply conv_retarget; [|exact hU'].
+    eapply conv_Prod.
+    + reflexivity.
+    + exact (sort_decl hcmp).
+    + exact (wfsort_decl look hD1 cw).
+    + exact (compare_sort_super' (sort_decl hcmp')).
+    + exact (typing_wf_sort wfΣ hcod2).
+    + exact hjD.
+    + exact (subst_instance_conv_decl2 look hD1 cu cw hcmp wfΓ hsub).
+    + eapply conv_retarget; [|exact hcod].
+      eapply conv_Sort;
+        [exact (typing_wf_local hcod)|exact ws|exact ws2|exact (sort_decl hcmp')].
+Qed.
+
+(** The walk: the declared prefix [Δ] is instantiated four times, twice at
+    the source instances by the arguments and twice at the target instances
+    by the computed target arguments. *)
+Lemma alpha_up_tel_aux (tel : context) :
+  All (fun d => decl_body d = None) tel ->
+  forall (Δ : context) (s s' sA sA' args args' : list term),
+    wf_local (Σ.1, universes_decl_of_decl decl) (Δ ,,, List.rev tel) ->
+    conv_subslet2 (Σ := Σ) Γ s s' Δ@[u] Δ@[w] ->
+    conv_subslet2 (Σ := Σ) Γ sA sA' Δ@[u'] Δ@[w'] ->
+    ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel@[u]) ->
+    conv_ctx_inst (fun Γ t u A => convSpec0 typing Σ Γ t u A) Γ args args'
+      (subst_telescope s 0 tel@[u]) ->
+    ctx_inst (typing Σ) Γ (up_tel tel@[u] tel@[u'] s args)
+      (subst_telescope sA 0 tel@[u']) ->
+    ctx_inst (typing Σ) Γ (up_tel tel@[w] tel@[w'] s' args')
+      (subst_telescope sA' 0 tel@[w']) ->
+    conv_ctx_inst (fun Γ t u A => convSpec0 typing Σ Γ t u A) Γ
+      (up_tel tel@[u] tel@[u'] s args) (up_tel tel@[w] tel@[w'] s' args')
+      (subst_telescope sA 0 tel@[u']).
+Proof using All.
+  induction tel as [|d tel0 ih];
+    intros hnl Δ s s' sA sA' args args' hwd hsub hsubA hl hc hA hA'.
+  - cbn in hc |- *. depelim hc. cbn. constructor.
+  - depelim hnl.
+    assert (hwd' : wf_local (Σ.1, universes_decl_of_decl decl)
+              ((Δ ,, d) ,,, List.rev tel0)).
+    { cbn in hwd. rw -app_assoc in hwd. exact hwd. }
+    pose proof (hwΔd := (All_local_env_app_inv hwd').1).
+    destruct (All_local_env_tip hwΔd) as [hwΔ hjd].
+    destruct d as [na [b|] ty sd]; cbn in e; [discriminate|].
+    cbn in hjd.
+    destruct hjd as [_ (s0 & hty & [[es rel]])]. cbn in hty, es. subst s0.
+    rw !subst_instance_context_cons in hl hc hA hA' |- *.
+    rw !subst_telescope_cons in hl hc.
+    depelim hc. depelim hl.
+    cbn [up_tel decl_type subst_instance subst_instance_decl map_decl] in hA, hA' |- *.
+    rw !subst_telescope_cons in hA hA' |- *.
+    depelim hA. depelim hA'.
+    cbn in t0, c0, t1, t2 |- *.
+    set (x := up_entry ty@[u] ty@[u'] (subst0 s ty@[u]) i) in *.
+    set (x' := up_entry ty@[w] ty@[w'] (subst0 s' ty@[w]) i') in *.
+    destruct (alpha_up_entry hty hsub hsubA c0 t1 t2) as [cx hx''].
+    pose proof (cty := subst_instance_conv_decl2 look hty cu cw hcmp wfΓ hsub).
+    pose proof (ha' := type_Conv _ _ _ _ _ _ (conv_typing wfΣ _ _ _ _ c0).2
+                  (conv_typing wfΣ _ _ _ _ cty).2 cty).
+    assert (hsub' : conv_subslet2 (Σ := Σ) Γ (i :: s) (i' :: s')
+              ((Δ ,, vass na sd ty)@[u]) ((Δ ,, vass na sd ty)@[w])).
+    { rw !subst_instance_context_cons. cbn.
+      exact (conv_subslet2_ass Γ _ _ _ _ na na _ _ _ _ i i' hsub t0 ha' c0). }
+    assert (hsubA' : conv_subslet2 (Σ := Σ) Γ (x :: sA) (x' :: sA')
+              ((Δ ,, vass na sd ty)@[u']) ((Δ ,, vass na sd ty)@[w'])).
+    { rw !subst_instance_context_cons. cbn.
+      exact (conv_subslet2_ass Γ _ _ _ _ na na _ _ _ _ x x' hsubA t1 t2 cx). }
+    rw -(subst_app_telescope [i] s 0 tel0@[u]) in hl hc.
+    rw -(subst_app_telescope [x] sA 0 tel0@[u']) in hA.
+    rw -(subst_app_telescope [x'] sA' 0 tel0@[w']) in hA'.
+    constructor; [exact cx|].
+    rw -(subst_app_telescope [x] sA 0 tel0@[u']).
+    exact (ih hnl _ _ _ _ _ _ _ hwd' hsub' hsubA' hl hc hA hA').
+Qed.
+
+End UpTel.
+
+(** The covariant coercion case of the alpha induction: the arguments and
+    the coerced terms are compared by the induction hypotheses, and the two
+    target types by [conv_Ind] along the walk above. *)
+Theorem alpha_upI : AlphaUpIStatement (Σ := Σ).
+Proof using All.
+  intros Γ i u u' w w' args args' t t' T T' hargs ht eu eu' eargs et hl hr.
+  destruct (inversion_tUpI hl)
+    as (mdecl & idecl & v & s1 & hd & hv & cu & cu' & hcov & htl & hcl & hIl & hl2).
+  destruct (inversion_tUpI hr)
+    as (mdecl2 & idecl2 & v2 & s2 & hd2 & hv2 & cw & cw' & hcov2 & htr & hcr & hIr & hr2).
+  assert (e : mdecl2 = mdecl × idecl2 = idecl).
+  { unshelve eapply declared_inductive_to_gen in hd; tea.
+    unshelve eapply declared_inductive_to_gen in hd2; tea.
+    destruct (declared_inductive_inj hd2 hd) as [-> ->]. now split. }
+  destruct e as [-> ->].
+  pose proof (wfΓ := typing_wf_local hl).
+  pose proof (hih := alpha_All2_ih hargs eargs).
+  pose proof (cargs := alpha_ctx_inst hcl (ctx_inst_args_typed hcr) hih).
+  pose proof (ct := ht 0 t' et Γ _ _ htl htr).
+  pose proof (look := conv_boundary_ind_lookup hd).
+  pose proof (hwΘ := conv_boundary_ind_telescope_decl hd).
+  destruct (inversion_tInd hIl) as (? & ? & _ & hdA & _ & hA).
+  destruct (inversion_tInd hIr) as (? & ? & _ & hdA' & _ & hA').
+  assert (e : x = mdecl × x0 = idecl).
+  { unshelve eapply declared_inductive_to_gen in hd; tea.
+    unshelve eapply declared_inductive_to_gen in hdA; tea.
+    destruct (declared_inductive_inj hdA hd) as [-> ->]. now split. }
+  destruct e as [-> ->].
+  assert (e : x1 = mdecl × x2 = idecl).
+  { unshelve eapply declared_inductive_to_gen in hd; tea.
+    unshelve eapply declared_inductive_to_gen in hdA'; tea.
+    destruct (declared_inductive_inj hdA' hd) as [-> ->]. now split. }
+  destruct e as [-> ->].
+  assert (cA : conv_ctx_inst (fun Γ t u A => convSpec0 typing Σ Γ t u A) Γ
+                 (ind_up_args mdecl idecl u u' args)
+                 (ind_up_args mdecl idecl w w' args')
+                 (List.rev (ind_telescope mdecl idecl u'))).
+  { unfold ind_up_args, ind_telescope in *.
+    rw !rev_subst_instance in hcl cargs hA hA' |- *.
+    pose proof (h := alpha_up_tel_aux (c := inductive_mind i)
+                  (decl := InductiveDecl mdecl) look cu cw cu' cw' eu eu' wfΓ
+                  (List.rev (ind_params mdecl ,,, ind_indices idecl))
+                  (ind_cov_no_lets hv) [] [] [] [] [] args args').
+    rw !subst_telescope_empty List.rev_involutive in h.
+    cbn in h. rw !app_context_nil_l in h.
+    exact (h hwΘ (conv_subslet2_nil Γ) (conv_subslet2_nil Γ) hcl cargs hA hA'). }
+  pose proof (cI := conv_Ind _ _ _ _ _ _ _ _ _ _ wfΓ hd cu' cw' eu' cA).
+  pose proof (hr3 := type_Conv _ _ _ _ _ _ hr2 hIl
+                       (conv_Sym typing Σ Γ _ _ _ (conv_retarget cI hIl))).
+  eapply conv_retarget; [|exact hl].
+  exact (conv_UpI _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hv hl2 hr3 eu eu' cargs ct).
+Qed.
+
 (** ** Alpha equal well typed terms are convertible, with no hypothesis left
 
     Two well typed endpoints at ONE type that are equal up to the universe
@@ -930,7 +1177,7 @@ Corollary alpha_convSpec0_closed {Γ  t u A} :
   Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
   eq_term empty_global_env Σ t u ->
   convSpec0 typing Σ Γ  t u A.
-Proof using All. exact (alpha_convSpec0 alpha_case). Qed.
+Proof using All. exact (alpha_convSpec0 alpha_case alpha_upI). Qed.
 
 End AlphaCase.
 

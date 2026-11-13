@@ -16194,3 +16194,69 @@ of the tree. This is the reason `type_Proj` carries its parameters' walk
 validity and inversion of `type_Ind` at the typing boundary, so the rule
 admits the same instances; the checkers check the walk as they do for
 `tInd`. No statement changes.
+
+## 170. Phase 2: the coercion case of alpha admissibility, and note 156 at a coercion (decided, to review, 2026-11-13)
+
+### 170.1 The coercion case of `alpha_admissible_pred` is a separate statement
+
+The two nodes `tUpI i u u' args t` and `tUpI i w w' args' t'` are typed at
+`tInd i u' (ind_up_args .. u u' args)` and `tInd i w' (ind_up_args .. w w' args')`.
+`conv_UpI` asks for both at ONE type, so the right node is retyped at the
+left target by `conv_Ind`. The target arguments are not subterms of the
+node, so the structural induction hypothesis does not reach them; they are
+related entry by entry from the declaration (`subst_instance_conv_decl2`),
+the arguments (the hypothesis on `args`) and the target typings
+(`alpha_up_entry`, `alpha_up_tel_aux` in Conversion/PCUICAlphaCase.v).
+As for the match case (`AlphaCaseStatement`), the case is stated in
+PCUICAlphaAdmissible.v and discharged in Conversion/PCUICAlphaCase.v
+(`alpha_upI`), which has the needed imports.
+
+Statements changed (intermediate, not roots):
+
+Old:
+```coq
+Lemma alpha_admissible_pred (hCase : AlphaCaseStatement) : forall t, alpha_pred t.
+Corollary alpha_convSpec0 (hCase : AlphaCaseStatement) ...
+```
+New:
+```coq
+Definition AlphaUpIStatement := forall Γ i u u' w w' args args' t t' T T',
+  All alpha_pred args -> alpha_pred t ->
+  cmp_universe_instance (eq_universe Σ) u w ->
+  cmp_universe_instance (eq_universe Σ) u' w' ->
+  All2 (eq_term empty_global_env Σ) args args' -> eq_term empty_global_env Σ t t' ->
+  Σ ;;; Γ |- tUpI i u u' args t : T -> Σ ;;; Γ |- tUpI i w w' args' t' : T' ->
+  convSpec0 typing Σ Γ (tUpI i u u' args t) (tUpI i w w' args' t') T.
+Lemma alpha_admissible_pred (hCase : AlphaCaseStatement) (hUpI : AlphaUpIStatement) :
+  forall t, alpha_pred t.
+Corollary alpha_convSpec0 (hCase : AlphaCaseStatement) (hUpI : AlphaUpIStatement) ...
+```
+`alpha_convSpec0_closed` (no hypothesis) is unchanged; it now applies
+`alpha_case` and `alpha_upI`.
+
+### 170.2 Added helper statements
+
+- `chain_ind_sort_absurd` (PCUICChainCollapse.v): a node is not related to a
+  sort by a chain (same assumptions as `chain_prod_sort_absurd`).
+- `upI_not_sorted` (PCUICErasedMovable.v), `core_not_upI`
+  (PCUICErasedRaise.v): a coercion is never a type.
+- `inversion_tUpI` (PCUICAlphaAdmissible.v).
+
+### 170.3 Open: note 156 is false at a coercion
+
+`no_lift_at_atom` (156.2) concludes `ea t = t` for a term typed at a type
+related by a chain to a variable or to a NODE. A coercion is typed at a node:
+`tUpI I w w' [] (tRel j)`, with `j` a field of type `I@{w}` (closed, so
+`first_order`), at the closed index type `I@{c}`, erases to `tRel j`. So
+`no_lift_at_atom` and `cstr_indices_literal` (an index is its erasure) do
+not hold as stated once the coercion exists. The case `X = tRel` stays
+absurd (a node is not related to a variable). Decision (to review): keep
+the test (`index_ok` reads the erasure, the Template mirror `p_index_ok`
+stays exact; a test reading the coercion could not be mirrored, since the
+Template image of an elaborated block erases it), and weaken the internal
+conclusion: an index is its erasure up to coercions whose source instance
+is closed (`field_ok`, `entry_movable` force a closed node type) and whose
+target instance is equal, under the constraints of the instances
+`u`, `u'`, to the closed instance of the index type. `index_agree` then
+relates the two readings by `conv_UpI` instead of syntactic equality. Not
+yet implemented: see the HANDOFF of this session.

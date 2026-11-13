@@ -11,8 +11,10 @@
 
     Case comparison is isolated as [AlphaCaseStatement] and discharged in
     [Conversion/PCUICAlphaCase.v], where the predicate contexts can be related
-    by typed context conversion. [PCUICAlphaCase.alpha_convSpec0_closed]
-    exports the resulting theorem without that hypothesis.
+    by typed context conversion; the covariant coercion is isolated as
+    [AlphaUpIStatement] and discharged there too, with the same congruences.
+    [PCUICAlphaCase.alpha_convSpec0_closed] exports the resulting theorem
+    without either hypothesis.
 
     The syntactic comparison uses the empty global environment, so universe
     instances are compared pointwise. Its induction predicate generalizes
@@ -521,6 +523,26 @@ Proof using Type.
   injection e; intros; subst. do 8 eexists. repeat split; eassumption.
 Qed.
 
+(** A covariant coercion, read off its typing up to the final conversions. *)
+Lemma inversion_tUpI {Γ i u u' args t X} :
+  Σ ;;; Γ |- tUpI i u u' args t : X ->
+  ∑ mdecl idecl v s, declared_inductive Σ i mdecl idecl
+    × (ind_cov i mdecl idecl = Some v)
+    × consistent_instance_ext Σ mdecl.(ind_universes) u
+    × consistent_instance_ext Σ mdecl.(ind_universes) u'
+    × cmp_universe_instance_cov Σ v u u'
+    × (Σ ;;; Γ |- t : tInd i u args)
+    × ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u))
+    × (Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s)
+    × (Σ ;;; Γ |- tUpI i u u' args t : tInd i u' (ind_up_args mdecl idecl u u' args)).
+Proof using Type.
+  intro h. clear wfΣ. remember (tUpI i u u' args t) as t0 eqn:e.
+  induction h; try discriminate; try exact (IHh1 e).
+  injection e; intros; subst.
+  pose proof (hU := type_UpI _ _ _ _ _ _ _ _ _ _ _ d e0 c c0 c1 h1 c2 h2).
+  exists mdecl, idecl, v, s. exact (d, (e0, (c, (c0, (c1, (h1, (c2, (h2, hU)))))))).
+Qed.
+
 Lemma alpha_arity_up_sort {B B' s' t'} :
   eq_term_upto_univ_napp empty_global_env (eq_universe Σ)
     (eq_sort Σ) 0 B B' ->
@@ -948,6 +970,23 @@ Definition AlphaCaseStatement :=
     Σ ;;; Γ |- tCase ci p' c' brs' : T' ->
     convSpec0 typing Σ Γ  (tCase ci p c brs) (tCase ci p' c' brs') T.
 
+(** A covariant coercion (TO_REVIEW note 167).  Its type is the inductive
+    at the TARGET instance applied to [ind_up_args], which is not a subterm of
+    the node: relating the two nodes' types walks the declared telescope at
+    two instances and two argument lists, which is the universe instance
+    congruence and the substitution congruence.  It is discharged with them
+    in [Conversion/PCUICAlphaCase.v], as the match case is. *)
+Definition AlphaUpIStatement :=
+  forall Γ i u u' w w' args args' t t' T T',
+    All alpha_pred args -> alpha_pred t ->
+    cmp_universe_instance (eq_universe Σ) u w ->
+    cmp_universe_instance (eq_universe Σ) u' w' ->
+    All2 (eq_term empty_global_env Σ) args args' ->
+    eq_term empty_global_env Σ t t' ->
+    Σ ;;; Γ |- tUpI i u u' args t : T ->
+    Σ ;;; Γ |- tUpI i w w' args' t' : T' ->
+    convSpec0 typing Σ Γ (tUpI i u u' args t) (tUpI i w w' args' t') T.
+
 (** Zipping the induction hypotheses of a list with its comparison. *)
 Lemma alpha_All2_ih {args args'} :
   All alpha_pred args ->
@@ -973,7 +1012,8 @@ Qed.
 
 (** ** The induction *)
 
-Theorem alpha_admissible_pred (hCase : AlphaCaseStatement) :
+Theorem alpha_admissible_pred (hCase : AlphaCaseStatement)
+    (hUpI : AlphaUpIStatement) :
   forall t, alpha_pred t.
 Proof using All.
   intro t. induction t using PCUICInduction.term_forall_list_ind;
@@ -1038,19 +1078,23 @@ Proof using All.
     eapply alpha_UpA; [eassumption|eassumption|eassumption| | |exact hl|exact hr].
     + exact (IHt1 _ _ ltac:(eassumption)).
     + exact (IHt2 _ _ ltac:(eassumption)).
+  - depelim he.
+    eapply hUpI; [exact X|exact IHt|eassumption|eassumption|eassumption
+                  |eassumption|exact hl|exact hr].
 Qed.
 
 (** The two endpoints at ONE type, which is the shape the deleted rule had.
     Every use the tree made of that rule is now either this corollary or, more
     often, the node congruence or the universe instance congruence that the use
     actually wanted. *)
-Corollary alpha_convSpec0 (hCase : AlphaCaseStatement) {Γ  t u A} :
+Corollary alpha_convSpec0 (hCase : AlphaCaseStatement)
+    (hUpI : AlphaUpIStatement) {Γ  t u A} :
   Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
   eq_term empty_global_env Σ t u ->
   convSpec0 typing Σ Γ  t u A.
 Proof using All.
   intros hl hr he.
-  exact (alpha_admissible_pred hCase t 0 u he Γ  A A hl hr).
+  exact (alpha_admissible_pred hCase hUpI t 0 u he Γ  A A hl hr).
 Qed.
 
 End AlphaAdmissible.

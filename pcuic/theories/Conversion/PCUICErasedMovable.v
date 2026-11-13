@@ -87,6 +87,17 @@ Proof.
   exact (chain_prod_sort_absurd wfΣ hNorm hInj hU ch).
 Qed.
 
+(** A covariant coercion is typed at a node of an inductive type, which no
+    chain relates to a sort: it is never a type either. *)
+Lemma upI_not_sorted {Γ i u u' args t s} : Σ ;;; Γ |- tUpI i u u' args t : tSort s -> False.
+Proof.
+  intro h.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (mdecl & idecl & v & s1 & _ & _ & _ & _ & _ & _ & _ & hI & h2).
+  pose proof (typing_unique wfΣ _ _ _ _ h2 h) as ch.
+  exact (chain_ind_sort_absurd wfΣ hNorm hInj hI ch).
+Qed.
+
 Lemma sorted_ea_sort {Γ T s l} :
   Σ ;;; Γ |- T : tSort s -> ea T = tSort l -> up_core T = tSort l.
 Proof.
@@ -94,7 +105,8 @@ Proof.
   destruct (up_core_typed h) as [s0 h0].
   destruct (up_core T) eqn:E; cbn in e; try discriminate e;
     try solve [exfalso; exact (up_core_not_up _ _ _ _ E)];
-    try solve [exfalso; exact (upA_not_sorted h0)].
+    try solve [exfalso; exact (upA_not_sorted h0)];
+    try solve [exfalso; exact (upI_not_sorted h0)].
   exact e.
 Qed.
 
@@ -105,7 +117,8 @@ Proof.
   destruct (up_core_typed h) as [s0 h0].
   destruct (up_core T) eqn:E; cbn in e; try discriminate e;
     try solve [exfalso; exact (up_core_not_up _ _ _ _ E)];
-    try solve [exfalso; exact (upA_not_sorted h0)].
+    try solve [exfalso; exact (upA_not_sorted h0)];
+    try solve [exfalso; exact (upI_not_sorted h0)].
   exact e.
 Qed.
 
@@ -117,7 +130,8 @@ Proof.
   destruct (up_core_typed h) as [s0 h0].
   destruct (up_core T) eqn:E; cbn in e; try discriminate e;
     try solve [exfalso; exact (up_core_not_up _ _ _ _ E)];
-    try solve [exfalso; exact (upA_not_sorted h0)].
+    try solve [exfalso; exact (upA_not_sorted h0)];
+    try solve [exfalso; exact (upI_not_sorted h0)].
   injection e as _ _ _ eD eC.
   destruct (PCUICAlphaAdmissible.inversion_tProd h0) as [hD hC].
   do 5 eexists. split; [reflexivity|]. split.
