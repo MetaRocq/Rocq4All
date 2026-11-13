@@ -23,6 +23,7 @@ From MetaRocq.PCUIC Require Import PCUICErasedMovableTest PCUICCtxInst PCUICCont
   PCUICAnnotatedBeta PCUICUnivSubst PCUICLiftSubst.
 From Stdlib Require Import Lia.
 From MetaRocq.PCUIC Require PCUICUnivSubstitutionConv.
+From MetaRocq.PCUIC Require Import PCUICCaseInstantiation.
 
 Set Default Goal Selector "!".
 
@@ -725,7 +726,8 @@ Qed.
 
 Lemma fields_literal_gen {own i mdecl u} (ftel : context) : forall G k,
   (forall m d, nth_error mdecl.(ind_params) m = Some d ->
-     (decl_body d = None) × (nth_error G (k + m) = Some (map_decl (subst_instance u) d))) ->
+     ∑ d', (nth_error G (k + m) = Some d') × (decl_body d' = None) ×
+           (decl_type d' = subst_instance u (decl_type d))) ->
   wf_local Σ (G ,,, List.rev (subst_instance u ftel)) ->
   Er.fields_ok own i mdecl k ftel = true ->
   All (fun d => field_literal d.(decl_type)) ftel.
@@ -738,7 +740,7 @@ Proof.
   destruct (wf_tel_sorted G _ _ ty@[u] _ hwf) as [S0 hT].
   constructor.
   2:{ refine (ih _ (S k) _ hwf hok). intros m d hm.
-      destruct (HG m d hm) as [hb hn]. split; [exact hb|exact hn]. }
+      destruct (HG m d hm) as [d' [hn hrest]]. exists d'. split; [exact hn|exact hrest]. }
   cbn. intros na1 a1 b1 A1 B1 f x ec.
   pose proof (ea_up_core ty) as E0. rewrite ec in E0. cbn in E0.
   unfold Er.field_ok in hd. rewrite -E0 in hd.
@@ -750,20 +752,106 @@ Proof.
   rewrite -E0 in E. injection E as _ _ _ _ _ ef ex.
   destruct (nth_error (ind_params mdecl) (jP - k)) as [dp|] eqn:hdp; [|discriminate hp].
   cbn in hp. injection hp as hp.
-  destruct (HG _ _ hdp) as [_ hn].
+  destruct (HG _ _ hdp) as [dp' [hn [_ etp]]].
   assert (ek : (k + (jP - k))%nat = jP) by lia. rewrite ek in hn.
   destruct (nth_error (ind_params mdecl) (jP - k + 1 + j)) as [d2|] eqn:hd2.
   2:{ apply nth_error_None in hd2. lia. }
-  destruct (HG _ _ hd2) as [hb2 hn2].
+  destruct (HG _ _ hd2) as [d2' [hn2 [hb2 _]]].
   assert (ek2 : (k + (jP - k + 1 + j))%nat = S (jP + j)) by lia. rewrite ek2 in hn2.
   destruct (up_core_typed hT) as [sc hc].
   rewrite up_core_subst_instance ec in hc. cbn in hc.
   assert (el : ea x@[u] = x@[u]).
   { eapply (app_arg_literal_e (k := k) hc ef hn).
-    - cbn. rewrite erase_subst_instance hp. cbn. reflexivity.
+    - rewrite etp erase_subst_instance hp. cbn. reflexivity.
     - rewrite hn2. cbn. rewrite hb2. reflexivity.
     - rewrite erase_subst_instance ex (Er.first_order_subst_instance _ _ _ hfx). exact hfx. }
   refine (ea_instance_fix _ _ k el _). rewrite ex. exact hfx.
+Qed.
+
+(** ** The walk over the parameters and fields of a constructor *)
+
+Lemma no_let_nth (Δ : context) : context_assumptions Δ = #|Δ| ->
+  forall m d, nth_error Δ m = Some d -> decl_body d = None.
+Proof.
+  induction Δ as [|[na [b|] ty sd] Δ ih]; cbn; intros h m d hm.
+  - destruct m; discriminate hm.
+  - pose proof (context_assumptions_length_bound Δ). lia.
+  - destruct m; cbn in hm; [injection hm as <-; reflexivity|].
+    eapply ih; [lia|exact hm].
+Qed.
+
+Lemma ctor_walk_retype_e {Γ own i k mdecl idecl cdecl u u'} {pars pars' fields : list term} :
+  wf_local Σ Γ ->
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  context_assumptions mdecl.(ind_params) = #|mdecl.(ind_params)| ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  #|pars| = #|mdecl.(ind_params)| -> #|pars'| = #|mdecl.(ind_params)| ->
+  (forall m l, option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) m) = Some (tSort l) ->
+     Chain Σ Γ (nth m (List.rev pars) (tRel 0)) (nth m (List.rev pars') (tRel 0))) ->
+  (forall m n0 a0 b0 j l,
+     option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) m)
+       = Some (tProd n0 a0 b0 (tRel j) (tSort l)) ->
+     forall x0 n1 a1 b1 A1 B1 S1 n2 a2 b2 A2 B2 S2,
+     typing Σ Γ (tApp n1 a1 b1 A1 B1 (nth m (List.rev pars) (tRel 0)) x0) (tSort S1) ->
+     typing Σ Γ (tApp n2 a2 b2 A2 B2 (nth m (List.rev pars') (tRel 0)) x0) (tSort S2) ->
+     Chain Σ Γ (tApp n1 a1 b1 A1 B1 (nth m (List.rev pars) (tRel 0)) x0)
+       (tApp n2 a2 b2 A2 B2 (nth m (List.rev pars') (tRel 0)) x0)) ->
+  (own = true ->
+     (Er.own_params mdecl idecl = true) ×
+     ctx_inst (typing Σ) Γ pars (List.rev (subst_instance u mdecl.(ind_params))) ×
+     Chain Σ Γ (tInd i u pars) (tInd i u' pars')) ->
+  Er.fields_ok own i mdecl 0 (List.rev cdecl.(cstr_args)) = true ->
+  ctx_inst (typing Σ) Γ pars' (List.rev (subst_instance u' mdecl.(ind_params))) ->
+  ctx_inst (typing Σ) Γ (pars ++ fields) (List.rev (cstr_telescope i mdecl cdecl u)) ->
+  ctx_inst (typing Σ) Γ (pars' ++ fields) (List.rev (cstr_telescope i mdecl cdecl u')).
+Proof.
+  intros wfΓ hdc hnl cu cu' hl hl' hsort harity hown hok hp hc.
+  pose proof (conv_boundary_cstr_telescope wfΓ hdc cu) as wfu.
+  pose proof (conv_boundary_cstr_telescope wfΓ hdc cu') as wfu'.
+  unfold cstr_telescope in wfu, wfu'. rewrite app_context_assoc in wfu, wfu'.
+  unfold cstr_telescope, app_context in hc |- *.
+  rewrite rev_app_distr in hc. rewrite rev_app_distr.
+  assert (ha : context_assumptions (List.rev (subst_instance u mdecl.(ind_params))) = #|pars|).
+  { rewrite context_assumptions_rev context_assumptions_subst_instance hnl hl. reflexivity. }
+  destruct (ctx_inst_app_split ha hc) as [s [hs hf]].
+  apply make_context_subst_no_let in hs.
+  2:{ rewrite context_assumptions_rev context_assumptions_subst_instance hnl. now len. }
+  rewrite app_nil_r in hs. subst s.
+  rewrite rev_subst_instance in hf.
+  assert (hlit : All (fun d => field_literal d.(decl_type)) (List.rev cdecl.(cstr_args))).
+  { refine (fields_literal_gen (u := u) _ (Γ ,,, subst_instance u mdecl.(ind_params)) 0 _ _ hok).
+    - intros m d hm. eexists. split; [|split].
+      + cbn. unfold app_context. rewrite nth_error_app_lt.
+        { len. exact (nth_error_Some_length hm). }
+        unfold subst_instance, subst_instance_context, map_context_su.
+        rewrite nth_error_map hm. reflexivity.
+      + cbn. rewrite (no_let_nth _ hnl _ _ hm). reflexivity.
+      + reflexivity.
+    - rewrite -rev_subst_instance List.rev_involutive. exact wfu. }
+  pose proof (ctx_inst_sub_spec hp) as hs'.
+  apply make_context_subst_no_let in hs'.
+  2:{ rewrite context_assumptions_rev context_assumptions_subst_instance hnl. now len. }
+  rewrite app_nil_r in hs'.
+  assert (wft : wf_local Σ (Γ ,,, List.rev (subst_telescope ([] ++ List.rev pars') 0
+            (subst_instance u' (List.rev cdecl.(cstr_args)))))).
+  { rewrite rev_subst_telescope -rev_subst_instance List.rev_involutive. cbn [app].
+    try rewrite app_context_assoc in wfu'.
+    assert (wfp : wf_local Σ (Γ ,,, subst_instance u' (ind_params mdecl))).
+    { refine (fst (All_local_env_app_inv
+        (wfu' : All_local_env _ ((Γ ,,, subst_instance u' (ind_params mdecl)) ,,,
+                  subst_instance u' (cstr_args cdecl))))). }
+    pose proof (ctx_inst_subslet wfp hp) as sub. rewrite hs' in sub.
+    exact (substitution_wf_local sub wfu'). }
+  assert (hdi : declared_inductive Σ i mdecl idecl) by exact (proj1 hdc).
+  pose proof (fields_retype_e (own := own) (ps := List.rev pars)
+    (ps' := List.rev pars') hdi cu cu'
+    ltac:(len; exact hl) ltac:(len; exact hl') hsort harity) as hfr.
+  eapply (ctx_inst_app hp).
+  rewrite hs'. rewrite rev_subst_instance.
+  refine (hfr _ (List.rev cdecl.(cstr_args)) [] fields hok hlit wft hf).
+  intro ho. destruct (hown ho) as [hop [hpu chown]].
+  rewrite !List.rev_involutive. repeat split; assumption.
 Qed.
 
 End ErasedFieldRetyping.
