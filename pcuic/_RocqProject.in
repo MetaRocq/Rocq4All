@@ -31,6 +31,8 @@ theories/PCUICNatBooleanInjectivity.v
 theories/PCUICNatChoice.v
 theories/PCUICNatContinuations.v
 theories/PCUICNatPredicates.v
+theories/PCUICNatWorkerSignature.v
+theories/PCUICNatWorkerBound.v
 theories/PCUICNatChoiceSubstitution.v
 theories/PCUICNatDependentArguments.v
 theories/PCUICNatBooleanFrame.v

@@ -10,7 +10,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICPrimitiveFree
  PCUICAnnotatedCumulTyping PCUICClosedTyp PCUICConversionChain
  PCUICNatLiteralShape PCUICNatLiteralSyntax PCUICNatLiteralTyping
  PCUICNatArithmetic PCUICNatFuelArithmetic PCUICInstDef PCUICSigmaCalculus
- PCUICNatBooleanFrame PCUICNatChoice PCUICSubslet PCUICNatBoolean PCUICSubstCongr PCUICWeakeningTyp.
+ PCUICNatBooleanFrame PCUICNatChoice PCUICSubstitution PCUICSubslet PCUICNatBoolean PCUICSubstCongr PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
  PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
@@ -90,6 +90,50 @@ Proof.
   same_right tr right_typed (chain_nil _ _ _)) as [right_bridge].
  apply sq. eapply conv_Trans;[exact (typing_closed_context left_typed)|exact left_bridge|].
  eapply conv_Trans;[exact (typing_closed_context left_typed)|exact equation|exact right_bridge].
+Qed.
+
+(** Retype an unchanged opaque proof when independently checked proposition
+    codes have the same erasure. This compares codes, never proof bodies. *)
+Lemma arithmetic_worker_opaque_erasure proof P Q :
+ typing Σ Γ proof P -> typing Σ Γ P (tSort sSProp) ->
+ typing Σ Γ Q (tSort sSProp) -> trans P = trans Q ->
+ ∥ typing Σ Γ proof Q ∥.
+Proof.
+ intros typed sorted sorted' erased.
+ destruct (template_erasure_structural_coherence wfΣ hInj hHeads hNorm hComparison
+  erased sorted sorted' (chain_nil _ _ _)) as [codes].
+ apply sq. eapply type_Conv;[exact typed|exact sorted'|exact codes].
+Qed.
+
+Lemma arithmetic_worker_certificate_at_context raw_context l r
+ (certificate : arithmetic_worker_equation_certificate (Σ := Σ) (key := key) raw_context l r) :
+ checked_worker_context _ _ _ certificate = Γ -> l ≈ r.
+Proof.
+ destruct certificate as [source_context left right local erased_context tl tr le re equation].
+ cbn;intros same;subst source_context.
+ apply sq. exact {| worker_conversion_left := left;worker_conversion_right := right;
+  worker_conversion_equation := equation;worker_conversion_left_erasure := le;
+  worker_conversion_right_erasure := re |}.
+Qed.
+
+Lemma arithmetic_worker_conversion_substitution Δ arguments l r :
+ wf_local Σ Δ -> subslet Σ Δ arguments Γ -> l ≈ r ->
+ arithmetic_worker_conversion Σ Δ key
+  (Ast.subst (map trans arguments) 0 l) (Ast.subst (map trans arguments) 0 r).
+Proof.
+ intros target substituted [[left right equation erased_left erased_right]].
+ pose proof (conv_typing wfΣ _ _ _ _ equation) as [tl tr].
+ pose proof (typing_wf_local tl) as source.
+ pose proof (wf_local_weaken (wfΣ := wfΣ) target source) as extended.
+ pose proof (convSpec0_weaken_ctx (wfΣ := wfΣ) (M := left) (N := right) (A := literal_nat_type key) target source
+  (subject_closed tl) (subject_closed tr) ltac:(reflexivity) equation) as weakened.
+ pose proof (substitution_convSpec0 (wfΣ := wfΣ) (Γ := Δ) (Γ' := Γ) (Δ := [])
+  (s := arguments) substituted extended weakened) as converted.
+ cbn [app_context subst_context literal_nat_type subst List.map] in converted.
+ apply sq. refine {| worker_conversion_left := subst0 arguments left;
+  worker_conversion_right := subst0 arguments right;worker_conversion_equation := converted |}.
+ - unfold subst0;rewrite TemplateConversionTranslation.trans_subst;now rewrite erased_left.
+ - unfold subst0;rewrite TemplateConversionTranslation.trans_subst;now rewrite erased_right.
 Qed.
 
 Context {md} (view : literal_nat_rule_view key md)

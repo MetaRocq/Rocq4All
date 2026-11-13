@@ -514,3 +514,69 @@ GMP evaluation. Standard focused builds passed, as did the fifteen actual
 worker/frame regression controls, independent checking of three affected
 modules, and a combined audit of 57 theorem references with no added
 assumptions. Coverage accounts for 889 Rocq sources.
+
+### Dependent worker descriptors and typed step instantiation
+
+`PCUICNatWorkerSignature` constructs the five-assumption division/remainder
+worker signature from an independently typed bound predicate and zero. It
+proves the context and product sorting, fully annotated worker application,
+actual argument substitution and open successor-step application typing.
+Conversion of numeric predicate arguments retypes the identical opaque proof;
+its body is never reduced.
+
+`TemplateNatWorkerFunction` checks both the actual bound predicate and actual
+worker with the frozen, complete, exact-erasure-preserving inferrer. Accepted
+execution supplies Source typing and erasures internally. Its combined
+signature/candidate-equation checker pins the equation certificate to that
+same Source step context. Soundness, totality and instantiation at actual typed
+arguments are proved. The typed-erasure conversion relation now also supports
+finite typed substitution into arbitrary wellformed target contexts.
+
+Fresh extraction tests both real Lean workers, rejects a wrong-arity function
+and wrong bound-predicate type, and deliberately accepts a constant-zero
+worker's dependent type. That same implementation fails its step equation and
+the combined check. Both genuine division/remainder combined checks pass.
+These controls keep signature typing distinct from arithmetic authorization.
+
+This still does **not** derive the numerical recursive-step contract from an
+arbitrary candidate RHS. Registration must connect the RHS to the certified
+Boolean frame, actual recursive call and proof-map dependencies. All seven
+remaining runtime shortcuts stay disabled until that derivation is complete.
+
+### Typed worker signatures and recursive-bound arguments
+
+The worker registration layer now checks a complete dependent signature using
+an independently checked `Nat -> Nat -> SProp` bound predicate and fixed native
+zero. Its accepted witness retains actual Source predicate/worker typings and
+exact erasures. A combined check validates a candidate successor equation under
+that same canonical Source context; typed substitutions give point instances.
+A constant-zero function remains a positive typing control and fails the genuine
+worker-step equation, so signature acceptance alone cannot enable arithmetic.
+
+The actual `Nat.div_rec_fuel_lemma` also passes independent dependent function
+checking. Its arguments are `x`, `y`, fuel, positive-divisor proof, branch proof,
+and the original fuel-bound proof. The Core application theorem substitutes
+these arguments into the result proposition, yielding the bound on the actual
+subtraction call at predecessor fuel. The same proof term is retained; no proof
+body is evaluated and no numerical inequality is inferred from its existence.
+The corresponding raw application erasure is proved. A wrong-arity bound helper
+is rejected by the extracted regression.
+
+Validation of this increment: focused standard builds; 28 freshly extracted
+actual-worker, signature, bound-map and frame controls; six independently
+checked modules; a combined assumptions audit over 97 theorem references with
+no additions; and coverage of 893 registered sources. These checks retain the
+existing mathematical and checker resources.
+
+This still does **not** activate division, remainder, gcd, right shift, land,
+lor or xor. The missing connection is a registration theorem deriving the
+numerical worker-step contract from the checked decision-frame arguments,
+recursive-call shape and bound map, followed by the actual entry certificates.
+The existing conditional worker-correctness theorems are not a substitute for
+that derivation.
+
+The regressions also build the division and remainder successor right-hand sides
+by capture-avoiding instantiation of the independently tested Boolean frame.
+The unchanged reference checker certifies both complete open equations. This
+confirms their syntactic compatibility with the real workers, while the
+registration-to-numerical-contract theorem remains to be implemented.

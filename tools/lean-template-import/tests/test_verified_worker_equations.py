@@ -4,8 +4,11 @@
 Requires the local Rocq/OCaml build dependencies and compiled Pipeline Driver.
 Run under the same opam environment as the project. Builds a temporary extracted
 validator; it never replaces checker.exe or grants an arithmetic shortcut.
+It separately checks dependent worker signatures. A constant-zero worker is a
+positive typing control, while the forged equation controls must reject.
 """
 import argparse
+import copy
 import json
 import os
 from pathlib import Path
@@ -20,7 +23,7 @@ TIMEOUT = int(os.environ.get("R4A_TIMEOUT", "120"))
 
 PROBE = r"""
 From MetaRocq.Pipeline Require Import Driver.
-From MetaRocq.SafeChecker Require Import TemplateNatWorkerEquation TemplateNatArithmeticBackend TemplateNatBooleanFrameValidation TemplateNatFrameArguments
+From MetaRocq.SafeChecker Require Import TemplateNatWorkerEquation TemplateNatArithmeticBackend TemplateNatBooleanFrameValidation TemplateNatFrameArguments TemplateNatWorkerFunction TemplateNatWorkerBound
  TemplateDirectCheck TemplateDirectEnvCheck TemplateConversion TemplateConversionFoundations.
 From MetaRocq.TemplatePCUIC Require Import TemplateNatLiteralInference TemplateNatBooleanType.
 From MetaRocq.Export Require Import ExportJsonEnv ExportJsonTerm.
@@ -81,21 +84,77 @@ Definition frame_probe environment nat boolean negate positive negative body (in
  | _, _ => p_ret (Some false) end
  | _,_,_,_,_,_,_ => p_ret None
  end.
+Definition bound_map_probe environment nat bound order subtract mapper :=
+ match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
+ ExportJsonTerm.parse_term_file bound, ExportJsonTerm.parse_term_file order,
+ ExportJsonTerm.parse_term_file subtract, ExportJsonTerm.parse_term_file mapper with
+ | Some env, Some (Ast.tInd ind []), Some bound, Some order, Some subtract, Some mapper =>
+   let levels := TemplateDirectEnvCheck.direct_ext_levels env.(Ast.Env.universes) Monomorphic_ctx in
+   let constraints := TemplateDirectEnvCheck.direct_ext_constraints env.(Ast.Env.universes) Monomorphic_ctx in
+   let universes := TemplateConversion.template_environment_universes (snd env.(Ast.Env.universes))
+    env.(Ast.Env.retroknowledge) (template_quot_names_of env.(Ast.Env.declarations)) in
+   p_bind (arithmetic_recursive_bound_check env.(Ast.Env.declarations) universes
+    (TemplateDirectEnvCheck.direct_sortb true levels)
+    (TemplateDirectCheck.direct_instanceb levels constraints) ind bound order subtract
+    (Ast.tNat ind (NatLit.of_N 0)) mapper)
+    (fun answer => p_ret (Some (match answer with Some _ => true | None => false end)))
+ | _,_,_,_,_,_ => p_ret None
+ end.
+
 Set Extraction Output Directory "extracted".
-Separate Extraction worker_probe frame_probe.
+
+Definition function_probe environment nat bound zero function :=
+ match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
+ ExportJsonTerm.parse_term_file bound, ExportJsonTerm.parse_term_file zero,
+ ExportJsonTerm.parse_term_file function with
+ | Some env, Some (Ast.tInd ind []), Some bound, Some zero, Some function =>
+   let levels := TemplateDirectEnvCheck.direct_ext_levels env.(Ast.Env.universes) Monomorphic_ctx in
+   let constraints := TemplateDirectEnvCheck.direct_ext_constraints env.(Ast.Env.universes) Monomorphic_ctx in
+   let universes := TemplateConversion.template_environment_universes (snd env.(Ast.Env.universes))
+    env.(Ast.Env.retroknowledge) (template_quot_names_of env.(Ast.Env.declarations)) in
+   p_bind (arithmetic_worker_signature_check env.(Ast.Env.declarations) universes
+    (TemplateDirectEnvCheck.direct_sortb true levels)
+    (TemplateDirectCheck.direct_instanceb levels constraints) ind bound function)
+    (fun answer => p_ret (Some (match answer with Some _ => true | None => false end)))
+ | _,_,_,_,_ => p_ret None
+ end.
+Definition step_probe environment nat bound function rhs :=
+ match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file nat,
+ ExportJsonTerm.parse_term_file bound, ExportJsonTerm.parse_term_file function,
+ ExportJsonTerm.parse_term_file rhs with
+ | Some env, Some (Ast.tInd ind []), Some bound, Some function, Some rhs =>
+   let levels := TemplateDirectEnvCheck.direct_ext_levels env.(Ast.Env.universes) Monomorphic_ctx in
+   let constraints := TemplateDirectEnvCheck.direct_ext_constraints env.(Ast.Env.universes) Monomorphic_ctx in
+   let universes := TemplateConversion.template_environment_universes (snd env.(Ast.Env.universes))
+    env.(Ast.Env.retroknowledge) (template_quot_names_of env.(Ast.Env.declarations)) in
+   let rhs := snd (worker_open rhs) in
+   p_bind (arithmetic_worker_step_registration_check env.(Ast.Env.declarations) universes
+    (TemplateDirectEnvCheck.direct_sortb true levels)
+    (TemplateDirectCheck.direct_instanceb levels constraints) ind bound function rhs)
+    (fun answer => p_ret (Some (match answer with Some _ => true | None => false end)))
+ | _,_,_,_,_ => p_ret None
+ end.
+Separate Extraction bound_map_probe worker_probe frame_probe function_probe step_probe.
+
 """
 
 MAIN = r'''
 let () =
   let read n = Byte_string.read_snapshot Sys.argv.(n) in
   let answer =
-    if Array.length Sys.argv >= 8 then
+    if Sys.argv.(1) = "--bound-map" then
+      WorkerEquationRuntime.bound_map_probe (read 2) (read 3) (read 4) (read 5) (read 6) (read 7)
+    else if Array.length Sys.argv >= 8 then
       WorkerEquationRuntime.frame_probe (read 1) (read 2) (read 3) (read 4) (read 5) (read 6) (read 7)
         (Array.length Sys.argv = 9)
+    else if Array.length Sys.argv = 7 then
+      WorkerEquationRuntime.step_probe (read 1) (read 2) (read 3) (read 4) (read 5)
+    else if Array.length Sys.argv = 6 then
+      WorkerEquationRuntime.function_probe (read 1) (read 2) (read 3) (read 4) (read 5)
     else WorkerEquationRuntime.worker_probe (read 1) (read 2) (read 3) in
   match answer.Partial.value (Obj.repr ()) with
   | None -> print_endline "PARSE ERROR"; exit 2
-  | Some true -> print_endline "CERTIFIED"
+  | Some true -> print_endline (if Array.length Sys.argv = 6 || Sys.argv.(1) = "--bound-map" then "TYPED" else "CERTIFIED")
   | Some false -> print_endline "REJECT"; exit 1
 '''
 
@@ -339,6 +398,201 @@ def decision_frame_cases(base, directory):
     yield "forged_constant_frame", [*prefix, file("constant", ("natLit",), context)], 1
 
 
+def worker_signature_cases(base, directory):
+    names = {}
+    for row in base:
+        if "in" not in row or "str" not in row:
+            continue
+        rendered = row["str"].get("str", "")
+        if "@" in rendered:
+            try:
+                names[tuple(json.loads(rendered.rsplit("@", 1)[0]))] = row["in"]
+            except (ValueError, TypeError):
+                pass
+    bank = [r for r in base if any(k in r for k in ("in", "il", "ie"))]
+    next_id = max(r.get("ie", -1) for r in bank) + 1
+    def emit(kind, data):
+        nonlocal next_id
+        number = next_id
+        next_id += 1
+        bank.append({"ie": number, kind: data})
+        return number
+    def file(label, root):
+        # Keep the selected expression last, including when it is a prior node.
+        record = dict(next(r for r in bank if r.get("ie") == root))
+        record["ie"] = next_id
+        path = directory / ("signature-" + label + ".ndjson")
+        path.write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in [*bank, record]))
+        return path
+    def constant(*name):
+        return emit("const", {"name": names[name], "us": []})
+    nat = file("nat", emit("ind", {"name": names[("Nat",)], "idx": 0, "us": []}))
+    bound = file("bound", constant("Nat", "lt"))
+    zero_id = emit("natLit", {"name": names[("Nat",)], "idx": 0, "value": 0})
+    zero = file("zero", zero_id)
+    # The bound mapper returns a proof, never an arithmetic value. Check its
+    # actual dependent type independently, without evaluating that proof.
+    le = emit("ind", {"name": names[("Nat", "le")], "idx": 0, "us": []})
+    nat_id = emit("ind", {"name": names[("Nat",)], "idx": 0, "us": []})
+    left = emit("bvar", 1)
+    right = emit("bvar", 0)
+    ordered = emit("app", {"fn": emit("app", {"fn": le, "arg": left}), "arg": right})
+    ordered = emit("lam", {"name": 0, "binderInfo": "default", "type": nat_id, "body": ordered})
+    ordered = emit("lam", {"name": 0, "binderInfo": "default", "type": nat_id, "body": ordered})
+    order = file("order", ordered)
+    subtract = file("subtract", constant("Nat", "sub"))
+    yield "actual_recursive_bound_map", [nat, bound, order, subtract,
+        file("recursive-bound", constant("Nat", "div_rec_fuel_lemma"))], 0
+    yield "wrong_recursive_bound_map_arity", [nat, bound, order, subtract,
+        file("bad-recursive-bound", constant("Nat", "lt_succ_self"))], 1
+    for role, name in (("division", ("Nat", "div", "go")), ("remainder", ("Nat", "modCore", "go"))):
+        yield role + "_dependent_signature", [nat, bound, zero, file(role, constant(*name))], 0
+    yield "wrong_worker_arity", [nat, bound, zero, file("add", constant("Nat", "add"))], 1
+    yield "wrong_bound_predicate", [nat, file("bad-bound", constant("Nat", "add")), zero,
+        file("bound-go", constant("Nat", "div", "go"))], 1
+    # A constant-zero implementation can have the correct dependent type.
+    # This positive typing control is NOT an arithmetic authorization: the
+    # independent forged-equation controls below must still reject it.
+    worker_decl = next(r["rconst"] for r in base if r.get("rconst", {}).get("name") == names[("Nat", "div", "go")])
+    expressions = {r["ie"]: r for r in bank if "ie" in r}
+    cursor, domains = worker_decl["type"], []
+    while "forallE" in expressions[cursor]:
+        domain = dict(expressions[cursor]["forallE"])
+        cursor = domain.pop("body")
+        domains.append(domain)
+    assert len(domains) == 5
+    body = zero_id
+    for domain in reversed(domains):
+        body = emit("lam", {**domain, "body": body})
+    yield "typed_zero_worker_still_requires_equations", [nat, bound, zero, file("zero-body", body)], 0
+
+
+def typed_zero_worker_equation(base):
+    bank, lhs, rhs, _ = equations(base, "division", False)
+    names = {}
+    for row in base:
+        if "in" in row and "str" in row and "@" in row["str"].get("str", ""):
+            try:
+                names[tuple(json.loads(row["str"]["str"].rsplit("@", 1)[0]))] = row["in"]
+            except (ValueError, TypeError):
+                pass
+    worker = names[("Nat", "div", "go")]
+    decl = next(r["rconst"] for r in base if r.get("rconst", {}).get("name") == worker)
+    expressions = {r["ie"]: r for r in bank if "ie" in r}
+    domains, cursor = [], decl["type"]
+    while "forallE" in expressions[cursor]:
+        item = dict(expressions[cursor]["forallE"])
+        cursor = item.pop("body")
+        domains.append(item)
+    next_id = max(expressions) + 1
+    def emit(tag, value):
+        nonlocal next_id
+        result = next_id
+        next_id += 1
+        bank.append({"ie": result, tag: value})
+        return result
+    fake = emit("natLit", {"name": names[("Nat",)], "idx": 0, "value": 0})
+    for domain in reversed(domains):
+        fake = emit("lam", {**domain, "body": fake})
+    copied = {}
+    def replace(number):
+        if number in copied:
+            return copied[number]
+        row = expressions[number]
+        tag = next(k for k in row if k != "ie")
+        data = row[tag]
+        if tag == "const" and data["name"] == worker:
+            return fake
+        if tag == "app":
+            data = {"fn": replace(data["fn"]), "arg": replace(data["arg"])}
+        elif tag in ("lam", "forallE"):
+            data = {**data, "type": replace(data["type"]), "body": replace(data["body"])}
+        else:
+            assert tag in ("const", "ind", "construct", "natLit", "bvar", "sort"), tag
+        result = emit(tag, data)
+        copied[number] = result
+        return result
+    return bank, replace(lhs), replace(rhs)
+
+
+def worker_frame_equation(base, frame_path, kind):
+    """Instantiate the independently tested Boolean frame in a real worker step.
+
+    This is capture-avoiding syntax construction, not a certificate. The extracted
+    reference checker must independently validate the complete open equation.
+    """
+    bank, lhs, rhs, _ = equations(base, kind, False)
+    expressions = {r["ie"]: r for r in bank if "ie" in r}
+    frame_rows = [json.loads(line) for line in frame_path.read_text().splitlines()]
+    frame_expressions = {r["ie"]: r for r in frame_rows if "ie" in r}
+    names = {}
+    for row in base:
+        if "in" in row and "str" in row:
+            try:
+                names[tuple(json.loads(row["str"]["str"].rsplit("@", 1)[0]))] = row["in"]
+            except (ValueError, TypeError, KeyError):
+                pass
+    def tree(nodes, number):
+        row = nodes[number]
+        tag = next(k for k in row if k != "ie")
+        value = copy.deepcopy(row[tag])
+        if tag == "app":
+            value = {**value, "fn": tree(nodes, value["fn"]), "arg": tree(nodes, value["arg"])}
+        elif tag in ("lam", "forallE"):
+            value = {**value, "type": tree(nodes, value["type"]), "body": tree(nodes, value["body"])}
+        else:
+            assert tag in ("const", "ind", "construct", "natLit", "bvar", "sort"), tag
+        return tag, value
+    def transform(term, variable, depth=0):
+        tag, value = term
+        if tag == "bvar":
+            return variable(value, depth)
+        if tag == "app":
+            return tag, {**value, "fn": transform(value["fn"], variable, depth),
+                         "arg": transform(value["arg"], variable, depth)}
+        if tag in ("lam", "forallE"):
+            return tag, {**value, "type": transform(value["type"], variable, depth),
+                         "body": transform(value["body"], variable, depth + 1)}
+        return term
+    def lifted(term, amount):
+        return transform(term, lambda i, d: ("bvar", i + amount if i >= d else i))
+    def call(name):
+        head = ("const", {"name": names[name], "us": []})
+        for argument in (("bvar", 4), ("bvar", 1)):
+            head = "app", {"fn": head, "arg": argument}
+        return head
+    original = tree(expressions, rhs)
+    domains = []
+    while original[0] == "lam":
+        domains.append({k: v for k, v in original[1].items() if k != "body"})
+        original = original[1]["body"]
+    parts = []
+    while original[0] == "app":
+        parts.insert(0, original[1]["arg"])
+        original = original[1]["fn"]
+    assert len(parts) == 5
+    substitutions = [parts[4], parts[3], call(("Nat", "not_le_of_not_ble_eq_true")),
+                     call(("Nat", "le_of_ble_eq_true")), call(("Nat", "ble")), parts[1]]
+    frame = tree(frame_expressions, max(frame_expressions))
+    body = transform(frame, lambda i, d: ("bvar", i) if i < d else
+                     lifted(substitutions[i - d], d) if i - d < 6 else ("bvar", i - 6))
+    for domain in reversed(domains):
+        body = "lam", {**domain, "body": body}
+    next_id = max(expressions) + 1
+    def emit(term):
+        nonlocal next_id
+        tag, value = term
+        if tag == "app":
+            value = {**value, "fn": emit(value["fn"]), "arg": emit(value["arg"])}
+        elif tag in ("lam", "forallE"):
+            value = {**value, "type": emit(value["type"]), "body": emit(value["body"])}
+        number = next_id
+        next_id += 1
+        bank.append({"ie": number, tag: value})
+        return number
+    return bank, lhs, emit(body)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checker", type=Path)
@@ -372,12 +626,62 @@ def main():
                 assert result.returncode == expected, (kind, case, result.returncode, result.stdout, result.stderr)
                 assert result.stdout.strip() == ("CERTIFIED" if expected == 0 else "REJECT"), result.stdout
                 print(f"{label} {case}: {result.stdout.strip()} ({time.monotonic() - started:.3f}s)", flush=True)
+        signatures = {name: (paths, expected) for name, paths, expected in worker_signature_cases(base, directory)}
+        for case, (paths, expected) in signatures.items():
+            result = subprocess.run([str(validator), *(["--bound-map"] if "recursive_bound_map" in case else []), str(environment), *(str(p) for p in paths)],
+                                    capture_output=True, text=True, timeout=TIMEOUT)
+            assert result.returncode == expected, (case, result.returncode, result.stdout, result.stderr)
+            assert result.stdout.strip() == ("TYPED" if expected == 0 else "REJECT"), result.stdout
+            print(f"{case}: {result.stdout.strip()}", flush=True)
+        bank, lhs, rhs = typed_zero_worker_equation(base)
+        paths = []
+        for label, root in (("zero-worker-left", lhs), ("zero-worker-right", rhs)):
+            alias = dict(next(r for r in bank if r.get("ie") == root))
+            alias["ie"] = max(r["ie"] for r in bank if "ie" in r) + 1
+            path = directory / (label + ".ndjson")
+            path.write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in [*bank, alias]))
+            paths.append(path)
+        rejected = subprocess.run([str(validator), str(environment), *(str(p) for p in paths)],
+                                  capture_output=True, text=True, timeout=TIMEOUT)
+        assert (rejected.returncode, rejected.stdout.strip()) == (1, "REJECT"), rejected
+        print("typed_zero_worker_step_equation: REJECT", flush=True)
+        for kind in ("division", "remainder", "typed_zero"):
+            if kind == "typed_zero":
+                bank, _, rhs = typed_zero_worker_equation(base)
+                paths, _ = signatures["typed_zero_worker_still_requires_equations"]
+                expected = 1
+            else:
+                bank, _, rhs, _ = equations(base, kind, False)
+                paths, _ = signatures[kind + "_dependent_signature"]
+                expected = 0
+            alias = dict(next(r for r in bank if r.get("ie") == rhs))
+            alias["ie"] = max(r["ie"] for r in bank if "ie" in r) + 1
+            rhs_path = directory / (kind + "-registered-step.ndjson")
+            rhs_path.write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in [*bank, alias]))
+            result = subprocess.run([str(validator), str(environment), str(paths[0]), str(paths[1]),
+                str(paths[3]), str(rhs_path), "--step"], capture_output=True, text=True, timeout=TIMEOUT)
+            assert (result.returncode, result.stdout.strip()) == (expected, "CERTIFIED" if expected == 0 else "REJECT"), (kind, result)
+            print(kind + "_signature_and_step: " + result.stdout.strip(), flush=True)
         for case, paths, expected in decision_frame_cases(base, directory):
             started = time.monotonic()
             result = subprocess.run([str(validator), str(environment), *(str(p) for p in paths)],
                                     capture_output=True, text=True, timeout=TIMEOUT)
             assert result.returncode == expected, (case, result.returncode, result.stdout, result.stderr)
             print(f"{case}: {result.stdout.strip()} ({time.monotonic() - started:.3f}s)", flush=True)
+        actual_frame = next(decision_frame_cases(base, directory))[1][-1]
+        for kind in ("division", "remainder"):
+            bank, lhs, rhs = worker_frame_equation(base, actual_frame, kind)
+            paths = []
+            for label, root in (("left", lhs), ("right", rhs)):
+                alias = dict(next(r for r in bank if r.get("ie") == root))
+                alias["ie"] = max(r["ie"] for r in bank if "ie" in r) + 1
+                path = directory / (kind + "-frame-" + label + ".ndjson")
+                path.write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in [*bank, alias]))
+                paths.append(path)
+            result = subprocess.run([str(validator), str(environment), *(str(p) for p in paths)],
+                                    capture_output=True, text=True, timeout=TIMEOUT)
+            assert (result.returncode, result.stdout.strip()) == (0, "CERTIFIED"), result
+            print(kind + "_instantiated_decision_frame: CERTIFIED", flush=True)
         print("all verified worker equation checks passed", flush=True)
 
 
