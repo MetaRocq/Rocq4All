@@ -1177,6 +1177,11 @@ Fixpoint up_tel (tel tel' : context) (pre : list term) (args : list term) : list
 Definition ind_up_args mdecl idecl u u' args :=
   up_tel (List.rev (ind_telescope mdecl idecl u)) (List.rev (ind_telescope mdecl idecl u')) [] args.
 
+(** The parameters of a coerced constructor: the walk stops with the
+    parameters, so this is [ind_up_args] at the parameters alone. *)
+Definition ind_up_pars mdecl idecl u u' (pars : list term) :=
+  ind_up_args mdecl idecl u u' pars.
+
 Definition cov_coerce i mdecl (u u' : Instance.t) (pars : list term) (k : nat) (ty y : term) :=
   match ea ty with
   | tSort l =>
@@ -1947,6 +1952,56 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     Σ ;;; Γ ⊢ tConstruct i k u (pars ++ fields) =s tConstruct i k u' (pars' ++ fields')
         : T
 
+(* The covariant coercion node (TO_REVIEW note 167).  Congruence: the
+   instances are compared by equality, the arguments along the source
+   telescope, the bodies at the source node type. *)
+| conv_UpI : forall i u u' w w' args args' t t' T mdecl idecl,
+    declared_inductive Σ i mdecl idecl ->
+    typing Σ Γ (tUpI i u u' args t) T ->
+    typing Σ Γ (tUpI i w w' args' t') T ->
+    cmp_universe_instance (eq_universe Σ) u w ->
+    cmp_universe_instance (eq_universe Σ) u' w' ->
+    conv_ctx_inst (fun Γ t u A => Σ ;;; Γ ⊢ t =s u : A) Γ args args'
+      (List.rev (ind_telescope mdecl idecl u)) ->
+    Σ ;;; Γ ⊢ t =s t' : tInd i u args ->
+    Σ ;;; Γ ⊢ tUpI i u u' args t =s tUpI i w w' args' t' : T
+
+(* A coercion goes into a constructor: the parameters move along the
+   telescope, the fields are coerced by their shapes. *)
+| conv_upI_construct : forall i k u u' args pars fields mdecl idecl cdecl T,
+    declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    #|pars| = mdecl.(ind_npars) ->
+    typing Σ Γ (tUpI i u u' args (tConstruct i k u (pars ++ fields))) T ->
+    typing Σ Γ (tConstruct i k u' (ind_up_pars mdecl idecl u u' pars
+                  ++ ctor_up_fields i mdecl cdecl u u' pars fields)) T ->
+    Σ ;;; Γ ⊢ tUpI i u u' args (tConstruct i k u (pars ++ fields))
+        =s tConstruct i k u' (ind_up_pars mdecl idecl u u' pars
+                                ++ ctor_up_fields i mdecl cdecl u u' pars fields) : T
+
+(* A match on a coercion matches on the body at the source instance. *)
+| conv_upI_case : forall ci p c brs u u' args mdecl idecl T,
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T ->
+    typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
+                   (case_down_branches ci mdecl idecl u u' args brs)) T ->
+    Σ ;;; Γ ⊢ tCase ci p (tUpI ci.(ci_ind) u u' args c) brs
+        =s tCase ci (case_down_predicate ci mdecl u u' args p) c
+                    (case_down_branches ci mdecl idecl u u' args brs) : T
+
+(* A coercion between equal instances is the identity. *)
+| conv_upI_refl : forall i u u' args t mdecl idecl T,
+    declared_inductive Σ i mdecl idecl ->
+    cmp_universe_instance (eq_universe Σ) u u' ->
+    typing Σ Γ (tUpI i u u' args t) T ->
+    typing Σ Γ t T ->
+    Σ ;;; Γ ⊢ tUpI i u u' args t =s t : T
+
+(* Coercions compose. *)
+| conv_upI_upI : forall i u u' u'' args args' t T,
+    typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
+    typing Σ Γ (tUpI i u u'' args t) T ->
+    Σ ;;; Γ ⊢ tUpI i u' u'' args' (tUpI i u u' args t) =s tUpI i u u'' args t : T
+
 where " Σ ;;; Γ ⊢ t =s u : A" := (@convSpec0 _ _ _ Σ Γ  t u A) : type_scope.
 Derive Signature for convSpec0.
 
@@ -2523,13 +2578,60 @@ Section ConvSpec0IndAll.
         P Γ (tConstruct i k u (pars ++ fields)) (tConstruct i k u' (pars' ++ fields'))
           T) ->
 
+    (* 45. conv_UpI *)
+    (forall Γ i u u' w w' args args' t t' T mdecl idecl,
+        declared_inductive Σ i mdecl idecl ->
+        typing Σ Γ (tUpI i u u' args t) T ->
+        typing Σ Γ (tUpI i w w' args' t') T ->
+        cmp_universe_instance (eq_universe Σ) u w ->
+        cmp_universe_instance (eq_universe Σ) u' w' ->
+        conv_ctx_inst (convP ) Γ args args' (List.rev (ind_telescope mdecl idecl u)) ->
+        convP Γ t t' (tInd i u args) ->
+        P Γ (tUpI i u u' args t) (tUpI i w w' args' t') T) ->
+
+    (* 46. conv_upI_construct *)
+    (forall Γ i k u u' args pars fields mdecl idecl cdecl T,
+        declared_constructor Σ (i, k) mdecl idecl cdecl ->
+        #|pars| = mdecl.(ind_npars) ->
+        typing Σ Γ (tUpI i u u' args (tConstruct i k u (pars ++ fields))) T ->
+        typing Σ Γ (tConstruct i k u' (ind_up_pars mdecl idecl u u' pars
+                      ++ ctor_up_fields i mdecl cdecl u u' pars fields)) T ->
+        P Γ (tUpI i u u' args (tConstruct i k u (pars ++ fields)))
+          (tConstruct i k u' (ind_up_pars mdecl idecl u u' pars
+                                ++ ctor_up_fields i mdecl cdecl u u' pars fields)) T) ->
+
+    (* 47. conv_upI_case *)
+    (forall Γ ci p c brs u u' args mdecl idecl T,
+        declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T ->
+        typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
+                       (case_down_branches ci mdecl idecl u u' args brs)) T ->
+        P Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs)
+          (tCase ci (case_down_predicate ci mdecl u u' args p) c
+                    (case_down_branches ci mdecl idecl u u' args brs)) T) ->
+
+    (* 48. conv_upI_refl *)
+    (forall Γ i u u' args t mdecl idecl T,
+        declared_inductive Σ i mdecl idecl ->
+        cmp_universe_instance (eq_universe Σ) u u' ->
+        typing Σ Γ (tUpI i u u' args t) T ->
+        typing Σ Γ t T ->
+        P Γ (tUpI i u u' args t) t T) ->
+
+    (* 49. conv_upI_upI *)
+    (forall Γ i u u' u'' args args' t T,
+        typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
+        typing Σ Γ (tUpI i u u'' args t) T ->
+        P Γ (tUpI i u' u'' args' (tUpI i u u' args t)) (tUpI i u u'' args t) T) ->
+
     forall Γ  t u A (Xlast : convS Γ  t u A), P Γ  t u A.
   Proof.
     intros Xtrans Xsym Xrefl Xconversion Xind Xconstruct Xsort Xconst Xapp Xlambda
            Xprod Xletin Xcase Xproj Xfix Xcofix Xprim Xbeta Xzeta Xrel Xiotarel
            Xiotairrel Xunfoldfix Xcofixproj Xdelta Xprojc Xquotlift Xquotind XPI
            Xetafun Xetarecord Xraise Xlower Xup Xuprefl Xupup Xupprod Xupdom
-           Xcaseup Xfixup Xcofixup XUpA XupAbeta XupInd XConstructIrr.
+           Xcaseup Xfixup Xcofixup XUpA XupAbeta XupInd XConstructIrr
+           XUpI XupIconstruct XupIcase XupIrefl XupIupI.
     (* [fix aux 5] introduces the six leading binders itself, taking their
        names from the goal (cf. PCUICInduction.v:49, PCUICWcbvEval.v:451). *)
     fix aux 5.
@@ -2604,6 +2706,11 @@ Section ConvSpec0IndAll.
       | na sA sB A B na' sA' sB' A' B' s s' f a Hj HB Ha Hc Hh Hr (* 42 upA_beta *)
       | i u u' args args' mdecl idecl v s' Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He (* 43 up_Ind *)
       | i k u u' pars pars' fields fields' mdecl idecl cdecl v T Hw Hd Hv Hu Hu' Hc Hl Hl' Ht Ht' Ha (* 44 Construct_irr *)
+      | i u u' w w' args args' t t' T mdecl idecl Hd Ht Ht' Hc Hc' Ha Hb (* 45 UpI *)
+      | i k u u' args pars fields mdecl idecl cdecl T Hd Hl Ht Ht'  (* 46 upI_construct *)
+      | ci p c brs u u' args mdecl idecl T Hd Ht Ht'             (* 47 upI_case *)
+      | i u u' args t mdecl idecl T Hd Hc Ht Ht'                 (* 48 upI_refl *)
+      | i u u' u'' args args' t T Ht Ht'                         (* 49 upI_upI *)
       ].
 
     (*  1 *) - exact (Xtrans Γ  t u v A Hctx
@@ -2821,6 +2928,22 @@ Section ConvSpec0IndAll.
                             (r, aux _ _ _ _ r) (aux' _ _ _ cc)). }
                  { exact (conv_ctx_inst_def _ _ na sd b ty inst inst' _
                             (aux' _ _ _ cc)). } }
+    (* 45 *) - refine (XUpI Γ i u u' w w' args args' t t' T mdecl idecl Hd Ht Ht' Hc Hc' _
+                        (Hb , aux _ _ _ _ Hb)).
+               { clear -Ha aux. revert Ha.
+                 generalize args, args', (List.rev (ind_telescope mdecl idecl u)).
+                 fix aux' 4. intros ? ? ? Hargs.
+                 destruct Hargs as [|na sd ty a a' inst inst' Δ r cc
+                                   |na sd b ty inst inst' Δ cc].
+                 { exact (conv_ctx_inst_nil _ _). }
+                 { exact (conv_ctx_inst_ass _ _ na sd ty a a' inst inst' _
+                            (r, aux _ _ _ _ r) (aux' _ _ _ cc)). }
+                 { exact (conv_ctx_inst_def _ _ na sd b ty inst inst' _
+                            (aux' _ _ _ cc)). } }
+    (* 46 *) - exact (XupIconstruct Γ i k u u' args pars fields mdecl idecl cdecl T Hd Hl Ht Ht').
+    (* 47 *) - exact (XupIcase Γ ci p c brs u u' args mdecl idecl T Hd Ht Ht').
+    (* 48 *) - exact (XupIrefl Γ i u u' args t mdecl idecl T Hd Hc Ht Ht').
+    (* 49 *) - exact (XupIupI Γ i u u' u'' args args' t T Ht Ht').
   Defined.
 
 End ConvSpec0IndAll.
@@ -3414,13 +3537,60 @@ Section ConvSpec0Rect.
         P _ _ _ _ (@conv_Construct_irr cf gc typing Σ Γ i k u u' pars pars' fields fields' mdecl idecl cdecl v T
                      Hw Hd Hv Hu Hu' Hc Hl Hl' Ht Ht' Ha)) ->
 
+    (* 45. conv_UpI *)
+    (forall Γ i u u' w w' args args' t t' T mdecl idecl
+        (Hd : declared_inductive Σ i mdecl idecl)
+        (Ht : typing Σ Γ (tUpI i u u' args t) T)
+        (Ht' : typing Σ Γ (tUpI i w w' args' t') T)
+        (Hc : cmp_universe_instance (eq_universe Σ) u w)
+        (Hc' : cmp_universe_instance (eq_universe Σ) u' w')
+        (Ha : conv_ctx_inst (fun Δ t u A => convS Δ  t u A) Γ args args'
+                (List.rev (ind_telescope mdecl idecl u)))
+        (Hb : convS Γ t t' (tInd i u args)),
+        conv_ctx_inst_dep PConv _ _ _ Ha -> P _ _ _ _ Hb ->
+        P _ _ _ _ (@conv_UpI cf gc typing Σ Γ i u u' w w' args args' t t' T mdecl idecl
+                     Hd Ht Ht' Hc Hc' Ha Hb)) ->
+
+    (* 46. conv_upI_construct *)
+    (forall Γ i k u u' args pars fields mdecl idecl cdecl T
+        (Hd : declared_constructor Σ (i, k) mdecl idecl cdecl)
+        (Hl : #|pars| = mdecl.(ind_npars))
+        (Ht : typing Σ Γ (tUpI i u u' args (tConstruct i k u (pars ++ fields))) T)
+        (Ht' : typing Σ Γ (tConstruct i k u' (ind_up_pars mdecl idecl u u' pars
+                      ++ ctor_up_fields i mdecl cdecl u u' pars fields)) T),
+        P _ _ _ _ (@conv_upI_construct cf gc typing Σ Γ i k u u' args pars fields mdecl idecl cdecl T
+                     Hd Hl Ht Ht')) ->
+
+    (* 47. conv_upI_case *)
+    (forall Γ ci p c brs u u' args mdecl idecl T
+        (Hd : declared_inductive Σ ci.(ci_ind) mdecl idecl)
+        (Ht : typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T)
+        (Ht' : typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
+                       (case_down_branches ci mdecl idecl u u' args brs)) T),
+        P _ _ _ _ (@conv_upI_case cf gc typing Σ Γ ci p c brs u u' args mdecl idecl T Hd Ht Ht')) ->
+
+    (* 48. conv_upI_refl *)
+    (forall Γ i u u' args t mdecl idecl T
+        (Hd : declared_inductive Σ i mdecl idecl)
+        (Hc : cmp_universe_instance (eq_universe Σ) u u')
+        (Ht : typing Σ Γ (tUpI i u u' args t) T)
+        (Ht' : typing Σ Γ t T),
+        P _ _ _ _ (@conv_upI_refl cf gc typing Σ Γ i u u' args t mdecl idecl T Hd Hc Ht Ht')) ->
+
+    (* 49. conv_upI_upI *)
+    (forall Γ i u u' u'' args args' t T
+        (Ht : typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T)
+        (Ht' : typing Σ Γ (tUpI i u u'' args t) T),
+        P _ _ _ _ (@conv_upI_upI cf gc typing Σ Γ i u u' u'' args args' t T Ht Ht')) ->
+
     forall Γ  t u A (Xlast : convS Γ  t u A), P Γ  t u A Xlast.
   Proof.
     intros Xtrans Xsym Xrefl Xconversion Xind Xconstruct Xsort Xconst Xapp Xlambda
            Xprod Xletin Xcase Xproj Xfix Xcofix Xprim Xbeta Xzeta Xrel Xiotarel
            Xiotairrel Xunfoldfix Xcofixproj Xdelta Xprojc Xquotlift Xquotind XPI
            Xetafun Xetarecord Xraise Xlower Xup Xuprefl Xupup Xupprod Xupdom
-           Xcaseup Xfixup Xcofixup XUpA XupAbeta XupInd XConstructIrr.
+           Xcaseup Xfixup Xcofixup XUpA XupAbeta XupInd XConstructIrr
+           XUpI XupIconstruct XupIcase XupIrefl XupIupI.
     fix aux 5.
     intros Γ  t u A Xlast.
     move aux at top.
@@ -3488,6 +3658,11 @@ Section ConvSpec0Rect.
       | na sA sB A B na' sA' sB' A' B' s s' f a Hj HB Ha Hc Hh Hr (* 42 upA_beta *)
       | i u u' args args' mdecl idecl v s' Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He (* 43 up_Ind *)
       | i k u u' pars pars' fields fields' mdecl idecl cdecl v T Hw Hd Hv Hu Hu' Hc Hl Hl' Ht Ht' Ha (* 44 Construct_irr *)
+      | i u u' w w' args args' t t' T mdecl idecl Hd Ht Ht' Hc Hc' Ha Hb (* 45 UpI *)
+      | i k u u' args pars fields mdecl idecl cdecl T Hd Hl Ht Ht'  (* 46 upI_construct *)
+      | ci p c brs u u' args mdecl idecl T Hd Ht Ht'             (* 47 upI_case *)
+      | i u u' args t mdecl idecl T Hd Hc Ht Ht'                 (* 48 upI_refl *)
+      | i u u' u'' args args' t T Ht Ht'                         (* 49 upI_upI *)
       ].
 
     (*  1 *) - exact (Xtrans Γ  t u v A Hctx Htu Huv
@@ -3698,6 +3873,22 @@ Section ConvSpec0Rect.
                             r cc (aux _ _ _ _ r) (aux' _ _ _ cc)). }
                  { exact (conv_ctx_inst_dep_def _ na sd b ty inst inst' _ cc
                             (aux' _ _ _ cc)). } }
+    (* 45 *) - refine (XUpI Γ i u u' w w' args args' t t' T mdecl idecl Hd Ht Ht' Hc Hc' Ha Hb _
+                        (aux _ _ _ _ Hb)).
+               { clear -Ha aux. revert Ha.
+                 generalize args, args', (List.rev (ind_telescope mdecl idecl u)).
+                 fix aux' 4. intros ? ? ? Hargs.
+                 destruct Hargs as [|na sd ty a a' inst inst' Δ r cc
+                                   |na sd b ty inst inst' Δ cc].
+                 { exact (conv_ctx_inst_dep_nil _). }
+                 { exact (conv_ctx_inst_dep_ass _ na sd ty a a' inst inst' _
+                            r cc (aux _ _ _ _ r) (aux' _ _ _ cc)). }
+                 { exact (conv_ctx_inst_dep_def _ na sd b ty inst inst' _ cc
+                            (aux' _ _ _ cc)). } }
+    (* 46 *) - exact (XupIconstruct Γ i k u u' args pars fields mdecl idecl cdecl T Hd Hl Ht Ht').
+    (* 47 *) - exact (XupIcase Γ ci p c brs u u' args mdecl idecl T Hd Ht Ht').
+    (* 48 *) - exact (XupIrefl Γ i u u' args t mdecl idecl T Hd Hc Ht Ht').
+    (* 49 *) - exact (XupIupI Γ i u u' u'' args args' t T Ht Ht').
   Defined.
 
 End ConvSpec0Rect.
