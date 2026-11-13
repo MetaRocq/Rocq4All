@@ -162,6 +162,10 @@ theories/template-typechecker/TemplateNatWorkerConversion.v
 theories/template-typechecker/TemplateNatWorkerFunction.v
 theories/template-typechecker/TemplateNatWorkerBound.v
 theories/template-typechecker/TemplateNatWorkerDependencies.v
+theories/template-typechecker/TemplateNatWorkerCodes.v
+theories/template-typechecker/TemplateNatWorkerBranch.v
+theories/template-typechecker/TemplateNatWorkerPositive.v
+theories/template-typechecker/TemplateNatWorkerBranchTests.v
 theories/template-typechecker/TemplateNatWorkerUniverseTests.v
 theories/template-typechecker/TemplateNatBooleanValidation.v
 theories/template-typechecker/TemplateNatShiftLeftValidation.v

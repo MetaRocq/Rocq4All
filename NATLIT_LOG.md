@@ -623,3 +623,67 @@ lemma substitutes the chosen proof into that lambda without reducing the proof.
 The final 113-reference audit and eight-module kernel check include these
 handler lemmas. The dependent finite-frame branch-selection connection described
 above is still required; no new runtime operator is enabled by this checkpoint.
+
+### Selected handlers and proposition-code conversion
+
+`TemplateNatWorkerBranch.v` derives the actual selected opaque argument, its
+instantiated proof-domain sorting, and the selected Nat handler's typing from
+one finite-frame boundary certificate and the original six typed arguments.
+It also derives the exact raw selected-handler equation. The handler-beta
+lemmas reconcile independently inferred annotations with typed erasure
+coherence and reduce the enclosing Nat-valued lambda; they substitute the proof
+argument without inspecting or reducing its body.
+
+Predicate presentations need not have identical syntax. For example, an
+eta-expanded order function applied to two arguments and its beta-reduced
+inductive code differ syntactically. `TemplateNatWorkerCodes.v` independently
+checks both endpoints as proposition **codes** at `tSort sSProp`, then compares
+those codes with the frozen reference runner using the Type1 comparison sort.
+Consequently proof irrelevance cannot justify the code equation. Successful
+checking retains actual Source sorting, erasures and conversion; its soundness,
+totality and realization at independently typed endpoints are proved. Existing
+sort/instance specifications and checker resources suffice.
+
+The checked-handler theorem uses that actual code conversion to retype the
+same selected proof and handler, and connects the frame to substitution into
+an arbitrary actually typed Nat-valued handler body. A stopping-value corollary
+returns a compact literal. Context conversion similarly transports the handler
+body across the proof-domain conversion. No new conversion rule or public
+mathematical assumption is introduced.
+
+Validation: five operational controls accept identical/beta-equivalent codes
+and reject distinct opaque codes, proof terms offered as codes, and disabled
+SProp checking. Fresh temporary extraction passed all 40 actual-Lean worker,
+dependency, frame and code controls, including beta-equivalent actual Nat.le
+codes and rejection of Nat.le versus Nat.lt codes. Focused standard builds,
+three separate independent module checks and a combined 134-reference
+assumptions audit passed without additions. Source coverage accounts for 897
+files.
+
+This still does not activate the seven outstanding arithmetic shortcuts.
+Registration must construct the concrete selected-handler/body and code
+certificates, link the checked generic worker RHS to them and the canonical
+recursive-call conversion, and thereby discharge the numerical step/entry
+contracts. The new generic branch theorems must not be treated as those
+registration results or as caller-supplied authorization.
+
+The specialization in `TemplateNatWorkerPositive.v` now connects division's
+canonical positive handler to that generic selected-handler theorem. The
+Core body-typing lemma exposes the actual Nat-valued lambda body. Erasure and
+substitution lemmas retain the exact worker, subtraction and mapper calls.
+`arithmetic_worker_selected_positive` returns the selected order proof, the
+same mapper application's typing at the binary-difference bound, and actual
+typed-erasure conversion from the selected frame to successor of the recursive
+worker call on that binary difference. It derives this using the independently
+validated subtraction/dependencies; no inequality is inferred from possession
+of a Source proof.
+
+After this specialization, focused standard builds and independent checking
+of seven affected modules passed. The expanded combined assumptions audit
+covered 140 references with no additions. Source coverage accounts for 898
+files after registering the positive-handler module. The final fresh 40-control runtime
+run covers the unchanged code-checking programs and all earlier actual worker,
+dependency and decision-frame controls. Concrete registration still must
+supply the checked frame/body/code instances for the generic worker equation
+and compose the stopping and recursive branches into the numerical step
+contract before a division shortcut can be enabled.

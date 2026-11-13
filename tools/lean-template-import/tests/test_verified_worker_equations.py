@@ -23,7 +23,7 @@ TIMEOUT = int(os.environ.get("R4A_TIMEOUT", "120"))
 
 PROBE = r"""
 From MetaRocq.Pipeline Require Import Driver.
-From MetaRocq.SafeChecker Require Import TemplateNatWorkerEquation TemplateNatArithmeticBackend TemplateNatBooleanFrameValidation TemplateNatFrameArguments TemplateNatWorkerFunction TemplateNatWorkerBound TemplateNatWorkerDependencies
+From MetaRocq.SafeChecker Require Import TemplateNatWorkerEquation TemplateNatArithmeticBackend TemplateNatBooleanFrameValidation TemplateNatFrameArguments TemplateNatWorkerFunction TemplateNatWorkerBound TemplateNatWorkerDependencies TemplateNatWorkerCodes
  TemplateDirectCheck TemplateDirectEnvCheck TemplateConversion TemplateConversionFoundations.
 From MetaRocq.TemplatePCUIC Require Import TemplateNatLiteralInference TemplateNatBooleanType.
 From MetaRocq.Export Require Import ExportJsonEnv ExportJsonTerm.
@@ -153,7 +153,25 @@ Definition step_probe environment nat bound function rhs :=
     (fun answer => p_ret (Some (match answer with Some _ => true | None => false end)))
  | _,_,_,_,_ => p_ret None
  end.
-Separate Extraction dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
+Definition code_probe environment expression expected :=
+ match ExportJsonEnv.parse_env environment, ExportJsonTerm.parse_term_file expression,
+ ExportJsonTerm.parse_term_file expected with
+ | Some raw, Some lhs, Some rhs =>
+   let '(context,lhs_term) := worker_open lhs in
+   let '(right_context,rhs_term) := worker_open rhs in
+   let levels := direct_ext_levels raw.(Ast.Env.universes) Monomorphic_ctx in
+   let constraints := direct_ext_constraints raw.(Ast.Env.universes) Monomorphic_ctx in
+   let universes := template_environment_universes constraints raw.(Ast.Env.retroknowledge)
+    (template_quot_names_of raw.(Ast.Env.declarations)) in
+   if arithmetic_context_same context right_context then
+   direct_bind (arithmetic_context_validate raw.(Ast.Env.declarations) universes
+     (direct_sortb true levels) (direct_instanceb levels constraints) context)
+    (fun _ => p_bind (arithmetic_worker_codes_check raw.(Ast.Env.declarations) universes
+      (direct_sortb true levels) (direct_instanceb levels constraints) context lhs_term rhs_term)
+      (fun answer => p_ret (Some (match answer with Some _ => true | None => false end))))
+   else p_ret None
+ | _,_,_ => p_ret None end.
+Separate Extraction code_probe dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
 
 """
 
@@ -161,7 +179,9 @@ MAIN = r'''
 let () =
   let read n = Byte_string.read_snapshot Sys.argv.(n) in
   let answer =
-    if Sys.argv.(1) = "--dependencies" then
+    if Sys.argv.(1) = "--codes" then
+      WorkerEquationRuntime.code_probe (read 2) (read 3) (read 4)
+    else if Sys.argv.(1) = "--dependencies" then
       WorkerEquationRuntime.dependencies_probe (read 2) (read 3) (read 4) (read 5) (read 6) (read 7) (read 8) (read 9)
     else if Sys.argv.(1) = "--bound-map" then
       WorkerEquationRuntime.bound_map_probe (read 2) (read 3) (read 4) (read 5) (read 6) (read 7)
@@ -632,6 +652,42 @@ def worker_frame_equation(base, frame_path, kind):
     return bank, lhs, emit(body)
 
 
+def worker_code_cases(base, directory):
+    """Actual predicate beta conversion is checked as code, never as a proof."""
+    bank = [row for row in base if any(k in row for k in ("in", "il", "ie"))]
+    names = {row["in"]: row["str"]["str"] for row in bank if "str" in row}
+    def name(*parts):
+        return next(i for i, text in names.items() if text == json.dumps(list(parts), separators=(",", ":")) + "@0")
+    next_id = max(row["ie"] for row in bank if "ie" in row) + 1
+    def emit(tag, value):
+        nonlocal next_id
+        n = next_id; next_id += 1
+        bank.append({"ie": n, tag: value}); return n
+    def app(f, *args):
+        for arg in args: f = emit("app", {"fn": f, "arg": arg})
+        return f
+    def var(n): return emit("bvar", n)
+    nat = emit("ind", {"name": name("Nat"), "idx": 0, "us": []})
+    le = emit("ind", {"name": name("Nat", "le"), "idx": 0, "us": []})
+    lt = emit("const", {"name": name("Nat", "lt"), "us": []})
+    def lam(body): return emit("lam", {"name": 0, "binderInfo": "default", "type": nat, "body": body})
+    direct = app(le, var(1), var(0))
+    eta = lam(lam(app(le, var(1), var(0))))
+    expanded = app(eta, var(1), var(0))
+    different = app(lt, var(1), var(0))
+    roots = {"worker_predicate_code_beta": (lam(lam(direct)), lam(lam(expanded)), 0),
+             "worker_distinct_predicate_codes": (lam(lam(direct)), lam(lam(different)), 1)}
+    for case, (left, right, expected) in roots.items():
+        paths = []
+        for suffix, root in (("left", left), ("right", right)):
+            path = directory / f"{case}-{suffix}.ndjson"
+            alias = dict(next(row for row in bank if row.get("ie") == root))
+            alias["ie"] = next_id
+            path.write_text("".join(json.dumps(row, separators=(",", ":")) + "\n" for row in [*bank, alias]))
+            paths.append(path)
+        yield case, paths, expected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checker", type=Path)
@@ -665,6 +721,12 @@ def main():
                 assert result.returncode == expected, (kind, case, result.returncode, result.stdout, result.stderr)
                 assert result.stdout.strip() == ("CERTIFIED" if expected == 0 else "REJECT"), result.stdout
                 print(f"{label} {case}: {result.stdout.strip()} ({time.monotonic() - started:.3f}s)", flush=True)
+        for case, paths, expected in worker_code_cases(base, directory):
+            started = time.monotonic()
+            result = subprocess.run([str(validator), "--codes", str(environment), *(str(p) for p in paths)],
+                                    capture_output=True, text=True, timeout=TIMEOUT)
+            print(case, result.returncode, result.stdout.strip(), f"{time.monotonic() - started:.3f}s", flush=True)
+            assert result.returncode == expected and result.stdout.strip() == ("CERTIFIED" if expected == 0 else "REJECT"), result
         signatures = {name: (paths, expected) for name, paths, expected in worker_signature_cases(base, directory)}
         for case, (paths, expected) in signatures.items():
             result = subprocess.run([str(validator), *(["--dependencies"] if "_dependencies" in case else ["--bound-map"] if "recursive_bound_map" in case else []), str(environment), *(str(p) for p in paths)],
