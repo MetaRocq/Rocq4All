@@ -16091,3 +16091,28 @@ coercions (`ctor_up_fields` on `tRel`s).
 `napp = 0`. The rule `conv_UpI` compares the instances by equality
 (167.5), so the erased equality, which reads through `tUpI` like `tUpA`, is
 unaffected.
+
+### 168.6 The three rules that read the declaration carry `ind_cov = Some v`
+
+`conv_UpI`, `conv_upI_case` and `conv_upI_refl` take, after their
+`declared_inductive` premise, the premise `ind_cov i mdecl idecl = Some v`
+(a new last universally bound `v`). Old (167.5), for example:
+
+    | conv_upI_refl : forall i u u' args t mdecl idecl T,
+        declared_inductive Σ i mdecl idecl ->
+        cmp_universe_instance (eq_universe Σ) u u' -> ...
+
+New:
+
+    | conv_upI_refl : forall i u u' args t mdecl idecl T v,
+        declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some v ->
+        cmp_universe_instance (eq_universe Σ) u u' -> ...
+
+Reason: the completion of an arity view (`PCUICCompletion`) carries a
+declaration across only when it declares a variance (as `conv_up_Ind`'s
+`ind_variance = Some v` does); `ind_cov = Some v` gives it
+(`ind_cov_variance`). The premise follows from the typing premise of the
+coercion, so the rules admit the same instances; it avoids a generation
+lemma at this point of the tree. `conv_upI_construct` reads
+`declared_constructor`, which crosses by itself.
