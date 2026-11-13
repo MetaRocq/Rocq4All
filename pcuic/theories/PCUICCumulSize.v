@@ -281,6 +281,18 @@ Section ConversionSize.
                     (mx (tsize _ _ _ _ ht) (mx (tsize _ _ _ _ ht')
                        (conv_ctx_inst_size
                           (fun _ _ _ _ c => convSpec0_size c) ha))))
+    (* 45 *) | conv_UpI _ _ _ _ _ _ _ _ _ _ _ _ _ ht ht' _ _ ha hb =>
+                 S (mx (tsize _ _ _ _ ht) (mx (tsize _ _ _ _ ht')
+                    (mx (conv_ctx_inst_size (fun _ _ _ _ c => convSpec0_size c) ha)
+                        (convSpec0_size hb))))
+    (* 46 *) | conv_upI_construct _ _ _ _ _ _ _ _ _ _ _ _ _ ht ht' =>
+                 S (mx (tsize _ _ _ _ ht) (tsize _ _ _ _ ht'))
+    (* 47 *) | conv_upI_case _ _ _ _ _ _ _ _ _ _ _ ht ht' =>
+                 S (mx (tsize _ _ _ _ ht) (tsize _ _ _ _ ht'))
+    (* 48 *) | conv_upI_refl _ _ _ _ _ _ _ _ _ _ ht ht' =>
+                 S (mx (tsize _ _ _ _ ht) (tsize _ _ _ _ ht'))
+    (* 49 *) | conv_upI_upI _ _ _ _ _ _ _ _ ht ht' =>
+                 S (mx (tsize _ _ _ _ ht) (tsize _ _ _ _ ht'))
     end.
 
 End ConversionSize.
@@ -352,6 +364,8 @@ Fixpoint typing_size' {cf : checker_flags} {gc : GuardChecker}
       S (mx (typing_size' _ _ _ _ h1) (typing_size' _ _ _ _ h2))
   | type_UpA _ _ _ _ _ _ _ _ _ _ _ _ h1 h3 _ _ _ _ h2 =>
       S (mx (typing_size' _ _ _ _ h1) (mx (typing_size' _ _ _ _ h3) (typing_size' _ _ _ _ h2)))
+  | type_UpI _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h1 h2 =>
+      S (mx (typing_size' _ _ _ _ h1) (typing_size' _ _ _ _ h2))
   end.
 
 Arguments typing_size' {cf gc Σ Γ t T} d.
@@ -1445,6 +1459,19 @@ Section CombinedInd.
         Ptyping Γ (arity_up (tProd na sA sB A B) s') (tSort sU) ->
         Ptyping Γ (tUpA (tProd na sA sB A B) s' f) (arity_up (tProd na sA sB A B) s')) ->
 
+    (* T19. type_UpI *)
+    (forall Γ i u u' args t mdecl idecl v s,
+        wflP Γ ->
+        declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some v ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+        cmp_universe_instance_cov Σ v u u' ->
+        Σ ;;; Γ |- t : tInd i u args -> Ptyping Γ t (tInd i u args) ->
+        Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s ->
+        Ptyping Γ (tInd i u' (ind_up_args mdecl idecl u u' args)) (tSort s) ->
+        Ptyping Γ (tUpI i u u' args t) (tInd i u' (ind_up_args mdecl idecl u u' args))) ->
+
   (* ---------------------------------------------------------------- *)
   (* ---  the 29 [convSpec0] constructors  -------------------------- *)
   (* ---------------------------------------------------------------- *)
@@ -2017,14 +2044,67 @@ Section CombinedInd.
         Pconversion Γ (tConstruct i k u (pars ++ fields))
           (tConstruct i k u' (pars' ++ fields')) T) ->
 
+    (* C45. conv_UpI *)
+    (forall Γ i u u' w w' args args' t t' T mdecl idecl,
+        declared_inductive Σ i mdecl idecl ->
+        Σ ;;; Γ |- tUpI i u u' args t : T -> Ptyping Γ (tUpI i u u' args t) T ->
+        Σ ;;; Γ |- tUpI i w w' args' t' : T -> Ptyping Γ (tUpI i w w' args' t') T ->
+        cmp_universe_instance (eq_universe Σ) u w ->
+        cmp_universe_instance (eq_universe Σ) u' w' ->
+        conv_ctx_inst (convP ) Γ args args' (List.rev (ind_telescope mdecl idecl u)) ->
+        conv_relationT Γ t t' (tInd i u args) -> Pconversion Γ t t' (tInd i u args) ->
+        Pconversion Γ (tUpI i u u' args t) (tUpI i w w' args' t') T) ->
+
+    (* C46. conv_upI_construct *)
+    (forall Γ i k u u' args pars fields mdecl idecl cdecl T,
+        declared_constructor Σ (i, k) mdecl idecl cdecl ->
+        #|pars| = mdecl.(ind_npars) ->
+        Σ ;;; Γ |- tUpI i u u' args (tConstruct i k u (pars ++ fields)) : T ->
+        Ptyping Γ (tUpI i u u' args (tConstruct i k u (pars ++ fields))) T ->
+        Σ ;;; Γ |- tConstruct i k u' (ind_up_pars mdecl idecl u u' pars
+                      ++ ctor_up_fields i mdecl cdecl u u' pars fields) : T ->
+        Ptyping Γ (tConstruct i k u' (ind_up_pars mdecl idecl u u' pars
+                      ++ ctor_up_fields i mdecl cdecl u u' pars fields)) T ->
+        Pconversion Γ (tUpI i u u' args (tConstruct i k u (pars ++ fields)))
+          (tConstruct i k u' (ind_up_pars mdecl idecl u u' pars
+                                ++ ctor_up_fields i mdecl cdecl u u' pars fields)) T) ->
+
+    (* C47. conv_upI_case *)
+    (forall Γ ci p c brs u u' args mdecl idecl T,
+        declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        Σ ;;; Γ |- tCase ci p (tUpI ci.(ci_ind) u u' args c) brs : T ->
+        Ptyping Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T ->
+        Σ ;;; Γ |- tCase ci (case_down_predicate ci mdecl u u' args p) c
+                       (case_down_branches ci mdecl idecl u u' args brs) : T ->
+        Ptyping Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
+                       (case_down_branches ci mdecl idecl u u' args brs)) T ->
+        Pconversion Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs)
+          (tCase ci (case_down_predicate ci mdecl u u' args p) c
+                    (case_down_branches ci mdecl idecl u u' args brs)) T) ->
+
+    (* C48. conv_upI_refl *)
+    (forall Γ i u u' args t mdecl idecl T,
+        declared_inductive Σ i mdecl idecl ->
+        cmp_universe_instance (eq_universe Σ) u u' ->
+        Σ ;;; Γ |- tUpI i u u' args t : T -> Ptyping Γ (tUpI i u u' args t) T ->
+        Σ ;;; Γ |- t : T -> Ptyping Γ t T ->
+        Pconversion Γ (tUpI i u u' args t) t T) ->
+
+    (* C49. conv_upI_upI *)
+    (forall Γ i u u' u'' args args' t T,
+        Σ ;;; Γ |- tUpI i u' u'' args' (tUpI i u u' args t) : T ->
+        Ptyping Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
+        Σ ;;; Γ |- tUpI i u u'' args t : T -> Ptyping Γ (tUpI i u u'' args t) T ->
+        Pconversion Γ (tUpI i u' u'' args' (tUpI i u u' args t)) (tUpI i u u'' args t) T) ->
+
     (forall Γ t T, Σ ;;; Γ |- t : T -> Ptyping Γ t T)
     × (forall Γ  t u A, conv_relationT Γ  t u A -> Pconversion Γ  t u A).
   Proof.
     intros XRel XSort XProd XLam XLet XApp XConst XInd XConstruct XCase XProj
-           XFix XCoFix XPrim XConv XUp XRaise XLower XUpA.
+           XFix XCoFix XPrim XConv XUp XRaise XLower XUpA XUpI.
     intros C1 C2 C3 C4 C5 C6 C7 C8 C9 C10 C11 C12 C13 C14 C15 C16 C16b C17 C18 C19
            C20 C21 C22 C23 C24 C25 C26 C27 C28 C29 C30 C31 C32 C33 C34 C35 C36 C37
-           C38 C39 C40 C41 C42 C43 C44.
+           C38 C39 C40 C41 C42 C43 C44 C45 C46 C47 C48 C49.
     apply typing_convSpec0_size_ind.
     - intros Γ t T d IHt IHc.
       destruct d;
@@ -2032,11 +2112,11 @@ Section CombinedInd.
         | eapply XApp | eapply XConst | eapply XInd | eapply XConstruct
         | eapply XCase | eapply XProj | eapply XFix | eapply XCoFix
         | eapply XPrim | eapply XConv | eapply XUp | eapply XRaise
-        | eapply XLower | eapply XUpA ];
+        | eapply XLower | eapply XUpA | eapply XUpI ];
         try solve [ fin IHt IHc ].
       (* [type_UpA] has no context premise: its context is the one of the
          lifted function's typing. *)
-      all: match goal with h : _ ;;; _ |- _ : tProd _ _ _ _ _ |- All_local_env _ _ =>
+      all: match goal with h : _ ;;; _ |- _ : _ |- All_local_env _ _ =>
              apply (wfl_conj _ _ _ _ IHt IHc (typing_wf_local h));
              pose proof (typing_wf_local_size' h); cbn; lia end.
     - intros Γ  t u A c IHt IHc.
@@ -2049,7 +2129,8 @@ Section CombinedInd.
         | eapply C27 | eapply C28 | eapply C29 | eapply C30 | eapply C31
         | eapply C32 | eapply C33 | eapply C34 | eapply C35 | eapply C36
         | eapply C37 | eapply C38 | eapply C39 | eapply C40 | eapply C41
-        | eapply C42 | eapply C43 | eapply C44 ];
+        | eapply C42 | eapply C43 | eapply C44
+        | eapply C45 | eapply C46 | eapply C47 | eapply C48 | eapply C49 ];
         try solve [ fin IHt IHc ].
   Qed.
 

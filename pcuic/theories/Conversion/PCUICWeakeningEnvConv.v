@@ -191,6 +191,8 @@ Proof using P cf.
     cbn. intros x [? ?] y (?&?&?&?&?). repeat split; eauto.
   - inversion 1; subst; constructor.
     depelim X1; constructor; cbn in X; intuition eauto. solve_all.
+  - inversion 1; subst; constructor; eauto using cmp_universe_instance_impl'.
+    eapply All2_impl'; tea. eapply All_impl; eauto.
 Qed.
 
 (* [weakening_env_red1] dropped: in this fork [red1] takes a [global_env_ext]
