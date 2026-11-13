@@ -14033,6 +14033,73 @@ the raised arguments are `tUp (a+1) (c ⊔ d) (tSort a)` on both sides, up to
 lifted nodes convert to the same term. The old form asked for a node below
 both, at some `w` with `a+1 <= w <= c` and `w <= d`, which does not exist.
 
+163.5 Amendments found while implementing (decided, to review, 2026-11-13).
+These replace the "both sorts" join of 163.1 and add one case to
+`comparable_types`; the roots of 163.2 still keep their TEXT, and their
+meaning changes only in the cases named here.
+
+(a) The "both sorts" join is a chain between the two terms, not an upper join
+asked at every common upper sort. New text of the two definitions (replacing
+the `upper_join` and `comparable_join` of 163.1):
+
+```
+Definition comparable_join Γ t u A B (c : comparable_types Γ A B) : Prop :=
+ match c with
+ | inl (inl _) => TemplateConversionSimulations.TemplateConversionJoin.template_erased_join Σ Γ Γ t u
+ | inl (inr _) => ∥ Chain Σ Γ t u ∥
+ | inr (na; sA; sB; D; C; na'; sA'; sB'; D'; C'; _) =>
+     ∥ arity_body Γ na sA sB D C na' sA' sB' D' C' t u ∥
+ end.
+```
+
+Reason: the upper join "for every `U` above `s` and `s'`" is vacuous when no
+sort lies above both (an `SProp` type against a `Type` one), while the four
+consumers of 163.3 need a `Chain` between the two types in every case. Where a
+common upper sort exists the two forms are equivalent: a chain gives the upper
+join at each such `U` (`chain_raise`/`chain_lower` to a chain at `tSort U`, then
+`chain_conversion_at_sort`), and the upper join gives a chain (`chain_of_upper`).
+At equal sorts a chain is the old downward join (`chain_conversion_at_sort`
+one way, `erased_type_chain` the other), so the statement says the same as
+today there. The counterexample of 162.7 is covered: the two nodes are chain
+related through `T@{c ⊔ d}` (`chain_raise`, the step of `conv_Ind_irr_upper`,
+`chain_lower`), as `ind_nodes_goal_chain` (`PCUICSafeConversionElChains.v`) states.
+
+(b) A third comparable case: two arities. Old text:
+
+```
+Definition comparable_types Γ A B : Type :=
+ PCUICConversionChain.Chain Σ Γ A B
+ + (∑ s s', (A = tSort s) * (B = tSort s')).
+```
+
+New text:
+
+```
+Definition comparable_types Γ A B : Type :=
+ (PCUICConversionChain.Chain Σ Γ A B
+  + (∑ s s', (A = tSort s) * (B = tSort s')))
+ + (∑ na sA sB D C na' sA' sB' D' C' l l',
+    (up_core A = tProd na sA sB D C) * (up_core C = tSort l) *
+    (up_core B = tProd na' sA' sB' D' C') * (up_core C' = tSort l') *
+    PCUICConversionChain.Chain Σ Γ D D').
+```
+
+with `arity_body` the definition of `PCUICSafeConversionElChains.v` (a chain of
+the two terms applied to the bound variable, under the left binder). Reason:
+the masked head test lets two nodes of a movable block differ at an irrelevant
+level that occurs in the codomain sort of an ARITY entry of the telescope
+(`T@{i} (A : Type@{i}) (P : A -> Type@{i})`): the two arguments `P` and `P'` then
+have the types `A -> Type@{c}` and `A' -> Type@{d}`, which are neither chain
+related nor sorts, and the old statement says nothing about them, so the node
+case of soundness cannot be proved from it. The new case is exactly the arity
+entry fact `entry_goal_arity` of the PCUIC walk asks. It is a new case, so the
+roots' conclusions get stronger (more pairs of typings are covered), never weaker;
+every producer of `untyped_convertible` must now also cover it (abstractions:
+the bodies are compared under the left binder at two sorts; every other step
+through its conversion at the left type, applied to the variable).
+
+(c) `neutral_convertible` of 163.1 is kept.
+
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
 Short list of what still needs a ruling and of decisions taken without one.
