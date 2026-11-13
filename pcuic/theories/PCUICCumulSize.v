@@ -364,8 +364,9 @@ Fixpoint typing_size' {cf : checker_flags} {gc : GuardChecker}
       S (mx (typing_size' _ _ _ _ h1) (typing_size' _ _ _ _ h2))
   | type_UpA _ _ _ _ _ _ _ _ _ _ _ _ h1 h3 _ _ _ _ h2 =>
       S (mx (typing_size' _ _ _ _ h1) (mx (typing_size' _ _ _ _ h3) (typing_size' _ _ _ _ h2)))
-  | type_UpI _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h1 h2 =>
-      S (mx (typing_size' _ _ _ _ h1) (typing_size' _ _ _ _ h2))
+  | type_UpI _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h1 ci h2 =>
+      S (mx (ctx_inst_size _ (@typing_size' cf gc) ci)
+         (mx (typing_size' _ _ _ _ h1) (typing_size' _ _ _ _ h2)))
   end.
 
 Arguments typing_size' {cf gc Σ Γ t T} d.
@@ -1468,6 +1469,7 @@ Section CombinedInd.
         consistent_instance_ext Σ mdecl.(ind_universes) u' ->
         cmp_universe_instance_cov Σ v u u' ->
         Σ ;;; Γ |- t : tInd i u args -> Ptyping Γ t (tInd i u args) ->
+        ctx_inst (TPΣ Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
         Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s ->
         Ptyping Γ (tInd i u' (ind_up_args mdecl idecl u u' args)) (tSort s) ->
         Ptyping Γ (tUpI i u u' args t) (tInd i u' (ind_up_args mdecl idecl u u' args))) ->

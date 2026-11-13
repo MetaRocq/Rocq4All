@@ -16150,3 +16150,47 @@ Decision (coordinator, 2026-11-13): unconditional lifts accepted, for
 stability under universe substitution. The same decision accepts 168.6 (the
 `ind_cov = Some v` premise on `conv_UpI`, `conv_upI_case` and
 `conv_upI_refl`).
+
+## 169. `type_UpI` walks its arguments (decided, to review, 2026-11-13)
+
+167.4's `type_UpI` gains one premise, after the typing of the coerced term:
+the walk of the node's arguments along the inductive's telescope at the
+source instance, as `type_Ind` and `type_Proj` carry.
+
+Old (167.4):
+
+    | type_UpI : forall Σ Γ i u u' args t mdecl idecl v s,
+        declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some v ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+        cmp_universe_instance_cov Σ v u u' ->
+        Σ ;;; Γ |- t : tInd i u args ->
+        Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s ->
+        Σ ;;; Γ |- tUpI i u u' args t : tInd i u' (ind_up_args mdecl idecl u u' args)
+
+New (`pcuic/theories/PCUICTyping.v`):
+
+    | type_UpI : forall Σ Γ i u u' args t mdecl idecl v s,
+        declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some v ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+        cmp_universe_instance_cov Σ v u u' ->
+        Σ ;;; Γ |- t : tInd i u args ->
+        ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
+        Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s ->
+        Σ ;;; Γ |- tUpI i u u' args t : tInd i u' (ind_up_args mdecl idecl u u' args)
+
+Reason: the substitution congruence (`PCUICSubstCongr.v`, below the typing
+boundary) must relate `tUpI i u u' args.[σ] t.[σ]` to
+`tUpI i u u' args.[σ'] t.[σ']`. The only rule relating two coercions with
+different argument lists is `conv_UpI`, whose premise compares the two lists
+along the telescope (`conv_ctx_inst`), and only a walk of the node's own
+arguments supplies the induction hypotheses that comparison needs: the type
+of `t` is not typed by a premise, and no inversion is available at that point
+of the tree. This is the reason `type_Proj` carries its parameters' walk
+(comment at `type_Proj`). The premise follows from the typing of `t` by
+validity and inversion of `type_Ind` at the typing boundary, so the rule
+admits the same instances; the checkers check the walk as they do for
+`tInd`. No statement changes.

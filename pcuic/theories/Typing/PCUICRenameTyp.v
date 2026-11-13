@@ -1341,11 +1341,21 @@ Proof.
       |change (is_true (arity_relevant (rename f (tProd na sA sB A B)))); now rw rename_arity_relevant|exact hws|exact hle|exact ihU'].
 
   (* T19. type_UpI.  A renaming commutes with the target arguments. *)
-  - intros Γ i u u' args t mdecl idecl v s wfΓ hd hv cu cu' hcmp ht iht hT ihT P Δ f hf.
+  - intros Γ i u u' args t mdecl idecl v s wfΓ hd hv cu cu' hcmp ht iht ci hT ihT P Δ f hf.
     have e := rename_ind_up_args f mdecl idecl u u' args
                 (declared_inductive_closed_pars_indices hd).
     have ht' := iht _ _ _ hf. have hT' := ihT _ _ _ hf. cbn in ht', hT' |- *.
-    rewrite e in hT' |- *. eapply type_UpI; tea.
+    rewrite e in hT' |- *.
+    eapply type_UpI; [exact hd|exact hv|exact cu|exact cu'|exact hcmp|exact ht'| |exact hT'].
+    (* the walk of the arguments, as at T8 *)
+    revert ci. rw /ind_telescope.
+    rw -{2}[subst_instance _ _](rename_closedn_ctx f 0).
+    { pose proof (declared_inductive_closed_pars_indices hd).
+      now rw closedn_subst_instance_context. }
+    rw rename_context_telescope rename_telescope_shiftn0.
+    intro c. exact (ctx_inst_conj_map Σ _ (Δ := Δ) c (fun t T _ ht => ht _ _ _ hf)
+                      eq_refl (rename_telescope_cons f)
+                      (fun a Ξ => rename_subst_telescope f [a] Ξ)).
 
   (* ---------------------------------------------------------------- *)
   (* C1. conv_Trans *)

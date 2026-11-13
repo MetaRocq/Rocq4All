@@ -981,6 +981,33 @@ Proof using All.
     cbn [inst] in dL, dR', ihT', ihg' |- *.
     eapply conv_UpA; [exact dL|exact dR'|exact ihT'|apply eq_sort_refl|exact ihg'].
 
+  (* T19. type_UpI: the congruence [conv_UpI] at equal instances, the right
+     side moved to the left side's type as at T18, and the walk of the
+     arguments as at T11 (TO_REVIEW 169). *)
+  - intros Γ i u u' args t mdecl idecl v s wfΓ hd hv cu cu' hcmp ht iht ci hT ihT Γ' Δ Δ' σ σ' h.
+    have d := type_UpI Σ Γ i u u' args t mdecl idecl v s hd hv cu cu' hcmp ht
+      (ctx_inst_impl _ _ _ _ _ ci (fun _ _ ht => fst ht)) hT.
+    pose proof (dL := type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) d).
+    have dR := cs_prime h d.
+    pose proof (hTL := type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) hT).
+    have cT := ihT _ _ _ _ _ h.
+    have dR' := type_Conv Σ Δ _ _ _ s dR hTL (conv_Sym typing Σ Δ _ _ _ cT).
+    have iht' := iht _ _ _ _ _ h.
+    cbn [inst] in dL, dR', iht' |- *.
+    eapply conv_UpI; [exact hd|exact hv|exact dL|exact dR'
+                      |apply cmp_universe_instance_refl; intro x; reflexivity
+                      |apply cmp_universe_instance_refl; intro x; reflexivity
+                      | |exact iht'].
+    revert ci. rw /ind_telescope.
+    rw -{2}[subst_instance _ _](inst_closedn_ctx σ 0).
+    { pose proof (declared_inductive_closed_pars_indices hd).
+      now rw closedn_subst_instance_context. }
+    rw inst_context_telescope inst_telescope_upn0.
+    intro c. refine (conv_ctx_inst_of_ctx_inst (f := inst σ) (g := inst σ')
+                       c _ eq_refl (inst_telescope_cons σ)
+                       (fun a Ξ => inst_subst_telescope σ [a] Ξ)).
+    intros t' T' Ht. exact (Ht.2 _ _ _ _ _ h).
+
   (* the 29 conversion cases: the motive is [unit] *)
   - intros; exact tt.
   - intros; exact tt.
@@ -1030,6 +1057,12 @@ Proof using All.
   - intros; exact tt.  (* C43. conv_up_Ind *)
   - intros; exact tt.
   - intros; exact tt.  (* C44. conv_Construct_irr *)
+  (* C45-C49. the inductive coercion *)
+  - intros; exact tt.
+  - intros; exact tt.
+  - intros; exact tt.
+  - intros; exact tt.
+  - intros; exact tt.
 Qed.
 
 (** The congruence itself, as it will be used: a term typed in [Γ] is

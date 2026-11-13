@@ -1013,11 +1013,21 @@ Proof.
       |exact (inst_arity_relevant σ (tProd na sA sB A B) hrel)|exact hws|exact hle|exact ihU'].
 
   (* T19. type_UpI.  An instantiation commutes with the target arguments. *)
-  - intros Γ i u u' args t mdecl idecl v s wfΓ hd hv cu cu' hcmp ht iht hT ihT Δ σ hΔ hσ.
+  - intros Γ i u u' args t mdecl idecl v s wfΓ hd hv cu cu' hcmp ht iht ci hT ihT Δ σ hΔ hσ.
     have e := inst_ind_up_args σ mdecl idecl u u' args
                 (declared_inductive_closed_pars_indices hd).
     have ht' := iht _ _ hΔ hσ. have hT' := ihT _ _ hΔ hσ. cbn in ht', hT' |- *.
-    rewrite e in hT' |- *. eapply type_UpI; tea.
+    rewrite e in hT' |- *.
+    eapply type_UpI; [exact hd|exact hv|exact cu|exact cu'|exact hcmp|exact ht'| |exact hT'].
+    (* the walk of the arguments, as at T8 *)
+    revert ci. rw /ind_telescope.
+    rw -{2}[subst_instance _ _](inst_closedn_ctx σ 0).
+    { pose proof (declared_inductive_closed_pars_indices hd).
+      now rw closedn_subst_instance_context. }
+    rw inst_context_telescope inst_telescope_upn0.
+    intro c. exact (ctx_inst_conj_map Σ _ (Δ := Δ) c (fun t T _ ht => ht _ _ hΔ hσ)
+                      eq_refl (inst_telescope_cons σ)
+                      (fun a Ξ => inst_subst_telescope σ [a] Ξ)).
 
   (* ---------------------------------------------------------------- *)
   (* C1. conv_Trans *)

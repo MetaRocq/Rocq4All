@@ -696,7 +696,9 @@ Proof using All.
 
   (* T19. type_UpI.  The target arguments commute with the instance
      (168.7). *)
-  - intros Γ i ui ui' args t mdecl idecl v s wfΓ hd hv cu0 cu0' hcmp ht iht hT ihT u univs cu.
+  - intros Γ i ui ui' args t mdecl idecl v s wfΓ hd hv cu0 cu0' hcmp ht iht ci hT ihT u univs cu.
+    pose proof (c := ctx_inst_su ci cu).
+    rw -rev_subst_instance subst_instance_ind_telescope in c.
     have h1 := iht _ _ cu. have h2 := ihT _ _ cu.
     change ((tInd i ui args)@[u]) with (tInd i ui@[u] (map (subst_instance u) args)) in h1.
     change ((tInd i ui' (ind_up_args mdecl idecl ui ui' args))@[u])
@@ -704,7 +706,7 @@ Proof using All.
     change ((tUpI i ui ui' args t)@[u])
       with (tUpI i ui@[u] ui'@[u] (map (subst_instance u) args) t@[u]).
     rw subst_instance_ind_up_args in h2 |- *.
-    eapply type_UpI; [exact hd|exact hv| | |exact (cuiv_cov_su hcmp cu)|exact h1|exact h2].
+    eapply type_UpI; [exact hd|exact hv| | |exact (cuiv_cov_su hcmp cu)|exact h1|exact c|exact h2].
     all: destruct Σ as [Σ0 φ]; cbn in *; eapply (consistent_ext_trans Σ0 φ univs); tea.
 
   (* ---------------------------------------------------------------- *)

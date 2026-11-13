@@ -526,8 +526,9 @@ Proof using wfΣ gc gcc positivity_stable.
   - intros Γ na sA sB A B s s' sT sU g wfΓ hg ihg hT ihT hc hrel hws hle hU ihU Γ' h w.
     eapply type_UpA; [exact (ihg _ h w)|exact (ihT _ h w)|exact hc|exact hrel|exact hws|exact hle|exact (ihU _ h w)].
   (* T19. type_UpI *)
-  - intros Γ i u u' args t mdecl idecl v s wfΓ hd hv cu cu' hcmp ht iht hT ihT Γ' h w.
-    eapply type_UpI; [exact hd|exact hv|exact cu|exact cu'|exact hcmp|exact (iht _ h w)|exact (ihT _ h w)].
+  - intros Γ i u u' args t mdecl idecl v s wfΓ hd hv cu cu' hcmp ht iht ci hT ihT Γ' h w.
+    eapply type_UpI; [exact hd|exact hv|exact cu|exact cu'|exact hcmp|exact (iht _ h w)
+                      |exact (ctx_inst_cc ci h w)|exact (ihT _ h w)].
 
   (* ---------------------------------------------------------------- *)
   (* C1. conv_Trans *)

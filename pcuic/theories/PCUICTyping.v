@@ -318,6 +318,11 @@ Inductive typing `{checker_flags} {gc : GuardChecker} : forall (Σ : global_env_
     consistent_instance_ext Σ mdecl.(ind_universes) u' ->
     cmp_universe_instance_cov Σ v u u' ->
     Σ ;;; Γ |- t : tInd i u args ->
+    (* The walk of the node's arguments, as [type_Ind] and [type_Proj] carry:
+       [conv_UpI] compares two coercions' argument lists along the telescope,
+       and only this walk supplies the induction hypothesis that comparison
+       needs below the typing boundary (TO_REVIEW 169). *)
+    ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
     Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s ->
     Σ ;;; Γ |- tUpI i u u' args t : tInd i u' (ind_up_args mdecl idecl u u' args)
 
@@ -535,8 +540,9 @@ Proof.
   - match goal with H1 : size, H2 : size |- _ => exact (S (Nat.max H1 H2)) end.
   (* type_UpA *)
   - match goal with H1 : size, H2 : size, H3 : size |- _ => exact (S (Nat.max H1 (Nat.max H2 H3))) end.
-  (* type_UpI: the coerced term and the target type *)
-  - match goal with H1 : size, H2 : size |- _ => exact (S (Nat.max H1 H2)) end.
+  (* type_UpI: the coerced term, the walk of its arguments and the target type *)
+  - match goal with c : ctx_inst _ _ _ _, H1 : size, H2 : size |- _ =>
+      exact (S (Nat.max (ctx_inst_size _ typing_size c) (Nat.max H1 H2))) end.
 Defined.
 
 Lemma typing_size_pos `{checker_flags} {gc : GuardChecker} {Σ Γ t T} (d : Σ ;;; Γ |- t : T) : typing_size d > 0.
@@ -1135,6 +1141,7 @@ Lemma typing_ind_env_app_size `{cf : checker_flags} {gc : GuardChecker} :
        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
        cmp_universe_instance_cov Σ v u u' ->
        Σ ;;; Γ |- t : tInd i u args -> P Σ Γ t (tInd i u args) ->
+       ctx_inst (Prop_conj typing P Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
        Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s ->
        P Σ Γ (tInd i u' (ind_up_args mdecl idecl u u' args)) (tSort s) ->
        P Σ Γ (tUpI i u u' args t) (tInd i u' (ind_up_args mdecl idecl u u' args))) ->
@@ -1532,7 +1539,14 @@ Proof.
     -- eapply XRaise; eauto; unshelve eapply X14; simpl; eauto; lia.
     -- eapply XLower; eauto; unshelve eapply X14; simpl; eauto; lia.
     -- eapply XUpA; eauto; unshelve eapply X14; simpl; eauto; lia.
-    -- eapply XUpI; eauto; unshelve eapply X14; simpl; eauto; lia.
+    -- match goal with ci : ctx_inst _ _ _ _ |- _ =>
+         pose proof (ciP := ctx_inst_Prop_conj (P := P) ci
+           (fun Γ' t' T' Hty Hle =>
+              ltac:(eapply (X14 _ _ _ Hty); simpl;
+                    change (fun _ _ _ _ H => typing_size H) with (@typing_size cf gc);
+                    lia)))
+       end.
+       eapply XUpI; eauto; unshelve eapply X14; simpl; eauto; lia.
 Qed.
 
 Lemma typing_ind_env `{cf : checker_flags} {gc : GuardChecker} :
@@ -1775,6 +1789,7 @@ Lemma typing_ind_env `{cf : checker_flags} {gc : GuardChecker} :
        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
        cmp_universe_instance_cov Σ v u u' ->
        Σ ;;; Γ |- t : tInd i u args -> P Σ Γ t (tInd i u args) ->
+       ctx_inst (Prop_conj typing P Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
        Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s ->
        P Σ Γ (tInd i u' (ind_up_args mdecl idecl u u' args)) (tSort s) ->
        P Σ Γ (tUpI i u u' args t) (tInd i u' (ind_up_args mdecl idecl u u' args))) ->
