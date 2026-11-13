@@ -448,6 +448,9 @@ Section CheckerFlags.
       | tEvar _ args => forallb (on_universes fu fc) args
       | tUp s s' A => on_sortb fu s && on_sortb fu s' && on_universes fu fc A
       | tUpA T s' f => on_universes fu fc T && on_sortb fu s' && on_universes fu fc f
+      | tUpI _ u u' args t =>
+        [&& forallb fu u, forallb fu u', forallb (on_universes fu fc) args
+          & on_universes fu fc t]
       | tPrim p => test_primu (fun x => fu x) (on_universes fu fc) p
       | _ => true
       end.
@@ -512,7 +515,9 @@ Section CheckerFlags.
           eapply All_forallb_eq_forallb; tea. intros x hx. now rw hx. }
       1-2: rw forallb_map; eapply All_forallb_eq_forallb; tea;
              intros [dna ds dty dbo] [h1 h2]; cbn in *; now rw h1 h2.
-      rw test_primu_mapu; eapply test_primu_primProp; tea; eauto.
+      1: rw test_primu_mapu; eapply test_primu_primProp; tea; eauto.
+      rw IHt forallb_map. do 3 f_equal.
+      eapply All_forallb_eq_forallb; tea. intros x hx. now rw hx.
     Qed.
 
     Corollary wf_universes_lift n k t : wf_universes (lift n k t) = wf_universes t.
@@ -552,7 +557,9 @@ Section CheckerFlags.
           eapply All_forallb_eq_forallb; tea. intros x hx. now rw hx. }
       1-2: rw forallb_map; eapply All_forallb_eq_forallb; tea;
              intros [dna ds dty dbo] [h1 h2]; cbn in *; now rw h1 h2.
-      rw test_primu_mapu; eapply test_primu_primProp; tea; eauto.
+      1: rw test_primu_mapu; eapply test_primu_primProp; tea; eauto.
+      rw IHt forallb_map. do 3 f_equal.
+      eapply All_forallb_eq_forallb; tea. intros x hx. now rw hx.
     Qed.
 
     Corollary wf_universes_subst s k t :
@@ -621,10 +628,11 @@ Section CheckerFlags.
         rw /test_branch /map_branch /= in b |- *.
         move: b => /andP[] hb1 hb2.
         apply/andP; split; eauto. }
-    intro h.
-    eapply test_primu_test_primu_tPrimProp; tea; cbn; eauto.
-    intros v hv. to_wfu.
-    now eapply (wf_universe_subst_instance_univ (Σ0, univs)).
+    1:{ intro h.
+        eapply test_primu_test_primu_tPrimProp; tea; cbn; eauto.
+        intros v hv. to_wfu.
+        now eapply (wf_universe_subst_instance_univ (Σ0, univs)). }
+    move=> /and4P[] hu hu' hargs ht. apply/and4P; split; eauto. solve_all.
   Qed.
 
   Lemma weaken_wf_universe Σ Σ' t : wf Σ' -> extends Σ.1 Σ' ->
@@ -704,9 +712,10 @@ Section CheckerFlags.
         rw /test_branch in b |- *.
         move: b => /andP[] hb1 hb2.
         apply/andP; split; eauto. }
-    intro h.
-    eapply test_primu_test_primu_tPrimProp; tea; cbn; eauto.
-    intros v hv. to_wfu. now eapply weaken_wf_universe.
+    1:{ intro h.
+        eapply test_primu_test_primu_tPrimProp; tea; cbn; eauto.
+        intros v hv. to_wfu. now eapply weaken_wf_universe. }
+    move=> /and4P[] hu hu' hargs ht. apply/and4P; split; eauto. solve_all.
   Qed.
 
   Lemma wf_universes_weaken_full :
@@ -1297,10 +1306,11 @@ Section CheckerFlags.
         rw /test_branch in b |- *.
         move: b => /andP[] hb1 hb2.
         apply/andP; split; eauto. }
-    intro h.
-    eapply test_primu_test_primu_tPrimProp; tea; cbn; eauto.
-    intros v hv. to_wfu.
-    now eapply (wf_universe_closed (Σ := Σ)).
+    1:{ intro h.
+        eapply test_primu_test_primu_tPrimProp; tea; cbn; eauto.
+        intros v hv. to_wfu.
+        now eapply (wf_universe_closed (Σ := Σ)). }
+    move=> /and4P[] hu hu' hargs ht. rtoProp; repeat split; eauto; solve_all.
   Qed.
 
   Lemma wf_ctx_universes_closed {Σ} {wfΣ : wf Σ} {univs ctx} :

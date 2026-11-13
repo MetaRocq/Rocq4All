@@ -297,6 +297,8 @@ Proof.
     assert (e2 : array_type = array_type0) by eauto.
     assert (e3 : array_default = array_default0) by eauto.
     subst. reflexivity.
+  - f_equal; [|eauto].
+    eapply map_injective_All; [|eassumption]. eapply All_impl; [eassumption|]. cbn; eauto.
 Qed.
 
 Lemma nf_eqb_len phi n m : normal_form_eqb phi n m = true -> nf_len n = nf_len m.
@@ -864,7 +866,7 @@ Qed.
 Lemma rename_nf_el_arg f u ty a :
   rename_nf f (el_arg u ty a) = el_arg u ty (rename_nf f a).
 Proof.
-  unfold el_arg. destruct (PCUICEraseAnnotations.up_core ty) as [| | | | | ? ? ? D C | | | | | | | | | | | |];
+  unfold el_arg. destruct (PCUICEraseAnnotations.up_core ty) as [| | | | | ? ? ? D C | | | | | | | | | | | | |];
     try reflexivity.
   destruct (PCUICEraseAnnotations.up_core D); try reflexivity. destruct (PCUICEraseAnnotations.up_core C); try reflexivity.
   destruct a; cbn [rename_nf]; reflexivity.

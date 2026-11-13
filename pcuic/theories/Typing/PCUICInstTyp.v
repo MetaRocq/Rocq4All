@@ -1012,6 +1012,13 @@ Proof.
     eapply type_UpA; [exact ihg'|exact ihT'|now apply inst_arity_concl
       |exact (inst_arity_relevant σ (tProd na sA sB A B) hrel)|exact hws|exact hle|exact ihU'].
 
+  (* T19. type_UpI.  An instantiation commutes with the target arguments. *)
+  - intros Γ i u u' args t mdecl idecl v s wfΓ hd hv cu cu' hcmp ht iht hT ihT Δ σ hΔ hσ.
+    have e := inst_ind_up_args σ mdecl idecl u u' args
+                (declared_inductive_closed_pars_indices hd).
+    have ht' := iht _ _ hΔ hσ. have hT' := ihT _ _ hΔ hσ. cbn in ht', hT' |- *.
+    rewrite e in hT' |- *. eapply type_UpI; tea.
+
   (* ---------------------------------------------------------------- *)
   (* C1. conv_Trans *)
   - intros Γ  t u v A hclΓ c1 ic1 c2 ic2 Δ σ hΔ hσ hΓ.
@@ -1777,6 +1784,42 @@ Proof.
                       c (fun t u0 A _ hc => hc _ _ hΔ hσ hΓ)
                       eq_refl (inst_telescope_cons σ)
                       (fun a Ξ => inst_subst_telescope σ [a] Ξ)).
+  (* C45. conv_UpI.  The arguments are walked as for [conv_up_Ind]. *)
+  - intros Γ i u u' w w' args args' t t' T mdecl idecl v hd hv ht iht ht' iht' cu cu' ha hb ihb
+      Δ σ hΔ hσ hΓ.
+    cbn [inst]. eapply conv_UpI; [exact hd|exact hv|exact (iht _ _ hΔ hσ)|exact (iht' _ _ hΔ hσ)
+      |exact cu|exact cu'| |exact (ihb _ _ hΔ hσ hΓ)].
+    revert ha. rw /ind_telescope.
+    rw -{2}[subst_instance _ _](inst_closedn_ctx σ 0).
+    { pose proof (declared_inductive_closed_pars_indices hd).
+      now rw closedn_subst_instance_context. }
+    rw inst_context_telescope inst_telescope_upn0.
+    intro c. exact (conv_ctx_inst_conj_map Σ _ (Δ := Δ)
+                      (Q := fun Δ' => convSpec0 typing Σ Δ' )
+                      c (fun t u0 A _ hc => hc _ _ hΔ hσ hΓ)
+                      eq_refl (inst_telescope_cons σ)
+                      (fun a Ξ => inst_subst_telescope σ [a] Ξ)).
+  (* C46. conv_upI_construct *)
+  - intros Γ i k u u' args pars fields mdecl idecl cdecl T hd hl ht iht ht' iht' Δ σ hΔ hσ hΓ.
+    have h1 := iht _ _ hΔ hσ. have h2 := iht' _ _ hΔ hσ.
+    have e := inst_ind_up_args σ mdecl idecl u u' pars
+                (declared_inductive_closed_pars_indices (let (h, _) := hd in h)).
+    cbn [inst] in h1, h2 |- *. rewrite !map_app in h1, h2 |- *.
+    rewrite /ind_up_pars in h2 |- *. rewrite e inst_ctor_up_fields in h2 |- *.
+    eapply conv_upI_construct; [exact hd|now len|exact h1|exact h2].
+  (* C47. conv_upI_case *)
+  - intros Γ ci p c brs u u' args mdecl idecl T v hd hv ht iht ht' iht' Δ σ hΔ hσ hΓ.
+    have h1 := iht _ _ hΔ hσ. have h2 := iht' _ _ hΔ hσ.
+    cbn [inst] in h1, h2 |- *.
+    rewrite inst_case_down_predicate inst_case_down_branches in h2 |- *.
+    eapply conv_upI_case; [exact hd|exact hv|exact h1|exact h2].
+  (* C48. conv_upI_refl *)
+  - intros Γ i u u' args t mdecl idecl T v hd hv cu ht iht ht' iht' Δ σ hΔ hσ hΓ.
+    cbn [inst].
+    eapply conv_upI_refl; [exact hd|exact hv|exact cu|exact (iht _ _ hΔ hσ)|exact (iht' _ _ hΔ hσ)].
+  (* C49. conv_upI_upI *)
+  - intros Γ i u u' u'' args args' t T ht iht ht' iht' Δ σ hΔ hσ hΓ.
+    cbn [inst]. eapply conv_upI_upI; [exact (iht _ _ hΔ hσ)|exact (iht' _ _ hΔ hσ)].
   Unshelve. all: exact wfΣ.
 Qed.
 

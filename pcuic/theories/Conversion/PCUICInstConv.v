@@ -1600,3 +1600,117 @@ Proof.
   pose proof (inst_context_lift σ n 0 Δ) as lifted.
   now rw !up_Upn Nat.add_0_r Upn_0 in lifted.
 Qed.
+
+(** ** The targets of a covariant coercion commute with an instantiation
+    (TO_REVIEW notes 167 and 168.7), as [rename_ind_up_args] and its
+    companions in [PCUICRenameConv]. *)
+
+Lemma inst_up_entry σ tyu tyu' Tu a :
+  inst σ (up_entry tyu tyu' Tu a) = up_entry tyu tyu' (inst σ Tu) (inst σ a).
+Proof.
+  rewrite /up_entry. destruct_matches_refl.
+Qed.
+
+Lemma inst_up_tel σ tel tel' pre args :
+  Alli (fun k d => closed_decl k d) #|pre| tel ->
+  map (inst σ) (up_tel tel tel' pre args)
+  = up_tel tel tel' (map (inst σ) pre) (map (inst σ) args).
+Proof.
+  induction tel as [|d tel IH] in tel', pre, args |- *; intros hcl.
+  - destruct tel', args; reflexivity.
+  - destruct tel' as [|d' tel'], args as [|a args]; try reflexivity.
+    depelim hcl.
+    cbn [up_tel map]. f_equal.
+    + rewrite inst_up_entry. f_equal.
+      have hty : closedn #|pre| d.(decl_type).
+      { move: i; rewrite /test_decl; move/andP => [] //. }
+      rewrite inst_subst0. f_equal. now rewrite inst_closed.
+    + rewrite -(map_cons (inst σ)). apply IH. exact hcl.
+Qed.
+
+Lemma inst_ind_up_args σ mdecl idecl u u' args :
+  closed_ctx (ind_params mdecl ,,, ind_indices idecl) ->
+  map (inst σ) (ind_up_args mdecl idecl u u' args)
+  = ind_up_args mdecl idecl u u' (map (inst σ) args).
+Proof.
+  intros hcl. rewrite /ind_up_args. apply inst_up_tel. cbn.
+  apply closedn_ctx_spec. rewrite /ind_telescope closedn_subst_instance_context.
+  exact hcl.
+Qed.
+
+Lemma inst_cov_coerce σ i mdecl u u' pars k ty y :
+  inst σ (cov_coerce i mdecl u u' pars k ty y)
+  = cov_coerce i mdecl u u' (map (inst σ) pars) k ty (inst σ y).
+Proof.
+  rewrite /cov_coerce. destruct_matches_refl.
+Qed.
+
+Lemma inst_ctor_up_fields σ i mdecl cdecl u u' pars fields :
+  map (inst σ) (ctor_up_fields i mdecl cdecl u u' pars fields)
+  = ctor_up_fields i mdecl cdecl u u' (map (inst σ) pars) (map (inst σ) fields).
+Proof.
+  rewrite /ctor_up_fields map_mapi mapi_map. apply mapi_ext => k y.
+  apply inst_cov_coerce.
+Qed.
+
+Lemma inst_rels_below σ k n :
+  n <= k ->
+  map (inst (⇑^k σ)) (List.rev (map tRel (seq 0 n))) = List.rev (map tRel (seq 0 n)).
+Proof.
+  intros hn. rewrite map_rev map_map. f_equal. apply map_ext_in => j hj.
+  apply in_seq in hj. cbn. rewrite /Upn subst_idsn_consn_lt //. lia.
+Qed.
+
+Lemma inst_rels_from1 σ k n :
+  n < k ->
+  map (inst (⇑^k σ)) (List.rev (map tRel (seq 1 n))) = List.rev (map tRel (seq 1 n)).
+Proof.
+  intros hn. rewrite map_rev map_map. f_equal. apply map_ext_in => j hj.
+  apply in_seq in hj. cbn. rewrite /Upn subst_idsn_consn_lt //. lia.
+Qed.
+
+Lemma inst_case_down_predicate σ ci mdecl u u' args p :
+  map_predicate_shift inst up id σ (case_down_predicate ci mdecl u u' args p)
+  = case_down_predicate ci mdecl u u' (map (inst σ) args)
+      (map_predicate_shift inst up id σ p).
+Proof.
+  rewrite /case_down_predicate /map_predicate_shift /=. f_equal.
+  - now rewrite firstn_map.
+  - now rewrite skipn_map.
+  - destruct #|pcontext p| as [|m] eqn:e; [reflexivity|].
+    rewrite up_Upn inst_subst0 /=. f_equal.
+    + f_equal. f_equal.
+      * rewrite map_app. f_equal.
+        -- rewrite !map_map firstn_map map_map. apply map_ext => x. apply inst_upn_lift.
+        -- apply inst_rels_from1. lia.
+      * rewrite /Upn subst_idsn_consn_lt //. lia.
+    + rewrite (inst_ext _ (⇑^(1 + 1) (⇑^m σ))).
+      { rewrite -!Upn_Upn. now replace (1 + S m) with (1 + 1 + m) by lia. }
+      rewrite inst_lift. f_equal. apply inst_ext.
+      now rewrite -Upn_Upn.
+Qed.
+
+Lemma inst_case_down_branch σ ci mdecl u u' pars cdecl br :
+  map_branch_shift inst up σ (case_down_branch ci mdecl u u' pars cdecl br)
+  = case_down_branch ci mdecl u u' (map (inst σ) pars) cdecl (map_branch_shift inst up σ br).
+Proof.
+  rewrite /case_down_branch /map_branch_shift /=. f_equal.
+  set (q := #|bcontext br|).
+  rewrite up_Upn inst_subst0. len. rewrite seq_length.
+  f_equal.
+  - rewrite map_rev. f_equal. rewrite inst_ctor_up_fields.
+    f_equal.
+    + rewrite !map_map. apply map_ext => x. apply inst_upn_lift.
+    + apply inst_rels_below. lia.
+  - rewrite (inst_ext _ (⇑^(q + q) σ)). { now rewrite Upn_Upn. }
+    now rewrite inst_lift.
+Qed.
+
+Lemma inst_case_down_branches σ ci mdecl idecl u u' args brs :
+  map (map_branch_shift inst up σ) (case_down_branches ci mdecl idecl u u' args brs)
+  = case_down_branches ci mdecl idecl u u' (map (inst σ) args) (map (map_branch_shift inst up σ) brs).
+Proof.
+  rewrite /case_down_branches firstn_map.
+  generalize (ind_ctors idecl). induction brs as [|br brs IH]; intros [|c cs]; try reflexivity.
+  cbn. now rewrite inst_case_down_branch IH.
+Qed.
