@@ -13,10 +13,12 @@ From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalComplete.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.PCUIC Require PCUICConversionChain PCUICErasureSimulation PCUICWfUniverses PCUICEraseAnnotations PCUICLiftTower.
-From MetaRocq.PCUIC.Conversion Require PCUICErasureNormalDeterminism PCUICNormalSound PCUICTowerNormal.
+From MetaRocq.PCUIC.Conversion Require PCUICErasureNormalDeterminism PCUICNormalSound PCUICTowerNormal PCUICConstructorObserver PCUICComputationalNormalSound PCUICFieldRetyping.
+From MetaRocq.PCUIC Require PCUICAnnotatedTypingUnique PCUICConversionChain PCUICGlobalEnv PCUICContextSubst.
+From MetaRocq.PCUIC.Typing Require PCUICWeakeningEnvTyp.
 From MetaRocq.SafeChecker Require PCUICCertifiedNormalComputation TemplateConversionVerdicts TemplateConversionSimulations.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
-From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionPartial TemplateConversionOrigins TemplateConversionPrincipalReaders TemplateConversionPartialProofs TemplateConversionAgreements TemplateConversionFoundations PCUICCertifiedComparisonOrder PCUICSafeConversionView PCUICSafeConversionComplete PCUICConversionCongruence PCUICSafeConversionNodeWalk TemplateConversionTwoContexts TemplateConversionSplitNeutrals TemplateConversionEnvironmentModel.
+From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionPartial TemplateConversionOrigins TemplateConversionPrincipalReaders TemplateConversionPartialProofs TemplateConversionAgreements TemplateConversionFoundations PCUICCertifiedComparisonOrder PCUICSafeConversionView PCUICSafeConversionComplete PCUICConversionCongruence PCUICSafeConversionNodeWalk TemplateConversionTwoContexts TemplateConversionSplitNeutrals TemplateConversionEnvironmentModel PCUICConstructorComparison.
 From MetaRocq.Utils Require PartialFixpoint.
 From Partial Require Partial PFix.
 From Equations Require Equations.
@@ -557,7 +559,169 @@ Proof.
      * intro all_shortcuts. depelim all_shortcuts. apply shortcut. assumption.
 Qed.
 
+(** The same walk along a movable prefix of a telescope, followed by any
+    walk of the remaining entries (the parameters of a constructor node,
+    then its fields). *)
+Theorem template_split_movable_prefix_walk tel :
+ forall pre s s' args args' rest rest' ftel S Tb S' Tb' (Q : Prop),
+ #|args| = #|tel| -> #|args'| = #|tel| ->
+ movable_tel pre tel = true -> NW.walk_inv (Σ := Σ) Γ pre s s' ->
+ NW.args_cover (Σ := Σ) Γ Δ u u' B s s' (tel ++ ftel) (args ++ rest) (args' ++ rest') ->
+ template_movable_relevances u tel -> template_movable_relevances u' tel ->
+ (forall X Y,
+   NW.args_cover (Σ := Σ) Γ Δ u u' B (List.rev_append args s) (List.rev_append args' s') ftel rest rest' ->
+   exists k, exec (TemplateSplit.arguments (trans_local Γ) (trans_local Δ)
+     (trans (it_mkProd_or_LetIn (List.rev (subst_telescope (List.rev_append args s) 0 ftel@[u])) S X))
+     (trans (it_mkProd_or_LetIn (List.rev (subst_telescope (List.rev_append args' s') 0 ftel@[u'])) S' Y))
+     (map trans rest) (map trans rest')) (Some k) /\
+     (k = true <-> Q) /\
+     (All2 (fun a b => template_partial_shortcut (trans a) (trans b) = true) rest rest' -> k = true)) ->
+ exists answer, exec (TemplateSplit.arguments (trans_local Γ) (trans_local Δ)
+   (trans (it_mkProd_or_LetIn (List.rev (subst_telescope s 0 (tel ++ ftel)@[u])) S Tb))
+   (trans (it_mkProd_or_LetIn (List.rev (subst_telescope s' 0 (tel ++ ftel)@[u'])) S' Tb'))
+   (map trans (args ++ rest)) (map trans (args' ++ rest'))) (Some answer) /\
+   (answer = true <-> ∥ EC.args_goal (Σ := Σ) Γ u u' s s' tel args args' ∥ /\ Q) /\
+   (All2 (fun a b => template_partial_shortcut (trans a) (trans b) = true)
+     (args ++ rest) (args' ++ rest') -> answer = true).
+Proof.
+ induction tel as [|d tel ih];
+   intros pre s s' args args' rest rest' ftel S Tb S' Tb' Q lenL lenR mov inv cover relL relR cont.
+ - destruct args as [|a args]; [|discriminate lenL].
+   destruct args' as [|a' args']; [|discriminate lenR].
+   cbn [app] in cover |- *.
+   destruct (cont Tb Tb' cover) as [k [run [spec shortcuts]]].
+   exists k. split; [exact run|]. split; [|exact shortcuts].
+   split.
+   + intro yes. split; [exact (sq (EC.args_goal_nil Γ u u' s s'))|exact (proj1 spec yes)].
+   + intros [_ q]. exact (proj2 spec q).
+ - pose proof (nolet := fst (fst (NW.movable_cons_inv mov))).
+   pose proof (hm := snd (fst (NW.movable_cons_inv mov))).
+   pose proof (mov' := snd (NW.movable_cons_inv mov)).
+   destruct args as [|a args]; [discriminate lenL|].
+   destruct args' as [|a' args']; [discriminate lenR|].
+   change ((d :: tel) ++ ftel) with (d :: (tel ++ ftel)) in cover |- *.
+   change ((a :: args) ++ rest) with (a :: (args ++ rest)) in cover |- *.
+   change ((a' :: args') ++ rest') with (a' :: (args' ++ rest')) in cover |- *.
+   pose proof (ecover := NW.args_cover_head Γ Δ u u' B nolet cover).
+   pose proof (cover' := NW.args_cover_tail Γ Δ u u' B nolet cover).
+   destruct (template_split_movable_entry pre s s' d tel a a' args args' hm mov inv ecover
+     (Forall_inv relL nolet) (Forall_inv relR nolet)) as [answer [argument [yes [no shortcut]]]].
+   assert (step : forall result,
+     exec (if answer then TemplateSplit.arguments (trans_local Γ) (trans_local Δ)
+       (trans (it_mkProd_or_LetIn (List.rev (subst_telescope (a :: s) 0 (tel ++ ftel)@[u])) S
+          (subst [a] #|subst_telescope s 1 (tel ++ ftel)@[u]| Tb)))
+       (trans (it_mkProd_or_LetIn (List.rev (subst_telescope (a' :: s') 0 (tel ++ ftel)@[u'])) S'
+          (subst [a'] #|subst_telescope s' 1 (tel ++ ftel)@[u']| Tb')))
+       (map trans (args ++ rest)) (map trans (args' ++ rest')) else o_ret (Some false)) result ->
+     exec (TemplateSplit.arguments (trans_local Γ) (trans_local Δ)
+       (trans (it_mkProd_or_LetIn (List.rev (subst_telescope s 0 (d :: (tel ++ ftel))@[u])) S Tb))
+       (trans (it_mkProd_or_LetIn (List.rev (subst_telescope s' 0 (d :: (tel ++ ftel))@[u'])) S' Tb'))
+       (map trans (a :: (args ++ rest))) (map trans (a' :: (args' ++ rest')))) result).
+   { intros result tail. destruct d as [na [b|] ty so]; [discriminate nolet|].
+     replace (subst_instance u (({| decl_name := na; decl_body := None; decl_type := ty; decl_sort := so |} :: (tel ++ ftel)) : context))
+       with (subst_instance u {| decl_name := na; decl_body := None; decl_type := ty; decl_sort := so |} :: subst_instance u (tel ++ ftel)) by reflexivity.
+     replace (subst_instance u' (({| decl_name := na; decl_body := None; decl_type := ty; decl_sort := so |} :: (tel ++ ftel)) : context))
+       with (subst_instance u' {| decl_name := na; decl_body := None; decl_type := ty; decl_sort := so |} :: subst_instance u' (tel ++ ftel)) by reflexivity.
+     rw !PCUICContextSubst.subst_telescope_cons !TemplateConversionSimulations.TemplateConversionTelescope.template_telescope_product_cons.
+     cbn [subst_instance subst_instance_decl map_decl map_decl_su decl_body decl_type decl_name decl_sort option_map mkProd_or_LetIn trans map].
+     eapply template_backend_arguments_cons;
+       [apply template_backend_whnf_product|apply template_backend_whnf_product
+       |apply ReflectEq.eqb_refl|exact argument|].
+     rw -(trans_subst _ [a] 0) -(trans_subst _ [a'] 0).
+     rw !TemplateConversionSplitNeutrals.TemplateConversionTwoContextsDeclaredArguments.template_split_subst_products !PCUICTelescopeType.subst_telescope_cons_subst.
+     exact tail. }
+   destruct answer.
+   + destruct (yes eq_refl) as [entry inv'].
+     destruct (ih _ _ _ args args' rest rest' ftel S
+       (subst [a] #|subst_telescope s 1 (tel ++ ftel)@[u]| Tb) S'
+       (subst [a'] #|subst_telescope s' 1 (tel ++ ftel)@[u']| Tb') Q
+       ltac:(now injection lenL) ltac:(now injection lenR) mov' inv' cover'
+       (Forall_inv_tail relL) (Forall_inv_tail relR) cont) as [last [continued [sound shortcuts]]].
+     exists last. split; [exact (step _ continued)|]. split.
+     * split.
+       -- intro accepted. destruct (proj1 sound accepted) as [goal q].
+          split; [exact (NW.walk_cons Γ u u' entry goal)|exact q].
+       -- intros [[goal] q]. apply (proj2 sound). split; [|exact q].
+          exact (sq (EC.args_goal_cons_inv goal).2).
+     * intro all_shortcuts. depelim all_shortcuts. apply shortcuts. assumption.
+   + exists false. split; [apply step; constructor|]. split.
+     * split; [discriminate|]. intros [goal _]. exfalso. exact (no eq_refl goal).
+     * intro all_shortcuts. depelim all_shortcuts. apply shortcut. assumption.
+Qed.
+
 End Walk.
+
+(** The masked test of a head, read on each side of the split on the mask. *)
+Lemma template_masked_none ind md id u v :
+ declared_inductive Σ ind md id -> ind_var ind md id = None ->
+ (template_masked_compare (template_universes Σ) ind u v = Some true <->
+  PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) u v).
+Proof.
+ intros declared hv.
+ rw (TemplateConversionFoundations.TemplateConversionCase.template_universes_masked_eqb wfΣ ind md id u v declared).
+ unfold PCUICDeepNormal.iota_instance_eqb. rw hv. split.
+ - intro e. injection e as e. now apply PCUICNormalSound.normal_instance_eqb_spec in e.
+ - intro e. f_equal. now apply PCUICNormalSound.normal_instance_eqb_spec.
+Qed.
+
+Lemma template_masked_some ind md id w u v :
+ declared_inductive Σ ind md id -> ind_var ind md id = Some w ->
+ (template_masked_compare (template_universes Σ) ind u v = Some true <->
+  PCUICNormalForms.normal_form_eqb Σ (PCUICNormalForms.masked_instance w u) (PCUICNormalForms.masked_instance w v) = true).
+Proof.
+ intros declared hv.
+ rw (TemplateConversionFoundations.TemplateConversionCase.template_universes_masked_eqb wfΣ ind md id u v declared).
+ unfold PCUICDeepNormal.iota_instance_eqb. rw hv. split.
+ - intro e. now injection e.
+ - intro e. now f_equal.
+Qed.
+
+Lemma movable_tel_app_l a : forall pre b, movable_tel pre (a ++ b) = true -> movable_tel pre a = true.
+Proof.
+ induction a as [|d a ih]; intros pre b h; [reflexivity|].
+ cbn [app movable_tel] in h |- *. apply andb_true_iff in h as [h1 h2].
+ rw h1. exact (ih _ _ h2).
+Qed.
+
+Lemma movable_tel_assumptions a : forall pre, movable_tel pre a = true -> context_assumptions a = #|a|.
+Proof.
+ induction a as [|[na [b|] ty so] a ih]; intros pre h; [reflexivity|discriminate h|].
+ cbn [movable_tel decl_body] in h. apply andb_true_iff in h as [_ h].
+ cbn. f_equal. exact (ih _ h).
+Qed.
+
+Lemma args_goal_app_prefix Γ u u' tel : forall s s' tel' a a' b b',
+ #|a| = #|tel| -> #|a'| = #|tel| ->
+ EC.args_goal (Σ := Σ) Γ u u' s s' (tel ++ tel') (a ++ b) (a' ++ b') ->
+ EC.args_goal (Σ := Σ) Γ u u' s s' tel a a'.
+Proof.
+ induction tel as [|d tel ih]; intros s s' tel' a a' b b' la la' g.
+ - destruct a; [|discriminate la]. destruct a'; [|discriminate la'].
+   exact (EC.args_goal_nil Γ u u' s s').
+ - destruct a as [|x a]; [discriminate la|]. destruct a' as [|x' a']; [discriminate la'|].
+   cbn [app] in g. destruct (EC.args_goal_cons_inv g) as [e g'].
+   apply EC.args_goal_cons; [exact e|].
+   exact (ih _ _ _ _ _ _ _ ltac:(now injection la) ltac:(now injection la') g').
+Qed.
+
+Lemma template_split_telescope_relevances_subst s k tel :
+ template_split_telescope_relevances tel ->
+ template_split_telescope_relevances (subst_telescope s k tel).
+Proof.
+ unfold template_split_telescope_relevances, subst_telescope.
+ intro h. unfold mapi. generalize 0 as j. induction h as [|x l hx _ ih]; intro j; [constructor|].
+ cbn [mapi_rec]. constructor; [|exact (ih (S j))].
+ destruct x as [na [b|] ty so]; cbn in hx |- *; [intro e; discriminate e|exact hx].
+Qed.
+
+Lemma template_split_subst_products_all values tel s T :
+ subst0 values (it_mkProd_or_LetIn (List.rev tel) s T) =
+ it_mkProd_or_LetIn (List.rev (subst_telescope values 0 tel)) s
+   (subst values #|tel| T).
+Proof.
+ rw PCUICLiftSubst.subst_it_mkProd_or_LetIn PCUICAnnotatedBeta.rev_subst_telescope List.length_rev Nat.add_0_r.
+ reflexivity.
+Qed.
 
 Section Nodes.
 Context (translated : template_environment_view Σ declarations)
@@ -633,6 +797,191 @@ Proof.
    + exact (template_split_infer_bare_inductive wfΣ translated (template_universes Σ) Δ ind inst' md id declared').
    + split; [exact computed|]. split; [exact correct|].
      intro paired. apply shortcuts. exact (All2_map_inv paired).
+Qed.
+
+(** Two constructor nodes of one movable block: the masked test of the
+    instances at the head, the walk of the parameters along the movable
+    prefix, then the fields, the right ones read at the left parameters
+    (TO_REVIEW note 162). *)
+Theorem template_split_movable_constructor_node_agreement ind k inst args md id cd v n T
+ (declared : declared_constructor Σ (ind,k) md id cd)
+ (hv : ind_var ind md id = Some v)
+ (consistent : consistent_instance_ext Σ md.(ind_universes) inst)
+ (typed : typing Σ Γ (tConstruct ind k inst args) T)
+ (left : C.deep_args Σ Γ args (List.rev (cstr_telescope ind md cd inst)) n)
+ ind' k' inst' args' md' id' cd' m U
+ (declared' : declared_constructor Σ (ind',k') md' id' cd')
+ (consistent' : consistent_instance_ext Σ md'.(ind_universes) inst')
+ (common_typed : typing Σ Γ (tConstruct ind' k' inst' args') T)
+ (own : typing Σ Δ (tConstruct ind' k' inst' args') U)
+ (right : C.deep_args Σ Δ args' (List.rev (cstr_telescope ind' md' cd' inst')) m)
+ (bounded : csize left + csize right <= comparison_forest_size evidence.1) :
+ exists answer, graph body (split_neutral (trans_local Γ) (trans_local Δ)
+   (trans (tConstruct ind k inst args)) (trans (tConstruct ind' k' inst' args'))) (Some answer) /\
+   (answer = true <->
+     template_global_head_agree Σ (Ast.tConstruct ind k inst) (Ast.tConstruct ind' k' inst') /\
+     ∥ conv_ctx_inst (fun Ξ a b A => convSpec0 typing Σ Ξ a b A) Γ args
+         (firstn md.(ind_npars) args ++ skipn md.(ind_npars) args')
+         (List.rev (cstr_telescope ind md cd inst)) ∥).
+Proof.
+ apply template_split_global_node_agreement; [reflexivity|reflexivity|].
+ intros [family [index _]]. subst ind' k'.
+ destruct (PCUICGlobalEnv.declared_constructor_inj
+   (PCUICTyping.declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared)
+   (PCUICTyping.declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared'))
+   as [-> [-> <-]].
+ pose proof (npars := onNpars (PCUICWeakeningEnvTyp.on_declared_inductive (proj1 declared)).1).
+ pose proof (m0 := ind_movable_tel ind md id (PCUICChainCollapse.ind_var_movable _ _ _ _ hv).1).
+ unfold app_context in m0. rw List.rev_app_distr in m0.
+ pose proof (movP := movable_tel_app_l _ _ _ m0).
+ pose proof (lenP := movable_tel_assumptions _ _ movP).
+ rw context_assumptions_rev List.length_rev in lenP.
+ assert (ca : forall w, context_assumptions (List.rev (subst_instance w md.(ind_params))) =
+   #|List.rev (subst_instance w md.(ind_params))|).
+ { intro w. rw context_assumptions_rev List.length_rev context_assumptions_subst_instance subst_instance_length.
+   exact lenP. }
+ assert (split_tel : forall w, List.rev (cstr_telescope ind md cd w) =
+   List.rev (subst_instance w md.(ind_params)) ++ List.rev (subst_instance w cd.(cstr_args))).
+ { intro w. unfold cstr_telescope, app_context. apply List.rev_app_distr. }
+ assert (tel : forall w, List.rev (cstr_telescope ind md cd w) =
+   subst_telescope [] 0 (subst_instance w (List.rev md.(ind_params) ++ List.rev cd.(cstr_args)))).
+ { intro w. rw PCUICCtxInst.subst_telescope_empty PCUICUnivSubstitutionConv.subst_instance_app
+     -!PCUICUnivSubst.rev_subst_instance. apply split_tel. }
+ destruct (PCUICConstructorObserver.constructor_at_parameterized_family (wfΣ := wfΣ) declared typed) as [_ [countL famL]].
+ destruct (PCUICConstructorObserver.constructor_at_parameterized_family (wfΣ := wfΣ) declared' common_typed) as [_ [countR famR]].
+ pose proof (ctxL := PCUICComputationalNormalSound.ComputationalSoundness.constructor_telescope_typing wfΣ declared typed).
+ pose proof (ctxR := PCUICComputationalNormalSound.ComputationalSoundness.constructor_telescope_typing wfΣ declared' common_typed).
+ pose proof (localL := conv_boundary_cstr_telescope (wfΣ := wfΣ) (typing_wf_local typed) declared consistent).
+ pose proof (localR := conv_boundary_cstr_telescope (wfΣ := wfΣ) (typing_wf_local own) declared' consistent').
+ (* the parameters are related by the chain of the two family types *)
+ pose proof (sortL := conv_boundary_cstr_type_sorting (wfΣ := wfΣ) (typing_wf_local typed) declared consistent ctxL).
+ pose proof (sortR := conv_boundary_cstr_type_sorting (wfΣ := wfΣ) (typing_wf_local common_typed) declared' consistent' ctxR).
+ unfold cstr_node_type in sortL, sortR. rw npars in sortL sortR.
+ pose proof (chain := PCUICConversionChain.chain_trans
+   (PCUICAnnotatedTypingUnique.typing_unique wfΣ Γ _ _ _ famL typed)
+   (PCUICAnnotatedTypingUnique.typing_unique wfΣ Γ _ _ _ common_typed famR)).
+ destruct (EC.ind_nodes_goal wfΣ hNorm hInj (proj1 declared) hv sortL sortR chain) as [_ goal0].
+ unfold ind_declared_telescope, app_context in goal0. rw List.rev_app_distr in goal0.
+ assert (lenL : #|firstn md.(ind_npars) args| = #|List.rev md.(ind_params)|).
+ { rw countL List.length_rev -npars. exact lenP. }
+ assert (lenR : #|firstn md.(ind_npars) args'| = #|List.rev md.(ind_params)|).
+ { rw countR List.length_rev -npars. exact lenP. }
+ pose proof (goalP := args_goal_app_prefix Γ inst inst' _ _ _ _ _ _ _ _ lenL lenR goal0).
+ (* the walk *)
+ assert (cover0 : NW.args_cover (Σ := Σ) Γ Δ inst inst' (fun bl br => bl = csize left /\ br = csize right)
+   [] [] (List.rev md.(ind_params) ++ List.rev cd.(cstr_args)) args args').
+ { intros bl br [-> ->]. split.
+   - destruct (NW.deep_args_transport _ _ _ _ _ (tel inst) left) as [l' e]. exists n, l'.
+     rw e. apply Nat.le_refl.
+   - destruct (NW.deep_args_transport _ _ _ _ _ (tel inst') right) as [r' e]. exists m, r'.
+     rw e. apply Nat.le_refl. }
+ assert (cover : NW.args_cover (Σ := Σ) Γ Δ inst inst' (fun bl br => bl = csize left /\ br = csize right)
+   [] [] (List.rev md.(ind_params) ++ List.rev cd.(cstr_args))
+   (firstn md.(ind_npars) args ++ skipn md.(ind_npars) args)
+   (firstn md.(ind_npars) args' ++ skipn md.(ind_npars) args')).
+ { rw !firstn_skipn. exact cover0. }
+ assert (inv : NW.walk_inv (Σ := Σ) Γ [] [] []).
+ { intros j l e. destruct j; discriminate e. }
+ assert (relL : template_movable_relevances inst (List.rev md.(ind_params))).
+ { apply (template_movable_relevances_typed Γ).
+   rw -PCUICUnivSubst.rev_subst_instance List.rev_involutive.
+   unfold cstr_telescope in localL. rw app_context_assoc in localL.
+   exact (wf_local_app_l _ _ _ localL). }
+ assert (relR : template_movable_relevances inst' (List.rev md.(ind_params))).
+ { apply (template_movable_relevances_typed Δ).
+   rw -PCUICUnivSubst.rev_subst_instance List.rev_involutive.
+   unfold cstr_telescope in localR. rw app_context_assoc in localR.
+   exact (wf_local_app_l _ _ _ localR). }
+ assert (fields : forall xs, ctx_inst (typing Σ) Γ (firstn md.(ind_npars) args ++ xs)
+     (List.rev (cstr_telescope ind md cd inst)) ->
+   ctx_inst (typing Σ) Γ xs
+     (subst_telescope (List.rev (firstn md.(ind_npars) args)) 0 (List.rev cd.(cstr_args))@[inst])).
+ { intros xs c. rw split_tel in c.
+   assert (caL : context_assumptions (List.rev (subst_instance inst md.(ind_params))) =
+     #|firstn md.(ind_npars) args|).
+   { rw ca lenL !List.length_rev subst_instance_length. reflexivity. }
+   destruct (PCUICCtxInst.ctx_inst_app_split caL c) as [s0 [ms c']].
+   rw (PCUICFieldRetyping.make_context_subst_no_let _ _ _ _ (ca inst) ms) app_nil_r in c'.
+   rw -PCUICUnivSubst.rev_subst_instance. exact c'. }
+ set (Q := ∥ conv_ctx_inst (fun Ξ a b A => convSpec0 typing Σ Ξ a b A) Γ
+   (skipn md.(ind_npars) args) (skipn md.(ind_npars) args')
+   (subst_telescope (List.rev (firstn md.(ind_npars) args)) 0 (List.rev cd.(cstr_args))@[inst]) ∥).
+ destruct (template_split_movable_prefix_walk Γ Δ inst inst' contexts _ _ bounded
+   (List.rev md.(ind_params)) [] [] []
+   (firstn md.(ind_npars) args) (firstn md.(ind_npars) args')
+   (skipn md.(ind_npars) args) (skipn md.(ind_npars) args')
+   (List.rev cd.(cstr_args))
+   (subst_instance inst id.(ind_sort)) (subst_instance inst (cstr_concl ind.(inductive_mind) md ind.(inductive_ind) cd))
+   (subst_instance inst' id.(ind_sort)) (subst_instance inst' (cstr_concl ind.(inductive_mind) md ind.(inductive_ind) cd))
+   Q lenL lenR movP inv cover relL relR) as [answer [computed [correct shortcuts]]].
+ { intros X Y cov.
+   rw !List.rev_append_rev !app_nil_r in cov |- *.
+   destruct (cov _ _ (conj eq_refl eq_refl)) as [[n' [wl hl]] [m' [wr hr]]].
+   assert (wfP : forall Θ w, wf_local Σ (Θ ,,, cstr_telescope ind md cd w) ->
+     wf_local Σ (Θ ,,, md.(ind_params)@[w] ,,, List.rev (List.rev cd.(cstr_args))@[w])).
+   { intros Θ w h. rw -PCUICUnivSubst.rev_subst_instance List.rev_involutive.
+     unfold cstr_telescope in h. rw app_context_assoc in h. exact h. }
+   pose proof (ctxL0 := ctxL). rw split_tel in ctxL0.
+   destruct (PCUICCtxInst.ctx_inst_app_inv ctxL0) as [dom _].
+   rw ca !List.length_rev subst_instance_length -lenP npars in dom.
+   destruct (PCUICCtxInst.conv_ctx_inst_subslet (wfΣ := wfΣ)
+     (wf_local_app_l _ _ _ (wfP _ _ localL)) (PCUICCtxInst.conv_ctx_inst_refl_typed dom))
+     as [_ [s0 [s1 [cs0 [cs1 sub]]]]].
+   assert (es : forall s2, PCUICContextSubst.context_subst (md.(ind_params)@[inst]) (firstn md.(ind_npars) args) s2 ->
+     s2 = List.rev (firstn md.(ind_npars) args)).
+   { intros s2 cs. assert (mk : PCUICContextSubst.make_context_subst (List.rev (md.(ind_params)@[inst])) (firstn md.(ind_npars) args) [] = Some s2).
+     { apply PCUICContextSubst.make_context_subst_spec_inv. rw List.rev_involutive. exact cs. }
+     rw (PCUICFieldRetyping.make_context_subst_no_let _ _ _ _ (ca inst) mk) app_nil_r. reflexivity. }
+   rw (es _ cs0) (es _ cs1) in sub.
+   destruct (PCUICConstructorComparison.construct_field_alignment (sq wfΣ) (sq hInj) (sq hNorm)
+     declared (sq typed) (sq common_typed)) as [[_ alignedT]].
+   pose proof (ctxA := PCUICComputationalNormalSound.ComputationalSoundness.constructor_telescope_typing wfΣ declared alignedT).
+   pose proof (relF := template_split_telescope_relevances_subst
+     (List.rev (firstn md.(ind_npars) args')) 0 _
+     (template_split_telescope_relevances_typed (List.rev cd.(cstr_args))@[inst'] (Δ ,,, md.(ind_params)@[inst'])
+       (wfP _ _ localR))).
+   assert (boundW : csize wl + csize wr <= comparison_forest_size evidence.1).
+   { unfold NW.csize in hl, hr. change (csize wl <= csize left) in hl.
+     change (csize wr <= csize right) in hr. lia. }
+   destruct (template_split_declared_prefix_agreement wfΣ hInj hNorm declarations Γ Δ contexts evidence earlier_values
+     (List.rev cd.(cstr_args))@[inst] (md.(ind_params)@[inst])
+     (List.rev (firstn md.(ind_npars) args)) (List.rev (firstn md.(ind_npars) args))
+     _ _ n' m' _ wl wr
+     (subst_instance inst id.(ind_sort))
+     (lift #|List.rev (firstn md.(ind_npars) args)| #|(List.rev cd.(cstr_args))@[inst]| X)
+     (subst_instance inst' id.(ind_sort)) Y
+     (sq sub) (sq (wfP _ _ localL)) (sq (fields _ ctxA)) relF boundW)
+     as [k0 [comp [corr shorts]]].
+   rw template_split_subst_products_all (PCUICLiftSubst.simpl_subst_k _ _ _ _ eq_refl) in comp.
+   exists k0. split; [exact comp|]. split; [exact corr|exact shorts]. }
+ rw -!tel !List.rev_involutive !firstn_skipn in computed.
+ eexists _, _, answer. split.
+ - exact (template_split_infer_bare_constructor wfΣ translated (template_universes Σ) Γ ind k inst md id cd declared consistent).
+ - split.
+   + exact (template_split_infer_bare_constructor wfΣ translated (template_universes Σ) Δ ind k inst' md id cd declared' consistent').
+   + split; [exact computed|].
+     assert (ctxL' : ctx_inst (typing Σ) Γ (firstn md.(ind_npars) args ++ skipn md.(ind_npars) args)
+       (List.rev (cstr_telescope ind md cd inst))) by (rw firstn_skipn; exact ctxL).
+     split.
+     * split.
+       -- intro yes. destruct (proj1 correct yes) as [_ [q]]. apply sq.
+          enough (h : conv_ctx_inst (fun Ξ a b A => convSpec0 typing Σ Ξ a b A) Γ
+            (firstn md.(ind_npars) args ++ skipn md.(ind_npars) args)
+            (firstn md.(ind_npars) args ++ skipn md.(ind_npars) args')
+            (List.rev (cstr_telescope ind md cd inst))) by (rw firstn_skipn in h; exact h).
+          refine (conv_ctx_inst_impl (PCUICNormalSound.conv_ctx_inst_of_conv_pairs wfΣ Γ _ _ _ ctxL' _) (fun _ _ _ d => d.1)).
+          apply All2_app.
+          ++ apply All2_refl. intros a T0 h. apply conv_Refl. exact h.
+          ++ refine (All2_impl (conv_ctx_inst_All2 q) _). intros a b [A0 c] T0 h. exact (PCUICNormalSound.conversion_retype wfΣ c h).
+       -- intros [full]. apply (proj2 correct). split; [exact (sq goalP)|].
+          assert (full' : conv_ctx_inst (fun Ξ a b A => convSpec0 typing Σ Ξ a b A) Γ
+            (firstn md.(ind_npars) args ++ skipn md.(ind_npars) args)
+            (firstn md.(ind_npars) args ++ skipn md.(ind_npars) args')
+            (List.rev (cstr_telescope ind md cd inst))) by (rw firstn_skipn; exact full).
+          destruct (All2_app_inv _ _ _ _ _ _ _ eq_refl (conv_ctx_inst_All2 full')) as [_ rest].
+          apply sq. refine (conv_ctx_inst_impl (PCUICNormalSound.conv_ctx_inst_of_conv_pairs wfΣ Γ _ _ _ (fields _ ctxL') _) (fun _ _ _ d => d.1)).
+          refine (All2_impl rest _). intros a b [A0 c] T0 h. exact (PCUICNormalSound.conversion_retype wfΣ c h).
+     * intro paired. apply shortcuts. rw !firstn_skipn. exact (All2_map_inv paired).
 Qed.
 
 End Nodes.
