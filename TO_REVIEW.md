@@ -16260,3 +16260,97 @@ target instance is equal, under the constraints of the instances
 `u`, `u'`, to the closed instance of the index type. `index_agree` then
 relates the two readings by `conv_UpI` instead of syntactic equality. Not
 yet implemented: see the HANDOFF of this session.
+
+## 171. STOP: phase 1 constructor alignment fails with a coercion in a declared index (open, to review, 2026-11-13)
+
+The plan of 170.3 does not hold. Its claim was that the target instance
+of a coercion in a declared index is equal, under the constraints of the
+instances, to the closed instance of the index type. That holds at the
+Covariant and Invariant positions of the coerced inductive. It fails at
+its Irrelevant positions. `index_agree`, and with it
+`ctor_align_parts` (phase 1, `PCUICErasedFieldRetyping.v`), is then
+false, not just unproved. Nothing was changed in Rocq for this note.
+
+### 171.1 Why the Irrelevant positions are free
+
+`conv_Ind` compares instances by equality. Two node types of a movable
+block that has a variance still convert across its Irrelevant positions,
+through a lift. `conv_up_Ind` compares by `cmp_universe_instance_variance
+(eq_universe Σ)`, which is `True` at `Irrelevant`, and `conv_up_refl`
+removes the lift between equal sorts:
+
+    J@{a,b} ≡ tUp s s (J@{a,b}) ≡ J@{a',b}        (s = ind_sort J @ [a,b] = ind_sort J @ [a',b])
+
+when `a` is Irrelevant and the sort of `J` does not mention `a`. The rules
+for `tUpI` (`conv_UpI`, `conv_upI_refl`, `conv_upI_upI`, `type_UpI` through
+`cmp_universe_instance_cov`) all compare the Irrelevant positions by
+equality (167.5 RULED, 168.2). Of the coercion rules, only
+`conv_upI_construct` drops the instance, and only when the body is a
+constructor.
+
+### 171.2 Counterexample
+
+- `J@{a b}` : `Type@{b}`, no parameters, no indices, one constructor
+  `jmk : J`, `ind_variance = Some [Irrelevant; Covariant]`. It is movable,
+  so `ind_cov J = Some [Irrelevant; Covariant]`.
+- A global level `g` with `Set <= g`.
+- `I@{l}`, `ind_variance = Some [Irrelevant]`, no parameters, one index of
+  type `J@{Set,g}`, one constructor
+
+      mk : forall (f : J@{Set,Set}), I (tUpI J {l,Set} {l,g} [] (tRel 0))
+
+  The field `f` is typed at `J@{l,Set}` by 171.1. The coercion is
+  well typed: `cmp_universe_instance_cov` holds, with `l = l` at Irrelevant
+  and `Set <= g` at Covariant. Its type `J@{l,g}` converts to the index
+  type `J@{Set,g}` by 171.1.
+- Movability of `I`: the index entry erases to the closed node
+  `J@{Set,g}` (`entry_movable`, `other_entry`). The field erases to the
+  closed node `J@{Set,Set}` (`field_ok`). The index erases to `tRel 0`
+  with `0 < 1` (`index_ok` by `first_order`). So `ind_var I = Some
+  [Irrelevant]`, and the level `l` does not occur in the erasure of the
+  constructor at all.
+
+Take `u = {l1}`, `u' = {l2}`, `l1 <> l2`. `conv_up_Ind` relates
+`tUp _ _ (I@{l1} [x1])` to `I@{l2} [x1]`, where
+`x1 = tUpI J {l1,Set} {l1,g} [] f` (`up_shape_id`). Both nodes are typed,
+since `x1 : J@{Set,g}` at either instance. The constructor read at `l2` has
+the index `x2 = tUpI J {l2,Set} {l2,g} [] f`. `ctor_align_parts` concludes
+`rconv x1 x2`. No rule derives this:
+- `conv_UpI` needs `{l1,..} = {l2,..}`.
+- `conv_upI_refl` needs `Set = g`.
+- `conv_upI_upI` keeps the Irrelevant level through `type_UpI`.
+- `conv_upI_construct` needs a constructor body, and `f` is a variable.
+
+Both are normal and differ only in an instance. So `mk@{l1} f`, raised to
+`I@{l2} [x1]`, has no constructor reading at `l2` of that type. This is
+the phase 1 field retyping against coercions in constructor indices that
+the task named as a STOP.
+
+### 171.3 What still holds
+
+- `no_lift_at_atom` at a variable (`X = tRel`). A coercion is typed at
+  a node, and a node is not chain related to a variable (`lagree_core`
+  with `hInj` and `deep_whne_not_ind`; `lagree_var` by `lift_core`). Its
+  consumers `app_arg_literal` and `app_arg_literal_tel` only use this case.
+- At the Covariant and Invariant positions, the argument of 170.3 goes
+  through (on paper, not in Rocq). The two readings of an index are typed
+  at the same entry type at `u'`: one by the node's walk, one by the
+  constructor's walk at `u'`. A chain between two nodes of `J` gives
+  equality at the non-Irrelevant positions (`lagree_var` uses
+  `eq_universe` at Covariant). The same holds for the source instances,
+  through the field (the same term at both readings) or through
+  `hpar` for a parameter.
+
+### 171.4 Possible repairs (for the user; none applied)
+
+1. `ind_cov i mdecl idecl = None` when the variance has an `Irrelevant`
+   position: no coercion at a block with an irrelevant level. This changes
+   168.1 (decided, to review, not ruled). With it, 171.3 covers every
+   position, and the weakened internal conclusion of 170.3 should be
+   provable. Lean has no irrelevant variance, so nothing Lean needs is lost.
+2. `conv_UpI`, `conv_upI_refl` and the coercion's `type_UpI` compare
+   Irrelevant positions freely. This reverses 167.5 (RULED: instances
+   compared by equality).
+3. `index_ok` rejects an index containing a coercion. The test then
+   reads more than the erasure, and the Template mirror `p_index_ok` stops
+   being exact (rejected in 170.3).
