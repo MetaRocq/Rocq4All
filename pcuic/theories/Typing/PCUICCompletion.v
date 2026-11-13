@@ -379,6 +379,10 @@ Section Helpers.
     cmp_universe_instance_variance (eq_universe Σx ) v u u'.
   Proof using cf Σ0 φ Σ' ext. destruct ext; trivial. Qed.
 
+  Lemma cuicov_cp v u u' :
+    cmp_universe_instance_cov Σ v u u' -> cmp_universe_instance_cov Σx v u u'.
+  Proof using cf Σ0 φ Σ' ext. destruct ext; trivial. Qed.
+
   Lemma cui_cp u u' :
     cmp_universe_instance (eq_universe Σ ) u u' ->
     cmp_universe_instance (eq_universe Σx ) u u'.
@@ -438,7 +442,7 @@ Create HintDb cp.
 #[local] Hint Resolve lt_cp wfl_cp odt_cp odb_cp ctxi_cp csc_cp cbt_cp
   prim_cp isrel_cp isirrel_cp all3_cp conv_ctx_inst_cp
   conv_predicate_cp conv_branches_cp conv_mfixpoint_cp conv_mfixpoint_up_cp conv_prims_cp
-  wfsort_cp wfuniv_cp cie_cp csort_cp lsort_cp cui_cp cuiv_cp
+  wfsort_cp wfuniv_cp cie_cp csort_cp lsort_cp cui_cp cuiv_cp cuicov_cp
   wffix_cp wfcofix_cp fixg_cp   cofixg_cp obs_cp
   dcase_cp dconst_cp dctor_cp dproj_cp primc_cp : cp.
 
@@ -483,6 +487,8 @@ Proof.
   - eapply type_Raise; eauto with cp.
   - eapply type_Lower; eauto with cp.
   - eapply type_UpA; eauto with cp.
+  (* a covariant block declares a variance, so it is the completed block *)
+  - eapply type_UpI; eauto with cp; eapply completes_inductive_variance; [eassumption|eassumption|now eapply ind_cov_variance].
   (* --- the 30 convSpec0 constructors --------------------------------- *)
   - eapply conv_Trans; eauto with cp.
   - eapply conv_Sym; eauto with cp.
@@ -542,6 +548,11 @@ Proof.
   - eapply conv_up_Ind; eauto with cp.
     eapply completes_inductive_variance; eassumption.
   - eapply conv_Construct_irr; eauto with cp.
+  - eapply conv_UpI; eauto with cp; eapply completes_inductive_variance; [eassumption|eassumption|now eapply ind_cov_variance].
+  - eapply conv_upI_construct; eauto with cp.
+  - eapply conv_upI_case; eauto with cp; eapply completes_inductive_variance; [eassumption|eassumption|now eapply ind_cov_variance].
+  - eapply conv_upI_refl; eauto with cp; eapply completes_inductive_variance; [eassumption|eassumption|now eapply ind_cov_variance].
+  - eapply conv_upI_upI; eauto with cp.
 Qed.
 
 

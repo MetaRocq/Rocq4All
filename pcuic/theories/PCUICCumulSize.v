@@ -281,15 +281,15 @@ Section ConversionSize.
                     (mx (tsize _ _ _ _ ht) (mx (tsize _ _ _ _ ht')
                        (conv_ctx_inst_size
                           (fun _ _ _ _ c => convSpec0_size c) ha))))
-    (* 45 *) | conv_UpI _ _ _ _ _ _ _ _ _ _ _ _ _ ht ht' _ _ ha hb =>
+    (* 45 *) | conv_UpI _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ht ht' _ _ ha hb =>
                  S (mx (tsize _ _ _ _ ht) (mx (tsize _ _ _ _ ht')
                     (mx (conv_ctx_inst_size (fun _ _ _ _ c => convSpec0_size c) ha)
                         (convSpec0_size hb))))
     (* 46 *) | conv_upI_construct _ _ _ _ _ _ _ _ _ _ _ _ _ ht ht' =>
                  S (mx (tsize _ _ _ _ ht) (tsize _ _ _ _ ht'))
-    (* 47 *) | conv_upI_case _ _ _ _ _ _ _ _ _ _ _ ht ht' =>
+    (* 47 *) | conv_upI_case _ _ _ _ _ _ _ _ _ _ _ _ _ ht ht' =>
                  S (mx (tsize _ _ _ _ ht) (tsize _ _ _ _ ht'))
-    (* 48 *) | conv_upI_refl _ _ _ _ _ _ _ _ _ _ ht ht' =>
+    (* 48 *) | conv_upI_refl _ _ _ _ _ _ _ _ _ _ _ _ ht ht' =>
                  S (mx (tsize _ _ _ _ ht) (tsize _ _ _ _ ht'))
     (* 49 *) | conv_upI_upI _ _ _ _ _ _ _ _ ht ht' =>
                  S (mx (tsize _ _ _ _ ht) (tsize _ _ _ _ ht'))
@@ -2045,8 +2045,9 @@ Section CombinedInd.
           (tConstruct i k u' (pars' ++ fields')) T) ->
 
     (* C45. conv_UpI *)
-    (forall Γ i u u' w w' args args' t t' T mdecl idecl,
+    (forall Γ i u u' w w' args args' t t' T mdecl idecl v,
         declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some v ->
         Σ ;;; Γ |- tUpI i u u' args t : T -> Ptyping Γ (tUpI i u u' args t) T ->
         Σ ;;; Γ |- tUpI i w w' args' t' : T -> Ptyping Γ (tUpI i w w' args' t') T ->
         cmp_universe_instance (eq_universe Σ) u w ->
@@ -2070,8 +2071,9 @@ Section CombinedInd.
                                 ++ ctor_up_fields i mdecl cdecl u u' pars fields)) T) ->
 
     (* C47. conv_upI_case *)
-    (forall Γ ci p c brs u u' args mdecl idecl T,
+    (forall Γ ci p c brs u u' args mdecl idecl T v,
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        ind_cov ci.(ci_ind) mdecl idecl = Some v ->
         Σ ;;; Γ |- tCase ci p (tUpI ci.(ci_ind) u u' args c) brs : T ->
         Ptyping Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T ->
         Σ ;;; Γ |- tCase ci (case_down_predicate ci mdecl u u' args p) c
@@ -2083,8 +2085,9 @@ Section CombinedInd.
                     (case_down_branches ci mdecl idecl u u' args brs)) T) ->
 
     (* C48. conv_upI_refl *)
-    (forall Γ i u u' args t mdecl idecl T,
+    (forall Γ i u u' args t mdecl idecl T v,
         declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some v ->
         cmp_universe_instance (eq_universe Σ) u u' ->
         Σ ;;; Γ |- tUpI i u u' args t : T -> Ptyping Γ (tUpI i u u' args t) T ->
         Σ ;;; Γ |- t : T -> Ptyping Γ t T ->

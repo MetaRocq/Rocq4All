@@ -1144,6 +1144,10 @@ Definition ind_cov (i : inductive) (mdecl : mutual_inductive_body)
     (idecl : one_inductive_body) : option (list Variance.t) :=
   if ind_cov_movable i mdecl idecl then mdecl.(ind_variance) else None.
 
+Lemma ind_cov_variance i mdecl idecl v :
+  ind_cov i mdecl idecl = Some v -> mdecl.(ind_variance) = Some v.
+Proof. unfold ind_cov. now destruct ind_cov_movable. Qed.
+
 Definition cmp_universe_variance_cov (eq leq : Universe.t -> Universe.t -> Prop) v u u' :=
   match v with
   | Variance.Covariant => leq u u'
@@ -1955,8 +1959,9 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
 (* The covariant coercion node (TO_REVIEW note 167).  Congruence: the
    instances are compared by equality, the arguments along the source
    telescope, the bodies at the source node type. *)
-| conv_UpI : forall i u u' w w' args args' t t' T mdecl idecl,
+| conv_UpI : forall i u u' w w' args args' t t' T mdecl idecl v,
     declared_inductive Σ i mdecl idecl ->
+    ind_cov i mdecl idecl = Some v ->
     typing Σ Γ (tUpI i u u' args t) T ->
     typing Σ Γ (tUpI i w w' args' t') T ->
     cmp_universe_instance (eq_universe Σ) u w ->
@@ -1979,8 +1984,9 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
                                 ++ ctor_up_fields i mdecl cdecl u u' pars fields) : T
 
 (* A match on a coercion matches on the body at the source instance. *)
-| conv_upI_case : forall ci p c brs u u' args mdecl idecl T,
+| conv_upI_case : forall ci p c brs u u' args mdecl idecl T v,
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    ind_cov ci.(ci_ind) mdecl idecl = Some v ->
     typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T ->
     typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
                    (case_down_branches ci mdecl idecl u u' args brs)) T ->
@@ -1989,8 +1995,9 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
                     (case_down_branches ci mdecl idecl u u' args brs) : T
 
 (* A coercion between equal instances is the identity. *)
-| conv_upI_refl : forall i u u' args t mdecl idecl T,
+| conv_upI_refl : forall i u u' args t mdecl idecl T v,
     declared_inductive Σ i mdecl idecl ->
+    ind_cov i mdecl idecl = Some v ->
     cmp_universe_instance (eq_universe Σ) u u' ->
     typing Σ Γ (tUpI i u u' args t) T ->
     typing Σ Γ t T ->
@@ -2579,8 +2586,9 @@ Section ConvSpec0IndAll.
           T) ->
 
     (* 45. conv_UpI *)
-    (forall Γ i u u' w w' args args' t t' T mdecl idecl,
+    (forall Γ i u u' w w' args args' t t' T mdecl idecl v,
         declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some v ->
         typing Σ Γ (tUpI i u u' args t) T ->
         typing Σ Γ (tUpI i w w' args' t') T ->
         cmp_universe_instance (eq_universe Σ) u w ->
@@ -2601,8 +2609,9 @@ Section ConvSpec0IndAll.
                                 ++ ctor_up_fields i mdecl cdecl u u' pars fields)) T) ->
 
     (* 47. conv_upI_case *)
-    (forall Γ ci p c brs u u' args mdecl idecl T,
+    (forall Γ ci p c brs u u' args mdecl idecl T v,
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        ind_cov ci.(ci_ind) mdecl idecl = Some v ->
         typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T ->
         typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
                        (case_down_branches ci mdecl idecl u u' args brs)) T ->
@@ -2611,8 +2620,9 @@ Section ConvSpec0IndAll.
                     (case_down_branches ci mdecl idecl u u' args brs)) T) ->
 
     (* 48. conv_upI_refl *)
-    (forall Γ i u u' args t mdecl idecl T,
+    (forall Γ i u u' args t mdecl idecl T v,
         declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some v ->
         cmp_universe_instance (eq_universe Σ) u u' ->
         typing Σ Γ (tUpI i u u' args t) T ->
         typing Σ Γ t T ->
@@ -2706,10 +2716,10 @@ Section ConvSpec0IndAll.
       | na sA sB A B na' sA' sB' A' B' s s' f a Hj HB Ha Hc Hh Hr (* 42 upA_beta *)
       | i u u' args args' mdecl idecl v s' Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He (* 43 up_Ind *)
       | i k u u' pars pars' fields fields' mdecl idecl cdecl v T Hw Hd Hv Hu Hu' Hc Hl Hl' Ht Ht' Ha (* 44 Construct_irr *)
-      | i u u' w w' args args' t t' T mdecl idecl Hd Ht Ht' Hc Hc' Ha Hb (* 45 UpI *)
+      | i u u' w w' args args' t t' T mdecl idecl v Hd Hv Ht Ht' Hc Hc' Ha Hb (* 45 UpI *)
       | i k u u' args pars fields mdecl idecl cdecl T Hd Hl Ht Ht'  (* 46 upI_construct *)
-      | ci p c brs u u' args mdecl idecl T Hd Ht Ht'             (* 47 upI_case *)
-      | i u u' args t mdecl idecl T Hd Hc Ht Ht'                 (* 48 upI_refl *)
+      | ci p c brs u u' args mdecl idecl T v Hd Hv Ht Ht'       (* 47 upI_case *)
+      | i u u' args t mdecl idecl T v Hd Hv Hc Ht Ht'           (* 48 upI_refl *)
       | i u u' u'' args args' t T Ht Ht'                         (* 49 upI_upI *)
       ].
 
@@ -2928,7 +2938,7 @@ Section ConvSpec0IndAll.
                             (r, aux _ _ _ _ r) (aux' _ _ _ cc)). }
                  { exact (conv_ctx_inst_def _ _ na sd b ty inst inst' _
                             (aux' _ _ _ cc)). } }
-    (* 45 *) - refine (XUpI Γ i u u' w w' args args' t t' T mdecl idecl Hd Ht Ht' Hc Hc' _
+    (* 45 *) - refine (XUpI Γ i u u' w w' args args' t t' T mdecl idecl v Hd Hv Ht Ht' Hc Hc' _
                         (Hb , aux _ _ _ _ Hb)).
                { clear -Ha aux. revert Ha.
                  generalize args, args', (List.rev (ind_telescope mdecl idecl u)).
@@ -2941,8 +2951,8 @@ Section ConvSpec0IndAll.
                  { exact (conv_ctx_inst_def _ _ na sd b ty inst inst' _
                             (aux' _ _ _ cc)). } }
     (* 46 *) - exact (XupIconstruct Γ i k u u' args pars fields mdecl idecl cdecl T Hd Hl Ht Ht').
-    (* 47 *) - exact (XupIcase Γ ci p c brs u u' args mdecl idecl T Hd Ht Ht').
-    (* 48 *) - exact (XupIrefl Γ i u u' args t mdecl idecl T Hd Hc Ht Ht').
+    (* 47 *) - exact (XupIcase Γ ci p c brs u u' args mdecl idecl T v Hd Hv Ht Ht').
+    (* 48 *) - exact (XupIrefl Γ i u u' args t mdecl idecl T v Hd Hv Hc Ht Ht').
     (* 49 *) - exact (XupIupI Γ i u u' u'' args args' t T Ht Ht').
   Defined.
 
@@ -3538,8 +3548,9 @@ Section ConvSpec0Rect.
                      Hw Hd Hv Hu Hu' Hc Hl Hl' Ht Ht' Ha)) ->
 
     (* 45. conv_UpI *)
-    (forall Γ i u u' w w' args args' t t' T mdecl idecl
+    (forall Γ i u u' w w' args args' t t' T mdecl idecl v
         (Hd : declared_inductive Σ i mdecl idecl)
+        (Hv : ind_cov i mdecl idecl = Some v)
         (Ht : typing Σ Γ (tUpI i u u' args t) T)
         (Ht' : typing Σ Γ (tUpI i w w' args' t') T)
         (Hc : cmp_universe_instance (eq_universe Σ) u w)
@@ -3548,8 +3559,8 @@ Section ConvSpec0Rect.
                 (List.rev (ind_telescope mdecl idecl u)))
         (Hb : convS Γ t t' (tInd i u args)),
         conv_ctx_inst_dep PConv _ _ _ Ha -> P _ _ _ _ Hb ->
-        P _ _ _ _ (@conv_UpI cf gc typing Σ Γ i u u' w w' args args' t t' T mdecl idecl
-                     Hd Ht Ht' Hc Hc' Ha Hb)) ->
+        P _ _ _ _ (@conv_UpI cf gc typing Σ Γ i u u' w w' args args' t t' T mdecl idecl v
+                     Hd Hv Ht Ht' Hc Hc' Ha Hb)) ->
 
     (* 46. conv_upI_construct *)
     (forall Γ i k u u' args pars fields mdecl idecl cdecl T
@@ -3562,20 +3573,22 @@ Section ConvSpec0Rect.
                      Hd Hl Ht Ht')) ->
 
     (* 47. conv_upI_case *)
-    (forall Γ ci p c brs u u' args mdecl idecl T
+    (forall Γ ci p c brs u u' args mdecl idecl T v
         (Hd : declared_inductive Σ ci.(ci_ind) mdecl idecl)
+        (Hv : ind_cov ci.(ci_ind) mdecl idecl = Some v)
         (Ht : typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T)
         (Ht' : typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
                        (case_down_branches ci mdecl idecl u u' args brs)) T),
-        P _ _ _ _ (@conv_upI_case cf gc typing Σ Γ ci p c brs u u' args mdecl idecl T Hd Ht Ht')) ->
+        P _ _ _ _ (@conv_upI_case cf gc typing Σ Γ ci p c brs u u' args mdecl idecl T v Hd Hv Ht Ht')) ->
 
     (* 48. conv_upI_refl *)
-    (forall Γ i u u' args t mdecl idecl T
+    (forall Γ i u u' args t mdecl idecl T v
         (Hd : declared_inductive Σ i mdecl idecl)
+        (Hv : ind_cov i mdecl idecl = Some v)
         (Hc : cmp_universe_instance (eq_universe Σ) u u')
         (Ht : typing Σ Γ (tUpI i u u' args t) T)
         (Ht' : typing Σ Γ t T),
-        P _ _ _ _ (@conv_upI_refl cf gc typing Σ Γ i u u' args t mdecl idecl T Hd Hc Ht Ht')) ->
+        P _ _ _ _ (@conv_upI_refl cf gc typing Σ Γ i u u' args t mdecl idecl T v Hd Hv Hc Ht Ht')) ->
 
     (* 49. conv_upI_upI *)
     (forall Γ i u u' u'' args args' t T
@@ -3658,10 +3671,10 @@ Section ConvSpec0Rect.
       | na sA sB A B na' sA' sB' A' B' s s' f a Hj HB Ha Hc Hh Hr (* 42 upA_beta *)
       | i u u' args args' mdecl idecl v s' Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He (* 43 up_Ind *)
       | i k u u' pars pars' fields fields' mdecl idecl cdecl v T Hw Hd Hv Hu Hu' Hc Hl Hl' Ht Ht' Ha (* 44 Construct_irr *)
-      | i u u' w w' args args' t t' T mdecl idecl Hd Ht Ht' Hc Hc' Ha Hb (* 45 UpI *)
+      | i u u' w w' args args' t t' T mdecl idecl v Hd Hv Ht Ht' Hc Hc' Ha Hb (* 45 UpI *)
       | i k u u' args pars fields mdecl idecl cdecl T Hd Hl Ht Ht'  (* 46 upI_construct *)
-      | ci p c brs u u' args mdecl idecl T Hd Ht Ht'             (* 47 upI_case *)
-      | i u u' args t mdecl idecl T Hd Hc Ht Ht'                 (* 48 upI_refl *)
+      | ci p c brs u u' args mdecl idecl T v Hd Hv Ht Ht'       (* 47 upI_case *)
+      | i u u' args t mdecl idecl T v Hd Hv Hc Ht Ht'           (* 48 upI_refl *)
       | i u u' u'' args args' t T Ht Ht'                         (* 49 upI_upI *)
       ].
 
@@ -3873,7 +3886,7 @@ Section ConvSpec0Rect.
                             r cc (aux _ _ _ _ r) (aux' _ _ _ cc)). }
                  { exact (conv_ctx_inst_dep_def _ na sd b ty inst inst' _ cc
                             (aux' _ _ _ cc)). } }
-    (* 45 *) - refine (XUpI Γ i u u' w w' args args' t t' T mdecl idecl Hd Ht Ht' Hc Hc' Ha Hb _
+    (* 45 *) - refine (XUpI Γ i u u' w w' args args' t t' T mdecl idecl v Hd Hv Ht Ht' Hc Hc' Ha Hb _
                         (aux _ _ _ _ Hb)).
                { clear -Ha aux. revert Ha.
                  generalize args, args', (List.rev (ind_telescope mdecl idecl u)).
@@ -3886,8 +3899,8 @@ Section ConvSpec0Rect.
                  { exact (conv_ctx_inst_dep_def _ na sd b ty inst inst' _ cc
                             (aux' _ _ _ cc)). } }
     (* 46 *) - exact (XupIconstruct Γ i k u u' args pars fields mdecl idecl cdecl T Hd Hl Ht Ht').
-    (* 47 *) - exact (XupIcase Γ ci p c brs u u' args mdecl idecl T Hd Ht Ht').
-    (* 48 *) - exact (XupIrefl Γ i u u' args t mdecl idecl T Hd Hc Ht Ht').
+    (* 47 *) - exact (XupIcase Γ ci p c brs u u' args mdecl idecl T v Hd Hv Ht Ht').
+    (* 48 *) - exact (XupIrefl Γ i u u' args t mdecl idecl T v Hd Hv Hc Ht Ht').
     (* 49 *) - exact (XupIupI Γ i u u' u'' args args' t T Ht Ht').
   Defined.
 

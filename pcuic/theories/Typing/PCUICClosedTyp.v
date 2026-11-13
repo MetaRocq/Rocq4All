@@ -749,6 +749,8 @@ Lemma term_closedn_list_ind :
     (forall k p, tPrimProp (P k) p -> P k (tPrim p)) ->
     (forall k s s' (A : term), P k A -> P k (tUp s s' A)) ->
     (forall k T s' (f : term), P k T -> P k f -> P k (tUpA T s' f)) ->
+    (forall k i u u' (args : list term) (t : term),
+        All (P k) args -> P k t -> P k (tUpI i u u' args t)) ->
     forall k (t : term), closedn k t -> P k t.
 Proof.
   intros until t. revert k t.
@@ -879,6 +881,14 @@ Proof.
     fix auxl 1. destruct l; intro.
     * constructor.
     * cbn in H; move/andP: H => []; eauto.
+
+  (* The arguments of a covariant coercion, whose closedness is the first
+     conjunct. *)
+  - revert args cl1.
+    fix auxl' 1.
+    destruct args; constructor; [|apply auxl'].
+    apply auxt. simpl in cl1. now move/andP: cl1 => [cl1 cll].
+    now move/andP: cl1 => [cl1 cll].
 Defined.
 
 End AbstractPositivity.

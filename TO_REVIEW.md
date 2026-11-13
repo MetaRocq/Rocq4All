@@ -16034,3 +16034,60 @@ of a non-sort shape).
   and `DeepTypeCtorInjStatement`: content unchanged (no new neutral; a node
   is never a type).
 - Root theorems: no statement is to change; any change found is a STOP.
+
+## 168. Phase 2 implementation choices: definitions behind `type_UpI` and the rules of 167 (decided, to review, 2026-11-13)
+
+Implementation of note 167 (RULED). These are the choices 167 left to the
+implementation, all in `pcuic/theories/PCUICCumulativitySpec.v` after
+`ind_var` (new definitions, no existing statement changed).
+
+### 168.1 `ind_cov` mirrors `ind_var`
+
+`ind_cov i mdecl idecl := if ind_cov_movable i mdecl idecl then
+mdecl.(ind_variance) else None`, where `ind_cov_movable` is `ind_movable`
+(no eta record, inductive, no projections, movable parameter and index
+telescope, indices of the other shapes) with `ctor_cov` in place of
+`ctor_movable`. `ctor_cov` is `ctor_movable` with `cov_field_ok` for the
+fields: `field_ok`, or an erased field type that is a sort (167.3, rule 1).
+Reason: phase 1 reads the variance through `ind_var` the same way, so the
+two premises `ind_var = Some v` and `ind_cov = Some v` stay parallel.
+
+### 168.2 `cmp_universe_instance_cov`
+
+`Forall3 (cmp_universe_variance_cov (eq_universe Σ) (leq_universe Σ)) v u u'`
+with `Covariant -> leq`, `Invariant` and `Irrelevant -> eq` (167.4). Note:
+`Irrelevant` is compared by equality, stronger than phase 1's `True`; a
+coercion with an irrelevant level moved is not needed, phase 1 covers it.
+
+### 168.3 `up_entry`, `up_tel`, `ind_up_args`, `ind_up_pars`
+
+167.4 writes `up_entry` on the abstract entry type `l@[u]`. The
+implementation reads the entry of the two INSTANTIATED telescopes
+(`ind_telescope mdecl idecl u` and `... u'`): the erased entry types are
+compared for a sort (`tUp s s'` when unequal) or a sort-valued family over a
+variable (`tUpA` when unequal), and an argument is left alone otherwise. The
+entry type passed to `tUpA` is the source entry with the earlier SOURCE
+arguments substituted. `up_tel` walks the two telescopes and the arguments
+together and returns the arguments unchanged past the telescope's end.
+`ind_up_pars mdecl idecl u u' pars := ind_up_args mdecl idecl u u' pars`
+(the walk at the parameters alone, for `conv_upI_construct`).
+
+### 168.4 `cov_coerce`, `ctor_up_fields`, `case_down_*`
+
+`cov_coerce` on a field of erased type `tSort l`: `tUp l@[u] l@[u'] y` when
+the two differ, else `y`; on an own occurrence (`own_occurrence`): `tUpI i u
+u' pars y`; otherwise `y`. `ctor_up_fields` maps it over the fields with
+their position. `case_down_predicate` keeps the predicate's context and
+sort, sets the instance to `u`, and substitutes for the scrutinee variable
+of `preturn` the coercion of variable 0 at the lifted parameters and the
+index variables. `case_down_branches` is `map2` over `ind_ctors` and the
+branches; each branch body substitutes its field variables by their
+coercions (`ctor_up_fields` on `tRel`s).
+
+### 168.5 Equality and congruence
+
+`eq_term_upto_univ_napp` gains `eq_UpI`: both instances compared by
+`cmp_universe_instance cmp_universe`, the arguments and the bodies at
+`napp = 0`. The rule `conv_UpI` compares the instances by equality
+(167.5), so the erased equality, which reads through `tUpI` like `tUpA`, is
+unaffected.
