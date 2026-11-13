@@ -53,7 +53,8 @@ Inductive mvp_nc : Type :=
 | nc_ind (n : nat) (c : mvp_nc)
 | nc_scrut (c : mvp_nc)
 | nc_zeta
-| nc_iirr.
+| nc_iirr
+| nc_upab.
 
 (** Run 23 (ruling 1b): the mode flag of the step [nc_iirr].  The global
     instance is OFF, so every replay defined without an explicit flag (every
@@ -191,6 +192,24 @@ Definition mvp_niirr (t : term) : option term :=
   | _ => None
   end.
 
+(** Run 23 (ruling 1c): FAS's [conv_upA_beta], an application of an arity
+    lift [tUpA (tProd na' sA' sB' A' B') s' f] to [a] is the lift
+    [up_at (B'{0:=a}) s'] of the application of [f].  Restriction
+    (decidable): the application node's product annotation is,
+    syntactically, [arity_up] of the lifted arity (the type [type_UpA]
+    gives the lift), and [B'] has a sort conclusion. *)
+Definition mvp_nupab (t : term) : option term :=
+  match t with
+  | tApp na sA sB A B (tUpA T s' f) a =>
+    match T with
+    | tProd na' sA' sB' A' B' =>
+      if (tProd na sA sB A B == arity_up T s') && isSome (arity_concl B')
+      then Some (up_at (B' {0 := a}) s' (tApp na' sA' sB' A' B' f a)) else None
+    | _ => None
+    end
+  | _ => None
+  end.
+
 Fixpoint mvp_nred (c : mvp_nc) (t : term) {struct c} : option term :=
   match c with
   | nc_id => Some t
@@ -243,10 +262,14 @@ Fixpoint mvp_nred (c : mvp_nc) (t : term) {struct c} : option term :=
     | _ => None
     end
   | nc_iirr => if mvp_nirr then mvp_niirr t else None
+  | nc_upab => if mvp_nirr then mvp_nupab t else None
   end.
 
 (** At the flag off, [nc_iirr] fails. *)
 Lemma mvp_nred_iirr_off t : @mvp_nirr nfl = false -> mvp_nred nc_iirr t = None.
+Proof. cbn. by move=> ->. Qed.
+
+Lemma mvp_nred_upab_off t : @mvp_nirr nfl = false -> mvp_nred nc_upab t = None.
 Proof. cbn. by move=> ->. Qed.
 
 (** The identity certificate does nothing, and a sequence composes. *)
@@ -474,6 +497,52 @@ Proof.
   apply PCUICNormalSound.normal_instance_eqb_spec. reflexivity.
 Qed.
 
+(** Run 23 (ruling 1c): soundness of [nc_upab]. *)
+Lemma mvp_arity_concl_subst σ T : forall k s, arity_concl T = Some s -> arity_concl (subst σ k T) = Some s.
+Proof. induction T; intros kk s0 h; cbn in h |- *; try discriminate; [exact h|exact (IHT2 _ _ h)]. Qed.
+
+Lemma mvp_arity_relevant_subst σ T : forall k, arity_relevant T -> arity_relevant (subst σ k T).
+Proof. induction T; intros kk h; cbn in h |- *; try discriminate; [reflexivity|].
+  move/andP: h => [h1 h2]. by rewrite h1 (IHT2 _ h2). Qed.
+
+Lemma mvp_arity_up_sort_subst σ T s' : forall k s, arity_concl T = Some s ->
+  arity_up_sort (subst σ k T) s' = arity_up_sort T s'.
+Proof. induction T; intros kk s0 h; cbn in h |- *; try discriminate; [reflexivity|by rewrite (IHT2 _ _ h)]. Qed.
+
+Lemma mvp_arity_up_subst σ T s' : forall k s, arity_concl T = Some s ->
+  subst σ k (arity_up T s') = arity_up (subst σ k T) s'.
+Proof. induction T; intros kk s0 h; cbn in h |- *; try discriminate; [reflexivity|].
+  by rewrite (IHT2 _ _ h) (mvp_arity_up_sort_subst σ T2 s' _ _ h). Qed.
+
+Lemma mvp_nupab_sound Γ t t' Ty :
+  Σ ;;; Γ |- t : Ty -> mvp_nupab t = Some t' -> convSpec0 typing Σ Γ t t' Ty.
+Proof.
+  destruct t as [| | | | | | | |na sA sB A B f a| | | | | | | | |]; cbn [mvp_nupab]; try discriminate.
+  destruct f as [| | | | | | | | | | | | | | | | |T s' f]; try discriminate.
+  destruct T as [| | | | |na' sA' sB' A' B'| | | | | | | | | | | |]; try discriminate.
+  destruct (_ && _) eqn:hc; [|discriminate]. intros ht [= <-].
+  move/andP: hc => [he hcB]. apply eqb_eq in he. cbn in he. injection he as -> -> -> -> ->.
+  destruct (arity_concl B') as [s|] eqn:hcs; [|discriminate].
+  destruct (PCUICAlphaAdmissible.inversion_tApp ht) as [hj [hB [hf ha]]].
+  pose proof (typing_tUpA_relevant hf) as hrel. cbn in hrel. move/andP: hrel => [_ hrel].
+  destruct (PCUICAlphaAdmissible.inversion_tUpA hf) as [na0 [sA0 [sB0 [A0 [B0 [s0 [sT [sU [eT [hf0 [hT [hc0 [hws [hle hU]]]]]]]]]]]]]].
+  injection eT as <- <- <- <- <-. rewrite hcs in hc0. injection hc0 as <-.
+  destruct (PCUICAlphaAdmissible.inversion_tProd hT) as [hj' hB'].
+  pose proof (type_App _ _ _ _ _ _ _ _ _ hj' hB' hf0 ha) as hx.
+  pose proof (PCUICSubstitution.substitution0 hB ha) as hBa.
+  have hred : Σ ;;; Γ |- up_at (B' {0 := a}) s' (tApp na' sA' sB' A' B' f a) : (arity_up B' s') {0 := a}.
+  { destruct B' as [| | |s1| |n2 sA2 sB2 A2 B2| | | | | | | | | | | |]; cbn in hcs; try discriminate.
+    - injection hcs as ->. cbn. exact (type_Up _ _ _ _ _ hx hws hle).
+    - rewrite /subst1 in hBa |- *. rewrite (mvp_arity_up_subst [a] (tProd n2 sA2 sB2 A2 B2) s' 0 s hcs) in hBa |- *.
+      pose proof (PCUICSubstitution.substitution0 hB' ha) as hBa'.
+      cbn [subst] in hx, hBa, hBa' |- *. cbn [up_at].
+      refine (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hx hBa' (mvp_arity_concl_subst _ _ _ _ hcs) _ hws hle hBa).
+      cbn [arity_relevant]. cbn in hrel. move/andP: hrel => [h1 h2]. by rewrite h1 (mvp_arity_relevant_subst _ _ _ h2). }
+  pose proof (conv_upA_beta typing Σ Γ na' sA' (arity_up_sort B' s') A' (arity_up B' s') na' sA' sB' A' B' s s' f a
+    hj hB ha hcs hf hred) as cc.
+  exact (PCUICNormalSound.conversion_retype wfΣ cc ht).
+Qed.
+
 (** One argument of a typed telescope instance is replaced by a convertible
     one; the other arguments are related by reflexivity. *)
 Lemma mvp_nc_ctx_inst Γ args Δ :
@@ -496,7 +565,7 @@ Qed.
 Theorem mvp_nred_sound c : forall Γ t t' Ty,
   Σ ;;; Γ |- t : Ty -> mvp_nred c t = Some t' -> convSpec0 typing Σ Γ t t' Ty.
 Proof.
-  induction c as [| | | |c1 IH1 c2 IH2|c IH|c IH|c IH|c IH|c IH|n c IH|c IH| |]; intros Γ t t' Ty ht; cbn [mvp_nred].
+  induction c as [| | | |c1 IH1 c2 IH2|c IH|c IH|c IH|c IH|c IH|n c IH|c IH| | |]; intros Γ t t' Ty ht; cbn [mvp_nred].
   - intros [= <-]. exact (mvp_nc_refl ht).
   - exact (mvp_nbeta_sound Γ t t' Ty ht).
   - exact (mvp_ndelta_sound Γ t t' Ty ht).
@@ -575,6 +644,7 @@ Proof.
     refine (PCUICAlphaAdmissible.conv_retarget _ ht).
     exact (conv_zeta typing Σ Γ na B t0 b T sB sT hj ht0 hT).
   - destruct mvp_nirr; [|discriminate]. exact (mvp_niirr_sound Γ t t' Ty ht).
+  - destruct mvp_nirr; [|discriminate]. exact (mvp_nupab_sound Γ t t' Ty ht).
 Qed.
 
 (** The reduct is typed at the type of the redex. *)

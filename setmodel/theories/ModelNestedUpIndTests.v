@@ -98,4 +98,26 @@ Module ModelNestedUpIndTests (Import Z : IZFU) (Import C : ChoiceOp Z).
      nr mvp_nfl_off irr nc_iota (iredex nmc_uset nmc_nat (pbx nmc_uset nmc_nat (tRel 7))))
     = (Some (tRel 7), Some (tRel 7)).
   Proof. vm_compute. reflexivity. Qed.
+  (** ** Step (1c): [conv_upA_beta] ([NestedMvpNorm.nc_upab]), read only at
+      the flag on.  [f : nat -> Set] lifted along its arity to [Type1]. *)
+  Definition arS := tProd an Sort.type0 (Sort.super Sort.type0) nmc_nat (tSort Sort.type0).
+  Definition uapp (P : term) (f a : term) :=
+    match P with tProd na sA sB A B => tApp na sA sB A B f a | _ => f end.
+  Definition upa_redex (a : term) := uapp (arity_up arS Sort.type1) (tUpA arS Sort.type1 (tRel 3)) a.
+
+  Example upab_accept :
+    (nr mvp_nfl_on irr nc_upab (upa_redex (tRel 0)),
+     nr mvp_nfl_off irr nc_upab (upa_redex (tRel 0)),
+     nr mvp_nfl_on irr nc_beta (upa_redex (tRel 0)))
+    = (Some (tUp Sort.type0 Sort.type1 (uapp arS (tRel 3) (tRel 0))), None, None).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** Refused neighbours: the application annotated at the unlifted arity;
+      a lift along a non-arity. *)
+  Example upab_refuse :
+    (nr mvp_nfl_on irr nc_upab (uapp arS (tUpA arS Sort.type1 (tRel 3)) (tRel 0)),
+     nr mvp_nfl_on irr nc_upab (uapp (arity_up (tProd an Sort.type0 Sort.type0 nmc_nat nmc_nat) Sort.type1)
+        (tUpA (tProd an Sort.type0 Sort.type0 nmc_nat nmc_nat) Sort.type1 (tRel 3)) (tRel 0)))
+    = (None, None).
+  Proof. vm_compute. reflexivity. Qed.
 End ModelNestedUpIndTests.
