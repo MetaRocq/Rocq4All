@@ -12,7 +12,7 @@ From MetaRocq.SetModel Require Import SetTheory NestedMutualSyntax NestedMutualS
   NestedMutualDeclarations NestedMutualDeclarationsTests NestedMutualBoxTests ModelNestedUniverseGuardTests
   NestedSupportedTarget NestedMvpIContainer NestedMvpCompile NestedMvpTarget NestedRepeatedSpecializationTests
   NestedMvpCompileTests NestedMvpInfer NestedMvpConv NestedMvpNorm NestedMvpNormPass NestedMvpStripPass ModelNestedGenv
-  ModelNestedEnv ModelNestedEnvTests NestedMvpZeta SupportedNestedSpec ModelNestedNewInd.
+  ModelNestedEnv ModelNestedEnvTests NestedMvpZeta SupportedNestedSpec ModelNestedNewInd NestedMvpElab.
 
 Module ModelNestedUpIndTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import T := ModelNestedEnvTests.ModelNestedEnvTests Z C.
@@ -119,5 +119,28 @@ Module ModelNestedUpIndTests (Import Z : IZFU) (Import C : ChoiceOp Z).
      nr mvp_nfl_on irr nc_upab (uapp (arity_up (tProd an Sort.type0 Sort.type0 nmc_nat nmc_nat) Sort.type1)
         (tUpA (tProd an Sort.type0 Sort.type0 nmc_nat nmc_nat) Sort.type1 (tRel 3)) (tRel 0)))
     = (None, None).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** Run 23, ruling 2: the elaborator inserts an arity lift [tUpA] for a
+      function at [arS] expected at [arity_up arS Type1], erased by the
+      pin; the gate's inference types it only under a [mvp_fasb] oracle,
+      and the application of the lifted function then reduces by
+      [nc_upab]. *)
+  Definition gfa : context := [vass an (Sort.super Sort.type0) arS].
+  Definition upa0 := tUpA arS Sort.type1 (tRel 0).
+  Definition inf o t := mvp_infer_app (lookup_global (vpb_env irr)) mvp_poly_inst (orc:=o) gfa t.
+  Example elab_upa :
+    (NestedMvpElab.mvp_elab_coerce (tRel 0) (Some arS) (arity_up arS Sort.type1) == upa0,
+     NestedMvpElab.mvp_pin_erase upa0 == tRel 0,
+     NestedMvpElab.mvp_elab_coerce (tRel 0) (Some arS) arS == tRel 0)
+    = (true, true, true).
+  Proof. vm_compute. reflexivity. Qed.
+  Example infer_upa :
+    (option_map (fun T => T == arity_up arS Sort.type1) (inf (mvp_orc_fas orc_ok) upa0),
+     inf orc_ok upa0, inf mvp_orc_none upa0,
+     (* refused: a lift to a smaller sort, a non-arity annotation *)
+     inf (mvp_orc_fas orc_ok) (tUpA arS Sort.type0 (tRel 0)) == None,
+     inf (mvp_orc_fas orc_ok) (tUpA (tProd an Sort.type0 Sort.type0 nmc_nat nmc_nat) Sort.type1 (tRel 0)) == None)
+    = (Some true, None, None, false, true).
   Proof. vm_compute. reflexivity. Qed.
 End ModelNestedUpIndTests.

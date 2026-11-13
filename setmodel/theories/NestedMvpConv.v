@@ -714,6 +714,19 @@ Fixpoint mvp_infer_cv (Γ : context) (t : term) {struct t} : option term :=
     | Some TA => if (TA == tSort s) && mvp_upb s s' then Some (tSort s') else None
     | None => None
     end
+  (* run 23: the arity lift, as in [mvp_infer_app] (flag [mvp_fasb]) *)
+  | tUpA T s' f =>
+    if mvp_fasb then
+      match T with
+      | tProd na sA sB A B =>
+        match mvp_infer_cv Γ f, mvp_infer_cv Γ T, arity_concl B with
+        | Some Tf, Some (tSort _), Some s =>
+          if (Tf == T) && arity_relevant T && mvp_upb s s' then Some (arity_up T s') else None
+        | _, _, _ => None
+        end
+      | _ => None
+      end
+    else None
   | _ => None
   end.
 
@@ -751,6 +764,10 @@ Proof.
     destruct (decl_body d); [discriminate|]. destruct (mvp_infer_app lk oki Γ a) eqn:ea; [|discriminate].
     rewrite (Pa _ _ ea). move/andP => [h1 h2]. rewrite /mvp_cmp_cv h1. exact (IHX _ h2).
   - destruct (mvp_infer_app lk oki Γ t) as [TA|] eqn:e1; [|discriminate]. now rewrite (IHt _ _ e1).
+  - destruct mvp_fasb; [|discriminate].
+    destruct t1 as [| | | | |na sA sB A B| | | | | | | | | | | |]; try discriminate.
+    destruct (mvp_infer_app lk oki Γ t2) eqn:e1; [|discriminate]. rewrite (IHt2 _ _ e1).
+    destruct (mvp_infer_app lk oki Γ (tProd na sA sB A B)) eqn:e3; [|discriminate]. now rewrite (IHt1 _ _ e3).
 Qed.
 
 (** The checks over [mvp_infer_cv]. *)
@@ -837,6 +854,10 @@ Proof.
     destruct (decl_body d); [discriminate|]. destruct (mvp_infer_cv cv1 Γ a) eqn:ea; [|discriminate].
     rewrite (Pa _ _ ea). move/andP => [h1 h2]. rewrite (mvp_cmp_cv_mono _ _ _ _ h1). exact (IHX _ h2).
   - destruct (mvp_infer_cv cv1 Γ t) as [TA|] eqn:e1; [|discriminate]. now rewrite (IHt _ _ e1).
+  - destruct mvp_fasb; [|discriminate].
+    destruct t1 as [| | | | |na sA sB A B| | | | | | | | | | | |]; try discriminate.
+    destruct (mvp_infer_cv cv1 Γ t2) eqn:e1; [|discriminate]. rewrite (IHt2 _ _ e1).
+    destruct (mvp_infer_cv cv1 Γ (tProd na sA sB A B)) eqn:e3; [|discriminate]. now rewrite (IHt1 _ _ e3).
 Qed.
 
 Lemma mvp_inst_check_cvi_mono Γ ts Δ : mvp_inst_check_cvi cv1 Γ ts Δ -> mvp_inst_check_cvi cv2 Γ ts Δ.
@@ -1511,6 +1532,20 @@ Proof.
     destruct (mvp_upb s s') eqn:e2; [|discriminate]. cbn in hi. injection hi as <-.
     apply type_Up; [exact (IHt _ _ hA hw huA)|now apply/wf_sort_reflect|].
     exact (mvp_up_sound_ext Σ hup _ _ e2).
+  - (* run 23: the arity lift, by [type_UpA] *)
+    cbn in hu. move/andP: hu => [/andP [huT hs'] huf].
+    destruct mvp_fasb; [|discriminate].
+    destruct t1 as [| | | | |na sA sB A B| | | | | | | | | | | |]; try discriminate.
+    destruct (mvp_infer_cv cv Γ t2) as [Tf|] eqn:hf; [|discriminate].
+    destruct (mvp_infer_cv cv Γ (tProd na sA sB A B)) as [[]|] eqn:hT; try discriminate.
+    destruct (arity_concl B) as [sc|] eqn:hc; [|discriminate].
+    destruct (Tf == _) eqn:e1; [|discriminate]. apply eqb_eq in e1. subst Tf.
+    destruct (arity_relevant _) eqn:er; [|discriminate].
+    destruct (mvp_upb sc s') eqn:e2; [|discriminate]. cbn in hi. injection hi as <-.
+    have hws : wf_sort Σ s' by apply/wf_sort_reflect.
+    pose proof (IHt1 _ _ hT hw huT) as hTT.
+    refine (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (IHt2 _ _ hf hw huf) hTT hc er hws (mvp_up_sound_ext Σ hup _ _ e2) _).
+    refine (mvp_arity_up_typed Σ s' _ _ _ hTT _ hws). cbn. by rewrite hc.
 Qed.
 
 Theorem mvp_inst_check_cvi_sound cv (hcv : mvp_cv_sound cv) Γ ts Δ : mvp_inst_check_cvi cv Γ ts Δ -> wf_local Σ Γ ->
@@ -1612,7 +1647,7 @@ Proof.
     destruct (mvp_infer_cv lk oki (orc := o1) cv Γ t1) as [T1|] eqn:e1; [|discriminate]. rewrite (IHt1 _ _ e1).
     destruct (mvp_infer_cv lk oki (orc := o1) cv _ t2) as [T2|] eqn:e2; [|destruct T1 as [| | | |? | | | | | | | | | | | | |]; discriminate].
     rewrite (IHt2 _ _ e2). exact.
-  - destruct (@mvp_extb o1) eqn:ex; [|discriminate]. rewrite (proj2 hle ex). cbn [andb].
+  - destruct (@mvp_extb o1) eqn:ex; [|discriminate]. rewrite (proj1 (proj2 hle) ex). cbn [andb].
     destruct (_ == _); [|discriminate].
     destruct (mvp_infer_cv lk oki (orc := o1) cv Γ t1) as [TA|] eqn:e1; [|discriminate]. rewrite (IHt1 _ _ e1).
     destruct (mvp_infer_cv lk oki (orc := o1) cv _ t2) as [TB|] eqn:e2; [|discriminate]. rewrite (IHt2 _ _ e2).
@@ -1644,4 +1679,12 @@ Proof.
   - destruct (mvp_infer_cv lk oki (orc := o1) cv Γ t) as [TA|] eqn:e1; [|discriminate]. rewrite (IHt _ _ e1).
     destruct (_ == _); [|discriminate]. cbn. destruct (@mvp_upb o1 s s') eqn:e2; [|discriminate].
     now rewrite (proj1 hle _ _ e2).
+  - destruct (@mvp_fasb o1) eqn:ef; [|discriminate]. rewrite (proj2 (proj2 hle) ef).
+    destruct t1 as [| | | | |na sA sB A B| | | | | | | | | | | |]; try discriminate.
+    destruct (mvp_infer_cv lk oki (orc := o1) cv Γ t2) eqn:e1; [|discriminate]. rewrite (IHt2 _ _ e1).
+    destruct (mvp_infer_cv lk oki (orc := o1) cv Γ (tProd na sA sB A B)) as [[]|] eqn:e3; try discriminate.
+    rewrite (IHt1 _ _ e3).
+    destruct (arity_concl B); [|discriminate].
+    destruct (_ == _), (arity_relevant _); cbn; try discriminate.
+    destruct (@mvp_upb o1 _ s') eqn:e2; [|discriminate]. now rewrite (proj1 hle _ _ e2).
 Qed.
