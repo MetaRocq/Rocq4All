@@ -13886,9 +13886,16 @@ your decision:
    (`T@{c}` and `T@{d}` over a stripped argument at `a`, at `Prop`);
 3. prove the common lower instance lemma in general (large, truth open).
 
-The other packages of the safechecker (template typechecker, environment
-and nested checkers) do not import the untyped checker and are repaired
-independently.
+Consequence: the rest of the safechecker cannot be made green past this
+point. The lazy delta checkers of the Template side
+(`TemplateConversionLazyDeltaSoundness.v`, `...LazyDeltaCompleteness.v`,
+`...LazyDeltaInferred.v`, `...DeltaHeightCorrectness.v`) import
+`UntypedNeutralSoundness`, and the template typechecker, environment and
+nested checkers sit above them (a build of `TemplateDirectCheck.vo` stops on
+`UntypedNeutralSoundness.v:456`). Option 2 keeps the soundness root but
+breaks `untyped_reference_complete` (at `Prop`, `T@{c} (tUp a c A)` and
+`T@{d} (tUp a d A)` are convertible through the node at `a`, with `c`, `d`
+unrelated); option 1 changes a root; so the work stops for your decision.
 
 ## F. Spec changes awaiting review (condensed, from `fully-annotated-syntax`)
 
