@@ -1010,3 +1010,118 @@ Proof using Type.
   now rw (make_projections_ctx_length _ _ _ _ _ _ _ ctx (rename_context f ctx));
     [len|].
 Qed.
+
+(** ** The targets of a covariant coercion commute with a renaming
+    (TO_REVIEW notes 167 and 168.7). *)
+
+Ltac destruct_matches_refl :=
+  repeat (match goal with |- context [match ?x with _ => _ end] => destruct x end;
+          cbn; try reflexivity).
+
+Lemma rename_up_entry f tyu tyu' Tu a :
+  rename f (up_entry tyu tyu' Tu a) = up_entry tyu tyu' (rename f Tu) (rename f a).
+Proof using Type.
+  rewrite /up_entry. destruct_matches_refl.
+Qed.
+
+Lemma rename_up_tel f tel tel' pre args :
+  Alli (fun k d => closed_decl k d) #|pre| tel ->
+  map (rename f) (up_tel tel tel' pre args)
+  = up_tel tel tel' (map (rename f) pre) (map (rename f) args).
+Proof using Type.
+  induction tel as [|d tel IH] in tel', pre, args |- *; intros hcl.
+  - destruct tel', args; reflexivity.
+  - destruct tel' as [|d' tel'], args as [|a args]; try reflexivity.
+    depelim hcl.
+    cbn [up_tel map]. f_equal.
+    + rewrite rename_up_entry. f_equal.
+      have hty : closedn #|pre| d.(decl_type).
+      { move: i; rewrite /test_decl; move/andP => [] //. }
+      rewrite rename_subst0. f_equal. now rewrite rename_closedn.
+    + rewrite -(map_cons (rename f)). apply IH. exact hcl.
+Qed.
+
+Lemma rename_ind_up_args f mdecl idecl u u' args :
+  closed_ctx (ind_params mdecl ,,, ind_indices idecl) ->
+  map (rename f) (ind_up_args mdecl idecl u u' args)
+  = ind_up_args mdecl idecl u u' (map (rename f) args).
+Proof using Type.
+  intros hcl. rewrite /ind_up_args. apply rename_up_tel. cbn.
+  apply closedn_ctx_spec. rewrite /ind_telescope closedn_subst_instance_context.
+  exact hcl.
+Qed.
+
+Lemma rename_cov_coerce f i mdecl u u' pars k ty y :
+  rename f (cov_coerce i mdecl u u' pars k ty y)
+  = cov_coerce i mdecl u u' (map (rename f) pars) k ty (rename f y).
+Proof using Type.
+  rewrite /cov_coerce. destruct_matches_refl.
+Qed.
+
+Lemma rename_ctor_up_fields f i mdecl cdecl u u' pars fields :
+  map (rename f) (ctor_up_fields i mdecl cdecl u u' pars fields)
+  = ctor_up_fields i mdecl cdecl u u' (map (rename f) pars) (map (rename f) fields).
+Proof using Type.
+  rewrite /ctor_up_fields map_mapi mapi_map. apply mapi_ext => k y.
+  apply rename_cov_coerce.
+Qed.
+
+Lemma rename_rels_below f k n :
+  n <= k ->
+  map (rename (shiftn k f)) (List.rev (map tRel (seq 0 n))) = List.rev (map tRel (seq 0 n)).
+Proof using Type.
+  intros hn. rewrite map_rev map_map. f_equal. apply map_ext_in => j hj.
+  apply in_seq in hj. cbn. rewrite /shiftn. now replace (j <? k) with true by (symmetry; apply Nat.ltb_lt; lia).
+Qed.
+
+Lemma rename_rels_from1 f k n :
+  n < k ->
+  map (rename (shiftn k f)) (List.rev (map tRel (seq 1 n))) = List.rev (map tRel (seq 1 n)).
+Proof using Type.
+  intros hn. rewrite map_rev map_map. f_equal. apply map_ext_in => j hj.
+  apply in_seq in hj. cbn. rewrite /shiftn. now replace (j <? k) with true by (symmetry; apply Nat.ltb_lt; lia).
+Qed.
+
+Lemma rename_case_down_predicate f ci mdecl u u' args p :
+  map_predicate_shift rename shiftn id f (case_down_predicate ci mdecl u u' args p)
+  = case_down_predicate ci mdecl u u' (map (rename f) args)
+      (map_predicate_shift rename shiftn id f p).
+Proof using Type.
+  rewrite /case_down_predicate /map_predicate_shift /=. f_equal.
+  - now rewrite firstn_map.
+  - now rewrite skipn_map.
+  - destruct #|pcontext p| as [|m] eqn:e; [reflexivity|].
+    rewrite rename_subst0 /=. f_equal.
+    + f_equal. f_equal. rewrite map_app. f_equal.
+      * rewrite !map_map firstn_map map_map. apply map_ext => x. apply rename_shiftn.
+      * apply rename_rels_from1. lia.
+    + rewrite (rename_ext _ (shiftn (1 + 1) (shiftn m f))).
+      { intros x. rewrite !shiftn_add. now replace (1 + 1 + m) with (1 + S m) by lia. }
+      rewrite rename_shiftnk. f_equal. apply rename_ext => x.
+      now rewrite shiftn_add.
+Qed.
+
+Lemma rename_case_down_branch f ci mdecl u u' pars cdecl br :
+  map_branch_shift rename shiftn f (case_down_branch ci mdecl u u' pars cdecl br)
+  = case_down_branch ci mdecl u u' (map (rename f) pars) cdecl (map_branch_shift rename shiftn f br).
+Proof using Type.
+  rewrite /case_down_branch /map_branch_shift /=. f_equal.
+  set (q := #|bcontext br|).
+  rewrite rename_subst0. len. rewrite seq_length.
+  f_equal.
+  - rewrite map_rev. f_equal. rewrite rename_ctor_up_fields.
+    f_equal.
+    + rewrite !map_map. apply map_ext => x. apply rename_shiftn.
+    + apply rename_rels_below. lia.
+  - rewrite (rename_ext _ (shiftn (q + q) f)). { intros x. now rewrite shiftn_add. }
+    now rewrite rename_shiftnk.
+Qed.
+
+Lemma rename_case_down_branches f ci mdecl idecl u u' args brs :
+  map_branches_shift rename f (case_down_branches ci mdecl idecl u u' args brs)
+  = case_down_branches ci mdecl idecl u u' (map (rename f) args) (map_branches_shift rename f brs).
+Proof using Type.
+  rewrite /case_down_branches firstn_map.
+  generalize (ind_ctors idecl). induction brs as [|br brs IH]; intros [|c cs]; try reflexivity.
+  cbn. now rewrite rename_case_down_branch IH.
+Qed.

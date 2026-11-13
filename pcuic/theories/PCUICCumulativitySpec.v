@@ -1160,13 +1160,14 @@ Definition cmp_universe_instance_cov `{checker_flags} (Σ : global_env_ext) v u 
 (** The target argument of one telescope entry: [tyu] and [tyu'] are the
     entry's type in the telescope at the source and at the target instance,
     [Tu] is [tyu] at the earlier SOURCE arguments.  A sort entry is raised by
-    [tUp], an arity entry by [tUpA], any other entry is kept. *)
+    [tUp], an arity entry by [tUpA], any other entry is kept.  The lift is
+    inserted even when the two sorts coincide, so that the target commutes
+    with a universe substitution (TO_REVIEW note 168.7). *)
 Definition up_entry (tyu tyu' Tu a : term) : term :=
   match ea tyu, ea tyu' with
-  | tSort s, tSort s' => if eqb s s' then a else tUp s s' a
-  | tProd _ _ _ (tRel _) (tSort s), tProd _ _ _ (tRel _) (tSort s') =>
-    if eqb s s' then a else
-    match Tu with tProd _ _ _ _ _ => tUpA Tu s' a | _ => a end
+  | tSort s, tSort s' => tUp s s' a
+  | tProd _ _ _ (tRel _) (tSort _), tProd _ _ _ (tRel _) (tSort s') =>
+    tUpA Tu s' a
   | _, _ => a
   end.
 
@@ -1189,8 +1190,7 @@ Definition ind_up_pars mdecl idecl u u' (pars : list term) :=
 Definition cov_coerce i mdecl (u u' : Instance.t) (pars : list term) (k : nat) (ty y : term) :=
   match ea ty with
   | tSort l =>
-    let s := subst_instance_sort u l in let s' := subst_instance_sort u' l in
-    if eqb s s' then y else tUp s s' y
+    tUp (subst_instance_sort u l) (subst_instance_sort u' l) y
   | e => if own_occurrence i mdecl k e then tUpI i u u' pars y else y
   end.
 
@@ -1203,15 +1203,18 @@ Definition ctor_up_fields i mdecl cdecl u u' pars (fields : list term) :=
 Definition case_down_predicate (ci : case_info) mdecl u u' args (p : predicate term) :=
   let pars := firstn mdecl.(ind_npars) args in
   let idx := skipn mdecl.(ind_npars) args in
-  let m := #|idx| in
   {| pparams := pars; pindices := idx; psort := p.(psort); puinst := u;
      pcontext := p.(pcontext);
-     preturn := subst [tUpI ci.(ci_ind) u u'
+     preturn :=
+       match #|p.(pcontext)| with
+       | 0 => p.(preturn)
+       | S m => subst [tUpI ci.(ci_ind) u u'
                          (map (lift0 (S m)) pars ++ List.rev (map tRel (seq 1 m))) (tRel 0)]
-                      0 (lift 1 1 p.(preturn)) |}.
+                      0 (lift 1 1 p.(preturn))
+       end |}.
 
 Definition case_down_branch (ci : case_info) mdecl u u' pars cdecl (br : branch term) :=
-  let q := #|cdecl.(cstr_args)| in
+  let q := #|br.(bcontext)| in
   {| bcontext := br.(bcontext);
      bbody := subst (List.rev (ctor_up_fields ci.(ci_ind) mdecl cdecl u u' (map (lift0 q) pars)
                                  (List.rev (map tRel (seq 0 q)))))

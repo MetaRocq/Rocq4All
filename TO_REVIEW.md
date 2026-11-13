@@ -16116,3 +16116,32 @@ declaration across only when it declares a variance (as `conv_up_Ind`'s
 coercion, so the rules admit the same instances; it avoids a generation
 lemma at this point of the tree. `conv_upI_construct` reads
 `declared_constructor`, which crosses by itself.
+
+### 168.7 The lifts of `up_entry` and `cov_coerce` are unconditional
+
+167.4 inserts a lift only when the two sorts differ:
+
+    | tSort l => if eqb l@[u] l@[u'] then a else tUp l@[u] l@[u'] a
+    | tProd _ (tRel _) (tSort l) =>
+        if eqb l@[u] l@[u'] then a else tUpA l@[u] l@[u'] a
+    (cov_coerce)  | tSort l => if eqb l@[u] l@[u'] then y else tUp l@[u] l@[u'] y
+
+New (`pcuic/theories/PCUICCumulativitySpec.v`):
+
+    | tSort s, tSort s' => tUp s s' a
+    | tProd _ _ _ (tRel _) (tSort _), tProd _ _ _ (tRel _) (tSort s') =>
+        match Tu with tProd _ _ _ _ _ => tUpA Tu s' a | _ => a end
+    (cov_coerce)  | tSort l => tUp l@[u] l@[u'] y
+
+Reason: typing is closed under a universe substitution
+(`typing_subst_instance`, `PCUICUnivSubstitutionTyp.v`), and `eqb` on sorts
+is not: two different levels can be sent to one, after which the substituted
+target `σ(ind_up_args u u' args)` keeps a `tUp s s a` that
+`ind_up_args uσ u'σ argsσ` drops, and `type_UpI`, `conv_upI_construct` and
+`conv_upI_case` would no longer be instances of themselves. With the lift
+inserted always, every function of 167.4 commutes with `subst_instance`,
+renaming and substitution syntactically, as phase 1's relational `up_shape`
+does. A lift between equal sorts is the identity by `conv_up_refl` (and its
+arity analogue), so no new conversion is created; the target type of a
+coercion at an invariant position is `tUp s s a` instead of `a`, convertible
+to it. The checkers compute the same functions.
