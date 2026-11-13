@@ -1147,5 +1147,294 @@ Proof.
     clear -el E. destruct t0; cbn in el; try discriminate el. symmetry; exact el.
 Qed.
 
+(** ** The agreement of two nodes, read by position *)
+
+Lemma entry_chain_e_other {Γ u u' s s' ty a a'} :
+  Er.other_entry ty = true -> entry_chain_e Σ Γ u u' s s' ty a a' -> rconv (Σ := Σ) Γ a a'.
+Proof.
+  intros ho h. unfold Er.other_entry in ho. rewrite -(ea_up_core ty) in ho.
+  unfold entry_chain_e in h.
+  destruct (up_core ty) eqn:ec; try exact h; cbn in ho; try discriminate ho.
+  match type of h with match up_core ?D with _ => _ end =>
+    rewrite -(ea_up_core D) in ho; destruct (up_core D); try exact h end.
+  cbn in ho.
+  match type of h with match up_core ?C with _ => _ end =>
+    rewrite -(ea_up_core C) in ho; destruct (up_core C); try exact h end.
+  cbn in ho. discriminate ho.
+Qed.
+
+Lemma args_chain_e_other_nth {Γ u u'} : forall tel s s' args args' m d,
+  args_chain_e Σ Γ u u' s s' tel args args' ->
+  nth_error tel m = Some d -> Er.other_entry d.(decl_type) = true ->
+  rconv (Σ := Σ) Γ (nth m args (tRel 0)) (nth m args' (tRel 0)).
+Proof.
+  intros tel s s' args args' m d h. induction h in m |- *; intros hm hd.
+  - destruct m; discriminate hm.
+  - destruct m as [|m]; cbn in hm.
+    + noconf hm. exact (entry_chain_e_other hd e).
+    + cbn [nth]. exact (IHh m hm hd).
+Qed.
+
+Lemma args_chain_e_other_All2 {Γ u u'} : forall tel s s' args args',
+  args_chain_e Σ Γ u u' s s' tel args args' ->
+  forallb (fun d => Er.other_entry d.(decl_type)) tel = true ->
+  All2 (rconv (Σ := Σ) Γ) args args'.
+Proof.
+  intros tel s s' args args' h. induction h; intro ho.
+  - constructor.
+  - cbn in ho. apply andb_true_iff in ho as [hd ho].
+    constructor; [exact (entry_chain_e_other hd e)|exact (IHh ho)].
+Qed.
+
+Lemma args_chain_e_skip {Γ u u'} : forall tel1 tel2 s s' args args',
+  args_chain_e Σ Γ u u' s s' (tel1 ++ tel2) args args' ->
+  ∑ s1 s1', args_chain_e Σ Γ u u' s1 s1' tel2 (skipn #|tel1| args) (skipn #|tel1| args').
+Proof.
+  induction tel1 as [|d tel1 ih]; intros tel2 s s' args args' h.
+  - exists s, s'. exact h.
+  - cbn in h. depelim h. cbn [length skipn]. exact (ih _ _ _ _ _ h).
+Qed.
+
+Lemma args_chain_e_length {Γ u u'} : forall tel s s' args args',
+  args_chain_e Σ Γ u u' s s' tel args args' -> (#|args| = #|tel|) × (#|args'| = #|tel|).
+Proof.
+  intros tel s s' args args' h.
+  induction h as [|s s' d tel a a' args args' he h [ih ih']]; split; cbn; congruence.
+Qed.
+
+Section NodeEntriesE.
+Context {Γ : context} {mdecl : mutual_inductive_body} {idecl : one_inductive_body}
+  {u u' : Instance.t} {pars pars' idx idx' : list term}.
+Context (hl : #|pars| = #|mdecl.(ind_params)|) (hl' : #|pars'| = #|mdecl.(ind_params)|)
+  (hnp : context_assumptions mdecl.(ind_params) = #|mdecl.(ind_params)|)
+  (hni : context_assumptions idecl.(ind_indices) = #|idecl.(ind_indices)|)
+  (hci : ctx_inst (typing Σ) Γ (pars ++ idx) (List.rev (ind_telescope mdecl idecl u)))
+  (hch : args_chain_e Σ Γ u u' [] [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+           (pars ++ idx) (pars' ++ idx')).
+
+Lemma node_entry_position_e m d :
+  nth_error mdecl.(ind_params) m = Some d ->
+  let m' := #|mdecl.(ind_params)| - S m in
+  (nth_error (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))) m' = Some d) ×
+  (nth m' (pars ++ idx) (tRel 0) = nth m (List.rev pars) (tRel 0)) ×
+  (nth m' (pars' ++ idx') (tRel 0) = nth m (List.rev pars') (tRel 0)).
+Proof using hl hl'.
+  clear hnp hni hci hch. intros hm m'. pose proof (nth_error_Some_length hm) as hlt.
+  subst m'.
+  repeat split.
+  - unfold app_context. rewrite rev_app_distr.
+    rewrite (nth_error_rev _ _ hlt) in hm.
+    rewrite (nth_error_app1 _ _ (nth_error_Some_length hm)). exact hm.
+  - rewrite (app_nth1 pars idx (tRel 0) (n := #|ind_params mdecl| - S m) ltac:(lia)).
+    rewrite (rev_nth pars (tRel 0) (n := m) ltac:(lia)) hl. reflexivity.
+  - rewrite (app_nth1 pars' idx' (tRel 0) (n := #|ind_params mdecl| - S m) ltac:(lia)).
+    rewrite (rev_nth pars' (tRel 0) (n := m) ltac:(lia)) hl'. reflexivity.
+Qed.
+
+Lemma node_tel_no_let :
+  context_assumptions (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+  = #|List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))|.
+Proof using hnp hni.
+  clear hl hl' hci hch. rewrite context_assumptions_rev context_assumptions_app List.length_rev.
+  unfold app_context. rewrite length_app. lia.
+Qed.
+
+Lemma node_ctx_inst :
+  ctx_inst (typing Σ) Γ (pars ++ idx)
+    (subst_telescope [] 0
+       (subst_instance u (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))))).
+Proof using hci.
+  rewrite subst_telescope_empty -rev_subst_instance. exact hci.
+Qed.
+
+Lemma node_sort_chain_e m l :
+  option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) m) = Some (tSort l) ->
+  Chain Σ Γ (nth m (List.rev pars) (tRel 0)) (nth m (List.rev pars') (tRel 0)).
+Proof using hl hl' hnp hni hci hch wfΣ hNorm hInj gcc positivity_stable.
+  intros hm. destruct (nth_error (ind_params mdecl) m) as [d|] eqn:ed; [|discriminate hm].
+  cbn in hm. injection hm as hm.
+  destruct (node_entry_position_e m d ed) as [hn [e e']].
+  rewrite -e -e'.
+  exact (args_chain_e_sort_nth _ _ _ _ _ _ _ _ node_tel_no_let hch node_ctx_inst hn hm).
+Qed.
+
+Lemma node_arity_chain_e m n0 a0 b0 j l :
+  option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) m)
+    = Some (tProd n0 a0 b0 (tRel j) (tSort l)) ->
+  forall x0 n1 a1 b1 A1 B1 S1 n2 a2 b2 A2 B2 S2,
+  typing Σ Γ (tApp n1 a1 b1 A1 B1 (nth m (List.rev pars) (tRel 0)) x0) (tSort S1) ->
+  typing Σ Γ (tApp n2 a2 b2 A2 B2 (nth m (List.rev pars') (tRel 0)) x0) (tSort S2) ->
+  Chain Σ Γ (tApp n1 a1 b1 A1 B1 (nth m (List.rev pars) (tRel 0)) x0)
+    (tApp n2 a2 b2 A2 B2 (nth m (List.rev pars') (tRel 0)) x0).
+Proof using hl hl' hnp hni hci hch wfΣ hNorm hInj gcc positivity_stable.
+  intros hm. destruct (nth_error (ind_params mdecl) m) as [d|] eqn:ed; [|discriminate hm].
+  cbn in hm. injection hm as hm.
+  destruct (node_entry_position_e m d ed) as [hn [e e']].
+  rewrite -e -e'.
+  exact (args_chain_e_arity_nth _ _ _ _ _ _ _ _ _ _ _ _ node_tel_no_let hch node_ctx_inst hn hm).
+Qed.
+
+Lemma node_other_conv_e m d :
+  nth_error mdecl.(ind_params) m = Some d -> Er.other_entry d.(decl_type) = true ->
+  rconv (Σ := Σ) Γ (nth m (List.rev pars) (tRel 0)) (nth m (List.rev pars') (tRel 0)).
+Proof using hl hl' hch.
+  intros hm hd. destruct (node_entry_position_e m d hm) as [hn [e e']].
+  rewrite -e -e'. exact (args_chain_e_other_nth _ _ _ _ _ _ _ hch hn hd).
+Qed.
+
+Lemma node_indices_conv_e :
+  forallb (fun d => Er.other_entry d.(decl_type)) idecl.(ind_indices) = true ->
+  All2 (rconv (Σ := Σ) Γ) idx idx'.
+Proof using hl hl' hch.
+  intro ho. pose proof hch as h0. unfold app_context in h0.
+  rewrite rev_app_distr in h0.
+  destruct (args_chain_e_skip _ _ _ _ _ _ h0) as [s1 [s1' h]].
+  rewrite List.length_rev in h.
+  rewrite -hl in h. rewrite skipn_all_app in h.
+  rewrite hl -hl' skipn_all_app in h.
+  eapply args_chain_e_other_All2; [exact h|]. rewrite forallb_rev. exact ho.
+Qed.
+
+Lemma node_no_index_e : idecl.(ind_indices) = [] -> (idx = []) × (idx' = []).
+Proof using hl hl' hch.
+  clear hnp hni hci. intro e. destruct (args_chain_e_length _ _ _ _ _ hch) as [h h'].
+  unfold app_context in h, h'. rewrite e /= List.length_rev length_app in h.
+  rewrite e /= List.length_rev length_app in h'.
+  split; [destruct idx|destruct idx']; try reflexivity; cbn in *; lia.
+Qed.
+
+End NodeEntriesE.
+
+(** One index of the constructor's conclusion, read at the two nodes. *)
+Lemma index_agree_e {Γ mdecl u u'} {ps ps' fs : list term} {t q T} :
+  #|ps| = #|mdecl.(ind_params)| -> #|ps'| = #|mdecl.(ind_params)| ->
+  (forall m d, nth_error mdecl.(ind_params) m = Some d ->
+     Er.other_entry d.(decl_type) = true ->
+     rconv (Σ := Σ) Γ (nth m ps (tRel 0)) (nth m ps' (tRel 0))) ->
+  ea t = t ->
+  Er.index_ok mdecl #|fs| t = true ->
+  rconv (Σ := Σ) Γ (subst0 (fs ++ ps) t@[u]) q ->
+  typing Σ Γ (subst0 (fs ++ ps) t@[u]) T ->
+  rconv (Σ := Σ) Γ q (subst0 (fs ++ ps') t@[u']).
+Proof.
+  intros hl hl' hpar elit hok hq hT. unfold Er.index_ok in hok. rewrite elit in hok.
+  destruct (Er.first_order #|fs| t) eqn:hfo; cbn [orb] in hok.
+  - rewrite -(first_order_subst_eq t fs ps ps' u u' hfo). exact (rconv_sym wfΣ hq hT).
+  - destruct t; try discriminate hok.
+    apply andb_true_iff in hok as [hle hd]. apply Nat.leb_le in hle.
+    destruct (nth_error (ind_params mdecl) (n - #|fs|)) as [d|] eqn:ed; [|discriminate].
+    pose proof (hpar _ _ ed hd) as c.
+    pose proof (nth_error_Some_length ed) as hlt.
+    change ((tRel n)@[u']) with (tRel n).
+    change ((tRel n)@[u]) with (tRel n) in hq, hT.
+    rewrite (subst0_rel_nth (fs ++ ps') n (nth (n - #|fs|) ps' (tRel 0))).
+    { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. lia. }
+    rewrite (subst0_rel_nth (fs ++ ps) n (nth (n - #|fs|) ps (tRel 0))) in hq, hT.
+    { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. lia. }
+    exact (rconv_trans wfΣ (rconv_sym wfΣ hq hT) c).
+Qed.
+
+Lemma indices_agree_e {Γ mdecl u u'} {ps ps' fs : list term} :
+  #|ps| = #|mdecl.(ind_params)| -> #|ps'| = #|mdecl.(ind_params)| ->
+  (forall m d, nth_error mdecl.(ind_params) m = Some d ->
+     Er.other_entry d.(decl_type) = true ->
+     rconv (Σ := Σ) Γ (nth m ps (tRel 0)) (nth m ps' (tRel 0))) ->
+  forall cidx pidx,
+  All (fun t => ea t = t) cidx ->
+  forallb (Er.index_ok mdecl #|fs|) cidx = true ->
+  All2 (rconv (Σ := Σ) Γ) (map (fun t => subst0 (fs ++ ps) t@[u]) cidx) pidx ->
+  All (fun a => ∑ T, typing Σ Γ a T) (map (fun t => subst0 (fs ++ ps) t@[u]) cidx) ->
+  All2 (rconv (Σ := Σ) Γ) pidx (map (fun t => subst0 (fs ++ ps') t@[u']) cidx).
+Proof.
+  intros hl hl' hpar.
+  induction cidx as [|t cidx ih]; intros pidx hlit hok h2 hty; cbn in *.
+  - depelim h2. constructor.
+  - apply andb_true_iff in hok as [ht hok]. depelim h2. depelim hty. depelim hlit.
+    destruct s as [T hT].
+    constructor; [exact (index_agree_e hl hl' hpar e ht r hT)|exact (ih _ hlit hok h2 hty)].
+Qed.
+
+Lemma er_fields_ok_assumptions own i mdecl : forall tel k,
+  Er.fields_ok own i mdecl k tel = true -> context_assumptions tel = #|tel|.
+Proof.
+  induction tel as [|[na [b|] ty sd] tel ih]; intros k; cbn; auto.
+  - discriminate.
+  - intro h. apply andb_true_iff in h as [_ h]. now rewrite (ih _ h).
+Qed.
+
+(** ** The constructor at the other node, under the erased test *)
+Lemma ctor_align_parts_e {Γ i k mdecl idecl cdecl u u'} {pars pars' fields idx' : list term} :
+  wf_local Σ Γ ->
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  Er.ind_movable i mdecl idecl = true ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  #|pars| = #|mdecl.(ind_params)| -> #|pars'| = #|mdecl.(ind_params)| ->
+  let cidx := cstr_node_indices i mdecl cdecl u (pars ++ fields) in
+  let nidx := cstr_node_indices i mdecl cdecl u' (pars' ++ fields) in
+  args_chain_e Σ Γ u u' [] [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+    (pars ++ cidx) (pars' ++ idx') ->
+  Chain Σ Γ (tInd i u (pars ++ cidx)) (tInd i u' (pars' ++ idx')) ->
+  ctx_inst (typing Σ) Γ pars' (List.rev (subst_instance u' mdecl.(ind_params))) ->
+  ctx_inst (typing Σ) Γ (pars ++ fields) (List.rev (cstr_telescope i mdecl cdecl u)) ->
+  All (fun a => ∑ T, typing Σ Γ a T) cidx ->
+  ctx_inst (typing Σ) Γ (pars' ++ fields) (List.rev (cstr_telescope i mdecl cdecl u'))
+  × typing Σ Γ (tConstruct i k u' (pars' ++ fields)) (tInd i u' (pars' ++ nidx))
+  × All2 (rconv (Σ := Σ) Γ) idx' nidx.
+Proof.
+  intros wfΓ hdc hm cu cu' hl hl' cidx nidx hch chn hp hcw hty.
+  pose proof (cstr_indices_literal wfΓ hdc cu hm) as hlit.
+  destruct (er_params_no_let _ _ _ hm) as [hnp hni].
+  unfold Er.ind_movable in hm. destruct (eta_record idecl); [discriminate hm|].
+  destruct (isCoFinite _); [discriminate hm|].
+  destruct (ind_projs idecl); [|discriminate hm].
+  apply andb_prop in hm as [hm hctors]. apply andb_prop in hm as [_ hoth].
+  pose proof (forallb_nth_error _ _ k hctors) as hcm.
+  destruct hdc as [hdi hnth]. cbn in hnth. rewrite hnth in hcm. cbn in hcm.
+  pose proof (conj hdi hnth : declared_constructor Σ (i, k) mdecl idecl cdecl) as hdc.
+  apply andb_prop in hcm as [hfo hio].
+  pose proof (er_fields_ok_assumptions _ _ _ _ _ hfo) as hna.
+  rewrite context_assumptions_rev List.length_rev in hna.
+  assert (hfl : #|fields| = #|cdecl.(cstr_args)|).
+  { pose proof (ctx_inst_length hcw) as e.
+    rewrite context_assumptions_rev in e. unfold cstr_telescope in e.
+    rewrite context_assumptions_app !context_assumptions_subst_instance length_app in e.
+    lia. }
+  assert (hci : ctx_inst (typing Σ) Γ (pars ++ cidx) (List.rev (ind_telescope mdecl idecl u))).
+  { pose proof (type_Construct _ _ _ _ _ _ _ _ _ wfΓ hdc cu hcw) as h0.
+    unfold cstr_node_type in h0. rewrite hnp -hl firstn_app_left in h0; [reflexivity|].
+    destruct (annotated_typing_boundary h0) as [S0 hS].
+    destruct (PCUICAlphaAdmissible.inversion_tInd hS) as (md' & id' & _ & hd' & _ & hci).
+    destruct (declared_inductive_inj
+      (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd')
+      (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hdi)) as [e1 e2].
+    subst md' id'. exact hci. }
+  assert (hwalk : ctx_inst (typing Σ) Γ (pars' ++ fields)
+                    (List.rev (cstr_telescope i mdecl cdecl u'))).
+  { refine (ctor_walk_retype_e wfΓ hdc hnp cu cu' hl hl' _ _ _ hfo hp hcw).
+    - exact (node_sort_chain_e hl hl' hnp hni hci hch).
+    - exact (node_arity_chain_e hl hl' hnp hni hci hch).
+    - intro ho. pose proof ho as ho'. unfold Er.own_params in ho'.
+      assert (ei : idecl.(ind_indices) = []).
+      { destruct idecl.(ind_indices); [reflexivity|discriminate ho']. }
+      destruct (node_no_index_e hl hl' hch ei) as [e e'].
+      rewrite e e' !app_nil_r in chn.
+      unfold ind_telescope in hci. rewrite ei e app_nil_r in hci.
+      split; [exact ho|split; [exact hci|exact chn]]. }
+  split; [exact hwalk|]. split.
+  - pose proof (type_Construct _ _ _ _ _ _ _ _ _ wfΓ hdc cu' hwalk) as h.
+    unfold cstr_node_type in h. rewrite hnp -hl' firstn_app_left in h; [reflexivity|].
+    exact h.
+  - subst cidx nidx. rewrite (cstr_node_indices_no_let _ _ _ _ _ _ hnp hna).
+    rewrite (cstr_node_indices_no_let _ _ _ _ _ _ hnp hna) in hch, hty.
+    refine (indices_agree_e (ps := List.rev pars) (ps' := List.rev pars')
+              (fs := List.rev fields) _ _ _ _ _ hlit _ _ hty).
+    + now len.
+    + now len.
+    + intros m d. exact (node_other_conv_e hl hl' hch m d).
+    + rewrite List.length_rev hfl. exact hio.
+    + exact (node_indices_conv_e hl hl' hch hoth).
+Qed.
+
 End ErasedFieldRetyping.
 End AbstractPositivity.
