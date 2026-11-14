@@ -1180,5 +1180,106 @@ Proof.
   exact (hc, hch).
 Qed.
 
+Lemma ind_cov_ctor {i k mdecl idecl cdecl v} :
+  declared_constructor Σ (i, k) mdecl idecl cdecl -> ind_cov i mdecl idecl = Some v ->
+  cov_fields_ok (own_params mdecl idecl) i mdecl 0 (List.rev cdecl.(cstr_args)) = true.
+Proof.
+  intros [_ hn] hv. unfold ind_cov, ind_cov_movable in hv.
+  destruct (eta_record idecl); [discriminate|].
+  destruct (isCoFinite _); [discriminate|].
+  destruct (ind_projs idecl); [|discriminate].
+  destruct (_ && _ && forallb _ _) eqn:hb; [|discriminate].
+  apply andb_true_iff in hb as [_ hb].
+  pose proof (proj1 (forallb_forall _ _) hb cdecl (nth_error_In _ _ hn)) as hc.
+  unfold ctor_cov in hc. apply andb_true_iff in hc as [hc _]. exact hc.
+Qed.
+
+(** A parameter position counted from the outside is a telescope position
+    of the reversed parameters. *)
+Lemma rev_params_nth {A} (params : list A) (pars : list term) m d :
+  #|pars| = #|params| -> nth_error params m = Some d ->
+  (nth_error (List.rev params) (#|params| - S m) = Some d) ×
+  (nth m (List.rev pars) (tRel 0) = nth (#|params| - S m) pars (tRel 0)).
+Proof.
+  intros hl hn.
+  assert (hm : m < #|params|) by (apply nth_error_Some_length in hn; exact hn).
+  split.
+  - rewrite -(nth_error_rev params m hm). exact hn.
+  - rewrite List.rev_nth; [lia|]. rewrite hl. reflexivity.
+Qed.
+
+(** ** Typing of a pushed constructor
+
+    The constructor pushed under [tUpI] is typed at [u'], at its own node
+    type over the coerced arguments. *)
+Lemma construct_push_node_typed {Γ i k mdecl idecl cdecl u u' args pars fields T} :
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  #|pars| = mdecl.(ind_npars) ->
+  typing Σ Γ (tUpI i u u' args (tConstruct i k u (pars ++ fields))) T ->
+  typing Σ Γ
+    (tConstruct i k u' (ind_up_pars mdecl idecl u u' pars ++ ctor_up_fields i mdecl cdecl u u' pars fields))
+    (cstr_node_type i mdecl cdecl u'
+       (ind_up_pars mdecl idecl u u' pars ++ ctor_up_fields i mdecl cdecl u u' pars fields)).
+Proof.
+  intros hdc hl h.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (mdecl0 & idecl0 & v & s & hd0 & hv & cu & cu' & hcov & hc & _ & htgt & _).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hdc.p1) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1].
+  subst mdecl0 idecl0.
+  destruct (PCUICAlphaAdmissible.inversion_tConstruct hc)
+    as (mdecl1 & idecl1 & cdecl1 & wfΓ & hdc1 & _ & hp).
+  destruct (declared_constructor_inj (declared_constructor_to_gen (wfΣ := wfΣ) hdc) (declared_constructor_to_gen (wfΣ := wfΣ) hdc1)) as [e2 [e3 e4]].
+  subst mdecl1 idecl1 cdecl1.
+  pose proof hdc.p1 as hd.
+  assert (hnlP : context_assumptions mdecl.(ind_params) = #|mdecl.(ind_params)|).
+  { pose proof (cov_tel_no_let _ _ _ _ hv) as e. unfold app_context in e.
+    rewrite context_assumptions_rev context_assumptions_app length_app in e.
+    pose proof (context_assumptions_length_bound mdecl.(ind_params)).
+    pose proof (context_assumptions_length_bound idecl.(ind_indices)). lia. }
+  assert (hlP : #|pars| = #|mdecl.(ind_params)|).
+  { rewrite hl -hnlP. pose proof (on_declared_inductive hd) as [oi _].
+    exact (eq_sym (onNpars oi)). }
+  set (pars' := ind_up_pars mdecl idecl u u' pars).
+  assert (hlP' : #|pars'| = #|mdecl.(ind_params)|).
+  { subst pars'. unfold ind_up_pars, ind_up_args. rewrite up_tel_length. exact hlP. }
+  (* the parameters at [u] *)
+  assert (hpars : ctx_inst (typing Σ) Γ pars (List.rev (subst_instance u mdecl.(ind_params)))).
+  { pose proof hp as hp0. unfold cstr_telescope, app_context in hp0.
+    rewrite List.rev_app_distr in hp0.
+    destruct (ctx_inst_app_inv hp0) as [dom _].
+    rewrite context_assumptions_rev context_assumptions_subst_instance hnlP -hlP in dom.
+    rewrite List.firstn_app Nat.sub_diag List.firstn_O app_nil_r List.firstn_all in dom.
+    exact dom. }
+  destruct (cov_pars_typed wfΓ hd hv cu' hlP htgt hpars) as [hp' hch].
+  fold pars' in hp', hch.
+  assert (hnlr : context_assumptions (List.rev mdecl.(ind_params)) = #|List.rev mdecl.(ind_params)|).
+  { rewrite context_assumptions_rev List.length_rev. exact hnlP. }
+  assert (hpr : ctx_inst (typing Σ) Γ pars
+                  (subst_telescope [] 0 (subst_instance u (List.rev mdecl.(ind_params))))).
+  { rewrite subst_telescope_empty -rev_subst_instance. exact hpars. }
+  apply (type_Construct _ _ _ _ _ _ _ _ _ wfΓ hdc cu').
+  eapply (ctor_walk_retype_cov (own := own_params mdecl idecl) wfΓ hdc hnlP cu cu' hlP hlP').
+  - intros m l e.
+    destruct (nth_error mdecl.(ind_params) m) as [d|] eqn:hn; cbn in e; [|discriminate e].
+    injection e as e.
+    destruct (rev_params_nth _ pars m d hlP hn) as [hn' e1].
+    destruct (rev_params_nth _ pars' m d hlP' hn) as [_ e2].
+    rewrite e1 e2.
+    exact (args_chain_sort_nth wfΣ hNorm hInj _ _ _ _ _ _ _ _ hnlr hch hpr hn' e).
+  - intros m n0 a0 b0 j l e.
+    destruct (nth_error mdecl.(ind_params) m) as [d|] eqn:hn; cbn in e; [|discriminate e].
+    injection e as e.
+    destruct (rev_params_nth _ pars m d hlP hn) as [hn' e1].
+    destruct (rev_params_nth _ pars' m d hlP' hn) as [_ e2].
+    rewrite e1 e2.
+    exact (args_chain_arity_nth wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ _ _ _ hnlr hch hpr hn' e).
+  - intro e. exact (e, hpars).
+  - intros y hy. exact (upI_pars_typed hd hv cu cu' hcov hlP hp' hy).
+  - exact (ind_cov_ctor hdc hv).
+  - exact (ctor_fields_leq hdc hv hcov).
+  - exact hp'.
+  - exact hp.
+Qed.
+
 End CovariantPushWalk.
 End AbstractPositivity.
