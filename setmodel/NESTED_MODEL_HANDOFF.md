@@ -10107,6 +10107,75 @@ Admitted/admit/Axiom/Parameter in the diffs.
 
 ### Item 3, run 11 stage 3: M1 measured, design note for normalization interleaved with copies, 2026-11-11
 
+**RESUME HERE (run 28: stage 1 of S2 done (inert flag `mvp_ux`, instance `mvp_hkcux_on`); S2/S3 gaps measured precisely, including on the real block; no gate or proof change yet; stopped at a green intermediate milestone, 2026-11-14).**
+Branch `setmodel-m6`, on top of run 27 (`6600e6b75`). Commits: `b2c0abfc3` (code, stage 1), then this docs commit.
+Do NOT rebase, never push. Rulings in force (coordinator, run 28): (1) run 27's closed block-free λ domain for
+capture 0 accepted (stop and report if the real block needs an open domain; it does not, see below); (2) S2:
+lift-transparent occurrences (`tUp s s' X`, stacked lifts too, around a literal block occurrence or an inner container
+occurrence; model reads a lift as its body; soundness via `type_Up`/`type_Raise`), flag `mvp_ux`, fourth `_n`
+alternative, `_r27` freeze; (3) S3: measure what `mvp_hkcx_on` accepts, implement only the gap; (4) then the real
+block; (5) `type_Conv` 8 on hold.
+- Stage 1 (committed, inert): `mvp_hxf` has a fourth field `mvp_ux` (false in `mvp_hx_off`, `mvp_hx_on`,
+  `mvp_hkx_on`, `mvp_hkcx_on`); new instance `mvp_hkcux_on` (all four true), used by no gate. ModelNestedEnv:
+  `mvp_compile_kx` / `mvp_caps_fn_kx` take the extra hypothesis `mvp_ux h1 = mvp_ux h2`;
+  `nested_block_step_cap` takes `@mvp_ux hxf = false` (both callers pass `eq_refl`). No gate changes; every test
+  unchanged.
+- Measurement method (scratch only, nothing committed): a copy of `setmodel/` in the scratchpad (`r28/sm`) with
+  two edits in `NestedMvpIContainer.v`, (i) `mvp_key_arg` gets `|| match a with tUp _ _ _ => direct_occ kn
+  (mvp_strip_up a) | _ => false end` (S2 recogniser: a lifted direct occurrence as a key argument), (ii) the
+  argument test of `mvp_inner_occ` gets `|| no_ind_occ kn x` (S3 recogniser: an open block-free argument of an inner
+  occurrence). Built with an iterative script that admits only the proofs that break: exactly 7 lemmas, all in
+  `NestedMvpIContainer.v` (`mvp_key_args_not1`, `mvp_key_arg_eq1`, `mvp_key_args_not_s2`, `mvp_key_arg_eq_s2`,
+  `nested_occ_iocc_r9`, `mvp_inner_occ_inv`, `mvp_inner_occ_eq_r10`); every downstream file up to
+  `ModelNestedEnvTests` and `NestedMvpElabTests` (Compile, Target, CtorTyping, TauSource, Env, ...) built
+  unchanged and every test example still held. Downstream uses of `mvp_inner_occ_inv` only read its structural part
+  (`lookup`, no indices, `#|args| = npars`), not the argument part.
+- S3 measured (synthetic, `P2.v`/`P3.v`, env `sigT :: prod :: ctxbox :: pbox_env`, block `r27_C3_blk`):
+  - At `mvp_hkcx_on` today: `sigT nat (λk. prod (T k) nat)` accepted; `sigT nat (λk. prod (T k) (ctxbox .. k))`
+    (B1), the swapped B2, and `sigT nat (λk. prod (T 0) (ctxbox .. k))` (B4) refused, failing `copies_validb`
+    and `copy_capb` only: the inner `prod` occurrence is not recognised (its open argument `ctxbox .. k` is neither
+    `nested_arg` (closed) nor a bare variable), so the sigT λ argument is compiled as an opaque key and its copy
+    field is an unreduced β-redex.
+  - With recogniser edit (ii) only the recogniser changes: B1, B2, B4 accepted by `mvp_env_okb_n`, by
+    `mvp_nested_fc_okb`, and all 11 conjuncts true. The compiled keys are as expected (`m_prod [target_0 (tRel 0);
+    ctxbox [..; tRel 0]]`, `m_sigT [nat; λ. target_1 (tRel 0)]`). So the S3 gap is the recogniser only; the gate's
+    open-argument arm (`mvp_open_arg_mb`, `mvp_kx`) and the C3 machinery already handle the rest.
+- S2 measured (synthetic, env `up_env`, container `up_pair` with Type1 parameters, oracle `up_orc`):
+  - Today a lifted direct key argument is refused even at the top level (`pr up_nat (tUp Set Type1 U)`): only
+    `fields_okb` fails, `mvp_keys = []` (K1 only strips lifts on a λ body).
+  - With recogniser edit (i): the key is found (`up_pair [tUp 0 1 nat; tUp 0 1 target_1]`), the conjuncts are
+    `[T;T;T;T;F;T;T;F;T;T;T]`: `copies_validb` (copy field `tUp s1 s2 (target ..)` is not a recognised target
+    reference: `mvp_fix_red`/`mvp_beta` have no `tUp` arm) and `copy_capb` (no gate arm types a top-level lifted
+    target reference against the parameter type; `mvp_clamn_mb`'s leaf requires a non-empty telescope).
+- Real block (md_n, probe `RB2.v`, field level, ~14 s): today at `mvp_hkcx_on` the failing field lines are Prod 7,
+  Lam 8, LetIn 9, App 9, Conv 8 and `mvp_iocc` is false on the normalized `prod` occurrence of the four fields. With
+  edits (i)+(ii): only Conv 8 fails at field level and `mvp_iocc` is true on all four. So the four fields need
+  exactly S2 + S3 at the recogniser and then the S2 compile/gate/typing steps below; no open λ domain is needed.
+  Ten conjuncts on md_n with the widened recogniser: not obtained: the `conj_of md_n` probe in the scratch copy hit its 5000 s timeout (`EXIT=124`); the baseline run 25 runs took ~1950 s, so the widened compile/gate is slower or loops on this block. The next run must measure the conjuncts one by one (each its own probe, `Set Default Timeout`) once the compile step 2 exists, since an unstripped lifted target in a copy field is a known failure anyway.
+- Plan (next run), all under `mvp_ux` with frozen old texts:
+  1. Recogniser (IContainer): flagged versions inside Section KX (they read `mvp_ux`): `mvp_up_direct kn a :=
+     isUp a && direct_occ kn (mvp_strip_up a)`; `mvp_inner_occ_u` (a copy of `mvp_inner_occ` accepting also
+     `mvp_up_direct` and `no_ind_occ kn` arguments, with the same `_inv` structural part and `_iocc`);
+     `mvp_key_args_ok` gains `|| mvp_ux && forallb (key_arg_x || up_direct || inner_occ_u || no_ind_occ) &&
+     negb (forallb no_ind_occ)`. With `mvp_ux = false` all reduce to the present texts (lemmas `_off`).
+  2. Compiler (Compile): the five guards on inner occurrences (`mvp_inner_view`, `mvp_occ_k`, `mvp_visit`,
+     `mvp_visit_arg`, `mvp_inner_caps`) read `if mvp_ux then mvp_inner_occ_u else mvp_inner_occ`; the frozen
+     `_s4`/`_s3`/`_s2` equivalence lemmas get `mvp_ux = false`. `mvp_fix_red` and `mvp_copy_sort` get a
+     flag-gated arm stripping a `tUp` chain around a target reference (sort = innermost source sort, as
+     `mvp_beta_src`).
+  3. Gate (Target): `mvp_clamn_spec`'s leaf loses `Δ <> []` (the hypothesis is unused by `copy_clamn_src`), a
+     flagged arm `mvp_ux && isUp a && mvp_uclamn_mb caps [] a p.type@[ui]` in `mvp_hole_x_mb` (or `mvp_arg_capb`),
+     orb/nokx lemmas updated; typing case in `copy_arg_tgt_g` from `copy_clamn_src/tgt` with an empty telescope;
+     τ already covered (`tau_lamn_leaf` has no telescope condition, `tau_lamn_up`).
+  4. `_u` variants of the per-block theorems (like run 27's `_c`), fourth `_n` alternative at `mvp_hkcux_on`,
+     `_r27` freeze of the run 27 gate with old->new lemmas; synthetic milestone (A0, B1, the combination of both
+     inside a sigT λ) with refused neighbours and switch off.
+  5. Real block: ten conjuncts on md_n and zeta'd, then key lines.
+- Verification at `b2c0abfc3`: `mkall` green (real rebuild of setmodel from IContainer down); `Print
+  Assumptions` of the 17 public theorems: 60 names = 27 `Z.*` + 33 primitive; full chain all 0 with nothing
+  rebuilt (setmodel already built by mkall), tnp/tus 0, sharing 1 (pre-existing). `NestedEnvConsistency.v`
+  unchanged.
+
 **RESUME HERE (run 27: C3 done end to end; milestone S1 reached (`r10_C3` accepted by the `_n` gate through a new third alternative at `mvp_hkcx_on`, proofs complete, run 25 gate frozen); S2/S3 and the real block NOT started; stopped at a green milestone, 2026-11-14).**
 Branch `setmodel-m6`, on top of run 26 (`1e810c015`). Commits: `f81c55fa5` (code), then this docs commit. Do NOT
 rebase, never push. Rulings in force (coordinator, run 27): (1) restriction approved: an index of the β-reduct

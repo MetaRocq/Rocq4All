@@ -920,6 +920,8 @@ variants of the per-block theorems, C3 arm at `mvp_hkcx_on` as third alternative
 by `_n` only; neighbours refused. S2/S3/real block not started. mkall green, PA10 60 names, full chain all 0
 (nothing rebuilt). RESUME HERE is the run 27 entry of the handoff. Handoff: "run 27".
 
+Run 28 (2026-11-14): stage 1 of S2, an inert flag `mvp_ux` (fourth field of `mvp_hxf`, false in every existing instance, new unused instance `mvp_hkcux_on`); no gate change. S2/S3 measured in a scratch copy with a widened recogniser: S3 (open block-free argument of an inner container under the λ) is a recogniser-only gap; S2 (lifted direct occurrence) additionally needs a `tUp`-strip in the compiler and a gate arm for a lifted target reference. On the real normalized block the widened recogniser leaves only `type_Conv` 8 at field level. Handoff: "run 28".
+
 Item 3, run 14 stage 3 (2026-11-11), investigation only: option (b) for (K') (typing key arguments from the source
 `on_cargs`) needs typing strengthening from `params ,,, earlier fields` to `params ,,, captures`, and the fork has no
 strengthening lemma. Without it, (b) only covers a container field that is the first argument (synthetic M2, not M3,
