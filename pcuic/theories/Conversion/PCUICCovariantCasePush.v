@@ -317,5 +317,137 @@ Proof.
     subst Rs m. rewrite map_rev lift1_idsn. reflexivity.
 Qed.
 
+(** ** Retyping the index variables of a node
+
+    The index entries of a covariant block are fields of the declaration's
+    own kind (variables of a sort parameter, or closed first order nodes), so
+    the index part of a walk is retyped from one parameter list to another
+    along the chains of the sort and arity parameters, as the fields of a
+    constructor are. *)
+
+Lemma first_order_mono k e : first_order 0 e = true -> first_order k e = true.
+Proof. destruct e; cbn; intro h; try exact h; discriminate h. Qed.
+
+Lemma movable_tel_app_r pre (A B : context) :
+  movable_tel pre (A ++ B) = true ->
+  movable_tel (List.rev (List.map (fun d => ea d.(decl_type)) A) ++ pre) B = true.
+Proof.
+  induction A as [|d A ih] in pre |- *; cbn; [auto|].
+  intro h. apply andb_true_iff in h as [_ h2]. rewrite -app_assoc. exact (ih _ h2).
+Qed.
+
+Lemma movable_fields_ok i mdecl : forall tel pre k,
+  movable_tel pre tel = true ->
+  forallb (fun d => other_entry d.(decl_type)) tel = true ->
+  (forall j l, nth_error pre j = Some (tSort l) ->
+     (k <= j) * (option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) (j - k)) = Some (tSort l))) ->
+  fields_ok false i mdecl k tel = true.
+Proof.
+  induction tel as [|d tel ih]; intros pre k hm ho hpre; [reflexivity|].
+  cbn in hm, ho |- *. apply andb_true_iff in ho as [ho1 ho2].
+  destruct (decl_body d); [discriminate hm|].
+  apply andb_true_iff in hm as [hm1 hm2].
+  apply andb_true_iff. split.
+  - unfold entry_movable in hm1. unfold other_entry in ho1. unfold field_ok.
+    destruct (ea (decl_type d)) eqn:E.
+    all: try discriminate ho1.
+    all: try (apply orb_true_iff; left; apply orb_true_iff; left; now apply first_order_mono).
+    + destruct (nth_error pre n) as [t|] eqn:hn; [|discriminate hm1].
+      destruct t; try discriminate hm1.
+      destruct (hpre _ _ hn) as [hk he].
+      apply orb_true_iff; right. rewrite he. apply andb_true_iff; split; [apply Nat.leb_le; exact hk|reflexivity].
+    + repeat (match type of hm1 with context [match ?x with _ => _ end] => destruct x end);
+        try discriminate hm1; try discriminate ho1.
+  - apply (ih (ea (decl_type d) :: pre) (S k) hm2 ho2).
+    intros j l hj. destruct j as [|j]; cbn in hj.
+    + injection hj as hj. unfold other_entry in ho1. rewrite hj in ho1. discriminate ho1.
+    + destruct (hpre _ _ hj) as [h1 h2]. split; [lia|].
+      replace (S j - S k) with (j - k) by lia. exact h2.
+Qed.
+
+Lemma ind_cov_indices_fields_ok {i mdecl idecl v} :
+  ind_cov i mdecl idecl = Some v ->
+  fields_ok false i mdecl 0 (List.rev idecl.(ind_indices)) = true.
+Proof.
+  intro hv. pose proof (ind_cov_movable_tel hv) as hm.
+  unfold app_context in hm. rewrite List.rev_app_distr in hm.
+  apply movable_tel_app_r in hm.
+  refine (movable_fields_ok i mdecl _ _ 0 hm _ _).
+  - rewrite forallb_rev. exact (ind_cov_indices_other hv).
+  - intros j l hj. rewrite app_nil_r map_rev List.rev_involutive nth_error_map in hj.
+    split; [lia|]. rewrite Nat.sub_0_r. exact hj.
+Qed.
+
+Lemma ind_walk_retype {Γ i mdecl idecl u u'} {pars pars' idx : list term} :
+  wf_local Σ Γ ->
+  declared_inductive Σ i mdecl idecl ->
+  context_assumptions mdecl.(ind_params) = #|mdecl.(ind_params)| ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  #|pars| = #|mdecl.(ind_params)| -> #|pars'| = #|mdecl.(ind_params)| ->
+  (forall m l, option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) m) = Some (tSort l) ->
+     Chain Σ Γ (nth m (List.rev pars) (tRel 0)) (nth m (List.rev pars') (tRel 0))) ->
+  (forall m n0 a0 b0 j l,
+     option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) m)
+       = Some (tProd n0 a0 b0 (tRel j) (tSort l)) ->
+     forall x0 n1 a1 b1 A1 B1 S1 n2 a2 b2 A2 B2 S2,
+     typing Σ Γ (tApp n1 a1 b1 A1 B1 (nth m (List.rev pars) (tRel 0)) x0) (tSort S1) ->
+     typing Σ Γ (tApp n2 a2 b2 A2 B2 (nth m (List.rev pars') (tRel 0)) x0) (tSort S2) ->
+     Chain Σ Γ (tApp n1 a1 b1 A1 B1 (nth m (List.rev pars) (tRel 0)) x0)
+       (tApp n2 a2 b2 A2 B2 (nth m (List.rev pars') (tRel 0)) x0)) ->
+  fields_ok false i mdecl 0 (List.rev idecl.(ind_indices)) = true ->
+  ctx_inst (typing Σ) Γ pars' (List.rev (subst_instance u' mdecl.(ind_params))) ->
+  ctx_inst (typing Σ) Γ (pars ++ idx) (List.rev (ind_telescope mdecl idecl u)) ->
+  ctx_inst (typing Σ) Γ (pars' ++ idx) (List.rev (ind_telescope mdecl idecl u')).
+Proof.
+  intros wfΓ hdi hnl cu cu' hl hl' hsort harity hok hp hc.
+  assert (et : forall w, ind_telescope mdecl idecl w
+            = subst_instance w mdecl.(ind_params) ,,, subst_instance w idecl.(ind_indices)).
+  { intro w. unfold ind_telescope, app_context. apply subst_instance_ctx_app. }
+  pose proof (conv_boundary_ind_telescope wfΓ hdi cu).1 as wfu.
+  pose proof (conv_boundary_ind_telescope wfΓ hdi cu').1 as wfu'.
+  rewrite et app_context_assoc in wfu. rewrite et app_context_assoc in wfu'.
+  rewrite !et in hc |- *.
+  unfold app_context in hc |- *.
+  rewrite List.rev_app_distr in hc. rewrite List.rev_app_distr.
+  assert (ha : context_assumptions (List.rev (subst_instance u mdecl.(ind_params))) = #|pars|).
+  { rewrite context_assumptions_rev context_assumptions_subst_instance hnl hl. reflexivity. }
+  destruct (ctx_inst_app_split ha hc) as [s [hs hf]].
+  apply make_context_subst_no_let in hs.
+  2:{ rewrite context_assumptions_rev context_assumptions_subst_instance hnl. now len. }
+  rewrite app_nil_r in hs. subst s.
+  rewrite PCUICUnivSubst.rev_subst_instance in hf.
+  assert (hlit : All (fun d => field_literal d.(decl_type)) (List.rev idecl.(ind_indices))).
+  { refine (fields_literal_gen wfΣ hNorm hInj (u := u) _ (Γ ,,, subst_instance u mdecl.(ind_params)) 0 _ _ hok).
+    - intros m d hm. eexists. split; [|split].
+      + cbn. unfold app_context. rewrite nth_error_app_lt.
+        { len. exact (nth_error_Some_length hm). }
+        unfold subst_instance, subst_instance_context, map_context_su.
+        rewrite nth_error_map hm. reflexivity.
+      + cbn. rewrite (no_let_nth _ hnl _ _ hm). reflexivity.
+      + reflexivity.
+    - rewrite -PCUICUnivSubst.rev_subst_instance List.rev_involutive. exact wfu. }
+  pose proof (ctx_inst_sub_spec hp) as hs'.
+  apply make_context_subst_no_let in hs'.
+  2:{ rewrite context_assumptions_rev context_assumptions_subst_instance hnl. now len. }
+  rewrite app_nil_r in hs'.
+  assert (wft : wf_local Σ (Γ ,,, List.rev (subst_telescope ([] ++ List.rev pars') 0
+            (subst_instance u' (List.rev idecl.(ind_indices)))))).
+  { rewrite rev_subst_telescope -PCUICUnivSubst.rev_subst_instance List.rev_involutive. cbn [app].
+    assert (wfp : wf_local Σ (Γ ,,, subst_instance u' (ind_params mdecl))).
+    { refine (fst (All_local_env_app_inv
+        (wfu' : All_local_env _ ((Γ ,,, subst_instance u' (ind_params mdecl)) ,,,
+                  subst_instance u' (ind_indices idecl))))). }
+    pose proof (ctx_inst_subslet wfp hp) as sub. rewrite hs' in sub.
+    exact (substitution_wf_local sub wfu'). }
+  pose proof (fields_retype wfΣ hNorm hInj (own := false) (ps := List.rev pars)
+    (ps' := List.rev pars') hdi cu cu'
+    ltac:(len; exact hl) ltac:(len; exact hl') hsort harity) as hfr.
+  eapply (ctx_inst_app hp).
+  rewrite hs'. rewrite PCUICUnivSubst.rev_subst_instance.
+  refine (hfr _ (List.rev idecl.(ind_indices)) [] idx hok hlit wft hf).
+  intro ho. discriminate ho.
+Qed.
+
 End CasePush.
 End AbstractPositivity.
