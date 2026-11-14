@@ -1310,6 +1310,41 @@ Proof.
   - exfalso. cbn in h. exact (upI_not_sorted wfΣ hNorm hInj h).
 Qed.
 
+Lemma is_rels_length k n args : is_rels k n args = true -> #|args| = n.
+Proof.
+  induction args as [|a args ih] in n |- *; destruct n; cbn; intro h;
+    try discriminate h; try reflexivity.
+  all: destruct a; try discriminate h.
+  apply andb_true_iff in h as [_ h]. f_equal. exact (ih _ h).
+Qed.
+
+Lemma own_occurrence_shape i mdecl k e : own_occurrence i mdecl k e = true ->
+  ∑ c l, (e = tInd i c l) × (#|l| = #|mdecl.(ind_params)|).
+Proof.
+  destruct e; cbn; try discriminate. intro h.
+  apply andb_true_iff in h as [h1 h2]. apply andb_true_iff in h1 as [h0 _].
+  apply eqb_eq in h0. subst ind.
+  exists ui, args. split; [reflexivity|exact (is_rels_length _ _ _ h2)].
+Qed.
+
+(** A type erasing to an inductive node is typed only if some node of that
+    inductive with as many arguments is. *)
+Lemma ind_type_lift ty J c l : ea ty = tInd J c l -> forall Γ n u S,
+  typing Σ Γ (lift0 n ty@[u]) S ->
+  ∑ md id w l', declared_inductive Σ J md id ×
+    ctx_inst (typing Σ) Γ l' (List.rev (ind_telescope md id w)) × (#|l'| = #|l|).
+Proof.
+  induction ty; intros e Γ0 n0 u0 S0 h; cbn in e; try discriminate e; cbn in h.
+  all: try solve [destruct (inversion_tUp h) as [hA _]; exact (IHty e _ _ _ _ hA)].
+  all: try solve [destruct (PCUICAlphaAdmissible.inversion_tUpA h)
+      as (na & sA & sB & A & B & s & sT & sU & _ & hf & _); exact (IHty2 e _ _ _ _ hf)].
+  all: try solve [destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+      as (md & id & v & s & _ & _ & _ & _ & _ & ht & _); exact (IHty e _ _ _ _ ht)].
+  injection e as -> -> el. subst l.
+  destruct (PCUICAlphaAdmissible.inversion_tInd h) as (md & id & _ & hd & _ & hc).
+  do 4 eexists. split; [exact hd|split; [exact hc|]]. now rewrite !length_map.
+Qed.
+
 (** The phase 1 shape of the indices of a covariant block, together with
     the fact that an index erasing to a field never points at a sort field. *)
 Lemma cstr_indices_shape_cov {Γ i k mdecl idecl cdecl u v} :
@@ -1321,8 +1356,9 @@ Lemma cstr_indices_shape_cov {Γ i k mdecl idecl cdecl u v} :
   ((is_upI t = false) +
    (∑ d J c, (nth_error (List.rev idecl.(ind_indices)) q = Some d) ×
       (ea d.(decl_type) = tInd J c []) × (closedu_instance 0 c = true)))) ×
-  (forall j d l, ea t = tRel j -> nth_error cdecl.(cstr_args) j = Some d ->
-     ea d.(decl_type) = tSort l -> False).
+  (forall j d, ea t = tRel j -> nth_error cdecl.(cstr_args) j = Some d ->
+     (forall l, ea d.(decl_type) = tSort l -> False) ×
+     (forall k0, own_occurrence i mdecl k0 (ea d.(decl_type)) = false)).
 Proof.
   intros wfΓ hdc cu hm.
   unfold ind_cov, ind_cov_movable in hm. destruct (eta_record idecl); [discriminate hm|].
@@ -1425,7 +1461,7 @@ Proof.
               ltac:(intros [|j] lA hj; discriminate hj) hargs hci _ _ _ hmtel hargq ho)
     as (T & X & ht & ch & hat & hw & hsh).
   split.
-  2:{ intros j d0 l0 hj hd0 hl0.
+  2:{ intros j d0 hj hd0.
     pose proof ht as ht0. rewrite -(subst_empty 0 t0@[u]) in ht0.
     pose proof (atom_var_literal wfΣ hNorm hInj t0 G [] 0 u j T X hj ht0 ch hat hw) as hb.
     pose proof (upI_base_subst_rel t0 [] 0 u j hb) as hb'.
@@ -1442,9 +1478,24 @@ Proof.
     destruct hn as [d1 [hn ed1]].
     pose proof (type_Rel _ _ _ _ wfG hn) as hR. rewrite ed1 in hR.
     destruct (annotated_typing_boundary hR) as [S0 hS].
-    destruct (sort_type_lift _ _ hl0 _ _ _ _ hS) as [S1 [hs c1]].
-    exact (chain_former_atom_absurd wfΣ hNorm hInj (W := tSort _) I hs hat' hw'
-      (chain_trans (chain_sym c1) (chain_trans (typing_unique wfΣ _ _ _ _ hR hr) ch'))). }
+    split.
+    - intros l0 hl0.
+      destruct (sort_type_lift _ _ hl0 _ _ _ _ hS) as [S1 [hs c1]].
+      exact (chain_former_atom_absurd wfΣ hNorm hInj (W := tSort _) I hs hat' hw'
+        (chain_trans (chain_sym c1) (chain_trans (typing_unique wfΣ _ _ _ _ hR hr) ch'))).
+    - intro k0.
+      destruct (own_occurrence _ mdecl k0 (ea (decl_type d0))) eqn:eo; [exfalso|reflexivity].
+      destruct (own_occurrence_shape _ _ _ _ eo) as (c0 & l1 & eT & el1).
+      destruct (ind_type_lift _ _ _ _ eT _ _ _ _ hS) as (md2 & id2 & w & l' & hd2 & hc' & el').
+      destruct (declared_inductive_inj
+                  (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd2)
+                  (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hdi)) as [e1 e2].
+      subst md2 id2.
+      pose proof (ctx_inst_length hc') as hl2.
+      rewrite context_assumptions_rev in hl2. unfold ind_telescope in hl2.
+      rewrite context_assumptions_subst_instance context_assumptions_app in hl2.
+      pose proof (nth_error_Some_length hq) as hql2.
+      lia. }
   split.
   { pose proof (forallb_nth_error _ _ q hio) as hok. rewrite hq in hok. cbn in hok.
     unfold index_ok in hok.
