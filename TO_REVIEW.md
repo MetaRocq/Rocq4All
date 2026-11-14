@@ -16466,3 +16466,155 @@ layer by layer. Both readings do convert: `conv_upI_upI` collapses each
 to `tUpI J {Set} {g} [] f`. Plan (not yet in Rocq): collapse a tower to
 one coercion, then apply `conv_UpI` at its two ends (source fixed by the
 body's type, target by the index type). No rule changes.
+
+## 173. Phase 2: erased field retyping up to coercion towers (decided, to review, 2026-11-14)
+
+Commit `d5ac29bb4` (branch `cumulative-phase2-wip`) restates helper lemmas of
+pcuic/theories/Conversion/PCUICErasedFieldRetyping.v so that a `tUpI` tower
+in a declared constructor index (notes 170.3, 171, 172.4) is handled. None of
+them is a root statement; none is an open assumption. The new function
+
+    Fixpoint upI_base (t : term) : term :=
+      match t with tUpI _ _ _ _ b => upI_base b | _ => t end.
+
+strips a tower (`ea (upI_base t) = ea t`).
+
+### 173.1 `no_lift_at_atom`: the atom is a variable
+
+Old:
+
+    Lemma no_lift_at_atom {Γ t T X k} :
+      typing Σ Γ t T -> Chain Σ Γ T X -> atom X = true -> whnf Σ Γ X ->
+      first_order k (ea t) = true -> ea t = t.
+
+New:
+
+    Lemma no_lift_at_atom {Γ t T j k} :
+      typing Σ Γ t T -> Chain Σ Γ T (tRel j) -> whnf Σ Γ (tRel j) ->
+      first_order k (ea t) = true -> ea t = t.
+
+Why: with `X = tInd J c []` a coercion `tUpI J w c [] f` is typable and is
+not its erasure, so the old statement is false. At a variable the `tUpI`
+case is absurd (`chain_ind_rel_absurd`: a node type does not chain to a
+neutral variable). Both consumers pass a variable. The `tInd` case moves to
+the new `upI_base_at_atom` (same hypotheses as the old statement,
+conclusion `upI_base t = ea t`).
+
+### 173.2 `atom_var_literal`: literal up to coercions
+
+Old:
+
+    Lemma atom_var_literal t : forall Γ σ k u j T X,
+      ea t = tRel j ->
+      typing Σ Γ (subst σ k t@[u]) T -> Chain Σ Γ T X -> atom X = true -> whnf Σ Γ X ->
+      subst σ k t@[u] = subst σ k (tRel j).
+
+New:
+
+    Lemma atom_var_literal t : forall Γ σ k u j T X,
+      ea t = tRel j ->
+      typing Σ Γ (subst σ k t@[u]) T -> Chain Σ Γ T X -> atom X = true -> whnf Σ Γ X ->
+      upI_base t = tRel j.
+
+Why: a variable under a tower erases to the variable but is not one. The
+old conclusion follows when `t` is not a coercion (`upI_base t = t`).
+
+### 173.3 `cstr_indices_literal` and the new `cstr_indices_shape`
+
+Old:
+
+    Lemma cstr_indices_literal {Γ i k mdecl idecl cdecl u} :
+      wf_local Σ Γ -> declared_constructor Σ (i, k) mdecl idecl cdecl ->
+      consistent_instance_ext Σ mdecl.(ind_universes) u ->
+      ind_movable i mdecl idecl = true ->
+      All (fun t => ea t = t) cdecl.(cstr_indices).
+
+New (conclusion only):
+
+      All (fun t => upI_base t = ea t) cdecl.(cstr_indices).
+
+New positional lemma, same hypotheses:
+
+    Lemma cstr_indices_shape {Γ i k mdecl idecl cdecl u} :
+      ... ->
+      forall q t, nth_error cdecl.(cstr_indices) q = Some t ->
+      (upI_base t = ea t) ×
+      ((is_upI t = false) +
+       (∑ d J c, (nth_error (List.rev idecl.(ind_indices)) q = Some d) ×
+          (ea d.(decl_type) = tInd J c []) × (closedu_instance 0 c = true))).
+
+Why: note 171's counterexample. An index may be a coercion; it then sits at
+an entry whose declared type is a closed node, which is what `tower_agree`
+needs to compare its two readings.
+
+### 173.4 `walk_atoms`
+
+Old hypotheses and conclusion:
+
+      (forall j lA, nth_error pre j = Some (tSort lA) ->
+         ∑ x, (nth_error σ j = Some x) × (atom x = true) × whnf Σ G x) ->
+      (forall m d a l, nth_error tel m = Some d -> nth_error args m = Some a ->
+         ea d.(decl_type) = tSort l -> (atom a = true) × whnf Σ G a) ->
+      ...
+        ∑ T X, typing Σ G a T × Chain Σ G T X × (atom X = true) × whnf Σ G X.
+
+New:
+
+      (forall j lA, nth_error pre j = Some (tSort lA) ->
+         ∑ x, (nth_error σ j = Some x) × (∑ n, x = tRel n) × whnf Σ G x) ->
+      (forall m d a l, nth_error tel m = Some d -> nth_error args m = Some a ->
+         ea d.(decl_type) = tSort l -> (∑ n, a = tRel n) × whnf Σ G a) ->
+      ...
+        ∑ T X, typing Σ G a T × Chain Σ G T X × (atom X = true) × whnf Σ G X ×
+          ((∑ J c, (ea d.(decl_type) = tInd J c []) × (closedu_instance 0 c = true))
+           + (∑ n, X = tRel n)).
+
+Why: the extra disjunct tells the caller which of 173.1 and
+`upI_base_at_atom` applies. The stronger hypotheses (a variable instead of
+an atom) hold at the only call site, where the sort entries are bound to
+the constructor's own variables.
+
+(Checked: `walk_atoms` and `cstr_indices_literal` have no callers outside
+PCUICErasedFieldRetyping.v; `walk_atoms` has the one call site in
+`cstr_indices_shape`, and `cstr_indices_literal` is now unused but kept.)
+
+### 173.5 `index_agree` and `indices_agree`
+
+Old hypothesis of `index_agree` (before `index_ok mdecl #|fs| t = true`):
+
+      ea t = t ->
+
+New, two hypotheses in its place:
+
+      upI_base t = ea t ->
+      ((is_upI t = false) +
+       ∑ J c, typing Σ Γ (subst0 (fs ++ ps) t@[u]) (tInd J c []) ×
+              typing Σ Γ (subst0 (fs ++ ps') t@[u']) (tInd J c [])) ->
+
+Old hypothesis of `indices_agree`:
+
+      All (fun t => ea t = t) cidx ->
+
+New:
+
+      All (fun t => (upI_base t = ea t) ×
+         ((is_upI t = false) +
+          ∑ J c, typing Σ Γ (subst0 (fs ++ ps) t@[u]) (tInd J c []) ×
+                 typing Σ Γ (subst0 (fs ++ ps') t@[u']) (tInd J c []))) cidx ->
+
+Conclusions unchanged. `ctor_align_parts`, the only caller, keeps its
+statement: it builds the new hypotheses from `cstr_indices_shape` and the new
+`walk_closed` (an argument at an entry whose declared type erases to a closed
+node `tInd J c []` has that node as a type), read on both nodes.
+
+Why: an index may now be a coercion tower over a literal index (note 171).
+When it is not a coercion the old proof applies (`ea t = t` follows from
+`upI_base_not_upI`). When it is, both readings are towers over the readings
+of `ea t`, which agree as before, and `tower_agree_over` (a version of
+`tower_agree` over any base, with the new `upI_over` relation) compares the
+two towers at the closed node.
+
+New lemmas (no old text): `walk_closed`, `upI_over`, `upI_over_base`,
+`upI_over_subst`, `upI_base_not_upI`, `upI_collapse_over`,
+`tower_view_over`, `tower_agree_over`. `is_upI` moved earlier in the file,
+unchanged.

@@ -92,6 +92,9 @@ Qed.
 Fixpoint upI_base (t : term) : term :=
   match t with tUpI _ _ _ _ b => upI_base b | _ => t end.
 
+Definition is_upI (t : term) : bool :=
+  match t with tUpI _ _ _ _ _ => true | _ => false end.
+
 Lemma ea_upI_base t : ea (upI_base t) = ea t.
 Proof. induction t; try reflexivity. cbn. assumption. Qed.
 
@@ -775,6 +778,119 @@ Proof.
 Qed.
 
 
+(** A term over [z]: [z] under any number of coercions (note 173). *)
+Inductive upI_over (z : term) : term -> Type :=
+| over_refl : upI_over z z
+| over_up i a b l x : upI_over z x -> upI_over z (tUpI i a b l x).
+
+Lemma upI_over_base t : upI_over (upI_base t) t.
+Proof. induction t; try exact (over_refl _). cbn. constructor. assumption. Qed.
+
+Lemma upI_over_subst {z t} : upI_over z t -> forall σ k u,
+  upI_over (subst σ k z@[u]) (subst σ k t@[u]).
+Proof.
+  induction 1; intros σ k0 w; [constructor|]. cbn. constructor. apply IHX.
+Qed.
+
+Lemma upI_base_not_upI t : is_upI t = false -> upI_base t = t.
+Proof. destruct t; cbn; congruence. Qed.
+
+Lemma upI_collapse_over {z x1} (ov : upI_over z x1) : forall Γ J a b l mdecl idecl v T,
+  declared_inductive Σ J mdecl idecl -> ind_cov J mdecl idecl = Some v ->
+  (forall w, ind_telescope mdecl idecl w = []) ->
+  typing Σ Γ (tUpI J a b l x1) T ->
+  ∑ a0, (l = []) × typing Σ Γ z (tInd J a0 []) ×
+    cmp_universe_instance_cov Σ v a0 b ×
+    typing Σ Γ (tUpI J a0 b [] z) (tInd J b []) ×
+    conv Γ (tUpI J a b l x1) (tUpI J a0 b [] z) (tInd J b []).
+Proof.
+  induction ov as [|i1 a1 b1 l1 x ov IH]; intros Gm Jm am bm lm mdm idm vm Tm hd hcov htel h.
+  all: destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+      as (md & id & vq & sq & hd' & hcov' & cu & cu' & hcmp & hb & hci & hT & hU).
+  all: destruct (decl_ind_inj hd hd'); subst md id.
+  all: rewrite hcov in hcov'; noconf hcov'.
+  all: pose proof (ctx_inst_empty htel hci); subst lm.
+  all: rewrite (up_args_empty _ _ _ _ _ htel) in hT, hU.
+  - exists am. repeat split; [exact hb|exact hcmp|exact hU|exact (conv_Refl typing Σ Gm _ _ hU)].
+  - destruct (PCUICAlphaAdmissible.inversion_tUpI hb)
+      as (md1 & id1 & v1 & s1 & hd1 & hcov1 & cu1 & cu1' & hcmp1 & hb1 & hci1 & hT1 & hU1).
+    pose proof (two_types_same_ind hb hU1) as eJ; subst i1.
+    destruct (decl_ind_inj hd hd1); subst md1 id1.
+    rewrite hcov in hcov1; noconf hcov1.
+    pose proof (ctx_inst_empty htel hci1); subst l1.
+    rewrite (up_args_empty _ _ _ _ _ htel) in hT1, hU1.
+    destruct (IH _ _ _ _ _ _ _ _ _ hd hcov htel hb) as (a0 & _ & hy & hc0 & hT0 & c0).
+    destruct (collapse_step hd hcov htel cu cu' hcmp hb hU1 hT hU hy hc0 hT0 c0) as (hcb & hfin & c).
+    exists a0. repeat split; assumption.
+Qed.
+
+Lemma tower_view_over {Γ x z J c} : upI_over z x -> typing Σ Γ x (tInd J c []) ->
+  (x = z) +
+  ∑ mdecl idecl v a0 b, declared_inductive Σ J mdecl idecl × ind_cov J mdecl idecl = Some v ×
+    typing Σ Γ z (tInd J a0 []) ×
+    cmp_universe_instance_variance (eq_universe Σ) v b c × #|v| = #|a0| × #|v| = #|b| ×
+    typing Σ Γ (tUpI J a0 b [] z) (tInd J c []) ×
+    conv Γ x (tUpI J a0 b [] z) (tInd J c []).
+Proof.
+  intros ov h. destruct ov as [|ind u u' args x ov]; [left; reflexivity|]. right.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (md & id & v & s & hd & hcov & cu & cu' & hcmp & hb & hci & hT & hU).
+  pose proof (two_types_same_ind hU h) as eJ; subst ind.
+  destruct (annotated_typing_boundary h) as [S hS].
+  destruct (PCUICAlphaAdmissible.inversion_tInd hS) as (md' & id' & _ & hd' & _ & hci').
+  destruct (decl_ind_inj hd hd'); subst md' id'.
+  pose proof (tel_empty hcov hci') as htel.
+  pose proof (ctx_inst_empty htel hci); subst args.
+  rewrite (up_args_empty _ _ _ _ _ htel) in hT, hU.
+  destruct (upI_collapse_over ov Γ J u u' [] md id v _ hd hcov htel hU)
+    as (a0 & _ & hy & hc0 & hT0 & c0).
+  destruct (cmp_universe_instance_cov_length _ _ _ _ hc0) as [la0 lb].
+  pose proof (two_types_variance hd hcov lb hU h) as vbc.
+  pose proof (typing_unique wfΣ _ _ _ _ hU h) as ch.
+  exists md, id, v, a0, u'.
+  repeat match goal with |- prod _ _ => split end; try assumption.
+  - exact (chain_retype wfΣ ch hT0).
+  - exact (conversion_retype wfΣ c0 h).
+Qed.
+
+(** Two terms at one node type of a block over convertible bases convert
+    (note 172.4, note 173). *)
+Lemma tower_agree_over {Γ x y z z' J c} :
+  upI_over z x -> upI_over z' y ->
+  typing Σ Γ x (tInd J c []) -> typing Σ Γ y (tInd J c []) ->
+  rconv (Σ := Σ) Γ z z' -> conv Γ x y (tInd J c []).
+Proof.
+  intros ox oy hx hy hr.
+  pose proof (typing_closed_context hx) as cl.
+  destruct (tower_view_over ox hx) as [ex|(md & id & v & a0 & b & hd & hcov & hz & vbc & la0 & lb & ht & cx)];
+  destruct (tower_view_over oy hy) as [ey|(md' & id' & v' & a0' & b' & hd' & hcov' & hz' & vbc' & la0' & lb' & ht' & cy)].
+  - subst x y. exact (hr _ hx).
+  - subst x. pose proof (hr _ hx) as c1.
+    destruct (conv_typing wfΣ Γ _ _ _ c1) as [_ hz'c].
+    pose proof (tower_base_conv hd' hcov' hz' hz'c vbc' la0' ht' cy) as c2.
+    exact (conv_Trans typing Σ Γ _ _ _ _ cl c1 (conv_Sym typing Σ Γ _ _ _ c2)).
+  - subst y. pose proof (rconv_sym wfΣ hr hz _ hy) as c1.
+    destruct (conv_typing wfΣ Γ _ _ _ c1) as [_ hzc].
+    pose proof (tower_base_conv hd hcov hz hzc vbc la0 ht cx) as c2.
+    exact (conv_Trans typing Σ Γ _ _ _ _ cl c2 (conv_Sym typing Σ Γ _ _ _ c1)).
+  - destruct (decl_ind_inj hd hd'); subst md' id'. rewrite hcov in hcov'; noconf hcov'.
+    pose proof (hr _ hz) as cz.
+    destruct (conv_typing wfΣ Γ _ _ _ cz) as [_ hz'a].
+    pose proof (two_types_variance hd hcov la0 hz'a hz') as va.
+    pose proof (cmp_variance_trans _ _ _ _ vbc (cmp_variance_sym _ _ _ vbc')) as vb.
+    assert (nil : conv_ctx_inst (fun Γ t u A => conv Γ t u A) Γ [] []
+      (List.rev (ind_telescope md id a0))).
+    { destruct (annotated_typing_boundary hz) as [S hS].
+      destruct (PCUICAlphaAdmissible.inversion_tInd hS) as (md2 & id2 & _ & hd2 & _ & hci2).
+      destruct (decl_ind_inj hd hd2); subst md2 id2.
+      rewrite (tel_empty hcov hci2). constructor. }
+    pose proof (conv_UpI typing Σ Γ J a0 b a0' b' [] [] _ _ (tInd J c []) md id v hd hcov ht ht'
+      va vb nil cz) as cm.
+    exact (conv_Trans typing Σ Γ _ _ _ _ cl cx
+      (conv_Trans typing Σ Γ _ _ _ _ cl cm (conv_Sym typing Σ Γ _ _ _ cy))).
+Qed.
+
+
 (** The arguments of an own occurrence, read against a telescope whose
     entries are sorts or closed nodes, convert to the parameter values. *)
 Lemma own_args_rconv (tel : context) : forall Γ σ u s1 s2 args0 vals,
@@ -1420,6 +1536,36 @@ Proof.
       * intros m0 d1 a1 l1 hm1 ha1 e1. exact (hargs (S m0) d1 a1 l1 hm1 ha1 e1).
 Qed.
 
+(** An argument at an entry whose declared type erases to a closed node has
+    that node as a type (note 173). *)
+Lemma walk_closed {G u} : forall tel σ args,
+  All (fun d => decl_body d = None) tel ->
+  ctx_inst (typing Σ) G args (subst_telescope σ 0 (subst_instance u tel)) ->
+  forall m d a J c, nth_error tel m = Some d -> nth_error args m = Some a ->
+    ea d.(decl_type) = tInd J c [] -> closedu_instance 0 c = true ->
+    typing Σ G a (tInd J c []).
+Proof.
+  induction tel as [|d0 tel ih]; intros σ args nl hc m d a J c hm ha eJ hcl.
+  - destruct m; discriminate hm.
+  - depelim nl.
+    destruct d0 as [na [b|] ty sd]; [exfalso; cbn in *; discriminate|].
+    rewrite PCUICUnivSubst.subst_instance_cons subst_telescope_cons in hc. cbn in hc.
+    depelim hc.
+    rewrite -(subst_app_telescope [_] σ 0) in hc.
+    match goal with H : typing _ _ ?i _ |- _ => rename H into ht end.
+    destruct m as [|m]; cbn in hm, ha.
+    + noconf hm. noconf ha. cbn in eJ.
+      match type of ht with typing _ _ ?i _ =>
+        change (typing Σ G i (subst0 σ ty@[u])) in ht end.
+      destruct (annotated_typing_boundary ht) as [S1 hT1].
+      pose proof (along_lower ty _ _ _ _ _ _ hT1 ht) as hl.
+      assert (hfo : first_order 0 (ea ty) = true) by (rewrite eJ; exact hcl).
+      rewrite (core_first_order hT1 hfo) eJ in hl. cbn in hl.
+      change (subst_instance_instance u c) with (subst_instance u c) in hl.
+      rewrite (closedu_subst_instance_instance u c hcl) in hl. exact hl.
+    + exact (ih _ _ nl hc m d a J c hm ha eJ hcl).
+Qed.
+
 Lemma all_of_nth {A} (P : A -> Type) (l : list A) :
   (forall q t, nth_error l q = Some t -> P t) -> All P l.
 Proof.
@@ -1445,9 +1591,6 @@ Proof.
   pose proof (context_assumptions_length_bound idecl.(ind_indices)) as bi.
   split; lia.
 Qed.
-
-Definition is_upI (t : term) : bool :=
-  match t with tUpI _ _ _ _ _ => true | _ => false end.
 
 (** Each index of a constructor's conclusion is its erasure under coercions;
     an index that is a coercion sits at an entry whose type is a closed node
@@ -1747,13 +1890,39 @@ Lemma index_agree {Γ mdecl u u'} {ps ps' fs : list term} {t q T} :
   (forall m d, nth_error mdecl.(ind_params) m = Some d ->
      other_entry d.(decl_type) = true ->
      rconv (Σ := Σ) Γ (nth m ps (tRel 0)) (nth m ps' (tRel 0))) ->
-  ea t = t ->
+  upI_base t = ea t ->
+  ((is_upI t = false) +
+   ∑ J c, typing Σ Γ (subst0 (fs ++ ps) t@[u]) (tInd J c []) ×
+          typing Σ Γ (subst0 (fs ++ ps') t@[u']) (tInd J c [])) ->
   index_ok mdecl #|fs| t = true ->
   rconv (Σ := Σ) Γ (subst0 (fs ++ ps) t@[u]) q ->
   typing Σ Γ (subst0 (fs ++ ps) t@[u]) T ->
   rconv (Σ := Σ) Γ q (subst0 (fs ++ ps') t@[u']).
 Proof.
-  intros hl hl' hpar elit hok hq hT. unfold index_ok in hok. rewrite elit in hok.
+  intros hl hl' hpar hbase hsh hok hq hT.
+  destruct hsh as [nu|(J & c & h1 & h2)].
+  2:{ refine (rconv_trans wfΣ (rconv_sym wfΣ hq hT) (fun A hA => conversion_retype wfΣ _ hA)).
+    pose proof (upI_over_subst (upI_over_base t) (fs ++ ps) 0 u) as o1.
+    pose proof (upI_over_subst (upI_over_base t) (fs ++ ps') 0 u') as o2.
+    rewrite hbase in o1, o2.
+    refine (tower_agree_over o1 o2 h1 h2 _).
+    unfold index_ok in hok.
+    destruct (first_order #|fs| (ea t)) eqn:hfo; cbn [orb] in hok.
+    - rewrite -(first_order_subst_eq (ea t) fs ps ps' u u' hfo).
+      intros A0 hA0. exact (conv_Refl typing Σ Γ _ _ hA0).
+    - destruct (ea t) eqn:E; try discriminate hok.
+      apply andb_true_iff in hok as [hle hd]. apply Nat.leb_le in hle.
+      destruct (nth_error (ind_params mdecl) (n - #|fs|)) as [d|] eqn:ed; [|discriminate].
+      pose proof (hpar _ _ ed hd) as c0.
+      pose proof (nth_error_Some_length ed) as hlt.
+      change ((tRel n)@[u']) with (tRel n). change ((tRel n)@[u]) with (tRel n).
+      rewrite (subst0_rel_nth (fs ++ ps') n (nth (n - #|fs|) ps' (tRel 0))).
+      { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. lia. }
+      rewrite (subst0_rel_nth (fs ++ ps) n (nth (n - #|fs|) ps (tRel 0))).
+      { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. lia. }
+      exact c0. }
+  assert (elit : ea t = t) by (rewrite -hbase; exact (upI_base_not_upI t nu)).
+  unfold index_ok in hok. rewrite elit in hok.
   destruct (first_order #|fs| t) eqn:hfo; cbn [orb] in hok.
   - rewrite -(first_order_subst_eq t fs ps ps' u u' hfo). exact (rconv_sym wfΣ hq hT).
   - destruct t; try discriminate hok.
@@ -1776,7 +1945,10 @@ Lemma indices_agree {Γ mdecl u u'} {ps ps' fs : list term} :
      other_entry d.(decl_type) = true ->
      rconv (Σ := Σ) Γ (nth m ps (tRel 0)) (nth m ps' (tRel 0))) ->
   forall cidx pidx,
-  All (fun t => ea t = t) cidx ->
+  All (fun t => (upI_base t = ea t) ×
+     ((is_upI t = false) +
+      ∑ J c, typing Σ Γ (subst0 (fs ++ ps) t@[u]) (tInd J c []) ×
+             typing Σ Γ (subst0 (fs ++ ps') t@[u']) (tInd J c []))) cidx ->
   forallb (index_ok mdecl #|fs|) cidx = true ->
   All2 (rconv (Σ := Σ) Γ) (map (fun t => subst0 (fs ++ ps) t@[u]) cidx) pidx ->
   All (fun a => ∑ T, typing Σ Γ a T) (map (fun t => subst0 (fs ++ ps) t@[u]) cidx) ->
@@ -1786,8 +1958,8 @@ Proof.
   induction cidx as [|t cidx ih]; intros pidx hlit hok h2 hty; cbn in *.
   - depelim h2. constructor.
   - apply andb_true_iff in hok as [ht hok]. depelim h2. depelim hty. depelim hlit.
-    destruct s as [T hT].
-    constructor; [exact (index_agree hl hl' hpar e ht r hT)|exact (ih _ hlit hok h2 hty)].
+    destruct s as [T hT]. destruct p as [hb hs].
+    constructor; [exact (index_agree hl hl' hpar hb hs ht r hT)|exact (ih _ hlit hok h2 hty)].
 Qed.
 
 Lemma fields_ok_assumptions own i mdecl : forall tel k,
@@ -1819,7 +1991,7 @@ Lemma ctor_align_parts {Γ i k mdecl idecl cdecl u u'} {pars pars' fields idx' :
   × All2 (rconv (Σ := Σ) Γ) idx' nidx.
 Proof.
   intros wfΓ hdc hm cu cu' hl hl' cidx nidx hch chn hp hcw hty.
-  pose proof (cstr_indices_literal wfΓ hdc cu hm) as hlit.
+  pose proof (cstr_indices_shape wfΓ hdc cu hm) as hsh. pose proof hm as hm0.
   destruct (er_params_no_let _ _ _ hm) as [hnp hni].
   unfold ind_movable in hm. destruct (eta_record idecl); [discriminate hm|].
   destruct (isCoFinite _); [discriminate hm|].
@@ -1857,14 +2029,53 @@ Proof.
       rewrite e e' !app_nil_r in chn.
       unfold ind_telescope in hci. rewrite ei e app_nil_r in hci.
       split; [exact ho|split; [exact hci|exact chn]]. }
+  assert (hcon : ctx_inst (typing Σ) Γ (pars' ++ nidx) (List.rev (ind_telescope mdecl idecl u'))).
+  { pose proof (type_Construct _ _ _ _ _ _ _ _ _ wfΓ hdc cu' hwalk) as h0.
+    unfold cstr_node_type in h0. rewrite hnp -hl' firstn_app_left in h0; [reflexivity|].
+    destruct (annotated_typing_boundary h0) as [S0 hS].
+    destruct (PCUICAlphaAdmissible.inversion_tInd hS) as (md' & id' & _ & hd' & _ & hc2).
+    destruct (declared_inductive_inj
+      (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd')
+      (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hdi)) as [e1 e2].
+    subst md' id'. exact hc2. }
   split; [exact hwalk|]. split.
   - pose proof (type_Construct _ _ _ _ _ _ _ _ _ wfΓ hdc cu' hwalk) as h.
     unfold cstr_node_type in h. rewrite hnp -hl' firstn_app_left in h; [reflexivity|].
     exact h.
   - subst cidx nidx. rewrite (cstr_node_indices_no_let _ _ _ _ _ _ hnp hna).
     rewrite (cstr_node_indices_no_let _ _ _ _ _ _ hnp hna) in hch, hty.
+    rewrite (cstr_node_indices_no_let _ _ _ _ _ _ hnp hna) in hci.
+    rewrite (cstr_node_indices_no_let _ _ _ _ _ _ hnp hna) in hcon.
+    assert (hshp : All (fun t => (upI_base t = ea t) × ((is_upI t = false) +
+        ∑ J c, typing Σ Γ (subst0 (List.rev fields ++ List.rev pars) t@[u]) (tInd J c []) ×
+               typing Σ Γ (subst0 (List.rev fields ++ List.rev pars') t@[u']) (tInd J c [])))
+        cdecl.(cstr_indices)).
+    { apply all_of_nth. intros q t hq. destruct (hsh q t hq) as [hb hs]. split; [exact hb|].
+      destruct hs as [nu|(d & J & c & hd & eJ & hcl)]; [left; exact nu|right; exists J, c].
+      pose proof (movable_tel_no_let _ _ (ind_movable_tel _ _ _ hm0)) as nl.
+      assert (etel : List.rev (ind_params mdecl ,,, ind_indices idecl)
+                     = List.rev (ind_params mdecl) ++ List.rev (ind_indices idecl)).
+      { unfold app_context. now rewrite rev_app_distr. }
+      assert (hmtel : nth_error (List.rev (ind_params mdecl ,,, ind_indices idecl))
+                        (#|ind_params mdecl| + q) = Some d).
+      { rewrite etel nth_error_app_ge; [rewrite List.length_rev; lia|].
+        rewrite List.length_rev. replace (#|ind_params mdecl| + q - #|ind_params mdecl|) with q by lia.
+        exact hd. }
+      assert (wc : forall w (ps0 xs : list term), #|ps0| = #|ind_params mdecl| ->
+          ctx_inst (typing Σ) Γ (ps0 ++ xs) (List.rev (ind_telescope mdecl idecl w)) ->
+          forall a, nth_error xs q = Some a -> typing Σ Γ a (tInd J c [])).
+      { intros w ps0 xs hl0 hc a ha.
+        unfold ind_telescope in hc. rewrite rev_subst_instance in hc.
+        rewrite -(subst_telescope_empty 0
+          (subst_instance w (List.rev (ind_params mdecl ,,, ind_indices idecl)))) in hc.
+        refine (walk_closed _ _ _ nl hc _ _ _ _ _ hmtel _ eJ hcl).
+        rewrite nth_error_app_ge; [lia|].
+        replace (#|ind_params mdecl| + q - #|ps0|) with q by lia. exact ha. }
+      split.
+      - refine (wc u pars _ hl hci _ _). rewrite nth_error_map hq. reflexivity.
+      - refine (wc u' pars' _ hl' hcon _ _). rewrite nth_error_map hq. reflexivity. }
     refine (indices_agree (ps := List.rev pars) (ps' := List.rev pars')
-              (fs := List.rev fields) _ _ _ _ _ hlit _ _ hty).
+              (fs := List.rev fields) _ _ _ _ _ hshp _ _ hty).
     + now len.
     + now len.
     + intros m d. exact (node_other_conv hl hl' hch m d).
