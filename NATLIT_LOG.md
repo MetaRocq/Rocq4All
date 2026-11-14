@@ -1127,3 +1127,15 @@ pipeline test` (zero runtime failures), 447734 native-arithmetic differential
 checks, 32 focused mutual controls and 347 exact batch/fused streaming
 comparisons. The independently checked ten affected modules and the
 191-reference assumptions audit also pass without added assumptions.
+
+## Native literals with recursive conversion
+
+Ordinary declaration checking keeps the recursive structural-argument-first and height-scheduled conversion frontend. A driver may provide an optional raw-term comparison probe. Arithmetic drivers first select supported syntax and validate/evaluate it with the frozen completed reference backend; the probe returns `None` on unsupported or declined cases, and ordinary conversion continues through the existing recursive frontend. The same hook runs at recursive ordinary requests, so arithmetic below binders is covered. The reference conversion worker never reads this probe.
+
+The source capability contract proves every successful probe answer agrees with that reference worker and proves probe readiness for common-type values and type codes. Completed and staged drivers provide a trivial `None` probe. Arithmetic capabilities derive these laws from checked context/typing witnesses, existing numerical certificates, and the unchanged reference body; there is no separate trusted arithmetic oracle.
+
+Compact unequal native literals are rejected before untyped predecessor expansion, after the existing proof-irrelevance precedence. Recursive speculation bypasses such pairs. Operational tests cover adjacent 4097-bit literals with zero recursive queries and the actual arithmetic driver falling back to shared-head congruence without exposing the head.
+
+The pipeline harness requires consistent verdicts and process exit codes, and validates the verdict/exit status of accepted-output rechecks before comparing bytes. Its default test target includes the general importer suite, including huge and malformed numeric literals. Raw cast environment fixtures and concrete typed-PCUIC lifted-field proofs are deliberately separate: erased annotations alone cannot distinguish two identical raw inputs.
+
+The existing GMP extraction realization remains trusted, and fast-path growth guards are not a global time or memory budget. Termination/productivity checking and the open normalization/injectivity metatheory are unaffected by this integration.

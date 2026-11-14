@@ -83,7 +83,8 @@ with recursive_graph :=
        let accepted := eval vm_compute in (projT1 certificate) in
        let observed_run := constr:(projT2 certificate) in
        eapply recursive_enter_with with (observed:=accepted);
-         [exact observed_run | cbn beta iota zeta; first [reflexivity|recursive_tree]]
+         [vm_compute; reflexivity | apply hasdef_ret | exact observed_run
+         | cbn beta iota zeta; first [reflexivity|recursive_tree]]
      end
    end
  | solve_partial_graph

@@ -46,13 +46,14 @@ Definition arithmetic_worker_compare_proposal declarations universes valid_sort 
 (** Pure selection keeps non-arithmetic requests on the exact original body,
     without allocating or forcing a partial proposal. Selection is advisory;
     a selected proposal must still pass all semantic validation. *)
-Definition arithmetic_worker_request_selected (q : template_split_request) :=
- match q with
- | split_compare _ _ _ _ _ _ lhs rhs =>
+Definition arithmetic_worker_terms_selected lhs rhs :=
    match arithmetic_worker_reify lhs, arithmetic_worker_reify rhs with
    | Some lhs, Some rhs => arithmetic_worker_is_call lhs || arithmetic_worker_is_call rhs
    | _, _ => false
-   end
+   end.
+Definition arithmetic_worker_request_selected (q : template_split_request) :=
+ match q with
+ | split_compare _ _ _ _ _ _ lhs rhs => arithmetic_worker_terms_selected lhs rhs
  | _ => false
  end.
 
@@ -62,7 +63,10 @@ Definition arithmetic_all_proposal declarations universes valid_sort valid_insta
   (fun result => match result with Some answer => p_ret (Some answer)
    | None => arithmetic_worker_compare_proposal declarations universes valid_sort valid_instance q end).
 Definition arithmetic_all_selected q := arithmetic_combined_request_selected q || arithmetic_worker_request_selected q.
+Definition arithmetic_all_terms_selected lhs rhs :=
+ arithmetic_combined_terms_selected lhs rhs || arithmetic_worker_terms_selected lhs rhs.
 Definition arithmetic_worker_driver declarations universes valid_sort valid_instance :
  template_split_driver declarations universes :=
  template_shortcut_driver declarations universes (template_completed_backend declarations universes)
-  (arithmetic_all_proposal declarations universes valid_sort valid_instance) arithmetic_all_selected.
+  (arithmetic_all_proposal declarations universes valid_sort valid_instance)
+   arithmetic_all_selected arithmetic_all_terms_selected.

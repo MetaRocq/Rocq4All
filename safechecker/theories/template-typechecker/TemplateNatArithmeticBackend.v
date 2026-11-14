@@ -65,13 +65,14 @@ Definition arithmetic_compare_proposal declarations universes valid_sort valid_i
 (** Pure selection keeps non-arithmetic requests on the exact original body,
     without allocating or forcing a partial proposal. Selection is advisory;
     a selected proposal must still pass all semantic validation. *)
-Definition arithmetic_request_selected (q : template_split_request) :=
- match q with
- | split_compare _ _ _ _ _ _ lhs rhs =>
+Definition arithmetic_terms_selected lhs rhs :=
    match arithmetic_reify lhs, arithmetic_reify rhs with
    | Some lhs, Some rhs => arithmetic_is_call lhs || arithmetic_is_call rhs
    | _, _ => false
-   end
+   end.
+Definition arithmetic_request_selected (q : template_split_request) :=
+ match q with
+ | split_compare _ _ _ _ _ _ lhs rhs => arithmetic_terms_selected lhs rhs
  | _ => false
  end.
 
@@ -80,4 +81,4 @@ Definition arithmetic_driver declarations universes valid_sort valid_instance :
  template_shortcut_driver declarations universes
    (template_completed_backend declarations universes)
    (arithmetic_compare_proposal declarations universes valid_sort valid_instance)
-   arithmetic_request_selected.
+   arithmetic_request_selected arithmetic_terms_selected.
