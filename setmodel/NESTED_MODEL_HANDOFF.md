@@ -10107,6 +10107,75 @@ Admitted/admit/Axiom/Parameter in the diffs.
 
 ### Item 3, run 11 stage 3: M1 measured, design note for normalization interleaved with copies, 2026-11-11
 
+**RESUME HERE (run 27: C3 done end to end; milestone S1 reached (`r10_C3` accepted by the `_n` gate through a new third alternative at `mvp_hkcx_on`, proofs complete, run 25 gate frozen); S2/S3 and the real block NOT started; stopped at a green milestone, 2026-11-14).**
+Branch `setmodel-m6`, on top of run 26 (`1e810c015`). Commits: `f81c55fa5` (code), then this docs commit. Do NOT
+rebase, never push. Rulings in force (coordinator, run 27): (1) restriction approved: an index of the β-reduct
+pointing at a local binder (earlier copy field) is accepted only when that binder's type is closed, block-free and
+syntactically equal to the expected index type; (2) finish C3 (β-check, τ case, typing lemma, `_n` disjunct at
+`mvp_hkcx_on` with a `_r25` freeze); (3) then S1, S2, S3, real block; (4) `type_Conv` 8 on hold.
+- Restrictions (decidable, documented in the code):
+  - β-reduct, `mvp_beta_lccopyb` (NestedMvpTarget, before `mvp_beta_alt_r9`; doc comment there): the check walks
+    the source field type `X` itself (`mvp_beta_redlcb`: products as in `mvp_beta_redccb`, leaf = `mvp_beta_leaf`
+    reduct `tInd` of the target with the redccb parameter/sort checks), and checks the indices with
+    `mvp_rel_inst_check_loc loc`: an index `tRel r` passes if either the old capture/parameter lookup (`o <= r`)
+    succeeds or `mvp_loc_argb (mvp_args X) r T` holds: `mvp_cx`, `T` closed (`closedn 0`), no occurrence of the
+    target (`no_ind_occ`), and some redex argument `(sB, A, tRel r)` with `A == T` (syntactic). Guarded by
+    `mvp_cx` (`mvp_beta_lccopyb_off`, `mvp_beta_alt_off`); `mvp_beta_alt := mvp_beta_alt_r26 || mvp_beta_lccopyb`,
+    `mvp_beta_alt_r26` is the run 26 text.
+  - Capture argument, `mvp_lccap_typeb` arm `tRel 0` (run 26) strengthened to
+    `mvp_cx && mvp_wfct 0 A && (d.(decl_type) == A)`: the λ domain must also be closed and target-free
+    (`mvp_wfct` moved before `mvp_lccap_typeb`, text unchanged). Needed by the τ side (membership of the λ
+    argument transferred to the target environment).
+- Typing (NestedMvpCtorTyping): `mvp_rel_inst_check_loc_sound` (section Rels, a local-lookup predicate
+  `loc r T -> Σ;;;Γ,,,Ξ |- tRel r : T`), `copy_loc_arg_typed` (discharges `loc` from `mvp_beta_argsb` and the
+  doms invariant; xok cannot hold for a variable), `copy_beta_redlc_typed` (by induction on `X`, like
+  `copy_beta_clam_typed`); `copy_fields_typed` gets the lccopyb branch (via `copy_beta_fdoms_inv`). Only FAS rules
+  (`type_Rel`, `type_Prod`, the existing `mvp_type_iind`).
+- τ (ModelNestedTauSource): the TContainer `hcx` is gone. `tau_interp_lam_ext_mem` (membership variant);
+  `tau_inner_copy_ref` conclusion gets a second disjunct (`n = 1`, reference `tRel 0`, `a` a λ whose compiled
+  domain is `mvp_wfct`-closed, `B` = that domain); `tau_inner_arg`'s λ branch maps capture 0 to the λ argument
+  (`f := fun i => if i <? 1 then i else 1 + mvp_cap_index occ (i-1)`), its membership via `tau_wfct_wfm`,
+  `interp_genv` + `tau_target_genv_at_agree`, `interp_closed`. TauNewInd: `hcx` removed.
+- `_n` arm (ModelNestedEnv): `nested_tau_cons_checked_gen_c`, `nested_tau_cons_checked_c`,
+  `nested_zeta_cons_checked_c` (no `mvp_cx = false` hypothesis; the old names are wrappers with the run 26
+  statement). Run 27 arm = the run 21 arm at `mvp_hkcx_on` (`mvp_nested_cap_c_okb`, `tbl_c`, `c1`, `c_okb`,
+  `genv_c1_step`, `genv_c_step`, `nested_c_step`). Section NormalizingR23: `mvp_nested_fc_okb`, `genv_fc_step`;
+  frozen run 25 gate `mvp_env_okb_n_r25`/`genv_checked_n_r25` (text of the run 23-25 gate); live gate
+  `mvp_env_okb_n = (r22 || f || fc) && rest`, `genv_checked_n` tries r22, then f, then fc. Lemmas
+  `mvp_env_okb_n_of_r25`, `genv_checked_n_r25_eq` (old->new, previous models unchanged), `nested_env_model_n`
+  extended with the fc case. FrozenR23 now defined on the `_r25` gate (statements of its lemmas unchanged);
+  `mvp_env_okb_n_r25_of_r22` added there. Remaining `hcx`: SourceTransfer, NewInd, MvpCorr, Step, Env
+  `nested_target_step`/`nested_block_step_cap` (old non-capture paths, all at instances with `mvp_cx = false`).
+- S1 (ModelNestedEnvTests, after `r27_C3_copy_off`): `r10_captures_refused` now `(false, false, true)` (only the
+  `_n` component flips); `r27_C3_accepted`: `r10_C3` accepted by `mvp_env_okb_n`, by `mvp_nested_fc_okb`, refused by
+  `mvp_env_okb_n_r25` (switch-off neighbour); `fun k => list (T (S k))` is also accepted by the new arm only
+  (the inner key is abstracted over `k`, so the copy reference passes `k` itself). `r27_C3_neighbours_refused`:
+  capture under two λs (`pbox (fun k => pbox (fun j => list (T k)))`, index `tRel 1`) refused by all three gates;
+  index type differing from the binder type (new container `lbox (P : list nat -> Type0)`, binder `k : list nat`
+  used at index type `nat`) refused by `_n` and `_x`; `r10_C3a` unchanged. All by `vm_compute` on verdicts.
+- Hang (coordinator report): a first build of ModelNestedEnv.v ran for hours; cause: `by rewrite
+  /mvp_block_okb_n_r22 h1` in `mvp_env_okb_n_of_r22` (and the same text in the new `_r25_of_r22`) once the gate
+  has the third alternative (keyed matching up to conversion unfolds the new arm). Replaced by
+  `have e : mvp_block_okb_n_r22 .. = true := h1. rewrite e. reflexivity.`; the new proofs use `cbn [..]` with
+  explicit constants and `destruct` instead of `/=`/`by`. Found with a temporary `Set Default Timeout 400`
+  (removed); the scratch build scripts now wrap make in `timeout`. ModelNestedEnv.v builds in ~1:45.
+- NEXT (in order): S2 (lifted occurrence, ruling (a) of run 25: occurrence checks see through `tUp`, stacked lifts,
+  model reads a lift as its body via FAS `type_Up`/`type_Raise`; flag `mvp_ux`, a fourth `mvp_hxf` field, new
+  instance, a fourth `_n` alternative with a `_r27` freeze, same pattern as this run: `_c`-style theorem variants
+  without the flag-false hypotheses). S3 (open block-free argument mentioning the λ variable,
+  `sigT nat (fun k => prod (T k) (Box (P k)))`; through the same capture set; check first what `mvp_hkcx_on`
+  already accepts, since `T (S k)` already passes). Then the real block: re-measure the ten conjuncts on md_n and
+  zeta'd at the last arm (each run ~30 min), key lines within existing rulings, classified table.
+- Real block: not re-measured in this run (C3 alone does not unblock Prod 7/Lam 8/LetIn 9/App 9, which also need
+  (a) lifts and (b) open arguments per run 25); run 25 table stands: md_n `[F;T;T;F;F;F;T;F;F;F]`, zeta'd
+  `[T;T;T;F;F;F;T;F;T;F]`; Conv 8 on hold.
+- Why stopped here: green milestone after rulings 1-2 and S1; S2 is a new flag/arm of the same size as this run.
+  No new scope/trust decision needed.
+- Verified: mkall `MKALL_EXIT=0` at `f81c55fa5` (the changed files were rebuilt by single-target builds first,
+  then the full make rebuilt the 10 remaining dependents incl. NestedEnvConsistency.v); PA10 of the 17 public
+  theorems: 60 names = 27 `Z.*` + 33 primitive; no Admitted/admit/Axiom/Parameter/Abort in the diff;
+  NestedEnvConsistency.v unchanged; only `setmodel/` touched. Full chain: at `f81c55fa5` all stages 0 (utils .. pipeline), but nothing was recompiled there (setmodel had been built by mkall; ~4 min wall time, no Rocq/OCaml compile lines in the stage logs); tnp 0, tus 0, sharing 1 (pre-existing FAS failure).
+
 **RESUME HERE (run 26: C3 approved; design fixed; flag `mvp_cx` and the capture-argument half of the gate in place, all inert at existing instances; milestone S1 NOT reached: the β-reduct check of the copy gate is the next C3 gap; stopped at a green intermediate commit, 2026-11-14).**
 Branch `setmodel-m6`, on top of run 25 (`84f07a556`). Commits: `b60226e72` (26a, flag), `de67a35b0` (26b, gate
 argument arm + intermediate tests), then this docs commit. Do NOT rebase, never push. Rulings in force

@@ -910,7 +910,15 @@ instance `mvp_hkcx_on`, unused by gates), `mvp_cap_binders_lam`, `mvp_ref_idx`, 
 `mvp_lccap_typeb`; lemmas false under `mvp_cx` restated with `mvp_cx = false`. Measured: under `mvp_hkcx_on`
 `r10_C3` passes everything except the β-reduct check `mvp_beta_redccb` (index pointing at an earlier copy field);
 tests `r26_*`. S1 not reached; next: β-reduct check with local binders, τ case, `_n` arm + `_r25` freeze. Real block
-unchanged. RESUME HERE is the run 26 entry of the handoff. Handoff: "run 26".
+unchanged. Handoff: "run 26".
+Run 27 (2026-11-14): C3 done end to end, milestone S1 reached. β-reduct check with local binders
+(`mvp_beta_lccopyb`, restriction: an index pointing at an earlier copy field must be a redex argument whose domain is
+closed, block-free and syntactically the expected index type), λ domain of a capture-0 reference required closed and
+block-free (`mvp_lccap_typeb`), typing (`copy_beta_redlc_typed`), τ case (`hcx` removed from TContainer), `_c`
+variants of the per-block theorems, C3 arm at `mvp_hkcx_on` as third alternative of the `_n` gate
+(`mvp_nested_fc_okb`), run 25 gate frozen as `mvp_env_okb_n_r25` (old->new, models unchanged). `r10_C3` accepted
+by `_n` only; neighbours refused. S2/S3/real block not started. mkall green, PA10 60 names, full chain all 0
+(nothing rebuilt). RESUME HERE is the run 27 entry of the handoff. Handoff: "run 27".
 
 Item 3, run 14 stage 3 (2026-11-11), investigation only: option (b) for (K') (typing key arguments from the source
 `on_cargs`) needs typing strengthening from `params ,,, earlier fields` to `params ,,, captures`, and the fork has no
