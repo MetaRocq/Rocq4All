@@ -70,17 +70,67 @@ Proof.
 Qed.
 
 (** A term whose erasure the closed clause accepts, at a type related to a
-    variable or to a node of an inductive type, carries no lift: it is its
-    own erasure (TO_REVIEW note 154.4). *)
-Lemma no_lift_at_atom {Γ t T X k} :
-  typing Σ Γ t T -> Chain Σ Γ T X -> atom X = true -> whnf Σ Γ X ->
+    variable, carries no lift: it is its own erasure (TO_REVIEW notes 154.4,
+    172.4).  At a node of an inductive type it may carry coercions
+    ([upI_base_at_atom]). *)
+Lemma chain_ind_rel_absurd {Γ i u al j s0} :
+  typing Σ Γ (tInd i u al) (tSort s0) -> whnf Σ Γ (tRel j) ->
+  Chain Σ Γ (tInd i u al) (tRel j) -> False.
+Proof.
+  intros h wX ch.
+  pose proof (chain_lagree wfΣ hNorm hInj h ltac:(apply dn_whnf_ind) wX ch) as la.
+  depelim la.
+  - cbn [lift_core] in c.
+    pose proof (hInj _ _ _ _ _ _ ltac:(apply dn_whnf_ind) wX
+      (conv_typing wfΣ _ _ _ _ c).1 (conv_typing wfΣ _ _ _ _ c).2 c) as ag.
+    depelim ag.
+    all: try solve [exfalso; eapply deep_whne_not_ind; eassumption].
+    all: depelim l.
+  - cbn in *; discriminate.
+Qed.
+
+Fixpoint upI_base (t : term) : term :=
+  match t with tUpI _ _ _ _ b => upI_base b | _ => t end.
+
+Lemma ea_upI_base t : ea (upI_base t) = ea t.
+Proof. induction t; try reflexivity. cbn. assumption. Qed.
+
+Lemma upI_base_subst_instance t u : upI_base t@[u] = (upI_base t)@[u].
+Proof. induction t; try reflexivity. cbn. assumption. Qed.
+
+Lemma no_lift_at_atom {Γ t T j k} :
+  typing Σ Γ t T -> Chain Σ Γ T (tRel j) -> whnf Σ Γ (tRel j) ->
   first_order k (ea t) = true -> ea t = t.
 Proof.
-  intros h ch hX wX hfo.
+  intros h ch wX hfo.
   destruct t; try solve [cbn in hfo |- *; first [discriminate hfo | reflexivity]].
   all: try solve [cbn in hfo |- *; destruct args; [reflexivity|discriminate hfo]].
-  - exfalso. destruct (inversion_tUp h) as [hA [ws hle]].
+  all: exfalso.
+  - destruct (inversion_tUp h) as [hA [ws hle]].
     assert (h' : typing Σ Γ (tUp s s' t) (tSort s')) by (constructor; assumption).
+    pose proof (typing_unique wfΣ _ _ _ _ h' h) as ch0.
+    refine (chain_former_atom_absurd (W := tSort s') (X := tRel j) I _ eq_refl wX (chain_trans ch0 ch)).
+    constructor; [exact (typing_wf_local h)|exact ws].
+  - destruct (PCUICAlphaAdmissible.inversion_tUpA h)
+      as (na & sA & sB & A & B & s1 & sT & sU & e & hg & hT & hc & hws & hle & hU).
+    subst t1.
+    pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT hc (PCUICTyping.typing_tUpA_relevant h) hws hle hU) as h2.
+    pose proof (typing_unique wfΣ _ _ _ _ h2 h) as ch0. cbn [PCUICAst.arity_up] in ch0, hU.
+    exact (chain_former_atom_absurd (W := tProd _ _ _ _ _) (X := tRel j) I hU eq_refl wX (chain_trans ch0 ch)).
+  - destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+      as (md & id & v & s & hd & hcov & cu & cu' & hcmp & hb & hci & hT & hU).
+    exact (chain_ind_rel_absurd hT wX (chain_trans (typing_unique wfΣ _ _ _ _ hU h) ch)).
+Qed.
+
+Lemma upI_base_at_atom t : forall Γ T X k,
+  typing Σ Γ t T -> Chain Σ Γ T X -> atom X = true -> whnf Σ Γ X ->
+  first_order k (ea t) = true -> upI_base t = ea t.
+Proof.
+  induction t; intros Γ0 T0 X0 k0 h ch hX wX hfo.
+  all: try solve [cbn in hfo |- *; first [discriminate hfo | reflexivity]].
+  all: try solve [cbn in hfo |- *; destruct args; [reflexivity|discriminate hfo]].
+  - exfalso. destruct (inversion_tUp h) as [hA [ws hle]].
+    assert (h' : typing Σ Γ0 (tUp s s' t) (tSort s')) by (constructor; assumption).
     pose proof (typing_unique wfΣ _ _ _ _ h' h) as ch0.
     refine (chain_former_atom_absurd (W := tSort s') I _ hX wX (chain_trans ch0 ch)).
     constructor; [exact (typing_wf_local h)|exact ws].
@@ -91,7 +141,12 @@ Proof.
     pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT hc (PCUICTyping.typing_tUpA_relevant h) hws hle hU) as h2.
     pose proof (typing_unique wfΣ _ _ _ _ h2 h) as ch0. cbn [PCUICAst.arity_up] in ch0, hU.
     exact (chain_former_atom_absurd (W := tProd _ _ _ _ _) I hU hX wX (chain_trans ch0 ch)).
+  - cbn in hfo |- *.
+    destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+      as (md & id & v & s & hd & hcov & cu & cu' & hcmp & hb & hci & hT & hU).
+    exact (IHt _ _ _ _ hb (chain_nil _ _ _) eq_refl ltac:(apply dn_whnf_ind) hfo).
 Qed.
+
 
 (** The head of an arity field under its arity lifts. *)
 Fixpoint upA_core (f : term) : term :=
@@ -154,6 +209,7 @@ Proof.
   destruct (up_core ty) eqn:E.
   all: try solve [exfalso; exact (up_core_not_up _ _ _ _ E)].
   all: try solve [exfalso; exact (core_not_upA wfΣ hNorm hInj h _ _ _ E)].
+  all: try solve [exfalso; exact (core_not_upI wfΣ hNorm hInj h _ _ _ _ _ E)].
   all: cbn; try discriminate; try reflexivity.
   all: match goal with |- context [map ea ?l] => destruct l end; cbn; try discriminate; reflexivity.
 Qed.
@@ -220,12 +276,14 @@ Lemma ea_upA_core f : ea (upA_core f) = ea f.
 Proof. induction f; try reflexivity. cbn. assumption. Qed.
 
 Lemma upA_core_shape f j : ea f = tRel j ->
-  (upA_core f = tRel j) + (∑ s s' g, upA_core f = tUp s s' g).
+  (upA_core f = tRel j) + (∑ s s' g, upA_core f = tUp s s' g) +
+  (∑ i v v' l g, upA_core f = tUpI i v v' l g).
 Proof.
   induction f; cbn; intro e; try discriminate e.
-  - left. exact e.
-  - right. eexists _, _, _. reflexivity.
+  - left; left. exact e.
+  - left; right. eexists _, _, _. reflexivity.
   - exact (IHf2 e).
+  - right. eexists _, _, _, _, _. reflexivity.
 Qed.
 
 (** A lift at the head of a typed application is absurd. *)
@@ -240,14 +298,28 @@ Proof.
   exact (chain_prod_sort_absurd wfΣ hNorm hInj hsp ch).
 Qed.
 
+(** A coercion at the head of a typed application is absurd: it is typed at
+    a node of an inductive type, not at a product. *)
+Lemma app_head_not_upI {Γ na a b A B i v v' l g x T} :
+  typing Σ Γ (tApp na a b A B (tUpI i v v' l g) x) T -> False.
+Proof.
+  intro h. destruct (inversion_App_parts h) as [hjA [hB [hf hx]]].
+  destruct (PCUICAlphaAdmissible.inversion_tUpI hf)
+    as (md & id & w & s & _ & _ & _ & _ & _ & _ & _ & hT & hU).
+  exact (chain_ind_prod_absurd wfΣ hNorm hInj hT (typing_unique wfΣ _ _ _ _ hU hf)).
+Qed.
+
 (** The head of a typed application whose head erases to a variable: under
     its arity lifts it is that variable. *)
 Lemma app_head_core {Γ σ k u na a b A B f x T j} :
   typing Σ Γ (tApp na a b A B (subst σ k (upA_core f)@[u]) x) T ->
   ea f = tRel j -> upA_core f = tRel j.
 Proof.
-  intros h e. destruct (upA_core_shape f j e) as [e'|[s [s' [g e']]]]; [exact e'|].
-  exfalso. rewrite e' in h. cbn in h. exact (app_head_not_up h).
+  intros h e.
+  destruct (upA_core_shape f j e) as [[e'|[s [s' [g e']]]]|(i & v & v' & l & g & e')];
+    [exact e'| |]; exfalso; rewrite e' in h; cbn in h.
+  - exact (app_head_not_up h).
+  - exact (app_head_not_upI h).
 Qed.
 
 (** The argument of an arity field, in a context where the head is a
@@ -278,7 +350,7 @@ Proof.
   destruct hjD as [_ [sD [hD _]]]. cbn in hD.
   pose proof (chain_to_core hD) as chD. rewrite up_core_lift eD in chD.
   change (lift0 (S jP) (tRel jD)) with (tRel (S (jP + jD))) in chD.
-  refine (no_lift_at_atom hx (chain_trans (chain_sym chA) chD) eq_refl _ hfo).
+  refine (no_lift_at_atom hx (chain_trans (chain_sym chA) chD) _ hfo).
   apply dn_whnf_ne. apply dn_whne_rel. exact hnl.
 Qed.
 
@@ -362,14 +434,250 @@ Proof.
   - exfalso. cbn in h. exact (upI_not_sorted wfΣ hNorm hInj h).
 Qed.
 
+Lemma cmp_variance_sym v u u' :
+  cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+  cmp_universe_instance_variance (eq_universe Σ) v u' u.
+Proof.
+  unfold cmp_universe_instance_variance. induction 1; constructor; auto.
+  destruct x; cbn in *; auto; symmetry; assumption.
+Qed.
+
+
+Lemma decl_ind_inj {i m m' d d'} :
+  declared_inductive Σ i m d -> declared_inductive Σ i m' d' -> m = m' /\ d = d'.
+Proof.
+  intros h h'.
+  destruct (declared_inductive_inj
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) h')
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) h)) as [-> ->].
+  split; reflexivity.
+Qed.
+
+Lemma variance_refl v u : #|v| = #|u| -> cmp_universe_instance_variance (eq_universe Σ) v u u.
+Proof.
+  unfold cmp_universe_instance_variance. induction v in u |- *; destruct u; cbn; intro e;
+    try discriminate; constructor; [|apply IHv; lia].
+  destruct a; cbn; auto; reflexivity.
+Qed.
+
+Ltac univ_trans := cbn in *; auto; first
+  [ etransitivity; eassumption
+  | etransitivity; [eassumption|now apply eq_leq_universe]
+  | etransitivity; [now apply eq_leq_universe|eassumption] ].
+
+Lemma cov_trans_var v a b c :
+  cmp_universe_instance_cov Σ v a b -> cmp_universe_instance_variance (eq_universe Σ) v b c ->
+  cmp_universe_instance_cov Σ v a c.
+Proof.
+  unfold cmp_universe_instance_cov, cmp_universe_instance_variance.
+  intro h. induction h in c |- *; intro h'; depelim h'; constructor; [|eauto].
+  match goal with |- cmp_universe_variance_cov _ _ ?x _ _ => destruct x end; univ_trans.
+Qed.
+
+Lemma cov_trans v a b c :
+  cmp_universe_instance_cov Σ v a b -> cmp_universe_instance_cov Σ v b c ->
+  cmp_universe_instance_cov Σ v a c.
+Proof.
+  unfold cmp_universe_instance_cov.
+  intro h. induction h in c |- *; intro h'; depelim h'; constructor; [|eauto].
+  match goal with |- cmp_universe_variance_cov _ _ ?x _ _ => destruct x end; univ_trans.
+Qed.
+
+Lemma cov_of_var v a b :
+  cmp_universe_instance_variance (eq_universe Σ) v a b -> cmp_universe_instance_cov Σ v a b.
+Proof.
+  unfold cmp_universe_instance_cov, cmp_universe_instance_variance.
+  induction 1; constructor; [|auto].
+  match goal with |- cmp_universe_variance_cov _ _ ?x _ _ => destruct x end; cbn in *; auto.
+  now apply eq_leq_universe.
+Qed.
+
+Lemma ind_cov_var_eq {i mdecl idecl v v'} :
+  ind_cov i mdecl idecl = Some v -> ind_var i mdecl idecl = Some v' -> v = v'.
+Proof.
+  intros h h'. apply ind_cov_variance in h. unfold ind_var in h'.
+  destruct ind_movable; [|discriminate]. congruence.
+Qed.
+
+Lemma two_types_same_ind {Γ y J J' a b l l'} :
+  typing Σ Γ y (tInd J a l) -> typing Σ Γ y (tInd J' b l') -> J = J'.
+Proof.
+  intros ha hb.
+  pose proof (typing_unique wfΣ _ _ _ _ ha hb) as ch.
+  destruct (annotated_typing_boundary ha) as [S hS].
+  destruct (chain_ind_collapse wfΣ hNorm hInj hS ch) as [c|vn].
+  - pose proof (hInj _ _ _ _ _ _ ltac:(apply dn_whnf_ind) ltac:(apply dn_whnf_ind)
+      (conv_typing wfΣ _ _ _ _ c).1 (conv_typing wfΣ _ _ _ _ c).2 c) as ag.
+    depelim ag; try reflexivity.
+    all: try solve [exfalso; eapply deep_whne_not_ind; eassumption].
+    all: match goal with h : lift_pair _ _ _ _ |- _ => depelim h end; reflexivity.
+  - destruct vn as (i0 & u0 & u0' & a0 & a0' & md & id & v0 & e & e' & _).
+    noconf e; noconf e'. reflexivity.
+Qed.
+
+Lemma two_types_variance {Γ y J a b mdecl idecl v} :
+  declared_inductive Σ J mdecl idecl -> ind_cov J mdecl idecl = Some v -> #|v| = #|a| ->
+  typing Σ Γ y (tInd J a []) -> typing Σ Γ y (tInd J b []) ->
+  cmp_universe_instance_variance (eq_universe Σ) v a b.
+Proof.
+  intros hd hc hl ha hb.
+  pose proof (typing_unique wfΣ _ _ _ _ ha hb) as ch.
+  destruct (annotated_typing_boundary ha) as [S hS].
+  destruct (chain_ind_collapse wfΣ hNorm hInj hS ch) as [c|vn].
+  - pose proof (hInj _ _ _ _ _ _ ltac:(apply dn_whnf_ind) ltac:(apply dn_whnf_ind)
+      (conv_typing wfΣ _ _ _ _ c).1 (conv_typing wfΣ _ _ _ _ c).2 c) as ag.
+    depelim ag.
+    all: try match goal with h : lift_pair _ _ _ _ |- _ => depelim h end.
+    + match goal with h : cmp_universe_instance _ a b |- _ =>
+        exact (cmp_variance_of_eq _ _ _ hl h) end.
+    + exfalso; eapply deep_whne_not_ind; eassumption.
+    + destruct (decl_ind_inj hd d); subst; rewrite (ind_cov_var_eq hc e); assumption.
+  - destruct vn as (i0 & u0 & u0' & a0 & a0' & md & id & v0 & e & e' & hd0 & hv & hcmp & _).
+    noconf e; noconf e'. destruct (decl_ind_inj hd hd0); subst.
+    rewrite (ind_cov_var_eq hc hv). exact hcmp.
+Qed.
+
+Lemma up_args_empty mdecl idecl u u' l :
+  (forall w, ind_telescope mdecl idecl w = []) -> ind_up_args mdecl idecl u u' l = l.
+Proof. intro h. unfold ind_up_args. rewrite !h. cbn. destruct l; reflexivity. Qed.
+
+Lemma ctx_inst_empty {Γ l mdecl idecl u} :
+  (forall w, ind_telescope mdecl idecl w = []) ->
+  ctx_inst (typing Σ) Γ l (List.rev (ind_telescope mdecl idecl u)) -> l = [].
+Proof. intros h hc. rewrite h in hc. cbn in hc. now depelim hc. Qed.
+
+Lemma collapse_step {Γ J a b b1 a0 x1 y mdecl idecl v s} :
+  declared_inductive Σ J mdecl idecl -> ind_cov J mdecl idecl = Some v ->
+  (forall w, ind_telescope mdecl idecl w = []) ->
+  consistent_instance_ext Σ mdecl.(ind_universes) a ->
+  consistent_instance_ext Σ mdecl.(ind_universes) b ->
+  cmp_universe_instance_cov Σ v a b ->
+  typing Σ Γ x1 (tInd J a []) -> typing Σ Γ x1 (tInd J b1 []) ->
+  typing Σ Γ (tInd J b []) (tSort s) ->
+  typing Σ Γ (tUpI J a b [] x1) (tInd J b []) ->
+  typing Σ Γ y (tInd J a0 []) -> cmp_universe_instance_cov Σ v a0 b1 ->
+  typing Σ Γ (tUpI J a0 b1 [] y) (tInd J b1 []) ->
+  conv Γ x1 (tUpI J a0 b1 [] y) (tInd J b1 []) ->
+  cmp_universe_instance_cov Σ v a0 b × typing Σ Γ (tUpI J a0 b [] y) (tInd J b []) ×
+  conv Γ (tUpI J a b [] x1) (tUpI J a0 b [] y) (tInd J b []).
+Proof.
+  intros hd hcov htel cu cu' hcmp hb hb1 hT hU hy hc0 hT0 c0.
+  destruct (cmp_universe_instance_cov_length _ _ _ _ hcmp) as [la lb].
+  destruct (cmp_universe_instance_cov_length _ _ _ _ hc0) as [la0 lb1].
+  pose proof (two_types_variance hd hcov lb1 hb1 hb) as vb1a.
+  pose proof (typing_unique wfΣ _ _ _ _ hb1 hb) as ch.
+  pose proof (chain_retype wfΣ ch hT0) as hT0a.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI hT0)
+    as (md0 & id0 & v0 & s0 & hd0 & _ & cu0 & _ & _ & _ & _ & _ & _).
+  destruct (decl_ind_inj hd hd0); subst md0 id0.
+  pose proof (cov_trans_var _ _ _ _ hc0 vb1a) as hca.
+  destruct (annotated_typing_boundary hb) as [Sa hSa].
+  assert (mk : forall c d t S, consistent_instance_ext Σ mdecl.(ind_universes) c ->
+      consistent_instance_ext Σ mdecl.(ind_universes) d ->
+      cmp_universe_instance_cov Σ v c d -> typing Σ Γ t (tInd J c []) ->
+      typing Σ Γ (tInd J d []) (tSort S) -> typing Σ Γ (tUpI J c d [] t) (tInd J d [])).
+  { intros c d t S hc hd2 hcd ht hS.
+    pose proof (type_UpI Σ Γ J c d [] t mdecl idecl v S hd hcov hc hd2 hcd ht) as k.
+    rewrite (up_args_empty _ _ _ _ _ htel) in k. apply k; [rewrite htel; constructor|exact hS]. }
+  pose proof (mk _ _ _ _ cu0 cu hca hy hSa) as hT1.
+  pose proof (mk _ _ _ _ cu cu' hcmp hT0a hT) as hX.
+  pose proof (mk _ _ _ _ cu cu' hcmp hT1 hT) as hX1.
+  pose proof (cov_trans _ _ _ _ hca hcmp) as hcb.
+  pose proof (mk _ _ _ _ cu0 cu' hcb hy hT) as hfin.
+  assert (nil : forall c, conv_ctx_inst (fun Γ t u A => conv Γ t u A) Γ [] []
+      (List.rev (ind_telescope mdecl idecl c))) by (intro c; rewrite htel; constructor).
+  pose proof (conv_UpI typing Σ Γ J a b a b [] [] x1 _ (tInd J b []) mdecl idecl v hd hcov hU hX
+    (variance_refl _ _ la) (variance_refl _ _ lb) (nil a) (conversion_retype wfΣ c0 hb)) as cA.
+  pose proof (conv_UpI typing Σ Γ J a0 b1 a0 a [] [] y y (tInd J a []) mdecl idecl v hd hcov hT0a hT1
+    (variance_refl _ _ la0) vb1a (nil a0) (conv_Refl typing Σ Γ _ _ hy)) as cB0.
+  pose proof (conv_UpI typing Σ Γ J a b a b [] [] _ _ (tInd J b []) mdecl idecl v hd hcov hX hX1
+    (variance_refl _ _ la) (variance_refl _ _ lb) (nil a) cB0) as cB.
+  pose proof (conv_upI_upI typing Σ Γ J a0 a b [] [] y (tInd J b []) hX1 hfin) as cC.
+  pose proof (typing_closed_context hU) as cl.
+  split; [exact hcb|split; [exact hfin|]].
+  exact (conv_Trans typing Σ Γ _ _ _ _ cl cA (conv_Trans typing Σ Γ _ _ _ _ cl cB cC)).
+Qed.
+
+(** A tower of coercions over a block with no telescope (note 172.4):
+    the tower converts to one coercion from the instance of its base. *)
+Lemma upI_collapse x1 : forall Γ J a b l mdecl idecl v T,
+  declared_inductive Σ J mdecl idecl -> ind_cov J mdecl idecl = Some v ->
+  (forall w, ind_telescope mdecl idecl w = []) ->
+  typing Σ Γ (tUpI J a b l x1) T ->
+  ∑ a0, (l = []) × typing Σ Γ (upI_base x1) (tInd J a0 []) ×
+    cmp_universe_instance_cov Σ v a0 b ×
+    typing Σ Γ (tUpI J a0 b [] (upI_base x1)) (tInd J b []) ×
+    conv Γ (tUpI J a b l x1) (tUpI J a0 b [] (upI_base x1)) (tInd J b []).
+Proof.
+  induction x1; intros Gm Jm am bm lm mdm idm vm Tm hd hcov htel h.
+  all: destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+      as (md & id & vq & sq & hd' & hcov' & cu & cu' & hcmp & hb & hci & hT & hU).
+  all: destruct (decl_ind_inj hd hd'); subst md id.
+  all: rewrite hcov in hcov'; noconf hcov'.
+  all: pose proof (ctx_inst_empty htel hci); subst lm.
+  all: rewrite (up_args_empty _ _ _ _ _ htel) in hT, hU.
+  all: try solve [exists am; cbn [upI_base];
+    repeat split; [exact hb|exact hcmp|exact hU|exact (conv_Refl typing Σ Gm _ _ hU)]].
+  cbn [upI_base].
+  destruct (PCUICAlphaAdmissible.inversion_tUpI hb)
+      as (md1 & id1 & v1 & s1 & hd1 & hcov1 & cu1 & cu1' & hcmp1 & hb1 & hci1 & hT1 & hU1).
+  pose proof (two_types_same_ind hb hU1) as eJ; subst.
+  destruct (decl_ind_inj hd hd1); subst md1 id1.
+  rewrite hcov in hcov1; noconf hcov1.
+  pose proof (ctx_inst_empty htel hci1); subst.
+  rewrite (up_args_empty _ _ _ _ _ htel) in hT1, hU1.
+  destruct (IHx1 _ _ _ _ _ _ _ _ _ hd hcov htel hb) as (a0 & _ & hy & hc0 & hT0 & c0).
+  destruct (collapse_step hd hcov htel cu cu' hcmp hb hU1 hT hU hy hc0 hT0 c0) as (hcb & hfin & c).
+  exists a0. repeat split; assumption.
+Qed.
+
+
+Lemma cov_no_lets {i mdecl idecl v} :
+  ind_cov i mdecl idecl = Some v ->
+  All (fun d => decl_body d = None) (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))).
+Proof.
+  unfold ind_cov, ind_cov_movable.
+  destruct eta_record; [discriminate|].
+  destruct isCoFinite; [discriminate|].
+  destruct ind_projs; [|discriminate].
+  destruct movable_tel eqn:e; [|discriminate].
+  intros _. exact (movable_tel_no_let _ _ e).
+Qed.
+
+Lemma tel_empty {Γ i mdecl idecl v c} :
+  ind_cov i mdecl idecl = Some v ->
+  ctx_inst (typing Σ) Γ [] (List.rev (ind_telescope mdecl idecl c)) ->
+  forall w, ind_telescope mdecl idecl w = [].
+Proof.
+  intros hv hc w. pose proof (cov_no_lets hv) as nl.
+  assert (er : forall w, List.rev (ind_telescope mdecl idecl w) =
+     map (map_decl_su (subst_instance w) (subst_instance w)) (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))).
+  { intro w'. unfold ind_telescope. rewrite map_rev. first [reflexivity | (unfold subst_instance, subst_instance_context, map_context; reflexivity) | (rewrite /subst_instance /subst_instance_context /map_context; reflexivity)]. }
+  rewrite er in hc.
+  destruct (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))) as [|d C] eqn:E.
+  - apply (f_equal (@List.rev _)) in E. rewrite List.rev_involutive in E.
+    unfold ind_telescope. rewrite E. reflexivity.
+  - exfalso. depelim nl. destruct d as [na [b|] ty]; cbn in *; [discriminate|].
+    depelim hc.
+Qed.
+
+Fixpoint upI_base_subst_rel t : forall σ k u j, upI_base t = tRel j ->
+  upI_base (subst σ k t@[u]) = upI_base (subst σ k (tRel j)).
+Proof.
+  destruct t; intros σ k0 w j e; cbn in e; try discriminate e.
+  - injection e as ->. reflexivity.
+  - cbn. exact (upI_base_subst_rel t _ _ _ _ e).
+Qed.
+
+
 (** At a type related by a chain to a node of an inductive type, a term that
-    erases to a variable is that variable. *)
+    erases to a variable is that variable under coercions (note 172.4). *)
 Lemma atom_var_literal t : forall Γ σ k u j T X,
   ea t = tRel j ->
   typing Σ Γ (subst σ k t@[u]) T -> Chain Σ Γ T X -> atom X = true -> whnf Σ Γ X ->
-  subst σ k t@[u] = subst σ k (tRel j).
+  upI_base t = tRel j.
 Proof.
-  destruct t; intros Γ σ k0 w j T X e h ch hX wX; cbn in e; try discriminate e.
+  induction t; intros Γ σ k0 w j T X e h ch hX wX; cbn in e; try discriminate e.
   - injection e as ->. reflexivity.
   - exfalso. cbn in h. destruct (inversion_tUp h) as [hA [wf l]].
     pose proof (type_Up _ _ _ _ _ hA wf l) as h2.
@@ -384,7 +692,88 @@ Proof.
     cbn [PCUICAst.arity_up] in h2, hU.
     exact (chain_former_atom_absurd (W := tProd _ _ _ _ _) I hU hX wX
       (chain_trans (typing_unique wfΣ _ _ _ _ h2 h) ch)).
+  - cbn in h |- *.
+    destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+      as (md & id & v & s & hd & hcov & cu & cu' & hcmp & hb & hci & hT & hU).
+    exact (IHt _ _ _ _ _ _ _ e hb (chain_nil _ _ _) eq_refl ltac:(apply dn_whnf_ind)).
 Qed.
+
+
+Lemma tower_view {Γ x J c} : typing Σ Γ x (tInd J c []) ->
+  (upI_base x = x) +
+  ∑ mdecl idecl v a0 b, declared_inductive Σ J mdecl idecl × ind_cov J mdecl idecl = Some v ×
+    typing Σ Γ (upI_base x) (tInd J a0 []) ×
+    cmp_universe_instance_variance (eq_universe Σ) v b c × #|v| = #|a0| × #|v| = #|b| ×
+    typing Σ Γ (tUpI J a0 b [] (upI_base x)) (tInd J c []) ×
+    conv Γ x (tUpI J a0 b [] (upI_base x)) (tInd J c []).
+Proof.
+  intro h. destruct x; try (left; reflexivity). right. cbn [upI_base].
+  destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (md & id & v & s & hd & hcov & cu & cu' & hcmp & hb & hci & hT & hU).
+  pose proof (two_types_same_ind hU h) as eJ; subst ind.
+  destruct (annotated_typing_boundary h) as [S hS].
+  destruct (PCUICAlphaAdmissible.inversion_tInd hS) as (md' & id' & _ & hd' & _ & hci').
+  destruct (decl_ind_inj hd hd'); subst md' id'.
+  pose proof (tel_empty hcov hci') as htel.
+  pose proof (ctx_inst_empty htel hci); subst args.
+  rewrite (up_args_empty _ _ _ _ _ htel) in hT, hU.
+  destruct (upI_collapse x Γ J u u' [] md id v _ hd hcov htel hU)
+    as (a0 & _ & hy & hc0 & hT0 & c0).
+  destruct (cmp_universe_instance_cov_length _ _ _ _ hc0) as [la0 lb].
+  pose proof (two_types_variance hd hcov lb hU h) as vbc.
+  pose proof (typing_unique wfΣ _ _ _ _ hU h) as ch.
+  exists md, id, v, a0, u'.
+  repeat match goal with |- prod _ _ => split end; try assumption.
+  - exact (chain_retype wfΣ ch hT0).
+  - exact (conversion_retype wfΣ c0 h).
+Qed.
+
+Lemma tower_base_conv {Γ x z J c mdecl idecl v a0 b} :
+  declared_inductive Σ J mdecl idecl -> ind_cov J mdecl idecl = Some v ->
+  typing Σ Γ z (tInd J a0 []) -> typing Σ Γ z (tInd J c []) ->
+  cmp_universe_instance_variance (eq_universe Σ) v b c -> #|v| = #|a0| ->
+  typing Σ Γ (tUpI J a0 b [] z) (tInd J c []) ->
+  conv Γ x (tUpI J a0 b [] z) (tInd J c []) ->
+  conv Γ x z (tInd J c []).
+Proof.
+  intros hd hcov hz hz' vbc la0 ht c0.
+  pose proof (two_types_variance hd hcov la0 hz hz') as va0c.
+  pose proof (cmp_variance_trans _ _ _ _ va0c (cmp_variance_sym _ _ _ vbc)) as va0b.
+  pose proof (conv_upI_refl typing Σ Γ J a0 b [] z mdecl idecl (tInd J c []) v hd hcov va0b ht hz') as c1.
+  exact (conv_Trans typing Σ Γ _ _ _ _ (typing_closed_context hz) c0 c1).
+Qed.
+
+(** Two terms at one node type of a block with the same base below their
+    coercions convert (TO_REVIEW note 172.4). *)
+Lemma tower_agree {Γ x y J c} :
+  typing Σ Γ x (tInd J c []) -> typing Σ Γ y (tInd J c []) ->
+  upI_base x = upI_base y -> conv Γ x y (tInd J c []).
+Proof.
+  intros hx hy e.
+  pose proof (typing_closed_context hx) as cl.
+  destruct (tower_view hx) as [ex|(md & id & v & a0 & b & hd & hcov & hz & vbc & la0 & lb & ht & cx)];
+  destruct (tower_view hy) as [ey|(md' & id' & v' & a0' & b' & hd' & hcov' & hz' & vbc' & la0' & lb' & ht' & cy)].
+  - rewrite ex ey in e. subst y. exact (conv_Refl typing Σ Γ _ _ hx).
+  - rewrite ex in e. rewrite -e in hz', ht', cy.
+    apply conv_Sym. exact (tower_base_conv hd' hcov' hz' hx vbc' la0' ht' cy).
+  - rewrite ey in e. rewrite e in hz, ht, cx.
+    exact (tower_base_conv hd hcov hz hy vbc la0 ht cx).
+  - destruct (decl_ind_inj hd hd'); subst md' id'. rewrite hcov in hcov'; noconf hcov'.
+    rewrite e in hz, ht, cx.
+    pose proof (two_types_variance hd hcov la0 hz hz') as va.
+    pose proof (cmp_variance_trans _ _ _ _ vbc (cmp_variance_sym _ _ _ vbc')) as vb.
+    assert (nil : conv_ctx_inst (fun Γ t u A => conv Γ t u A) Γ [] []
+      (List.rev (ind_telescope md id a0))).
+    { destruct (annotated_typing_boundary hz) as [S hS].
+      destruct (PCUICAlphaAdmissible.inversion_tInd hS) as (md2 & id2 & _ & hd2 & _ & hci2).
+      destruct (decl_ind_inj hd hd2); subst md2 id2.
+      rewrite (tel_empty hcov hci2). constructor. }
+    pose proof (conv_UpI typing Σ Γ J a0 b a0' b' [] [] _ _ (tInd J c []) md id v hd hcov ht ht'
+      va vb nil (conv_Refl typing Σ Γ _ _ hz)) as cm.
+    exact (conv_Trans typing Σ Γ _ _ _ _ cl cx
+      (conv_Trans typing Σ Γ _ _ _ _ cl cm (conv_Sym typing Σ Γ _ _ _ cy))).
+Qed.
+
 
 (** The arguments of an own occurrence, read against a telescope whose
     entries are sorts or closed nodes, convert to the parameter values. *)
@@ -425,16 +814,18 @@ Proof.
       intros A hA. exact (conversion_retype wfΣ c hA).
     + destruct args; [|discriminate hd].
       assert (hfo : first_order 0 (ea ty) = true) by (rewrite E; exact hd).
-      rewrite (shape_atom wfΣ hNorm hInj hT1 hfo) in ht'.
-      pose proof (core_first_order hT1 hfo) as ec. rewrite ec E in ht'.
+      rewrite (shape_atom wfΣ hNorm hInj hT1 hfo) in ht', hv'.
+      pose proof (core_first_order hT1 hfo) as ec. rewrite ec E in ht', hv'.
       subst v.
-      assert (el : subst0 σ t@[u] = subst0 σ (tRel j)).
-      { eapply (atom_var_literal t _ _ _ _ _ _ _ ej ht').
-        - apply chain_nil.
-        - reflexivity.
-        - apply dn_whnf_ind. }
-      rewrite el.
-      intros A hA. exact (conv_Refl typing Σ Γ _ _ hA).
+      pose proof (atom_var_literal t _ _ _ _ _ _ _ ej ht' (chain_nil _ _ _) eq_refl
+        ltac:(apply dn_whnf_ind)) as el.
+      pose proof (upI_base_subst_rel t σ 0 u j el) as eb.
+      assert (hcu : closedu_instance 0 ui = true) by (rewrite E in hfo; exact hfo).
+      assert (eui : subst_instance_instance u ui = ui)
+        by exact (closedu_subst_instance_instance u ui hcu).
+      assert (hv2 : Σ ;;; Γ |- subst0 σ (tRel j) : tInd ind ui [])
+        by (cbn in hv' |- *; rewrite -eui; exact hv').
+      intros A hA. exact (conversion_retype wfΣ (tower_agree ht' hv2 eb) hA).
 Qed.
 
 Lemma conv_ctx_inst_of_rconv {Γ args args' Ξ} :
@@ -513,6 +904,7 @@ Proof.
   destruct (up_core ty) eqn:E; cbn in e; try discriminate e.
   all: try solve [exfalso; exact (up_core_not_up _ _ _ _ E)].
   all: try solve [exfalso; exact (core_not_upA wfΣ hNorm hInj h _ _ _ E)].
+  all: try solve [exfalso; exact (core_not_upI wfΣ hNorm hInj h _ _ _ _ _ E)].
   pose proof (f_equal (fun t => match t with tApp _ _ _ _ _ g _ => g | _ => t end) e) as ef.
   pose proof (f_equal (fun t => match t with tApp _ _ _ _ _ _ y => y | _ => t end) e) as ex.
   cbn in ef, ex. do 7 eexists. split; [reflexivity|split; assumption].
@@ -526,6 +918,7 @@ Proof.
   destruct (up_core ty) eqn:E; cbn in e; try discriminate e.
   all: try solve [exfalso; exact (up_core_not_up _ _ _ _ E)].
   all: try solve [exfalso; exact (core_not_upA wfΣ hNorm hInj h _ _ _ E)].
+  all: try solve [exfalso; exact (core_not_upI wfΣ hNorm hInj h _ _ _ _ _ E)].
   injection e as -> -> e. eexists. split; [reflexivity|exact e].
 Qed.
 
@@ -714,7 +1107,7 @@ Proof.
   destruct (PCUICAlphaAdmissible.inversion_tProd hsc) as [hjD _].
   destruct hjD as [_ [sD [hD _]]]. cbn in hD.
   pose proof (chain_to_core hD) as chD. rewrite (shape_rel_typed _ hD eD1) in chD.
-  refine (no_lift_at_atom hx (chain_trans (chain_sym chA) chD) eq_refl _ hfo).
+  refine (no_lift_at_atom hx (chain_trans (chain_sym chA) chD) _ hfo).
   apply dn_whnf_ne. apply dn_whne_rel. exact hnl.
 Qed.
 
@@ -727,6 +1120,17 @@ Proof.
   all: try solve [destruct args; [reflexivity|discriminate hfo]].
   all: rewrite e in hfo; discriminate hfo.
 Qed.
+
+Lemma upI_base_instance_fix x u k :
+  upI_base x@[u] = ea x@[u] -> first_order k (ea x) = true -> upI_base x = ea x.
+Proof.
+  intros e hfo. rewrite upI_base_subst_instance erase_subst_instance
+    (first_order_subst_instance _ _ _ hfo) in e.
+  rewrite -(ea_upI_base x) in hfo, e |- *.
+  symmetry. apply (ea_instance_fix (upI_base x) u k); [|exact hfo].
+  rewrite erase_subst_instance (first_order_subst_instance _ _ _ hfo). symmetry; exact e.
+Qed.
+
 
 Lemma fields_literal_gen {own i mdecl u} (ftel : context) : forall G k,
   (forall m d, nth_error mdecl.(ind_params) m = Some d ->
@@ -955,13 +1359,15 @@ Qed.
 Lemma walk_atoms {G u} : forall tel pre σ args,
   movable_tel pre tel = true ->
   (forall j lA, nth_error pre j = Some (tSort lA) ->
-     ∑ x, (nth_error σ j = Some x) × (atom x = true) × whnf Σ G x) ->
+     ∑ x, (nth_error σ j = Some x) × (∑ n, x = tRel n) × whnf Σ G x) ->
   (forall m d a l, nth_error tel m = Some d -> nth_error args m = Some a ->
-     ea d.(decl_type) = tSort l -> (atom a = true) × whnf Σ G a) ->
+     ea d.(decl_type) = tSort l -> (∑ n, a = tRel n) × whnf Σ G a) ->
   ctx_inst (typing Σ) G args (subst_telescope σ 0 (subst_instance u tel)) ->
   forall m d a, nth_error tel m = Some d -> nth_error args m = Some a ->
     other_entry d.(decl_type) = true ->
-    ∑ T X, typing Σ G a T × Chain Σ G T X × (atom X = true) × whnf Σ G X.
+    ∑ T X, typing Σ G a T × Chain Σ G T X × (atom X = true) × whnf Σ G X ×
+      ((∑ J c, (ea d.(decl_type) = tInd J c []) × (closedu_instance 0 c = true))
+       + (∑ n, X = tRel n)).
 Proof.
   induction tel as [|d0 tel ih]; intros pre σ args hmv hpre hargs hc m d a hm ha ho.
   - destruct m; discriminate hm.
@@ -980,8 +1386,8 @@ Proof.
       destruct (entry_movable_inv _ _ hd0)
         as [[[[l e]|[j [lA [e hj]]]]|[n [a0 [b0 [j [l [lA [e hj]]]]]]]]|[hfo hns]].
       * unfold other_entry in ho. rewrite e in ho. discriminate ho.
-      * destruct (hpre _ _ hj) as [x [hx [hax hwx]]].
-        exists x. repeat split; try assumption.
+      * destruct (hpre _ _ hj) as [x [hx [[n0 ex] hwx]]].
+        exists x. repeat split; try assumption; [ |subst x; reflexivity|right; exists n0; exact ex].
         pose proof (along_chain_to _ _ _ _ _ _ hT1) as c.
         rewrite (shape_rel wfΣ hNorm hInj hT1 j e) in c.
         change ((tRel j)@[u]) with (tRel j) in c.
@@ -994,7 +1400,8 @@ Proof.
         destruct (ea ty) eqn:E; cbn in hfo; try discriminate hfo.
         all: match type of hfo with context [match ?l with _ => _ end] =>
                destruct l; try discriminate hfo end.
-        -- cbn in c. eexists. repeat split; [exact ht|exact c|reflexivity|apply dn_whnf_ind].
+        -- cbn in c. eexists. repeat split; [exact ht|exact c|reflexivity|apply dn_whnf_ind|].
+           left. do 2 eexists. split; [exact E|exact hfo].
         -- exfalso. cbn in hcore.
            destruct (PCUICAlphaAdmissible.inversion_tConstruct hcore)
              as (md & id & cd & wf & hdc & cu & hci).
@@ -1039,11 +1446,21 @@ Proof.
   split; lia.
 Qed.
 
-Lemma cstr_indices_literal {Γ i k mdecl idecl cdecl u} :
+Definition is_upI (t : term) : bool :=
+  match t with tUpI _ _ _ _ _ => true | _ => false end.
+
+(** Each index of a constructor's conclusion is its erasure under coercions;
+    an index that is a coercion sits at an entry whose type is a closed node
+    of an inductive type (TO_REVIEW note 173). *)
+Lemma cstr_indices_shape {Γ i k mdecl idecl cdecl u} :
   wf_local Σ Γ -> declared_constructor Σ (i, k) mdecl idecl cdecl ->
   consistent_instance_ext Σ mdecl.(ind_universes) u ->
   ind_movable i mdecl idecl = true ->
-  All (fun t => ea t = t) cdecl.(cstr_indices).
+  forall q t, nth_error cdecl.(cstr_indices) q = Some t ->
+  (upI_base t = ea t) ×
+  ((is_upI t = false) +
+   (∑ d J c, (nth_error (List.rev idecl.(ind_indices)) q = Some d) ×
+      (ea d.(decl_type) = tInd J c []) × (closedu_instance 0 c = true))).
 Proof.
   intros wfΓ hdc cu hm.
   pose proof (ind_movable_tel _ _ _ hm) as htel.
@@ -1081,7 +1498,7 @@ Proof.
   rewrite forallb_rev in hoth || idtac.
   assert (hothr : forallb (fun d => other_entry (decl_type d)) (List.rev (ind_indices idecl)) = true).
   { rewrite forallb_rev. exact hoth. }
-  apply all_of_nth. intros q t0 hq.
+  intros q t0 hq.
   pose proof (nth_error_Some_length hq) as hql.
   destruct (nth_error (List.rev (ind_indices idecl)) q) as [d|] eqn:hd.
   2:{ apply nth_error_None in hd. rewrite List.length_rev in hd. lia. }
@@ -1103,7 +1520,7 @@ Proof.
             nth_error (map (subst_instance u)
               (to_extended_list_k (ind_params mdecl) #|cstr_args cdecl| ++ cstr_indices cdecl)) m0
               = Some a0 ->
-            ea (decl_type d0) = tSort l0 -> (atom a0 = true) × whnf Σ G a0).
+            ea (decl_type d0) = tSort l0 -> (∑ n, a0 = tRel n) × whnf Σ G a0).
   { intros m0 d0 a0 l0 hm0 ha0 e0.
       destruct (Nat.ltb m0 #|ind_params mdecl|) eqn:hlt0;
         [apply Nat.ltb_lt in hlt0; rename hlt0 into hlt
@@ -1122,7 +1539,7 @@ Proof.
       destruct x; try solve [exfalso; destruct hspec as [n1 [en _]]; discriminate en].
       assert (hb : #|cstr_args cdecl| <= n0 /\ n0 < #|cstr_args cdecl| + #|ind_params mdecl|).
       { destruct hspec as [n1 [en hb]]. noconf en. exact hb. }
-      split; [reflexivity|].
+      split; [eexists; reflexivity|].
       change ((tRel n0)@[u]) with (tRel n0).
       apply dn_whnf_ne. apply dn_whne_rel.
       unfold G, cstr_telescope, app_context.
@@ -1137,18 +1554,33 @@ Proof.
       - apply nth_error_None in hd2. revert hd2. len. }
   destruct (walk_atoms (G := G) (u := u) _ [] [] _ htel
               ltac:(intros [|j] lA hj; discriminate hj) hargs hci _ _ _ hmtel hargq ho)
-    as (T & X & ht & ch & hat & hw).
-  pose proof (forallb_nth_error _ _ q hio) as hok. rewrite hq in hok. cbn in hok.
-  unfold index_ok in hok.
-  destruct (first_order #|cstr_args cdecl| (ea t0)) eqn:hfo.
-  - eapply (ea_instance_fix t0 u); [|exact hfo].
-    apply (no_lift_at_atom ht ch hat hw (k := #|cstr_args cdecl|)).
-    rewrite erase_subst_instance (first_order_subst_instance u _ _ hfo). exact hfo.
-  - cbn in hok. destruct (ea t0) eqn:E; try discriminate hok.
-    rewrite -(subst_empty 0 t0@[u]) in ht.
-    pose proof (atom_var_literal t0 G [] 0 u _ T X E ht ch hat hw) as el.
-    rewrite !subst_empty in el.
-    clear -el E. destruct t0; cbn in el; try discriminate el. symmetry; exact el.
+    as (T & X & ht & ch & hat & hw & hsh).
+  split.
+  { pose proof (forallb_nth_error _ _ q hio) as hok. rewrite hq in hok. cbn in hok.
+    unfold index_ok in hok.
+    destruct (first_order #|cstr_args cdecl| (ea t0)) eqn:hfo.
+    - eapply (upI_base_instance_fix t0 u); [|exact hfo].
+      apply (upI_base_at_atom _ _ _ _ #|cstr_args cdecl| ht ch hat hw).
+      rewrite erase_subst_instance (first_order_subst_instance u _ _ hfo). exact hfo.
+    - cbn in hok. destruct (ea t0) eqn:E; try discriminate hok.
+      rewrite -(subst_empty 0 t0@[u]) in ht.
+      exact (atom_var_literal t0 G [] 0 u _ T X E ht ch hat hw). }
+  destruct hsh as [(J & c & eJ & hcl)|(nX & ->)].
+  - right. exists d, J, c. repeat split; assumption.
+  - left. destruct t0; try reflexivity. exfalso. cbn in ht.
+    destruct (PCUICAlphaAdmissible.inversion_tUpI ht)
+      as (md & id & v & s & _ & _ & _ & _ & _ & _ & _ & hT & hU).
+    exact (chain_ind_rel_absurd hT hw (chain_trans (typing_unique wfΣ _ _ _ _ hU ht) ch)).
+Qed.
+
+Lemma cstr_indices_literal {Γ i k mdecl idecl cdecl u} :
+  wf_local Σ Γ -> declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  ind_movable i mdecl idecl = true ->
+  All (fun t => upI_base t = ea t) cdecl.(cstr_indices).
+Proof.
+  intros wfΓ hdc cu hm. apply all_of_nth. intros q t hq.
+  exact (cstr_indices_shape wfΓ hdc cu hm q t hq).1.
 Qed.
 
 (** ** The agreement of two nodes, read by position *)
