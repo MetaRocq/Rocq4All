@@ -138,7 +138,7 @@ Module ModelNestedUpIndTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Example infer_upa :
     (option_map (fun T => T == arity_up arS Sort.type1) (inf (mvp_orc_fas orc_ok) upa0),
      inf orc_ok upa0, inf mvp_orc_none upa0,
-     (* refused: a lift to a smaller sort, a non-arity annotation *)
+     (* a lift to the same sort is typed (leq is reflexive); refused: a non-arity annotation *)
      inf (mvp_orc_fas orc_ok) (tUpA arS Sort.type0 (tRel 0)) == None,
      inf (mvp_orc_fas orc_ok) (tUpA (tProd an Sort.type0 Sort.type0 nmc_nat nmc_nat) Sort.type1 (tRel 0)) == None)
     = (Some true, None, None, false, true).
