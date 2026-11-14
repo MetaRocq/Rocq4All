@@ -690,11 +690,70 @@ Definition mvp_hkcux_on : mvp_hxf := {| mvp_hx := true ; mvp_kx := true ; mvp_cx
 Definition mvp_keys_open (Σ : global_declarations) (kn : kername) (l : list term) : bool :=
   negb (forallb (no_ind_occ kn) l) && forallb (fun a => mvp_key_arg_x Σ kn a || no_ind_occ kn a) l.
 
+(** Run 29 (coordinator rulings 1 and (b), S2/S3): the widened recogniser,
+    kept in NEW flag-free constants ([_u]) so that no earlier constant reads
+    the switch [mvp_ux].  [mvp_up_direct]: a direct block occurrence under at
+    least one explicit lift [tUp s s' X] (stacked lifts allowed; the model
+    reads a lift as its body, soundness through the FAS rules [type_Up] /
+    [type_Raise] only).  [mvp_ux_arg]: such a lifted occurrence, or an
+    argument free of the block (possibly open, e.g. mentioning a lambda
+    variable or an earlier field; typed by the copy gate like any key
+    argument).  [mvp_inner_occ_u] is [mvp_inner_occ] whose arguments may also
+    be [mvp_ux_arg]s.  The compiler reads these only through the dispatchers
+    [mvp_inner_occ_h] / [mvp_lam_inner_occ_h] below (at [mvp_kx && mvp_ux]),
+    and the occurrence recogniser [mvp_iocc] through [mvp_keys_up]. *)
+Definition mvp_up_direct (kn : kername) (a : term) : bool := negb (mvp_noup a) && direct_occ kn (mvp_strip_up a).
+Definition mvp_ux_arg (kn : kername) (a : term) : bool := mvp_up_direct kn a || no_ind_occ kn a.
+
+Fixpoint mvp_inner_occ_u (Σ : global_declarations) (kn : kername) (a : term) {struct a} : bool :=
+  match a with
+  | tInd ind _ args =>
+    negb (ind.(inductive_mind) == kn) &&
+    match lookup_global Σ ind.(inductive_mind) with
+    | Some (InductiveDecl cdecl) =>
+      match nth_error cdecl.(ind_bodies) ind.(inductive_ind) with
+      | Some idecl =>
+        mvp_icontainer cdecl && is_nil idecl.(ind_indices) && (#|args| =? cdecl.(ind_npars)) &&
+        forallb (fun x => mvp_ux_arg kn x || mvp_key_arg kn x || (mvp_inner_occ_u Σ kn x ||
+          match x with
+          | tLambda _ _ _ A _ t => no_ind_occ kn A && closedn 0 A && mvp_inner_occ_u Σ kn t
+          | _ => false
+          end)) args &&
+        negb (forallb (no_ind_occ kn) args)
+      | None => false
+      end
+    | _ => false
+    end
+  | _ => false
+  end.
+
+Definition mvp_lam_inner_occ_u (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  match a with
+  | tLambda _ _ _ A _ t => no_ind_occ kn A && closedn 0 A && mvp_inner_occ_u Σ kn t
+  | _ => false
+  end.
+
+Definition mvp_inner_x_u (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  mvp_inner_occ_u Σ kn a || mvp_lam_inner_occ_u Σ kn a.
+
+(** Run 29 (S2/S3): a key list read under [mvp_kx && mvp_ux] by
+    [mvp_key_args_ok]: it mentions the block and each argument is a key
+    argument, a widened inner occurrence or an [mvp_ux_arg]. *)
+Definition mvp_keys_up (Σ : global_declarations) (kn : kername) (l : list term) : bool :=
+  negb (forallb (no_ind_occ kn) l) &&
+  forallb (fun a => mvp_key_arg_x Σ kn a || mvp_inner_x_u Σ kn a || mvp_ux_arg kn a) l.
+
 Section KX.
 Context {hxf : mvp_hxf}.
 
+(** Run 29: under [mvp_kx && mvp_ux] also an [mvp_keys_up] list (the
+    disjunct is [false] at every earlier instance).  It sits under an
+    explicit [if mvp_ux] and not [mvp_ux && _]: [vm_compute] is
+    call-by-value, so an [andb] argument would be evaluated at every call
+    whatever the switch (measured in run 29: +30% on the test file); with
+    the [if], the switch off does exactly the earlier work. *)
 Definition mvp_key_args_ok (Σ : global_declarations) (kn : kername) (l : list term) : bool :=
-  forallb (mvp_key_arg_x Σ kn) l || (mvp_kx && mvp_keys_open Σ kn l).
+  forallb (mvp_key_arg_x Σ kn) l || (mvp_kx && (mvp_keys_open Σ kn l || (if mvp_ux then mvp_keys_up Σ kn l else false))).
 
 Lemma mvp_key_args_ok_of Σ kn l : forallb (mvp_key_arg_x Σ kn) l = true -> mvp_key_args_ok Σ kn l = true.
 Proof. rewrite /mvp_key_args_ok. by move=> ->. Qed.
@@ -898,9 +957,10 @@ Proof.
   destruct (nth_error _ _) as [idecl|]; try discriminate.
   move=> /andP [/andP [h12 hk] hidx] h1. rewrite h12 hidx andb_true_r /= in h1.
   split; [|by eexists _, _, _].
-  move: hk => /orP [hk|/andP [_ /andP [hno _]]].
-  2:{ apply negbTE. apply/negP => /= /andP [_ h]. move/negP: hno; apply.
-      move: h. rewrite -{1}(firstn_skipn (ind_npars cdecl) args) forallb_app. by move/andP=> [-> _]. }
+  move: hk => /orP [hk|/andP [_ /orP [/andP [hno _]|hu]]].
+  3: move: hu; destruct mvp_ux; [move=> /andP [hno _]|discriminate].
+  2,3: apply negbTE; apply/negP => /= /andP [_ h]; move/negP: hno; apply;
+      move: h; rewrite -{1}(firstn_skipn (ind_npars cdecl) args) forallb_app; by move/andP=> [-> _].
   cbn. have h := mvp_key_args_x_not Σ kn _ hk h1.
   rewrite -(firstn_skipn (ind_npars cdecl) args) forallb_app h /=. by rewrite andb_false_r.
 Qed.
@@ -1076,4 +1136,29 @@ Qed.
 Lemma nested_occ_iocc Σ kn t : nested_occ Σ kn t -> mvp_iocc Σ kn t.
 Proof. intros h. exact (mvp_iocc_of_r9 _ _ _ (nested_occ_iocc_r9 _ _ _ h)). Qed.
 
+(** Run 29 (S2/S3, coordinator decision (b)): the dispatchers read by the
+    compiler in place of [mvp_inner_occ] / [mvp_lam_inner_occ].  With
+    [mvp_kx && mvp_ux = false] (every instance but [mvp_hkcux_on]) they
+    reduce to the old recognisers by evaluating the switch only, so texts
+    at two such flag records compare without unfolding a recogniser. *)
+(** Run 29: the switch of the widened recogniser (a constant, so that
+    [_ && _] patterns in proofs about the compiler do not see it). *)
+Definition mvp_sw : bool := mvp_kx && mvp_ux.
+
 End KX.
+
+Definition mvp_inner_occ_b (b : bool) (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  if b then mvp_inner_occ_u Σ kn a else mvp_inner_occ Σ kn a.
+Definition mvp_lam_inner_occ_b (b : bool) (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  if b then mvp_lam_inner_occ_u Σ kn a else mvp_lam_inner_occ Σ kn a.
+Definition mvp_inner_x_b (b : bool) (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  mvp_inner_occ_b b Σ kn a || mvp_lam_inner_occ_b b Σ kn a.
+
+(** The switch is an explicit boolean argument [mvp_kx && mvp_ux] at every
+    use (abbreviations below, through the small constant [mvp_sw]), never a flag record: two texts at flag records
+    with the switch off compare by evaluating that boolean only (run 29
+    diagnosis: a recogniser constant taking the record forced the unifier to
+    unfold it at every occurrence when comparing texts at two records). *)
+Notation mvp_inner_occ_h := (mvp_inner_occ_b mvp_sw).
+Notation mvp_lam_inner_occ_h := (mvp_lam_inner_occ_b mvp_sw).
+Notation mvp_inner_x_h := (mvp_inner_x_b mvp_sw).

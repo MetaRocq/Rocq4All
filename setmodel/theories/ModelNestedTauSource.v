@@ -1851,8 +1851,8 @@ Proof.
   move=> /andP [h1 h2] [<-|hin]; [now exists y|exact (IH _ h2 hin)].
 Qed.
 
-Lemma tau_inner_occ_tInd a : mvp_inner_occ rest kn a = true -> exists ind u args, a = tInd ind u args.
-Proof. destruct a; try discriminate. intros _. eauto. Qed.
+Lemma tau_inner_occ_tInd a : mvp_inner_occ_h rest kn a = true -> exists ind u args, a = tInd ind u args.
+Proof. rewrite /mvp_sw /mvp_inner_occ_b. case: (_ && _); destruct a; try discriminate; intros _; eauto. Qed.
 
 Lemma tau_src_occb_arg ind u args a : src_occb kn tg #|md.(ind_bodies)| (tInd ind u args) -> In a args ->
   src_occb kn tg #|md.(ind_bodies)| a.
@@ -1893,12 +1893,12 @@ Proof.
   apply lam_ext; [exact hA|]. intros x hx. apply ht. exact (transpS (fun X => x ∈ X) hA hx).
 Qed.
 
-Lemma tau_inner_view_occ q a n t' : mvp_inner_view rest kn q a = Some (n, t') -> mvp_inner_occ rest kn t' = true.
+Lemma tau_inner_view_occ q a n t' : mvp_inner_view rest kn q a = Some (n, t') -> mvp_inner_occ_h rest kn t' = true.
 Proof.
   intros einn.
   destruct (mvp_inner_view_inv _ _ _ _ _ _ einn) as [(_ & -> & h)|(_ & h & _ & na & sA & sS & A & B & ->)].
   - exact h.
-  - destruct (mvp_lam_inner_occ_inv _ _ _ h) as (na1 & sA1 & sS1 & A1 & B1 & t1 & e & _ & _ & h1).
+  - destruct (mvp_lam_inner_occ_h_inv _ _ _ h) as (na1 & sA1 & sS1 & A1 & B1 & t1 & e & _ & _ & h1).
     injection e as _ _ _ _ _ <-. exact h1.
 Qed.
 
@@ -1964,7 +1964,7 @@ Proof.
   have hk' : In k' (mvp_keys rest kn tg md) by (apply mvp_dedup_complete, in_or_app; left; exact hk'i).
   have hio := tau_inner_view_occ _ _ _ _ einn.
   destruct (tau_inner_occ_tInd _ hio) as (ind1 & u1 & args1 & et'). subst t'.
-  destruct (mvp_inner_occ_inv _ _ _ _ _ hio) as (cdecl' & body' & hlk' & hb' & hidx' & hlen' & _).
+  destruct (mvp_inner_occ_h_inv _ _ _ _ _ hio) as (cdecl' & body' & hlk' & hb' & hidx' & hlen').
   have ek' : k'.1.1 = inductive_mind ind1 /\ ind' = ind1.
   { destruct (mvp_occurrence_inv _ _ _ _ _ _ _ _ _ ho0) as (args' & e & hm & _).
     injection e as e1 _ _. subst ind1. split; [symmetry; exact hm|reflexivity]. }
@@ -2074,7 +2074,7 @@ Definition tau_ref_stmt (cert : forall k cmd, In k (mvp_keys rest kn tg md) -> m
   (capscopies : forall k cmd b j, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
      nth_error (mvp_copy_indices rest kn tg md k cmd) b = Some j -> caps j = #|mvp_key_caps rest kn tg md k|) (t : term) : Prop :=
   forall g q' m2 E1 E2 (f : nat -> nat) ind1 u1 args1 k' Bs, t = tInd ind1 u1 args1 ->
-  mvp_inner_occ rest kn t = true ->
+  mvp_inner_occ_h rest kn t = true ->
   mvp_occurrence rest kn tg md g q' t = Some (ind1, k') ->
   In k' (mvp_inner_keys rest kn tg md) ->
   src_occb kn tg #|md.(ind_bodies)| t ->
@@ -2129,7 +2129,7 @@ Proof.
   { exists ind0, u, args, a, n. split; [reflexivity|]. split; [rewrite hn /=; apply Nat.leb_le; exact hgq0|].
     by split; [|split]. }
   have ho0 : exists k', mvp_occurrence rest kn tg md g (n + q) (tInd ind1 u1 args1) = Some (ind1, k').
-  { rewrite /mvp_occurrence (mvp_inner_occ_iocc _ _ _ hio) hgq' /=. eexists; reflexivity. }
+  { rewrite /mvp_occurrence (mvp_inner_occ_h_iocc _ _ _ hio) hgq' /=. eexists; reflexivity. }
   destruct ho0 as [k' ho0].
   have hk'i := hcov _ _ _ _ _ _ hst (mvp_reach_refl _ _ _ _ _) ho0.
   destruct (tau_inner_copy_ref g q ind0 u args ind k a n _ _ _ hocc hin ha einn ho0 hk'i) as [icl ity].
@@ -2174,7 +2174,7 @@ Proof.
       := fun i' hi => tau_inner_caps_sub_lam q ind0 u args na sA sS A B ind1 u1 args1 i' ha hi.
     have hsa : src_occb kn tg #|md.(ind_bodies)| (tInd ind1 u1 args1)
       by exact (tau_src_occb_lam _ _ _ _ _ _ (tau_src_occb_arg _ _ _ _ htg (tau_firstn_in _ _ _ ha))).
-    destruct (mvp_lam_inner_occ_inv _ _ _ hli) as (na1 & sA1 & sS1 & A1 & B1 & t1 & e1 & _ & hcA & _).
+    destruct (mvp_lam_inner_occ_h_inv _ _ _ hli) as (na1 & sA1 & sS1 & A1 & B1 & t1 & e1 & _ & hcA & _).
     injection e1 as _ _ _ eA _ _. subst A1.
     destruct (tau_abstract_lam occ q na sA sS A B (tInd ind1 u1 args1)) as (B' & t'' & eab).
     rewrite /mvp_arg_old eab. cbn [nested_map_names mvp_rewrap].
@@ -2250,7 +2250,7 @@ Proof.
   induction t as [t IHt] using mvp_occ_ind.
   intros g q' m2 E1 E2 f ind1 u1 args1 k' Bs et hio hoa hk'i hsa hcov hl fit hγ hγ2 caplen csfit hE2. subst t. constructor.
   have hk' : In k' (mvp_keys rest kn tg md) by (apply mvp_dedup_complete, in_or_app; left; exact hk'i).
-  destruct (mvp_inner_occ_inv _ _ _ _ _ hio) as (cdecl' & body' & hlk' & hb' & hidx' & hlen' & _).
+  destruct (mvp_inner_occ_h_inv _ _ _ _ _ hio) as (cdecl' & body' & hlk' & hb' & hidx' & hlen').
   refine (trans (tau_container_field_transfer_core g q' (tInd ind1 u1 args1) ind1 k' Bs E1 hoa hk' hsa hl fit hγ _ _
     (fun cmd h => cert k' cmd hk' h) (fun cmd b j h => capscopies k' cmd b j hk' h) _) _).
   - exact caplen.
