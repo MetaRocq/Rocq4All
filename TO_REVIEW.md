@@ -16817,3 +16817,39 @@ as "`t` is a stack of coercions over `tConstruct ind k inst' args'` with
 `map trans args' = rawargs`" (old/new text to be recorded when done), and
 discharge each caller through `conv_upI_construct` plus `conv_upI_upI`.
 Not decided; this is where the safechecker build currently stops.
+
+Decision (coordinator, 2026-11-14): take the proposed route. Prove the 167.6
+typing lemmas (`ind_up_pars`, `ctor_up_fields`, `case_down_*`) so that
+`conv_upI_construct` and `conv_upI_case` can be used; restate
+`template_trans_constructor_inv` as "a stack of coercions over a
+constructor" (old/new text in a new note); discharge its 12 callers. If the
+case push typing lemma cannot be proved, that is the "match push rule
+untypable" STOP.
+
+## 176. Phase 2: the field walk of the constructor push (decided, to review)
+
+176.1 (decided, to review). The typing of the constructor push
+(`conv_upI_construct`, note 167.6) is built in a new file
+`pcuic/theories/Conversion/PCUICCovariantPush.v`. Its field walk
+`fields_retype_cov` is proved (no admit). It retypes the fields of a
+constructor at `u` into the fields coerced by `cov_coerce` at `u'`:
+a sort field becomes `tUp l@u l@u' y` (typed by `type_Up`), the block's own
+occurrence becomes `tUpI i u u' pars y` (typed by a premise discharged with
+`type_UpI`), every other field is unchanged and moved by a Chain, as in phase
+1. Two declaration facts are taken as premises of the walk, to be proved from
+the declaration when the push lemma is assembled:
+- for each sort field `ea ty = tSort l`, `leq_sort Σ l@u l@u'`. This follows
+  from `cmp_universe_instance_cov` and the irr-freeness of the constructor
+  arguments that `onVariance` gives; the universe half is proved
+  (`leq_sort_subst_instance_cov`, same file);
+- `arity_args_plain`: the argument of an arity field application, when it is
+  an earlier field, is a field the coercion leaves alone (not a sort field
+  and not an own field). This is the phase 2 counterpart of
+  `fields_literal_gen`.
+No root statement and no open assumption changes.
+
+176.2 (decided, to review). Universe monotonicity at a covariant instance is
+proved with no model hypothesis: `cov_nth_leq`,
+`leq_universe_subst_instance_cov` and `leq_sort_subst_instance_cov` say that
+a universe (sort) whose levels avoid the Irrelevant positions of `v` is
+smaller at `u` than at `u'` whenever `cmp_universe_instance_cov Σ v u u'`.
