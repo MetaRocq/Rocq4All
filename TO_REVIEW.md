@@ -16898,3 +16898,30 @@ parameter sort (and of each arity parameter's conclusion sort) from the
 target premise of `type_UpI`, by inverting the coerced entry of the target
 arguments; the coerced parameters themselves are computed from the
 constructor's own parameters.
+
+## 178. Phase 2: typing the pushed constructor (decided, to review)
+
+178.1 (decided, to review). The typing half of `conv_upI_construct` is
+proved as `construct_push_typed_novar` (PCUICCovariantPush.v) under the
+extra hypothesis `ind_var i mdecl idecl = None`. Old target (not yet
+stated in the file): from `tUpI i u u' args (tConstruct i k u (pars ++
+fields)) : T` derive `tConstruct i k u' (ind_up_pars .. pars ++
+ctor_up_fields .. pars fields) : T`. New statement: the same, plus
+`ind_var i mdecl idecl = None`. The route: the node is typed at
+`tInd i u' (ind_up_pars pars ++ nidx)` (`construct_push_node_typed`);
+`chain_ind_agree` on the original constructor's type against `tInd i u args`
+gives, in its equality branch, `conv_ctx_inst (pars ++ cidx) args` at `u`;
+`up_args_conv` (through `alpha_up_tel_aux`) lifts it to `u'`; the indices are
+compared by `indices_agree_cov`; `conv_Ind` and `chain_retype` finish. The
+irrelevant-variance branch of `chain_ind_agree` (a block that is both
+movable and covariant, `ind_var = Some v`) is open: it returns only an
+`ind_args_chain`, and no lemma yet builds a Chain between two `tInd` nodes
+from an `ind_args_chain` (the converse direction, `ind_chain_of_ctx_inst`,
+exists). No typing or conversion rule was changed.
+
+178.2 (decided, to review). `cstr_indices_shape_cov` is phase 1's
+`cstr_indices_shape` for `ind_cov = Some v`, with a second conjunct: an index
+that erases to `tRel j` with `j` a constructor field never points at a field
+whose type erases to a sort, nor at an own occurrence. Hence `ctor_up_fields`
+leaves every field an index mentions unchanged, which is what
+`indices_agree_cov` needs.
