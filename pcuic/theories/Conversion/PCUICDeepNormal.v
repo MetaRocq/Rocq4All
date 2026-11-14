@@ -115,6 +115,21 @@ Definition iota_instance_eqb {cf : checker_flags} (Σ : global_env_ext)
   | None => normal_form_eqb Σ (normal_instance u) (normal_instance u')
   end.
 
+(** The covariant coercion node at the weak head (TO_REVIEW notes 167.7 and
+    180): the body shapes the node never steps on, and the scrutinees a match
+    pushes a coercion out of. *)
+Definition upI_stuck_body (t : term) : bool :=
+  match t with
+  | tConstruct _ _ _ _ | tUpI _ _ _ _ _ => false
+  | _ => true
+  end.
+
+Definition upI_at (i : inductive) (c : term) : bool :=
+  match c with
+  | tUpI j _ _ _ _ => eqb i j
+  | _ => false
+  end.
+
 Lemma masked_instance_eqb_of_normal {cf : checker_flags} (Σ : global_env_ext) v u u' :
   normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
   normal_form_eqb Σ (masked_instance v u) (masked_instance v u') = true.
@@ -263,6 +278,9 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_step_case Γ ci p c c' brs mdecl idecl :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     idecl.(ind_relevance) = Relevant ->
+    (* A coercion at the matched block is pushed out by [dn_upI_case]
+       instead (TO_REVIEW note 180). *)
+    upI_at ci.(ci_ind) c = false ->
     normal_derivation (nj_step Γ c c') ->
     normal_derivation (nj_step Γ (tCase ci p c brs) (tCase ci p c' brs))
 | dn_step_proj Γ p u pars s c c' :
@@ -905,8 +923,44 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 (** The covariant coercion node (TO_REVIEW note 167.7): the body reduces in
     place under the node, as under an arity lift. *)
 | dn_step_upI Γ i u u' args t t' :
+    (* A coercion over a coercion does not step yet; composing them
+       ([conv_upI_upI]) is open (TO_REVIEW note 181). *)
+    upI_stuck_body t = true ->
     normal_derivation (nj_step Γ t t') ->
-    normal_derivation (nj_step Γ (tUpI i u u' args t) (tUpI i u u' args t')).
+    normal_derivation (nj_step Γ (tUpI i u u' args t) (tUpI i u u' args t'))
+(* A coercion goes into a constructor ([conv_upI_construct]). *)
+| dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl :
+    declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    mdecl.(ind_npars) <= #|cargs| ->
+    normal_derivation (nj_step Γ (tUpI i u u' args (tConstruct i k u cargs))
+      (tConstruct i k u'
+        (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
+         ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
+              (skipn mdecl.(ind_npars) cargs))))
+(* A coercion between instances equal at the compared positions is the
+   identity ([conv_upI_refl]), once the body is a weak head normal form that
+   no other coercion step applies to. *)
+| dn_upI_refl Γ i u u' args t mdecl idecl :
+    declared_inductive Σ i mdecl idecl ->
+    iota_instance_eqb Σ i mdecl idecl u u' = true ->
+    normal_derivation (nj_whnf Γ t) -> upI_stuck_body t = true ->
+    normal_derivation (nj_step Γ (tUpI i u u' args t) t)
+(* A match on a coercion of a relevant block matches on the body at the
+   source instance ([conv_upI_case]). *)
+| dn_upI_case Γ ci p c brs u u' args mdecl idecl cov :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_relevance) = Relevant ->
+    ind_cov ci.(ci_ind) mdecl idecl = Some cov ->
+    normal_derivation (nj_step Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs)
+      (tCase ci (case_down_predicate ci mdecl u u' args p) c
+         (case_down_branches ci mdecl idecl u u' args brs)))
+(* The value form: a coercion over a weak head normal form that is neither a
+   constructor nor a coercion, between instances that differ. *)
+| dn_whnf_upI Γ i u u' args t mdecl idecl :
+    declared_inductive Σ i mdecl idecl ->
+    iota_instance_eqb Σ i mdecl idecl u u' = false ->
+    normal_derivation (nj_whnf Γ t) -> upI_stuck_body t = true ->
+    normal_derivation (nj_whnf Γ (tUpI i u u' args t)).
 
 Derive Signature for normal_derivation.
 End Derivations.

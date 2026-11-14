@@ -17151,3 +17151,119 @@ Decision to review: like 179.3, the lemmas take
 `DeclarativeComparisonInjectivity Σ` as an argument. `Print Assumptions
 case_push_typed` lists only the primitive-type axioms of the standard
 library.
+
+## 180. Phase 2: the weak head of the coercion node (decided, to review)
+
+Implements part of 167.7 in `PCUICDeepNormal.v`, with soundness in
+`PCUICComputationalNormalSound.v` and determinism in
+`PCUICDeepNormalDeterminism.v` (all three compile).
+
+New helpers: `upI_stuck_body t` (false exactly at `tConstruct` and `tUpI`)
+and `upI_at i c` (the scrutinee is a coercion node of block `i`).
+
+New constructors of `normal_derivation`:
+
+- `dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl`, premises
+  `declared_constructor Σ (i, k) mdecl idecl cdecl` and
+  `mdecl.(ind_npars) <= #|cargs|`; it steps
+  `tUpI i u u' args (tConstruct i k u cargs)` to `tConstruct i k u'
+  (ind_up_pars mdecl idecl u u' (firstn npars cargs) ++ ctor_up_fields i mdecl
+  cdecl u u' (firstn npars cargs) (skipn npars cargs))`, the right side of
+  `conv_upI_construct` at `pars := firstn npars cargs`.
+- `dn_upI_refl Γ i u u' args t mdecl idecl`, premises `declared_inductive`,
+  `iota_instance_eqb Σ i mdecl idecl u u' = true`, `nj_whnf Γ t`,
+  `upI_stuck_body t = true`; it steps the node to `t`.
+- `dn_upI_case Γ ci p c brs u u' args mdecl idecl cov`, premises
+  `declared_inductive`, `ind_relevance idecl = Relevant`,
+  `ind_cov ci.(ci_ind) mdecl idecl = Some cov`; it steps
+  `tCase ci p (tUpI ci.(ci_ind) u u' args c) brs` to the right side of
+  `conv_upI_case`.
+- `dn_whnf_upI Γ i u u' args t mdecl idecl` (the value form), premises
+  `declared_inductive`, `iota_instance_eqb .. = false`, `nj_whnf Γ t`,
+  `upI_stuck_body t = true`.
+
+Changed constructors (old/new):
+
+- `dn_step_upI`. OLD: `nj_step Γ t t' -> nj_step Γ (tUpI i u u' args t)
+  (tUpI i u u' args t')`. NEW: the same with the added first premise
+  `upI_stuck_body t = true`.
+- `dn_step_case`. OLD: premises `declared_inductive`, `ind_relevance =
+  Relevant`, `nj_step Γ c c'`. NEW: the same with
+  `upI_at ci.(ci_ind) c = false` after the relevance premise, so a match on a
+  coercion of its own block pushes instead of stepping under the scrutinee.
+
+Decisions:
+
+- The instance comparison of `dn_upI_refl` and of the value form is
+  `iota_instance_eqb`, the comparison `dn_iota` already uses (masked at a
+  movable block). `iota_instance_eqb_variance` (new, Sound.v) turns it into
+  the `cmp_universe_instance_variance` premise of `conv_upI_refl`.
+- The match push fires only at a Relevant block; an irrelevant match keeps
+  `dn_iota_irrel`, so the steps stay deterministic.
+- Each new step's residual (in `elementary_reduction` and `comp_residuals`)
+  is `forall T, typing Σ Γ redex T -> typing Σ Γ reduct T`, as for
+  `dn_proj`. It is discharged by `construct_push_typed` and
+  `case_push_typed` (under `DeclarativeComparisonInjectivity Σ`) for the
+  pushes; for refl it needs a new lemma (the body has the node's type when
+  the instances agree at the compared positions), not yet proved. The
+  discharge, in `normal_derivation_comp_residuals`, is NOT done yet
+  (note 181).
+- No deep normal form `nfUpI` was added.
+- Removed (no users anywhere): `normal_derivation_elementary` and
+  `whred_comparison_sound` (Sound.v). OLD texts:
+  `Lemma normal_derivation_elementary (wfΣ) (hNorm) (hInj)
+  (hGuard : IrrelevantIotaGuardConversion Σ) (hHeads :
+  DeclarativeNeutralInjectivity Σ) {j} (h : normal_derivation Σ j) :
+  elementary_reduction h` and `Theorem whred_comparison_sound (wfΣ) (hNorm)
+  (hInj) (hGuard) (hHeads) {Γ t u T} (hr : whred Σ Γ t u) : typing Σ Γ t T ->
+  typing Σ Γ u T × convSpec0 typing Σ Γ t u T`. The first is false without
+  the comparison injectivity once the pushes exist; the residual-carrying
+  `comp_residuals_whred_sound` and `comp_whred_comparison_sound` remain.
+
+## 181. Phase 2: the pushes against erasure-based determinism (open)
+
+Found while building `pcuic` after note 180. Two facts block the rest of
+167.7 and therefore tasks 2 to 4 of the phase.
+
+1. Erasure. `erase_annotations` drops the coercion node but keeps the
+   instance of `tConstruct` and the `puinst`/`pparams` of a match. Hence
+   `erase_step` (`PCUICErasureSimulation.v`, statement: a step either keeps
+   the erasure or is an `erased_step`) is false for `dn_upI_construct` (the
+   erased constructor changes its instance from `u` to `u'`) and for
+   `dn_upI_case` (the erased match changes `puinst` to `u` and `pparams` to
+   `firstn npars args`). Worse, the `nj_red_term` clause of
+   `erasure_property` (`PCUICErasureNormalDeterminism.v`) is false:
+   `t := tUpI i u u' args (tConstruct i k u cargs)` and
+   `u0 := tConstruct i k u cargs` have equal erasures and are both typed and
+   relevant, but `t` reduces to a constructor at `u'` while `u0` is already
+   a weak head normal form, so their reducts' erasures differ whenever
+   `u <> u'`. The `nj_normal` clause fails the same way (the deep normal
+   forms compare covariant positions; `ctor_mask` masks only Irrelevant
+   ones). `erasure_normal_determinism` feeds the Template checker's
+   completeness (`PCUICCertifiedNormalComputation.v`,
+   `TemplateConversionSplitTypes.v`, `UntypedMovableCompleteness.v`,
+   `TemplateConversionSplitMovable.v`), so a root statement would weaken or
+   the erasure (or the instance comparison of constructors at covariant
+   positions, cf. 167.8 "ctor heads blend covariant") must change. Options
+   for the coordinator: (a) erase constructor and match instances at the
+   covariant positions of a movable block (the Template mask list of 167.8
+   applied in `erase_annotations`); (b) compare deep normal constructor
+   forms and erased terms up to covariant positions; (c) keep the pushes out
+   of the weak head and leave `tUpI` over a constructor stuck (that loses
+   canonical forms of 167.7). STOPPED here per the STOP conditions.
+2. Composition. `dn_upI_upI` (step of a node over a node, `conv_upI_upI`)
+   was written and then removed: its residual needs a typing lemma "the
+   composed node `tUpI i ua uc aa b` has the type of `tUpI i ub uc ab (tUpI i
+   ua ub aa b)`", which needs composition of `ind_up_args` (none exists; only
+   `cov_trans`). A node over a node is therefore stuck and has no whnf.
+3. Not done: the discharge of the new residuals in
+   `normal_derivation_comp_residuals` (`PCUICComputationalNormalComparison.v`),
+   which needs `hComp : DeclarativeComparisonInjectivity Σ` threaded through
+   that section and its users (`PCUICComputationalNormalCertification.v`
+   section `Certification`, about 15 safechecker files through
+   `computation_step_sound` and `certification_case_data_typing_from_source`,
+   `PCUICNormalComparisonEquivalence.v`, `PCUICErasureMismatch.v` where the
+   record is already available as `headInjectivity`, and
+   `PCUICSafeConversion.v`, whose `hComparison` Context would move above
+   `compare_normalizations_sound`). No root gains a hypothesis by this (the
+   roots carry `hComparison`), but it waits on item 1.

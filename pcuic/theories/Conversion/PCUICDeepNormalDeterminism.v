@@ -802,6 +802,26 @@ Proof.
   intros hne Γ t. induction t; intros u0 h hs.
   (* an arity lift is weak head normal when its function is, and it steps
      only under the lift *)
+  (* a coercion is weak head normal over a body that no coercion step
+     applies to, between instances that differ (TO_REVIEW note 180) *)
+  19:{ depelim h; try solve [exfalso; eapply whne_not_upI; eassumption];
+       try (exfalso; match goal with
+         | H : mkApps _ ?l = _ |- _ =>
+             destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+         | H : _ = mkApps _ ?l |- _ =>
+             destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+         end).
+       depelim hs; try (exfalso; match goal with
+         | H : mkApps _ ?l = _ |- _ =>
+             destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+         | H : _ = mkApps _ ?l |- _ =>
+             destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+         end); try discriminate; try congruence.
+       all: try solve [eapply IHt; eassumption].
+       all: try (cbn [upI_stuck_body] in *; discriminate).
+       all: pose proof d as dg; pose proof d0 as dg0;
+         unshelve eapply declared_inductive_to_gen in dg, dg0; tea;
+         destruct (declared_inductive_inj dg dg0) as [<- <-]; congruence. }
   18:{ depelim h; try solve [exfalso; eapply whne_not_upA; eassumption];
        try solve [exfalso; match goal with
          | H : mkApps _ ?l = _ |- _ =>
@@ -1227,6 +1247,59 @@ Definition whne_step_property (j : normalization_judgment) : Type :=
   | _ => unit
   end.
 
+(** A coercion is never a neutral, and the coercion's case push fires only
+    at a relevant match (TO_REVIEW note 180). *)
+Ltac upI_absurd :=
+  first [exfalso; eapply whne_not_upI; eassumption
+        |exfalso; match goal with
+         | D : irrelevant_case_data _ _ _ _ _ _, D2 : declared_inductive _ _ _ _,
+           E : _ = Relevant |- _ =>
+             exact (relevance_absurd D2 (ic_declared D) E (ic_relevance D))
+         end].
+
+(** The weak head normal coercions are the value forms of TO_REVIEW note
+    180: a stuck body between instances that differ. *)
+Lemma whnf_upI_inv {Γ i u u' args t} :
+  whnf Σ Γ (tUpI i u u' args t) -> forall P : Type,
+  (forall mdecl idecl, declared_inductive Σ i mdecl idecl ->
+     iota_instance_eqb Σ i mdecl idecl u u' = false ->
+     whnf Σ Γ t -> upI_stuck_body t = true -> P) -> P.
+Proof.
+  unfold whnf. intros hw P k. depelim hw.
+  all: try solve [exfalso; eapply whne_not_upI; eassumption].
+  all: try (exfalso; match goal with
+      | H : mkApps _ ?l = _ |- _ =>
+          destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+      | H : _ = mkApps _ ?l |- _ =>
+          destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+      end).
+    all: eapply k; eassumption.
+Qed.
+
+(** A relevant match on a coercion is never weak head normal: it pushes. *)
+Lemma whnf_case_upI_absurd {Γ ci pr i u u' args c brs mdecl idecl} :
+  whnf Σ Γ (tCase ci pr (tUpI i u u' args c) brs) ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Relevant -> False.
+Proof.
+  unfold whnf. intros hw hd hr. depelim hw.
+  all: try (match goal with
+      | H : mkApps _ ?l = _ |- _ =>
+          destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+      | H : _ = mkApps _ ?l |- _ =>
+          destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+      end).
+  all: try (match goal with W : normal_derivation _ (nj_whne _ (tCase _ _ _ _)) |- _ => depelim W end).
+  all: try solve [head_absurd].
+  all: try solve [match goal with H : _ = mkApps _ _ |- _ =>
+    apply (f_equal head) in H; rw head_mkApps in H; cbn in H; discriminate H end].
+  all: try solve [eapply whne_not_upI; eassumption].
+  all: try solve [exact (relevance_absurd hd (ic_declared d) hr (ic_relevance d))].
+  all: try solve [pose proof hd as dg; pose proof d as dg0;
+    unshelve eapply declared_inductive_to_gen in dg, dg0; tea;
+    destruct (declared_inductive_inj dg dg0) as [<- <-]; congruence].
+Qed.
+
 Lemma normal_derivation_whne_no_step
     (hguard : IrrelevantCaseGuardConsistent) j
     (h : normal_derivation Σ j) : whne_step_property j.
@@ -1299,6 +1372,7 @@ Proof.
     rw (head_tapp (mk_app_annot na sA sB A B a) f) head_mkApps in H;
     unfold isFixApp in e; rw H in e; discriminate e).
   all: try (exact (relevance_absurd d0 d e2 e)).
+  all: try solve [upI_absurd].
   all: try (match goal with
     | D : irrelevant_case_data _ _ _ _ _ ?brs, E : ?brs = [] |- _ =>
         pose proof (ic_one_branch D) as eb; congruence
@@ -2178,7 +2252,8 @@ Proof.
       all: try (exfalso; eapply whne_not_mkApps_cofix; eassumption).
       all: try (exfalso; eapply IHh; eassumption).
       all: try (exact (relevance_absurd d (ic_declared d0) e
-        (ic_relevance d0))). }
+        (ic_relevance d0))).
+      all: try solve [upI_absurd]. }
   1:{ intros w hu; depelim hu; try head_absurd;
       try congruence; try relevance_clash.
       all: try (match goal with
@@ -3115,7 +3190,7 @@ Proof.
         eapply normal_sort_eqb_trans; [eassumption|apply normal_sort_eqb_sym; exact e']. }
   all: try solve [intro hw; exact (upA_app_not_whnf hw)].
   (* a step under an arity lift: the lifted function is not weak head normal *)
-  all: intro hw; depelim hw;
+  all: try solve [intro hw; depelim hw;
     first [exfalso; eapply whne_not_upA; eassumption
           |exact (IHh ltac:(eassumption))
           |exfalso; match goal with
@@ -3123,7 +3198,29 @@ Proof.
           destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
       | H : _ = mkApps _ ?l |- _ =>
           destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
-      end].
+      end]].
+  (* the coercion steps: their sources are not weak head normal
+     (TO_REVIEW note 180) *)
+  all: try solve [intro hw; exact (whnf_case_upI_absurd hw ltac:(eassumption) ltac:(eassumption))].
+  all: try solve [intro hw; apply (whnf_upI_inv hw); intros md id dd eb hwt hst;
+    first [exfalso; cbn [upI_stuck_body] in hst; discriminate hst
+          |exact (IHh hwt)
+          |pose proof d as dg; pose proof dd as dg0;
+           unshelve eapply declared_inductive_to_gen in dg, dg0; tea;
+           destruct (declared_inductive_inj dg dg0) as [<- <-]; congruence]].
+  (* the value form takes no step *)
+  all: try solve [intros w hu; depelim hu;
+    try (exfalso; match goal with
+      | H : mkApps _ ?l = _ |- _ =>
+          destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+      | H : _ = mkApps _ ?l |- _ =>
+          destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+      end);
+    first [exfalso; cbn [upI_stuck_body] in *; discriminate
+          |eapply IHh; eassumption
+          |pose proof d as dg; pose proof d0 as dg0;
+           unshelve eapply declared_inductive_to_gen in dg, dg0; tea;
+           destruct (declared_inductive_inj dg dg0) as [<- <-]; congruence]].
   (* The components set aside at the start. *)
   Unshelve.
   (* a reduction is comparable with every reduction of its source *)
@@ -3164,6 +3261,26 @@ Proof.
   all: try quot_stuck_absurd.
   all: try (now quot_mk_spine_inj; quot_decls_unique; f_equal; congruence).
   all: try (now repeat f_equal; eauto).
+  (* the coercion steps (TO_REVIEW note 180): a match on a coercion only
+     pushes, two pushes read the same declarations, and a stuck body takes no
+     step *)
+  all: try solve [exfalso; match goal with E : upI_at _ _ = false |- _ =>
+    cbn [upI_at] in E; rw eqb_refl in E; discriminate E end].
+  all: try solve [exfalso; match goal with
+    | IH : forall u, whred1 _ _ ?t u -> False, H : normal_derivation _ (nj_step _ ?t _) |- _ =>
+        exact (IH _ H) end].
+  all: try solve [match goal with
+    | D1 : declared_constructor _ _ _ _ _, D2 : declared_constructor _ _ _ _ _ |- _ =>
+        let dg := fresh in let dg0 := fresh in
+        pose proof D1 as dg; pose proof D2 as dg0;
+        unshelve eapply declared_constructor_to_gen in dg, dg0; tea;
+        destruct (declared_constructor_inj dg dg0) as [<- [<- <-]]; reflexivity end].
+  all: try solve [match goal with
+    | D1 : declared_inductive _ _ ?m1 ?i1, D2 : declared_inductive _ _ ?m2 ?i2 |- _ =>
+        let dg := fresh in let dg0 := fresh in
+        pose proof D1 as dg; pose proof D2 as dg0;
+        unshelve eapply declared_inductive_to_gen in dg, dg0; tea;
+        destruct (declared_inductive_inj dg dg0) as [<- <-]; reflexivity end].
   - (* two unfoldings of one constant *)
     pose proof d as dg. pose proof d0 as dg0.
     unshelve eapply declared_constant_to_gen in dg, dg0; tea.

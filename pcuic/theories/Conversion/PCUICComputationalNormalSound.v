@@ -1626,12 +1626,26 @@ Fixpoint elementary_reduction {cf : checker_flags} {gc : GuardChecker} {Σ : glo
   | dn_quot_ind_arg _ _ _ _ _ _ _ _ _ _ _ _ _ hq => elementary_reduction hq
   | dn_step_app _ _ _ _ _ _ _ _ _ hf => elementary_reduction hf
   | dn_step_proj _ _ _ _ _ _ _ hc => elementary_reduction hc
-  | dn_step_case _ _ _ _ _ _ _ _ _ _ hc => elementary_reduction hc
+  | dn_step_case _ _ _ _ _ _ _ _ _ _ _ hc => elementary_reduction hc
   | dn_red_refl _ _ => unit
   | dn_red_step _ _ _ _ htu huv => elementary_reduction htu × elementary_reduction huv
   | dn_step_up _ _ _ _ _ _ _ h => elementary_reduction h
   | dn_step_upA _ _ _ _ _ h => elementary_reduction h
-  | dn_step_upI _ _ _ _ _ _ _ h => elementary_reduction h
+  | dn_step_upI _ _ _ _ _ _ _ _ h => elementary_reduction h
+  (* The coercion steps (TO_REVIEW note 180): the reduct's typing at the
+     redex's type, the premise the three coercion conversion rules carry.  It
+     is a theorem, [construct_push_typed] and [case_push_typed] for the two
+     pushes, under the comparison injectivity assumption. *)
+  | dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl _ _ =>
+      forall T, typing Σ Γ (tUpI i u u' args (tConstruct i k u cargs)) T -> typing Σ Γ (tConstruct i k u'
+          (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
+           ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
+                (skipn mdecl.(ind_npars) cargs))) T
+  | dn_upI_refl Γ i u u' args t mdecl idecl _ _ _ _ =>
+      forall T, typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T
+  | dn_upI_case Γ ci p c brs u u' args mdecl idecl v _ _ _ =>
+      forall T, typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T -> typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
+          (case_down_branches ci mdecl idecl u u' args brs)) T
   (* Every rule that concludes a step or a reduction is listed above, so what
      the default covers is the judgements that reduce nothing.  Those carry no
      residual premise, which is why the check reads as the premises of the
@@ -1677,7 +1691,7 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
         typing Σ Γ (tApp na sA sB A B n4.(aa_arg) mk3.(aa_arg)) T
   | dn_quot_ind_arg _ _ _ _ _ _ _ _ _ _ _ _ _ hq => comp_residuals hq
   | dn_step_app _ _ _ _ _ _ _ _ _ h1 => comp_residuals h1
-  | dn_step_case _ _ _ _ _ _ _ _ _ _ h3 => comp_residuals h3
+  | dn_step_case _ _ _ _ _ _ _ _ _ _ _ h3 => comp_residuals h3
   | dn_step_proj _ _ _ _ _ _ _ h1 => comp_residuals h1
   | dn_red_refl _ _ => unit
   | dn_red_step _ _ _ _ h1 h2 => comp_residuals h1 × comp_residuals h2
@@ -1793,7 +1807,18 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
   | dn_upA_beta _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h1 => comp_residuals h1
   | dn_step_upA _ _ _ _ _ h1 => comp_residuals h1
   | dn_whnf_upA _ _ _ _ h1 => comp_residuals h1
-  | dn_step_upI _ _ _ _ _ _ _ h1 => comp_residuals h1
+  | dn_step_upI _ _ _ _ _ _ _ _ h1 => comp_residuals h1
+  | dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl _ _ =>
+      forall T, typing Σ Γ (tUpI i u u' args (tConstruct i k u cargs)) T -> typing Σ Γ (tConstruct i k u'
+          (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
+           ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
+                (skipn mdecl.(ind_npars) cargs))) T
+  | dn_upI_refl Γ i u u' args t mdecl idecl _ _ h1 _ =>
+      (forall T, typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T) × comp_residuals h1
+  | dn_upI_case Γ ci p c brs u u' args mdecl idecl v _ _ _ =>
+      forall T, typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T -> typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
+          (case_down_branches ci mdecl idecl u u' args brs)) T
+  | dn_whnf_upI _ _ _ _ _ _ _ _ _ _ h1 _ => comp_residuals h1
   end.
 
 (** What the reduction layer consumes, read off the walk. *)
@@ -1805,7 +1830,7 @@ Proof.
   all: try solve [intros [h1 h2]; exact (IHh1 h1, IHh2 h2)].
   all: try solve [intro hx; auto].
   all: try solve [intro hx; exact hx].
-  1:{ intros [hg _]. exact hg. }
+  all: try solve [intros [hg _]; exact hg].
   intros [ha hb]. exact (IHh1 ha, IHh2 hb).
 Qed.
 
@@ -2002,6 +2027,21 @@ Proof.
   eapply conv_upA_beta; [exact hj|exact hB|exact ha|exact hc|exact hf|exact hr'].
 Qed.
 
+(** The instance comparison of [dn_upI_refl] gives the comparison of
+    [conv_upI_refl] (TO_REVIEW note 180). *)
+Lemma iota_instance_eqb_variance {cf : checker_flags} {Σ : global_env_ext}
+    {i mdecl idecl u u' v} :
+  ind_cov i mdecl idecl = Some v -> #|v| = #|u| ->
+  iota_instance_eqb Σ i mdecl idecl u u' = true ->
+  cmp_universe_instance_variance (eq_universe Σ) v u u'.
+Proof.
+  intros hc hl. pose proof (ind_cov_variance _ _ _ _ hc) as hv.
+  unfold iota_instance_eqb, ind_var. destruct ind_movable.
+  - rewrite hv. intro e. eapply masked_instance_eqb_cmp; eassumption.
+  - intro e. apply cmp_instance_variance; [intros x y h; exact h|exact hl|].
+    apply normal_instance_eqb_spec. exact e.
+Qed.
+
 Lemma normal_derivation_elementary_reduction_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
     j (h : normal_derivation Σ j) :
@@ -2067,6 +2107,27 @@ Proof.
   - intros _ Ty ht. eapply upA_beta_step_comparison_sound; eassumption.
   - intros he Ty ht. exact (upA_step_comparison_sound wfΣ ht (IHh he)).
   - intros he Ty ht. exact (upI_step_comparison_sound wfΣ ht (IHh he)).
+  - intros hre Ty ht. pose proof (hre Ty ht) as hr.
+    set (pars := firstn mdecl.(ind_npars) cargs) in *.
+    set (fields := skipn mdecl.(ind_npars) cargs) in *.
+    assert (ec : cargs = pars ++ fields) by (subst pars fields; now rewrite firstn_skipn).
+    assert (el : #|pars| = mdecl.(ind_npars)).
+    { subst pars. apply List.firstn_length_le. assumption. }
+    clearbody pars fields. subst cargs.
+    eapply conv_upI_construct; [eassumption|exact el|exact ht|exact hr].
+  - intros hre Ty ht. pose proof (hre Ty ht) as hr.
+    destruct (PCUICAlphaAdmissible.inversion_tUpI ht)
+      as (md & id & v & s & hd & hv & cu & cu' & hc & hb & hargs & hT & hU).
+    match goal with dd : declared_inductive _ _ ?m ?i, ee : iota_instance_eqb _ _ ?m ?i _ _ = true |- _ =>
+      pose proof dd as dg; pose proof hd as dg0;
+      unshelve eapply declared_inductive_to_gen in dg, dg0; tea;
+      destruct (declared_inductive_inj dg dg0) as [e1 e2]; subst
+    end.
+    destruct (cmp_universe_instance_cov_length _ _ _ _ hc) as [l1 _].
+    eapply conv_upI_refl; [eassumption|exact hv| |exact ht|exact hr].
+    eapply iota_instance_eqb_variance; [exact hv|exact l1|eassumption].
+  - intros hre Ty ht.
+    eapply conv_upI_case; [eassumption|eassumption|exact ht|exact (hre Ty ht)].
 Qed.
 
 Theorem elementary_whred_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -2166,45 +2227,6 @@ Proof.
     (u := u) (rest := List.skipn n args)).
   exact (hr2 arg (projected_field_typing hdc hps cu hcA hlen hip hwalk hnode
     hargpars (proj1 (proj2 hd)) e').1).
-Qed.
-
-(** Once the environment has the guard and the neutral injectivity, every
-    reduction a derivation performs is elementary: the projected field's
-    retyping is the theorem above and the quotient retyping is
-    [quot_reduct_retyping], so no consumer carries either. *)
-Lemma normal_derivation_elementary {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-    (wfΣ : wf Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-    (hGuard : IrrelevantIotaGuardConversion Σ)
-    (hHeads : DeclarativeNeutralInjectivity Σ)
-    {j} (h : normal_derivation Σ j) : elementary_reduction h.
-Proof.
-  pose proof (quot_reduct_retyping wfΣ hNorm hInj hHeads) as hQuot.
-  induction h; cbn [elementary_reduction]; try exact tt.
-  all: try solve [intros T ht; eapply hGuard; try eassumption;
-    eapply normal_case_guard_comparison; eassumption].
-  all: try solve [intros T ht;
-    eapply (projected_field_retyping wfΣ hNorm hInj); eassumption].
-  all: try solve [intros T ht; eapply (fst hQuot); [| | | | | |exact ht];
-    [| | | |eassumption|]; eassumption].
-  all: try solve [intros T ht; eapply (snd hQuot); [| | | | | |exact ht];
-    [| | | |eassumption|]; eassumption].
-  all: try solve [split; assumption].
-  all: try solve [intros T ht; eapply (snd hQuot); [| | | | | | |exact ht];
-    [| | | |eassumption| |]; eassumption].
-  all: assumption.
-Qed.
-
-(** Weak-head reduction is sound for conversion, with no side condition. *)
-Theorem whred_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-    (wfΣ : wf Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-    (hGuard : IrrelevantIotaGuardConversion Σ)
-    (hHeads : DeclarativeNeutralInjectivity Σ) {Γ t u T}
-    (hr : whred Σ Γ t u) :
-  typing Σ Γ t T -> typing Σ Γ u T × convSpec0 typing Σ Γ  t u T.
-Proof.
-  intro ht.
-  exact (elementary_whred_sound wfΣ hNorm hInj hr
-    (normal_derivation_elementary wfΣ hNorm hInj hGuard hHeads hr) ht).
 Qed.
 
 Theorem comp_residuals_whred_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
