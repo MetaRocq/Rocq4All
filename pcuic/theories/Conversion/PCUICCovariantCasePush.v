@@ -809,5 +809,63 @@ Proof.
     intros na so X w. exact (F' [vass na so X] w).
 Qed.
 
+(** A constructor node under the coercion, at the parameters [pars] of the
+    source instance and any indices [J] the node is typed at, is typed at a
+    match's node [tInd i pu (pps ++ J)] and converts there to the
+    constructor at [pu] over [pps] applied to the coerced fields.  The
+    indices of that constructor agree with [J]. *)
+Lemma upI_ctor_to_match
+    (hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ)
+    {Γ i k mdecl idecl cdecl v u u' pars fields J pu pps idx idx' s1 s2} :
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  ind_cov i mdecl idecl = Some v ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  cmp_universe_instance_cov Σ v u u' ->
+  #|pars| = mdecl.(ind_npars) -> #|pps| = mdecl.(ind_npars) ->
+  Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' (pars ++ idx)) : tSort s1 ->
+  Σ ;;; Γ |- tInd i pu (pps ++ idx') : tSort s2 ->
+  Chain Σ Γ (tInd i u' (ind_up_args mdecl idecl u u' (pars ++ idx))) (tInd i pu (pps ++ idx')) ->
+  Σ ;;; Γ |- tConstruct i k u (pars ++ fields) : tInd i u (pars ++ J) ->
+  let cfs := ctor_up_fields i mdecl cdecl u u' pars fields in
+  let nidx := cstr_node_indices i mdecl cdecl pu (pps ++ cfs) in
+  (Σ ;;; Γ |- tUpI i u u' (pars ++ J) (tConstruct i k u (pars ++ fields)) : tInd i pu (pps ++ J)) ×
+  convSpec0 typing Σ Γ (tUpI i u u' (pars ++ J) (tConstruct i k u (pars ++ fields)))
+    (tConstruct i k pu (pps ++ cfs)) (tInd i pu (pps ++ J)) ×
+  (Σ ;;; Γ |- tConstruct i k pu (pps ++ cfs) : tInd i pu (pps ++ nidx)) ×
+  All2 (PCUICComputationalNormalSound.ComputationalSoundness.retypable_conv Σ Γ) (pps ++ J) (pps ++ nidx).
+Proof.
+  intros hdc hv cu' cmp hlp hlpp tL tR ch hC cfs nidx.
+  pose proof hdc.p1 as hd.
+  pose proof (typing_wf_local hC) as wfΓ.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hC) as [sC tC].
+  destruct (PCUICAlphaAdmissible.inversion_tInd tC) as (md1 & id1 & _ & hd1 & cu & hJ).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd1)) as [e0 e1]. subst md1 id1.
+  destruct (ind_up_args_typed hd hv tL wfΓ hJ) as [tT _].
+  pose proof (ind_chain_replace_indices hComp hd hv cu hlp hlpp wfΓ tL tR ch hJ) as chJ.
+  assert (hU : Σ ;;; Γ |- tUpI i u u' (pars ++ J) (tConstruct i k u (pars ++ fields))
+                 : tInd i pu (pps ++ J)).
+  { refine (chain_retype wfΣ chJ _).
+    exact (type_UpI _ _ _ _ _ _ _ _ _ _ _ hd hv cu cu' cmp hC hJ tT). }
+  pose proof (construct_push_typed wfΣ hNorm hInj hComp hdc hlp hU) as hP.
+  assert (hn : #|pps| = context_assumptions mdecl.(ind_params)).
+  { pose proof (cov_tel_no_let _ _ _ _ hv) as e.
+    rewrite context_assumptions_rev context_assumptions_app length_app in e.
+    pose proof (context_assumptions_length_bound mdecl.(ind_params)).
+    pose proof (context_assumptions_length_bound idecl.(ind_indices)).
+    pose proof (declared_minductive_ind_npars (wfΣ := wfΣ) hd.p1). lia. }
+  assert (hup : #|ind_up_pars mdecl idecl u u' pars| = context_assumptions mdecl.(ind_params)).
+  { unfold ind_up_pars, ind_up_args. rewrite up_tel_length. lia. }
+  assert (hnargs : context_assumptions mdecl.(ind_params) <= #|ind_up_pars mdecl idecl u u' pars ++ cfs|)
+    by (rewrite length_app; lia).
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.ctor_node_align wfΣ hNorm hInj hdc hn hnargs hP) as [hal [hA2 ha2]].
+  assert (es : skipn (context_assumptions mdecl.(ind_params)) (ind_up_pars mdecl idecl u u' pars ++ cfs) = cfs)
+    by (rewrite skipn_app hup Nat.sub_diag skipn_all2 //; lia).
+  rewrite es in hal hA2 ha2.
+  refine (hU, (_, (hA2, ha2))).
+  eapply conv_Trans; [exact (wf_local_closed_context wfΓ)| |exact hal].
+  eapply conv_upI_construct; [exact hdc|exact hlp|exact hU|exact hP].
+Qed.
+
 End CasePush.
 End AbstractPositivity.
