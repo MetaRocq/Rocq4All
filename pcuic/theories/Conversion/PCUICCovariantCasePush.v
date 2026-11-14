@@ -37,6 +37,7 @@ From MetaRocq.PCUIC Require Import PCUICSigmaCalculus.
 From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPush.
 From MetaRocq.PCUIC.Conversion Require PCUICWeakeningConv.
 From MetaRocq.PCUIC.Typing Require PCUICRenameTyp.
+From MetaRocq.PCUIC.Conversion Require PCUICConstructorObserver.
 
 Import Universe.NES.
 Import Universes.
@@ -200,6 +201,76 @@ Proof.
   { subst pd. unfold case_down_predicate. cbn [preturn]. rewrite hpl. reflexivity. }
   rewrite er -(subst_rels_lift_id N m).
   exact ts.
+Qed.
+
+Lemma lift1_idsn (m : nat) : List.map (lift0 1) (idsn m) = List.map tRel (seq 1 m).
+Proof.
+  induction m as [|m ih]; [reflexivity|].
+  cbn [idsn]. rewrite List.map_app ih seq_S List.map_app. reflexivity.
+Qed.
+
+(** The two facts about the predicate context of the pushed match: it is
+    well formed, and its [as] binder is the node at [u] over the parameters
+    of the coerced arguments and the index variables.  Both only use the
+    walk of the coerced arguments at [u]. *)
+Lemma case_down_predicate_context_typed {Γ ci mdecl idecl v u u' args p} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  wf_local Σ Γ ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
+  eq_context_upto_names p.(pcontext) (ind_predicate_context ci.(ci_ind) mdecl idecl) ->
+  let pd := case_down_predicate ci mdecl u u' args p in
+  let m := #|idecl.(ind_indices)| in
+  let Rs := List.rev (List.map tRel (seq 1 m)) in
+  let Aargs := List.map (lift0 (S m)) (firstn mdecl.(ind_npars) args) ++ Rs in
+  wf_local Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl pd) ×
+  (Σ ;;; Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl pd |- tRel 0 : tInd ci.(ci_ind) u Aargs).
+Proof.
+  intros hd hv wfΓ cu hargs hpc pd m Rs Aargs.
+  set (pars := firstn mdecl.(ind_npars) args) in *.
+  assert (hnp := declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 hd)).
+  assert (hpars : ctx_inst (typing Σ) Γ pars (List.rev (subst_instance u mdecl.(ind_params)))).
+  { pose proof hargs as h. rewrite rev_ind_telescope in h.
+    destruct (ctx_inst_app_inv h) as [dom _].
+    rewrite PCUICUnivSubst.rev_subst_instance.
+    replace pars with (firstn (context_assumptions (subst_instance u (List.rev (ind_params mdecl)))) args); [exact dom|].
+    subst pars. rewrite hnp. f_equal. len. rewrite context_assumptions_rev. reflexivity. }
+  assert (hlp : #|pars| = context_assumptions mdecl.(ind_params)).
+  { rewrite (ctx_inst_length hpars). rewrite context_assumptions_rev. len. }
+  assert (hass : assumption_context idecl.(ind_indices) * assumption_context mdecl.(ind_params)).
+  { apply assumption_context_app, PCUICFieldRetyping.no_let_assumption_context.
+    pose proof (PCUICCovariantPush.cov_tel_no_let _ _ _ _ hv) as e.
+    rewrite context_assumptions_rev in e. exact e. }
+  destruct hass as [hai hap].
+  assert (epc : pcontext pd = pcontext p) by reflexivity.
+  assert (hpc' : eq_context_upto_names (pcontext pd) (ind_predicate_context ci.(ci_ind) mdecl idecl))
+    by (rewrite epc; exact hpc).
+  rewrite (PCUICRenameTyp.case_predicate_context_eq hpc').
+  unfold PCUICCases.inst_case_predicate_context.
+  change (pparams pd) with pars. change (puinst pd) with u. rewrite epc.
+  pose proof (PCUICConstructorObserver.declared_observer_predicate_context_with_lets (wfΣ := wfΣ)
+    wfΓ hd cu hpars) as hw.
+  pose proof (PCUICRenameTyp.inst_case_context_alpha pars u _ _ hpc) as alpha.
+  assert (hw' : wf_local Σ (Γ ,,, inst_case_context pars u (pcontext p))).
+  { refine (PCUICAlphaCase.wf_local_alpha_app (wfΣ := wfΣ) _ hw). now symmetry. }
+  split; [exact hw'|].
+  rewrite inst_case_ind_predicate_context in alpha.
+  destruct (eq_context_upto_names_cons_r alpha) as (D & Δ0 & eD & hD & _).
+  rewrite eD in hw' |- *.
+  pose proof (type_Rel Σ (Γ ,,, (D :: Δ0)) 0 D hw' eq_refl) as hr.
+  enough (et : lift0 1 (decl_type D) = tInd ci.(ci_ind) u Aargs) by (rewrite -et; exact hr).
+  rewrite (eq_decl_upto_names_type hD). cbn [decl_type vass].
+  rewrite !(expand_lets_ctx_assumption_context _ _ hap).
+  rewrite (PCUICAlphaCase.case_predicate_head_args (ui := Instance.of_level_instance (abstract_instance (ind_universes mdecl)))).
+  { rewrite hlp. reflexivity. }
+  { exact (subst_instance_id_mdecl Σ u mdecl cu). }
+  cbn [lift]. subst Aargs. rewrite !List.map_app List.map_map.
+  apply (f_equal (tInd ci.(ci_ind) u)). apply (f_equal2 (@app term)).
+  - apply map_ext. intros x. subst m. rewrite simpl_lift; [lia|lia|reflexivity].
+  - pose proof (PCUICConstructorObserver.observer_variables_idsn _ hai) as e.
+    rewrite -(List.rev_involutive (to_extended_list (ind_indices idecl))) e.
+    subst Rs m. rewrite map_rev lift1_idsn. reflexivity.
 Qed.
 
 End CasePush.
