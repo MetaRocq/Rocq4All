@@ -17022,7 +17022,9 @@ whenever the left side is. No typing or conversion rule was changed.
   Remaining after that: the side conditions, the branches, and the final
   conversion of `case_type`.
 
-179.2 (decided, to review). P1 and P2 of `case_down_return_typed` are
+179.2 (RULED 2026-11-14). Ruling (user, 2026-11-14): "go with 179.2"
+
+P1 and P2 of `case_down_return_typed` are
 discharged; P3 is not yet. No existing statement was changed; the new lemmas
 in `PCUICCovariantCasePush.v` are:
 
@@ -17055,7 +17057,9 @@ over the index telescope, or `args_chain_sort_nth`). That retyping is the
 remaining work.
 
 
-### 179.3 P3 discharged; the full return-type statement (decided, to review)
+### 179.3 P3 discharged; the full return-type statement (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 179.3"
 
 P3 of `case_down_return_typed` is proved, as the new lemma `case_down_chain`
 (PCUICCovariantCasePush.v), along the plan of 179.2. The chain at `Γ` between
