@@ -3744,16 +3744,29 @@ Definition mvp_arg_s5_capb (caps : list nested_binder) (ui : Instance.t) (a : te
     [mvp_lccap_typeb]).  The lambda conditions are those of
     [mvp_lamcopyref_arg_mb]; the index check is that of
     [mvp_ccopyref_arg_mb] under the binder. *)
+(** Run 27: [mvp_wfct] moved here (used by the C3 arm of [mvp_lccap_typeb]). *)
+Fixpoint mvp_wfct (k : nat) (t : term) : bool :=
+  match t with
+  | tRel n => n <? k
+  | tSort _ => true
+  | tProd _ _ _ A B => mvp_wfct k A && mvp_wfct (S k) B
+  | tInd ind _ args => negb (ind.(inductive_mind) == target) && forallb (mvp_wfct k) args
+  | tConst c _ => negb (c == target)
+  | _ => false
+  end.
+
 Definition mvp_lccap_typeb (A : term) (caps : list nested_binder) (r : term) (d : context_decl) : bool :=
   match r with
   | tRel (S r) => mvp_ccap_typeb caps (tRel r) d
-  | tRel 0 => mvp_cx && (d.(decl_type) == A)
+  | tRel 0 => mvp_cx && mvp_wfct 0 A && (d.(decl_type) == A)
   | _ => false
   end.
 (** Run 26 (C3): at [mvp_cx] the index may also be the lambda's own
     variable [tRel 0], whose index binder must then be the lambda domain
     [A] (closed, so this is the binder [mvp_cap_binders_lam] gives the
-    capture [0]).  At [mvp_cx = false] this arm is [false]: the gate is the
+    capture [0]).  Run 27: [A] must moreover be in the closed,
+    target-free domain fragment [mvp_wfct 0] (decidable; the τ side reads
+    the lambda variable in the target-free part of the target genv).  At [mvp_cx = false] this arm is [false]: the gate is the
     run 11 one. *)
 
 Definition mvp_lamccopyref_arg_mb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
@@ -4075,15 +4088,7 @@ Qed.
     an assumption context ([mvp_dctx], sorts inferred, untrusted, checked by
     [mvp_wfctx_l]); the abstracted field is inferred under that context plus
     the hole binder, and the certificate is replayed there. *)
-Fixpoint mvp_wfct (k : nat) (t : term) : bool :=
-  match t with
-  | tRel n => n <? k
-  | tSort _ => true
-  | tProd _ _ _ A B => mvp_wfct k A && mvp_wfct (S k) B
-  | tInd ind _ args => negb (ind.(inductive_mind) == target) && forallb (mvp_wfct k) args
-  | tConst c _ => negb (c == target)
-  | _ => false
-  end.
+(* [mvp_wfct]: defined above [mvp_lccap_typeb] (run 27). *)
 
 Definition mvp_dok (B : term) : bool := mvp_wfct 0 B && closedu 0 B.
 
@@ -4754,6 +4759,90 @@ Definition mvp_beta_ccopyb (caps : list nested_binder) (q : nat) (X : term) (s :
   negb (isSome (mvp_beta_src target X)) &&
   match mvp_beta target X with Some t' => mvp_beta_redccb caps q t' s | None => false end.
 
+(** Run 27 (C3, coordinator ruling 1 of run 27): the β-reduct may end in a
+    reference to an indexed copy whose index points at a LOCAL binder (an
+    earlier field of the copy, or a product of the reduct), e.g. the copy
+    of [pbox] at the key [fun k => list (T k)], whose field [x : P n]
+    reduces to the [list]-copy at the earlier field [n].  Restriction
+    (decidable): such an index [tRel r] is accepted only when it is, at
+    the leaf of the field, one of the arguments of the β-redex
+    ([mvp_args]) whose lambda domain [T] is closed, mentions no inductive
+    of the block being compiled ([no_ind_occ target]), and is
+    syntactically the expected index type.  The side condition of the
+    β-field ([mvp_beta_okb], checked by the field check) already
+    guarantees that this argument lies in [T] (it is a variable whose
+    domain entry is [T], or accepted by the closed-argument oracle).  Only
+    at [mvp_cx]; [mvp_rel_inst_check_loc] is [mvp_rel_inst_check_at] with
+    the extra local arm. *)
+Fixpoint mvp_rel_inst_check_loc (loc : nat -> term -> bool) (o : nat) (Γ : context) (rs : list term) (Δ : context) : bool :=
+  match rs, Δ with
+  | [], [] => true
+  | tRel r :: rs, d :: Δ =>
+    negb (isSome d.(decl_body)) &&
+    (loc r d.(decl_type) ||
+     (o <=? r) &&
+     match nth_error Γ (r - o) with
+     | Some d' => d.(decl_type) == lift0 (S r) d'.(decl_type)
+     | None => false
+     end) &&
+    mvp_rel_inst_check_loc loc o Γ rs (subst_telescope [tRel r] 0 Δ)
+  | _, _ => false
+  end.
+
+Definition mvp_loc_argb (args : list ((sort × term) × term)) (r : nat) (T : term) : bool :=
+  mvp_cx && closedn 0 T && no_ind_occ target T &&
+  existsb (fun a => (a.2 == tRel r) && (a.1.2 == T)) args.
+
+Definition mvp_beta_redlc_indb (caps : list nested_binder) (loc : nat -> term -> bool) (o : nat) (t : term) (s : sort) : bool :=
+  match t with
+  | tInd ind u pars =>
+    (ind.(inductive_mind) == target) && (u == mvp_instance md) &&
+    (#|md.(ind_bodies)| <=? ind.(inductive_ind)) && mvp_ufreeb ue (tSort s) &&
+    match nth_error (mvp_compile Σ kn target md).(ind_bodies) ind.(inductive_ind) with
+    | Some b =>
+      let rs := skipn #|md.(ind_params)| pars in
+      (b.(ind_sort) == s) &&
+      (pars == mvp_params_at #|md.(ind_params)| (o + #|caps|) ++ rs) &&
+      mvp_rel_inst_check_loc loc o (md.(ind_params) ,,, nested_binders_context caps) rs
+        (subst_telescope (List.rev (mvp_params_at #|md.(ind_params)| (o + #|caps|))) 0
+          (List.rev (subst_instance (mvp_instance md) b.(ind_indices))))
+    | None => false
+    end
+  | _ => false
+  end.
+
+(** The check walks the field [X] itself (not its reduct): its products
+    are checked as in [mvp_beta_redccb], its leaf is reduced and the
+    resulting copy reference is checked with the arguments of the leaf as
+    local candidates. *)
+Fixpoint mvp_beta_redlcb (caps : list nested_binder) (o : nat) (X : term) (s : sort) : bool :=
+  match X with
+  | tProd na s1 s2 B T =>
+    closedu 0 B && mvp_ufreeb ue B && closedn 0 B &&
+    mvp_check (lookup_global Σ) mvp_mono_inst [] B (tSort s1) &&
+    (relevance_of_sort s1 == na.(binder_relevance)) &&
+    (s == Sort.sort_of_product s1 s2) && mvp_beta_redlcb caps (S o) T s2
+  | tApp _ _ _ _ _ _ _ =>
+    match mvp_beta_leaf target X with
+    | Some t' => mvp_beta_redlc_indb caps (mvp_loc_argb (mvp_args X)) o t' s
+    | None => false
+    end
+  | _ => false
+  end.
+
+Definition mvp_beta_lccopyb (caps : list nested_binder) (q : nat) (X : term) (s : sort) : bool :=
+  mvp_cx && negb (isSome (mvp_beta_src target X)) && mvp_beta_redlcb caps q X s.
+
+Lemma mvp_beta_redlc_indb_inv caps loc o t s : mvp_beta_redlc_indb caps loc o t s = true ->
+  ∑ ind u pars, t = tInd ind u pars.
+Proof.
+  rewrite /mvp_beta_redlc_indb. intros h. destruct t; cbv beta iota in h; try discriminate.
+  do 3 eexists; reflexivity.
+Qed.
+
+Lemma mvp_beta_lccopyb_off caps q X s : mvp_cx = false -> mvp_beta_lccopyb caps q X s = false.
+Proof. rewrite /mvp_beta_lccopyb. by move=> ->. Qed.
+
 (** The alternative as it was until run 9 stage 2, kept under its own
     name; it implies the present one. *)
 Definition mvp_beta_alt_r9 (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) (q : nat) (X : term) (s : sort) : bool :=
@@ -4763,11 +4852,22 @@ Definition mvp_beta_alt_r9 (caps : list nested_binder) (k : mvp_key) (cmd : mutu
 Definition mvp_beta_alt_r10 (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) (q : nat) (X : term) (s : sort) : bool :=
   mvp_beta_alt_r9 caps k cmd q X s || mvp_beta_copyb caps q X s.
 
-Definition mvp_beta_alt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) (q : nat) (X : term) (s : sort) : bool :=
+(** The alternative as it was until run 26, kept under its own name. *)
+Definition mvp_beta_alt_r26 (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) (q : nat) (X : term) (s : sort) : bool :=
   mvp_beta_alt_r10 caps k cmd q X s || mvp_beta_ccopyb caps q X s.
 
-Lemma mvp_beta_alt_of_r10 caps k cmd q X s : mvp_beta_alt_r10 caps k cmd q X s -> mvp_beta_alt caps k cmd q X s.
+(** Run 27: the local-index alternative, only at [mvp_cx]. *)
+Definition mvp_beta_alt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) (q : nat) (X : term) (s : sort) : bool :=
+  mvp_beta_alt_r26 caps k cmd q X s || mvp_beta_lccopyb caps q X s.
+
+Lemma mvp_beta_alt_of_r26 caps k cmd q X s : mvp_beta_alt_r26 caps k cmd q X s -> mvp_beta_alt caps k cmd q X s.
 Proof. rewrite /mvp_beta_alt. by move=> ->. Qed.
+
+Lemma mvp_beta_alt_off caps k cmd q X s : mvp_cx = false -> mvp_beta_alt caps k cmd q X s = mvp_beta_alt_r26 caps k cmd q X s.
+Proof. intros h. by rewrite /mvp_beta_alt mvp_beta_lccopyb_off // orb_false_r. Qed.
+
+Lemma mvp_beta_alt_of_r10 caps k cmd q X s : mvp_beta_alt_r10 caps k cmd q X s -> mvp_beta_alt caps k cmd q X s.
+Proof. intros h. apply mvp_beta_alt_of_r26. rewrite /mvp_beta_alt_r26. by rewrite h. Qed.
 
 Lemma mvp_beta_alt_of_r9 caps k cmd q X s : mvp_beta_alt_r9 caps k cmd q X s -> mvp_beta_alt caps k cmd q X s.
 Proof. intros h. apply mvp_beta_alt_of_r10. by rewrite /mvp_beta_alt_r10 h. Qed.
@@ -4779,7 +4879,8 @@ Definition mvp_beta_noalt (q : nat) (X : term) (s : sort) : bool := false.
 Lemma mvp_beta_alt_up caps k cmd q X s b :
   mvp_beta_alt caps k cmd q X s = true -> mvp_beta_src target X = Some b -> mvp_up_chain b s.
 Proof.
-  rewrite /mvp_beta_alt. move=> /orP [h|h]; [|intros hs; move: h; rewrite /mvp_beta_ccopyb hs; discriminate].
+  rewrite /mvp_beta_alt. move=> /orP [h|h]; [|intros hs; move: h; rewrite /mvp_beta_lccopyb hs andb_false_r; discriminate].
+  move: h. rewrite /mvp_beta_alt_r26. move=> /orP [h|h]; [|intros hs; move: h; rewrite /mvp_beta_ccopyb hs; discriminate].
   move: h. rewrite /mvp_beta_alt_r10. move=> /orP [h|h]; [|intros hs; move: h; rewrite /mvp_beta_copyb hs; discriminate].
   move: h. rewrite /mvp_beta_alt_r9. set cands := combine _ _. set d := _ + q.
   destruct X as [| | | | | | | |na0 sA0 sB0 A0 B0 lam x| | | | | | | | |]; try discriminate. intros h hs.
