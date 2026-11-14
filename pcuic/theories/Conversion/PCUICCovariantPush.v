@@ -1463,5 +1463,104 @@ Proof.
     exact (chain_ind_rel_absurd wfΣ hNorm hInj hT hw (chain_trans (typing_unique wfΣ _ _ _ _ hU ht) ch)).
 Qed.
 
+Lemma first_order_subst_eq_cov e (fs fs' ps ps' : list term) u u' :
+  #|fs'| = #|fs| -> (forall j, e = tRel j -> nth_error fs j = nth_error fs' j) ->
+  first_order #|fs| e = true -> subst0 (fs ++ ps) e@[u] = subst0 (fs' ++ ps') e@[u'].
+Proof.
+  intros hl hj h.
+  rewrite (first_order_subst_instance u _ _ h) (first_order_subst_instance u' _ _ h).
+  destruct e; try discriminate h; cbn in h.
+  - apply Nat.ltb_lt in h. specialize (hj n eq_refl).
+    rewrite (subst0_rel_nth (fs ++ ps) n (nth n fs (tRel 0))).
+    { rewrite nth_error_app_lt; [exact h|]. apply nth_error_nth'. exact h. }
+    rewrite (subst0_rel_nth (fs' ++ ps') n (nth n fs (tRel 0))).
+    { rewrite nth_error_app_lt; [lia|]. rewrite -hj. apply nth_error_nth'. exact h. }
+    reflexivity.
+  - destruct args; [reflexivity|discriminate h].
+  - destruct args; [reflexivity|discriminate h].
+Qed.
+
+(** One index of the constructor's conclusion, read at the two nodes, the
+    fields of the second node agreeing with the first at the variable the
+    index erases to. *)
+Lemma index_agree_cov {Γ mdecl u u'} {ps ps' fs fs' : list term} {t q T} :
+  #|ps| = #|mdecl.(ind_params)| -> #|ps'| = #|mdecl.(ind_params)| ->
+  #|fs'| = #|fs| -> (forall j, ea t = tRel j -> nth_error fs j = nth_error fs' j) ->
+  (forall m d, nth_error mdecl.(ind_params) m = Some d ->
+     other_entry d.(decl_type) = true ->
+     rconv (Σ := Σ) Γ (nth m ps (tRel 0)) (nth m ps' (tRel 0))) ->
+  upI_base t = ea t ->
+  ((is_upI t = false) +
+   ∑ J c, typing Σ Γ (subst0 (fs ++ ps) t@[u]) (tInd J c []) ×
+          typing Σ Γ (subst0 (fs' ++ ps') t@[u']) (tInd J c [])) ->
+  index_ok mdecl #|fs| t = true ->
+  rconv (Σ := Σ) Γ (subst0 (fs ++ ps) t@[u]) q ->
+  typing Σ Γ (subst0 (fs ++ ps) t@[u]) T ->
+  rconv (Σ := Σ) Γ q (subst0 (fs' ++ ps') t@[u']).
+Proof.
+  intros hl hl' hfl hj hpar hbase hsh hok hq hT.
+  destruct hsh as [nu|(J & c & h1 & h2)].
+  2:{ refine (rconv_trans wfΣ (rconv_sym wfΣ hq hT) (fun A hA => conversion_retype wfΣ _ hA)).
+    pose proof (upI_over_subst (upI_over_base t) (fs ++ ps) 0 u) as o1.
+    pose proof (upI_over_subst (upI_over_base t) (fs' ++ ps') 0 u') as o2.
+    rewrite hbase in o1, o2.
+    refine (tower_agree_over wfΣ hNorm hInj o1 o2 h1 h2 _).
+    unfold index_ok in hok.
+    destruct (first_order #|fs| (ea t)) eqn:hfo; cbn [orb] in hok.
+    - rewrite -(first_order_subst_eq_cov (ea t) fs fs' ps ps' u u' hfl hj hfo).
+      intros A0 hA0. exact (conv_Refl typing Σ Γ _ _ hA0).
+    - destruct (ea t) eqn:E; try discriminate hok.
+      apply andb_true_iff in hok as [hle hd]. apply Nat.leb_le in hle.
+      destruct (nth_error (ind_params mdecl) (n - #|fs|)) as [d|] eqn:ed; [|discriminate].
+      pose proof (hpar _ _ ed hd) as c0.
+      pose proof (nth_error_Some_length ed) as hlt.
+      change ((tRel n)@[u']) with (tRel n). change ((tRel n)@[u]) with (tRel n).
+      rewrite (subst0_rel_nth (fs' ++ ps') n (nth (n - #|fs|) ps' (tRel 0))).
+      { rewrite nth_error_app_ge; [lia|]. rewrite hfl. apply nth_error_nth'. lia. }
+      rewrite (subst0_rel_nth (fs ++ ps) n (nth (n - #|fs|) ps (tRel 0))).
+      { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. lia. }
+      exact c0. }
+  assert (elit : ea t = t) by (rewrite -hbase; exact (upI_base_not_upI t nu)).
+  unfold index_ok in hok. rewrite elit in hok. rewrite elit in hj.
+  destruct (first_order #|fs| t) eqn:hfo; cbn [orb] in hok.
+  - rewrite -(first_order_subst_eq_cov t fs fs' ps ps' u u' hfl hj hfo). exact (rconv_sym wfΣ hq hT).
+  - destruct t; try discriminate hok.
+    apply andb_true_iff in hok as [hle hd]. apply Nat.leb_le in hle.
+    destruct (nth_error (ind_params mdecl) (n - #|fs|)) as [d|] eqn:ed; [|discriminate].
+    pose proof (hpar _ _ ed hd) as c.
+    pose proof (nth_error_Some_length ed) as hlt.
+    change ((tRel n)@[u']) with (tRel n).
+    change ((tRel n)@[u]) with (tRel n) in hq, hT.
+    rewrite (subst0_rel_nth (fs' ++ ps') n (nth (n - #|fs|) ps' (tRel 0))).
+    { rewrite nth_error_app_ge; [lia|]. rewrite hfl. apply nth_error_nth'. lia. }
+    rewrite (subst0_rel_nth (fs ++ ps) n (nth (n - #|fs|) ps (tRel 0))) in hq, hT.
+    { rewrite nth_error_app_ge; [lia|]. apply nth_error_nth'. lia. }
+    exact (rconv_trans wfΣ (rconv_sym wfΣ hq hT) c).
+Qed.
+
+Lemma indices_agree_cov {Γ mdecl u u'} {ps ps' fs fs' : list term} :
+  #|ps| = #|mdecl.(ind_params)| -> #|ps'| = #|mdecl.(ind_params)| -> #|fs'| = #|fs| ->
+  (forall m d, nth_error mdecl.(ind_params) m = Some d ->
+     other_entry d.(decl_type) = true ->
+     rconv (Σ := Σ) Γ (nth m ps (tRel 0)) (nth m ps' (tRel 0))) ->
+  forall cidx pidx,
+  All (fun t => (forall j, ea t = tRel j -> nth_error fs j = nth_error fs' j) ×
+     (upI_base t = ea t) ×
+     ((is_upI t = false) +
+      ∑ J c, typing Σ Γ (subst0 (fs ++ ps) t@[u]) (tInd J c []) ×
+             typing Σ Γ (subst0 (fs' ++ ps') t@[u']) (tInd J c []))) cidx ->
+  forallb (index_ok mdecl #|fs|) cidx = true ->
+  All2 (rconv (Σ := Σ) Γ) (map (fun t => subst0 (fs ++ ps) t@[u]) cidx) pidx ->
+  All (fun a => ∑ T, typing Σ Γ a T) (map (fun t => subst0 (fs ++ ps) t@[u]) cidx) ->
+  All2 (rconv (Σ := Σ) Γ) pidx (map (fun t => subst0 (fs' ++ ps') t@[u']) cidx).
+Proof.
+  intros hl hl' hfl hpar.
+  induction cidx as [|t cidx ih]; intros pidx hlit hok h2 hty; cbn in *.
+  - depelim h2. constructor.
+  - apply andb_true_iff in hok as [ht hok]. depelim h2. depelim hty. depelim hlit.
+    destruct s as [T hT]. destruct p as [hj [hb hs]].
+    constructor; [exact (index_agree_cov hl hl' hfl hj hpar hb hs ht r hT)|exact (ih _ hlit hok h2 hty)].
+Qed.
+
 End CovariantPushWalk.
 End AbstractPositivity.
