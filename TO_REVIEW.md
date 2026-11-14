@@ -15834,6 +15834,10 @@ known incompleteness, not unsoundness. Unicity of typing up to `Chain`: the
 type is a function of the node and the declaration; `Chain`, `chain_sym`,
 `type_Raise`, `type_Lower` untouched; `type_Lower` does not cross the node.
 
+Superseded in part (2026-11-14): `Irrelevant -> eq_universe` in
+`cmp_universe_instance_cov` above is superseded by the ruling on note 171
+(option 2): Irrelevant positions are compared with nothing (note 172).
+
 ### 167.5 Conversion rules, exact text
 
 ```
@@ -15887,6 +15891,11 @@ Template and untyped checkers compare erasures, so without the composition
 rule their soundness fails on such a pair; the identity rule is the same
 argument with `tUpI i u u _ x` and `x`. Both mirror `conv_up_refl` and
 `conv_up_up`, both are the identity in the set model.
+
+Superseded in part (2026-11-14): the equality requirement at `Irrelevant`
+positions in `conv_UpI` and `conv_upI_refl` above is superseded by the ruling
+on note 171 (option 2); Irrelevant positions are compared with nothing
+(note 172).
 
 ### 167.6 The match push rule: the two functions, and why both sides are typed (148.9 (2))
 
@@ -16058,6 +16067,9 @@ two premises `ind_var = Some v` and `ind_cov = Some v` stay parallel.
 with `Covariant -> leq`, `Invariant` and `Irrelevant -> eq` (167.4). Note:
 `Irrelevant` is compared by equality, stronger than phase 1's `True`; a
 coercion with an irrelevant level moved is not needed, phase 1 covers it.
+
+Superseded (2026-11-14): `Irrelevant -> eq` is superseded by the ruling on
+note 171 (option 2): `Irrelevant -> True`, as in phase 1 (note 172).
 
 ### 168.3 `up_entry`, `up_tel`, `ind_up_args`, `ind_up_pars`
 
@@ -16261,7 +16273,21 @@ target instance is equal, under the constraints of the instances
 relates the two readings by `conv_UpI` instead of syntactic equality. Not
 yet implemented: see the HANDOFF of this session.
 
-## 171. STOP: phase 1 constructor alignment fails with a coercion in a declared index (open, to review, 2026-11-13)
+## 171. STOP: phase 1 constructor alignment fails with a coercion in a declared index (open, to review, 2026-11-13) (RULED 2026-11-14: option 2)
+
+Ruling (user, 2026-11-14): "Check with the Timany-Sozeau paper, but I think we should go for option 2"
+
+Paper check (coordinator, 2026-11-14). Timany and Sozeau, "Cumulative
+Inductive Types in Coq" (FSCD 2018): rule C-Ind (Fig. 5) gives
+`D@{u} a <= D@{u'} a` when the index types and the constructor argument
+types of the two instances are pointwise in the cumulativity relation, so
+a level that occurs in neither is unconstrained; Ind-Eq (Fig. 6) gives
+judgmental equality of the two types under mutual cumulativity, and
+Constr-Eq-L/R the equality of their constructors. Rocq's kernel agrees:
+`leq_constraint` and `eq_constraint` in `kernel/uVars.ml` impose nothing at
+`Irrelevant`, `enforce_leq` at `Covariant`, `enforce_eq` at `Invariant`. So
+option 2 (the coercion rules compare Irrelevant positions with nothing)
+agrees with the paper and with Rocq. Implementation: note 172.
 
 The plan of 170.3 does not hold. Its claim was that the target instance
 of a coercion in a declared index is equal, under the constraints of the
