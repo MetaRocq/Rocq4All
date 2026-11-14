@@ -16987,3 +16987,34 @@ The push then finishes as in the equality branch (`conv_Ind` on the indices,
 `chain_retype`). No typing or conversion rule was changed. When
 `chain_ind_agree` returns its equality branch, the proof still takes the
 178.1 route.
+
+## 179. Phase 2: typing the pushed match (open)
+
+179.1 (decided, to review). The typing half of `conv_upI_case` is being
+proved in a new file, `pcuic/theories/Conversion/PCUICCovariantCasePush.v`.
+No counterexample was found: the right side of the match push looks typable
+whenever the left side is. No typing or conversion rule was changed.
+
+- `ind_up_args_typed`: the target premise of `type_UpI` for ARBITRARY
+  arguments. The entry checks of a covariant telescope (`up_tel_ent_ok`) are
+  read off one typed target; `cov_pars_walk` over the whole telescope then
+  types `tInd i u' (ind_up_args args)` in any well formed context where
+  `args` walks the telescope at `u`, together with the argument chain.
+- `subst_rels_lift_id`: `subst (N :: map tRel (seq 1 m)) 0 (lift (S m) (S m) t)
+  = subst [N] 0 (lift 1 1 t)`, the syntactic link between the right return
+  type of `case_down_predicate` and a substitution of the whole left
+  predicate context.
+- `case_down_return_typed`: the right return type is typed at the left
+  sort `ps` in the right predicate context. Decision: it is stated with three
+  premises not yet discharged, so that each can be proved on its own:
+  (P1) the right predicate context is well formed;
+  (P2) its `as` binder types `tRel 0` at `tInd i u (map (lift0 (S m)) pars ++ Rs)`
+       with `Rs = rev (map tRel (seq 1 m))`;
+  (P3) a Chain, in that context, from `tInd i u' (ind_up_args ...)` of those
+       arguments to the left node `tInd i puinst (map (lift0 (S m)) pparams ++ Rs)`.
+  P1 and P2 speak about the right predicate context alone (parameters `pars`
+  at `u`); P3 is the "node at u' chains to the left node for arbitrary index
+  variables" fact, to be split into the equal-instance and the
+  irrelevant-variance cases (`ind_args_chain_eqb`, `ind_nodes_chain_of_eqb`).
+  Remaining after that: the side conditions, the branches, and the final
+  conversion of `case_type`.
