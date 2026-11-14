@@ -310,8 +310,10 @@ theories/ModelNestedMvpParsFit.v
 theories/ModelNestedSupportedCorrTests.v
 theories/NestedMvpCompile.v
 theories/NestedMvpCompileTests.v
+theories/NestedMvpShare.v
 theories/FreshNameInvariance.v
 theories/NestedMvpTarget.v
+theories/NestedMvpShareChecks.v
 theories/NestedMvpTyping.v
 theories/NestedMvpInfer.v
 theories/NestedMvpReannot.v

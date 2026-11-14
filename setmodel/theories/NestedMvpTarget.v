@@ -4572,6 +4572,136 @@ Proof.
   move/andP => [ha hl]. by rewrite (mvp_arg_okb_capb _ _ _ ha) (IH _ hl).
 Qed.
 
+(** ** Run 31 (D3): the argument classes reading a compiled block given as a VALUE
+
+    [mvp_copyref_arg_mb], [mvp_lamcopyref_arg_mb], [mvp_ccopyref_arg_mb] and
+    [mvp_lamccopyref_arg_mb] read [mvp_compile D kn target md]: under the
+    call-by-value [vm_compute] the whole block is compiled again at every
+    such call.  The [_mt] twins below are the SAME texts with the compiled
+    block [mt] as an argument (the definitions above are unchanged);
+    [mvp_args_capb_mt_eq] says that at [mt := mvp_compile D kn target md]
+    they are the definitions above. *)
+Section CopyChecksIn.
+Context (mt : mutual_inductive_body).
+
+Definition mvp_copyref_arg_mb_mt (m : nat) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  match a with
+  | tInd ind u pars =>
+    if (ind.(inductive_mind) == target) && (#|md.(ind_bodies)| <=? ind.(inductive_ind)) then
+      (u == mvp_instance md) && (pars == mvp_params_at #|md.(ind_params)| m) &&
+      match nth_error mt.(ind_bodies) ind.(inductive_ind) with
+      | Some b => (subst_instance ui p.(decl_type) == tSort b.(ind_sort)) && is_nil b.(ind_indices)
+      | None => false
+      end
+    else false
+  | _ => false
+  end.
+
+Definition mvp_lamcopyref_arg_mb_mt (m : nat) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  match a, subst_instance ui p.(decl_type) with
+  | tLambda na sA sS A (tSort b) (tInd ind u pars), tProd na' sA' sS' A' (tSort b') =>
+    (sA' == sA) && (sS' == sS) && (A' == A) && (b' == b) &&
+    (na'.(binder_relevance) == na.(binder_relevance)) &&
+    closedu 0 A && mvp_ufreeb ue A && closedn 0 A &&
+    mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) &&
+    (relevance_of_sort sA == na.(binder_relevance)) && (sS == Sort.super b) &&
+    (ind.(inductive_mind) == target) && (u == mvp_instance md) &&
+    (pars == mvp_params_at #|md.(ind_params)| (S m)) &&
+    (#|md.(ind_bodies)| <=? ind.(inductive_ind)) &&
+    match nth_error mt.(ind_bodies) ind.(inductive_ind) with
+    | Some bd => (bd.(ind_sort) == b) && is_nil bd.(ind_indices)
+    | None => false
+    end
+  | _, _ => false
+  end.
+
+Definition mvp_arg_s5_capb_mt (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  mvp_arg_r9_capb caps ui a p || mvp_copyref_arg_mb_mt #|caps| ui a p || mvp_lamcopyref_arg_mb_mt #|caps| ui a p.
+
+Definition mvp_ccopyref_arg_mb_mt (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  match a with
+  | tInd ind u pars =>
+    if (ind.(inductive_mind) == target) && (#|md.(ind_bodies)| <=? ind.(inductive_ind)) then
+      (u == mvp_instance md) &&
+      match nth_error mt.(ind_bodies) ind.(inductive_ind) with
+      | Some b =>
+        let rs := skipn #|md.(ind_params)| pars in
+        (pars == mvp_params_at #|md.(ind_params)| #|caps| ++ rs) &&
+        (subst_instance ui p.(decl_type) == tSort b.(ind_sort)) &&
+        mvp_rel_inst_check (md.(ind_params) ,,, nested_binders_context caps) rs
+          (subst_telescope (List.rev (mvp_params_at #|md.(ind_params)| #|caps|)) 0
+            (List.rev (subst_instance (mvp_instance md) b.(ind_indices)))) &&
+        forallb2 (mvp_ccap_typeb caps) rs (List.rev b.(ind_indices))
+      | None => false
+      end
+    else false
+  | _ => false
+  end.
+
+Definition mvp_arg_r10_capb_mt (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  mvp_arg_s5_capb_mt caps ui a p || mvp_ccopyref_arg_mb_mt caps ui a p.
+
+Definition mvp_lamccopyref_arg_mb_mt (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  match a, subst_instance ui p.(decl_type) with
+  | tLambda na sA sS A (tSort b) (tInd ind u pars), tProd na' sA' sS' A' (tSort b') =>
+    (sA' == sA) && (sS' == sS) && (A' == A) && (b' == b) &&
+    (na'.(binder_relevance) == na.(binder_relevance)) &&
+    closedu 0 A && mvp_ufreeb ue A && closedn 0 A && mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) &&
+    (relevance_of_sort sA == na.(binder_relevance)) && (sS == Sort.super b) &&
+    (ind.(inductive_mind) == target) && (u == mvp_instance md) &&
+    (#|md.(ind_bodies)| <=? ind.(inductive_ind)) &&
+    match nth_error mt.(ind_bodies) ind.(inductive_ind) with
+    | Some bd =>
+      let rs := skipn #|md.(ind_params)| pars in
+      (bd.(ind_sort) == b) &&
+      (pars == mvp_params_at #|md.(ind_params)| (S #|caps|) ++ rs) &&
+      mvp_rel_inst_check (md.(ind_params) ,,, nested_binders_context caps ,, vass na sA A) rs
+        (subst_telescope (List.rev (mvp_params_at #|md.(ind_params)| (S #|caps|))) 0
+          (List.rev (subst_instance (mvp_instance md) bd.(ind_indices)))) &&
+      forallb2 (mvp_lccap_typeb A caps) rs (List.rev bd.(ind_indices))
+    | None => false
+    end
+  | _, _ => false
+  end.
+
+Definition mvp_arg_r14_capb_mt (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  mvp_arg_r10_capb_mt caps ui a p || mvp_lamccopyref_arg_mb_mt caps ui a p.
+
+Definition mvp_arg_capb_mt (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  if mvp_arg_r14_capb_mt caps ui a p then true else
+  if mvp_hole_x_mb caps ui a p then true else mvp_s2_arg_mb caps ui a p.
+
+Definition mvp_args_r11_capb_mt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+  forallb2 (mvp_arg_capb_mt caps k.1.2) k.2 (List.rev cmd.(ind_params)) && mvp_cap_telescope_okb caps.
+
+Fixpoint mvp_dargs_go_mt (caps : list nested_binder) (ui : Instance.t) (prev : list term) (safe : list bool)
+  (args : list term) (ps : context) : bool :=
+  match args, ps with
+  | [], [] => true
+  | a :: args, p :: ps =>
+    is_assumption p && mvp_dtype_okb (mvp_inst_decl ui prev p).(decl_type) &&
+    mvp_ddeps_okb safe (subst_instance ui p.(decl_type)) &&
+    mvp_arg_capb_mt caps ui a (mvp_inst_decl ui prev p) &&
+    mvp_dargs_go_mt caps ui (a :: prev) (mvp_dsafe_argb ui a (mvp_inst_decl ui prev p) :: safe) args ps
+  | _, _ => false
+  end.
+
+Definition mvp_dargs_capb_mt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+  mvp_dargs_go_mt caps k.1.2 [] [] k.2 (List.rev cmd.(ind_params)) && mvp_cap_telescope_okb caps.
+
+Definition mvp_args_capb_mt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+  mvp_args_r11_capb_mt caps k cmd || mvp_dargs_capb_mt caps k cmd.
+
+End CopyChecksIn.
+
+Lemma mvp_arg_capb_mt_eq caps ui a p :
+  mvp_arg_capb_mt (mvp_compile D kn target md) caps ui a p = mvp_arg_capb caps ui a p.
+Proof. reflexivity. Qed.
+
+Lemma mvp_args_capb_mt_eq caps k cmd :
+  mvp_args_capb_mt (mvp_compile D kn target md) caps k cmd = mvp_args_capb caps k cmd.
+Proof. reflexivity. Qed.
+
 End CopyChecks.
 
 Section ContainerChecks.
@@ -6004,6 +6134,114 @@ Proof.
     + exact h1.
     + intros a1 a2 a3. apply (h2 a1 a2). by rewrite a3.
 Qed.
+(** ** Run 31 (D3): the β alternatives reading a compiled block given as a VALUE
+
+    Same device as [mvp_args_capb_mt]: the texts of [mvp_beta_redcb],
+    [mvp_beta_redccb], [mvp_beta_redlc_indb] and of what is built on them,
+    with the compiled block [mt] as an argument. *)
+Section BetaChecksIn.
+Context (mt : mutual_inductive_body).
+
+Fixpoint mvp_beta_redcb_mt (d : nat) (t : term) (s : sort) : bool :=
+  match t with
+  | tProd na s1 s2 B T =>
+    closedu 0 B && mvp_ufreeb ue B && closedn 0 B &&
+    mvp_check (lookup_global Σ) mvp_mono_inst [] B (tSort s1) &&
+    (relevance_of_sort s1 == na.(binder_relevance)) &&
+    (s == Sort.sort_of_product s1 s2) && mvp_beta_redcb_mt (S d) T s2
+  | tInd ind u pars =>
+    (ind.(inductive_mind) == target) && (u == mvp_instance md) &&
+    (pars == mvp_params_at #|md.(ind_params)| d) && (#|md.(ind_bodies)| <=? ind.(inductive_ind)) &&
+    mvp_ufreeb ue (tSort s) &&
+    match nth_error mt.(ind_bodies) ind.(inductive_ind) with
+    | Some b => (b.(ind_sort) == s) && is_nil b.(ind_indices)
+    | None => false
+    end
+  | _ => false
+  end.
+
+Definition mvp_beta_copyb_mt (caps : list nested_binder) (q : nat) (X : term) (s : sort) : bool :=
+  negb (isSome (mvp_beta_src target X)) &&
+  match mvp_beta target X with Some t' => mvp_beta_redcb_mt (#|caps| + q) t' s | None => false end.
+
+Fixpoint mvp_beta_redccb_mt (caps : list nested_binder) (o : nat) (t : term) (s : sort) : bool :=
+  match t with
+  | tProd na s1 s2 B T =>
+    closedu 0 B && mvp_ufreeb ue B && closedn 0 B &&
+    mvp_check (lookup_global Σ) mvp_mono_inst [] B (tSort s1) &&
+    (relevance_of_sort s1 == na.(binder_relevance)) &&
+    (s == Sort.sort_of_product s1 s2) && mvp_beta_redccb_mt caps (S o) T s2
+  | tInd ind u pars =>
+    (ind.(inductive_mind) == target) && (u == mvp_instance md) &&
+    (#|md.(ind_bodies)| <=? ind.(inductive_ind)) && mvp_ufreeb ue (tSort s) &&
+    match nth_error mt.(ind_bodies) ind.(inductive_ind) with
+    | Some b =>
+      let rs := skipn #|md.(ind_params)| pars in
+      (b.(ind_sort) == s) &&
+      (pars == mvp_params_at #|md.(ind_params)| (o + #|caps|) ++ rs) &&
+      mvp_rel_inst_check_at o (md.(ind_params) ,,, nested_binders_context caps) rs
+        (subst_telescope (List.rev (mvp_params_at #|md.(ind_params)| (o + #|caps|))) 0
+          (List.rev (subst_instance (mvp_instance md) b.(ind_indices))))
+    | None => false
+    end
+  | _ => false
+  end.
+
+Definition mvp_beta_ccopyb_mt (caps : list nested_binder) (q : nat) (X : term) (s : sort) : bool :=
+  negb (isSome (mvp_beta_src target X)) &&
+  match mvp_beta target X with Some t' => mvp_beta_redccb_mt caps q t' s | None => false end.
+
+Definition mvp_beta_redlc_indb_mt (caps : list nested_binder) (loc : nat -> term -> bool) (o : nat) (t : term) (s : sort) : bool :=
+  match t with
+  | tInd ind u pars =>
+    (ind.(inductive_mind) == target) && (u == mvp_instance md) &&
+    (#|md.(ind_bodies)| <=? ind.(inductive_ind)) && mvp_ufreeb ue (tSort s) &&
+    match nth_error mt.(ind_bodies) ind.(inductive_ind) with
+    | Some b =>
+      let rs := skipn #|md.(ind_params)| pars in
+      (b.(ind_sort) == s) &&
+      (pars == mvp_params_at #|md.(ind_params)| (o + #|caps|) ++ rs) &&
+      mvp_rel_inst_check_loc loc o (md.(ind_params) ,,, nested_binders_context caps) rs
+        (subst_telescope (List.rev (mvp_params_at #|md.(ind_params)| (o + #|caps|))) 0
+          (List.rev (subst_instance (mvp_instance md) b.(ind_indices))))
+    | None => false
+    end
+  | _ => false
+  end.
+
+Fixpoint mvp_beta_redlcb_mt (caps : list nested_binder) (o : nat) (X : term) (s : sort) : bool :=
+  match X with
+  | tProd na s1 s2 B T =>
+    closedu 0 B && mvp_ufreeb ue B && closedn 0 B &&
+    mvp_check (lookup_global Σ) mvp_mono_inst [] B (tSort s1) &&
+    (relevance_of_sort s1 == na.(binder_relevance)) &&
+    (s == Sort.sort_of_product s1 s2) && mvp_beta_redlcb_mt caps (S o) T s2
+  | tApp _ _ _ _ _ _ _ =>
+    match mvp_beta_leaf target X with
+    | Some t' => mvp_beta_redlc_indb_mt caps (mvp_loc_argb (mvp_args X)) o t' s
+    | None => false
+    end
+  | _ => false
+  end.
+
+Definition mvp_beta_lccopyb_mt (caps : list nested_binder) (q : nat) (X : term) (s : sort) : bool :=
+  mvp_cx && negb (isSome (mvp_beta_src target X)) && mvp_beta_redlcb_mt caps q X s.
+
+Definition mvp_beta_alt_r10_mt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) (q : nat) (X : term) (s : sort) : bool :=
+  mvp_beta_alt_r9 caps k cmd q X s || mvp_beta_copyb_mt caps q X s.
+
+Definition mvp_beta_alt_r26_mt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) (q : nat) (X : term) (s : sort) : bool :=
+  mvp_beta_alt_r10_mt caps k cmd q X s || mvp_beta_ccopyb_mt caps q X s.
+
+Definition mvp_beta_alt_mt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) (q : nat) (X : term) (s : sort) : bool :=
+  mvp_beta_alt_r26_mt caps k cmd q X s || mvp_beta_lccopyb_mt caps q X s.
+
+End BetaChecksIn.
+
+Lemma mvp_beta_alt_mt_eq caps k cmd q X s :
+  mvp_beta_alt_mt (mvp_compile Σ kn target md) caps k cmd q X s = mvp_beta_alt caps k cmd q X s.
+Proof. reflexivity. Qed.
+
 End BetaChecks.
 
 (** Run 30 (S2): the per-key check over the keys of the block, behind the
