@@ -1061,7 +1061,7 @@ Lemma trans_strip_lifts u : trans (strip_lifts u) = trans u.
 Proof. induction u; try reflexivity; assumption. Qed.
 
 Lemma strip_lifts_unlifted u :
- match strip_lifts u with tUp _ _ _ | tUpA _ _ _ => False | _ => True end.
+ match strip_lifts u with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end.
 Proof. induction u; try exact I; assumption. Qed.
 
 Lemma join_strip_lifts_right {Γ Γ' t} u :

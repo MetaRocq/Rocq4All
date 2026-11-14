@@ -255,7 +255,7 @@ Proof. destruct f, args; reflexivity. Qed.
 
 (** A spine whose head is not a lift, of a type or of an arity. *)
 Definition spine_unlifted (t : term) : Prop :=
-  match fst (decompose_app t) with tUp _ _ _ | tUpA _ _ _ => False | _ => True end.
+  match fst (decompose_app t) with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end.
 
 Lemma spine_unlifted_app na sA sB A B f a :
   spine_unlifted (tApp na sA sB A B f a) = spine_unlifted f.
@@ -265,7 +265,7 @@ Proof.
 Qed.
 
 Lemma spine_unlifted_mkApps f args :
-  isApp f = false -> match f with tUp _ _ _ | tUpA _ _ _ => False | _ => True end ->
+  isApp f = false -> match f with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end ->
   spine_unlifted (mkApps f args).
 Proof.
   intros napp h. unfold spine_unlifted. rw decompose_app_mkApps; [now rw napp|exact h].
@@ -306,7 +306,7 @@ Lemma direct_positivity_mkApps_nonlambda h l :
 Proof. intros shape. destruct l; [exact shape|]. destruct h; cbn; exact I. Qed.
 
 Lemma direct_positivity_trans_lambda t :
-  match t with tLambda _ _ _ _ _ _ | tUp _ _ _ | tUpA _ _ _ => False | _ => True end ->
+  match t with tLambda _ _ _ _ _ _ | tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end ->
   match trans t with Ast.tLambda _ _ _ => False | _ => True end.
 Proof.
   intros shape. destruct t; try contradiction; cbn [trans]; try exact I.
@@ -632,7 +632,7 @@ Import TemplateConversionTranslation TemplateConversionEnvironment
   TemplateConversionHeadReduction TemplateConversionCase TemplateConversionSimulation.
 
 Lemma spine_unlifted_head t : spine_unlifted t ->
-  match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end.
+  match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end.
 Proof. destruct t; try (intros; exact I); unfold spine_unlifted; cbn; exact id. Qed.
 
 (** A lift value does not step, and its readback does not either. *)
@@ -651,7 +651,7 @@ Proof.
 Qed.
 
 Lemma direct_positive_ordinary_head t (nonlambda : isLambda t = false)
-  (unlifted : match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end) :
+  (unlifted : match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end) :
   match trans t with Ast.tLambda _ _ _ | Ast.tApp _ [] => False | _ => True end.
 Proof.
   destruct t; cbn [trans isLambda] in *; try contradiction; try exact I; try discriminate.
@@ -733,7 +733,7 @@ Qed.
 
 Lemma typed_sort_root {Γ t s} : typing Σ Γ t (tSort s) ->
   match t with tUp _ _ _ => False | _ => True end ->
-  match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end.
+  match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end.
 Proof.
   intros typed root. destruct t; try exact I; [exact root|exact (typed_upA_not_sort typed)].
 Qed.
@@ -845,7 +845,7 @@ Proof.
         rw (pos_lift_value_reduct declarations _ value) in step. discriminate step.
       * apply sq. left. exists result. exact step.
   - assert (plain : isLambda t = false ->
-      match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end -> spine_unlifted t ->
+      match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end -> spine_unlifted t ->
       exists raw', direct_positivity_reduct declarations (trans t) = Some raw').
     { intros nonlambda nolift unlifted.
       rw (direct_positivity_reduct_app declarations (trans t) xs
@@ -1015,7 +1015,7 @@ Module C := TypingCertificates.
 Import TemplateConversionTranslation TemplateConversionSimulation.
 
 Lemma direct_positive_let_inv t na b A body
-  (unlifted : match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end) :
+  (unlifted : match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end) :
   trans t = Ast.tLetIn na b A body ->
   ∑ s value ty result T,
     (t = tLetIn na s value ty result T) * (trans value = b) * (trans ty = A) * (trans result = body).
@@ -1333,7 +1333,7 @@ Lemma constructor_spine_shaped_core t :
 Proof. destruct t; cbn; try contradiction; reflexivity. Qed.
 
 Lemma constructor_spine_shaped_root t :
-  constructor_spine_shaped t -> match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end.
+  constructor_spine_shaped t -> match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end.
 Proof. destruct t; cbn; try contradiction; intros; exact I. Qed.
 
 Section Correctness.

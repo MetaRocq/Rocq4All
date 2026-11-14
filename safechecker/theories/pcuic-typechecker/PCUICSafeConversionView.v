@@ -2395,6 +2395,7 @@ Proof.
         | |- computational_head_step_result _ (tProj _ _ _ _ _) => idtac
         | |- computational_head_step_result _ (tCase _ _ _ _) => idtac
         | |- computational_head_step_result _ (tUpA _ _ _) => idtac
+        | |- computational_head_step_result _ (tUpI _ _ _ _ _) => idtac
         | _ => fail end then idtac else exact None.
       * lazymatch goal with |- computational_head_step_result _ (tUp ?c ?c' ?X) =>
           destruct (normal_sort_eqb Σ c c') eqn:stuck;
@@ -2437,6 +2438,11 @@ Proof.
         lazymatch goal with |- computational_head_step_result _ (tUpA ?T ?s' ?f) =>
           destruct (later f ltac:(cbn; lia)) as [[f' step]|]; [|exact None];
           exact (Some (existT _ _ (dn_step_upA Σ Γ T s' f f' step)))
+        end.
+      * (* under a covariant coercion (TO_REVIEW note 175) *)
+        lazymatch goal with |- computational_head_step_result _ (tUpI ?i ?u ?u' ?args ?b) =>
+          destruct (later b ltac:(cbn; lia)) as [[b' step]|]; [|exact None];
+          exact (Some (existT _ _ (dn_step_upI Σ Γ i u u' args b b' step)))
         end.
 Defined.
 
@@ -6977,6 +6983,13 @@ Proof.
     apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
+Lemma typing_tUpI_body {Γ i u u' args b X} :
+  Σ ;;; Γ |- tUpI i u u' args b : X -> Σ ;;; Γ |- b : tInd i u args.
+Proof.
+  intro h. destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (? & ? & ? & ? & _ & _ & _ & _ & _ & g & _). exact g.
+Qed.
+
 Lemma typing_tUpA_body {Γ T s' f X} : Σ ;;; Γ |- tUpA T s' f : X -> Σ ;;; Γ |- f : T.
 Proof.
   intro h. destruct (inversion_tUpA h) as (? & ? & ? & ? & ? & ? & ? & ? & _ & g & _). exact g.
@@ -7388,6 +7401,22 @@ Proof.
     exact ((conv_typing w _ _ _ _ conv).2, conv).
 Defined.
 
+(** The guard search goes under a covariant coercion, as ordinary
+    reduction does (TO_REVIEW note 175). *)
+Definition guarded_upI_search Γ i u u' args b (found : guarded_search_result Γ b) :
+    guarded_search_result Γ (tUpI i u u' args b).
+Proof.
+  intros T typed.
+  destruct (found (tInd i u args) (map_squash typing_tUpI_body typed)) as [[b' [step judgement]]|]; [|exact None].
+  refine (Some (existT _ (tUpI i u u' args b') (_, _))).
+  - destruct step as [step]. apply sq. exact (C.dn_step_upI Σ Γ i u u' args b b' step).
+  - destruct wfΣ as [w], typed as [typed], judgement as [[hb' converted]]. apply sq.
+    assert (conv : convSpec0 typing Σ Γ (tUpI i u u' args b) (tUpI i u u' args b') T).
+    { apply (ComputationalSoundness.upI_step_comparison_sound w typed).
+      intros U hU. exact (conversion_retype w converted hU). }
+    exact ((conv_typing w _ _ _ _ conv).2, conv).
+Defined.
+
 (** The push of an applied arity lift (TO_REVIEW notes 94 and 96): it fires
     once the lifted function is a weak head normal form, which the guard
     answers certify. Ordinary reduction has already tried the function. *)
@@ -7445,6 +7474,8 @@ Proof.
   all: lazymatch type of typed with
     | ∥ typing _ _ (tUpA ?A0 ?c' ?g) _ ∥ =>
         exact (guarded_upA_search Γ A0 c' g (later g ltac:(cbn; lia)) T typed)
+    | ∥ typing _ _ (tUpI ?i ?u ?u' ?args ?b) _ ∥ =>
+        exact (guarded_upI_search Γ i u u' args b (later b ltac:(cbn; lia)) T typed)
     | _ => idtac
     end.
   all: tryif lazymatch type of typed with
@@ -7578,11 +7609,13 @@ Inductive retained_guard_position (Γ : context) : term -> term -> Prop :=
 | rgp_up s s' A q : normal_sort_eqb Σ s s' = false -> lift_free_core A = true -> retained_guard_position Γ A q ->
     retained_guard_position Γ (tUp s s' A) q
 | rgp_upA T s' f q : retained_guard_position Γ f q ->
-    retained_guard_position Γ (tUpA T s' f) q.
+    retained_guard_position Γ (tUpA T s' f) q
+| rgp_upI i u u' args b q : retained_guard_position Γ b q ->
+    retained_guard_position Γ (tUpI i u u' args b) q.
 Derive Signature for retained_guard_position.
 
 Lemma retained_guard_position_head Γ t q (located : retained_guard_position Γ t q) :
-  match head t with tCase _ _ _ _ | tProj _ _ _ _ _ | tFix _ _ | tConst _ _ | tUp _ _ _ | tUpA _ _ _ => True | _ => False end.
+  match head t with tCase _ _ _ _ | tProj _ _ _ _ _ | tFix _ _ | tConst _ _ | tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => True | _ => False end.
 Proof.
   induction located; try exact I.
   - pose proof (head_tapp (mk_app_annot na sa sb A B a) f) as heads.
@@ -7639,6 +7672,7 @@ Fixpoint retained_guard_candidate t : bool :=
   | tProj _ _ _ _ c => retained_guard_candidate c
   | tUp _ _ A => retained_guard_candidate A
   | tUpA _ _ f => retained_guard_candidate f
+  | tUpI _ _ _ _ b => retained_guard_candidate b
   | _ => false
   end.
 Lemma retained_guard_candidate_mkApps f args :
@@ -7921,6 +7955,10 @@ Proof.
       option_map (lift_retained_guard_query Γ _ f
         (fun query pos => rgp_upA Γ A s' f query pos))
         (later f ltac:(cbn; lia) A (map_squash typing_tUpA_body typed))
+    | tUpI i u u' args b => fun later typed =>
+      option_map (lift_retained_guard_query Γ _ b
+        (fun query pos => rgp_upI Γ i u u' args b query pos))
+        (later b ltac:(cbn; lia) (tInd i u args) (map_squash typing_tUpI_body typed))
     | _ => fun _ _ => None
     end later typed).
   - destruct (PCUICNormalSyntax.isFixApp f) eqn:nonfix.

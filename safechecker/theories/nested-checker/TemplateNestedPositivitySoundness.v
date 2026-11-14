@@ -123,7 +123,7 @@ Import ssreflect ssrbool Lia.
 Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionSimulation.
 Local Open Scope type_scope.
 Lemma nested_trans_let_inv t na b A B :
- match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end -> trans t=Ast.tLetIn na b A B ->
+ match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end -> trans t=Ast.tLetIn na b A B ->
  ∑ sa value domain body cache, (t=tLetIn na sa value domain body cache) *
    (trans value=b) * (trans domain=A) * (trans body=B).
 Proof.

@@ -1821,6 +1821,13 @@ Proof.
  depelim position; try assumption.
  match goal with h : decompose_app _ = _ |- _ => cbn in h; discriminate h end.
 Qed.
+Lemma guard_position_upI Γ i u u' args b q
+ (position : retained_guard_position (Σ := Σ) Γ (tUpI i u u' args b) q) :
+ retained_guard_position (Σ := Σ) Γ b q.
+Proof.
+ depelim position; try assumption.
+ match goal with h : decompose_app _ = _ |- _ => cbn in h; discriminate h end.
+Qed.
 Definition singleton_guard_term (q : term) : Prop :=
  exists ci p c brs, q = tCase ci p c brs /\ inhabited (singleton_case_view (Σ := Σ) ci p brs).
 Lemma singleton_guard_position_unique Γ t q1
@@ -1850,6 +1857,7 @@ Proof.
    + apply IHposition1; assumption.
  - apply IHposition1; [eapply guard_position_up; eassumption|exact view1|exact view2].
  - apply IHposition1; [eapply guard_position_upA; eassumption|exact view1|exact view2].
+ - apply IHposition1; [eapply guard_position_upI; eassumption|exact view1|exact view2].
 Qed.
 Definition has_singleton_guard Γ t : Prop :=
  exists q, retained_guard_position (Σ := Σ) Γ t q /\ singleton_guard_term q.
@@ -1957,6 +1965,10 @@ Proof.
  - cbn [find_retained_guard_query_body].
    destruct (later t2 _ _ _) eqn:result; [discriminate|].
    exfalso. eapply later_total; [exists q; split; [eapply guard_position_upA; eassumption|exact singleton]|exact result].
+ - cbn [find_retained_guard_query_body].
+   match goal with |- context [later ?b _ _ _] =>
+     destruct (later b _ _ _) eqn:result; [discriminate|] end.
+   exfalso. eapply later_total; [exists q; split; [eapply guard_position_upI; eassumption|exact singleton]|exact result].
 Qed.
 Lemma find_retained_guard_query_fix_total Γ t (accessible : Acc (ltof term size) t) :
  forall T (typed : ∥ typing Σ Γ t T ∥), has_singleton_guard Γ t ->

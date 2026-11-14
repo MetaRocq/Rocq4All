@@ -216,12 +216,12 @@ Local Open Scope type_scope.
 Import TemplateConversionTranslation TemplateConversionSimulation TemplateConversionEnvironment.
 
 Lemma nested_root_not_up t :
- match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end ->
+ match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end ->
  match t with tUp _ _ _ => False | _ => True end.
 Proof. destruct t; intro root; first [exact I|contradiction]. Qed.
 
 Lemma nested_trans_lambda_inv t na A body :
- match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end -> trans t = Ast.tLambda na A body ->
+ match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end -> trans t = Ast.tLambda na A body ->
  ∑ sa sb C D b, (t = tLambda na sa sb C D b) * (trans C = A) * (trans b = body).
 Proof.
  intros root. destruct t; cbn [trans]; try discriminate; try contradiction.
@@ -661,7 +661,7 @@ Context {cf:checker_flags} {gc:GuardChecker}{pc:PositivityCriterion}{pst:Positiv
  (view:template_environment_view Σ declarations).
 
 Lemma nested_normalization_surface_unlifted t :
- match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end -> source_surface_core t = t.
+ match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end -> source_surface_core t = t.
 Proof. destruct t; cbn; tauto. Qed.
 
 (** A raw step from the erasure of a term with no lift at its root is
@@ -671,7 +671,7 @@ Proof. destruct t; cbn; tauto. Qed.
 Lemma nested_abstraction_descent_reflect_unlifted source raw
  (step:nested_abstraction_descent declarations raw source) :
  forall Γ original T, typing Σ Γ original T -> trans original=source ->
- match original with tUp _ _ _ | tUpA _ _ _ => False | _ => True end ->
+ match original with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end ->
  (forall result U, (lift_debt result < lift_debt original)%nat ->
    typing Σ Γ result U -> trans result = source ->
    ∥ ∑ Δ child V, clos_trans _ (nested_source_descent Σ) (Δ,child) (Γ,result) *
@@ -986,7 +986,7 @@ Proof.
 Qed.
 
 Lemma surface_core_idem t : source_surface_core (source_surface_core t) = source_surface_core t.
-Proof. induction t; try reflexivity; [exact IHt|exact IHt2]. Qed.
+Proof. induction t; try reflexivity; [exact IHt|exact IHt2|exact IHt]. Qed.
 
 Lemma whnf_surface_core_nostep Γ t : C.whnf Σ Γ t -> forall v, C.whred1 Σ Γ (source_surface_core t) v -> False.
 Proof.
@@ -1010,11 +1010,11 @@ Lemma term_up_shape t : (∑ a b t0, t = tUp a b t0) + (term_unlifted t).
 Proof. destruct t; try (right; exact I). left. do 3 eexists. reflexivity. Qed.
 
 Lemma surface_core_unlifted t :
- match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end -> source_surface_core t = t.
+ match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end -> source_surface_core t = t.
 Proof. destruct t; try reflexivity; contradiction. Qed.
 
 Lemma up_step_weight_unlifted t u :
- match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end -> up_step_weight t u = 1.
+ match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end -> up_step_weight t u = 1.
 Proof. destruct t; try reflexivity; contradiction. Qed.
 
 Lemma up_step_weight_drop a b t : up_step_weight (tUp a b t) t = 0.
@@ -1497,7 +1497,7 @@ Lemma saturated_core signature t :
  nested_head_saturated signature (source_surface_core t)=nested_head_saturated signature t.
 Proof. induction t; try reflexivity; assumption. Qed.
 (** A lift in an application spine drops by one step below the root. *)
-Lemma core_mkApps h l : match h with tUp _ _ _ | tUpA _ _ _ => False | _ => True end ->
+Lemma core_mkApps h l : match h with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end ->
  source_surface_core(mkApps h l)=mkApps h l.
 Proof. induction l in h|-*; intro root; [now destruct h|cbn [mkApps]; apply IHl; exact I]. Qed.
 (** A spine whose erasure has a cofixpoint head and no lift at its head is
@@ -1510,7 +1510,7 @@ Proof.
  destruct (decompose_app t) as [h args] eqn:source.
  pose proof (not_app := decompose_app_notApp _ _ _ source).
  pose proof (rebuilt := decompose_app_inv source).
- assert (root : match h with tUp _ _ _ | tUpA _ _ _ => False | _ => True end).
+ assert (root : match h with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end).
  { unfold spine_unlifted in unlifted. rewrite source in unlifted. exact unlifted. }
  rw (template_decompose_trans source) in decomposed.
  injection decomposed as heads arguments.

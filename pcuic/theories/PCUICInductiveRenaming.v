@@ -116,6 +116,9 @@ Fixpoint decompose_prods (t : term) (s : sort) : context * term * sort :=
   (* An arity lift is read through too, as the annotation skeleton erases
      it (TO_REVIEW note 92); a typed type is never an arity lift. *)
   | tUpA _ _ f => decompose_prods f s
+  (* A covariant coercion likewise (TO_REVIEW note 175.3); a typed type is
+     never one, its type being an inductive type. *)
+  | tUpI _ _ _ _ b => decompose_prods b s
   | _ => ([], t, s)
   end.
 

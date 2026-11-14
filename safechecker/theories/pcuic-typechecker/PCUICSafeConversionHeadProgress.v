@@ -366,6 +366,14 @@ Proof.
  destruct (later f _) as [[u step]|] eqn:computed; [discriminate|].
  exfalso. eapply known; exact computed.
 Qed.
+Lemma ordinary_body_step_upI Γ i ui ui' args b later
+ (known : forall lower, later b lower <> None) :
+ recursive_computational_head_body (Σ := Σ) Γ (tUpI i ui ui' args b) later <> None.
+Proof.
+ ordinary_prefix. cbv beta iota zeta.
+ destruct (later b _) as [[v step]|] eqn:computed; [discriminate|].
+ exfalso. eapply known; exact computed.
+Qed.
 Lemma ordinary_body_case Γ ci p c brs md id later
  (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
  (known : forall lower, later c lower <> None) :
@@ -490,6 +498,14 @@ Lemma guarded_body_upA guards Γ A0 s' f later T typed
 Proof.
  guarded_prefix. cbv beta iota zeta. unfold guarded_upA_search.
  destruct (later f _ _ _) as [[u [step judgement]]|] eqn:computed; [discriminate|].
+ exfalso. eapply known; exact computed.
+Qed.
+Lemma guarded_body_upI guards Γ i u u' args b later T typed
+ (known : forall lower U typedU, later b lower U typedU <> None) :
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ (tUpI i u u' args b) later T typed <> None.
+Proof.
+ guarded_prefix. cbv beta iota zeta. unfold guarded_upI_search.
+ destruct (later b _ _ _) as [[v [step judgement]]|] eqn:computed; [discriminate|].
  exfalso. eapply known; exact computed.
 Qed.
 Lemma guarded_body_proj guards Γ pr inst pars s c later T typed
@@ -704,6 +720,14 @@ Proof.
      intros lower. rewrite (Peano_dec.le_unique _ _ lower smaller), ordinaryHead. discriminate.
    + apply guarded_body_upA. intros lower U typedU. eapply later_progress; [exact step| |exact ordinaryHead].
      eapply neutral_guard_queries_lower; [|exact coverage]. intros q position. now apply rgp_upA.
+ - (* under a covariant coercion (TO_REVIEW note 175) *)
+   lazymatch goal with |- context [tUpI ?i0 ?u0 ?u0' ?args0 ?b0] =>
+     assert (smaller : size b0 < size (tUpI i0 u0 u0' args0 b0)) by (cbn; lia);
+     destruct (ordinary b0 smaller) as [[nextHead reduction]|] eqn:ordinaryHead end.
+   + exfalso. eapply ordinary_body_step_upI; [|exact ordinaryNone].
+     intros lower. rewrite (Peano_dec.le_unique _ _ lower smaller), ordinaryHead. discriminate.
+   + apply guarded_body_upI. intros lower U typedU. eapply later_progress; [exact step| |exact ordinaryHead].
+     eapply neutral_guard_queries_lower; [|exact coverage]. intros q position. now apply rgp_upI.
 Qed.
 
 Lemma head_step_fix_progress Γ t (accessible : Acc (ltof term size) t) :

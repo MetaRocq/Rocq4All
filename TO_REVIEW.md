@@ -16756,3 +16756,64 @@ match a source step under it (`dn_step_upI`). The beta clause is never
 reached on typed terms: a coercion is typed at an inductive node, never a
 product (`surface_app_head_not_upI`), nor a sort (`surface_upI_not_sorted`).
 These are auxiliary definitions; no root statement changes.
+
+### 175.3 `decompose_prods` reads through the node
+
+Old (pcuic/theories/PCUICInductiveRenaming.v): `decompose_prods` reads
+through `tProd`, `tUp` and `tUpA`; any other term ends the telescope.
+New: also `| tUpI _ _ _ _ b => decompose_prods b s`.
+
+Reason: the annotation skeleton erases the node, and the fix shape check
+(`decompose_prods_skel`, PCUICFixShapeSkeletonCheck.v) relates the
+decomposition of a term to that of its skeleton. A typed type is never a
+coercion (its type is an inductive type), so the clause is never reached
+on a well typed type. Auxiliary definition; no root statement changes.
+
+### 175.4 The executable head search and guard positions step under the node
+
+`recursive_computational_head_body` and `guarded_head_search_body_using`
+(PCUICSafeConversionView.v) take the body's step under the node
+(`dn_step_upI`); `retained_guard_position` gains `rgp_upI`, so a guard
+query under a coercion is found in its body, as under an arity lift
+(`rgp_upA`). `guarded_whnf_head_using` gets no clause: there is no value
+form yet (175.1). Internal executable definitions; no root statement
+changes.
+
+### 175.5 Origin readers and "unlifted" guards treat the node as a lift
+
+Old (safechecker): patterns `match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end`
+in TemplateConversionSimulations.v (`template_source_application_origin_unlifted`,
+`template_trans_constructor_inv_unlifted` and two more),
+TemplateConversionSplitNeutrals.v and TemplateNestedPositivityReflection.v.
+New: `tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False`.
+`template_origin_parts`, `template_origin_head`, `template_origin_prefix`
+read through `tUpI` to the body, as through `tUpA`.
+
+Reason: `trans` erases the node, so a raw global head may sit under a
+coercion; the unlifted variants exclude it exactly as they exclude a lift.
+Patterns that only list `tUpA` (UntypedNeutralCompleteness, DeltaFree*,
+CumulSound) are unchanged so far. Internal lemmas; no root statement changes.
+
+### 175.6 Blocker found: a template constructor may come from a coerced constructor (open)
+
+`template_trans_constructor_inv` (TemplateConversionSimulations.v) states:
+a typed source term `t` with `decompose_app (trans t) = (Ast.tConstruct ..,
+rawargs)` IS `tConstruct ind k inst args`. Since `trans (tUpI .. (tConstruct
+..)) = tConstruct ..`, this is now false for a coerced constructor. Its 12
+callers (DeltaFreeApplications fix/projection dispatch, DeltaHeightSoundness
+`projection_source_sound`, DeltaFreeCaseSoundness `under_relevant_case`,
+UntypedGlobalCompleteness `construct_complete`, UntypedNeutralSoundness
+`global_application_sound`, TemplateDirectPositivity) are iota, projection
+and fixpoint unfolding soundness: the template takes iota on the erased
+constructor, and the source must justify it through the construct push
+(`conv_upI_construct`) or the case push (`conv_upI_case`).
+
+Both rules carry the reduct's typing as a premise, so either route needs
+the subject reduction lemmas of note 167.6 (typing of `ind_up_pars`,
+`ctor_up_fields`, `case_down_predicate`, `case_down_branches`), which do not
+exist yet. Proposed: prove the construct push typing first (it gives the
+171 counterexample shape directly), restate `template_trans_constructor_inv`
+as "`t` is a stack of coercions over `tConstruct ind k inst' args'` with
+`map trans args' = rawargs`" (old/new text to be recorded when done), and
+discharge each caller through `conv_upI_construct` plus `conv_upI_upI`.
+Not decided; this is where the safechecker build currently stops.

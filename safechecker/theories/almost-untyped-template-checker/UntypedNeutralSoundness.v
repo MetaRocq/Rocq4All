@@ -310,7 +310,7 @@ Proof.
  pose proof (unlifted := strip_up_not_up t0).
  unfold spine_plain, plain in pl. rewrite <- spine_app_head in pl.
  remember (strip_up t0) as t eqn:et. clear et typed0.
- assert (unlifted' : match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end)
+ assert (unlifted' : match t with tUp _ _ _ | tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end)
    by (destruct t; try exact I; [exact unlifted|exact pl]).
  pose proof (origin := template_source_application_origin_unlifted wfΣ hInj hNorm typed unlifted').
  rewrite erased in origin. cbn in origin. rewrite ordinary in origin. cbn in origin.

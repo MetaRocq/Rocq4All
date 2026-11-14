@@ -109,7 +109,7 @@ Qed.
 Lemma decompose_prods_rn t s :
   decompose_prods (rn t) s = let '(Δ, T, s') := decompose_prods t s in (rnc Δ, rn T, s').
 Proof.
-  induction t in s |- *; try reflexivity; [cbn; apply IHt| |cbn; apply IHt2]. cbn. rw IHt2.
+  induction t in s |- *; try reflexivity; [cbn; apply IHt| |cbn; apply IHt2|cbn; apply IHt]. cbn. rw IHt2.
   destruct (decompose_prods t2 sB) as [[Δ T] s']. rw rnc_app //.
 Qed.
 
@@ -362,6 +362,10 @@ Section AbstractRN.
       obind_inv. rw (IHt _ [] _ ha) /= nested_map_names_mkApps //.
     - (* tUpA *)
       obind_inv. rw (IHt1 _ [] _ ha) /= (IHt2 _ [] _ ha0) /= nested_map_names_mkApps //.
+    - (* tUpI *)
+      obind_inv.
+      rw (map_option_out_map_All2_rn _ _ rn _ a); [list_rn X ha|].
+      cbn [obind]. rw (IHt _ [] _ ha0) /= nested_map_names_mkApps //.
   Qed.
 End AbstractRN.
 

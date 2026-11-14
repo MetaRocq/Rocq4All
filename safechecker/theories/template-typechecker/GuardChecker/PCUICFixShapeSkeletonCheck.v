@@ -213,6 +213,14 @@ Proof.
   destruct (decompose_prods t2 sB) as [[Δ' T'] s1] eqn:e. intros [= <- <- <-]. eauto.
 Qed.
 
+Lemma decompose_prods_not_upI t s Δ T s' :
+  decompose_prods t s = (Δ, T, s') -> forall i u u' args b, T <> tUpI i u u' args b.
+Proof.
+  induction t in s, Δ, T, s' |- *; cbn [decompose_prods]; try (intros [= <- <- <-]; discriminate).
+  all: try (intros h; now eauto).
+  destruct (decompose_prods t2 sB) as [[Δ' T'] s1] eqn:e. intros [= <- <- <-]. eauto.
+Qed.
+
 Lemma relprods_skel m t : relprods m t \/ proprods m t -> relprods m (sk t).
 Proof.
   induction m in t |- *; [reflexivity|]. cbn [relprods proprods].
@@ -269,6 +277,7 @@ Proof.
   rw length_map. destruct T; try reflexivity.
   all: try (exfalso; eapply decompose_prods_not_up; [exact e|reflexivity]).
   all: try (exfalso; eapply decompose_prods_not_upA; [exact e|reflexivity]).
+  all: try (exfalso; eapply decompose_prods_not_upI; [exact e|reflexivity]).
   cbn [annotation_skeleton].
   destruct (kn == _); [|reflexivity].
   rw -/(map_context_su (fun _ => Sort.type0) sk (ind_params mdecl)) -/(rsc (ind_params mdecl)).
@@ -471,6 +480,7 @@ Section Phi.
     | tCoFix ds i => w (tCoFix (map (map_def_su (fun _ => Sort.type0) (phi k []) (phi (#|ds| + k) [])) ds) i)
     | tUpA _ _ f => w (phi k [] f)
     | tPrim p => w (tPrim (map_prim (phi k []) p))
+    | tUpI _ _ _ _ b => w (phi k [] b)
     end.
 
   Lemma phi_mkApps k args h l :
@@ -845,6 +855,16 @@ Section Phi.
         match goal with |- _ = Some (phi k [] (mkApps ?t' stk)) /\ _ =>
           destruct (phi_ret k t' stk eq_refl ltac:(intros ? [=]) hs) as [e2 e3] end.
         rw e2. split; [|exact e3]. reflexivity.
+      - (* covariant coercion: it disappears in the skeleton as a lift does
+           (TO_REVIEW note 175.3) *)
+        obind_inv.
+        match goal with IH : forall k stk r, _ -> abstract _ _ _ call k stk ?A = Some r -> _,
+                        ha : abstract _ _ _ call k [] ?A = Some _ |- _ =>
+          destruct (IH k [] _ (Forall_nil _) ha) as [e1 _] end.
+        have e1' := abstract_app _ _ [] (stk_val k stk) _ e1. cbn [app] in e1'. rw e1'.
+        match goal with |- _ = Some (phi k [] (mkApps ?t' stk)) /\ _ =>
+          destruct (phi_ret k t' stk eq_refl ltac:(intros ? [=]) hs) as [e2 e3] end.
+        rw e2. split; [|exact e3]. reflexivity.
     Qed.
   End Abstract.
 
@@ -1073,6 +1093,7 @@ Proof.
   destruct Td; cbn [annotation_skeleton]; try (intros [= <-]; now exists []).
   all: try (exfalso; eapply decompose_prods_not_up; [exact e|reflexivity]).
   all: try (exfalso; eapply decompose_prods_not_upA; [exact e|reflexivity]).
+  all: try (exfalso; eapply decompose_prods_not_upI; [exact e|reflexivity]).
   destruct (kn == _); [|intros [= <-]; now exists []].
   destruct (strip_prods_s #|Δd| (decl_type decl) sProp) as [[[Δ T0] sI0]|] eqn:es; [|discriminate].
   rw length_recursive_skeleton_context (strip_prods_s_skel _ _ _ _ _ _ sProp es) strip_up_s_skel.

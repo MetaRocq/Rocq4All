@@ -341,6 +341,7 @@ Proof.
   - apply IHt.
   - rw IHt2. destruct (decompose_prods t2 sB) as [[Δ T] s']. rw nlctx_app //.
   - apply IHt2.
+  - apply IHt.
 Qed.
 
 Lemma proprods_nl m t : proprods m (nl t) = proprods m t.

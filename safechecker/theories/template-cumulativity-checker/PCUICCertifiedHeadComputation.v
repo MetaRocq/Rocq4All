@@ -244,6 +244,9 @@ Proof.
     apply dn_step_upA. exact (IHcert _ hf).
   - destruct (inversion_tUpA_parts source) as (? & ? & ? & ? & ? & ? & ? & ? & _ & hf & _).
     apply dn_whnf_upA. exact (IHcert _ hf).
+  - destruct (PCUICAlphaAdmissible.inversion_tUpI source)
+      as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _).
+    apply dn_step_upI. exact (IHcert _ hb).
 Qed.
 Corollary certified_whred_computation Γ t u T
     (cert : C.whred Σ Γ t u) (typed : typing Σ Γ t T) : whred Σ Γ t u.
