@@ -16945,3 +16945,45 @@ that erases to `tRel j` with `j` a constructor field never points at a field
 whose type erases to a sort, nor at an own occurrence. Hence `ctor_up_fields`
 leaves every field an index mentions unchanged, which is what
 `indices_agree_cov` needs.
+
+178.3 (decided, to review). Supersedes the extra hypothesis of 178.1 (the
+ruled text of 178.1 is left as it was). The irrelevant-variance branch is
+closed, and `construct_push_typed_novar` is replaced by
+`construct_push_typed` (PCUICCovariantPush.v, section `IrrPush`).
+
+Old statement (178.1): `construct_push_typed_novar`, with hypotheses
+`declared_constructor Σ (i, k) mdecl idecl cdecl`, `#|pars| =
+mdecl.(ind_npars)`, `ind_var i mdecl idecl = None`, and the typing of
+`tUpI i u u' args (tConstruct i k u (pars ++ fields))` at `T`; conclusion the
+typing of `tConstruct i k u' (ind_up_pars .. pars ++ ctor_up_fields .. pars
+fields)` at `T`; section assumptions `wfΣ`, `hNorm`, `hInj`.
+
+New statement: `construct_push_typed`, the same without `ind_var i mdecl
+idecl = None`, and with the open assumption `hComp :
+DeclarativeComparisonInjectivity Σ` (section variable of `IrrPush`) added to
+`wfΣ`, `hNorm`, `hInj`. This is an existing open assumption record
+(PCUICNormalComparisonInduction.v), not a new one; the safechecker's
+`ind_nodes_chain`, which does the same job there, already uses it.
+
+The route in the irrelevant branch, where `chain_ind_agree` returns only an
+`ind_args_chain`: no lemma turns an `ind_args_chain` into a Chain directly,
+and `args_chain` has no symmetry, so the comparison goes through normal
+forms, where equality is symmetric and transitive.
+- `ind_up_args_walk`: `cov_pars_walk` over the whole telescope gives
+  `ind_args_chain u u' A (ind_up_args A)` for a covariant block.
+- `ind_args_chain_of_chain`: a Chain `tInd u A -> tInd u P` of a movable block
+  gives `ind_args_chain u u A P`. In the equality branch of `chain_ind_agree`
+  this goes through `ind_chain_of_ctx_inst`.
+- `ind_args_chain_eqb` and `ind_nodes_chain_of_eqb` are pcuic ports of the two
+  halves of the safechecker's `ind_nodes_chain`: an `ind_args_chain` that is
+  closed under one binder gives `normal_form_eqb` of the arguments' normal
+  forms, and that gives a Chain between the nodes (through `indV_upper`).
+- `ind_up_irr_chain`: from the three eqb facts (`P` against `ind_up_args P`,
+  `A` against `P`, and `A` against `ind_up_args A`), sym and trans give
+  `ind_up_args P` against `ind_up_args A` at `u'`, hence a Chain between the
+  coerced nodes.
+
+The push then finishes as in the equality branch (`conv_Ind` on the indices,
+`chain_retype`). No typing or conversion rule was changed. When
+`chain_ind_agree` returns its equality branch, the proof still takes the
+178.1 route.
