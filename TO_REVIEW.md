@@ -16451,3 +16451,18 @@ New:
 - `cov_instance_variance_l`, `cov_instance_variance_r`: from the
   `type_UpI` comparison and a strict instance equality, the variance
   comparison of `conv_UpI`.
+
+### 172.4 A nested coercion in an index (open, to review)
+
+Option 2 alone does not relate the two readings of a coercion tower. Take
+`I@{l | l <= g}` with variance `[Irrelevant]`, `J@{a}` covariant without
+parameters or indices, and the constructor
+
+    mk : forall (f : J@{Set}), I (tUpI J {l} {g} [] (tUpI J {Set} {l} [] f))
+
+at the index type `J@{g}`. Read at `l1` and `l2`, the inner coercions
+differ at a Covariant position of `J`, so `conv_UpI` does not apply
+layer by layer. Both readings do convert: `conv_upI_upI` collapses each
+to `tUpI J {Set} {g} [] f`. Plan (not yet in Rocq): collapse a tower to
+one coercion, then apply `conv_UpI` at its two ends (source fixed by the
+body's type, target by the index type). No rule changes.
