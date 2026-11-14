@@ -17054,3 +17054,37 @@ along the sort-parameter chains (candidate: a `fields_retype` style transport
 over the index telescope, or `args_chain_sort_nth`). That retyping is the
 remaining work.
 
+
+### 179.3 P3 discharged; the full return-type statement (decided, to review)
+
+P3 of `case_down_return_typed` is proved, as the new lemma `case_down_chain`
+(PCUICCovariantCasePush.v), along the plan of 179.2. The chain at `Γ` between
+the two types of the scrutinee is weakened into `Γ ,,, Δ` (with `#|Δ| = S m`),
+split by `chain_ind_agree`, and the lifted indices are replaced by `Rs` (index
+entries are `other_entry`, so their entry chains are reflexive conversions:
+`args_chain_replace_tail`). Equal instances: `conv_ctx_inst_All2_retypable` on
+the parameters, `All2_retypable_refl` on `Rs`, `conv_Ind`. Irrelevant
+positions: the right node is typed in `Γ ,,, Δ` by `ind_walk_retype` (the
+index variables retyped along `node_sort_chain` and `node_arity_chain`, with
+`fields_ok false` for the indices from `ind_cov_indices_fields_ok`), then
+`ind_args_chain_eqb` and `ind_nodes_chain_of_eqb`.
+
+No existing statement changed. One statement is new:
+
+    Lemma case_down_return_typed_full
+        (hComp : DeclarativeComparisonInjectivity Σ)
+        {Γ ci p ps u u' args t idx' mdecl idecl} :
+      declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+      wf_predicate mdecl idecl p ->
+      consistent_instance_ext Σ mdecl.(ind_universes) p.(puinst) ->
+      eq_context_upto_names p.(pcontext) (ind_predicate_context ci.(ci_ind) mdecl idecl) ->
+      wf_local Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+      Σ ;;; Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p |- p.(preturn) : tSort ps ->
+      Σ ;;; Γ |- tUpI ci.(ci_ind) u u' args t : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ idx') ->
+      let pd := case_down_predicate ci mdecl u u' args p in
+      Σ ;;; Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl pd |- pd.(preturn) : tSort ps.
+
+Decision to review: it takes `DeclarativeComparisonInjectivity Σ` as a section
+argument of the lemma, as `ind_up_irr_chain` does, because the irrelevant case
+compares normal forms. It reads the scrutinee's type as
+`tInd ci p.(puinst) (p.(pparams) ++ idx')`, the shape `type_Case` gives.
