@@ -3744,8 +3744,17 @@ Definition mvp_arg_s5_capb (caps : list nested_binder) (ui : Instance.t) (a : te
     [mvp_lccap_typeb]).  The lambda conditions are those of
     [mvp_lamcopyref_arg_mb]; the index check is that of
     [mvp_ccopyref_arg_mb] under the binder. *)
-Definition mvp_lccap_typeb (caps : list nested_binder) (r : term) (d : context_decl) : bool :=
-  match r with tRel (S r) => mvp_ccap_typeb caps (tRel r) d | _ => false end.
+Definition mvp_lccap_typeb (A : term) (caps : list nested_binder) (r : term) (d : context_decl) : bool :=
+  match r with
+  | tRel (S r) => mvp_ccap_typeb caps (tRel r) d
+  | tRel 0 => mvp_cx && (d.(decl_type) == A)
+  | _ => false
+  end.
+(** Run 26 (C3): at [mvp_cx] the index may also be the lambda's own
+    variable [tRel 0], whose index binder must then be the lambda domain
+    [A] (closed, so this is the binder [mvp_cap_binders_lam] gives the
+    capture [0]).  At [mvp_cx = false] this arm is [false]: the gate is the
+    run 11 one. *)
 
 Definition mvp_lamccopyref_arg_mb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   match a, subst_instance ui p.(decl_type) with
@@ -3764,7 +3773,7 @@ Definition mvp_lamccopyref_arg_mb (caps : list nested_binder) (ui : Instance.t) 
       mvp_rel_inst_check (md.(ind_params) ,,, nested_binders_context caps ,, vass na sA A) rs
         (subst_telescope (List.rev (mvp_params_at #|md.(ind_params)| (S #|caps|))) 0
           (List.rev (subst_instance (mvp_instance md) bd.(ind_indices)))) &&
-      forallb2 (mvp_lccap_typeb caps) rs (List.rev bd.(ind_indices))
+      forallb2 (mvp_lccap_typeb A caps) rs (List.rev bd.(ind_indices))
     | None => false
     end
   | _, _ => false
@@ -3782,7 +3791,7 @@ Lemma mvp_lamccopyref_arg_mb_inv caps ui a p : mvp_lamccopyref_arg_mb caps ui a 
     mvp_rel_inst_check (md.(ind_params) ,,, nested_binders_context caps ,, vass na sA A) rs
       (subst_telescope (List.rev (mvp_params_at #|md.(ind_params)| (S #|caps|))) 0
         (List.rev (subst_instance (mvp_instance md) bd.(ind_indices)))) /\
-    forallb2 (mvp_lccap_typeb caps) rs (List.rev bd.(ind_indices)).
+    forallb2 (mvp_lccap_typeb A caps) rs (List.rev bd.(ind_indices)).
 Proof.
   rw /mvp_lamccopyref_arg_mb. destruct a; try by []. destruct a2; try by []. destruct a3; try by [].
   destruct (subst_instance ui (decl_type p)) eqn:ep; try by []. destruct t2; try by [].

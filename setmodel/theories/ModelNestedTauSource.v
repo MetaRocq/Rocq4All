@@ -2032,6 +2032,7 @@ Proof.
         injection hB as <-.
         destruct (tau_forallb2_nth_r _ _ _ pp (nested_binder_decl c') hty) as (x & hx & hf); [rewrite nth_error_map hcp; reflexivity|].
         destruct x as [[|r]| | | | | | | | | | | | | | | | |]; try discriminate.
+        { exfalso. move: hf. rewrite /mvp_lccap_typeb hcx. discriminate. }
         move: hf. rewrite /mvp_lccap_typeb /mvp_ccap_typeb. move=> /andP [hr hc].
         destruct (nth_error (mvp_key_caps rest kn tg md k) (#|mvp_key_caps rest kn tg md k| - 1 - r)) as [c|] eqn:hcc; [|discriminate].
         exists r, c. split; [exact hx|split; [exact hcc|split; [exact (proj1 (Nat.ltb_lt _ _) hr)|]]].

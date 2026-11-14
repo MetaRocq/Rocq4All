@@ -671,7 +671,7 @@ Definition mvp_hkx_on : mvp_hxf := {| mvp_hx := true ; mvp_kx := true ; mvp_cx :
 (** Run 26 (coordinator ruling 1, C3): a third switch [mvp_cx], read by the
     compiler ([mvp_lam_capb], [mvp_ref_idx_x], the lambda arm of
     [mvp_inner_caps]) and by the lambda copy-reference check
-    ([mvp_lccap_typeb_x]): at [mvp_cx] an inner occurrence below a lambda
+    ([mvp_lccap_typeb]): at [mvp_cx] an inner occurrence below a lambda
     argument may capture the lambda's own variable; its copy then takes
     that variable as an index (binder type: the lambda's closed domain).
     Every earlier instance has [mvp_cx = false]; only the run 26 arm passes
