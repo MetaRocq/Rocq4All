@@ -664,10 +664,10 @@ Qed.
     run 19 / run 20 arms) have [mvp_kx = false], so every gate defined
     before run 21 keeps exactly its acceptance; only the run 21 arm passes
     [mvp_hkx_on]. *)
-Class mvp_hxf := { mvp_hx : bool ; mvp_kx : bool ; mvp_cx : bool ; mvp_ux : bool }.
-#[global] Instance mvp_hx_off : mvp_hxf | 100 := {| mvp_hx := false ; mvp_kx := false ; mvp_cx := false ; mvp_ux := false |}.
-Definition mvp_hx_on : mvp_hxf := {| mvp_hx := true ; mvp_kx := false ; mvp_cx := false ; mvp_ux := false |}.
-Definition mvp_hkx_on : mvp_hxf := {| mvp_hx := true ; mvp_kx := true ; mvp_cx := false ; mvp_ux := false |}.
+Class mvp_hxf := { mvp_hx : bool ; mvp_kx : bool ; mvp_cx : bool ; mvp_ux : bool ; mvp_sx : bool }.
+#[global] Instance mvp_hx_off : mvp_hxf | 100 := {| mvp_hx := false ; mvp_kx := false ; mvp_cx := false ; mvp_ux := false ; mvp_sx := false |}.
+Definition mvp_hx_on : mvp_hxf := {| mvp_hx := true ; mvp_kx := false ; mvp_cx := false ; mvp_ux := false ; mvp_sx := false |}.
+Definition mvp_hkx_on : mvp_hxf := {| mvp_hx := true ; mvp_kx := true ; mvp_cx := false ; mvp_ux := false ; mvp_sx := false |}.
 (** Run 26 (coordinator ruling 1, C3): a third switch [mvp_cx], read by the
     compiler ([mvp_lam_capb], [mvp_ref_idx_x], the lambda arm of
     [mvp_inner_caps]) and by the lambda copy-reference check
@@ -676,13 +676,21 @@ Definition mvp_hkx_on : mvp_hxf := {| mvp_hx := true ; mvp_kx := true ; mvp_cx :
     that variable as an index (binder type: the lambda's closed domain).
     Every earlier instance has [mvp_cx = false]; only the run 26 arm passes
     [mvp_hkcx_on]. *)
-Definition mvp_hkcx_on : mvp_hxf := {| mvp_hx := true ; mvp_kx := true ; mvp_cx := true ; mvp_ux := false |}.
+Definition mvp_hkcx_on : mvp_hxf := {| mvp_hx := true ; mvp_kx := true ; mvp_cx := true ; mvp_ux := false ; mvp_sx := false |}.
 (** Run 28 (coordinator ruling 2, S2): a fourth switch [mvp_ux]: at
     [mvp_ux] a container key argument may be a direct block occurrence
     under (possibly stacked) explicit lifts [tUp s s' X], read by the
     recogniser, the compiler and the copy gate.  Every earlier instance has
     [mvp_ux = false]; only the run 28 arm passes [mvp_hkcux_on]. *)
-Definition mvp_hkcux_on : mvp_hxf := {| mvp_hx := true ; mvp_kx := true ; mvp_cx := true ; mvp_ux := true |}.
+Definition mvp_hkcux_on : mvp_hxf := {| mvp_hx := true ; mvp_kx := true ; mvp_cx := true ; mvp_ux := true ; mvp_sx := false |}.
+(** Run 30 (S2): a fifth switch [mvp_sx], read only through [mvp_ssw]
+    below (so only together with [mvp_kx] and [mvp_ux]): at [mvp_ssw] a
+    fixed copy field whose key-specialised type is a lifted reference to the
+    target ([tUp .. (tInd target ..)]) is compiled at the body of the lift,
+    and a container argument may be such a lifted reference.  Every earlier
+    instance, [mvp_hkcux_on] included, has [mvp_sx = false], so the run 29
+    arm is unchanged; only the run 30 arm passes [mvp_hkcusx_on]. *)
+Definition mvp_hkcusx_on : mvp_hxf := {| mvp_hx := true ; mvp_kx := true ; mvp_cx := true ; mvp_ux := true ; mvp_sx := true |}.
 
 (** Run 21: the key arguments of an occurrence that mentions the block,
     each one recognised by [mvp_key_arg_x] or free of the block (possibly
@@ -1144,6 +1152,10 @@ Proof. intros h. exact (mvp_iocc_of_r9 _ _ _ (nested_occ_iocc_r9 _ _ _ h)). Qed.
 (** Run 29: the switch of the widened recogniser (a constant, so that
     [_ && _] patterns in proofs about the compiler do not see it). *)
 Definition mvp_sw : bool := mvp_kx && mvp_ux.
+(** Run 30: the switch of S2 (lifted references in copy fields), a constant
+    for the same reason; an explicit [if], [mvp_sx] is read only at
+    [mvp_sw]. *)
+Definition mvp_ssw : bool := if mvp_sw then mvp_sx else false.
 
 End KX.
 

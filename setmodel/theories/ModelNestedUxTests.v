@@ -103,4 +103,85 @@ Module ModelNestedUxTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     - vm_cast_no_check (@eq_refl _ [(false, false); (false, false)]).
     - vm_cast_no_check (@eq_refl _ false).
   Qed.
+  (** Run 30 (S2): a container argument that is a lifted direct occurrence
+      of the block, [up_pair (tUp Set Type1 nat) (tUp Set Type1 U)] with
+      [U : Set] a body of the block.  The copy of the container has the field
+      [U] itself (the body of the lift) at the sort [Set].
+      [r30_blk_s s F] is
+      [Tree : s := leaf | node (c : F) with U : Set := mku | su (u : U)]. *)
+  Definition r30_blk_s (s : Sort.t) (F : term) := nested_declaration_block nm_source Monomorphic_ctx []
+   [{| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := s;
+       nbv_elimination := IntoAny; nbv_relevance := Relevant;
+       nbv_constructors := [("leaf", ncv_result []);
+         ("node", ncv_argument nm_name s s (nfv_constant F) (ncv_result []))] |}; k1_u_view] [].
+  Definition r30_blk := r30_blk_s Sort.type1.
+  (** [ubox (A : Set) : Type1 := mkub (a : tUp Set Type1 A)]: the lift is in
+      the container; [up_pair2 (A : Type2) : Type2 := mkp2 (a : A)]. *)
+  Definition r30_ubox_name : kername := (MPfile [], "ubox").
+  Definition r30_ubox_block := nested_declaration_block r30_ubox_name Monomorphic_ctx
+    [{| nb_name := nm_name; nb_sort := Sort.type1; nb_type := tSort Sort.type0 |}]
+    [{| nbv_name := "ubox"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type1;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("mkub", ncv_argument nm_name Sort.type1 Sort.type1
+          (nfv_constant (tUp Sort.type0 Sort.type1 (tRel 0))) (ncv_result [tRel 1]))] |}] [].
+  Definition r30_pair2_name : kername := (MPfile [], "up_pair2").
+  Definition r30_pair2_block := nested_declaration_block r30_pair2_name Monomorphic_ctx
+    [{| nb_name := nm_name; nb_sort := Sort.super e4_type2; nb_type := tSort e4_type2 |}]
+    [{| nbv_name := "up_pair2"; nbv_captures := []; nbv_indices := []; nbv_sort := e4_type2;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("mkp2", ncv_argument nm_name e4_type2 e4_type2 (nfv_constant (tRel 0)) (ncv_result [tRel 1]))] |}] [].
+  Definition r30_env := (r30_pair2_name, InductiveDecl r30_pair2_block) :: (r30_ubox_name, InductiveDecl r30_ubox_block) :: up_env.
+  Definition r30_E md := (nm_source, InductiveDecl md) :: r30_env.
+  (** live gate, frozen run 29 gate, frozen run 27 gate *)
+  Definition r30_V md := (E.mvp_env_okb_n (orc := up_orc) [] (r30_E md), E.mvp_env_okb_n_r29 (orc := up_orc) [] (r30_E md),
+    E.mvp_env_okb_n_r27 (orc := up_orc) [] (r30_E md)).
+  Definition r30_tree := tInd (mkInd nm_source 0) [] [].
+  (** the lifted occurrence alone, under a second container, twice, and
+      next to a plain direct occurrence *)
+  Definition r30_A0 := r30_blk (up_pair up_nat (k1_up k1_u)).
+  Definition r30_A1 := r30_blk (up_pair up_nat (up_pair up_nat (k1_up k1_u))).
+  Definition r30_A4 := r30_blk (up_pair (k1_up k1_u) (k1_up k1_u)).
+  Definition r30_A5 := r30_blk (up_pair (k1_up k1_u) r30_tree).
+  (** the lift in the container only; stacked lifts; one lift over two levels *)
+  Definition r30_B0 := r30_blk (tInd (mkInd r30_ubox_name 0) [] [k1_u]).
+  Definition r30_B1 := r30_blk_s e4_type2 (tInd (mkInd r30_pair2_name 0) [] [tUp Sort.type1 e4_type2 (k1_up k1_u)]).
+  Definition r30_B2 := r30_blk_s e4_type2 (tInd (mkInd r30_pair2_name 0) [] [tUp Sort.type0 e4_type2 k1_u]).
+
+  Example r30_S2_accepted : map r30_V [r30_A0; r30_A1; r30_A4; r30_A5; r30_B0; r30_B1; r30_B2] =
+    [(true, false, false); (true, false, false); (true, false, false); (true, false, false);
+     (true, false, false); (true, false, false); (true, false, false)].
+  Proof.
+    vm_cast_no_check (@eq_refl _ [(true, false, false); (true, false, false); (true, false, false); (true, false, false);
+      (true, false, false); (true, false, false); (true, false, false)]).
+  Qed.
+
+  (** Switch off: the run 29 arm (the same arm at [mvp_hkcux_on]) refuses. *)
+  Example r30_S2_switch_off : map (E.mvp_nested_fu_okb (orc := up_orc) [] r30_env nm_source)
+    [r30_A0; r30_A1; r30_A4; r30_A5; r30_B0; r30_B1; r30_B2] = [false; false; false; false; false; false; false].
+  Proof. vm_cast_no_check (@eq_refl _ [false; false; false; false; false; false; false]). Qed.
+
+  (** Refused neighbours: the body of the lift is not a direct occurrence
+      ([list U]); the target sort of the lift is not the sort of the container
+      field ([Set], and [Type2] for a parameter at [Type1]); the source sort
+      of the lift is not the sort of [U] ([Prop], [Type1]); a lift refused by
+      the oracle inside a stack. *)
+  Definition r30_N1 := r30_blk (up_pair up_nat (k1_up (k1_list k1_u))).
+  Definition r30_N2 := r30_blk (up_pair up_nat (tUp Sort.type0 Sort.type0 k1_u)).
+  Definition r30_N3 := r30_blk (up_pair up_nat (tUp Sort.type1 e4_type2 (k1_up k1_u))).
+  Definition r30_N4 := r30_blk (up_pair up_nat (tUp Sort.sProp Sort.type1 k1_u)).
+  Definition r30_N5 := r30_blk (up_pair up_nat (tUp Sort.type1 Sort.type1 k1_u)).
+  Definition r30_N6 := r30_blk (up_pair up_nat (tUp Sort.type0 Sort.type1 (tUp Sort.type1 Sort.type0 k1_u))).
+
+  Example r30_S2_neighbours_refused :
+    map (fun md => E.mvp_env_okb_n (orc := up_orc) [] (r30_E md)) [r30_N1; r30_N2; r30_N3; r30_N4; r30_N5; r30_N6] =
+    [false; false; false; false; false; false].
+  Proof. vm_cast_no_check (@eq_refl _ [false; false; false; false; false; false]). Qed.
+
+  (** The syntactic pretest of the arm ([mvp_s2_preb]): it holds as soon as
+      a lift occurs in the block or in the environment, and fails on the
+      run 29 neighbours, whose refusal does not pay for the run 30 arm. *)
+  Example r30_S2_pretest :
+    (mvp_s2_preb r30_env r30_A0, mvp_s2_preb r30_env r30_B0, mvp_s2_preb up_env r30_A0,
+     mvp_s2_preb r29_env r29_N3, mvp_s2_preb r29_env r29_N5) = (true, true, true, false, false).
+  Proof. vm_cast_no_check (@eq_refl _ (true, true, true, false, false)). Qed.
 End ModelNestedUxTests.

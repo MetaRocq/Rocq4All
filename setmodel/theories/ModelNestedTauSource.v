@@ -1446,7 +1446,7 @@ Qed.
 Lemma tau_lamn_of_spec ue (hue : mvp_ue_ok ue (global_levels univs)) capsk Δ a T :
   mvp_clamn_spec ue rest tg md capsk Δ a T -> tau_lamn Σt tg mt ue (#|Δ| + #|capsk|) a T.
 Proof.
- induction 1 as [Δ j bd idx hne hb hidx hinst|Δ na na' sA sS A B t T' hrel hcu hfree hcl hck hr hsp heq hB hT' _ IH
+ induction 1 as [Δ j bd idx hb hidx hinst|Δ na na' sA sS A B t T' hrel hcu hfree hcl hck hr hsp heq hB hT' _ IH
                 |Δ s1 s2 A hu h1 h2 _ IH].
  3:{ move: h1 h2 => /andP [h1 _] /andP [h2 _]. exact (tau_lamn_up Σt tg mt ue _ s1 s2 A hu h1 h2 IH). }
  - have hc := mvp_compile_original_body (ft:=ft) (hxf:=hxf) rest kn tg md j bd hb.
@@ -1574,7 +1574,12 @@ Proof.
  intros hpb h. split; [exact hpb|]. move: h. rewrite mvp_arg_capb_orb.
  destruct (mvp_arg_r14_capb ue rest tg md kn capsk ui a p) eqn:h14 => /= h.
  - left. exact (tau_arg_r14_of_capb ue hue capsk ui a p hpb h14).
- - right. move: h. rewrite mvp_hole_x_mb_orb. move/orP => [h|h].
+ - move/orP: h => [h|h].
+   2:{ (* Run 30 (S2): a lifted direct occurrence is the telescope form
+          with no binder *)
+       left. right; right; right; right; right; left.
+       refine (tau_lamn_of_spec ue hue capsk [] a _ _). eapply mvp_s2_arg_mb_spec. exact h. }
+   right. move: h. rewrite mvp_hole_x_mb_orb. move/orP => [h|h].
    + left. exact (tau_hole_of_mb #|capsk| ui a p h).
    + right. move/andP: h => [_ /orP [h|/andP [_ h]]].
      * left. exact (tau_hole_p_of_mb capsk ui a p h).
@@ -1998,6 +2003,8 @@ Proof.
   move: hp. rewrite /mvp_arg_c einn. cbv beta iota. rewrite ho0k mvp_arg_capb_orb /mvp_arg_r14_capb.
   destruct (mvp_inner_view_inv _ _ _ _ _ _ einn) as [(-> & _ & _)|(-> & _ & hcn1 & na & sA & sS & A & B & ->)].
   - cbn [mvp_rewrap]. intros hp.
+    (* Run 30 (S2): the argument is not a lift *)
+    apply orb_prop in hp as [hp|hp]; [|exfalso; have hnu := mvp_s2_arg_mb_noup _ _ _ _ _ _ _ _ hp; discriminate hnu].
     apply orb_prop in hp as [hp|hp]; [|exfalso; refine (tau_hole_x_not_copy _ _ _ _ _ _ _ hp _ eq_refl); lia].
     apply orb_prop in hp as [hp|hp]; [|exfalso; move: hp; by rewrite /mvp_lamccopyref_arg_mb].
     move: hp. rewrite /mvp_arg_r10_capb. intros hp. apply orb_prop in hp as [hp|hp].
@@ -2025,6 +2032,8 @@ Proof.
         exact (eqb_eq _ _ hc).
   - destruct (tau_abstract_lam (mvp_occ_captures rest q (tInd ind0 u args)) q na sA sS A B (tInd ind1 u1 args1)) as (B' & t'' & eab).
     rewrite /mvp_arg_old eab. cbn [nested_map_names mvp_rewrap]. intros hp.
+    (* Run 30 (S2): the argument is not a lift *)
+    apply orb_prop in hp as [hp|hp]; [|exfalso; have hnu := mvp_s2_arg_mb_noup _ _ _ _ _ _ _ _ hp; discriminate hnu].
     apply orb_prop in hp as [hp|hp]; [|exfalso; refine (tau_hole_x_not_lamcopy _ _ _ _ _ _ _ _ _ _ _ _ hp _ eq_refl); lia].
     apply orb_prop in hp as [hp|hp].
     + move: hp. rewrite /mvp_arg_r10_capb. intros hp. apply orb_prop in hp as [hp|hp]; [|exfalso; move: hp; by rewrite /mvp_ccopyref_arg_mb].

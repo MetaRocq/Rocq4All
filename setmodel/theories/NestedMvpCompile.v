@@ -169,6 +169,71 @@ Proof. rewrite /mvp_sw /mvp_inner_x_b /mvp_inner_occ_b /mvp_lam_inner_occ_b. by 
 
 End KXH.
 
+(** Run 30 (loose end of run 29): the frozen compiler texts ([_s4] and
+    earlier) read the dispatchers [_h].  At every flag instance other than
+    [mvp_hkcux_on] the switch is [false] and each dispatcher IS the old
+    recogniser; the proofs evaluate the switch and the three-line
+    dispatchers only.  So at these instances a frozen text reads, at every
+    occurrence of a dispatcher, the recogniser it read before run 29. *)
+Lemma mvp_sw_hx_off : @mvp_sw mvp_hx_off = false. Proof. reflexivity. Qed.
+Lemma mvp_sw_hx_on : @mvp_sw mvp_hx_on = false. Proof. reflexivity. Qed.
+Lemma mvp_sw_hkx_on : @mvp_sw mvp_hkx_on = false. Proof. reflexivity. Qed.
+Lemma mvp_sw_hkcx_on : @mvp_sw mvp_hkcx_on = false. Proof. reflexivity. Qed.
+Lemma mvp_sw_hkcux_on : @mvp_sw mvp_hkcux_on = true. Proof. reflexivity. Qed.
+Lemma mvp_sw_hkcusx_on : @mvp_sw mvp_hkcusx_on = true. Proof. reflexivity. Qed.
+(** Run 30: the S2 switch is off at every instance of run 29 and before,
+    [mvp_hkcux_on] included, and on only at [mvp_hkcusx_on]. *)
+Lemma mvp_ssw_hx_off : @mvp_ssw mvp_hx_off = false. Proof. reflexivity. Qed.
+Lemma mvp_ssw_hx_on : @mvp_ssw mvp_hx_on = false. Proof. reflexivity. Qed.
+Lemma mvp_ssw_hkx_on : @mvp_ssw mvp_hkx_on = false. Proof. reflexivity. Qed.
+Lemma mvp_ssw_hkcx_on : @mvp_ssw mvp_hkcx_on = false. Proof. reflexivity. Qed.
+Lemma mvp_ssw_hkcux_on : @mvp_ssw mvp_hkcux_on = false. Proof. reflexivity. Qed.
+Lemma mvp_ssw_hkcusx_on : @mvp_ssw mvp_hkcusx_on = true. Proof. reflexivity. Qed.
+Lemma mvp_ssw_sw {hxf : mvp_hxf} : mvp_sw = false -> mvp_ssw = false.
+Proof. rewrite /mvp_ssw. intros ->. reflexivity. Qed.
+
+Lemma mvp_inner_occ_b_false Σ kn a : mvp_inner_occ_b false Σ kn a = mvp_inner_occ Σ kn a.
+Proof. reflexivity. Qed.
+Lemma mvp_lam_inner_occ_b_false Σ kn a : mvp_lam_inner_occ_b false Σ kn a = mvp_lam_inner_occ Σ kn a.
+Proof. reflexivity. Qed.
+Lemma mvp_inner_x_b_false Σ kn a : mvp_inner_x_b false Σ kn a = mvp_inner_x Σ kn a.
+Proof. reflexivity. Qed.
+
+Section KXHsw.
+Context {hxf : mvp_hxf} (hsw : mvp_sw = false).
+Lemma mvp_inner_occ_h_sw Σ kn a : mvp_inner_occ_h Σ kn a = mvp_inner_occ Σ kn a.
+Proof. rewrite hsw. reflexivity. Qed.
+Lemma mvp_lam_inner_occ_h_sw Σ kn a : mvp_lam_inner_occ_h Σ kn a = mvp_lam_inner_occ Σ kn a.
+Proof. rewrite hsw. reflexivity. Qed.
+Lemma mvp_inner_x_h_sw Σ kn a : mvp_inner_x_h Σ kn a = mvp_inner_x Σ kn a.
+Proof. rewrite hsw. reflexivity. Qed.
+End KXHsw.
+
+Lemma mvp_inner_occ_h_hx_off Σ kn a : mvp_inner_occ_b (@mvp_sw mvp_hx_off) Σ kn a = mvp_inner_occ Σ kn a.
+Proof. exact (mvp_inner_occ_h_sw mvp_sw_hx_off Σ kn a). Qed.
+Lemma mvp_inner_occ_h_hx_on Σ kn a : mvp_inner_occ_b (@mvp_sw mvp_hx_on) Σ kn a = mvp_inner_occ Σ kn a.
+Proof. exact (mvp_inner_occ_h_sw mvp_sw_hx_on Σ kn a). Qed.
+Lemma mvp_inner_occ_h_hkx_on Σ kn a : mvp_inner_occ_b (@mvp_sw mvp_hkx_on) Σ kn a = mvp_inner_occ Σ kn a.
+Proof. exact (mvp_inner_occ_h_sw mvp_sw_hkx_on Σ kn a). Qed.
+Lemma mvp_inner_occ_h_hkcx_on Σ kn a : mvp_inner_occ_b (@mvp_sw mvp_hkcx_on) Σ kn a = mvp_inner_occ Σ kn a.
+Proof. exact (mvp_inner_occ_h_sw mvp_sw_hkcx_on Σ kn a). Qed.
+Lemma mvp_lam_inner_occ_h_hx_off Σ kn a : mvp_lam_inner_occ_b (@mvp_sw mvp_hx_off) Σ kn a = mvp_lam_inner_occ Σ kn a.
+Proof. exact (mvp_lam_inner_occ_h_sw mvp_sw_hx_off Σ kn a). Qed.
+Lemma mvp_lam_inner_occ_h_hx_on Σ kn a : mvp_lam_inner_occ_b (@mvp_sw mvp_hx_on) Σ kn a = mvp_lam_inner_occ Σ kn a.
+Proof. exact (mvp_lam_inner_occ_h_sw mvp_sw_hx_on Σ kn a). Qed.
+Lemma mvp_lam_inner_occ_h_hkx_on Σ kn a : mvp_lam_inner_occ_b (@mvp_sw mvp_hkx_on) Σ kn a = mvp_lam_inner_occ Σ kn a.
+Proof. exact (mvp_lam_inner_occ_h_sw mvp_sw_hkx_on Σ kn a). Qed.
+Lemma mvp_lam_inner_occ_h_hkcx_on Σ kn a : mvp_lam_inner_occ_b (@mvp_sw mvp_hkcx_on) Σ kn a = mvp_lam_inner_occ Σ kn a.
+Proof. exact (mvp_lam_inner_occ_h_sw mvp_sw_hkcx_on Σ kn a). Qed.
+Lemma mvp_inner_x_h_hx_off Σ kn a : mvp_inner_x_b (@mvp_sw mvp_hx_off) Σ kn a = mvp_inner_x Σ kn a.
+Proof. exact (mvp_inner_x_h_sw mvp_sw_hx_off Σ kn a). Qed.
+Lemma mvp_inner_x_h_hx_on Σ kn a : mvp_inner_x_b (@mvp_sw mvp_hx_on) Σ kn a = mvp_inner_x Σ kn a.
+Proof. exact (mvp_inner_x_h_sw mvp_sw_hx_on Σ kn a). Qed.
+Lemma mvp_inner_x_h_hkx_on Σ kn a : mvp_inner_x_b (@mvp_sw mvp_hkx_on) Σ kn a = mvp_inner_x Σ kn a.
+Proof. exact (mvp_inner_x_h_sw mvp_sw_hkx_on Σ kn a). Qed.
+Lemma mvp_inner_x_h_hkcx_on Σ kn a : mvp_inner_x_b (@mvp_sw mvp_hkcx_on) Σ kn a = mvp_inner_x Σ kn a.
+Proof. exact (mvp_inner_x_h_sw mvp_sw_hkcx_on Σ kn a). Qed.
+
 (** The canonical parameter references at depth [depth] (as
     [ModelNestedContainerRealization.container_args]). *)
 Definition mvp_params_at (n depth : nat) : list term := map (fun p => tRel (depth + (n - S p))) (seq 0 n).
@@ -2948,7 +3013,61 @@ Proof. rewrite /mvp_view_c. destruct mvp_inner_keys; [reflexivity|apply mvp_view
 Lemma mvp_view_c_nil v : mvp_inner_keys = [] -> mvp_view_c v = v.
 Proof. by rewrite /mvp_view_c => ->. Qed.
 
-(** The run 15 copy field, frozen. *)
+(** Run 30 (S2): a container argument that is a lifted direct occurrence
+    ([tUp s1 s2 (tInd target ..)]).  A fixed copy field whose key-specialised
+    type is such a lifted reference to the target is read at the body of the
+    lifts, at the source sort of the innermost lift ([mvp_up_src]).  The
+    recogniser and the dispatchers are flag-free; the switch is an explicit
+    boolean, [mvp_ssw] at the call sites, and the new work is under the
+    [then] branch only. *)
+Definition mvp_up_ref (t : term) : bool :=
+  negb (mvp_noup t) &&
+  match mvp_strip_up t with tInd ind _ _ => ind.(inductive_mind) == target | _ => false end.
+
+Definition mvp_s2b (b : bool) (t : term) : bool := if b then mvp_up_ref t else false.
+
+Definition mvp_beta_or_b (b : bool) (t : term) : term :=
+  if b then (if mvp_up_ref t then mvp_strip_up t else mvp_beta_or target t) else mvp_beta_or target t.
+
+Definition mvp_beta_src_b (b : bool) (t : term) : option sort :=
+  if b then (if mvp_up_ref t then mvp_up_src t else mvp_beta_src target t) else mvp_beta_src target t.
+
+Lemma mvp_beta_or_b_false t : mvp_beta_or_b false t = mvp_beta_or target t.
+Proof. reflexivity. Qed.
+Lemma mvp_beta_src_b_false t : mvp_beta_src_b false t = mvp_beta_src target t.
+Proof. reflexivity. Qed.
+Lemma mvp_s2b_false t : mvp_s2b false t = false.
+Proof. reflexivity. Qed.
+
+Lemma mvp_beta_or_b_nos2 b t : mvp_s2b b t = false -> mvp_beta_or_b b t = mvp_beta_or target t.
+Proof. rewrite /mvp_s2b /mvp_beta_or_b. destruct b; [|reflexivity]. intros ->. reflexivity. Qed.
+Lemma mvp_beta_or_b_s2 b t : mvp_s2b b t = true -> mvp_beta_or_b b t = mvp_strip_up t.
+Proof. rewrite /mvp_s2b /mvp_beta_or_b. destruct b; [|discriminate]. intros ->. reflexivity. Qed.
+Lemma mvp_beta_src_b_nos2 b t : mvp_s2b b t = false -> mvp_beta_src_b b t = mvp_beta_src target t.
+Proof. rewrite /mvp_s2b /mvp_beta_src_b. destruct b; [|reflexivity]. intros ->. reflexivity. Qed.
+Lemma mvp_beta_src_b_s2 b t : mvp_s2b b t = true -> mvp_beta_src_b b t = mvp_up_src t.
+Proof. rewrite /mvp_s2b /mvp_beta_src_b. destruct b; [|discriminate]. intros ->. reflexivity. Qed.
+
+(** A lifted reference is no β-redex, and has a source sort. *)
+Lemma mvp_up_ref_noup t : mvp_up_ref t = true -> mvp_noup t = false.
+Proof. rewrite /mvp_up_ref. by destruct (mvp_noup t). Qed.
+Lemma mvp_s2b_noup b t : mvp_s2b b t = true -> mvp_noup t = false.
+Proof. destruct b; [exact (mvp_up_ref_noup t)|discriminate]. Qed.
+Lemma mvp_noup_beta t : mvp_noup t = false -> mvp_beta target t = None.
+Proof. by destruct t. Qed.
+Lemma mvp_noup_beta_src t : mvp_noup t = false -> mvp_beta_src target t = None.
+Proof. by destruct t. Qed.
+Lemma mvp_noup_up_src t : mvp_noup t = false -> exists s, mvp_up_src t = Some s.
+Proof. destruct t; try discriminate. intros _. cbn [mvp_up_src]. eexists; reflexivity. Qed.
+Lemma mvp_s2b_strip b t : mvp_s2b b t = true ->
+  exists ind u pars, mvp_strip_up t = tInd ind u pars /\ ind.(inductive_mind) = target.
+Proof.
+  destruct b; [|discriminate]. rewrite /mvp_s2b /mvp_up_ref. destruct (mvp_noup t); [discriminate|]. cbn [negb andb].
+  destruct (mvp_strip_up t); try discriminate. intros h. do 3 eexists. split; [reflexivity|]. exact (eqb_eq _ _ h).
+Qed.
+
+(** The run 15 copy field, frozen (run 30: with the S2 arm, which is the
+    run 15 text when the switch is off, see [mvp_beta_or_b_false]). *)
 Definition mvp_copy_field_m_r15 (C : kername) (cmd : mutual_inductive_body) (k : mvp_key) (m q : nat) (tc : term)
   : nested_field_view :=
   let n := cmd.(ind_npars) in
@@ -2962,7 +3081,7 @@ Definition mvp_copy_field_m_r15 (C : kername) (cmd : mutual_inductive_body) (k :
       (subst (List.rev k.2) q (subst_instance k.1.2 X)) (ref b (S q) idx)
   | mk_fixed =>
     (* G6 (A): a recognised β-field is read at its β-reduct *)
-    mvp_view_c (mvp_view_of_term target mvp_instance (mvp_beta_or target (subst (List.rev k.2) q (subst_instance k.1.2 tc))))
+    mvp_view_c (mvp_view_of_term target mvp_instance (mvp_beta_or_b mvp_ssw (subst (List.rev k.2) q (subst_instance k.1.2 tc))))
   end.
 
 (** Run 16: the fixed copy field.  A field the β recogniser reduces is read
@@ -2983,6 +3102,19 @@ Definition mvp_fix_red (t : term) : term :=
 Lemma mvp_fix_red_noentry t : mvp_ftcert t = None -> mvp_fix_red t = mvp_beta_or target t.
 Proof. rewrite /mvp_fix_red /mvp_beta_or => ->. by destruct mvp_beta. Qed.
 
+(** Run 30 (S2): the dispatcher of the live fixed field. *)
+Definition mvp_fix_red_b (b : bool) (t : term) : term :=
+  if b then (if mvp_up_ref t then mvp_strip_up t else mvp_fix_red t) else mvp_fix_red t.
+
+Lemma mvp_fix_red_b_false t : mvp_fix_red_b false t = mvp_fix_red t.
+Proof. reflexivity. Qed.
+Lemma mvp_fix_red_b_nos2 b t : mvp_s2b b t = false -> mvp_fix_red_b b t = mvp_fix_red t.
+Proof. rewrite /mvp_s2b /mvp_fix_red_b. destruct b; [|reflexivity]. intros ->. reflexivity. Qed.
+Lemma mvp_fix_red_b_s2 b t : mvp_s2b b t = true -> mvp_fix_red_b b t = mvp_strip_up t.
+Proof. rewrite /mvp_s2b /mvp_fix_red_b. destruct b; [|discriminate]. intros ->. reflexivity. Qed.
+Lemma mvp_fix_red_b_noentry b t : mvp_ftcert t = None -> mvp_fix_red_b b t = mvp_beta_or_b b t.
+Proof. intros h. rewrite /mvp_fix_red_b /mvp_beta_or_b (mvp_fix_red_noentry t h). reflexivity. Qed.
+
 Definition mvp_copy_field_m (C : kername) (cmd : mutual_inductive_body) (k : mvp_key) (m q : nat) (tc : term)
   : nested_field_view :=
   let n := cmd.(ind_npars) in
@@ -2996,7 +3128,7 @@ Definition mvp_copy_field_m (C : kername) (cmd : mutual_inductive_body) (k : mvp
       (subst (List.rev k.2) q (subst_instance k.1.2 X)) (ref b (S q) idx)
   | mk_fixed =>
     (* G6 (A): a recognised β-field is read at its β-reduct *)
-    mvp_view_c (mvp_view_of_term target mvp_instance (mvp_fix_red (subst (List.rev k.2) q (subst_instance k.1.2 tc))))
+    mvp_view_c (mvp_view_of_term target mvp_instance (mvp_fix_red_b mvp_ssw (subst (List.rev k.2) q (subst_instance k.1.2 tc))))
   end.
 
 (** Without an entry for the key-specialised field, the field is the run 15
@@ -3006,7 +3138,7 @@ Lemma mvp_copy_field_m_noentry C cmd k m q tc :
   mvp_copy_field_m C cmd k m q tc = mvp_copy_field_m_r15 C cmd k m q tc.
 Proof.
   intros h. rewrite /mvp_copy_field_m /mvp_copy_field_m_r15. destruct mvp_classify; try reflexivity.
-  by rewrite mvp_fix_red_noentry.
+  by rewrite mvp_fix_red_b_noentry.
 Qed.
 
 Definition mvp_copy_field (C : kername) (cmd : mutual_inductive_body) (k : mvp_key) (q : nat) (tc : term)
@@ -3056,7 +3188,7 @@ Definition mvp_copy_sort (C : kername) (cmd : mutual_inductive_body) (k : mvp_ke
     else Sort.sort_of_product (subst_instance k.1.2 s1) (mvp_key_sort k cmd (subst_instance k.1.2 s2))
   | mk_fixed =>
     (* E2 stage 3 (K1): the reduct of a lifted β-field lives at the source sort of the lift *)
-    match mvp_beta_src target (subst (List.rev k.2) q (subst_instance k.1.2 d.(decl_type))) with
+    match mvp_beta_src_b mvp_ssw (subst (List.rev k.2) q (subst_instance k.1.2 d.(decl_type))) with
     | Some b => b
     | None => d.(decl_sort)
     end
@@ -3145,13 +3277,13 @@ Proof.
 Qed.
 
 (** When the capture sort test holds for the key and no field is a lifted
-    β-field, nothing changes. *)
-Lemma mvp_copy_sorts_id C cmd k q T : mvp_cap_sorts_okb (mvp_key_caps k) k.1.2 cmd = true ->
+    β-field, nothing changes (run 30: with the S2 switch off). *)
+Lemma mvp_copy_sorts_id C cmd k q T : mvp_ssw = false -> mvp_cap_sorts_okb (mvp_key_caps k) k.1.2 cmd = true ->
   mvp_fields_noupb k q T ->
   mvp_copy_sorts C cmd k q T = T.
 Proof.
-  intros h. induction T as [|d T IH] in q |- *; cbn; [reflexivity|]. move=> /andP [h0 hT]. rewrite (IH _ hT). f_equal.
-  rewrite /mvp_copy_sort h. destruct (mvp_beta_src _ _); [discriminate|].
+  intros hsw h. induction T as [|d T IH] in q |- *; cbn; [reflexivity|]. move=> /andP [h0 hT]. rewrite (IH _ hT). f_equal.
+  rewrite /mvp_copy_sort h hsw mvp_beta_src_b_false. destruct (mvp_beta_src _ _); [discriminate|].
   destruct mvp_classify; rewrite ?mvp_key_sort_id //; apply mvp_set_sort_id.
 Qed.
 
@@ -3309,11 +3441,11 @@ Lemma mvp_fields_ext (f f' : nat -> term -> nested_field_view) q T res :
   (forall q t, f q t = f' q t) -> mvp_fields f q T res = mvp_fields f' q T res.
 Proof. intros h. induction T as [|d T IH] in q |- *; cbn; [reflexivity|]. now rewrite h IH. Qed.
 
-Lemma mvp_copy_field_ref C cmd k q tc : mvp_inner_keys = [] -> mvp_cap_sorts_okb (mvp_key_caps k) k.1.2 cmd = true ->
+Lemma mvp_copy_field_ref C cmd k q tc : mvp_ssw = false -> mvp_inner_keys = [] -> mvp_cap_sorts_okb (mvp_key_caps k) k.1.2 cmd = true ->
   mvp_copy_field C cmd k q tc = mvp_ref_copy_field C cmd k q tc.
 Proof.
-  intros hin h. rewrite /mvp_copy_field /mvp_ref_copy_field /mvp_copy_field_m /mvp_ref_copy_field_m.
-  destruct mvp_classify; rewrite ?(mvp_key_sort_id _ _ _ h) ?(mvp_view_c_nil _ hin) //.
+  intros hsw hin h. rewrite /mvp_copy_field /mvp_ref_copy_field /mvp_copy_field_m /mvp_ref_copy_field_m.
+  destruct mvp_classify; rewrite ?(mvp_key_sort_id _ _ _ h) ?(mvp_view_c_nil _ hin) ?hsw ?mvp_fix_red_b_false //.
 Qed.
 
 Lemma mvp_inst_sorts_types u T : map decl_type (mvp_inst_sorts u T) = map decl_type T.
@@ -3323,24 +3455,24 @@ Lemma mvp_fields_noupb_inst k q u T :
   mvp_fields_noupb k q (List.rev (mvp_inst_sorts u T)) = mvp_fields_noupb k q (List.rev T).
 Proof. apply mvp_fields_noupb_types. by rewrite !map_rev mvp_inst_sorts_types. Qed.
 
-Lemma mvp_copy_body_ref C cmd k b : mvp_inner_keys = [] -> mvp_cap_sorts_okb (mvp_key_caps k) k.1.2 cmd = true ->
+Lemma mvp_copy_body_ref C cmd k b : mvp_ssw = false -> mvp_inner_keys = [] -> mvp_cap_sorts_okb (mvp_key_caps k) k.1.2 cmd = true ->
   forallb (fun c => mvp_fields_noupb k 0 (List.rev c.(cstr_args))) b.(ind_ctors) ->
   mvp_copy_body C cmd k b = mvp_ref_copy_body C cmd k b.
 Proof.
-  intros hin h hn. rewrite /mvp_copy_body /mvp_ref_copy_body (mvp_key_sort_id _ _ _ h). f_equal.
-  apply map_ext_in. intros c hc. rewrite /mvp_copy_constructor /mvp_ref_copy_constructor (mvp_copy_sorts_id _ _ _ _ _ h).
+  intros hsw hin h hn. rewrite /mvp_copy_body /mvp_ref_copy_body (mvp_key_sort_id _ _ _ h). f_equal.
+  apply map_ext_in. intros c hc. rewrite /mvp_copy_constructor /mvp_ref_copy_constructor (mvp_copy_sorts_id _ _ _ _ _ hsw h).
   { rewrite mvp_fields_noupb_inst. exact (proj1 (forallb_forall _ _) hn c hc). }
-  f_equal. f_equal. apply mvp_fields_ext. intros q t. exact (mvp_copy_field_ref C cmd k q t hin h).
+  f_equal. f_equal. apply mvp_fields_ext. intros q t. exact (mvp_copy_field_ref C cmd k q t hsw hin h).
 Qed.
 
-Lemma mvp_copies_ref : mvp_inner_keys = [] ->
+Lemma mvp_copies_ref : mvp_ssw = false -> mvp_inner_keys = [] ->
   (forall k cmd, In k mvp_keys -> mvp_container k = Some cmd -> mvp_cap_sorts_okb (mvp_key_caps k) k.1.2 cmd = true) ->
   (forall k cmd, In k mvp_keys -> mvp_container k = Some cmd -> mvp_key_noupb k cmd) ->
   mvp_copies = mvp_ref_copies.
 Proof.
-  intros hin h hn. rewrite /mvp_copies /mvp_ref_copies. f_equal. apply map_ext_in. intros k hk.
+  intros hsw hin h hn. rewrite /mvp_copies /mvp_ref_copies. f_equal. apply map_ext_in. intros k hk.
   rewrite /mvp_copies_of /mvp_ref_copies_of. destruct (mvp_container k) as [cmd|] eqn:hc; [|reflexivity].
-  apply map_ext_in. intros b hb. apply (mvp_copy_body_ref _ _ _ _ hin (h k cmd hk hc)).
+  apply map_ext_in. intros b hb. apply (mvp_copy_body_ref _ _ _ _ hsw hin (h k cmd hk hc)).
   exact (proj1 (forallb_forall _ _) (hn k cmd hk hc) b hb).
 Qed.
 
@@ -3688,49 +3820,50 @@ Proof.
   apply map_ext_in => c hc. exact (mvp_original_constructor_eq_s2 b c hb hc).
 Qed.
 
-Lemma mvp_copy_fields_eq_s2 C cmd k T res : mvp_ftl = [] -> forall q, mvp_fields_nonewb k q T ->
+Lemma mvp_copy_fields_eq_s2 C cmd k T res : mvp_ssw = false -> mvp_ftl = [] -> forall q, mvp_fields_nonewb k q T ->
   mvp_fields (mvp_copy_field C cmd k) q (mvp_copy_sorts C cmd k q T) res =
   mvp_fields (mvp_copy_field_s2 C cmd k) q (mvp_copy_sorts_s2 C cmd k q T) res.
 Proof.
-  intros hft. induction T as [|d T IH]; intros q; [reflexivity|]. cbn [mvp_fields_nonewb]. move=> /andP [h0 hT].
+  intros hsw hft. induction T as [|d T IH]; intros q; [reflexivity|]. cbn [mvp_fields_nonewb]. move=> /andP [h0 hT].
   cbn [mvp_copy_sorts mvp_copy_sorts_s2 mvp_fields mvp_set_sort decl_name decl_sort decl_type]. rewrite (IH _ hT).
   have hb : mvp_beta_s2 target (subst (List.rev k.2) q (subst_instance k.1.2 d.(decl_type))) = None ->
             mvp_beta target (subst (List.rev k.2) q (subst_instance k.1.2 d.(decl_type))) = None.
   { intros e. rewrite e in h0. cbn in h0. by destruct (mvp_beta target _). }
   f_equal.
   - rewrite /mvp_copy_sort /mvp_copy_sort_s2. destruct mvp_classify; rewrite ?mvp_key_sort_eq_s2 ?mvp_key_caps_eq_s2 //.
+    rewrite hsw mvp_beta_src_b_false.
     destruct (mvp_beta_src target _) as [s|] eqn:es; [|reflexivity].
     destruct (mvp_beta_src_some _ _ _ es) as [e1 [t' e2]]. by rewrite (hb e1) in e2.
   - rewrite /mvp_copy_field /mvp_copy_field_s2 /mvp_copy_field_m /mvp_copy_field_m_s2. cbv zeta. rewrite -mvp_key_caps_eq_s2.
     destruct mvp_classify; rewrite -?mvp_base_eq_s2 -?mvp_key_sort_eq_s2 -?mvp_key_caps_eq_s2 //.
-    by rewrite (mvp_view_c_nil _ (mvp_inner_keys_nil mvp_src_r9_of_s2)) mvp_fix_red_noentry ?(mvp_beta_or_of_s2 _ _ hb) /mvp_ftcert ?hft.
+    by rewrite (mvp_view_c_nil _ (mvp_inner_keys_nil mvp_src_r9_of_s2)) hsw mvp_fix_red_b_false mvp_fix_red_noentry ?(mvp_beta_or_of_s2 _ _ hb) /mvp_ftcert ?hft.
 Qed.
 
-Lemma mvp_copy_body_eq_s2 C cmd k b : mvp_ftl = [] ->
+Lemma mvp_copy_body_eq_s2 C cmd k b : mvp_ssw = false -> mvp_ftl = [] ->
   forallb (fun c => mvp_fields_nonewb k 0 (List.rev c.(cstr_args))) b.(ind_ctors) ->
   mvp_copy_body C cmd k b = mvp_copy_body_s2 C cmd k b.
 Proof.
-  intros hft h. rewrite /mvp_copy_body /mvp_copy_body_s2 -mvp_key_caps_eq_s2 -mvp_key_sort_eq_s2. f_equal.
+  intros hsw hft h. rewrite /mvp_copy_body /mvp_copy_body_s2 -mvp_key_caps_eq_s2 -mvp_key_sort_eq_s2. f_equal.
   apply map_ext_in => c hc. rewrite /mvp_copy_constructor /mvp_copy_constructor_s2. cbv zeta.
-  rewrite -mvp_key_caps_eq_s2. f_equal. f_equal. apply mvp_copy_fields_eq_s2; [exact hft|].
+  rewrite -mvp_key_caps_eq_s2. f_equal. f_equal. apply mvp_copy_fields_eq_s2; [exact hsw|exact hft|].
   rewrite (mvp_fields_nonewb_types _ _ _ (List.rev c.(cstr_args))); [by rewrite !map_rev mvp_inst_sorts_types|].
   exact (proj1 (forallb_forall _ _) h c hc).
 Qed.
 
-Lemma mvp_copies_eq_s2 : mvp_ftl = [] ->
+Lemma mvp_copies_eq_s2 : mvp_ssw = false -> mvp_ftl = [] ->
   (forall k cmd, In k mvp_keys_s2 -> mvp_container k = Some cmd -> mvp_key_nonewb k cmd) ->
   mvp_copies = mvp_copies_s2.
 Proof.
-  intros hft hn. rewrite /mvp_copies /mvp_copies_s2 mvp_keys_eq_s2. f_equal. apply map_ext_in => k hk.
+  intros hsw hft hn. rewrite /mvp_copies /mvp_copies_s2 mvp_keys_eq_s2. f_equal. apply map_ext_in => k hk.
   rewrite /mvp_copies_of /mvp_copies_of_s2. destruct (mvp_container k) as [cmd|] eqn:hc; [|reflexivity].
-  apply map_ext_in => b hb. apply mvp_copy_body_eq_s2; [exact hft|]. exact (proj1 (forallb_forall _ _) (hn k cmd hk hc) b hb).
+  apply map_ext_in => b hb. apply mvp_copy_body_eq_s2; [exact hsw|exact hft|]. exact (proj1 (forallb_forall _ _) (hn k cmd hk hc) b hb).
 Qed.
 
 (** I2 (compiler): the compiled target is the previous one. *)
-Theorem mvp_compile_eq_s2 : mvp_ftl = [] ->
+Theorem mvp_compile_eq_s2 : mvp_ssw = false -> mvp_ftl = [] ->
   (forall k cmd, In k mvp_keys_s2 -> mvp_container k = Some cmd -> mvp_key_nonewb k cmd) ->
   mvp_compile = mvp_compile_s2.
-Proof. intros hft hn. by rewrite /mvp_compile /mvp_compile_s2 mvp_originals_eq_s2 (mvp_copies_eq_s2 hft hn). Qed.
+Proof. intros hsw hft hn. by rewrite /mvp_compile /mvp_compile_s2 mvp_originals_eq_s2 (mvp_copies_eq_s2 hsw hft hn). Qed.
 
 End K1Invariance.
 
@@ -4042,36 +4175,37 @@ Proof.
   apply map_ext_in => c hc. exact (mvp_original_constructor_eq_r9 b c hb hc).
 Qed.
 
-Lemma mvp_copy_fields_eq_r9 C cmd k T res : forall q,
+Lemma mvp_copy_fields_eq_r9 C cmd k T res : mvp_ssw = false -> forall q,
   mvp_fields (mvp_copy_field C cmd k) q (mvp_copy_sorts C cmd k q T) res =
   mvp_fields (mvp_copy_field_r9 C cmd k) q (mvp_copy_sorts_r9 C cmd k q T) res.
 Proof.
-  induction T as [|d T IH]; intros q; [reflexivity|].
+  intros hsw. induction T as [|d T IH]; intros q; [reflexivity|].
   cbn [mvp_copy_sorts mvp_copy_sorts_r9 mvp_fields mvp_set_sort decl_name decl_sort decl_type]. rewrite IH.
   f_equal.
-  - rewrite /mvp_copy_sort /mvp_copy_sort_r9. destruct mvp_classify; rewrite ?mvp_key_sort_eq_r9 ?mvp_key_caps_eq_r9 //.
+  - rewrite /mvp_copy_sort /mvp_copy_sort_r9. destruct mvp_classify; rewrite ?mvp_key_sort_eq_r9 ?mvp_key_caps_eq_r9 ?hsw ?mvp_beta_src_b_false //.
   - rewrite /mvp_copy_field /mvp_copy_field_r9 /mvp_copy_field_m /mvp_copy_field_m_r9. cbv zeta. rewrite -mvp_key_caps_eq_r9.
     destruct mvp_classify; rewrite -?mvp_base_eq_r9 -?mvp_key_sort_eq_r9 -?mvp_key_caps_eq_r9 //.
-    by rewrite (mvp_view_c_nil _ (mvp_inner_keys_nil mvp_src_r9_of_eq)).
+    by rewrite (mvp_view_c_nil _ (mvp_inner_keys_nil mvp_src_r9_of_eq)) hsw mvp_fix_red_b_false.
 Qed.
 
-Lemma mvp_copy_body_eq_r9 C cmd k b : mvp_copy_body C cmd k b = mvp_copy_body_r9 C cmd k b.
+Lemma mvp_copy_body_eq_r9 C cmd k b : mvp_ssw = false -> mvp_copy_body C cmd k b = mvp_copy_body_r9 C cmd k b.
 Proof.
-  rewrite /mvp_copy_body /mvp_copy_body_r9 -mvp_key_caps_eq_r9 -mvp_key_sort_eq_r9. f_equal.
+  intros hsw. rewrite /mvp_copy_body /mvp_copy_body_r9 -mvp_key_caps_eq_r9 -mvp_key_sort_eq_r9. f_equal.
   apply map_ext_in => c hc. rewrite /mvp_copy_constructor /mvp_copy_constructor_r9. cbv zeta.
-  rewrite -mvp_key_caps_eq_r9. f_equal. f_equal. apply mvp_copy_fields_eq_r9.
+  rewrite -mvp_key_caps_eq_r9. f_equal. f_equal. apply mvp_copy_fields_eq_r9. exact hsw.
 Qed.
 
-Lemma mvp_copies_eq_r9 : mvp_copies = mvp_copies_r9.
+Lemma mvp_copies_eq_r9 : mvp_ssw = false -> mvp_copies = mvp_copies_r9.
 Proof.
-  rewrite /mvp_copies /mvp_copies_r9 mvp_keys_eq_r9. f_equal. apply map_ext_in => k hk.
+  intros hsw. rewrite /mvp_copies /mvp_copies_r9 mvp_keys_eq_r9. f_equal. apply map_ext_in => k hk.
   rewrite /mvp_copies_of /mvp_copies_of_r9. destruct (mvp_container k) as [cmd|] eqn:hc; [|reflexivity].
-  apply map_ext_in => b hb. apply mvp_copy_body_eq_r9.
+  apply map_ext_in => b hb. apply mvp_copy_body_eq_r9. exact hsw.
 Qed.
 
-(** I2 (compiler): the compiled target is the previous one. *)
-Theorem mvp_compile_eq_r9 : mvp_compile = mvp_compile_r9.
-Proof. by rewrite /mvp_compile /mvp_compile_r9 mvp_originals_eq_r9 mvp_copies_eq_r9. Qed.
+(** I2 (compiler): the compiled target is the previous one (run 30: with the
+    S2 switch off, which holds whenever [mvp_ux = false]). *)
+Theorem mvp_compile_eq_r9 : mvp_ssw = false -> mvp_compile = mvp_compile_r9.
+Proof. intros hsw. by rewrite /mvp_compile /mvp_compile_r9 mvp_originals_eq_r9 (mvp_copies_eq_r9 hsw). Qed.
 
 End R9Invariance.
 
