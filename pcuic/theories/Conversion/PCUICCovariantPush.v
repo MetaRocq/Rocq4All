@@ -740,5 +740,54 @@ Proof.
  rewrite hlf context_assumptions_subst_telescope context_assumptions_subst_instance context_assumptions_rev. apply context_assumptions_length_bound.
 Qed.
 
+(** The coercion of a value of the block at the parameters alone: the own
+    occurrence case of the walk (TO_REVIEW note 177). *)
+
+Lemma no_body_assumptions (tel : context) :
+  All (fun d => decl_body d = None) tel -> context_assumptions tel = #|tel|.
+Proof.
+  induction 1 as [|[na b ty sd] tel e _ ih]; cbn in *; [reflexivity|]. subst b. cbn. lia.
+Qed.
+
+Lemma cov_tel_no_let i mdecl idecl v :
+  ind_cov i mdecl idecl = Some v ->
+  context_assumptions (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+  = #|mdecl.(ind_params) ,,, idecl.(ind_indices)|.
+Proof.
+  unfold ind_cov, ind_cov_movable. intro h.
+  destruct (eta_record idecl); [discriminate|].
+  destruct (isCoFinite _); [discriminate|].
+  destruct (ind_projs idecl); [|discriminate].
+  destruct (movable_tel [] _) eqn:hm; [|discriminate].
+  rewrite -(List.length_rev (_ ,,, _)).
+  exact (no_body_assumptions _ (movable_tel_no_let _ _ hm)).
+Qed.
+
+Lemma upI_pars_typed {Γ i mdecl idecl v u u' pars y} :
+  declared_inductive Σ i mdecl idecl -> ind_cov i mdecl idecl = Some v ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  cmp_universe_instance_cov Σ v u u' ->
+  #|pars| = #|mdecl.(ind_params)| ->
+  ctx_inst (typing Σ) Γ (ind_up_pars mdecl idecl u u' pars)
+    (List.rev (subst_instance u' mdecl.(ind_params))) ->
+  typing Σ Γ y (tInd i u pars) ->
+  typing Σ Γ (tUpI i u u' pars y) (tInd i u' (ind_up_pars mdecl idecl u u' pars)).
+Proof.
+  intros hd hv cu cu' hc hl hp hy.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hy) as [s hs].
+  destruct (PCUICAlphaAdmissible.inversion_tInd hs) as (mdecl0 & idecl0 & wfΓ & hd0 & _ & hci).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [-> ->].
+  assert (hni : idecl.(ind_indices) = []).
+  { pose proof (ctx_inst_length hci) as e. unfold ind_telescope in e.
+    rewrite context_assumptions_rev context_assumptions_subst_instance in e.
+    pose proof (cov_tel_no_let _ _ _ _ hv) as e2. rewrite context_assumptions_rev in e2.
+    rewrite e2 in e. unfold app_context in e. rewrite length_app in e.
+    destruct (ind_indices idecl); [reflexivity|cbn in e; lia]. }
+  unfold ind_up_pars.
+  eapply type_UpI; eauto.
+  - eapply type_Ind; eauto. unfold ind_up_pars, ind_up_args, ind_telescope in hp |- *. rewrite hni in hp |- *. unfold app_context in hp |- *. rewrite app_nil_l in hp |- *. exact hp.
+Qed.
+
 End CovariantPushWalk.
 End AbstractPositivity.
