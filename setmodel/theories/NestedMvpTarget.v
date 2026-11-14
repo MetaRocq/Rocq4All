@@ -5634,23 +5634,23 @@ Proof.
 Qed.
 
 (** G6b (v1 gate): accepted keys have no capture telescope. *)
-Lemma mvp_copy_okb_key_caps_nil Σ kn target md k cmd : mvp_copy_okb Σ kn target md ->
+Lemma mvp_copy_okb_key_caps_nil Σ kn target md k cmd : mvp_cx = false -> mvp_copy_okb Σ kn target md ->
   mvp_deps_okb Σ kn target md ->
   In k (mvp_keys Σ kn target md) -> mvp_container Σ k = Some cmd -> mvp_key_caps Σ kn target md k = [].
 Proof.
-  move/andP => [/forallb_forall h _] hdeps hk e. move: (h k hk). rewrite e /mvp_container_okb.
+  move=> hcx /andP [/forallb_forall h _] hdeps hk e. move: (h k hk). rewrite e /mvp_container_okb.
   move/andP => [/andP [/andP [/andP [/andP [/andP [_ ha] _] _] _] _] _].
-  apply mvp_key_caps_nil; [exact (mvp_deps_okb_simple _ _ _ _ hdeps)|]. exact (mvp_args_okb_rel_free _ _ _ _ _ _ ha).
+  apply mvp_key_caps_nil; [exact hcx|exact (mvp_deps_okb_simple _ _ _ _ hdeps)|]. exact (mvp_args_okb_rel_free _ _ _ _ _ _ ha).
 Qed.
 
 (** G6b (v1 gate): an accepted occurrence has no captures. *)
-Lemma mvp_copy_okb_capfree Σ kn target md g q t ind k : mvp_copy_okb Σ kn target md ->
+Lemma mvp_copy_okb_capfree Σ kn target md g q t ind k : mvp_cx = false -> mvp_copy_okb Σ kn target md ->
   mvp_deps_okb Σ kn target md ->
   In k (mvp_keys Σ kn target md) -> mvp_occurrence Σ kn target md g q t = Some (ind, k) ->
   mvp_occ_simpleb Σ q t ->
   mvp_occ_captures Σ q t = [] /\ mvp_key_caps Σ kn target md k = [].
 Proof.
-  intros hok hdeps hk ho hsimp. have [args [et [em hne]]] := mvp_occurrence_inv _ _ _ _ _ _ _ _ _ ho.
+  intros hcx hok hdeps hk ho hsimp. have [args [et [em hne]]] := mvp_occurrence_inv _ _ _ _ _ _ _ _ _ ho.
   have [hio _] := mvp_occurrence_some _ _ _ _ _ _ _ ho. rewrite et in hio.
   have hlu := mvp_iocc_lookup _ _ _ _ _ hio. rewrite em in hlu.
   destruct (lookup_global Σ k.1.1) as [[|cmd]|] eqn:hlk; try contradiction.
@@ -5659,7 +5659,7 @@ Proof.
   move/andP => [/andP [/andP [/andP [/andP [/andP [_ ha] _] _] _] _] _].
   have hno := mvp_args_okb_rel_free _ _ _ _ _ _ ha.
   split; [exact (mvp_occurrence_rel_free _ _ _ _ _ _ _ _ _ ho hsimp hno)|].
-  exact (mvp_key_caps_nil _ _ _ _ _ (mvp_deps_okb_simple _ _ _ _ hdeps) hno).
+  exact (mvp_key_caps_nil _ _ _ _ _ hcx (mvp_deps_okb_simple _ _ _ _ hdeps) hno).
 Qed.
 
 (** ** G6b: the capture-aware container checks
@@ -6116,12 +6116,12 @@ Proof.
 Qed.
 
 (** Likewise for the blocks of the closed gate (they have no captures). *)
-Corollary mvp_compile_closed_unchanged Σ kn target md : mvp_inner_keys Σ kn target md = [] ->
+Corollary mvp_compile_closed_unchanged Σ kn target md : mvp_cx = false -> mvp_inner_keys Σ kn target md = [] ->
   mvp_copy_okb Σ kn target md -> mvp_deps_okb Σ kn target md ->
   mvp_compile Σ kn target md = mvp_compile_ref Σ kn target md.
 Proof.
-  intros hin copy deps. apply mvp_compile_ref_eq; [exact hin| |exact (mvp_copy_okb_noup Σ kn target md copy)]. intros k cmd hk hcm.
-  rewrite (mvp_copy_okb_key_caps_nil Σ kn target md k cmd copy deps hk hcm). apply mvp_cap_sorts_okb_nil.
+  intros hcx hin copy deps. apply mvp_compile_ref_eq; [exact hin| |exact (mvp_copy_okb_noup Σ kn target md copy)]. intros k cmd hk hcm.
+  rewrite (mvp_copy_okb_key_caps_nil Σ kn target md k cmd hcx copy deps hk hcm). apply mvp_cap_sorts_okb_nil.
 Qed.
 
 Lemma mvp_copy_capb_spec Σ kn target md : mvp_copy_capb Σ kn target md = true ->
@@ -6144,13 +6144,13 @@ Proof.
 Qed.
 
 (** The closed gate implies the capture-aware checks (with no capture). *)
-Lemma mvp_copy_okb_capb Σ kn target md : mvp_copy_okb Σ kn target md -> mvp_deps_okb Σ kn target md ->
+Lemma mvp_copy_okb_capb Σ kn target md : mvp_cx = false -> mvp_copy_okb Σ kn target md -> mvp_deps_okb Σ kn target md ->
   mvp_copy_capb Σ kn target md.
 Proof.
-  intros hok hdeps. rewrite /mvp_copy_capb. apply/andP; split; [apply/andP; split|].
+  intros hcx hok hdeps. rewrite /mvp_copy_capb. apply/andP; split; [apply/andP; split|].
   - apply/forallb_forall => k hk. destruct (mvp_container Σ k) as [cmd|] eqn:e; [|reflexivity].
     apply mvp_container_capb_of_old.
-    rewrite /mvp_container_capb_at (mvp_copy_okb_key_caps_nil _ _ _ _ _ _ hok hdeps hk e).
+    rewrite /mvp_container_capb_at (mvp_copy_okb_key_caps_nil _ _ _ _ _ _ hcx hok hdeps hk e).
     move/andP: hok => [/forallb_forall h _]. move: (h k hk). rewrite e /mvp_container_okb.
     move/andP => [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7].
     have h7' := mvp_beta_key_okb_of_none None Σ target md _ _ _ _ _ (mvp_beta_key_okb_of_old None Σ target md (mvp_beta_alt None Σ target md kn [] k cmd) _ _ _ _ _ h7).
@@ -6161,7 +6161,7 @@ Proof.
     apply mvp_fields_caps_closedb_free. intros i d [ind k] hi ho. cbn in ho |- *.
     have hk := mvp_keys_complete Σ kn target md b c i d ind k hb hc hi ho.
     have hsimp := mvp_keys_simpleb_spec _ _ _ _ b c i d (ind, k) (mvp_deps_okb_simple _ _ _ _ hdeps) hb hc hi ho.
-    exact (proj1 (mvp_copy_okb_capfree _ _ _ _ _ _ _ _ _ hok hdeps hk ho hsimp)).
+    exact (proj1 (mvp_copy_okb_capfree _ _ _ _ _ _ _ _ _ hcx hok hdeps hk ho hsimp)).
 Qed.
 
 (** ** The former G0 checks imply the current ones (G1) *)

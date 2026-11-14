@@ -752,6 +752,9 @@ Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (g0 : genv) (hg0 : genv_ok g0) (gt : genv) (hgt : genv_ok gt)
   (caps : nat -> nat).
 Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+(* Run 26: the lambda case of [tau_inner_arg] reads the copy reference of a
+   capture-free lambda body; the C3 reading ([mvp_cx]) is not covered here. *)
+Context (hcx : NestedMvpIContainer.mvp_cx = false).
 Let mt := mvp_compile rest kn tg md.
 Let Σt := mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro.
 Let Σr := mk_global_env univs rest retro.
@@ -2142,7 +2145,7 @@ Proof.
     exact hr.
   - subst a.
     have hn0 : forall i, In i (mvp_occ_captures rest (S q) (tInd ind1 u1 args1)) -> exists i', i = S i'.
-    { intros [|i'] hi; [|by exists i']. exfalso. move: hcn. rewrite /mvp_lam_capb.
+    { intros [|i'] hi; [|by exists i']. exfalso. move: hcn. rewrite /mvp_lam_capb hcx /=.
       have -> : existsb (Nat.eqb 0) (mvp_occ_captures rest (S q) (tInd ind1 u1 args1)) = true
         by (apply existsb_exists; exists 0; split; [exact hi|reflexivity]).
       discriminate. }
@@ -2179,6 +2182,7 @@ Proof.
         injection hr as hr.
         have hii : In i (mvp_occ_captures rest (S q) (tInd ind1 u1 args1)) by (apply in_rev; exact (nth_error_In _ _ hi)).
         destruct (hn0 i hii) as [i' ->].
+        have hr1 : (S i' <? 1) = false by reflexivity. rewrite hr1 in hr. injection hr as hr.
         have er0 : mvp_cap_index occ (S i' - 1) = r := hr.
         have er : r = mvp_cap_index occ (S i' - 1) by lia. clear er0 hr.
         replace (S i' - 1) with i' in er by lia. subst r.
@@ -2193,7 +2197,10 @@ Proof.
         rewrite -e. apply csfit. rewrite nth_error_map hc. reflexivity. }
       destruct (IHt g (S q) (S #|occ|) (scons x Es) (scons x CE) (fun i => 1 + mvp_cap_index occ (i - 1)) ind1 u1 args1 k' Bs
         eq_refl hio ho0 hk'i hsa hcov' hl fit hγx hγcx icl csin hE2) as [hr].
-      exact hr.
+      have emap : mvp_ref_idx 1 occ (mvp_occ_captures rest (1 + q) (tInd ind1 u1 args1)) =
+        map (fun i => tRel (1 + mvp_cap_index occ (i - 1))) (List.rev (mvp_occ_captures rest (S q) (tInd ind1 u1 args1))).
+      { rewrite /mvp_ref_idx. apply map_ext_in => i hi. apply in_rev in hi. destruct (hn0 i hi) as [i' ->]. reflexivity. }
+      rewrite emap. exact hr.
 Qed.
 
 (** An inner occurrence read at depth [q'] in [E1] is the reference to its
