@@ -132,12 +132,16 @@ Inputs successfully resolved by the ordinary importer select the original
 translator, preserving its existing conditional round-trip guarantees. General
 source-translation and Lean read-back correctness for mutual blocks remain outside
 that proved fragment; `--explain`/`--back` therefore do not claim a mutual Lean
-round trip. Unsafe members, incompatible shared layouts, malformed inventories
-and unsupported nested-mutual source blocks are rejected or declined.
+round trip. Unsafe members, incompatible shared layouts and malformed inventories
+are rejected or declined. Container-style nesting across mutual families is
+supported: auxiliary recursors are validated against the actual container
+declarations and closed inside the primary mutual fixpoint, preserving the
+kernel’s same-block restriction on recursive arguments.
 
 `test_mutual_import.py` exercises two/three-member and polymorphic blocks,
-nonrecursive metadata, the original CSLib closure, open recursor equations,
-malformed inputs and public raw-environment replay. `pipeline/test_streaming.py`
+nonrecursive metadata, nested polymorphic Array/List families, the original
+CSLib closure, open recursor equations, malformed inputs and public
+raw-environment replay. `pipeline/test_streaming.py`
 compares batch and fused verdicts, diagnostics and output on those fixtures and
 late parse/reference failures.
 
@@ -145,11 +149,12 @@ The `MutualBelow.ndjson` fixture is the unmodified dependency closure of
 `Cslib.Mech.FunCallEval.EvalExpr.below` from CSLib
 `990e65a685bed413f43b139db900a36ad5322a10`, Lean 4.34.0 (SHA256
 `8236df30bdd7b5c5a9901077323297ce037a08b5a52bde66bf8dc0525544e1eb`).
-It now passes normal import/checking and raw replay. Rechecking the complete
-2.42 GB umbrella export still returns `DECLINED`: its first unsupported mutual
-block is nested (`Lean.Compiler.LCNF.Alt`, `FunDecl`, `Cases`, `Code`, with two
-auxiliary nested recursors). Supporting those layouts is a further translator
-extension; this integration does not claim full CSLib acceptance.
+It passes normal import/checking and raw replay. The resolver also accepts the
+four-family nested `Lean.Compiler.LCNF` block with its two container auxiliaries.
+Its dependency closure reaches the separate unsupported string-literal case,
+so this does not establish full CSLib acceptance. `NestedMutual.lean` supplies
+an independently exported example with five motives, three container auxiliaries,
+and open computation equations checked by both Lean and the public checker.
 
 Verdicts (stdout) and exit codes:
 
@@ -157,7 +162,7 @@ Verdicts (stdout) and exit codes:
 |---|---|---|
 | 0 | `ACCEPT` | the checker accepts the imported environment |
 | 1 | `REJECT` | the checker rejects it, or the translation finds the export ill-formed (`rejected: ...` on stderr) |
-| 2 | `DECLINED` | unsupported input (`declined: ...` on stderr: unsupported nested-mutual blocks or nested universe telescopes, string literals, ...), a file of the other dialect under `--rocq`/`--lean`, an unreadable file, an exhausted stack or memory |
+| 2 | `DECLINED` | unsupported input (`declined: ...` on stderr: unsupported shared layouts or nested universe telescopes, string literals, ...), a file of the other dialect under `--rocq`/`--lean`, an unreadable file, an exhausted stack or memory |
 | 2 | `PARSE ERROR` | the file parses in neither dialect |
 | 3 | usage | a bad command line |
 

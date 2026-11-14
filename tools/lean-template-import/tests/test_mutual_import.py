@@ -3,6 +3,7 @@
 import copy
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -48,7 +49,7 @@ def verify_counts(expected):
             assert count in fix_sizes, ('missing native recursor group', count, fix_sizes)
         names = {x['in']: x['str']['str'] for x in rows if 'in' in x and 'str' in x}
         recursors = [x['rconst'] for x in rows if 'rconst' in x
-                     and '"rec"' in names.get(x['rconst']['name'], '')]
+                     and re.search(r'"rec(?:_[0-9]+)?"', names.get(x['rconst']['name'], ''))]
         assert recursors and all(c['body'] is not None for c in recursors), 'temporary recursor signature escaped'
     return verify
 
@@ -117,7 +118,7 @@ mutate('wrong rule field count', lambda b: b['recs'][0]['rules'][0].update(nfiel
 mutate('duplicate rule', lambda b: b['recs'][0]['rules'].append(copy.deepcopy(b['recs'][0]['rules'][0])))
 mutate('missing rule', lambda b: b['recs'][0]['rules'].pop())
 mutate('unsupported unsafe mutual member', lambda b: b['types'][0].update(isUnsafe=True))
-mutate('unsupported nested mutual member', lambda b: b['types'][0].update(numNested=1), 2)
+mutate('inconsistent nested mutual metadata', lambda b: b['types'][0].update(numNested=1))
 sort_id = next(row['ie'] for row in BASE if 'sort' in row)
 mutate('ill-typed mutual recursor body',
        lambda b: b['recs'][0]['rules'][0].update(rhs=sort_id))
@@ -129,4 +130,34 @@ block = next(row['inductive'] for row in invalid
 block['types'][1]['all'] = []
 invalid.append({})
 run('parse error takes priority over a mutual resolution error', invalid, 2)
+# Genuine container nesting across two primary families, three auxiliary
+# recursors, and open computation equations for both Array and List helpers.
+run('polymorphic nested mutual Array/List recursors and open equations',
+    'NestedMutual.ndjson', 0, verify_counts([2]))
+nested_rows = [json.loads(s) for s in (HERE / 'NestedMutual.ndjson').read_text().splitlines()]
+
+
+def mutate_nested(label, change):
+    rows = copy.deepcopy(nested_rows)
+    block = next(x['inductive'] for x in rows if 'inductive' in x and len(x['inductive']['types']) > 1)
+    change(block)
+    run(label, rows, 1)
+
+
+mutate_nested('missing nested mutual auxiliary', lambda b: b['recs'].pop())
+mutate_nested('inconsistent nested mutual auxiliary counts', lambda b: b['types'][1].update(numNested=0))
+mutate_nested('oversized nested mutual count is rejected', lambda b: [t.update(numNested=10**100) for t in b['types']])
+mutate_nested('wrong nested mutual motive count', lambda b: b['recs'][0].update(numMotives=2))
+mutate_nested('wrong nested mutual total minor count', lambda b: b['recs'][0].update(numMinors=4))
+auxiliary_id = next(x['in'] for x in nested_rows if 'str' in x and x['str']['str'] == 'rec_1')
+
+
+def auxiliary(block):
+    return next(r for r in block['recs'] if r['name'] == auxiliary_id)
+
+
+mutate_nested('wrong container rule arity', lambda b: auxiliary(b)['rules'][0].update(nfields=99))
+mutate_nested('duplicate container rule', lambda b: auxiliary(b)['rules'].append(copy.deepcopy(auxiliary(b)['rules'][0])))
+nested_sort = next(row['ie'] for row in nested_rows if 'sort' in row)
+mutate_nested('ill-typed container recursor body', lambda b: auxiliary(b)['rules'][0].update(rhs=nested_sort))
 print(f'all {COUNT} mutual checks passed')

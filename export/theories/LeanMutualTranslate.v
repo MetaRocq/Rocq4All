@@ -9,8 +9,8 @@
     [LeanImport] selects this translator for mutual registries, and [LeanStream]
     resolves the same registry without retaining parsed records. Its output must
     pass the ordinary kernel checker. A general source-translation/Lean round-trip
-    theorem and recursive termination certification are not asserted here. Nested source mutual
-    blocks, parameter/universe layouts outside the supported shared form, and
+    theorem and recursive termination certification are not asserted here.
+    Parameter/universe layouts outside the supported shared form and
     unsafe declarations are refused. No recursor signature is emitted as an
     axiom. All translation recursion uses the existing partial fixpoint. *)
 From Stdlib Require Import List NArith Bool.
@@ -34,7 +34,6 @@ Fixpoint mutual_resolve_members st (types : list linductive_val) ctors : ires (r
  | [] => IOk (st,[])
  | i::rest =>
    ilet _ := r_unsafe (iv_isUnsafe i) in
-   if negb (N.eqb (iv_numNested i) 0) then IDecline "nested mutual source blocks" else
    ilet name := r_name st (iv_name i) in
    ilet st := reserve st name in
    let mine := filter (fun c => N.eqb (cv_induct c) (iv_name i)) ctors in
@@ -90,17 +89,32 @@ Definition mutual_resolve_block st types ctors recs : ires (rstate * list xind) 
  then IReject "mutual constructor owner mismatch" else
  ilet (st,members) := mutual_resolve_members st types ctors in
  ilet (st,rs) := r_nested_recs (st,[]) recs in
+ ilet first := hd_i members in
+ ilet source_first := hd_i types in
  let count := List.length members in
- let minors := fold_left (fun n i => n + List.length (xi_ctors i)) members 0 in
- if negb (Nat.eqb (List.length rs) count &&
+ let nested := List.length rs - count in
+ let total := count + nested in
+ let auxiliary_names := map (nested_rec_name (xi_name first)) (seq 1 nested) in
+ let auxiliary := filter (fun r => existsb (name_eqb (xrec_name r)) auxiliary_names) rs in
+ let minors := fold_left (fun n r => n + List.length (xrec_rules r)) rs 0 in
+ if negb (N.eqb (iv_numNested source_first) (N.of_nat nested) &&
+    forallb (fun i => N.eqb (iv_numNested i) (iv_numNested source_first)) types &&
+    (Nat.eqb nested 0 || xi_recursive first) &&
+    Nat.eqb (List.length rs) total &&
+    Nat.eqb (List.length auxiliary) nested &&
+    forallb (fun n => existsb (fun r => name_eqb (xrec_name r) n) auxiliary) auxiliary_names &&
+    forallb (fun r => Nat.eqb (xrec_nmotives r) total &&
+      Nat.eqb (xrec_nparams r) (xi_nparams first) &&
+      Nat.eqb (xrec_nminors r) minors) rs &&
     forallb (fun i => existsb (fun r => name_eqb (xrec_name r) (xi_name i ++ [NStr "rec"])%list &&
-      Nat.eqb (xrec_nmotives r) count && Nat.eqb (xrec_nparams r) (xi_nparams i) &&
-      Nat.eqb (xrec_nindices r) (xi_nindices i) && Nat.eqb (xrec_nminors r) minors &&
+      Nat.eqb (xrec_nindices r) (xi_nindices i) &&
       forallb2 (fun q c => name_eqb (xru_ctor q) (xk_name c) &&
         Nat.eqb (xru_nfields q) (xk_nfields c)) (xrec_rules r) (xi_ctors i)) rs) members)
  then IReject "mutual recursor inventory mismatch" else
  let members := map (fun i => mutual_with_recs i
-      (filter (fun r => name_eqb (xrec_name r) (xi_name i ++ [NStr "rec"])%list) rs)) members in
+      (filter (fun r => name_eqb (xrec_name r) (xi_name i ++ [NStr "rec"])%list ||
+        (name_eqb (xi_name i) (xi_name first) &&
+         existsb (name_eqb (xrec_name r)) auxiliary_names)) rs)) members in
  IOk (fold_left (fun st i => push_decl st (XDInd i)) members st,members).
 
 Fixpoint mutual_resolve_lines st groups lines : ires (rstate * list (list xind)) :=
@@ -215,7 +229,7 @@ Definition mutual_build_inductive st env uctx mask first members : M istate :=
 Definition mutual_fix_defs := native_mutual_definitions.
 
 Definition build_mutual_recursors (st : istate) (env : uenv) (uctx : universes_decl)
-    (mask : N) (i : xind) : M istate :=
+    (mask : N) (i : xind) (members : list xind) : M istate :=
   let main := kn_rec (nested_rec_name (xi_name i) 0) mask in
   let is_main := fun r => Kername.eqb (kn_rec (xrec_name r) mask) main in
   let rs := (filter is_main (xi_recs i) ++ filter (fun r => negb (is_main r)) (xi_recs i))%list in
@@ -228,14 +242,36 @@ Definition build_mutual_recursors (st : istate) (env : uenv) (uctx : universes_d
   if existsb (fun d => existsb (fun k => bad_self_reference k own (dbody d)) rec_keys) bodies
   then mdecline "universe-changing nested recursor call" else
   let group := combine rec_keys bodies in
-  let definitions := mutual_fix_defs group in
+  let primary_keys := map (fun m => kn_rec (xi_name m ++ [NStr "rec"])%list mask) members in
+  let primary := filter (fun kd => existsb (Kername.eqb (fst kd)) primary_keys) group in
+  let auxiliary := filter (fun kd => negb (existsb (Kername.eqb (fst kd)) primary_keys)) group in
+  (** Container majors belong to different inductive blocks. Close those
+      helpers inside the primary mutual fixpoint, preserving the kernel's
+      same-block restriction and leaving primary calls for simultaneous closure. *)
+  mlet primary := mlift (imap (fun kd =>
+    let '(k,d) := kd in
+    ilet body := fold_left (fun acc child =>
+      ilet body := acc in
+      if nested_occurs (fst child) body then
+        ilet helper := close_nested_rec (S (List.length auxiliary)) auxiliary child in
+        IOk (nested_replace (fst child) helper 0 body)
+      else IOk body) auxiliary (IOk (dbody d)) in
+    IOk (k, {| dname := dname d; dtype := dtype d; dbody := body; rarg := rarg d |})) primary) in
+  let definitions := mutual_fix_defs primary in
   mlet (_, st) := smap (fun st entry =>
     let '(j,(k,d)) := entry in
     let body := tFix definitions j in
     mlet body := annotate (st_globals st) [] body in
     mlet s := sort_of (st_globals st) [] (dtype d) in
     mret (tt, push st k (Env.ConstantDecl {| Env.cst_type := dtype d; Env.cst_body := Some body;
-      Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None; Env.cst_height := definition_height st (Some body) |}))) st (combine (seq 0 (List.length group)) group) in
+      Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None; Env.cst_height := definition_height st (Some body) |}))) st (combine (seq 0 (List.length primary)) primary) in
+  mlet (_, st) := smap (fun st kd =>
+    let '(k,d) := kd in
+    mlet body := mlift (close_nested_rec (S (List.length auxiliary)) auxiliary kd) in
+    mlet body := annotate (st_globals st) [] body in
+    mlet s := sort_of (st_globals st) [] (dtype d) in
+    mret (tt, push st k (Env.ConstantDecl {| Env.cst_type := dtype d; Env.cst_body := Some body;
+      Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None; Env.cst_height := definition_height st (Some body) |}))) st auxiliary in
   let st := set_busy st (fold_left (fun b k => KernameSet.remove k b) keys (st_busy st)) in
   mret (set_done st (fold_left (fun b k => KernameSet.add k b) keys (st_done st))).
 
@@ -282,7 +318,7 @@ Definition mutual_ensure st n mask : M istate :=
          if KernameMap.mem (kn_rec n mask) (st_globals st) then mret st
          else mreject "cyclic mutual recursor signature" else
        mlet (env,uctx) := mlift (universe_context (xrec_univs r) mask) in
-       build_mutual_recursors st env uctx mask (mutual_with_recs first (flat_map xi_recs members))
+       build_mutual_recursors st env uctx mask (mutual_with_recs first (flat_map xi_recs members)) members
      | _ =>
        let owner := kn (xi_name first) mask in
        if KernameSet.mem owner (st_busy st) then

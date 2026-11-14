@@ -838,7 +838,8 @@ its own universe parameters (`rec_major_ok`); projections occur in constants onl
 outside this ordinary-recursor read-back theorem. The production dispatcher
 (`LeanImport`) accepts supported shared-layout mutual blocks using native mutual
 fixpoints; the fused reader (`LeanStream`) is proved equal to that batch importer.
-Nested-mutual layouts remain unsupported. Successful ordinary resolution preserves
+Container-style nested mutuals retain primary mutual fixpoints and embed their
+validated container-recursion helpers. Successful ordinary resolution preserves
 the original importer (`LeanImport.import_ordinary`), so on admissible inputs the
 original ordinary translator is selected (`lean_admissible_ordinary`). Then the translation pushes
 each declaration at mask 0 and at every sort mask at which it is referred to

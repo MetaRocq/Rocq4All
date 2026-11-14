@@ -1082,3 +1082,48 @@ the default arithmetic/worker/entry regression groups, and 447,734 native
 arithmetic differential checks. The separately rerun focused mutual suite passes
 all 23 controls. Independent kernel checks cover 10 affected modules; the
 191-reference assumptions audit reports no added assumptions.
+
+### Container nesting in mutual imports (2026-11-14)
+
+PCUIC's nested positivity criterion is unchanged. The importer now validates
+shared nested counts, the complete primary/container recursor inventory, total
+motive/minor counts and the actual major-premise constructor rules. Auxiliary
+counts come from the supplied inventory before comparing source metadata, so an
+oversized claimed count cannot allocate an oversized helper-name list.
+
+The primary families remain one native mutual fixpoint. Container recursors are
+closed using the existing nested-recursion helper construction inside that
+fixpoint; independently exported helpers reference the completed primary block.
+This preserves the kernel restriction that mutual fixpoint arguments belong to
+one inductive block. It avoids mixing original families with Array/List majors
+in a single recursive group, without weakening the typing or guard interfaces.
+
+The genuine Lean 4.34.0 NestedMutual fixture has two polymorphic primary
+families, three Array/List auxiliaries, five motives and nine minors. Open
+constructor equations for both primary recursors and all three auxiliaries pass
+Lean and the public checker, with public raw-environment replay. The focused
+suite passes 32 positive/negative controls, including malformed inventories,
+incorrect container rules, an ill-typed helper and an oversized nested count;
+its output check also excludes escaped auxiliary signature axioms.
+
+The actual four-family/six-recursor Lean.Compiler.LCNF closure resolves with the
+new registry. Its import reaches the separate unsupported-string-literal path;
+this result does not establish kernel checking of that entire closure. All 13
+mutual groups in the pinned full CSLib export have consistent nested and
+recursor counts, including the 12-primary/9-auxiliary Cutsat group.
+
+The rebuilt main checker/round-trip proofs pass. Independent checking covers ten
+modules; the 191-reference assumptions audit reports no additional assumptions.
+
+Rechecking the same 2,422,584,798-byte umbrella export with the new importer
+reached its 600-second wall limit without a verdict (24-GiB address-space cap,
+memory-backed snapshot). This is a resource limit, not acceptance or rejection;
+the prior early nested-mutual decline no longer short-circuits registry
+resolution. Results and immutable checker metadata are saved externally under
+/home/rocq4lean/cslib-nested-mutual-20261114.
+
+Final validation passed: normal checker/export executables, full `make -C
+pipeline test` (zero runtime failures), 447734 native-arithmetic differential
+checks, 32 focused mutual controls and 347 exact batch/fused streaming
+comparisons. The independently checked ten affected modules and the
+191-reference assumptions audit also pass without added assumptions.
