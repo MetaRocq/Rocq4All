@@ -1165,7 +1165,9 @@ Proof using All.
   pose proof (hr3 := type_Conv _ _ _ _ _ _ hr2 hIl
                        (conv_Sym typing Σ Γ _ _ _ (conv_retarget cI hIl))).
   eapply conv_retarget; [|exact hl].
-  exact (conv_UpI _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hv hl2 hr3 eu eu' cargs ct).
+  exact (conv_UpI _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hv hl2 hr3
+           (cov_instance_variance_l _ _ _ _ _ hcov eu)
+           (cov_instance_variance_r _ _ _ _ _ hcov eu') cargs ct).
 Qed.
 
 (** ** Alpha equal well typed terms are convertible, with no hypothesis left

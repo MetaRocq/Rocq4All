@@ -995,8 +995,8 @@ Proof using All.
     have iht' := iht _ _ _ _ _ h.
     cbn [inst] in dL, dR', iht' |- *.
     eapply conv_UpI; [exact hd|exact hv|exact dL|exact dR'
-                      |apply cmp_universe_instance_refl; intro x; reflexivity
-                      |apply cmp_universe_instance_refl; intro x; reflexivity
+                      |eapply cov_instance_variance_l; [exact hcmp|apply cmp_universe_instance_refl; intro x; reflexivity]
+                      |eapply cov_instance_variance_r; [exact hcmp|apply cmp_universe_instance_refl; intro x; reflexivity]
                       | |exact iht'].
     revert ci. rw /ind_telescope.
     rw -{2}[subst_instance _ _](inst_closedn_ctx σ 0).

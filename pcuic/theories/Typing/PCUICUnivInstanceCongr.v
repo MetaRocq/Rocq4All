@@ -1004,10 +1004,12 @@ Proof using All.
     change ((tUpI i ui ui' args t)@[u'])
       with (tUpI i ui@[u'] ui'@[u'] (map (subst_instance u') args) t@[u']) in dR' |- *.
     change ((tInd i ui args)@[u]) with (tInd i ui@[u] (map (subst_instance u) args)) in iht'.
+    destruct (cmp_universe_instance_cov_length _ _ _ _ hcmp0) as [hl0 hl0'].
     eapply conv_UpI; [exact hd|exact hv|exact dL|exact dR'
-                      |now eapply subst_equal_inst_inst; [tc|]
-                      |now eapply subst_equal_inst_inst; [tc|]
+                      |apply cmp_instance_variance; [now intros ? ?|now rw subst_instance_instance_length|]
+                      |apply cmp_instance_variance; [now intros ? ?|now rw subst_instance_instance_length|]
                       |exact c|exact iht'].
+    all: now eapply subst_equal_inst_inst; [tc|].
 Qed.
 
 (** ** The congruence

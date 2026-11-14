@@ -16380,3 +16380,74 @@ the task named as a STOP.
 3. `index_ok` rejects an index containing a coercion. The test then
    reads more than the erasure, and the Template mirror `p_index_ok` stops
    being exact (rejected in 170.3).
+
+## 172. Option 2 of note 171: the coercion rules ignore Irrelevant universe positions (decided, to review, 2026-11-14)
+
+Implements the ruling on note 171. A position of the declared variance is
+compared as in phase 1's `cmp_universe_instance_variance`: Irrelevant by
+nothing, Covariant by `leq_universe`, Invariant by `eq_universe`. This
+matches Timany and Sozeau (C-Ind, Ind-Eq, Constr-Eq) and Rocq's
+`leq_constraint`/`eq_constraint` in kernel/uVars.ml.
+
+### 172.1 Changed statements (pcuic/theories/PCUICCumulativitySpec.v)
+
+`cmp_universe_variance_cov`, the per position comparison of `type_UpI`:
+
+Old:
+
+    | Variance.Covariant => leq u u'
+    | _ => eq u u'
+
+New:
+
+    | Variance.Irrelevant => True
+    | Variance.Covariant => leq u u'
+    | Variance.Invariant => eq u u'
+
+`conv_UpI` (and its two premises in both induction principles):
+
+Old:
+
+    cmp_universe_instance (eq_universe Σ) u w ->
+    cmp_universe_instance (eq_universe Σ) u' w' ->
+
+New:
+
+    cmp_universe_instance_variance (eq_universe Σ) v u w ->
+    cmp_universe_instance_variance (eq_universe Σ) v u' w' ->
+
+where `v` is the variance already bound by the premise `ind_cov ... = Some v`.
+
+`conv_upI_refl` (and both induction principles):
+
+Old:
+
+    cmp_universe_instance (eq_universe Σ) u u' ->
+
+New:
+
+    cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+
+### 172.2 Left unchanged, and why
+
+- `conv_upI_upI`, `conv_upI_construct`, `conv_upI_case`: none compares
+  universe instances; the versions with a different but irrelevantly equal
+  instance follow by `conv_UpI` and `conv_Construct_irr`.
+- `up_entry`, `up_tel`, `ind_up_args`, `ind_up_pars`, `cov_coerce`: they
+  build terms, they do not compare instances. A coercion they insert at an
+  Irrelevant position is now convertible with any other instance there,
+  which is what note 171's counterexample needs.
+- `eq_UpI` (PCUICEquality.v) keeps `cmp_universe_instance` on both
+  instances, as `eq_Ind` and `eq_Construct` keep it: syntactic equality
+  stays strict and the variance enters only through conversion. Strict
+  `eq_UpI` implies the new `conv_UpI` premise via `cmp_instance_variance`.
+- `ind_cov`, `ind_cov_variance`, `cov_field_ok`: the declared variance
+  check is unchanged; only the comparison under it changed.
+
+### 172.3 New helper lemmas
+
+- `cmp_universe_instance_cov_length`: a `cmp_universe_instance_cov`
+  comparison fixes both instance lengths to `#|v|`.
+- `cov_instance_variance_l`, `cov_instance_variance_r`: from the
+  `type_UpI` comparison and a strict instance equality, the variance
+  comparison of `conv_UpI`.

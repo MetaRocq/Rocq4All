@@ -623,7 +623,8 @@ Section Helpers.
     pose proof (lookup_agree_global_ext_constraints φ ext) as hs.
     match goal with h : cmp_universe_variance_cov _ _ ?v _ _ |- _ =>
       destruct v; cbn in h |- *;
-      first [ exact (eq_universe_subset _ _ _ _ hs h)
+      first [ exact I
+            | exact (eq_universe_subset _ _ _ _ hs h)
             | exact (leq_universe_subset _ _ _ _ hs h) ] end.
   Qed.
 

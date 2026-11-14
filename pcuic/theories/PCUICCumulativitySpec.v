@@ -1150,12 +1150,36 @@ Proof. unfold ind_cov. now destruct ind_cov_movable. Qed.
 
 Definition cmp_universe_variance_cov (eq leq : Universe.t -> Universe.t -> Prop) v u u' :=
   match v with
+  | Variance.Irrelevant => True
   | Variance.Covariant => leq u u'
-  | _ => eq u u'
+  | Variance.Invariant => eq u u'
   end.
 
 Definition cmp_universe_instance_cov `{checker_flags} (Σ : global_env_ext) v u u' :=
   Forall3 (cmp_universe_variance_cov (eq_universe Σ) (leq_universe Σ)) v u u'.
+
+Lemma cmp_universe_instance_cov_length `{checker_flags} (Σ : global_env_ext) v u u' :
+  cmp_universe_instance_cov Σ v u u' -> #|v| = #|u| /\ #|v| = #|u'|.
+Proof. induction 1; cbn; [auto|destruct IHForall3; split; congruence]. Qed.
+
+(** The two instances of a coercion have the variance's length, so an
+    equality of one of them with a third instance is an equality at the
+    variance (TO_REVIEW note 172). *)
+Lemma cov_instance_variance_l `{checker_flags} (Σ : global_env_ext) v u u' w :
+  cmp_universe_instance_cov Σ v u u' ->
+  cmp_universe_instance (eq_universe Σ) u w ->
+  cmp_universe_instance_variance (eq_universe Σ) v u w.
+Proof.
+  intros hc hw. apply cmp_instance_variance; [now intros ? ?|apply (cmp_universe_instance_cov_length _ _ _ _ hc)|exact hw].
+Qed.
+
+Lemma cov_instance_variance_r `{checker_flags} (Σ : global_env_ext) v u u' w' :
+  cmp_universe_instance_cov Σ v u u' ->
+  cmp_universe_instance (eq_universe Σ) u' w' ->
+  cmp_universe_instance_variance (eq_universe Σ) v u' w'.
+Proof.
+  intros hc hw. apply cmp_instance_variance; [now intros ? ?|apply (cmp_universe_instance_cov_length _ _ _ _ hc)|exact hw].
+Qed.
 
 (** The target argument of one telescope entry: [tyu] and [tyu'] are the
     entry's type in the telescope at the source and at the target instance,
@@ -1960,15 +1984,16 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
         : T
 
 (* The covariant coercion node (TO_REVIEW note 167).  Congruence: the
-   instances are compared by equality, the arguments along the source
+   instances are compared by equality except at the irrelevant positions,
+   which are not compared (TO_REVIEW notes 171, 172), the arguments along the source
    telescope, the bodies at the source node type. *)
 | conv_UpI : forall i u u' w w' args args' t t' T mdecl idecl v,
     declared_inductive Σ i mdecl idecl ->
     ind_cov i mdecl idecl = Some v ->
     typing Σ Γ (tUpI i u u' args t) T ->
     typing Σ Γ (tUpI i w w' args' t') T ->
-    cmp_universe_instance (eq_universe Σ) u w ->
-    cmp_universe_instance (eq_universe Σ) u' w' ->
+    cmp_universe_instance_variance (eq_universe Σ) v u w ->
+    cmp_universe_instance_variance (eq_universe Σ) v u' w' ->
     conv_ctx_inst (fun Γ t u A => Σ ;;; Γ ⊢ t =s u : A) Γ args args'
       (List.rev (ind_telescope mdecl idecl u)) ->
     Σ ;;; Γ ⊢ t =s t' : tInd i u args ->
@@ -1997,11 +2022,12 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
         =s tCase ci (case_down_predicate ci mdecl u u' args p) c
                     (case_down_branches ci mdecl idecl u u' args brs) : T
 
-(* A coercion between equal instances is the identity. *)
+(* A coercion between instances equal at the relevant positions is the
+   identity (TO_REVIEW note 172). *)
 | conv_upI_refl : forall i u u' args t mdecl idecl T v,
     declared_inductive Σ i mdecl idecl ->
     ind_cov i mdecl idecl = Some v ->
-    cmp_universe_instance (eq_universe Σ) u u' ->
+    cmp_universe_instance_variance (eq_universe Σ) v u u' ->
     typing Σ Γ (tUpI i u u' args t) T ->
     typing Σ Γ t T ->
     Σ ;;; Γ ⊢ tUpI i u u' args t =s t : T
@@ -2594,8 +2620,8 @@ Section ConvSpec0IndAll.
         ind_cov i mdecl idecl = Some v ->
         typing Σ Γ (tUpI i u u' args t) T ->
         typing Σ Γ (tUpI i w w' args' t') T ->
-        cmp_universe_instance (eq_universe Σ) u w ->
-        cmp_universe_instance (eq_universe Σ) u' w' ->
+        cmp_universe_instance_variance (eq_universe Σ) v u w ->
+        cmp_universe_instance_variance (eq_universe Σ) v u' w' ->
         conv_ctx_inst (convP ) Γ args args' (List.rev (ind_telescope mdecl idecl u)) ->
         convP Γ t t' (tInd i u args) ->
         P Γ (tUpI i u u' args t) (tUpI i w w' args' t') T) ->
@@ -2626,7 +2652,7 @@ Section ConvSpec0IndAll.
     (forall Γ i u u' args t mdecl idecl T v,
         declared_inductive Σ i mdecl idecl ->
         ind_cov i mdecl idecl = Some v ->
-        cmp_universe_instance (eq_universe Σ) u u' ->
+        cmp_universe_instance_variance (eq_universe Σ) v u u' ->
         typing Σ Γ (tUpI i u u' args t) T ->
         typing Σ Γ t T ->
         P Γ (tUpI i u u' args t) t T) ->
@@ -3556,8 +3582,8 @@ Section ConvSpec0Rect.
         (Hv : ind_cov i mdecl idecl = Some v)
         (Ht : typing Σ Γ (tUpI i u u' args t) T)
         (Ht' : typing Σ Γ (tUpI i w w' args' t') T)
-        (Hc : cmp_universe_instance (eq_universe Σ) u w)
-        (Hc' : cmp_universe_instance (eq_universe Σ) u' w')
+        (Hc : cmp_universe_instance_variance (eq_universe Σ) v u w)
+        (Hc' : cmp_universe_instance_variance (eq_universe Σ) v u' w')
         (Ha : conv_ctx_inst (fun Δ t u A => convS Δ  t u A) Γ args args'
                 (List.rev (ind_telescope mdecl idecl u)))
         (Hb : convS Γ t t' (tInd i u args)),
@@ -3588,7 +3614,7 @@ Section ConvSpec0Rect.
     (forall Γ i u u' args t mdecl idecl T v
         (Hd : declared_inductive Σ i mdecl idecl)
         (Hv : ind_cov i mdecl idecl = Some v)
-        (Hc : cmp_universe_instance (eq_universe Σ) u u')
+        (Hc : cmp_universe_instance_variance (eq_universe Σ) v u u')
         (Ht : typing Σ Γ (tUpI i u u' args t) T)
         (Ht' : typing Σ Γ t T),
         P _ _ _ _ (@conv_upI_refl cf gc typing Σ Γ i u u' args t mdecl idecl T v Hd Hv Hc Ht Ht')) ->

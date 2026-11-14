@@ -2052,8 +2052,8 @@ Section CombinedInd.
         ind_cov i mdecl idecl = Some v ->
         Σ ;;; Γ |- tUpI i u u' args t : T -> Ptyping Γ (tUpI i u u' args t) T ->
         Σ ;;; Γ |- tUpI i w w' args' t' : T -> Ptyping Γ (tUpI i w w' args' t') T ->
-        cmp_universe_instance (eq_universe Σ) u w ->
-        cmp_universe_instance (eq_universe Σ) u' w' ->
+        cmp_universe_instance_variance (eq_universe Σ) v u w ->
+        cmp_universe_instance_variance (eq_universe Σ) v u' w' ->
         conv_ctx_inst (convP ) Γ args args' (List.rev (ind_telescope mdecl idecl u)) ->
         conv_relationT Γ t t' (tInd i u args) -> Pconversion Γ t t' (tInd i u args) ->
         Pconversion Γ (tUpI i u u' args t) (tUpI i w w' args' t') T) ->
@@ -2090,7 +2090,7 @@ Section CombinedInd.
     (forall Γ i u u' args t mdecl idecl T v,
         declared_inductive Σ i mdecl idecl ->
         ind_cov i mdecl idecl = Some v ->
-        cmp_universe_instance (eq_universe Σ) u u' ->
+        cmp_universe_instance_variance (eq_universe Σ) v u u' ->
         Σ ;;; Γ |- tUpI i u u' args t : T -> Ptyping Γ (tUpI i u u' args t) T ->
         Σ ;;; Γ |- t : T -> Ptyping Γ t T ->
         Pconversion Γ (tUpI i u u' args t) t T) ->

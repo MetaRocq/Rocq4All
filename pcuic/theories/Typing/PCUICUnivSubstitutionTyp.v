@@ -136,7 +136,8 @@ Proof using All.
   intros hcmp cu. unfold cmp_universe_instance_cov in *.
   induction hcmp; cbn; constructor; [|assumption].
   match goal with H : cmp_universe_variance_cov _ _ ?vx _ _ |- _ => destruct vx; cbn in * end.
-  all: first [ eapply leq_universe_subst_instance; [|eassumption]
+  all: first [ exact I
+             | eapply leq_universe_subst_instance; [|eassumption]
              | eapply eq_universe_subst_instance; [|eassumption] ].
   all: now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
 Qed.
@@ -1444,14 +1445,8 @@ Proof using All.
     rw [(tUpI i wi wi' args' t')@[u]]/= in h2.
     rw [(tInd i ui args)@[u]]/= in h3.
     eapply conv_UpI; [exact hd|exact hv|exact h1|exact h2| | | |exact h3].
-    + apply precompose_subst_instance.
-      eapply cmp_universe_instance_impl; [|eassumption].
-      apply eq_universe_subst_instance.
-      now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
-    + apply precompose_subst_instance.
-      eapply cmp_universe_instance_impl; [|eassumption].
-      apply eq_universe_subst_instance.
-      now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
+    + exact (cuiv_su cu1 cu).
+    + exact (cuiv_su cu2 cu).
     + pose proof (c := conv_ctx_inst_su ha cu).
       rw -rev_subst_instance subst_instance_ind_telescope in c. exact c.
   (* C46. conv_upI_construct *)
@@ -1488,10 +1483,7 @@ Proof using All.
     have h1 := iht _ _ cu. have h2 := iht' _ _ cu.
     rw [(tUpI i ui ui' args t)@[u]]/= in h1 |- *.
     eapply conv_upI_refl; [exact hd|exact hv| |exact h1|exact h2].
-    apply precompose_subst_instance.
-    eapply cmp_universe_instance_impl; [|eassumption].
-    apply eq_universe_subst_instance.
-    now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
+    exact (cuiv_su hcmp cu).
   (* C49. conv_upI_upI *)
   - intros Γ i ui ui' ui'' args args' t T ht iht ht' iht' u univs cu.
     have h1 := iht _ _ cu. have h2 := iht' _ _ cu.
