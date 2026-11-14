@@ -51,6 +51,157 @@ Context {positivity_criterion : PositivityCriterion} {positivity_stable : Positi
 Import TypingCertificates.
 Local Open Scope type_scope.
 
+(** Substitution algebra for pushing a coercion through a branch: the
+    coerced scrutinee variable of [case_down_predicate], lifted under a
+    branch context and instantiated by the branch's spine, is the coercion
+    of the branch's constructor. *)
+Lemma subst_push_lift (P U c : term) (τt : list term) q :
+  subst0 (c :: τt) (lift q (S #|τt|) (subst [U] 0 (lift 1 1 P))) =
+  subst0 (subst0 (c :: τt) (lift q (S #|τt|) U) :: τt) (lift q (S #|τt|) P).
+Proof.
+  rewrite !subst0_inst !lift_rename !rename_inst !inst_assoc.
+  apply inst_ext. intros k. unfold "∘s", ren. cbn [inst].
+  destruct k as [|k].
+  - reflexivity.
+  - change (([U] ⋅n ids) (lift_renaming 1 1 (S k))) with (tRel (S k)). cbn [inst].
+    unfold lift_renaming. destruct (S #|τt| <=? S k).
+    + rewrite Nat.add_succ_r. reflexivity.
+    + reflexivity.
+Qed.
+Lemma nth_error_rev' {A} (l : list A) i : i < #|l| ->
+  nth_error (List.rev l) i = nth_error l (#|l| - S i).
+Proof.
+  intros h. assert (h' : i < #|List.rev l|) by (rewrite List.length_rev; exact h).
+  rewrite (nth_error_rev _ _ h') List.rev_involutive List.length_rev. reflexivity.
+Qed.
+
+Lemma rels_subst_rev (c : term) (I : list term) :
+  List.map (subst0 (c :: List.rev I)) (List.rev (List.map tRel (seq 1 #|I|))) = I.
+Proof.
+  apply List.nth_error_ext. intros n.
+  destruct (Nat.ltb_spec n #|I|) as [h|h].
+  - assert (h1 : n < #|List.map tRel (seq 1 #|I|)|) by (rewrite length_map length_seq; lia).
+    rewrite nth_error_map (nth_error_rev' _ _ h1) length_map length_seq nth_error_map.
+    assert (h2 : (#|I| - S n) < #|seq 1 #|I| |) by (rewrite length_seq; lia).
+    rewrite (nth_error_nth' _ 0 h2). rewrite seq_nth; [lia|]. cbn.
+    replace (1 + (#|I| - S n))%nat with (S (#|I| - S n)) by lia.
+    assert (h3 : (#|I| - S n) < #|I|) by lia.
+    rewrite Nat.sub_0_r. cbn [nth_error]. rewrite (nth_error_rev' _ _ h3).
+    replace (#|I| - S (#|I| - S n))%nat with n by lia.
+    destruct (nth_error I n) eqn:e; [|apply nth_error_None in e; lia].
+    cbn. now rewrite lift0_id.
+  - rewrite nth_error_map.
+    assert (e : nth_error (List.rev (List.map tRel (seq 1 #|I|))) n = None)
+      by (apply nth_error_None; rewrite List.length_rev length_map length_seq; lia).
+    rewrite e. cbn.
+    symmetry. apply nth_error_None. lia.
+Qed.
+Lemma subst_coercion_var i u u' (pars I : list term) c q :
+  subst0 (c :: List.rev I) (lift q (S #|I|) (tUpI i u u'
+    (List.map (lift0 (S #|I|)) pars ++ List.rev (List.map tRel (seq 1 #|I|))) (tRel 0)))
+  = tUpI i u u' (List.map (lift0 q) pars ++ I) c.
+Proof.
+  cbn [lift subst]. rewrite !List.map_app !List.map_map. f_equal; [f_equal|].
+  - apply List.map_ext. intros x.
+    rewrite !subst0_inst !lift_rename !rename_inst !inst_assoc.
+    apply inst_ext. intros k. unfold "∘s", ren. cbn [inst].
+    unfold lift_renaming. cbn [Nat.leb]. cbn [Nat.add].
+    replace (#|I| <=? #|I| + k) with true by (symmetry; apply Nat.leb_le; lia).
+    rewrite subst_consn_ge; [cbn; rewrite List.length_rev; lia|].
+    cbn. rewrite List.length_rev. unfold ids. f_equal. lia.
+  - transitivity (List.map (subst0 (c :: List.rev I)) (List.rev (List.map tRel (seq 1 #|I|)))); [|exact (rels_subst_rev c I)].
+    apply List.map_ext_in. intros x hx.
+    apply List.in_rev, List.in_map_iff in hx. destruct hx as [j [<- hj]].
+    apply in_seq in hj. cbn [lift].
+    replace (S #|I| <=? j) with false by (symmetry; apply Nat.leb_gt; lia). reflexivity.
+  - simpl. apply lift0_id.
+Qed.
+Section DSide.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+        {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Definition pred_reindex (p : predicate term) (J : list term) : predicate term :=
+  {| pparams := p.(pparams); pindices := J; puinst := p.(puinst);
+     pcontext := p.(pcontext); psort := p.(psort); preturn := p.(preturn) |}.
+
+Lemma side_reindex {Γ ci p ps md id indices J} :
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id indices
+    (case_predicate_context ci.(ci_ind) md id p) ->
+  ctx_inst (typing Σ) Γ (p.(pparams) ++ J) (List.rev (ind_telescope md id p.(puinst))) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci (pred_reindex p J) ps md id J
+    (case_predicate_context ci.(ci_ind) md id (pred_reindex p J)).
+Proof.
+  intros [a b c0 d e f g h i j k l] hJ. constructor; try assumption; reflexivity.
+Qed.
+
+Lemma case_type_lift_beta {Γ Δ ci pd ps md id I c} :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci pd ps md id pd.(pindices)
+    (case_predicate_context ci.(ci_ind) md id pd) ->
+  Σ ;;; Γ ,,, case_predicate_context ci.(ci_ind) md id pd |- pd.(preturn) : tSort ps ->
+  wf_local Σ (Γ ,,, Δ) ->
+  #|pd.(pcontext)| = S #|I| ->
+  Σ ;;; Γ ,,, Δ |- c : tInd ci.(ci_ind) pd.(puinst) (List.map (lift0 #|Δ|) pd.(pparams) ++ I) ->
+  convSpec0 typing Σ (Γ ,,, Δ)
+    (mkApps (lift0 #|Δ| (case_motive (case_predicate_context ci.(ci_ind) md id pd) pd))
+       (app_spine (lift_context #|Δ| 0 (case_predicate_context ci.(ci_ind) md id pd))
+          (Sort.super ps) (tSort ps) (I ++ [c])))
+    (subst0 (c :: List.rev I) (lift #|Δ| #|pd.(pcontext)| pd.(preturn))) (tSort ps).
+Proof.
+  intros hd hs hret wfΔ hlI hc.
+  pose proof hs as [enp wpred cup wfP hpc hal hrel hinst hcof hneta hidx hps].
+  set (f := lift_renaming #|Δ| 0).
+  set (p1 := pred_reindex (rename_predicate f pd) I).
+  assert (eP1 : case_predicate_context ci.(ci_ind) md id p1
+                = lift_context #|Δ| 0 (case_predicate_context ci.(ci_ind) md id pd)).
+  { rewrite -PCUICWeakeningConv.rename_context_lift_context. symmetry.
+    exact (PCUICRenameTyp.rename_case_predicate_context (wfΣ := wfΣ) hd wpred). }
+  assert (epar : pparams p1 = List.map (lift0 #|Δ|) pd.(pparams)).
+  { cbn. apply List.map_ext. intros x. now rewrite lift_rename. }
+  assert (hlP : #|case_predicate_context ci.(ci_ind) md id pd| = #|pd.(pcontext)|)
+    by exact (case_predicate_context_length (ci := ci) wpred).
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc) as [sc tc].
+  destruct (PCUICAlphaAdmissible.inversion_tInd tc) as (md1 & id1 & _ & hd1 & _ & hJ).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd1)) as [e0 e1]. subst md1 id1.
+  assert (wf1 : wf_local Σ (Γ ,,, Δ ,,, case_predicate_context ci.(ci_ind) md id p1)).
+  { rewrite eP1. exact (weakening_wf_local (wfΣ := wfΣ) wfP wfΔ). }
+  assert (hs1 : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ (Γ ,,, Δ) ci p1 ps md id I
+                  (case_predicate_context ci.(ci_ind) md id p1)).
+  { constructor; try assumption; try reflexivity.
+    - exact (PCUICRenameConv.rename_wf_predicate _ _ _ _ wpred).
+    - rewrite epar. exact hJ. }
+  pose proof (weakening_typing (wfΣ := wfΣ) (Γ := Γ) (Γ' := case_predicate_context ci.(ci_ind) md id pd)
+    (Γ'' := Δ) wfΔ hret) as tw.
+  rewrite hlP -eP1 in tw. cbn [lift] in tw.
+  assert (er : preturn p1 = lift #|Δ| #|pd.(pcontext)| pd.(preturn)).
+  { cbn. rewrite lift_rename. apply rename_ext. intros k. subst f.
+    rewrite shiftn_lift_renaming Nat.add_0_r. reflexivity. }
+  rewrite -er in tw.
+  rewrite -epar in hc.
+  assert (hi : ctx_inst (typing Σ) (Γ ,,, Δ) (I ++ [c]) (List.rev (case_predicate_context ci.(ci_ind) md id p1))).
+  { refine (predicate_ctx_inst (ci := ci) (p := p1) (c := c) (indices := I)
+      wfΔ hd (PCUICRenameConv.rename_wf_predicate _ _ _ _ wpred) cup wf1 hpc _ hc). rewrite epar. exact hJ. }
+  assert (hτ : context_subst (case_predicate_context ci.(ci_ind) md id p1) (I ++ [c]) (c :: List.rev I)).
+  { pose proof (ctx_inst_length hi) as hn. rewrite context_assumptions_rev in hn.
+    assert (hlD : #|case_predicate_context ci.(ci_ind) md id p1| = #|I ++ [c]|).
+    { rewrite eP1 lift_context_length hlP hlI length_app. cbn. lia. }
+    assert (ha : assumption_context (case_predicate_context ci.(ci_ind) md id p1)).
+    { apply no_let_assumption_context. rewrite -hn -hlD. reflexivity. }
+    pose proof (context_subst_assumption_context _ _ ha hlD) as c1.
+    rewrite List.rev_app_distr in c1. exact c1. }
+  pose proof (case_type_beta (wfΣ := wfΣ) (Γ := Γ ,,, Δ) (ci := ci) (p := p1) (c := c) (indices := I)
+    (ps := ps) hd tw hs1 hc hτ) as hb.
+  rewrite er in hb.
+  assert (em : lift0 #|Δ| (case_motive (case_predicate_context ci.(ci_ind) md id pd) pd)
+               = case_motive (case_predicate_context ci.(ci_ind) md id p1) p1).
+  { rewrite lift_rename. exact (PCUICRenameTyp.rename_case_motive (wfΣ := wfΣ) f hd wpred). }
+  unfold case_type in hb. rewrite -em eP1 in hb.
+  assert (eps : psort p1 = ps) by exact hps.
+  rewrite eps in hb. exact hb.
+Qed.
+End DSide.
+
 Section CasePush.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
         {Σ : global_env_ext} (wfΣ : wf Σ)
