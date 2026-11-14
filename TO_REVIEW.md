@@ -16887,3 +16887,21 @@ them. A possible repair, for review and NOT applied: raise an arity entry by
 `tLambda (x : tUp l@u l@u' A). tUp m@u m@u' (P x)`, typable at the expected
 type because `x : tUp A` is retyped at `A` by `chain_lower`; this would change
 `up_entry` (ruled in 167.4), so it needs a ruling.
+
+177.3 (decided, to review). `upI_pars_typed` types the own coercion
+`tUpI i u u' pars y : tInd i u' (ind_up_pars pars)` from `type_UpI`, given
+the coerced parameters at `u'`: a covariant block whose own occurrence is
+typed at the parameters alone has no indices (`movable_tel` forbids lets, so
+the argument count of `tInd` fixes the telescope length; `cov_tel_no_let`).
+
+177.4 (decided, to review; a second completeness observation, no rule
+changed). `irrelevant_variance_ok` asks irr-freeness of the constructor
+arguments and indices and of the parameters' let bodies, not of the
+parameters' types. A sort parameter `A : Type@{l}` at an Irrelevant level
+`l` is still raised by `tUp l@u l@u' A` in `ind_up_args`, and `type_Up` needs
+`leq_sort l@u l@u'`, which `cmp_universe_instance_cov` does not give at an
+Irrelevant position. Such a coercion is typable only when that `leq` holds
+anyway. Consequence for the proofs: the parameters `ind_up_pars pars` at
+`u'` must be obtained by transfer from the target premise of `type_UpI`
+(which carries the `leq` and the arity domains, 177.2) and not computed from
+the declaration.
