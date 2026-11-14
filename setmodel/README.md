@@ -920,6 +920,8 @@ variants of the per-block theorems, C3 arm at `mvp_hkcx_on` as third alternative
 by `_n` only; neighbours refused. S2/S3/real block not started. mkall green, PA10 60 names, full chain all 0
 (nothing rebuilt). RESUME HERE is the run 27 entry of the handoff. Handoff: "run 27".
 
+Run 29 (2026-11-14): no code change. A flag-reading recogniser for S2/S3 was correct but slowed old proofs (cross-flag conversions); reverted. Baseline per-file times recorded; a decision is needed on how the compiler reaches the new `_u` recogniser (copy the compiler stack, or dispatch on `mvp_ux` in hxf-taking compiler definitions under a 10% timing bound). Handoff: RESUME HERE at the top.
+
 Run 28 (2026-11-14): stage 1 of S2, an inert flag `mvp_ux` (fourth field of `mvp_hxf`, false in every existing instance, new unused instance `mvp_hkcux_on`); no gate change. S2/S3 measured in a scratch copy with a widened recogniser: S3 (open block-free argument of an inner container under the λ) is a recogniser-only gap; S2 (lifted direct occurrence) additionally needs a `tUp`-strip in the compiler and a gate arm for a lifted target reference. On the real normalized block the widened recogniser leaves only `type_Conv` 8 at field level. Handoff: "run 28".
 
 Item 3, run 14 stage 3 (2026-11-11), investigation only: option (b) for (K') (typing key arguments from the source

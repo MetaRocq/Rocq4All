@@ -1,5 +1,88 @@
 # Nested inductive set model continuation plan
 
+**RESUME HERE (run 29, 2026-11-14: stopped on a design decision; no code change committed).**
+Runs 23-28 have their RESUME blocks further down (search "RESUME HERE (run 28"; runs 27-23 follow it).
+
+State: HEAD = run 28 handoff `8af2b8fdf`; code identical to it (only this block and the README line are new). A first run 29 attempt made
+`mvp_inner_occ` read the flag (`mvp_kx && mvp_ux`, recogniser widened by lifted direct and
+block-free arguments, `mvp_keys_up` branch in `mvp_key_args_ok`) plus a fourth `_n` alternative
+at `mvp_hkcux_on` (`mvp_nested_*_u_okb`, `genv_u_step`, `nested_u_step`, `mvp_nested_fu_okb`,
+freeze `mvp_env_okb_n_r27`). It was functionally right (whole setmodel green with no downstream
+proof change; S3 B0/B1/B2/B4 pass all 11 field-level conjuncts at `mvp_hkcux_on`), but it made
+old `ModelNestedEnv.v` proofs that compare two flag records by conversion very slow (single steps
+of 120-135 s, one >3000 s). Reverted; the patch is kept outside the repository (scratchpad
+`r29/wip_flagread.diff`). Note: the run 27 `_c` theorems hold for any flag record, so no `_u`
+theorem variants are needed for S3.
+
+Coordinator constraint (run 29): build and gate-evaluation times as at baseline (ModelNestedEnv.v
+~1:45, no step over a few seconds, every file within 10%); old/frozen definitions textually
+unchanged; new behaviour only in new `_u` definitions used by the new fourth alternative.
+
+Decision needed: the recogniser is consulted inside the compiler (`NestedMvpCompile.v`:
+`mvp_inner_view`, `mvp_visit_arg`, `mvp_occ_k`, `mvp_inner_caps`, ... and `mvp_iocc` through
+`mvp_key_args_ok`), whose output and proofs (Compile, Target, CtorTyping, TauSource, TauCert,
+BodyCheck, Corr) all serve the `_u` arm. A `_u` recogniser that no old definition mentions is
+therefore not reached by the compiler unless either
+(a) the compiler and its whole proof stack are copied into `_u` versions (tens of thousands of
+    lines), or
+(b) the hxf-taking compiler definitions dispatch `if mvp_ux then <_u recogniser> else <old>`
+    (old texts change, but no constant gains a flag argument, so the old-proof conversions
+    meet `mvp_ux = false` immediately; the Compile lemmas destructing `mvp_inner_occ` get a
+    case on `mvp_ux`), accepted only if the timings stay within 10%.
+Recommendation: (b), measured against the baseline below before any commit.
+
+Baseline per-file compile times at `8af2b8fdf` (seconds, `make -j28 TIMED=1`, files rebuilt
+after `NestedMvpIContainer.v`):
+
+| file | real (s) |
+|---|---|
+| `ModelNestedEnvTests.vo` | 289.89 |
+| `ModelNestedEnv.vo` | 105.26 |
+| `NestedMvpElabTests.vo` | 70.21 |
+| `NestedMvpReannotTests.vo` | 48.98 |
+| `NestedMvpTarget.vo` | 32.27 |
+| `NestedMvpCtorTyping.vo` | 23.92 |
+| `ModelNestedZetaTests.vo` | 23.77 |
+| `ModelNestedTauSource.vo` | 15.75 |
+| `ModelGenericBlockRealization.vo` | 10.89 |
+| `NestedMvpCompile.vo` | 10.60 |
+| `ModelGenericBlocks.vo` | 9.12 |
+| `ModelNestedNewInd.vo` | 9.06 |
+| `NestedMvpBodyCheck.vo` | 8.89 |
+| `ModelNestedTauCorr.vo` | 8.12 |
+| `ModelNestedOpenKeyTests.vo` | 7.96 |
+| `ModelNestedSourceTransfer.vo` | 7.91 |
+| `ModelTypedOccurrences.vo` | 7.85 |
+| `NestedMvpConv.vo` | 7.84 |
+| `ModelNestedZetaBlock.vo` | 7.71 |
+| `ModelNestedTauNewInd.vo` | 7.00 |
+| `NestedMvpTyping.vo` | 6.69 |
+| `ModelNestedMvpCorr.vo` | 6.48 |
+| `ModelNestedNormBlock.vo` | 6.27 |
+| `ModelNestedUpIndTests.vo` | 6.20 |
+| `ModelNestedIndexedRealization.vo` | 6.14 |
+| `ModelNestedTauCopy.vo` | 6.11 |
+| `NestedEnvConsistency.vo` | 6.00 |
+| `ModelNestedTauCert.vo` | 5.94 |
+| `ModelNestedTau.vo` | 5.42 |
+| `NestedMvpCompileTests.vo` | 5.40 |
+| `ModelNestedTauGenv.vo` | 5.35 |
+| `NestedMvpIContainer.vo` | 5.21 |
+| `NestedConsistency.vo` | 5.00 |
+| `NestedMvpBodyCheckTests.vo` | 4.97 |
+| `ModelRealizedEnvironment.vo` | 4.88 |
+| `ModelNestedEnvCons.vo` | 4.62 |
+| `ModelNestedGenv.vo` | 4.25 |
+| `ModelNestedNorm.vo` | 4.13 |
+| `ModelNestedMvpParsFit.vo` | 4.04 |
+| `ModelNestedStep.vo` | 4.04 |
+| `NestedMvpInferXTests.vo` | 3.98 |
+| `NestedMvpILead.vo` | 3.94 |
+| `NestedMvpElab.vo` | 3.62 |
+| `NestedMvpCvLead.vo` | 3.42 |
+| `NestedMvpNctConv.vo` | 3.27 |
+
+
 PCUIC now uses the mode-free conversion relation `convSpec0`. Historical
 discussions of conversion modes below describe the earlier interface.
 
