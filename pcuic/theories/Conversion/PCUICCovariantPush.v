@@ -464,4 +464,281 @@ Proof.
 Qed.
 
 End CovariantPush.
+
+(** ** The constructor walk of a covariant coercion (TO_REVIEW note 177) *)
+
+Section CovariantPushWalk.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+        {Σ : global_env_ext} (wfΣ : wf Σ)
+        (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+        (hInj : DeepTypeCtorInjStatement Σ).
+
+Lemma app_arg_rel_type {G u na a b A B f x S0 jP dP n0 a0 b0 jD l} :
+  typing Σ G (tApp na a b A B f@[u] x) (tSort S0) ->
+  ea f = tRel jP ->
+  nth_error G jP = Some dP ->
+  ea dP.(decl_type) = tProd n0 a0 b0 (tRel jD) (tSort l) ->
+  ∑ T, typing Σ G x T × Chain Σ G T (tRel (S (jP + jD))).
+Proof.
+  intros h ef hn ec.
+  rewrite -(subst_empty 0 f@[u]) in h.
+  destruct (app_upA_chain wfΣ hNorm hInj f _ _ _ _ _ _ _ _ _ _ _ h) as (na' & a' & b' & A' & B' & S' & h' & _).
+  pose proof (app_head_core wfΣ hNorm hInj h' ef) as ecore. rewrite ecore in h'.
+  change ((tRel jP)@[u]) with (tRel jP) in h'. rewrite subst_empty in h'.
+  destruct (inversion_App_parts h') as [hjA [hB [hf hx]]].
+  pose proof (type_Rel _ _ _ _ (typing_wf_local hf) hn) as hr.
+  pose proof (typing_unique wfΣ _ _ _ _ hr hf) as ch.
+  destruct (annotated_typing_boundary hr) as [sr hsr].
+  pose proof (chain_trans (chain_sym (chain_to_core hsr)) ch) as ch2.
+  destruct (shape_prod_typed wfΣ hNorm hInj (T := lift0 (S jP) (decl_type dP)) n0 a0 b0 (S (jP + jD)) l hsr
+              ltac:(rewrite erase_lift ec; reflexivity))
+    as (na1 & sA1 & sB1 & D1 & C1 & ec1 & eD1).
+  rewrite ec1 in ch2.
+  destruct (up_core_typed hsr) as [sc hsc]. rewrite ec1 in hsc.
+  destruct (chain_product_collapse wfΣ hNorm hInj hsc ch2) as [chA _].
+  destruct (PCUICAlphaAdmissible.inversion_tProd hsc) as [hjD _].
+  destruct hjD as [_ [sD [hD _]]]. cbn in hD.
+  pose proof (chain_to_core hD) as chD. rewrite (shape_rel_typed wfΣ hNorm hInj _ hD eD1) in chD.
+  exists A'. split; [exact hx|exact (chain_trans (chain_sym chA) chD)].
+Qed.
+
+Lemma chain_plain_of_rel {Γ X s r} :
+  typing Σ Γ X (tSort s) -> whnf Σ Γ (tRel r) -> Chain Σ Γ X (tRel r) ->
+  plain_entry (ea X) = true.
+Proof.
+  intros h wr ch.
+  pose proof (chain_trans (chain_sym (chain_to_core h)) ch) as ch2.
+  destruct (up_core_typed h) as [s0 h0].
+  rewrite -ea_up_core.
+  destruct (up_core X) eqn:E; cbn; try reflexivity.
+  all: try solve [exfalso; exact (up_core_not_up _ _ _ _ E)].
+  all: try solve [exfalso; exact (upA_not_sorted wfΣ hNorm hInj h0)].
+  all: try solve [exfalso; exact (upI_not_sorted wfΣ hNorm hInj h0)].
+  - exfalso. exact (chain_former_atom_absurd wfΣ hNorm hInj (W := tSort _) (X := tRel r) I h0 eq_refl wr ch2).
+  - exfalso. exact (chain_ind_rel_absurd wfΣ hNorm hInj h0 wr ch2).
+Qed.
+
+Lemma plain_entry_lift_inst n k u t :
+  plain_entry (lift n k (subst_instance u t)) = plain_entry t.
+Proof. destruct t; reflexivity. Qed.
+
+
+Lemma arity_args_plain_gen {own i mdecl u} (ftel : context) : forall G pre,
+  (forall m d, nth_error mdecl.(ind_params) m = Some d ->
+     ∑ d', (nth_error G (#|pre| + m) = Some d') × (decl_body d' = None) ×
+           (decl_type d' = subst_instance u (decl_type d))) ->
+  (forall j dj, nth_error pre j = Some dj ->
+     ∑ d', (nth_error G j = Some d') × (decl_type d' = subst_instance u dj.(decl_type))) ->
+  wf_local Σ (G ,,, List.rev (subst_instance u ftel)) ->
+  cov_fields_ok own i mdecl #|pre| ftel = true ->
+  arity_args_plain pre ftel.
+Proof.
+  induction ftel as [|d ftel ih]; intros G pre HG HP hwf hok; [exact I|].
+  destruct d as [na [b|] ty sd]; cbn in hok; [discriminate|].
+  apply andb_true_iff in hok as [hd hok].
+  rewrite PCUICUnivSubst.subst_instance_cons in hwf.
+  apply wf_tel_head in hwf.
+  destruct (wf_tel_sorted G _ _ ty@[u] _ hwf) as [S0 hT].
+  split.
+  2:{ refine (ih _ (vass na sd ty :: pre) _ _ hwf hok).
+      - intros m d0 hm. destruct (HG m d0 hm) as [d' [hn hrest]]. exists d'.
+        split; [|exact hrest]. cbn. exact hn.
+      - intros [|j] dj hj; cbn in hj |- *.
+        + injection hj as <-. eexists. split; [reflexivity|reflexivity].
+        + exact (HP j dj hj). }
+  cbn. intros na1 a1 b1 A1 B1 f j ec hj dj hdj.
+  pose proof (ea_up_core ty) as E0. rewrite ec in E0. cbn in E0.
+  unfold cov_field_ok, field_ok in hd. rewrite -E0 in hd.
+  cbn [first_order orb] in hd.
+  destruct (arity_field_ok mdecl #|pre| ty) eqn:har.
+  2:{ cbn in hd. rewrite andb_false_r in hd. discriminate hd. }
+  destruct (arity_field_ok_inv _ _ _ har)
+    as (n & a & b & A & B & jP & x0 & n0 & a0 & b0 & jD & l & E & hfx & hle & hp & hjl).
+  rewrite -E0 in E. injection E as _ _ _ _ _ ef ex.
+  destruct (nth_error (ind_params mdecl) (jP - #|pre|)) as [dp|] eqn:hdp; [|discriminate hp].
+  cbn in hp. injection hp as hp.
+  destruct (HG _ _ hdp) as [dp' [hn [_ etp]]].
+  assert (ek : (#|pre| + (jP - #|pre|))%nat = jP) by lia. rewrite ek in hn.
+  destruct (nth_error (ind_params mdecl) (jP - #|pre| + 1 + jD)) as [d2|] eqn:hd2.
+  2:{ apply nth_error_None in hd2. lia. }
+  destruct (HG _ _ hd2) as [d2' [hn2 [hb2 _]]].
+  assert (ek2 : (#|pre| + (jP - #|pre| + 1 + jD))%nat = S (jP + jD)) by lia. rewrite ek2 in hn2.
+  destruct (up_core_typed hT) as [sc hc].
+  rewrite up_core_subst_instance ec in hc. cbn in hc.
+  destruct (app_arg_rel_type (f := f) (u := u) hc ef hn
+    ltac:(rewrite etp erase_subst_instance hp; reflexivity)) as [T [hx chx]].
+  assert (wr : whnf Σ G (tRel (S (jP + jD)))).
+  { apply dn_whnf_ne. apply dn_whne_rel. rewrite hn2. cbn. rewrite hb2. reflexivity. }
+  destruct (HP j dj hdj) as [dj' [hnj etj]].
+  pose proof (type_Rel _ _ _ _ (typing_wf_local hx) hnj) as hr.
+  pose proof (typing_unique wfΣ _ _ _ _ hr hx) as chr.
+  destruct (annotated_typing_boundary hr) as [sr hsr].
+  pose proof (chain_plain_of_rel hsr wr (chain_trans chr chx)) as hpl.
+  rewrite erase_lift etj erase_subst_instance plain_entry_lift_inst in hpl.
+  exact hpl.
+Qed.
+
+
+Lemma irr_free_ea_sort irr own (t : term) l :
+  irr_free irr own t = true -> ea t = tSort l -> irr_free_sort irr l = true.
+Proof.
+  induction t; cbn; intros h e; try discriminate e.
+  all: first [injection e as ->; exact h | eauto].
+Qed.
+
+Lemma ctor_fields_leq {i k mdecl idecl cdecl v u u'} :
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  ind_cov i mdecl idecl = Some v ->
+  cmp_universe_instance_cov Σ v u u' ->
+  All (fun d => forall l, ea d.(decl_type) = tSort l ->
+     leq_sort Σ (subst_instance_sort u l) (subst_instance_sort u' l)) (List.rev cdecl.(cstr_args)).
+Proof.
+  intros [[hm hi] hc] hv hu.
+  pose proof (ind_cov_variance _ _ _ _ hv) as hv'.
+  pose proof (onVariance (PCUICWeakeningEnvTyp.on_declared_minductive wfΣ hm)) as hok.
+  cbn in hok. unfold pcuic_inductive_variance_ok in hok.
+  apply andb_true_iff in hok as [_ hok].
+  unfold irrelevant_variance_ok in hok. rewrite hv' in hok.
+  pose proof (forallb_nth_error _ _ (inductive_ind i) hok) as hb. rewrite hi in hb. cbn in hb.
+  unfold irrelevant_variance_ok_body in hb. apply andb_true_iff in hb as [hb _].
+  pose proof (forallb_nth_error _ _ k hb) as hcb. cbn in hc. rewrite hc in hcb. cbn in hcb.
+  apply andb_true_iff in hcb as [hcb _]. apply andb_true_iff in hcb as [_ hcb].
+  unfold irr_free_context in hcb.
+  apply All_rev. apply forallb_All in hcb. eapply All_impl; [exact hcb|].
+  intros d hd l e. unfold irr_free_decl in hd. apply andb_true_iff in hd as [hd _].
+  exact (leq_sort_subst_instance_cov Σ v u u' l hu (irr_free_ea_sort _ _ _ _ hd e)).
+Qed.
+
+Lemma fields_literal_cov {own i mdecl u} (ftel : context) : forall G k,
+  (forall m d, nth_error mdecl.(ind_params) m = Some d ->
+     ∑ d', (nth_error G (k + m) = Some d') × (decl_body d' = None) ×
+           (decl_type d' = subst_instance u (decl_type d))) ->
+  wf_local Σ (G ,,, List.rev (subst_instance u ftel)) ->
+  cov_fields_ok own i mdecl k ftel = true ->
+  All (fun d => field_literal d.(decl_type)) ftel.
+Proof.
+  induction ftel as [|d ftel ih]; intros G k HG hwf hok; [constructor|].
+  destruct d as [na [b|] ty sd]; cbn in hok; [discriminate|].
+  apply andb_true_iff in hok as [hd hok].
+  rewrite PCUICUnivSubst.subst_instance_cons in hwf.
+  apply wf_tel_head in hwf.
+  destruct (wf_tel_sorted G _ _ ty@[u] _ hwf) as [S0 hT].
+  constructor.
+  2:{ refine (ih _ (S k) _ hwf hok). intros m d hm.
+      destruct (HG m d hm) as [d' [hn hrest]]. exists d'. split; [exact hn|exact hrest]. }
+  cbn. intros na1 a1 b1 A1 B1 f x ec.
+  pose proof (ea_up_core ty) as E0. rewrite ec in E0. cbn in E0.
+  unfold cov_field_ok, field_ok in hd. rewrite -E0 in hd.
+  cbn [first_order orb] in hd.
+  destruct (arity_field_ok mdecl k ty) eqn:har.
+  2:{ cbn in hd. rewrite andb_false_r in hd. discriminate hd. }
+  destruct (arity_field_ok_inv _ _ _ har)
+    as (n & a & b & A & B & jP & x0 & n0 & a0 & b0 & j & l & E & hfx & hle & hp & hjl).
+  rewrite -E0 in E. injection E as _ _ _ _ _ ef ex.
+  destruct (nth_error (ind_params mdecl) (jP - k)) as [dp|] eqn:hdp; [|discriminate hp].
+  cbn in hp. injection hp as hp.
+  destruct (HG _ _ hdp) as [dp' [hn [_ etp]]].
+  assert (ek : (k + (jP - k))%nat = jP) by lia. rewrite ek in hn.
+  destruct (nth_error (ind_params mdecl) (jP - k + 1 + j)) as [d2|] eqn:hd2.
+  2:{ apply nth_error_None in hd2. lia. }
+  destruct (HG _ _ hd2) as [d2' [hn2 [hb2 _]]].
+  assert (ek2 : (k + (jP - k + 1 + j))%nat = S (jP + j)) by lia. rewrite ek2 in hn2.
+  destruct (up_core_typed hT) as [sc hc].
+  rewrite up_core_subst_instance ec in hc. cbn in hc.
+  assert (el : ea x@[u] = x@[u]).
+  { eapply (app_arg_literal_tel wfΣ hNorm hInj (k := k) hc ef hn).
+    - rewrite etp erase_subst_instance hp. cbn. reflexivity.
+    - rewrite hn2. cbn. rewrite hb2. reflexivity.
+    - rewrite erase_subst_instance ex (first_order_subst_instance _ _ _ hfx). exact hfx. }
+  refine (ea_instance_fix _ _ k el _). rewrite ex. exact hfx.
+Qed.
+
+
+Lemma ctor_walk_retype_cov {Γ own i k mdecl idecl cdecl u u'} {pars pars' fields : list term} :
+  wf_local Σ Γ ->
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  context_assumptions mdecl.(ind_params) = #|mdecl.(ind_params)| ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  #|pars| = #|mdecl.(ind_params)| -> #|pars'| = #|mdecl.(ind_params)| ->
+  (forall m l, option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) m) = Some (tSort l) ->
+     Chain Σ Γ (nth m (List.rev pars) (tRel 0)) (nth m (List.rev pars') (tRel 0))) ->
+  (forall m n0 a0 b0 j l,
+     option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) m)
+       = Some (tProd n0 a0 b0 (tRel j) (tSort l)) ->
+     forall x0 n1 a1 b1 A1 B1 S1 n2 a2 b2 A2 B2 S2,
+     typing Σ Γ (tApp n1 a1 b1 A1 B1 (nth m (List.rev pars) (tRel 0)) x0) (tSort S1) ->
+     typing Σ Γ (tApp n2 a2 b2 A2 B2 (nth m (List.rev pars') (tRel 0)) x0) (tSort S2) ->
+     Chain Σ Γ (tApp n1 a1 b1 A1 B1 (nth m (List.rev pars) (tRel 0)) x0)
+       (tApp n2 a2 b2 A2 B2 (nth m (List.rev pars') (tRel 0)) x0)) ->
+  (own = true -> (own_params mdecl idecl = true) ×
+     ctx_inst (typing Σ) Γ pars (List.rev (subst_instance u mdecl.(ind_params)))) ->
+  (forall y, typing Σ Γ y (tInd i u pars) ->
+     typing Σ Γ (tUpI i u u' pars y) (tInd i u' pars')) ->
+  cov_fields_ok own i mdecl 0 (List.rev cdecl.(cstr_args)) = true ->
+  All (fun d => forall l, ea d.(decl_type) = tSort l ->
+     leq_sort Σ (subst_instance_sort u l) (subst_instance_sort u' l)) (List.rev cdecl.(cstr_args)) ->
+  ctx_inst (typing Σ) Γ pars' (List.rev (subst_instance u' mdecl.(ind_params))) ->
+  ctx_inst (typing Σ) Γ (pars ++ fields) (List.rev (cstr_telescope i mdecl cdecl u)) ->
+  ctx_inst (typing Σ) Γ (pars' ++ ctor_up_fields i mdecl cdecl u u' pars fields)
+    (List.rev (cstr_telescope i mdecl cdecl u')).
+Proof.
+  intros wfΓ hdc hnl cu cu' hl hl' hsort harity hown hupI hok hleq hp hc.
+  pose proof (conv_boundary_cstr_telescope wfΓ hdc cu) as wfu.
+  pose proof (conv_boundary_cstr_telescope wfΓ hdc cu') as wfu'.
+  unfold cstr_telescope in wfu, wfu'. rewrite app_context_assoc in wfu, wfu'.
+  unfold cstr_telescope, app_context in hc |- *.
+  rewrite rev_app_distr in hc. rewrite rev_app_distr.
+  assert (ha : context_assumptions (List.rev (subst_instance u mdecl.(ind_params))) = #|pars|).
+  { rewrite context_assumptions_rev context_assumptions_subst_instance hnl hl. reflexivity. }
+  destruct (ctx_inst_app_split ha hc) as [s [hs hf]].
+  apply make_context_subst_no_let in hs.
+  2:{ rewrite context_assumptions_rev context_assumptions_subst_instance hnl. now len. }
+  rewrite app_nil_r in hs. subst s.
+  rewrite rev_subst_instance in hf.
+  assert (HG : forall m d, nth_error mdecl.(ind_params) m = Some d ->
+     ∑ d', (nth_error (Γ ,,, subst_instance u mdecl.(ind_params)) (0 + m) = Some d') × (decl_body d' = None) ×
+           (decl_type d' = subst_instance u (decl_type d))).
+  { intros m d hm. eexists. split; [|split].
+    + cbn. unfold app_context. rewrite nth_error_app_lt.
+      { len. exact (nth_error_Some_length hm). }
+      unfold subst_instance, subst_instance_context, map_context_su.
+      rewrite nth_error_map hm. reflexivity.
+    + cbn. rewrite (no_let_nth _ hnl _ _ hm). reflexivity.
+    + reflexivity. }
+  assert (wfr : wf_local Σ ((Γ ,,, subst_instance u mdecl.(ind_params)) ,,,
+            List.rev (subst_instance u (List.rev cdecl.(cstr_args))))).
+  { rewrite -rev_subst_instance List.rev_involutive. exact wfu. }
+  pose proof (fields_literal_cov (own := own) (i := i) _ (Γ ,,, subst_instance u mdecl.(ind_params)) 0 HG wfr hok) as hlit.
+  pose proof (arity_args_plain_gen (own := own) (i := i) _ (Γ ,,, subst_instance u mdecl.(ind_params)) [] HG
+    ltac:(intros [] ? e; discriminate e) wfr hok) as hpl.
+  pose proof (ctx_inst_sub_spec hp) as hs'.
+  apply make_context_subst_no_let in hs'.
+  2:{ rewrite context_assumptions_rev context_assumptions_subst_instance hnl. now len. }
+  rewrite app_nil_r in hs'.
+  assert (wft : wf_local Σ (Γ ,,, List.rev (subst_telescope ([] ++ List.rev pars') 0
+            (subst_instance u' (List.rev cdecl.(cstr_args)))))).
+  { rewrite rev_subst_telescope -rev_subst_instance List.rev_involutive. cbn [app].
+    try rewrite app_context_assoc in wfu'.
+    assert (wfp : wf_local Σ (Γ ,,, subst_instance u' (ind_params mdecl))).
+    { refine (fst (All_local_env_app_inv
+        (wfu' : All_local_env _ ((Γ ,,, subst_instance u' (ind_params mdecl)) ,,,
+                  subst_instance u' (cstr_args cdecl))))). }
+    pose proof (ctx_inst_subslet wfp hp) as sub. rewrite hs' in sub.
+    exact (substitution_wf_local sub wfu'). }
+  assert (hdi : declared_inductive Σ i mdecl idecl) by exact (proj1 hdc).
+  pose proof (fields_retype_cov wfΣ hNorm hInj (own := own) (ps := List.rev pars)
+    (ps' := List.rev pars') hdi cu cu'
+    ltac:(len; exact hl) ltac:(len; exact hl') hsort harity) as hfr.
+  rewrite !List.rev_involutive in hfr.
+  eapply (ctx_inst_app hp).
+  rewrite hs'. rewrite rev_subst_instance.
+  pose proof (ctx_inst_length hf) as hlf.
+  rewrite ctor_up_fields_walk.
+  2:{ refine (hfr _ hupI (List.rev cdecl.(cstr_args)) [] [] [] fields (fr_nil _ _ _ _ _ _) hok hlit hleq hpl wft hf).
+      intro ho. destruct (hown ho) as [h1 h2]. split; [exact h1|split; [exact h2|exact hp]]. }
+ rewrite hlf context_assumptions_subst_telescope context_assumptions_subst_instance context_assumptions_rev. apply context_assumptions_length_bound.
+Qed.
+
+End CovariantPushWalk.
 End AbstractPositivity.
