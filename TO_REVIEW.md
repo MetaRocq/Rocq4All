@@ -16704,3 +16704,40 @@ through it, so `template_trans_isLambda` fails at `tUpI _ _ _ _ (tLambda ..)`
 (untyped lemma). Reading through it as `tUp` is read needs a source step
 under the node, which `whred1` does not have yet (the 167.7 steps). To be
 decided together with the 167.7 steps.
+
+## 175. The coercion steps in pcuic, staged (decided, to review)
+
+### 175.1 Only the congruence step under the node, for now
+
+Note 167.7 lists five steps and a value form for `tUpI`. This session adds
+only the congruence step, to both `normal_derivation` (PCUICDeepNormal.v)
+and `certified_derivation` (PCUICNormalCertificate.v):
+
+Old: no constructor for `tUpI`.
+New: `dn_step_upI Γ i u u' args t t' : (nj_step Γ t t') -> (nj_step Γ (tUpI i u u' args t) (tUpI i u u' args t'))`.
+
+Reason: the value form (`dn_whnf_upI`) without the case push would leave a
+match on a coerced constructor neither stepping nor neutral, so canonical
+forms would fail; the refl, node-node, construct and case pushes need the
+subject reduction lemmas for `ind_up_pars`, `ctor_up_fields` and
+`case_down_*` that do not exist yet. The congruence is sound by `conv_UpI`
+with reflexive instances and arguments (`upI_step_comparison_sound`,
+PCUICComputationalNormalSound.v). Erasure drops the node, so
+`erase_step` gives the body's erased step and `stuck_peel` reads the body.
+The remaining 167.7 steps stay to do; until then a coercion over a
+whnf body is neither whnf nor a step, which no root statement observes
+because elaboration does not yet insert the node.
+
+### 175.2 Decides 174.5: the Template surface step reads through the node
+
+Old: `source_surface_core`, `source_beta`, `template_source_surface_step`
+have no `tUpI` clause.
+New: `source_surface_core (tUpI _ _ _ _ b) = source_surface_core b`,
+`source_beta (tUpI _ _ _ _ g) a = source_beta g a`,
+`template_source_surface_step (tUpI i u u' args b) = option_map (tUpI i u u' args) (template_source_surface_step b)`.
+
+Reason: `trans` erases the node, so the raw surface step of `trans t` must
+match a source step under it (`dn_step_upI`). The beta clause is never
+reached on typed terms: a coercion is typed at an inductive node, never a
+product (`surface_app_head_not_upI`), nor a sort (`surface_upI_not_sorted`).
+These are auxiliary definitions; no root statement changes.

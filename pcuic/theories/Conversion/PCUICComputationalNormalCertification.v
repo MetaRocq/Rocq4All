@@ -957,6 +957,10 @@ Proof.
     destruct (inversion_tUpA_parts hf)
       as (? & ? & ? & ? & ? & ? & ? & ? & _ & hg & _);
     eapply C.dn_upA_beta; [eassumption|exact (IHh _ hg)]].
+  (* the covariant coercion: a step under the node (TO_REVIEW note 175) *)
+  all: try solve [intros T0 ht; destruct (PCUICAlphaAdmissible.inversion_tUpI ht)
+      as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _);
+    eapply C.dn_step_upI; exact (IHh _ hb)].
   all: intros T0 ht; destruct (inversion_tUpA_parts ht)
       as (? & ? & ? & ? & ? & ? & ? & ? & _ & hg & _);
     first [eapply C.dn_step_upA | eapply C.dn_whnf_upA]; exact (IHh _ hg).

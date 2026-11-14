@@ -939,7 +939,12 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_step Γ (tUpA T s' f) (tUpA T s' f'))
 | dn_whnf_upA Γ T s' f :
     certified_derivation (nj_whnf Γ f) ->
-    certified_derivation (nj_whnf Γ (tUpA T s' f)).
+    certified_derivation (nj_whnf Γ (tUpA T s' f))
+(** The covariant coercion node (TO_REVIEW note 167.7): the body reduces in
+    place under the node, as under an arity lift. *)
+| dn_step_upI Γ i u u' args t t' :
+    certified_derivation (nj_step Γ t t') ->
+    certified_derivation (nj_step Γ (tUpI i u u' args t) (tUpI i u u' args t')).
 
 Derive Signature for certified_derivation.
 End Derivations.

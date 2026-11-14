@@ -901,7 +901,12 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_step Γ (tUpA T s' f) (tUpA T s' f'))
 | dn_whnf_upA Γ T s' f :
     normal_derivation (nj_whnf Γ f) ->
-    normal_derivation (nj_whnf Γ (tUpA T s' f)).
+    normal_derivation (nj_whnf Γ (tUpA T s' f))
+(** The covariant coercion node (TO_REVIEW note 167.7): the body reduces in
+    place under the node, as under an arity lift. *)
+| dn_step_upI Γ i u u' args t t' :
+    normal_derivation (nj_step Γ t t') ->
+    normal_derivation (nj_step Γ (tUpI i u u' args t) (tUpI i u u' args t')).
 
 Derive Signature for normal_derivation.
 End Derivations.

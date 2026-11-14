@@ -1631,6 +1631,7 @@ Fixpoint elementary_reduction {cf : checker_flags} {gc : GuardChecker} {Σ : glo
   | dn_red_step _ _ _ _ htu huv => elementary_reduction htu × elementary_reduction huv
   | dn_step_up _ _ _ _ _ _ _ h => elementary_reduction h
   | dn_step_upA _ _ _ _ _ h => elementary_reduction h
+  | dn_step_upI _ _ _ _ _ _ _ h => elementary_reduction h
   (* Every rule that concludes a step or a reduction is listed above, so what
      the default covers is the judgements that reduce nothing.  Those carry no
      residual premise, which is why the check reads as the premises of the
@@ -1792,6 +1793,7 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
   | dn_upA_beta _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h1 => comp_residuals h1
   | dn_step_upA _ _ _ _ _ h1 => comp_residuals h1
   | dn_whnf_upA _ _ _ _ h1 => comp_residuals h1
+  | dn_step_upI _ _ _ _ _ _ _ h1 => comp_residuals h1
   end.
 
 (** What the reduction layer consumes, read off the walk. *)
@@ -1929,6 +1931,34 @@ Proof.
     |exact hc'].
 Qed.
 
+(** A step under a covariant coercion is an instance of the congruence
+    [conv_UpI] (TO_REVIEW note 167.7): the instances and arguments are
+    unchanged, the bodies are compared at the source node. *)
+Lemma upI_step_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ i u u' args t t' X} :
+  typing Σ Γ (tUpI i u u' args t) X ->
+  (forall U, typing Σ Γ t U -> convSpec0 typing Σ Γ t t' U) ->
+  convSpec0 typing Σ Γ (tUpI i u u' args t) (tUpI i u u' args t') X.
+Proof.
+  intros ht ih.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI ht)
+    as (mdecl & idecl & v & s & hd & hv & cu & cu' & hc & hb & hargs & hT & hU).
+  pose proof (ih _ hb) as hc'.
+  pose proof (conv_typing wfΣ _ _ _ _ hc').2 as hb'.
+  destruct (cmp_universe_instance_cov_length _ _ _ _ hc) as [l1 l2].
+  assert (vr : forall w, #|v| = #|w| -> cmp_universe_instance_variance (eq_universe Σ) v w w).
+  { clear. intros w. unfold cmp_universe_instance_variance.
+    induction v in w |- *; destruct w; cbn; intro e; try discriminate; constructor;
+      [|apply IHv; lia]. destruct a; cbn; auto; reflexivity. }
+  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply conv_UpI;
+    [exact hd|exact hv|exact hU
+    |exact (type_UpI _ _ _ _ _ _ _ _ _ _ _ hd hv cu cu' hc hb' hargs hT)
+    |exact (vr _ l1)|exact (vr _ l2)
+    |exact (conv_ctx_inst_refl hargs)
+    |exact hc'].
+Qed.
+
 (** The arity lift beta step is an instance of [conv_upA_beta]: the redex's
     head is typed at the lifted product, which a chain relates to the node's
     product, and the codomain chain retypes the reduct. *)
@@ -2036,6 +2066,7 @@ Proof.
   - intros he Ty ht. exact (up_step_comparison_sound wfΣ ht (IHh he)).
   - intros _ Ty ht. eapply upA_beta_step_comparison_sound; eassumption.
   - intros he Ty ht. exact (upA_step_comparison_sound wfΣ ht (IHh he)).
+  - intros he Ty ht. exact (upI_step_comparison_sound wfΣ ht (IHh he)).
 Qed.
 
 Theorem elementary_whred_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}

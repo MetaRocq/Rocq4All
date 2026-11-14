@@ -431,6 +431,7 @@ Proof.
   - (* under a lift *) exact IHh.
   - (* arity lift beta: erasure drops the lift *) left. cbn [ea]. rw erase_up_at. reflexivity.
   - (* under an arity lift *) exact IHh.
+  - (* under a covariant coercion: erasure drops the node *) exact IHh.
 Qed.
 
 End Simulation.
