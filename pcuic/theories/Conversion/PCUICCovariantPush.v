@@ -1072,5 +1072,113 @@ Proof.
         intros T hT; exact (conv_Refl typing Σ Γ _ _ hT).
 Qed.
 
+(** The walk [up_tel] stops with its arguments, so it only reads the prefix
+    of the telescope they cover. *)
+Lemma up_tel_app_prefix (A A' B B' : context) : forall pre P,
+  #|A| = #|A'| -> #|P| <= #|A| ->
+  up_tel (A ++ B) (A' ++ B') pre P = up_tel A A' pre P.
+Proof.
+  induction A as [|d A ih] in A' |- *; intros pre P hl hP.
+  - destruct A'; [|discriminate hl]. destruct P; [|cbn in hP; lia].
+    destruct B, B'; reflexivity.
+  - destruct A' as [|d' A']; [discriminate hl|].
+    destruct P as [|a P]; [reflexivity|].
+    cbn -[up_entry]. f_equal. apply ih; cbn in *; lia.
+Qed.
+
+Lemma up_tel_length (tel tel' : context) : forall pre P, #|up_tel tel tel' pre P| = #|P|.
+Proof.
+  induction tel as [|d tel ih] in tel' |- *; intros pre P;
+    destruct tel' as [|d' tel']; destruct P as [|a P]; cbn -[up_entry]; try reflexivity.
+  f_equal. apply ih.
+Qed.
+
+Lemma movable_tel_app_l pre (A B : context) :
+  movable_tel pre (A ++ B) = true -> movable_tel pre A = true.
+Proof.
+  induction A as [|d A ih] in pre |- *; cbn; [reflexivity|].
+  intro h. apply andb_true_iff in h as [h1 h2]. rewrite h1. exact (ih _ h2).
+Qed.
+
+Lemma ind_cov_movable_tel {i mdecl idecl v} :
+  ind_cov i mdecl idecl = Some v ->
+  movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))) = true.
+Proof.
+  unfold ind_cov, ind_cov_movable. intro h.
+  destruct (eta_record idecl); [discriminate|].
+  destruct (isCoFinite _); [discriminate|].
+  destruct (ind_projs idecl); [|discriminate].
+  destruct (movable_tel [] _) eqn:hm; [reflexivity|discriminate].
+Qed.
+
+Lemma subst_instance_ctx_app w (L1 L2 : context) :
+  subst_instance w (L1 ++ L2) = subst_instance w L1 ++ subst_instance w L2.
+Proof.
+  first [ apply map_app
+        | (rewrite /subst_instance /=; rewrite /subst_instance_context /map_context; apply map_app) ].
+Qed.
+
+Lemma rev_ind_telescope mdecl idecl w :
+  List.rev (ind_telescope mdecl idecl w)
+  = subst_instance w (List.rev mdecl.(ind_params)) ++ subst_instance w (List.rev idecl.(ind_indices)).
+Proof.
+  unfold ind_telescope. rewrite rev_subst_instance. unfold app_context.
+  rewrite List.rev_app_distr. apply subst_instance_ctx_app.
+Qed.
+
+Lemma ind_up_pars_params mdecl idecl u u' pars :
+  #|pars| = #|mdecl.(ind_params)| ->
+  ind_up_pars mdecl idecl u u' pars
+  = up_tel (subst_instance u (List.rev mdecl.(ind_params)))
+      (subst_instance u' (List.rev mdecl.(ind_params))) [] pars.
+Proof.
+  intro hl. unfold ind_up_pars, ind_up_args. rewrite !rev_ind_telescope.
+  apply up_tel_app_prefix; rewrite ?hl; len.
+Qed.
+
+(** The coerced parameters are typed, with their universe facts read off the
+    typed target of a [tUpI] node. *)
+Lemma cov_pars_typed {Γ i mdecl idecl v u u' args pars s} :
+  wf_local Σ Γ -> declared_inductive Σ i mdecl idecl -> ind_cov i mdecl idecl = Some v ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  #|pars| = #|mdecl.(ind_params)| ->
+  typing Σ Γ (tInd i u' (ind_up_args mdecl idecl u u' args)) (tSort s) ->
+  ctx_inst (typing Σ) Γ pars (List.rev (subst_instance u mdecl.(ind_params))) ->
+  ctx_inst (typing Σ) Γ (ind_up_pars mdecl idecl u u' pars)
+    (List.rev (subst_instance u' mdecl.(ind_params))) ×
+  args_chain Σ Γ u u' [] [] (List.rev mdecl.(ind_params)) pars (ind_up_pars mdecl idecl u u' pars).
+Proof.
+  intros wfΓ hd hv cu' hl hs hp.
+  destruct (PCUICAlphaAdmissible.inversion_tInd hs) as (mdecl0 & idecl0 & _ & hd0 & _ & hci).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [-> ->].
+  set (A := List.rev mdecl.(ind_params)).
+  set (B := List.rev idecl.(ind_indices)).
+  assert (hnl : context_assumptions (A ++ B) = #|A ++ B|).
+  { pose proof (cov_tel_no_let _ _ _ _ hv) as e. unfold app_context in e.
+    rewrite List.rev_app_distr length_app in e. subst A B. rewrite e. len. }
+  unfold ind_up_args in hci. rewrite !rev_ind_telescope -!subst_instance_ctx_app in hci.
+  pose proof (up_tel_ent_ok (u := u) (u' := u') (A ++ B) [] [] args hnl
+    (eq_rect _ (fun T => ctx_inst (typing Σ) Γ _ T) hci _
+       (eq_sym (subst_telescope_empty 0 _)))) as hok.
+  apply All_app in hok as [hokA _].
+  pose proof (ind_cov_movable_tel hv) as hm.
+  unfold app_context in hm. rewrite List.rev_app_distr in hm.
+  apply movable_tel_app_l in hm.
+  pose proof (conv_boundary_ind_telescope wfΓ hd cu').1 as hwf.
+  assert (hwfP : wf_local Σ (Γ ,,, subst_instance u' mdecl.(ind_params))).
+  { apply (wf_local_app_l _ _ (subst_instance u' idecl.(ind_indices))).
+    unfold ind_telescope, app_context in hwf |- *.
+    rewrite subst_instance_ctx_app -app_assoc in hwf. exact hwf. }
+  clear hwf. rename hwfP into hwf.
+  assert (hwf' : wf_local Σ (Γ ,,, List.rev (subst_telescope [] 0 (subst_instance u' A)))).
+  { rewrite subst_telescope_empty. subst A. rewrite -rev_subst_instance List.rev_involutive. exact hwf. }
+  assert (hp' : ctx_inst (typing Σ) Γ pars (subst_telescope [] 0 (subst_instance u A))).
+  { rewrite subst_telescope_empty. subst A. rewrite -rev_subst_instance. exact hp. }
+  destruct (cov_pars_walk A [] [] [] pars hm hokA hwf' ltac:(constructor) hp') as [hc hch].
+  rewrite ind_up_pars_params; [exact hl|].
+  rewrite subst_telescope_empty in hc. subst A. rewrite rev_subst_instance.
+  exact (hc, hch).
+Qed.
+
 End CovariantPushWalk.
 End AbstractPositivity.
