@@ -16988,9 +16988,12 @@ The push then finishes as in the equality branch (`conv_Ind` on the indices,
 `chain_ind_agree` returns its equality branch, the proof still takes the
 178.1 route.
 
-## 179. Phase 2: typing the pushed match (open)
+## 179. Phase 2: typing the pushed match (open) (RULED 2026-11-14)
 
-179.1 (decided, to review). The typing half of `conv_upI_case` is being
+Ruling (user, 2026-11-14): "go with 179"
+
+179.1 (decided, to review) (RULED 2026-11-14). Ruling (user, 2026-11-14): "go with 179"
+The typing half of `conv_upI_case` is being
 proved in a new file, `pcuic/theories/Conversion/PCUICCovariantCasePush.v`.
 No counterexample was found: the right side of the match push looks typable
 whenever the left side is. No typing or conversion rule was changed.
@@ -17018,3 +17021,36 @@ whenever the left side is. No typing or conversion rule was changed.
   irrelevant-variance cases (`ind_args_chain_eqb`, `ind_nodes_chain_of_eqb`).
   Remaining after that: the side conditions, the branches, and the final
   conversion of `case_type`.
+
+179.2 (decided, to review). P1 and P2 of `case_down_return_typed` are
+discharged; P3 is not yet. No existing statement was changed; the new lemmas
+in `PCUICCovariantCasePush.v` are:
+
+- `case_down_predicate_context_typed`: from `declared_inductive`,
+  `ind_cov = Some v`, `wf_local Γ`, `consistent_instance_ext u`, the walk
+  `ctx_inst Γ args (rev (ind_telescope u))` (given by `inversion_tUpI`) and
+  `eq_context_upto_names p.(pcontext) (ind_predicate_context ..)` (given by
+  the `conv_pctx` field of `case_side_conditions`), it gives P1 and P2 for
+  `pd := case_down_predicate ci mdecl u u' args p`. It reuses
+  `declared_observer_predicate_context_with_lets` (ConstructorObserver) for
+  well formedness and `case_predicate_head_args` for the `as` binder.
+- `ind_up_args_app`: `ind_up_args u u' (P ++ I) = ind_up_pars u u' P ++ I`
+  when `#|P| = #|ind_params|` (index entries of a covariant block are
+  `other_entry`, which the walk leaves unchanged; helper
+  `ind_cov_indices_other`, `up_tel_nil`).
+- `lift_ind_up_pars`: `map (lift0 k)` commutes with `ind_up_pars`.
+
+Plan for P3 (true as far as checked, no counterexample): weaken the chain
+`typing_unique` gives at Γ (from `tInd u' (ind_up_args args)` to
+`tInd puinst (pparams ++ indices)`) into Γ ,,, PiU with `chain_weakening_0`,
+apply `chain_ind_agree` there, and replace the lifted indices on both sides
+by `Rs` (index entries are `other_entry`, so their entries are
+`retypable_conv` and reflexivity fits). The equal-instance case then closes
+with `conv_ctx_inst_All2_retypable`, `conv_ctx_inst_typed_of_All2` and
+`conv_Ind`. The irrelevant case additionally needs the RIGHT node
+`tInd puinst (map (lift0 (S m)) pparams ++ Rs)` typed in Γ ,,, PiU: its index
+variables have the index types at `pars`, and must be retyped at `pparams`
+along the sort-parameter chains (candidate: a `fields_retype` style transport
+over the index telescope, or `args_chain_sort_nth`). That retyping is the
+remaining work.
+

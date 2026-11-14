@@ -203,6 +203,50 @@ Proof.
   exact ts.
 Qed.
 
+Lemma ind_cov_indices_other {i mdecl idecl v} :
+  ind_cov i mdecl idecl = Some v ->
+  forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices) = true.
+Proof.
+  unfold ind_cov, ind_cov_movable. intro h.
+  destruct (eta_record idecl); [discriminate|].
+  destruct (isCoFinite _); [discriminate|].
+  destruct (ind_projs idecl); [|discriminate].
+  destruct (movable_tel [] _); [|discriminate].
+  destruct (forallb _ idecl.(ind_indices)) eqn:e; [reflexivity|].
+  cbn in h. discriminate.
+Qed.
+
+Lemma up_tel_nil tel tel' pre : up_tel tel tel' pre [] = [].
+Proof. destruct tel, tel'; reflexivity. Qed.
+
+(** The walk of a coerced node leaves its index entries unchanged: the
+    coerced arguments are the coerced parameters followed by the indices. *)
+Lemma ind_up_args_app {i mdecl idecl v} u u' P I :
+  ind_cov i mdecl idecl = Some v -> #|P| = #|mdecl.(ind_params)| ->
+  ind_up_args mdecl idecl u u' (P ++ I) = ind_up_pars mdecl idecl u u' P ++ I.
+Proof.
+  intros hv hl. unfold ind_up_pars, ind_up_args. rewrite !rev_ind_telescope.
+  assert (l1 : #|subst_instance u (List.rev (ind_params mdecl))| = #|subst_instance u' (List.rev (ind_params mdecl))|) by len.
+  assert (l2 : #|P| = #|subst_instance u (List.rev (ind_params mdecl))|) by (len; lia).
+  assert (ho : forallb (fun d => other_entry d.(decl_type)) (List.rev (ind_indices idecl)) = true).
+  { rewrite forallb_rev. exact (ind_cov_indices_other hv). }
+  rewrite (up_tel_app _ _ _ _ [] P I l1 l2) (up_tel_other _ u u' _ I ho).
+  f_equal.
+  rewrite -{2}(app_nil_r P) (up_tel_app _ _ _ _ [] P [] l1 l2) up_tel_nil app_nil_r.
+  reflexivity.
+Qed.
+
+Lemma lift_ind_up_pars {i mdecl idecl} u u' k P :
+  declared_inductive Σ i mdecl idecl ->
+  List.map (lift0 k) (ind_up_pars mdecl idecl u u' P)
+  = ind_up_pars mdecl idecl u u' (List.map (lift0 k) P).
+Proof.
+  intros hd. unfold ind_up_pars.
+  rewrite (map_ext (lift0 k) (rename (lift_renaming k 0))); [intros; apply lift_rename|].
+  rewrite (map_ext (lift0 k) (rename (lift_renaming k 0)) P); [intros; apply lift_rename|].
+  exact (PCUICRenameConv.rename_ind_up_args _ _ _ _ _ _ (declared_inductive_closed_pars_indices hd)).
+Qed.
+
 Lemma lift1_idsn (m : nat) : List.map (lift0 1) (idsn m) = List.map tRel (seq 1 m).
 Proof.
   induction m as [|m ih]; [reflexivity|].
