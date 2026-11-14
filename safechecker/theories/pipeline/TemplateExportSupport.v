@@ -60,6 +60,7 @@ Fixpoint pcuic_supported (t : term) : bool :=
   | tProj _ _ _ _ c => pcuic_supported c
   | tUp _ _ A => pcuic_supported A
   | tUpA _ _ f => pcuic_supported f
+  | tUpI _ _ _ _ x => pcuic_supported x
   | tFix defs _ | tCoFix defs _ =>
       forallb (fun d => pcuic_supported d.(dtype) && pcuic_supported d.(dbody)) defs
   end.

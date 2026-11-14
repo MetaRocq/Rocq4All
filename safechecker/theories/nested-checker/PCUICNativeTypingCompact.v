@@ -38,6 +38,9 @@ Fixpoint native_compact_term (c : term) : term :=
     tCase ind p' (native_compact_term c) brs'
   | tUp s s' A => tUp (native_compact_sort s) (native_compact_sort s') (native_compact_term A)
   | tUpA T s' f => tUpA (native_compact_term T) (native_compact_sort s') (native_compact_term f)
+  | tUpI i u u' args x =>
+      tUpI i (native_compact_instance u) (native_compact_instance u')
+        (List.map (native_compact_term) args) (native_compact_term x)
   | tProj p ui pars s c =>
       tProj p (native_compact_instance ui)
         (List.map (native_compact_term) pars)

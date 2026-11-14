@@ -283,6 +283,7 @@ Proof.
   - destruct p as [tag value]. destruct value; exact I.
   - assumption.
   - assumption.
+  - assumption.
 Qed.
 
 Lemma template_surface_append f a :

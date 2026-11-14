@@ -128,6 +128,8 @@ Fixpoint strip_lifts (t : term) : term :=
   match t with
   | tUp _ _ A => strip_lifts A
   | tUpA _ _ f => strip_lifts f
+  (* a covariant coercion is erased by the skeleton too (TO_REVIEW note 174) *)
+  | tUpI _ _ _ _ x => strip_lifts x
   | _ => t
   end.
 

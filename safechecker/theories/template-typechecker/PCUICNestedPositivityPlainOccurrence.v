@@ -38,6 +38,7 @@ Fixpoint plain_view (t : term) : term :=
   | tProj p _ _ _ c => tProj p Instance.empty [] Sort.type0 (plain_view c)
   | tUp _ _ A => plain_view A
   | tUpA _ _ f => plain_view f
+  | tUpI _ _ _ _ x => plain_view x
   | tFix ds i => tFix (map (map_def_su (fun _ => Sort.type0) plain_view plain_view) ds) i
   | tCoFix ds i => tCoFix (map (map_def_su (fun _ => Sort.type0) plain_view plain_view) ds) i
   | tPrim p => tPrim (map_prim plain_view p)
@@ -99,6 +100,7 @@ Proof.
     eapply All_forallb_eq_forallb; [exact b0|]. intros y ih. now apply ih.
   - cbn. now apply IHt.
   - now apply IHt2.
+  - eauto.
 Qed.
 
 Lemma plain_view_lift t n k :

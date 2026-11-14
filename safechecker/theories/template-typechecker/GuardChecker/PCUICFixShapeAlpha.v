@@ -101,6 +101,8 @@ Proof.
     eauto.
   - (* arity lift: the skeleton erases it too *)
     eauto.
+  - (* covariant coercion: the skeleton erases it (note 167) *)
+    eauto.
 Qed.
 
 Lemma nl_skeleton_upto_names t t' :

@@ -147,6 +147,9 @@ Section Abstract.
         rw (IHt k f g [] hf) //.
       - (* tUpA *)
         rw (IHt1 k f g [] hf) /= (IHt2 k f g [] hf) //.
+      - (* tUpI *)
+        rw map_map_compose (map_option_out_map_eq _ (rename g)) /=; [solve_all; ihren|].
+        rw (IHt k f g [] hf) //.
     Qed.
   End NoCall.
 End Abstract.
@@ -313,5 +316,11 @@ Section Inst.
     - (* tUpA *)
       have ih1 := IHt1 _ [] _ ha. have ih2 := IHt2 _ [] _ ha0.
       norm_in ih1. norm_in ih2. norm. rw ih1 /= ih2 //.
+    - (* tUpI *)
+      match goal with |- context [map (inst (up (k + nloc + nfix) σ)) ?l] =>
+        have hp : map_option_out (map (abstract nloc nfix nih call' k [])
+                    (map (inst (up (k + nloc + nfix) σ)) l)) =
+                  Some (map (inst (up (k + nloc + nih) σ)) a) by list_case X ha end.
+      have ihc := IHt _ [] _ ha0. norm_in ihc. rw hp /=. norm. rw ihc //.
   Qed.
 End Inst.

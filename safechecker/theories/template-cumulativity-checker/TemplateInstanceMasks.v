@@ -50,6 +50,12 @@ Proof.
     destruct (typing_inductive_argument_count typed) as [mib [component [declared count]]].
     exists mib, component. split; [exact declared|]. rewrite ?length_map. lia.
   - destruct (inversion_tUpA typed) as [na [sA [sB [A [B [s0 [sT [sU [_ [hf _]]]]]]]]]]. eauto.
+  - (* a covariant coercion erases to its body (note 167) *)
+    assert (ht : ∑ A, typing Σ Γ t A).
+    { clear -typed. remember (tUpI ind u u' args t) as x eqn:e.
+      induction typed; try discriminate; eauto.
+      injection e; intros; subst; eauto. }
+    destruct ht as [A ht]. eauto.
 Qed.
 
 Lemma typed_not_own_bad (Σ : global_env_ext) Γ ty T i n :
@@ -72,6 +78,11 @@ Proof.
     destruct (typed_spine_count _ _ _ _ _ _ _ hf inner) as [mib [component [declared le]]].
     specialize (count _ _ declared). lia.
   - destruct (inversion_tUpA typed) as [na' [sA' [sB' [A [B [s0 [sT [sU [_ [hf _]]]]]]]]]]. eauto.
+  - assert (ht : ∑ A, typing Σ Γ ty A).
+    { clear -typed. remember (tUpI ind u u' args ty) as x eqn:e.
+      induction typed; try discriminate; eauto.
+      injection e; intros; subst; eauto. }
+    destruct ht as [A ht]. eauto.
 Qed.
 
 Lemma sorts_local_ctx_typed (Σ : global_env_ext) Γ Δ us d (Q : Prop) :

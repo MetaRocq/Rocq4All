@@ -16629,3 +16629,78 @@ New lemmas (no old text): `walk_closed`, `upI_over`, `upI_over_base`,
 `upI_over_subst`, `upI_base_not_upI`, `upI_collapse_over`,
 `tower_view_over`, `tower_agree_over`. `is_upI` moved earlier in the file,
 unchanged.
+
+## 174. Phase 2: downstream readers of the coercion node (decided, to review, 2026-11-14)
+
+The pcuic package builds with `tUpI` (note 173). Adapting the downstream
+packages needs the following decisions. None changes a root statement or an
+open assumption; each extends a definition or an auxiliary relation by a
+`tUpI` clause.
+
+### 174.1 `strip_lifts` (pcuic, PCUICInductiveRenaming.v) reads through the node
+
+Old:
+
+    Fixpoint strip_lifts (t : term) : term :=
+      match t with
+      | tUp _ _ A => strip_lifts A
+      | tUpA _ _ f => strip_lifts f
+      | _ => t
+      end.
+
+New: one more clause, `| tUpI _ _ _ _ x => strip_lifts x`.
+
+Reason: the guard checker compares arguments with variables through
+`strip_lifts`, and its correctness lemma `skel_tRel`
+(`sk t = tRel n -> strip_lifts t = tRel n`) relates it to the annotation
+skeleton, which already erases the coercion
+(`annotation_skeleton (tUpI _ _ _ _ t) = annotation_skeleton t`, note 167).
+Without the clause `skel_tRel` is false at `tUpI _ _ _ _ (tRel n)`. With it,
+a coerced recursive argument is read as the argument, as a lifted one is
+(note 92).
+
+### 174.2 `lift_erasure` (safechecker, PCUICNestedPositivitySyntax.v) gains `le_upI`
+
+New constructor (no old text):
+
+    | le_upI i i' u u' w w' args args' t t' : lift_erasure t t' ->
+        lift_erasure (tUpI i u w args t) (tUpI i' u' w' args' t')
+
+and the matching hypothesis `hupI` of `lift_erasure_rect'`.
+
+Reason: `lift_erasure_refl` needs a `tUpI` case. The node's inductive,
+instances and arguments are annotations: the skeleton forgets them and
+`no_ind_occ` does not read them (PCUICAst.v, "the node and arguments are
+annotations"). So `nested_swap_fresh_erasure` (a renaming of fresh inductive
+names relates to the original) can only hold if `le_upI` leaves them free; a
+first version that kept the inductive and related the arguments failed
+there. This mirrors `le_upA`, whose stored arity is related only up to
+`arity_shape`. The positivity reduction has no `tUpI` step yet, so no step
+simulation reads the freed annotations; if the 167.7 steps are added to it,
+this constructor may have to be revisited.
+
+### 174.3 `principal_type` (TemplateAnnotationSearch.v) types the node
+
+New clause: `tUpI i u u' args _` gives
+`tInd i u' (ind_up_args mdecl idecl u u' args)` when `lookup_inductive Σ i`
+returns `(mdecl, idecl)`, which is the type `type_UpI` assigns.
+`principal_type_complete` keeps its statement.
+
+### 174.4 `peel_lambdas_skel` (PCUICFixShapeSkeletonCheck.v) excludes a coercion core
+
+Old hypotheses: `(forall s s' A, c <> tUp s s' A) -> (forall T s' f, c <> tUpA T s' f) ->`.
+New: one more, `(forall i u u' args x, c <> tUpI i u u' args x) ->`.
+
+Reason: the skeleton erases the node, so a core that is a coercion is not
+kept. The lemma is auxiliary (one caller, whose core is a `tCase`, closes the
+new hypothesis by `discriminate`).
+
+### 174.5 Open: the Template surface step and the coercion (not yet decided)
+
+`trans` erases `tUpI` (commit "Erase covariant coercions in the translation
+to Template"), but `source_surface_core`, `source_beta` and
+`template_source_surface_step` (TemplateConversionSimulations.v) do not read
+through it, so `template_trans_isLambda` fails at `tUpI _ _ _ _ (tLambda ..)`
+(untyped lemma). Reading through it as `tUp` is read needs a source step
+under the node, which `whred1` does not have yet (the 167.7 steps). To be
+decided together with the 167.7 steps.

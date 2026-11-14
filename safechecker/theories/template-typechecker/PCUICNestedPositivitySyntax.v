@@ -28,6 +28,7 @@ Fixpoint nested_head_saturated (signature:nested_head_signature) (t:term) : bool
  | tRel _ | tVar _ | tSort _ | tConst _ _ => true
  | tUp _ _ A => nested_head_saturated signature A
  | tUpA _ _ f => nested_head_saturated signature f
+ | tUpI _ _ _ _ x => nested_head_saturated signature x
  | tEvar _ args => forallb (nested_head_saturated signature) args
  | tProd _ _ _ A B => nested_head_saturated signature A && nested_head_saturated signature B
  | tLambda _ _ _ A _ body => nested_head_saturated signature A && nested_head_saturated signature body
@@ -1575,7 +1576,12 @@ Inductive lift_erasure : term -> term -> Type :=
    ([pos_upA_beta], TO_REVIEW note 98) reads the shape only, so the two
    stored arities are related by [arity_shape] (TO_REVIEW note 100). *)
 | le_upA T T' s' t' f f' : arity_shape T T' -> lift_erasure f f' ->
-    lift_erasure (tUpA T s' f) (tUpA T' t' f').
+    lift_erasure (tUpA T s' f) (tUpA T' t' f')
+(* A covariant coercion is kept on both sides; its inductive, instances and
+   arguments are annotations the skeleton forgets and [no_ind_occ] does not
+   read, so only the bodies are related (TO_REVIEW note 174). *)
+| le_upI i i' u u' w w' args args' t t' : lift_erasure t t' ->
+    lift_erasure (tUpI i u w args t) (tUpI i' u' w' args' t').
 
 Definition def_erasure_with (R : term -> term -> Type) (d d' : def sort term) :=
   (d.(dname) = d'.(dname)) × (R d.(dtype) d'.(dtype) × (R d.(dbody) d'.(dbody) × (d.(rarg) = d'.(rarg)))).
@@ -1630,6 +1636,8 @@ Hypothesis hprim : forall p p', annotation_skeleton (tPrim p) = annotation_skele
   P (tPrim p) (tPrim p').
 Hypothesis hupA : forall T T' s' t' f f', arity_shape T T' -> lift_erasure f f' -> P f f' ->
   P (tUpA T s' f) (tUpA T' t' f').
+Hypothesis hupI : forall i i' u u' w w' args args' t t', lift_erasure t t' -> P t t' ->
+  P (tUpI i u w args t) (tUpI i' u' w' args' t').
 
 Fixpoint lift_erasure_rect' t t' (e : lift_erasure t t') {struct e} : P t t' :=
   let fix terms l l' (a : All2 lift_erasure l l') {struct a} : All2 P l l' :=
@@ -1684,6 +1692,8 @@ Fixpoint lift_erasure_rect' t t' (e : lift_erasure t t') {struct e} : P t t' :=
   | le_cofix mfix mfix' idx h => hcofix mfix mfix' idx h (defs _ _ h)
   | le_prim p p' h => hprim p p' h
   | le_upA T T' s' t' f f' hT h => hupA T T' s' t' f f' hT h (lift_erasure_rect' _ _ h)
+  | le_upI i i' u u' w w' args args' t t' h =>
+    hupI i i' u u' w w' args args' t t' h (lift_erasure_rect' _ _ h)
   end.
 End ErasureInduction.
 
@@ -1771,6 +1781,7 @@ Proof.
     intros d d' d'' [n1 [t1 [b1 r1]]] [n2 [t2 [b2 r2]]]. repeat split; try congruence; eauto.
   - inversion ev; subst. constructor. congruence.
   - inversion ev; subst. apply le_upA; eauto.
+  - inversion ev; subst. constructor; eauto.
 Qed.
 
 Lemma erased_context_length Γ Γ' :
