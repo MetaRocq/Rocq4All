@@ -16478,7 +16478,9 @@ body's type, target by the index type). No rule changes. Proved since:
 `upI_collapse` and `tower_agree` (note 173), used through
 `tower_agree_over`.
 
-## 173. Phase 2: erased field retyping up to coercion towers (decided, to review, 2026-11-14)
+## 173. Phase 2: erased field retyping up to coercion towers (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 173 and 174, delete cstr_indices_literal"
 
 Commit `d5ac29bb4` (branch `cumulative-phase2-wip`) restates helper lemmas of
 pcuic/theories/Conversion/PCUICErasedFieldRetyping.v so that a `tUpI` tower
@@ -16589,6 +16591,9 @@ the constructor's own variables.
 PCUICErasedFieldRetyping.v; `walk_atoms` has the one call site in
 `cstr_indices_shape`, and `cstr_indices_literal` is now unused but kept.)
 
+Update (2026-11-14): `cstr_indices_literal` had no caller anywhere and was
+deleted by the ruling above; `cstr_indices_shape` replaces it.
+
 ### 173.5 `index_agree` and `indices_agree`
 
 Old hypothesis of `index_agree` (before `index_ok mdecl #|fs| t = true`):
@@ -16637,7 +16642,9 @@ packages needs the following decisions. None changes a root statement or an
 open assumption; each extends a definition or an auxiliary relation by a
 `tUpI` clause.
 
-### 174.1 `strip_lifts` (pcuic, PCUICInductiveRenaming.v) reads through the node
+### 174.1 `strip_lifts` (pcuic, PCUICInductiveRenaming.v) reads through the node (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 173 and 174, delete cstr_indices_literal"
 
 Old:
 
@@ -16659,7 +16666,9 @@ Without the clause `skel_tRel` is false at `tUpI _ _ _ _ (tRel n)`. With it,
 a coerced recursive argument is read as the argument, as a lifted one is
 (note 92).
 
-### 174.2 `lift_erasure` (safechecker, PCUICNestedPositivitySyntax.v) gains `le_upI`
+### 174.2 `lift_erasure` (safechecker, PCUICNestedPositivitySyntax.v) gains `le_upI` (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 173 and 174, delete cstr_indices_literal"
 
 New constructor (no old text):
 
@@ -16679,14 +16688,18 @@ there. This mirrors `le_upA`, whose stored arity is related only up to
 simulation reads the freed annotations; if the 167.7 steps are added to it,
 this constructor may have to be revisited.
 
-### 174.3 `principal_type` (TemplateAnnotationSearch.v) types the node
+### 174.3 `principal_type` (TemplateAnnotationSearch.v) types the node (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 173 and 174, delete cstr_indices_literal"
 
 New clause: `tUpI i u u' args _` gives
 `tInd i u' (ind_up_args mdecl idecl u u' args)` when `lookup_inductive Σ i`
 returns `(mdecl, idecl)`, which is the type `type_UpI` assigns.
 `principal_type_complete` keeps its statement.
 
-### 174.4 `peel_lambdas_skel` (PCUICFixShapeSkeletonCheck.v) excludes a coercion core
+### 174.4 `peel_lambdas_skel` (PCUICFixShapeSkeletonCheck.v) excludes a coercion core (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 173 and 174, delete cstr_indices_literal"
 
 Old hypotheses: `(forall s s' A, c <> tUp s s' A) -> (forall T s' f, c <> tUpA T s' f) ->`.
 New: one more, `(forall i u u' args x, c <> tUpI i u u' args x) ->`.
@@ -16696,6 +16709,8 @@ kept. The lemma is auxiliary (one caller, whose core is a `tCase`, closes the
 new hypothesis by `discriminate`).
 
 ### 174.5 Open: the Template surface step and the coercion (not yet decided)
+
+Resolution proposed in note 175.2 (decided, to review).
 
 `trans` erases `tUpI` (commit "Erase covariant coercions in the translation
 to Template"), but `source_surface_core`, `source_beta` and

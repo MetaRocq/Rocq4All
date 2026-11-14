@@ -1716,16 +1716,6 @@ Proof.
     exact (chain_ind_rel_absurd hT hw (chain_trans (typing_unique wfΣ _ _ _ _ hU ht) ch)).
 Qed.
 
-Lemma cstr_indices_literal {Γ i k mdecl idecl cdecl u} :
-  wf_local Σ Γ -> declared_constructor Σ (i, k) mdecl idecl cdecl ->
-  consistent_instance_ext Σ mdecl.(ind_universes) u ->
-  ind_movable i mdecl idecl = true ->
-  All (fun t => upI_base t = ea t) cdecl.(cstr_indices).
-Proof.
-  intros wfΓ hdc cu hm. apply all_of_nth. intros q t hq.
-  exact (cstr_indices_shape wfΓ hdc cu hm q t hq).1.
-Qed.
-
 (** ** The agreement of two nodes, read by position *)
 
 Lemma entry_chain_other {Γ u u' s s' ty a a'} :
