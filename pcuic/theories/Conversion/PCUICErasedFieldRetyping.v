@@ -2105,3 +2105,21 @@ Qed.
 
 End ErasedFieldRetyping.
 End AbstractPositivity.
+
+(** Note 171.2, the instance side: at [u = {l1}], [u' = {l2}] the two
+    coercions of the counterexample meet the instance premises of
+    [conv_UpI] (Irrelevant levels compared with nothing, note 171 option 2),
+    and each coercion needs only [Set <= g] at its Covariant level. *)
+Example note171_conv_UpI_premises `{checker_flags} (Σ : global_env_ext) l1 l2 s g :
+  cmp_universe_instance_variance (eq_universe Σ) [Variance.Irrelevant; Variance.Covariant] [l1; s] [l2; s] /\
+  cmp_universe_instance_variance (eq_universe Σ) [Variance.Irrelevant; Variance.Covariant] [l1; g] [l2; g].
+Proof.
+  split; repeat constructor; cbn; reflexivity.
+Qed.
+
+Example note171_type_UpI_premise `{checker_flags} (Σ : global_env_ext) l s g :
+  leq_universe Σ s g ->
+  cmp_universe_instance_cov Σ [Variance.Irrelevant; Variance.Covariant] [l; s] [l; g].
+Proof.
+  intros h. constructor; [exact I|]. constructor; [exact h|constructor].
+Qed.

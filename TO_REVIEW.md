@@ -16044,7 +16044,9 @@ of a non-sort shape).
   is never a type).
 - Root theorems: no statement is to change; any change found is a STOP.
 
-## 168. Phase 2 implementation choices: definitions behind `type_UpI` and the rules of 167 (decided, to review, 2026-11-13)
+## 168. Phase 2 implementation choices: definitions behind `type_UpI` and the rules of 167 (decided 2026-11-13) (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 168 to 172"
 
 Implementation of note 167 (RULED). These are the choices 167 left to the
 implementation, all in `pcuic/theories/PCUICCumulativitySpec.v` after
@@ -16163,7 +16165,9 @@ stability under universe substitution. The same decision accepts 168.6 (the
 `ind_cov = Some v` premise on `conv_UpI`, `conv_upI_case` and
 `conv_upI_refl`).
 
-## 169. `type_UpI` walks its arguments (decided, to review, 2026-11-13)
+## 169. `type_UpI` walks its arguments (decided 2026-11-13) (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 168 to 172"
 
 167.4's `type_UpI` gains one premise, after the typing of the coerced term:
 the walk of the node's arguments along the inductive's telescope at the
@@ -16207,7 +16211,9 @@ validity and inversion of `type_Ind` at the typing boundary, so the rule
 admits the same instances; the checkers check the walk as they do for
 `tInd`. No statement changes.
 
-## 170. Phase 2: the coercion case of alpha admissibility, and note 156 at a coercion (decided, to review, 2026-11-13)
+## 170. Phase 2: the coercion case of alpha admissibility, and note 156 at a coercion (decided 2026-11-13) (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 168 to 172"
 
 ### 170.1 The coercion case of `alpha_admissible_pred` is a separate statement
 
@@ -16276,6 +16282,7 @@ yet implemented: see the HANDOFF of this session.
 ## 171. STOP: phase 1 constructor alignment fails with a coercion in a declared index (open, to review, 2026-11-13) (RULED 2026-11-14: option 2)
 
 Ruling (user, 2026-11-14): "Check with the Timany-Sozeau paper, but I think we should go for option 2"
+Ruling (user, 2026-11-14): "go with 168 to 172"
 
 Paper check (coordinator, 2026-11-14). Timany and Sozeau, "Cumulative
 Inductive Types in Coq" (FSCD 2018): rule C-Ind (Fig. 5) gives
@@ -16381,7 +16388,9 @@ the task named as a STOP.
    reads more than the erasure, and the Template mirror `p_index_ok` stops
    being exact (rejected in 170.3).
 
-## 172. Option 2 of note 171: the coercion rules ignore Irrelevant universe positions (decided, to review, 2026-11-14)
+## 172. Option 2 of note 171: the coercion rules ignore Irrelevant universe positions (decided 2026-11-14) (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 168 to 172"
 
 Implements the ruling on note 171. A position of the declared variance is
 compared as in phase 1's `cmp_universe_instance_variance`: Irrelevant by
@@ -16452,7 +16461,7 @@ New:
   `type_UpI` comparison and a strict instance equality, the variance
   comparison of `conv_UpI`.
 
-### 172.4 A nested coercion in an index (open, to review)
+### 172.4 A nested coercion in an index (RULED 2026-11-14, with the collapse plan)
 
 Option 2 alone does not relate the two readings of a coercion tower. Take
 `I@{l | l <= g}` with variance `[Irrelevant]`, `J@{a}` covariant without
@@ -16465,7 +16474,9 @@ differ at a Covariant position of `J`, so `conv_UpI` does not apply
 layer by layer. Both readings do convert: `conv_upI_upI` collapses each
 to `tUpI J {Set} {g} [] f`. Plan (not yet in Rocq): collapse a tower to
 one coercion, then apply `conv_UpI` at its two ends (source fixed by the
-body's type, target by the index type). No rule changes.
+body's type, target by the index type). No rule changes. Proved since:
+`upI_collapse` and `tower_agree` (note 173), used through
+`tower_agree_over`.
 
 ## 173. Phase 2: erased field retyping up to coercion towers (decided, to review, 2026-11-14)
 
