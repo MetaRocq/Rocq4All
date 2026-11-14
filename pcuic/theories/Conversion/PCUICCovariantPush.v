@@ -440,5 +440,28 @@ Proof.
       rewrite lf' -lf. exact (hsort _ _ hp').
 Qed.
 
+(** The coerced fields of the walk are the fields of [ctor_up_fields]. *)
+Lemma cov_up_tel_mapi (i : inductive) (mdecl : mutual_inductive_body) (u u' : Instance.t) (pars : list term) (F : nat -> term) : forall (ftel : context) (fields : list term) (k : nat),
+  (forall j d, nth_error ftel j = Some d -> F (k + j)%nat = d.(decl_type)) ->
+  #|fields| <= #|ftel| ->
+  cov_up_tel i mdecl u u' pars k ftel fields
+  = mapi_rec (fun k y => cov_coerce i mdecl u u' pars k (F k) y) fields k.
+Proof.
+  induction ftel as [|d ftel ih]; intros [|y fields] k hF hl; cbn in hl |- *; try reflexivity; try lia.
+  f_equal.
+  - rewrite -(hF 0 d eq_refl) Nat.add_0_r. reflexivity.
+  - apply ih; [|lia]. intros j d' hj. rewrite -(hF (S j) d' hj). f_equal. lia.
+Qed.
+
+Lemma ctor_up_fields_walk (i : inductive) (mdecl : mutual_inductive_body) (cdecl : constructor_body) (u u' : Instance.t) (pars fields : list term) :
+  #|fields| <= #|cdecl.(cstr_args)| ->
+  ctor_up_fields i mdecl cdecl u u' pars fields
+  = cov_up_tel i mdecl u u' pars 0 (List.rev cdecl.(cstr_args)) fields.
+Proof.
+  intro hl. unfold ctor_up_fields, mapi. symmetry. apply cov_up_tel_mapi.
+  - intros j d hj. cbn. unfold ctor_field_type. rewrite hj. reflexivity.
+  - pose proof (List.length_rev (cstr_args cdecl)). lia.
+Qed.
+
 End CovariantPush.
 End AbstractPositivity.
