@@ -16720,9 +16720,13 @@ through it, so `template_trans_isLambda` fails at `tUpI _ _ _ _ (tLambda ..)`
 under the node, which `whred1` does not have yet (the 167.7 steps). To be
 decided together with the 167.7 steps.
 
-## 175. The coercion steps in pcuic, staged (decided, to review)
+## 175. The coercion steps in pcuic, staged (decided, to review) (RULED 2026-11-14)
 
-### 175.1 Only the congruence step under the node, for now
+Ruling (user, 2026-11-14): "go with 175 to 178"
+
+### 175.1 Only the congruence step under the node, for now (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 175 to 178"
 
 Note 167.7 lists five steps and a value form for `tUpI`. This session adds
 only the congruence step, to both `normal_derivation` (PCUICDeepNormal.v)
@@ -16743,7 +16747,9 @@ The remaining 167.7 steps stay to do; until then a coercion over a
 whnf body is neither whnf nor a step, which no root statement observes
 because elaboration does not yet insert the node.
 
-### 175.2 Decides 174.5: the Template surface step reads through the node
+### 175.2 Decides 174.5: the Template surface step reads through the node (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 175 to 178"
 
 Old: `source_surface_core`, `source_beta`, `template_source_surface_step`
 have no `tUpI` clause.
@@ -16757,7 +16763,9 @@ reached on typed terms: a coercion is typed at an inductive node, never a
 product (`surface_app_head_not_upI`), nor a sort (`surface_upI_not_sorted`).
 These are auxiliary definitions; no root statement changes.
 
-### 175.3 `decompose_prods` reads through the node
+### 175.3 `decompose_prods` reads through the node (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 175 to 178"
 
 Old (pcuic/theories/PCUICInductiveRenaming.v): `decompose_prods` reads
 through `tProd`, `tUp` and `tUpA`; any other term ends the telescope.
@@ -16769,7 +16777,9 @@ decomposition of a term to that of its skeleton. A typed type is never a
 coercion (its type is an inductive type), so the clause is never reached
 on a well typed type. Auxiliary definition; no root statement changes.
 
-### 175.4 The executable head search and guard positions step under the node
+### 175.4 The executable head search and guard positions step under the node (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 175 to 178"
 
 `recursive_computational_head_body` and `guarded_head_search_body_using`
 (PCUICSafeConversionView.v) take the body's step under the node
@@ -16779,7 +16789,9 @@ query under a coercion is found in its body, as under an arity lift
 form yet (175.1). Internal executable definitions; no root statement
 changes.
 
-### 175.5 Origin readers and "unlifted" guards treat the node as a lift
+### 175.5 Origin readers and "unlifted" guards treat the node as a lift (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 175 to 178"
 
 Old (safechecker): patterns `match t with tUp _ _ _ | tUpA _ _ _ => False | _ => True end`
 in TemplateConversionSimulations.v (`template_source_application_origin_unlifted`,
@@ -16794,7 +16806,9 @@ coercion; the unlifted variants exclude it exactly as they exclude a lift.
 Patterns that only list `tUpA` (UntypedNeutralCompleteness, DeltaFree*,
 CumulSound) are unchanged so far. Internal lemmas; no root statement changes.
 
-### 175.6 Blocker found: a template constructor may come from a coerced constructor (open)
+### 175.6 Blocker found: a template constructor may come from a coerced constructor (open) (RULED 2026-11-14)
+
+Ruling (user, 2026-11-14): "go with 175 to 178"
 
 `template_trans_constructor_inv` (TemplateConversionSimulations.v) states:
 a typed source term `t` with `decompose_app (trans t) = (Ast.tConstruct ..,
@@ -16826,9 +16840,11 @@ constructor" (old/new text in a new note); discharge its 12 callers. If the
 case push typing lemma cannot be proved, that is the "match push rule
 untypable" STOP.
 
-## 176. Phase 2: the field walk of the constructor push (decided, to review)
+## 176. Phase 2: the field walk of the constructor push (decided, to review) (RULED 2026-11-14)
 
-176.1 (decided, to review). The typing of the constructor push
+Ruling (user, 2026-11-14): "go with 175 to 178"
+
+176.1 (decided, to review) (RULED 2026-11-14). Ruling (user, 2026-11-14): "go with 175 to 178". The typing of the constructor push
 (`conv_upI_construct`, note 167.6) is built in a new file
 `pcuic/theories/Conversion/PCUICCovariantPush.v`. Its field walk
 `fields_retype_cov` is proved (no admit). It retypes the fields of a
@@ -16848,15 +16864,17 @@ the declaration when the push lemma is assembled:
   `fields_literal_gen`.
 No root statement and no open assumption changes.
 
-176.2 (decided, to review). Universe monotonicity at a covariant instance is
+176.2 (decided, to review) (RULED 2026-11-14). Ruling (user, 2026-11-14): "go with 175 to 178". Universe monotonicity at a covariant instance is
 proved with no model hypothesis: `cov_nth_leq`,
 `leq_universe_subst_instance_cov` and `leq_sort_subst_instance_cov` say that
 a universe (sort) whose levels avoid the Irrelevant positions of `v` is
 smaller at `u` than at `u'` whenever `cmp_universe_instance_cov Σ v u u'`.
 
-## 177. Phase 2: the constructor walk, and the coerced parameters (decided, to review)
+## 177. Phase 2: the constructor walk, and the coerced parameters (decided, to review) (RULED 2026-11-14)
 
-177.1 (decided, to review). `ctor_walk_retype_cov` (PCUICCovariantPush.v,
+Ruling (user, 2026-11-14): "go with 175 to 178"
+
+177.1 (decided, to review) (RULED 2026-11-14). Ruling (user, 2026-11-14): "go with 175 to 178". `ctor_walk_retype_cov` (PCUICCovariantPush.v,
 section CovariantPushWalk) is the phase 2 counterpart of phase 1's
 `ctor_walk_retype`: from the parameters `pars'` at `u'` and the walk of
 `pars ++ fields` at `u`, it types `pars' ++ ctor_up_fields i mdecl cdecl u u'
@@ -16868,7 +16886,7 @@ l@u'`, from `onVariance` and `leq_sort_subst_instance_cov`) and
 telescope; supporting lemmas `app_arg_rel_type`, `chain_plain_of_rel`,
 `fields_literal_cov`). No root statement and no open assumption changes.
 
-177.2 (decided, to review). Take a covariant block with a sort parameter
+177.2 (decided, to review) (RULED 2026-11-14). Ruling (user, 2026-11-14): "go with 175 to 178". Take a covariant block with a sort parameter
 `A : Type@{l}` and a later arity parameter `P : A -> Type@{m}` over it, and a
 coercion that moves `l`. `ind_up_args` sends `A` to `tUp l@u l@u' A` and `P`
 to `tUpA (A -> Type@{m@u}) m@u' P`, whose type is `A -> Type@{m@u'}`
@@ -16880,14 +16898,14 @@ typed by `type_UpA` followed by `chain_retype`, and `up_entry` (167.4) needs
 no change. (An earlier draft of this note, never reviewed, claimed the
 target unsatisfiable; that overlooked `conv_up_dom` and is withdrawn.)
 
-177.3 (decided, to review). `upI_pars_typed` types the own coercion
+177.3 (decided, to review) (RULED 2026-11-14). Ruling (user, 2026-11-14): "go with 175 to 178". `upI_pars_typed` types the own coercion
 `tUpI i u u' pars y : tInd i u' (ind_up_pars pars)` from `type_UpI`, given
 the coerced parameters at `u'`: a covariant block whose own occurrence is
 typed at the parameters alone has no indices (`movable_tel` forbids lets, so
 the argument count of `tInd` fixes the telescope length; `cov_tel_no_let`).
 
 177.4 (decided, to review; a second completeness observation, no rule
-changed). `irrelevant_variance_ok` asks irr-freeness of the constructor
+changed) (RULED 2026-11-14). Ruling (user, 2026-11-14): "go with 175 to 178". `irrelevant_variance_ok` asks irr-freeness of the constructor
 arguments and indices and of the parameters' let bodies, not of the
 parameters' types. A sort parameter `A : Type@{l}` at an Irrelevant level
 `l` is still raised by `tUp l@u l@u' A` in `ind_up_args`, and `type_Up` needs
@@ -16899,9 +16917,11 @@ target premise of `type_UpI`, by inverting the coerced entry of the target
 arguments; the coerced parameters themselves are computed from the
 constructor's own parameters.
 
-## 178. Phase 2: typing the pushed constructor (decided, to review)
+## 178. Phase 2: typing the pushed constructor (decided, to review) (RULED 2026-11-14)
 
-178.1 (decided, to review). The typing half of `conv_upI_construct` is
+Ruling (user, 2026-11-14): "go with 175 to 178"
+
+178.1 (decided, to review) (RULED 2026-11-14). Ruling (user, 2026-11-14): "go with 175 to 178". The typing half of `conv_upI_construct` is
 proved as `construct_push_typed_novar` (PCUICCovariantPush.v) under the
 extra hypothesis `ind_var i mdecl idecl = None`. Old target (not yet
 stated in the file): from `tUpI i u u' args (tConstruct i k u (pars ++
@@ -16919,7 +16939,7 @@ movable and covariant, `ind_var = Some v`) is open: it returns only an
 from an `ind_args_chain` (the converse direction, `ind_chain_of_ctx_inst`,
 exists). No typing or conversion rule was changed.
 
-178.2 (decided, to review). `cstr_indices_shape_cov` is phase 1's
+178.2 (decided, to review) (RULED 2026-11-14). Ruling (user, 2026-11-14): "go with 175 to 178". `cstr_indices_shape_cov` is phase 1's
 `cstr_indices_shape` for `ind_cov = Some v`, with a second conjunct: an index
 that erases to `tRel j` with `j` a constructor field never points at a field
 whose type erases to a sort, nor at an own occurrence. Hence `ctor_up_fields`
