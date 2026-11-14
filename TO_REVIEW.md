@@ -17092,3 +17092,62 @@ Decision to review: it takes `DeclarativeComparisonInjectivity Σ` as a section
 argument of the lemma, as `ind_up_irr_chain` does, because the irrelevant case
 compares normal forms. It reads the scrutinee's type as
 `tInd ci p.(puinst) (p.(pparams) ++ idx')`, the shape `type_Case` gives.
+
+### 179.4 The right side of `conv_upI_case` is typed (decided, to review)
+
+The typing premise on the right of `conv_upI_case` now follows from the
+typing premise on the left (PCUICCovariantCasePush.v). No typing rule, no
+conversion rule and no existing statement changed. The headline statement:
+
+    Lemma case_push_typed
+        (hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ)
+        {Γ ci p u u' args c brs T mdecl idecl v} :
+      declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+      ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+      Σ ;;; Γ |- tCase ci p (tUpI ci.(ci_ind) u u' args c) brs : T ->
+      Σ ;;; Γ |- tCase ci (case_down_predicate ci mdecl u u' args p) c
+                   (case_down_branches ci mdecl idecl u u' args brs) : T.
+
+Branch typing is its own lemma, at the pushed predicate, in the branch
+context of the kept `bcontext`:
+
+    Lemma case_down_branch_typed (hComp : ...)
+        {Γ ci p u u' args c brs T mdecl idecl v k cdecl br} :
+      declared_constructor Σ (ci.(ci_ind), k) mdecl idecl cdecl ->
+      ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+      Σ ;;; Γ |- tCase ci p (tUpI ci.(ci_ind) u u' args c) brs : T ->
+      nth_error brs k = Some br ->
+      let pd := case_down_predicate ci mdecl u u' args p in
+      let brd := case_down_branch ci mdecl u u' (firstn mdecl.(ind_npars) args) cdecl br in
+      let brty := case_branch_type ci.(ci_ind) mdecl idecl pd brd
+                    (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl pd) pd) k cdecl in
+      wf_local Σ (Γ ,,, brty.1) ×
+      (Σ ;;; Γ ,,, brty.1 |- brd.(bbody) : brty.2) ×
+      (Σ ;;; Γ ,,, brty.1 |- brty.2 : tSort p.(psort)).
+
+Proof route of a branch: weaken the whole left match into the branch context
+and invert it, so the lifted branch body is typed at the lifted predicate;
+coerce the observer constructor `tConstruct k u (pars↑ ++ fields)` with
+`upI_ctor_to_match` (new: `type_UpI`, then `construct_push_typed` and
+`ctor_node_align`, joined by `conv_upI_construct`); substitute the coerced
+fields for the field variables (`case_branch_substitution`); the result type
+then moves to the pushed branch type by `case_type_index_conv` (new: two
+index lists of the same predicate that agree pointwise by retypable
+conversion give convertible `case_type`s), `case_type_beta`, and the
+syntactic identities `subst_push_lift`, `subst_coercion_var` (the bound
+coercion `tUpI .. (tRel 0)` of the pushed return type, substituted at
+`c :: rev I`, is the coerced scrutinee). The final type of the right match is
+converted to the left's by the same steps at `Δ := []` and closed by
+`type_Conv` and `chain_retype` along `typing_unique` of the rebuilt left
+match.
+
+Other new statements: `pred_reindex`, `side_reindex` (side conditions survive
+a change of `pindices` with a typed parameter-index instance),
+`case_type_lift_beta`, `case_down_side_conditions`,
+`ind_chain_replace_indices`, `upI_indices_conv` (the indices of the coerced
+node and of the match's instance agree by `rconv`), and list helpers.
+
+Decision to review: like 179.3, the lemmas take
+`DeclarativeComparisonInjectivity Σ` as an argument. `Print Assumptions
+case_push_typed` lists only the primitive-type axioms of the standard
+library.

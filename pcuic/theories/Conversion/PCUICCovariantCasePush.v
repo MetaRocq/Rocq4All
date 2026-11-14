@@ -1295,4 +1295,208 @@ Proof.
 Qed.
 End BranchPush.
 
+Lemma Forall2_map2_r {X Y Z : Type} (P : X -> Y -> Prop) (Q : X -> Z -> Prop) (f : X -> Y -> Z) l l' :
+  Forall2 P l l' -> (forall a b, P a b -> Q a (f a b)) -> Forall2 Q l (map2 f l l').
+Proof. intros h H. induction h; cbn; constructor; auto. Qed.
+
+Lemma All2i_map2_nth {X Y Z : Type} (P : nat -> X -> Y -> Type) (Q : nat -> X -> Z -> Type) (f : X -> Y -> Z) :
+  forall n l l', All2i P n l l' ->
+  (forall i a b, nth_error l i = Some a -> nth_error l' i = Some b -> P (n + i)%nat a b -> Q (n + i)%nat a (f a b)) ->
+  All2i Q n l (map2 f l l').
+Proof.
+  intros n l l' h. induction h as [|n x y l r hp h IH]; intros H; cbn; constructor.
+  - pose proof (H 0 x y eq_refl eq_refl) as H0. rewrite Nat.add_0_r in H0. exact (H0 hp).
+  - apply IH. intros i a b ha hb hq. pose proof (H (S i) a b ha hb) as H1.
+    rewrite Nat.add_succ_r in H1. exact (H1 hq).
+Qed.
+
+Lemma All2_app_suffix {X Y : Type} {R : X -> Y -> Type} (a b : list X) (a' b' : list Y) :
+  #|a| = #|a'| -> All2 R (a ++ b) (a' ++ b') -> All2 R b b'.
+Proof.
+  induction a as [|x a ih] in a' |- *; destruct a' as [|y a']; cbn; intros hl h;
+    try discriminate hl; [exact h|].
+  depelim h. apply (ih a'); [lia|exact h].
+Qed.
+
+Section CasePushFinal.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+        {Σ : global_env_ext} (wfΣ : wf Σ)
+        (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+        (hInj : DeepTypeCtorInjStatement Σ).
+
+(** The indices of a coerced node agree with the indices of any node it
+    chains to: the index entries of a covariant block are plain. *)
+Lemma upI_indices_conv {Γ i mdecl idecl v u u' pars idx pu pps idx' s1 s2} :
+  declared_inductive Σ i mdecl idecl ->
+  ind_cov i mdecl idecl = Some v ->
+  #|pars| = mdecl.(ind_npars) -> #|pps| = mdecl.(ind_npars) ->
+  Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' (pars ++ idx)) : tSort s1 ->
+  Σ ;;; Γ |- tInd i pu (pps ++ idx') : tSort s2 ->
+  Chain Σ Γ (tInd i u' (ind_up_args mdecl idecl u u' (pars ++ idx))) (tInd i pu (pps ++ idx')) ->
+  All2 (rconv (Σ := Σ) Γ) idx idx'.
+Proof.
+  intros hd hv hlp0 hlpp0 tL tR ch.
+  pose proof (PCUICCovariantPush.cov_tel_no_let _ _ _ _ hv) as hnl0.
+  rewrite context_assumptions_rev context_assumptions_app length_app in hnl0.
+  pose proof (context_assumptions_length_bound mdecl.(ind_params)) as bp.
+  pose proof (context_assumptions_length_bound idecl.(ind_indices)) as bi.
+  pose proof (declared_minductive_ind_npars (wfΣ := wfΣ) hd.p1) as hnpars.
+  assert (hlpars : #|pars| = #|mdecl.(ind_params)|) by lia.
+  assert (hlpps : #|pps| = #|mdecl.(ind_params)|) by lia.
+  rewrite (ind_up_args_app u u' _ _ hv hlpars) in tL ch.
+  assert (hup : #|ind_up_pars mdecl idecl u u' pars| = #|mdecl.(ind_params)|).
+  { rewrite -hlpars. unfold ind_up_pars, ind_up_args. apply up_tel_length. }
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.chain_ind_agree wfΣ hNorm hInj tL tR ch)
+    as [(md & id & hd2 & cu1 & cu2 & eu & cc)|(md & id & v2 & hd2 & hv2 & cu1 & cu2 & cmp & ach)];
+    destruct (declared_inductive_inj
+      (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd2)
+      (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)) as [ea0 ea1]; subst md id.
+  - pose proof (PCUICComputationalNormalSound.ComputationalSoundness.conv_ctx_inst_All2_retypable wfΣ cc) as hr.
+    pose proof (All2_length hr) as hl. rewrite !length_app in hl.
+    assert (hlr : #|ind_up_pars mdecl idecl u u' pars| = #|pps|) by lia.
+    pose proof (All2_app_suffix _ _ _ _ hlr hr) as hs.
+    eapply All2_impl; [exact hs|]. intros x y h. exact h.
+  - unfold ind_args_chain in ach.
+    exact (node_indices_conv hup hlpps ach (ind_cov_indices_other hv)).
+Qed.
+
+(** The right side of [conv_upI_case] is typed at the type of the left
+    side. *)
+Lemma case_push_typed
+    (hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ)
+    {Γ ci p u u' args c brs T mdecl idecl v} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  Σ ;;; Γ |- tCase ci p (tUpI ci.(ci_ind) u u' args c) brs : T ->
+  Σ ;;; Γ |- tCase ci (case_down_predicate ci mdecl u u' args p) c
+               (case_down_branches ci mdecl idecl u u' args brs) : T.
+Proof.
+  intros hd hv hL.
+  pose proof (typing_wf_local hL) as wfΓ.
+  destruct (PCUICAlphaCase.inversion_tCase hL) as (md0 & id0 & idx' & ps & hd0 & hret & hscr & hside & hbrs & hct).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1]. subst md0 id0.
+  assert (tL0 : Σ ;;; Γ |- tCase ci p (tUpI ci.(ci_ind) u u' args c) brs
+                  : case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p idx' (tUpI ci.(ci_ind) u u' args c)).
+  { eapply type_Case; [exact hd|exact hret|exact hscr|exact hside|exact hbrs|exact hct]. }
+  pose proof (typing_unique wfΣ _ _ _ _ tL0 hL) as chT.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI hscr) as (md1 & id1 & v1 & s0 & hd1 & hv1 & cu & cu' & cmp & hc & hargs & htgt & hN').
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd1)) as [e0 e1]. subst md1 id1.
+  rewrite hv in hv1. injection hv1 as <-.
+  pose proof hside as [enp wpred cup wfP hpc hal hrel hinst hcof hneta hidx hps].
+  subst idx' ps.
+  set (pd := case_down_predicate ci mdecl u u' args p).
+  set (pars := firstn mdecl.(ind_npars) args) in *.
+  set (J0 := skipn mdecl.(ind_npars) args) in *.
+  assert (eargs : args = pars ++ J0) by (symmetry; apply firstn_skipn).
+  assert (hnp := declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 hd)).
+  assert (hpars : ctx_inst (typing Σ) Γ pars (List.rev (subst_instance u mdecl.(ind_params)))).
+  { pose proof hargs as h. rewrite rev_ind_telescope in h.
+    destruct (ctx_inst_app_inv h) as [dom _].
+    rewrite PCUICUnivSubst.rev_subst_instance.
+    replace pars with (firstn (context_assumptions (subst_instance u (List.rev (ind_params mdecl)))) args); [exact dom|].
+    subst pars. rewrite hnp. f_equal. len. rewrite context_assumptions_rev. reflexivity. }
+  assert (hlp : #|pars| = mdecl.(ind_npars)).
+  { rewrite (ctx_inst_length hpars) context_assumptions_rev. len. }
+  pose proof (wf_predicate_length_pars wpred) as hlpp.
+  (* The pushed match is typed at its own type. *)
+  pose proof (case_down_side_conditions wfΣ (u' := u') hd hv wfΓ cu hargs hlp hside) as hsd.
+  pose proof (case_down_return_typed_full wfΣ hNorm hInj hComp hd wpred cup hpc wfP hret hscr) as hretd.
+  assert (hcd : Σ ;;; Γ |- c : tInd ci.(ci_ind) pd.(puinst) (pd.(pparams) ++ pd.(pindices))).
+  { cbn. rewrite -eargs. exact hc. }
+  assert (hbd : case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci pd (psort p) mdecl idecl
+                  (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl pd) pd)
+                  (case_down_branches ci mdecl idecl u u' args brs)).
+  { destruct hbrs as [wfb hbt]. constructor.
+    - unfold wf_branches, case_down_branches. eapply Forall2_map2_r; [exact wfb|].
+      intros cd br h. exact h.
+    - unfold case_down_branches. eapply All2i_map2_nth; [exact hbt|].
+      intros k cd br hk hb [alpha _]. cbn [Nat.add] in *.
+      assert (hdc : declared_constructor Σ (ci.(ci_ind), k) mdecl idecl cd) by (split; [exact hd|exact hk]).
+      destruct (case_down_branch_typed wfΣ hNorm hInj hComp hdc hv hL hb) as [w [tb ts]].
+      split; [exact alpha|]. split; [exact w|]. split; [exact tb|exact ts]. }
+  pose proof (case_type_sorting (wfΣ := wfΣ) hd hretd hsd hcd) as hctd.
+  assert (tRd : Σ ;;; Γ |- tCase ci pd c (case_down_branches ci mdecl idecl u u' args brs)
+                  : case_type (case_predicate_context ci.(ci_ind) mdecl idecl pd) pd pd.(pindices) c).
+  { eapply type_Case; [exact hd|exact hretd|exact hcd|exact hsd|exact hbd|exact hctd]. }
+  (* The coerced scrutinee at the indices of the pushed match. *)
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hscr) as [sR tR].
+  pose proof (typing_unique wfΣ _ _ _ _ hN' hscr) as chL.
+  assert (htgt2 : Σ ;;; Γ |- tInd ci.(ci_ind) u' (ind_up_args mdecl idecl u u' (pars ++ J0)) : tSort s0)
+    by (rewrite -eargs; exact htgt).
+  assert (chL2 : Chain Σ Γ (tInd ci.(ci_ind) u' (ind_up_args mdecl idecl u u' (pars ++ J0)))
+                   (tInd ci.(ci_ind) (puinst p) (pparams p ++ pindices p)))
+    by (rewrite -eargs; exact chL).
+  assert (hN2 : Σ ;;; Γ |- tUpI ci.(ci_ind) u u' args c : tInd ci.(ci_ind) u' (ind_up_args mdecl idecl u u' (pars ++ J0)))
+    by (rewrite -eargs; exact hN').
+  assert (hargs2 : ctx_inst (typing Σ) Γ (pars ++ J0) (List.rev (ind_telescope mdecl idecl u)))
+    by (rewrite -eargs; exact hargs).
+  pose proof (upI_indices_conv hd hv hlp hlpp htgt2 tR chL2) as hI.
+  pose proof (ind_chain_replace_indices wfΣ hNorm hInj hComp hd hv cu hlp hlpp wfΓ htgt2 tR chL2 hargs2) as ch2.
+  pose proof (chain_retype wfΣ ch2 hN2) as hW0.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hW0) as [sW tW].
+  destruct (PCUICAlphaAdmissible.inversion_tInd tW) as (md5 & id5 & _ & hd5 & _ & hcJ).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd5)) as [e5 e6]. subst md5 id5.
+  assert (lJ : #|J0| = #|ind_indices idecl|).
+  { pose proof (ctx_inst_length hcJ) as l. rewrite context_assumptions_rev in l. unfold ind_telescope in l.
+    pose proof (PCUICCovariantPush.cov_tel_no_let _ _ _ _ hv) as l2. rewrite context_assumptions_rev in l2.
+    pose proof (context_assumptions_length_bound (ind_params mdecl)).
+    pose proof (context_assumptions_length_bound (ind_indices idecl)).
+    len in l. len in l2. rewrite (eq_trans hlpp hnp) in l.
+    rewrite /app_context context_assumptions_app in l l2. lia. }
+  assert (hlpc : #|pcontext p| = S #|J0|).
+  { pose proof (Forall2_length (proj2 wpred)) as l3. unfold forget_types in l3.
+    rewrite List.length_map in l3. cbn in l3. lia. }
+  pose proof (wf_local_closed_context wfΓ) as hcl.
+  assert (hall : All2 (PCUICComputationalNormalSound.ComputationalSoundness.retypable_conv Σ Γ)
+                   (pparams p ++ J0) (pparams p ++ pindices p)).
+  { apply All2_app; [exact (PCUICComputationalNormalSound.ComputationalSoundness.All2_retypable_refl (Σ := Σ) (Γ := Γ) _)|].
+    eapply All2_impl; [exact hI|]. intros x y h. exact h. }
+  pose proof (case_type_index_conv wfΣ hd hret hside hcJ hinst hW0 hscr hall (conv_Refl _ _ _ _ _ hW0)) as hX1.
+  assert (hX2 : convSpec0 typing Σ Γ
+      (case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p J0 (tUpI ci.(ci_ind) u u' args c))
+      (subst0 (tUpI ci.(ci_ind) u u' args c :: List.rev J0) (preturn p)) (tSort (psort p))).
+  { pose proof (side_reindex hside hcJ) as hs1.
+    assert (hi : ctx_inst (typing Σ) Γ (J0 ++ [tUpI ci.(ci_ind) u u' args c])
+                   (List.rev (case_predicate_context ci.(ci_ind) mdecl idecl p))).
+    { exact (predicate_ctx_inst (ci := ci) (p := p) (indices := J0) wfΓ hd wpred cup wfP hpc hcJ hW0). }
+    assert (hτ : context_subst (case_predicate_context ci.(ci_ind) mdecl idecl p)
+                   (J0 ++ [tUpI ci.(ci_ind) u u' args c]) (tUpI ci.(ci_ind) u u' args c :: List.rev J0)).
+    { pose proof (ctx_inst_length hi) as hn. rewrite context_assumptions_rev in hn.
+      assert (hlP : #|case_predicate_context ci.(ci_ind) mdecl idecl p| = #|J0 ++ [tUpI ci.(ci_ind) u u' args c]|).
+      { rewrite (case_predicate_context_length (ci := ci) wpred) length_app. cbn. rewrite hlpc. lia. }
+      assert (ha : assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p)).
+      { apply PCUICFieldRetyping.no_let_assumption_context. rewrite -hn -hlP. reflexivity. }
+      pose proof (context_subst_assumption_context _ _ ha hlP) as c1.
+      rewrite List.rev_app_distr in c1. exact c1. }
+    exact (case_type_beta (wfΣ := wfΣ) (Γ := Γ) (ci := ci) (p := pred_reindex p J0)
+      (indices := J0) (ps := psort p) hd hret hs1 hW0 hτ). }
+  assert (hcd0 : Σ ;;; Γ ,,, [] |- c : tInd ci.(ci_ind) (puinst pd) (List.map (lift0 #|@nil context_decl|) (pparams pd) ++ J0)).
+  { cbn [length]. rewrite map_lift0. exact hcd. }
+  pose proof (case_type_lift_beta wfΣ (Γ := Γ) (Δ := []) hd hsd hretd wfΓ hlpc hcd0) as hY.
+  cbn [length] in hY. rewrite !lift0_id lift0_context in hY.
+  assert (ealg : subst0 (c :: List.rev J0) (preturn pd)
+                 = subst0 (tUpI ci.(ci_ind) u u' args c :: List.rev J0) (preturn p)).
+  { unfold pd, case_down_predicate. cbn [preturn pcontext]. rewrite hlpc.
+    pose proof (subst_push_lift (preturn p)
+      (tUpI ci.(ci_ind) u u' (List.map (lift0 (S #|J0|)) pars
+        ++ List.rev (List.map tRel (seq 1 #|J0|))) (tRel 0)) c (List.rev J0) 0) as e.
+    rewrite List.length_rev !lift0_id in e. rewrite e.
+    pose proof (subst_coercion_var ci.(ci_ind) u u' pars J0 c 0) as e2.
+    rewrite lift0_id map_lift0 in e2. rewrite e2 -eargs. reflexivity. }
+  rewrite ealg in hY.
+  assert (hconv : convSpec0 typing Σ Γ
+      (case_type (case_predicate_context ci.(ci_ind) mdecl idecl pd) pd pd.(pindices) c)
+      (case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p (pindices p) (tUpI ci.(ci_ind) u u' args c))
+      (tSort (psort p))).
+  { eapply conv_Trans; [exact hcl|exact hY|].
+    eapply conv_Trans; [exact hcl|apply conv_Sym; exact hX2|]. exact hX1. }
+  refine (chain_retype wfΣ chT _).
+  eapply type_Conv; [exact tRd|exact hct|exact hconv].
+Qed.
+
+End CasePushFinal.
+
 End AbstractPositivity.
