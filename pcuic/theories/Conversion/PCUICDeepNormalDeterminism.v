@@ -652,6 +652,19 @@ Proof.
     destruct l' as [|x l' _] using rev_ind; [cbn; exact I|rw mkApps_app; cbn; exact I] end.
 Qed.
 
+(** Nor is a coercion (note 167.7: a coercion over a neutral is a value). *)
+Lemma whne_not_upI {Γ i u u' args t} :
+  normal_derivation Σ (nj_whne Γ (tUpI i u u' args t)) -> False.
+Proof.
+  enough (H : forall j, normal_derivation Σ j ->
+    match j with nj_whne _ t => match t with tUpI _ _ _ _ _ => False | _ => True end
+    | _ => True end) by exact (H _).
+  intros j h0. destruct h0; cbn; try exact I.
+  all: match goal with |- context [mkApps ?hd ?l] =>
+    let l' := fresh "l" in generalize l; intros l';
+    destruct l' as [|x l' _] using rev_ind; [cbn; exact I|rw mkApps_app; cbn; exact I] end.
+Qed.
+
 (** The head of a weak head neutral is never an arity lift, nor is the head
     of an applied weak head normal form: an applied arity lift steps. *)
 Definition isUpA (t : term) : bool :=

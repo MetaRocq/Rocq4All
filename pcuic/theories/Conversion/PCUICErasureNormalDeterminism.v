@@ -577,6 +577,36 @@ Proof.
   depelim la; cbn in *; discriminate.
 Qed.
 
+(** A coercion is typed at a node, never at a product, so it is never
+    applied (note 167). *)
+Lemma upI_typing_ind {Γ i u u' args t T} :
+  Σ ;;; Γ |- tUpI i u u' args t : T -> ∑ args', Σ ;;; Γ |- tUpI i u u' args t : tInd i u' args'.
+Proof.
+  clear -Σ. intro h. depind h; try solve [eauto].
+  eexists. eapply type_UpI; eassumption.
+Qed.
+
+Lemma app_head_not_upI {Γ na sA sB A B i u u' args t a U} :
+  Σ ;;; Γ |- tApp na sA sB A B (tUpI i u u' args t) a : U -> False.
+Proof.
+  intro h. pose proof (annotated_app_head h) as hf.
+  destruct (upI_typing_ind hf) as [args' hs].
+  pose proof (typing_unique wfΣ _ _ _ _ hs hf) as ch.
+  destruct (annotated_typing_boundary hs) as [S hS].
+  pose proof (chain_lagree wfΣ hNorm hInj hS (TypingCertificates.dn_whnf_ind _ _ _ _ _)
+    (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _) ch) as la.
+  depelim la; cbn in *; discriminate.
+Qed.
+
+(** A coercion is never a type: its type is a node, not a sort. *)
+Lemma upI_not_type {Δ i u u' args t s} : Σ ;;; Δ |- tUpI i u u' args t : tSort s -> False.
+Proof.
+  intro h. destruct (upI_typing_ind h) as [args' hs].
+  pose proof (typing_unique wfΣ _ _ _ _ hs h) as ch.
+  destruct (annotated_typing_boundary hs) as [S hS].
+  exact (chain_ind_sort_absurd wfΣ hNorm hInj hS ch).
+Qed.
+
 (** An application whose spine has a lift in function position (an arity
     lift, note 89: a type lift is never applied) steps by the lift-beta rule,
     which keeps the erasure, or inside its function (note 94: the applied
@@ -613,6 +643,7 @@ Proof.
     + cbn [ea]. f_equal.
       exact (Q _ _ (annotated_app_head h) ltac:(eassumption)).
     + match goal with |- context [up_at ?T _ _] => destruct T; reflexivity end.
+  - exfalso. exact (app_head_not_upI h).
 Qed.
 
 (** The steps of a lift keep the erasure, except the step of its code; the
@@ -626,7 +657,7 @@ Lemma stuck_peel {Γ' e}
     is_true (spine_up_free u) -> whred1 Σ Γ' u u' -> ea u' = ea u) :
   stuck_at Γ' e.
 Proof.
-  intros sp u. revert sp. induction u; intros sp U u' eu h hs;
+  intros sp u. revert sp. induction u; intros sp U u0' eu h hs;
     try exact (P _ _ _ _ eu h eq_refl hs).
   - depelim hs; cbn [ea]; try reflexivity.
     all: try solve [cbn; reflexivity].
@@ -644,6 +675,8 @@ Proof.
     destruct (PCUICComputationalNormalSound.ComputationalSoundness.inversion_tUpA_parts h)
       as (? & ? & ? & ? & ? & ? & ? & ? & _ & hg & _).
     cbn [ea]. exact (IHu2 _ _ _ eu hg ltac:(eassumption)).
+  - (* a coercion has no step yet *)
+    depelim hs; try head_absurd.
 Qed.
 
 (** An erasure that is not an application has no proper prefix. *)
@@ -2410,6 +2443,7 @@ Proof.
   cbn [erasure_property]. intros ih. step_prelude.
   destruct uu; try solve [exfalso; exact (PCUICDeepNormalDeterminism.whne_not_up _ _ _ _ wu)];
     try solve [exfalso; eapply PCUICDeepNormalDeterminism.whne_not_upA; eassumption];
+    try solve [exfalso; eapply PCUICDeepNormalDeterminism.whne_not_upI; eassumption];
     cbn [ea] in eu; try discriminate eu.
   noconf eu. cbn [ea]. f_equal.
   exact (ih Γ' em _ _ _ (annotated_app_head ht) (annotated_app_head hu)
@@ -2450,6 +2484,7 @@ Proof.
   cbn [erasure_property]. intros ih. step_prelude.
   destruct uu; try solve [exfalso; exact (PCUICDeepNormalDeterminism.whne_not_up _ _ _ _ wu)];
     try solve [exfalso; eapply PCUICDeepNormalDeterminism.whne_not_upA; eassumption];
+    try solve [exfalso; eapply PCUICDeepNormalDeterminism.whne_not_upI; eassumption];
     cbn [ea] in eu; try discriminate eu.
   noconf eu. cbn [ea]. f_equal.
   assert (wc : whne Σ Γ' uu).
@@ -2909,6 +2944,20 @@ Proof.
     end].
 Qed.
 
+(** Nor is a coercion: it is not neutral (note 167). *)
+Lemma type_whnf_not_upI {Γ i u u' args t m S} :
+  normal_derivation Σ (nj_type_whnf Γ (tUpI i u u' args t) m S) -> False.
+Proof.
+  intro d. depelim d.
+  all: try solve [exfalso; eapply PCUICDeepNormalDeterminism.whne_not_upI; eassumption].
+  all: try solve [match goal with
+    | H : mkApps _ ?l = _ |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    | H : _ = mkApps _ ?l |- _ =>
+        destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+    end].
+Qed.
+
 Lemma type_whnf_of_core {Γ A n s} :
   erasure_property (nj_whnf Γ A) -> type_whnf_core Γ A n s ->
   erasure_property (nj_type_whnf Γ A n s).
@@ -2938,7 +2987,7 @@ Proof.
   intros ws wS eS. refine (type_whnf_of_core (whnf_value_erasure (t := tSort s) eq_refl) _).
   intros Γ' B m s' s0 s0' em e hA hB d' nu wB.
   destruct B; cbn in e; try discriminate e;
-    try solve [exfalso; exact (type_whnf_not_upA d') | destruct nu].
+    try solve [exfalso; first [exact (type_whnf_not_upA d') | exact (type_whnf_not_upI d')] | destruct nu].
   injection e as <-.
   pose proof d' as d''. depelim d''.
   - exact (type_core_finish em hA hB (dn_whnf_sort Σ Γ s) wB
@@ -3154,7 +3203,7 @@ Proof.
   induction B; intros uu1 mm1 mB1 sB1 hB1 hs1 dd1.
   all: try solve [exact (existT _ _ (existT _ mB1 (existT _ sB1
     (hB1, (hs1, (dd1, (I, chain_nil _ _ _)))))))].
-  all: try solve [exfalso; exact (upA_not_type hB1)].
+  all: try solve [exfalso; first [exact (upA_not_type hB1) | exact (upI_not_type hB1)]].
   depelim dd1.
   all: try solve [simp prim_type in H; discriminate H | contradiction].
   - rename dd1_1 into dw, dd1_2 into din.
@@ -3236,7 +3285,7 @@ Lemma code_sorts_agree {Δ X Y sX sY} :
 Proof.
   intros hX hY e nX nY f.
   destruct X; try contradiction; destruct Y; cbn in e; try discriminate e; try contradiction;
-    try solve [exfalso; exact (upA_not_type hY)].
+    try solve [exfalso; first [exact (upA_not_type hY) | exact (upI_not_type hY)]].
   - injection e as <-. apply normal_sort_eqb_spec. exact (sort_of_type_compare wfΣ hNorm hInj hX hY).
   - injection e as <- <- _.
     destruct (ind_sort_of hX) as [md [id [hd e1]]].
@@ -4460,6 +4509,14 @@ Proof.
   - exact (PCUICDeepNormalDeterminism.whne_not_upA w).
 Qed.
 
+(** A coercion is not neutral (note 167). *)
+Lemma neutral_not_upI {Γ i u u' args t m B s} :
+  normal_derivation Σ (PCUICDeepNormal.nj_neutral Γ (tUpI i u u' args t) m B s) -> False.
+Proof.
+  intro d. pose proof (PCUICDeepNormalDeterminism.normal_derivation_neutral_whne d) as w.
+  cbn [neutral_whne_property] in w. exact (PCUICDeepNormalDeterminism.whne_not_upI w).
+Qed.
+
 Lemma neutral_rel_erasure {Γ i decl s nA} :
   nth_error Γ i = Some decl ->
   normal_sort_eqb Σ s decl.(decl_sort) = true ->
@@ -4471,6 +4528,7 @@ Proof.
   intros Γ' u m B s' T U em e tt tu d'.
   pose proof (nu := neutral_not_up d').
   destruct u; cbn in e; try discriminate e; try contradiction.
+  all: try solve [exfalso; exact (neutral_not_upI d')].
   injection e as <-.
   pose proof (ComputationalCertification.computational_derivation_certification
     wfΣ hNorm hInj hHeads (dn_neutral_rel Σ Γ i decl s nA hn es dw dA) _ tt) as [ttA _].
@@ -4492,6 +4550,7 @@ Proof.
   intros Γ' x m B s' T U em e tt tu d'.
   pose proof (nu := neutral_not_up d').
   destruct x; cbn in e; try discriminate e; try contradiction.
+  all: try solve [exfalso; exact (neutral_not_upI d')].
   injection e as <- <-.
   pose proof (ComputationalCertification.computational_derivation_certification
     wfΣ hNorm hInj hHeads (dn_neutral_const Σ Γ c u decl s nA hd cu dw dA) _ tt) as [ttA _].
