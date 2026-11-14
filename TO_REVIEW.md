@@ -16853,3 +16853,37 @@ proved with no model hypothesis: `cov_nth_leq`,
 `leq_universe_subst_instance_cov` and `leq_sort_subst_instance_cov` say that
 a universe (sort) whose levels avoid the Irrelevant positions of `v` is
 smaller at `u` than at `u'` whenever `cmp_universe_instance_cov Σ v u u'`.
+
+## 177. Phase 2: the constructor walk and an arity parameter over a moving sort parameter (decided, to review)
+
+177.1 (decided, to review). `ctor_walk_retype_cov` (PCUICCovariantPush.v,
+section CovariantPushWalk) is the phase 2 counterpart of phase 1's
+`ctor_walk_retype`: from the parameters `pars'` at `u'` and the walk of
+`pars ++ fields` at `u`, it types `pars' ++ ctor_up_fields i mdecl cdecl u u'
+pars fields` along the constructor telescope at `u'`. The two declaration
+facts that note 176.1 left as premises of the field walk are now proved from
+the declaration: `ctor_fields_leq` (each sort field `l` has `leq_sort l@u
+l@u'`, from `onVariance` and `leq_sort_subst_instance_cov`) and
+`arity_args_plain_gen` (from `cov_fields_ok` and the well-formedness of the
+telescope; supporting lemmas `app_arg_rel_type`, `chain_plain_of_rel`,
+`fields_literal_cov`). No root statement and no open assumption changes.
+
+177.2 (decided, to review; a completeness gap, no rule changed). Take a
+covariant block with a sort parameter `A : Type@{l}` and a later arity
+parameter `P : A -> Type@{m}` over it, and a coercion that moves `l`
+(`l@u <> l@u'`). `ind_up_args` sends `A` to `tUp l@u l@u' A` and `P` to
+`tUpA (A -> Type@{m@u}) m@u' P`, whose type is `A -> Type@{m@u'}`
+(`arity_up` keeps the domain). The telescope at `u'`, instantiated by the
+coerced arguments, asks for `P'` at `tUp l@u l@u' A -> Type@{m@u'}`. A Chain
+only relates types at their head (no congruence under a product domain), and
+conversion relates `tUp l@u l@u' A` to `A` only when the levels are equal
+(`conv_up_refl`). So the target premise of `type_UpI` appears unsatisfiable
+for such a coercion: the coercion is unusable there, which is a completeness
+gap and not a soundness problem (no rule admits anything new). None of the
+167.9 tests uses such a block. I keep the ruled definitions (note 167) and
+prove the push typing for every typable coercion; the typing proof must
+transfer the arity entries through the target premise rather than compute
+them. A possible repair, for review and NOT applied: raise an arity entry by
+`tLambda (x : tUp l@u l@u' A). tUp m@u m@u' (P x)`, typable at the expected
+type because `x : tUp A` is retyped at `A` by `chain_lower`; this would change
+`up_entry` (ruled in 167.4), so it needs a ruling.
