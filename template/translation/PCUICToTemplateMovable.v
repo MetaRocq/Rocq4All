@@ -535,6 +535,7 @@ Section TemplateReading.
       + is_app_tac. reflexivity.
     - destruct prim as [tag value]. destruct value; destruct ab; reflexivity.
     - assumption.
+    - exact IHt.
   Qed.
   Lemma is_sort_trans ab (t : term) :
     t_is_sort (tr ab (trans t)) = match p_head (ea t) with hd_sort => true | _ => false end.
