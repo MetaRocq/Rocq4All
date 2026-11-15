@@ -1,5 +1,340 @@
 # Nested inductive set model continuation plan
 
+**RESUME HERE (run 32, 2026-11-14: three local widenings behind one new switch `mvp_wx` -- D4 capture binders compared up to the binder name, N4 lift-aware level test and application-aware inference for the capture telescope and the key-index clause, N1 resolved without a gate change (the "54 against 48 levels" was an artifact of the probe block); run 31 gate frozen as `_r31`; the real `typing` block is still refused, rows D4, N4 (the two named sites) and N1 are gone from the table).**
+Branch `setmodel-m6`, on top of run 31 (`c174cc311`). Commits: `11498fe08` (item 1, D4 + the sixth gate alternative), `b4384103c` (item 2, N4), then this commit (item 3 test + docs). The run 31 block follows this one (search "RESUME HERE (run 31"); earlier runs are further down.
+
+### What run 32 did
+
+**0. Switch and gate (`theories/NestedMvpIContainer.v`, `theories/ModelNestedEnv.v`).**
+- `Class mvp_hxf` has a sixth field `mvp_wx`; the six old instances have `mvp_wx := false`; new instance
+  `mvp_hkcusxw_on` (all six true). `mvp_wx` is read only by checks, never by the compiler, the captures
+  function or the elaborator (`mvp_compile_kx` / `mvp_caps_fn_kx` got the corresponding hypothesis,
+  `nested_block_step_cap` the hypothesis `mvp_wx hxf = false`).
+- Decision (b) of run 29 is kept: no flag-free constant gained a flag argument. `mvp_caps_eqb`
+  (`NestedMvpCompile.v`) lives in a section that already has `{hxf}` and reads `mvp_wx` there; the two N4
+  dispatchers `mvp_cap_tel_wb (w : bool)` and `mvp_copy_ix_wb (w : bool)` are flag-free with an explicit
+  boolean, and are called with `mvp_wx` only from definitions that already take the record
+  (`mvp_args_r11_capb`, `mvp_dargs_capb`, their `_mt` twins, `mvp_container_capb_at`,
+  `mvp_container_capb_atl`, `mvp_container_capb_atl_sh`).
+- Every new alternative has the form `if old then true else if w then new else false` (explicit `if`),
+  with a lemma `X_off` (at `false` the value is the old check, by `reflexivity` / one `destruct`) and
+  `X_of_old` (old accepts => new accepts).
+- Gate: a SIXTH alternative, the literal copy of the run 30 arm at `mvp_hkcusxw_on`:
+  `mvp_nested_cap_w_okb`, `mvp_nested_tbl_w_okb` (+ `..P` lemmas), `mvp_nested_w1_okb`,
+  `mvp_nested_w_okb`, `genv_w1_step`, `genv_w_step`, lemma `nested_w_step` (Section Normalizing), and in
+  Section NormalizingR23 `mvp_nested_fw_okb rest kn md := if (if is_nil ncs then mvp_s2_preb rest md else
+  true) then mvp_nested_w_okb (orc := mvp_orc_fas orc) ncs rest kn md else false`, `mvp_nested_fw_okb_w`,
+  `genv_fw_step`.
+  Live gate: `mvp_env_okb_n` = `(if r22 || f || fc then true else if fu then true else if fs then true
+  else fw) && rest`; `genv_checked_n` = `.. else if fs then genv_fs_step .. else genv_fw_step ..`.
+- Freeze: the run 31 gate and interpretation are kept by name, `mvp_env_okb_n_r31` /
+  `genv_checked_n_r31` (five alternatives, the former live texts), with
+  `mvp_env_okb_n_of_r31 decls : mvp_env_okb_n_r31 decls -> mvp_env_okb_n decls` and
+  `genv_checked_n_r31_eq decls : mvp_env_okb_n_r31 decls -> genv_checked_n decls = genv_checked_n_r31 decls`.
+  The unconditional run 31 equations are restated against the frozen texts
+  (`mvp_env_okb_n_r31_r30_eq`, `genv_checked_n_r31_r30_eq`), and the links from the run 30 tower to the
+  live gate are now conditional like the older ones: `mvp_env_okb_n_of_r30`,
+  `genv_checked_n_r30_eq decls : mvp_env_okb_n_r30 decls -> genv_checked_n decls = genv_checked_n_r30 decls`.
+  The older lemmas `_of_r29/_r27/_r25/_r22` and `_rNN_eq` are textually unchanged.
+  `nested_env_model_n` has one more case (`nested_w_step`).
+- The `_r31` texts name the same check constants as the live gate (as every `_rNN` freeze since run 29):
+  they differ from the live gate only by the absence of the sixth alternative, and their arms are at
+  instances with `mvp_wx = false`, where every widened check is its old text by the `_off` lemmas.
+- RESTRICTION (documented, decidable): the sixth alternative is guarded by the same pretest as the
+  fifth, `if is_nil ncs then mvp_s2_preb rest md else true` (D5 untouched). So with an empty table,
+  D4 / N4 are offered only to a block when the block or the environment has a lift. On the real block
+  the pretest is true. Without the pretest every refused lift-free block would evaluate one more arm
+  (run 30 measured +11% on `ModelNestedUxTests.vo` for that). Removing it is a decision (see below).
+
+**1. D4 -- capture binders up to the binder name (`NestedMvpCompile.v`, `NestedMvpShare.v`).**
+- `mvp_binder_eqb` (name, sort, type) and its lemmas are unchanged. New `mvp_binder_eqwb b b'`:
+  `nb_name.(binder_relevance)`, `nb_sort`, `nb_type` equal -- the `binder_name` is ignored, the RELEVANCE
+  IS KEPT (the typing proofs use `relevance_of_sort nb_sort = nb_name.(binder_relevance)`).
+- `mvp_caps_eqb l l' := if forallb2 mvp_binder_eqb l l' then true else if mvp_wx then forallb2
+  mvp_binder_eqwb l l' else false`; `mvp_caps_eqb_off`, `mvp_caps_eqb_of`, `mvp_caps_eqb_sim`.
+  `mvp_fields_caps_okb` and the shared twin `mvp_fields_caps_okb_sh` use it (the `_sh_eq` equations
+  are unchanged and still hold).
+- Specification: `mvp_binders_sim l l' := map nb_sort l = map nb_sort l' /\ map nb_type l = map nb_type l'`;
+  `mvp_fields_caps_okb_nth` and `mvp_caps_okb_spec` now conclude
+  `mvp_binders_sim (mvp_cap_binders ..) (mvp_key_caps k)` instead of an equality; helpers
+  `mvp_binders_sim_refl`, `mvp_binders_sim_length`, `mvp_binders_sim_Forall_sort`,
+  `mvp_binders_types_All2`, `mvp_binder_eqb_eqwb`, `mvp_binders_eqwb_sim`.
+- The four users were re-proved from the relation (run 31 had read that they need only length, sorts
+  and types; now checked by the kernel): `mvp_original_constructor_valid` (`NestedMvpTarget.v`, length),
+  `mvp_original_universes_smaller` (`NestedMvpBodyCheck.v`, sorts), `orig_occ_typed`
+  (`NestedMvpCtorTyping.v`, hypothesis now `map nb_type (..) = map nb_type caps`), and the capture step of
+  `ModelNestedTauSource.v` (length + types).
+
+**2. N4 -- lift-aware level test, application-aware inference (`NestedMvpInfer.v`, `NestedMvpTarget.v`,
+`NestedMvpCvLead.v`, `NestedMvpShareChecks.v`).**
+- `mvp_levels_wb L t` (`NestedMvpInfer.v`, after `mvp_levels_upb_wf`): the cases of `mvp_levels_okb`
+  plus the annotated application `tApp _ s1 s2 A B f a` (both sorts, four subterms) and the lift
+  `tUp s s' A` (both sorts, the body); it does not read the oracle. It is NOT `mvp_levels_upb`: that one
+  has no `tApp` case (key 12 binder 2 `mfixpoint (Up t) (Up term)` is an applied constant) and tests
+  `mvp_upb`, which a pure well-formedness test does not need. `mvp_levels_wb_wf Σ L t : Subset L
+  (global_ext_levels Σ) -> mvp_levels_wb L t -> wf_universes Σ t`; `mvp_levels_wb_of_okb`.
+- Capture telescope (`NestedMvpTarget.v`, after `mvp_cap_telescope_okb_nth`): `mvp_cap_binder_wb nb :=
+  if mvp_cap_binder_okb nb then true else match ue with Some L => if closedu 0 ty then if mvp_levels_wb L ty
+  then if closedn 0 ty then if relevance .. then mvp_check_app (lookup_global D) mvp_poly_inst [] ty
+  (tSort nb_sort) else false .. | None => false end`; `mvp_cap_telescope_wb := forallb mvp_cap_binder_wb`;
+  dispatcher `mvp_cap_tel_wb (w : bool) caps := if mvp_cap_telescope_okb caps then true else if w then
+  mvp_cap_telescope_wb caps else false`; lemmas `mvp_cap_tel_wb_off`, `_of_okb`, `_nil`, `_in`,
+  `mvp_cap_binder_wb_inv` (old facts, or `ue = Some L` with the new ones). `mvp_args_r11_capb`,
+  `mvp_dargs_capb` and their `_mt` twins end with `&& mvp_cap_tel_wb mvp_wx caps`; `mvp_args_r9_capb`
+  (frozen old check) keeps `mvp_cap_telescope_okb`; `mvp_args_capb_telescope` concludes
+  `mvp_cap_tel_wb mvp_wx caps`. The new alternative only exists at `ue = Some L` (the level mode).
+- Key-index clause (`NestedMvpCvLead.v`): `mvp_copy_ix_cvb` / `mvp_copy_indices_cvb` unchanged (a test
+  file names them). New `mvp_copy_ix_wb (w : bool) cv ue Σ k bc := if mvp_copy_ix_cvb cv ue Σ k bc then
+  true else if w then match ue with Some L => if forallb (fun d => mvp_levels_wb L d.(decl_type))
+  (mvp_key_indices k bc) then mvp_ctx_check_cv (lookup_global Σ) mvp_poly_inst cv [] (mvp_key_indices k bc)
+  else false | None => false end else false`, `mvp_copy_indices_wb w`; lemmas `_off`, `_of_cvb`, `_spec`,
+  `mvp_copy_ix_wb_inv`. `mvp_container_capb_at`, `mvp_container_capb_atl`, `mvp_copy_capb_spec`
+  (`NestedMvpTarget.v`) and `mvp_container_capb_atl_sh` (`NestedMvpShareChecks.v`) use
+  `mvp_copy_indices_wb mvp_wx`.
+- Soundness (all from existing lemmas): `copy_cap_typed` (`NestedMvpCtorTyping.v`) new case by
+  `mvp_check_app_sound .. (mvp_poly_inst_sound Σ) (hup := hup)` and `mvp_levels_wb_wf`; `copy_ix_facts`
+  new case by `mvp_ctx_check_cv_sound` with `wf_universes` from `mvp_levels_wb_wf`, then the existing
+  helper branches; `tau_caps_free` (`ModelNestedTauSource.v`) new case by `tau_free_of_typing`.
+  Consequence visible in statements: `mvp_copy_sort_wf` (`NestedMvpCtorTyping.v`) now depends on the
+  section hypothesis `hup : mvp_up_sound ..` (two explicit `@` calls in `NestedMvpBodyCheck.v` pass it).
+  No soundness hypothesis was weakened; `hup` was already a hypothesis of the enclosing theorems.
+
+**3. N1 -- the level set of the normalized block: NO gate change, the row was a probe artifact.**
+- Where the 6 extra levels come from (probe `LV2`): `EnvironmentTyping.509`, `.513`, `.520`,
+  `Universes.2336`, `MROption.136`, `MROption.137`. Every one occurs in the body / type of the constant
+  `lift_sorting` (509, 513 also in `lift_typing0`), and in exactly 8 normalized fields of the block
+  (`type_Prod` 7, `type_Lambda` 8, `type_LetIn` 9, `type_App` 9, `type_Fix` 8, 9, `type_CoFix` 8, 9):
+  they are brought in by the δ-unfolding of `lift_typing0` / `lift_sorting` during normalization. Not
+  elaborator lifts, not the certificates.
+- What the level set is used for: `mvp_levels md cmd` is the `Some L` of every level test; soundness
+  needs `Subset L (global_levels ..)`, proved by `mvp_lv_block_sub` (`NestedMvpCtorTyping.v`) from
+  `on_inductive` of the block: `ind_type` and `cstr_type` are typed, hence `wf_universes`, hence
+  (`mvp_lv_sub`) the collector only returns declared levels.
+- The run 31 probe object `md_n` was built by hand: `cstr_args` normalized, `cstr_type` LEFT STALE. Such
+  a block is not `on_inductive` (`cstr_eq`). The certified pass `mvp_norm_ctor` (`NestedMvpNormPass.v`)
+  sets `cstr_type := mvp_ctor_type md i b args' c.(cstr_indices)`, already in step with the normalized
+  arguments, and `mvp_norm_on_inductive` proves `on_inductive` of its output. Measured: the formula
+  `mvp_ctor_type` reproduces `cstr_type` for all 19 constructors of the un-normalized block; on the
+  in-step block `md_n2` (= `md_n` with `cstr_type` rebuilt by `mvp_ctor_type`) the `cstr_type`s carry 54
+  levels and contain every level of `cstr_args`; under that level set every key instance, key argument
+  and capture binder (type and sort) of the 15 keys mentions only levels of the set (probe `LV3`; under
+  the stale set the instances of keys 0, 1, 2, 3, 6, 7 and arguments of keys 0, 1, 2, 3, 6, 7, 11, 12 are
+  not covered).
+- So "keep `cstr_type` in step with the normalized `cstr_args`" is what the code already does and what
+  `on_inductive` forces; `mvp_levels` and its soundness lemma are unchanged. Not checked directly: that
+  the 6 levels are in the global universe set of the real environment (in the proofs this follows from
+  `on_inductive`).
+- From now on the real block must be measured on `md_n2` (header `r32/rb/Hdr3.v` in the scratchpad).
+  No part verdict differs between `md_n` and `md_n2` (the argument traces are identical): the rows
+  that run 31 attributed to N1 also have another cause (below).
+
+### Tests (`theories/ModelNestedUxTests.v`, appended; old sentences untouched)
+- D4: `r32_D4_blk na1 na2 T2` (variant of `kidx_cap_two_block`: two occurrences of the key `list (T #1)`
+  whose capture is `n` at one occurrence and `m` at the other). `r32_V md := (live gate, _r31 gate)` over
+  `r30_env`, oracle `up_orc`, empty table. `r32_D4_accepted`: `[r32_D4_A; r32_D4_same]` =
+  `[(true, false); (true, true)]`. `r32_D4_neighbours_refused`: second binder Irrelevant, second binder of
+  type `list nat`: `(false, false)` each. `r32_D4_caps`: `mvp_caps_okb` at the two instances.
+  `r32_D4_pretest`: the same block over `up_env` (no lift anywhere) is refused: the pretest restriction.
+- N4: environment `r32_env` = `cbox (x : Up nat) (A : Type1) : Type1 := mkc (a : A)` and
+  `ibox (A B : Type1) : A -> Type1 := mkib (a : A) (b : B) : ibox A B a` over `r30_env`; block
+  `r32_N4_blk X F` = `T : Type1 := leaf | node (n : X) (c : F n)`. `r32_N4_accepted`: `r32_N4_a`
+  (`cbox n T`: the capture `n : Up nat`), `r32_N4_b` (`ibox (Up nat) T n`: key index of type `Up nat`),
+  control `r32_N4_c` = `[(true, false); (true, false); (true, true)]`. `r32_N4_neighbours_refused`:
+  `nat` where `Up nat` is expected, and the `ibox` parameters swapped: `(false, false)` each.
+  `r32_N4_parts_ok`: per key `[mvp_cap_tel_wb .. true; mvp_cap_telescope_okb; mvp_copy_indices_wb true ..;
+  mvp_copy_indices_cvb ..]` = `[true; false; true; true]` for `a`, `[true; true; true; false]` for `b`.
+- N1: `r32_N1_in_step` (no gate distinction is possible, nothing changed): on the δ-normalization
+  example `nn_block nn_field`, the constructor types of the declared block and of the output of
+  `mvp_norm_block` are the ones rebuilt from their own arguments, and the stale combination (old
+  `cstr_type`, normalized arguments) is not: `(true, true, false)`.
+
+### The real `typing` block re-measured (run 32)
+Objects: `md` = the elaborated block; `md_n` = run 31's probe block (arguments normalized, stale
+`cstr_type`); `md_n2` = `md_n` with `cstr_type` rebuilt by `mvp_ctor_type` (what the certified pass
+produces; use this one). Flag instance `mvp_hkcusxw_on`, oracle `mvp_orc_fas` of the all-true lift
+oracle, empty table. One probe per conjunct, each under `timeout 1800`, 12 in parallel. All probes
+answered (exit 0).
+
+| # | conjunct | run 31 (`md_n`, `mvp_hkcusx_on`) | run 32 (`md_n2`, `mvp_hkcusxw_on`) |
+|---|---|---|---|
+| 0 | `mvp_source_shapeb` | false, 12.9 s | false, 13.0 s |
+| 1 | `mvp_block_okb` | true, 13.0 s | true, 13.0 s |
+| 2 | `forallb is_assumption` params | true, 13.0 s | true, 13.0 s |
+| 3 | `mvp_fields_okb` | false, 13.1 s | false, 13.1 s |
+| 4 | `mvp_copies_validb` | false, 164.4 s | false, 166.7 s |
+| 4a | `mvp_caps_okb` (through the share) | false, 165.8 s | **true**, 164.7 s (also true on `md_n`, 164.5 s) |
+| 5 | `mvp_order_capb` | false, 35.4 s | false, 35.6 s |
+| 6 | `mvp_copy_sorts_okb` | false, 19.9 s | false, 19.8 s |
+| 7 | `mvp_copy_capb` | false, 170.7 s | false, 173.0 s |
+| 7a | per key, 15 keys, both level modes | 170.7 s | 175.6 s (see below) |
+| 7b | `mvp_copies_recb` | true, 158.4 s | true, 160.8 s |
+| 7c | `mvp_caps_closedb` | true, 19.9 s | true, 19.8 s |
+| 8 | `mvp_deps_capb` | false, 33.0 s | false, 34.5 s |
+| 9 | `mvp_indexed_capb` | false, 13.9 s | false, 14.0 s |
+| 10 | `mvp_s2_keys_okb` | true, 20.5 s | true, 20.5 s |
+| 11 | `mvp_indices_okb` | true, 13.2 s | true, 13.3 s |
+| - | whole gate `mvp_nested_cap_okb` | false, 235.9 s | false, 238.2 s on `md_n2`; false, **236.1 s** on `md_n` at the new instance |
+
+The times of the parts that already existed are unchanged within measurement noise (differences
+within 1.5%; conjunct 8: 34.5 s against 33.0 s, of which 1.5 s is system time, 32.99 s user). The whole
+gate on the same object as run 31 (`md_n`) takes 236.1 s against 235.9 s.
+
+Per key (parts: instance closed, arguments, recursive fields, recursive sorts, lead, key indices, β;
+"=" both level modes equal):
+
+| key | container | run 31 | run 32 | result |
+|---|---|---|---|---|
+| 0, 2, 4, 6, 7 | `prod` | T F T T T T T (=) | same | false: arguments only |
+| 1, 3 | `sigT` | T F T T T T F (=) | same | false: arguments, β |
+| 5 | `All_local_env` | T F T T F T T (=) | same | false: arguments, lead |
+| 8 | `ctx_inst` | `None`: T F T T T T F; levels: all T | same | **true** |
+| 9, 10 | `case_side_conditions`, `case_branch_typing` | T F T T T T T (=) | same | false: arguments only |
+| 11, 12 | `All` | T F T T T F T (=) | `None`: T F T T T F T; levels: T F T T T **T** T | false: arguments only (was: arguments, indices) |
+| 13 | `All` | T F T T T F F (=) | `None`: T F T T T F F; levels: T F T T T **T** F | false: arguments, β (was: + indices) |
+| 14 | `primitive_typing_hyps` | `None`: T F T T T T F; levels: T T T T T T F | same | false: β only |
+
+Capture telescope: no capture binder of any of the 15 keys fails `mvp_cap_binder_wb` any more (run 31:
+binders of keys 0, 1, 2, 3, 6, 7, 9, 10, 12 failed). The "arguments" part still fails for 14 keys
+because of the key ARGUMENTS listed below (same list as run 31, traces identical on `md_n` and `md_n2`).
+
+### Classification after run 32
+Rows of the run 31 table that DISAPPEARED:
+- D4: captures App 9 (`mvp_caps_okb` true).
+- N4, capture telescope: all four rows (keys 0, 1, 2, 3, 6, 7 binder 2; key 9 binders 1, 5, 7; key 10
+  binders 0, 5, 7; key 12 binder 2).
+- N4, key indices: keys 11, 12, 13.
+- N1 as a cause: with the in-step `cstr_type`s the level set covers every level of every key
+  instance, key argument and capture binder (see item 3).
+
+Rows that REMAIN (not worked on, as instructed, or outside the two N4 sites):
+
+| check | where | cause (measured unless said otherwise) | class |
+|---|---|---|---|
+| key argument | keys 0, 2 arg 0 `Up (Up (typing ..))`; key 4 args 0, 1 `Up (typing ..)`; key 7 arg 0 `Up (Up (Up (typing ..)))` | S2 leaf restrictions as in run 30; probe `UPD2`: `mvp_levels_upb` of the body false (target occurrence under the lift), sorts of the lift in the level set | S2 leaf (the "+ N1" of run 31 is gone) |
+| key argument | keys 0, 2 arg 1 `Box (and ..)` | open compound key argument | N3 |
+| key argument, β | keys 1, 3 arg 1 `λ t. typing ..`; β of keys 1, 3 | copy-sort mismatch | D1 |
+| key argument | key 6 arg 1, key 7 arg 1 (reference to the `sigT` copy) | copy-sort mismatch | D1 |
+| key argument | key 6 arg 0 `Up unit` | probe `UPD2` with the in-step level set: `mvp_upb`, both sort tests and `mvp_levels_upb unit` are all TRUE and no level is missing, but `mvp_infer_up` at `mvp_mono_inst` refuses the lift (`unit` alone infers `Type`); `mvp_up_arg_okb` false under both level sets | elaborator lift placement only (the "N1 +" of run 31 is gone) |
+| key argument, lead | key 5 arg 0 (lambda with `UpA`); key 5 lead | nested occurrence inside a copy; late field | N2; D2 |
+| key argument | key 9 arg 1; key 10 args 1, 2; keys 11, 12, 13 arg 1 (lambdas) | nested occurrence inside a copy (key 10 arg 2: D2, inferred in run 31, not re-examined) | N2 |
+| key argument | key 9 arg 11: the captured variable `#8 : list (context_decl (Up t) (Up term))` | NOT fixed by item 2: the capture binder itself now passes, the argument check still goes through a site with the old level test and old inference (`mvp_par_arg_okb`: `mvp_ufreeb` + `mvp_infer .. mvp_mono_inst`; the dependent path `mvp_dtype_okb`; `mvp_cdirect_arg_mb` / `mvp_idirect_arg_mb`: `mvp_inst_check .. mvp_mono_inst`). Which of these sites decides was not traced | N4-like, outside the two sites of the brief (decision B) |
+| β | key 13 | lift placement (run 31) | unchanged |
+| β | key 14 (`primitive_typing_hyps`) | open compound arguments | N3 |
+| conjunct 0, 8 | `type_Case` 10, 11 | shape / dependencies (run 31) | unchanged |
+| conjunct 3 | `type_Conv` 8 | field check | unchanged (awaits the user) |
+| conjunct 4 | 7 invalid copy constructors | nested occurrence inside a copy | N2 (the `mvp_caps_okb` half of this conjunct is now true) |
+| conjunct 5 | order / late rows | D2, lift placement, R-El1 (run 31) | unchanged |
+| conjunct 6 | copy sorts | D1 | unchanged |
+| conjunct 9 | `type_Proj` | indexed capture | unchanged |
+
+New rows: none. No part that was true in run 31 became false.
+
+### Timings (run 32)
+Clean `-j28 TIMED=1` build of the whole tree: EXIT 0, wall 607.3 s (run 31: 610.1 s), 367 files, sum of
+file times 1994.8 s (run 31: 1989.4 s). Logs: scratchpad `r32/logs/full.log`; comparison script
+`r32/cmp.py`.
+
+| file | run 31 clean (s) | run 32 clean (s) | change | note |
+|---|---|---|---|---|
+| `ModelNestedEnvTests.vo` | 116.48 | 116.34 | -0.1% | not edited |
+| `NestedMvpElabTests.vo` | 68.67 | 68.17 | -0.7% | |
+| `ModelNestedEnv.vo` | 54.31 | 55.12 | +1.5% | sixth alternative, `_r31` freeze, link lemmas |
+| `NestedMvpReannotTests.vo` | 48.93 | 48.68 | -0.5% | |
+| `NestedMvpTarget.vo` | 32.87 | 32.13 | -2.3% | |
+| `NestedMvpCtorTyping.vo` | 23.85 | 23.62 | -1.0% | |
+| `ModelNestedUxTests.vo` | 12.61 | 16.47 | +30.6% | new tests only: with the old test text and the six-alternative gate the file took 12.74 s (+1.0%) |
+| `ModelNestedTauSource.vo` | 15.79 | 15.36 | -2.7% | |
+| `NestedMvpCompile.vo` | 12.02 | 12.04 | +0.2% | |
+| `ModelNestedZetaTests.vo` | 11.64 | 11.74 | +0.9% | |
+| `ModelGenericBlockRealization.vo` | 10.68 | 10.58 | -0.9% | |
+| `NestedMvpInfer.vo` | 9.17 | 10.13 | +10.5% in the loaded build | alone: 7.33-7.39 s against 7.02-7.03 s for the run 31 text; per sentence the old sentences take 6.477 -> 6.494 s and the 46 new sentences 0.206 s (largest 0.066 s) |
+| `ModelGenericBlocks.vo` | 8.97 | 9.00 | +0.3% | |
+| `ModelNestedNewInd.vo` | 8.86 | 8.90 | +0.5% | |
+| `NestedMvpBodyCheck.vo` | 8.83 | 8.86 | +0.3% | |
+| `NestedMvpConv.vo` | 7.94 | 8.01 | +0.9% | |
+| `ModelNestedTauCorr.vo` | 7.98 | 7.93 | -0.6% | |
+| `ModelNestedSourceTransfer.vo` | 7.52 | 7.58 | +0.8% | |
+| `ModelNestedZetaBlock.vo` | 7.56 | 7.48 | -1.1% | |
+| `NestedMvpTyping.vo` | 6.95 | 7.00 | +0.7% | |
+| `ModelNestedOpenKeyTests.vo` | 6.75 | 6.80 | +0.7% | |
+| `ModelNestedUpIndTests.vo` | 6.21 | 6.15 | -1.0% | |
+| `NestedEnvConsistency.vo` | 5.89 | 5.79 | -1.7% | source unchanged |
+| `NestedMvpCompileTests.vo` | 5.62 | 5.37 | -4.4% | |
+| `NestedMvpBodyCheckTests.vo` | 4.40 | 4.75 | +8.0% in the loaded build | alone 4.28 s; incremental builds 4.35 s |
+| `NestedMvpElab.vo` | 3.97 | 4.11 | +3.5% in the loaded build | alone 3.55 s (run 31 alone: 3.58 s) |
+| `NestedMvpCvLead.vo` | 3.46 | 3.55 | +2.6% | alone 3.46-3.50 s against 3.38 s for the run 31 text (new definitions and lemmas) |
+| `NestedMvpShareChecks.vo` | 4.15 | 3.84 | -7.5% | |
+| `NestedMvpShare.vo` | 3.43 | 3.50 | +2.0% | |
+
+All the other files listed in the run 31 table are within 3% (values in scratchpad `r32/notes.md`,
+"Progress log 17"). Files not downstream of any change moved by more than 3% in both directions in the
+clean build (for instance `NestedMvpStripPass.vo` 4.26 -> 4.67, `NestedMvpNormTests.vo` 3.49 -> 3.87,
+`NestedMvpCtxInst.vo` 3.29 -> 3.98, `SupportedPositivity.vo` +30%, `NestedRigidCaptures.vo` -18.6%);
+re-timed alone they take 3.78, 2.89 and 2.88 s: load noise of the `-j28` build, as in run 31.
+No file total grew by as much as 1 s except `ModelNestedUxTests.vo`, whose new sentences take at most
+0.86 s each, so no new proof step is over 5 s. Old sentences of `ModelNestedUxTests.v`: no per-sentence
+run 31 log exists for this file; the evidence is the file time with the old text (12.74 s against
+12.61 s) and the per-sentence times staying the same between the item 1 and item 2 states.
+
+### Print Assumptions
+`r32/pa.sh` (17 public theorems, `r32/verify/PA10.v`): output IDENTICAL to run 30's
+(`r30/verify/PA10.out`, 2678 lines, 17 `Axioms:` blocks; 60 names = 27 IZFU `Z.*` + 33 primitive), run
+after item 1, after item 2 and on the final state. `theories/NestedEnvConsistency.v` unchanged. No
+`Admitted`, `admit`, `Axiom`, `Parameter` or fuel added.
+
+### Verified versus inferred
+Verified (compiled or measured): everything in the tables above; the link lemmas; the three test
+groups; that the pass formula `mvp_ctor_type` reproduces all 19 elaborated constructor types of the
+un-normalized block; that with in-step constructor types the level set covers all key instances, key
+arguments and capture binders (probe `LV3`); the origin of the 6 levels (occurrence in the body or type
+of `lift_sorting` and in exactly 8 normalized fields).
+Inferred, not measured: that the 6 levels are in the global universe set (in the proofs this follows
+from `on_inductive` of the normalized block through `mvp_lv_block_sub`; it was not evaluated on the
+elaborated environment); that the real pipeline would hand the gate a block with in-step constructor
+types (true for the output of the certified pass `mvp_norm_ctor`; the probe block `md_n2` is
+hand-assembled from the same formula, not produced by running the pass on the real block); which site
+refuses key 9 argument 11; the classes carried over from run 31 for rows not re-traced.
+
+### Deviations from the run 32 brief
+1. Item 3 (N1): no check was changed and the level set still reads `ind_type` and `cstr_type` only.
+   Hence there is no "accepted live / refused by `_r31`" test for N1; `r32_N1_in_step` tests the
+   in-step property of the pass output instead.
+2. The run 32 alternative sits behind the run 30 pretest (`if is_nil ncs then mvp_s2_preb rest md else
+   true`), as the fifth one does. Consequence: a block that needs only D4 (binder names) and has no
+   lift in itself or its environment and an empty table is still refused (`r32_D4_pretest`). This is a
+   restriction of the widening, not a narrowing of what run 31 accepted. Reason: without the pretest
+   every refused lift-free block of the test suite evaluates one more whole alternative (run 30
+   measured +11% on `ModelNestedUxTests.vo` for the analogous case). Decision A.
+3. Item 2 uses a new oracle-free level test `mvp_levels_wb` (the cases of `mvp_levels_okb` plus fully
+   annotated application and lift) instead of `mvp_levels_upb`: the latter has no application case
+   (key 12 binder 2 needs one) and takes the oracle, which the flag-free capture checks do not have.
+   The oracle test of each lift is done by `mvp_check_app` in the same alternative.
+4. The unconditional lemmas `mvp_env_okb_n_r30_eq` / `genv_checked_n_r30_eq` of run 31 now relate the
+   `_r31` texts to the `_r30` texts under the names `mvp_env_okb_n_r31_r30_eq` /
+   `genv_checked_n_r31_r30_eq`; `genv_checked_n_r30_eq` is now the conditional "same generated
+   environment on an `_r30`-accepted environment".
+5. Adding the record field `mvp_wx` forced one more hypothesis in `mvp_compile_kx`, `mvp_caps_fn_kx`
+   and `nested_block_step_cap` (same as run 30 for `mvp_sx`).
+6. Relevance is still compared in D4 (only `binder_name` is ignored): it is used for typing.
+7. `mvp_copy_sort_wf` (`NestedMvpCtorTyping.v`) now depends on the section hypothesis `hup`; its two
+   explicit applications in `NestedMvpBodyCheck.v` pass it.
+8. The closed-mode check `mvp_args_r9_capb` keeps the old telescope test.
+
+### Decisions needed
+- **A.** Pretest of the sixth alternative: keep (current), or offer D4 to lift-free blocks too
+  (either a cheap dedicated pretest "two capture lists differ only by names", or accept the cost on
+  refused blocks).
+- **B.** Extend the N4 widening to the argument-side sites that still use the old level test and old
+  inference (`mvp_par_arg_okb`, `mvp_dtype_okb`, `mvp_cdirect_arg_mb`, `mvp_idirect_arg_mb`); key 9
+  argument 11 of the real block needs one of them.
+- **C.** Make the scratch generator of the real normalized block produce in-step constructor types
+  (use `md_n2`, or run the certified pass), and optionally check directly that the 6 levels of
+  `lift_sorting` are in the global universe set.
+- **D.** The rows awaiting the user, unchanged: D1, D2, N2, N3, the S2 leaf for index arguments, lift
+  placement (key 6 argument 0, key 13 β), `type_Conv` 8, `type_Case` 10 / 11, `type_Proj`, D5, E1.
+
+---
+
 **RESUME HERE (run 31, 2026-11-14: D3 done by option (ii) -- the gate evaluates through shared compiler variants proved equal to the existing definitions; run 30 gate frozen; every conjunct now answers on the real `typing` block (whole gate in 236 s, was no answer in 5400 s); D6 classified; D4 diagnosed by reading; no rule widened, no compiler/elaborator change).**
 Branch `setmodel-m6`, on top of run 30 (`0f48f6712`). Commits: `bbc818223` (code), then this docs commit. The run 30 block follows this one (search "RESUME HERE (run 30"); earlier runs are further down.
 

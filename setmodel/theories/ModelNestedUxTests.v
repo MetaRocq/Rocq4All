@@ -309,4 +309,25 @@ Module ModelNestedUxTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     map (r32_N4_parts (NestedMvpInfer.mvp_orc_fas up_orc) mvp_hkcusxw_on) [r32_N4_a; r32_N4_b] = [[[true; false; true; true]]; [[true; true; true; false]]].
   Proof. vm_cast_no_check (@eq_refl _ [[[true; false; true; true]]; [[true; true; true; false]]]). Qed.
 
+  (** Run 32, item 3 (N1).  No check changed: the level set [mvp_levels]
+      reads [ind_type] and [cstr_type], and the certified pass
+      [mvp_norm_block] rebuilds every [cstr_type] from the normalized
+      arguments ([mvp_ctor_type]), so the levels brought in by a
+      delta-unfolding are in the level set of its output.  The run 31 "54
+      against 48 levels" was measured on a block whose arguments were
+      normalized by hand and whose [cstr_type]s were left stale; such a block
+      is not [on_inductive].  [r32_N1_step md0 md]: the constructor types of
+      [md0] are the ones rebuilt from the arguments of [md].  True for a
+      declared block and for the output of the pass; false (the refused
+      neighbour) for the stale combination. *)
+  Definition r32_N1_step (md0 md : mutual_inductive_body) : bool :=
+    forallb (fun x => x) (mapi (fun i bb => forallb2 (fun c0 c =>
+      c0.(cstr_type) == NestedMvpNormPass.mvp_ctor_type nm_source md i bb.2 c.(cstr_args) c.(cstr_indices))
+      bb.1.(ind_ctors) bb.2.(ind_ctors)) (combine md0.(ind_bodies) md.(ind_bodies))).
+  Example r32_N1_in_step :
+    match mvp_norm_block (mvp_norm_lk nn_env nm_source (nn_block nn_field)) nn_ncs nm_source (nn_block nn_field) with
+    | Some md' => (r32_N1_step (nn_block nn_field) (nn_block nn_field), r32_N1_step md' md',
+                   r32_N1_step (nn_block nn_field) md')
+    | None => (false, false, true) end = (true, true, false).
+  Proof. vm_cast_no_check (@eq_refl _ (true, true, false)). Qed.
 End ModelNestedUxTests.
