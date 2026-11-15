@@ -17528,3 +17528,20 @@ Options:
 - (b) restrict `type_UpI` (a typing rule) or `ind_cov` to movable blocks:
   a typing rule change, so not applied.
 Nothing changed in code for this; the residual discharge is not started.
+
+Decision (coordinator, 2026-11-15): option (a). Prove `ind_var = None`
+analogues of `upI_refl_typed` and `upI_upI_typed` from `normal_instance`
+equality and the args walk `ind_up_args_walk` (which needs only
+`ind_cov`); no typing rule change. If either analogue is false, the
+counterexample goes here and the work stops.
+
+Status (2026-11-15): not started in code. Route found: `ind_cov` already
+requires `movable_tel` of the parameters and indices, so the argument
+half of `ind_args_chain_eqb` (which uses `ind_var = Some` only for
+`ind_movable_tel`) should go through with `ind_cov_movable_tel`; the node
+half (`ind_nodes_chain_of_eqb`, through `indV_upper` and `conv_up_Ind`,
+which require `ind_movable`) must be replaced at `ind_var = None` by
+`conv_Ind` from `cmp_universe_instance (eq_universe Σ) u u'` (read off
+`normal_instance` equality) and the conversion of the walked arguments.
+No counterexample found.
+
