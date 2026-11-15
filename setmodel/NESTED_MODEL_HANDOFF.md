@@ -1,5 +1,85 @@
 # Nested inductive set model continuation plan
 
+**RESUME HERE (run 39, 2026-11-15: D1 trusted part COMMITTED -- gate class, typing, τ at `mvp_lx = true`, live gate alternatives at `mvp_hkcusxwnopl_on`, run 36 gate frozen as `_r36`, tests; real-block re-measure done: the four `prod` keys are still refused, by a SORT mismatch between the copy and the lift source -- decision needed, see "Blocker")**
+
+Commits (all green, full tree under `timeout`, PA10 byte-identical to `$S/r30/verify/PA10.out`):
+- `9d8f404a5` gate class.  `NestedMvpTarget.v`: `mvp_upc t s'` (peels a
+  `tUp s1 s2 b` chain from the parameter sort `s'`: `s2 == s'`, `mvp_upb s1 s2`,
+  `mvp_ue_sortb s1`, `mvp_ue_sortb s2`, recursing at `s1`), `mvp_upc_wb f`
+  (flag-free; `mvp_noup a = false`, parameter type `tSort s'`, innermost sort
+  `s0` universe-closed, then `f x (vass .. (tSort s0))`), `mvp_upcopy_arg_mb :=
+  mvp_upc_wb (mvp_ccopyref_arg_mb caps ui)` (+ `_mt` twin, `_mt_eq` still
+  `reflexivity`).  New `mvp_arg_capb` line before the ox line:
+  `if (if mvp_lx then mvp_upcopy_arg_mb .. else false) then true else`.
+  Typing (`NestedMvpCtorTyping.v` `copy_upc_typed`, `copy_arg_tgt_upcopy`):
+  ccopyref typing at `s0`, then `type_Up` per lift (`hup`, `mvp_sort_okb_wf`,
+  `copy_ptype_ok`).  τ: the lifted copy reference is a `tau_lamn_arg`
+  (`tau_lamn_up` .. `tau_lamn_leaf`), no model change (`tau_lamn_upc`,
+  `tau_lamn_of_upcopy`).  OxMono: `mvp_upcopy_arg_mb_ox/_px`.
+- `1b93b3ffa` τ soundness at `mvp_lx = true`: the three `tau_up_occ_off`
+  refutations are real cases (`tau_inner_copy_ref` third case via
+  `tau_capb_upcopy_only` -- every other arm refuted on a stripped copy
+  reference, `mvp_clamn_spec_strip_copy` in Target, `tau_free_strip_copy`,
+  `tau_subst_strip_hole`, `tau_hole_x_not_upcopy`; `tau_inner_arg` third case
+  via `tau_interp_strip_names`, `tau_interp_rewrap0`, `tau_src_occb_strip`,
+  `tau_inner_caps_sub_strip`; `tau_inner_ref_interp` via `mvp_occ_ind_u`).
+  The temporary class `mvp_lx_off` is RETIRED (binders removed from Env, Step,
+  TauSource, TauNewInd; class replaced by a comment in IContainer).
+- `18f4fc65e` live gate: `mvp_env_okb_n` / `genv_checked_n` end with
+  `else if fr then .. else if fpl then true else frl` (explicit `if`):
+  `mvp_nested_fpl_okb` (h-step, s2 pretest guard) and `mvp_nested_frl_okb`
+  (g-step) at `mvp_hkcusxwnopl_on`.  Run 36 gate frozen verbatim as
+  `mvp_env_okb_n_r36` / `genv_checked_n_r36`, lemmas `mvp_env_okb_n_of_r36`,
+  `genv_checked_n_r36_eq` (old `_r35` links renamed `..._r36_of_r35`,
+  `..._r36_r35_eq`; the live `_of_r35`/`_r35_eq` re-proved by composition).
+  `nested_env_model_n` covers fpl/frl.  UxTests: `r30_N1` (lift of `list U`)
+  is now ACCEPTED by the live gate (removed from `r30_S2_neighbours_refused`);
+  new `r39_up_copy_accepted` (3 blocks), `r39_up_copy_frozen` (r36 refuses 2),
+  `r39_up_copy_neighbours_refused` (5 neighbours: wrong target sort, wrong
+  source sort, non-key container argument, oracle-refused lift, bad stacked
+  lift).
+
+Restrictions (decidable, documented): the lift chain must start at the
+parameter sort and every intermediate sort be universe-closed and in the
+mode levels (`mvp_ue_sortb`); the innermost lift source must be syntactically
+the copy sort (`tSort s0 == tSort b.ind_sort` through ccopyref).  Plus the
+run 38 restriction (non-recursive `mvp_inner_caps` tUp arm).
+
+Timing (s; -j28 full build; "alone" = timed.sh): Env 33.0 -> 32.7; EnvTests
+117.0 -> 116.3; ElabTests 68.2 -> 70.0 (69.0 in other builds: noise);
+Reannot 48.7 -> 48.7; Target 33.7 -> 33.2; Ux 26.9 -> 27.7 (alone 27.6,
++2.7%: the r39 tests, trimmed); CtorTyping 24.4 -> 24.4; Pass 16.5 -> 16.8;
+TauSource 15.9 -> 16.5 (+3.8%: the new τ cases); Zeta 11.9 -> 11.9; Compile
+11.7 -> 11.5; OxMono 5.8 -> 5.8.
+
+Real block (`$S/r39/rb2`, header of `$S/r36/rb2` with instance
+`mvp_hkcusxwnopl_on` and the generator mask `[true;true]` tried first;
+`Time Eval vm_compute` secs, r36 in brackets): 0 T 13.3 [13.4]; 1 T 13.4;
+2 T 13.3; 3 F 13.5 [F 13.6]; 4 F 160.4 [F 167.9]; 4a T 160.4; 5 F 35.7
+[F 35.6]; 6 **T** 20.0 [F 20.3]; 7 F 169.4 [F 176.3]; 7b T 153.6; 7c T 20.2;
+8 T 32.9; 9 F 14.5 [F 14.4]; 10 T 21.1; 11 T 13.6; ZG (cap gate) F 230.5
+[F 242.9]; ZL2L (frl) F 576.8 [fr F 595.3]; ZL3L (fpl) F 86.0 [fp F 88.6].
+All 15 keys present (ZKP); key parts unchanged from r36: keys 0,2,6,7
+(`prod`), 1,3 (`sigT`), 5, 9-13 still fail `mvp_args_capb`.
+
+Blocker (decision needed): diagnostic `$S/r39/rb2/ZD.v`.  Keys 6 and 7: the
+argument is `Up(s1, L501) (copy #2 / #4 ..)`; chain, `mvp_upb`, sort levels,
+universe-closedness, copy index, instance, parameters, `rel_inst_check` and
+capture types all PASS; only `tSort s0 == tSort b.ind_sort` FAILS: the lift
+source `s1 = max(0, L513, L520, U2081)` (sort of the source occurrence) but
+the compiled copy sort is a larger max (adds BasicAst.191/532/533/790/791,
+Environment.8939, PCUICPrimitive.76, MSetInterface.28).  So `copy : s1` is
+not derivable and `type_Up` cannot be applied as is.  Keys 0 and 2: the
+lifted body is an ORIGINAL body at instantiated (non-variable) arguments, not
+a copy reference (index 0) -- a different shape, outside D1.  Options: (a)
+compiler rewraps the innermost lift with the copy sort (`tUp b.ind_sort s'`)
+and the gate checks `mvp_upb b.ind_sort s'` -- compiler change, τ unchanged
+(interp ignores sorts), typing as now; (b) compute copy sorts as the source
+occurrence sort -- model change.  Both are beyond the run 39 brief.
+
+Next (run 40): decide the blocker; then keys 0/2 shape, `sigT` keys 1/3
+(`λ t. copy ..` at `Π #0. Type`), keys 9-13.
+
 **RESUME HERE (run 38, 2026-11-15: D1 compiler milestone COMMITTED with the slowdown fixed -- `ModelNestedEnv.vo` 33.0 s, was 59.2 at run 37 and 487 with the uncommitted WIP; the trusted part (gate class, typing, τ at `mvp_lx = true`), the `_r36` freeze, the mask change and the real-block re-measure are NOT done)**
 
 Committed (green, full tree `make -f Makefile.rocq` under `timeout 1500`, PA10 byte-identical to `$S/r30/verify/PA10.out`):
