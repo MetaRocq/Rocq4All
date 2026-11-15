@@ -382,14 +382,18 @@ Definition probe_with declarations universes `{backend : template_split_driver d
     (argument_compare : E.context -> T.term -> T.term -> partial (option bool)) Γ t u : partial (option bool) :=
   (* Leave compact negative decisions to [conv_step], including its proof
      check. Do not expose a literal merely to speculate on it. *)
-  if @template_backend_execute_selected declarations universes backend
-       (split_local (request_whnf Γ t)) ||
-     @template_backend_execute_selected declarations universes backend
-       (split_local (request_whnf Γ u)) then p_ret None else
   if template_native_disjoint t u then p_ret None else
   match Untyped.template_relevance declarations Γ t, Untyped.template_relevance declarations Γ u with
   | Some Relevant, Some Relevant =>
-    @TemplateLazyHead.run declarations universes backend argument_compare Γ t u
+    (* Selection controls head evaluation, not constant-head congruence.
+       Compare arguments without exposing either selected head first. If
+       that declines, [step_with] retains the certified local executor. *)
+    if @template_backend_execute_selected declarations universes backend
+         (split_local (request_whnf Γ t)) ||
+       @template_backend_execute_selected declarations universes backend
+         (split_local (request_whnf Γ u)) then
+      TemplateLazyHead.arguments_only declarations universes argument_compare Γ t u
+    else @TemplateLazyHead.run declarations universes backend argument_compare Γ t u
   | _, _ => p_ret None
   end.
 Definition step_with declarations universes `{backend : template_split_driver declarations universes}

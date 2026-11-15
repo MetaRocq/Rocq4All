@@ -146,6 +146,7 @@ theories/template-typechecker/TemplateDirectBlockConstructorsCompleteness.v
 theories/template-typechecker/TemplateDirectCheck.v
 theories/template-typechecker/TemplateNatArithmeticValidation.v
 theories/template-typechecker/TemplateNatBinaryFunction.v
+theories/template-typechecker/TemplateNatAdditionFrameValidation.v
 theories/template-typechecker/TemplateNatMultiplicationValidation.v
 theories/template-typechecker/TemplateNatPowerValidation.v
 theories/template-typechecker/TemplateNatUnaryFunction.v

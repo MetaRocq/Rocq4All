@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateNatAdditionFrameValidation.
 (* Distributed under the terms of the MIT license. *)
 (** Worker calls are evaluated only after checking an actual public-entry
     certificate. The original numeric evaluator remains the leaf evaluator. *)
@@ -226,11 +227,27 @@ Fixpoint arithmetic_worker_abstract_argument argument raw :=
  | Ast.tProj projection value => Ast.tProj projection
      (arithmetic_worker_abstract_argument argument value)
  | _ => Ast.lift 1 0 raw end.
+(** Unfolding a named wrapper can introduce a projection after its constructor
+    was already exposed. Finish these structural reductions before proposing
+    the open equation; the equation checker remains the authority. *)
+Fixpoint arithmetic_worker_record_reduce (raw : Ast.term) : Ast.term :=
+ match raw with
+ | Ast.tApp function arguments => Ast.mkApps (arithmetic_worker_record_reduce function)
+     (map arithmetic_worker_record_reduce arguments)
+ | Ast.tProj projection value =>
+   let value := arithmetic_worker_record_reduce value in
+   match AstUtils.decompose_app value with
+   | (Ast.tConstruct _ _ _, arguments) =>
+     match nth_error arguments (projection.(proj_npars)+projection.(proj_arg)) with
+     | Some result => result | None => Ast.tProj projection value end
+   | _ => Ast.tProj projection value end
+ | _ => raw end.
 Definition arithmetic_worker_projection_candidate declarations expression :=
  match expression with
  | worker_small_projection body argument raw =>
-   let reference := arithmetic_worker_open_record_projection declarations
-       (arithmetic_worker_record_head declarations body) in
+   let reference := arithmetic_worker_record_reduce
+     (arithmetic_worker_open_record_projection declarations
+       (arithmetic_worker_record_head declarations body)) in
    let '(function,arguments) := AstUtils.decompose_app reference in
    match List.rev arguments with
    | bound::Ast.tRel 0::prefix =>
@@ -296,7 +313,7 @@ Fixpoint arithmetic_worker_evaluate declarations universes valid_sort valid_inst
    direct_bind (arithmetic_worker_evaluate declarations universes valid_sort valid_instance rhs)
     (fun '(ind',b) =>
    if arithmetic_same_family ind ind' then
-    direct_bind (arithmetic_validate_addition_term declarations universes valid_sort valid_instance ind function)
+    direct_bind (arithmetic_validate_addition_frame declarations universes valid_sort valid_instance ind function)
      (fun _ => p_ret (match NatLit.nat_op_checked NatLit.NatAdd a b with
        | Some (NatLit.RNat result) => Some (ind,result) | _ => None end))
    else p_ret None))
@@ -518,7 +535,7 @@ Proof.
    destruct (literal_typed_metadata Σ [] (tNat i a) (tInd i [] []) (conv_typing wfΣ _ _ _ _ convertedl).2)
       as [md [[view found] member]].
    destruct i as [key index]; cbn in member; subst index.
-   destruct (arithmetic_full_addition_validation_sound wfΣ hInj hHeads hNorm hComparison
+   destruct (arithmetic_addition_frame_sound wfΣ hInj hHeads hNorm hComparison
      translated view found valid_sort valid_instance sorts instances
      function validated) as [[f [[typedf erasedf] laws]]].
    apply sq. exists (arithmetic_call key f tl tr). split.
@@ -864,7 +881,7 @@ Proof.
    destruct (literal_typed_metadata Σ [] (tNat ind a) (tInd ind [] [])
      (conv_typing wfΣ _ _ _ _ converted).2) as [md [[view found] member]].
    destruct ind as [key member_index]; cbn in member; subst member_index.
-   destruct (arithmetic_full_addition_validation_total wfΣ hInj hHeads hNorm hComparison
+   destruct (arithmetic_addition_frame_total wfΣ hInj hHeads hNorm hComparison
      translated view found valid_sort valid_instance sorts instances function) as [checked runchecked].
    destruct checked as [[]|].
    + eexists. eapply direct_bind_some; [exact runleft|].

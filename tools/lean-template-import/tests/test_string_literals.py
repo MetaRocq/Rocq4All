@@ -4,10 +4,14 @@ import copy
 import json
 import os
 from pathlib import Path
+import resource
 import subprocess
 import sys
 import tempfile
 
+# Match run.sh and the pipeline harness for deeply nested checked terms.
+_, stack_limit = resource.getrlimit(resource.RLIMIT_STACK)
+resource.setrlimit(resource.RLIMIT_STACK, (stack_limit, stack_limit))
 HERE = Path(__file__).resolve().parent
 CHECKER = Path(sys.argv[1] if len(sys.argv) > 1 else "pipeline/checker.exe").resolve()
 TIMEOUT = int(os.environ.get("R4A_TIMEOUT", "120"))
@@ -118,8 +122,20 @@ for label, data in [("overlong UTF-8", b"\xc0\x80"), ("surrogate UTF-8", b"\xed\
                     ("truncated UTF-8", b"\xf0\x9f\x8e"), ("out-of-range UTF-8", b"\xf4\x90\x80\x80")]:
     run(label, literal("__INVALID_UTF8__"), 1, data)
 
-# These retain the high-code-point performance controls. They are intentionally
-# opt-in: ordinary head normalization of UTF-8 guards is currently expensive.
+# Exercise all UTF-8 widths and actual imported constructor/byte equations.
+run("mixed Unicode code points", literal("λ∃∀🎉"), 0)
+high_unicode = [json.loads(line) for line in
+    (HERE / "StringLiteralsStress.ndjson").read_text().splitlines()]
+run("genuine high Unicode equations", high_unicode, 0)
+wrong_high_bytes = copy.deepcopy(high_unicode)
+# Alter only the exported byte equation's final byte, preserving the genuine
+# string and constructor equality (U+1F389 encodes with final byte 137).
+next(row for row in wrong_high_bytes if row.get("natVal") == "137")["natVal"] = "136"
+run("wrong mixed Unicode byte equation", wrong_high_bytes, 1)
+run("high scalar boundaries", literal("\ud7ff\ue000\uffff\U00010000\U0010ffff"), 0)
+run("String arguments under an expensive shared head", [json.loads(line) for line in
+    (HERE / "StringRouting.ndjson").read_text().splitlines()], 0)
+
 run("genuine LCNF nested mutual/string closure", [json.loads(line) for line in
     (HERE / "LCNFStringClosure.ndjson").read_text().splitlines()], 0)
 
@@ -127,9 +143,7 @@ if os.environ.get("R4A_STRING_STRESS") == "1":
     wrong = copy.deepcopy(BASE)
     next(row for row in wrong if row.get("strVal") == "Lean")["strVal"] = "Leam"
     run("unequal String record constructor equation", wrong, 1)
-    run("high Unicode code points", literal("λ∃∀🎉"), 0)
-    run("high scalar boundaries", literal("\ud7ff\ue000\uffff\U00010000\U0010ffff"), 0)
-    run("genuine high Unicode equations", [json.loads(line) for line in
-        (HERE / "StringLiteralsStress.ndjson").read_text().splitlines()], 0)
+    run("ordinary character-literal constructor equations", [json.loads(line) for line in
+        (HERE / "StringCharacterStress.ndjson").read_text().splitlines()], 0)
 
 print(f"all {COUNT} primitive-string bridge checks passed", flush=True)

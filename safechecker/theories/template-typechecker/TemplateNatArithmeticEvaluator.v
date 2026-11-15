@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateNatAdditionFrameValidation.
 From MetaRocq.SafeChecker Require Import TemplateConversion.
 (* Distributed under the terms of the MIT license. *)
 (** Reification is structural in the input syntax. Operation-name hints only
@@ -258,7 +259,7 @@ Fixpoint arithmetic_evaluate declarations universes valid_sort valid_instance ex
    direct_bind (arithmetic_evaluate declarations universes valid_sort valid_instance rhs)
     (fun '(ind',b) =>
    if arithmetic_same_family ind ind' then
-    direct_bind (arithmetic_validate_addition_term declarations universes valid_sort valid_instance ind function)
+    direct_bind (arithmetic_validate_addition_frame declarations universes valid_sort valid_instance ind function)
      (fun _ => p_ret (match NatLit.nat_op_checked NatLit.NatAdd a b with
        | Some (NatLit.RNat result) => Some (ind,result) | _ => None end))
    else p_ret None))
@@ -394,7 +395,7 @@ Proof.
    destruct (literal_typed_metadata Σ [] (tNat i a) (tInd i [] []) (conv_typing wfΣ _ _ _ _ convertedl).2)
       as [md [[view found] member]].
    destruct i as [key index]; cbn in member; subst index.
-   destruct (arithmetic_full_addition_validation_sound wfΣ hInj hHeads hNorm hComparison
+   destruct (arithmetic_addition_frame_sound wfΣ hInj hHeads hNorm hComparison
      translated view found valid_sort valid_instance sorts instances
      function validated) as [[f [[typedf erasedf] laws]]].
    apply sq. exists (arithmetic_call key f tl tr). split.
@@ -610,7 +611,7 @@ Proof.
    destruct (literal_typed_metadata Σ [] (tNat ind a) (tInd ind [] [])
      (conv_typing wfΣ _ _ _ _ converted).2) as [md [[view found] member]].
    destruct ind as [key member_index]; cbn in member; subst member_index.
-   destruct (arithmetic_full_addition_validation_total wfΣ hInj hHeads hNorm hComparison
+   destruct (arithmetic_addition_frame_total wfΣ hInj hHeads hNorm hComparison
      translated view found valid_sort valid_instance sorts instances function) as [checked runchecked].
    destruct checked as [[]|].
    + eexists. eapply direct_bind_some; [exact runleft|].

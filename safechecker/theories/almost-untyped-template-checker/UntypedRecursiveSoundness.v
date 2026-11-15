@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateConversionLazyHeadArguments TemplateConversionLazyHeadDomain.
 From MetaRocq.SafeChecker Require Import TemplateConversionTwoContexts.
 (* Distributed under the terms of the MIT license. *)
 (** Soundness of the public almost-untyped lazy-delta comparator. *)
@@ -96,17 +97,19 @@ Lemma recursive_probe_with_sound Γ' t' u' :
   comparison_sound (Σ := Σ) Γ' t' u' (Some true).
 Proof.
  unfold UntypedRecursive.probe_with.
- destruct (@template_backend_execute_selected declarations universes backend
-   (split_local (request_whnf Γ' t')) ||
-   @template_backend_execute_selected declarations universes backend
-   (split_local (request_whnf Γ' u'))); [intro computed; discriminate (hasdef_ret_inv _ _ computed)|].
-
  destruct (template_native_disjoint t' u');
    [intro computed; discriminate (hasdef_ret_inv _ _ computed)|].
  destruct (Untyped.template_relevance declarations Γ' t') as [[|]|] eqn:relevanceL;
  destruct (Untyped.template_relevance declarations Γ' u') as [[|]|] eqn:relevanceR;
  try (intro computed; discriminate (hasdef_ret_inv _ _ computed)).
- intros computed _ Γ t u -> -> -> A B left right related.
+ destruct (@template_backend_execute_selected declarations universes backend
+   (split_local (request_whnf Γ' t')) ||
+   @template_backend_execute_selected declarations universes backend
+   (split_local (request_whnf Γ' u'))).
+ - intros computed _. exact (neutral_convertible_sound wfΣ hInj hHeads hNorm hComparison
+     (TemplateLazyHeadArguments.arguments_only_sound wfΣ hInj hHeads hNorm hComparison
+       argument_compare argument_sound _ _ _ computed) eq_refl).
+ - intros computed _ Γ t u -> -> -> A B left right related.
  exact (TemplateLazyHeadSource.run_sound wfΣ hInj hHeads hNorm hComparison translated
   argument_compare argument_sound Γ t u A B left right
   (recursive_operand_relevant Γ t A left relevanceL)

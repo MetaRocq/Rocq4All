@@ -1214,3 +1214,59 @@ without stdout or a checker verdict. This is a resource limit, not acceptance
 or rejection. Evidence is retained in
 `/home/rocq4lean/cslib-string-import-20261115/result.json`. The smaller original
 LCNF closure is accepted and replayed; full CSLib acceptance remains unproved.
+
+## String routing and applied addition dictionaries (2026-11-15)
+
+Selected WHNF requests now try metadata-only, argument-only congruence before
+head execution. A declined comparison retains the certified selected executor.
+Compact native-literal disequality is checked before consulting the selector,
+including for an arbitrary driver. Recursive probe soundness and definedness
+retain their existing theorem headers and hypotheses.
+
+The UTF-8 encoder's applied `HAdd.hAdd` dictionary was declining the old
+addition function inference after its division and remainder checks succeeded.
+`TemplateNatAdditionFrameValidation` uses the existing certified, cast-aware
+binary-function inference before checking the same frozen open addition
+equations. Both arithmetic and worker evaluators use this validator. Numerical
+hints still require independent typing and equation checks; the constructor
+bridge and actual byte certificate are unchanged. The helper's soundness and
+totality are kernel proved. The six-target audit of the probe/addition contracts, combined proposal and
+concrete source contract prints the same 33 primitive assumption names and types as the reference checker
+(accounting for the printer's `ListDef.list_compare` qualification).
+
+The genuine `StringRouting` Lean export exercises a shared body recursing over
+`2^128`, conversion under a binder, and ordinary fallback for unequal arguments.
+The default string suite now also includes mixed three/four-byte constructor
+and byte equations, a false final-byte equation, and scalar boundaries through
+U+10FFFF, with raw replay of every accepted output. Streaming differential
+controls include both the mixed-width and shared-head fixtures. The standalone
+string harness raises its soft stack limit to the existing hard limit
+(unlimited here); its per-process timeout remains 120 seconds.
+
+With fresh Rocq extraction, independent public-checker measurements accept a
+single three-byte character in 6.885 seconds, a four-byte character in 7.988
+seconds, mixed `λ∃∀🎉` in 16.862 seconds, and scalar boundaries in 23.782 seconds.
+All four had exceeded 120 seconds before the addition fix. Unequal whole-String
+record equality (`"Lean"`/`"Leam"`) still reaches that limit and remains optional;
+it is separate from the now-default negative UTF-8 byte-equation controls.
+These changes do not establish full CSLib acceptance or general string source
+read-back, and retain the existing guard, GMP and metatheory boundaries.
+
+Named `UInt8.toNat` wrappers could leave a projection over an already exposed
+constructor after candidate unfolding. Structural record cleanup now exposes
+the open modulo candidate; the existing reference equation checker still
+validates it. The genuine mixed-string byte equation accepts in 33.357 seconds.
+Transparent source aliases are flattened only to their actual cached bodies
+using the importer's existing symbol map; no per-declaration environment index
+is added. This requires relevance, an empty universe instance, and a closed
+context (monomorphic or empty polymorphic). `StringRouting` also exercises a
+transitive alias.
+
+The default mixed constructor equation uses actual `Char.ofNatAux` and checked
+validity proofs, as the original two-byte fixture does. Its full genuine export
+accepts in 42.658 seconds before the final alias-import rebuild. The original
+fixture using ordinary character literals is preserved unchanged as
+`StringCharacterStress.ndjson`: `Char.ofNat` reduction remains a separate
+120-second performance limit, alongside unequal whole-String equality, in the
+opt-in stress suite. Bare Unicode import and the source UTF-8 byte equation do
+not require that ordinary-character-literal path.

@@ -142,16 +142,33 @@ the existing ordinary admissible round-trip fragment. General Lean string-litera
 read-back is still outside that fragment.
 
 Certified Boolean head execution avoids normalizing closed encoder guards by
-unary recursion. Some high-code-point cases remain expensive when head
-normalization demands the encoder's division/remainder computations. They are
-retained as opt-in stress controls (`R4A_STRING_STRESS=1`), together with unequal
-String record equality (the `"Lean"`/`"Leam"` case timed out after 180 seconds).
-The default negative source-equation control instead checks an incorrect UTF-8
-byte list. For the high Unicode controls, the mixed three/four-byte
-case reached the latest 300-second limit. This is a performance limit, not a
-kernel rejection or a claim that the stress fixture has passed. The
-regular suite covers two-byte UTF-8, NUL, malformed encodings and forged helpers;
-executable codec proofs cover all scalar boundaries and one-to-four-byte decoding.
+unary recursion. Encoder additions through applied `HAdd.hAdd` dictionaries use
+cast-aware function inference, followed by the same frozen open addition
+equations as other arithmetic registrations. Numerical hints still require
+independent typing and equation checks. The default suite covers mixed
+three/four-byte UTF-8, scalar boundaries through U+10FFFF, actual imported
+constructor and byte equations, malformed encodings and forged helpers. Every
+accepted test environment is rechecked through the raw kernel input path.
+The mixed constructor equation uses actual `Char.ofNatAux` values with checked
+validity proofs. The original ordinary-character-literal equations are retained
+as `StringCharacterStress`; checking their `Char.ofNat` reductions still exceeds
+120 seconds and remains opt-in.
+
+Named byte projections finish structural record reductions before proposing
+an open modulo equation, which is independently checked by the reference
+checker. Transparent source aliases retain their actual cached string bodies
+through the importer's existing symbol map, keeping execution selection visible
+without rescanning the growing kernel environment. This requires an empty
+universe instance and a closed context, including Lean's empty polymorphic
+contexts.
+
+Selected head execution retains argument-only congruence before falling back
+to head reduction. `StringRouting` checks a shared function whose body recurses
+over `2^128`, including conversion under a binder and ordinary reduction when
+its arguments differ. Unequal whole-String record equality remains an opt-in
+performance control alongside `StringCharacterStress` (`R4A_STRING_STRESS=1`): the `"Lean"`/`"Leam"` source-equation
+case still reaches a 120-second limit. The default negative source-equation
+controls check incorrect UTF-8 byte lists, including a mixed-width literal.
 
 `LCNFStringClosure.ndjson` is an unmodified Lean 4.34.0 export of
 `Lean.Compiler.LCNF.Basic`, selecting `Alt.rec`, `FunDecl.rec`, `Cases.rec` and

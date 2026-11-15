@@ -13,6 +13,26 @@ Import ListNotations.
 Local Open Scope bs_scope.
 Local Open Scope ires_scope.
 
+(** Keep cache references visible through ordinary transparent aliases. Looking
+    up the translated body in the existing symbol map avoids scanning the
+    growing kernel environment for every constant. *)
+Definition primitive_string_cached_reference state raw :=
+ match raw with
+ | Ast.tConst key [] =>
+   match KernameMap.find key state.(st_globals) with
+   | Some (Env.ConstantDecl body) =>
+     match body.(Env.cst_relevance), body.(Env.cst_universes), body.(Env.cst_body) with
+     | Relevant, universes, Some (Ast.tConst ((MPfile path, _) as target) []) =>
+       let closed := match universes with
+         | Monomorphic_ctx => true
+         | Polymorphic_ctx ([],constraints) => UnivConstraintSet.is_empty constraints
+         | _ => false end in
+       if closed && (eqb path ["LeanDirectStringLiterals"] || eqb path ["LeanDirectStringChars"])
+       then Ast.tConst target [] else raw
+     | _, _, _ => raw end
+   | _ => raw end
+ | _ => raw end.
+
 Definition primitive_string_step syms (base : forall c, orec call cret (cret c))
  (c : call) : orec call cret (cret c) :=
  match c as c0 return orec call cret (cret c0) with
@@ -38,6 +58,10 @@ Definition primitive_string_step syms (base : forall c, orec call cret (cret c))
          mret (Ast.tConst key [],push state key (Env.ConstantDecl declaration))
        end
    end
+ | CTranslate state env (XConst name levels) =>
+   mlet translated := base (CTranslate state env (XConst name levels)) in
+   let '(value,state) := translated in
+   mret (primitive_string_cached_reference state value,state)
  | c0 => base c0
  end.
 

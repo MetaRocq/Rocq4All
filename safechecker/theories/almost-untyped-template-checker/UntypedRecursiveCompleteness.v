@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateConversionLazyHeadArguments TemplateConversionLazyHeadDomain.
 From MetaRocq.SafeChecker Require Import TemplateConversionTwoContexts.
 From MetaRocq.PCUIC Require Import PCUICConversionChain PCUICWfUniverses.
 (* Distributed under the terms of the MIT license. *)
@@ -181,17 +182,22 @@ Lemma recursive_probe_with_defined Γ t u A B s r
  exists observed,UntypedRecursive.probe_with declarations universes argument_compare(trans_local Γ)(trans t)(trans u)↦observed.
 Proof.
  unfold UntypedRecursive.probe_with.
- destruct (@template_backend_execute_selected declarations universes backend
-   (split_local (request_whnf (trans_local Γ) (trans t))) ||
-   @template_backend_execute_selected declarations universes backend
-   (split_local (request_whnf (trans_local Γ) (trans u)))); [exists None; apply hasdef_ret|].
-
  destruct (template_native_disjoint (trans t) (trans u));
    [exists None; apply hasdef_ret|].
  destruct(Untyped.template_relevance declarations(trans_local Γ)(trans t))as[[|]|]eqn:relevanceL;
  destruct(Untyped.template_relevance declarations(trans_local Γ)(trans u))as[[|]|]eqn:relevanceR;
  try(exists None;apply hasdef_ret).
- exact(TemplateLazyHeadTotality.source_typed_total wfΣ hInj hHeads hNorm hComparison translated
+ destruct (@template_backend_execute_selected declarations universes backend
+   (split_local (request_whnf (trans_local Γ) (trans t))) ||
+   @template_backend_execute_selected declarations universes backend
+   (split_local (request_whnf (trans_local Γ) (trans u)))).
+ - eapply (TemplateLazyHeadArguments.arguments_only_ready wfΣ hInj hHeads hNorm hComparison
+     argument_compare argument_sound argument_ready).
+   apply TemplateLazyHeadDomain.domain_arguments.
+   exact (TemplateLazyHeadDomain.domain_initial Γ t u A B left right
+     (recursive_operand_relevant wfΣ hInj hNorm translated Γ t A left relevanceL)
+     (recursive_operand_relevant wfΣ hInj hNorm translated Γ u B right relevanceR) related).
+ - exact(TemplateLazyHeadTotality.source_typed_total wfΣ hInj hHeads hNorm hComparison translated
   argument_compare argument_sound argument_ready
   Γ t u A B left right
   (recursive_operand_relevant wfΣ hInj hNorm translated Γ t A left relevanceL)
