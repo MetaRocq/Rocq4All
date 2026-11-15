@@ -4546,12 +4546,55 @@ Definition mvp_dtype_okb (T : term) : bool :=
   closedn 0 T && closedu 0 T && mvp_ufreeb ue T &&
   match mvp_infer (lookup_global D) mvp_mono_inst [] T with Some (tSort _) => true | _ => false end.
 
+(** Run 33 (N4 at the argument side): the type of a dependent container
+    parameter at the earlier key arguments.  The run 32 test first; when it
+    refuses and the switch [w] is set (the callers pass [mvp_nx]) one more
+    alternative: the lift-aware level test [mvp_levels_wb] and the
+    application-aware inference [mvp_infer_app] at [mvp_poly_inst] (the tests
+    of [mvp_cap_binder_wb]).  Flag-free, with an explicit boolean; the new
+    part is evaluated only under the [else]. *)
+Definition mvp_dtype_wb (w : bool) (T : term) : bool :=
+  if mvp_dtype_okb T then true
+  else if w then
+    match ue with
+    | Some L =>
+      if closedn 0 T then
+        if closedu 0 T then
+          if mvp_levels_wb L T then
+            match mvp_infer_app (lookup_global D) mvp_poly_inst [] T with Some (tSort _) => true | _ => false end
+          else false
+        else false
+      else false
+    | None => false
+    end
+  else false.
+
+Lemma mvp_dtype_wb_off T : mvp_dtype_wb false T = mvp_dtype_okb T.
+Proof. rewrite /mvp_dtype_wb. destruct (mvp_dtype_okb T); reflexivity. Qed.
+
+Lemma mvp_dtype_wb_of_okb w T : mvp_dtype_okb T = true -> mvp_dtype_wb w T = true.
+Proof. rewrite /mvp_dtype_wb. intros ->. reflexivity. Qed.
+
+Lemma mvp_dtype_wb_inv w T : mvp_dtype_wb w T = true ->
+  (mvp_dtype_okb T = true) +
+  {L : LevelSet.t & (ue = Some L) × (closedn 0 T = true) × (closedu 0 T = true) × (mvp_levels_wb L T = true) ×
+     {s : sort & mvp_infer_app (lookup_global D) mvp_poly_inst [] T = Some (tSort s)}}.
+Proof.
+  rewrite /mvp_dtype_wb. destruct (mvp_dtype_okb T); [intros _; left; reflexivity|].
+  destruct w; [|discriminate]. destruct ue as [L|]; [|discriminate].
+  destruct (closedn 0 T) eqn:hc; [|discriminate]. destruct (closedu 0 T) eqn:hcu; [|discriminate].
+  destruct (mvp_levels_wb L T) eqn:hl; [|discriminate].
+  destruct (mvp_infer_app (lookup_global D) mvp_poly_inst [] T) as [[]|] eqn:hi; try discriminate.
+  intros _. right. exists L.
+  split; [reflexivity|split; [reflexivity|split; [reflexivity|split; [exact hl|eexists; reflexivity]]]].
+Qed.
+
 Fixpoint mvp_dargs_go (caps : list nested_binder) (ui : Instance.t) (prev : list term) (safe : list bool)
   (args : list term) (ps : context) : bool :=
   match args, ps with
   | [], [] => true
   | a :: args, p :: ps =>
-    is_assumption p && mvp_dtype_okb (mvp_inst_decl ui prev p).(decl_type) &&
+    is_assumption p && mvp_dtype_wb mvp_nx (mvp_inst_decl ui prev p).(decl_type) &&
     mvp_ddeps_okb safe (subst_instance ui p.(decl_type)) &&
     mvp_arg_capb caps ui a (mvp_inst_decl ui prev p) &&
     mvp_dargs_go caps ui (a :: prev) (mvp_dsafe_argb ui a (mvp_inst_decl ui prev p) :: safe) args ps
@@ -4747,7 +4790,7 @@ Fixpoint mvp_dargs_go_mt (caps : list nested_binder) (ui : Instance.t) (prev : l
   match args, ps with
   | [], [] => true
   | a :: args, p :: ps =>
-    is_assumption p && mvp_dtype_okb (mvp_inst_decl ui prev p).(decl_type) &&
+    is_assumption p && mvp_dtype_wb mvp_nx (mvp_inst_decl ui prev p).(decl_type) &&
     mvp_ddeps_okb safe (subst_instance ui p.(decl_type)) &&
     mvp_arg_capb_mt caps ui a (mvp_inst_decl ui prev p) &&
     mvp_dargs_go_mt caps ui (a :: prev) (mvp_dsafe_argb ui a (mvp_inst_decl ui prev p) :: safe) args ps

@@ -330,4 +330,63 @@ Module ModelNestedUxTests (Import Z : IZFU) (Import C : ChoiceOp Z).
                    r32_N1_step (nn_block nn_field) md')
     | None => (false, false, true) end = (true, true, false).
   Proof. vm_cast_no_check (@eq_refl _ (true, true, false)). Qed.
+
+  (** Run 33, item 2 (N4 at the argument side): the type of a dependent
+      container parameter, instantiated at the earlier key arguments, checked
+      with the lift-aware level test and the application-aware inference
+      ([mvp_dtype_wb], behind [mvp_nx]).  [dbox (A : Type1) (x : A) (B :
+      Type1) : Type1 := mkd (b : B)] has the dependent parameter [x : A]; the
+      block is [T : Type1 := leaf | node (n : X) (c : F n)]. *)
+  Definition r33_dbox_name : kername := (MPfile [], "dbox").
+  Definition r33_dbox_block := nested_declaration_block r33_dbox_name Monomorphic_ctx
+    [up_param; {| nb_name := nm_name; nb_sort := Sort.type1; nb_type := tRel 0 |}; up_param]
+    [{| nbv_name := "dbox"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type1;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("mkd", ncv_argument nm_name Sort.type1 Sort.type1 (nfv_constant (tRel 0))
+          (ncv_result [tRel 3; tRel 2; tRel 1]))] |}] [].
+  Definition r33_dbox a x b := tInd (mkInd r33_dbox_name 0) [] [a; x; b].
+  Definition r33_env := (r33_dbox_name, InductiveDecl r33_dbox_block) :: r32_env.
+  Definition r33_E md := (nm_source, InductiveDecl md) :: r33_env.
+  (** (live gate, run 32 gate). *)
+  Definition r33_V md :=
+    (E.mvp_env_okb_n (orc := up_orc) [] (r33_E md), E.mvp_env_okb_n_r32 (orc := up_orc) [] (r33_E md)).
+  (** [node (n : Up nat) (c : dbox (Up nat) n T)]: the second parameter has
+      the instantiated type [Up nat]; a control accepted by the run 32 gate. *)
+  Definition r33_N4_a := r32_N4_blk up_nat (fun n => r33_dbox up_nat n r32_tree).
+  Definition r33_N4_c := r32_N4_blk up_nat (fun n => r32_cbox n r32_tree).
+  (** neighbours: a capture of the wrong type ([n : nat] where [Up nat] is
+      expected); the first argument mentions the block and occurs in the
+      type of the second parameter (with [n : Up nat], and with [n : T]). *)
+  Definition r33_N4_N1 := r32_N4_blk nmc_nat (fun n => r33_dbox up_nat n r32_tree).
+  Definition r33_N4_N2 := r32_N4_blk up_nat (fun n => r33_dbox r32_tree n r32_tree).
+  Definition r33_N4_N3 := r32_N4_blk r32_tree (fun n => r33_dbox r32_tree n r32_tree).
+
+  Example r33_N4_accepted :
+    (E.mvp_env_okb_n_r32 (orc := up_orc) [] r33_env, map r33_V [r33_N4_a; r33_N4_c]) =
+    (true, [(true, false); (true, true)]).
+  Proof. vm_cast_no_check (@eq_refl _ (true, [(true, false); (true, true)])). Qed.
+
+  Example r33_N4_neighbours_refused :
+    map r33_V [r33_N4_N1; r33_N4_N2; r33_N4_N3] = [(false, false); (false, false); (false, false)].
+  Proof. vm_cast_no_check (@eq_refl _ [(false, false); (false, false); (false, false)]). Qed.
+
+  (** Per key: the non-dependent and the dependent argument check, at the
+      run 33 and at the run 32 flag instances. *)
+  Definition r33_N4_parts (hx : mvp_hxf) (md : mutual_inductive_body) :=
+    let tg := mvp_target_name r33_env nm_source in
+    map (fun k : mvp_key =>
+      match mvp_container r33_env k with
+      | None => []
+      | Some cmd =>
+        let caps := mvp_key_caps r33_env nm_source tg md k in
+        let ue := Some (NestedMvpInfer.mvp_levels md cmd) in
+        [mvp_args_r11_capb (orc := NestedMvpInfer.mvp_orc_fas up_orc) (hxf := hx) ue r33_env tg md nm_source caps k cmd;
+         mvp_dargs_capb (orc := NestedMvpInfer.mvp_orc_fas up_orc) (hxf := hx) ue r33_env tg md nm_source caps k cmd]
+      end) (mvp_keys (hxf := hx) r33_env nm_source tg md).
+  Example r33_N4_parts_ok :
+    map (fun md => (r33_N4_parts mvp_hkcusxwn_on md, r33_N4_parts mvp_hkcusxw_on md)) [r33_N4_a; r33_N4_N1] =
+    [([[false; true]], [[false; false]]); ([[false; false]], [[false; false]])].
+  Proof.
+    vm_cast_no_check (@eq_refl _ [([[false; true]], [[false; false]]); ([[false; false]], [[false; false]])]).
+  Qed.
 End ModelNestedUxTests.

@@ -2970,18 +2970,32 @@ Proof. intros hp. exact (copy_arg_tgt_g wfΣt a p (copy_ptype_ok_in p hp)). Qed.
 (** Run 12 (D): an instantiated parameter type accepted by
     [mvp_dtype_okb] is typed in the source environment, hence fixed by the
     swap, with well-formed sorts. *)
-Lemma copy_dtype_ok T : mvp_dtype_okb ue D T = true -> closedu 0 T × copy_ptype_ok T.
+Lemma copy_dtype_ok_of_typing T u : closedu 0 T -> wf_universes Σ T -> Σ ;;; [] |- T : tSort u ->
+  closedu 0 T × copy_ptype_ok T.
 Proof.
-  rewrite /mvp_dtype_okb. move=> /andP [/andP [/andP [_ hcu] hfree] hinf]. split; [exact hcu|].
-  destruct (mvp_infer (lookup_global D) mvp_mono_inst [] T) as [Ty|] eqn:hi; [|discriminate].
-  destruct Ty; try discriminate. clear hinf.
-  have hu : wf_universes Σ T := mvp_ufreeb_wf (cf := cf) Σ ue T hue hfree.
-  have ht : Σ ;;; [] |- T : tSort u.
-  { exact (mvp_infer_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) T [] _ hi localenv_nil hu). }
+  intros hcu hu ht. split; [exact hcu|].
   have [hf _] := typing_fixed Σ _ _ _ sw wfΣ0 ht mvp_swap_fixes.
   split; [exact hf|split].
   - intros s0 ->. cbn in hu. now apply/wf_sort_reflect.
   - intros na sA sS A b ->. cbn in hu. move/and4P: hu => [_ _ _ hu]. now apply/wf_sort_reflect.
+Qed.
+
+(** Run 33: the same for the widened test [mvp_dtype_wb]; in its second
+    alternative the type is well formed by the lift-aware level test and
+    typed by the application-aware inference. *)
+Lemma copy_dtype_ok w T : mvp_dtype_wb ue D w T = true -> closedu 0 T × copy_ptype_ok T.
+Proof.
+  intros h. destruct (mvp_dtype_wb_inv ue D w T h) as [h0|[L [eL [hc [hcu [hlv [s hi]]]]]]].
+  - move: h0. rewrite /mvp_dtype_okb. move=> /andP [/andP [/andP [_ hcu] hfree] hinf].
+    destruct (mvp_infer (lookup_global D) mvp_mono_inst [] T) as [Ty|] eqn:hi; [|discriminate].
+    destruct Ty; try discriminate. clear hinf.
+    have hu : wf_universes Σ T := mvp_ufreeb_wf (cf := cf) Σ ue T hue hfree.
+    exact (copy_dtype_ok_of_typing T _ hcu hu
+             (mvp_infer_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) T [] _ hi localenv_nil hu)).
+  - have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rewrite eL. exact id. }
+    have hu : wf_universes Σ T := mvp_levels_wb_wf (cf := cf) Σ L _ hL hlv.
+    exact (copy_dtype_ok_of_typing T _ hcu hu
+             (mvp_infer_app_sound _ _ Σ (fun _ => eq_refl) (mvp_poly_inst_sound Σ) (hup := hup) T [] _ hi localenv_nil hu)).
 Qed.
 
 Lemma copy_dsubslet (wfΣt : wf Σt.1) : forall args (ps : context) prev safe (Δ : context),
@@ -2992,7 +3006,7 @@ Proof.
   induction args as [|a args IH]; intros [|p ps] prev safe Δ hs h; cbn in h; try discriminate.
   - exact hs.
   - move/andP: h => [/andP [/andP [/andP [hass hT] _] ha] hrest].
-    destruct (copy_dtype_ok _ hT) as [hcu hpt].
+    destruct (copy_dtype_ok _ _ hT) as [hcu hpt].
     have hpt' : copy_ptype_ok ((mvp_inst_decl ui prev p).(decl_type)@[ui])
       by rewrite (PCUICUnivSubst.closedu_subst_instance ui _ hcu); exact hpt.
     destruct (copy_arg_tgt_g wfΣt a _ hpt' ha) as [_ hta].
