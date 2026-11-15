@@ -17271,7 +17271,9 @@ Found while building `pcuic` after note 180. Two facts block the rest of
    `compare_normalizations_sound`). No root gains a hypothesis by this (the
    roots carry `hComparison`), but it waits on item 1.
 
-## 182. Option (a) of note 181 does not repair the match push (open, 2026-11-15)
+## 182. Option (a) of note 181 does not repair the match push (open, 2026-11-15) (RULED 2026-11-15: option a')
+
+Ruling (user, 2026-11-15): "go with (a')"
 
 Nothing changed in the tree; this note stops the implementation of the
 ruling on 181 item 1 before any code, because the ruled option is not
