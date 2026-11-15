@@ -1,5 +1,89 @@
 # Nested inductive set model continuation plan
 
+**RESUME HERE (run 33, 2026-11-15: in-step probe block built by the text of the certified pass; N4 at the dependent-argument site behind a new switch `mvp_nx` with a seventh gate alternative; N2 designed, not implemented).**
+Branch `setmodel-m6`, on top of run 32 (`6a00652c4`). The run 32 block follows this one (search for "RESUME HERE (run 32").
+
+### Run 33, item 1: the standard real-block probe block is now `md_s` (scratch), and what it is NOT
+
+**Finding (verified by probes P1, P2): the certified normalisation pass refuses the real block.**
+`mvp_norm_block (mvp_norm_lk rest kn md) ncs_p kn md = None` on the elaborated `typing` block, with `ncs_p`
+= the generator certificate of every constructor field that mentions the block (47 entries).
+`mvp_norm_decl` returns `None` on 10 fields:
+- `type_Case` fields 10 and 11: the two let-in fields (`predctx : context`, `ptm : term`; block-free).
+  `mvp_norm_decl` refuses every declaration with a body, by design since run 8 (the transport lemmas
+  `tconv_tele_ceqv` / `nb_env_model_cons_tele` of `ModelNestedNormBlock.v` are stated for assumption
+  telescopes). This is the open item "`type_Case` 10/11".
+- `type_Prod` 7, `type_Lambda` 8, `type_LetIn` 9, `type_App` 9, `type_Fix` 8 and 9, `type_CoFix` 8 and 9
+  (positions in declaration order): the generator certificates of these fields use the run 23-25 steps
+  `nc_iirr` / `nc_upab` / `nc_upind`, which replay only when `mvp_nirr = true`
+  (`mvp_nred_iirr_off`, `mvp_nred_upab_off`, `mvp_nred_upind_off`), and `NestedMvpNormPass.v` never
+  passes an `mvp_nfl` instance: the block-level pass replays at the global instance `mvp_nfl_off`.
+Moreover the norm arm of the gate (`mvp_nested_norm_okb`, `ModelNestedEnv.v`) checks the output of the
+pass at the DEFAULT flag instance `mvp_hx_off`, and the newer arms (`f`, `fc`, `fu`, `fs`, `fw`, `fa`)
+work on the block itself: their table `mvp_ft_of` normalises only FIXED COPY FIELDS (`mvp_fix_red`,
+check side `mvp_tbl_fok`), never an original constructor field.
+**Consequence.** No arm of the live gate takes the elaborated block to the pre-normalised block at
+`mvp_nfl_on` + the newest flag instance. The probe block used since run 23 (`md_n`, `md_n2`, now `md_s`)
+is therefore a HYPOTHETICAL gate input: "the block the user would have to hand to the gate", not "what
+the gate computes from the elaborated block". All real-block tables of runs 23-33 are to be read that
+way. Making it real needs (i) a block-level pass that replays at `mvp_nfl_on` (an `nfl` argument on
+`mvp_norm_decl` .. `mvp_norm_block` and their soundness lemmas, which exist per field for `mvp_nred` at
+any `nfl`), (ii) let-in fields in the pass (`type_Case` 10/11), (iii) a gate arm that checks the output of
+the pass at the newest flag instance. None of this was in the brief; see "Decisions needed", E.
+
+**The in-step probe block `md_s` (scratch header `r33/rb/Hdr4.v` = `Hdr.v` + `Hdr4tail.v`).**
+It is the text of `mvp_norm_block` with exactly two documented differences: certificates are replayed at
+`mvp_nfl_on`, and a block-free let-in field is kept unchanged. The acceptance test of the pass
+(`(t' == ty) || mvp_nonrecb kn ty`), the `ind_projs = []` test, the parameter and variance tests and the
+constructor type `mvp_ctor_type kn md i b args' c.(cstr_indices)` are the pass's own. To rebuild it
+(after the header of earlier runs, which defines `kn`, `rest`, `md`, `lkc := mvp_norm_lk rest kn md`, the
+untrusted certificate generator `ncert`):
+```coq
+From MetaRocq.SetModel Require Import NestedMvpShare NestedMvpShareChecks NestedMvpNormPass.
+Definition ncs_p : list (term × mvp_nc) :=
+  flat_map (fun b => flat_map (fun c => flat_map (fun d =>
+    if no_ind_occ kn d.(decl_type) then [] else [(d.(decl_type), ncert d.(decl_type))]) c.(cstr_args))
+    b.(ind_ctors)) md.(ind_bodies).
+Definition md_po : option mutual_inductive_body := mvp_norm_block lkc ncs_p kn md.   (* = None *)
+Definition norm_decl_on (d : PCUICEnvironment.context_decl) : option PCUICEnvironment.context_decl :=
+  match d.(decl_body) with
+  | Some _ => if no_ind_occ kn d.(decl_type) then Some d else None
+  | None => match mvp_nred (nfl := mvp_nfl_on) lkc (mvp_ncert ncs_p d.(decl_type)) d.(decl_type) with
+     | Some t' => if (t' == d.(decl_type)) || mvp_nonrecb kn d.(decl_type)
+                  then Some (vass d.(decl_name) d.(decl_sort) t') else None
+     | None => None end end.
+Definition norm_ctor_on (i : nat) (b : one_inductive_body) (c : constructor_body) :=
+  match mvp_omap norm_decl_on c.(cstr_args) with
+  | Some args' => Some {| cstr_name := c.(cstr_name); cstr_args := args'; cstr_indices := c.(cstr_indices);
+       cstr_type := mvp_ctor_type kn md i b args' c.(cstr_indices); cstr_arity := c.(cstr_arity) |}
+  | None => None end.
+Definition norm_body_on (i : nat) (b : one_inductive_body) :=
+  match b.(ind_projs), mvp_omap (norm_ctor_on i b) b.(ind_ctors) with
+  | [], Some cs' => Some {| ind_name := b.(ind_name); ind_indices := b.(ind_indices);
+       ind_sort := b.(ind_sort); ind_type := b.(ind_type); ind_type_sort := b.(ind_type_sort);
+       ind_kelim := b.(ind_kelim); ind_ctors := cs'; ind_projs := []; ind_relevance := b.(ind_relevance) |}
+  | _, _ => None end.
+Definition md_so : option mutual_inductive_body :=
+  match mvp_omapi norm_body_on 0 md.(ind_bodies) with
+  | Some bs' => let md' := {| ind_finite := md.(ind_finite); ind_npars := md.(ind_npars);
+        ind_npars_rec := md.(ind_npars_rec); ind_params := md.(ind_params); ind_bodies := bs';
+        ind_universes := md.(ind_universes); ind_variance := md.(ind_variance) |} in
+     if forallb SupportedNestedSpec.is_assumption md.(ind_params) && pcuic_inductive_variance_ok kn md'
+     then Some md' else None
+  | None => None end.
+Definition md_s : mutual_inductive_body := match md_so with Some m => m | None => md end.
+```
+Verified (probe P3, 14 s after ~100 s of header loading): `isSome md_so = true` and `md_s == md_n2 = true`,
+so every run 32 measurement on `md_n2` stands for `md_s`. Every later probe of this run uses `md_s`.
+
+**The 6 lift levels are declared (measured directly, probe P3).** With
+`glev := ContextSet.levels typing_environment.(universes)` (207 levels) and
+`lv m := mvp_lv_block m LevelSet.empty`: `LevelSet.cardinal (lv md) = 48`, `(lv md_s) = 54`; the levels of
+`md_s` not in `md` are exactly `MetaRocq.Common.EnvironmentTyping.509`, `.513`, `.520`,
+`MetaRocq.Common.Universes.2336`, `MetaRocq.Utils.MROption.136`, `MetaRocq.Utils.MROption.137`;
+`LevelSet.mem l glev = true` for each of the six, and `LevelSet.subset (lv md_s) glev = true`. (Membership
+tests only; the elaborated environment was never normalised.)
+
 **RESUME HERE (run 32, 2026-11-14: three local widenings behind one new switch `mvp_wx` -- D4 capture binders compared up to the binder name, N4 lift-aware level test and application-aware inference for the capture telescope and the key-index clause, N1 resolved without a gate change (the "54 against 48 levels" was an artifact of the probe block); run 31 gate frozen as `_r31`; the real `typing` block is still refused, rows D4, N4 (the two named sites) and N1 are gone from the table).**
 Branch `setmodel-m6`, on top of run 31 (`c174cc311`). Commits: `11498fe08` (item 1, D4 + the sixth gate alternative), `b4384103c` (item 2, N4), then this commit (item 3 test + docs). The run 31 block follows this one (search "RESUME HERE (run 31"); earlier runs are further down.
 
