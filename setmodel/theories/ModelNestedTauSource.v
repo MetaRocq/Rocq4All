@@ -1663,6 +1663,31 @@ Proof.
    rw tau_target_npars. reflexivity.
 Qed.
 
+(** Run 39 (D1): a lift chain read by [mvp_upc] is a chain of
+    [tau_lamn_up] steps: every lift is accepted by the oracle between sorts
+    free of universe variables ([mvp_ue_sortb]). *)
+Lemma tau_lamn_upc ue q t sT s0 x : mvp_upc ue t sT = Some (s0, x) ->
+  tau_lamn Σt tg mt ue q x (tSort s0) -> tau_lamn Σt tg mt ue q t (tSort sT).
+Proof.
+ induction t in sT |- *; cbn [mvp_upc]; try (intros [= <- <-]; exact id).
+ case: ifP => // e. apply eqb_eq in e. subst sT. case: ifP => // hu. case: ifP => // hs1. case: ifP => // hs2 h hx.
+ move: hs1 hs2 => /andP [h1 _] /andP [h2 _].
+ apply tau_lamn_up; [exact hu|exact h1|exact h2|exact (IHt _ h hx)].
+Qed.
+
+(** Run 39 (D1): a lifted reference to a copy is the telescope form with no
+    binder: the stripped reference is a leaf read in the compiled target. *)
+Lemma tau_lamn_of_upcopy ue capsk ui a p : mvp_upcopy_arg_mb ue rest tg md kn capsk ui a p = true ->
+  tau_lamn Σt tg mt ue #|capsk| a (subst_instance ui p.(decl_type)).
+Proof.
+ intros h. destruct (mvp_upcopy_arg_mb_inv _ _ _ _ _ _ _ _ _ h) as (s' & s0 & x & _ & hT & hu & hc0 & hcc).
+ rewrite hT. apply (tau_lamn_upc ue _ a s' s0 x hu).
+ destruct (mvp_ccopyref_arg_mb_inv _ _ _ _ _ _ _ _ hcc) as (j & b & rs & ex & _ & hb & ht & _ & _).
+ cbn [decl_type] in ht. rewrite (PCUICUnivSubst.closedu_subst_instance ui _ hc0) in ht.
+ have h' := tau_lamn_leaf (orc := orc) Σt tg mt ue #|capsk| j _ rs hb.
+ rw tau_target_npars in h'. rewrite ex ht. exact h'.
+Qed.
+
 Lemma tau_arg_of_capb ue (hue : mvp_ue_ok ue (global_levels univs)) capsk ui a p :
   p.(decl_body) = None -> mvp_arg_capb ue rest tg md kn capsk ui a p = true ->
   tau_arg_g Σt tg mt φ #|capsk| (map nb_type capsk) ue ui a p.
@@ -1675,6 +1700,10 @@ Proof.
           run 21 open class *)
        move/andP: h => [_ h]. right. right. right.
        exact (tau_open_of_typed capsk ui a p (tau_open_i_typed ue hue _ mvp_px_ok capsk ui a p h)). }
+   move/orP: h => [h|h].
+   2:{ (* Run 39 (D1): a lifted reference to a copy *)
+       move/andP: h => [_ h]. left. right; right; right; right; right; left.
+       exact (tau_lamn_of_upcopy ue capsk ui a p h). }
    move/orP: h => [h|h].
    2:{ (* Run 30 (S2): a lifted direct occurrence is the telescope form
           with no binder *)
@@ -2120,6 +2149,8 @@ Proof.
        the target *)
     apply orb_prop in hp as [hp|hp]; [|exfalso; move/andP: hp => [_ hp]; exact (tau_open_i_not_copy _ hueg _ mvp_px_ok _ _ _ _ _ _ _ hp eq_refl)].
     (* Run 30 (S2): the argument is not a lift *)
+    (* Run 39 (D1): the argument is not a lift *)
+    apply orb_prop in hp as [hp|hp]; [|exfalso; move/andP: hp => [_ hp]; have hnu := mvp_upcopy_arg_mb_noup _ _ _ _ _ _ _ _ _ hp; discriminate hnu].
     apply orb_prop in hp as [hp|hp]; [|exfalso; have hnu := mvp_s2_arg_mb_noup _ _ _ _ _ _ _ _ hp; discriminate hnu].
     apply orb_prop in hp as [hp|hp]; [|exfalso; refine (tau_hole_x_not_copy _ _ _ _ _ _ _ hp _ eq_refl); lia].
     apply orb_prop in hp as [hp|hp]; [|exfalso; move: hp; by rewrite /mvp_lamccopyref_arg_mb].
@@ -2151,6 +2182,8 @@ Proof.
     (* Run 35 (N3): nor an open term *)
     apply orb_prop in hp as [hp|hp]; [|exfalso; move/andP: hp => [_ hp]; exact (tau_open_i_not_lamcopy _ hueg _ mvp_px_ok _ _ _ _ _ _ _ _ _ _ _ _ hp eq_refl)].
     (* Run 30 (S2): the argument is not a lift *)
+    (* Run 39 (D1): the argument is not a lift *)
+    apply orb_prop in hp as [hp|hp]; [|exfalso; move/andP: hp => [_ hp]; have hnu := mvp_upcopy_arg_mb_noup _ _ _ _ _ _ _ _ _ hp; discriminate hnu].
     apply orb_prop in hp as [hp|hp]; [|exfalso; have hnu := mvp_s2_arg_mb_noup _ _ _ _ _ _ _ _ hp; discriminate hnu].
     apply orb_prop in hp as [hp|hp]; [|exfalso; refine (tau_hole_x_not_lamcopy _ _ _ _ _ _ _ _ _ _ _ _ hp _ eq_refl); lia].
     apply orb_prop in hp as [hp|hp].
