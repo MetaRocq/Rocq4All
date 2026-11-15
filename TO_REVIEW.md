@@ -17225,7 +17225,10 @@ Decisions:
 Found while building `pcuic` after note 180. Two facts block the rest of
 167.7 and therefore tasks 2 to 4 of the phase.
 
-1. Erasure. `erase_annotations` drops the coercion node but keeps the
+1. Erasure (RULED 2026-11-15: option a).
+   Ruling (user, 2026-11-15): "go with (a)"
+
+   `erase_annotations` drops the coercion node but keeps the
    instance of `tConstruct` and the `puinst`/`pparams` of a match. Hence
    `erase_step` (`PCUICErasureSimulation.v`, statement: a step either keeps
    the erasure or is an `erased_step`) is false for `dn_upI_construct` (the
