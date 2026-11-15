@@ -41,6 +41,48 @@ From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 
 Import TypingCertificates.
 
+(** A coercion is never neutral. *)
+Ltac whne_upI_absurd :=
+  exfalso; match goal with
+  | W : certified_derivation _ (nj_whne _ (tUpI _ _ _ _ _)) |- _ =>
+      solve [inversion W; subst; try congruence;
+        match goal with
+        | H : mkApps _ ?l = _ |- _ =>
+            destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+        | H : _ = mkApps _ ?l |- _ =>
+            destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+        end]
+  end.
+
+(** Two lookups of one block or constructor agree. *)
+Ltac upI_decls_unique :=
+  repeat match goal with
+  | A : declared_inductive _ ?i ?m ?d, B : declared_inductive _ ?i ?m' ?d' |- _ =>
+      assert_fails (unify m m'; unify d d');
+      let a := fresh in let b := fresh in pose proof A as a; pose proof B as b;
+      unshelve eapply declared_inductive_to_gen in a, b; tea;
+      destruct (declared_inductive_inj a b); subst m' d'
+  | A : declared_constructor _ ?c ?m ?d ?k, B : declared_constructor _ ?c ?m' ?d' ?k' |- _ =>
+      assert_fails (unify m m'; unify d d'; unify k k');
+      let a := fresh in let b := fresh in pose proof A as a; pose proof B as b;
+      unshelve eapply declared_constructor_to_gen in a, b; tea;
+      destruct (declared_constructor_inj a b) as [? [? ?]]; subst m' d' k'
+  end.
+
+(** The rules of the covariant coercion exclude each other: a stuck body is
+    neither a constructor nor a coercion, a match does not step under a
+    coercion at its block, and the identity and stuck forms compare the
+    instances oppositely. *)
+Ltac upI_det_absurd :=
+  first [ whne_upI_absurd
+        | exfalso; match goal with H : upI_stuck_body _ = true |- _ => discriminate H end
+        | exfalso; match goal with H : upI_at ?i (tUpI ?j _ _ _ _) = false |- _ =>
+            cbn [upI_at] in H; destruct (eqb_spec i j) as [_|n]; [discriminate H|exact (n eq_refl)] end
+        | exfalso; match goal with
+          | E1 : iota_instance_eqb _ ?i _ _ ?u ?u' = true,
+            E2 : iota_instance_eqb _ ?i _ _ ?u ?u' = false |- _ =>
+              upI_decls_unique; congruence end ].
+
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
@@ -765,6 +807,23 @@ Proof.
              destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
          end).
        eapply IHt2; eassumption. }
+  (* a stuck covariant coercion: only its body could step *)
+  18:{ depelim h; try (now eapply hne);
+       try solve [exfalso; match goal with
+         | H : mkApps _ ?l = _ |- _ =>
+             destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+         | H : _ = mkApps _ ?l |- _ =>
+             destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+         end].
+       depelim hs; try (match goal with
+         | H : mkApps _ ?l = _ |- _ =>
+             destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+         | H : _ = mkApps _ ?l |- _ =>
+             destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+         end);
+       try (match goal with H : upI_stuck_body _ = true |- _ => discriminate H end);
+       try congruence.
+       all: first [exact (IHt _ h hs) | destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) d) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) d0)); subst; congruence]. }
   all: repeat match goal with H : forall _ : term, whnf _ _ _ -> _ |- _ =>
     clear H end.
   all: depelim h; [now eapply hne|..].
@@ -1512,13 +1571,18 @@ Proof.
   all: try (exfalso; apply (f_equal head) in H;
     rw (head_tapp (mk_app_annot na sA sB A B a) f) head_mkApps in H;
     unfold isFixApp in e; rw H in e; discriminate e).
-  all: try (exact (relevance_absurd d0 d e2 e)).
+  all: try (exfalso; match goal with
+    | A : declared_inductive _ ?i _ _, B : declared_inductive _ ?i _ _,
+      R : _ = Relevant, I : _ = Irrelevant |- _ => exact (relevance_absurd A B R I)
+    end).
   all: try (match goal with
     | D : irrelevant_case_data _ _ _ _ _ ?brs, E : ?brs = [] |- _ =>
         pose proof (ic_one_branch D) as eb; congruence
     end).
   all: try (exfalso; apply (f_equal head) in H; rw head_mkApps in H; cbn in H;
     noconf H; congruence).
+  (* a coercion is never neutral, so a match on one is not a neutral match *)
+  all: try whne_upI_absurd.
   - (* two lookups of one constant *)
     pose proof d as dg. pose proof d0 as dg0.
     unshelve eapply declared_constant_to_gen in dg, dg0; tea.
@@ -3778,6 +3842,7 @@ Proof.
         discriminate hv).
       all: try (exfalso; eapply whne_not_mkApps_cofix; eassumption).
       all: try (exfalso; eapply IHh; eassumption).
+      all: try whne_upI_absurd.
       exact (relevance_absurd wfΣ d (ic_declared d0) e
         (ic_relevance d0)). }
   1:{ intros w hu; depelim hu; try head_absurd;
@@ -4715,6 +4780,44 @@ Proof.
         split; [exact (nf_up_eqb _ _ _ _ _ ea)|].
         eapply normal_sort_eqb_trans; [eassumption|apply normal_sort_eqb_sym; exact e']. }
   all: try solve [intro hw; exact (certified_upA_app_not_whnf hw)].
+  (* the covariant coercion: its stuck form and its steps exclude each other *)
+  all: try solve [intro hw; depelim hw;
+    try (match goal with W : certified_derivation _ (nj_whne _ (tCase _ _ _ _)) |- _ => depelim W end);
+    first [upI_det_absurd | exfalso; eapply IHh; eassumption
+          | exfalso; match goal with
+            | H : mkApps _ ?l = _ |- _ =>
+                destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+            | H : _ = mkApps _ ?l |- _ =>
+                destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+            end]].
+  all: try solve [intros u0 hu; depelim hu;
+    first [upI_det_absurd | exfalso; eapply IHh; eassumption
+          | exfalso; match goal with
+            | H : mkApps _ ?l = _ |- _ =>
+                destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+            | H : _ = mkApps _ ?l |- _ =>
+                destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+            end]].
+  (* a match on a coercion at its block is not weak head normal: it is not
+     neutral since the coercion is not, and it is relevant *)
+  all: try solve [match goal with |- whnf _ _ (tCase _ _ (tUpI _ _ _ _ _) _) -> False =>
+    intro hw; depelim hw;
+    try (match goal with W : certified_derivation _ (nj_whne _ (tCase _ _ _ _)) |- _ => depelim W end);
+    first [whne_upI_absurd
+          | exfalso; match goal with
+            | Hd : declared_inductive _ _ _ ?id, Hr : ind_relevance ?id = Relevant,
+              D : irrelevant_case_data _ _ _ _ _ _ |- _ =>
+                exact (relevance_absurd wfΣ Hd (ic_declared D) Hr (ic_relevance D)) end
+          | exfalso; match goal with
+            | Hd : declared_inductive _ _ _ ?id, Hr : ind_relevance ?id = Relevant,
+              Hd' : declared_inductive _ _ _ ?id', Hi : ind_relevance ?id' = Irrelevant |- _ =>
+                exact (relevance_absurd wfΣ Hd Hd' Hr Hi) end
+          | exfalso; match goal with
+            | H : mkApps _ ?l = _ |- _ =>
+                destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate]
+            | H : _ = mkApps _ ?l |- _ =>
+                destruct l using rev_ind; [discriminate|rewrite mkApps_app in H; discriminate] end]
+  end].
   (* a step under an arity lift: the lifted function is not weak head normal *)
   all: intro hw; depelim hw;
     first [exfalso; eapply certified_whne_not_upA; eassumption
@@ -4762,6 +4865,13 @@ Proof.
       eapply IH; eassumption end].
   all: try head_absurd.
   all: try step_absurd.
+  (* the covariant coercion's steps: their side conditions exclude each other,
+     a weak head normal body does not step, and one push is decided by the
+     declarations *)
+  all: try solve [upI_det_absurd].
+  all: try solve [exfalso; match goal with IH : _ -> False |- _ => eapply IH; eassumption end].
+  all: try solve [exfalso; match goal with IH : forall u, _ -> False |- _ => eapply IH; eassumption end].
+  all: try solve [upI_decls_unique; reflexivity].
   all: try solve [exfalso; match goal with
     | Hd : declared_inductive _ _ _ ?id, Hr : ind_relevance ?id = Relevant,
       D : irrelevant_case_data _ _ _ _ _ _ |- _ =>

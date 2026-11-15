@@ -103,32 +103,12 @@ End IrrelevantCase.
     shared judgment syntax, including its eliminators and discrimination laws. *)
 Include PCUICNormalSyntax.NormalizationJudgments.
 
-(** The instance comparison of [dn_iota]: the scrutinee's instance against
-    the predicate's.  A block without a movable variance compares the whole
-    instances, as before; a block with [ind_var = Some v] compares them up
-    to its irrelevant levels (TO_REVIEW note 141). *)
-Definition iota_instance_eqb {cf : checker_flags} (Σ : global_env_ext)
-    (i : inductive) (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
-    (u u' : Instance.t) : bool :=
-  match ind_var i mdecl idecl with
-  | Some v => normal_form_eqb Σ (masked_instance v u) (masked_instance v u')
-  | None => normal_form_eqb Σ (normal_instance u) (normal_instance u')
-  end.
+(** [iota_instance_eqb] and [upI_stuck_body] live in [PCUICNormalSyntax],
+    shared with the certificates; these names keep the old paths. *)
+Notation iota_instance_eqb := PCUICNormalSyntax.iota_instance_eqb (only parsing).
+Notation upI_stuck_body := PCUICNormalSyntax.upI_stuck_body (only parsing).
 
-(** The covariant coercion node at the weak head (TO_REVIEW notes 167.7 and
-    180): the body shapes the node never steps on, and the scrutinees a match
-    pushes a coercion out of. *)
-Definition upI_stuck_body (t : term) : bool :=
-  match t with
-  | tConstruct _ _ _ _ | tUpI _ _ _ _ _ => false
-  | _ => true
-  end.
-
-Definition upI_at (i : inductive) (c : term) : bool :=
-  match c with
-  | tUpI j _ _ _ _ => eqb i j
-  | _ => false
-  end.
+Notation upI_at := PCUICNormalSyntax.upI_at (only parsing).
 
 Lemma masked_instance_eqb_of_normal {cf : checker_flags} (Σ : global_env_ext) v u u' :
   normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->

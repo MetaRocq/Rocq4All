@@ -227,7 +227,7 @@ Proof.
   destruct (normal_case_guard_true _ _ _ _ guard) as [fields eqb].
   split; [exact fields|].
   exact (ComputationalComparison.comp_irrelevant_iota_guard_conversion wfΣ hNorm hInj
-    (comparison_neutral_injectivity headInjectivity) Γ ci p c brs d nl nr dl dr eqb T typed).
+    headInjectivity Γ ci p c brs d nl nr dl dr eqb T typed).
 Qed.
 
 (** The guard on the other side, from its computational type forms. *)
@@ -243,9 +243,9 @@ Lemma case_guard_transport
 Proof.
   intros cl cr hl hr c dl dr fields.
   pose proof (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj
-    (comparison_neutral_injectivity headInjectivity) dl s' hl) as [_ dl'].
+    headInjectivity dl s' hl) as [_ dl'].
   pose proof (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj
-    (comparison_neutral_injectivity headInjectivity) dr s' hr) as [_ dr'].
+    headInjectivity dr s' hr) as [_ dr'].
   exact (case_guard_transport_forms headInjectivity cl cr hl hr c dl' dr' fields).
 Qed.
 End ErasureMismatch.

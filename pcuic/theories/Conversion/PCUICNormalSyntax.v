@@ -177,6 +177,34 @@ Ltac cofix_spine_inj :=
       noconf he
   end.
 
+(** The instance comparison of [dn_iota]: the scrutinee's instance against
+    the predicate's.  A block without a movable variance compares the whole
+    instances, as before; a block with [ind_var = Some v] compares them up
+    to its irrelevant levels (TO_REVIEW note 141). *)
+Definition iota_instance_eqb {cf : checker_flags} (Σ : global_env_ext)
+    (i : inductive) (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
+    (u u' : Instance.t) : bool :=
+  match ind_var i mdecl idecl with
+  | Some v => normal_form_eqb Σ (masked_instance v u) (masked_instance v u')
+  | None => normal_form_eqb Σ (normal_instance u) (normal_instance u')
+  end.
+
+(** The covariant coercion node at the weak head (TO_REVIEW notes 167.7 and
+    180): the body shapes the node never steps on, and the scrutinees a match
+    pushes a coercion out of. *)
+Definition upI_stuck_body (t : term) : bool :=
+  match t with
+  | tConstruct _ _ _ _ | tUpI _ _ _ _ _ => false
+  | _ => true
+  end.
+
+(** Whether a scrutinee is a coercion at the matched block. *)
+Definition upI_at (i : inductive) (c : term) : bool :=
+  match c with
+  | tUpI j _ _ _ _ => eqb i j
+  | _ => false
+  end.
+
 From MetaRocq.Utils Require Import MRNoConfusion.
 
 Module Export NormalizationJudgments.

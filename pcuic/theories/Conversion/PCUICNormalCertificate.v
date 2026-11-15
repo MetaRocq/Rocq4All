@@ -231,7 +231,10 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (tApp na sA sB A B f' a))
 | dn_step_case Γ ci p c c' brs T mdecl idecl :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
-    idecl.(ind_relevance) = Relevant -> typing Σ Γ c T ->
+    idecl.(ind_relevance) = Relevant ->
+    (* as in [PCUICDeepNormal]: a coercion at the matched block is pushed
+       out by [dn_upI_case] instead *)
+    upI_at ci.(ci_ind) c = false -> typing Σ Γ c T ->
     certified_derivation (nj_step Γ c c') ->
     certified_derivation (nj_step Γ (tCase ci p c brs) (tCase ci p c' brs))
 | dn_step_proj Γ p u pars s c c' :
@@ -943,8 +946,58 @@ Inductive certified_derivation : normalization_judgment -> Type :=
 (** The covariant coercion node (TO_REVIEW note 167.7): the body reduces in
     place under the node, as under an arity lift. *)
 | dn_step_upI Γ i u u' args t t' :
+    (* as in [PCUICDeepNormal]: a coercion over a constructor or a coercion
+       steps by [dn_upI_construct] or [dn_upI_upI] instead *)
+    upI_stuck_body t = true ->
     certified_derivation (nj_step Γ t t') ->
-    certified_derivation (nj_step Γ (tUpI i u u' args t) (tUpI i u u' args t')).
+    certified_derivation (nj_step Γ (tUpI i u u' args t) (tUpI i u u' args t'))
+(* The pushes of the coercion node (TO_REVIEW notes 180, 183, 186), as in
+   [PCUICDeepNormal]; the typings of the source and of the reduct at a
+   common type certify each step, as for [dn_proj]. *)
+| dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl cv T :
+    typing Σ Γ (tUpI i u u' args (tConstruct i k u cargs)) T ->
+    typing Σ Γ (tConstruct i k u'
+        (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
+         ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
+              (skipn mdecl.(ind_npars) cargs))) T ->
+    declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    ind_cov i mdecl idecl = Some cv ->
+    mdecl.(ind_npars) <= #|cargs| ->
+    certified_derivation (nj_step Γ (tUpI i u u' args (tConstruct i k u cargs))
+      (tConstruct i k u'
+        (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
+         ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
+              (skipn mdecl.(ind_npars) cargs))))
+| dn_upI_refl Γ i u u' args t mdecl idecl T :
+    typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T ->
+    declared_inductive Σ i mdecl idecl ->
+    iota_instance_eqb Σ i mdecl idecl u u' = true ->
+    certified_derivation (nj_whnf Γ t) -> upI_stuck_body t = true ->
+    certified_derivation (nj_step Γ (tUpI i u u' args t) t)
+| dn_upI_upI Γ i u0 u1 u2 cargs0 cargs1 t mdecl idecl cv T :
+    typing Σ Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t)) T ->
+    typing Σ Γ (tUpI i u0 u2 cargs0 t) T ->
+    declared_inductive Σ i mdecl idecl ->
+    ind_var i mdecl idecl = Some cv ->
+    certified_derivation (nj_step Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t))
+      (tUpI i u0 u2 cargs0 t))
+| dn_upI_case Γ ci p c brs u u' args mdecl idecl cov T :
+    typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T ->
+    typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
+         (case_down_branches ci mdecl idecl u u' args brs)) T ->
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_relevance) = Relevant ->
+    ind_cov ci.(ci_ind) mdecl idecl = Some cov ->
+    #|brs| = #|idecl.(ind_ctors)| ->
+    forallb (fun b => is_assumption_context b.(bcontext)) brs = true ->
+    certified_derivation (nj_step Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs)
+      (tCase ci (case_down_predicate ci mdecl u u' args p) c
+         (case_down_branches ci mdecl idecl u u' args brs)))
+| dn_whnf_upI Γ i u u' args t mdecl idecl :
+    declared_inductive Σ i mdecl idecl ->
+    iota_instance_eqb Σ i mdecl idecl u u' = false ->
+    certified_derivation (nj_whnf Γ t) -> upI_stuck_body t = true ->
+    certified_derivation (nj_whnf Γ (tUpI i u u' args t)).
 
 Derive Signature for certified_derivation.
 End Derivations.

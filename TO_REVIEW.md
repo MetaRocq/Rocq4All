@@ -17587,3 +17587,47 @@ The residuals of `dn_upI_construct`, `dn_upI_refl`, `dn_upI_upI` and
 `upI_refl_typed_iota`, `upI_upI_typed` and `case_push_typed`. Callers are
 updated to pass `hComp` (see the commit log for the list).
 
+
+### 185.1 Certification and its consumers take hComp (decided, to review, 2026-11-15)
+
+Same change in `PCUICComputationalNormalCertification.v`, section
+`Certification`: `(hHeads : DeclarativeNeutralInjectivity Σ)` becomes
+`(hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ)`
+with `Let hHeads := comparison_neutral_injectivity hComp`. The closing
+theorem `computational_normal_certification` takes `hComp` instead of
+`hHeads`:
+- old: `... (hHeads : DeclarativeNeutralInjectivity Σ) ...`
+- new: `... (hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) ...`
+`PCUICNormalComparisonEquivalence.v`: every section that took
+`(hHeads : DeclarativeNeutralInjectivity Σ)` (sections `Equivalence`,
+`ReductionEquivalence`, `NeutralReductionCongruenceEquivalence`,
+`EmptyCaseEquivalence`) takes `(hComp : DeclarativeComparisonInjectivity
+Σ)`; the sections `DeclarativeStructuralEquivalence` (old `hNeutral`) and
+`RelevantCaseEquivalence` (old `injective`) take `hComp` and recover the
+old name by a `Let`. So their theorems, including the `certified_*` ones
+that only use the neutral half, now assume the whole record. The
+standalone `normal_derivation_comparison_iff_from_injectivity` drops its
+`(hHeads : DeclarativeNeutralInjectivity Σ)` argument (it already took
+`headInjectivity : DeclarativeComparisonInjectivity Σ`), so it loses a
+hypothesis. `PCUICErasureMismatch.v` passes `headInjectivity` itself
+where it passed `comparison_neutral_injectivity headInjectivity`; no
+statement there changes.
+
+### 185.2 Certificates mirror the coercion rules (decided, to review, 2026-11-15)
+
+`certified_derivation` (`PCUICNormalCertificate.v`) had only
+`dn_step_upI` for the node. It gains `dn_upI_construct`, `dn_upI_refl`,
+`dn_upI_upI`, `dn_upI_case` (each: source typing at `T`, reduct typing at
+`T`, then the premises of the `PCUICDeepNormal` rule, like `dn_proj`) and
+`dn_whnf_upI` (the `PCUICDeepNormal` premises). Two congruence rules gain
+the side conditions `PCUICDeepNormal` already has, which keep the step
+relation deterministic:
+- `dn_step_case`: old premises `declared_inductive, ind_relevance =
+  Relevant, typing c T, step c c'`; new adds `upI_at ci.(ci_ind) c =
+  false` after the relevance.
+- `dn_step_upI`: new first premise `upI_stuck_body t = true`.
+`iota_instance_eqb`, `upI_stuck_body` and `upI_at` move from
+`PCUICDeepNormal.v` to `PCUICNormalSyntax.v` (`PCUICDeepNormal` keeps
+only-parsing notations), so the certificate can state them.
+Determinism (`PCUICNormalComplete.v`) and renaming
+(`PCUICNormalCertificateRename.v`) are extended to the new rules.

@@ -1670,6 +1670,99 @@ Proof.
   - exact eu.
 Defined.
 
+(** The pushes of the coercion node (TO_REVIEW note 186): a renaming
+    commutes with the walks that build the reducts. *)
+Lemma upI_stuck_body_rename f t : upI_stuck_body (rename f t) = upI_stuck_body t.
+Proof. destruct t; reflexivity. Qed.
+
+Lemma upI_at_rename i f t : upI_at i (rename f t) = upI_at i t.
+Proof. destruct t; reflexivity. Qed.
+
+Lemma ren_upI_construct {i k u u' args cargs md id cd cv T} :
+  typing Σ Γ (tUpI i u u' args (tConstruct i k u cargs)) T ->
+  typing Σ Γ (tConstruct i k u'
+        (ind_up_pars md id u u' (firstn md.(ind_npars) cargs)
+         ++ ctor_up_fields i md cd u u' (firstn md.(ind_npars) cargs)
+              (skipn md.(ind_npars) cargs))) T ->
+  declared_constructor Σ (i, k) md id cd ->
+  ind_cov i md id = Some cv ->
+  md.(ind_npars) <= #|cargs| ->
+  certified_derivation Σ (nj_step Δ
+    (rename g (tUpI i u u' args (tConstruct i k u cargs)))
+    (rename g (tConstruct i k u'
+        (ind_up_pars md id u u' (firstn md.(ind_npars) cargs)
+         ++ ctor_up_fields i md cd u u' (firstn md.(ind_npars) cargs)
+              (skipn md.(ind_npars) cargs))))).
+Proof.
+  intros hs ht hd hc hl.
+  pose proof (nren_typing hr hs) as hs'. pose proof (nren_typing hr ht) as ht'.
+  assert (hcl := declared_inductive_closed_pars_indices (proj1 hd)).
+  cbn [rename] in hs', ht' |- *.
+  rewrite /ind_up_pars map_app (rename_ind_up_args _ _ _ _ _ _ hcl) rename_ctor_up_fields
+    -!firstn_map !map_skipn in ht' |- *.
+  eapply dn_upI_construct; [exact hs'|exact ht'|exact hd|exact hc|now rewrite length_map].
+Defined.
+
+Lemma ren_upI_refl {i u u' args t md id T} :
+  typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T ->
+  declared_inductive Σ i md id ->
+  iota_instance_eqb Σ i md id u u' = true ->
+  certified_derivation Σ (nj_whnf Δ (rename g t)) -> upI_stuck_body t = true ->
+  certified_derivation Σ (nj_step Δ (rename g (tUpI i u u' args t)) (rename g t)).
+Proof.
+  intros hs ht hd e hw hb.
+  pose proof (nren_typing hr hs) as hs'. cbn [rename] in hs' |- *.
+  eapply dn_upI_refl; [exact hs'|exact (nren_typing hr ht)|exact hd|exact e|exact hw|].
+  rewrite upI_stuck_body_rename. exact hb.
+Defined.
+
+Lemma ren_whnf_upI {i u u' args t md id} :
+  declared_inductive Σ i md id ->
+  iota_instance_eqb Σ i md id u u' = false ->
+  certified_derivation Σ (nj_whnf Δ (rename g t)) -> upI_stuck_body t = true ->
+  certified_derivation Σ (nj_whnf Δ (rename g (tUpI i u u' args t))).
+Proof.
+  intros hd e hw hb. cbn [rename].
+  eapply dn_whnf_upI; [exact hd|exact e|exact hw|].
+  rewrite upI_stuck_body_rename. exact hb.
+Defined.
+
+Lemma ren_upI_upI {i u0 u1 u2 cargs0 cargs1 t md id cv T} :
+  typing Σ Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t)) T ->
+  typing Σ Γ (tUpI i u0 u2 cargs0 t) T ->
+  declared_inductive Σ i md id ->
+  ind_var i md id = Some cv ->
+  certified_derivation Σ (nj_step Δ (rename g (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t)))
+    (rename g (tUpI i u0 u2 cargs0 t))).
+Proof.
+  intros hs ht hd hv.
+  pose proof (nren_typing hr hs) as hs'. pose proof (nren_typing hr ht) as ht'.
+  cbn [rename] in hs', ht' |- *.
+  eapply dn_upI_upI; [exact hs'|exact ht'|exact hd|exact hv].
+Defined.
+
+Lemma ren_upI_case {ci p c brs u u' args md id cov T} :
+  typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T ->
+  typing Σ Γ (tCase ci (case_down_predicate ci md u u' args p) c
+         (case_down_branches ci md id u u' args brs)) T ->
+  declared_inductive Σ ci.(ci_ind) md id ->
+  id.(ind_relevance) = Relevant ->
+  ind_cov ci.(ci_ind) md id = Some cov ->
+  #|brs| = #|id.(ind_ctors)| ->
+  forallb (fun b => is_assumption_context b.(bcontext)) brs = true ->
+  certified_derivation Σ (nj_step Δ (rename g (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs))
+    (rename g (tCase ci (case_down_predicate ci md u u' args p) c
+         (case_down_branches ci md id u u' args brs)))).
+Proof.
+  intros hs ht hd hrel hc hn hb.
+  pose proof (nren_typing hr hs) as hs'. pose proof (nren_typing hr ht) as ht'.
+  cbn [rename] in hs', ht' |- *.
+  rewrite rename_case_down_predicate rename_case_down_branches in ht' |- *.
+  eapply dn_upI_case; [exact hs'|exact ht'|exact hd|exact hrel|exact hc| |].
+  - rewrite length_map. exact hn.
+  - rewrite forallb_map. exact hb.
+Defined.
+
 (** A binder's judgement travels by the typing inside it; a renaming fixes
     every sort, which is the side condition [lift_typing_map] asks for. *)
 Lemma nren_lt_vass {na : aname} {A : term} {s : sort} :
@@ -2627,6 +2720,19 @@ Proof.
   induction h; intros Θ ff hr;
     cbn [nj_ctx nj_rename nj_rename_goal] in *.
   all: rw ?rename_nf_nf_up.
+  (* the coercion's value form and identity step, before the generic attempts *)
+  all: try solve [match goal with
+    | e : iota_instance_eqb _ _ _ _ _ _ = false, d : declared_inductive _ _ _ _,
+      b : upI_stuck_body _ = true, IH : forall DD gg, _ -> _ |- _ =>
+        exact (ren_whnf_upI (Δ := Θ) (g := ff) d e (IH _ _ hr) b) end].
+  (* the coercion congruence, and the match congruence away from a coercion *)
+  all: try solve [match goal with
+    | b : upI_stuck_body ?t = true, IH : forall DD gg, _ -> certified_derivation _ (nj_step DD (rename gg ?t) _)
+      |- certified_derivation _ (nj_step _ (rename _ (tUpI _ _ _ _ ?t)) _) =>
+        cbn [rename]; apply dn_step_upI; [rewrite upI_stuck_body_rename; exact b|exact (IH _ _ hr)] end].
+  all: try solve [match goal with
+    | b : upI_at _ ?c = false |- certified_derivation _ (nj_step _ (rename _ (tCase _ _ ?c _)) _) =>
+        ren_prelude hr; eapply dn_step_case; [eassumption|eassumption|rewrite upI_at_rename; exact b|eassumption|eassumption] end].
   (* dn_step_up, before the generic attempt shelves its step premise *)
   all: try solve [match goal with
     |- certified_derivation _ (nj_step _ (rename _ (tUp _ _ ?A)) (rename _ (tUp _ _ _))) =>
@@ -2652,6 +2758,11 @@ Proof.
   all: try solve [eapply (ren_iota_irrel hr); eauto 6 with certnren].
   all: try solve [eapply (ren_cofix_proj hr); eauto 6 with certnren].
   all: try solve [eapply (ren_proj hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_upI_construct hr); eassumption].
+  all: try solve [eapply (ren_upI_refl hr); eauto 6 with certnren].
+  (* ren_whnf_upI is handled above *)
+  all: try solve [eapply (ren_upI_upI hr); eassumption].
+  all: try solve [eapply (ren_upI_case hr); eassumption].
   all: try solve [eapply (ren_fix hr); eauto 6 with certnren].
   all: try solve [eapply (ren_fix_arg hr); eauto 6 with certnren].
   all: try solve [eapply (ren_whne_rel hr); eauto 6 with certnren].
