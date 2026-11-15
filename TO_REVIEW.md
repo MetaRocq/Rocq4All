@@ -17354,3 +17354,68 @@ the specification; `erasure_property`, `stuck_at`, `step_keeps`,
 `args_agree`, `erase_step_property` and `erased_step` would switch to it.
 `erased_step` is the Template side's view of a step, so its iota and
 delta cases would be read on masked terms. Proposed, not applied.
+
+### 182.5 Checked against the Rocq kernel (2026-11-15)
+
+Read in `kernel/conversion.ml` (`convert_constructors_gen`,
+`convert_inductives_gen`, the `FCaseInvert` case of `eqappr`, the `Zlcase`
+case of `convert_stacks`, the syntactic `Case` case of the fast equality),
+`kernel/uVars.ml` (`Variance.eq_constraint`, `leq_constraint`,
+`enforce_eq_variance_instances`, `enforce_leq_variance_instances`) and
+`kernel/typeops.ml` (`type_case_scrutinee`).
+
+What Rocq does:
+
+- Constructors. At a cumulative block (`mind_variance = Some _`), two fully
+  applied constructors (`nparams + consnrealargs` arguments) compare their
+  universe instances with the variance array set to Irrelevant everywhere,
+  that is NOT AT ALL ("by invariant, both constructors have a common
+  supertype, so they are convertible at that type"); the arguments,
+  parameters included, are compared by conversion. Not fully applied: the
+  instances must be equal, or both sides are eta expanded. Non-cumulative
+  block: instances compared by equality.
+- Inductive types. Fully applied at a cumulative block: instances compared
+  by the variance, `leq` at Covariant positions in `CUMUL` mode, equality
+  at Covariant and Invariant positions in `CONV` mode, nothing at
+  Irrelevant ones.
+- Matches (both the stack form `Zlcase` and `FCaseInvert`). The case
+  instances are compared by the block's variance in `CONV` mode: Covariant
+  and Invariant positions by EQUALITY, Irrelevant positions not at all. The
+  parameters are compared by conversion, then the return clause and the
+  branches, each instantiated at its own side's instance and parameters.
+- Typing of a match (`type_case_scrutinee`): the scrutinee's type
+  `Ind@{u'} params realargs` needs `u' <= u` by the variance (`leq` at
+  Covariant positions) against the case instance `u`, and its parameters
+  CONVERTIBLE to the match's parameters. So Rocq accepts a match at a
+  larger instance directly on a smaller scrutinee, with no coercion and no
+  change of instance at iota.
+
+Agreement with MetaLean under (a'):
+
+- Constructors: the masked erasure ignores the Covariant positions of a
+  constructor's instance at a covariant block; Rocq ignores ALL positions
+  of a fully applied constructor at a cumulative block. MetaLean
+  constructors are fully applied (`tConstruct` carries its arguments), so
+  the Rocq "not fully applied" branch has no counterpart. Agreement up to:
+  MetaLean still compares Invariant positions (Irrelevant ones only at a
+  movable block, through `ctor_mask`), Rocq none. MetaLean is stricter
+  there; no Rocq-accepted conversion of two well typed constructors at the
+  same block can differ at an Invariant position of a common supertype
+  except through Invariant equality, which typing already forces, so the
+  difference should not reject Rocq terms, but this is not proved.
+- Matches: DIFFERENCE. Rocq compares Covariant positions of the case
+  instance by equality and the parameters by conversion. Under (a') the
+  masked erasure drops the Covariant positions of `puinst` and the
+  parameters and indices of a match at a covariant block. This is a proof
+  device only (the erasure used by determinism and by the Template
+  simulation), not a conversion rule: the declarative and algorithmic
+  conversions still compare the match parameters (`conv_Case` premises
+  unchanged), and parameter agreement in the neutral match cases of
+  erasure determinism is recovered from typing. What MetaLean accepts that
+  Rocq rejects is the conversion `conv_upI_case` itself (167.6): a match
+  at `u'` over a coerced scrutinee is convertible to the match at `u` over
+  the uncoerced one, and that pair is not related by Rocq's kernel when
+  `u <> u'` at a Covariant position. This difference comes from the
+  coercion node (Rocq has none; it types the match at `u'` directly on the
+  scrutinee at `u` instead), and is already ruled in 167; (a') adds none.
+- Inductive types: unchanged by (a'); agreement as in 167.
