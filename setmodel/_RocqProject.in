@@ -368,6 +368,7 @@ theories/ModelNestedZetaTests.v
 theories/ModelNestedOpenKeyTests.v
 theories/ModelNestedUpIndTests.v
 theories/ModelNestedUxTests.v
+theories/ModelNestedPassTests.v
 theories/NestedMvpReannotTests.v
 theories/NestedMvpElabTests.v
 theories/NestedConsistency.v

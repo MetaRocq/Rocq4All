@@ -10,7 +10,7 @@ From MetaRocq.SetModel Require Import ModelSound ModelGlobal ModelInductive Supp
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpIContainer NestedMutualSyntax NestedMutualDeclarations NestedMvpCompile NestedMvpTarget NestedSupportedTarget ModelNestedGenv ModelNestedEnvCons.
 From MetaRocq.SetModel Require Import ModelGenericBlockRealization ModelNestedNewInd ModelTypedOccurrences ConsistencySpec.
 From MetaRocq.SetModel Require Import NestedMvpBodyCheck ModelNestedMvpCorr ModelNestedTau ModelNestedTauCert.
-From MetaRocq.SetModel Require Import NestedMvpNorm NestedMvpNormPass ModelNestedNormBlock NestedMvpStripPass.
+From MetaRocq.SetModel Require Import NestedMvpNorm NestedMvpNormPass ModelNestedNormBlock NestedMvpStripPass NestedMvpNormPassOn.
 From MetaRocq.SetModel Require Import NestedMvpZeta NestedMvpZetaTyping ModelNestedZetaBlock.
 From MetaRocq.SafeChecker Require Import PCUICStructuralGuardCorrect.
 From MetaRocq.SetModel Require NestedMvpCtorTyping.
@@ -3169,6 +3169,225 @@ Proof.
                hu hrest hfresh IH hud hon hz hnc clo htbl hck).
 Qed.
 
+(** ** Run 34 (decision E): the normalised block as a gate input
+
+    The block is first normalised by the certified pass replayed at
+    [mvp_nfl_on] ([mvp_norm_block_g mvp_nfl_on], NestedMvpNormPassOn.v) with
+    the supplied certificates [ncs], after the certified zeta pass
+    ([mvp_zeta_block]) when a constructor has a let-in field; the resulting
+    block is checked by the run 33 capture alternatives ([mvp_nested_a1_okb],
+    at [mvp_hkcusxwn_on]).  The model is the capture model of the normalised
+    block, transported back along the pass ([nb_env_model_cons_tele]) and,
+    for let-ins, along the zeta pass ([zb_env_model_cons]). *)
+
+(** The model step of a block normalised at [mvp_nfl_on]: the input block may
+    be well formed at any stable positivity criterion (the declared block at
+    the default one, a zeta'd block at [mvp_triv_pc]). *)
+Theorem nested_normg_cons_checked_c {cf : checker_flags} {pc0 : PositivityCriterion} {pst0 : PositivityStable}
+  (ft : NestedMvpCompile.mvp_ftab) (hxf : NestedMvpIContainer.mvp_hxf) univs retro rest kn md md' (g : genv)
+  {hup : NestedMvpInfer.mvp_up_sound univs.2} :
+  mvp_s2_keys_okb (hxf := hxf) rest kn (mvp_target_name rest kn) md' = true ->
+  wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs rest retro) ->
+  fresh_global kn rest ->
+  realized_env_model (mk_global_env univs rest retro) g ->
+  on_udecl univs md.(ind_universes) ->
+  wf (positivity_criterion := pc0) (arities_env (mk_global_env univs rest retro, md.(ind_universes)) kn md).1 ->
+  on_inductive (pc := pc0) (lift_typing typing) (mk_global_env univs rest retro, md.(ind_universes)) kn md ->
+  mvp_norm_block_g mvp_nfl_on (mvp_norm_lk rest kn md) ncs kn md = Some md' ->
+  md.(ind_bodies) <> [] -> closedu_mindb md ->
+  (forall i b, nth_error md.(ind_bodies) i = Some b ->
+     ind_closed (declared_name (mk_global_env univs ((kn, InductiveDecl md) :: rest) retro)) md b) ->
+  mvp_closedb (declared_name (mk_global_env ContextSet.empty ((kn, InductiveDecl md') :: rest) Retroknowledge.empty)) md' ->
+  mvp_tbl_fok (ft := ft) (hxf := hxf) rest (mvp_target_name rest kn) md' kn ->
+  mvp_nested_cap_okb (orc := orc) (ft := ft) (hxf := hxf) rest kn md' ->
+  realized_env_model (mk_global_env univs ((kn, InductiveDecl md) :: rest) retro)
+    (nested_tau_step g kn (mvp_target_name rest kn) (mvp_compile (ft := ft) rest kn (mvp_target_name rest kn) md')
+       (mvp_caps_fn rest kn (mvp_target_name rest kn) md') #|md'.(ind_bodies)|).
+Proof.
+  intros hs2 wfr hfresh IH hud wfa hon hn ne clu cli clo htbl hck.
+  have wft : wf (positivity_criterion := mvp_triv_pc) (mk_global_env univs rest retro)
+    := wf_production_transfer mvp_triv_accepts _ wfr.
+  destruct (mvp_norm_block_g_inv _ _ _ _ _ _ hn) as [[hfin hnp hnpr hpar] [huni hvar hbod hpa hvok]].
+  have oi' := mvp_norm_g_oi (gcc := structural_guard_checker_correct) (pc0 := pc0) (pst0 := pst0) mvp_nfl_on univs retro rest kn md md' ncs wfa hon hn.
+  have hud' : on_udecl univs md'.(ind_universes) by rw huni.
+  have modeled' : realized_env_model (mk_global_env univs ((kn, InductiveDecl md') :: rest) retro)
+    (nested_tau_step g kn (mvp_target_name rest kn) (mvp_compile (ft := ft) rest kn (mvp_target_name rest kn) md')
+       (mvp_caps_fn rest kn (mvp_target_name rest kn) md') #|md'.(ind_bodies)|).
+  { apply (nested_tau_cons_checked_gen_c (pc := mvp_triv_pc) (pst := mvp_triv_pst) (orc := orc) (ft := ft) (hxf := hxf) (hup := hup)
+             univs retro rest kn md' g hs2 wfr mvp_triv_accepts hfresh IH hud'); [|exact clo|exact htbl|exact hck].
+    rw huni. exact oi'. }
+  have hmc := hck. move: hmc. rw mvp_nested_cap_okb_r30_eq /mvp_nested_cap_okb_r30 /mvp_nested_transfer_okb.
+  move=> /andP [/andP [/andP [/andP [/andP [_ /andP [hmono _]] cls'] _] _] _].
+  have mono : md.(ind_universes) = Monomorphic_ctx.
+  { rw -huni. apply/mvp_monomorphicb_spec. exact hmono. }
+  apply (nb_env_model_cons_tele univs retro rest kn md md' g _ wfr hfresh IH modeled' (nested_tau_step_agree _ _ _ _ _ _) hud mono
+           (mvp_norm_nb_block_g _ _ _ _ _ _ hn) (eq_trans (eq_sym hvar) (mvp_nested_cap_okb_novar _ _ _ hck)) clu cls').
+  - exact cli.
+  - apply Forall_forall. intros d hd. move: (proj1 (forallb_forall _ _) hpa d hd).
+    rw /SupportedNestedSpec.is_assumption. now destruct (decl_body d).
+  - exact (mvp_norm_args_assumptions_g _ _ _ _ _ _ hn).
+  - intros w i b b' k c c' hw hi hi' hk hk'.
+    apply (tconv_tele_ceqv (mk_global_env univs ((kn, InductiveDecl md') :: rest) retro) _ md.(ind_universes) w).
+    + exact (snd (realized_sound_in _ _ md.(ind_universes) (mk_global_env univs rest retro) modeled' wfr eq_refl)).
+    + exact hw.
+    + exact (mvp_norm_g_fields (gcc := structural_guard_checker_correct) (pc0 := pc0) (pst0 := pst0) mvp_nfl_on univs retro rest kn md md' ncs
+               wft hfresh hud wfa hon hn ne i b b' k c c' hi hi' hk hk').
+Qed.
+
+(** The gate of a block without let-in field: the pass at [mvp_nfl_on]
+    returns a block [mn], and [mn] is accepted by the run 33 capture
+    alternatives.  When the pass changes nothing (same bodies; the pass
+    only rewrites bodies) the arm refuses at once: the run 33 arm has
+    already decided that block.  The comparison is on [ind_bodies] and
+    not on the whole block: equality of [universes_decl] goes through
+    proof irrelevance, which the public theorems must not depend on. *)
+Definition mvp_nested_e1_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
+  match mvp_norm_block_g mvp_nfl_on (mvp_norm_lk rest kn md) ncs kn md with
+  | Some mn =>
+    if mn.(ind_bodies) == md.(ind_bodies) then false
+    else if is_nil md.(ind_bodies) then false
+    else if closedu_mindb md then
+      (if mvp_closedb (declared_name (mk_global_env ContextSet.empty ((kn, InductiveDecl mn) :: rest) Retroknowledge.empty)) mn
+       then mvp_nested_a1_okb rest kn mn else false)
+    else false
+  | None => false
+  end.
+
+(** The run 34 arm: refused at once without certificates; a block with a
+    let-in field is zeta'd first (under the conditions of the zeta arm). *)
+Definition mvp_nested_e_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
+  if is_nil ncs then false
+  else if mvp_has_letb md then
+    (if mvp_nocase_block kn md then
+       match mvp_zeta_block kn md with
+       | Some mz =>
+         if mvp_closedb (declared_name (mk_global_env ContextSet.empty ((kn, InductiveDecl mz) :: rest) Retroknowledge.empty)) mz
+         then mvp_nested_e1_okb rest kn mz else false
+       | None => false
+       end
+     else false)
+  else mvp_nested_e1_okb rest kn md.
+
+Definition genv_e1_step (g : genv) (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : genv :=
+  match mvp_norm_block_g mvp_nfl_on (mvp_norm_lk rest kn md) ncs kn md with
+  | Some mn => genv_a1_step g rest kn mn
+  | None => g
+  end.
+
+Definition genv_e_step (g : genv) (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : genv :=
+  if mvp_has_letb md then
+    match mvp_zeta_block kn md with
+    | Some mz => zeta_genv (genv_e1_step g rest kn mz) kn md
+    | None => g
+    end
+  else genv_e1_step g rest kn md.
+
+Lemma mvp_nested_a1_okb_novar rest kn md : mvp_nested_a1_okb rest kn md = true -> md.(ind_variance) = None.
+Proof.
+  rewrite /mvp_nested_a1_okb. destruct (mvp_nested_cap_a_okb rest kn md) eqn:hc.
+  - intros _. have [hck _] := mvp_nested_cap_a_okbP rest kn md hc. exact (mvp_nested_cap_okb_novar _ _ _ hck).
+  - destruct (is_nil ncs); [discriminate|].
+    move=> ht. have [_ [hck _]] := mvp_nested_tbl_a_okbP rest kn md ht. exact (mvp_nested_cap_okb_novar _ _ _ hck).
+Qed.
+
+Lemma mvp_nested_e1_okb_novar rest kn md : mvp_nested_e1_okb rest kn md = true -> md.(ind_variance) = None.
+Proof.
+  rewrite /mvp_nested_e1_okb.
+  destruct (mvp_norm_block_g mvp_nfl_on (mvp_norm_lk rest kn md) ncs kn md) as [mn|] eqn:hn; [|discriminate].
+  destruct (mn.(ind_bodies) == md.(ind_bodies)); [discriminate|].
+  destruct (is_nil md.(ind_bodies)); [discriminate|].
+  destruct (closedu_mindb md); [|discriminate].
+  destruct (mvp_closedb _ mn); [|discriminate]. move=> h1.
+  destruct (mvp_norm_block_g_inv _ _ _ _ _ _ hn) as [_ [_ hvar _ _ _]].
+  exact (eq_trans (eq_sym hvar) (mvp_nested_a1_okb_novar _ _ _ h1)).
+Qed.
+
+Lemma genv_e1_step_agree g rest kn md : mvp_nested_e1_okb rest kn md = true ->
+  genv_agree (fun c => negb (kn == c)) (genv_e1_step g rest kn md) g.
+Proof.
+  rewrite /mvp_nested_e1_okb /genv_e1_step.
+  destruct (mvp_norm_block_g mvp_nfl_on (mvp_norm_lk rest kn md) ncs kn md) as [mn|]; [|discriminate].
+  intros _. rewrite /genv_a1_step. destruct (mvp_nested_cap_a_okb rest kn mn); exact (nested_tau_step_agree _ _ _ _ _ _).
+Qed.
+
+Lemma nested_e1_step {cf : checker_flags} {pc0 : PositivityCriterion} {pst0 : PositivityStable}
+  univs rest kn md (g : genv) {hup : NestedMvpInfer.mvp_up_sound univs.2} :
+  wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs rest Retroknowledge.empty) ->
+  fresh_global kn rest ->
+  realized_env_model (mk_global_env univs rest Retroknowledge.empty) g ->
+  on_udecl univs md.(ind_universes) ->
+  wf (positivity_criterion := pc0) (arities_env (mk_global_env univs rest Retroknowledge.empty, md.(ind_universes)) kn md).1 ->
+  on_inductive (pc := pc0) (lift_typing typing) (mk_global_env univs rest Retroknowledge.empty, md.(ind_universes)) kn md ->
+  (forall i b, nth_error md.(ind_bodies) i = Some b ->
+     ind_closed (declared_name (mk_global_env univs ((kn, InductiveDecl md) :: rest) Retroknowledge.empty)) md b) ->
+  mvp_nested_e1_okb rest kn md = true ->
+  realized_env_model (mk_global_env univs ((kn, InductiveDecl md) :: rest) Retroknowledge.empty) (genv_e1_step g rest kn md).
+Proof.
+  intros wfr hfresh IH hud wfa hon cli. rewrite /mvp_nested_e1_okb /genv_e1_step.
+  destruct (mvp_norm_block_g mvp_nfl_on (mvp_norm_lk rest kn md) ncs kn md) as [mn|] eqn:hn; [|discriminate].
+  destruct (mn.(ind_bodies) == md.(ind_bodies)); [discriminate|].
+  destruct (is_nil md.(ind_bodies)) eqn:hne; [discriminate|].
+  destruct (closedu_mindb md) eqn:clu; [|discriminate].
+  destruct (mvp_closedb _ mn) eqn:clo; [|discriminate]. move=> h1.
+  have ne : md.(ind_bodies) <> [].
+  { intros e. rewrite e in hne. discriminate hne. }
+  rewrite /genv_a1_step. destruct (mvp_nested_cap_a_okb rest kn mn) eqn:hc.
+  - have [hck hs2] := mvp_nested_cap_a_okbP rest kn mn hc.
+    exact (nested_normg_cons_checked_c (pc0 := pc0) (pst0 := pst0) mvp_ft_nil NestedMvpIContainer.mvp_hkcusxwn_on
+             univs Retroknowledge.empty rest kn md mn _ hs2 wfr hfresh IH hud wfa hon hn ne clu cli clo
+             (mvp_tbl_fok_nil (ft := mvp_ft_nil) (hxf := NestedMvpIContainer.mvp_hkcusxwn_on) _ _ _ _ eq_refl) hck).
+  - move: h1. rewrite /mvp_nested_a1_okb hc. destruct (is_nil ncs); [discriminate|].
+    move=> ht. have [htbl [hck hs2]] := mvp_nested_tbl_a_okbP rest kn mn ht.
+    exact (nested_normg_cons_checked_c (pc0 := pc0) (pst0 := pst0) mvp_ft_of NestedMvpIContainer.mvp_hkcusxwn_on
+             univs Retroknowledge.empty rest kn md mn _ hs2 wfr hfresh IH hud wfa hon hn ne clu cli clo htbl hck).
+Qed.
+
+(** Run 34: the step of the run 34 arm. *)
+Lemma nested_e_step {cf : checker_flags} univs rest kn md (g : genv) {hup : NestedMvpInfer.mvp_up_sound univs.2} :
+  on_global_univs univs -> on_global_decls (lift_typing typing) univs Retroknowledge.empty rest ->
+  fresh_global kn rest ->
+  realized_env_model (mk_global_env univs rest Retroknowledge.empty) g ->
+  on_udecl univs md.(ind_universes) ->
+  on_inductive (lift_typing typing) (mk_global_env univs rest Retroknowledge.empty, md.(ind_universes)) kn md ->
+  mvp_nested_e_okb rest kn md = true ->
+  realized_env_model (mk_global_env univs ((kn, InductiveDecl md) :: rest) Retroknowledge.empty) (genv_e_step g rest kn md).
+Proof.
+  intros hu hrest hfresh IH hud hon.
+  have wfr : wf (mk_global_env univs rest Retroknowledge.empty) by (split; [exact (MRSquash.box hu)|exact hrest]).
+  have clm : forall i b, nth_error md.(ind_bodies) i = Some b ->
+     ind_closed (declared_name (mk_global_env univs ((kn, InductiveDecl md) :: rest) Retroknowledge.empty)) md b.
+  { intros i b hi.
+    eapply ind_closed_impl; [|exact (G.ind_closed_typed (g:=g) univs Retroknowledge.empty kn md rest wfr hfresh IH hud hon i b hi)].
+    intros c h. exact h. }
+  rewrite /mvp_nested_e_okb /genv_e_step. destruct (is_nil ncs); [discriminate|].
+  destruct (mvp_has_letb md).
+  - destruct (mvp_nocase_block kn md) eqn:hnc; [|discriminate].
+    destruct (mvp_zeta_block kn md) as [mz|] eqn:hz; [|discriminate].
+    destruct (mvp_closedb _ mz) eqn:clz; [|discriminate]. move=> he.
+    have huni := zt_univs _ _ _ hz.
+    have oiz := mvp_zeta_on_inductive (gcc := structural_guard_checker_correct) kn
+                  (mk_global_env univs rest Retroknowledge.empty, md.(ind_universes)) md mz
+                  (wf_arities_env hu hrest hfresh hud hon) hon hz.
+    have hudz : on_udecl univs mz.(ind_universes) by rw huni.
+    have wfaz : wf (positivity_criterion := mvp_triv_pc)
+                  (arities_env (mk_global_env univs rest Retroknowledge.empty, mz.(ind_universes)) kn mz).1.
+    { rewrite /arities_env (mvp_zeta_arities _ _ _ hz).
+      exact (wf_production_transfer mvp_triv_accepts _ (wf_arities_env hu hrest hfresh hud hon)). }
+    have modz : realized_env_model (mk_global_env univs ((kn, InductiveDecl mz) :: rest) Retroknowledge.empty) (genv_e1_step g rest kn mz).
+    { apply (nested_e1_step (pc0 := mvp_triv_pc) (pst0 := mvp_triv_pst) (hup := hup) univs rest kn mz g wfr hfresh IH hudz wfaz);
+        [rw huni; exact oiz| |exact he].
+      intros i b hi. exact (mvp_closedb_spec _ mz i b clz hi). }
+    have hnov : md.(ind_variance) = None.
+    { destruct (mvp_zeta_block_inv _ _ _ hz) as [_ [_ [_ [_ [_ [e6 _]]]]]]. rw -e6.
+      exact (mvp_nested_e1_okb_novar _ _ _ he). }
+    exact (zb_env_model_cons univs Retroknowledge.empty rest kn md mz _ _ hfresh IH modz
+             (genv_e1_step_agree _ _ _ _ he) hud hz hnc hnov clm).
+  - move=> he.
+    exact (nested_e1_step (pc0 := pcuic_positivity_criterion)
+             (pst0 := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := structural_guard_checker_correct)) (hup := hup) univs rest kn md g wfr hfresh IH hud
+             (wf_arities_env hu hrest hfresh hud hon) hon clm he).
+Qed.
+
 (** Run 23: the six run 22 alternatives at a block, and their
     interpretation (the block case of [genv_checked_n_r22]). *)
 Definition mvp_block_okb_n_r22 (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
@@ -3450,6 +3669,14 @@ Proof. rewrite /mvp_nested_fa_okb. destruct (if is_nil ncs then _ else _); [exac
 Definition genv_fa_step (g : genv) (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : genv :=
   genv_a_step (orc := NestedMvpInfer.mvp_orc_fas orc) ncs g rest kn md.
 
+(** Run 34: the run 34 arm at the same oracle, added last.  It refuses at
+    once on an empty certificate table (its own first test). *)
+Definition mvp_nested_fe_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
+  mvp_nested_e_okb (orc := NestedMvpInfer.mvp_orc_fas orc) ncs rest kn md.
+
+Definition genv_fe_step (g : genv) (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : genv :=
+  genv_e_step (orc := NestedMvpInfer.mvp_orc_fas orc) ncs g rest kn md.
+
 (** The run 25 gate and interpretation (two alternatives), frozen by name. *)
 Fixpoint mvp_env_okb_n_r25 (decls : global_declarations) : bool :=
   match decls with
@@ -3625,11 +3852,46 @@ Fixpoint genv_checked_n_r32 (decls : global_declarations) : genv :=
     else genv_fw_step g rest kn md
   end.
 
-(** The gate (run 33): the run 32 gate with a seventh alternative, the run
+(** The run 33 gate and interpretation (seven alternatives), frozen by name
+    (run 34): the run 32 gate with a seventh alternative, the run
     33 arm at [mvp_hkcusxwn_on] (N4 at the argument side), tested after the
     six previous ones under explicit [if]s (call-by-value [vm_compute]: it
     is evaluated only when they all refuse), so a block of an earlier gate
     keeps its earlier model and its gate-evaluation time. *)
+Fixpoint mvp_env_okb_n_r33 (decls : global_declarations) : bool :=
+  match decls with
+  | [] => true
+  | (_, ConstantDecl _) :: rest => mvp_env_okb_n_r33 rest
+  | (kn, InductiveDecl md) :: rest =>
+    (if mvp_block_okb_n_r22 (orc := orc) ncs rest kn md || mvp_nested_f_okb rest kn md || mvp_nested_fc_okb rest kn md
+     then true else if mvp_nested_fu_okb rest kn md then true
+     else if mvp_nested_fs_okb rest kn md then true
+     else if mvp_nested_fw_okb rest kn md then true else mvp_nested_fa_okb rest kn md) && mvp_env_okb_n_r33 rest
+  end.
+
+Fixpoint genv_checked_n_r33 (decls : global_declarations) : genv :=
+  match decls with
+  | [] => genv_of []
+  | (kn, ConstantDecl cb) :: rest =>
+    let g := genv_checked_n_r33 rest in mk_genv (const_of g kn cb) g.(g_ind) g.(g_ctor) g.(g_branch)
+  | (kn, InductiveDecl md) :: rest =>
+    let g := genv_checked_n_r33 rest in
+    if mvp_block_okb_n_r22 (orc := orc) ncs rest kn md then genv_block_n_r22 (orc := orc) ncs g rest kn md
+    else if mvp_nested_f_okb rest kn md then genv_f_step g rest kn md
+    else if mvp_nested_fc_okb rest kn md then genv_fc_step g rest kn md
+    else if mvp_nested_fu_okb rest kn md then genv_fu_step g rest kn md
+    else if mvp_nested_fs_okb rest kn md then genv_fs_step g rest kn md
+    else if mvp_nested_fw_okb rest kn md then genv_fw_step g rest kn md
+    else genv_fa_step g rest kn md
+  end.
+
+(** The gate (run 34): the run 33 gate with an eighth alternative, the run
+    34 arm (decision E: the block normalised at [mvp_nfl_on] with the
+    supplied certificates, after zeta for let-in fields, checked at
+    [mvp_hkcusxwn_on]), tested after the seven previous ones under explicit
+    [if]s (call-by-value [vm_compute]: it is evaluated only when they all
+    refuse), so a block of an earlier gate keeps its earlier model and its
+    gate-evaluation time. *)
 Fixpoint mvp_env_okb_n (decls : global_declarations) : bool :=
   match decls with
   | [] => true
@@ -3638,7 +3900,8 @@ Fixpoint mvp_env_okb_n (decls : global_declarations) : bool :=
     (if mvp_block_okb_n_r22 (orc := orc) ncs rest kn md || mvp_nested_f_okb rest kn md || mvp_nested_fc_okb rest kn md
      then true else if mvp_nested_fu_okb rest kn md then true
      else if mvp_nested_fs_okb rest kn md then true
-     else if mvp_nested_fw_okb rest kn md then true else mvp_nested_fa_okb rest kn md) && mvp_env_okb_n rest
+     else if mvp_nested_fw_okb rest kn md then true
+     else if mvp_nested_fa_okb rest kn md then true else mvp_nested_fe_okb rest kn md) && mvp_env_okb_n rest
   end.
 
 Fixpoint genv_checked_n (decls : global_declarations) : genv :=
@@ -3654,8 +3917,39 @@ Fixpoint genv_checked_n (decls : global_declarations) : genv :=
     else if mvp_nested_fu_okb rest kn md then genv_fu_step g rest kn md
     else if mvp_nested_fs_okb rest kn md then genv_fs_step g rest kn md
     else if mvp_nested_fw_okb rest kn md then genv_fw_step g rest kn md
-    else genv_fa_step g rest kn md
+    else if mvp_nested_fa_okb rest kn md then genv_fa_step g rest kn md
+    else genv_fe_step g rest kn md
   end.
+
+(** Run 34: old implies new, and run 33 targets keep their model. *)
+Lemma mvp_env_okb_n_of_r33 decls : mvp_env_okb_n_r33 decls -> mvp_env_okb_n decls.
+Proof.
+  induction decls as [|[kn [cb|md]] rest IH]; cbn [mvp_env_okb_n mvp_env_okb_n_r33]; [reflexivity|exact IH|].
+  move=> /andP [h1 h2]. rewrite (IH h2) andb_true_r.
+  destruct (mvp_block_okb_n_r22 (orc := orc) ncs rest kn md); [reflexivity|].
+  destruct (mvp_nested_f_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fc_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fu_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fs_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fw_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fa_okb rest kn md); [reflexivity|].
+  exfalso. exact (diff_false_true h1).
+Qed.
+
+Lemma genv_checked_n_r33_eq decls : mvp_env_okb_n_r33 decls -> genv_checked_n decls = genv_checked_n_r33 decls.
+Proof.
+  induction decls as [|[kn [cb|md]] rest IH]; [reflexivity| |].
+  - cbn [mvp_env_okb_n_r33 genv_checked_n genv_checked_n_r33]. intros h. rewrite (IH h). reflexivity.
+  - cbn [mvp_env_okb_n_r33 genv_checked_n genv_checked_n_r33]. move=> /andP [h1 h2]. rewrite (IH h2).
+    destruct (mvp_block_okb_n_r22 (orc := orc) ncs rest kn md); [reflexivity|].
+    destruct (mvp_nested_f_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fc_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fu_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fs_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fw_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fa_okb rest kn md); [reflexivity|].
+    exfalso. exact (diff_false_true h1).
+Qed.
 
 (** Run 33: old implies new, and run 32 targets keep their model. *)
 Lemma mvp_env_okb_n_of_r32 decls : mvp_env_okb_n_r32 decls -> mvp_env_okb_n decls.
@@ -3854,10 +4148,13 @@ Proof.
               ** destruct (mvp_nested_fw_okb rest kn md) eqn:hw.
                  { exact (nested_w_step (orc := NestedMvpInfer.mvp_orc_fas orc) ncs univs rest kn md _
                     (hup := NestedMvpInfer.mvp_up_fas_sound _ hup) hu hrest hfresh IH hud hon (mvp_nested_fw_okb_w _ _ _ hw)). }
-                 have ha : mvp_nested_fa_okb rest kn md = true.
-                 { move: hblk. rewrite ?hr ?hf ?hc ?hx ?hs ?hw. exact id. }
-                 exact (nested_a_step (orc := NestedMvpInfer.mvp_orc_fas orc) ncs univs rest kn md _
-                    (hup := NestedMvpInfer.mvp_up_fas_sound _ hup) hu hrest hfresh IH hud hon (mvp_nested_fa_okb_a _ _ _ ha)).
+                 destruct (mvp_nested_fa_okb rest kn md) eqn:ha.
+                 { exact (nested_a_step (orc := NestedMvpInfer.mvp_orc_fas orc) ncs univs rest kn md _
+                    (hup := NestedMvpInfer.mvp_up_fas_sound _ hup) hu hrest hfresh IH hud hon (mvp_nested_fa_okb_a _ _ _ ha)). }
+                 have he : mvp_nested_fe_okb rest kn md = true.
+                 { move: hblk. rewrite ?hr ?hf ?hc ?hx ?hs ?hw ?ha. exact id. }
+                 exact (nested_e_step (orc := NestedMvpInfer.mvp_orc_fas orc) ncs univs rest kn md _
+                    (hup := NestedMvpInfer.mvp_up_fas_sound _ hup) hu hrest hfresh IH hud hon he).
 Qed.
 
 (** The run 21/22 links, restated at the run 23 gate. *)
