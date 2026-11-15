@@ -17419,3 +17419,76 @@ Agreement with MetaLean under (a'):
   coercion node (Rocq has none; it types the match at `u'` directly on the
   scrutinee at `u` instead), and is already ruled in 167; (a') adds none.
 - Inductive types: unchanged by (a'); agreement as in 167.
+
+## 183. Statements changed by the masked erasure of note 182 (a') (decided, to review, 2026-11-15)
+
+Implements the ruling on 182 (option a'). The erasure `ea` is unchanged (it
+still serves the spec and the option E movability test). A separate
+structural post-pass `cov_mask Σ` (PCUICErasureSimulation.v, Section
+CovMask), abbreviated `cm Σ t := cov_mask Σ (ea t)`, rewrites:
+
+- `tConstruct i k u args`: the instance becomes `Instance.empty` when
+  `ind_cov` of the block is `Some _` (the whole instance, not only the
+  Covariant positions: the Rocq kernel ignores every position of a fully
+  applied constructor at a cumulative block, 182.5).
+- `tCase ci p c brs`: when the block has `ind_cov = Some _`, is Relevant,
+  and every branch context is let-free, `puinst` becomes empty and
+  `pparams`, `pindices` become `[]`. The Relevant condition keeps the
+  irrelevant iota (which reads the parameters through `make_projections`)
+  unmasked; the let-free condition makes `iota_red` independent of the
+  predicate (`iota_red_assumption`).
+- every other node structurally, the coercions included.
+
+Proved: `cov_mask` commutes with lift, subst, subst_instance,
+expand_lets, inst_case_context, iota_red, the irrelevant match reduct and
+fix/cofix unfolding; it is idempotent and commutes with `ea`; an erased
+step of `a` is matched by an erased step of `cov_mask a` up to the mask
+(`cov_mask_step`), so steps from equal masks reach equal masks
+(`cov_mask_step_unique`).
+
+### 183.1 Changed statements (old / new)
+
+1. `dn_upI_construct` (PCUICDeepNormal.v) gains the premise
+   `ind_cov i mdecl idecl = Some cv` (typing carries it through
+   `type_UpI`). Old: no such premise.
+2. `dn_upI_case` gains `#|brs| = #|idecl.(ind_ctors)|` and
+   `forallb (fun b => is_assumption_context b.(bcontext)) brs = true`
+   (what `case_branch_typing` carries: one branch per constructor, branch
+   contexts alpha-equal to let-free constructor contexts). Needed because
+   `case_down_branches` is a `map2` and the masked erasure equality of the
+   push holds only without let-ins.
+3. `erase_step_property` (PCUICErasureSimulation.v), nj_step case.
+   Old: `(ea t = ea u) + erased_step Σ (erase_context Γ) (ea t) (ea u)`.
+   New: `(cm Σ t = cm Σ u) + erased_step Σ (erase_context Γ) (ea t) (ea u)`.
+   `erase_step` now takes `wfΣ` (and the positivity contexts).
+4. `erasure_step_agreement`. Old conclusion:
+   `(ea t = ea t') + (ea u = ea u') + (ea t' = ea u')`.
+   New: `(cm Σ t = cm Σ t') + (cm Σ u = cm Σ u') + (ea t' = ea u')`.
+5. PCUICErasureDeterminism.v: `red_erase` old
+   `erased_red Σ (erase_context Γ) (ea t) (ea u)`, new
+   `masked_red Σ (erase_context Γ) (cm Σ t) (cm Σ u)` (new relation:
+   an erased step followed by the mask). `erased_red_prefix` replaced by
+   `masked_red_prefix`. `whnf_red_agreement` old: whnf premises on both
+   reducts, `ea t = ea u`, conclusion `ea t1 = ea u1` or a
+   `whnf_mismatch` with an erased reduction; new: no whnf premises,
+   `cm Σ t = cm Σ u`, conclusion `cm Σ t1 = cm Σ u1` or one masked
+   erasure still steps towards the other. It has no users (only a comment
+   in ErasureNormalDeterminism names it). `whnf_mismatch` gains a disjunct
+   for a stuck coercion `tUpI` (value form `dn_whnf_upI`, whose erasure is
+   its body's).
+
+### 183.2 Not done (open)
+
+- PCUICErasureNormalDeterminism.v (5453 lines) still states
+  `erasure_property` over `ea`; it must move to `cm` (hypotheses
+  `cm Σ t = cm Σ u`, nj_red_term conclusion `cm Σ t' = cm Σ u'`,
+  `stuck_at`, `step_keeps`, `args_agree`, nj_branches over the masked
+  predicate) and the neutral match cases must recover parameter agreement
+  from typing (182.3). Its consumers pass `ea` equalities (which imply the
+  `cm` ones by `f_equal`); UntypedMovableCompleteness line 201 consumes the
+  nj_red_term conclusion and will need the `cm` form. Not started.
+- Covariant non-movable blocks (`ind_var = None`, `ind_cov = Some v`,
+  possible since `ctor_cov` admits fields whose erased type is a sort that
+  `ctor_movable` rejects): `upI_refl_typed` and `upI_upI_typed` need
+  `ind_var = Some v`, so the `dn_upI_refl` residual at such a block and a
+  `dn_upI_upI` there have no proof yet. `dn_upI_upI` is not restored.
