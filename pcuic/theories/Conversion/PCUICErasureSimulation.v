@@ -644,6 +644,31 @@ Definition erase_step_property (j : normalization_judgment) : Type :=
   | _ => unit
   end.
 
+(** The two sides of [dn_upI_case] have one masked image. *)
+Lemma cm_upI_case (wfΣ : wf Σ) {ci p c brs u u' args mdecl idecl cov} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Relevant ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some cov ->
+  #|brs| = #|idecl.(ind_ctors)| ->
+  forallb (fun b => is_assumption_context b.(bcontext)) brs = true ->
+  cm Σ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) =
+  cm Σ (tCase ci (case_down_predicate ci mdecl u u' args p) c
+    (case_down_branches ci mdecl idecl u u' args brs)).
+Proof.
+  intros d e e0 hl e2.
+  rw !erase_case. cbn [ea].
+  match goal with hl : #|brs| = _ |- _ => rw (erase_case_down_branches _ _ _ _ _ _ _ hl) end.
+  unshelve eapply declared_inductive_to_gen in d; tea.
+  assert (hm : cov_case_masked Σ ci.(ci_ind) (List.map erase_branch brs) = true).
+  { unfold cov_case_masked, cov_rel_block, cov_lookup.
+    rw (declared_inductive_lookup_gen d) e0 e. cbn.
+    rw forallb_map. rw -e2. apply forallb_ext.
+    intro b. exact (assum_ctx_b_map _ _ (bcontext b)). }
+  cbn [cov_mask]. rw hm. f_equal. unfold erase_predicate, case_down_predicate; cbn.
+  f_equal. destruct #|pcontext p|; [reflexivity|].
+  rw erase_subst erase_lift. cbn. f_equal. symmetry. exact (subst_rels_lift_id _ 1 0).
+Qed.
+
 Lemma erase_step (wfΣ : wf Σ) j (h : normal_derivation Σ j) : erase_step_property j.
 Proof.
   induction h; cbn [erase_step_property] in *; try exact tt.
@@ -716,17 +741,7 @@ Proof.
     rw map_app /ind_up_pars /ind_up_args erase_up_tel erase_ctor_up_fields -map_app firstn_skipn.
     reflexivity.
   - (* a match on a coercion: the masked images agree *)
-    left. rw !erase_case. cbn [ea].
-    match goal with hl : #|brs| = _ |- _ => rw (erase_case_down_branches _ _ _ _ _ _ _ hl) end.
-    unshelve eapply declared_inductive_to_gen in d; tea.
-    assert (hm : cov_case_masked Σ ci.(ci_ind) (List.map erase_branch brs) = true).
-    { unfold cov_case_masked, cov_rel_block, cov_lookup.
-      rw (declared_inductive_lookup_gen d) e0 e. cbn.
-      rw forallb_map. rw -e2. apply forallb_ext.
-      intro b. exact (assum_ctx_b_map _ _ (bcontext b)). }
-    cbn [cov_mask]. rw hm. f_equal. unfold erase_predicate, case_down_predicate; cbn.
-    f_equal. destruct #|pcontext p|; [reflexivity|].
-    rw erase_subst erase_lift. cbn. f_equal. symmetry. exact (subst_rels_lift_id _ 1 0).
+    left. eapply cm_upI_case; eassumption.
 Qed.
 
 End Simulation.
@@ -1205,6 +1220,54 @@ Proof.
   rw ?cov_mask_forget_types ?cov_mask_idem !cov_mask_map_idem ?cov_mask_context_idem.
   now rw cov_mask_pred_full_idem cov_mask_branch_idem.
 Qed.
+(** The mask keeps every head former, so it keeps every head test. *)
+Lemma cov_mask_decompose_app t :
+  decompose_app (cov_mask Σ t) =
+  (cov_mask Σ (decompose_app t).1, map (cov_mask_annot Σ) (decompose_app t).2).
+Proof.
+  destruct (decompose_app t) as [h l] eqn:hd. cbn.
+  pose proof (decompose_app_notApp _ _ _ hd) as hna.
+  assert (ht : t = mkApps h l).
+  { pose proof (mkApps_decompose_app_rec t []) as e.
+    unfold decompose_app in hd. rw hd in e. exact e. }
+  subst t. rw cov_mask_mkApps. apply decompose_app_mkApps.
+  destruct h; cbn in *; congruence.
+Qed.
+
+Lemma cov_mask_head t : head (cov_mask Σ t) = cov_mask Σ (head t).
+Proof. unfold head. now rw cov_mask_decompose_app. Qed.
+
+Lemma cov_mask_value_former t : value_former (cov_mask Σ t) = value_former t.
+Proof. destruct t; reflexivity. Qed.
+
+Lemma cov_mask_isConstruct_app_eq t : isConstruct_app (cov_mask Σ t) = isConstruct_app t.
+Proof. destruct t; reflexivity. Qed.
+
+Lemma cov_mask_isFixApp t : isFixApp (cov_mask Σ t) = isFixApp t.
+Proof. unfold isFixApp. rw cov_mask_head. now destruct (head t). Qed.
+
+Lemma cov_mask_head_cofix t : head_cofix (cov_mask Σ t) = head_cofix t.
+Proof. unfold head_cofix. rw cov_mask_head. now destruct (head t). Qed.
+
+Lemma cov_mask_quot_kind_of Σ' h : quot_kind_of Σ' (cov_mask Σ h) = quot_kind_of Σ' h.
+Proof. destruct h; reflexivity. Qed.
+
+Lemma cov_mask_quot_mk_spineb Σ' t :
+  quot_mk_spineb Σ' (cov_mask Σ t) = quot_mk_spineb Σ' t.
+Proof.
+  unfold quot_mk_spineb. rw cov_mask_decompose_app.
+  destruct (decompose_app t) as [h l]. cbn.
+  rw cov_mask_quot_kind_of length_map. reflexivity.
+Qed.
+
+Lemma cov_mask_quot_eliminator_headb Σ' t :
+  quot_eliminator_headb Σ' (cov_mask Σ t) = quot_eliminator_headb Σ' t.
+Proof.
+  unfold quot_eliminator_headb. rw cov_mask_decompose_app.
+  destruct (decompose_app t) as [h l]. cbn.
+  rw cov_mask_quot_kind_of length_map. reflexivity.
+Qed.
+
 End CovMaskIdem.
 
 Section CovMaskSim.
@@ -1267,6 +1330,11 @@ Proof.
   unfold cov_mask_defs. rw map_map. apply map_ext. intros [na ty b r s].
   unfold map_def_su; cbn. now rw !cov_mask_idem.
 Qed.
+
+Lemma cov_block_of_lookup {ind mdecl idecl v} :
+  lookup_inductive_gen (lookup_env Σ) ind = Some (mdecl, idecl) ->
+  ind_cov ind mdecl idecl = Some v -> cov_block Σ ind = true.
+Proof. intros hl hc. unfold cov_block, cov_lookup. now rw hl hc. Qed.
 
 Lemma cov_rel_block_irrel ind mdecl idecl :
   declared_inductive Σ ind mdecl idecl -> idecl.(ind_relevance) = Irrelevant ->
