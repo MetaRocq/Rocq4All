@@ -17571,7 +17571,8 @@ Not done: the `ind_var = None` analogue of `upI_upI_typed`. No residual
 needs it (`dn_upI_upI` requires `ind_var = Some`), so a coercion over a
 coercion at such a block stays stuck, as before. No counterexample found.
 
-## 185. Comparison section takes hComp instead of hHeads (decided, to review, 2026-11-15)
+## 185. Comparison section takes hComp instead of hHeads (decided, to review, 2026-11-15) (RULED 2026-11-15)
+Ruling (user, 2026-11-15): "go with 185"
 
 Implements 181 item 3. In `PCUICComputationalNormalComparison.v`, section
 `Comparison`:
@@ -17588,7 +17589,8 @@ The residuals of `dn_upI_construct`, `dn_upI_refl`, `dn_upI_upI` and
 updated to pass `hComp` (see the commit log for the list).
 
 
-### 185.1 Certification and its consumers take hComp (decided, to review, 2026-11-15)
+### 185.1 Certification and its consumers take hComp (decided, to review, 2026-11-15) (RULED 2026-11-15)
+Ruling (user, 2026-11-15): "go with 185"
 
 Same change in `PCUICComputationalNormalCertification.v`, section
 `Certification`: `(hHeads : DeclarativeNeutralInjectivity Σ)` becomes
@@ -17613,7 +17615,8 @@ hypothesis. `PCUICErasureMismatch.v` passes `headInjectivity` itself
 where it passed `comparison_neutral_injectivity headInjectivity`; no
 statement there changes.
 
-### 185.2 Certificates mirror the coercion rules (decided, to review, 2026-11-15)
+### 185.2 Certificates mirror the coercion rules (decided, to review, 2026-11-15) (RULED 2026-11-15)
+Ruling (user, 2026-11-15): "go with 185"
 
 `certified_derivation` (`PCUICNormalCertificate.v`) had only
 `dn_step_upI` for the node. It gains `dn_upI_construct`, `dn_upI_refl`,
@@ -17631,3 +17634,52 @@ relation deterministic:
 only-parsing notations), so the certificate can state them.
 Determinism (`PCUICNormalComplete.v`) and renaming
 (`PCUICNormalCertificateRename.v`) are extended to the new rules.
+
+## 186. Restated statements in the masked erasure of ENDet (decided, to review, 2026-11-15)
+
+Continuation of note 183 (switching `PCUICErasureNormalDeterminism.v` to the
+masked erasure `cm`, note 184 option (a)). None of these is a root
+statement, an open assumption, or a rule; all are internal lemmas of the
+erasure completeness proof. `ea` below is ENDet's local abbreviation
+`cov_mask Σ (erase_annotations t)`, `cmc Γ` is `cov_mask_context Σ (erase_context Γ)`.
+
+### 186.1 New lemma in `PCUICErasureSimulation.v`
+`cov_mask_step_masked`: `erased_step Σ Γ a b -> ∑ y, erased_step Σ
+(cov_mask_context Σ Γ) (cov_mask Σ a) y × (cov_mask Σ y = cov_mask Σ b)`.
+Same as `cov_mask_step` but the masked step runs in the masked context (the
+variable case unfolds a masked body). `cov_mask_step` itself is unchanged,
+so `PCUICErasureDeterminism.v` is untouched.
+
+### 186.2 Steps of erasures run in the masked context
+- `red_track_property` / `red_track`: old, over `erased_red Σ (erase_context
+  Γ')` with conclusion `(ea u1 = e) + ∑ y, erased_step Σ (erase_context Γ')
+  (ea u1) y × erased_red .. y e`; new, over `masked_red Σ (cmc Γ')` with
+  conclusion `(ea u1 = e) + ∑ y, erased_step Σ (cmc Γ') (ea u1) y ×
+  masked_red Σ (cmc Γ') (cov_mask Σ y) e`. (`red_track` has no users.)
+- The `nj_whnf` clause of `erasure_property`, `whnf_step_keeps`,
+  `red_refl_agreement`, `kept_red_agreement`: `erased_step Σ (erase_context
+  Γ')` becomes `erased_step Σ (cmc Γ')`.
+
+### 186.3 Other restatements
+- `step_case_keeps`: gains the hypothesis `upI_at ci.(ci_ind) c = false`,
+  the premise `dn_step_case` already has (note 185.2); the lemma only
+  applies that rule.
+- `whnf_upA_peel`: the peeled weak head normal form is also not a coercion
+  `tUpI` (the masked erasure forgets the coercion node, so a relevant
+  stuck coercion is peeled to its body, like an arity lift).
+- New helpers: `whne_value_former_cm`, `whne_isConstruct_cm`,
+  `whne_head_cofix_cm`, `cm_unfold_fix`, `cm_unfold_fix_none`,
+  `construct_ind_agree` (two constructors of one block at chain-related
+  types have instances related by `chain_ind_agree`).
+
+### 186.4 Constructors of covariant blocks (open proof obligation)
+The masked erasure empties constructor instances at covariant blocks, so
+`normal_construct_erasure` and `normal_constructV_erasure` now recover the
+instances from typing via `construct_ind_agree`. Done: `ind_var = None`
+(instances equal up to `eq_universe`, arguments by `tel_rel_instances`)
+and the `ind_injective_eq` branch of `ind_var = Some`. Not done: the
+`ind_injective_irr` branch of `normal_constructV_erasure`, where the two
+instances differ at Irrelevant positions; the field arguments live in
+`cstr_telescope` at different instances and need a `tel_rel` between the
+two readings (a field walk like `ctor_align_parts`). No statement change is
+expected.
