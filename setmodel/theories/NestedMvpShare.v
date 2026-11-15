@@ -221,7 +221,7 @@ Fixpoint mvp_fields_caps_okb_sh (Tc : context) (g q : nat) (T : context) : bool 
   | d :: T =>
     match mvp_occurrence Σ kn target md g q d.(decl_type) with
     | Some (_, k) =>
-      forallb2 mvp_binder_eqb (mvp_cap_binders kn target Tc q (mvp_occ_captures Σ q d.(decl_type))) (mvp_caps_of tbl k)
+      mvp_caps_eqb (mvp_cap_binders kn target Tc q (mvp_occ_captures Σ q d.(decl_type))) (mvp_caps_of tbl k)
     | None => true
     end && mvp_fields_caps_okb_sh Tc g (S q) T
   end.

@@ -2916,12 +2916,77 @@ Proof.
   move/andP => [h1 h2]. apply mvp_binder_eqb_eq in h1. apply IH in h2. subst. reflexivity.
 Qed.
 
+(** Run 32 (D4): the comparison up to the binder NAME.  The relevance mark
+    of the binder, its sort and its type are still compared; the four users
+    of [mvp_caps_okb_spec] read the length of the telescope, the binder
+    sorts and the binder types only ([mvp_binders_sim]).  The name-blind
+    comparison is an explicit second alternative read at [mvp_wx]
+    ([mvp_caps_eqb]); at [mvp_wx = false] the check is the run 31 one
+    ([mvp_caps_eqb_off]). *)
+Definition mvp_binder_eqwb (b b' : nested_binder) : bool :=
+  (b.(nb_name).(binder_relevance) == b'.(nb_name).(binder_relevance)) && (b.(nb_sort) == b'.(nb_sort)) &&
+  (b.(nb_type) == b'.(nb_type)).
+
+Definition mvp_binders_sim (l l' : list nested_binder) : Prop :=
+  map nb_sort l = map nb_sort l' /\ map nb_type l = map nb_type l'.
+
+Lemma mvp_binders_sim_refl l : mvp_binders_sim l l.
+Proof. split; reflexivity. Qed.
+
+Lemma mvp_binders_sim_length l l' : mvp_binders_sim l l' -> #|l| = #|l'|.
+Proof. intros [h _]. rewrite -(length_map nb_sort l) h length_map. reflexivity. Qed.
+
+Lemma mvp_binders_sim_Forall_sort (P : sort -> Prop) l l' : mvp_binders_sim l l' ->
+  Forall (fun nb => P nb.(nb_sort)) l -> Forall (fun nb => P nb.(nb_sort)) l'.
+Proof.
+  intros [e _] h. apply Forall_forall. intros nb hin.
+  have hin' : In (nb_sort nb) (map nb_sort l') := in_map _ _ _ hin.
+  rewrite -e in hin'. apply in_map_iff in hin' as [nb0 [e0 hin0]]. rewrite -e0.
+  exact (proj1 (Forall_forall _ _) h nb0 hin0).
+Qed.
+
+Lemma mvp_binders_types_All2 {A} (R : A -> nested_binder -> Type) (l : list A) (c c' : list nested_binder) :
+  (forall a nb nb', nb_type nb = nb_type nb' -> R a nb -> R a nb') ->
+  map nb_type c = map nb_type c' -> All2 R l c -> All2 R l c'.
+Proof.
+  intros hR e h. induction h in c', e |- *; destruct c' as [|nb' c']; try discriminate; constructor.
+  - injection e as e1 e2. exact (hR _ _ _ e1 r).
+  - injection e as e1 e2. exact (IHh _ e2).
+Qed.
+
+Lemma mvp_binder_eqb_eqwb b b' : mvp_binder_eqb b b' -> mvp_binder_eqwb b b'.
+Proof. intros h. rewrite (mvp_binder_eqb_eq _ _ h) /mvp_binder_eqwb !eqb_refl. reflexivity. Qed.
+
+Lemma mvp_binders_eqwb_sim l l' : forallb2 mvp_binder_eqwb l l' -> mvp_binders_sim l l'.
+Proof.
+  induction l as [|b l IH] in l' |- *; destruct l' as [|b' l']; cbn [forallb2]; try discriminate; [intros _; apply mvp_binders_sim_refl|].
+  move/andP => [h1 h2]. destruct (IH _ h2) as [e1 e2].
+  move: h1. rewrite /mvp_binder_eqwb. move/andP => [/andP [_ hs] ht]. apply eqb_eq in hs, ht.
+  split; cbn [map]; [rewrite hs e1|rewrite ht e2]; reflexivity.
+Qed.
+
+Definition mvp_caps_eqb (l l' : list nested_binder) : bool :=
+  if forallb2 mvp_binder_eqb l l' then true else if mvp_wx then forallb2 mvp_binder_eqwb l l' else false.
+
+Lemma mvp_caps_eqb_off l l' : mvp_wx = false -> mvp_caps_eqb l l' = forallb2 mvp_binder_eqb l l'.
+Proof. intros hw. rewrite /mvp_caps_eqb hw. destruct (forallb2 mvp_binder_eqb l l'); reflexivity. Qed.
+
+Lemma mvp_caps_eqb_of l l' : forallb2 mvp_binder_eqb l l' -> mvp_caps_eqb l l'.
+Proof. intros h. rewrite /mvp_caps_eqb h. reflexivity. Qed.
+
+Lemma mvp_caps_eqb_sim l l' : mvp_caps_eqb l l' -> mvp_binders_sim l l'.
+Proof.
+  rewrite /mvp_caps_eqb. destruct (forallb2 mvp_binder_eqb l l') eqn:h.
+  - intros _. rewrite (mvp_binders_eqb_eq _ _ h). apply mvp_binders_sim_refl.
+  - destruct mvp_wx; [exact (mvp_binders_eqwb_sim l l')|discriminate].
+Qed.
+
 Fixpoint mvp_fields_caps_okb (Tc : context) (g q : nat) (T : context) : bool :=
   match T with
   | [] => true
   | d :: T =>
     match mvp_occurrence g q d.(decl_type) with
-    | Some (_, k) => forallb2 mvp_binder_eqb (mvp_cap_binders Tc q (mvp_occ_captures q d.(decl_type))) (mvp_key_caps k)
+    | Some (_, k) => mvp_caps_eqb (mvp_cap_binders Tc q (mvp_occ_captures q d.(decl_type))) (mvp_key_caps k)
     | None => true
     end && mvp_fields_caps_okb Tc g (S q) T
   end.
@@ -2934,18 +2999,21 @@ Definition mvp_caps_okb : bool :=
 
 Lemma mvp_fields_caps_okb_nth Tc g q T i d ind k : mvp_fields_caps_okb Tc g q T -> nth_error T i = Some d ->
   mvp_occurrence g (q + i) d.(decl_type) = Some (ind, k) ->
-  mvp_cap_binders Tc (q + i) (mvp_occ_captures (q + i) d.(decl_type)) = mvp_key_caps k.
+  mvp_binders_sim (mvp_cap_binders Tc (q + i) (mvp_occ_captures (q + i) d.(decl_type))) (mvp_key_caps k).
 Proof.
   induction T as [|d' T IH] in q, i |- *; intros h hi ho; destruct i; cbn in hi; try discriminate.
   - injection hi as <-. cbn in h. move/andP: h => [h _]. rewrite Nat.add_0_r in ho |- *. rewrite ho in h.
-    exact (mvp_binders_eqb_eq _ _ h).
+    exact (mvp_caps_eqb_sim _ _ h).
   - cbn in h. move/andP: h => [_ h]. rewrite -Nat.add_succ_comm in ho |- *. exact (IH (S q) i h hi ho).
 Qed.
 
+(** Run 32 (D4): the telescope read at an occurrence of [k] and the one
+    recorded on the copies of [k] have the same sorts and the same types
+    (hence the same length); before run 32 they were equal. *)
 Lemma mvp_caps_okb_spec b c i d ind k : mvp_caps_okb -> In b md.(ind_bodies) -> In c b.(ind_ctors) ->
   nth_error (List.rev c.(cstr_args)) i = Some d ->
   mvp_occurrence (mvp_first_occ (List.rev c.(cstr_args))) i d.(decl_type) = Some (ind, k) ->
-  mvp_cap_binders (List.rev c.(cstr_args)) i (mvp_occ_captures i d.(decl_type)) = mvp_key_caps k.
+  mvp_binders_sim (mvp_cap_binders (List.rev c.(cstr_args)) i (mvp_occ_captures i d.(decl_type))) (mvp_key_caps k).
 Proof.
   move=> /forallb_forall h hb hc hi ho. move: (h b hb) => /forallb_forall /(_ c hc) hcc.
   exact (mvp_fields_caps_okb_nth _ _ 0 _ i d ind k hcc hi ho).

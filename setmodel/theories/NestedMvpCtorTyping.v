@@ -3429,7 +3429,7 @@ Lemma orig_occ_typed (wfΣt : wf Σt.1) (A : context) g Ξ1 d Ξ2 ind bc Ξc Ξr
   (forall j, In j (mvp_occ_captures D #|Ξ1| d.(decl_type)) -> j < #|Ξ1| /\
      exists e, nth_error Ξ1 (#|Ξ1| - S j) = Some e /\
        mvp_occurrence D kn target md g (#|Ξ1| - S j) e.(decl_type) = None /\ closedn 0 e.(decl_type)) ->
-  mvp_cap_binders kn target A #|Ξ1| (mvp_occ_captures D #|Ξ1| d.(decl_type)) = caps ->
+  map nb_type (mvp_cap_binders kn target A #|Ξ1| (mvp_occ_captures D #|Ξ1| d.(decl_type))) = map nb_type caps ->
   A = Ξ1 ++ d :: Ξ2 ->
   Σs ;;; md.(ind_params) ,,, List.rev Ξ1 |- d.(decl_type) : tSort d.(decl_sort) ->
   mvp_occurrence D kn target md g #|Ξ1| d.(decl_type) = Some (ind, k) ->
@@ -3481,7 +3481,8 @@ Proof.
   - exact copy_caps_closedb.
   - intros s0 k0. apply closed_tele_subst_k. exact (fst (copy_indices_facts _ _ hbc hc)).
   - (* the captured variables, at the types of the capture telescope *)
-    rewrite -hceq /mvp_cap_binders. apply All2_map_mapi. intros p i hp. cbv beta.
+    refine (mvp_binders_types_All2 _ _ _ _ (fun a nb nb' e h => _) hceq _); [cbv beta in h |- *; rewrite -e; exact h|].
+    rewrite /mvp_cap_binders. apply All2_map_mapi. intros p i hp. cbv beta.
     have hin : In i cs. { apply in_rev. exact (nth_error_In _ _ hp). }
     have hlt : i < #|Ξ1| := proj1 (hcap i hin).
     destruct (nth_error Ξ1 (#|Ξ1| - S i)) as [e|] eqn:he; cycle 1.
@@ -4531,7 +4532,7 @@ Proof.
     have hbd : d.(decl_body) = None. { apply hbody. rewrite eA. apply in_or_app. right. now left. }
     pose proof (sorts_local_ctx_nth _ _ _ _ _ hcargs Ξ1 d Ξ2 eA hbd) as [_ [s' [hty [[es _]]]]]. cbn in es, hty. subst s'.
     have hinst := mvp_orig_lead_cvb_spec _ D kn target md (proj2 (andb_prop _ _ hord)) b c hbI hcI #|Ξ1| d (ind, k) hn ho.
-    have hceq := mvp_caps_okb_spec D kn target md b c #|Ξ1| d ind k hcaps hbI hcI hn ho.
+    have hceq := proj2 (mvp_caps_okb_spec D kn target md b c #|Ξ1| d ind k hcaps hbI hcI hn ho).
     have hcap : forall j0, In j0 (mvp_occ_captures D #|Ξ1| d.(decl_type)) -> j0 < #|Ξ1| /\
       exists e, nth_error Ξ1 (#|Ξ1| - S j0) = Some e /\
         mvp_occurrence D kn target md (mvp_first_occ D kn (List.rev c.(cstr_args))) (#|Ξ1| - S j0) e.(decl_type) = None /\

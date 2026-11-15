@@ -1786,7 +1786,7 @@ Proof.
     + move/forallb_forall: hf; apply. apply (in_rev (cstr_args c)). exact (nth_error_In _ _ hd).
     + exact (mvp_first_occ_before Σ kn _ i d hd).
     + intros ind k ho. exact (mvp_keys_complete Σ kn target md b c i d ind k hb hc hd ho).
-    + intros ind k ho. rewrite -(mvp_caps_okb_spec Σ kn target md b c i d ind k hcaps hb hc hd ho).
+    + intros ind k ho. rewrite -(mvp_binders_sim_length _ _ (mvp_caps_okb_spec Σ kn target md b c i d ind k hcaps hb hc hd ho)).
       apply mvp_cap_binders_length.
   - intros Γ' hl. rewrite mvp_params_context_length in hl.
     apply All_app_inv; [apply mvp_params_retained; cbn; lia|].

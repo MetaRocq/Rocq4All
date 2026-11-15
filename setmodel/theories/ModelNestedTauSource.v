@@ -2416,8 +2416,8 @@ Proof.
       certs caps_copies
       (fun q1 t1 q2 t2 ind' k' hs hr ho => mvp_inner_keys_complete0 rest kn tg md b c q d q1 t1 q2 t2 ind' k' hb hc hq hs hr
         (ltac:(rewrite -mvp_occurrence_k; exact ho)))).
-    + rewrite -hcaps mvp_cap_binders_length. reflexivity.
-    + intros p B hp. rewrite -hcaps /mvp_cap_binders nth_error_map nth_error_mapi in hp.
+    + rewrite -(mvp_binders_sim_length _ _ hcaps) mvp_cap_binders_length. reflexivity.
+    + intros p B hp. rewrite -(proj2 hcaps) /mvp_cap_binders nth_error_map nth_error_mapi in hp.
       destruct (nth_error (List.rev (mvp_occ_captures rest q (decl_type d))) p) as [i|] eqn:hi; [|discriminate].
       have hin : In i (mvp_occ_captures rest q (decl_type d)) by apply (proj2 (in_rev _ _)), (nth_error_In _ _ hi).
       destruct (mvp_caps_closedb_spec rest kn tg md b c q d (ind, k) hccl hb hc hq hocc i hin) as (e & he & hcl).

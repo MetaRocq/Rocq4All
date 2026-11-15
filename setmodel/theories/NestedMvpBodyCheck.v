@@ -180,7 +180,8 @@ Proof.
   destruct (mvp_container D k) as [cmd|] eqn:hcm; [|exact (hsrc _ hin0)].
   rewrite /mvp_key_sort /mvp_cap_sort. destruct (mvp_cap_sorts_okb _ _ _); [exact (hsrc _ hin0)|].
   apply mvp_arg_smaller_lift_lub; [exact (hsrc _ hin0)|].
-  rewrite -(mvp_caps_okb_spec D kn target md b c i d0 ind k hcaps hb hc hd0 ho).
+  apply (mvp_binders_sim_Forall_sort (fun s => constructor_arg_smaller φ s (sType l)) _ _
+    (mvp_caps_okb_spec D kn target md b c i d0 ind k hcaps hb hc hd0 ho)).
   rewrite /mvp_cap_binders /mapi. apply Forall_mapi_rec. intros p x.
   destruct (nth_error (List.rev c.(cstr_args)) (i - 1 - x)) as [d'|] eqn:hn; cbn.
   - exact (hsrc _ (nth_error_In _ _ hn)).

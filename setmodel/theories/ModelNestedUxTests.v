@@ -184,4 +184,57 @@ Module ModelNestedUxTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     (mvp_s2_preb r30_env r30_A0, mvp_s2_preb r30_env r30_B0, mvp_s2_preb up_env r30_A0,
      mvp_s2_preb r29_env r29_N3, mvp_s2_preb r29_env r29_N5) = (true, true, true, false, false).
   Proof. vm_cast_no_check (@eq_refl _ (true, true, true, false, false)). Qed.
+
+  (** Run 32 (D4): capture binders compared up to the binder name.  The
+      block is [kidx_cap_two_block] with its two captured arguments named
+      differently: [node (n m : nat) (l : list (T n)) (l' : list (T m)) :
+      T (S m)].  The two occurrences of the key [list (T _)] capture [n] and
+      [m]; the run 31 comparison [mvp_binder_eqb] also compares the binder
+      names and refuses, the run 32 one ([mvp_binder_eqwb], behind the
+      switch [mvp_wx], sixth alternative of the gate) compares the
+      relevance, the sort and the type only. *)
+  Definition r32_nm s := {| binder_name := nNamed s; binder_relevance := Relevant |}.
+  Definition r32_nmi s := {| binder_name := nNamed s; binder_relevance := Irrelevant |}.
+  Definition r32_arg na := ncv_argument na Sort.type0 Sort.type0.
+  Definition r32_D4_blk na1 na2 T2 :=
+    kidx_block (r32_arg na1 (nfv_constant nmc_nat) (r32_arg na2 (nfv_constant T2)
+      (idx_arg (kidx_list (kidx_at (tRel 1))) (idx_arg (kidx_list (kidx_at (tRel 1)))
+        (ncv_result [idx_succ (tRel 2)]))))).
+  Definition r32_E md := (nm_source, InductiveDecl md) :: r30_env.
+  (** (live gate, run 31 gate). *)
+  Definition r32_V md :=
+    (E.mvp_env_okb_n (orc := up_orc) [] (r32_E md), E.mvp_env_okb_n_r31 (orc := up_orc) [] (r32_E md)).
+  Definition r32_D4_A := r32_D4_blk (r32_nm "n") (r32_nm "m") nmc_nat.
+  (** Same names: already accepted by the run 31 gate. *)
+  Definition r32_D4_same := r32_D4_blk (r32_nm "n") (r32_nm "n") nmc_nat.
+  (** Neighbours: the second binder differs by its relevance, or by its type. *)
+  Definition r32_D4_N1 := r32_D4_blk (r32_nm "n") (r32_nmi "m") nmc_nat.
+  Definition r32_D4_N2 :=
+    r32_D4_blk (r32_nm "n") (r32_nm "m") (tInd (mkInd nmc_list_name 0) [] [nmc_nat]).
+
+  Example r32_D4_accepted :
+    map r32_V [r32_D4_A; r32_D4_same] = [(true, false); (true, true)].
+  Proof. vm_cast_no_check (@eq_refl _ [(true, false); (true, true)]). Qed.
+
+  Example r32_D4_neighbours_refused :
+    map r32_V [r32_D4_N1; r32_D4_N2] = [(false, false); (false, false)].
+  Proof. vm_cast_no_check (@eq_refl _ [(false, false); (false, false)]). Qed.
+
+  (** The check itself, at the run 32 and at the run 30 flag instances. *)
+  Example r32_D4_caps :
+    map (fun md =>
+      (mvp_caps_okb (hxf := mvp_hkcusxw_on) r30_env nm_source (mvp_target_name r30_env nm_source) md,
+       mvp_caps_okb (hxf := mvp_hkcusx_on) r30_env nm_source (mvp_target_name r30_env nm_source) md))
+      [r32_D4_A; r32_D4_same; r32_D4_N1; r32_D4_N2] =
+    [(true, false); (true, true); (false, false); (false, false)].
+  Proof. vm_cast_no_check (@eq_refl _ [(true, false); (true, true); (false, false); (false, false)]). Qed.
+
+  (** The run 32 alternative sits behind the same syntactic pretest as the
+      run 30 one: without a lift in the block or in the environment (and
+      with an empty table) it is not tried. *)
+  Example r32_D4_pretest :
+    (mvp_s2_preb r30_env r32_D4_A, mvp_s2_preb up_env r32_D4_A,
+     E.mvp_env_okb_n (orc := up_orc) [] ((nm_source, InductiveDecl r32_D4_A) :: up_env)) =
+    (true, false, false).
+  Proof. vm_cast_no_check (@eq_refl _ (true, false, false)). Qed.
 End ModelNestedUxTests.
