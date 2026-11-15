@@ -28,6 +28,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICErasedRaise.
 From MetaRocq.PCUIC.Conversion Require PCUICTowerNormal PCUICErasedArgsChain PCUICProductChains.
 From MetaRocq.PCUIC Require PCUICEraseAnnotations PCUICLiftTower.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalComparisonInduction PCUICCovariantPush PCUICCovariantCasePush.
 From MetaRocq.PCUIC.Conversion Require PCUICDeepNormalDeterminism.
 From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
 From Stdlib Require Import ssreflect ssrbool.
@@ -43,7 +44,8 @@ Import ComputationalSoundness.
 
 Section Comparison.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
-Context (wfΣ : wf Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+Context (wfΣ : wf Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ).
+Let hHeads : DeclarativeNeutralInjectivity Σ := PCUICNormalComparisonInduction.comparison_neutral_injectivity hComp.
 Let hQuot : QuotReductRetyping Σ := quot_reduct_retyping wfΣ hNorm hInj hHeads.
 (** Neither residual premise of the reduction layer is assumed here.  The
     irrelevant iota guard is discharged by the same induction that proves
@@ -5682,12 +5684,22 @@ Proof.
       exact (comp_irrelevant_iota_guard d h1 h2
         (normal_derivation_comp_comparison_sound h1).1 IHh1 IHh2
         (normal_case_guard_comparison _ _ _ _ e)). }
+  (* an identity coercion, at a movable or an equal instance *)
+  all: try (match goal with |- (forall T, typing Σ ?Γ (tUpI _ _ _ _ _) T -> typing Σ ?Γ _ T) × _ => idtac end;
+    refine (_, IHh); intros T ht;
+    exact (PCUICCovariantPush.upI_refl_typed_iota wfΣ hNorm hInj hComp d e ht)).
   all: intros T ht.
   (* a projected field: the constructor's own walk types it *)
   1: eapply (projected_field_retyping wfΣ hNorm hInj); eassumption.
   (* the quotient reducts: the retyping statement *)
   1: eapply (fst hQuot); [| | | | | |exact ht]; [| | | |eassumption|]; eassumption.
-  eapply (snd hQuot); [| | | | | | |exact ht]; [| | | |eassumption| |]; eassumption.
+  1: eapply (snd hQuot); [| | | | | | |exact ht]; [| | | |eassumption| |]; eassumption.
+  (* the covariant pushes: the push lemmas retype the reducts *)
+  1:{ rewrite -(firstn_skipn mdecl.(ind_npars) cargs) in ht.
+      assert (hl : #|firstn mdecl.(ind_npars) cargs| = mdecl.(ind_npars)) by (rewrite length_firstn; lia).
+      exact (PCUICCovariantPush.construct_push_typed wfΣ hNorm hInj hComp d hl ht). }
+  1: exact (PCUICCovariantPush.upI_upI_typed wfΣ hNorm hInj hComp d e ht).
+  exact (PCUICCovariantCasePush.case_push_typed wfΣ hNorm hInj hComp d e0 ht).
 Qed.
 
 (** Equal computational forms imply conversion at the common assigned

@@ -17152,7 +17152,8 @@ Decision to review: like 179.3, the lemmas take
 case_push_typed` lists only the primitive-type axioms of the standard
 library.
 
-## 180. Phase 2: the weak head of the coercion node (decided, to review)
+## 180. Phase 2: the weak head of the coercion node (decided, to review) (RULED 2026-11-15)
+Ruling (user, 2026-11-15): "go with 180 and 183"
 
 Implements part of 167.7 in `PCUICDeepNormal.v`, with soundness in
 `PCUICComputationalNormalSound.v` and determinism in
@@ -17420,7 +17421,8 @@ Agreement with MetaLean under (a'):
   scrutinee at `u` instead), and is already ruled in 167; (a') adds none.
 - Inductive types: unchanged by (a'); agreement as in 167.
 
-## 183. Statements changed by the masked erasure of note 182 (a') (decided, to review, 2026-11-15)
+## 183. Statements changed by the masked erasure of note 182 (a') (decided, to review, 2026-11-15) (RULED 2026-11-15)
+Ruling (user, 2026-11-15): "go with 180 and 183"
 
 Implements the ruling on 182 (option a'). The erasure `ea` is unchanged (it
 still serves the spec and the option E movability test). A separate
@@ -17446,7 +17448,8 @@ step of `a` is matched by an erased step of `cov_mask a` up to the mask
 (`cov_mask_step`), so steps from equal masks reach equal masks
 (`cov_mask_step_unique`).
 
-### 183.1 Changed statements (old / new)
+### 183.1 Changed statements (old / new) (RULED 2026-11-15)
+Ruling (user, 2026-11-15): "go with 180 and 183"
 
 1. `dn_upI_construct` (PCUICDeepNormal.v) gains the premise
    `ind_cov i mdecl idecl = Some cv` (typing carries it through
@@ -17477,7 +17480,8 @@ step of `a` is matched by an erased step of `cov_mask a` up to the mask
    for a stuck coercion `tUpI` (value form `dn_whnf_upI`, whose erasure is
    its body's).
 
-### 183.2 Not done (open)
+### 183.2 Not done (open) (RULED 2026-11-15)
+Ruling (user, 2026-11-15): "go with 180 and 183"
 
 - PCUICErasureNormalDeterminism.v (5453 lines) still states
   `erasure_property` over `ea`; it must move to `cm` (hypotheses
@@ -17494,7 +17498,8 @@ step of `a` is matched by an erased step of `cov_mask a` up to the mask
   no proof yet, and two coercions at such a block do not compose (no
   step, no value form: such a term is stuck).
 
-### 183.3 `dn_upI_upI` restored
+### 183.3 `dn_upI_upI` restored (RULED 2026-11-15)
+Ruling (user, 2026-11-15): "go with 180 and 183"
 
 `dn_upI_upI Γ i u0 u1 u2 cargs0 cargs1 t mdecl idecl cv`: premises
 `declared_inductive Σ i mdecl idecl` and `ind_var i mdecl idecl = Some cv`;
@@ -17504,7 +17509,8 @@ a coercion over a coercion). Soundness carries the reduct's typing as a
 residual, discharged by `upI_upI_typed` once hComp is threaded (181
 item 3); the erasure is unchanged by the step.
 
-## 184. The identity coercion residual at a non-movable covariant block (open, 2026-11-15)
+## 184. The identity coercion residual at a non-movable covariant block (open, 2026-11-15) (RULED 2026-11-15: option a)
+Ruling (user, 2026-11-15): "ok a for 184"
 
 Threading hComp (181 item 3) into `normal_derivation_comp_residuals`
 (PCUICComputationalNormalComparison.v) must discharge the typing residual
@@ -17544,4 +17550,40 @@ which require `ind_movable`) must be replaced at `ind_var = None` by
 `conv_Ind` from `cmp_universe_instance (eq_universe Σ) u u'` (read off
 `normal_instance` equality) and the conversion of the walked arguments.
 No counterexample found.
+
+Status update (2026-11-15, later): the refl half is done, in
+`PCUICCovariantPush.v`, by a direct conversion route rather than the
+normal-form route above (no hComp needed):
+- `upA_refl_conv`: `tUpA (tProd na sA sB A (tSort k)) K g` converts to
+  `g` when `eq_sort k K` (eta, `conv_upA_beta`, `conv_up_refl`).
+- `up_entry_refl_conv`, `up_tel_refl_conv`, `ind_up_args_refl_conv`: at
+  `cmp_universe_instance (eq_universe Σ) u u'` the walked arguments
+  `ind_up_args mdecl idecl u u' A` convert to `A` along the telescope.
+- `upI_refl_typed_eq`: `cmp_universe_instance (eq_universe Σ) u u' ->
+  typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T` (through
+  `conv_Ind`).
+- `upI_refl_typed_iota` (in section `IrrPush`, takes hComp through
+  `upI_refl_typed`): `declared_inductive Σ i mdecl idecl ->
+  iota_instance_eqb Σ i mdecl idecl u u' = true -> typing Σ Γ (tUpI i u u'
+  args t) T -> typing Σ Γ t T`, by splitting on `ind_var`. This
+  discharges the `dn_upI_refl` residual.
+Not done: the `ind_var = None` analogue of `upI_upI_typed`. No residual
+needs it (`dn_upI_upI` requires `ind_var = Some`), so a coercion over a
+coercion at such a block stays stuck, as before. No counterexample found.
+
+## 185. Comparison section takes hComp instead of hHeads (decided, to review, 2026-11-15)
+
+Implements 181 item 3. In `PCUICComputationalNormalComparison.v`, section
+`Comparison`:
+- old: `Context ... (hHeads : DeclarativeNeutralInjectivity Σ).`
+- new: `Context ... (hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ).`
+  with `Let hHeads := comparison_neutral_injectivity hComp`.
+Every lemma of the section that used `hHeads` now takes `hComp` in its
+place (the record contains `hHeads` as its first field, plus
+`CoinductiveConstructorInjectivity`), notably
+`normal_derivation_comp_residuals` and `comp_deep_normal_comparison_sound`.
+The residuals of `dn_upI_construct`, `dn_upI_refl`, `dn_upI_upI` and
+`dn_upI_case` are discharged by `construct_push_typed`,
+`upI_refl_typed_iota`, `upI_upI_typed` and `case_push_typed`. Callers are
+updated to pass `hComp` (see the commit log for the list).
 

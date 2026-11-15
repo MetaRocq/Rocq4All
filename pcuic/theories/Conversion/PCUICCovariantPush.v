@@ -1677,6 +1677,158 @@ Proof.
 Qed.
 
 
+(** An arity lift between equal sorts is the identity: by eta, the lifted
+    family applied to the bound variable is a lift between equal sorts
+    ([conv_upA_beta], then [conv_up_refl]). *)
+Lemma upA_refl_conv {Γ na sA sB A k K g X} :
+  Σ ;;; Γ |- tUpA (tProd na sA sB A (tSort k)) K g : X ->
+  eq_sort Σ k K ->
+  convSpec0 typing Σ Γ (tUpA (tProd na sA sB A (tSort k)) K g) g (tProd na sA sB A (tSort k)).
+Proof.
+  intros hx ek.
+  destruct (PCUICAlphaAdmissible.inversion_tUpA hx)
+    as (na1 & sA1 & sB1 & A1 & B1 & s1 & sT & sU & e & hg & hT & hc & ws & le & hU).
+  injection e as <- <- <- <- <-. cbn in hc. injection hc as <-.
+  pose proof (h2 := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT eq_refl
+                      (PCUICTyping.typing_tUpA_relevant hx) ws le hU).
+  cbn [PCUICAst.arity_up PCUICAst.arity_up_sort] in h2, hU.
+  destruct (PCUICAlphaAdmissible.inversion_tProd hT) as [hjA hB].
+  pose proof (wfΓ1 := typing_wf_local hB).
+  pose proof (wk := typing_sort_wf wfΣ hB).
+  pose proof (hS := type_Sort Σ _ k wfΓ1 wk).
+  pose proof (esB := sort_of_type_compare wfΣ hNorm hInj hS hB).
+  assert (esB' : eq_sort Σ sB (Sort.super K)).
+  { etransitivity; [symmetry; exact esB|exact (compare_sort_super' ek)]. }
+  pose proof (wD := typing_wf_sort wfΣ (vass_s_sorted hjA)).
+  assert (cK : convSpec0 typing Σ (Γ ,, vass na sA A) (tSort k) (tSort K) (tSort sB)).
+  { eapply PCUICAlphaAdmissible.conv_retarget; [|exact hB].
+    exact (conv_Sort typing Σ _ _ _ wfΓ1 wk ws ek). }
+  pose proof (cP := conv_Prod typing Σ Γ na na A A (tSort k) (tSort K) sA sA sB (Sort.super K)
+                eq_refl (eq_sort_refl sA) wD esB' (wf_sort_super' ws) hjA
+                (conv_Refl typing Σ Γ _ _ (vass_s_sorted hjA)) cK).
+  pose proof (cP' := PCUICAlphaAdmissible.conv_retarget cP hT).
+  pose proof (hy := type_Conv _ _ _ _ _ _ h2 hT (conv_Sym typing Σ Γ _ _ _ cP')).
+  eapply conv_η_fun; [exact hjA|exact hB|exact hy|exact hg|].
+  pose proof (hRel := type_Rel Σ _ 0 (vass na sA A) wfΓ1 eq_refl). cbn in hRel.
+  pose proof (hcl1 := typing_closed_context hRel).
+  pose proof (wy := weakening Σ Γ [vass na sA A] _ _ wfΣ wfΓ1 hy). cbn in wy.
+  pose proof (wg := weakening Σ Γ [vass na sA A] _ _ wfΣ wfΓ1 hg). cbn in wg.
+  pose proof (sJ := weakening_typing (wfΣ := wfΣ) (Γ := Γ) (Γ' := [vass na sA A])
+                      (Γ'' := [vass na sA A]) wfΓ1 hB). cbn in sJ.
+  pose proof (jL := (All_local_env_tip (typing_wf_local sJ)).2).
+  pose proof (hY := type_App _ _ _ _ _ _ _ _ _ jL sJ wg hRel). cbn in hY.
+  pose proof (hup := type_Up _ _ _ _ _ hY ws le).
+  pose proof (hr := type_Conv _ _ _ _ _ _ hup hS
+                      (conv_Sort typing Σ _ _ _ wfΓ1 ws wk ltac:(symmetry; exact ek))).
+  pose proof (b1 := conv_upA_beta typing Σ _ na sA sB _ (tSort k) na sA sB _ (tSort k) k K
+                      _ (tRel 0) jL sJ hRel eq_refl wy hr).
+  cbn in b1 |- *.
+  pose proof (u1 := PCUICAlphaAdmissible.conv_retarget (conv_up_refl typing Σ _ _ _ _ hY ws ek) hr).
+  eapply conv_Trans; [exact hcl1|exact b1|exact u1].
+Qed.
+
+(** One entry of the walk between equal instances is convertible to the
+    argument it coerces. *)
+Lemma up_entry_refl_conv {Γ u u' ty ss a X} :
+  cmp_universe_instance (eq_universe Σ) u u' ->
+  Σ ;;; Γ |- up_entry ty@[u] ty@[u'] (subst0 ss ty@[u]) a : X ->
+  convSpec0 typing Σ Γ (up_entry ty@[u] ty@[u'] (subst0 ss ty@[u]) a) a X.
+Proof.
+  intros hcmp hx.
+  rw !PCUICAlphaCase.up_entry_inst in hx |- *.
+  destruct (ea ty) eqn:E.
+  all: try solve [exact (conv_Refl typing Σ Γ _ _ hx)].
+  - (* a sort entry *)
+    destruct (inversion_tUp hx) as (hA & ws' & le).
+    eapply PCUICAlphaAdmissible.conv_retarget; [|exact hx].
+    exact (conv_up_refl typing Σ Γ _ _ _ hA ws' ltac:(now eapply (PCUICUnivSubstitutionConv.eq_sort_SubstUnivPreserving _))).
+  - (* an arity entry *)
+    match goal with |- context [match ?D with _ => _ end] => destruct D end.
+    all: try solve [exact (conv_Refl typing Σ Γ _ _ hx)].
+    match goal with |- context [match ?B with _ => _ end] => destruct B end.
+    all: try solve [exact (conv_Refl typing Σ Γ _ _ hx)].
+    destruct (PCUICAlphaAdmissible.inversion_tUpA hx)
+      as (xna & xsA & xsB & xA & xB & xs & xsT & xsU & eT & hf & hT & hc & ws & le & hU).
+    destruct ty; cbn in E; try discriminate E.
+    all: try solve [cbn in eT; discriminate eT].
+    injection E as _ _ _ eD eB.
+    rename ty2 into B.
+    cbn in eT. injection eT as _ _ _ _ eB1. subst xB.
+    destruct B; cbn in eB; try discriminate eB.
+    all: try solve [cbn in hc; discriminate hc].
+    injection eB as <-. cbn in hx |- *.
+    eapply PCUICAlphaAdmissible.conv_retarget; [|exact hx].
+    exact (upA_refl_conv hx ltac:(now eapply (PCUICUnivSubstitutionConv.eq_sort_SubstUnivPreserving _))).
+Qed.
+
+(** The walk between equal instances: each coerced argument is convertible
+    to the argument it coerces. *)
+Lemma up_tel_refl_conv {Γ u u'} (hcmp : cmp_universe_instance (eq_universe Σ) u u') (tel : context) :
+  All (fun d => decl_body d = None) tel ->
+  forall (s sA args : list term),
+    ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel@[u]) ->
+    ctx_inst (typing Σ) Γ (up_tel tel@[u] tel@[u'] s args) (subst_telescope sA 0 tel@[u']) ->
+    conv_ctx_inst (fun Γ t u A => convSpec0 typing Σ Γ t u A) Γ
+      (up_tel tel@[u] tel@[u'] s args) args (subst_telescope sA 0 tel@[u']).
+Proof.
+  induction tel as [|d tel0 ih]; intros hnl s sA args hl hA.
+  - cbn in hl |- *. depelim hl. cbn. constructor.
+  - depelim hnl.
+    destruct d as [na [b|] ty sd]; cbn in e; [discriminate|].
+    rw !subst_instance_context_cons in hl hA |- *.
+    rw !subst_telescope_cons in hl.
+    depelim hl.
+    cbn [up_tel decl_type subst_instance subst_instance_decl map_decl] in hA |- *.
+    rw !subst_telescope_cons in hA |- *.
+    depelim hA.
+    cbn in t0, t1 |- *.
+    set (x := up_entry ty@[u] ty@[u'] (subst0 s ty@[u]) i) in *.
+    pose proof (cx := up_entry_refl_conv (ss := s) (a := i) hcmp t1).
+    rw -(subst_app_telescope [i] s 0 tel0@[u]) in hl.
+    rw -(subst_app_telescope [x] sA 0 tel0@[u']) in hA.
+    constructor; [exact cx|].
+    rw -(subst_app_telescope [x] sA 0 tel0@[u']).
+    exact (ih hnl _ _ _ hl hA).
+Qed.
+
+Lemma ind_up_args_refl_conv {Γ i mdecl idecl v u u' A} :
+  ind_cov i mdecl idecl = Some v ->
+  cmp_universe_instance (eq_universe Σ) u u' ->
+  ctx_inst (typing Σ) Γ A (List.rev (ind_telescope mdecl idecl u)) ->
+  ctx_inst (typing Σ) Γ (ind_up_args mdecl idecl u u' A) (List.rev (ind_telescope mdecl idecl u')) ->
+  conv_ctx_inst (fun Γ t u A => convSpec0 typing Σ Γ t u A) Γ
+    (ind_up_args mdecl idecl u u' A) A (List.rev (ind_telescope mdecl idecl u')).
+Proof.
+  intros hv hcmp hl hA.
+  unfold ind_up_args, ind_telescope in *.
+  rewrite !rev_subst_instance in hl hA |- *.
+  pose proof (h := up_tel_refl_conv (Γ := Γ) hcmp
+                (List.rev (ind_params mdecl ,,, ind_indices idecl))
+                (PCUICAlphaCase.ind_cov_no_lets hv) [] [] A).
+  rewrite !subst_telescope_empty in h.
+  exact (h hl hA).
+Qed.
+
+(** A coercion between equal instances is the identity on typing. *)
+Lemma upI_refl_typed_eq {Γ i u u' args t T} :
+  cmp_universe_instance (eq_universe Σ) u u' ->
+  typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T.
+Proof.
+  intros eu h.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (md & id & vc & s & hd & hc & cu & cu' & hcov & ht & hargs & htgt & hU).
+  pose proof (wfΓ := typing_wf_local ht).
+  destruct (PCUICAlphaAdmissible.inversion_tInd htgt) as (md2 & id2 & _ & hd2 & _ & hA').
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd2)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)) as [e0 e1].
+  subst md2 id2.
+  pose proof (cc := ind_up_args_refl_conv hc eu hargs hA').
+  assert (eu' : cmp_universe_instance (eq_universe Σ) u' u) by (symmetry; exact eu).
+  pose proof (cI := conv_Ind _ _ _ _ _ _ _ _ _ _ wfΓ hd cu' cu eu' cc).
+  exact (chain_retype wfΣ (chain_trans (chain_sym (chain_of_conv cI)) (typing_unique wfΣ _ _ _ _ hU h)) ht).
+Qed.
+
+
 Lemma cov_fields_no_let own i mdecl (tel : context) : forall k,
   cov_fields_ok own i mdecl k tel = true -> context_assumptions tel = #|tel|.
 Proof.
@@ -2256,6 +2408,33 @@ Proof.
   pose proof (chain_retype wfΣ ch hN) as hN'.
   exact (chain_retype wfΣ (typing_unique wfΣ _ _ _ _ hU2 h) hN').
 Qed.
+
+
+(** The identity coercion of [dn_upI_refl], at any covariant block: with a
+    movable variance by [upI_refl_typed], otherwise the instances are equal
+    and [upI_refl_typed_eq] applies (TO_REVIEW note 184). *)
+Lemma upI_refl_typed_iota {Γ i mdecl idecl u u' args t T} :
+  declared_inductive Σ i mdecl idecl ->
+  iota_instance_eqb Σ i mdecl idecl u u' = true ->
+  typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T.
+Proof.
+  intros hd e h.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (md0 & id0 & vc & s & hd0 & hc & _ & _ & hcov & _).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1].
+  subst md0 id0.
+  destruct (ind_var i mdecl idecl) as [v|] eqn:hv.
+  - assert (evc : v = vc).
+    { pose proof (ind_cov_variance _ _ _ _ hc) as ev. unfold ind_var in hv.
+      destruct (ind_movable i mdecl idecl); [|discriminate]. congruence. }
+    subst vc.
+    pose proof (hl := proj1 (cmp_universe_instance_cov_length _ _ _ _ hcov)).
+    exact (upI_refl_typed hd hv
+      (PCUICComputationalNormalSound.ComputationalSoundness.iota_instance_eqb_variance hc hl e) h).
+  - unfold iota_instance_eqb in e. rewrite hv in e.
+    exact (upI_refl_typed_eq (proj1 (normal_instance_eqb_spec _ _ _) e) h).
+Qed.
+
 
 End IrrPush.
 
