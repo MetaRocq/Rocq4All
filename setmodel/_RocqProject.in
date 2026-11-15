@@ -360,6 +360,7 @@ theories/ModelNestedTauNewInd.v
 theories/ModelNestedTauCert.v
 theories/ModelTypedOccurrences.v
 theories/ModelNestedNormBlock.v
+theories/NestedMvpNormPassOn.v
 theories/ModelNestedZetaBlock.v
 theories/ModelNestedEnv.v
 theories/ModelNestedEnvTests.v
