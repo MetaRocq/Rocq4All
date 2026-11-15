@@ -17490,5 +17490,16 @@ step of `a` is matched by an erased step of `cov_mask a` up to the mask
 - Covariant non-movable blocks (`ind_var = None`, `ind_cov = Some v`,
   possible since `ctor_cov` admits fields whose erased type is a sort that
   `ctor_movable` rejects): `upI_refl_typed` and `upI_upI_typed` need
-  `ind_var = Some v`, so the `dn_upI_refl` residual at such a block and a
-  `dn_upI_upI` there have no proof yet. `dn_upI_upI` is not restored.
+  `ind_var = Some v`, so the `dn_upI_refl` residual at such a block has
+  no proof yet, and two coercions at such a block do not compose (no
+  step, no value form: such a term is stuck).
+
+### 183.3 `dn_upI_upI` restored
+
+`dn_upI_upI Γ i u0 u1 u2 cargs0 cargs1 t mdecl idecl cv`: premises
+`declared_inductive Σ i mdecl idecl` and `ind_var i mdecl idecl = Some cv`;
+step `tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t) ~> tUpI i u0 u2 cargs0 t`
+([conv_upI_upI]). Determinism needs no new case (no other rule applies to
+a coercion over a coercion). Soundness carries the reduct's typing as a
+residual, discharged by `upI_upI_typed` once hComp is threaded (181
+item 3); the erasure is unchanged by the step.

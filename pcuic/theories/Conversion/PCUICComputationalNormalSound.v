@@ -1643,6 +1643,9 @@ Fixpoint elementary_reduction {cf : checker_flags} {gc : GuardChecker} {Σ : glo
                 (skipn mdecl.(ind_npars) cargs))) T
   | dn_upI_refl Γ i u u' args t mdecl idecl _ _ _ _ =>
       forall T, typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T
+  | dn_upI_upI Γ i u u' u'' args args' t mdecl idecl v _ _ =>
+      forall T, typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
+        typing Σ Γ (tUpI i u u'' args t) T
   | dn_upI_case Γ ci p c brs u u' args mdecl idecl v _ _ _ _ _ =>
       forall T, typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T -> typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
           (case_down_branches ci mdecl idecl u u' args brs)) T
@@ -1815,6 +1818,9 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
                 (skipn mdecl.(ind_npars) cargs))) T
   | dn_upI_refl Γ i u u' args t mdecl idecl _ _ h1 _ =>
       (forall T, typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T) × comp_residuals h1
+  | dn_upI_upI Γ i u u' u'' args args' t mdecl idecl v _ _ =>
+      forall T, typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
+        typing Σ Γ (tUpI i u u'' args t) T
   | dn_upI_case Γ ci p c brs u u' args mdecl idecl v _ _ _ _ _ =>
       forall T, typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T -> typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
           (case_down_branches ci mdecl idecl u u' args brs)) T
@@ -2126,6 +2132,7 @@ Proof.
     destruct (cmp_universe_instance_cov_length _ _ _ _ hc) as [l1 _].
     eapply conv_upI_refl; [eassumption|exact hv| |exact ht|exact hr].
     eapply iota_instance_eqb_variance; [exact hv|exact l1|eassumption].
+  - intros hre Ty ht. eapply conv_upI_upI; [exact ht|exact (hre Ty ht)].
   - intros hre Ty ht.
     eapply conv_upI_case; [eassumption|eassumption|exact ht|exact (hre Ty ht)].
 Qed.

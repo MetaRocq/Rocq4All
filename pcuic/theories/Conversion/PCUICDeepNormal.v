@@ -923,8 +923,8 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 (** The covariant coercion node (TO_REVIEW note 167.7): the body reduces in
     place under the node, as under an arity lift. *)
 | dn_step_upI Γ i u u' args t t' :
-    (* A coercion over a coercion does not step yet; composing them
-       ([conv_upI_upI]) is open (TO_REVIEW note 181). *)
+    (* A coercion over a constructor or a coercion steps by
+       [dn_upI_construct] or [dn_upI_upI] instead. *)
     upI_stuck_body t = true ->
     normal_derivation (nj_step Γ t t') ->
     normal_derivation (nj_step Γ (tUpI i u u' args t) (tUpI i u u' args t'))
@@ -946,6 +946,12 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     iota_instance_eqb Σ i mdecl idecl u u' = true ->
     normal_derivation (nj_whnf Γ t) -> upI_stuck_body t = true ->
     normal_derivation (nj_step Γ (tUpI i u u' args t) t)
+(* Two coercions at a movable block compose ([conv_upI_upI]). *)
+| dn_upI_upI Γ i u0 u1 u2 cargs0 cargs1 t mdecl idecl cv :
+    declared_inductive Σ i mdecl idecl ->
+    ind_var i mdecl idecl = Some cv ->
+    normal_derivation (nj_step Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t))
+      (tUpI i u0 u2 cargs0 t))
 (* A match on a coercion of a relevant block matches on the body at the
    source instance ([conv_upI_case]). *)
 | dn_upI_case Γ ci p c brs u u' args mdecl idecl cov :
