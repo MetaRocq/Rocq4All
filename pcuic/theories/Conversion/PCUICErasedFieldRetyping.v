@@ -1069,6 +1069,84 @@ Qed.
 Definition field_literal (ty : term) : Prop :=
   forall na a b A B f x, up_core ty = tApp na a b A B f x -> ea x = x.
 
+(** One entry of a field telescope: its readings at the two parameter
+    lists and instances are related by a chain (note 186.5). *)
+Lemma field_entry_chain {Γ own i mdecl idecl u u'} {ps ps' : list term} :
+  declared_inductive Σ i mdecl idecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  #|ps| = #|mdecl.(ind_params)| -> #|ps'| = #|mdecl.(ind_params)| ->
+  (forall m l, option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) m) = Some (tSort l) ->
+     Chain Σ Γ (nth m ps (tRel 0)) (nth m ps' (tRel 0))) ->
+  (forall m n0 a0 b0 j l,
+     option_map (fun d => ea d.(decl_type)) (nth_error mdecl.(ind_params) m)
+       = Some (tProd n0 a0 b0 (tRel j) (tSort l)) ->
+     forall x0 n1 a1 b1 A1 B1 S1 n2 a2 b2 A2 B2 S2,
+     typing Σ Γ (tApp n1 a1 b1 A1 B1 (nth m ps (tRel 0)) x0) (tSort S1) ->
+     typing Σ Γ (tApp n2 a2 b2 A2 B2 (nth m ps' (tRel 0)) x0) (tSort S2) ->
+     Chain Σ Γ (tApp n1 a1 b1 A1 B1 (nth m ps (tRel 0)) x0)
+       (tApp n2 a2 b2 A2 B2 (nth m ps' (tRel 0)) x0)) ->
+  (own = true ->
+     (own_params mdecl idecl = true) ×
+     ctx_inst (typing Σ) Γ (List.rev ps) (List.rev (subst_instance u mdecl.(ind_params))) ×
+     ctx_inst (typing Σ) Γ (List.rev ps') (List.rev (subst_instance u' mdecl.(ind_params))) ×
+     Chain Σ Γ (tInd i u (List.rev ps)) (tInd i u' (List.rev ps'))) ->
+  forall fs ty S1 S2,
+  field_ok own i mdecl #|fs| ty = true -> field_literal ty ->
+  typing Σ Γ (subst0 (fs ++ ps) ty@[u]) (tSort S1) ->
+  typing Σ Γ (subst0 (fs ++ ps') ty@[u']) (tSort S2) ->
+  Chain Σ Γ (subst0 (fs ++ ps) ty@[u]) (subst0 (fs ++ ps') ty@[u']).
+Proof.
+  intros hdecl cu cu' hl hl' hsort harity hown fs ty S1 S2 hd f hT1 hT2.
+    unfold field_ok in hd.
+    destruct (first_order #|fs| (ea ty)) eqn:hfo; [|
+      destruct (arity_field_ok mdecl #|fs| ty) eqn:har; [|cbn in hd]].
+    + exact (field_chain_atom hT1 hT2 hfo).
+    + destruct (arity_field_ok_inv _ _ _ har)
+        as (n & a & b & A & B & jP & x & n0 & a0 & b0 & j & l & E & hfx & hle & hp & hjl).
+      destruct (shape_app hT1 _ _ _ _ _ _ _ E)
+        as (na1 & sa1 & sb1 & A1 & B1 & f1 & x1 & ec & ef & ex).
+      pose proof (f _ _ _ _ _ _ _ ec) as elit.
+      rewrite elit in ex. subst x.
+      pose proof (option_map_nth_lt _ _ _ _ hp) as hlt.
+      refine (field_chain_arity _ _ _ _ _ _ _ jP hT1 hT2 ec ef hle ltac:(lia) ltac:(lia)
+                elit hfx _).
+      exact (harity _ _ _ _ _ _ hp).
+    + destruct (ea ty) eqn:E.
+      all: try solve [apply andb_true_iff in hd as [_ hoc]; discriminate hoc].
+      * apply andb_true_iff in hd as [hle hp]. apply Nat.leb_le in hle.
+        destruct (option_map (fun d => ea (decl_type d)) (nth_error (ind_params mdecl) (n - #|fs|)))
+          as [e0|] eqn:hp'; [|discriminate hp].
+        destruct e0; try discriminate hp.
+        pose proof (option_map_nth_lt _ _ _ _ hp') as hlt.
+        exact (field_chain_var n hT1 hT2 E hle ltac:(lia) ltac:(lia) (hsort _ _ hp')).
+      * apply andb_true_iff in hd as [ho hd]. cbn in hd.
+        apply andb_true_iff in hd as [hd hr]. apply andb_true_iff in hd as [hj hu].
+        apply eqb_eq in hj. apply eqb_eq in hu. subst ind ui.
+        destruct (hown ho) as [hop [hps [hps' chown]]].
+        destruct (shape_ind hT1 _ _ _ E) as [args0 [ec em]]. subst args.
+        refine (field_chain_of_core hT1 hT2 _).
+        destruct (along_typed _ _ _ _ _ _ hT1) as [R1 hc1].
+        destruct (along_typed _ _ _ _ _ _ hT2) as [R2 hc2].
+        rewrite ec in hc1, hc2 |- *.
+        set (X := Instance.of_level_instance (abstract_instance (ind_universes mdecl))) in *.
+        change (typing Σ Γ (tInd i (subst_instance u X)
+          (map (subst0 (fs ++ ps)) (map (subst_instance u) args0))) (tSort R1)) in hc1.
+        change (typing Σ Γ (tInd i (subst_instance u' X)
+          (map (subst0 (fs ++ ps')) (map (subst_instance u') args0))) (tSort R2)) in hc2.
+        change (Chain Σ Γ (tInd i (subst_instance u X)
+          (map (subst0 (fs ++ ps)) (map (subst_instance u) args0)))
+          (tInd i (subst_instance u' X)
+          (map (subst0 (fs ++ ps')) (map (subst_instance u') args0)))).
+        unfold X in *. rewrite (PCUICUnivSubstitutionConv.subst_instance_id_mdecl Σ u mdecl cu) in hc1 |- *.
+        rewrite (PCUICUnivSubstitutionConv.subst_instance_id_mdecl Σ u' mdecl cu') in hc2 |- *.
+        rewrite !map_map in hc1, hc2 |- *.
+        pose proof (own_core_conv hdecl hop hl hr hps hc1) as c1.
+        pose proof (own_core_conv hdecl hop hl' hr hps' hc2) as c2.
+        exact (chain_trans (chain_of_conv c1)
+                 (chain_trans chown (chain_sym (chain_of_conv c2)))).
+Qed.
+
 Lemma fields_retype {Γ own i mdecl idecl u u'} {ps ps' : list term} :
   declared_inductive Σ i mdecl idecl ->
   consistent_instance_ext Σ mdecl.(ind_universes) u ->
@@ -1119,53 +1197,7 @@ Proof.
         constructor; [exact ht2|].
         rewrite -(subst_app_telescope [_] (fs ++ ps') 0).
         exact (ih (i0 :: fs) inst hok hlit hwf' hc). }
-    unfold field_ok in hd.
-    destruct (first_order #|fs| (ea ty)) eqn:hfo; [|
-      destruct (arity_field_ok mdecl #|fs| ty) eqn:har; [|cbn in hd]].
-    + exact (field_chain_atom hT1 hT2 hfo).
-    + destruct (arity_field_ok_inv _ _ _ har)
-        as (n & a & b & A & B & jP & x & n0 & a0 & b0 & j & l & E & hfx & hle & hp & hjl).
-      destruct (shape_app hT1 _ _ _ _ _ _ _ E)
-        as (na1 & sa1 & sb1 & A1 & B1 & f1 & x1 & ec & ef & ex).
-      pose proof (f _ _ _ _ _ _ _ ec) as elit.
-      rewrite elit in ex. subst x.
-      pose proof (option_map_nth_lt _ _ _ _ hp) as hlt.
-      refine (field_chain_arity _ _ _ _ _ _ _ jP hT1 hT2 ec ef hle ltac:(lia) ltac:(lia)
-                elit hfx _).
-      exact (harity _ _ _ _ _ _ hp).
-    + destruct (ea ty) eqn:E.
-      all: try solve [apply andb_true_iff in hd as [_ hoc]; discriminate hoc].
-      * apply andb_true_iff in hd as [hle hp]. apply Nat.leb_le in hle.
-        destruct (option_map (fun d => ea (decl_type d)) (nth_error (ind_params mdecl) (n - #|fs|)))
-          as [e0|] eqn:hp'; [|discriminate hp].
-        destruct e0; try discriminate hp.
-        pose proof (option_map_nth_lt _ _ _ _ hp') as hlt.
-        exact (field_chain_var n hT1 hT2 E hle ltac:(lia) ltac:(lia) (hsort _ _ hp')).
-      * apply andb_true_iff in hd as [ho hd]. cbn in hd.
-        apply andb_true_iff in hd as [hd hr]. apply andb_true_iff in hd as [hj hu].
-        apply eqb_eq in hj. apply eqb_eq in hu. subst ind ui.
-        destruct (hown ho) as [hop [hps [hps' chown]]].
-        destruct (shape_ind hT1 _ _ _ E) as [args0 [ec em]]. subst args.
-        refine (field_chain_of_core hT1 hT2 _).
-        destruct (along_typed _ _ _ _ _ _ hT1) as [R1 hc1].
-        destruct (along_typed _ _ _ _ _ _ hT2) as [R2 hc2].
-        rewrite ec in hc1, hc2 |- *.
-        set (X := Instance.of_level_instance (abstract_instance (ind_universes mdecl))) in *.
-        change (typing Σ Γ (tInd i (subst_instance u X)
-          (map (subst0 (fs ++ ps)) (map (subst_instance u) args0))) (tSort R1)) in hc1.
-        change (typing Σ Γ (tInd i (subst_instance u' X)
-          (map (subst0 (fs ++ ps')) (map (subst_instance u') args0))) (tSort R2)) in hc2.
-        change (Chain Σ Γ (tInd i (subst_instance u X)
-          (map (subst0 (fs ++ ps)) (map (subst_instance u) args0)))
-          (tInd i (subst_instance u' X)
-          (map (subst0 (fs ++ ps')) (map (subst_instance u') args0)))).
-        unfold X in *. rewrite (PCUICUnivSubstitutionConv.subst_instance_id_mdecl Σ u mdecl cu) in hc1 |- *.
-        rewrite (PCUICUnivSubstitutionConv.subst_instance_id_mdecl Σ u' mdecl cu') in hc2 |- *.
-        rewrite !map_map in hc1, hc2 |- *.
-        pose proof (own_core_conv hdecl hop hl hr hps hc1) as c1.
-        pose proof (own_core_conv hdecl hop hl' hr hps' hc2) as c2.
-        exact (chain_trans (chain_of_conv c1)
-                 (chain_trans chown (chain_sym (chain_of_conv c2)))).
+    exact (field_entry_chain hdecl cu cu' hl hl' hsort harity hown fs ty S1 S2 hd f hT1 hT2).
 Qed.
 
 (** ** The argument of an arity field is literal *)

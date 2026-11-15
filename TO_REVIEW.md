@@ -17683,3 +17683,63 @@ instances differ at Irrelevant positions; the field arguments live in
 `cstr_telescope` at different instances and need a `tel_rel` between the
 two readings (a field walk like `ctor_align_parts`). No statement change is
 expected.
+
+### 186.5 The variance branch of 186.4 is proved; how, and what was restated (decided, to review, 2026-11-15)
+186.4 is true, but not by the planned route. A `tel_rel` between the two
+full readings `cstr_telescope i md cd u` and `cstr_telescope i md cd u0` is
+false in general: typing does not validate `ind_variance`, so a parameter
+entry `tSort l` with `l` at an Irrelevant position reads `tSort l@[u]` and
+`tSort l@[u0]` with no Chain between them. The parameters of the two nodes
+are only `args_chain` related. The fields still agree, so the proof skips
+the parameter prefix and walks the fields only. No root statement,
+assumption or rule changes.
+
+Restated (internal to ENDet):
+1. `erasure_property`, clause `nj_args Γ args Δ n`. Old: `forall Γ' args' Δ'
+   m, erasure_move Γ Γ' -> All2 (args_agree Γ) args args' ->
+   certification_args_typing Γ args Δ -> certification_args_typing Γ' args'
+   Δ' -> tel_rel Γ Γ' Δ Δ' -> normal_derivation (nj_args Γ' args' Δ' m) ->
+   normal_form_eqb Σ n m = true`. New: the `tel_rel Γ Γ' Δ Δ'` premise
+   becomes `forall k, tel_skip Γ Γ' k args args' Δ Δ' -> ...` and the
+   conclusion `normal_form_eqb Σ (nf_skipn k n) (nf_skipn k m) = true`.
+   `tel_skip k` (new inductive) skips the first `k` entries without relating
+   them and then requires a `tel_rel`. Every old caller uses
+   `k = 0` with `tel_skip_base`, which gives back the old statement
+   (`args_rel_erasure`).
+2. `construct_ind_agree`. Old: `∑ l l', ind_injective_eq .. l l' +
+   ind_injective_irr .. l l'` with the node arguments existential. New: takes
+   `declared_constructor Σ (i, k) md id cd` and states both alternatives at
+   `l = firstn (context_assumptions md.(ind_params)) args ++
+   cstr_node_indices i md cd u args` (and the same for `args0`, `u0`),
+   which is what the irr branch needs to read the parameter Chains.
+3. `fields_retype` (PCUICErasedFieldRetyping.v): unchanged statement; its
+   per-entry Chain is factored out as the new lemma `field_entry_chain`.
+
+New lemmas in ENDet: `tel_skip` (inductive), `args_rel_erasure`,
+`fields_tel_rel` (a `tel_rel` between the field telescopes at `(fs ++ ps,
+u)` and `(fs' ++ ps', u')`, from the parameter Chains `hsort`/`harity`/
+`hown` of `fields_retype`), `tel_skip_prefix`, `ctor_tel_skip`,
+`ctor_fields_ok`, `ctor_skip_of_agree`. `normal_constructV_erasure` now ends
+in `Qed` (the temporary admit is gone).
+
+### 186.6 Masked matches in `neutral_case_erasure` (open)
+When `cov_case_masked` holds, the masked erasure of `tCase ci p c brs`
+drops `puinst`, `pparams` and `pindices`, but the normal form `nfCase`
+still records `normal_instance p.(puinst)` and the parameters' normal form,
+and `normal_form_eqb` compares them exactly. The scrutinee IH gives
+`nc = nc0` and a Chain between the scrutinee types `tInd ci u (pars ++ idx)`
+and `tInd ci u0 (pars0 ++ idx0)` (typing has no conversion rule, so these
+are exactly the predicates' instances and parameters). `chain_ind_agree`
+then gives either equal instances with convertible arguments (fine, by the
+completeness route of PROGRESS 31) or, at a movable block, instances
+related only by variance. In that second branch the two `normal_instance`s
+can differ at Irrelevant positions and `normal_form_eqb` is false, so the
+present `nj_neutral` IH (normal forms eqb plus a Chain of types) is too
+weak. I believe the branch cannot arise for neutral scrutinees (instances in
+the type of a neutral come only from unmasked syntax: context types, `tInd`,
+`tConst`, `tUpI`, unmasked annotations), but proving it needs either a new
+invariant in the `nj_neutral` clause (an internal restatement that I could
+not formulate yet) or masking the `nfCase` instance and parameters in the
+normal form, as `ctor_mask` does for constructors (a change to the
+comparison, so a STOP condition). Question: which of the two, or another
+route?
