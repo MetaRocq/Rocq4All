@@ -354,17 +354,20 @@ Definition whnf_mismatch Γ t :=
   head_mismatch Γ t + (∑ s s' A, (t = tUp s s' A) * head_mismatch Γ A)
   (* An arity lift is a value whatever its body is (note 89), while its erasure
      is the body's, which may still compute. *)
-  + ∑ T s' f, t = tUpA T s' f.
+  + (∑ T s' f, t = tUpA T s' f)
+  (* So is a stuck covariant coercion, whose erasure is its body's. *)
+  + ∑ i u u' args A, t = tUpI i u u' args A.
 
 Lemma whnf_progress Γ t e :
   whnf Σ Γ t -> erased_step Σ (erase_context Γ) (ea t) e -> whnf_mismatch Γ t.
 Proof.
   intros h hs. pose proof (es_not_value_former _ _ _ _ hs) as hv.
   depelim h; cbn in hv; try discriminate hv.
-  - left. left. exact (whne_progress _ _ _ h hs).
+  - left. left. left. exact (whne_progress _ _ _ h hs).
   - exfalso. rw erase_mkApps in hs. exact (es_not_mkApps_cofix _ _ _ _ _ _ hs).
-  - left. right. exists s, s', A. split; [reflexivity|]. exact (whne_progress _ _ _ h hs).
-  - right. exists T, s', f. reflexivity.
+  - left. left. right. exists s, s', A. split; [reflexivity|]. exact (whne_progress _ _ _ h hs).
+  - left. right. exists T, s', f. reflexivity.
+  - right. eexists _, _, _, _, _. reflexivity.
 Qed.
 
 End Progress.
@@ -382,6 +385,16 @@ Lemma erased_red_case Γ a b :
   erased_red Γ a b -> (a = b) + ∑ y, erased_step Σ Γ a y * erased_red Γ y b.
 Proof. destruct 1; [left; reflexivity|right; eexists; split; eassumption]. Qed.
 
+(** Reduction of masked erasures (note 182, option (a')): each erased step is
+    followed by the covariant mask. *)
+Inductive masked_red (Γ : context) : term -> term -> Type :=
+| mr_refl t : masked_red Γ t t
+| mr_step t u v : erased_step Σ Γ t u -> masked_red Γ (cov_mask Σ u) v -> masked_red Γ t v.
+
+Lemma masked_red_case Γ a b :
+  masked_red Γ a b -> (a = b) + ∑ y, erased_step Σ Γ a y * masked_red Γ (cov_mask Σ y) b.
+Proof. destruct 1; [left; reflexivity|right; eexists; split; eassumption]. Qed.
+
 End ErasedRed.
 
 Section RedAgreement.
@@ -390,56 +403,57 @@ Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (wfΣ : w
 
 Definition red_erase_property (j : normalization_judgment) : Type :=
   match j with
-  | nj_red Γ t u => erased_red Σ (erase_context Γ) (ea t) (ea u)
+  | nj_red Γ t u => masked_red Σ (erase_context Γ) (cm Σ t) (cm Σ u)
   | _ => unit
   end.
 
 Lemma normal_derivation_red_erase j (h : normal_derivation Σ j) : red_erase_property j.
 Proof.
   induction h; cbn [red_erase_property] in *; try exact tt.
-  - apply er_refl.
-  - destruct (erase_step Σ (nj_step Γ t u) h1) as [e|st].
+  - apply mr_refl.
+  - destruct (erase_step Σ wfΣ (nj_step Γ t u) h1) as [e|st].
     + rw e. exact IHh2.
-    + exact (er_step _ _ _ _ _ st IHh2).
+    + destruct (cov_mask_step wfΣ _ _ _ st) as [y [st' ey]].
+      refine (mr_step _ _ _ _ _ st' _). rw ey. exact IHh2.
 Qed.
 
-Lemma red_erase Γ t u : whred Σ Γ t u -> erased_red Σ (erase_context Γ) (ea t) (ea u).
+Lemma red_erase Γ t u : whred Σ Γ t u -> masked_red Σ (erase_context Γ) (cm Σ t) (cm Σ u).
 Proof. intro h. exact (normal_derivation_red_erase _ h). Qed.
 
-(** Two erased reductions from one term: one extends the other. *)
-Lemma erased_red_prefix Γ a b c :
-  erased_red Σ Γ a b -> erased_red Σ Γ a c ->
-  erased_red Σ Γ b c + erased_red Σ Γ c b.
+(** Two masked reductions from one term: one extends the other. *)
+Lemma masked_red_prefix Γ a b c :
+  masked_red Σ Γ a b -> masked_red Σ Γ a c ->
+  masked_red Σ Γ b c + masked_red Σ Γ c b.
 Proof.
   intro h; induction h in c |- *; intro hc.
   - left. exact hc.
   - destruct hc as [|a' b' c' st' hc'].
-    + right. exact (er_step _ _ _ _ _ e h).
+    + right. exact (mr_step _ _ _ _ _ e h).
     + rw -(erased_step_unique wfΣ _ _ _ _ e st') in hc'. exact (IHh _ hc').
 Qed.
 
-(** The two weak head normal forms reached from terms with equal erasure have
-    equal erasure, unless one of them is stuck on dropped data that the other
-    side's erasure reduces. *)
+(** The two weak head normal forms reached from terms with equal masked
+    erasure have equal masked erasure, unless the masked erasure of one of
+    them still steps towards the other's. *)
 Theorem whnf_red_agreement Γ Γ' t t1 u u1 :
-  whred Σ Γ t t1 -> whnf Σ Γ t1 ->
-  whred Σ Γ' u u1 -> whnf Σ Γ' u1 ->
-  erase_context Γ = erase_context Γ' -> ea t = ea u ->
-  (ea t1 = ea u1)
-  + (whnf_mismatch (Σ := Σ) Γ t1 * erased_red Σ (erase_context Γ) (ea t1) (ea u1))
-  + (whnf_mismatch (Σ := Σ) Γ' u1 * erased_red Σ (erase_context Γ) (ea u1) (ea t1)).
+  whred Σ Γ t t1 -> whred Σ Γ' u u1 ->
+  erase_context Γ = erase_context Γ' -> cm Σ t = cm Σ u ->
+  (cm Σ t1 = cm Σ u1)
+  + (∑ y, erased_step Σ (erase_context Γ) (cm Σ t1) y
+      × masked_red Σ (erase_context Γ) (cov_mask Σ y) (cm Σ u1))
+  + (∑ y, erased_step Σ (erase_context Γ) (cm Σ u1) y
+      × masked_red Σ (erase_context Γ) (cov_mask Σ y) (cm Σ t1)).
 Proof.
-  intros ht wt hu wu eΓ e.
+  intros ht hu eΓ e.
   pose proof (red_erase _ _ _ ht) as et.
   pose proof (red_erase _ _ _ hu) as eu. rw -eΓ -e in eu.
-  destruct (erased_red_prefix _ _ _ _ et eu) as [h|h].
-  - destruct (erased_red_case _ _ _ _ h) as [->|[y [st r]]].
+  destruct (masked_red_prefix _ _ _ _ et eu) as [h|h].
+  - destruct (masked_red_case _ _ _ _ h) as [->|[y [st r]]].
     + left. left. reflexivity.
-    + left. right. split; [exact (whnf_progress wfΣ _ _ _ wt st)|exact (er_step _ _ _ _ _ st r)].
-  - destruct (erased_red_case _ _ _ _ h) as [->|[y [st r]]].
+    + left. right. exists y. exact (st, r).
+  - destruct (masked_red_case _ _ _ _ h) as [->|[y [st r]]].
     + left. left. reflexivity.
-    + right. split; [|exact (er_step _ _ _ _ _ st r)].
-      rw eΓ in st. exact (whnf_progress wfΣ _ _ _ wu st).
+    + right. exists y. exact (st, r).
 Qed.
 
 End RedAgreement.
