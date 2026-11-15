@@ -17503,3 +17503,28 @@ step `tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t) ~> tUpI i u0 u2 cargs0 t`
 a coercion over a coercion). Soundness carries the reduct's typing as a
 residual, discharged by `upI_upI_typed` once hComp is threaded (181
 item 3); the erasure is unchanged by the step.
+
+## 184. The identity coercion residual at a non-movable covariant block (open, 2026-11-15)
+
+Threading hComp (181 item 3) into `normal_derivation_comp_residuals`
+(PCUICComputationalNormalComparison.v) must discharge the typing residual
+of `dn_upI_refl`: `typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T`.
+`upI_refl_typed` (PCUICCovariantPush.v) proves it only for
+`ind_var i mdecl idecl = Some v`. `dn_upI_refl` has no such premise: at a
+block with `ind_cov = Some v` but `ind_var = None` (possible, since
+`ctor_cov` admits fields whose erased type is a sort that `ctor_movable`
+rejects) `iota_instance_eqb` compares `normal_instance`s, and no lemma
+yet turns that, the inversion of `tUpI` and the args walk
+(`ind_up_args_walk`, which needs only `ind_cov`) into the typing of `t`
+at `T`. The same blocks have no composition step (`dn_upI_upI` requires
+`ind_var = Some v`), so a coercion over a coercion there is stuck.
+
+Options:
+- (a) prove an `ind_var = None` analogue of `upI_refl_typed` from
+  `normal_instance` equality (likely: the instances agree up to
+  universe equality, so the walk's target arguments should be
+  convertible to the source's); and of `upI_upI_typed` for the
+  composition.
+- (b) restrict `type_UpI` (a typing rule) or `ind_cov` to movable blocks:
+  a typing rule change, so not applied.
+Nothing changed in code for this; the residual discharge is not started.
