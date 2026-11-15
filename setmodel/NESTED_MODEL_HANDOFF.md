@@ -1,5 +1,159 @@
 # Nested inductive set model continuation plan
 
+**RESUME HERE (run 36, 2026-11-15: decision P implemented -- Prop leaves in a block-free open container
+argument, gated by the checker flag `use_sprop` through a ninth flag-record field `mvp_px`; decision D1
+(generator mask route) measured but its trusted part NOT implemented; the real `typing` block is still
+refused by the capture gate, with exactly the run 35 conjuncts, per-key parts and failing key arguments).**
+Branch `setmodel-m6`, on top of run 35 (`847181b13`). Commits: `807da7fae` (P), then this docs commit.
+The run 35 block follows this one (search for "RESUME HERE (run 35").
+
+## P (commit `807da7fae`)
+
+State: the live gate accepts strictly more than run 35 (`mvp_env_okb_n_of_r35`, `genv_checked_n_r35_eq`
+in `ModelNestedEnv.v`; run 35 gate frozen by name as `mvp_env_okb_n_r35` / `genv_checked_n_r35`, its old
+links renamed `mvp_env_okb_n_r35_of_rXX` / `genv_checked_n_r35_rXX_eq`, and the old link names
+`mvp_env_okb_n_of_rXX` / `genv_checked_n_rXX_eq` re-derived for the live gate by composition).
+
+- Why run 35 failed: `on_sortb fu sProp = negb use_sprop` (`pcuic/theories/PCUICWfUniverses.v` l.400), so
+  `wf_universes Σ (tSort sProp)` is false under `sprop_checker_flags`; a flag-blind level test cannot be
+  sound for both flag values.
+- Flag record (`NestedMvpIContainer.v`): ninth field `mvp_px : bool` (false in every literal), setter
+  `mvp_px_set b h`, `Class mvp_px_sound {cf} h : Prop := mvp_px = true -> use_sprop = false` (instances
+  `mvp_px_sound_ox`, `mvp_px_sound_neg`, and a `Hint Extern` for literal records), live instance
+  `mvp_hkcusxwnop_on {cf} := mvp_px_set (negb use_sprop) mvp_hkcusxwno_on` (instance
+  `mvp_px_sound_hkcusxwnop`). So the gate reads `use_sprop` exactly through this instance.
+- Level test (`NestedMvpInfer.v`): `mvp_sort_pb` (old test, else `sProp` -> true), `mvp_levels_pb`
+  (copy of `mvp_levels_xb` on `mvp_sort_pb`), `mvp_sort_pb_wf` / `mvp_levels_pb_wf` (premise
+  `use_sprop = false`), `mvp_levels_xpb_wf` (old-or-switched disjunction -> wf). `SProp` stays refused.
+- Class (`NestedMvpTarget.v`): flag-free `mvp_open_arg_pb` (same as `mvp_open_arg_ib` with the Prop
+  level test; returns false when the old level tests pass, so it never duplicates ib), dispatcher
+  `mvp_open_arg_wb (b : bool) := if mvp_open_arg_ib .. then true else if b then mvp_open_arg_pb .. else
+  false`; lemmas `mvp_open_arg_wb_false` / `_mono` / `_none` / `_inv`, `mvp_open_arg_pb_inv`. The only
+  read site: last arm of `mvp_arg_capb` and its twin `mvp_arg_capb_mt`:
+  `if mvp_ox then mvp_open_arg_wb mvp_px caps ui a p else false` (was `mvp_open_arg_ib ..`).
+- Soundness: `copy_arg_tgt_open_i` (CtorTyping) and `tau_open_i_typed` / `tau_open_i_not_copy` /
+  `_not_lamcopy` (TauSource) take `(b) (hb : b = true -> use_sprop = false)`, called with `mvp_px_ok`.
+  The hypothesis `{hpxs : mvp_px_sound hxf}` is a section Context / binder next to `hup` in CtorTyping,
+  BodyCheck, TauSource, TauNewInd, ModelNestedStep and the step lemmas of `ModelNestedEnv.v`; it is always
+  discharged by instance at the arms (literals by the Hint, the live instance by `mvp_px_sound_hkcusxwnop`).
+- Monotonicity: `Section PxMono` in `NestedMvpOxMono.v` (`mvp_arg_capb_px(_none)` ...
+  `mvp_tbl_fok_px`), `Section PxMonoEnv` and `mvp_nested_{h1,h,g1,g}_okb_px`,
+  `mvp_nested_h_okb_of_o`, `mvp_nested_g_okb_of_q` in `ModelNestedEnv.v`. Lesson: in these proofs never
+  `rewrite`/`try reflexivity` where `h0`- and `h1`-terms meet (deep unfolding of `mvp_arg_capb`, 4 s per
+  attempt, OxMono went 10 -> 27 s); use `f_equal2` / explicit `cbn [..]` branches.
+- Gate: arms `mvp_nested_fp_okb {cf}` / `mvp_nested_fr_okb {cf}` (the fo / fq arms at
+  `mvp_hkcusxwnop_on`, `_of_fo` / `_of_fq`, `genv_fp_step` / `genv_fr_step`) REPLACE fo / fq in the
+  evaluated text: `... else if fw then true else if fp then true else fr) && rec`. `genv_checked_n {cf}`
+  tests ..., fo, fq, fp, else fr. `nested_env_model_n` got the fp / fr cases. `mvp_env_okb_n`,
+  `genv_checked_n`, `mvp_env_okb_nu` and the FrozenR23 lemmas now take `{cf}`.
+- Public statements: `NestedEnvConsistency.v` unchanged as text; `Print Assumptions` (`PA10.v`) output
+  byte-identical to `r30/verify/PA10.out`. BUT the elaborated statements now pass the theorem's own
+  `cf` to the gate (`Set Printing Implicit`: `@M.N.mvp_env_okb_n orc ncs cf`). Consequence: under
+  `sprop_checker_flags` (incl. `checked_sprop_consistency_n`) px is off and the gate is exactly the run 35
+  gate; under `prop_checker_flags` Prop leaves are accepted. No hypothesis was added. This is the
+  meaning of "the gate reads `use_sprop`".
+- Tests: `NestedMvpCompileTests.v` now has `#[export] Existing Instance config.sprop_checker_flags`
+  (needed because `ModelNestedEnvTests.v`, not edited, calls the live gate without a cf in scope).
+  `ModelNestedUxTests.v`: `r36_prop_leaf_accepted` (triples live@prop / live@sprop / `_r35`: the
+  run 35 Prop neighbour `r35o_N5` and `r36p_P2` (`Prop -> Up nat` leaf) are (T,F,F); the r35 accepted
+  block stays (T,T,T)) and `r36_prop_leaf_neighbours_refused` (SProp leaf, `dbox Prop n Prop`, product
+  with domain sort type0: all (F,F,F)).
+
+## D1 (generator mask route): measured, trusted part not implemented (deviation)
+
+- Untrusted part, scratch only (the generator is not in the worktree): `r36/rb/Hdr8.v` = run 34 header
+  whose `ncert` tries `nc_upind [true;true]` first, then `[true;false]`, then the bare certificate.
+- Effect (probe `D0`): exactly the four `prod` fields change (Prod 7, Lambda 8, LetIn 9, App 9); their
+  second argument becomes `Up([sigT t (λ t. [prod ..])])` (one lift over `sigT`), the sort is literally the
+  field sort. `md_zso` still Some.
+- Gate effect (`D6`, `DKP`, `DKT`): conjunct 6 becomes true, but vacuously: `mvp_iocc` does not
+  recognise `Up(sigT ..)` (not `key_arg_x`, not `inner_x_u`, not `ux_arg`), so the four fields stop being
+  occurrences, the keys over `prod` / `sigT` (run 35 keys 0-3, 6, 7) vanish (15 -> 9 keys), and the block
+  would then be checked with those fields as ordinary (non-recursive) arguments -- which the capture
+  gate refuses elsewhere. So the new mask is only useful together with the trusted recogniser.
+- Push route (certify the lift into `sigT`): `mvp_nupind` needs every parameter type a literal sort
+  (`mvp_tsorts`); `sigT`'s `P : A -> Type` is not. FAS `conv_up_Ind` would allow it but produces `tUpA`
+  on the family argument, again a new key-argument shape, and no FAS rule pushes `tUpA` under a `λ`.
+- Trusted part needed (= M1 family with 0 lambdas, run 33 design l.~941-990): recogniser for
+  `tUp^m (inner occurrence)` behind a new switch via flag-free dispatchers with an explicit boolean;
+  `mvp_inner_view` / `mvp_rewrap` keeping the `tUp` nodes (the current `n + q` lambda-depth encoding has no
+  slot for lifts; 46 uses in Compile) and the same reading in `mvp_occ_k`, `mvp_visit`,
+  `mvp_inner_caps` (nested local fix, no top-level `tUp` arm) with frozen twins; a check class for
+  `tUp^m (copy reference)` (copy sort = lift source, parameter type = `tSort` lift target); typing via
+  `type_Up`; τ with the lift interpreted as its body; and a proof that the new arms never fire where the
+  run 36 gate accepts. Estimated two runs (run 33 estimate for M1, same lemmas). M1 itself would fall out
+  of the same work at small extra cost (lambda wrapper over the same view). Not started.
+
+## Real block, run 36 (old-mask header; `r36/rb2/*.v`, P instance `mvp_hkcusxwnop_on` at `prop_checker_flags`)
+
+Values identical to run 35 for every conjunct, per-key part and failing key argument (probe output
+diffs are timing lines only). Times (12 in parallel, `timeout 1800`):
+
+| conjunct | value | s (r35) |
+|---|---|---|
+| 0 | T | 13.4 (13.4) |
+| 1 | T | 13.4 (13.5) |
+| 2 | T | 13.4 (13.3) |
+| 3 | F | 13.6 (13.4) |
+| 4 | F | 167.9 (160.7) |
+| 4a | T | 167.0 (161.4) |
+| 5 | F | 35.6 (35.3) |
+| 6 | F | 20.3 (20.0) |
+| 7 | F | 176.3 (170.1) |
+| 7b | T | 161.5 (155.2) |
+| 7c | T | 20.1 (20.1) |
+| 8 | T | 33.2 (33.2) |
+| 9 | F | 14.4 (14.4) |
+| 10 | T | 20.6 (20.5) |
+| 11 | T | 13.5 (13.3) |
+| whole capture gate `ZG` | F | 242.9 (234.6) |
+| live arm fr `ZL2` | F | 595.3 (584.1) |
+| live arm fp `ZL3` | F | 88.6 (84.4) |
+
+The 3-5 % on the long probes is machine load: re-timed side by side (2 jobs), the whole capture gate
+`ZG` at the run 35 instance takes 234.1 s and at the run 36 P instance 235.0 s (run 35: 234.6 s). This
+pair uses the current code at both instances (the run 35 build was not rebuilt).
+
+Per-key parts of conjunct 7 and failing key arguments: unchanged from the run 35 table (keys 0-3, 5-7,
+9-13 fail; failing arguments keys 0-3 arg 1, key 5 arg 0, keys 6, 7 arg 1, key 9 arg 1, key 10 args 1, 2,
+keys 11-13 arg 1). Keys 0 / 2 argument 1 (the Prop leaves) still fail: they also need the D2 conversions
+(`option` at two universe instances, `t` vs `t_ (Up (Up t))`), out of scope; P removes only the
+Prop-leaf obstruction (verified on the synthetic tests, inferred for the real argument, whose isolated
+level test was not probed).
+
+Classification after run 36: keys 0, 2 argument 1: P done, D2 remaining. Keys 1, 3, 6, 7 / conjunct 6:
+D1 trusted recogniser (lifted inner occurrence) remaining; mask change ready in scratch. Others as in run 35.
+
+## Decisions needed
+
+- D1: commit to the M1-family recogniser (about two runs, also gives M1), or relax the literal copy-sort
+  test instead (would need a model argument that the copy at the capture-lifted sort is interpretable at
+  the field sort).
+- P: confirm that passing the theorem's own `cf` to the gate (statement text and `Print Assumptions`
+  unchanged) is acceptable.
+
+## Timing (run 36)
+
+| file | run 35 | run 36 |
+|---|---|---|
+| ModelNestedEnvTests | 116.5 | 118.9 |
+| NestedMvpElabTests | 68.4 | 68.4 |
+| ModelNestedEnv | 54.9 (56.8 alone) | 58.3 -j / 56.8 alone |
+| NestedMvpReannotTests | 48.8 | 48.9 |
+| NestedMvpTarget | 32.5 alone | 33.6-33.8 (+3.4%) |
+| NestedMvpCtorTyping | 23.8-24.7 | 24.4-24.9 |
+| ModelNestedUxTests | 23.9 | 26.7 (+2.4 s = the two new tests, sentdiff) |
+| ModelNestedPassTests | 16.5 | 16.6 |
+| ModelNestedTauSource | 15.8 | 16.1 |
+| ModelNestedZetaTests | 11.9 | 11.9 |
+| NestedMvpCompile | 11.1 alone | 11.15 |
+| NestedMvpInfer | 8.3 | 8.65 |
+| NestedMvpIContainer | 5.7 | 5.2-5.3 |
+| NestedMvpOxMono | 10.2 | 11.5 (new PxMono section) |
+
+No new sentence over 5 s (the slow sentences of OxMono and Env are pre-existing).
+
+
 **RESUME HERE (run 35, 2026-11-15: three capture-gate argument classes widened behind one new switch
 `mvp_ox` -- elaborator lift placement, S2 leaf with index arguments, block-free open container argument at
 the lift-aware inference; the real `typing` block is still refused by the capture gate (same conjuncts 3,
