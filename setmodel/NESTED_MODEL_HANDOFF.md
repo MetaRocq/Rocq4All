@@ -1,5 +1,370 @@
 # Nested inductive set model continuation plan
 
+**RESUME HERE (run 34, 2026-11-15: decision E done -- the live gate computes the normalised block itself: certified zeta pass, block normalisation pass replayed at `mvp_nfl_on` with the supplied certificates, capture gate at `mvp_hkcusxwn_on`; let-in route (a); the real `typing` block reaches the capture gate through the live path and is refused there).**
+Branch `setmodel-m6`, on top of run 33 (`cb663c404`). Commits: `e9ccd0030` (item 1: `theories/NestedMvpNormPassOn.v`, the block pass generic in the reduction flags), `32a14584e` (item 3: eighth gate alternative, model step, `_r33` freeze, `theories/ModelNestedPassTests.v`), then this docs commit (items 2 and 4: let-in routes, real block re-measured through the live path, tables). The run 33 block follows this one (search for "RESUME HERE (run 33").
+
+State in one paragraph: the gate accepts strictly more than run 33 (`mvp_env_okb_n_of_r33`, `genv_checked_n_r33_eq`); the block that the capture gate is asked about is no longer hypothetical: on the elaborated real block with the run 33 certificate table `ncs_p` the new arm passes every test before the capture gate (zeta `Some`, pass at `mvp_nfl_on` `Some`, closedness tests true) and hands the capture gate the block `md_zs` = zeta of the run 33 probe block `md_s`; the capture gate refuses it (false, 234 s) with conjuncts 0 (`mvp_source_shapeb`) and 8 (`mvp_deps_capb`) now TRUE and conjuncts 3, 4, 5, 6, 7, 9 still false; route (a) for let-ins costs one new failing key argument (key 10 argument 10) and changes the class of key 9 argument 11. `Print Assumptions` on the 17 public theorems is byte-identical to run 30 (60 names). Item 5 (lift placement in the elaborator) was not started.
+
+### Run 34, item 1: the block pass generic in the reduction flags (`theories/NestedMvpNormPassOn.v`, new, 375 lines, 4.6 s)
+
+`NestedMvpNormPass.v` is unchanged (text and values). The new file defines the same pass with the flag
+class as an explicit FIRST argument (never an implicit instance argument: run 29 lesson):
+`mvp_norm_decl_g nfl lk ncs kn d`, `mvp_norm_ctor_g`, `mvp_norm_body_g`, `mvp_norm_block_g nfl lk ncs kn md`.
+The old pass is the `mvp_nfl_off` instance, by `reflexivity`:
+`mvp_norm_decl_g_off`, `mvp_norm_ctor_g_off`, `mvp_norm_body_g_off`,
+`mvp_norm_block_g_off lk ncs kn md : mvp_norm_block lk ncs kn md = mvp_norm_block_g mvp_nfl_off lk ncs kn md`.
+Lemmas, each the counterpart of the old one with `nfl` first: `mvp_norm_decl_g_inv`, `mvp_norm_args_g_nconv`,
+`mvp_norm_body_g_inv`, `mvp_norm_block_g_inv` (same conjunct shape as `mvp_norm_block_inv`),
+`mvp_norm_g_arities`, `mvp_norm_g_on_constructor`, `mvp_norm_g_cover`, `mvp_norm_g_on_body`,
+`mvp_norm_g_on_inductive`, `mvp_norm_g_oi`, `mvp_norm_g_wf`, `mvp_norm_g_conv_up`, `mvp_norm_g_fields`
+(the field telescopes of input and output are convertible, `tconv_ctx`), `mvp_norm_nb_block_g`,
+`mvp_norm_args_assumptions_g`. The proofs are those of the old file (the per-field soundness `mvp_nred_sound`
+was already generic in `nfl`).
+
+One generalisation over the old file, needed for route (a) of item 2: the INPUT block may be well formed at
+an arbitrary stable positivity criterion `{pc0 : PositivityCriterion} {pst0 : PositivityStable}` (the old
+lemmas fix the default one). The output is well formed at `mvp_triv_pc` as before. Callers: the declared
+block at the default criterion with `comparison_positivity_stable (gcc := structural_guard_checker_correct)`;
+a zeta'd block at `mvp_triv_pc` / `mvp_triv_pst` (the certified zeta pass only gives `on_inductive` at
+`mvp_triv_pc`, `mvp_zeta_on_inductive`). The proofs never used positivity of the input, so nothing else
+changed. `mvp_norm_g_oi` takes `wfa oi hn` after `ncs`; `mvp_norm_g_fields` takes
+`wft hfresh hud wfa hon hn ne i b b' k c c' hi hi' hk hk'`; `(pc0 := ..) (pst0 := ..)` must be given
+explicitly at both.
+
+### Run 34, item 2: let-in fields -- route (a) (zeta first) implemented, route (b) documented
+
+**Route (a): compose with the certified zeta pass, then normalise an assumption telescope.** Probed on the
+real block first (scratch `r34/rb/Z1.v`, `ZX.v`): `mvp_has_letb md`, `mvp_nocase_block kn md`,
+`mvp_zeta_freeb kn md` are true and `mvp_zeta_block kn md = Some md_z`; the pass text at `mvp_nfl_on` on
+`md_z` returns `Some` with no refused field, both with certificates regenerated from the zeta'd fields and
+with the UNCHANGED run 33 table `ncs_p` (47 entries, generated before zeta; certificates are looked up by
+field type); the result `md_zs` is equal to `mvp_zeta_block kn md_s` (zeta of the run 33
+probe block). Fields changed by the pass on `md_z`: `type_Prod` 7, `type_Lambda` 8, `type_LetIn` 9,
+`type_App` 9, `type_Fix` 8, 9, 11, `type_CoFix` 8, 9. Route (a) needs only existing lemmas: the zeta
+transport `zb_env_model_cons` and the pass transport `nb_env_model_cons_tele` compose (item 3).
+
+**Does key 9 argument 11's delta mismatch (decision G) disappear? No -- it changes class, and one new
+argument fails.** Key diagnostics on `md_zs` (`r34/rb/ZKD.log`, `ZKE.log`, `ZKP.log`, `ZKT.log`, diffed
+against run 33): `ZKD`, `ZKE`, `ZKP` identical; `ZKT` differs at keys 9 and 10 only.
+- key 9 (`case_side_conditions`): 8 captures instead of 9; argument 11 was the capture variable of the
+  let-bound `predctx` (binder type `context` against the unfolded parameter type); it is now the INLINED
+  body `case_predicate_context (ci_ind #2) #5 #6 #3`, an open block-free compound term over captures.
+  Still refused: `mvp_arg_r9_capb` (`NestedMvpTarget.v`) accepts a block-free argument as closed
+  (`mvp_closed_arg_okb`), as a capture variable (`mvp_cap_arg_okb`), as a block parameter variable
+  (`mvp_par_arg_okb`), as a lift (`mvp_up_arg_okb`) or in the direct / lambda / copy-reference / hole / S2
+  classes; there is no class "open block-free term over captures".
+- key 10 (`case_branch_typing`): 8 captures instead of 9; NEW failing argument 10 =
+  `case_motive (case_predicate_context ..) #3` (in run 33 the capture variable of the let-bound `ptm`,
+  accepted); arguments 1 and 2 fail as before (indices of the lambda body of argument 1 shift by one).
+So decision G is not removed by zeta; it is REPLACED by "open block-free compound argument" (key 9
+argument 11 and key 10 argument 10). A natural fix (not done, new mechanism): capture the whole
+block-free argument as a fresh capture -- which is what the let-in did in the source. See "Decisions
+needed", G'.
+
+**Route (b): the pass keeps a block-free let-in unchanged.** Not implemented, because it is not a
+composition of existing lemmas: on the run 33 block `md_s` (let-ins kept) conjunct 0 `mvp_source_shapeb`
+refuses let-in fields and conjunct 8 `mvp_deps_capb` is false; `nb_env_model_cons_tele` /
+`tconv_tele_ceqv` are stated for assumption telescopes (`mvp_norm_args_assumptions`); the compiler has no
+let-in fields. Route (b) would need a let-in-aware source shape, deps check, compiler and transport. What it
+would buy: key 9 argument 11 stays a capture variable (then decision G as stated in run 33: capture type up
+to delta) and key 10 argument 10 stays accepted.
+
+### Run 34, item 3: eighth alternative of `mvp_env_okb_n`, run 33 gate frozen
+
+All in `theories/ModelNestedEnv.v` (Section `Normalizing`, after `nested_a_step`; Section `NormalizingR23`).
+
+**Gate text.**
+```coq
+Definition mvp_nested_e1_okb rest kn md : bool :=
+  match mvp_norm_block_g mvp_nfl_on (mvp_norm_lk rest kn md) ncs kn md with
+  | Some mn =>
+    if mn.(ind_bodies) == md.(ind_bodies) then false
+    else if is_nil md.(ind_bodies) then false
+    else if closedu_mindb md then
+      (if mvp_closedb (declared_name (mk_global_env ContextSet.empty ((kn, InductiveDecl mn) :: rest) Retroknowledge.empty)) mn
+       then mvp_nested_a1_okb rest kn mn else false)
+    else false
+  | None => false
+  end.
+Definition mvp_nested_e_okb rest kn md : bool :=
+  if is_nil ncs then false
+  else if mvp_has_letb md then
+    (if mvp_nocase_block kn md then
+       match mvp_zeta_block kn md with
+       | Some mz => if mvp_closedb (declared_name (.. mz ..)) mz then mvp_nested_e1_okb rest kn mz else false
+       | None => false
+       end
+     else false)
+  else mvp_nested_e1_okb rest kn md.
+```
+`mvp_nested_fe_okb rest kn md := mvp_nested_e_okb (orc := mvp_orc_fas orc) ncs rest kn md` (Section
+`NormalizingR23`). The live gate's block case is now
+`(if r22 || f || fc then true else if fu then true else if fs then true else if fw then true else if
+mvp_nested_fa_okb rest kn md then true else mvp_nested_fe_okb rest kn md) && mvp_env_okb_n rest`:
+explicit `if old then true else new`, the new arm is computed only when all seven older ones refuse.
+`mvp_nested_a1_okb` is the run 33 capture alternative at `mvp_hkcusxwn_on` (first with `mvp_ft_nil`, then
+with the fixed-field table `mvp_ft_of ncs`), so the normalised block gets every flagged feature up to
+run 33.
+
+**Restrictions of the new arm (all decidable; none narrows an older arm).**
+1. `is_nil ncs` refuses at once: without certificates the pass is the identity or fails. This is the cheap
+   pretest: every old test that reaches the end of the chain with an empty table pays one `is_nil`.
+2. Same bodies before and after the pass: refused at once (the pass only rewrites bodies). Nothing is
+   lost: on such a block the new arm would ask `mvp_nested_a1_okb` about the block (or its zeta) that the
+   seventh arm has just refused. The comparison is on `ind_bodies`, NOT on the whole block: `==` on
+   `mutual_inductive_body` goes through the equality of `universes_decl`, which depends on
+   `ProofIrrelevance.proof_irrelevance`, and `Print Assumptions` then reports it on the seven `_n` / `_nu`
+   public theorems (found and removed in this run; never compare whole blocks with `==` in gate text).
+3. `closedu_mindb` of the pass input and `mvp_closedb` of the pass output (hypotheses of
+   `nb_env_model_cons_tele`), non-empty bodies.
+4. Let-ins: the conditions of the existing zeta arm (`mvp_nocase_block`, `mvp_zeta_block = Some`,
+   `mvp_closedb` of the zeta'd block). Certificates are keyed by the field type AFTER zeta.
+5. The pass's own tests (a changed field must be non-recursive, `mvp_nonrecb`; no projections; assumption
+   parameters; variance test).
+
+**Model.** `genv_e1_step g rest kn md` = `genv_a1_step g rest kn mn` on the pass output;
+`genv_e_step` = that, wrapped in `zeta_genv .. kn md` for a let-in block; `genv_fe_step` at
+`mvp_orc_fas orc`. `genv_checked_n` ends `.. else if mvp_nested_fa_okb rest kn md then genv_fa_step g rest kn md
+else genv_fe_step g rest kn md`. Lemmas:
+- `nested_normg_cons_checked_c {pc0 pst0} ft hxf univs retro rest kn md md' g`: the model of the capture
+  step of the normalised block `md'` is a model of the environment extended with `md`. It is the argument of
+  the old norm arm (`nested_norm_cons_checked`) with `nested_tau_cons_checked_gen_c` at `mvp_triv_pc`
+  for the capture step at an arbitrary `ft` / `hxf`, the generic pass lemmas of item 1, and
+  `nb_env_model_cons_tele` + `tconv_tele_ceqv` for the transport.
+- `nested_e1_step {pc0 pst0}`, `nested_e_step` (let-free: default criterion, `G.ind_closed_typed`; let-in:
+  `mvp_zeta_on_inductive`, `mvp_zeta_arities`, `wf_production_transfer mvp_triv_accepts`,
+  `mvp_closedb_spec`, then `zb_env_model_cons`), `genv_e1_step_agree`, `mvp_nested_a1_okb_novar`,
+  `mvp_nested_e1_okb_novar`.
+- `nested_env_model_n`: one more case, by `nested_e_step`.
+The argument is a composition of existing lemmas; no new restriction on previously accepted blocks, no
+undischarged hypothesis.
+
+**Freeze and links.** `mvp_env_okb_n_r33` / `genv_checked_n_r33` are the run 33 texts;
+`mvp_env_okb_n_of_r33 decls : mvp_env_okb_n_r33 decls -> mvp_env_okb_n decls`;
+`genv_checked_n_r33_eq decls : mvp_env_okb_n_r33 decls -> genv_checked_n decls = genv_checked_n_r33 decls`.
+All older links (`_of_r32`, `_of_r31`, .., `_of_r23`, the `_u` gate) compile with unchanged text.
+
+**Tests (`theories/ModelNestedPassTests.v`, new, 14.2 s; pairs are (live gate, `_r33` gate)).**
+`r34_X := (UpA (fun _ : nat => nat)) 0` is an original constructor field type that needs `nc_upab` (replays
+only at `mvp_nfl_on`) then `nc_beta` under the lift to become `Up nat`; `r34_A` = `T := leaf | node (n :
+r34_X) (c : dbox (Up nat) n T)` (the dependent-argument feature of run 33, `mvp_nx`); `r34_ncs :=
+[(r34_X, nc_seq nc_upab (nc_up nc_beta))]`.
+- `r34_pass`: `mvp_nred` at `mvp_nfl_on` gives `Up nat`, at `mvp_nfl_off` `None`; the pass at `mvp_nfl_on`
+  maps `r34_A` to the run 33 test block `r33_N4_a`; the old pass returns `None`.
+- `r34_accepted`: `r34_A` with the table `(true, false)`; `r33_N4_a` with and without table `(true, true)`.
+- `r34_letin_pass`, `r34_letin_accepted`: `r34_A` with a block-free let-in field `x := 0 : nat` inserted at
+  positions 0, 1, 2, and with a let-bound capture `x := n : Up nat` used by the container field: zeta gives
+  back `r34_A`, the pass alone refuses (field with a body), the live gate accepts: all `(true, false)`.
+- `r34_no_table`: the five blocks with the empty table: all `(false, false)`.
+- `r34_neighbour_blocks`, `r34_neighbours` (all `(false, false)`): wrong certificate (`nc_beta`), partial
+  certificate (`nc_upab` alone: the pass output is not `r33_N4_a`), normalised block refused by the capture
+  gate (`dbox T n T`, run 33 neighbour `r33_N4_N2`), a field that normalises to a capture the gate refuses
+  (`r34_N1`, to `r33_N4_N1`), an unchanged refused block with a table, a let-in whose body contains a
+  `tCase` (`mvp_nocase_block` false).
+- `r34_letin_old`: a let-in block accepted by run 33 keeps `(true, true)` with and without table.
+
+### The real `typing` block through the live path (run 34, item 4)
+
+Scratch probes `r34/rb/ZL1..ZL4`, header `r34/rb/Hdr7.v` (run 33 header at `mvp_hkcusxwn_on` + the zeta
+definitions), each under its own `timeout 1800`. `md` = elaborated block, `ncs_p` = run 33 table.
+
+| probe | value | time |
+|---|---|---|
+| `mvp_zeta_block kn md` | `Some mz` | (with the next) |
+| `mvp_norm_block_g mvp_nfl_on (mvp_norm_lk rest kn mz) ncs_p kn mz` | `Some mn`, `mn == md_zs` true | 14.1 s (both, incl. elaboration) |
+| same bodies pretest / empty bodies / `closedu_mindb mz` / `mvp_has_letb md` / `mvp_nocase_block kn md` / `is_nil ncs_p` | false / false / true / true / true / false | |
+| `mvp_closedb` of `mz` | true | 1.3 s |
+| `mvp_closedb` of `mn` | true | 2.2 s |
+| pass applied to `md` without zeta (`mvp_nfl_on`; old pass) | `None`; `None` | 0.2 s |
+| `mvp_nested_cap_a_okb rest kn mn` (capture gate on the live output, `mvp_ft_nil`) | false | 218.7 s |
+| whole new arm `mvp_nested_fe_okb ncs_p rest kn md` | false | 580.7 s |
+| whole new arm with the empty table | false | 12.7 s (= elaboration of `md` in the probe) |
+| run 33 arm `mvp_nested_fa_okb ncs_p rest kn md` on the elaborated block | false | 83.1 s |
+
+So the live pass REPRODUCES the probe block up to zeta: its output is `md_zs = mvp_zeta_block kn md_s`,
+and `md_zs` is the new standard probe block. To rebuild it, no hand-written text is needed any more:
+`match mvp_zeta_block kn md with Some mz => mvp_norm_block_g mvp_nfl_on (mvp_norm_lk rest kn mz) ncs_p kn mz
+| None => None end` with `ncs_p` of run 33 (recipe in the run 33 block below). It differs from `md_s` only
+by the zeta of `type_Case` fields 10 and 11 (two fields fewer in `type_Case`, their bodies substituted in
+the later fields, de Bruijn indices shifted). The whole arm costs 580 s on the real block because
+`mvp_nested_a1_okb` runs the capture gate twice (empty table, then `mvp_ft_of ncs`); this is a probe cost
+only, nothing in the tree evaluates it.
+
+**Conjuncts of `mvp_nested_cap_okb` on `md_zs` at `mvp_hkcusxwn_on`** (one probe per conjunct, `r34/rb/ZC*.log`):
+
+| # | conjunct | run 33 (`md_s`) | run 34 (`md_zs`, live output) | time |
+|---|---|---|---|---|
+| 0 | `mvp_source_shapeb` | F | **T** | 13.2 s |
+| 1 | `mvp_block_okb` | T | T | 13.3 s |
+| 2 | params assumptions | T | T | 13.4 s |
+| 3 | `mvp_fields_okb` | F | F | 13.3 s |
+| 4 | `mvp_copies_validb` | F | F | 162.5 s |
+| 4a | `mvp_caps_okb` | T | T | 161.4 s |
+| 5 | `mvp_order_capb` | F | F | 35.3 s |
+| 6 | `mvp_copy_sorts_okb` | F | F | 20.2 s |
+| 7 | `mvp_copy_capb` | F | F | 169.9 s |
+| 7b | `mvp_copies_recb` | T | T | 155.6 s |
+| 7c | `mvp_caps_closedb` | T | T | 20.1 s |
+| 8 | `mvp_deps_capb` | F | **T** | 33.2 s |
+| 9 | `mvp_indexed_capb` | F | F | 14.3 s |
+| 10 | `mvp_s2_keys_okb` | T | T | 20.7 s |
+| 11 | `mvp_indices_okb` | T | T | 13.3 s |
+| | whole `mvp_nested_cap_okb` | F (233.3 s) | F | 234.0 s |
+
+Times include about 12.7 s of elaboration and header evaluation per probe, as in run 33.
+
+Failing key arguments on `md_zs` (per-argument diagnostic `ZKT`): the run 33 list (keys 0, 2: 0, 1; keys 1,
+3: 1; key 4: 0, 1; key 5: 0; key 6: 0, 1; key 7: 0, 1; key 9: 1, 11; key 10: 1, 2; keys 11, 12, 13: 1;
+keys 8, 14: none) plus key 10 argument 10.
+
+### Classification after run 34
+
+**Rows that disappeared.**
+- "The probe block is hypothetical" (decision E): the live gate computes it.
+- `type_Case` 10 / 11 as let-in FIELDS: gone under route (a) (conjunct 0 true).
+- Conjunct 8 `mvp_deps_capb`: true on the zeta'd block.
+- The 8 fields that needed `mvp_nfl_on` in the pass (`type_Prod` 7, `type_Lambda` 8, `type_LetIn` 9,
+  `type_App` 9, `type_Fix` 8 / 9, `type_CoFix` 8 / 9): normalised by the live pass.
+
+**Rows that remain (unchanged values).** Conjuncts 3, 4, 5, 6, 7, 9; every failing key argument of run 33
+(N2 M1/M2/M3, N3, S2 leaf for index arguments, D1, D2, key 6 argument 0 `Up unit`, key 13 beta,
+`type_Proj` 16 / 17, `type_Prim` 6 / 8, `type_Conv` 8: see the run 33 classification below, not worked on).
+
+**Rows that changed or are new.**
+- Key 9 argument 11: from "capture of a let-bound variable, type up to delta" (decision G) to "open
+  block-free compound argument `case_predicate_context (ci_ind #2) #5 #6 #3`".
+- NEW key 10 argument 10: `case_motive (case_predicate_context ..) #3`, same class (was accepted in run 33
+  as the capture of the let-bound `ptm`).
+
+### Timings (run 34)
+
+Clean `-j28 TIMED=1` build of the whole tree after `make clean` (`r34/logs/full.log`): EXIT 0, wall 609.4 s
+(run 33: 608.3 s), 369 files (367 + the two new ones), sum of file times 2015.2 s (run 33: 1984.9 s; the
+two new files are 18.8 s of the difference).
+
+| file | run 33 clean | run 34 clean | change | note |
+|---|---|---|---|---|
+| `ModelNestedEnvTests.vo` | 115.88 | 115.90 | +0.0% | not edited; per-sentence check below |
+| `NestedMvpElabTests.vo` | 68.23 | 68.18 | -0.1% |  |
+| `ModelNestedEnv.vo` | 55.50 | 55.59 | +0.2% | edited (+306 lines: new arm, model step, freeze, links) |
+| `NestedMvpReannotTests.vo` | 48.88 | 48.91 | +0.1% |  |
+| `NestedMvpTarget.vo` | 32.47 | 32.40 | -0.2% |  |
+| `NestedMvpCtorTyping.vo` | 23.59 | 23.60 | +0.0% |  |
+| `ModelNestedUxTests.vo` | 18.12 | 18.17 | +0.3% | not edited; per-sentence check below |
+| `ModelNestedTauSource.vo` | 15.49 | 15.46 | -0.2% |  |
+| `ModelNestedPassTests.vo` | -- | 14.25 | new | new (item 3 tests) |
+| `NestedMvpCompile.vo` | 12.00 | 12.59 | +4.9% | not edited, upstream; 10.78 in isolation |
+| `ModelNestedZetaTests.vo` | 11.85 | 11.83 | -0.2% |  |
+| `ModelGenericBlockRealization.vo` | 10.55 | 10.60 | +0.5% |  |
+| `NestedMvpInfer.vo` | 8.21 | 9.01 | +9.7% | not edited, upstream; 7.29 in isolation |
+| `ModelGenericBlocks.vo` | 8.89 | 8.88 | -0.1% |  |
+| `ModelNestedNewInd.vo` | 8.80 | 8.88 | +0.9% |  |
+| `NestedMvpBodyCheck.vo` | 8.77 | 8.70 | -0.8% |  |
+| `NestedMvpConv.vo` | 8.01 | 7.98 | -0.4% |  |
+| `ModelNestedTauCorr.vo` | 7.94 | 8.03 | +1.1% |  |
+| `ModelNestedSourceTransfer.vo` | 7.56 | 7.54 | -0.3% |  |
+| `ModelNestedZetaBlock.vo` | 7.58 | 7.60 | +0.3% |  |
+| `NestedMvpZeta.vo` | 6.30 | 7.08 | +12.4% | not edited, upstream; 5.75 in isolation |
+| `NestedMvpTyping.vo` | 6.94 | 6.93 | -0.1% |  |
+| `ModelNestedOpenKeyTests.vo` | 6.77 | 6.79 | +0.3% |  |
+| `ModelNestedUpIndTests.vo` | 6.18 | 6.20 | +0.3% |  |
+| `NestedMvpIContainer.vo` | 6.30 | 5.97 | -5.2% |  |
+| `NestedMvpNorm.vo` | 6.50 | 6.21 | -4.5% |  |
+| `ModelNestedNormBlock.vo` | 6.10 | 6.13 | +0.5% |  |
+| `ModelNestedTauCopy.vo` | 5.96 | 5.97 | +0.2% |  |
+| `ModelNestedTauCert.vo` | 5.80 | 5.82 | +0.3% |  |
+| `NestedEnvConsistency.vo` | 5.76 | 5.79 | +0.5% |  |
+| `NestedMvpCompileTests.vo` | 5.38 | 5.40 | +0.4% |  |
+| `NestedMvpNormPass.vo` | 4.92 | 4.48 | -8.9% |  |
+| `NestedMvpNormPassOn.vo` | -- | 4.58 | new | new (item 1) |
+| `NestedMvpUpInd.vo` | 4.89 | 4.06 | -17.0% |  |
+| `NestedConsistency.vo` | 4.73 | 4.74 | +0.2% |  |
+| `NestedMvpElab.vo` | 4.65 | 4.92 | +5.8% | not edited, upstream; 3.52 in isolation |
+| `NestedMvpReannot.vo` | 4.36 | 4.22 | -3.2% |  |
+| `ModelNestedEnvCons.vo` | 4.41 | 4.43 | +0.5% |  |
+| `NestedMvpBodyCheckTests.vo` | 4.34 | 4.36 | +0.5% |  |
+| `ModelNestedGenv.vo` | 4.21 | 4.21 | +0.0% |  |
+| `NestedMvpILead.vo` | 4.10 | 4.10 | +0.0% |  |
+| `NestedMvpShareChecks.vo` | 3.88 | 3.85 | -0.8% |  |
+| `NestedMvpCvLead.vo` | 3.55 | 3.63 | +2.3% |  |
+| `NestedMvpShare.vo` | 3.47 | 3.46 | -0.3% |  |
+| `NestedMvpInferX.vo` | 5.38 | 6.22 | +15.6% | not edited, upstream; 4.74 in isolation |
+| `NestedMvpNormTests.vo` | 3.24 | 4.74 | +46.3% | not edited, independent; 2.88 in isolation |
+
+Every file that depends on an edited file is within 0.5% of run 33. In the clean build 26 files that were
+not edited and do not depend on an edited file show more than +10% (all 3-16 s files compiled in the wide
+parallel phase; 12 others show more than -10%): each of the 26 was re-timed in isolation (`r34/iso.sh`) and
+is FASTER than its run 33 clean value (for instance `NestedHeadTranslation` 14.69 -> 16.29 clean, 13.34
+isolated; `NestedMvpZeta` 6.30 -> 7.08, 5.75; `NestedMvpNormTests` 3.24 -> 4.74, 2.88). This is contention
+in the clean build, not a change.
+
+**Old tests do not pay for the new arm (per-sentence).**
+- `ModelNestedUxTests.v` against the run 33 per-sentence log: 17.7 s -> 17.9 s, 206 / 206 sentences
+  matched, none moved by more than 0.3 s.
+- `ModelNestedEnvTests.v` (not edited): "before" = the same file compiled against `ModelNestedEnv.v` of
+  `cb663c404` under another logical path, timed side by side with the new one (`r34/pair.sh`,
+  `r34/sentidx.py`): 114.5 s -> 115.0 s, 2959 / 2959 sentences, same texts; the only moves above 0.2 s are
+  five paired GC shifts (+0.65 / -0.68, +0.63 / -0.63, +0.33 / -0.35, +0.27 / -0.26, +0.21 / -0.25) and the
+  `Require` line (2.40 -> 2.79 s: the larger `ModelNestedEnv.vo` and its new dependency). A first
+  comparison of two runs made at different machine loads showed a spurious 4-8% on some sentences; always
+  time the two side by side.
+- New proof steps: none above 5 s (`ModelNestedEnv.vo` +0.1 s in total; `NestedMvpNormPassOn.vo` 4.6 s in
+  total). Largest new test sentence 3.6 s (`r34_neighbours`).
+
+### Print Assumptions (run 34)
+
+`r34/pa.sh` (the 17 public theorems of `NestedEnvConsistency.v`, `verify/PA10.v`): output byte-identical
+to run 30's `PA10.out` (2678 lines, 17 blocks, 60 names). `theories/NestedEnvConsistency.v` is unchanged.
+A first version of the new arm compared whole blocks with `==` and made 7 of the 17 blocks gain
+`ProofIrrelevance.proof_irrelevance` (through `ReflectEq universes_decl`, traversed by `Print Assumptions`
+because the gate text is mentioned in the statements); fixed before the commit by comparing `ind_bodies`.
+
+### Verified versus inferred (run 34)
+
+Verified by compilation: everything in items 1 and 3 (no `Admitted`, no axiom, no fuel), the link lemmas,
+the test values. Verified by probe on the real block: every value of the two tables above, `mn == md_zs`,
+`mvp_zeta_block kn md_s == Some md_zs`, the list of fields changed by the pass, the per-argument
+differences at keys 9 and 10. Verified by per-sentence timing: old tests do not pay for the new arm (below).
+Inferred, not probed: that the type of `case_predicate_context ..` is `context` (so that a typed check of
+key 9 argument 11 against the unfolded parameter type would still need delta) -- read off the Rocq source;
+that route (b) would keep key 10 argument 10 accepted -- read off the run 33 table on `md_s`.
+
+### Deviations from the run 34 brief
+
+1. Item 1 generalises the input criterion of the pass lemmas (`pc0` / `pst0`), which the brief did not ask
+   for; it is what makes route (a) a composition (the zeta'd block is only known well formed at
+   `mvp_triv_pc`). The old file is untouched.
+2. Item 3: the new arm has the extra pretest "same bodies => refuse" (restriction 2 above). It narrows
+   nothing that an older arm accepts and loses no acceptance of the new arm's own design (the seventh arm
+   has decided that block); it keeps refused old tests with a non-empty table cheap.
+3. Item 3: the new arm reuses the supplied table `ncs` both as the certificate table of the block pass and,
+   through `mvp_nested_a1_okb`, as the fixed-field table `mvp_ft_of` of the capture gate on the normalised
+   block -- the same table variable as in the older arms; whether one table can serve both uses on the
+   real block was not probed beyond `ZL2` (the capture gate refuses for other reasons).
+4. Item 4: the per-conjunct table was measured on `md_zs` built by the scratch text of the pass, and the
+   live functions were then shown to return exactly `md_zs` (`ZL1`); the whole live arm was run once
+   (`ZL2`, 580.7 s). The conjunct probes were not repeated on the live term itself.
+5. Item 5 was not started.
+6. `ModelNestedEnvTests.v` had no usable per-sentence baseline (the run 30 log predates the run 31
+   speed-up). A "before" was built in scratch (`r34/old/`: `ModelNestedEnv.v` of `cb663c404` compiled under
+   another logical path, and a copy of the tests importing it) and timed side by side with the new file.
+
+### Decisions needed (after run 34)
+
+- **E**: done.
+- **G'** (replaces G under route (a)): key 9 argument 11 and key 10 argument 10 are open block-free
+  compound arguments (`case_predicate_context ..`, `case_motive ..`) once the let-ins are inlined. Options:
+  (i) a new argument class "block-free term over captures" (re-abstract it as a fresh capture, i.e. what the
+  let-in did; needs the capture type, which is `context` / `term`, so the delta question of G comes back for
+  key 9); (ii) route (b), a let-in-aware gate and model (larger: source shape, deps, compiler, transport),
+  which keeps key 10 argument 10 accepted and leaves G as stated in run 33; (iii) a zeta that keeps
+  block-free let-ins used only as key arguments. Not decided here.
+- **F** (order of N2 mechanisms M1/M2/M3), **B** remainder, **A**, **D**: unchanged from run 33.
+- Item 5 of the run 34 brief (lift placement in the untrusted elaborator: key 6 argument 0, key 13 beta,
+  `type_Proj` 16, `type_Prim` 6 / 8) is still to do.
+
+---
+
 **RESUME HERE (run 33, 2026-11-15: in-step probe block built by the text of the certified pass; N4 at the dependent-argument site behind a new switch `mvp_nx` with a seventh gate alternative; N2 designed, not implemented).**
 Branch `setmodel-m6`, on top of run 32 (`6a00652c4`). Commits: `fb8cbdb1a` (item 1, docs only), `947867416` (item 2: N4 at the dependent-argument site, seventh gate alternative, `_r32` freeze, tests), then this docs commit (item 3 design, re-measurement, tables). The run 32 block follows this one (search for "RESUME HERE (run 32").
 
