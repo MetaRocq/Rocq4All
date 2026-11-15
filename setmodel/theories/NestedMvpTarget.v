@@ -4553,19 +4553,107 @@ Qed.
 Lemma mvp_open_arg_ib_none caps ui a p : ue = None -> mvp_open_arg_ib caps ui a p = false.
 Proof. rewrite /mvp_open_arg_ib. by move=> ->. Qed.
 
+(** Run 36 (decision P): the open argument class with the sort [Prop].
+    It is [mvp_open_arg_ib] with the level test [mvp_levels_pb] (which also
+    accepts [Prop]) in place of [mvp_levels_xb]; it refuses outright when
+    the old level test accepts (then [mvp_open_arg_ib] has already given
+    the answer, and the inference is not run twice).  Flag-free; read only
+    through [mvp_open_arg_wb] below, behind the switch [mvp_px]. *)
+Definition mvp_open_arg_pb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  let Γ := mvp_hole_pctx caps in
+  let T := subst_instance ui p.(decl_type) in
+  match ue with
+  | Some L =>
+    if closedu 0 a then if closedn 0 T then if closedu 0 T then
+    if forallb is_assumption Γ then if forallb (fun d => closedu 0 d.(decl_type)) Γ then
+    if (if mvp_levels_xb L a then if mvp_levels_xb L T then forallb (fun d => mvp_levels_xb L d.(decl_type)) Γ
+        else false else false) then false else
+    if mvp_levels_pb L a then if mvp_levels_pb L T then
+    if forallb (fun d => mvp_levels_pb L d.(decl_type)) Γ then
+    if mvp_ctx_check_cv (lookup_global D) mvp_poly_inst (mvp_copy_cv D) [] Γ then
+      match mvp_infer_cv (lookup_global D) mvp_poly_inst (mvp_copy_cv D) [] T with
+      | Some (tSort s) => mvp_check_cvi (lookup_global D) mvp_poly_inst (mvp_copy_cv D) Γ s a T
+      | _ => false
+      end
+    else false else false else false else false else false else false else false else false else false
+  | None => false
+  end.
+
+(** The dispatcher, with the switch as an explicit boolean (the run 29
+    rule: a flag-free function does not read the flag record). *)
+Definition mvp_open_arg_wb (b : bool) (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  if mvp_open_arg_ib caps ui a p then true else if b then mvp_open_arg_pb caps ui a p else false.
+
+Lemma mvp_open_arg_wb_false caps ui a p : mvp_open_arg_wb false caps ui a p = mvp_open_arg_ib caps ui a p.
+Proof. rewrite /mvp_open_arg_wb. destruct (mvp_open_arg_ib caps ui a p); reflexivity. Qed.
+
+Lemma mvp_open_arg_wb_mono caps ui a p : mvp_open_arg_wb false caps ui a p = true -> forall b, mvp_open_arg_wb b caps ui a p = true.
+Proof. rewrite /mvp_open_arg_wb. destruct (mvp_open_arg_ib caps ui a p); [reflexivity|discriminate]. Qed.
+
+Lemma mvp_open_arg_wb_none b caps ui a p : ue = None -> mvp_open_arg_wb b caps ui a p = false.
+Proof.
+  intros e. rewrite /mvp_open_arg_wb (mvp_open_arg_ib_none caps ui a p e) /mvp_open_arg_pb e.
+  destruct b; reflexivity.
+Qed.
+
+Lemma mvp_open_arg_pb_inv caps ui a p : mvp_open_arg_pb caps ui a p = true ->
+  { L : LevelSet.t & { s : sort | ue = Some L /\
+  closedu 0 a /\
+  closedn 0 (subst_instance ui p.(decl_type)) /\ closedu 0 (subst_instance ui p.(decl_type)) /\
+  forallb is_assumption (mvp_hole_pctx caps) /\ forallb (fun d => closedu 0 d.(decl_type)) (mvp_hole_pctx caps) /\
+  mvp_levels_pb L a /\ mvp_levels_pb L (subst_instance ui p.(decl_type)) /\
+  forallb (fun d => mvp_levels_pb L d.(decl_type)) (mvp_hole_pctx caps) /\
+  mvp_ctx_check_cv (lookup_global D) mvp_poly_inst (mvp_copy_cv D) [] (mvp_hole_pctx caps) /\
+  mvp_infer_cv (lookup_global D) mvp_poly_inst (mvp_copy_cv D) [] (subst_instance ui p.(decl_type)) = Some (tSort s) /\
+  mvp_check_cvi (lookup_global D) mvp_poly_inst (mvp_copy_cv D) (mvp_hole_pctx caps) s a (subst_instance ui p.(decl_type)) } }.
+Proof.
+  rewrite /mvp_open_arg_pb. destruct ue as [L|]; [|discriminate].
+  repeat match goal with |- context [if ?b then _ else _] =>
+    lazymatch type of b with bool => let e := fresh "e" in destruct b eqn:e end end;
+    try discriminate.
+  destruct (mvp_infer_cv _ _ _ [] _) as [T0|]; [|intros h; discriminate h].
+  destruct T0; try (intros h; discriminate h).
+  intros h. exists L. eexists. repeat split; assumption.
+Qed.
+
+(** The two classes, with the level tests as a disjunction: the old one,
+    or (only at [b]) the one that accepts [Prop]. *)
+Lemma mvp_open_arg_wb_inv b caps ui a p : mvp_open_arg_wb b caps ui a p = true ->
+  { L : LevelSet.t & { s : sort | ue = Some L /\
+  closedu 0 a /\
+  closedn 0 (subst_instance ui p.(decl_type)) /\ closedu 0 (subst_instance ui p.(decl_type)) /\
+  forallb is_assumption (mvp_hole_pctx caps) /\ forallb (fun d => closedu 0 d.(decl_type)) (mvp_hole_pctx caps) /\
+  ((mvp_levels_xb L a /\ mvp_levels_xb L (subst_instance ui p.(decl_type)) /\
+    forallb (fun d => mvp_levels_xb L d.(decl_type)) (mvp_hole_pctx caps)) \/
+   (b = true /\ mvp_levels_pb L a /\ mvp_levels_pb L (subst_instance ui p.(decl_type)) /\
+    forallb (fun d => mvp_levels_pb L d.(decl_type)) (mvp_hole_pctx caps))) /\
+  mvp_ctx_check_cv (lookup_global D) mvp_poly_inst (mvp_copy_cv D) [] (mvp_hole_pctx caps) /\
+  mvp_infer_cv (lookup_global D) mvp_poly_inst (mvp_copy_cv D) [] (subst_instance ui p.(decl_type)) = Some (tSort s) /\
+  mvp_check_cvi (lookup_global D) mvp_poly_inst (mvp_copy_cv D) (mvp_hole_pctx caps) s a (subst_instance ui p.(decl_type)) } }.
+Proof.
+  rewrite /mvp_open_arg_wb. destruct (mvp_open_arg_ib caps ui a p) eqn:hi.
+  - intros _. destruct (mvp_open_arg_ib_inv caps ui a p hi) as (L & s & e0 & e1 & e2 & e3 & e4 & e5 & e6 & e7 & e8 & e9 & e10 & e11).
+    exists L, s. repeat (split; [assumption|]). split; [left; repeat split; assumption|]. repeat split; assumption.
+  - destruct b; [|discriminate]. intros hp.
+    destruct (mvp_open_arg_pb_inv caps ui a p hp) as (L & s & e0 & e1 & e2 & e3 & e4 & e5 & e6 & e7 & e8 & e9 & e10 & e11).
+    exists L, s. repeat (split; [assumption|]). split; [right; repeat split; assumption|]. repeat split; assumption.
+Qed.
+
 Definition mvp_arg_capb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   if mvp_arg_r14_capb caps ui a p then true else
   if mvp_hole_x_mb caps ui a p then true else
   if mvp_s2_arg_mb caps ui a p then true else
-  if mvp_ox then mvp_open_arg_ib caps ui a p else false.
+  if mvp_ox then mvp_open_arg_wb mvp_px caps ui a p else false.
 (* Run 19: [if] rather than [||] (the same function, [orb] unfolded), so
    that [vm_compute] does not evaluate the hole arms when the earlier
    arms accept.  Run 30: the S2 arm [mvp_s2_arg_mb] added last.  Run 35:
-   the open arm [mvp_open_arg_ib] after it, behind [mvp_ox]. *)
+   the open arm [mvp_open_arg_ib] after it, behind [mvp_ox].  Run 36: the
+   open arm reads [mvp_open_arg_wb mvp_px], which is [mvp_open_arg_ib]
+   when [mvp_px] is off ([mvp_open_arg_wb_false]). *)
 
 Lemma mvp_arg_capb_orb caps ui a p : mvp_arg_capb caps ui a p =
   mvp_arg_r14_capb caps ui a p || mvp_hole_x_mb caps ui a p || mvp_s2_arg_mb caps ui a p ||
-  (mvp_ox && mvp_open_arg_ib caps ui a p).
+  (mvp_ox && mvp_open_arg_wb mvp_px caps ui a p).
 Proof.
   rewrite /mvp_arg_capb.
   by case: (mvp_arg_r14_capb _ _ _ _); case: (mvp_hole_x_mb _ _ _ _); case: (mvp_s2_arg_mb _ _ _ _); case: mvp_ox.
@@ -4940,7 +5028,7 @@ Definition mvp_arg_capb_mt (caps : list nested_binder) (ui : Instance.t) (a : te
   if mvp_arg_r14_capb_mt caps ui a p then true else
   if mvp_hole_x_mb caps ui a p then true else
   if mvp_s2_arg_mb caps ui a p then true else
-  if mvp_ox then mvp_open_arg_ib caps ui a p else false.
+  if mvp_ox then mvp_open_arg_wb mvp_px caps ui a p else false.
 
 Definition mvp_args_r11_capb_mt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
   forallb2 (mvp_arg_capb_mt caps k.1.2) k.2 (List.rev cmd.(ind_params)) && mvp_cap_tel_wb mvp_wx caps.

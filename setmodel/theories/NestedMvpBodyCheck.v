@@ -471,6 +471,7 @@ Let mt := mvp_compile D kn target md.
 Let o := #|mvp_originals D kn target md|.
 
 Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hpxs : mvp_px_sound hxf}.
 Context (wfp : wf (positivity_criterion := pcuic_positivity_criterion) Σ0)
   (acc : accepts_production_positivity pc).
 Let wfΣ0 : wf Σ0 := wf_production_transfer acc Σ0 wfp.
@@ -756,7 +757,7 @@ End Env.
     criterion). *)
 Theorem mvp_compiled_target_environment_gen {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
   {pc : PositivityCriterion} {pst : PositivityStable} {wd : bool}
-  univs retro rest kn target md {hup : mvp_up_sound univs.2} :
+  univs retro rest kn target md {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf} :
   let Σ0 := mk_global_env univs rest retro in
   let mt := mvp_compile rest kn target md in
   wf (positivity_criterion := pcuic_positivity_criterion) Σ0 -> accepts_production_positivity pc ->
@@ -783,7 +784,7 @@ Proof.
 Qed.
 
 Theorem mvp_compiled_target_environment {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {wd : bool}
-  univs retro rest kn target md {hup : mvp_up_sound univs.2} :
+  univs retro rest kn target md {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf} :
   let Σ0 := mk_global_env univs rest retro in
   let mt := mvp_compile rest kn target md in
   wf Σ0 -> on_udecl univs md.(ind_universes) ->

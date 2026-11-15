@@ -754,6 +754,7 @@ Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (g0 : genv) (hg0 : genv_ok g0) (gt : genv) (hgt : genv_ok gt)
   (caps : nat -> nat).
 Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hpxs : NestedMvpIContainer.mvp_px_sound hxf}.
 (* Run 27: the run 26 hypothesis [mvp_cx = false] is gone: the lambda case
    of [tau_inner_arg] also reads the C3 capture [0] (the lambda variable). *)
 Let mt := mvp_compile rest kn tg md.
@@ -1089,8 +1090,8 @@ Qed.
     context and the argument is typed under the context, up to the
     copy-side oracle, which is sound in [Σr].  Nothing is asked of the
     model beyond the typing derivation. *)
-Lemma tau_open_i_typed ue (hue : mvp_ue_ok ue (global_levels univs)) capsk ui a p :
-    mvp_open_arg_ib ue rest md capsk ui a p = true ->
+Lemma tau_open_i_typed ue (hue : mvp_ue_ok ue (global_levels univs)) (b : bool) (hb : b = true -> use_sprop = false) capsk ui a p :
+    mvp_open_arg_wb ue rest md b capsk ui a p = true ->
     closedu 0 a /\
     closedu 0 (subst_instance ui p.(decl_type)) /\ tau_free tg 0 (subst_instance ui p.(decl_type)) = true /\
     forallb is_assumption (mvp_hole_pctx md capsk) /\ forallb (fun d => closedu 0 d.(decl_type)) (mvp_hole_pctx md capsk) /\
@@ -1098,7 +1099,7 @@ Lemma tau_open_i_typed ue (hue : mvp_ue_ok ue (global_levels univs)) capsk ui a 
     ∥ (Σr, φ) ;;; mvp_hole_pctx md capsk |- a : subst_instance ui p.(decl_type) ∥.
 Proof.
  intros hh.
- destruct (mvp_open_arg_ib_inv ue rest md capsk ui a p hh) as (L & s & (eL & cu & cT & cuT & ha & hcu & hla & hlT & hlΓ & hwc & hinf & hck)).
+ destruct (mvp_open_arg_wb_inv ue rest md b capsk ui a p hh) as (L & s & (eL & cu & cT & cuT & ha & hcu & hlv & hwc & hinf & hck)).
  set (Γ := mvp_hole_pctx md capsk) in *.
  set (T := subst_instance ui p.(decl_type)) in *.
  have hL : LevelSet.Subset L (global_ext_levels (Σr, φ)).
@@ -1107,8 +1108,7 @@ Proof.
  { exact (NestedMvpConv.mvp_cv_ext_sound (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
      (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)) (hup := hup)
      (lookup_global rest) mvp_poly_inst (Σr, φ) wfr (fun _ => eq_refl) (mvp_poly_inst_sound (Σr, φ)) rest). }
- have huΓ : forallb (fun d => PCUICWfUniverses.wf_universes (Σr, φ) d.(decl_type)) Γ.
- { apply forallb_forall. intros d hd. exact (mvp_levels_xb_wf (Σr, φ) L _ hL (proj1 (forallb_forall _ _) hlΓ d hd)). }
+ destruct (mvp_levels_xpb_wf (Σr, φ) L b hb a T Γ hL hlv) as (hwa & hwT & huΓ).
  have wfΓ : wf_local (Σr, φ) Γ.
  { have w0 := NestedMvpCvLead.mvp_ctx_check_cv_sound (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
      (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)) (hup := hup)
@@ -1118,7 +1118,7 @@ Proof.
  { exact (NestedMvpConv.mvp_infer_cv_sound (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
      (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)) (hup := hup)
      (lookup_global rest) mvp_poly_inst (Σr, φ) wfr (fun _ => eq_refl) (mvp_poly_inst_sound (Σr, φ)) _ hcvs
-     T [] _ hinf localenv_nil (mvp_levels_xb_wf (Σr, φ) L T hL hlT)). }
+     T [] _ hinf localenv_nil hwT). }
  have hTΓ : (Σr, φ) ;;; Γ |- T : tSort s.
  { exact (PCUICWeakeningTyp.weaken_ctx (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct) (Σ := (Σr, φ)) (wfΣ := wfr) (Γ := []) Γ wfΓ hT). }
  have ht : (Σr, φ) ;;; Γ |- a : T.
@@ -1129,7 +1129,7 @@ Proof.
    { exact (NestedMvpConv.mvp_infer_cv_sound (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
        (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)) (hup := hup)
        (lookup_global rest) mvp_poly_inst (Σr, φ) wfr (fun _ => eq_refl) (mvp_poly_inst_sound (Σr, φ)) _ hcvs
-       a _ _ hia wfΓ (mvp_levels_xb_wf (Σr, φ) L a hL hla)). }
+       a _ _ hia wfΓ hwa). }
    exact (NestedMvpConv.mvp_cmp_cv_sound (Σr, φ) _ hcvs _ s a T0 T hc wfΓ ta hTΓ). }
  have hw := ((realized_sound_in Σr g0 φ Σr modeled0 wfr eq_refl).1 _ a _ ht).1.
  repeat split; try assumption.
@@ -1139,17 +1139,17 @@ Proof.
    exfalso. exact (declared_name_fresh univs retro tg rest c ftg hc e).
 Qed.
 
-Lemma tau_open_i_not_copy ue (hue : mvp_ue_ok ue (global_levels univs)) capsk ui a p J u args :
-  mvp_open_arg_ib ue rest md capsk ui a p = true -> a = tInd (mkInd tg J) u args -> False.
+Lemma tau_open_i_not_copy ue (hue : mvp_ue_ok ue (global_levels univs)) (b : bool) (hb : b = true -> use_sprop = false) capsk ui a p J u args :
+  mvp_open_arg_wb ue rest md b capsk ui a p = true -> a = tInd (mkInd tg J) u args -> False.
 Proof.
- intros hh ->. destruct (tau_open_i_typed ue hue capsk ui _ p hh) as (_ & _ & _ & _ & _ & hf & _).
+ intros hh ->. destruct (tau_open_i_typed ue hue b hb capsk ui _ p hh) as (_ & _ & _ & _ & _ & hf & _).
  move: hf. rewrite /tau_free /=. rewrite eqb_refl. discriminate.
 Qed.
 
-Lemma tau_open_i_not_lamcopy ue (hue : mvp_ue_ok ue (global_levels univs)) capsk ui a p na sA sS A B J u args :
-  mvp_open_arg_ib ue rest md capsk ui a p = true -> a = tLambda na sA sS A B (tInd (mkInd tg J) u args) -> False.
+Lemma tau_open_i_not_lamcopy ue (hue : mvp_ue_ok ue (global_levels univs)) (b : bool) (hb : b = true -> use_sprop = false) capsk ui a p na sA sS A B J u args :
+  mvp_open_arg_wb ue rest md b capsk ui a p = true -> a = tLambda na sA sS A B (tInd (mkInd tg J) u args) -> False.
 Proof.
- intros hh ->. destruct (tau_open_i_typed ue hue capsk ui _ p hh) as (_ & _ & _ & _ & _ & hf & _).
+ intros hh ->. destruct (tau_open_i_typed ue hue b hb capsk ui _ p hh) as (_ & _ & _ & _ & _ & hf & _).
  move: hf. rewrite /tau_free /=. rewrite eqb_refl. by rewrite !andb_false_r.
 Qed.
 
@@ -1673,7 +1673,7 @@ Proof.
    2:{ (* Run 35 (N3): the open arm at the lift-aware inference feeds the
           run 21 open class *)
        move/andP: h => [_ h]. right. right. right.
-       exact (tau_open_of_typed capsk ui a p (tau_open_i_typed ue hue capsk ui a p h)). }
+       exact (tau_open_of_typed capsk ui a p (tau_open_i_typed ue hue _ mvp_px_ok capsk ui a p h)). }
    move/orP: h => [h|h].
    2:{ (* Run 30 (S2): a lifted direct occurrence is the telescope form
           with no binder *)
@@ -2106,7 +2106,7 @@ Proof.
   - cbn [mvp_rewrap]. intros hp.
     (* Run 35 (N3): the argument is not an open term, which is free of
        the target *)
-    apply orb_prop in hp as [hp|hp]; [|exfalso; move/andP: hp => [_ hp]; exact (tau_open_i_not_copy _ hueg _ _ _ _ _ _ _ hp eq_refl)].
+    apply orb_prop in hp as [hp|hp]; [|exfalso; move/andP: hp => [_ hp]; exact (tau_open_i_not_copy _ hueg _ mvp_px_ok _ _ _ _ _ _ _ hp eq_refl)].
     (* Run 30 (S2): the argument is not a lift *)
     apply orb_prop in hp as [hp|hp]; [|exfalso; have hnu := mvp_s2_arg_mb_noup _ _ _ _ _ _ _ _ hp; discriminate hnu].
     apply orb_prop in hp as [hp|hp]; [|exfalso; refine (tau_hole_x_not_copy _ _ _ _ _ _ _ hp _ eq_refl); lia].
@@ -2137,7 +2137,7 @@ Proof.
   - destruct (tau_abstract_lam (mvp_occ_captures rest q (tInd ind0 u args)) q na sA sS A B (tInd ind1 u1 args1)) as (B' & t'' & eab).
     rewrite /mvp_arg_old eab. cbn [nested_map_names mvp_rewrap]. intros hp.
     (* Run 35 (N3): nor an open term *)
-    apply orb_prop in hp as [hp|hp]; [|exfalso; move/andP: hp => [_ hp]; exact (tau_open_i_not_lamcopy _ hueg _ _ _ _ _ _ _ _ _ _ _ _ hp eq_refl)].
+    apply orb_prop in hp as [hp|hp]; [|exfalso; move/andP: hp => [_ hp]; exact (tau_open_i_not_lamcopy _ hueg _ mvp_px_ok _ _ _ _ _ _ _ _ _ _ _ _ hp eq_refl)].
     (* Run 30 (S2): the argument is not a lift *)
     apply orb_prop in hp as [hp|hp]; [|exfalso; have hnu := mvp_s2_arg_mb_noup _ _ _ _ _ _ _ _ hp; discriminate hnu].
     apply orb_prop in hp as [hp|hp]; [|exfalso; refine (tau_hole_x_not_lamcopy _ _ _ _ _ _ _ _ _ _ _ _ hp _ eq_refl); lia].

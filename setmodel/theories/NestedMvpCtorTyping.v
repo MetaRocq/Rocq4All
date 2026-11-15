@@ -746,6 +746,7 @@ Let sw := mvp_swap kn target.
 Local Notation rn := (nested_map_names sw).
 
 Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hpxs : mvp_px_sound hxf}.
 Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (fkn : fresh_global kn Σ0.(declarations)) (ftg : fresh_global target Σ0.(declarations))
   (ne : kn <> target)
@@ -2998,21 +2999,22 @@ Qed.
     [mvp_open_arg_ib]: the argument is typed in [D] under the parameters
     and the captures by [mvp_infer_cv] up to the copy-side oracle, so it
     is fixed by the swap. *)
-Lemma copy_arg_tgt_open_i (wfΣt : wf Σt.1) a p :
-  mvp_open_arg_ib ue D md caps ui a p = true ->
+Lemma copy_arg_tgt_open_i (wfΣt : wf Σt.1) (b : bool) (hb : b = true -> use_sprop = false) a p :
+  mvp_open_arg_wb ue D md b caps ui a p = true ->
   closedn 0 (p.(decl_type)@[ui]) × Σt ;;; md.(ind_params) ,,, Γc |- a : p.(decl_type)@[ui].
 Proof.
   intros hh.
-  destruct (mvp_open_arg_ib_inv ue D md caps ui a p hh) as (L & s & (eL & _ & cT & _ & _ & _ & hla & hlT & _ & _ & hinf & hck)).
+  destruct (mvp_open_arg_wb_inv ue D md b caps ui a p hh) as (L & s & (eL & _ & cT & _ & _ & _ & hlv & _ & hinf & hck)).
   split; [exact cT|].
   set (T := p.(decl_type)@[ui]) in *.
   have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rewrite eL. exact id. }
+  destruct (mvp_levels_xpb_wf Σ L b hb a T _ hL hlv) as (hwa & hwT & _).
   have hcvs : mvp_cv_sound Σ (mvp_copy_cv D)
     by exact (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
   have hw := copy_params_caps_wf0.
   have hT0 : Σ ;;; [] |- T : tSort s.
   { exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
-      T [] _ hinf localenv_nil (mvp_levels_xb_wf Σ L T hL hlT)). }
+      T [] _ hinf localenv_nil hwT). }
   have hTΓ : Σ ;;; md.(ind_params) ,,, Γc |- T : tSort s := copy_closed_0 _ T (tSort s) hT0 cT eq_refl hw.
   have hA0 : Σ ;;; md.(ind_params) ,,, Γc |- a : T.
   { move: hck. rewrite /mvp_check_cvi.
@@ -3020,7 +3022,7 @@ Proof.
     intros hc.
     have ta : Σ ;;; md.(ind_params) ,,, Γc |- a : T0.
     { exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
-        a _ _ ha hw (mvp_levels_xb_wf Σ L a hL hla)). }
+        a _ _ ha hw hwa). }
     exact (mvp_cmp_cv_sound Σ _ hcvs _ s a T0 T hc hw ta hTΓ). }
   have [hf hfT] := typing_fixed Σ _ _ _ sw wfΣ0 hA0 mvp_swap_fixes.
   have h2 : Σs ;;; md.(ind_params) ,,, Γc |- a : T.
@@ -3049,7 +3051,7 @@ Proof.
         split; [exact hcl|].
         have h0 := mvp_typing_swap _ _ _ ht. rw mvp_params_app copy_caps_fixed e (fst hp) in h0. exact h0.
       * (* Run 35 (N3): the open arm at the lift-aware inference *)
-        cbn [orb]. move=> /andP [_ ho]. exact (copy_arg_tgt_open_i wfΣt a p ho).
+        cbn [orb]. move=> /andP [_ ho]. exact (copy_arg_tgt_open_i wfΣt _ mvp_px_ok a p ho).
 Qed.
 
 Lemma copy_arg_tgt_s5 (wfΣt : wf Σt.1) a p : In p cmd.(ind_params) ->

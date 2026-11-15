@@ -496,4 +496,41 @@ Module ModelNestedUxTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof.
     vm_cast_no_check (@eq_refl _ [(false, false); (false, false); (false, false); (false, false); (false, false)]).
   Qed.
+
+  (** Run 36, decision P: a [Prop] leaf in an open container argument.  The
+      open class accepts the sort [Prop] behind the ninth switch [mvp_px],
+      which the live gate sets to [negb use_sprop]: [Prop] is accepted
+      exactly at checker flags where it is well formed.  P1 is [r35o_N5]
+      ([up_pair (dbox (Up nat) n Prop) T], [Prop : Type1]); P2 has [Prop]
+      as the domain of a product ([dbox (Up nat) n (Prop -> Up nat)]).
+      (live gate at [prop_checker_flags], live gate at
+      [sprop_checker_flags], frozen run 35 gate). *)
+  Definition r36p_V md :=
+    (E.mvp_env_okb_n (cf := config.prop_checker_flags) (orc := up_orc) [] (r33_E md),
+     E.mvp_env_okb_n (cf := config.sprop_checker_flags) (orc := up_orc) [] (r33_E md),
+     E.mvp_env_okb_n_r35 (orc := up_orc) [] (r33_E md)).
+  Definition r36p_P2 := r32_N4_blk up_nat (fun n =>
+    up_pair (r33_dbox up_nat n (tProd nm_name Sort.type1 Sort.type1 (tSort sProp) up_nat)) r32_tree).
+  (** Refused neighbours at both flags: N1 an [SProp] leaf; N2 [Prop] where
+      the capture's type is expected ([dbox Prop n Prop], [n : Up nat]);
+      N3 a [Prop] leaf with a wrong product annotation (domain sort
+      [Type0] for [Prop : Type1]). *)
+  Definition r36p_N1 := r32_N4_blk up_nat (fun n => up_pair (r33_dbox up_nat n (tSort sSProp)) r32_tree).
+  Definition r36p_N2 := r32_N4_blk up_nat (fun n => up_pair (r33_dbox (tSort sProp) n (tSort sProp)) r32_tree).
+  Definition r36p_N3 := r32_N4_blk up_nat (fun n =>
+    up_pair (r33_dbox up_nat n (tProd nm_name Sort.type0 Sort.type1 (tSort sProp) up_nat)) r32_tree).
+
+  Example r36_prop_leaf_accepted :
+    (E.mvp_env_okb_n (cf := config.prop_checker_flags) (orc := up_orc) [] r33_env, map r36p_V [r35o_C; r35o_N5; r36p_P2]) =
+      (true, [(true, true, true); (true, false, false); (true, false, false)]).
+  Proof.
+    vm_cast_no_check (@eq_refl _ (true, [(true, true, true); (true, false, false); (true, false, false)])).
+  Qed.
+
+  Example r36_prop_leaf_neighbours_refused :
+    map r36p_V [r36p_N1; r36p_N2; r36p_N3] =
+      [(false, false, false); (false, false, false); (false, false, false)].
+  Proof.
+    vm_cast_no_check (@eq_refl _ [(false, false, false); (false, false, false); (false, false, false)]).
+  Qed.
 End ModelNestedUxTests.
