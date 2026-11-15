@@ -3000,6 +3000,74 @@ Proof.
   apply andb_prop in h' as [h' h4]. apply andb_prop in h' as [h' h3]. apply andb_prop in h' as [h1 h2]. auto.
 Qed.
 
+(** Run 32 (N4): a capture binder checked with the lift-aware level test
+    and the application-aware inference.  [mvp_cap_binder_wb] is
+    [mvp_cap_binder_okb] and, in the mode with a level set [L], one more
+    alternative: the same five conditions, the universe test being
+    [mvp_levels_wb L] (levels in [L], lifts and applications allowed) and
+    the sort being inferred by [mvp_infer_app] at the polymorphic instance
+    oracle [mvp_poly_inst].  Examples: a captured field of type
+    [binder_annot (Up name)] or [list term] (a polymorphic container at a
+    declared level).  The tests are nested [if]s, cheapest first, because
+    [vm_compute] is call-by-value. *)
+Definition mvp_cap_binder_wb (nb : nested_binder) : bool :=
+  if mvp_cap_binder_okb nb then true
+  else match ue with
+       | Some L =>
+         if closedu 0 nb.(nb_type) then
+         if mvp_levels_wb L nb.(nb_type) then
+         if closedn 0 nb.(nb_type) then
+         if relevance_of_sort nb.(nb_sort) == nb.(nb_name).(binder_relevance) then
+           mvp_check_app (lookup_global D) mvp_poly_inst [] nb.(nb_type) (tSort nb.(nb_sort))
+         else false else false else false else false
+       | None => false
+       end.
+
+Definition mvp_cap_telescope_wb (caps : list nested_binder) : bool :=
+  forallb mvp_cap_binder_wb caps.
+
+(** The dispatcher: the old telescope check, then (switch [w], the callers
+    pass [mvp_wx]) the run 32 one. *)
+Definition mvp_cap_tel_wb (w : bool) (caps : list nested_binder) : bool :=
+  if mvp_cap_telescope_okb caps then true else if w then mvp_cap_telescope_wb caps else false.
+
+Lemma mvp_cap_tel_wb_off caps : mvp_cap_tel_wb false caps = mvp_cap_telescope_okb caps.
+Proof. rewrite /mvp_cap_tel_wb. destruct (mvp_cap_telescope_okb caps); reflexivity. Qed.
+
+Lemma mvp_cap_tel_wb_of_okb w caps : mvp_cap_telescope_okb caps -> mvp_cap_tel_wb w caps.
+Proof. rewrite /mvp_cap_tel_wb. intros ->. reflexivity. Qed.
+
+Lemma mvp_cap_tel_wb_nil w : mvp_cap_tel_wb w [] = true.
+Proof. reflexivity. Qed.
+
+Lemma mvp_cap_tel_wb_in w caps nb : mvp_cap_tel_wb w caps -> In nb caps -> mvp_cap_binder_wb nb.
+Proof.
+  rewrite /mvp_cap_tel_wb. destruct (mvp_cap_telescope_okb caps) eqn:e.
+  - intros _ hin. rewrite /mvp_cap_binder_wb (proj1 (forallb_forall _ _) e nb hin). reflexivity.
+  - destruct w; [|discriminate]. intros h hin. exact (proj1 (forallb_forall _ _) h nb hin).
+Qed.
+
+(** The two ways [mvp_cap_binder_wb] holds. *)
+Lemma mvp_cap_binder_wb_inv nb : mvp_cap_binder_wb nb ->
+  (closedu 0 nb.(nb_type) = true) × (closedn 0 nb.(nb_type) = true) ×
+  (relevance_of_sort nb.(nb_sort) = nb.(nb_name).(binder_relevance)) ×
+  (((mvp_ufreeb ue nb.(nb_type) = true) ×
+    (mvp_check (lookup_global D) mvp_mono_inst [] nb.(nb_type) (tSort nb.(nb_sort)) = true)) +
+   (∑ L, (ue = Some L) × (mvp_levels_wb L nb.(nb_type) = true) ×
+         (mvp_check_app (lookup_global D) mvp_poly_inst [] nb.(nb_type) (tSort nb.(nb_sort)) = true))).
+Proof.
+  rewrite /mvp_cap_binder_wb. destruct (mvp_cap_binder_okb nb) eqn:e.
+  - intros _. move: e. rewrite /mvp_cap_binder_okb.
+    move=> /andP [/andP [/andP [/andP [h1 h2] h3] h4] h5].
+    split; [exact h1|split; [exact h3|split; [exact (eqb_eq _ _ h5)|left; split; [exact h2|exact h4]]]].
+  - destruct ue as [L|]; [|discriminate].
+    destruct (closedu 0 (nb_type nb)) eqn:h1; [|discriminate].
+    destruct (mvp_levels_wb L (nb_type nb)) eqn:h2; [|discriminate].
+    destruct (closedn 0 (nb_type nb)) eqn:h3; [|discriminate].
+    destruct (relevance_of_sort (nb_sort nb) == binder_relevance (nb_name nb)) eqn:h5; [|discriminate].
+    intros h4. split; [reflexivity|split; [reflexivity|split; [exact (eqb_eq _ _ h5)|right; exists L; split; [reflexivity|split; [exact h2|exact h4]]]]].
+Qed.
+
 (** G7b-1 (B9): a direct key argument at closed index arguments: an
     original body of the target at its own parameters (lifted over [m]
     capture binders) and at index arguments [idx] that are closed,
@@ -4455,7 +4523,7 @@ Proof. intros h. apply mvp_arg_capb_of_r9. move: h. rewrite /mvp_arg_old_capb /m
 (** Run 11: the check of the key arguments of a key against the raw
     (closed) parameter types, frozen under its own name at run 12. *)
 Definition mvp_args_r11_capb (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
-  forallb2 (mvp_arg_capb caps k.1.2) k.2 (List.rev cmd.(ind_params)) && mvp_cap_telescope_okb caps.
+  forallb2 (mvp_arg_capb caps k.1.2) k.2 (List.rev cmd.(ind_params)) && mvp_cap_tel_wb mvp_wx caps.
 
 (** Run 12 (D): dependent key arguments.  Argument [i] is checked by the
     same classes against the parameter type instantiated by the earlier
@@ -4491,7 +4559,7 @@ Fixpoint mvp_dargs_go (caps : list nested_binder) (ui : Instance.t) (prev : list
   end.
 
 Definition mvp_dargs_capb (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
-  mvp_dargs_go caps k.1.2 [] [] k.2 (List.rev cmd.(ind_params)) && mvp_cap_telescope_okb caps.
+  mvp_dargs_go caps k.1.2 [] [] k.2 (List.rev cmd.(ind_params)) && mvp_cap_tel_wb mvp_wx caps.
 
 Definition mvp_args_capb (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
   mvp_args_r11_capb caps k cmd || mvp_dargs_capb caps k cmd.
@@ -4499,7 +4567,7 @@ Definition mvp_args_capb (caps : list nested_binder) (k : mvp_key) (cmd : mutual
 Lemma mvp_args_capb_of_r11 caps k cmd : mvp_args_r11_capb caps k cmd -> mvp_args_capb caps k cmd.
 Proof. rewrite /mvp_args_capb. by move=> ->. Qed.
 
-Lemma mvp_args_capb_telescope caps k cmd : mvp_args_capb caps k cmd -> mvp_cap_telescope_okb caps.
+Lemma mvp_args_capb_telescope caps k cmd : mvp_args_capb caps k cmd -> mvp_cap_tel_wb mvp_wx caps.
 Proof. rewrite /mvp_args_capb /mvp_args_r11_capb /mvp_dargs_capb. by move=> /orP [/andP [_ ->]|/andP [_ ->]]. Qed.
 
 Lemma mvp_dargs_go_in caps ui prev safe args ps a : mvp_dargs_go caps ui prev safe args ps -> In a args ->
@@ -4526,7 +4594,7 @@ Definition mvp_args_r9_capb (caps : list nested_binder) (k : mvp_key) (cmd : mut
 Lemma mvp_args_capb_of_r9 caps k cmd : mvp_args_r9_capb caps k cmd -> mvp_args_capb caps k cmd.
 Proof.
   intros h. apply mvp_args_capb_of_r11. move: h.
-  rewrite /mvp_args_r9_capb /mvp_args_r11_capb. move=> /andP [h ->]. rewrite andb_true_r.
+  rewrite /mvp_args_r9_capb /mvp_args_r11_capb. move=> /andP [h ht]. rewrite (mvp_cap_tel_wb_of_okb _ _ ht) andb_true_r.
   move: h. generalize (List.rev (ind_params cmd)). elim: (k.2) => [|a l ih] [|p ps] //=.
   move=> /andP [h1 h2]. by rewrite (mvp_arg_capb_of_r9 _ _ _ _ h1) (ih _ h2).
 Qed.
@@ -4566,7 +4634,7 @@ Qed.
 Lemma mvp_args_okb_capb k cmd : mvp_args_okb k cmd -> mvp_args_capb [] k cmd.
 Proof.
   intros h. apply mvp_args_capb_of_r11. move: h.
-  rewrite /mvp_args_okb /mvp_args_r11_capb /mvp_cap_telescope_okb. cbn [forallb]. rewrite andb_true_r.
+  rewrite /mvp_args_okb /mvp_args_r11_capb mvp_cap_tel_wb_nil andb_true_r.
   generalize (List.rev cmd.(ind_params)) => l'. generalize k.2 => l. generalize k.1.2 => ui.
   induction l as [|a l IH] in l' |- *; destruct l' as [|p l']; cbn; try easy.
   move/andP => [ha hl]. by rewrite (mvp_arg_okb_capb _ _ _ ha) (IH _ hl).
@@ -4672,7 +4740,7 @@ Definition mvp_arg_capb_mt (caps : list nested_binder) (ui : Instance.t) (a : te
   if mvp_hole_x_mb caps ui a p then true else mvp_s2_arg_mb caps ui a p.
 
 Definition mvp_args_r11_capb_mt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
-  forallb2 (mvp_arg_capb_mt caps k.1.2) k.2 (List.rev cmd.(ind_params)) && mvp_cap_telescope_okb caps.
+  forallb2 (mvp_arg_capb_mt caps k.1.2) k.2 (List.rev cmd.(ind_params)) && mvp_cap_tel_wb mvp_wx caps.
 
 Fixpoint mvp_dargs_go_mt (caps : list nested_binder) (ui : Instance.t) (prev : list term) (safe : list bool)
   (args : list term) (ps : context) : bool :=
@@ -4687,7 +4755,7 @@ Fixpoint mvp_dargs_go_mt (caps : list nested_binder) (ui : Instance.t) (prev : l
   end.
 
 Definition mvp_dargs_capb_mt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
-  mvp_dargs_go_mt caps k.1.2 [] [] k.2 (List.rev cmd.(ind_params)) && mvp_cap_telescope_okb caps.
+  mvp_dargs_go_mt caps k.1.2 [] [] k.2 (List.rev cmd.(ind_params)) && mvp_cap_tel_wb mvp_wx caps.
 
 Definition mvp_args_capb_mt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
   mvp_args_r11_capb_mt caps k cmd || mvp_dargs_capb_mt caps k cmd.
@@ -6417,7 +6485,7 @@ Definition mvp_container_capb_at (ue : option LevelSet.t) (Σ : global_declarati
   closedu_instance 0 k.1.2 && mvp_args_capb ue Σ target md kn (mvp_key_caps Σ kn target md k) k cmd &&
   mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) &&
   mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) &&
-  mvp_copy_lead_cvb (mvp_copy_cv Σ) Σ k.1.1 cmd && mvp_copy_indices_cvb (mvp_copy_cv Σ) ue Σ k cmd &&
+  mvp_copy_lead_cvb (mvp_copy_cv Σ) Σ k.1.1 cmd && mvp_copy_indices_wb mvp_wx (mvp_copy_cv Σ) ue Σ k cmd &&
   mvp_beta_key_okb ue Σ target md (mvp_beta_alt ue Σ target md kn (mvp_key_caps Σ kn target md k) k cmd) (Some [])
     #|mvp_key_caps Σ kn target md k| (mvp_cap_doms (mvp_key_caps Σ kn target md k)) k cmd.
 
@@ -6426,7 +6494,7 @@ Lemma mvp_container_capb_at_of_e1c ue Σ kn k cmd target md :
 Proof.
   rewrite /mvp_container_e1c_capb_at /mvp_container_capb_at.
   move/andP => [/andP [/andP [/andP [/andP [/andP [-> ->] ->] ->] h5] h6] ->].
-  by rewrite (mvp_copy_lead_cvb_of_app _ _ _ _ h5) (mvp_copy_indices_cvb_of_keyb _ _ _ _ _ h6).
+  by rewrite (mvp_copy_lead_cvb_of_app _ _ _ _ h5) (mvp_copy_indices_wb_of_cvb _ _ _ _ _ _ (mvp_copy_indices_cvb_of_keyb _ _ _ _ _ h6)).
 Qed.
 
 Lemma mvp_container_capb_at_of_g7e2 ue Σ kn k cmd target md :
@@ -6472,7 +6540,7 @@ Definition mvp_container_capb_atl (ue : option LevelSet.t) (Σ : global_declarat
   if mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) then
   if mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) then
   if mvp_copy_lead_cvb (mvp_copy_cv Σ) Σ k.1.1 cmd then
-  if mvp_copy_indices_cvb (mvp_copy_cv Σ) ue Σ k cmd then
+  if mvp_copy_indices_wb mvp_wx (mvp_copy_cv Σ) ue Σ k cmd then
     mvp_beta_key_okb ue Σ target md (mvp_beta_alt ue Σ target md kn caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd
   else false else false else false else false else false else false.
 
@@ -6481,7 +6549,7 @@ Lemma mvp_container_capb_atl_eq ue Σ kn k cmd target md :
 Proof.
   rewrite /mvp_container_capb_atl /mvp_container_capb_at.
   case: (closedu_instance _ _); case: (mvp_args_capb _ _ _ _ _ _ _ _); case: (mvp_ctors_allb _ (mvp_rec_fields_okb _ _ _));
-    case: (mvp_ctors_allb _ (mvp_rec_sorts_okb _ _ _)); case: (mvp_copy_lead_cvb _ _ _ _); case: (mvp_copy_indices_cvb _ _ _ _ _); done.
+    case: (mvp_ctors_allb _ (mvp_rec_sorts_okb _ _ _)); case: (mvp_copy_lead_cvb _ _ _ _); case: (mvp_copy_indices_wb _ _ _ _ _ _); done.
 Qed.
 
 Definition mvp_key_ue (Σ : global_declarations) kn (k : mvp_key) (cmd : mutual_inductive_body) (target : kername)
@@ -6814,7 +6882,7 @@ Lemma mvp_copy_capb_spec Σ kn target md : mvp_copy_capb Σ kn target md = true 
     mvp_ctors_allb cmd (mvp_rec_fields_okb k.1.1 cmd 0) = true /\
     mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true /\
     mvp_copy_lead_cvb (mvp_copy_cv Σ) Σ k.1.1 cmd = true /\
-    mvp_copy_indices_cvb (mvp_copy_cv Σ) (mvp_key_ue Σ kn k cmd target md) Σ k cmd = true /\
+    mvp_copy_indices_wb mvp_wx (mvp_copy_cv Σ) (mvp_key_ue Σ kn k cmd target md) Σ k cmd = true /\
     mvp_beta_key_okb (mvp_key_ue Σ kn k cmd target md) Σ target md
       (mvp_beta_alt (mvp_key_ue Σ kn k cmd target md) Σ target md kn (mvp_key_caps Σ kn target md k) k cmd) (Some [])
     #|mvp_key_caps Σ kn target md k| (mvp_cap_doms (mvp_key_caps Σ kn target md k)) k cmd = true) /\
@@ -6838,7 +6906,7 @@ Proof.
     move/andP => [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7].
     have h7' := mvp_beta_key_okb_of_none None Σ target md _ _ _ _ _ (mvp_beta_key_okb_of_old None Σ target md (mvp_beta_alt None Σ target md kn [] k cmd) _ _ _ _ _ h7).
     rewrite h1 (mvp_args_okb_capb _ _ _ _ _ _ _ h2) h3 h4 (mvp_copy_lead_cvb_of_app _ _ _ _ (mvp_copy_lead_okb_app _ _ _ h5))
-      (mvp_copy_indices_cvb_of_keyb _ _ _ _ _ (mvp_copy_indices_keyb_of_capb None _ k _ (mvp_copy_indices_capb_of_okb _ _ h6))) h7'. reflexivity.
+      (mvp_copy_indices_wb_of_cvb _ _ _ _ _ _ (mvp_copy_indices_cvb_of_keyb _ _ _ _ _ (mvp_copy_indices_keyb_of_capb None _ k _ (mvp_copy_indices_capb_of_okb _ _ h6)))) h7'. reflexivity.
   - by move/andP: hok => [_ hr].
   - apply/forallb_forall => b hb. apply/forallb_forall => c hc. cbv zeta.
     apply mvp_fields_caps_closedb_free. intros i d [ind k] hi ho. cbn in ho |- *.

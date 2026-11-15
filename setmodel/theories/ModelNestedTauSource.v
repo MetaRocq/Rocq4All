@@ -853,13 +853,19 @@ Lemma tau_target_npars : mt.(ind_npars) = np.
 Proof. by rw /mt /= /mvp_params List.length_rev length_map. Qed.
 
 (** The capture telescope of a key is free of the target. *)
-Lemma tau_caps_free ue (hue : mvp_ue_ok ue (global_levels univs)) capsk : mvp_cap_telescope_okb ue rest capsk = true ->
+Lemma tau_caps_free ue (hue : mvp_ue_ok ue (global_levels univs)) capsk : mvp_cap_tel_wb ue rest mvp_wx capsk = true ->
   forallb (tau_free tg 0) (map nb_type capsk) = true.
 Proof.
  intros h. apply forallb_forall. intros B hB. apply in_map_iff in hB as [nb [<- hnb]].
- apply in_rev in hnb. destruct (In_nth_error _ _ hnb) as [j hj].
- destruct (mvp_cap_telescope_okb_nth ue rest capsk j nb h hj) as (_ & hfree & _ & hck & _).
- exact (tau_free_of_check ue hue _ _ hck hfree).
+ have hb := mvp_cap_tel_wb_in ue rest _ _ nb h hnb.
+ destruct (mvp_cap_binder_wb_inv ue rest nb hb) as [_ [_ [_ [[hfree hck]|[L [eL [hlv hck]]]]]]].
+ - exact (tau_free_of_check ue hue _ _ hck hfree).
+ - (* run 32 (N4): typed by the application-aware inference *)
+   have hL : LevelSet.Subset L (global_ext_levels (Σr, φ)).
+   { intros l hl. apply LevelSet.union_spec. right. move: hue. rewrite eL. intros hue. exact (hue l hl). }
+   exact (tau_free_of_typing _ _
+     (NestedMvpInfer.mvp_check_app_sound _ _ (Σr, φ) (fun _ => eq_refl) (NestedMvpInfer.mvp_poly_inst_sound _) (hup := hup)
+        [] _ _ hck localenv_nil (NestedMvpInfer.mvp_levels_wb_wf _ L _ hL hlv))).
 Qed.
 
 (** Run 15 (K'): an argument accepted by the opaque-key (hole) arm has the
@@ -1700,7 +1706,7 @@ Proof.
   have hueg : mvp_ue_ok ue (global_levels univs) := mvp_key_ue_ok rest kn _ cdecl tg md _ hlv.
   have hue : mvp_ue_ok ue (global_ext_levels (Σt, φ)).
   { apply mvp_key_ue_ok. intros lv hlv0. apply LevelSet.union_spec. right. exact (hlv lv hlv0). }
-  have htel : mvp_cap_telescope_okb ue rest capsk = true := mvp_args_capb_telescope ue rest tg md kn _ _ _ hargs.
+  have htel : mvp_cap_tel_wb ue rest mvp_wx capsk = true := mvp_args_capb_telescope ue rest tg md kn _ _ _ hargs.
   have capfree := tau_caps_free ue hueg capsk htel.
   have hF2 := tau_key_args_of_capb ue hueg capsk (C, ui, k2) cdecl hass hargs. cbn [fst snd] in hF2.
   have nopi : tau_nopib tg mt xpredT = true by destruct (andb_prop _ _ blk).

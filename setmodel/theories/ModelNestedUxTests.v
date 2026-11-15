@@ -237,4 +237,76 @@ Module ModelNestedUxTests (Import Z : IZFU) (Import C : ChoiceOp Z).
      E.mvp_env_okb_n (orc := up_orc) [] ((nm_source, InductiveDecl r32_D4_A) :: up_env)) =
     (true, false, false).
   Proof. vm_cast_no_check (@eq_refl _ (true, false, false)). Qed.
+  (** Run 32, item 2 (N4): the capture telescope and the key-index clause
+      checked with the lift-aware level test [mvp_levels_wb] and the
+      application-aware inference at the polymorphic instance oracle.
+      [ibox (A B : Type1) : A -> Type1 := mkib (a : A) (b : B) : ibox A B a]
+      is an indexed container, [cbox (x : Up nat) (A : Type1) : Type1 :=
+      mkc (a : A)] a container with a parameter of a lifted type; the block
+      is [T : Type1 := leaf | node (n : X) (c : F n)]. *)
+  Definition r32_ibox_name : kername := (MPfile [], "ibox").
+  Definition r32_ibox_block := nested_declaration_block r32_ibox_name Monomorphic_ctx [up_param; up_param]
+    [{| nbv_name := "ibox"; nbv_captures := [];
+        nbv_indices := [{| nb_name := nm_name; nb_sort := Sort.type1; nb_type := tRel 1 |}]; nbv_sort := Sort.type1;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("mkib", ncv_argument nm_name Sort.type1 Sort.type1 (nfv_constant (tRel 1))
+          (ncv_argument nm_name Sort.type1 Sort.type1 (nfv_constant (tRel 1)) (ncv_result [tRel 3; tRel 2; tRel 1])))] |}] [].
+  Definition r32_ibox a b i := tInd (mkInd r32_ibox_name 0) [] [a; b; i].
+  Definition r32_cbox_name : kername := (MPfile [], "cbox").
+  Definition r32_cbox_block := nested_declaration_block r32_cbox_name Monomorphic_ctx
+    [{| nb_name := nm_name; nb_sort := Sort.type1; nb_type := up_nat |}; up_param]
+    [{| nbv_name := "cbox"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type1;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("mkc", ncv_argument nm_name Sort.type1 Sort.type1 (nfv_constant (tRel 0))
+          (ncv_result [tRel 2; tRel 1]))] |}] [].
+  Definition r32_cbox x a := tInd (mkInd r32_cbox_name 0) [] [x; a].
+  Definition r32_env :=
+    (r32_cbox_name, InductiveDecl r32_cbox_block) :: (r32_ibox_name, InductiveDecl r32_ibox_block) :: r30_env.
+  Definition r32_tree := tInd (mkInd nm_source 0) [] [].
+  Definition r32_N4_blk (X : term) (F : term -> term) := nested_declaration_block nm_source Monomorphic_ctx []
+    [{| nbv_name := "T"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type1;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("leaf", ncv_result []);
+          ("node", ncv_argument nm_name Sort.type1 Sort.type1 (nfv_constant X)
+             (ncv_argument nm_name Sort.type1 Sort.type1 (nfv_constant (F (tRel 0))) (ncv_result [])))] |}] [].
+  Definition r32_E4 md := (nm_source, InductiveDecl md) :: r32_env.
+  Definition r32_V4 md :=
+    (E.mvp_env_okb_n (orc := up_orc) [] (r32_E4 md), E.mvp_env_okb_n_r31 (orc := up_orc) [] (r32_E4 md)).
+  (** [node (n : Up nat) (c : cbox n T)]: the capture [n : Up nat] (N4,
+      telescope); [node (n : Up nat) (c : ibox (Up nat) T n)]: the key index
+      of type [Up nat] (N4, key-index clause); a control without either. *)
+  Definition r32_N4_a := r32_N4_blk up_nat (fun n => r32_cbox n r32_tree).
+  Definition r32_N4_b := r32_N4_blk up_nat (fun n => r32_ibox up_nat r32_tree n).
+  Definition r32_N4_c := r32_N4_blk up_nat (fun n => up_pair r32_tree up_nat).
+  (** neighbours: a capture of the wrong type ([nat] where [Up nat] is
+      expected), and the block at the index type of the container *)
+  Definition r32_N4_N1 := r32_N4_blk nmc_nat (fun n => r32_cbox n r32_tree).
+  Definition r32_N4_N2 := r32_N4_blk up_nat (fun n => r32_ibox r32_tree up_nat n).
+
+  Example r32_N4_accepted :
+    map r32_V4 [r32_N4_a; r32_N4_b; r32_N4_c] = [(true, false); (true, false); (true, true)].
+  Proof. vm_cast_no_check (@eq_refl _ [(true, false); (true, false); (true, true)]). Qed.
+
+  Example r32_N4_neighbours_refused :
+    map r32_V4 [r32_N4_N1; r32_N4_N2] = [(false, false); (false, false)].
+  Proof. vm_cast_no_check (@eq_refl _ [(false, false); (false, false)]). Qed.
+
+  (** Per key: the capture telescope (run 32, old) and the key-index clause
+      (run 32, old). *)
+  Definition r32_N4_parts (o : NestedMvpInfer.mvp_orc) (hx : mvp_hxf) (md : mutual_inductive_body) :=
+    let tg := mvp_target_name r32_env nm_source in
+    map (fun k : mvp_key =>
+      match mvp_container r32_env k with
+      | None => []
+      | Some cmd =>
+        let caps := mvp_key_caps r32_env nm_source tg md k in
+        let ue := Some (NestedMvpInfer.mvp_levels md cmd) in
+        [mvp_cap_tel_wb ue r32_env true caps; mvp_cap_telescope_okb ue r32_env caps;
+         NestedMvpCvLead.mvp_copy_indices_wb true (NestedMvpCvLead.mvp_copy_cv r32_env) ue r32_env k cmd;
+         NestedMvpCvLead.mvp_copy_indices_cvb (NestedMvpCvLead.mvp_copy_cv r32_env) ue r32_env k cmd]
+      end) (mvp_keys r32_env nm_source tg md).
+  Example r32_N4_parts_ok :
+    map (r32_N4_parts (NestedMvpInfer.mvp_orc_fas up_orc) mvp_hkcusxw_on) [r32_N4_a; r32_N4_b] = [[[true; false; true; true]]; [[true; true; true; false]]].
+  Proof. vm_cast_no_check (@eq_refl _ [[[true; false; true; true]]; [[true; true; true; false]]]). Qed.
+
 End ModelNestedUxTests.
