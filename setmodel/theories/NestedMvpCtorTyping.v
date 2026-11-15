@@ -2994,6 +2994,41 @@ Proof.
   exact h5.
 Qed.
 
+(** Run 35 (N3): the same for the open arm at the lift-aware inference
+    [mvp_open_arg_ib]: the argument is typed in [D] under the parameters
+    and the captures by [mvp_infer_cv] up to the copy-side oracle, so it
+    is fixed by the swap. *)
+Lemma copy_arg_tgt_open_i (wfΣt : wf Σt.1) a p :
+  mvp_open_arg_ib ue D md caps ui a p = true ->
+  closedn 0 (p.(decl_type)@[ui]) × Σt ;;; md.(ind_params) ,,, Γc |- a : p.(decl_type)@[ui].
+Proof.
+  intros hh.
+  destruct (mvp_open_arg_ib_inv ue D md caps ui a p hh) as (L & s & (eL & _ & cT & _ & _ & _ & hla & hlT & _ & _ & hinf & hck)).
+  split; [exact cT|].
+  set (T := p.(decl_type)@[ui]) in *.
+  have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rewrite eL. exact id. }
+  have hcvs : mvp_cv_sound Σ (mvp_copy_cv D)
+    by exact (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
+  have hw := copy_params_caps_wf0.
+  have hT0 : Σ ;;; [] |- T : tSort s.
+  { exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
+      T [] _ hinf localenv_nil (mvp_levels_xb_wf Σ L T hL hlT)). }
+  have hTΓ : Σ ;;; md.(ind_params) ,,, Γc |- T : tSort s := copy_closed_0 _ T (tSort s) hT0 cT eq_refl hw.
+  have hA0 : Σ ;;; md.(ind_params) ,,, Γc |- a : T.
+  { move: hck. rewrite /mvp_check_cvi.
+    destruct (mvp_infer_cv (lookup_global D) mvp_poly_inst (mvp_copy_cv D) (mvp_hole_pctx md caps) a) as [T0|] eqn:ha; [|discriminate].
+    intros hc.
+    have ta : Σ ;;; md.(ind_params) ,,, Γc |- a : T0.
+    { exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
+        a _ _ ha hw (mvp_levels_xb_wf Σ L a hL hla)). }
+    exact (mvp_cmp_cv_sound Σ _ hcvs _ s a T0 T hc hw ta hTΓ). }
+  have [hf hfT] := typing_fixed Σ _ _ _ sw wfΣ0 hA0 mvp_swap_fixes.
+  have h2 : Σs ;;; md.(ind_params) ,,, Γc |- a : T.
+  { exact (weakening_env_typing Σ _ _ _ hA0 Σs.1 mvp_wf_source (nested_arities_extends Σ kn md)). }
+  have h5 := mvp_typing_swap _ _ _ h2. rewrite hf hfT mvp_params_app copy_caps_fixed in h5.
+  exact h5.
+Qed.
+
 Lemma copy_arg_tgt_g (wfΣt : wf Σt.1) a p : copy_ptype_ok (p.(decl_type)@[ui]) ->
   mvp_arg_capb ue D target md kn caps ui a p = true ->
   closedn 0 (p.(decl_type)@[ui]) × Σt ;;; md.(ind_params) ,,, Γc |- a : p.(decl_type)@[ui].
@@ -3006,12 +3041,15 @@ Proof.
       * move/andP: h' => [_ h']. destruct (mvp_hole_arg_p_mb D target md caps ui a p) eqn:h2.
         -- exact (copy_arg_tgt_hole_p wfΣt a p h2).
         -- move: h' => /= /andP [_ h']. exact (copy_arg_tgt_open wfΣt a p h').
-    + (* Run 30 (S2): a lifted reference to the block, the telescope
-         check at the empty telescope *)
-      cbn [orb]. intros hs. apply mvp_s2_arg_mb_spec in hs.
-      destruct (copy_clamn_src [] a _ hs copy_params_caps_wf0 copy_caps_src) as (e & hcl & ht & _).
-      split; [exact hcl|].
-      have h0 := mvp_typing_swap _ _ _ ht. rw mvp_params_app copy_caps_fixed e (fst hp) in h0. exact h0.
+    + cbn [orb]. destruct (mvp_s2_arg_mb ue D target md caps ui a p) eqn:hs.
+      * (* Run 30 (S2): a lifted reference to the block, the telescope
+           check at the empty telescope *)
+        intros _. apply mvp_s2_arg_mb_spec in hs.
+        destruct (copy_clamn_src [] a _ hs copy_params_caps_wf0 copy_caps_src) as (e & hcl & ht & _).
+        split; [exact hcl|].
+        have h0 := mvp_typing_swap _ _ _ ht. rw mvp_params_app copy_caps_fixed e (fst hp) in h0. exact h0.
+      * (* Run 35 (N3): the open arm at the lift-aware inference *)
+        cbn [orb]. move=> /andP [_ ho]. exact (copy_arg_tgt_open_i wfΣt a p ho).
 Qed.
 
 Lemma copy_arg_tgt_s5 (wfΣt : wf Σt.1) a p : In p cmd.(ind_params) ->

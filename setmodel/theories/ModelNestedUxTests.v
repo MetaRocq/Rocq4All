@@ -456,4 +456,44 @@ Module ModelNestedUxTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof.
     vm_cast_no_check (@eq_refl _ [(false, false); (false, false); (false, false); (false, false); (false, false); (false, false)]).
   Qed.
+  (** Run 35, item 3 (N3, G'(i)): a block-free open term over the captures
+      as a container argument, checked by the lift-aware inference
+      ([mvp_open_arg_ib], behind [mvp_ox]).  Block [T : Type1 := leaf |
+      node (n : X) (c : F n)] in [r33_env] (which has [dbox (A : Type1) (x :
+      A) (B : Type1)] and [up_pair]).  Accepted by the live gate, refused by
+      the frozen run 34 gate: [up_pair (dbox (Up nat) n (Up nat)) T] (A1),
+      the open argument in second position (A2), under another container
+      ([cbox], A3), nested in an inner [up_pair] (A4); [C] is a closed
+      control accepted by both. *)
+  Definition r35o_V md := (E.mvp_env_okb_n (orc := up_orc) [] (r33_E md), E.mvp_env_okb_n_r34 (orc := up_orc) [] (r33_E md)).
+  Definition r35o_open n := r33_dbox up_nat n up_nat.
+  Definition r35o_C := r32_N4_blk up_nat (fun _ => up_pair up_nat r32_tree).
+  Definition r35o_A1 := r32_N4_blk up_nat (fun n => up_pair (r35o_open n) r32_tree).
+  Definition r35o_A2 := r32_N4_blk up_nat (fun n => up_pair r32_tree (r35o_open n)).
+  Definition r35o_A3 := r32_N4_blk up_nat (fun n => up_pair (r32_cbox n up_nat) r32_tree).
+  Definition r35o_A4 := r32_N4_blk up_nat (fun n => up_pair (up_pair (r35o_open n) up_nat) r32_tree).
+  (** Refused neighbours: N1 the capture has the wrong type ([n : nat]); N2
+      an unlifted [nat] at a [Type1] parameter; N3 the bare capture (of type
+      [Up nat], not a type) as the argument; N4 a lift from the wrong sort;
+      N5 a [Prop] leaf (the level test refuses [sProp], whose
+      well-formedness depends on the checker flags). *)
+  Definition r35o_N1 := r32_N4_blk nmc_nat (fun n => up_pair (r35o_open n) r32_tree).
+  Definition r35o_N2 := r32_N4_blk up_nat (fun n => up_pair (r33_dbox up_nat n nmc_nat) r32_tree).
+  Definition r35o_N3 := r32_N4_blk up_nat (fun n => up_pair n r32_tree).
+  Definition r35o_N4 := r32_N4_blk up_nat (fun n => up_pair (r33_dbox up_nat n (tUp Sort.type1 e4_type2 up_nat)) r32_tree).
+  Definition r35o_N5 := r32_N4_blk up_nat (fun n => up_pair (r33_dbox up_nat n (tSort sProp)) r32_tree).
+
+  Example r35_open_arg_accepted :
+    (E.mvp_env_okb_n_r34 (orc := up_orc) [] r33_env, map r35o_V [r35o_C; r35o_A1; r35o_A2; r35o_A3; r35o_A4]) =
+      (true, [(true, true); (true, false); (true, false); (true, false); (true, false)]).
+  Proof.
+    vm_cast_no_check (@eq_refl _ (true, [(true, true); (true, false); (true, false); (true, false); (true, false)])).
+  Qed.
+
+  Example r35_open_arg_neighbours_refused :
+    map r35o_V [r35o_N1; r35o_N2; r35o_N3; r35o_N4; r35o_N5] =
+      [(false, false); (false, false); (false, false); (false, false); (false, false)].
+  Proof.
+    vm_cast_no_check (@eq_refl _ [(false, false); (false, false); (false, false); (false, false); (false, false)]).
+  Qed.
 End ModelNestedUxTests.

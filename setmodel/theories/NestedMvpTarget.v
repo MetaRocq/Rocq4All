@@ -4499,16 +4499,77 @@ Qed.
 Lemma mvp_s2_arg_mb_off caps ui a p : mvp_ssw = false -> mvp_s2_arg_mb caps ui a p = false.
 Proof. rewrite /mvp_s2_arg_mb. by move=> ->. Qed.
 
+(** Run 35 (N3): the open argument class at the lift-aware inference.  The
+    argument is a term over the block parameters and the captures of its
+    key, typed in the environment [D] without the block (so it does not
+    mention the block) by the inference up to the copy-side oracle
+    [mvp_copy_cv D], at polymorphic instances, against the container
+    parameter type read at [ui], which is closed.  It is the run 21 class
+    [mvp_open_arg_mb] with [mvp_infer_cv] in place of the monomorphic,
+    lift-free [mvp_check_x]: the argument, the parameter type and the
+    capture types may contain lifts, polymorphic constants and lambdas;
+    their universes are tested by [mvp_levels_xb] against the level set
+    of the key.  A separate flag-free function, read only behind the
+    switch [mvp_ox] ([mvp_arg_capb]) and only when the three earlier arms
+    refuse. *)
+Definition mvp_open_arg_ib (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  let Γ := mvp_hole_pctx caps in
+  let T := subst_instance ui p.(decl_type) in
+  match ue with
+  | Some L =>
+    if closedu 0 a then if closedn 0 T then if closedu 0 T then
+    if forallb is_assumption Γ then if forallb (fun d => closedu 0 d.(decl_type)) Γ then
+    if mvp_levels_xb L a then if mvp_levels_xb L T then
+    if forallb (fun d => mvp_levels_xb L d.(decl_type)) Γ then
+    if mvp_ctx_check_cv (lookup_global D) mvp_poly_inst (mvp_copy_cv D) [] Γ then
+      match mvp_infer_cv (lookup_global D) mvp_poly_inst (mvp_copy_cv D) [] T with
+      | Some (tSort s) => mvp_check_cvi (lookup_global D) mvp_poly_inst (mvp_copy_cv D) Γ s a T
+      | _ => false
+      end
+    else false else false else false else false else false else false else false else false else false
+  | None => false
+  end.
+
+Lemma mvp_open_arg_ib_inv caps ui a p : mvp_open_arg_ib caps ui a p = true ->
+  { L : LevelSet.t & { s : sort | ue = Some L /\
+  closedu 0 a /\
+  closedn 0 (subst_instance ui p.(decl_type)) /\ closedu 0 (subst_instance ui p.(decl_type)) /\
+  forallb is_assumption (mvp_hole_pctx caps) /\ forallb (fun d => closedu 0 d.(decl_type)) (mvp_hole_pctx caps) /\
+  mvp_levels_xb L a /\ mvp_levels_xb L (subst_instance ui p.(decl_type)) /\
+  forallb (fun d => mvp_levels_xb L d.(decl_type)) (mvp_hole_pctx caps) /\
+  mvp_ctx_check_cv (lookup_global D) mvp_poly_inst (mvp_copy_cv D) [] (mvp_hole_pctx caps) /\
+  mvp_infer_cv (lookup_global D) mvp_poly_inst (mvp_copy_cv D) [] (subst_instance ui p.(decl_type)) = Some (tSort s) /\
+  mvp_check_cvi (lookup_global D) mvp_poly_inst (mvp_copy_cv D) (mvp_hole_pctx caps) s a (subst_instance ui p.(decl_type)) } }.
+Proof.
+  rewrite /mvp_open_arg_ib. destruct ue as [L|]; [|discriminate].
+  repeat match goal with |- context [if ?b then _ else _] =>
+    lazymatch type of b with bool => let e := fresh "e" in destruct b eqn:e end end;
+    try discriminate.
+  destruct (mvp_infer_cv _ _ _ [] _) as [T0|]; [|intros h; discriminate h].
+  destruct T0; try (intros h; discriminate h).
+  intros h. exists L. eexists. repeat split; assumption.
+Qed.
+
+Lemma mvp_open_arg_ib_none caps ui a p : ue = None -> mvp_open_arg_ib caps ui a p = false.
+Proof. rewrite /mvp_open_arg_ib. by move=> ->. Qed.
+
 Definition mvp_arg_capb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   if mvp_arg_r14_capb caps ui a p then true else
-  if mvp_hole_x_mb caps ui a p then true else mvp_s2_arg_mb caps ui a p.
+  if mvp_hole_x_mb caps ui a p then true else
+  if mvp_s2_arg_mb caps ui a p then true else
+  if mvp_ox then mvp_open_arg_ib caps ui a p else false.
 (* Run 19: [if] rather than [||] (the same function, [orb] unfolded), so
    that [vm_compute] does not evaluate the hole arms when the earlier
-   arms accept.  Run 30: the S2 arm [mvp_s2_arg_mb] added last. *)
+   arms accept.  Run 30: the S2 arm [mvp_s2_arg_mb] added last.  Run 35:
+   the open arm [mvp_open_arg_ib] after it, behind [mvp_ox]. *)
 
 Lemma mvp_arg_capb_orb caps ui a p : mvp_arg_capb caps ui a p =
-  mvp_arg_r14_capb caps ui a p || mvp_hole_x_mb caps ui a p || mvp_s2_arg_mb caps ui a p.
-Proof. rewrite /mvp_arg_capb. by case: (mvp_arg_r14_capb _ _ _ _); case: (mvp_hole_x_mb _ _ _ _). Qed.
+  mvp_arg_r14_capb caps ui a p || mvp_hole_x_mb caps ui a p || mvp_s2_arg_mb caps ui a p ||
+  (mvp_ox && mvp_open_arg_ib caps ui a p).
+Proof.
+  rewrite /mvp_arg_capb.
+  by case: (mvp_arg_r14_capb _ _ _ _); case: (mvp_hole_x_mb _ _ _ _); case: (mvp_s2_arg_mb _ _ _ _); case: mvp_ox.
+Qed.
 
 Lemma mvp_arg_capb_of_r17 caps ui a p : mvp_arg_r17_capb caps ui a p -> mvp_arg_capb caps ui a p.
 Proof.
@@ -4519,10 +4580,10 @@ Qed.
 (** Run 19: with the mode switch off, the check is the run 17 one, so the
     plain and frozen gates (which resolve [mvp_hxf] to [mvp_hx_off]) keep
     their run 17 acceptance. *)
-Lemma mvp_arg_capb_off caps ui a p : mvp_hx = false -> mvp_ssw = false ->
+Lemma mvp_arg_capb_off caps ui a p : mvp_hx = false -> mvp_ssw = false -> mvp_ox = false ->
   mvp_arg_capb caps ui a p = mvp_arg_r17_capb caps ui a p.
 Proof.
-  move=> e e'. rewrite /mvp_arg_capb /mvp_arg_r17_capb /mvp_hole_x_mb e /mvp_s2_arg_mb e'.
+  move=> e e' e''. rewrite /mvp_arg_capb /mvp_arg_r17_capb /mvp_hole_x_mb e /mvp_s2_arg_mb e' e''.
   by case: (mvp_arg_r14_capb _ _ _ _); case: (mvp_hole_arg_mb _ _ _ _).
 Qed.
 
@@ -4877,7 +4938,9 @@ Definition mvp_arg_r14_capb_mt (caps : list nested_binder) (ui : Instance.t) (a 
 
 Definition mvp_arg_capb_mt (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
   if mvp_arg_r14_capb_mt caps ui a p then true else
-  if mvp_hole_x_mb caps ui a p then true else mvp_s2_arg_mb caps ui a p.
+  if mvp_hole_x_mb caps ui a p then true else
+  if mvp_s2_arg_mb caps ui a p then true else
+  if mvp_ox then mvp_open_arg_ib caps ui a p else false.
 
 Definition mvp_args_r11_capb_mt (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
   forallb2 (mvp_arg_capb_mt caps k.1.2) k.2 (List.rev cmd.(ind_params)) && mvp_cap_tel_wb mvp_wx caps.

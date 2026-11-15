@@ -139,7 +139,9 @@ Proof.
   destruct (mvp_arg_r14_capb (hxf := h0) ue D target md kn caps ui a p); [reflexivity|].
   change (mvp_hole_x_mb (hxf := h1) D target md caps ui a p) with (mvp_hole_x_mb (hxf := h0) D target md caps ui a p).
   destruct (mvp_hole_x_mb (hxf := h0) D target md caps ui a p); [reflexivity|].
-  exact (mvp_s2_arg_mb_ox _ _ _ _ _ _ _ _).
+  destruct (mvp_s2_arg_mb (hxf := h0) ue D target md caps ui a p) eqn:hs.
+  - intros _. rewrite (mvp_s2_arg_mb_ox _ _ _ _ _ _ _ _ hs). reflexivity.
+  - change (@mvp_ox h0) with false. cbv iota. discriminate.
 Qed.
 
 Lemma mvp_arg_capb_ox_none D target md kn caps ui a p :
@@ -150,7 +152,10 @@ Proof.
   destruct (mvp_arg_r14_capb (hxf := h0) None D target md kn caps ui a p); [reflexivity|].
   change (mvp_hole_x_mb (hxf := h1) D target md caps ui a p) with (mvp_hole_x_mb (hxf := h0) D target md caps ui a p).
   destruct (mvp_hole_x_mb (hxf := h0) D target md caps ui a p); [reflexivity|].
-  exact (mvp_s2_arg_mb_ox_none _ _ _ _ _ _ _).
+  rewrite (mvp_s2_arg_mb_ox_none _ _ _ _ _ _ _).
+  destruct (mvp_s2_arg_mb (hxf := h0) None D target md caps ui a p); [reflexivity|].
+  change (@mvp_ox h0) with false. change (@mvp_ox h1) with true. cbv iota.
+  exact (mvp_open_arg_ib_none None D md caps ui a p eq_refl).
 Qed.
 
 Lemma forallb2_mono_ox {A B} (p q : A -> B -> bool) : (forall a b, p a b = true -> q a b = true) ->
