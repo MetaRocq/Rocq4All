@@ -2139,6 +2139,124 @@ Proof.
   exact (chain_retype wfΣ chT ht').
 Qed.
 
+(** The composition step of two coercions (note 181, item 2): at a movable
+    block, the outer coercion over the inner one has every type of the
+    composed coercion from the inner source to the outer target.  The
+    composed target is typed by the walk from the source instance, whose
+    universe facts are those of the two walks put end to end, and its
+    arguments agree with the outer target's arguments at the normal forms. *)
+Lemma upI_upI_typed {Γ i mdecl idecl v u u' u'' args args' t T} :
+  declared_inductive Σ i mdecl idecl -> ind_var i mdecl idecl = Some v ->
+  typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
+  typing Σ Γ (tUpI i u u'' args t) T.
+Proof.
+  intros hd hv h.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (md0 & id0 & vc & s2 & hd0 & hc & cu' & cu'' & hcov2 & hin & hargs' & htgt2 & hU2).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1].
+  subst md0 id0.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI hin)
+    as (md1 & id1 & vc1 & s1 & hd1 & hc1 & cu & _ & hcov1 & ht & hargs & htgt1 & hU1).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd1)) as [e2 e3].
+  subst md1 id1.
+  rewrite hc in hc1. injection hc1 as <-.
+  assert (evc : v = vc).
+  { pose proof (ind_cov_variance _ _ _ _ hc) as ev. unfold ind_var in hv.
+    destruct (ind_movable i mdecl idecl); [|discriminate]. congruence. }
+  subst vc.
+  pose proof (typing_wf_local ht) as wfΓ.
+  assert (hcov : cmp_universe_instance_cov Σ v u u'').
+  { clear -hcov1 hcov2. unfold cmp_universe_instance_cov in *.
+    revert u'' hcov2. induction hcov1; intros u'' h2; depelim h2; constructor; [|now apply IHhcov1].
+    match goal with |- cmp_universe_variance_cov _ _ ?x _ _ => destruct x end;
+      cbn in *; try exact I; etransitivity; eassumption. }
+  (* The composed target, typed by the walk from the source instance. *)
+  assert (tC : typing Σ Γ (tInd i u'' (ind_up_args mdecl idecl u u'' args)) (tSort (idecl.(ind_sort)@[u'']))).
+  { destruct (PCUICAlphaAdmissible.inversion_tInd htgt1) as (mdA & idA & _ & hdA & _ & hci1).
+    destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hdA)) as [eA eA'].
+    subst mdA idA.
+    destruct (PCUICAlphaAdmissible.inversion_tInd htgt2) as (mdB & idB & _ & hdB & _ & hci2).
+    destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hdB)) as [eB eB'].
+    subst mdB idB.
+    set (A := List.rev mdecl.(ind_params)).
+    set (B := List.rev idecl.(ind_indices)).
+    assert (eT : List.rev (ind_params mdecl ,,, ind_indices idecl) = A ++ B).
+    { subst A B. unfold app_context. now rewrite List.rev_app_distr. }
+    assert (hnl : context_assumptions (A ++ B) = #|A ++ B|).
+    { pose proof (cov_tel_no_let _ _ _ _ hc) as e. rewrite eT in e. rewrite e -eT List.length_rev. reflexivity. }
+    unfold ind_up_args in hci1, hci2 |- *. rewrite !rev_ind_telescope -!subst_instance_ctx_app in hci1, hci2 |- *.
+    pose proof (up_tel_ent_ok (u := u) (u' := u') (A ++ B) [] [] args hnl
+      (eq_rect _ (fun T => ctx_inst (typing Σ) Γ _ T) hci1 _
+         (eq_sym (subst_telescope_empty 0 _)))) as ok1.
+    pose proof (up_tel_ent_ok (u := u') (u' := u'') (A ++ B) [] [] args' hnl
+      (eq_rect _ (fun T => ctx_inst (typing Σ) Γ _ T) hci2 _
+         (eq_sym (subst_telescope_empty 0 _)))) as ok2.
+    pose proof (ind_cov_movable_tel hc) as hm. rewrite eT in hm.
+    pose proof (conv_boundary_ind_telescope wfΓ hd cu'').1 as hwf.
+    assert (hwf' : wf_local Σ (Γ ,,, List.rev (subst_telescope [] 0 (subst_instance u'' (A ++ B))))).
+    { rewrite subst_telescope_empty -eT PCUICUnivSubst.rev_subst_instance List.rev_involutive. exact hwf. }
+    assert (hp' : ctx_inst (typing Σ) Γ args (subst_telescope [] 0 (subst_instance u (A ++ B)))).
+    { rewrite subst_telescope_empty -eT -PCUICUnivSubst.rev_subst_instance. exact hargs. }
+    unshelve epose proof (cov_pars_walk (u := u) (u' := u'') (A ++ B) [] [] [] args hm _ hwf' ltac:(constructor) hp') as [hcC _].
+    { eapply All_impl; [exact (All_mix ok1 ok2)|]. cbn. intros d [o1 o2].
+      destruct o1 as [o1s o1a], o2 as [o2s o2a]. split.
+      - intros l e. destruct (o1s l e) as [_ l1], (o2s l e) as [w2 l2].
+        split; [exact w2|etransitivity; eassumption].
+      - intros n a b j l e.
+        destruct (o1a n a b j l e) as (na & sA & sB & A0 & e1' & p1 & _ & l1).
+        destruct (o2a n a b j l e) as (na' & sA' & sB' & A0' & e2' & p2 & w2 & l2).
+        exists na, sA, sB, A0. repeat split; [exact e1'|exact p1|exact w2|etransitivity; eassumption]. }
+    apply (type_Ind _ _ _ _ _ mdecl idecl wfΓ hd cu'').
+    rewrite rev_ind_telescope -subst_instance_ctx_app.
+    rewrite subst_telescope_empty in hcC. exact hcC. }
+  assert (hN : typing Σ Γ (tUpI i u u'' args t) (tInd i u'' (ind_up_args mdecl idecl u u'' args))).
+  { eapply type_UpI; [exact hd|exact hc|exact cu|exact cu''|exact hcov|exact ht|exact hargs|exact tC]. }
+  (* The composed target and the outer target agree at the normal forms. *)
+  pose proof (type_Ind _ _ _ _ _ _ _ wfΓ hd cu hargs) as tA.
+  pose proof (type_Ind _ _ _ _ _ _ _ wfΓ hd cu' hargs') as tP.
+  destruct (PCUICNormalComparisonInduction.comparison_ind_args_normalization wfΣ hNorm hd tA) as [nA dA].
+  destruct (PCUICNormalComparisonInduction.comparison_ind_args_normalization wfΣ hNorm hd htgt1) as [nB dB].
+  destruct (PCUICNormalComparisonInduction.comparison_ind_args_normalization wfΣ hNorm hd tP) as [nP dP].
+  destruct (PCUICNormalComparisonInduction.comparison_ind_args_normalization wfΣ hNorm hd htgt2) as [nD dD].
+  destruct (PCUICNormalComparisonInduction.comparison_ind_args_normalization wfΣ hNorm hd tC) as [nC dC].
+  assert (eAC : normal_form_eqb Σ (el_args u (ind_declared_telescope mdecl idecl) nA)
+                  (el_args u'' (ind_declared_telescope mdecl idecl) nC) = true).
+  { refine (ind_args_chain_eqb wfΓ hv (ind_up_args_walk hd hc tA tC) _ dA dC).
+    intros na so Z w. rewrite (lift_ind_up_args hd).
+    pose proof (weaken_tInd w tC) as t1. rewrite (lift_ind_up_args hd) in t1.
+    exact (ind_up_args_walk hd hc (weaken_tInd w tA) t1). }
+  assert (eAB : normal_form_eqb Σ (el_args u (ind_declared_telescope mdecl idecl) nA)
+                  (el_args u' (ind_declared_telescope mdecl idecl) nB) = true).
+  { refine (ind_args_chain_eqb wfΓ hv (ind_up_args_walk hd hc tA htgt1) _ dA dB).
+    intros na so Z w. rewrite (lift_ind_up_args hd).
+    pose proof (weaken_tInd w htgt1) as t1. rewrite (lift_ind_up_args hd) in t1.
+    exact (ind_up_args_walk hd hc (weaken_tInd w tA) t1). }
+  assert (ePD : normal_form_eqb Σ (el_args u' (ind_declared_telescope mdecl idecl) nP)
+                  (el_args u'' (ind_declared_telescope mdecl idecl) nD) = true).
+  { refine (ind_args_chain_eqb wfΓ hv (ind_up_args_walk hd hc tP htgt2) _ dP dD).
+    intros na so Z w. rewrite (lift_ind_up_args hd).
+    pose proof (weaken_tInd w htgt2) as t1. rewrite (lift_ind_up_args hd) in t1.
+    exact (ind_up_args_walk hd hc (weaken_tInd w tP) t1). }
+  pose proof (typing_unique wfΣ _ _ _ _ hU1 hin) as chB.
+  assert (eBP : normal_form_eqb Σ (el_args u' (ind_declared_telescope mdecl idecl) nB)
+                  (el_args u' (ind_declared_telescope mdecl idecl) nP) = true).
+  { refine (ind_args_chain_eqb wfΓ hv (ind_args_chain_of_chain hd hv htgt1 tP chB) _ dB dP).
+    intros na so Z w.
+    pose proof (PCUICNormalSound.chain_weakening_0 wfΣ (Γ' := [vass na so Z]) w chB) as c'.
+    exact (ind_args_chain_of_chain hd hv (weaken_tInd w htgt1) (weaken_tInd w tP) c'). }
+  assert (e : normal_form_eqb Σ (el_args u'' (ind_declared_telescope mdecl idecl) nC)
+                (el_args u'' (ind_declared_telescope mdecl idecl) nD) = true).
+  { refine (normal_form_eqb_trans _ _ _ _ (normal_form_eqb_sym _ _ _ eAC) _).
+    refine (normal_form_eqb_trans _ _ _ _ eAB _).
+    exact (normal_form_eqb_trans _ _ _ _ eBP ePD). }
+  assert (cmp : PCUICEquality.cmp_universe_instance_variance (eq_universe Σ) v u'' u'').
+  { apply (cov_instance_variance_r Σ v u' u'' u'' hcov2).
+    unfold cmp_universe_instance. apply Forall2_same. intros x. reflexivity. }
+  pose proof (ind_nodes_chain_of_eqb hd hv tC htgt2 cmp dC dD e) as ch.
+  pose proof (chain_retype wfΣ ch hN) as hN'.
+  exact (chain_retype wfΣ (typing_unique wfΣ _ _ _ _ hU2 h) hN').
+Qed.
+
 End IrrPush.
 
 End CovariantPushWalk.
