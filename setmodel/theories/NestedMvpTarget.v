@@ -3556,6 +3556,19 @@ Proof.
     rewrite -e11 e10 in hl. exact hl.
 Qed.
 
+(** Run 39 (D1): the telescope forms never end on a copy reference (their
+    leaves are original bodies), even under lifts. *)
+Lemma mvp_clamn_spec_strip_copy caps Δ a T J u args : mvp_clamn_spec caps Δ a T ->
+  mvp_strip_up a = tInd (mkInd target J) u args -> #|md.(ind_bodies)| <= J -> False.
+Proof.
+  intros h. induction h; cbn [mvp_strip_up]; intros hsx hJx.
+  all: try discriminate hsx.
+  all: try (match goal with IH : mvp_strip_up _ = _ -> _ |- _ => exact (IH hsx hJx) end).
+  all: inversion hsx; subst.
+  all: match goal with hb : nth_error _ _ = Some _ |- _ => apply nth_error_Some_length in hb end.
+  all: lia.
+Qed.
+
 (** Run 30 (S2): the telescope check at the empty telescope without the
     non-emptiness test of the leaf, for a key argument that is a lifted
     reference to the block ([tUp s1 s2 (tInd target ..)], possibly under
