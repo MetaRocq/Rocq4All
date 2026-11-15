@@ -1636,14 +1636,14 @@ Fixpoint elementary_reduction {cf : checker_flags} {gc : GuardChecker} {Σ : glo
      redex's type, the premise the three coercion conversion rules carry.  It
      is a theorem, [construct_push_typed] and [case_push_typed] for the two
      pushes, under the comparison injectivity assumption. *)
-  | dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl _ _ =>
+  | dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl _ _ _ _ =>
       forall T, typing Σ Γ (tUpI i u u' args (tConstruct i k u cargs)) T -> typing Σ Γ (tConstruct i k u'
           (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
            ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
                 (skipn mdecl.(ind_npars) cargs))) T
   | dn_upI_refl Γ i u u' args t mdecl idecl _ _ _ _ =>
       forall T, typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T
-  | dn_upI_case Γ ci p c brs u u' args mdecl idecl v _ _ _ =>
+  | dn_upI_case Γ ci p c brs u u' args mdecl idecl v _ _ _ _ _ =>
       forall T, typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T -> typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
           (case_down_branches ci mdecl idecl u u' args brs)) T
   (* Every rule that concludes a step or a reduction is listed above, so what
@@ -1808,14 +1808,14 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
   | dn_step_upA _ _ _ _ _ h1 => comp_residuals h1
   | dn_whnf_upA _ _ _ _ h1 => comp_residuals h1
   | dn_step_upI _ _ _ _ _ _ _ _ h1 => comp_residuals h1
-  | dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl _ _ =>
+  | dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl _ _ _ _ =>
       forall T, typing Σ Γ (tUpI i u u' args (tConstruct i k u cargs)) T -> typing Σ Γ (tConstruct i k u'
           (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
            ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
                 (skipn mdecl.(ind_npars) cargs))) T
   | dn_upI_refl Γ i u u' args t mdecl idecl _ _ h1 _ =>
       (forall T, typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T) × comp_residuals h1
-  | dn_upI_case Γ ci p c brs u u' args mdecl idecl v _ _ _ =>
+  | dn_upI_case Γ ci p c brs u u' args mdecl idecl v _ _ _ _ _ =>
       forall T, typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T -> typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c
           (case_down_branches ci mdecl idecl u u' args brs)) T
   | dn_whnf_upI _ _ _ _ _ _ _ _ _ _ h1 _ => comp_residuals h1

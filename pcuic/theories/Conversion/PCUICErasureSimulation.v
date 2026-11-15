@@ -271,6 +271,213 @@ Proof.
   now rw ?erase_predicate_idem ?erase_branch_idem.
 Qed.
 
+(** * The covariant mask (TO_REVIEW note 182, option (a'))
+
+    [cov_mask] is a post-pass on erased terms.  At a constructor of a block
+    with a covariant variance it drops the universe instance, and at a match
+    on a relevant such block whose branch contexts have no let-ins it drops the
+    instance, the parameters and the indices of the predicate.  A coercion
+    pushed through a constructor or a match ([dn_upI_construct],
+    [dn_upI_case]) changes exactly these data, so the two sides of the push
+    have equal masked images.  Without let-ins the reduct of a match does not
+    read the dropped data. *)
+
+Section CovMask.
+Context (Σ : global_env).
+
+Definition cov_lookup (i : inductive) := lookup_inductive_gen (lookup_env Σ) i.
+
+Definition cov_block (i : inductive) : bool :=
+  match cov_lookup i with
+  | Some (mdecl, idecl) => isSome (ind_cov i mdecl idecl)
+  | None => false
+  end.
+
+Definition relevant_b (r : relevance) : bool :=
+  match r with Relevant => true | Irrelevant => false end.
+
+Definition cov_rel_block (i : inductive) : bool :=
+  match cov_lookup i with
+  | Some (mdecl, idecl) => isSome (ind_cov i mdecl idecl) && relevant_b idecl.(ind_relevance)
+  | None => false
+  end.
+
+Definition assum_ctx_b (Γ : context) : bool := is_assumption_context Γ.
+
+Definition cov_case_masked (i : inductive) (brs : list (branch term)) : bool :=
+  cov_rel_block i && forallb (fun b => assum_ctx_b b.(bcontext)) brs.
+
+Fixpoint cov_mask (t : term) : term :=
+  match t with
+  | tRel n => tRel n
+  | tVar n => tVar n
+  | tEvar n args => tEvar n (map cov_mask args)
+  | tSort s => tSort s
+  | tUp s s' A => tUp s s' (cov_mask A)
+  | tUpA T s' f => tUpA (cov_mask T) s' (cov_mask f)
+  | tUpI i u u' args t => tUpI i u u' (map cov_mask args) (cov_mask t)
+  | tProd na sA sB A B => tProd na sA sB (cov_mask A) (cov_mask B)
+  | tLambda na sA sB A T b => tLambda na sA sB (cov_mask A) (cov_mask T) (cov_mask b)
+  | tLetIn na sB b A t T =>
+      tLetIn na sB (cov_mask b) (cov_mask A) (cov_mask t) (cov_mask T)
+  | tApp na sA sB A B f a =>
+      tApp na sA sB (cov_mask A) (cov_mask B) (cov_mask f) (cov_mask a)
+  | tConst c u => tConst c u
+  | tInd ind u args => tInd ind u (map cov_mask args)
+  | tConstruct ind k u args =>
+      tConstruct ind k (if cov_block ind then Instance.empty else u) (map cov_mask args)
+  | tCase ci p c brs =>
+      let m := cov_case_masked ci.(ci_ind) brs in
+      tCase ci
+        {| puinst := if m then Instance.empty else p.(puinst); psort := p.(psort);
+           pparams := if m then [] else map cov_mask p.(pparams);
+           pindices := if m then [] else map cov_mask p.(pindices);
+           pcontext := map_context_su (fun s => s) cov_mask p.(pcontext);
+           preturn := cov_mask p.(preturn) |}
+        (cov_mask c)
+        (map (fun b => {| bcontext := map_context_su (fun s => s) cov_mask b.(bcontext);
+                          bbody := cov_mask b.(bbody) |}) brs)
+  | tProj p u pars s c => tProj p u (map cov_mask pars) s (cov_mask c)
+  | tFix ds i => tFix (map (map_def_su (fun s => s) cov_mask cov_mask) ds) i
+  | tCoFix ds i => tCoFix (map (map_def_su (fun s => s) cov_mask cov_mask) ds) i
+  | tPrim p => tPrim (map_prim cov_mask p)
+  end.
+
+Definition cov_mask_context (Γ : context) : context := map_context_su (fun s => s) cov_mask Γ.
+
+Lemma assum_ctx_b_map fs f (Γ : context) :
+  assum_ctx_b (map_context_su fs f Γ) = assum_ctx_b Γ.
+Proof.
+  unfold assum_ctx_b. induction Γ as [|[na [b|] ty s] Γ IH]; cbn; auto.
+Qed.
+
+Lemma cov_case_masked_map i (g : branch term -> branch term) brs :
+  (forall b, assum_ctx_b (g b).(bcontext) = assum_ctx_b b.(bcontext)) ->
+  cov_case_masked i (map g brs) = cov_case_masked i brs.
+Proof.
+  intro hg. unfold cov_case_masked. f_equal. rw forallb_map.
+  apply forallb_ext. intro b. apply hg.
+Qed.
+
+End CovMask.
+
+
+Section CovMaskLemmas.
+Context (Σ : global_env).
+
+Ltac cm_case :=
+  try (erewrite cov_case_masked_map; [|intros; reflexivity]);
+  try (destruct cov_case_masked; cbn; solve_all; fail).
+
+Lemma cov_mask_lift t n k : cov_mask Σ (lift n k t) = lift n k (cov_mask Σ t).
+Proof.
+  induction t in n, k |- * using term_forall_list_ind; cbn in *;
+    autorewrite with map; unfold map_def, map_def_su, map_predicate_k, map_branch_k,
+    map_context_su, map_decl_su in *;
+    cbn in *; autorewrite with map; cbn; solve_all; try easy;
+    repeat progress (f_equal; solve_all).
+  all: cm_case.
+Qed.
+
+Lemma cov_mask_subst t σ k : cov_mask Σ (subst σ k t) = subst (map (cov_mask Σ) σ) k (cov_mask Σ t).
+Proof.
+  induction t in k |- * using term_forall_list_ind; cbn in *;
+    autorewrite with map; unfold map_def, map_def_su, map_predicate_k, map_branch_k,
+    map_context_su, map_decl_su in *;
+    cbn in *; autorewrite with map; cbn; solve_all; try easy;
+    try (repeat progress (f_equal; solve_all)).
+  all: cm_case.
+  all: try (destruct (Nat.leb k n); cbn; [|reflexivity];
+    rw nth_error_map; destruct (nth_error σ (n - k)); cbn; [now rw cov_mask_lift|reflexivity]).
+Qed.
+
+Lemma cov_mask_subst_instance u t : cov_mask Σ (subst_instance u t) = subst_instance u (cov_mask Σ t).
+Proof.
+  induction t using term_forall_list_ind; cbn in *;
+    autorewrite with map; unfold map_def, map_def_su, map_predicate, map_branch,
+    map_context_su, map_decl_su in *;
+    cbn in *; autorewrite with map; cbn; solve_all; try easy;
+    try (repeat progress (f_equal; solve_all)).
+  all: cm_case.
+  all: destruct cov_block; cbn; reflexivity.
+Qed.
+
+Lemma nth_error_seq_ltb s q i : nth_error (seq s q) i = if i <? q then Some (s + i)%nat else None.
+Proof.
+  induction q in s, i |- *; destruct i; [reflexivity|reflexivity| |].
+  - cbn [seq nth_error]. rw Nat.add_0_r. reflexivity.
+  - cbn [seq nth_error]. rw IHq. change (S i <? S q) with (i <? q).
+    destruct (i <? q); [f_equal; lia|reflexivity].
+Qed.
+
+Ltac rels_ih := match goal with
+  | |- subst ?s ?k1 (lift ?q ?k2 ?t) = ?t =>
+    replace k2 with (q + k1)%nat by (cbn; lia)
+  end.
+
+Lemma subst_rels_lift_id t q k :
+  subst (List.map tRel (seq 0 q)) k (lift q (q + k) t) = t.
+Proof.
+  induction t in k |- * using term_forall_list_ind; cbn in *;
+    autorewrite with map; unfold map_def, map_def_su, map_predicate_k, map_branch_k, id in *;
+    cbn in *; solve_all; try easy;
+    try (repeat progress (f_equal; solve_all)).
+  all: try (rels_ih; eauto).
+  all: try (destruct p; cbn in *; f_equal; solve_all; rels_ih; eauto).
+  all: try (destruct x; cbn in *; f_equal; solve_all; rels_ih; eauto).
+  rw nth_error_map nth_error_seq_ltb length_seq.
+  repeat match goal with |- context [?a <=? ?b] => destruct (Nat.leb_spec a b) end;
+  repeat match goal with |- context [?a <? ?b] => destruct (Nat.ltb_spec a b) end;
+  cbn; f_equal; lia.
+Qed.
+
+Lemma erase_up_entry a b c t : ea (up_entry a b c t) = ea t.
+Proof.
+  unfold up_entry.
+  repeat match goal with |- context [match ?x with _ => _ end] => destruct x end; reflexivity.
+Qed.
+
+Lemma erase_up_tel tel tel' pre args : List.map ea (up_tel tel tel' pre args) = List.map ea args.
+Proof.
+  induction tel in tel', pre, args |- *; destruct tel', args; cbn; auto.
+  f_equal; [apply erase_up_entry|apply IHtel].
+Qed.
+
+Lemma erase_ctor_up_fields i mdecl cdecl u u' pars fields :
+  List.map ea (ctor_up_fields i mdecl cdecl u u' pars fields) = List.map ea fields.
+Proof.
+  unfold ctor_up_fields, mapi. generalize 0.
+  induction fields; cbn; auto. intro n. f_equal; [|apply IHfields].
+  unfold cov_coerce.
+  repeat match goal with |- context [match ?x with _ => _ end] => destruct x end; reflexivity.
+Qed.
+Definition cov_mask_annot (a : app_annot) : app_annot :=
+  mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod)
+    (cov_mask Σ a.(aa_dom)) (cov_mask Σ a.(aa_cod)) (cov_mask Σ a.(aa_arg)).
+
+Lemma cov_mask_mkApps f l :
+  cov_mask Σ (mkApps f l) = mkApps (cov_mask Σ f) (List.map cov_mask_annot l).
+Proof. induction l in f |- *; cbn; auto. Qed.
+
+Lemma erase_case_down_branches ci mdecl idecl u u' args brs :
+  #|brs| = #|idecl.(ind_ctors)| ->
+  List.map erase_branch (case_down_branches ci mdecl idecl u u' args brs) =
+  List.map erase_branch brs.
+Proof.
+  unfold case_down_branches. generalize (ind_ctors idecl).
+  induction brs as [|br brs IH]; intros [|cdecl ctors] hl; cbn in hl; try lia; cbn; auto.
+  f_equal; [|apply IH; lia].
+  unfold erase_branch, case_down_branch; cbn. f_equal.
+  rw erase_subst erase_lift map_rev erase_ctor_up_fields map_rev rev_involutive.
+  rw map_map. cbn.
+  pose proof (subst_rels_lift_id (ea (bbody br)) #|bcontext br| 0) as e.
+  rw Nat.add_0_r in e. exact e.
+Qed.
+End CovMaskLemmas.
+
+Abbreviation cm Σ t := (cov_mask Σ (ea t)).
+
+
 (** * The erased weak head step
 
     The weak head step of [normal_derivation], read on erased terms: no lift
@@ -367,15 +574,16 @@ Derive Signature for erased_step.
 (** * Erasure maps a step to an erased step or to nothing *)
 
 Section Simulation.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext).
 
 Definition erase_step_property (j : normalization_judgment) : Type :=
   match j with
-  | nj_step Γ t u => (ea t = ea u) + erased_step Σ (erase_context Γ) (ea t) (ea u)
+  | nj_step Γ t u => (cm Σ t = cm Σ u) + erased_step Σ (erase_context Γ) (ea t) (ea u)
   | _ => unit
   end.
 
-Lemma erase_step j (h : normal_derivation Σ j) : erase_step_property j.
+Lemma erase_step (wfΣ : wf Σ) j (h : normal_derivation Σ j) : erase_step_property j.
 Proof.
   induction h; cbn [erase_step_property] in *; try exact tt.
   all: try (left; reflexivity).
@@ -402,7 +610,8 @@ Proof.
   - (* fix *) right. rw !erase_mkApps. eapply es_fix; [eapply erase_unfold_fix; tea|].
     now apply erase_is_constructor.
   - (* fix argument *) rw !erase_mkApps !map_app. cbn [map].
-    destruct IHh as [eq|st]; [left; unfold erase_annot; cbn; now rw eq|right].
+    destruct IHh as [eq|st];
+      [left; rw !cov_mask_mkApps !map_app; cbn [List.map]; unfold cov_mask_annot, erase_annot; cbn; now rw eq|right].
     eapply es_fix_arg; [eapply erase_unfold_fix; tea|now rw length_map|exact st].
   - (* Quot.lift *) right. rw erase_mkApps. cbn [map ea].
     eapply (es_quot_lift Σ _ lift u decl mk u' decl' (erase_annot n1) (erase_annot n2)
@@ -411,7 +620,8 @@ Proof.
     cbn. match goal with h : aa_arg _ = mkApps _ _ |- _ => rw h end.
     rw erase_mkApps. reflexivity.
   - (* Quot.lift argument *) rw !erase_mkApps. cbn [map].
-    destruct IHh as [eq|st]; [left; unfold erase_annot; cbn; now rw eq|right].
+    destruct IHh as [eq|st];
+      [left; rw !cov_mask_mkApps; cbn [List.map]; unfold cov_mask_annot, erase_annot; cbn; now rw eq|right].
     eapply es_quot_lift_arg; tea.
   - (* Quot.ind *) right. rw erase_mkApps. cbn [map ea].
     eapply (es_quot_ind Σ _ ind u decl mk u' decl' (erase_annot n1) (erase_annot n2)
@@ -420,18 +630,42 @@ Proof.
     cbn. match goal with h : aa_arg _ = mkApps _ _ |- _ => rw h end.
     rw erase_mkApps. reflexivity.
   - (* Quot.ind argument *) rw !erase_mkApps. cbn [map].
-    destruct IHh as [eq|st]; [left; unfold erase_annot; cbn; now rw eq|right].
+    destruct IHh as [eq|st];
+      [left; rw !cov_mask_mkApps; cbn [List.map]; unfold cov_mask_annot, erase_annot; cbn; now rw eq|right].
     eapply es_quot_ind_arg; tea.
-  - (* application *) cbn [ea]. destruct IHh as [eq|st]; [left; now rw eq|right].
+  - (* application *) cbn [ea]. destruct IHh as [eq|st]; [left; cbn [cov_mask]; now rw eq|right].
     now apply es_app.
-  - (* match *) rw !erase_case. destruct IHh as [eq|st]; [left; now rw eq|right].
+  - (* match *) rw !erase_case. destruct IHh as [eq|st]; [left; cbn [cov_mask]; now rw eq|right].
     eapply es_case; tea.
-  - (* projection *) cbn [ea]. destruct IHh as [eq|st]; [left; now rw eq|right].
+  - (* projection *) cbn [ea]. destruct IHh as [eq|st]; [left; cbn [cov_mask]; now rw eq|right].
     now apply es_proj_cong.
   - (* under a lift *) exact IHh.
-  - (* arity lift beta: erasure drops the lift *) left. cbn [ea]. rw erase_up_at. reflexivity.
+  - (* arity lift beta: erasure drops the lift *) left. f_equal. cbn [ea]. rw erase_up_at. reflexivity.
   - (* under an arity lift *) exact IHh.
   - (* under a covariant coercion: erasure drops the node *) exact IHh.
+  - (* a coercion into a constructor: the masked images agree *)
+    left. cbn [ea cov_mask].
+    match goal with hd : declared_constructor _ _ _ _ _, hc : ind_cov _ _ _ = Some _ |- _ =>
+      destruct hd as [hdi _];
+      unshelve eapply declared_inductive_to_gen in hdi; tea;
+      assert (hb : cov_block Σ i = true) by
+        (unfold cov_block, cov_lookup; rw (declared_inductive_lookup_gen hdi) hc; reflexivity)
+    end.
+    rw hb. f_equal. f_equal.
+    rw map_app /ind_up_pars /ind_up_args erase_up_tel erase_ctor_up_fields -map_app firstn_skipn.
+    reflexivity.
+  - (* a match on a coercion: the masked images agree *)
+    left. rw !erase_case. cbn [ea].
+    match goal with hl : #|brs| = _ |- _ => rw (erase_case_down_branches _ _ _ _ _ _ _ hl) end.
+    unshelve eapply declared_inductive_to_gen in d; tea.
+    assert (hm : cov_case_masked Σ ci.(ci_ind) (List.map erase_branch brs) = true).
+    { unfold cov_case_masked, cov_rel_block, cov_lookup.
+      rw (declared_inductive_lookup_gen d) e0 e. cbn.
+      rw forallb_map. rw -e2. apply forallb_ext.
+      intro b. exact (assum_ctx_b_map _ _ (bcontext b)). }
+    cbn [cov_mask]. rw hm. f_equal. unfold erase_predicate, case_down_predicate; cbn.
+    f_equal. destruct #|pcontext p|; [reflexivity|].
+    rw erase_subst erase_lift. cbn. f_equal. symmetry. exact (subst_rels_lift_id _ 1 0).
 Qed.
 
 End Simulation.
@@ -703,19 +937,20 @@ Qed.
 
 (** * The checkpoint: two steps from erasure-equal terms agree after erasure
 
-    Each step either keeps the erasure (a lift step, possibly under the head
-    congruences) or is matched by an erased step; two erased steps from one
+    Each step either keeps the masked erasure (a lift step or a coercion
+    step, possibly under the head congruences) or is matched by an erased
+    step; two erased steps from one
     erased term in one erased context have the same result.  So steps of two
     terms with equal erasure stay in equal erasure, up to the lift steps one
     side takes on its own. *)
 Theorem erasure_step_agreement Γ Γ' t t' u u' :
   whred1 Σ Γ t t' -> whred1 Σ Γ' u u' ->
   erase_context Γ = erase_context Γ' -> ea t = ea u ->
-  (ea t = ea t') + (ea u = ea u') + (ea t' = ea u').
+  (cm Σ t = cm Σ t') + (cm Σ u = cm Σ u') + (ea t' = ea u').
 Proof.
   intros ht hu eΓ e.
-  destruct (erase_step Σ (nj_step Γ t t') ht) as [ht'|st]; [left; left; exact ht'|].
-  destruct (erase_step Σ (nj_step Γ' u u') hu) as [hu'|su]; [left; right; exact hu'|].
+  destruct (erase_step Σ wfΣ (nj_step Γ t t') ht) as [ht'|st]; [left; left; exact ht'|].
+  destruct (erase_step Σ wfΣ (nj_step Γ' u u') hu) as [hu'|su]; [left; right; exact hu'|].
   right. rw eΓ e in st. exact (erased_step_unique _ _ _ _ st su).
 Qed.
 

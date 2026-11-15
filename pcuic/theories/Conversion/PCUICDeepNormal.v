@@ -929,8 +929,9 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_step Γ t t') ->
     normal_derivation (nj_step Γ (tUpI i u u' args t) (tUpI i u u' args t'))
 (* A coercion goes into a constructor ([conv_upI_construct]). *)
-| dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl :
+| dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl cv :
     declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    ind_cov i mdecl idecl = Some cv ->
     mdecl.(ind_npars) <= #|cargs| ->
     normal_derivation (nj_step Γ (tUpI i u u' args (tConstruct i k u cargs))
       (tConstruct i k u'
@@ -951,6 +952,10 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     idecl.(ind_relevance) = Relevant ->
     ind_cov ci.(ci_ind) mdecl idecl = Some cov ->
+    (* What [case_branch_typing] carries: one branch per constructor, and
+       branch contexts without let-ins (a covariant block has none). *)
+    #|brs| = #|idecl.(ind_ctors)| ->
+    forallb (fun b => is_assumption_context b.(bcontext)) brs = true ->
     normal_derivation (nj_step Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs)
       (tCase ci (case_down_predicate ci mdecl u u' args p) c
          (case_down_branches ci mdecl idecl u u' args brs)))
