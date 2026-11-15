@@ -147,4 +147,44 @@ Module ModelNestedPassTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Example r34_letin_old :
     [r34_V r34_ncs r34_Lold; r34_V [] r34_Lold] = [(true, true); (true, true)].
   Proof. vm_cast_no_check (@eq_refl _ [(true, true); (true, true)]). Qed.
+
+  (** Run 35 (item 2): the pass followed by the capture gate at
+      [mvp_hkcusxwno_on] (alternative [mvp_nested_fq_okb]).  The block is
+      [T := leaf | node (n : X) (c : dbox (Up nat) n (Up (W (idx_fn 0))))
+      with W : nat -> Set := mkw : W 0] with [X] the run 34 redex
+      (convertible to [Up nat] by the supplied certificate): the pass
+      normalises the type of the capture [n], and the lifted occurrence has
+      an index argument that is an application.  The frozen run 34 gate
+      refuses (run 30 leaf); the live gate accepts with the table and
+      refuses without it; with a let-in field the block goes through zeta
+      first.  [r35_Pn] is the block the pass returns (no table needed).
+      Neighbours: an ill-typed index, and the wrong certificate. *)
+  Definition r35_envx := (idx_fn_name, ConstantDecl idx_fn_decl) :: r33_env.
+  Definition r35_Ex md := (nm_source, InductiveDecl md) :: r35_envx.
+  Definition r35_blk_x (X : term) (F : term -> term) := nested_declaration_block nm_source Monomorphic_ctx []
+    [{| nbv_name := "T"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type1;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("leaf", ncv_result []);
+          ("node", ncv_argument nm_name Sort.type1 Sort.type1 (nfv_constant X)
+             (ncv_argument nm_name Sort.type1 Sort.type1 (nfv_constant (F (tRel 0))) (ncv_result [])))] |};
+     r35_w_view] [].
+  Definition r35_F (i : term) (n : term) := r33_dbox up_nat n (k1_up (r35_w i)).
+  Definition r35_P := r35_blk_x r34_X (r35_F (idx_fn_app idx_zero)).
+  Definition r35_Pn := r35_blk_x up_nat (r35_F (idx_fn_app idx_zero)).
+  Definition r35_PL := r34_addlet false r34_let 1 r35_P.
+  Definition r35_PN := r35_blk_x r34_X (r35_F (idx_fn_app nmc_nat)).
+  (** (live gate, frozen run 34 gate) at a certificate table *)
+  Definition r35_PV ncs md :=
+    (E.mvp_env_okb_n (orc := up_orc) ncs (r35_Ex md), E.mvp_env_okb_n_r34 (orc := up_orc) ncs (r35_Ex md)).
+
+  Example r35_pass_index_accepted :
+    (E.mvp_env_okb_n_r34 (orc := up_orc) r34_ncs r35_envx,
+     [r35_PV r34_ncs r35_P; r35_PV r34_ncs r35_PL; r35_PV [] r35_Pn]) =
+    (true, [(true, false); (true, false); (true, false)]).
+  Proof. vm_cast_no_check (@eq_refl _ (true, [(true, false); (true, false); (true, false)])). Qed.
+
+  Example r35_pass_index_refused :
+    [r35_PV [] r35_P; r35_PV [] r35_PL; r35_PV r34_ncs r35_PN; r35_PV [(r34_X, nc_beta)] r35_P] =
+    [(false, false); (false, false); (false, false); (false, false)].
+  Proof. vm_cast_no_check (@eq_refl _ [(false, false); (false, false); (false, false); (false, false)]). Qed.
 End ModelNestedPassTests.

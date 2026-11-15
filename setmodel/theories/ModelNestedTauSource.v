@@ -1452,10 +1452,16 @@ Qed.
 Lemma tau_lamn_of_spec ue (hue : mvp_ue_ok ue (global_levels univs)) capsk Δ a T :
   mvp_clamn_spec ue rest tg md capsk Δ a T -> tau_lamn Σt tg mt ue (#|Δ| + #|capsk|) a T.
 Proof.
- induction 1 as [Δ j bd idx hb hidx hinst|Δ na na' sA sS A B t T' hrel hcu hfree hcl hck hr hsp heq hB hT' _ IH
+ induction 1 as [Δ j bd idx hb hidx hinst|Δ j bd idx L hb eL hidx hinst
+                |Δ na na' sA sS A B t T' hrel hcu hfree hcl hck hr hsp heq hB hT' _ IH
                 |Δ s1 s2 A hu h1 h2 _ IH].
- 3:{ move: h1 h2 => /andP [h1 _] /andP [h2 _]. exact (tau_lamn_up Σt tg mt ue _ s1 s2 A hu h1 h2 IH). }
+ 4:{ move: h1 h2 => /andP [h1 _] /andP [h2 _]. exact (tau_lamn_up Σt tg mt ue _ s1 s2 A hu h1 h2 IH). }
  - have hc := mvp_compile_original_body (ft:=ft) (hxf:=hxf) rest kn tg md j bd hb.
+   have h := tau_lamn_leaf (orc := orc) Σt tg mt ue (#|Δ| + #|capsk|) j _ idx hc.
+   rw tau_target_npars in h. exact h.
+ - (* run 35: the leaf with widened index arguments; the value translation
+      does not read the index arguments *)
+   have hc := mvp_compile_original_body (ft:=ft) (hxf:=hxf) rest kn tg md j bd hb.
    have h := tau_lamn_leaf (orc := orc) Σt tg mt ue (#|Δ| + #|capsk|) j _ idx hc.
    rw tau_target_npars in h. exact h.
  - apply tau_lamn_lam; [exact (tau_free_of_check ue hue _ _ hck hfree)|exact hsp|exact (tau_tele_ok_of _ _ _ hT')|exact IH].

@@ -3502,6 +3502,16 @@ Inductive mvp_clamn_spec (caps : list nested_binder) : context -> term -> term -
     mvp_clamn_spec caps Δ
       (tInd (mkInd target j) (mvp_instance md) (mvp_params_at #|md.(ind_params)| (#|Δ| + #|caps|) ++ idx))
       (tSort bd.(ind_sort))
+| clamn_leaf_w Δ j bd idx L :
+    nth_error md.(ind_bodies) j = Some bd ->
+    ue = Some L ->
+    forallb (fun t => closedu 0 t && mvp_levels_wb L t) idx ->
+    mvp_inst_check_cvi (lookup_global D) mvp_poly_inst (mvp_copy_cv D)
+      (md.(ind_params) ,,, nested_binders_context caps ,,, Δ) idx
+      (List.rev (lift_context (#|Δ| + #|caps|) 0 bd.(ind_indices))) ->
+    mvp_clamn_spec caps Δ
+      (tInd (mkInd target j) (mvp_instance md) (mvp_params_at #|md.(ind_params)| (#|Δ| + #|caps|) ++ idx))
+      (tSort bd.(ind_sort))
 | clamn_lam Δ na na' sA sS A B t T' :
     na'.(binder_relevance) = na.(binder_relevance) ->
     closedu 0 A -> mvp_ufreeb ue A -> closedn 0 A -> mvp_check (lookup_global D) mvp_mono_inst [] A (tSort sA) ->
@@ -3574,14 +3584,78 @@ Proof.
     change (#|@nil context_decl| + #|caps|) with #|caps| in hl. rewrite -e11 e10 in hl. exact hl.
 Qed.
 
+(** Run 35 (S2 leaf with index arguments): the same check with the index
+    arguments of the lifted occurrence outside the fragment of the plain
+    inference (applications, lifts, polymorphic constants and inductives:
+    [typing Σ Γ (f x) (Up T)]).  The two index tests of the leaf are
+    replaced: each index argument is universe-closed and passes the
+    lift-aware level test at the level set of the key ([mvp_levels_wb]; so
+    this case exists in capture mode with a level set only), and the
+    arguments instantiate the index telescope of the body by the
+    conversion-aware instance check at the copy-side oracle [mvp_copy_cv D]
+    in the environment WITHOUT the block (hence the index arguments are
+    free of the block; their free variables are block parameters and
+    captures).  A separate flag-free function, read only behind the switch
+    [mvp_ox] ([mvp_s2_arg_mb]) and only when [mvp_clam0_mb] refuses. *)
+Definition mvp_cidx_wb (idx : list term) : bool :=
+  match ue with
+  | Some L => forallb (fun t => closedu 0 t && mvp_levels_wb L t) idx
+  | None => false
+  end.
+
+Fixpoint mvp_clam0_ib (caps : list nested_binder) (a T : term) {struct a} : bool :=
+  match a, T with
+  | tInd ind u pars, tSort b =>
+    if (ind.(inductive_mind) == target) && (u == mvp_instance md) then
+      match nth_error md.(ind_bodies) ind.(inductive_ind) with
+      | Some bd =>
+        let idx := skipn #|md.(ind_params)| pars in
+        if (bd.(ind_sort) == b) && (pars == mvp_params_at #|md.(ind_params)| #|caps| ++ idx) then
+          if mvp_cidx_wb idx then
+            mvp_inst_check_cvi (lookup_global D) mvp_poly_inst (mvp_copy_cv D)
+              (md.(ind_params) ,,, nested_binders_context caps) idx
+              (List.rev (lift_context #|caps| 0 bd.(ind_indices)))
+          else false
+        else false
+      | None => false
+      end
+    else false
+  | tUp s1 s2 A, tSort b =>
+    if (s2 == b) && mvp_upb s1 s2 && mvp_ue_sortb s1 && mvp_ue_sortb s2 then mvp_clam0_ib caps A (tSort s1) else false
+  | _, _ => false
+  end.
+
+Lemma mvp_clam0_ibP caps a : forall T, mvp_clam0_ib caps a T = true -> mvp_clamn_spec caps [] a T.
+Proof.
+  induction a; intros T; cbn [mvp_clam0_ib]; try discriminate.
+  - destruct T; try discriminate.
+    match goal with |- (if ?c then _ else _) = true -> _ => destruct c eqn:e; [|discriminate] end.
+    move: e => /andP [/andP [/andP [e1 h1] h2] h3] h. apply eqb_eq in e1. subst.
+    apply clamn_up; try assumption. exact (IHa _ h).
+  - destruct T; try discriminate.
+    match goal with |- (if ?c then _ else _) = true -> _ => destruct c eqn:e; [|discriminate] end.
+    move: e => /andP [e8 e9]. apply eqb_eq in e8, e9. destruct ind as [mi j]. cbn in e8. subst.
+    change (inductive_ind (mkInd target j)) with j.
+    destruct (nth_error (ind_bodies md) j) as [bd|] eqn:hb; [|discriminate]. cbv zeta.
+    match goal with |- (if ?c then _ else _) = true -> _ => destruct c eqn:e; [|discriminate] end.
+    move: e => /andP [e10 e11]. apply eqb_eq in e10, e11.
+    rewrite /mvp_cidx_wb. destruct ue as [L|] eqn:eL; [|discriminate].
+    match goal with |- (if ?c then _ else _) = true -> _ => destruct c eqn:hidx; [|discriminate] end.
+    intros hinst.
+    have hl := clamn_leaf_w caps [] j bd (skipn #|md.(ind_params)| args) L hb eL hidx hinst.
+    change (#|@nil context_decl| + #|caps|) with #|caps| in hl. rewrite -e11 e10 in hl. exact hl.
+Qed.
+
 (** The lifts of the body of a checked telescope form a chain of accepted
     lifts up to the final sort of the parameter type. *)
 Lemma mvp_clamn_spec_up caps Δ a T : mvp_clamn_spec caps Δ a T ->
   forall m bdy b, mvp_lam_body m a = Some bdy -> mvp_up_src bdy = Some b ->
   exists s, mvp_tele_sort T = Some s /\ mvp_up_chain b s.
 Proof.
-  induction 1 as [Δ j bd idx hb hix hic | Δ na na' sA sS A B t T' hrel hcu hfree hca hck hr hnp heq hB hT hsp IH
+  induction 1 as [Δ j bd idx hb hix hic | Δ j bd idx L hb eL hix hic
+                 | Δ na na' sA sS A B t T' hrel hcu hfree hca hck hr hnp heq hB hT hsp IH
                  | Δ s1 s2 A hu h1 h2 hsp IH]; intros m bdy b hl hs.
+  - destruct m; [|discriminate]. cbn in hl. injection hl as <-. discriminate.
   - destruct m; [|discriminate]. cbn in hl. injection hl as <-. discriminate.
   - destruct m as [|m]; cbn in hl; [injection hl as <-; discriminate|].
     cbn [mvp_tele_sort]. exact (IH _ _ _ hl hs).
@@ -4386,8 +4460,31 @@ Definition mvp_arg_r17_capb (caps : list nested_binder) (ui : Instance.t) (a : t
     [tUp s1 s2 (tInd target ..)] (at least one lift), checked against the
     instantiated parameter type by [mvp_clam0_mb].  Behind the switch
     [mvp_ssw]. *)
+(** Run 35: when [mvp_clam0_mb] refuses and the switch [o] is set (the
+    caller passes [mvp_ox]) the leaf with widened index arguments
+    [mvp_clam0_ib] is tried.  A flag-free dispatcher with an explicit
+    boolean; at [o = false] it is [mvp_clam0_mb] ([mvp_clam0_wb_off]). *)
+Definition mvp_clam0_wb (o : bool) (caps : list nested_binder) (a T : term) : bool :=
+  if mvp_clam0_mb caps a T then true else if o then mvp_clam0_ib caps a T else false.
+
+Lemma mvp_clam0_wb_off caps a T : mvp_clam0_wb false caps a T = mvp_clam0_mb caps a T.
+Proof. rewrite /mvp_clam0_wb. destruct (mvp_clam0_mb caps a T); reflexivity. Qed.
+
+Lemma mvp_clam0_wb_of_mb o caps a T : mvp_clam0_mb caps a T = true -> mvp_clam0_wb o caps a T = true.
+Proof. rewrite /mvp_clam0_wb. intros ->. reflexivity. Qed.
+
+Lemma mvp_clam0_wb_mono o caps a T : mvp_clam0_wb false caps a T = true -> mvp_clam0_wb o caps a T = true.
+Proof. rewrite mvp_clam0_wb_off. exact (mvp_clam0_wb_of_mb o caps a T). Qed.
+
+Lemma mvp_clam0_wbP o caps a T : mvp_clam0_wb o caps a T = true -> mvp_clamn_spec caps [] a T.
+Proof.
+  rewrite /mvp_clam0_wb. destruct (mvp_clam0_mb caps a T) eqn:e.
+  - intros _. exact (mvp_clam0_mbP _ _ _ e).
+  - destruct o; [|discriminate]. exact (mvp_clam0_ibP _ _ _).
+Qed.
+
 Definition mvp_s2_arg_mb (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
-  if mvp_ssw then (if mvp_noup a then false else mvp_clam0_mb caps a (subst_instance ui p.(decl_type))) else false.
+  if mvp_ssw then (if mvp_noup a then false else mvp_clam0_wb mvp_ox caps a (subst_instance ui p.(decl_type))) else false.
 
 Lemma mvp_s2_arg_mb_noup caps ui a p : mvp_s2_arg_mb caps ui a p = true -> mvp_noup a = false.
 Proof. rewrite /mvp_s2_arg_mb. destruct mvp_ssw; [|discriminate]. by destruct (mvp_noup a). Qed.
@@ -4396,7 +4493,7 @@ Lemma mvp_s2_arg_mb_spec caps ui a p : mvp_s2_arg_mb caps ui a p = true ->
   mvp_clamn_spec caps [] a (subst_instance ui p.(decl_type)).
 Proof.
   rewrite /mvp_s2_arg_mb. destruct mvp_ssw; [|discriminate]. destruct (mvp_noup a); [discriminate|].
-  exact (mvp_clam0_mbP _ _ _).
+  exact (mvp_clam0_wbP _ _ _ _).
 Qed.
 
 Lemma mvp_s2_arg_mb_off caps ui a p : mvp_ssw = false -> mvp_s2_arg_mb caps ui a p = false.
@@ -7110,6 +7207,9 @@ Qed.
 
 
 End WithOrc2.
+
+(* run 35: the monotonicity of the capture checks in [mvp_ox] is in
+   NestedMvpOxMono.v. *)
 
 (** E2 stage 1b: with the inputs that refuse every lift, the lifted closed
     key argument is a closed key argument, so [mvp_arg_capb] is then

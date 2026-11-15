@@ -389,4 +389,71 @@ Module ModelNestedUxTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Proof.
     vm_cast_no_check (@eq_refl _ [([[false; true]], [[false; false]]); ([[false; false]], [[false; false]])]).
   Qed.
+  (** Run 35 (item 2): the lifted direct occurrence with index arguments
+      (switch [mvp_ox] of [mvp_hkcusxwno_on], leaf [mvp_clam0_ib]).  The
+      block is [Tree : s := leaf | node (c : F) with W : nat -> Set := mkw :
+      W 0] ([r35_blk_c]: [node (n : nat) (c : F)]), in the run 30
+      environment with the constant [idx_fn : nat -> nat].
+
+      - controls, accepted by the frozen run 34 gate (index arguments in
+        the fragment of the run 30 leaf): B0 [up_pair (Up nat) (Up (W 0))],
+        B1 [up_pair (Up nat) (Up (W n))];
+      - accepted by the live gate, refused by the run 34 gate: A0
+        [Up (W (idx_fn 0))] (the index is an application), A1
+        [Up (W (idx_fn n))] (over a capture), A2 stacked lifts in
+        [up_pair2] at [Type2], A3 two lifted occurrences in one key;
+      - refused neighbours: N1 an ill-typed index ([idx_fn nat]), N2 a
+        wrong annotation on the application, N3 an index mentioning the
+        block, N4 a missing index, N5 one index too many, N6 a lift from
+        the wrong sort. *)
+  Definition r35_env := (idx_fn_name, ConstantDecl idx_fn_decl) :: r30_env.
+  Definition r35_E md := (nm_source, InductiveDecl md) :: r35_env.
+  Definition r35_w_view :=
+   {| nbv_name := "W"; nbv_captures := []; nbv_indices := [idx_nat_binder]; nbv_sort := Sort.type0;
+      nbv_elimination := IntoAny; nbv_relevance := Relevant;
+      nbv_constructors := [("mkw", ncv_result [idx_zero])] |}.
+  Definition r35_blk_s (s : Sort.t) (F : term) := nested_declaration_block nm_source Monomorphic_ctx []
+   [{| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := s;
+       nbv_elimination := IntoAny; nbv_relevance := Relevant;
+       nbv_constructors := [("leaf", ncv_result []);
+         ("node", ncv_argument nm_name s s (nfv_constant F) (ncv_result []))] |}; r35_w_view] [].
+  Definition r35_blk := r35_blk_s Sort.type1.
+  (** [node (n : nat) (c : F n)] *)
+  Definition r35_blk_c (F : term) := nested_declaration_block nm_source Monomorphic_ctx []
+   [{| nbv_name := "Tree"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type1;
+       nbv_elimination := IntoAny; nbv_relevance := Relevant;
+       nbv_constructors := [("leaf", ncv_result []);
+         ("node", ncv_argument nm_name Sort.type0 Sort.type1 (nfv_constant nmc_nat)
+            (ncv_argument nm_name Sort.type1 Sort.type1 (nfv_constant F) (ncv_result [])))] |}; r35_w_view] [].
+  Definition r35_w i := tInd (mkInd nm_source 1) [] [i].
+  (** (live gate, frozen run 34 gate) *)
+  Definition r35_V md := (E.mvp_env_okb_n (orc := up_orc) [] (r35_E md), E.mvp_env_okb_n_r34 (orc := up_orc) [] (r35_E md)).
+  Definition r35_B0 := r35_blk (up_pair up_nat (k1_up (r35_w idx_zero))).
+  Definition r35_B1 := r35_blk_c (up_pair up_nat (k1_up (r35_w (tRel 0)))).
+  Definition r35_A0 := r35_blk (up_pair up_nat (k1_up (r35_w (idx_fn_app idx_zero)))).
+  Definition r35_A1 := r35_blk_c (up_pair up_nat (k1_up (r35_w (idx_fn_app (tRel 0))))).
+  Definition r35_A2 := r35_blk_s e4_type2 (tInd (mkInd r30_pair2_name 0) [] [tUp Sort.type1 e4_type2 (k1_up (r35_w (idx_fn_app (idx_succ idx_zero))))]).
+  Definition r35_A3 := r35_blk (up_pair (k1_up (r35_w (idx_fn_app idx_zero))) (k1_up (r35_w idx_zero))).
+  Definition r35_N1 := r35_blk (up_pair up_nat (k1_up (r35_w (idx_fn_app nmc_nat)))).
+  Definition r35_N2 := r35_blk (up_pair up_nat (k1_up (r35_w (tApp nm_name Sort.type1 Sort.type0 nmc_nat nmc_nat (tConst idx_fn_name []) idx_zero)))).
+  Definition r35_N3 := r35_blk (up_pair up_nat (k1_up (r35_w (idx_fn_app (tInd (mkInd nm_source 0) [] []))))).
+  Definition r35_N4 := r35_blk (up_pair up_nat (k1_up (tInd (mkInd nm_source 1) [] []))).
+  Definition r35_N5 := r35_blk (up_pair up_nat (k1_up (tInd (mkInd nm_source 1) [] [idx_fn_app idx_zero; idx_zero]))).
+  Definition r35_N6 := r35_blk (up_pair up_nat (tUp Sort.type1 Sort.type1 (r35_w (idx_fn_app idx_zero)))).
+
+  Example r35_S2_index_accepted :
+    (E.mvp_env_okb_n_r34 (orc := up_orc) [] r35_env, map r35_V [r35_B0; r35_B1],
+     map r35_V [r35_A0; r35_A1; r35_A2; r35_A3]) =
+    (true, [(true, true); (true, true)], [(true, false); (true, false); (true, false); (true, false)]).
+  Proof.
+    vm_cast_no_check (@eq_refl _ (true, [(true, true); (true, true)],
+      [(true, false); (true, false); (true, false); (true, false)])).
+  Qed.
+
+  Example r35_S2_index_neighbours_refused :
+    map r35_V [r35_N1; r35_N2; r35_N3; r35_N4; r35_N5; r35_N6] =
+    [(false, false); (false, false); (false, false); (false, false); (false, false); (false, false)].
+  Proof.
+    vm_cast_no_check (@eq_refl _ [(false, false); (false, false); (false, false); (false, false); (false, false); (false, false)]).
+  Qed.
 End ModelNestedUxTests.
