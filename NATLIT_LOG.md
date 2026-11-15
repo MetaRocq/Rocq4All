@@ -1325,3 +1325,27 @@ and 23 updated string controls pass, and all 367 batch/fused comparisons agree
 exactly. Independent checking passes 18 modules; the 236-reference assumptions
 audit still reports no additional assumptions. These are validation results
 for the combined rebase; the full pipeline run above preceded this rebase.
+
+## Ordinary Char.ofNat and unequal strings (2026-11-15)
+
+- Retain the original default arithmetic and Boolean evaluator contracts while
+  parameterizing their internal numerical checks. A frozen earlier Boolean-only
+  stage checks character scalar candidates against actual imported functions;
+  it cannot invoke the character evaluator being certified. Invalid scalars
+  retain actual zero behavior, including surrogate and huge invalid inputs.
+- Preserve concurrent worker-backed Boolean evaluation from `39062e9c054`.
+  Successors of worker expressions propose the actual open equation
+  `S x = Nat.add x 1`; reconstruction, typing and reference equations remain
+  independently checked.
+- Exposed large dependent records reduce before typed arithmetic proposals.
+  Byte-sized bounds retain their checked modulo recipes; advisory bound hints
+  do not authorize values. This avoids both word-bound power expansion and
+  unary byte arithmetic on negative string equations.
+- Original ordinary-character constructor/UTF-8 equations, unequal ASCII and
+  Unicode String equations, eleven scalar/huge-input boundary equations, and
+  forged well-typed Char.ofNat controls now run by default, with raw-kernel
+  replay of every accepted environment. The original exported stress fixture
+  is unchanged. Streaming comparisons include original characters, boundaries
+  and unequal strings.
+- Existing guard, GMP, general read-back and full-CSLib limitations remain.
+  No new arithmetic oracle, axiom or normalization assumption is introduced.

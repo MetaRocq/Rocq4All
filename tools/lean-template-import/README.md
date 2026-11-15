@@ -150,9 +150,14 @@ three/four-byte UTF-8, scalar boundaries through U+10FFFF, actual imported
 constructor and byte equations, malformed encodings and forged helpers. Every
 accepted test environment is rechecked through the raw kernel input path.
 The mixed constructor equation uses actual `Char.ofNatAux` values with checked
-validity proofs. The original ordinary-character-literal equations are retained
-as `StringCharacterStress`; checking their `Char.ofNat` reductions still exceeds
-120 seconds and remains opt-in.
+validity proofs. `StringCharacterStress` also checks the original ordinary
+character literals through `Char.ofNat`. Its scalar candidates are independently
+typed and compared with the actual function using an earlier Boolean-only
+executor, which cannot call the character evaluator being certified. Generic
+evaluator contracts compose this checker with the existing arithmetic laws.
+`CharOfNatBoundaries` covers surrogate rejection, the largest scalar, values
+outside Unicode, and a `2^128` invalid input; forged functions are checked
+against their actual behavior.
 
 Named byte projections finish structural record reductions before proposing
 an open modulo equation, which is independently checked by the reference
@@ -165,10 +170,15 @@ contexts.
 Selected head execution retains argument-only congruence before falling back
 to head reduction. `StringRouting` checks a shared function whose body recurses
 over `2^128`, including conversion under a binder and ordinary reduction when
-its arguments differ. Unequal whole-String record equality remains an opt-in
-performance control alongside `StringCharacterStress` (`R4A_STRING_STRESS=1`): the `"Lean"`/`"Leam"` source-equation
-case still reaches a 120-second limit. The default negative source-equation
-controls check incorrect UTF-8 byte lists, including a mixed-width literal.
+its arguments differ. Unequal whole-String equations are default negative
+controls. Exposed constructor projections reduce before a typed arithmetic
+probe, avoiding needless inference of dependent record proof fields and their
+large bounds. Byte-sized bounds retain certified modulo proposals before
+projection reduction, so unequal UTF-8 bytes do not expand those computations.
+Bound hints only select execution; typing and open equations still validate
+the actual expressions. Successors of worker expressions use an independently checked
+open equation with actual `Nat.add`, preserving the added one in Boolean
+comparison operands. Existing worker-backed Boolean execution remains active.
 
 `LCNFStringClosure.ndjson` is an unmodified Lean 4.34.0 export of
 `Lean.Compiler.LCNF.Basic`, selecting `Alt.rec`, `FunDecl.rec`, `Cases.rec` and
