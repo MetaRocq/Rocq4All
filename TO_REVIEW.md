@@ -17270,3 +17270,85 @@ Found while building `pcuic` after note 180. Two facts block the rest of
    `PCUICSafeConversion.v`, whose `hComparison` Context would move above
    `compare_normalizations_sound`). No root gains a hypothesis by this (the
    roots carry `hComparison`), but it waits on item 1.
+
+## 182. Option (a) of note 181 does not repair the match push (open, 2026-11-15)
+
+Nothing changed in the tree; this note stops the implementation of the
+ruling on 181 item 1 before any code, because the ruled option is not
+enough for `dn_upI_case`.
+
+### 182.1 What option (a) covers
+
+Masking the universe instance of `tConstruct` and the `puinst` of `tCase`
+at the Covariant positions of a block with `ind_cov = Some v` repairs
+`dn_upI_construct`: the reduct `tConstruct i k u' (ind_up_pars .. ++
+ctor_up_fields ..)` erases to `tConstruct i k u' (map ea cargs)` (the
+coercion wrappers `tUp`, `tUpA`, `tUpI` added by `up_entry` and
+`cov_coerce` are erased), which equals the masked erasure of the redex.
+
+### 182.2 Why it does not cover `dn_upI_case`
+
+`case_down_predicate ci mdecl u u' args p` (PCUICCumulativitySpec.v) sets
+not only `puinst := u` but also `pparams := firstn npars args` and
+`pindices := skipn npars args`, while `erase_annotations` keeps
+`map ea p.(pparams)` and `map ea p.(pindices)`. The left match's
+parameters are only CONVERTIBLE to `ind_up_pars (firstn npars args)`, so
+their erasures need not agree with those of the right match.
+
+Counterexample to the `nj_red_term` clause of `erasure_property` (hence
+to the root `erasure_normal_determinism`) under option (a) alone:
+`Box@{l} (A : Type@{l}) : Type@{l} := box : A -> Box A`, `l` Covariant,
+`ind_cov = Some [Covariant]`. Context `Γ = [x : Box@{l} A ; y := A :
+Type@{l} ; A : Type@{l}]` (schematically).
+
+- `t := tCase ci p (tUpI Box l l' [A] x) brs` with `p.(puinst) = l'`,
+  `p.(pparams) = [tUp l l' y]` (typed: the node has type
+  `Box@{l'} [tUp l l' A]`, and `y` unfolds to `A`).
+- `u0 := tCase ci p0 x brs` with `p0.(puinst) = l`,
+  `p0.(pparams) = [y]`, the rest as in `p`.
+
+Both are typed and relevant, and their masked erasures agree (`puinst`
+masked, `ea (tUp l l' y) = y = ea y`). `t` takes `dn_upI_case` to a
+match with `pparams = [A]` and stops (the scrutinee `x` is neutral);
+`u0` is already weak head normal with `pparams = [y]`. The reducts'
+erasures differ (`A` against `y`), so `ea t' = ea u'` fails. The deep
+normal forms still agree (parameters are normalized), so the failure is
+in the syntactic invariant of the `nj_red_term` clause, and `erase_step`
+fails for `dn_upI_case` for the same reason.
+
+### 182.3 Options (for the user; none applied)
+
+- (a') Extend the mask: at a match of a block with `ind_cov = Some v`,
+  the erasure also drops (or masks) `pparams` and `pindices`. Then the
+  neutral match cases of erasure determinism (`irrel_case_move` and the
+  relevant analogue, which now read parameter agreement from
+  `ea`-equality of the matches) must get parameter agreement from typing
+  instead: the scrutinees' neutral forms give a Chain between their types
+  (the `nj_neutral` clause), and `chain_ind_agree` gives a conversion of
+  the parameters (eq branch) or an `ind_args_chain` (irrelevant branch of a
+  movable block), to be turned into the `args_agree` premise of
+  `nj_args`. This changes the erasure further than ruled, and the Template
+  side stays as in 167.8 (the masking is a post-pass on `ea`, so equal
+  Template translations still give equal masked erasures).
+- (b') Keep option (a) and weaken the `nj_red_term` clause (and
+  `erase_step`) to agreement "up to the parameters and indices of a
+  match, which are convertible", in the style of `args_agree`. This
+  weakens the content of the root `erasure_normal_determinism`; its four
+  consumers (PCUICCertifiedNormalComputation, TemplateConversionSplitTypes,
+  UntypedMovableCompleteness, TemplateConversionSplitMovable) must be
+  checked against the weaker clause.
+- (c') Option (c) of 181 for the match push only: is not available, since
+  without `dn_upI_case` a match on a coerced neutral has no normal form
+  that agrees with the right side of `conv_upI_case`.
+
+### 182.4 A second point option (a) needs settled
+
+`erase_annotations` takes no environment, and the specification
+(`PCUICCumulativitySpec.v`, the movability tests and `cov_coerce`) reads
+it. Masking by `ind_cov` needs the declarations, so the masked erasure
+would be a separate function `cov_mask Σ (ea t)` (a post-pass over the
+erased term at `tConstruct` and `tCase`), with `ea` itself unchanged for
+the specification; `erasure_property`, `stuck_at`, `step_keeps`,
+`args_agree`, `erase_step_property` and `erased_step` would switch to it.
+`erased_step` is the Template side's view of a step, so its iota and
+delta cases would be read on masked terms. Proposed, not applied.
