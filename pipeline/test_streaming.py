@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='rocq4all-stream-tests-') as tmp:
         compare(f'{fixture.name}:late-meta', data + data.splitlines(keepends=True)[0])
     mutual = HERE.parent / 'tools/lean-template-import/tests'
     for name in ('MutualInductives', 'MutualNonrecursive', 'MutualBelow', 'MutualRecursorEquations', 'NestedMutual', 'StringLiterals',
-                 'StringLiteralsStress', 'StringRouting'):
+                 'StringLiteralsStress', 'StringRouting', 'SparseBitTest'):
         data = (mutual / (name + '.ndjson')).read_bytes()
         # Explanation runs the checker again; keep the large genuine string
         # fixture bounded without changing other regression budgets.

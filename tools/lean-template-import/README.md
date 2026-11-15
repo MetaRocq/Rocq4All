@@ -760,6 +760,15 @@ parity decisions, four recomposition-frame boundaries and public entry.
 Parity validation covers both possible results of independently certified
 remainder by two. SProp bound proofs remain opaque.
 
+Boolean head evaluation also composes these certified worker expressions as
+operands of `Nat.beq` and `Nat.ble`. This includes nested division, remainder,
+gcd, shifts and bitwise operations. Lean's decidable-equality instance is
+supported at the two checked `(0, 1)` and `(1, 1)` points needed for sparse bit
+tests; this does not assume a general definitional successor law for that
+instance. Failed function/equation validation retains ordinary conversion.
+`test_verified_worker_booleans.py` checks the original unmodified sparse-bit
+Lean theorem, large worker comparisons and forged-function fallbacks.
+
 Run `python3 tools/lean-template-import/tests/test_verified_arithmetic.py pipeline/checker.exe`
 from the repository root for the actual Lean and forged-body regressions. These checks also run in the standard pipeline suite. The companion
 `test_verified_boolean_arithmetic.py` covers actual Lean Boolean functions,
