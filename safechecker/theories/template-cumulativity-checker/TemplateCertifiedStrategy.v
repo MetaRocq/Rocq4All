@@ -12,6 +12,7 @@ Definition template_shortcut_driver declarations universes
  template_split_driver declarations universes :=
  {| template_backend_completed := @template_backend_completed _ _ reference;
     template_backend_prefer_split := false;
+    template_backend_execute_selected := selected;
     template_backend_conversion_probe := fun Γ t u =>
       if selected_terms t u then
         template_conversion_proposal_with (@template_split_execute _ _ reference) proposal Γ t u

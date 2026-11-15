@@ -181,6 +181,11 @@ Lemma recursive_probe_with_defined Γ t u A B s r
  exists observed,UntypedRecursive.probe_with declarations universes argument_compare(trans_local Γ)(trans t)(trans u)↦observed.
 Proof.
  unfold UntypedRecursive.probe_with.
+ destruct (@template_backend_execute_selected declarations universes backend
+   (split_local (request_whnf (trans_local Γ) (trans t))) ||
+   @template_backend_execute_selected declarations universes backend
+   (split_local (request_whnf (trans_local Γ) (trans u)))); [exists None; apply hasdef_ret|].
+
  destruct (template_native_disjoint (trans t) (trans u));
    [exists None; apply hasdef_ret|].
  destruct(Untyped.template_relevance declarations(trans_local Γ)(trans t))as[[|]|]eqn:relevanceL;

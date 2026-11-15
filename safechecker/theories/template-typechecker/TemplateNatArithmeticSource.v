@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateNatBooleanHeadProposal.
 (* Distributed under the terms of the MIT license. *)
 (** Source contracts for equation-validated arithmetic entry proposals.
     Actual declaration checks provide typed witnesses in a validated context.
@@ -23,6 +24,21 @@ From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConvers
 From Partial Require Import Partial Util PFix.
 Import TemplateConversionTwoContextsInferredTotal TemplateConversionTwoContextsLocalModel.
 Local Open Scope type_scope.
+
+Definition arithmetic_without_conversion_probe declarations universes
+ (backend : template_split_backend declarations universes) : template_split_backend declarations universes.
+Proof.
+ refine {| template_backend_driver :=
+   {| template_backend_completed := @template_backend_completed _ _ backend;
+      template_backend_prefer_split := @template_backend_prefer_split _ _ backend;
+      template_backend_execute_selected := @template_backend_execute_selected _ _ backend;
+      template_backend_conversion_probe := fun _ _ _ => p_ret None;
+      template_split_body := @template_split_body _ _ backend;
+      template_split_execute := @template_split_execute _ _ backend |} |}.
+ - exact (@template_split_body_step _ _ backend).
+ - exact (@template_split_execute_graph _ _ backend).
+ - exact (@template_split_graph_execute _ _ backend).
+Defined.
 
 Section Correctness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -72,8 +88,42 @@ Proof.
  exact (@template_split_graph_execute _ _ certified_backend _ _ computed).
 Qed.
 
-(** The reference worker only reads [template_split_body]. Its arithmetic
-    driver therefore has exactly the original, proposal-free reference body. *)
+(** Disable only ordinary conversion probing while retaining the same refined
+    local executor. The retained reference worker does not inspect that probe. *)
+Let arithmetic_reference_backend := arithmetic_without_conversion_probe declarations
+ (template_universes Σ) certified_backend.
+Local Instance arithmetic_reference_reader : template_split_source_reader Σ declarations
+ (template_universes Σ) arithmetic_reference_backend.
+Proof.
+ constructor. intros Γ ind inst md id declared.
+ exact (@template_view_inductive_reader cf Σ declarations (template_universes Σ)
+   (template_completed_backend declarations (template_universes Σ))
+   (template_completed_source_reader wfΣ declarations translated (template_universes Σ))
+   Γ ind inst md id declared).
+Defined.
+Definition arithmetic_reference_source : untyped_source_contract Σ declarations arithmetic_reference_backend.
+Proof.
+ constructor.
+ - exact environment.
+ - exact arithmetic_reference_reader.
+ - exact (template_constants_of_translation wfΣ translated).
+ - exact (template_split_head_task_total wfΣ hInj hHeads hNorm hComparison translated).
+ - exact (template_split_type_head_total wfΣ hInj hHeads hNorm hComparison translated).
+ - exact (template_split_value_head_total wfΣ hInj hHeads hNorm hComparison translated).
+ - exact (template_split_reader_total wfΣ hInj hHeads hNorm hComparison translated).
+ - intros Γ A s typed.
+   exact (template_split_sort_total wfΣ hInj hHeads hNorm hComparison translated typed).
+ - intros Γ t u A s left right sorted.
+   exact (infer_template_conversion_backend_total wfΣ hInj hHeads hNorm hComparison
+     environment head_rule leaves arithmetic_backend_values (sq left) (sq right) (sq sorted)).
+ - intros Γ X Y a b left right.
+   exact (infer_template_conversion_backend_types wfΣ hInj hHeads hNorm hComparison
+     environment head_rule leaves arithmetic_backend_values left right).
+ - intros Γ t u answer impossible.
+   apply arithmetic_validation_return_inv in impossible. discriminate.
+ - intros. exists None. apply hasdef_ret.
+ - intros. exists None. apply hasdef_ret.
+Defined.
 Let retained := @untyped_reference_conversion declarations (template_universes Σ)
  certified_backend.
 
@@ -96,9 +146,8 @@ Lemma arithmetic_reference_of_split Γ t u A s answer :
 Proof.
  intros left right sorted observed.
  destruct (untyped_reference_complete
-   (backend := template_completed_backend declarations (template_universes Σ))
-   wfΣ hInj hHeads hNorm hComparison
-   (completed_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated)
+   (backend := arithmetic_reference_backend)
+   wfΣ hInj hHeads hNorm hComparison arithmetic_reference_source
    Γ t u A s left right sorted) as [actual [computed correct]].
  pose (problem := {| problem_context := Γ; problem_left := t; problem_right := u;
    problem_type := A; problem_sort := s; problem_kind := CompareValue;
@@ -186,6 +235,7 @@ Qed.
 Definition arithmetic_reference_response q (result : template_split_response q) :=
  match q as q' return template_split_response q' -> Prop with
  | split_compare Γ _ _ _ _ _ t u => fun result => retained Γ t u ↦ result
+ | split_local q => fun result => graph (TemplateSplit.step declarations (template_universes Σ)) (split_local q) result
  | _ => fun _ => False
  end result.
 
@@ -310,9 +360,9 @@ Proof.
    destruct (eqb_template_term_spec A B) as [types|different]; [subst B|discriminate same_type].
    destruct A; try (apply arithmetic_validation_return_inv in observed; discriminate observed).
    destruct u as [|level rest]; [|apply arithmetic_validation_return_inv in observed; discriminate observed].
-   destruct (arithmetic_worker_reify lhs) as [left_expression|] eqn:parsed_left;
+   destruct (arithmetic_worker_reify_with declarations lhs) as [left_expression|] eqn:parsed_left;
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
-   destruct (arithmetic_worker_reify rhs) as [right_expression|] eqn:parsed_right;
+   destruct (arithmetic_worker_reify_with declarations rhs) as [right_expression|] eqn:parsed_right;
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
    destruct (arithmetic_worker_is_call left_expression || arithmetic_worker_is_call right_expression);
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
@@ -335,8 +385,8 @@ Proof.
      valid_sort valid_instance sorts instances left_expression ind a left_checked) as left_value.
    pose proof (arithmetic_worker_evaluate_sound wfΣ hInj hHeads hNorm hComparison declarations translated
      valid_sort valid_instance sorts instances right_expression ind b right_checked) as right_value.
-   rewrite <- (arithmetic_worker_reify_exact lhs left_expression parsed_left),
-     <- (arithmetic_worker_reify_exact rhs right_expression parsed_right).
+   rewrite <- (arithmetic_worker_reify_with_exact declarations lhs left_expression parsed_left),
+     <- (arithmetic_worker_reify_with_exact declarations rhs right_expression parsed_right).
    eapply arithmetic_worker_reference; eassumption.
 Qed.
 
@@ -350,6 +400,17 @@ Proof.
    now apply arithmetic_numeric_proposal_reference.
  - now apply arithmetic_boolean_proposal_reference.
 Qed.
+Lemma arithmetic_numeric_worker_proposal_reference q result :
+ arithmetic_numeric_worker_proposal declarations (template_universes Σ) valid_sort valid_instance q
+  ↦ Some result -> arithmetic_reference_response q result.
+Proof.
+ unfold arithmetic_numeric_worker_proposal. intros observed.
+ apply arithmetic_validation_bind_inv in observed as [[answer|] [first rest]].
+ - apply arithmetic_validation_return_inv in rest. injection rest as <-.
+   now apply arithmetic_combined_proposal_reference.
+ - now apply arithmetic_worker_proposal_reference.
+Qed.
+
 Lemma arithmetic_all_proposal_reference q result :
  arithmetic_all_proposal declarations (template_universes Σ) valid_sort valid_instance q
   ↦ Some result -> arithmetic_reference_response q result.
@@ -357,10 +418,13 @@ Proof.
  unfold arithmetic_all_proposal. intros observed.
  apply arithmetic_validation_bind_inv in observed as [[answer|] [first rest]].
  - apply arithmetic_validation_return_inv in rest. injection rest as <-.
-   now apply arithmetic_combined_proposal_reference.
- - now apply arithmetic_worker_proposal_reference.
+   pose proof (arithmetic_boolean_head_proposal_sound wfΣ hInj hHeads hNorm hComparison declarations translated
+      valid_sort valid_instance sorts instances q answer first) as run.
+   destruct q as [request| | ]; [exact run| | ];
+   cbn [arithmetic_boolean_head_proposal] in first;
+   apply arithmetic_validation_return_inv in first; discriminate.
+ - now apply arithmetic_numeric_worker_proposal_reference.
 Qed.
-
 Lemma arithmetic_probe_reference Γ t u answer :
  @template_backend_conversion_probe declarations (template_universes Σ) certified_backend Γ t u
   ↦ Some answer -> retained Γ t u ↦ Some answer.

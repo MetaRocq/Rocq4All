@@ -336,7 +336,11 @@ Definition step `{backend : template_split_driver Σ universes} (q : untyped_req
     TemplateConversionPartial.p_case_step) is the split comparison in the
     single context. The local requests thus run exactly the split checker's
     local graph. *)
- | untyped_local q => untyped_split_import (@template_split_body Σ universes backend (split_local q))
+ | untyped_local q =>
+   if @template_backend_execute_selected Σ universes backend (split_local q) then
+    let computed := @template_split_execute Σ universes backend (split_local q) in
+    o_grd (defined computed) (fun ready => o_ret (value computed ready))
+   else untyped_split_import (@template_split_body Σ universes backend (split_local q))
  | untyped_split q => untyped_split_import (@template_split_body Σ universes backend q)
  | untyped_conv Γ t u => conv_step Γ t u
  | untyped_neutral Γ t u => neutral_step Γ t u
@@ -378,6 +382,10 @@ Definition probe_with declarations universes `{backend : template_split_driver d
     (argument_compare : E.context -> T.term -> T.term -> partial (option bool)) Γ t u : partial (option bool) :=
   (* Leave compact negative decisions to [conv_step], including its proof
      check. Do not expose a literal merely to speculate on it. *)
+  if @template_backend_execute_selected declarations universes backend
+       (split_local (request_whnf Γ t)) ||
+     @template_backend_execute_selected declarations universes backend
+       (split_local (request_whnf Γ u)) then p_ret None else
   if template_native_disjoint t u then p_ret None else
   match Untyped.template_relevance declarations Γ t, Untyped.template_relevance declarations Γ u with
   | Some Relevant, Some Relevant =>

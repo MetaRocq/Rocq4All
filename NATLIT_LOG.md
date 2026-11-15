@@ -1139,3 +1139,78 @@ Compact unequal native literals are rejected before untyped predecessor expansio
 The pipeline harness requires consistent verdicts and process exit codes, and validates the verdict/exit status of accepted-output rechecks before comparing bytes. Its default test target includes the general importer suite, including huge and malformed numeric literals. Raw cast environment fixtures and concrete typed-PCUIC lifted-field proofs are deliberately separate: erased annotations alone cannot distinguish two identical raw inputs.
 
 The existing GMP extraction realization remains trusted, and fast-path growth guards are not a global time or memory budget. Termination/productivity checking and the open normalization/injectivity metatheory are unaffected by this integration.
+
+## Primitive string payloads and checked Lean strings (2026-11-15)
+
+Started from the other agent's updated `fully-annotated-syntax` commit
+`2c52623c889d84eeba1c441a5e11e013d531b153`, preserving its recursive
+comparison and certified arithmetic routing. The importer reuses the existing
+`PrimString.string` carrier, rejects capacity truncation and noncanonical UTF-8,
+and proves valid scalar decoding and exact source-byte re-encoding. No new
+kernel literal, primitive registration, extraction override or model case is
+introduced.
+
+Production string translation emits ordinary `Char.ofNatAux`/`String.ofList`
+values with checked scalar/bound constants. A local dependent identity compares
+actual projected bytes, mapped by a native list fixpoint to `List Nat`, against
+the decoded payload. Wrapper inspection rejects SProp data and extra relevant
+fields; validity proofs remain opaque. False helper implementations cannot
+silently change bytes: regression controls reject their false claims and accept
+their genuine zero/empty behavior. Closed reconstructed comparison witnesses
+are cached only in an empty universe environment, with checked serialization
+keys; key equality implies exact proposition equality. Generated constants have
+bodies and computed definition heights.
+
+Added independently checked numeral wrappers, size/scalar candidates and open
+projection equations, together with worker arithmetic composition. Names and
+record-field guesses only propose candidates; exact reconstruction, actual
+inference and frozen reference conversion authorize each shortcut. The actual
+Bool function and metadata are validated before a Boolean-head proposal is
+used. Its conversion-to-constructor result yields an actual reduction and the
+original reference head graph under the existing normalization/injectivity
+contracts. Selected local execution is refined back to that graph in both
+soundness and completeness; lazy speculation defers to selected heads. The
+ordinary conversion probe and its reference contract are preserved.
+
+The fused reader remains proved equal to batch import. Successful ordinary
+canonicalization proves string-freedom, preserving the existing admissible
+ordinary round-trip theorem. General Lean string read-back is not claimed;
+checked output remains in the existing primitive-free model/export fragment.
+
+The unmodified Lean 4.34.0 `Lean.Compiler.LCNF.Basic` closure now passes public
+checking and raw replay, including its nested mutual block and parser strings.
+Fixture SHA256:
+`ecf4d25d29a3b3a9b5f583f3e53121f525d3c8f79198a8678f8bd16a8a9e0166`.
+This does not establish acceptance of the complete CSLib umbrella export.
+
+Known performance limits are retained explicitly as opt-in
+`R4A_STRING_STRESS=1` cases. Mixed three/four-byte Unicode reached a 300-second
+limit, and unequal String-record equality (`"Lean"` versus `"Leam"`) reached
+180 seconds. These are timeouts, not accepted or rejected verdicts. The default
+negative source-equation test rejects an incorrect exported UTF-8 byte list;
+regular tests also cover constructor equality, two-byte UTF-8, NUL, malformed
+UTF-8 and forged character/byte/string helpers. Codec proof tests cover all
+scalar boundaries and one-to-four-byte decoding.
+
+Validation completed at this checkpoint: normal checker/export executable
+builds; all eight numeral-wrapper and eighteen default string controls,
+including accepted-output replay; thirty-eight independent kernel checks; and
+a 229-reference assumptions audit with no additional assumptions. Full pipeline
+regressions are recorded below once complete.
+
+Final validation: the complete pipeline runtime phase reported zero failures,
+including 1001 bytestring samples, 447734 arithmetic differential checks, eight
+checked-numeral controls, eighteen string import/replay controls, and the
+existing arithmetic, mutual-import, worker and entry regressions. The streaming
+phase initially exceeded its old 120-second budget on the genuine String
+fixture with explanation enabled (which rechecks the input). A fixture-specific
+300-second budget preserves every expected result; the full streaming rerun
+passed all 355 cases with exact verdict/diagnostic/output equality. All 38
+independent kernel checks and the 229-reference no-added-assumptions audit pass.
+
+A fresh bounded check of the unchanged pinned full CSLib export
+(2,422,584,798 bytes) reached 600 seconds under a 24-GiB address-space cap,
+without stdout or a checker verdict. This is a resource limit, not acceptance
+or rejection. Evidence is retained in
+`/home/rocq4lean/cslib-string-import-20261115/result.json`. The smaller original
+LCNF closure is accepted and replayed; full CSLib acceptance remains unproved.
