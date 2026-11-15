@@ -2109,6 +2109,36 @@ Proof.
   exact (chain_retype wfΣ (chain_trans (chain_of_conv cI) (typing_unique wfΣ _ _ _ _ hU h)) hN).
 Qed.
 
+(** The identity step of a coercion (note 181, item 1 open part): at a
+    movable block, a coercion whose two instances agree at the compared
+    positions has the type of its body, so the body has every type of the
+    node. *)
+Lemma upI_refl_typed {Γ i mdecl idecl v u u' args t T} :
+  declared_inductive Σ i mdecl idecl -> ind_var i mdecl idecl = Some v ->
+  PCUICEquality.cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+  typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T.
+Proof.
+  intros hd hv cmp h.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (md0 & id0 & vc & s & hd0 & hc & cu & cu' & hcov & ht & hargs & htgt & hU).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1].
+  subst md0 id0.
+  pose proof (typing_wf_local ht) as wfΓ.
+  pose proof (type_Ind _ _ _ _ _ _ _ wfΓ hd cu hargs) as tA.
+  destruct (PCUICNormalComparisonInduction.comparison_ind_args_normalization wfΣ hNorm hd tA) as [nA dA].
+  destruct (PCUICNormalComparisonInduction.comparison_ind_args_normalization wfΣ hNorm hd htgt) as [mA dA'].
+  assert (e : normal_form_eqb Σ (el_args u (ind_declared_telescope mdecl idecl) nA)
+                (el_args u' (ind_declared_telescope mdecl idecl) mA) = true).
+  { refine (ind_args_chain_eqb wfΓ hv (ind_up_args_walk hd hc tA htgt) _ dA dA').
+    intros na so Z w. rewrite (lift_ind_up_args hd).
+    pose proof (weaken_tInd w htgt) as t1. rewrite (lift_ind_up_args hd) in t1.
+    exact (ind_up_args_walk hd hc (weaken_tInd w tA) t1). }
+  pose proof (ind_nodes_chain_of_eqb hd hv tA htgt cmp dA dA' e) as ch.
+  pose proof (chain_retype wfΣ ch ht) as ht'.
+  pose proof (typing_unique wfΣ _ _ _ _ hU h) as chT.
+  exact (chain_retype wfΣ chT ht').
+Qed.
+
 End IrrPush.
 
 End CovariantPushWalk.
