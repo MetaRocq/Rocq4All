@@ -2919,6 +2919,22 @@ Proof.
     exact (mvp_beta_okb_xok_mono _ _ _ _ (fun x A => mvp_beta_xokw_noapp X doms x A ea) _ hok).
 Qed.
 
+(** Run 48 (route G): the β-reduct of a field accepted by
+    [mvp_beta_lcupb] (NestedMvpLamUp.v) types at the source of the
+    innermost lift of the lambda body, in the form the field typing below
+    expects for a lifted β-field.  Not yet read by [mvp_beta_alt]. *)
+Lemma copy_beta_lcup_typed_w {aok : term -> bool} (wfΣt : wf Σt.1) X Ξ doms s0 t' :
+  mvp_beta_lcupb ue D target md kn caps #|Ξ| X s0 = true ->
+  mvp_beta_okb aok (mvp_beta_xokw ue D doms X) doms X = true ->
+  mvp_beta target X = Some t' ->
+  (forall i A, nth_error doms i = Some A -> closedn 0 A -> Σt ;;; md.(ind_params) ,,, (Ξ ++ Γc) |- tRel i : A) ->
+  wf_local Σt (md.(ind_params) ,,, (Ξ ++ Γc)) ->
+  Σt ;;; md.(ind_params) ,,, (Ξ ++ Γc) |- t' : tSort (match mvp_beta_src target X with Some b => b | None => s0 end).
+Proof.
+  intros hc hok hb hinv hw. destruct (mvp_beta_lcupb_inv _ _ _ _ _ _ _ _ _ hc) as (b & -> & _ & hr).
+  exact (copy_beta_redlc_typed_w wfΣt X Ξ doms b t' hr hok hb hinv hw).
+Qed.
+
 Lemma copy_args_all (h11 : mvp_args_r11_capb ue D target md kn caps k cmd = true) :
   All2 (fun a p => mvp_arg_capb ue D target md kn caps ui a p = true × is_assumption p) (List.rev k.2) cmd.(ind_params).
 Proof.

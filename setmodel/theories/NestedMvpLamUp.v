@@ -99,4 +99,55 @@ Proof.
   case: (_ == _); [|discriminate]. case: (mvp_upb _ _); discriminate.
 Qed.
 
+(** ** The β-field of the class
+
+    The field [P x] of a key whose argument [P] is [λ t. Up .. (copy .. t)].
+    The compiler's reduct ([mvp_beta_leaf]) drops the lifts, so the copy
+    field is the bare reference [copy .. x], typed at the source [b] of the
+    innermost lift ([mvp_beta_src]), which must be the sort of the copy:
+    the check is the local-index check [mvp_beta_redlcb] at [b] instead of
+    the field sort [s], plus the lift chain of the lambda body from [b] to
+    [s] ([mvp_upc]).  [mvp_beta_lccopyb] is the same check for an unlifted
+    body ([mvp_beta_src] undefined). *)
+Definition mvp_beta_lcupb (caps : list nested_binder) (q : nat) (X : term) (s : sort) : bool :=
+  if mvp_cx then
+    match mvp_beta_src target X with
+    | Some b =>
+      match mvp_lam_body #|mvp_args X| (mvp_head X) with
+      | Some bdy =>
+        match mvp_upc ue bdy s with
+        | Some (b', _) => if b' == b then mvp_beta_redlcb ue D target md kn caps q X b else false
+        | None => false
+        end
+      | None => false
+      end
+    | None => false
+    end
+  else false.
+
+Lemma mvp_upc_chain t : forall s c x, mvp_upc ue t s = Some (c, x) -> mvp_up_chain c s.
+Proof.
+  induction t; intros s0 c x; cbn [mvp_upc]; try solve [intros [= <- _]; constructor].
+  case: eqb_spec => // ->. destruct (mvp_upb _ _) eqn:hu; [|discriminate].
+  destruct (mvp_ue_sortb ue s) ; [|discriminate]. destruct (mvp_ue_sortb ue _); [|discriminate].
+  intros h. exact (mvp_up_chain_step _ _ _ (IHt _ _ _ h) hu).
+Qed.
+
+Lemma mvp_beta_lcupb_inv caps q X s : mvp_beta_lcupb caps q X s = true ->
+  ∑ b, mvp_beta_src target X = Some b /\ mvp_up_chain b s /\
+       mvp_beta_redlcb ue D target md kn caps q X b = true.
+Proof.
+  rewrite /mvp_beta_lcupb. destruct mvp_cx; [|discriminate].
+  destruct (mvp_beta_src target X) as [b|]; [|discriminate].
+  destruct (mvp_lam_body _ _) as [bdy|]; [|discriminate].
+  destruct (mvp_upc ue bdy s) as [[b' x]|] eqn:hu; [|discriminate].
+  destruct (b' == b) eqn:e; [|discriminate]. apply eqb_eq in e. intros h. subst b'. exists b. repeat split; [exact (mvp_upc_chain _ _ _ _ hu)|exact h].
+Qed.
+
+Lemma mvp_beta_lcupb_off caps q X s : mvp_cx = false -> mvp_beta_lcupb caps q X s = false.
+Proof. rewrite /mvp_beta_lcupb. by move=> ->. Qed.
+
+Lemma mvp_beta_lcupb_nosrc caps q X s : mvp_beta_src target X = None -> mvp_beta_lcupb caps q X s = false.
+Proof. rewrite /mvp_beta_lcupb. move=> ->. by destruct mvp_cx. Qed.
+
 End LamUp.
