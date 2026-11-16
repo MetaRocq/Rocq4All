@@ -17887,3 +17887,68 @@ under `tUp (l@[u]) (l@[u'])`, own occurrences under `tUpI`) with `p`'s
 return and `brs` from forms eqb computed in contexts at `u` and `u'`. Not
 attempted.
 
+### 186.9 Masking the match instance alone does not repair `neutral_case_erasure`: the parameters (open, 2026-11-16)
+The coordinator scope asked to stop if parameter masking also turned out
+necessary. It does. Argued on paper, from the rules as they stand; not
+checked in Rocq.
+
+Block: `Box@{l} (A : Type@{l}) : Type@{l} := box (y : A)`, variance
+`Some [Irrelevant]`, Finite, not a record. Movable and covariant movable
+(`movable_tel` accepts the sort entry, the field `tRel` to a sort
+parameter passes `field_ok`), so `ind_var = ind_cov = Some [Irrelevant]`,
+relevant. Two levels `l1 <= l2`, not equal.
+
+Context `Γ = [x : Box@{l1} (tRel 0); A : Type@{l1}]` (so `A` is `tRel 1`
+under `x`). Two matches with the same scrutinee `tRel 0`, the same
+(closed) return type and the same (closed) branch, say into a closed unit
+type:
+- `t := tCase ci p1 (tRel 0) brs`, `puinst p1 = [l1]`, `pparams p1 = [tRel 1]`;
+- `u := tCase ci p2 (tRel 0) brs`, `puinst p2 = [l2]`,
+  `pparams p2 = [tUp Type@{l1} Type@{l2} (tRel 1)]` (sorts as `tUp`
+  records them).
+
+Typing of `u`: `type_Raise` gives `x : tUp l1' l2' (Box@{l1} A)` and
+`conv_up_Ind` (variance `[Irrelevant]`, `up_shape A (tUp .. A)`, both
+`ctx_inst`s, `leq_sort`) retypes `x : Box@{l2} (tUp .. A)`, the predicate's
+node. Masked erasures: `cov_case_masked Box brs = true` (one assumption
+branch context), so `cov_mask` drops `puinst`, `pparams`, `pindices`: equal.
+
+Derivations: both by `dn_neutral_case` from the same `dn_neutral_rel` of
+`x` at `Tc = Box@{l1} A`. The check `normal_form_eqb nI nTc` passes for
+`u`: both are `nfIndV` built by `dn_type_indV`, the instance through
+`masked_instance [Irrelevant]` and the parameter through `el_args`, i.e.
+`nfEl l2 (nfUp .. (nfRel 1))` against `nfEl l1 (nfRel 1)`, and `el_gen`
+strips the `nfUp`. The predicate contexts' forms agree the same way.
+
+Forms: with the instance masked (186.8) the two `nfCase` agree on the
+instance, but `nparams` comes from `nj_args` along the telescope with
+plain `nj_normal` forms: `nfCons (nfRel 1) nfNil` for `t` and
+`nfCons (nfUp .. (nfRel 1)) nfNil` for `u` (`nf_up` of a variable is
+`nfUp`). `normal_form_eqb` compares them exactly: false. So `nj_neutral`
+still fails, and with it the root `erasure_normal_determinism`.
+
+Why this goes beyond Rocq: in Rocq's kernel `A : Type@{l1}` is also of
+type `Type@{l2}` by cumulativity, so the two nodes can share the parameter
+`A` and only the Irrelevant instance position differs (which 186.8
+covers). MetaLean's explicit lifts make the parameters differ by a `tUp`
+(`up_shape`), which the kernel never sees.
+
+Covariant positions are NOT needed: `masked_instance` keeps a Covariant
+level, so `nI` at `[l2]` and `nTc` at `[l1]` are not eqb and the second
+match has no `dn_neutral_case` derivation on that scrutinee.
+
+Options (none applied):
+(i) at an `ind_cov` block record the parameters of a masked match as
+    `el_args` does for `nI` (sort-entry parameters wrapped in `nfEl`,
+    compared up to lifts). Soundness by the same `tUpI` route as 186.8:
+    `case_down_predicate` replaces `pparams` by the source arguments of
+    the coercion, so `conv_upI_refl` plus `conv_upI_case` reach a match
+    with the other side's parameters; no new rule expected, not proved.
+    A comparison change beyond the instance mask.
+(ii) route (d) of 186.7: `dn_neutral_case` asks `Tc = tInd ci p.(puinst)
+    (pparams ++ pindices)`, so a match reading its scrutinee at another
+    node needs an explicit `tUpI` that `dn_upI_case` pushes; a rule change,
+    and the completeness side must produce that form.
+(iii) route (c) of 186.7: weaken the `nj_neutral` clause and the root
+    statement.
+Question: which route for the parameters?
