@@ -18677,7 +18677,8 @@ simulation already ignores it. But both comparison checkers decide the
 stuck match instance exactly and their completeness reads the equality
 from `dna_case`: see 186.19.
 
-### 186.19 Two checker completeness proofs read the exact match instance from `dna_case` (open)
+### 186.19 Two checker completeness proofs read the exact match instance from `dna_case` (RULED 2026-11-16: option a)
+Ruling (user, 2026-11-16): "go with (a)"
 Stopped at check (3) of 186.18, as asked ("a checker root would
 weaken").
 
@@ -18719,3 +18720,186 @@ Options:
     item 2), so the relaxed comparison must keep those positions.
 (c) weaken the two completeness roots at `ind_cov` blocks.
 Question: which option?
+
+### 186.20 Option (a) of 186.19: the two checkers compare a stuck match's instance by `case_instance_cmp` (decided, to review, 2026-11-16)
+Design of the ruling on 186.19. Nothing below is applied in Rocq: the
+work stopped before the first file, see 186.21. Old and new texts of the
+planned changes, so that they can be reviewed before 186.21 is ruled.
+
+1. Template split checker (`TemplateConversionSplitValues.v` 57). OLD,
+   first test of `template_split_case_operation`:
+
+       TemplateSplit.pure (universes.(template_instance_compare) p.(puinst) p'.(puinst))
+
+   NEW:
+
+       TemplateSplit.pure (template_case_compare universes ci.(ci_ind) p.(puinst) p'.(puinst))
+
+   with, in `TemplateConversion.v` next to `template_masked_compare`, a
+   new field of `template_universe_comparison`
+
+       template_cov_mask : inductive -> option (list Variance.t);
+
+   (the `ind_cov` variance of a block, read off the declarations as the
+   existing `template_instance_mask` reads `ind_var`, note 160) and
+
+       Fixpoint template_cov_instance_compare universes v u u' : option bool :=
+         match v, u, u' with
+         | [], [], [] => Some true
+         | Variance.Irrelevant :: v, _ :: u, _ :: u' => template_cov_instance_compare universes v u u'
+         | Variance.Covariant :: v, l :: u, l' :: u' =>
+             (* leq_universe at the level, through template_sort_leq *)
+             option_and (universes.(template_sort_leq) (sType (Universe.make' l)) (sType (Universe.make' l')))
+               (template_cov_instance_compare universes v u u')
+         | Variance.Invariant :: v, l :: u, l' :: u' =>
+             option_and (universes.(template_instance_compare) [l] [l'])
+               (template_cov_instance_compare universes v u u')
+         | _, _, _ => Some false
+         end.
+       Definition template_case_compare universes ind u u' :=
+         match universes.(template_cov_mask) ind with
+         | Some v => template_cov_instance_compare universes v u u'
+         | None => universes.(template_instance_compare) u u'
+         end.
+
+   `template_split_case_instances_of_agreement` (263). OLD conclusion
+   `cmp_universe_instance (compare_universe Σ Conv) p.(puinst)
+   p'.(puinst)`; NEW: extra premise `declared_inductive Σ ci.(ci_ind) md
+   id`, conclusion `case_instance_cmp Σ ci.(ci_ind) md id p.(puinst)
+   p'.(puinst)` (186.18). New reflection lemma, the analogue of
+   `template_universes_masked_eqb`: `template_case_compare
+   (template_universes Σ) ind u u' = Some (case_instance_cmpb Σ ind md id
+   u u')` for a declared block, with `case_instance_cmpb` the boolean
+   version of `case_instance_cmp` and its `reflect` lemma. The case proof
+   of `template_split_certified_cases_agreement` (around 331) then reads
+   `case_instance_cmp` and its soundness side builds `conv_Case_var`
+   instead of `conv_Case` when the block is `ind_cov`. Root statements
+   unchanged.
+2. PCUIC safe checker (`PCUICSafeConversionView.v` 11829). OLD, the
+   match clause of `neutral_metadata_agree`:
+
+       | tCase _ p _ _, tCase _ p' _ _ =>
+           normal_form_eqb Σ (normal_instance p.(puinst)) (normal_instance p'.(puinst)) &&
+           eqb (relevance_of_sort p.(psort)) (relevance_of_sort p'.(psort))
+
+   NEW:
+
+       | tCase ci p _ _, tCase _ p' _ _ =>
+           case_instance_agree ci.(ci_ind) p.(puinst) p'.(puinst) &&
+           eqb (relevance_of_sort p.(psort)) (relevance_of_sort p'.(psort))
+
+       Definition case_instance_agree ind u u' :=
+         match lookup_inductive Σ ind with
+         | Some (md, id) => case_instance_cmpb Σ ind md id u u'
+         | None => normal_form_eqb Σ (normal_instance u) (normal_instance u')
+         end.
+
+   `neutral_metadata_conversion` (11840) and `reject_neutral_metadata`
+   keep their statements; the match bullet of the proof reads
+   `case_instance_cmp` from `dna_case` through
+   `declared_inductive_lookup`. The agreement is also consumed
+   positively: `reject_neutral_metadata_none`
+   (`PCUICSafeConversionAttemptProperties.v` 356) gives
+   `neutral_metadata_agree = true`, and `PCUICSafeConversionAttemptTotal.v`
+   41 turns its match clause into an instance equality (through
+   `normal_instance_eqb_spec`) that it passes to
+   `try_origin_case_neutral_total`. So the safe checker's match
+   comparison itself, and the congruence that builds `conv_Case` from it
+   (`PCUICConversionCongruence.v`, 73 mentions of `puinst`, not yet
+   inspected), must take `case_instance_cmp` and build `conv_Case_var` at
+   an `ind_cov` block; the totality lemma then receives
+   `case_instance_cmp` instead of the equality. Statements of the
+   checker roots unchanged.
+3. The almost-untyped checker reaches the instance through
+   `deep_normal_comparison_complete` and `normal_form_eqb`, not through
+   `chain_predicate`; see 186.21, which is where this design stops.
+
+Answer to the side remark of 186.19 (settled on paper, with the rule
+texts, not in Rocq): yes. On this branch the EXISTING rules relate two
+stuck matches whose instances differ at an Irrelevant position of an
+`ind_cov` block, so the old `dna_case` is already false in an environment
+with such a block and two unrelated levels. Smallest example: a block
+`B@{l} : SProp` with no constructors (or `: Set` with one constant
+constructor), `ind_variance = Some [Irrelevant]`, movable (no
+parameters, no indices, no projections), so `ind_cov = Some
+[Irrelevant]`; a global context with levels `l1`, `l2` and no
+constraint between them; `Γ = [x : B@{l1}]`; `pR` the predicate at
+instance `[l2]` with a constant return `nat` and `pL` the same at
+`[l1]`. Then:
+- `x : B@{l2}`: `conv_up_Ind` at `v = [Irrelevant]` relates `tUp
+  s s (B@{l1})` and `B@{l2}` (the sort does not mention `l`), and
+  `tUp s s A` converts with `A`.
+- `tUpI B [l1] [l2] [] x : tInd B [l2] []` by `type_UpI`
+  (`cmp_universe_instance_cov` is True at Irrelevant, `ind_up_args`
+  of `[]` is `[]`), and `conv_upI_refl` gives `tUpI B [l1] [l2] [] x
+  ≡ x` at `tInd B [l2] []` (`cmp_universe_instance_variance` ignores
+  Irrelevant positions, PCUICEquality.v 34).
+- `conv_Case` (scrutinee premise: the previous item, `conv_Sym`)
+  gives `tCase ci pR x brs ≡ tCase ci pR (tUpI B [l1] [l2] [] x) brs`,
+  and `conv_upI_case` gives `≡ tCase ci (case_down_predicate ..) x
+  (case_down_branches ..)`; with no parameters and a constant return
+  the down predicate is `pL` and the down branches are `brs`.
+So `tCase ci pR x brs ≡ tCase ci pL x brs` at `nat`, a positive type,
+both sides weak-head neutral, and `DeclarativeNeutralInjectivity` would
+give `dna_case`, hence `eq_universe Σ l2 l1`, which fails. With the SProp
+version both sides are also deep normal (`dn_neutral_case_empty`: its
+premises do not relate `p.(puinst)` with the scrutinee's own type), and
+their normal forms differ at `normal_instance`, so the conclusion of
+`deep_normal_comparison_complete` is false there too; see 186.21. The
+new rule `conv_Case_var` adds no pair of this kind (it relates the same
+two matches directly).
+
+### 186.21 Option (a) cannot keep the completeness roots: `normal_form_eqb` and the Covariant half of `case_instance_cmp` (open)
+Stopped before any Rocq change, under the STOP condition "a checker root
+statement would change or weaken". Two independent problems, both found
+on paper from the rule texts (not checked in Rocq).
+
+1. `deep_normal_comparison_complete` (`PCUICNormalComplete.v` 5561,
+   statement `DeepNormalComparisonComplete`, 438: two deep normal forms
+   of convertible terms are `normal_form_eqb`). `nfCase` stores
+   `normal_instance p.(puinst)` unmasked (`PCUICDeepNormal.v`
+   `dn_neutral_case`, `dn_neutral_case_irrel`, `dn_neutral_case_empty`)
+   and `nf_eqb_gen` compares it exactly. The example of 186.20 (empty
+   SProp block, Irrelevant level, levels `l1`, `l2` unrelated) gives two
+   deep normal matches, convertible by EXISTING rules, whose normal forms
+   differ at the instance. So this root is already false on this branch
+   in such environments; it is proved only through the false old
+   `dna_case`. Option (a) changes the checkers, not `normal_form_eqb`,
+   and the almost-untyped checker, the nested positivity checker
+   (`PCUICNestedPositivityNormalization.v` 428/1405/1452) and the
+   equivalence lemmas (`PCUICNormalComparisonEquivalence.v` 64/84/111)
+   decide conversion by `normal_form_eqb`. With the new `dna_case` the six
+   steps of `PCUICNormalComparisonSteps.v` that read `unbox
+   predicates.2.1` (3929, 3998, 4157, 4231, 4532, 4579) lose their
+   instance equality and the root cannot be reproved. Keeping its
+   statement text needs a change of `nf_eqb_gen` itself: compare the
+   `nfCase` instance through the `CovSelect` mask of the match's block
+   (as `nfInd` already does when `cv i = true`), which changes the
+   meaning of every root stated with `normal_form_eqb`.
+2. The Covariant half. `convSpec0` is one typed relation with
+   `conv_Sym` (`PCUICCumulativitySpec.v` 1281) and `conv_Trans` (1272).
+   `conv_Case_var` as designed in 186.18 compares Covariant positions by
+   `leq_universe`. With `conv_Sym` the reversed pair is convertible too,
+   so a `dna_case` reading `case_instance_cmp` (leq at Covariant) is false
+   as soon as `l < l'` strictly at a Covariant position: match at `l'`
+   versus match at `l`, with a scrutinee `x : B@{l}` (typable at both by
+   cumulativity). With `conv_Trans`, any two instances above the
+   scrutinee's level are convertible (through the match at that level),
+   even when unrelated. So no checker comparing the two instances alone
+   by leq, or by leq in both directions, is complete, and the checker
+   roots fail on these pairs whatever the comparison.
+
+Options:
+(a') Drop the Covariant leq from `conv_Case_var`: compare by
+     `cmp_universe_instance_variance (eq_universe Σ) v` (Irrelevant
+     ignored, eq at Covariant and Invariant), which is symmetric and
+     transitive, and change `nf_eqb_gen` to mask the `nfCase` instance at
+     Irrelevant positions of an `ind_cov` block. Cost: `hCovCase`
+     (`PCUICNormalSoundVariance.v` 70), and whatever motivated leq in
+     186.17 item 2, must be rechecked; the meaning of `normal_form_eqb`
+     changes under the roots.
+(b') Keep 186.18 and weaken the completeness roots at `ind_cov` blocks
+     with a Covariant level (option (c) of 186.19).
+(c') Reconsider route (b) of 186.17 (no new rule).
+Question: which option? Also: is changing `nf_eqb_gen` (item 1)
+acceptable as "keeping the root statements"?
