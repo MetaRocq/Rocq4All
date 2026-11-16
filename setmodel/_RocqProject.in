@@ -322,6 +322,7 @@ theories/NestedMvpCtorTyping.v
 theories/NestedMvpOxMono.v
 theories/NestedMvpTxMono.v
 theories/NestedMvpBxMono.v
+theories/NestedMvpDxMono.v
 theories/NestedMvpBodyCheck.v
 theories/NestedMvpBodyCheckTests.v
 theories/ModelNestedMvpCorr.v
@@ -374,6 +375,7 @@ theories/ModelNestedOpenKeyTests.v
 theories/ModelNestedUpIndTests.v
 theories/ModelNestedUxTests.v
 theories/ModelNestedPassTests.v
+theories/ModelNestedCvTests.v
 theories/NestedMvpReannotTests.v
 theories/NestedMvpElabTests.v
 theories/NestedConsistency.v
