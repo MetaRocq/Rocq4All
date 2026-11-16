@@ -1,5 +1,31 @@
 # Nested inductive set model continuation plan
 
+**RESUME HERE (run 42, 2026-11-16: IN PROGRESS -- design written, implementation of the capture fix `mvp_li` under way; see the end-of-run block that replaces this line)**
+
+<!-- R42-BEGIN -->
+### Run 42 design (written before coding): what blocks keys 0-3, and what is implemented
+
+Probes: `r42/rb2/ZD1` (number of bodies, captures per key, arguments printed with the body index, all field occurrences), `ZD2` (capture fix emulated by patching the capture table), `ZD3` (capture fix emulated by a probe-local copy of `mvp_inner_caps`, arguments walked with the dependent parameter instantiated as the gate does, the 19 conjuncts of `mvp_lamccopyref_arg_mb` printed one by one). Parsed outputs: `r42/logs/ZD1.parsed`, `ZD2.parsed`, `ZD3.parsed`.
+
+**The brief's premise is wrong on two points (measured, not inferred).**
+1. The real block has ONE original body (`typing`, 2 parameters, 4 indices); `msh_mt` has 16 bodies (keys 0..14). The sigT argument `λ t. [target #7..#0]` (keys 1/3 argument 1) is `λ t : Sort.t. tInd (target, 1) ..` for key 1 and `(target, 3)` for key 3: a lambda over a COPY reference (the copy of the inner `prod`, keys 0 and 2) with the sigT captures plus the lambda variable. The existing class is `mvp_lamccopyref_arg_mb`. The run 40 statement "#3 is an ORIGINAL body" was a misreading of the printer (`sk` does not print the body index).
+2. Only the `prod` argument 0 (`Up(Up(typing #7 #6 #5 #4 (j_typ ..) <term.3 #0>))`, keys 0/2) is an original-body reference at instantiated indices, and the existing S2 index leaf (`mvp_clam0_ib` under `mvp_upc`-free `mvp_s2_arg_mb`, run 35) ACCEPTS it as soon as the key has its captures. No new argument class is needed for any of the four arguments.
+
+**Root cause of the run 41 refusals of keys 0-3 (all four).** Keys 0 and 2 have ZERO captures in run 41 (6 and 7 in run 35). Since run 39 the generator mask is `[true;true]`, so the fields are `prod Up(Up unit) Up([sigT t (λ t. [prod Up(Up(typing ..)) [Box ..]])])` (`type_Prod` 7, `type_Lambda` 8, `type_App` 9: key 0; `type_LetIn` 9: key 2): the `sigT` occurrence sits under a lift, and the `tUp` arm of `mvp_inner_caps` (NestedMvpCompile.v) is not recursive -- on a key mismatch it answers `None` instead of searching the stripped occurrence. The inner `prod` under `sigT`'s lambda is never visited, `mvp_key_caps` falls back to `[]`, the copy of key 0 has no capture parameter while every reference passes six, and every class refuses on keys 0-3. This is the run 37/38 documented restriction ("inner occurrences nested under a lifted one contribute no captures; such a block is refused, never wrongly accepted").
+
+**With the capture fix emulated (ZD3, dependent-aware walk):**
+- keys 0/2: 6/7 captures; argument 0 accepted; argument 1 `Box (and ..)` refused = the two D2 conversions of run 35 (out of scope);
+- keys 1/3: argument 1: 18 of the 19 conjuncts of `mvp_lamccopyref_arg_mb` true (`A' == A` included once the dependent parameter is instantiated); the only false one is `bd.(ind_sort) == b`: the lambda codomain is `Type@{ET.513, ET.520}` (the sort of `prod` at its instance, which is the second universe of `sigT`), the copy has the capture-lifted sort `Type@{0, BA.191, .., ET.513, ET.520, Universes.2081, ..}`. This is D1 in its "lambda" form (already listed in the run 30 table, handoff "D1 is wider than the four fields"), not a missing class: the copy sort is strictly ABOVE the sort the container expects, no lift can bridge it; it needs either the generator to instantiate `sigT` at the capture-lifted universe (then M1, `λ t. Up^m copy`, or the plain class at the larger instance), or a model decision on capture-lifted copy sorts. Out of scope here;
+- key 13 (`All (λ fix_obligation. copy)`): same conjunct, plus the four `sA/sS/A/b` conjuncts (lambda at `PCUICFixObligation.77`, parameter at `All_Forall.83`);
+- other keys unchanged.
+
+**Soundness of the capture fix with the existing lemma families, no model change.** `mvp_inner_caps` is unfolded in exactly two places: `mvp_inner_caps_gen` (Compile; all the "captures are nil" lemmas `_nc`, `_nocc`, `_simple`, `_s2`, `_r9` go through it) and the KXR rewriting lemma of NestedMvpOxMono.v. No typing or τ lemma looks inside it: the captures of an inner occurrence are validated by the copy-reference classes against the indices of the copy body (`mvp_ccap_typeb`, `mvp_lccap_typeb`, `mvp_rel_inst_check`) and by `mvp_caps_okb` for field occurrences, whatever function proposed them. `mvp_occ_ind_u` already provides the induction hypothesis on `mvp_strip_up a`, and the `hU` hypothesis of `_gen` already gives `P q (mvp_strip_up a)`, so `_gen` keeps its statement. The guard checker accepts the recursive call on `mvp_strip_up a` (tested).
+
+**Why a flag.** `mvp_first_some` takes the FIRST inner occurrence of the key; a recursive `tUp` arm can answer earlier than today for a key that today gets its captures from a later argument, and binder NAMES of the copy could then differ for an input accepted today. So the recursion is behind a twelfth flag `mvp_li` (false in every existing record: the compiled text of every input accepted today is unchanged by reflexivity of the flag), live gate alternatives at `mvp_hkcusxwnoplci_on := mvp_li_set true mvp_hkcusxwnoplc_on` tried LAST, run 41 gate frozen as `_r41`.
+
+**Implemented in run 42:** the flag, the recursive arm, the gate alternatives and freeze, tests. **Not implemented (reported):** D1-lambda (keys 1/3, 13), D2 (keys 0/2 argument 1).
+<!-- R42-END -->
+
 **RESUME HERE (run 41, 2026-11-16: route (a2) COMMITTED as `7d4e99997` -- lift-copy sort flag `mvp_lc`, live gate alternatives at `mvp_hkcusxwnoplc_on`, run 39 gate frozen as `_r39`, tests; real block: keys 6/7 now pass every per-key and per-argument check; the block is still refused because of the other keys)**
 
 Branch `setmodel-m6`, code commit `7d4e99997` on top of `6178217ca`. Scratch: `/tmp/claude-1004/-home-rocq4lean/920c3ea4-028b-4634-897e-fde0276c3331/scratchpad/r41/` (probes `rb2/`, runner `run.sh`, timing `timed.sh`, logs `logs/`; parser `/tmp/claude-1004/-home-rocq4lean/920c3ea4-028b-4634-897e-fde0276c3331/scratchpad/r40/parse.py`).
