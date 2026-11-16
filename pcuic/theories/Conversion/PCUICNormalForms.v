@@ -2,7 +2,6 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import UniversesDec.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICEraseAnnotations PCUICEquality.
-From MetaRocq.PCUIC Require PCUICCumulativitySpec.
 From Stdlib Require Import ssreflect ssrbool.
 From Stdlib Require PString.
 
@@ -92,29 +91,6 @@ Definition ctor_mask (v : list Variance.t) (u : Instance.t) : normal_form :=
 Lemma normal_instance_not_ctor_mask u v u' : normal_instance u <> ctor_mask v u'.
 Proof. destruct u; discriminate. Qed.
 
-(** The contexts of a stuck match on a covariant block (TO_REVIEW note
-    186.12): an entry records its stored sort by its relevance alone and its
-    type under [nfEl], so two entries whose types agree up to lifts have
-    equal forms. *)
-Definition relevance_sort (r : relevance) : sort :=
-  match r with Relevant => Sort.sProp | Irrelevant => Sort.sSProp end.
-
-Fixpoint ctx_el_mask (n : normal_form) : normal_form :=
-  match n with
-  | nfCons (nfAssum r s a) rest =>
-      nfCons (nfAssum r (relevance_sort r) (nfEl s a)) (ctx_el_mask rest)
-  | nfCons (nfDef r s a b) rest =>
-      nfCons (nfDef r (relevance_sort r) (nfEl s a) b) (ctx_el_mask rest)
-  | n => n
-  end.
-
-Fixpoint branches_el_mask (n : normal_form) : normal_form :=
-  match n with
-  | nfCons (nfBranch ctx ty b) rest =>
-      nfCons (nfBranch (ctx_el_mask ctx) ty b) (branches_el_mask rest)
-  | n => n
-  end.
-
 (** Refutes an equation between a constructor form at a plain instance and
     one at the tagged instance of a cumulative block. *)
 Ltac ctor_mask_absurd :=
@@ -166,34 +142,6 @@ Fixpoint el_args (u : Instance.t) (tel : context) (n : normal_form) : normal_for
 Definition ind_declared_telescope (mdecl : mutual_inductive_body)
     (idecl : one_inductive_body) : context :=
   List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)).
-
-(** The form of a relevant stuck match on a covariant block (TO_REVIEW notes
-    186.8, 186.10, 186.12): its instance is masked at the Irrelevant
-    positions, its arguments are recorded as those of the inductive type,
-    up to lifts, and its predicate and branch contexts by [ctx_el_mask]. *)
-Definition case_instance_form i mdecl idecl (u : Instance.t) : normal_form :=
-  match PCUICCumulativitySpec.ind_cov i mdecl idecl with
-  | Some v => ctor_mask v u
-  | None => normal_instance u
-  end.
-
-Definition case_args_form i mdecl idecl (u : Instance.t) (nargs : normal_form) : normal_form :=
-  match PCUICCumulativitySpec.ind_cov i mdecl idecl with
-  | Some _ => el_args u (ind_declared_telescope mdecl idecl) nargs
-  | None => nargs
-  end.
-
-Definition case_ctx_form i mdecl idecl (nctx : normal_form) : normal_form :=
-  match PCUICCumulativitySpec.ind_cov i mdecl idecl with
-  | Some _ => ctx_el_mask nctx
-  | None => nctx
-  end.
-
-Definition case_branches_form i mdecl idecl (nbs : normal_form) : normal_form :=
-  match PCUICCumulativitySpec.ind_cov i mdecl idecl with
-  | Some _ => branches_el_mask nbs
-  | None => nbs
-  end.
 
 (** The form of a stuck lift.  A lift over a node of a variance block is the
     node at the upper sort ([conv_up_Ind]), so it keeps the node's form at

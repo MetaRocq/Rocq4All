@@ -6723,13 +6723,10 @@ Lemma normal_derivation_neutral_case_inv {cf : checker_flags} {gc : GuardChecker
   id.(ind_relevance) = Relevant ->
   deep_neutral Σ Γ t
     (nfCase ind npar r pso ni nparams nctx nret nbs nc nfNil) T s ->
-  ∑ ci p c brs md' id' si sI nI Tc nTc s0 nparams0 nctx0 nbs0,
+  ∑ ci p c brs md' id' si sI nI Tc nTc s0,
     t = tCase ci p c brs ×
     ci.(ci_ind) = ind × ci.(ci_npar) = npar × ci.(ci_relevance) = r ×
-    p.(psort) = pso × ni = case_instance_form ind md' id' p.(puinst) ×
-    nparams = case_args_form ind md' id' p.(puinst) nparams0 ×
-    nctx = case_ctx_form ind md' id' nctx0 ×
-    nbs = case_branches_form ind md' id' nbs0 ×
+    p.(psort) = pso × ni = normal_instance p.(puinst) ×
     declared_inductive Σ ci.(ci_ind) md' id' ×
     typing Σ Γ (tCase ci p c brs)
       (case_result_type ci md' id' p p.(pindices) c) ×
@@ -6741,11 +6738,11 @@ Lemma normal_derivation_neutral_case_inv {cf : checker_flags} {gc : GuardChecker
     case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p s0
       md' id' (case_predicate_term ci md' id' p) brs ×
     deep_args Σ Γ (p.(pparams) ++ p.(pindices))
-      (List.rev (ind_telescope md' id' p.(puinst))) nparams0 ×
-    deep_context Σ Γ (case_predicate_context ci.(ci_ind) md' id' p) nctx0 ×
+      (List.rev (ind_telescope md' id' p.(puinst))) nparams ×
+    deep_context Σ Γ (case_predicate_context ci.(ci_ind) md' id' p) nctx ×
     deep_type Σ (Γ ,,, case_predicate_context ci.(ci_ind) md' id' p)
       p.(preturn) nret s0 ×
-    deep_branches Σ Γ ci md' id' p 0 id'.(ind_ctors) brs nbs0 ×
+    deep_branches Σ Γ ci md' id' p 0 id'.(ind_ctors) brs nbs ×
     deep_neutral Σ Γ c nc Tc si ×
     deep_type_whnf Σ Γ
       (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sI ×
@@ -6754,9 +6751,9 @@ Lemma normal_derivation_neutral_case_inv {cf : checker_flags} {gc : GuardChecker
 Proof.
   intros hd hrel h. dependent induction h; eauto; try congruence.
   - injection H; intros; subst.
-    exists ci, p, c, brs, mdecl, idecl, si, sI, nI, Tc, nTc, ps; do 3 eexists.
+    exists ci, p, c, brs, mdecl, idecl, si, sI, nI, Tc, nTc, ps.
     exact (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl,
-      (eq_refl, (eq_refl, (eq_refl, (d, (t, (t0, (c0, (c1, (h2, (h3, (h4, (h5, (h7, (h6, (h8, (e0, e1)))))))))))))))))))))).
+      (d, (t, (t0, (c0, (c1, (h2, (h3, (h4, (h5, (h7, (h6, (h8, (e0, e1))))))))))))))))))).
   - (* The empty-branch rule builds a case at an irrelevant inductive, which
        the relevance hypothesis rules out. *)
     exfalso.
@@ -7018,21 +7015,16 @@ Theorem deep_neutral_case_context_comparison {cf : checker_flags} {gc : GuardChe
     nparams nctx nret nbs nc md id :
   declared_inductive Σ ind md id ->
   id.(ind_relevance) = Relevant ->
-  PCUICCumulativitySpec.ind_cov ind md id = None ->
   args_comparison_sound Σ nparams ->
   context_comparison_sound Σ nctx ->
   DeepTypeBothAt Σ nret ->
   branches_comparison_sound Σ nbs ->
   DeepNeutralContextComparisonAt Σ nc ->
   DeepNeutralContextComparisonAt Σ
-    (nfCase ind npar rel pso (case_instance_form ind md id ui)
-       (case_args_form ind md id ui nparams) (case_ctx_form ind md id nctx)
-       nret (case_branches_form ind md id nbs) nc nfNil).
+    (nfCase ind npar rel pso (normal_instance ui)
+       nparams nctx nret nbs nc nfNil).
 Proof.
-  intros hd hrel hcov.
-  rewrite /case_instance_form /case_args_form /case_ctx_form
-    /case_branches_form hcov.
-  intros hparS hctxS hretS hbrsS hscrutS Γ Δ t w A B s s' m hm ht hw e.
+  intros hd hrel hparS hctxS hretS hbrsS hscrutS Γ Δ t w A B s s' m hm ht hw e.
   destruct (nfCase_eqb_shape e) as [ind2 [npar2 [rel2 [pso2 [ui2 [nparams2
     [nctx2 [nret2 [nbs2 [nc2 [nts2 ->]]]]]]]]]]].
   cbn [normal_form_eqb] in e.
@@ -7051,13 +7043,13 @@ Proof.
   cbn [list_el_gen] in eTests.
   pose proof (nfNil_eqb_shape (Σ := Σ) eTests) as ->.
   destruct (normal_derivation_neutral_case_inv wfΣ hd hrel ht) as
-    [ci [p [c [brs [mdL [idL [siL [sIL [nIL [TcL [nTcL [sCL [np0L [nctx0L [nbs0L hLL]]]]]]]]]]]]]]].
-  destruct hLL as [-> [eiL [enL [erL [epsL [euL [eaL [ecL [ebL [hdL [htL [htcL [hsideL
-    [hbrtL [hargsL [hctxL [hretL [hbrsL [hcL [hIL [hTcL [eNIL _]]]]]]]]]]]]]]]]]]]]]].
+    [ci [p [c [brs [mdL [idL [siL [sIL [nIL [TcL [nTcL [sCL hLL]]]]]]]]]]]].
+  destruct hLL as [-> [eiL [enL [erL [epsL [euL [hdL [htL [htcL [hsideL
+    [hbrtL [hargsL [hctxL [hretL [hbrsL [hcL [hIL [hTcL [eNIL _]]]]]]]]]]]]]]]]]]].
   destruct (normal_derivation_neutral_case_inv wfΣ hd hrel hw) as
-    [ci2 [p2 [c2 [brs2 [mdR [idR [siR [sIR [nIR [TcR [nTcR [sCR [np0R [nctx0R [nbs0R hRR]]]]]]]]]]]]]]].
-  destruct hRR as [-> [eiR [enR [erR [epsR [euR [eaR [ecR [ebR [hdR [htR [htcR [hsideR
-    [hbrtR [hargsR [hctxR [hretR [hbrsR [hcR [hIR [hTcR [eNIR _]]]]]]]]]]]]]]]]]]]]]].
+    [ci2 [p2 [c2 [brs2 [mdR [idR [siR [sIR [nIR [TcR [nTcR [sCR hRR]]]]]]]]]]]].
+  destruct hRR as [-> [eiR [enR [erR [epsR [euR [hdR [htR [htcR [hsideR
+    [hbrtR [hargsR [hctxR [hretR [hbrsR [hcR [hIR [hTcR [eNIR _]]]]]]]]]]]]]]]]]]].
   destruct ci as [ciI ciN ciR]; destruct ci2 as [ciI2 ciN2 ciR2];
     cbn in eiL, enL, erL, eiR, enR, erR.
   subst ciI ciN ciR ciI2 ciN2 ciR2.
@@ -7067,9 +7059,6 @@ Proof.
   unshelve eapply declared_inductive_to_gen in hdRg; tea.
   destruct (declared_inductive_inj hdg hdLg) as [-> ->].
   destruct (declared_inductive_inj hdg hdRg) as [-> ->].
-  rewrite /case_instance_form /case_args_form /case_ctx_form
-    /case_branches_form hcov in euL eaL ecL ebL euR eaR ecR ebR.
-  subst np0L nctx0L nbs0L np0R nctx0R nbs0R.
   apply normal_instance_injective in euL. subst ui.
   subst ui2 pso pso2.
   pose proof (hu := proj1 (normal_instance_eqb_spec Σ _ _) eInst).
@@ -7834,9 +7823,8 @@ Inductive sound_form {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_e
     DeepTypeBothAt Σ nret ->
     branches_comparison_sound Σ nbs ->
     neutral_nf nc = true -> sound_form Σ nc ->
-    sound_form Σ (nfCase ind npar r pso (case_instance_form ind md id u)
-      (case_args_form ind md id u nparams) (case_ctx_form ind md id nctx)
-      nret (case_branches_form ind md id nbs) nc nfNil)
+    sound_form Σ (nfCase ind npar r pso (normal_instance u)
+      nparams nctx nret nbs nc nfNil)
 (* The rule for an inductive without constructors.  Its scrutinee is a proof,
    so what its comparison needs of it is the normal soundness and not the
    neutral one, and there are no branches to compare. *)
@@ -7977,21 +7965,20 @@ Proof.
     + intros _.
       exact (deep_type_of_neutral_both wfΣ
         (nfProj p (normal_instance u) params spj scrut) eq_refl hNeutral).
-  - set (cform := nfCase cind cnpar cr cpso (case_instance_form cind cmd cid cu)
-      (case_args_form cind cmd cid cu cnparams) (case_ctx_form cind cmd cid cnctx)
-      cnret (case_branches_form cind cmd cid cnbs) cnc nfNil).
-    assert (hNeutral : DeepNeutralContextComparisonAt Σ cform).
-    { destruct (PCUICCumulativitySpec.ind_cov cind cmd cid) as [cv|] eqn:hcov.
-      - exact (deep_neutral_case_cov_context_comparison wfΣ cind cnpar cr cpso cu
-          cnparams cnctx cnret cnbs cnc cmd cid cv hdc hrelc hcov hparamsc hctxc
-          hretc hbrsc (IHscrutc.1 hneuc)).
-      - exact (deep_neutral_case_context_comparison wfΣ cind cnpar cr cpso cu
-          cnparams cnctx cnret cnbs cnc cmd cid hdc hrelc hcov hparamsc hctxc
-          hretc hbrsc (IHscrutc.1 hneuc)). }
+  - assert (hNeutral : DeepNeutralContextComparisonAt Σ
+      (nfCase cind cnpar cr cpso (normal_instance cu)
+         cnparams cnctx cnret cnbs cnc nfNil)).
+    { exact (deep_neutral_case_context_comparison wfΣ cind cnpar cr cpso cu
+        cnparams cnctx cnret cnbs cnc cmd cid hdc hrelc hparamsc hctxc hretc
+        hbrsc (IHscrutc.1 hneuc)). }
     split; [intros _; exact hNeutral|split].
-    + exact (deep_normal_of_neutral_context_sound wfΣ cform eq_refl hNeutral).
+    + exact (deep_normal_of_neutral_context_sound wfΣ
+        (nfCase cind cnpar cr cpso (normal_instance cu)
+           cnparams cnctx cnret cnbs cnc nfNil) eq_refl hNeutral).
     + intros _.
-      exact (deep_type_of_neutral_both wfΣ cform eq_refl hNeutral).
+      exact (deep_type_of_neutral_both wfΣ
+        (nfCase cind cnpar cr cpso (normal_instance cu)
+           cnparams cnctx cnret cnbs cnc nfNil) eq_refl hNeutral).
   - assert (hNeutral : DeepNeutralContextComparisonAt Σ
       (nfCase eind enpar er epso (normal_instance eu)
          enparams enctx enret nfNil enc nfNil)).

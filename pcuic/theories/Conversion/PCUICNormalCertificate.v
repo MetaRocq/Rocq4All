@@ -677,10 +677,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     normal_sort_eqb Σ si sI = true ->
     certified_derivation (nj_neutral Γ (tCase ci p c brs)
       (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-        (case_instance_form ci.(ci_ind) mdecl idecl p.(puinst))
-        (case_args_form ci.(ci_ind) mdecl idecl p.(puinst) nparams)
-        (case_ctx_form ci.(ci_ind) mdecl idecl nctx) nret
-        (case_branches_form ci.(ci_ind) mdecl idecl nbs) nc nfNil)
+        (normal_instance p.(puinst)) nparams nctx nret nbs nc nfNil)
       (case_result_type ci mdecl idecl p p.(pindices) c) ps)
 | dn_neutral_case_irrel Γ ci p c brs
     (d : irrelevant_case_data Σ Γ ci p c brs)

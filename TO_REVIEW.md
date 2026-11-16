@@ -17832,7 +17832,7 @@ root statement. Options (none applied):
     produce that form).
 Question: which route?
 
-### 186.8 Route (a): the instance of a masked match (APPROVED 2026-11-16 with the ruling on 186.9; not applied, blocked on 186.11)
+### 186.8 Route (a): the instance of a masked match (APPROVED 2026-11-16 with the ruling on 186.9; SUPERSEDED 2026-11-16 by the ruling on 186.13, reverted)
 Approved together with option (i) of 186.9: the instance mask is part of
 route (a), already ruled in 186.7. The combined design is 186.10.
 Design of the ruling's scope (mask the match instance at the Irrelevant
@@ -17960,7 +17960,7 @@ Options (none applied):
     statement.
 Question: which route for the parameters?
 
-### 186.10 Route (a) with option (i) of 186.9: the masked match form (decided, to review, 2026-11-16; not applied, blocked on 186.11)
+### 186.10 Route (a) with option (i) of 186.9: the masked match form (decided, to review, 2026-11-16; SUPERSEDED 2026-11-16 by the ruling on 186.13, reverted)
 Design of the ruling on 186.9 (compare the match parameters up to lifts,
 the way the form of the inductive type compares its arguments) together
 with the instance mask of 186.8. Nothing below is applied in Rocq: the
@@ -18087,7 +18087,7 @@ Options (none applied):
     arguments and contexts, and check its consumers.
 Question: which route?
 
-### 186.12 Option (A) of 186.11: the contexts of a masked match (decided, to review, 2026-11-16)
+### 186.12 Option (A) of 186.11: the contexts of a masked match (decided, to review, 2026-11-16; SUPERSEDED 2026-11-16 by the ruling on 186.13, reverted)
 Design for the ruling on 186.11, applied together with 186.8 (instance)
 and 186.10 (parameters). Nothing here changes `normal_form_eqb`,
 `el_gen`, the irrelevant or empty match rules, or any conversion rule:
@@ -18213,7 +18213,18 @@ Why `relevance_sort` rather than dropping the sort: `nfAssum` keeps its
 arity, so no consumer of the node changes shape, and the stored sort's
 relevance is already the node's `r` by typing.
 
-### 186.13 Soundness of the masked covariant match meets a proof cycle (open, 2026-11-16)
+### 186.13 Soundness of the masked covariant match meets a proof cycle (RULED 2026-11-16: option 3)
+Ruling (user, 2026-11-16): "go with option 3"
+Option (3) = option (C) of 186.11: weaken the `nj_neutral` clause and the
+root `erasure_normal_determinism`, and revert the masked match forms of
+186.8, 186.10 and 186.12. Reverted on `cumulative-phase2-wip`: the four
+`case_*_form` definitions, `relevance_sort`, `ctx_el_mask`,
+`branches_el_mask`, the masked `dn_neutral_case` conclusions, the restated
+`normal_derivation_neutral_case_inv`, `sf_case` and the restricted
+`deep_neutral_case_context_comparison` (PCUICNormalForms.v,
+PCUICDeepNormal.v, PCUICNormalCertificate.v, PCUICNormalSound.v back to
+their state before 4dad40e8d). Design in 186.14, blocker in 186.15.
+
 
 Context: 186.8, 186.10 and 186.12 are partly applied on
 `cumulative-phase2-wip` (the four `case_*_form` definitions in
@@ -18289,3 +18300,131 @@ masks of 186.8, 186.10 and 186.12.
 
 Question: which route? Until ruled, the masked forms stay on
 `cumulative-phase2-wip` only; nothing moves to `cumulative-phase2`.
+
+### 186.14 Option 3: the weakened erasure determinism (decided, to review, 2026-11-16; not applied, blocked on 186.15)
+Design of the ruling on 186.13. Nothing below is applied in Rocq beyond the
+revert recorded in 186.13; the consumer check of this note stopped the
+work, see 186.15.
+
+Weakest usable form. The counterexamples of 186.7, 186.9 and 186.11 are
+two stuck matches with equal masked erasure whose exact forms differ in the
+instance, the parameters, the predicate context and the branch contexts.
+The clause cannot weaken to a conversion or a Chain alone: every clause
+above it (`nj_normal` at `dn_normal_neutral`, `nj_spine`, `nj_args`,
+`nj_type` at a neutral type, `nj_branches`, `nj_mfix`, `nj_context`,
+`nj_prims`) reads the `nj_neutral` conclusion to build its own
+`normal_form_eqb`, and a stuck match can sit under any binder. So the
+weakening is a relation on forms, used by every clause that now concludes
+`normal_form_eqb`:
+
+    (* PCUICDeepNormal.v, which sees ind_cov *)
+    Fixpoint normal_form_cov_eqb Σ (x y : normal_form) : bool
+    (* normal_form_eqb, except at two nfCase nodes of one inductive i
+       with ind_cov i _ _ = Some _ (looked up in Σ), where it ignores the
+       instance, the parameters, the predicate context and the context of
+       each branch, and compares the rest with normal_form_cov_eqb *)
+
+and its counterparts `normal_type_el_cov_eqb` (for `normal_type_el_eqb`)
+and `branches_el_gen (normal_form_cov_eqb Σ)`. `normal_form_eqb`, the
+rules and the masked erasure are unchanged.
+
+Statements (`PCUICErasureNormalDeterminism.v`):
+- `erasure_property`, clause `nj_neutral`, second component. Old
+  conclusion: `(normal_form_eqb Σ n m = true) × Chain Σ Γ A B`. New:
+  `(normal_form_cov_eqb Σ n m = true) × Chain Σ Γ A B`.
+- Clauses `nj_type`/`nj_type_whnf` (old `normal_type_el_eqb Σ s n s' m =
+  true`, new `normal_type_el_cov_eqb Σ s n s' m = true`), `nj_normal`,
+  `nj_normal_whnf`, `nj_prims` (old `normal_form_eqb Σ n m = true`, new
+  `normal_form_cov_eqb Σ n m = true`), `nj_spine` (old `(normal_form_eqb
+  Σ n m = true) × Chain ..`, new with `normal_form_cov_eqb`), `nj_args`
+  (old `normal_form_eqb Σ (nf_skipn k n) (nf_skipn k m) = true`, new with
+  `normal_form_cov_eqb`), `nj_context` (old `(normal_form_eqb Σ n m =
+  true) × erasure_move ..`, new with `normal_form_cov_eqb`), `nj_branches`
+  (old `branches_el_gen (normal_form_eqb Σ) ..`, new `branches_el_gen
+  (normal_form_cov_eqb Σ) ..`), `nj_mfix` (same substitution).
+- `erasure_normal_determinism j h : erasure_property j`: text unchanged,
+  meaning weakened through the clauses above.
+- New lemma needed before the main induction: `computational_type_el_cov_chain`,
+  the statement of `computational_type_el_chain` with
+  `normal_type_el_cov_eqb` for `normal_type_el_eqb` (about twenty internal
+  uses turn an IH on types into the Chain the next IH asks for).
+
+Consumers of `erasure_normal_determinism` (five uses, four files):
+1. `PCUICCertifiedNormalComputation.v` 486, `erasure_coherence` (equal
+   erasure, Chain of types gives `convSpec0`): feeds the eqb to
+   `deep_normal_comparison_sound`. Needs a relaxed soundness
+   `deep_normal_comparison_cov_sound` (cov eqb gives conversion). Its own
+   statement would be unchanged. Its callers are checker roots:
+   `TemplateConversionVerdicts.v` 636/656, `PCUICRaiseConversion.v` 39,
+   `PCUICNestedPositivityAbstraction.v` 538.
+2. `TemplateConversionSplitTypes.v` 3776, `erased_type_chain`: feeds the
+   `nj_type` clause to `computational_type_el_chain`. Needs
+   `computational_type_el_cov_chain`; statement unchanged.
+3. `TemplateConversionSplitMovable.v` 262: as 2.
+4. `UntypedMovableCompleteness.v` 60: `nj_type` clause to
+   `el_gen_core`/`normal_form_eqb_core` (core sizes of movable sort types).
+   Needs a cov version of these size facts; sort types contain no match at
+   the core, expected routine.
+5. `UntypedMovableCompleteness.v` 201: `nj_normal_whnf` clause to
+   `movable_function_whnf_same_core` (shape of a function form). Needs that
+   lemma over `normal_form_cov_eqb`; structural, expected routine.
+`PCUICRaiseJoin.v` does not use `erasure_normal_determinism` (it only
+imports the file).
+
+### 186.15 Option 3 does not remove the covariant soundness obligation of 186.13 (open, 2026-11-16)
+The ruling on 186.13 was applied as far as the revert (186.13) and the
+design (186.14); no ENDet code changed. The check of the consumers asked
+for with the ruling stops here: none can be repaired by the weaker clause
+alone, and the repair they need is the proof 186.13 was about.
+
+Why. Every consumer of 186.14, and ENDet itself, turns the determinism
+conclusion into a conversion or a Chain through the soundness of the
+comparison (`deep_normal_comparison_sound`, `deep_type_el_upper_chain`
+via `computational_type_el_chain`). With the conclusion weakened to
+`normal_form_cov_eqb`, they need that soundness for the relaxed relation,
+and its new case is exactly: two stuck matches on a covariant block that
+agree up to instance, parameters and contexts are convertible. That is
+`deep_neutral_case_cov_context_comparison` of 186.13, the same
+`conv_upI_refl` / `conv_upI_case` / `conv_Case` route, with the same
+premise (the down case is typed, `case_push_typed`). Leaving it out
+weakens `erasure_coherence` and with it the roots that call it: the
+cumulativity checker verdicts (`TemplateConversionVerdicts.v` 636/656,
+`PCUICRaiseConversion.v`) and the nested checker
+(`PCUICNestedPositivityAbstraction.v` 538). The same pair of matches is a
+counterexample to `erasure_coherence` without that proof only if the
+matches are not convertible, and 186.13 argues they are, so the statement
+stays true; it is the proof that is missing.
+
+What option 3 does change: the cycle of 186.13 is gone. The relaxed
+soundness is a new theorem, not a change of `normal_form_eqb`, so it can
+live after `PCUICCovariantCasePush.v` (which precedes ENDet in
+`_RocqProject`) and use `DeclarativeComparisonInjectivity`, which ENDet
+already takes as its section variable `headInjectivity` and all five
+consumer sites already pass (`hComparison`). The exact soundness stays as
+it is and `case_push_typed` uses it unchanged.
+
+Cost as I see it: the relaxed soundness is the main induction of
+`PCUICNormalSound.v` (`sound_form_context_sound`, about 8000 lines with
+its helpers) and `deep_normal_comparison_sound` /
+`deep_type_el_upper_chain` restated over `normal_form_cov_eqb`, plus the
+covariant match case itself (the open obligation of 186.8: return and
+branch bodies related across contexts whose entries are Chain related,
+then `conv_upI_refl` at the substituted scrutinee and fields); then ENDet
+over the relaxed relation (mechanical: about 100 case lemmas change
+`normal_form_eqb` to `normal_form_cov_eqb`, plus `nj_branches` and the four
+case lemmas), then the five consumer sites. This is the work of 186.13
+option (1) or (2) moved out of the cycle, and more than option 3 was
+expected to cost, so I stopped before starting it.
+
+Options:
+(a) proceed with option 3 as above: parametrize the soundness induction of
+    `PCUICNormalSound.v` by the compared relation and a hypothesis for the
+    covariant match case (vacuous for exact `normal_form_eqb`), and
+    discharge the hypothesis in a new file after `PCUICCovariantCasePush.v`
+    with `DeclarativeComparisonInjectivity`. No root statement changes.
+(b) route (B) of 186.11 (rule change: `dn_neutral_case` asks `Tc = tInd
+    ci p.(puinst) (pparams ++ pindices)`), which removes the
+    counterexample pairs instead of proving them convertible; completeness
+    must then produce the explicit `tUpI` form.
+(c) option (1) or (2) of 186.13 after all (relax the comparison itself).
+Question: which route?
