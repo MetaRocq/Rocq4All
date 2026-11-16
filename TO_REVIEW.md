@@ -18550,6 +18550,8 @@ Options:
 Question: which route? The plumbing of 186.16 serves (a) and (b) as is.
 
 ### 186.18 The variance match rule and the variance clause of `dna_case` (decided, to review, 2026-11-16)
+SUPERSEDED (2026-11-16) in its Covariant `leq_universe` comparison by the
+ruling (a') on 186.21: see 186.22. The rest of the design stands.
 Design of the ruling on 186.17 (route a). Nothing below is applied in
 Rocq: the check (3) of this note stopped the work, see 186.19.
 
@@ -18849,7 +18851,8 @@ their normal forms differ at `normal_instance`, so the conclusion of
 new rule `conv_Case_var` adds no pair of this kind (it relates the same
 two matches directly).
 
-### 186.21 Option (a) cannot keep the completeness roots: `normal_form_eqb` and the Covariant half of `case_instance_cmp` (open)
+### 186.21 Option (a) cannot keep the completeness roots: `normal_form_eqb` and the Covariant half of `case_instance_cmp` (RULED 2026-11-16: option a')
+Ruling (user, 2026-11-16): "go with (a')"
 Stopped before any Rocq change, under the STOP condition "a checker root
 statement would change or weaken". Two independent problems, both found
 on paper from the rule texts (not checked in Rocq).
@@ -18903,3 +18906,125 @@ Options:
 (c') Reconsider route (b) of 186.17 (no new rule).
 Question: which option? Also: is changing `nf_eqb_gen` (item 1)
 acceptable as "keeping the root statements"?
+
+### 186.22 Option (a'): the match instance is compared modulo Irrelevant positions, by equality elsewhere (decided, to review, 2026-11-16)
+Design of the ruling on 186.21. Old and new texts of every planned
+change; nothing below is applied in Rocq yet. The work stopped at the
+check of this note's last paragraph, see 186.23.
+
+The comparison. At a block with `ind_cov ci.(ci_ind) mdecl idecl = Some
+v`, the two instances of two matches are compared by
+
+    cmp_universe_instance_variance (eq_universe Σ) v u u'
+
+(`PCUICEquality.v` 38: True at Irrelevant, `eq_universe` at Covariant
+and Invariant), the comparison `conv_up_Ind`, `conv_UpI`,
+`conv_upI_refl` and `ind_injective_irr` (`PCUICNormalInjectivity.v`
+685) already use. It is an equivalence (`eq_universe` is one, and the
+Irrelevant clause is True), so it is stable under `conv_Sym` and
+`conv_Trans`: the problem of 186.21 item 2 does not arise. Outside
+`ind_cov` blocks: `cmp_universe_instance (eq_universe Σ)` as before.
+
+1. `conv_Case_var` (`PCUICCumulativitySpec.v`, new constructor of
+   `convSpec0` after `conv_upI_upI`). OLD (186.18 design, never applied):
+   the premise `cmp_universe_instance_cov Σ v p.(puinst) p'.(puinst)`.
+   NEW: the premise
+
+       cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst)
+
+   every other premise as in 186.18 (it is `conv_Case` with the instance
+   check of `conv_predicate` switched off and replaced by this one).
+2. `case_instance_cmp` and `dna_case` (`PCUICNormalInjectivity.v` 144,
+   249). OLD: `chain_predicate` component 2 is
+   `Box (cmp_universe_instance (eq_universe Σ) p.(puinst) p'.(puinst))`.
+   NEW:
+
+       Definition case_instance_cmp Σ ind mdecl idecl u u' :=
+         match ind_cov ind mdecl idecl with
+         | Some v => cmp_universe_instance_variance (eq_universe Σ) v u u'
+         | None => cmp_universe_instance (eq_universe Σ) u u'
+         end.
+
+   `chain_predicate Σ Γ ind mdecl idecl p p' ptel` with component 2
+   `Box (case_instance_cmp Σ ind mdecl idecl p.(puinst) p'.(puinst))`;
+   `dna_case` passes `ci.(ci_ind) mdecl idecl`. The text of
+   `DeclarativeNeutralInjectivity` does not change (approved).
+3. Normal forms. `nf_eqb_gen` has no access to the declarations, so the
+   mask is stored: in `dn_neutral_case`, `dn_neutral_case_irrel`,
+   `dn_neutral_case_empty` (`PCUICDeepNormal.v` 665, 688, 708), the same
+   three rules of `PCUICNormalCertificate.v`, and the computational
+   normalizer, OLD instance field `normal_instance p.(puinst)`, NEW
+
+       case_instance_form ci.(ci_ind) mdecl idecl p.(puinst)
+       Definition case_instance_form i mdecl idecl u :=
+         match ind_cov i mdecl idecl with
+         | Some v => masked_instance v u
+         | None => normal_instance u
+         end.
+
+   (`masked_instance`, `PCUICNormalForms.v` 73, writes `nfNil` at an
+   Irrelevant position.) `nf_eqb_gen` itself is unchanged. Equal forms
+   then give `case_instance_cmp` (from `masked_instance_eqb_cmp`, as
+   for `nfIndV`). `normal_form_eqb` keeps its text; its meaning on
+   matches changes as the ruling accepts.
+4. Checkers: the designs of 186.20 items 1 and 2 with the Covariant
+   clause changed. Template (`TemplateConversionSplitValues.v` 57): OLD
+   test `universes.(template_instance_compare) p.(puinst) p'.(puinst)`,
+   NEW `template_case_compare universes ci.(ci_ind) p.(puinst)
+   p'.(puinst)`, where `template_cov_instance_compare` (186.20) now has
+
+       | Variance.Covariant :: v, l :: u, l' :: u'
+       | Variance.Invariant :: v, l :: u, l' :: u' =>
+           option_and (universes.(template_instance_compare) [l] [l'])
+             (template_cov_instance_compare universes v u u')
+
+   (no `template_sort_leq`). `template_split_case_instances_of_agreement`
+   (263): OLD conclusion `cmp_universe_instance (compare_universe Σ Conv)
+   p.(puinst) p'.(puinst)`, NEW extra premise `declared_inductive Σ
+   ci.(ci_ind) md id` and conclusion `case_instance_cmp Σ ci.(ci_ind) md
+   id p.(puinst) p'.(puinst)`. PCUIC safe checker
+   (`PCUICSafeConversionView.v` 11829): OLD match clause of
+   `neutral_metadata_agree` `normal_form_eqb Σ (normal_instance
+   p.(puinst)) (normal_instance p'.(puinst)) && ..`, NEW
+   `case_instance_agree ci.(ci_ind) p.(puinst) p'.(puinst) && ..` with
+   `case_instance_agree` of 186.20 (boolean `case_instance_cmpb`, now
+   eq at Covariant). `PCUICSafeConversionAttemptTotal.v` 41 and
+   `try_origin_case_neutral_total` receive `case_instance_cmp` instead of
+   an instance equality; the congruence building `conv_Case` builds
+   `conv_Case_var` at an `ind_cov` block. The almost-untyped checker and
+   nested positivity decide by `normal_form_eqb` and take item 3 as is.
+   Checker root statements: unchanged texts.
+
+Recheck of 186.17 (why leq was chosen). The leq came from item 1 of
+186.17 (a Covariant position, `List@{l}`, a match at `List@{l'} (tUp X)`
+over `x : List@{l} X` with `l < l'`, "typed through `type_Raise` and
+`conv_up_Ind`") and from `type_UpI`, which coerces by
+`cmp_universe_instance_cov`. Item 1's example is wrong: `conv_up_Ind`
+(`PCUICCumulativitySpec.v` 1948) compares the two instances by
+`cmp_universe_instance_variance (eq_universe Σ) v u u'`, equality at
+Covariant positions, and so do `conv_Ind` (exact), `conv_UpI` and
+`conv_upI_refl`. No rule relates two `tInd` nodes of one block whose
+instances differ at a Covariant position, so the scrutinee `x` cannot be
+given the type `List@{l'} ..`, and the match at `l'` over `x` is ill
+typed. A Covariant move happens only through a `tUpI` term, never
+through a type conversion. Item 2 (Irrelevant positions) is unaffected.
+
+Recheck of the push (`conv_upI_case`, `hCovCase`). `conv_upI_case`
+turns `tCase ci p (tUpI ci u u' args c) brs` (match at `u'`) into
+`tCase ci (case_down_predicate ci mdecl u u' args p) c ..`, whose
+instance is `u` (`case_down_predicate` sets `puinst := u`,
+`PCUICCumulativitySpec.v` 1230), the instance of `c`'s own type. So
+every stuck match the push produces is at the instance of its
+scrutinee's type, up to the Irrelevant positions that type conversion
+can move. Two stuck matches over convertible scrutinees `c ≡ c'`: by
+unicity of typing their two `tInd` types are related by a `Chain`, and
+`chain_ind_agree` (`PCUICComputationalNormalSound.v` 59) gives either
+`ind_injective_eq` (equal instances) or `ind_injective_irr`
+(`cmp_universe_instance_variance (eq_universe Σ) v`), so the two match
+instances agree at the Covariant and Invariant positions. The push does
+NOT produce two stuck matches differing at a Covariant position; (a')
+is consistent with it, and in `hCovCase` the instance premise of
+`conv_Case_var` comes from `chain_ind_agree` (through `hInj`, available
+in that section). This argument is on paper, not in Rocq.
+
+What (a') does not settle: the parameters and contexts. See 186.23.
