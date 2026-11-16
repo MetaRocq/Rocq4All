@@ -18020,3 +18020,64 @@ for the instance and the parameters; the return and branches obligation
 of 186.8 remains, and 186.11 shows it cannot be met by the forms as they
 are.
 
+### 186.11 Masking instance and parameters does not repair `neutral_case_erasure`: the predicate and branch contexts (open, 2026-11-16)
+The task asked to stop if a further part of the match (branches, return
+type, indices) had to be masked as well. It does, on the example of 186.9
+itself. Argued on paper from the rules and definitions as they stand; not
+checked in Rocq. The remark in 186.9 that "the predicate contexts' forms
+agree the same way" was wrong.
+
+Block of 186.9: `Box@{l} (A : Type@{l}) : Type@{l} := box (y : A)`,
+variance `Some [Irrelevant]`, `ind_cov = Some [Irrelevant]`, relevant.
+Two levels `l1 <= l2`, not equal. `Γ = [x : Box@{l1} (tRel 0); A :
+Type@{l1}]`, `t := tCase ci p1 (tRel 0) brs` at `puinst [l1]`, `pparams
+[tRel 1]`, `u := tCase ci p2 (tRel 0) brs` at `puinst [l2]`, `pparams
+[tUp Type@{l1} Type@{l2} (tRel 1)]`, same return and branch (closed,
+assumption branch context). Both typed and with equal masked erasure, as
+186.9 shows. With 186.8 and 186.10 applied their `nfCase` forms agree on
+the instance and the parameters, but not on:
+
+1. The predicate context `nctx` (`nj_context` of
+   `case_predicate_context`). Its entry for the scrutinee is
+   `ind_predicate_context`'s `inddecl`, whose `decl_sort` is
+   `idecl.(ind_sort)`, instantiated by `inst_case_context` at `puinst`:
+   `Type@{l1}` for `t`, `Type@{l2}` for `u`. Its form is
+   `nfAssum Relevant Type@{l1} (nfIndV Box Type@{l1} m a)` against
+   `nfAssum Relevant Type@{l2} (nfIndV Box Type@{l2} m a')`, and
+   `normal_form_eqb` compares the `nfAssum` sort and the `nfIndV` sort
+   with `normal_sort_eqb`: false. (`irrelevant_variance_ok` lets
+   `ind_sort` mention an Irrelevant level, PCUICAst.v comment of
+   `irr_free_let_bodies`.)
+2. The branch context in `nbs` (`nj_context` of `case_branch_type ..`.1,
+   `inst_case_context pparams puinst (cstr_branch_context ..)`): the field
+   `y` is `vass y Type@{l1} (tRel ..)` for `t` and `vass y Type@{l2} (tUp
+   Type@{l1} Type@{l2} (tRel ..))` for `u`. The sort annotation differs
+   (`irr_free_decl` checks `decl_type` and `decl_body` only, not
+   `decl_sort`), and so does the type's form, `nfRel` against `nfUp ..
+   (nfRel ..)` (`nf_up` of a variable), compared by the exact
+   `normal_form_eqb` inside `nfAssum` and by `eqf ctx ctx'` in
+   `branches_el_gen`: false.
+
+So `nj_neutral` fails again, and with it the root
+`erasure_normal_determinism`. The example of 186.7 (sort `Set`, no
+parameter, no field) is not affected; the failure needs an Irrelevant
+level in `ind_sort` or a stored parameter of sort type, and the second
+one is exactly what option (i) was meant to cover.
+
+Options (none applied):
+(A) extend the mask to the contexts of a masked match: at an `ind_cov`
+    block record `nctx` and the branch contexts with their entries'
+    sorts by relevance only and their types compared up to lifts
+    (`nfAssum`'s type through `nfEl`, so `el_gen` applies). A further
+    comparison change; soundness must then also carry contexts related by
+    chains rather than by conversion through the `conv_upI_case` route
+    (the down branches put `tUp`/`tUpI` on the fields), which is the
+    obligation 186.8 left open and may need more than the existing rules.
+(B) route (ii) of 186.9 / (d) of 186.7: `dn_neutral_case` asks `Tc =
+    tInd ci p.(puinst) (pparams ++ pindices)`, so the two matches above
+    cannot both read `x` without an explicit `tUpI`; a rule change, and
+    completeness must produce that form.
+(C) route (iii) of 186.9 / (c) of 186.7: weaken the `nj_neutral` clause
+    and the root statement to forms equal up to the match instance,
+    arguments and contexts, and check its consumers.
+Question: which route?
