@@ -17745,3 +17745,83 @@ not formulate yet) or masking the `nfCase` instance and parameters in the
 normal form, as `ctor_mask` does for constructors (a change to the
 comparison, so a STOP condition). Question: which of the two, or another
 route?
+
+### 186.7 Option 1 of 186.6 is false: a counterexample (open, 2026-11-16)
+Option 1 cannot be carried out. The `nj_neutral` clause of
+`erasure_property` (masked erasure `ea := cov_mask Σ ∘ erase_annotations`)
+is false at a match, so the root `erasure_normal_determinism` is false as
+stated. The counterexample needs no variance between two scrutinees: the
+SAME neutral scrutinee is matched at two instances that differ at an
+Irrelevant position.
+
+Block: `I@{l} : Set := c1 | c2`, no parameters, no indices, no fields,
+`ind_variance = Some [Irrelevant]`, Finite, not a record. Then
+`ind_movable` and `ind_cov_movable` hold (empty telescopes, fieldless
+constructors), so `ind_var = ind_cov = Some [Irrelevant]`; `ind_sort =
+Set` does not mention `l`, so `Set@[u] = Set` for every `u`. Take two
+global levels `l1`, `l2` with no constraint making them equal.
+
+Context `Γ = [x : tInd I [l1] []]`. For `w ∈ {l1, l2}` let `p_w` be the
+predicate with `puinst = [w]`, `pparams = pindices = []`, the empty
+predicate context and a fixed return type (say `tInd I [l1] []`), and
+`brs = [{bcontext := []; bbody := tRel 0}; {bcontext := []; bbody :=
+tRel 0}]`.
+
+- `t := tCase ci p_l1 (tRel 0) brs`, `u := tCase ci p_l2 (tRel 0) brs`.
+- Masked erasures agree: `cov_case_masked I brs = true` (relevant block
+  with `ind_cov = Some _`, assumption branch contexts), so `cov_mask`
+  drops `puinst` and the two erasures are syntactically equal.
+- Both are typed. `t` directly by `type_Case`. For `u`, `type_Case`
+  needs `x : tInd I [l2] []`: `type_Raise` gives `x : tUp Set Set (tInd I
+  [l1] [])` and `type_Conv` with `conv_up_Ind` (variance `[Irrelevant]`,
+  so `cmp_universe_instance_variance` holds for any two levels, empty
+  `ctx_inst` and `All2 up_shape`, `s' = Set`, `leq_sort Set Set`,
+  `eq_sort Set Set`) gives `x : tInd I [l2] []`. The other premises
+  (consistent instance `[l2]`, branches `c1@{l2}`, `c2@{l2}`, the result
+  sorting) are those of an ordinary match at `[l2]`.
+- Both have `dn_neutral_case` derivations with the same scrutinee
+  derivation `dn_neutral_rel` of `x` at `Tc = tInd I [l1] []`.
+  `dn_neutral_case` does not ask `Tc = tInd ci p.(puinst) (pparams ++
+  pindices)`; it asks `normal_form_eqb nI nTc` where both come from
+  `dn_type_indV`: `nfIndV I Set (masked_instance [Irrelevant] [w]) nfNil`.
+  `masked_instance` maps an Irrelevant position to `nfNil`, so `nI` for
+  `w = l2` is eqb to `nTc` for `l1`.
+- Their normal forms are `nfCase .. (normal_instance [l1]) ..` and
+  `nfCase .. (normal_instance [l2]) ..`, and `normal_form_eqb` compares
+  `nfUniverse l1` with `nfUniverse l2` by `eq_universe_dec`, which is
+  false. So `ea t = ea u` and the forms are not eqb: the clause fails with
+  `Γ' = Γ`.
+
+The remark in 186.6 that "typing has no conversion rule, so these are
+exactly the predicates' instances" was wrong: `type_Conv` with
+`conv_up_Ind` retypes a node at another instance (Irrelevant positions)
+and with lifted arguments, and `dn_neutral_case` compares `nI` and `nTc`
+only through `masked_instance` and `el_args`. The same construction with a
+parameter (`Box@{l} (A : Type@{l})`) should also give parameter lists that
+differ by an argument lift (`up_shape`), which `nparams` records exactly;
+I have not checked that variant in detail. The counterexample is argued
+on paper, not checked in Rocq.
+
+With the unmasked erasure the two terms have different erasures
+(`puinst` is kept), so the failure comes from the mask of note 182 (a'):
+any route must change one of: the normal form comparison, the mask, or the
+root statement. Options (none applied):
+(a) record `nfCase`'s instance as `masked_instance v puinst` at a variance
+    block (as `dn_type_indV` and `ctor_mask` do), and its parameters up to
+    lifts like `el_args`; a comparison change, against the 2026-11-16
+    ruling's constraint;
+(b) mask only the covariant positions of `puinst` at a match (keep the
+    Irrelevant levels and the parameters in the erasure): does not work
+    as is, since `dn_upI_case` changes `puinst` at Irrelevant positions
+    too (`cmp_universe_instance_cov` allows any change there);
+(c) weaken the `nj_neutral` clause, and with it the root
+    `erasure_normal_determinism`, to normal forms equal up to the match
+    instances and parameters, and check its consumers
+    (PCUICCertifiedNormalComputation, TemplateConversionSplitTypes,
+    TemplateConversionSplitMovable, UntypedMovableCompleteness);
+(d) strengthen `dn_neutral_case` to ask `Tc = tInd ci p.(puinst)
+    (pparams ++ pindices)` (a rule change; it would make a match on a
+    neutral read at another instance need an explicit `tUpI`, which
+    `dn_upI_case` then pushes, and would need the completeness side to
+    produce that form).
+Question: which route?
