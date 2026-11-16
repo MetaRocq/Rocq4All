@@ -150,4 +150,56 @@ Proof. rewrite /mvp_beta_lcupb. by move=> ->. Qed.
 Lemma mvp_beta_lcupb_nosrc caps q X s : mvp_beta_src target X = None -> mvp_beta_lcupb caps q X s = false.
 Proof. rewrite /mvp_beta_lcupb. move=> ->. by destruct mvp_cx. Qed.
 
+(** ** Twins over a given compiled target
+
+    As for the other classes of NestedMvpTarget.v, the same texts with the
+    compiled target [mt] as a parameter, so that a gate that shares one
+    compiled target can read them; at [mt := mvp_compile ..] they are the
+    checks above. *)
+Section LamUpIn.
+Context (mt : mutual_inductive_body).
+
+Definition mvp_lamupc_arg_mb_mt (caps : list nested_binder) (ui : Instance.t) (a : term) (p : context_decl) : bool :=
+  match a, subst_instance ui p.(decl_type) with
+  | tLambda na sA sS A (tSort b) body, tProd na' sA' sS' A' (tSort b') =>
+    if mvp_noup body then false else
+    if b' == b then if sS == Sort.super b then if sS' == sS then
+      match mvp_upc ue body b with
+      | Some (c, x) =>
+        if closedu 0 (tProd na' sA' (Sort.super c) A' (tSort c)) then
+          mvp_lamccopyref_arg_mb_mt ue D target md mt caps ui (tLambda na sA (Sort.super c) A (tSort c) x)
+            (vass p.(decl_name) p.(decl_sort) (tProd na' sA' (Sort.super c) A' (tSort c)))
+        else false
+      | None => false
+      end
+    else false else false else false
+  | _, _ => false
+  end.
+
+Definition mvp_beta_lcupb_mt (caps : list nested_binder) (q : nat) (X : term) (s : sort) : bool :=
+  if mvp_cx then
+    match mvp_beta_src target X with
+    | Some b =>
+      match mvp_lam_body #|mvp_args X| (mvp_head X) with
+      | Some bdy =>
+        match mvp_upc ue bdy s with
+        | Some (b', _) => if b' == b then mvp_beta_redlcb_mt ue D target md mt caps q X b else false
+        | None => false
+        end
+      | None => false
+      end
+    | None => false
+    end
+  else false.
+
+End LamUpIn.
+
+Lemma mvp_lamupc_arg_mb_mt_eq caps ui a p :
+  mvp_lamupc_arg_mb_mt (mvp_compile D kn target md) caps ui a p = mvp_lamupc_arg_mb caps ui a p.
+Proof. reflexivity. Qed.
+
+Lemma mvp_beta_lcupb_mt_eq caps q X s :
+  mvp_beta_lcupb_mt (mvp_compile D kn target md) caps q X s = mvp_beta_lcupb caps q X s.
+Proof. reflexivity. Qed.
+
 End LamUp.
