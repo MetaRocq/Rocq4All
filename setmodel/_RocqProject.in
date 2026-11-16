@@ -320,6 +320,7 @@ theories/NestedMvpReannot.v
 theories/NestedMvpElab.v
 theories/NestedMvpCtorTyping.v
 theories/NestedMvpOxMono.v
+theories/NestedMvpTxMono.v
 theories/NestedMvpBodyCheck.v
 theories/NestedMvpBodyCheckTests.v
 theories/ModelNestedMvpCorr.v
