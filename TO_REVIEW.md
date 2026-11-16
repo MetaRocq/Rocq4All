@@ -17722,7 +17722,9 @@ u)` and `(fs' ++ ps', u')`, from the parameter Chains `hsort`/`harity`/
 `ctor_fields_ok`, `ctor_skip_of_agree`. `normal_constructV_erasure` now ends
 in `Qed` (the temporary admit is gone).
 
-### 186.6 Masked matches in `neutral_case_erasure` (open)
+### 186.6 Masked matches in `neutral_case_erasure` (RULED 2026-11-16: option 1)
+Ruling (user, 2026-11-16): "go with option 1"
+
 When `cov_case_masked` holds, the masked erasure of `tCase ci p c brs`
 drops `puinst`, `pparams` and `pindices`, but the normal form `nfCase`
 still records `normal_instance p.(puinst)` and the parameters' normal form,
