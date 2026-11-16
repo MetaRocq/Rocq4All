@@ -18020,7 +18020,12 @@ for the instance and the parameters; the return and branches obligation
 of 186.8 remains, and 186.11 shows it cannot be met by the forms as they
 are.
 
-### 186.11 Masking instance and parameters does not repair `neutral_case_erasure`: the predicate and branch contexts (open, 2026-11-16)
+### 186.11 Masking instance and parameters does not repair `neutral_case_erasure`: the predicate and branch contexts (RULED 2026-11-16: option A)
+Ruling (user, 2026-11-16): "go with (A)"
+Scope: also compare the stored contexts of a stuck match on a covariant
+block up to relevance and lifts, by the `el_gen`/`el_args` mechanism; stop
+if soundness needs a new conversion rule or if a further layer must be
+masked. Design in 186.12.
 The task asked to stop if a further part of the match (branches, return
 type, indices) had to be masked as well. It does, on the example of 186.9
 itself. Argued on paper from the rules and definitions as they stand; not
@@ -18081,3 +18086,129 @@ Options (none applied):
     and the root statement to forms equal up to the match instance,
     arguments and contexts, and check its consumers.
 Question: which route?
+
+### 186.12 Option (A) of 186.11: the contexts of a masked match (decided, to review, 2026-11-16)
+Design for the ruling on 186.11, applied together with 186.8 (instance)
+and 186.10 (parameters). Nothing here changes `normal_form_eqb`,
+`el_gen`, the irrelevant or empty match rules, or any conversion rule:
+the change is in the FORM a relevant stuck match at an `ind_cov` block
+records, as in 186.8 and 186.10.
+
+New definitions (PCUICNormalForms.v, next to `ctor_mask`):
+
+    Definition relevance_sort (r : relevance) : sort :=
+      match r with Relevant => sProp | Irrelevant => sSProp end.
+
+    Fixpoint ctx_el_mask (n : normal_form) : normal_form :=
+      match n with
+      | nfCons (nfAssum r s a) rest =>
+          nfCons (nfAssum r (relevance_sort r) (nfEl s a)) (ctx_el_mask rest)
+      | nfCons (nfDef r s a b) rest =>
+          nfCons (nfDef r (relevance_sort r) (nfEl s a) b) (ctx_el_mask rest)
+      | n => n
+      end.
+
+    Fixpoint branches_el_mask (n : normal_form) : normal_form :=
+      match n with
+      | nfCons (nfBranch ctx ty b) rest =>
+          nfCons (nfBranch (ctx_el_mask ctx) ty b) (branches_el_mask rest)
+      | n => n
+      end.
+
+PCUICDeepNormal.v, next to `case_instance_form` and `case_args_form`:
+
+    Definition case_ctx_form i mdecl idecl (nctx : normal_form) :=
+      match ind_cov i mdecl idecl with
+      | Some _ => ctx_el_mask nctx | None => nctx end.
+    Definition case_branches_form i mdecl idecl (nbs : normal_form) :=
+      match ind_cov i mdecl idecl with
+      | Some _ => branches_el_mask nbs | None => nbs end.
+
+An entry's stored sort is thus recorded by its relevance alone
+(`relevance_sort`; the binder relevance already sits on the node), and its
+type under `nfEl s`, so the existing `normal_form_eqb` of `nfAssum`/`nfDef`
+compares `relevance_sort r` against `relevance_sort r'` (equal once the
+relevances are) and the types by `el_gen`: `nfUp` is stripped with its inner
+sort, and two `nfIndV` forms are compared without their sorts. On the
+example of 186.11: the scrutinee entry becomes `nfAssum Relevant sProp (nfEl
+Type@{l1} (nfIndV Box Type@{l1} m a))` against the same at `l2` with `a'`;
+`el_gen` ignores the two `nfIndV` sorts and compares `m` (masked by 186.8)
+and `a`, `a'` (equal by 186.10). The field `y` becomes `nfEl Type@{l1}
+(nfRel ..)` against `nfEl Type@{l2} (nfUp Type@{l1} Type@{l2} (nfRel ..))`;
+`el_gen` strips the `nfUp`, carries `Type@{l1}`, and compares equal.
+The branch TYPE (`nty` of `nfBranch`) and the branch and return BODIES are
+not touched: the branch type applies the motive to a constructor of the
+block, whose form `dn_normal_constructV` already masks (instance by
+`ctor_mask`, parameters dropped by `nf_skipn`), and the bodies are compared
+by the existing clauses once the contexts move.
+
+Changed rule `dn_neutral_case` (PCUICDeepNormal.v and its certified copy in
+PCUICNormalCertificate.v), conclusion only. Old:
+
+    (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) nparams nctx nret nbs nc nfNil)
+
+New (186.8, 186.10 and this note together):
+
+    (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (case_instance_form ci.(ci_ind) mdecl idecl p.(puinst))
+      (case_args_form ci.(ci_ind) mdecl idecl p.(puinst) nparams)
+      (case_ctx_form ci.(ci_ind) mdecl idecl nctx) nret
+      (case_branches_form ci.(ci_ind) mdecl idecl nbs) nc nfNil)
+
+Premises unchanged. At a block with `ind_cov = None` all four forms reduce
+to the old ones, so every non-variance consumer keeps its proof after a
+rewrite.
+
+Changed lemmas (statements; the proofs follow):
+- PCUICNormalSound.v `normal_derivation_neutral_case_inv` (6718). Old
+  conclusion component `ni = normal_instance p.(puinst)` and the raw
+  `nparams nctx nbs` of the form. New: the form's fields are
+  `case_instance_form .. p.(puinst)`, `case_args_form .. nparams0`,
+  `case_ctx_form .. nctx0`, `case_branches_form .. nbs0` for derivations
+  `nparams0 nctx0 nbs0` returned in the sigma, with `ind_cov` decided by
+  the returned declaration. `normal_derivation_neutral_case_empty_inv`
+  (6672) and `normal_derivation_neutral_case_irrel_inv` (6770) are
+  unchanged (their rules are unchanged).
+- PCUICNormalSound.v `deep_neutral_case_context_comparison` (7013). Old
+  hypothesis shape `nfCase .. (normal_instance ui) nparams nctx nret nbs nc
+  nfNil`; new shape with the four forms. Proof at `ind_cov = None`: as now.
+  At `ind_cov = Some v`: by the route of 186.8, `conv_upI_refl` puts
+  `tUpI ind u1 u2 args` on the right scrutinee (instances agree at the
+  non-Irrelevant positions), `conv_upI_case` turns the right match into
+  `tCase ci (case_down_predicate ..) c2 (case_down_branches ..)` at the
+  left instance and parameters, and `conv_Case` compares it with the left
+  match; the return types and branch bodies are related through the
+  contexts, which now move by chains (`normal_swap_typing` and
+  `normal_swap_conv` take differing stored sorts and chain-related types),
+  then by `conv_upI_refl` at the substituted scrutinee variable and at each
+  coerced field. Only existing rules. The typing premise of
+  `conv_upI_case` (the pushed match is typed) is proved today by
+  `case_push_typed` (PCUICCovariantCasePush.v), which takes
+  `DeclarativeComparisonInjectivity` because it rebuilds the parameter
+  chain through `ind_args_chain_eqb` (completeness). In the soundness
+  induction the equality of the parameter forms is a hypothesis (the
+  compared `case_args_form`), so the chain is obtained from the soundness of
+  `el_args` instead and no completeness is used; the parts of
+  `case_push_typed` below that chain must be made available to
+  PCUICNormalSound.v (moved down or restated with the chain as a
+  hypothesis). This is a reorganisation, not a new rule; recorded here
+  because it adds work and may move lemmas between files.
+- PCUICComputationalNormalComparison.v `comp_branches_comparison` (2390,
+  the branch walk used at 2485), PCUICNormalCaseComplete.v (the relevant
+  case comparisons from 360 on) and PCUICNormalCongruenceComplete.v (the
+  `nfCase` congruence): completeness must produce the masked forms; at
+  `ind_cov = Some v` the two compared contexts are related by chains, so
+  the context and branch walks compare under `ctx_el_mask`, which equal
+  normal forms (`ctx_el_mask n = ctx_el_mask n` when `n = n'`) and `el_gen`
+  reflexivity give at equal contexts, and `el_gen` completeness gives at
+  contexts related up to lifts.
+- PCUICErasureNormalDeterminism.v: `neutral_case_erasure` concludes with
+  the four forms; its `nj_context` and `nj_branches` clauses keep their
+  exact statements and are used at masked erasure through `cov_mask`, the
+  mask applied afterwards by `ctx_el_mask` (equal inputs give equal
+  outputs).
+
+Why `relevance_sort` rather than dropping the sort: `nfAssum` keeps its
+arity, so no consumer of the node changes shape, and the stored sort's
+relevance is already the node's `r` by typing.
