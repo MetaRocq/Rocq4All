@@ -17746,7 +17746,13 @@ normal form, as `ctor_mask` does for constructors (a change to the
 comparison, so a STOP condition). Question: which of the two, or another
 route?
 
-### 186.7 Option 1 of 186.6 is false: a counterexample (open, 2026-11-16)
+### 186.7 Option 1 of 186.6 is false: a counterexample (RULED 2026-11-16: route a)
+Ruling (user, 2026-11-16): "go with (a)"
+Coordinator scope: mask the match instance at the Irrelevant positions of a
+variance block (the positions Rocq's kernel ignores, kernel/uVars.ml, and
+Timany-Sozeau Ind-Eq); if parameter or covariant-position masking also
+turns out necessary, stop and record the case as an open sub-note.
+
 Option 1 cannot be carried out. The `nj_neutral` clause of
 `erasure_property` (masked erasure `ea := cov_mask Σ ∘ erase_annotations`)
 is false at a match, so the root `erasure_normal_determinism` is false as
@@ -17825,3 +17831,59 @@ root statement. Options (none applied):
     `dn_upI_case` then pushes, and would need the completeness side to
     produce that form).
 Question: which route?
+
+### 186.8 Route (a): the instance of a masked match (decided, to review, 2026-11-16; not applied, blocked on 186.9)
+Design of the ruling's scope (mask the match instance at the Irrelevant
+positions of a variance block). Nothing below is applied in Rocq: the check
+asked for first (does masking the instance alone repair
+`neutral_case_erasure`?) answered no, see 186.9, so the work stopped before
+any definition changed.
+
+New definition (in `PCUICDeepNormal.v`, which sees `ind_cov`):
+
+    Definition case_instance_form i mdecl idecl (u : Instance.t) : normal_form :=
+      match ind_cov i mdecl idecl with
+      | Some v => ctor_mask v u
+      | None => normal_instance u
+      end.
+
+`ctor_mask` (not bare `masked_instance`) keeps the tag of note 132, so a
+masked form is never eqb to a plain one. `ind_cov` is the test
+`cov_case_masked` uses (`cov_rel_block`), so the instance is masked exactly
+where the erasure drops `puinst`.
+
+Changed rules (both `normal_derivation` in `PCUICDeepNormal.v` and
+`certified_derivation` in `PCUICNormalCertificate.v`):
+- `dn_neutral_case`, conclusion. Old: `nfCase ci.(ci_ind) ci.(ci_npar)
+  ci.(ci_relevance) p.(psort) (normal_instance p.(puinst)) nparams nctx
+  nret nbs nc nfNil`. New: the same with `(case_instance_form ci.(ci_ind)
+  mdecl idecl p.(puinst))` for `(normal_instance p.(puinst))`.
+- `dn_neutral_case_irrel`, `dn_neutral_case_empty`: unchanged (irrelevant
+  blocks; `cov_case_masked` needs a relevant block, so the erasure keeps
+  `puinst` there).
+- `normal_form_eqb`: unchanged.
+
+Determinism (`PCUICDeepNormalDeterminism.v`): no statement change; the form
+is a function of `ci`, `puinst` and the declared `mdecl`, `idecl`.
+Statements that mention the form and would be restated by the same
+substitution: `PCUICComputationalNormalComparison.v` (the three
+`ni = normal_instance p.(puinst)` inversions), `PCUICNormalCaseComplete.v`,
+`PCUICNormalCongruenceComplete.v`, `PCUICCertifiedNormalComputation.v`.
+
+Soundness. `case_comparison_assembled` (`PCUICNormalSound.v`) reads
+`cmp_universe_instance (eq_universe Σ) puinst puinst'` off the eqb instance
+forms and feeds it to `case_conv_predicate` and `conv_Case`, whose
+`conv_predicate` asks for equal instances. With the mask, at an `ind_cov`
+block only `cmp_universe_instance_variance (eq_universe Σ) v u u'` follows,
+so `conv_Case` alone no longer closes the case. Route with existing rules,
+no new rule: `tCase p' c brs' = tCase p' (tUpI i u u' args c) brs'`
+(`conv_Case` at one instance, scrutinee by `conv_upI_refl`, whose premise
+is exactly `cmp_universe_instance_variance v u u'` with `ind_cov = Some v`),
+then `conv_upI_case` to `tCase (case_down_predicate ci mdecl u u' args p') c
+(case_down_branches ..)`, which is at instance `u`, then `conv_Case` with
+`tCase p c brs`. Open proof obligation of this route: relating the down
+return (scrutinee variable under `tUpI`) and the down branches (sort fields
+under `tUp (l@[u]) (l@[u'])`, own occurrences under `tUpI`) with `p`'s
+return and `brs` from forms eqb computed in contexts at `u` and `u'`. Not
+attempted.
+
