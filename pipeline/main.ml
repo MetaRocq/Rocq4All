@@ -64,7 +64,7 @@ let usage () =
     \  --explain  on ACCEPT of a Lean export, compare it with its read-back\n\
     \  --back FILE  on ACCEPT, write the back-translation (in INPUT's dialect)\n\
     \  --reprint  print INPUT back in its dialect, without checking\n\
-    \  --incremental  translate and kernel-check completed Lean declarations while reading\n\
+    \  --incremental  kernel-check completed Rocq/Lean declarations while reading\n\
     \  OUTPUT     where the checked environment (rocq4all) is written\n\
     exit codes: 0 ACCEPT, 1 REJECT, 2 DECLINED or PARSE ERROR, 3 usage";
   exit 3
@@ -145,7 +145,10 @@ let run o input output =
   | CheckAccepted out ->
     write output out;
     (if o.incremental then
-       prerr_endline "incremental: kernel-checked prefix; Lean source read-back is not claimed"
+       (match ImportUnified.detect_dialect s with
+        | Some ImportUnified.DRocq ->
+          prerr_endline "incremental: kernel-checked Rocq declaration prefix"
+        | _ -> prerr_endline "incremental: kernel-checked prefix; Lean source read-back is not claimed")
      else match Driver.plain_report s with
      | Some (true, _) ->
        prerr_endline "plain: the checked environment has the input's declarations with the input's types"

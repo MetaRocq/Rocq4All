@@ -110,9 +110,11 @@ test: all runtime_tests.exe natlit_tests.exe legacy_checker.exe
 	sh run_tests.sh
 	python3 test_streaming.py
 	python3 test_incremental.py
+	python3 test_incremental_rocq.py
 
 incremental-test: all
 	python3 test_incremental.py
+	python3 test_incremental_rocq.py
 
 clean:
 	rm -rf extracted extracted_ref extracted_natlit _build _build_ref tests checker.exe export_tests.exe \
