@@ -17832,7 +17832,9 @@ root statement. Options (none applied):
     produce that form).
 Question: which route?
 
-### 186.8 Route (a): the instance of a masked match (decided, to review, 2026-11-16; not applied, blocked on 186.9)
+### 186.8 Route (a): the instance of a masked match (APPROVED 2026-11-16 with the ruling on 186.9; not applied, blocked on 186.11)
+Approved together with option (i) of 186.9: the instance mask is part of
+route (a), already ruled in 186.7. The combined design is 186.10.
 Design of the ruling's scope (mask the match instance at the Irrelevant
 positions of a variance block). Nothing below is applied in Rocq: the check
 asked for first (does masking the instance alone repair
@@ -17887,7 +17889,12 @@ under `tUp (l@[u]) (l@[u'])`, own occurrences under `tUpI`) with `p`'s
 return and `brs` from forms eqb computed in contexts at `u` and `u'`. Not
 attempted.
 
-### 186.9 Masking the match instance alone does not repair `neutral_case_erasure`: the parameters (open, 2026-11-16)
+### 186.9 Masking the match instance alone does not repair `neutral_case_erasure`: the parameters (RULED 2026-11-16: option i)
+Ruling (user, 2026-11-16): "go with (i)"
+Scope: compare the match parameters up to lifts by the mechanism the form
+of the inductive type already uses (`el_args`, `el_gen`); stop if soundness
+needs a new conversion rule or if a further part of the match must be
+masked. Design in 186.10, blocked by 186.11.
 The coordinator scope asked to stop if parameter masking also turned out
 necessary. It does. Argued on paper, from the rules as they stand; not
 checked in Rocq.
@@ -17952,3 +17959,64 @@ Options (none applied):
 (iii) route (c) of 186.7: weaken the `nj_neutral` clause and the root
     statement.
 Question: which route for the parameters?
+
+### 186.10 Route (a) with option (i) of 186.9: the masked match form (decided, to review, 2026-11-16; not applied, blocked on 186.11)
+Design of the ruling on 186.9 (compare the match parameters up to lifts,
+the way the form of the inductive type compares its arguments) together
+with the instance mask of 186.8. Nothing below is applied in Rocq: the
+check of the whole clause on the example of 186.9 failed at the predicate
+and branch contexts, see 186.11, so the work stopped before any definition
+changed.
+
+New definitions (in `PCUICDeepNormal.v`, next to `case_instance_form` of
+186.8):
+
+    Definition case_args_form i mdecl idecl (u : Instance.t)
+        (nargs : normal_form) : normal_form :=
+      match ind_cov i mdecl idecl with
+      | Some _ => el_args u (ind_declared_telescope mdecl idecl) nargs
+      | None => nargs
+      end.
+
+This is the mechanism `dn_type_indV` already uses for the arguments of
+`nfIndV`: a sort entry's argument is wrapped in `nfEl` (and an arity
+entry's in `nfElFam`), which `normal_form_eqb` compares with `el_gen`,
+so an `nfUp` on either side is ignored. `nparams` covers `pparams ++
+pindices`, so the walk runs over the whole declared telescope, as for
+`nfIndV`; index entries of a movable block are `other_entry`, so
+`el_arg` leaves them as they are in practice. No new comparison is
+introduced: `normal_form_eqb` and `el_gen` are unchanged.
+
+Changed rules (`dn_neutral_case` of `normal_derivation` in
+`PCUICDeepNormal.v` and of `certified_derivation` in
+`PCUICNormalCertificate.v`), conclusion only:
+- Old: `nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+  (normal_instance p.(puinst)) nparams nctx nret nbs nc nfNil`.
+- New: `nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+  (case_instance_form ci.(ci_ind) mdecl idecl p.(puinst))
+  (case_args_form ci.(ci_ind) mdecl idecl p.(puinst) nparams)
+  nctx nret nbs nc nfNil`.
+- `dn_neutral_case_irrel`, `dn_neutral_case_empty`: unchanged (irrelevant
+  blocks, whose `puinst` and parameters the erasure keeps).
+
+Statements to restate by the same substitution (planned, not done):
+- the inversions `ni = normal_instance p.(puinst)` in
+  `PCUICNormalSound.v` (around lines 6682, 6729, 6779) and
+  `PCUICComputationalNormalComparison.v` (around 2485), for the relevant
+  rule only: `ni = case_instance_form ci.(ci_ind) mdecl idecl p.(puinst)`
+  and `na = case_args_form ci.(ci_ind) mdecl idecl p.(puinst) nparams`;
+- the completeness statements of `PCUICNormalCaseComplete.v` and
+  `PCUICNormalCongruenceComplete.v` whose conclusion is an `nfCase ..
+  (normal_instance p.(puinst)) np ..` built by the relevant rule;
+- the `nj_neutral` case of `PCUICErasureNormalDeterminism.v`
+  (`neutral_case_erasure`): no statement change, its proof would compare
+  `case_args_form` of the two `nj_args` forms.
+
+Soundness (not proved): the 186.8 route, `conv_Case` at one instance with
+the scrutinee rewritten by `conv_upI_refl`, then `conv_upI_case`, whose
+`case_down_predicate` takes its `pparams` from the coercion's arguments,
+then `conv_Case` with the other side. No new conversion rule is expected
+for the instance and the parameters; the return and branches obligation
+of 186.8 remains, and 186.11 shows it cannot be met by the forms as they
+are.
+
