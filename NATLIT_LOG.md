@@ -1520,3 +1520,54 @@ samples, 447,734 native arithmetic differential checks, 413 exact batch/fused
 streaming comparisons, 71 incremental Lean cases and 119 incremental Rocq cases
 with accepted-output replay. Independent kernel checking passes 22 modules;
 the 96-reference assumptions audit adds no assumptions.
+
+## Avoid declaration-index cache hash collisions (2026-11-16)
+
+Stopped the full CSLib run at the user's request, preserving its events and
+status. It had checked 4,257 declarations. Among completed checks, 51 lasting
+more than a minute accounted for 7,582.9 of 9,826.7 kernel seconds; many were
+small structures/classes. `SupSet` took 291.6 seconds in that run while its
+minimal genuine export checked essentially instantly. `ByteSliceData` was
+still checking after 273 seconds when the run was stopped; its minimal genuine
+closure checks in about 0.14 seconds.
+
+The derived index's sharing table used bounded polymorphic hashing of a head
+kernel name. This hashes the shape of its compact bytestring/rope storage and
+can stop before distinguishing label suffixes. On the original full-prefix
+names, 4,263 declarations produced only 225 hashes, with a maximum collision
+group of 526; hashing logical label bytes produced 4,213 hashes and maximum 2.
+Read-only copied-extraction profiles found repeated cache bucket searches and
+index construction. The original diagnostic hit its 1,200-second total limit during canonical
+dependency-view preparation (after a 28-second import), while that preparation
+completed in 19.712 seconds with a content-hash diagnostic. The subsequent isolated `ByteSliceData` check took
+0.400 seconds and succeeded. These view-based diagnostics do not replay the
+dependency proofs and are distinguished from public checker acceptance.
+
+The runtime cache now hashes all logical bytes of the module-qualified kernel
+name. A weak one-entry front cache avoids repeated name rendering. Both tables
+still require exact physical immutable-environment identity; collisions cannot
+supply another environment's data. Values remain the unchanged proved Rocq AVL
+computation, with its proof-constrained callback. No Rocq definition, checker
+rule, extraction selection, or mathematical assumption changes. New regression
+coverage checks long shared-prefix rope identifiers, rope/native spelling
+agreement, hash distribution, and all existing differential/GC/shadowing cases.
+
+Validation: normal native executables rebuild; 126,511 index differential,
+sharing, GC, representation and distribution checks pass. The ordinary runtime
+suites pass (including strings, arithmetic, bitwise, worker Booleans and data
+unfolding). Initial small proof-probe extractions did not export the optional
+kernel-name printer used by the first hash implementation; the final helper is
+self-contained over kernel-name constructors and logical identifier bytes.
+Both extracted worker-equation suites pass after that correction. Exact
+batch/fused streaming passes all 413 comparisons; incremental Lean passes71
+cases and incremental Rocq119, including accepted raw replay. The only runtime
+lookup change is cache bucket placement/sharing; Rocq proofs are unchanged.
+
+This does not eliminate all proof-inference cost. A public check of the
+original source prefix through `ByteSliceData` hit a scoped 900-second total
+budget without a verdict. Separately, checking the original private
+`Nat.instLocallyFiniteOrder._proof_2` body in its canonical dependency context
+hit a 180-second total diagnostic budget during body checking (scope parsing
+is included). Neither timeout is a typing rejection or acceptance; those proof
+costs need further profiling. The full CSLib run remains stopped. Evidence and
+scope distinctions: `/home/rocq4lean/cslib-structures-perf-20261116/report.json`.
