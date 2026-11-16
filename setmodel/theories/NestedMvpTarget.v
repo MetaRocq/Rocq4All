@@ -12,7 +12,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICInductiveRenamingFacts PCUICInductiveRenaming.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpIContainer NestedMutualSyntax NestedMutualDeclarations
- NestedSupportedTarget NestedMvpCompile ModelNestedBlockRealization NestedMvpInfer NestedMvpILead NestedMvpConv NestedMvpCvLead NestedMvpInferX NestedMvpXOracle.
+ NestedSupportedTarget NestedMvpCompile ModelNestedBlockRealization NestedMvpInfer NestedMvpILead NestedMvpConv NestedMvpConvD NestedMvpCvLead NestedMvpInferX NestedMvpXOracle.
 Set Default Goal Selector "!".
 
 (** ** [noccur_between] under renaming, lifting and substitution *)
@@ -2905,9 +2905,12 @@ Proof.
   apply/forallb_forall => c hc'. exact (mvp_late_fieldsb_d_on _ _ _ _ _ _ _ _ 0 (hc c hc')).
 Qed.
 
-(** The oracle of the conversion-aware late check. *)
+(** The oracle of the conversion-aware late check: [mvp_gate_cv] extended
+    by the entries of [NestedMvpConvD.v] ([mvp_cv_d2]: n-ary delta-beta of
+    an applied constant, lifts through an inductive argument in both
+    directions, stacked lifts on either side).  Read only behind [mvp_dx]. *)
 Definition mvp_late_cv (Σ : global_declarations) (kn : kername) (md : mutual_inductive_body)
-  : context -> Sort.t -> term -> term -> bool := mvp_gate_cv Σ kn md.
+  : context -> Sort.t -> term -> term -> bool := mvp_cv_d2 (mvp_ext_lookup Σ kn md) mvp_poly_inst Σ.
 
 (** The order check with the late check behind the switch [dx]: [cvl] is
     the oracle of the late check, [cv] the oracle of the lead check. *)

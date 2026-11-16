@@ -334,6 +334,7 @@ theories/SupportedNestedSpec.v
 theories/NestedMvpIContainer.v
 theories/NestedMvpILead.v
 theories/NestedMvpConv.v
+theories/NestedMvpConvD.v
 theories/NestedMvpCvLead.v
 theories/NestedMvpXOracle.v
 theories/NestedMvpXOracleTyp.v
