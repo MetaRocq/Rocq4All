@@ -19106,3 +19106,423 @@ Options:
     rejects.
 Question: which option? Nothing of 186.22 is applied until this is
 ruled, since the rule, `dna_case` and the normal forms all depend on it.
+
+## 187. Explicit Irrelevant moves: every instance move of an inductive through `tUpI` (open, design for review, 2026-11-16)
+
+Question (user, via the coordinator): make Irrelevant levels move
+EXPLICITLY too. Remove `conv_up_Ind` (and every other rule that moves an
+instance silently); every instance move of an inductive goes through
+`tUpI` (Irrelevant positions in any direction, Covariant upward,
+Invariant equal); `conv_upI_refl` only at equal instances. Then the
+instance and the parameters of a stuck match are fixed by the type of its
+scrutinee. Design pass only: no `.v` file changed, nothing built.
+
+Tags: [checked] = read against the rule or definition text at
+`b223adce5`; [reasoned] = argued, not checked against a derivation or a
+build; [probe] = observed in a Rocq 9 session.
+
+### 187.1 The counterexamples under the proposal
+
+Common fact [reasoned]: once `conv_up_Ind` and `conv_Construct_irr` are
+gone, no rule converts `tInd i u args` with `tInd i u' args'` when `u`
+and `u'` differ at a position, since `conv_Ind` compares instances by
+`cmp_universe_instance (eq_universe Σ)` [checked, PCUICCumulativitySpec.v
+1308], `conv_up_refl` needs `eq_sort s s'` [checked, 1853], and no other
+rule has a `tInd` head on one side and a `tUp` of a `tInd` at another
+instance on the other [checked by reading conv_Up to conv_upA_beta,
+1844 to 1933]. A Chain (conversions plus `type_Raise`/`type_Lower`)
+therefore keeps the instance of an inductive type up to `eq_universe`,
+and its parameters up to conversion along the telescope. Every term has,
+up to Chain, one inductive type (unicity of typing, proved), so a stuck
+match `tCase ci p c brs` with `c` neutral has `p.(puinst)` and
+`p.(pparams)` fixed by `c`.
+
+- 186.23 (Box `B@{l} (A : Type@{l})`, `x : B@{l1} A`) [reasoned]: the step
+  `x : B@{l2} (tUp A)` was `type_Raise` then `conv_up_Ind`; without the
+  latter, `x` has only the types `B@{l1} A` and its lifts
+  `tUp s s' (B@{l1} A)`, so `tCase pR x` is ill typed. The step
+  `tCase pR x ≡ tCase pR (tUpI B [l1] [l2] [A] x)` was `conv_upI_refl` at
+  `l1 ≠ l2`, now excluded. What remains is
+  `tCase pR (tUpI B [l1] [l2] .. x) ≡ tCase pL x` (`conv_upI_case`), whose
+  left side is not normal. Disappears.
+- 186.7 (`I@{l} : Set`, the same `x` matched at `[l1]` and `[l2]`)
+  [reasoned]: the match at `[l2]` needs `x : I@{l2}`, which was
+  `conv_up_Ind`. Under the proposal it is `tCase p2 (tUpI I [l1] [l2] [] x)`,
+  which pushes to the match at `[l1]`. Only one deep normal form; the
+  masked erasure that made two normal forms collide is not needed for it.
+  Disappears.
+- 186.9 (Box with field `y : A`, params `nfRel` vs `nfUp`) and 186.11
+  (`nctx` and branch contexts at `decl_sort l1` vs `l2`) [reasoned]: same
+  derivation shape as 186.7 with a parameter; same argument. Disappear.
+- 186.21 (`normal_form_eqb` unmasked; Covariant leq in a case congruence
+  conflicts with Sym/Trans) [reasoned]: the conflict needed a case
+  congruence that compares instances by something weaker than equality.
+  Under the proposal `conv_Case` stays exact, `conv_Case_var` of 186.22 is
+  not added (it is not in the tree [checked: 186.22 says nothing is
+  applied]), and `normal_form_eqb` can stay unmasked at `nfCase`.
+  Disappears.
+- 171 (`I@{l}` with index `tUpI J {l,Set} {l,g} [] f`, `f : J@{Set,Set}`)
+  and 172.4 (a tower `tUpI J {l} {g} (tUpI J {Set} {l} f)` in an index)
+  [reasoned]: 171.1 typed `f` at `J@{l,Set}` by `conv_up_Ind`; without it
+  the field needs an explicit `tUpI J {Set,Set} {l,Set}`, and the index
+  term then has type `J@{l,g}`, which is no longer convertible with the
+  declared index type `J@{Set,g}`. The declaration is rejected (the user
+  must write the coercion with target `{Set,g}`, which mentions no `l`).
+  More generally, a coercion annotation must match the type it is checked
+  against exactly, so an Irrelevant level of `I` can occur in a
+  constructor only where its value does not matter for typing, and the
+  alignment of a constructor read at two instances of `I` (171, 172.4,
+  173) is not needed at all: no constructor is ever retyped at another
+  instance. Disappear, with the 173 tower machinery.
+
+New counterexamples tried [reasoned, none found]:
+- Irrelevant moves in both directions: `tUpI i u' u (tUpI i u u' t)`
+  collapses by `conv_upI_upI` to `tUpI i u u t`, then `conv_upI_refl` (equal
+  instances) to `t`. Fine. See 187.3 for the form of `type_UpI` this
+  requires (a downward move cannot COMPUTE its target parameters).
+- Composition at Irrelevant positions (up then up, up then down, a level
+  moved down while another moves up): all collapse by `conv_upI_upI`; the
+  composed node's premises follow from the two inner ones by the join
+  form of 187.3.
+- Constructor push with Irrelevant positions: `conv_upI_construct` gives
+  `tConstruct i k u' (pars' ++ ctor_up_fields ..)`. A sort field can only
+  mention Covariant or Invariant levels (`irrelevant_variance_ok`,
+  PCUICAst.v 1014, lets only parameter types and the sort mention an
+  Irrelevant level [checked in 186.23]), so `cov_coerce` lifts upward only.
+  The match then fires `conv_iota_rel`, which already compares the
+  constructor's instance with `puinst` by equality [checked, 1588 to
+  1594]. The two routes (push down then iota at `u`, push the constructor
+  then iota at `u'`) are the phase 2 critical pair, unchanged.
+- Coinductives: `ind_cov_movable` returns false at `CoFinite` [checked,
+  1131 to 1141], as `ind_movable` did (note 134). No move in either
+  design; same incompleteness against Rocq as today.
+- Records and projections: `ind_cov_movable` excludes eta records and any
+  block with `ind_projs ≠ []` [checked]; `conv_Proj` compares instances by
+  equality [checked]. Nothing changes.
+- Type codes: `tUp 0 1 (list@{0} nat)` and `list@{1} (tUp nat)` (118.2
+  pair 4) are no longer convertible; likewise `eq@{Set} nat 0 0` and
+  `eq@{u} (tUp nat) 0 0` (pair 2) except through `tUpI` on their
+  inhabitants. This is not a counterexample to a statement but a loss of
+  completeness against Rocq, discussed in 187.2 and 187.4.
+
+### 187.2 Must anything stay at the level of type codes?
+
+The phase 1 ruling (note 116) reads "lift commuting with inductive type
+constructor using a conversion rule for cumulative inductive type". The
+code equation is exactly `conv_up_Ind`:
+`tUp (ind_sort@[u]) s' (tInd i u args) =s tInd i u' args' : tSort s'`
+[checked, 1948]. Keeping it in any form reintroduces the silent move
+[reasoned]: `type_Raise` retypes `x : tInd i u args` at
+`tUp _ s' (tInd i u args)` with no change to `x`, and `type_Conv` then
+retypes it at `tInd i u' args'`. This is the first step of 186.7, 186.9,
+186.11 and 186.23. A Tarski presentation where `type_Conv` acts on codes
+and El commutes with `tUp` makes any code equation a type equation;
+there is no form of the equation that holds for codes and fails for the
+types of terms.
+
+Safe forms considered [reasoned]:
+- The equation at Invariant positions only (`u = u'` up to `eq_universe`,
+  `args'` the lifted `args`): this is `conv_up_refl` plus `conv_Ind` with
+  `conv_Up`/`conv_up_up` on the arguments, i.e. a lift commuting with the
+  inductive at EQUAL instances. It moves no instance, so it is safe, and it
+  is the only part of the ruling's wording that survives. It is a
+  genuine extension only when `ind_sort@[u] ≠ s'` and the block's sort
+  does not mention the moved levels; then `tUp s s' (tInd i u args)` and
+  `tInd i u args'` live at different sorts and are not even comparable at
+  one type. So in practice nothing at code level stays.
+- The equation restricted to codes that are never the type of a neutral:
+  not expressible in a typing rule.
+
+Conclusion: under the proposal, nothing at type-code level stays; the
+phase 1 ruling is replaced, not refined. This needs the user's
+confirmation, since it reverses 116.
+
+### 187.3 Retired, kept, generalized (old and new texts)
+
+Rules in PCUICCumulativitySpec.v [checked, the old texts]:
+
+1. `conv_up_Ind` (1948): RETIRED. Old text as at 1948 (premises: declared,
+   `ind_variance = Some v`, `ind_movable = true`, consistent `u`, `u'`,
+   `cmp_universe_instance_variance (eq_universe Σ) v u u'`, ctx_inst of
+   `args` at `u` and of `args'` at `u'`, `All2 up_shape args args'`,
+   `wf_sort s'`, `leq_sort (sort@[u]) s'`, `eq_sort (sort@[u']) s'`;
+   conclusion `tUp (ind_sort@[u]) s' (tInd i u args) =s tInd i u' args' :
+   tSort s'`). New: none. `up_shape` (1262) goes with it.
+2. `conv_Construct_irr` (1969): RETIRED. Without (1) its two sides cannot
+   share a type, so it is a dead rule (rule: dead cumulSpec0 rules are
+   removed); its content is `conv_upI_construct`.
+3. `type_UpI` (PCUICTyping.v 314): GENERALIZED. Old: declared,
+   `ind_cov = Some v`, consistent `u` and `u'`,
+   `cmp_universe_instance_cov Σ v u u'`, `t : tInd i u args`,
+   `ctx_inst typing Γ args (rev (ind_telescope u))`,
+   `tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s`; conclusion
+   `tUpI i u u' args t : tInd i u' (ind_up_args ..)`.
+   The variance test already lets an Irrelevant position move down
+   [checked: `cmp_universe_variance_cov` is `True` at Irrelevant]. But
+   the target parameters are COMPUTED by `ind_up_args`, which wraps a sort
+   entry `a` as `tUp s s' a` [checked, `up_entry` 1190]. A downward move at
+   a sort entry gives `tUp l2 l1 a` with `l1 < l2`, ill typed, so the last
+   premise fails: `cumulative_eq` needs exactly this (`eq@{u} (tUp Set u
+   bool)` to `eq@{Set} bool`, see 187.4). New: the node stores its target
+   arguments, `tUpI i u u' args args' t` (the annotated syntax stores what
+   the premises mention), with
+   `ctx_inst typing Γ args' (rev (ind_telescope u'))` and an entrywise
+   join premise `ind_move_args Σ Γ mdecl idecl u u' args args'`: at a sort
+   (or arity) entry with sorts `s` at `u` and `s'` at `u'`, the two lifts
+   to `Sort.sup s s'` are convertible
+   (`up_at T (sup s s') a =s up_at T' (sup s s') a' : tSort (sup s s')`);
+   at any other entry, `a =s a'` at the entry type at `u'`. Upward moves
+   satisfy it with `args' = ind_up_args .. args` (by `conv_up_up` and
+   `conv_up_refl`), so phase 2's computed target is a special case; the
+   join also covers composition (187.1) and the "common lower instance" of
+   118.2 pair 1. Alternative, smaller: keep `args` only and add a second
+   rule `type_DownI` at Irrelevant-only moves whose source entries are
+   syntactically `tUp s0 s a0`; rejected because composition then needs
+   a syntactic premise that conversion does not preserve.
+4. `conv_UpI` (1990): KEPT, instance tests tightened. Old: both sides typed
+   at `T`, `cmp_universe_instance_variance eq v u w` and `.. u' w'`, args
+   by `conv_ctx_inst` at `u`, `t =s t' : tInd i u args`. Under the
+   proposal both sides typed at one `T` already force `u'` and `w'` equal,
+   and `t`, `t'` at one type force `u` and `w` equal [reasoned, 187.1
+   common fact], so the variance comparison is equivalent to
+   `cmp_universe_instance (eq_universe Σ)`; state it so, plus `args'` by
+   `conv_ctx_inst` at `u'`.
+5. `conv_upI_refl` (2027): RESTRICTED. Old premise
+   `cmp_universe_instance_variance (eq_universe Σ) v u u'`. New
+   `cmp_universe_instance (eq_universe Σ) u u'` (and `args' =s args` comes
+   from typing). This is the change the proposal names.
+6. `conv_upI_upI` (2036): KEPT; texts gain `args'`, `args''`.
+7. `conv_upI_construct` (2004): KEPT; `ind_up_pars mdecl idecl u u' pars`
+   becomes `firstn npars args'` (the stored target); `ctor_up_fields`
+   unchanged.
+8. `conv_upI_case` (2015), `case_down_predicate`, `case_down_branches`:
+   KEPT; the inner `tUpI` of the predicate and branches gains the lifted
+   target arguments (`map (lift0 ..) args'`).
+9. `conv_iota_rel`, `conv_Case`, `conv_Ind`, `conv_Construct`, `conv_Proj`:
+   unchanged (all exact already [checked]). `conv_Case_var` (186.22) is
+   not added.
+10. `ind_var` (1101), `ind_movable` (1025) and the movability machinery of
+    phase 1 (notes 126, 158): RETIRED as typing notions. `ind_cov`
+    (1143) becomes the one gate. Whether every phase 1 movable block is
+    `ind_cov` [reasoned, not checked]: `cov_field_ok` is `field_ok ||
+    (sort field)`, so `ind_cov_movable` accepts every block `ind_movable`
+    accepts provided the parameter and index conditions are the same
+    (`movable_tel`, `other_entry`); to check in T0 by a lemma
+    `ind_movable_cov`.
+
+Open assumptions:
+- `DeepTypeCtorInjStatement`: the Definition text is unchanged; the
+  inductive `deep_type_ctor_agree` loses `dtca_Ind_irr`
+  (PCUICNormalInjectivity.v 104; old: declared, `ind_var = Some v`,
+  consistent `u`, `u'`, variance-eq instances, `ind_args_chain`,
+  `lift_pair (tInd i u args) (tInd i u' args') A B`). New: `dtca_Ind` only.
+  The meaning of the root changes (it becomes stronger, back to the
+  pre-phase-1 form).
+- `DeclarativeNeutralInjectivity` / `dna_case` (249): no change. The tree
+  text compares `puinst` by `cmp_universe_instance (eq_universe Σ)` and
+  the parameters by `conv_ctx_inst` along the left telescope, inside
+  `chain_predicate` (144) [checked]. 186.23 showed it false only in the
+  presence of `conv_up_Ind` plus `conv_upI_refl`; under the proposal it is
+  consistent again [reasoned]. The (a') edit of 186.22 is dropped.
+- `DeepNormalizationIn` (PCUICNormalCertificate.v 1166): Class text
+  unchanged [checked]; `deep_normal` constructors for `tUpI` gain the
+  stored `args'`.
+- `DeclarativeComparisonInjectivity`: no text change [reasoned].
+- Root statement texts: unchanged as Definitions; the inductives they
+  quote change (`deep_type_ctor_agree` loses a constructor, `tUpI` gains a
+  field).
+
+Masked erasure (182 (a'), `cov_mask`, 456 occurrences in
+PCUICErasureDeterminism.v, PCUICErasureNormalDeterminism.v,
+PCUICErasureSimulation.v [checked by grep]): NOT needed on normal forms
+[reasoned]. A deep normal form carries the instance its type fixes: a
+pushed constructor carries `u'`, a stuck match the scrutinee's own
+instance, a stuck `tUpI` on a neutral is erased to the neutral but then
+the two sides of a comparison have the same type, so the same source.
+`erasure_normal_determinism` and `nj_neutral` can be stated unmasked.
+What remains masked is on the TEMPLATE side (Template terms have no
+`tUpI`): at constructor heads and at the iota instance test, Irrelevant
+and Covariant positions are blended (a coerced and an uncoerced
+constructor of one PCUIC type erase to two instances).
+
+Checker definitions that change [reasoned unless marked]:
+- PCUIC safe checker: `neutral_metadata_agree`
+  (PCUICSafeConversionView.v 11829, 11840) compares instances exactly
+  [checked in 186.20], already right. Its `tUpI` cases gain `args'`.
+- Untyped checker: the movable chain case (notes 164, 165,
+  UntypedMovable{ArityJoin,Completeness,Constructors,Entries,Inductives}.v,
+  1247 lines [checked by wc]) is RETIRED: heads `tInd i u` and `tInd i u'`
+  compare instances exactly.
+- Template checker: the variance mask of note 160 at `tInd` heads is
+  RETIRED in conversion mode (both `Conv` and `Cumul` modes inside
+  conversion compare `tInd` instances exactly) and moves to the CHECK
+  step (the `Raise` of 187.4), where the inferred and expected heads may
+  differ at Irrelevant positions (any direction) and Covariant positions
+  (upward). Constructor heads and iota keep the blend.
+  `template_cov_mask`, `summary_covs` stay; the movable mask
+  (`template_movable_*`, 16 files [checked by grep]) is replaced by it.
+- Nested positivity size ranks for movable arguments
+  (PCUICNestedPositivityMovable{Ranks,WalkRanks}.v): retired with
+  `conv_up_Ind` [reasoned].
+
+### 187.4 Elaboration
+
+Rocq accepts `t : list@{0} nat` where `list@{1} nat` is expected with no
+change to `t`. MetaLean must insert `tUpI`, as `raise_lift`
+(safechecker/theories/pcuic-typechecker/PCUICRaiseLift.v 118) inserts
+`tUp`/`tUpA` [checked]: `raise_lift` turns a `Raise Σ Γ X A` into a term
+`t' = t` or `t' = up_at P b t` of type `A`, and
+`direct_check_correct` (TemplateDirectCheck.v ~470) uses it with the
+contract `trans t' = raw` [checked]. `trans (tUpI ..  t) = trans t`
+[checked, PCUICToTemplate.v 38].
+
+New elaboration lemma (needed for the Template checker's completeness and
+soundness): `Raise` (PCUICArityRaise.v 59; constructors `raise_chain`,
+`raise_sort`, `raise_prod`) gains
+`raise_ind X A i u u' args args' : Chain Σ Γ X (tInd i u args) ->
+ Chain Σ Γ (tInd i u' args') A -> ind_cov i = Some v ->
+ cmp_universe_instance_cov Σ v u u' -> ind_move_args .. args args' ->
+ Raise Γ X A`, and `raise_lift` gains the case `t' = tUpI i u u' args
+args' t`. The coercion is inserted at the check position, exactly where
+`tUp`/`tUpA` are inserted today (application arguments, declared types
+of definitions, let bodies, fixpoint bodies). The proof is the phase 2
+`type_UpI` case plus the Chain retyping already used [reasoned].
+
+What this does NOT cover [reasoned]: `raise_prod` relates DOMAINS by a
+Chain only (PCUICArityRaise.v 64 to 67 [checked]). A move at an
+Irrelevant position in a domain (contravariant) has no `tUpI` form
+without eta expansion, and eta expansion breaks `trans t' = raw`. Rocq
+accepts these by conversion. The same holds for type codes in invariant
+positions (`P (list@{0} nat)` vs `P (list@{1} nat)`).
+
+The accepted cases:
+- `stdlib_nat` (pipeline/Inputs.v 158): [probe] `f_equal_nat = f_equal
+  (A:=nat)`, a partial application, non polymorphic, declared type
+  `forall B (f : nat -> B) x y, x = y -> f x = f y`. Note 166 records
+  that it "uses eq at the instance of its own parameter sort and at Set":
+  the body's type has `eq@{u0} (tUp nat) x y` in the domain of `H`, the
+  declared type `eq@{Set} nat x y`. This is a DOMAIN move: under the
+  proposal `stdlib_nat` is REJECTED unless (a) the contract allows an eta
+  expanded elaboration `fun B f x y H => f_equal .. (tUpI eq [Set] [u0]
+  [nat;x;y] [tUp nat;x;y] H)` with `trans` taken up to eta, or (b) a
+  function coercion node (a `tUpA` acting on a domain) is added. Both are
+  new design. [reasoned; the instance placement is from note 166, not
+  re-quoted]
+- `cumulative_list` (`cumulative_id_list nat nil`): the result
+  `list@{u} (tUp nat)` is checked against the declared `list@{Set} nat`:
+  a codomain (head) Irrelevant move DOWN, at a sort parameter. Elaborates
+  as `tUpI list [u] [Set] [tUp nat] [nat] (..)`, which needs the stored
+  target of 187.3 (the computed `ind_up_args` would be `tUp u Set (tUp
+  nat)`, ill typed) [reasoned].
+- `cumulative_eq` (`cumulative_refl bool true : true = true`): same shape,
+  `eq@{u} (tUp bool) true true` down to `eq@{Set} bool true true`, at the
+  head. Elaborates with the stored target [reasoned].
+- `cumulative_block` (`cumulative_at_d X (cumulative_at_c X y)`, template
+  `cumulative_tree`, levels `c`, `d` with a common lower `e`): `y :
+  tree@{e} X` passed to `at_c` (up `e` to `c`), the result `tree@{c} (tUp
+  X)` passed to `at_d` (a move `c` to `d`, incomparable levels), the
+  result `tree@{d} ..` checked against the declared `tree@{e} X` (down).
+  All argument or head positions: three `tUpI`, the middle one between
+  incomparable levels, which the join premise of 187.3 allows (sup of the
+  two sorts) and a computed target does not [reasoned].
+- `typing` closure: the prefix accepted today (up to #441, first
+  rejection #442 is `noConfusion` on `True`, as reported by the
+  coordinator, not rechecked) includes the two moves of 119.5: #301
+  (`isok s`, `s : list@{max(Set,u0)} elt` at `list@{Set} (prod Level.t
+  nat)`, an argument position, downward) and `p7 bool true` (pair 2, a
+  head position, downward). Both elaborate with the stored target. Whether
+  the prefix contains a DOMAIN or code-level Irrelevant comparison is NOT
+  known: 119.5 only lists the first rejections at the time, and each
+  later acceptance was measured with the silent rule present. A rerun of
+  the acceptance measurement with exact `tInd` comparison in conversion
+  is needed (a checker change, not done here).
+
+### 187.5 Set model
+
+`interp (tUpI .. t) = interp t` (167.8). Validity of `type_UpI`
+[reasoned]: at Irrelevant positions the two node interpretations are
+EQUAL; this is the content of phase 1's `up_ind_sem` and
+`irr_agree_cmp_variance` (setmodel/theories/ModelSound.v [checked by
+grep: one file]), which validated `conv_up_Ind`; it is reused for the
+Irrelevant part, in either direction, and with the join premise (both
+interpretations equal the one at `sup`). At Covariant positions the
+inclusion argument of 167.8 / 148.7 stands. A mixed move factors as an
+Irrelevant equality followed by a Covariant inclusion. The `conv_up_Ind`
+case of the model is deleted. `irr_parametric` (the field retyping twin)
+is no longer needed for constructors, since no constructor is retyped.
+
+### 187.6 Size estimate [reasoned, from grep counts at b223adce5]
+
+- pcuic (spec, typing, induction principles, renaming, instantiation,
+  universe substitution, weakening, context conversion, completion,
+  CumulSize, OnFreeVars, ErasedRaise, IndCommutation, NormalForms,
+  NormalInjectivity): `conv_up_Ind` 42 occurrences in 19 files,
+  `conv_Construct_irr` 28 in 17, `ind_var` 165 in 39. Deleting cases is
+  mostly mechanical; `tUpI` gaining `args'` touches every `tUpI` site (140
+  files mention `tUpI` or `conv_Construct_irr`). Estimate: 2 to 4 kLoC
+  changed, about a third deleted. PCUICIndCommutation.v and the
+  `dtca_Ind_irr` half of PCUICNormalInjectivity.v are deleted outright.
+- Erasure determinism: the `cov_mask` layer (456 occurrences in 3 files)
+  can be removed; the unmasked statements of before 182 are reusable from
+  history. Net reduction.
+- Untyped checker: about 1.2 kLoC of UntypedMovable* retired; head
+  completeness gets simpler (exact `tInd`).
+- Template checker: the tInd mask in conversion is retired; a new
+  `raise_ind` path in the check step and `raise_lift` case (estimate
+  0.5 to 1 kLoC), plus completeness of the check step w.r.t. the new
+  Raise.
+- Set model: delete the `conv_up_Ind` case, add the Irrelevant half of
+  `type_UpI` reusing `up_ind_sem` (small).
+- Reusable: phase 2's `tUpI` rules, push lemmas, `upI_collapse`, the
+  critical pair, `raise_lift` structure, the set model's `up_ind_sem`,
+  `template_cov_mask`. Lost: the phase 1 movability theory (notes 118 to
+  166) except the variance data.
+- Unknown cost: the domain moves of 187.4 (eta or a function coercion
+  node), if the acceptance rerun shows they are needed.
+
+### 187.7 Comparison
+
+- Restriction (no `tUpI` on blocks whose variance has both Irrelevant and
+  Covariant positions) [reasoned]: does not by itself kill 186.23 or
+  186.7, whose block `B`/`I` has ONLY an Irrelevant position; those come
+  from `conv_upI_refl` at variance-equal instances and `conv_upI_case`
+  together with `conv_up_Ind`. It would have to be "no `tUpI` on blocks
+  with an Irrelevant position" plus `conv_upI_refl` at equal instances,
+  i.e. phase 1 and phase 2 on disjoint sets of blocks. That keeps Rocq's
+  silent conversion (domains, codes) for Irrelevant blocks and keeps the
+  masked statements and movability for them. A middle variant (keep
+  `conv_up_Ind`; `type_UpI` and `conv_upI_refl` compare Irrelevant
+  positions by equality) also seems to remove 186.23 (its first step
+  needs `conv_upI_refl` at `l1 ≠ l2`), but the masked erasure and the
+  phase 1 alignment (171 to 173) stay, and I have not searched it for
+  counterexamples.
+- Rocq / Timany and Sozeau (FSCD 2018, rules C-Ind, Ind-Eq,
+  Constr-Eq-L/R, recalled in note 171): cumulativity is silent subtyping
+  and Irrelevant levels are ignored by CONVERSION as well. The proposal
+  departs from both: it is complete for head and argument positions
+  (with elaboration), incomplete for domains and codes. Lean has no
+  cumulativity (explicit `ULift`), so the proposal is closer to the target
+  (rule: MetaLean targets Lean; inductive cumulativity is asked back as
+  explicit lifts).
+
+### 187.8 Recommendation
+
+Adopt the proposal, with two amendments, but only after one measurement:
+(i) `tUpI` stores its target arguments with the join premise of 187.3
+(otherwise `cumulative_eq`, `cumulative_list`, `cumulative_block` and
+#301 cannot be elaborated); (ii) the phase 1 code equation is retired
+entirely (187.2). Before any proof work, rerun the acceptance of
+`test_environments` and of the `typing` closure with the Template
+checker comparing `tInd` instances exactly in conversion and moving them
+only at the check step (a checker-only change), to count domain and
+code-level Irrelevant comparisons. If there are none beyond
+`stdlib_nat`, mark `stdlib_nat` as an expected rejection (as before note
+166) or elaborate it by eta with a relaxed contract; if there are many,
+the explicit design is incomplete in practice and the restriction of
+187.7 (phase 1 only for Irrelevant blocks, `tUpI` only for blocks with
+no Irrelevant position) is the fallback.
+
+Questions: (1) confirm retiring the phase 1 code equation (reverses
+116); (2) accept `tUpI` with stored target arguments; (3) what to do
+with contravariant (domain) Irrelevant moves: reject, eta with a relaxed
+`trans` contract, or a function coercion node.
