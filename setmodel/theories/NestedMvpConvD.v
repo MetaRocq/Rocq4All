@@ -127,9 +127,31 @@ Definition mvp_cv_upv (Γ : context) (s : Sort.t) (T B : term) : bool :=
   | _, _ => false
   end.
 
+(** Universe-instance change with both arguments lifted (run 45, step
+    (d)): [tInd i u args] against [tInd i u' args'] where an argument is
+    [tUp s s' A] on the left and [tUp s s3 A] on the right.  The left type
+    is first moved to the middle type [tInd i u' (map2 mvp_reshape args
+    args')] by [conv_up_Ind] ([mvp_cv_upind]: each differing argument is
+    lifted once more, [tUp s' s3 (tUp s s' A)]), the middle type is typed
+    by the checker, and the stacked lifts are collapsed by [mvp_ycv]
+    ([conv_up_up]). *)
+Definition mvp_reshape (a b : term) : term :=
+  if a == b then a else match a, b with tUp s s' _, tUp _ s3 _ => tUp s' s3 a | _, _ => b end.
+
+Definition mvp_cv_upw (Γ : context) (s : Sort.t) (T B : term) : bool :=
+  match T, B with
+  | tInd i u args, tInd i' u' args' =>
+    let mid := tInd i' u' (map2 mvp_reshape args args') in
+    if mvp_cv_upind lk oki Γ s T mid then
+      (if mvp_check_app lk oki Γ mid (tSort s) then mvp_ycv mid Γ (tSort s) B else false)
+    else false
+  | _, _ => false
+  end.
+
 Definition mvp_cv_d2s (Γ : context) (s : Sort.t) (T B : term) : bool :=
   if mvp_ycv T Γ (tSort s) B then true else
-  if mvp_cv_upind_r Γ s T B then true else mvp_cv_upv Γ s T B.
+  if mvp_cv_upind_r Γ s T B then true else
+  if mvp_cv_upv Γ s T B then true else mvp_cv_upw Γ s T B.
 
 (** One unfolding of the inferred type. *)
 Definition mvp_cv_d2l (decls : global_declarations) (Γ : context) (s : Sort.t) (T B : term) : bool :=
@@ -360,6 +382,39 @@ Proof.
   exact (type_Conv _ _ _ _ _ _ t0 tm c).
 Qed.
 
+Lemma mvp_reshape_wf args : forall args', forallb (wf_universes Σ) args -> forallb (wf_universes Σ) args' ->
+  forallb (wf_universes Σ) (map2 mvp_reshape args args').
+Proof.
+  induction args as [|a args IH]; intros [|a' args']; cbn; try (intros; reflexivity).
+  move=> /andP [h hs] /andP [h' hs']. apply/andP; split; [|exact (IH _ hs hs')].
+  rewrite /mvp_reshape. destruct (a == a'); [exact h|].
+  destruct a; try exact h'. destruct a'; try exact h'.
+  cbn in h, h' |- *.
+  move/andP: h => [/andP [h1 h2] h3]. move/andP: h' => [/andP [h4 h5] h6].
+  rewrite h1 h2 h3 h5. reflexivity.
+Qed.
+
+Lemma mvp_cv_upw_sound : mvp_cv_sound Σ mvp_cv_upw.
+Proof.
+  intros Γ s T B. rewrite /mvp_cv_upw.
+  move=> h hw t t0 tB.
+  destruct T as [| | | | | | | | | |i u args| | | | | | |]; try discriminate.
+  destruct B as [| | | | | | | | | |i' u' args'| | | | | | |]; try discriminate.
+  cbv zeta in h.
+  destruct (mvp_cv_upind lk oki Γ s _ _) eqn:hi; [|discriminate].
+  destruct (mvp_check_app lk oki Γ _ (tSort s)) eqn:hc; [|discriminate].
+  pose proof (andb_prop _ _ (typing_wf_universes wfΣ t0)) as [_ hu0].
+  pose proof (andb_prop _ _ (typing_wf_universes wfΣ tB)) as [hub _].
+  have hum : wf_universes Σ (tInd i' u' (map2 mvp_reshape args args')).
+  { cbn in hu0, hub |- *. move/andP: hu0 => [_ hua]. move/andP: hub => [hui hua']. rewrite hui.
+    exact (mvp_reshape_wf args args' hua hua'). }
+  have tm := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ _ _ hc hw hum.
+  have t1 : Σ ;;; Γ |- t : tInd i' u' (map2 mvp_reshape args args').
+  { refine (mvp_cv_upind_sound lk oki Σ wfΣ hlk hoki Γ s _ _ hi hw t t0 tm). }
+  destruct (mvp_ycv_sound _ Γ _ _ h hw hum hub) as [e|c]; [rewrite -e; exact t1|].
+  exact (type_Conv _ _ _ _ _ _ t1 tB c).
+Qed.
+
 Lemma mvp_cv_d2s_sound : mvp_cv_sound Σ mvp_cv_d2s.
 Proof.
   intros Γ s T B. rewrite /mvp_cv_d2s.
@@ -371,7 +426,9 @@ Proof.
     exact (type_Conv _ _ _ _ _ _ t0 tB c). }
   destruct (mvp_cv_upind_r Γ s T B) eqn:hr.
   { intros _. exact (mvp_cv_upind_r_sound Γ s T B hr). }
-  exact (mvp_cv_upv_sound Γ s T B).
+  destruct (mvp_cv_upv Γ s T B) eqn:hv.
+  { intros _. exact (mvp_cv_upv_sound Γ s T B hv). }
+  exact (mvp_cv_upw_sound Γ s T B).
 Qed.
 
 Lemma mvp_cv_d2l_sound decls : mvp_cv_sound Σ (mvp_cv_d2l decls).

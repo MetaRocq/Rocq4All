@@ -164,4 +164,57 @@ Module ModelNestedCvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
     map r45_V3 [r45_lead (r45_cst_ "xi"); r45_lead idx_zero; r45_lead (r45_cst_ "xil"); r45_lead (r45_cst_ "xia")] =
     [(true, false); (true, true); (false, false); (false, false)].
   Proof. vm_cast_no_check (@eq_refl _ [(true, false); (true, true); (false, false); (false, false)]). Qed.
+  (** Open key arguments at the late oracle (run 45, step (d), same
+      switch [mvp_dx]): a key argument that mentions a captured variable
+      and is refused by [mvp_clamn_arg_ib] is checked by
+      [mvp_open_arg_db], the run 35 check [mvp_open_arg_ib] at the oracle
+      [mvp_copy_dv] ([mvp_cv_d2], which now ends with the entry
+      [mvp_cv_upw]: an instance lift whose arguments are lifted
+      accordingly, [I@{u} (Up s s' a)] against [I@{u'} (Up s s3 a)]).
+      [r45_oblk sX X F] is [T := leaf | node (n : X) (c : F n)] and the
+      containers are [cbA (x : polybox@{Set} nat) (B : Type1)] and
+      [cbW (x : polybox@{2} (Up 0 2 nat)) (B : Type1)]; the key is
+      [up_pair (cb n (Up nat)) T], so [n] is checked against the type of
+      [x].  Accepted now, refused by the frozen gate: O1
+      ([n : polybox@{1} (Up 0 1 nat)] in [cbA], the reversed lift of step
+      (c)) and O2 (the same [n] in [cbW], the new entry).  Accepted by
+      both: O0 ([n : polybox@{Set} nat] in [cbA]).  Refused: M1 and M2
+      ([n : polybox@{1} (Up 0 1 (list nat))] in [cbW], [cbA]) and M3
+      ([n : Up nat] in [cbW]). *)
+  Definition r45_ut2 : Universe.t := match e4_type2 with sType u => u | _ => r45_ut1 end.
+  Definition r45_s2p : sort := subst_instance_sort [r45_ut2] nmc_us.
+  Definition r45_cb_block (nm : kername) (s : sort) (ty : term) := nested_declaration_block nm Monomorphic_ctx
+    [{| nb_name := nm_name; nb_sort := s; nb_type := ty |}; up_param]
+    [{| nbv_name := "cb"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type1;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("mkc", ncv_argument nm_name Sort.type1 Sort.type1 (nfv_constant (tRel 0))
+          (ncv_result [tRel 2; tRel 1]))] |}] [].
+  Definition r45_cbA_name := r45_kn_ "cbA".
+  Definition r45_cbW_name := r45_kn_ "cbW".
+  Definition r45_env4 :=
+    (r45_cbW_name, InductiveDecl (r45_cb_block r45_cbW_name r45_s2p (r45_pb r45_ut2 (tUp Sort.type0 r45_s2p nmc_nat)))) ::
+    (r45_cbA_name, InductiveDecl (r45_cb_block r45_cbA_name r45_s0p (r45_pb nmc_uset nmc_nat))) :: r45_env2.
+  Definition r45_E4 md := (nm_source, InductiveDecl md) :: r45_env4.
+  Definition r45_cb (nm : kername) x a := tInd (mkInd nm 0) [] [x; a].
+  Definition r45_oblk (sX : sort) (X : term) (F : term -> term) := nested_declaration_block nm_source Monomorphic_ctx []
+    [{| nbv_name := "T"; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type1;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("leaf", ncv_result []);
+          ("node", ncv_argument nm_name sX Sort.type1 (nfv_constant X)
+             (ncv_argument nm_name Sort.type1 Sort.type1 (nfv_constant (F (tRel 0))) (ncv_result [])))] |}] [].
+  Definition r45_okey (nm : kername) := fun n => up_pair (r45_cb nm n up_nat) r32_tree.
+  Definition r45_X1 := r45_pb r45_ut1 r45_upnat.
+  Definition r45_XL := r45_pb r45_ut1 (tUp Sort.type0 Sort.type1 r45_lnat).
+  Definition r45_O1 := r45_oblk r45_s1p r45_X1 (r45_okey r45_cbA_name).
+  Definition r45_O2 := r45_oblk r45_s1p r45_X1 (r45_okey r45_cbW_name).
+  Definition r45_O0 := r45_oblk r45_s0p (r45_pb nmc_uset nmc_nat) (r45_okey r45_cbA_name).
+  Definition r45_M1 := r45_oblk r45_s1p r45_XL (r45_okey r45_cbW_name).
+  Definition r45_M2 := r45_oblk r45_s1p r45_XL (r45_okey r45_cbA_name).
+  Definition r45_M3 := r45_oblk Sort.type1 up_nat (r45_okey r45_cbW_name).
+  Definition r45_V4 md := (E.mvp_env_okb_n (orc := up_orc) [] (r45_E4 md), E.mvp_env_okb_n_r45a (orc := up_orc) [] (r45_E4 md)).
+  Example r45_open_d2 :
+    (map r45_V4 [r45_O1; r45_O2; r45_O0],
+     map (fun md => E.mvp_env_okb_n (orc := up_orc) [] (r45_E4 md)) [r45_M1; r45_M2; r45_M3]) =
+    ([(true, false); (true, false); (true, true)], [false; false; false]).
+  Proof. vm_cast_no_check (@eq_refl _ ([(true, false); (true, false); (true, true)], [false; false; false])). Qed.
 End ModelNestedCvTests.
