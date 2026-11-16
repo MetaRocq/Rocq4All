@@ -19028,3 +19028,81 @@ is consistent with it, and in `hCovCase` the instance premise of
 in that section). This argument is on paper, not in Rocq.
 
 What (a') does not settle: the parameters and contexts. See 186.23.
+
+### 186.23 Option (a') settles the instance but not the parameters: `dna_case` and `deep_normal_comparison_complete` stay false (open)
+Stopped before any Rocq change, under the STOP conditions "a checker root
+statement text must change" and "another open assumption must change".
+Found on paper from the rule texts while checking 186.22 against the
+examples of 186.9 and 186.11; not checked in Rocq.
+
+The pair. The Box block of 186.9, without fields so that the branches
+play no role: `B@{l} (A : Type@{l}) : Type@{l} := c1 | c2`, variance
+`[Irrelevant]`. It passes `irrelevant_variance_ok` (`PCUICAst.v` 1014:
+parameter types and the sort may mention Irrelevant levels, only let
+bodies, constructor arguments, indices and projections may not) and is
+`ind_cov` (`movable_tel`: a sort entry is movable; no projections, no
+indices). Levels `l1 < l2`; `Γ = [A : Type@{l1}; x : B@{l1} A]`;
+`pL = ([l1], [A])`, `pR = ([l2], [tUp A])` with
+`tUp A := tUp (Type l1) (Type l2) A`, constant return `nat`, branches
+`brs` constant.
+- `x : B@{l2} (tUp A)`: `type_Raise` then `conv_up_Ind` (instances
+  compared by `cmp_universe_instance_variance (eq_universe Σ)`, True at
+  the Irrelevant position; `Type l1 <= Type l2`).
+- `tCase ci pR x brs ≡ tCase ci pR (tUpI B [l1] [l2] [A] x) brs` by
+  `conv_Case` with `conv_upI_refl` (and `conv_Sym`) on the scrutinee,
+  then `≡ tCase ci pL x brs` by `conv_upI_case`: `case_down_predicate`
+  sets `pparams := [A]`, `puinst := [l1]`, and the return is constant;
+  no field, so the down branches are `brs`.
+So the two matches are convertible at `nat` with EXISTING rules, and
+both are deep normal (`dn_neutral_case`; its test `normal_form_eqb nI
+nTc` holds through `el_args`/`el_gen` and the masked node instance, as
+186.9 found). They differ at an Irrelevant level of the instance, which
+(a') now accepts, but also at:
+- the parameters: `A` against `tUp A`. The new `dna_case` (186.22 item 2)
+  keeps the first component of `chain_predicate`, `conv_ctx_inst` of the
+  parameters along the LEFT telescope (`A : Type l1`), and `tUp A` has
+  type `Type l2` only, so `A ≡ tUp A : Type l1` does not hold. The text
+  of `DeclarativeNeutralInjectivity` (`dna_case`) is false on this pair
+  under (a') as approved.
+- the normal forms: `nparams` is the form of `A` against the form of
+  `tUp A` (`nfRel` against `nfUp`), and `nctx` stores the scrutinee
+  binder at `decl_sort = Type l1` against `Type l2` (186.11). The
+  stored instance mask of 186.22 item 3 does not touch these, and
+  `nf_eqb_gen` compares them exactly outside `cvs` blocks, so
+  `deep_normal_comparison_complete` (`PCUICNormalComplete.v` 5561) and
+  every checker root proved from it (almost-untyped, nested positivity)
+  stay false in environments with such a block. The two checkers of
+  186.22 item 4 compare the parameters by conversion along the left
+  telescope too, so their completeness fails on the same pair.
+
+The relaxed comparison `nf_eqb_gen cvs` of 186.14 already ignores
+`nparams` and `nctx`, which is why the pair is no problem for ENDet;
+it is a problem only for the roots stated with the exact comparison.
+
+Options:
+(1) Extend the stored mask of 186.22 item 3 to the whole header of a
+    match on an `ind_cov` block: `nfCase` stores `nfNil` for the
+    parameters, the predicate context and the branch contexts (what
+    `nf_eqb_gen cvs` ignores today), and `dna_case` at an `ind_cov`
+    block drops the parameter and context components of
+    `chain_predicate` (keeping the (a') instance, the return Chain, the
+    scrutinee and the branch bodies). The exact comparison then agrees
+    with the relaxed one on these blocks, the `CovSelect` plumbing of
+    186.16 may become unnecessary, and the soundness of the exact
+    comparison at such matches needs the `hCovCase` argument, which is
+    where 186.13 found a proof cycle (typing of the down case needs
+    hComp). Changes the text of `DeclarativeNeutralInjectivity` beyond
+    186.22 and the content of `nfCase`.
+(2) Keep (a') as approved and weaken `DeclarativeNeutralInjectivity`
+    and the completeness roots at `ind_cov` blocks whose parameter types
+    or sort mention an Irrelevant level.
+(3) Strengthen `irrelevant_variance_ok` so parameter types, index types
+    and the sort may not mention Irrelevant levels; then the parameters
+    of the two nodes of `conv_up_Ind` have the same types. Not checked:
+    whether `up_shape` still lets the parameters differ by a lift at a
+    sort entry whose level is not Irrelevant (a Covariant lift is
+    excluded by the instance equality, so I expect not), and which
+    existing declarations (Rocq's template polymorphic inductives) this
+    rejects.
+Question: which option? Nothing of 186.22 is applied until this is
+ruled, since the rule, `dna_case` and the normal forms all depend on it.
