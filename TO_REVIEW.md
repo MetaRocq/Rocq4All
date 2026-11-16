@@ -18371,7 +18371,8 @@ Consumers of `erasure_normal_determinism` (five uses, four files):
 `PCUICRaiseJoin.v` does not use `erasure_normal_determinism` (it only
 imports the file).
 
-### 186.15 Option 3 does not remove the covariant soundness obligation of 186.13 (open, 2026-11-16)
+### 186.15 Option 3 does not remove the covariant soundness obligation of 186.13 (RULED 2026-11-16: option a)
+Ruling (user, 2026-11-16): "go with (a)"
 The ruling on 186.13 was applied as far as the revert (186.13) and the
 design (186.14); no ENDet code changed. The check of the consumers asked
 for with the ruling stops here: none can be repaired by the weaker clause
