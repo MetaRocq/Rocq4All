@@ -2912,22 +2912,46 @@ Qed.
 Definition mvp_late_cv (Σ : global_declarations) (kn : kername) (md : mutual_inductive_body)
   : context -> Sort.t -> term -> term -> bool := mvp_cv_d2 (mvp_ext_lookup Σ kn md) mvp_poly_inst Σ.
 
-(** The order check with the late check behind the switch [dx]: [cvl] is
-    the oracle of the late check, [cv] the oracle of the lead check. *)
+Lemma mvp_gate_cv_late Σ kn md Γ s T B : mvp_gate_cv Σ kn md Γ s T B -> mvp_late_cv Σ kn md Γ s T B.
+Proof. rewrite /mvp_late_cv /mvp_cv_d2 /mvp_gate_cv. by move=> ->. Qed.
+
+(** The lead check behind the switch [dx]: the former check at the oracle
+    [cv], and, when it refuses and [dx] is on, the same check at the
+    oracle [cvl] of the late check. *)
+Definition mvp_orig_lead_dvb (dx : bool) (cvl cv : context -> Sort.t -> term -> term -> bool) Σ kn target md : bool :=
+  if mvp_orig_lead_cvb cv Σ kn target md then true
+  else if dx then mvp_orig_lead_cvb cvl Σ kn target md else false.
+
+Lemma mvp_orig_lead_dvb_late dx (cvl cv : context -> Sort.t -> term -> term -> bool)
+  (hcv : forall Γ s T B, cv Γ s T B -> cvl Γ s T B) Σ kn target md :
+  mvp_orig_lead_dvb dx cvl cv Σ kn target md -> mvp_orig_lead_cvb cvl Σ kn target md.
+Proof.
+  rewrite /mvp_orig_lead_dvb. destruct (mvp_orig_lead_cvb cv Σ kn target md) eqn:e.
+  - intros _. exact (mvp_orig_lead_cvb_mono cv cvl hcv _ _ _ _ e).
+  - destruct dx; [exact id|discriminate].
+Qed.
+
+(** The order check with the late check and the lead check behind the
+    switch [dx]: [cvl] is the oracle of the late check (and of the second
+    lead alternative), [cv] the former oracle of the lead check. *)
 Definition mvp_order_dvb (dx : bool) (cvl cv : context -> Sort.t -> term -> term -> bool) Σ kn target md : bool :=
-  mvp_late_okb_d dx cvl Σ kn target md && mvp_containers_orderb Σ kn target md && mvp_orig_lead_cvb cv Σ kn target md.
+  mvp_late_okb_d dx cvl Σ kn target md && mvp_containers_orderb Σ kn target md && mvp_orig_lead_dvb dx cvl cv Σ kn target md.
 
 Lemma mvp_order_dvb_of_cvb dx cvl cv Σ kn target md : mvp_order_cvb cv Σ kn target md -> mvp_order_dvb dx cvl cv Σ kn target md.
 Proof.
-  rewrite /mvp_order_cvb /mvp_order_dvb. move=> /andP [/andP [h -> ] ->]. by rewrite (mvp_late_okb_d_of_old dx cvl _ _ _ _ h).
+  rewrite /mvp_order_cvb /mvp_order_dvb /mvp_orig_lead_dvb. move=> /andP [/andP [h -> ] ->]. by rewrite (mvp_late_okb_d_of_old dx cvl _ _ _ _ h).
 Qed.
 
 Lemma mvp_order_dvb_off cvl cv Σ kn target md : mvp_order_dvb false cvl cv Σ kn target md = mvp_order_cvb cv Σ kn target md.
-Proof. by rewrite /mvp_order_cvb /mvp_order_dvb mvp_late_okb_d_off. Qed.
+Proof.
+  rewrite /mvp_order_cvb /mvp_order_dvb /mvp_orig_lead_dvb mvp_late_okb_d_off.
+  by destruct (mvp_orig_lead_cvb cv Σ kn target md).
+Qed.
 
 Lemma mvp_order_dvb_on cvl cv Σ kn target md : mvp_order_dvb false cvl cv Σ kn target md -> mvp_order_dvb true cvl cv Σ kn target md.
 Proof.
-  rewrite /mvp_order_dvb. move=> /andP [/andP [h -> ] ->]. by rewrite (mvp_late_okb_d_on cvl _ _ _ _ h).
+  rewrite /mvp_order_dvb /mvp_orig_lead_dvb. move=> /andP [/andP [h -> ] h2]. rewrite (mvp_late_okb_d_on cvl _ _ _ _ h) /=.
+  by destruct (mvp_orig_lead_cvb cv Σ kn target md).
 Qed.
 
 Definition mvp_order_capb Σ kn target md : bool :=

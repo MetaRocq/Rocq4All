@@ -178,7 +178,7 @@ Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_late_fieldsb_d ?(m
 Lemma mvp_late_okb_d_kxr : mvp_late_okb_d (hxf := h1) = mvp_late_okb_d (hxf := h2).
 Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_late_okb_d ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?mvp_late_fieldsb_d_kxr. reflexivity. Qed.
 Lemma mvp_order_dvb_kxr : mvp_order_dvb (hxf := h1) = mvp_order_dvb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_order_dvb ?mvp_late_okb_d_kxr ?mvp_containers_orderb_kxr ?mvp_orig_lead_cvb_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_order_dvb /mvp_orig_lead_dvb ?mvp_late_okb_d_kxr ?mvp_containers_orderb_kxr ?mvp_orig_lead_cvb_kxr. reflexivity. Qed.
 Lemma mvp_order_capb_kxr (edx : @NestedMvpIContainer.mvp_dx h1 = @NestedMvpIContainer.mvp_dx h2) :
   mvp_order_capb (orc := orc) (hxf := h1) = mvp_order_capb (orc := orc) (hxf := h2).
 Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_order_capb ?mvp_order_dvb_kxr edx. reflexivity. Qed.

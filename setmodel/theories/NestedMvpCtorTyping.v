@@ -3744,7 +3744,7 @@ Lemma orig_index_inst (wfΣt : wf Σt.1) (Γ0 Ξr : context) idx b0 bc :
   nth_error cmd.(ind_bodies) b0 = Some bc ->
   mvp_copy_ix_wb mvp_wx (mvp_copy_cv D) ue D k bc ->
   forallb (mvp_lower_okb #|Ξr|) idx ->
-  mvp_inst_check_cvi (mvp_ext_lookup D kn md) mvp_poly_inst (mvp_gate_cv D kn md) (md.(ind_params) ,,, Γ0)
+  mvp_inst_check_cvi (mvp_ext_lookup D kn md) mvp_poly_inst (mvp_late_cv D kn md) (md.(ind_params) ,,, Γ0)
     (map (mvp_lower #|Ξr|) idx) (List.rev (mvp_key_indices k bc)) ->
   wf_local Σs (md.(ind_params) ,,, Γ0) ->
   forallb (wf_universes Σs) idx ->
@@ -3766,7 +3766,7 @@ Proof.
   have huΔ : forallb (fun d => wf_universes Σs d.(decl_type)) (List.rev (mvp_key_indices k bc))
     by rewrite forallb_rev; exact (wf_local_decl_universes Σs mvp_wf_source _ hwis).
   pose proof (mvp_inst_check_cvi_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) _
-    (mvp_cv_ext_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) D)
+    mvp_late_cv_sound
     _ _ _ hck hwl hu' huΔ) as ci.
   have ci1 := rename_ctx_inst sw (fun Γ t T => lift_typing typing Σs Γ (TermTyp t T))
       (fun Γ t T => lift_typing typing Σt Γ (TermTyp t T)) _ (nested_map_context sw (md.(ind_params) ,,, Γ0)) _ _
@@ -3806,7 +3806,7 @@ Lemma orig_occ_typed (wfΣt : wf Σt.1) (A : context) g Ξ1 d Ξ2 ind bc Ξc Ξr
   mvp_occurrence D kn target md g #|Ξ1| d.(decl_type) = Some (ind, k) ->
   nth_error cmd.(ind_bodies) ind.(inductive_ind) = Some bc -> subst_instance k.1.2 bc.(ind_sort) = d.(decl_sort) ->
   mvp_copy_ix_wb mvp_wx (mvp_copy_cv D) ue D k bc ->
-  mvp_orig_inst_cvb (mvp_gate_cv D kn md) D kn md (md.(ind_params) ,,, List.rev (firstn g A)) (#|Ξ1| - g) k d.(decl_type) ->
+  mvp_orig_inst_cvb (mvp_late_cv D kn md) D kn md (md.(ind_params) ,,, List.rev (firstn g A)) (#|Ξ1| - g) k d.(decl_type) ->
   #|Ξc| = #|Ξ1| -> Ξc = Ξr ++ nested_map_context sw (List.rev (firstn g A)) -> wf_local Σt (md.(ind_params) ,,, Ξc) ->
   Σt ;;; md.(ind_params) ,,, Ξc |- nested_field_target target uabs o (mvp_original_field D kn target md g #|Ξ1| d.(decl_type)) :
     tSort (mvp_key_sort D kn target md k cmd d.(decl_sort)).
@@ -4904,7 +4904,8 @@ Proof.
     have hcixb := mvp_copy_indices_wb_spec _ _ _ D k cmd hcix _ _ hbc.
     have hbd : d.(decl_body) = None. { apply hbody. rewrite eA. apply in_or_app. right. now left. }
     pose proof (sorts_local_ctx_nth _ _ _ _ _ hcargs Ξ1 d Ξ2 eA hbd) as [_ [s' [hty [[es _]]]]]. cbn in es, hty. subst s'.
-    have hinst := mvp_orig_lead_cvb_spec _ D kn target md (proj2 (andb_prop _ _ hord)) b c hbI hcI #|Ξ1| d (ind, k) hn ho.
+    have hinst := mvp_orig_lead_cvb_spec _ D kn target md
+      (mvp_orig_lead_dvb_late _ _ _ (mvp_gate_cv_late D kn md) _ _ _ _ (proj2 (andb_prop _ _ hord))) b c hbI hcI #|Ξ1| d (ind, k) hn ho.
     have hceq := proj2 (mvp_caps_okb_spec D kn target md b c #|Ξ1| d ind k hcaps hbI hcI hn ho).
     have hcap : forall j0, In j0 (mvp_occ_captures D #|Ξ1| d.(decl_type)) -> j0 < #|Ξ1| /\
       exists e, nth_error Ξ1 (#|Ξ1| - S j0) = Some e /\

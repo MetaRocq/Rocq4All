@@ -147,4 +147,21 @@ Module ModelNestedCvTests (Import Z : IZFU) (Import C : ChoiceOp Z).
      [false; false; false; false]).
   Proof. vm_cast_no_check (@eq_refl _ ([(true, false); (true, false); (true, false); (true, false); (true, false); (true, false); (true, true)],
      [false; false; false; false])). Qed.
+  (** The lead check at the late oracle (run 45, same switch [mvp_dx]):
+      the index instance of a container occurrence is checked against the
+      index telescope of the container up to [mvp_cv_d2] when the former
+      oracle refuses.  [r45_lead e] is
+      [Tree := leaf | node (v : vec Tree e)] with [vec (A) : nat -> Type0].
+      Accepted now, refused by the frozen gate: L1 [e := xi],
+      [xi : idc nat].  Accepted by both: L0 [e := 0].  Refused: [xil]
+      ([idc (list nat)]) and [xia] ([idax nat], no body). *)
+  Definition r45_env3 := List.app (firstn 1 cvl_env) r45_env2.
+  Definition r45_E3 md := (nm_source, InductiveDecl md) :: r45_env3.
+  Definition r45_lead (e : term) := allv_tree
+    (idx_arg (nfv_constant (tInd (mkInd cvl_vec 0) [] [nrs_tree; e])) (ncv_result [])).
+  Definition r45_V3 md := (E.mvp_env_okb_n (orc := up_orc) [] (r45_E3 md), E.mvp_env_okb_n_r45a (orc := up_orc) [] (r45_E3 md)).
+  Example r45_lead_d2 :
+    map r45_V3 [r45_lead (r45_cst_ "xi"); r45_lead idx_zero; r45_lead (r45_cst_ "xil"); r45_lead (r45_cst_ "xia")] =
+    [(true, false); (true, true); (false, false); (false, false)].
+  Proof. vm_cast_no_check (@eq_refl _ [(true, false); (true, true); (false, false); (false, false)]). Qed.
 End ModelNestedCvTests.
