@@ -18485,7 +18485,8 @@ so that the exact comparison is the instance `fun _ => false` and no
 consumer of the exact soundness moves. Not done: the discharge of
 `hCovCase`, see 186.17.
 
-### 186.17 The covariant stuck-match case of option (a) needs a new conversion rule (open)
+### 186.17 The covariant stuck-match case of option (a) needs a new conversion rule (RULED 2026-11-16: route a)
+Ruling (user, 2026-11-16): "(a)"
 Found while preparing the discharge of `hCovCase` (186.16). Stopped as
 asked: the case cannot be proved with the existing rules, and the
 irrelevant-position subcase conflicts with the text of an open assumption.
@@ -18547,3 +18548,174 @@ Options:
     removes these pairs from the normal derivations instead of relating
     them.
 Question: which route? The plumbing of 186.16 serves (a) and (b) as is.
+
+### 186.18 The variance match rule and the variance clause of `dna_case` (decided, to review, 2026-11-16)
+Design of the ruling on 186.17 (route a). Nothing below is applied in
+Rocq: the check (3) of this note stopped the work, see 186.19.
+
+New rule (`PCUICCumulativitySpec.v`, constructor of `convSpec0` placed
+after `conv_upI_upI`):
+
+    | conv_Case_var : forall ci p p' ps ps' c c' brs brs' typs indices
+        indices' mdecl idecl v,
+        let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+        let ptm := case_motive predctx p in
+        let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
+        let ptm' := case_motive predctx' p' in
+        declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+        cmp_universe_instance_cov Σ v p.(puinst) p'.(puinst) ->
+        eq_sort Σ ps ps' ->
+        typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
+        case_side_conditions (..) typing Σ Γ ci p ps mdecl idecl indices predctx ->
+        case_branch_typing (..) typing Σ Γ ci p ps mdecl idecl ptm brs ->
+        typing Σ Γ (case_type predctx p indices c) (tSort ps) ->
+        typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps') ->
+        case_side_conditions (..) typing Σ Γ ci p' ps' mdecl idecl indices' predctx' ->
+        case_branch_typing (..) typing Σ Γ ci p' ps' mdecl idecl ptm' brs' ->
+        conv_predicate (fun Γ t u A => Σ ;;; Γ ⊢ t =s u : A)
+          (fun _ _ => True) Γ p p'
+          (List.rev (ind_telescope mdecl idecl p.(puinst))) ps ->
+        Σ ;;; Γ ⊢ c =s c' : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices) ->
+        conv_branches (fun Γ t u A => Σ ;;; Γ ⊢ t =s u : A) Γ p brs brs' typs ->
+        typing Σ Γ (tCase ci p' c' brs') (case_type predctx p indices c) ->
+        Σ ;;; Γ ⊢ tCase ci p c brs =s tCase ci p' c' brs'
+          : case_type predctx p indices c
+
+It is `conv_Case` premise for premise (both sides typed by the same
+premises, `mirror type_Case`), except that the instance comparison of
+`conv_predicate` is switched off (`fun _ _ => True`) and replaced by the
+block's variance: `cmp_universe_instance_cov Σ v` (PCUICCumulativitySpec.v
+1158) is True at Irrelevant, `leq_universe` at Covariant and
+`eq_universe` at Invariant positions, the comparison `type_UpI` already
+uses, in the direction of the coercion (left instance below the right
+one; `conv_Sym` gives the other direction). The stored instance is
+compared, not forced. The block condition is `ind_cov .. = Some v`, as
+for `type_UpI` and every phase 2 rule; the blocks `cvs` may select are
+meant to be among these.
+
+Decision taken (to review): the parameters, the indices, the predicate
+context and the branch contexts are compared as in `conv_Case` (along
+the left telescope, in the left contexts), not dropped as the relaxed
+normal comparison `nf_eqb_gen` drops them. Reasons: the conversion is a
+judgment in one context, so a premise that relates the right return or a
+right branch can only be stated in the left contexts; dropping the
+parameter comparison would refute the first component of the
+`chain_predicate` of `dna_case`, which the ruling keeps; and Rocq
+(182.5) compares the parameters by conversion too. The cost: at a
+Covariant position where the instances really differ, the left-context
+premises are ill typed unless the two telescopes agree, so the rule
+does not fire there. I expect no such pair in one context (the scrutinee
+`c'` has both `tInd ci uL ..` and `tInd ci uR ..`, so unicity of typing
+gives a Chain between them, and the only rules relating two nodes of one
+block, `conv_Ind` and `conv_up_Ind`, compare Covariant positions by
+equality), but this is an argument through `DeepTypeCtorInjStatement`,
+not a proof. `hCovCase` would then have to recover the parameter and
+context comparisons from typing, since `nf_eqb_gen` does not provide
+them.
+
+`dna_case` (PCUICNormalInjectivity.v 249) and `chain_predicate` (144).
+OLD:
+
+    Definition chain_predicate Σ Γ p p' ptel :=
+      conv_ctx_inst (..) Γ (p.(pparams) ++ p.(pindices))
+        (p'.(pparams) ++ p'.(pindices)) ptel ×
+      Box (cmp_universe_instance (eq_universe Σ) p.(puinst) p'.(puinst)) ×
+      eq_context_upto_names p.(pcontext) p'.(pcontext) ×
+      Chain Σ (Γ ,,, inst_case_predicate_context p) p.(preturn) p'.(preturn).
+
+    | dna_case ci p p' c c' brs brs' typs indices mdecl idecl :
+        declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        relevance_of_sort p.(psort) = relevance_of_sort p'.(psort) ->
+        chain_predicate Σ Γ p p' (List.rev (ind_telescope mdecl idecl p.(puinst))) ->
+        convSpec0 typing Σ Γ c c' (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+        conv_branches (..) Γ p brs brs' typs ->
+        declarative_neutral_agree Σ Γ (tCase ci p c brs) (tCase ci p' c' brs')
+
+NEW: `chain_predicate` takes the instance comparison as a parameter,
+
+    Definition case_instance_cmp Σ ind mdecl idecl u u' :=
+      match ind_cov ind mdecl idecl with
+      | Some v => cmp_universe_instance_cov Σ v u u'
+      | None => cmp_universe_instance (eq_universe Σ) u u'
+      end.
+    Definition chain_predicate Σ Γ ind mdecl idecl p p' ptel :=
+      (.. as before, second component
+       Box (case_instance_cmp Σ ind mdecl idecl p.(puinst) p'.(puinst)) ..)
+
+and `dna_case` passes `ci.(ci_ind) mdecl idecl`; nothing else changes.
+`DeclarativeNeutralInjectivity` keeps its text (its meaning changes
+through `dna_case`).
+
+(1) Set model. `setmodel` is not ported to phase 2 on this branch
+(`ModelSound.v` has no case for `type_UpI` or any `conv_upI_*` rule,
+last touched at 3c90b5dec), so the case cannot be compiled now. On
+paper, with the planned `interp (tUpI .. t) = interp t` (167.8): the
+interpretation of a match is the branch selected by the constructor of
+the scrutinee's value, applied to that value's arguments; it reads the
+instance and the parameters only through the types. The premise on
+`c`, `c'` gives equal values; the branch premises give equal bodies at
+every valuation of the left branch context, which the arguments of that
+value inhabit. Irrelevant positions: the interpretation of the left
+match does not depend on them (`irr_parametric`, ModelSound.v 4145).
+Covariant positions: the left node's set is a subset of the right one's
+(`up_ind_sem`, 3121), so the left value is also an element at the right
+instance with the same constructor and arguments. No model hypothesis
+is needed beyond what these two lemmas already use.
+
+(2) The new `dna_case` is the inversion of `conv_Case` and of
+`conv_Case_var` together: both give the parameters along the left
+telescope, the names, the return (a conversion, hence a Chain), the
+scrutinee and the branches, and the instance comparison of
+`conv_Case_var` is exactly `case_instance_cmp` at an `ind_cov` block
+(`conv_Case` gives equality, which implies it). Not refuted by the new
+rule.
+
+(3) Checkers. Template (`template_masked_compare`): the masked erasure
+(183) empties the instance of a relevant `ind_cov` match, so the Template
+simulation already ignores it. But both comparison checkers decide the
+stuck match instance exactly and their completeness reads the equality
+from `dna_case`: see 186.19.
+
+### 186.19 Two checker completeness proofs read the exact match instance from `dna_case` (open)
+Stopped at check (3) of 186.18, as asked ("a checker root would
+weaken").
+
+- Template split checker: `template_split_case_operation` tests
+  `forallb2 (normal_universe_eqb Σ) p.(puinst) p'.(puinst)` and its
+  completeness (`TemplateConversionSplitValues.v` 263,
+  `template_split_case_instances_of_agreement`, used at 331) proves the
+  test true from `unbox pred.2.1` of `chain_predicate`.
+- PCUIC safe checker: `neutral_metadata_agree`
+  (`PCUICSafeConversionView.v` 11829) compares the two match instances
+  by `normal_form_eqb` of `normal_instance`, and
+  `neutral_metadata_conversion` (11840) proves it from the same
+  component; `reject_neutral_metadata` uses it in the conversion attempt
+  (12097, 16260, 17294, `PCUICSafeConversionHeadComparison.v` 263).
+
+With the new `dna_case` the component is `case_instance_cmp`, which at an
+`ind_cov` block says nothing at Irrelevant positions, so both proofs fail,
+and both checkers really reject such pairs (two stuck matches over the
+same scrutinee at instances differing at an Irrelevant position), which
+the new rule makes convertible. Keeping the roots needs a checker
+change, not only a proof change.
+
+Remark: the route of 186.13 (`conv_upI_refl`, `conv_Case`,
+`conv_upI_case`) seems to relate such pairs with the EXISTING rules
+(186.17 item 2). If it does, the old `dna_case` is already false in an
+environment with a movable `ind_cov` block with an Irrelevant level, and
+the two completeness roots hold only under a false assumption there; the
+checkers are then already incomplete for those pairs. Not checked in
+Rocq.
+
+Options:
+(a) change both checkers to compare a stuck match's instance by
+    `case_instance_cmp` (Template: `template_masked_compare`-like at the
+    variance; PCUIC: `neutral_metadata_agree`), and their soundness then
+    goes through `conv_Case_var`. Checker code changes, roots unchanged.
+(b) keep the checkers, and restrict `conv_Case_var` and the new
+    `dna_case` to Covariant differences (Irrelevant positions compared by
+    equality). Then `hCovCase` fails at Irrelevant differences (186.17
+    item 2), so the relaxed comparison must keep those positions.
+(c) weaken the two completeness roots at `ind_cov` blocks.
+Question: which option?
