@@ -18212,3 +18212,80 @@ Changed lemmas (statements; the proofs follow):
 Why `relevance_sort` rather than dropping the sort: `nfAssum` keeps its
 arity, so no consumer of the node changes shape, and the stored sort's
 relevance is already the node's `r` by typing.
+
+### 186.13 Soundness of the masked covariant match meets a proof cycle (open, 2026-11-16)
+
+Context: 186.8, 186.10 and 186.12 are partly applied on
+`cumulative-phase2-wip` (the four `case_*_form` definitions in
+PCUICNormalForms.v, the masked `dn_neutral_case` conclusion in
+PCUICDeepNormal.v and PCUICNormalCertificate.v, the restated
+`normal_derivation_neutral_case_inv`, `sf_case` and the non covariant half
+of `deep_neutral_case_context_comparison` in PCUICNormalSound.v). These
+compile. What does not exist is the covariant half,
+`deep_neutral_case_cov_context_comparison`, which `sound_form_context_sound`
+now calls when `ind_cov ind md id = Some v`.
+
+No new conversion rule and no further mask is needed for it, as far as the
+analysis goes (so the HARD STOP of the coordinator was not triggered in its
+literal form). The route with existing rules is: from the scrutinee
+comparison, `c2` also has the left type `tInd i u argsL`; `conv_upI_refl`
+rewrites `c2` to `tUpI i u u' argsL c2` (instances agree outside Irrelevant
+positions, which is `cmp_universe_instance_variance`); `conv_Case` with
+reflexive parts puts it inside the right match; `conv_upI_case` turns the
+right match into `tCase ci (case_down_predicate ..) c2
+(case_down_branches ..)`, at instance `u`; `conv_Case` compares that with
+the left match, the return and branch bodies being related through the
+bridge (types up to lifts give `Chain` by `chain_of_upper`, and
+`normal_swap_typing` / `normal_swap_conv` move along a `Chain`), and the
+substituted `tUpI x` / `tUp y` against `x` / `y` by `conv_upI_refl` under
+`convSpec0_inst`.
+
+The obstacle is the premise of `conv_upI_case`: the down case must be
+typed. The only proof of that is `case_push_typed`
+(PCUICCovariantCasePush.v 1365), and with it `case_down_return_typed_full`,
+`case_down_branch_typed`, `upI_ctor_to_match`, `ind_chain_replace_indices`
+and `construct_push_typed` (PCUICCovariantPush.v). All of them take
+`hComp : DeclarativeComparisonInjectivity Σ` and go through
+`ind_args_chain_eqb`, which uses `joint_comparison_induction`
+(PCUICNormalComparisonInduction.v), which imports
+PCUICComputationalNormalSound.v, which uses `deep_normal_comparison_sound`
+(PCUICNormalSoundVariance.v 812), which is proved from
+`sound_form_context_sound` in PCUICNormalSound.v. `upI_ctor_to_match` also
+states its conclusion with `ComputationalSoundness.retypable_conv`. So the
+soundness of the covariant match comparison needs, in the present
+architecture, a result that is itself proved from that soundness: a proof
+cycle, not only a file order problem.
+
+Concrete case: `Box@{l} (A : Type@{l}) : Type@{l} := box (y : A)`,
+variance `[Irrelevant]`; `t := tCase ci p c brs` at `[l1]` with params
+`[X]`, `w := tCase ci p2 c2 brs2` at `[l2]` with params
+`[tUp Type@{l1} Type@{l2} X]`, scrutinees neutral and compared equal. The
+relaxed forms agree, and the conversion `t =s w` needs the typing of
+`tCase ci (case_down_predicate ci mdecl [l1] [l2] [X] p2) c2
+(case_down_branches ..)`, whose return needs
+`Chain (tInd Box [l2] (ind_up_args [X] ..)) (tInd Box [l2] (pparams p2 ..))`
+turned into a chain of arguments, which is what `ind_args_chain_eqb` gets
+by completeness.
+
+Options:
+(1) Prove the down case typing without `hComp` in this situation: the
+argument chain is given directly by the compared `case_args_form` (the
+forward direction, arguments to `tInd`, needs no injectivity). This means
+restating `case_down_return_typed_full`, `case_down_branch_typed`,
+`upI_ctor_to_match`, `construct_push_typed` and `ind_chain_replace_indices`
+with an argument chain hypothesis instead of `hComp`, and moving them (and
+whatever of PCUICCovariantPush.v / PCUICComputationalNormalSound.v they use)
+before PCUICNormalSound.v. Large (thousands of lines touched), and not yet
+known to close: the constructor level of `upI_ctor_to_match` may need
+injectivity of its own.
+(2) Make the covariant case a hypothesis of `sound_form_context_sound` and
+`deep_normal_comparison_sound` and discharge it inside the sized joint
+induction (`joint_comparison_induction`), where completeness at smaller
+size is available. This turns soundness and completeness into one
+induction on `nf_size`; a statement change of the main soundness theorem.
+(3) Option (C) of 186.11: weaken the `nj_neutral` clause and the root of
+`erasure_property` instead of relaxing the match comparison, and revert the
+masks of 186.8, 186.10 and 186.12.
+
+Question: which route? Until ruled, the masked forms stay on
+`cumulative-phase2-wip` only; nothing moves to `cumulative-phase2`.
