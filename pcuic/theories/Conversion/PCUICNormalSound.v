@@ -28,6 +28,7 @@ From MetaRocq.PCUIC Require Import PCUICEraseAnnotations.
 
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
+Context {cvs : CovSelect}.
 
 Import TypingCertificates.
 
@@ -411,7 +412,7 @@ Definition DeepTypeContextComparisonAt {cf : checker_flags} {gc : GuardChecker}
   forall Γ Δ A B m S S',
     normal_ctx_bridge Σ Γ Δ ->
     deep_type Σ Γ A n S -> deep_type Σ Δ B m S' ->
-    normal_form_eqb Σ n m = true ->
+    nf_eqb_gen cvs Σ n m = true ->
     convSpec0 typing Σ Γ  A B (tSort S).
 
 Definition DeepNormalContextComparisonAt {cf : checker_flags} {gc : GuardChecker}
@@ -420,7 +421,7 @@ Definition DeepNormalContextComparisonAt {cf : checker_flags} {gc : GuardChecker
     normal_ctx_bridge Σ Γ Δ ->
     deep_normal Σ Γ t n A nA s ->
     deep_normal Σ Δ u m B mA s' ->
-    normal_form_eqb Σ n m = true ->
+    nf_eqb_gen cvs Σ n m = true ->
     typing Σ Γ t T -> convSpec0 typing Σ Γ  t u T.
 
 (** Comparison of type forms up to lifts relates the two types by a chain
@@ -430,7 +431,7 @@ Definition DeepTypeElContextComparisonAt {cf : checker_flags} {gc : GuardChecker
   forall Γ Δ A B m S S',
     normal_ctx_bridge Σ Γ Δ ->
     deep_type Σ Γ A n S -> deep_type Σ Δ B m S' ->
-    normal_type_el_eqb Σ S n S' m = true ->
+    el_gen (nf_eqb_gen cvs Σ) Σ S n S' m = true ->
     Chain Σ Γ A B.
 
 (** The form of that comparison the induction builds: the two sorts lie above
@@ -441,7 +442,7 @@ Definition DeepTypeElUpperAt {cf : checker_flags} {gc : GuardChecker}
   forall Γ Δ A B m S S',
     normal_ctx_bridge Σ Γ Δ ->
     deep_type Σ Γ A n S -> deep_type Σ Δ B m S' ->
-    normal_type_el_eqb Σ S n S' m = true ->
+    el_gen (nf_eqb_gen cvs Σ) Σ S n S' m = true ->
     (∑ c, leq_sort (global_ext_constraints Σ) c S ×
       leq_sort (global_ext_constraints Σ) c S') ×
     (forall U, wf_sort Σ U ->
@@ -491,7 +492,7 @@ Definition DeepNeutralContextComparisonAt {cf : checker_flags} {gc : GuardChecke
     normal_ctx_bridge Σ Γ Δ ->
     deep_neutral Σ Γ t n A s ->
     deep_neutral Σ Δ u m B s' ->
-    normal_form_eqb Σ n m = true ->
+    nf_eqb_gen cvs Σ n m = true ->
     convSpec0 typing Σ Γ  t u A.
 
 Definition neutral_nf (n : normal_form) : bool :=
@@ -525,9 +526,9 @@ Lemma normal_derivation_neutral_nf {cf : checker_flags} {gc : GuardChecker} Σ j
 Proof. induction h; cbn [neutral_nf_property neutral_nf] in *; auto. Qed.
 
 Lemma neutral_nf_eqb phi n m :
-  neutral_nf n = true -> normal_form_eqb phi n m = true ->
+  neutral_nf n = true -> nf_eqb_gen cvs phi n m = true ->
   neutral_nf m = true.
-Proof. destruct n, m; cbn [neutral_nf normal_form_eqb]; congruence. Qed.
+Proof. destruct n, m; cbn [neutral_nf nf_eqb_gen]; congruence. Qed.
 
 Definition normal_sort_index_property {cf : checker_flags}
     (Σ : global_env_ext) (j : normalization_judgment) : Type :=
@@ -606,7 +607,7 @@ Lemma normal_atom_nf_up s s' n : normal_atom (nf_up s s' n) = None.
 Proof. destruct n; reflexivity. Qed.
 
 Lemma normal_instance_eqb_spec phi u v :
-  normal_form_eqb phi (normal_instance u) (normal_instance v) = true <->
+  nf_eqb_gen cvs phi (normal_instance u) (normal_instance v) = true <->
   cmp_universe_instance (eq_universe phi) u v.
 Proof.
   induction u as [|u us IH] in v |- *; destruct v as [|v vs]; cbn;
@@ -1060,12 +1061,12 @@ Qed.
 Lemma normal_atoms_eqb_sound Γ nA nB a b T :
   typing Σ Γ a T -> typing Σ Γ b T ->
   normal_atom nA = Some a -> normal_atom nB = Some b ->
-  normal_form_eqb Σ nA nB = true ->
+  nf_eqb_gen cvs Σ nA nB = true ->
   convSpec0 typing Σ Γ  a b T.
 Proof.
   intros ha hb ea eb he.
   destruct nA, nB; cbn [normal_atom] in ea, eb; try discriminate;
-    inversion ea; inversion eb; subst; cbn [normal_form_eqb] in he;
+    inversion ea; inversion eb; subst; cbn [nf_eqb_gen] in he;
     try discriminate.
   - apply Nat.eqb_eq in he. subst. now apply conv_Refl.
   - apply normal_sort_eqb_spec in he.
@@ -1134,22 +1135,22 @@ Proof.
 Qed.
 
 Lemma normal_instance_eqb_shape phi u n :
-  normal_form_eqb phi (normal_instance u) n = true ->
+  nf_eqb_gen cvs phi (normal_instance u) n = true ->
   ∑ v, n = normal_instance v.
 Proof.
   induction u as [|x xs IH] in n |- *; destruct n;
-    cbn [normal_instance normal_form_eqb]; try discriminate.
+    cbn [normal_instance nf_eqb_gen]; try discriminate.
   - intro h. exists []. reflexivity.
-  - destruct n1; cbn [normal_form_eqb]; try discriminate.
+  - destruct n1; cbn [nf_eqb_gen]; try discriminate.
     intro he. apply andb_true_iff in he as [_ he].
     destruct (IH n2 he) as [vs ->]. exists (universe :: vs). reflexivity.
 Qed.
 
 Lemma normal_atom_eqb_shape phi n m a :
-  normal_atom n = Some a -> normal_form_eqb phi n m = true ->
+  normal_atom n = Some a -> nf_eqb_gen cvs phi n m = true ->
   ∑ b, normal_atom m = Some b.
 Proof.
-  destruct n, m; cbn [normal_atom normal_form_eqb];
+  destruct n, m; cbn [normal_atom nf_eqb_gen];
     intros ha he; try discriminate.
   all: try (eexists; reflexivity).
   apply andb_true_iff in he as [_ he].
@@ -1310,9 +1311,9 @@ Lemma deep_type_reduction_comparison_step
   deep_red_type Σ Γ A A' S ->
   deep_type_whnf Σ Γ A' n S ->
   deep_type Σ Δ B m S' ->
-  normal_form_eqb Σ n m = true ->
+  nf_eqb_gen cvs Σ n m = true ->
   (forall Δ0 X p R, normal_ctx_bridge Σ Γ Δ0 ->
-    deep_type_whnf Σ Δ0 X p R -> normal_form_eqb Σ n p = true ->
+    deep_type_whnf Σ Δ0 X p R -> nf_eqb_gen cvs Σ n p = true ->
     convSpec0 typing Σ Γ  A' X (tSort S)) ->
   convSpec0 typing Σ Γ  A B (tSort S).
 Proof.
@@ -1416,11 +1417,11 @@ Lemma deep_normal_rel_context_retype {cf : checker_flags} {gc : GuardChecker} {g
   normal_ctx_bridge Σ Γ Δ ->
   deep_normal Σ Γ t (nfRel i) A nA sa ->
   deep_normal Σ Δ u (nfRel j) B mA sb ->
-  normal_form_eqb Σ (nfRel i) (nfRel j) = true ->
+  nf_eqb_gen cvs Σ (nfRel i) (nfRel j) = true ->
   typing Σ Γ t T -> convSpec0 typing Σ Γ  t u T.
 Proof.
   intros hm ht hu e hT.
-  cbn [normal_form_eqb] in e. apply Nat.eqb_eq in e. subst j.
+  cbn [nf_eqb_gen] in e. apply Nat.eqb_eq in e. subst j.
   eapply (deep_normal_common_atom_context_retype wfΣ Γ Δ t u A B
     (nfRel i) (nfRel i) nA mA sa sb (tRel i) T);
     [exact hm|exact ht|exact hu|reflexivity|reflexivity|exact hT].
@@ -1432,7 +1433,7 @@ Lemma deep_normal_sort_context_retype {cf : checker_flags} {gc : GuardChecker} {
   normal_ctx_bridge Σ Γ Δ ->
   deep_normal Σ Γ t (nfSort s) A nA sa ->
   deep_normal Σ Δ u (nfSort s') B mA sb ->
-  normal_form_eqb Σ (nfSort s) (nfSort s') = true ->
+  nf_eqb_gen cvs Σ (nfSort s) (nfSort s') = true ->
   typing Σ Γ t T -> convSpec0 typing Σ Γ  t u T.
 Proof.
   intros hm ht hu e hT.
@@ -1446,7 +1447,7 @@ Proof.
   pose proof (conversion_along_conv_path Γ  t (tSort s) A T
     (typing_unique_path wfΣ Γ t A T htA hT) cta) as ctaT.
   pose proof (conv_typing wfΣ _  _ _ _ ctaT).2 as hSortT.
-  cbn [normal_form_eqb] in e. apply normal_sort_eqb_spec in e.
+  cbn [nf_eqb_gen] in e. apply normal_sort_eqb_spec in e.
   pose proof (convSpec_sort_eq_at_type wfΣ Γ (tSort s) T hSortT
     s s' eq_refl (conv_boundary_Sort_wf hSortBΓ) e) as cSort.
   pose proof (conv_typing wfΣ _  _ _ _ cSort).2 as hSort'T.
@@ -1464,12 +1465,12 @@ Lemma deep_normal_const_context_retype {cf : checker_flags} {gc : GuardChecker} 
   normal_ctx_bridge Σ Γ Δ ->
   deep_normal Σ Γ t (nfConst c (normal_instance u)) A nA sa ->
   deep_normal Σ Δ w (nfConst c (normal_instance v)) B mA sb ->
-  normal_form_eqb Σ (nfConst c (normal_instance u))
+  nf_eqb_gen cvs Σ (nfConst c (normal_instance u))
     (nfConst c (normal_instance v)) = true ->
   typing Σ Γ t T -> convSpec0 typing Σ Γ  t w T.
 Proof.
   intros hm ht hw e hT.
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e.
   apply andb_true_iff in e as [_ ei].
   apply normal_instance_eqb_spec in ei.
   assert (eu : normal_atom (nfConst c (normal_instance u)) = Some (tConst c u))
@@ -1515,14 +1516,14 @@ Theorem deep_normal_atomic_context_retype {cf : checker_flags} {gc : GuardChecke
   normal_ctx_bridge Σ Γ Δ ->
   deep_normal Σ Γ t n A nA sa ->
   deep_normal Σ Δ w m B mA sb ->
-  normal_form_eqb Σ n m = true ->
+  nf_eqb_gen cvs Σ n m = true ->
   (∑ atom, normal_atom n = Some atom) ->
   typing Σ Γ t T -> convSpec0 typing Σ Γ  t w T.
 Proof.
   intros hm ht hw e [atom ha] hT.
   destruct (normal_atom_eqb_shape Σ n m atom ha e) as [atom' hb].
   destruct n, m; cbn [normal_atom] in ha, hb; try discriminate;
-    cbn [normal_form_eqb] in e; try discriminate.
+    cbn [nf_eqb_gen] in e; try discriminate.
   - eapply (deep_normal_rel_context_retype wfΣ); eassumption.
   - eapply (deep_normal_sort_context_retype wfΣ); eassumption.
   - destruct (read_normal_instance n) as [u|] eqn:eu;
@@ -1534,7 +1535,7 @@ Proof.
     apply eqb_eq in ec. subst name0.
     eapply (deep_normal_const_context_retype wfΣ);
       [exact hm|exact ht|exact hw| |exact hT].
-    cbn [normal_form_eqb]. now rw eqb_refl.
+    cbn [nf_eqb_gen]. now rw eqb_refl.
 Qed.
 
 (** Both sides of a comparison are first reduced to a weak head, each in its
@@ -1585,14 +1586,14 @@ Definition normal_sound_arg_pair {cf : checker_flags} {gc : GuardChecker}
   ∑ A B na nb nA nB sa sb,
     deep_normal Σ Γ a na A nA sa ×
     deep_normal Σ Δ b nb B nB sb ×
-    normal_form_eqb Σ na nb = true ×
+    nf_eqb_gen cvs Σ na nb = true ×
     DeepNormalContextComparisonAt Σ na.
 
 Lemma deep_args_sound_pairwise {cf : checker_flags} {gc : GuardChecker}
     Σ Γ Δ args args' Ξ Ξ' n m :
   deep_args Σ Γ args Ξ n ->
   deep_args Σ Δ args' Ξ' m ->
-  normal_form_eqb Σ n m = true ->
+  nf_eqb_gen cvs Σ n m = true ->
   args_comparison_sound Σ n ->
   All2 (normal_sound_arg_pair Σ Γ Δ) args args'.
 Proof.
@@ -1611,7 +1612,7 @@ Proof.
       as [na [nrest [A [nA [sa [Θ [-> [_ [ha hrest]]]]]]]]].
     destruct (deep_args_cons_inv Σ Δ b rest' Ξ' m hm)
       as [nb [mrest [B [nB [sb [Θ' [-> [_ [hb hrest']]]]]]]]].
-    cbn [normal_form_eqb] in e.
+    cbn [nf_eqb_gen] in e.
     apply andb_true_iff in e as [eh et].
     cbn [args_comparison_sound] in hat. destruct hat as [hat hatrest].
     constructor.
@@ -1707,10 +1708,10 @@ Lemma normal_constructor_args_sound {cf : checker_flags} {gc : GuardChecker}
   declared_constructor Σ (i, k) mdecl idecl cdecl ->
   consistent_instance_ext Σ mdecl.(ind_universes) u ->
   consistent_instance_ext Σ mdecl.(ind_universes) v ->
-  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  nf_eqb_gen cvs Σ (normal_instance u) (normal_instance v) = true ->
   deep_args Σ Γ args (List.rev (cstr_telescope i mdecl cdecl u)) n ->
   deep_args Σ Δ args' (List.rev (cstr_telescope i mdecl cdecl v)) m ->
-  normal_form_eqb Σ n m = true ->
+  nf_eqb_gen cvs Σ n m = true ->
   args_comparison_sound Σ n ->
   convSpec0 typing Σ Γ
     (tConstruct i k u args) (tConstruct i k v args')
@@ -1733,10 +1734,10 @@ Theorem normal_constructor_args_retype {cf : checker_flags} {gc : GuardChecker} 
   consistent_instance_ext Σ mdecl.(ind_universes) u ->
   consistent_instance_ext Σ mdecl.(ind_universes) v ->
   typing Σ Γ (tConstruct i k u args) A ->
-  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  nf_eqb_gen cvs Σ (normal_instance u) (normal_instance v) = true ->
   deep_args Σ Γ args (List.rev (cstr_telescope i mdecl cdecl u)) n ->
   deep_args Σ Δ args' (List.rev (cstr_telescope i mdecl cdecl v)) m ->
-  normal_form_eqb Σ n m = true ->
+  nf_eqb_gen cvs Σ n m = true ->
   args_comparison_sound Σ n ->
   convSpec0 typing Σ Γ
     (tConstruct i k u args) (tConstruct i k v args') A.
@@ -1758,10 +1759,10 @@ Lemma deep_type_rel_context_comparison_sound {cf : checker_flags} {gc : GuardChe
   normal_ctx_bridge Σ Γ Δ ->
   deep_type Σ Γ A (nfRel i) S ->
   deep_type Σ Δ B (nfRel j) S' ->
-  normal_form_eqb Σ (nfRel i) (nfRel j) = true ->
+  nf_eqb_gen cvs Σ (nfRel i) (nfRel j) = true ->
   convSpec0 typing Σ Γ  A B (tSort S).
 Proof.
-  intros hm hA hB e. cbn [normal_form_eqb] in e.
+  intros hm hA hB e. cbn [nf_eqb_gen] in e.
   apply Nat.eqb_eq in e. subst j.
   destruct (deep_type_atom_sound wfΣ Γ A _ S (tRel i) hA eq_refl)
     as [ha ca].
@@ -1780,7 +1781,7 @@ Lemma deep_type_sort_context_comparison_sound {cf : checker_flags} {gc : GuardCh
   normal_ctx_bridge Σ Γ Δ ->
   deep_type Σ Γ A (nfSort a) S ->
   deep_type Σ Δ B (nfSort b) S' ->
-  normal_form_eqb Σ (nfSort a) (nfSort b) = true ->
+  nf_eqb_gen cvs Σ (nfSort a) (nfSort b) = true ->
   convSpec0 typing Σ Γ  A B (tSort S).
 Proof.
   intros hm hA hB eAB.
@@ -1789,7 +1790,7 @@ Proof.
   cbn [normal_sort_index_property] in eA, eB.
   assert (eSuper : normal_sort_eqb Σ (Sort.super a) (Sort.super b) = true).
   { apply normal_sort_eqb_spec, compare_sort_super'.
-    cbn [normal_form_eqb] in eAB.
+    cbn [nf_eqb_gen] in eAB.
     now apply normal_sort_eqb_spec. }
   assert (eSS' : normal_sort_eqb Σ S S' = true).
   { eapply normal_sort_eqb_trans; [exact eA|].
@@ -1819,12 +1820,12 @@ Lemma deep_type_const_context_comparison_sound {cf : checker_flags} {gc : GuardC
   normal_ctx_bridge Σ Γ Δ ->
   deep_type Σ Γ A (nfConst c (normal_instance u)) S ->
   deep_type Σ Δ B (nfConst c (normal_instance v)) S' ->
-  normal_form_eqb Σ (nfConst c (normal_instance u))
+  nf_eqb_gen cvs Σ (nfConst c (normal_instance u))
     (nfConst c (normal_instance v)) = true ->
   convSpec0 typing Σ Γ  A B (tSort S).
 Proof.
   intros hm hA hB e.
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e.
   apply andb_true_iff in e as [_ eInst].
   apply normal_instance_eqb_spec in eInst.
   destruct (normal_derivation_const_origin Σ _ hA u
@@ -1876,14 +1877,14 @@ Theorem deep_type_atomic_context_comparison_sound {cf : checker_flags} {gc : Gua
   normal_ctx_bridge Σ Γ Δ ->
   deep_type Σ Γ A n S ->
   deep_type Σ Δ B m S' ->
-  normal_form_eqb Σ n m = true ->
+  nf_eqb_gen cvs Σ n m = true ->
   (∑ atom, normal_atom n = Some atom) ->
   convSpec0 typing Σ Γ  A B (tSort S).
 Proof.
   intros hm hA hB e [atom ha].
   destruct (normal_atom_eqb_shape Σ n m atom ha e) as [atom' hb].
   destruct n, m; cbn [normal_atom] in ha, hb; try discriminate;
-    cbn [normal_form_eqb] in e; try discriminate.
+    cbn [nf_eqb_gen] in e; try discriminate.
   - eapply (deep_type_rel_context_comparison_sound wfΣ); eassumption.
   - eapply (deep_type_sort_context_comparison_sound wfΣ); eassumption.
   - destruct (read_normal_instance n) as [u|] eqn:eu;
@@ -1895,7 +1896,7 @@ Proof.
     apply eqb_eq in ec. subst name0.
     eapply (deep_type_const_context_comparison_sound wfΣ);
       [exact hm|exact hA|exact hB|].
-    cbn [normal_form_eqb]. now rw eqb_refl.
+    cbn [nf_eqb_gen]. now rw eqb_refl.
 Qed.
 
 Lemma normal_ind_context_reduction_comparison_from_args
@@ -1908,7 +1909,7 @@ Lemma normal_ind_context_reduction_comparison_from_args
   normal_sort_eqb Σ S id.(ind_sort)@[u] = true ->
   deep_red_type Σ Γ A (tInd i u args) S ->
   deep_red_type Σ Δ B (tInd i v args') S' ->
-  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  nf_eqb_gen cvs Σ (normal_instance u) (normal_instance v) = true ->
   conv_ctx_inst (fun Γ t u T => convSpec0 typing Σ Γ  t u T)
     Γ args args' (List.rev (ind_telescope md id u)) ->
   convSpec0 typing Σ Γ  A B (tSort S).
@@ -1935,7 +1936,7 @@ Theorem deep_type_ind_args_context_sound {cf : checker_flags} {gc : GuardChecker
   normal_ctx_bridge Σ Γ Δ ->
   deep_type Σ Γ A (nfInd i (normal_instance u) n) S ->
   deep_type Σ Δ B (nfInd i (normal_instance v) m) S' ->
-  normal_form_eqb Σ (nfInd i (normal_instance u) n)
+  nf_eqb_gen cvs Σ (nfInd i (normal_instance u) n)
     (nfInd i (normal_instance v) m) = true ->
   args_comparison_sound Σ n ->
   convSpec0 typing Σ Γ  A B (tSort S).
@@ -1949,7 +1950,7 @@ Proof.
   unshelve eapply declared_inductive_to_gen in hdAg, hdBg; tea.
   destruct (declared_inductive_inj hdAg hdBg) as [hmd hid].
   subst md' id'.
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e.
   apply andb_true_iff in e as [e0 eArgs].
   apply andb_true_iff in e0 as [_ eInst].
   pose proof (deep_args_sound_pairwise Σ Γ Δ args args'
@@ -2395,7 +2396,7 @@ Lemma normal_projection_annotation_alpha {cf : checker_flags} {gc : GuardChecker
     {Σ : global_env_ext} (wfΣ : wf Σ) Γ p u v params s s' c T :
   typing Σ Γ (tProj p u params s c) T ->
   typing Σ Γ (tProj p v params s' c) T ->
-  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  nf_eqb_gen cvs Σ (normal_instance u) (normal_instance v) = true ->
   normal_sort_eqb Σ s s' = true ->
   convSpec0 typing Σ Γ
     (tProj p u params s c) (tProj p v params s' c) T.
@@ -2511,7 +2512,7 @@ Theorem deep_normal_construct_positive_context_comparison
   DeepNormalContextComparisonAt Σ (nfConstruct i k (normal_instance u) n).
 Proof.
   intros hk hat Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   pose proof e as eCopy.
   apply andb_true_iff in eCopy as [e0 eArgs].
   apply andb_true_iff in e0 as [e1 eInst].
@@ -2615,7 +2616,7 @@ Theorem deep_normal_construct_nonrecord_context_comparison
   DeepNormalContextComparisonAt Σ (nfConstruct i k (normal_instance u) n).
 Proof.
   intros hd0 hp hat Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   pose proof e as eCopy.
   apply andb_true_iff in eCopy as [e0 eArgs].
   apply andb_true_iff in e0 as [e1 eInst].
@@ -2804,7 +2805,7 @@ Lemma record_projection_realign {cf : checker_flags} {gc : GuardChecker} {gcc : 
   declared_projection Σ p md id cd pd ->
   #|params| = md.(ind_npars) ->
   #|params'| = md.(ind_npars) ->
-  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  nf_eqb_gen cvs Σ (normal_instance u) (normal_instance v) = true ->
   ctx_inst (typing Σ) Γ params
     (List.rev (subst_instance u md.(ind_params))) ->
   ctx_inst (typing Σ) Γ params'
@@ -2911,7 +2912,7 @@ Lemma record_projections_reverse {cf : checker_flags} {gc : GuardChecker} {gcc :
   declared_constructor Σ (ind, 0) md id cd ->
   #|params| = md.(ind_npars) ->
   #|params'| = md.(ind_npars) ->
-  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  nf_eqb_gen cvs Σ (normal_instance u) (normal_instance v) = true ->
   ctx_inst (typing Σ) Γ params
     (List.rev (subst_instance u md.(ind_params))) ->
   ctx_inst (typing Σ) Γ params'
@@ -2961,7 +2962,7 @@ Theorem deep_normal_record_unit_context_comparison {cf : checker_flags} {gc : Gu
   DeepNormalContextComparisonAt Σ (nfConstruct ind 0 (normal_instance u) n).
 Proof.
   intros hd heta hprojs hat Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   pose proof e as eCopy.
   apply andb_true_iff in eCopy as [e0 eArgs].
   apply andb_true_iff in e0 as [e1 eInst].
@@ -3033,7 +3034,7 @@ Theorem deep_normal_record_context_comparison {cf : checker_flags} {gc : GuardCh
   DeepNormalContextComparisonAt Σ (nfConstruct ind 0 (normal_instance u) n).
 Proof.
   intros hd heta hat Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   pose proof e as eCopy.
   apply andb_true_iff in eCopy as [e0 eArgs].
   apply andb_true_iff in e0 as [e1 eInst].
@@ -3436,7 +3437,7 @@ Theorem deep_type_up_context_comparison {cf : checker_flags} {gc : GuardChecker}
   DeepTypeContextComparisonAt Σ (nfUp s s' nA).
 Proof.
   intros hIn Γ Δ A B m S S' hm hA hB e.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   match goal with e : normal_sort_eqb _ _ ?a && normal_sort_eqb _ _ ?b && _ = true |- _ =>
     rename a into t, b into t' end.
   rename m into q.
@@ -4220,7 +4221,7 @@ Lemma deep_neutral_rel_context_comparison
   DeepNeutralContextComparisonAt Σ (nfRel i).
 Proof.
   intros Γ Δ t u A B s s' m hm ht hu e.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   apply Nat.eqb_eq in e. subst index.
   destruct (normal_derivation_atom_sound wfΣ _ ht (tRel i) eq_refl)
     as [htRel cT].
@@ -4240,12 +4241,12 @@ Lemma normal_neutral_const_context_sound
   normal_ctx_bridge Σ Γ Δ ->
   deep_neutral Σ Γ f (nfConst c (normal_instance u)) A s ->
   deep_neutral Σ Δ g (nfConst c (normal_instance v)) B s' ->
-  normal_form_eqb Σ (nfConst c (normal_instance u))
+  nf_eqb_gen cvs Σ (nfConst c (normal_instance u))
     (nfConst c (normal_instance v)) = true ->
   convSpec0 typing Σ Γ  f g A.
 Proof.
   intros hm hf hg e.
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e.
   apply andb_true_iff in e as [_ ei].
   apply normal_instance_eqb_spec in ei.
   assert (ef : normal_atom (nfConst c (normal_instance u)) = Some (tConst c u))
@@ -4285,13 +4286,13 @@ Lemma deep_neutral_const_context_comparison
   DeepNeutralContextComparisonAt Σ (nfConst c (normal_instance u)).
 Proof.
   intros Γ Δ f g A B s s' m hm hf hg e.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   apply andb_true_iff in e as [ec ei].
   apply eqb_eq in ec. subst name.
   destruct (normal_instance_eqb_shape Σ u _ ei) as [v ->].
-  assert (e' : normal_form_eqb Σ (nfConst c (normal_instance u))
+  assert (e' : nf_eqb_gen cvs Σ (nfConst c (normal_instance u))
     (nfConst c (normal_instance v)) = true).
-  { cbn [normal_form_eqb]. now rw eqb_refl ei. }
+  { cbn [nf_eqb_gen]. now rw eqb_refl ei. }
   exact (normal_neutral_const_context_sound wfΣ Γ Δ f g A B s s'
     c u v hm hf hg e').
 Qed.
@@ -4306,14 +4307,14 @@ Theorem normal_neutral_app_comparison_step
   normal_ctx_bridge Σ Γ Δ ->
   deep_neutral Σ Γ t (nfApp r sa sb nf nDom nCod nArg) T s ->
   deep_neutral Σ Δ u (nfApp r' sa' sb' mf mDom mCod mArg) T' s' ->
-  normal_form_eqb Σ (nfApp r sa sb nf nDom nCod nArg)
+  nf_eqb_gen cvs Σ (nfApp r sa sb nf nDom nCod nArg)
     (nfApp r' sa' sb' mf mDom mCod mArg) = true ->
   convSpec0 typing Σ Γ  t u T.
 Proof.
   intros hDomain hCodomain hFunction hArgument hm hl hr e.
   destruct (normal_derivation_neutral_app_inv hl) as [na [A [B [f [a [S [Tf [-> [er [hj [hft [hf [hA [hB ha]]]]]]]]]]]]]].
   destruct (normal_derivation_neutral_app_inv hr) as [na' [A' [B' [g [b [S' [Tg [-> [er' [hj' [hgt [hg [hA' [hB' hb]]]]]]]]]]]]]].
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e.
   apply andb_true_iff in e as [e0 eArg].
   apply andb_true_iff in e0 as [e0 eCod].
   apply andb_true_iff in e0 as [e0 eDom].
@@ -4369,7 +4370,7 @@ Theorem deep_neutral_app_context_comparison_step
 Proof.
   intros hDomain hCodomain hFunction hArgument.
   intros Γ Δ t u A B s s' m hm ht hu e.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   exact (normal_neutral_app_comparison_step wfΣ Γ Δ t u
     r r0 sa domain_sort sb codomain_sort nf m1 nDom m2 nCod m3 nArg m4
     A B s s' (deep_type_el_upper_chain wfΣ nDom hDomain)
@@ -4385,7 +4386,7 @@ Theorem deep_type_ind_args_context_comparison {cf : checker_flags} {gc : GuardCh
   DeepTypeContextComparisonAt Σ (nfInd i (normal_instance u) n).
 Proof.
   intros hat Γ Δ A B m S S' hm hA hB e.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   pose proof e as eCopy.
   apply andb_true_iff in eCopy as [e0 eArgs].
   apply andb_true_iff in e0 as [ei eInst].
@@ -4428,7 +4429,7 @@ Lemma deep_type_upper_context_comparison {cf : checker_flags} {gc : GuardChecker
   DeepTypeElUpperAt Σ n ->
   (forall Γ Δ A B m S S', normal_ctx_bridge Σ Γ Δ ->
     deep_type Σ Γ A n S -> deep_type Σ Δ B m S' ->
-    normal_form_eqb Σ n m = true -> normal_sort_eqb Σ S S' = true) ->
+    nf_eqb_gen cvs Σ n m = true -> normal_sort_eqb Σ S S' = true) ->
   DeepTypeContextComparisonAt Σ n.
 Proof.
   intros hUp hS Γ Δ A B m S S' hm hA hB e.
@@ -4466,7 +4467,7 @@ Proof.
   apply (deep_type_upper_context_comparison wfΣ);
     [exact (deep_type_el_prod_upper wfΣ r sa sb nDom nCod hDom hCodUp)|].
   intros Γ Δ A B m S S' hm hA hB e.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   apply andb_true_iff in e as [e _].
   apply andb_true_iff in e as [e _].
   apply andb_true_iff in e as [e _].
@@ -4543,7 +4544,7 @@ Theorem deep_normal_ind_args_context_comparison {cf : checker_flags} {gc : Guard
   DeepNormalContextComparisonAt Σ (nfInd i (normal_instance u) n).
 Proof.
   intros hat Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   pose proof e as eCopy.
   apply andb_true_iff in eCopy as [e0 eArgs].
   apply andb_true_iff in e0 as [ei eInst].
@@ -4576,7 +4577,7 @@ Theorem deep_normal_product_context_comparison
   DeepNormalContextComparisonAt Σ (nfProd r sa sb nDom nCod).
 Proof.
   intros hDom hCodUp Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   destruct (deep_normal_product_reduction_certificate Σ Γ t A nA s
     r sa sb nDom nCod ht)
     as [t' [TL [na [Dom [Cod [S [U [hrA [hrT [-> [er [hrS hW]]]]]]]]]]]].
@@ -4667,7 +4668,7 @@ Theorem deep_normal_proof_context_comparison {cf : checker_flags} {gc : GuardChe
   DeepNormalContextComparisonAt Σ (nfProof p).
 Proof.
   intros hp Γ Δ t u A B m nA mA s s' T hm ht hu e hT.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   pose proof (normal_derivation_proof_type Σ _ ht p eq_refl) as hA.
   pose proof (normal_derivation_proof_type Σ _ hu m eq_refl) as hB.
   pose proof (hp Γ Δ A B m sSProp sSProp hm hA hB e) as cAB.
@@ -4689,7 +4690,7 @@ Theorem normal_whnf_lambda_context_comparison_step
   normal_ctx_bridge Σ Γ Δ ->
   deep_normal_whnf Σ Γ f (nfLambda r sa sb nDom nCod nBody) TL nTL S ->
   deep_normal_whnf Σ Δ g (nfLambda r' sa' sb' mDom mCod mBody) TR nTR S' ->
-  normal_form_eqb Σ (nfLambda r sa sb nDom nCod nBody)
+  nf_eqb_gen cvs Σ (nfLambda r sa sb nDom nCod nBody)
     (nfLambda r' sa' sb' mDom mCod mBody) = true ->
   convSpec0 typing Σ Γ  f g TL.
 Proof.
@@ -4703,7 +4704,7 @@ Proof.
     as [na' [Dom' [Cod' [eTR [eNR [er' [tg [tPi'
       [eS' [hDom' [hCod' hBodyR]]]]]]]]]]].
   subst TL TR nTL nTR r r'.
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e.
   apply andb_true_iff in e as [ePi eBody].
   apply andb_true_iff in ePi as [e0 eCod].
   apply andb_true_iff in e0 as [e1 eDom].
@@ -4831,7 +4832,7 @@ Theorem deep_normal_lambda_context_comparison_step
 Proof.
   intros hDomain hCodomain hCodUp hBodyCompare
     Γ Δ f g A B m nA mA S S' T hm hf hg e hT.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   destruct (deep_normal_lambda_reduction_certificate Σ Γ f A nA S
     r sa sb nDom nCod nBody hf) as [f' [TL [hrF hF]]].
   destruct (deep_normal_lambda_reduction_certificate Σ Δ g B mA S'
@@ -4856,7 +4857,7 @@ Theorem deep_neutral_proj_context_comparison {cf : checker_flags} {gc : GuardChe
   DeepNeutralContextComparisonAt Σ (nfProj p (normal_instance u) nparams sp nc).
 Proof.
   intros hpar hscrut Γ Δ t w A B s s' m hm ht hw e.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   pose proof e as eCopy.
   apply andb_true_iff in eCopy as [e0 eScrut].
   apply andb_true_iff in e0 as [e1 eSort].
@@ -5025,7 +5026,7 @@ Theorem deep_context_bridge_ext {cf : checker_flags} {gc : GuardChecker} {gcc : 
   wf_local Σ (Γ ,,, Θ) -> wf_local Σ (Δ ,,, Θ') ->
   deep_context Σ Γ Θ nΘ ->
   deep_context Σ Δ Θ' nΘ' ->
-  normal_form_eqb Σ nΘ nΘ' = true ->
+  nf_eqb_gen cvs Σ nΘ nΘ' = true ->
   context_comparison_sound Σ nΘ ->
   ∑ Ξ, normal_ctx_move Σ (Γ ,,, Θ) (Ξ0 ,,, Ξ) ×
        normal_ctx_data_eq Θ' Ξ × wf_local Σ (Ξ0 ,,, Ξ).
@@ -5052,7 +5053,7 @@ Proof.
         -- destruct ((normal_derivation_context_inv Σ _ hR).2.2
              na' sd' b' A' Θ' eq_refl)
              as [nA' [nb' [nΘ0' [-> [hΘ' [hA' hb']]]]]].
-           cbn [normal_form_eqb] in e.
+           cbn [nf_eqb_gen] in e.
            apply andb_true_iff in e as [e0 eTail].
            apply andb_true_iff in e0 as [e1 eBody].
            apply andb_true_iff in e1 as [e2 eType].
@@ -5091,7 +5092,7 @@ Proof.
            discriminate e.
         -- destruct ((normal_derivation_context_inv Σ _ hR).2.1
              na' sd' A' Θ' eq_refl) as [nA' [nΘ0' [-> [hΘ' hA']]]].
-           cbn [normal_form_eqb] in e.
+           cbn [nf_eqb_gen] in e.
            apply andb_true_iff in e as [e0 eTail].
            apply andb_true_iff in e0 as [e1 eType].
            apply andb_true_iff in e1 as [eRel eSort].
@@ -5122,7 +5123,7 @@ Theorem deep_context_bridge {cf : checker_flags} {gc : GuardChecker} {gcc : PCUI
   wf_local Σ (Γ ,,, Θ) -> wf_local Σ (Δ ,,, Θ') ->
   deep_context Σ Γ Θ nΘ ->
   deep_context Σ Δ Θ' nΘ' ->
-  normal_form_eqb Σ nΘ nΘ' = true ->
+  nf_eqb_gen cvs Σ nΘ nΘ' = true ->
   context_comparison_sound Σ nΘ ->
   normal_ctx_bridge Σ (Γ ,,, Θ) (Δ ,,, Θ').
 Proof.
@@ -5143,7 +5144,7 @@ Theorem deep_context_conv {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICG
   wf_local Σ (Γ ,,, Θ) -> wf_local Σ (Δ ,,, Θ') ->
   deep_context Σ Γ Θ nΘ ->
   deep_context Σ Δ Θ' nΘ' ->
-  normal_form_eqb Σ nΘ nΘ' = true ->
+  nf_eqb_gen cvs Σ nΘ nΘ' = true ->
   context_comparison_sound Σ nΘ ->
   ∑ Ξ, conv_ctx Σ (Γ ,,, Θ) (Γ ,,, Ξ) ×
        normal_ctx_data_eq Θ' Ξ × wf_local Σ (Γ ,,, Ξ).
@@ -5171,7 +5172,7 @@ Proof.
         -- destruct ((normal_derivation_context_inv Σ _ hR).2.2
              na' sd' b' A' Θ' eq_refl)
              as [nA' [nb' [nΘ0' [-> [hΘ' [hA' hb']]]]]].
-           cbn [normal_form_eqb] in e.
+           cbn [nf_eqb_gen] in e.
            apply andb_true_iff in e as [e0 eTail].
            apply andb_true_iff in e0 as [e1 eBody].
            apply andb_true_iff in e1 as [e2 eType].
@@ -5223,7 +5224,7 @@ Proof.
            discriminate e.
         -- destruct ((normal_derivation_context_inv Σ _ hR).2.1
              na' sd' A' Θ' eq_refl) as [nA' [nΘ0' [-> [hΘ' hA']]]].
-           cbn [normal_form_eqb] in e.
+           cbn [nf_eqb_gen] in e.
            apply andb_true_iff in e as [e0 eTail].
            apply andb_true_iff in e0 as [e1 eType].
            apply andb_true_iff in e1 as [eRel eSort].
@@ -5327,7 +5328,7 @@ Theorem deep_branches_comparison {cf : checker_flags} {gc : GuardChecker} {gcc :
   normal_ctx_bridge Σ Γ Δ ->
   deep_branches Σ Γ ci md id p k ctors brs nbs ->
   deep_branches Σ Δ ci md id p' k ctors brs' nbs' ->
-  branches_el_gen (normal_form_eqb Σ) Σ sx nbs sy nbs' = true ->
+  branches_el_gen (nf_eqb_gen cvs Σ) Σ sx nbs sy nbs' = true ->
   branches_comparison_sound Σ nbs ->
   All2 (fun cdecl br =>
     eq_context_upto_names br.(bcontext)
@@ -5794,12 +5795,12 @@ Lemma All2i_All2_forget {A B} {P : nat -> A -> B -> Type}
 Proof. intros h f. induction h; constructor; eauto. Qed.
 
 Lemma nfNil_eqb_shape {cf : checker_flags} {Σ : global_env_ext} {n} :
-  normal_form_eqb Σ nfNil n = true -> n = nfNil.
+  nf_eqb_gen cvs Σ nfNil n = true -> n = nfNil.
 Proof. intro h. destruct n; cbn in h; try discriminate h. reflexivity. Qed.
 
 Lemma nfCase_eqb_shape {cf : checker_flags} {Σ : global_env_ext}
     {i np r so u a ctx pr bs c ts n} :
-  normal_form_eqb Σ (nfCase i np r so u a ctx pr bs c ts) n = true ->
+  nf_eqb_gen cvs Σ (nfCase i np r so u a ctx pr bs c ts) n = true ->
   ∑ i' np' r' so' u' a' ctx' pr' bs' c' ts',
     n = nfCase i' np' r' so' u' a' ctx' pr' bs' c' ts'.
 Proof.
@@ -6049,7 +6050,7 @@ Theorem deep_spine_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PC
   normal_ctx_bridge Σ Γ Δ ->
   deep_spine Σ Γ f T args nargs A ->
   deep_spine Σ Δ g T' args' nargs' B ->
-  normal_form_eqb Σ nargs nargs' = true ->
+  nf_eqb_gen cvs Σ nargs nargs' = true ->
   spine_comparison_sound Σ nargs ->
   typing Σ Γ f T -> typing Σ Δ g T' ->
   convSpec0 typing Σ Γ  f g T ->
@@ -6060,15 +6061,15 @@ Proof.
     cbn [spine_comparison_sound] in hsound; try solve [destruct hsound].
   - (* both spines are exhausted, and the conversion is read at the type the
        two walks have reached *)
-    destruct nargs'; cbn [normal_form_eqb] in e; try discriminate.
+    destruct nargs'; cbn [nf_eqb_gen] in e; try discriminate.
     destruct ((normal_derivation_spine_inv wfΣ _ hL).1 eq_refl) as [-> hretL].
     destruct ((normal_derivation_spine_inv wfΣ _ hR).1 eq_refl) as [-> _].
     exact (conversion_retype wfΣ cfg (hretL f htf)).
   - (* one more argument on each side *)
-    destruct nargs'; cbn [normal_form_eqb] in e; try discriminate.
+    destruct nargs'; cbn [nf_eqb_gen] in e; try discriminate.
     destruct nargs1; try solve [destruct hsound].
     destruct hsound as [hDom [hCod [hArg hrest]]].
-    destruct nargs'1; cbn [normal_form_eqb] in e; try discriminate.
+    destruct nargs'1; cbn [nf_eqb_gen] in e; try discriminate.
     apply andb_true_iff in e as [e0 eTail].
     apply andb_true_iff in e0 as [e1 eArg].
     apply andb_true_iff in e1 as [e2 eCod].
@@ -6471,7 +6472,7 @@ Lemma deep_mfix_types_comparison {cf : checker_flags} {gc : GuardChecker} {gcc :
   normal_ctx_bridge Σ Γ Δ ->
   deep_mfix Σ Γ Ξ mfix nds ->
   deep_mfix Σ Δ Ξ' mfix' nds' ->
-  normal_form_eqb Σ nds nds' = true ->
+  nf_eqb_gen cvs Σ nds nds' = true ->
   mfix_comparison_sound Σ nds ->
   All2 (fun d d' => mfix_types_up Σ Γ d d' × Chain Σ Γ d.(dtype) d'.(dtype)) mfix mfix'.
 Proof.
@@ -6489,7 +6490,7 @@ Proof.
       discriminate e.
     + destruct ((normal_derivation_mfix_inv Σ _ hR).2 d' ds' eq_refl)
         as [nty' [ntyl' [nb' [nds0' [-> [hty' [hbody' hrest']]]]]]].
-      cbn [normal_form_eqb] in e.
+      cbn [nf_eqb_gen] in e.
       apply andb_true_iff in e as [e0 eTail].
       apply andb_true_iff in e0 as [e1 eBody].
       apply andb_true_iff in e1 as [e2 eType].
@@ -6632,7 +6633,7 @@ Theorem deep_mfix_comparison {cf : checker_flags} {gc : GuardChecker}
   normal_ctx_bridge Σ (Γ ,,, Ξ) (Δ ,,, Ξ') ->
   deep_mfix Σ Γ Ξ mfix nds ->
   deep_mfix Σ Δ Ξ' mfix' nds' ->
-  normal_form_eqb Σ nds nds' = true ->
+  nf_eqb_gen cvs Σ nds nds' = true ->
   mfix_comparison_sound Σ nds ->
   All2 (fun d d' =>
     convSpec0 typing Σ (Γ ,,, Ξ)  d.(dbody) d'.(dbody)
@@ -6652,7 +6653,7 @@ Proof.
       discriminate e.
     + destruct ((normal_derivation_mfix_inv Σ _ hR).2 d' ds' eq_refl)
         as [nty' [ntyl' [nb' [nds0' [-> [hty' [hbody' hrest']]]]]]].
-      cbn [normal_form_eqb] in e.
+      cbn [nf_eqb_gen] in e.
       apply andb_true_iff in e as [e0 eTail].
       apply andb_true_iff in e0 as [e1 eBody].
       apply andb_true_iff in e1 as [e2 eType].
@@ -7013,6 +7014,7 @@ End RaisedCase.
 Theorem deep_neutral_case_context_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ) ind npar rel pso ui
     nparams nctx nret nbs nc md id :
+  cvs ind = false ->
   declared_inductive Σ ind md id ->
   id.(ind_relevance) = Relevant ->
   args_comparison_sound Σ nparams ->
@@ -7024,10 +7026,10 @@ Theorem deep_neutral_case_context_comparison {cf : checker_flags} {gc : GuardChe
     (nfCase ind npar rel pso (normal_instance ui)
        nparams nctx nret nbs nc nfNil).
 Proof.
-  intros hd hrel hparS hctxS hretS hbrsS hscrutS Γ Δ t w A B s s' m hm ht hw e.
+  intros hcv hd hrel hparS hctxS hretS hbrsS hscrutS Γ Δ t w A B s s' m hm ht hw e.
   destruct (nfCase_eqb_shape e) as [ind2 [npar2 [rel2 [pso2 [ui2 [nparams2
     [nctx2 [nret2 [nbs2 [nc2 [nts2 ->]]]]]]]]]]].
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e. rw hcv in e.
   apply andb_true_iff in e as [e0 eTests].
   apply andb_true_iff in e0 as [e1 eScrut].
   apply andb_true_iff in e1 as [e2 eBrs].
@@ -7146,6 +7148,7 @@ Qed.
 Theorem deep_neutral_case_empty_context_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ) ind npar rel pso ui
     nparams nctx nret nc md id :
+  cvs ind = false ->
   declared_inductive Σ ind md id ->
   id.(ind_relevance) = Irrelevant ->
   args_comparison_sound Σ nparams ->
@@ -7156,10 +7159,10 @@ Theorem deep_neutral_case_empty_context_comparison {cf : checker_flags} {gc : Gu
     (nfCase ind npar rel pso (normal_instance ui)
        nparams nctx nret nfNil nc nfNil).
 Proof.
-  intros hd hrel hparS hctxS hretS hscrutS Γ Δ t w A B s s' m hm ht hw e.
+  intros hcv hd hrel hparS hctxS hretS hscrutS Γ Δ t w A B s s' m hm ht hw e.
   destruct (nfCase_eqb_shape e) as [ind2 [npar2 [rel2 [pso2 [ui2 [nparams2
     [nctx2 [nret2 [nbs2 [nc2 [nts2 ->]]]]]]]]]]].
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e. rw hcv in e.
   apply andb_true_iff in e as [e0 eTests].
   apply andb_true_iff in e0 as [e1 eScrut].
   apply andb_true_iff in e1 as [e2 eBrs].
@@ -7269,6 +7272,7 @@ Qed.
 Theorem deep_neutral_case_irrel_context_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ) ind npar rel pso ui
     nparams nctx nret nbs nc nl nr :
+  cvs ind = false ->
   args_comparison_sound Σ nparams ->
   context_comparison_sound Σ nctx ->
   DeepTypeBothAt Σ nret ->
@@ -7278,10 +7282,10 @@ Theorem deep_neutral_case_irrel_context_comparison {cf : checker_flags} {gc : Gu
     (nfCase ind npar rel pso (normal_instance ui)
        nparams nctx nret nbs nc (nfCons nl (nfCons nr nfNil))).
 Proof.
-  intros hparS hctxS hretS hbrsS hscrutS Γ Δ t w A B s s' m hm ht hw e.
+  intros hcv hparS hctxS hretS hbrsS hscrutS Γ Δ t w A B s s' m hm ht hw e.
   destruct (nfCase_eqb_shape e) as [ind2 [npar2 [rel2 [pso2 [ui2 [nparams2
     [nctx2 [nret2 [nbs2 [nc2 [nts2 ->]]]]]]]]]]].
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e. rw hcv in e.
   apply andb_true_iff in e as [e0 eTests].
   apply andb_true_iff in e0 as [e1 eScrut].
   apply andb_true_iff in e1 as [e2 eBrs].
@@ -7449,7 +7453,7 @@ Theorem deep_neutral_fix_context_comparison {cf : checker_flags} {gc : GuardChec
   DeepNeutralContextComparisonAt Σ (nfFix idx nds nargs).
 Proof.
   intros hdefsS hargsS Γ Δ t w A B s s' m hm ht hw e.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   apply andb_true_iff in e as [e0 eArgs].
   apply andb_true_iff in e0 as [eIdx eDefs].
   apply eqb_eq in eIdx. subst index.
@@ -7614,7 +7618,7 @@ Lemma deep_normal_prim_scalar_context_comparison {cf : checker_flags} {gc : Guar
 Proof.
   intros Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
   unfold deep_normal in ht, hw.
-  destruct n; try contradiction; destruct m; cbn [normal_form_eqb] in e; try discriminate;
+  destruct n; try contradiction; destruct m; cbn [nf_eqb_gen] in e; try discriminate;
     depelim ht; try discriminate; depelim hw; try discriminate; try nf_up_absurd.
   all: pose proof (hL := normal_derivation_typing Σ _ ht3); cbn [normalization_typing] in hL.
   all: match goal with
@@ -7649,13 +7653,13 @@ Lemma deep_prims_comparison {cf : checker_flags} {gc : GuardChecker}
     {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ A B nA mA s s' :
   forall vs ws n m, normal_ctx_bridge Σ Γ Δ ->
   deep_prims Σ Γ A nA s vs n -> deep_prims Σ Δ B mA s' ws m ->
-  normal_form_eqb Σ n m = true -> args_comparison_sound Σ n ->
+  nf_eqb_gen cvs Σ n m = true -> args_comparison_sound Σ n ->
   All2 (fun v w => convSpec0 typing Σ Γ  v w A) vs ws.
 Proof.
   intros vs. induction vs as [|v vs IH]; intros ws n m hm hv hw e sound;
     unfold deep_prims in hv, hw; depelim hv; depelim hw; try discriminate; try nf_up_absurd.
   - constructor.
-  - cbn [normal_form_eqb] in e. apply andb_true_iff in e as [e1 e2].
+  - cbn [nf_eqb_gen] in e. apply andb_true_iff in e as [e1 e2].
     cbn [args_comparison_sound] in sound. destruct sound as [sv svs].
     constructor.
     + exact (sv Γ Δ _ _ _ _ _ _ _ _ _ _ hm hv1 hw1 e1 (normal_derivation_typing Σ _ hv1)).
@@ -7671,7 +7675,7 @@ Theorem deep_normal_prim_array_context_comparison {cf : checker_flags} {gc : Gua
 Proof.
   intros cTy cDef cVals Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
   unfold deep_normal in ht, hw.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   depelim ht; try discriminate. depelim hw; try discriminate; try nf_up_absurd.
   pose proof (hL := normal_derivation_typing Σ _ ht3); cbn [normalization_typing] in hL.
   destruct (deep_normal_whnf_prim_array_shape ht3) as (a & -> & -> & tyL & defL & valsL).
@@ -7679,7 +7683,7 @@ Proof.
   match goal with h : _ && _ && _ && _ = true |- _ =>
     apply andb_true_iff in h as [h eVals]; apply andb_true_iff in h as [h eDef];
     apply andb_true_iff in h as [eU eTy] end.
-  cbn [normal_form_eqb] in eU. apply normal_universe_eqb_spec in eU.
+  cbn [nf_eqb_gen] in eU. apply normal_universe_eqb_spec in eU.
   refine (deep_normal_context_conversion_of_reducts wfΣ Γ Δ t w _ _ _ _ T _ _ hm ht2 hw2 _ hT).
   destruct (prim_typing_hyps_of hL) as (c & cd & hc & hd & hinv & hyps).
   pose proof (hR := normal_derivation_typing Σ _ hw3); cbn [normalization_typing] in hR.
@@ -7701,7 +7705,7 @@ Theorem deep_normal_cofix_context_comparison {cf : checker_flags} {gc : GuardChe
   DeepNormalContextComparisonAt Σ (nfCoFix idx nds nargs).
 Proof.
   intros hdefsS hargsS Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   apply andb_true_iff in e as [e0 eArgs].
   apply andb_true_iff in e0 as [eIdx eDefs].
   apply eqb_eq in eIdx. subst index.
@@ -7816,6 +7820,7 @@ Inductive sound_form {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_e
    a normal form at an irrelevant type, not as a neutral one, and so is
    sound for a different reason. *)
 | sf_case ind npar r pso u nparams nctx nret nbs nc md id :
+    cvs ind = false ->
     declared_inductive Σ ind md id ->
     id.(ind_relevance) = Relevant ->
     args_comparison_sound Σ nparams ->
@@ -7829,6 +7834,7 @@ Inductive sound_form {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_e
    so what its comparison needs of it is the normal soundness and not the
    neutral one, and there are no branches to compare. *)
 | sf_case_empty ind npar r pso u nparams nctx nret nc md id :
+    cvs ind = false ->
     declared_inductive Σ ind md id ->
     id.(ind_relevance) = Irrelevant ->
     args_comparison_sound Σ nparams ->
@@ -7841,6 +7847,7 @@ Inductive sound_form {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_e
    guard compared.  Those are asked nothing; the scrutinee is at an
    irrelevant type, as above, so its comparison is the normal one. *)
 | sf_case_irrel ind npar r pso u nparams nctx nret nbs nc nl nr :
+    cvs ind = false ->
     args_comparison_sound Σ nparams ->
     context_comparison_sound Σ nctx ->
     DeepTypeBothAt Σ nret ->
@@ -7882,11 +7889,11 @@ Proof.
     |ri ru rargs rmd rid rcd hdr hetar hargsr
     |p u params spj scrut hparams hneu hScrut IHscrut
     |cind cnpar cr cpso cu cnparams cnctx cnret cnbs cnc cmd cid
-     hdc hrelc hparamsc hctxc hretc hbrsc hneuc hScrutc IHscrutc
+     hcvc hdc hrelc hparamsc hctxc hretc hbrsc hneuc hScrutc IHscrutc
     |eind enpar er epso eu enparams enctx enret enc emd eid
-     hde hrele hparamse hctxe hrete hScrute IHscrute
+     hcve hde hrele hparamse hctxe hrete hScrute IHscrute
     |iind inpar ir ipso iu inparams inctx inret inbs inc inl inr
-     hparamsi hctxi hreti hbrsi hScruti IHscruti
+     hcvi hparamsi hctxi hreti hbrsi hScruti IHscruti
     |fidx fnds fnargs hdefsf hargsf
     |cfidx cfnds cfnargs hdefscf hargscf].
   - split; [|split].
@@ -7969,7 +7976,7 @@ Proof.
       (nfCase cind cnpar cr cpso (normal_instance cu)
          cnparams cnctx cnret cnbs cnc nfNil)).
     { exact (deep_neutral_case_context_comparison wfΣ cind cnpar cr cpso cu
-        cnparams cnctx cnret cnbs cnc cmd cid hdc hrelc hparamsc hctxc hretc
+        cnparams cnctx cnret cnbs cnc cmd cid hcvc hdc hrelc hparamsc hctxc hretc
         hbrsc (IHscrutc.1 hneuc)). }
     split; [intros _; exact hNeutral|split].
     + exact (deep_normal_of_neutral_context_sound wfΣ
@@ -7983,7 +7990,7 @@ Proof.
       (nfCase eind enpar er epso (normal_instance eu)
          enparams enctx enret nfNil enc nfNil)).
     { exact (deep_neutral_case_empty_context_comparison wfΣ eind enpar er epso
-        eu enparams enctx enret enc emd eid hde hrele hparamse hctxe hrete
+        eu enparams enctx enret enc emd eid hcve hde hrele hparamse hctxe hrete
         IHscrute.2.1). }
     split; [intros _; exact hNeutral|split].
     + exact (deep_normal_of_neutral_context_sound wfΣ
@@ -7998,7 +8005,7 @@ Proof.
          inparams inctx inret inbs inc (nfCons inl (nfCons inr nfNil)))).
     { exact (deep_neutral_case_irrel_context_comparison wfΣ iind inpar ir ipso
         iu inparams inctx inret inbs inc inl inr
-        hparamsi hctxi hreti hbrsi IHscruti.2.1). }
+        hcvi hparamsi hctxi hreti hbrsi IHscruti.2.1). }
     split; [intros _; exact hNeutral|split].
     + exact (deep_normal_of_neutral_context_sound wfΣ
         (nfCase iind inpar ir ipso (normal_instance iu)
@@ -8095,9 +8102,9 @@ Theorem deep_normal_up_context_comparison {cf : checker_flags} {gc : GuardChecke
   DeepNormalContextComparisonAt Σ (nfUp s s' nB).
 Proof.
   intros hIn Γ Δ t w A B m nA mA s0 s0' T hm ht hw e hT.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   pose proof (deep_type_up_context_comparison wfΣ s s' nB hIn) as hUp.
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e.
   destruct (deep_normal_up_reduction_certificate Σ Γ t A nA s0 s s' nB ht)
     as [t' [TL [X [S [U [hrA [hrT [et [hwt [hrS hW]]]]]]]]]].
   destruct (deep_normal_up_reduction_certificate Σ Δ w B mA s0' _ _ _ hw)
@@ -8330,7 +8337,7 @@ Qed.
 
 Lemma masked_instance_eqb_cmp v u u' :
   #|v| = #|u| ->
-  normal_form_eqb Σ (masked_instance v u) (masked_instance v u') = true ->
+  nf_eqb_gen cvs Σ (masked_instance v u) (masked_instance v u') = true ->
   cmp_universe_instance_variance (eq_universe Σ) v u u'.
 Proof.
   unfold cmp_universe_instance_variance.
@@ -8339,10 +8346,10 @@ Proof.
   - constructor.
   - cbn in e. discriminate e.
   - destruct x; cbn in e; discriminate e.
-  - assert (hr : normal_form_eqb Σ (masked_instance v u) (masked_instance v u') = true).
-    { destruct x; cbn [normal_form_eqb] in e; apply andb_true_iff in e as [_ e]; exact e. }
+  - assert (hr : nf_eqb_gen cvs Σ (masked_instance v u) (masked_instance v u') = true).
+    { destruct x; cbn [nf_eqb_gen] in e; apply andb_true_iff in e as [_ e]; exact e. }
     constructor; [|apply ih; [lia|exact hr]].
-    destruct x; cbn; [exact I| |]; cbn [normal_form_eqb] in e;
+    destruct x; cbn; [exact I| |]; cbn [nf_eqb_gen] in e;
       apply andb_true_iff in e as [e _]; now apply normal_universe_eqb_spec.
 Qed.
 

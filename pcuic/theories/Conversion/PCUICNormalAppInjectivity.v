@@ -160,7 +160,7 @@ Proof.
     as [u' [shape instances]]. subst y.
   rw (normal_derivation_neutral_const_form _ left)
     (normal_derivation_neutral_const_form _ right).
-  cbn [normal_form_eqb]. rw eqb_refl.
+  cbn [nf_eqb_gen]. rw eqb_refl.
   apply normal_instance_eqb_spec. exact instances.
 Qed.
 
@@ -316,7 +316,7 @@ Proof.
     _ _ cod cod') as codomainEqual.
   pose proof (headComplete _ _ _ _ _ _ head head' headAgreement heads) as headEqual.
   pose proof (argComplete args _ _ _ _ arg arg') as argumentEqual.
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   now rw equalBinder equalDomainSort domainEqual headEqual argumentEqual
     codomainSort codomainEqual eqb_refl.
 Qed.
@@ -439,7 +439,7 @@ Proof.
     _ _ cod cod') as codomainEqual.
   pose proof (headComplete _ _ _ _ _ _ head head' heads) as headEqual.
   pose proof (argComplete args _ _ _ _ arg arg') as argumentEqual.
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   now rw equalBinder equalDomainSort domainEqual headEqual argumentEqual
     equalCodomainRel codomainEqual.
 Qed.
@@ -495,7 +495,7 @@ Proof.
   { apply normal_instance_eqb_spec. exact instances. }
   assert (es : normal_sort_eqb Σ s s' = true).
   { apply normal_sort_eqb_spec. exact sortComparison. }
-  cbn [normal_form_eqb]. now rw eqb_refl eu ep es ec.
+  cbn [nf_eqb_gen]. now rw eqb_refl eu ep es ec.
 Qed.
 
 (** Applications with the same head and structural domain, codomain, and
@@ -780,7 +780,7 @@ Proof.
   assert (isSProp' : s' = sSProp) by (destruct s'; cbn in sorts; first [reflexivity|discriminate sorts]).
   subst s'.
   rw (deep_normal_prop_form left eq_refl) (deep_normal_prop_form right eq_refl).
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   exact (structural_neutral_type_chain_comparison injective shape typesChain leftType rightType).
 Qed.
 

@@ -621,7 +621,7 @@ Qed.
 
 Lemma forms_agree_shape n m : normal_form_eqb Σ n m = true ->
  form_sort n = form_sort m /\ form_prod n = form_prod m.
-Proof. destruct n; destruct m; cbn [normal_form_eqb]; intro e; try discriminate e; split; reflexivity. Qed.
+Proof. destruct n; destruct m; cbn [nf_eqb_gen]; intro e; try discriminate e; split; reflexivity. Qed.
 
 Lemma mismatch_shapes x y : head_mismatch x y = true ->
  ast_shape_sort x = ast_shape_sort y -> ast_shape_prod x = ast_shape_prod y -> False.

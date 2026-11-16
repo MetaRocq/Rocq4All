@@ -59,6 +59,40 @@ Context {cf : checker_flags} {gc : GuardChecker}
   {Σ : global_env_ext} (wfΣ : wf Σ)
   (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
+(** The comparison the induction is sound for: [nf_eqb_gen cvs] relaxes the
+    stuck matches on the blocks [cvs] selects (TO_REVIEW note 186.16).  It may
+    only select relevant blocks, and the relaxed match comparison is a
+    premise, discharged after [PCUICCovariantCasePush] where the push of a
+    lift through a match is available. *)
+Context {cvs : CovSelect}
+  (hcvRel : forall i md id, cvs i = true -> declared_inductive Σ i md id ->
+     id.(ind_relevance) = Relevant)
+  (hCovCase : forall ind npar rel pso ui nparams nctx nret nbs nc md id,
+     cvs ind = true ->
+     declared_inductive Σ ind md id ->
+     id.(ind_relevance) = Relevant ->
+     args_comparison_sound (cvs := cvs) Σ nparams ->
+     context_comparison_sound (cvs := cvs) Σ nctx ->
+     DeepTypeBothAt (cvs := cvs) Σ nret ->
+     branches_comparison_sound (cvs := cvs) Σ nbs ->
+     DeepNeutralContextComparisonAt (cvs := cvs) Σ nc ->
+     DeepNeutralContextComparisonAt (cvs := cvs) Σ
+       (nfCase ind npar rel pso (normal_instance ui)
+          nparams nctx nret nbs nc nfNil)).
+
+Ltac cv_irrelevant :=
+  match goal with |- cvs ?i = false =>
+    let E := fresh "E" in
+    destruct (cvs i) eqn:E; [exfalso|reflexivity];
+    first
+    [ match goal with
+      | hd : declared_inductive _ i ?md ?id, hr : ind_relevance ?id = Irrelevant |- _ =>
+          pose proof (hcvRel _ _ _ E hd); congruence end
+    | match goal with d : TypingCertificates.irrelevant_case_data _ _ _ _ _ _ |- _ =>
+          pose proof (hcvRel _ _ _ E (TypingCertificates.ic_declared d));
+          pose proof (TypingCertificates.ic_relevance d); congruence end ]
+  end.
+
 (** The properties of the first part, at the environment of this section. *)
 Local Notation certified_neutral_whne_property := (PCUICNormalSound.certified_neutral_whne_property (Σ := Σ)).
 Local Notation argsV_sound := (PCUICNormalSound.argsV_sound (Σ := Σ)).
@@ -76,7 +110,7 @@ Lemma indV_upper_core Γ i u u' args args' mdecl idecl v sl sl' U :
   ind_var i mdecl idecl = Some v ->
   typing Σ Γ (tInd i u args) (tSort sl) ->
   typing Σ Γ (tInd i u' args') (tSort sl') ->
-  normal_form_eqb Σ (masked_instance v u) (masked_instance v u') = true ->
+  nf_eqb_gen cvs Σ (masked_instance v u) (masked_instance v u') = true ->
   (forall uJ,
     (forall l : sort, leq_sort Σ (subst_instance_sort u l) (subst_instance_sort uJ l)) ->
     (forall l : sort, leq_sort Σ (subst_instance_sort u' l) (subst_instance_sort uJ l)) ->
@@ -171,8 +205,8 @@ Lemma indV_upper Γ Δ i u u' args args' mdecl idecl v nargs nargs' sl sl' U :
   typing Σ Δ (tInd i u' args') (tSort sl') ->
   deep_args Σ Γ args (List.rev (ind_telescope mdecl idecl u)) nargs ->
   deep_args Σ Δ args' (List.rev (ind_telescope mdecl idecl u')) nargs' ->
-  normal_form_eqb Σ (masked_instance v u) (masked_instance v u') = true ->
-  normal_form_eqb Σ (el_args u (ind_declared_telescope mdecl idecl) nargs)
+  nf_eqb_gen cvs Σ (masked_instance v u) (masked_instance v u') = true ->
+  nf_eqb_gen cvs Σ (el_args u (ind_declared_telescope mdecl idecl) nargs)
     (el_args u' (ind_declared_telescope mdecl idecl) nargs') = true ->
   argsV_sound (el_args u (ind_declared_telescope mdecl idecl) nargs) ->
   wf_sort Σ U ->
@@ -271,8 +305,8 @@ Lemma indV_two_sides Γ Δ A B i s s' m m' a a' S0 S1 U :
   normal_ctx_bridge Σ Γ Δ ->
   deep_type Σ Γ A (nfIndV i s m a) S0 ->
   deep_type Σ Δ B (nfIndV i s' m' a') S1 ->
-  normal_form_eqb Σ m m' = true ->
-  normal_form_eqb Σ a a' = true ->
+  nf_eqb_gen cvs Σ m m' = true ->
+  nf_eqb_gen cvs Σ a a' = true ->
   argsV_sound a ->
   (∑ c, leq_sort Σ c S0 × leq_sort Σ c S1) ×
   (wf_sort Σ U -> leq_sort Σ S0 U -> leq_sort Σ S1 U ->
@@ -327,7 +361,7 @@ Theorem deep_type_indV_both i s m a :
 Proof.
   intro hV. split.
   - intros Γ Δ A B m' S0 S1 hbr hA hB e.
-    destruct m'; cbn [normal_form_eqb] in e; try discriminate e.
+    destruct m'; cbn [nf_eqb_gen] in e; try discriminate e.
     apply andb_true_iff in e as [e ea]. apply andb_true_iff in e as [e em].
     apply andb_true_iff in e as [ei es].
     apply eqb_eq in ei. subst.
@@ -401,7 +435,7 @@ Theorem deep_normal_indV_context_comparison i s m a :
 Proof.
   intros hV Γ Δ t w A B m' nA mA s0 s0' T hm ht hw e hT.
   pose proof (deep_type_indV_both i s m a hV).1 as hUp.
-  destruct m'; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m'; cbn [nf_eqb_gen] in e; try discriminate.
   destruct (deep_normal_indV_reduction_certificate Γ t A nA s0 _ _ _ _ ht)
     as [t' [TL [S0 [U [hrA [hrT [hwt [hrS hW]]]]]]]].
   destruct (deep_normal_indV_reduction_certificate Δ w B mA s0' _ _ _ _ hw)
@@ -473,32 +507,32 @@ Proof.
       cbn [nf_skipn skipn]. exact (IHk _ _ _ hrest).
 Qed.
 
-Lemma nf_eqb_nil_shape phi y : normal_form_eqb phi nfNil y = true -> y = nfNil.
+Lemma nf_eqb_nil_shape phi y : nf_eqb_gen cvs phi nfNil y = true -> y = nfNil.
 Proof. destruct y; try discriminate; reflexivity. Qed.
 
 Lemma nf_eqb_cons_nil_shape phi X m :
-  normal_form_eqb phi (nfCons nfNil X) m = true ->
-  ∑ X', (m = nfCons nfNil X') × (normal_form_eqb phi X X' = true).
+  nf_eqb_gen cvs phi (nfCons nfNil X) m = true ->
+  ∑ X', (m = nfCons nfNil X') × (nf_eqb_gen cvs phi X X' = true).
 Proof.
-  destruct m; try discriminate. cbn [normal_form_eqb]. intro h.
+  destruct m; try discriminate. cbn [nf_eqb_gen]. intro h.
   apply andb_true_iff in h as [h1 h2].
   destruct m1; try discriminate h1. eexists; split; [reflexivity|exact h2].
 Qed.
 
 Lemma nf_eqb_el_shape phi s n y :
-  normal_form_eqb phi (nfEl s n) y = true ->
-  ∑ s' n', (y = nfEl s' n') × (normal_type_el_eqb phi s n s' n' = true).
+  nf_eqb_gen cvs phi (nfEl s n) y = true ->
+  ∑ s' n', (y = nfEl s' n') × (el_gen (nf_eqb_gen cvs phi) phi s n s' n' = true).
 Proof.
-  destruct y; try discriminate. cbn [normal_form_eqb]. intro h.
+  destruct y; try discriminate. cbn [nf_eqb_gen]. intro h.
   do 2 eexists; split; [reflexivity|exact h].
 Qed.
 
 Lemma nf_eqb_cons_el_shape phi s n f m :
-  normal_form_eqb phi (nfCons (nfEl s n) f) m = true ->
+  nf_eqb_gen cvs phi (nfCons (nfEl s n) f) m = true ->
   ∑ s' n' f', (m = nfCons (nfEl s' n') f') ×
-    (normal_type_el_eqb phi s n s' n' = true) × (normal_form_eqb phi f f' = true).
+    (el_gen (nf_eqb_gen cvs phi) phi s n s' n' = true) × (nf_eqb_gen cvs phi f f' = true).
 Proof.
-  destruct m; try discriminate. cbn [normal_form_eqb]. intro h.
+  destruct m; try discriminate. cbn [nf_eqb_gen]. intro h.
   apply andb_true_iff in h as [h1 h2].
   destruct (nf_eqb_el_shape _ _ _ _ h1) as [s' [n' [-> h1']]].
   do 3 eexists; split; [reflexivity|split; assumption].
@@ -572,7 +606,7 @@ Theorem deep_normal_constructV_context_comparison i k X sT nT nf :
     (nfConstruct i k (nfCons nfNil X) (nfCons (nfEl sT nT) nf)).
 Proof.
   intros hEl hat Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   apply andb_true_iff in e as [e0 eArgs].
   apply andb_true_iff in e0 as [e1 eInst].
   apply andb_true_iff in e1 as [ei ek].
@@ -667,7 +701,7 @@ Ltac full_extra :=
   | match goal with
     | |- DeepTypeElUpperAt _ (nfSort ?s) =>
         exact (snd (snd (snd (sound_form_context_sound wfΣ (nfSort s)
-          (@sf_atom cf gc Σ (nfSort s) (tSort s) eq_refl))) eq_refl))
+          (@sf_atom cvs cf gc Σ (nfSort s) (tSort s) eq_refl))) eq_refl))
     end
   | apply both_el; eapply deep_type_indV_both; argsV_from_args
   | match goal with
@@ -701,7 +735,7 @@ Ltac lam_extra :=
     end
   | idtac ].
 
-Lemma normal_derivation_comparison_sound_full j
+Lemma normal_derivation_comparison_sound_full_gen j
     (h : certified_derivation Σ j) : normal_comparison_full_property j.
 Proof.
   induction h; cbn [normal_comparison_full_property] in *; try exact tt; try assumption.
@@ -714,9 +748,16 @@ Proof.
         let E := fresh "E" in destruct H as [H E]
     end.
   all: try solve [cbn [mfix_comparison_sound]; refine (_, (_, _)); assumption].
-  all: try solve [first [eapply (deep_neutral_case_context_comparison wfΣ)
-    | eapply (deep_neutral_case_irrel_context_comparison wfΣ)
-    | eapply (deep_neutral_case_empty_context_comparison wfΣ)]; eassumption].
+  all: try solve [match goal with
+    | hd : declared_inductive _ ?i _ _ |- DeepNeutralContextComparisonAt _
+        (nfCase ?i _ _ _ _ _ _ _ _ _ nfNil) =>
+        let Ecv := fresh "Ecv" in destruct (cvs i) eqn:Ecv;
+        [eapply hCovCase; eassumption
+        |eapply (deep_neutral_case_context_comparison wfΣ); eassumption]
+    end].
+  all: try solve [first [eapply (deep_neutral_case_irrel_context_comparison wfΣ)
+    | eapply (deep_neutral_case_empty_context_comparison wfΣ)];
+    [cv_irrelevant|eassumption..]].
   all: repeat match goal with H : DeepTypeBothAt _ _ |- _ => destruct H end.
   all: try match goal with
     | |- DeepTypeBothAt _ _ × _ => split; [|full_extra]
@@ -755,55 +796,122 @@ Proof.
     deep_neutral_const_context_comparison,
     deep_neutral_app_context_comparison_step,
     deep_neutral_proj_context_comparison,
-    deep_neutral_case_context_comparison,
-    deep_neutral_case_irrel_context_comparison,
-    deep_neutral_case_empty_context_comparison,
     deep_neutral_fix_context_comparison].
   all: try solve [cbn [spine_comparison_sound args_comparison_sound
       context_comparison_sound branches_comparison_sound mfix_comparison_sound];
     repeat split; assumption].
   - pose proof (sound_form_context_sound wfΣ (nfSort s)
-      (@sf_atom cf gc Σ (nfSort s) (tSort s) eq_refl)) as hs.
+      (@sf_atom cvs cf gc Σ (nfSort s) (tSort s) eq_refl)) as hs.
     exact (snd (snd hs) eq_refl).
   - eapply (deep_type_of_neutral_both wfΣ);
       [exact (normal_derivation_neutral_nf Σ _ h2)|exact IHh2].
   - pose proof (sound_form_context_sound wfΣ (nfSort s)
-      (@sf_atom cf gc Σ (nfSort s) (tSort s) eq_refl)) as hs.
+      (@sf_atom cvs cf gc Σ (nfSort s) (tSort s) eq_refl)) as hs.
     exact (fst (snd hs)).
   - eapply (deep_normal_of_neutral_context_sound wfΣ);
       [exact (normal_derivation_neutral_nf Σ _ h2)|exact IHh2].
-  - eapply (deep_neutral_case_empty_context_comparison wfΣ); eauto.
-    split; assumption.
   - cbn [spine_comparison_sound].
     refine (_, (_, (IHh3, IHh7))); first [assumption | split; assumption].
 Qed.
 
 End VarianceForms.
+
+(** The exact instance of [normal_derivation_comparison_sound_full_gen]. *)
+Lemma normal_derivation_comparison_sound_full
+    {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) j
+    (h : certified_derivation Σ j) :
+  normal_comparison_full_property (cvs := cov_select_none) (Σ := Σ) j.
+Proof.
+  apply (normal_derivation_comparison_sound_full_gen wfΣ hNorm hInj
+    (cvs := cov_select_none)); [intros until 1; discriminate..|exact h].
+Qed.
 (* END-VARIANCE-BLOCK *)
 Definition normal_comparison_property {cf : checker_flags} {gc : GuardChecker}
+    {cvs : CovSelect}
     (Σ : global_env_ext) (j : normalization_judgment) : Type :=
   match j with
-  | nj_type _ _ n _ | nj_type_whnf _ _ n _ => DeepTypeBothAt Σ n
+  | nj_type _ _ n _ | nj_type_whnf _ _ n _ => DeepTypeBothAt (cvs := cvs) Σ n
   | nj_normal _ _ n _ _ _ | nj_normal_whnf _ _ n _ _ _ =>
-      DeepNormalContextComparisonAt Σ n
-  | nj_neutral _ _ n _ _ => DeepNeutralContextComparisonAt Σ n
-  | nj_args _ _ _ n => args_comparison_sound Σ n
-  | nj_prims _ _ _ _ _ n => args_comparison_sound Σ n
-  | nj_spine _ _ _ _ n _ => spine_comparison_sound Σ n
-  | nj_context _ _ n => context_comparison_sound Σ n
-  | nj_branches _ _ _ _ _ _ _ _ n => branches_comparison_sound Σ n
-  | nj_mfix _ _ _ n => mfix_comparison_sound Σ n
+      DeepNormalContextComparisonAt (cvs := cvs) Σ n
+  | nj_neutral _ _ n _ _ => DeepNeutralContextComparisonAt (cvs := cvs) Σ n
+  | nj_args _ _ _ n => args_comparison_sound (cvs := cvs) Σ n
+  | nj_prims _ _ _ _ _ n => args_comparison_sound (cvs := cvs) Σ n
+  | nj_spine _ _ _ _ n _ => spine_comparison_sound (cvs := cvs) Σ n
+  | nj_context _ _ n => context_comparison_sound (cvs := cvs) Σ n
+  | nj_branches _ _ _ _ _ _ _ _ n => branches_comparison_sound (cvs := cvs) Σ n
+  | nj_mfix _ _ _ n => mfix_comparison_sound (cvs := cvs) Σ n
   | _ => unit
   end.
+
+(** Soundness of the comparison [nf_eqb_gen cvs], given the relaxed match
+    comparison on the blocks [cvs] selects (TO_REVIEW note 186.16). *)
+Lemma normal_derivation_comparison_sound_gen {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
+    {cvs : CovSelect}
+    (hcvRel : forall i md id, cvs i = true -> declared_inductive Σ i md id ->
+       id.(ind_relevance) = Relevant)
+    (hCovCase : forall ind npar rel pso ui nparams nctx nret nbs nc md id,
+       cvs ind = true ->
+       declared_inductive Σ ind md id ->
+       id.(ind_relevance) = Relevant ->
+       args_comparison_sound (cvs := cvs) Σ nparams ->
+       context_comparison_sound (cvs := cvs) Σ nctx ->
+       DeepTypeBothAt (cvs := cvs) Σ nret ->
+       branches_comparison_sound (cvs := cvs) Σ nbs ->
+       DeepNeutralContextComparisonAt (cvs := cvs) Σ nc ->
+       DeepNeutralContextComparisonAt (cvs := cvs) Σ
+         (nfCase ind npar rel pso (normal_instance ui)
+            nparams nctx nret nbs nc nfNil))
+    j (h : certified_derivation Σ j) : normal_comparison_property (cvs := cvs) Σ j.
+Proof.
+  pose proof (normal_derivation_comparison_sound_full_gen wfΣ hNorm hInj hcvRel hCovCase j h) as hf.
+  destruct j; cbn [normal_comparison_property normal_comparison_full_property] in *;
+    try exact tt; try exact hf; exact (fst hf).
+Qed.
 
 Lemma normal_derivation_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ)
     (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) j
-    (h : certified_derivation Σ j) : normal_comparison_property Σ j.
+    (h : certified_derivation Σ j) :
+  normal_comparison_property (cvs := fun _ => false) Σ j.
 Proof.
-  pose proof (normal_derivation_comparison_sound_full wfΣ hNorm hInj j h) as hf.
-  destruct j; cbn [normal_comparison_property normal_comparison_full_property] in *;
-    try exact tt; try exact hf; exact (fst hf).
+  refine (normal_derivation_comparison_sound_gen wfΣ hNorm hInj _ _ j h);
+    intros until 1; discriminate.
+Qed.
+
+(** Deep comparison soundness for [nf_eqb_gen cvs]. *)
+Theorem deep_normal_comparison_sound_gen
+    {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
+    (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
+    {cvs : CovSelect}
+    (hcvRel : forall i md id, cvs i = true -> declared_inductive Σ i md id ->
+       id.(ind_relevance) = Relevant)
+    (hCovCase : forall ind npar rel pso ui nparams nctx nret nbs nc md id,
+       cvs ind = true ->
+       declared_inductive Σ ind md id ->
+       id.(ind_relevance) = Relevant ->
+       args_comparison_sound (cvs := cvs) Σ nparams ->
+       context_comparison_sound (cvs := cvs) Σ nctx ->
+       DeepTypeBothAt (cvs := cvs) Σ nret ->
+       branches_comparison_sound (cvs := cvs) Σ nbs ->
+       DeepNeutralContextComparisonAt (cvs := cvs) Σ nc ->
+       DeepNeutralContextComparisonAt (cvs := cvs) Σ
+         (nfCase ind npar rel pso (normal_instance ui)
+            nparams nctx nret nbs nc nfNil))
+    Γ t u A n m nA mA s s' :
+  deep_normal Σ Γ t n A nA s ->
+  deep_normal Σ Γ u m A mA s' ->
+  nf_eqb_gen cvs Σ n m = true ->
+  convSpec0 typing Σ Γ  t u A.
+Proof.
+  intros ht hu e.
+  pose proof (normal_derivation_comparison_sound_gen wfΣ hNorm hInj hcvRel hCovCase _ ht) as hs.
+  pose proof (normal_derivation_typing Σ _ ht) as hT.
+  exact (hs Γ Γ t u A A m nA mA s s' A
+    (normal_ctx_bridge_refl (typing_wf_local hT)) ht hu e hT).
 Qed.
 
 (** Deep comparison soundness, unrestricted: both terms normalized at the
@@ -818,11 +926,8 @@ Theorem deep_normal_comparison_sound
   normal_form_eqb Σ n m = true ->
   convSpec0 typing Σ Γ  t u A.
 Proof.
-  intros ht hu e.
-  pose proof (normal_derivation_comparison_sound wfΣ hNorm hInj _ ht) as hs.
-  pose proof (normal_derivation_typing Σ _ ht) as hT.
-  exact (hs Γ Γ t u A A m nA mA s s' A
-    (normal_ctx_bridge_refl (typing_wf_local hT)) ht hu e hT).
+  apply (deep_normal_comparison_sound_gen wfΣ hNorm hInj (cvs := fun _ => false));
+    intros until 1; discriminate.
 Qed.
 
 End AbstractPositivity.

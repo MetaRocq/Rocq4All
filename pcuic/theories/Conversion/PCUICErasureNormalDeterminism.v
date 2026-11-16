@@ -1669,7 +1669,7 @@ Proof.
       | exact (conv_computational_normal_eq em.1 ha ha' dA da dB db cvT) ]
     |];
     pose proof (computational_normal_conv em.1 ha ha' dA da dB db eh) as cv;
-    cbn [nf_skipn normal_form_eqb]; rw eh;
+    cbn [nf_skipn nf_eqb_gen]; rw eh;
     refine (iht Γ' args' Dt mt em _ _ _ 0 (tel_skip_base _ _ _ _ _ _ _) dt); eauto
   end.
 Qed.
@@ -2326,7 +2326,7 @@ Proof.
   cbn in tA, tA'.
   pose proof (context_type_strict emΔ eA tA tA' dA ihA d'2) as eqA.
   split.
-  - cbn [normal_form_eqb]. rw en normal_sort_eqb_refl eqb_refl eqA eqΔ. reflexivity.
+  - cbn [nf_eqb_gen]. rw en normal_sort_eqb_refl eqb_refl eqA eqΔ. reflexivity.
   - split; [|rw !erase_bodies_app em.2; f_equal; apply erase_bodies_of_cmc;
       rw !erase_context_cons; exact e].
     refine (normal_ctx_move_vass_chain wfΣ emΔ.1 hw' hw _).
@@ -2365,7 +2365,7 @@ Proof.
     exact (normal_ctx_move_conv wfΣ (normal_ctx_move_sym wΔ emΔ.1) cA). }
   pose proof (ihb _ _ _ _ _ _ emΔ eb tA tA' tb tb' ch (inl d'3)) as eqb0.
   split.
-  - cbn [normal_form_eqb]. rw en normal_sort_eqb_refl eqb_refl eqA eqb0 eqΔ. reflexivity.
+  - cbn [nf_eqb_gen]. rw en normal_sort_eqb_refl eqb_refl eqA eqb0 eqΔ. reflexivity.
   - split; [|rw !erase_bodies_app em.2; f_equal; apply erase_bodies_of_cmc;
       rw !erase_context_cons; exact e].
     refine (normal_ctx_move_vdef wfΣ emΔ.1 hw' hw _ _ cA _).
@@ -2390,7 +2390,7 @@ Proof.
   intros dv ihv dvs ihvs Γ' B mB s' vs' m em e tA tB hv hv' ch d'.
   destruct vs' as [|v' vs']; [discriminate e|]. cbn in e. injection e as ev evs.
   depelim hv. depelim hv'. depelim d'.
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   rw (ihv _ _ _ _ _ _ em ev tA tB t t0 ch (inl d'1)) (ihvs _ _ _ _ _ _ em evs tA tB hv hv' ch d'2).
   reflexivity.
 Qed.
@@ -2522,7 +2522,7 @@ Proof.
   pose proof (PCUICWeakeningTyp.weakening Σ Γ' Ξ' _ _ wfΣ (typing_wf_local t2) t0) as tl'.
   cbn in tl, tl'.
   pose proof (ihb _ _ _ _ _ _ emΞ eb tl tl' t1 t2 chl (inl db')) as ebd.
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   match goal with h : relevance_of_sort (dsort d') = _ |- _ => rw h end.
   rw en er hr elT ebd (ihr' emΞ hl hw hb hb').
   rw en !eqb_refl. reflexivity.
@@ -3689,7 +3689,7 @@ Proof.
     (ComputationalCertification.certification_ind_args wfΣ hd hB) 0 (tel_skip_base _ _ _ _ _ _ etel) d'') as en.
   refine (type_core_finish em hA hB (dn_whnf_ind Σ Γ i u args) wB
     (dn_type_ind Σ Γ i u args md id S nargs hd hv0 cu wS eS da) d' eq_refl eq_refl _).
-  cbn [normal_form_eqb]. rw eqb_refl normal_form_eqb_refl en. reflexivity.
+  cbn [nf_eqb_gen]. rw eqb_refl normal_form_eqb_refl en. reflexivity.
 Qed.
 
 Lemma type_indV_erasure {Γ i u args md id v S nargs} :
@@ -4046,7 +4046,7 @@ Proof.
   pose proof (iha Γ' args0 _ nargs0 em (args_agree_of_erase eargs)
     (ComputationalCertification.certification_ind_args wfΣ hd tt)
     (ComputationalCertification.certification_ind_args wfΣ hd tu) 0 (tel_skip_base _ _ _ _ _ _ etel) d''2) as en.
-  cbn [normal_form_eqb]. rw eqb_refl normal_form_eqb_refl en. reflexivity.
+  cbn [nf_eqb_gen]. rw eqb_refl normal_form_eqb_refl en. reflexivity.
 Qed.
 
 Lemma normal_indV_erasure {Γ i u args md id v S U nargs} :
@@ -4096,7 +4096,7 @@ Proof.
     (ComputationalCertification.certification_ind_args wfΣ hd tt)
     (ComputationalCertification.certification_ind_args wfΣ hd tu) 0 (tel_skip_base _ _ _ _ _ _ etel) d''2) as en.
   assert (v0 = v) as -> by congruence.
-  cbn [normal_form_eqb]. rw eqb_refl normal_sort_eqb_refl normal_form_eqb_refl.
+  cbn [nf_eqb_gen]. rw eqb_refl normal_sort_eqb_refl normal_form_eqb_refl.
   cbn [andb]. exact (el_args_eqb _ _ _ _ _ en).
 Qed.
 
@@ -4150,7 +4150,7 @@ Proof.
     (Sort.sort_of_product sA0 sB0) = true).
   { exact (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ eS)
       (normal_sort_eqb_trans _ _ _ _ eS2 e1)). }
-  cbn [normal_form_eqb]. rw rA rB elA elB esop !eqb_refl. reflexivity.
+  cbn [nf_eqb_gen]. rw rA rB elA elB esop !eqb_refl. reflexivity.
 Qed.
 
 (** The form of a weak head normal type that is neither a product nor a lift
@@ -4287,7 +4287,7 @@ Proof.
       destruct (nf_el_core_strip nA0 s0 core0) as [h1 h2].
       rw h1 h2 in h. apply andb_true_iff in h as [hs hn].
       rw (nf_up_core _ _ _ core) (nf_up_core _ _ _ core0).
-      cbn [normal_form_eqb]. rw hs hs2 hn. reflexivity.
+      cbn [nf_eqb_gen]. rw hs hs2 hn. reflexivity.
     + exfalso. rw (el_gen_generic (normal_form_eqb Σ) Σ s nA s0 _ core) in h.
       cbn [nf_strip_up] in h. apply andb_true_iff in h as [_ hn].
       destruct nA; cbn in core, hn; first [discriminate core|discriminate hn].
@@ -4295,7 +4295,7 @@ Proof.
       rw (nf_el_core_strip nA0 s0 core0).1 in es. subst nA0. discriminate core0.
     + destruct (el_gen_indV_inv _ _ _ _ _ _ _ _ _ h) as [sR' [mR' [aR' [es [emask eargs]]]]].
       cbn [nf_strip_up] in es. injection es as <- <- <- <-.
-      cbn [nf_up normal_form_eqb]. rw eqb_refl hs2 emask eargs. reflexivity.
+      cbn [nf_up nf_eqb_gen]. rw eqb_refl hs2 emask eargs. reflexivity.
 Qed.
 
 (** ** Constructor classes of weak-head normal types
@@ -4431,7 +4431,7 @@ Proof.
       (ComputationalComparison.comp_eta_expansion_typing wfΣ tB tu) chB (inl d''4)) as eb.
     assert (er : binder_relevance na = binder_relevance na0).
     { rw -hr -e0. exact rA. }
-    cbn [normal_form_eqb]. rw er rA rB elA elB eb !eqb_refl. reflexivity. }
+    cbn [nf_eqb_gen]. rw er rA rB elA elB eb !eqb_refl. reflexivity. }
   destruct Bt; cbn in cls; try discriminate cls; contradiction.
 Qed.
 
@@ -4527,7 +4527,7 @@ Proof.
         (ComputationalSoundness.constructor_telescope_typing wfΣ hd tt))
       (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel'
         (ComputationalSoundness.constructor_telescope_typing wfΣ hd tu)) 0 (tel_skip_base _ _ _ _ _ _ etel) d''2) as en.
-    cbn [normal_form_eqb]. rw !eqb_refl en (proj2 (normal_instance_eqb_spec Σ _ _) hcmp). reflexivity. }
+    cbn [nf_eqb_gen]. rw !eqb_refl en (proj2 (normal_instance_eqb_spec Σ _ _) hcmp). reflexivity. }
   1: { exfalso. cbn [erase_annotations cov_mask] in e. injection e as <- <- _ eargs.
     pose proof hd as hg. pose proof d as hg'.
     unshelve eapply declared_constructor_to_gen in hg, hg'; tea.
@@ -4605,7 +4605,7 @@ Proof.
         exact (iha Γ' args0 _ nargs0 em (args_agree_of_erase eargs)
           (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel ca)
           (ComputationalCertification.certification_args_typing_of_ctx_inst wfΣ hwtel' cb) _ ts d''2). }
-      cbn [normal_form_eqb]. rw !eqb_refl. cbn [andb ctor_mask normal_form_eqb].
+      cbn [nf_eqb_gen]. rw !eqb_refl. cbn [andb ctor_mask nf_eqb_gen].
       repeat (apply andb_true_iff; split);
         first [exact elN|exact en|exact (masked_instance_cmp_eqb _ _ _ hcmp)|apply normal_form_eqb_refl|reflexivity]. }
     assert (hg1 : declared_inductive_gen (lookup_env Σ) i md1 id1)
@@ -4636,7 +4636,7 @@ Proof.
     pose proof (elN := chain_computational_type_el em.1 hL hR dNT d''3 chN).
     pose proof (ei := masked_instance_eqb_of_normal Σ vr _ _
       (proj2 (normal_instance_eqb_spec Σ _ _) hcmp)).
-    cbn [normal_form_eqb]. rw !eqb_refl. cbn [andb ctor_mask normal_form_eqb].
+    cbn [nf_eqb_gen]. rw !eqb_refl. cbn [andb ctor_mask nf_eqb_gen].
     repeat (apply andb_true_iff; split);
       first [exact elN|exact (nf_skipn_eqb _ _ _ _ en)|exact ei|apply normal_form_eqb_refl|reflexivity]. }
   1: { exfalso. cbn in cls. injection cls as ei. subst ind.
@@ -4756,7 +4756,7 @@ Proof.
     (ComputationalComparison.comp_record_eta_instantiation wfΣ Γ' ind md id cd u0 params0 u' s'
        hd er tB tu)).
   pose proof (iha Γ' _ _ nargs0 em agree cti cti' 0 (tel_skip_base _ _ _ _ _ _ etel) d''3) as en.
-  cbn [normal_form_eqb]. rw !eqb_refl en.
+  cbn [nf_eqb_gen]. rw !eqb_refl en.
   rw (proj2 (normal_instance_eqb_spec Σ _ _) hcmp). reflexivity.
 Qed.
 
@@ -4800,7 +4800,7 @@ Proof.
   all: try solve [exfalso; refine (_ (prim_class_clash dA tA _ ch));
     [cbn; discriminate|first [apply TypingCertificates.dn_whnf_prod
       |apply TypingCertificates.dn_whnf_ind|apply TypingCertificates.dn_whnf_sort]]].
-  cbn in e. injection e as ei. subst. cbn [normal_form_eqb]. apply eqb_refl.
+  cbn in e. injection e as ei. subst. cbn [nf_eqb_gen]. apply eqb_refl.
 Qed.
 
 Lemma normal_prim_float_erasure {Γ i c nA s} :
@@ -4820,7 +4820,7 @@ Proof.
   all: try solve [exfalso; refine (_ (prim_class_clash dA tA _ ch));
     [cbn; discriminate|first [apply TypingCertificates.dn_whnf_prod
       |apply TypingCertificates.dn_whnf_ind|apply TypingCertificates.dn_whnf_sort]]].
-  cbn in e. injection e as ei. subst. cbn [normal_form_eqb]. apply eqb_refl.
+  cbn in e. injection e as ei. subst. cbn [nf_eqb_gen]. apply eqb_refl.
 Qed.
 
 Lemma normal_prim_string_erasure {Γ i c nA s} :
@@ -4840,7 +4840,7 @@ Proof.
   all: try solve [exfalso; refine (_ (prim_class_clash dA tA _ ch));
     [cbn; discriminate|first [apply TypingCertificates.dn_whnf_prod
       |apply TypingCertificates.dn_whnf_ind|apply TypingCertificates.dn_whnf_sort]]].
-  cbn in e. injection e as ei. subst. cbn [normal_form_eqb]. apply prim_string_eqb_refl.
+  cbn in e. injection e as ei. subst. cbn [nf_eqb_gen]. apply prim_string_eqb_refl.
 Qed.
 
 Lemma normal_prim_array_erasure {Γ a c nA s nTy nDef nVals} :
@@ -5011,7 +5011,7 @@ Proof.
   pose proof (type_CoFix _ _ _ _ _ wΓ' gd' e0 tys' bds' wc') as th'.
   assert (eh : ea (tCoFix mfix idx) = ea (tCoFix mfix0 idx)) by (cbn; rw edefs; reflexivity).
   destruct (ihs Γ' _ _ _ _ _ _ _ em eh eargs tt th tu th' chD d''3) as [es _].
-  cbn [normal_form_eqb]. rw eqb_refl en es. reflexivity.
+  cbn [nf_eqb_gen]. rw eqb_refl en es. reflexivity.
 Qed.
 
 (** ** Neutral terms at their types *)
@@ -5157,7 +5157,7 @@ Proof.
   destruct d' as [d'|[d' hs']].
   - depelim d'.
     + exfalso. destruct s'; cbn in r, e0; discriminate.
-    + cbn [normal_form_eqb].
+    + cbn [nf_eqb_gen].
       exact (chain_computational_type_eq em.1 tA tB (normal_sort_eqb_refl _ _) dA d' ch).
   - exfalso. destruct s'; cbn in r, hs'; discriminate.
 Qed.
@@ -5413,7 +5413,7 @@ Proof.
   pose proof (ha0Γ := normal_ctx_move_typing wfΣ mvs
     (type_chain_with_sortings _ (chain_target_sortings_of wfΣ cA0) _ ha0)).
   split.
-  - cbn [normal_form_eqb].
+  - cbn [nf_eqb_gen].
     rw er eqb_refl r1 r2 enf elA elB ena. reflexivity.
   - refine (chain_trans (cB' _ haA') _).
     eapply chain_cons; [|apply chain_nil]. eexists.
@@ -5525,7 +5525,7 @@ Proof.
     etransitivity; [exact h|assumption]. }
   assert (esb : normal_sort_eqb Σ s s0 = true) by (apply normal_sort_eqb_spec; exact es).
   split.
-  - cbn [normal_form_eqb].
+  - cbn [nf_eqb_gen].
     rw eqb_refl enpar enc esb (proj2 (normal_instance_eqb_spec _ _ _) hcmp). reflexivity.
   - pose proof (cvc := computational_neutral_conv em.1 hc hc0 dc d'4 enc).
     pose proof (cvc' := conversion_retype wfΣ cvc hc).
@@ -5673,7 +5673,7 @@ Proof.
   pose proof (ncc_relevance _ _ _ _ _ _ ncc) as er.
   pose proof (ncc_relevance _ _ _ _ _ _ ncc0) as er0.
   rw -eps -eps0 in hretq. rw -eps in er. rw -eps0 in er0.
-  cbn [normal_form_eqb]. rw er er0 eu !eqb_refl
+  cbn [nf_eqb_gen]. rw er er0 eu !eqb_refl
     (normal_form_eqb_refl _ (normal_instance (puinst p0))) hpar hctx hretq hbrs hscr.
   reflexivity.
 Qed.
@@ -5830,7 +5830,7 @@ Proof.
         (dn_type_ind Σ Γ' ci _ _ _ _ _ nparams0 hd hvI cu0 wfS0 (normal_sort_eqb_refl _ _) d'3)) as dA0.
       refine (computational_type_el_chain em.1 hIs hIs0 dA dA0 _).
       rw -eu. apply normal_form_eqb_el; [|apply normal_sort_eqb_refl].
-      cbn [normal_form_eqb]. rw !eqb_refl (normal_form_eqb_refl _ (normal_instance (puinst p))) hpar.
+      cbn [nf_eqb_gen]. rw !eqb_refl (normal_form_eqb_refl _ (normal_instance (puinst p))) hpar.
       reflexivity. }
   pose proof (hscr := ihc Γ' c0 nc0 A0 nI0 sSProp em ec hIs hIs0 hc hc0 chI (inl d'7)).
   pose proof (ncc_relevance _ _ _ _ _ _ ncc) as er.
@@ -5843,7 +5843,7 @@ Proof.
     (nfCase ci (ci_npar ci) (ci_relevance ci) (psort p0)
        (normal_instance (puinst p0)) nparams0 nctx0 nret0 nbs0 nc0
        (nfCons nl0 (nfCons nr0 nfNil))) = true).
-  { cbn [normal_form_eqb list_el_gen]. rw er er0 eu !eqb_refl
+  { cbn [nf_eqb_gen list_el_gen]. rw er er0 eu !eqb_refl
       (normal_form_eqb_refl _ (normal_instance (puinst p0))) hpar hctx hretq hbrs hscr.
     rw hlq hrq. reflexivity. }
   split; [exact eqb_all|].
@@ -5957,7 +5957,7 @@ Proof.
         (dn_type_ind Σ Γ' ci _ _ _ _ _ nparams0 hd hvI cu0 wfS0 (normal_sort_eqb_refl _ _) d'1)) as dA0.
       refine (computational_type_el_chain em.1 hIs hIs0 dA dA0 _).
       rw -eu. apply normal_form_eqb_el; [|apply normal_sort_eqb_refl].
-      cbn [normal_form_eqb]. rw !eqb_refl (normal_form_eqb_refl _ (normal_instance (puinst p))) hpar.
+      cbn [nf_eqb_gen]. rw !eqb_refl (normal_form_eqb_refl _ (normal_instance (puinst p))) hpar.
       reflexivity. }
   pose proof (hscr := ihc Γ' c0 nc0 A0 nI0 sSProp em ec hIs hIs0 hc hc0 chI (inl d'4)).
   pose proof (ncc_relevance _ _ _ _ _ _ ncc) as er.
@@ -5968,7 +5968,7 @@ Proof.
        (normal_instance (puinst p)) nparams nctx nret nfNil nc nfNil)
     (nfCase ci (ci_npar ci) (ci_relevance ci) (psort p0)
        (normal_instance (puinst p0)) nparams0 nctx0 nret0 nfNil nc0 nfNil) = true).
-  { cbn [normal_form_eqb list_el_gen branches_el_gen]. rw er er0 eu !eqb_refl
+  { cbn [nf_eqb_gen list_el_gen branches_el_gen]. rw er er0 eu !eqb_refl
       (normal_form_eqb_refl _ (normal_instance (puinst p0))) hpar hctx hretq hscr.
     reflexivity. }
   split; [exact eqb_all|].
@@ -6026,7 +6026,7 @@ Proof.
   assert (eh : ea (tFix mfix idx) = ea (tFix mfix0 idx)) by (cbn; rw edefs; reflexivity).
   destruct (ihs Γ' _ _ _ _ _ _ _ em eh eargs tt th tu th' chD dsp0) as [es ch].
   split; [|exact ch].
-  cbn [normal_form_eqb]. rw eqb_refl en es. reflexivity.
+  cbn [nf_eqb_gen]. rw eqb_refl en es. reflexivity.
 Qed.
 
 Lemma spine_nil_erasure {Γ h T} : erasure_property (nj_spine Γ h T [] nfNil T).
@@ -6127,7 +6127,7 @@ Proof.
   { cbn [erase_annotations]. rw eh earg. reflexivity. }
   destruct (ihs Γ' _ _ _ _ _ _ _ em eh' eargs tt hc' tu hc0' chB dsp0) as [es chT].
   split; [|exact chT].
-  cbn [normal_form_eqb]. rw er eqb_refl r1 r2 elA elB ena es. reflexivity.
+  cbn [nf_eqb_gen]. rw er eqb_refl r1 r2 elA elB ena es. reflexivity.
 Qed.
 
 Theorem erasure_normal_determinism j (h : normal_derivation Σ j) : erasure_property j.

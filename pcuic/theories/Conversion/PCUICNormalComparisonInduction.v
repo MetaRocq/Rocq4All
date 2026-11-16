@@ -1791,7 +1791,7 @@ Proof.
   - intros bound types terms neutrals Δ v m B s' bridge agreement right smaller.
     destruct (declarative_neutral_const_left agreement) as [u' [-> instances]].
     rw (normal_derivation_neutral_const_form _ right).
-    cbn [normal_form_eqb]. rw eqb_refl.
+    cbn [nf_eqb_gen]. rw eqb_refl.
     now apply normal_instance_eqb_spec.
   - intros bound types terms neutrals Δ u m Bu su bridge agreement right smaller.
     eapply (neutral_app_declarative_comparison_step wfΣ);
@@ -2432,15 +2432,15 @@ Proof.
   all: unfold deep_normal_whnf in node, node'.
   all: depelim node; refute_prim_whnf_node; try discriminate shape.
   all: depelim node'; refute_prim_whnf_node; try discriminate shape'.
-  1-3: cbn [normal_form_eqb]; rw ?eqb_refl ?prim_string_eqb_refl; reflexivity.
-  cbn [normal_form_eqb nf_size] in smaller |- *.
+  1-3: cbn [nf_eqb_gen]; rw ?eqb_refl ?prim_string_eqb_refl; reflexivity.
+  cbn [nf_eqb_gen nf_size] in smaller |- *.
   assert (values : forall vs ws nv nw, nf_size nv <= bound ->
       All2 (fun x y => convSpec0 typing Σ Γ  x y a.(array_type)) vs ws ->
       certified_derivation Σ (nj_prims Γ a.(array_type) nTy (sType a.(array_universe)) vs nv) ->
       certified_derivation Σ (nj_prims Δ a'.(array_type) nTy0 (sType a'.(array_universe)) ws nw) ->
       normal_form_eqb Σ nv nw = true).
   { intros vs; induction vs as [|v vs IH]; intros ws nv nw small all hv hw;
-      depelim all; depelim hv; depelim hw; cbn [normal_form_eqb]; [reflexivity|].
+      depelim all; depelim hv; depelim hw; cbn [nf_eqb_gen]; [reflexivity|].
     cbn [nf_size] in small. apply andb_true_iff. split.
     - exact (terms nv0 ltac:(lia) Γ Δ _ _ _ _ _ _ _ _ _ _ bridge hv1 hw1 c2).
     - apply (IH _ nvs _ ltac:(lia) all hv2 hw2). }
@@ -2825,7 +2825,7 @@ Proof.
   pose proof (args_declarative_comparison_step terms bridge agreement formsL formsR
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   pose proof (plain_constructor_instances wfΣ normalizes injective declared plain atHeads) as instances.
-  cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
+  cbn [nf_eqb_gen]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
 
@@ -2964,7 +2964,7 @@ Proof.
     ltac:(cbn [nf_size] in smaller; lia)) as argumentForms.
   pose proof (plain_constructor_instances wfΣ normalizes injective declared
     (deep_normal_construct_plain_no_variance wfΣ declared nonrecord left) atHeads) as instances.
-  cbn [normal_form_eqb]. rw !eqb_refl argumentForms andb_true_r.
+  cbn [nf_eqb_gen]. rw !eqb_refl argumentForms andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
 
@@ -3422,7 +3422,7 @@ Proof.
     by (cbn [nf_size] in smaller; lia).
   pose proof (args_declarative_comparison_step terms bridge fields ha1 hb1 sizeF)
     as fieldForms.
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   rw !eqb_refl. cbn [andb].
   repeat (apply andb_true_iff; split);
     first [exact masks|exact fieldForms|exact nodeForms|reflexivity|apply eqb_refl].

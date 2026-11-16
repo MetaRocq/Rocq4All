@@ -282,7 +282,7 @@ Proof.
         [cbn [nf_size] in smaller; lia|exact bridge|exact left3|exact right3|exact arguments]. }
     pose proof (IHagreement _ _ _ _ _ _ _ _ left7 right7
       ltac:(cbn [nf_size] in smaller; lia)) as erest.
-    cbn [normal_form_eqb]. unfold eq_binder_annot in names.
+    cbn [nf_eqb_gen]. unfold eq_binder_annot in names.
     now rw names domSort codSort !eqb_refl edom ecod earg erest.
 Qed.
 
@@ -317,7 +317,7 @@ Proof.
         [cbn [nf_size] in smaller; lia|exact extended|exact left2|exact right2|exact bodies]. }
     pose proof (IHentries _ _ left3 right3
       ltac:(cbn [nf_size] in smaller; lia)) as erest.
-    cbn [normal_form_eqb]. unfold eq_binder_annot in names.
+    cbn [nf_eqb_gen]. unfold eq_binder_annot in names.
     now rw args names sorts !eqb_refl ety ebody erest.
 Qed.
 
@@ -353,7 +353,7 @@ Proof.
   pose proof (mfix_declarative_comparison_step elComplete termsComplete
     bridge wfLeft wfRight agreement block block'
     ltac:(cbn [nf_size] in smaller; lia)) as blocksEqual.
-  cbn [normal_form_eqb]. now rw eqb_refl blocksEqual.
+  cbn [nf_eqb_gen]. now rw eqb_refl blocksEqual.
 Qed.
 
 Theorem neutral_bare_fix_comparison_from_injectivity
@@ -399,7 +399,7 @@ Proof.
         [cbn [nf_size] in smaller; lia|exact bridge|exact normal|exact normal'|exact converted]. }
     pose proof (IHagreement _ _ _ _ tail tail'
       ltac:(cbn [nf_size] in smaller; lia)) as restEqual.
-    cbn [normal_form_eqb]. now rw headEqual restEqual.
+    cbn [nf_eqb_gen]. now rw headEqual restEqual.
 Qed.
 
 (** The inductive-type step allows arbitrary argument forms and an
@@ -417,7 +417,7 @@ Lemma masked_instance_cmp_eqb v u u' :
 Proof.
   unfold cmp_universe_instance_variance. intro h.
   induction h as [|x l l' v u u' hx h ih]; [reflexivity|].
-  destruct x; cbn in hx; cbn [masked_instance normal_form_eqb andb].
+  destruct x; cbn in hx; cbn [masked_instance nf_eqb_gen andb].
   - exact ih.
   - apply andb_true_iff; split; [now apply normal_universe_eqb_spec|exact ih].
   - apply andb_true_iff; split; [now apply normal_universe_eqb_spec|exact ih].
@@ -524,7 +524,7 @@ Proof.
         (map (lift0 1) (a' :: s')) tel0 (map (lift0 1) rest) (map (lift0 1) rest')).
     { intros na0 so X wfX. exact (args_chain_cons_inv (hlift na0 so X wfX)).2. }
     cbn [el_args decl_type] in size |- *.
-    cbn [normal_form_eqb]. apply andb_true_iff.
+    cbn [nf_eqb_gen]. apply andb_true_iff.
     pose proof (normal_derivation_typing Σ _ ha2) as tya. cbn [normalization_typing] in tya.
     pose proof (normal_derivation_typing Σ _ hb2) as tyb. cbn [normalization_typing] in tyb.
     destruct (PCUICAnnotatedTypingBoundary.annotated_typing_boundary tya) as [Su hTu].
@@ -544,7 +544,7 @@ Proof.
         (up_core_subst_inst_sort ty s' 0 u' l ec)) as htb.
       cbn [nf_size] in size.
       split.
-      * cbn [normal_form_eqb].
+      * cbn [nf_eqb_gen].
         refine (elC nh _ Γ Δ a a' mh _ _ hbr hta htb (ech _ tya0)). lia.
       * refine (ih (PCUICEraseAnnotations.erase_annotations ty :: pre) (a :: s) (a' :: s')
           Γ Δ rest rest' nr mr hbr hm _ hch0 hlift0 ha3 hb3 _); [|lia].
@@ -656,7 +656,7 @@ Proof.
       pose proof (chain_trans (PCUICQuotReductRetyping.chain_of_conv cL1)
         (chain_trans chMid (PCUICQuotReductRetyping.chain_of_conv cR1))) as full.
       split.
-      * cbn [normal_form_eqb].
+      * cbn [nf_eqb_gen].
         refine (elC nb _ _ _ _ _ mb _ _ hbr1 htL htR full). lia.
       * refine (ih (PCUICEraseAnnotations.erase_annotations ty :: pre) (a :: s) (a' :: s')
           Γ Δ rest rest' _ mr hbr hm _ hch0 hlift0 ha3 hb3 _); [|lia].
@@ -880,7 +880,7 @@ Proof.
     exact (normal_ctx_bridge_conv wfΣ bridge comparison). }
   pose proof (args_declarative_comparison_step termsComplete bridge pairsHere
     arguments argumentForms ltac:(cbn [nf_size] in smaller; lia)) as argsEqual.
-  cbn [normal_form_eqb]. rw eqb_refl argsEqual andb_true_r.
+  cbn [nf_eqb_gen]. rw eqb_refl argsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
 
@@ -953,7 +953,7 @@ Proof.
   assert (codomainEqual : normal_type_el_eqb Σ sb nB sb' mB = true).
   { eapply elComplete;
       [cbn [nf_size] in smaller; lia|exact extended|exact codomain|exact codomain'|exact codomainChain]. }
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   now rw equalBinder equalDomainSort equalProductSort equalCodomainRel
     domainEqual codomainEqual.
 Qed.
@@ -991,7 +991,7 @@ Proof.
   pose proof (deep_normal_prop_form left eq_refl) as shape.
   rw shape in smaller.
   rw shape (deep_normal_prop_form right eq_refl).
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   eapply typesComplete;
     [cbn [nf_size] in smaller; lia|exact bridge|exact leftType|exact rightType|].
   exact (chain_sprop_conv wfΣ normalizes injective typesChain
@@ -1126,7 +1126,7 @@ Proof.
   assert (bodyEqual : normal_form_eqb Σ nf mf = true).
   { eapply termsComplete;
       [cbn [nf_size] in smaller; lia|exact extended|exact body|exact body'|exact bodyConversion]. }
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   now rw equalBinder equalDomainSort equalCodomainRel domainEqual codomainEqual bodyEqual.
 Qed.
 
@@ -1492,7 +1492,7 @@ Proof.
   pose proof (All2_app _ _ _ _ _ _ _ (conv_ctx_inst_All2 parameters) projections) as pairs.
   pose proof (args_declarative_comparison_step termsComplete bridge pairs arguments arguments'
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
-  cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
+  cbn [nf_eqb_gen]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
 
@@ -1767,7 +1767,7 @@ Proof.
   pose proof (args_declarative_comparison_step termsComplete bridge
     agreement formsL formsR
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
-  cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
+  cbn [nf_eqb_gen]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
 
@@ -2149,7 +2149,7 @@ Proof.
   pose proof (spine_declarative_comparison_step typesComplete elComplete termsComplete
     bridge spines spine spine'
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
-  cbn [normal_form_eqb]. now rw eqb_refl blocksEqual argumentsEqual.
+  cbn [nf_eqb_gen]. now rw eqb_refl blocksEqual argumentsEqual.
 Qed.
 
 
@@ -2245,7 +2245,7 @@ Proof.
   pose proof (spine_declarative_comparison_step typesComplete elComplete termsComplete
     bridge spines spine spine'
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
-  cbn [normal_form_eqb]. now rw eqb_refl blocksEqual argumentsEqual.
+  cbn [nf_eqb_gen]. now rw eqb_refl blocksEqual argumentsEqual.
 Qed.
 
 
@@ -2325,7 +2325,7 @@ Proof.
   pose proof (args_declarative_comparison_step termsComplete bridge agreement formsL formsR
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   pose proof (plain_constructor_instances normalizes injective declared plain headsConverted) as instances.
-  cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
+  cbn [nf_eqb_gen]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
 
@@ -2969,7 +2969,7 @@ Proof.
   pose proof (args_declarative_comparison_step termsComplete bridge agreement formsL formsR
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   pose proof (plain_constructor_instances normalizes injective declared plain headsConverted) as instances.
-  cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
+  cbn [nf_eqb_gen]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
 
@@ -3010,7 +3010,7 @@ Proof.
   pose proof (args_declarative_comparison_step termsComplete bridge agreement formsL formsR
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   pose proof (plain_constructor_instances normalizes injective declared plain headsConverted) as instances.
-  cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
+  cbn [nf_eqb_gen]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
 
@@ -3052,7 +3052,7 @@ Proof.
   pose proof (args_declarative_comparison_step termsComplete bridge agreement formsL formsR
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   pose proof (plain_constructor_instances normalizes injective declared plain headsConverted) as instances.
-  subst k'. cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
+  subst k'. cbn [nf_eqb_gen]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
 
@@ -3107,7 +3107,7 @@ Proof.
   pose proof (deep_args_nil_form Σ Γ _ nargs formsL) as ->.
   pose proof (deep_args_nil_form Σ Δ _ margs formsR) as ->.
   pose proof (plain_constructor_instances normalizes injective declared plain headsConverted) as instances.
-  cbn [normal_form_eqb]. rw !eqb_refl andb_true_r.
+  cbn [nf_eqb_gen]. rw !eqb_refl andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
 
@@ -3393,7 +3393,7 @@ Proof.
   assert (headEqual : normal_form_eqb Σ nf mf = true).
   { eapply neutralsComplete;
       [cbn [nf_size] in smaller; lia|exact bridge|exact head|exact head'|exact heads]. }
-  cbn [normal_form_eqb]. unfold eq_binder_annot in names.
+  cbn [nf_eqb_gen]. unfold eq_binder_annot in names.
   now rw names domSort codSort !eqb_refl
     domainEqual codomainEqual headEqual argumentEqual.
 Qed.
@@ -3440,7 +3440,7 @@ Proof.
   { now apply normal_instance_eqb_spec. }
   assert (sortsEqual : normal_sort_eqb Σ s s' = true).
   { now apply normal_sort_eqb_spec. }
-  cbn [normal_form_eqb]. now rw eqb_refl instancesEqual parametersEqual sortsEqual scrutineeEqual.
+  cbn [nf_eqb_gen]. now rw eqb_refl instancesEqual parametersEqual sortsEqual scrutineeEqual.
 Qed.
 
 (** Stuck fixpoint applications use the declaration and annotation
@@ -3478,7 +3478,7 @@ Proof.
   pose proof (spine_declarative_comparison_step typesComplete elComplete termsComplete
     bridge spines spine spine'
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
-  cbn [normal_form_eqb]. now rw eqb_refl blocksEqual argumentsEqual.
+  cbn [nf_eqb_gen]. now rw eqb_refl blocksEqual argumentsEqual.
 Qed.
 
 
@@ -3551,7 +3551,7 @@ Proof.
       assert (sortsEqual : normal_sort_eqb Σ s s' = true).
       { now apply normal_sort_eqb_spec. }
       split.
-      * cbn [normal_form_eqb]. unfold eq_binder_annot in eqna.
+      * cbn [nf_eqb_gen]. unfold eq_binder_annot in eqna.
         now rw eqna eqb_refl sortsEqual typeEqual tailEqual.
       * exact (normal_ctx_bridge_vass wfΣ extended wfLeft wfRight
           eqna eqt sortsEqual).
@@ -3570,7 +3570,7 @@ Proof.
       assert (sortsEqual : normal_sort_eqb Σ s s' = true).
       { now apply normal_sort_eqb_spec. }
       split.
-      * cbn [normal_form_eqb]. unfold eq_binder_annot in eqna.
+      * cbn [nf_eqb_gen]. unfold eq_binder_annot in eqna.
         now rw eqna eqb_refl sortsEqual typeEqual bodyEqual tailEqual.
       * exact (declarative_vdef_context_bridge extended wfLeft wfRight
           eqna eqt eqb sortsEqual).
@@ -4155,7 +4155,7 @@ Proof.
   assert (instancesEqual : normal_form_eqb Σ
     (normal_instance p.(puinst)) (normal_instance p'.(puinst)) = true).
   { apply normal_instance_eqb_spec. exact (unbox predicates.2.1). }
-  cbn [normal_form_eqb branches_el_gen list_el_gen].
+  cbn [nf_eqb_gen branches_el_gen list_el_gen].
   now rw predicateSorts !eqb_refl instancesEqual argsEqual contextsEqual
     returnsEqual branchesEqual scrutineesEqual.
 Qed.
@@ -4229,7 +4229,7 @@ Proof.
   assert (instancesEqual : normal_form_eqb Σ
     (normal_instance p.(puinst)) (normal_instance p'.(puinst)) = true).
   { apply normal_instance_eqb_spec. exact (unbox predicates.2.1). }
-  cbn [normal_form_eqb branches_el_gen list_el_gen].
+  cbn [nf_eqb_gen branches_el_gen list_el_gen].
   now rw predicateSorts !eqb_refl instancesEqual argsEqual contextsEqual
     returnsEqual scrutineesEqual.
 Qed.
@@ -4577,7 +4577,7 @@ Proof.
   assert (instancesEqual : normal_form_eqb Σ
     (normal_instance p.(puinst)) (normal_instance p'.(puinst)) = true).
   { apply normal_instance_eqb_spec. exact (unbox predicates.2.1). }
-  cbn [normal_form_eqb branches_el_gen list_el_gen].
+  cbn [nf_eqb_gen branches_el_gen list_el_gen].
   now rw predicateSorts !eqb_refl instancesEqual argsEqual contextsEqual
     returnsEqual branchesEqual scrutineesEqual leftTestsEqual rightTestsEqual.
 Qed.

@@ -52,7 +52,7 @@ Definition form_head_tag n : nat :=
  | nfConstruct _ _ _ _ => 4 | nfCoFix _ _ _ => 5
  | nfPrimInt _ | nfPrimFloat _ | nfPrimString _ | nfPrimArray _ _ _ _ => 7 | nfUp _ _ _ => 8 | _ => 6 end.
 Lemma form_head_tag_eqb Σ n m (equal : normal_form_eqb Σ n m = true) : form_head_tag n = form_head_tag m.
-Proof. destruct n,m; cbn [normal_form_eqb form_head_tag] in *; try reflexivity; discriminate equal. Qed.
+Proof. destruct n,m; cbn [nf_eqb_gen form_head_tag] in *; try reflexivity; discriminate equal. Qed.
 
 Derive Signature for declarative_opaque_head.
 
@@ -1045,7 +1045,7 @@ Proof.
     - exfalso. eapply deep_whne_not_product; eassumption. }
   destruct (parts _ _ _ _ _ _ _ _ hl) as [nA [nB [-> hB]]].
   destruct (parts _ _ _ _ _ _ _ _ hr) as [nA' [nB' [-> hB']]].
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e.
   repeat match goal with H : (_ && _) = true |- _ => apply andb_true_iff in H as [? ?] end.
   match goal with H : normal_type_el_eqb _ _ _ _ _ = true |- _ => rename H into codomains_el end.
   pose proof (codomains := PCUICNormalStructuralComplete.el_eqb_strict_at_sort hB hB'
@@ -17162,7 +17162,7 @@ Qed.
 Lemma form_indV_eqb n i sx m a (equal : normal_form_eqb Σ n (nfIndV i sx m a) = true) :
   exists sx' m' a', n = nfIndV i sx' m' a'.
 Proof.
-  destruct n; cbn [normal_form_eqb] in equal; try discriminate equal.
+  destruct n; cbn [nf_eqb_gen] in equal; try discriminate equal.
   repeat (apply andb_prop in equal as [equal ?]).
   match goal with e : eqb _ i = true |- _ => apply eqb_eq in e; subst end.
   eexists _, _, _. reflexivity.
@@ -17170,7 +17170,7 @@ Qed.
 Lemma form_indV_eqb_left n i sx m a (equal : normal_form_eqb Σ (nfIndV i sx m a) n = true) :
   exists sx' m' a', n = nfIndV i sx' m' a'.
 Proof.
-  destruct n; cbn [normal_form_eqb] in equal; try discriminate equal.
+  destruct n; cbn [nf_eqb_gen] in equal; try discriminate equal.
   repeat (apply andb_prop in equal as [equal ?]).
   match goal with e : eqb i _ = true |- _ => apply eqb_eq in e; subst end.
   eexists _, _, _. reflexivity.

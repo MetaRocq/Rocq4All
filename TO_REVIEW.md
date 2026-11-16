@@ -18429,3 +18429,121 @@ Options:
     must then produce the explicit `tUpI` form.
 (c) option (1) or (2) of 186.13 after all (relax the comparison itself).
 Question: which route?
+
+### 186.16 Option (a), first part: the soundness induction is parametrized by the compared relation (decided, to review)
+Applied on `cumulative-phase2-wip` following the ruling on 186.15. All of
+`pcuic` up to `PCUICErasureNormalDeterminism.v` compiles; ENDet still fails
+where it failed before (line 5620, `neutral_case_erasure`). The root
+statements and the open assumptions are unchanged (`cmpst.py 16f845fa2`:
+69 compared, 0 diffs). Changed statements, old then new:
+
+1. `PCUICNormalForms.v`. Old: `Fixpoint normal_form_eqb (phi :
+   UnivConstraintSet.t) (x y : normal_form) : bool`. New: `Fixpoint
+   nf_eqb_gen (cv : inductive -> bool) (phi : UnivConstraintSet.t) (x y :
+   normal_form) : bool`, identical except at `nfCase i ...` with `cv i =
+   true`, where it skips the instance, the parameters, the predicate
+   context and each branch context (new `branches_el_nc`, the
+   `branches_el_gen` that ignores branch contexts); plus `Notation
+   normal_form_eqb := (nf_eqb_gen (fun _ => false))`, so every statement
+   that mentions `normal_form_eqb` keeps its text and meaning. New `Class
+   CovSelect := cov_select : inductive -> bool` with the default instance
+   `cov_select_none := fun _ => false` (priority 1000).
+   `normal_form_eqb_el`, `branches_el_gen_of_eqb`, `list_el_gen_of_eqb`:
+   old over `normal_form_eqb phi`, new over `nf_eqb_gen cv phi` for any `cv`.
+2. `PCUICNormalSound.v`. New section variable `{cvs : CovSelect}`. Every
+   `normal_form_eqb Σ` / `normal_type_el_eqb Σ` in the `...At`
+   definitions, the `*_comparison_sound` definitions and the soundness
+   lemmas becomes `nf_eqb_gen cvs Σ` / `el_gen (nf_eqb_gen cvs Σ) Σ`
+   (with `cvs := cov_select_none` these are the old texts). The three case
+   lemmas (`deep_neutral_case_context_comparison`, `..._empty_...`,
+   `..._irrel_...`) and the `sound_form` constructors `sf_case`,
+   `sf_case_empty`, `sf_case_irrel` gain the first premise `cvs ind =
+   false`. Unchanged: `normal_derivation_neutral_case_inv` and the
+   `VarianceForms` section (derivation shapes, exact comparison).
+3. `PCUICNormalSoundVariance.v`. Section `VarianceForms` gains
+   `{cvs : CovSelect}`, `hcvRel : forall i md id, cvs i = true ->
+   declared_inductive Σ i md id -> ind_relevance id = Relevant` and
+   `hCovCase` (the covariant stuck-match case: the premises of
+   `deep_neutral_case_context_comparison` with `cvs ind = true` in place
+   of `cvs ind = false`). The section induction is renamed
+   `normal_derivation_comparison_sound_full_gen`; new
+   `normal_derivation_comparison_sound_gen` and
+   `deep_normal_comparison_sound_gen` (conclusion from `nf_eqb_gen cvs Σ n
+   m = true`). `normal_derivation_comparison_sound_full`: old, the section
+   lemma; new, a corollary at `cov_select_none` with the same arguments
+   (`wfΣ hNorm hInj j h`). `normal_derivation_comparison_sound` and
+   `deep_normal_comparison_sound`: same text, now proved from the `_gen`
+   versions with both hypotheses vacuous.
+4. `PCUICTowerNormal.v`. Section `TowerNormal` gains `{cvs : CovSelect}`;
+   `indV_args_walk`: premise `normal_form_eqb Σ (el_args ...)` becomes
+   `nf_eqb_gen cvs Σ (el_args ...)`.
+5. Proof scripts only: `normal_form_eqb` replaced by `nf_eqb_gen` in 338
+   `cbn`/`simpl` lists of 23 files (the notation is not a constant).
+
+Decided: the selection is a predicate `cvs` and not a relation argument,
+so that the exact comparison is the instance `fun _ => false` and no
+consumer of the exact soundness moves. Not done: the discharge of
+`hCovCase`, see 186.17.
+
+### 186.17 The covariant stuck-match case of option (a) needs a new conversion rule (open)
+Found while preparing the discharge of `hCovCase` (186.16). Stopped as
+asked: the case cannot be proved with the existing rules, and the
+irrelevant-position subcase conflicts with the text of an open assumption.
+
+The relaxed comparison (186.14) ignores the whole instance of a stuck
+match on a relevant covariant block. `hCovCase` must then show
+`tCase ci pL c brsL ≡ tCase ci pR c' brsR` when `pL.(puinst) = uL` and
+`pR.(puinst) = uR` differ.
+
+1. Positions with variance `Covariant` (for example `List@{l}` with
+   variance `[Covariant]`, scrutinee `c : List@{l} X`, right match at
+   `List@{l'} (tUp X)` with `l < l'`, typed through `type_Raise` and
+   `conv_up_Ind`). `conv_Case` compares the predicates through
+   `conv_predicate ... (eq_universe Σ)` at the instance; `conv_upI_refl`
+   needs `cmp_universe_instance_variance (eq_universe Σ) v uL uR`, which
+   at a covariant position is again `eq_universe`; `conv_upI_case` needs
+   a `tUpI` in the scrutinee, and a neutral scrutinee has none and no
+   rule introduces one unless the instances agree (`conv_upI_refl`). No
+   other rule (`conv_case_up`, `conv_UpI`, `conv_upI_upI`) relates two
+   matches at different instances. So the two matches are not provably
+   convertible, and `hCovCase` is false for the existing rules at such a
+   pair.
+2. Positions with variance `Irrelevant` (the `Box` example of 186.13):
+   the route of 186.13 (`conv_upI_refl`, `conv_Case`, `conv_upI_case`)
+   does relate the two matches. But `DeclarativeNeutralInjectivity`
+   (`PCUICNormalInjectivity.v` 293, open assumption, part of
+   `DeclarativeComparisonInjectivity` = hComp), clause `dna_case`, asks
+   `chain_predicate`, whose second component is `cmp_universe_instance
+   (eq_universe Σ) p.(puinst) p'.(puinst)` at every position. If the route
+   goes through, two convertible stuck matches with instances differing
+   at an irrelevant position contradict that clause (at a positive result
+   type). I did not check whether `declarative_positive_type` or the
+   typing side conditions exclude every such pair; if they do not, the
+   assumption as stated is false in environments with such blocks, which
+   is worth knowing independently of 186.15.
+
+Why this is a STOP: case 1 needs a new conversion rule, for instance a
+`conv_Case` variant comparing the instances by the block's variance and
+the parameters along Chain (or a rule `tUpI i u u' args t ≡ t` for
+neutral `t` at covariant positions, which changes what `tUpI` means);
+case 2 needs the text of `dna_case` to compare instances by variance.
+Both are on the list of conditions to stop at.
+
+Options:
+(a) a new rule as above, and `dna_case` / `chain_predicate` compare the
+    instance by variance; then `hCovCase` follows the route of 186.13
+    with the new rule for covariant positions.
+(b) narrow the relaxation of 186.14 so it never relates different
+    instances: keep the instance compared exactly (`nfeq u u'`) and relax
+    only the parameters and contexts. Then `cov_mask` must keep `puinst`
+    for case nodes; whether ENDet can then still prove the instance
+    comparison from equal erasures is the open point (the masked erasure
+    loses the instance only through `cov_mask`; with `puinst` kept,
+    `erase_predicate` equality gives it back). Not checked: whether at
+    equal instances the parameters can still differ by more than a lift
+    `conv_up_refl` removes, in which case (b) also needs a rule.
+(c) route (B) of 186.11 (rule change for `dn_neutral_case`: the scrutinee
+    type is exactly `tInd ci p.(puinst) (pparams ++ pindices)`), which
+    removes these pairs from the normal derivations instead of relating
+    them.
+Question: which route? The plumbing of 186.16 serves (a) and (b) as is.

@@ -37,6 +37,7 @@ Ltac prim_type_absurd H :=
   cbn zeta in H; discriminate H.
 
 Section TowerNormal.
+Context {cvs : CovSelect}.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
         {Σ : global_env_ext} (wfΣ : wf Σ)
         (hNorm : TypingCertificates.DeepNormalizationIn Σ)
@@ -538,7 +539,7 @@ Lemma indV_args_walk (tel : context) :
       (subst_telescope sJ' 0 (subst_instance uJ tel)) ->
     deep_args Σ Γ args (subst_telescope s 0 (subst_instance u tel)) n ->
     deep_args Σ Δ args' (subst_telescope s' 0 (subst_instance u' tel)) m ->
-    normal_form_eqb Σ (el_args u tel n) (el_args u' tel m) = true ->
+    nf_eqb_gen cvs Σ (el_args u tel n) (el_args u' tel m) = true ->
     argsV_sound (Σ := Σ) (el_args u tel n) ->
     All2 (fun x y => forall T, typing Σ Γ x T -> convSpec0 typing Σ Γ x y T)
       (raise_args_from u uJ sJ tel args) (raise_args_from u' uJ sJ' tel args').
@@ -562,7 +563,7 @@ Proof.
     cbn in hy, hy'.
     rewrite -(subst_app_telescope [y] sJ 0) in hcJ2.
     rewrite -(subst_app_telescope [y'] sJ' 0) in hcJ2'.
-    cbn [normal_form_eqb] in e. apply andb_true_iff in e as [eh er].
+    cbn [nf_eqb_gen] in e. apply andb_true_iff in e as [eh er].
     cbn [argsV_sound] in hV. destruct hV as [[hN hE] hVr].
     pose proof (certified_no_el _ ha2) as hne. cbn [no_el_property] in hne.
     pose proof (normal_derivation_typing Σ _ ha2) as tya. cbn [normalization_typing] in tya.
@@ -580,7 +581,7 @@ Proof.
       rewrite (raise_arg_sort _ _ _ _ _ _ ec) in ey'. subst y y'.
       rewrite (el_arg_sort u _ _ _ ec) (el_arg_sort u' _ _ _ ec) in eh.
       rewrite (el_arg_sort u _ _ _ ec) in hE.
-      cbn [nf_strip_el normal_form_eqb] in eh, hE.
+      cbn [nf_strip_el nf_eqb_gen] in eh, hE.
       pose proof (tower_sort_normal_is_type ha2 (up_core_subst_inst_sort ty s 0 u l ec)) as hta.
       pose proof (tower_sort_normal_is_type hb2 (up_core_subst_inst_sort ty s' 0 u' l ec)) as htb.
       destruct (along_typed ty _ _ _ _ _ hTJ) as [S0 h0].
@@ -640,7 +641,7 @@ Proof.
       rewrite (el_arg_arity u _ _ _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC)
         (el_arg_arity u' _ _ _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC) in eh.
       rewrite (el_arg_arity u _ _ _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC) in hE.
-      cbn [nf_strip_el normal_form_eqb] in eh, hE.
+      cbn [nf_strip_el nf_eqb_gen] in eh, hE.
       rewrite ecC in eC1. rewrite ecC' in eC1'.
       pose proof (tower_sort_normal_is_type hbody eC1) as htL.
       pose proof (tower_sort_normal_is_type hbody' eC1') as htR.

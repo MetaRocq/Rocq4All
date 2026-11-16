@@ -91,7 +91,7 @@ Proof.
   assert (ec : normal_form_eqb Σ nc mc = true).
   { eapply (complete_proof_case wfΣ hNorm hInj);
       [| |exact scrutinee0|exact scrutinee1]. all: reflexivity. }
-  cbn [normal_form_eqb branches_el_gen list_el_gen].
+  cbn [nf_eqb_gen branches_el_gen list_el_gen].
   now rw !eqb_refl ?normal_sort_eqb_refl
     (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx
     (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _)) ec.
@@ -197,7 +197,7 @@ Proof.
   assert (ec : normal_form_eqb Σ nc mc = true).
   { eapply (complete_proof_case wfΣ hNorm hInj);
       [| |exact scrutinee0|exact scrutinee1]. all: reflexivity. }
-  cbn [normal_form_eqb predicate_with_return branches_el_gen list_el_gen].
+  cbn [nf_eqb_gen predicate_with_return branches_el_gen list_el_gen].
   now rw !eqb_refl ?normal_sort_eqb_refl
     (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx
     eret ec.
@@ -351,7 +351,7 @@ Proof.
         eapply (complete_proof_case wfΣ hNorm hInj);
           [| |exact left3|exact rightBody]. all: reflexivity. }
     pose proof (IH _ _ _ _ _ _ caches converted shape left4 right4) as erest.
-    cbn [normal_form_eqb]. now rw ectx ety.1 eb erest.
+    cbn [nf_eqb_gen]. now rw ectx ety.1 eb erest.
 Qed.
 
 (** A relevant match can have any number of branches. With shared
@@ -412,7 +412,7 @@ Proof.
   { eapply (structural_neutral_declarative_comparison wfΣ hNorm hInj injective);
       [exact scrutineeShape| |exact scrutinee0|exact scrutinee2|exact scrutinees].
     eapply dpt_ind; eassumption. }
-  cbn [normal_form_eqb branches_el_gen list_el_gen].
+  cbn [nf_eqb_gen branches_el_gen list_el_gen].
   now rw !eqb_refl ?normal_sort_eqb_refl
     (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx
     (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _))
@@ -480,7 +480,7 @@ Proof.
   { eapply (structural_neutral_declarative_comparison wfΣ hNorm hInj injective);
       [exact scrutineeShape| |exact scrutinee0|exact scrutinee2|exact scrutinees].
     eapply dpt_ind; eassumption. }
-  cbn [normal_form_eqb branches_el_gen list_el_gen].
+  cbn [nf_eqb_gen branches_el_gen list_el_gen].
   now rw !eqb_refl ?normal_sort_eqb_refl
     (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx
     (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _))

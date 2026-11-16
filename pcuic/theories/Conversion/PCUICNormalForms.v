@@ -268,6 +268,23 @@ Fixpoint branches_el_gen (eqf : normal_form -> normal_form -> bool)
   | _, _ => eqf x y
   end.
 
+(** [branches_el_gen] without the branch contexts: the branches of two
+    relaxed matches ([nf_eqb_gen]) are compared by their types and bodies
+    only, their contexts being instantiated at different parameters. *)
+Fixpoint branches_el_nc (eqf : normal_form -> normal_form -> bool)
+    (phi : UnivConstraintSet.t) (sx : sort) (x : normal_form) {struct x}
+    : sort -> normal_form -> bool :=
+  fun sy y =>
+  match x, y with
+  | nfCons h xs, nfCons h' ys =>
+      match h, h' with
+      | nfBranch _ a t, nfBranch _ a' t' =>
+          el_gen eqf phi sx a sy a' && eqf t t'
+      | _, _ => eqf h h'
+      end && branches_el_nc eqf phi sx xs sy ys
+  | _, _ => eqf x y
+  end.
+
 (** One entry of [branches_el_gen]. *)
 Definition branch_el_gen (eqf : normal_form -> normal_form -> bool)
     (phi : UnivConstraintSet.t) (sx : sort) (x : normal_form) (sy : sort)
@@ -323,9 +340,9 @@ Lemma list_el_gen_other_r eqf phi sx x sy y :
   nf_is_cons y = false -> list_el_gen eqf phi sx x sy y = eqf x y.
 Proof. destruct x; try reflexivity. destruct y; try discriminate; reflexivity. Qed.
 
-Fixpoint normal_form_eqb (phi : UnivConstraintSet.t) (x y : normal_form) : bool :=
+Fixpoint nf_eqb_gen (cv : inductive -> bool) (phi : UnivConstraintSet.t) (x y : normal_form) : bool :=
   match x, y with
-  | nfProof a, nfProof b => normal_form_eqb phi a b
+  | nfProof a, nfProof b => nf_eqb_gen cv phi a b
   | nfRel i, nfRel j => eqb i j
   | nfSort s, nfSort t => normal_sort_eqb phi s t
   | nfProd r sa sb a b, nfProd r' sa' sb' a' b' =>
@@ -337,74 +354,95 @@ Fixpoint normal_form_eqb (phi : UnivConstraintSet.t) (x y : normal_form) : bool 
         && normal_sort_eqb phi (Sort.sort_of_product sa sb)
              (Sort.sort_of_product sa' sb')
         && eqb (relevance_of_sort sb) (relevance_of_sort sb')
-        && el_gen (normal_form_eqb phi) phi sa a sa' a' && el_gen (normal_form_eqb phi) phi sb b sb' b'
+        && el_gen (nf_eqb_gen cv phi) phi sa a sa' a' && el_gen (nf_eqb_gen cv phi) phi sb b sb' b'
   | nfLambda r sa sb a b t, nfLambda r' sa' sb' a' b' t' =>
       eqb r r' && eqb (relevance_of_sort sa) (relevance_of_sort sa')
         && eqb (relevance_of_sort sb) (relevance_of_sort sb')
-        && el_gen (normal_form_eqb phi) phi sa a sa' a' && el_gen (normal_form_eqb phi) phi sb b sb' b'
-        && normal_form_eqb phi t t'
-  | nfConst c u, nfConst c' u' => eqb c c' && normal_form_eqb phi u u'
+        && el_gen (nf_eqb_gen cv phi) phi sa a sa' a' && el_gen (nf_eqb_gen cv phi) phi sb b sb' b'
+        && nf_eqb_gen cv phi t t'
+  | nfConst c u, nfConst c' u' => eqb c c' && nf_eqb_gen cv phi u u'
   | nfInd i u a, nfInd i' u' a' =>
-      eqb i i' && normal_form_eqb phi u u' && normal_form_eqb phi a a'
+      eqb i i' && nf_eqb_gen cv phi u u' && nf_eqb_gen cv phi a a'
   | nfConstruct i k u a, nfConstruct i' k' u' a' =>
-      eqb i i' && eqb k k' && normal_form_eqb phi u u' && normal_form_eqb phi a a'
+      eqb i i' && eqb k k' && nf_eqb_gen cv phi u u' && nf_eqb_gen cv phi a a'
   | nfApp r sa sb f a b t, nfApp r' sa' sb' f' a' b' t' =>
       eqb r r' && eqb (relevance_of_sort sa) (relevance_of_sort sa')
         && eqb (relevance_of_sort sb) (relevance_of_sort sb')
-        && normal_form_eqb phi f f' && el_gen (normal_form_eqb phi) phi sa a sa' a'
-        && el_gen (normal_form_eqb phi) phi sb b sb' b' && normal_form_eqb phi t t'
+        && nf_eqb_gen cv phi f f' && el_gen (nf_eqb_gen cv phi) phi sa a sa' a'
+        && el_gen (nf_eqb_gen cv phi) phi sb b sb' b' && nf_eqb_gen cv phi t t'
   | nfCase i n r s u a ctx p bs c ts, nfCase i' n' r' s' u' a' ctx' p' bs' c' ts' =>
       (* The predicate sorts agree by relevance and the return, branch and
          test types are compared up to lifts ([conv_case_up], TO_REVIEW
          note 37). *)
-      eqb i i' && eqb n n' && eqb r r'
-        && eqb (relevance_of_sort s) (relevance_of_sort s')
-        && normal_form_eqb phi u u'
-        && normal_form_eqb phi a a' && normal_form_eqb phi ctx ctx'
-        && el_gen (normal_form_eqb phi) phi s p s' p'
-        && branches_el_gen (normal_form_eqb phi) phi s bs s' bs'
-        && normal_form_eqb phi c c' && list_el_gen (normal_form_eqb phi) phi s ts s' ts'
+      (* At a match on an inductive selected by [cv] (the covariant blocks,
+         TO_REVIEW note 186.14) the instance, the parameters, the predicate
+         context and the branch contexts are not compared: two such matches
+         whose scrutinees agree are related through [conv_upI_case]. *)
+      if cv i then
+        eqb i i' && eqb n n' && eqb r r'
+          && eqb (relevance_of_sort s) (relevance_of_sort s')
+          && el_gen (nf_eqb_gen cv phi) phi s p s' p'
+          && branches_el_nc (nf_eqb_gen cv phi) phi s bs s' bs'
+          && nf_eqb_gen cv phi c c' && list_el_gen (nf_eqb_gen cv phi) phi s ts s' ts'
+      else
+        eqb i i' && eqb n n' && eqb r r'
+          && eqb (relevance_of_sort s) (relevance_of_sort s')
+          && nf_eqb_gen cv phi u u'
+          && nf_eqb_gen cv phi a a' && nf_eqb_gen cv phi ctx ctx'
+          && el_gen (nf_eqb_gen cv phi) phi s p s' p'
+          && branches_el_gen (nf_eqb_gen cv phi) phi s bs s' bs'
+          && nf_eqb_gen cv phi c c' && list_el_gen (nf_eqb_gen cv phi) phi s ts s' ts'
   | nfProj p u a s c, nfProj p' u' a' s' c' =>
-      eqb p p' && normal_form_eqb phi u u' && normal_form_eqb phi a a'
-        && normal_sort_eqb phi s s' && normal_form_eqb phi c c'
+      eqb p p' && nf_eqb_gen cv phi u u' && nf_eqb_gen cv phi a a'
+        && normal_sort_eqb phi s s' && nf_eqb_gen cv phi c c'
   | nfFix i ds a, nfFix i' ds' a'
   | nfCoFix i ds a, nfCoFix i' ds' a' =>
-      eqb i i' && normal_form_eqb phi ds ds' && normal_form_eqb phi a a'
+      eqb i i' && nf_eqb_gen cv phi ds ds' && nf_eqb_gen cv phi a a'
   | nfMfix r i s a b, nfMfix r' i' s' a' b' =>
       (* Block types are compared up to lifts ([conv_fix_up]). *)
       eqb r r' && eqb i i' && eqb (relevance_of_sort s) (relevance_of_sort s')
-        && el_gen (normal_form_eqb phi) phi s a s' a' && normal_form_eqb phi b b'
+        && el_gen (nf_eqb_gen cv phi) phi s a s' a' && nf_eqb_gen cv phi b b'
   | nfBranch ctx a t, nfBranch ctx' a' t' =>
-      normal_form_eqb phi ctx ctx' && normal_form_eqb phi a a'
-        && normal_form_eqb phi t t'
+      nf_eqb_gen cv phi ctx ctx' && nf_eqb_gen cv phi a a'
+        && nf_eqb_gen cv phi t t'
   | nfAssum r s a, nfAssum r' s' a' =>
-      eqb r r' && normal_sort_eqb phi s s' && normal_form_eqb phi a a'
+      eqb r r' && normal_sort_eqb phi s s' && nf_eqb_gen cv phi a a'
   | nfDef r s a t, nfDef r' s' a' t' =>
       eqb r r' && normal_sort_eqb phi s s'
-        && normal_form_eqb phi a a' && normal_form_eqb phi t t'
+        && nf_eqb_gen cv phi a a' && nf_eqb_gen cv phi t t'
   | nfUniverse u, nfUniverse v => normal_universe_eqb phi u v
   | nfPrimInt i, nfPrimInt j => eqb i j
   | nfPrimFloat f, nfPrimFloat g => eqb f g
   | nfPrimString x, nfPrimString y => prim_string_eqb x y
   | nfPrimArray u a d v, nfPrimArray u' a' d' v' =>
-      normal_form_eqb phi u u' && normal_form_eqb phi a a'
-        && normal_form_eqb phi d d' && normal_form_eqb phi v v'
+      nf_eqb_gen cv phi u u' && nf_eqb_gen cv phi a a'
+        && nf_eqb_gen cv phi d d' && nf_eqb_gen cv phi v v'
   | nfArg r sa sb a b t, nfArg r' sa' sb' a' b' t' =>
       eqb r r' && eqb (relevance_of_sort sa) (relevance_of_sort sa')
         && eqb (relevance_of_sort sb) (relevance_of_sort sb')
-        && el_gen (normal_form_eqb phi) phi sa a sa' a' && el_gen (normal_form_eqb phi) phi sb b sb' b'
-        && normal_form_eqb phi t t'
+        && el_gen (nf_eqb_gen cv phi) phi sa a sa' a' && el_gen (nf_eqb_gen cv phi) phi sb b sb' b'
+        && nf_eqb_gen cv phi t t'
   | nfNil, nfNil => true
-  | nfCons a b, nfCons a' b' => normal_form_eqb phi a a' && normal_form_eqb phi b b'
+  | nfCons a b, nfCons a' b' => nf_eqb_gen cv phi a a' && nf_eqb_gen cv phi b b'
   | nfUp s s' a, nfUp t t' b =>
-      normal_sort_eqb phi s t && normal_sort_eqb phi s' t' && normal_form_eqb phi a b
+      normal_sort_eqb phi s t && normal_sort_eqb phi s' t' && nf_eqb_gen cv phi a b
   | nfIndV i s u a, nfIndV i' s' u' a' =>
-      eqb i i' && normal_sort_eqb phi s s' && normal_form_eqb phi u u'
-        && normal_form_eqb phi a a'
-  | nfEl s a, nfEl s' a' => el_gen (normal_form_eqb phi) phi s a s' a'
-  | nfElFam s a, nfElFam s' a' => el_gen (normal_form_eqb phi) phi s a s' a'
+      eqb i i' && normal_sort_eqb phi s s' && nf_eqb_gen cv phi u u'
+        && nf_eqb_gen cv phi a a'
+  | nfEl s a, nfEl s' a' => el_gen (nf_eqb_gen cv phi) phi s a s' a'
+  | nfElFam s a, nfElFam s' a' => el_gen (nf_eqb_gen cv phi) phi s a s' a'
   | _, _ => false
   end.
+
+(** The exact comparison: no match is relaxed. *)
+Notation normal_form_eqb := (nf_eqb_gen (fun _ => false)).
+
+(** The blocks whose stuck matches a comparison relaxes (TO_REVIEW note
+    186.16).  The soundness of the comparisons is stated for any selection;
+    a statement that does not fix one is about the exact comparison, the
+    selection of no block. *)
+Class CovSelect := cov_select : inductive -> bool.
+#[export] Instance cov_select_none : CovSelect | 1000 := fun _ => false.
 
 Notation normal_type_el_eqb phi := (el_gen (normal_form_eqb phi) phi).
 
@@ -558,11 +596,11 @@ Proof.
   induction x in sx |- *; cbn; rewrite ?andb_false_r; try reflexivity. apply IHx.
 Qed.
 
-Lemma normal_form_eqb_el phi x : forall y sx sy,
-  normal_form_eqb phi x y = true -> normal_sort_eqb phi sx sy = true ->
-  normal_type_el_eqb phi sx x sy y = true.
+Lemma normal_form_eqb_el {cv} phi x : forall y sx sy,
+  nf_eqb_gen cv phi x y = true -> normal_sort_eqb phi sx sy = true ->
+  el_gen (nf_eqb_gen cv phi) phi sx x sy y = true.
 Proof.
-  induction x; intros y sx sy h hs; destruct y; cbn [normal_form_eqb] in h;
+  induction x; intros y sx sy h hs; destruct y; cbn [nf_eqb_gen] in h;
     try discriminate h.
   all: try (match goal with |- el_gen _ _ _ ?x _ ?y = true =>
       rewrite (el_gen_generic _ _ _ x _ y eq_refl) end;
@@ -585,27 +623,27 @@ Proof.
     cbn [el_gen]. rw e1 e3 e4. reflexivity.
 Qed.
 
-Lemma branches_el_gen_of_eqb phi x : forall y sx sy,
-  normal_form_eqb phi x y = true -> normal_sort_eqb phi sx sy = true ->
-  branches_el_gen (normal_form_eqb phi) phi sx x sy y = true.
+Lemma branches_el_gen_of_eqb {cv} phi x : forall y sx sy,
+  nf_eqb_gen cv phi x y = true -> normal_sort_eqb phi sx sy = true ->
+  branches_el_gen (nf_eqb_gen cv phi) phi sx x sy y = true.
 Proof.
   induction x; intros y sx sy h hs; destruct y; try exact h.
   rw branches_el_gen_cons.
-  cbn [normal_form_eqb] in h. apply andb_true_iff in h; destruct h as [h e4].
+  cbn [nf_eqb_gen] in h. apply andb_true_iff in h; destruct h as [h e4].
   rw (IHx2 _ _ _ e4 hs) andb_true_r.
   destruct x1; try exact h. destruct y1; try exact h.
-  cbn [normal_form_eqb] in h.
+  cbn [nf_eqb_gen] in h.
   apply andb_true_iff in h; destruct h as [h e3].
   apply andb_true_iff in h; destruct h as [e1 e2].
   cbn [branch_el_gen]. rw e1 e3 (normal_form_eqb_el _ _ _ _ _ e2 hs). reflexivity.
 Qed.
 
-Lemma list_el_gen_of_eqb phi x : forall y sx sy,
-  normal_form_eqb phi x y = true -> normal_sort_eqb phi sx sy = true ->
-  list_el_gen (normal_form_eqb phi) phi sx x sy y = true.
+Lemma list_el_gen_of_eqb {cv} phi x : forall y sx sy,
+  nf_eqb_gen cv phi x y = true -> normal_sort_eqb phi sx sy = true ->
+  list_el_gen (nf_eqb_gen cv phi) phi sx x sy y = true.
 Proof.
   induction x; intros y sx sy h hs; cbn [list_el_gen]; try exact h.
-  destruct y; try exact h. cbn [normal_form_eqb] in h.
+  destruct y; try exact h. cbn [nf_eqb_gen] in h.
   apply andb_true_iff in h; destruct h as [e1 e2].
   rw (normal_form_eqb_el _ _ _ _ _ e1 hs) (IHx2 _ _ _ e2 hs). reflexivity.
 Qed.
@@ -617,7 +655,7 @@ Proof.
     repeat match goal with h : _ × _ |- _ => destruct h end.
   all: match goal with |- (normal_form_eqb _ ?x _ = true) × _ =>
     assert (c1 : normal_form_eqb phi x x = true) end.
-  all: try (cbn [normal_form_eqb];
+  all: try (cbn [nf_eqb_gen];
     repeat match goal with h : _ = true |- _ => rw h end;
     repeat match goal with h : forall s, el_gen _ _ s _ s _ = true |- _ => rw h end;
     rw ?eqb_refl;
@@ -654,11 +692,11 @@ Lemma el_arg_eqb phi u ty a b :
   normal_form_eqb phi (el_arg u ty a) (el_arg u ty b) = true.
 Proof.
   intro h. unfold el_arg. destruct (up_core ty) as [| | | | | ? ? ? D C | | | | | | | | | | | | |]; try exact h.
-  - cbn [normal_form_eqb].
+  - cbn [nf_eqb_gen].
     exact (normal_form_eqb_el _ _ _ _ _ h (normal_sort_eqb_refl _ _)).
   - destruct (up_core D); try exact h. destruct (up_core C); try exact h.
     destruct a, b; try exact h; try discriminate h.
-    cbn [normal_form_eqb] in h |- *.
+    cbn [nf_eqb_gen] in h |- *.
     repeat (apply andb_true_iff in h as [h ?]).
     apply (normal_form_eqb_el _ _ _ _ _); [assumption|apply normal_sort_eqb_refl].
 Qed.
@@ -668,7 +706,7 @@ Lemma el_args_eqb phi u tel n m :
   normal_form_eqb phi (el_args u tel n) (el_args u tel m) = true.
 Proof.
   induction tel in n, m |- *; cbn [el_args]; [exact id|].
-  destruct n, m; cbn [normal_form_eqb]; try exact id; try discriminate.
+  destruct n, m; cbn [nf_eqb_gen]; try exact id; try discriminate.
   intro h. apply andb_true_iff in h as [h1 h2].
   apply andb_true_iff; split; [|exact (IHtel _ _ h2)].
   exact (el_arg_eqb _ _ _ _ _ h1).
@@ -679,7 +717,7 @@ Lemma nf_skipn_eqb phi k n m :
   normal_form_eqb phi (nf_skipn k n) (nf_skipn k m) = true.
 Proof.
   induction k in n, m |- *; cbn [nf_skipn]; [exact id|].
-  destruct n, m; cbn [normal_form_eqb]; try exact id; try discriminate.
+  destruct n, m; cbn [nf_eqb_gen]; try exact id; try discriminate.
   intro h. apply andb_true_iff in h as [_ h2]. exact (IHk _ _ h2).
 Qed.
 
@@ -688,7 +726,7 @@ Lemma nf_up_eqb phi s s' n m :
   normal_form_eqb phi (nf_up s s' n) (nf_up s s' m) = true.
 Proof.
   intro h.
-  destruct n, m; cbn [nf_up normal_form_eqb] in h |- *; try discriminate h;
+  destruct n, m; cbn [nf_up nf_eqb_gen] in h |- *; try discriminate h;
     rewrite ?normal_sort_eqb_refl; cbn [andb]; try exact h.
   repeat match goal with h : (_ && _) = true |- _ =>
     apply andb_true_iff in h; destruct h end.

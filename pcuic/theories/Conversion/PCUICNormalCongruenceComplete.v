@@ -119,7 +119,7 @@ Proof.
     pose proof (deep_normal_joinable_comparison wfΣ hNorm hInj
       bodies whred_joinable_refl left3 rightBody).1 as eb.
     pose proof (IH _ _ _ _ _ caches agreement left4 right4) as erest.
-    cbn [normal_form_eqb]. now rw ectx ety eb erest.
+    cbn [nf_eqb_gen]. now rw ectx ety eb erest.
 Qed.
 
 Lemma neutral_case_reduction_congruence_comparison
@@ -169,7 +169,7 @@ Proof.
     eapply All2i_impl; [exact branchesTyped|].
     intros i cd br typed. exact typed.1. }
   pose proof (scrutineeComplete _ _ _ _ _ _ scrutinee0 scrutinee2) as ec.
-  cbn [normal_form_eqb list_el_gen].
+  cbn [nf_eqb_gen list_el_gen].
   now rw !eqb_refl ?normal_sort_eqb_refl
     (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx
     (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _))
@@ -199,7 +199,7 @@ Proof.
     pose proof (deep_type_alpha_unique wfΣ hNorm hInj alpha cod cod').1 as ecod.
     pose proof (deep_normal_joinable_comparison wfΣ hNorm hInj
       w whred_joinable_refl arg arg').1 as ea.
-    cbn [normal_form_eqb]. unfold eq_binder_annot in e.
+    cbn [nf_eqb_gen]. unfold eq_binder_annot in e.
     now rw e !eqb_refl ?normal_sort_eqb_refl ef
       (normal_form_eqb_el _ _ _ _ _ edom (normal_sort_eqb_refl _ _))
       (normal_form_eqb_el _ _ _ _ _ ecod (normal_sort_eqb_refl _ _)) ea.

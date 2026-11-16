@@ -124,7 +124,7 @@ Lemma nested_positive_normal_form_eqb_core phi k : forall n m,
 Proof.
   induction k as [|k ih]; intros n m small e; [destruct n; cbn in small; lia|].
   assert (hyp : positive_core_respecting (normal_form_eqb phi) k) by (intros z w hz; now apply ih).
-  destruct n, m; cbn [normal_form_eqb] in e; try discriminate; try reflexivity.
+  destruct n, m; cbn [nf_eqb_gen] in e; try discriminate; try reflexivity.
   all: positive_split_true; unfold is_true in *; cbn [nf_size] in small; cbn [nested_positive_size].
   all: repeat match goal with
     | h : is_true (normal_form_eqb ?p ?a ?b) |- _ =>

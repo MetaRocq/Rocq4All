@@ -85,14 +85,14 @@ Proof.
       { apply All2_app; [assumption|reflexivity]. }
       pose proof (deep_type_alpha_unique extended left2 right2).1 as ety.
       pose proof (IHalpha _ _ left1 right1) as erest.
-      cbn [normal_form_eqb]. unfold eq_binder_annot in e.
+      cbn [nf_eqb_gen]. unfold eq_binder_annot in e.
       now rw e eqb_refl normal_sort_eqb_refl ety erest.
     + assert (extended : eq_context_upto_names (Γ ,,, l) (Γ ,,, l')).
       { apply All2_app; [assumption|reflexivity]. }
       pose proof (deep_type_alpha_unique extended left2 right2).1 as ety.
       pose proof (deep_normal_alpha_unique extended left3 right3).1 as eb.
       pose proof (IHalpha _ _ left1 right1) as erest.
-      cbn [normal_form_eqb]. unfold eq_binder_annot in e.
+      cbn [nf_eqb_gen]. unfold eq_binder_annot in e.
       now rw e eqb_refl normal_sort_eqb_refl ety eb erest.
 Qed.
 End AlphaComparison.

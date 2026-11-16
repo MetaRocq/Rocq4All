@@ -249,7 +249,7 @@ Proof.
     pose proof (deep_type_whnf_sort_source headLeft) as ->.
     destruct (deep_sort_agreement_left agreement) as [s' [node sorts]].
     subst B0. pose proof (deep_type_whnf_sort_form headRight) as ->.
-    cbn [normal_form_eqb]. apply normal_sort_eqb_spec. exact sorts.
+    cbn [nf_eqb_gen]. apply normal_sort_eqb_spec. exact sorts.
   - discriminate core.
   - intros Γ Δ A B m S S' R bridge left right converted.
     destruct (deep_type_reduction_certificate Σ Γ A _ S left) as [A0 [redLeft headLeft]].
@@ -282,7 +282,7 @@ Proof.
     destruct (deep_type_whnf_ind_parts _ _ declaredL varianceL headRight)
       as (nargs & md0 & id0 & shape' & argumentForms).
     subst m. pose proof (deep_args_nil_form Σ _ _ _ argumentForms) as ->.
-    cbn [normal_form_eqb]. rw eqb_refl /= andb_true_r.
+    cbn [nf_eqb_gen]. rw eqb_refl /= andb_true_r.
     apply normal_instance_eqb_spec. exact instances.
 
 Qed.
@@ -584,7 +584,7 @@ Proof.
       cbn [el_gen] in e.
       rw (el_gen_generic _ _ _ _ _ _ coreN') stripM' coreSM' in e.
       apply andb_true_iff in e as [hac hn'm'].
-      cbn [normal_form_eqb]. rw hac hn'm'.
+      cbn [nf_eqb_gen]. rw hac hn'm'.
       rw (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ hsb)
             (normal_sort_eqb_trans _ _ _ _ hs hs'd)).
       reflexivity.
@@ -618,7 +618,7 @@ Proof.
       * destruct n; cbn in coreN'; try discriminate;
           try (exfalso; eapply notUpN; reflexivity);
           [|destruct (el_gen_indV_inv _ _ _ _ _ _ _ _ _ e) as (sv & mv & av & em & e1 & e2);
-            rw stripM in em; subst m; cbn [normal_form_eqb];
+            rw stripM in em; subst m; cbn [nf_eqb_gen];
             rw eqb_refl e1 e2;
             rw (normal_sort_eqb_trans _ _ _ _
                   (normal_sort_eqb_sym _ _ _ (deep_type_whnf_indV_sort hA0))
@@ -636,7 +636,7 @@ Proof.
           (Sort.sort_of_product sa' sb') = true).
         { eapply normal_sort_eqb_trans; [exact (normal_sort_eqb_sym _ _ _ eSA)|].
           eapply normal_sort_eqb_trans; [exact hs|exact eSB]. }
-        cbn [el_gen] in e. cbn [normal_form_eqb].
+        cbn [el_gen] in e. cbn [nf_eqb_gen].
         apply andb_true_iff in e as [e e5].
         apply andb_true_iff in e as [e e4].
         apply andb_true_iff in e as [e e3].

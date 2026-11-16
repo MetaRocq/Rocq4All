@@ -300,7 +300,7 @@ Qed.
 Lemma comp_type_sort_comparison {a} : CompTypeComparisonAt (nfSort a).
 Proof.
   intros Γ Δ A B m S S' hm hA hB htA htB e hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   pose proof (normal_derivation_comp_sort_index hA) as eA.
   pose proof (normal_derivation_comp_sort_index hB) as eB.
   cbn [comp_sort_index_property] in eA, eB.
@@ -412,7 +412,7 @@ Theorem comp_type_up_comparison {s s' nA} :
   CompTypeComparisonAt nA -> CompTypeComparisonAt (nfUp s s' nA).
 Proof.
   intros hIn Γ Δ A B m S S' hm hA hB htA htB e hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   apply andb_true_iff in e as [e eN]; apply andb_true_iff in e as [es es'].
   destruct (comp_deep_type_split hA hresL)
     as [A1 [hRedA [hA1w [hresRedA hresA1w]]]].
@@ -485,7 +485,7 @@ Theorem comp_whnf_up_comparison {s s' nA} :
 Proof.
   intros hIn Γ Δ t w A B m nA0 mA s0 s0' T hm ht hw hA hB htA huB e hT
     hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   apply andb_true_iff in e as [e eN]; apply andb_true_iff in e as [es es'].
   destruct (comp_deep_normal_whnf_up_inv ht _ _ _ eq_refl hresL)
     as [A1 [hwA [hA1 [-> [rwA rA1]]]]].
@@ -853,7 +853,7 @@ Proof.
   apply comp_type_upper_comparison;
     [exact (comp_type_el_prod_upper r sa sb nA nB hDom hCod)|].
   intros Γ Δ A B m S S' hm hA hB e resA resB.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate.
   apply andb_true_iff in e as [e _].
   apply andb_true_iff in e as [e _].
   apply andb_true_iff in e as [e _].
@@ -923,12 +923,12 @@ Definition proof_form (n : normal_form) : bool :=
 Lemma comp_not_proof_eqb {n m} :
   proof_form n = false -> normal_form_eqb Σ n m = true ->
   proof_form m = false.
-Proof. destruct n, m; cbn [proof_form normal_form_eqb]; congruence. Qed.
+Proof. destruct n, m; cbn [proof_form nf_eqb_gen]; congruence. Qed.
 
 Lemma comp_nfProof_eqb_shape {p m} :
   normal_form_eqb Σ (nfProof p) m = true -> ∑ q, m = nfProof q.
 Proof.
-  destruct m; cbn [normal_form_eqb]; try discriminate.
+  destruct m; cbn [nf_eqb_gen]; try discriminate.
   intros _. eexists. reflexivity.
 Qed.
 
@@ -1027,7 +1027,7 @@ Proof.
   destruct (normal_derivation_comp_proof hnu q eq_refl hresR)
     as [hBq [emA [es' resB]]].
   subst s s'.
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e.
   destruct hA as [sA0 [hA0 eA0]]. destruct hB as [sB0 [hB0 eB0]].
   assert (esA : sA0 = sSProp).
   { apply normal_sort_eqb_spec in eA0.
@@ -1066,7 +1066,7 @@ Qed.
 Theorem comp_whnf_sort_comparison {a} : CompWhnfComparisonAt (nfSort a).
 Proof.
   intros Γ Δ t u A B m nA mA s s' T hm ht hu hA hB htA huB e hT hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   pose proof (comp_deep_normal_whnf_sort_inv ht) as ->.
   pose proof (comp_deep_normal_whnf_sort_inv hu) as ->.
   pose proof (typing_wf_local hT) as wfΓ.
@@ -1128,7 +1128,7 @@ Theorem comp_whnf_product_comparison {r sa sb nD nC} :
   CompWhnfComparisonAt (nfProd r sa sb nD nC).
 Proof.
   intros hDom hCod Γ Δ t u A B m nA mA s s' T hm ht hu hA hB htA huB e hT hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   destruct (comp_deep_normal_whnf_prod_inv ht _ _ _ _ _ eq_refl hresL)
     as [na [Dom [Cod [hD [hC [-> [er [hrel [resD resC]]]]]]]]].
   destruct (comp_deep_normal_whnf_prod_inv hu _ _ _ _ _ eq_refl hresR)
@@ -1293,7 +1293,7 @@ Theorem comp_whnf_lambda_comparison {r sa sb nDom nCod nBody} :
 Proof.
   intros hDomain hCodomain hBody
     Γ Δ f g A B m nA mA s s' T hm hl hr hA hB htA huB e hT hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   match type of hr with
   | deep_normal_whnf _ _ _ (nfLambda _ ?x ?y _ _ _) _ _ _ =>
       rename x into sa', y into sb'
@@ -1466,7 +1466,7 @@ Qed.
 Theorem comp_neutral_rel_comparison {i} : CompNeutralComparisonAt (nfRel i).
 Proof.
   intros Γ Δ t u A B s s' m T T' hm ht hu e htT huT hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   apply Nat.eqb_eq in e. subst index.
   pose proof ((normal_derivation_comp_neutral_atom ht).1 i eq_refl) as et.
   pose proof ((normal_derivation_comp_neutral_atom hu).1 i eq_refl) as eu.
@@ -1477,7 +1477,7 @@ Theorem comp_neutral_const_comparison {c nu} :
   CompNeutralComparisonAt (nfConst c nu).
 Proof.
   intros Γ Δ t u A B s s' m T T' hm ht hu e htT huT hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   apply andb_true_iff in e as [ec ei].
   apply eqb_eq in ec. subst name.
   destruct ((normal_derivation_comp_neutral_atom ht).2 c nu eq_refl)
@@ -1552,7 +1552,7 @@ Theorem comp_neutral_app_comparison {r sa sb nf nDom nCod nArg} :
 Proof.
   intros hDomain hCodomain hFun hArgument
     Γ Δ t u A B s s' m T T' hm ht hu e htT huT hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   match type of hu with
   | deep_neutral _ _ _ (nfApp _ ?x ?y _ _ _ _) _ _ =>
       rename x into sa', y into sb'
@@ -1818,7 +1818,7 @@ Proof.
     destruct (comp_args_cons_parts hn' eq_refl hw' hres')
       as [nb [mrest [B [mB [sb [Θ' [hb [hrest'
         [-> [hBs [hbB [hwrest' [resb resrest']]]]]]]]]]]]].
-    cbn [normal_form_eqb] in e.
+    cbn [nf_eqb_gen] in e.
     apply andb_true_iff in e as [eh et].
     cbn [comp_args_comparison_sound] in hsound.
     destruct hsound as [hhead htail].
@@ -1895,7 +1895,7 @@ Theorem comp_neutral_proj_comparison {p u nparams sp nc} :
   CompNeutralComparisonAt (nfProj p (normal_instance u) nparams sp nc).
 Proof.
   intros hpar hscrut Γ Δ t w A B s s' m T T' hm ht hw e htT hwT' hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   pose proof e as eCopy.
   apply andb_true_iff in eCopy as [e0 eScrut].
   apply andb_true_iff in e0 as [e1 eSort].
@@ -2096,7 +2096,7 @@ Proof.
              na' sd' b' A' Θ' eq_refl hresR)
              as [nA' [nb' [nΘ0' [hΘ' [hA' [hb'
                [-> [resΘ' [resA' resb']]]]]]]]].
-           cbn [normal_form_eqb] in e.
+           cbn [nf_eqb_gen] in e.
            apply andb_true_iff in e as [e0 eTail].
            apply andb_true_iff in e0 as [e1 eBody].
            apply andb_true_iff in e1 as [e2 eType].
@@ -2143,7 +2143,7 @@ Proof.
         -- destruct ((normal_derivation_comp_context_inv hR).2.1
              na' sd' A' Θ' eq_refl hresR)
              as [nA' [nΘ0' [hΘ' [hA' [-> [resΘ' resA']]]]]].
-           cbn [normal_form_eqb] in e.
+           cbn [nf_eqb_gen] in e.
            apply andb_true_iff in e as [e0 eTail].
            apply andb_true_iff in e0 as [e1 eType].
            apply andb_true_iff in e1 as [eRel eSort].
@@ -2222,7 +2222,7 @@ Proof.
              na' sd' b' A' Θ' eq_refl hresR)
              as [nA' [nb' [nΘ0' [hΘ' [hA' [hb'
                [-> [resΘ' [resA' resb']]]]]]]]].
-           cbn [normal_form_eqb] in e.
+           cbn [nf_eqb_gen] in e.
            apply andb_true_iff in e as [e0 eTail].
            apply andb_true_iff in e0 as [e1 eBody].
            apply andb_true_iff in e1 as [e2 eType].
@@ -2281,7 +2281,7 @@ Proof.
         -- destruct ((normal_derivation_comp_context_inv hR).2.1
              na' sd' A' Θ' eq_refl hresR)
              as [nA' [nΘ0' [hΘ' [hA' [-> [resΘ' resA']]]]]].
-           cbn [normal_form_eqb] in e.
+           cbn [nf_eqb_gen] in e.
            apply andb_true_iff in e as [e0 eTail].
            apply andb_true_iff in e0 as [e1 eType].
            apply andb_true_iff in e1 as [eRel eSort].
@@ -2541,7 +2541,7 @@ Proof.
     Γ Δ t w A B s s' m T T' hm ht hw e htT hwT' hresL hresR.
   destruct (nfCase_eqb_shape e) as [ind2 [npar2 [rel2 [pso2 [ui2 [nparams2
     [nctx2 [nret2 [nbs2 [nc2 [nts2 ->]]]]]]]]]]].
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e.
   apply andb_true_iff in e as [e0 eTests].
   apply andb_true_iff in e0 as [e1 eScrut].
   apply andb_true_iff in e1 as [e2 eBrs].
@@ -2764,7 +2764,7 @@ Proof.
     Γ Δ t w A B s s' m T T' hm ht hw e htT hwT' hresL hresR.
   destruct (nfCase_eqb_shape e) as [ind2 [npar2 [rel2 [pso2 [ui2 [nparams2
     [nctx2 [nret2 [nbs2 [nc2 [nts2 ->]]]]]]]]]]].
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e.
   apply andb_true_iff in e as [e0 eTests].
   apply andb_true_iff in e0 as [e1 eScrut].
   apply andb_true_iff in e1 as [e2 eBrs].
@@ -2977,7 +2977,7 @@ Proof.
     Γ Δ t w A B s s' m T T' hm ht hw e htT hwT' hresL hresR.
   destruct (nfCase_eqb_shape e) as [ind2 [npar2 [rel2 [pso2 [ui2 [nparams2
     [nctx2 [nret2 [nbs2 [nc2 [nts2 ->]]]]]]]]]]].
-  cbn [normal_form_eqb] in e.
+  cbn [nf_eqb_gen] in e.
   apply andb_true_iff in e as [e0 eTests].
   apply andb_true_iff in e0 as [e1 eScrut].
   apply andb_true_iff in e1 as [e2 eBrs].
@@ -2990,9 +2990,9 @@ Proof.
   apply andb_true_iff in e8 as [eInd eNpar].
   apply eqb_eq in eInd. apply eqb_eq in eNpar. apply eqb_eq in eRel.
   subst ind2 npar2 rel2.
-  destruct nts2; cbn [normal_form_eqb] in eTests; try discriminate.
+  destruct nts2; cbn [nf_eqb_gen] in eTests; try discriminate.
   apply andb_true_iff in eTests as [eL eTests2].
-  destruct nts2_2; cbn [normal_form_eqb] in eTests2; try discriminate.
+  destruct nts2_2; cbn [nf_eqb_gen] in eTests2; try discriminate.
   apply andb_true_iff in eTests2 as [eR eNil].
   destruct nts2_2_2; try discriminate eNil. clear eNil.
   destruct (comp_neutral_case_irrel_inv ht _ _ _ _ _ _ _ _ _ _ _ _ eq_refl
@@ -3213,15 +3213,15 @@ Proof.
     intros nargs' T T' A B args args' f g T0 T0' Tf hL hR
       hm hresL hresR e hsound htL0 htR0 cfg;
     cbn [comp_spine_comparison_sound] in hsound; try solve [destruct hsound].
-  - destruct nargs'; cbn [normal_form_eqb] in e; try discriminate.
+  - destruct nargs'; cbn [nf_eqb_gen] in e; try discriminate.
     destruct ((normal_derivation_comp_spine_inv hL).1 eq_refl) as [-> _].
     destruct ((normal_derivation_comp_spine_inv hR).1 eq_refl) as [-> _].
     cbn [mkApps] in htL0 |- *.
     exact (conversion_retype wfΣ cfg htL0).
-  - destruct nargs'; cbn [normal_form_eqb] in e; try discriminate.
+  - destruct nargs'; cbn [nf_eqb_gen] in e; try discriminate.
     destruct nargs1; try solve [destruct hsound].
     destruct hsound as [hDom [hCod [hArg hrest]]].
-    destruct nargs'1; cbn [normal_form_eqb] in e; try discriminate.
+    destruct nargs'1; cbn [nf_eqb_gen] in e; try discriminate.
     apply andb_true_iff in e as [e0 eTail].
     apply andb_true_iff in e0 as [e1 eArg].
     apply andb_true_iff in e1 as [e2 eCod].
@@ -3365,7 +3365,7 @@ Proof.
     + destruct ((normal_derivation_comp_mfix_inv hR).2 d' ds' eq_refl hresR)
         as [nty' [ntyl' [nb' [nds0' [hty' [hbody' [hrest'
           [-> [resty' [resbody' resrest']]]]]]]]]].
-      cbn [normal_form_eqb] in e.
+      cbn [nf_eqb_gen] in e.
       apply andb_true_iff in e as [e0 eTail].
       apply andb_true_iff in e0 as [e1 eBody].
       apply andb_true_iff in e1 as [e2 eType].
@@ -3423,7 +3423,7 @@ Proof.
     + destruct ((normal_derivation_comp_mfix_inv hR).2 d' ds' eq_refl hresR)
         as [nty' [ntyl' [nb' [nds0' [hty' [hbody' [hrest'
           [-> [resty' [resbody' resrest']]]]]]]]]].
-      cbn [normal_form_eqb] in e.
+      cbn [nf_eqb_gen] in e.
       apply andb_true_iff in e as [e0 eTail].
       apply andb_true_iff in e0 as [e1 eBody].
       apply andb_true_iff in e1 as [e2 eType].
@@ -3488,7 +3488,7 @@ Theorem comp_neutral_fix_comparison {idx nds nargs} :
   CompNeutralComparisonAt (nfFix idx nds nargs).
 Proof.
   intros hdefsS hargsS Γ Δ t w A B s s' m T T' hm ht hw e htT hwT' hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   apply andb_true_iff in e as [e0 eArgs].
   apply andb_true_iff in e0 as [eIdx eDefs].
   apply eqb_eq in eIdx. subst index.
@@ -3565,7 +3565,7 @@ Theorem comp_type_ind_comparison {i u nargs} :
   CompTypeComparisonAt (nfInd i (normal_instance u) nargs).
 Proof.
   intros hat Γ Δ A B m S S' hm hA hB htA htB e hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   pose proof e as eCopy.
   apply andb_true_iff in eCopy as [e0 eArgs].
   apply andb_true_iff in e0 as [ei eInst].
@@ -3664,7 +3664,7 @@ Theorem comp_whnf_ind_comparison {i u nargs} :
   CompWhnfComparisonAt (nfInd i (normal_instance u) nargs).
 Proof.
   intros hat Γ Δ t w A B m nA mA s s' T hm ht hw hA hB htA huB e hT hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   destruct (comp_deep_normal_whnf_ind_inv ht _ _ _ eq_refl hresL)
     as [u0 [args [mdL [idL [S0 [hargsL
       [-> [eu0 [hdL [cuL [_ [evL resargsL]]]]]]]]]]]].
@@ -3692,7 +3692,7 @@ Proof.
     tt resargsR) as [hBt resBt].
   assert (e : normal_form_eqb Σ (nfInd i (normal_instance u) nargs)
     (nfInd i (normal_instance v) m2) = true).
-  { cbn [normal_form_eqb]. now rw eqb_refl eInst eArgs. }
+  { cbn [nf_eqb_gen]. now rw eqb_refl eInst eArgs. }
   pose proof (comp_type_ind_comparison hat Γ Δ (tInd i u args) (tInd i v args')
     (nfInd i (normal_instance v) m2) S S' hm hAt hBt htA huB e
     resAt resBt) as cInd.
@@ -3744,7 +3744,7 @@ Theorem comp_whnf_cofix_comparison {idx nds nargs} :
   CompWhnfComparisonAt (nfCoFix idx nds nargs).
 Proof.
   intros hdefsS hargsS Γ Δ t w A B m nA mA s s' T hm ht hw hA hB htA huB e hT hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   apply andb_true_iff in e as [e0 eArgs].
   apply andb_true_iff in e0 as [eIdx eDefs].
   apply eqb_eq in eIdx. subst index.
@@ -3839,7 +3839,7 @@ Theorem comp_whnf_construct_comparison {i k u nargs md id cd} :
   CompWhnfComparisonAt (nfConstruct i k (normal_instance u) nargs).
 Proof.
   intros hd0 hp hat Γ Δ t w A B m nA mA s s' T hm ht hw hA hB htA huB e hT hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   pose proof e as eCopy.
   apply andb_true_iff in eCopy as [e0 eArgs].
   apply andb_true_iff in e0 as [e1 eInst].
@@ -4044,7 +4044,7 @@ Theorem comp_whnf_constructV_comparison i k X sT nT nf :
   CompWhnfComparisonAt (nfConstruct i k (nfCons nfNil X) (nfCons (nfEl sT nT) nf)).
 Proof.
   intros hEl hat Γ Δ t w A B m nA mA s s' T hm ht hw hA hB htA huB e hT hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   apply andb_true_iff in e as [e0 eArgs].
   apply andb_true_iff in e0 as [e1 eInst].
   apply andb_true_iff in e1 as [ei ek].
@@ -4181,7 +4181,7 @@ Theorem comp_whnf_record_comparison {ind u nargs md id cd} :
 Proof.
   intros hd heta hat
     Γ Δ t w A B m nA mA s s' T hm ht hw hA hB htA huB e hT hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
   pose proof e as eCopy.
   apply andb_true_iff in eCopy as [e0 eArgs].
   apply andb_true_iff in e0 as [e1 eInst].
@@ -4406,7 +4406,7 @@ Proof.
   intros hm sA sB vs. induction vs as [|v vs IH]; intros ws n m hv hw tv tw e hs rv rw.
   - depelim hv. depelim hw; [constructor|]. cbn in e; discriminate e.
   - depelim hv. depelim hw; [cbn in e; discriminate e|].
-    cbn [normal_form_eqb] in e. apply andb_true_iff in e as [e1 e2].
+    cbn [nf_eqb_gen] in e. apply andb_true_iff in e as [e1 e2].
     cbn [comp_args_comparison_sound] in hs. destruct hs as [hv0 hs].
     cbn [comp_residuals] in rv, rw. destruct rv as [rv1 rv2], rw as [rw1 rw2].
     depelim tv. depelim tw. constructor.
@@ -4472,7 +4472,7 @@ Proof.
   pose proof (huΓ := normal_ctx_bridge_typing wfΣ hm huB).
   destruct n; try discriminate shape.
   4: {
-    destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+    destruct m; cbn [nf_eqb_gen] in e; try discriminate e.
     destruct (comp_whnf_prim_array_inv ht hresL) as (a & h2 & h3 & h4 & -> & -> & r2 & r3 & r4).
     destruct (comp_whnf_prim_array_inv hw hresR) as (a' & h2' & h3' & h4' & -> & -> & r2' & r3' & r4').
     destruct hsub as [hTy [hDef hVals]].
@@ -4481,7 +4481,7 @@ Proof.
     destruct (prim_typing_hyps_of huB) as (c3 & cd3 & _ & _ & _ & hyps3).
     apply andb_true_iff in e as [e eVals]; apply andb_true_iff in e as [e eDef];
       apply andb_true_iff in e as [eU eTy].
-    cbn [normal_form_eqb] in eU. apply normal_universe_eqb_spec in eU.
+    cbn [nf_eqb_gen] in eU. apply normal_universe_eqb_spec in eU.
     pose proof (hyps1' := hyps1). pose proof (hyps3' := hyps3).
     depelim hyps1'. depelim hyps3'.
     eapply (conversion_retype wfΣ); [|exact hT].
@@ -4493,7 +4493,7 @@ Proof.
         (comp_sorted_at_here hty0) hdef hdef0 eDef hdef r3 r3').
     - exact (comp_prims_comparison hm (comp_sorted_at_here hty) (comp_sorted_at_here hty0)
         _ _ _ _ h4 h4' hvalue hvalue0 eVals hVals r4 r4'). }
-  all: destruct m; cbn [normal_form_eqb] in e; try discriminate e;
+  all: destruct m; cbn [nf_eqb_gen] in e; try discriminate e;
     pose proof (comp_whnf_prim_scalar_inv ht) as eT;
     pose proof (comp_whnf_prim_scalar_inv hw) as eW;
     cbn in eT, eW; subst t w;
@@ -5044,7 +5044,7 @@ Proof.
     rewrite PCUICUnivSubst.subst_instance_cons subst_telescope_cons in hcJ.
     rewrite PCUICUnivSubst.subst_instance_cons subst_telescope_cons in hcJ'.
     rewrite !PCUICUnivSubst.subst_instance_cons !subst_telescope_cons.
-    cbn -[el_args raise_args_from normal_form_eqb comp_argsV_sound subst_telescope].
+    cbn -[el_args raise_args_from nf_eqb_gen comp_argsV_sound subst_telescope].
     intros ha hb hw hw' ra rb e hV.
     destruct (comp_args_ass_parts_gen ha _ _ _ _ eq_refl hw ra)
       as (a & rest & nh & nr & nA & hA1 & hrest & -> & -> & tA & ta & hwr & rA1 & rrest).
@@ -5061,7 +5061,7 @@ Proof.
     cbn in hy, hy'.
     rewrite -(subst_app_telescope [y] sJ 0) in hcJ2.
     rewrite -(subst_app_telescope [y'] sJ' 0) in hcJ2'.
-    cbn [normal_form_eqb] in e. apply andb_true_iff in e as [eh er].
+    cbn [nf_eqb_gen] in e. apply andb_true_iff in e as [eh er].
     cbn [comp_argsV_sound] in hV. destruct hV as [[hN hE] hVr].
     pose proof (comp_no_el hA1) as hne. cbn [no_el_property] in hne.
     assert (hTu : Σ ;;; Γ |- subst s 0 (subst_instance u ty) : tSort (subst_instance_sort u sd))
@@ -5082,7 +5082,7 @@ Proof.
       rewrite (PCUICTowerNormal.el_arg_sort u _ _ _ ec)
         (PCUICTowerNormal.el_arg_sort u' _ _ _ ec) in eh.
       rewrite (PCUICTowerNormal.el_arg_sort u _ _ _ ec) in hE.
-      cbn [nf_strip_el normal_form_eqb] in eh, hE.
+      cbn [nf_strip_el nf_eqb_gen] in eh, hE.
       pose proof (along_lower ty _ _ _ _ _ _ hTu tya) as tya0.
       rewrite ec subst_inst_sort in tya0.
       pose proof (along_lower ty _ _ _ _ _ _ hTuΔ tyb) as tyb0.
@@ -5159,7 +5159,7 @@ Proof.
       rewrite (PCUICTowerNormal.el_arg_arity u _ _ _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC)
         (PCUICTowerNormal.el_arg_arity u' _ _ _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC) in eh.
       rewrite (PCUICTowerNormal.el_arg_arity u _ _ _ _ _ _ _ _ _ _ _ _ _ _ ec cD cC) in hE.
-      cbn [nf_strip_el normal_form_eqb] in eh, hE.
+      cbn [nf_strip_el nf_eqb_gen] in eh, hE.
       rewrite ecC in eC1. rewrite ecC' in eC1'.
       destruct (PCUICAlphaAdmissible.inversion_tProd (conv_typing wfΣ _ _ _ _ cT).2) as [_ hC1].
       destruct (PCUICAlphaAdmissible.inversion_tProd (conv_typing wfΣ _ _ _ _ cT').2) as [_ hC1'].
@@ -5401,7 +5401,7 @@ Theorem comp_type_indV_both i s m a :
 Proof.
   intro hV. split.
   - intros Γ Δ A B m' S0 S1 hbr hA hB tA tB e rA rB.
-    destruct m'; cbn [normal_form_eqb] in e; try discriminate e.
+    destruct m'; cbn [nf_eqb_gen] in e; try discriminate e.
     apply andb_true_iff in e as [e ea]. apply andb_true_iff in e as [e em].
     apply andb_true_iff in e as [ei es].
     apply eqb_eq in ei. subst.

@@ -65,7 +65,7 @@ Proof.
     pose proof (deep_normal_joinable_comparison wfΣ hNorm hInj
       arguments whred_joinable_refl left3 right3).1 as earg.
     pose proof (IHagreement _ _ _ _ _ _ _ _ left7 right7) as erest.
-    cbn [normal_form_eqb]. unfold eq_binder_annot in names.
+    cbn [nf_eqb_gen]. unfold eq_binder_annot in names.
     now rw names !eqb_refl ?normal_sort_eqb_refl
       (normal_form_eqb_el _ _ _ _ _ edom (normal_sort_eqb_refl _ _))
       (normal_form_eqb_el _ _ _ _ _ ecod (normal_sort_eqb_refl _ _)) earg erest.
@@ -93,7 +93,7 @@ Proof.
     pose proof (deep_normal_joinable_comparison wfΣ hNorm hInj
       bodies whred_joinable_refl left2 moved).1 as eb.
     pose proof (IHagreement _ _ left3 right3) as erest.
-    cbn [normal_form_eqb]. unfold eq_binder_annot in names.
+    cbn [nf_eqb_gen]. unfold eq_binder_annot in names.
     now rw names !eqb_refl
       (normal_form_eqb_el _ _ _ _ _ ety (normal_sort_eqb_refl _ _)) eb erest.
 Qed.
@@ -122,7 +122,7 @@ Proof.
     (reduction_mfix_context_alpha blocks) blocks block block') as eblocks.
   pose proof (spine_reduction_congruence_comparison spines
     _ _ _ _ _ _ _ _ spine spine') as eargs.
-  cbn [normal_form_eqb]. now rw eqb_refl eblocks eargs.
+  cbn [nf_eqb_gen]. now rw eqb_refl eblocks eargs.
 Qed.
 (** Cofixpoint forms use the same block and spine walks. Their source terms
     are weak-head values, so the certified reduction prefix is the identity. *)
@@ -152,7 +152,7 @@ Proof.
     (reduction_mfix_context_alpha blocks) blocks block block') as eblocks.
   pose proof (spine_reduction_congruence_comparison spines
     _ _ _ _ _ _ _ _ spine spine') as eargs.
-  cbn [normal_form_eqb]. now rw eqb_refl eblocks eargs.
+  cbn [nf_eqb_gen]. now rw eqb_refl eblocks eargs.
 Qed.
 End FixCongruenceComparison.
 

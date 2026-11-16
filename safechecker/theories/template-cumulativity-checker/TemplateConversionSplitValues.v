@@ -3591,7 +3591,7 @@ Proof.
       - intros e agree. destruct (agree_inv _ agree) as [prims]. depelim prims. rw ReflectEq.eqb_refl in e. discriminate e. }
  unfold TemplateSplit.and_then in graphN.
  rw (TemplateConversionFoundations.TemplateConversionCase.template_universes_instance_eqb Σ [a.(array_universe)] [a'.(array_universe)]) in graphN.
- cbn [normal_form_eqb normal_instance] in graphN.
+ cbn [nf_eqb_gen normal_instance] in graphN.
  destruct (normal_universe_eqb Σ a.(array_universe) a'.(array_universe)) eqn:eU.
  2: { exists false. split.
       - apply graphN. cbn [andb]. eapply template_backend_bind; [unfold TemplateSplit.pure; constructor|].

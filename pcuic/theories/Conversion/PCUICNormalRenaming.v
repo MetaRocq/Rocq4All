@@ -481,7 +481,7 @@ Proof.
   destruct x; try discriminate cx. destruct y; try discriminate cy.
   rw branches_el_gen_cons.
   enough (e : branch_el_gen (normal_form_eqb phi) phi sx x1 sy y1 = false) by (rw e; reflexivity).
-  destruct x1, y1; cbn [nf_tests_depth] in ne; cbn [branch_el_gen normal_form_eqb]; try reflexivity;
+  destruct x1, y1; cbn [nf_tests_depth] in ne; cbn [branch_el_gen nf_eqb_gen]; try reflexivity;
     try (cbn [nf_len] in ne; congruence).
   rw (nf_eqb_len_false phi _ _ ne). reflexivity.
 Qed.
@@ -505,7 +505,7 @@ Proof.
       cbn [rename_nf]; try reflexivity.
     all: cbn [nf_size] in hn.
     all: try rw nf_eqb_nfRel_rename //.
-    all: cbn [normal_form_eqb].
+    all: cbn [nf_eqb_gen].
     all: repeat match goal with
       | |- context [normal_form_eqb ?ph (rename_nf ?g ?x) (rename_nf ?g ?y)] =>
           rw (fst (IH x ltac:(lia) g y ltac:(auto)))
@@ -573,7 +573,7 @@ Proof.
   split; [exact (main m)|split].
   - destruct n; try (destruct m; [..|rw rename_nf_ctx_cons; cbn; reflexivity|idtac|idtac|idtac|idtac]; exact (main _)).
     destruct m; try (rw rename_nf_ctx_cons; cbn; reflexivity).
-    rw !rename_nf_ctx_cons. cbn [normal_form_eqb nf_size] in hn |- *.
+    rw !rename_nf_ctx_cons. cbn [nf_eqb_gen nf_size] in hn |- *.
     destruct (Nat.eq_dec (nf_len n2) (nf_len m2)) as [e|ne].
     2:{ rw (nf_eqb_len_false phi _ _ ne) (nf_eqb_rename_ctx_false phi f _ _ ne).
         rw !andb_false_r //. }
@@ -581,7 +581,7 @@ Proof.
     pose proof (nf_size_pos n2).
     destruct n1, m1; cbn [rename_nf_decl];
       try (refine (fst (IH _ _ f _ hf)); cbn [nf_size] in hn |- *; lia);
-      cbn [rename_nf normal_form_eqb nf_size] in hn |- *; try reflexivity.
+      cbn [rename_nf nf_eqb_gen nf_size] in hn |- *; try reflexivity.
     all: repeat match goal with
       | |- context [normal_form_eqb ?ph (rename_nf ?g ?x) (rename_nf ?g ?y)] =>
           rw (fst (IH x ltac:(lia) g y ltac:(auto)))
@@ -625,12 +625,12 @@ Proof.
     intro j.
     destruct n; try (destruct m; [..|rw rename_nf_mfix_cons; cbn; reflexivity|idtac|idtac|idtac|idtac]; exact (main _)).
     destruct m; try (rw rename_nf_mfix_cons; cbn; reflexivity).
-    rw !rename_nf_mfix_cons. cbn [normal_form_eqb nf_size] in hn |- *.
+    rw !rename_nf_mfix_cons. cbn [nf_eqb_gen nf_size] in hn |- *.
     rw (fst (snd (snd (IH n2 ltac:(lia) f m2 hf))) j). f_equal.
     pose proof (nf_size_pos n2).
     destruct n1, m1; cbn [rename_nf_def];
       try (refine (fst (IH _ _ f _ hf)); cbn [nf_size] in hn |- *; lia);
-      cbn [rename_nf normal_form_eqb nf_size] in hn |- *; try reflexivity.
+      cbn [rename_nf nf_eqb_gen nf_size] in hn |- *; try reflexivity.
     all: repeat match goal with
       | |- context [normal_form_eqb ?ph (rename_nf ?g ?x) (rename_nf ?g ?y)] =>
           rw (fst (IH x ltac:(lia) g y ltac:(auto)))

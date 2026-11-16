@@ -1694,7 +1694,7 @@ Proof.
            pose proof (whne_not_value_former _ _ H) as hv;
            discriminate hv
        end).
-  cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+  cbn [nf_eqb_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
   rw (normal_form_eqb_el _ _ _ _ _ (huniq _ _ _ _ _ _ h1 h'1)
       (normal_sort_eqb_refl _ _))
     (normal_form_eqb_el _ _ _ _ _ (huniq _ _ _ _ _ _ h2 h'2)
@@ -1736,7 +1736,7 @@ Lemma normal_derivation_args_unique (hterm : DeepNormalUnique) j
 Proof.
   induction h; cbn [args_unique_property] in *; try exact tt.
   - intros m hm. depelim hm. apply normal_form_eqb_refl.
-  - intros m hm. depelim hm. cbn [normal_form_eqb].
+  - intros m hm. depelim hm. cbn [nf_eqb_gen].
     rw (hterm _ _ _ _ _ _ _ _ _ h2 hm2) (IHh3 _ hm3).
     reflexivity.
   - intros m hm. depelim hm. exact (IHh _ hm).
@@ -1768,10 +1768,10 @@ Lemma normal_derivation_context_unique
 Proof.
   induction h; cbn [context_unique_property] in *; try exact tt.
   - intros m hm. depelim hm. apply normal_form_eqb_refl.
-  - intros m hm. depelim hm. cbn [normal_form_eqb].
+  - intros m hm. depelim hm. cbn [nf_eqb_gen].
     rw !eqb_refl ?normal_sort_eqb_refl.
     rw (htype _ _ _ _ _ _ h2 hm2) (IHh1 _ hm1). reflexivity.
-  - intros m hm. depelim hm. cbn [normal_form_eqb].
+  - intros m hm. depelim hm. cbn [nf_eqb_gen].
     rw eqb_refl normal_sort_eqb_refl.
     rw (htype _ _ _ _ _ _ h2 hm2)
        (hterm _ _ _ _ _ _ _ _ _ h3 hm3) (IHh1 _ hm1).
@@ -1807,7 +1807,7 @@ Lemma normal_derivation_branches_unique
 Proof.
   induction h; cbn [branches_unique_property] in *; try exact tt.
   - intros m hm. depelim hm. apply normal_form_eqb_refl.
-  - intros m hm. depelim hm. cbn [normal_form_eqb].
+  - intros m hm. depelim hm. cbn [nf_eqb_gen].
     rw (hctx _ _ _ _ h1 hm1)
        (htype _ _ _ _ _ _ h2 hm2)
        (hterm _ _ _ _ _ _ _ _ _ h3 hm3) (IHh4 _ hm4).
@@ -1843,7 +1843,7 @@ Lemma normal_derivation_mfix_unique
 Proof.
   induction h; cbn [mfix_unique_property] in *; try exact tt.
   - intros m hm. depelim hm. apply normal_form_eqb_refl.
-  - intros m hm. depelim hm. cbn [normal_form_eqb].
+  - intros m hm. depelim hm. cbn [nf_eqb_gen].
     rw !eqb_refl.
     rw (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h1 hm1)
          (normal_sort_eqb_refl _ _))
@@ -1874,10 +1874,10 @@ Proof.
   all: unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
   all: destruct (declared_inductive_inj dg dg0) as [<- <-].
   all: try congruence.
-  - cbn [normal_form_eqb]. rw eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
+  - cbn [nf_eqb_gen]. rw eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
     exact (hargs _ _ _ _ _ h h').
   - assert (v0 = v) as -> by congruence.
-    cbn [normal_form_eqb].
+    cbn [nf_eqb_gen].
     rw eqb_refl normal_sort_eqb_refl (normal_form_eqb_refl _ (masked_instance v u)).
     exact (el_args_eqb _ _ _ _ _ (hargs _ _ _ _ _ h h')).
 Qed.
@@ -2008,7 +2008,7 @@ Lemma neutral_app_components_unique
     (nfApp na.(binder_relevance) sA sB nf' nA' nB' narg') = true.
 Proof.
   intros efn hA hA' hB hB' ha ha'.
-  cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+  cbn [nf_eqb_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
   rw efn
      (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hA hA') (normal_sort_eqb_refl _ _))
      (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hB hB')
@@ -2030,7 +2030,7 @@ Lemma neutral_proj_components_unique
     (nfProj p (normal_instance u) nparams' s nc') = true.
 Proof.
   intros hparams hparams' ec.
-  cbn [normal_form_eqb]. rw eqb_refl normal_sort_eqb_refl.
+  cbn [nf_eqb_gen]. rw eqb_refl normal_sort_eqb_refl.
   rw (normal_form_eqb_refl _ (normal_instance u))
      (args_unique_of_term_unique hterm _ _ _ _ _ hparams hparams') ec.
   reflexivity.
@@ -2169,7 +2169,7 @@ Proof.
   - intros m s' hm. exact (type_whnf_sort_unique _ _ _ _ _ _
       (dn_type_sort Σ Γ s S t e) hm).
   - intros m s' hm. depelim hm.
-    + cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+    + cbn [nf_eqb_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
       rw (normal_form_eqb_el _ _ _ _ _ (IHh1 _ _ hm1) (normal_sort_eqb_refl _ _))
         (normal_form_eqb_el _ _ _ _ _ (IHh2 _ _ hm2) (normal_sort_eqb_refl _ _)).
       reflexivity.
@@ -2261,7 +2261,7 @@ Proof.
     apply normal_form_eqb_refl.
   - (* Both walks consume the same list of annotations, so their rules align. *)
     intros U m Y hm. depelim hm.
-    cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+    cbn [nf_eqb_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
     rw (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h2 hm1) (normal_sort_eqb_refl _ _))
        (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h3 hm2)
          (normal_sort_eqb_refl _ _))
@@ -2286,7 +2286,7 @@ Lemma neutral_fix_components_unique
   normal_form_eqb Σ (nfFix idx nds nargs) (nfFix idx nds' nargs') = true.
 Proof.
   intros hdefs hdefs' hargs hargs'.
-  cbn [normal_form_eqb]. rw eqb_refl.
+  cbn [nf_eqb_gen]. rw eqb_refl.
   rw (mfix_unique_of_type_term_unique htype hterm _ _ _ _ _ hdefs hdefs')
      (spine_unique_of_type_term_unique htype hterm
        _ _ _ _ _ _ _ _ _ hargs hargs').
@@ -2407,7 +2407,7 @@ Proof.
   pose proof hd0 as hdg0. pose proof hd1 as hdg1.
   unshelve eapply declared_inductive_to_gen in hdg0, hdg1; tea.
   destruct (declared_inductive_inj hdg0 hdg1) as [<- <-].
-  cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+  cbn [nf_eqb_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
   rw (normal_form_eqb_refl _ (normal_instance p.(puinst)))
      (args_unique_of_term_unique hterm _ _ _ _ _ hargs0 hargs1)
      (context_unique_of_type_term_unique htype hterm _ _ _ _ hctx0 hctx1)
@@ -2476,7 +2476,7 @@ Proof.
   pose proof hd0 as hdg0. pose proof hd1 as hdg1.
   unshelve eapply declared_inductive_to_gen in hdg0, hdg1; tea.
   destruct (declared_inductive_inj hdg0 hdg1) as [<- <-].
-  cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+  cbn [nf_eqb_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
   rw (normal_form_eqb_refl _ (normal_instance p.(puinst)))
      (args_unique_of_term_unique hterm _ _ _ _ _ hctx0 hctx1)
      (context_unique_of_type_term_unique htype hterm _ _ _ _ hret0 hret1)
@@ -2542,7 +2542,7 @@ Proof.
   rw emd eid ecd ebr in hbr1.
   rw -(ic_context_unique d0 d1) -(ic_left_unique d0 d1) in hleft1.
   rw -(ic_context_unique d0 d1) -(ic_right_unique d0 d1) in hright1.
-  cbn [normal_form_eqb list_el_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
+  cbn [nf_eqb_gen list_el_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
   rw (normal_form_eqb_refl _ (normal_instance p.(puinst)))
      (args_unique_of_term_unique hterm _ _ _ _ _ hargs0 hargs1)
      (context_unique_of_type_term_unique htype hterm _ _ _ _ hctx0 hctx1)
@@ -2672,7 +2672,7 @@ Proof.
            pose proof (whne_not_value_former _ _ hw) as hv;
            discriminate hv
        end).
-  cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+  cbn [nf_eqb_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
   rw (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h2 h'2) (normal_sort_eqb_refl _ _))
     (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h3 h'3)
       (normal_sort_eqb_refl _ _)).
@@ -2696,10 +2696,10 @@ Proof.
   all: unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
   all: destruct (declared_inductive_inj dg dg0) as [<- <-].
   all: try congruence.
-  - cbn [normal_form_eqb]. rw eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
+  - cbn [nf_eqb_gen]. rw eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
     exact (hargs _ _ _ _ _ h2 h'2).
   - assert (v0 = v) as -> by congruence.
-    cbn [normal_form_eqb].
+    cbn [nf_eqb_gen].
     rw eqb_refl normal_sort_eqb_refl (normal_form_eqb_refl _ (masked_instance v u)).
     exact (el_args_eqb _ _ _ _ _ (hargs _ _ _ _ _ h2 h'2)).
 Qed.
@@ -2792,7 +2792,7 @@ Proof.
   all: try (exfalso; match goal with
     | h : prim_type _ _ = tProd _ _ _ _ _ |- _ => simp prim_type in h; discriminate h
     | h : tProd _ _ _ _ _ = prim_type _ _ |- _ => simp prim_type in h; discriminate h end).
-  cbn [normal_form_eqb]. rw !eqb_refl ?normal_sort_eqb_refl.
+  cbn [nf_eqb_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
   rw (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h1 h'1) (normal_sort_eqb_refl _ _))
      (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h2 h'2)
         (normal_sort_eqb_refl _ _))
@@ -2858,7 +2858,7 @@ Proof.
   1:{ pose proof d as dg. pose proof d0 as dg0.
       unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
       destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
-      cbn [normal_form_eqb].
+      cbn [nf_eqb_gen].
       rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
       exact (hargs _ _ _ _ _ h2 h'2). }
   all: try (exfalso; pose proof d as dg; pose proof d0 as dg0;
@@ -2874,7 +2874,7 @@ Proof.
       unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
       destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
       assert (vr0 = vr) as -> by congruence.
-      cbn [normal_form_eqb].
+      cbn [nf_eqb_gen].
       rw !eqb_refl (normal_form_eqb_refl _ (ctor_mask vr u)).
       cbn [andb]. apply andb_true_iff; split.
       - exact (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h3 h'3)
@@ -2883,7 +2883,7 @@ Proof.
   pose proof d as dg. pose proof d0 as dg0.
   unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
   destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   rw !eqb_refl (normal_form_eqb_refl _ (normal_instance v)).
   exact (hargs _ _ _ _ _ h2 h'2).
 Qed.
@@ -2913,7 +2913,7 @@ Proof.
   1:{ pose proof d as dg. pose proof d0 as dg0.
       unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
       destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
-      cbn [normal_form_eqb].
+      cbn [nf_eqb_gen].
       rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
       exact (hargs _ _ _ _ _ h2 h'2). }
   1:{ exfalso.
@@ -2940,7 +2940,7 @@ Proof.
   destruct (mkApps_eq_inj H0 eq_refl eq_refl) as [eh ea].
   noconf eh. subst args1.
   assert (decl = decl0) by congruence. subst decl0.
-  cbn [normal_form_eqb]. rw eqb_refl.
+  cbn [nf_eqb_gen]. rw eqb_refl.
   rw (hmfix _ _ _ _ _ h2 h'2)
      (hspine _ _ _ _ _ _ _ _ _ h3 h'3).
   reflexivity.
@@ -3013,7 +3013,7 @@ Proof.
   pose proof d as dg. pose proof d0 as dg0.
   unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
   destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
   exact (hargs _ _ _ _ _ h2 h'2).
 Qed.
@@ -3047,7 +3047,7 @@ Lemma prims_unique_of_term_unique (hterm : DeepNormalUnique) Γ A nA mA s s' :
   normal_form_eqb Σ n m = true.
 Proof.
   intros vs. induction vs as [|v vs IH]; intros n m h h'; unfold deep_prims in h, h';
-    depelim h; depelim h'; cbn [normal_form_eqb]; [reflexivity|].
+    depelim h; depelim h'; cbn [nf_eqb_gen]; [reflexivity|].
   rw (hterm _ _ _ _ _ _ _ _ _ h1 h'1) (IH _ _ h2 h'2). reflexivity.
 Qed.
 
@@ -3076,7 +3076,7 @@ Proof.
     pose proof (whne_not_value_former _ _ hw) as hv; discriminate hv end).
   all: try (exfalso; match goal with h : typing _ _ (tPrim _) (tInd _ _ _), hI : certified_derivation _ (nj_type_whnf _ (tInd _ _ _) _ _) |- _ =>
     exact (prim_not_at_ind _ _ _ _ _ _ (normal_derivation_type_sorting Σ _ hI) h) end).
-  all: cbn [normal_form_eqb]; try apply eqb_refl; try apply prim_string_eqb_refl.
+  all: cbn [nf_eqb_gen]; try apply eqb_refl; try apply prim_string_eqb_refl.
   change (normal_universe_eqb Σ (array_universe a) (array_universe a))
     with (normal_form_eqb Σ (nfUniverse (array_universe a)) (nfUniverse (array_universe a))).
   rw (normal_form_eqb_refl _ (nfUniverse (array_universe a)))
@@ -3206,7 +3206,7 @@ Proof.
       pose proof (normal_derivation_type_sorting Σ _ hc1) as ts.
       pose proof (sort_is_prop_unique tp ts) as ep.
       cbn in ep. congruence. }
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   exact (htype _ _ _ _ _ _ h hc).
 Qed.
 
@@ -3756,7 +3756,7 @@ Proof.
   (* primitive values *)
   all: try solve [intros u hu; pose proof (step_not_value_former _ _ _ hu) as hv; discriminate hv].
   all: try solve [intros m mA s' hm; unfold deep_prims in hm; depelim hm; reflexivity].
-  all: try solve [intros m mA s' hm; unfold deep_prims in hm; depelim hm; cbn [normal_form_eqb];
+  all: try solve [intros m mA s' hm; unfold deep_prims in hm; depelim hm; cbn [nf_eqb_gen];
     destruct (fst IHh1 _ _ _ hm1) as [e1 _]; rw e1 (IHh2 _ _ _ hm2); reflexivity].
   all: try solve [intro hw; eapply zeta_not_whnf; exact hw].
   all: try solve [intro hw; eapply delta_not_whnf; eassumption].
@@ -3944,7 +3944,7 @@ Proof.
       - destruct (IHh1 _ _ hm1) as [ea _].
         destruct (IHh2 _ _ hm2) as [eb _].
         split.
-        + cbn [normal_form_eqb].
+        + cbn [nf_eqb_gen].
           rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
           reflexivity.
         + eapply normal_sort_eqb_trans; [exact e|].
@@ -3967,7 +3967,7 @@ Proof.
       all: destruct (declared_inductive_inj dg dg0) as [<- <-].
       all: try congruence.
       split.
-      + cbn [normal_form_eqb].
+      + cbn [nf_eqb_gen].
         rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
         exact (IHh _ hm).
       + eapply normal_sort_eqb_trans;
@@ -3985,7 +3985,7 @@ Proof.
       all: try congruence.
       assert (v0 = v) as -> by congruence.
       split.
-      + cbn [normal_form_eqb].
+      + cbn [nf_eqb_gen].
         rw !eqb_refl normal_sort_eqb_refl (normal_form_eqb_refl _ (masked_instance v u)).
         exact (el_args_eqb _ _ _ _ _ (IHh _ hm)).
       + eapply normal_sort_eqb_trans;
@@ -4069,7 +4069,7 @@ Proof.
           pose proof (sort_is_prop_unique wfΣ hNorm hInj tp ts) as ep.
           cbn in ep. congruence.
         + destruct (IHh _ _ hm) as [en es].
-          cbn [normal_form_eqb].
+          cbn [nf_eqb_gen].
           split; [exact en|split; [exact en|apply normal_sort_eqb_refl]].
       - intros mA s' hm. exact (IHh _ _ hm). }
   1:{ split; [|exact IHh].
@@ -4089,7 +4089,7 @@ Proof.
         destruct (IHh3 _ _ hm3) as [eb _].
         destruct (IHh1 _ _ hm1) as [_ es].
         split.
-        + cbn [normal_form_eqb].
+        + cbn [nf_eqb_gen].
           rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
           reflexivity.
         + split; [apply normal_form_eqb_refl|exact es].
@@ -4113,11 +4113,11 @@ Proof.
           destruct (IHh2 _ _ hm2) as [eb _].
           destruct (fst IHh3 _ _ _ hm3) as [ef _].
           split.
-          * cbn [normal_form_eqb].
+          * cbn [nf_eqb_gen].
             rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)) ef.
             reflexivity.
           * split.
-            -- cbn [normal_form_eqb].
+            -- cbn [nf_eqb_gen].
                rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
                reflexivity.
             -- eapply normal_sort_eqb_trans; [exact e|].
@@ -4127,7 +4127,7 @@ Proof.
         + destruct (IHh1 _ _ hm1) as [ea _].
           destruct (IHh2 _ _ hm2) as [eb _].
           split.
-          * cbn [normal_form_eqb].
+          * cbn [nf_eqb_gen].
             rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
             reflexivity.
           * eapply normal_sort_eqb_trans; [exact e|].
@@ -4149,7 +4149,7 @@ Proof.
       all: try congruence.
       destruct (IHh1 _ _ hm1) as [_ es].
       split.
-      + cbn [normal_form_eqb].
+      + cbn [nf_eqb_gen].
         rw eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
         exact (IHh2 _ hm2).
       + split; [apply normal_form_eqb_refl|exact es]. }
@@ -4168,7 +4168,7 @@ Proof.
       assert (v0 = v) as -> by congruence.
       destruct (IHh1 _ _ hm1) as [_ es].
       split.
-      + cbn [normal_form_eqb].
+      + cbn [nf_eqb_gen].
         rw eqb_refl normal_sort_eqb_refl (normal_form_eqb_refl _ (masked_instance v u)).
         exact (el_args_eqb _ _ _ _ _ (IHh2 _ hm2)).
       + split; [apply normal_form_eqb_refl|exact es]. }
@@ -4179,7 +4179,7 @@ Proof.
         destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
         destruct (IHh1 _ _ hm1) as [en es].
         split.
-        + cbn [normal_form_eqb].
+        + cbn [nf_eqb_gen].
           rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
           exact (IHh2 _ hm2).
         + split; assumption.
@@ -4210,7 +4210,7 @@ Proof.
         assert (vr0 = vr) as -> by congruence.
         destruct (IHh1 _ _ hm1) as [en es].
         split.
-        + cbn [normal_form_eqb].
+        + cbn [nf_eqb_gen].
           rw !eqb_refl (normal_form_eqb_refl _ (ctor_mask vr u)).
           destruct (IHh3 _ _ hm3) as [enT esT].
           cbn [andb]. apply andb_true_iff; split.
@@ -4260,7 +4260,7 @@ Proof.
           | H : prim_type _ ?c = prim_type _ ?c0 |- _ =>
               simp prim_type in H; injection H as H; try subst c0
           end).
-        destruct (IHh _ _ hm) as [en es]. cbn [normal_form_eqb].
+        destruct (IHh _ _ hm) as [en es]. cbn [nf_eqb_gen].
         first [rw eqb_refl|rw prim_string_eqb_refl]. rw en es. repeat split. }
   1:{ split; [|exact IHh].
       intros m mA s' hm. depelim hm.
@@ -4292,7 +4292,7 @@ Proof.
           | H : prim_type _ ?c = prim_type _ ?c0 |- _ =>
               simp prim_type in H; injection H as H; try subst c0
           end).
-        destruct (IHh _ _ hm) as [en es]. cbn [normal_form_eqb].
+        destruct (IHh _ _ hm) as [en es]. cbn [nf_eqb_gen].
         first [rw eqb_refl|rw prim_string_eqb_refl]. rw en es. repeat split. }
   1:{ split; [|exact IHh].
       intros m mA s' hm. depelim hm.
@@ -4324,7 +4324,7 @@ Proof.
           | H : prim_type _ ?c = prim_type _ ?c0 |- _ =>
               simp prim_type in H; injection H as H; try subst c0
           end).
-        destruct (IHh _ _ hm) as [en es]. cbn [normal_form_eqb].
+        destruct (IHh _ _ hm) as [en es]. cbn [nf_eqb_gen].
         first [rw eqb_refl|rw prim_string_eqb_refl]. rw en es. repeat split. }
   1:{ split; [|exact IHh1].
       intros m mA s' hm. depelim hm.
@@ -4360,7 +4360,7 @@ Proof.
         destruct (IHh2 _ _ hm2) as [et _].
         destruct (fst IHh3 _ _ _ hm3) as [ed _].
         pose proof (IHh4 _ _ _ hm4) as ev.
-        cbn [normal_form_eqb].
+        cbn [nf_eqb_gen].
         change (normal_universe_eqb Σ (array_universe a) (array_universe a))
           with (normal_form_eqb Σ (nfUniverse (array_universe a)) (nfUniverse (array_universe a))).
         rw (normal_form_eqb_refl _ (nfUniverse (array_universe a))) et ed ev en es. repeat split. }
@@ -4389,7 +4389,7 @@ Proof.
         destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
         destruct (IHh1 _ _ hm1) as [en es].
         split.
-        + cbn [normal_form_eqb].
+        + cbn [nf_eqb_gen].
           rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
           exact (IHh2 _ hm2).
         + split; assumption.
@@ -4440,7 +4440,7 @@ Proof.
         pose proof (IHh2 _ hm2) as ends.
         destruct (IHh3 _ _ hm3) as [ens _].
         split.
-        + cbn [normal_form_eqb]. rw !eqb_refl ends ens.
+        + cbn [nf_eqb_gen]. rw !eqb_refl ends ens.
           reflexivity.
         + split; assumption.
       - exfalso.
@@ -4506,7 +4506,7 @@ Proof.
         pose proof (neutral_types_related_value_former ej eq_refl eq_refl) as same.
         noconf same.
         split; [|apply neutral_types_related_refl].
-        cbn [normal_form_eqb].
+        cbn [nf_eqb_gen].
         rw !eqb_refl ?normal_sort_eqb_refl ef (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)) earg.
         reflexivity.
       - exfalso. symmetry in H. apply (f_equal head) in H.
@@ -4532,7 +4532,7 @@ Proof.
         pose proof (neutral_types_related_value_former ej eq_refl eq_refl) as same.
         noconf same.
         split; [|apply neutral_types_related_refl].
-        cbn [normal_form_eqb].
+        cbn [nf_eqb_gen].
         rw !eqb_refl ?normal_sort_eqb_refl
           (normal_form_eqb_refl _ (normal_instance u)) eparams ec.
         reflexivity.
@@ -4556,7 +4556,7 @@ Proof.
         pose proof (IHh5 _ hm5) as ebs.
         destruct (IHh7 _ _ _ hm7) as [escr _].
         split; [|apply neutral_types_related_refl].
-        cbn [normal_form_eqb list_el_gen].
+        cbn [nf_eqb_gen list_el_gen].
         rw !eqb_refl ?normal_sort_eqb_refl
           (normal_form_eqb_refl _ (normal_instance (puinst p)))
           ep ecx (normal_form_eqb_el _ _ _ _ _ er (normal_sort_eqb_refl _ _))
@@ -4601,7 +4601,7 @@ Proof.
         pose proof (fst (fst IHh7 _ _ _ hm7)) as escr.
         rw emd eid.
         split; [|apply neutral_types_related_refl].
-        cbn [normal_form_eqb list_el_gen].
+        cbn [nf_eqb_gen list_el_gen].
         rw !eqb_refl ?normal_sort_eqb_refl
           (normal_form_eqb_refl _ (normal_instance (puinst p)))
           ep ecx (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _)) (branches_el_gen_of_eqb _ _ _ _ _ ebs (normal_sort_eqb_refl _ _)) escr (normal_form_eqb_el _ _ _ _ _ el (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ er (normal_sort_eqb_refl _ _)).
@@ -4631,7 +4631,7 @@ Proof.
         destruct (IHh3 _ _ hm3) as [eret _].
         destruct (fst IHh4 _ _ _ hm4) as [escr _].
         split; [|apply neutral_types_related_refl].
-        cbn [normal_form_eqb list_el_gen].
+        cbn [nf_eqb_gen list_el_gen].
         rw !eqb_refl ?normal_sort_eqb_refl
           (normal_form_eqb_refl _ (normal_instance (puinst p)))
           ep ecx (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _)) escr.
@@ -4658,7 +4658,7 @@ Proof.
         pose proof (IHh2 _ hm2) as eds.
         destruct (IHh3 _ _ hm3) as [ens ej].
         split; [|rw ej; apply neutral_types_related_refl].
-        cbn [normal_form_eqb]. rw !eqb_refl eds ens.
+        cbn [nf_eqb_gen]. rw !eqb_refl eds ens.
         reflexivity.
       - destruct (IHhm _ _ _ eq_refl) as [en ej].
         split; [exact en|]. exact (neutral_types_related_lower_r ej).
@@ -4687,7 +4687,7 @@ Proof.
       pose proof (IHh4 _ _ hm4) as same. noconf same.
       destruct (IHh7 _ _ hm7) as [es ej].
       split; [|exact ej].
-      cbn [normal_form_eqb].
+      cbn [nf_eqb_gen].
       rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) earg es
         (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
       reflexivity. }
@@ -4696,20 +4696,20 @@ Proof.
   1:{ intros m hm. depelim hm.
       destruct (fst IHh2 _ _ _ hm2) as [ea _].
       pose proof (IHh3 _ hm3) as es.
-      cbn [normal_form_eqb]. rw ea es. reflexivity. }
+      cbn [nf_eqb_gen]. rw ea es. reflexivity. }
   1:{ intros m hm. depelim hm.
       exact (IHh _ hm). }
   1:{ intros m hm. depelim hm.
       pose proof (IHh1 _ hm1) as ecx.
       destruct (IHh2 _ _ hm2) as [ea _].
-      cbn [normal_form_eqb].
+      cbn [nf_eqb_gen].
       rw !eqb_refl ?normal_sort_eqb_refl ea ecx.
       reflexivity. }
   1:{ intros m hm. depelim hm.
       pose proof (IHh1 _ hm1) as ecx.
       destruct (IHh2 _ _ hm2) as [ea _].
       destruct (fst IHh3 _ _ _ hm3) as [eb _].
-      cbn [normal_form_eqb].
+      cbn [nf_eqb_gen].
       rw !eqb_refl ?normal_sort_eqb_refl ea eb ecx.
       reflexivity. }
   1:{ intros m hm. depelim hm.
@@ -4717,13 +4717,13 @@ Proof.
       destruct (IHh2 _ _ hm2) as [ety _].
       destruct (fst IHh3 _ _ _ hm3) as [eb _].
       pose proof (IHh4 _ hm4) as ebs.
-      cbn [normal_form_eqb].
+      cbn [nf_eqb_gen].
       rw ecx ety eb ebs. reflexivity. }
   1:{ intros m hm. depelim hm.
       destruct (IHh1 _ _ hm1) as [ety _].
       destruct (fst IHh2 _ _ _ hm2) as [eb _].
       pose proof (IHh3 _ hm3) as eds.
-      cbn [normal_form_eqb].
+      cbn [nf_eqb_gen].
       rw !eqb_refl ?normal_sort_eqb_refl
         (normal_form_eqb_el _ _ _ _ _ ety (normal_sort_eqb_refl _ _)) eb eds.
       reflexivity. }
@@ -5001,7 +5001,7 @@ Lemma complete_proof_case {Γ t u A n m nA mA s s'} :
 Proof.
   intros hp hp' h h'.
   rw (deep_normal_prop_form h hp) (deep_normal_prop_form h' hp').
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   exact (deep_type_unique wfΣ hNorm hInj
     (deep_normal_boundary Σ _ _ _ _ _ _ h)
     (deep_normal_boundary Σ _ _ _ _ _ _ h')).1.
@@ -5319,7 +5319,7 @@ Proof.
   assert (isSProp' : s' = sSProp) by (destruct s'; cbn in sorts; first [reflexivity|discriminate sorts]).
   subst s'.
   rw (deep_normal_prop_form left eq_refl) (deep_normal_prop_form right eq_refl).
-  cbn [normal_form_eqb].
+  cbn [nf_eqb_gen].
   exact (structural_type_chain_comparison wfΣ hNorm hInj shape typesChain leftType rightType).
 Qed.
 
@@ -5553,7 +5553,7 @@ Proof.
     (tApp na s U (lift0 1 A) (tSort Sort.type0) (tRel 0) (lift0 1 t))
     (tApp na s' U (lift0 1 B) (tSort Sort.type0) (tRel 0) (lift0 1 u))
     _ _ _ _ _ _ _ eq_refl eq_refl hneL hneR hobs hL hR hU hU).
-  cbn [normal_form_eqb] in ee.
+  cbn [nf_eqb_gen] in ee.
   move/andP: ee => [_ ee].
   rw rename_nf_eqb in ee; [apply lift_renaming_injective|exact ee].
 Qed.

@@ -104,7 +104,7 @@ Proof.
   induction x; intro y0; split_ihs.
   all: match goal with |- ((normal_form_eqb _ ?x _ = true -> _) × _) =>
     assert (c1 : forall y, normal_form_eqb phi x y = true -> normal_form_eqb phi y x = true) end.
-  all: try (intro y; destruct y; cbn [normal_form_eqb]; intro h; try discriminate; sym_pieces; fail).
+  all: try (intro y; destruct y; cbn [nf_eqb_gen]; intro h; try discriminate; sym_pieces; fail).
   all: split; [exact (c1 y0)|].
   all: split; [induction y0; intros sx sy h;
     (first
@@ -112,7 +112,7 @@ Proof.
       match goal with IH : forall sx sy, el_gen _ _ sx _ sy _ = true -> _ |- _ => exact (IH _ _ h) end
     | cbn [el_gen] in h; rw el_gen_up_r;
       match goal with IHl : forall y sx sy, el_gen _ _ sx _ sy y = true -> _ |- _ => exact (IHl _ _ _ h) end
-    | cbn [el_gen] in h |- *; cbn [normal_form_eqb] in h;
+    | cbn [el_gen] in h |- *; cbn [nf_eqb_gen] in h;
       (first [ discriminate h | apply andb_true_iff in h; destruct h as [_ h]; discriminate h ])
     | cbn [el_gen] in h |- *; sym_pieces ])|].
   all: split; [intros sx sy h;
@@ -168,7 +168,7 @@ Local Ltac trans_pieces :=
     [ solve [eauto 3 using eq_refl, reflected_eqb_trans, normal_universe_eqb_trans, normal_sort_eqb_trans, prim_string_eqb_trans with nocore]
     | apply andb_true_iff; split ].
 
-Local Ltac discr_eqb h := cbn [normal_form_eqb] in h; discriminate h.
+Local Ltac discr_eqb h := cbn [nf_eqb_gen] in h; discriminate h.
 
 Lemma normal_form_eqb_trans_all phi x : forall y z,
   (normal_form_eqb phi x y = true -> normal_form_eqb phi y z = true ->
@@ -190,8 +190,8 @@ Proof.
   all: match goal with |- ((normal_form_eqb _ ?x _ = true -> _) × _) =>
     assert (c1 : forall y z, normal_form_eqb phi x y = true -> normal_form_eqb phi y z = true ->
       normal_form_eqb phi x z = true) end.
-  all: try (intros y z; destruct y; cbn [normal_form_eqb]; intro h; try discriminate;
-    destruct z; cbn [normal_form_eqb]; intro h'; try discriminate;
+  all: try (intros y z; destruct y; cbn [nf_eqb_gen]; intro h; try discriminate;
+    destruct z; cbn [nf_eqb_gen]; intro h'; try discriminate;
     trans_pieces; fail).
   all: split; [exact (c1 y0 z0)|].
   all: split; [intros sx sy sz h h';
