@@ -3682,7 +3682,17 @@ Qed.
     lambda arm are those of [mvp_clamn_mb], and below the lambdas the check
     is [mvp_clamn_mb] itself.  A separate flag-free function: [mvp_clamn_mb]
     keeps its text, and the only caller of this one is the last arm of
-    [mvp_arg_capb], behind the switch [mvp_tx]. *)
+    [mvp_arg_capb], behind the switch [mvp_tx].
+    Restrictions (run 43): the domain of a lambda is still compared
+    LITERALLY with the domain of the parameter type ([A' == A], no
+    conversion, no lift on either side), and so are the two sorts and the
+    remaining telescopes ([mvp_tele_eqb]); the widened tests exist only with
+    a level set (capture mode) and refuse a domain or a telescope that
+    mentions the block or a level outside the level set of the key (a
+    container declared with universe constraints stays refused); the
+    beta-field side is not widened: [mvp_beta_clamb] still re-checks
+    [mvp_clamn_arg_mb], so a key accepted only by this arm whose beta-field
+    needs that alternative stays refused. *)
 Fixpoint mvp_clamn_ib (caps : list nested_binder) (Δ : context) (a T : term) {struct a} : bool :=
   match a, T with
   | tLambda na sA sS A B t, tProd na' sA' sS' A' T' =>
