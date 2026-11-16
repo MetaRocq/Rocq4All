@@ -5377,7 +5377,35 @@ Fixpoint genv_checked_n_r43 {cf : checker_flags} (decls : global_declarations) :
     arm in the run 43 order, so every accepted block keeps its run 43 model
     ([genv_checked_n_r43_eq]).  Standing rule since run 44: a new switch
     REPLACES the newest evaluated pair, with a superset lemma, instead of
-    appending a pair.  All alternatives stay under explicit [if]s. *)
+    appending a pair.  All alternatives stay under explicit [if]s.
+
+    The two pairs at the switches [mvp_lx] (run 39, [fpl] / [frl]) and
+    [mvp_lc] (run 41, [fplc] / [frlc]) are KEPT: no superset lemma is proved
+    for them (nor for [mvp_li], whose pair [fpli] / [frli] is dropped
+    through the newest pair only because [mvp_tx] is read by the checker
+    alone).  They are evaluated AFTER the newest pair: the value of the
+    disjunction does not depend on the order, a block accepted by the newest
+    pair no longer pays for them, and a block accepted by an alternative up
+    to [fp] / [fr] (run 36 and before) is decided by the same alternative
+    as before.  What is missing for each switch:
+    - [mvp_li] changes the capture telescope of a key that also occurs
+      below a lifted inner occurrence of another key ([mvp_inner_caps]
+      returns the first hit of the traversal, and the switch turns an
+      earlier subterm into a hit): the compiled texts at the two values
+      differ (binders read from another constructor), so "accepted at
+      [false] -> accepted at [true]" needs the invariance of the whole
+      capture gate under the choice of the capture binders;
+    - [mvp_lc] replaces the source sort of a lifted copy reference by the
+      sort of the copy ([mvp_lc_sort]): equality of the compiled texts under
+      acceptance at [false] needs uniqueness of sorts through the target
+      checker;
+    - [mvp_lx] makes the lifted inner occurrences keys ([mvp_key_args_ok],
+      the [mvp_lsw] sites of the compiler, [mvp_upcopy_arg_mb]): equality
+      under acceptance at [false] needs "an accepted block has no lifted
+      inner occurrence", which no conjunct of the gate states.
+    No counterexample is known (the arm vectors of every block of
+    ModelNestedUxTests.v are monotone along [fp], [fpl], [fplc], [fpli],
+    [fplit]). *)
 Fixpoint mvp_env_okb_n {cf : checker_flags} (decls : global_declarations) : bool :=
   match decls with
   | [] => true
@@ -5389,11 +5417,11 @@ Fixpoint mvp_env_okb_n {cf : checker_flags} (decls : global_declarations) : bool
      else if mvp_nested_fw_okb rest kn md then true
      else if mvp_nested_fp_okb rest kn md then true
      else if mvp_nested_fr_okb rest kn md then true
+     else if mvp_nested_fplit_okb rest kn md then true
+     else if mvp_nested_frlit_okb rest kn md then true
      else if mvp_nested_fpl_okb rest kn md then true
      else if mvp_nested_frl_okb rest kn md then true
-     else if mvp_nested_fplc_okb rest kn md then true
-     else if mvp_nested_frlc_okb rest kn md then true
-     else if mvp_nested_fplit_okb rest kn md then true else mvp_nested_frlit_okb rest kn md) && mvp_env_okb_n rest
+     else if mvp_nested_fplc_okb rest kn md then true else mvp_nested_frlc_okb rest kn md) && mvp_env_okb_n rest
   end.
 
 Fixpoint genv_checked_n {cf : checker_flags} (decls : global_declarations) : genv :=
@@ -5436,14 +5464,16 @@ Proof.
   destruct (mvp_nested_fw_okb rest kn md); [reflexivity|].
   destruct (mvp_nested_fp_okb rest kn md); [reflexivity|].
   destruct (mvp_nested_fr_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fplit_okb rest kn md) eqn:ept; [reflexivity|].
+  destruct (mvp_nested_frlit_okb rest kn md) eqn:ert; [reflexivity|].
   destruct (mvp_nested_fpl_okb rest kn md); [reflexivity|].
   destruct (mvp_nested_frl_okb rest kn md); [reflexivity|].
   destruct (mvp_nested_fplc_okb rest kn md); [reflexivity|].
   destruct (mvp_nested_frlc_okb rest kn md); [reflexivity|].
   destruct (mvp_nested_fpli_okb rest kn md) eqn:epi.
-  { rewrite (mvp_nested_fplit_okb_of_fpli _ _ _ epi). reflexivity. }
+  { rewrite (mvp_nested_fplit_okb_of_fpli _ _ _ epi) in ept. discriminate ept. }
   destruct (mvp_nested_frli_okb rest kn md) eqn:eri.
-  { rewrite (mvp_nested_frlit_okb_of_frli _ _ _ eri). destruct (mvp_nested_fplit_okb rest kn md); reflexivity. }
+  { rewrite (mvp_nested_frlit_okb_of_frli _ _ _ eri) in ert. discriminate ert. }
   exact h1.
 Qed.
 
@@ -5463,7 +5493,8 @@ Proof.
   destruct (mvp_nested_frlc_okb rest kn md); [reflexivity|].
   destruct (mvp_nested_fpli_okb rest kn md); [reflexivity|].
   destruct (mvp_nested_frli_okb rest kn md); [reflexivity|].
-  exact h1.
+  destruct (mvp_nested_fplit_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_frlit_okb rest kn md); [reflexivity|exact h1].
 Qed.
 
 Lemma genv_checked_n_r43_eq {cf : checker_flags} decls : mvp_env_okb_n_r43 decls -> genv_checked_n decls = genv_checked_n_r43 decls.
@@ -5808,7 +5839,8 @@ Proof.
                  { exact (nested_h_step (orc := NestedMvpInfer.mvp_orc_fas orc) ncs NestedMvpIContainer.mvp_hkcusxwnoplcit_on univs rest kn md _
                     (hup := NestedMvpInfer.mvp_up_fas_sound _ hup) hu hrest hfresh IH hud hon (mvp_nested_fplit_okb_h _ _ _ hplit)). }
                  have hr' : mvp_nested_frlit_okb rest kn md = true.
-                 { move: hblk. rewrite ?hr ?hf ?hc ?hx ?hs ?hw ?hp ?hr2 ?hpl ?hrl ?hplc ?hrlc ?hpli ?hrli ?hplit. exact id. }
+                 { move: hblk. rewrite ?hr ?hf ?hc ?hx ?hs ?hw ?hp ?hr2 ?hpl ?hrl ?hplc ?hrlc ?hpli ?hrli ?hplit.
+                   destruct (mvp_nested_frlit_okb rest kn md); [intros _; reflexivity|exact id]. }
                  exact (nested_g_step (orc := NestedMvpInfer.mvp_orc_fas orc) ncs NestedMvpIContainer.mvp_hkcusxwnoplcit_on univs rest kn md _
                     (hup := NestedMvpInfer.mvp_up_fas_sound _ hup) hu hrest hfresh IH hud hon hr').
 Qed.
