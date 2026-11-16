@@ -3724,7 +3724,7 @@ Proof.
   rewrite /mvp_order_capb.
   rewrite (mvp_order_dvb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
   change (@NestedMvpIContainer.mvp_dx h0) with false. change (@NestedMvpIContainer.mvp_dx h1) with true.
-  exact (mvp_order_dvb_on _ _ _ _ _ _).
+  exact (mvp_order_dvb_on _ _ (mvp_gate_cv_late _ _ _) _ _ _ _).
 Qed.
 
 Lemma mvp_nested_cap_okb_dx rest kn md :
