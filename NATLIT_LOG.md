@@ -1767,3 +1767,55 @@ not physical disk throughput or overall checker speed. The matched genuine
 14.178s before versus 14.052s afterward, with byte-identical checked output;
 no substantial overall checking speedup is claimed. Evidence, source/binary
 hashes and measurements are in `/tmp/rocq4all-string-io/`.
+
+## Reuse rendered names and fixed arithmetic strings (2026-11-17)
+
+CPU sampling of the actual first 3,000 CSLib source declarations identified
+repeated JSON rendering during symbol lookup and repeated construction of
+fixed arithmetic-hint strings, independently of AST substitution/lifting.
+`LeanTranslate.name_key_shared` now accepts only a computation proved equal
+to the original `name_key_reference`; `name_key_exact` is closed under the
+global context. Extraction reuses that computation through a weak,
+physical-identity name cache capped at 8,192 entries plus one recent entry.
+Cache misses execute the original Rocq renderer. Values depend only on the
+immutable name, with no checked-environment or universe-context state.
+
+The pipeline build hoists closed `Byte_string.cons` character chains in
+`TemplateNat*.ml` into module-local `Byte_string.of_string` constants. The
+compiler-AST pass preserves dynamic constructors, avoids bound-name capture,
+rejects shadowing of the runtime module, and replaces generated files
+atomically. The current extraction moves 169 literal sites into 150 values.
+It leaves the AST substitution/lifting modules untouched. This native build
+optimization retains the existing extraction/runtime trust boundary.
+
+New cache controls compare 108,018 canonical/reference keys across binary
+strings, representation variants and numeric names, and check repeated-key
+sharing, bounded live-key population and weak collection. Transformation
+controls compile and execute original/transformed programs with binary
+literals, dynamic tails, local/global binding collisions, idempotence and
+failure cleanup. Existing operational frame tests now use the proved shared
+lookup/reference equality; the existing extraction hook is registered in
+build coverage.
+
+Matched CSLib prefix timings against the unchanged 005bdca66 public checker:
+1,000 declarations averaged 14.277951s before and 11.354986s after (ABBA);
+2,000 declarations took 101.144066s before and 85.178748s after;
+3,000 declarations took 286.391532s before and 255.572116s after.
+Every run ACCEPTed and each prefix's checked output was byte-identical.
+The 2,000/3,000 results are single before/after comparisons. Serialization
+and AST substitution/lifting remain separate performance work.
+
+Validation: the complete pipeline suite passed with R4A_TIMEOUT=300,
+including 108,018 name-key cache/reference/representation/GC checks,
+252,017 declaration/literal-index checks, 32,044 environment-preparation
+checks, the bytestring/runtime suites, 447,734 GMP checks, 29 string checks,
+32 mutual checks, 57 bitwise checks, 43 worker-Boolean checks, five native
+unfolding checks, registration/measure equations, 413 exact streaming
+comparisons, 71 Lean incremental cases and 119 Rocq incremental cases.
+Accepted incremental outputs were raw-replayed. The pre-existing Unicode
+negative equation still exceeds the default 120s budget on both binaries;
+it correctly REJECTed in 167.258s before and 160.588s after. Both extraction
+hoister semantic/hygiene tests passed; all 56 generated TemplateNat modules
+were byte-identical across final hygiene hardening. The two new Rocq key
+sharing/exactness assertions are closed under the global context. The direct
+environment smoke compiled 439 extracted files and passed all controls.

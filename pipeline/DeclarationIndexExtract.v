@@ -33,3 +33,8 @@ Extract Constant TemplateStaged.template_share_completed_view =>
 (** [template_fresh_by_index_exact] covers duplicate and shadowed names too. *)
 Extract Constant TemplateDirectEnvCheck.direct_freshb =>
   "(fun name declarations -> match TemplateDeclarationIndex.template_shared_lookup declarations name with None -> true | Some _ -> false)".
+
+(** Resolved Lean names are immutable. Share only a key computed by the Rocq
+    reference renderer; [name_key_shared] requires that equality as a proof. *)
+From MetaRocq.Export Require LeanTranslate.
+Extract Constant LeanTranslate.name_key_shared => "Lean_name_key_cache.share".
