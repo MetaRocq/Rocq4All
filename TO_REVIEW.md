@@ -19529,6 +19529,10 @@ with contravariant (domain) Irrelevant moves: reject, eta with a relaxed
 
 ## 188. Weakening the invariant on stuck matches at a covariant block (open, design for review, 2026-11-17)
 
+Ruling (user, 2026-11-17): "ok, prove the key lemma first"
+The key lemma is O1 of 188.3. Result in 188.9. The rest of this note is
+not ruled.
+
 Direction (user, 2026-11-17): "maybe it is the invariant on neutral
 comparison that needs to be weaken", then "ok go ahead". Design pass only:
 no `.v` file changed, nothing built. Phase 1 (`conv_up_Ind`) and phase 2
@@ -19965,3 +19969,124 @@ skip the parameters at an `ind_cov` block or walk them? (5) F2: weaken
 the comparison of stuck coercions the same way, when `nfUpI` is added?
 (6) if O1 (b) does not close: change `dtca_Ind_irr` to return the typed
 links, or give `type_UpI` a join premise as in 187.3?
+
+### 188.9 O1, the header move, proved in its upward form (the result asked as "note 188.1") (decided, to review, 2026-11-17)
+Numbered 188.9 because 188.1 was already the clause text. New file
+`pcuic/theories/Conversion/PCUICHeaderMove.v`, placed after
+`PCUICCovariantCasePush.v` in `_RocqProject.in`. No existing statement,
+rule, assumption or definition changed. Compiled, no `Admitted`; `Print
+Assumptions header_move_up` shows only the primitive integer, float and
+string axioms.
+
+Statement proved (section context: `wfΣ : wf Σ`, `hNorm :
+DeepNormalizationIn Σ`, `hInj : DeepTypeCtorInjStatement Σ`, `hComp :
+DeclarativeComparisonInjectivity Σ`, and the positivity classes):
+
+    Theorem header_move_up {Γ ci p p' c brs brs' T mdecl idecl v s typs} :
+      declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+      ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+      ind_var ci.(ci_ind) mdecl idecl = Some v ->
+      Σ ;;; Γ |- tCase ci p c brs : T ->
+      Σ ;;; Γ |- tCase ci p' c brs' : T ->
+      let u := p.(puinst) in
+      let u' := p'.(puinst) in
+      let args := p.(pparams) ++ p.(pindices) in
+      cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+      Σ ;;; Γ |- tInd ci.(ci_ind) u' (ind_up_args mdecl idecl u u' args) : tSort s ->
+      eq_sort Σ p.(psort) p'.(psort) ->
+      eq_context_upto_names p.(pcontext) p'.(pcontext) ->
+      convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p)
+        p.(preturn) p'.(preturn) (tSort p.(psort)) ->
+      conv_branches (convSpec0 typing Σ) Γ p brs brs' typs ->
+      convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c brs') T.
+
+Reading of the hypotheses, against the statement of 188.3:
+- Same scrutinee `c`, both matches typed at the same `T` (the shape of the
+  last premise of `conv_Case`). A version with a convertible scrutinee
+  follows by `case_scrutinee_comparison_sound`; not stated.
+- The instances agree by variance (Irrelevant ignored, the others equal).
+- NO hypothesis on the parameters and indices of `p'`: no `ind_args_chain`
+  is needed. The relation between the two headers is carried by the typing
+  of the two matches on one scrutinee.
+- The return types and the branches are compared in the contexts of the
+  LEFT match, at the textual `p'.(preturn)` and `brs'`.
+- "Upward" is the hypothesis that the coerced left node `tInd u'
+  (ind_up_args u u' args)` is typed, that is, the left header coerces to
+  the right one. This is where the direction lives: the variance agreement
+  with `eq_universe` gives `cmp_universe_instance_cov` both ways (lemma
+  `cmp_var_cov`), so only the `tUp s@[u] s@[u']` inserted at a sort
+  parameter decides.
+- `ind_var = Some v` besides `ind_cov = Some v`. FINDING: `ind_cov` and
+  `ind_var` test different predicates (`ind_cov_movable`, `ind_movable`)
+  and no lemma derives one from the other (only `ind_cov_var_eq`: equal
+  when both are `Some`). `upI_refl_typed` asks for `ind_var`. When
+  `ind_var = None`, `chain_ind_agree` gives equal instances and
+  convertible arguments, and O1 is plain `conv_Case`; not written.
+- `hComp` is used, through `case_push_typed`, `upI_refl_typed` and
+  `upI_ctor_to_match`.
+
+Proof (all in the file): `header_move_up_core` is the bridge
+(`conv_upI_refl` on the scrutinee inside `conv_Case`, `conv_upI_case` with
+`case_push_typed`, `conv_Case` against the pushed match, transitivity).
+`ret_collapse` shows `p'.(preturn) ≡ subst [tUpI .. (tRel 0)] 0 (lift 1 1
+p'.(preturn))` in the left predicate context (`upI_rel0_collapse`).
+`branch_collapse` shows a branch body convertible to its pushed form in the
+left branch context: `coerced_fields_typed` types the coerced field
+variables there (through `upI_ctor_to_match` at the trivial chain),
+`cov_coerce_collapse` collapses one field (`conv_up_refl` at a sort field,
+the two sorts being equal by `ctor_fields_leq` in both directions;
+`conv_upI_refl` at an own occurrence), `rels_subst_collapse` concludes by
+`typing_subst_congr_list` on the identity substitution (`subslet_rels_gen`,
+`conv_subslet_pointwise`). The 186.23 pair (one Irrelevant position, the
+left level below the right one) is an instance.
+
+Opposite directions, part (ii). When two Irrelevant positions move in
+opposite directions neither coerced node is typed. Proved:
+
+    Corollary header_move_via {.. p p' p'' .. brs brs' brs'' ..} : ...
+
+two upward moves towards a third match `tCase ci p'' c brs''` typed at `T`,
+the first compared in the contexts of `p`, the second in the contexts of
+`p'`. The third match is a hypothesis. OBSTRUCTION (precise): to get it
+from the statement of 188.3 one must (a) pick an upper instance `u''`
+(sup at each Irrelevant position; its `consistent_instance_ext` is an
+obligation) and (b) type a match at the header `(u'', ind_up_args ..)`
+whose return type and branches are the texts of `p'` (or `p`), which live
+in a predicate context and branch contexts over another header, and
+compare it with BOTH sides, one of them in a context that is not the left
+one. That is exactly O2 of 188.3 (the telescope form of
+`normal_swap_typing` and `normal_swap_conv`), not written. The same holds
+for the plain downward case (right header coerces to the left one):
+`header_move_up` applies with the two sides exchanged but then asks for
+the comparisons in the RIGHT contexts. Concrete terms: block `B@{i k} (A :
+Type@{i}) (C : Type@{k})`, both Irrelevant, `x : B@{i1,k1} A C`, matches
+at headers `([i1,k2],[A, tUp C])` and `([i2,k1],[tUp A, C])`; the third
+header is `([i2,k2],[tUp A, tUp C])`, and the return type of the first
+match, typed over `y : B@{i1,k2} A (tUp C)`, has to be typed and compared
+over `y : B@{i2,k2} (tUp A) (tUp C)`. `type_UpI` itself is not the
+obstacle here: every coercion used is upward.
+
+The cycle question (186.13) under option N1. Under N1 the soundness of
+normal forms (`PCUICNormalSound.v`, `PCUICComputationalNormalSound.v`)
+would call O1, and those files come before `PCUICCovariantPush.v`; O1 as
+proved depends on `hComp` and on `joint_comparison_induction` through
+`ind_args_chain_eqb`, which is completeness, which is after soundness. So
+N1 needs O1 before, and O1 as proved is after: the cycle of 186.13 is
+there, unchanged. A proof without `hComp` would need, without
+`ind_args_chain_eqb`: (1) `Chain (tInd u args) (tInd u' (ind_up_args u u'
+args))` from the two typed nodes; it could come from `conv_up_Ind`
+directly, since `ind_up_args` produces `up_shape` arguments, at blocks
+with `ind_movable` (NOT checked); it is what `upI_refl_typed` uses; (2)
+`construct_push_typed` and `upI_ctor_to_match`, which use the same chain
+plus `ind_chain_replace_indices`; (3) `case_push_typed`, built on (1) and
+(2) and on `case_down_chain`. All three sit in section `IrrPush` and in
+`PCUICCovariantCasePush.v` with `hComp` as a section hypothesis; whether
+each use reduces to (1) was not checked. Assessment: O1 before soundness
+is a move of about 1500 lines (the `hComp` part of the two push files)
+conditional on (1); until (1) is checked, N2 with the sized induction
+(option 2 of 186.13), where O1 is used after `PCUICCovariantCasePush.v`
+as proved here, is the route that is known to typecheck.
+
+Remains: O2 (and with it the downward and opposite cases); the `ind_var =
+None` case; the check of (1) above; everything else of note 188 (not
+ruled).
