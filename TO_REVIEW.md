@@ -19536,6 +19536,10 @@ not ruled.
 N1/N2 of 188.3: RULED 2026-11-17: N1 under UpInjectivity, supersedes the
 N2 ruling of the same day.
 
+Decision 1 (the weak clause of 188.1) and the choice of N1: RULED
+2026-11-17 by the user's "ok go ahead" recorded at the head of note 190
+(items (i) and (ii) there).
+
 Ruling (user, 2026-11-17): "go with option 1"
 Context of this ruling: option 1 = continue on N1 with injectivity (the
 assumption `UpInjectivity` of note 189): check the soundness-file imports
@@ -21079,6 +21083,18 @@ Still open, unchanged by this work: the opposite direction case (188.11,
 
 ## 190. The stuck match normal forms under N1: design (decided, to review, 2026-11-17)
 
+Ruling (user, 2026-11-17): "ok go ahead"
+Context of this ruling: implement the N1 normal forms of this note,
+namely (i) the new stuck match clause in `chain_predicate`/`dna_case`
+(the text of `DeclarativeNeutralInjectivity` stays, its meaning changes),
+(ii) the masked instance and the dropped parameters and contexts in the
+stuck match normal form at `ind_cov` blocks, (iii) `UpInjectivity`
+threaded to the roots as a fifth assumption, (iv) the file split so that
+the header moves sit before the soundness file. N1 supersedes the
+earlier N2 ruling, by the user's later "go with option 1" on note 189.
+The STOP of 190.6 was resolved by note 193. The plan of the
+implementation is note 194.
+
 Design only, written before any code: no `.v` file is changed by this
 note and nothing in it is built. It follows the ruling at the head of
 note 188 (N1 under `UpInjectivity`). Tags: [checked] = read on the text of
@@ -21998,3 +22014,205 @@ the join is `consistent_instance_ext_join` (note 124).
   of 190.3) does not exist yet. With `header_move`,
   `HeaderMoveOpposite Σ` (190.6) is not needed. Note 191.3 and 191.4
   are superseded by this note.
+
+## 194. Implementing the N1 stuck match forms: plan and open points (decided, to review, 2026-11-17)
+
+Follows the ruling at the head of note 190. Tags: [checked] = read on the
+text of the branch at 4677d0ab6; [reasoned] = argued on paper only;
+[not checked] = not read.
+
+### 194.1 The uncovered block of 193.5 does not exist (decided, to review)
+
+`ind_var i mdecl idecl = Some v -> ind_cov i mdecl idecl = Some v` holds
+[checked on the definitions, PCUICCumulativitySpec.v 974 to 1143; lemma
+`ind_var_cov`, PROVED in PCUICCovariantPushCore.v with `fields_ok_cov` and
+`ind_movable_cov`].
+`ind_movable` and `ind_cov_movable` have the same text except the
+constructor test, `ctor_movable` against `ctor_cov`; these differ only in
+`fields_ok` against `cov_fields_ok`, the same recursion over
+`field_ok` and `cov_field_ok`, and
+`cov_field_ok own i mdecl k ty = field_ok own i mdecl k ty || (ty is a sort after erasure)`.
+So `ind_movable = true` gives `ind_cov_movable = true`, and both
+`ind_var` and `ind_cov` return `ind_variance` under their test.
+Consequence: the hypothesis of `header_move_any` reduces to the variance
+comparison of the two instances; a block with `ind_var = Some v` and
+`ind_cov = None` needs no rule.
+
+### 194.2 Statements and definitions that change (decided, to review)
+
+(a) PCUICNormalForms.v, new definitions (text of 190.1, unchanged):
+
+    case_header_form ind mdecl idecl u :=
+      match ind_cov ind mdecl idecl with
+      | Some v => masked_instance v u | None => normal_instance u end
+    case_dropped ind mdecl idecl n :=
+      match ind_cov ind mdecl idecl with Some _ => nfNil | None => n end
+    branches_no_ctx (nfCons (nfBranch _ a t) xs) :=
+      nfCons (nfBranch nfNil a t) (branches_no_ctx xs)   (identity elsewhere)
+    case_branches_form ind mdecl idecl nbs :=
+      match ind_cov ind mdecl idecl with
+      | Some _ => branches_no_ctx nbs | None => nbs end
+
+(b) `dn_neutral_case`, `dn_neutral_case_irrel`, `dn_neutral_case_empty`
+(PCUICDeepNormal.v 637, 667, 691) and their certified copies
+(PCUICNormalCertificate.v 642, 682, 715). Premises unchanged. Conclusion,
+OLD:
+
+    nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) nparams nctx nret nbs nc tests
+
+NEW (with `mdecl idecl` the block of the rule, `ic_mdecl d`, `ic_idecl d`
+in the `_irrel` rule; `tests` is `nfNil`, `nfCons nl (nfCons nr nfNil)`,
+`nfNil` as today; `nbs` is `nfNil` in the `_empty` rule):
+
+    nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (case_header_form ci.(ci_ind) mdecl idecl p.(puinst))
+      (case_dropped ci.(ci_ind) mdecl idecl nparams)
+      (case_dropped ci.(ci_ind) mdecl idecl nctx)
+      nret (case_branches_form ci.(ci_ind) mdecl idecl nbs) nc tests
+
+At `ind_cov = None` the new conclusion computes to the old one.
+
+(c) Inversions `normal_derivation_neutral_case_inv`,
+`normal_derivation_neutral_case_empty_inv` and the `_irrel` one
+(PCUICNormalSound.v 6679, 6726, 6775). OLD: from a derivation at
+`nfCase ind npar r pso ni nparams nctx nret nbs nc tests` they return
+`ni = normal_instance p.(puinst)` and derivations of `nj_args` at
+`nparams`, `nj_context` at `nctx`, `nj_branches` at `nbs`. NEW: they
+return existential forms `nparams0 nctx0 nbs0` with the three
+derivations at these, and the equations
+`ni = case_header_form ind md' id' p.(puinst)`,
+`nparams = case_dropped ind md' id' nparams0`,
+`nctx = case_dropped ind md' id' nctx0`,
+`nbs = case_branches_form ind md' id' nbs0`.
+
+(d) Soundness. `deep_neutral_case_context_comparison`,
+`deep_neutral_case_empty_context_comparison` and the `_irrel` one
+(PCUICNormalSound.v 7026, 7159, 7282): OLD hypothesis `cvs ind = false`,
+NEW hypothesis `ind_cov ind md id = None` (proof unchanged after the
+rewriting of the forms). New lemmas `case_cov_comparison_sound` and its
+`_irrel`, `_empty` forms, text of 190.3, in a new file after
+PCUICHeaderMoveJoin.v. The sound_form clauses at PCUICNormalSound.v 7831
+to 8016 follow (b).
+`normal_derivation_comparison_sound_full_gen`
+(PCUICNormalSoundVariance.v 738), its instances,
+`normal_derivation_comparison_sound`, `deep_normal_comparison_sound`
+(875, 920) and `comp_deep_normal_comparison_sound`
+(PCUICComputationalNormalComparison.v 5707): lose `cvs`, `hcvRel`,
+`hCovCase`, gain `hUp : UpInjectivity Σ`.
+
+(e) `chain_predicate` and `dna_case` (PCUICNormalInjectivity.v 144, 249):
+OLD and NEW text in 188.1, unchanged by this note.
+
+(f) Completeness: `DeepNormalComparisonComplete`
+(PCUICNormalComplete.v 438) keeps its text;
+`neutral_declarative_comparison_from_children`
+(PCUICNormalComparisonInduction.v 3702) and the six steps of 186.21 take
+the clause of (e) and conclude at the forms of (b).
+
+(g) Erasure (PCUICErasureNormalDeterminism.v): the `nj_neutral` clause
+of `erasure_property` and `erasure_normal_determinism` return to the
+text they had before 186.14.
+
+(h) Checkers (188.4): at a stuck match on an `ind_cov` block they compare
+the masked instances, the returns, the branch bodies and the scrutinees,
+nothing else.
+
+(i) `nf_eqb_gen` and `CovSelect` (186.16, commit 71e07eca8). Decision:
+remove, in the commit that proves the soundness of (d), once everything
+compiles: with the forms of (b) `normal_form_eqb` already skips what
+`nf_eqb_gen cvs` skipped, and the selection only reached Relevant blocks.
+Until that commit the plumbing stays, instantiated at `fun _ => false`.
+
+Roots that gain `UpInjectivity Σ`: every root reaching (d). The list,
+old and new, is to be written in the note of the commit that threads it
+(not known before the build tells which roots reach it).
+
+### 194.3 The file split (decided, to review; this is Step 1)
+
+As in 189.6, pure moves, no statement text change. New files
+PCUICCovariantPushCore.v, PCUICCovariantCasePushCore.v,
+PCUICHeaderMoveCore.v hold the parts that do not use `hComp`; the old
+files `Require Export` them and keep the `hComp` lemmas, so every name
+stays reachable under its old import. The `_up` files, PCUICUpNodesChain,
+PCUICUpInjectivity, PCUICArgsChainSym and PCUICHeaderMoveJoin import the
+Core files only.
+
+Done, with three points to review [built: all of pcuic up to the known
+failure of PCUICErasureNormalDeterminism.v at line 5620]:
+
+- A fourth file had to be split. The header moves reached
+  PCUICNormalSoundVariance through PCUICConstructorObserver, which
+  imports PCUICNormalValueInjectivity, hence PCUICNormalComplete and
+  PCUICNormalStructuralComplete. PCUICConstructorObserverCore.v holds
+  the 17 lemmas the header moves use (declared contexts of a constructor
+  and of a predicate, substitution lemmas); PCUICConstructorObserver
+  re-exports it.
+- PCUICHeaderMoveJoin and the files under it no longer require
+  PCUICNormalSoundVariance, the comparison files, the completeness files
+  or the three old push files. They still require PCUICNormalSound and
+  PCUICComputationalNormalSound, for lemmas without `hComp`
+  (`conversion_retype`, `chain_weakening_0`, `ind_var_some`,
+  `chain_ind_agree`, `case_scrutinee_comparison_sound`, ...). So the
+  soundness case of 194.2 (d) cannot live in PCUICNormalSound.v: it goes
+  in a new file after PCUICHeaderMoveJoin, which PCUICNormalSoundVariance
+  imports, and the general induction of PCUICNormalSoundVariance uses it.
+- A re-export keeps the short names but not the qualified ones, and a
+  moved lemma now takes the section hypotheses as arguments. In the old
+  files the moved lemmas of the same section are bound by local
+  notations (`Local Notation foo := (PCUICCovariantPushCore.foo wfΣ
+  hNorm hInj)`), and qualified uses of moved names were repointed to the
+  Core module (five files, all in the push and header move family). No
+  statement text changed.
+
+### 194.4 Open points of note 190, resolved on paper or not
+
+- 190.5 (the erasure mask covers Relevant blocks, the forms drop at all
+  `ind_cov` blocks): no change [reasoned]. Determinism needs "equal
+  erasures give equal forms"; at an Irrelevant `ind_cov` block the
+  erasure keeps strictly more than the form, so the implication holds.
+  `cov_case_masked` is widened only if a statement of (g) fails.
+- Blocks with `ind_cov = Some v` and `ind_var = None`: same forms as the
+  other `ind_cov` blocks (masked instance, nothing for the parameters and
+  contexts). Soundness there is `header_move_eq_scrutinee`, which asks no
+  instance comparison [checked on its statement]. The branch TYPES are
+  not stored in either case; they follow from the two typings.
+- O2 (the bridge between the two predicate contexts and between the
+  branch contexts): NOT resolved. What exists [checked]:
+  `ids_sub Γ Φ Π`, `ids_move_typing`, `ids_move_conv` and `pred_ctx_ids`
+  (PCUICHeaderMoveJoin.v 141 to 228). `pred_ctx_ids` gives
+  `ids_sub Γ (case_predicate_context .. p) Π` from: `Π` well formed over
+  `Γ` of length `S m`, and `tRel 0` typed in `Γ ,,, Π` at
+  `tInd ind p.(puinst) (map (lift0 (S m)) p.(pparams) ++ Rs)`. With `Π`
+  the right predicate context, this last typing asks for a Chain, in
+  `Γ ,,, Π`, between the right node over the index variables and the left
+  node over the same variables, hence the left node typed over the RIGHT
+  index variables: this is the telescope induction, entry by entry, and
+  it needs "the k-th index type at `(u, pars)` and at `(u', pars')` are
+  Chain related when the argument lists are `ind_args_chain` related".
+  I did not find this lemma and did not prove it. `up_node_down` and
+  `up_ctx_rel_down` (PCUICHeaderMoveJoin.v 229, 310) do it for the upward
+  image `ind_up_args`; the route to try first is to go through the join
+  instance as `header_move` does (both nodes up to `join_instance u u'`,
+  then down on each side).
+  The bridge is needed in the direction `ids_sub Γ Φright Φleft` (the
+  right return and branch bodies seen in the left contexts), so that
+  the induction hypotheses on `nret` and `nbs` apply at a
+  `normal_ctx_bridge`; whether `ids_sub` yields a `normal_ctx_bridge`
+  (which asks transport both ways, PCUICNormalSound.v 280, 378) or the
+  IH must be restated over `ids_sub` is not settled.
+- New open point O6 [checked on the statements]: `header_move_any_scrutinee`
+  asks both matches typed at the SAME type `T` and `eq_sort` of the two
+  predicate sorts. The existing case lemma first raises both predicates
+  to the supremum of the two sorts (`lift_predicate`, `conv_case_up`,
+  PCUICNormalSound.v 7080 to 7140) and the two result types are then
+  related by the assembled congruence. With the header move, after the
+  raise, the right match has to be retyped at the left result type:
+  this needs a Chain between
+  `case_result_type` of the two raised predicates, from the return
+  conversion, the scrutinee conversion and the `ind_args_chain` of the
+  indices. Not proved; expected to follow from substitution of the
+  return conversion along convertible instances once O2 is available.
+
+Order of work: Step 1 (194.3), then (a) to (d) with O2 and O6 first,
+since they decide whether (d) is provable as stated.
