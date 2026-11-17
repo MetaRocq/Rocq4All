@@ -116,8 +116,9 @@ Lemma mvp_caps_fn_kx (h1 h2 : NestedMvpIContainer.mvp_hxf) Σ kn tg md :
   @NestedMvpIContainer.mvp_lx h1 = @NestedMvpIContainer.mvp_lx h2 ->
   @NestedMvpIContainer.mvp_lc h1 = @NestedMvpIContainer.mvp_lc h2 ->
   @NestedMvpIContainer.mvp_li h1 = @NestedMvpIContainer.mvp_li h2 ->
+  @NestedMvpIContainer.mvp_gsw h1 = @NestedMvpIContainer.mvp_gsw h2 ->
   mvp_caps_fn (hxf := h1) Σ kn tg md = mvp_caps_fn (hxf := h2) Σ kn tg md.
-Proof. intros e1 e2 e3 e4 e5 e6 e7 e8 e9. by rw /mvp_caps_fn (mvp_key_caps_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9) (mvp_keys_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9). Qed.
+Proof. intros e1 e2 e3 e4 e5 e6 e7 e8 e9 e10. by rw /mvp_caps_fn (mvp_key_caps_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) (mvp_keys_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10). Qed.
 
 (** Run 38: [_kxr] equations for the gate conjuncts of [mvp_nested_okb]
     (generated from the dependency closure; same technique as Section KXR of
@@ -126,73 +127,73 @@ Proof. intros e1 e2 e3 e4 e5 e6 e7 e8 e9. by rw /mvp_caps_fn (mvp_key_caps_kxr h
 Section GateKXR.
 Context {orc : NestedMvpInfer.mvp_orc} (h1 h2 : NestedMvpIContainer.mvp_hxf).
 Hypotheses (ekx : @NestedMvpIContainer.mvp_kx h1 = @NestedMvpIContainer.mvp_kx h2) (ecx : @NestedMvpIContainer.mvp_cx h1 = @NestedMvpIContainer.mvp_cx h2) (eux : @NestedMvpIContainer.mvp_ux h1 = @NestedMvpIContainer.mvp_ux h2)
-  (esx : @NestedMvpIContainer.mvp_sx h1 = @NestedMvpIContainer.mvp_sx h2) (ewx : @NestedMvpIContainer.mvp_wx h1 = @NestedMvpIContainer.mvp_wx h2) (enx : @NestedMvpIContainer.mvp_nx h1 = @NestedMvpIContainer.mvp_nx h2) (elx : @NestedMvpIContainer.mvp_lx h1 = @NestedMvpIContainer.mvp_lx h2) (elc : @NestedMvpIContainer.mvp_lc h1 = @NestedMvpIContainer.mvp_lc h2) (eli : @NestedMvpIContainer.mvp_li h1 = @NestedMvpIContainer.mvp_li h2).
+  (esx : @NestedMvpIContainer.mvp_sx h1 = @NestedMvpIContainer.mvp_sx h2) (ewx : @NestedMvpIContainer.mvp_wx h1 = @NestedMvpIContainer.mvp_wx h2) (enx : @NestedMvpIContainer.mvp_nx h1 = @NestedMvpIContainer.mvp_nx h2) (elx : @NestedMvpIContainer.mvp_lx h1 = @NestedMvpIContainer.mvp_lx h2) (elc : @NestedMvpIContainer.mvp_lc h1 = @NestedMvpIContainer.mvp_lc h2) (eli : @NestedMvpIContainer.mvp_li h1 = @NestedMvpIContainer.mvp_li h2) (egx : @NestedMvpIContainer.mvp_gsw h1 = @NestedMvpIContainer.mvp_gsw h2).
 Lemma mvp_field_okb_kxr : mvp_field_okb (hxf := h1) = mvp_field_okb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_field_okb ?(mvp_iocc_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_field_okb ?(mvp_iocc_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_fields_okb_kxr : mvp_fields_okb (hxf := h1) = mvp_fields_okb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_fields_okb ?mvp_field_okb_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_fields_okb ?mvp_field_okb_kxr. reflexivity. Qed.
 Lemma mvp_copies_validb_kxr : mvp_copies_validb (hxf := h1) = mvp_copies_validb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_copies_validb ?(mvp_caps_okb_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?(mvp_compile_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?(mvp_copies_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?(mvp_originals_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_copies_validb ?(mvp_caps_okb_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx) ?(mvp_compile_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx) ?(mvp_copies_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx) ?(mvp_originals_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_containers_orderb_kxr : mvp_containers_orderb (hxf := h1) = mvp_containers_orderb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_containers_orderb ?(mvp_keys_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_containers_orderb ?(mvp_keys_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_late_fieldsb_kxr : mvp_late_fieldsb (hxf := h1) = mvp_late_fieldsb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_late_fieldsb ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_late_fieldsb ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_late_okb_kxr : mvp_late_okb (hxf := h1) = mvp_late_okb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_late_okb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?mvp_late_fieldsb_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_late_okb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx) ?mvp_late_fieldsb_kxr. reflexivity. Qed.
 Lemma mvp_orig_leadsb_kxr : mvp_orig_leadsb (hxf := h1) = mvp_orig_leadsb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_orig_leadsb ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_orig_leadsb ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_orig_lead_okb_kxr : mvp_orig_lead_okb (hxf := h1) = mvp_orig_lead_okb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_orig_lead_okb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?mvp_orig_leadsb_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_orig_lead_okb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx) ?mvp_orig_leadsb_kxr. reflexivity. Qed.
 Lemma mvp_order_okb_kxr : mvp_order_okb (hxf := h1) = mvp_order_okb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_order_okb ?mvp_containers_orderb_kxr ?mvp_late_okb_kxr ?mvp_orig_lead_okb_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_order_okb ?mvp_containers_orderb_kxr ?mvp_late_okb_kxr ?mvp_orig_lead_okb_kxr. reflexivity. Qed.
 Lemma mvp_occ_sorts_okb_kxr : mvp_occ_sorts_okb (hxf := h1) = mvp_occ_sorts_okb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_occ_sorts_okb ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_occ_sorts_okb ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_copy_sorts_okb_kxr : mvp_copy_sorts_okb (hxf := h1) = mvp_copy_sorts_okb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_copy_sorts_okb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?mvp_occ_sorts_okb_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_copy_sorts_okb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx) ?mvp_occ_sorts_okb_kxr. reflexivity. Qed.
 Lemma mvp_copies_recb_kxr : mvp_copies_recb (hxf := h1) = mvp_copies_recb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_copies_recb ?(mvp_copies_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?(mvp_originals_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_copies_recb ?(mvp_copies_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx) ?(mvp_originals_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_copy_okb_kxr : mvp_copy_okb (hxf := h1) = mvp_copy_okb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_copy_okb ?mvp_copies_recb_kxr ?(mvp_keys_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_copy_okb ?mvp_copies_recb_kxr ?(mvp_keys_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_res_instb_kxr : mvp_res_instb (hxf := h1) = mvp_res_instb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_res_instb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_res_instb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_indexed_okb_kxr : mvp_indexed_okb (hxf := h1) = mvp_indexed_okb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_indexed_okb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?mvp_res_instb_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_indexed_okb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx) ?mvp_res_instb_kxr. reflexivity. Qed.
 Lemma mvp_fixedb_kxr : mvp_fixedb (hxf := h1) = mvp_fixedb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_fixedb ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_fixedb ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_depsgb_kxr : mvp_depsgb (hxf := h1) = mvp_depsgb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_depsgb ?mvp_fixedb_kxr ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_depsgb ?mvp_fixedb_kxr ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_deps_gokb_kxr : mvp_deps_gokb (hxf := h1) = mvp_deps_gokb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_deps_gokb ?mvp_depsgb_kxr ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_deps_gokb ?mvp_depsgb_kxr ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 (* Run 44: the same for the capture-gate conjuncts stated over an oracle. *)
 Lemma mvp_orig_leads_cvb_kxr : mvp_orig_leads_cvb (hxf := h1) = mvp_orig_leads_cvb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_orig_leads_cvb ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_orig_leads_cvb ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_orig_lead_cvb_kxr : mvp_orig_lead_cvb (hxf := h1) = mvp_orig_lead_cvb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_orig_lead_cvb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?mvp_orig_leads_cvb_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_orig_lead_cvb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx) ?mvp_orig_leads_cvb_kxr. reflexivity. Qed.
 Lemma mvp_order_cvb_kxr : mvp_order_cvb (hxf := h1) = mvp_order_cvb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_order_cvb ?mvp_late_okb_kxr ?mvp_containers_orderb_kxr ?mvp_orig_lead_cvb_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_order_cvb ?mvp_late_okb_kxr ?mvp_containers_orderb_kxr ?mvp_orig_lead_cvb_kxr. reflexivity. Qed.
 (* Run 45 (D2): the order check with the conversion-aware late arm; the
    capture conjunct [mvp_order_capb] also reads the fifteenth switch
    [mvp_dx], hence the extra equation. *)
 Lemma mvp_late_fieldsb_d_kxr : mvp_late_fieldsb_d (hxf := h1) = mvp_late_fieldsb_d (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_late_fieldsb_d ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_late_fieldsb_d ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_late_okb_d_kxr : mvp_late_okb_d (hxf := h1) = mvp_late_okb_d (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_late_okb_d ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?mvp_late_fieldsb_d_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_late_okb_d ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx) ?mvp_late_fieldsb_d_kxr. reflexivity. Qed.
 Lemma mvp_order_dvb_kxr : mvp_order_dvb (hxf := h1) = mvp_order_dvb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_order_dvb /mvp_orig_lead_dvb ?mvp_late_okb_d_kxr ?mvp_containers_orderb_kxr ?mvp_orig_lead_cvb_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_order_dvb /mvp_orig_lead_dvb ?mvp_late_okb_d_kxr ?mvp_containers_orderb_kxr ?mvp_orig_lead_cvb_kxr. reflexivity. Qed.
 Lemma mvp_order_capb_kxr (edx : @NestedMvpIContainer.mvp_dx h1 = @NestedMvpIContainer.mvp_dx h2)
   (eex : @NestedMvpIContainer.mvp_ex h1 = @NestedMvpIContainer.mvp_ex h2) :
   mvp_order_capb (orc := orc) (hxf := h1) = mvp_order_capb (orc := orc) (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_order_capb ?mvp_order_dvb_kxr edx eex. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_order_capb ?mvp_order_dvb_kxr edx eex. reflexivity. Qed.
 Lemma mvp_res_inst_cvib_kxr : mvp_res_inst_cvib (hxf := h1) = mvp_res_inst_cvib (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_res_inst_cvib ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli). reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_res_inst_cvib ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx) ?(mvp_occurrence_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx). reflexivity. Qed.
 Lemma mvp_indexed_cvb_kxr : mvp_indexed_cvb (hxf := h1) = mvp_indexed_cvb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_indexed_cvb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli) ?mvp_res_inst_cvib_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_indexed_cvb ?(mvp_first_occ_kxr h1 h2 ekx ecx eux esx ewx enx elx elc eli egx) ?mvp_res_inst_cvib_kxr. reflexivity. Qed.
 Lemma mvp_indexed_dvb_kxr : mvp_indexed_dvb (hxf := h1) = mvp_indexed_dvb (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_indexed_dvb ?mvp_indexed_cvb_kxr. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_indexed_dvb ?mvp_indexed_cvb_kxr. reflexivity. Qed.
 Lemma mvp_indexed_capb_kxr (eex : @NestedMvpIContainer.mvp_ex h1 = @NestedMvpIContainer.mvp_ex h2)
   (erx : @NestedMvpIContainer.mvp_rx h1 = @NestedMvpIContainer.mvp_rx h2) :
   mvp_indexed_capb (orc := orc) (hxf := h1) = mvp_indexed_capb (orc := orc) (hxf := h2).
-Proof using ekx ecx eux esx ewx enx elx elc eli. rewrite /mvp_indexed_capb ?mvp_indexed_dvb_kxr eex erx. reflexivity. Qed.
+Proof using ekx ecx eux esx ewx enx elx elc eli egx. rewrite /mvp_indexed_capb ?mvp_indexed_dvb_kxr eex erx. reflexivity. Qed.
 End GateKXR.
 
 
@@ -892,7 +893,7 @@ Qed.
 
 (** One nested step, from the checks and the typing of the source block. *)
 Theorem nested_cons_checked {cf : checker_flags} univs retro rest kn md (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} {hgo : NestedMvpIContainer.mvp_gx_off hxf} :
   NestedMvpIContainer.mvp_cx = false -> NestedMvpIContainer.mvp_ssw = false ->
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   realized_env_model (mk_global_env univs rest retro) g ->
@@ -935,7 +936,7 @@ Qed.
 (** The target step from the capture form of the copy restriction, with the
     indexed block shape of the compiled target. *)
 Lemma nested_target_step_cap_gen {cf : checker_flags} {pc : PositivityCriterion} {pst : PositivityStable} univs retro rest kn md (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} {hgo : NestedMvpIContainer.mvp_gx_off hxf} :
   let Σ0 := mk_global_env univs rest retro in
   let tg := mvp_target_name rest kn in
   let mt := mvp_compile rest kn tg md in
@@ -962,7 +963,7 @@ Proof.
 Qed.
 
 Lemma nested_target_step_cap {cf : checker_flags} univs retro rest kn md (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} {hgo : NestedMvpIContainer.mvp_gx_off hxf} :
   let Σ0 := mk_global_env univs rest retro in
   let tg := mvp_target_name rest kn in
   let mt := mvp_compile rest kn tg md in
@@ -1020,7 +1021,7 @@ Qed.
     source block. *)
 (** Run 27: without the run 26 hypothesis [mvp_cx = false] (the τ side reads C3). *)
 Theorem nested_tau_cons_checked_gen_c {cf : checker_flags} {pc : PositivityCriterion} {pst : PositivityStable} univs retro rest kn md (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} {hgo : NestedMvpIContainer.mvp_gx_off hxf} :
   mvp_s2_keys_okb rest kn (mvp_target_name rest kn) md = true ->
   wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs rest retro) -> accepts_production_positivity pc -> fresh_global kn rest ->
   realized_env_model (mk_global_env univs rest retro) g ->
@@ -1095,7 +1096,7 @@ Qed.
 
 (** The run 26 statement. *)
 Theorem nested_tau_cons_checked_gen {cf : checker_flags} {pc : PositivityCriterion} {pst : PositivityStable} univs retro rest kn md (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} {hgo : NestedMvpIContainer.mvp_gx_off hxf} :
   NestedMvpIContainer.mvp_cx = false -> NestedMvpIContainer.mvp_ssw = false ->
   wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs rest retro) -> accepts_production_positivity pc -> fresh_global kn rest ->
   realized_env_model (mk_global_env univs rest retro) g ->
@@ -1112,7 +1113,7 @@ Qed.
 
 (** Run 27: without the run 26 hypothesis [mvp_cx = false] (the τ side reads C3). *)
 Theorem nested_tau_cons_checked_c {cf : checker_flags} univs retro rest kn md (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} {hgo : NestedMvpIContainer.mvp_gx_off hxf} :
   mvp_s2_keys_okb rest kn (mvp_target_name rest kn) md = true ->
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   realized_env_model (mk_global_env univs rest retro) g ->
@@ -1132,7 +1133,7 @@ Qed.
 
 (** The run 26 statement. *)
 Theorem nested_tau_cons_checked {cf : checker_flags} univs retro rest kn md (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} {hgo : NestedMvpIContainer.mvp_gx_off hxf} :
   NestedMvpIContainer.mvp_cx = false -> NestedMvpIContainer.mvp_ssw = false ->
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   realized_env_model (mk_global_env univs rest retro) g ->
@@ -1299,8 +1300,9 @@ Lemma mvp_counts_okb_kxr (h1 h2 : NestedMvpIContainer.mvp_hxf) :
   @NestedMvpIContainer.mvp_lx h1 = @NestedMvpIContainer.mvp_lx h2 ->
   @NestedMvpIContainer.mvp_lc h1 = @NestedMvpIContainer.mvp_lc h2 ->
   @NestedMvpIContainer.mvp_li h1 = @NestedMvpIContainer.mvp_li h2 ->
+  @NestedMvpIContainer.mvp_gsw h1 = @NestedMvpIContainer.mvp_gsw h2 ->
   mvp_counts_okb (hxf := h1) = mvp_counts_okb (hxf := h2).
-Proof. intros e1 e2 e3 e4 e5 e6 e7 e8 e9. rewrite /mvp_counts_okb (mvp_keys_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9). reflexivity. Qed.
+Proof. intros e1 e2 e3 e4 e5 e6 e7 e8 e9 e10. rewrite /mvp_counts_okb (mvp_keys_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10). reflexivity. Qed.
 
 Lemma mvp_nested_okb_kxr (h1 h2 : NestedMvpIContainer.mvp_hxf) rest kn md :
   @NestedMvpIContainer.mvp_kx h1 = @NestedMvpIContainer.mvp_kx h2 ->
@@ -1312,14 +1314,15 @@ Lemma mvp_nested_okb_kxr (h1 h2 : NestedMvpIContainer.mvp_hxf) rest kn md :
   @NestedMvpIContainer.mvp_lx h1 = @NestedMvpIContainer.mvp_lx h2 ->
   @NestedMvpIContainer.mvp_lc h1 = @NestedMvpIContainer.mvp_lc h2 ->
   @NestedMvpIContainer.mvp_li h1 = @NestedMvpIContainer.mvp_li h2 ->
+  @NestedMvpIContainer.mvp_gsw h1 = @NestedMvpIContainer.mvp_gsw h2 ->
   mvp_nested_okb (orc := o0) (hxf := h1) rest kn md = mvp_nested_okb (orc := o0) (hxf := h2) rest kn md.
 Proof.
-  intros e1 e2 e3 e4 e5 e6 e7 e8 e9.
+  intros e1 e2 e3 e4 e5 e6 e7 e8 e9 e10.
   rewrite /mvp_nested_okb /mvp_nested_block_checksb /mvp_nested_transfer_okb
-    (mvp_fields_okb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9) (mvp_copies_validb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9)
-    (mvp_order_okb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9) (mvp_copy_sorts_okb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9)
-    (mvp_copy_okb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9) (mvp_indexed_okb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9)
-    (mvp_counts_okb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9) (mvp_deps_gokb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9) (mvp_compile_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9).
+    (mvp_fields_okb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) (mvp_copies_validb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10)
+    (mvp_order_okb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) (mvp_copy_sorts_okb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10)
+    (mvp_copy_okb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) (mvp_indexed_okb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10)
+    (mvp_counts_okb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) (mvp_deps_gokb_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) (mvp_compile_kxr h1 h2 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10).
   reflexivity.
 Qed.
 
@@ -1333,6 +1336,7 @@ Lemma mvp_nested_okb_of_cap_xx (h h' : NestedMvpIContainer.mvp_hxf) rest kn md :
   @NestedMvpIContainer.mvp_lx h = @NestedMvpIContainer.mvp_lx h' ->
   @NestedMvpIContainer.mvp_lc h = @NestedMvpIContainer.mvp_lc h' ->
   @NestedMvpIContainer.mvp_li h = @NestedMvpIContainer.mvp_li h' ->
+  @NestedMvpIContainer.mvp_gsw h = @NestedMvpIContainer.mvp_gsw h' ->
   mvp_nested_cap_okb (orc := orc) (hxf := h) rest kn md ->
   mvp_copy_okb (orc := o0) (hxf := h') rest kn (mvp_target_name rest kn) md ->
   mvp_deps_gokb (hxf := h') false rest kn (mvp_target_name rest kn) md ->
@@ -1340,12 +1344,12 @@ Lemma mvp_nested_okb_of_cap_xx (h h' : NestedMvpIContainer.mvp_hxf) rest kn md :
   mvp_order_okb (orc := o0) (hxf := h') false rest kn (mvp_target_name rest kn) md ->
   mvp_nested_okb (orc := o0) (hxf := h') rest kn md.
 Proof.
-  intros e1 e2 e3 e4 e5 e6 e7 e8 e9 hc hco hde hix hor.
-  rewrite -(mvp_nested_okb_kxr h h' rest kn md e1 e2 e3 e4 e5 e6 e7 e8 e9).
-  rewrite -(mvp_copy_okb_kxr h h' e1 e2 e3 e4 e5 e6 e7 e8 e9) in hco.
-  rewrite -(mvp_indexed_okb_kxr h h' e1 e2 e3 e4 e5 e6 e7 e8 e9) in hix.
-  rewrite -(mvp_deps_gokb_kxr h h' e1 e2 e3 e4 e5 e6 e7 e8 e9) in hde.
-  rewrite -(mvp_order_okb_kxr h h' e1 e2 e3 e4 e5 e6 e7 e8 e9) in hor.
+  intros e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 hc hco hde hix hor.
+  rewrite -(mvp_nested_okb_kxr h h' rest kn md e1 e2 e3 e4 e5 e6 e7 e8 e9 e10).
+  rewrite -(mvp_copy_okb_kxr h h' e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) in hco.
+  rewrite -(mvp_indexed_okb_kxr h h' e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) in hix.
+  rewrite -(mvp_deps_gokb_kxr h h' e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) in hde.
+  rewrite -(mvp_order_okb_kxr h h' e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) in hor.
   exact (mvp_nested_okb_of_cap_x h rest kn md hc hco hde hix hor).
 Qed.
 
@@ -1402,7 +1406,7 @@ Proof.
         destruct (orb_true_elim _ _ hblk) as [hb|hX].
         { have hc1 : mvp_nested_cap_okb (orc := orc) rest kn md = true := hb.
           exact (mvp_nested_okb_of_cap_x _ rest kn md hc1 hco hde hix hor). }
-        exact (mvp_nested_okb_of_cap_xx NestedMvpIContainer.mvp_hx_on NestedMvpIContainer.mvp_hx_off rest kn md eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl hX hco hde hix hor).
+        exact (mvp_nested_okb_of_cap_xx NestedMvpIContainer.mvp_hx_on NestedMvpIContainer.mvp_hx_off rest kn md eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl hX hco hde hix hor).
       * destruct (mvp_nested_okb (orc := o0) rest kn md) eqn:hn.
         { exfalso. have h' := mvp_nested_okb_copy (orc := o0) rest kn md hn.
           have h'' := mvp_nested_okb_deps (orc := o0) rest kn md hn.
@@ -1418,8 +1422,8 @@ Proof.
                  univs Retroknowledge.empty rest kn md _ eq_refl eq_refl wfr hfresh IH hud hon (mvp_tbl_fok_nil (ft := mvp_ft_nil) _ _ _ _ eq_refl) hc1). }
         (* Run 38: move the goal to [mvp_hx_on] by rewriting (no conversion
            between the two flag records). *)
-        rewrite (mvp_compile_kx NestedMvpIContainer.mvp_hx_off NestedMvpIContainer.mvp_hx_on _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
-          (mvp_caps_fn_kx NestedMvpIContainer.mvp_hx_off NestedMvpIContainer.mvp_hx_on _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
+        rewrite (mvp_compile_kx NestedMvpIContainer.mvp_hx_off NestedMvpIContainer.mvp_hx_on _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
+          (mvp_caps_fn_kx NestedMvpIContainer.mvp_hx_off NestedMvpIContainer.mvp_hx_on _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
         exact (nested_tau_cons_checked (orc := orc) (hup := hup) (hxf := NestedMvpIContainer.mvp_hx_on)
                  univs Retroknowledge.empty rest kn md _ eq_refl eq_refl wfr hfresh IH hud hon (mvp_tbl_fok_nil (ft := mvp_ft_nil) _ _ _ _ eq_refl) hX).
 Qed.
@@ -1744,7 +1748,7 @@ Qed.
     zeta'd block with the branches of the declared block. *)
 (** Run 27: without the run 26 hypothesis [mvp_cx = false] (the τ side reads C3). *)
 Theorem nested_zeta_cons_checked_c {cf : checker_flags} (ft : NestedMvpCompile.mvp_ftab) (hxf : NestedMvpIContainer.mvp_hxf) univs retro rest kn md md' (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} {hgo : NestedMvpIContainer.mvp_gx_off hxf} :
   mvp_s2_keys_okb (hxf := hxf) rest kn (mvp_target_name rest kn) md' = true ->
   on_global_univs univs -> on_global_decls (lift_typing typing) univs retro rest ->
   fresh_global kn rest ->
@@ -1783,7 +1787,7 @@ Qed.
 
 (** The run 26 statement. *)
 Theorem nested_zeta_cons_checked {cf : checker_flags} (ft : NestedMvpCompile.mvp_ftab) (hxf : NestedMvpIContainer.mvp_hxf) univs retro rest kn md md' (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} {hgo : NestedMvpIContainer.mvp_gx_off hxf} :
   NestedMvpIContainer.mvp_cx = false -> NestedMvpIContainer.mvp_ssw = false ->
   on_global_univs univs -> on_global_decls (lift_typing typing) univs retro rest ->
   fresh_global kn rest ->
@@ -3041,7 +3045,7 @@ Lemma nested_block_step_cap {cf : checker_flags} (hxf : NestedMvpIContainer.mvp_
   mvp_nested_cap_okb (orc := orc) (hxf := hxf) rest kn md ->
   realized_env_model (mk_global_env univs ((kn, InductiveDecl md) :: rest) Retroknowledge.empty) (genv_block_step g rest kn md).
 Proof.
-  intros hkx hcx hux hsx hwx hnx hox hpx hlx hlc hli wfr hfresh IH hud hon hblk. destruct hxf as [hx kx cx ux sx wx nx ox px lx lc li tx bx dx ex rx]. cbn in hkx, hcx, hux, hsx, hwx, hnx, hox, hpx, hlx, hlc, hli. subst kx cx ux sx wx nx ox px lx lc li. rw /genv_block_step.
+  intros hkx hcx hux hsx hwx hnx hox hpx hlx hlc hli wfr hfresh IH hud hon hblk. destruct hxf as [hx kx cx ux sx wx nx ox px lx lc li tx bx dx ex rx gx]. cbn in hkx, hcx, hux, hsx, hwx, hnx, hox, hpx, hlx, hlc, hli. subst kx cx ux sx wx nx ox px lx lc li. rw /genv_block_step.
   destruct (plain_blockb kn md) eqn:hp.
   - destruct (proj1 (plain_blockb_spec kn md) hp) as [hsup hpl].
     exact (G.realized_cons_block univs Retroknowledge.empty kn md rest _ wfr hfresh IH hud hon hsup hpl).
@@ -3052,10 +3056,10 @@ Proof.
     + apply (nested_cons_checked (hxf := NestedMvpIContainer.mvp_hx_off) (orc := o0) (hup := NestedMvpInfer.mvp_up_none_sound _) (ft := mvp_ft_nil) eq_refl
                univs Retroknowledge.empty rest kn md _ eq_refl eq_refl wfr hfresh IH hud hon).
       move/andP: hco => [/andP [/andP [hco hde] hix] hor].
-      exact (mvp_nested_okb_of_cap_xx {| NestedMvpIContainer.mvp_hx := hx; NestedMvpIContainer.mvp_kx := false; NestedMvpIContainer.mvp_cx := false; NestedMvpIContainer.mvp_ux := false; NestedMvpIContainer.mvp_sx := false; NestedMvpIContainer.mvp_wx := false; NestedMvpIContainer.mvp_nx := false; NestedMvpIContainer.mvp_ox := false; NestedMvpIContainer.mvp_px := false; NestedMvpIContainer.mvp_lx := false; NestedMvpIContainer.mvp_lc := false; NestedMvpIContainer.mvp_li := false; NestedMvpIContainer.mvp_tx := tx; NestedMvpIContainer.mvp_bx := bx; NestedMvpIContainer.mvp_dx := dx; NestedMvpIContainer.mvp_ex := ex; NestedMvpIContainer.mvp_rx := rx |} NestedMvpIContainer.mvp_hx_off rest kn md eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl hblk hco hde hix hor).
-    + rewrite (mvp_compile_kx NestedMvpIContainer.mvp_hx_off {| NestedMvpIContainer.mvp_hx := hx; NestedMvpIContainer.mvp_kx := false; NestedMvpIContainer.mvp_cx := false; NestedMvpIContainer.mvp_ux := false; NestedMvpIContainer.mvp_sx := false; NestedMvpIContainer.mvp_wx := false; NestedMvpIContainer.mvp_nx := false; NestedMvpIContainer.mvp_ox := false; NestedMvpIContainer.mvp_px := false; NestedMvpIContainer.mvp_lx := false; NestedMvpIContainer.mvp_lc := false; NestedMvpIContainer.mvp_li := false; NestedMvpIContainer.mvp_tx := tx; NestedMvpIContainer.mvp_bx := bx; NestedMvpIContainer.mvp_dx := dx; NestedMvpIContainer.mvp_ex := ex; NestedMvpIContainer.mvp_rx := rx |})
-        ?(mvp_caps_fn_kx NestedMvpIContainer.mvp_hx_off {| NestedMvpIContainer.mvp_hx := hx; NestedMvpIContainer.mvp_kx := false; NestedMvpIContainer.mvp_cx := false; NestedMvpIContainer.mvp_ux := false; NestedMvpIContainer.mvp_sx := false; NestedMvpIContainer.mvp_wx := false; NestedMvpIContainer.mvp_nx := false; NestedMvpIContainer.mvp_ox := false; NestedMvpIContainer.mvp_px := false; NestedMvpIContainer.mvp_lx := false; NestedMvpIContainer.mvp_lc := false; NestedMvpIContainer.mvp_li := false; NestedMvpIContainer.mvp_tx := tx; NestedMvpIContainer.mvp_bx := bx; NestedMvpIContainer.mvp_dx := dx; NestedMvpIContainer.mvp_ex := ex; NestedMvpIContainer.mvp_rx := rx |}) //.
-      exact (nested_tau_cons_checked (orc := orc) (hup := hup) (hxf := {| NestedMvpIContainer.mvp_hx := hx; NestedMvpIContainer.mvp_kx := false; NestedMvpIContainer.mvp_cx := false; NestedMvpIContainer.mvp_ux := false; NestedMvpIContainer.mvp_sx := false; NestedMvpIContainer.mvp_wx := false; NestedMvpIContainer.mvp_nx := false; NestedMvpIContainer.mvp_ox := false; NestedMvpIContainer.mvp_px := false; NestedMvpIContainer.mvp_lx := false; NestedMvpIContainer.mvp_lc := false; NestedMvpIContainer.mvp_li := false; NestedMvpIContainer.mvp_tx := tx; NestedMvpIContainer.mvp_bx := bx; NestedMvpIContainer.mvp_dx := dx; NestedMvpIContainer.mvp_ex := ex; NestedMvpIContainer.mvp_rx := rx |})
+      exact (mvp_nested_okb_of_cap_xx {| NestedMvpIContainer.mvp_hx := hx; NestedMvpIContainer.mvp_kx := false; NestedMvpIContainer.mvp_cx := false; NestedMvpIContainer.mvp_ux := false; NestedMvpIContainer.mvp_sx := false; NestedMvpIContainer.mvp_wx := false; NestedMvpIContainer.mvp_nx := false; NestedMvpIContainer.mvp_ox := false; NestedMvpIContainer.mvp_px := false; NestedMvpIContainer.mvp_lx := false; NestedMvpIContainer.mvp_lc := false; NestedMvpIContainer.mvp_li := false; NestedMvpIContainer.mvp_tx := tx; NestedMvpIContainer.mvp_bx := bx; NestedMvpIContainer.mvp_dx := dx; NestedMvpIContainer.mvp_ex := ex; NestedMvpIContainer.mvp_rx := rx; NestedMvpIContainer.mvp_gx := gx |} NestedMvpIContainer.mvp_hx_off rest kn md eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl hblk hco hde hix hor).
+    + rewrite (mvp_compile_kx NestedMvpIContainer.mvp_hx_off {| NestedMvpIContainer.mvp_hx := hx; NestedMvpIContainer.mvp_kx := false; NestedMvpIContainer.mvp_cx := false; NestedMvpIContainer.mvp_ux := false; NestedMvpIContainer.mvp_sx := false; NestedMvpIContainer.mvp_wx := false; NestedMvpIContainer.mvp_nx := false; NestedMvpIContainer.mvp_ox := false; NestedMvpIContainer.mvp_px := false; NestedMvpIContainer.mvp_lx := false; NestedMvpIContainer.mvp_lc := false; NestedMvpIContainer.mvp_li := false; NestedMvpIContainer.mvp_tx := tx; NestedMvpIContainer.mvp_bx := bx; NestedMvpIContainer.mvp_dx := dx; NestedMvpIContainer.mvp_ex := ex; NestedMvpIContainer.mvp_rx := rx; NestedMvpIContainer.mvp_gx := gx |})
+        ?(mvp_caps_fn_kx NestedMvpIContainer.mvp_hx_off {| NestedMvpIContainer.mvp_hx := hx; NestedMvpIContainer.mvp_kx := false; NestedMvpIContainer.mvp_cx := false; NestedMvpIContainer.mvp_ux := false; NestedMvpIContainer.mvp_sx := false; NestedMvpIContainer.mvp_wx := false; NestedMvpIContainer.mvp_nx := false; NestedMvpIContainer.mvp_ox := false; NestedMvpIContainer.mvp_px := false; NestedMvpIContainer.mvp_lx := false; NestedMvpIContainer.mvp_lc := false; NestedMvpIContainer.mvp_li := false; NestedMvpIContainer.mvp_tx := tx; NestedMvpIContainer.mvp_bx := bx; NestedMvpIContainer.mvp_dx := dx; NestedMvpIContainer.mvp_ex := ex; NestedMvpIContainer.mvp_rx := rx; NestedMvpIContainer.mvp_gx := gx |}) //.
+      exact (nested_tau_cons_checked (orc := orc) (hup := hup) (hxf := {| NestedMvpIContainer.mvp_hx := hx; NestedMvpIContainer.mvp_kx := false; NestedMvpIContainer.mvp_cx := false; NestedMvpIContainer.mvp_ux := false; NestedMvpIContainer.mvp_sx := false; NestedMvpIContainer.mvp_wx := false; NestedMvpIContainer.mvp_nx := false; NestedMvpIContainer.mvp_ox := false; NestedMvpIContainer.mvp_px := false; NestedMvpIContainer.mvp_lx := false; NestedMvpIContainer.mvp_lc := false; NestedMvpIContainer.mvp_li := false; NestedMvpIContainer.mvp_tx := tx; NestedMvpIContainer.mvp_bx := bx; NestedMvpIContainer.mvp_dx := dx; NestedMvpIContainer.mvp_ex := ex; NestedMvpIContainer.mvp_rx := rx; NestedMvpIContainer.mvp_gx := gx |})
                univs Retroknowledge.empty rest kn md _ eq_refl eq_refl wfr hfresh IH hud hon (mvp_tbl_fok_nil (ft := mvp_ft_nil) _ _ _ _ eq_refl) hblk).
 Qed.
 
@@ -3328,7 +3332,7 @@ Qed.
     the default one, a zeta'd block at [mvp_triv_pc]). *)
 Theorem nested_normg_cons_checked_c {cf : checker_flags} {pc0 : PositivityCriterion} {pst0 : PositivityStable}
   (ft : NestedMvpCompile.mvp_ftab) (hxf : NestedMvpIContainer.mvp_hxf) univs retro rest kn md md' (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} {hgo : NestedMvpIContainer.mvp_gx_off hxf} :
   mvp_s2_keys_okb (hxf := hxf) rest kn (mvp_target_name rest kn) md' = true ->
   wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs rest retro) ->
   fresh_global kn rest ->
@@ -3544,10 +3548,11 @@ Lemma mvp_indexed_capb_hx_eq (h0 h1 : NestedMvpIContainer.mvp_hxf)
   (e7 : @NestedMvpIContainer.mvp_lx h1 = @NestedMvpIContainer.mvp_lx h0)
   (e8 : @NestedMvpIContainer.mvp_lc h1 = @NestedMvpIContainer.mvp_lc h0)
   (e9 : @NestedMvpIContainer.mvp_li h1 = @NestedMvpIContainer.mvp_li h0)
+  (e10 : @NestedMvpIContainer.mvp_gsw h1 = @NestedMvpIContainer.mvp_gsw h0)
   (eex : @NestedMvpIContainer.mvp_ex h1 = @NestedMvpIContainer.mvp_ex h0)
   (erx : @NestedMvpIContainer.mvp_rx h1 = @NestedMvpIContainer.mvp_rx h0) rest kn tg md :
   mvp_indexed_capb (orc := orc) (hxf := h0) rest kn tg md = true -> mvp_indexed_capb (orc := orc) (hxf := h1) rest kn tg md = true.
-Proof. rewrite (mvp_indexed_capb_kxr h1 h0 e1 e2 e3 e4 e5 e6 e7 e8 e9 eex erx). exact id. Qed.
+Proof. rewrite (mvp_indexed_capb_kxr h1 h0 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 eex erx). exact id. Qed.
 
 (** Run 44 (item 1): monotonicity of the capture gate between two flag
     records that agree on the nine fields read outside the checker, given
@@ -3565,7 +3570,8 @@ Hypotheses (e1 : @NestedMvpIContainer.mvp_kx h1 = @NestedMvpIContainer.mvp_kx h0
   (e6 : @NestedMvpIContainer.mvp_nx h1 = @NestedMvpIContainer.mvp_nx h0)
   (e7 : @NestedMvpIContainer.mvp_lx h1 = @NestedMvpIContainer.mvp_lx h0)
   (e8 : @NestedMvpIContainer.mvp_lc h1 = @NestedMvpIContainer.mvp_lc h0)
-  (e9 : @NestedMvpIContainer.mvp_li h1 = @NestedMvpIContainer.mvp_li h0).
+  (e9 : @NestedMvpIContainer.mvp_li h1 = @NestedMvpIContainer.mvp_li h0)
+  (e10 : @NestedMvpIContainer.mvp_gsw h1 = @NestedMvpIContainer.mvp_gsw h0).
 Hypothesis hcopy : forall rest kn tg md,
   mvp_copy_capb (orc := orc) (hxf := h0) rest kn tg md = true -> mvp_copy_capb (orc := orc) (hxf := h1) rest kn tg md = true.
 (* Run 45 (D2): the order check reads the fifteenth switch [mvp_dx] (the
@@ -3580,20 +3586,20 @@ Hypothesis hidx : forall rest kn tg md,
 
 Lemma mvp_copies_validb_hx rest kn tg md :
   mvp_copies_validb (hxf := h1) rest kn tg md = mvp_copies_validb (hxf := h0) rest kn tg md.
-Proof using e1 e2 e3 e4 e5 e6 e7 e8 e9.
+Proof using e1 e2 e3 e4 e5 e6 e7 e8 e9 e10.
   rewrite /mvp_copies_validb.
-  rewrite (mvp_compile_kx h1 h0 _ _ _ _ e1 e2 e3 e4 e5 e6 e7 e8 e9) (mvp_originals_kx h1 h0 _ _ _ _ e1 e2 e3 e4 e5 e6 e7 e8 e9)
-    (mvp_copies_kx h1 h0 _ _ _ _ e1 e2 e3 e4 e5 e6 e7 e8 e9) (mvp_caps_okb_kx h1 h0 _ _ _ _ e1 e2 e3 e4 e5 e6 e7 e8 e9).
+  rewrite (mvp_compile_kx h1 h0 _ _ _ _ e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) (mvp_originals_kx h1 h0 _ _ _ _ e1 e2 e3 e4 e5 e6 e7 e8 e9 e10)
+    (mvp_copies_kx h1 h0 _ _ _ _ e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) (mvp_caps_okb_kx h1 h0 _ _ _ _ e1 e2 e3 e4 e5 e6 e7 e8 e9 e10).
   reflexivity.
 Qed.
 
 Lemma mvp_nested_cap_checksb_hx rest kn md :
   mvp_nested_cap_checksb (orc := orc) (hxf := h0) rest kn md = true -> mvp_nested_cap_checksb (orc := orc) (hxf := h1) rest kn md = true.
-Proof using e1 e2 e3 e4 e5 e6 e7 e8 e9 hcopy hord hidx.
+Proof using e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 hcopy hord hidx.
   rewrite /mvp_nested_cap_checksb. cbv zeta.
-  rewrite ?(mvp_fields_okb_kxr h1 h0 e1 e2 e3 e4 e5 e6 e7 e8 e9) mvp_copies_validb_hx
-    ?(mvp_copy_sorts_okb_kxr h1 h0 e1 e2 e3 e4 e5 e6 e7 e8 e9)
-    ?(mvp_deps_gokb_kxr h1 h0 e1 e2 e3 e4 e5 e6 e7 e8 e9).
+  rewrite ?(mvp_fields_okb_kxr h1 h0 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) mvp_copies_validb_hx
+    ?(mvp_copy_sorts_okb_kxr h1 h0 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10)
+    ?(mvp_deps_gokb_kxr h1 h0 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10).
   move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [c0 c1] c2] c3] c4] c5] c6] c7] c8] c9] c10].
   have c7' := hcopy _ _ _ _ c7. have c5' := hord _ _ _ _ c5. have c9' := hidx _ _ _ _ c9.
   apply/andP; split; [|exact c10]. apply/andP; split; [|exact c9']. apply/andP; split; [|exact c8].
@@ -3606,9 +3612,9 @@ Qed.
 
 Lemma mvp_nested_cap_okb_hx rest kn md :
   mvp_nested_cap_okb (orc := orc) (hxf := h0) rest kn md = true -> mvp_nested_cap_okb (orc := orc) (hxf := h1) rest kn md = true.
-Proof using e1 e2 e3 e4 e5 e6 e7 e8 e9 hcopy hord hidx.
+Proof using e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 hcopy hord hidx.
   rewrite !mvp_nested_cap_okb_r30_eq /mvp_nested_cap_okb_r30. cbv zeta.
-  rewrite /mvp_nested_transfer_okb ?(mvp_counts_okb_kxr h1 h0 e1 e2 e3 e4 e5 e6 e7 e8 e9) ?(mvp_compile_kxr h1 h0 e1 e2 e3 e4 e5 e6 e7 e8 e9).
+  rewrite /mvp_nested_transfer_okb ?(mvp_counts_okb_kxr h1 h0 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10) ?(mvp_compile_kxr h1 h0 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10).
   move=> /andP [/andP [/andP [/andP [/andP [c0 c1] c2] c3] c4] c5].
   have c0' := mvp_nested_cap_checksb_hx _ _ _ c0.
   apply/andP; split; [|exact c5]. apply/andP; split; [|exact c4]. apply/andP; split; [|exact c3].
@@ -3636,26 +3642,26 @@ Notation h1 := (NestedMvpIContainer.mvp_ox_set true h).
 
 Lemma mvp_order_capb_ox rest kn tg md :
   mvp_order_capb (orc := orc) (hxf := h1) rest kn tg md = mvp_order_capb (orc := orc) (hxf := h0) rest kn tg md.
-Proof. rewrite (mvp_order_capb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity. Qed.
+Proof. rewrite (mvp_order_capb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity. Qed.
 
 Lemma mvp_copies_validb_ox rest kn tg md :
   mvp_copies_validb (hxf := h1) rest kn tg md = mvp_copies_validb (hxf := h0) rest kn tg md.
 Proof.
   rewrite /mvp_copies_validb.
-  rewrite (mvp_compile_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
-    (mvp_originals_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
-    (mvp_copies_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
-    (mvp_caps_okb_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
+  rewrite (mvp_compile_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
+    (mvp_originals_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
+    (mvp_copies_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
+    (mvp_caps_okb_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
   reflexivity.
 Qed.
 
 Lemma mvp_nested_cap_checksb_ox rest kn md :
   mvp_nested_cap_checksb (orc := orc) (hxf := h0) rest kn md = true -> mvp_nested_cap_checksb (orc := orc) (hxf := h1) rest kn md = true.
-Proof. exact (mvp_nested_cap_checksb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_ox h) (fun r k t m e => eq_trans (mvp_order_capb_ox r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
+Proof. exact (mvp_nested_cap_checksb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_ox h) (fun r k t m e => eq_trans (mvp_order_capb_ox r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
 
 Lemma mvp_nested_cap_okb_ox rest kn md :
   mvp_nested_cap_okb (orc := orc) (hxf := h0) rest kn md = true -> mvp_nested_cap_okb (orc := orc) (hxf := h1) rest kn md = true.
-Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_ox h) (fun r k t m e => eq_trans (mvp_order_capb_ox r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
+Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_ox h) (fun r k t m e => eq_trans (mvp_order_capb_ox r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
 End OxMonoEnv.
 
 (** Run 36 (P): the same in the ninth switch [mvp_px]. *)
@@ -3666,26 +3672,26 @@ Notation h1 := (NestedMvpIContainer.mvp_px_set true h).
 
 Lemma mvp_order_capb_px rest kn tg md :
   mvp_order_capb (orc := orc) (hxf := h1) rest kn tg md = mvp_order_capb (orc := orc) (hxf := h0) rest kn tg md.
-Proof. rewrite (mvp_order_capb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity. Qed.
+Proof. rewrite (mvp_order_capb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity. Qed.
 
 Lemma mvp_copies_validb_px rest kn tg md :
   mvp_copies_validb (hxf := h1) rest kn tg md = mvp_copies_validb (hxf := h0) rest kn tg md.
 Proof.
   rewrite /mvp_copies_validb.
-  rewrite (mvp_compile_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
-    (mvp_originals_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
-    (mvp_copies_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
-    (mvp_caps_okb_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
+  rewrite (mvp_compile_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
+    (mvp_originals_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
+    (mvp_copies_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
+    (mvp_caps_okb_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
   reflexivity.
 Qed.
 
 Lemma mvp_nested_cap_checksb_px rest kn md :
   mvp_nested_cap_checksb (orc := orc) (hxf := h0) rest kn md = true -> mvp_nested_cap_checksb (orc := orc) (hxf := h1) rest kn md = true.
-Proof. exact (mvp_nested_cap_checksb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_px h) (fun r k t m e => eq_trans (mvp_order_capb_px r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
+Proof. exact (mvp_nested_cap_checksb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_px h) (fun r k t m e => eq_trans (mvp_order_capb_px r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
 
 Lemma mvp_nested_cap_okb_px rest kn md :
   mvp_nested_cap_okb (orc := orc) (hxf := h0) rest kn md = true -> mvp_nested_cap_okb (orc := orc) (hxf := h1) rest kn md = true.
-Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_px h) (fun r k t m e => eq_trans (mvp_order_capb_px r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
+Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_px h) (fun r k t m e => eq_trans (mvp_order_capb_px r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
 End PxMonoEnv.
 
 (** Run 44 (item 1): the same in the thirteenth switch [mvp_tx]. *)
@@ -3696,26 +3702,26 @@ Notation h1 := (NestedMvpIContainer.mvp_tx_set true h).
 
 Lemma mvp_order_capb_tx rest kn tg md :
   mvp_order_capb (orc := orc) (hxf := h1) rest kn tg md = mvp_order_capb (orc := orc) (hxf := h0) rest kn tg md.
-Proof. rewrite (mvp_order_capb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity. Qed.
+Proof. rewrite (mvp_order_capb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity. Qed.
 
 Lemma mvp_copies_validb_tx rest kn tg md :
   mvp_copies_validb (hxf := h1) rest kn tg md = mvp_copies_validb (hxf := h0) rest kn tg md.
 Proof.
   rewrite /mvp_copies_validb.
-  rewrite (mvp_compile_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
-    (mvp_originals_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
-    (mvp_copies_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
-    (mvp_caps_okb_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
+  rewrite (mvp_compile_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
+    (mvp_originals_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
+    (mvp_copies_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
+    (mvp_caps_okb_kx h1 h0 _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
   reflexivity.
 Qed.
 
 Lemma mvp_nested_cap_checksb_tx rest kn md :
   mvp_nested_cap_checksb (orc := orc) (hxf := h0) rest kn md = true -> mvp_nested_cap_checksb (orc := orc) (hxf := h1) rest kn md = true.
-Proof. exact (mvp_nested_cap_checksb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_tx h) (fun r k t m e => eq_trans (mvp_order_capb_tx r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
+Proof. exact (mvp_nested_cap_checksb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_tx h) (fun r k t m e => eq_trans (mvp_order_capb_tx r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
 
 Lemma mvp_nested_cap_okb_tx rest kn md :
   mvp_nested_cap_okb (orc := orc) (hxf := h0) rest kn md = true -> mvp_nested_cap_okb (orc := orc) (hxf := h1) rest kn md = true.
-Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_tx h) (fun r k t m e => eq_trans (mvp_order_capb_tx r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
+Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_tx h) (fun r k t m e => eq_trans (mvp_order_capb_tx r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
 End TxMonoEnv.
 
 (** Run 44 (item 2, B'): the same for the fourteenth switch [mvp_bx] (the
@@ -3728,11 +3734,11 @@ Notation h1 := (NestedMvpIContainer.mvp_bx_set true h).
 
 Lemma mvp_order_capb_bx rest kn tg md :
   mvp_order_capb (orc := orc) (hxf := h1) rest kn tg md = mvp_order_capb (orc := orc) (hxf := h0) rest kn tg md.
-Proof. rewrite (mvp_order_capb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity. Qed.
+Proof. rewrite (mvp_order_capb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity. Qed.
 
 Lemma mvp_nested_cap_okb_bx rest kn md :
   mvp_nested_cap_okb (orc := orc) (hxf := h0) rest kn md = true -> mvp_nested_cap_okb (orc := orc) (hxf := h1) rest kn md = true.
-Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_bx h) (fun r k t m e => eq_trans (mvp_order_capb_bx r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
+Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_bx h) (fun r k t m e => eq_trans (mvp_order_capb_bx r k t m) e) (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
 End BxMonoEnv.
 
 (** Run 45 (D2): the same for the fifteenth switch [mvp_dx] (the
@@ -3750,14 +3756,14 @@ Lemma mvp_order_capb_dx rest kn tg md :
   mvp_order_capb (orc := orc) (hxf := h0) rest kn tg md = true -> mvp_order_capb (orc := orc) (hxf := h1) rest kn tg md = true.
 Proof.
   rewrite /mvp_order_capb.
-  rewrite (mvp_order_dvb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
+  rewrite (mvp_order_dvb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
   change (@NestedMvpIContainer.mvp_dx h0) with false. change (@NestedMvpIContainer.mvp_dx h1) with true.
   exact (mvp_order_dvb_on _ _ (mvp_gate_cv_late_e _ _ _ _) _ _ _ _).
 Qed.
 
 Lemma mvp_nested_cap_okb_dx rest kn md :
   mvp_nested_cap_okb (orc := orc) (hxf := h0) rest kn md = true -> mvp_nested_cap_okb (orc := orc) (hxf := h1) rest kn md = true.
-Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_dx h) mvp_order_capb_dx (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
+Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_dx h) mvp_order_capb_dx (mvp_indexed_capb_hx_eq h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl) rest kn md). Qed.
 End DxMonoEnv.
 
 (** Run 46: the same for the sixteenth switch [mvp_ex] (the entry
@@ -3775,7 +3781,7 @@ Lemma mvp_order_capb_ex rest kn tg md :
   mvp_order_capb (orc := orc) (hxf := h0) rest kn tg md = true -> mvp_order_capb (orc := orc) (hxf := h1) rest kn tg md = true.
 Proof.
   rewrite /mvp_order_capb.
-  rewrite (mvp_order_dvb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
+  rewrite (mvp_order_dvb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
   change (@NestedMvpIContainer.mvp_ex h0) with false. change (@NestedMvpIContainer.mvp_ex h1) with true.
   change (@NestedMvpIContainer.mvp_dx h1) with (@NestedMvpIContainer.mvp_dx h0).
   exact (mvp_order_dvb_cve_on _ _ _ _ _ _).
@@ -3787,7 +3793,7 @@ Lemma mvp_indexed_capb_ex rest kn tg md :
   mvp_indexed_capb (orc := orc) (hxf := h0) rest kn tg md = true -> mvp_indexed_capb (orc := orc) (hxf := h1) rest kn tg md = true.
 Proof.
   rewrite /mvp_indexed_capb.
-  rewrite (mvp_indexed_dvb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
+  rewrite (mvp_indexed_dvb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
   change (@NestedMvpIContainer.mvp_ex h0) with false. change (@NestedMvpIContainer.mvp_ex h1) with true.
   change (@NestedMvpIContainer.mvp_rx h1) with (@NestedMvpIContainer.mvp_rx h0).
   exact (mvp_indexed_dvb_mono _ _ _ _ (mvp_late_cve_on _ _ _) _ _ _ _).
@@ -3795,7 +3801,7 @@ Qed.
 
 Lemma mvp_nested_cap_okb_ex rest kn md :
   mvp_nested_cap_okb (orc := orc) (hxf := h0) rest kn md = true -> mvp_nested_cap_okb (orc := orc) (hxf := h1) rest kn md = true.
-Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_ex h) mvp_order_capb_ex mvp_indexed_capb_ex rest kn md). Qed.
+Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_ex h) mvp_order_capb_ex mvp_indexed_capb_ex rest kn md). Qed.
 End ExMonoEnv.
 
 (** Run 47: the same for the seventeenth switch [mvp_rx] (the result-index
@@ -3812,13 +3818,13 @@ Notation h1 := (NestedMvpIContainer.mvp_rx_set true h).
 
 Lemma mvp_order_capb_rx rest kn tg md :
   mvp_order_capb (orc := orc) (hxf := h1) rest kn tg md = mvp_order_capb (orc := orc) (hxf := h0) rest kn tg md.
-Proof. rewrite (mvp_order_capb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity. Qed.
+Proof. rewrite (mvp_order_capb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity. Qed.
 
 Lemma mvp_indexed_capb_rx rest kn tg md :
   mvp_indexed_capb (orc := orc) (hxf := h0) rest kn tg md = true -> mvp_indexed_capb (orc := orc) (hxf := h1) rest kn tg md = true.
 Proof.
   rewrite /mvp_indexed_capb.
-  rewrite (mvp_indexed_dvb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
+  rewrite (mvp_indexed_dvb_kxr h1 h0 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
   change (@NestedMvpIContainer.mvp_rx h0) with false. change (@NestedMvpIContainer.mvp_rx h1) with true.
   change (@NestedMvpIContainer.mvp_ex h1) with (@NestedMvpIContainer.mvp_ex h0).
   exact (mvp_indexed_dvb_on _ _ (mvp_gate_cv_late_e _ _ _ _) _ _ _ _).
@@ -3826,7 +3832,7 @@ Qed.
 
 Lemma mvp_nested_cap_okb_rx rest kn md :
   mvp_nested_cap_okb (orc := orc) (hxf := h0) rest kn md = true -> mvp_nested_cap_okb (orc := orc) (hxf := h1) rest kn md = true.
-Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_rx h) (fun r k t m e => eq_trans (mvp_order_capb_rx r k t m) e) mvp_indexed_capb_rx rest kn md). Qed.
+Proof. exact (mvp_nested_cap_okb_hx h0 h1 eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl (mvp_copy_capb_rx h) (fun r k t m e => eq_trans (mvp_order_capb_rx r k t m) e) mvp_indexed_capb_rx rest kn md). Qed.
 End RxMonoEnv.
 
 Section ArmsAt.
@@ -3895,7 +3901,7 @@ Definition genv_h_step (g : genv) (rest : global_declarations) (kn : kername) (m
        | None => g
        end.
 
-Lemma nested_h_step {cf : checker_flags} univs rest kn md (g : genv) {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hf} :
+Lemma nested_h_step {cf : checker_flags} univs rest kn md (g : genv) {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hf} {hgo : NestedMvpIContainer.mvp_gx_off hf} :
   on_global_univs univs -> on_global_decls (lift_typing typing) univs Retroknowledge.empty rest ->
   fresh_global kn rest ->
   realized_env_model (mk_global_env univs rest Retroknowledge.empty) g ->
@@ -3998,7 +4004,7 @@ Proof.
 Qed.
 
 Lemma nested_g1_step {cf : checker_flags} {pc0 : PositivityCriterion} {pst0 : PositivityStable}
-  univs rest kn md (g : genv) {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hf} :
+  univs rest kn md (g : genv) {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hf} {hgo : NestedMvpIContainer.mvp_gx_off hf} :
   wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs rest Retroknowledge.empty) ->
   fresh_global kn rest ->
   realized_env_model (mk_global_env univs rest Retroknowledge.empty) g ->
@@ -4029,7 +4035,7 @@ Proof.
              univs Retroknowledge.empty rest kn md mn _ hs2 wfr hfresh IH hud wfa hon hn ne clu cli clo htbl hck).
 Qed.
 
-Lemma nested_g_step {cf : checker_flags} univs rest kn md (g : genv) {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hf} :
+Lemma nested_g_step {cf : checker_flags} univs rest kn md (g : genv) {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hf} {hgo : NestedMvpIContainer.mvp_gx_off hf} :
   on_global_univs univs -> on_global_decls (lift_typing typing) univs Retroknowledge.empty rest ->
   fresh_global kn rest ->
   realized_env_model (mk_global_env univs rest Retroknowledge.empty) g ->
@@ -4561,8 +4567,8 @@ Proof. rewrite /genv_block_n_r22 /genv_block_n_r22_r30 ?mvp_nested_tbl_okb_r30_e
     two flag records. *)
 Ltac mvp_goal_hx_on :=
   try rewrite /genv_tbl_step; try rewrite /genv_norm_step;
-  rewrite ?(mvp_compile_kx NestedMvpIContainer.mvp_hx_off NestedMvpIContainer.mvp_hx_on _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
-    ?(mvp_caps_fn_kx NestedMvpIContainer.mvp_hx_off NestedMvpIContainer.mvp_hx_on _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
+  rewrite ?(mvp_compile_kx NestedMvpIContainer.mvp_hx_off NestedMvpIContainer.mvp_hx_on _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)
+    ?(mvp_caps_fn_kx NestedMvpIContainer.mvp_hx_off NestedMvpIContainer.mvp_hx_on _ _ _ _ eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
 
 (** Run 23: the block case of [nested_env_model_n_r22], as a lemma. *)
 Lemma nested_block_n_r22 {cf : checker_flags} univs rest kn md (g : genv) {hup : NestedMvpInfer.mvp_up_sound univs.2} :
@@ -4598,7 +4604,7 @@ Proof.
       destruct (mvp_nested_cap_x_okb rest kn md') eqn:hcx.
       { mvp_goal_hx_on.
         exact (nested_zeta_cons_checked mvp_ft_nil NestedMvpIContainer.mvp_hx_on univs Retroknowledge.empty rest kn md md' _ eq_refl eq_refl
-                 hu hrest hfresh IH hud hon hz hnc clo (mvp_tbl_fok_nil _ _ _ _ eq_refl) hcx). }
+                 hu hrest hfresh IH hud hon hz hnc clo (mvp_tbl_fok_nil (ft := mvp_ft_nil) (hxf := NestedMvpIContainer.mvp_hx_on) _ _ _ _ eq_refl) hcx). }
       cbn in hck. destruct (mvp_nested_tbl_okb rest kn md') eqn:ht'.
       { move/andP: ht' => [htbl hc2].
         exact (nested_zeta_cons_checked mvp_ft_of NestedMvpIContainer.mvp_hx_off univs Retroknowledge.empty rest kn md md' _ eq_refl eq_refl
@@ -4664,7 +4670,7 @@ Proof.
         destruct (mvp_nested_cap_x_okb rest kn md') eqn:hcx.
         { mvp_goal_hx_on.
           exact (nested_zeta_cons_checked mvp_ft_nil NestedMvpIContainer.mvp_hx_on univs Retroknowledge.empty rest kn md md' _ eq_refl eq_refl
-                   hu hrest hfresh IH hud hon hz hnc clo (mvp_tbl_fok_nil _ _ _ _ eq_refl) hcx). }
+                   hu hrest hfresh IH hud hon hz hnc clo (mvp_tbl_fok_nil (ft := mvp_ft_nil) (hxf := NestedMvpIContainer.mvp_hx_on) _ _ _ _ eq_refl) hcx). }
         cbn in hck. destruct (mvp_nested_tbl_okb rest kn md') eqn:ht'.
         { move/andP: ht' => [htbl hc2].
           exact (nested_zeta_cons_checked mvp_ft_of NestedMvpIContainer.mvp_hx_off univs Retroknowledge.empty rest kn md md' _ eq_refl eq_refl

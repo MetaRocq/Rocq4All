@@ -1591,10 +1591,12 @@ Proof.
   - destruct hs as (ind & u & args & a & n & -> & _ & ha & hv & ->).
     destruct (PCUICAlphaAdmissible.inversion_tInd hty) as [mdecl [idecl [_ [_ [_ hsp]]]]].
     destruct (ctx_inst_in_typed _ _ _ _ _ hsp (mvp_in_firstn _ _ _ ha)) as [T0 [h0]].
-    destruct (mvp_inner_view_inv _ _ _ _ _ _ hv) as [(_ & e & _)|[(_ & _ & _ & na & sA & sS & A & B & e)|(_ & e & _)]]; subst.
+    destruct (mvp_inner_view_inv _ _ _ _ _ _ hv) as [(_ & e & _)|[(_ & _ & _ & na & sA & sS & A & B & e)|[(_ & e & _)|(_ & _ & _ & na & sA & sS & A & B & b & e & e')]]]; subst.
     + exact (IH _ _ h0).
     + destruct (mvp_lambda_body_typed _ _ _ _ h0 _ _ _ _ _ _ eq_refl) as [B' hlb]. exact (IH _ _ hlb).
     + destruct (mvp_strip_up_typed _ _ _ _ h0) as [T' h']. exact (IH _ _ h').
+    + destruct (mvp_lambda_body_typed _ _ _ _ h0 _ _ _ _ _ _ eq_refl) as [B' hlb].
+      destruct (mvp_strip_up_typed _ _ _ _ hlb) as [T' h']. exact (IH _ _ h').
 Qed.
 
 (** G2: the universe instance of a key is consistent: it is the instance of

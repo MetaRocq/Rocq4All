@@ -748,8 +748,16 @@ Proof.
   match goal with |- context [mvp_noup ?b] => destruct (mvp_noup b) end; cbn; [reflexivity|]. auto.
 Qed.
 
-Lemma mvp_lcs_closed lc m t x M : closedn M (mvp_lcs Σ kn target md lc m t x) = closedn M x.
-Proof. rewrite /mvp_lcs. destruct lc; [|reflexivity]. destruct mvp_lc_sort; [exact (mvp_resrc_closed _ _ _)|reflexivity]. Qed.
+Lemma mvp_lcs_closed gl lc m t x M : closedn M (mvp_lcs Σ kn target md gl lc m t x) = closedn M x.
+Proof.
+  rewrite /mvp_lcs. destruct lc; [|reflexivity]. destruct mvp_lc_sort; [exact (mvp_resrc_closed _ _ _)|].
+  destruct gl; [|reflexivity]. rewrite /mvp_lcl. destruct x; try reflexivity.
+  match goal with |- context [mvp_noup ?b] => destruct (mvp_noup b) end; [reflexivity|].
+  destruct mvp_lg_sort; [|reflexivity]. cbn. by rewrite mvp_resrc_closed.
+Qed.
+
+Lemma mvp_strip_up_closed M a : closedn M a -> closedn M (mvp_strip_up a).
+Proof. induction a; try (intros hc; exact hc). exact IHa. Qed.
 
 Lemma mvp_arg_c_closed m g q cs a : closedn (q + m) a -> exists m', closedn m' (mvp_arg_c Σ kn target md g q cs a).
 Proof.
@@ -789,10 +797,11 @@ Qed.
 Lemma mvp_inner_view_closed q a n t m : mvp_inner_view Σ kn q a = Some (n, t) -> closedn (q + m) a ->
   closedn (n + q + m) t.
 Proof.
-  intros h. destruct (mvp_inner_view_inv _ _ _ _ _ _ h) as [(-> & -> & _)|[(-> & _ & _ & na & sA & sS & A & B & ->)|(-> & -> & _)]].
+  intros h. destruct (mvp_inner_view_inv _ _ _ _ _ _ h) as [(-> & -> & _)|[(-> & _ & _ & na & sA & sS & A & B & ->)|[(-> & -> & _)|(-> & _ & _ & na & sA & sS & A & B & b & -> & ->)]]].
   - by [].
   - cbn. by move=> /andP [_ ->].
   - cbn [Nat.add]. clear h. induction a; try (intros hc; exact hc). exact IHa.
+  - cbn. move=> /andP [_ hb]. exact (mvp_strip_up_closed _ _ hb).
 Qed.
 
 Lemma mvp_occ_inner_inv g q t k : In k (mvp_occ_inner Σ kn target g q t) ->
@@ -3580,6 +3589,14 @@ Proof.
   cbn [mvp_infer]. rewrite !andb_false_r. reflexivity.
 Qed.
 
+(** Run 49: nor a lambda over a lift. *)
+Lemma mvp_arg_okb_lamup ui p na sA sS A B s s' X : mvp_arg_okb ui (tLambda na sA sS A B (tUp s s' X)) p = false.
+Proof.
+  rewrite /mvp_arg_okb /mvp_direct_arg_okb /mvp_closed_arg_okb /mvp_lam_arg_okb /mvp_idirect_arg_mb /mvp_check.
+  cbn. rewrite ?andb_false_r. cbn [orb].
+  destruct B; try reflexivity.
+Qed.
+
 (** Stage 3: nor a lambda over a reference to a copy. *)
 Lemma mvp_arg_okb_lamcopyref ui p na sA sS A B j pars : lookup_global D target = None -> #|md.(ind_bodies)| <= j ->
   mvp_arg_okb ui (tLambda na sA sS A B (tInd (mkInd target j) (mvp_instance md) pars)) p = false.
@@ -3601,15 +3618,19 @@ Proof.
   cbn. move/andP => [ha hr]. f_equal; [|exact (IH _ hr)].
   move: ha. rewrite /mvp_arg_c. destruct (mvp_inner_view D kn q a) as [[n t]|] eqn:ev; [|reflexivity].
   destruct (mvp_occ_k D kn target md (mvp_inner_keys D kn target md) g (n + q) t) as [[ind' k']|]; [|reflexivity].
-  destruct (mvp_inner_view_inv _ _ _ _ _ _ ev) as [(-> & -> & hi)|[(-> & hli & _ & na & sA & sS & A & B & ->)|(-> & -> & hu)]].
+  destruct (mvp_inner_view_inv _ _ _ _ _ _ ev) as [(-> & -> & hi)|[(-> & hli & _ & na & sA & sS & A & B & ->)|[(-> & -> & hu)|(-> & hg & _ & na & sA & sS & A & B & b & -> & ->)]]].
+  4: { destruct (mvp_rewrap_1_lamup _ _ target cs q _ hg) as (na' & sA' & sS' & A' & B' & s0 & s0' & F & e). rewrite e.
+       match goal with |- context [mvp_lcs ?a1 ?a2 ?a3 ?a4 ?a5 ?a6 ?a7 ?a8 (tLambda ?n1 ?n2 ?n3 ?n4 ?n5 (tUp ?z ?z' ?Y))] =>
+         destruct (mvp_lcs_lamup_up a1 a2 a3 a4 a5 a6 a7 a8 n1 n2 n3 n4 n5 z z' Y) as (s1 & X1 & e1) end.
+       rewrite e1. by rewrite mvp_arg_okb_lamup. }
   - rewrite mvp_lcs_occ; [exact hi|reflexivity|].
     rewrite (mvp_rewrap_0_occ _ _ _ _ _ _ _ hi). rewrite mvp_arg_okb_copyref; [exact hl|lia|discriminate].
   - rewrite mvp_lcs_lam; [exact hli|].
     destruct (mvp_rewrap_1_lam _ _ target cs q _ hli) as (na' & sA' & sS' & A' & B' & e). rewrite e.
     rewrite mvp_arg_okb_lamcopyref; [exact hl|lia|discriminate].
-  - destruct (mvp_rewrap_0_up kn target cs q _ (proj1 (proj2 (mvp_up_occ_h_inv _ _ _ hu)))) as (s0 & s0' & X & e). rewrite e.
-    match goal with |- context [mvp_lcs ?a1 ?a2 ?a3 ?a4 ?a5 ?a6 ?a7 (tUp ?z ?z' ?Y)] =>
-      destruct (mvp_lcs_up a1 a2 a3 a4 a5 a6 a7 z z' Y) as (s1 & X1 & e1) end.
+  - destruct (mvp_rewrap_0_up kn target cs q _ (proj1 (proj2 (mvp_upl_occ_h_inv _ _ _ hu)))) as (s0 & s0' & X & e). rewrite e.
+    match goal with |- context [mvp_lcs ?a1 ?a2 ?a3 ?a4 ?a5 ?a6 ?a7 ?a8 (tUp ?z ?z' ?Y)] =>
+      destruct (mvp_lcs_up a1 a2 a3 a4 a5 a6 a7 a8 z z' Y) as (s1 & X1 & e1) end.
     rewrite e1. by rewrite mvp_arg_okb_up.
 Qed.
 
