@@ -635,5 +635,110 @@ Proof.
   - apply conv_Sym.
     exact (header_move_up hd hv hvar hM' hM'' cmp' htgt' es' hctx' hret' hbrs').
 Qed.
+
+
+(** The block is not movable: the two headers agree, plain [conv_Case]. *)
+Theorem header_move_eq {Γ ci p p' c brs brs' T mdecl idecl typs} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_var ci.(ci_ind) mdecl idecl = None ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  Σ ;;; Γ |- tCase ci p' c brs' : T ->
+  eq_sort Σ p.(psort) p'.(psort) ->
+  eq_context_upto_names p.(pcontext) p'.(pcontext) ->
+  convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p) p.(preturn) p'.(preturn) (tSort p.(psort)) ->
+  conv_branches (fun Γ t u A => convSpec0 typing Σ Γ t u A) Γ p brs brs' typs ->
+  convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c brs') T.
+Proof.
+  intros hd hvar hM hM' es hctx hret hbrs.
+  destruct (PCUICAlphaCase.inversion_tCase hM) as (md0 & id0 & idx & ps & hd0 & hpr & hc & hside & hb & hct).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1]. subst md0 id0.
+  assert (eidx : p.(pindices) = idx) by (destruct hside; assumption). subst idx.
+  assert (eps : p.(psort) = ps) by (destruct hside; assumption).
+  destruct (PCUICAlphaCase.inversion_tCase hM') as (md0 & id0 & idx' & ps' & hd0' & hpr' & hc' & hside' & hb' & hct').
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0')) as [e0 e1]. subst md0 id0.
+  assert (eidx : p'.(pindices) = idx') by (destruct hside'; assumption). subst idx'.
+  assert (eps' : p'.(psort) = ps') by (destruct hside'; assumption).
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc) as [s ts].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc') as [s' ts'].
+  pose proof (typing_unique wfΣ _ _ _ _ hc hc') as ch.
+  pose proof (type_Case _ _ _ _ _ _ _ _ _ _ hd hpr hc hside hb hct) as hM0.
+  pose proof (typing_unique wfΣ _ _ _ _ hM hM0) as chT.
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.chain_ind_agree wfΣ hNorm hInj ts ts' ch) as [heq|hirr].
+  - destruct heq as (md1 & id1 & hd1 & cu & cu' & cmpu & cargs).
+    destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+      (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd1)) as [e0 e1]. subst md1 id1.
+    eapply PCUICNormalSound.conversion_retype; [exact wfΣ| |exact hM].
+    eapply conv_Case;
+      [exact hd| |exact hpr|exact hside|exact hb|exact hct
+      |exact hpr'|exact hside'|exact hb'| |exact (conv_Refl typing Σ _ _ _ hc)|exact hbrs
+      |exact (chain_retype wfΣ chT hM')].
+    + rewrite -eps -eps'. exact es.
+    + unfold conv_predicate. repeat split.
+      * exact cargs.
+      * exact cmpu.
+      * exact hctx.
+      * rewrite -eps. exact hret.
+  - destruct hirr as (md1 & id1 & v1 & hd1 & hv1 & _).
+    destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+      (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd1)) as [e0 e1]. subst md1 id1.
+    rewrite hvar in hv1. discriminate hv1.
+Qed.
+
+(** The two header moves with convertible scrutinees: the scrutinee of the
+    left match is first replaced, by the congruence of the scrutinee. *)
+Lemma case_scrutinee_swap {Γ ci p c c' brs T} :
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  (forall A, Σ ;;; Γ |- c : A -> convSpec0 typing Σ Γ c c' A) ->
+  convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p c' brs) T × (Σ ;;; Γ |- tCase ci p c' brs : T).
+Proof.
+  intros hM hc.
+  pose proof (PCUICComputationalNormalSound.ComputationalSoundness.case_scrutinee_comparison_sound wfΣ hM hc) as cv.
+  split; [exact cv|exact (conv_typing wfΣ _ _ _ _ cv).2].
+Qed.
+
+Theorem header_move_up_scrutinee {Γ ci p p' c c' brs brs' T mdecl idecl v s typs} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  ind_var ci.(ci_ind) mdecl idecl = Some v ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  Σ ;;; Γ |- tCase ci p' c' brs' : T ->
+  (forall A, Σ ;;; Γ |- c : A -> convSpec0 typing Σ Γ c c' A) ->
+  let u := p.(puinst) in
+  let u' := p'.(puinst) in
+  let args := p.(pparams) ++ p.(pindices) in
+  cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+  Σ ;;; Γ |- tInd ci.(ci_ind) u' (ind_up_args mdecl idecl u u' args) : tSort s ->
+  eq_sort Σ p.(psort) p'.(psort) ->
+  eq_context_upto_names p.(pcontext) p'.(pcontext) ->
+  convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p) p.(preturn) p'.(preturn) (tSort p.(psort)) ->
+  conv_branches (convSpec0 typing Σ) Γ p brs brs' typs ->
+  convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c' brs') T.
+Proof.
+  intros hd hv hvar hM hM' hc u u' args cmp htgt es hctx hret hbrs.
+  destruct (case_scrutinee_swap hM hc) as [cv hM1].
+  eapply conv_Trans; [exact (wf_local_closed_context (typing_wf_local hM))|exact cv|].
+  exact (header_move_up hd hv hvar hM1 hM' cmp htgt es hctx hret hbrs).
+Qed.
+
+Theorem header_move_eq_scrutinee {Γ ci p p' c c' brs brs' T mdecl idecl typs} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_var ci.(ci_ind) mdecl idecl = None ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  Σ ;;; Γ |- tCase ci p' c' brs' : T ->
+  (forall A, Σ ;;; Γ |- c : A -> convSpec0 typing Σ Γ c c' A) ->
+  eq_sort Σ p.(psort) p'.(psort) ->
+  eq_context_upto_names p.(pcontext) p'.(pcontext) ->
+  convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p) p.(preturn) p'.(preturn) (tSort p.(psort)) ->
+  conv_branches (fun Γ t u A => convSpec0 typing Σ Γ t u A) Γ p brs brs' typs ->
+  convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c' brs') T.
+Proof.
+  intros hd hvar hM hM' hc es hctx hret hbrs.
+  destruct (case_scrutinee_swap hM hc) as [cv hM1].
+  eapply conv_Trans; [exact (wf_local_closed_context (typing_wf_local hM))|exact cv|].
+  exact (header_move_eq hd hvar hM1 hM' es hctx hret hbrs).
+Qed.
+
 End HeaderMove.
 End AbstractPositivity.
