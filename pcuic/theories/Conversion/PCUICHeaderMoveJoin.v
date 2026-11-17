@@ -55,6 +55,8 @@ Set Default Goal Selector "!".
 From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantCasePush PCUICUpNodesChain.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalSound PCUICErasureSimulation.
 
+From MetaRocq.PCUIC Require Import PCUICOnFreeVars.
+
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
@@ -130,6 +132,93 @@ Lemma join_variance_r {v u u2} :
   cmp_universe_instance_variance (eq_universe Σ) v u u2 ->
   cmp_universe_instance_variance (eq_universe Σ) v u2 (join_instance u u2).
 Proof. apply cmp_variance_join_r. Qed.
+
+(** ** The identity substitution between two contexts
+
+    When the variables of [Π] have the types the context [Φ] declares, a
+    judgment of [Γ ,,, Φ] holds in [Γ ,,, Π] unchanged. *)
+Definition ids_sub (Γ Φ Π : context) : Type :=
+  wf_local Σ (Γ ,,, Π) × (#|Π| = #|Φ|) × on_free_vars_ctx xpred0 (Γ ,,, Φ) ×
+  wf_local Σ (Γ ,,, Π ,,, lift_context #|Π| 0 Φ) ×
+  subslet Σ (Γ ,,, Π) (List.map tRel (seq 0 #|Φ|)) (lift_context #|Π| 0 Φ).
+
+Lemma ids_move_typing {Γ Φ Π t T} :
+  ids_sub Γ Φ Π -> Σ ;;; Γ ,,, Φ |- t : T -> Σ ;;; Γ ,,, Π |- t : T.
+Proof.
+  intros [wfΠ [hl [_ [_ hsub]]]] ht.
+  pose proof (weakening_typing (wfΣ := wfΣ) (Γ := Γ) (Γ' := Φ) (Γ'' := Π) wfΠ ht) as tw.
+  pose proof (substitution (Δ := []) hsub tw) as ts.
+  cbn [subst_context fold_context_k List.rev List.length] in ts.
+  rewrite hl in ts.
+  pose proof (PCUICErasureSimulation.subst_rels_lift_id t #|Φ| 0) as e1.
+  pose proof (PCUICErasureSimulation.subst_rels_lift_id T #|Φ| 0) as e2.
+  rewrite Nat.add_0_r in e1, e2. rewrite e1 e2 in ts. exact ts.
+Qed.
+
+Lemma ids_move_conv {Γ Φ Π t t' T} :
+  ids_sub Γ Φ Π -> convSpec0 typing Σ (Γ ,,, Φ) t t' T -> convSpec0 typing Σ (Γ ,,, Π) t t' T.
+Proof.
+  intros [wfΠ [hl [hcl [wf2 hsub]]]] ht.
+  pose proof (weakening_convSpec0 (wfΣ := wfΣ) (Γ := Γ) (Γ' := Φ) (Γ'' := Π) wfΠ hcl ht) as tw.
+  pose proof (substitution_convSpec0 (Δ := []) hsub wf2 tw) as ts.
+  cbn [subst_context fold_context_k List.rev List.length] in ts.
+  rewrite hl in ts.
+  pose proof (PCUICErasureSimulation.subst_rels_lift_id t #|Φ| 0) as e1.
+  pose proof (PCUICErasureSimulation.subst_rels_lift_id t' #|Φ| 0) as e1'.
+  pose proof (PCUICErasureSimulation.subst_rels_lift_id T #|Φ| 0) as e2.
+  rewrite Nat.add_0_r in e1, e1', e2. rewrite e1 e1' e2 in ts. exact ts.
+Qed.
+
+(** The predicate context of [p], seen from a context [Π] whose last
+    variable has the type of the scrutinee variable of [p]. *)
+Lemma pred_ctx_ids {Γ ci p Π mdecl idecl} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  wf_predicate mdecl idecl p ->
+  consistent_instance_ext Σ mdecl.(ind_universes) p.(puinst) ->
+  eq_context_upto_names p.(pcontext) (ind_predicate_context ci.(ci_ind) mdecl idecl) ->
+  wf_local Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  wf_local Σ (Γ ,,, Π) ->
+  let m := #|idecl.(ind_indices)| in
+  let Rs := List.rev (List.map tRel (seq 1 m)) in
+  #|Π| = S m ->
+  Σ ;;; Γ ,,, Π |- tRel 0 : tInd ci.(ci_ind) p.(puinst) (List.map (lift0 (S m)) p.(pparams) ++ Rs) ->
+  ids_sub Γ (case_predicate_context ci.(ci_ind) mdecl idecl p) Π.
+Proof.
+  intros hd wpred cup hpc wfP wfU m Rs hlU tN'.
+  set (PiP := case_predicate_context ci.(ci_ind) mdecl idecl p) in *.
+  assert (hpl : #|p.(pcontext)| = S m) by (rewrite (All2_length hpc) ind_predicate_context_length; reflexivity).
+  assert (hlP : #|PiP| = S m).
+  { subst PiP. unfold case_predicate_context, case_predicate_context_gen, pre_case_predicate_context_gen.
+    rewrite map2_length; len; rewrite ?hpl ?ind_predicate_context_length //. }
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) tN') as [sX tX].
+  destruct (PCUICAlphaAdmissible.inversion_tInd tX) as (md1 & id1 & _ & hd1 & _ & hX).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd1)) as [e0 e1]. subst md1 id1.
+  set (p1 := rename_predicate (lift_renaming (S m) 0) p).
+  assert (eP1 : case_predicate_context ci.(ci_ind) mdecl idecl p1 = lift_context (S m) 0 PiP).
+  { rewrite -PCUICWeakeningConv.rename_context_lift_context. symmetry. exact (PCUICRenameTyp.rename_case_predicate_context (wfΣ := wfΣ) hd wpred). }
+  assert (wf1 : wf_local Σ (Γ ,,, Π ,,, case_predicate_context ci.(ci_ind) mdecl idecl p1)).
+  { rewrite eP1 -hlU. exact (weakening_wf_local (wfΣ := wfΣ) wfP wfU). }
+  assert (epar : pparams p1 = List.map (lift0 (S m)) p.(pparams)).
+  { subst p1. cbn. apply map_ext. intros x. now rewrite lift_rename. }
+  rewrite -epar in hX tN'.
+  pose proof (predicate_ctx_inst (ci := ci) (p := p1) (c := tRel 0) (indices := Rs) wfU hd
+    (PCUICRenameConv.rename_wf_predicate _ _ _ _ wpred) cup wf1 hpc hX tN') as hci.
+  pose proof (ctx_inst_subslet wf1 hci) as hsub.
+  assert (es : ctx_inst_sub hci = tRel 0 :: List.map tRel (seq 1 m)).
+  { pose proof (ctx_inst_length hci) as hn. rewrite context_assumptions_rev in hn.
+    assert (hlD : #|case_predicate_context ci.(ci_ind) mdecl idecl p1| = S m).
+    { rewrite eP1. len. }
+    assert (hlR : #|Rs ++ [tRel 0]| = S m).
+    { subst Rs. rewrite length_app List.length_rev length_map length_seq. cbn. lia. }
+    assert (ha : assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p1)).
+    { apply no_let_assumption_context. rewrite -hn hlR hlD. reflexivity. }
+    pose proof (context_subst_assumption_context _ _ ha (eq_trans hlD (eq_sym hlR))) as c1.
+    rewrite (context_subst_fun (ctx_inst_context_subst hci) c1).
+    subst Rs. rewrite List.rev_app_distr List.rev_involutive. reflexivity. }
+  rewrite es in hsub. rewrite eP1 in hsub, wf1.
+  unfold ids_sub. rewrite hlU hlP.
+  repeat split; [exact wfU|exact (wf_local_closed_context wfP)|exact wf1|exact hsub].
+Qed.
 
 End HeaderMoveJoin.
 End AbstractPositivity.
