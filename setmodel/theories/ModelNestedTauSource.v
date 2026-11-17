@@ -635,6 +635,9 @@ Qed.
     target model and in the container model. *)
 Definition tau_dsafe (t : term) : Prop := closedu 0 t /\ tau_free tg 0 t.
 
+(* Run 49 (perf): the two elimination schemes are written by hand (the
+   automatic generation costs about 0.8 s each here). *)
+Unset Elimination Schemes.
 Inductive tau_dargs ui : list term -> list term -> context -> Prop :=
 | tau_dargs_nil prev : tau_dargs ui prev [] []
 | tau_dargs_cons prev a p args ps :
@@ -642,6 +645,29 @@ Inductive tau_dargs ui : list term -> list term -> context -> Prop :=
     tau_arg_g ui a (mvp_inst_decl ui prev p) ->
     (forall j, j < #|prev| -> noccur_between j 1 (subst_instance ui p.(decl_type)) = false -> tau_dsafe (nth j prev (tRel 0))) ->
     tau_dargs ui (a :: prev) args ps -> tau_dargs ui prev (a :: args) (p :: ps).
+Set Elimination Schemes.
+Definition tau_dargs_ind ui (P : list term -> list term -> context -> Prop)
+  (f : forall prev, P prev [] [])
+  (f0 : forall prev a p args ps, p.(decl_body) = None -> tau_arg_g ui a (mvp_inst_decl ui prev p) ->
+     (forall j, j < #|prev| -> noccur_between j 1 (subst_instance ui p.(decl_type)) = false -> tau_dsafe (nth j prev (tRel 0))) ->
+     tau_dargs ui (a :: prev) args ps -> P (a :: prev) args ps -> P prev (a :: args) (p :: ps)) :
+  forall prev l c, tau_dargs ui prev l c -> P prev l c :=
+  fix F prev l c (t : tau_dargs ui prev l c) {struct t} : P prev l c :=
+    match t in tau_dargs _ prev l c return P prev l c with
+    | tau_dargs_nil prev => f prev
+    | tau_dargs_cons prev a p args ps e h h' t' => f0 prev a p args ps e h h' t' (F (a :: prev) args ps t')
+    end.
+Definition tau_dargs_sind ui (P : list term -> list term -> context -> SProp)
+  (f : forall prev, P prev [] [])
+  (f0 : forall prev a p args ps, p.(decl_body) = None -> tau_arg_g ui a (mvp_inst_decl ui prev p) ->
+     (forall j, j < #|prev| -> noccur_between j 1 (subst_instance ui p.(decl_type)) = false -> tau_dsafe (nth j prev (tRel 0))) ->
+     tau_dargs ui (a :: prev) args ps -> P (a :: prev) args ps -> P prev (a :: args) (p :: ps)) :
+  forall prev l c, tau_dargs ui prev l c -> P prev l c :=
+  fix F prev l c (t : tau_dargs ui prev l c) {struct t} : P prev l c :=
+    match t in tau_dargs _ prev l c return P prev l c with
+    | tau_dargs_nil prev => f prev
+    | tau_dargs_cons prev a p args ps e h h' t' => f0 prev a p args ps e h h' t' (F (a :: prev) args ps t')
+    end.
 
 Lemma tau_dargs_length ui prev args ps : tau_dargs ui prev args ps -> #|args| = #|ps|.
 Proof. induction 1; cbn; congruence. Qed.

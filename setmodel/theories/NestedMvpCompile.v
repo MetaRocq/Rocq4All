@@ -1571,7 +1571,9 @@ Definition mvp_lc_sort (q : nat) (t : term) (os : option sort) : option sort :=
     occurrence [t] sitting at depth [m] (the field at [m - 1]); the captures
     may contain the lambda variable ([mvp_cap_binders_lam]; only the binder
     sorts are read by [mvp_cap_sort]).  The scan [mvp_lsrc_in_l] finds the
-    constructor by the lambdas over a lift of [t]. *)
+    constructor by the lambdas over a lift of [t]; it goes through the
+    lifts around an inner occurrence (on the real block the occurrence
+    carrying the lambda is itself a lifted argument of an outer one). *)
 Fixpoint mvp_lsrc_in_l (t u : term) {struct u} : bool :=
   match u with
   | tInd _ _ args =>
@@ -1580,6 +1582,7 @@ Fixpoint mvp_lsrc_in_l (t u : term) {struct u} : bool :=
           | tLambda _ _ _ _ _ b => if mvp_noup b then false else mvp_strip_up b == t
           | _ => false
           end) then true else mvp_lsrc_in_l t a) args
+  | tUp _ _ b => mvp_lsrc_in_l t b
   | _ => false
   end.
 
