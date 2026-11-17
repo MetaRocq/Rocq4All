@@ -21328,6 +21328,11 @@ I recommend R2 through the lower header before any implementation of
 190.1, since R1 leaves the exact soundness, hence every checker root,
 conditional on an unproved statement.
 
+Ruling (user, 2026-11-17): "go with option 1"
+That is R2: the opposite direction case is to be proved first. R1 (the
+roots carry `HeaderMoveOpposite Σ`) is the coordinator's stated fallback
+if R2 fails; it is not ruled. The route is decided in note 191.
+
 ### 190.7 Order of work once 190.6 is ruled
 
 1. The file split of 189.6 (mechanical, about 4000 lines moved).
@@ -21339,3 +21344,132 @@ conditional on an unproved statement.
 5. `case_cov_comparison_sound` and the soundness theorems with `hUp`
    (and whatever 190.6 rules).
 6. Erasure (190.5), when the branch builds that far.
+
+## 191. The opposite direction header move: route (decided, to review, 2026-11-17)
+
+Follows the ruling recorded in 190.6 (R2). Scope: new lemmas only, in a
+new file `pcuic/theories/Conversion/PCUICHeaderMoveOpposite.v`, under
+`wfΣ`, `hNorm : DeepNormalizationIn Σ`, `hInj : DeepTypeCtorInjStatement Σ`,
+`hUp : UpInjectivity Σ`, without `hComp`. No existing statement, rule,
+assumption or definition changes.
+
+### 191.1 Decision: the header ABOVE both, at the join instance
+
+Notation: the two matches are `M1 = tCase ci p c brs` and
+`M2 = tCase ci p' c brs'`, with headers `H1 = (u1, args1)` and
+`H2 = (u2, args2)`, `ui` the stored instance and `argsi` the stored
+parameters followed by the indices of the scrutinee's node.
+
+A third typed match is unavoidable: the only rules that relate two
+matches are `conv_Case` (equal instances up to `eq_universe`, convertible
+parameters) and `conv_upI_case` (a coerced scrutinee).
+
+The header below both (188.12 (a3), my recommendation in 190.6) is
+REJECTED. It exists for the test pair of 188.12 (a), where the
+scrutinee's own node `([i1,k1],[A, C])` is below both headers, but not in
+general: `tUp` only goes up, so a sort argument that is not syntactically
+a lift has no lower type to offer. Concretely, with `a : Type@{k2}` and
+`b : Type@{k1}` two variables of the context and a scrutinee whose node
+is `([i2,k2],[tUp A, a])`, nothing is below `a`. A lower header would
+have to be computed by normalising the arguments and stripping lifts,
+which is a new normal form argument and not a composition of proved
+lemmas.
+
+The header above both always exists. Let `J = join_instance u1 u2` and
+
+    M3 = tCase ci p3 c brs
+    p3 = p with puinst := J and (pparams, pindices) := the two parts of
+         ind_up_args mdecl idecl u1 J args1
+
+M3 keeps the scrutinee, the stored predicate context, the return type
+and the branches of M1 unchanged. This is possible because typing is
+closed under `Chain` (`chain_retype`):
+ * the scrutinee `c` is typed at the upper node by `ind_up_nodes_chain`;
+ * the predicate and branch contexts of `p3` differ from those of `p`
+   by declaration types that are chain related, so the identity
+   substitution is typed between them in both directions and typing and
+   conversion transport by `type_inst` and `convSpec0_inst` with `ids`
+   (the same device as `normal_ctx_data_eq_identity`).
+Then
+ * `M1 ≡ M3` by `header_move_up_up` with reflexive hypotheses;
+ * `M3 ≡ M2` by `header_move_down_up`, whose hypotheses live in the
+   contexts of the upper match `M3`: they are the given ones, transported
+   from the contexts of `p` to those of `p3`.
+Both typed images these two lemmas ask for are images at `J`, typed by
+piece (a) below.
+
+For the test pair: `J = [i2,k2]`, `M3` has header `([i2,k2],[tUp A, tUp
+(tUp C)])`; the image of `H2` at `J` is `([i2,k2],[tUp (tUp A), tUp C])`.
+Both are typed (a lift from a sort to itself is typed, 168.7).
+
+### 191.2 Lemmas to prove, in order
+
+(a) `ind_up_args_typed_join` (seedless image). From
+    `declared_inductive`, `ind_cov = Some v`, `wf_local Σ Γ`,
+    `consistent_instance_ext` at `u'`, `forall l : sort, leq_sort Σ
+    l@[u] l@[u']` and `ctx_inst` of `args` along the telescope at `u`:
+    `Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort
+    idecl.(ind_sort)@[u']` and the `ind_args_chain`. Route:
+    `cov_pars_walk` (PCUICCovariantPush.v), whose only missing input is
+    `All (ent_ok u u')` on the declared telescope; `up_tel_ent_ok` reads
+    it from a typed image, here it is read from the well formed
+    telescope at `u'` (`conv_boundary_ind_telescope`) and the `leq`
+    hypothesis. At the join the `leq` hypothesis is `leq_sort_join_l`
+    and the instance is consistent by `consistent_instance_ext_join`.
+(c) `pred_ctx_ids` and `branch_ctx_ids`: for two typed headers of one
+    movable covariant block, at instances compared by
+    `cmp_universe_instance_variance (eq_universe Σ) v`, with chain
+    related arguments, the identity substitution is typed from the
+    predicate (resp. branch) context of one to that of the other. Route:
+    in the source context the variables are arguments of the source
+    telescope; `ind_walk_retype` (resp. `ctor_walk_retype_cov`) retypes
+    them along the target telescope. No direction is involved, so each
+    lemma gives both transports.
+    Point to check: a constructor field whose type is a sort
+    (`cov_field_ok`) has type `tSort l@[u]` below and `tSort l@[J]`
+    above, and two different sorts are not chain related. The instance
+    comparison of the header move is an equality outside the irrelevant
+    positions, hence symmetric, so `ctor_fields_leq` applies both ways
+    and gives `eq_sort`; then `ctor_up_fields` only inserts lifts from a
+    sort to an equal sort and `tUpI` nodes between instances equal at
+    the relevant positions, both convertible to their body
+    (`conv_upI_refl`, and the reflexive lift).
+(b) `case_up_typed`: `Σ ;;; Γ |- M3 : T`. Side conditions from (a);
+    return type by (c); each branch body by (c), at a type that is
+    converted from the lower `case_branch_type` to the upper one in the
+    upper branch context (the two differ by the annotations of the
+    motive, by the instance and the parameters of the indices and of the
+    constructor node; `conv_Construct_irr` relates the two constructor
+    nodes); the result type is related to `T` by a chain.
+(d) `header_move`, then `header_move_scrutinee` by
+    `case_scrutinee_swap`, as for the existing variants.
+
+### 191.3 Statement aimed at (to be replaced by the proved text)
+
+    Theorem header_move {Γ ci p p' c brs brs' T mdecl idecl v typs} :
+      declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+      ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+      ind_var ci.(ci_ind) mdecl idecl = Some v ->
+      Σ ;;; Γ |- tCase ci p c brs : T ->
+      Σ ;;; Γ |- tCase ci p' c brs' : T ->
+      cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst) ->
+      eq_sort Σ p.(psort) p'.(psort) ->
+      eq_context_upto_names p.(pcontext) p'.(pcontext) ->
+      convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p)
+        p.(preturn) p'.(preturn) (tSort p.(psort)) ->
+      conv_branches (convSpec0 typing Σ) Γ p brs brs' typs ->
+      convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c brs') T.
+
+These are the hypotheses of `header_move_up_up` minus the typed image,
+that is, the hypotheses step (4) of 190.3 is designed to produce for
+`case_cov_comparison_sound` (return conversion in the LEFT predicate
+context, `conv_branches` at the left predicate). The consumer does not
+exist yet, so this is a match against its plan, not against code. With
+it `HeaderMoveOpposite Σ` (190.6) is not needed on any root.
+
+### 191.4 Status
+
+Nothing of 191.2 is proved at the time of this note. If a piece turns
+out false or needs a rule or an assumption, it is recorded here as
+"(open)" with the terms, and R1 or R3 of 190.6 is named.
+
