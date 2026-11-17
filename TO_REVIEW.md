@@ -22447,3 +22447,77 @@ rules exist. Wiring is Step 3.
 
 No counterexample, no typing or conversion rule change, no new
 assumption. `cmpst.py 16f845fa2`: 69 compared, 0 differences.
+
+## 197. The stuck match forms under N1: every covariant block, then the forms (decided, to review, 2026-11-17)
+
+Tags: [proved] compiled in the tree; [checked] read on the definitions;
+[reasoned] argued on paper.
+
+### 197.1 The open case of 196.3 is closed: blocks with `ind_cov = Some v` and `ind_var = None` [proved]
+
+Decision: the N1 forms (masked instance, no parameters, no contexts) are
+kept at EVERY block with `ind_cov = Some v`, as note 194.4 said, and the
+case lemma is now proved for all of them. The alternative (keep the old
+exact forms where `ind_var = None`, mask only where `ind_var = Some v`)
+is rejected, for two reasons.
+
+- It is not needed: the lemma holds for every `ind_cov` block.
+- It would not be sound to assume the two classes are separated by the
+  variance: `ind_cov_movable` and `ind_movable` (PCUICCumulativitySpec.v
+  1025, 1131) test the telescope, the indices and the constructor
+  fields, and neither reads the variance list [checked]. A block with
+  an Irrelevant level and a constructor field whose erased type is a
+  sort has `ind_cov = Some v` with `v` holding an Irrelevant position
+  and `ind_var = None`: `cov_field_ok` accepts the field, `field_ok`
+  does not. So the counterexamples 186.7 to 186.23, which only need an
+  Irrelevant position, can be replayed at such a block, and the exact
+  forms would distinguish two matches there. (I did not check which
+  variance lists the declaration rule accepts for such a block; the
+  decision does not depend on it.)
+
+How the case is proved. The three lemmas of note 196 used
+`ind_var = Some v` only through `nodes_chain_over`. Its conclusion is
+now a definition:
+
+    nodes_over Γ i mdecl idecl u u' pars pars' :=
+      forall Δ X, wf_local Σ (Γ ,,, Δ) ->
+      ctx_inst (typing Σ) (Γ ,,, Δ) (map (lift0 #|Δ|) pars' ++ X) (rev (ind_telescope mdecl idecl u')) ->
+      ctx_inst (typing Σ) (Γ ,,, Δ) (map (lift0 #|Δ|) pars ++ X) (rev (ind_telescope mdecl idecl u))
+      × Chain Σ (Γ ,,, Δ) (tInd i u' (map (lift0 #|Δ|) pars' ++ X)) (tInd i u (map (lift0 #|Δ|) pars ++ X))
+
+with two sources: `nodes_over_var` (the old `nodes_chain_over`, under
+`ind_var = Some v` and the variance comparison) and `nodes_over_eq`
+(new: consistent instances related by `cmp_universe_instance
+(eq_universe Σ)` and pointwise convertible parameters; two uses of
+`conv_Ind`, no hypothesis on the block). `case_nodes_agree` returns
+`nodes_over` in both directions from either alternative of
+`chain_ind_agree`. The header step of `case_cov_conv` is
+`header_move_any_scrutinee`, which calls `header_move_eq` when
+`ind_var = None`.
+
+Statements restated (internal, all in PCUICCaseCovSound.v, all of this
+day; old texts in note 196):
+
+- `branch_ctx_ids_cov`, `pred_ctx_ids_cov`. OLD hypotheses
+  `ind_var .. = Some v`, the variance comparison of the two instances
+  and the Chain of the two nodes. NEW: one hypothesis
+  `nodes_over Γ ci mdecl idecl p.(puinst) p'.(puinst) p.(pparams) p'.(pparams)`.
+- `case_types_chain`, `case_cov_conv`. OLD `ind_var .. = Some v`, the
+  comparison, the Chain. NEW `ind_cov .. = Some v`, `nodes_over` in the
+  two directions, and for `case_cov_conv`
+  `forall v', ind_var .. = Some v' -> cmp_universe_instance_variance (eq_universe Σ) v' p.(puinst) p'.(puinst)`.
+- `case_nodes_agree`. OLD: under `ind_var = Some v`, returns the Chain,
+  the comparison by `v`, convertible indices. NEW: under
+  `ind_cov = Some v`, returns the comparison for every `v'` with
+  `ind_var = Some v'`, convertible indices, and `nodes_over` in the two
+  directions.
+- `case_cov_comparison_sound`. OLD hypothesis `ind_var .. = Some v`, and
+  the branch hypothesis received the Chain and the comparison. NEW
+  hypothesis `ind_cov .. = Some v`, and the branch hypothesis is
+
+      nodes_over Γ ci mdecl idecl p.(puinst) p'.(puinst) p.(pparams) p'.(pparams) ->
+      nodes_over Γ ci mdecl idecl p'.(puinst) p.(puinst) p'.(pparams) p.(pparams) ->
+      conv_branches (convSpec0 typing Σ) Γ p brs brs' typs
+
+  (the inputs of `branch_ctx_ids_cov` in each direction). This single
+  theorem is the combined lemma for every `ind_cov = Some v` block.
