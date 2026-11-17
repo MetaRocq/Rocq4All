@@ -23102,3 +23102,146 @@ before `hCompare`) and
 `pcuic-typechecker/PCUICSafeConversionElChains.v` line 414
 (`chain_conversion_at_sort w norm inj hComp ..`). 27 files compiled
 before the build stopped. Nothing in the safechecker was edited.
+
+## 200. Phase 2: the masked match of erasure determinism is proved; `UpInjectivity` enters the safechecker (decided, to review, 2026-11-17)
+
+### 200.1 pcuic (builds, 170 files, no admit)
+
+New statements, all under `wfΣ`, `hNorm`, `hInj`, `hUp` (no comparison
+injectivity):
+
+- `PCUICCaseCovSound.branch_types_chain`: at a block with
+  `ind_cov = Some v`, two matches whose parameters are related by
+  `nodes_over` both ways and whose raised return types convert have
+  branch types related by `Chain` in the left branch context
+  (statement in note 199.3).
+- `PCUICCaseCovSound.lift_pred`, `lift_pred_facts`: a predicate weakened
+  to an extended context and reindexed.
+- `PCUICErasureNormalDeterminism.neutral_case_masked` and its helpers
+  `erase_bodies_assumption`, `erasure_move_ids`,
+  `cov_pred_ctx_assumption`, `cov_branch_ctx_bodies`,
+  `cov_scrutinee_instances`.
+
+No existing pcuic statement changed in this step. `cmpst.py 16f845fa2`:
+compared 69, diff/notfound 0.
+
+### 200.2 safechecker: hypotheses changed so far (compiled and committed)
+
+Every change below adds `UpInjectivity Σ` next to the comparison
+injectivity; one section also follows ruling 185.
+
+- `template-typechecker/PCUICSafeConversion.v`, section `SafeConversion`
+  (roots `isconv_template_iff`, `isconv_term_iff`,
+  `isconv_term_answer_independent`; their TEXT is unchanged, the section
+  hypotheses they are closed over change):
+  old `(wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥)
+  (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
+  (hNorm : ∥ DeepNormalizationIn Σ ∥)` then later
+  `(hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)`;
+  new `(wfΣ) (hInj) (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
+  (hNorm) (hUp : ∥ UpInjectivity Σ ∥)`.
+  `hHeads` is the first field of `hComparison`, and the pcuic lemmas it
+  fed take the comparison injectivity since ruling 185, so the soundness
+  half now depends on `hComparison` where it depended on `hHeads` only.
+  This is a strengthening of the hypotheses of the soundness direction:
+  to review.
+- `nested-checker/PCUICNestedPositivityCoreSize.v`,
+  `nested_positive_chain_core_size`: old binders
+  `wfΣ hInj hNorm hCompare`, new `wfΣ hInj hNorm hCompare hUp`.
+- Section contexts gaining `hUp` after the comparison injectivity:
+  `pcuic-typechecker/PCUICSafeConversionElChains.v` (section `ElChains`,
+  second context), `PCUICRaiseInterpolation.v`, `PCUICRaiseLift.v`,
+  `PCUICConversionCongruence.v` (squashed), `PCUICConstructorComparison.v`,
+  `nested-checker/PCUICNestedPositivityMovableRanks.v`,
+  `PCUICNestedPositivityMovableWalkRanks.v`.
+
+No root of `roots.txt` has been reached by the build yet, so the list of
+roots old/new is NOT established: each root will gain exactly the
+hypothesis `UpInjectivity Σ` (as a section hypothesis or an argument),
+and that list has to be completed when the safechecker builds.
+
+### 200.3 (open) the comparison view at a stuck match of a covariant block
+
+First failing file: `pcuic-typechecker/PCUICSafeConversionView.v`, first
+error at line 5152 (`case_parameters_of_agreement`). 31 of the 272
+safechecker files compile; everything else depends on the view.
+
+The view decides a pair of stuck matches by comparing, in order, the
+parameters and indices by `conv_ctx_inst` along the telescope at the left
+instance, the scrutinees, the return types and the branches, and it
+justifies each refusal by a lemma that reads the component back from
+`declarative_neutral_agree`:
+
+    case_parameters_of_agreement :
+      ∥ declarative_neutral_agree Σ Γ (tCase ci p c brs) (tCase ci p' c' brs') ∥ ->
+      ∥ conv_ctx_inst typed_conv Γ (pparams p ++ pindices p)
+          (pparams p' ++ pindices p') (List.rev (ind_telescope md id (puinst p))) ∥
+
+Since notes 186.20, 194 and 198 the agreement `dna_case` carries
+`chain_predicate`, whose argument component is
+
+    case_args_cmp Σ Γ ind mdecl idecl u u' args args' ptel :=
+      match ind_cov ind mdecl idecl with
+      | Some _ => ind_args_chain Σ Γ mdecl idecl u u' args args'
+      | None => conv_ctx_inst .. Γ args args' ptel
+      end
+
+and whose instance component is `case_instance_cmp` (variance comparison
+at `ind_cov = Some v`). So at a block with `ind_cov = Some v` the lemma
+above is FALSE as stated: two convertible stuck matches may have
+parameters that are only related entry by entry through lift cores
+(the pcuic witness is the family of notes 194 and 198: a match on `x`
+at `I@{u} A` against the match on the same `x` seen at `I@{u'} (A raised)`,
+which `case_cov_comparison_sound` converts). The checker refusal
+`no (case_parameters_of_agreement ..)` is then unjustified, and the
+positive answer `case_node_conversion` is too strong a requirement.
+
+The same reading is used by `case_scrutinee_of_agreement`,
+`case_return_chain_of_agreement`, `case_returns_of_agreement`,
+`case_branches_of_agreement` (these only need the new arity of
+`chain_predicate`, mechanical), by the decision procedures of the view
+(33 uses), by `neutral_metadata_agree`, by
+`template-cumulativity-checker/TemplateConversionSplitValues.v` and
+`TemplateConversionSplitNeutrals.v` (`template_split_case_operation`).
+
+Two ways out, NOT decided here because both touch what the checker
+roots say:
+
+(a) Port the checker: at `ind_cov = Some v` compare the instances by
+    variance, decide `ind_args_chain` on parameters and indices (the
+    entry walk already exists for inductive nodes:
+    `PCUICSafeConversionElChains.ind_nodes_args_chain`), compare the
+    return types as chains at a common raised sort and the branches in
+    the left branch context, and conclude by the pcuic
+    `case_cov_comparison_sound`. Roots keep their text and gain only
+    `UpInjectivity Σ`. This is the intended reading of notes 186.20, 194
+    and 198; it is a redesign of the case clause in four decision
+    procedures of the view and in the Template split checker.
+(b) Declare a stuck match at a block with `ind_cov = Some v`
+    unsupported (the view answers `None`, as it already does in
+    `lift_eliminator_frame_step` when `ind_cov = None`). This is short,
+    but the completeness and totality roots (`conv_complete`,
+    `isconv_template_split_total`, the `Untyped*Completeness` roots)
+    would no longer cover such matches: a checker root would WEAKEN.
+    Stopped on that condition.
+
+Also not ported in the view (same file, found on the way): the head
+stepper implements `dn_step_upI`, `dn_upI_construct` and `dn_upI_upI`
+(new `upI_value_step`), but not `dn_upI_refl` (needs a whnf derivation of
+the body), `dn_upI_case`, nor the value form `dn_whnf_upI`. The
+leftovers of notes 175.6 (`template_trans_constructor_inv` and its 12
+callers) and 167.8 (second mask list) were not reached.
+
+### 200.4 Branches and commits that do not build on their own
+
+`cumulative-phase2` was NOT fast-forwarded: the local branch is at
+`0ca5d4e76`, which is not an ancestor of `cumulative-phase2-wip` (it
+carries 5 rebased commits of its own over the merge base `16f845fa2`).
+Moving it would be a forced reset, which was not asked.
+
+On `cumulative-phase2-wip`, pcuic builds at `feb9bf2b8` and after; the
+commits titled HANDOFF or WIP before it do not (`aa056b638`,
+`e4b77e083`, `71bc389d2`, `088d788b5`, `308ea5f1d`, `b7b259c36`,
+`0619c8224`, `93e05072f`, `19bf1b77a`, `0842beef3`, `654327c11`,
+`1ff3e4c4b`, `bd30d2676`, `38f5cc94b`, `8d0e97b00`, `caf935244`,
+`4f1ac913b`, `2bc6f344a`). The safechecker builds at none of them.

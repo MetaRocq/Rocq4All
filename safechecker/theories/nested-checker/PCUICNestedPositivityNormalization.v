@@ -31,7 +31,7 @@ Local Open Scope type_scope.
 Section Rank.
 Context {cf:checker_flags} {gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc:PCUICGuardSpecification.GuardCheckerCorrect}
  {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)(hNorm:C.DeepNormalizationIn Σ)
- (hCompare:DeclarativeComparisonInjectivity Σ).
+ (hCompare:DeclarativeComparisonInjectivity Σ)(hUp:PCUICUpInjectivityStatement.UpInjectivity Σ).
 Lemma nested_normal_reduct Γ t u n A nA s
  (cert:C.deep_normal Σ Γ t n A nA s)(step:positivity_step Σ Γ t u) :
  C.deep_normal Σ Γ u n A nA s.
@@ -183,7 +183,7 @@ Set Default Goal Selector "!".
 Section Normalization.
 Context {cf:checker_flags} {gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc:PCUICGuardSpecification.GuardCheckerCorrect}
  {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)(hNorm:C.DeepNormalizationIn Σ)
- (hCompare:DeclarativeComparisonInjectivity Σ).
+ (hCompare:DeclarativeComparisonInjectivity Σ)(hUp:PCUICUpInjectivityStatement.UpInjectivity Σ).
 Lemma nested_lambda_domain_rank Γ na sa sb A B b na' sa' sb' A' B' s nA
  (typed:typing Σ Γ (tLambda na sa sb A B b) (tProd na' sa' sb' A' B'))
  (sorted:typing Σ Γ (tProd na' sa' sb' A' B') (tSort s))
@@ -200,7 +200,7 @@ Proof.
  pose proof(type_Sort Σ Γ sa (typing_wf_local dom_typed) (typing_wf_sort wfΣ dom_typed)) as dom_sorted.
  destruct(@C.deep_type_normalization_in _ _ Σ hNorm _ _ _ _ dom_typed dom_sorted) as [nS [n norm]].
  exists n,nS. split; [exact norm|].
- exact(nested_positive_chain_core_size wfΣ hInj hNorm hCompare Γ A A' n nA sa sa'
+ exact(nested_positive_chain_core_size wfΣ hInj hNorm hCompare hUp Γ A A' n nA sa sa'
    (PCUICNormalComplete.deep_normal_sort_type wfΣ norm) normal domains).
 Qed.
 
@@ -236,7 +236,7 @@ Proof.
    as[nSort[nProd principal_normal]].
  pose proof(PCUICNormalComplete.deep_normal_sort_type wfΣ principal_normal)as product_normal.
  assert(size:nested_positive_size nT=nested_positive_size nProd).
- { exact(nested_positive_chain_core_size wfΣ hInj hNorm hCompare Γ _ _ nT nProd _ _ normal product_normal types). }
+ { exact(nested_positive_chain_core_size wfΣ hInj hNorm hCompare hUp Γ _ _ nT nProd _ _ normal product_normal types). }
  pose proof(PCUICNormalComplete.chain_sort_indices wfΣ hNorm hInj types sorted principal_sorted) as relevance.
  assert(proof_sort:sb=sSProp) by (destruct sa,sb;cbv [Sort.sort_of_product Sort.sort_of_product_ Sort.sup_ relevance_of_sort] in relevance;first[reflexivity|discriminate|idtac relevance;fail]).
  subst sb.
@@ -368,7 +368,7 @@ Proof.
  pose proof(type_Sort Σ Γ s (typing_wf_local A_typed) (typing_wf_sort wfΣ A_typed)) as A_sorted.
  destruct(@C.deep_type_normalization_in _ _ Σ hNorm _ _ _ _ A_typed A_sorted) as [nS [m normal]].
  exists m,nS. split; [exact normal|].
- exact(nested_positive_chain_core_size wfΣ hInj hNorm hCompare Γ A (tUp s s' A) m n s R
+ exact(nested_positive_chain_core_size wfΣ hInj hNorm hCompare hUp Γ A (tUp s s' A) m n s R
    (PCUICNormalComplete.deep_normal_sort_type wfΣ normal) up_type
    (chain_raise A_typed wf_target order (chain_nil _ _ _))).
 Qed.
@@ -378,7 +378,7 @@ Lemma nested_normal_core_conv Γ t u n A nA s m B mB s' T0
  (one:C.deep_normal Σ Γ t n A nA s)(two:C.deep_normal Σ Γ u m B mB s')
  (conv:convSpec0 typing Σ Γ t u T0) : nested_positive_size n=nested_positive_size m.
 Proof.
- destruct(joint_comparison_induction wfΣ hNorm hInj hCompare(S(nf_size n))) as [_ [terms _]].
+ destruct(joint_comparison_induction wfΣ hNorm hInj hUp hCompare(S(nf_size n))) as [_ [terms _]].
  apply(nested_positive_nf_eqb_core_size Σ).
  exact(terms n ltac:(lia) Γ Γ t u A B m nA mB s s' T0
    (normal_ctx_bridge_refl(typing_wf_local(C.deep_normal_soundness Σ _ _ _ _ _ _ one))) one two conv).
@@ -1368,7 +1368,8 @@ Set Default Goal Selector "!".
 Section HigherOrder.
 Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}{gcc:GuardCheckerCorrect}
  {Σ:global_env_ext}(valid:wf Σ)(injectivity:DeepTypeCtorInjStatement Σ)
- (normalization:C.DeepNormalizationIn Σ)(comparison:DeclarativeComparisonInjectivity Σ).
+ (normalization:C.DeepNormalizationIn Σ)(comparison:DeclarativeComparisonInjectivity Σ)
+ (up:PCUICUpInjectivityStatement.UpInjectivity Σ).
 Lemma nested_normal_rank_retype Γ f n T nT s U
  (normal:C.deep_normal Σ Γ f n T nT s)(typed:typing Σ Γ f U):
  ∑ m nU su, C.deep_normal Σ Γ f m U nU su * (nested_positive_size m=nested_positive_size n).
@@ -1379,7 +1380,7 @@ Proof.
  exists m,nU,su. split;[exact retyped|].
  pose proof(C.deep_normal_soundness Σ _ _ _ _ _ _ normal)as original.
  pose proof(C.deep_type_has_type Σ _ _ _ _(C.deep_normal_boundary Σ _ _ _ _ _ _ normal))as original_sorted.
- destruct(joint_comparison_induction valid normalization injectivity comparison(S(nf_size n)))
+ destruct(joint_comparison_induction valid normalization injectivity up comparison(S(nf_size n)))
    as[_[terms _]].
  symmetry. apply(nested_positive_nf_eqb_core_size Σ).
  exact(terms n ltac:(lia) Γ Γ f f T U m nT nU s su T

@@ -176,8 +176,9 @@ Definition shallow_case_step Γ ci p brs c c' (h : shallow_step Γ c c') :
 Proof.
   destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
   destruct id.(ind_relevance) eqn:relevant; [|exact None].
+  destruct (upI_at ci.(ci_ind) c) eqn:noup; [exact None|].
   unshelve refine (Some {| shallow_derivation :=
-      dn_step_case Σ Γ ci p c c' brs md id _ relevant h.(shallow_derivation);
+      dn_step_case Σ Γ ci p c c' brs md id _ relevant noup h.(shallow_derivation);
     shallow_elementary := h.(shallow_elementary) |}).
   apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
@@ -974,7 +975,7 @@ Proof.
   rewrite !eqb_refl in failed. discriminate.
 Qed.
 
-Context (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+Context (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 
 (** Product injectivity for the domains at equal domain sorts: the
     domains are related by a [Chain] (TO_REVIEW 1.12, note 37), which is a
@@ -986,11 +987,11 @@ Lemma prod_domains_conversion_inverse {Γ na na' sA sA' sB sB' A A' B B' T}
     (converted : ∥ convSpec0 typing Σ Γ
       (tProd na sA sB A B) (tProd na' sA' sB' A' B') T ∥) :
     ∥ convSpec0 typing Σ Γ  A A' (tSort sA) ∥.
-Proof.
+Proof. destruct hUp as [hup_].
   pose proof (fst (prod_components_conversion_inverse wfΣ hInj ht hu converted)) as [domains].
   pose proof (prod_domain wfΣ ht) as [hA]. pose proof (prod_domain wfΣ hu) as [hA'].
   destruct wfΣ as [w], hInj as [inj], hNorm as [normalizes], hComparison as [comparison].
-  exact (sq (chain_conversion_at_sort w normalizes inj comparison domains hA hA'
+  exact (sq (chain_conversion_at_sort w normalizes inj hup_ comparison domains hA hA'
     (proj2 (normal_sort_eqb_spec _ _ _) sortsA))).
 Qed.
 
@@ -1012,12 +1013,12 @@ Lemma prod_codomains_conversion_inverse {Γ na na' sA sA' sB sB' A A' B B' T}
     (converted : ∥ convSpec0 typing Σ Γ
       (tProd na sA sB A B) (tProd na' sA' sB' A' B') T ∥) :
     ∥ convSpec0 typing Σ (Γ ,, vass na sA A)  B B' (tSort sB) ∥.
-Proof.
+Proof. destruct hUp as [hup_].
   pose proof (fst (prod_components_conversion_inverse wfΣ hInj ht hu converted)) as [domains].
   destruct wfΣ as [w], hInj as [inj], hNorm as [normalizes], hComparison as [comparison],
     ht as [ht], hu as [hu], converted as [converted].
   apply sq.
-  pose proof (happ := joint_steps_certified_neutral_app w normalizes inj comparison).
+  pose proof (happ := joint_steps_certified_neutral_app w normalizes inj hup_ comparison).
   pose proof (left := inversion_tProd ht).
   pose proof (right := inversion_tProd hu).
   pose proof (principal := type_Prod Σ Γ na A B sA sB left.1 left.2).
@@ -1052,7 +1053,7 @@ Proof.
       (proj2 (normal_sort_eqb_spec _ _ _) sortsB) codomains_el).
   pose proof (bridge := normal_ctx_bridge_vass_chain w (normal_ctx_bridge_refl (typing_wf_local ht))
     (typing_wf_local left.2) (typing_wf_local right.2) domains).
-  exact ((normal_derivation_comparison_sound w normalizes inj _ hB).1 _ _ _ _ _ _ _ bridge hB hB' codomains).
+  exact ((normal_derivation_comparison_sound w normalizes inj hup_ _ hB).1 _ _ _ _ _ _ _ bridge hB hB' codomains).
 Qed.
 
 Lemma certified_weak_head_accessible_sq {Γ t A s}
@@ -1709,7 +1710,7 @@ Proof.
     pose proof (hsort := (branch_body_typing hjudge).2.1).
     pose proof (hcontext := (branch_body_typing hjudge).2.2).
     destruct (compare n cdecl ctors br brs br' covered hbody
-      (branch_body_moved_dep wfΣ hInj hNorm hComparison einst esorts hdecl ht hu indices returns
+      (branch_body_moved_dep wfΣ hInj hNorm hComparison hUp einst esorts hdecl ht hu indices returns
         hjudge (all2i_head_squash hright).1
         (branch_body_typing (all2i_head_squash hright).1).1)
       hsort) as [bodies|e no].
@@ -2205,6 +2206,33 @@ Proof.
     subst ind. exact (dn_proj Σ Γ p inst pars s args inst' arg selected instances).
 Defined.
 
+(** The steps of a covariant coercion over a constructor or over another
+    coercion ([dn_upI_construct], [dn_upI_upI]; TO_REVIEW note 180). They are
+    read off the syntax of the body. *)
+Definition upI_value_step Γ i u u' args (b : term) :
+    option ({ r : term & normal_derivation Σ (nj_step Γ (tUpI i u u' args b) r) }).
+Proof.
+  refine (match b as b0 return
+      option ({ r : term & normal_derivation Σ (nj_step Γ (tUpI i u u' args b0) r) }) with
+    | tConstruct j k u0 cargs => _
+    | tUpI j u0 u1 cargs0 t => _
+    | _ => None
+    end).
+  - destruct (eq_dec j i) as [family|]; [|exact None]. subst j.
+    destruct (eq_dec u0 u) as [same|]; [|exact None]. subst u0.
+    destruct (lookup_constructor Σ i k) as [[[md id] cd]|] eqn:lookup; [|exact None].
+    destruct (ind_cov i md id) as [cv|] eqn:hcov; [|exact None].
+    destruct (le_dec md.(ind_npars) #|cargs|) as [hle|]; [|exact None].
+    refine (Some (existT _ _ (dn_upI_construct Σ Γ i k u u' args cargs md id cd cv _ hcov hle))).
+    apply declared_constructor_from_gen. now apply lookup_constructor_declared_gen.
+  - destruct (eq_dec j i) as [family|]; [|exact None]. subst j.
+    destruct (eq_dec u1 u) as [same|]; [|exact None]. subst u1.
+    destruct (lookup_inductive Σ i) as [[md id]|] eqn:lookup; [|exact None].
+    destruct (ind_var i md id) as [cv|] eqn:hv; [|exact None].
+    refine (Some (existT _ _ (dn_upI_upI Σ Γ i u0 u u' cargs0 args t md id cv _ hv))).
+    apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+Defined.
+
 Definition lift_eliminator_frame_step Γ (frame : shallow_frame) {t u}
     (step : normal_derivation Σ (nj_step Γ t u)) :
     option (normal_derivation Σ (nj_step Γ (plug_frame frame t) (plug_frame frame u))).
@@ -2214,7 +2242,8 @@ Proof.
   - exact (Some (dn_step_proj Σ Γ p inst pars s t u step)).
   - destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
     destruct id.(ind_relevance) eqn:relevance; [|exact None].
-    refine (Some (dn_step_case Σ Γ ci p t u brs md id _ relevance step)).
+    destruct (upI_at ci.(ci_ind) t) eqn:noup; [exact None|].
+    refine (Some (dn_step_case Σ Γ ci p t u brs md id _ relevance noup step)).
     apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
@@ -2441,8 +2470,10 @@ Proof.
         end.
       * (* under a covariant coercion (TO_REVIEW note 175) *)
         lazymatch goal with |- computational_head_step_result _ (tUpI ?i ?u ?u' ?args ?b) =>
-          destruct (later b ltac:(cbn; lia)) as [[b' step]|]; [|exact None];
-          exact (Some (existT _ _ (dn_step_upI Σ Γ i u u' args b b' step)))
+          destruct (upI_stuck_body b) eqn:stuck;
+          [destruct (later b ltac:(cbn; lia)) as [[b' step]|]; [|exact None];
+           exact (Some (existT _ _ (dn_step_upI Σ Γ i u u' args b b' stuck step)))|];
+          exact (upI_value_step Γ i u u' args b)
         end.
 Defined.
 
@@ -2460,9 +2491,9 @@ Definition computational_head_certificate {Γ t u A}
     ∥ typing Σ Γ u A * convSpec0 typing Σ Γ  t u A ∥.
 Proof.
   split.
-  - sq. exact (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hHeads step A typed).
-  - destruct wfΣ as [w], hNorm as [norm], hInj as [inj], hHeads as [quot], typed as [typed]. apply sq.
-    exact (ComputationalCertification.computation_step_sound w norm inj quot step typed).
+  - sq. exact (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComparison hUp step A typed).
+  - destruct wfΣ as [w], hNorm as [norm], hInj as [inj], hComparison as [quot], hUp as [hup_], typed as [typed]. apply sq.
+    exact (ComputationalCertification.computation_step_sound w norm inj quot hup_ step typed).
 Defined.
 
 (** The instance of a constructor against the instance of the node it is
@@ -2757,7 +2788,7 @@ Definition retained_neutral_head_typed {Γ A} t (typed : ∥ typing Σ Γ t A �
 Proof.
   refine (option_map (fun head => _) (retained_neutral_head Γ t)).
   sq. exact (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj hHeads head A typed).
+    wfΣ hNorm hInj hComparison hUp head A typed).
 Defined.
 
 Definition computational_fix_head Γ (t : term) : option (∥ whne Σ Γ t ∥).
@@ -2790,7 +2821,7 @@ Definition retained_fix_head_typed {Γ A} t (typed : ∥ typing Σ Γ t A ∥) :
     option (∥ C.whne Σ Γ t ∥).
 Proof.
   refine (option_map (fun head => _) (computational_fix_head Γ t)).
-  sq. exact (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hHeads head A typed).
+  sq. exact (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComparison hUp head A typed).
 Defined.
 
 Definition retained_cofix_head Γ t : option (∥ C.whnf Σ Γ t ∥).
@@ -4573,7 +4604,7 @@ Lemma distinct_constructors_refuted {Γ ind left_ind right_ind k k' inst inst' a
     (hAs : ∥ typing Σ Γ (tInd ind result_inst params) (tSort s) ∥) :
   ∥ convSpec0 typing Σ Γ  (tConstruct left_ind k inst args)
     (tConstruct right_ind k' inst' args') (tInd ind result_inst params) ∥ -> False.
-Proof.
+Proof. destruct hUp as [hup_].
   subst left_ind right_ind. intro converted.
   (* the section assumptions are copied rather than destructed: the shape
      lemma below is itself stated under them *)
@@ -4590,7 +4621,7 @@ Proof.
   destruct (@C.deep_type_normalization_in cf gc Σ normalizes Γ (tConstruct ind k' inst' args')
     (tInd ind result_inst params) s typedr sorted) as [mA [m hm]].
   pose proof ((certified_normal_comparison_iff_from_injectivity wellformed normalizes
-    injective headInjectivity hn hm).2 converted) as equal.
+    injective headInjectivity hup_ hn hm).2 converted) as equal.
   destruct (construct_normal_form_shape Γ (tConstruct ind k inst args) ind k inst args
     md id cd result_inst params s n nA declared nonrecord hn nonproof
     (sq (C.dn_red_refl Σ Γ (tConstruct ind k inst args)))) as [nu [nargs ->]].
@@ -5017,7 +5048,7 @@ Lemma neutral_app_components {Γ na na' sa sa' sb sb' A A' B B' f g a b T}
    ∥ Chain Σ (Γ ,, vass na sa A) B B' ∥) *
   (∥ convSpec0 typing Σ Γ  f g (tProd na sa sb A B) ∥ *
    ∥ convSpec0 typing Σ Γ  a b A ∥).
-Proof.
+Proof. destruct hUp as [hup_].
   pose proof hComparison as injective. destruct injective as [injective].
   destruct neutral as [neutral]. destruct neutral' as [neutral'].
   destruct converted as [converted].
@@ -5031,7 +5062,7 @@ Proof.
   depelim agreement. refine ((sq _, sq _), (sq _, sq _)); try assumption.
   (* the agreement relates the domains up to lifts; at equal domain sorts the
      chain is a conversion *)
-  eapply (chain_conversion_at_sort w normalizes inj injective); try eassumption.
+  eapply (chain_conversion_at_sort w normalizes inj hup_ injective); try eassumption.
   exact (proj2 (normal_sort_eqb_spec _ _ _) sortsA).
 Qed.
 
