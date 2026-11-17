@@ -22637,3 +22637,69 @@ after this series, because the roots live in files that this series
 breaks and does not repair (list in 197.5). When they are repaired,
 each root that reaches `deep_normal_comparison_sound` gains
 `UpInjectivity Σ` and must be listed here old/new.
+
+### 197.5 What builds and what is broken after the form change [checked by a keep-going build of pcuic, 2026-11-17]
+
+Builds: everything up to PCUICNormalSoundVariance.vo, and beyond it
+PCUICNormalStructuralComplete, PCUICNormalComplete,
+PCUICNormalAppInjectivity, PCUICNormalCongruenceComplete, after these
+repairs (all internal):
+
+- `structural_type_comparison_iff` (PCUICNormalStructuralComplete.v) and
+  `structural_neutral_type_comparison_iff` (PCUICNormalAppInjectivity.v)
+  gain a first argument `(hUp : UpInjectivity Σ)`. Neither has a user.
+- `neutral_case_relevant_property`, `neutral_case_empty_property`,
+  `neutral_case_irrel_property` (PCUICNormalComplete.v). OLD: the form is
+  `nfCase .. p.(psort) (normal_instance p.(puinst)) nparams ..` with
+  `nparams ..` existential. NEW: the instance form `ni` is existential
+  as well (`∑ ni nparams ..., n = nfCase .. p.(psort) ni nparams ..`);
+  the inversions say what it is.
+- The uniqueness proofs of stuck match forms
+  (`neutral_case_relevant_unique`, `_empty_unique`, `_irrel_unique`,
+  the three case clauses of the determinism induction in
+  PCUICNormalComplete.v, `neutral_case_reduction_congruence_comparison`
+  in PCUICNormalCongruenceComplete.v) keep their statements; they now
+  go through `nf_eqb_case_dropped`, `nf_eqb_case_ctx_form`,
+  `nf_eqb_case_branches_form`.
+
+Broken, first error of each file that was reached (the other files are
+blocked behind these two):
+
+- PCUICNormalCaseComplete.v line 70 (`subst n m`: the shape lemma has
+  one more existential). Beyond the first lemma the file states its
+  lemmas on the explicit form
+  `nfCase .. (normal_instance p.(puinst)) np nctx nret nfNil nc nfNil`
+  (lines 150 to 290 and after), so these statements must be restated on
+  the masked forms; this is the completeness work of 186.21, not a
+  mechanical change.
+- PCUICNormalComparisonSteps.v line 4104 (same first error; the case
+  steps at 4100 to 4480 compare two matches with different predicates
+  and need the same restatement).
+
+Not reached by the build (blocked): PCUICNormalComparisonInduction,
+PCUICNormalComparisonEquivalence, PCUICNormalCoreSize,
+PCUICComputationalNormalComparison,
+PCUICComputationalNormalCertification, PCUICCovariantPush,
+PCUICCovariantCasePush, PCUICHeaderMove, PCUICRaiseJoin,
+PCUICErasureNormalDeterminism (which already failed at line 5620 before
+this series), PCUICErasureMismatch, PCUICFixArgumentRelevance,
+PCUICAbstractPositivityTests, and the safechecker. Of these, the ones
+that call `normal_derivation_comparison_sound` or
+`deep_normal_comparison_sound` and must pass `UpInjectivity` are
+PCUICNormalComparisonEquivalence, PCUICNormalComparisonInduction,
+PCUICNormalComparisonSteps, PCUICCovariantPush,
+PCUICComputationalNormalComparison, PCUICErasureNormalDeterminism, and
+in the safechecker TemplateConversionComparisonRanks,
+PCUICCertifiedNormalComputation, UntypedFixCompleteness,
+UntypedGlobalCompleteness, UntypedMovableConstructors,
+UntypedNeutralCompleteness, PCUICSafeConversion,
+PCUICSafeConversionView, PCUICSafeConversionElChains.
+
+(open) One of these needs a look before the mechanical threading:
+PCUICCovariantPush.v calls the soundness theorem, and `UpInjectivity`
+is proved from files of the same family (PCUICUpInjectivity*). I did
+not check whether the proof of `UpInjectivity` itself, or a lemma that
+PCUICCaseCovSound.v uses, depends on PCUICCovariantPush.v; if it does,
+passing `hUp` there is fine (it is an assumption, not a proved
+theorem), but no proof of `UpInjectivity` may then go through that
+file.

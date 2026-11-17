@@ -135,16 +135,18 @@ Lemma neutral_case_reduction_congruence_comparison
 Proof.
   intros declared relevant scrutineeComplete branchAgreement left right.
   destruct (normal_derivation_neutral_case_relevant wfΣ _ left _ _ declared relevant)
-    as (np & nctx & nret & nbs & nc & shape). subst n.
+    as (ni & np & nctx & nret & nbs & nc & shape). subst n.
   destruct (normal_derivation_neutral_case_relevant wfΣ _ right _ _ declared relevant)
-    as (mp & mctx & mret & mbs & mc & shape'). subst m.
+    as (mi & mp & mctx & mret & mbs & mc & shape'). subst m.
   destruct (normal_derivation_neutral_case_inv wfΣ declared relevant left)
     as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 & ?s_nTc0 &
-      node0 & _ & _ & _ & _ & _ & declared0 & _ & _ & _ & branchTyping0 &
+      np0 & ncx0 & nb0 &
+      node0 & _ & _ & _ & _ & eu0 & ep0 & ec0 & eb0 & declared0 & _ & _ & _ & branchTyping0 &
       args0 & context0 & return0 & branches0 & scrutinee0 & _ & _ & _).
   destruct (normal_derivation_neutral_case_inv wfΣ declared relevant right)
     as (ci2 & p2 & c2 & brs2 & md2 & id2 & si2 & sI2 & nI2 & Tc2 & nTc2 & ?s_nTc2 &
-      node2 & _ & _ & _ & _ & _ & declared2 & _ & _ & _ & _ &
+      np2 & ncx2 & nb2 &
+      node2 & _ & _ & _ & _ & eu2 & ep2 & ec2 & eb2 & declared2 & _ & _ & _ & _ &
       args2 & context2 & return2 & branches2 & scrutinee2 & _ & _ & _).
   noconf node0. noconf node2.
   pose proof declared as decl. pose proof declared0 as decl0.
@@ -152,6 +154,7 @@ Proof.
   unshelve eapply declared_inductive_to_gen in decl, decl0, decl2; tea.
   destruct (declared_inductive_inj decl decl0) as [<- <-].
   destruct (declared_inductive_inj decl decl2) as [<- <-].
+  subst ni mi np mp nctx mctx nbs mbs.
   pose (typeUnique := fun Γ A n m s s'
     (l : deep_type Σ Γ A n s) (r : deep_type Σ Γ A m s') =>
     (deep_type_unique wfΣ hNorm hInj l r).1).
@@ -162,7 +165,7 @@ Proof.
   pose proof (context_unique_of_type_term_unique typeUnique termUnique
     _ _ _ _ context0 context2) as ectx.
   pose proof (deep_type_unique wfΣ hNorm hInj return0 return2).1 as eret.
-  assert (ebs : normal_form_eqb Σ nbs mbs = true).
+  assert (ebs : normal_form_eqb Σ nb0 nb2 = true).
   { eapply branches_reduction_congruence_comparison;
       [|exact branchAgreement|exact branches0|exact branches2].
     destruct branchTyping0 as [_ branchesTyped].
@@ -171,9 +174,11 @@ Proof.
   pose proof (scrutineeComplete _ _ _ _ _ _ scrutinee0 scrutinee2) as ec.
   cbn [nf_eqb_gen list_el_gen].
   now rw !eqb_refl ?normal_sort_eqb_refl
-    (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx
+    (normal_form_eqb_refl _ (case_header_form _ _ _ p.(puinst)))
+    (nf_eqb_case_dropped _ _ _ _ _ _ ep) (nf_eqb_case_ctx_form _ _ _ _ _ _ ectx)
     (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _))
-    (branches_el_gen_of_eqb _ _ _ _ _ ebs (normal_sort_eqb_refl _ _)) ec.
+    (branches_el_gen_of_eqb _ _ _ _ _ (nf_eqb_case_branches_form _ _ _ _ _ _ ebs)
+       (normal_sort_eqb_refl _ _)) ec.
 Qed.
 
 Theorem neutral_reduction_congruence_comparison

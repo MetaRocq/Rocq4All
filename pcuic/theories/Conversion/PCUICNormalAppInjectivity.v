@@ -19,6 +19,8 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From Stdlib Require Import ssreflect ssrbool.
 
+From MetaRocq.PCUIC.Conversion Require Import PCUICUpInjectivityStatement.
+
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
@@ -694,6 +696,7 @@ Proof.
 Qed.
 
 Corollary structural_neutral_type_comparison_iff
+    (hUp : UpInjectivity Σ)
     (injective : DeclarativeNeutralInjectivity Σ)
     {Γ A B n m S S'} :
   structural_neutral_form n ->
@@ -703,7 +706,7 @@ Corollary structural_neutral_type_comparison_iff
 Proof.
   intros shape left right. split.
   - intro equal.
-    exact ((normal_derivation_comparison_sound wfΣ hNorm hInj _ left).1
+    exact ((normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ left).1
       Γ Γ A B m S S'
       (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ left)))
       left right equal).
