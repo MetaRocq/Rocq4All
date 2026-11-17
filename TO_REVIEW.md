@@ -22216,3 +22216,98 @@ failure of PCUICErasureNormalDeterminism.v at line 5620]:
 
 Order of work: Step 1 (194.3), then (a) to (d) with O2 and O6 first,
 since they decide whether (d) is provable as stated.
+
+## 195. Soundness of the N1 stuck match forms: the proof reduced to two bridges (open, 2026-11-17)
+
+Status: Step 2 of note 194 is NOT done. Nothing of the forms is
+implemented; no statement changed. This note records what was checked
+on the statements and what is still to prove. Tags: [checked] read on
+the statement or definition in the tree, [reasoned] argued on paper,
+[conjecture] not examined.
+
+### 195.1 O6 of note 194.4 is settled: one type for the two matches [checked + reasoned]
+
+`header_move_any_scrutinee` asks the two matches at the SAME type. The
+soundness predicate (`DeepNeutralContextComparisonAt`,
+PCUICNormalSound.v 489) gives the left match at `A` and the right one at
+`B` in a bridged context, and concludes at `A`. The tree has
+`chain_retype : Chain Σ Γ X Y -> Σ ;;; Γ |- t : X -> Σ ;;; Γ |- t : Y`
+(PCUICChainCollapse.v 174). So a Chain from `B` to `A` is enough, and it
+is obtained as follows [reasoned]: the two return types are related in
+the left predicate context (the induction hypothesis on `nret`, across
+the bridge of 195.2); substitute the left indices and scrutinee; then
+the right indices and scrutinee convert to the left ones, because every
+index entry of an `ind_cov` block is an `other_entry` (the test of
+`ind_cov_movable`), for which `entry_chain` is a conversion
+(`entry_chain_other`, `node_indices_conv`, PCUICErasedFieldRetyping.v
+1753, 1886), and the scrutinees convert by the induction hypothesis.
+The two predicate sorts need not be equal: as in the proof in the tree
+(PCUICNormalSound.v 7014 to 7140) both predicates are raised to the
+supremum by `lift_predicate`, and `conv_case_up` closes each side.
+
+### 195.2 O2 is reduced to two bridges, not proved
+
+The induction hypotheses on `nret` and on the branch bodies ask a
+`normal_ctx_bridge` between the left and right predicate contexts and
+between the left and right branch contexts. In the tree the first
+bridge comes from the comparison of the stored context forms
+(`deep_context_bridge`), which the N1 forms drop.
+
+What replaces it [reasoned]:
+
+1. Scrutinee first: its induction hypothesis gives `c ≡ c2`, so `c2`
+   has the two node types, and unicity of typing gives a Chain between
+   `tInd ind u (pars ++ idx)` and `tInd ind u' (pars' ++ idx')`.
+   `chain_ind_agree` (PCUICComputationalNormalSound.v 59) splits: equal
+   instances and convertible arguments, or `ind_var = Some v` with the
+   variance comparison and `ind_args_chain`. In the first case the proof
+   in the tree applies unchanged (convertible contexts, the congruence
+   `case_comparison_assembled`, no header move).
+2. In the second case the predicate contexts are NOT pointwise
+   convertible. The bridge is to be built from the identity substitution
+   of PCUICHeaderMoveJoin.v: `pred_ctx_ids` gives
+   `ids_sub Γ (predicate context of p) Π` as soon as `tRel 0` has, in
+   `Γ ,,, Π`, the node type of `p` over the index variables. With `Π`
+   the predicate context of the right match this typing is
+   `chain_retype` along a Chain of the two nodes over the index
+   variables, which `ind_nodes_chain_up` (PCUICUpInjectivity.v 418,
+   under `UpInjectivity`) gives from the variance comparison and an
+   `ind_args_chain` of `map (lift0 (S m)) pars ++ variables` against
+   the same with `pars'`.
+
+Still to prove (none known false):
+
+- B1 [conjecture]: `ind_args_chain Σ Γ md id u u' (pars ++ idx) (pars'
+  ++ idx')` gives, in `Γ ,,, Π`, `ind_args_chain` of the lifted
+  parameters followed by the index variables. The comparison lemma
+  `ind_chain_replace_indices` of PCUICCovariantCasePush.v states this
+  under the comparison injectivity assumption; no version without it
+  exists yet.
+- B2 [reasoned]: `ids_move_typing` and `ids_move_conv` move a judgment
+  from `Γ ,,, Φ` to `Γ ,,, Π` with no extension. `normal_ctx_transport`
+  (PCUICNormalSound.v 116) asks the move under every extension `Θ`.
+  The proof is the same weakening and substitution with `Θ` kept
+  (`subst_rels_lift_id` already has the depth argument); the context
+  `Θ` needs the same identity for contexts.
+- B3 [conjecture]: the branch contexts. The fields of a block with
+  `ind_var = Some v` satisfy `fields_ok`, so each field type at `(u,
+  pars)` should be Chain related to the one at `(u', pars')`, and the
+  bridge is then `normal_ctx_move_vass_chain` field by field. No lemma
+  of the tree states this for a whole field telescope;
+  `ctor_align_parts` (PCUICErasedFieldRetyping.v 1996) and
+  `case_up_branch_conv` (PCUICHeaderMoveJoin.v) are the nearest.
+
+### 195.3 Order of work for the next run
+
+1. B2, then B1, then the bridge of the predicate contexts; B3.
+2. The new file after PCUICHeaderMoveJoin with
+   `case_cov_comparison_sound` and its two variants, stated as in
+   194.2 (d).
+3. Only then the forms themselves (194.2 (a) to (c)), since changing
+   the conclusion of the three rules breaks every file after
+   PCUICDeepNormal.v until the soundness case, the completeness steps
+   and the determinism clauses are restated.
+
+No counterexample to the N1 forms or to their soundness was found. No
+typing or conversion rule needs a change. No root statement changed in
+this run, so no root has gained `UpInjectivity Σ` yet.
