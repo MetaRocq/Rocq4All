@@ -141,6 +141,7 @@ theories/Conversion/PCUICUpInjectivityIrrPush.v
 theories/Conversion/PCUICUpInjectivityCasePush.v
 theories/Conversion/PCUICHeaderMove.v
 theories/Conversion/PCUICHeaderMoveUp.v
+theories/Conversion/PCUICHeaderMoveJoin.v
 theories/Conversion/PCUICComputationalNormalSound.v
 theories/Conversion/PCUICComputationalReductionTyping.v
 theories/Conversion/PCUICComputationalNormalComparison.v
