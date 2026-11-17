@@ -19,6 +19,8 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertifi
   PCUICQuotReductRetyping
  PCUICComputationalNormalSound PCUICComputationalNormalComparison
  PCUICComputationalReductionTyping PCUICChainCollapse.
+From MetaRocq.PCUIC.Conversion Require PCUICUpInjectivityStatement PCUICUpInjectivityIrrPush
+  PCUICUpInjectivityCasePush.
 From Stdlib Require Import ssreflect ssrbool.
 (** Certification preserves both the term form and its recorded type form.
     Source typing and sorting are external premises of the computational
@@ -44,7 +46,8 @@ Local Open Scope type_scope.
 Section Certification.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ).
+  (hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ)
+  (upInj : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Let hHeads : DeclarativeNeutralInjectivity Σ := PCUICNormalComparisonInduction.comparison_neutral_injectivity hComp.
 Let hQuot : QuotReductRetyping Σ := quot_reduct_retyping wfΣ hNorm hInj hHeads.
 
@@ -148,7 +151,7 @@ Lemma computation_red_sound {Γ t u T} (hr : whred Σ Γ t u) :
   typing Σ Γ t T -> typing Σ Γ u T × convSpec0 typing Σ Γ  t u T.
 Proof.
   exact (comp_residuals_whred_sound wfΣ hNorm hInj hr
-    (normal_derivation_comp_residuals wfΣ hNorm hInj hComp hr)).
+    (normal_derivation_comp_residuals wfΣ hNorm hInj hComp upInj hr)).
 Qed.
 
 Lemma computation_step_sound {Γ t u T} (hr : whred1 Σ Γ t u) :
@@ -161,7 +164,7 @@ Lemma computation_type_red_sound {Γ A B s s0}
   typing Σ Γ B (tSort s0) × convSpec0 typing Σ Γ  A B (tSort s0).
 Proof.
   exact (comp_deep_red_type_conv wfΣ hNorm hInj hr
-    (normal_derivation_comp_residuals wfΣ hNorm hInj hComp hr)).
+    (normal_derivation_comp_residuals wfΣ hNorm hInj hComp upInj hr)).
 Qed.
 
 Lemma computation_term_red_sound {Γ t u A s T}
@@ -169,7 +172,7 @@ Lemma computation_term_red_sound {Γ t u A s T}
   typing Σ Γ t T -> typing Σ Γ u T × convSpec0 typing Σ Γ  t u T.
 Proof.
   exact (comp_deep_red_term_conv wfΣ hNorm hInj hr
-    (normal_derivation_comp_residuals wfΣ hNorm hInj hComp hr)).
+    (normal_derivation_comp_residuals wfΣ hNorm hInj hComp upInj hr)).
 Qed.
 
 Lemma certification_ind_args {Γ i u args md id T} :
@@ -308,12 +311,12 @@ Proof.
   pose (hp := dn_type_prod Σ Γ na sA sB A B S nA nB w r e hA hB).
   pose (hd := dn_type_red Σ Γ _ _ _ S
     (dn_red_type Σ Γ _ _ S (dn_red_refl Σ Γ _) (dn_whnf_prod Σ Γ na sA sB A B)) hp).
-  pose proof (normal_derivation_comp_comparison_sound wfΣ hNorm hInj hT) as hs.
+  pose proof (normal_derivation_comp_comparison_sound wfΣ hNorm hInj upInj hT) as hs.
   cbn [comp_comparison_property] in hs. destruct hs as [hs _].
   pose proof (t2' := typing_retype_sort_eqb wfΣ w e t2).
   pose proof (hs Γ Γ _ _ _ S S (normal_ctx_bridge_refl (typing_wf_local t1)) hT hd t1 t2' eq
-    (normal_derivation_comp_residuals wfΣ hNorm hInj hComp hT)
-    (normal_derivation_comp_residuals wfΣ hNorm hInj hComp hd)) as c.
+    (normal_derivation_comp_residuals wfΣ hNorm hInj hComp upInj hT)
+    (normal_derivation_comp_residuals wfΣ hNorm hInj hComp upInj hd)) as c.
   apply conv_Sym. exact (conversion_retype wfΣ (conv_Sym typing Σ Γ  _ _ _ c) t2).
 Qed.
 
@@ -967,17 +970,17 @@ Proof.
     assert (hl : #|firstn mdecl.(ind_npars) cargs| = mdecl.(ind_npars))
       by (rewrite length_firstn; lia);
     rewrite -(firstn_skipn mdecl.(ind_npars) cargs) in ht;
-    exact (PCUICCovariantPush.construct_push_typed wfΣ hNorm hInj hComp d hl ht)].
+    exact (PCUICUpInjectivityIrrPush.construct_push_typed_up wfΣ hNorm hInj upInj d hl ht)].
   all: try solve [intros T0 ht; destruct (PCUICAlphaAdmissible.inversion_tUpI ht)
       as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _);
     eapply C.dn_upI_refl; [exact ht
-      |exact (PCUICCovariantPush.upI_refl_typed_iota wfΣ hNorm hInj hComp d e ht)
+      |exact (ComputationalComparison.upI_refl_typed_iota_up wfΣ hNorm hInj d e ht)
       |eassumption|eassumption|exact (IHh _ hb)|eassumption]].
   all: try solve [intros T0 ht; eapply C.dn_upI_upI; [exact ht
-      |exact (PCUICCovariantPush.upI_upI_typed wfΣ hNorm hInj hComp d e ht)
+      |exact (PCUICUpInjectivityIrrPush.upI_upI_typed_up wfΣ hNorm hInj upInj d e ht)
       |eassumption|eassumption]].
   all: try solve [intros T0 ht; eapply C.dn_upI_case; [exact ht
-      |exact (PCUICCovariantCasePush.case_push_typed wfΣ hNorm hInj hComp d e0 ht)
+      |exact (PCUICUpInjectivityCasePush.case_push_typed_up wfΣ hNorm hInj upInj d e0 ht)
       |eassumption..]].
   all: try solve [intros T0 ht; destruct (PCUICAlphaAdmissible.inversion_tUpI ht)
       as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _);
@@ -997,10 +1000,11 @@ Theorem computational_normal_certification
     {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}
     {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-    (hInj : DeepTypeCtorInjStatement Σ) (hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) :
+    (hInj : DeepTypeCtorInjStatement Σ) (hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ)
+    (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) :
   ComputationalNormalCertification Σ.
 Proof.
   intros Γ t A n nA s ht hA hn.
   exact (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj hComp hn hA ht).
+    wfΣ hNorm hInj hComp hUp hn hA ht).
 Qed.

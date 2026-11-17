@@ -22846,3 +22846,68 @@ what the comparison below the bound consumes. The branch type forms are kept
 by `branches_no_ctx` and are compared as before, through the unicity of the
 type of the right body. No counterexample was found: completeness holds on
 the masked forms.
+
+### 198.4 The computational comparison on the masked forms; the hComp push files deleted
+
+The "(open)" point of 197.5 is resolved: there is no cycle.
+`PCUICCaseCovSound.v`, `PCUICHeaderMoveJoin.v` and the
+`PCUICUpInjectivity*.v` files import only `PCUICCovariantPushCore`,
+`PCUICCovariantCasePushCore` and `PCUICHeaderMoveCore`, never
+`PCUICCovariantPush.v`. One logical remark stays: the completeness
+induction (`joint_comparison_induction`) now takes `UpInjectivity Σ`, so a
+future proof of `UpInjectivity` cannot go through completeness, which is
+what the old `ind_args_chain_eqb` of `PCUICCovariantPush.v` did.
+
+Deleted, as dead once their four users call the hComp-free `_up` twins:
+`PCUICCovariantPush.v`, `PCUICCovariantCasePush.v`, `PCUICHeaderMove.v`.
+Their only users outside themselves were four calls in
+`PCUICComputationalNormalComparison.v` and
+`PCUICComputationalNormalCertification.v` (`construct_push_typed`,
+`upI_upI_typed`, `case_push_typed`, `upI_refl_typed_iota`), now
+`PCUICUpInjectivityIrrPush.construct_push_typed_up`,
+`PCUICUpInjectivityIrrPush.upI_upI_typed_up`,
+`PCUICUpInjectivityCasePush.case_push_typed_up`, and a local
+`upI_refl_typed_iota_up` (same text as the deleted lemma, no hComp).
+
+`PCUICComputationalNormalComparison.v`: the section gains
+`Context (upInj : UpInjectivity Σ)` after `hHeads`; lemmas using it take it
+after `hComp` (or after `hInj` when they do not use `hComp`).
+
+- `comp_neutral_case_inv`, `comp_neutral_case_empty_inv`,
+  `comp_neutral_case_irrel_inv`. Old: certificates on the stored
+  `nparams`, `nctx`, `nbs` and `ni = normal_instance puinst`. New:
+  existentials `nparams0 nctx0 [nbs0]` carrying the certificates, and
+  equations `ni = case_header_form ..`, `nparams = case_dropped ..
+  nparams0`, `nctx = case_ctx_form .. nctx0`, `nbs = case_branches_form ..
+  nbs0`. The empty and irrelevant ones also return the scrutinee
+  certificate `hc : deep_normal Σ Γ c nc (tInd ..) nI sSProp` and its
+  residual.
+- `comp_neutral_case_comparison`, `comp_neutral_case_empty_comparison`,
+  `comp_neutral_case_irrel_comparison`. Old conclusion:
+  `CompNeutralComparisonAt (nfCase ind npar rel pso (normal_instance ui)
+  nparams nctx nret nbs nc tests)`. New conclusion: the same with
+  `(case_header_form ind md id ui) (case_dropped ind md id nparams)
+  (case_ctx_form ind md id nctx) nret (case_branches_form ind md id nbs)`.
+  The empty and irrelevant ones gain the hypothesis
+  `CompNormalComparisonAt nc`, and the irrelevant one gains
+  `forall md id, declared_inductive Σ ind md id ->`. Reason: the old proofs
+  compared the two scrutinees by proof irrelevance after converting the two
+  `tInd` types from equal instances and convertible parameters, which a
+  covariant block no longer provides; at `ind_cov = Some v` the scrutinee
+  conversion now comes from the scrutinee's own comparison, and the match
+  conversion from `case_cov_comparison_sound`.
+- New: `comp_branches_bodies_sound`, `comp_branches_bodies_sound_no_ctx`,
+  `comp_branches_cov_comparison`, `comp_case_cov_core`.
+
+Theorems gaining `UpInjectivity Σ` (text otherwise unchanged):
+
+- `computational_normal_certification`
+  (`PCUICComputationalNormalCertification.v`): `(hUp : UpInjectivity Σ)`
+  after `hComp`.
+- `PCUICNormalComparisonEquivalence.v`: every section gains
+  `(hUp : UpInjectivity Σ)` after `hComp`; so do, when they use it,
+  `certified_normal_comparison_iff`, `normal_derivation_comparison_iff`
+  and the reduction, congruence and case equivalences of that file.
+  `certified_normal_comparison_iff_from_injectivity` and
+  `normal_derivation_comparison_iff_from_injectivity` gain
+  `(up : UpInjectivity Σ)` after `headInjectivity`.

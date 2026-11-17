@@ -131,17 +131,14 @@ theories/Conversion/PCUICErasedArgsChain.v
 theories/Conversion/PCUICTowerNormal.v
 theories/Conversion/PCUICErasedFieldRetyping.v
 theories/Conversion/PCUICCovariantPushCore.v
-theories/Conversion/PCUICCovariantPush.v
 theories/Conversion/PCUICUpNodesChain.v
 theories/Conversion/PCUICUpInjectivity.v
 theories/Conversion/PCUICArgsChainSym.v
 theories/Conversion/PCUICCovariantCasePushCore.v
-theories/Conversion/PCUICCovariantCasePush.v
 theories/Conversion/PCUICUpInjectivityPush.v
 theories/Conversion/PCUICUpInjectivityIrrPush.v
 theories/Conversion/PCUICUpInjectivityCasePush.v
 theories/Conversion/PCUICHeaderMoveCore.v
-theories/Conversion/PCUICHeaderMove.v
 theories/Conversion/PCUICHeaderMoveUp.v
 theories/Conversion/PCUICHeaderMoveJoin.v
 theories/Conversion/PCUICCaseCovSound.v

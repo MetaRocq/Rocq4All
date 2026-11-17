@@ -28,7 +28,8 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICErasedRaise.
 From MetaRocq.PCUIC.Conversion Require PCUICTowerNormal PCUICErasedArgsChain PCUICProductChains.
 From MetaRocq.PCUIC Require PCUICEraseAnnotations PCUICLiftTower.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate.
-From MetaRocq.PCUIC.Conversion Require PCUICNormalComparisonInduction PCUICCovariantPush PCUICCovariantCasePush.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalComparisonInduction PCUICCovariantPushCore
+  PCUICUpInjectivityStatement PCUICUpInjectivityPush PCUICUpInjectivityIrrPush PCUICUpInjectivityCasePush.
 From MetaRocq.PCUIC.Conversion Require PCUICDeepNormalDeterminism.
 From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
 From Stdlib Require Import ssreflect ssrbool.
@@ -46,6 +47,34 @@ Section Comparison.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
 Context (wfΣ : wf Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ).
 Let hHeads : DeclarativeNeutralInjectivity Σ := PCUICNormalComparisonInduction.comparison_neutral_injectivity hComp.
+
+Context (upInj : PCUICUpInjectivityStatement.UpInjectivity Σ).
+
+(** The identity coercion of [dn_upI_refl], at any covariant block: with a
+    movable variance by [upI_refl_typed_up], otherwise the instances are equal
+    and [upI_refl_typed_eq] applies (TO_REVIEW note 184). *)
+Lemma upI_refl_typed_iota_up {Γ i mdecl idecl u u' args t T} :
+  declared_inductive Σ i mdecl idecl ->
+  iota_instance_eqb Σ i mdecl idecl u u' = true ->
+  typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T.
+Proof.
+  intros hd e h.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (md0 & id0 & vc & s & hd0 & hc & _ & _ & hcov & _).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1].
+  subst md0 id0.
+  destruct (ind_var i mdecl idecl) as [v|] eqn:hv.
+  - assert (evc : v = vc).
+    { pose proof (ind_cov_variance _ _ _ _ hc) as ev. unfold ind_var in hv.
+      destruct (ind_movable i mdecl idecl); [|discriminate]. congruence. }
+    subst vc.
+    pose proof (hl := proj1 (cmp_universe_instance_cov_length _ _ _ _ hcov)).
+    exact (PCUICUpInjectivityPush.upI_refl_typed_up wfΣ hNorm hInj hd hv
+      (PCUICComputationalNormalSound.ComputationalSoundness.iota_instance_eqb_variance hc hl e) h).
+  - unfold iota_instance_eqb in e. rewrite hv in e.
+    exact (PCUICCovariantPushCore.upI_refl_typed_eq wfΣ hNorm hInj
+      (proj1 (normal_instance_eqb_spec _ _ _) e) h).
+Qed.
 Let hQuot : QuotReductRetyping Σ := quot_reduct_retyping wfΣ hNorm hInj hHeads.
 (** Neither residual premise of the reduction layer is assumed here.  The
     irrelevant iota guard is discharged by the same induction that proves
@@ -2454,6 +2483,203 @@ Proof.
       eTail hrestSound halphaL halphaR htyL htyR).
 Qed.
 
+(** What the masked branch forms of a covariant block keep: the bodies. *)
+Fixpoint comp_branches_bodies_sound (n : normal_form) : Type :=
+  match n with
+  | nfNil => unit
+  | nfCons (nfBranch _ _ nb) tail =>
+      CompNormalComparisonAt nb × comp_branches_bodies_sound tail
+  | _ => Empty_set
+  end.
+
+Lemma comp_branches_bodies_sound_no_ctx n :
+  comp_branches_comparison_sound n ->
+  comp_branches_bodies_sound (branches_no_ctx n).
+Proof.
+  induction n;
+    cbn [comp_branches_comparison_sound branches_no_ctx comp_branches_bodies_sound];
+    try (intros h; exact h).
+  destruct n1;
+    cbn [comp_branches_comparison_sound branches_no_ctx comp_branches_bodies_sound];
+    try (intros []; fail).
+  intros [_ [hb ht]]. split; [exact hb|].
+  match goal with H : _ -> comp_branches_bodies_sound (branches_no_ctx ?t)
+    |- comp_branches_bodies_sound (branches_no_ctx ?t) => apply H end.
+  exact ht.
+Qed.
+
+(** The branches of two matches on a covariant block: the branch contexts
+    are not compared, each pair of bodies is compared over the bridge that
+    the two branch contexts get from [branch_ctx_ids_cov]. *)
+Theorem comp_branches_cov_comparison Γ Δ ci md id v p p' idx idx' s0 s0' :
+  normal_ctx_bridge Σ Γ Δ -> wf_local Σ Γ ->
+  ind_cov ci.(ci_ind) md id = Some v ->
+  PCUICCaseCovSound.nodes_over (Σ := Σ) Γ ci.(ci_ind) md id p.(puinst) p'.(puinst)
+    p.(pparams) p'.(pparams) ->
+  PCUICCaseCovSound.nodes_over (Σ := Σ) Γ ci.(ci_ind) md id p'.(puinst) p.(puinst)
+    p'.(pparams) p.(pparams) ->
+  #|p.(pparams)| = md.(ind_npars) -> #|p'.(pparams)| = md.(ind_npars) ->
+  Σ ;;; Γ |- tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ idx) : tSort s0 ->
+  Σ ;;; Γ |- tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ idx') : tSort s0' ->
+  forall ctors k brs brs' nbs nbs' sx sy
+    (hL : deep_branches Σ Γ ci md id p k ctors brs nbs)
+    (hR : deep_branches Σ Δ ci md id p' k ctors brs' nbs'),
+  All (fun cdecl => ∑ j, declared_constructor Σ (ci.(ci_ind), j) md id cdecl) ctors ->
+  comp_residuals hL -> comp_residuals hR ->
+  branches_el_gen (normal_form_eqb Σ) Σ sx (branches_no_ctx nbs)
+    sy (branches_no_ctx nbs') = true ->
+  comp_branches_bodies_sound (branches_no_ctx nbs) ->
+  All2 (fun cdecl br =>
+    eq_context_upto_names br.(bcontext)
+      (cstr_branch_context ci.(ci_ind) md cdecl)) ctors brs ->
+  All2 (fun cdecl br =>
+    eq_context_upto_names br.(bcontext)
+      (cstr_branch_context ci.(ci_ind) md cdecl)) ctors brs' ->
+  comp_branch_typings Γ ci md id p (case_predicate_term ci md id p) k
+    ctors brs ->
+  comp_branch_typings Δ ci md id p' (case_predicate_term ci md id p') k
+    ctors brs' ->
+  conv_branches (fun Γ0 t u A => convSpec0 typing Σ Γ0  t u A)
+    Γ p brs brs'
+    (case_branch_types ci md id p (case_predicate_term ci md id p) k ctors brs).
+Proof.
+  intros hm hwΓ hv hno hno' hlp hlp' tL tR.
+  induction ctors as [|cdecl ctors ih];
+    intros k brs brs' nbs nbs' sx sy hL hR hdc hresL hresR e hsound
+      halphaL halphaR htyL htyR.
+  - destruct ((normal_derivation_comp_branches_inv hL).1 eq_refl) as [-> ->].
+    destruct ((normal_derivation_comp_branches_inv hR).1 eq_refl) as [-> _].
+    constructor.
+  - destruct ((normal_derivation_comp_branches_inv hL).2 cdecl ctors eq_refl
+      hresL) as [br [brs0 [sL [nctx [nty [nb [nbs0
+        [hctx [hty [hbody [hrest
+          [-> [-> [esL [resctx [resty [resbody resrest]]]]]]]]]]]]]]]]].
+    destruct ((normal_derivation_comp_branches_inv hR).2 cdecl ctors eq_refl
+      hresR) as [br' [brs0' [sR [nctx' [nty' [nb' [nbs0'
+        [hctx' [hty' [hbody' [hrest'
+          [-> [-> [esR [resctx' [resty' [resbody' resrest']]]]]]]]]]]]]]]]].
+    cbn [branches_no_ctx] in e.
+    rw branches_el_gen_cons in e. cbn [branch_el_gen] in e.
+    apply andb_true_iff in e as [e0 eTail].
+    apply andb_true_iff in e0 as [e1 eBody].
+    cbn [branches_no_ctx comp_branches_bodies_sound] in hsound.
+    destruct hsound as [hBodySound hrestSound].
+    depelim halphaL. depelim halphaR. depelim hdc.
+    depelim htyL. depelim htyR.
+    match goal with H : ∑ j, declared_constructor _ _ _ _ _ |- _ =>
+      destruct H as [j hj] end.
+    match goal with H : eq_context_upto_names (bcontext br) _ |- _ =>
+      rename H into aL end.
+    match goal with H : eq_context_upto_names (bcontext br') _ |- _ =>
+      rename H into aR end.
+    match goal with
+    | H : (wf_local Σ (Γ ,,, _) × _)%type |- _ =>
+      destruct H as [hwL [hbodyL htyLsort]]
+    end.
+    match goal with
+    | H : (wf_local Σ (Δ ,,, _) × _)%type |- _ =>
+      destruct H as [hwR [hbodyR htyRsort]]
+    end.
+    assert (hwL0 : wf_local Σ (Γ ,,, case_branch_context ci md p
+      (forget_types br.(bcontext)) cdecl)) by exact hwL.
+    assert (hwR0 : wf_local Σ (Δ ,,, case_branch_context ci md p'
+      (forget_types br'.(bcontext)) cdecl)) by exact hwR.
+    rw (case_branch_context_eq aL) in hwL0.
+    rw (case_branch_context_eq aR) in hwR0.
+    pose proof (normal_ctx_bridge_wf_local_app wfΣ _ hm hwΓ hwR0) as hwR'.
+    assert (ids1 : PCUICHeaderMoveJoin.ids_sub (Σ := Σ) Γ (inst_case_branch_context p br)
+      (inst_case_branch_context p' br')).
+    { eapply PCUICCaseCovSound.branch_ctx_ids_cov; eassumption. }
+    assert (ids2 : PCUICHeaderMoveJoin.ids_sub (Σ := Σ) Γ (inst_case_branch_context p' br')
+      (inst_case_branch_context p br)).
+    { eapply PCUICCaseCovSound.branch_ctx_ids_cov; eassumption. }
+    assert (hmBody : normal_ctx_bridge Σ (Γ ,,, inst_case_branch_context p br)
+      (Δ ,,, inst_case_branch_context p' br')).
+    { apply (PCUICNormalSoundVariance.normal_ctx_bridge_ext wfΣ);
+        [exact hm|eapply PCUICCaseCovSound.ids_transport; eassumption
+        |eapply PCUICCaseCovSound.ids_transport; eassumption|exact hwL0|exact hwR0|].
+      apply PCUICNormalSoundVariance.inst_case_context_shape.
+      transitivity (cstr_branch_context ci md cdecl); [exact aL|now symmetry]. }
+    rw -(case_branch_context_eq aL) -(case_branch_context_eq aR) in hmBody.
+    pose proof (hBodySound _ _ (bbody br) (bbody br') _ _ nb' nty nty' sL sR
+      _ hmBody hbody hbody'
+      (existT _ p.(psort) (htyLsort, normal_sort_eqb_sym Σ _ _ esL))
+      (existT _ p'.(psort) (htyRsort, normal_sort_eqb_sym Σ _ _ esR))
+      hbodyL hbodyR eBody hbodyL resbody resbody') as cBody.
+    cbn [case_branch_types]. constructor.
+    1:{ split.
+      - transitivity (cstr_branch_context ci md cdecl); [exact aL|now symmetry].
+      - rw -(case_branch_context_eq (p := p) aL). exact cBody. }
+    exact (ih (S k) brs0 brs0' nbs0 nbs0' sx sy hrest hrest' hdc resrest resrest'
+      eTail hrestSound halphaL halphaR htyL htyR).
+Qed.
+
+(** The comparison of two matches on a covariant block from the comparison
+    of their returns, of their scrutinees and of their branches.  The right
+    match lives in [Δ] and is first moved to [Γ] along the bridge. *)
+Lemma comp_case_cov_core {Γ Δ ci md id v p p2 c c2 brs brs2 nret nret2 typs A}
+    (hretL : deep_type Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+      p.(preturn) nret p.(psort))
+    (hretR : deep_type Σ (Δ ,,, case_predicate_context ci.(ci_ind) md id p2)
+      p2.(preturn) nret2 p2.(psort)) :
+  normal_ctx_bridge Σ Γ Δ ->
+  declared_inductive Σ ci.(ci_ind) md id -> ind_cov ci.(ci_ind) md id = Some v ->
+  typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) p.(preturn)
+    (tSort p.(psort)) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort)
+    md id p.(pindices) (case_predicate_context ci.(ci_ind) md id p) ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort)
+    md id (case_predicate_term ci md id p) brs ->
+  typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  typing Σ (Δ ,,, case_predicate_context ci.(ci_ind) md id p2) p2.(preturn)
+    (tSort p2.(psort)) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p2 p2.(psort)
+    md id p2.(pindices) (case_predicate_context ci.(ci_ind) md id p2) ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p2 p2.(psort)
+    md id (case_predicate_term ci md id p2) brs2 ->
+  typing Σ Δ c2 (tInd ci.(ci_ind) p2.(puinst) (p2.(pparams) ++ p2.(pindices))) ->
+  comp_residuals hretL -> comp_residuals hretR ->
+  CompTypeBothAt nret ->
+  normal_type_el_eqb Σ p.(psort) nret p2.(psort) nret2 = true ->
+  convSpec0 typing Σ Γ c c2
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  (forall s0 s0',
+     Σ ;;; Γ |- tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) : tSort s0 ->
+     Σ ;;; Γ |- tInd ci.(ci_ind) p2.(puinst) (p2.(pparams) ++ p2.(pindices)) : tSort s0' ->
+     PCUICCaseCovSound.nodes_over (Σ := Σ) Γ ci.(ci_ind) md id p.(puinst) p2.(puinst)
+       p.(pparams) p2.(pparams) ->
+     PCUICCaseCovSound.nodes_over (Σ := Σ) Γ ci.(ci_ind) md id p2.(puinst) p.(puinst)
+       p2.(pparams) p.(pparams) ->
+     conv_branches (fun Γ0 t u A => convSpec0 typing Σ Γ0 t u A) Γ p brs brs2 typs) ->
+  typing Σ Γ (tCase ci p c brs) A ->
+  convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p2 c2 brs2) A.
+Proof.
+  intros hm hd hv hretTL hsideL hbrtL htcL hretTR hsideR hbrtR htcR resL resR
+    hretS eRet cscrut hbrs hT.
+  pose proof (hwΓ := typing_wf_local htcL).
+  pose proof (htcR' := normal_ctx_bridge_typing wfΣ hm htcR).
+  pose proof (hsideR' := case_side_conditions_bridge wfΣ hm hwΓ hsideR).
+  pose proof (hbrtR' := case_branch_typing_bridge wfΣ hm hwΓ hbrtR).
+  pose proof (hwLp := typing_wf_local hretTL).
+  pose proof (hwRp := typing_wf_local hretTR).
+  pose proof (hretTR' := normal_ctx_bridge_typing_app wfΣ hm hwΓ hwRp hretTR).
+  pose proof hsideL as hsL. destruct hsL as [_ _ _ _ pcL _ _ _ _ _ _ _].
+  pose proof hsideR as hsR. destruct hsR as [_ _ _ _ pcR _ _ _ _ _ _ _].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) htcL) as [sL tL].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) htcR') as [sR tR].
+  refine (conversion_retype wfΣ _ hT).
+  eapply (PCUICCaseCovSound.case_cov_comparison_sound wfΣ hNorm hInj upInj hd hv
+    hretTL hsideL hbrtL htcL hretTR' hsideR' hbrtR' htcR' cscrut).
+  - intros tr1 tr2.
+    refine (hretS.2 _ _ _ _ nret2 _ _ _ hretL hretR hretTL hretTR eRet resL resR).
+    apply (PCUICNormalSoundVariance.normal_ctx_bridge_ext wfΣ);
+      [exact hm|exact tr1|exact tr2|exact hwLp|exact hwRp|].
+    rewrite (case_predicate_context_eq pcL) (case_predicate_context_eq pcR).
+    apply PCUICNormalSoundVariance.inst_case_context_shape.
+    transitivity (ind_predicate_context ci md id); [exact pcL|now symmetry].
+  - intros n1 n2. exact (hbrs _ _ tL tR n1 n2).
+Qed.
+
 (** ** The case nodes
 
     A case node holds its parameters and indices, the context its predicate
@@ -2470,19 +2696,23 @@ Definition comp_neutral_case_inv_property {j} (h : normal_derivation Σ j)
       declared_inductive Σ ind md id -> id.(ind_relevance) = Relevant ->
       n = nfCase ind npar r pso ni nparams nctx nret nbs nc nfNil ->
       comp_residuals h ->
-      ∑ ci p c brs md' id' si Tc
+      ∑ ci p c brs md' id' si Tc nparams0 nctx0 nbs0
         (hargs : deep_args Σ Γ (p.(pparams) ++ p.(pindices))
-          (List.rev (ind_telescope md' id' p.(puinst))) nparams)
+          (List.rev (ind_telescope md' id' p.(puinst))) nparams0)
         (hctx : deep_context Σ Γ
-          (case_predicate_context ci.(ci_ind) md' id' p) nctx)
+          (case_predicate_context ci.(ci_ind) md' id' p) nctx0)
         (hret : deep_type Σ (Γ ,,, case_predicate_context ci.(ci_ind) md' id' p)
           p.(preturn) nret p.(psort))
-        (hbrs : deep_branches Σ Γ ci md' id' p 0 id'.(ind_ctors) brs nbs)
+        (hbrs : deep_branches Σ Γ ci md' id' p 0 id'.(ind_ctors) brs nbs0)
         (hc : deep_neutral Σ Γ c nc Tc si),
         (t = tCase ci p c brs) ×
         (ci.(ci_ind) = ind) × (ci.(ci_npar) = npar) ×
         (ci.(ci_relevance) = r) ×
-        (p.(psort) = pso) × (ni = normal_instance p.(puinst)) ×
+        (p.(psort) = pso) ×
+        (ni = case_header_form ci.(ci_ind) md' id' p.(puinst)) ×
+        (nparams = case_dropped ci.(ci_ind) md' id' nparams0) ×
+        (nctx = case_ctx_form ci.(ci_ind) md' id' nctx0) ×
+        (nbs = case_branches_form ci.(ci_ind) md' id' nbs0) ×
         declared_inductive Σ ci.(ci_ind) md' id' ×
         comp_residuals hargs × comp_residuals hctx × comp_residuals hret ×
         comp_residuals hbrs × comp_residuals hc
@@ -2502,9 +2732,10 @@ Proof.
     subst indI nparI rI psoI niI nparamsI nctxI nretI nbsI ncI.
     intros [r1 [r2 [r3 [r4 [r5 [r6 [r7 r8]]]]]]].
     pose proof (ncc_sort _ _ _ _ _ _ n) as eps. subst ps.
-    exists ci, p, c, brs, mdecl, idecl, si, Tc, h2, h3, h4, h5, h7.
+    exists ci, p, c, brs, mdecl, idecl, si, Tc, nparams, nctx, nbs, h2, h3, h4, h5, h7.
     exact (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl,
-      (d, (r2, (r3, (r4, (r5, r7)))))))))))%type.
+      (eq_refl, (eq_refl, (eq_refl,
+      (d, (r2, (r3, (r4, (r5, r7))))))))))))))%type.
   - (* the node at an inductive without constructors is excluded by the
          declaration's relevance *)
     intros indI nparI rI psoI niI nparamsI nctxI nretI nbsI ncI mdI idI
@@ -2534,8 +2765,9 @@ Theorem comp_neutral_case_comparison {ind npar rel pso ui
   comp_branches_comparison_sound nbs ->
   CompNeutralComparisonAt nc ->
   CompNeutralComparisonAt
-    (nfCase ind npar rel pso (normal_instance ui)
-       nparams nctx nret nbs nc nfNil).
+    (nfCase ind npar rel pso (case_header_form ind md id ui)
+       (case_dropped ind md id nparams) (case_ctx_form ind md id nctx) nret
+       (case_branches_form ind md id nbs) nc nfNil).
 Proof.
   intros hd hrel hparS hctxS hretS hbrsS hscrutS
     Γ Δ t w A B s s' m T T' hm ht hw e htT hwT' hresL hresR.
@@ -2557,16 +2789,16 @@ Proof.
   pose proof (nfNil_eqb_shape (Σ := Σ) eTests) as ->.
   destruct (comp_neutral_case_inv ht _ _ _ _ _ _ _ _ _ _ _ _ hd hrel eq_refl
     hresL) as
-    [ci [p [c [brs [mdL [idL [siL [TcL
-      [hargsL [hctxL [hretL [hbrsL [hcL hLL]]]]]]]]]]]]].
-  destruct hLL as [-> [eiL [enL [erL [epsL [euL [hdL
-    [resargsL [resctxL [resretL [resbrsL rescL]]]]]]]]]]].
+    [ci [p [c [brs [mdL [idL [siL [TcL [npL [ncxL [nbL
+      [hargsL [hctxL [hretL [hbrsL [hcL hLL]]]]]]]]]]]]]]]].
+  destruct hLL as [-> [eiL [enL [erL [epsL [euL [eparL [ectxL [ebrL [hdL
+    [resargsL [resctxL [resretL [resbrsL rescL]]]]]]]]]]]]]].
   destruct (comp_neutral_case_inv hw _ _ _ _ _ _ _ _ _ _ _ _ hd hrel eq_refl
     hresR) as
-    [ci2 [p2 [c2 [brs2 [mdR [idR [siR [TcR
-      [hargsR [hctxR [hretR [hbrsR [hcR hRR]]]]]]]]]]]]].
-  destruct hRR as [-> [eiR [enR [erR [epsR [euR [hdR
-    [resargsR [resctxR [resretR [resbrsR rescR]]]]]]]]]]].
+    [ci2 [p2 [c2 [brs2 [mdR [idR [siR [TcR [npR [ncxR [nbR
+      [hargsR [hctxR [hretR [hbrsR [hcR hRR]]]]]]]]]]]]]]]].
+  destruct hRR as [-> [eiR [enR [erR [epsR [euR [eparR [ectxR [ebrR [hdR
+    [resargsR [resctxR [resretR [resbrsR rescR]]]]]]]]]]]]]].
   destruct ci as [ciI ciN ciR]; destruct ci2 as [ciI2 ciN2 ciR2];
     cbn in eiL, enL, erL, eiR, enR, erR.
   subst ciI ciN ciR ciI2 ciN2 ciR2.
@@ -2576,9 +2808,7 @@ Proof.
   unshelve eapply declared_inductive_to_gen in hdRg; tea.
   destruct (declared_inductive_inj hdg hdLg) as [-> ->].
   destruct (declared_inductive_inj hdg hdRg) as [-> ->].
-  apply normal_instance_injective in euL. subst ui.
-  subst ui2 pso pso2.
-  pose proof (hu := proj1 (normal_instance_eqb_spec Σ _ _) eInst).
+  subst pso pso2.
   (* the two nodes' typings *)
   destruct (annotated_case_parts htT)
     as [psL [mdL' [idL' [hdL' [hretTL [htcL [hsideL hbrtL]]]]]]].
@@ -2601,6 +2831,54 @@ Proof.
   pose proof (hwLp := typing_wf_local hretTL).
   pose proof (hwRp := typing_wf_local hretTR).
   pose proof (hretTR' := normal_ctx_bridge_typing_app wfΣ hm hwΓ hwRp hretTR).
+  cbn [ci_ind] in euL, euR, eparL, eparR, ectxL, ectxR, ebrL, ebrR.
+  destruct (ind_cov ind md id) as [v|] eqn:Ecov.
+  { unfold case_branches_form in ebrL, ebrR, eBrs.
+    rewrite Ecov in ebrL, ebrR, eBrs.
+    pose proof (comp_branches_bodies_sound_no_ctx _ hbrsS) as hbS.
+    rewrite ebrL in hbS, eBrs. subst nbs2.
+    pose proof hsideL as hsL3. destruct hsL3 as [_ wpL _ _ _ _ _ _ _ _ _ _].
+    pose proof hsideR as hsR3. destruct hsR3 as [_ wpR _ _ _ _ _ _ _ _ _ _].
+    assert (hbcL : All2 (fun cdecl br => eq_context_upto_names br.(bcontext)
+      (cstr_branch_context ind md cdecl)) id.(ind_ctors) brs).
+    { destruct hbrtL as [_ hall].
+      eapply All2i_All2_forget; [exact hall|]. intros i cdecl br hx. exact hx.1. }
+    assert (hbcR : All2 (fun cdecl br => eq_context_upto_names br.(bcontext)
+      (cstr_branch_context ind md cdecl)) id.(ind_ctors) brs2).
+    { destruct hbrtR as [_ hall].
+      eapply All2i_All2_forget; [exact hall|]. intros i cdecl br hx. exact hx.1. }
+    assert (hbtyL : comp_branch_typings Γ (mk_case_info ind npar rel) md id p
+      (case_predicate_term (mk_case_info ind npar rel) md id p) 0
+      id.(ind_ctors) brs).
+    { destruct hbrtL as [_ hall]. unfold comp_branch_typings.
+      eapply All2i_impl; [exact hall|]. intros i cdecl br hx. exact hx.2. }
+    assert (hbtyR : comp_branch_typings Δ (mk_case_info ind npar rel) md id p2
+      (case_predicate_term (mk_case_info ind npar rel) md id p2) 0
+      id.(ind_ctors) brs2).
+    { destruct hbrtR as [_ hall]. unfold comp_branch_typings.
+      eapply All2i_impl; [exact hall|]. intros i cdecl br hx. exact hx.2. }
+    pose proof (cscrut := hscrutS Γ Δ c c2 TcL TcR siL siR nc2 _ _
+      hm hcL hcR eScrut htcL htcR rescL rescR).
+    eapply (comp_case_cov_core (ci := mk_case_info ind npar rel) hretL hretR
+      hm hd Ecov hretTL hsideL hbrtL htcL hretTR hsideR hbrtR htcR
+      resretL resretR hretS eRet cscrut); [|exact htT].
+    intros s0 s0' tL tR n1 n2.
+    eapply (comp_branches_cov_comparison Γ Δ (mk_case_info ind npar rel) md id v
+      p p2 _ _ _ _ hm hwΓ Ecov n1 n2
+      (wf_predicate_length_pars wpL) (wf_predicate_length_pars wpR) tL tR
+      _ 0 brs brs2 nbL nbR _ _ hbrsL hbrsR _ resbrsL resbrsR eBrs hbS
+      hbcL hbcR hbtyL hbtyR).
+    Unshelve.
+    eapply All_impl; [exact (PCUICNormalSoundVariance.all_nth_error_self _)|].
+    intros cd [j hj]. exists j. split; [exact hd|exact hj]. }
+  unfold case_header_form, case_dropped, case_ctx_form, case_branches_form
+    in euL, euR, eparL, eparR, ectxL, ectxR, ebrL, ebrR, ht, hw,
+      eInst, eParams, eCtx, eBrs.
+  rewrite Ecov in euL, euR, eparL, eparR, ectxL, ectxR, ebrL, ebrR,
+    eInst, eParams, eCtx, eBrs.
+  apply normal_instance_injective in euL.
+  subst ui ui2 nparams nparams2 nctx nctx2 nbs nbs2.
+  pose proof (hu := proj1 (normal_instance_eqb_spec Σ _ _) eInst).
   (* the parameters and indices *)
   pose proof hsideL as hsL2. destruct hsL2 as [_ _ cuL _ _ _ _ hiL _ _ _].
   pose proof hsideR as hsR2. destruct hsR2 as [_ _ cuR _ _ _ _ hiR _ _ _].
@@ -2647,7 +2925,7 @@ Proof.
   { destruct hbrtR as [_ hall]. unfold comp_branch_typings.
     eapply All2i_impl; [exact hall|]. intros i cdecl br hx. exact hx.2. }
   pose proof (cbrs := comp_branches_comparison Γ Δ _ md id p p2
-    id.(ind_ctors) 0 brs brs2 nbs nbs2 _ _ hbrsL hbrsR hm resbrsL resbrsR
+    id.(ind_ctors) 0 brs brs2 _ _ _ _ hbrsL hbrsR hm resbrsL resbrsR
     eBrs hbrsS hbcL hbcR hbtyL hbtyR).
   pose proof (cscrut := hscrutS Γ Δ c c2 TcL TcR siL siR nc2 _ _
     hm hcL hcR eScrut htcL htcR rescL rescR).
@@ -2698,20 +2976,26 @@ Definition comp_neutral_case_empty_inv_property {j}
       declared_inductive Σ ind md id -> id.(ind_relevance) = Irrelevant ->
       n = nfCase ind npar r pso ni nparams nctx nret nfNil nc nfNil ->
       comp_residuals h ->
-      ∑ ci p c md' id'
+      ∑ ci p c md' id' nI nparams0 nctx0
         (hargs : deep_args Σ Γ (p.(pparams) ++ p.(pindices))
-          (List.rev (ind_telescope md' id' p.(puinst))) nparams)
+          (List.rev (ind_telescope md' id' p.(puinst))) nparams0)
         (hctx : deep_context Σ Γ
-          (case_predicate_context ci.(ci_ind) md' id' p) nctx)
+          (case_predicate_context ci.(ci_ind) md' id' p) nctx0)
         (hret : deep_type Σ (Γ ,,, case_predicate_context ci.(ci_ind) md' id' p)
-          p.(preturn) nret p.(psort)),
+          p.(preturn) nret p.(psort))
+        (hc : deep_normal Σ Γ c nc
+          (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sSProp),
         (t = tCase ci p c []) ×
         (ci.(ci_ind) = ind) × (ci.(ci_npar) = npar) ×
         (ci.(ci_relevance) = r) ×
-        (p.(psort) = pso) × (ni = normal_instance p.(puinst)) ×
+        (p.(psort) = pso) ×
+        (ni = case_header_form ci.(ci_ind) md' id' p.(puinst)) ×
+        (nparams = case_dropped ci.(ci_ind) md' id' nparams0) ×
+        (nctx = case_ctx_form ci.(ci_ind) md' id' nctx0) ×
         declared_inductive Σ ci.(ci_ind) md' id' ×
         (id'.(ind_ctors) = []) ×
-        comp_residuals hargs × comp_residuals hctx × comp_residuals hret
+        comp_residuals hargs × comp_residuals hctx × comp_residuals hret ×
+        comp_residuals hc
   | _ => unit
   end.
 
@@ -2737,9 +3021,10 @@ Proof.
       destruct X as [r1 [r2 [r3 r4]]].
       lazymatch goal with H : normal_case_constraints _ _ _ ?ps0 _ _ |- _ =>
         pose proof (ncc_sort _ _ _ _ _ _ H) as eps; subst ps0 end.
-      exists ci, p, c, mdecl, idecl, h1, h2, h3.
+      exists ci, p, c, mdecl, idecl, nI, nparams, nctx, h1, h2, h3, h4.
       exact (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl,
-        (d, (e, (r1, (r2, r3))))))))))%type. }
+        (eq_refl, (eq_refl,
+        (d, (e, (r1, (r2, (r3, r4)))))))))))))%type. }
   1:{ (* a lowering of the stored type keeps the form *)
     intros; eapply IHh; eassumption. }
   (* a reduction of the stored type keeps the form *)
@@ -2756,11 +3041,13 @@ Theorem comp_neutral_case_empty_comparison {ind npar rel pso ui
   comp_args_comparison_sound nparams ->
   comp_context_comparison_sound nctx ->
   CompTypeBothAt nret ->
+  CompNormalComparisonAt nc ->
   CompNeutralComparisonAt
-    (nfCase ind npar rel pso (normal_instance ui)
-       nparams nctx nret nfNil nc nfNil).
+    (nfCase ind npar rel pso (case_header_form ind md id ui)
+       (case_dropped ind md id nparams) (case_ctx_form ind md id nctx) nret
+       nfNil nc nfNil).
 Proof.
-  intros hd hrel hparS hctxS hretS
+  intros hd hrel hparS hctxS hretS hscrutS
     Γ Δ t w A B s s' m T T' hm ht hw e htT hwT' hresL hresR.
   destruct (nfCase_eqb_shape e) as [ind2 [npar2 [rel2 [pso2 [ui2 [nparams2
     [nctx2 [nret2 [nbs2 [nc2 [nts2 ->]]]]]]]]]]].
@@ -2781,14 +3068,14 @@ Proof.
   pose proof (nfNil_eqb_shape (Σ := Σ) eBrs) as ->.
   destruct (comp_neutral_case_empty_inv ht _ _ _ _ _ _ _ _ _ _ _ hd hrel
     eq_refl hresL) as
-    [ci [p [c [mdL [idL [hargsL [hctxL [hretL hLL]]]]]]]].
-  destruct hLL as [-> [eiL [enL [erL [epsL [euL [hdL [ectL
-    [resargsL [resctxL resretL]]]]]]]]]].
+    [ci [p [c [mdL [idL [nIL [npL [ncxL [hargsL [hctxL [hretL [hcL hLL]]]]]]]]]]]].
+  destruct hLL as [-> [eiL [enL [erL [epsL [euL [eparL [ectxL [hdL [ectL
+    [resargsL [resctxL [resretL rescL]]]]]]]]]]]]].
   destruct (comp_neutral_case_empty_inv hw _ _ _ _ _ _ _ _ _ _ _ hd hrel
     eq_refl hresR) as
-    [ci2 [p2 [c2 [mdR [idR [hargsR [hctxR [hretR hRR]]]]]]]].
-  destruct hRR as [-> [eiR [enR [erR [epsR [euR [hdR [ectR
-    [resargsR [resctxR resretR]]]]]]]]]].
+    [ci2 [p2 [c2 [mdR [idR [nIR [npR [ncxR [hargsR [hctxR [hretR [hcR hRR]]]]]]]]]]]].
+  destruct hRR as [-> [eiR [enR [erR [epsR [euR [eparR [ectxR [hdR [ectR
+    [resargsR [resctxR [resretR rescR]]]]]]]]]]]]].
   destruct ci as [ciI ciN ciR]; destruct ci2 as [ciI2 ciN2 ciR2];
     cbn in eiL, enL, erL, eiR, enR, erR.
   subst ciI ciN ciR ciI2 ciN2 ciR2.
@@ -2798,9 +3085,7 @@ Proof.
   unshelve eapply declared_inductive_to_gen in hdRg; tea.
   destruct (declared_inductive_inj hdg hdLg) as [-> ->].
   destruct (declared_inductive_inj hdg hdRg) as [-> ->].
-  apply normal_instance_injective in euL. subst ui.
-  subst ui2 pso pso2.
-  pose proof (hu := proj1 (normal_instance_eqb_spec Σ _ _) eInst).
+  subst pso pso2.
   destruct (annotated_case_parts htT)
     as [psL [mdL' [idL' [hdL' [hretTL [htcL [hsideL hbrtL]]]]]]].
   assert (mdL' = md /\ idL' = id) as [-> ->].
@@ -2821,6 +3106,26 @@ Proof.
   pose proof (hwLp := typing_wf_local hretTL).
   pose proof (hwRp := typing_wf_local hretTR).
   pose proof (hretTR' := normal_ctx_bridge_typing_app wfΣ hm hwΓ hwRp hretTR).
+  cbn [ci_ind] in euL, euR, eparL, eparR, ectxL, ectxR.
+  destruct (ind_cov ind md id) as [v|] eqn:Ecov.
+  { destruct (annotated_typing_boundary htcL) as [sI0 hI0].
+    destruct (annotated_ind_is_irrelevant wfΣ hdL hrel hI0) as [sIL [hIL [hrL]]].
+    destruct (annotated_typing_boundary htcR) as [sI1 hI1].
+    destruct (annotated_ind_is_irrelevant wfΣ hdR hrel hI1) as [sIR [hIR [hrR]]].
+    destruct sIL; try discriminate hrL. destruct sIR; try discriminate hrR.
+    pose proof (cscrut := hscrutS Γ Δ c c2 _ _ nc2 _ _ _ _ _ hm hcL hcR
+      (comp_sorted_at_here hIL) (comp_sorted_at_here hIR) htcL htcR eScrut
+      htcL rescL rescR).
+    eapply (comp_case_cov_core (typs := []) (ci := mk_case_info ind npar rel)
+      hretL hretR hm hd Ecov hretTL hsideL hbrtL htcL hretTR hsideR hbrtR htcR
+      resretL resretR hretS eRet cscrut); [|exact htT].
+    intros. constructor. }
+  unfold case_header_form, case_dropped, case_ctx_form
+    in euL, euR, eparL, eparR, ectxL, ectxR, ht, hw, eInst, eParams, eCtx.
+  rewrite Ecov in euL, euR, eparL, eparR, ectxL, ectxR, eInst, eParams, eCtx.
+  apply normal_instance_injective in euL.
+  subst ui ui2 nparams nparams2 nctx nctx2.
+  pose proof (hu := proj1 (normal_instance_eqb_spec Σ _ _) eInst).
   pose proof hsideL as hsL2. destruct hsL2 as [_ _ cuL _ _ _ _ hiL _ _ _].
   pose proof hsideR as hsR2. destruct hsR2 as [_ _ cuR _ _ _ _ hiR _ _ _].
   pose proof (hargs := comp_args_conv_ctx_inst hargsL hargsR hm eParams hparS
@@ -2911,21 +3216,28 @@ Definition comp_neutral_case_irrel_inv_property {j}
       comp_residuals h ->
       ∑ ci p c brs (d : irrelevant_case_data Σ Γ ci p c brs)
         (md' : mutual_inductive_body) (id' : one_inductive_body)
+        nI nparams0 nctx0 nbs0
         (hargs : deep_args Σ Γ (p.(pparams) ++ p.(pindices))
-          (List.rev (ind_telescope md' id' p.(puinst))) nparams)
+          (List.rev (ind_telescope md' id' p.(puinst))) nparams0)
         (hctx : deep_context Σ Γ
-          (case_predicate_context ci.(ci_ind) md' id' p) nctx)
+          (case_predicate_context ci.(ci_ind) md' id' p) nctx0)
         (hret : deep_type Σ
           (Γ ,,, case_predicate_context ci.(ci_ind) md' id' p)
           p.(preturn) nret p.(psort))
-        (hbrs : deep_branches Σ Γ ci md' id' p 0 id'.(ind_ctors) brs nbs),
+        (hbrs : deep_branches Σ Γ ci md' id' p 0 id'.(ind_ctors) brs nbs0)
+        (hc : deep_normal Σ Γ c nc
+          (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sSProp),
         (t = tCase ci p c brs) ×
         (ci.(ci_ind) = ind) × (ci.(ci_npar) = npar) ×
         (ci.(ci_relevance) = r) ×
-        (p.(psort) = pso) × (ni = normal_instance p.(puinst)) ×
+        (p.(psort) = pso) ×
+        (ni = case_header_form ci.(ci_ind) md' id' p.(puinst)) ×
+        (nparams = case_dropped ci.(ci_ind) md' id' nparams0) ×
+        (nctx = case_ctx_form ci.(ci_ind) md' id' nctx0) ×
+        (nbs = case_branches_form ci.(ci_ind) md' id' nbs0) ×
         (md' = d.(ic_mdecl)) × (id' = d.(ic_idecl)) ×
         comp_residuals hargs × comp_residuals hctx × comp_residuals hret ×
-        comp_residuals hbrs
+        comp_residuals hbrs × comp_residuals hc
   | _ => unit
   end.
 
@@ -2943,17 +3255,20 @@ Proof.
       injection en; intros; subst.
       destruct X as [r1 [r2 [r3 [r4 [r5 [r6 r7]]]]]].
       assert (eb : nj_branches Γ ci d.(ic_mdecl) d.(ic_idecl) p 0
-          [d.(ic_cdecl)] [d.(ic_branch)] nbsI
+          [d.(ic_cdecl)] [d.(ic_branch)] nbs
         = nj_branches Γ ci d.(ic_mdecl) d.(ic_idecl) p 0
-          d.(ic_idecl).(ind_ctors) brs nbsI).
+          d.(ic_idecl).(ind_ctors) brs nbs).
       { pose proof d.(ic_one_branch) as ebr.
         pose proof d.(ic_one_constructor) as ect.
         rw -ebr. rw ect. reflexivity. }
       lazymatch goal with H : normal_case_constraints _ _ _ ?ps0 _ _ |- _ =>
         pose proof (ncc_sort _ _ _ _ _ _ H) as eps; subst ps0 end.
-      exists ci, p, c, brs, d, d.(ic_mdecl), d.(ic_idecl), h3, h4, h5.
-      exists (eq_rect _ (fun k => normal_derivation Σ k) h6 _ eb).
-      exact (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl, (r3, (r4, (r5, comp_residuals_transport eb h6 r6)))))))))))%type. }
+      exists ci, p, c, brs, d, d.(ic_mdecl), d.(ic_idecl), nI, nparams, nctx, nbs,
+        h3, h4, h5.
+      exists (eq_rect _ (fun k => normal_derivation Σ k) h6 _ eb), h7.
+      exact (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl,
+        (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl,
+        (r3, (r4, (r5, (comp_residuals_transport eb h6 r6, r7)))))))))))))))%type. }
   1:{ (* a lowering of the stored type keeps the form *)
     intros; eapply IHh; eassumption. }
   (* a reduction of the stored type keeps the form *)
@@ -2969,11 +3284,14 @@ Theorem comp_neutral_case_irrel_comparison {ind npar rel pso ui
   comp_context_comparison_sound nctx ->
   CompTypeBothAt nret ->
   comp_branches_comparison_sound nbs ->
+  CompNormalComparisonAt nc ->
+  forall md id, declared_inductive Σ ind md id ->
   CompNeutralComparisonAt
-    (nfCase ind npar rel pso (normal_instance ui)
-       nparams nctx nret nbs nc (nfCons nl (nfCons nr nfNil))).
+    (nfCase ind npar rel pso (case_header_form ind md id ui)
+       (case_dropped ind md id nparams) (case_ctx_form ind md id nctx) nret
+       (case_branches_form ind md id nbs) nc (nfCons nl (nfCons nr nfNil))).
 Proof.
-  intros hparS hctxS hretS hbrsS
+  intros hparS hctxS hretS hbrsS hscrutS md id hd
     Γ Δ t w A B s s' m T T' hm ht hw e htT hwT' hresL hresR.
   destruct (nfCase_eqb_shape e) as [ind2 [npar2 [rel2 [pso2 [ui2 [nparams2
     [nctx2 [nret2 [nbs2 [nc2 [nts2 ->]]]]]]]]]]].
@@ -2996,15 +3314,15 @@ Proof.
   apply andb_true_iff in eTests2 as [eR eNil].
   destruct nts2_2_2; try discriminate eNil. clear eNil.
   destruct (comp_neutral_case_irrel_inv ht _ _ _ _ _ _ _ _ _ _ _ _ eq_refl
-    hresL) as [ci [p [c [brs [dL [mdLv [idLv
-      [hargsL [hctxL [hretL [hbrsL hLL]]]]]]]]]]].
-  destruct hLL as [-> [eiL [enL [erL [epsL [euL [-> [->
-    [resargsL [resctxL [resretL resbrsL]]]]]]]]]]].
+    hresL) as [ci [p [c [brs [dL [mdLv [idLv [nIL [npL [ncxL [nbL
+      [hargsL [hctxL [hretL [hbrsL [hcL hLL]]]]]]]]]]]]]]]].
+  destruct hLL as [-> [eiL [enL [erL [epsL [euL [eparL [ectxL [ebrL [-> [->
+    [resargsL [resctxL [resretL [resbrsL rescL]]]]]]]]]]]]]]].
   destruct (comp_neutral_case_irrel_inv hw _ _ _ _ _ _ _ _ _ _ _ _ eq_refl
-    hresR) as [ci2 [p2 [c2 [brs2 [dR [mdRv [idRv
-      [hargsR [hctxR [hretR [hbrsR hRR]]]]]]]]]]].
-  destruct hRR as [-> [eiR [enR [erR [epsR [euR [emdR [eidR
-    [resargsR [resctxR [resretR resbrsR]]]]]]]]]]].
+    hresR) as [ci2 [p2 [c2 [brs2 [dR [mdRv [idRv [nIR [npR [ncxR [nbR
+      [hargsR [hctxR [hretR [hbrsR [hcR hRR]]]]]]]]]]]]]]]].
+  destruct hRR as [-> [eiR [enR [erR [epsR [euR [eparR [ectxR [ebrR [emdR [eidR
+    [resargsR [resctxR [resretR [resbrsR rescR]]]]]]]]]]]]]]].
   destruct ci as [ciI ciN ciR]; destruct ci2 as [ciI2 ciN2 ciR2];
     cbn in eiL, enL, erL, eiR, enR, erR.
   subst ciI ciN ciR ciI2 ciN2 ciR2.
@@ -3016,9 +3334,10 @@ Proof.
   destruct (declared_inductive_inj hdLg hdRg) as [eMd eId].
   rw eMd in emdR. rw eId in eidR. subst mdRv idRv.
   rw eMd in hdR. rw eId in hdR.
-  apply normal_instance_injective in euL. subst ui.
-  subst ui2 pso pso2.
-  pose proof (proj1 (normal_instance_eqb_spec Σ _ _) eInst) as hu.
+  subst pso pso2.
+  assert (md = dL.(ic_mdecl) /\ id = dL.(ic_idecl)) as [-> ->].
+  { pose proof hd as hx. unshelve eapply declared_inductive_to_gen in hx; tea.
+    pose proof (declared_inductive_inj hdLg hx). intuition congruence. }
   pose proof dL.(ic_one_constructor) as eCtorsL.
   (* the two nodes' typings *)
   destruct (annotated_case_parts htT)
@@ -3041,6 +3360,67 @@ Proof.
   pose proof (hwLp := typing_wf_local hretTL).
   pose proof (hwRp := typing_wf_local hretTR).
   pose proof (hretTR' := normal_ctx_bridge_typing_app wfΣ hm hwΓ hwRp hretTR).
+  cbn [ci_ind] in euL, euR, eparL, eparR, ectxL, ectxR, ebrL, ebrR.
+  destruct (ind_cov ind dL.(ic_mdecl) dL.(ic_idecl)) as [v|] eqn:Ecov.
+  { unfold case_branches_form in ebrL, ebrR, eBrs.
+    rewrite Ecov in ebrL, ebrR, eBrs.
+    pose proof (comp_branches_bodies_sound_no_ctx _ hbrsS) as hbS.
+    rewrite ebrL in hbS, eBrs. subst nbs2.
+    pose proof hsideL as hsL3. destruct hsL3 as [_ wpL _ _ _ _ _ _ _ _ _ _].
+    pose proof hsideR as hsR3. destruct hsR3 as [_ wpR _ _ _ _ _ _ _ _ _ _].
+    assert (hbcL : All2 (fun cdecl br => eq_context_upto_names br.(bcontext)
+      (cstr_branch_context ind dL.(ic_mdecl) cdecl))
+      dL.(ic_idecl).(ind_ctors) brs).
+    { destruct hbrtL as [_ hall].
+      eapply All2i_All2_forget; [exact hall|]. intros i cdecl br hx. exact hx.1. }
+    assert (hbcR : All2 (fun cdecl br => eq_context_upto_names br.(bcontext)
+      (cstr_branch_context ind dL.(ic_mdecl) cdecl))
+      dL.(ic_idecl).(ind_ctors) brs2).
+    { destruct hbrtR as [_ hall].
+      eapply All2i_All2_forget; [exact hall|]. intros i cdecl br hx. exact hx.1. }
+    assert (hbtyL : comp_branch_typings Γ (mk_case_info ind npar rel)
+      dL.(ic_mdecl) dL.(ic_idecl) p
+      (case_predicate_term (mk_case_info ind npar rel)
+        dL.(ic_mdecl) dL.(ic_idecl) p) 0 dL.(ic_idecl).(ind_ctors) brs).
+    { destruct hbrtL as [_ hall]. unfold comp_branch_typings.
+      eapply All2i_impl; [exact hall|]. intros i cdecl br hx. exact hx.2. }
+    assert (hbtyR : comp_branch_typings Δ (mk_case_info ind npar rel)
+      dL.(ic_mdecl) dL.(ic_idecl) p2
+      (case_predicate_term (mk_case_info ind npar rel)
+        dL.(ic_mdecl) dL.(ic_idecl) p2) 0 dL.(ic_idecl).(ind_ctors) brs2).
+    { destruct hbrtR as [_ hall]. unfold comp_branch_typings.
+      eapply All2i_impl; [exact hall|]. intros i cdecl br hx. exact hx.2. }
+    destruct (annotated_typing_boundary htcL) as [sI0 hI0].
+    destruct (annotated_ind_is_irrelevant wfΣ hdL dL.(ic_relevance) hI0)
+      as [sIL [hIL [hrL]]].
+    destruct (annotated_typing_boundary htcR) as [sI1 hI1].
+    destruct (annotated_ind_is_irrelevant wfΣ hdR dL.(ic_relevance) hI1)
+      as [sIR [hIR [hrR]]].
+    destruct sIL; try discriminate hrL. destruct sIR; try discriminate hrR.
+    pose proof (cscrut := hscrutS Γ Δ c c2 _ _ nc2 _ _ _ _ _ hm hcL hcR
+      (comp_sorted_at_here hIL) (comp_sorted_at_here hIR) htcL htcR eScrut
+      htcL rescL rescR).
+    eapply (comp_case_cov_core (ci := mk_case_info ind npar rel) hretL hretR
+      hm hdL Ecov hretTL hsideL hbrtL htcL hretTR hsideR hbrtR htcR
+      resretL resretR hretS eRet cscrut); [|exact htT].
+    intros s0 s0' tL tR n1 n2.
+    eapply (comp_branches_cov_comparison Γ Δ (mk_case_info ind npar rel)
+      dL.(ic_mdecl) dL.(ic_idecl) v
+      p p2 _ _ _ _ hm hwΓ Ecov n1 n2
+      (wf_predicate_length_pars wpL) (wf_predicate_length_pars wpR) tL tR
+      _ 0 brs brs2 nbL nbR _ _ hbrsL hbrsR _ resbrsL resbrsR eBrs hbS
+      hbcL hbcR hbtyL hbtyR).
+    Unshelve.
+    eapply All_impl; [exact (PCUICNormalSoundVariance.all_nth_error_self _)|].
+    intros cd [j hj]. exists j. split; [exact hdL|exact hj]. }
+  unfold case_header_form, case_dropped, case_ctx_form, case_branches_form
+    in euL, euR, eparL, eparR, ectxL, ectxR, ebrL, ebrR, ht, hw,
+      eInst, eParams, eCtx, eBrs.
+  rewrite Ecov in euL, euR, eparL, eparR, ectxL, ectxR, ebrL, ebrR,
+    eInst, eParams, eCtx, eBrs.
+  apply normal_instance_injective in euL.
+  subst ui ui2 nparams nparams2 nctx nctx2 nbs nbs2.
+  pose proof (proj1 (normal_instance_eqb_spec Σ _ _) eInst) as hu.
   pose proof hsideL as hsL2. destruct hsL2 as [_ _ cuL _ _ _ _ hiL _ _ _].
   pose proof hsideR as hsR2. destruct hsR2 as [_ _ cuR _ _ _ _ hiR _ _ _].
   pose proof (hargs := comp_args_conv_ctx_inst hargsL hargsR hm eParams hparS
@@ -3089,7 +3469,7 @@ Proof.
   { destruct hbrtR as [_ hall]. unfold comp_branch_typings.
     eapply All2i_impl; [exact hall|]. intros i cdecl br hx. exact hx.2. }
   pose proof (cbrs := comp_branches_comparison Γ Δ _ dL.(ic_mdecl)
-    dL.(ic_idecl) p p2 dL.(ic_idecl).(ind_ctors) 0 brs brs2 nbs nbs2 _ _
+    dL.(ic_idecl) p p2 dL.(ic_idecl).(ind_ctors) 0 brs brs2 _ _ _ _
     hbrsL hbrsR hm resbrsL resbrsR eBrs hbrsS hbcL hbcR hbtyL hbtyR).
   (* the scrutinees, by irrelevance *)
   destruct (annotated_typing_boundary htcL) as [sI hI].
@@ -5632,6 +6012,8 @@ Proof.
     comp_neutral_proj_comparison, comp_neutral_case_comparison,
     comp_neutral_case_empty_comparison, comp_neutral_case_irrel_comparison,
     comp_neutral_fix_comparison].
+  all: try solve [eapply comp_neutral_case_irrel_comparison;
+    first [eassumption|exact (ic_declared _)]].
   all: try solve [apply comp_whnf_prim_comparison; [reflexivity|cbn; repeat split;
     first [assumption|apply comp_type_both_strict; assumption]]].
   all: try solve [cbn [comp_mfix_comparison_sound]; refine (_, (_, _));
@@ -5687,7 +6069,7 @@ Proof.
   (* an identity coercion, at a movable or an equal instance *)
   all: try (match goal with |- (forall T, typing Σ ?Γ (tUpI _ _ _ _ _) T -> typing Σ ?Γ _ T) × _ => idtac end;
     refine (_, IHh); intros T ht;
-    exact (PCUICCovariantPush.upI_refl_typed_iota wfΣ hNorm hInj hComp d e ht)).
+    exact (upI_refl_typed_iota_up d e ht)).
   all: intros T ht.
   (* a projected field: the constructor's own walk types it *)
   1: eapply (projected_field_retyping wfΣ hNorm hInj); eassumption.
@@ -5697,9 +6079,9 @@ Proof.
   (* the covariant pushes: the push lemmas retype the reducts *)
   1:{ rewrite -(firstn_skipn mdecl.(ind_npars) cargs) in ht.
       assert (hl : #|firstn mdecl.(ind_npars) cargs| = mdecl.(ind_npars)) by (rewrite length_firstn; lia).
-      exact (PCUICCovariantPush.construct_push_typed wfΣ hNorm hInj hComp d hl ht). }
-  1: exact (PCUICCovariantPush.upI_upI_typed wfΣ hNorm hInj hComp d e ht).
-  exact (PCUICCovariantCasePush.case_push_typed wfΣ hNorm hInj hComp d e0 ht).
+      exact (PCUICUpInjectivityIrrPush.construct_push_typed_up wfΣ hNorm hInj upInj d hl ht). }
+  1: exact (PCUICUpInjectivityIrrPush.upI_upI_typed_up wfΣ hNorm hInj upInj d e ht).
+  exact (PCUICUpInjectivityCasePush.case_push_typed_up wfΣ hNorm hInj upInj d e0 ht).
 Qed.
 
 (** Equal computational forms imply conversion at the common assigned

@@ -69,7 +69,8 @@ Section Equivalence.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
 Context (wfΣ : wf Σ).
 Context (hNorm : TypingCertificates.DeepNormalizationIn Σ).
-Context (hInj : DeepTypeCtorInjStatement Σ) (hComp : DeclarativeComparisonInjectivity Σ) (hApp : CertifiedNeutralAppComparison Σ).
+Context (hInj : DeepTypeCtorInjStatement Σ) (hComp : DeclarativeComparisonInjectivity Σ)
+  (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hApp : CertifiedNeutralAppComparison Σ).
 
 (** The certified derivations contain the typing evidence for both terms. *)
 Theorem certified_normal_comparison_iff
@@ -80,7 +81,7 @@ Theorem certified_normal_comparison_iff
   convSpec0 typing Σ Γ  t u A.
 Proof.
   split.
-  - exact (deep_normal_comparison_sound wfΣ hNorm hInj Γ t u A n m nA mA s s' ht hu).
+  - exact (deep_normal_comparison_sound wfΣ hNorm hInj hUp Γ t u A n m nA mA s s' ht hu).
   - exact (deep_normal_comparison_complete wfΣ hNorm hInj hApp
       Γ t u A n m nA mA s s' ht hu).
 Qed.
@@ -103,15 +104,15 @@ Proof.
   split.
   - intro e.
     eapply (ComputationalComparison.comp_deep_normal_comparison_sound
-      wfΣ hNorm hInj hComp hn hm e).
+      wfΣ hNorm hInj hComp hUp hn hm e).
     + exact (ComputationalComparison.comp_sorted_at_here hAs).
     + exact (ComputationalComparison.comp_sorted_at_here hAs').
     + exact ht.
     + exact hu.
   - exact (deep_normal_comparison_complete wfΣ hNorm hInj hApp
       Γ t u A n m nA mA s s'
-      (computational_normal_certification wfΣ hNorm hInj hComp Γ t A n nA s ht hAs hn)
-      (computational_normal_certification wfΣ hNorm hInj hComp Γ u A m mA s' hu hAs' hm)).
+      (computational_normal_certification wfΣ hNorm hInj hComp hUp Γ t A n nA s ht hAs hn)
+      (computational_normal_certification wfΣ hNorm hInj hComp hUp Γ u A m mA s' hu hAs' hm)).
 Qed.
 
 End Equivalence.
@@ -124,14 +125,15 @@ Theorem certified_normal_comparison_iff_from_injectivity
     (wfΣ : wf Σ) (normalizes : TypingCertificates.DeepNormalizationIn Σ)
     (injective : DeepTypeCtorInjStatement Σ)
     (headInjectivity : DeclarativeComparisonInjectivity Σ)
+    (up : PCUICUpInjectivityStatement.UpInjectivity Σ)
     {Γ t u A n m nA mA s s'}
     (ht : TypingCertificates.deep_normal Σ Γ t n A nA s)
     (hu : TypingCertificates.deep_normal Σ Γ u m A mA s') :
   (normal_form_eqb Σ n m = true) <~>
   convSpec0 typing Σ Γ  t u A.
 Proof.
-  exact (certified_normal_comparison_iff wfΣ normalizes injective
-    (joint_steps_certified_neutral_app wfΣ normalizes injective headInjectivity) ht hu).
+  exact (certified_normal_comparison_iff wfΣ normalizes injective up
+    (joint_steps_certified_neutral_app wfΣ normalizes injective up headInjectivity) ht hu).
 Qed.
 
 Theorem normal_derivation_comparison_iff_from_injectivity
@@ -139,6 +141,7 @@ Theorem normal_derivation_comparison_iff_from_injectivity
     (wfΣ : wf Σ) (normalizes : TypingCertificates.DeepNormalizationIn Σ)
     (injective : DeepTypeCtorInjStatement Σ)
     (headInjectivity : DeclarativeComparisonInjectivity Σ)
+    (up : PCUICUpInjectivityStatement.UpInjectivity Σ)
     {Γ t u A n m nA mA s s'}
     (ht : typing Σ Γ t A) (hu : typing Σ Γ u A)
     (hAs : typing Σ Γ A (tSort s)) (hAs' : typing Σ Γ A (tSort s'))
@@ -149,8 +152,8 @@ Theorem normal_derivation_comparison_iff_from_injectivity
   (normal_form_eqb Σ n m = true) <~>
   convSpec0 typing Σ Γ  t u A.
 Proof.
-  exact (normal_derivation_comparison_iff wfΣ normalizes injective headInjectivity
-    (joint_steps_certified_neutral_app wfΣ normalizes injective headInjectivity)
+  exact (normal_derivation_comparison_iff wfΣ normalizes injective headInjectivity up
+    (joint_steps_certified_neutral_app wfΣ normalizes injective up headInjectivity)
     ht hu hAs hAs' hn hm).
 Qed.
 
@@ -159,7 +162,8 @@ Qed.
 Section ReductionEquivalence.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
 Context (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hComp : DeclarativeComparisonInjectivity Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hComp : DeclarativeComparisonInjectivity Σ)
+  (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Definition computational_whred_joinable Γ t u : Type :=
   ∑ v, PCUICDeepNormal.normal_derivation Σ (PCUICDeepNormal.nj_red Γ t v) ×
@@ -171,9 +175,9 @@ Lemma certify_computational_joinable {Γ t u A B} :
 Proof.
   intros typed typed' [v [left right]]. exists v. split.
   - exact (ComputationalCertification.computational_derivation_certification
-      wfΣ hNorm hInj hComp left _ typed).
+      wfΣ hNorm hInj hComp hUp left _ typed).
   - exact (ComputationalCertification.computational_derivation_certification
-      wfΣ hNorm hInj hComp right _ typed').
+      wfΣ hNorm hInj hComp hUp right _ typed').
 Qed.
 
 Theorem normal_derivation_joinable_comparison
@@ -192,8 +196,8 @@ Proof.
   exact (deep_normal_joinable_comparison wfΣ hNorm hInj
     (certify_computational_joinable ht hu terms)
     (certify_computational_joinable hAs hBs types)
-    (computational_normal_certification wfΣ hNorm hInj hComp _ _ _ _ _ _ ht hAs hn)
-    (computational_normal_certification wfΣ hNorm hInj hComp _ _ _ _ _ _ hu hBs hm)).
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp _ _ _ _ _ _ ht hAs hn)
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp _ _ _ _ _ _ hu hBs hm)).
 Qed.
 
 Theorem normal_derivation_joinable_comparison_iff
@@ -210,11 +214,11 @@ Theorem normal_derivation_joinable_comparison_iff
 Proof.
   split.
   - intro equal.
-    pose proof (computational_normal_certification wfΣ hNorm hInj hComp
+    pose proof (computational_normal_certification wfΣ hNorm hInj hComp hUp
       _ _ _ _ _ _ ht hAs hn) as left.
-    pose proof (computational_normal_certification wfΣ hNorm hInj hComp
+    pose proof (computational_normal_certification wfΣ hNorm hInj hComp hUp
       _ _ _ _ _ _ hu hBs hm) as right.
-    exact (normal_derivation_comparison_sound wfΣ hNorm hInj _ left
+    exact (normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ left
       Γ Γ t u A B m nA mA s s' A
       (normal_ctx_bridge_refl (typing_wf_local ht)) left right equal ht).
   - intros _. exact (normal_derivation_joinable_comparison terms types ht hu hAs hBs hn hm).1.
@@ -226,7 +230,8 @@ End ReductionEquivalence.
 Section NeutralReductionCongruenceEquivalence.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
 Context (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hComp : DeclarativeComparisonInjectivity Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hComp : DeclarativeComparisonInjectivity Σ)
+  (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Theorem certified_neutral_reduction_congruence_comparison
     {Γ t u A B n m nA mA s s' R R'}
@@ -264,19 +269,19 @@ Theorem normal_derivation_neutral_reduction_congruence_comparison_iff
       (PCUICDeepNormal.nj_normal Γ u m B mA s')) :
   (normal_form_eqb Σ n m = true) <~> convSpec0 typing Σ Γ  t u A.
 Proof.
-  pose proof (computational_normal_certification wfΣ hNorm hInj hComp
+  pose proof (computational_normal_certification wfΣ hNorm hInj hComp hUp
     _ _ _ _ _ _ ht hAs hn) as left.
-  pose proof (computational_normal_certification wfΣ hNorm hInj hComp
+  pose proof (computational_normal_certification wfΣ hNorm hInj hComp hUp
     _ _ _ _ _ _ hu hBs hm) as right.
   split.
   - intro equal.
-    exact (normal_derivation_comparison_sound wfΣ hNorm hInj _ left
+    exact (normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ left
       Γ Γ t u A B m nA mA s s' A
       (normal_ctx_bridge_refl (typing_wf_local ht)) left right equal ht).
   - intros _.
     exact (certified_neutral_reduction_congruence_comparison congruence
-      (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComp neutral _ ht)
-      (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComp neutral' _ hu)
+      (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComp hUp neutral _ ht)
+      (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComp hUp neutral' _ hu)
       sorted sorted' left right).
 Qed.
 (** Cofixpoint values with shared annotations and joinable bodies and
@@ -298,13 +303,13 @@ Theorem normal_derivation_cofix_reduction_congruence_comparison_iff
   convSpec0 typing Σ Γ
     (mkApps (tCoFix defs idx) args) (mkApps (tCoFix defs' idx) args') A.
 Proof.
-  pose proof (computational_normal_certification wfΣ hNorm hInj hComp
+  pose proof (computational_normal_certification wfΣ hNorm hInj hComp hUp
     _ _ _ _ _ _ ht hAs hn) as left.
-  pose proof (computational_normal_certification wfΣ hNorm hInj hComp
+  pose proof (computational_normal_certification wfΣ hNorm hInj hComp hUp
     _ _ _ _ _ _ hu hBs hm) as right.
   split.
   - intro equal.
-    exact (normal_derivation_comparison_sound wfΣ hNorm hInj _ left
+    exact (normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ left
       Γ Γ _ _ A B _ nA mA s s' A
       (normal_ctx_bridge_refl (typing_wf_local ht)) left right equal ht).
   - intros _.
@@ -335,7 +340,8 @@ Qed.
 Section DeclarativeStructuralEquivalence.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
 Context (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
-Context (hInj : DeepTypeCtorInjStatement Σ) (hComp : DeclarativeComparisonInjectivity Σ).
+Context (hInj : DeepTypeCtorInjStatement Σ) (hComp : DeclarativeComparisonInjectivity Σ)
+  (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 (* the neutral half of the comparison injectivity (TO_REVIEW note 185) *)
 Let hNeutral : DeclarativeNeutralInjectivity Σ :=
   PCUICNormalComparisonInduction.comparison_neutral_injectivity hComp.
@@ -353,7 +359,7 @@ Theorem certified_structural_type_valued_comparison_iff
   convSpec0 typing Σ Γ  t u A.
 Proof.
   split.
-  - exact (deep_normal_comparison_sound wfΣ hNorm hInj Γ t u A n m nA mA s s' left right).
+  - exact (deep_normal_comparison_sound wfΣ hNorm hInj hUp Γ t u A n m nA mA s s' left right).
   - intro converted. destruct shape as [n canonical|n neutral].
     + exact (deep_normal_structural_comparison wfΣ hNorm hInj
         canonical left right converted).
@@ -376,8 +382,8 @@ Theorem normal_derivation_structural_type_valued_comparison_iff
   convSpec0 typing Σ Γ  t u A.
 Proof.
   exact (certified_structural_type_valued_comparison_iff shape sorted
-    (computational_normal_certification wfΣ hNorm hInj hComp Γ t A n nA s ht hAs hn)
-    (computational_normal_certification wfΣ hNorm hInj hComp Γ u A m mA s' hu hAs' hm)).
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp Γ t A n nA s ht hAs hn)
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp Γ u A m mA s' hu hAs' hm)).
 Qed.
 
 (** The supported fragment can be recognized from the computed left form. *)
@@ -412,7 +418,7 @@ Theorem certified_structural_proof_comparison_iff
 Proof.
   split.
   - intro equal.
-    exact (normal_derivation_comparison_sound wfΣ hNorm hInj _ left
+    exact (normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ left
       Γ Γ t u A B m nA mA s s' A
       (normal_ctx_bridge_refl (typing_wf_local
         (TypingCertificates.deep_normal_soundness Σ _ _ _ _ _ _ left)))
@@ -439,8 +445,8 @@ Theorem normal_derivation_structural_proof_comparison_iff
   convSpec0 typing Σ Γ  t u A.
 Proof.
   exact (certified_structural_proof_comparison_iff shape proofSort
-    (computational_normal_certification wfΣ hNorm hInj hComp Γ t A n nA s ht hAs hn)
-    (computational_normal_certification wfΣ hNorm hInj hComp Γ u B m mA s' hu hBs hm)).
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp Γ t A n nA s ht hAs hn)
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp Γ u B m mA s' hu hBs hm)).
 Qed.
 
 End DeclarativeStructuralEquivalence.
@@ -480,7 +486,8 @@ Qed.
 Section EmptyCaseEquivalence.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
 Context (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
-Context (hInj : DeepTypeCtorInjStatement Σ) (hComp : DeclarativeComparisonInjectivity Σ).
+Context (hInj : DeepTypeCtorInjStatement Σ) (hComp : DeclarativeComparisonInjectivity Σ)
+  (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Theorem certified_empty_case_comparison_iff
     {Γ ci p c c' n m A nA mA s s' R md id}
@@ -493,7 +500,7 @@ Theorem certified_empty_case_comparison_iff
   convSpec0 typing Σ Γ  (tCase ci p c []) (tCase ci p c' []) A.
 Proof.
   split.
-  - exact (deep_normal_comparison_sound wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ _ left right).
+  - exact (deep_normal_comparison_sound wfΣ hNorm hInj hUp _ _ _ _ _ _ _ _ _ _ left right).
   - intro converted.
     pose proof (conversion_retype wfΣ converted sorted) as convertedAtSort.
     exact (deep_normal_empty_case_proof_scrutinees_comparison wfΣ hNorm hInj
@@ -517,8 +524,8 @@ Theorem normal_derivation_empty_case_comparison_iff
   convSpec0 typing Σ Γ  (tCase ci p c []) (tCase ci p c' []) A.
 Proof.
   exact (certified_empty_case_comparison_iff declared empty irrelevant sorted
-    (computational_normal_certification wfΣ hNorm hInj hComp _ _ _ _ _ _ ht hAs hn)
-    (computational_normal_certification wfΣ hNorm hInj hComp _ _ _ _ _ _ hu hAs' hm)).
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp _ _ _ _ _ _ ht hAs hn)
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp _ _ _ _ _ _ hu hAs' hm)).
 Qed.
 
 (** Predicate metadata is shared, while the return types may differ.
@@ -542,7 +549,7 @@ Theorem certified_empty_case_return_comparison_iff
     (tCase ci (predicate_with_return p r') c' []) A.
 Proof.
   split.
-  - exact (deep_normal_comparison_sound wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ _ left right).
+  - exact (deep_normal_comparison_sound wfΣ hNorm hInj hUp _ _ _ _ _ _ _ _ _ _ left right).
   - intro converted.
     pose proof (conversion_retype wfΣ converted sorted) as convertedAtSort.
     destruct (deep_normal_empty_case_neutral wfΣ hNorm hInj
@@ -585,8 +592,8 @@ Theorem normal_derivation_empty_case_return_comparison_iff
 Proof.
   exact (certified_empty_case_return_comparison_iff injective
     declared empty irrelevant shape sorted
-    (computational_normal_certification wfΣ hNorm hInj hComp _ _ _ _ _ _ ht hAs hn)
-    (computational_normal_certification wfΣ hNorm hInj hComp _ _ _ _ _ _ hu hAs' hm)).
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp _ _ _ _ _ _ ht hAs hn)
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp _ _ _ _ _ _ hu hAs' hm)).
 Qed.
 
 End EmptyCaseEquivalence.
@@ -595,7 +602,8 @@ End EmptyCaseEquivalence.
 Section RelevantCaseEquivalence.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
 Context (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
-Context (hInj : DeepTypeCtorInjStatement Σ) (hComp : DeclarativeComparisonInjectivity Σ).
+Context (hInj : DeepTypeCtorInjStatement Σ) (hComp : DeclarativeComparisonInjectivity Σ)
+  (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 (* the neutral half of the comparison injectivity (TO_REVIEW note 185) *)
 Let injective : DeclarativeNeutralInjectivity Σ :=
   PCUICNormalComparisonInduction.comparison_neutral_injectivity hComp.
@@ -618,7 +626,7 @@ Theorem certified_relevant_case_comparison_iff
   convSpec0 typing Σ Γ  (tCase ci p c brs) (tCase ci p c' brs) A.
 Proof.
   split.
-  - exact (deep_normal_comparison_sound wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ _ left right).
+  - exact (deep_normal_comparison_sound wfΣ hNorm hInj hUp _ _ _ _ _ _ _ _ _ _ left right).
   - intro converted.
     pose proof (conversion_retype wfΣ converted sorted) as convertedAtSort.
     destruct (deep_normal_relevant_case_neutral wfΣ hNorm hInj
@@ -656,12 +664,12 @@ Theorem normal_derivation_relevant_case_comparison_iff
   convSpec0 typing Σ Γ  (tCase ci p c brs) (tCase ci p c' brs) A.
 Proof.
   exact (certified_relevant_case_comparison_iff declared relevant
-    (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComp neutral
+    (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComp hUp neutral
       _ (typing_case_scrutinee ht))
-    (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComp neutral'
+    (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComp hUp neutral'
       _ (typing_case_scrutinee hu)) shape sorted
-    (computational_normal_certification wfΣ hNorm hInj hComp _ _ _ _ _ _ ht hAs hn)
-    (computational_normal_certification wfΣ hNorm hInj hComp _ _ _ _ _ _ hu hAs' hm)).
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp _ _ _ _ _ _ ht hAs hn)
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp _ _ _ _ _ _ hu hAs' hm)).
 Qed.
 
 (** Branch bodies may differ in the structural type or erased proof
@@ -685,7 +693,7 @@ Theorem certified_relevant_case_branches_comparison_iff
   convSpec0 typing Σ Γ  (tCase ci p c brs) (tCase ci p c' brs') A.
 Proof.
   split.
-  - exact (deep_normal_comparison_sound wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ _ left right).
+  - exact (deep_normal_comparison_sound wfΣ hNorm hInj hUp _ _ _ _ _ _ _ _ _ _ left right).
   - intro converted.
     pose proof (conversion_retype wfΣ converted sorted) as convertedAtSort.
     destruct (deep_normal_relevant_case_neutral wfΣ hNorm hInj
@@ -724,12 +732,12 @@ Theorem normal_derivation_relevant_case_branches_comparison_iff
   convSpec0 typing Σ Γ  (tCase ci p c brs) (tCase ci p c' brs') A.
 Proof.
   exact (certified_relevant_case_branches_comparison_iff declared relevant
-    (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComp neutral
+    (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComp hUp neutral
       _ (typing_case_scrutinee ht))
-    (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComp neutral'
+    (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComp hUp neutral'
       _ (typing_case_scrutinee hu)) branchShape shape sorted
-    (computational_normal_certification wfΣ hNorm hInj hComp _ _ _ _ _ _ ht hAs hn)
-    (computational_normal_certification wfΣ hNorm hInj hComp _ _ _ _ _ _ hu hAs' hm)).
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp _ _ _ _ _ _ ht hAs hn)
+    (computational_normal_certification wfΣ hNorm hInj hComp hUp _ _ _ _ _ _ hu hAs' hm)).
 Qed.
 
 End RelevantCaseEquivalence.
