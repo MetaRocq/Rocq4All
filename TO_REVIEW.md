@@ -21544,6 +21544,8 @@ Consequences for 190.6:
    a typing rule, and blocks declared from Lean never carry a lift in a
    parameter type.
 
+Ruling (user, 2026-11-17): "go with R3b". Applied in note 192.
+
 Under R3a or R3b the route of 191.1 stands and pieces (c), (b), (d) of
 191.2 are still to be proved; none is known to be false. Two points
 found while reading, for whoever resumes:
@@ -21582,3 +21584,208 @@ the build), in a section with `wfΣ : wf Σ`:
 
 Status of note 191: no lemma of 191.2 is proved, no file is added, no
 `Print Assumptions` exists for `header_move`.
+
+
+## 192. The arity lift of a coercion stores the product under the lifts (decided, to review, 2026-11-17)
+
+Ruling (user, 2026-11-17): "go with R3b" (191.5). The coercion annotates
+an arity argument the way `raise_arg` of phase 1 does: it reads the
+declared type through its lifts and stores the product found underneath.
+
+### 192.1 The definitions, old and new
+
+Only `up_tel` changes, by one subterm, and one definition is added
+before it (PCUICCumulativitySpec.v). `up_entry` keeps its text: it
+receives the annotation as its third argument and never built it.
+
+NEW definition:
+
+    Definition arity_ann (T : term) : term :=
+      match up_core T with
+      | tProd na sA sB A B =>
+        match ea B with
+        | tSort l => tProd na sA (Sort.super l) A (tSort l)
+        | _ => T
+        end
+      | _ => T
+      end.
+
+`up_entry`, OLD and NEW (unchanged):
+
+    Definition up_entry (tyu tyu' Tu a : term) : term :=
+      match ea tyu, ea tyu' with
+      | tSort s, tSort s' => tUp s s' a
+      | tProd _ _ _ (tRel _) (tSort _), tProd _ _ _ (tRel _) (tSort s') =>
+        tUpA Tu s' a
+      | _, _ => a
+      end.
+
+`up_tel`, OLD:
+
+    Fixpoint up_tel (tel tel' : context) (pre : list term) (args : list term) : list term :=
+      match tel, tel', args with
+      | d :: tel, d' :: tel', a :: args =>
+        up_entry d.(decl_type) d'.(decl_type) (subst pre 0 d.(decl_type)) a
+          :: up_tel tel tel' (a :: pre) args
+      | _, _, _ => args
+      end.
+
+`up_tel`, NEW:
+
+    Fixpoint up_tel (tel tel' : context) (pre : list term) (args : list term) : list term :=
+      match tel, tel', args with
+      | d :: tel, d' :: tel', a :: args =>
+        up_entry d.(decl_type) d'.(decl_type) (subst pre 0 (arity_ann d.(decl_type))) a
+          :: up_tel tel tel' (a :: pre) args
+      | _, _, _ => args
+      end.
+
+`ind_up_args` and `ind_up_pars` keep their text (they are `up_tel` on the
+declared telescope at the two instances) and change in meaning through
+`up_tel`. Nothing else copies a declared type into an annotation:
+ * `cov_coerce` stores two sorts (`tUp l@[u] l@[u'] y`) or the
+   parameters of the node (`tUpI i u u' pars y`);
+ * `ctor_up_fields` is `mapi (cov_coerce ...)`;
+ * `case_down_predicate`, `case_down_branch`, `case_down_branches`
+   build `tUpI i u' u (ind_up_pars ...) (tRel 0)` and
+   `ctor_up_fields ...`, so they change only through `ind_up_pars`.
+These four keep their text.
+
+So on an arity entry, declared at `ty` with
+`up_core ty = tProd na sA sB A B` and `ea B = tSort l`, the argument `a`
+at the instances `u`, `u'` and the earlier source arguments `pre` is now
+coerced to
+
+    tUpA (tProd na sA@[u] (Sort.super l@[u]) (subst pre 0 A@[u]) (tSort l@[u])) l@[u'] a
+
+where it was `tUpA (subst pre 0 ty@[u]) l@[u'] a`. Reading of "the lift
+is pushed into the codomain": the annotation is the bare product, its
+codomain is the bare sort `tSort l@[u]` whatever lifts the declared
+codomain `B` carries, and the node `tUpA` is what moves that sort from
+`l@[u]` to `l@[u']`; the lifts of the declaration are crossed by typing
+(192.3), never stored. Differences with `raise_arg`, kept on purpose so
+that the change is the smallest one: `raise_arg` stores the domain at the
+TARGET instance and the RAISED earlier arguments, `up_tel` keeps the
+domain at the SOURCE instance and the source arguments, as before this
+note. The domain `A` is copied as declared, lifts included: `type_UpA`
+puts no condition on it. The codomain test is on `ea B`, which is the
+test `up_entry` makes (`ea ty = tProd _ _ _ (tRel _) (tSort l)`), so the
+two definitions agree on which entries are arity entries with no typing
+hypothesis; `raise_arg` tests `up_core` of the codomain, which is the
+same on a typed entry (`shape_sort`).
+
+When the declared type is literally `tProd na sA sB A (tSort l)` the new
+annotation differs from the old one only by the stored codomain sort,
+`Sort.super l@[u]` for `sB@[u]`. The two are equal sorts for a typed
+entry (`sort_of_type_compare`), and the new one makes the premise
+`arity_relevant` of `type_UpA` hold by computation
+(`is_propositional_super`).
+
+### 192.2 The sort entry and the field case do not have the problem
+
+ * Sort entry, declared at `tUp s s' (tSort l)`: the coercion is
+   `tUp l@[u] l@[u'] a` and stores two sorts, no type. It is typed:
+   `a` is lowered to `tSort l@[u]` by `type_Lower` along the declared
+   lifts (`along_lower`), lifted by `type_Up`, and raised to the entry at
+   `u'` by `type_Raise` (`along_raise`). `cov_pars_walk` already does
+   exactly this (its sort case uses `shape_sort`, `along_lower`,
+   `along_raise`). Unchanged.
+ * Field of a constructor in `cov_coerce`: a sort field is as the sort
+   entry; an own occurrence is `tUpI i u u' pars y`, which stores the
+   parameters and no type, and whose premise `y : tInd i u args` is
+   reached from a lifted declared field type by `type_Lower`. Unchanged.
+   Whether the existing proofs on fields cross such lifts is not
+   affected by this note and was not rechecked.
+
+### 192.3 Why the new argument is typed
+
+Entry declared at `ty`, argument `a : subst pre 0 ty@[u]`, this type
+sorted, and the entry at `u'` and the coerced earlier arguments sorted
+(read from the well formed telescope at `u'`):
+ 1. `along_lower`: `a : subst pre 0 (up_core ty)@[u]`, the product
+    `tProd na sA@[u] sB@[u] A' B'`;
+ 2. `shape_sort` on the codomain gives `up_core B = tSort l`, and
+    `along_chain_to` with `prod_cod_chain_of` a chain from that product
+    to `tProd na sA@[u] (super l@[u]) A' (tSort l@[u])`; `chain_retype`
+    retypes `a` there, which is the stored annotation;
+ 3. `type_UpA` with `arity_concl (tSort l@[u]) = Some l@[u]`,
+    `arity_relevant` by `is_propositional_super`, `wf_sort l@[u']` and
+    `leq_sort l@[u] l@[u']`, types the node at
+    `tProd na sA@[u] (super l@[u']) A' (tSort l@[u'])`;
+ 4. the chain of the domains (`prod_dom_chain_of`, as today) and of the
+    codomain (`along_chain_from`, `prod_cod_chain_of`) reaches
+    `subst pre' 0 (up_core ty)@[u']`, and `along_raise` the declared
+    entry at `u'`.
+This is the arity case of `movable_ctx_inst` (PCUICErasedRaise.v) with
+the domain kept at the source. No typing or conversion RULE changes its
+text: `type_UpI` and `conv_upI_case` mention `ind_up_args`,
+`ind_up_pars`, `case_down_*` by name. No ruled decision is reversed:
+168.7 (lifts always inserted) stands, see 192.4.
+
+Scratch witness, compiled on 2026-11-17 against this branch (not in the
+build; `up_entry'`, `arity_ann` as above), in a section with `wfΣ`,
+`hNorm`, `hInj`:
+
+    Lemma wrapped_arity_entry_up' na sA sB s s' l' u u' pre a :
+      let ty := tUp s s' (tProd na sA sB (tRel 0) (tSort l')) in
+      up_entry' ty@[u] ty@[u'] (subst pre 0 (arity_ann ty@[u])) a
+      = tUpA (tProd na sA@[u] (Sort.super l'@[u]) (subst pre 0 (tRel 0)) (tSort l'@[u])) l'@[u'] a.
+    Proof. reflexivity. Qed.
+
+    Lemma wrapped_arity_typed Γ na sA sB s s' A l K a S :
+      Σ ;;; Γ |- tUp s s' (tProd na sA sB A (tUp (Sort.super l) sB (tSort l))) : tSort S ->
+      Σ ;;; Γ |- a : tUp s s' (tProd na sA sB A (tUp (Sort.super l) sB (tSort l))) ->
+      wf_sort Σ K -> leq_sort Σ l K ->
+      Σ ;;; Γ |- tUpA (arity_ann (tUp s s' (tProd na sA sB A (tUp (Sort.super l) sB (tSort l))))) K a
+        : tProd na sA (Sort.super K) A (tSort K).
+
+The first is the entry `P` of the block of 191.5; the second types the
+node for a declared type lifted both outside and in its codomain (steps
+1 to 3; step 4 is the existing chain).
+
+### 192.4 Stability (the reasons of 168.7) and the Template side
+
+`arity_ann` is a match on head constructors that are preserved by a
+universe substitution, and it rebuilds its result from subterms:
+ * universe substitution: `(arity_ann T)@[w] = arity_ann T@[w]`
+   syntactically, by `up_core_subst_instance`, `erase_subst_instance`
+   and `subst_instance_sort_super`. So `subst_instance_up_tel` keeps its
+   statement.
+ * renaming, lifting, substitution: `up_tel` applies `arity_ann` to the
+   declared type BEFORE substituting the earlier arguments, and the
+   declared type is closed over them; `arity_ann` preserves `closedn`.
+   So `rename_up_tel`, `inst_up_tel` and the lifting lemma keep their
+   statements and their proofs up to that closedness fact.
+ * no lift is made conditional: 168.7 stands.
+ * Template side: the erasure of a coerced argument is unchanged,
+   `ea (up_entry a b c t) = ea t` whatever the annotation `c`
+   (`erase_up_entry`), so `erase_up_tel` and what the safechecker reads
+   (`TemplateAnnotationSearch.v` mentions `ind_up_args` by name once)
+   keep their statements.
+
+### 192.5 Statements that change, files to re-prove
+
+Expected to change in text (they mention the annotation, not only the
+names `up_tel` / `ind_up_args`):
+ * `ent_ok` (PCUICCovariantPush.v), a definition: its arity half asked
+   for `ty = tProd na sA sB A (tSort l)` literally and
+   `is_propositional sB@[u] = false`; both go, it keeps `wf_sort l@[u']`
+   and `leq_sort l@[u] l@[u']`;
+ * `arity_lit` (same file) is no longer used;
+ * `alpha_up_entry` (PCUICAlphaCase.v) and `up_entry_refl_conv`
+   (PCUICCovariantPush.v): the annotation `subst0 s ty@[u]` in their
+   statements becomes `subst0 s (arity_ann ty@[u])`;
+ * the `change ... with` in `subst_instance_up_tel` (proof text only).
+Not expected to change: every statement that mentions `ind_up_args`,
+`ind_up_pars`, `up_tel`, `ctor_up_fields`, `case_down_*` by name only,
+`up_entry_sort/arity/rel/fo`, `cov_pars_walk`, `up_tel_ent_ok`,
+`cov_pars_typed`, the header moves. The exact list after the proofs is
+in 192.6.
+
+Files to re-prove (those that look inside `up_tel`): PCUICCumulativitySpec.v,
+Conversion/PCUICUnivSubstitutionConv.v, PCUICRenameConv.v,
+PCUICInstConv.v, PCUICAlphaCase.v, PCUICCovariantPush.v,
+PCUICUpNodesChain.v, and the generated twins
+(PCUICUpInjectivityIrrPush.v, PCUICUpInjectivityCasePush.v,
+PCUICHeaderMoveUp.v). Everything downstream of PCUICCumulativitySpec.v
+is recompiled.
