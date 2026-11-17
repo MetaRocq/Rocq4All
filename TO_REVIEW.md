@@ -23204,6 +23204,9 @@ The same reading is used by `case_scrutinee_of_agreement`,
 `template-cumulativity-checker/TemplateConversionSplitValues.v` and
 `TemplateConversionSplitNeutrals.v` (`template_split_case_operation`).
 
+Decision (coordinator, 2026-11-17): option (a), covered by the user's
+ruling on 186.19. The design is note 201.
+
 Two ways out, NOT decided here because both touch what the checker
 roots say:
 
@@ -23245,3 +23248,242 @@ commits titled HANDOFF or WIP before it do not (`aa056b638`,
 `0619c8224`, `93e05072f`, `19bf1b77a`, `0842beef3`, `654327c11`,
 `1ff3e4c4b`, `bd30d2676`, `38f5cc94b`, `8d0e97b00`, `caf935244`,
 `4f1ac913b`, `2bc6f344a`). The safechecker builds at none of them.
+
+## 201. The checkers' stuck-match comparison under the weak clause: design of option (a) of 200.3 (decided, to review, 2026-11-17)
+
+Ruling in force: 186.19 "go with (a)". Both comparison checkers follow
+the weak clause of `dna_case` (note 198.1); completeness and totality
+roots keep their text and gain only `UpInjectivity Σ`. Option (b) of
+200.3 is not used anywhere below.
+
+### 201.1 The split is on `ind_var`, not on `ind_cov` [read in the tree; lemmas proved]
+
+`PCUICComputationalNormalSound.chain_ind_agree` says that two typed
+nodes of one inductive related by `Chain` are in one of two cases:
+`ind_injective_eq` (equal instances, `conv_ctx_inst` of the arguments
+along the left telescope), or `ind_injective_irr` (`ind_var = Some v`,
+the variance comparison, `ind_args_chain`). And two convertible
+scrutinees give the `Chain` of the two nodes by `conv_typing` and
+`typing_unique`. So:
+
+- at a block with `ind_var = None`, EVEN IF `ind_cov = Some v` (the
+  blocks of 196.3 item 2), the old comparison of the checker (equal
+  instances, walk of parameters and indices by `conv_ctx_inst`) is still
+  sound and complete. Its refusals are no longer read from the
+  parameter component of the agreement (`case_args_cmp`, which is only
+  `ind_args_chain` when `ind_cov = Some v`) but from the scrutinee
+  component and the typing of both matches;
+- only blocks with `ind_var = Some v` (then `ind_cov = Some v` by
+  `ind_var_cov`) need a new comparison.
+
+New file `safechecker/theories/pcuic-typechecker/PCUICSafeConversionCaseCov.v`
+(compiled, no admit; hypotheses `wfΣ`, `hInj`, `hNorm` only), all
+statements squashed:
+
+    case_nodes_chain_of_scrutinees :
+      ∥ typing Σ Γ c' Y ∥ -> ∥ convSpec0 typing Σ Γ c c' X ∥ -> ∥ Chain Σ Γ X Y ∥
+    case_right_scrutinee_of_chain :
+      ∥ Chain Σ Γ X Y ∥ -> ∥ typing Σ Γ c' Y ∥ -> ∥ typing Σ Γ c' X ∥
+    case_nodes_chain_novar :
+      declared_inductive Σ i md id -> ind_var i md id = None ->
+      ∥ typing Σ Γ (tInd i u args) (tSort s) ∥ -> ∥ typing Σ Γ (tInd i u' args') (tSort s') ∥ ->
+      ∥ Chain Σ Γ (tInd i u args) (tInd i u' args') ∥ ->
+      ∥ cmp_universe_instance (eq_universe Σ) u u' ×
+        conv_ctx_inst (convSpec0 typing Σ) Γ args args' (List.rev (ind_telescope md id u)) ∥
+    case_nodes_chain_var :
+      declared_inductive Σ i md id -> ind_var i md id = Some v ->
+      (the same two typings and the chain) ->
+      ∥ cmp_universe_instance_variance (eq_universe Σ) v u u' ∥
+
+### 201.2 The parameters cannot be skipped by the checker [reasoned from the statements]
+
+`case_cov_comparison_sound` asks no comparison of the parameters: the
+two typings and the scrutinee conversion give it (`case_nodes_agree`).
+But the view cannot start with the scrutinees: a view problem stores
+the right term typed at the LEFT type (`problem_right_typed`), and the
+right scrutinee is only typed at its own node. With the old clause the
+walk of the parameters gave the conversion of the two nodes. With the
+weak clause the two nodes are only related by a `Chain`, and
+`PCUICChainCollapse.chain_retype` (`Chain X Y -> t : X -> t : Y`)
+retypes the right scrutinee once that `Chain` is known. So the checker
+DECIDES the `Chain` of the two nodes first. The decision procedure
+exists: `vw_nodes` (section `VarWalk` of the view, notes 145 and 159),
+which tests the masked instances and walks the declared telescope by
+`NW.walk`, is total (`vw_nodes_total`), and is refuted by a `Chain` of
+the nodes. Its refusal is justified from the agreement by the scrutinee
+component and `case_nodes_chain_of_scrutinees`.
+
+### 201.3 The comparison of two stuck matches, old and new
+
+OLD (every block; `try_compare_origin_cases`, gate
+`try_origin_case_optional`, and the three fast views `ViewCase`,
+`ViewCaseFrame`, `ViewCaseFrameBody`):
+gate `instance_agree p.(puinst) p'.(puinst)` (equality of normal
+instances), equal relevance of the two `psort`, equal numbers of
+branches; then (1) parameters and indices by `conv_ctx_inst` along the
+left telescope, (2) scrutinees at the left node, the right one retyped
+by (1), (3) returns by the chain comparison `el_compare` between the two
+predicate contexts, related by `case_predicate_ctx_conv` from (1),
+(4) branches in the left branch contexts, the right bodies moved by
+`branch_body_moved_raised` from (1) and (3), conclusion
+`case_raised_conversion`.
+
+NEW at `ind_var ci.(ci_ind) md id = None`: the same procedure, the same
+gate. Changed statements (planned, the view does not compile yet):
+
+    case_parameters_of_agreement
+    OLD  einfo -> declared -> ∥ declarative_neutral_agree Σ Γ (tCase ci p c brs) (tCase ci' p' c' brs') ∥ ->
+         ∥ conv_ctx_inst typed_conv Γ (pparams p ++ pindices p) (pparams p' ++ pindices p')
+             (List.rev (ind_telescope md id (puinst p))) ∥
+    NEW  the same with three more hypotheses before the agreement:
+         ind_var ci.(ci_ind) md id = None,
+         ∥ typing Σ Γ (tCase ci p c brs) T ∥, ∥ typing Σ Γ (tCase ci' p' c' brs') T' ∥
+         (proof: `case_scrutinee_of_agreement`, `case_nodes_chain_of_scrutinees`,
+          `case_nodes_chain_novar`; to be supplied at each of its call sites, 8 direct ones in the view)
+
+    neutral_case_parameters, refute_neutral_case_parameters: the same three hypotheses.
+
+    ViewCase, ViewCaseFrame, ViewCaseFrameBody (constructors of `conversion_view`):
+    one more field `ind_var ci.(ci_ind) md id = None`; `congruence_case` and
+    `congruence_case_general` test `ind_var` after the lookup and answer
+    `ViewDeep` on a block with a variance, so that such a pair of matches
+    reaches the deep procedure, as every pair with different frames
+    already does.
+
+NEW at `ind_var ci.(ci_ind) md id = Some v` (deep procedure only):
+gate: `normal_form_eqb Σ (masked_instance v u) (masked_instance v u')`
+(the test `vw_nodes` already runs; reflected by
+`masked_instance_cmp_eqb` and `masked_instance_eqb_cmp`), equal
+relevance of the two `psort`, equal numbers of branches; then
+ 1. `vw_nodes` on `tInd ci u (pparams p ++ pindices p)` and
+    `tInd ci u' (pparams p' ++ pindices p')`, both typed in `Γ` (sorting
+    of the two scrutinee types). Answer `∥ Chain Σ Γ nodeL nodeR ∥`.
+    Refusal: agreement, `case_scrutinee_of_agreement`,
+    `case_nodes_chain_of_scrutinees`.
+ 2. scrutinees at the left node, the right one retyped by
+    `case_right_scrutinee_of_chain`; the origin of the request keeps the
+    right node as own type, its sort relevance by
+    `instance_sort_relevance`. Refusal: `case_scrutinee_of_agreement`,
+    unchanged.
+ 3. returns: `case_nodes_agree` (from 2) gives `nodes_over` both ways,
+    `pred_ctx_ids_cov` and `ids_transport` give the two transports of the
+    predicate contexts, hence the `EC.ctx_moves` the chain comparison
+    asks; then `el_compare` and `case_raised_returns_of_chain` as now.
+    The right return is typed in the LEFT predicate context through that
+    transport (this replaces `case_right_return`, which used the equality
+    or the conversion of the parameters). Refusal:
+    `case_return_chain_of_agreement`, unchanged (the `Chain` of the weak
+    clause is in the left predicate context).
+ 4. branches in the left branch contexts. The right body is typed there
+    by `branch_ctx_ids_cov` (context) and `branch_types_chain` with
+    `chain_retype` (type); this replaces `branch_body_moved_raised`.
+    `try_origin_case_branches` takes `instances` and `indices` only to
+    call that mover and has to be abstracted over it. Refusal:
+    `case_branches_of_agreement`, unchanged (`conv_branches` of the weak
+    clause is in the left contexts).
+ 5. conclusion: `case_cov_comparison_sound` (its hypotheses on returns
+    and branches are 3 and 4) and `conv_retarget` to the problem type.
+
+`neutral_metadata_agree` (match clause), OLD: equality of the normal
+instances and of the relevances. NEW (as planned in 186.20 item 2, with
+`ind_var` in place of `ind_cov` by 201.1): after `lookup_inductive`, at
+`ind_var = Some v` the masked test above, otherwise the old test. Its
+soundness lemma `neutral_metadata_conversion` then needs the typing of
+both matches at a block with `ind_var = None` and `ind_cov = Some v`
+(the instance equality comes from `case_nodes_chain_novar`, not from
+`case_instance_cmp`): to check at its call sites, where both sides are
+typed [not checked in Rocq].
+
+### 201.4 Totality, on paper
+
+`try_compare_origin_cases_total` (PCUICSafeConversionCaseProgress.v)
+keeps its text for `ind_var = None`. It gets a twin for the branch
+`ind_var = Some v`: step 1 by `vw_nodes_total` (hypotheses
+`later_total` and totality of the chain comparison, both already
+hypotheses of the lemma), steps 2 to 4 by the same sub-lemmas as now
+(`later_total`, `el_total_plain`, the branch walk). 
+`try_origin_case_neutral_total` (PCUICSafeConversionHeadComparison.v 389)
+OLD hypothesis `instances : cmp_universe_instance (compare_universe Σ Conv)
+p.(puinst) p'.(puinst)`; NEW hypothesis: the gate of 201.3, that is
+`instances` when `ind_var = None` and the masked equality when
+`ind_var = Some v`. `origin_case_family_progress`
+(PCUICSafeConversionAttemptTotal.v 41) reads it from
+`neutral_metadata_agree = true` as now. None of these is a root.
+
+Open point of the implementation, not of the design: `vw_nodes` asks
+`NW.args_cover Γ Δ u u' B [] [] (ind_declared_telescope md id) args args'`,
+a coverage of every argument of both nodes by certificates below the
+parent. `try_origin_var_cores` builds it by `el_side_node_walk` from a
+certificate of the NODE as a type. For a stuck match the retained
+certificate covers the parameters and indices as components of the
+match (`retained_case_components`, first component). The bridge from
+that component to `NW.args_cover` is not written and was not examined.
+If the retained certificate of a match does not cover its parameters
+entry by entry in the form `NW.entry_cover` asks, step 1 needs another
+measure; no obstruction is known, none is excluded.
+
+### 201.5 Template split checker (planned, not started)
+
+As 186.20 item 1, with `ind_var` read by the existing
+`template_instance_mask` (note 160), so that the second mask list of
+167.8 (`template_cov_mask`) is NOT needed for the comparison of stuck
+matches: at `ind_var = Some v` the instance test of
+`template_split_case_operation` becomes `template_masked_compare`, and
+the parameter comparison becomes the movable walk of
+`TemplateConversionSplitMovable.v` (note 162); at `ind_var = None`
+nothing changes. `template_split_case_instances_of_agreement` takes the
+typing of both matches as `case_parameters_of_agreement` does.
+[planned from the notes; the Template files were not opened]
+
+### 201.6 Point needing the user's ruling: `hHeads` became `hComparison` in section `SafeConversion`
+
+Recorded in 200.2, repeated here because it is a hypothesis change of
+roots that is not `UpInjectivity`. In
+`template-typechecker/PCUICSafeConversion.v`, section `SafeConversion`:
+
+    OLD (16f845fa2)  wfΣ, hInj, hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥, hNorm,
+                     and later in the section hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥
+    NEW              wfΣ, hInj, hComparison, hNorm, hUp : ∥ UpInjectivity Σ ∥
+
+Read in the file at both commits (it compiles; `git diff 16f845fa2`):
+
+- `compare_normalizations_sound` is the ONE statement of the section
+  whose discharged hypothesis list changes beyond gaining `hUp`:
+
+      OLD  wfΣ, hInj, hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥, hNorm
+      NEW  wfΣ, hInj, hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥, hNorm, hUp
+
+  Its proof calls `ComputationalComparison.comp_deep_normal_comparison_sound`,
+  which in pcuic now takes `hComparison` and `hUp` (the pcuic change
+  was made earlier under ruling 185; pcuic is not touched here).
+- `compare_normalizations_complete`, `isconv_normalized` (its refusal
+  branch calls the completeness), `isconv_normalized_answer`,
+  `isconv_template`, `isconv_term`, `isconv_template_iff`,
+  `isconv_term_iff`, `isconv_term_answer_independent` already took both
+  `hHeads` and `hComparison`; they lose `hHeads` and gain `hUp`. Since
+  `DeclarativeNeutralInjectivity Σ` is the first field
+  (`comparison_neutral_injectivity`) of `DeclarativeComparisonInjectivity Σ`,
+  their lists are the old ones minus a redundant hypothesis plus `hUp`.
+
+So the soundness of the Template comparison of two normalizations now
+asks the injectivity of coinductive constructors as well, through the
+record. No new assumption enters the development; one statement has a
+stronger hypothesis. To rule: accept, or restore `hHeads` for the
+soundness direction, which needs a variant of
+`comp_deep_normal_comparison_sound` in pcuic taking only the neutral
+injectivity (a pcuic statement change, hence not attempted here).
+Roots downstream of the view could not be inspected (the view does not
+build); the hypothesis lists of the roots in
+`PCUICSafeConversionComplete.v` and of the Template roots are to be
+printed with `About` at both commits once they compile.
+
+### 201.7 State
+
+Compiled: the new file of 201.1. Not started: the port of the view
+(first error still `PCUICSafeConversionView.v` 5152), the totality
+twins, the Template split checker, the threading of `UpInjectivity` in
+the remaining safechecker files, the leftovers 175.6, 167.8 and the
+view stepper for `dn_upI_refl`, `dn_upI_case`, `dn_whnf_upI`. No root
+statement text changed. No rule, no pcuic statement, no assumption
+changed.
+
