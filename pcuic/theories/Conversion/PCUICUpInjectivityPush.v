@@ -5,7 +5,9 @@
     step ([ind_args_chain_eqb] then [ind_nodes_chain_of_eqb]) replaced by
     [PCUICUpInjectivity.ind_nodes_chain_up].  The hypotheses are the
     assumptions on normal forms and [UpInjectivity]; the comparison
-    injectivity of the completeness proof is not used. *)
+    injectivity of the completeness proof is not used.  The twin
+    [upI_refl_typed_up] of [PCUICCovariantPush.upI_refl_typed] needs neither:
+    its chain is [PCUICUpNodesChain.ind_up_nodes_chain]. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -41,7 +43,7 @@ From MetaRocq.PCUIC.Conversion Require PCUICWeakeningConv.
 From MetaRocq.PCUIC.Typing Require PCUICRenameTyp.
 From MetaRocq.PCUIC.Conversion Require PCUICConstructorObserver.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
-From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantCasePush PCUICUpInjectivityStatement PCUICUpInjectivity.
+From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantCasePush PCUICUpInjectivityStatement PCUICUpInjectivity PCUICUpNodesChain.
 
 Import Universe.NES.
 Import Universes.
@@ -54,6 +56,32 @@ Context {positivity_criterion : PositivityCriterion} {positivity_stable : Positi
 
 Import TypingCertificates.
 Local Open Scope type_scope.
+
+Section ReflUp.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+        {Σ : global_env_ext} (wfΣ : wf Σ)
+        (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+        (hInj : DeepTypeCtorInjStatement Σ).
+
+Lemma upI_refl_typed_up {Γ i mdecl idecl v u u' args t T} :
+  declared_inductive Σ i mdecl idecl -> ind_var i mdecl idecl = Some v ->
+  PCUICEquality.cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+  typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T.
+Proof.
+  intros hd hv cmp h.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (md0 & id0 & vc & s & hd0 & hc & cu & cu' & hcov & ht & hargs & htgt & hU).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1].
+  subst md0 id0.
+  pose proof (typing_wf_local ht) as wfΓ.
+  pose proof (type_Ind _ _ _ _ _ _ _ wfΓ hd cu hargs) as tA.
+  pose proof (ind_up_nodes_chain wfΣ hNorm hInj hd hv cmp tA htgt) as ch.
+  pose proof (chain_retype wfΣ ch ht) as ht'.
+  pose proof (typing_unique wfΣ _ _ _ _ hU h) as chT.
+  exact (chain_retype wfΣ chT ht').
+Qed.
+
+End ReflUp.
 
 Section CasePushUp.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
