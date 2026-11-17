@@ -19,6 +19,9 @@ let same left right = match left, right with
 let compare label env query =
   require label (same
     (TemplateDeclarationIndex.template_shared_lookup env query)
+    (TemplateDeclarationIndex.template_lookup_list env query));
+  require (label ^ " / literal metadata") (same
+    (TemplateNatRegistration.literal_lookup env query)
     (TemplateDeclarationIndex.template_lookup_list env query))
 let () =
   (* Imported identifiers are assembled as ropes with long shared prefixes.

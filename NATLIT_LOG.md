@@ -1571,3 +1571,54 @@ hit a 180-second total diagnostic budget during body checking (scope parsing
 is included). Neither timeout is a typing rejection or acceptance; those proof
 costs need further profiling. The full CSLib run remains stopped. Evidence and
 scope distinctions: `/home/rocq4lean/cslib-structures-perf-20261116/report.json`.
+
+### Share the declaration index in literal inference (2026-11-17)
+
+The private interval helper `Nat.instLocallyFiniteOrder._proof_2` still spent
+substantial time inferring its body after the declaration-cache hashing fix.
+Profiling the original body under canonical older dependency views found a
+second linear scan: `TemplateNatRegistration.literal_lookup`, used by native
+literal typing and Boolean metadata validation, bypassed the conversion
+engine's shared index. Eleven of the first fifteen sampled stacks were in
+that traversal. The declared type inferred in about 0.04 seconds.
+
+`TemplateLiteralIndex.v` proves that the original literal lookup agrees with
+both the list reference and the shared index, for arbitrary prefixes including
+duplicates and temporary signatures. Its key comparison is reversed relative
+to the conversion lookup; the proof accounts for that difference. The pipeline
+extraction specializes only this proved-equivalent function to the existing
+extracted Rocq index. No new cache, metadata oracle, checker rule, proof-body
+reduction or mathematical premise is introduced. Original metadata, typing
+and conversion checks remain in place.
+
+On the same isolated original-body/canonical-dependency scope, the ordinary
+production checker reduced body inference from 189.303 seconds to 56.143
+seconds. Those stage measurements do not replay dependency proofs. A separate
+public check and raw replay of the genuine Lean 4.34.0 helper export are being
+recorded in `/home/rocq4lean/cslib-interval-proof2-20261117`.
+
+The declaration-index differential suite now also compares the extracted
+literal lookup to the independently retained list implementation, including
+shadowing, temporary declarations, misses, module paths and GC cases:
+252,017 checks passed. Nineteen independent kernel checks and a 98-reference
+assumptions audit passed with no additional assumptions. Full regression and
+public full-closure benchmark results are recorded below once complete.
+The full CSLib watchdog remains stopped at the user's request.
+
+The immutable updated public checker also accepted the complete, unmodified
+6,409,129-byte private-helper dependency closure in 294.499 seconds. Ordinary
+raw-output replay accepted in 324.583 seconds. Both check dependency proofs;
+input SHA256 is
+`f0b126440237993665d7dde10b9d218482bac8d2667c900bc3091e2c730e4f30`.
+These are total-closure times, distinct from the 56.143-second isolated body
+measurement. Remaining sampled work includes proof-term substitution/traversal;
+the optimization does not claim to eliminate those inference costs.
+
+Final validation: normal checker/export executables built; full
+`make -C pipeline test` passed with runtime failures 0, 252,017 index/literal
+lookup checks, 1,001 bytestring samples, 447,734 native-arithmetic differential
+checks, all existing string/arithmetic/Boolean/worker/entry regressions,
+413 exact batch/fused streaming comparisons, 71 incremental Lean cases and
+119 incremental Rocq cases, including accepted raw replay. Nineteen independent
+kernel checks and the 98-reference assumptions audit passed without additional
+assumptions. The long full-CSLib watchdog was not restarted.
