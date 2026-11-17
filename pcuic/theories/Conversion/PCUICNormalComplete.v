@@ -2353,9 +2353,9 @@ Definition neutral_case_relevant_property (j : normalization_judgment) : Type :=
   | nj_neutral _ (tCase ci p c brs) n _ _ =>
       forall md id, declared_inductive Σ ci.(ci_ind) md id ->
         id.(ind_relevance) = Relevant ->
-        ∑ nparams nctx nret nbs nc,
+        ∑ ni nparams nctx nret nbs nc,
           n = nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-            (normal_instance p.(puinst)) nparams nctx nret nbs nc nfNil
+            ni nparams nctx nret nbs nc nfNil
   | _ => unit
   end.
 
@@ -2368,7 +2368,7 @@ Proof.
       apply (f_equal head) in em; rw head_mkApps in em;
       cbn in em; discriminate em).
   - intros md id hd hr.
-    exists nparams, nctx, nret, nbs, nc. reflexivity.
+    eexists _, _, _, _, _, _. reflexivity.
   - intros md id hd hr. exfalso.
     exact (relevance_absurd hd (ic_declared d) hr (ic_relevance d)).
   - intros md id hd hr. exfalso.
@@ -2392,29 +2392,35 @@ Lemma neutral_case_relevant_unique
 Proof.
   intros hd hr hscrut h h'.
   destruct (normal_derivation_neutral_case_relevant _ h _ _ hd hr)
-    as (nparams & nctx & nret & nbs & nc & ->).
+    as (ni & nparams & nctx & nret & nbs & nc & ->).
   destruct (normal_derivation_neutral_case_relevant _ h' _ _ hd hr)
-    as (nparams' & nctx' & nret' & nbs' & nc' & ->).
+    as (ni' & nparams' & nctx' & nret' & nbs' & nc' & ->).
   destruct (normal_derivation_neutral_case_inv wfΣ hd hr h)
     as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 & ?s_nTc0 &
-        he0 & _ & _ & _ & _ & _ & hd0 & _ & _ & _ & _ &
+        np0 & ncx0 & nb0 &
+        he0 & _ & _ & _ & _ & eu0 & ep0 & ec0 & eb0 & hd0 & _ & _ & _ & _ &
         hargs0 & hctx0 & hret0 & hbr0 & hc0 & _ & _ & _).
   destruct (normal_derivation_neutral_case_inv wfΣ hd hr h')
     as (ci1 & p1 & c1 & brs1 & md1 & id1 & si1 & sI1 & nI1 & Tc1 & nTc1 & ?s_nTc1 &
-        he1 & _ & _ & _ & _ & _ & hd1 & _ & _ & _ & _ &
+        np1 & ncx1 & nb1 &
+        he1 & _ & _ & _ & _ & eu1 & ep1 & ec1 & eb1 & hd1 & _ & _ & _ & _ &
         hargs1 & hctx1 & hret1 & hbr1 & hc1 & _ & _ & _).
   noconf he0. noconf he1.
   pose proof hd0 as hdg0. pose proof hd1 as hdg1.
   unshelve eapply declared_inductive_to_gen in hdg0, hdg1; tea.
   destruct (declared_inductive_inj hdg0 hdg1) as [<- <-].
+  subst ni ni' nparams nparams' nctx nctx' nbs nbs'.
   cbn [nf_eqb_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
-  rw (normal_form_eqb_refl _ (normal_instance p.(puinst)))
-     (args_unique_of_term_unique hterm _ _ _ _ _ hargs0 hargs1)
-     (context_unique_of_type_term_unique htype hterm _ _ _ _ hctx0 hctx1)
+  rw (normal_form_eqb_refl _ (case_header_form _ _ _ p.(puinst)))
+     (nf_eqb_case_dropped _ _ _ _ _ _
+       (args_unique_of_term_unique hterm _ _ _ _ _ hargs0 hargs1))
+     (nf_eqb_case_ctx_form _ _ _ _ _ _
+       (context_unique_of_type_term_unique htype hterm _ _ _ _ hctx0 hctx1))
      (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hret0 hret1)
         (normal_sort_eqb_refl _ _))
-     (branches_el_gen_of_eqb _ _ _ _ _ (branches_unique_of_type_term_unique htype hterm
-       _ _ _ _ _ _ _ _ _ _ hbr0 hbr1) (normal_sort_eqb_refl _ _))
+     (branches_el_gen_of_eqb _ _ _ _ _ (nf_eqb_case_branches_form _ _ _ _ _ _
+       (branches_unique_of_type_term_unique htype hterm
+       _ _ _ _ _ _ _ _ _ _ hbr0 hbr1)) (normal_sort_eqb_refl _ _))
      (hscrut _ _ _ _ _ _ hc0 hc1).
   reflexivity.
 Qed.
@@ -2424,9 +2430,9 @@ Definition neutral_case_empty_property (j : normalization_judgment) : Type :=
   | nj_neutral _ (tCase ci p c []) n _ _ =>
       forall md id, declared_inductive Σ ci.(ci_ind) md id ->
         id.(ind_ctors) = [] -> id.(ind_relevance) = Irrelevant ->
-        ∑ nparams nctx nret nc,
+        ∑ ni nparams nctx nret nc,
           n = nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-            (normal_instance p.(puinst)) nparams nctx nret nfNil nc nfNil
+            ni nparams nctx nret nfNil nc nfNil
   | _ => unit
   end.
 
@@ -2445,7 +2451,7 @@ Proof.
     intros md id hd hctors hr. exfalso.
     pose proof (ic_one_branch d) as eb. discriminate eb.
   - intros md id hd hctors hr.
-    exists nparams, nctx, nret, nc. reflexivity.
+    eexists _, _, _, _, _. reflexivity.
   - exact IHh.
   - exact IHh1.
 Qed.
@@ -2461,14 +2467,16 @@ Lemma neutral_case_empty_unique
 Proof.
   intros hd hctors hr h h'.
   destruct (normal_derivation_neutral_case_empty _ h _ _ hd hctors hr)
-    as (nparams & nctx & nret & nc & ->).
+    as (ni & nparams & nctx & nret & nc & ->).
   destruct (normal_derivation_neutral_case_empty _ h' _ _ hd hctors hr)
-    as (nparams' & nctx' & nret' & nc' & ->).
+    as (ni' & nparams' & nctx' & nret' & nc' & ->).
   destruct (normal_derivation_neutral_case_empty_inv wfΣ hd hr h)
-    as (ci0 & p0 & c0 & md0 & id0 & nI0 & ?s_nI0 & he0 & _ & _ & _ & _ & _ &
+    as (ci0 & p0 & c0 & md0 & id0 & nI0 & ?s_nI0 & np0 & ncx0 &
+        he0 & _ & _ & _ & _ & eu0 & ep0 & ec0 &
         hd0 & _ & _ & _ & _ & hargs0 & hctx0 & hret0 & hc0).
   destruct (normal_derivation_neutral_case_empty_inv wfΣ hd hr h')
-    as (ci1 & p1 & c1 & md1 & id1 & nI1 & ?s_nI1 & he1 & _ & _ & _ & _ & _ &
+    as (ci1 & p1 & c1 & md1 & id1 & nI1 & ?s_nI1 & np1 & ncx1 &
+        he1 & _ & _ & _ & _ & eu1 & ep1 & ec1 &
         hd1 & _ & _ & _ & _ & hargs1 & hctx1 & hret1 & hc1).
   noconf he0. noconf he1.
   destruct hc0 as [hreturn0 hnormal0].
@@ -2476,10 +2484,13 @@ Proof.
   pose proof hd0 as hdg0. pose proof hd1 as hdg1.
   unshelve eapply declared_inductive_to_gen in hdg0, hdg1; tea.
   destruct (declared_inductive_inj hdg0 hdg1) as [<- <-].
+  subst ni ni' nparams nparams' nctx nctx'.
   cbn [nf_eqb_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
-  rw (normal_form_eqb_refl _ (normal_instance p.(puinst)))
-     (args_unique_of_term_unique hterm _ _ _ _ _ hctx0 hctx1)
-     (context_unique_of_type_term_unique htype hterm _ _ _ _ hret0 hret1)
+  rw (normal_form_eqb_refl _ (case_header_form _ _ _ p.(puinst)))
+     (nf_eqb_case_dropped _ _ _ _ _ _
+       (args_unique_of_term_unique hterm _ _ _ _ _ hctx0 hctx1))
+     (nf_eqb_case_ctx_form _ _ _ _ _ _
+       (context_unique_of_type_term_unique htype hterm _ _ _ _ hret0 hret1))
      (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hreturn0 hreturn1)
         (normal_sort_eqb_refl _ _))
      (hterm _ _ _ _ _ _ _ _ _ hnormal0 hnormal1).
@@ -2490,9 +2501,9 @@ Definition neutral_case_irrel_property (j : normalization_judgment) : Type :=
   match j with
   | nj_neutral Γ (tCase ci p c brs) n _ _ =>
       irrelevant_case_data Σ Γ ci p c brs ->
-      ∑ nparams nctx nret nbs nc nl nr,
+      ∑ ni nparams nctx nret nbs nc nl nr,
         n = nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-          (normal_instance p.(puinst)) nparams nctx nret nbs nc
+          ni nparams nctx nret nbs nc
           (nfCons nl (nfCons nr nfNil))
   | _ => unit
   end.
@@ -2508,7 +2519,7 @@ Proof.
   - intro d'. exfalso.
     exact (relevance_absurd d (ic_declared d') e (ic_relevance d')).
   - intro d'.
-    exists nparams, nctx, nret, nbs, nc, nl, nr. reflexivity.
+    eexists _, _, _, _, _, _, _, _. reflexivity.
   - intro d'. exfalso.
     pose proof (ic_one_branch d') as eb. discriminate eb.
   - exact IHh.
@@ -2525,14 +2536,16 @@ Lemma neutral_case_irrel_unique
 Proof.
   intros h h'.
   destruct (normal_derivation_neutral_case_irrel _ h d)
-    as (nparams & nctx & nret & nbs & nc & nl & nr & ->).
+    as (ni & nparams & nctx & nret & nbs & nc & nl & nr & ->).
   destruct (normal_derivation_neutral_case_irrel _ h' d)
-    as (nparams' & nctx' & nret' & nbs' & nc' & nl' & nr' & ->).
+    as (ni' & nparams' & nctx' & nret' & nbs' & nc' & nl' & nr' & ->).
   destruct (normal_derivation_neutral_case_irrel_inv h)
-    as (ci0 & p0 & c0 & brs0 & d0 & nI0 & ?s_nI0 & he0 & _ & _ & _ & _ & _ &
+    as (ci0 & p0 & c0 & brs0 & d0 & nI0 & ?s_nI0 & np0 & ncx0 & nb0 &
+        he0 & _ & _ & _ & _ & eu0 & ep0 & ec0 & eb0 &
         hleft0 & hright0 & _ & _ & hargs0 & hctx0 & hret0 & hbr0 & hc0).
   destruct (normal_derivation_neutral_case_irrel_inv h')
-    as (ci1 & p1 & c1 & brs1 & d1 & nI1 & ?s_nI1 & he1 & _ & _ & _ & _ & _ &
+    as (ci1 & p1 & c1 & brs1 & d1 & nI1 & ?s_nI1 & np1 & ncx1 & nb1 &
+        he1 & _ & _ & _ & _ & eu1 & ep1 & ec1 & eb1 &
         hleft1 & hright1 & _ & _ & hargs1 & hctx1 & hret1 & hbr1 & hc1).
   noconf he0. noconf he1.
   destruct (ic_components_unique d0 d1) as [[[emd eid] ecd] ebr].
@@ -2540,16 +2553,21 @@ Proof.
   rw emd eid in hctx1.
   rw emd eid in hret1.
   rw emd eid ecd ebr in hbr1.
+  rw emd eid in eu1 ep1 ec1 eb1.
+  subst ni ni' nparams nparams' nctx nctx' nbs nbs'.
   rw -(ic_context_unique d0 d1) -(ic_left_unique d0 d1) in hleft1.
   rw -(ic_context_unique d0 d1) -(ic_right_unique d0 d1) in hright1.
   cbn [nf_eqb_gen list_el_gen]. rw !eqb_refl ?normal_sort_eqb_refl.
-  rw (normal_form_eqb_refl _ (normal_instance p.(puinst)))
-     (args_unique_of_term_unique hterm _ _ _ _ _ hargs0 hargs1)
-     (context_unique_of_type_term_unique htype hterm _ _ _ _ hctx0 hctx1)
+  rw (normal_form_eqb_refl _ (case_header_form _ _ _ p.(puinst)))
+     (nf_eqb_case_dropped _ _ _ _ _ _
+       (args_unique_of_term_unique hterm _ _ _ _ _ hargs0 hargs1))
+     (nf_eqb_case_ctx_form _ _ _ _ _ _
+       (context_unique_of_type_term_unique htype hterm _ _ _ _ hctx0 hctx1))
      (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hret0 hret1)
         (normal_sort_eqb_refl _ _))
-     (branches_el_gen_of_eqb _ _ _ _ _ (branches_unique_of_type_term_unique htype hterm
-       _ _ _ _ _ _ _ _ _ _ hbr0 hbr1) (normal_sort_eqb_refl _ _))
+     (branches_el_gen_of_eqb _ _ _ _ _ (nf_eqb_case_branches_form _ _ _ _ _ _
+       (branches_unique_of_type_term_unique htype hterm
+       _ _ _ _ _ _ _ _ _ _ hbr0 hbr1)) (normal_sort_eqb_refl _ _))
      (hterm _ _ _ _ _ _ _ _ _ hc0 hc1)
      (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ hleft0 hleft1)
         (normal_sort_eqb_refl _ _))
@@ -4558,9 +4576,11 @@ Proof.
         split; [|apply neutral_types_related_refl].
         cbn [nf_eqb_gen list_el_gen].
         rw !eqb_refl ?normal_sort_eqb_refl
-          (normal_form_eqb_refl _ (normal_instance (puinst p)))
-          ep ecx (normal_form_eqb_el _ _ _ _ _ er (normal_sort_eqb_refl _ _))
-          (branches_el_gen_of_eqb _ _ _ _ _ ebs (normal_sort_eqb_refl _ _)) escr.
+          (normal_form_eqb_refl _ (case_header_form _ _ _ (puinst p)))
+          (nf_eqb_case_dropped _ _ _ _ _ _ ep) (nf_eqb_case_ctx_form _ _ _ _ _ _ ecx)
+          (normal_form_eqb_el _ _ _ _ _ er (normal_sort_eqb_refl _ _))
+          (branches_el_gen_of_eqb _ _ _ _ _ (nf_eqb_case_branches_form _ _ _ _ _ _ ebs)
+             (normal_sort_eqb_refl _ _)) escr.
         reflexivity.
       - exfalso.
         exact (relevance_absurd wfΣ d (ic_declared d0) e
@@ -4603,8 +4623,9 @@ Proof.
         split; [|apply neutral_types_related_refl].
         cbn [nf_eqb_gen list_el_gen].
         rw !eqb_refl ?normal_sort_eqb_refl
-          (normal_form_eqb_refl _ (normal_instance (puinst p)))
-          ep ecx (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _)) (branches_el_gen_of_eqb _ _ _ _ _ ebs (normal_sort_eqb_refl _ _)) escr (normal_form_eqb_el _ _ _ _ _ el (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ er (normal_sort_eqb_refl _ _)).
+          (normal_form_eqb_refl _ (case_header_form _ _ _ (puinst p)))
+          (nf_eqb_case_dropped _ _ _ _ _ _ ep) (nf_eqb_case_ctx_form _ _ _ _ _ _ ecx)
+          (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _)) (branches_el_gen_of_eqb _ _ _ _ _ (nf_eqb_case_branches_form _ _ _ _ _ _ ebs) (normal_sort_eqb_refl _ _)) escr (normal_form_eqb_el _ _ _ _ _ el (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ er (normal_sort_eqb_refl _ _)).
         reflexivity.
       - exfalso. pose proof (ic_one_branch d) as eb.
         congruence.
@@ -4633,8 +4654,9 @@ Proof.
         split; [|apply neutral_types_related_refl].
         cbn [nf_eqb_gen list_el_gen].
         rw !eqb_refl ?normal_sort_eqb_refl
-          (normal_form_eqb_refl _ (normal_instance (puinst p)))
-          ep ecx (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _)) escr.
+          (normal_form_eqb_refl _ (case_header_form _ _ _ (puinst p)))
+          (nf_eqb_case_dropped _ _ _ _ _ _ ep) (nf_eqb_case_ctx_form _ _ _ _ _ _ ecx)
+          (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _)) escr.
         reflexivity.
       - exfalso. head_absurd.
       - destruct (IHhm _ _ _ eq_refl) as [en ej].
