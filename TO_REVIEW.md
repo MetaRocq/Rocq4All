@@ -22277,12 +22277,17 @@ What replaces it [reasoned]:
 
 Still to prove (none known false):
 
-- B1 [conjecture]: `ind_args_chain Σ Γ md id u u' (pars ++ idx) (pars'
-  ++ idx')` gives, in `Γ ,,, Π`, `ind_args_chain` of the lifted
-  parameters followed by the index variables. The comparison lemma
-  `ind_chain_replace_indices` of PCUICCovariantCasePush.v states this
-  under the comparison injectivity assumption; no version without it
-  exists yet.
+- B1 [reasoned]: a Chain between the two nodes over the index
+  variables, in `Γ ,,, Π`. The tree has, under `UpInjectivity`,
+  `ind_chain_replace_indices_up` (PCUICUpInjectivityPush.v 236): from a
+  Chain between the coerced node `tInd i u' (ind_up_args md id u u'
+  (pars ++ idx))` and `tInd i pu (pps ++ idx')` it gives the same Chain
+  with both index lists replaced by any `J` the telescope accepts, and
+  `ind_up_nodes_chain` (PCUICUpNodesChain.v 213) links a node to its
+  coerced node. Both are stated for a coercion from `u` to `u'`, and
+  the comparison here has no direction, so the composition has to go
+  through the join instance, as the proof of `header_move` does. The
+  composed statement is not in the tree.
 - B2 [reasoned]: `ids_move_typing` and `ids_move_conv` move a judgment
   from `Γ ,,, Φ` to `Γ ,,, Π` with no extension. `normal_ctx_transport`
   (PCUICNormalSound.v 116) asks the move under every extension `Θ`.
