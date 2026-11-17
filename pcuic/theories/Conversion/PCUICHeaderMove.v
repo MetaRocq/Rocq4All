@@ -599,5 +599,41 @@ Proof.
   pose proof (branch_collapse (br' := br') (ty := ty) hdc hv hvar wfΓ cup cmp hinst htgt alpha (eq_sym (All2_length hbc))) as h.
   cbv zeta in h. fold args in h. rewrite efn in h. exact (h h2).
 Qed.
+
+(** The header move through a third header.  When neither header coerces to
+    the other (two irrelevant positions moving in opposite directions), both
+    matches move up to a match [tCase ci p'' c brs''] at a common upper
+    header.  Each move is stated in the contexts of its own source match, so
+    the third match is a datum of the statement: building it from the two
+    given matches is the telescope swap (note 188, O2). *)
+Corollary header_move_via {Γ ci p p' p'' c brs brs' brs'' T mdecl idecl v s s' typs typs'} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  ind_var ci.(ci_ind) mdecl idecl = Some v ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  Σ ;;; Γ |- tCase ci p' c brs' : T ->
+  Σ ;;; Γ |- tCase ci p'' c brs'' : T ->
+  cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p''.(puinst) ->
+  cmp_universe_instance_variance (eq_universe Σ) v p'.(puinst) p''.(puinst) ->
+  Σ ;;; Γ |- tInd ci.(ci_ind) p''.(puinst)
+    (ind_up_args mdecl idecl p.(puinst) p''.(puinst) (p.(pparams) ++ p.(pindices))) : tSort s ->
+  Σ ;;; Γ |- tInd ci.(ci_ind) p''.(puinst)
+    (ind_up_args mdecl idecl p'.(puinst) p''.(puinst) (p'.(pparams) ++ p'.(pindices))) : tSort s' ->
+  eq_sort Σ p.(psort) p''.(psort) ->
+  eq_sort Σ p'.(psort) p''.(psort) ->
+  eq_context_upto_names p.(pcontext) p''.(pcontext) ->
+  eq_context_upto_names p'.(pcontext) p''.(pcontext) ->
+  convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p) p.(preturn) p''.(preturn) (tSort p.(psort)) ->
+  convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p') p'.(preturn) p''.(preturn) (tSort p'.(psort)) ->
+  conv_branches (convSpec0 typing Σ) Γ p brs brs'' typs ->
+  conv_branches (convSpec0 typing Σ) Γ p' brs' brs'' typs' ->
+  convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c brs') T.
+Proof.
+  intros hd hv hvar hM hM' hM'' cmp cmp' htgt htgt' es es' hctx hctx' hret hret' hbrs hbrs'.
+  eapply conv_Trans; [exact (wf_local_closed_context (typing_wf_local hM))| |].
+  - exact (header_move_up hd hv hvar hM hM'' cmp htgt es hctx hret hbrs).
+  - apply conv_Sym.
+    exact (header_move_up hd hv hvar hM' hM'' cmp' htgt' es' hctx' hret' hbrs').
+Qed.
 End HeaderMove.
 End AbstractPositivity.
