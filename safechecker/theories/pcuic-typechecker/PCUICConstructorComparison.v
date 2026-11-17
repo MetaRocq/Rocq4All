@@ -23,7 +23,7 @@ Section ConstructorComparison.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
-  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 
 Lemma construct_arguments_conversion_inverse
     {Γ ind ind' k k' inst inst' args args' md id cd A s}
@@ -39,7 +39,7 @@ Lemma construct_arguments_conversion_inverse
       A ∥) :
     ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ args args'
       (List.rev (cstr_telescope ind md cd inst)) ∥.
-Proof.
+Proof. destruct hUp as [hup_].
   subst ind' k'.
   destruct wfΣ as [wellformed]. destruct hInj as [injective]. destruct hHeads as [quotRetyping].
   destruct hNorm as [normalizes]. destruct hComparison as [comparison].
@@ -87,11 +87,11 @@ Proof.
       pose proof (PCUICConversionChain.chain_trans
         (PCUICAnnotatedTypingUnique.typing_unique wellformed Γ _ _ _ principal hl)
         (PCUICAnnotatedTypingUnique.typing_unique wellformed Γ _ _ _ hr principal')) as chain.
-      pose proof (chain_conversion_at_sort wellformed normalizes injective comparison chain nodeL nodeR
+      pose proof (chain_conversion_at_sort wellformed normalizes injective hup_ comparison chain nodeL nodeR
         (proj2 (normal_sort_eqb_spec Σ _ _)
           (PCUICUnivSubstitutionConv.eq_sort_SubstUnivPreserving _ _ inst inst' instances))) as nodes.
       pose proof (conv_ctx_inst_All2 (PCUICSafeConversionElChains.ind_nodes_eq_walk wellformed normalizes injective
-        comparison (proj1 declared) instances nodeL nodeR nodes)) as arguments.
+        comparison hup_ (proj1 declared) instances nodeL nodeR nodes)) as arguments.
       pose proof (All2_firstn _ _ _ _ _ md.(ind_npars) arguments) as parameters.
       rewrite (firstn_app_left _ _ _ (eq_sym count)),
         (firstn_app_left _ _ _ (eq_sym count')) in parameters.

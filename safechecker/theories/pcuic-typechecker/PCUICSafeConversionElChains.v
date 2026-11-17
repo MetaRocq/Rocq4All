@@ -386,7 +386,8 @@ Proof.
   etransitivity; [exact c1|symmetry; exact c2].
 Qed.
 
-Context (hComp : DeclarativeComparisonInjectivity Σ).
+Context (hComp : DeclarativeComparisonInjectivity Σ)
+  (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 (** Products with convertible domains and chained codomains are chained:
     at equal codomain sorts by one conversion, otherwise through the lifts of
@@ -411,7 +412,7 @@ Proof.
   pose proof (typing_wf_sort w tCod') as wsb'.
   assert (eSA : eq_sort Σ  sa sa') by now apply normal_sort_eqb_spec.
   destruct (normal_sort_eqb Σ sb sb') eqn:eb.
-  - pose proof (chain_conversion_at_sort w norm inj hComp codomains tCod hB' eb) as cB.
+  - pose proof (chain_conversion_at_sort w norm inj hUp hComp codomains tCod hB' eb) as cB.
     assert (eSB : eq_sort Σ  sb sb') by now apply normal_sort_eqb_spec.
     exact (chain_step_left (conv_Prod typing Σ Γ  na na' A A' B B' sa sa' sb sb'
       annots eSA wsa' eSB wsb' hj domains cB) (chain_nil _ _ _)).
@@ -433,7 +434,7 @@ Proof.
       by (transitivity (Sort.sort_of_product sa (sType u)); assumption).
     assert (lsbU' : leq_sort (global_ext_constraints Σ) (sType u') U)
       by (transitivity (Sort.sort_of_product sa' (sType u')); assumption).
-    pose proof (chain_conversion_at_sort w norm inj hComp
+    pose proof (chain_conversion_at_sort w norm inj hUp hComp
       (chain_up_left tCod wU lsbU (chain_up_right hB' wU lsbU' codomains))
       (type_Up _ _ _ _ _ tCod wU lsbU) (type_Up _ _ _ _ _ hB' wU lsbU')
       (normal_sort_eqb_refl _ _)) as cCodU.
@@ -475,11 +476,11 @@ Proof.
   pose proof (deep_normal_sort_type w left) as left'.
   pose proof (deep_normal_sort_type w right) as right'.
   pose proof (normal_ctx_bridge_refl (Σ := Σ) (typing_wf_local hA)) as bridge.
-  destruct (joint_comparison_induction w norm inj hComp (S (PCUICNormalRenaming.nf_size nA)))
+  destruct (joint_comparison_induction w norm inj hUp hComp (S (PCUICNormalRenaming.nf_size nA)))
     as [types [terms _]].
   pose proof (el_comparison_below_of_type w norm inj _ types terms nA ltac:(lia) Γ Γ A B nB s s'
     bridge left' right' chain) as el.
-  exact ((normal_derivation_comparison_sound w norm inj _ left').2
+  exact ((normal_derivation_comparison_sound w norm inj hUp _ left').2
     Γ Γ A B nB s s' bridge left' right' el).
 Qed.
 
@@ -628,7 +629,7 @@ Proof.
         pose proof (along_lower ty _ _ _ _ _ _ hTu' tya') as tya0'.
         rewrite ec subst_inst_sort in tya0'.
         assert (c0 : conv Γ a0 a0' (tSort (subst_instance_sort u l))).
-        { refine (chain_conversion_at_sort w norm inj hComp (ech _ tya0) tya0 tya0' _).
+        { refine (chain_conversion_at_sort w norm inj hUp hComp (ech _ tya0) tya0 tya0' _).
           apply normal_sort_eqb_spec. apply heq. }
         split.
         * pose proof (along_chain_to ty _ _ _ _ _ hTu) as c.
@@ -725,7 +726,7 @@ Proof.
           (conv_Refl typing Σ _ _ _ tycW') (conv_Refl typing Σ _ _ _ hRel')) as cR.
         pose proof (conversion_retype w cR tM) as cR1.
         pose proof (chain_trans chMid (PCUICQuotReductRetyping.chain_of_conv cR1)) as full.
-        pose proof (chain_conversion_at_sort w norm inj hComp full tL tR
+        pose proof (chain_conversion_at_sort w norm inj hUp hComp full tL tR
           (normal_sort_eqb_refl _ _)) as cbody0.
         pose proof (PCUICTowerNormal.chain_conv w (chain_sym c1) cbody0) as cbody.
         pose proof (conv_η_fun typing Σ Γ na0 a0 a0' _ _ _ _ hjDu hCu tyc tycP cbody) as cP.
@@ -833,7 +834,7 @@ Lemma typing_types_conv_at_sort {Γ t A B s s'} :
   conv Γ A B (tSort s).
 Proof.
   intros hA hB sA sB e.
-  exact (chain_conversion_at_sort w norm inj hComp
+  exact (chain_conversion_at_sort w norm inj hUp hComp
     (PCUICAnnotatedTypingUnique.typing_unique w Γ t A B hA hB) sA sB e).
 Qed.
 
@@ -876,7 +877,7 @@ Proof.
   destruct (comparison_ind_args_normalization w norm hd tR) as [m hm].
   pose proof (normal_ctx_bridge_refl (Σ := Σ) (typing_wf_local tL)) as bridge.
   destruct (PCUICNormalSound.ind_var_some _ _ _ _ hv) as [hmov _].
-  destruct (joint_comparison_induction w norm inj hComp
+  destruct (joint_comparison_induction w norm inj hUp hComp
     (S (PCUICNormalRenaming.nf_size (el_args u (ind_declared_telescope md id) n))))
     as [types [terms _]].
   pose proof (el_comparison_below_of_type w norm inj _ types terms) as els.
@@ -892,7 +893,7 @@ Proof.
     - unfold ind_telescope in hm. rewrite PCUICUnivSubst.rev_subst_instance in hm.
       rewrite <- (subst_telescope_empty 0 (subst_instance u' _)) in hm. exact hm.
     - lia. }
-  pose proof (normal_derivation_comparison_sound_full w norm inj _ hn) as full.
+  pose proof (normal_derivation_comparison_sound_full w norm inj hUp _ hn) as full.
   cbn [normal_comparison_full_property] in full.
   pose proof (certified_argsV _ hn) as hV. cbn [argsV_of_property] in hV.
   specialize (hV u (ind_declared_telescope md id) full.1 full.2).

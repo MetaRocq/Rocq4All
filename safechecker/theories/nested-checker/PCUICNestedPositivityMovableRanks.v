@@ -34,7 +34,8 @@ Section Bounds.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  {pst : PositivityStable} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ)
- (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
+ (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ)
+ (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Definition nested_positive_precover Γ (pre s : list term) cost : Type :=
  forall j l, nth_error pre j = Some (tSort l) ->
@@ -59,7 +60,7 @@ Proof.
        exact (conv_Refl _ _ _ _ _ sortTyped)].
    - eapply C.dn_type_sort; [exact sortTyped|apply normal_sort_eqb_refl]. }
  pose proof (ch := chain_to_core typed). rw core in ch.
- exact (nested_positive_chain_core_size wfΣ hInj hNorm hComparison
+ exact (nested_positive_chain_core_size wfΣ hInj hNorm hComparison hUp
    Γ T (tSort l) n (nfSort l) s (Sort.super l) normal sortNormal ch).
 Qed.
 
@@ -137,7 +138,7 @@ Proof.
    pose proof (typedD := C.deep_type_has_type Σ _ _ _ _ typeD);
    pose proof (domainChain := NW.tower_domain_chain s u x _
      domCore lookup typedD);
-   pose proof (domainSizes := nested_positive_chain_core_size wfΣ hInj hNorm hComparison
+   pose proof (domainSizes := nested_positive_chain_core_size wfΣ hInj hNorm hComparison hUp
      _ _ _ _ _ _ _ typeD typeX domainChain);
    pose proof (codSize := nested_positive_tower_sort_size _ _ _ _ _ typeC coreC');
    rw shape; cbn [nested_positive_size]; lia

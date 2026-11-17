@@ -28,7 +28,8 @@ Context {pc : PositivityCriterion} {pst : PositivityStable}.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 (** A raise is a chain, or factors through the lift of a syntactic arity. *)
 Definition raise_factor Γ X A :=
@@ -65,7 +66,7 @@ Proof.
     pose proof (fst (snd trX) [] _ _ hX'0) as hX'.
     destruct (IH _ _ hX' hA') as [cod|(P1 & a & b & sP1 & hc & wb & l & hP1 & hU1 & c1 & c2)].
     + left.
-      pose proof (product_chain_lifted wfΣ hNorm hInj hComparison h2 h1
+      pose proof (product_chain_lifted wfΣ hNorm hInj hComparison hUp h2 h1
         (prod_chain_relevance wfΣ hNorm hInj h2 h1 cd) cd hX' (chain_sym cod)) as back.
       exact (chain_trans c (chain_trans (chain_sym back) c')).
     + right.
@@ -79,10 +80,10 @@ Proof.
       * exact l.
       * exact hP.
       * exact hU.
-      * pose proof (product_chain_lifted wfΣ hNorm hInj hComparison hP h1
+      * pose proof (product_chain_lifted wfΣ hNorm hInj hComparison hUp hP h1
           (prod_chain_relevance wfΣ hNorm hInj hP h1 cd) cd hX' (chain_sym c1)) as back.
         exact (chain_trans c (chain_sym back)).
-      * exact (chain_trans (product_chain_lifted wfΣ hNorm hInj hComparison hU h2
+      * exact (chain_trans (product_chain_lifted wfΣ hNorm hInj hComparison hUp hU h2
           eq_refl (chain_nil Σ Γ _) hA' c2) c').
 Qed.
 

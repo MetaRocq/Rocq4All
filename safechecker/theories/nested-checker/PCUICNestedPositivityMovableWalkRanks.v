@@ -23,7 +23,7 @@ Section Walk.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  {pst : PositivityStable} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ)
- (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
+ (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Definition nested_positive_args_transport Γ args Ξ Ξ' n (e : Ξ = Ξ')
  (normal : C.deep_args Σ Γ args Ξ n) : C.deep_args Σ Γ args Ξ' n :=
@@ -49,7 +49,7 @@ Proof.
    pose proof (nested_positive_args_transport _ _ _ _ _
      (subst_telescope_cons_subst 0 s a _) normal3) as tail.
    pose proof (headBound := nested_positive_entry_rank wfΣ hInj hNorm hComparison
-     Γ u pre s cost dty a na' nA (subst_instance_sort u ds) hm covered normal2).
+     hUp Γ u pre s cost dty a na' nA (subst_instance_sort u ds) hm covered normal2).
    pose proof (covered' := nested_positive_entry_advance wfΣ hInj hNorm
      Γ u pre s cost dty a na' nA (subst_instance_sort u ds) hm covered normal2).
    pose proof (rest := iter (erase_annotations dty :: pre) (a :: s)

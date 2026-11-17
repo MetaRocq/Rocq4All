@@ -40,7 +40,8 @@ Section Congruence.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
   (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
   (hNorm : ∥ PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ ∥)
-  (hComparison : ∥ PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ ∥).
+  (hComparison : ∥ PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ ∥)
+  (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 
 (** The two decisions the application view needs.  [decide_reflected] of the
     search layer is downstream of the view, so they are taken here. *)
@@ -375,10 +376,11 @@ Definition proj_iota_reduct {Γ p inst pars s ind inst' args arg T}
           (tProj p inst pars s (tConstruct ind 0 inst' args)) arg T ∥.
 Proof.
   subst ind.
-  destruct wfΣ as [w]. destruct hInj as [inj]. destruct hHeads as [quot]. destruct hNorm as [norm].
+  destruct wfΣ as [w]. destruct hInj as [inj]. destruct hComparison as [comp]. destruct hUp as [up].
+  destruct hNorm as [norm].
   destruct ht as [h].
   apply sq.
-  exact (ComputationalCertification.computation_step_sound w norm inj quot
+  exact (ComputationalCertification.computation_step_sound w norm inj comp up
     (dn_proj Σ Γ p inst pars s args inst' arg hnth hinst) h).
 Qed.
 
@@ -1831,10 +1833,10 @@ Definition ind_node_conv_walk_at (w : wf Σ) {Γ ind u u' args args' md id s s'}
       (tInd ind u args) (tInd ind u' args') (tSort s)) :
     ∥ conv_ctx_inst (fun Δ t v A => convSpec0 typing Σ Δ  t v A) Γ
         args args' (List.rev (ind_telescope md id u)) ∥.
-Proof.
+Proof. destruct hUp as [hup_].
   destruct hInj as [inj]. destruct hNorm as [norm]. destruct hComparison as [comp].
   apply sq.
-  exact (ind_nodes_eq_walk w norm inj comp hd einst hL hR hconv).
+  exact (ind_nodes_eq_walk w norm inj comp hup_ hd einst hL hR hconv).
 Qed.
 
 Definition ind_node_arguments_moved {Γ ind ind' u u' args args' md id A}
@@ -2893,7 +2895,7 @@ Definition branch_node_conv (w : wf Σ) {Γ} {ci : case_info}
         (branch_node ci.(ci_ind) p k cd) (branch_node ci.(ci_ind) p' k cd)
         (tInd ci.(ci_ind) p.(puinst) (map (lift0 #|cd.(cstr_args)|) p.(pparams)
           ++ branch_indices ci.(ci_ind) md p cd)) ∥.
-Proof.
+Proof. destruct hUp as [hup_].
   destruct (branch_conclusion_data w hd ht alphaL hwfL) as [[hIndL _]].
   destruct (case_instance_consistent (proj1 hd) ht) as [cu].
   destruct (case_instance_consistent (proj1 hd) hu) as [cu'].
@@ -2933,7 +2935,7 @@ Proof.
     eapply conv_ctx_inst_impl; [exact walk2|]. intros a a' A0 cc. exact cc.1.
   - exact hIndL.
   - apply conv_Sym.
-    refine (ind_types_conv w norm inj comp (proj1 hd) _ hnodeL
+    refine (ind_types_conv w norm inj comp hup_ (proj1 hd) _ hnodeL
       (type_Construct Σ _ ci.(ci_ind) k p.(puinst) _ md id cd wL hd cu walkL)
       hIndL).
     reflexivity.
@@ -2994,7 +2996,7 @@ Definition case_branch_spine_params (w : wf Σ) {Γ} {ci : case_info}
             (forget_types br.(bcontext)) cd) τL τR
           (case_branch_spine_tel ci.(ci_ind) md id p cd)
           (case_branch_spine_tel ci.(ci_ind) md id p' cd)) ∥.
-Proof.
+Proof. destruct hUp as [hup_].
   destruct (case_branch_ctx_conv (k := k) (cd := cd) einst hd alphaL alphaR
     hwfL hwfR ht hu indices) as [ccb].
   destruct (branch_node_typing w hd ht alphaL hwfL hwfptelL hsortedL) as [nodeL].
@@ -3041,7 +3043,7 @@ Proof.
   pose proof (leftConclusion := (conv_typing w _  _ _ _ nodeConv).2).
   pose proof hInj as inj0. destruct inj0 as [inj]. pose proof hNorm as norm0. destruct norm0 as [norm].
   pose proof hComparison as comp0. destruct comp0 as [comp].
-  pose proof (hconv := ind_types_conv w norm inj comp (proj1 hd) euinst
+  pose proof (hconv := ind_types_conv w norm inj comp hup_ (proj1 hd) euinst
     leftConclusion nodeR' hIndL).
   destruct (ind_node_conv_walk_at w (proj1 hd) euinst hIndL hIndR' hconv) as [hplain].
   pose proof (hargs2 := conv_ctx_inst_impl

@@ -27,7 +27,8 @@ Context {pc : PositivityCriterion} {pst : PositivityStable}.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Lemma chain_sort_eq {Γ a b} : wf_local Σ Γ -> wf_sort Σ a -> wf_sort Σ b ->
   compare_sort Σ Conv a b -> Chain Σ Γ (tSort a) (tSort b).
@@ -80,7 +81,7 @@ Proof.
     pose proof (chain_transport tr' [] cod) as cod'.
     pose proof (fst (snd tr') [] _ _ hA') as hA'2.
     eapply chain_trans; [exact c|]. eapply chain_trans; [|exact c'].
-    exact (product_chain_lifted wfΣ hNorm hInj hComparison h1 h2 (prod_chain_relevance wfΣ hNorm hInj h1 h2 cDD')
+    exact (product_chain_lifted wfΣ hNorm hInj hComparison hUp h1 h2 (prod_chain_relevance wfΣ hNorm hInj h1 h2 cDD')
       cDD' hA'2 cod').
 Qed.
 
@@ -184,7 +185,7 @@ Proof.
         (chain_nil _ _ _) (chain_nil _ _ _) c' rPb1A).
     + pose proof (subst_sorted hs hPb) as hσPb. cbn [subst] in hσPb |- *.
       eapply chain_trans; [|exact (chain_sym cPH)].
-      exact (product_chain_lifted wfΣ hNorm hInj hComparison hσPb hH
+      exact (product_chain_lifted wfΣ hNorm hInj hComparison hUp hσPb hH
         (prod_chain_relevance wfΣ hNorm hInj hσPb hH cDP) cDP hP1 cPb1).
 Qed.
 
@@ -214,7 +215,7 @@ Proof.
   pose proof (type_Prod Σ _ na A P1 sa _ ltA hP1) as hQ.
   exists P1, sP2. split; [exact hP1|split; [exact rX1|split; [exact rP1'|]]].
   eapply chain_trans; [|exact (chain_sym cPH)].
-  exact (product_chain_lifted wfΣ hNorm hInj hComparison hQ hH
+  exact (product_chain_lifted wfΣ hNorm hInj hComparison hUp hQ hH
     (prod_chain_relevance wfΣ hNorm hInj hQ hH cAP) cAP hP1 (chain_nil _ _ _)).
 Qed.
 End Interpolation.

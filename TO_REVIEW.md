@@ -23040,60 +23040,48 @@ Five rules of phase 2 had no lemma in this file and gain one:
 the source is a value former, which no weak head neutral has),
 `whnf_upI_erasure`.
 
-### 199.3 The match masked by the erasure: the chain of the branch types (open)
+### 199.3 The match masked by the erasure: the chain of the branch types (proved, 2026-11-17)
 
-Everything in the file is proved except one case of
-`neutral_case_erasure`: the Relevant rule when `cov_case_masked Σ
-ci.(ci_ind) (map erase_branch brs) = true`. The irrelevant and empty rules
-never meet a masked erasure (`cov_rel_block_irrel`), and the Relevant rule
-with an unmasked erasure goes through `nfCase_eqb_masked`.
+The case that was open is proved; `PCUICErasureNormalDeterminism.v` builds
+with no admitted statement and all of pcuic builds (170 files).
 
-In the open case the two matches `tCase ci p c brs` (in `Γ`) and
-`tCase ci p0 c0 brs0` (in `Γ'`) have equal masked erasures of the
-predicate context, return, scrutinee, branch contexts and bodies, and
-nothing is known of `puinst`, `pparams`, `pindices`. The route:
-the scrutinee clause gives the comparison of the scrutinee forms and a
-chain of their types; `computational_neutral_conv` gives their
-conversion; `case_nodes_agree` gives `nodes_over` both ways, the indices
-and the variance comparison; `pred_ctx_ids_cov` and `ids_transport` give
-the move of the predicate contexts, then the return clause applies;
-`branch_ctx_ids_cov` gives the move of each branch context. The second
-conjunct of the `nj_branches` clause then needs, for each constructor
-`cd` at index `j` with branches `br`, `br0`, the missing statement (L):
+The missing statement (L) is `branch_types_chain` in
+`PCUICCaseCovSound.v`:
 
-    Chain Σ (Γ ,,, bt.1) bt.2 bt0.2
+    Chain Σ (Γ ,,, bt.1) bt.2 bt'.2
     where bt  := case_branch_type ci.(ci_ind) mdecl idecl p  br
-                   (case_predicate_term ci mdecl idecl p)  j cd
-          bt0 := case_branch_type ci.(ci_ind) mdecl idecl p0 br0
-                   (case_predicate_term ci mdecl idecl p0) j cd
+                   (case_motive predctx  p)  k cdecl
+          bt' := case_branch_type ci.(ci_ind) mdecl idecl p' br'
+                   (case_motive predctx' p') k cdecl
 
-from `ind_cov ci.(ci_ind) mdecl idecl = Some v`, the two `nodes_over`,
-the conversion of the two returns raised to a common sort and the
-conversion of the scrutinees. The body clause (`nj_normal`) takes this
-chain as an input, and the erasures of the two branch types differ (the
-instance and the parameters occur in `mkApps (lift ptm) (cidx ++ [C u
-(pars ++ vars)])`), so the type clause does not give it; on the
-completeness side the same chain comes from `typing_unique` after the
-declarative conversion of the bodies, which is circular here.
+from `declared_constructor`, `ind_cov = Some v`, the two `nodes_over`, the
+return typing, side conditions and scrutinee typing of both matches in
+`Γ`, the alpha equality and well formedness of both branch contexts, and
+the conversion of the two returns raised to a common sort `U`. Its
+hypotheses are `wfΣ`, `hNorm`, `hInj`, `hUp` (no `hComp`).
 
-(L) is `case_types_chain` (PCUICCaseCovSound.v) in `Γ ,,, bt.1`, on the
-lifted predicates with the constructor applications `C u (pars↑ ++ vars)`
-and `C u0 (pars0↑ ++ vars)` as scrutinees (`case_type_lift_beta` shows the
-lifted predicate technique). What is not available: the conversion of the
-two constructor applications. `conv_Construct_irr` asks both at one type,
-and retyping the second at `tInd u (pars↑ ++ cidx)` needs the two lists of
-instantiated constructor indices (`cidx` at `u`, `pars`; `cidx0` at `u0`,
-`pars0`) to be related, for arbitrary `pars0` related to `pars` by
-`nodes_over` only. The existing lemmas cover the syntactic coercion
-`ind_up_pars`/`ctor_up_fields` (`construct_push_typed_up`,
-`upI_indices_conv`, `coerced_fields_inst_up`), not this. No counterexample
-is known: the statement is expected to hold (`ctor_cov` restricts the
-indices of a covariant block). No rule, root text or assumption changes.
-The proof has a marked failing tactic at that case, so the file does not
-build; replacing the marker by `admit` and `Qed` by `Admitted` locally
-makes the file and all of pcuic build (checked: full keep-going pcuic
-build green in that state, `PCUICRaiseJoin.v` and
-`PCUICFixArgumentRelevance.v` included).
+The conversion of the two constructor applications, which the previous
+entry held to be unavailable, is obtained as follows. In the left branch
+context `Θ`, `C u' (pars'↑ ++ vars)` has type `tInd u' (pars'↑ ++ cidx')`
+(the right branch context moves to the left one by `branch_ctx_ids_cov`).
+`nodes_over` at `Δ := Θ`, `X := cidx'` gives a chain from that node to
+`tInd u (pars↑ ++ cidx')`, so the application is retyped there
+(`chain_retype`), and `ctor_node_align` at that type gives the conversion
+with `C u (pars↑ ++ vars)`. `case_nodes_agree` in `Γ ,,, Θ` then relates
+the two index lists and gives `nodes_over` for the lifted parameters, and
+`case_types_chain` applies to the predicates lifted to `Γ ,,, Θ`
+(`lift_pred`, `lift_pred_facts`).
+
+In the determinism file the case is `neutral_case_masked`. One fact
+differs from the plan of the previous entry: the erasure does not keep
+the sort of the predicate (`erase_predicate` stores `er_sort`), so the
+two matches may have different `psort`. The common sort of the two
+returns comes from `chain_up_bound` applied to the chain of the return
+types, and the relevance comparison of the forms from
+`chain_sort_relevance`. Also `case_nodes_agree` compares the instances
+under `ind_var` only, which `ind_cov` does not imply; the comparison of
+the masked instances at `ind_cov = Some v` comes from `chain_ind_agree`
+(`cov_scrutinee_instances`). No rule, root text or assumption changes.
 
 ### 199.4 Safechecker: first keep-going build (not repaired)
 

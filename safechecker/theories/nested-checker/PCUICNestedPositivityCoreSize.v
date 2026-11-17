@@ -158,11 +158,11 @@ Local Open Scope type_scope.
     lift free sizes agree. *)
 Lemma nested_positive_chain_core_size {cf:checker_flags} {gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc:PCUICGuardSpecification.GuardCheckerCorrect}
  {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ)(hNorm:TypingCertificates.DeepNormalizationIn Σ)
- (hCompare:DeclarativeComparisonInjectivity Σ) Γ A B n m s s'
+ (hCompare:DeclarativeComparisonInjectivity Σ)(hUp:PCUICUpInjectivityStatement.UpInjectivity Σ) Γ A B n m s s'
  (hA:TypingCertificates.deep_type Σ Γ A n s)(hB:TypingCertificates.deep_type Σ Γ B m s')(ch:Chain Σ Γ A B) :
  nested_positive_size n = nested_positive_size m.
 Proof.
- destruct(joint_comparison_induction wfΣ hNorm hInj hCompare (S (nf_size n))) as [types [terms _]].
+ destruct(joint_comparison_induction wfΣ hNorm hInj hUp hCompare (S (nf_size n))) as [types [terms _]].
  pose proof(el_comparison_below_of_type wfΣ hNorm hInj _ types terms n ltac:(lia) Γ Γ A B m s s'
    (normal_ctx_bridge_refl (typing_wf_local (TypingCertificates.deep_type_has_type Σ _ _ _ _ hA))) hA hB ch) as e.
  exact(nested_positive_el_gen_core (normal_form_eqb Σ) Σ (nf_size n) n ltac:(lia)
