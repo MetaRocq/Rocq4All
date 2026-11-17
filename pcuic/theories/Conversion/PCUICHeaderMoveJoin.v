@@ -226,6 +226,87 @@ Qed.
     In a context whose last variable has the image type at the upper
     instance, over the lifted image parameters and the index variables,
     that variable also has the lower type over the lifted parameters. *)
+Lemma up_node_down {Γ Δ i mdecl idecl v u u' pars idx s s'} (X : list term) :
+  declared_inductive Σ i mdecl idecl ->
+  ind_cov i mdecl idecl = Some v ->
+  ind_var i mdecl idecl = Some v ->
+  cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  #|pars| = mdecl.(ind_npars) ->
+  Σ ;;; Γ |- tInd i u (pars ++ idx) : tSort s ->
+  Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' (pars ++ idx)) : tSort s' ->
+  wf_local Σ (Γ ,,, Δ) ->
+  ctx_inst (typing Σ) (Γ ,,, Δ) (List.map (lift0 #|Δ|) (ind_up_pars mdecl idecl u u' pars) ++ X)
+    (List.rev (ind_telescope mdecl idecl u')) ->
+  ctx_inst (typing Σ) (Γ ,,, Δ) (List.map (lift0 #|Δ|) pars ++ X) (List.rev (ind_telescope mdecl idecl u))
+  × Chain Σ (Γ ,,, Δ) (tInd i u' (List.map (lift0 #|Δ|) (ind_up_pars mdecl idecl u u' pars) ++ X))
+      (tInd i u (List.map (lift0 #|Δ|) pars ++ X)).
+Proof.
+  intros hd hv hvar cmp cu cu' hlp tL tR wfΔ hA.
+  set (m := #|idecl.(ind_indices)|). set (Rs := X).
+  pose proof (cov_tel_no_let _ _ _ _ hv) as hnl0.
+  rewrite context_assumptions_rev context_assumptions_app length_app in hnl0.
+  pose proof (context_assumptions_length_bound mdecl.(ind_params)) as bp.
+  pose proof (context_assumptions_length_bound idecl.(ind_indices)) as bi.
+  assert (hnp : context_assumptions mdecl.(ind_params) = #|mdecl.(ind_params)|) by lia.
+  assert (hni : context_assumptions idecl.(ind_indices) = #|idecl.(ind_indices)|) by lia.
+  clear hnl0 bp bi.
+  pose proof (declared_minductive_ind_npars (wfΣ := wfΣ) hd.p1) as hnpars.
+  assert (et : forall w, ind_telescope mdecl idecl w
+            = subst_instance w mdecl.(ind_params) ,,, subst_instance w idecl.(ind_indices)).
+  { intro w. unfold ind_telescope, app_context. apply subst_instance_ctx_app. }
+  assert (etel : List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))
+            = List.rev mdecl.(ind_params) ++ List.rev idecl.(ind_indices)).
+  { unfold app_context. apply List.rev_app_distr. }
+  assert (hlpars : #|pars| = #|mdecl.(ind_params)|) by lia.
+  assert (hup : #|ind_up_pars mdecl idecl u u' pars| = #|pars|)
+    by (unfold ind_up_pars, ind_up_args; apply up_tel_length).
+  assert (hl1 : #|List.map (lift0 #|Δ|) (ind_up_pars mdecl idecl u u' pars)| = #|mdecl.(ind_params)|)
+    by (rewrite length_map hup; exact hlpars).
+  assert (hl2 : #|List.map (lift0 #|Δ|) pars| = #|mdecl.(ind_params)|)
+    by (rewrite length_map; exact hlpars).
+  (* the lower node, weakened *)
+  pose proof (weakening Σ Γ Δ _ _ wfΣ wfΔ tL) as tLw.
+  cbn [lift] in tLw.
+  destruct (PCUICAlphaAdmissible.inversion_tInd tLw) as (md1 & id1 & _ & hd1 & _ & hcL).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd1)) as [e0 e1]. subst md1 id1.
+  destruct (ind_up_args_typed wfΣ hNorm hInj hd hv tR wfΔ hcL) as [tT hUA].
+  pose proof (ind_args_chain_sym wfΣ hNorm hInj hd hvar tLw hUA) as hsym.
+  rewrite map_app in hsym, hcL.
+  assert (hl2' : #|List.map (lift0 #|Δ|) pars| = #|mdecl.(ind_params)|) by exact hl2.
+  rewrite (ind_up_args_app u u' _ _ hv hl2') -(lift_ind_up_pars wfΣ u u' #|Δ| pars hd) in hsym.
+  unfold ind_args_chain in hsym. rewrite etel in hsym.
+  pose proof (args_chain_replace_tail _ _ _ _ _ _ _ _ Rs hsym) as hch.
+  forward hch. { rewrite List.length_rev. exact hl1. }
+  forward hch. { rewrite List.length_rev. exact hl2. }
+  forward hch. { rewrite forallb_rev. exact (ind_cov_indices_other hv). }
+  forward hch.
+  { pose proof (ctx_inst_length hA) as hlA.
+    rewrite context_assumptions_rev et context_assumptions_app !context_assumptions_subst_instance in hlA.
+    rewrite length_app hl1 in hlA. rewrite List.length_rev. unfold Rs. lia. }
+  rewrite -etel in hch.
+  (* the lower parameters *)
+  rewrite et in hcL. unfold app_context in hcL. rewrite List.rev_app_distr in hcL.
+  destruct (ctx_inst_app_inv hcL) as [hp _].
+  rewrite context_assumptions_rev context_assumptions_subst_instance hnp in hp.
+  rewrite (firstn_app_exact _ _ _ (eq_sym hl2)) in hp.
+  pose proof (ind_walk_retype wfΣ hNorm hInj wfΔ hd hnp cu' cu hl1 hl2
+    (node_sort_chain wfΣ hNorm hInj (idx := Rs) (idx' := Rs) hl1 hl2 hnp hni hA hch)
+    (node_arity_chain wfΣ hNorm hInj (idx := Rs) (idx' := Rs) hl1 hl2 hnp hni hA hch)
+    (ind_cov_indices_fields_ok hv) hp hA) as hY.
+  pose proof (type_Ind _ _ _ _ _ _ _ wfΔ hd cu hY) as tY.
+  assert (eupA : ind_up_args mdecl idecl u u' (List.map (lift0 #|Δ|) pars ++ Rs)
+            = List.map (lift0 #|Δ|) (ind_up_pars mdecl idecl u u' pars) ++ Rs).
+  { rewrite (ind_up_args_app u u' _ Rs hv hl2) (lift_ind_up_pars wfΣ u u' #|Δ| pars hd). reflexivity. }
+  rewrite -eupA in hA.
+  pose proof (type_Ind _ _ _ _ _ _ _ wfΔ hd cu' hA) as tA.
+  split; [exact hY|].
+  rewrite -eupA.
+  exact (chain_sym (ind_up_nodes_chain wfΣ hNorm hInj hd hvar cmp tY tA)).
+Qed.
+
 Lemma up_ctx_rel_down {Γ Δ i mdecl idecl v u u' pars idx s s'} :
   declared_inductive Σ i mdecl idecl ->
   ind_cov i mdecl idecl = Some v ->
@@ -244,68 +325,88 @@ Lemma up_ctx_rel_down {Γ Δ i mdecl idecl v u u' pars idx s s'} :
   Σ ;;; Γ ,,, Δ |- tRel 0 : tInd i u (List.map (lift0 (S m)) pars ++ Rs).
 Proof.
   intros hd hv hvar cmp cu cu' hlp tL tR m Rs hΔ wfΔ hrel.
-  assert (hm : m = #|idecl.(ind_indices)|) by reflexivity.
-  pose proof (cov_tel_no_let _ _ _ _ hv) as hnl0.
-  rewrite context_assumptions_rev context_assumptions_app length_app in hnl0.
-  pose proof (context_assumptions_length_bound mdecl.(ind_params)) as bp.
-  pose proof (context_assumptions_length_bound idecl.(ind_indices)) as bi.
-  assert (hnp : context_assumptions mdecl.(ind_params) = #|mdecl.(ind_params)|) by lia.
-  assert (hni : context_assumptions idecl.(ind_indices) = #|idecl.(ind_indices)|) by lia.
-  clear hnl0 bp bi.
-  pose proof (declared_minductive_ind_npars (wfΣ := wfΣ) hd.p1) as hnpars.
-  assert (et : forall w, ind_telescope mdecl idecl w
-            = subst_instance w mdecl.(ind_params) ,,, subst_instance w idecl.(ind_indices)).
-  { intro w. unfold ind_telescope, app_context. apply subst_instance_ctx_app. }
-  assert (etel : List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))
-            = List.rev mdecl.(ind_params) ++ List.rev idecl.(ind_indices)).
-  { unfold app_context. apply List.rev_app_distr. }
-  assert (hRs : #|Rs| = m) by (unfold Rs; rewrite List.length_rev length_map length_seq; reflexivity).
-  assert (hlpars : #|pars| = #|mdecl.(ind_params)|) by lia.
-  assert (hup : #|ind_up_pars mdecl idecl u u' pars| = #|pars|)
-    by (unfold ind_up_pars, ind_up_args; apply up_tel_length).
-  assert (hl1 : #|List.map (lift0 (S m)) (ind_up_pars mdecl idecl u u' pars)| = #|mdecl.(ind_params)|)
-    by (rewrite length_map hup; exact hlpars).
-  assert (hl2 : #|List.map (lift0 (S m)) pars| = #|mdecl.(ind_params)|)
-    by (rewrite length_map; exact hlpars).
-  (* the lower node, weakened *)
-  pose proof (weakening Σ Γ Δ _ _ wfΣ wfΔ tL) as tLw.
-  cbn [lift] in tLw. rewrite hΔ in tLw.
-  destruct (PCUICAlphaAdmissible.inversion_tInd tLw) as (md1 & id1 & _ & hd1 & _ & hcL).
-  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
-    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd1)) as [e0 e1]. subst md1 id1.
-  destruct (ind_up_args_typed wfΣ hNorm hInj hd hv tR wfΔ hcL) as [tT hUA].
-  pose proof (ind_args_chain_sym wfΣ hNorm hInj hd hvar tLw hUA) as hsym.
-  rewrite map_app in hsym, hcL.
-  assert (hl2' : #|List.map (lift0 (S m)) pars| = #|mdecl.(ind_params)|) by exact hl2.
-  rewrite (ind_up_args_app u u' _ _ hv hl2') -(lift_ind_up_pars wfΣ u u' (S m) pars hd) in hsym.
-  unfold ind_args_chain in hsym. rewrite etel in hsym.
-  pose proof (args_chain_replace_tail _ _ _ _ _ _ _ _ Rs hsym) as hch.
-  forward hch. { rewrite List.length_rev. exact hl1. }
-  forward hch. { rewrite List.length_rev. exact hl2. }
-  forward hch. { rewrite forallb_rev. exact (ind_cov_indices_other hv). }
-  forward hch. { rewrite List.length_rev hRs. exact hm. }
-  rewrite -etel in hch.
-  (* the upper node in the context *)
   destruct (annotated_typing_boundary (wfΣ := wfΣ) hrel) as [sA tA].
   destruct (PCUICAlphaAdmissible.inversion_tInd tA) as (md2 & id2 & _ & hd2 & _ & hA).
   destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd2)) as [e2 e3]. subst md2 id2.
-  (* the lower parameters *)
-  rewrite et in hcL. unfold app_context in hcL. rewrite List.rev_app_distr in hcL.
-  destruct (ctx_inst_app_inv hcL) as [hp _].
-  rewrite context_assumptions_rev context_assumptions_subst_instance hnp in hp.
-  rewrite (firstn_app_exact _ _ _ (eq_sym hl2)) in hp.
-  pose proof (ind_walk_retype wfΣ hNorm hInj wfΔ hd hnp cu' cu hl1 hl2
-    (node_sort_chain wfΣ hNorm hInj (idx := Rs) (idx' := Rs) hl1 hl2 hnp hni hA hch)
-    (node_arity_chain wfΣ hNorm hInj (idx := Rs) (idx' := Rs) hl1 hl2 hnp hni hA hch)
-    (ind_cov_indices_fields_ok hv) hp hA) as hY.
-  pose proof (type_Ind _ _ _ _ _ _ _ wfΔ hd cu hY) as tY.
-  assert (eupA : ind_up_args mdecl idecl u u' (List.map (lift0 (S m)) pars ++ Rs)
-            = List.map (lift0 (S m)) (ind_up_pars mdecl idecl u u' pars) ++ Rs).
-  { rewrite (ind_up_args_app u u' _ Rs hv hl2) (lift_ind_up_pars wfΣ u u' (S m) pars hd). reflexivity. }
-  rewrite -eupA in tA, hrel.
-  pose proof (ind_up_nodes_chain wfΣ hNorm hInj hd hvar cmp tY tA) as ch.
-  exact (chain_retype wfΣ (chain_sym ch) hrel).
+  rewrite -hΔ in hA, hrel |- *.
+  destruct (up_node_down Rs hd hv hvar cmp cu cu' hlp tL tR wfΔ hA) as [_ ch].
+  exact (chain_retype wfΣ ch hrel).
+Qed.
+
+(** ** The predicate of the match at the upper header *)
+
+(** The predicate [p] re-headed at the instance [u']: the parameters are
+    the images of the parameters, everything else is unchanged. *)
+Definition case_up_predicate (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
+    (u' : Instance.t) (p : predicate term) : predicate term :=
+  {| pparams := ind_up_pars mdecl idecl p.(puinst) u' p.(pparams);
+     pindices := p.(pindices);
+     psort := p.(psort);
+     puinst := u';
+     pcontext := p.(pcontext);
+     preturn := p.(preturn) |}.
+
+Lemma case_up_predicate_typed {Γ ci p c brs T mdecl idecl v u' s'} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  ind_var ci.(ci_ind) mdecl idecl = Some v ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) u' ->
+  Σ ;;; Γ |- tInd ci.(ci_ind) u' (ind_up_args mdecl idecl p.(puinst) u' (p.(pparams) ++ p.(pindices))) : tSort s' ->
+  let p3 := case_up_predicate mdecl idecl u' p in
+  ids_sub Γ (case_predicate_context ci.(ci_ind) mdecl idecl p) (case_predicate_context ci.(ci_ind) mdecl idecl p3)
+  × case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p3 p.(psort) mdecl idecl p3.(pindices)
+      (case_predicate_context ci.(ci_ind) mdecl idecl p3)
+  × (Σ ;;; Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p3 |- p.(preturn) : tSort p.(psort))
+  × (Σ ;;; Γ |- c : tInd ci.(ci_ind) u' (p3.(pparams) ++ p.(pindices))).
+Proof.
+  intros hd hv hvar hM cmp tR p3.
+  pose proof (typing_wf_local hM) as wfΓ.
+  destruct (PCUICAlphaCase.inversion_tCase hM) as (md0 & id0 & idx & ps & hd0 & hpr & hc & hside & hb & hct).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1]. subst md0 id0.
+  pose proof hside as [enp wpred cup wfP hpc hal hrel hinst hcof hneta hidx hps].
+  subst idx ps.
+  pose proof (declared_minductive_ind_npars (wfΣ := wfΣ) hd.p1) as hnpars.
+  pose proof (wf_predicate_length_pars wpred) as hlp.
+  pose proof (cov_tel_no_let _ _ _ _ hv) as hnl0.
+  rewrite context_assumptions_rev context_assumptions_app length_app in hnl0.
+  pose proof (context_assumptions_length_bound mdecl.(ind_params)) as bp.
+  pose proof (context_assumptions_length_bound idecl.(ind_indices)) as bi.
+  assert (hlpars : #|p.(pparams)| = #|mdecl.(ind_params)|) by lia.
+  clear hnl0 bp bi.
+  assert (hup : #|ind_up_pars mdecl idecl p.(puinst) u' p.(pparams)| = #|p.(pparams)|)
+    by (unfold ind_up_pars, ind_up_args; apply up_tel_length).
+  pose proof (ind_up_args_app p.(puinst) u' _ p.(pindices) hv hlpars) as eA.
+  destruct (PCUICAlphaAdmissible.inversion_tInd tR) as (md1 & id1 & _ & hd1 & cu' & hci3).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd1)) as [e0 e1]. subst md1 id1.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc) as [sL tL].
+  destruct (case_down_predicate_context_typed wfΣ (u' := u') (p := p) hd hv wfΓ cu' hci3 hpc) as [wfU hrel3].
+  assert (efn : firstn mdecl.(ind_npars) (ind_up_args mdecl idecl p.(puinst) u' (p.(pparams) ++ p.(pindices)))
+          = ind_up_pars mdecl idecl p.(puinst) u' p.(pparams)).
+  { rewrite eA. apply firstn_app_exact. rewrite hup. symmetry. exact hlp. }
+  assert (eP : case_predicate_context ci.(ci_ind) mdecl idecl
+                 (case_down_predicate ci mdecl u' u'
+                    (ind_up_args mdecl idecl p.(puinst) u' (p.(pparams) ++ p.(pindices))) p)
+             = case_predicate_context ci.(ci_ind) mdecl idecl p3).
+  { unfold case_predicate_context, case_down_predicate, p3, case_up_predicate.
+    cbn [pparams puinst pcontext]. rewrite efn. reflexivity. }
+  rewrite eP in wfU, hrel3. rewrite efn in hrel3.
+  assert (hlU : #|case_predicate_context ci.(ci_ind) mdecl idecl p3| = S #|idecl.(ind_indices)|).
+  { unfold case_predicate_context, case_predicate_context_gen, pre_case_predicate_context_gen.
+    cbn [pcontext p3 case_up_predicate].
+    rewrite map2_length; len; rewrite ?(All2_length hpc) ?ind_predicate_context_length //. }
+  pose proof (up_ctx_rel_down hd hv hvar cmp cup cu' hlp tL tR hlU wfU hrel3) as hrel1.
+  pose proof (pred_ctx_ids hd wpred cup hpc wfP wfU hlU hrel1) as hids.
+  split; [exact hids|]. split; [|split].
+  - constructor; try assumption; try reflexivity.
+    + split; [cbn; rewrite hup; exact hlp|exact (proj2 wpred)].
+    + cbn [pparams pindices puinst p3 case_up_predicate]. rewrite -eA. exact hci3.
+  - exact (ids_move_typing hids hpr).
+  - cbn [pparams p3 case_up_predicate]. rewrite -eA.
+    exact (chain_retype wfΣ (ind_up_nodes_chain wfΣ hNorm hInj hd hvar cmp tL tR) hc).
 Qed.
 
 End HeaderMoveJoin.
