@@ -51,6 +51,20 @@ Inductive structural_branch_forms : normal_form -> Type :=
     structural_branch_forms (nfCons (nfBranch nctx nty nb) nbs).
 Derive Signature for structural_branch_forms.
 
+Lemma structural_branch_forms_no_ctx n :
+  structural_branch_forms (branches_no_ctx n) -> structural_branch_forms n.
+Proof.
+  induction n; cbn [branches_no_ctx]; intro h; try exact h.
+  destruct n1; try exact h.
+  all: inversion h; subst; constructor; [assumption|]; now apply IHn2.
+Qed.
+
+Lemma structural_branch_forms_unmask {cf : checker_flags} i md id n :
+  structural_branch_forms (case_branches_form i md id n) -> structural_branch_forms n.
+Proof.
+  unfold case_branches_form. destruct ind_cov; [apply structural_branch_forms_no_ctx|exact (fun h => h)].
+Qed.
+
 Section CaseComparison.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
@@ -65,19 +79,20 @@ Theorem neutral_case_empty_proof_scrutinees_comparison
 Proof.
   intros declared empty irrelevant left right.
   destruct (normal_derivation_neutral_case_empty wfΣ _ left _ _ declared empty irrelevant)
-    as (np & nctx & nret & nc & shape).
+    as (ni & np & nctx & nret & nc & shape).
   destruct (normal_derivation_neutral_case_empty wfΣ _ right _ _ declared empty irrelevant)
-    as (mp & mctx & mret & mc & shape'). subst n m.
+    as (mi & mp & mctx & mret & mc & shape'). subst n m.
   destruct (normal_derivation_neutral_case_empty_inv wfΣ declared irrelevant left)
-    as (ci0 & p0 & c0 & md0 & id0 & nI0 & ?s_nI0 & node0 & _ & _ & _ & _ & _ &
+    as (ci0 & p0 & c0 & md0 & id0 & nI0 & ?s_nI0 & xp0 & xc0 & node0 & _ & _ & _ & _ & eu0 & ep0 & ec0 &
       declared0 & _ & _ & _ & side0 & branches0 & args0 & context0 & return0 & scrutinee0).
   destruct (normal_derivation_neutral_case_empty_inv wfΣ declared irrelevant right)
-    as (ci1 & p1 & c1 & md1 & id1 & nI1 & ?s_nI1 & node1 & _ & _ & _ & _ & _ &
+    as (ci1 & p1 & c1 & md1 & id1 & nI1 & ?s_nI1 & xp1 & xc1 & node1 & _ & _ & _ & _ & eu1 & ep1 & ec1 &
       declared1 & _ & _ & _ & side1 & branches1 & args1 & context1 & return1 & scrutinee1).
   noconf node0. noconf node1.
   pose proof declared0 as decl0. pose proof declared1 as decl1.
   unshelve eapply declared_inductive_to_gen in decl0, decl1; tea.
   destruct (declared_inductive_inj decl0 decl1) as [<- <-].
+  subst ni mi np mp nctx mctx.
   pose (typeUnique := fun Γ A n m s s'
     (l : deep_type Σ Γ A n s) (r : deep_type Σ Γ A m s') =>
     (deep_type_unique wfΣ hNorm hInj l r).1).
@@ -93,7 +108,8 @@ Proof.
       [| |exact scrutinee0|exact scrutinee1]. all: reflexivity. }
   cbn [nf_eqb_gen branches_el_gen list_el_gen].
   now rw !eqb_refl ?normal_sort_eqb_refl
-    (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx
+    (normal_form_eqb_refl _ (case_header_form _ _ _ p.(puinst)))
+    (nf_eqb_case_dropped _ _ _ _ _ _ ep) (nf_eqb_case_ctx_form _ _ _ _ _ _ ectx)
     (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _)) ec.
 Qed.
 
@@ -148,7 +164,7 @@ Qed.
     obligation. Parameters and contexts have the same source, and both
     scrutinees are proofs of the same empty proposition. *)
 Lemma neutral_case_empty_return_comparison
-    {Γ ci p r' c c' np nctx nret nc m A B s s' md id} :
+    {Γ ci p r' c c' ni np nctx nret nc m A B s s' md id} :
   declared_inductive Σ ci.(ci_ind) md id ->
   id.(ind_ctors) = [] -> id.(ind_relevance) = Irrelevant ->
   (forall mret R R',
@@ -158,20 +174,20 @@ Lemma neutral_case_empty_return_comparison
     normal_type_el_eqb Σ R nret R' mret = true) ->
   deep_neutral Σ Γ (tCase ci p c [])
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) np nctx nret nfNil nc nfNil) A s ->
+      ni np nctx nret nfNil nc nfNil) A s ->
   deep_neutral Σ Γ (tCase ci (predicate_with_return p r') c' []) m B s' ->
   normal_form_eqb Σ
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) np nctx nret nfNil nc nfNil) m = true.
+      ni np nctx nret nfNil nc nfNil) m = true.
 Proof.
   intros declared empty irrelevant compareReturn left right.
   destruct (normal_derivation_neutral_case_empty wfΣ _ right _ _ declared empty irrelevant)
-    as (mp & mctx & mret & mc & shape'). subst m.
+    as (mi & mp & mctx & mret & mc & shape'). subst m.
   destruct (normal_derivation_neutral_case_empty_inv wfΣ declared irrelevant left)
-    as (ci0 & p0 & c0 & md0 & id0 & nI0 & ?s_nI0 & node0 & _ & _ & _ & _ & _ &
+    as (ci0 & p0 & c0 & md0 & id0 & nI0 & ?s_nI0 & xp0 & xc0 & node0 & _ & _ & _ & _ & eu0 & ep0 & ec0 &
       declared0 & _ & _ & _ & side0 & branches0 & args0 & context0 & return0 & scrutinee0).
   destruct (normal_derivation_neutral_case_empty_inv wfΣ declared irrelevant right)
-    as (ci1 & p1 & c1 & md1 & id1 & nI1 & ?s_nI1 & node1 & _ & _ & _ & _ & _ &
+    as (ci1 & p1 & c1 & md1 & id1 & nI1 & ?s_nI1 & xp1 & xc1 & node1 & _ & _ & _ & _ & eu1 & ep1 & ec1 &
       declared1 & _ & _ & _ & side1 & branches1 & args1 & context1 & return1 & scrutinee1).
   noconf node0. noconf node1.
   pose proof declared as decl. pose proof declared0 as decl0.
@@ -180,6 +196,7 @@ Proof.
   destruct (declared_inductive_inj decl decl0) as [<- <-].
   destruct (declared_inductive_inj decl decl1) as [<- <-].
   cbn [predicate_with_return] in args1, context1, return1, scrutinee1.
+  subst ni mi np mp nctx mctx.
   pose (typeUnique := fun Γ A n m s s'
     (l : deep_type Σ Γ A n s) (r : deep_type Σ Γ A m s') =>
     (deep_type_unique wfΣ hNorm hInj l r).1).
@@ -199,23 +216,24 @@ Proof.
       [| |exact scrutinee0|exact scrutinee1]. all: reflexivity. }
   cbn [nf_eqb_gen predicate_with_return branches_el_gen list_el_gen].
   now rw !eqb_refl ?normal_sort_eqb_refl
-    (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx
+    (normal_form_eqb_refl _ (case_header_form _ _ _ p.(puinst)))
+    (nf_eqb_case_dropped _ _ _ _ _ _ ep) (nf_eqb_case_ctx_form _ _ _ _ _ _ ectx)
     eret ec.
 Qed.
 
 Theorem neutral_case_empty_structural_return_comparison
-    {Γ ci p r' c c' np nctx nret nc m A B s s' md id} :
+    {Γ ci p r' c c' ni np nctx nret nc m A B s s' md id} :
   declared_inductive Σ ci.(ci_ind) md id ->
   id.(ind_ctors) = [] -> id.(ind_relevance) = Irrelevant ->
   structural_type_form nret ->
   Chain Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) p.(preturn) r' ->
   deep_neutral Σ Γ (tCase ci p c [])
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) np nctx nret nfNil nc nfNil) A s ->
+      ni np nctx nret nfNil nc nfNil) A s ->
   deep_neutral Σ Γ (tCase ci (predicate_with_return p r') c' []) m B s' ->
   normal_form_eqb Σ
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) np nctx nret nfNil nc nfNil) m = true.
+      ni np nctx nret nfNil nc nfNil) m = true.
 Proof.
   intros declared empty irrelevant shape converted left right.
   eapply neutral_case_empty_return_comparison; try eassumption.
@@ -228,18 +246,18 @@ Qed.
 
 Theorem neutral_case_empty_neutral_return_comparison
     (injective : DeclarativeNeutralInjectivity Σ)
-    {Γ ci p r' c c' np nctx nret nc m A B s s' md id} :
+    {Γ ci p r' c c' ni np nctx nret nc m A B s s' md id} :
   declared_inductive Σ ci.(ci_ind) md id ->
   id.(ind_ctors) = [] -> id.(ind_relevance) = Irrelevant ->
   structural_neutral_form nret ->
   Chain Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) p.(preturn) r' ->
   deep_neutral Σ Γ (tCase ci p c [])
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) np nctx nret nfNil nc nfNil) A s ->
+      ni np nctx nret nfNil nc nfNil) A s ->
   deep_neutral Σ Γ (tCase ci (predicate_with_return p r') c' []) m B s' ->
   normal_form_eqb Σ
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) np nctx nret nfNil nc nfNil) m = true.
+      ni np nctx nret nfNil nc nfNil) m = true.
 Proof.
   intros declared empty irrelevant shape converted left right.
   eapply neutral_case_empty_return_comparison; try eassumption.
@@ -252,12 +270,12 @@ Qed.
     side condition identifies the stored telescope with the declared one. *)
 Lemma neutral_case_empty_declarative_return_conversion
     (injective : DeclarativeNeutralInjectivity Σ)
-    {Γ ci p r' c c' np nctx nret nc m A B s s' R md id} :
+    {Γ ci p r' c c' ni np nctx nret nc m A B s s' R md id} :
   declared_inductive Σ ci.(ci_ind) md id ->
   id.(ind_relevance) = Irrelevant ->
   deep_neutral Σ Γ (tCase ci p c [])
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) np nctx nret nfNil nc nfNil) A s ->
+      ni np nctx nret nfNil nc nfNil) A s ->
   deep_neutral Σ Γ (tCase ci (predicate_with_return p r') c' []) m B s' ->
   convSpec0 typing Σ Γ  (tCase ci p c [])
     (tCase ci (predicate_with_return p r') c' []) (tSort R) ->
@@ -273,7 +291,7 @@ Proof.
   pose proof predicateConv.2.2.2 as returnConv.
   cbn [predicate_with_return] in returnConv.
   destruct (normal_derivation_neutral_case_empty_inv wfΣ declared irrelevant left)
-    as (ci0 & p0 & c0 & md0 & id0 & nI0 & ?s_nI0 & node0 & _ & _ & _ & _ & _ &
+    as (ci0 & p0 & c0 & md0 & id0 & nI0 & ?s_nI0 & xp0 & xc0 & node0 & _ & _ & _ & _ & eu0 & ep0 & ec0 &
       declared0 & _ & _ & _ & side0 & _).
   noconf node0.
   pose proof declared as decl. pose proof declared0 as decl0.
@@ -359,18 +377,18 @@ Qed.
     completeness. Case typing excludes record eta at its inductive type. *)
 Theorem neutral_case_relevant_shared_predicate_comparison
     (injective : DeclarativeNeutralInjectivity Σ)
-    {Γ ci p c c' brs np nctx nret nbs nc m A B s s' md id} :
+    {Γ ci p c c' brs ni np nctx nret nbs nc m A B s s' md id} :
   declared_inductive Σ ci.(ci_ind) md id ->
   id.(ind_relevance) = Relevant ->
   structural_neutral_form nc ->
   declarative_neutral_agree Σ Γ (tCase ci p c brs) (tCase ci p c' brs) ->
   deep_neutral Σ Γ (tCase ci p c brs)
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) A s ->
+      ni np nctx nret nbs nc nfNil) A s ->
   deep_neutral Σ Γ (tCase ci p c' brs) m B s' ->
   normal_form_eqb Σ
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) m = true.
+      ni np nctx nret nbs nc nfNil) m = true.
 Proof.
   intros declared relevant scrutineeShape agreement left right.
   assert (sortRelevant : isSortRel (id.(ind_sort)@[p.(puinst)]) Relevant).
@@ -380,14 +398,14 @@ Proof.
     as (p1 & c1 & brs1 & typs & indices & md1 & id1 & node & _ & _ & _ & scrutinees & _).
   noconf node.
   destruct (normal_derivation_neutral_case_relevant wfΣ _ right _ _ declared relevant)
-    as (mp & mctx & mret & mbs & mc & shape'). subst m.
+    as (mi & mp & mctx & mret & mbs & mc & shape'). subst m.
   destruct (normal_derivation_neutral_case_inv wfΣ declared relevant left)
-    as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 & ?s_nTc0 &
-      node0 & _ & _ & _ & _ & _ & declared0 & _ & _ & side0 & _ &
+    as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 & ?s_nTc0 & xp0 & xc0 & xb0 &
+      node0 & _ & _ & _ & _ & eu0 & ep0 & ec0 & eb0 & declared0 & _ & _ & side0 & _ &
       args0 & context0 & return0 & branches0 & scrutinee0 & _ & _ & _).
   destruct (normal_derivation_neutral_case_inv wfΣ declared relevant right)
-    as (ci2 & p2 & c2 & brs2 & md2 & id2 & si2 & sI2 & nI2 & Tc2 & nTc2 & ?s_nTc2 &
-      node2 & _ & _ & _ & _ & _ & declared2 & _ & _ & _ & _ &
+    as (ci2 & p2 & c2 & brs2 & md2 & id2 & si2 & sI2 & nI2 & Tc2 & nTc2 & ?s_nTc2 & xp2 & xc2 & xb2 &
+      node2 & _ & _ & _ & _ & eu2 & ep2 & ec2 & eb2 & declared2 & _ & _ & _ & _ &
       args2 & context2 & return2 & branches2 & scrutinee2 & _ & _ & _).
   noconf node0. noconf node2.
   pose proof declared as decl. pose proof declared0 as decl0.
@@ -395,6 +413,7 @@ Proof.
   unshelve eapply declared_inductive_to_gen in decl, decl0, decl2; tea.
   destruct (declared_inductive_inj decl decl0) as [<- <-].
   destruct (declared_inductive_inj decl decl2) as [<- <-].
+  subst ni mi np mp nctx mctx nbs mbs.
   pose (typeUnique := fun Γ A n m s s'
     (l : deep_type Σ Γ A n s) (r : deep_type Σ Γ A m s') =>
     (deep_type_unique wfΣ hNorm hInj l r).1).
@@ -414,27 +433,29 @@ Proof.
     eapply dpt_ind; eassumption. }
   cbn [nf_eqb_gen branches_el_gen list_el_gen].
   now rw !eqb_refl ?normal_sort_eqb_refl
-    (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx
+    (normal_form_eqb_refl _ (case_header_form _ _ _ p.(puinst)))
+    (nf_eqb_case_dropped _ _ _ _ _ _ ep) (nf_eqb_case_ctx_form _ _ _ _ _ _ ectx)
     (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _))
-    (branches_el_gen_of_eqb _ _ _ _ _ ebs (normal_sort_eqb_refl _ _)) ec.
+    (branches_el_gen_of_eqb _ _ _ _ _ (nf_eqb_case_branches_form _ _ _ _ _ _ ebs)
+      (normal_sort_eqb_refl _ _)) ec.
 Qed.
 
 (** Different branch bodies are allowed when their contexts agree up to binder names and
     their left forms belong to the supported branch fragment. *)
 Theorem neutral_case_relevant_structural_branches_comparison
     (injective : DeclarativeNeutralInjectivity Σ)
-    {Γ ci p c c' brs brs' np nctx nret nbs nc m A B s s' md id} :
+    {Γ ci p c c' brs brs' ni np nctx nret nbs nc m A B s s' md id} :
   declared_inductive Σ ci.(ci_ind) md id ->
   id.(ind_relevance) = Relevant ->
   structural_neutral_form nc -> structural_branch_forms nbs ->
   declarative_neutral_agree Σ Γ (tCase ci p c brs) (tCase ci p c' brs') ->
   deep_neutral Σ Γ (tCase ci p c brs)
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) A s ->
+      ni np nctx nret nbs nc nfNil) A s ->
   deep_neutral Σ Γ (tCase ci p c' brs') m B s' ->
   normal_form_eqb Σ
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) m = true.
+      ni np nctx nret nbs nc nfNil) m = true.
 Proof.
   intros declared relevant scrutineeShape branchShape agreement left right.
   assert (sortRelevant : isSortRel (id.(ind_sort)@[p.(puinst)]) Relevant).
@@ -444,14 +465,14 @@ Proof.
     as (p1 & c1 & brs1 & typs & indices & md1 & id1 & node & _ & _ & _ & scrutinees & branchConversions).
   noconf node.
   destruct (normal_derivation_neutral_case_relevant wfΣ _ right _ _ declared relevant)
-    as (mp & mctx & mret & mbs & mc & shape'). subst m.
+    as (mi & mp & mctx & mret & mbs & mc & shape'). subst m.
   destruct (normal_derivation_neutral_case_inv wfΣ declared relevant left)
-    as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 & ?s_nTc0 &
-      node0 & _ & _ & _ & _ & _ & declared0 & _ & _ & side0 & branchTyping0 &
+    as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 & ?s_nTc0 & xp0 & xc0 & xb0 &
+      node0 & _ & _ & _ & _ & eu0 & ep0 & ec0 & eb0 & declared0 & _ & _ & side0 & branchTyping0 &
       args0 & context0 & return0 & branches0 & scrutinee0 & _ & _ & _).
   destruct (normal_derivation_neutral_case_inv wfΣ declared relevant right)
-    as (ci2 & p2 & c2 & brs2 & md2 & id2 & si2 & sI2 & nI2 & Tc2 & nTc2 & ?s_nTc2 &
-      node2 & _ & _ & _ & _ & _ & declared2 & _ & _ & _ & _ &
+    as (ci2 & p2 & c2 & brs2 & md2 & id2 & si2 & sI2 & nI2 & Tc2 & nTc2 & ?s_nTc2 & xp2 & xc2 & xb2 &
+      node2 & _ & _ & _ & _ & eu2 & ep2 & ec2 & eb2 & declared2 & _ & _ & _ & _ &
       args2 & context2 & return2 & branches2 & scrutinee2 & _ & _ & _).
   noconf node0. noconf node2.
   pose proof declared as decl. pose proof declared0 as decl0.
@@ -459,6 +480,7 @@ Proof.
   unshelve eapply declared_inductive_to_gen in decl, decl0, decl2; tea.
   destruct (declared_inductive_inj decl decl0) as [<- <-].
   destruct (declared_inductive_inj decl decl2) as [<- <-].
+  subst ni mi np mp nctx mctx nbs mbs.
   pose (typeUnique := fun Γ A n m s s'
     (l : deep_type Σ Γ A n s) (r : deep_type Σ Γ A m s') =>
     (deep_type_unique wfΣ hNorm hInj l r).1).
@@ -469,9 +491,9 @@ Proof.
   pose proof (context_unique_of_type_term_unique typeUnique termUnique
     _ _ _ _ context0 context2) as ectx.
   pose proof (deep_type_unique wfΣ hNorm hInj return0 return2).1 as eret.
-  assert (ebs : normal_form_eqb Σ nbs mbs = true).
+  assert (ebs : normal_form_eqb Σ xb0 xb2 = true).
   { eapply structural_branches_comparison;
-      [|exact branchConversions|exact branchShape|exact branches0|exact branches2].
+      [|exact branchConversions|exact (structural_branch_forms_unmask _ _ _ _ branchShape)|exact branches0|exact branches2].
     destruct branchTyping0 as [_ branchesTyped].
     eapply All2i_impl; [exact branchesTyped|].
     intros i cd br typed. exact typed.1. }
@@ -482,9 +504,11 @@ Proof.
     eapply dpt_ind; eassumption. }
   cbn [nf_eqb_gen branches_el_gen list_el_gen].
   now rw !eqb_refl ?normal_sort_eqb_refl
-    (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx
+    (normal_form_eqb_refl _ (case_header_form _ _ _ p.(puinst)))
+    (nf_eqb_case_dropped _ _ _ _ _ _ ep) (nf_eqb_case_ctx_form _ _ _ _ _ _ ectx)
     (normal_form_eqb_el _ _ _ _ _ eret (normal_sort_eqb_refl _ _))
-    (branches_el_gen_of_eqb _ _ _ _ _ ebs (normal_sort_eqb_refl _ _)) ec.
+    (branches_el_gen_of_eqb _ _ _ _ _ (nf_eqb_case_branches_form _ _ _ _ _ _ ebs)
+      (normal_sort_eqb_refl _ _)) ec.
 Qed.
 
 (** Relevant case comparison starts after the scrutinee is exposed as a
