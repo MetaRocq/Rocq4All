@@ -430,7 +430,11 @@ Lemma case_up_branch_typed {Γ ci p c brs T mdecl idecl v u' s' k cdecl br} :
                 (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p3) p3) k cdecl in
   wf_local Σ (Γ ,,, brty.1) ×
   (Σ ;;; Γ ,,, brty.1 |- br.(bbody) : brty.2) ×
-  (Σ ;;; Γ ,,, brty.1 |- brty.2 : tSort p.(psort)).
+  (Σ ;;; Γ ,,, brty.1 |- brty.2 : tSort p.(psort)) ×
+  (brty.1 = inst_case_branch_context p3 br) ×
+  ctx_inst (typing Σ) (Γ ,,, brty.1)
+    (List.map (lift0 #|cdecl.(cstr_args)|) p.(pparams) ++ List.rev (List.map tRel (seq 0 #|cdecl.(cstr_args)|)))
+    (List.rev (cstr_telescope ci.(ci_ind) mdecl cdecl p.(puinst))).
 Proof.
   intros hdc hv hvar hL cmp tR0 hbr p3 brty.
   pose proof hdc.p1 as hd.
@@ -597,9 +601,71 @@ Proof.
                        (tConstruct ci.(ci_ind) k (puinst pL) (pparams pL ++ cfs))) (tSort (psort p))).
   { rewrite ebr. eapply conv_Trans; [exact hcl|exact hY|].
     eapply conv_Trans; [exact hcl|apply conv_Sym; exact hX2|]. exact hX1. }
-  split; [exact wfD|]. split.
+  split; [exact wfD|]. split; [|split; [|split]].
   - eapply type_Conv; [exact hredty| exact (conv_typing wfΣ _ _ _ _ hconv).1 |]. apply conv_Sym. exact hconv.
   - exact (conv_typing wfΣ _ _ _ _ hconv).1.
+  - exact eD.
+  - rewrite -eext. exact hi'.
+Qed.
+
+(** A substitution for the fields transports a conversion out of a branch
+    context ([case_down_branch_conv] at arbitrary fields). *)
+Lemma branch_conv_subst {Γ ci k mdecl idecl cdecl u pars p br b b' ty} (cfs : list term) :
+  declared_constructor Σ (ci.(ci_ind), k) mdecl idecl cdecl ->
+  eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+  #|p.(pparams)| = mdecl.(ind_npars) ->
+  let q := #|cdecl.(cstr_args)| in
+  let Φ := inst_case_context pars u br.(bcontext) in
+  #|cfs| = q ->
+  wf_local Σ (Γ ,,, Φ) ->
+  wf_local Σ (Γ ,,, inst_case_branch_context p br) ->
+  ctx_inst (typing Σ) (Γ ,,, Φ) (List.map (lift0 q) p.(pparams) ++ cfs)
+    (List.rev (cstr_telescope ci.(ci_ind) mdecl cdecl p.(puinst))) ->
+  convSpec0 typing Σ (Γ ,,, inst_case_branch_context p br) b b' ty ->
+  convSpec0 typing Σ (Γ ,,, Φ) (subst0 (List.rev cfs) (lift q q b)) (subst0 (List.rev cfs) (lift q q b'))
+    (subst0 (List.rev cfs) (lift q q ty)).
+Proof.
+  intros hdc alpha hlp q Φ hlcfs wfD wfB hi' cv.
+  pose proof hdc.p1 as hd.
+  assert (hnp := declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 hd)).
+  assert (eqb : #|br.(bcontext)| = q).
+  { rewrite (All2_length alpha). apply cstr_branch_context_length. }
+  assert (hlD : #|Φ| = q) by (subst Φ; rewrite /inst_case_context; len).
+  set (pL := map_predicate_k id (lift q) 0 p).
+  assert (hparsL : #|pparams pL| = context_assumptions mdecl.(ind_params)).
+  { subst pL. cbn [pparams map_predicate_k]. rewrite List.length_map. exact (eq_trans hlp hnp). }
+  assert (eΔ : inst_case_branch_context pL br = lift_context q 0 (inst_case_branch_context p br)).
+  { unfold inst_case_branch_context. subst pL. cbn [pparams puinst map_predicate_k]. symmetry.
+    apply PCUICConstructorObserver.observer_lift_inst_case_context.
+    rewrite hlp (PCUICClosedConv.closedn_ctx_alpha alpha).
+    exact (PCUICClosedTyp.closed_cstr_branch_context_npars hdc). }
+  assert (hlB : #|inst_case_branch_context p br| = q) by (rewrite inst_case_branch_context_length; exact eqb).
+  assert (wfBL : wf_local Σ (Γ ,,, Φ ,,, case_branch_context ci.(ci_ind) mdecl pL (forget_types br.(bcontext)) cdecl)).
+  { rewrite (PCUICRenameTyp.case_branch_context_eq alpha) eΔ -hlD. exact (weakening_wf_local (wfΣ := wfΣ) wfB wfD). }
+  set (nidx := cstr_node_indices ci.(ci_ind) mdecl cdecl (puinst pL) (pparams pL ++ cfs)).
+  assert (he : cstr_node_type ci.(ci_ind) mdecl cdecl (puinst pL) (pparams pL ++ cfs)
+               = tInd ci.(ci_ind) (puinst pL) (pparams pL ++ nidx)).
+  { unfold cstr_node_type. rewrite (firstn_app_exact _ _ _ (eq_sym hparsL)). reflexivity. }
+  change (ctx_inst (typing Σ) (Γ ,,, Φ) (pparams pL ++ cfs)
+    (List.rev (cstr_telescope ci.(ci_ind) mdecl cdecl (puinst pL)))) in hi'.
+  destruct (PCUICBranchInstantiation.case_branch_substitution (wfΣ := wfΣ) hparsL alpha hi' he wfBL)
+    as [sb [sp [hfull [hparams [hbs hsub]]]]].
+  rewrite (skipn_all_app_eq _ _ _ (eq_sym hparsL)) in hbs.
+  assert (hsb : sb = List.rev cfs).
+  { pose proof (context_subst_length hbs) as l1.
+    pose proof (context_subst_assumptions_length hbs) as l2.
+    assert (hlD2 : #|case_branch_context ci.(ci_ind) mdecl pL (forget_types (bcontext br)) cdecl| = q).
+    { rewrite (PCUICRenameTyp.case_branch_context_eq alpha) /inst_case_branch_context /inst_case_context. len. }
+    assert (ha : assumption_context (case_branch_context ci.(ci_ind) mdecl pL (forget_types (bcontext br)) cdecl)).
+    { apply PCUICFieldRetyping.no_let_assumption_context. rewrite l2 hlD2. exact hlcfs. }
+    pose proof (context_subst_assumption_context _ _ ha (eq_trans hlD2 (eq_sym hlcfs))) as c1.
+    exact (context_subst_fun hbs c1). }
+  pose proof (weakening_convSpec0 (wfΣ := wfΣ) (Γ := Γ) (Γ' := inst_case_branch_context p br) (Γ'' := Φ) wfD
+    (wf_local_closed_context wfB) cv) as tw.
+  rewrite hlD hlB -eΔ -(PCUICRenameTyp.case_branch_context_eq (ci := ci) (mdecl := mdecl) (cdecl := cdecl) alpha) in tw.
+  pose proof (substitution_convSpec0 (Δ := []) hsub wfBL tw) as ts.
+  cbn [subst_context fold_context_k List.rev List.length app_context] in ts.
+  rewrite hsb in ts. exact ts.
 Qed.
 
 (** ** The match at the upper header is typed *)
@@ -681,7 +747,7 @@ Proof.
     eapply All2i_nth_both; [exact hbt|].
     intros k cd br hk hb [alpha _]. cbn [Nat.add] in *.
     assert (hdc : declared_constructor Σ (ci.(ci_ind), k) mdecl idecl cd) by (split; [exact hd|exact hk]).
-    destruct (case_up_branch_typed hdc hv hvar hL cmp tR hb) as [w [tb ts]].
+    destruct (case_up_branch_typed hdc hv hvar hL cmp tR hb) as [w [tb [ts _]]].
     split; [exact alpha|]. split; [exact w|]. split; [exact tb|exact ts]. }
   assert (hscr3' : Σ ;;; Γ |- c : tInd ci.(ci_ind) p3.(puinst) (p3.(pparams) ++ p3.(pindices))) by exact hscr3.
   pose proof (case_type_sorting (wfΣ := wfΣ) hd hretd hsd hscr3') as hctd.
@@ -698,6 +764,191 @@ Proof.
   refine (chain_retype wfΣ ch _).
   eapply type_Conv; [exact tRd|exact hct|].
   eapply conv_Trans; [exact hcl|exact h3|]. apply conv_Sym. exact h1.
+Qed.
+
+(** ** The header move, without a direction
+
+    Two stuck matches on the same scrutinee whose instances are related by
+    the variance are compared through a third match, re-headed at the join
+    of the two instances: the left match is below it by [header_move_up_up]
+    and it is above the right match by [header_move_down_up]. *)
+
+Lemma case_up_branch_conv {Γ ci p c brs T mdecl idecl v u' s' k cdecl br b b' ty} :
+  declared_constructor Σ (ci.(ci_ind), k) mdecl idecl cdecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  ind_var ci.(ci_ind) mdecl idecl = Some v ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) u' ->
+  Σ ;;; Γ |- tInd ci.(ci_ind) u' (ind_up_args mdecl idecl p.(puinst) u' (p.(pparams) ++ p.(pindices))) : tSort s' ->
+  nth_error brs k = Some br ->
+  convSpec0 typing Σ (Γ ,,, inst_case_branch_context p br) b b' ty ->
+  convSpec0 typing Σ (Γ ,,, inst_case_branch_context (case_up_predicate mdecl idecl u' p) br) b b' ty.
+Proof.
+  intros hdc hv hvar hL cmp tR hbr cv.
+  pose proof hdc.p1 as hd.
+  destruct (case_up_branch_typed hdc hv hvar hL cmp tR hbr) as [wfD [_ [_ [eD hi']]]].
+  cbv zeta in wfD, eD, hi'. rewrite eD in wfD, hi'.
+  destruct (PCUICAlphaCase.inversion_tCase hL) as (md0 & id0 & idx' & ps & hd0 & hret & hscr & hside & hbrs & hct).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1]. subst md0 id0.
+  pose proof hside as [enp wpred cup wfP hpc hal hrel hinst hcof hneta hidx hps].
+  destruct hbrs as [wfb hbt].
+  destruct (All2i_nth_error hbt hdc.p2 hbr) as [alpha [wfBL _]].
+  assert (e1 : (case_branch_type ci.(ci_ind) mdecl idecl p br
+                 (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p) p) k cdecl).1
+               = inst_case_branch_context p br).
+  { exact (PCUICRenameTyp.case_branch_context_eq (p := p) (br := br) alpha). }
+  cbn [Nat.add] in wfBL. rewrite e1 in wfBL.
+  set (q := #|cdecl.(cstr_args)|) in *.
+  assert (hlen : #|List.rev (List.map tRel (seq 0 q))| = q)
+    by (rewrite List.length_rev List.length_map length_seq; reflexivity).
+  pose proof (branch_conv_subst (u := u') (pars := pparams (case_up_predicate mdecl idecl u' p))
+    (List.rev (List.map tRel (seq 0 q))) hdc alpha (wf_predicate_length_pars wpred) hlen wfD wfBL hi' cv) as h.
+  rewrite List.rev_involutive in h.
+  assert (E : forall t, subst0 (List.map tRel (seq 0 q)) (lift q q t) = t).
+  { intro t. pose proof (PCUICErasureSimulation.subst_rels_lift_id t q 0) as e. rewrite Nat.add_0_r in e. exact e. }
+  rewrite !E in h. exact h.
+Qed.
+
+Lemma All3_refl_left {A C} (R R' : A -> A -> C -> Type) l l' t :
+  All3 R l l' t -> (forall a b c, R a b c -> R' a a c) -> All3 R' l l t.
+Proof. intros h H. induction h; constructor; eauto. Qed.
+
+Lemma All3_impl_nth {A B C} (R R' : A -> B -> C -> Type) :
+  forall l l' t, All3 R l l' t ->
+  (forall k a b c, nth_error l k = Some a -> R a b c -> R' a b c) -> All3 R' l l' t.
+Proof.
+  intros l l' t h. induction h as [|x y z l l' l'' r h IH]; intros H; constructor.
+  - exact (H 0 x y z eq_refl r).
+  - apply IH. intros k a b c hk. exact (H (S k) a b c hk).
+Qed.
+
+Theorem header_move {Γ ci p p' c brs brs' T mdecl idecl v typs} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  ind_var ci.(ci_ind) mdecl idecl = Some v ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  Σ ;;; Γ |- tCase ci p' c brs' : T ->
+  cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst) ->
+  eq_sort Σ p.(psort) p'.(psort) ->
+  eq_context_upto_names p.(pcontext) p'.(pcontext) ->
+  convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p)
+    p.(preturn) p'.(preturn) (tSort p.(psort)) ->
+  conv_branches (convSpec0 typing Σ) Γ p brs brs' typs ->
+  convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c brs') T.
+Proof.
+  intros hd hv hvar hM hM' cmp es ectx hret hbrs.
+  pose proof (typing_wf_local hM) as wfΓ.
+  destruct (PCUICAlphaCase.inversion_tCase hM) as (md0 & id0 & idx & ps & hd0 & hpr & hc & hside & hb & hct).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1]. subst md0 id0.
+  pose proof hside as [enp wpred cup wfP hpc hal hrel hinst hcof hneta hidx hps].
+  subst idx ps.
+  destruct hb as [wfb hbt].
+  destruct (PCUICAlphaCase.inversion_tCase hM') as (md1 & id1 & idx & ps & hd1 & _ & hc' & hside' & _ & _).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd1)) as [e2 e3]. subst md1 id1.
+  pose proof hside' as [_ _ cup' _ _ _ _ _ _ _ hidx' _].
+  subst idx.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc) as [sL tL].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc') as [sL' tL'].
+  set (J := join_instance p.(puinst) p'.(puinst)).
+  destruct (ind_up_args_typed_join_l hd hv cup' tL) as [s1 tJ1].
+  destruct (ind_up_args_typed_join_r hd hv cup tL') as [s2 tJ2].
+  fold J in tJ1, tJ2.
+  pose proof (join_variance_l cmp) as cmp1.
+  pose proof (join_variance_r cmp) as cmp2.
+  fold J in cmp1, cmp2.
+  pose proof (case_up_typed hd hv hvar hM cmp1 tJ1) as hM3.
+  destruct (case_up_predicate_typed hd hv hvar hM cmp1 tJ1) as [hids _].
+  set (p3 := case_up_predicate mdecl idecl J p) in *.
+  assert (leg1 : convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p3 c brs) T).
+  { refine (header_move_up_up wfΣ hNorm hInj hUp (typs := typs) hd hv hvar hM hM3 cmp1 tJ1 _ _ _ _).
+    - reflexivity.
+    - reflexivity.
+    - eapply conv_Refl. exact (conv_typing wfΣ _ _ _ _ hret).1.
+    - eapply All3_refl_left; [exact hbrs|].
+      intros a b0 c0 [al cv]. split; [reflexivity|].
+      eapply conv_Refl. exact (conv_typing wfΣ _ _ _ _ cv).1. }
+  assert (leg2 : convSpec0 typing Σ Γ (tCase ci p3 c brs) (tCase ci p' c brs') T).
+  { refine (header_move_down_up wfΣ hNorm hInj hUp (typs := typs) hd hv hvar hM3 hM'
+      (cmp_variance_sym _ _ _ cmp2) tJ2 es ectx _ _).
+    - rewrite -(PCUICRenameTyp.case_predicate_context_eq (ci := ci.(ci_ind)) (mdecl := mdecl) (idecl := idecl) hpc) in hret.
+      rewrite -(PCUICRenameTyp.case_predicate_context_eq (ci := ci.(ci_ind)) (mdecl := mdecl) (idecl := idecl) (p := p3) hpc).
+      exact (ids_move_conv hids hret).
+    - eapply All3_impl_nth; [exact hbrs|].
+      intros k br br' ty hk [al cv]. split; [exact al|].
+      destruct (All2i_nth_error_r _ _ _ _ _ _ hbt hk) as [cd [hcd _]].
+      assert (hdc : declared_constructor Σ (ci.(ci_ind), k) mdecl idecl cd) by (split; [exact hd|exact hcd]).
+      exact (case_up_branch_conv hdc hv hvar hM cmp1 tJ1 hk cv). }
+  eapply conv_Trans; [exact (wf_local_closed_context wfΓ)|exact leg1|exact leg2].
+Qed.
+
+(** The same with convertible scrutinees. *)
+Theorem header_move_scrutinee {Γ ci p p' c c' brs brs' T mdecl idecl v typs} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  ind_var ci.(ci_ind) mdecl idecl = Some v ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  Σ ;;; Γ |- tCase ci p' c' brs' : T ->
+  (forall A, Σ ;;; Γ |- c : A -> convSpec0 typing Σ Γ c c' A) ->
+  cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst) ->
+  eq_sort Σ p.(psort) p'.(psort) ->
+  eq_context_upto_names p.(pcontext) p'.(pcontext) ->
+  convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p)
+    p.(preturn) p'.(preturn) (tSort p.(psort)) ->
+  conv_branches (convSpec0 typing Σ) Γ p brs brs' typs ->
+  convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c' brs') T.
+Proof.
+  intros hd hv hvar hM hM' hc cmp es hctx hret hbrs.
+  destruct (case_scrutinee_swap wfΣ hM hc) as [cv hM1].
+  eapply conv_Trans; [exact (wf_local_closed_context (typing_wf_local hM))|exact cv|].
+  exact (header_move hd hv hvar hM1 hM' cmp es hctx hret hbrs).
+Qed.
+
+(** Both cases of the variance of the block: with no variance the two
+    instances are not compared ([header_move_eq]); with a variance the
+    block is covariant and the instances are related by it. *)
+Theorem header_move_any {Γ ci p p' c brs brs' T mdecl idecl typs} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  (forall v, ind_var ci.(ci_ind) mdecl idecl = Some v ->
+     (ind_cov ci.(ci_ind) mdecl idecl = Some v) ×
+     cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst)) ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  Σ ;;; Γ |- tCase ci p' c brs' : T ->
+  eq_sort Σ p.(psort) p'.(psort) ->
+  eq_context_upto_names p.(pcontext) p'.(pcontext) ->
+  convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p)
+    p.(preturn) p'.(preturn) (tSort p.(psort)) ->
+  conv_branches (convSpec0 typing Σ) Γ p brs brs' typs ->
+  convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c brs') T.
+Proof.
+  intros hd hvar hM hM' es hctx hret hbrs.
+  destruct (ind_var ci.(ci_ind) mdecl idecl) as [v|] eqn:ev.
+  - destruct (hvar v eq_refl) as [hv cmp].
+    exact (header_move hd hv ev hM hM' cmp es hctx hret hbrs).
+  - exact (header_move_eq wfΣ hNorm hInj hd ev hM hM' es hctx hret hbrs).
+Qed.
+
+Theorem header_move_any_scrutinee {Γ ci p p' c c' brs brs' T mdecl idecl typs} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  (forall v, ind_var ci.(ci_ind) mdecl idecl = Some v ->
+     (ind_cov ci.(ci_ind) mdecl idecl = Some v) ×
+     cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst)) ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  Σ ;;; Γ |- tCase ci p' c' brs' : T ->
+  (forall A, Σ ;;; Γ |- c : A -> convSpec0 typing Σ Γ c c' A) ->
+  eq_sort Σ p.(psort) p'.(psort) ->
+  eq_context_upto_names p.(pcontext) p'.(pcontext) ->
+  convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p)
+    p.(preturn) p'.(preturn) (tSort p.(psort)) ->
+  conv_branches (convSpec0 typing Σ) Γ p brs brs' typs ->
+  convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c' brs') T.
+Proof.
+  intros hd hvar hM hM' hc es hctx hret hbrs.
+  destruct (case_scrutinee_swap wfΣ hM hc) as [cv hM1].
+  eapply conv_Trans; [exact (wf_local_closed_context (typing_wf_local hM))|exact cv|].
+  exact (header_move_any hd hvar hM1 hM' es hctx hret hbrs).
 Qed.
 
 End HeaderMoveJoin.
