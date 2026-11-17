@@ -112,6 +112,7 @@ theories/Conversion/PCUICErasureDeterminism.v
 theories/Conversion/PCUICNormalCertificate.v
 theories/Conversion/PCUICNormalCertificateRename.v
 theories/Conversion/PCUICNormalInjectivity.v
+theories/Conversion/PCUICUpInjectivityStatement.v
 theories/Conversion/PCUICProductSortAgreement.v
 theories/Conversion/PCUICNormalSound.v
 theories/PCUICQuotSchemaTyping.v
@@ -132,6 +133,7 @@ theories/Conversion/PCUICNormalSoundVariance.v
 theories/Conversion/PCUICErasedFieldRetyping.v
 theories/Conversion/PCUICCovariantPush.v
 theories/Conversion/PCUICUpNodesChain.v
+theories/Conversion/PCUICUpInjectivity.v
 theories/Conversion/PCUICCovariantCasePush.v
 theories/Conversion/PCUICHeaderMove.v
 theories/Conversion/PCUICComputationalNormalSound.v
