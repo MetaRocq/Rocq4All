@@ -20090,3 +20090,105 @@ as proved here, is the route that is known to typecheck.
 Remains: O2 (and with it the downward and opposite cases); the `ind_var =
 None` case; the check of (1) above; everything else of note 188 (not
 ruled).
+
+### 188.10 The chain between a node and its upward image, without `hComp` (decided, to review, 2026-11-17)
+
+Decision (coordinator, 2026-11-17), after the user's ok: check point (1)
+of 188.9 first, then finish the header move under `hComp` (188.11). No
+existing statement, rule, assumption or definition changes; only new
+lemmas.
+
+Outcome: YES for point (1), with one correction to the expected route.
+File `pcuic/theories/Conversion/PCUICUpNodesChain.v`, section with `wfΣ`,
+`hNorm : DeepNormalizationIn Σ`, `hInj : DeepTypeCtorInjStatement Σ` and
+nothing else (no `hComp`, no normal form comparison):
+
+    Theorem ind_up_nodes_chain {Γ i mdecl idecl v u u' args s s'} :
+      declared_inductive Σ i mdecl idecl -> ind_var i mdecl idecl = Some v ->
+      cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+      Σ ;;; Γ |- tInd i u args : tSort s ->
+      Σ ;;; Γ |- tInd i u' (ind_up_args mdecl idecl u u' args) : tSort s' ->
+      Chain Σ Γ (tInd i u args) (tInd i u' (ind_up_args mdecl idecl u u' args)).
+
+The correction: a single `conv_up_Ind` does NOT give it. That rule asks
+`leq_sort (ind_sort@[u]) s'` and `eq_sort (ind_sort@[u']) s'`, and
+variance agreement does not order the two sorts when `ind_sort` mentions
+an Irrelevant level (block `I@{i j} : Type@{max(i,j)}` with `i`
+Irrelevant: `u = [i1, j]`, `u' = [i2, j]`, the sorts are `max(i1,j)` and
+`max(i2,j)`, unordered). The proof goes through the join instance `uJ =
+join_instance u u'` and `conv_Ind_irr_upper` at `U = sup` of the two
+sorts, as `ind_nodes_chain_of_eqb` does, and what replaces the normal
+form comparison is a direct pointwise conversion of the two raised
+argument lists:
+
+    Lemma up_walk_raise_conv (tel) : forall pre s sJ sJ' args,
+      movable_tel pre tel = true ->
+      ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel@[u]) ->
+      All (fun y => ∑ T, Σ ;;; Γ |- y : T)
+        (raise_args_from u' uJ sJ' tel (up_tel tel@[u] tel@[u'] s args)) ->
+      All2 (fun x y => forall T, Σ ;;; Γ |- x : T -> convSpec0 typing Σ Γ x y T)
+        (raise_args_from u uJ sJ tel args)
+        (raise_args_from u' uJ sJ' tel (up_tel tel@[u] tel@[u'] s args)).
+
+A sort entry closes by `conv_up_up` (`tUp l@[u'] l@[uJ] (tUp l@[u] l@[u']
+a)` against `tUp l@[u] l@[uJ] a`); a variable entry and a first order
+entry are identical on both sides; an arity entry closes by
+
+    Lemma upA_upA_conv {Γ na A1 sb DJ k K A1' sb' DJ' k' Tu a T T'} :
+      Σ ;;; Γ |- tUpA (tProd na A1 sb DJ (tSort k)) K a : T ->
+      Σ ;;; Γ |- tUpA (tProd na A1' sb' DJ' (tSort k')) K (tUpA Tu k' a) : T' ->
+      convSpec0 typing Σ Γ (tUpA (tProd na A1 sb DJ (tSort k)) K a)
+        (tUpA (tProd na A1' sb' DJ' (tSort k')) K (tUpA Tu k' a)) T.
+
+which is the composition of two arity lifts, derived from `conv_η_fun`,
+three `conv_upA_beta`, `conv_Up`, `conv_up_up` and
+`app_annotations_conv` (there is no composition rule for `tUpA` in the
+specification and none is needed).
+
+Which uses of `hComp` on the path to `case_push_typed` this replaces
+(reading of the proofs, not a rewrite). Every use of `hComp` in the two
+push files is one call of `ind_args_chain_eqb` (the only caller of
+`joint_comparison_induction`), followed by the `hComp` free
+`ind_nodes_chain_of_eqb`.
+
+- `upI_refl_typed` (and `upI_refl_typed_iota`): REPLACED. It needs
+  exactly `ind_up_nodes_chain`, at the same hypotheses.
+- `ind_up_irr_chain` (used by `construct_push_typed`, Irrelevant branch
+  of `chain_ind_agree`): NOT replaced in general. It turns `Chain (tInd u
+  A) (tInd u P)` into `Chain (tInd u' (up P)) (tInd u' (up A))` where `u`
+  and `u'` are related by `cmp_universe_instance_cov` only (a genuine
+  covariant move); `ind_up_nodes_chain` asks for variance agreement. When
+  the instances do agree by variance it is replaced (`tInd u' (up P)`,
+  `tInd u P`, `tInd u A`, `tInd u' (up A)` by two uses and the given
+  chain).
+- `upI_upI_typed`: NOT replaced, four calls at instances related by
+  covariance only.
+- `case_down_chain` and `ind_chain_replace_indices`
+  (`PCUICCovariantCasePush.v`; used by `case_down_return_typed_full`,
+  `case_down_branch_typed`, `upI_ctor_to_match`, `case_push_typed`): NOT
+  replaced. They produce `Chain (tInd u' (ind_up_args u u' (pars ++ J)))
+  (tInd pu (pps ++ J))` where `pu` is the instance of the match and `pps`
+  its parameters, related to `ind_up_args .. pars` by a chain only. This
+  is the generic statement "pointwise chains of arguments give a chain of
+  nodes" (`ind_args_chain` to `Chain`), not the specific upward image.
+  Concrete obstruction for a direct proof: at a sort entry the two
+  parameters `a : tSort l@[u']` and `a' : tSort l@[pu]` are related by a
+  `Chain`, whose links live at intermediate sorts; lifting every link to
+  a sort `W` above all of them gives `tUp _ W a` convertible to `tUp _ W
+  a'`, but `conv_Ind_irr_upper` asks for the conversion at the join sort
+  `l@[uJ]`, which may be strictly below `W`, and bringing a conversion
+  down from `W` to `l@[uJ]` is injectivity of `tUp`, which is what the
+  normal form comparison (completeness) provides.
+
+Consequence for N1 against N2 of note 188. Point (1) of 188.9 holds, but
+it is the smallest of the three points: points (2) and (3) do not reduce
+to it, since the header move calls `case_push_typed` at a match whose
+parameters are only chain related to `ind_up_args`, and that call goes
+through `ind_chain_replace_indices` and `case_down_chain`. So O1 as
+proved cannot be moved before the soundness of normal forms by the 1500
+line move alone: the cycle of 186.13 under N1 remains, and breaking it
+needs a direct (completeness free) proof that a chain between two types
+at a sort entry gives the conversion of their lifts at the join sort.
+N2 with the sized induction (option 2 of 186.13), where O1 is used after
+`PCUICCovariantCasePush.v`, stays the only route known to typecheck.
+The move was not undertaken.
