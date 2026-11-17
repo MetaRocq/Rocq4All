@@ -360,5 +360,56 @@ Proof.
   exact (branch_ctx_ids (p := p) (br := br) hdc alpha hlp hlD wfD wfB hi').
 Qed.
 
+
+(** ** The two predicate contexts *)
+Lemma pred_ctx_ids_cov {Γ ci mdecl idecl v p p' s s'} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  ind_var ci.(ci_ind) mdecl idecl = Some v ->
+  cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst) ->
+  wf_predicate mdecl idecl p -> wf_predicate mdecl idecl p' ->
+  eq_context_upto_names p.(pcontext) (ind_predicate_context ci.(ci_ind) mdecl idecl) ->
+  eq_context_upto_names p'.(pcontext) (ind_predicate_context ci.(ci_ind) mdecl idecl) ->
+  wf_local Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  Σ ;;; Γ |- tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) : tSort s ->
+  Σ ;;; Γ |- tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices)) : tSort s' ->
+  Chain Σ Γ (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
+    (tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices))) ->
+  ids_sub (Σ := Σ) Γ (case_predicate_context ci.(ci_ind) mdecl idecl p)
+    (case_predicate_context ci.(ci_ind) mdecl idecl p').
+Proof.
+  intros hd hv hvar cmp wpred wpred' hpc hpc' wfP tL tR ch.
+  pose proof (typing_wf_local tL) as wfΓ.
+  pose proof (wf_predicate_length_pars wpred) as hlp.
+  pose proof (wf_predicate_length_pars wpred') as hlp'.
+  destruct (PCUICAlphaAdmissible.inversion_tInd tL) as (md0 & id0 & _ & hd0 & cu & _).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1]. subst md0 id0. clear hd0.
+  destruct (PCUICAlphaAdmissible.inversion_tInd tR) as (md0 & id0 & _ & hd0 & cu' & hci').
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1]. subst md0 id0. clear hd0.
+  destruct (case_down_predicate_context_typed wfΣ (u' := p'.(puinst)) (p := p') hd hv wfΓ cu' hci' hpc') as [wfU hrel3].
+  assert (efn : firstn mdecl.(ind_npars) (p'.(pparams) ++ p'.(pindices)) = p'.(pparams)).
+  { apply firstn_app_exact. symmetry. exact hlp'. }
+  assert (eP : case_predicate_context ci.(ci_ind) mdecl idecl
+                 (case_down_predicate ci mdecl p'.(puinst) p'.(puinst) (p'.(pparams) ++ p'.(pindices)) p')
+             = case_predicate_context ci.(ci_ind) mdecl idecl p').
+  { unfold case_predicate_context, case_down_predicate.
+    cbn [pparams puinst pcontext]. rewrite efn. reflexivity. }
+  rewrite eP in wfU, hrel3. rewrite efn in hrel3.
+  assert (hlU : #|case_predicate_context ci.(ci_ind) mdecl idecl p'| = S #|idecl.(ind_indices)|).
+  { unfold case_predicate_context, case_predicate_context_gen, pre_case_predicate_context_gen.
+    rewrite map2_length; len; rewrite ?(All2_length hpc') ?ind_predicate_context_length //. }
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hrel3) as [sA tA].
+  destruct (PCUICAlphaAdmissible.inversion_tInd tA) as (md2 & id2 & _ & hd2 & _ & hA).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd2)) as [e2 e3]. subst md2 id2.
+  rewrite -hlU in hA, hrel3 |- *.
+  destruct (nodes_chain_over _ hd hv hvar cmp hlp hlp' tL tR ch wfU hA) as [_ ch2].
+  pose proof (chain_retype wfΣ ch2 hrel3) as hrel1.
+  rewrite hlU in hrel1.
+  exact (pred_ctx_ids wfΣ hd wpred cu hpc wfP wfU hlU hrel1).
+Qed.
+
 End CaseCovSound.
 End AbstractPositivity.
