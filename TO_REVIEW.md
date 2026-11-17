@@ -22776,3 +22776,73 @@ with `ni` universally quantified.  New helper lemmas:
 `structural_branch_forms_no_ctx`, `structural_branch_forms_unmask`
 (masking the branch contexts keeps and reflects
 `structural_branch_forms`).
+
+### 198.3 PCUICNormalComparisonSteps.v: the case steps on the masked forms
+
+New hypothesis on five theorems: `(up : UpInjectivity Σ)`, placed after
+`injective`. Gaining it: `neutral_case_relevant_declarative_comparison_step`,
+`neutral_case_empty_declarative_comparison_step`,
+`neutral_case_irrel_declarative_comparison_step`,
+`neutral_case_declarative_comparison_step`,
+`irrelevant_case_guard_declarative_comparison_step`. The rest of the text of
+the first four is unchanged. `UpInjectivity` is used at covariant blocks only,
+through `case_nodes_agree` (the agreement of the two scrutinee nodes) and, in
+the result types of the irrelevant guard, through `case_cov_comparison_sound`.
+
+`exact_predicate Σ Γ p p' ptel` is a new definition carrying the OLD text of
+`chain_predicate` (equal instances, `conv_ctx_inst` of parameters and indices).
+`predicate_declarative_context_conversion` and `branches_conv_comparison_step`
+are restated on it, with no other change:
+
+    old:  chain_predicate Σ Γ p p' (List.rev (ind_telescope md id p.(puinst))) ->
+    new:  exact_predicate Σ Γ p p' (List.rev (ind_telescope md id p.(puinst))) ->
+
+`declarative_neutral_case_result_types` and
+`irrelevant_case_guard_declarative_comparison_step` take the raised conversion
+of the two returns at every common upper sort instead of at the supremum only,
+and a common lower sort instead of the two inequalities to the supremum:
+
+    old:  leq_sort Σ p.(psort) (Sort.sup p.(psort) p'.(psort)) ->
+          leq_sort Σ p'.(psort) (Sort.sup p.(psort) p'.(psort)) ->
+          (wf_sort Σ (Sort.sup p.(psort) p'.(psort)) ->
+            convSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+              (tUp p.(psort) (Sort.sup p.(psort) p'.(psort)) p.(preturn))
+              (tUp p'.(psort) (Sort.sup p.(psort) p'.(psort)) p'.(preturn))
+              (tSort (Sort.sup p.(psort) p'.(psort)))) ->
+    new:  (∑ cm, leq_sort Σ cm p.(psort) × leq_sort Σ cm p'.(psort)) ->
+          (forall U, wf_sort Σ U -> leq_sort Σ p.(psort) U -> leq_sort Σ p'.(psort) U ->
+            convSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+              (tUp p.(psort) U p.(preturn)) (tUp p'.(psort) U p'.(preturn)) (tSort U)) ->
+
+The first lemma also gains `normalizes`, `injective` and `up`. This is the
+shape `case_cov_comparison_sound` consumes and the shape the soundness of the
+return comparison produces, so the only caller passes its result unchanged. At
+a covariant block the chain between the two result types is the unicity of the
+type of the right match, typed once by conversion from the left one and once
+by `type_Case`.
+
+`neutral_case_nonempty_irrel_form_property` no longer states the header form:
+
+    old:  ∑ np nctx nret nbs nc nl nr, n = nfCase .. (normal_instance p.(puinst)) np nctx nret nbs nc (nfCons nl (nfCons nr nfNil))
+    new:  ∑ ni np nctx nret nbs nc nl nr, n = nfCase .. ni np nctx nret nbs nc (nfCons nl (nfCons nr nfNil))
+
+New lemmas: `nf_skel_len_eq`, `context_skel_bridge_eq` (bridged extensions
+have context forms with the same skeleton), `branches_cov_declarative_comparison_step`
+(branches at a covariant block, on `branches_no_ctx` forms),
+`case_predicate_declarative_comparison_step` (header, dropped arguments,
+context form and return on the stored forms, plus the bridge of the two
+predicate contexts and the two `nodes_over`),
+`case_branches_declarative_comparison_step`, `singleton_branch_bridge`. The
+three lemmas about the length of bridged contexts moved up, unchanged.
+
+Check asked for by the plan: "in the left contexts" matches what the forms
+store. At a covariant block the predicate and branch contexts are stored as
+skeletons, so only their lengths are compared; the return and the branch
+bodies are compared over the bridge from the left context `Γ ,,, P` to the
+right one `Δ ,,, P'`, which `normal_ctx_bridge_ext` builds from the two
+transports of `pred_ctx_ids_cov` / `branch_ctx_ids_cov`; the weak clause gives
+the return `Chain` and the body conversions in `Γ ,,, P`, which is exactly
+what the comparison below the bound consumes. The branch type forms are kept
+by `branches_no_ctx` and are compared as before, through the unicity of the
+type of the right body. No counterexample was found: completeness holds on
+the masked forms.
