@@ -602,5 +602,103 @@ Proof.
   - exact (conv_typing wfΣ _ _ _ _ hconv).1.
 Qed.
 
+(** ** The match at the upper header is typed *)
+
+Lemma All2i_nth_both {X Y : Type} (P Q : nat -> X -> Y -> Type) :
+  forall n l l', All2i P n l l' ->
+  (forall i a b, nth_error l i = Some a -> nth_error l' i = Some b -> P (n + i)%nat a b -> Q (n + i)%nat a b) ->
+  All2i Q n l l'.
+Proof.
+  intros n l l' h. induction h as [|n x y l r hp h IH]; intros H; constructor.
+  - pose proof (H 0 x y eq_refl eq_refl) as H0. rewrite Nat.add_0_r in H0. exact (H0 hp).
+  - apply IH. intros i a b ha hb hq. pose proof (H (S i) a b ha hb) as H1.
+    rewrite Nat.add_succ_r in H1. exact (H1 hq).
+Qed.
+
+(** The type of a match is its return type at the indices and the scrutinee. *)
+Lemma case_type_beta_std {Γ ci p c ps mdecl idecl v} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  Σ ;;; Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p |- p.(preturn) : tSort ps ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl p.(pindices)
+    (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  Σ ;;; Γ |- c : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ->
+  convSpec0 typing Σ Γ
+    (case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p p.(pindices) c)
+    (subst0 (c :: List.rev p.(pindices)) p.(preturn)) (tSort ps).
+Proof.
+  intros hd hv hret hside hc.
+  pose proof (typing_wf_local hc) as wfΓ.
+  pose proof hside as [enp wpred cup wfP hpc hal hrel hinst hcof hneta hidx hps].
+  assert (hnp := declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 hd)).
+  pose proof (wf_predicate_length_pars wpred) as hlp.
+  assert (lcidx : #|p.(pindices)| = #|ind_indices idecl|).
+  { pose proof (ctx_inst_length hinst) as l. rewrite context_assumptions_rev in l. unfold ind_telescope in l.
+    pose proof (PCUICCovariantPush.cov_tel_no_let _ _ _ _ hv) as l2. rewrite context_assumptions_rev in l2.
+    pose proof (context_assumptions_length_bound (ind_params mdecl)).
+    pose proof (context_assumptions_length_bound (ind_indices idecl)).
+    len in l. len in l2. rewrite hlp hnp in l. rewrite /app_context context_assumptions_app in l l2. lia. }
+  assert (hlpc : #|pcontext p| = S #|p.(pindices)|).
+  { pose proof (Forall2_length (proj2 wpred)) as l3. unfold forget_types in l3.
+    rewrite List.length_map in l3. cbn in l3. lia. }
+  assert (hi : ctx_inst (typing Σ) Γ (p.(pindices) ++ [c])
+                 (List.rev (case_predicate_context ci.(ci_ind) mdecl idecl p))).
+  { exact (predicate_ctx_inst (ci := ci) (p := p) (c := c) (indices := p.(pindices))
+      wfΓ hd wpred cup wfP hpc hinst hc). }
+  assert (hτ : context_subst (case_predicate_context ci.(ci_ind) mdecl idecl p) (p.(pindices) ++ [c])
+                 (c :: List.rev p.(pindices))).
+  { pose proof (ctx_inst_length hi) as hn. rewrite context_assumptions_rev in hn.
+    assert (hlP : #|case_predicate_context ci.(ci_ind) mdecl idecl p| = #|p.(pindices) ++ [c]|).
+    { rewrite (case_predicate_context_length (ci := ci) wpred) length_app. cbn. rewrite hlpc. lia. }
+    assert (ha : assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p)).
+    { apply PCUICFieldRetyping.no_let_assumption_context. rewrite -hn -hlP. reflexivity. }
+    pose proof (context_subst_assumption_context _ _ ha hlP) as c1.
+    rewrite List.rev_app_distr in c1. exact c1. }
+  exact (case_type_beta (wfΣ := wfΣ) (ci := ci) (p := p) (c := c) (indices := p.(pindices)) hd hret hside hc hτ).
+Qed.
+
+Theorem case_up_typed {Γ ci p c brs T mdecl idecl v u' s'} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  ind_var ci.(ci_ind) mdecl idecl = Some v ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) u' ->
+  Σ ;;; Γ |- tInd ci.(ci_ind) u' (ind_up_args mdecl idecl p.(puinst) u' (p.(pparams) ++ p.(pindices))) : tSort s' ->
+  Σ ;;; Γ |- tCase ci (case_up_predicate mdecl idecl u' p) c brs : T.
+Proof.
+  intros hd hv hvar hL cmp tR.
+  pose proof (typing_wf_local hL) as wfΓ.
+  destruct (case_up_predicate_typed hd hv hvar hL cmp tR) as [hids [hsd [hretd hscr3]]].
+  set (p3 := case_up_predicate mdecl idecl u' p) in *.
+  destruct (PCUICAlphaCase.inversion_tCase hL) as (md0 & id0 & idx' & ps & hd0 & hret & hscr & hside & hbrs & hct).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1]. subst md0 id0.
+  pose proof hside as [enp wpred cup wfP hpc hal hrel hinst hcof hneta hidx hps].
+  subst idx' ps.
+  assert (hbd : case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p3 (psort p) mdecl idecl
+                  (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p3) p3) brs).
+  { destruct hbrs as [wfb hbt]. constructor; [exact wfb|].
+    eapply All2i_nth_both; [exact hbt|].
+    intros k cd br hk hb [alpha _]. cbn [Nat.add] in *.
+    assert (hdc : declared_constructor Σ (ci.(ci_ind), k) mdecl idecl cd) by (split; [exact hd|exact hk]).
+    destruct (case_up_branch_typed hdc hv hvar hL cmp tR hb) as [w [tb ts]].
+    split; [exact alpha|]. split; [exact w|]. split; [exact tb|exact ts]. }
+  assert (hscr3' : Σ ;;; Γ |- c : tInd ci.(ci_ind) p3.(puinst) (p3.(pparams) ++ p3.(pindices))) by exact hscr3.
+  pose proof (case_type_sorting (wfΣ := wfΣ) hd hretd hsd hscr3') as hctd.
+  assert (tRd : Σ ;;; Γ |- tCase ci p3 c brs
+                  : case_type (case_predicate_context ci.(ci_ind) mdecl idecl p3) p3 p3.(pindices) c).
+  { eapply type_Case; [exact hd|exact hretd|exact hscr3'|exact hsd|exact hbd|exact hctd]. }
+  assert (tM1 : Σ ;;; Γ |- tCase ci p c brs
+                  : case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p p.(pindices) c).
+  { eapply type_Case; [exact hd|exact hret|exact hscr|exact hside|exact hbrs|exact hct]. }
+  pose proof (typing_unique wfΣ _ _ _ _ tM1 hL) as ch.
+  pose proof (case_type_beta_std hd hv hret hside hscr) as h1.
+  pose proof (case_type_beta_std hd hv hretd hsd hscr3') as h3.
+  pose proof (wf_local_closed_context wfΓ) as hcl.
+  refine (chain_retype wfΣ ch _).
+  eapply type_Conv; [exact tRd|exact hct|].
+  eapply conv_Trans; [exact hcl|exact h3|]. apply conv_Sym. exact h1.
+Qed.
+
 End HeaderMoveJoin.
 End AbstractPositivity.
