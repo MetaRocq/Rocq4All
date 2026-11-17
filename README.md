@@ -66,6 +66,16 @@ they preserve the checked environment and require no new checker assumption.
 `make -C pipeline test` includes cache/reference, scope/GC, compiled literal
 transformation and accepted-output replay controls.
 
+Numeral candidate discovery also uses a bounded weak cache: at most eight exact
+immutable declaration prefixes, with 2,048 constant/universe-instance entries
+per prefix. It remembers the reference candidate, including absence of a
+candidate. Temporary signatures, sibling prefixes and universe instances stay
+separate. A Rocq exactness lemma preserves the original candidate function;
+the arithmetic evaluator still checks the proposed numeral's actual type and
+conversion independently. No typing or conversion verdict is cached.
+`pipeline/numeral_candidate_tests.exe` compares the reference computation and
+exercises alias/shadowing behavior, instance and prefix eviction, and GC.
+
 ## Layout
 
 | Directory | Content |

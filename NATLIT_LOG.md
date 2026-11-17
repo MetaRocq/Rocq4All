@@ -1819,3 +1819,40 @@ hoister semantic/hygiene tests passed; all 56 generated TemplateNat modules
 were byte-identical across final hygiene hardening. The two new Rocq key
 sharing/exactness assertions are closed under the global context. The direct
 environment smoke compiled 439 extracted files and passed all controls.
+
+
+## Bounded reference numeral candidates (2026-11-17)
+
+Repeated arithmetic demand checks now share only the reference numeral candidate
+for a constant and universe instance within the exact immutable declaration
+prefix. The weak cache retains at most eight prefixes and 2,048 entries per
+prefix, including negative candidates. Temporary signatures, sibling prefixes
+and instantiated references remain separate; eviction drops old same-name
+instance lists as well as the map. Nonconstant terms keep the reference path.
+The original discovery implementation is preserved byte-for-byte under
+`arithmetic_size_candidate_reference`; the public exactness lemma and the
+proof-constrained sharing callback have precisely the existing reference
+primitive-carrier assumptions. Candidate caching does not cache typing or
+conversion decisions: successful numerical proposals still undergo the original
+independent checks. Substitution and lifting are unchanged.
+
+The current extracted interface passes 14,560 reference/scope/universe/eviction/
+GC comparisons, including more than 2,048 instances of one constant, live
+prefix eviction, cached absence, module-qualified keys, alias cycles and
+shadowing. Validation also passes the full `all-local` build, 252,017 declaration
+index checks, 32,044 environment-preparation checks, 108,018 name-key checks,
+existing string runtime tests, verified arithmetic/Boolean and eight forged-
+numeral-wrapper controls, 71 Lean and 119 Rocq incremental cases with replay,
+413 exact streaming comparisons, 1,067 source-matching Rocq artifacts and the
+439-file extracted-environment smoke test. All 1,386 source hashes were unchanged
+during the fourteen-phase runtime validation.
+
+Matched uninstrumented genuine CSLib-prefix timings (seconds; ordinary checked
+output bytes identical in every comparison):
+- 1,000 source declarations: 11.354995 -> 11.119934 (2.07% less time).
+- 2,000 source declarations: 88.123451 -> 75.464359 (14.37% less time).
+- 3,000 source declarations: 248.153369 -> 219.308510 (11.62% less time).
+
+The 1,000-declaration comparison uses before/after/after/before order; the
+2,000- and 3,000-declaration comparisons are single before/after measurements.
+These are bounded-prefix results, not acceptance of the complete CSLib export.
