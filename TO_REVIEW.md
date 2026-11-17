@@ -21345,7 +21345,7 @@ if R2 fails; it is not ruled. The route is decided in note 191.
    (and whatever 190.6 rules).
 6. Erasure (190.5), when the branch builds that far.
 
-## 191. The opposite direction header move: route (decided, to review, 2026-11-17)
+## 191. The opposite direction header move: route (decided, to review, 2026-11-17; stopped at 191.5, open)
 
 Follows the ruling recorded in 190.6 (R2). Scope: new lemmas only, in a
 new file `pcuic/theories/Conversion/PCUICHeaderMoveOpposite.v`, under
@@ -21473,3 +21473,112 @@ Nothing of 191.2 is proved at the time of this note. If a piece turns
 out false or needs a rule or an assumption, it is recorded here as
 "(open)" with the terms, and R1 or R3 of 190.6 is named.
 
+
+### 191.5 STOP: piece (a) is false for an arity entry under a lift (open)
+
+Piece (a) of 191.2 is false as stated, and with it the statement of
+191.3, for some movable covariant blocks. This is not specific to the
+opposite direction.
+
+The facts, each checked by a compiled scratch lemma (text below):
+ 1. `entry_movable` classifies an entry by `ea` of its declared type,
+    and `ea` erases `tUp`. So a parameter declared at
+    `tUp s s' (tProd na sA sB (tRel 0) (tSort l'))`, after a sort
+    parameter, is an arity entry of a movable telescope.
+ 2. `up_entry` then coerces its argument `a` to `tUpA Tu s'' a`, where
+    `Tu` is the declared type at the source instance and the earlier
+    source arguments, that is, a term of the form `tUp s s' (tProd ...)`.
+ 3. `type_UpA` types `tUpA T s' f` only when `T` is literally a product
+    (`inversion_tUpA`). So `tUpA (tUp s s' X) s'' f` has no type.
+Hence for such a block `tInd i u' (ind_up_args mdecl idecl u u' args)`
+is typed for NO pair of instances and no arguments, `type_UpI` (whose
+last premise types this target) types no coercion on the block, and
+`conv_upI_case` never applies to it. The same holds for an arity entry
+whose codomain is a lifted sort, `tProd na sA sB A (tUp s s' (tSort l))`
+(not compiled; `arity_concl` of the codomain is `None`).
+
+Concrete terms. Block, with `i` Irrelevant, two constructors without
+fields (so that no eta or singleton rule applies):
+
+    B@{i} (A : Type@{i}) (P : tUp s s (tProd _ _ _ A (tSort Type@{0}))) : Type@{0}
+      := mk1 | mk2          with s the sort of the product
+
+In a context with `A : Type@{i1}`, `P` at the declared type and
+`x : B@{i1} A P`, with `i1 < i2`: the nodes `H1 = ([i1],[A, P])` and
+`H2 = ([i2],[tUp A, P])` are both types of `x` (`conv_up_Ind`, whose
+`up_shape` accepts an unchanged argument; `P` is retyped at the upper
+entry by `type_Lower`, `arity_raise_typing` and `type_Raise`) [on paper,
+not compiled]. The two matches on `x` with these headers, constant
+return type and equal branches satisfy every hypothesis of 191.3.
+Neither image is typed (the image of `H1` by fact 3, the image of `H2`
+because `i2 <= i1` fails). No rule relates them: `conv_Case` compares
+the instances by `eq_universe` and `conv_upI_case` needs a typed
+coercion on `B` [by reading the rules; not a proved meta-theorem].
+
+So this pair is in the SAME direction and still has no typed image:
+`header_move_up_up` does not apply to it either, and a comparison of
+normal forms that accepts the pair by the variance of `B` is not sound
+for this block, whatever is ruled on the opposite direction.
+
+Consequences for 190.6:
+ * R2 as ruled cannot be completed without a change: the direction free
+   `header_move` is not provable for every block that `ind_cov` accepts.
+ * R1 does not remain as stated: `HeaderMoveOpposite Σ` is false for any
+   Σ that declares such a block, so on the roots it would be a
+   restriction on Σ and not an open obligation.
+ * R3 remains, in a precise form, a decision for the user (it changes a
+   definition or a rule, so nothing is applied here). Two candidates:
+   (R3a) `ind_cov_movable` (and, for uniformity, the arity case of
+        `entry_movable`) accepts an arity entry only when its declared
+        type is literally `tProd na sA sB A (tSort l)`. Then the shape
+        half of `ent_ok` is read from the declaration and piece (a) is
+        expected to hold (remaining: `wf_sort l@[u']` from the telescope
+        at `u'`, and `Sort.is_propositional sB@[u] = false` from the
+        typing of the entry). The block above stops being covariant.
+   (R3b) `up_entry` annotates the arity lift as `raise_arg` does
+        (PCUICIndMovable.v), with the product read through `up_core`
+        and rebuilt literally. `raise_args_ind_to` (PCUICErasedRaise.v)
+        already types these arguments with no seed. This changes
+        `ind_up_args`, hence `type_UpI` and every lemma on it.
+   I recommend R3a: it is a test on the declaration, it does not touch
+   a typing rule, and blocks declared from Lean never carry a lift in a
+   parameter type.
+
+Under R3a or R3b the route of 191.1 stands and pieces (c), (b), (d) of
+191.2 are still to be proved; none is known to be false. Two points
+found while reading, for whoever resumes:
+ * piece (c) needs no declaration by declaration chain: PCUICNormalSound.v
+   has `normal_ctx_move` (`normal_ctx_move_vass_chain`,
+   `normal_ctx_move_typing`, `normal_ctx_move_conv`), and the identity
+   substitution device of `normal_ctx_data_eq_identity`;
+ * the predicate context of the typing rule is
+   `case_predicate_context` (the declared one, with the stored names)
+   while the hypotheses of the header moves use
+   `inst_case_predicate_context` (the stored one); `case_type` carries
+   the annotations of the predicate context, so the type of the third
+   match is not syntactically `T` and is related to it by a chain.
+
+Scratch lemmas compiled on 2026-11-17 against this branch (not added to
+the build), in a section with `wfΣ : wf Σ`:
+
+    Lemma wrapped_arity_entry_movable na sA sB s s' l l' :
+      entry_movable [tSort l] (tUp s s' (tProd na sA sB (tRel 0) (tSort l'))) = true.
+    Proof. reflexivity. Qed.
+
+    Lemma wrapped_arity_entry_up na sA sB s s' l' u u' Tu a :
+      up_entry (tUp s s' (tProd na sA sB (tRel 0) (tSort l')))@[u]
+               (tUp s s' (tProd na sA sB (tRel 0) (tSort l')))@[u'] Tu a
+      = tUpA Tu (subst_instance_sort u' l') a.
+    Proof. reflexivity. Qed.
+
+    Lemma upA_wrapped_untyped Γ s s' X s'' f T :
+      Σ ;;; Γ |- tUpA (tUp s s' X) s'' f : T -> False.
+    Proof.
+      intro h.
+      destruct (PCUICAlphaAdmissible.inversion_tUpA h)
+        as (na1 & sA1 & sB1 & A1 & B1 & s1 & sT & sU & eT & _).
+      discriminate eT.
+    Qed.
+
+Status of note 191: no lemma of 191.2 is proved, no file is added, no
+`Print Assumptions` exists for `header_move`.
