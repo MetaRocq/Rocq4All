@@ -19533,14 +19533,27 @@ Ruling (user, 2026-11-17): "ok, prove the key lemma first"
 The key lemma is O1 of 188.3. Result in 188.9. The rest of this note is
 not ruled.
 
+N1/N2 of 188.3: RULED 2026-11-17: N1 under UpInjectivity, supersedes the
+N2 ruling of the same day.
+
 Ruling (user, 2026-11-17): "go with option 1"
-N1 against N2 of 188.3: RULED: N2. Go to N2 now: accept that root
-statements written with `normal_form_eqb` change text; wire the proved
-cases of the header move into the parametrized soundness; the
-opposite-direction case stays a named open obligation until we know
-whether N2 needs it. Nothing else in this note is ruled by this line. The
-weak clause of 188.1 is the working design by coordinator decision, not
-individually ruled. Step 0 of that work is 188.12, which ends on a STOP.
+Context of this ruling: option 1 = continue on N1 with injectivity (the
+assumption `UpInjectivity` of note 189): check the soundness-file imports
+for the cycle (189.6), prove symmetry of `args_chain` (189.7), port the
+remaining twins and the header moves (189.7, 189.8), then return to the
+stuck-match normal forms (design in note 190). The opposite-direction
+case stays a named open obligation. Deriving `UpInjectivity` is left for
+later, a fifth assumption being accepted. Nothing else in this note is
+ruled by this line.
+
+Superseded ruling, kept for the record (user, 2026-11-17, earlier the
+same day, same words "go with option 1" on a different list of options):
+N1 against N2 of 188.3 was ruled N2 ("accept that root statements written
+with `normal_form_eqb` change text; wire the proved cases of the header
+move into the parametrized soundness; the opposite-direction case stays a
+named open obligation until we know whether N2 needs it"). Step 0 of that
+work was 188.12, which ended on a STOP. The weak clause of 188.1 is the
+working design by coordinator decision, not individually ruled.
 
 Direction (user, 2026-11-17): "maybe it is the invariant on neutral
 comparison that needs to be weaken", then "ok go ahead". Design pass only:
@@ -20834,3 +20847,232 @@ claim "derivable" is a conjecture and (b) is its risk.
   the node at the join instance without a seed, typing of the branches at
   the upper header, and the upward transport of contexts (pieces (a), (b),
   (c) of 188.11) are untouched.
+
+### 189.6 The cycle check: no lemma on the path depends on soundness (decided, to review, 2026-11-17)
+
+Question of 189.5, second item. Under N1 the soundness of normal forms
+(`normal_derivation_comparison_sound`, `deep_normal_comparison_sound`,
+PCUICNormalSoundVariance.v 875 and 920, and
+`comp_deep_normal_comparison_sound`, PCUICComputationalNormalComparison.v
+5707) must CALL the header move. So nothing the header move uses may
+depend on these theorems.
+
+Method. `Print All Dependencies` on the six final theorems
+(`header_move_up_up`, `header_move_down_up`, their two `_scrutinee` forms,
+`header_move_eq`, `header_move_eq_scrutinee`), in a scratch file compiled
+against the tree at d890a0408, and each dependency name mapped to the
+file that defines it. Between 9300 and 9850 names per theorem.
+
+Result, lemma level: POSITIVE, there is no cycle.
+- None of the six depends on `normal_derivation_comparison_sound` (nor
+  its `_gen`, `_full`, `_full_gen` forms), `deep_normal_comparison_sound`,
+  `joint_comparison_induction`, `ind_args_chain_eqb`,
+  `ind_nodes_chain_of_eqb`, `DeclarativeComparisonInjectivity`, nor on any
+  constant of PCUICNormalSoundVariance.v, PCUICNormalComparisonSteps.v,
+  PCUICNormalComparisonInduction.v, PCUICComputationalNormalComparison.v.
+- The four lemmas named in the question: `chain_weakening_0`
+  (PCUICNormalSound.v 59), `conversion_retype` (660),
+  `conv_ctx_inst_of_pairs_plain` (8417) and `annotated_ind_node_sort`
+  (PCUICComputationalNormalSound.v 473) do not depend on a soundness
+  theorem. Same for `weaken_tInd` (PCUICCovariantPush.v 2040).
+- The only dependency whose NAME reads like soundness is
+  `case_scrutinee_comparison_sound` (PCUICComputationalNormalSound.v),
+  used by the five theorems other than `header_move_eq`. It is a step
+  lemma (a match over convertible scrutinees), and its file does not
+  import PCUICNormalSoundVariance.v.
+- Two names, `red_from_sort` and `compare_sort_relevance`, are defined
+  twice, once in PCUICNormalComplete.v (which does depend on the
+  soundness file) and once earlier (PCUICChainCollapse.v 122 and
+  PCUICConversionBoundary.v). The ones used are the earlier ones: the
+  listing prints them unqualified, the scratch file does not import
+  PCUICNormalComplete.v, and no name of the listing is qualified by
+  `PCUICNormalComplete`, `PCUICNormalSoundVariance` or
+  `PCUICNormalComparison*`.
+
+Result, file level: a split is needed, and it was NOT done.
+PCUICNormalSound.v, PCUICComputationalNormalSound.v, PCUICAlphaCase.v,
+PCUICConstructorObserver.v and PCUICErasureSimulation.v do not import
+PCUICNormalSoundVariance.v, so what the header moves take from them
+(48, 16, 12, 17 and 2 constants) needs no move. But three files on the
+path `Require` PCUICNormalSoundVariance.v, PCUICNormalComparisonSteps.v
+and PCUICNormalComparisonInduction.v, for their `hComp` lemmas only:
+PCUICCovariantPush.v (line 33), PCUICCovariantCasePush.v (33) and
+PCUICHeaderMove.v (42). The new files import them, so today the header
+moves compile AFTER the soundness theorem.
+
+Plan of the split (to do as the first step of the N1 implementation;
+about 4000 lines moved, three large files, so not "small and mechanical"
+and it edits files that tasks 1 to 3 were told not to touch):
+1. PCUICCovariantPush.v: everything outside `Section IrrPush` (lines 1 to
+   1908) plus the four `hComp` free lemmas of that section
+   (`ind_up_args_walk`, `lift_ind_up_args`, `ind_args_chain_of_chain`,
+   `weaken_tInd`) go to a new PCUICCovariantPushCore.v whose imports drop
+   the three files above. What stays: `ind_args_chain_eqb`,
+   `ind_nodes_chain_of_eqb`, `ind_up_irr_chain`, `construct_push_typed`,
+   `upI_refl_typed`, `upI_upI_typed`, `upI_refl_typed_iota`. The header
+   moves use 73 constants of this file (lines 42 to 2040):
+  `cov_nth_leq`, `leq_universe_subst_instance_cov`,
+  `leq_sort_subst_instance_cov`, `plain_entry`, `cov_coerce_plain`,
+  `field_rel`, `fields_rel_length`, `fields_rel_nth`, `arity_args_plain`,
+  `cov_up_tel`, `field_chain_arity_cov`, `cov_coerce_nonsort`,
+  `subst_rel_fields`, `subst_first_order_closed`, `subst_rel_params`,
+  `field_rel_chain`, `fields_retype_cov`, `cov_up_tel_mapi`,
+  `ctor_up_fields_walk`, `app_arg_rel_type`, `chain_plain_of_rel`,
+  `plain_entry_lift_inst`, `arity_args_plain_gen`, `irr_free_ea_sort`,
+  `ctor_fields_leq`, `fields_literal_cov`, `ctor_walk_retype_cov`,
+  `no_body_assumptions`, `cov_tel_no_let`, `upI_pars_typed`,
+  `upA_app_peel`, `up_entry_sort`, `up_entry_arity`, `up_entry_rel`,
+  `up_entry_fo`, `arity_lit`, `ent_ok`, `up_tel_ent_ok`, `cov_inv_nth`,
+  `cov_pars_walk`, `up_tel_app_prefix`, `up_tel_length`,
+  `movable_tel_app_l`, `ind_cov_movable_tel`, `subst_instance_ctx_app`,
+  `rev_ind_telescope`, `ind_up_pars_params`, `cov_pars_typed`,
+  `ind_cov_ctor`, `rev_params_nth`, `construct_push_node_typed`,
+  `upI_base_rel_atom`, `sort_type_lift`, `is_rels_length`,
+  `own_occurrence_shape`, `ind_type_lift`, `cstr_indices_shape_cov`,
+  `first_order_subst_eq_cov`, `index_agree_cov`, `indices_agree_cov`,
+  `up_entry_other`, `up_tel_other`, `up_tel_app`, `up_args_conv`,
+  `cov_fields_no_let`, `cov_facts`, `up_tel_nth_other`,
+  `ctor_up_fields_rev_nth`, `ctx_inst_typed`, `ind_up_args_walk`,
+  `lift_ind_up_args`, `ind_args_chain_of_chain`, `weaken_tInd`
+2. PCUICCovariantCasePush.v: same cut; the `hComp` lemmas
+   (`case_down_chain`, `case_down_return_typed_full`,
+   `ind_chain_replace_indices`, `upI_ctor_to_match`,
+   `case_down_branch_typed`, `case_push_typed`) stay, the rest goes to a
+   Core file. Used by the header moves, 32 constants (lines 59 to
+   1329):
+  `subst_push_lift`, `nth_error_rev'`, `rels_subst_rev`,
+  `subst_coercion_var`, `pred_reindex`, `side_reindex`,
+  `case_type_lift_beta`, `ind_up_args_typed`, `subst_rels_lift_id`,
+  `case_down_return_typed`, `ind_cov_indices_other`, `up_tel_nil`,
+  `ind_up_args_app`, `lift_ind_up_pars`, `lift1_idsn`,
+  `case_down_predicate_context_typed`, `first_order_mono`,
+  `movable_tel_app_r`, `movable_fields_ok`, `ind_cov_indices_fields_ok`,
+  `ind_walk_retype`, `entry_chain_other_refl`, `args_chain_replace_tail`,
+  `All2_app_prefix`, `firstn_app_exact`, `case_type_index_conv`,
+  `rev_idsn_seq`, `case_down_side_conditions`, `Forall2_map2_r`,
+  `All2i_map2_nth`, `All2_app_suffix`, `upI_indices_conv`
+3. PCUICHeaderMove.v: the 18 `hComp` free lemmas the twins reuse go to
+   a Core file (or into PCUICHeaderMoveUp.v):
+  `subst_rels_lift_shift`, `assumption_nth`, `subslet_rels_gen`,
+  `conv_subslet_pointwise`, `rels_subst_collapse`, `cmp_var_cov`,
+  `mapi_rec_pointwise`, `alpha_assumption_context`, `All2i_nth_full`,
+  `All3_map2_right`, `header_move_eq`, `case_scrutinee_swap`,
+  `header_move_eq_scrutinee`, `case_down_return_conv`,
+  `case_down_branch_conv`, `conv_alpha_context`, `lift_ind_up_args_n`,
+  `All3_map2_swap`
+4. PCUICUpNodesChain.v, PCUICUpInjectivity.v, PCUICArgsChainSym.v,
+   PCUICUpInjectivityPush.v, PCUICUpInjectivityIrrPush.v,
+   PCUICUpInjectivityCasePush.v, PCUICHeaderMoveUp.v then import the Core
+   files and sit before PCUICNormalSoundVariance.v in `_RocqProject.in`.
+5. The unparametrized `normal_derivation_comparison_sound` and
+   `deep_normal_comparison_sound` are today instances of the `_gen` forms
+   at `cvs := fun _ => false`. Under N1 the case lemma of the exact
+   soundness calls the header move directly (note 190), so they gain the
+   hypothesis `hUp` and nothing else moves.
+Risk not measured: a lemma of the Core part whose PROOF uses a constant of
+the three files without it showing in the dependencies of the header
+moves (it would only block lemmas the header moves do not use).
+
+### 189.7 Symmetry of the argument chain and the twins (decided, to review, 2026-11-17)
+
+New file PCUICArgsChainSym.v (section hypotheses `wfΣ : wf Σ`, `hNorm :
+TypingCertificates.DeepNormalizationIn Σ`, `hInj : DeepTypeCtorInjStatement
+Σ`; no `hUp`, no `hComp`):
+
+    Definition sort_links (Γ : context) (pre s s' : list term) : Type :=
+      forall j lA, nth_error pre j = Some (tSort lA) ->
+        Chain Σ Γ (subst0 s (tRel j)) (subst0 s' (tRel j)).
+
+    Lemma args_chain_sym {Γ u u'} (tel : context) : forall pre s s' args args',
+      movable_tel pre tel = true ->
+      ctx_inst (typing Σ) Γ args (subst_telescope s 0 (subst_instance u tel)) ->
+      sort_links Γ pre s s' ->
+      args_chain Σ Γ u u' s s' tel args args' ->
+      args_chain Σ Γ u' u s' s tel args' args.
+
+    Lemma ind_args_chain_sym {Γ i mdecl idecl v u u' args args' s} :
+      declared_inductive Σ i mdecl idecl -> ind_var i mdecl idecl = Some v ->
+      Σ ;;; Γ |- tInd i u args : tSort s ->
+      ind_args_chain Σ Γ mdecl idecl u u' args args' ->
+      ind_args_chain Σ Γ mdecl idecl u' u args' args.
+
+Stronger than asked: only the LEFT list is typed. Why it holds: a sort
+entry stores a chain, symmetric; a variable or first order entry stores a
+conversion at every type of the left argument, turned by `conv_Sym` and
+`conv_retarget`; at an arity entry the stored fact is quantified over an
+argument `x` typed against the left domain, and the symmetric fact needs
+it for an `x` typed against the right domain. The domain is a variable of
+the telescope bound to a sort entry already crossed, and `sort_links`
+keeps the chain between the two arguments at that entry, which retypes
+`x`. The invariant is extended at each sort entry only.
+
+New file PCUICUpInjectivityIrrPush.v (section hypotheses `wfΣ`, `hNorm`,
+`hInj`, `hUp : UpInjectivity Σ`). Statements are those of the originals in
+PCUICCovariantPush.v with the name suffixed `_up`:
+- `ind_up_irr_args` (new, no original): same premises as
+  `ind_up_irr_chain`, conclusion `ind_args_chain Σ Γ mdecl idecl u' u'
+  (ind_up_args mdecl idecl u u' P) (ind_up_args mdecl idecl u u' A)`. It
+  is the symmetric walk from `P`, the chain from `P` to `A` read on the
+  arguments (`ind_args_chain_of_chain`), then the walk from `A`, put end
+  to end by `args_chain_trans`.
+- `ind_up_irr_chain_up`: `ind_up_irr_args` in `Γ` and in every one
+  variable extension, then `ind_nodes_chain_up`.
+- `upI_upI_typed_up`: the composed target and the outer target are linked
+  by four argument chains (symmetric walk, walk, chain of the inner type,
+  walk), then `ind_nodes_chain_up`. The first half of the proof (typing of
+  the composed target) is the original's.
+- `construct_push_typed_up`: the original's proof over
+  `ind_up_irr_chain_up`.
+
+New file PCUICUpInjectivityCasePush.v (same hypotheses):
+`case_down_return_typed_full_up`, `upI_ctor_to_match_up`,
+`case_down_branch_typed_up`, `case_push_typed_up`. Statements: those of
+PCUICCovariantCasePush.v with the binder `hComp` removed (it was a binder
+of each statement there, a section hypothesis is used here). Proofs: the
+originals' over `case_down_chain_up`, `ind_chain_replace_indices_up`
+(189.3) and `construct_push_typed_up`.
+
+Mistake to avoid when reading: the three files were produced by a script
+that copies the original proof text and rewrites the call sites. The
+copies compile, but I did not reread the copied proofs line by line; what
+is checked is the statements and `Print Assumptions` (189.8). The
+originals are untouched, so each lemma now exists twice.
+
+### 189.8 The header moves under `UpInjectivity` (decided, to review, 2026-11-17)
+
+New file PCUICHeaderMoveUp.v (section hypotheses `wfΣ`, `hNorm`, `hInj`,
+`hUp`). Four theorems, with the statements of PCUICHeaderMove.v (188.9 to
+188.11) unchanged:
+
+    header_move_up_up, header_move_down_up,
+    header_move_up_scrutinee_up, header_move_down_scrutinee_up
+
+(the name of the original followed by `_up`, hence the doubled suffix; a
+better name is welcome). Ten intermediate lemmas are twinned the same
+way (`upI_rel0_collapse_up`, `header_move_up_core_up`, `ret_collapse_up`,
+`cov_coerce_collapse_up`, `header_move_up_ret_up`,
+`coerced_fields_typed_up`, `branch_collapse_up`, `coerced_fields_inst_up`,
+`header_down_ret_up`, `header_down_brs_up`); the 18 lemmas of 189.6 item 3
+are reused from PCUICHeaderMove.v. `header_move_eq` and
+`header_move_eq_scrutinee` (immovable block, `ind_var = None`) never used
+`hComp` and have no twin: they hold under `wfΣ`, `hNorm`, `hInj` alone.
+
+Hypotheses of the upward form, for the record (the three others differ as
+in PCUICHeaderMove.v): `declared_inductive`, `ind_cov = Some v`, `ind_var
+= Some v`, the two matches typed at the same `T` with the same scrutinee,
+`cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst)`,
+the upward image of the left node typed (`tInd ci p'.(puinst) (ind_up_args
+mdecl idecl p.(puinst) p'.(puinst) (p.(pparams) ++ p.(pindices))) : tSort
+s`), `eq_sort` of the two `psort`, `eq_context_upto_names` of the two
+`pcontext`, the returns convertible in the left predicate context at
+`tSort p.(psort)`, `conv_branches` at the left predicate.
+
+`Print Assumptions` on the six header moves and on `case_push_typed_up`,
+`upI_upI_typed_up`, `construct_push_typed_up`, `ind_up_irr_chain_up`,
+`ind_args_chain_sym`: the same 33 axioms each, all primitive integer,
+float and string ones (`PrimInt63.*`, `PrimFloat.*`, `PrimString.*`,
+`Uint63Axioms.*`, `FloatAxioms.*`, `PrimStringAxioms.*`). No other axiom;
+`UpInjectivity` is a hypothesis, not an axiom.
+
+Still open, unchanged by this work: the opposite direction case (188.11,
+188.12 a2). No statement of it exists in a `.v` file.
