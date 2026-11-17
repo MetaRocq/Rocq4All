@@ -19526,3 +19526,442 @@ Questions: (1) confirm retiring the phase 1 code equation (reverses
 116); (2) accept `tUpI` with stored target arguments; (3) what to do
 with contravariant (domain) Irrelevant moves: reject, eta with a relaxed
 `trans` contract, or a function coercion node.
+
+## 188. Weakening the invariant on stuck matches at a covariant block (open, design for review, 2026-11-17)
+
+Direction (user, 2026-11-17): "maybe it is the invariant on neutral
+comparison that needs to be weaken", then "ok go ahead". Design pass only:
+no `.v` file changed, nothing built. Phase 1 (`conv_up_Ind`) and phase 2
+(the `tUpI` rules, 171 option 2) are kept as they are. Tags: [checked] =
+checked against the rule or definition text on `cumulative-phase2-wip`
+(8e74bfddc); [reasoned] = argued on paper only.
+
+Findings first.
+
+(F1) No counterexample to the weakened invariant was found, and no new
+conversion rule is needed for its statement [reasoned]. Its SOUNDNESS
+(weak agreement gives conversion) rests on one lemma that does not exist,
+the "header move" O1 of 188.3, and I could not close it on paper in one
+case: the two headers moving in opposite directions at two Irrelevant
+positions, where the bridge has to go through a third header. Not a
+counterexample, an unproved step.
+
+(F2) New pair, not a stuck match, same disease. Block
+`I@{i j} (A : Type@{i}) : Type@{max(i,j)} := c : Type@{j} -> I A`,
+variance `[Irrelevant; Covariant]`, `i1 < i2`, `j1 < j2`,
+`x : I@{i1,j1} A`. Take
+
+    P := tUpI I [i1,j1] [i1,j2] [A] x
+    Q := tUpI I [i2,j1] [i2,j2] [tUp (Type i1) (Type i2) A] x
+
+(`x : I@{i2,j1} (tUp A)` silently, by `type_Raise` and `conv_up_Ind`).
+Then `P ≡ Q` [reasoned on the rule texts]: `conv_upI_refl` gives
+`tUpI I [i1,j1] [i2,j1] [A] x ≡ x` (the instances differ at the Irrelevant
+position only); `conv_UpI` (congruence on the body) puts that under the
+node of `Q`; `conv_upI_upI` composes to `tUpI I [i1,j1] [i2,j2] [A] x`;
+`conv_UpI` (targets compared modulo Irrelevant, equal source arguments)
+relates it to `P`. Both are stuck values (`dn_whnf_upI`: the instances
+differ at the Covariant position, the body is a variable) and their source
+arguments `A` / `tUp A` are not convertible. So `conv_UpI`, read as the
+syntax directed comparison of two stuck coercions (arguments by
+`conv_ctx_inst` along the left telescope [checked, 1990]), is incomplete.
+No statement of the tree is falsified by it today as far as I checked: a
+coercion is never `whne` [checked, `whne_upI_absurd`,
+PCUICNormalComplete.v 45], there is no `dna_*` clause for it [checked],
+no deep normal form `nfUpI` [checked: note 180, no occurrence in
+`pcuic/theories/Conversion`], and `cov_mask` keeps the node's instances
+and arguments [checked, PCUICErasureSimulation.v 310], so erasure
+determinism says nothing about the pair. But every comparison of stuck
+coercions still to be written (the `nfUpI` form, the checkers' node case)
+must be born with the weakening of this note: source instances modulo
+Irrelevant, source arguments by `ind_args_chain`. I did not check what
+the three checkers do today on two `tUpI` nodes.
+
+(F3) The 171 example is NOT excluded by `irrelevant_variance_ok`:
+`irr_free (tUpI _ _ _ _ t) = irr_free t` does not read the node's
+instances [checked, PCUICAst.v 960]. It stays handled by 171 option 2.
+
+### 188.1 The clause: old and new text
+
+OLD [checked, PCUICNormalInjectivity.v 144 and 249]:
+
+    Definition chain_predicate Σ Γ (p p' : predicate term) ptel :=
+      conv_ctx_inst (fun Δ t u A => convSpec0 typing Σ Δ  t u A)
+        Γ (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices)) ptel ×
+      Box (cmp_universe_instance (eq_universe Σ ) p.(puinst) p'.(puinst)) ×
+      eq_context_upto_names p.(pcontext) p'.(pcontext) ×
+      Chain Σ (Γ ,,, inst_case_predicate_context p) p.(preturn) p'.(preturn).
+
+    | dna_case ci p p' c c' brs brs' typs indices mdecl idecl :
+        declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        relevance_of_sort p.(psort) = relevance_of_sort p'.(psort) ->
+        chain_predicate Σ Γ p p' (List.rev (ind_telescope mdecl idecl p.(puinst))) ->
+        convSpec0 typing Σ Γ  c c'
+          (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+        conv_branches (fun Δ t u A => convSpec0 typing Σ Δ  t u A)
+          Γ p brs brs' typs ->
+        declarative_neutral_agree Σ Γ (tCase ci p c brs) (tCase ci p' c' brs')
+
+NEW (two definitions added, the first one is 186.22 item 2 unchanged):
+
+    Definition case_instance_cmp Σ ind mdecl idecl u u' :=
+      match ind_cov ind mdecl idecl with
+      | Some v => cmp_universe_instance_variance (eq_universe Σ) v u u'
+      | None => cmp_universe_instance (eq_universe Σ) u u'
+      end.
+
+    Definition case_args_cmp Σ Γ ind mdecl idecl u u' args args' ptel : Type :=
+      match ind_cov ind mdecl idecl with
+      | Some _ => ind_args_chain Σ Γ mdecl idecl u u' args args'
+      | None => conv_ctx_inst (fun Δ t u A => convSpec0 typing Σ Δ  t u A)
+                  Γ args args' ptel
+      end.
+
+    Definition chain_predicate Σ Γ ind mdecl idecl (p p' : predicate term) ptel :=
+      case_args_cmp Σ Γ ind mdecl idecl p.(puinst) p'.(puinst)
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices)) ptel ×
+      Box (case_instance_cmp Σ ind mdecl idecl p.(puinst) p'.(puinst)) ×
+      eq_context_upto_names p.(pcontext) p'.(pcontext) ×
+      Chain Σ (Γ ,,, inst_case_predicate_context p) p.(preturn) p'.(preturn).
+
+`dna_case` passes `ci.(ci_ind) mdecl idecl` to `chain_predicate`; every
+other premise keeps its text. The text of `DeclarativeNeutralInjectivity`
+(293) and of `DeclarativeComparisonInjectivity` does not change; their
+meaning weakens at `ind_cov` blocks only (`ind_cov = None`: the old
+clause, by unfolding). The split is on `ind_cov` and not on `ind_var`: at
+a block that is movable but not covariant the scrutinee still has two
+node types, but no `tUpI` is typed there, so no rule relates the two
+matches and the exact clause stays true [reasoned]. The split does not
+ask for a Relevant block: `conv_upI_case` has no relevance premise
+[checked, 2015], and the smallest pair of 186.20 is on an SProp block.
+
+Where the return types and branches are compared: in the LEFT contexts,
+with the old text. This is the point of the design.
+- Return: `Chain Σ (Γ ,,, inst_case_predicate_context p) p.(preturn)
+  p'.(preturn)`. The right return type lives in the right predicate
+  context, whose index entries and scrutinee entry are the left ones at
+  the other instance and parameters. Each right entry type is Chain
+  related to the left one (parameters by `ind_args_chain`, the scrutinee
+  entry by `conv_up_Ind` with `type_Raise`/`type_Lower`), and a term moves
+  between two contexts whose entries are Chain related with no change:
+  `normal_swap_typing`, `normal_swap_conv` [checked, PCUICNormalSound.v
+  127, 136; they are one entry lemmas, the telescope version is their
+  iteration]. So `p'.(preturn)` is typed in the left context as it
+  stands. This is phase 1 doing the transport silently.
+- Branches: `conv_branches .. Γ p brs brs' typs`, bodies compared in
+  `Γ ,,, inst_case_branch_context p br` at the left branch type. The right
+  body is typed there by the same silent move; its right branch type is
+  the right motive at a constructor `tConstruct i k u' (pars' ++ ys)`,
+  which converts with the left one by `conv_Construct_irr` (parameters not
+  compared [checked, 1969]) and the return Chain.
+- Why this is what the bridge proves: `conv_upI_case` relates the right
+  match over `tUpI i u u' args c` with the match whose return is
+  `p'.(preturn)` at `tUpI .. (tRel 0)` and whose branch bodies are
+  `br'.(bbody)` at `ctor_up_fields` [checked, 1227 to 1247]. In the left
+  context `tUpI i u u' args (tRel 0) ≡ tRel 0` by `conv_upI_refl` (the
+  variable has both node types), a coerced sort field `tUp l@[u] l@[u'] y`
+  is `y` by `conv_up_refl` (a constructor argument mentions no Irrelevant
+  level, so `l@[u] = l@[u']` once the other positions agree), and a
+  coerced own occurrence is `y` by `conv_upI_refl`. So the down return and
+  down branches convert with the right ones, read in the left context
+  [reasoned].
+
+New rule: none. `conv_Case_var` (186.18, 186.22) is not added: it compared
+the parameters by `conv_ctx_inst`, so it did not relate the pair of 186.23
+anyway, and what it was for becomes the admissible lemma O1 (188.3).
+
+The instance and argument components carry no information beyond typing
+[reasoned, with a proved lemma]: two convertible scrutinees have, by
+unicity, Chain related node types, and `chain_ind_agree`
+(PCUICComputationalNormalSound.v 59, proved from `hInj`) gives
+`ind_injective_eq` or `ind_injective_irr`, that is the instance
+comparison and `ind_args_chain`. So the content of the new clause at an
+`ind_cov` block is: scrutinees, return, branches.
+
+### 188.2 The counterexamples against the weaker invariant
+
+"Accepted": the pair satisfies the new clause. "True": I see no pair
+convertible by the rules that violates it. All [reasoned] unless tagged.
+
+- 186.23 (`B@{l} (A : Type@{l})`, params `A` / `tUp A`): accepted.
+  `ind_args_chain` at a sort entry is a `Chain` [checked, `entry_chain`,
+  PCUICErasedEntryChain.v 22], and `A`, `tUp A` are one `chain_raise`
+  apart; the instance differs at the Irrelevant position; return and
+  branches are constants.
+- 186.7 (`I@{l} : Set`, no parameter, levels unrelated): accepted, only
+  the instance differs.
+- 186.9 and 186.11 (`Box` with the field `y : A`): accepted. The
+  predicate and branch contexts are not stored in a term (`pcontext`,
+  `bcontext` are compared up to names and the contexts are recomputed
+  from the header), so their sorts and types need no clause on the
+  declarative side; the branch body is compared in the left branch
+  context as in 188.1. The stored contexts of the normal form are 188.3.
+- 186.20 (empty SProp block): accepted, the split does not ask for a
+  Relevant block.
+- 186.21 item 1 (false `deep_normal_comparison_complete`): repaired only
+  together with 188.3. Item 2 (Sym/Trans collapse of a leq comparison):
+  does not arise. The new relation is an equivalence: the instance
+  comparison is `eq_universe` or nothing; `args_chain_trans` exists
+  [checked, PCUICErasedEntryChain.v 104]; a `Chain` reverses
+  (`chain_raise`/`chain_lower` carry the same side conditions [checked,
+  PCUICConversionChain.v 13]); the left context of the return and branch
+  components is exchanged for the right one by the swap lemmas.
+  Covariant and Invariant positions stay exact, by the argument of 186.22
+  (`conv_Ind`, `conv_up_Ind`, `conv_UpI`, `conv_upI_refl` all compare a
+  Covariant position by equality [checked]; a Covariant move exists only
+  as a `tUpI` term, and a match on it is not stuck).
+- 171 and 172.4 (coercions in a declared index): they concern the
+  alignment of a constructor read at two instances, not stuck matches.
+  With them in an index of the scrutinee type, the indices of the two
+  matches are compared by `ind_args_chain` at an `other_entry`, that is
+  by conversion at any type of the left one [checked, `entry_chain`];
+  the two readings convert by `conv_UpI` modulo Irrelevant (171 option 2)
+  and by `upI_collapse` (173). Accepted, nothing new.
+
+New pairs tried:
+- Mixed block `I@{i j} (A : Type@{i}) := c : Type@{j} -> I A`, matches at
+  `([i1,j],[A])` and `([i2,j],[tUp A])` over the same variable: accepted
+  (position `j` equal); the down branch has `tUp (Type j) (Type j) y`,
+  removed by `conv_up_refl`. A match at `[i,j2]` over `x : I@{i,j1} A`
+  is ill typed without a coercion, and with it it is not stuck.
+- Return type mentioning the parameter, `P A` against `P' (tUp A)`: the
+  component is a `Chain` in the left context, where both are typed; when
+  the two differ by a lift of the motive itself this is the existing
+  `conv_case_up` situation [checked, 1894], unchanged.
+- Nested matches (a stuck match as the scrutinee, or inside the return
+  or a branch, of another): the inner pair sits under a conversion or
+  Chain premise of the outer clause, so nothing is needed declaratively;
+  for the normal forms it forces the weakening to be available at every
+  depth (188.3).
+- Applications, fixpoints: `dna_app` already has `Chain` on the domain
+  and codomain; `dna_fix` has `chain_mfixpoint`. A stuck match in an
+  argument is under a conversion premise. No change.
+- Projections: `ind_movable` asks `ind_projs = []` and excludes eta
+  records [checked, 1024], and `dna_proj` is exact. No change.
+- Coinductives: `ind_movable` and `ind_cov_movable` are false at
+  `CoFinite` [checked]. No change.
+- Constructors: there is no `dna_*` clause; `conv_Construct_irr` already
+  ignores the parameters and the forms drop them (`nf_skipn`). The push
+  `conv_upI_construct` produces a constructor, compared that way.
+- Coercion composition and stuck coercions: F2 above. This is the one
+  place where the same weakening is needed and nothing exists yet.
+- Opposite directions: `B@{i k} (A : Type@{i}) (C : Type@{k})`, both
+  Irrelevant, matches at `([i1,k2],[A, tUp C])` and `([i2,k1],[tUp A, C])`
+  over `x : B@{i1,k1} A C`. Accepted, and convertible through the match at
+  `([i1,k1],[A,C])` by two bridges and `conv_Trans`. Neither header
+  coerces to the other (`ind_up_args` inserts `tUp s@[u] s@[u']`
+  unconditionally [checked, 1206], ill typed downward). This is the case
+  O1 must handle through a third header.
+- Chain related arguments with no typed link: `[tUp (j+1) l1 (Type j)]`
+  against `[tUp (j+1) l2 (Type j)]`, `l1` and `l2` incomparable, no level
+  equal to `j+1`. The arguments are `ind_args_chain` related, but I see no
+  derivation giving one variable both node types (each `conv_up_Ind` step
+  needs a typed node below or above), so the pair is excluded by typing
+  and not by the clause. Consequence: the soundness lemma must use the
+  typing of both matches, not the clause alone.
+
+### 188.3 Normal forms, completeness, erasure, soundness
+
+Today [checked, PCUICNormalForms.v 373]: `nf_eqb_gen cv` at `nfCase i`
+with `cv i = true` skips the instance, the parameters, the predicate
+context and the branch contexts (186.16, commit 71e07eca8);
+`normal_form_eqb` is the notation at `fun _ => false`, exact.
+`DeepNormalComparisonComplete` [checked, PCUICNormalComplete.v 438]
+concludes `normal_form_eqb Σ n m = true`, so it is false on 186.23, and
+it cannot be repaired by the selection without changing its text.
+
+Two ways, to be chosen:
+(N1) store the weak form. In `dn_neutral_case`, `dn_neutral_case_irrel`,
+  `dn_neutral_case_empty` and their certified copies, at an `ind_cov`
+  block, the `nfCase` node records `masked_instance v p.(puinst)` (186.22
+  item 3), and for the parameters, predicate context and branch contexts
+  either `nfNil` (option 1 of 186.23) or the lift insensitive forms of
+  186.10 and 186.12 (`el_args`, `ctx_el_mask`, `branches_el_mask`). I
+  propose `nfNil`: by 188.1 these components follow from typing, and
+  `el_args` equality is the boolean of `ind_args_chain`, which adds
+  nothing a typed consumer needs. `nf_eqb_gen` and every statement in
+  `normal_form_eqb` keep their text; the `CovSelect` plumbing of 186.16
+  becomes unused (kept or reverted, either is fine).
+  `deep_normal_comparison_complete` is then true again on all pairs of
+  188.2 [reasoned]: the steps of PCUICNormalComparisonSteps.v that read
+  `unbox predicates.2.1` (186.21) get `case_instance_cmp`, which is what
+  `masked_instance` equality needs, and no step has to produce parameter
+  or context forms. The exact soundness in PCUICNormalSound.v then needs
+  O1 BEFORE PCUICCovariantCasePush.v: this is the cycle of 186.13 unless
+  O1 is proved without completeness.
+(N2) keep the forms, use the selection. Root texts change:
+  `normal_form_eqb Σ` becomes `nf_eqb_gen (cov_select_of Σ) Σ` in
+  `DeepNormalComparisonComplete`, in erasure determinism (186.14) and in
+  every consumer deciding by `normal_form_eqb`
+  (PCUICNormalComparisonEquivalence.v, PCUICNormalComparisonInduction.v,
+  the nested checker, the almost untyped checker). `hCovCase` is
+  discharged after PCUICCovariantCasePush.v (186.15). But
+  `joint_comparison_induction` and `ind_args_chain_eqb`
+  (PCUICCovariantPush.v 1912), which `case_push_typed` uses, would then
+  speak of the relaxed comparison and need its soundness: the cycle
+  comes back one level up unless O1 avoids `case_push_typed`. The
+  selection also only covers Relevant blocks (`hcvRel` [checked,
+  PCUICNormalSoundVariance.v 67]), so the SProp pair of 186.20 stays
+  outside.
+Both ways need the same lemma; N1 keeps every root text. I recommend N1.
+
+Erasure. The masked erasure of 182/183 is still the right one [checked,
+`cov_mask`, PCUICErasureSimulation.v 329: at `cov_case_masked` it drops
+`puinst`, `pparams`, `pindices`; the contexts are names]. With N1 the
+`nj_neutral` clause of `erasure_property` and `erasure_normal_determinism`
+keep the text they had before 186.14 and are true on 186.7, 186.9, 186.11
+and 186.23 [reasoned]: equal masked erasures give equal stored forms,
+since nothing the mask drops is stored any more. Not rechecked:
+`cov_case_masked` against the `_irrel` and `_empty` rules (whether the
+mask and the three rules select the same matches).
+
+Open proof obligations.
+- O1, header move. Statement: at `ind_cov i = Some v`, if `tCase ci p c
+  brs` and `tCase ci p' c brs'` are typed in `Γ` with the same scrutinee,
+  `eq_context_upto_names` contexts, returns Chain related in the left
+  predicate context and branches convertible in the left branch contexts,
+  then the two matches convert at the left type. Route [reasoned]: the
+  header data comes from typing (`chain_ind_agree`, needs `hInj` and
+  normalization, no completeness); one upward link is `conv_Case` with
+  `conv_upI_refl` on the scrutinee, `conv_upI_case`, then `conv_Case` with
+  the collapses of 188.1. Missing pieces: (a) the typing premise of
+  `conv_upI_case` (the down match is typed) proved from the hypotheses,
+  by the context swap and a typed substitution of `tUpI .. (tRel 0)`,
+  instead of `case_push_typed` (PCUICCovariantCasePush.v 1365), which
+  goes through completeness; (b) the factorisation of the Chain between
+  the two node types into upward `conv_up_Ind` links between TYPED nodes
+  (the opposite directions case and the no typed link case of 188.2).
+  `dtca_Ind_irr` returns `ind_args_chain` and a `lift_pair`, not the
+  intermediate nodes; whether `chain_ind_collapse` gives enough was not
+  read. If (b) fails as stated, `dtca_Ind_irr` or `type_UpI` would have to
+  change, which is a decision for the user (compare the join premise of
+  187.3).
+- O2: the telescope version of `normal_swap_typing`/`normal_swap_conv`
+  for the predicate and branch contexts (iteration, expected routine).
+- O3: `neutral_declarative_comparison_from_children`
+  (PCUICNormalComparisonInduction.v 3702) and the six steps of 186.21
+  restated on the weak clause; under N1 they produce less than today.
+- O4: `hCovCase`. Under N1 it disappears (the exact case lemma proves the
+  masked case by O1); under N2 it is O1 plus the IH on the scrutinee.
+  It does not need `DeclarativeComparisonInjectivity` if O1 (a) holds,
+  only `hInj`; if (a) needs `case_push_typed`, it needs `hComp` and must
+  live after PCUICCovariantCasePush.v, and N1 is then blocked by the cycle
+  of 186.13 and N2 with a sized induction (186.13 option 2) is the way.
+- O5: the comparison of stuck coercions (F2), when `nfUpI` is added.
+
+### 188.4 Checkers
+
+At a stuck match on an `ind_cov` block every checker compares: the
+scrutinees; the instances by `case_instance_cmp` (boolean of 186.22);
+the return types and branches in the left contexts, as now. For the
+parameters and indices there are two sound choices: skip them (sound by
+O1 when both matches are typed, complete trivially) or walk them with
+the existing movable walk (the boolean of `ind_args_chain`). The walk
+is needed only where the checker's soundness cannot call O1.
+- Template split checker (`template_split_case_operation`,
+  TemplateConversionSplitValues.v 57): instance test replaced by
+  `template_case_compare` with `template_cov_mask` (186.22 item 4);
+  parameters by the Template mirror of the walk (note 162) or skipped.
+  `template_split_case_instances_of_agreement` (263) concludes
+  `case_instance_cmp` (186.22). Soundness builds the conversion by O1
+  where it built `conv_Case`.
+- PCUIC safe checker: the match clause of `neutral_metadata_agree`
+  [checked, PCUICSafeConversionView.v 11829: exact
+  `normal_form_eqb` of `normal_instance`] becomes `case_instance_agree`
+  (186.20 item 2 with the Covariant clause by equality);
+  `neutral_metadata_conversion` keeps its text and reads the new clause;
+  PCUICSafeConversionAttemptTotal.v 41 passes `case_instance_cmp`
+  instead of the instance equality it gets from `normal_instance_eqb_spec`
+  [checked, 55] to `try_origin_case_neutral_total`, whose statement
+  changes accordingly (internal). The parameter comparison of the match
+  origin uses the node walk of notes 145 and 159
+  (PCUICSafeConversionNodeWalk.v, `entry_cover`), which already compares
+  sort entries up to lifts. Not inspected: PCUICConversionCongruence.v,
+  where the `conv_Case` congruence is built.
+- Almost untyped checker and nested positivity checker: they decide by
+  `normal_form_eqb` (PCUICNestedPositivityNormalization.v uses
+  `deep_normal_comparison_complete` [checked by grep]); under N1 they
+  change nothing and become correct again with 188.3.
+Root statements: all checker completeness and soundness roots keep their
+TEXT under N1 [reasoned from 186.22 item 4; the roots were not reread].
+Their meaning changes through `declarative_neutral_agree` (weaker
+assumption) and through the `nfCase` form (fewer fields compared at
+`ind_cov` blocks). Under N2 the texts in `normal_form_eqb` change.
+
+### 188.5 Set model
+
+Nothing new: no rule is added, and O1 is derived from rules already
+planned for the model (`interp (tUpI .. t) = interp t`, 167.8). The set
+model is not ported to phase 2 on this branch (no case for `type_UpI` or
+`conv_upI_*`, 186.18), so that port is still owed, unchanged by this note.
+
+### 188.6 Agreement with Rocq and with Timany and Sozeau
+
+Rocq (182.5): two matches compare their instances by the variance in
+CONV mode, equality at Covariant and Invariant positions and nothing at
+Irrelevant ones: this is `case_instance_cmp` exactly. Rocq compares the
+parameters by conversion, with `A : Type@{l1}` and its use at
+`Type@{l2}` the same term; `ind_args_chain` is that comparison read
+through explicit lifts (a sort entry up to `tUp`, any other entry by
+conversion). Return and branches: Rocq instantiates each at its own side,
+MetaLean compares in the left context after the silent move; same pairs
+[reasoned]. So the weakened invariant is closer to Rocq than the exact
+one, which rejected pairs Rocq accepts. The known difference of 182.5
+(`conv_upI_case` itself) is unchanged. Timany and Sozeau: C-Ind and
+Ind-Eq make two instances of a block equal as types when they differ at
+unconstrained levels, and conversion of matches is then congruence under
+that equality; they state no injectivity of stuck matches, so nothing
+there is contradicted [reasoned, from the summary in note 171; paper not
+reread].
+
+### 188.7 Size estimate (reasoned, from the notes and grep counts)
+
+- pcuic: PCUICNormalInjectivity.v, two definitions and the clause, with
+  the inversion at 404 (under 100 lines). O1 with O2: new file, 800 to
+  1500 lines if (b) closes, unknown otherwise. N1 forms: the three rules,
+  their certified copies, the normalizer, `normal_derivation_neutral_case_inv`,
+  `sf_case`, PCUICNormalCaseComplete.v, PCUICNormalCongruenceComplete.v,
+  `neutral_case_erasure` (the list of 186.10 and 186.12), 600 to 1200
+  lines, much of it written once and reverted in 186.13 (before
+  4dad40e8d). O3: the six steps, 200 to 400 lines.
+- safechecker: Template 300 to 600 lines; PCUIC safe checker 300 to 800
+  (the congruence file not inspected); almost untyped and nested: none
+  expected under N1.
+- setmodel: none.
+Reused: `ind_args_chain`, `chain_ind_agree`, `entry_chain`, the swap
+lemmas, the push lemmas, the walks of 145, 159 and 162, the designs
+186.8, 186.10, 186.12, 186.20, 186.22 (items 2 to 4), `masked_instance`.
+71e07eca8 (`nf_eqb_gen` with a selection) is reused under N2 and idle
+under N1. Dropped: `conv_Case_var` and the Covariant leq of 186.18.
+
+### 188.8 Recommendation and comparison
+
+Recommendation: adopt the weak clause of 188.1 with N1, but prove O1
+first, on paper then in Rocq, before touching any statement: it is the
+only step that is not a restatement, and its part (b) is where a rule or
+assumption change could still be forced. The clause itself can be
+reviewed now; it changes one open assumption and no rule.
+
+Against the other routes:
+- 187 (explicit Irrelevant moves): removes the pairs instead of relating
+  them, keeps `dna_case` exact and deletes the masks, but retires the
+  phase 1 code equation, changes `tUpI`, and loses domain and code level
+  moves against Rocq. Largest change; this note is the smallest.
+- Split by block (phase 1 only at blocks with an Irrelevant position,
+  `tUpI` only at the others): no bridge at an Irrelevant block, so the
+  exact clause holds; departs from Timany and Sozeau on mixed blocks
+  (F2's block gets no Covariant coercion) and keeps all the masks.
+- Restricted bridges (`conv_upI_refl` at equal instances, `conv_UpI`
+  exact at Irrelevant, no coercion in constructor indices): removes
+  186.23 and F2, but reverses 171 option 2 and brings back the alignment
+  failure of 171.2 unless indices are restricted; not searched for
+  counterexamples.
+
+Questions: (1) accept the new text of `chain_predicate` / `dna_case`
+(an open assumption changes)? (2) N1 (stored weak forms, root texts
+kept) or N2 (selection, root texts in `normal_form_eqb` change)? (3)
+parameters under N1: `nfNil` or the lift insensitive forms? (4) checkers:
+skip the parameters at an `ind_cov` block or walk them? (5) F2: weaken
+the comparison of stuck coercions the same way, when `nfUpI` is added?
+(6) if O1 (b) does not close: change `dtca_Ind_irr` to return the typed
+links, or give `type_UpI` a join premise as in 187.3?
