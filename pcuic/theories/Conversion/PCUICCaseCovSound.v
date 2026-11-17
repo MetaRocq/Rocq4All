@@ -506,5 +506,71 @@ Proof.
   exact (chain_trans (chain_of_conv b3) (chain_sym (chain_of_conv b4))).
 Qed.
 
+
+(** ** The congruence of two matches on a covariant block
+
+    The two matches are typed in one context, each at its own case type.
+    The scrutinees convert, the returns convert once raised to a common
+    sort, and the branches convert; the instances of the two predicates
+    agree up to the variance of the block.  Both predicates are raised to
+    the common sort, the right match is retyped at the left case type
+    along [case_types_chain], and [header_move_scrutinee] relates the
+    two raised matches. *)
+Lemma case_cov_conv {Γ ci mdecl idecl v p p' c c' brs brs' U typs} :
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_var ci.(ci_ind) mdecl idecl = Some v ->
+  cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst) ->
+  Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort p.(psort) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort) mdecl idecl p.(pindices) predctx ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort) mdecl idecl
+    (case_motive predctx p) brs ->
+  Σ ;;; Γ |- c : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ->
+  Σ ;;; Γ ,,, predctx' |- p'.(preturn) : tSort p'.(psort) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' p'.(psort) mdecl idecl p'.(pindices) predctx' ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' p'.(psort) mdecl idecl
+    (case_motive predctx' p') brs' ->
+  Σ ;;; Γ |- c' : tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices)) ->
+  Chain Σ Γ (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
+    (tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices))) ->
+  All2 (PCUICComputationalNormalSound.ComputationalSoundness.retypable_conv Σ Γ) p.(pindices) p'.(pindices) ->
+  convSpec0 typing Σ Γ c c' (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  wf_sort Σ U -> leq_sort Σ p.(psort) U -> leq_sort Σ p'.(psort) U ->
+  is_allowed_ind_elimination idecl.(ind_kelim) U ->
+  convSpec0 typing Σ (Γ ,,, predctx) (tUp p.(psort) U p.(preturn)) (tUp p'.(psort) U p'.(preturn)) (tSort U) ->
+  conv_branches (convSpec0 typing Σ) Γ p brs brs' typs ->
+  convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c' brs') (case_type predctx p p.(pindices) c).
+Proof.
+  intros predctx predctx' hd hvar cmp hret hside hbrt hc hret' hside' hbrt' hc' ch hidx cscrut wU leL leR hal cret hbrs.
+  pose proof (PCUICCovariantPushCore.ind_var_cov _ _ _ _ hvar) as hv.
+  pose proof (case_types_chain hd hvar cmp hret hside hc hret' hside' hc' ch hidx cscrut wU leL leR cret) as chT.
+  pose proof hside as [enp wpred cup wfP hpc hal0 hrel hinst hcof hneta hix hps].
+  pose proof hside' as [enp' wpred' cup' wfP' hpc' hal' hrel' hinst' hcof' hneta' hix' hps'].
+  pose proof (hTL := PCUICNormalSound.raised_case_typing Σ wfΣ hd hret hc hside hbrt wU leL hal).
+  pose proof (hTR := PCUICNormalSound.raised_case_typing Σ wfΣ hd hret' hc' hside' hbrt' wU leR hal).
+  pose proof (hTR' := chain_retype wfΣ (chain_sym chT) hTR).
+  assert (eU : eq_sort Σ U U) by (cbn; reflexivity).
+  assert (hctx : eq_context_upto_names p.(pcontext) p'.(pcontext)).
+  { etransitivity; [exact hpc|]. symmetry. exact hpc'. }
+  assert (cret' : convSpec0 typing Σ (Γ ,,, inst_case_predicate_context (lift_predicate p U))
+            (lift_predicate p U).(preturn) (lift_predicate p' U).(preturn) (tSort (lift_predicate p U).(psort))).
+  { rewrite -(PCUICRenameTyp.case_predicate_context_eq (ci := ci.(ci_ind)) (mdecl := mdecl) (idecl := idecl)
+      (p := lift_predicate p U) hpc). exact cret. }
+  pose proof (cstep := header_move_scrutinee wfΣ hNorm hInj hUp (typs := typs)
+    (p := lift_predicate p U) (p' := lift_predicate p' U) hd hv hvar hTL hTR'
+    (fun A h => PCUICNormalSound.conversion_retype wfΣ cscrut h) cmp eU hctx cret' hbrs).
+  pose proof (hcaseL := type_Case Σ Γ _ p c brs _ _ mdecl idecl hd hret hc hside hbrt
+    (case_type_sorting (wfΣ := wfΣ) hd hret hside hc)).
+  pose proof (hcaseR := type_Case Σ Γ _ p' c' brs' _ _ mdecl idecl hd hret' hc' hside' hbrt'
+    (case_type_sorting (wfΣ := wfΣ) hd hret' hside' hc')).
+  pose proof (c1 := conv_case_up typing Σ Γ _ p c brs U _ wU leL hTL hcaseL).
+  pose proof (c3 := conv_case_up typing Σ Γ _ p' c' brs' U _ wU leR hTR hcaseR).
+  pose proof (c3' := PCUICNormalSound.conversion_retype wfΣ c3 hTR').
+  pose proof (hcl := typing_closed_context hcaseL).
+  exact (conv_Trans typing Σ Γ _ _ _ _ hcl (conv_Sym typing Σ Γ _ _ _ c1)
+    (conv_Trans typing Σ Γ _ _ _ _ hcl cstep c3')).
+Qed.
+
 End CaseCovSound.
 End AbstractPositivity.
