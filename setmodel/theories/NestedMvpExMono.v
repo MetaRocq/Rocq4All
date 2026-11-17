@@ -40,7 +40,7 @@ Qed.
 Lemma mvp_beta_alt_ex ue Σ target md kn caps k cmd :
   mvp_beta_alt (hxf := h1) ue Σ target md kn caps k cmd = mvp_beta_alt (hxf := h0) ue Σ target md kn caps k cmd.
 Proof.
-  rewrite /mvp_beta_alt /mvp_beta_alt_r26 /mvp_beta_alt_r10 /mvp_beta_copyb /mvp_beta_ccopyb /mvp_beta_lccopyb
+  rewrite /mvp_beta_alt /mvp_beta_alt_r26 /mvp_beta_alt_r10 /mvp_beta_copyb /mvp_beta_ccopyb /mvp_beta_lccopyb /mvp_beta_lcupb
     /mvp_beta_redcb /mvp_beta_redccb /mvp_beta_redlcb /mvp_beta_redlc_indb.
   rewrite (mvp_compile_kx h1 h0 Σ kn target md eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity.
 Qed.
@@ -59,6 +59,18 @@ Proof.
   rewrite (mvp_compile_kx h1 h0 D kn target md eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity.
 Qed.
 
+(** Run 49: outside this lemma the class is kept opaque for the tactic
+    engine, so that a failed conversion between the two flag records (as in
+    [try exact id]) does not unfold it down to the compiled target. *)
+#[local] Transparent mvp_lamupc_arg_mb.
+Lemma mvp_lamupc_arg_mb_ex ue D target md kn caps ui a p :
+  mvp_lamupc_arg_mb (hxf := h1) ue D target md kn caps ui a p = mvp_lamupc_arg_mb (hxf := h0) ue D target md kn caps ui a p.
+Proof.
+  rewrite /mvp_lamupc_arg_mb /mvp_lamccopyref_arg_mb.
+  rewrite (mvp_compile_kx h1 h0 D kn target md eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl). reflexivity.
+Qed.
+#[local] Opaque mvp_lamupc_arg_mb.
+
 Lemma mvp_arg_capb_ex ue D target md kn caps ui a p :
   mvp_arg_capb (hxf := h1) ue D target md kn caps ui a p = mvp_arg_capb (hxf := h0) ue D target md kn caps ui a p.
 Proof.
@@ -69,6 +81,7 @@ Proof.
   change (@mvp_lx h1) with (@mvp_lx h0). rewrite mvp_upcopy_arg_mb_ex.
   change (@mvp_ox h1) with (@mvp_ox h0). change (@mvp_px h1) with (@mvp_px h0).
   change (@mvp_tx h1) with (@mvp_tx h0). change (@mvp_dx h1) with (@mvp_dx h0).
+  change (@mvp_gx h1) with (@mvp_gx h0). rewrite mvp_lamupc_arg_mb_ex.
   reflexivity.
 Qed.
 

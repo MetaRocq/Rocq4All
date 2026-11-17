@@ -1558,24 +1558,6 @@ Proof. intros h. exact (mvp_iocc_of_r9 _ _ _ (nested_occ_iocc_r9 _ _ _ h)). Qed.
     at two such flag records compare without unfolding a recogniser. *)
 End KX.
 
-(** Run 49: temporary soundness class (the pattern of runs 37-38): the
-    compiler arm of [mvp_gx] is committed before the gate class that
-    accepts its compiled form is read by the gate; until then the soundness
-    proofs refute the new view case from [mvp_gsw = false] (the derived
-    switch the compiler reads).  Every instance
-    the live gate reads satisfies it by computation. *)
-Class mvp_gx_off (h : mvp_hxf) : Prop := mvp_gx_offP : @mvp_gsw h = false.
-#[global] Hint Extern 3 (mvp_gx_off _) => reflexivity : typeclass_instances.
-#[global] Instance mvp_gx_off_ox o h {hs : mvp_gx_off h} : mvp_gx_off (mvp_ox_set o h) := hs.
-#[global] Instance mvp_gx_off_px b h {hs : mvp_gx_off h} : mvp_gx_off (mvp_px_set b h) := hs.
-#[global] Instance mvp_gx_off_lc b h {hs : mvp_gx_off h} : mvp_gx_off (mvp_lc_set b h) := hs.
-#[global] Instance mvp_gx_off_li b h {hs : mvp_gx_off h} : mvp_gx_off (mvp_li_set b h) := hs.
-#[global] Instance mvp_gx_off_tx b h {hs : mvp_gx_off h} : mvp_gx_off (mvp_tx_set b h) := hs.
-#[global] Instance mvp_gx_off_bx b h {hs : mvp_gx_off h} : mvp_gx_off (mvp_bx_set b h) := hs.
-#[global] Instance mvp_gx_off_dx b h {hs : mvp_gx_off h} : mvp_gx_off (mvp_dx_set b h) := hs.
-#[global] Instance mvp_gx_off_ex b h {hs : mvp_gx_off h} : mvp_gx_off (mvp_ex_set b h) := hs.
-#[global] Instance mvp_gx_off_rx b h {hs : mvp_gx_off h} : mvp_gx_off (mvp_rx_set b h) := hs.
-
 Definition mvp_inner_occ_b (b : bool) (Σ : global_declarations) (kn : kername) (a : term) : bool :=
   if b then mvp_inner_occ_u Σ kn a else mvp_inner_occ Σ kn a.
 Definition mvp_lam_inner_occ_b (b : bool) (Σ : global_declarations) (kn : kername) (a : term) : bool :=
