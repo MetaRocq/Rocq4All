@@ -22911,3 +22911,20 @@ Theorems gaining `UpInjectivity Σ` (text otherwise unchanged):
   `certified_normal_comparison_iff_from_injectivity` and
   `normal_derivation_comparison_iff_from_injectivity` gain
   `(up : UpInjectivity Σ)` after `headInjectivity`.
+
+### 198.5 Remaining users of completeness below the erasure determinism file
+
+Each gains `UpInjectivity Σ`, text otherwise unchanged.
+
+- `nested_chain_core_size` (`PCUICNormalCoreSize.v`):
+  `(hUp : UpInjectivity Σ)` after `hCompare`.
+- `PCUICErasureMismatch.v`: the section gains
+  `(hUp : UpInjectivity Σ)` after `hInj`; the lemmas that use it
+  (`case_guard_conversion_transport`, `case_guard_transport_forms`,
+  `case_guard_conversion`, `case_guard_transport`) take it there.
+- `abstract_normal_comparison` (`PCUICAbstractPositivityTests.v`): its
+  section gains `(up_injective : UpInjectivity Σ)` after `head_injective`.
+
+`PCUICRaiseJoin.v` imports `PCUICErasureNormalDeterminism.v`, so it and
+`PCUICFixArgumentRelevance.v` stay unbuilt until that file is repaired
+(first error now at line 424, a call that must pass `hUp`).

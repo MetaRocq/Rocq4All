@@ -44,7 +44,8 @@ Context {positivity_criterion : PositivityCriterion} {positivity_stable : Positi
 Section ErasureMismatch.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
+Context (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
+  (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 (** An application node whose stored codomain is a sort is typed at it. *)
 Lemma app_node_sort_codomain {Γ na sA sB A s f a U} :
@@ -107,7 +108,7 @@ Lemma case_guard_conversion_transport
 Proof.
   intros cl cr hl hr c.
   pose proof (chain_trans (chain_sym cl) (chain_trans (chain_of_conv c) cr)) as ch.
-  exact (chain_conversion_at_sort wfΣ hNorm hInj headInjectivity ch hl hr (normal_sort_eqb_refl _ _)).
+  exact (chain_conversion_at_sort wfΣ hNorm hInj hUp headInjectivity ch hl hr (normal_sort_eqb_refl _ _)).
 Qed.
 (** The [n]-th argument of a typed spine is typed at its stored domain, and
     the domain at the stored domain sort. *)
@@ -208,7 +209,7 @@ Proof.
   pose proof (case_guard_conversion_transport headInjectivity cl cr hl hr c) as c'.
   unfold normal_case_guard. apply andb_true_intro. split; [exact fields|].
   exact (type_comparison_complete_of_conversion wfΣ hNorm hInj
-    (joint_steps_certified_neutral_app wfΣ hNorm hInj headInjectivity) c' _ _ _ _ dl dr).
+    (joint_steps_certified_neutral_app wfΣ hNorm hInj hUp headInjectivity) c' _ _ _ _ dl dr).
 Qed.
 
 (** The conversion a holding guard records, at the case node's own
@@ -227,7 +228,7 @@ Proof.
   destruct (normal_case_guard_true _ _ _ _ guard) as [fields eqb].
   split; [exact fields|].
   exact (ComputationalComparison.comp_irrelevant_iota_guard_conversion wfΣ hNorm hInj
-    headInjectivity Γ ci p c brs d nl nr dl dr eqb T typed).
+    headInjectivity hUp Γ ci p c brs d nl nr dl dr eqb T typed).
 Qed.
 
 (** The guard on the other side, from its computational type forms. *)
@@ -243,9 +244,9 @@ Lemma case_guard_transport
 Proof.
   intros cl cr hl hr c dl dr fields.
   pose proof (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj
-    headInjectivity dl s' hl) as [_ dl'].
+    headInjectivity hUp dl s' hl) as [_ dl'].
   pose proof (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj
-    headInjectivity dr s' hr) as [_ dr'].
+    headInjectivity hUp dr s' hr) as [_ dr'].
   exact (case_guard_transport_forms headInjectivity cl cr hl hr c dl' dr' fields).
 Qed.
 End ErasureMismatch.

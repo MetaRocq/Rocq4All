@@ -62,7 +62,8 @@ Context {criterion : PositivityCriterion} {stable : PositivityStable}
   {Σ : global_env_ext} (wellformed : wf Σ)
   (normalizes : TypingCertificates.DeepNormalizationIn Σ)
   (injective : DeepTypeCtorInjStatement Σ)
-  (head_injective : DeclarativeComparisonInjectivity Σ).
+  (head_injective : DeclarativeComparisonInjectivity Σ)
+  (up_injective : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 (** The complete normal-form comparison theorem must retain the selected
     criterion through the entire typing and conversion development. *)
@@ -72,7 +73,7 @@ Example abstract_normal_comparison Γ t u A n m nA mA s s'
   (normal_form_eqb Σ n m = true) <~> convSpec0 typing Σ Γ  t u A.
 Proof.
   exact (certified_normal_comparison_iff_from_injectivity
-    wellformed normalizes injective head_injective left right).
+    wellformed normalizes injective head_injective up_injective left right).
 Qed.
 End AbstractComparison.
 
