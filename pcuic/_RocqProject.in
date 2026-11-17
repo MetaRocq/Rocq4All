@@ -145,6 +145,7 @@ theories/Conversion/PCUICHeaderMoveCore.v
 theories/Conversion/PCUICHeaderMove.v
 theories/Conversion/PCUICHeaderMoveUp.v
 theories/Conversion/PCUICHeaderMoveJoin.v
+theories/Conversion/PCUICCaseCovSound.v
 theories/Conversion/PCUICComputationalNormalSound.v
 theories/Conversion/PCUICComputationalReductionTyping.v
 theories/Conversion/PCUICComputationalNormalComparison.v
