@@ -141,11 +141,30 @@ Definition DeepNeutralInjStatement {cf : checker_flags} {gc : GuardChecker}
     compares the stored domains and codomains (TO_REVIEW note 37).  The other
     components keep the comparisons of [conv_predicate] and
     [conv_mfixpoint]. *)
+(** At a block with [ind_cov = Some v] two convertible stuck matches may
+    differ in their instances at the Irrelevant positions of [v] and in
+    their parameters and indices up to [ind_args_chain] (TO_REVIEW note
+    188.1).  Elsewhere the comparison is the exact one. *)
+Definition case_instance_cmp {cf : checker_flags}
+    (Σ : global_env_ext) ind mdecl idecl u u' :=
+  match ind_cov ind mdecl idecl with
+  | Some v => cmp_universe_instance_variance (eq_universe Σ) v u u'
+  | None => cmp_universe_instance (eq_universe Σ) u u'
+  end.
+
+Definition case_args_cmp {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) Γ ind mdecl idecl u u' args args' ptel : Type :=
+  match ind_cov ind mdecl idecl with
+  | Some _ => ind_args_chain Σ Γ mdecl idecl u u' args args'
+  | None => conv_ctx_inst (fun Δ t u A => convSpec0 typing Σ Δ  t u A)
+              Γ args args' ptel
+  end.
+
 Definition chain_predicate {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env_ext) Γ (p p' : predicate term) ptel :=
-  conv_ctx_inst (fun Δ t u A => convSpec0 typing Σ Δ  t u A)
-    Γ (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices)) ptel ×
-  Box (cmp_universe_instance (eq_universe Σ ) p.(puinst) p'.(puinst)) ×
+    (Σ : global_env_ext) Γ ind mdecl idecl (p p' : predicate term) ptel :=
+  case_args_cmp Σ Γ ind mdecl idecl p.(puinst) p'.(puinst)
+    (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices)) ptel ×
+  Box (case_instance_cmp Σ ind mdecl idecl p.(puinst) p'.(puinst)) ×
   eq_context_upto_names p.(pcontext) p'.(pcontext) ×
   Chain Σ (Γ ,,, inst_case_predicate_context p) p.(preturn) p'.(preturn).
 
@@ -249,7 +268,7 @@ Inductive declarative_neutral_agree {cf : checker_flags} {gc : GuardChecker}
 | dna_case ci p p' c c' brs brs' typs indices mdecl idecl :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     relevance_of_sort p.(psort) = relevance_of_sort p'.(psort) ->
-    chain_predicate Σ Γ p p' (List.rev (ind_telescope mdecl idecl p.(puinst))) ->
+    chain_predicate Σ Γ ci.(ci_ind) mdecl idecl p p' (List.rev (ind_telescope mdecl idecl p.(puinst))) ->
     convSpec0 typing Σ Γ  c c'
       (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
     conv_branches (fun Δ t u A => convSpec0 typing Σ Δ  t u A)
@@ -401,7 +420,7 @@ Lemma declarative_neutral_case_left {cf : checker_flags} {gc : GuardChecker}
     (y = tCase ci p' c' brs') ×
     declared_inductive Σ ci.(ci_ind) mdecl idecl ×
     relevance_of_sort p.(psort) = relevance_of_sort p'.(psort) ×
-    chain_predicate Σ Γ p p' (List.rev (ind_telescope mdecl idecl p.(puinst))) ×
+    chain_predicate Σ Γ ci.(ci_ind) mdecl idecl p p' (List.rev (ind_telescope mdecl idecl p.(puinst))) ×
     convSpec0 typing Σ Γ  c c'
       (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ×
     conv_branches (fun Δ t v A => convSpec0 typing Σ Δ  t v A)

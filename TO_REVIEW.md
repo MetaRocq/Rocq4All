@@ -22703,3 +22703,76 @@ PCUICCaseCovSound.v uses, depends on PCUICCovariantPush.v; if it does,
 passing `hUp` there is fine (it is an assumption, not a proved
 theorem), but no proof of `UpInjectivity` may then go through that
 file.
+
+## 198. Completeness on the masked stuck-match forms (decided, to review, 2026-11-17)
+
+Route N1 of note 190, completeness side.  Each item gives the old and
+the new text of a changed statement.
+
+### 198.1 The weak clause of `dna_case` (PCUICNormalInjectivity.v)
+
+The ruled clause of 188.1 is in place.  The text of
+`DeclarativeNeutralInjectivity` is unchanged; the definition it unfolds
+through, `chain_predicate`, changed.
+
+OLD
+```coq
+Definition chain_predicate Σ Γ (p p' : predicate term) ptel :=
+  conv_ctx_inst (fun Δ t u A => convSpec0 typing Σ Δ t u A)
+    Γ (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices)) ptel ×
+  Box (cmp_universe_instance (eq_universe Σ) p.(puinst) p'.(puinst)) ×
+  eq_context_upto_names p.(pcontext) p'.(pcontext) ×
+  Chain Σ (Γ ,,, inst_case_predicate_context p) p.(preturn) p'.(preturn).
+```
+NEW
+```coq
+Definition case_instance_cmp Σ ind mdecl idecl u u' :=
+  match ind_cov ind mdecl idecl with
+  | Some v => cmp_universe_instance_variance (eq_universe Σ) v u u'
+  | None => cmp_universe_instance (eq_universe Σ) u u'
+  end.
+Definition case_args_cmp Σ Γ ind mdecl idecl u u' args args' ptel : Type :=
+  match ind_cov ind mdecl idecl with
+  | Some _ => ind_args_chain Σ Γ mdecl idecl u u' args args'
+  | None => conv_ctx_inst (fun Δ t u A => convSpec0 typing Σ Δ t u A)
+              Γ args args' ptel
+  end.
+Definition chain_predicate Σ Γ ind mdecl idecl (p p' : predicate term) ptel :=
+  case_args_cmp Σ Γ ind mdecl idecl p.(puinst) p'.(puinst)
+    (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices)) ptel ×
+  Box (case_instance_cmp Σ ind mdecl idecl p.(puinst) p'.(puinst)) ×
+  eq_context_upto_names p.(pcontext) p'.(pcontext) ×
+  Chain Σ (Γ ,,, inst_case_predicate_context p) p.(preturn) p'.(preturn).
+```
+`dna_case` and `declarative_neutral_case_left` pass `ci.(ci_ind) mdecl
+idecl` to `chain_predicate`; nothing else in them changed.  The return
+Chain and `conv_branches` stay in the left contexts, with their old text.
+
+### 198.2 PCUICNormalCaseComplete.v
+
+All the case lemmas of this file compare two matches with the same
+predicate (or `predicate_with_return p r'`), so the two stored headers,
+dropped arguments and context forms are equal whatever `ind_cov` says.
+The statements that named the left form explicitly now take the header
+form as a variable.
+
+OLD (in `neutral_case_empty_return_comparison`,
+`neutral_case_empty_structural_return_comparison`,
+`neutral_case_empty_neutral_return_comparison`,
+`neutral_case_relevant_shared_predicate_comparison`,
+`neutral_case_relevant_structural_branches_comparison`,
+`deep_normal_relevant_case_neutral`, `deep_normal_empty_case_neutral`,
+`deep_normal_empty_case_proof_scrutinees_comparison`, where they occur)
+```coq
+nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+  (normal_instance p.(puinst)) np nctx nret ...
+```
+NEW
+```coq
+nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+  ni np nctx nret ...
+```
+with `ni` universally quantified.  New helper lemmas:
+`structural_branch_forms_no_ctx`, `structural_branch_forms_unmask`
+(masking the branch contexts keeps and reflects
+`structural_branch_forms`).
