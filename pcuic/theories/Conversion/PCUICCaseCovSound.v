@@ -411,5 +411,100 @@ Proof.
   exact (pred_ctx_ids wfΣ hd wpred cu hpc wfP wfU hlU hrel1).
 Qed.
 
+
+(** ** One type for the two matches *)
+
+(** The predicate [p] returning [ret] at the sort [ps]. *)
+Definition pred_return (p : predicate term) (ps : sort) (ret : term) : predicate term :=
+  {| pparams := p.(pparams); pindices := p.(pindices); psort := ps;
+     puinst := p.(puinst); pcontext := p.(pcontext); preturn := ret |}.
+
+Lemma case_types_chain {Γ ci mdecl idecl v p p' c c' U} :
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_var ci.(ci_ind) mdecl idecl = Some v ->
+  cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst) ->
+  Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort p.(psort) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort) mdecl idecl p.(pindices) predctx ->
+  Σ ;;; Γ |- c : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ->
+  Σ ;;; Γ ,,, predctx' |- p'.(preturn) : tSort p'.(psort) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' p'.(psort) mdecl idecl p'.(pindices) predctx' ->
+  Σ ;;; Γ |- c' : tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices)) ->
+  Chain Σ Γ (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
+    (tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices))) ->
+  All2 (PCUICComputationalNormalSound.ComputationalSoundness.retypable_conv Σ Γ) p.(pindices) p'.(pindices) ->
+  convSpec0 typing Σ Γ c c' (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  wf_sort Σ U -> leq_sort Σ p.(psort) U -> leq_sort Σ p'.(psort) U ->
+  convSpec0 typing Σ (Γ ,,, predctx) (tUp p.(psort) U p.(preturn)) (tUp p'.(psort) U p'.(preturn)) (tSort U) ->
+  Chain Σ Γ (case_type predctx p p.(pindices) c) (case_type predctx' p' p'.(pindices) c').
+Proof.
+  intros predctx predctx' hd hvar cmp hret hside hc hret' hside' hc' ch hidx cscrut wU leL leR cret.
+  pose proof (PCUICCovariantPushCore.ind_var_cov _ _ _ _ hvar) as hv.
+  pose proof (typing_wf_local hc) as wfΓ.
+  pose proof hside as [enp wpred cup wfP hpc hal hrel hinst hcof hneta hix hps].
+  pose proof hside' as [enp' wpred' cup' wfP' hpc' hal' hrel' hinst' hcof' hneta' hix' hps'].
+  pose proof (wf_predicate_length_pars wpred) as hlp.
+  pose proof (wf_predicate_length_pars wpred') as hlp'.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc) as [sL tL].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc') as [sR tR].
+  (* the right return type in the left predicate context *)
+  pose proof (pred_ctx_ids_cov hd hv hvar (cmp_variance_sym _ _ _ cmp) wpred' wpred hpc' hpc wfP' tR tL (chain_sym ch)) as hids.
+  pose proof (ids_move_typing wfΣ hids hret') as hretQ.
+  (* the right indices and scrutinee at the left node *)
+  destruct (nodes_chain_over (Δ := []) p'.(pindices) hd hv hvar cmp hlp hlp' tL tR ch wfΓ
+    ltac:(cbn; rewrite map_lift0; exact hinst')) as [hI' chI].
+  cbn in hI', chI. rewrite !map_lift0 in hI', chI.
+  pose proof (chain_retype wfΣ chI hc') as hcQ.
+  set (q := pred_return p p'.(psort) p'.(preturn)).
+  assert (hsideQ : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci q p'.(psort) mdecl idecl
+            p.(pindices) (case_predicate_context ci.(ci_ind) mdecl idecl q)).
+  { constructor; try assumption; reflexivity. }
+  (* the substitution of the left indices and scrutinee *)
+  pose proof (case_type_beta_std wfΣ hd hv hret hside hc) as b1.
+  pose proof (case_type_beta_std wfΣ (p := q) hd hv hretQ hsideQ hc) as b2.
+  pose proof (case_type_beta_std wfΣ hd hv hret' hside' hc') as b4.
+  pose proof (PCUICCovariantCasePushCore.side_reindex (J := p'.(pindices)) hsideQ hI') as hsideQ2.
+  pose proof (case_type_beta_std wfΣ (p := PCUICCovariantCasePushCore.pred_reindex q p'.(pindices))
+    hd hv hretQ hsideQ2 hcQ) as b3.
+  assert (hall : All2 (PCUICComputationalNormalSound.ComputationalSoundness.retypable_conv Σ Γ)
+            (p.(pparams) ++ p.(pindices)) (p.(pparams) ++ p'.(pindices))).
+  { apply All2_app; [|exact hidx].
+    apply All2_same. intros x A h. exact (conv_Refl typing Σ Γ _ _ h). }
+  pose proof (PCUICCovariantCasePushCore.case_type_index_conv wfΣ (p := q) hd hretQ hsideQ hinst hI' hc hcQ hall cscrut) as b23.
+  (* the substituted comparison of the returns *)
+  assert (hi : ctx_inst (typing Σ) Γ (p.(pindices) ++ [c]) (List.rev predctx)).
+  { exact (PCUICCaseInstantiation.predicate_ctx_inst (ci := ci) (p := p) (c := c) (indices := p.(pindices))
+      wfΓ hd wpred cup wfP hpc hinst hc). }
+  pose proof (PCUICCtxInst.ctx_inst_subslet wfP hi) as hsub.
+  assert (eσ : ctx_inst_sub hi = c :: List.rev p.(pindices)).
+  { pose proof (ctx_inst_length hi) as hn. rewrite context_assumptions_rev in hn.
+    assert (hlpc : #|pcontext p| = S #|ind_indices idecl|).
+    { rewrite (All2_length hpc) ind_predicate_context_length. reflexivity. }
+    assert (hnp := declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 hd)).
+    assert (lcidx : #|p.(pindices)| = #|ind_indices idecl|).
+    { pose proof (ctx_inst_length hinst) as l. rewrite context_assumptions_rev in l. unfold ind_telescope in l.
+      pose proof (PCUICCovariantPushCore.cov_tel_no_let _ _ _ _ hv) as l2. rewrite context_assumptions_rev in l2.
+      pose proof (context_assumptions_length_bound (ind_params mdecl)).
+      pose proof (context_assumptions_length_bound (ind_indices idecl)).
+      len in l. len in l2. rewrite hlp hnp in l. rewrite /app_context context_assumptions_app in l l2. lia. }
+    assert (hlP : #|predctx| = #|p.(pindices) ++ [c]|).
+    { unfold predctx. rewrite (case_predicate_context_length (ci := ci) wpred) length_app. cbn. rewrite hlpc. lia. }
+    assert (ha : assumption_context predctx).
+    { apply PCUICFieldRetyping.no_let_assumption_context. rewrite -hn hlP. reflexivity. }
+    pose proof (context_subst_assumption_context _ _ ha hlP) as c1.
+    rewrite List.rev_app_distr in c1.
+    exact (context_subst_fun (ctx_inst_context_subst hi) c1). }
+  pose proof (substitution_convSpec0 (Δ := []) hsub wfP cret) as cσ. cbn in cσ.
+  rewrite eσ in cσ.
+  destruct (conv_typing wfΣ _ _ _ _ b1) as [_ tA].
+  destruct (conv_typing wfΣ _ _ _ _ b2) as [_ tA'].
+  pose proof (chain_raise tA wU leL
+    (chain_cons (existT _ U cσ) (chain_sym (chain_raise tA' wU leR (chain_nil _ _ _))))) as chA.
+  refine (chain_trans (chain_of_conv b1) (chain_trans chA _)).
+  refine (chain_trans (chain_sym (chain_of_conv b2)) (chain_trans (chain_of_conv b23) _)).
+  exact (chain_trans (chain_of_conv b3) (chain_sym (chain_of_conv b4))).
+Qed.
+
 End CaseCovSound.
 End AbstractPositivity.
