@@ -33,7 +33,7 @@ From Stdlib Require Import Lia.
 From MetaRocq.PCUIC Require PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICErasedFieldRetyping.
 From MetaRocq.PCUIC.Conversion Require PCUICAlphaCase.
-From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPush.
+From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPushCore.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICErasedArgsChain PCUICUpNodesChain

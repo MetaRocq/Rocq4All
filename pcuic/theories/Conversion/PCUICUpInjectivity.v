@@ -42,7 +42,7 @@ From Stdlib Require Import Lia.
 From MetaRocq.PCUIC Require PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICErasedFieldRetyping.
 From MetaRocq.PCUIC.Conversion Require PCUICAlphaCase.
-From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPush.
+From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPushCore.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICErasedArgsChain PCUICUpNodesChain
@@ -473,7 +473,7 @@ Proof.
     refine (args_chain_raise_conv _ _ _ _ _ _ _ _ (ind_movable_tel _ _ _ hmov) ca hall hall'
       All2_nil ach _).
     intros nb so X wfX. exists [], []. split; [|exact (hlift nb so X wfX)].
-    pose proof (PCUICCovariantPush.weaken_tInd wfΣ wfX tL) as tLw.
+    pose proof (PCUICCovariantPushCore.weaken_tInd wfΣ wfX tL) as tLw.
     destruct (PCUICAlphaAdmissible.inversion_tInd tLw) as (md0 & id0 & _ & hd2 & _ & caw).
     destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd2)) as [e0 e1]. subst md0 id0.
     unfold ind_telescope in caw. rewrite !rev_subst_instance in caw.

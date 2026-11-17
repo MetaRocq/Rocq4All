@@ -35,15 +35,14 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICErasedFieldRetyping.
 From MetaRocq.PCUIC.Conversion Require PCUICAlphaCase.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From MetaRocq.PCUIC.Typing Require PCUICSubstCongr.
-From MetaRocq.PCUIC.Conversion Require PCUICNormalComparisonInduction PCUICNormalComparisonSteps
-  PCUICNormalSoundVariance PCUICRenameConv.
+From MetaRocq.PCUIC.Conversion Require PCUICRenameConv.
 From MetaRocq.PCUIC Require Import PCUICSigmaCalculus.
-From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPush.
+From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPushCore.
 From MetaRocq.PCUIC.Conversion Require PCUICWeakeningConv.
 From MetaRocq.PCUIC.Typing Require PCUICRenameTyp.
-From MetaRocq.PCUIC.Conversion Require PCUICConstructorObserver.
+From MetaRocq.PCUIC.Conversion Require PCUICConstructorObserverCore.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
-From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantCasePush PCUICUpInjectivityStatement PCUICUpInjectivity PCUICUpNodesChain.
+From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantCasePushCore PCUICUpInjectivityStatement PCUICUpInjectivity PCUICUpNodesChain.
 
 Import Universe.NES.
 Import Universes.

@@ -36,17 +36,16 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICErasedFieldRetyping.
 From MetaRocq.PCUIC.Conversion Require PCUICAlphaCase.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From MetaRocq.PCUIC.Typing Require PCUICSubstCongr.
-From MetaRocq.PCUIC.Conversion Require PCUICNormalComparisonInduction PCUICNormalComparisonSteps
-  PCUICNormalSoundVariance PCUICRenameConv.
+From MetaRocq.PCUIC.Conversion Require PCUICRenameConv.
 From MetaRocq.PCUIC Require Import PCUICSigmaCalculus.
 
-From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPush.
+From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPushCore.
 From MetaRocq.PCUIC.Conversion Require PCUICWeakeningConv.
 From MetaRocq.PCUIC.Typing Require PCUICRenameTyp.
-From MetaRocq.PCUIC.Conversion Require PCUICConstructorObserver.
+From MetaRocq.PCUIC.Conversion Require PCUICConstructorObserverCore.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
 
-From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantCasePush PCUICUpInjectivityStatement PCUICUpInjectivity PCUICUpInjectivityPush PCUICUpInjectivityIrrPush.
+From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantCasePushCore PCUICUpInjectivityStatement PCUICUpInjectivity PCUICUpInjectivityPush PCUICUpInjectivityIrrPush.
 
 Import Universe.NES.
 Import Universes.
@@ -196,11 +195,11 @@ Proof.
   assert (wfD : wf_local Σ (Γ ,,, brty.1)).
   { rewrite eD.
     refine (PCUICAlphaCase.wf_local_alpha_app (wfΣ := wfΣ) _
-      (PCUICConstructorObserver.declared_observer_branch_context (wfΣ := wfΣ) wfΓ hdc cu hpars)).
+      (PCUICConstructorObserverCore.declared_observer_branch_context (wfΣ := wfΣ) wfΓ hdc cu hpars)).
     apply PCUICRenameTyp.inst_case_context_alpha. now symmetry. }
   assert (hlD : #|brty.1| = q).
   { rewrite eD /inst_case_context. len. }
-  pose proof (PCUICConstructorObserver.declared_observer_constructor_with_lets (wfΣ := wfΣ) wfΓ hdc cu hpars) as tC0.
+  pose proof (PCUICConstructorObserverCore.declared_observer_constructor_with_lets (wfΣ := wfΣ) wfΓ hdc cu hpars) as tC0.
   assert (aD : eq_context_upto_names (inst_case_context pars u (cstr_branch_context ci mdecl cdecl)) brty.1).
   { rewrite eD. apply PCUICRenameTyp.inst_case_context_alpha. now symmetry. }
   assert (aDD : eq_context_upto_names (Γ ,,, inst_case_context pars u (cstr_branch_context ci mdecl cdecl)) (Γ ,,, brty.1))
@@ -255,7 +254,7 @@ Proof.
   assert (hassA : assumption_context (cstr_args cdecl)) by (apply PCUICFieldRetyping.no_let_assumption_context; exact hca).
   assert (eext : to_extended_list (cstr_args cdecl) = List.rev (List.map tRel (seq 0 q))).
   { rewrite -(List.rev_involutive (to_extended_list (cstr_args cdecl))).
-    rewrite (PCUICConstructorObserver.observer_variables_idsn _ hassA). apply rev_idsn_seq. }
+    rewrite (PCUICConstructorObserverCore.observer_variables_idsn _ hassA). apply rev_idsn_seq. }
   assert (hlcfs : #|cfs| = q).
   { subst cfs. unfold ctor_up_fields. rewrite mapi_length eext List.length_rev List.length_map length_seq. reflexivity. }
   rewrite (skipn_all_app_eq _ _ _ (eq_sym hparsL)) in hbs.
@@ -284,7 +283,7 @@ Proof.
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd6)) as [e7 e8]. subst md6 id6.
   assert (lcidx : #|cidx| = #|ind_indices idecl|).
   { pose proof (ctx_inst_length hcI) as l. rewrite context_assumptions_rev in l. unfold ind_telescope in l.
-    pose proof (PCUICCovariantPush.cov_tel_no_let _ _ _ _ hv) as l2. rewrite context_assumptions_rev in l2.
+    pose proof (PCUICCovariantPushCore.cov_tel_no_let _ _ _ _ hv) as l2. rewrite context_assumptions_rev in l2.
     pose proof (context_assumptions_length_bound (ind_params mdecl)).
     pose proof (context_assumptions_length_bound (ind_indices idecl)).
     len in l. len in l2. rewrite hparsL in l. rewrite /app_context context_assumptions_app in l l2. lia. }
@@ -424,7 +423,7 @@ Proof.
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd5)) as [e5 e6]. subst md5 id5.
   assert (lJ : #|J0| = #|ind_indices idecl|).
   { pose proof (ctx_inst_length hcJ) as l. rewrite context_assumptions_rev in l. unfold ind_telescope in l.
-    pose proof (PCUICCovariantPush.cov_tel_no_let _ _ _ _ hv) as l2. rewrite context_assumptions_rev in l2.
+    pose proof (PCUICCovariantPushCore.cov_tel_no_let _ _ _ _ hv) as l2. rewrite context_assumptions_rev in l2.
     pose proof (context_assumptions_length_bound (ind_params mdecl)).
     pose proof (context_assumptions_length_bound (ind_indices idecl)).
     len in l. len in l2. rewrite (eq_trans hlpp hnp) in l.

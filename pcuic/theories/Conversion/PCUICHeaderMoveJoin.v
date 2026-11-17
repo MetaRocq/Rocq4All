@@ -34,17 +34,16 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICErasedFieldRetyping.
 From MetaRocq.PCUIC.Conversion Require PCUICAlphaCase.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From MetaRocq.PCUIC.Typing Require PCUICSubstCongr.
-From MetaRocq.PCUIC.Conversion Require PCUICNormalComparisonInduction PCUICNormalComparisonSteps
-  PCUICNormalSoundVariance PCUICRenameConv.
+From MetaRocq.PCUIC.Conversion Require PCUICRenameConv.
 From MetaRocq.PCUIC Require Import PCUICSigmaCalculus.
 
-From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPush.
+From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPushCore.
 From MetaRocq.PCUIC.Conversion Require PCUICWeakeningConv.
 From MetaRocq.PCUIC.Typing Require PCUICRenameTyp.
-From MetaRocq.PCUIC.Conversion Require PCUICConstructorObserver.
+From MetaRocq.PCUIC.Conversion Require PCUICConstructorObserverCore.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
 
-From MetaRocq.PCUIC.Conversion Require Import PCUICHeaderMove PCUICUpInjectivityStatement PCUICUpInjectivity PCUICUpInjectivityPush PCUICUpInjectivityIrrPush PCUICUpInjectivityCasePush PCUICHeaderMoveUp.
+From MetaRocq.PCUIC.Conversion Require Import PCUICHeaderMoveCore PCUICUpInjectivityStatement PCUICUpInjectivity PCUICUpInjectivityPush PCUICUpInjectivityIrrPush PCUICUpInjectivityCasePush PCUICHeaderMoveUp.
 
 Import Universe.NES.
 Import Universes.
@@ -52,7 +51,7 @@ Import PCUICUnivSubstitutionConv.
 
 Set Default Goal Selector "!".
 
-From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantCasePush PCUICUpNodesChain.
+From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantCasePushCore PCUICUpNodesChain.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalSound PCUICErasureSimulation.
 
 From MetaRocq.PCUIC Require Import PCUICOnFreeVars.
@@ -468,11 +467,11 @@ Proof.
   assert (wfD : wf_local Σ (Γ ,,, brty.1)).
   { rewrite eD.
     refine (PCUICAlphaCase.wf_local_alpha_app (wfΣ := wfΣ) _
-      (PCUICConstructorObserver.declared_observer_branch_context (wfΣ := wfΣ) wfΓ hdc cu' hpars)).
+      (PCUICConstructorObserverCore.declared_observer_branch_context (wfΣ := wfΣ) wfΓ hdc cu' hpars)).
     apply PCUICRenameTyp.inst_case_context_alpha. now symmetry. }
   assert (hlD : #|brty.1| = q).
   { rewrite eD /inst_case_context. len. }
-  pose proof (PCUICConstructorObserver.declared_observer_constructor_with_lets (wfΣ := wfΣ) wfΓ hdc cu' hpars) as tC0.
+  pose proof (PCUICConstructorObserverCore.declared_observer_constructor_with_lets (wfΣ := wfΣ) wfΓ hdc cu' hpars) as tC0.
   assert (aD : eq_context_upto_names (inst_case_context pars u' (cstr_branch_context ci mdecl cdecl)) brty.1).
   { rewrite eD. apply PCUICRenameTyp.inst_case_context_alpha. now symmetry. }
   assert (aDD : eq_context_upto_names (Γ ,,, inst_case_context pars u' (cstr_branch_context ci mdecl cdecl)) (Γ ,,, brty.1))
@@ -533,7 +532,7 @@ Proof.
   assert (hassA : assumption_context (cstr_args cdecl)) by (apply PCUICFieldRetyping.no_let_assumption_context; exact hca).
   assert (eext : cfs = List.rev (List.map tRel (seq 0 q))).
   { unfold cfs. rewrite -(List.rev_involutive (to_extended_list (cstr_args cdecl))).
-    rewrite (PCUICConstructorObserver.observer_variables_idsn _ hassA). apply rev_idsn_seq. }
+    rewrite (PCUICConstructorObserverCore.observer_variables_idsn _ hassA). apply rev_idsn_seq. }
   assert (hlcfs : #|cfs| = q).
   { rewrite eext List.length_rev List.length_map length_seq. reflexivity. }
   rewrite (skipn_all_app_eq _ _ _ (eq_sym hparsL)) in hbs.
@@ -556,7 +555,7 @@ Proof.
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd6)) as [e7 e8]. subst md6 id6.
   assert (lcidx : #|cidx| = #|ind_indices idecl|).
   { pose proof (ctx_inst_length hcI) as l. rewrite context_assumptions_rev in l. unfold ind_telescope in l.
-    pose proof (PCUICCovariantPush.cov_tel_no_let _ _ _ _ hv) as l2. rewrite context_assumptions_rev in l2.
+    pose proof (PCUICCovariantPushCore.cov_tel_no_let _ _ _ _ hv) as l2. rewrite context_assumptions_rev in l2.
     pose proof (context_assumptions_length_bound (ind_params mdecl)).
     pose proof (context_assumptions_length_bound (ind_indices idecl)).
     len in l. len in l2. rewrite hlp1 hnp in l. rewrite /app_context context_assumptions_app in l l2. lia. }
@@ -636,7 +635,7 @@ Proof.
   { subst pL. cbn [pparams map_predicate_k]. rewrite List.length_map. exact (eq_trans hlp hnp). }
   assert (eΔ : inst_case_branch_context pL br = lift_context q 0 (inst_case_branch_context p br)).
   { unfold inst_case_branch_context. subst pL. cbn [pparams puinst map_predicate_k]. symmetry.
-    apply PCUICConstructorObserver.observer_lift_inst_case_context.
+    apply PCUICConstructorObserverCore.observer_lift_inst_case_context.
     rewrite hlp (PCUICClosedConv.closedn_ctx_alpha alpha).
     exact (PCUICClosedTyp.closed_cstr_branch_context_npars hdc). }
   assert (hlB : #|inst_case_branch_context p br| = q) by (rewrite inst_case_branch_context_length; exact eqb).
@@ -700,7 +699,7 @@ Proof.
   pose proof (wf_predicate_length_pars wpred) as hlp.
   assert (lcidx : #|p.(pindices)| = #|ind_indices idecl|).
   { pose proof (ctx_inst_length hinst) as l. rewrite context_assumptions_rev in l. unfold ind_telescope in l.
-    pose proof (PCUICCovariantPush.cov_tel_no_let _ _ _ _ hv) as l2. rewrite context_assumptions_rev in l2.
+    pose proof (PCUICCovariantPushCore.cov_tel_no_let _ _ _ _ hv) as l2. rewrite context_assumptions_rev in l2.
     pose proof (context_assumptions_length_bound (ind_params mdecl)).
     pose proof (context_assumptions_length_bound (ind_indices idecl)).
     len in l. len in l2. rewrite hlp hnp in l. rewrite /app_context context_assumptions_app in l l2. lia. }

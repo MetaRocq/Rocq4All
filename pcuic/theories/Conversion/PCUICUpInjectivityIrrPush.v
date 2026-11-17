@@ -36,11 +36,10 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICErasedFieldRetyping.
 From MetaRocq.PCUIC.Conversion Require PCUICAlphaCase.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From MetaRocq.PCUIC.Typing Require PCUICSubstCongr.
-From MetaRocq.PCUIC.Conversion Require PCUICNormalComparisonInduction PCUICNormalComparisonSteps
-  PCUICNormalSoundVariance PCUICRenameConv.
+From MetaRocq.PCUIC.Conversion Require PCUICRenameConv.
 From MetaRocq.PCUIC Require Import PCUICSigmaCalculus.
 
-From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPush PCUICUpInjectivityStatement PCUICUpInjectivity PCUICArgsChainSym.
+From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPushCore PCUICUpInjectivityStatement PCUICUpInjectivity PCUICArgsChainSym.
 
 Set Default Goal Selector "!".
 

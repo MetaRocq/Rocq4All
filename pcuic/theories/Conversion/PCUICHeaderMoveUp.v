@@ -5,7 +5,7 @@
     Twins of the header moves of [PCUICHeaderMove] that replace the
     comparison injectivity assumption by [UpInjectivity]:
     [header_move_up_up], [header_move_down_up] and their [_scrutinee]
-    forms.  [PCUICHeaderMove.header_move_eq] and
+    forms.  [PCUICHeaderMoveCore.header_move_eq] and
     [header_move_eq_scrutinee] never used the comparison injectivity
     assumption and need no twin.  The proofs are those of the originals
     over the twins of [upI_refl_typed], [case_push_typed],
@@ -38,17 +38,16 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICErasedFieldRetyping.
 From MetaRocq.PCUIC.Conversion Require PCUICAlphaCase.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From MetaRocq.PCUIC.Typing Require PCUICSubstCongr.
-From MetaRocq.PCUIC.Conversion Require PCUICNormalComparisonInduction PCUICNormalComparisonSteps
-  PCUICNormalSoundVariance PCUICRenameConv.
+From MetaRocq.PCUIC.Conversion Require PCUICRenameConv.
 From MetaRocq.PCUIC Require Import PCUICSigmaCalculus.
 
-From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPush.
+From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantPushCore.
 From MetaRocq.PCUIC.Conversion Require PCUICWeakeningConv.
 From MetaRocq.PCUIC.Typing Require PCUICRenameTyp.
-From MetaRocq.PCUIC.Conversion Require PCUICConstructorObserver.
+From MetaRocq.PCUIC.Conversion Require PCUICConstructorObserverCore.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
 
-From MetaRocq.PCUIC.Conversion Require Import PCUICHeaderMove PCUICUpInjectivityStatement PCUICUpInjectivity PCUICUpInjectivityPush PCUICUpInjectivityIrrPush PCUICUpInjectivityCasePush.
+From MetaRocq.PCUIC.Conversion Require Import PCUICHeaderMoveCore PCUICUpInjectivityStatement PCUICUpInjectivity PCUICUpInjectivityPush PCUICUpInjectivityIrrPush PCUICUpInjectivityCasePush.
 
 Import Universe.NES.
 Import Universes.
@@ -56,7 +55,7 @@ Import PCUICUnivSubstitutionConv.
 
 Set Default Goal Selector "!".
 
-From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantCasePush PCUICUpNodesChain.
+From MetaRocq.PCUIC.Conversion Require Import PCUICCovariantCasePushCore PCUICUpNodesChain.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalSound PCUICErasureSimulation.
 
 Section AbstractPositivity.
@@ -321,11 +320,11 @@ Proof.
   assert (hassA : assumption_context (cstr_args cdecl)) by (apply PCUICFieldRetyping.no_let_assumption_context; exact hca).
   assert (wfD : wf_local Σ (Γ ,,, Φ)).
   { refine (PCUICAlphaCase.wf_local_alpha_app (wfΣ := wfΣ) _
-      (PCUICConstructorObserver.declared_observer_branch_context (wfΣ := wfΣ) wfΓ hdc cu hpars)).
+      (PCUICConstructorObserverCore.declared_observer_branch_context (wfΣ := wfΣ) wfΓ hdc cu hpars)).
     apply PCUICRenameTyp.inst_case_context_alpha. now symmetry. }
   assert (hlD : #|Φ| = q).
   { subst Φ. rewrite /inst_case_context. len. rewrite (All2_length alpha). apply cstr_branch_context_length. }
-  pose proof (PCUICConstructorObserver.declared_observer_constructor_with_lets (wfΣ := wfΣ) wfΓ hdc cu hpars) as tC0.
+  pose proof (PCUICConstructorObserverCore.declared_observer_constructor_with_lets (wfΣ := wfΣ) wfΓ hdc cu hpars) as tC0.
   assert (aD : eq_context_upto_names (inst_case_context pars u (cstr_branch_context ci.(ci_ind) mdecl cdecl)) Φ).
   { apply PCUICRenameTyp.inst_case_context_alpha. now symmetry. }
   assert (aDD : eq_context_upto_names (Γ ,,, inst_case_context pars u (cstr_branch_context ci.(ci_ind) mdecl cdecl)) (Γ ,,, Φ))
@@ -360,7 +359,7 @@ Proof.
   subst md4 id4 cd4.
   assert (eext : to_extended_list (cstr_args cdecl) = List.rev (List.map tRel (seq 0 q))).
   { rewrite -(List.rev_involutive (to_extended_list (cstr_args cdecl))).
-    rewrite (PCUICConstructorObserver.observer_variables_idsn _ hassA). apply rev_idsn_seq. }
+    rewrite (PCUICConstructorObserverCore.observer_variables_idsn _ hassA). apply rev_idsn_seq. }
   rewrite eext in hi'.
   split; [exact wfD|]. split.
   { refine (alpha_assumption_context (Ψ := inst_case_context pars u (cstr_branch_context ci.(ci_ind) mdecl cdecl)) _ _).
@@ -510,11 +509,11 @@ Proof.
   assert (hassA : assumption_context (cstr_args cdecl)) by (apply PCUICFieldRetyping.no_let_assumption_context; exact hca).
   assert (wfD : wf_local Σ (Γ ,,, Φ)).
   { refine (PCUICAlphaCase.wf_local_alpha_app (wfΣ := wfΣ) _
-      (PCUICConstructorObserver.declared_observer_branch_context (wfΣ := wfΣ) wfΓ hdc cu hpars)).
+      (PCUICConstructorObserverCore.declared_observer_branch_context (wfΣ := wfΣ) wfΓ hdc cu hpars)).
     apply PCUICRenameTyp.inst_case_context_alpha. now symmetry. }
   assert (hlD : #|Φ| = q).
   { subst Φ. rewrite /inst_case_context. len. rewrite (All2_length alpha). apply cstr_branch_context_length. }
-  pose proof (PCUICConstructorObserver.declared_observer_constructor_with_lets (wfΣ := wfΣ) wfΓ hdc cu hpars) as tC0.
+  pose proof (PCUICConstructorObserverCore.declared_observer_constructor_with_lets (wfΣ := wfΣ) wfΓ hdc cu hpars) as tC0.
   assert (aD : eq_context_upto_names (inst_case_context pars u (cstr_branch_context ci.(ci_ind) mdecl cdecl)) Φ).
   { apply PCUICRenameTyp.inst_case_context_alpha. now symmetry. }
   assert (aDD : eq_context_upto_names (Γ ,,, inst_case_context pars u (cstr_branch_context ci.(ci_ind) mdecl cdecl)) (Γ ,,, Φ))
@@ -539,7 +538,7 @@ Proof.
   subst md4 id4 cd4.
   assert (eext : to_extended_list (cstr_args cdecl) = List.rev (List.map tRel (seq 0 q))).
   { rewrite -(List.rev_involutive (to_extended_list (cstr_args cdecl))).
-    rewrite (PCUICConstructorObserver.observer_variables_idsn _ hassA). apply rev_idsn_seq. }
+    rewrite (PCUICConstructorObserverCore.observer_variables_idsn _ hassA). apply rev_idsn_seq. }
   rewrite eext in hi'. exact hi'.
 Qed.
 
