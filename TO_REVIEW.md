@@ -22943,3 +22943,174 @@ fails after `rw !erase_case in e`. The three stuck-match erasure lemmas
 the erasure determinism clauses planned in note 194. `PCUICRaiseJoin.v`
 imports this file, so it, `PCUICFixArgumentRelevance.v` and the
 safechecker stay unbuilt.
+
+## 199. Erasure determinism on the masked stuck-match forms (decided, to review, 2026-11-17)
+
+File: `pcuic/theories/Conversion/PCUICErasureNormalDeterminism.v`. The
+root `erasure_normal_determinism j (h : normal_derivation Σ j) :
+erasure_property j` keeps its text. The section already carries
+`(hUp : UpInjectivity Σ)` after `headInjectivity` (note 198.6); no root
+gains the hypothesis in this note (the roots that gained it earlier are
+listed old/new in notes 197.4 and 198.1 to 198.5).
+
+### 199.1 The two masks are consistent; the pairs of 186.7, 186.9, 186.11 have equal forms
+
+The erasure masks a match (`cov_case_masked`: instance emptied, parameters
+and indices dropped) only at a Relevant `ind_cov` block whose branch
+contexts have no let-in. The forms are masked at every `ind_cov` block and
+in the three rules. So a match masked by the erasure is always masked in
+its form: the erasure never drops something the form keeps in full. What
+the form still keeps at a masked match is `masked_instance v u` (the
+positions of the instance that are not Irrelevant), the lengths of the
+contexts (`nf_skel`), the return type, the branch types and bodies and the
+scrutinee. The kept positions of the instance are recovered from the
+chain of the two scrutinee types (`chain_ind_agree`, then
+`masked_instance_cmp_eqb` or `masked_instance_eqb_of_normal`), not from
+the erasure. On the pair of note 186.7 (`I@{l} : Set := c1 | c2`,
+variance `[Irrelevant]`, one neutral scrutinee, `puinst = [l1]` and
+`[l2]`) both forms now have the header `masked_instance [Irrelevant] _`,
+whose only position is `nfNil`, `nfNil` parameters and skeleton contexts:
+they are equal. The pairs of 186.9 (parameters) and 186.11 (contexts) are
+equal for the same reason. No pair in the style of 186.7 was found.
+
+### 199.2 Statement changes (old/new)
+
+The `nj_branches` clause of `erasure_property`. Old:
+
+    forall Γ' p' brs' m, erasure_move Γ Γ' ->
+      erase_predicate p = erase_predicate p' ->
+      map erase_branch brs = map erase_branch brs' ->
+      branch_typings Γ ci md id p k ctors brs ->
+      branch_typings Γ' ci md id p' k ctors brs' ->
+      normal_derivation Σ (nj_branches Γ' ci md id p' k ctors brs' m) ->
+      branches_el_gen (normal_form_eqb Σ) Σ p.(psort) n p'.(psort) m = true
+
+New:
+
+    forall Γ' p' brs' m, erasure_move Γ Γ' ->
+      branch_typings Γ ci md id p k ctors brs ->
+      branch_typings Γ' ci md id p' k ctors brs' ->
+      normal_derivation Σ (nj_branches Γ' ci md id p' k ctors brs' m) ->
+      (cm_pred_parts p p' -> All2 cm_branch_parts brs brs' ->
+       branches_el_gen (normal_form_eqb Σ) Σ p.(psort) n p'.(psort) m = true) ×
+      (branch_chains Γ Γ' ci md id p p' k ctors brs brs' ->
+       branches_el_gen (normal_form_eqb Σ) Σ p.(psort) (branches_no_ctx n)
+         p'.(psort) (branches_no_ctx m) = true)
+
+The first conjunct is the old clause on the masked erasure (`cm_pred_parts`
+is: equal instances, equal masked erasures of parameters, indices, context
+and return; `cm_branch_parts`: of the branch context and body). The second
+conjunct serves the matches the erasure masks: `branch_chains` (new
+definition) gives, for each branch, an `erasure_move` of the two branch
+contexts, equal masked erasures of the bodies and a `Chain` of the two
+branch types; the conclusion compares the forms without their contexts.
+
+`branch_ctx_sorts`, `case_predicate_context_sorts`: the hypotheses
+`erase_predicate p = erase_predicate p'` (and `erase_branch br =
+erase_branch br'`) become `cm_pred_parts p p'` (and `cm_branch_parts br
+br'`). `erase_branch_type_congr` is removed; `cm_branch_type_congr` (the
+same at any constructor index, on `cm_pred_parts`/`cm_branch_parts`)
+replaces it, and `cm_ic_right_congr` is its instance at index 0.
+
+`neutral_case_erasure`, `neutral_case_irrel_erasure`,
+`neutral_case_empty_erasure`: the form in the conclusion and in the full
+derivation, old
+
+    nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) nparams nctx nret nbs nc nfNil
+
+new (irrelevant rule: `d.(ic_mdecl) d.(ic_idecl)`; empty rule: `nfNil`
+branches)
+
+    nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (case_header_form ci.(ci_ind) mdecl idecl p.(puinst))
+      (case_dropped ci.(ci_ind) mdecl idecl nparams)
+      (case_ctx_form ci.(ci_ind) mdecl idecl nctx) nret
+      (case_branches_form ci.(ci_ind) mdecl idecl nbs) nc nfNil
+
+New lemmas: `map_map_All2`, `cm_case_parts_all` (the parts of two matches
+of equal masked erasure, any number of branches: equal `ci`, masked
+context and return, scrutinee, branches, equal mask flags, and
+`cm_pred_parts` when the flag is false), `branches_el_gen_no_ctx`,
+`nfCase_eqb_masked` (the exact comparison of two unmasked forms gives that
+of the masked forms), `chain_computational_type_el` was already there.
+Five rules of phase 2 had no lemma in this file and gain one:
+`upI_refl_keeps`, `upI_upI_keeps` (the erasure drops the node),
+`upI_case_keeps` (`cm_upI_case`), `upI_construct_keeps` (the erasure of
+the source is a value former, which no weak head neutral has),
+`whnf_upI_erasure`.
+
+### 199.3 The match masked by the erasure: the chain of the branch types (open)
+
+Everything in the file is proved except one case of
+`neutral_case_erasure`: the Relevant rule when `cov_case_masked Σ
+ci.(ci_ind) (map erase_branch brs) = true`. The irrelevant and empty rules
+never meet a masked erasure (`cov_rel_block_irrel`), and the Relevant rule
+with an unmasked erasure goes through `nfCase_eqb_masked`.
+
+In the open case the two matches `tCase ci p c brs` (in `Γ`) and
+`tCase ci p0 c0 brs0` (in `Γ'`) have equal masked erasures of the
+predicate context, return, scrutinee, branch contexts and bodies, and
+nothing is known of `puinst`, `pparams`, `pindices`. The route:
+the scrutinee clause gives the comparison of the scrutinee forms and a
+chain of their types; `computational_neutral_conv` gives their
+conversion; `case_nodes_agree` gives `nodes_over` both ways, the indices
+and the variance comparison; `pred_ctx_ids_cov` and `ids_transport` give
+the move of the predicate contexts, then the return clause applies;
+`branch_ctx_ids_cov` gives the move of each branch context. The second
+conjunct of the `nj_branches` clause then needs, for each constructor
+`cd` at index `j` with branches `br`, `br0`, the missing statement (L):
+
+    Chain Σ (Γ ,,, bt.1) bt.2 bt0.2
+    where bt  := case_branch_type ci.(ci_ind) mdecl idecl p  br
+                   (case_predicate_term ci mdecl idecl p)  j cd
+          bt0 := case_branch_type ci.(ci_ind) mdecl idecl p0 br0
+                   (case_predicate_term ci mdecl idecl p0) j cd
+
+from `ind_cov ci.(ci_ind) mdecl idecl = Some v`, the two `nodes_over`,
+the conversion of the two returns raised to a common sort and the
+conversion of the scrutinees. The body clause (`nj_normal`) takes this
+chain as an input, and the erasures of the two branch types differ (the
+instance and the parameters occur in `mkApps (lift ptm) (cidx ++ [C u
+(pars ++ vars)])`), so the type clause does not give it; on the
+completeness side the same chain comes from `typing_unique` after the
+declarative conversion of the bodies, which is circular here.
+
+(L) is `case_types_chain` (PCUICCaseCovSound.v) in `Γ ,,, bt.1`, on the
+lifted predicates with the constructor applications `C u (pars↑ ++ vars)`
+and `C u0 (pars0↑ ++ vars)` as scrutinees (`case_type_lift_beta` shows the
+lifted predicate technique). What is not available: the conversion of the
+two constructor applications. `conv_Construct_irr` asks both at one type,
+and retyping the second at `tInd u (pars↑ ++ cidx)` needs the two lists of
+instantiated constructor indices (`cidx` at `u`, `pars`; `cidx0` at `u0`,
+`pars0`) to be related, for arbitrary `pars0` related to `pars` by
+`nodes_over` only. The existing lemmas cover the syntactic coercion
+`ind_up_pars`/`ctor_up_fields` (`construct_push_typed_up`,
+`upI_indices_conv`, `coerced_fields_inst_up`), not this. No counterexample
+is known: the statement is expected to hold (`ctor_cov` restricts the
+indices of a covariant block). No rule, root text or assumption changes.
+The proof has a marked failing tactic at that case, so the file does not
+build; replacing the marker by `admit` and `Qed` by `Admitted` locally
+makes the file and all of pcuic build (checked: full keep-going pcuic
+build green in that state, `PCUICRaiseJoin.v` and
+`PCUICFixArgumentRelevance.v` included).
+
+### 199.4 Safechecker: first keep-going build (not repaired)
+
+Run against the locally completed pcuic, without rebuilding
+`template/translation` first, so five of the seven failures are stale
+libraries and say nothing ("inconsistent assumptions over
+MetaRocq.PCUIC.PCUICAst" or `PCUICReflect`, from `PCUICToTemplate.vo` and
+`TemplateSyntaxEquality.vo`): `template-typechecker/PCUICSafeConversion.v`
+line 28, `template-cumulativity-checker/TemplateConversion.v` line 15,
+`nested-checker/PCUICNativeTypingData.v` line 13,
+`pipeline/TemplateExportSupport.v` line 28,
+`almost-untyped-template-checker/UntypedNestedArgumentSourceTests.v`
+line 7. The two real ones are the expected kind, a missing
+`UpInjectivity Σ` argument:
+`nested-checker/PCUICNestedPositivityCoreSize.v` line 165
+(`joint_comparison_induction wfΣ hNorm hInj hCompare ..`: `hUp` goes
+before `hCompare`) and
+`pcuic-typechecker/PCUICSafeConversionElChains.v` line 414
+(`chain_conversion_at_sort w norm inj hComp ..`). 27 files compiled
+before the build stopped. Nothing in the safechecker was edited.
