@@ -21076,3 +21076,266 @@ float and string ones (`PrimInt63.*`, `PrimFloat.*`, `PrimString.*`,
 
 Still open, unchanged by this work: the opposite direction case (188.11,
 188.12 a2). No statement of it exists in a `.v` file.
+
+## 190. The stuck match normal forms under N1: design (decided, to review, 2026-11-17)
+
+Design only, written before any code: no `.v` file is changed by this
+note and nothing in it is built. It follows the ruling at the head of
+note 188 (N1 under `UpInjectivity`). Tags: [checked] = read on the text of
+the branch at 1506b06eb; [reasoned] = argued on paper only; [not checked]
+= I did not read the text.
+
+It ends on a STOP (190.6): as designed, the exact soundness of normal
+forms needs the opposite direction case, so the roots that reach that
+soundness would inherit `HeaderMoveOpposite Σ`, a hypothesis other than
+`UpInjectivity`. Nothing of this note should be implemented before that
+point is ruled.
+
+### 190.1 What the three rules store (decided, to review)
+
+Rules concerned: `dn_neutral_case`, `dn_neutral_case_irrel`,
+`dn_neutral_case_empty` (PCUICDeepNormal.v 637, 667, 691) and their
+certified copies (PCUICNormalCertificate.v 642, 682, 715) [checked]. The
+premises of the three rules keep their text. Only the form in the
+conclusion changes, and only at a block with `ind_cov = Some v`.
+
+OLD conclusion form, the same in the three rules up to the last two
+components [checked]:
+
+    nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) nparams nctx nret nbs nc tests
+
+NEW, with two definitions on forms (in PCUICNormalForms.v):
+
+    Definition case_header_form ind mdecl idecl (u : Instance.t) : normal_form :=
+      match ind_cov ind mdecl idecl with
+      | Some v => masked_instance v u
+      | None => normal_instance u
+      end.
+
+    Definition case_dropped ind mdecl idecl (n : normal_form) : normal_form :=
+      match ind_cov ind mdecl idecl with Some _ => nfNil | None => n end.
+
+    Fixpoint branches_no_ctx (n : normal_form) : normal_form :=
+      match n with
+      | nfCons (nfBranch _ a t) xs => nfCons (nfBranch nfNil a t) (branches_no_ctx xs)
+      | _ => n
+      end.
+
+    nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (case_header_form ci.(ci_ind) mdecl idecl p.(puinst))
+      (case_dropped .. nparams) (case_dropped .. nctx) nret
+      (match ind_cov .. with Some _ => branches_no_ctx nbs | None => nbs end)
+      nc tests
+
+(`mdecl idecl` are `d.(ic_mdecl) d.(ic_idecl)` in the `_irrel` rule.)
+
+Decisions and reasons.
+- The split is on `ind_cov`, as in 188.1, for the three rules, whatever
+  the relevance of the block. The selection of 186.16 could only cover
+  Relevant blocks (`hcvRel`), and the smallest pair of 186.20 is on an
+  SProp block; storing the weak form has no such limit [reasoned].
+- Instance: `masked_instance v`. Equality of masked instances is
+  `cmp_universe_instance_variance (eq_universe Σ) v`, which is
+  `case_instance_cmp` of 188.1 and the instance premise of the header
+  moves [reasoned; `masked_instance_eqb_cmp` and
+  `masked_instance_cmp_eqb` exist, their exact statements not reread].
+- Parameters and indices, predicate context, branch contexts: `nfNil`,
+  not the lift insensitive forms of 186.10 and 186.12. Two reasons.
+  First, they carry no information: equal scrutinee forms give
+  convertible scrutinees, whose node types are Chain related by unicity,
+  and `chain_ind_agree` gives the instance comparison and
+  `ind_args_chain` (188.1). Second, a stored `el_args` form would have
+  to be PRODUCED equal by completeness, and the lemma that does so is
+  `ind_args_chain_eqb`, which is `joint_comparison_induction` under
+  `hComp`: this is the dependency notes 189.3 to 189.8 removed. With
+  `nfNil` the completeness step has nothing to produce.
+- Return form `nret`, branch type forms and branch bodies: kept. They
+  are normalized in the predicate and branch contexts of their own
+  match, so two matches with different headers have them normalized in
+  different contexts. This is harmless for the comparison if those forms
+  do not record the header: a variable is `nfRel`, a constructor of an
+  `ind_var` block stores `ctor_mask` and drops its parameters
+  (`dn_normal_constructV`, PCUICDeepNormal.v 489 [checked]), a node of
+  such a block is `nfIndV` at a masked instance [checked, 397]. Not
+  checked: the branch TYPE form at a block with `ind_cov = Some _` and
+  `ind_var = None` (there the constructor form is the plain one and
+  keeps the instance; by 188.12 (a1) the two headers then convert, so
+  the forms should agree, [reasoned]).
+- `nf_eqb_gen`, `normal_form_eqb` and `branches_el_gen` keep their text.
+  At an `ind_cov` block the exact branch of `nf_eqb_gen` compares
+  `nfNil` with `nfNil` at the three dropped places and the masked
+  instances; it is then the relaxed branch (`cv i = true`) with the
+  masked instance added [checked on PCUICNormalForms.v 373 to 390]. The
+  `CovSelect` parameter becomes unused; removing it is a separate
+  cleanup, not part of N1.
+- The premises `nj_args`, `nj_context` stay in the rules although their
+  forms are dropped: `DeepNormalizationIn` keeps its meaning, and the
+  proofs that read typing facts out of these premises
+  (PCUICComputationalNormalSound.v 1771 to 1775) are not disturbed.
+  Determinism of normal forms gets easier, not harder (fewer components
+  to prove equal) [reasoned].
+
+### 190.2 The clause of the declarative agreement (text of 188.1, unchanged)
+
+`case_instance_cmp`, `case_args_cmp`, the new `chain_predicate Σ Γ ind
+mdecl idecl p p' ptel` and `dna_case` passing `ci.(ci_ind) mdecl idecl`:
+the text of 188.1 is the design, no change. Consequence already noted
+there: `DeclarativeNeutralInjectivity` and
+`DeclarativeComparisonInjectivity` keep their text and weaken at
+`ind_cov` blocks.
+
+### 190.3 Soundness: where the header move is called
+
+Today [checked]: the soundness induction lives in
+PCUICNormalSoundVariance.v (`normal_derivation_comparison_sound_full_gen`,
+738), parametrized by `cvs`, `hcvRel` and `hCovCase`; the unparametrized
+theorems are its instances at `cvs := fun _ => false`. The case node at a
+selected block is the premise `hCovCase`.
+
+NEW. `hCovCase` is replaced by a proved lemma, for all blocks with
+`ind_cov = Some v`, in the exact comparison:
+
+    case_cov_comparison_sound :
+      ind_cov ind md id = Some v ->
+      DeepTypeBothAt Σ nret -> branches_comparison_sound Σ nbs ->
+      DeepNeutralContextComparisonAt Σ nc ->
+      DeepNeutralContextComparisonAt Σ
+        (nfCase ind npar rel pso (masked_instance v ui) nfNil nfNil nret
+           (branches_no_ctx nbs) nc tests)
+
+(and the two forms with `DeepNormalContextComparisonAt` on the scrutinee
+for `_irrel` and `_empty`, where the scrutinee is `nj_normal` at an SProp
+node). Its proof, in order [reasoned]:
+1. scrutinees: the induction hypothesis on `nc` gives `convSpec0 c c'` at
+   every type of `c`;
+2. headers: unicity and `chain_ind_agree` on the two node types give the
+   instance comparison and `ind_args_chain` of the two argument lists;
+3. contexts: from 2, a `normal_ctx_bridge` between the two predicate
+   contexts and between the branch contexts. `normal_ctx_bridge Γ Δ` is a
+   move of `Γ` followed by a data equality [checked, PCUICNormalSound.v
+   378]; that a telescope of Chain related entries is such a move is
+   obligation O2 of 188.3, still open;
+4. return and branches: the induction hypotheses on `nret` and `nbs`
+   across the bridges of 3 give the return conversion in the left
+   predicate context and `conv_branches` at the left predicate, which
+   are the premises of the header moves;
+5. conclusion: `ind_var = None`: `header_move_eq_scrutinee` (188.12
+   (a1)). `ind_var = Some v`: `header_move_up_scrutinee_up` or
+   `header_move_down_scrutinee_up` (189.8) when the upward image of one
+   node at the other instance is typed; otherwise the opposite direction
+   case, 190.6.
+Statements that change text: `normal_derivation_comparison_sound_full_gen`
+and its `_gen` instances lose `cvs`, `hcvRel`, `hCovCase` (or keep `cvs`
+unused) and gain `hUp : UpInjectivity Σ`; so do
+`normal_derivation_comparison_sound`, `deep_normal_comparison_sound` and
+`comp_deep_normal_comparison_sound`, and every lemma between them and
+the roots. This needs the file split of 189.6 first, since today the
+header moves compile after PCUICNormalSoundVariance.v.
+
+The `hComp` lemmas of PCUICCovariantPush.v, PCUICCovariantCasePush.v and
+PCUICHeaderMove.v then have no consumer on the path and can be deleted
+with `ind_args_chain_eqb` and `ind_nodes_chain_of_eqb`, unless another
+consumer exists [not checked].
+
+### 190.4 Completeness
+
+`DeepNormalComparisonComplete` (PCUICNormalComplete.v 438) keeps its
+text, concluding `normal_form_eqb Σ n m = true`, and is true again on the
+pairs of 186.7, 186.9, 186.11, 186.23 and 188.2 [reasoned]. What changes:
+- `neutral_declarative_comparison_from_children`
+  (PCUICNormalComparisonInduction.v 3702) and the six steps of 186.21
+  are restated on the clause of 190.2. At an `ind_cov` block they read
+  `case_instance_cmp` and produce equal masked instances
+  (`masked_instance_cmp_eqb`); they produce nothing for the parameters
+  and contexts. The return and branch forms are produced as today, from
+  the Chain and `conv_branches` in the left contexts, with the right
+  forms normalized in the right contexts: the same bridge as 190.3 step
+  3, in the completeness direction [not checked that the steps accept a
+  bridge there; today they get `conv_ctx_inst` on the parameters].
+- The proof that declarative conversion of two stuck matches gives the
+  weak clause (`conv_upI_case` relating a match over a coerced scrutinee
+  with a match at another header) is the content of
+  `DeclarativeNeutralInjectivity`, an assumption: nothing to prove, the
+  assumption is weaker than before.
+
+### 190.5 Erasure
+
+`erasure_property` and `erasure_normal_determinism`
+(PCUICErasureNormalDeterminism.v 626, 6133) return to the text they had
+before 186.14: clauses in `normal_form_eqb`, no `CovSelect` [the old text
+not reread]. Reason: `cov_mask` drops `puinst`, `pparams`, `pindices` at
+`cov_case_masked` and keeps the contexts as names
+(PCUICErasureSimulation.v 310 [checked]); equal masked erasures give
+equal stored forms because what the mask drops is no longer stored.
+One mismatch to settle in the implementation [checked on the
+definitions]: `cov_case_masked` is `cov_rel_block i && forallb assum_ctx_b
+brs`, so it masks RELEVANT `ind_cov` blocks only, and only with branch
+contexts free of lets, while 190.1 drops the header at every `ind_cov`
+block. At an Irrelevant `ind_cov` block the erasure keeps the header and
+the form drops it: the determinism direction (equal erasures give equal
+forms) is unaffected, the simulation direction may want the mask widened
+to all `ind_cov` blocks. Decision: widen `cov_case_masked` only if a
+statement fails without it. This file is past the point where pcuic
+builds on this branch, so none of this section can be compiled today.
+
+### 190.6 The opposite direction case: a named premise, and the STOP
+
+Step 5 of 190.3 needs, when `ind_var = Some v`, one of the two upward
+images typed. Whether it is typed is not decidable inside the proof and
+the pair of 188.12 (a) has neither. So `case_cov_comparison_sound` takes
+the premise of 188.12 (a2), text unchanged:
+
+    Definition HeaderMoveOpposite (Σ : global_env_ext) : Type :=
+      forall Γ ci p p' c c' brs brs' T mdecl idecl v typs,
+        (premises of header_move_up_scrutinee without the typed image) ->
+        (∑ s, Σ ;;; Γ |- tInd ci p'.(puinst) (ind_up_args mdecl idecl
+            p.(puinst) p'.(puinst) (p.(pparams) ++ p.(pindices))) : tSort s)
+        + (∑ s, the symmetric node : tSort s)
+        + convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c' brs') T.
+
+to be stated once in the shared statements file, next to `UpInjectivity`.
+
+Which statements inherit it: `case_cov_comparison_sound`, the three
+soundness theorems of 190.3, and every consumer of them. In pcuic these
+are used in PCUICNormalComparisonEquivalence.v, PCUICNormalAppInjectivity.v,
+PCUICNormalStructuralComplete.v, PCUICErasureNormalDeterminism.v,
+PCUICComputationalNormalComparison.v, PCUICNormalComparisonInduction.v,
+PCUICNormalComparisonSteps.v [checked by grep, 25 call sites outside
+PCUICNormalSoundVariance.v]; in the checkers, the roots listed in 188.12
+(c): `PCUICSafeConversion.isconv_template_iff` and the checker roots
+built on `erasure_coherence` [not rechecked].
+
+STOP. Under N2 the premise sat on the relaxed soundness only. Under N1
+the exact soundness IS the only soundness, so `HeaderMoveOpposite Σ`
+reaches the same roots as `UpInjectivity Σ`: they would carry a sixth
+hypothesis. By the instruction for this note this is reported and not
+applied. Ways out, for a ruling:
+(R1) accept `HeaderMoveOpposite Σ` on the roots as a named open
+     obligation next to `UpInjectivity Σ`;
+(R2) prove the opposite case first. Two routes are on paper: the header
+     above both (188.11 (a), (b), (c): typing of the node at the join
+     instance, of the branches at the upper header, upward transport of
+     the contexts) and the header below both (188.12 (a3): needs a
+     common lower type for each pair of sort arguments).
+     `UpInjectivity` gives the chains to and from a third header
+     (189.5), it builds neither header;
+(R3) exclude the opposite pairs by typing, for instance a premise on
+     `type_Case` or on the declaration that makes one of the two images
+     typed. Not examined; it would change a rule, so it is a decision
+     for the user.
+I recommend R2 through the lower header before any implementation of
+190.1, since R1 leaves the exact soundness, hence every checker root,
+conditional on an unproved statement.
+
+### 190.7 Order of work once 190.6 is ruled
+
+1. The file split of 189.6 (mechanical, about 4000 lines moved).
+2. O2 of 188.3: a telescope of Chain related entries is a
+   `normal_ctx_bridge`.
+3. 190.1 in the two rule sets, with determinism and the certificate
+   translation.
+4. 190.2 and the completeness steps of 190.4.
+5. `case_cov_comparison_sound` and the soundness theorems with `hUp`
+   (and whatever 190.6 rules).
+6. Erasure (190.5), when the branch builds that far.
