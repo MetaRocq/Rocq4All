@@ -19533,6 +19533,15 @@ Ruling (user, 2026-11-17): "ok, prove the key lemma first"
 The key lemma is O1 of 188.3. Result in 188.9. The rest of this note is
 not ruled.
 
+Ruling (user, 2026-11-17): "go with option 1"
+N1 against N2 of 188.3: RULED: N2. Go to N2 now: accept that root
+statements written with `normal_form_eqb` change text; wire the proved
+cases of the header move into the parametrized soundness; the
+opposite-direction case stays a named open obligation until we know
+whether N2 needs it. Nothing else in this note is ruled by this line. The
+weak clause of 188.1 is the working design by coordinator decision, not
+individually ruled. Step 0 of that work is 188.12, which ends on a STOP.
+
 Direction (user, 2026-11-17): "maybe it is the invariant on neutral
 comparison that needs to be weaken", then "ok go ahead". Design pass only:
 no `.v` file changed, nothing built. Phase 1 (`conv_up_Ind`) and phase 2
@@ -20305,3 +20314,258 @@ Estimated at 800 lines or more; not started. The uses of the header move
 in N2 of note 188 that compare a match against the match the selection
 moved are of the directed kind when one header is the image of the
 other; whether the opposite case arises there has not been checked.
+
+### 188.12 Step 0 of N2: the opposite case arises, the sized induction has a gap, no root text changes (STOP, to review, 2026-11-17)
+
+Written before any code, after the ruling "go with option 1" (N2). No
+`.v` file changed, nothing built. Tags as in the head of this note, on
+`cumulative-phase2-wip` at 44707c2ea. This step ends on a STOP: see
+"Verdict" at the end. Step 1 was not started.
+
+(a) Does the opposite-direction case arise in `hCovCase`? Yes.
+
+What `hCovCase` (PCUICNormalSoundVariance.v 68) hands over [checked]:
+two stuck matches certified by `deep_neutral` in two contexts `Γ`, `Δ`
+joined by a `normal_ctx_bridge`, at two types `A`, `B`, with
+`nf_eqb_gen cvs` true on their forms, and the soundness of the children
+(parameters, predicate context, return, branches, scrutinee). At a
+selected block the comparison (PCUICNormalForms.v 373) skips the
+instance, the parameters, the predicate context and the branch contexts.
+So nothing in the hypotheses relates the two headers; whatever relates
+them has to come from typing: each certificate (`dn_neutral_case`,
+PCUICDeepNormal.v 637) has the exact premise
+`normal_form_eqb Σ nI nTc = true` between the form of its header node
+and the form of the type of its scrutinee, and the two scrutinees
+convert by the induction hypothesis.
+
+At a block with `ind_var = Some v`, the form of a node is
+`nfIndV i sort (masked_instance v u) (el_args u tel nargs)`
+(`dn_type_indV`): the Irrelevant positions of the instance are masked
+and a sort argument is recorded under `nfEl`, compared by `el_gen`, that
+is up to lifts [checked on the rule and on `nf_eqb_gen` line 432]. So
+the premise `nI = nTc` leaves each header free, against the type of its
+scrutinee, at every Irrelevant position and by a lift at the matching
+sort arguments [reasoned].
+
+What the proved header moves take [checked on PCUICHeaderMove.v 564,
+1142]: `cmp_universe_instance_variance (eq_universe Σ) v u u'`, which is
+equality at Invariant AND Covariant positions and `True` at Irrelevant
+ones (PCUICEquality.v 35), plus the typing of ONE of
+`tInd u' (ind_up_args u u' args)` (up) or
+`tInd u (ind_up_args u' u args')` (down). `ind_up_args` inserts `tUp s s'`
+at every sort entry, so that typing says: at every sort entry the level
+of one header is below the level of the other, all entries in the same
+direction.
+
+The pair of 188.2 is an instance where neither holds [reasoned]: block
+`B@{i k} (A : Type@{i}) (C : Type@{k}) : Set`, both positions
+Irrelevant, `x : B@{i1,k1} A C`, `i1 < i2`, `k1 < k2`, matches at
+headers `([i1,k2],[A, tUp C])` and `([i2,k1],[tUp A, C])` over the same
+`x`. Both are typed (their header nodes convert to the type of `x` by
+the variance rule on nodes), both have certificates (each header form
+equals the form of the type of `x`), and their relaxed forms are equal
+(same scrutinee, the return and branches do not mention the header).
+`tInd [i2,k1] (ind_up_args [i1,k2] [i2,k1] [A, tUp C])` contains
+`tUp k2 k1 (tUp C)`, ill typed since `k1 < k2`; the other direction
+fails on `i`. So `header_move_up`, `header_move_down` and
+`header_move_eq` (which needs `ind_var = None`) all fail to apply, and
+`hCovCase` must still conclude that the two matches convert.
+
+Three further facts found while checking this.
+
+(a1) When `ind_cov = Some v` and `ind_var = None`, a neutral scrutinee
+has one type up to conversion, the two headers convert as nodes without
+the variance rule, and `header_move_eq_scrutinee` covers the case
+[reasoned]. The trouble is confined to `ind_var = Some v`.
+
+(a2) The split "up, down, or neither" is not decidable inside the
+proof: it is the typability of a node. A named obligation therefore
+cannot be stated as "the case where neither direction holds". The form
+that typechecks is a premise giving, for every pair, either a direction
+or the conclusion:
+
+```coq
+Definition HeaderMoveOpposite (Σ : global_env_ext) : Type :=
+  forall Γ ci p p' c c' brs brs' T mdecl idecl v typs,
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+    ind_var ci.(ci_ind) mdecl idecl = Some v ->
+    Σ ;;; Γ |- tCase ci p c brs : T ->
+    Σ ;;; Γ |- tCase ci p' c' brs' : T ->
+    (forall A, Σ ;;; Γ |- c : A -> convSpec0 typing Σ Γ c c' A) ->
+    cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst) ->
+    eq_sort Σ p.(psort) p'.(psort) ->
+    eq_context_upto_names p.(pcontext) p'.(pcontext) ->
+    convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p)
+      p.(preturn) p'.(preturn) (tSort p.(psort)) ->
+    conv_branches (convSpec0 typing Σ) Γ p brs brs' typs ->
+    (∑ s, Σ ;;; Γ |- tInd ci.(ci_ind) p'.(puinst)
+        (ind_up_args mdecl idecl p.(puinst) p'.(puinst)
+          (p.(pparams) ++ p.(pindices))) : tSort s)
+    + (∑ s, Σ ;;; Γ |- tInd ci.(ci_ind) p.(puinst)
+        (ind_up_args mdecl idecl p'.(puinst) p.(puinst)
+          (p'.(pparams) ++ p'.(pindices))) : tSort s)
+    + convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c' brs') T.
+```
+
+This is the proposed name and text of the obligation; it is not in any
+file. With it, `hCovCase` is discharged by a case analysis on the sum
+and the three `_scrutinee` theorems. It is an assumption of the kind of
+`DeclarativeComparisonInjectivity`, and would be stated once in the
+shared statements file.
+
+(a3) A possible proof of the opposite case that avoids the upward
+construction of 188.11: go through a header BELOW both (in the example
+the header `([i1,k1],[A,C])`), since the existing machinery builds
+matches downward (`case_push_typed`, `case_down_*`) and the two moves
+from the lower header are upward ones. What is missing is the existence
+of the lower header: for each sort argument pair `A1 : Type@{i1}`,
+`A2 : Type@{i2}` related by a chain, a common base `A0 : Type@{j}` with
+`j` below both and `tUp A0` convertible to each, and one instance
+serving all entries. `DeepTypeElUpperAt` gives a common lower SORT, not
+a common lower type. Not attempted; [reasoned] only.
+
+Which roots inherit `HeaderMoveOpposite`: every root that reaches the
+relaxed soundness, see (c).
+
+(b) Where the discharge of `hCovCase` lives. The sized induction on
+`nf_size` does not typecheck as it stands.
+
+The discharge itself can sit in a new file after PCUICHeaderMove.v, in
+a section with `hComp`, as 186.15 ruled. The cycle is one level up and
+is forced by the weak clause, not by the discharge [checked on the
+texts named]:
+
+1. With the clause of 188.1, `joint_comparison_induction`
+   (PCUICNormalComparisonInduction.v 3686) cannot keep concluding
+   `normal_form_eqb`: at a stuck match of a selected block `dna_case`
+   no longer gives equal instances and parameters. Its three components
+   (`type_comparison_below`, `term_comparison_below`,
+   `neutral_comparison_below`, PCUICNormalComparisonSteps.v 33 to 52)
+   and `DeepNormalComparisonComplete` must conclude the relaxed
+   comparison.
+2. `ind_args_chain_eqb` (PCUICCovariantPush.v 1912) is that induction
+   applied to node arguments, so it then concludes the relaxed
+   comparison of `el_args`.
+3. Its partner `ind_nodes_chain_of_eqb` (PCUICCovariantPush.v 1943)
+   turns equal forms into a `Chain` of nodes by
+   `normal_derivation_comparison_sound_full`. Fed relaxed equality it
+   needs the RELAXED soundness, that is `hCovCase`.
+4. `hCovCase` is discharged by the header moves, which use
+   `case_push_typed`, `case_down_chain`, `ind_up_irr_chain`,
+   `upI_upI_typed`, `ind_chain_replace_indices`, all of which call the
+   pair of points 2 and 3 (seven call sites in PCUICCovariantPush.v, two
+   in PCUICCovariantCasePush.v).
+
+Option 2 of 186.13 closes such a cycle by one induction on `nf_size`
+carrying completeness and soundness below a bound. That works for the
+completeness step at a match: the node arguments it compares are the
+parameters and indices of the two headers, whose forms are components
+of the two `nfCase` forms. It does not work for the soundness step: the
+calls of point 4 are made on forms produced on the spot by
+`comparison_ind_args_normalization` from `hNorm`, for nodes the proof
+builds itself: upward images `ind_up_args u u' B`, nodes in predicate
+and branch contexts rebuilt by `ind_walk_retype`, field types of
+constructors instantiated at the parameters (PCUICCovariantPush.v 2061
+to 2064, PCUICCovariantCasePush.v 804 to 805) [checked]. These forms
+are not components of the form of the match and nothing bounds their
+`nf_size` by it: a field type of the declaration may itself contain a
+stuck match at an earlier selected block. So the induction hypothesis
+at size below the match does not reach them, and the induction of
+option 2 on `nf_size` is not well founded as described. I found no
+other measure; candidates (not examined): the nesting depth of selected
+`nfCase` nodes paired with the position of the block in the
+environment; or removing the normal forms from points 2 and 3
+altogether by a direct proof that `ind_args_chain` gives a `Chain` of
+nodes (188.10 did this for the upward image only, and lists the four
+lemmas where it failed).
+
+The orderings that do typecheck today both add a hypothesis:
+
+- thread the relaxed soundness (or `hCovCase` itself) as a section
+  hypothesis through PCUICCovariantPush.v, PCUICCovariantCasePush.v,
+  PCUICHeaderMove.v and every consumer; it is then never discharged,
+  since its discharge would need itself;
+- or keep the exact `joint_comparison_induction`, which the clause of
+  188.1 makes unprovable.
+
+Statement changes N2 would make in pcuic, old to new, where
+`cvΣ := cov_select_of Σ` selects the Relevant blocks with
+`ind_cov = Some _` (to be defined; `hcvRel` forces Relevant):
+
+- `DeepNormalComparisonComplete`, `type_comparison_below`,
+  `term_comparison_below`, `neutral_comparison_below`,
+  `neutral_declarative_comparison_from_children`,
+  `neutral_universe_comparison_from_children`: conclusion
+  `normal_form_eqb Σ n m = true` becomes `nf_eqb_gen cvΣ Σ n m = true`.
+- `ind_args_chain_eqb`: conclusion
+  `normal_form_eqb Σ (el_args u tel n) (el_args u' tel m) = true`
+  becomes `nf_eqb_gen cvΣ Σ (el_args ..) (el_args ..) = true`.
+- `ind_nodes_chain_of_eqb`: the same change in its last premise, and
+  its proof moves from `normal_derivation_comparison_sound_full` to
+  `normal_derivation_comparison_sound_full_gen` at `cvΣ`: this is the
+  step that needs `hCovCase`.
+- `chain_predicate`, `dna_case`: 188.1.
+- the clauses of `erasure_property`: 186.14.
+
+(c) Root statements whose TEXT changes under N2: none of the 69.
+
+[checked] A scan of the statement text of the 69 names of `cmpst.py`
+(reference 16f845fa2; the script reports `compared 69 diff/notfound 0`
+at 44707c2ea) for `normal_form_eqb`, `nf_eqb_gen`, `normal_type_el_eqb`,
+`el_gen`, `DeepNormalComparisonComplete`, `erasure_property`,
+`chain_predicate`: no root mentions any of them. Three texts mention
+related names and keep their text: `DeclarativeNeutralInjectivity`
+(through `declarative_neutral_agree`, whose constructor `dna_case`
+changes: the assumption becomes weaker at selected blocks),
+`DeclarativeComparisonInjectivity` (through the former) and
+`DeepNormalizationIn` (through `deep_normal`, unchanged).
+
+So N2 changes no root text. It changes the MEANING of roots through
+definitions they unfold, in two ways:
+
+- the two assumptions above get weaker, which is the intent;
+- the checkers that decide by `normal_form_eqb` must decide by the
+  relaxed comparison, or they stop being complete. First instance
+  [checked]: `compare_normalizations`
+  (safechecker/theories/template-typechecker/PCUICSafeConversion.v 105)
+  is `normal_form_eqb Σ` on the two forms, and the root
+  `PCUICSafeConversion.isconv_template_iff` states its answer equivalent
+  to conversion. The same holds for the verdict lemmas of the Template
+  split checker (`template_type_forms_verdict`,
+  TemplateConversionComparisonRanks.v 62) and for the almost untyped
+  and nested checkers; 30 files of safechecker mention the comparison.
+
+Which roots would inherit a hypothesis [first one checked, the rest
+reasoned from 186.14 and 188.4]: every root whose soundness direction
+goes through the relaxed soundness. That is
+`PCUICSafeConversion.isconv_template_iff`, and by 186.14 point (1)
+(`erasure_coherence`, used by TemplateConversionVerdicts.v,
+PCUICRaiseConversion.v, PCUICNestedPositivityAbstraction.v) the checker
+roots built on them: the `UntypedConversionSoundness`,
+`UntypedLazyDeltaSoundness`, `UntypedLocalSoundness`,
+`TemplateConversionSplitTotality`, `TemplateDirectKernel*`,
+`TemplateNestedKernel*` and roundtrip families. The two pcuic roots
+`conv_complete` and `typing_complete` do not use the comparison.
+
+Verdict: STOP. N2 as ruled gives each of those roots two new
+hypotheses, as far as is known today:
+
+1. `HeaderMoveOpposite Σ` of (a2), unless the opposite case is proved
+   (188.11 route, 800 lines or more, or the lower header route of (a3));
+2. the relaxed soundness itself (or `hCovCase`), by (b), unless a well
+   founded measure for the joint induction is found or points 2 and 3
+   of (b) are freed from normal forms.
+
+The second is the heavier one: it is not a missing case but a missing
+induction principle. Per the instruction for this step, no root was
+restated and step 1 was not started.
+
+Questions for the user.
+(1) Is a root allowed to carry `HeaderMoveOpposite Σ` while the opposite
+    case is open, or must the opposite case be proved first?
+(2) For the cycle of (b): look for a measure, or first try to prove
+    "`ind_args_chain` gives a `Chain` of nodes" without normal forms, so
+    that the header moves stop depending on the joint induction?
+(3) Or go back to N1 with the weak forms, knowing 188.10 says its cycle
+    remains as well?
