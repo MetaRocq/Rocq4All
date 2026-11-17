@@ -21876,3 +21876,125 @@ not derived here from `cmp_universe_instance_cov`; at a join it is to
 come from `leq_sort_join_l` (note 191.2). The lemma named
 `ind_up_args_typed` in PCUICCovariantCasePush.v is the older seeded
 one and is unchanged.
+
+
+## 193. The header move without a direction is proved (decided, to review, 2026-11-17)
+
+File: pcuic/theories/Conversion/PCUICHeaderMoveJoin.v (new, registered
+after PCUICHeaderMoveUp.v). Section hypotheses: `wfΣ : wf Σ`,
+`hNorm : DeepNormalizationIn Σ`, `hInj : DeepTypeCtorInjStatement Σ`,
+`hUp : UpInjectivity Σ`. No completeness hypothesis. No existing
+statement, rule, assumption or definition was changed.
+`Print Assumptions` on `header_move`, `header_move_scrutinee`,
+`header_move_any`, `header_move_any_scrutinee` and `case_up_typed`
+lists only the primitive axioms (PrimInt63, PrimFloat, PrimString and
+their specification axioms).
+
+### 193.1 Statements proved
+
+    Theorem header_move {Γ ci p p' c brs brs' T mdecl idecl v typs} :
+      declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+      ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+      ind_var ci.(ci_ind) mdecl idecl = Some v ->
+      Σ ;;; Γ |- tCase ci p c brs : T ->
+      Σ ;;; Γ |- tCase ci p' c brs' : T ->
+      cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst) ->
+      eq_sort Σ p.(psort) p'.(psort) ->
+      eq_context_upto_names p.(pcontext) p'.(pcontext) ->
+      convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p)
+        p.(preturn) p'.(preturn) (tSort p.(psort)) ->
+      conv_branches (convSpec0 typing Σ) Γ p brs brs' typs ->
+      convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c brs') T.
+
+This is the text of 191.3, unchanged. Variants:
+
+- `header_move_scrutinee`: the right match is on `c'`, with the extra
+  hypothesis `forall A, Σ ;;; Γ |- c : A -> convSpec0 typing Σ Γ c c' A`.
+- `header_move_any`: `ind_cov` and `ind_var` and the variance agreement
+  are replaced by the single hypothesis
+  `forall v, ind_var ci.(ci_ind) mdecl idecl = Some v ->
+     (ind_cov ci.(ci_ind) mdecl idecl = Some v) ×
+     cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst)`;
+  when `ind_var` is `None` it is `header_move_eq`.
+- `header_move_any_scrutinee`: both.
+
+### 193.2 The third match
+
+    Definition case_up_predicate mdecl idecl u' p :=
+      {| pparams := ind_up_pars mdecl idecl p.(puinst) u' p.(pparams);
+         pindices := p.(pindices); psort := p.(psort); puinst := u';
+         pcontext := p.(pcontext); preturn := p.(preturn) |}.
+
+    Theorem case_up_typed {Γ ci p c brs T mdecl idecl v u' s'} :
+      declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+      ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+      ind_var ci.(ci_ind) mdecl idecl = Some v ->
+      Σ ;;; Γ |- tCase ci p c brs : T ->
+      cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) u' ->
+      Σ ;;; Γ |- tInd ci.(ci_ind) u'
+        (ind_up_args mdecl idecl p.(puinst) u' (p.(pparams) ++ p.(pindices))) : tSort s' ->
+      Σ ;;; Γ |- tCase ci (case_up_predicate mdecl idecl u' p) c brs : T.
+
+The scrutinee, predicate context, return type and branches are those
+of the original match. It holds for any upper instance `u'` whose image
+node is typed, not only for a join. `header_move` uses it at
+`J = join_instance p.(puinst) p'.(puinst)`: the left match is
+convertible to the third one by `header_move_up_up` (return and
+branches compared reflexively) and the third one to the right match by
+`header_move_down_up`.
+
+### 193.3 Piece (a'): the join
+
+`ind_up_args_typed_join_l` and `_join_r` discharge the hypothesis
+`forall l, leq_sort Σ l@[u] l@[u']` of `ind_up_args_typed_seedless` at
+the join. Finding: the hypothesis holds at the join for EVERY sort `l`
+(`leq_sort_join_l`, `leq_sort_join_r` need only that the two instances
+have the same length, which follows from their consistency), so no
+weakened variant reading only the sorts of the declared telescope was
+needed. `join_variance_l`, `join_variance_r`: from
+`cmp_universe_instance_variance (eq_universe Σ) v u u2` the same holds
+between `u` and the join and between `u2` and the join. Consistency of
+the join is `consistent_instance_ext_join` (note 124).
+
+### 193.4 Supporting lemmas
+
+- `ids_sub Γ Φ Π`, `ids_move_typing`, `ids_move_conv`: a judgment in
+  `Γ ,,, Φ` holds in `Γ ,,, Π` when the variables of `Π` are typed
+  along `Φ` (weakening, then the identity substitution). `pred_ctx_ids`
+  gives it for a predicate context.
+- `up_node_down`: in any extension `Δ` and for any index tail `X`, if
+  the upper node `tInd u' (lift (ind_up_pars pars) ++ X)` has typed
+  arguments, the lower node `tInd u (lift pars ++ X)` has typed
+  arguments and the two nodes are Chain related. `up_ctx_rel_down` is
+  its use for the scrutinee variable.
+- `case_up_predicate_typed`: side conditions, predicate context, return
+  type and scrutinee of the third match.
+- `case_up_branch_typed`: a branch is typed, unchanged, in the branch
+  context of the third match. The upper constructor over the variables
+  of that context is typed at the lower node by the chain and is
+  convertible there to the lower constructor over the same fields
+  (`ctor_node_align`); the lower branch instantiated at these variables
+  is the branch itself.
+- `branch_conv_subst`: `case_down_branch_conv` of PCUICHeaderMove.v for
+  an arbitrary list of fields (same proof); `case_up_branch_conv` moves
+  a conversion from a branch context of the left match to the branch
+  context of the third match.
+- `case_type_beta_std`, `All2i_nth_both`, `All3_refl_left`,
+  `All3_impl_nth`: bookkeeping.
+
+### 193.5 To review
+
+- `header_move` asks both `ind_cov = Some v` and `ind_var = Some v`.
+  A block that is movable with a variance but not covariant
+  (`ind_var = Some v`, `ind_cov = None`) is not covered by any of the
+  theorems here; `header_move_any` asks `ind_cov = Some v` whenever
+  `ind_var = Some v`. Whether such a block exists (the two predicates
+  `ind_movable` and `ind_cov_movable` differ) was not examined.
+- `branch_conv_subst` duplicates the proof of `case_down_branch_conv`
+  because the existing statement fixes the fields to
+  `ctor_up_fields`; the existing lemma could be derived from the new
+  one if the file order is rearranged.
+- The consumer of `header_move` (`case_cov_comparison_sound`, step (4)
+  of 190.3) does not exist yet. With `header_move`,
+  `HeaderMoveOpposite Σ` (190.6) is not needed. Note 191.3 and 191.4
+  are superseded by this note.
