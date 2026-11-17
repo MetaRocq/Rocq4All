@@ -20569,3 +20569,268 @@ Questions for the user.
     that the header moves stop depending on the joint induction?
 (3) Or go back to N1 with the weak forms, knowing 188.10 says its cycle
     remains as well?
+
+## 189. Injectivity of the universe lift as a fifth assumption (decided, to review, 2026-11-17)
+
+USER RULING (2026-11-17): asked "why don't we assume injectivity of tUp?",
+then: "go, a fifth assumption is acceptable if step 4 fails". The ruling
+covers: adding an open assumption `UpInjectivity` on the roots is acceptable
+if it cannot be derived from the existing assumptions without completeness.
+
+Nothing existing was changed in this work: three new files, no statement,
+rule or definition edited. `UpInjectivity` is a `Definition` (a statement),
+not an axiom, and it is threaded through no root yet.
+
+Files: `pcuic/theories/Conversion/PCUICUpInjectivityStatement.v` (the
+statement), `PCUICUpInjectivity.v` (189.1 equivalence, 189.2),
+`PCUICUpInjectivityPush.v` (189.3 twins). Commits `a7ae97f5c`, `a8ce8186a`,
+`b80c204c9`.
+
+### 189.1 The statement and its consistency check (decided, to review, 2026-11-17)
+
+    Definition UpInjectivity {cf : checker_flags} {gc : GuardChecker}
+        (Σ : global_env_ext) : Type :=
+      forall Γ A B s s',
+        typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s) ->
+        wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
+        convSpec0 typing Σ Γ (tUp s s' A) (tUp s s' B) (tSort s') ->
+        convSpec0 typing Σ Γ A B (tSort s).
+
+Where it lives. The task asked for "the shared statements file". There is no
+such file on this branch: `DeepNormalizationIn` is in
+`PCUICNormalCertificate.v`, `DeepTypeCtorInjStatement` and
+`DeclarativeNeutralInjectivity` in `PCUICNormalInjectivity.v`,
+`DeclarativeComparisonInjectivity` in `PCUICNormalComparisonInduction.v`.
+Adding the definition to `PCUICNormalInjectivity.v` would have forced a
+rebuild of about 45 files, so it has its own small file, placed right after
+`PCUICNormalInjectivity.v`, importing only the typing and the conversion
+rules. A later shared statements file can import or absorb it.
+
+Consistency, checked by reading the rules (reasoned, not a model): no
+counterexample found.
+
+- `s = s'`: `conv_up_refl` removes both lifts, the statement is trivial.
+- Propositional sorts: no rule identifies two types under a lift that it
+  does not identify below; `conv_up_refl` only removes a lift between equal
+  sorts.
+- Stuck lifts: `dtca_Up` of `DeepTypeCtorInjStatement` already gives the
+  codes convertible at the source sort. `UpInjectivity` is its extension
+  from weak head normal lifts to all lifts.
+- Products: `conv_up_Prod` and `conv_up_dom` move a lift to the codomain or
+  the domain. They do identify, for instance, `Π A B` and
+  `Π A (tUp sB sB' B)` when both have the same product sort, but these two
+  are then convertible at that sort without the outer lift (`conv_up_Prod`
+  at the product sort, then `conv_up_refl`). So no pair is separated.
+- Nodes of a movable block with variance: the case the task pointed at.
+  `conv_up_Ind` gives `tUp (I@{u1} a1) ≡ I@{u'} a'` and
+  `tUp (I@{u2} a2) ≡ I@{u'} a'` with `u1`, `u2` both related to `u'` by
+  variance, so the two lifts are convertible. With both nodes typed at the
+  SAME sort `s`, they are also convertible at `s`: by `conv_Ind_irr_upper`
+  at `U := s` (both lifts become identities by `conv_up_refl`), provided the
+  raised arguments convert at the join instance, which is the statement
+  itself one level down on the arguments. So the block case reduces to the
+  statement on smaller types, it does not refute it. This is the content of
+  189.2.
+
+Form chosen: the `tUp` form above, as asked. Two alternatives were weighed.
+
+- Chain form: "a `Chain` between two types typed at the same sort `s` gives
+  a conversion at `s`". It is EQUIVALENT to the `tUp` form, and both
+  directions are proved: `up_injectivity_of_chain_collapse` (chain form
+  implies `UpInjectivity`, by `chain_raise`, `chain_cons`, `chain_lower`)
+  and `chain_conv_same_sort` (from `UpInjectivity`). The `tUp` form is kept
+  because it mentions only the conversion rules, not the chain relation.
+- A `tUpA` variant: not needed. Two `tUpA` lifts are compared by eta and
+  `conv_upA_beta`, which reduces to `tUp` under one binder
+  (`upA_pair_conv`).
+
+What `PCUICChainCollapse.v` already proves (hypotheses `wfΣ`, `hNorm`,
+`hInj` only, no `hComp`): `chain_core_collapse` gives a conversion at the
+sort for weak head normal ends that are neutral, sorts or nodes of a block
+without variance; `chain_product_collapse` returns chains between domains
+and codomains; `chain_ind_collapse` returns, at a block with variance, only
+`ind_args_chain`. None of them recurses. So `UpInjectivity` is NOT already
+derivable from that file: the product case and the variance node case are
+missing, and both need a recursion on the type (189.4).
+
+### 189.2 The chain between two nodes (decided, to review, 2026-11-17)
+
+In `PCUICUpInjectivity.v`, section hypotheses `wfΣ`, `hNorm`
+(`DeepNormalizationIn`), `hInj` (`DeepTypeCtorInjStatement`), then
+`hUp : UpInjectivity Σ`. No `hComp`.
+
+Without `hUp`:
+
+- `chain_up_bound`: a chain between `X : tSort sX` and `Z : tSort sZ` gives
+  SOME well formed `W` above both with
+  `tUp sX W X ≡ tUp sZ W Z : tSort W`. No injectivity is needed for this.
+- `up_injectivity_of_chain_collapse`.
+
+With `hUp`:
+
+- `chain_up_join`: the same conversion at ANY well formed `J` above `sX`
+  and `sZ`. This is exactly the lowering that 188.10 named as the
+  obstruction.
+- `chain_conv_same_sort`.
+- `upA_pair_conv`, `args_chain_raise_conv` (the walk over the telescope:
+  the raised argument lists convert entry by entry).
+- The result:
+
+      Theorem ind_nodes_chain_up {Γ i mdecl idecl v u u' args args' s s'} :
+        declared_inductive Σ i mdecl idecl ->
+        ind_var i mdecl idecl = Some v ->
+        cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+        Σ ;;; Γ |- tInd i u args : tSort s ->
+        Σ ;;; Γ |- tInd i u' args' : tSort s' ->
+        ind_args_chain Σ Γ mdecl idecl u u' args args' ->
+        (forall na so X, wf_local Σ (Γ ,, vass na so X) ->
+           ind_args_chain Σ (Γ ,, vass na so X) mdecl idecl u u'
+             (map (lift0 1) args) (map (lift0 1) args')) ->
+        Chain Σ Γ (tInd i u args) (tInd i u' args').
+
+The last hypothesis is the extra statement arity entries need: the argument
+chain in every extension of the context by one variable. The reason is that
+`entry_chain` at an arity entry speaks of applications to a term of the
+fixed context, while comparing two `tUpA` lifts goes under a binder. It is
+the same hypothesis `ind_args_chain_eqb` already takes, so every existing
+call site has it at hand.
+
+The case where the instances are related by covariance only (`ind_cov`,
+not `cmp_universe_instance_variance`) is different and is NOT covered: two
+nodes at instances `u ≤ u'` at a covariant position are not related by a
+chain at all (the coercion `tUpI` is not a lift). The theorem is used at
+instances that agree by variance, which is what `conv_Ind_irr_upper` asks.
+
+Dependencies to know for 189.3: the file imports `PCUICNormalSound`
+(`conv_ctx_inst_of_pairs_plain`, `chain_weakening_0`, `conversion_retype`),
+`PCUICComputationalNormalSound` (`annotated_ind_node_sort`) and
+`PCUICCovariantPush` (`weaken_tInd`). These are general lemmas that happen
+to live in the soundness files. Whether they depend on the soundness
+theorem itself was not checked.
+
+### 189.3 The inventory of `hComp` on the path to the header moves (decided, to review, 2026-11-17)
+
+Every use of `hComp` in `PCUICCovariantPush.v` and
+`PCUICCovariantCasePush.v` is a call to `ind_args_chain_eqb` (the only
+caller of `joint_comparison_induction` there), followed by
+`ind_nodes_chain_of_eqb`. There are 10 such calls in 5 lemmas; the other
+lemmas only pass `hComp` along.
+
+| Lemma | calls | Status under `UpInjectivity` |
+|---|---|---|
+| `upI_refl_typed` (and `_iota`) | 1 | DONE: twin `upI_refl_typed_up`, by `ind_up_nodes_chain`; needs neither `hComp` nor `hUp` |
+| `case_down_chain` | 1 | DONE: twin `case_down_chain_up`, last step is `ind_nodes_chain_up` |
+| `ind_chain_replace_indices` | 1 | DONE: twin `ind_chain_replace_indices_up`, same |
+| `ind_up_irr_chain` | 3 | NOT done: needs symmetry of the argument chain, see below |
+| `upI_upI_typed` | 4 | NOT done: same reason |
+| `construct_push_typed` | 0 (calls `ind_up_irr_chain`) | follows once `ind_up_irr_chain` has a twin; copy of about 170 lines |
+| `case_down_return_typed_full` | 0 (calls `case_down_chain`) | mechanical twin over `case_down_chain_up`, not written |
+| `upI_ctor_to_match` | 0 (calls `ind_chain_replace_indices`, `construct_push_typed`) | waits for `construct_push_typed` |
+| `case_down_branch_typed` | 0 (calls `upI_ctor_to_match`, `case_down_return_typed_full`) | waits |
+| `case_push_typed` | 0 (calls the three above) | waits |
+| `PCUICHeaderMove.v` | 7 call sites (`upI_refl_typed` 3, `case_push_typed` 1, `upI_ctor_to_match` 2, `case_down_chain` 1) | port of the file with `hComp` replaced by `hUp` |
+
+The missing piece for `ind_up_irr_chain` and `upI_upI_typed`. Both combine
+several argument chains through normal forms, and use that equality of
+normal forms is symmetric: `ind_up_irr_chain` goes from the upward image of
+`P` back to `P`, then to `A`, then to the upward image of `A`. With chains
+of arguments the first step needs
+
+    args_chain Σ Γ u u' s s' tel args args' ->
+    args_chain Σ Γ u' u s' s tel args' args
+
+and `args_chain` is not symmetric as stated: its sort entry reads
+"if `a` is typed at a sort then there is a chain from `a` to `a'`", so the
+reverse direction needs the typing of the left argument, and its arity entry
+needs the application to be typed at the other annotations, which asks to
+retype the variable along the chain between the two domains
+(`chain_retype`). The lemma to write is therefore symmetry under
+`movable_tel` and the typing (`ctx_inst`) of BOTH argument lists; it is a
+walk of the same shape as `args_chain_raise_conv`, estimated 150 to 200
+lines. It was not written in this session (not short). Once it is there,
+`ind_up_irr_chain` becomes `args_chain_trans` three times then
+`ind_nodes_chain_up` at the instances `u' u'`, and `upI_upI_typed` the
+same with four links.
+
+Count and plan to make the header moves free of `hComp`:
+
+1. `args_chain_sym` (new, 150 to 200 lines).
+2. Twins of `ind_up_irr_chain`, `upI_upI_typed` (short once 1 is there),
+   `construct_push_typed` (copy, 170 lines), `case_down_return_typed_full`,
+   `upI_ctor_to_match`, `case_down_branch_typed`, `case_push_typed`
+   (copies, about 450 lines together, only the calls change).
+3. Port of `PCUICHeaderMove.v` (about 1100 lines, 7 call sites change).
+
+No obstruction is known on this path: after step 1 everything is a change
+of the lemma called. So under `UpInjectivity` the header moves can be made
+free of `hComp`, hence free of `joint_comparison_induction`. This is
+reasoned from the inventory; only the three twins marked DONE are compiled.
+
+### 189.4 Derivability from the existing assumptions (open)
+
+Not derived. `UpInjectivity` stays the fifth open assumption, as a
+`Definition` to be passed as an explicit argument like the four others. It
+is threaded through no root in this session.
+
+What was established. By 189.1 it is equivalent to the collapse of a chain
+at equal sorts, and case by case nothing blocks:
+
+- weak head normal ends that are neutral, sorts, or nodes of a block
+  without variance: `chain_core_collapse`, no recursion;
+- stuck lifts: `dtca_Up`;
+- products: `chain_product_collapse` gives chains between the domains and
+  between the codomains; with the statement for those,
+  `conv_up_dom`, `conv_up_Prod` and `conv_Prod` rebuild the conversion;
+- nodes of a block with variance: 189.2, which uses the statement on the
+  sort entries and, under one binder, on the arity entries.
+
+Term arguments need no recursion (the other entries of `args_chain` are
+already conversions), and neutral types are closed by `dtca_ne`. So the
+derivation would not need the comparison of terms, hence not `hComp`: only
+`DeepNormalizationIn` and `DeepTypeCtorInjStatement`.
+
+The obstruction is the recursion, not a case. The product case and the node
+case hand back chains between COMPONENTS (domain, codomain in the extended
+context, arguments, an argument applied to a fresh variable), which are not
+subterms of a weak head normal form of a common shape that could carry a
+structural induction on syntax: each must be weak head normalised again.
+The only well founded measure at hand is the size of the deep normal form
+given by `DeepNormalizationIn`. A proof needs:
+
+(a) the statement closed under lifts, for instance: for all `B`, `J ≤ W`,
+    `tUp sA W A ≡ tUp sB W B` at `W` implies the same at `J`;
+(b) an induction on the size of the normal form of `A` restricted to types,
+    with the facts that the normal forms of the domain, of the codomain
+    under its binder, of each sort argument, and of an arity argument
+    applied to a variable are smaller. The last one depends on normal forms
+    of functions being eta long, which was not checked.
+
+This is the type fragment of `joint_comparison_induction`
+(`PCUICNormalComparisonInduction.v`, 3794 lines for the joint statement).
+Estimated 600 to 1000 lines; not attempted beyond this analysis, so the
+claim "derivable" is a conjecture and (b) is its risk.
+
+### 189.5 What this changes for N1, N2 and the opposite header (to review, 2026-11-17)
+
+- The cycle of 186.13 and 188.10 had the header move depend on `hComp` and
+  on `joint_comparison_induction`, which come after soundness. Under
+  `UpInjectivity` and the plan of 189.3 that dependency goes away. This
+  removes the cycle for N1 as far as completeness is concerned.
+- One point remains to check before calling the cycle gone: the header
+  moves would be called INSIDE the soundness of normal forms, and the new
+  lemmas import a few general lemmas from `PCUICNormalSound.v` and
+  `PCUICComputationalNormalSound.v` (189.2). They must be moved before the
+  soundness theorem, or shown not to use it. Not verified.
+- N2 (188.12): its gap was the sized induction, where the relaxed
+  comparison needed the header moves on forms built on the spot. With the
+  header moves free of normal forms that gap is the same question as the
+  previous item; `UpInjectivity` does not by itself decide between N1 and
+  N2, but it makes N1 the shorter route since no root text changes and the
+  only new hypothesis is the fifth assumption.
+- Opposite direction header move (188.11): `UpInjectivity` gives the chain
+  between ANY two typed nodes whose arguments are chained and whose
+  instances agree by variance, so the chains to and from the third header
+  at the join are available. It does not build the third match: typing of
+  the node at the join instance without a seed, typing of the branches at
+  the upper header, and the upward transport of contexts (pieces (a), (b),
+  (c) of 188.11) are untouched.
