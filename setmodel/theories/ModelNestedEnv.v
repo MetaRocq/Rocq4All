@@ -123,6 +123,61 @@ Definition mvp_has_lamup_ind (md : mutual_inductive_body) : bool :=
     else existsb (fun c => if existsb mvp_has_lamup_decl c.(cstr_args) then true else existsb mvp_has_lamup c.(cstr_indices))
            b.(ind_ctors)) md.(ind_bodies).
 
+(** Run 50: a term without any lift has no lambda over a lift, so the run 49
+    pretest of the empty table implies the run 30 one ([mvp_s2_preb]). *)
+Lemma existsb_false_All {A} (p q : A -> bool) l :
+  All (fun x => p x = false -> q x = false) l -> existsb p l = false -> existsb q l = false.
+Proof.
+  induction 1 as [|x l hx _ IH]; [reflexivity|]. cbn [existsb]. move=> /orb_false_elim [h1 h2].
+  by rewrite (hx h1) (IH h2).
+Qed.
+
+Lemma mvp_has_lamup_up t : mvp_has_up t = false -> mvp_has_lamup t = false.
+Proof.
+  induction t using PCUICInduction.term_forall_list_ind; cbn [mvp_has_lamup mvp_has_up]; try reflexivity; try discriminate.
+  all: repeat match goal with
+    | |- (if ?b then true else _) = false -> _ => let e := fresh "e" in destruct b eqn:e; [discriminate|]
+    end.
+  all: intros h.
+  all: repeat match goal with
+    | IH : false = false -> _ |- _ => specialize (IH eq_refl)
+    | IH : mvp_has_up ?t = false -> _, h : mvp_has_up ?t = false |- _ => specialize (IH h)
+    | IH : All _ ?l, h : existsb mvp_has_up ?l = false |- _ => apply (existsb_false_All _ _ _ IH) in h; clear IH
+    end.
+  all: try match goal with |- match ?t with _ => _ end = false => destruct t; try discriminate end.
+  all: repeat match goal with
+    | H : mvp_has_lamup _ = false |- _ => rewrite H; clear H
+    | H : existsb mvp_has_lamup _ = false |- _ => rewrite H; clear H
+    | H : mvp_has_up _ = false |- _ => rewrite ?H; clear H
+    end.
+  all: reflexivity.
+Qed.
+
+Lemma mvp_has_lamup_decl_up d : mvp_has_up_decl d = false -> mvp_has_lamup_decl d = false.
+Proof.
+  rewrite /mvp_has_up_decl /mvp_has_lamup_decl. destruct (match decl_body d with Some b => mvp_has_up b | None => false end); [discriminate|].
+  exact (mvp_has_lamup_up _).
+Qed.
+
+Lemma existsb_false_impl {A} (p q : A -> bool) l :
+  (forall x, p x = false -> q x = false) -> existsb p l = false -> existsb q l = false.
+Proof.
+  intros hpq. induction l as [|x l IH]; [reflexivity|]. cbn [existsb]. move=> /orb_false_elim [h1 h2].
+  by rewrite (hpq _ h1) (IH h2).
+Qed.
+
+Lemma mvp_has_lamup_ind_up md : mvp_has_lamup_ind md = true -> mvp_has_up_ind md = true.
+Proof.
+  rewrite /mvp_has_lamup_ind /mvp_has_up_ind. destruct (existsb mvp_has_up_decl (ind_params md)) eqn:e1; [reflexivity|].
+  rewrite (existsb_false_impl _ _ _ mvp_has_lamup_decl_up e1).
+  destruct (existsb _ (ind_bodies md)) eqn:e2 in |- * at 2; [reflexivity|]. intros h. exfalso. move: h.
+  rewrite (existsb_false_impl _ _ _ _ e2); [|discriminate].
+  intros b. destruct (existsb mvp_has_up_decl (ind_indices b)) eqn:e3; [discriminate|].
+  rewrite (existsb_false_impl _ _ _ mvp_has_lamup_decl_up e3). apply existsb_false_impl => c.
+  destruct (existsb mvp_has_up_decl (cstr_args c)) eqn:e4; [discriminate|].
+  rewrite (existsb_false_impl _ _ _ mvp_has_lamup_decl_up e4). exact (existsb_false_impl _ _ _ mvp_has_lamup_up).
+Qed.
+
 Section CapsFnX.
 Context {hxf : NestedMvpIContainer.mvp_hxf}.
 Definition mvp_caps_fn (Σ : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (j : nat) : nat :=
@@ -5877,8 +5932,47 @@ Qed.
     block accepted with the switch off may read such an argument as an
     opaque one): it is tried last, after every other arm, behind the
     pretest [mvp_gx_preb]. *)
-Definition mvp_gx_preb (rest : global_declarations) (md : mutual_inductive_body) : bool :=
+(** Run 50: the run 49 pretest, kept by name ([_r50a]) for the frozen gate.
+    Measured in run 50: the arms at [mvp_hkcusxwnoplcitbderg_on] accept
+    blocks on which this pretest is false (any block without a lambda over
+    a lift that the arms at [mvp_hkcusxwnoplcitbder_on] accept), so
+    "accepted by the arm implies the pretest" is false; and it cannot be
+    made true: the block of [r11_C4_refused] (no lift anywhere) is accepted
+    by the unguarded arm at both records and refused by the gate through
+    the run 30 guard of the run 47 pair.  The live pretest [mvp_gx_preb] is
+    therefore that guard itself, literally: the run 49 pair is tried
+    exactly when the first arm of the run 47 pair is, and it adds no
+    restriction of its own ([mvp_gx_preb_of_r50a]: it only accepts more). *)
+Definition mvp_gx_preb_r50a (rest : global_declarations) (md : mutual_inductive_body) : bool :=
   if is_nil ncs then mvp_has_lamup_ind md else mvp_s2_preb rest md.
+
+Definition mvp_gx_preb (rest : global_declarations) (md : mutual_inductive_body) : bool :=
+  if is_nil ncs then mvp_s2_preb rest md else true.
+
+Lemma mvp_gx_preb_of_r50a rest md : mvp_gx_preb_r50a rest md = true -> mvp_gx_preb rest md = true.
+Proof.
+  rewrite /mvp_gx_preb_r50a /mvp_gx_preb. destruct (is_nil ncs); [|intros _; reflexivity].
+  intros h. rewrite /mvp_s2_preb (mvp_has_lamup_ind_up _ h). reflexivity.
+Qed.
+
+(** Run 50: a block accepted by an arm of the run 47 pair passes the pretest
+    of the run 49 pair.  So the superset lemma of the pair (run 47 pair
+    accepted implies run 49 pair accepted) is exactly the arm-level one:
+    [mvp_nested_h_okb] / [mvp_nested_g_okb] at [mvp_hkcusxwnoplcitbder_on]
+    implies the same at [mvp_hkcusxwnoplcitbderg_on] (not proved). *)
+Lemma mvp_gx_preb_of_fplitbder {cf : checker_flags} rest kn md :
+  mvp_nested_fplitbder_okb rest kn md = true -> mvp_gx_preb rest md = true.
+Proof.
+  rewrite /mvp_nested_fplitbder_okb /mvp_gx_preb.
+  destruct (if is_nil ncs then mvp_s2_preb rest md else true); [reflexivity|discriminate].
+Qed.
+
+Lemma mvp_gx_preb_of_frlitbder {cf : checker_flags} rest kn md :
+  mvp_nested_frlitbder_okb rest kn md = true -> mvp_gx_preb rest md = true.
+Proof.
+  rewrite /mvp_nested_frlitbder_okb /mvp_nested_g_okb /mvp_gx_preb.
+  destruct (is_nil ncs); [discriminate|reflexivity].
+Qed.
 
 Definition mvp_nested_fplitbderg_okb {cf : checker_flags} (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
   if mvp_gx_preb rest md
@@ -5901,6 +5995,29 @@ Proof. rewrite /mvp_nested_frlitbderg_okb. destruct (mvp_gx_preb rest md); [exac
 
 Definition genv_frlitbderg_step {cf : checker_flags} (g : genv) (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : genv :=
   genv_g_step (orc := NestedMvpInfer.mvp_orc_fas orc) ncs NestedMvpIContainer.mvp_hkcusxwnoplcitbderg_on g rest kn md.
+
+(** Run 50: the run 49 arms (behind [mvp_gx_preb_r50a]), kept by name for
+    the frozen gate; where they are tried they are the live arms. *)
+Definition mvp_nested_fplitbderg_okb_r50a {cf : checker_flags} (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
+  if mvp_gx_preb_r50a rest md
+  then mvp_nested_h_okb (orc := NestedMvpInfer.mvp_orc_fas orc) ncs NestedMvpIContainer.mvp_hkcusxwnoplcitbderg_on rest kn md else false.
+
+Definition mvp_nested_frlitbderg_okb_r50a {cf : checker_flags} (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
+  if mvp_gx_preb_r50a rest md
+  then mvp_nested_g_okb (orc := NestedMvpInfer.mvp_orc_fas orc) ncs NestedMvpIContainer.mvp_hkcusxwnoplcitbderg_on rest kn md else false.
+
+Lemma mvp_nested_fplitbderg_okb_r50a_eq {cf : checker_flags} rest kn md : mvp_gx_preb_r50a rest md = true ->
+  mvp_nested_fplitbderg_okb rest kn md = mvp_nested_fplitbderg_okb_r50a rest kn md.
+Proof. intros h. rewrite /mvp_nested_fplitbderg_okb /mvp_nested_fplitbderg_okb_r50a h (mvp_gx_preb_of_r50a _ _ h). reflexivity. Qed.
+
+Lemma mvp_nested_frlitbderg_okb_r50a_eq {cf : checker_flags} rest kn md : mvp_gx_preb_r50a rest md = true ->
+  mvp_nested_frlitbderg_okb rest kn md = mvp_nested_frlitbderg_okb_r50a rest kn md.
+Proof. intros h. rewrite /mvp_nested_frlitbderg_okb /mvp_nested_frlitbderg_okb_r50a h (mvp_gx_preb_of_r50a _ _ h). reflexivity. Qed.
+
+Lemma mvp_nested_r50a_pre {cf : checker_flags} rest kn md :
+  (if mvp_nested_fplitbderg_okb_r50a rest kn md then true else mvp_nested_frlitbderg_okb_r50a rest kn md) = true ->
+  mvp_gx_preb_r50a rest md = true.
+Proof. rewrite /mvp_nested_fplitbderg_okb_r50a /mvp_nested_frlitbderg_okb_r50a. by destruct (mvp_gx_preb_r50a rest md). Qed.
 
 (** The gate (run 39), frozen in run 41: the run 36 gate, then the run 36 arms at
     [mvp_hkcusxwnopl_on] ([mvp_nested_fpl_okb], [mvp_nested_frl_okb]).  A
@@ -6544,6 +6661,88 @@ Proof.
 Qed.
 
 
+(** The gate of run 49, frozen in run 50 ([_r50a]): the live gate below with
+    the run 49 pretest [mvp_gx_preb_r50a] on its last pair.  A block it
+    accepts is accepted by the live gate, by the same arm and with the same
+    model ([mvp_env_okb_n_of_r50a], [genv_checked_n_r50a_eq]).  Never computed
+    by the development; the tests compare it with the live gate. *)
+Fixpoint mvp_env_okb_n_r50a {cf : checker_flags} (decls : global_declarations) : bool :=
+  match decls with
+  | [] => true
+  | (_, ConstantDecl _) :: rest => mvp_env_okb_n_r50a rest
+  | (kn, InductiveDecl md) :: rest =>
+    (if mvp_block_okb_n_r22 (orc := orc) ncs rest kn md || mvp_nested_f_okb rest kn md || mvp_nested_fc_okb rest kn md
+     then true else if mvp_nested_fu_okb rest kn md then true
+     else if mvp_nested_fs_okb rest kn md then true
+     else if mvp_nested_fw_okb rest kn md then true
+     else if mvp_nested_fp_okb rest kn md then true
+     else if mvp_nested_fr_okb rest kn md then true
+     else if mvp_nested_fplitbder_okb rest kn md then true
+     else if mvp_nested_frlitbder_okb rest kn md then true
+     else if mvp_nested_fpl_okb rest kn md then true
+     else if mvp_nested_frl_okb rest kn md then true
+     else if mvp_nested_fplc_okb rest kn md then true
+     else if mvp_nested_frlc_okb rest kn md then true
+     else if mvp_nested_fplitbderg_okb_r50a rest kn md then true else mvp_nested_frlitbderg_okb_r50a rest kn md) && mvp_env_okb_n_r50a rest
+  end.
+
+Fixpoint genv_checked_n_r50a {cf : checker_flags} (decls : global_declarations) : genv :=
+  match decls with
+  | [] => genv_of []
+  | (kn, ConstantDecl cb) :: rest =>
+    let g := genv_checked_n_r50a rest in mk_genv (const_of g kn cb) g.(g_ind) g.(g_ctor) g.(g_branch)
+  | (kn, InductiveDecl md) :: rest =>
+    let g := genv_checked_n_r50a rest in
+    if mvp_block_okb_n_r22 (orc := orc) ncs rest kn md then genv_block_n_r22 (orc := orc) ncs g rest kn md
+    else if mvp_nested_f_okb rest kn md then genv_f_step g rest kn md
+    else if mvp_nested_fc_okb rest kn md then genv_fc_step g rest kn md
+    else if mvp_nested_fu_okb rest kn md then genv_fu_step g rest kn md
+    else if mvp_nested_fs_okb rest kn md then genv_fs_step g rest kn md
+    else if mvp_nested_fw_okb rest kn md then genv_fw_step g rest kn md
+    else if mvp_nested_fa_okb rest kn md then genv_fa_step g rest kn md
+    else if mvp_nested_fe_okb rest kn md then genv_fe_step g rest kn md
+    else if mvp_nested_fo_okb rest kn md then genv_fo_step g rest kn md
+    else if mvp_nested_fq_okb rest kn md then genv_fq_step g rest kn md
+    else if mvp_nested_fp_okb rest kn md then genv_fp_step g rest kn md
+    else if mvp_nested_fr_okb rest kn md then genv_fr_step g rest kn md
+    else if mvp_nested_fpl_okb rest kn md then genv_fpl_step g rest kn md
+    else if mvp_nested_frl_okb rest kn md then genv_frl_step g rest kn md
+    else if mvp_nested_fplc_okb rest kn md then genv_fplc_step g rest kn md
+    else if mvp_nested_frlc_okb rest kn md then genv_frlc_step g rest kn md
+    else if mvp_nested_fpli_okb rest kn md then genv_fpli_step g rest kn md
+    else if mvp_nested_frli_okb rest kn md then genv_frli_step g rest kn md
+    else if mvp_nested_fplit_okb rest kn md then genv_fplit_step g rest kn md
+    else if mvp_nested_frlit_okb rest kn md then genv_frlit_step g rest kn md
+    else if mvp_nested_fplitb_okb rest kn md then genv_fplitb_step g rest kn md
+    else if mvp_nested_frlitb_okb rest kn md then genv_frlitb_step g rest kn md
+    else if mvp_nested_fplitbd_okb rest kn md then genv_fplitbd_step g rest kn md
+    else if mvp_nested_frlitbd_okb rest kn md then genv_frlitbd_step g rest kn md
+    else if mvp_nested_fplitbde_okb rest kn md then genv_fplitbde_step g rest kn md
+    else if mvp_nested_frlitbde_okb rest kn md then genv_frlitbde_step g rest kn md
+    else if mvp_nested_fplitbder_okb rest kn md then genv_fplitbder_step g rest kn md
+    else if mvp_nested_frlitbder_okb rest kn md then genv_frlitbder_step g rest kn md
+    else if mvp_nested_fplitbderg_okb_r50a rest kn md then genv_fplitbderg_step g rest kn md
+    else genv_frlitbderg_step g rest kn md
+  end.
+
+Lemma mvp_env_okb_n_r50a_of_r49a {cf : checker_flags} decls : mvp_env_okb_n_r49a decls -> mvp_env_okb_n_r50a decls.
+Proof.
+  induction decls as [|[kn [cb|md]] rest IH]; cbn [mvp_env_okb_n_r50a mvp_env_okb_n_r49a]; [reflexivity|exact IH|].
+  move=> /andP [h1 h2]. rewrite (IH h2) andb_true_r.
+  destruct (mvp_block_okb_n_r22 (orc := orc) ncs rest kn md || mvp_nested_f_okb rest kn md || mvp_nested_fc_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fu_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fs_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fw_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fp_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fr_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fplitbder_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_frlitbder_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fpl_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_frl_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fplc_okb rest kn md); [reflexivity|].
+  rewrite h1. reflexivity.
+Qed.
+
 (** The gate (run 49, route G: a key argument that is a lambda over a lifted
     inner occurrence).  The run 47 gate [mvp_env_okb_n_r49a], then the pair
     at [mvp_hkcusxwnoplcitbderg_on] ([mvp_gx] on;
@@ -6613,6 +6812,64 @@ Fixpoint genv_checked_n {cf : checker_flags} (decls : global_declarations) : gen
     else if mvp_nested_fplitbderg_okb rest kn md then genv_fplitbderg_step g rest kn md
     else genv_frlitbderg_step g rest kn md
   end.
+
+(** Run 50: the frozen run 49 gate implies the live one, with the same model. *)
+Lemma mvp_env_okb_n_of_r50a {cf : checker_flags} decls : mvp_env_okb_n_r50a decls -> mvp_env_okb_n decls.
+Proof.
+  induction decls as [|[kn [cb|md]] rest IH]; cbn [mvp_env_okb_n mvp_env_okb_n_r50a]; [reflexivity|exact IH|].
+  move=> /andP [h1 h2]. rewrite (IH h2) andb_true_r. move: h1.
+  destruct (mvp_block_okb_n_r22 (orc := orc) ncs rest kn md || mvp_nested_f_okb rest kn md || mvp_nested_fc_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fu_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fs_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fw_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fp_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fr_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fplitbder_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_frlitbder_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fpl_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_frl_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_fplc_okb rest kn md); [reflexivity|].
+  destruct (mvp_nested_frlc_okb rest kn md); [reflexivity|].
+  intros h1. have hp := mvp_nested_r50a_pre _ _ _ h1.
+  rewrite (mvp_nested_fplitbderg_okb_r50a_eq _ _ _ hp) (mvp_nested_frlitbderg_okb_r50a_eq _ _ _ hp). exact h1.
+Qed.
+
+Lemma genv_checked_n_r50a_eq {cf : checker_flags} decls : mvp_env_okb_n_r50a decls -> genv_checked_n decls = genv_checked_n_r50a decls.
+Proof.
+  induction decls as [|[kn [cb|md]] rest IH]; [reflexivity| |].
+  - cbn [mvp_env_okb_n_r50a genv_checked_n genv_checked_n_r50a]. intros h. rewrite (IH h). reflexivity.
+  - cbn [mvp_env_okb_n_r50a genv_checked_n genv_checked_n_r50a]. move=> /andP [h1 h2]. rewrite (IH h2).
+    destruct (mvp_block_okb_n_r22 (orc := orc) ncs rest kn md) eqn:e0; [reflexivity|].
+    destruct (mvp_nested_f_okb rest kn md) eqn:e1; [reflexivity|].
+    destruct (mvp_nested_fc_okb rest kn md) eqn:e2; [reflexivity|].
+    destruct (mvp_nested_fu_okb rest kn md) eqn:eu; [reflexivity|].
+    destruct (mvp_nested_fs_okb rest kn md) eqn:es; [reflexivity|].
+    destruct (mvp_nested_fw_okb rest kn md) eqn:ew; [reflexivity|].
+    destruct (mvp_nested_fa_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fe_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fo_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fq_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fp_okb rest kn md) eqn:ep; [reflexivity|].
+    destruct (mvp_nested_fr_okb rest kn md) eqn:er; [reflexivity|].
+    destruct (mvp_nested_fpl_okb rest kn md) eqn:epl; [reflexivity|].
+    destruct (mvp_nested_frl_okb rest kn md) eqn:erl; [reflexivity|].
+    destruct (mvp_nested_fplc_okb rest kn md) eqn:eplc; [reflexivity|].
+    destruct (mvp_nested_frlc_okb rest kn md) eqn:erlc; [reflexivity|].
+    destruct (mvp_nested_fpli_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_frli_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fplit_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_frlit_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fplitb_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_frlitb_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fplitbd_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_frlitbd_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fplitbde_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_frlitbde_okb rest kn md); [reflexivity|].
+    destruct (mvp_nested_fplitbder_okb rest kn md) eqn:eptr; [reflexivity|].
+    destruct (mvp_nested_frlitbder_okb rest kn md) eqn:ertr; [reflexivity|].
+    move: h1. rewrite ?e0 ?e1 ?e2 ?eu ?es ?ew ?ep ?er ?eptr ?ertr ?epl ?erl ?eplc ?erlc. cbn [orb]. intros h1.
+    rewrite (mvp_nested_fplitbderg_okb_r50a_eq _ _ _ (mvp_nested_r50a_pre _ _ _ h1)). reflexivity.
+Qed.
 
 (** Run 49: old implies new, and run 47 targets keep their model. *)
 Lemma mvp_env_okb_n_of_r49a {cf : checker_flags} decls : mvp_env_okb_n_r49a decls -> mvp_env_okb_n decls.
