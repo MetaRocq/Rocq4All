@@ -1930,6 +1930,81 @@ Qed.
     Chain between the nodes.  They use the comparison injectivity assumption
     [DeclarativeComparisonInjectivity], as [ind_nodes_chain] does. *)
 
+(** ** The image of a coercion is typed without a seed
+
+    The typed node at the source instance, the declaration, the
+    consistency of the target instance and the order of the sorts are
+    enough: the universe facts of the walk are read from the declared
+    telescope at the target instance. Note 191, piece (a). *)
+
+Lemma ent_ok_typed {Δ u u' ty S} :
+  (forall l, leq_sort Σ (subst_instance_sort u l) (subst_instance_sort u' l)) ->
+  Σ ;;; Δ |- ty@[u'] : tSort S -> ent_ok u u' ty.
+Proof.
+  intros hle hT.
+  assert (hT0 : Σ ;;; Δ |- subst [] 0 ty@[u'] : tSort S) by now rewrite subst_empty.
+  split.
+  - intros l e. split; [|apply hle].
+    pose proof (shape_sort wfΣ hNorm hInj hT0 l e) as ec.
+    destruct (along_typed ty _ _ _ _ _ hT0) as [R hc]. rewrite ec in hc. cbn in hc.
+    exact (sort_typing_wf_sort _ _ _ hc).
+  - intros n a b j l e. split; [|apply hle].
+    destruct (shape_prod wfΣ hNorm hInj hT0 _ _ _ _ _ e) as [na0 [sA [sB [D [C [ec [eD eC]]]]]]].
+    destruct (along_typed ty _ _ _ _ _ hT0) as [R hc]. rewrite ec in hc. cbn in hc.
+    destruct (PCUICAlphaAdmissible.inversion_tProd hc) as [hjD hC].
+    pose proof (shape_sort wfΣ hNorm hInj hC l eC) as cC.
+    destruct (along_typed C _ _ _ _ _ hC) as [Q hQ]. rewrite cC in hQ. cbn in hQ.
+    exact (sort_typing_wf_sort _ _ _ hQ).
+Qed.
+
+Lemma tel_ent_ok {u u'} (tel : context) :
+  (forall l, leq_sort Σ (subst_instance_sort u l) (subst_instance_sort u' l)) ->
+  forall Γ, context_assumptions tel = #|tel| ->
+  wf_local Σ (Γ ,,, List.rev (subst_instance u' tel)) ->
+  All (fun d => ent_ok u u' d.(decl_type)) tel.
+Proof.
+  intros hle. induction tel as [|d tel ih]; intros Γ hnl hwf; [constructor|].
+  destruct d as [na [b|] ty sd].
+  { cbn in hnl. pose proof (context_assumptions_length_bound tel). lia. }
+  cbn in hnl. rewrite PCUICUnivSubst.subst_instance_cons in hwf.
+  apply wf_tel_head in hwf.
+  constructor.
+  - destruct (wf_tel_sorted _ _ _ _ _ hwf) as [S0 hT]. exact (ent_ok_typed hle hT).
+  - exact (ih _ ltac:(lia) hwf).
+Qed.
+
+Lemma ind_up_args_typed_seedless {Γ i mdecl idecl v u u' args s} :
+  declared_inductive Σ i mdecl idecl -> ind_cov i mdecl idecl = Some v ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  (forall l, leq_sort Σ (subst_instance_sort u l) (subst_instance_sort u' l)) ->
+  typing Σ Γ (tInd i u args) (tSort s) ->
+  ∑ s', typing Σ Γ (tInd i u' (ind_up_args mdecl idecl u u' args)) (tSort s').
+Proof.
+  intros hd hv cu' hle tA.
+  destruct (PCUICAlphaAdmissible.inversion_tInd tA) as (md0 & id0 & wfΓ & hd0 & _ & hp).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1]. subst md0 id0.
+  set (A := List.rev mdecl.(ind_params)).
+  set (B := List.rev idecl.(ind_indices)).
+  assert (eT : List.rev (ind_params mdecl ,,, ind_indices idecl) = A ++ B).
+  { subst A B. unfold app_context. now rewrite List.rev_app_distr. }
+  assert (hnl : context_assumptions (A ++ B) = #|A ++ B|).
+  { pose proof (cov_tel_no_let _ _ _ _ hv) as e. rewrite eT in e. rewrite e -eT List.length_rev. reflexivity. }
+  pose proof (ind_cov_movable_tel hv) as hm. rewrite eT in hm.
+  pose proof (conv_boundary_ind_telescope wfΓ hd cu').1 as hwf.
+  assert (hwf0 : wf_local Σ (Γ ,,, List.rev (subst_instance u' (A ++ B)))).
+  { rewrite -eT PCUICUnivSubst.rev_subst_instance List.rev_involutive. exact hwf. }
+  pose proof (tel_ent_ok (u := u) (A ++ B) hle Γ hnl hwf0) as hok.
+  assert (hwf' : wf_local Σ (Γ ,,, List.rev (subst_telescope [] 0 (subst_instance u' (A ++ B))))).
+  { rewrite subst_telescope_empty. exact hwf0. }
+  assert (hp' : ctx_inst (typing Σ) Γ args (subst_telescope [] 0 (subst_instance u (A ++ B)))).
+  { rewrite subst_telescope_empty -eT -PCUICUnivSubst.rev_subst_instance. exact hp. }
+  destruct (cov_pars_walk (u := u) (u' := u') (A ++ B) [] [] [] args hm hok hwf' ltac:(constructor) hp') as [hcC _].
+  eexists.
+  apply (type_Ind _ _ _ _ _ mdecl idecl wfΓ hd cu').
+  unfold ind_up_args. rewrite !rev_ind_telescope -!subst_instance_ctx_app.
+  rewrite subst_telescope_empty in hcC. exact hcC.
+Qed.
+
 Section IrrPush.
 Context (hComp : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ).
 

@@ -21847,3 +21847,32 @@ PCUICUpNodesChain.v, PCUICCovariantCasePush.v, PCUICHeaderMove.v,
 PCUICUpInjectivityPush.v, PCUICUpInjectivityCasePush.v,
 PCUICArgsChainSym.v, PCUICHeaderMoveUp.v. The statements of the roots
 are unchanged in text against 16f845fa2 (69 compared, no difference).
+
+### 192.7 Piece (a) of note 191: the image node typed without a seed
+
+Proved in PCUICCovariantPush.v, before the section that assumes the
+comparison injectivity, under `wfΣ`, `hNorm`, `hInj` only:
+
+    Lemma ind_up_args_typed_seedless {Γ i mdecl idecl v u u' args s} :
+      declared_inductive Σ i mdecl idecl ->
+      ind_cov i mdecl idecl = Some v ->
+      consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+      (forall l, leq_sort Σ l@[u] l@[u']) ->
+      typing Σ Γ (tInd i u args) (tSort s) ->
+      ∑ s', typing Σ Γ (tInd i u' (ind_up_args mdecl idecl u u' args))
+              (tSort s').
+
+The universe facts of the walk come from two lemmas: `ent_ok_typed`
+(an entry whose instance at `u'` is a type has its facts, the
+well-formedness of the sort being read under the lifts of the entry and
+of its codomain) and `tel_ent_ok` (every entry of a telescope without
+let that is well formed at `u'`). The declared telescope at `u'` is
+well formed by `conv_boundary_ind_telescope`, so no typed image is
+needed. This is possible only since 192: before, the facts of an arity
+entry included a literal shape that only a typed image could supply.
+
+To review: the order of the sorts is asked for every sort `l`. It is
+not derived here from `cmp_universe_instance_cov`; at a join it is to
+come from `leq_sort_join_l` (note 191.2). The lemma named
+`ind_up_args_typed` in PCUICCovariantCasePush.v is the older seeded
+one and is unchanged.
