@@ -441,28 +441,54 @@ Definition mvp_nested_cap_checksb_sh (rest : global_declarations) kn (md : mutua
   let tg := mvp_target_name rest kn in
   mvp_source_shapeb md && mvp_block_okb md && forallb is_assumption md.(ind_params) &&
   mvp_fields_okb rest kn tg md && mvp_copies_validb_sh rest kn tg md sh &&
-  mvp_order_capb rest kn tg md && mvp_copy_sorts_okb rest kn tg md && mvp_copy_capb_sh rest kn tg md sh &&
-  mvp_deps_capb rest kn tg md && mvp_indexed_capb rest kn tg md && mvp_indices_okb kn tg md.
+  mvp_order_capb_sh rest kn tg md sh && mvp_copy_sorts_okb_sh rest kn tg md sh && mvp_copy_capb_sh rest kn tg md sh &&
+  mvp_deps_capb_sh rest kn tg md sh && mvp_indexed_capb rest kn tg md && mvp_indices_okb kn tg md.
 
 Lemma mvp_nested_cap_checksb_sh_eq rest kn md :
   mvp_nested_cap_checksb_sh rest kn md (NestedMvpShare.mvp_share rest kn (mvp_target_name rest kn) md) =
   mvp_nested_cap_checksb rest kn md.
 Proof.
   rewrite /mvp_nested_cap_checksb_sh /mvp_nested_cap_checksb. cbv zeta.
-  rewrite mvp_copies_validb_sh_eq mvp_copy_capb_sh_eq. reflexivity.
+  rewrite mvp_copies_validb_sh_eq mvp_copy_capb_sh_eq mvp_order_capb_sh_eq mvp_copy_sorts_okb_sh_eq mvp_deps_capb_sh_eq.
+  reflexivity.
 Qed.
 
-Definition mvp_nested_cap_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
+(** Run 50: every reader of the gate reads the shared record.  Until run 49
+    the conjuncts [mvp_order_capb], [mvp_copy_sorts_okb], [mvp_deps_capb],
+    the closedness of the captures inside [mvp_copy_capb_sh] and the count
+    check [mvp_counts_okb] still called [mvp_occurrence] / [mvp_keys]
+    directly, each call recomputing the inner keys of the block.  They now
+    read [msh_ik] / [msh_keys] ([NestedMvpShareChecks.v], twins [_k] /
+    [_sh] with proved equations), and the gate is stated with the record
+    as an ARGUMENT ([mvp_nested_cap_okb_sh]) so that the arms can hand the
+    same record to their own per-key checks.  [mvp_nested_cap_okb] is its
+    value at [mvp_share]: the SAME boolean as before on every input
+    ([mvp_nested_cap_okb_r30_eq], statement unchanged). *)
+Definition mvp_counts_okb_in (rest : global_declarations) (keys : list mvp_key) : bool :=
+  forallb (fun k => match mvp_container rest k with Some cmd => mvp_container_countb k.1.1 cmd | None => false end) keys.
+
+Definition mvp_nested_transfer_okb_sh (rest : global_declarations) (md : mutual_inductive_body)
+  (sh : NestedMvpShare.mvp_shared) : bool :=
+  mvp_monomorphicb md && mvp_counts_okb_in rest sh.(NestedMvpShare.msh_keys).
+
+Lemma mvp_nested_transfer_okb_sh_eq rest kn tg md :
+  mvp_nested_transfer_okb_sh rest md (NestedMvpShare.mvp_share rest kn tg md) = mvp_nested_transfer_okb rest kn tg md.
+Proof. rewrite /mvp_nested_transfer_okb_sh NestedMvpShare.mvp_share_keys. reflexivity. Qed.
+
+Definition mvp_nested_cap_okb_sh (rest : global_declarations) (kn : kername) (md : mutual_inductive_body)
+  (sh : NestedMvpShare.mvp_shared) : bool :=
   let tg := mvp_target_name rest kn in
-  let sh := NestedMvpShare.mvp_share rest kn tg md in
   let mt := sh.(NestedMvpShare.msh_mt) in
-  mvp_nested_cap_checksb_sh rest kn md sh && mvp_nested_transfer_okb rest kn tg md &&
+  mvp_nested_cap_checksb_sh rest kn md sh && mvp_nested_transfer_okb_sh rest md sh &&
   closedu_mindb md && closedu_mindb mt && no_projsb md && tau_block_okb tg mt.
+
+Definition mvp_nested_cap_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
+  mvp_nested_cap_okb_sh rest kn md (NestedMvpShare.mvp_share rest kn (mvp_target_name rest kn) md).
 
 Lemma mvp_nested_cap_okb_r30_eq rest kn md : mvp_nested_cap_okb rest kn md = mvp_nested_cap_okb_r30 rest kn md.
 Proof.
-  rewrite /mvp_nested_cap_okb /mvp_nested_cap_okb_r30. cbv zeta.
-  rewrite mvp_nested_cap_checksb_sh_eq NestedMvpShare.mvp_share_mt. reflexivity.
+  rewrite /mvp_nested_cap_okb /mvp_nested_cap_okb_sh /mvp_nested_cap_okb_r30. cbv zeta.
+  rewrite mvp_nested_cap_checksb_sh_eq mvp_nested_transfer_okb_sh_eq NestedMvpShare.mvp_share_mt. reflexivity.
 Qed.
 
 (** A block accepted by the capture gate carries no variance ([mvp_block_okb]). *)
@@ -3884,21 +3910,50 @@ End RxMonoEnv.
 Section ArmsAt.
 Context (hf : NestedMvpIContainer.mvp_hxf).
 
+(** Run 50: the two pieces of the arm compute the shared record ONCE and
+    hand it to the capture gate and to their per-key checks
+    ([mvp_s2_keys_okb_sh], [mvp_tbl_fok_sh]: until run 49 these called
+    [mvp_keys] and, for every key, [mvp_key_caps] again).  The texts are
+    equal to the previous ones: [mvp_nested_cap_h_okb_eq],
+    [mvp_nested_tbl_h_okb_eq]. *)
 Definition mvp_nested_cap_h_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
-  if mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_nil) (hxf := hf) rest kn md
-  then mvp_s2_keys_okb (orc := orc) (hxf := hf) rest kn (mvp_target_name rest kn) md else false.
+  let tg := mvp_target_name rest kn in
+  let sh := NestedMvpShare.mvp_share (hxf := hf) (ft := mvp_ft_nil) rest kn tg md in
+  if mvp_nested_cap_okb_sh (orc := orc) (hxf := hf) rest kn md sh
+  then mvp_s2_keys_okb_sh (orc := orc) (hxf := hf) rest tg sh else false.
 
 Definition mvp_nested_tbl_h_okb (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) : bool :=
+  let tg := mvp_target_name rest kn in
+  let sh := NestedMvpShare.mvp_share (hxf := hf) (ft := mvp_ft_of) rest kn tg md in
+  if mvp_tbl_fok_sh (ft := mvp_ft_of) (hxf := hf) rest kn tg md sh
+  then (if mvp_nested_cap_okb_sh (orc := orc) (hxf := hf) rest kn md sh
+        then mvp_s2_keys_okb_sh (orc := orc) (hxf := hf) rest tg sh else false)
+  else false.
+
+Lemma mvp_nested_cap_h_okb_eq rest kn md : mvp_nested_cap_h_okb rest kn md =
+  if mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_nil) (hxf := hf) rest kn md
+  then mvp_s2_keys_okb (orc := orc) (hxf := hf) rest kn (mvp_target_name rest kn) md else false.
+Proof.
+  rewrite /mvp_nested_cap_h_okb. cbv zeta.
+  rewrite (mvp_s2_keys_okb_sh_eq (ft := mvp_ft_nil) (hxf := hf)). reflexivity.
+Qed.
+
+Lemma mvp_nested_tbl_h_okb_eq rest kn md : mvp_nested_tbl_h_okb rest kn md =
   if mvp_tbl_fok (ft := mvp_ft_of) (hxf := hf) rest (mvp_target_name rest kn) md kn
   then (if mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_of) (hxf := hf) rest kn md
         then mvp_s2_keys_okb (orc := orc) (hxf := hf) rest kn (mvp_target_name rest kn) md else false)
   else false.
+Proof.
+  rewrite /mvp_nested_tbl_h_okb. cbv zeta.
+  rewrite (mvp_s2_keys_okb_sh_eq (ft := mvp_ft_of) (hxf := hf)) (mvp_tbl_fok_sh_eq (ft := mvp_ft_of) (hxf := hf)).
+  reflexivity.
+Qed.
 
 Lemma mvp_nested_cap_h_okbP rest kn md : mvp_nested_cap_h_okb rest kn md = true ->
   mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_nil) (hxf := hf) rest kn md = true /\
   mvp_s2_keys_okb (orc := orc) (hxf := hf) rest kn (mvp_target_name rest kn) md = true.
 Proof.
-  rewrite /mvp_nested_cap_h_okb.
+  rewrite mvp_nested_cap_h_okb_eq.
   destruct (mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_nil) (hxf := hf) rest kn md); [|discriminate].
   intros h. split; [reflexivity|exact h].
 Qed.
@@ -3908,7 +3963,7 @@ Lemma mvp_nested_tbl_h_okbP rest kn md : mvp_nested_tbl_h_okb rest kn md = true 
   mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_of) (hxf := hf) rest kn md = true /\
   mvp_s2_keys_okb (orc := orc) (hxf := hf) rest kn (mvp_target_name rest kn) md = true.
 Proof.
-  rewrite /mvp_nested_tbl_h_okb.
+  rewrite mvp_nested_tbl_h_okb_eq.
   destruct (mvp_tbl_fok (ft := mvp_ft_of) (hxf := hf) rest (mvp_target_name rest kn) md kn); [|discriminate].
   destruct (mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_of) (hxf := hf) rest kn md); [|discriminate].
   intros h. split; [reflexivity|split; [reflexivity|exact h]].
@@ -4129,20 +4184,41 @@ Qed.
 End ArmsAt.
 
 (** At [mvp_hkcusxwn_on] the generic arms are the run 33 and run 34 arms. *)
+Lemma mvp_nested_h1_okb_a1 rest kn md :
+  mvp_nested_h1_okb NestedMvpIContainer.mvp_hkcusxwn_on rest kn md = mvp_nested_a1_okb rest kn md.
+Proof. rewrite /mvp_nested_h1_okb mvp_nested_cap_h_okb_eq mvp_nested_tbl_h_okb_eq. reflexivity. Qed.
+
 Lemma mvp_nested_h_okb_a rest kn md :
   mvp_nested_h_okb NestedMvpIContainer.mvp_hkcusxwn_on rest kn md = mvp_nested_a_okb rest kn md.
-Proof. reflexivity. Qed.
+Proof.
+  rewrite /mvp_nested_h_okb /mvp_nested_a_okb mvp_nested_h1_okb_a1.
+  destruct (mvp_nested_a1_okb rest kn md); [reflexivity|].
+  destruct (mvp_has_letb md); [|reflexivity]. destruct (mvp_nocase_block kn md); [|reflexivity].
+  destruct (mvp_zeta_block kn md) as [md'|]; [|reflexivity]. rewrite mvp_nested_h1_okb_a1. reflexivity.
+Qed.
+
+Lemma mvp_nested_g1_okb_e1 rest kn md :
+  mvp_nested_g1_okb NestedMvpIContainer.mvp_hkcusxwn_on rest kn md = mvp_nested_e1_okb rest kn md.
+Proof.
+  rewrite /mvp_nested_g1_okb /mvp_nested_e1_okb.
+  destruct (mvp_norm_block_g _ _ _ _ _) as [mn|]; [|reflexivity]. rewrite mvp_nested_h1_okb_a1. reflexivity.
+Qed.
 
 Lemma mvp_nested_g_okb_e rest kn md :
   mvp_nested_g_okb NestedMvpIContainer.mvp_hkcusxwn_on rest kn md = mvp_nested_e_okb rest kn md.
-Proof. reflexivity. Qed.
+Proof.
+  rewrite /mvp_nested_g_okb /mvp_nested_e_okb.
+  destruct (is_nil ncs); [reflexivity|]. rewrite mvp_nested_g1_okb_e1.
+  destruct (mvp_has_letb md); [|reflexivity]. destruct (mvp_nocase_block kn md); [|reflexivity].
+  destruct (mvp_zeta_block kn md) as [mz|]; [|reflexivity]. rewrite mvp_nested_g1_okb_e1. reflexivity.
+Qed.
 
 (** Monotonicity of the arms in the eighth switch. *)
 Lemma mvp_nested_h1_okb_ox h rest kn md :
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_ox_set false h) rest kn md = true ->
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_ox_set true h) rest kn md = true.
 Proof.
-  rewrite /mvp_nested_h1_okb /mvp_nested_cap_h_okb /mvp_nested_tbl_h_okb.
+  rewrite /mvp_nested_h1_okb !mvp_nested_cap_h_okb_eq !mvp_nested_tbl_h_okb_eq.
   rewrite !(mvp_s2_keys_okb_ox h) !(mvp_tbl_fok_ox h).
   destruct (mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_nil) (hxf := NestedMvpIContainer.mvp_ox_set false h) rest kn md) eqn:c0.
   - rewrite (mvp_nested_cap_okb_ox h _ _ _ c0).
@@ -4198,18 +4274,18 @@ Qed.
 (** The run 33 and run 34 arms imply the arms at [mvp_hkcusxwno_on]. *)
 Lemma mvp_nested_h_okb_of_a rest kn md : mvp_nested_a_okb rest kn md = true ->
   mvp_nested_h_okb NestedMvpIContainer.mvp_hkcusxwno_on rest kn md = true.
-Proof. exact (mvp_nested_h_okb_ox NestedMvpIContainer.mvp_hkcusxwn_on rest kn md). Qed.
+Proof. rewrite -mvp_nested_h_okb_a. exact (mvp_nested_h_okb_ox NestedMvpIContainer.mvp_hkcusxwn_on rest kn md). Qed.
 
 Lemma mvp_nested_g_okb_of_e rest kn md : mvp_nested_e_okb rest kn md = true ->
   mvp_nested_g_okb NestedMvpIContainer.mvp_hkcusxwno_on rest kn md = true.
-Proof. exact (mvp_nested_g_okb_ox NestedMvpIContainer.mvp_hkcusxwn_on rest kn md). Qed.
+Proof. rewrite -mvp_nested_g_okb_e. exact (mvp_nested_g_okb_ox NestedMvpIContainer.mvp_hkcusxwn_on rest kn md). Qed.
 
 (** Monotonicity of the arms in the ninth switch (run 36). *)
 Lemma mvp_nested_h1_okb_px h rest kn md :
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_px_set false h) rest kn md = true ->
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_px_set true h) rest kn md = true.
 Proof.
-  rewrite /mvp_nested_h1_okb /mvp_nested_cap_h_okb /mvp_nested_tbl_h_okb.
+  rewrite /mvp_nested_h1_okb !mvp_nested_cap_h_okb_eq !mvp_nested_tbl_h_okb_eq.
   rewrite !(mvp_s2_keys_okb_px h) !(mvp_tbl_fok_px h).
   destruct (mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_nil) (hxf := NestedMvpIContainer.mvp_px_set false h) rest kn md) eqn:c0.
   - rewrite (mvp_nested_cap_okb_px h _ _ _ c0).
@@ -4287,7 +4363,7 @@ Lemma mvp_nested_h1_okb_tx h rest kn md :
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_tx_set false h) rest kn md = true ->
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_tx_set true h) rest kn md = true.
 Proof.
-  rewrite /mvp_nested_h1_okb /mvp_nested_cap_h_okb /mvp_nested_tbl_h_okb.
+  rewrite /mvp_nested_h1_okb !mvp_nested_cap_h_okb_eq !mvp_nested_tbl_h_okb_eq.
   rewrite !(mvp_s2_keys_okb_tx h) !(mvp_tbl_fok_tx h).
   destruct (mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_nil) (hxf := NestedMvpIContainer.mvp_tx_set false h) rest kn md) eqn:c0.
   - rewrite (mvp_nested_cap_okb_tx h _ _ _ c0).
@@ -4345,7 +4421,7 @@ Lemma mvp_nested_h1_okb_bx h rest kn md :
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_bx_set false h) rest kn md = true ->
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_bx_set true h) rest kn md = true.
 Proof.
-  rewrite /mvp_nested_h1_okb /mvp_nested_cap_h_okb /mvp_nested_tbl_h_okb.
+  rewrite /mvp_nested_h1_okb !mvp_nested_cap_h_okb_eq !mvp_nested_tbl_h_okb_eq.
   rewrite !(mvp_s2_keys_okb_bx h) !(mvp_tbl_fok_bx h).
   destruct (mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_nil) (hxf := NestedMvpIContainer.mvp_bx_set false h) rest kn md) eqn:c0.
   - rewrite (mvp_nested_cap_okb_bx h _ _ _ c0).
@@ -4403,7 +4479,7 @@ Lemma mvp_nested_h1_okb_dx h rest kn md :
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_dx_set false h) rest kn md = true ->
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_dx_set true h) rest kn md = true.
 Proof.
-  rewrite /mvp_nested_h1_okb /mvp_nested_cap_h_okb /mvp_nested_tbl_h_okb.
+  rewrite /mvp_nested_h1_okb !mvp_nested_cap_h_okb_eq !mvp_nested_tbl_h_okb_eq.
   rewrite !(mvp_s2_keys_okb_dx h) !(mvp_tbl_fok_dx h).
   destruct (mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_nil) (hxf := NestedMvpIContainer.mvp_dx_set false h) rest kn md) eqn:c0.
   - rewrite (mvp_nested_cap_okb_dx h _ _ _ c0).
@@ -4461,7 +4537,7 @@ Lemma mvp_nested_h1_okb_ex h rest kn md :
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_ex_set false h) rest kn md = true ->
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_ex_set true h) rest kn md = true.
 Proof.
-  rewrite /mvp_nested_h1_okb /mvp_nested_cap_h_okb /mvp_nested_tbl_h_okb.
+  rewrite /mvp_nested_h1_okb !mvp_nested_cap_h_okb_eq !mvp_nested_tbl_h_okb_eq.
   rewrite !(mvp_s2_keys_okb_ex h) !(mvp_tbl_fok_ex h).
   destruct (mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_nil) (hxf := NestedMvpIContainer.mvp_ex_set false h) rest kn md) eqn:c0.
   - rewrite (mvp_nested_cap_okb_ex h _ _ _ c0).
@@ -4519,7 +4595,7 @@ Lemma mvp_nested_h1_okb_rx h rest kn md :
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_rx_set false h) rest kn md = true ->
   mvp_nested_h1_okb (NestedMvpIContainer.mvp_rx_set true h) rest kn md = true.
 Proof.
-  rewrite /mvp_nested_h1_okb /mvp_nested_cap_h_okb /mvp_nested_tbl_h_okb.
+  rewrite /mvp_nested_h1_okb !mvp_nested_cap_h_okb_eq !mvp_nested_tbl_h_okb_eq.
   rewrite !(mvp_s2_keys_okb_rx h) !(mvp_tbl_fok_rx h).
   destruct (mvp_nested_cap_okb (orc := orc) (ft := mvp_ft_nil) (hxf := NestedMvpIContainer.mvp_rx_set false h) rest kn md) eqn:c0.
   - rewrite (mvp_nested_cap_okb_rx h _ _ _ c0).
