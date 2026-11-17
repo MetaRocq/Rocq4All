@@ -1050,8 +1050,76 @@ Proof.
   apply forallb_forall => x hx. by rewrite (proj1 (forallb_forall _ _) h x hx).
 Qed.
 
+(** Run 49 (route G): the inner occurrence one of whose arguments may also
+    be a lambda over a lifted inner occurrence ([mvp_lam_up_inner_u]): the
+    [sigT] of the four [prod] fields of [PCUICTyping.typing] under the
+    variant D certificate, [sigT A (fun t : A => tUp .. X)], which sits
+    itself under a lift inside the [prod].  NOT recursive: the other
+    arguments are those of [mvp_inner_occ_u], and the body [X] of the
+    lambda is an [mvp_inner_occ_u].  Flag-free; read by the compiler only
+    at [mvp_gsw] (dispatcher [mvp_inner_occ_c] below) and by
+    [mvp_key_args_ok] only at [mvp_gsw] ([mvp_keys_ug]). *)
+Definition mvp_inner_occ_g (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  match a with
+  | tInd ind _ args =>
+    negb (ind.(inductive_mind) == kn) &&
+    match lookup_global Σ ind.(inductive_mind) with
+    | Some (InductiveDecl cdecl) =>
+      match nth_error cdecl.(ind_bodies) ind.(inductive_ind) with
+      | Some idecl =>
+        mvp_icontainer cdecl && is_nil idecl.(ind_indices) && (#|args| =? cdecl.(ind_npars)) &&
+        forallb (fun x => if mvp_ux_arg kn x || mvp_key_arg kn x || mvp_inner_x_u Σ kn x then true
+                          else mvp_lam_up_inner_u Σ kn x) args &&
+        negb (forallb (no_ind_occ kn) args)
+      | None => false
+      end
+    | _ => false
+    end
+  | _ => false
+  end.
+
+Definition mvp_up_inner_g (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  if mvp_noup a then false else mvp_inner_occ_g Σ kn (mvp_strip_up a).
+
+(** Run 49: the key list of [mvp_keys_ul] in which an argument may also be
+    an [mvp_inner_occ_g], possibly lifted.  Each argument is tested by the
+    earlier tests first ([if], not [||]). *)
+Definition mvp_keys_ug (Σ : global_declarations) (kn : kername) (l : list term) : bool :=
+  negb (forallb (no_ind_occ kn) l) &&
+  forallb (fun a => if mvp_key_arg_x Σ kn a || mvp_inner_x_u Σ kn a || mvp_ux_arg kn a then true
+                    else if mvp_up_inner_u Σ kn a then true
+                    else if mvp_inner_occ_g Σ kn a then true else mvp_up_inner_g Σ kn a) l.
+
 Section KX.
 Context {hxf : mvp_hxf}.
+
+(* Run 49: the switch constants, moved here unchanged (read by
+   [mvp_key_args_ok] below through [mvp_gsw]). *)
+(** Run 29: the switch of the widened recogniser (a constant, so that
+    [_ && _] patterns in proofs about the compiler do not see it). *)
+Definition mvp_sw : bool := mvp_kx && mvp_ux.
+(** Run 30: the switch of S2 (lifted references in copy fields), a constant
+    for the same reason; an explicit [if], [mvp_sx] is read only at
+    [mvp_sw]. *)
+Definition mvp_ssw : bool := if mvp_sw then mvp_sx else false.
+(** Run 37: the switch of the lifted inner occurrence in the compiler (a
+    constant, read only at [mvp_sw]). *)
+Definition mvp_lsw : bool := if mvp_sw then mvp_lx else false.
+
+Lemma mvp_lsw_sw : mvp_lsw = true -> mvp_sw = true.
+Proof. rewrite /mvp_lsw. by case: mvp_sw. Qed.
+Lemma mvp_lsw_off : mvp_lx = false -> mvp_lsw = false.
+Proof. rewrite /mvp_lsw. move=> ->. by case: mvp_sw. Qed.
+
+(* Run 49: the switch of the lambda-over-lift arm of the compiler. *)
+Definition mvp_gsw : bool := if mvp_lsw then mvp_gx else false.
+
+Lemma mvp_gsw_lsw : mvp_gsw = true -> mvp_lsw = true.
+Proof. rewrite /mvp_gsw. by destruct mvp_lsw. Qed.
+
+Lemma mvp_gsw_off : mvp_gx = false -> mvp_gsw = false.
+Proof. rewrite /mvp_gsw. move=> ->. by destruct mvp_lsw. Qed.
+
 
 (** Run 29: under [mvp_kx && mvp_ux] also an [mvp_keys_up] list (the
     disjunct is [false] at every earlier instance).  It sits under an
@@ -1060,8 +1128,13 @@ Context {hxf : mvp_hxf}.
     whatever the switch (measured in run 29: +30% on the test file); with
     the [if], the switch off does exactly the earlier work. *)
 Definition mvp_key_args_ok (Σ : global_declarations) (kn : kername) (l : list term) : bool :=
-  forallb (mvp_key_arg_x Σ kn) l || (mvp_kx && (mvp_keys_open Σ kn l ||
-    (if mvp_ux then (if mvp_keys_up Σ kn l then true else if mvp_lx then mvp_keys_ul Σ kn l else false) else false))).
+  if forallb (mvp_key_arg_x Σ kn) l || (mvp_kx && (mvp_keys_open Σ kn l ||
+    (if mvp_ux then (if mvp_keys_up Σ kn l then true else if mvp_lx then mvp_keys_ul Σ kn l else false) else false)))
+  then true else if mvp_gsw then mvp_keys_ug Σ kn l else false.
+(* Run 49 (route G): at [mvp_gsw] also an [mvp_keys_ug] list, in the form
+   [if old then true else if switch then new else false]
+   ([mvp_key_args_ok_gx_off]: with the switch off the text has the value of
+   the run 37 one). *)
 (* Run 37 (D1): under [mvp_ux], at [mvp_lx] also an [mvp_keys_ul] list,
    in the form [if old then true else if switch then new else false]
    ([mvp_key_args_ok_lx_off]: with [mvp_lx] off the text has the value of
@@ -1069,7 +1142,18 @@ Definition mvp_key_args_ok (Σ : global_declarations) (kn : kername) (l : list t
 
 Lemma mvp_key_args_ok_lx_off Σ kn l : mvp_lx = false -> mvp_key_args_ok Σ kn l =
   forallb (mvp_key_arg_x Σ kn) l || (mvp_kx && (mvp_keys_open Σ kn l || (if mvp_ux then mvp_keys_up Σ kn l else false))).
-Proof. rewrite /mvp_key_args_ok. move=> ->. by case: (mvp_keys_up Σ kn l). Qed.
+Proof.
+  rewrite /mvp_key_args_ok /mvp_gsw. move=> hl. rewrite (mvp_lsw_off hl) hl.
+  destruct (forallb _ l), mvp_kx, (mvp_keys_open Σ kn l), mvp_ux, (mvp_keys_up Σ kn l); reflexivity.
+Qed.
+
+Lemma mvp_key_args_ok_gx_off Σ kn l : mvp_gsw = false -> mvp_key_args_ok Σ kn l =
+  forallb (mvp_key_arg_x Σ kn) l || (mvp_kx && (mvp_keys_open Σ kn l ||
+    (if mvp_ux then (if mvp_keys_up Σ kn l then true else if mvp_lx then mvp_keys_ul Σ kn l else false) else false))).
+Proof. rewrite /mvp_key_args_ok. move=> ->. by case: (_ || _). Qed.
+
+Lemma mvp_key_args_ok_ug Σ kn l : mvp_gsw = true -> mvp_keys_ug Σ kn l = true -> mvp_key_args_ok Σ kn l = true.
+Proof. rewrite /mvp_key_args_ok. move=> -> ->. by case: (_ || _). Qed.
 
 Lemma mvp_key_args_ok_up Σ kn l : mvp_kx = true -> mvp_ux = true -> mvp_keys_up Σ kn l = true ->
   mvp_key_args_ok Σ kn l = true.
@@ -1083,7 +1167,10 @@ Lemma mvp_key_args_ok_of Σ kn l : forallb (mvp_key_arg_x Σ kn) l = true -> mvp
 Proof. rewrite /mvp_key_args_ok. by move=> ->. Qed.
 
 Lemma mvp_key_args_ok_off Σ kn l : mvp_kx = false -> mvp_key_args_ok Σ kn l = forallb (mvp_key_arg_x Σ kn) l.
-Proof. rewrite /mvp_key_args_ok. move=> ->. by rewrite orb_false_r. Qed.
+Proof.
+  rewrite /mvp_key_args_ok /mvp_gsw /mvp_lsw /mvp_sw. move=> ->. cbn [andb]. rewrite orb_false_r.
+  by case: (forallb _ l).
+Qed.
 
 Definition mvp_iocc (Σ : global_declarations) (kn : kername) (t : term) : bool :=
   match t with
@@ -1281,11 +1368,13 @@ Proof.
   destruct (nth_error _ _) as [idecl|]; try discriminate.
   move=> /andP [/andP [h12 hk] hidx] h1. rewrite h12 hidx andb_true_r /= in h1.
   split; [|by eexists _, _, _].
-  move: hk => /orP [hk|/andP [_ /orP [/andP [hno _]|hu]]].
+  move: hk. rewrite /mvp_key_args_ok.
+  destruct (forallb (mvp_key_arg_x Σ kn) _ || _) eqn:hk; [intros _|destruct mvp_gsw; [move=> /andP [hno _]|discriminate]].
+  1: move: hk => /orP [hk|/andP [_ /orP [/andP [hno _]|hu]]].
   3: move: hu; destruct mvp_ux; [|discriminate];
      destruct (mvp_keys_up Σ kn (firstn (ind_npars cdecl) args)) eqn:hup;
      [move=> _; move: hup => /andP [hno _]|destruct mvp_lx; [move=> /andP [hno _]|discriminate]].
-  2-4: apply negbTE; apply/negP => /= /andP [_ h]; move/negP: hno; apply;
+  2-5: apply negbTE; apply/negP => /= /andP [_ h]; move/negP: hno; apply;
       move: h; rewrite -{1}(firstn_skipn (ind_npars cdecl) args) forallb_app; by move/andP=> [-> _].
   cbn. have h := mvp_key_args_x_not Σ kn _ hk h1.
   rewrite -(firstn_skipn (ind_npars cdecl) args) forallb_app h /=. by rewrite andb_false_r.
@@ -1467,31 +1556,6 @@ Proof. intros h. exact (mvp_iocc_of_r9 _ _ _ (nested_occ_iocc_r9 _ _ _ h)). Qed.
     [mvp_kx && mvp_ux = false] (every instance but [mvp_hkcux_on]) they
     reduce to the old recognisers by evaluating the switch only, so texts
     at two such flag records compare without unfolding a recogniser. *)
-(** Run 29: the switch of the widened recogniser (a constant, so that
-    [_ && _] patterns in proofs about the compiler do not see it). *)
-Definition mvp_sw : bool := mvp_kx && mvp_ux.
-(** Run 30: the switch of S2 (lifted references in copy fields), a constant
-    for the same reason; an explicit [if], [mvp_sx] is read only at
-    [mvp_sw]. *)
-Definition mvp_ssw : bool := if mvp_sw then mvp_sx else false.
-(** Run 37: the switch of the lifted inner occurrence in the compiler (a
-    constant, read only at [mvp_sw]). *)
-Definition mvp_lsw : bool := if mvp_sw then mvp_lx else false.
-
-Lemma mvp_lsw_sw : mvp_lsw = true -> mvp_sw = true.
-Proof. rewrite /mvp_lsw. by case: mvp_sw. Qed.
-Lemma mvp_lsw_off : mvp_lx = false -> mvp_lsw = false.
-Proof. rewrite /mvp_lsw. move=> ->. by case: mvp_sw. Qed.
-
-(* Run 49: the switch of the lambda-over-lift arm of the compiler. *)
-Definition mvp_gsw : bool := if mvp_lsw then mvp_gx else false.
-
-Lemma mvp_gsw_lsw : mvp_gsw = true -> mvp_lsw = true.
-Proof. rewrite /mvp_gsw. by destruct mvp_lsw. Qed.
-
-Lemma mvp_gsw_off : mvp_gx = false -> mvp_gsw = false.
-Proof. rewrite /mvp_gsw. move=> ->. by destruct mvp_lsw. Qed.
-
 End KX.
 
 (** Run 49: temporary soundness class (the pattern of runs 37-38): the
@@ -1524,6 +1588,14 @@ Definition mvp_inner_x_b (b : bool) (Σ : global_declarations) (kn : kername) (a
     with the switch off compare by evaluating that boolean only (run 29
     diagnosis: a recogniser constant taking the record forced the unifier to
     unfold it at every occurrence when comparing texts at two records). *)
-Notation mvp_inner_occ_h := (mvp_inner_occ_b mvp_sw).
+(** Run 49 (route G): the dispatcher with the second explicit switch
+    [mvp_gsw]: at [mvp_gsw] an inner occurrence is an [mvp_inner_occ_u] or
+    an [mvp_inner_occ_g]; with [mvp_gsw] off it is the run 29 dispatcher
+    [mvp_inner_occ_b] (by evaluating the boolean only). *)
+Definition mvp_inner_occ_c (b g : bool) (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  if g then (if mvp_inner_occ_u Σ kn a then true else mvp_inner_occ_g Σ kn a) else mvp_inner_occ_b b Σ kn a.
+Definition mvp_inner_x_c (b g : bool) (Σ : global_declarations) (kn : kername) (a : term) : bool :=
+  mvp_inner_occ_c b g Σ kn a || mvp_lam_inner_occ_b b Σ kn a.
+Notation mvp_inner_occ_h := (mvp_inner_occ_c mvp_sw mvp_gsw).
 Notation mvp_lam_inner_occ_h := (mvp_lam_inner_occ_b mvp_sw).
-Notation mvp_inner_x_h := (mvp_inner_x_b mvp_sw).
+Notation mvp_inner_x_h := (mvp_inner_x_c mvp_sw mvp_gsw).

@@ -2290,7 +2290,7 @@ Proof.
 Qed.
 
 Lemma tau_inner_occ_tInd a : mvp_inner_occ_h rest kn a = true -> exists ind u args, a = tInd ind u args.
-Proof. rewrite /mvp_sw /mvp_inner_occ_b. case: (_ && _); destruct a; try discriminate; intros _; eauto. Qed.
+Proof. rewrite /mvp_inner_occ_c /mvp_inner_occ_b. destruct mvp_gsw, mvp_sw; destruct a; try discriminate; intros _; eauto. Qed.
 
 Lemma tau_src_occb_arg ind u args a : src_occb kn tg #|md.(ind_bodies)| (tInd ind u args) -> In a args ->
   src_occb kn tg #|md.(ind_bodies)| a.
