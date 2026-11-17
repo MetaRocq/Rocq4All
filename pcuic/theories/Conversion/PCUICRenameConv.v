@@ -1024,6 +1024,17 @@ Proof using Type.
   rewrite /up_entry. destruct_matches_refl.
 Qed.
 
+Lemma closedn_arity_ann k T : closedn k T -> closedn k (arity_ann T).
+Proof using Type.
+  intro h. unfold arity_ann.
+  assert (hu : closedn k (PCUICEraseAnnotations.up_core T)).
+  { clear -h. induction T in h |- *; try exact h. cbn in h |- *. exact (IHT h). }
+  destruct (PCUICEraseAnnotations.up_core T); try exact h.
+  match goal with |- context [PCUICEraseAnnotations.erase_annotations ?B] =>
+    destruct (PCUICEraseAnnotations.erase_annotations B) end; try exact h.
+  cbn in hu |- *. move/andP: hu => [hA _]. now rewrite hA.
+Qed.
+
 Lemma rename_up_tel f tel tel' pre args :
   Alli (fun k d => closed_decl k d) #|pre| tel ->
   map (rename f) (up_tel tel tel' pre args)
@@ -1037,7 +1048,8 @@ Proof using Type.
     + rewrite rename_up_entry. f_equal.
       have hty : closedn #|pre| d.(decl_type).
       { move: i; rewrite /test_decl; move/andP => [] //. }
-      rewrite rename_subst0. f_equal. now rewrite rename_closedn.
+      rewrite rename_subst0. f_equal.
+      rewrite rename_closedn //. now apply closedn_arity_ann.
     + rewrite -(map_cons (rename f)). apply IH. exact hcl.
 Qed.
 

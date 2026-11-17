@@ -949,6 +949,13 @@ Proof.
   intros _. exact (movable_tel_no_lets _ _ e).
 Qed.
 
+Lemma sort_typing_wf Γ0 s X : Σ ;;; Γ0 |- tSort s : X -> wf_sort Σ s.
+Proof.
+  intro h. remember (tSort s) as t eqn:e.
+  induction h; try discriminate; try exact (IHh1 e); try solve [eauto].
+  injection e; intros; subst. assumption.
+Qed.
+
 Lemma up_entry_inst ty u u' T a :
   up_entry ty@[u] ty@[u'] T a =
   match ea ty with
@@ -986,18 +993,18 @@ Lemma alpha_up_entry {Δ ty sd s s' sA sA' a a'} :
   conv_subslet2 (Σ := Σ) Γ s s' Δ@[u] Δ@[w] ->
   conv_subslet2 (Σ := Σ) Γ sA sA' Δ@[u'] Δ@[w'] ->
   convSpec0 typing Σ Γ a a' (subst0 s ty@[u]) ->
-  Σ ;;; Γ |- up_entry ty@[u] ty@[u'] (subst0 s ty@[u]) a : subst0 sA ty@[u'] ->
-  Σ ;;; Γ |- up_entry ty@[w] ty@[w'] (subst0 s' ty@[w]) a' : subst0 sA' ty@[w'] ->
-  convSpec0 typing Σ Γ (up_entry ty@[u] ty@[u'] (subst0 s ty@[u]) a)
-    (up_entry ty@[w] ty@[w'] (subst0 s' ty@[w]) a') (subst0 sA ty@[u'])
-  × (Σ ;;; Γ |- up_entry ty@[w] ty@[w'] (subst0 s' ty@[w]) a' : subst0 sA ty@[u']).
+  Σ ;;; Γ |- up_entry ty@[u] ty@[u'] (subst0 s (arity_ann ty@[u])) a : subst0 sA ty@[u'] ->
+  Σ ;;; Γ |- up_entry ty@[w] ty@[w'] (subst0 s' (arity_ann ty@[w])) a' : subst0 sA' ty@[w'] ->
+  convSpec0 typing Σ Γ (up_entry ty@[u] ty@[u'] (subst0 s (arity_ann ty@[u])) a)
+    (up_entry ty@[w] ty@[w'] (subst0 s' (arity_ann ty@[w])) a') (subst0 sA ty@[u'])
+  × (Σ ;;; Γ |- up_entry ty@[w] ty@[w'] (subst0 s' (arity_ann ty@[w])) a' : subst0 sA ty@[u']).
 Proof using All.
   intros hty hsub hsubA ca hx hx'.
   pose proof (cty := subst_instance_conv_decl2 look hty cu' cw' hcmp' wfΓ hsubA).
   pose proof (hx'' := type_Conv _ _ _ _ _ _ hx' (conv_typing wfΣ _ _ _ _ cty).1
                         (conv_Sym typing Σ Γ _ _ _ cty)).
   split; [|exact hx''].
-  pose proof (cT := subst_instance_conv_decl2 look hty cu cw hcmp wfΓ hsub).
+  rw -!subst_instance_arity_ann in hx hx'' |- *.
   rw !up_entry_inst in hx hx'' |- *.
   destruct (ea ty) eqn:E.
   all: try solve [exact (conv_retarget ca hx)].
@@ -1014,42 +1021,71 @@ Proof using All.
     all: try solve [exact (conv_retarget ca hx)].
     match goal with |- context [match ?B with _ => _ end] => destruct B end.
     all: try solve [exact (conv_retarget ca hx)].
+    destruct (arity_ann_ea _ _ _ _ _ _ E) as [(zna & zsA & zsB & zA & (eC & eann & _ & _))|[eann hnp]].
+    2:{ exfalso. rw eann in hx.
+        destruct (PCUICAlphaAdmissible.inversion_tUpA hx)
+          as (xna & xsA & xsB & xA & xB & xs & xsT & xsU & eT & _).
+        exact (hnp _ _ _ _ _ _ _ _ eT). }
+    rw eann in hx hx'' |- *.
+    match type of eann with _ = tProd ?n ?a0 ?b0 ?A0 (tSort ?l0) =>
+      change (subst0 s (tProd n a0 b0 A0 (tSort l0))@[u])
+        with (tProd n (subst_instance_sort u a0) (subst_instance_sort u b0)
+                (subst0 s A0@[u]) (tSort (subst_instance_sort u l0))) in *;
+      change (subst0 s' (tProd n a0 b0 A0 (tSort l0))@[w])
+        with (tProd n (subst_instance_sort w a0) (subst_instance_sort w b0)
+                (subst0 s' A0@[w]) (tSort (subst_instance_sort w l0))) in *
+    end.
     destruct (PCUICAlphaAdmissible.inversion_tUpA hx)
       as (xna & xsA & xsB & xA & xB & xs & xsT & xsU & eT & hf & hT & hc & ws & le & hU).
     destruct (PCUICAlphaAdmissible.inversion_tUpA hx'')
       as (yna & ysA & ysB & yA & yB & ys & ysT & ysU & eT2 & hf2 & hT2 & hc2 & ws2 & le2 & hU2).
-    destruct ty; cbn in E, eT, eT2; try discriminate.
-    injection E as _ _ _ eD eB.
     injection eT as <- <- <- <- <-. injection eT2 as <- <- <- <- <-.
     pose proof (dL := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf hT hc
                         (PCUICTyping.typing_tUpA_relevant hx) ws le hU).
     pose proof (dR := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf2 hT2 hc2
                         (PCUICTyping.typing_tUpA_relevant hx'') ws2 le2 hU2).
-    pose proof (hU' := hU). rw (arity_up_prod_np eB) in hU'.
-    pose proof (hU2' := hU2). rw (arity_up_prod_np eB) in hU2'.
+    pose proof (hU' := hU). cbn [arity_up] in hU'.
+    pose proof (hU2' := hU2). cbn [arity_up] in hU2'.
     destruct (PCUICAlphaAdmissible.inversion_tProd hU') as [hjD hcod].
     destruct (PCUICAlphaAdmissible.inversion_tProd hU2') as [_ hcod2].
+    destruct (PCUICAlphaAdmissible.inversion_tProd hT) as [_ hcodT].
+    destruct (PCUICAlphaAdmissible.inversion_tProd hT2) as [_ hcodT2].
+    destruct (PCUICLiftTower.up_core_typed (Σ := (Σ.1, universes_decl_of_decl decl)) hty)
+      as [sd0 htyc].
+    rw eC in htyc.
     destruct (PCUICAlphaAdmissible.inversion_tProd
-                (Σ := (Σ.1, universes_decl_of_decl decl)) hty) as [hjD1 _].
+                (Σ := (Σ.1, universes_decl_of_decl decl)) htyc) as [hjD1 _].
     pose proof (hD1 := conv_boundary_vass_typ hjD1).
+    pose proof (cD := subst_instance_conv_decl2 look hD1 cu cw hcmp wfΓ hsub).
     eapply conv_retarget; [|exact hx].
-    eapply conv_UpA; [exact dL| |exact (conv_retarget cT hT)
-                     |exact (sort_decl hcmp')|exact ca].
-    eapply type_Conv; [exact dR|exact hU|].
-    apply conv_Sym.
-    rw !(arity_up_prod_np eB).
-    eapply conv_retarget; [|exact hU'].
-    eapply conv_Prod.
-    + reflexivity.
-    + exact (sort_decl hcmp).
-    + exact (wfsort_decl look hD1 cw).
-    + exact (compare_sort_super' (sort_decl hcmp')).
-    + exact (typing_wf_sort wfΣ hcod2).
-    + exact hjD.
-    + exact (subst_instance_conv_decl2 look hD1 cu cw hcmp wfΓ hsub).
-    + eapply conv_retarget; [|exact hcod].
-      eapply conv_Sort;
-        [exact (typing_wf_local hcod)|exact ws|exact ws2|exact (sort_decl hcmp')].
+    eapply conv_UpA; [exact dL| | |exact (sort_decl hcmp')|exact (conv_retarget ca hf)].
+    + eapply type_Conv; [exact dR|exact hU|].
+      apply conv_Sym. cbn [arity_up].
+      eapply conv_retarget; [|exact hU'].
+      eapply conv_Prod.
+      * reflexivity.
+      * exact (sort_decl hcmp).
+      * exact (wfsort_decl look hD1 cw).
+      * exact (compare_sort_super' (sort_decl hcmp')).
+      * exact (typing_wf_sort wfΣ hcod2).
+      * exact hjD.
+      * exact cD.
+      * eapply conv_retarget; [|exact hcod].
+        eapply conv_Sort;
+          [exact (typing_wf_local hcod)|exact ws|exact ws2|exact (sort_decl hcmp')].
+    + eapply conv_retarget; [|exact hT].
+      eapply conv_Prod.
+      * reflexivity.
+      * exact (sort_decl hcmp).
+      * exact (wfsort_decl look hD1 cw).
+      * exact (sort_decl hcmp).
+      * exact (typing_wf_sort wfΣ hcodT2).
+      * exact hjD.
+      * exact cD.
+      * eapply conv_retarget; [|exact hcodT].
+        eapply conv_Sort;
+          [exact (typing_wf_local hcodT)|exact (sort_typing_wf _ _ _ hcodT)
+          |exact (sort_typing_wf _ _ _ hcodT2)|exact (sort_decl hcmp)].
 Qed.
 
 (** The walk: the declared prefix [Δ] is instantiated four times, twice at
@@ -1091,8 +1127,8 @@ Proof using All.
     rw !subst_telescope_cons in hA hA' |- *.
     depelim hA. depelim hA'.
     cbn in t0, c0, t1, t2 |- *.
-    set (x := up_entry ty@[u] ty@[u'] (subst0 s ty@[u]) i) in *.
-    set (x' := up_entry ty@[w] ty@[w'] (subst0 s' ty@[w]) i') in *.
+    set (x := up_entry ty@[u] ty@[u'] (subst0 s (arity_ann ty@[u])) i) in *.
+    set (x' := up_entry ty@[w] ty@[w'] (subst0 s' (arity_ann ty@[w])) i') in *.
     destruct (alpha_up_entry hty hsub hsubA c0 t1 t2) as [cx hx''].
     pose proof (cty := subst_instance_conv_decl2 look hty cu cw hcmp wfΓ hsub).
     pose proof (ha' := type_Conv _ _ _ _ _ _ (conv_typing wfΣ _ _ _ _ c0).2

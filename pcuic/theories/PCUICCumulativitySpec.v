@@ -1195,10 +1195,58 @@ Definition up_entry (tyu tyu' Tu a : term) : term :=
   | _, _ => a
   end.
 
+(** The annotation of the arity lift of an entry declared at [T]: the product
+    found under the lifts of [T], with a bare sort as its codomain (TO_REVIEW
+    note 192).  The declared lifts are crossed by typing and never stored. *)
+Definition arity_ann (T : term) : term :=
+  match up_core T with
+  | tProd na sA sB A B =>
+    match ea B with
+    | tSort l => tProd na sA (Sort.super l) A (tSort l)
+    | _ => T
+    end
+  | _ => T
+  end.
+
+(** The codomain of the product under the lifts of [T]. *)
+Definition up_core_cod (T : term) : term :=
+  match up_core T with tProd _ _ _ _ B => B | _ => T end.
+
+Lemma arity_ann_ea_up_core T : ea (up_core T) = ea T.
+Proof. induction T; try reflexivity. cbn. assumption. Qed.
+
+Lemma arity_ann_arity T na sA sB A B l :
+  up_core T = tProd na sA sB A B -> ea B = tSort l ->
+  arity_ann T = tProd na sA (Sort.super l) A (tSort l).
+Proof. unfold arity_ann. intros -> ->. reflexivity. Qed.
+
+Lemma up_core_not_up T s s' x : up_core T <> tUp s s' x.
+Proof. induction T; try discriminate. cbn. assumption. Qed.
+
+(** On an arity entry the annotation is a product into a bare sort, unless
+    the entry is no product under its lifts, in which case no instance of the
+    entry is a product. *)
+Lemma arity_ann_ea T n a b D l :
+  ea T = tProd n a b D (tSort l) ->
+  (∑ na sA sB A, (up_core T = tProd na sA sB A (up_core_cod T)) ×
+     (arity_ann T = tProd na sA (Sort.super l) A (tSort l)) × (ea A = D) × (ea (up_core_cod T) = tSort l)) +
+  ((arity_ann T = T) ×
+   (forall σ k u na sA sB A B, subst σ k (subst_instance u T) <> tProd na sA sB A B)).
+Proof.
+  intro e. unfold arity_ann, up_core_cod.
+  pose proof (arity_ann_ea_up_core T) as eu. rewrite e in eu.
+  destruct (up_core T) eqn:E; cbn in eu; try discriminate eu.
+  all: try solve [exfalso; exact (up_core_not_up _ _ _ _ E)].
+  all: try solve [injection eu as _ _ _ eD eB; rewrite eB;
+                  left; do 4 eexists; repeat split; assumption].
+  all: right; split; [reflexivity|]; intros ? ? ? ? ? ? ? ?.
+  all: destruct T; cbn in E, e |- *; try discriminate E; try discriminate e; discriminate.
+Qed.
+
 Fixpoint up_tel (tel tel' : context) (pre : list term) (args : list term) : list term :=
   match tel, tel', args with
   | d :: tel, d' :: tel', a :: args =>
-    up_entry d.(decl_type) d'.(decl_type) (subst pre 0 d.(decl_type)) a
+    up_entry d.(decl_type) d'.(decl_type) (subst pre 0 (arity_ann d.(decl_type))) a
       :: up_tel tel tel' (a :: pre) args
   | _, _, _ => args
   end.

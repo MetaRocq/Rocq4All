@@ -162,9 +162,9 @@ Proof.
       - intros l e. destruct (o1s l e) as [_ l1], (o2s l e) as [w2 l2].
         split; [exact w2|etransitivity; eassumption].
       - intros n a b j l e.
-        destruct (o1a n a b j l e) as (na & sA & sB & A0 & e1' & p1 & _ & l1).
-        destruct (o2a n a b j l e) as (na' & sA' & sB' & A0' & e2' & p2 & w2 & l2).
-        exists na, sA, sB, A0. repeat split; [exact e1'|exact p1|exact w2|etransitivity; eassumption]. }
+        destruct (o1a n a b j l e) as [_ l1].
+        destruct (o2a n a b j l e) as [w2 l2].
+        split; [exact w2|etransitivity; eassumption]. }
     apply (type_Ind _ _ _ _ _ mdecl idecl wfΓ hd cu'').
     rewrite rev_ind_telescope -subst_instance_ctx_app.
     rewrite subst_telescope_empty in hcC. exact hcC. }

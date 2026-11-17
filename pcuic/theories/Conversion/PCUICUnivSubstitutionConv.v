@@ -1878,6 +1878,19 @@ Proof.
                end; cbn; try reflexivity).
 Qed.
 
+Lemma subst_instance_arity_ann w T : (arity_ann T)@[w] = arity_ann T@[w].
+Proof.
+  unfold arity_ann.
+  assert (eu : PCUICEraseAnnotations.up_core T@[w] = (PCUICEraseAnnotations.up_core T)@[w])
+    by (induction T; try reflexivity; cbn; assumption).
+  rewrite eu.
+  destruct (PCUICEraseAnnotations.up_core T); try reflexivity.
+  cbn. rewrite PCUICEraseAnnotations.erase_subst_instance.
+  match goal with |- context [PCUICEraseAnnotations.erase_annotations ?B] =>
+    destruct (PCUICEraseAnnotations.erase_annotations B) end; try reflexivity.
+  cbn. rewrite subst_instance_univ_super. reflexivity.
+Qed.
+
 Lemma subst_instance_up_tel w tel tel' pre args :
   map (subst_instance w) (up_tel tel tel' pre args)
   = up_tel tel@[w] tel'@[w] (map (subst_instance w) pre) (map (subst_instance w) args).
@@ -1887,12 +1900,12 @@ Proof.
   - destruct tel' as [|d' tel']; [reflexivity|].
     destruct args as [|a args]; [reflexivity|].
     change (up_tel (d :: tel) (d' :: tel') pre (a :: args))
-      with (up_entry d.(decl_type) d'.(decl_type) (subst pre 0 d.(decl_type)) a
+      with (up_entry d.(decl_type) d'.(decl_type) (subst pre 0 (arity_ann d.(decl_type))) a
               :: up_tel tel tel' (a :: pre) args).
     change ((d :: tel)@[w]) with (map_decl_su (subst_instance_sort w) (subst_instance w) d :: tel@[w]).
     change ((d' :: tel')@[w]) with (map_decl_su (subst_instance_sort w) (subst_instance w) d' :: tel'@[w]).
     cbn [map up_tel].
-    rw subst_instance_up_entry subst_instance_subst IH.
+    rw subst_instance_up_entry subst_instance_subst IH subst_instance_arity_ann.
     reflexivity.
 Qed.
 

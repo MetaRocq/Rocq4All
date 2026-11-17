@@ -1624,7 +1624,8 @@ Proof.
     + rewrite inst_up_entry. f_equal.
       have hty : closedn #|pre| d.(decl_type).
       { move: i; rewrite /test_decl; move/andP => [] //. }
-      rewrite inst_subst0. f_equal. now rewrite inst_closed.
+      rewrite inst_subst0. f_equal.
+      rewrite inst_closed //. now apply PCUICRenameConv.closedn_arity_ann.
     + rewrite -(map_cons (inst σ)). apply IH. exact hcl.
 Qed.
 

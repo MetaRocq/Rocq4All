@@ -21789,3 +21789,61 @@ PCUICUpNodesChain.v, and the generated twins
 (PCUICUpInjectivityIrrPush.v, PCUICUpInjectivityCasePush.v,
 PCUICHeaderMoveUp.v). Everything downstream of PCUICCumulativitySpec.v
 is recompiled.
+
+### 192.6 What changed after the proofs
+
+Definitions (PCUICCumulativitySpec.v). `up_entry`, `ind_up_args`,
+`ind_up_pars`, `cov_coerce`, `ctor_up_fields`, `case_down_*` keep their
+text. New: `arity_ann` (192.1) and the projection `up_core_cod`. The one
+changed definition is `up_tel`:
+
+    OLD  up_entry d.(decl_type) d'.(decl_type) (subst pre 0 d.(decl_type)) a
+    NEW  up_entry d.(decl_type) d'.(decl_type)
+           (subst pre 0 (arity_ann d.(decl_type))) a
+
+No rule of typing or conversion changed in text.
+
+Statements that changed:
+ * `ent_ok` (PCUICCovariantPush.v), arity half:
+
+       OLD  forall n a b j l, ea ty = tProd n a b (tRel j) (tSort l) ->
+              ∑ na sA sB A, (ty = tProd na sA sB A (tSort l)) ×
+                (is_propositional sB@[u] = false) ×
+                wf_sort Σ l@[u'] × leq_sort Σ l@[u] l@[u']
+       NEW  forall n a b j l, ea ty = tProd n a b (tRel j) (tSort l) ->
+              wf_sort Σ l@[u'] × leq_sort Σ l@[u] l@[u']
+
+   so `up_tel_ent_ok` and `cov_pars_walk`, whose texts are unchanged,
+   now say more: the walk no longer asks the declared arity entry to be
+   a literal product with a bare sort codomain.
+ * `alpha_up_entry` (PCUICAlphaCase.v) and `up_entry_refl_conv`
+   (PCUICCovariantPush.v): the annotation argument `subst0 s ty@[u]`
+   of `up_entry` in the statement is now `subst0 s (arity_ann ty@[u])`
+   (and the same at the second substitution and instance).
+ * `arity_lit` (PCUICCovariantPush.v) is removed; `arity_ann_inst`
+   replaces it:
+
+       up_core ty = tProd na sA sB D C -> ea C = tSort l ->
+       subst s 0 (arity_ann ty@[u])
+       = tProd na sA@[u] (Sort.super l@[u]) (subst s 0 D@[u]) (tSort l@[u])
+
+New lemmas: `arity_ann_ea_up_core`, `arity_ann_arity`, `up_core_not_up`,
+`arity_ann_ea` (PCUICCumulativitySpec.v), `subst_instance_arity_ann`
+(PCUICUnivSubstitutionConv.v), `closedn_arity_ann` (PCUICRenameConv.v),
+`sort_typing_wf` (PCUICAlphaCase.v, local copy of a later lemma).
+
+Proofs redone: `subst_instance_up_tel`, `rename_up_tel`, `inst_up_tel`,
+the arity cases of `alpha_up_entry`, `up_tel_ent_ok`, `cov_pars_walk`,
+`up_entry_refl_conv`, the two `set` lines of `alpha_up_tel_aux` and
+`up_tel_refl_conv`, and the composition of the universe facts in
+`upI_upI_typed` and its twin in PCUICUpInjectivityIrrPush.v. The arity
+case of `cov_pars_walk` follows `movable_ctx_inst` of phase 1: the
+argument is lowered through the lifts of the declared type
+(`along_lower`), its codomain is brought to the bare sort
+(`prod_cod_chain_of`), `type_UpA` applies, and the result is carried to
+the target entry by `prod_dom_chain_of`, `prod_cod_chain_of` and
+`along_raise`. Every other file compiled without a change:
+PCUICUpNodesChain.v, PCUICCovariantCasePush.v, PCUICHeaderMove.v,
+PCUICUpInjectivityPush.v, PCUICUpInjectivityCasePush.v,
+PCUICArgsChainSym.v, PCUICHeaderMoveUp.v. The statements of the roots
+are unchanged in text against 16f845fa2 (69 compared, no difference).
