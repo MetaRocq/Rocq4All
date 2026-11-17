@@ -5738,6 +5738,224 @@ Proof.
   unfold inst_case_context. rw !subst_context_sorts. reflexivity.
 Qed.
 
+(** * The stuck match at a covariant block (TO_REVIEW note 199.3) *)
+
+Lemma erase_bodies_assumption Γ Δ :
+  assumption_context Γ -> assumption_context Δ -> #|Γ| = #|Δ| ->
+  erase_bodies Γ = erase_bodies Δ.
+Proof.
+  induction Γ as [|[na [b|] ty s] Γ ih] in Δ |- *; destruct Δ as [|[na' [b'|] ty' s'] Δ];
+    intros h h' e; try discriminate e; try reflexivity;
+    try solve [inversion h]; try solve [inversion h'].
+  rw !erase_bodies_cons. cbn. f_equal.
+  apply ih; [now inversion h|now inversion h'|now injection e].
+Qed.
+
+Lemma erasure_move_ids {Γ Γ' P P'} :
+  erasure_move Γ Γ' ->
+  PCUICHeaderMoveJoin.ids_sub (Σ := Σ) Γ P P' -> PCUICHeaderMoveJoin.ids_sub (Σ := Σ) Γ P' P ->
+  wf_local Σ (Γ' ,,, P') -> erase_bodies P = erase_bodies P' ->
+  erasure_move (Γ ,,, P) (Γ' ,,, P').
+Proof.
+  intros em i1 i2 w eb.
+  assert (eb' : erase_bodies (Γ' ,,, P') = erase_bodies (Γ ,,, P)).
+  { rw !erase_bodies_app em.2 eb. reflexivity. }
+  split; [|exact (eq_sym eb')].
+  refine (_, (_, (w, normal_ctx_shape_of_bodies eb'))).
+  - exact (normal_ctx_transport_trans (normal_ctx_transport_app P' em.1.1)
+      (PCUICCaseCovSound.ids_transport wfΣ i1)).
+  - exact (normal_ctx_transport_trans (PCUICCaseCovSound.ids_transport wfΣ i2)
+      (normal_ctx_transport_app P' em.1.2.1)).
+Qed.
+
+Lemma cov_pred_ctx_assumption {Γ ci mdecl idecl v p c} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort) mdecl idecl
+    p.(pindices) (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  Σ ;;; Γ |- c : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ->
+  assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p).
+Proof.
+  intros hd hv hside hc.
+  pose proof hside as [enp wpred cup wfP hpc hal hrelv hinst hcof hneta hix hps].
+  pose proof (wf_predicate_length_pars wpred) as hlp.
+  pose proof (PCUICCaseInstantiation.predicate_ctx_inst (ci := ci) (p := p) (c := c)
+    (indices := p.(pindices)) (typing_wf_local hc) hd wpred cup wfP hpc hinst hc) as hi.
+  pose proof (ctx_inst_length hi) as hn. rw context_assumptions_rev in hn.
+  apply PCUICFieldRetyping.no_let_assumption_context.
+  pose proof (ctx_inst_length hinst) as l. rw context_assumptions_rev in l. unfold ind_telescope in l.
+  pose proof (PCUICCovariantPushCore.cov_tel_no_let _ _ _ _ hv) as l2. rw context_assumptions_rev in l2.
+  pose proof (context_assumptions_length_bound (ind_params mdecl)).
+  pose proof (context_assumptions_length_bound (ind_indices idecl)).
+  assert (hnp := declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 hd)).
+  len in l. len in l2. rw hlp hnp in l. rw /app_context context_assumptions_app in l l2.
+  rw -hn (case_predicate_context_length_indices (ci := ci) wpred) length_app. cbn. lia.
+Qed.
+
+Lemma cov_branch_ctx_bodies {ci j mdecl idecl cd v} {p p0 : predicate term} {br br0} :
+  declared_constructor Σ (ci.(ci_ind), j) mdecl idecl cd ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  eq_context_upto_names br.(bcontext) (cstr_branch_context ci mdecl cd) ->
+  eq_context_upto_names br0.(bcontext) (cstr_branch_context ci mdecl cd) ->
+  erase_bodies (inst_case_branch_context p br) = erase_bodies (inst_case_branch_context p0 br0).
+Proof.
+  intros hdc hv a a0.
+  destruct (PCUICCovariantPushCore.cov_facts hdc hv) as [_ [_ hca]].
+  assert (h : forall (q : predicate term) b,
+    eq_context_upto_names b.(bcontext) (cstr_branch_context ci mdecl cd) ->
+    assumption_context (inst_case_branch_context q b)).
+  { intros q b ab. apply PCUICFieldRetyping.no_let_assumption_context.
+    rw -(PCUICRenameTyp.case_branch_context_eq (p := q) ab).
+    rw (case_branch_context_assumptions_alpha _ _ _ _ _ ab).
+    rw (PCUICRenameTyp.case_branch_context_eq (p := q) ab) inst_case_branch_context_length.
+    rw (eq_context_upto_names_context_assumptions _ _ ab) cstr_branch_context_assumptions hca.
+    rw (All2_length ab) cstr_branch_context_length. reflexivity. }
+  apply erase_bodies_assumption; [exact (h p br a)|exact (h p0 br0 a0)|].
+  rw !inst_case_branch_context_length (All2_length a) (All2_length a0). reflexivity.
+Qed.
+
+Lemma cov_scrutinee_instances {Γ i mdecl idecl v u u' pars pars' idx idx' c c'} :
+  declared_inductive Σ i mdecl idecl -> ind_cov i mdecl idecl = Some v ->
+  Σ ;;; Γ |- c : tInd i u (pars ++ idx) -> Σ ;;; Γ |- c' : tInd i u' (pars' ++ idx') ->
+  convSpec0 typing Σ Γ c c' (tInd i u (pars ++ idx)) ->
+  cmp_universe_instance_variance (eq_universe Σ) v u u'.
+Proof.
+  intros hd hv hc hc' cscrut.
+  destruct (conv_typing wfΣ _ _ _ _ cscrut) as [_ hc'L].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc) as [sL tL].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc') as [sR tR].
+  pose proof (typing_unique wfΣ _ _ _ _ hc'L hc') as ch.
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.chain_ind_agree wfΣ hNorm hInj tL tR ch)
+    as [(md & id & hd2 & cu1 & cu2 & eu & cc)|(md & id & v2 & hd2 & hv2 & cu1 & cu2 & cmp & ach)].
+  - destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+      (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd2)) as [e0 e1]. subst md id.
+    apply PCUICChainCollapse.cmp_variance_of_eq; [|exact eu].
+    exact (PCUICIndMovable.declared_variance_length i u v mdecl idecl hd (ind_cov_variance _ _ _ _ hv) cu1).
+  - destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+      (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd2)) as [e0 e1]. subst md id.
+    pose proof (PCUICCovariantPushCore.ind_var_cov _ _ _ _ hv2) as hv3.
+    assert (v2 = v) by congruence. subst v2. exact cmp.
+Qed.
+
+(** Two stuck matches on a covariant block with the same erasure have the
+    same masked form.  The scrutinee forms agree, so the scrutinees convert
+    and their types give the two parameter lists as related nodes; the
+    predicate contexts and the branch contexts are then moved, the returns
+    are compared in the moved context, and the branch types are related by
+    [branch_types_chain]. *)
+Lemma neutral_case_masked {Γ Γ' ci p p0 c c0 brs brs0 mdecl idecl v ps s' nctx nret nbs nc Tc si
+    nctx0 nret0 nbs0 nc0 Tc0 si0 T U} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  normal_case_constraints Σ ci p ps mdecl idecl ->
+  normal_case_constraints Σ ci p0 s' mdecl idecl ->
+  normal_derivation Σ (nj_context Γ (case_predicate_context ci.(ci_ind) mdecl idecl p) nctx) ->
+  normal_derivation Σ (nj_context Γ' (case_predicate_context ci.(ci_ind) mdecl idecl p0) nctx0) ->
+  normal_derivation Σ (nj_type (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
+    p.(preturn) nret ps) ->
+  erasure_property (nj_type (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
+    p.(preturn) nret ps) ->
+  normal_derivation Σ (nj_type (Γ' ,,, case_predicate_context ci.(ci_ind) mdecl idecl p0)
+    p0.(preturn) nret0 s') ->
+  erasure_property (nj_branches Γ ci mdecl idecl p 0 idecl.(ind_ctors) brs nbs) ->
+  normal_derivation Σ (nj_branches Γ' ci mdecl idecl p0 0 idecl.(ind_ctors) brs0 nbs0) ->
+  normal_derivation Σ (nj_neutral Γ c nc Tc si) ->
+  erasure_property (nj_neutral Γ c nc Tc si) ->
+  normal_derivation Σ (nj_neutral Γ' c0 nc0 Tc0 si0) ->
+  erasure_move Γ Γ' ->
+  ea p.(preturn) = ea p0.(preturn) -> ea c = ea c0 ->
+  All2 cm_branch_parts brs brs0 ->
+  Σ ;;; Γ |- tCase ci p c brs : T -> Σ ;;; Γ' |- tCase ci p0 c0 brs0 : U ->
+  normal_form_eqb Σ
+    (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (masked_instance v p.(puinst)) nfNil (nf_skel nctx) nret (branches_no_ctx nbs) nc nfNil)
+    (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p0.(psort)
+      (masked_instance v p0.(puinst)) nfNil (nf_skel nctx0) nret0 (branches_no_ctx nbs0) nc0 nfNil)
+  = true.
+Proof.
+  intros hd hv ncc ncc0 dctx dctx0 dret ihret dret0 ihbrs dbrs0 dc ihc dc0 em eret ec ebr tt tu.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local tt) em.1).
+  pose proof (normal_ctx_move_typing wfΣ mvs tu) as tu0.
+  destruct (ComputationalCertification.certification_case_parts wfΣ hd ncc tt)
+    as [hret [hc [hside [hbr _]]]].
+  destruct (ComputationalCertification.certification_case_parts wfΣ hd ncc0 tu0)
+    as [hret0 [hc0 [hside0 [hbr0 _]]]].
+  destruct (ComputationalCertification.certification_case_parts wfΣ hd ncc0 tu)
+    as [hret0' [hc0' [hside0' [hbr0' _]]]].
+  pose proof (ncc_sort _ _ _ _ _ _ ncc) as e1. pose proof (ncc_sort _ _ _ _ _ _ ncc0) as e2.
+  subst ps s'.
+  destruct (snd ihc Γ' c0 nc0 _ _ _ _ em ec hc hc0' dc0) as [hscr _].
+  pose proof (computational_neutral_conv em.1 hc hc0' dc dc0 hscr) as cscr0.
+  pose proof (PCUICNormalSound.conversion_retype wfΣ cscr0 hc) as cscr.
+  pose proof hside as [enp wpred cup wfP hpc hal hrelv hinst hcof hneta hix hps].
+  pose proof hside0 as [enp0 wpred0 cup0 wfP0 hpc0 hal0 hrelv0 hinst0 hcof0 hneta0 hix0 hps0].
+  pose proof hside0' as [_ _ _ wfP0' _ _ _ _ _ _ _ _].
+  pose proof (wf_predicate_length_pars wpred) as hlp.
+  pose proof (wf_predicate_length_pars wpred0) as hlp0.
+  destruct (PCUICCaseCovSound.case_nodes_agree wfΣ hNorm hInj hUp hd hv hlp hlp0 hc hc0 cscr)
+    as [_ [hidx [hno hno']]].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc) as [sL tL].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc0) as [sR tR].
+  pose proof (PCUICCaseCovSound.pred_ctx_ids_cov wfΣ hd hv hno wpred wpred0 hpc hpc0 wfP tL tR) as hidsL.
+  pose proof (PCUICCaseCovSound.pred_ctx_ids_cov wfΣ hd hv hno' wpred0 wpred hpc0 hpc wfP0 tR tL) as hidsR.
+  assert (ebP : erase_bodies (case_predicate_context ci.(ci_ind) mdecl idecl p) =
+                erase_bodies (case_predicate_context ci.(ci_ind) mdecl idecl p0)).
+  { apply erase_bodies_assumption;
+      [exact (cov_pred_ctx_assumption hd hv hside hc)|exact (cov_pred_ctx_assumption hd hv hside0 hc0)|].
+    rw (case_predicate_context_length_indices (ci := ci) wpred)
+       (case_predicate_context_length_indices (ci := ci) wpred0). reflexivity. }
+  pose proof (erasure_move_ids em hidsL hidsR wfP0' ebP) as emc.
+  pose proof (ihret _ (preturn p0) nret0 _ _ _ emc eret hret hret0' (inl dret0)) as hretq.
+  pose proof (computational_type_el_chain emc.1 hret hret0' dret dret0 hretq) as chret.
+  pose proof (PCUICHeaderMoveJoin.ids_move_typing wfΣ hidsR hret0) as hret0P.
+  destruct (PCUICUpInjectivity.chain_up_bound wfΣ hNorm hInj chret _ _ hret hret0P)
+    as (W & wW & lW & lW0 & cret).
+  pose proof (chain_sort_relevance wfΣ hNorm hInj chret hret hret0P) as ersort.
+  assert (hch : branch_chains Γ Γ' ci mdecl idecl p p0 0 (ind_ctors idecl) brs brs0).
+  { intros j cd br br0 hj hb hb0. cbn [Nat.add].
+    destruct hbr as [_ hall]. destruct hbr0 as [_ hall0]. destruct hbr0' as [_ hall0'].
+    destruct (All2i_nth_error hall hj hb) as [alpha [wfB _]].
+    destruct (All2i_nth_error hall0 hj hb0) as [alpha0 [wfB0 _]].
+    destruct (All2i_nth_error hall0' hj hb0) as [_ [wfB0' _]].
+    cbn [Nat.add] in wfB, wfB0, wfB0'.
+    assert (hdc : declared_constructor Σ (ci.(ci_ind), j) mdecl idecl cd) by (split; [exact hd|exact hj]).
+    pose proof (PCUICCaseCovSound.branch_types_chain wfΣ hNorm hInj hUp hdc hv hno hno' hret hside hc
+      hret0 hside0 hc0 alpha alpha0 wfB wfB0 wW lW lW0 cret) as chb.
+    split; [|split; [|exact chb]].
+    - change (erasure_move
+        (Γ ,,, case_branch_context ci mdecl p (forget_types (bcontext br)) cd)
+        (Γ' ,,, case_branch_context ci mdecl p0 (forget_types (bcontext br0)) cd)).
+      change (wf_local Σ (Γ ,,, case_branch_context ci mdecl p (forget_types (bcontext br)) cd)) in wfB.
+      change (wf_local Σ (Γ ,,, case_branch_context ci mdecl p0 (forget_types (bcontext br0)) cd)) in wfB0.
+      change (wf_local Σ (Γ' ,,, case_branch_context ci mdecl p0 (forget_types (bcontext br0)) cd)) in wfB0'.
+      rw (PCUICRenameTyp.case_branch_context_eq (p := p) alpha) in wfB |- *.
+      rw (PCUICRenameTyp.case_branch_context_eq (p := p0) alpha0) in wfB0, wfB0' |- *.
+      refine (erasure_move_ids em _ _ wfB0' (cov_branch_ctx_bodies hdc hv alpha alpha0)).
+      + exact (PCUICCaseCovSound.branch_ctx_ids_cov wfΣ hNorm hInj hdc hv hno hlp hlp0 tL tR
+          alpha alpha0 wfB wfB0).
+      + exact (PCUICCaseCovSound.branch_ctx_ids_cov wfΣ hNorm hInj hdc hv hno' hlp0 hlp tR tL
+          alpha0 alpha wfB0 wfB).
+    - exact (All2_nth_error _ _ _ ebr hb hb0).2. }
+  pose proof (snd (ihbrs Γ' p0 brs0 nbs0 em
+    (ComputationalCertification.certification_case_branches hbr)
+    (ComputationalCertification.certification_case_branches hbr0') dbrs0) hch) as hbrsq.
+  assert (hhead : normal_form_eqb Σ (masked_instance v (puinst p)) (masked_instance v (puinst p0)) = true).
+  { apply masked_instance_cmp_eqb. exact (cov_scrutinee_instances hd hv hc hc0 cscr). }
+  assert (hsk : nf_skel nctx = nf_skel nctx0).
+  { apply nf_skel_len_eq.
+    rw (PCUICNormalCertificateRename.nf_len_context
+          (ComputationalCertification.computational_derivation_certification
+            wfΣ hNorm hInj headInjectivity hUp dctx wfP))
+       (PCUICNormalCertificateRename.nf_len_context
+          (ComputationalCertification.computational_derivation_certification
+            wfΣ hNorm hInj headInjectivity hUp dctx0 wfP0')).
+    rw (case_predicate_context_length_indices (ci := ci) wpred)
+       (case_predicate_context_length_indices (ci := ci) wpred0). reflexivity. }
+  cbn [nf_eqb_gen].
+  rw ersort !eqb_refl hhead hsk (normal_form_eqb_refl _ (nf_skel nctx0)) hretq hbrsq hscr.
+  reflexivity.
+Qed.
+
 Lemma neutral_case_erasure {Γ ci p c brs mdecl idecl ps nparams nctx nret nbs nc Tc si} :
   declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_relevance) = Relevant ->
   normal_case_constraints Σ ci p ps mdecl idecl ->
@@ -5788,10 +6006,18 @@ Proof.
     unshelve eapply declared_inductive_to_gen in hg'; tea.
     destruct (declared_inductive_inj hg' hg) as [-> ->]. now split. }
   destruct (cov_case_masked Σ ci.(ci_ind) (map erase_branch brs)) eqn:hmask.
-  { (* OPEN, TO_REVIEW note 199.3: the erasure masks this match, so the
-         instance, parameters and indices are unknown; the second conjunct
-         of the branches clause needs the chain of the two branch types. *)
-      fail "open: chain of the branch types of a match masked by the erasure (note 199.3)". }
+  { assert (hv : ∑ v, ind_cov ci.(ci_ind) mdecl idecl = Some v).
+    { pose proof hd as hg. unshelve eapply declared_inductive_to_gen in hg; tea.
+      unfold cov_case_masked, cov_rel_block, cov_lookup in hmask.
+      rw (declared_inductive_lookup_gen hg) in hmask.
+      destruct (ind_cov ci mdecl idecl) as [v|]; [exists v; reflexivity|discriminate hmask]. }
+    destruct hv as [v hv].
+    pose proof (neutral_case_masked hd hv ncc ncc0 dctx d'3 dret ihret d'4 ihbrs d'5 dc ihc d'7
+      em eret0 ec ebr tt tu) as eqm.
+    split.
+    - unfold case_header_form, case_dropped, case_ctx_form, case_branches_form. rw hv. exact eqm.
+    - refine (neutral_eqb_chain em tt tu dfull dfull0 _).
+      unfold case_header_form, case_dropped, case_ctx_form, case_branches_form. rw hv. exact eqm. }
   pose proof (hpp eq_refl) as ep.
   pose proof ep as [eu [epars [eidx [ectx eret]]]].
   destruct (ComputationalCertification.certification_case_parts wfΣ hd ncc tt)
