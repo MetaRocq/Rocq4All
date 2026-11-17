@@ -131,6 +131,7 @@ theories/Conversion/PCUICTowerNormal.v
 theories/Conversion/PCUICNormalSoundVariance.v
 theories/Conversion/PCUICErasedFieldRetyping.v
 theories/Conversion/PCUICCovariantPush.v
+theories/Conversion/PCUICUpNodesChain.v
 theories/Conversion/PCUICCovariantCasePush.v
 theories/Conversion/PCUICHeaderMove.v
 theories/Conversion/PCUICComputationalNormalSound.v
