@@ -2940,7 +2940,10 @@ Proof.
         destruct (IHh7 _ _ _ hm7) as [escr _].
         split; [|apply neutral_types_related_refl].
         cbn [nf_eqb_gen].
-        rw !eqb_refl (normal_form_eqb_refl _ (normal_instance (puinst p))).
+        rw !eqb_refl (normal_form_eqb_refl _ (case_header_form _ _ _ (puinst p)))
+          (nf_eqb_case_dropped _ _ _ _ _ _ ep) (nf_eqb_case_ctx_form _ _ _ _ _ _ ecx).
+        try rw (branches_el_gen_of_eqb _ _ _ _ _
+          (nf_eqb_case_branches_form _ _ _ _ _ _ ebs) (normal_sort_eqb_refl _ _)).
         close_el_eqb. cbn [list_el_gen]. close_el_eqb. rw ?andb_true_r. reflexivity.
       - exfalso.
         exact (relevance_absurd d (ic_declared d0) e
@@ -2982,7 +2985,10 @@ Proof.
         rw emd eid.
         split; [|apply neutral_types_related_refl].
         cbn [nf_eqb_gen].
-        rw !eqb_refl (normal_form_eqb_refl _ (normal_instance (puinst p))).
+        rw !eqb_refl (normal_form_eqb_refl _ (case_header_form _ _ _ (puinst p)))
+          (nf_eqb_case_dropped _ _ _ _ _ _ ep) (nf_eqb_case_ctx_form _ _ _ _ _ _ ecx).
+        try rw (branches_el_gen_of_eqb _ _ _ _ _
+          (nf_eqb_case_branches_form _ _ _ _ _ _ ebs) (normal_sort_eqb_refl _ _)).
         close_el_eqb. cbn [list_el_gen]. close_el_eqb. rw ?andb_true_r. reflexivity.
       - exfalso. pose proof (ic_one_branch d) as eb.
         congruence.
@@ -3010,7 +3016,10 @@ Proof.
         destruct (fst IHh4 _ _ _ hm4) as [escr _].
         split; [|apply neutral_types_related_refl].
         cbn [nf_eqb_gen].
-        rw !eqb_refl (normal_form_eqb_refl _ (normal_instance (puinst p))).
+        rw !eqb_refl (normal_form_eqb_refl _ (case_header_form _ _ _ (puinst p)))
+          (nf_eqb_case_dropped _ _ _ _ _ _ ep) (nf_eqb_case_ctx_form _ _ _ _ _ _ ecx).
+        try rw (branches_el_gen_of_eqb _ _ _ _ _
+          (nf_eqb_case_branches_form _ _ _ _ _ _ ebs) (normal_sort_eqb_refl _ _)).
         close_el_eqb. cbn [list_el_gen]. close_el_eqb. rw ?andb_true_r. reflexivity.
       - exfalso. head_absurd.
       - destruct (IHhm _ _ _ eq_refl) as [en ej].

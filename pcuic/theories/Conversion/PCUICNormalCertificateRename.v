@@ -2348,7 +2348,10 @@ Lemma ren_neutral_case {ci p c brs md id ps si sI nparams nctx nret nbs nc
   normal_sort_eqb Σ si sI = true ->
   certified_derivation Σ (nj_neutral Δ (rename g (tCase ci p c brs))
     (rename_nf g (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) nparams nctx nret nbs nc nfNil))
+      (case_header_form ci.(ci_ind) md id p.(puinst))
+      (case_dropped ci.(ci_ind) md id nparams)
+      (case_ctx_form ci.(ci_ind) md id nctx) nret
+      (case_branches_form ci.(ci_ind) md id nbs) nc nfNil))
     (rename g (case_result_type ci md id p p.(pindices) c)) ps).
 Proof.
   intros hd hrel ht htc hcsc hcbt hwhne hargs hctx hret hbrs hI hnc hnTc
@@ -2358,7 +2361,8 @@ Proof.
   { pose proof (h := nf_len_context hctx).
     rw nf_len_rename_ctx rename_context_length in h.
     rw h (case_predicate_context_length (ci := ci) wfp) //. }
-  rw rename_nf_case rename_nf_normal_instance elen.
+  rw rename_nf_case rename_nf_case_header_form rename_nf_case_dropped rename_nf_case_ctx_form
+     ?rename_nf_case_branches_form nf_len_case_ctx_form elen.
   rw (rename_case_result_type g ci md id p p.(pindices) c hd wfp).
   cbn [rename rename_nf].
   eapply (dn_neutral_case Σ Δ ci (rename_predicate g p) (rename g c)
@@ -2417,7 +2421,10 @@ Lemma ren_neutral_case_empty {ci p c md id ps nparams nctx nret nc nI} :
     (rename_nf g nI) sSProp) ->
   certified_derivation Σ (nj_neutral Δ (rename g (tCase ci p c []))
     (rename_nf g (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) nparams nctx nret nfNil nc nfNil))
+      (case_header_form ci.(ci_ind) md id p.(puinst))
+      (case_dropped ci.(ci_ind) md id nparams)
+      (case_ctx_form ci.(ci_ind) md id nctx) nret
+      nfNil nc nfNil))
     (rename g (case_result_type ci md id p p.(pindices) c)) ps).
 Proof.
   intros hd hctors hrel ht htc hcsc hcbt hargs hctx hret hnc.
@@ -2426,7 +2433,8 @@ Proof.
   { pose proof (h := nf_len_context hctx).
     rw nf_len_rename_ctx rename_context_length in h.
     rw h (case_predicate_context_length (ci := ci) wfp) //. }
-  rw rename_nf_case rename_nf_normal_instance elen.
+  rw rename_nf_case rename_nf_case_header_form rename_nf_case_dropped rename_nf_case_ctx_form
+     ?rename_nf_case_branches_form nf_len_case_ctx_form elen.
   rw (rename_case_result_type g ci md id p p.(pindices) c hd wfp).
   cbn [rename rename_nf map].
   eapply (dn_neutral_case_empty Σ Δ ci (rename_predicate g p) (rename g c)
@@ -2499,7 +2507,10 @@ Lemma ren_neutral_case_irrel {ci p c brs}
     (rename_nf g nI) sSProp) ->
   certified_derivation Σ (nj_neutral Δ (rename g (tCase ci p c brs))
     (rename_nf g (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-      (normal_instance p.(puinst)) nparams nctx nret nbs nc
+      (case_header_form ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p.(puinst))
+      (case_dropped ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) nparams)
+      (case_ctx_form ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) nctx) nret
+      (case_branches_form ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) nbs) nc
       (nfCons nl (nfCons nr nfNil))))
     (rename g (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p p.(pindices) c))
     ps).
@@ -2526,7 +2537,9 @@ Proof.
     rw -(case_branch_at_len (ci := ci) (md := d.(ic_mdecl))
            (id := d.(ic_idecl)) (p := p) (k := 0)
            (cd := d.(ic_cdecl)) wfb) //. }
-  rw rename_nf_case rename_nf_normal_instance elen edep.
+  rw rename_nf_case rename_nf_case_header_form rename_nf_case_dropped rename_nf_case_ctx_form
+     ?rename_nf_case_branches_form nf_len_case_ctx_form
+     nf_tests_depth_case_branches_form elen edep.
   rw (rename_case_result_type g ci d.(ic_mdecl) d.(ic_idecl) p
         p.(pindices) c hd wfp).
   cbn [rename rename_nf].

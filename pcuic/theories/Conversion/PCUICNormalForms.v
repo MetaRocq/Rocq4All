@@ -2,6 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import UniversesDec.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICEraseAnnotations PCUICEquality.
+From MetaRocq.PCUIC Require Import PCUICCumulativitySpec.
 From Stdlib Require Import ssreflect ssrbool.
 From Stdlib Require PString.
 
@@ -87,6 +88,49 @@ Fixpoint masked_instance (v : list Variance.t) (u : Instance.t) : normal_form :=
     (TO_REVIEW note 132). *)
 Definition ctor_mask (v : list Variance.t) (u : Instance.t) : normal_form :=
   nfCons nfNil (masked_instance v u).
+
+(** The stuck match on a covariant block (TO_REVIEW notes 190 and 194):
+    its form keeps the masked instance, drops the parameters and keeps only
+    the lengths of the predicate context and of the branch contexts, whose
+    contents two convertible matches at related instances do not share.  On any other block the
+    form is the exact one. *)
+Definition case_header_form (ind : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) (u : Instance.t) : normal_form :=
+  match ind_cov ind mdecl idecl with
+  | Some v => masked_instance v u
+  | None => normal_instance u
+  end.
+
+Definition case_dropped (ind : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) (n : normal_form) : normal_form :=
+  match ind_cov ind mdecl idecl with Some _ => nfNil | None => n end.
+
+(** A context is dropped down to its length: the forms under it are
+    renamed by a shift that is read off the form (see [rename_nf]), and two
+    matches on one block bind the same number of variables. *)
+Fixpoint nf_skel (n : normal_form) : normal_form :=
+  match n with
+  | nfCons _ tl => nfCons nfNil (nf_skel tl)
+  | _ => nfNil
+  end.
+
+Definition case_ctx_form (ind : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) (n : normal_form) : normal_form :=
+  match ind_cov ind mdecl idecl with Some _ => nf_skel n | None => n end.
+
+Fixpoint branches_no_ctx (n : normal_form) : normal_form :=
+  match n with
+  | nfCons (nfBranch ctx a t) xs =>
+      nfCons (nfBranch (nf_skel ctx) a t) (branches_no_ctx xs)
+  | n => n
+  end.
+
+Definition case_branches_form (ind : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) (nbs : normal_form) : normal_form :=
+  match ind_cov ind mdecl idecl with
+  | Some _ => branches_no_ctx nbs
+  | None => nbs
+  end.
 
 Lemma normal_instance_not_ctor_mask u v u' : normal_instance u <> ctor_mask v u'.
 Proof. destruct u; discriminate. Qed.
@@ -685,6 +729,55 @@ Qed.
 
 Lemma normal_form_eqb_refl phi x : normal_form_eqb phi x x = true.
 Proof. exact (fst (normal_form_eqb_refl_both phi x)). Qed.
+
+(** The comparison passes to the forms of a stuck match on a covariant
+    block: to the lengths of contexts and to branches without contexts. *)
+Lemma nf_eqb_skel {cv} phi x : forall y,
+  nf_eqb_gen cv phi x y = true -> nf_eqb_gen cv phi (nf_skel x) (nf_skel y) = true.
+Proof.
+  induction x; intros y h; destruct y; cbn [nf_skel]; try reflexivity;
+    try discriminate h.
+  cbn [nf_eqb_gen] in h |- *. apply andb_true_iff in h as [_ h].
+  exact (IHx2 _ h).
+Qed.
+
+Lemma nf_eqb_branches_no_ctx {cv} phi x : forall y,
+  nf_eqb_gen cv phi x y = true ->
+  nf_eqb_gen cv phi (branches_no_ctx x) (branches_no_ctx y) = true.
+Proof.
+  induction x; intros y h; destruct y; try exact h; try discriminate h.
+  pose proof h as h0.
+  cbn [nf_eqb_gen] in h. apply andb_true_iff in h as [h1 h2].
+  specialize (IHx2 _ h2).
+  destruct x1, y1; try discriminate h1; try exact h0.
+  cbn [branches_no_ctx].
+  refine (proj2 (andb_true_iff _ _) (conj _ IHx2)).
+  cbn [nf_eqb_gen] in h1.
+  apply andb_true_iff in h1 as [h1 ht]. apply andb_true_iff in h1 as [hc ha].
+  refine (proj2 (andb_true_iff _ _) (conj _ ht)).
+  exact (proj2 (andb_true_iff _ _) (conj (nf_eqb_skel _ _ _ hc) ha)).
+Qed.
+
+Lemma nf_eqb_case_header_form phi i md id u :
+  normal_form_eqb phi (case_header_form i md id u) (case_header_form i md id u) = true.
+Proof. apply normal_form_eqb_refl. Qed.
+
+Lemma nf_eqb_case_dropped {cv} phi i md id x y :
+  nf_eqb_gen cv phi x y = true ->
+  nf_eqb_gen cv phi (case_dropped i md id x) (case_dropped i md id y) = true.
+Proof. unfold case_dropped. destruct ind_cov; [reflexivity|exact (fun h => h)]. Qed.
+
+Lemma nf_eqb_case_ctx_form {cv} phi i md id x y :
+  nf_eqb_gen cv phi x y = true ->
+  nf_eqb_gen cv phi (case_ctx_form i md id x) (case_ctx_form i md id y) = true.
+Proof. unfold case_ctx_form. destruct ind_cov; [apply nf_eqb_skel|exact (fun h => h)]. Qed.
+
+Lemma nf_eqb_case_branches_form {cv} phi i md id x y :
+  nf_eqb_gen cv phi x y = true ->
+  nf_eqb_gen cv phi (case_branches_form i md id x) (case_branches_form i md id y) = true.
+Proof.
+  unfold case_branches_form. destruct ind_cov; [apply nf_eqb_branches_no_ctx|exact (fun h => h)].
+Qed.
 
 (** Wrapping the sort entries keeps equal argument forms equal. *)
 Lemma el_arg_eqb phi u ty a b :

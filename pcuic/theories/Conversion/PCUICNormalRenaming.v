@@ -863,6 +863,65 @@ Proof.
   destruct v as [|[] v]; cbn; now rewrite IHu.
 Qed.
 
+(** The forms of a stuck match on a covariant block commute with
+    renaming: a dropped context keeps its length. *)
+Lemma nf_len_skel n : nf_len (nf_skel n) = nf_len n.
+Proof. induction n; cbn; auto. f_equal. exact IHn2. Qed.
+
+Lemma rename_nf_ctx_skel f n : rename_nf_ctx f (nf_skel n) = nf_skel n.
+Proof. induction n; cbn; auto. f_equal. exact IHn2. Qed.
+
+Lemma nf_skel_rename_ctx f n : nf_skel (rename_nf_ctx f n) = nf_skel n.
+Proof. induction n; cbn; auto. f_equal. exact IHn2. Qed.
+
+Lemma rename_nf_case_header_form f i md id u :
+  rename_nf f (case_header_form i md id u) = case_header_form i md id u.
+Proof.
+  unfold case_header_form. destruct ind_cov;
+    [apply rename_nf_masked_instance|apply rename_nf_normal_instance].
+Qed.
+
+Lemma rename_nf_case_dropped f i md id n :
+  rename_nf f (case_dropped i md id n) = case_dropped i md id (rename_nf f n).
+Proof. unfold case_dropped. destruct ind_cov; reflexivity. Qed.
+
+Lemma rename_nf_case_ctx_form f i md id n :
+  rename_nf_ctx f (case_ctx_form i md id n) = case_ctx_form i md id (rename_nf_ctx f n).
+Proof.
+  unfold case_ctx_form. destruct ind_cov; [|reflexivity].
+  rewrite rename_nf_ctx_skel nf_skel_rename_ctx. reflexivity.
+Qed.
+
+Lemma nf_len_case_ctx_form i md id n : nf_len (case_ctx_form i md id n) = nf_len n.
+Proof. unfold case_ctx_form. destruct ind_cov; [apply nf_len_skel|reflexivity]. Qed.
+
+Lemma rename_nf_branches_no_ctx f n :
+  rename_nf f (branches_no_ctx n) = branches_no_ctx (rename_nf f n).
+Proof.
+  induction n; try reflexivity.
+  destruct n1; try reflexivity.
+  change (rename_nf f (nfCons (nfBranch (nf_skel n1_1) n1_2 n1_3) (branches_no_ctx n2)) =
+    branches_no_ctx (nfCons (rename_nf f (nfBranch n1_1 n1_2 n1_3)) (rename_nf f n2))).
+  rewrite rename_nf_branch.
+  change (rename_nf f (nfCons ?a ?b)) with (nfCons (rename_nf f a) (rename_nf f b)).
+  rewrite rename_nf_branch IHn2 rename_nf_ctx_skel nf_len_skel.
+  cbn [branches_no_ctx]. rewrite ?rename_nf_branch ?nf_skel_rename_ctx ?nf_len_rename_ctx. reflexivity.
+Qed.
+
+Lemma rename_nf_case_branches_form f i md id n :
+  rename_nf f (case_branches_form i md id n) = case_branches_form i md id (rename_nf f n).
+Proof.
+  unfold case_branches_form. destruct ind_cov; [apply rename_nf_branches_no_ctx|reflexivity].
+Qed.
+
+Lemma nf_tests_depth_case_branches_form i md id n :
+  nf_tests_depth (case_branches_form i md id n) = nf_tests_depth n.
+Proof.
+  unfold case_branches_form. destruct ind_cov; [|reflexivity].
+  destruct n; try reflexivity. destruct n1; try reflexivity.
+  cbn. apply nf_len_skel.
+Qed.
+
 Lemma rename_nf_el_arg f u ty a :
   rename_nf f (el_arg u ty a) = el_arg u ty (rename_nf f a).
 Proof.

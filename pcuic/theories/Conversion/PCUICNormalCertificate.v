@@ -677,7 +677,9 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     normal_sort_eqb Σ si sI = true ->
     certified_derivation (nj_neutral Γ (tCase ci p c brs)
       (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-        (normal_instance p.(puinst)) nparams nctx nret nbs nc nfNil)
+        (case_header_form ci.(ci_ind) mdecl idecl p.(puinst))
+        (case_dropped ci.(ci_ind) mdecl idecl nparams) (case_ctx_form ci.(ci_ind) mdecl idecl nctx)
+        nret (case_branches_form ci.(ci_ind) mdecl idecl nbs) nc nfNil)
       (case_result_type ci mdecl idecl p p.(pindices) c) ps)
 | dn_neutral_case_irrel Γ ci p c brs
     (d : irrelevant_case_data Σ Γ ci p c brs)
@@ -709,7 +711,9 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sSProp) ->
     certified_derivation (nj_neutral Γ (tCase ci p c brs)
       (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-        (normal_instance p.(puinst)) nparams nctx nret nbs nc
+        (case_header_form ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p.(puinst))
+        (case_dropped ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) nparams) (case_ctx_form ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) nctx)
+        nret (case_branches_form ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) nbs) nc
         (nfCons nl (nfCons nr nfNil)))
       (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p p.(pindices) c) ps)
 | dn_neutral_case_empty Γ ci p c mdecl idecl ps
@@ -739,7 +743,9 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sSProp) ->
     certified_derivation (nj_neutral Γ (tCase ci p c [])
       (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-        (normal_instance p.(puinst)) nparams nctx nret nfNil nc nfNil)
+        (case_header_form ci.(ci_ind) mdecl idecl p.(puinst))
+        (case_dropped ci.(ci_ind) mdecl idecl nparams) (case_ctx_form ci.(ci_ind) mdecl idecl nctx)
+        nret nfNil nc nfNil)
       (case_result_type ci mdecl idecl p p.(pindices) c) ps)
 | dn_neutral_fix Γ mfix idx decl args A nds nargs s :
     nth_error mfix idx = Some decl ->

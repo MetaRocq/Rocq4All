@@ -22521,3 +22521,119 @@ day; old texts in note 196):
 
   (the inputs of `branch_ctx_ids_cov` in each direction). This single
   theorem is the combined lemma for every `ind_cov = Some v` block.
+
+### 197.2 The stuck match forms are changed, soundness is proved again for all blocks [proved through PCUICNormalSoundVariance.v; downstream files not repaired]
+
+Forms (PCUICNormalForms.v), with ONE change against the text planned in
+194(a): a context form cannot be replaced by `nfNil`, because
+`rename_nf` reads the shift of the return type, of the tests and of
+each branch body off `nf_len` of the stored context form
+(PCUICNormalRenaming.v, `rename_nf_case`, `rename_nf_branch`). The
+dropped context keeps its length and nothing else:
+
+    nf_skel (nfCons _ tl) := nfCons nfNil (nf_skel tl)      nf_skel _ := nfNil
+    case_header_form ind mdecl idecl u := match ind_cov ind mdecl idecl with Some v => masked_instance v u | None => normal_instance u end
+    case_dropped ind mdecl idecl n     := match ind_cov .. with Some _ => nfNil | None => n end
+    case_ctx_form ind mdecl idecl n    := match ind_cov .. with Some _ => nf_skel n | None => n end
+    branches_no_ctx (nfCons (nfBranch ctx a t) xs) := nfCons (nfBranch (nf_skel ctx) a t) (branches_no_ctx xs)
+    case_branches_form ind mdecl idecl nbs := match ind_cov .. with Some _ => branches_no_ctx nbs | None => nbs end
+
+`case_dropped` is used for the parameters and indices, `case_ctx_form`
+for the predicate context. The skeleton holds no term, so it still
+identifies what 194 wanted identified.
+
+Rules `dn_neutral_case`, `dn_neutral_case_irrel`,
+`dn_neutral_case_empty` (PCUICDeepNormal.v) and their certificate twins
+(PCUICNormalCertificate.v). Premises unchanged. Conclusion form:
+
+    OLD nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort) (normal_instance p.(puinst)) nparams nctx nret nbs nc tests
+    NEW nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+          (case_header_form ci.(ci_ind) mdecl idecl p.(puinst))
+          (case_dropped ci.(ci_ind) mdecl idecl nparams) (case_ctx_form ci.(ci_ind) mdecl idecl nctx)
+          nret (case_branches_form ci.(ci_ind) mdecl idecl nbs) nc tests
+
+(`mdecl idecl` are `d.(ic_mdecl) d.(ic_idecl)` in the irrelevant rule;
+the empty rule keeps `nfNil` for its branches.) The forms are masked at
+all three rules: `ind_cov` does not test the relevance, and two nodes
+that differ at an Irrelevant position are convertible types at an
+irrelevant block as well.
+
+Inversions (PCUICNormalSound.v) `normal_derivation_neutral_case_inv`,
+`_empty_inv`, `_irrel_inv`. OLD: return `ni = normal_instance p.(puinst)`
+and the derivations of the arguments, the predicate context and the
+branches at the stored `nparams`, `nctx`, `nbs`. NEW: three more
+existentials `nparams0 nctx0 nbs0` (two for the empty rule), the
+equations `ni = case_header_form ci.(ci_ind) md' id' p.(puinst)`,
+`nparams = case_dropped .. nparams0`, `nctx = case_ctx_form .. nctx0`,
+`nbs = case_branches_form .. nbs0`, and the derivations at `nparams0`,
+`nctx0`, `nbs0`. New wrappers `.._inv_exact` give the OLD statements
+under `forall md0 id0, declared_inductive Σ ind md0 id0 -> ind_cov ind md0 id0 = None`.
+
+Soundness lemmas restated (internal):
+
+- `deep_neutral_case_context_comparison`, `_empty_`, `_irrel_`
+  (PCUICNormalSound.v) and the clauses `sf_case`, `sf_case_empty`,
+  `sf_case_irrel` of `sound_form`: gain the hypothesis
+  `forall md0 id0, declared_inductive Σ ind md0 id0 -> ind_cov ind md0 id0 = None`
+  next to `cvs ind = false`. Their form texts are unchanged (the forms
+  compute to the old ones there).
+- Section `VarianceForms` of PCUICNormalSoundVariance.v. OLD context
+  `hcvRel` (selected blocks are relevant) and `hCovCase` (the relaxed
+  match comparison as a premise). NEW context
+
+      (hUp : UpInjectivity Σ)
+      (hcvCov : forall i md id, cvs i = true -> declared_inductive Σ i md id -> ∑ v, ind_cov i md id = Some v)
+
+  The same replacement in `normal_derivation_comparison_sound_full_gen`,
+  `normal_derivation_comparison_sound_gen`,
+  `deep_normal_comparison_sound_gen`.
+- `normal_derivation_comparison_sound_full`,
+  `normal_derivation_comparison_sound`, `deep_normal_comparison_sound`:
+  gain `(hUp : UpInjectivity Σ)` after `hInj`; nothing else changes. So
+  `deep_normal_comparison_sound` reads: under `wf Σ`,
+  `DeepNormalizationIn Σ`, `DeepTypeCtorInjStatement Σ`,
+  `UpInjectivity Σ`, two derivations `deep_normal Σ Γ t n A nA s`,
+  `deep_normal Σ Γ u m A mA s'` with `normal_form_eqb Σ n m = true`
+  give `convSpec0 typing Σ Γ t u A`.
+
+New lemmas (PCUICNormalSoundVariance.v): `normal_ctx_transport_app`;
+`normal_ctx_bridge_ext` (the composition asked in 196.3: a bridge of
+`Γ` and `Δ`, transports between `Γ ,,, P` and `Γ ,,, P2` in the two
+directions, the two `wf_local`, and `normal_ctx_shape P P2` give a
+bridge of `Γ ,,, P` and `Δ ,,, P2`); `inst_case_context_shape` (the
+shape for the two extensions, from alpha-equal raw contexts);
+`deep_branches_cov_comparison`; `case_cov_core`;
+`deep_neutral_case_cov_context_comparison`, `_empty_cov_`, `_irrel_cov_`
+(the three rules at an `ind_cov = Some v` block, through
+`case_cov_comparison_sound`; they hold for both values of `cvs ind`);
+`deep_neutral_case_all`, `_empty_all`, `_irrel_all` (every block, by
+cases on `ind_cov`). In PCUICNormalForms.v the comparison is shown to
+pass under the form functions (`nf_eqb_skel`, `nf_eqb_case_*`), which
+is what determinism needs; PCUICNormalRenaming.v gains the renaming
+equations of the form functions.
+
+Build order. PCUICCaseCovSound.v required PCUICArityRaise, which
+depends on PCUICNormalSoundVariance through the completeness files.
+Its one use, `chain_target_sorted_any` (ten lines), is copied into
+PCUICCaseCovSound.v and the Require is removed;
+PCUICNormalSoundVariance.v now comes after PCUICCaseCovSound.v in
+`_RocqProject.in`.
+
+### 197.3 The `nf_eqb_gen` / `CovSelect` plumbing is left in place [decided]
+
+194(i) planned its removal. It is not removed in this series: the
+selection is used at about 500 places in more than twenty files
+(PCUICNormalSound.v 113, PCUICNormalSoundVariance.v 80,
+PCUICNormalComplete.v 63, PCUICNormalForms.v 56, and so on, plus five
+safechecker files). It is harmless: every root instantiates it at
+`fun _ => false`, and since the forms are masked the exact comparison
+already ignores what the relaxed one ignored. Only the premise
+`hCovCase` is gone. Removal is a mechanical follow-up.
+
+### 197.4 Roots gaining `UpInjectivity Σ` [none yet]
+
+The statement comparison against `16f845fa2` reports no difference
+after this series, because the roots live in files that this series
+breaks and does not repair (list in 197.5). When they are repaired,
+each root that reaches `deep_normal_comparison_sound` gains
+`UpInjectivity Σ` and must be listed here old/new.

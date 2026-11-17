@@ -59,7 +59,6 @@ From MetaRocq.PCUIC Require Import PCUICOnFreeVars.
 From MetaRocq.PCUIC.Conversion Require Import PCUICArgsChainSym PCUICErasedFieldRetyping.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICHeaderMoveJoin.
-From MetaRocq.PCUIC.Conversion Require PCUICArityRaise.
 
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
@@ -73,6 +72,20 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
         (hNorm : TypingCertificates.DeepNormalizationIn Σ)
         (hInj : DeepTypeCtorInjStatement Σ)
         (hUp : UpInjectivity Σ).
+
+(** A chain from a type ends at a type.  (This is
+    [PCUICArityRaise.chain_target_sorted_any], restated here because that
+    file comes after the soundness of the comparison, which uses this one.) *)
+Lemma chain_target_sorted_any {Γ A B} (ch : Chain Σ Γ A B) :
+  forall s, typing Σ Γ A (tSort s) -> ∑ s', typing Σ Γ B (tSort s').
+Proof.
+  induction ch as [A|A X B [r st] ch IH|A s0 s1 B h w l ch IH|A s0 s1 B h w l ch IH];
+    intros s hA.
+  - exists s. exact hA.
+  - exact (IH r (conv_typing wfΣ _ _ _ _ st).2).
+  - exact (IH s1 (type_Up _ _ _ _ _ h w l)).
+  - exact (IH s0 h).
+Qed.
 
 (** ** The identity substitution under a context extension (B2 of note 195) *)
 
@@ -214,7 +227,7 @@ Proof.
   destruct (ind_up_args_typed_join_r wfΣ hNorm hInj hd hv cu tA) as [s3 tAJ].
   fold J in tAJ.
   pose proof (ind_up_nodes_chain wfΣ hNorm hInj hd hvar cmp2 tA tAJ) as ch1.
-  destruct (PCUICArityRaise.chain_target_sorted_any wfΣ chX _ tAJ) as [s4 tB].
+  destruct (chain_target_sorted_any chX _ tAJ) as [s4 tB].
   destruct (PCUICAlphaAdmissible.inversion_tInd tB) as (md0 & id0 & _ & hd0 & cuJ & hB).
   destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1]. subst md0 id0. clear hd0.
