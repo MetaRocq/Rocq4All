@@ -22217,7 +22217,7 @@ failure of PCUICErasureNormalDeterminism.v at line 5620]:
 Order of work: Step 1 (194.3), then (a) to (d) with O2 and O6 first,
 since they decide whether (d) is provable as stated.
 
-## 195. Soundness of the N1 stuck match forms: the proof reduced to two bridges (open, 2026-11-17)
+## 195. Soundness of the N1 stuck match forms: the proof reduced to two bridges (B1, B2, B3 proved, see note 196; the forms themselves still open, 2026-11-17)
 
 Status: Step 2 of note 194 is NOT done. Nothing of the forms is
 implemented; no statement changed. This note records what was checked
@@ -22316,3 +22316,134 @@ Still to prove (none known false):
 No counterexample to the N1 forms or to their soundness was found. No
 typing or conversion rule needs a change. No root statement changed in
 this run, so no root has gained `UpInjectivity Σ` yet.
+
+Update of the same day: B1, B2 and B3 are PROVED and compiled, with no
+new assumption (note 196). B3 is true as conjectured, by a shorter
+route than the field by field chains: see 196.1.
+
+## 196. The soundness case of two stuck matches on a covariant block is proved; the forms are not changed (decided, to review, 2026-11-17)
+
+Status first. NOT done: Step 3 of the plan (changing the three
+`dn_neutral_case*` rules and their certificate twins, threading
+`UpInjectivity Σ` into the soundness sections, removing the
+`nf_eqb_gen`/`CovSelect` plumbing). No rule, no form and no root
+statement changed in this run; no root has gained `UpInjectivity Σ`
+yet, so there is no old/new text to list. One case is still open
+(196.3).
+
+All of the following is in the new file
+`pcuic/theories/Conversion/PCUICCaseCovSound.v`, registered after
+PCUICHeaderMoveJoin.v, under `wf Σ`, `DeepNormalizationIn Σ`,
+`DeepTypeCtorInjStatement Σ` and `UpInjectivity Σ` (no `hComp`). It
+compiles in the tree; it has no Admitted and no axiom.
+
+### 196.1 The three pieces of note 195 [proved]
+
+- B2: `ids_move_typing_ext`, `ids_move_conv_ext`, `ids_move_wf_ext`
+  move a judgment from `Γ ,,, Φ ,,, Θ` to `Γ ,,, Π ,,, Θ` along
+  `ids_sub Γ Φ Π`, and `ids_transport : ids_sub Γ Φ Π ->
+  normal_ctx_transport Σ (Γ ,,, Π) (Γ ,,, Φ)`.
+- B1: `nodes_chain_over`. For a block with `ind_cov = Some v` and
+  `ind_var = Some v`, instances related by `cmp_universe_instance_variance
+  (eq_universe Σ) v u u'`, two typed nodes `tInd i u (pars ++ idx)` and
+  `tInd i u' (pars' ++ idx')` related by a Chain in `Γ`, a context
+  `Γ ,,, Δ` and an index list `X` accepted at `(u', pars')`:
+  `X` is accepted at `(u, pars)` and
+  `Chain Σ (Γ ,,, Δ) (tInd i u' (map (lift0 #|Δ|) pars' ++ X))
+  (tInd i u (map (lift0 #|Δ|) pars ++ X))`. The proof goes through the
+  join instance.
+- The predicate contexts: `pred_ctx_ids_cov` gives
+  `ids_sub Γ (case_predicate_context .. p) (case_predicate_context .. p')`
+  from the Chain of the two nodes.
+- B3: `branch_ctx_ids` and `branch_ctx_ids_cov` give
+  `ids_sub Γ (inst_case_branch_context p br) (inst_case_branch_context p' br')`
+  for the branches of one constructor. The conjecture of note 195 asked
+  the field types pointwise Chain related; that is not needed. The
+  constructor applied to the variables of the right branch context is
+  typed at the right node, retyped at the left node over the same
+  variables (`nodes_chain_over`, `chain_retype`), realigned
+  (`ctor_node_align`) and inverted: the variables of the right context
+  are accepted by the left field telescope, which is the identity
+  substitution. With `ids_transport` this is a transport in both
+  directions.
+
+### 196.2 The case lemma [proved]
+
+- `case_types_chain`: a Chain between the two case types
+  `case_type predctx p p.(pindices) c` and
+  `case_type predctx' p' p'.(pindices) c'`, from the Chain of the two
+  nodes, convertible indices, convertible scrutinees and the two returns
+  convertible in the left predicate context once raised to a common
+  sort `U`. This is O6 of note 194.4, as planned in 195.1.
+- `case_cov_conv`: the congruence. Both predicates are raised to `U`,
+  the right raised match is retyped at the left case type along
+  `case_types_chain`, `header_move_scrutinee` relates the two raised
+  matches and `conv_case_up` closes each side.
+- `case_nodes_agree`: for a block with `ind_var = Some v`, convertible
+  scrutinees typed at the two nodes give the Chain of the nodes, the
+  comparison of the instances by `v` and convertible indices. Unicity of
+  typing, then `chain_ind_agree`; BOTH of its alternatives are handled
+  (equal instances give the comparison by `cmp_variance_of_eq`).
+- `case_cov_comparison_sound`, the statement the soundness induction is
+  to use. It is stated on typings, not on the forms, since the forms do
+  not exist yet:
+
+      declared_inductive Σ ci mdecl idecl -> ind_var ci mdecl idecl = Some v ->
+      (return, side conditions, branch typing, scrutinee typing of
+       tCase ci p c brs in Γ) ->
+      (the same for tCase ci p' c' brs' in Γ) ->
+      convSpec0 typing Σ Γ c c' (tInd ci p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+      (normal_ctx_transport Σ (Γ ,,, predctx) (Γ ,,, predctx') ->
+       normal_ctx_transport Σ (Γ ,,, predctx') (Γ ,,, predctx) ->
+       (∑ cm, leq_sort Σ cm p.(psort) × leq_sort Σ cm p'.(psort))
+       × (forall U, wf_sort Σ U -> leq_sort Σ p.(psort) U -> leq_sort Σ p'.(psort) U ->
+          convSpec0 typing Σ (Γ ,,, predctx)
+            (tUp p.(psort) U p.(preturn)) (tUp p'.(psort) U p'.(preturn)) (tSort U))) ->
+      (Chain Σ Γ (left node) (right node) ->
+       cmp_universe_instance_variance (eq_universe Σ) v p.(puinst) p'.(puinst) ->
+       conv_branches (convSpec0 typing Σ) Γ p brs brs' typs) ->
+      convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c' brs')
+        (case_type predctx p p.(pindices) c)
+
+  The hypothesis on the returns is the conclusion of `DeepTypeElUpperAt`
+  once its bridge is supplied; the hypothesis on the branches receives
+  the Chain and the comparison, which are the inputs of
+  `branch_ctx_ids_cov`.
+
+This differs from the statement sketched in 190.3 and 194.2 (d), which
+was on `DeepNeutralContextComparisonAt` of the N1 form: that statement
+cannot be written before the forms and the inversions of the three
+rules exist. Wiring is Step 3.
+
+### 196.3 What is still open
+
+1. Step 3 itself (194.2 (a) to (d), (i)). Remaining plumbing when it is
+   done: the right match lives in a bridged context `Δ`; it is first
+   moved to `Γ` as in the proof in the tree
+   (`normal_ctx_bridge_typing`, `case_side_conditions_bridge`,
+   `case_branch_typing_bridge`). The induction hypotheses ask a
+   `normal_ctx_bridge Σ (Γ ,,, predctx) (Δ ,,, predctx2)`, to be composed
+   from the bridge of `Γ` and `Δ` and the two transports of 196.1. No
+   composition lemma for `normal_ctx_move` or `normal_ctx_bridge` was
+   found in the tree; `normal_ctx_move` also asks `normal_ctx_shape`,
+   which holds since both extensions are assumption contexts of the same
+   length [reasoned, not proved].
+2. (open) Blocks with `ind_cov = Some v` and `ind_var = None`. Such
+   blocks exist: a constructor field whose erased type is a sort passes
+   `cov_field_ok` and not `field_ok`. Note 194.4 gives them the same N1
+   forms. `case_cov_comparison_sound` asks `ind_var = Some v`, because
+   `nodes_chain_over`, hence both context bridges, rest on
+   `up_node_down` and `ind_up_nodes_chain`, which ask it. For these
+   blocks `chain_ind_agree` only has its first alternative (equal
+   instances, convertible arguments), so the two predicate contexts and
+   the two branch contexts are convertible, and `header_move_eq_scrutinee`
+   asks no instance comparison [checked on its statement]. What is
+   missing is the bridge of the predicate and branch contexts from
+   convertible parameters and equal instances WITHOUT the stored context
+   forms, and the Chain of the two case types in that case
+   (`case_types_chain` uses `ind_var = Some v` through
+   `pred_ctx_ids_cov` and `nodes_chain_over`). Not examined further; no
+   counterexample is known.
+
+No counterexample, no typing or conversion rule change, no new
+assumption. `cmpst.py 16f845fa2`: 69 compared, 0 differences.
