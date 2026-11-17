@@ -20192,3 +20192,116 @@ at a sort entry gives the conversion of their lifts at the join sort.
 N2 with the sized induction (option 2 of 186.13), where O1 is used after
 `PCUICCovariantCasePush.v`, stays the only route known to typecheck.
 The move was not undertaken.
+
+### 188.11 The header move: the downward case, the immovable block and convertible scrutinees proved; the opposite directions open (2026-11-17)
+
+Decision (coordinator, 2026-11-17), after the user's ok: finish the
+header move under `hComp` in `PCUICHeaderMove.v`, with new lemmas only.
+No statement, rule, assumption or definition was changed.
+
+Proved (decided, to review, 2026-11-17). All in section `HeaderMove` of
+`pcuic/theories/Conversion/PCUICHeaderMove.v`, hypotheses `wfΣ`,
+`hNorm : DeepNormalizationIn Σ`, `hInj : DeepTypeCtorInjStatement Σ`,
+`hComp : DeclarativeComparisonInjectivity Σ`. In every statement the
+returns and the branches are compared in the contexts of the LEFT match:
+`eq_sort Σ p.(psort) p'.(psort)`,
+`eq_context_upto_names p.(pcontext) p'.(pcontext)`,
+`convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p) p.(preturn) p'.(preturn) (tSort p.(psort))`
+and `conv_branches (convSpec0 typing Σ) Γ p brs brs' typs`; both matches
+are typed at the same `T`; the conclusion is
+`convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c brs') T`.
+
+1. `header_move_down`: `ind_cov = Some v`, `ind_var = Some v`,
+   `cmp_universe_instance_variance (eq_universe Σ) v u u'` with
+   `u := p.(puinst)`, `u' := p'.(puinst)`, and the LEFT header is above:
+   `Σ ;;; Γ |- tInd ci u (ind_up_args mdecl idecl u' u (p'.(pparams) ++ p'.(pindices))) : tSort s`.
+   No third match. The proof is the upward bridge `header_move_up_core`
+   with the two sides exchanged; its hypotheses, wanted in the contexts
+   of the lower match, come from the given ones by the coercion
+   substitution of `case_down` and a collapse of each text of the lower
+   match onto its coerced form.
+2. `header_move_eq`: `ind_var = None`, no hypothesis on the instances
+   and none on `ind_cov`. Plain `conv_Case`: `chain_ind_agree` on the two
+   types of the scrutinee gives equal instances and convertible
+   arguments. `hComp` is not used in the content of this proof.
+3. Convertible scrutinees: `header_move_up_scrutinee`,
+   `header_move_down_scrutinee`, `header_move_eq_scrutinee`, the same
+   statements with the second match on `c'` and the extra hypothesis
+   `forall A, Σ ;;; Γ |- c : A -> convSpec0 typing Σ Γ c c' A`, by
+   `case_scrutinee_swap` (from `case_scrutinee_comparison_sound`).
+
+The transport lemmas behind 1, which are the part of O2 that is proved
+(conversions only, from the contexts of the upper header to those of the
+lower one):
+
+- `case_down_return_conv`: a conversion `r =s r' : tSort ps` in
+  `Γ ,,, case_predicate_context p` (p the upper predicate) gives the
+  conversion of `subst [tUpI ci u u' Aargs (tRel 0)] 0 (lift 1 1 r)` and
+  the same for `r'` in the predicate context of
+  `case_down_predicate ci mdecl u u' args p`, given the chain
+  `tInd u' (ind_up_args u u' Aargs)` to
+  `tInd p.(puinst) (map (lift0 (S m)) p.(pparams) ++ Rs)` there.
+- `case_down_branch_conv`: a conversion in
+  `Γ ,,, inst_case_branch_context p br` gives the conversion of the two
+  bodies and of the type under `subst0 (rev cfs) (lift q q _)` in
+  `Γ ,,, inst_case_context pars u (bcontext br)`, `cfs` the coerced field
+  variables, given
+  `ctx_inst (map (lift0 q) p.(pparams) ++ cfs) (rev (cstr_telescope ci mdecl cdecl p.(puinst)))`.
+- `coerced_fields_inst`: that `ctx_inst`, for any header `(pu, pps)`
+  whose node is chained to the upward image (generalises
+  `coerced_fields_typed`, through `upI_ctor_to_match`).
+- `conv_alpha_context` (a conversion moves along
+  `eq_context_upto_names`), `lift_ind_up_args_n`, `header_down_ret`,
+  `header_down_brs`, `All3_map2_swap`.
+
+Open (open). There is no theorem `header_move` without a direction
+hypothesis. What is covered: left below right (`header_move_up`), left
+above right (`header_move_down`), a third typed match above both
+(`header_move_via`), `ind_var = None` (`header_move_eq`). Not covered:
+two headers neither of which is the upward image of the other, with no
+third match given. Concrete terms: block
+`B@{i k} (A : Type@{i}) (C : Type@{k})`, both levels Irrelevant, matches
+at the headers `([i1,k2],[A, tUp C])` and `([i2,k1],[tUp A, C])` on the
+same scrutinee. `conv_Case` does not apply (it asks equal instances),
+and the two lift rules only relate a match to a match at a header above
+it, so a proof must go through a typed third match at a header above
+both, here `([i2,k2],[tUp (tUp A), tUp (tUp C)])` as `ind_up_args`
+writes it from the first header at `join_instance`. Nothing builds a
+match UPWARD: `case_push_typed` and `case_down_*` only type the coerced
+match at the lower header from the match at the upper one. Building it
+by hand needs three things that are not proved, none of them known to be
+false:
+
+- (a) typing the image node `tInd uJ (ind_up_args u uJ args)` with no
+  seed. `ind_up_args_typed` takes a typed image as a hypothesis and reads
+  from it, by `up_tel_ent_ok`, the facts `ent_ok u uJ` of each entry; at
+  an arity entry these include the shape
+  `ty = tProd na sA sB A (tSort l)` and
+  `Sort.is_propositional sB@[u] = false`, to be derived instead from the
+  typing of the source telescope. Consistency of `uJ` and the variance
+  agreement of `u`, `u'` with it are available
+  (`consistent_instance_ext_join`, `cmp_variance_join_l`,
+  `cmp_variance_join_r`).
+- (b) typing the branches of the third match: a body typed at
+  `case_branch_type` of the lower predicate must be typed at
+  `case_branch_type` of the upper one, which needs the conversion of
+  `tConstruct ci k u (pars ++ xs)` with
+  `tConstruct ci k uJ (ind_up_pars pars ++ xs)` at the upper node and of
+  the two instances of the constructor's indices, the upward analogue of
+  the 200 lines of `case_down_branch_typed`.
+- (c) the transport of typing and conversion from the contexts of the
+  lower header to those of the upper one (O2 in the upward direction and
+  in typing form), for the return of the third match, for its branch
+  contexts, and for the hypotheses of `header_move_via` about `p'`,
+  which are given in the contexts of `p` and wanted in those of `p'`. The
+  route read but not written: the variables of the upper context
+  instantiate the lower telescope by `ind_walk_retype` and
+  `ctor_walk_retype`, the last variable is retyped along
+  `ind_up_nodes_chain` and `ind_chain_replace_indices`, then weakening
+  and substitution exactly as in `case_down_return_conv` with `tRel 0` in
+  place of the lift.
+
+Estimated at 800 lines or more; not started. The uses of the header move
+in N2 of note 188 that compare a match against the match the selection
+moved are of the directed kind when one header is the image of the
+other; whether the opposite case arises there has not been checked.

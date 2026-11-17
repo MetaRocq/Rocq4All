@@ -1166,5 +1166,30 @@ Proof.
   - now symmetry.
 Qed.
 
+(** The downward move with convertible scrutinees. *)
+Theorem header_move_down_scrutinee {Γ ci p p' c c' brs brs' T mdecl idecl v s typs} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  ind_var ci.(ci_ind) mdecl idecl = Some v ->
+  Σ ;;; Γ |- tCase ci p c brs : T ->
+  Σ ;;; Γ |- tCase ci p' c' brs' : T ->
+  (forall A, Σ ;;; Γ |- c : A -> convSpec0 typing Σ Γ c c' A) ->
+  let u := p.(puinst) in
+  let u' := p'.(puinst) in
+  let args' := p'.(pparams) ++ p'.(pindices) in
+  cmp_universe_instance_variance (eq_universe Σ) v u u' ->
+  Σ ;;; Γ |- tInd ci.(ci_ind) u (ind_up_args mdecl idecl u' u args') : tSort s ->
+  eq_sort Σ p.(psort) p'.(psort) ->
+  eq_context_upto_names p.(pcontext) p'.(pcontext) ->
+  convSpec0 typing Σ (Γ ,,, inst_case_predicate_context p) p.(preturn) p'.(preturn) (tSort p.(psort)) ->
+  conv_branches (fun Γ t u A => convSpec0 typing Σ Γ t u A) Γ p brs brs' typs ->
+  convSpec0 typing Σ Γ (tCase ci p c brs) (tCase ci p' c' brs') T.
+Proof.
+  intros hd hv hvar hM hM' hc u u' args' cmp htgt es hctx hret hbrs.
+  destruct (case_scrutinee_swap hM hc) as [cv hM1].
+  eapply conv_Trans; [exact (wf_local_closed_context (typing_wf_local hM))|exact cv|].
+  exact (header_move_down hd hv hvar hM1 hM' cmp htgt es hctx hret hbrs).
+Qed.
+
 End HeaderMove.
 End AbstractPositivity.
