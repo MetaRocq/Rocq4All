@@ -138,6 +138,7 @@ theories/Conversion/PCUICArgsChainSym.v
 theories/Conversion/PCUICCovariantCasePush.v
 theories/Conversion/PCUICUpInjectivityPush.v
 theories/Conversion/PCUICUpInjectivityIrrPush.v
+theories/Conversion/PCUICUpInjectivityCasePush.v
 theories/Conversion/PCUICHeaderMove.v
 theories/Conversion/PCUICComputationalNormalSound.v
 theories/Conversion/PCUICComputationalReductionTyping.v
