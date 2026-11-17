@@ -205,7 +205,8 @@ Section ErasureNormalDeterminism.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (headInjectivity : DeclarativeComparisonInjectivity Σ).
+  (headInjectivity : DeclarativeComparisonInjectivity Σ)
+  (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Let hHeads : DeclarativeNeutralInjectivity Σ := comparison_neutral_injectivity headInjectivity.
 
 (** The masked erasure (TO_REVIEW notes 182 and 183): in this section [ea t]
@@ -421,10 +422,10 @@ Lemma computational_type_el_chain {Γ Γ' A B n m s s' s0 s0'} :
 Proof.
   intros mv tA tB dA dB e.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dA s0 tA) as [tA' cA].
+    wfΣ hNorm hInj headInjectivity hUp dA s0 tA) as [tA' cA].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dB s0' tB) as [tB' cB].
-  pose proof (normal_derivation_comparison_sound wfΣ hNorm hInj _ cA) as [_ up].
+    wfΣ hNorm hInj headInjectivity hUp dB s0' tB) as [tB' cB].
+  pose proof (normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ cA) as [_ up].
   pose proof (normal_ctx_move_sym (typing_wf_local tA) mv) as mv'.
   refine (deep_type_el_upper_chain wfΣ n up Γ Γ' A B m s s' _ cA cB e).
   exists Γ'. exact (mv', (normal_ctx_data_eq_refl, typing_wf_local tB)).
@@ -440,11 +441,11 @@ Lemma chain_computational_type_el {Γ Γ' A B n m s s' s0 s0'} :
 Proof.
   intros mv tA tB dA dB ch.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dA s0 tA) as [tA' cA].
+    wfΣ hNorm hInj headInjectivity hUp dA s0 tA) as [tA' cA].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dB s0' tB) as [tB' cB].
+    wfΣ hNorm hInj headInjectivity hUp dB s0' tB) as [tB' cB].
   pose proof (normal_ctx_move_sym (typing_wf_local tA) mv) as mv'.
-  destruct (joint_comparison_induction wfΣ hNorm hInj headInjectivity (S (PCUICNormalRenaming.nf_size n)))
+  destruct (joint_comparison_induction wfΣ hNorm hInj hUp headInjectivity (S (PCUICNormalRenaming.nf_size n)))
     as [types [terms _]].
   refine (el_comparison_below_of_type wfΣ hNorm hInj _ types terms n ltac:(lia)
     Γ Γ' A B m s s' _ cA cB ch).
@@ -460,13 +461,13 @@ Lemma chain_computational_type_eq {Γ Γ' A B n m s s'} :
 Proof.
   intros mv tA tB es dA dB ch.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dA s tA) as [tA' cA].
+    wfΣ hNorm hInj headInjectivity hUp dA s tA) as [tA' cA].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dB s' tB) as [tB' cB].
+    wfΣ hNorm hInj headInjectivity hUp dB s' tB) as [tB' cB].
   pose proof (normal_ctx_move_sym (typing_wf_local tA) mv) as mv'.
-  pose proof (chain_conversion_at_sort wfΣ hNorm hInj headInjectivity ch tA
+  pose proof (chain_conversion_at_sort wfΣ hNorm hInj hUp headInjectivity ch tA
     (normal_ctx_move_typing wfΣ mv' tB) es) as cv.
-  destruct (joint_comparison_induction wfΣ hNorm hInj headInjectivity (S (PCUICNormalRenaming.nf_size n)))
+  destruct (joint_comparison_induction wfΣ hNorm hInj hUp headInjectivity (S (PCUICNormalRenaming.nf_size n)))
     as [types _].
   refine (types n ltac:(lia) Γ Γ' A B m s s' s _ cA cB cv).
   exists Γ'. exact (mv', (normal_ctx_data_eq_refl, typing_wf_local tB)).
@@ -759,7 +760,7 @@ Lemma type_whnf_peel_base {Γ' B m s' s0'} :
 Proof.
   intros nu tB dB. exists B, m, s'. split; [reflexivity|].
   split; [exact (fst (ComputationalCertification.computational_derivation_certification
-      wfΣ hNorm hInj headInjectivity dB s0' tB))|].
+      wfΣ hNorm hInj headInjectivity hUp dB s0' tB))|].
   split; [exact dB|split; [exact nu|reflexivity]].
 Qed.
 
@@ -1539,7 +1540,7 @@ Lemma type_sort_typing {Γ A n s s0} :
 Proof.
   intros d h.
   exact (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity d s0 h).1.
+    wfΣ hNorm hInj headInjectivity hUp d s0 h).1.
 Qed.
 
 Lemma type_whnf_sort_typing {Γ A n s s0} :
@@ -1547,7 +1548,7 @@ Lemma type_whnf_sort_typing {Γ A n s s0} :
 Proof.
   intros d h.
   exact (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity d s0 h).1.
+    wfΣ hNorm hInj headInjectivity hUp d s0 h).1.
 Qed.
 
 Lemma computational_normal_conv {Γ Γ' a a' A A' n m nA nA' s s'} :
@@ -1562,14 +1563,14 @@ Proof.
   destruct (annotated_typing_boundary ha) as [s0 hA].
   destruct (annotated_typing_boundary ha') as [s0' hA'].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dA s0 hA) as [tA _].
+    wfΣ hNorm hInj headInjectivity hUp dA s0 hA) as [tA _].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dA' s0' hA') as [tA' _].
+    wfΣ hNorm hInj headInjectivity hUp dA' s0' hA') as [tA' _].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity da tA ha) as ca.
+    wfΣ hNorm hInj headInjectivity hUp da tA ha) as ca.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity da' tA' ha') as ca'.
-  pose proof (normal_derivation_comparison_sound wfΣ hNorm hInj _ ca) as cmp. cbn in cmp.
+    wfΣ hNorm hInj headInjectivity hUp da' tA' ha') as ca'.
+  pose proof (normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ ca) as cmp. cbn in cmp.
   pose proof (normal_ctx_move_sym (typing_wf_local ha) mv) as mv'.
   refine (cmp Γ Γ' a a' A A' m nA nA' s s' A _ ca ca' e ha).
   exists Γ'. exact (mv', (normal_ctx_data_eq_refl, typing_wf_local ha')).
@@ -1586,10 +1587,10 @@ Lemma computational_neutral_conv {Γ Γ' t u n m A B s s' T U} :
 Proof.
   intros mv ht hu dt du e.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dt _ ht) as [_ [_ ct]].
+    wfΣ hNorm hInj headInjectivity hUp dt _ ht) as [_ [_ ct]].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity du _ hu) as [_ [_ cu]].
-  pose proof (normal_derivation_comparison_sound wfΣ hNorm hInj _ ct) as cmp. cbn in cmp.
+    wfΣ hNorm hInj headInjectivity hUp du _ hu) as [_ [_ cu]].
+  pose proof (normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ ct) as cmp. cbn in cmp.
   pose proof (normal_ctx_move_sym (typing_wf_local ht) mv) as mv'.
   refine (cmp Γ Γ' t u A B s s' m _ ct cu e).
   exists Γ'. exact (mv', (normal_ctx_data_eq_refl, typing_wf_local hu)).
@@ -1609,15 +1610,15 @@ Proof.
   destruct (annotated_typing_boundary ha) as [s0 hA].
   destruct (annotated_typing_boundary ha') as [s0' hA'].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dA s0 hA) as [tA _].
+    wfΣ hNorm hInj headInjectivity hUp dA s0 hA) as [tA _].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dA' s0' hA') as [tA' _].
+    wfΣ hNorm hInj headInjectivity hUp dA' s0' hA') as [tA' _].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity da tA ha) as ca.
+    wfΣ hNorm hInj headInjectivity hUp da tA ha) as ca.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity da' tA' ha') as ca'.
+    wfΣ hNorm hInj headInjectivity hUp da' tA' ha') as ca'.
   pose proof (normal_ctx_move_sym (typing_wf_local ha) mv) as mv'.
-  destruct (joint_comparison_induction wfΣ hNorm hInj headInjectivity (S (PCUICNormalRenaming.nf_size n)))
+  destruct (joint_comparison_induction wfΣ hNorm hInj hUp headInjectivity (S (PCUICNormalRenaming.nf_size n)))
     as [_ [terms _]].
   refine (terms n ltac:(lia) Γ Γ' a a' A A' m nA nA' s s' T _ ca ca' cv).
   exists Γ'. exact (mv', (normal_ctx_data_eq_refl, typing_wf_local ha')).
@@ -2143,10 +2144,10 @@ Proof.
   pose proof (ih Γ' _ _ np' em (args_agree_of_erase eargs) cti cti' 0 (tel_skip_base _ _ _ _ _ _ etel) hargs') as enp.
   (* Convertible parameters *)
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity hargs cti) as ca.
+    wfΣ hNorm hInj headInjectivity hUp hargs cti) as ca.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity hargs' cti') as ca'.
-  pose proof (normal_derivation_comparison_sound wfΣ hNorm hInj _ ca) as cmp. cbn in cmp.
+    wfΣ hNorm hInj headInjectivity hUp hargs' cti') as ca'.
+  pose proof (normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ ca) as cmp. cbn in cmp.
   pose proof (deep_args_sound_pairwise Σ Γ Γ' _ _ _ _ np np' ca ca' enp cmp) as hpairs.
   pose proof (mvs := normal_ctx_move_sym wfΓ em.1).
   assert (hbr : normal_ctx_bridge Σ Γ Γ')
@@ -2223,11 +2224,11 @@ Proof.
     pose proof (ihr _ _ _ _ _ _ em' er tr tr' (inl hs2)) as eqr.
     pose proof (computational_type_el_chain em'.1 tl tl' dl hs1 eql) as chl.
     pose proof (computational_type_el_chain em'.1 tr tr' dr hs2 eqr) as chr.
-    destruct (case_guard_conversion wfΣ hNorm hInj headInjectivity d0 h hs1 hs2 e)
+    destruct (case_guard_conversion wfΣ hNorm hInj hUp headInjectivity d0 h hs1 hs2 e)
       as [hf hc].
     pose proof (normal_ctx_move_conv wfΣ (normal_ctx_move_sym hw em'.1) hc) as hc'.
     rw ecd in hf.
-    pose proof (case_guard_transport wfΣ hNorm hInj headInjectivity
+    pose proof (case_guard_transport wfΣ hNorm hInj hUp headInjectivity
       (chain_sym chl) (chain_sym chr) tl tr hc' dl dr hf) as hg2.
     congruence. }
   (* the other side's iota, and its push of a covariant coercion, need a
@@ -2258,9 +2259,9 @@ Proof.
   intros em e tA tA' d ih d'.
   pose proof (ih _ _ _ _ _ _ em e tA tA' (inl d')) as el.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity d s tA) as [_ cA].
+    wfΣ hNorm hInj headInjectivity hUp d s tA) as [_ cA].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity d' s tA') as [_ cA'].
+    wfΣ hNorm hInj headInjectivity hUp d' s tA') as [_ cA'].
   exact (el_eqb_strict_at_sort cA cA' (normal_sort_eqb_refl _ _) el).
 Qed.
 
@@ -2273,10 +2274,10 @@ Lemma context_type_conv {Γ Γ' A A' nA nA' s} :
 Proof.
   intros mv w tA tA' d d' e.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity d s tA) as [_ cA].
+    wfΣ hNorm hInj headInjectivity hUp d s tA) as [_ cA].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity d' s tA') as [_ cA'].
-  exact ((normal_derivation_comparison_sound wfΣ hNorm hInj _ cA').1 _ _ _ _ _ _ _
+    wfΣ hNorm hInj headInjectivity hUp d' s tA') as [_ cA'].
+  exact ((normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ cA').1 _ _ _ _ _ _ _
     (bridge_of_move mv w) cA' cA (normal_form_eqb_sym _ _ _ e)).
 Qed.
 
@@ -2291,10 +2292,10 @@ Lemma context_body_conv {Γ Γ' A A' b b' nA nA' nb nb' s} :
 Proof.
   intros mv w tA tA' tb tb' d d' e.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity d tA tb) as cb.
+    wfΣ hNorm hInj headInjectivity hUp d tA tb) as cb.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity d' tA' tb') as cb'.
-  exact ((normal_derivation_comparison_sound wfΣ hNorm hInj _ cb') _ _ _ _ _ _ _ _ _ _ _ _
+    wfΣ hNorm hInj headInjectivity hUp d' tA' tb') as cb'.
+  exact ((normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ cb') _ _ _ _ _ _ _ _ _ _ _ _
     (bridge_of_move mv w) cb' cb (normal_form_eqb_sym _ _ _ e) tb').
 Qed.
 
@@ -2549,7 +2550,7 @@ Proof.
     destruct (masked_red_case _ _ _ _ he) as [->|[y [st r]]]; [left; reflexivity|].
     right. exists y. exact (st, r).
   - intros U e hu he hs.
-    pose proof (fst (ComputationalCertification.computation_step_sound wfΣ hNorm hInj headInjectivity hr1 hu)) as hv.
+    pose proof (fst (ComputationalCertification.computation_step_sound wfΣ hNorm hInj headInjectivity hUp hr1 hu)) as hv.
     destruct (masked_red_case _ _ _ _ he) as [<-|[y [st r]]].
     + assert (ev : ea u = ea t) by exact (hs [] t U u eq_refl hu hr1).
       apply (IHhr2 U); [exact hv|rw ev; apply mr_refl|exact hs].
@@ -2680,7 +2681,7 @@ Proof.
   - intros hu eu hst.
     match goal with h1 : normal_derivation _ (nj_step _ ?x ?y),
                     ih : forall _ _ _, nj_red _ ?y _ = _ -> _ |- _ =>
-      pose proof (fst (ComputationalCertification.computation_step_sound wfΣ hNorm hInj headInjectivity h1 hu)) as hv;
+      pose proof (fst (ComputationalCertification.computation_step_sound wfΣ hNorm hInj headInjectivity hUp h1 hu)) as hv;
       assert (ev : e = ea y) by
         (destruct (erase_step Σ wfΣ _ h1) as [ev|st]; [congruence|];
          destruct (cov_mask_step_masked wfΣ _ _ _ st) as [y' [st' _]];
@@ -2697,7 +2698,7 @@ Lemma kept_red_agreement {Γ Γ' t t1} (kr : kept_red Γ Γ' t t1) :
 Proof.
   induction kr as [t|t t' t1 hs hk kr IH]; intros T u u1 U ec ht hu hr hred hw et hst.
   - exact (red_refl_agreement hred hu et hst).
-  - pose proof (fst (ComputationalCertification.computation_step_sound wfΣ hNorm hInj headInjectivity hs ht)) as ht'.
+  - pose proof (fst (ComputationalCertification.computation_step_sound wfΣ hNorm hInj headInjectivity hUp hs ht)) as ht'.
     unfold whred in hred. remember (nj_red Γ' u u1) as j eqn:ej.
     revert u u1 U ej hu hr hw et. induction hred; intros v0 v2 V0 ej hu hr hw et;
       try discriminate ej; noconf ej.
@@ -2712,7 +2713,7 @@ Proof.
     + match goal with h1 : normal_derivation _ (nj_step Γ' ?x ?y),
                       h2 : normal_derivation _ (nj_red Γ' ?y ?z),
                       ih : forall _ _ _, nj_red _ ?y _ = _ -> _ |- _ =>
-      pose proof (fst (ComputationalCertification.computation_step_sound wfΣ hNorm hInj headInjectivity h1 hu)) as hw';
+      pose proof (fst (ComputationalCertification.computation_step_sound wfΣ hNorm hInj headInjectivity hUp h1 hu)) as hw';
       destruct (erase_step Σ wfΣ _ h1) as [e2|st20];
       [ exact (ih _ _ _ eq_refl hw' hr hw (eq_trans et e2))
       | destruct (cov_mask_step_masked wfΣ _ _ _ st20) as [y2 [st2 ey2]];
@@ -2774,7 +2775,7 @@ Lemma red_whnf_erasure {Γ Γ' t t1 u u1 T U} :
   whred Σ Γ' u u1 -> whnf Σ Γ' u1 -> ea t1 = ea u1.
 Proof.
   intros ihr ihw hr em et ht hrt hu hru hr' hw'.
-  pose proof (fst (ComputationalCertification.computation_red_sound wfΣ hNorm hInj headInjectivity hr ht)) as ht1.
+  pose proof (fst (ComputationalCertification.computation_red_sound wfΣ hNorm hInj headInjectivity hUp hr ht)) as ht1.
   exact (kept_red_agreement (ihr Γ' em) _ _ _ _ em.2 ht hu hru hr' hw' et
     (ihw Γ' _ em ht1 hrt)).
 Qed.
@@ -3338,10 +3339,10 @@ Proof.
       (normal_type_el_eqb_sym _ _ _ _ _ eql)) as chl.
     pose proof (computational_type_el_chain (normal_ctx_move_sym hw em'.1) tr' tr h2 dr
       (normal_type_el_eqb_sym _ _ _ _ _ eqr)) as chr.
-    destruct (case_guard_conversion wfΣ hNorm hInj headInjectivity d ht dl dr hg) as [hf hc].
+    destruct (case_guard_conversion wfΣ hNorm hInj hUp headInjectivity d ht dl dr hg) as [hf hc].
     pose proof (normal_ctx_move_conv wfΣ em'.1 hc) as hc'.
     rw -ecd in hf.
-    pose proof (case_guard_transport wfΣ hNorm hInj headInjectivity
+    pose proof (case_guard_transport wfΣ hNorm hInj hUp headInjectivity
       (chain_sym chl) (chain_sym chr) tl' tr' hc' h1 h2 hf) as hg2.
     congruence.
 Qed.
@@ -3476,11 +3477,11 @@ Lemma type_red_erasure {Γ A A' nA s} :
 Proof.
   intros dr ihr dw ihw Γ' B m s' s0 s0' em e hA hB d'.
   pose proof (fst (ComputationalCertification.computation_type_red_sound
-    wfΣ hNorm hInj headInjectivity dr hA)) as hA'.
+    wfΣ hNorm hInj headInjectivity hUp dr hA)) as hA'.
   destruct d' as [d'|d'].
   - depelim d'. rename d'1 into dr', d'2 into dw'.
     pose proof (fst (ComputationalCertification.computation_type_red_sound
-      wfΣ hNorm hInj headInjectivity dr' hB)) as hB'.
+      wfΣ hNorm hInj headInjectivity hUp dr' hB)) as hB'.
     pose proof (ihr Γ' B _ s' s0 s0' em e hA hB dr') as eA.
     exact (ihw Γ' _ m s' s0 s0' em eA hA' hB' (inr dw')).
   - destruct (type_whnf_peel hB d') as [B0 [m0 [sB0 [eB0 [tB0 [d0 [nu el]]]]]]].
@@ -3511,10 +3512,10 @@ Lemma type_exact_sorts {Γ Γ' A B n m s s' s0 s0'} :
 Proof.
   intros em tA tB dA dB e.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dA s0 tA) as [tA' cA].
+    wfΣ hNorm hInj headInjectivity hUp dA s0 tA) as [tA' cA].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dB s0' tB) as [tB' cB].
-  pose proof (normal_derivation_comparison_sound wfΣ hNorm hInj _ cA) as [cmp _].
+    wfΣ hNorm hInj headInjectivity hUp dB s0' tB) as [tB' cB].
+  pose proof (normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ cA) as [cmp _].
   pose proof (mv' := normal_ctx_move_sym (typing_wf_local tA) em.1).
   pose proof (cmp Γ Γ' A B m s s' ltac:(exists Γ'; exact (mv', (normal_ctx_data_eq_refl, typing_wf_local tB)))
     cA cB e) as cv.
@@ -3594,7 +3595,7 @@ Proof.
   destruct d' as [d'|d']; [|exact (inr_case _ _ _ _ e hB d')].
   depelim d'. rename d'1 into dr', d'2 into dw'.
   pose proof (fst (ComputationalCertification.computation_type_red_sound
-    wfΣ hNorm hInj headInjectivity dr' hB)) as hB'.
+    wfΣ hNorm hInj headInjectivity hUp dr' hB)) as hB'.
   depelim dr'. rename dr'1 into hr', dr'2 into hw'.
   pose proof (red_whnf_erasure red_refl_erasure ihw (dn_red_refl Σ Γ A) em e hA (sort_relevant hA)
     hB (sort_relevant hB) hr' hw') as eB'.
@@ -3862,9 +3863,9 @@ Proof.
   depelim d'.
   - rename d'1 into drt, d'2 into drm, d'3 into dwn.
     pose proof (ComputationalCertification.computation_type_red_sound
-      wfΣ hNorm hInj headInjectivity drt tB) as [tB' cB].
+      wfΣ hNorm hInj headInjectivity hUp drt tB) as [tB' cB].
     pose proof (fst (ComputationalCertification.computation_term_red_sound
-      wfΣ hNorm hInj headInjectivity drm tu)) as tu'.
+      wfΣ hNorm hInj headInjectivity hUp drm tu)) as tu'.
     pose proof (chB := chain_cons (existT _ s' cB) (chain_nil Σ Γ' _)).
     pose proof (chain_retype wfΣ chB tu') as tu''.
     pose proof drm as drm'. depelim drm'. rename drm'1 into hr', drm'2 into hw'.
@@ -4266,7 +4267,7 @@ Proof.
     chain_sorts_collapse wfΣ hNorm hInj (typing_wf_local tA) wS ch2).
   - exfalso. rename d''1 into dB, d''2 into dn, d''3 into dA', e2 into el.
     pose proof (ComputationalCertification.computational_derivation_certification
-      wfΣ hNorm hInj headInjectivity (type_whnf_not_up_whnf dB nu) _ tB) as wB.
+      wfΣ hNorm hInj headInjectivity hUp (type_whnf_not_up_whnf dB nu) _ tB) as wB.
     destruct (sort_chain_sort (normal_ctx_move_typing wfΣ em.1 hS) tB wB nu
       (chain_move em.1 ch)) as [S2 ->].
     pose proof (neutral_code_sort em e tA0 tu dA ihA shA dB dn dA' el) as h1.
@@ -4379,7 +4380,7 @@ Proof.
                  | apply TypingCertificates.dn_whnf_ind].
   all: match goal with dB : normal_derivation _ (PCUICDeepNormal.nj_type_whnf _ _ _ _) |- _ =>
     exact (ComputationalCertification.computational_derivation_certification
-      wfΣ hNorm hInj headInjectivity (type_whnf_not_up_whnf dB nu) _ tB) end.
+      wfΣ hNorm hInj headInjectivity hUp (type_whnf_not_up_whnf dB nu) _ tB) end.
 Qed.
 
 Lemma normal_fun_erasure {Γ na sA sB f A B S nA nB nf} :
@@ -4767,7 +4768,7 @@ Lemma prim_type_cert {Δ p c nA s s0} :
 Proof.
   intros d t.
   refine (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity (type_whnf_not_up_whnf d _) _ t).
+    wfΣ hNorm hInj headInjectivity hUp (type_whnf_not_up_whnf d _) _ t).
   destruct p as [[] []]; simp prim_type; exact I.
 Qed.
 
@@ -4945,7 +4946,7 @@ Lemma cofix_typing_parts {Γ mfix idx U} :
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
   wf_cofixpoint Σ mfix.
 Proof using.
-  intro h. clear hHeads headInjectivity hInj hNorm wfΣ. remember (tCoFix mfix idx) as t eqn:et.
+  intro h. clear hUp hHeads headInjectivity hInj hNorm wfΣ. remember (tCoFix mfix idx) as t eqn:et.
   induction h; try discriminate et; try solve [match goal with ih : _ = _ -> _ |- _ => exact (ih et) end].
   injection et as <- <-. repeat split; assumption.
 Qed.
@@ -5035,7 +5036,7 @@ Proof.
   pose proof (hc := whne_head_cofix_cm _ _ hw). rw e in hc.
   assert (cA : TypingCertificates.whnf Σ Γ A).
   { refine (ComputationalCertification.computational_derivation_certification
-      wfΣ hNorm hInj headInjectivity (type_whnf_not_up_whnf dA _) _ tA).
+      wfΣ hNorm hInj headInjectivity hUp (type_whnf_not_up_whnf dA _) _ tA).
     destruct A; try contradiction; first [exact I | exact (type_whnf_not_upA dA)]. }
   pose proof d' as d''. depelim d''.
   all: try solve [destruct nu].
@@ -5063,12 +5064,12 @@ Proof.
   cbn [erase_annotations] in e.
   destruct (snd ihn Γ' A0 nA0 A'0 S0 _ _ em e tt tA0 dn0) as [_ chAA].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dn _ tt) as [_ [tA' _]].
+    wfΣ hNorm hInj headInjectivity hUp dn _ tt) as [_ [tA' _]].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dn0 _ tA0) as [_ [tA'' _]].
+    wfΣ hNorm hInj headInjectivity hUp dn0 _ tA0) as [_ [tA'' _]].
   pose proof (mvs := normal_ctx_move_sym (typing_wf_local tA) em.1).
   pose proof (wA := ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity (type_whnf_not_up_whnf dA ltac:(destruct A; try contradiction; first [exact I | exact (type_whnf_not_upA dA)])) _ tA).
+    wfΣ hNorm hInj headInjectivity hUp (type_whnf_not_up_whnf dA ltac:(destruct A; try contradiction; first [exact I | exact (type_whnf_not_upA dA)])) _ tA).
   pose proof (ch1 := computational_type_el_chain (normal_ctx_move_refl (typing_wf_local tA))
     tA tA' (type_of_whnf (type_whnf_not_up_whnf dA ltac:(destruct A; try contradiction; first [exact I | exact (type_whnf_not_upA dA)])) dA)
     dA' el).
@@ -5122,18 +5123,18 @@ Proof.
   intros drt drm ihrm ihw hsp Γ' u m B mB s' em e tA tB tt tu ch d'.
   pose proof (mvs := normal_ctx_move_sym (typing_wf_local tA) em.1).
   pose proof (ComputationalCertification.computation_type_red_sound
-    wfΣ hNorm hInj headInjectivity drt tA) as [tA' cA].
+    wfΣ hNorm hInj headInjectivity hUp drt tA) as [tA' cA].
   pose proof (chA := chain_cons (existT _ s cA) (chain_nil Σ Γ _)).
   pose proof (chain_retype wfΣ chA (fst (ComputationalCertification.computation_term_red_sound
-    wfΣ hNorm hInj headInjectivity drm tt))) as tt'.
+    wfΣ hNorm hInj headInjectivity hUp drm tt))) as tt'.
   destruct d' as [d'|[d' hs']].
   - depelim d'.
     + rename d'1 into drt', d'2 into drm', d'3 into dwn'.
       pose proof (ComputationalCertification.computation_type_red_sound
-        wfΣ hNorm hInj headInjectivity drt' tB) as [tB' cB].
+        wfΣ hNorm hInj headInjectivity hUp drt' tB) as [tB' cB].
       pose proof (chB := chain_cons (existT _ s' cB) (chain_nil Σ Γ' _)).
       pose proof (chain_retype wfΣ chB (fst (ComputationalCertification.computation_term_red_sound
-        wfΣ hNorm hInj headInjectivity drm' tu))) as tu'.
+        wfΣ hNorm hInj headInjectivity hUp drm' tu))) as tu'.
       pose proof (ihrm Γ' _ _ _ _ _ _ em e tt (relevant_type tA hsp) tu (relevant_type tB e0) drm') as e'.
       exact (ihw hsp Γ' _ m _ mB s' em e' tA' tB' tt' tu'
         (chain_trans (chain_sym chA) (chain_trans ch (chain_move mvs chB))) (inr (dwn', e0))).
@@ -5238,9 +5239,9 @@ Proof.
   all: try solve [exfalso; exact (neutral_not_upI d')].
   injection e as <-.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity (dn_neutral_rel Σ Γ i decl s nA hn es dw dA) _ tt) as [ttA _].
+    wfΣ hNorm hInj headInjectivity hUp (dn_neutral_rel Σ Γ i decl s nA hn es dw dA) _ tt) as [ttA _].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity d' _ tu) as [tuB _].
+    wfΣ hNorm hInj headInjectivity hUp d' _ tu) as [tuB _].
   pose proof (mvs := normal_ctx_move_sym (typing_wf_local tt) em.1).
   rw (neutral_rel_nf d'). split; [apply normal_form_eqb_refl|].
   exact (typing_unique wfΣ _ _ _ _ ttA (normal_ctx_move_typing wfΣ mvs tuB)).
@@ -5260,9 +5261,9 @@ Proof.
   all: try solve [exfalso; exact (neutral_not_upI d')].
   injection e as <- <-.
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity (dn_neutral_const Σ Γ c u decl s nA hd cu dw dA) _ tt) as [ttA _].
+    wfΣ hNorm hInj headInjectivity hUp (dn_neutral_const Σ Γ c u decl s nA hd cu dw dA) _ tt) as [ttA _].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity d' _ tu) as [tuB _].
+    wfΣ hNorm hInj headInjectivity hUp d' _ tu) as [tuB _].
   pose proof (mvs := normal_ctx_move_sym (typing_wf_local tt) em.1).
   rw (neutral_const_nf d'). split; [apply normal_form_eqb_refl|].
   exact (typing_unique wfΣ _ _ _ _ ttA (normal_ctx_move_typing wfΣ mvs tuB)).
@@ -5278,9 +5279,9 @@ Proof.
   destruct (snd ihn Γ' u m B s' T U em e tt tu d') as [en ch].
   split; [exact en|].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dn _ tt) as [_ [tA _]].
+    wfΣ hNorm hInj headInjectivity hUp dn _ tt) as [_ [tA _]].
   pose proof (ComputationalCertification.computation_type_red_sound
-    wfΣ hNorm hInj headInjectivity drt tA) as [_ cA].
+    wfΣ hNorm hInj headInjectivity hUp drt tA) as [_ cA].
   exact (chain_trans (chain_sym (chain_cons (existT _ s cA) (chain_nil Σ Γ _))) ch).
 Qed.
 
@@ -5296,7 +5297,7 @@ Proof.
   destruct (snd ihn Γ' u0 m B s0 T U em e tt tu d') as [en ch].
   split; [exact en|].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dn _ tt) as [_ [tA _]].
+    wfΣ hNorm hInj headInjectivity hUp dn _ tt) as [_ [tA _]].
   destruct (inversion_tUp tA) as [hI [w l]].
   exact (chain_raise hI w l ch).
 Qed.
@@ -5333,15 +5334,15 @@ Proof.
   1:{ (* a lowering (note 44): the chain ends with a lower *)
     destruct (IHd' _ _ eq_refl) as [en ch]. split; [exact en|].
     pose proof (ComputationalCertification.computational_derivation_certification
-      wfΣ hNorm hInj headInjectivity d' _ tu) as [_ [tA _]].
+      wfΣ hNorm hInj headInjectivity hUp d' _ tu) as [_ [tA _]].
     destruct (inversion_tUp tA) as [hI [w l]].
     exact (chain_trans ch (chain_move mvs (chain_lower hI w l (chain_nil Σ _ _)))). }
   rename d'1 into dn, d'2 into drt.
   destruct (IHd'1 _ _ eq_refl) as [en ch]. split; [exact en|].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dn _ tu) as [_ [tA _]].
+    wfΣ hNorm hInj headInjectivity hUp dn _ tu) as [_ [tA _]].
   pose proof (ComputationalCertification.computation_type_red_sound
-    wfΣ hNorm hInj headInjectivity drt tA) as [_ cA].
+    wfΣ hNorm hInj headInjectivity hUp drt tA) as [_ cA].
   exact (chain_trans ch (chain_move mvs (chain_cons (existT _ _ cA) (chain_nil Σ _ _)))).
 Qed.
 
@@ -5382,9 +5383,9 @@ Proof.
   rename d'2 into df0, d'3 into dTf0, d'4 into dA0, e3 into enT0, d'6 into da0.
   destruct (snd ihf Γ' _ _ _ _ _ _ em ef hf hf0 df0) as [enf chf].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity df _ hf) as [tfP [tP _]].
+    wfΣ hNorm hInj headInjectivity hUp df _ hf) as [tfP [tP _]].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity df0 _ hf0) as [tfP0 [tP0 _]].
+    wfΣ hNorm hInj headInjectivity hUp df0 _ hf0) as [tfP0 [tP0 _]].
   pose proof (chain_computational_type_el em.1 tP tP0 dTf dTf0 chf) as elT.
   pose proof (normal_type_el_eqb_trans _ _ _ _ _ _ _
     (normal_type_el_eqb_sym _ _ _ _ _
@@ -5474,9 +5475,9 @@ Proof.
   subst md1 id1 cd1 pd1.
   destruct (snd ihc Γ' c0 nc0 _ _ _ _ em ec hc hc0 d'4) as [enc chc].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dc _ hc) as [tcA _].
+    wfΣ hNorm hInj headInjectivity hUp dc _ hc) as [tcA _].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity d'4 _ hc0) as [tc0A _].
+    wfΣ hNorm hInj headInjectivity hUp d'4 _ hc0) as [tc0A _].
   pose proof (ch1 := typing_unique wfΣ _ _ _ _ hc tcA).
   pose proof (ch2 := chain_move mvs (typing_unique wfΣ _ _ _ _ tc0A hc0)).
   pose proof (chI := chain_trans (chain_trans ch1 chc) ch2).
@@ -5534,9 +5535,9 @@ Proof.
     { eapply conv_Proj; [exact hd|exact es|exact (typing_wf_sort wfΣ hfield0)|exact hcmp
         |exact cu|exact c1|exact hlen|exact hfield|exact cw|exact cvc'|exact csort]. }
     pose proof (ComputationalCertification.computational_derivation_certification
-      wfΣ hNorm hInj headInjectivity dfull _ tt) as [tA _].
+      wfΣ hNorm hInj headInjectivity hUp dfull _ tt) as [tA _].
     pose proof (ComputationalCertification.computational_derivation_certification
-      wfΣ hNorm hInj headInjectivity dfull0 _ tu) as [tA0 _].
+      wfΣ hNorm hInj headInjectivity hUp dfull0 _ tu) as [tA0 _].
     pose proof (chA := typing_unique wfΣ _ _ _ _ tA (conv_typing wfΣ _  _ _ _ cvp).1).
     pose proof (chB := typing_unique wfΣ _ _ _ _ (conv_typing wfΣ _  _ _ _ cvp).2
       (normal_ctx_move_typing wfΣ mvs tA0)).
@@ -5556,9 +5557,9 @@ Proof.
   pose proof (mvs := normal_ctx_move_sym (typing_wf_local ht) em.1).
   pose proof (cv := computational_neutral_conv em.1 ht hu dt du e).
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dt _ ht) as [tA _].
+    wfΣ hNorm hInj headInjectivity hUp dt _ ht) as [tA _].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity du _ hu) as [tB _].
+    wfΣ hNorm hInj headInjectivity hUp du _ hu) as [tB _].
   pose proof (cv' := conversion_retype wfΣ cv tA).
   pose proof (chA := typing_unique wfΣ _ _ _ _ tA (conv_typing wfΣ _  _ _ _ cv').1).
   pose proof (chB := typing_unique wfΣ _ _ _ _ (conv_typing wfΣ _  _ _ _ cv').2
@@ -5982,7 +5983,7 @@ Lemma fix_typing_parts {Γ mfix idx U} :
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
   wf_fixpoint Σ mfix × All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix).
 Proof using.
-  intro h. clear hHeads headInjectivity hInj hNorm wfΣ. remember (tFix mfix idx) as t eqn:et.
+  intro h. clear hUp hHeads headInjectivity hInj hNorm wfΣ. remember (tFix mfix idx) as t eqn:et.
   induction h; try discriminate et; try solve [match goal with ih : _ = _ -> _ |- _ => exact (ih et) end].
   injection et as <- <-. repeat split; assumption.
 Qed.
@@ -6074,13 +6075,13 @@ Proof.
   destruct (annotated_typing_boundary th) as [s0 hT].
   destruct (annotated_typing_boundary th') as [s1 hT0].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dT _ hT) as [hTs _].
+    wfΣ hNorm hInj headInjectivity hUp dT _ hT) as [hTs _].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj headInjectivity dT0 _ hT0) as [hTs0 _].
+    wfΣ hNorm hInj headInjectivity hUp dT0 _ hT0) as [hTs0 _].
   pose proof (ComputationalCertification.computation_type_red_sound
-    wfΣ hNorm hInj headInjectivity dred hTs) as [hP' hcP].
+    wfΣ hNorm hInj headInjectivity hUp dred hTs) as [hP' hcP].
   pose proof (ComputationalCertification.computation_type_red_sound
-    wfΣ hNorm hInj headInjectivity dred0 hTs0) as [hP'0 hcP0].
+    wfΣ hNorm hInj headInjectivity hUp dred0 hTs0) as [hP'0 hcP0].
   pose proof (hfP := type_Conv Σ Γ _ _ _ _ th hP' hcP).
   pose proof (hfP0 := type_Conv Σ Γ' _ _ _ _ th' hP'0 hcP0).
   pose proof (hProd := type_Prod _ _ _ _ _ _ _ hj hB).

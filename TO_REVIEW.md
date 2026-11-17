@@ -22928,3 +22928,18 @@ Each gains `UpInjectivity Σ`, text otherwise unchanged.
 `PCUICRaiseJoin.v` imports `PCUICErasureNormalDeterminism.v`, so it and
 `PCUICFixArgumentRelevance.v` stay unbuilt until that file is repaired
 (first error now at line 424, a call that must pass `hUp`).
+
+### 198.6 PCUICErasureNormalDeterminism.v: only the hypothesis is threaded (open)
+
+The section gains `(hUp : UpInjectivity Σ)` after `headInjectivity`, and
+every call of the certification, the comparison induction, the guard
+lemmas and the soundness theorem passes it. With that the file compiles
+up to line 5621, where it already failed before this run (note 197.5):
+the relevant stuck-match erasure lemma states both forms as
+`nfCase .. (normal_instance p.(puinst)) nparams nctx nret nbs nc nfNil`,
+which the rule no longer concludes, and `assert (ci0 = ci) by congruence`
+fails after `rw !erase_case in e`. The three stuck-match erasure lemmas
+(about lines 5580 to 5980) remain to be restated on the masked forms with
+the erasure determinism clauses planned in note 194. `PCUICRaiseJoin.v`
+imports this file, so it, `PCUICFixArgumentRelevance.v` and the
+safechecker stay unbuilt.
