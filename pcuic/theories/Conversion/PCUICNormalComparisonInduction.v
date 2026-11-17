@@ -16,7 +16,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalRenaming PCUICNormalFormEquality PCUICNormalComparisonSteps
   PCUICNormalStructuralComplete PCUICNormalValueInjectivity PCUICConstructorObserver
   PCUICNormalCertificateRename PCUICWeakeningConv PCUICRenameConv PCUICChainCollapse.
-From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
+From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound PCUICUpInjectivityStatement.
 From MetaRocq.PCUIC Require PCUICWeakeningEnv.
 From Stdlib Require Import ssreflect ssrbool Lia Arith.Wf_nat.
 
@@ -56,7 +56,8 @@ Arguments comparison_coinductive_constructor_injectivity {cf gc Σ} _.
 
 Section ComparisonInduction.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ).
+Context (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ)
+  (up : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Lemma declared_constructor_self_elimination {i k md id cd} :
   declared_constructor Σ (i, k) md id cd ->
@@ -823,8 +824,12 @@ Proof.
   - eapply dna_case; try eassumption.
     + destruct predicate as [parameters [instances [contexts returns]]].
       split.
-      * eapply conv_ctx_inst_impl; [exact parameters|].
-        intros x y T comparison. exact (normal_ctx_bridge_conv wfΣ bridge comparison).
+      * revert parameters. unfold case_args_cmp.
+        destruct (ind_cov ci md id); intro parameters.
+        -- exact (args_chain_bridge wfΣ bridge
+             (typing_wf_local (conv_typing wfΣ _ _ _ _ scrutinee).1) parameters).
+        -- eapply conv_ctx_inst_impl; [exact parameters|].
+           intros x y T comparison. exact (normal_ctx_bridge_conv wfΣ bridge comparison).
       * exact (instances, (contexts, normal_ctx_bridge_chain_app bridge returns)).
     + exact (normal_ctx_bridge_conv wfΣ bridge scrutinee).
     + eapply All3_impl; [exact branches|].
@@ -1802,16 +1807,16 @@ Proof.
       try eassumption.
     eapply dn_neutral_proj; eassumption.
   - intros bound types terms neutrals Δ u m B s' bridge agreement right smaller.
-    eapply (neutral_case_declarative_comparison_step wfΣ normalizes injective);
+    eapply (neutral_case_declarative_comparison_step wfΣ normalizes injective up);
       try eassumption; try exact (el_comparison_below_of_type bound types terms).
     eapply dn_neutral_case; eassumption.
   - intros bound types terms neutrals Δ u m B s' bridge agreement right smaller.
-    eapply (neutral_case_declarative_comparison_step wfΣ normalizes injective);
+    eapply (neutral_case_declarative_comparison_step wfΣ normalizes injective up);
       try eassumption; try exact (el_comparison_below_of_type bound types terms).
     + exact (ic_declared d).
     + eapply dn_neutral_case_irrel; eassumption.
   - intros bound types terms neutrals Δ u m B s' bridge agreement right smaller.
-    eapply (neutral_case_declarative_comparison_step wfΣ normalizes injective);
+    eapply (neutral_case_declarative_comparison_step wfΣ normalizes injective up);
       try eassumption; try exact (el_comparison_below_of_type bound types terms).
     eapply dn_neutral_case_empty; eassumption.
   - intros bound types terms neutrals Δ u m B s' bridge agreement right smaller.
@@ -3780,7 +3785,7 @@ Proof.
   pose proof (el_comparison_below_of_type _ types terms nA ltac:(lia) Γ Γ A B nB s s'
     bridge left' right' chain) as el.
   pose proof (el_eqb_strict_at_sort left' right' sorts el) as equal.
-  exact ((normal_derivation_comparison_sound wfΣ normalizes injective _ left').1
+  exact ((normal_derivation_comparison_sound wfΣ normalizes injective up _ left').1
     Γ Γ A B nB s s' bridge left' right' equal).
 Qed.
 
