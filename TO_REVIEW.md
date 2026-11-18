@@ -17500,6 +17500,7 @@ Ruling (user, 2026-11-15): "go with 180 and 183"
 
 ### 183.3 `dn_upI_upI` restored (RULED 2026-11-15)
 Ruling (user, 2026-11-15): "go with 180 and 183"
+Superseded in part (2026-11-18): the ruling on note 201.19 (option 2) supersedes this note where it leaves stacked coercions stuck at `ind_var = None`; they now compose at every covariant block (note 201.20).
 
 `dn_upI_upI Γ i u0 u1 u2 cargs0 cargs1 t mdecl idecl cv`: premises
 `declared_inductive Σ i mdecl idecl` and `ind_var i mdecl idecl = Some cv`;
@@ -17511,6 +17512,7 @@ item 3); the erasure is unchanged by the step.
 
 ## 184. The identity coercion residual at a non-movable covariant block (open, 2026-11-15) (RULED 2026-11-15: option a)
 Ruling (user, 2026-11-15): "ok a for 184"
+Superseded in part (2026-11-18): the ruling on note 201.19 (option 2) supersedes this note where it leaves stacked coercions stuck at `ind_var = None`; they now compose at every covariant block (note 201.20).
 
 Threading hComp (181 item 3) into `normal_derivation_comp_residuals`
 (PCUICComputationalNormalComparison.v) must discharge the typing residual
@@ -24010,7 +24012,8 @@ CaseProgress, HeadProgress, HeadComparison, AttemptTotal,
 restated inversion). No root was reached, so no root hypothesis list
 changed in a compiled file. Open: 201.13, 201.16.
 
-### 201.18 Decision A on note 201.13, and why it is not applied (open)
+### 201.18 Decision A on note 201.13, and why it is not applied (open) (RULED 2026-11-18: option 1)
+Ruling (user, 2026-11-18): "go with option 1 for 201.18 and option 2 for 201.19"
 
 Decision (coordinator, 2026-11-18): take the first repair of note 201.13.
 `dn_upI_construct` fires on `tUpI i u u' args (tConstruct i k u0 cargs)`
@@ -24149,7 +24152,8 @@ environments of note 201.13. Not applied.
 State: note 201.13 stays open. pcuic is unchanged and green. Nothing
 below depends on this note except the last difficulty of note 201.15.
 
-### 201.19 Decision B on note 201.16: repairs (a) and (b) both fail on a concrete term (open)
+### 201.19 Decision B on note 201.16: repairs (a) and (b) both fail on a concrete term (open) (RULED 2026-11-18: option 2)
+Ruling (user, 2026-11-18): "go with option 1 for 201.18 and option 2 for 201.19"
 
 Decision (coordinator, 2026-11-18): take repair (a) of note 201.16
 (count `dn_upI_refl` as 1 in `certified_derivation_size`, add a third
