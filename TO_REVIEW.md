@@ -24716,7 +24716,8 @@ Other ways out are those of 201.21 (options 2 and 3). Consequence: steps
 201.15 callers, the split checker) are not started; the tree is as at
 note 201.23 plus the ruling mark on 201.21.
 
-### 201.25 The max repair: the reduct is typed, but the step is not a conversion of the spec (open)
+### 201.25 The max repair: the reduct is typed, but the step is not a conversion of the spec (open) (RULED 2026-11-18: option 1)
+Ruling (user, 2026-11-18): "go with option 1"
 Applying the ruling on note 201.24 ("go with the max repair").
 
 Done (machine checked, commit 297e37bb1, no new hypothesis). The target
