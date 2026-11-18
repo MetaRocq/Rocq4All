@@ -1,3 +1,59 @@
+**RESUME HERE (run 72, 2026-11-18: items 1 and 2 DONE. Item 3 is PARTIAL: the forward half (⊆) of `born_copy_realization` is proved; the backward half (⊇) is BLOCKED and needs a coordinator decision (see "Blocker"). Item 4 was not started. Nothing switched, live gate unchanged, PA identical.)**
+
+Branch `setmodel-m6`, HEAD before this run `c60f6c79f`. Commits (author/committer tabareau, no trailer): `ae8d32d67` (BornInst), `10c52417d` (BornTau rebase), `b58923fbd` (BornReal forward half), then the handoff/README commit.
+
+### What was built
+- **`theories/ModelNestedBornInst.v`** (new, plain Section `BornInst`, context `{orc ft hxf} rest kn tg md`). This is the born instance of the syntactic generic hypotheses of `TContainerG`/`NewIndG`.
+  - `mvp_born_mt` is the explicit born block (the same term as in `ModelNestedBornStep.v`). `born_mt_eq : (mvp_bshare rest kn tg md).bsh_mt = mvp_born_mt …`.
+  - Block equations: `born_mt_params`, `born_mt_npars`, `born_mt_univ`, `born_mt_orig`, and `born_mt_copy` (old keys, via `mvp_block_T_body` and `mvp_base_in_app`/`mvp_bshare_pre`/`mvp_share_keys`, then `mvp_bshare_old_caps`).
+  - Section `Gate` (premise `hok : mvp_born_okb_bsh rest kn tg md b`; the capture check is projected out of `mvp_born_okb_bsh_inv`): `born_kx_cu`, `born_kx_ccl` (`mvp_bshare_hccl`), and `born_kx_args_lv G … (Subset (mvp_levels md cmd) G)`. The latter uses `mvp_bkey_ue` as the `ue`.
+  - `born_kx_args univs retro wfr hud fkn onI hok k cmd` takes `global_levels univs` via `mvp_key_levels`. This replaces the `global_ext_levels` conversion: the levels come from the container directly, without going through `mvp_bshare_hkx`.
+  - `nopi`/`orig_okb` are NOT in this file, because `tau_block_okb`/`tau_fields_okb` live inside functor `TauCorr`. Inside a functor, take them from `tau_block_okb tg mvp_born_mt = true` (andb_prop, exactly like `tau_compile_orig_okb`). The live gate already has `tau_block_okb tg mt` as a conjunct.
+  - Compile time 4.0 s.
+- **`ModelNestedBornTau.v`**: now does `Include ModelNestedTauNewIndG` (TauSource included once). Statements unchanged. Timing 6.68 s vs baseline 6.63.
+- **`theories/ModelNestedBornReal.v`** (new functor `ModelNestedBornReal`, which includes `ModelNestedBornTau`; module `BornReal`):
+  - Section `BKey` (one key, abstract born link `frec`): `bfield_corr` (fixed/rec case `frec j (map interp it) (interp tc)` instead of `≡ timg j _`), `bfield_link`, `bfields_corr`, `bctor_corr`, `bctors_corr`, `bblocks_corr`, `bfields_transport_fwd`, `bcopy_tele/tenv/firstn/skipn`, and `bkey_fwd_step` (one target constructor step lands in the container, closed with `iblock_closed`).
+  - Section `Joint`:
+    - Context: the target `kt mt selt sht declared_t ut instt caps nopi Bs Bs_length Bs_fit`, plus a key family `K : Set` with `kc cmd selc shc declared_c uc instc copies m caps_copies Kf adm adm_length Kf_length Kf_fit`.
+    - `blink j Is X := ∃ k' b' cs' Is', icopy_rel (copies k') b' j ∧ adm k' cs' ∧ Is ≡ cs' ++ Is' ∧ X ≡ iblock_original g (kc k') b' (uc k') v (Kf k' cs') Is'`.
+    - `born_blocks_corr := ∀ k cs, adm k cs -> bblocks_corr … (copies k) (m k) (Kf k cs) Bs cs blink`.
+    - **`born_copy_fwd : born_blocks_corr -> ∀ p, tau_rel … p -> born_fwd_pred p`** (one `nested_lfp_ind` over the target, joint over all keys).
+    - **`born_copy_img_fwd k cs b j Is y : born_blocks_corr -> adm k cs -> nth_error (copies k) b = Some j -> selt j = true -> y ∈ tau_img … j (cs ++ Is) -> y ∈ iblock_original g (kc k) b (uc k) v (Kf k cs) Is`**.
+  - Compile time 4.8 s. No axioms besides the standard primitive ones.
+
+### Statement planned for `born_copy_realization` (approved by the coordinator; NOT proved)
+Context: the same as Section `Joint`. Statement: `born_blocks_corr -> ∀ k cs b j Is, adm k cs -> nth_error (copies k) b = Some j -> tau_img … j (cs ++ Is) ≡ iblock_original g (kc k) b (uc k) v (Kf k cs) Is`.
+- ⊆ is `born_copy_img_fwd`: DONE.
+- ⊇ is BLOCKED (below).
+
+### Blocker (⊇): the coordinator must decide
+To show `y ∈ iblock_original (kc k) …` implies `y ∈ timg j (cs ++ Is)`, we need an induction on the container's values. Look at the Rose/Box cycle (`Rose A = leaf | node (Box (Rose A))`, `Tree = node (Rose Tree)`). A container field of `Box (Rose Tree)` is FIXED for Box, but its born copy refers back to the Rose copy. So the induction has to go through Box's values into Rose's values, which is nested induction on `Rose` itself. What the model gives:
+- `realized_env_model` has `rm_rec` (ModelFixOk `rec_step`/`rec_ih`), which covers only DIRECT recursive arguments (head `tInd` of the same kn). `iblock_least`/`iblock_fixed_point` inherit this limit.
+- `IZFU` has no ∈-induction or foundation, so a non-well-founded `Ω = node(box Ω)` in `g_ind Rose` cannot be excluded from the hypotheses.
+- `new_ind_model` (ModelNestedEnvCons) states nothing about nested leastness.
+
+So ⊇ cannot be proved without a new global model hypothesis, which is a STOP condition. Options:
+- (a) Add a nested-leastness field to the env model invariant: every nested container's denotation is the lfp of its nested operator, i.e. "realized through its own τ-copy". Previously added nested inductives satisfy it via `tau_copy_realization` when they are born through the pipeline; non-nested ones via `rm_rec`. This changes the invariant carried by `ModelNestedEnv`, which may affect public statements: check `NestedEnvConsistency.v`.
+- (b) An ∈-induction/foundation axiom in `IZFU`. This changes Print Assumptions.
+- (c) An acyclic restriction. Already rejected (Rose/Box must stay accepted).
+- (d) Avoid ⊇. I checked this in run 72, and it does NOT look viable. `kx_real` has exactly one use: `ModelNestedTauSourceG.v:767` (`e4`) inside `tau_container_field_transfer_core` (line ~700). There, at line ~820, it is consumed as a set EQUALITY `interp g' w Es t ≡ …` (`trans eS (sym e4)`). That field-transfer equality feeds the TauCorr field correspondence, which needs both directions. Weakening it would mean redoing the TauCorr/TauCopy correspondence with inclusions.
+- **Recommendation:** (a). It is the faithful fix: nested leastness is true in the intended model. Its cost is an invariant change in `ModelNestedEnv`. Before implementing, check that the public statements of `NestedEnvConsistency.v` are unaffected, i.e. that the invariant is internal to the `ModelNestedEnv` induction.
+
+### Remaining after a decision (inferred)
+- Instantiate `Joint` for the born table:
+  - `K` = born keys (it must be a `Set`; check the key type, or index keys by `nat` position in `mvp_bkeys`);
+  - `copies k` = `mvp_bcopy_idx` (BornTau);
+  - `Kf k cs` = the container parameters `map (interp g' w (tau_cap_env …)) k.2`;
+  - `adm` = the capture-fit premises of `kx_real`;
+  - `born_blocks_corr` from the born certificates. This is the generalisation of `tau_icopies_corr`, with `blink` for born fields resolved through `mvp_born_norm`, and is the largest remaining piece.
+- Then item 4 of the earlier runs: the 22nd switch.
+- Estimate: once (a) is decided, 2+ runs for the nested-leastness invariant; 2–3 runs for the instantiation of `born_blocks_corr`; 1–2 runs for integration. If (a) is chosen, add 2+ runs.
+
+### Timings (load ~2.2)
+- BornInst 3.96 s (new), BornReal 4.80 s (new), BornTau 6.68 s (baseline 6.63).
+- Control `NestedMvpCompile` 12.91 s (~13.4).
+- No other file changed.
+
 **RESUME HERE (run 71, 2026-11-18: item 2.4 generalisation DONE for TContainer and NewInd, in new files `theories/ModelNestedTauSourceG.v` and `theories/ModelNestedTauNewIndG.v`. The old instance discharges every generic hypothesis, and the restated theorems are syntactically equal to the old ones. Old files untouched, nothing switched, live gate unchanged. PA identical.)**
 
 Branch `setmodel-m6`, HEAD before this run `604d55de3`. Commits (author/committer tabareau, no trailer): `b4f3425b5` (generic TContainerG), `48ae294ce` (old instance of TContainerG), `d20743450` (generic NewIndG + old instance), then the handoff/README commit.
