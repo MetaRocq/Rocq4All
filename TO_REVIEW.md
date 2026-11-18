@@ -24607,3 +24607,110 @@ is applied. `TemplateConversionHeadRanks.v` is unchanged, and its
 consumers (`TemplateConversionPartialProofs.v:3836`,
 `TemplateStaged.v:1997`) and the split checker files that import it
 (note 201.5) are not reached.
+
+### 201.24 Option 1 of note 201.21 as worded: the reduct is ill typed on two concrete terms (open)
+
+The ruling on note 201.21 ("go with option 1") was to be applied as: the
+composition `dn_upI_upI` fires on `tUpI i u1 u2 a1 (tUpI i u0 u1' a0 t)`
+for any middle instance `u1'`, with reduct `tUpI i u0 w a0 t`, where `w`
+takes `u2` at the positions whose variance (the `cv` with
+`ind_cov = Some cv`) is not Irrelevant and `u0` at the Irrelevant ones.
+Step 1 of the plan (prove the reduct typed under wfΣ hNorm hInj hUp before
+touching any rule) FAILS on paper: two typed redexes have an ill typed
+reduct. Nothing was edited in Rocq; the rule texts are unchanged (they
+still are those of 201.20, middle instance syntactic). Paper only, not
+machine checked; the rules quoted were read in the tree.
+
+Facts used (read in the tree):
+
+- `cmp_universe_instance_cov` (PCUICCumulativitySpec.v:1158) puts no
+  condition at an Irrelevant position.
+- `consistent_instance_ext` (EnvironmentTyping.v:254) asks the declared
+  constraints `c.2` of the block, instantiated at the instance, to be
+  valid. `pcuic_inductive_variance_ok` (PCUICAst.v:1035) only asks the
+  variance's length and that the stored data do not mention the
+  Irrelevant levels; it says nothing about the declared constraints.
+- `conv_Ind` compares the two instances with `cmp_universe_instance`
+  (every position); only `conv_up_Ind` (needs `ind_movable`) and the
+  `_irr` rules skip the Irrelevant positions. Accordingly
+  `chain_ind_agree` (PCUICComputationalNormalSound.v:59) gives either
+  `ind_injective_eq` (instances equal at every position) or
+  `ind_injective_irr` (needs `ind_var = Some v`, instances equal up to
+  `v`).
+
+Counterexample A (`ind_var = None`). Block `J@{l m}` with no parameter
+and no index, sort `Type@{m+1}`, one constructor `mk : Type@{m} -> J`,
+declared variance `[Irrelevant; Covariant]`, no constraints. The field is
+a sort, so `ctor_movable` fails and `ctor_cov` holds: `ind_cov = Some cv`,
+`ind_var = None`. Levels `0 < 7 < 9`, a level `m0`, and `t : J@{0,m0}`.
+
+- `B := tUpI J [0,m0] [7,m0] [] t : J@{7,m0}` (Irrelevant position not
+  compared, `m0 <= m0`).
+- `tUpI J [7,m0] [9,m0] [] B : J@{9,m0}`: the redex, with ONE syntactic
+  middle instance (so the current rule of 201.20 already fires, with the
+  typed reduct `tUpI J [0,m0] [9,m0] [] t : J@{9,m0}`).
+- Reduct of option 1 as worded: `w = [0, m0]`, so
+  `tUpI J [0,m0] [0,m0] [] t : J@{0,m0}`. At `ind_var = None` the two
+  types `J@{0,m0}` and `J@{9,m0}` are linked by no chain (only `conv_Ind`
+  applies, and it asks `0 = 9`): subject reduction fails.
+
+This is the case the text of option 1 in 201.21 treats apart ("at a block
+with `ind_var = None` ... the same reduct with `w = u2` works"); the
+wording of the ruling as transmitted ("`w` from `cv`") does not. With
+`w = u2` at `ind_var = None` the reduct is typed on paper: at
+`ind_var = None` the chain between the inner type and the outer source
+gives `u1' = u1` at EVERY position, so a sort entry at an Irrelevant level
+`l` has `u0(l) <= u1'(l) = u1(l) <= u2(l)` (from the two target typings),
+and the existing lemma `upI_upI_typed_cov` generalizes.
+
+Counterexample B (`ind_var = Some`, the case option 1 is about). Block
+`I@{l m | m < l}` with no parameter, no index, no constructor, sort
+`Set`, variance `[Irrelevant; Covariant]`. It is movable (empty
+telescope, no constructor, no projection, finite), so
+`ind_var = ind_cov = Some [Irrelevant; Covariant]`. Levels
+`0 < 5 < 8 < 9 < 10 < 20 < 30`, and `t : I@{5,0}` (`0 < 5`).
+
+- `B := tUpI I [5,0] [9,8] [] t : I@{9,8}` (`0 <= 8`, `8 < 9`).
+- `I@{9,8}` and `I@{20,8}` are chain related: `conv_up_Ind` (instances
+  compared by variance: `8 = 8`; sorts `Set`, `Set`) relates
+  `tUp Set Set I@{9,8}` to `I@{20,8}`, and `conv_up_refl` removes the
+  reflexive raise. So `B : I@{20,8}` by `type_Conv`.
+- `tUpI I [20,8] [30,10] [] B : I@{30,10}` (`8 <= 10`, `10 < 30`): the
+  redex, middle instances `[9,8]` and `[20,8]`.
+- Reduct of option 1: `w = [5, 10]` (Irrelevant position from `u0`,
+  Covariant one from `u2`), and `tInd I [5,10] []` needs
+  `consistent_instance_ext`, which asks `10 < 5`: the reduct is ill typed,
+  whatever the conversion.
+
+So option 1 as worded is FALSE at `ind_var = Some` once a declared
+constraint links an Irrelevant level to a moving one, and FALSE at
+`ind_var = None` when the variance has an Irrelevant position.
+
+A repair that I believe is sound (NOT proved, NOT applied, a different
+rule text, so it needs a ruling):
+
+    w := u2                                         if ind_var = None
+    w := cov_join cv u0 u2                          if ind_var = Some cv
+         where (cov_join cv u0 u2)[k] = u2[k]       if cv[k] <> Irrelevant
+                                       = Universe.sup u0[k] u2[k]  otherwise
+
+Reasons on paper. At `ind_var = Some`: (i) every declared constraint is a
+pair of universes built from the levels by `sup` and `+n`, so its value
+under a valuation is monotone and commutes with the pointwise max; the
+valuations of `u0` and `u2` are pointwise below `w` (Covariant:
+`u0 <= u1' = u1 <= u2` through `ind_injective_irr`; Invariant: equal;
+Irrelevant: the `sup`), and the valuation of `w` is their pointwise max,
+so `w` satisfies the constraints; (ii) every sort entry of the telescope
+at a level `k` gets `u0[k] <= w[k]`, so the walk from `u0` to `w` is typed
+by `cov_pars_walk`; (iii) `w` and `u2` agree at the non Irrelevant
+positions, so the reduct's type and the redex's are linked by
+`ind_nodes_chain_up`. On counterexample B this gives `w = [sup 5 30, 10]`
+(`10 < 30`, typed); on the term of 201.21 it gives `w = [sup 3 2]`
+(`3 <= 3`, typed). At `ind_var = None` see counterexample A above. A
+proof needs a new lemma "valid constraints are preserved by a pointwise
+sup of two instances", which I have not looked for in `common`.
+
+Other ways out are those of 201.21 (options 2 and 3). Consequence: steps
+2 to 4 of the plan (rule text in pcuic, `upI_value_step`, head ranks, the
+201.15 callers, the split checker) are not started; the tree is as at
+note 201.23 plus the ruling mark on 201.21.
