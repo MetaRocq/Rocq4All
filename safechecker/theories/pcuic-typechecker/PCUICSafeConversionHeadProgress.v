@@ -369,12 +369,90 @@ Proof.
  exfalso. eapply known; exact computed.
 Qed.
 Lemma ordinary_body_step_upI Γ i ui ui' args b later
+ (stuck : upI_stuck_body b = true)
  (known : forall lower, later b lower <> None) :
  recursive_computational_head_body (Σ := Σ) Γ (tUpI i ui ui' args b) later <> None.
 Proof.
  ordinary_prefix. cbv beta iota zeta.
+ eapply boolean_true_check_progress; [exact stuck|intro stuck'].
  destruct (later b _) as [[v step]|] eqn:computed; [discriminate|].
  exfalso. eapply known; exact computed.
+Qed.
+(* A coercion over a constructor or over a coercion steps by its push, read
+   off the syntax (TO_REVIEW notes 201.9 and 201.11). *)
+Lemma ordinary_body_upI_value Γ i ui ui' args b later
+ (stuck : upI_stuck_body b = false)
+ (known : upI_value_step (Σ := Σ) Γ i ui ui' args b <> None) :
+ recursive_computational_head_body (Σ := Σ) Γ (tUpI i ui ui' args b) later <> None.
+Proof.
+ ordinary_prefix. cbv beta iota zeta.
+ eapply boolean_false_check_progress; [exact stuck|intro stuck']. exact known.
+Qed.
+Lemma head_declared_constructor_lookup ind k md id cd
+ (declared : declared_constructor Σ (ind,k) md id cd) :
+ lookup_constructor Σ ind k = Some (md,id,cd).
+Proof.
+ destruct wfΣ as [w]. unshelve eapply declared_constructor_to_gen in declared; tea.
+ exact (declared_constructor_lookup_gen declared).
+Qed.
+Lemma option_triple_check_progress {A B C X : Type} (test : option (A * B * C))
+ (yes : forall a b c, test = Some (a,b,c) -> option X)
+ (no : test = None -> option X) a b c
+ (checked : test = Some (a,b,c)) (progress : forall e, yes a b c e <> None) :
+ (match test as result return test = result -> option X with
+  | Some p => let (p0,c) as p0 return test = Some p0 -> option X := p in
+     (let (a,b) as p1 return forall c0, test = Some (p1,c0) -> option X := p0 in
+      fun c0 => yes a b c0) c
+  | None => no end) eq_refl <> None.
+Proof. destruct test as [[[x y] z]|]; [injection checked as -> -> ->; apply progress|discriminate]. Qed.
+Lemma relevant_check_progress {X : Type} (r : relevance)
+ (yes : r = Relevant -> option X) (no : r = Irrelevant -> option X)
+ (checked : r = Relevant) (progress : forall e, yes e <> None) :
+ (match r as result return r = result -> option X with
+  | Relevant => yes | Irrelevant => no end) eq_refl <> None.
+Proof. destruct r; [apply progress|discriminate checked]. Qed.
+Lemma upI_value_construct_progress Γ i k u u' args cargs md id cd cv
+ (declared : declared_constructor Σ (i,k) md id cd)
+ (hcov : ind_cov i md id = Some cv) (hle : md.(ind_npars) <= #|cargs|) :
+ upI_value_step (Σ := Σ) Γ i u u' args (tConstruct i k u cargs) <> None.
+Proof.
+ cbn [upI_value_step].
+ destruct (eq_dec i i) as [family|no]; [|contradiction].
+ rewrite (Classes.uip family eq_refl). cbn.
+ destruct (eq_dec u u) as [same|no]; [|contradiction].
+ rewrite (Classes.uip same eq_refl). cbn.
+ eapply option_triple_check_progress; [exact (head_declared_constructor_lookup _ _ _ _ _ declared)|intro lookup].
+ eapply option_check_progress; [exact hcov|intro hcov'].
+ destruct (le_dec md.(ind_npars) #|cargs|) as [hle'|no]; [discriminate|contradiction].
+Qed.
+Lemma upI_value_upI_progress Γ i u0 u1 u2 cargs0 cargs1 t md id cv
+ (declared : declared_inductive Σ i md id) (hv : ind_var i md id = Some cv) :
+ upI_value_step (Σ := Σ) Γ i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t) <> None.
+Proof.
+ cbn [upI_value_step].
+ destruct (eq_dec i i) as [family|no]; [|contradiction].
+ rewrite (Classes.uip family eq_refl). cbn.
+ destruct (eq_dec u1 u1) as [same|no]; [|contradiction].
+ rewrite (Classes.uip same eq_refl). cbn.
+ eapply option_pair_check_progress; [exact (head_declared_inductive_lookup wfΣ _ _ _ declared)|intro lookup].
+ eapply option_check_progress; [exact hv|intro hv']. discriminate.
+Qed.
+(* A match on a coercion at the matched block pushes the coercion out
+   ([dn_upI_case]), read off the syntax. *)
+Lemma upI_case_step_progress Γ ci p c brs u u' args md id cov
+ (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
+ (hcov : ind_cov ci.(ci_ind) md id = Some cov) (lengths : #|brs| = #|id.(ind_ctors)|)
+ (assumptions : forallb (fun b => is_assumption_context b.(bcontext)) brs = true) :
+ upI_case_step (Σ := Σ) Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) <> None.
+Proof.
+ cbn [upI_case_step].
+ destruct (eq_dec ci.(ci_ind) ci.(ci_ind)) as [family|no]; [|contradiction].
+ rewrite (Classes.uip family eq_refl). cbn.
+ eapply option_pair_check_progress; [exact (head_declared_inductive_lookup wfΣ _ _ _ declared)|intro lookup].
+ eapply relevant_check_progress; [exact relevant|intro relevant'].
+ eapply option_check_progress; [exact hcov|intro hcov'].
+ destruct (Nat.eq_dec #|brs| #|id.(ind_ctors)|) as [lengths'|no]; [|contradiction].
+ eapply boolean_true_check_progress; [exact assumptions|intro assumptions']. discriminate.
 Qed.
 Lemma ordinary_body_case Γ ci p c brs md id later
  (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
@@ -468,7 +546,21 @@ Local Ltac guarded_prefix :=
  match goal with |- context [guarded_fix_argument_step ?w ?g ?t ?later ?a ?typed] =>
    destruct (guarded_fix_argument_step w g t later a typed) as [step|]; [discriminate|] end;
  match goal with |- context [guarded_quot_argument_step ?w ?g ?t ?later ?a ?typed] =>
-   destruct (guarded_quot_argument_step w g t later a typed) as [step|]; [discriminate|] end.
+   destruct (guarded_quot_argument_step w g t later a typed) as [step|]; [discriminate|] end;
+ unfold guarded_push_step; cbv beta;
+ match goal with |- context [upI_case_step ?g ?t] =>
+   destruct (upI_case_step g t) as [[? ?]|]; [discriminate|] end.
+Lemma guarded_body_push guards Γ t later T typed
+ (known : upI_case_step (Σ := Σ) Γ t <> None) :
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ t later T typed <> None.
+Proof.
+ unfold guarded_head_search_body_using.
+ destruct (guarded_case_head_step_using wfΣ hInj hNorm hComparison hUp guards Γ t T typed); [discriminate|].
+ destruct (guarded_fix_argument_step wfΣ Γ t later T typed); [discriminate|].
+ destruct (guarded_quot_argument_step wfΣ Γ t later T typed); [discriminate|].
+ unfold guarded_push_step; cbv beta.
+ destruct (upI_case_step Γ t) as [[r step]|]; [discriminate|contradiction].
+Qed.
 Lemma guarded_body_app guards Γ na sa sb A B f a later T typed
  (known : forall lower U typedU, later f lower U typedU <> None) :
  guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ (tApp na sa sb A B f a) later T typed <> None.
@@ -504,12 +596,32 @@ Proof.
  exfalso. eapply known; exact computed.
 Qed.
 Lemma guarded_body_upI guards Γ i u u' args b later T typed
+ (stuck : upI_stuck_body b = true)
  (known : forall lower U typedU, later b lower U typedU <> None) :
  guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ (tUpI i u u' args b) later T typed <> None.
 Proof.
  guarded_prefix. cbv beta iota zeta. unfold guarded_upI_search.
+ eapply boolean_true_check_progress; [exact stuck|intro stuck'].
  destruct (later b _ _ _) as [[v [step judgement]]|] eqn:computed; [discriminate|].
  exfalso. eapply known; exact computed.
+Qed.
+(* Between instances equal at the compared positions the coercion is the
+   identity ([dn_upI_refl]) as soon as the guard answers certify its body as a
+   weak head normal form (TO_REVIEW note 201.11). *)
+Lemma guarded_body_upI_refl guards Γ i u u' args b md id later T typed
+ (stuck : upI_stuck_body b = true)
+ (declared : declared_inductive Σ i md id) (same : iota_instance_eqb Σ i md id u u' = true)
+ (known : forall U (typedU : ∥ typing Σ Γ b U ∥),
+   guarded_whnf_head_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ b typedU <> None) :
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ (tUpI i u u' args b) later T typed <> None.
+Proof.
+ guarded_prefix. cbv beta iota zeta. unfold guarded_upI_search.
+ eapply boolean_true_check_progress; [exact stuck|intro stuck'].
+ destruct (later b _ _ _) as [[v [step judgement]]|] eqn:computed; [discriminate|].
+ eapply option_pair_check_progress; [exact (head_declared_inductive_lookup wfΣ _ _ _ declared)|intro lookup].
+ eapply boolean_true_check_progress; [exact same|intro same'].
+ destruct (guarded_whnf_head_using _ _ _ _ _ _ _ _ _) as [head|] eqn:certified; [discriminate|].
+ exfalso. eapply known; exact certified.
 Qed.
 Lemma guarded_body_proj guards Γ pr inst pars s c later T typed
  (known : forall lower U typedU, later c lower U typedU <> None) :
@@ -521,6 +633,7 @@ Proof.
 Qed.
 Lemma guarded_body_case guards Γ ci p c brs md id later T typed
  (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
+ (noup : upI_at ci.(ci_ind) c = false)
  (known : forall lower U typedU, later c lower U typedU <> None) :
  guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ (tCase ci p c brs) later T typed <> None.
 Proof.
@@ -535,7 +648,8 @@ Proof.
  end.
  cbn [lift_guarded_head_step].
  eapply option_pair_check_progress; [exact (head_declared_inductive_lookup wfΣ _ _ _ declared)|intro lookup].
- destruct id as [name indices sort ty typeSort kelim ctors projs rel]. cbn in *. subst rel. discriminate.
+ destruct id as [name indices sort ty typeSort kelim ctors projs rel]. cbn in *. subst rel.
+ eapply boolean_false_check_progress; [exact noup|intro noup']. discriminate.
 Qed.
 
 Lemma guarded_body_up guards Γ c c' X later T typed (e : normal_sort_eqb Σ c c' = false)
@@ -686,9 +800,9 @@ Proof.
      eapply neutral_guard_queries_lower; [|exact coverage]. intros q position. apply guard_position_under_application; assumption.
  - assert (smaller : size c < size (tCase ci p c brs)) by (cbn; lia).
    destruct (ordinary c smaller) as [[nextHead reduction]|] eqn:ordinaryHead.
-   + exfalso. eapply ordinary_body_case; [eassumption|eassumption| |exact ordinaryNone].
+   + exfalso. eapply ordinary_body_case; [eassumption|eassumption|eassumption| |exact ordinaryNone].
      intros lower. rewrite (Peano_dec.le_unique _ _ lower smaller), ordinaryHead. discriminate.
-   + eapply guarded_body_case; [eassumption|eassumption|].
+   + eapply guarded_body_case; [eassumption|eassumption|eassumption|].
      intros lower U typedU. eapply later_progress; [exact step| |exact ordinaryHead].
      eapply neutral_guard_queries_lower; [|exact coverage]. intros q position. eapply rgp_case; eassumption.
  - assert (smaller : size c < size (tProj p u pars s c)) by (cbn; lia).
@@ -727,10 +841,23 @@ Proof.
    lazymatch goal with |- context [tUpI ?i0 ?u0 ?u0' ?args0 ?b0] =>
      assert (smaller : size b0 < size (tUpI i0 u0 u0' args0 b0)) by (cbn; lia);
      destruct (ordinary b0 smaller) as [[nextHead reduction]|] eqn:ordinaryHead end.
-   + exfalso. eapply ordinary_body_step_upI; [|exact ordinaryNone].
+   + exfalso. eapply ordinary_body_step_upI; [eassumption| |exact ordinaryNone].
      intros lower. rewrite (Peano_dec.le_unique _ _ lower smaller), ordinaryHead. discriminate.
-   + apply guarded_body_upI. intros lower U typedU. eapply later_progress; [exact step| |exact ordinaryHead].
+   + apply guarded_body_upI; [eassumption|]. intros lower U typedU. eapply later_progress; [exact step| |exact ordinaryHead].
      eapply neutral_guard_queries_lower; [|exact coverage]. intros q position. now apply rgp_upI.
+ - (* a coercion over a constructor pushes ([dn_upI_construct]) *)
+   exfalso. refine (ordinary_body_upI_value _ _ _ _ _ _ _ _ _ ordinaryNone); [reflexivity|].
+   eapply upI_value_construct_progress; eassumption.
+ - (* a coercion between instances equal at the compared positions is the
+      identity once its body is a value, which the guard answers certify *)
+   eapply guarded_body_upI_refl; [eassumption|eassumption|eassumption|]. intros U typedU.
+   eapply guarded_whnf_head_total; [|eassumption].
+   eapply neutral_guard_queries_lower; [|exact coverage]. intros q position. now apply rgp_upI.
+ - (* a coercion over a coercion composes ([dn_upI_upI]) *)
+   exfalso. refine (ordinary_body_upI_value _ _ _ _ _ _ _ _ _ ordinaryNone); [reflexivity|].
+   eapply upI_value_upI_progress; eassumption.
+ - (* a match on a coercion at the matched block pushes it out ([dn_upI_case]) *)
+   apply guarded_body_push. eapply upI_case_step_progress; eassumption.
 Qed.
 
 Lemma head_step_fix_progress Γ t (accessible : Acc (ltof term size) t) :
@@ -1048,7 +1175,7 @@ Proof.
  { pose proof parent.(request_origin).(origin_contexts) as [contexts].
    exact (sq (EC.ctx_moves_sym contexts)). }
  assert (ownCommon : ∥ TypingCertificates.whnf Σ parent.(origin_request).(problem_context) parent.(request_origin).(origin_type) ∥).
- { eapply (positive_whnf_context_conversion wfΣ hInj hHeads hNorm hComparison);
+ { eapply (positive_whnf_context_conversion wfΣ hInj hHeads hNorm hComparison hUp);
      [exact parent.(request_origin).(origin_type_sorted)|exact ownSortedSort|exact ownHead
      |constructor; apply dpt_sort|apply successor_sort_nonproof
      |exact contexts|exact (typing_context parent.(origin_request).(problem_right_typed))]. }
