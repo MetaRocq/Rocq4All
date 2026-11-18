@@ -47,7 +47,7 @@ So ⊇ cannot be proved without a new global model hypothesis, which is a STOP c
   - `adm` = the capture-fit premises of `kx_real`;
   - `born_blocks_corr` from the born certificates. This is the generalisation of `tau_icopies_corr`, with `blink` for born fields resolved through `mvp_born_norm`, and is the largest remaining piece.
 - Then item 4 of the earlier runs: the 22nd switch.
-- Estimate: once (a) is decided, 2+ runs for the nested-leastness invariant; 2–3 runs for the instantiation of `born_blocks_corr`; 1–2 runs for integration. If (a) is chosen, add 2+ runs.
+- Estimate: once (a) is decided, 2+ runs for the nested-leastness invariant; 2–3 runs for the instantiation of `born_blocks_corr`; 1–2 runs for integration.
 
 ### Timings (load ~2.2)
 - BornInst 3.96 s (new), BornReal 4.80 s (new), BornTau 6.68 s (baseline 6.63).
