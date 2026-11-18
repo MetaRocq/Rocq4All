@@ -2429,3 +2429,15 @@ back-translation fixpoint. Final extended universe tests (13/65/128 parameters),
 streaming differential (421 cases), incremental Lean (71 cases), and incremental
 Rocq (119 cases) all pass. The full CSLib replay remains separate ongoing work;
 these results do not claim complete library acceptance.
+
+The complete original-corpus replay subsequently accepted the previously blocked
+`sub_self_div_two._proof_1_2` at universe instances 0 and 1 in 3.319504 and
+3.244502 seconds, with all original proofs retained. It later stopped with
+`Fatal error: out of memory` under the 24-GiB address-space limit, after
+40,547 checked declarations / 41,518 kernel acceptances including rechecks,
+while checking `MvPolynomial.optionEquivLeft._proof_1` at instance 0. Recorded
+wall time was 1:59:27 and peak RSS 20,010,140 KiB. This is a resource failure,
+not final library acceptance; no additional proof was skipped or assumed.
+The supervisor had stopped updating its status before the checker exited;
+`full-replay-computed-scalars-integrated/result.json` explicitly reconstructs
+the final state from the event log and process-resource summary.
