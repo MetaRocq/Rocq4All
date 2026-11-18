@@ -10,11 +10,11 @@
       originals of the born block are typed. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuardSpecification PCUICPositivityDefault PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICUnivSubstitutionConv.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuardSpecification PCUICPositivityDefault PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICUnivSubstitutionConv PCUICInductiveRenaming.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclarations NestedMutualSyntax NestedMutualTyping
   NestedMutualChecking NestedStagedTyping NestedMvpCompile NestedMvpCvLead NestedMvpTarget NestedMvpInfer NestedMvpIContainer
   NestedMvpCtorTyping NestedMvpBodyCheck NestedMvpShare NestedMvpShareChecks NestedMvpBorn NestedMvpBornChecks NestedMvpBornKey
-  NestedMvpBornCons NestedMvpBornAll NestedMvpBornArity NestedMvpBornIdx.
+  NestedMvpBornCons NestedMvpBornAll NestedMvpBornArity NestedMvpBornIdx NestedMvpTyping NestedSupportedTarget ModelNestedBlockRealization.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Import PCUICEnvironment.
@@ -320,6 +320,52 @@ Proof.
   move: hc => /forallb_forall /(_ bv hbv) /forallb_forall /(_ c hc'). exact.
 Qed.
 
+
+(** The parameters of the born block are valid (as [mvp_params_valid],
+    without its old-gate section hypotheses). *)
+Lemma mvp_born_params_valid : nested_binders_valid kn target [] (mvp_params md).
+Proof.
+  apply nested_binders_valid_of. intros n bd hn. cbn.
+  rewrite /mvp_params -map_rev nth_error_map in hn.
+  destruct (nth_error (List.rev md.(ind_params)) n) as [d|] eqn:hd; [|discriminate]. injection hn as <-. cbn.
+  have hcl := closed_ctx_rev_nth _ _ _ (mvp_params_closed Σ0 kn md wfΣ0 onI) hd.
+  have hin : In d md.(ind_params) by (apply In_rev; exact (nth_error_In _ _ hd)).
+  have hfix : nested_map_names (mvp_swap kn target) d.(decl_type) = d.(decl_type).
+  { have e := mvp_params_fixed Σ0 kn target md wfΣ0 fkn ftg onI.
+    clear -e hin. induction (ind_params md) as [|d' Γ IH]; [destruct hin|].
+    cbn in e. injection e as e1 e2. destruct hin as [<-|hin]; [|exact (IH hin e2)].
+    destruct d' as [na bo ty srt]; cbn in *. now injection e1. }
+  move: hcl. rewrite /test_decl. destruct d as [na [bo|] ty srt]; cbn in *.
+  - exfalso. move: (proj1 (forallb_forall _ _) hpa _ hin). discriminate.
+  - move=> hcl. rewrite hcl /=. apply/andP; split.
+    + apply (no_ind_occ_of_fixed (mvp_swap kn target)); [exact hfix|]. rewrite /mvp_swap eqb_refl. now intros ->.
+    + apply (no_ind_occ_of_fixed (mvp_swap kn target)); [exact hfix|]. rewrite /mvp_swap.
+      destruct (eqb_spec target kn) as [->|]; [congruence|]. rewrite eqb_refl. exact ne.
+Qed.
+
+(** The recursive-argument shape of the born block ([nested_mvp_itargetb]):
+    the originals as in [mvp_compile_itargetb], the copies from the born
+    capture check. *)
+Lemma mvp_born_itargetb {w : bool} (hfo : mvp_fields_okb D kn target md) (hdeps : mvp_deps_gokb w D kn target md) :
+  nested_mvp_itargetb target univs (mvp_params md) (mvp_originals D kn target md) cps.
+Proof.
+  rewrite /nested_mvp_itargetb forallb_app. apply/andP; split.
+  - rewrite /mvp_originals forallb_map. apply forallb_forall. intros bo hb.
+    move: (hsrc) => /forallb_forall /(_ bo hb) /andP [hsort hcs].
+    rewrite /nested_mvp_orig_bodyb /mvp_original_body /=. rewrite hsort /= forallb_map.
+    apply forallb_forall. intros c hc.
+    move: hdeps => /forallb_forall /(_ bo hb) /forallb_forall /(_ c hc) hd.
+    rewrite /nested_mvp_orig_constructorb /mvp_original_constructor /=. apply/andP; split.
+    + exact (mvp_fields_assumption_ctx _ _ _ _ _ _ _).
+    + rewrite (mvp_fields_rec_args_types _ _ _ _ _ _ (List.rev (cstr_args c)));
+        [exact (mvp_orig_sorts_types _ _ _ _ _ _ _)|].
+      apply (mvp_original_fields_rec_args _ _ _ _ _ _ _ _ [] [] hd); [|intros ? []|intros ? []].
+      intros d hd'. apply In_rev in hd'.
+      move: hfo => /forallb_forall /(_ bo hb) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd') /andP [h _]. exact h.
+  - move: hcpb. rewrite /mvp_copy_capb_bsh => /andP [/andP [_ hr] _].
+    move: hr. rewrite /b /mvp_bshare /mvp_bshare_of. cbn [bsh_cps bsh_sh]. rewrite (mvp_share_origs D kn target md). exact.
+Qed.
+
 Section BornOriginals.
 Context {wd : bool} (hord : mvp_order_capb D kn target md)
   (hsorts : mvp_copy_sorts_okb D kn target md) (hcaps : mvp_caps_okb D kn target md)
@@ -388,3 +434,41 @@ Qed.
 End BornOriginals.
 
 End BornBody.
+
+(** ** The end-to-end born target (born analogue of
+    [mvp_compiled_target_environment_gen]).  Besides the born gate it uses
+    the old checks [mvp_fields_okb], [mvp_order_capb], [mvp_copy_sorts_okb],
+    [mvp_caps_okb] and [mvp_deps_gokb] (all decidable; they hold on the
+    born-accepted test blocks, run 69 probe P1). *)
+Theorem mvp_born_target_environment {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf}
+  {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+  {pc : PositivityCriterion} {pst : PositivityStable} {wd : bool}
+  univs retro rest kn target md {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf} :
+  let Σ0 := mk_global_env univs rest retro in
+  let b := mvp_bshare rest kn target md in
+  let mt := nested_declaration_block target md.(ind_universes) (mvp_params md) (mvp_originals rest kn target md)
+    (mvp_copies_T rest target md b.(bsh_sh).(msh_ik) b.(bsh_sh).(msh_keys) b.(bsh_T)) in
+  wf (positivity_criterion := pcuic_positivity_criterion) Σ0 -> accepts_production_positivity pc ->
+  on_udecl univs md.(ind_universes) ->
+  fresh_global kn rest -> fresh_global target rest -> kn <> target ->
+  on_inductive (pc := pc) (lift_typing typing) (Σ0, md.(ind_universes)) kn md ->
+  mvp_source_okb md -> mvp_block_okb md -> forallb is_assumption md.(ind_params) ->
+  mvp_indexed_capb rest kn target md ->
+  mvp_fields_okb rest kn target md -> mvp_order_capb rest kn target md -> mvp_copy_sorts_okb rest kn target md ->
+  mvp_caps_okb rest kn target md -> mvp_deps_gokb wd rest kn target md ->
+  mvp_born_okb_bsh rest kn target md b ->
+  wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs ((target, InductiveDecl mt) :: rest) retro) ×
+  (on_inductive (pc := pcuic_positivity_criterion) (lift_typing typing) (Σ0, md.(ind_universes)) target mt ×
+   (supported_decl target mt /\ plain_decl target mt) ×
+   forall sel, iblock_shape mt sel).
+Proof.
+  intros Σ0 b mt wfp acc hud fkn ftg ne onI hsrc hblk hpa hidx hfo hord hsorts hcaps hdeps hok.
+  apply (nested_compiled_target_environment_unstaged univs retro rest kn target md.(ind_universes) (mvp_params md)
+    (mvp_originals (hxf := hxf) rest kn target md) (mvp_copies_T (ft := ft) (hxf := hxf) rest target md b.(bsh_sh).(msh_ik) b.(bsh_sh).(msh_keys) b.(bsh_T)));
+    [exact wfp|exact ftg|exact hud|..].
+  - exact (mvp_born_params_valid (pst := pst) (gcc := gcc) (hup := hup) Σ0 kn target md wfp acc hud fkn ftg ne onI hsrc hpa hidx hok).
+  - exact (mvp_params_typed Σ0 kn md onI hpa).
+  - exact (mvp_born_bodies_check (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md wfp acc hud fkn ftg ne onI
+      hsrc hblk hpa hidx hok hord hsorts hcaps hdeps).
+  - exact (mvp_born_itargetb Σ0 kn target md hsrc hok hfo hdeps).
+Qed.
