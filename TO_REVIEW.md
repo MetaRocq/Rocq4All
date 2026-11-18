@@ -24419,7 +24419,8 @@ covariant block with `ea F` and `ea F'` equal under the mask and `P`,
   the proof is the repaired `PCUICErasureNormalDeterminism.v`, and if a
   case there needs the parameters it is recorded as an open note.
 
-### 201.21 A composition with two different middle instances: the reduct of the ruling is ill typed (open)
+### 201.21 A composition with two different middle instances: the reduct of the ruling is ill typed (open) (RULED 2026-11-18: option 1)
+Ruling (user, 2026-11-18): "go with option 1"
 
 The ruling on note 201.19 was presented with: "`dn_upI_upI` loses its
 `ind_var = Some` restriction (and, as in 201.13, should accept any middle
