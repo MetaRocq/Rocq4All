@@ -96,7 +96,7 @@ Theorem isconv_term_view_agrees normalize {Γ t u A s}
     (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
     (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
   conversion_answer (isconv_term_view ht hu hAs) =
-  conversion_answer (isconv_term wfΣ hInj hHeads hNorm hComparison normalize ht hu hAs).
+  conversion_answer (isconv_term wfΣ hInj hHeads hNorm hComparison hUp normalize ht hu hAs).
 Proof. apply conversion_result_answer_agrees. Qed.
 
 End CompleteViews.

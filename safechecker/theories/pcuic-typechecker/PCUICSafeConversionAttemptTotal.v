@@ -47,11 +47,11 @@ Proof.
       exact (eq_trans (eq_sym (All2i_length _ _ _ _ rightBranches)) (All2i_length _ _ _ _ leftBranches)));
    right; left;
    lazymatch goal with
-   | |- try_origin_case_optional ?w ?inj ?quot ?norm ?comp ?g ?parent ?sup ?next <> None =>
-     exact (try_origin_case_neutral_total w inj quot norm comp g parent ci p c brs p' c' brs' md id
-       eq_refl eq_refl declared (proj1 (normal_instance_eqb_spec Σ _ _) instances)
+   | |- try_origin_case_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?g ?parent ?sup ?next <> None =>
+     exact (try_origin_case_neutral_total w inj quot norm comp hup_ g parent ci p c brs p' c' brs' md id
+       eq_refl eq_refl declared
        (eqb_eq _ _ sorts) lengths eq_refl nonproof sup next later_total
-       (el_compare_total w inj quot norm comp (fun _ _ _ _ _ _ _ _ => None) parent sup next later_total))
+       (el_compare_total w inj quot norm comp hup_ (fun _ _ _ _ _ _ _ _ => None) parent sup next later_total))
    end
  end.
 Qed.
@@ -73,11 +73,11 @@ Proof.
  destruct (decompose_app parent.(origin_request).(problem_right)) as [r argsR] eqn:rightSpine.
  destruct r; try discriminate rightFix.
  right; right; right.
- exact (try_origin_recursive_optional_fix_total wfΣ hInj hHeads hNorm hComparison guards parent supported later later_total
-     (el_compare_total wfΣ hInj hHeads hNorm hComparison guards parent supported later later_total)
-     (el_compare_total wfΣ hInj hHeads hNorm hComparison (fun _ _ _ _ _ _ _ _ => None) parent supported later later_total)
+ exact (try_origin_recursive_optional_fix_total wfΣ hInj hHeads hNorm hComparison hUp guards parent supported later later_total
+     (el_compare_total wfΣ hInj hHeads hNorm hComparison hUp guards parent supported later later_total)
+     (el_compare_total wfΣ hInj hHeads hNorm hComparison hUp (fun _ _ _ _ _ _ _ _ => None) parent supported later later_total)
    mfix idx argsL mfix0 idx0 argsR leftSpine rightSpine heads
-   (try_origin_neutral_frame_neutral_total wfΣ hInj hHeads hNorm hComparison guards parent neutral nonproof supported)).
+   (try_origin_neutral_frame_neutral_total wfΣ hInj hHeads hNorm hComparison hUp guards parent neutral nonproof supported)).
 Qed.
 Lemma origin_neutral_components_total (guards : typed_view_attempt (Σ := Σ))
  (parent : origin_view_problem (Σ := Σ)) (neutral : parent.(origin_request).(problem_kind) = CompareNeutral)
@@ -87,11 +87,11 @@ Lemma origin_neutral_components_total (guards : typed_view_attempt (Σ := Σ))
  (later_total : forall child lower, later child lower <> None)
  (different : parent.(origin_request).(problem_left) <> parent.(origin_request).(problem_right))
  (no_leaf : try_origin_leaf wfΣ hInj hHeads hNorm parent = None)
- (no_rejection : reject_origin_neutral_agreement parent = None) :
+ (no_rejection : reject_origin_neutral_agreement wfΣ parent = None) :
  origin_neutral_components_progress guards parent neutral supported later.
 Proof.
  pose proof (origin_supported_neutrals wfΣ parent neutral supported) as [head ownHead].
- pose proof (reject_origin_neutral_none parent no_rejection) as [heads [metadata annotations]].
+ pose proof (reject_origin_neutral_none wfΣ parent no_rejection) as [heads [metadata annotations]].
  pose proof (reject_neutral_metadata_none wfΣ _ _ _ metadata) as data.
  destruct parent as [[Γ t u A s kind ht hu hs] [Δ R sr own ownSort contexts osorts]].
  cbn [origin_request request_origin problem_context problem_left problem_right problem_type problem_sort problem_kind
@@ -126,8 +126,8 @@ Proof.
        as [[annots [sortsA [wsA [wsA' [sortsB [wsB wsB']]]]]]|] eqn:checked;
      [left;
       lazymatch goal with
-      | |- try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?parent ?mode ?sup ?next <> None =>
-        exact (try_origin_neutral_application_optional_total w inj quot norm comp parent
+      | |- try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?parent ?mode ?sup ?next <> None =>
+        exact (try_origin_neutral_application_optional_total w inj quot norm comp hUp parent
           n6.(aa_name) n6.(aa_sdom) n6.(aa_scod) n6.(aa_dom) n6.(aa_cod)
           (mkApps (tConst c ui) [n1; n2; n3; n4; n5]) n6.(aa_arg)
           na' sa' sb' dom' cod' f' arg' eq_refl eq_refl
@@ -135,8 +135,8 @@ Proof.
       end
      |left;
       lazymatch goal with
-      | |- try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?parent ?mode ?sup ?next <> None =>
-        exact (try_origin_neutral_application_chained_total w inj quot norm comp parent
+      | |- try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?parent ?mode ?sup ?next <> None =>
+        exact (try_origin_neutral_application_chained_total w inj quot norm comp hUp parent
           n6.(aa_name) n6.(aa_sdom) n6.(aa_scod) n6.(aa_dom) n6.(aa_cod)
           (mkApps (tConst c ui) [n1; n2; n3; n4; n5]) n6.(aa_arg)
           na' sa' sb' dom' cod' f' arg' eq_refl eq_refl
@@ -162,8 +162,8 @@ Proof.
        as [[annots [sortsA [wsA [wsA' [sortsB [wsB wsB']]]]]]|] eqn:checked;
      [left;
       lazymatch goal with
-      | |- try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?parent ?mode ?sup ?next <> None =>
-        exact (try_origin_neutral_application_optional_total w inj quot norm comp parent
+      | |- try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?parent ?mode ?sup ?next <> None =>
+        exact (try_origin_neutral_application_optional_total w inj quot norm comp hUp parent
           n5.(aa_name) n5.(aa_sdom) n5.(aa_scod) n5.(aa_dom) n5.(aa_cod)
           (mkApps (tConst c ui) [n1; n2; n3; n4]) n5.(aa_arg)
           na' sa' sb' dom' cod' f' arg' eq_refl eq_refl
@@ -171,8 +171,8 @@ Proof.
       end
      |left;
       lazymatch goal with
-      | |- try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?parent ?mode ?sup ?next <> None =>
-        exact (try_origin_neutral_application_chained_total w inj quot norm comp parent
+      | |- try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?parent ?mode ?sup ?next <> None =>
+        exact (try_origin_neutral_application_chained_total w inj quot norm comp hUp parent
           n5.(aa_name) n5.(aa_sdom) n5.(aa_scod) n5.(aa_dom) n5.(aa_cod)
           (mkApps (tConst c ui) [n1; n2; n3; n4]) n5.(aa_arg)
           na' sa' sb' dom' cod' f' arg' eq_refl eq_refl
@@ -208,15 +208,15 @@ Proof.
        as [[annots [sortsA [wsA [wsA' [sortsB [wsB wsB']]]]]]|] eqn:checked;
      [left;
       lazymatch goal with
-      | |- try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?parent ?mode ?sup ?next <> None =>
-        exact (try_origin_neutral_application_optional_total w inj quot norm comp parent
+      | |- try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?parent ?mode ?sup ?next <> None =>
+        exact (try_origin_neutral_application_optional_total w inj quot norm comp hUp parent
           na sA sB A0 B f a na' sa' sb' dom' cod' f' arg' eq_refl eq_refl
           annots sortsA wsA wsA' sortsB wsB wsB' e ownNonfix mode sup next later_total)
       end
      |left;
       lazymatch goal with
-      | |- try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?parent ?mode ?sup ?next <> None =>
-        exact (try_origin_neutral_application_chained_total w inj quot norm comp parent
+      | |- try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?parent ?mode ?sup ?next <> None =>
+        exact (try_origin_neutral_application_chained_total w inj quot norm comp hUp parent
           na sA sB A0 B f a na' sa' sb' dom' cod' f' arg' eq_refl eq_refl
           checked present e ownNonfix mode sup next later_total)
       end]
@@ -248,8 +248,8 @@ Proof.
         pose proof wfΣ as [w]; exact (typing_wf_sort w fieldType));
      right; right; left;
      lazymatch goal with
-     | |- try_origin_projection_optional ?w ?inj ?quot ?norm ?comp ?g ?parent ?sup ?next <> None =>
-       exact (try_origin_projection_neutral_total w inj quot norm comp g parent p u0 pars s0 c inst' pars' ps' c'
+     | |- try_origin_projection_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?g ?parent ?sup ?next <> None =>
+       exact (try_origin_projection_neutral_total w inj quot norm comp hUp g parent p u0 pars s0 c inst' pars' ps' c'
          md id cd pd eq_refl eq_refl declared (proj1 (normal_instance_eqb_spec Σ _ _) instances)
          (proj1 (normal_sort_eqb_spec Σ _ _) sorts) ws eq_refl nonproof sup next later_total)
      end
@@ -347,11 +347,11 @@ Lemma var_pair_dispatch_not_stopped (guards : typed_view_attempt (Σ := Σ)) (pa
  (ownPositive : ∥ declarative_positive_type Σ parent.(request_origin).(origin_context) parent.(request_origin).(origin_type) ∥)
  (pair : var_pair (Σ := Σ) (PCUICChainCollapse.lift_core parent.(origin_request).(problem_left))
     (PCUICChainCollapse.lift_core parent.(origin_request).(problem_right)))
- (stopped : value_dispatch_stopped wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later) : False.
+ (stopped : value_dispatch_stopped wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later) : False.
 Proof.
  destruct stopped as [no_type_steps no_peel no_peel_common no_shapes no_var_cores no_neutral_rejection no_tag no_neutral no_products no_lifts no_prim no_function no_constructor no_inductive no_record no_recursive].
  pose proof (positive_type_head wfΣ positive) as [typeHead [nonfunction nonrecord]].
- pose proof (typed_stable_normal wfΣ hInj hHeads hNorm hComparison _ _ _ _ parent.(origin_request).(problem_left_typed)
+ pose proof (typed_stable_normal wfΣ hInj hHeads hNorm hComparison hUp _ _ _ _ parent.(origin_request).(problem_left_typed)
    parent.(origin_request).(problem_type_sorted) nonproof typeHead leftHead) as [[n [nA normal]]].
  assert (tagL : source_head_tag parent.(origin_request).(problem_left) = 3 \/ source_head_tag parent.(origin_request).(problem_left) = 8).
  { pose proof pair as pair'.
@@ -366,8 +366,8 @@ Proof.
  subst kind. unfold TypingCertificates.deep_normal_whnf in normal. depelim normal.
  all: try solve [destruct (sort_agreement_right Γ _ R agreement) as [S' ownShape]; subst R;
    lazymatch type of no_var_cores with
-   | try_origin_var_cores ?w ?inj ?quot ?norm ?comp ?g ?p ?mode ?np ?sup ?next = None =>
-     exact (try_origin_var_cores_total w inj quot norm comp g p _ S' eq_refl eq_refl mode np sup next later_total
+   | try_origin_var_cores ?w ?inj ?quot ?norm ?comp ?hup_ ?g ?p ?mode ?np ?sup ?next = None =>
+     exact (try_origin_var_cores_total w inj quot norm comp hup_ g p _ S' eq_refl eq_refl mode np sup next later_total
        pair leftHead rightHead leftGuards rightGuards no_var_cores)
    end].
  all: try solve [cbn [source_head_tag] in tagL; destruct tagL as [tagL|tagL]; discriminate tagL].
@@ -397,7 +397,7 @@ Lemma positive_dispatch_not_stopped (guards : typed_view_attempt (Σ := Σ)) (pa
  (agreement : ∥ deep_type_ctor_agree Σ parent.(origin_request).(problem_context)  parent.(origin_request).(problem_type) parent.(request_origin).(origin_type) ∥)
  (positive : ∥ declarative_positive_type Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_type) ∥)
  (ownPositive : ∥ declarative_positive_type Σ parent.(request_origin).(origin_context) parent.(request_origin).(origin_type) ∥)
- (stopped : value_dispatch_stopped wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later) : False.
+ (stopped : value_dispatch_stopped wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later) : False.
 Proof.
  assert (ownNonproof : Sort.is_sprop parent.(request_origin).(origin_sort) = false).
  { rewrite (origin_relevance wfΣ hInj hNorm parent.(request_origin)). exact nonproof. }
@@ -405,9 +405,9 @@ Proof.
  { exact (var_pair_dispatch_not_stopped guards parent value nonproof supported later later_total
      leftHead rightHead leftGuards rightGuards typeGuards ownTypeGuards agreement positive ownPositive pair stopped). }
  destruct stopped as [no_type_steps no_peel no_peel_common no_shapes no_var_cores no_neutral_rejection no_tag no_neutral no_products no_lifts no_prim no_function no_constructor no_inductive no_record no_recursive].
- pose proof (failed_head_tags_agree wfΣ hInj hHeads hNorm hComparison guards parent nonproof positive ownPositive leftHead rightHead leftGuards rightGuards typeGuards ownTypeGuards distinct no_tag) as tags.
+ pose proof (failed_head_tags_agree wfΣ hInj hHeads hNorm hComparison hUp guards parent nonproof positive ownPositive leftHead rightHead leftGuards rightGuards typeGuards ownTypeGuards distinct no_tag) as tags.
  pose proof (positive_type_head wfΣ positive) as [typeHead [nonfunction nonrecord]].
- pose proof (typed_stable_normal wfΣ hInj hHeads hNorm hComparison _ _ _ _ parent.(origin_request).(problem_left_typed)
+ pose proof (typed_stable_normal wfΣ hInj hHeads hNorm hComparison hUp _ _ _ _ parent.(origin_request).(problem_left_typed)
    parent.(origin_request).(problem_type_sorted) nonproof typeHead leftHead) as [[n [nA normal]]].
  destruct parent as [[Γ t u A s kind ht hu hs] [Δ R sr own ownSort contexts osorts]].
  cbn [origin_request request_origin problem_context problem_left problem_right problem_type problem_sort problem_kind
@@ -418,16 +418,16 @@ Proof.
    cbn [source_head_tag] in tags;
    destruct (source_prim_tag_shape u (eq_sym tags)) as [p' same]; subst u;
    lazymatch type of no_prim with
-   | try_origin_prim_optional ?w ?inj ?quot ?norm ?comp ?g ?p ?mode ?np ?sup ?next = None =>
-     exact (try_origin_prim_optional_total w inj quot norm comp g p _ _ eq_refl eq_refl mode np sup next later_total
+   | try_origin_prim_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?g ?p ?mode ?np ?sup ?next = None =>
+     exact (try_origin_prim_optional_total w inj quot norm comp hup_ g p _ _ eq_refl eq_refl mode np sup next later_total
        positive ownPositive typeGuards ownTypeGuards no_prim)
    end end).
  - cbn [source_head_tag] in tags.
    destruct (source_sort_tag_shape u (eq_sym tags)) as [sortRight same]. subst u.
-   exact (head_shapes_sorts_total wfΣ hInj hHeads hNorm hComparison Γ _ _ _ _ ht hu hs no_shapes).
+   exact (head_shapes_sorts_total wfΣ hInj hHeads hNorm hComparison hUp Γ _ _ _ _ ht hu hs no_shapes).
  - cbn [source_head_tag] in tags.
    destruct (source_prod_tag_shape u (eq_sym tags)) as [na' [sa' [sb' [dom' [cod' same]]]]]. subst u.
-   pose proof (failed_head_formers_agree wfΣ hInj hHeads hNorm hComparison Γ _ _ _ _ ht hu hs no_shapes) as metadata.
+   pose proof (failed_head_formers_agree wfΣ hInj hHeads hNorm hComparison hUp Γ _ _ _ _ ht hu hs no_shapes) as metadata.
    cbn [type_formers_disagree] in metadata. apply negb_false_iff in metadata.
    apply andb_true_iff in metadata. destruct metadata as [names domainSorts].
    destruct (product_annotation_sorts_wf wfΣ Γ na sA sB A0 B S ht) as [wsA wsB].
@@ -436,8 +436,8 @@ Proof.
    destruct (binder_sorts_agree (Σ := Σ) na sA sB na' sa' sb')
      as [[annots [sortsA [wA [wA' [sortsB [wB wB']]]]]]|] eqn:agree.
    + lazymatch type of no_products with
-     | try_origin_products_optional ?w ?inj ?quot ?norm ?comp ?p ?mode ?np ?sup ?next = None =>
-       exact (try_origin_products_optional_total w inj quot norm comp p na sA sB A0 B na' sa' sb' dom' cod' S S'
+     | try_origin_products_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?p ?mode ?np ?sup ?next = None =>
+       exact (try_origin_products_optional_total w inj quot norm comp hup_ p na sA sB A0 B na' sa' sb' dom' cod' S S'
          eq_refl eq_refl eq_refl eq_refl annots sortsA wA wA' sortsB wB wB' mode np sup next later_total no_products)
      end.
    + assert (compatible : app_annotations_compatible na sA sB na' sa' sb' = true).
@@ -447,14 +447,14 @@ Proof.
        rewrite domainSorts. cbn [andb].
        rewrite <- (product_codomain_relevance ht), <- (product_codomain_relevance hu). apply eqb_refl. }
      lazymatch type of no_products with
-     | try_origin_products_optional ?w ?inj ?quot ?norm ?comp ?p ?mode ?np ?sup ?next = None =>
-       exact (try_origin_products_chained_total w inj quot norm comp p na sA sB A0 B na' sa' sb' dom' cod' S S'
+     | try_origin_products_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?p ?mode ?np ?sup ?next = None =>
+       exact (try_origin_products_chained_total w inj quot norm comp hup_ p na sA sB A0 B na' sa' sb' dom' cod' S S'
          eq_refl eq_refl eq_refl eq_refl agree compatible mode np sup next later_total no_products)
      end.
  - contradiction.
  - cbn [source_head_tag] in tags.
    destruct (source_ind_tag_shape u (eq_sym tags)) as [ind' [inst' [args' same]]]. subst u.
-   pose proof (failed_head_formers_agree wfΣ hInj hHeads hNorm hComparison Γ _ _ _ _ ht hu hs no_shapes) as metadata.
+   pose proof (failed_head_formers_agree wfΣ hInj hHeads hNorm hComparison hUp Γ _ _ _ _ ht hu hs no_shapes) as metadata.
    cbn [type_formers_disagree] in metadata. apply negb_false_iff in metadata.
    apply andb_true_iff in metadata. destruct metadata as [family instances]. apply eqb_eq in family. subst ind'.
    lazymatch type of ht with
@@ -462,20 +462,20 @@ Proof.
      destruct (sort_agreement_right Γ S R agreement) as [S' ownShape]; subst R;
      lazymatch goal with
      | declared : declared_inductive _ ind ?md ?id,
-       failed : try_origin_inductive_optional ?w ?inj ?quot ?norm ?comp ?parent ?mode ?np ?sup ?next = None |- _ =>
+       failed : try_origin_inductive_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?parent ?mode ?np ?sup ?next = None |- _ =>
        rewrite (node_instance_eqb_declared wfΣ _ _ declared) in instances;
        unfold PCUICDeepNormal.iota_instance_eqb in instances;
        destruct (ind_var ind md id) as [v|] eqn:movable;
        [exfalso; apply distinct; cbn [PCUICChainCollapse.lift_core];
         exists ind, inst, inst', args, args', md, id, v; repeat split; try assumption; apply declared|];
-       exact (try_origin_inductive_optional_total w inj quot norm comp parent ind inst args inst' args' md id S S'
+       exact (try_origin_inductive_optional_total w inj quot norm comp hup_ parent ind inst args inst' args' md id S S'
          eq_refl eq_refl eq_refl eq_refl declared (proj1 (normal_instance_eqb_spec Σ _ _) instances)
          mode np sup next later_total failed)
      end
    end.
  - cbn [source_head_tag] in tags.
    destruct (source_ind_tag_shape u (eq_sym tags)) as [ind' [inst' [args' same]]]. subst u.
-   pose proof (failed_head_formers_agree wfΣ hInj hHeads hNorm hComparison Γ _ _ _ _ ht hu hs no_shapes) as metadata.
+   pose proof (failed_head_formers_agree wfΣ hInj hHeads hNorm hComparison hUp Γ _ _ _ _ ht hu hs no_shapes) as metadata.
    cbn [type_formers_disagree] in metadata. apply negb_false_iff in metadata.
    apply andb_true_iff in metadata. destruct metadata as [family instances]. apply eqb_eq in family. subst ind'.
    exfalso. apply distinct. cbn [PCUICChainCollapse.lift_core].
@@ -495,8 +495,8 @@ Proof.
        cbn in ownNonfunction. exact ownNonfunction. }
    destruct ownNode as [ownInst [ownParams ownShape]]. subst R.
    lazymatch type of no_constructor with
-   | try_origin_constructor_optional ?w ?inj ?quot ?norm ?comp ?p ?mode ?np ?sup ?next = None =>
-     exact (constructor_pair_not_stopped w inj quot norm comp p i k u0 args v params ownInst ownParams mdecl idecl cdecl
+   | try_origin_constructor_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?p ?mode ?np ?sup ?next = None =>
+     exact (constructor_pair_not_stopped w inj quot norm comp hup_ p i k u0 args v params ownInst ownParams mdecl idecl cdecl
        eq_refl eq_refl eq_refl (eq_sym tags) d e mode np sup next later_total no_shapes no_constructor)
    end.
  - cbn [source_head_tag] in tags.
@@ -511,8 +511,8 @@ Proof.
        cbn in ownNonfunction. exact ownNonfunction. }
    destruct ownNode as [ownInst [ownParams ownShape]]. subst R.
    lazymatch type of no_constructor with
-   | try_origin_constructor_optional ?w ?inj ?quot ?norm ?comp ?p ?mode ?np ?sup ?next = None =>
-     exact (constructor_pair_not_stopped w inj quot norm comp p i k u0 args v params ownInst ownParams mdecl idecl cdecl
+   | try_origin_constructor_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?p ?mode ?np ?sup ?next = None =>
+     exact (constructor_pair_not_stopped w inj quot norm comp hup_ p i k u0 args v params ownInst ownParams mdecl idecl cdecl
        eq_refl eq_refl eq_refl (eq_sym tags) d e mode np sup next later_total no_shapes no_constructor)
    end.
  - specialize (nonrecord ind u0 params mdecl idecl eq_refl (proj1 d)). congruence.
@@ -522,8 +522,8 @@ Proof.
    assert (leftSpine : decompose_app (mkApps (tCoFix mfix idx) args) = (tCoFix mfix idx,args)).
    { apply decompose_app_mkApps. reflexivity. }
    lazymatch type of no_recursive with
-   | try_origin_recursive_optional ?w ?inj ?quot ?norm ?comp ?g ?p ?sup ?next = None =>
-     exact (cofix_pair_not_stopped w inj quot norm comp g p mfix idx args ds' idx' args' leftSpine rightSpine
+   | try_origin_recursive_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?g ?p ?sup ?next = None =>
+     exact (cofix_pair_not_stopped w inj quot norm comp hup_ g p mfix idx args ds' idx' args' leftSpine rightSpine
        eq_refl nonproof sup next later_total positive ownPositive leftGuards rightGuards typeGuards ownTypeGuards
        no_neutral_rejection no_recursive)
    end.
@@ -531,18 +531,18 @@ Proof.
    pose proof (PCUICNormalComplete.normal_derivation_neutral_whne wellformed normal2) as neutral.
    pose proof (neutral_source_head_tag Γ t neutral) as sourceTag. rewrite sourceTag in tags.
    assert (ownNeutral : ∥ TypingCertificates.whne Σ Δ u ∥).
-   { exact (positive_neutral_of_tag wfΣ hInj hHeads hNorm hComparison Δ u R sr own ownSort ownNonproof ownPositive rightHead (eq_sym tags)). }
+   { exact (positive_neutral_of_tag wfΣ hInj hHeads hNorm hComparison hUp Δ u R sr own ownSort ownNonproof ownPositive rightHead (eq_sym tags)). }
    lazymatch type of no_neutral with
-   | try_origin_value_neutral ?w ?inj ?quot ?norm ?comp ?g ?p ?mode ?np ?sup ?next = None =>
-     exact (try_origin_value_neutral_total w inj quot norm comp g p mode np sup next later_total positive ownPositive
+   | try_origin_value_neutral ?w ?inj ?quot ?norm ?comp ?hup_ ?g ?p ?mode ?np ?sup ?next = None =>
+     exact (try_origin_value_neutral_total w inj quot norm comp hup_ g p mode np sup next later_total positive ownPositive
        (sq neutral) ownNeutral leftGuards rightGuards typeGuards ownTypeGuards no_neutral)
    end.
  - cbn [source_head_tag] in tags.
    destruct (source_up_tag_shape u (eq_sym tags)) as [uS [uS' [uY same]]]. subst u.
    destruct (sort_agreement_right Γ S R agreement) as [S' ownShape]. subst R.
    lazymatch type of no_lifts with
-   | try_origin_lifts_optional ?w ?inj ?quot ?norm ?comp ?g ?p ?mode ?np ?sup ?next = None =>
-     exact (try_origin_lifts_optional_total w inj quot norm comp g p S S' s0 s' A0 uS uS' uY
+   | try_origin_lifts_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?g ?p ?mode ?np ?sup ?next = None =>
+     exact (try_origin_lifts_optional_total w inj quot norm comp hup_ g p S S' s0 s' A0 uS uS' uY
        eq_refl eq_refl eq_refl eq_refl mode np sup next later_total leftHead rightHead leftGuards distinct rightGuards no_lifts)
    end.
  - contradiction.
@@ -566,20 +566,20 @@ Lemma value_dispatch_not_stopped (guards : typed_view_attempt (Σ := Σ)) (paren
  (rightGuards : neutral_guard_queries_total guards parent.(request_origin).(origin_context) parent.(origin_request).(problem_right))
  (typeGuards : neutral_guard_queries_total guards parent.(origin_request).(problem_context) parent.(origin_request).(problem_type))
  (ownTypeGuards : neutral_guard_queries_total guards parent.(request_origin).(origin_context) parent.(request_origin).(origin_type))
- (stopped : value_dispatch_stopped wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later) : False.
+ (stopped : value_dispatch_stopped wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later) : False.
 Proof.
- pose proof (stopped_type_steps _ _ _ _ _ _ _ _ _ _ _ stopped) as no_steps.
- pose proof (type_steps_cached_stopped wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later no_steps) as no_cached.
- destruct (origin_cached_type_heads wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later later_total typeGuards ownTypeGuards no_cached) as [typeHead ownTypeHead].
- pose proof (try_origin_peel_common_lift_stopped wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later later_total
-   typeGuards typeHead (stopped_peel_common _ _ _ _ _ _ _ _ _ _ _ stopped)) as core.
- pose proof (try_origin_peel_lift_stopped wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later later_total
-   ownTypeGuards ownTypeHead (stopped_peel _ _ _ _ _ _ _ _ _ _ _ stopped)) as ownCore.
- pose proof (origin_type_head_agreement wfΣ hInj hHeads hNorm hComparison parent typeHead ownTypeHead core ownCore) as agreement.
- destruct (typed_type_head_certificate wfΣ hInj hHeads hNorm hComparison _ _ _ parent.(origin_request).(problem_type_sorted) typeHead) as [[n cert]].
+ pose proof (stopped_type_steps _ _ _ _ _ _ _ _ _ _ _ _ stopped) as no_steps.
+ pose proof (type_steps_cached_stopped wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later no_steps) as no_cached.
+ destruct (origin_cached_type_heads wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later later_total typeGuards ownTypeGuards no_cached) as [typeHead ownTypeHead].
+ pose proof (try_origin_peel_common_lift_stopped wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later later_total
+   typeGuards typeHead (stopped_peel_common _ _ _ _ _ _ _ _ _ _ _ _ stopped)) as core.
+ pose proof (try_origin_peel_lift_stopped wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later later_total
+   ownTypeGuards ownTypeHead (stopped_peel _ _ _ _ _ _ _ _ _ _ _ _ stopped)) as ownCore.
+ pose proof (origin_type_head_agreement wfΣ hInj hHeads hNorm hComparison hUp parent typeHead ownTypeHead core ownCore) as agreement.
+ destruct (typed_type_head_certificate wfΣ hInj hHeads hNorm hComparison hUp _ _ _ parent.(origin_request).(problem_type_sorted) typeHead) as [[n cert]].
  assert (positiveDone : ∥ declarative_positive_type Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_type) ∥ -> False).
- { intro positive. pose proof (origin_positive_own wfΣ hInj hHeads hNorm hComparison parent nonproof agreement positive ownCore) as ownPositive.
-   exact (positive_dispatch_not_stopped wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later later_total
+ { intro positive. pose proof (origin_positive_own wfΣ hInj hHeads hNorm hComparison hUp parent nonproof agreement positive ownCore) as ownPositive.
+   exact (positive_dispatch_not_stopped wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later later_total
      leftHead rightHead leftGuards rightGuards typeGuards ownTypeGuards agreement positive ownPositive stopped). }
  destruct stopped as [no_type_steps no_peel no_peel_common no_shapes no_var_cores no_neutral_rejection no_tag no_neutral no_products no_lifts no_prim no_function no_constructor no_inductive no_record no_recursive].
  destruct parent as [[Γ t u A s kind ht hu hs] [Δ R sr own ownSort contexts osorts]].
@@ -592,8 +592,8 @@ Proof.
    destruct (deep_product_agreement_left agreement) as [na' [sa' [sb' [dom' [cod' [ownShape [annots [sortsA [wsA' [sortsB [wsB' converted]]]]]]]]]]]. subst R.
    destruct (product_annotation_sorts_wf wfΣ Γ na sA sB A0 B s (sq t0)) as [wsA wsB].
    lazymatch type of no_function with
-   | try_origin_function_optional ?w ?inj ?quot ?norm ?comp ?g ?p ?mode ?np ?sup ?next = None =>
-     exact (try_origin_function_optional_total w inj quot norm comp g p na sA sB A0 B na' sa' sb' dom' cod'
+   | try_origin_function_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?g ?p ?mode ?np ?sup ?next = None =>
+     exact (try_origin_function_optional_total w inj quot norm comp hup_ g p na sA sB A0 B na' sa' sb' dom' cod'
        eq_refl eq_refl annots sortsA wsA wsA' sortsB wsB wsB' mode np sup next later_total
        leftHead rightHead leftGuards rightGuards no_function)
    end.
@@ -614,8 +614,8 @@ Proof.
      assert (declared : declared_constructor Σ (i,0) mdecl idecl cd).
      { split; [exact d|]. cbn. rewrite ctors. reflexivity. }
      lazymatch type of no_record with
-     | try_origin_record_optional ?w ?inj ?quot ?norm ?comp ?g ?p ?mode ?np ?sup ?next = None =>
-       exact (try_origin_record_optional_total w inj quot norm comp g p i u0 args inst' args' mdecl idecl cd
+     | try_origin_record_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?g ?p ?mode ?np ?sup ?next = None =>
+       exact (try_origin_record_optional_total w inj quot norm comp hup_ g p i u0 args inst' args' mdecl idecl cd
          eq_refl eq_refl instances declared record mode np sup next later_total leftHead rightHead leftGuards rightGuards no_record)
      end.
    + apply positiveDone. apply sq. eapply dpt_ind; [exact d|exact record|].
@@ -655,8 +655,8 @@ Lemma try_origin_value_heads_total (finish : typed_view_attempt (Σ := Σ) -> ty
  (rightGuards : neutral_guard_queries_total guards parent.(request_origin).(origin_context) parent.(origin_request).(problem_right)) :
  try_origin_value_heads wfΣ hInj hHeads hNorm hComparison hUp finish parent later supported value nonproof guards <> None.
 Proof.
- intro failed. pose proof (value_heads_stopped wfΣ hInj hHeads hNorm hComparison finish parent later supported value nonproof guards failed) as stopped.
- unshelve eapply (value_dispatch_not_stopped wfΣ hInj hHeads hNorm hComparison _ parent value nonproof supported _ _ leftHead rightHead _ _ _ _ stopped).
+ intro failed. pose proof (value_heads_stopped wfΣ hInj hHeads hNorm hComparison hUp finish parent later supported value nonproof guards failed) as stopped.
+ unshelve eapply (value_dispatch_not_stopped wfΣ hInj hHeads hNorm hComparison hUp _ parent value nonproof supported _ _ leftHead rightHead _ _ _ _ stopped).
  - intros child lower. apply later_total.
  - apply origin_own_type_guards_preserve. apply origin_type_guards_preserve. exact leftGuards.
  - apply origin_own_type_guards_preserve. apply origin_type_guards_preserve. exact rightGuards.
@@ -679,7 +679,7 @@ Proof.
  lazymatch type of pair with context [match ?left with tConstruct _ _ _ _ => _ | _ => _ end] => destruct left; try discriminate pair end.
  destruct u; try discriminate pair.
  lazymatch type of pair with context [match ?right with tConstruct _ _ _ _ => _ | _ => _ end] => destruct right; try discriminate pair end.
- exact (projection_constructor_step_progress wfΣ hInj hHeads hNorm hComparison Δ _ _ _ _ _ _ _ _ A s typed sorted nonproof).
+ exact (projection_constructor_step_progress wfΣ hInj hHeads hNorm hComparison hUp Δ _ _ _ _ _ _ _ _ A s typed sorted nonproof).
 Qed.
 Lemma option_map_progress {X Y : Type} (f : X -> Y) value (present : value <> None) : option_map f value <> None.
 Proof. destruct value; [discriminate|contradiction]. Qed.
@@ -717,12 +717,12 @@ Proof.
        lazymatch goal with |- try_compare_origin_right_step ?w ?inj ?norm ?p ?next ?mode ?np ?sup ?u ?step ?judgement <> None =>
          exact (try_compare_origin_right_step_total w inj norm p next mode np sup u step judgement
            (fun child lower => recurse_total child lower _ guards)) end. }
-     pose proof (bilateral_ordinary_failure wfΣ hInj hHeads hNorm hComparison _ _ _ _ leftStep) as leftStopped.
-     pose proof (bilateral_ordinary_failure wfΣ hInj hHeads hNorm hComparison _ _ _ _ rightStep) as rightStopped.
+     pose proof (bilateral_ordinary_failure wfΣ hInj hHeads hNorm hComparison hUp _ _ _ _ leftStep) as leftStopped.
+     pose proof (bilateral_ordinary_failure wfΣ hInj hHeads hNorm hComparison hUp _ _ _ _ rightStep) as rightStopped.
      lazymatch goal with |- context [try_inspect_origin_left_guard ?w ?inj ?heads ?norm ?comp ?hup_ ?g ?p ?next ?sup ?np] =>
-       pose proof (inspect_origin_left_stopped w inj hHeads norm comp g p next sup np
+       pose proof (inspect_origin_left_stopped w inj hHeads norm comp hUp g p next sup np
          (fun child lower => recurse_total child lower _ g) leftStopped) as leftHead;
-       pose proof (inspect_origin_left_guard_coverage w inj heads norm comp g p next sup np
+       pose proof (inspect_origin_left_guard_coverage w inj heads norm comp hup_ g p next sup np
          (fun child lower => recurse_total child lower _ g)) as leftCoverage;
        destruct (try_inspect_origin_left_guard w inj heads norm comp hup_ g p next sup np)
          as [[[u [step judgement]]|cache]|] eqn:leftInspected
@@ -732,11 +732,11 @@ Proof.
          exact (try_compare_origin_left_step_total w inj norm p next mode np sup u step judgement
            (fun child lower => recurse_total child lower _ guards)) end].
      all: lazymatch goal with |- context [try_inspect_origin_right_guard ?w ?inj ?heads ?norm ?comp ?hup_ ?g ?p ?next ?sup ?np] =>
-       pose proof (inspect_origin_right_stopped w inj hHeads norm comp g p next sup np
+       pose proof (inspect_origin_right_stopped w inj hHeads norm comp hUp g p next sup np
          (fun child lower => recurse_total child lower _ g) rightStopped) as rightHead;
-       pose proof (inspect_origin_right_guard_coverage w inj heads norm comp g p next sup np
+       pose proof (inspect_origin_right_guard_coverage w inj heads norm comp hup_ g p next sup np
          (fun child lower => recurse_total child lower _ g)) as rightCoverage;
-       pose proof (inspect_origin_right_guard_preserves w inj heads norm comp g p next sup np _ _ leftCoverage) as carried;
+       pose proof (inspect_origin_right_guard_preserves w inj heads norm comp hup_ g p next sup np _ _ leftCoverage) as carried;
        destruct (try_inspect_origin_right_guard w inj heads norm comp hup_ g p next sup np)
          as [[[u [step judgement]]|both]|] eqn:rightInspected
      end.
@@ -744,19 +744,19 @@ Proof.
        lazymatch goal with |- try_compare_origin_right_step ?w ?inj ?norm ?p ?next ?mode ?np ?sup ?u ?step ?judgement <> None =>
          exact (try_compare_origin_right_step_total w inj norm p next mode np sup u step judgement
            (fun child lower => recurse_total child lower _ _)) end].
-     all: lazymatch goal with |- try_origin_value_heads ?w ?inj ?quot ?norm ?comp ?finish ?p ?next ?sup ?mode ?np ?g <> None =>
-       exact (try_origin_value_heads_total w inj quot norm comp finish p next sup mode np g
+     all: lazymatch goal with |- try_origin_value_heads ?w ?inj ?quot ?norm ?comp ?hup_ ?finish ?p ?next ?sup ?mode ?np ?g <> None =>
+       exact (try_origin_value_heads_total w inj quot norm comp hup_ finish p next sup mode np g
          (fun guards child lower => recurse_total child lower _ guards) leftHead rightHead ltac:(assumption) rightCoverage)
      end.
  - intro neutral. eapply boolean_cases_progress; [intro proofSort; discriminate|intro nonproof].
    destruct (try_origin_neutral_rejection wfΣ hInj hHeads hNorm hComparison hUp guards parent nonproof) as [answer|] eqn:rejection; [discriminate|].
-   assert (no_rejection : reject_origin_neutral_agreement parent = None).
-   { destruct (reject_origin_neutral_agreement parent) as [refuted|] eqn:checked; [|reflexivity].
-     exfalso. eapply (try_origin_neutral_rejection_neutral_total wfΣ hInj hHeads hNorm hComparison guards parent neutral nonproof).
+   assert (no_rejection : reject_origin_neutral_agreement wfΣ parent = None).
+   { destruct (reject_origin_neutral_agreement wfΣ parent) as [refuted|] eqn:checked; [|reflexivity].
+     exfalso. eapply (try_origin_neutral_rejection_neutral_total wfΣ hInj hHeads hNorm hComparison hUp guards parent neutral nonproof).
      - rewrite checked. discriminate.
      - exact rejection. }
    lazymatch goal with |- context [try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?p ?mode ?sup ?next] =>
-     pose proof (origin_neutral_components_total w inj quot norm comp guards p mode nonproof sup next
+     pose proof (origin_neutral_components_total w inj quot norm comp hup_ guards p mode nonproof sup next
        (fun child lower => recurse_total child lower _ guards) different leaf no_rejection) as progress
    end.
    eapply boolean_cases_progress; [intro sameHeads|intro differentHeads; discriminate].
@@ -790,13 +790,13 @@ Qed.
     supplies logical accessibility and head classification only; this theorem
     requires no executable normalization function or total completion callback. *)
 Theorem try_isconv_term_view_congruence_total :
- attempt_total (try_isconv_term_view_congruence wfΣ hInj hHeads hNorm hComparison).
+ attempt_total (try_isconv_term_view_congruence wfΣ hInj hHeads hNorm hComparison hUp).
 Proof.
  intros Γ t u A s ht hu hs. unfold try_isconv_term_view_congruence.
- destruct (try_retained_comparison_with_guards wfΣ hInj hHeads hNorm hComparison
-   (try_isconv_head wfΣ hInj hHeads hNorm hComparison) Γ t u A s ht hu hs) as [answer|]; [discriminate|].
+ destruct (try_retained_comparison_with_guards wfΣ hInj hHeads hNorm hComparison hUp
+   (try_isconv_head wfΣ hInj hHeads hNorm hComparison hUp) Γ t u A s ht hu hs) as [answer|]; [discriminate|].
  apply option_map_progress.
- lazymatch goal with |- try_solve_origin_guards ?w ?inj ?quot ?norm ?comp ?finish ?parent ?supported ?guards <> None =>
+ lazymatch goal with |- try_solve_origin_guards ?w ?inj ?quot ?norm ?comp ?hup_ ?finish ?parent ?supported ?guards <> None =>
    exact (try_solve_origin_guards_total finish parent supported guards)
  end.
 Qed.
