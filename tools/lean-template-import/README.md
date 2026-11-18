@@ -979,36 +979,13 @@ module-qualified names, long shared-prefix rope names, hash distribution and
 garbage collection. It is included in `make -C
 pipeline test`.
 
-### Explicit accessibility compatibility assumption
+### Nightly fixpoint proofs
 
-The pinned downstream nightly proves `WellFounded.fixF_eq` propositionally
-through a choice-based fixpoint graph. The normal checker accepts its original
-proof and dependency closure. Current CSLib runs use ordinary checking without
-the compatibility option below.
-
-Lean 4.34's `WellFounded.fixF_eq` uses definitional accessibility recursion.
-PCUIC deliberately keeps fixpoints on SProp structural arguments opaque.
-The default importer therefore rejects this proof. For experiments with an
-explicitly extended input theory, use:
-
-```sh
-checker.exe --incremental --lean --assume-fixF-eq INPUT OUTPUT
-```
-
-This option **postulates `WellFounded.fixF_eq`**; it does not verify its Lean
-proof. The CLI prints that fact, and the checked raw output contains a
-bodyless constant at each imported specialization. Its complete expected
-polymorphic signature is checked, modulo binder and universe-parameter
-names, before replacing the proof. Altered signatures are rejected, and the
-public kernel still checks the axiom's type and every other declaration.
-This assumes the equation about the functions actually imported; it does not
-certify their implementations or the truth of the equation.
-Default checking and SProp reduction rules are unchanged. The option is only
-available for incremental Lean input and cannot be combined with read-back
-or bisect diagnostics. Raw output can be replayed without the option, as an
-environment that explicitly includes this axiom.
-
-The compatibility entry point proves acceptance by the unchanged kernel
-checker and input-resolution correctness. These statements concern the
-**extended environment**, not verification of the original source proof or
-consistency of the additional axiom. No new Rocq metatheory axiom is added.
+The pinned downstream nightly proves `WellFounded.fixF_eq` using a
+choice-based fixpoint graph. Ordinary and incremental checking validate its
+original proof body; neither mode replaces it with an axiom. The former
+`--assume-fixF-eq` compatibility option and its axiom-import path have been
+removed. `test_fixpoint_proofs.py` checks the genuine nightly dependency
+closure, retains the theorem body, replays both checked outputs and rejects a
+corrupted proof. Older exports that require inaccessible proof reduction must
+be regenerated with the pinned downstream toolchain.
