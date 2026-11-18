@@ -1,3 +1,51 @@
+**RESUME HERE (run 69, 2026-11-18: item 2.1 done up to the functor step. The born block passes every body check, and the extended environment is wf, with on_inductive, supported/plain and iblock_shape at the fresh target name: `ModelNestedBornStep.nested_target_step_born_env`. Still open: the one-line `G.realized_cons_block` call (it must go inside the `ModelNestedEnv` functor, which waits for item 3), items 2.2–2.4 and item 3. No switch, no live-gate change. PA identical.)**
+
+Branch `setmodel-m6`, HEAD before this run `6dd43cf20`. Commits (author/committer tabareau, no trailer): `02ae3f614`, `a24c22982`, `593bbef31`, `6501c15ee`, `8f15c3d6b`, `dea35034a`, `4c39796cf`, plus the handoff commit.
+
+- **Approved born-only conjunct (decidable).** `mvp_origs_validb_bsh kn target md b := mvp_copies_validb_in kn target b.(bsh_mt) #|msh_origs| (mvp_npars md) msh_origs` checks that the originals are valid inside the born block. It is the last lazy `if` of `mvp_born_okb_bsh` (`NestedMvpBornChecks.v`). `mvp_born_okb_bsh_inv` keeps its statement. The new `mvp_born_okb_bsh_origs` (BornCons) projects the conjunct. Test `r69_born_origs_valid`: true on all six blocks. r59 verdicts are unchanged (Rose/Box, Rose2, W2 accepted).
+- **Correction to run 68's probe note.** Probe r69/P1 shows that `mvp_fields_okb`, `mvp_order_capb`, `mvp_copy_sorts_okb`, `mvp_caps_okb`, `mvp_deps_capb` and `mvp_indexed_capb` all HOLD on the three born blocks. Only the old `mvp_copies_validb` fails on all three, and `mvp_copy_capb` (hcopy) fails on Rose/Box. The born end-to-end theorem therefore takes these old checks as premises; **item 3's born arm must keep them in its conjunction**.
+- **Generalisations in `NestedMvpCtorTyping.v`.** Old statements are unchanged and restated by `exact`. About/Check diffs differ only in line numbers. Time 30.22 s, baseline 30.24.
+  - `mvp_copy_capb_kx`.
+  - `mvp_original_ncc_typed_gb` / `mvp_original_ncc_indices_gb`: `hcopy` is replaced by `hccl : mvp_caps_closedb` plus `hkx` (old-key `ue`/`mt0`/args_capb_mt/copy_indices_wb facts).
+  - `copy_fields_firstn_gb`.
+  - `copy_slead_instb`: the lead block extracted from r15.
+  - **`copy_ncc_indices_gen`**: indices for the gb view with an override `fb` and any lead `g <= slead`, given `fb = None` below `g`, the lead instb at `g`, and the nct. `copy_ncc_indices_r15_g` is restated through it.
+- **New `NestedMvpBornIdx.v`** (4.63 s, after BornOld).
+  - `mvp_ncc_idx`.
+  - `mvp_nct_wf`.
+  - `mvp_ncc_idx_conv`: transport along `ncv_rel`.
+  - `born_ctor_idx_gb`.
+  - **`born_ctor_idx_any`**: the born indices of any key in the actual `mvp_copy_constructor_b` view. Old keys go through the conversion; new keys rewrite to gb.
+- **`NestedMvpBornBody.v`** (6.37 s, after BornArity).
+  - `mvp_bshare_hccl`, `mvp_bshare_old_in`, `mvp_bshare_old_caps`, `mvp_bshare_hkx`.
+  - `mvp_born_original_ncc_typed/_indices`.
+  - `mvp_copy_sorts_sh_nth`.
+  - **`mvp_copy_universes_smaller_sh` / `_id_sh`**: universe smallness over any caps through `mvp_copy_sorts_sh`. BodyCheck itself is not touched.
+  - `mvp_born_copies_valid`, `mvp_born_originals_valid`.
+  - **`mvp_born_copy_body_check`**, **`mvp_born_original_body_check`** and **`mvp_born_bodies_check`**. The originals section context is `{wd} hord hsorts hcaps hdeps`.
+  - `mvp_born_params_valid`.
+  - `mvp_born_itargetb`: copies via `mvp_copies_recb_sh` from `mvp_copy_capb_bsh`.
+  - **`mvp_born_target_environment`**: the born analogue of `mvp_compiled_target_environment_gen`. It has the same premises minus `mvp_copies_validb`/`mvp_copy_capb`/`mvp_s2_keys_okb`, plus `mvp_caps_okb` and `mvp_born_okb_bsh … (mvp_bshare …)`, with `mt :=` the explicit `nested_declaration_block … (mvp_copies_T … b…)` form.
+  - Perf note: in the `apply nested_compiled_target_environment_unstaged`, write `mvp_originals (hxf := hxf)` and `mvp_copies_T (ft := ft) (hxf := hxf)`. Otherwise instance inference picks the global `mvp_hx_off` and unification computes for 21 s.
+- **New `ModelNestedBornStep.v`** (3.93 s, before ModelNestedEnv). `nested_target_step_born_env` is the born target environment at `tg := mvp_target_name rest kn` (ftg/ne discharged, `wd := true`, i.e. `mvp_deps_capb`).
+- **Timings** (rocq c alone, load 0.1–2):
+
+  | File | Before | After |
+  |---|---|---|
+  | control NestedMvpCompile | 13.26 | 13.41 |
+  | BornChecks | 12.45 | 12.35 |
+  | BornCons | — | 4.18 |
+  | CtorTyping | 30.24 | 30.22 |
+  | BornChecksTests | — | 4.18 |
+
+  BodyCheck (9.14) and ModelNestedEnv were not edited. Real-block gate: not re-run. No gate file or gate term changed (the born gate is not live), so it is unchanged by construction (inferred).
+- **Resume point.**
+  - (a) Item 2.1 tail: in the item 3 edit of `ModelNestedEnv.v`, `nested_target_step_born_gen` = `nested_target_step_born_env` + `G.realized_cons_block univs retro tg mt rest g wfr ftg IH hud onT hsup hpl` (copy `nested_target_step_cap_gen`).
+  - (b) Item 2.4 is the big one. `tau_env_model_cons` lives in Section `NewInd` of `ModelNestedTauNewInd.v` (lines 105–143 context, ~900 lines), hard-wired to `mt := mvp_compile` and `copy : mvp_copy_capb`. It also uses `certs`/`caps_copies` over `mvp_keys`/`mvp_key_caps`. A born variant needs those generalised over `cps`/`bcaps` (decision F: repeated specialization; `born_tau_key`/`born_tau_norm` in `ModelNestedBornTau.v`). Before writing, list every use of `copy`, `mt`, `certs` and `caps_copies` in that section.
+  - (c) Item 2.2: build the born cert from `mvp_bshare_ctor_typed`.
+  - (d) Item 2.3: the per-key facts for `born_tau_key`.
+  - Then item 3.
+
 **RESUME HERE (run 68, 2026-11-18: item 2.1 started. The born block's arity layer is proved: arity checks, wf of the born arities env, hcps0/hcpsa and the constructor parameters. The body checks (2.1 rest), 2.2–2.4 and item 3 are not done. No switch was added and the gate is unchanged.)**
 
 Branch `setmodel-m6`, HEAD before this run `723ca0481`. One commit (author/committer tabareau, no trailer).
