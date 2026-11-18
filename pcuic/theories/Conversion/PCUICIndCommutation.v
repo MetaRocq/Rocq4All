@@ -245,6 +245,150 @@ Proof.
   unfold cmp_universe_instance_variance. induction 1; cbn; congruence.
 Qed.
 
+(** ** The target of two composed coercions (TO_REVIEW notes 201.24 and
+    201.25)
+
+    [cov_join cv u0 u2] agrees with [u2] where [cv] compares and is the
+    supremum of [u0] and [u2] at the Irrelevant positions. When [u0] is
+    below [u2] at the variance, its valuation is the pointwise maximum of
+    those of [u0] and [u2], so it inherits the constraints of both, as the
+    join does. *)
+Lemma val_universe_pointwise_max v w u u' (l : Universe.t) :
+  (forall x : Level.t, val (subst_instance_valuation w v) x
+     = Nat.max (val (subst_instance_valuation u v) x) (val (subst_instance_valuation u' v) x)) ->
+  val (subst_instance_valuation w v) l
+  = Nat.max (val (subst_instance_valuation u v) l) (val (subst_instance_valuation u' v) l).
+Proof.
+  intro h.
+  apply val_caract. split.
+  - intros e he.
+    pose proof (val_In_le l (subst_instance_valuation u v) e he) as h1.
+    pose proof (val_In_le l (subst_instance_valuation u' v) e he) as h2.
+    destruct e as [x k]. cbn in *.
+    rewrite (h x). lia.
+  - destruct (val_In_max l (subst_instance_valuation u v)) as [e1 [hi1 he1]].
+    destruct (val_In_max l (subst_instance_valuation u' v)) as [e2 [hi2 he2]].
+    pose proof (val_In_le l (subst_instance_valuation u v) e2 hi2) as h21.
+    pose proof (val_In_le l (subst_instance_valuation u' v) e1 hi1) as h12.
+    destruct (Nat.le_ge_cases (val (subst_instance_valuation u v) l)
+                (val (subst_instance_valuation u' v) l)) as [hle|hle].
+    + exists e2. split; [exact hi2|].
+      destruct e2 as [x k]. cbn in *.
+      rewrite (h x). lia.
+    + exists e1. split; [exact hi1|].
+      destruct e1 as [x k]. cbn in *.
+      rewrite (h x). lia.
+Qed.
+
+Lemma nth_cov_join {cf : checker_flags} (Σ : global_env_ext) v cv u0 u2 n :
+  satisfies v (global_ext_constraints Σ) ->
+  cmp_universe_instance_cov Σ cv u0 u2 ->
+  val v (nth n (cov_join cv u0 u2) Universe.zero)
+  = Nat.max (val v (nth n u0 Universe.zero)) (val v (nth n u2 Universe.zero)).
+Proof.
+  intros hv h. unfold cmp_universe_instance_cov in h.
+  induction h as [|x y z l l' l'' hxyz hrest IH] in n |- *.
+  - destruct n; cbn; lia.
+  - destruct x; cbn [cov_join]; destruct n; cbn [nth]; try apply IH.
+    + apply val_sup.
+    + cbn in hxyz. specialize (hxyz v hv). lia.
+    + cbn in hxyz. specialize (hxyz v hv). lia.
+Qed.
+
+Lemma val_level_cov_join {cf : checker_flags} (Σ : global_env_ext) v cv u0 u2 (x : Level.t) :
+  satisfies v (global_ext_constraints Σ) ->
+  cmp_universe_instance_cov Σ cv u0 u2 ->
+  val (subst_instance_valuation (cov_join cv u0 u2) v) x
+  = Nat.max (val (subst_instance_valuation u0 v) x) (val (subst_instance_valuation u2 v) x).
+Proof.
+  intros hv h. destruct x; cbn; try lia.
+  now apply (nth_cov_join Σ).
+Qed.
+
+Lemma cov_join_length {cf : checker_flags} (Σ : global_env_ext) cv u0 u2 :
+  cmp_universe_instance_cov Σ cv u0 u2 -> #|cov_join cv u0 u2| = #|u2|.
+Proof.
+  unfold cmp_universe_instance_cov.
+  induction 1 as [|x y z l l' l'' hxyz hrest IH]; [reflexivity|].
+  destruct x; cbn; now rewrite IH.
+Qed.
+
+Lemma consistent_instance_ext_cov_join {cf : checker_flags} (Σ : global_env_ext) uctx cv u0 u2 :
+  consistent_instance_ext Σ uctx u0 ->
+  consistent_instance_ext Σ uctx u2 ->
+  cmp_universe_instance_cov Σ cv u0 u2 ->
+  consistent_instance_ext Σ uctx (cov_join cv u0 u2).
+Proof.
+  intros h0 h2 hcov.
+  pose proof (cov_join_length Σ cv u0 u2 hcov) as hl.
+  unfold consistent_instance_ext, consistent_instance in *.
+  destruct uctx as [|c].
+  - now rewrite hl.
+  - destruct h0 as [hl0 [hn0 hc0]], h2 as [hl2 [hn2 hc2]].
+    split; [|split].
+    + clear -hl0 hl2 hcov. unfold cmp_universe_instance_cov in hcov.
+      induction hcov as [|x y z l l' l'' hxyz hrest IH]; [exact hl2|].
+      cbn in hl0, hl2. move/andP: hl0 => [h1 h1']. move/andP: hl2 => [h2 h2'].
+      destruct x; cbn; apply/andP; split; auto.
+      now apply levels_sup_subset.
+    + now rewrite hl.
+    + intros v hv.
+      apply satisfies_subst_instance_ctr.
+      pose proof (proj1 (satisfies_subst_instance_ctr _ _ _) (hc0 v hv)) as s0.
+      pose proof (proj1 (satisfies_subst_instance_ctr _ _ _) (hc2 v hv)) as s2.
+      intros cs hcs. specialize (s0 cs hcs). specialize (s2 cs hcs).
+      pose proof (fun l => val_universe_pointwise_max v (cov_join cv u0 u2) u0 u2 l
+        (fun x => val_level_cov_join Σ v cv u0 u2 x hv hcov)) as e.
+      destruct s0; depelim s2; constructor; rewrite !e; lia.
+Qed.
+
+Lemma leq_sort_cov_join_l {cf : checker_flags} (Σ : global_env_ext) (s : sort) cv u0 u2 :
+  cmp_universe_instance_cov Σ cv u0 u2 ->
+  leq_sort Σ (subst_instance_sort u0 s) (subst_instance_sort (cov_join cv u0 u2) s).
+Proof.
+  intro h. destruct s as [| |l]; cbn; auto.
+  intros w hw. cbn.
+  rewrite !subst_instance_universe_val'
+    (val_universe_pointwise_max w (cov_join cv u0 u2) u0 u2 l
+       (fun x => val_level_cov_join Σ w cv u0 u2 x hw h)).
+  lia.
+Qed.
+
+Lemma cmp_cov_cov_join {cf : checker_flags} (Σ : global_env_ext) cv u0 u2 :
+  cmp_universe_instance_cov Σ cv u0 u2 ->
+  cmp_universe_instance_cov Σ cv u0 (cov_join cv u0 u2).
+Proof.
+  unfold cmp_universe_instance_cov.
+  induction 1 as [|x y z l l' l'' hxyz hrest IH]; [constructor|].
+  destruct x; cbn; constructor; auto.
+Qed.
+
+Lemma cmp_variance_cov_join_r {cf : checker_flags} (Σ : global_env_ext) cv u0 u2 :
+  cmp_universe_instance_cov Σ cv u0 u2 ->
+  cmp_universe_instance_variance (eq_universe Σ) cv (cov_join cv u0 u2) u2.
+Proof.
+  unfold cmp_universe_instance_cov, cmp_universe_instance_variance.
+  induction 1 as [|x y z l l' l'' hxyz hrest IH]; [constructor|].
+  destruct x; cbn; constructor; auto; cbn; try exact I; intros w hw; reflexivity.
+Qed.
+
+(** Two coercions compose at the variance when the middle instances agree
+    where the variance compares. *)
+Lemma cmp_cov_trans_mid {cf : checker_flags} (Σ : global_env_ext) cv u0 u1' u1 u2 :
+  cmp_universe_instance_cov Σ cv u0 u1' ->
+  cmp_universe_instance_variance (eq_universe Σ) cv u1' u1 ->
+  cmp_universe_instance_cov Σ cv u1 u2 ->
+  cmp_universe_instance_cov Σ cv u0 u2.
+Proof.
+  unfold cmp_universe_instance_cov, cmp_universe_instance_variance.
+  intros h1. revert u1 u2.
+  induction h1 as [|x y z l l' l'' hxyz hrest IH]; intros u1 u2 hm h2;
+    depelim hm; depelim h2; constructor; [|eapply IH; eassumption].
+  destruct x; cbn in *; auto;
+    unfold leq_universe, eq_universe, leq0_universe, eq0_universe in *; intros w hw;
+    repeat match goal with H : forall v, satisfies v _ -> _ |- _ => specialize (H w hw) end; lia.
+Qed.
+
 Section IndJoin.
   Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
   Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}

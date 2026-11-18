@@ -1181,6 +1181,26 @@ Proof.
   intros hc hw. apply cmp_instance_variance; [now intros ? ?|apply (cmp_universe_instance_cov_length _ _ _ _ hc)|exact hw].
 Qed.
 
+(** The target instance of two composed coercions (TO_REVIEW notes 201.24
+    and 201.25). At a variance [cv] it keeps the outer target [u2] where the
+    variance compares and takes the supremum of the inner source [u0] and of
+    [u2] at the Irrelevant positions, where the middle instances of the
+    redex need not agree. *)
+Fixpoint cov_join (cv : list Variance.t) (u0 u2 : Instance.t) : Instance.t :=
+  match cv, u0, u2 with
+  | Variance.Irrelevant :: cv, a :: u0, b :: u2 => Universe.sup a b :: cov_join cv u0 u2
+  | _ :: cv, _ :: u0, b :: u2 => b :: cov_join cv u0 u2
+  | _, _, _ => u2
+  end.
+
+(** At a block that does not move ([ind_var = None]) the middle instances of
+    a typed redex agree everywhere, and the target is the outer one. *)
+Definition upI_upI_target (vo : option (list Variance.t)) (u0 u2 : Instance.t) : Instance.t :=
+  match vo with
+  | Some cv => cov_join cv u0 u2
+  | None => u2
+  end.
+
 (** The target argument of one telescope entry: [tyu] and [tyu'] are the
     entry's type in the telescope at the source and at the target instance,
     [Tu] is [tyu] at the earlier SOURCE arguments.  A sort entry is raised by
