@@ -2368,3 +2368,64 @@ unfolding-order failures in DeltaHeights, RecursiveExecution, NestedArgument and
 ProductionComparison fixtures. Its unrelated long-running DirectQuot test was
 stopped; artifact coverage consequently also lacks that fixture. Those existing
 proof-test issues were not modified or represented as a successful full build.
+
+## Check computed scalar operands before native arithmetic (2026-11-18)
+
+The original downstream `sub_self_div_two._proof_1_2` stalls in its generated
+Kronecker certificate. A captured closed `Nat.ble` compares shifted magnitudes
+whose exponents still contain `Lean.Grind.CommRing.Mon.code_k`. Arithmetic
+reification previously refused that application. In controls, the computed
+monomial code causes an eight-second timeout while replacing it by its checked
+value, 21, accepts the same shift in 0.046838 seconds. Even `id` around a
+literal exponent reproduces the miss.
+
+Closed unknown application operands can now propose checked scalar literals.
+Open operands cannot be validated in the empty numeral-checking context, so
+they retain ordinary symbolic comparison. New scalar candidates do not select native execution by themselves; recognized
+operations evaluate them as operands. Root parsing and dedicated worker parsing
+retain priority, including division beneath ordinary additions. Existing byte
+and Unicode projection recipes retain their original readiness and selection.
+The selectors also check candidate availability against the actual declarations
+before redirecting execution. Unsupported applications retain lazy comparison.
+Relevant wrapper syntax identifies argument or literal candidates without reducing
+wrapper bodies or proof arguments, and a bounded monomial-code decoder
+proposes the small code before exponentiation. The existing frozen numeral
+checker checks the original operand's Nat type and conversion to each candidate.
+Names and constructor positions remain hints. Correctness/totality proofs
+compile with the existing assumptions; no new axioms, admissions, fuel or proof
+reduction are introduced.
+
+The separately extracted proved evaluator accepts the original Kronecker
+certificate in 0.925418 seconds, and the unchanged original generated helper's
+body in 2.606427 seconds, versus the previous 600-second timeout. The isolated
+helper harness imports original dependencies without replaying their proofs;
+it is not complete dependency acceptance. No proof or compatibility axiom is
+substituted. Whole-file/incremental Lean fixture imports and raw replays pass.
+Adversarial controls change the actual wrapper or `Mon.code_k` body to return
+zero: the old claims reject, and the actual fallback result accepts.
+
+The final normal production extraction checks the original helper body in
+3.886470 seconds under concurrent validation load (131.333622 seconds including
+import), without diagnostic linking adapters. This isolated harness still does
+not replay dependency proofs. All required Rocq proofs and imported execution
+fixtures rebuild. The complete original CSLib export is being checked again in
+`full-replay-computed-scalars-integrated`, with no skipped proofs, no compatibility
+assumptions and a 600-second per-declaration/translation watchdog.
+
+The eligibility guards preserve existing byte/Unicode projection recipes. A
+control reproducing the intermediate misclassification timed out at 20 seconds;
+with that correction it accepts in 2.525263 seconds, versus 2.382818 seconds on
+the original checker. All 29 primitive-string bridge controls pass. Root and
+nested worker division have genuine/forged-result controls; changed wrapper and
+monomial-code bodies are checked through their actual fallback behavior.
+
+Evidence and reproducible controls are under
+`/home/rocq4lean/cslib-sub-self-div-two-20261118`. Validation covers the full arithmetic, worker, Unicode, forged-body and
+computed-scalar regression groups. The first full runtime run had three
+13-universe fixture failures caused by stale export-library objects from before
+the upstream universe-limit removal. Rebuilding the complete export library and
+relinking cleared all three: direct import, accepted raw replay and exact
+back-translation fixpoint. Final extended universe tests (13/65/128 parameters),
+streaming differential (421 cases), incremental Lean (71 cases), and incremental
+Rocq (119 cases) all pass. The full CSLib replay remains separate ongoing work;
+these results do not claim complete library acceptance.
