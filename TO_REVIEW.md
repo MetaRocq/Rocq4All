@@ -24566,3 +24566,43 @@ old and new text.
    instead of `econstructor` (tactic change only).
 
 pcuic builds fully (2026-11-18) with items 1 to 6.
+
+### 201.23 The head rank of a match scrutinee after the rulings: still false on the term of 201.21 (open)
+
+State after commits up to 561eab802: pcuic builds, the conversion view
+(`upI_value_step`) and its head progress (`upI_value_construct_progress`,
+`upI_value_upI_progress`) read the rules of 201.20. The safechecker then
+stops at `TemplateConversionHeadRanks.v:628`: `template_case_frame_steps`
+has its `C.dn_upI_case` goal open, as before the rulings.
+
+That goal is not provable, and neither is the corollary
+`template_case_scrutinee_smaller` (`:633`), which builds a head task of
+the scrutinee from a head task of the match. Concrete terms: the block,
+`X0`, `t` and `B` of note 201.21, and
+
+    c := tUpI I [1] [2] [tUp 0 1 X0] B
+       = tUpI I [1] [2] [tUp 0 1 X0] (tUpI I [3] [5] [tUp 0 3 X0] t)
+
+(typed, 201.21; the middle instances `[1]` and `[5]` differ). With `I`
+relevant, one constructor, and a match `tCase ci p c brs` on it whose
+branch contexts are assumptions:
+
+- the match has a head task: `C.dn_upI_case` twice (it fires on a
+  coercion over any body), then the match on the variable `t` is a
+  neutral (`dn_whne_case`, `dn_whnf_ne`);
+- `c` has none: `dn_upI_upI` needs the middle instances syntactically
+  equal (201.20, kept because 201.21 found the free middle unsound),
+  `dn_upI_construct` needs a constructor body, and `dn_step_upI`,
+  `dn_upI_refl`, `dn_whnf_upI` need a stuck body (`upI_stuck_body` is
+  false on a coercion).
+
+So the third answer of the frame (the push) planned in 201.16 repair (a)
+cannot be completed into a head task of `c`. This is the "stuck
+scrutinee" of 201.19 in the shape that the ruling does not remove. The
+repair needs one of the three options of note 201.21 (a reduct with
+`w`, the typing of the match plus `DeepNormalizationIn` in the rank
+corollaries, or a typing rule change); none is in the ruling, so nothing
+is applied. `TemplateConversionHeadRanks.v` is unchanged, and its
+consumers (`TemplateConversionPartialProofs.v:3836`,
+`TemplateStaged.v:1997`) and the split checker files that import it
+(note 201.5) are not reached.
