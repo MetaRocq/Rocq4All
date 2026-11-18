@@ -1,3 +1,67 @@
+**RESUME HERE (run 70, 2026-11-18: item 2.4 inventory and generalisation plan written (below). Items 2.2/2.3 are BLOCKED: the per-key certificate route of run 67 (`hk_cert`/`hk_nok`) cannot be discharged for born fields that cycle back to another key's copy, so a new joint "born copy realization" model theorem is needed. Coordinator decision requested. No code change, no switch, no live-gate change. PA identical.)**
+
+Branch `setmodel-m6`, HEAD before this run `795d577d1`. The only commit is the handoff/README one (author/committer tabareau, no trailer).
+
+### Item 2.4 inventory: Section `NewInd` of `theories/ModelNestedTauNewInd.v` (lines 104–915; context 106–143)
+
+Section lets: `tg := mvp_target_name rest kn` and **`mt := mvp_compile rest kn tg md`** (hard-wired). `gs := nested_tau_step_at g0 gt kn tg mt caps #|md.bodies|`, `o := #|mvp_originals rest kn tg md|`, and `body' i b := nested_declaration_body tg … o … (mvp_original_body rest kn tg md b)`.
+
+| Hypothesis | Hard-wiring | Where it is used | Class |
+|---|---|---|---|
+| `copy : mvp_copy_capb rest kn tg md` | mvp_keys/caps via `mvp_copy_capb_spec` | passed wholesale to `tau_ind_sem_transfer` (232, `tau_sem_nil`) and `tau_sctors_corr` (522 `tau_ni_small`, 607 `tau_ni_cidx`, 751 `tau_ni_rec`). Inside TauSource TContainer it is destructured at 2261 (`cu & hargs`, `tau_container_field_transfer_core`), 2620 (`hargs`, `tau_inner_copy_ref`) and 3280 (`hccl`). | **key table**: replace with per-key facts `kx_cu` (consistent univ), `kx_args` (args_capb at the key caps), `kx_ccl` (caps closed). Born gets these from `mvp_bshare_hkx`/`mvp_bshare_hccl`/`mvp_born_keyb`/`mvp_born_capb`. |
+| `keys_consistent`, `keys_levels` | `In k (mvp_keys …)` | wholesale (same 4 sites). TContainer 2264/2621 (levels), 2279 (consistent). | **key table**: `In k K` for a generic key list `K`. |
+| `certs` | `mvp_keys`, `mvp_copy_indices`, `mvp_key_caps`, oracles `mvp_beta_xokw (mvp_key_ue …) rest` / `mvp_nokdb rest tg md` | wholesale. Consumed only in TContainer `tau_container_field_transfer_core` (2208ff.): `tau_icopies_corr … cert` → `tblocks_corr` → `tau_copy_realization` (TauCopy:359) at `J := #|md.bodies| + (mvp_base … + b)`. | **realization**: replace with a per-key, per-copy *realization hypothesis* `kx_real : In k K -> mvp_container rest k = Some cmd -> nth_error (cidx k cmd) b = Some j -> timg j (cs ++ Is) ≡ iblock_original g kc b uc v Ks Is` (the exact conclusion of `tau_copy_realization`). |
+| `caps_copies` | `mvp_copy_indices`, `mvp_key_caps` | wholesale. | **key table**: generic `cidx`, `kcaps`. |
+| `blk : tau_block_okb tg mt`, `sht`, `clt : closedu_mindb mt` | over `mt` | blk is only used to feed `tau_icopies_corr`. sht and clt are used generically. | **block** (generic in `mt`). `blk` moves into the old instance's proof of `kx_real`. |
+| `deps`, `fok`, `capsok`, `idx`, `pnoc`, `src`, `bnd` | source side over `md` (and keys through `mvp_caps`) | deps: `src_assum` (329) + wholesale. fok: `tau_ni_recarg` (869), `rec_arg_facts` (770). idx: via `mvp_indices_okb_body` (623). pnoc: `params_tagree`. | **unchanged**: run 69 probe r69/P1 shows `mvp_fields_okb`, `mvp_deps_capb`, `mvp_caps_okb` hold on the born blocks. They stay premises (item 3 keeps them in the born arm). |
+| `modeled hg0 hgt tgof wfr modeled0 fkn mono caps0 hpa hnp cls nop udecl hnov` | none | generic. | **unchanged**. |
+
+`mt`-specific lemmas used in NewInd: `target_npars'` (183), `ptel_closed_tgt` (201), `target_mono` (207), `target_instance`, `decl_target'` (216). From TauSource: `ST.declared_target`, `ST.body_target`, `ST.ctor_assumptions`, `ctor_target`, `ctel_closed_tgt`, `params_target`, `tau_target_npars` (887), `tau_ptel_target` (3444). In TContainer they are proved by `rewrite /mt; cbn [mvp_compile nested_declaration_block ind_params]` (≈1373, 1408, 1825, 2336), `mvp_compile_original_body` (≈1085, 1377, 1765–1884, 2314, 2325) and `mvp_compile_body` (2627).
+
+### Generalisation plan
+
+1. **Block equations** (new section variables in TContainer and NewInd, replacing `Let mt := mvp_compile …`):
+   - `(mt : mutual_inductive_body)`;
+   - `mt_params : mt.(ind_params) = mvp_params md`, `mt_npars`, `mt_univ : mt.(ind_universes) = Monomorphic_ctx` (`mt_variance` if needed);
+   - `mt_orig : j < o -> nth_error mt.(ind_bodies) j = Some (body' j b)`;
+   - `mt_copy` (body at a copy index, the `mvp_compile_body` use at 2627, phrased with `cidx`).
+   - Old instance: one-line proofs from `mvp_compile_original_body`/`mvp_compile_body`/cbn.
+   - Born instance: from the explicit `nested_declaration_block … (mvp_originals (hxf:=hxf) … ++ mvp_copies_T (ft:=ft) (hxf:=hxf) … b…)` of `mvp_born_target_environment`. The originals are the same `mvp_originals rest kn tg md`, so `mt_orig` is the same lemma.
+2. **Key table** `(K : list key) (cidx : key -> mutual_inductive_body -> list nat) (kcaps : key -> list nbind)` with `kx_cu`, `kx_levels`, `kx_args`, `kx_ccl`, `kx_capscopies` (old `caps_copies`). `J`/`hnth` in `tau_container_field_transfer_core` come from `cidx` instead of `mvp_copy_indices`.
+3. **Realization** `kx_real` as above, replacing `certs` + `blk` inside TContainer. The old instance proves `kx_real` from `certs` + `blk` + `tau_nok_sound` via `tau_icopies_corr` + `tau_copy_realization`, i.e. the existing code moved verbatim into a lemma `tau_compile_kx_real`.
+4. **Restating only**: every NewInd lemma from 147 to 909, and TContainer's TBody (3452–3528), once the section variables are generic. The old names (`tau_ind_sem_transfer`, `tau_sctors_corr`, `tau_env_model_cons`, …) are restated as `exact (gen … tau_compile_kx_real …)` with positional args, with About/Check diffed before and after.
+5. Because of size (TContainer ≈ 2750 lines, NewInd ≈ 810), put the generic copy in new files (`ModelNestedTauSourceG.v` for the TContainer part, `ModelNestedTauNewIndG.v`). Then turn the old sections into instances in a later step, or keep both if perf requires. `ModelNestedBornTau` must then be put into the ModelNestedEnv include chain (see run 69 note) to avoid a double `Include ModelNestedTauSource`.
+
+Estimate: steps 1–4 for TContainer take 2–3 runs, NewInd 1 run, and the old-instance restatement plus timing 1 run. **This is independent of the 2.2 blocker** and is useful whichever realization route is chosen. Only the born *instance* of `kx_real` is blocked.
+
+### Item 2.2/2.3 blocker (needs a decision)
+
+Run 67's `born_tau_key` takes `hk_cert : tau_icopies_certb … (xokf k) (nokf k)` plus `hk_nok` soundness (`nokf k D t t' = true -> interp g' w γ t ≡ interp g' w γ t'`). In a born block a *fixed* container field of key k is normalised (`mvp_born_norm`) to a target reference to **another key's copy**.
+
+Example: `Rose A = leaf A | node (Box (Rose A))`, `Tree = leaf | node (Rose Tree)`.
+- The Rose-key copy has the field `ref BoxCopy`, while the container field `Box (Rose A)` is `ik_fixed` (`classify_ifield` gives `ik_rec` only for the block's own head).
+- The Box-key copy has the field `ref RoseCopy` for the parameter `A`.
+- `tau_ifield_certb` (TauCorr:339) accepts `ik_rec` only towards the key's *own* copies, so these fields must go through `nok`.
+- `hk_nok` then needs `interp g' (ref BoxCopy) ≡ interp g' (Box (Rose tg0))`, which needs `τ-img RoseCopy ≡ Rose(Ks)`. That is exactly what Rose's own certificate is used to prove, so the reasoning is **circular**. `tau_nok_sound` (TauSource:1629) covers only hole/table cases.
+
+So item 2.2 as specified (a sound per-key oracle certificate at `mvp_bcopy_idx`) is not achievable. The 2.3 per-key facts `hk_args`/`hk_free`/`hk_caps`/`hk_decl`/`hk_inst`/`hk_cu` are not blocked, but they are only useful together with `hk_cert`. They were not written, because under the plan above they become the `kx_*` facts instead.
+
+**Proposed replacement (needs approval: a new model theorem, not a hypothesis).** A block-level born realization `born_copy_realization`: for all keys of the born table *jointly*, `timg (copy J) (cs ++ Is) ≡ iblock_original g kc b uc v Ks Is`.
+- ⊆ by induction on the target block's iblock fixed point. τ on the target is block-level (`classify_ifield tg xpredT` treats every tg reference as `ik_rec`), so all keys are handled in one `tau_rel` induction.
+- ⊇ by ∈-rank (or iblock-constructor) induction on the container's values. A born fixed field (`Box (Rose A)`) must be unfolded through the *other* key's container. The current iblock interface treats it as opaque, so this needs a new "fixed field through container" lemma.
+- It would discharge `kx_real` for the born instance, which is DESIGN.md §4's "born_norm preserves τ", now stated at block level instead of per key.
+- Estimate 3–4 runs (new file, e.g. `ModelNestedBornReal.v`).
+- Alternative: restrict born blocks to acyclic key references (decidable). That would reject Rose/Box (`Box`↔`Rose` cycle), which the hard rules forbid, so it is not viable.
+
+### Timings and checks
+- Baseline (`rocq c` alone, load 0.1–0.7, nothing changed): control NestedMvpCompile 12.89, TauSource 18.64, TauNewInd 6.94, TauCert 6.01.
+- PA_IDENTICAL (`<scratch>/r70/verify/pa.sh`).
+
+### Resume point
+Either (a) start the TContainer generalisation (plan step 1, new file `ModelNestedTauSourceG.v`, block equations first), or (b) after approval, start `born_copy_realization`. (a) does not need a decision.
+
+---
+
 **RESUME HERE (run 69, 2026-11-18: item 2.1 done up to the functor step. The born block passes every body check, and the extended environment is wf, with on_inductive, supported/plain and iblock_shape at the fresh target name: `ModelNestedBornStep.nested_target_step_born_env`. Still open: the one-line `G.realized_cons_block` call (it must go inside the `ModelNestedEnv` functor, which waits for item 3), items 2.2–2.4 and item 3. No switch, no live-gate change. PA identical.)**
 
 Branch `setmodel-m6`, HEAD before this run `6dd43cf20`. Commits (author/committer tabareau, no trailer): `02ae3f614`, `a24c22982`, `593bbef31`, `6501c15ee`, `8f15c3d6b`, `dea35034a`, `4c39796cf`, plus the handoff commit.
