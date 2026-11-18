@@ -24246,3 +24246,238 @@ Consequences, unchanged from note 201.17: `TemplateConversionHeadRanks.v`
 does not compile (line 628), the four split files import it, so note
 201.5 was not started; the callers of the restated inversions of note
 201.15 are not repaired. No root was reached.
+
+### 201.20 Design of the two rulings on notes 201.18 and 201.19: the mask, the constructor push, the composition (decided, to review, 2026-11-18)
+
+Written before any edit. It applies the ruling quoted under notes 201.18
+and 201.19. One part of what the ruling was presented with does not
+survive the check asked here (the middle instance of a composition): it
+is the open note 201.21, and nothing of it is applied.
+
+**Texts, old and new.**
+
+`cov_mask`, constructor clause (`PCUICErasureSimulation.v`). Old:
+
+    | tConstruct ind k u args =>
+        tConstruct ind k (if cov_block ind then Instance.empty else u) (map cov_mask args)
+
+New (`cov_npars ind` is `ind_npars` of the block found by `cov_lookup`,
+`0` when the lookup fails; `er_ph` is the closed placeholder
+`tSort er_sort` that `ea` already writes in annotations):
+
+    | tConstruct ind k u args =>
+        if cov_block ind then
+          tConstruct ind k Instance.empty
+            (map (fun _ => er_ph) (firstn (cov_npars ind) args)
+             ++ map cov_mask (skipn (cov_npars ind) args))
+        else tConstruct ind k u (map cov_mask args)
+
+The number of arguments is kept, so `iota_red`, the projection step and
+the test `is_constructor` read the same positions. Every other clause is
+unchanged.
+
+`dn_upI_construct` (`PCUICDeepNormal.v`). Old:
+
+    | dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl cv :
+        declared_constructor Σ (i, k) mdecl idecl cdecl ->
+        ind_cov i mdecl idecl = Some cv ->
+        mdecl.(ind_npars) <= #|cargs| ->
+        normal_derivation (nj_step Γ (tUpI i u u' args (tConstruct i k u cargs))
+          (tConstruct i k u'
+            (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
+             ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
+                  (skipn mdecl.(ind_npars) cargs))))
+
+New (the constructor's instance `u0` is free, the parameters of the
+reduct are the node's):
+
+    | dn_upI_construct Γ i k u u0 u' args cargs mdecl idecl cdecl cv :
+        declared_constructor Σ (i, k) mdecl idecl cdecl ->
+        ind_cov i mdecl idecl = Some cv ->
+        mdecl.(ind_npars) <= #|cargs| ->
+        normal_derivation (nj_step Γ (tUpI i u u' args (tConstruct i k u0 cargs))
+          (tConstruct i k u'
+            (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) args)
+             ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) args)
+                  (skipn mdecl.(ind_npars) cargs))))
+
+`dn_upI_upI`. Old:
+
+    | dn_upI_upI Γ i u0 u1 u2 cargs0 cargs1 t mdecl idecl cv :
+        declared_inductive Σ i mdecl idecl ->
+        ind_var i mdecl idecl = Some cv ->
+        normal_derivation (nj_step Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t))
+          (tUpI i u0 u2 cargs0 t))
+
+New (the premise on `ind_var` becomes the premise on `ind_cov` that typing
+carries; the middle instance stays ONE instance, see 201.21):
+
+    | dn_upI_upI Γ i u0 u1 u2 cargs0 cargs1 t mdecl idecl cv :
+        declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some cv ->
+        normal_derivation (nj_step Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t))
+          (tUpI i u0 u2 cargs0 t))
+
+The certificate twins (`PCUICNormalCertificate.v`, `C.dn_upI_construct`,
+`C.dn_upI_upI`) change in the same way; their two typing premises (source
+and reduct at a common type `T`) are kept and mention the new source and
+the new reduct.
+
+**Soundness.**
+
+- Constructor push. From the typing of the source at `T`,
+  `inversion_tUpI` types the body at `tInd i u args`; `ctor_node_align`
+  (`PCUICComputationalNormalSound.v`, with `pars' := firstn npars args`)
+  converts the body to `tConstruct i k u (firstn npars args ++ skipn npars
+  cargs)` at that type; the congruence `conv_UpI` (as
+  `upI_step_comparison_sound` uses it, reflexive instances and
+  arguments) carries this under the node at `T`;
+  `construct_push_typed_up` types the reduct at `T`; `conv_upI_construct`
+  concludes. No rule text is read differently.
+- Composition. `conv_upI_upI` asks the typing of the reduct at `T`. At
+  `ind_var = Some _` this is `upI_upI_typed_up`. At `ind_var = None` it
+  is the new lemma of step 1. Route: the chain between the two types of
+  the inner coercion (`typing_unique`) gives, by `chain_ind_agree`, a
+  link between the walked arguments and the outer arguments
+  (`args_chain_of_conv` in the equal case); with the three walks
+  (`ind_up_args_walk`, which needs `ind_cov` only), the symmetry
+  `args_chain_sym` (which needs `movable_tel` only, given by
+  `ind_cov_movable_tel`) and `args_chain_trans`, the two target argument
+  lists are linked by an argument chain AT ONE INSTANCE. At one instance
+  no lift move of the node is needed: `args_chain_raise_conv` at
+  `u = u' = uJ` converts the reflexively raised lists, the reflexive
+  raises are removed by `conv_up_refl` and `upA_refl_conv`, and
+  `conv_Ind` converts the two nodes. This uses `UpInjectivity`
+  (through `args_chain_raise_conv`) and no `ind_var`.
+
+**Step uniqueness.** One rule per redex shape, as before: a coercion over
+a constructor of its own block and index steps only by `dn_upI_construct`
+(the three other rules for the node ask `upI_stuck_body = true`), and the
+reduct is a function of the redex and of the declarations (`u0` is read
+on the redex and not used by the reduct). A coercion over a coercion
+steps only by `dn_upI_upI`; replacing a premise does not change the
+reduct, and `ind_cov` is a function of the declarations.
+
+**Erasure.** `ea` drops the node, so the erasure of the pushed redex is
+`tConstruct i k u0 (map ea cargs)` and that of the reduct is
+`tConstruct i k u' (map ea (walked node parameters) ++ map ea (coerced
+fields))`; `erase_ctor_up_fields` gives `map ea (coerced fields) = map ea
+(skipn npars cargs)`. Under the new mask both become
+`tConstruct i k [] (placeholders ++ map cov_mask (map ea (skipn npars cargs)))`:
+the first answer of `erase_step_property` (`cm Σ t = cm Σ t'`) holds, for
+every `u0`. The composition keeps `ea` itself. For erasure determinism,
+`cov_mask` must still commute with lift, substitution, instance
+substitution, `iota_red`, the projection and fixpoint steps
+(the placeholder is closed and has no level; the argument count and the
+field positions are unchanged), stay idempotent (`er_ph` is its own
+mask), and commute with `ea` (`ea er_ph = er_ph`).
+
+**Every typed coercion steps or is a value: the enumeration.** The node is
+`tUpI i u u' args b`; typing gives `ind_cov i = Some _` and
+`b : tInd i u args`.
+
+1. `b = tConstruct j k u0 cargs`. Typing of `b` at an inductive of block
+   `i` forces `j = i`, a declared constructor and enough arguments. New
+   `dn_upI_construct` fires for every `u0`, at `ind_var = Some` and
+   `None`, relevant or irrelevant block. (Old rule: stuck when `u0 <> u`.)
+2. `b = tUpI j w w' a c`. Typing forces `j = i`. If `w' = u`
+   syntactically, new `dn_upI_upI` fires at every covariant block (old
+   rule: stuck at `ind_var = None`). If `w' <> u`: NO RULE, see 201.21.
+3. `b` any other term (`upI_stuck_body b = true`): if `b` steps,
+   `dn_step_upI`; if `b` is a weak head normal form, `dn_upI_refl` or
+   `dn_whnf_upI` by the boolean `iota_instance_eqb`. Unchanged, and total
+   as soon as `b` steps or is a value.
+
+The relevance of the block plays no part in the rules of the node
+itself, only in `dn_upI_case` (a match on a coercion of a relevant block
+pushes; on an irrelevant block the irrelevant match rule does not look at
+the scrutinee's head).
+
+**Search for two typed terms with equal masked erasure and different
+normal forms (the pattern of notes 186.7 to 186.11).** What the new mask
+identifies and the old one did not: two constructor nodes
+`tConstruct i k u (P ++ F)` and `tConstruct i k u' (P' ++ F')` of a
+covariant block with `ea F` and `ea F'` equal under the mask and `P`,
+`P'` arbitrary.
+
+- No erased step reads a constructor parameter: `es_iota` takes
+  `skipn ci_npar args` and a length, `es_proj` takes position
+  `proj_npars + proj_arg`, the fixpoint steps test the head only. So two
+  such terms in the same erased context make the same steps. The
+  irrelevant match reads the parameters of the PREDICATE, which the mask
+  keeps at irrelevant blocks.
+- The statements compare terms that are typed, and the normal form
+  comparison at a block with a variance is `conv_Construct_irr`, which
+  does not compare parameters either: at a common type the parameters are
+  already determined up to the chain by the type. Candidates tried on
+  paper: `c@{a} [X]` against `c@{a} [Y]` with `X`, `Y` unrelated: they
+  have no common type, and the determinism statements conclude on masked
+  erasures, which agree. Under a match: `match c X f with ..` against
+  `match c Y f with ..`, both reduce to the same branch instance at
+  fields `f`. Under a second coercion: the pushed parameters come from
+  the node, erased. I found no pair. This is a paper search, not a proof;
+  the proof is the repaired `PCUICErasureNormalDeterminism.v`, and if a
+  case there needs the parameters it is recorded as an open note.
+
+### 201.21 A composition with two different middle instances: the reduct of the ruling is ill typed (open)
+
+The ruling on note 201.19 was presented with: "`dn_upI_upI` loses its
+`ind_var = Some` restriction (and, as in 201.13, should accept any middle
+instance if that is what makes every typed stacked coercion step)". The
+first half is applied (201.20). The second half is NOT: the rule
+
+    tUpI i u1 u2 a1 (tUpI i u0 u1' a0 t)  ~>  tUpI i u0 u2 a0 t     (u1' free)
+
+has an ill typed reduct on a typed redex, at a movable block.
+
+Concrete terms (paper, not machine checked). Block `I@{l} (A : Type@{l})`
+with `l` Irrelevant and movable (the block of note 201.18). Levels
+`0 < 1 < 2 < 3 < 5`. `X0 : Type@{0}`, and a variable
+`t : tInd I [3] [tUp 0 3 X0]`.
+
+- `B := tUpI I [3] [5] [tUp 0 3 X0] t : tInd I [5] [tUp 3 5 (tUp 0 3 X0)]`
+  (`type_UpI`; the Irrelevant position is not compared by
+  `cmp_universe_instance_cov`, and `3 <= 5` types the walk).
+- `tInd I [5] [tUp 3 5 (tUp 0 3 X0)]` and `tInd I [1] [tUp 0 1 X0]` are
+  linked by a chain: raise the second to the sort of the first,
+  `conv_up_Ind` (instances compared by variance, so not at `l`; shape
+  `tUp 1 5 (tUp 0 1 X0)`), `conv_Ind` with `conv_up_up` on both
+  arguments. So `B : tInd I [1] [tUp 0 1 X0]` (`type_Conv`,
+  `type_Lower`).
+- `tUpI I [1] [2] [tUp 0 1 X0] B` is typed by `type_UpI`.
+
+The middle instances are `[5]` and `[1]`. The reduct
+`tUpI I [3] [2] [tUp 0 3 X0] t` needs its target
+`tInd I [2] [tUp 3 2 (tUp 0 3 X0)]` typed, and `type_Up` asks
+`leq_sort 3 2`: ill typed. So no soundness proof of the free middle
+instance exists, and no certificate twin can be built for this redex.
+
+With the middle instance kept syntactic (201.20) the rule is sound but
+the term above is typed and stuck (case 2 of the enumeration). The same
+holds at ANY covariant block when the two middle instances are equal up
+to `eq_universe` and written differently (constraints `a <= b`,
+`b <= a`, note 201.13); there the reduct IS typed (the step 1 lemma
+covers a middle instance up to `eq_universe` if it is stated so), but the
+test is not syntactic.
+
+Consequences. `DeepNormalizationIn Σ` stays false in an environment that
+has such a term, and step 3 of the plan (`template_case_scrutinee_smaller`,
+which must build a head task of the scrutinee from the match's) meets the
+stuck scrutinee of note 201.19 again in this shape.
+
+Options, none taken:
+
+1. A reduct that is typed for every middle instance:
+   `tUpI i u0 w a0 t` with `w` equal to `u2` at the positions that are
+   not Irrelevant and to `u0` at the Irrelevant ones (the rule reads the
+   variance `cv` it already has). The walk from `u0` to `w` is typed
+   (the Irrelevant positions do not move, the others are below `u2`), and
+   its type is linked to the redex's by `ind_nodes_chain_up`. At a block
+   with `ind_var = None` typing forces the middle instances equal up to
+   `eq_universe`, and the same reduct with `w = u2` works. This is a new
+   rule text.
+2. Keep the syntactic middle instance and add the typing of the match and
+   `DeepNormalizationIn Σ` to the head rank corollaries (repair 1 of note
+   201.19).
+3. Change `type_UpI` so that a body is taken at the exact source
+   instance only (a typing rule change).
