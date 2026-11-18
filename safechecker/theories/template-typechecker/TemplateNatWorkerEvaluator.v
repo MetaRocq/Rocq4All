@@ -413,7 +413,7 @@ Fixpoint arithmetic_worker_evaluate declarations universes valid_sort valid_inst
      | None => p_ret None
      | Some _ =>
        direct_bind (arithmetic_worker_entry_check declarations universes valid_sort valid_instance ind boolean
-         (arithmetic_worker_entry_candidate ind boolean function quotient)) (fun _ =>
+         (arithmetic_worker_entry_candidate_in declarations ind boolean function quotient)) (fun _ =>
        match NatLit.nat_op_checked (if quotient then NatLit.NatDiv else NatLit.NatMod) a b with
        | Some (NatLit.RNat value) => p_ret (Some (ind,value))
        | _ => p_ret None end)
@@ -428,7 +428,7 @@ Fixpoint arithmetic_worker_evaluate declarations universes valid_sort valid_inst
      | None => p_ret None
      | Some _ =>
        direct_bind (arithmetic_mod_check declarations universes valid_sort valid_instance ind boolean
-         (arithmetic_worker_entry_candidate ind boolean (arithmetic_worker_modcore_function ind) false) function) (fun _ =>
+         (arithmetic_worker_entry_candidate_in declarations ind boolean (arithmetic_worker_modcore_function ind) false) function) (fun _ =>
        match NatLit.nat_op_checked NatLit.NatMod a b with
        | Some (NatLit.RNat value) => p_ret (Some (ind,value))
        | _ => p_ret None end)
@@ -693,7 +693,7 @@ Proof.
    destruct (template_boolean_literal_type_metadata _ _ _ translated boolean_checked) as [[bmd [bfound bview]]].
    destruct (arithmetic_worker_entry_check_sound wfΣ hInj hHeads hNorm hComparison translated
      view found bview bfound valid_sort valid_instance sorts instances _ registered) as [certificate].
-   set (entry := arithmetic_worker_entry_candidate (mkInd key 0)
+   set (entry := arithmetic_worker_entry_candidate_in declarations (mkInd key 0)
      (mkInd (key.1,"[""Bool""]@0") 0) function quotient) in certificate.
    pose proof (arithmetic_worker_entry_call_correct wfΣ hInj hHeads hNorm hComparison
      view found bview bfound entry certificate [] (NatLit.to_N a) (NatLit.to_N b) localenv_nil) as numeric.
@@ -742,7 +742,7 @@ Proof.
    destruct (template_boolean_literal_type_metadata _ _ _ translated boolean_checked) as [[bmd [bfound bview]]].
    destruct (arithmetic_mod_check_sound wfΣ hInj hHeads hNorm hComparison translated
      view found bview bfound valid_sort valid_instance sorts instances _ _ registered) as [certificate].
-   set (entry := arithmetic_worker_entry_candidate (mkInd key 0)
+   set (entry := arithmetic_worker_entry_candidate_in declarations (mkInd key 0)
      (mkInd (key.1,"[""Bool""]@0") 0) (arithmetic_worker_modcore_function (mkInd key 0)) false) in certificate.
    pose proof (arithmetic_mod_call_correct wfΣ hInj hHeads hNorm hComparison
      view found bview bfound entry function certificate (NatLit.to_N a) (NatLit.to_N b) eq_refl) as numeric.
@@ -1038,7 +1038,7 @@ Proof.
    destruct (template_boolean_literal_type_metadata _ _ _ translated boolean_checked) as [[bmd [bfound bview]]].
    destruct (arithmetic_worker_entry_check_total wfΣ hInj hHeads hNorm hComparison translated
      view found bview bfound valid_sort valid_instance sorts instances
-      (arithmetic_worker_entry_candidate (mkInd key 0) (arithmetic_worker_boolean_family (mkInd key 0)) function quotient))
+      (arithmetic_worker_entry_candidate_in declarations (mkInd key 0) (arithmetic_worker_boolean_family (mkInd key 0)) function quotient))
      as [result registered].
    exists (match result with
      | None => None
@@ -1072,7 +1072,7 @@ Proof.
    destruct (template_boolean_literal_type_metadata _ _ _ translated boolean_checked) as [[bmd [bfound bview]]].
    destruct (arithmetic_mod_check_total wfΣ hInj hHeads hNorm hComparison translated
      view found bview bfound valid_sort valid_instance sorts instances
-      (arithmetic_worker_entry_candidate (mkInd key 0) (arithmetic_worker_boolean_family (mkInd key 0))
+      (arithmetic_worker_entry_candidate_in declarations (mkInd key 0) (arithmetic_worker_boolean_family (mkInd key 0))
         (arithmetic_worker_modcore_function (mkInd key 0)) false) function)
      as [result registered].
    exists (match result with

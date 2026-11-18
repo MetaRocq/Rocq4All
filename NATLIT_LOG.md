@@ -2322,3 +2322,49 @@ Both genuine pinned proof closures and their incremental raw replays recorded
 180-second declaration budgets and no global deadline. A deliberately tiny
 declaration budget produced TIMEOUT with the exact active declaration, not a
 checking verdict. Full CSLib acceptance is not asserted.
+
+
+### Record-shaped nightly decisions in arithmetic workers (2026-11-18)
+
+The nightly `Decidable` is a one-constructor record with Boolean data and a
+`Bool.Reflects` proof. The previous candidate used two constructors and
+`instDecidableEqBool`, which is absent from the minimal genuine `≤` closure.
+Frame validation declined, leaving the UTF-8 encoder's division/remainder to
+ordinary recursive reduction. Clearing irreducibility flags did not help.
+
+The environment-aware candidate selects a record frame for the single-constructor
+shape, keeps the original Boolean field, and computes its reflected proof by
+cases. A closed equality elimination proves false differs from true without
+an additional imported decision instance. Legacy candidates remain available
+for two-constructor exports. The division, remainder, shift-right, GCD and bit
+candidate paths use the environment-aware selector. All existing independent
+signature, dependency, comparison, frame, argument, worker-step and entry checks
+remain authoritative; there is no new arithmetic oracle or kernel rule.
+
+The exact original 572676-byte nightly literal export (SHA256
+`c24490005487712004eb16f524b4287473ff0d62a5b2ba121140402e46a316fc`)
+is checked without adding a synthetic frame helper. Native regression tests
+certify both actual div/mod entries in its checked predecessor environment and
+reject a constant-zero frame and an incorrect Boolean data field. Public tests
+check both readers, raw replay, zero-divisor cases, an incorrect quotient, and a
+well-typed forged division function: false claims reject and true zero behavior
+uses ordinary fallback. Candidate generation and its consumers' soundness and
+totality proofs were recompiled normally.
+
+
+Validation: on the exact unchanged input, incremental checking fell from
+125.993273 seconds to 1.267746 seconds with byte-identical checked output
+(SHA256 `16378ab376cca55822e94547b5bcd41eec9dcb4ff0af26830ed7253fb2f45884`).
+Both readers and accepted-output raw replay pass within the dedicated 30-second
+regression budget. The complete runtime pipeline passes, including 421 exact
+streaming comparisons, 71 Lean and 119 Rocq incremental/replay cases and the
+legacy arithmetic/string suites. Nine normally kernel-compiled entry, evaluator,
+shift, combined-proposal and concrete-source audit targets have exactly the same
+33 primitive names and full types as the generic reference entry validator and
+previous audited reference. The production dependency/consumer proof builds pass.
+
+The optional broad safechecker proof-test sweep still reports unchanged
+unfolding-order failures in DeltaHeights, RecursiveExecution, NestedArgument and
+ProductionComparison fixtures. Its unrelated long-running DirectQuot test was
+stopped; artifact coverage consequently also lacks that fixture. Those existing
+proof-test issues were not modified or represented as a successful full build.

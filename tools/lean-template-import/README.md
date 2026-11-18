@@ -231,6 +231,17 @@ evaluator contracts compose this checker with the existing arithmetic laws.
 outside Unicode, and a `2^128` invalid input; forged functions are checked
 against their actual behavior.
 
+Nightly Lean exports with record-shaped `Decidable` use a separately proposed
+frame. It preserves the actual Boolean field and derives only its reflected
+proof by cases, without requiring an exported `instDecidableEqBool`. Older
+two-constructor declarations retain the existing frame. Declaration shape only
+selects syntax: the actual frame type, both branches, worker step and entry
+function equations still have to pass the reference validators. This avoids
+recursive div/mod fallback when constructing three-byte UTF-8 literals such as
+`≤`. `NightlyStringLiteral.ndjson` is the unchanged minimal nightly dependency
+closure; no extra helper is injected. The nightly regression also checks real
+division/remainder claims, forged but well-typed division and raw replay.
+
 Named byte projections finish structural record reductions before proposing
 an open modulo equation, which is independently checked by the reference
 checker. Transparent source aliases retain their actual cached string bodies
