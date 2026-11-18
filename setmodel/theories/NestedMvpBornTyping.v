@@ -241,4 +241,59 @@ Proof.
     hl1 hlc hpre hP hfb hw hinv hcap hin hb0).
 Qed.
 
+(** Run 63: the key-view of the born copies preserves the field target (so
+    it is a legal [vc] of the generic copy field). *)
+Lemma mvp_view_ccK_target K u v :
+  nested_field_target target u #|mvp_originals D kn target md| (mvp_view_ccK D md K v) =
+  nested_field_target target u #|mvp_originals D kn target md| v.
+Proof.
+  induction v as [t|i args|ind ui0 ps cs ix cp|na sA sB A body IH]; cbn [mvp_view_ccK]; try reflexivity.
+  - destruct (Nat.leb_spec #|md.(ind_bodies)| i) as [h|h]; [|reflexivity].
+    destruct (mvp_key_at D K (i - #|md.(ind_bodies)|)) as [[k' b]|]; [|reflexivity].
+    cbn [nested_field_target]. rewrite /mvp_originals length_map.
+    have -> : #|md.(ind_bodies)| + (i - #|md.(ind_bodies)|) = i by lia. reflexivity.
+  - cbn [nested_field_target]. rewrite IH. reflexivity.
+Qed.
+
+(** Run 63: the copy field of a key over the table (not born, not an old
+    key) is the generic copy field at the table base with the key-view,
+    when the born reduct of a fixed field is the generic one (no
+    certificate reduct; e.g. by [mvp_fix_red_b_noentry]). *)
+Lemma mvp_copy_field_K_g C cmd k kc q tc
+  (hred : mvp_classify C (abstract_instance cmd.(ind_universes)) cmd.(ind_npars) (mvp_icounts cmd) q tc = mk_fixed ->
+     mvp_born_red D target k q tc = mvp_beta_or_b target mvp_ssw (subst (List.rev k.2) q (subst_instance k.1.2 tc))) :
+  mvp_copy_field_K D target md T C cmd k kc #|kc| q tc =
+  mvp_copy_field_g target md kc (mvp_base_in D (mvp_bkeys T) k) (mvp_view_ccK D md (mvp_bkeys T)) C cmd k q tc.
+Proof.
+  rewrite /mvp_copy_field_K /mvp_copy_field_g.
+  destruct (mvp_classify _ _ _ _ _ _) eqn:hc; try reflexivity.
+  rewrite (hred eq_refl). reflexivity.
+Qed.
+
+(** Run 63: the born part of the copy field over the table, as the override
+    of [mvp_copy_field_gb]. *)
+Definition mvp_born_fb C cmd k (kc : list nested_binder) (Tc : context) (q : nat) (tc : term) : option nested_field_view :=
+  match mvp_born_at D target md T C cmd k kc Tc q tc with
+  | Some (_, ind', k', idx) =>
+    Some (nfv_container ind' k'.1.2 k'.2 (mvp_params_at (mvp_npars md) (#|kc| + q)) idx
+      (mvp_base_in D (mvp_bkeys T) k' + ind'.(inductive_ind)))
+  | None => None
+  end.
+
+(** Run 63: the copy field of a new key of the table is the generic copy
+    field with the born override (same reduct condition as
+    [mvp_copy_field_K_g]). *)
+Lemma mvp_copy_field_b_gb C cmd k kc Tc q tc
+  (hnew : existsb (fun k0 => k == k0) keys = false)
+  (hred : mvp_classify C (abstract_instance cmd.(ind_universes)) cmd.(ind_npars) (mvp_icounts cmd) q tc = mk_fixed ->
+     mvp_born_red D target k q tc = mvp_beta_or_b target mvp_ssw (subst (List.rev k.2) q (subst_instance k.1.2 tc))) :
+  mvp_copy_field_b D target md ik keys T C cmd k kc Tc q tc =
+  mvp_copy_field_gb target md kc (mvp_base_in D (mvp_bkeys T) k) (mvp_view_ccK D md (mvp_bkeys T))
+    (mvp_born_fb C cmd k kc Tc) C cmd k q tc.
+Proof.
+  rewrite /mvp_copy_field_b /mvp_copy_field_gb /mvp_born_fb.
+  destruct (mvp_born_at _ _ _ _ _ _ _ _ _ _ _) as [[[[T' ind'] k'] idx]|]; [reflexivity|].
+  rewrite hnew. exact (mvp_copy_field_K_g C cmd k kc q tc hred).
+Qed.
+
 End BornTyping.
