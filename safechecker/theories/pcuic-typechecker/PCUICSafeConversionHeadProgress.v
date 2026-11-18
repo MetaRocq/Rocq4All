@@ -425,15 +425,13 @@ Proof.
  destruct (le_dec md.(ind_npars) #|cargs|) as [hle'|no]; [|contradiction].
  destruct (le_dec md.(ind_npars) #|args|) as [hla'|no]; [discriminate|contradiction].
 Qed.
-Lemma upI_value_upI_progress Γ i u0 u1 u2 cargs0 cargs1 t md id cv
+Lemma upI_value_upI_progress Γ i u0 u1' u1 u2 cargs0 cargs1 t md id cv
  (declared : declared_inductive Σ i md id) (hv : ind_cov i md id = Some cv) :
- upI_value_step (Σ := Σ) Γ i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t) <> None.
+ upI_value_step (Σ := Σ) Γ i u1 u2 cargs1 (tUpI i u0 u1' cargs0 t) <> None.
 Proof.
  cbn [upI_value_step].
  destruct (eq_dec i i) as [family|no]; [|contradiction].
  rewrite (Classes.uip family eq_refl). cbn.
- destruct (eq_dec u1 u1) as [same|no]; [|contradiction].
- rewrite (Classes.uip same eq_refl). cbn.
  eapply option_pair_check_progress; [exact (head_declared_inductive_lookup wfΣ _ _ _ declared)|intro lookup].
  eapply option_check_progress; [exact hv|intro hv']. discriminate.
 Qed.

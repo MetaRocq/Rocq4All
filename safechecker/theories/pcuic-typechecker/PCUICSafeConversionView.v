@@ -2212,8 +2212,9 @@ Proof.
 Defined.
 
 (** The steps of a covariant coercion over a constructor or over another
-    coercion ([dn_upI_construct], [dn_upI_upI]; TO_REVIEW notes 180 and
-    201.20). They are read off the syntax of the body. *)
+    coercion ([dn_upI_construct], [dn_upI_upI]; TO_REVIEW notes 180, 201.20
+    and 201.26). They are read off the syntax of the body; two coercions
+    compose whatever their middle instances. *)
 Definition upI_value_step Γ i u u' args (b : term) :
     option ({ r : term & normal_derivation Σ (nj_step Γ (tUpI i u u' args b) r) }).
 Proof.
@@ -2231,10 +2232,9 @@ Proof.
     refine (Some (existT _ _ (dn_upI_construct Σ Γ i k u u0 u' args cargs md id cd cv _ hcov hle hla))).
     apply declared_constructor_from_gen. now apply lookup_constructor_declared_gen.
   - destruct (eq_dec j i) as [family|]; [|exact None]. subst j.
-    destruct (eq_dec u1 u) as [same|]; [|exact None]. subst u1.
     destruct (lookup_inductive Σ i) as [[md id]|] eqn:lookup; [|exact None].
     destruct (ind_cov i md id) as [cv|] eqn:hv; [|exact None].
-    refine (Some (existT _ _ (dn_upI_upI Σ Γ i u0 u u' cargs0 args t md id cv _ hv))).
+    refine (Some (existT _ _ (dn_upI_upI Σ Γ i u0 u1 u u' cargs0 args t md id cv _ hv))).
     apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
