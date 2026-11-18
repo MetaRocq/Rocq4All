@@ -411,22 +411,22 @@ Lemma relevant_check_progress {X : Type} (r : relevance)
  (match r as result return r = result -> option X with
   | Relevant => yes | Irrelevant => no end) eq_refl <> None.
 Proof. destruct r; [apply progress|discriminate checked]. Qed.
-Lemma upI_value_construct_progress Γ i k u u' args cargs md id cd cv
+Lemma upI_value_construct_progress Γ i k u u0 u' args cargs md id cd cv
  (declared : declared_constructor Σ (i,k) md id cd)
- (hcov : ind_cov i md id = Some cv) (hle : md.(ind_npars) <= #|cargs|) :
- upI_value_step (Σ := Σ) Γ i u u' args (tConstruct i k u cargs) <> None.
+ (hcov : ind_cov i md id = Some cv) (hle : md.(ind_npars) <= #|cargs|)
+ (hla : md.(ind_npars) <= #|args|) :
+ upI_value_step (Σ := Σ) Γ i u u' args (tConstruct i k u0 cargs) <> None.
 Proof.
  cbn [upI_value_step].
  destruct (eq_dec i i) as [family|no]; [|contradiction].
  rewrite (Classes.uip family eq_refl). cbn.
- destruct (eq_dec u u) as [same|no]; [|contradiction].
- rewrite (Classes.uip same eq_refl). cbn.
  eapply option_triple_check_progress; [exact (head_declared_constructor_lookup _ _ _ _ _ declared)|intro lookup].
  eapply option_check_progress; [exact hcov|intro hcov'].
- destruct (le_dec md.(ind_npars) #|cargs|) as [hle'|no]; [discriminate|contradiction].
+ destruct (le_dec md.(ind_npars) #|cargs|) as [hle'|no]; [|contradiction].
+ destruct (le_dec md.(ind_npars) #|args|) as [hla'|no]; [discriminate|contradiction].
 Qed.
 Lemma upI_value_upI_progress Γ i u0 u1 u2 cargs0 cargs1 t md id cv
- (declared : declared_inductive Σ i md id) (hv : ind_var i md id = Some cv) :
+ (declared : declared_inductive Σ i md id) (hv : ind_cov i md id = Some cv) :
  upI_value_step (Σ := Σ) Γ i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t) <> None.
 Proof.
  cbn [upI_value_step].
