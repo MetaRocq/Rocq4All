@@ -151,6 +151,7 @@ Context
        mvp_args_capb_mt ue rest tg md mt (mvp_key_caps rest kn tg md k) k cmd = true))
   (kx_ccl : mvp_caps_closedb rest kn tg md = true)
   (kx_real : forall k cmd b J Bs cs Is, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+     mvp_icontainer cmd = true -> #|k.2| = ind_npars cmd ->
      nth_error (mvp_copy_indices rest kn tg md k cmd) b = Some J -> #|Bs| = np -> pars_fit gt mt w Bs ->
      #|cs| = #|mvp_key_caps rest kn tg md k| ->
      (forall p B, nth_error (map nb_type (mvp_key_caps rest kn tg md k)) p = Some B -> nth p cs ∅ ∈ interp gt w junk B) ->
@@ -763,7 +764,7 @@ Proof.
     have := nth_error_Some_length hb. destruct (Nat.ltb_spec b #|ind_bodies cdecl|); [|lia]. cbn. intros _. f_equal. rewrite /J. lia. }
   have utl : #|([] : Instance.t)| = #|abstract_instance (ind_universes mt)| by rewrite eu.
   pose (Is := map (interp g' w Es) (map (nested_map_names (mvp_rename kn tg)) I)).
-  pose proof (e4 := kx_real _ _ b J Bs cs Is hin hcmd hnth hl fit csl csfit).
+  pose proof (e4 := kx_real _ _ b J Bs cs Is hin hcmd hic hlen hnth hl fit csl csfit).
   have hok := rm_ok _ _ modeled.
   assert (e3u : forall ind l, g_ind gt ind ui w l ≡ g_ind gt ind ui v l).
   { intros ind l. destruct hok as [_ [hi _]]. apply (hi ind ui ui w v l). split; [reflexivity|]. intros i.
@@ -1888,6 +1889,206 @@ Qed.
 End TBody.
 
 End TContainerG.
+
+(** ** Run 71: the old instance ([mt := mvp_compile rest kn tg md]).
+    Its hypotheses ([copy], [keys_consistent], [keys_levels], [blk],
+    [certs], [caps_copies]) give the block equations, the per-key facts
+    and the per-copy realization [kx_real] of Section [TContainerG]. *)
+Section TCompileInst.
+Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab} {hxf : NestedMvpIContainer.mvp_hxf}.
+Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
+  (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (g0 : genv) (hg0 : genv_ok g0) (gt : genv) (hgt : genv_ok gt)
+  (caps : nat -> nat).
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hpxs : NestedMvpIContainer.mvp_px_sound hxf}.
+Let mt := mvp_compile rest kn tg md.
+Let Σt := mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro.
+Let Σr := mk_global_env univs rest retro.
+Let g' := tau_target_genv_at gt tg mt caps.
+Context (tgof : genv_target_of tg g0 gt) (modeled : realized_env_model Σt gt)
+  (wfr : wf Σr) (modeled0 : realized_env_model Σr g0)
+  (ne : kn <> tg) (ftg : fresh_global tg rest)
+  (sht : iblock_shape mt xpredT)
+  (mono : md.(ind_universes) = Monomorphic_ctx)
+  (copy : mvp_copy_capb rest kn tg md = true)
+  (keys_consistent : forall k cmd, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+     consistent_instance_ext (mk_global_env univs rest retro, md.(ind_universes)) cmd.(ind_universes) k.1.2)
+  (keys_levels : forall k cmd, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+     LevelSet.Subset (mvp_levels md cmd) (global_levels univs))
+  φ v (valid : satisfies v (global_ext_constraints (Σt, φ)))
+  (blk : tau_block_okb tg mt = true).
+Let w := subst_instance_valuation [] v.
+Let np := #|md.(ind_params)|.
+Context (certs : forall k cmd, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+    tau_icopies_certb tg mt k.1.1 cmd xpredT k.1.2 (mvp_copy_indices rest kn tg md k cmd)
+      #|mvp_key_caps rest kn tg md k| k.2 (map nb_type (mvp_key_caps rest kn tg md k)) (mvp_beta_xokw (mvp_key_ue rest kn k cmd tg md) rest) (mvp_nokdb rest tg md) = true)
+  (caps_copies : forall k cmd b j, In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+    nth_error (mvp_copy_indices rest kn tg md k cmd) b = Some j -> caps j = #|mvp_key_caps rest kn tg md k|).
+
+Lemma tau_compile_mt_copy k cmd b bc : In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+  nth_error cmd.(ind_bodies) b = Some bc -> bc.(ind_indices) = [] ->
+  ∑ B, nth_error mt.(ind_bodies) (#|md.(ind_bodies)| + (mvp_base rest kn tg md k + b)) = Some B ×
+    List.rev B.(ind_indices) = map nested_binder_decl (mvp_key_caps rest kn tg md k).
+Proof.
+  intros hk hc hb hidx.
+  have hbody := mvp_compile_body (ft:=ft) (hxf:=hxf) rest kn tg md k cmd b bc hk hc hb.
+  eexists; split; [exact hbody|].
+  cbn. rewrite /nested_body_indices /nested_binders_context /NestedMvpCompile.mvp_copy_indices hidx /= app_nil_r List.rev_involutive.
+  reflexivity.
+Qed.
+
+Lemma tau_compile_orig_okb i b' : i < #|md.(ind_bodies)| -> nth_error mt.(ind_bodies) i = Some b' ->
+  forallb (fun cd => tau_fields_okb tg mt 0 [] (List.rev cd.(cstr_args)) cd.(cstr_indices)) b'.(ind_ctors) = true.
+Proof.
+  intros _ hb. destruct (andb_prop _ _ blk) as [_ hblk].
+  exact (proj1 (forallb_forall _ _) hblk b' (nth_error_In _ _ hb)).
+Qed.
+
+Lemma tau_compile_kx_args k cmd : In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+  sigT (fun ue : option LevelSet.t => mvp_ue_ok ue (global_levels univs) /\
+    mvp_args_capb_mt ue rest tg md mt (mvp_key_caps rest kn tg md k) k cmd = true).
+Proof.
+  intros hin hcmd.
+  destruct (proj1 (mvp_copy_capb_spec rest kn tg md copy) _ _ hin hcmd) as (_ & hargs & _).
+  exists (mvp_key_ue rest kn k cmd tg md). split; [exact (mvp_key_ue_ok rest kn k cmd tg md _ (keys_levels k cmd hin hcmd))|].
+  rewrite /mt mvp_args_capb_mt_eq. exact hargs.
+Qed.
+
+Lemma tau_compile_kx_real k cmd b J Bs cs Is : In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+  mvp_icontainer cmd = true -> #|k.2| = ind_npars cmd ->
+  nth_error (mvp_copy_indices rest kn tg md k cmd) b = Some J -> #|Bs| = np -> pars_fit gt mt w Bs ->
+  #|cs| = #|mvp_key_caps rest kn tg md k| ->
+  (forall p B, nth_error (map nb_type (mvp_key_caps rest kn tg md k)) p = Some B -> nth p cs ∅ ∈ interp gt w junk B) ->
+  tau_img gt tg mt xpredT caps [] v Bs J (cs ++ Is) ≡
+  iblock_original gt k.1.1 b k.1.2 v (map (interp g' w (tau_cap_env gt mt v [] #|mvp_key_caps rest kn tg md k| Bs cs)) k.2) Is.
+Proof.
+  intros hin hcmd hic hlen hnth hl fit csl csfit.
+  have cert := certs _ _ hin hcmd.
+  have capscopies := caps_copies _ _ b J hin hcmd hnth.
+  destruct k as [[C ui] k2]. cbn [fst snd] in *.
+  have hlk : lookup_global rest C = Some (InductiveDecl cmd).
+  { move: hcmd. rewrite /mvp_container /=. destruct (lookup_global rest C) as [[|cd]|]; try discriminate.
+    intros e; injection e as ->; reflexivity. }
+  have hics := proj1 (mvp_icontainer_spec _) hic.
+  have count := ics_count _ hics. have hpar0 := ics_parameters _ hics.
+  have hass : forallb is_assumption (ind_params cmd) by apply/forallb_assumption_spec.
+  have ishc : iblock_shape cmd xpredT := mvp_icontainer_iblock_shape cmd xpredT hic.
+  set (capsk := mvp_key_caps rest kn tg md (C, ui, k2)) in *.
+  destruct (proj1 (mvp_copy_capb_spec rest kn tg md copy) _ _ hin hcmd) as (cu & hargs & _).
+  cbn [fst snd] in hargs, cert, cu.
+  set (ue := mvp_key_ue rest kn (C, ui, k2) cmd tg md) in *.
+  have hlv := keys_levels _ _ hin hcmd.
+  have hueg : mvp_ue_ok ue (global_levels univs) := mvp_key_ue_ok rest kn _ cmd tg md _ hlv.
+  have hue : mvp_ue_ok ue (global_ext_levels (Σt, φ)).
+  { apply mvp_key_ue_ok. intros lv hlv0. apply LevelSet.union_spec. right. exact (hlv lv hlv0). }
+  have htel : mvp_cap_tel_wb ue rest mvp_wx capsk = true := mvp_args_capb_telescope ue rest tg md kn _ _ _ hargs.
+  have capfree := tau_caps_free univs retro rest tg g0 (hup:=hup) wfr modeled0 ftg φ ue hueg capsk htel.
+  have hF2 := tau_key_args_of_capb univs retro rest kn tg md g0 (hup:=hup) (hpxs:=hpxs) wfr modeled0 ftg φ ue hueg capsk (C, ui, k2) cmd hass hargs.
+  cbn [fst snd] in hF2.
+  have nopi : tau_nopib tg mt xpredT = true by destruct (andb_prop _ _ blk).
+  have dt : declared_minductive Σt tg mt by (rewrite /declared_minductive /lookup_env /=; now left).
+  have eu : ind_universes mt = Monomorphic_ctx by (rewrite -mono; reflexivity).
+  have instt : consistent_instance_ext (Σt, φ) mt.(ind_universes) [] by (rewrite eu; reflexivity).
+  have hnpt : ind_npars mt = np := TauSource.tau_target_npars rest kn tg md.
+  have dc : declared_minductive Σt C cmd.
+  { rewrite /declared_minductive /lookup_env /=. right. exact (lookup_global_Some_if_In _ _ _ hlk). }
+  have instc : consistent_instance_ext (Σt, φ) (ind_universes cmd) ui.
+  { have h0 := keys_consistent _ _ hin hcmd. cbn [fst snd] in h0. rewrite mono in h0.
+    have h1 : consistent_instance_ext (Σt, Monomorphic_ctx) (ind_universes cmd) ui.
+    { refine (weakening_env_consistent_instance _ _ _ _ _ _ h0).
+      apply strictly_extends_decls_extends_subrel. split; cbn; try reflexivity.
+      exists [(tg, InductiveDecl mt)]. reflexivity. }
+    exact (consistent_instance_ext_mono_ext Σt φ _ ui h1). }
+  set (m := #|capsk|) in *.
+  have ctl : #|map nb_type capsk| = m by rewrite length_map.
+  have Bsl : #|Bs| = ind_npars mt by rewrite hnpt.
+  pose (Ecap := tau_cap_env gt mt v [] m Bs cs).
+  pose (Ks := map (interp g' w Ecap) k2).
+  have hKs : #|Ks| = ind_npars cmd by rewrite /Ks length_map.
+  assert (fitK : pars_fit gt cmd (subst_instance_valuation ui v) Ks).
+  { exact (tau_key_pars_fit_any Σt wfr eq_refl gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid m _ Bs cs
+      ctl csl Bsl fit capfree csfit ue hue ui cu cmd k2 count hF2). }
+  assert (hpen : forall i, i < ind_npars cmd ->
+     penv gt (subst_instance_valuation ui v) cmd Ks i ≡ interp g' w Ecap (nth i (List.rev k2) (tRel 0))).
+  { intros i hi. unfold penv, ptel.
+    have hKl : #|Ks| = #|ind_params cmd| by rewrite hKs count.
+    have hi' : i < #|ind_params cmd| by rewrite count.
+    refine (trans (tenv_assumption_context gt _ cmd.(ind_params) junk Ks (bodies_assumption_context _ hpar0) hKl i hi') _).
+    rewrite /Ks -map_rev.
+    rewrite (nth_indep _ ∅ (interp g' w Ecap (tRel 0))); [rewrite length_map List.length_rev; lia|].
+    rewrite (map_nth (interp g' w Ecap)). reflexivity. }
+  have utl : #|([] : Instance.t)| = #|abstract_instance (ind_universes mt)| by rewrite eu.
+  assert (hXs : forall j bj γ, md.(ind_params) = [] -> nth_error md.(ind_bodies) j = Some bj ->
+     interp g' w γ (mvp_hole_ref tg md 0 j) ∈ interp_sort w bj.(ind_sort)).
+  { intros j bj γ hp hbj.
+    have hbt := mvp_compile_original_body (ft:=ft) (hxf:=hxf) rest kn tg md j bj hbj.
+    assert (hE : forall i, Ecap (m + i) ≡ penv gt w mt Bs i).
+    { intros i. unfold Ecap, tau_cap_env. destruct (Nat.ltb_spec (m + i) m); [lia|].
+      replace (m + i - m) with i by lia. reflexivity. }
+    have hs := tau_direct_small Σt wfr eq_refl gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid Bs Bsl fit
+      Ecap m j _ hE hbt.
+    cbn [ind_sort nested_declaration_body mvp_original_body] in hs.
+    move: hs. rewrite hnpt /np hp /mvp_hole_ref hp /mvp_instance eu mono. cbn. exact (fun x => x). }
+  assert (hXP : forall n j bj γ, (forall i, γ (n + i) ≡ penv gt w mt Bs i) -> nth_error md.(ind_bodies) j = Some bj ->
+     interp g' w γ (mvp_hole_ref tg md n j) ∈ interp_sort w bj.(ind_sort)).
+  { intros n j bj γ hE hbj.
+    have hbt := mvp_compile_original_body (ft:=ft) (hxf:=hxf) rest kn tg md j bj hbj.
+    have hs := tau_direct_small Σt wfr eq_refl gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid Bs Bsl fit
+      γ n j _ hE hbt.
+    cbn [ind_sort nested_declaration_body mvp_original_body] in hs.
+    have e : tInd (mkInd tg j) (abstract_instance mt.(ind_universes)) (container_args (ind_npars mt) n) = mvp_hole_ref tg md n j.
+    { rw /mvp_hole_ref (TauSource.tau_target_npars rest kn tg md). reflexivity. }
+    rewrite -e. exact hs. }
+  assert (hPs : forall γ, forallb is_assumption md.(ind_params) -> forallb (fun d => closedu 0 d.(decl_type)) md.(ind_params) ->
+     (forall i, γ i ≡ penv gt w mt Bs i) -> sat_ctx gt v γ md.(ind_params)).
+  { intros γ ha hcu hγp.
+    have emt : mt.(ind_params) = md.(ind_params).
+    { rewrite /mt. cbn [mvp_compile nested_declaration_block ind_params]. exact (tau_params_context md ha). }
+    assert (hts : tsat gt w (List.rev md.(ind_params)) junk Bs).
+    { pose proof fit as fit0. destruct fit0 as [_ fit1]. rewrite firstn_all2 in fit1; [lia|]. unfold ptel in fit1. rewrite emt in fit1. exact fit1. }
+    have hall : Forall (fun d => d.(decl_body) = None /\ closedu 0 d.(decl_type)) md.(ind_params).
+    { apply Forall_forall. intros d hd. split; [|exact (proj1 (forallb_forall _ _) hcu d hd)].
+      have := proj1 (forallb_forall _ _) ha d hd. rewrite /is_assumption. by destruct (decl_body d). }
+    refine (tau_tsat_sat_ctx_g gt hgt [] v _ γ Bs hall hts _).
+    intros i. refine (trans (hγp i) _). unfold penv, ptel. rewrite emt. reflexivity. }
+  pose proof (tb := tau_icopies_corr gt hgt tg mt caps nopi sht C cmd xpredT v ui [] cu utl _ m k2 _ Ks Bs cs
+    hlen ctl csl Bsl capfree csfit hpen
+    (mvp_beta_xokw ue rest) (fun D X γ x A hD h => tau_xokw_mem univs retro rest kn tg md g0 gt caps (hup:=hup) modeled wfr modeled0 ftg φ v valid ue hueg [] D X γ x A hD h) (mvp_nokdb rest tg md) (tau_nok_sound univs retro rest kn tg md g0 hg0 gt caps tgof modeled wfr modeled0 ftg φ v valid hXs (penv gt w mt Bs) hXP hPs) blk cert).
+  have cc : forall b' j', nth_error (mvp_copy_indices rest kn tg md (C, ui, k2) cmd) b' = Some j' -> caps j' = m.
+  { intros b' j' h. exact (caps_copies _ cmd b' j' hin hcmd h). }
+  exact (tau_copy_realization Σt gt modeled wfr eq_refl C cmd xpredT ishc dc tg mt xpredT sht dt φ v valid ui instc
+    [] instt caps nopi _ m Ks Bs cs cc csl hKs fitK Bsl fit b J Is tb hnth).
+Qed.
+
+Lemma tau_compile_kx_cu k cmd : In k (mvp_keys rest kn tg md) -> mvp_container rest k = Some cmd ->
+  closedu_instance 0 k.1.2 = true.
+Proof. intros hin hcmd. exact (proj1 (proj1 (mvp_copy_capb_spec rest kn tg md copy) _ _ hin hcmd)). Qed.
+
+Lemma tau_compile_kx_ccl : mvp_caps_closedb rest kn tg md = true.
+Proof. exact (proj2 (proj2 (mvp_copy_capb_spec rest kn tg md copy))). Qed.
+
+Context (deps : mvp_deps_capb rest kn tg md) (fok : mvp_fields_okb rest kn tg md) (bnd : mvp_bounded_okb kn md)
+  (capsok : mvp_caps_okb rest kn tg md) (idx : mvp_indices_okb kn tg md)
+  (hpa : forallb is_assumption md.(ind_params)) (hnp : md.(ind_npars) = np).
+Let gs := nested_tau_step_at g0 gt kn tg mt caps #|md.(ind_bodies)|.
+
+(** The generic [tau_ind_sem_transfer] at the old instance gives the old
+    statement (sanity check of the instantiation). *)
+Lemma tau_compile_ind_sem_transfer i b (hb : nth_error md.(ind_bodies) i = Some b) Bs (hl : #|Bs| = np)
+  (fit : pars_fit gt mt w Bs) Is : Sort.is_propositional b.(ind_sort) = false -> caps i = 0 ->
+  tau_img gt tg mt xpredT caps [] v Bs i Is ≡ ind_sem gs md b [] v (Bs ++ Is).
+Proof.
+  have hpars : mt.(ind_params) = nested_binders_context (mvp_params md) by reflexivity.
+  have nopi : tau_nopib tg mt xpredT = true by destruct (andb_prop _ _ blk).
+  exact (tau_ind_sem_transfer univs retro rest kn tg md g0 gt hgt caps mt hpars
+    (TauSource.tau_target_npars rest kn tg md) eq_refl (mvp_compile_original_body rest kn tg md) tau_compile_mt_copy
+    tgof modeled wfr modeled0 ftg sht mono φ v valid nopi tau_compile_orig_okb
+    tau_compile_kx_cu tau_compile_kx_args tau_compile_kx_ccl tau_compile_kx_real
+    deps fok bnd capsok idx hpa hnp i b hb Bs hl fit Is).
+Qed.
+
+End TCompileInst.
+
 
 End TauSourceG.
 End ModelNestedTauSourceG.
