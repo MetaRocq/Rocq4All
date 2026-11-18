@@ -24009,3 +24009,236 @@ CaseProgress, HeadProgress, HeadComparison, AttemptTotal,
 `TemplateConversionDeltaHeightSoundness.v:248` (201.15, callers of the
 restated inversion). No root was reached, so no root hypothesis list
 changed in a compiled file. Open: 201.13, 201.16.
+
+### 201.18 Decision A on note 201.13, and why it is not applied (open)
+
+Decision (coordinator, 2026-11-18): take the first repair of note 201.13.
+`dn_upI_construct` fires on `tUpI i u u' args (tConstruct i k u0 cargs)`
+for any `u0` (the reduct keeps `u'`, its parameters come from the walk at
+`u`), and `dn_upI_upI` composes `tUpI i u1 u2 _ (tUpI i u0 u1' _ t)` with
+any middle instance; the conversion rules and the typing rules keep their
+text, and soundness is proved from the existing rules. The decision asks
+to stop if determinism fails. It does, for the constructor rule: this is
+the design sub-note, and NO RULE WAS EDITED.
+
+Old texts (`PCUICDeepNormal.v`; the certified twins of
+`PCUICNormalCertificate.v` add the typings of the source and of the
+reduct at a common type `T` as their first two premises):
+
+    | dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl cv :
+        declared_constructor Σ (i, k) mdecl idecl cdecl ->
+        ind_cov i mdecl idecl = Some cv ->
+        mdecl.(ind_npars) <= #|cargs| ->
+        normal_derivation (nj_step Γ (tUpI i u u' args (tConstruct i k u cargs))
+          (tConstruct i k u'
+            (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
+             ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
+                  (skipn mdecl.(ind_npars) cargs))))
+    | dn_upI_upI Γ i u0 u1 u2 cargs0 cargs1 t mdecl idecl cv :
+        declared_inductive Σ i mdecl idecl ->
+        ind_var i mdecl idecl = Some cv ->
+        normal_derivation (nj_step Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t))
+          (tUpI i u0 u2 cargs0 t))
+
+New texts that the decision describes (not applied):
+
+    | dn_upI_construct Γ i k u u0 u' args cargs mdecl idecl cdecl cv :
+        (same three premises) ->
+        normal_derivation (nj_step Γ (tUpI i u u' args (tConstruct i k u0 cargs))
+          (tConstruct i k u'
+            (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) args)
+             ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) args)
+                  (skipn mdecl.(ind_npars) cargs))))
+    | dn_upI_upI Γ i u0 u1 u1' u2 cargs0 cargs1 t mdecl idecl cv :
+        (same two premises) ->
+        normal_derivation (nj_step Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1' cargs0 t))
+          (tUpI i u0 u2 cargs0 t))
+
+The parameters of the constructor reduct are the NODE's
+(`firstn npars args`), not the constructor's: this is forced by the
+soundness route, see below.
+
+Soundness of the widened constructor rule (from existing rules, fine).
+From `typing Σ Γ (tUpI i u u' args (tConstruct i k u0 cargs)) T`,
+`inversion_tUpI` types the body at `tInd i u args`; `ctor_node_align`
+(with `pars' := firstn n args`) converts the body to
+`tConstruct i k u (firstn n args ++ skipn n cargs)` at that type;
+`upI_step_comparison_sound` (the congruence that `dn_step_upI` uses,
+which is `conv_UpI` with reflexive instances and arguments) lifts this
+under the node at `T`; `construct_push_typed_up` types the reduct at `T`
+and `conv_upI_construct` concludes. `ctor_node_align` returns the node's
+parameters and nothing else: `conv_Construct` compares the parameters up
+to conversion and `conv_Construct_irr` does not compare them.
+
+Determinism of steps: unaffected (one rule per redex, the reduct is a
+function of the redex and the declarations).
+
+Erasure determinism: FAILS. `erase_step`
+(`PCUICErasureSimulation.v:672`) proves that every step either keeps the
+masked erasure (`cm Σ t = cm Σ t'`) or is an erased step, and
+`stuck_peel` / `upI_construct_keeps`
+(`PCUICErasureNormalDeterminism.v:989, 3174`) rely on it. For the old rule
+the first answer holds because `ea` drops the node, `erase_up_tel` and
+`erase_ctor_up_fields` drop the lifts, and the reduct's arguments erase to
+`map ea cargs`. With the node's parameters the reduct erases to
+`map ea (firstn n args) ++ map ea (skipn n cargs)`. Concrete terms: block
+`I@{l} (A : Type@{l})`, one constructor `c : I A`, `ind_cov I = Some _`;
+levels `a`, `b`, `d` with `a <= b`, `b <= a`, `b <= d`; `Y : Type@{a}` a
+variable. `tConstruct I 0 [a] [Y] : tInd I [a] [Y]`, and by `conv_Ind`
+and `type_Conv` also at `tInd I [b] [(fun x => x) Y]`. The redex
+`tUpI I [b] [d] [(fun x => x) Y] (tConstruct I 0 [a] [Y])` has masked
+erasure `tConstruct I 0 [] [Y]`; the widened reduct has masked erasure
+`tConstruct I 0 [] [(fun x => x) Y]`. The two differ and the step is no
+erased step. The same happens at `u0 = u` (the old redex shape), so the
+widened rule cannot agree with the old one there unless it tests the
+instances syntactically.
+
+The variants I checked, each with the place it breaks:
+
+- keep the constructor's parameters and the walk at `u` (the old reduct
+  text, only the redex pattern widened): erasure is kept, and it is sound
+  when the two instances are `eq_universe` at every position
+  (`conv_Construct` with reflexive arguments), which typing gives at a
+  block with `ind_var = None`. At a movable block the reduct can be
+  ILL TYPED: `I` as above with `l` Irrelevant, `a < b`, `X : Type@{a}`;
+  `tConstruct I 0 [a] [X]` is typed at `tInd I [b] [tUp a b X]`
+  (`type_Raise`, `conv_up_Ind`), the node is
+  `tUpI I [b] [d] [tUp a b X] (tConstruct I 0 [a] [X])`, and the reduct's
+  parameter is the lift from `b` to `d` of `X`, which is not typed
+  (`X` has no type `Type@{b}`).
+- keep the constructor's parameters and walk at the constructor's own
+  instance `u0` (reduct of the old rule for `tUpI i u0 u' _ _`): erasure
+  is kept and the reduct is plausibly typed, but its conversion to the
+  redex is not derivable from the present rules. With a recursive field
+  `r : I@{a} X` (a variable), the fields to relate are
+  `tUpI I [b] [d] [tUp a b X] r` and `tUpI I [a] [d] [X] r`; only
+  `conv_UpI` relates two coercions, and it asks the arguments to convert
+  along the telescope at `[b]`, where `X` is not typed. This would need
+  a conversion rule change.
+- the node's parameters (the decision): sound, erasure not kept, above.
+
+So the decision as worded needs one more choice, and each candidate is
+outside what I may change alone:
+
+1. change `cov_mask` so that a constructor of a block with `ind_cov`
+   also loses its parameters (replaced by a closed dummy so lengths and
+   `iota_red` are kept), as the mask already drops the instance there and
+   the parameters and indices of a masked match. `conv_Construct_irr`
+   does not compare parameters, so the comparison of masked normal forms
+   should stay sound, but this changes what every normal form comparison
+   reads at such a block (`PCUICErasureSimulation.v`,
+   `PCUICErasureNormalDeterminism.v`, `PCUICErasureDeterminism.v`, the
+   certified comparison); not attempted;
+2. give `erase_step_property` a third answer for this step (parameters
+   change up to conversion); the consumers (`erasure_step_agreement`,
+   `stuck_peel`, `step_keeps`) are stated with equalities of erasures and
+   would all change;
+3. the `eq_universe` test of note 201.13 (reduct text unchanged, sound
+   by `conv_Construct`), which leaves the movable case of 201.13 open.
+
+The composition rule alone looks repairable: its reduct `tUpI i u0 u2
+cargs0 t` has the erasure of the redex, and soundness would go through
+`conv_UpI` on the inner node (same arguments, same body, target instances
+equal at the compared positions by the chain between `tInd i u1' _` and
+`tInd i u1 _`), then `conv_upI_upI`. It needs a generalization of
+`upI_upI_typed_up` (`PCUICUpInjectivityIrrPush.v:106`) to a middle
+instance that only agrees up to the chain, which I did not prove, and
+widening it alone does not make `DeepNormalizationIn` hold in the
+environments of note 201.13. Not applied.
+
+State: note 201.13 stays open. pcuic is unchanged and green. Nothing
+below depends on this note except the last difficulty of note 201.15.
+
+### 201.19 Decision B on note 201.16: repairs (a) and (b) both fail on a concrete term (open)
+
+Decision (coordinator, 2026-11-18): take repair (a) of note 201.16
+(count `dn_upI_refl` as 1 in `certified_derivation_size`, add a third
+answer, the push, to `template_frame_steps`, repair
+`template_case_frame_steps` and its consumers); if (a) fails on a concrete
+term try (b); stop only if both fail. Both fail, on the same family of
+terms, so NOTHING WAS EDITED in `TemplateConversionHeadRanks.v` or in
+`PCUICCertifiedComparisonOrder.v`.
+
+What the two repairs must still deliver. The consumers do not read the
+frame lemma, they read its corollary (`TemplateConversionHeadRanks.v:642`)
+
+    Corollary template_case_scrutinee_smaller (wfΣ : wf Σ) {Γ ci p c brs md id}
+      (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
+      (parent : template_head_task Γ (tCase ci p c brs)) :
+      ∑ inner : template_head_task Γ c, template_task_lt (task_head Γ c inner) (task_head Γ (tCase ci p c brs) parent).
+
+(and the wrapped twin). Under (a) the conclusion keeps its text, so the
+proof must BUILD a head task of the scrutinee `c` (a certified reduction
+to a certified weak head normal form) from the parent's. Under (b) it
+builds a head task of the body of `c` below its coercions.
+
+Counterexample to (a). Take a block `i` with `ind_cov i = Some _`,
+`ind_var i = None` and a relevant sort (such blocks exist: `ctor_cov`
+admits a field whose erased type is a sort, `ctor_movable` rejects it;
+note 184), a variable `z`, and
+
+    c := tUpI i u1 u2 a1 (tUpI i u0 u1 a0 z)
+
+with three distinct instances, in a typed match `tCase ci p c brs` on
+`i`. The parent task exists: `C.dn_upI_case` twice, then the match on `z`
+is a weak head neutral (`C.dn_whne_case`). The scrutinee has NO head
+task: `dn_step_upI`, `dn_upI_refl` and `dn_whnf_upI` ask
+`upI_stuck_body = true`, `dn_upI_construct` asks a constructor,
+`dn_upI_upI` asks `ind_var = Some _`, and a coercion is no weak head
+neutral. This is the stuck term that notes 183 and 184 (ruled) accept.
+So `template_head_task Γ c` is empty and the corollary is false whatever
+the weight of `dn_upI_refl`.
+
+Counterexample to (b). The body below the coercions of `c` above is `z`,
+which is fine, but the body can step to such a coercion:
+
+    c := tApp .. (tLambda .. (tUpI i u1 u2 a1 (tUpI i u0 u1 a0 (tRel 0)))) z
+
+The match `tCase ci p c brs` has a head task (beta in the scrutinee by
+`C.dn_step_case`, two pushes, then a neutral match). The body of `c` is
+`c` itself (no coercion on top), and it has no head task: after the beta
+step it is the stuck term. So the restated conclusion of (b) is false
+too. The measure that note 201.16 counts by hand (the double count of
+the certificate after `dn_upI_refl`) is a second, independent defect of
+(b), and (a)'s weight repairs only that one.
+
+Both counterexamples are typed terms, and `DeepNormalizationIn Σ` is
+false in their environment (the stuck term is typed and has no deep
+normal form). The head rank lemmas do not assume normalization or
+typing: they are statements about certified derivations alone, and that
+is why they fail.
+
+Repairs that remain, none taken (each changes more statements than the
+decision covers, the last one is a rule change):
+
+1. (a) with two more hypotheses on the two corollaries: the typing of the
+   match and `DeepNormalizationIn Σ` (already a `Context` of the
+   consumers, no new assumption). Then a typed coercion over a coercion
+   at a block with `ind_var = None` is contradictory, and the head task
+   of the scrutinee can be built by lifting the frame reduction under
+   the node: `dn_step_upI` while the body is no constructor and no
+   coercion, `C.dn_upI_upI` or `C.dn_upI_construct` when it becomes one
+   (their typing premises come from subject reduction and from
+   `upI_upI_typed_up`, `construct_push_typed_up`, hence `hInj` and
+   `UpInjectivity`), `C.dn_upI_refl` (weight 1) or `C.dn_whnf_upI` at the
+   end. My count of the sizes (not machine checked): a step under the
+   node costs `S (csize inner)`, as `size_step_case` does under the
+   match, the push pays for the final coercion rule, and the weight 1 of
+   `dn_upI_refl` removes the double count. The statement of
+   `template_frame_steps` and of `template_forced_reduction` must then
+   carry typing through the frame, which the projection, lift,
+   application, fixpoint and quotient frames (same file) do not have
+   today. The body may also be a constructor at another instance, where
+   note 201.13 (open, 201.18) leaves the coercion stuck: the same
+   contradiction with normalization applies, but only as long as that
+   gap is not repaired differently.
+2. (b) with the same two hypotheses; it has the same construction to do
+   after the first step of the body that produces a coercion, so it is
+   not simpler than 1.
+3. A composition rule for coercions at blocks with `ind_var = None`
+   (reverses the ruled notes 183.3 and 184): a reduction rule change.
+
+Consequences, unchanged from note 201.17: `TemplateConversionHeadRanks.v`
+does not compile (line 628), the four split files import it, so note
+201.5 was not started; the callers of the restated inversions of note
+201.15 are not repaired. No root was reached.
