@@ -13,7 +13,7 @@ Section CompleteViews.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
  (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
- (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+ (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 
 Definition certified_view_comparison : typed_view_comparator (Σ := Σ) :=
  total_comparator_of_attempt (try_isconv_term_view_congruence wfΣ hInj hHeads hNorm hComparison)
@@ -24,23 +24,23 @@ Definition certified_view_comparison : typed_view_comparator (Σ := Σ) :=
 Definition isconv_term_or_refute {Γ t u A s}
     (hl : ∥ typing Σ Γ t A ∥) (hr : ∥ typing Σ Γ u A ∥)
     (hAs : ∥ typing Σ Γ A (tSort s) ∥) :=
-  isconv_or_refute wfΣ hInj hHeads hNorm hComparison certified_view_comparison hl hr hAs.
+  isconv_or_refute wfΣ hInj hHeads hNorm hComparison hUp certified_view_comparison hl hr hAs.
 Definition isconv_view_well_founded :=
-  isconv_view_well_founded_using wfΣ hInj hHeads hNorm hComparison certified_view_comparison.
+  isconv_view_well_founded_using wfΣ hInj hHeads hNorm hComparison hUp certified_view_comparison.
 Definition guarded_case_head_step :=
-  guarded_case_head_step_using wfΣ hInj hNorm hComparison (complete_view_attempt isconv_view_well_founded).
+  guarded_case_head_step_using wfΣ hInj hNorm hComparison hUp (complete_view_attempt isconv_view_well_founded).
 Definition guarded_head_step :=
-  guarded_head_step_using wfΣ hInj hHeads hNorm hComparison (complete_view_attempt isconv_view_well_founded).
+  guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp (complete_view_attempt isconv_view_well_founded).
 Definition guarded_neutral_head_typed {Γ A} t (typed : ∥ typing Σ Γ t A ∥) :=
-  guarded_neutral_head_typed_using wfΣ hInj hHeads hNorm hComparison (complete_view_attempt isconv_view_well_founded) t typed.
-Definition isconv_view_retained := isconv_view_retained_using wfΣ hInj hHeads hNorm hComparison certified_view_comparison.
+  guarded_neutral_head_typed_using wfΣ hInj hHeads hNorm hComparison hUp (complete_view_attempt isconv_view_well_founded) t typed.
+Definition isconv_view_retained := isconv_view_retained_using wfΣ hInj hHeads hNorm hComparison hUp certified_view_comparison.
 Definition isconv_term_view {Γ t u A s}
     (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
     (hAs : ∥ typing Σ Γ A (tSort s) ∥) :=
-  isconv_term_view_using wfΣ hInj hHeads hNorm hComparison certified_view_comparison ht hu hAs.
+  isconv_term_view_using wfΣ hInj hHeads hNorm hComparison hUp certified_view_comparison ht hu hAs.
 Definition isconv_template_view {Γ A v w}
     (left : typed_translation (Σ := Σ) Γ A v) (right : typed_translation (Σ := Σ) Γ A w) :=
-  isconv_template_view_using wfΣ hInj hHeads hNorm hComparison certified_view_comparison left right.
+  isconv_template_view_using wfΣ hInj hHeads hNorm hComparison hUp certified_view_comparison left right.
 
 (** Reflexive inputs conclude before reduction. *)
 Theorem isconv_term_view_reflexive {Γ t A s}

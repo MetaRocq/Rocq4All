@@ -14,7 +14,7 @@ From Stdlib Require Import Arith.Peano_dec Lia.
 Section StepProgress.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
  (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
- (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+ (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 Lemma guard_position_under_application Γ na sa sb A B f a q
  (position : retained_guard_position (Σ := Σ) Γ f q) :
  retained_guard_position (Σ := Σ) Γ (tApp na sa sb A B f a) q.
@@ -36,7 +36,7 @@ Lemma singleton_step_progress (guards : typed_view_attempt (Σ := Σ))
  (step : TypingCertificates.whred1 Σ Γ (tCase ci p c brs) v)
  (data : TypingCertificates.irrelevant_case_data Σ Γ ci p c brs)
  (coverage : neutral_guard_queries_total guards Γ (tCase ci p c brs)) :
- guarded_case_head_step_using wfΣ hInj hNorm hComparison guards Γ (tCase ci p c brs) T typed <> None.
+ guarded_case_head_step_using wfΣ hInj hNorm hComparison hUp guards Γ (tCase ci p c brs) T typed <> None.
 Proof.
  unfold guarded_case_head_step_using.
  destruct (singleton_case_dec ci p brs) as [d|] eqn:recognized.
@@ -47,14 +47,14 @@ Proof.
      ∥ convSpec0 typing Σ (singleton_guard_context Γ d)
        (singleton_guard_left d c) (singleton_guard_right d) (tSort p.(psort)) ∥ -> False).
    { intros impossible _. contradiction. }
-   pose proof (singleton_stuck_certificate wfΣ hInj hNorm hComparison d typed no) as [neutral].
+   pose proof (singleton_stuck_certificate wfΣ hInj hNorm hComparison hUp d typed no) as [neutral].
    destruct wfΣ as [w], hNorm as [norm], hInj as [inj].
    exact (PCUICNormalComplete.deep_whnf_nostep w norm inj (TypingCertificates.dn_whnf_ne Σ Γ _ neutral) step). }
  eapply boolean_check_progress; [exact fields|intro field_check].
  destruct (singleton_guard_typing wfΣ d typed) as [[left right] sorted].
  destruct (guards _ _ _ _ _ left right sorted) as [[equal|error no]|] eqn:compared.
  - discriminate.
- - exfalso. pose proof (singleton_stuck_certificate wfΣ hInj hNorm hComparison d typed (fun _ => no)) as [neutral].
+ - exfalso. pose proof (singleton_stuck_certificate wfΣ hInj hNorm hComparison hUp d typed (fun _ => no)) as [neutral].
    destruct wfΣ as [w], hNorm as [norm], hInj as [inj].
    exact (PCUICNormalComplete.deep_whnf_nostep w norm inj (TypingCertificates.dn_whnf_ne Σ Γ _ neutral) step).
  - exfalso. exact (coverage _ _ _ _ (rgp_here Γ ci p c brs) d left right sorted compared).
@@ -118,12 +118,14 @@ Proof.
 Qed.
 Lemma lift_case_step_progress Γ ci p brs t u md id
  (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
+ (noup : upI_at ci.(ci_ind) t = false)
  (step : PCUICDeepNormal.normal_derivation Σ (PCUICDeepNormal.nj_step Γ t u)) :
  lift_eliminator_frame_step Γ (ShallowCase ci p brs) step <> None.
 Proof.
  cbn [lift_eliminator_frame_step].
  eapply option_pair_check_progress; [eapply head_declared_inductive_lookup; [exact wfΣ|exact declared]|intro lookup].
- destruct id as [name indices sort ty typeSort kelim ctors projs rel]. cbn in *. subst rel. discriminate.
+ destruct id as [name indices sort ty typeSort kelim ctors projs rel]. cbn in *. subst rel.
+ eapply boolean_false_check_progress; [exact noup|intro noup']. discriminate.
 Qed.
 Lemma fix_computational_progress Γ t ds idx args narg fn a
  (later : forall u, size u < size t -> computational_head_step_result (Σ := Σ) Γ u)
@@ -376,6 +378,7 @@ Proof.
 Qed.
 Lemma ordinary_body_case Γ ci p c brs md id later
  (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
+ (noup : upI_at ci.(ci_ind) c = false)
  (known : forall lower, later c lower <> None) :
  recursive_computational_head_body (Σ := Σ) Γ (tCase ci p c brs) later <> None.
 Proof.
@@ -435,40 +438,40 @@ Proof.
  (destruct (later _ _) as [[next nstep]|] eqn:computed; [discriminate|exfalso; eapply known; exact computed]).
 Qed.
 Lemma guarded_body_singleton guards Γ t later T typed
- (known : guarded_case_head_step_using wfΣ hInj hNorm hComparison guards Γ t T typed <> None) :
- guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ t later T typed <> None.
+ (known : guarded_case_head_step_using wfΣ hInj hNorm hComparison hUp guards Γ t T typed <> None) :
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ t later T typed <> None.
 Proof.
  unfold guarded_head_search_body_using.
- destruct (guarded_case_head_step_using wfΣ hInj hNorm hComparison guards Γ t T typed); [discriminate|contradiction].
+ destruct (guarded_case_head_step_using wfΣ hInj hNorm hComparison hUp guards Γ t T typed); [discriminate|contradiction].
 Qed.
 Lemma guarded_body_fix guards Γ t later T typed
  (known : guarded_fix_argument_step wfΣ Γ t later T typed <> None) :
- guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ t later T typed <> None.
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ t later T typed <> None.
 Proof.
  unfold guarded_head_search_body_using.
- destruct (guarded_case_head_step_using wfΣ hInj hNorm hComparison guards Γ t T typed); [discriminate|].
+ destruct (guarded_case_head_step_using wfΣ hInj hNorm hComparison hUp guards Γ t T typed); [discriminate|].
  destruct (guarded_fix_argument_step wfΣ Γ t later T typed); [discriminate|contradiction].
 Qed.
 Lemma guarded_body_quot guards Γ t later T typed
  (known : guarded_quot_argument_step wfΣ Γ t later T typed <> None) :
- guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ t later T typed <> None.
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ t later T typed <> None.
 Proof.
  unfold guarded_head_search_body_using.
- destruct (guarded_case_head_step_using wfΣ hInj hNorm hComparison guards Γ t T typed); [discriminate|].
+ destruct (guarded_case_head_step_using wfΣ hInj hNorm hComparison hUp guards Γ t T typed); [discriminate|].
  destruct (guarded_fix_argument_step wfΣ Γ t later T typed); [discriminate|].
  destruct (guarded_quot_argument_step wfΣ Γ t later T typed); [discriminate|contradiction].
 Qed.
 Local Ltac guarded_prefix :=
  unfold guarded_head_search_body_using;
- match goal with |- context [guarded_case_head_step_using ?w ?inj ?norm ?comp ?guards ?g ?t ?a ?typed] =>
-   destruct (guarded_case_head_step_using w inj norm comp guards g t a typed) as [step|]; [discriminate|] end;
+ match goal with |- context [guarded_case_head_step_using ?w ?inj ?norm ?comp ?hup_ ?guards ?g ?t ?a ?typed] =>
+   destruct (guarded_case_head_step_using w inj norm comp hup_ guards g t a typed) as [step|]; [discriminate|] end;
  match goal with |- context [guarded_fix_argument_step ?w ?g ?t ?later ?a ?typed] =>
    destruct (guarded_fix_argument_step w g t later a typed) as [step|]; [discriminate|] end;
  match goal with |- context [guarded_quot_argument_step ?w ?g ?t ?later ?a ?typed] =>
    destruct (guarded_quot_argument_step w g t later a typed) as [step|]; [discriminate|] end.
 Lemma guarded_body_app guards Γ na sa sb A B f a later T typed
  (known : forall lower U typedU, later f lower U typedU <> None) :
- guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ (tApp na sa sb A B f a) later T typed <> None.
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ (tApp na sa sb A B f a) later T typed <> None.
 Proof.
  guarded_prefix. cbv beta iota zeta.
  destruct (later f _ _ _) as [[u [step judgement]]|] eqn:computed; [discriminate|].
@@ -480,8 +483,8 @@ Qed.
 Lemma guarded_body_upA_push guards Γ na sA sB A B na' sA' sB' A' B' s s' f a later T typed
  (hc : arity_concl B' = Some s)
  (known : forall U (typedU : ∥ typing Σ Γ f U ∥),
-   guarded_whnf_head_using wfΣ hInj hHeads hNorm hComparison guards Γ f typedU <> None) :
- guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ
+   guarded_whnf_head_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ f typedU <> None) :
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ
    (tApp na sA sB A B (tUpA (tProd na' sA' sB' A' B') s' f) a) later T typed <> None.
 Proof.
  guarded_prefix. cbv beta iota zeta.
@@ -494,7 +497,7 @@ Proof.
 Qed.
 Lemma guarded_body_upA guards Γ A0 s' f later T typed
  (known : forall lower U typedU, later f lower U typedU <> None) :
- guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ (tUpA A0 s' f) later T typed <> None.
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ (tUpA A0 s' f) later T typed <> None.
 Proof.
  guarded_prefix. cbv beta iota zeta. unfold guarded_upA_search.
  destruct (later f _ _ _) as [[u [step judgement]]|] eqn:computed; [discriminate|].
@@ -502,7 +505,7 @@ Proof.
 Qed.
 Lemma guarded_body_upI guards Γ i u u' args b later T typed
  (known : forall lower U typedU, later b lower U typedU <> None) :
- guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ (tUpI i u u' args b) later T typed <> None.
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ (tUpI i u u' args b) later T typed <> None.
 Proof.
  guarded_prefix. cbv beta iota zeta. unfold guarded_upI_search.
  destruct (later b _ _ _) as [[v [step judgement]]|] eqn:computed; [discriminate|].
@@ -510,7 +513,7 @@ Proof.
 Qed.
 Lemma guarded_body_proj guards Γ pr inst pars s c later T typed
  (known : forall lower U typedU, later c lower U typedU <> None) :
- guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ (tProj pr inst pars s c) later T typed <> None.
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ (tProj pr inst pars s c) later T typed <> None.
 Proof.
  guarded_prefix. cbv beta iota zeta.
  destruct (later c _ _ _) as [[u [step judgement]]|] eqn:computed; [discriminate|].
@@ -519,7 +522,7 @@ Qed.
 Lemma guarded_body_case guards Γ ci p c brs md id later T typed
  (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
  (known : forall lower U typedU, later c lower U typedU <> None) :
- guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ (tCase ci p c brs) later T typed <> None.
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ (tCase ci p c brs) later T typed <> None.
 Proof.
  guarded_prefix. cbv beta iota zeta.
  assert (allowed : head_frame_allows_step (Σ := Σ) (ShallowCase ci p brs) = true).
@@ -538,7 +541,7 @@ Qed.
 Lemma guarded_body_up guards Γ c c' X later T typed (e : normal_sort_eqb Σ c c' = false)
  (shape : match X with tUp _ _ _ => False | _ => True end)
  (known : forall lower U typedU, later X lower U typedU <> None) :
- guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ (tUp c c' X) later T typed <> None.
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ (tUp c c' X) later T typed <> None.
 Proof.
  guarded_prefix. cbv beta iota zeta. decide_sort_check e.
  destruct X; try contradiction; cbv beta iota zeta;
@@ -595,7 +598,7 @@ Lemma head_step_body_progress (guards : typed_view_attempt (Σ := Σ)) Γ t
  T (typed : ∥ typing Σ Γ t T ∥) v (step : TypingCertificates.whred1 Σ Γ t v)
  (coverage : neutral_guard_queries_total guards Γ t)
  (ordinaryNone : recursive_computational_head_body (Σ := Σ) Γ t ordinary = None) :
- guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ t guarded T typed <> None.
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ t guarded T typed <> None.
 Proof.
  unfold TypingCertificates.whred1 in step. depelim step.
  - exfalso. eapply ordinary_body_direct; [apply direct_beta_progress|exact ordinaryNone].
@@ -736,7 +739,7 @@ Lemma head_step_fix_progress Γ t (accessible : Acc (ltof term size) t) :
  @Fix_F term (ltof term size) (computational_head_step_result (Σ := Σ) Γ)
    (recursive_computational_head_body Γ) t accessible = None ->
  @Fix_F term (ltof term size) (guarded_search_result (Σ := Σ) Γ)
-   (guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison guards Γ) t accessible T typed <> None.
+   (guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ) t accessible T typed <> None.
 Proof.
  revert t accessible. fix IH 2. intros t [accessible] guards T typed v step coverage ordinaryNone.
  cbn [Fix_F] in ordinaryNone |- *.
@@ -749,10 +752,10 @@ Local Opaque Acc_intro_generator.
 Theorem guarded_head_step_progress (guards : typed_view_attempt (Σ := Σ)) Γ t T
  (typed : ∥ typing Σ Γ t T ∥) v (step : TypingCertificates.whred1 Σ Γ t v)
  (coverage : neutral_guard_queries_total guards Γ t) :
- guarded_head_step_using wfΣ hInj hHeads hNorm hComparison guards Γ t T typed <> None.
+ guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ t T typed <> None.
 Proof.
  unfold guarded_head_step_using.
- destruct (view_head_step wfΣ hInj hHeads hNorm hComparison t typed) as [result|] eqn:ordinary; [discriminate|].
+ destruct (view_head_step wfΣ hInj hHeads hNorm hComparison hUp t typed) as [result|] eqn:ordinary; [discriminate|].
  unfold view_head_step in ordinary.
  destruct (recursive_computational_head_step (Σ := Σ) Γ t) as [[u reduction]|] eqn:computed; [discriminate ordinary|].
  unfold guarded_head_search_using.
@@ -764,7 +767,7 @@ Qed.
 Theorem guarded_head_failure_whnf (guards : typed_view_attempt (Σ := Σ)) Γ t T s
  (typed : ∥ typing Σ Γ t T ∥) (sorted : ∥ typing Σ Γ T (tSort s) ∥)
  (nonproof : Sort.is_sprop s = false) (coverage : neutral_guard_queries_total guards Γ t)
- (failed : guarded_head_step_using wfΣ hInj hHeads hNorm hComparison guards Γ t T typed = None) :
+ (failed : guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ t T typed = None) :
  ∥ TypingCertificates.whnf Σ Γ t ∥.
 Proof.
  pose proof hNorm as [normalizes]. pose proof typed as [source]. pose proof sorted as [sourceType].
@@ -791,7 +794,7 @@ Lemma boolean_match_property {X : Type} (test : bool)
  P ((if test as actual return test = actual -> X then yes else no) eq_refl).
 Proof. destruct test; [apply known|apply absent]. Qed.
 Lemma guarded_case_empty Γ t T typed :
- guarded_case_head_step_using wfΣ hInj hNorm hComparison empty_guards Γ t T typed = None.
+ guarded_case_head_step_using wfΣ hInj hNorm hComparison hUp empty_guards Γ t T typed = None.
 Proof.
  destruct t; cbn [guarded_case_head_step_using]; try reflexivity.
  destruct (singleton_case_dec _ _ _) as [d|]; [|reflexivity].
@@ -840,8 +843,8 @@ Qed.
 Lemma guarded_search_failure_whnf guards Γ t T s
  (typed : ∥ typing Σ Γ t T ∥) (sorted : ∥ typing Σ Γ T (tSort s) ∥)
  (nonproof : Sort.is_sprop s = false) (coverage : neutral_guard_queries_total guards Γ t)
- (ordinary : view_head_step wfΣ hInj hHeads hNorm hComparison t typed = None)
- (search : guarded_head_search_using wfΣ hInj hHeads hNorm hComparison guards Γ t T typed = None) :
+ (ordinary : view_head_step wfΣ hInj hHeads hNorm hComparison hUp t typed = None)
+ (search : guarded_head_search_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ t T typed = None) :
  ∥ TypingCertificates.whnf Σ Γ t ∥.
 Proof.
  eapply guarded_head_failure_whnf; [exact sorted|exact nonproof|exact coverage|].
@@ -851,28 +854,28 @@ Qed.
    with no guard answer: the latter still pushes an applied arity lift whose
    function is a guard-free weak head normal form (notes 94 and 96). *)
 Lemma guard_free_step_ordinary Γ t T (typed : ∥ typing Σ Γ t T ∥)
- (failed : guarded_head_step_using wfΣ hInj hHeads hNorm hComparison empty_guards Γ t T typed = None) :
- view_head_step wfΣ hInj hHeads hNorm hComparison t typed = None.
+ (failed : guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp empty_guards Γ t T typed = None) :
+ view_head_step wfΣ hInj hHeads hNorm hComparison hUp t typed = None.
 Proof.
  unfold guarded_head_step_using in failed.
- destruct (view_head_step wfΣ hInj hHeads hNorm hComparison t typed); [discriminate failed|reflexivity].
+ destruct (view_head_step wfΣ hInj hHeads hNorm hComparison hUp t typed); [discriminate failed|reflexivity].
 Qed.
 Lemma guard_free_head_failure_whnf Γ t T s
  (typed : ∥ typing Σ Γ t T ∥) (sorted : ∥ typing Σ Γ T (tSort s) ∥)
  (nonproof : Sort.is_sprop s = false)
- (failed : guarded_head_step_using wfΣ hInj hHeads hNorm hComparison empty_guards Γ t T typed = None)
+ (failed : guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp empty_guards Γ t T typed = None)
  (absent : ~ has_singleton_guard (Σ := Σ) Γ t) : ∥ TypingCertificates.whnf Σ Γ t ∥.
 Proof.
  eapply (guarded_head_failure_whnf empty_guards); [exact sorted|exact nonproof| |exact failed].
  apply neutral_guard_queries_absent. exact absent.
 Qed.
 Lemma bilateral_ordinary_failure Γ t T (typed : ∥ typing Σ Γ t T ∥)
- (failed : bilateral_ordinary_head_step wfΣ hInj hHeads hNorm hComparison t typed = None) :
+ (failed : bilateral_ordinary_head_step wfΣ hInj hHeads hNorm hComparison hUp t typed = None) :
  ∥ TypingCertificates.whnf Σ Γ t ∥ \/
- guarded_head_step_using wfΣ hInj hHeads hNorm hComparison empty_guards Γ t T typed = None.
+ guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp empty_guards Γ t T typed = None.
 Proof.
  unfold bilateral_ordinary_head_step in failed.
- destruct (retained_whnf_head wfΣ hInj hHeads hNorm hComparison Γ t typed) as [head|]; [now left|now right].
+ destruct (retained_whnf_head wfΣ hInj hHeads hNorm hComparison hUp Γ t typed) as [head|]; [now left|now right].
 Qed.
 Lemma inspect_origin_left_stopped (otherwise : typed_view_attempt (Σ := Σ))
  (parent : origin_view_problem (Σ := Σ))
@@ -881,9 +884,9 @@ Lemma inspect_origin_left_stopped (otherwise : typed_view_attempt (Σ := Σ))
  (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
  (later_total : forall child lower, later child lower <> None)
  (ordinary : ∥ TypingCertificates.whnf Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) ∥ \/
-  guarded_head_step_using wfΣ hInj hHeads hNorm hComparison empty_guards parent.(origin_request).(problem_context)
+  guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp empty_guards parent.(origin_request).(problem_context)
     parent.(origin_request).(problem_left) _ parent.(origin_request).(problem_left_typed) = None) :
- match try_inspect_origin_left_guard wfΣ hInj hHeads hNorm hComparison otherwise parent later supported nonproof with
+ match try_inspect_origin_left_guard wfΣ hInj hHeads hNorm hComparison hUp otherwise parent later supported nonproof with
  | Some (inl _) => True
  | _ => ∥ TypingCertificates.whnf Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) ∥
  end.
@@ -902,9 +905,9 @@ Proof.
      let result := fresh "result" in let computed := fresh "computed" in
      destruct (later child lower) as [result|] eqn:computed;
      [|exfalso; exact (later_total child lower computed)] end
- | lazymatch goal with |- context [guarded_head_search_using ?w ?inj ?heads ?norm ?comp ?guards ?g ?t ?a ?typed] =>
+ | lazymatch goal with |- context [guarded_head_search_using ?w ?inj ?heads ?norm ?comp ?hup_ ?guards ?g ?t ?a ?typed] =>
      let step := fresh "step" in let computed := fresh "computed" in
-     destruct (guarded_head_search_using w inj heads norm comp guards g t a typed) as [step|] eqn:computed end
+     destruct (guarded_head_search_using w inj heads norm comp hup_ guards g t a typed) as [step|] eqn:computed end
  | progress cbn [option_map]
  ]); try exact I.
  all: eapply guarded_search_failure_whnf; [exact parent.(origin_request).(problem_type_sorted)|exact nonproof
@@ -917,9 +920,9 @@ Lemma inspect_origin_right_stopped (otherwise : typed_view_attempt (Σ := Σ))
  (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
  (later_total : forall child lower, later child lower <> None)
  (ordinary : ∥ TypingCertificates.whnf Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) ∥ \/
-  guarded_head_step_using wfΣ hInj hHeads hNorm hComparison empty_guards parent.(request_origin).(origin_context)
+  guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp empty_guards parent.(request_origin).(origin_context)
     parent.(origin_request).(problem_right) _ parent.(request_origin).(origin_right_typed) = None) :
- match try_inspect_origin_right_guard wfΣ hInj hHeads hNorm hComparison otherwise parent later supported nonproof with
+ match try_inspect_origin_right_guard wfΣ hInj hHeads hNorm hComparison hUp otherwise parent later supported nonproof with
  | Some (inl _) => True
  | _ => ∥ TypingCertificates.whnf Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) ∥
  end.
@@ -940,9 +943,9 @@ Proof.
      let result := fresh "result" in let computed := fresh "computed" in
      destruct (later child lower) as [result|] eqn:computed;
      [|exfalso; exact (later_total child lower computed)] end
- | lazymatch goal with |- context [guarded_head_search_using ?w ?inj ?heads ?norm ?comp ?guards ?g ?t ?a ?typed] =>
+ | lazymatch goal with |- context [guarded_head_search_using ?w ?inj ?heads ?norm ?comp ?hup_ ?guards ?g ?t ?a ?typed] =>
      let step := fresh "step" in let computed := fresh "computed" in
-     destruct (guarded_head_search_using w inj heads norm comp guards g t a typed) as [step|] eqn:computed end
+     destruct (guarded_head_search_using w inj heads norm comp hup_ guards g t a typed) as [step|] eqn:computed end
  | progress cbn [option_map]
  ]); try exact I.
  all: eapply guarded_search_failure_whnf; [exact parent.(request_origin).(origin_type_sorted)|exact own_nonproof
@@ -953,10 +956,10 @@ Lemma origin_cached_type_steps_stopped (guards : typed_view_attempt (Σ := Σ))
  (parent : origin_view_problem (Σ := Σ)) value nonproof supported
  (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
  (later_total : forall child lower, later child lower <> None)
- (failed : try_origin_type_steps_cached wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None) :
- guarded_head_step_using wfΣ hInj hHeads hNorm hComparison guards parent.(origin_request).(problem_context)
+ (failed : try_origin_type_steps_cached wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None) :
+ guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp guards parent.(origin_request).(problem_context)
   parent.(origin_request).(problem_type) (tSort parent.(origin_request).(problem_sort)) parent.(origin_request).(problem_type_sorted) = None /\
- guarded_head_step_using wfΣ hInj hHeads hNorm hComparison guards parent.(request_origin).(origin_context)
+ guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp guards parent.(request_origin).(origin_context)
   parent.(request_origin).(origin_type) (tSort parent.(request_origin).(origin_sort)) parent.(request_origin).(origin_type_sorted) = None.
 Proof.
  unfold try_origin_type_steps_cached in failed.
@@ -966,7 +969,7 @@ Proof.
      destruct (later child lower) as [answer|] eqn:computed; [|exact (later_total child lower computed)]
    end.
    cbn [option_map] in failed. destruct (retained_value_decision _ _ answer); discriminate failed.
- - destruct (guarded_head_step_using wfΣ hInj hHeads hNorm hComparison guards parent.(request_origin).(origin_context) parent.(request_origin).(origin_type) (tSort parent.(request_origin).(origin_sort)) parent.(request_origin).(origin_type_sorted)) as [[A [step judgement]]|] eqn:rightStep.
+ - destruct (guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp guards parent.(request_origin).(origin_context) parent.(request_origin).(origin_type) (tSort parent.(request_origin).(origin_sort)) parent.(request_origin).(origin_type_sorted)) as [[A [step judgement]]|] eqn:rightStep.
    + exfalso. cbv beta iota zeta in failed.
      lazymatch type of failed with context [later ?child ?lower] =>
        destruct (later child lower) as [answer|] eqn:computed; [|exact (later_total child lower computed)]
@@ -987,7 +990,7 @@ Lemma origin_cached_type_heads (guards : typed_view_attempt (Σ := Σ))
  (later_total : forall child lower, later child lower <> None)
  (coverage : neutral_guard_queries_total guards parent.(origin_request).(problem_context) parent.(origin_request).(problem_type))
  (ownCoverage : neutral_guard_queries_total guards parent.(request_origin).(origin_context) parent.(request_origin).(origin_type))
- (failed : try_origin_type_steps_cached wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None) :
+ (failed : try_origin_type_steps_cached wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None) :
  ∥ TypingCertificates.whnf Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_type) ∥ /\
  ∥ TypingCertificates.whnf Σ parent.(request_origin).(origin_context) parent.(request_origin).(origin_type) ∥.
 Proof.
@@ -1011,7 +1014,7 @@ Qed.
 Lemma projection_constructor_step_progress Γ pr inst pars s ind k inst' args A sa
  (typed : ∥ typing Σ Γ (tProj pr inst pars s (tConstruct ind k inst' args)) A ∥)
  (sorted : ∥ typing Σ Γ A (tSort sa) ∥) (nonproof : Sort.is_sprop sa = false) :
- guarded_head_step_using wfΣ hInj hHeads hNorm hComparison empty_guards _ _ _ typed <> None.
+ guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp empty_guards _ _ _ typed <> None.
 Proof.
  intro failed.
  pose proof (guard_free_head_failure_whnf _ _ _ _ typed sorted nonproof failed
@@ -1065,7 +1068,7 @@ Proof.
  pose proof hNorm as [norm]. pose proof typed as [source]. pose proof sorted as [sourceType].
  destruct (@TypingCertificates.deep_type_normalization_in cf gc Σ norm Γ t A s source sourceType)
    as [nA [n normal]].
- destruct (retained_value_head wfΣ hInj hHeads hNorm hComparison Γ t t A s n nA normal nonproof
+ destruct (retained_value_head wfΣ hInj hHeads hNorm hComparison hUp Γ t t A s n nA normal nonproof
    type_head (sq (TypingCertificates.dn_red_refl Σ Γ t)) head) as [endpoint below].
  exact (sq (existT _ n (existT _ nA endpoint))).
 Qed.

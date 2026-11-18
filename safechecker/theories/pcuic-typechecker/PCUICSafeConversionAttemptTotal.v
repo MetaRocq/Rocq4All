@@ -10,16 +10,16 @@ From MetaRocq.SafeChecker Require Import PCUICSafeConversionView PCUICSafeConver
 Section NeutralAssembly.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
  (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
- (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+ (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 Local Opaque Acc_intro_generator.
 Definition origin_neutral_components_progress (guards : typed_view_attempt (Σ := Σ))
  (parent : origin_view_problem (Σ := Σ)) (neutral : parent.(origin_request).(problem_kind) = CompareNeutral)
  (supported : origin_forest_supported parent)
  (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request))) : Prop :=
- try_origin_neutral_application_optional wfΣ hInj hHeads hNorm hComparison parent neutral supported later <> None \/
- try_origin_case_optional wfΣ hInj hHeads hNorm hComparison guards parent supported later <> None \/
- try_origin_projection_optional wfΣ hInj hHeads hNorm hComparison guards parent supported later <> None \/
- try_origin_recursive_optional wfΣ hInj hHeads hNorm hComparison guards parent supported later <> None.
+ try_origin_neutral_application_optional wfΣ hInj hHeads hNorm hComparison hUp parent neutral supported later <> None \/
+ try_origin_case_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent supported later <> None \/
+ try_origin_projection_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent supported later <> None \/
+ try_origin_recursive_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent supported later <> None.
 Lemma origin_case_family_progress (guards : typed_view_attempt (Σ := Σ))
  (parent : origin_view_problem (Σ := Σ)) (neutral : parent.(origin_request).(problem_kind) = CompareNeutral)
  (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
@@ -92,7 +92,7 @@ Lemma origin_neutral_components_total (guards : typed_view_attempt (Σ := Σ))
 Proof.
  pose proof (origin_supported_neutrals wfΣ parent neutral supported) as [head ownHead].
  pose proof (reject_origin_neutral_none parent no_rejection) as [heads [metadata annotations]].
- pose proof (reject_neutral_metadata_none _ _ _ metadata) as data.
+ pose proof (reject_neutral_metadata_none wfΣ _ _ _ metadata) as data.
  destruct parent as [[Γ t u A s kind ht hu hs] [Δ R sr own ownSort contexts osorts]].
  cbn [origin_request request_origin problem_context problem_left problem_right problem_type problem_sort problem_kind
    problem_left_typed problem_right_typed problem_type_sorted origin_context origin_type origin_sort
@@ -265,35 +265,35 @@ Proof. destruct value; [discriminate|intro failed; now split]. Qed.
 Section ValueFailures.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
  (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
- (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+ (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 Local Opaque Acc_intro_generator.
 Record value_dispatch_stopped (guards : typed_view_attempt (Σ := Σ)) (parent : origin_view_problem (Σ := Σ))
  (value : parent.(origin_request).(problem_kind) = CompareValue)
  (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
  (supported : origin_forest_supported parent)
  (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request))) : Prop := {
- stopped_type_steps : try_origin_type_steps wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
- stopped_peel : try_origin_peel_lift wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
- stopped_peel_common : try_origin_peel_common_lift wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
- stopped_shapes : try_head_shapes wfΣ hInj hHeads hNorm hComparison _ _ _ _ _ parent.(origin_request).(problem_left_typed) parent.(origin_request).(problem_right_typed) parent.(origin_request).(problem_type_sorted) = None;
- stopped_var_cores : try_origin_var_cores wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
- stopped_neutral_rejection : try_origin_neutral_rejection wfΣ hInj hHeads hNorm hComparison guards parent nonproof = None;
- stopped_head_rejection : try_origin_head_rejection wfΣ hInj hHeads hNorm hComparison guards parent nonproof = None;
- stopped_neutral_value : try_origin_value_neutral wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
- stopped_products : try_origin_products_optional wfΣ hInj hHeads hNorm hComparison parent value nonproof supported later = None;
- stopped_lifts : try_origin_lifts_optional wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
- stopped_prim : try_origin_prim_optional wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
- stopped_function : try_origin_function_optional wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
- stopped_constructor : try_origin_constructor_optional wfΣ hInj hHeads hNorm hComparison parent value nonproof supported later = None;
- stopped_inductive : try_origin_inductive_optional wfΣ hInj hHeads hNorm hComparison parent value nonproof supported later = None;
- stopped_record : try_origin_record_optional wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
- stopped_recursive : try_origin_recursive_optional wfΣ hInj hHeads hNorm hComparison guards parent supported later = None
+ stopped_type_steps : try_origin_type_steps wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None;
+ stopped_peel : try_origin_peel_lift wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None;
+ stopped_peel_common : try_origin_peel_common_lift wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None;
+ stopped_shapes : try_head_shapes wfΣ hInj hHeads hNorm hComparison hUp _ _ _ _ _ parent.(origin_request).(problem_left_typed) parent.(origin_request).(problem_right_typed) parent.(origin_request).(problem_type_sorted) = None;
+ stopped_var_cores : try_origin_var_cores wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None;
+ stopped_neutral_rejection : try_origin_neutral_rejection wfΣ hInj hHeads hNorm hComparison hUp guards parent nonproof = None;
+ stopped_head_rejection : try_origin_head_rejection wfΣ hInj hHeads hNorm hComparison hUp guards parent nonproof = None;
+ stopped_neutral_value : try_origin_value_neutral wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None;
+ stopped_products : try_origin_products_optional wfΣ hInj hHeads hNorm hComparison hUp parent value nonproof supported later = None;
+ stopped_lifts : try_origin_lifts_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None;
+ stopped_prim : try_origin_prim_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None;
+ stopped_function : try_origin_function_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None;
+ stopped_constructor : try_origin_constructor_optional wfΣ hInj hHeads hNorm hComparison hUp parent value nonproof supported later = None;
+ stopped_inductive : try_origin_inductive_optional wfΣ hInj hHeads hNorm hComparison hUp parent value nonproof supported later = None;
+ stopped_record : try_origin_record_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None;
+ stopped_recursive : try_origin_recursive_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent supported later = None
 }.
 Lemma value_heads_stopped (finish : typed_view_attempt (Σ := Σ) -> typed_view_attempt (Σ := Σ))
  (parent : origin_view_problem (Σ := Σ))
  (later : typed_view_attempt (Σ := Σ) -> forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
  (supported : origin_forest_supported parent) value nonproof guards
- (failed : try_origin_value_heads wfΣ hInj hHeads hNorm hComparison finish parent later supported value nonproof guards = None) :
+ (failed : try_origin_value_heads wfΣ hInj hHeads hNorm hComparison hUp finish parent later supported value nonproof guards = None) :
  let type_guards := try_origin_type_guards wfΣ hInj hNorm guards parent value nonproof supported (later guards) in
  let all_guards := try_origin_own_type_guards wfΣ hInj hNorm type_guards parent value nonproof supported (later type_guards) in
  value_dispatch_stopped all_guards parent value nonproof supported (later all_guards).
@@ -304,8 +304,8 @@ Proof.
  constructor; assumption.
 Qed.
 Lemma type_steps_cached_stopped guards parent value nonproof supported later
- (failed : try_origin_type_steps wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None) :
- try_origin_type_steps_cached wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None.
+ (failed : try_origin_type_steps wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None) :
+ try_origin_type_steps_cached wfΣ hInj hHeads hNorm hComparison hUp guards parent value nonproof supported later = None.
 Proof.
  unfold try_origin_type_steps in failed.
  apply option_choice_none in failed. exact (proj1 failed).
@@ -315,7 +315,7 @@ End ValueFailures.
 Section PositiveValueProgress.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
  (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
- (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+ (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 Local Opaque Acc_intro_generator.
 (** A product is as relevant as its codomain. *)
 Lemma product_codomain_relevance {Γ na sa sb A B S}
@@ -552,7 +552,7 @@ End PositiveValueProgress.
 Section AssignedTypeProgress.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
  (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
- (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+ (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 Local Opaque Acc_intro_generator.
 Lemma value_dispatch_not_stopped (guards : typed_view_attempt (Σ := Σ)) (parent : origin_view_problem (Σ := Σ))
  (value : parent.(origin_request).(problem_kind) = CompareValue)
@@ -642,7 +642,7 @@ End AssignedTypeProgress.
 Section ValueHeadProgress.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
  (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
- (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+ (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 Local Opaque Acc_intro_generator.
 Lemma try_origin_value_heads_total (finish : typed_view_attempt (Σ := Σ) -> typed_view_attempt (Σ := Σ))
  (parent : origin_view_problem (Σ := Σ))
@@ -653,7 +653,7 @@ Lemma try_origin_value_heads_total (finish : typed_view_attempt (Σ := Σ) -> ty
  (rightHead : ∥ TypingCertificates.whnf Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) ∥)
  (leftGuards : neutral_guard_queries_total guards parent.(origin_request).(problem_context) parent.(origin_request).(problem_left))
  (rightGuards : neutral_guard_queries_total guards parent.(request_origin).(origin_context) parent.(origin_request).(problem_right)) :
- try_origin_value_heads wfΣ hInj hHeads hNorm hComparison finish parent later supported value nonproof guards <> None.
+ try_origin_value_heads wfΣ hInj hHeads hNorm hComparison hUp finish parent later supported value nonproof guards <> None.
 Proof.
  intro failed. pose proof (value_heads_stopped wfΣ hInj hHeads hNorm hComparison finish parent later supported value nonproof guards failed) as stopped.
  unshelve eapply (value_dispatch_not_stopped wfΣ hInj hHeads hNorm hComparison _ parent value nonproof supported _ _ leftHead rightHead _ _ _ _ stopped).
@@ -668,12 +668,12 @@ End ValueHeadProgress.
 Section OriginBodyProgress.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
  (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
- (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+ (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 Local Opaque Acc_intro_generator.
 Lemma projection_pair_steps Δ t u A s (typed : ∥ typing Σ Δ u A ∥)
  (sorted : ∥ typing Σ Δ A (tSort s) ∥) (nonproof : Sort.is_sprop s = false)
  (pair : match t,u with tProj _ _ _ _ (tConstruct _ _ _ _), tProj _ _ _ _ (tConstruct _ _ _ _) => true | _,_ => false end = true) :
- guarded_head_step_using wfΣ hInj hHeads hNorm hComparison empty_guards Δ u A typed <> None.
+ guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp empty_guards Δ u A typed <> None.
 Proof.
  destruct t; try discriminate pair.
  lazymatch type of pair with context [match ?left with tConstruct _ _ _ _ => _ | _ => _ end] => destruct left; try discriminate pair end.
@@ -687,7 +687,7 @@ Lemma try_origin_guard_body_total (finish : typed_view_attempt (Σ := Σ) -> typ
  (recurse : forall child, origin_forest_lt child parent -> origin_forest_supported child -> typed_view_attempt (Σ := Σ) -> option (retained_view_result child.(origin_request)))
  (supported : origin_forest_supported parent) guards
  (recurse_total : forall child lower support guards, recurse child lower support guards <> None) :
- try_origin_guard_body wfΣ hInj hHeads hNorm hComparison finish parent recurse supported guards <> None.
+ try_origin_guard_body wfΣ hInj hHeads hNorm hComparison hUp finish parent recurse supported guards <> None.
 Proof.
  unfold try_origin_guard_body. cbv beta iota zeta.
  destruct (eq_dec parent.(origin_request).(problem_left) parent.(origin_request).(problem_right)) as [same|different]; [discriminate|].
@@ -700,44 +700,44 @@ Proof.
      { rewrite (origin_relevance wfΣ hInj hNorm parent.(request_origin)). exact nonproof. }
      pose proof (projection_pair_steps _ _ _ _ _ parent.(request_origin).(origin_right_typed)
        parent.(request_origin).(origin_type_sorted) ownNonproof projectionPair) as present.
-     destruct (guarded_head_step_using wfΣ hInj hHeads hNorm hComparison empty_guards _ _ _ parent.(request_origin).(origin_right_typed)) as [[u [step judgement]]|] eqn:stepped.
+     destruct (guarded_head_step_using wfΣ hInj hHeads hNorm hComparison hUp empty_guards _ _ _ parent.(request_origin).(origin_right_typed)) as [[u [step judgement]]|] eqn:stepped.
      * apply option_map_progress.
        lazymatch goal with |- try_compare_origin_right_step ?w ?inj ?norm ?p ?next ?mode ?np ?sup ?u ?step ?judgement <> None =>
          exact (try_compare_origin_right_step_total w inj norm p next mode np sup u step judgement
            (fun child lower => recurse_total child lower _ guards)) end.
      * contradiction.
    + intro ordinaryPair.
-     destruct (bilateral_ordinary_head_step wfΣ hInj hHeads hNorm hComparison _ parent.(origin_request).(problem_left_typed)) as [[u [step judgement]]|] eqn:leftStep.
+     destruct (bilateral_ordinary_head_step wfΣ hInj hHeads hNorm hComparison hUp _ parent.(origin_request).(problem_left_typed)) as [[u [step judgement]]|] eqn:leftStep.
      { apply option_map_progress.
        lazymatch goal with |- try_compare_origin_left_step ?w ?inj ?norm ?p ?next ?mode ?np ?sup ?u ?step ?judgement <> None =>
          exact (try_compare_origin_left_step_total w inj norm p next mode np sup u step judgement
            (fun child lower => recurse_total child lower _ guards)) end. }
-     destruct (bilateral_ordinary_head_step wfΣ hInj hHeads hNorm hComparison _ parent.(request_origin).(origin_right_typed)) as [[u [step judgement]]|] eqn:rightStep.
+     destruct (bilateral_ordinary_head_step wfΣ hInj hHeads hNorm hComparison hUp _ parent.(request_origin).(origin_right_typed)) as [[u [step judgement]]|] eqn:rightStep.
      { apply option_map_progress.
        lazymatch goal with |- try_compare_origin_right_step ?w ?inj ?norm ?p ?next ?mode ?np ?sup ?u ?step ?judgement <> None =>
          exact (try_compare_origin_right_step_total w inj norm p next mode np sup u step judgement
            (fun child lower => recurse_total child lower _ guards)) end. }
      pose proof (bilateral_ordinary_failure wfΣ hInj hHeads hNorm hComparison _ _ _ _ leftStep) as leftStopped.
      pose proof (bilateral_ordinary_failure wfΣ hInj hHeads hNorm hComparison _ _ _ _ rightStep) as rightStopped.
-     lazymatch goal with |- context [try_inspect_origin_left_guard ?w ?inj ?heads ?norm ?comp ?g ?p ?next ?sup ?np] =>
+     lazymatch goal with |- context [try_inspect_origin_left_guard ?w ?inj ?heads ?norm ?comp ?hup_ ?g ?p ?next ?sup ?np] =>
        pose proof (inspect_origin_left_stopped w inj hHeads norm comp g p next sup np
          (fun child lower => recurse_total child lower _ g) leftStopped) as leftHead;
        pose proof (inspect_origin_left_guard_coverage w inj heads norm comp g p next sup np
          (fun child lower => recurse_total child lower _ g)) as leftCoverage;
-       destruct (try_inspect_origin_left_guard w inj heads norm comp g p next sup np)
+       destruct (try_inspect_origin_left_guard w inj heads norm comp hup_ g p next sup np)
          as [[[u [step judgement]]|cache]|] eqn:leftInspected
      end.
      all: try solve [apply option_map_progress;
        lazymatch goal with |- try_compare_origin_left_step ?w ?inj ?norm ?p ?next ?mode ?np ?sup ?u ?step ?judgement <> None =>
          exact (try_compare_origin_left_step_total w inj norm p next mode np sup u step judgement
            (fun child lower => recurse_total child lower _ guards)) end].
-     all: lazymatch goal with |- context [try_inspect_origin_right_guard ?w ?inj ?heads ?norm ?comp ?g ?p ?next ?sup ?np] =>
+     all: lazymatch goal with |- context [try_inspect_origin_right_guard ?w ?inj ?heads ?norm ?comp ?hup_ ?g ?p ?next ?sup ?np] =>
        pose proof (inspect_origin_right_stopped w inj hHeads norm comp g p next sup np
          (fun child lower => recurse_total child lower _ g) rightStopped) as rightHead;
        pose proof (inspect_origin_right_guard_coverage w inj heads norm comp g p next sup np
          (fun child lower => recurse_total child lower _ g)) as rightCoverage;
        pose proof (inspect_origin_right_guard_preserves w inj heads norm comp g p next sup np _ _ leftCoverage) as carried;
-       destruct (try_inspect_origin_right_guard w inj heads norm comp g p next sup np)
+       destruct (try_inspect_origin_right_guard w inj heads norm comp hup_ g p next sup np)
          as [[[u [step judgement]]|both]|] eqn:rightInspected
      end.
      all: try solve [apply option_map_progress;
@@ -749,21 +749,21 @@ Proof.
          (fun guards child lower => recurse_total child lower _ guards) leftHead rightHead ltac:(assumption) rightCoverage)
      end.
  - intro neutral. eapply boolean_cases_progress; [intro proofSort; discriminate|intro nonproof].
-   destruct (try_origin_neutral_rejection wfΣ hInj hHeads hNorm hComparison guards parent nonproof) as [answer|] eqn:rejection; [discriminate|].
+   destruct (try_origin_neutral_rejection wfΣ hInj hHeads hNorm hComparison hUp guards parent nonproof) as [answer|] eqn:rejection; [discriminate|].
    assert (no_rejection : reject_origin_neutral_agreement parent = None).
    { destruct (reject_origin_neutral_agreement parent) as [refuted|] eqn:checked; [|reflexivity].
      exfalso. eapply (try_origin_neutral_rejection_neutral_total wfΣ hInj hHeads hNorm hComparison guards parent neutral nonproof).
      - rewrite checked. discriminate.
      - exact rejection. }
-   lazymatch goal with |- context [try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?p ?mode ?sup ?next] =>
+   lazymatch goal with |- context [try_origin_neutral_application_optional ?w ?inj ?quot ?norm ?comp ?hup_ ?p ?mode ?sup ?next] =>
      pose proof (origin_neutral_components_total w inj quot norm comp guards p mode nonproof sup next
        (fun child lower => recurse_total child lower _ guards) different leaf no_rejection) as progress
    end.
    eapply boolean_cases_progress; [intro sameHeads|intro differentHeads; discriminate].
-   destruct (try_origin_neutral_application_optional wfΣ hInj hHeads hNorm hComparison parent neutral supported _) as [answer|] eqn:application; [discriminate|].
-   destruct (try_origin_case_optional wfΣ hInj hHeads hNorm hComparison guards parent supported _) as [answer|] eqn:cases; [discriminate|].
-   destruct (try_origin_projection_optional wfΣ hInj hHeads hNorm hComparison guards parent supported _) as [answer|] eqn:projection; [discriminate|].
-   destruct (try_origin_recursive_optional wfΣ hInj hHeads hNorm hComparison guards parent supported _) as [answer|] eqn:recursive; [discriminate|].
+   destruct (try_origin_neutral_application_optional wfΣ hInj hHeads hNorm hComparison hUp parent neutral supported _) as [answer|] eqn:application; [discriminate|].
+   destruct (try_origin_case_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent supported _) as [answer|] eqn:cases; [discriminate|].
+   destruct (try_origin_projection_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent supported _) as [answer|] eqn:projection; [discriminate|].
+   destruct (try_origin_recursive_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent supported _) as [answer|] eqn:recursive; [discriminate|].
    exfalso. unfold origin_neutral_components_progress in progress.
    rewrite application,cases,projection,recursive in progress. tauto.
 Qed.
@@ -772,11 +772,11 @@ End OriginBodyProgress.
 Section AttemptTotality.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
  (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
- (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+ (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 Local Opaque Acc_intro_generator.
 Lemma try_solve_origin_guards_total (finish : typed_view_attempt (Σ := Σ) -> typed_view_attempt (Σ := Σ))
  (parent : origin_view_problem (Σ := Σ)) (supported : origin_forest_supported parent) guards :
- try_solve_origin_guards wfΣ hInj hHeads hNorm hComparison finish parent supported guards <> None.
+ try_solve_origin_guards wfΣ hInj hHeads hNorm hComparison hUp finish parent supported guards <> None.
 Proof.
  unfold try_solve_origin_guards, Init.Wf.Fix.
  generalize (Acc_intro_generator 1000 (origin_forest_well_founded (Σ := Σ)) parent).

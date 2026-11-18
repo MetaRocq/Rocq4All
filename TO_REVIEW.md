@@ -23422,6 +23422,9 @@ If the retained certificate of a match does not cover its parameters
 entry by entry in the form `NW.entry_cover` asks, step 1 needs another
 measure; no obstruction is known, none is excluded.
 
+Closed (2026-11-18): the bridge is `try_origin_case_nodes`, compiled,
+see 201.7.
+
 ### 201.5 Template split checker (planned, not started)
 
 As 186.20 item 1, with `ind_var` read by the existing
@@ -23481,13 +23484,178 @@ build); the hypothesis lists of the roots in
 `PCUICSafeConversionComplete.v` and of the Template roots are to be
 printed with `About` at both commits once they compile.
 
-### 201.7 State
+### 201.7 The view as implemented (compiled, commit 7f900078c)
 
-Compiled: the new file of 201.1. Not started: the port of the view
-(first error still `PCUICSafeConversionView.v` 5152), the totality
-twins, the Template split checker, the threading of `UpInjectivity` in
-the remaining safechecker files, the leftovers 175.6, 167.8 and the
-view stepper for `dn_upI_refl`, `dn_upI_case`, `dn_whnf_upI`. No root
-statement text changed. No rule, no pcuic statement, no assumption
-changed.
+`PCUICSafeConversionView.v` compiles to the end with the comparison of
+201.3. No placeholder remains: at `ind_var = Some v` the gate
+`try_origin_case_optional` calls the new procedure, it never answers
+`None` for that reason. Changes, all to view-internal definitions and
+lemmas (none is a root):
 
+- `ViewCase`, `ViewCaseFrame`, `ViewCaseFrameBody`: NEW last field
+  `ind_var ci.(ci_ind) md id = None`. `congruence_case` answers
+  `ViewDeep` at `ind_var = Some v`; `congruence_case_general` takes the
+  equation.
+- `case_parameters_of_agreement`: OLD premises `einfo declared
+  agreement`; NEW `einfo declared (novar : ind_var .. = None) (hl hr :
+  typing of both matches) agreement`, same conclusion (the
+  `conv_ctx_inst` of `pparams ++ pindices`). Proof: scrutinee component,
+  `case_nodes_chain_of_scrutinees`, `case_nodes_chain_novar`.
+  `neutral_case_parameters` and `refute_neutral_case_parameters` gain the
+  same premises.
+- NEW `case_instances_of_agreement` (same premises): 
+  `normal_form_eqb Σ (normal_instance p.(puinst)) (normal_instance
+  p'.(puinst)) = true`.
+- NEW `case_instance_agree i u u' : bool` (masked test at `ind_cov =
+  Some v`, test of the normal instances otherwise);
+  `neutral_metadata_agree`, case clause: OLD `normal_form_eqb` of the
+  normal instances `&&` relevance; NEW `case_instance_agree ci.(ci_ind)
+  ..` `&&` relevance (the text planned in 186.20).
+- Section `OriginCaseBranches` (`try_origin_case_branches`): OLD
+  parameters `c c' sourceBranches sourceBranches' instances ht hu
+  indices`; NEW one hypothesis `branch_contexts` giving the move
+  between the two branch contexts over Γ. NEW lemma
+  `case_branch_ctx_moves_novar` holds the old content.
+- `try_compare_origin_cases`: gains `novar`.
+- NEW `try_origin_case_nodes` (step 1: the bridge asked in 201.4 is
+  written, the cover of `vw_nodes` is the first component of
+  `retained_case_components` on each side, transported by
+  `NW.deep_args_transport`), NEW `try_compare_origin_cases_var` (steps 1
+  to 5 of 201.3, lemmas of `PCUICSafeConversionCaseCov.v`:
+  `case_cov_predicate_ctx_moves`, `case_cov_branch_ctx_moves`,
+  `branch_body_moved_cov`, `case_cov_raised_conversion`, the last over
+  pcuic `case_cov_conv`).
+- Gate `try_origin_case_optional`: OLD order `eqb ci`, `instance_agree`
+  (failure: `None`), relevance, lengths, lookup, then the procedure. NEW
+  order `eqb ci`, lookup, relevance, lengths, then by `ind_var`: `Some v`
+  the var procedure (no instance test, the node walk does the masked
+  one); `None`: test of the normal instances, a failure is now a REFUSAL
+  justified by `case_instances_of_agreement` (it was `None`), then the
+  old procedure. Reason for the refusal: at `ind_cov = Some v` with
+  `ind_var = None` the metadata test only gives the masked equality, so
+  totality cannot assume the full one any more.
+- `retained_guard_position`: `rgp_case` NEW premise `upI_at ci.(ci_ind)
+  c = false`, `rgp_upI` NEW premise `upI_stuck_body b = true`, because
+  `dn_step_case` and `dn_step_upI` gained these premises in pcuic.
+- `positive_whnf_context_conversion`: same statement, proved by
+  induction on the size to cover the new weak head form `dn_whnf_upI`.
+
+Gaps, flagged (the view answers `None` there, so this is a loss of
+totality of the view, not of soundness; to close with the view stepper
+leftover of 200.3): `lift_guarded_head_step` answers `None` when the
+scrutinee of a match is a coercion at the matched block (`upI_at = true`:
+the step is `dn_upI_case`), `guarded_upI_search` answers `None` when the
+body of a coercion is a constructor or a coercion (`dn_upI_construct`,
+`dn_upI_upI`). If the totality roots need these cases they will fail
+there; not reached yet.
+
+### 201.8 The weak head recognizer and the totality files (compiled, commit 9d99e24bf)
+
+`PCUICSafeConversionView.v`:
+
+- new `whnf_upI_head Γ i u u' args b inner`: answers the weak head
+  normal form `dn_whnf_upI` of `tUpI i u u' args b` when the lookup of
+  `i` succeeds, `iota_instance_eqb Σ i md id u u' = false`,
+  `upI_stuck_body b = true` and `inner` certifies the body;
+- `guarded_whnf_head_using` gains the clause
+  `tUpI i u u' args b => whnf_upI_head .. (guarded_whnf_head_using .. b ..)`.
+  Without it `guarded_whnf_head_total` was false on the new weak head
+  form of note 197.
+
+`PCUICSafeConversionAttemptProperties.v` (statements, old/new):
+
+- `guarded_whnf_head_body_total`: gains the hypothesis
+  `notupI : forall i u u' args b, t <> tUpI i u u' args b`;
+- `guarded_whnf_head_total`: text unchanged, new case for a coercion;
+- `guard_position_case`: old conclusion
+  `q = tCase .. \/ exists md id, declared /\ ind_relevance = Relevant /\ position c q`;
+  new one also gives `upI_at ci.(ci_ind) c = false`;
+- `guard_position_upI`: old conclusion `position b q`; new
+  `upI_stuck_body b = true /\ position b q`;
+- new `upI_at_mkApps`, `whne_not_upI` (a neutral term is never a
+  coercion);
+- Section `CaseBranchProgress` (`try_origin_case_branches_total`):
+  follows the abstraction of 201.7 (`branch_contexts` in place of
+  `c c' sourceBranches sourceBranches' instances ht hu indices`).
+
+`PCUICSafeConversionCaseProgress.v`:
+
+- `try_compare_origin_cases_total`: gains
+  `novar : ind_var ci.(ci_ind) md id = None`, as the procedure does;
+- new `try_compare_origin_cases_var_total`: the same at
+  `var : ind_var ci.(ci_ind) md id = Some v`, without `instances`, with
+  the hypothesis `nodes_total : try_origin_case_nodes .. <> None`. That
+  hypothesis is to be discharged in `PCUICSafeConversionHeadComparison.v`
+  by `vw_nodes_total` (the node walk of note 145 is total there). Not
+  done yet.
+
+### 201.9 (open) The view does not step every coercion: first error of the build
+
+First error of the safechecker build:
+`safechecker/theories/pcuic-typechecker/PCUICSafeConversionHeadProgress.v:376`
+(`ordinary_body_step_upI`). It is the visible end of a real gap, not a
+threading error. The progress theorem of that file takes a certified
+step `whred1 Σ Γ t v` apart and shows that the ordinary stepper or the
+guarded search of the view answers. Since notes 175 and 180 the steps
+include four coercion rules. The view has:
+
+| step | ordinary stepper | guarded search |
+| --- | --- | --- |
+| `dn_step_upI` (body steps, `upI_stuck_body b = true`) | yes | yes |
+| `dn_upI_construct`, `dn_upI_upI` | yes (direct steps) | answers `None` |
+| `dn_upI_refl` (equal masked instances, body weak head normal) | no | no |
+| `dn_upI_case` (match on a coercion at the matched block) | no | answers `None` |
+
+So the progress theorem is false for the view as it stands at
+`dn_upI_refl` and `dn_upI_case`: for instance at
+`t = tUpI i u u args x` with `x` a variable, which steps to `x` by
+`dn_upI_refl`, both searches answer `None`. No statement is false in
+what is committed: the files that state progress are the ones that do
+not build.
+
+What has to be written (no rule, no pcuic statement, no assumption is
+involved; the pcuic lemmas exist):
+
+1. `dn_upI_refl` in `guarded_upI_search`, when the body does not step:
+   lookup, `iota_instance_eqb = true`, `upI_stuck_body b = true`, the
+   body certified by `guarded_whnf_head_using`; typing of the reduct by
+   `upI_refl_typed_iota_up` (PCUICComputationalNormalComparison.v:56),
+   conversion by `normal_derivation_elementary_reduction_sound`
+   (PCUICComputationalNormalSound.v:2051).
+2. `dn_upI_case` in the guarded search of a match whose scrutinee is a
+   coercion at the matched block: typing of the reduct by
+   `case_push_typed_up` (PCUICUpInjectivityCasePush.v:348).
+3. The four new cases of the progress theorem of
+   `PCUICSafeConversionHeadProgress.v`, and `ordinary_body_step_upI`,
+   `ordinary_body_case` with the hypotheses the stepper now tests
+   (`upI_stuck_body b = true`, `upI_at ci.(ci_ind) c = false`; the
+   second is written, uncommitted).
+
+Until then the two `None` answers flagged in 201.7 stand in the
+committed view. They are incompleteness of the stepper, not of the
+match comparison: the match comparison at a block with a variance is
+the procedure of 201.3, with no placeholder.
+
+### 201.10 State
+
+Compiled and committed: `PCUICSafeConversionCaseCov.v`,
+`PCUICSafeConversionView.v`, `PCUICSafeConversionAttemptProperties.v`,
+`PCUICSafeConversionCaseProgress.v` (commits ca56815ea, 5f9468e6e,
+7f900078c, 9d99e24bf). Not compiled, committed as a handoff only:
+`PCUICSafeConversionHeadProgress.v`, `HeadComparison.v`,
+`AttemptTotal.v`, `Complete.v` (the hypothesis `hUp` threaded by
+script, `noup` added to two lemmas). Still to do in them, beyond 201.9:
+`try_origin_case_neutral_total` (HeadComparison.v) follows the OLD
+order of the gate and has to be redone for the new one of 201.7 (it
+loses its hypothesis `instances`, which the gate now decides, and uses
+`try_compare_origin_cases_var_total` with `vw_nodes_total` at a block
+with a variance); `origin_case_family_progress` (AttemptTotal.v) then
+drops the instance argument it reads from `neutral_metadata_agree`.
+
+Not started: the Template split checker (201.5), the remaining
+safechecker groups, the leftovers 175.6 and 167.8.
+
+No root has been reached: the roots of the PCUIC checker are below
+`PCUICSafeConversionComplete.v`. Their hypothesis lists cannot be
+printed yet. What is known of them is 201.6. No root statement text
+changed. No rule, no pcuic statement, no assumption changed.
