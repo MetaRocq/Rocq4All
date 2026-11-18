@@ -378,7 +378,14 @@ itself accelerate individual proofs or eliminate the retained ID tables.
 * Lean `Prop` maps to SProp. Universe-polymorphic declarations are checked at
   abstract positive universes; referenced SProp specializations are generated
   and checked separately. This is specialization of the imported environment,
-  not a representation of Lean's sort polymorphism inside Rocq4All.
+  not a representation of Lean's sort polymorphism inside Rocq4All. Universe
+  parameter lists have no fixed size cap. Specialization masks use arbitrary-
+  precision integers, and only referenced masks are generated. The same policy
+  applies to ordinary/mutual translation, normalization and read-back; duplicate
+  parameters, unbound levels and instance-arity mismatches remain invalid.
+  `pipeline/test_universe_parameters.py` covers 13/65/128-parameter declarations,
+  masks above 64 bits, raw replay, read-back fixpoints and malformed instances,
+  plus the genuine `ManyUniverses.lean` mutual recursor closure.
 * A single inductive's parameters, indices, constructor fields, sorts,
   elimination permissions, and record projections are reconstructed. Constructor
   parameters take the shared parameter context's names and types; where Lean's
@@ -764,7 +771,7 @@ the same extracted checker, side by side on every input:
 * both fixtures, all mutations of `tests/test_import.py`, and the 30 crafted
   exports now in `pipeline/fixtures/lean/crafted` (natural literals, string
   literals, `mdata`, `imax`/`max`, unbound universes, odd names, `letE`,
-  unexported and cyclic references, universe arity, 12/13 universes, axioms,
+  unexported and cyclic references, universe arity, 12/13/65/128 universes and high-bit specialization masks, axioms,
   unsafe/partial declarations, opaque, a theorem of a type, malformed mutual/nested groups,
   constructor metadata, the reserved `rec` name): the same exit codes (the
   manifest records them), and the same environment whenever both imported,

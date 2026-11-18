@@ -2273,3 +2273,31 @@ production progress instrumentation, a 24-GiB address-space limit and 600
 seconds independently per declaration or translation transaction, without a
 global deadline. Live progress/results are under `full-replay-unmodified/` in
 the same evidence directory; the previous run remains archived separately.
+
+## Universe parameter telescopes without a fixed count limit (2026-11-18)
+
+Removed the inherited twelve-parameter rejection from ordinary translation,
+initial imports, reference execution and mutual references. Normalization and
+read-back use the same unrestricted telescope policy. Universe instances must
+still have exactly the declared arity; masks must fit the parameter list, and
+canonical parameter names must remain distinct. Only referenced SProp masks are
+materialized; their arbitrary-precision representation has no machine-word cap.
+The normalization and read-back proofs were updated without a kernel universe
+rule change or new axioms. The canonical-parameter length bound now relates to
+the original telescope length rather than the constant twelve.
+
+The former 13-parameter decline fixture now expects acceptance. New public
+regressions exercise 13, 65 and 128 parameters, masks above 64 bits, exact
+ordinary/incremental checked output, raw replay, read-back fixpoints, and
+rejection of malformed instance arities and bodies. The genuine Lean nightly
+ManyUniverses fixture contains two mutual families with thirteen parameters and
+their recursors with fourteen. Kernel examples additionally retain rejection of
+out-of-range masks and duplicate parameters beyond the old limit.
+
+The unchanged named closure of Matrix.kroneckerMap_assoc from downstream CSLib
+b0acc7a5e2eaf68d5fc97ae71a631b65c9536ada (input SHA256
+12d25e441ef7f741d5f1db00f473f1c9c1d71d3df6aecee4c14f3fc77a853bdf)
+now ACCEPTs in ordinary and incremental mode, with its actual proof body;
+both outputs independently ACCEPT on raw kernel replay. No accessibility
+compatibility assumption was enabled. This is a named-closure regression, not
+a claim that the complete CSLib export has finished checking.
