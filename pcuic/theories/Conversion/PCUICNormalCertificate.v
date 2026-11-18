@@ -981,13 +981,13 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     iota_instance_eqb Σ i mdecl idecl u u' = true ->
     certified_derivation (nj_whnf Γ t) -> upI_stuck_body t = true ->
     certified_derivation (nj_step Γ (tUpI i u u' args t) t)
-| dn_upI_upI Γ i u0 u1 u2 cargs0 cargs1 t mdecl idecl cv T :
-    typing Σ Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t)) T ->
-    typing Σ Γ (tUpI i u0 u2 cargs0 t) T ->
+| dn_upI_upI Γ i u0 u1' u1 u2 cargs0 cargs1 t mdecl idecl cv T :
+    typing Σ Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1' cargs0 t)) T ->
+    typing Σ Γ (tUpI i u0 (upI_upI_target (ind_var i mdecl idecl) u0 u2) cargs0 t) T ->
     declared_inductive Σ i mdecl idecl ->
     ind_cov i mdecl idecl = Some cv ->
-    certified_derivation (nj_step Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t))
-      (tUpI i u0 u2 cargs0 t))
+    certified_derivation (nj_step Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1' cargs0 t))
+      (tUpI i u0 (upI_upI_target (ind_var i mdecl idecl) u0 u2) cargs0 t))
 | dn_upI_case Γ ci p c brs u u' args mdecl idecl cov T :
     typing Σ Γ (tCase ci p (tUpI ci.(ci_ind) u u' args c) brs) T ->
     typing Σ Γ (tCase ci (case_down_predicate ci mdecl u u' args p) c

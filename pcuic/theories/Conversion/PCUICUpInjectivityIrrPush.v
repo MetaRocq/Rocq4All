@@ -630,6 +630,34 @@ Proof.
   exact (chain_retype wfΣ (typing_unique wfΣ _ _ _ _ hU2 h) hN').
 Qed.
 
+(** The composition of coercions with syntactically equal middle instances
+    and target the outer one (the text of [conv_upI_upI] before TO_REVIEW
+    note 201.26) is derivable: the rule reaches the merged target, which
+    agrees with the outer target at the compared positions ([conv_UpI]). *)
+Lemma conv_upI_upI_same_middle {Γ i u u' u'' args args' t T} :
+  typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
+  typing Σ Γ (tUpI i u u'' args t) T ->
+  convSpec0 typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) (tUpI i u u'' args t) T.
+Proof.
+  intros hX hR.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI hR)
+    as (md & id & v & s & hd & hcov & _ & _ & hcb & ht & hargs & _).
+  pose proof (upI_upI_typed_max hd hX) as hW.
+  pose proof (conv_upI_upI typing Σ Γ i u u' u' u'' args args' t md id T v hd hcov hX hW) as c1.
+  refine (conv_Trans typing Σ Γ _ _ _ _ (typing_closed_context hX) c1 _).
+  revert hW. unfold upI_upI_target, ind_var.
+  destruct (ind_movable i md id); intro hW; [|exact (conv_Refl typing Σ Γ _ _ hR)].
+  rewrite (ind_cov_variance _ _ _ _ hcov) in hW |- *.
+  destruct (cmp_universe_instance_cov_length _ _ _ _ hcb) as [lu _].
+  assert (refl : cmp_universe_instance_variance (eq_universe Σ) v u u).
+  { clear -lu. unfold cmp_universe_instance_variance. induction v in u, lu |- *;
+      destruct u; cbn in *; try discriminate; constructor; [|apply IHv; lia].
+    destruct a; cbn; auto; reflexivity. }
+  exact (conv_UpI typing Σ Γ i u _ u u'' args args t t T md id v hd hcov hW hR
+    refl (cmp_variance_cov_join_r Σ v u u'' hcb) (conv_ctx_inst_refl hargs)
+    (conv_Refl typing Σ Γ _ _ ht)).
+Qed.
+
 Lemma construct_push_typed_up {Γ i k mdecl idecl cdecl u u' args pars fields T} :
   declared_constructor Σ (i, k) mdecl idecl cdecl ->
   #|pars| = mdecl.(ind_npars) ->

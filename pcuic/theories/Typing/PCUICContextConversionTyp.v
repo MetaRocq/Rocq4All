@@ -964,8 +964,8 @@ Proof using wfΣ gc gcc positivity_stable.
   - intros Γ i u u' args t mdecl idecl T v hd hv cu ht iht ht' iht' Γ' h w.
     eapply conv_upI_refl; [exact hd|exact hv|exact cu|exact (iht _ h w)|exact (iht' _ h w)].
   (* C49. conv_upI_upI *)
-  - intros Γ i u u' u'' args args' t T ht iht ht' iht' Γ' h w.
-    eapply conv_upI_upI; [exact (iht _ h w)|exact (iht' _ h w)].
+  - intros Γ i u u1 u' u'' args args' t mdecl idecl T v hd hv ht iht ht' iht' Γ' h w.
+    eapply conv_upI_upI; [exact hd|exact hv|exact (iht _ h w)|exact (iht' _ h w)].
 Qed.
 
 (** ** The convenient corollaries *)

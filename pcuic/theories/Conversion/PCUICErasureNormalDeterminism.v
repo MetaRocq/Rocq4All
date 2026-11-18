@@ -3287,8 +3287,8 @@ Lemma upI_refl_keeps {Γ i u u' args t} :
   erasure_property (nj_step Γ (tUpI i u u' args t) t).
 Proof. cbn [erasure_property]. step_prelude. reflexivity. Qed.
 
-Lemma upI_upI_keeps {Γ i u0 u1 u2 cargs0 cargs1 t} :
-  erasure_property (nj_step Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t)) (tUpI i u0 u2 cargs0 t)).
+Lemma upI_upI_keeps {Γ i u0 u1' u1 u2 w cargs0 cargs1 t} :
+  erasure_property (nj_step Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1' cargs0 t)) (tUpI i u0 w cargs0 t)).
 Proof. cbn [erasure_property]. step_prelude. reflexivity. Qed.
 
 Lemma upI_case_keeps {Γ ci p c brs u u' args mdecl idecl cov} :

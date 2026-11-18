@@ -6078,7 +6078,7 @@ Proof.
   1: eapply (snd hQuot); [| | | | | | |exact ht]; [| | | |eassumption| |]; eassumption.
   (* the covariant pushes: the push lemmas retype the reducts *)
   1: exact (PCUICUpInjectivityCasePush.construct_push_typed_cov wfΣ hNorm hInj upInj d l l0 ht).
-  1: exact (PCUICUpInjectivityIrrPush.upI_upI_typed_cov wfΣ hNorm hInj upInj d ht).
+  1: exact (PCUICUpInjectivityIrrPush.upI_upI_typed_max wfΣ hNorm hInj upInj d ht).
   exact (PCUICUpInjectivityCasePush.case_push_typed_up wfΣ hNorm hInj upInj d e0 ht).
 Qed.
 

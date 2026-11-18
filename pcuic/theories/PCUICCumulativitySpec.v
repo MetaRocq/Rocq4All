@@ -2100,11 +2100,15 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     typing Σ Γ t T ->
     Σ ;;; Γ ⊢ tUpI i u u' args t =s t : T
 
-(* Coercions compose. *)
-| conv_upI_upI : forall i u u' u'' args args' t T,
-    typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
-    typing Σ Γ (tUpI i u u'' args t) T ->
-    Σ ;;; Γ ⊢ tUpI i u' u'' args' (tUpI i u u' args t) =s tUpI i u u'' args t : T
+(* Coercions compose. The two middle instances need not agree; the
+   target is the outer one, raised to the inner source at the Irrelevant
+   positions of a movable block (TO_REVIEW notes 201.24 to 201.26). *)
+| conv_upI_upI : forall i u u1 u' u'' args args' t mdecl idecl T v,
+    declared_inductive Σ i mdecl idecl ->
+    ind_cov i mdecl idecl = Some v ->
+    typing Σ Γ (tUpI i u' u'' args' (tUpI i u u1 args t)) T ->
+    typing Σ Γ (tUpI i u (upI_upI_target (ind_var i mdecl idecl) u u'') args t) T ->
+    Σ ;;; Γ ⊢ tUpI i u' u'' args' (tUpI i u u1 args t) =s tUpI i u (upI_upI_target (ind_var i mdecl idecl) u u'') args t : T
 
 where " Σ ;;; Γ ⊢ t =s u : A" := (@convSpec0 _ _ _ Σ Γ  t u A) : type_scope.
 Derive Signature for convSpec0.
@@ -2726,10 +2730,12 @@ Section ConvSpec0IndAll.
         P Γ (tUpI i u u' args t) t T) ->
 
     (* 49. conv_upI_upI *)
-    (forall Γ i u u' u'' args args' t T,
-        typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
-        typing Σ Γ (tUpI i u u'' args t) T ->
-        P Γ (tUpI i u' u'' args' (tUpI i u u' args t)) (tUpI i u u'' args t) T) ->
+    (forall Γ i u u1 u' u'' args args' t mdecl idecl T v,
+        declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some v ->
+        typing Σ Γ (tUpI i u' u'' args' (tUpI i u u1 args t)) T ->
+        typing Σ Γ (tUpI i u (upI_upI_target (ind_var i mdecl idecl) u u'') args t) T ->
+        P Γ (tUpI i u' u'' args' (tUpI i u u1 args t)) (tUpI i u (upI_upI_target (ind_var i mdecl idecl) u u'') args t) T) ->
 
     forall Γ  t u A (Xlast : convS Γ  t u A), P Γ  t u A.
   Proof.
@@ -2817,7 +2823,7 @@ Section ConvSpec0IndAll.
       | i k u u' args pars fields mdecl idecl cdecl T Hd Hl Ht Ht'  (* 46 upI_construct *)
       | ci p c brs u u' args mdecl idecl T v Hd Hv Ht Ht'       (* 47 upI_case *)
       | i u u' args t mdecl idecl T v Hd Hv Hc Ht Ht'           (* 48 upI_refl *)
-      | i u u' u'' args args' t T Ht Ht'                         (* 49 upI_upI *)
+      | i u u1 u' u'' args args' t mdecl idecl T v Hd Hv Ht Ht'  (* 49 upI_upI *)
       ].
 
     (*  1 *) - exact (Xtrans Γ  t u v A Hctx
@@ -3050,7 +3056,7 @@ Section ConvSpec0IndAll.
     (* 46 *) - exact (XupIconstruct Γ i k u u' args pars fields mdecl idecl cdecl T Hd Hl Ht Ht').
     (* 47 *) - exact (XupIcase Γ ci p c brs u u' args mdecl idecl T v Hd Hv Ht Ht').
     (* 48 *) - exact (XupIrefl Γ i u u' args t mdecl idecl T v Hd Hv Hc Ht Ht').
-    (* 49 *) - exact (XupIupI Γ i u u' u'' args args' t T Ht Ht').
+    (* 49 *) - exact (XupIupI Γ i u u1 u' u'' args args' t mdecl idecl T v Hd Hv Ht Ht').
   Defined.
 
 End ConvSpec0IndAll.
@@ -3688,10 +3694,12 @@ Section ConvSpec0Rect.
         P _ _ _ _ (@conv_upI_refl cf gc typing Σ Γ i u u' args t mdecl idecl T v Hd Hv Hc Ht Ht')) ->
 
     (* 49. conv_upI_upI *)
-    (forall Γ i u u' u'' args args' t T
-        (Ht : typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T)
-        (Ht' : typing Σ Γ (tUpI i u u'' args t) T),
-        P _ _ _ _ (@conv_upI_upI cf gc typing Σ Γ i u u' u'' args args' t T Ht Ht')) ->
+    (forall Γ i u u1 u' u'' args args' t mdecl idecl T v
+        (Hd : declared_inductive Σ i mdecl idecl)
+        (Hv : ind_cov i mdecl idecl = Some v)
+        (Ht : typing Σ Γ (tUpI i u' u'' args' (tUpI i u u1 args t)) T)
+        (Ht' : typing Σ Γ (tUpI i u (upI_upI_target (ind_var i mdecl idecl) u u'') args t) T),
+        P _ _ _ _ (@conv_upI_upI cf gc typing Σ Γ i u u1 u' u'' args args' t mdecl idecl T v Hd Hv Ht Ht')) ->
 
     forall Γ  t u A (Xlast : convS Γ  t u A), P Γ  t u A Xlast.
   Proof.
@@ -3772,7 +3780,7 @@ Section ConvSpec0Rect.
       | i k u u' args pars fields mdecl idecl cdecl T Hd Hl Ht Ht'  (* 46 upI_construct *)
       | ci p c brs u u' args mdecl idecl T v Hd Hv Ht Ht'       (* 47 upI_case *)
       | i u u' args t mdecl idecl T v Hd Hv Hc Ht Ht'           (* 48 upI_refl *)
-      | i u u' u'' args args' t T Ht Ht'                         (* 49 upI_upI *)
+      | i u u1 u' u'' args args' t mdecl idecl T v Hd Hv Ht Ht'  (* 49 upI_upI *)
       ].
 
     (*  1 *) - exact (Xtrans Γ  t u v A Hctx Htu Huv
@@ -3998,7 +4006,7 @@ Section ConvSpec0Rect.
     (* 46 *) - exact (XupIconstruct Γ i k u u' args pars fields mdecl idecl cdecl T Hd Hl Ht Ht').
     (* 47 *) - exact (XupIcase Γ ci p c brs u u' args mdecl idecl T v Hd Hv Ht Ht').
     (* 48 *) - exact (XupIrefl Γ i u u' args t mdecl idecl T v Hd Hv Hc Ht Ht').
-    (* 49 *) - exact (XupIupI Γ i u u' u'' args args' t T Ht Ht').
+    (* 49 *) - exact (XupIupI Γ i u u1 u' u'' args args' t mdecl idecl T v Hd Hv Ht Ht').
   Defined.
 
 End ConvSpec0Rect.

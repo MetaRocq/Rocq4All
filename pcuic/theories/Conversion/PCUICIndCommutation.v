@@ -354,6 +354,18 @@ Proof.
   lia.
 Qed.
 
+Lemma leq_sort_cov_join_r {cf : checker_flags} (Σ : global_env_ext) (s : sort) cv u0 u2 :
+  cmp_universe_instance_cov Σ cv u0 u2 ->
+  leq_sort Σ (subst_instance_sort u2 s) (subst_instance_sort (cov_join cv u0 u2) s).
+Proof.
+  intro h. destruct s as [| |l]; cbn; auto.
+  intros w hw. cbn.
+  rewrite !subst_instance_universe_val'
+    (val_universe_pointwise_max w (cov_join cv u0 u2) u0 u2 l
+       (fun x => val_level_cov_join Σ w cv u0 u2 x hw h)).
+  lia.
+Qed.
+
 Lemma cmp_cov_cov_join {cf : checker_flags} (Σ : global_env_ext) cv u0 u2 :
   cmp_universe_instance_cov Σ cv u0 u2 ->
   cmp_universe_instance_cov Σ cv u0 (cov_join cv u0 u2).

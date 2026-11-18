@@ -24791,3 +24791,58 @@ not cover. Options:
 State of the tree: only the step 1 lemmas are committed. The rule texts
 (PCUICDeepNormal.v, PCUICNormalCertificate.v, PCUICNormalCertificateRename.v)
 are unchanged, so steps 2 to 4 of the plan are not started.
+
+
+### 201.26 conv_upI_upI restated to mirror the max repair (decided, to review)
+
+Applying the ruling on note 201.25 ("go with option 1").
+
+Set model: setmodel/theories/ModelSound.v is not ported to the coercion
+node (no tUpI, type_UpI or conv_upI case on this branch; see the remark
+near note 167.8). On paper, with the planned interpretation
+`interp (tUpI i u u' args t) = interp t`, both sides of the new rule
+interpret as `interp t`, so the rule is valid with no model hypothesis.
+Not machine checked.
+
+Old text (PCUICCumulativitySpec.v):
+
+    | conv_upI_upI : forall i u u' u'' args args' t T,
+        typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
+        typing Σ Γ (tUpI i u u'' args t) T ->
+        Σ ;;; Γ ⊢ tUpI i u' u'' args' (tUpI i u u' args t) =s tUpI i u u'' args t : T
+
+New text:
+
+    | conv_upI_upI : forall i u u1 u' u'' args args' t mdecl idecl T v,
+        declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some v ->
+        typing Σ Γ (tUpI i u' u'' args' (tUpI i u u1 args t)) T ->
+        typing Σ Γ (tUpI i u (upI_upI_target (ind_var i mdecl idecl) u u'') args t) T ->
+        Σ ;;; Γ ⊢ tUpI i u' u'' args' (tUpI i u u1 args t)
+          =s tUpI i u (upI_upI_target (ind_var i mdecl idecl) u u'') args t : T
+
+The middle instances (`u1` inner target, `u'` outer source) are free; the
+right side is the step's reduct. The old instance is derivable
+(machine checked, under `wfΣ hNorm hInj hUp`):
+`conv_upI_upI_same_middle` in PCUICUpInjectivityIrrPush.v composes the
+new rule (its second typing premise from `upI_upI_typed_max`) with
+`conv_UpI` from the merged target to `u''`, which agree at the compared
+positions (`cmp_variance_cov_join_r`). In ErasedFieldRetyping
+(`collapse_step`, no `hUp` there) the old instance was used over a block
+with an empty telescope; the merged node is typed there directly by the
+new `upI_target_empty_typed`, so no hypothesis is added.
+
+The step `dn_upI_upI` (PCUICDeepNormal.v, the certificate twin in
+PCUICNormalCertificate.v and `ren_upI_upI`) now has the same free middle
+and merged target; its soundness case is the new rule.
+
+Other statements changed with it (all follow the free middle, no new
+hypothesis): `upI_upI_keeps` (PCUICErasureNormalDeterminism.v) takes any
+middle and any reduct instance; the conversion view `upI_value_step`
+(PCUICSafeConversionView.v) no longer tests `u1 = u` before the step;
+`upI_value_upI_progress` (PCUICSafeConversionHeadProgress.v) takes the
+inner coercion at any middle instance. New lemmas: `leq_sort_cov_join_r`
+(PCUICIndCommutation.v), `subst_instance_cov_join` and
+`subst_instance_upI_upI_target` (PCUICUnivSubstitutionTyp.v). The
+callers of `upI_upI_typed_cov` in the computational certification and
+comparison now use `upI_upI_typed_max`.

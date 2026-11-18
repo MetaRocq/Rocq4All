@@ -467,6 +467,21 @@ Proof.
   now rw !subst_instance_univ_super.
 Qed.
 
+(** The target of a composition of coercions commutes with a universe
+    substitution. *)
+Lemma subst_instance_cov_join u cv (u0 u2 : Instance.t) :
+  subst_instance u (cov_join cv u0 u2) = cov_join cv (subst_instance u u0) (subst_instance u u2).
+Proof.
+  induction cv as [|a cv ih] in u0, u2 |- *; [reflexivity|].
+  destruct a, u0 as [|x u0], u2 as [|y u2]; try reflexivity.
+  all: cbn [cov_join]; rewrite /subst_instance /= -/(subst_instance u (cov_join cv u0 u2)) ih //.
+  f_equal. exact (subst_instance_universe_sup u x y).
+Qed.
+
+Lemma subst_instance_upI_upI_target u vo (u0 u2 : Instance.t) :
+  subst_instance u (upI_upI_target vo u0 u2) = upI_upI_target vo (subst_instance u u0) (subst_instance u u2).
+Proof. destruct vo; [exact (subst_instance_cov_join u _ u0 u2)|reflexivity]. Qed.
+
 Lemma typing_convSpec0_subst_instance :
   (forall Γ t A, Σ ;;; Γ |- t : A -> su_typing_pred Γ t A)
   × (forall Γ  t u A, @convSpec0 cf gc typing Σ Γ  t u A -> su_conv_pred Γ  t u A).
@@ -1485,11 +1500,16 @@ Proof using All.
     eapply conv_upI_refl; [exact hd|exact hv| |exact h1|exact h2].
     exact (cuiv_su hcmp cu).
   (* C49. conv_upI_upI *)
-  - intros Γ i ui ui' ui'' args args' t T ht iht ht' iht' u univs cu.
+  - intros Γ i ui ui1 ui' ui'' args args' t mdecl idecl T v hd hv ht iht ht' iht' u univs cu.
     have h1 := iht _ _ cu. have h2 := iht' _ _ cu.
-    rw [(tUpI i ui' ui'' args' (tUpI i ui ui' args t))@[u]]/= in h1 |- *.
-    rw [(tUpI i ui ui'' args t)@[u]]/= in h2 |- *.
-    eapply conv_upI_upI; [exact h1|exact h2].
+    change ((tUpI i ui' ui'' args' (tUpI i ui ui1 args t))@[u])
+      with (tUpI i ui'@[u] ui''@[u] (map (subst_instance u) args')
+              (tUpI i ui@[u] ui1@[u] (map (subst_instance u) args) t@[u])) in h1 |- *.
+    change ((tUpI i ui (upI_upI_target (ind_var i mdecl idecl) ui ui'') args t)@[u])
+      with (tUpI i ui@[u] (upI_upI_target (ind_var i mdecl idecl) ui ui'')@[u]
+              (map (subst_instance u) args) t@[u]) in h2 |- *.
+    rewrite subst_instance_upI_upI_target in h2 |- *.
+    eapply conv_upI_upI; [exact hd|exact hv|exact h1|exact h2].
 Qed.
 
 (** ** The convenient corollaries *)

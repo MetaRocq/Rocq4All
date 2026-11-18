@@ -960,7 +960,7 @@ Proof.
     destruct (Hty _ _ _ hΓ ht) as [ht' hT].
     destruct (Hty _ _ _ hΓ hu) as [hu' _].
     repeat split => //.
-  - intros Γ i u u' u'' args args' t T ht hu hΓ.
+  - intros Γ i u u1 u' u'' args args' t mdecl idecl T v _ _ ht hu hΓ.
     destruct (Hty _ _ _ hΓ ht) as [ht' hT].
     destruct (Hty _ _ _ hΓ hu) as [hu' _].
     repeat split => //.

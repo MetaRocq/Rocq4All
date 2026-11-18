@@ -552,7 +552,7 @@ Proof.
   - eapply conv_upI_construct; eauto with cp.
   - eapply conv_upI_case; eauto with cp; eapply completes_inductive_variance; [eassumption|eassumption|now eapply ind_cov_variance].
   - eapply conv_upI_refl; eauto with cp; eapply completes_inductive_variance; [eassumption|eassumption|now eapply ind_cov_variance].
-  - eapply conv_upI_upI; eauto with cp.
+  - eapply conv_upI_upI; eauto with cp; eapply completes_inductive_variance; [eassumption|eassumption|now eapply ind_cov_variance].
 Qed.
 
 

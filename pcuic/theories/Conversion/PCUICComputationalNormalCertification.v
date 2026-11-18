@@ -974,7 +974,7 @@ Proof.
       |exact (ComputationalComparison.upI_refl_typed_iota_up wfΣ hNorm hInj d e ht)
       |eassumption|eassumption|exact (IHh _ hb)|eassumption]].
   all: try solve [intros T0 ht; eapply C.dn_upI_upI; [exact ht
-      |exact (PCUICUpInjectivityIrrPush.upI_upI_typed_cov wfΣ hNorm hInj upInj d ht)
+      |exact (PCUICUpInjectivityIrrPush.upI_upI_typed_max wfΣ hNorm hInj upInj d ht)
       |eassumption|eassumption]].
   all: try solve [intros T0 ht; eapply C.dn_upI_case; [exact ht
       |exact (PCUICUpInjectivityCasePush.case_push_typed_up wfΣ hNorm hInj upInj d e0 ht)

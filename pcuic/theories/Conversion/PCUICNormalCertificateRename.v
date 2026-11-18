@@ -1728,13 +1728,13 @@ Proof.
   rewrite upI_stuck_body_rename. exact hb.
 Defined.
 
-Lemma ren_upI_upI {i u0 u1 u2 cargs0 cargs1 t md id cv T} :
-  typing Σ Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t)) T ->
-  typing Σ Γ (tUpI i u0 u2 cargs0 t) T ->
+Lemma ren_upI_upI {i u0 u1' u1 u2 cargs0 cargs1 t md id cv T} :
+  typing Σ Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1' cargs0 t)) T ->
+  typing Σ Γ (tUpI i u0 (upI_upI_target (ind_var i md id) u0 u2) cargs0 t) T ->
   declared_inductive Σ i md id ->
   ind_cov i md id = Some cv ->
-  certified_derivation Σ (nj_step Δ (rename g (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t)))
-    (rename g (tUpI i u0 u2 cargs0 t))).
+  certified_derivation Σ (nj_step Δ (rename g (tUpI i u1 u2 cargs1 (tUpI i u0 u1' cargs0 t)))
+    (rename g (tUpI i u0 (upI_upI_target (ind_var i md id) u0 u2) cargs0 t))).
 Proof.
   intros hs ht hd hv.
   pose proof (nren_typing hr hs) as hs'. pose proof (nren_typing hr ht) as ht'.

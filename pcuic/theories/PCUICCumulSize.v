@@ -291,7 +291,7 @@ Section ConversionSize.
                  S (mx (tsize _ _ _ _ ht) (tsize _ _ _ _ ht'))
     (* 48 *) | conv_upI_refl _ _ _ _ _ _ _ _ _ _ _ _ ht ht' =>
                  S (mx (tsize _ _ _ _ ht) (tsize _ _ _ _ ht'))
-    (* 49 *) | conv_upI_upI _ _ _ _ _ _ _ _ ht ht' =>
+    (* 49 *) | conv_upI_upI _ _ _ _ _ _ _ _ _ _ _ _ _ _ ht ht' =>
                  S (mx (tsize _ _ _ _ ht) (tsize _ _ _ _ ht'))
     end.
 
@@ -2096,11 +2096,13 @@ Section CombinedInd.
         Pconversion Γ (tUpI i u u' args t) t T) ->
 
     (* C49. conv_upI_upI *)
-    (forall Γ i u u' u'' args args' t T,
-        Σ ;;; Γ |- tUpI i u' u'' args' (tUpI i u u' args t) : T ->
-        Ptyping Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
-        Σ ;;; Γ |- tUpI i u u'' args t : T -> Ptyping Γ (tUpI i u u'' args t) T ->
-        Pconversion Γ (tUpI i u' u'' args' (tUpI i u u' args t)) (tUpI i u u'' args t) T) ->
+    (forall Γ i u u1 u' u'' args args' t mdecl idecl T v,
+        declared_inductive Σ i mdecl idecl ->
+        ind_cov i mdecl idecl = Some v ->
+        Σ ;;; Γ |- tUpI i u' u'' args' (tUpI i u u1 args t) : T ->
+        Ptyping Γ (tUpI i u' u'' args' (tUpI i u u1 args t)) T ->
+        Σ ;;; Γ |- tUpI i u (upI_upI_target (ind_var i mdecl idecl) u u'') args t : T -> Ptyping Γ (tUpI i u (upI_upI_target (ind_var i mdecl idecl) u u'') args t) T ->
+        Pconversion Γ (tUpI i u' u'' args' (tUpI i u u1 args t)) (tUpI i u (upI_upI_target (ind_var i mdecl idecl) u u'') args t) T) ->
 
     (forall Γ t T, Σ ;;; Γ |- t : T -> Ptyping Γ t T)
     × (forall Γ  t u A, conv_relationT Γ  t u A -> Pconversion Γ  t u A).

@@ -549,6 +549,59 @@ Lemma ctx_inst_empty {Γ l mdecl idecl u} :
   ctx_inst (typing Σ) Γ l (List.rev (ind_telescope mdecl idecl u)) -> l = [].
 Proof. intros h hc. rewrite h in hc. cbn in hc. now depelim hc. Qed.
 
+(** Over a block with no telescope, the target of a composition of
+    coercions ([upI_upI_target]) gives a typed coercion at the type of the
+    coercion to the outer target, and it agrees with that target where the
+    variance compares (TO_REVIEW note 201.26). *)
+Lemma upI_target_empty_typed {Γ J mdecl idecl v a0 b y} :
+  declared_inductive Σ J mdecl idecl -> ind_cov J mdecl idecl = Some v ->
+  (forall w, ind_telescope mdecl idecl w = []) ->
+  cmp_universe_instance_cov Σ v a0 b ->
+  typing Σ Γ (tUpI J a0 b [] y) (tInd J b []) ->
+  typing Σ Γ (tUpI J a0 (upI_upI_target (ind_var J mdecl idecl) a0 b) [] y) (tInd J b []) ×
+  cmp_universe_instance_variance (eq_universe Σ) v (upI_upI_target (ind_var J mdecl idecl) a0 b) b.
+Proof.
+  intros hd hcov htel hcb h.
+  destruct (cmp_universe_instance_cov_length _ _ _ _ hcb) as [la lb].
+  unfold upI_upI_target, ind_var.
+  destruct (ind_movable J mdecl idecl) eqn:hm; [|split; [exact h|exact (variance_refl _ _ lb)]].
+  rewrite (ind_cov_variance _ _ _ _ hcov).
+  destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (md0 & id0 & v0 & s0 & hd0 & hcov0 & cu0 & cu & _ & hy & _ & _ & _).
+  destruct (decl_ind_inj hd hd0); subst md0 id0.
+  rewrite hcov in hcov0; noconf hcov0.
+  pose proof (consistent_instance_ext_cov_join Σ _ v a0 b cu0 cu hcb) as cW.
+  pose proof (typing_wf_local h) as wfΓ.
+  assert (hTW : typing Σ Γ (tInd J (cov_join v a0 b) []) (tSort (idecl.(ind_sort)@[cov_join v a0 b])))
+    by (eapply type_Ind; tea; rewrite htel; constructor).
+  assert (hTb : typing Σ Γ (tInd J b []) (tSort (idecl.(ind_sort)@[b])))
+    by (eapply type_Ind; tea; rewrite htel; constructor).
+  pose proof (typing_wf_sort wfΣ hTW) as wW.
+  pose proof (cmp_variance_cov_join_r Σ v a0 b hcb) as vWb.
+  pose proof (leq_sort_cov_join_r Σ idecl.(ind_sort) v a0 b hcb) as hle.
+  split; [|exact vWb].
+  pose proof (type_UpI Σ Γ J a0 (cov_join v a0 b) [] y mdecl idecl v (idecl.(ind_sort)@[cov_join v a0 b]) hd hcov cu0 cW
+    (cmp_cov_cov_join Σ v a0 b hcb) hy) as k.
+  rewrite (up_args_empty _ _ _ _ _ htel) in k.
+  assert (node : typing Σ Γ (tUpI J a0 (cov_join v a0 b) [] y) (tInd J (cov_join v a0 b) []))
+    by (apply k; [rewrite htel; constructor|exact hTW]).
+  assert (c : conv Γ (tUp (idecl.(ind_sort)@[b]) (idecl.(ind_sort)@[cov_join v a0 b]) (tInd J b []))
+                (tInd J (cov_join v a0 b) []) (tSort (idecl.(ind_sort)@[cov_join v a0 b]))).
+  { eapply conv_up_Ind; tea.
+    - exact (ind_cov_variance _ _ _ _ hcov).
+    - exact (cmp_variance_sym _ _ _ vWb).
+    - rewrite htel; constructor.
+    - rewrite htel; constructor.
+    - constructor.
+    - reflexivity. }
+  assert (hUpT : typing Σ Γ (tUp (idecl.(ind_sort)@[b]) (idecl.(ind_sort)@[cov_join v a0 b]) (tInd J b []))
+                   (tSort (idecl.(ind_sort)@[cov_join v a0 b])))
+    by (eapply type_Up; tea).
+  eapply type_Lower; [|exact hTb|exact wW|exact hle].
+  eapply type_Conv; [exact node|exact hUpT|].
+  apply conv_Sym. exact c.
+Qed.
+
 Lemma collapse_step {Γ J a b b1 a0 x1 y mdecl idecl v s} :
   declared_inductive Σ J mdecl idecl -> ind_cov J mdecl idecl = Some v ->
   (forall w, ind_telescope mdecl idecl w = []) ->
@@ -595,7 +648,11 @@ Proof.
     (variance_refl _ _ la0) vb1a (nil a0) (conv_Refl typing Σ Γ _ _ hy)) as cB0.
   pose proof (conv_UpI typing Σ Γ J a b a b [] [] _ _ (tInd J b []) mdecl idecl v hd hcov hX hX1
     (variance_refl _ _ la) (variance_refl _ _ lb) (nil a) cB0) as cB.
-  pose proof (conv_upI_upI typing Σ Γ J a0 a b [] [] y (tInd J b []) hX1 hfin) as cC.
+  destruct (upI_target_empty_typed (y := y) hd hcov htel hcb hfin) as [hW vWb].
+  pose proof (conv_upI_upI typing Σ Γ J a0 a a b [] [] y mdecl idecl (tInd J b []) v hd hcov hX1 hW) as cC0.
+  pose proof (conv_UpI typing Σ Γ J a0 _ a0 b [] [] y y (tInd J b []) mdecl idecl v hd hcov hW hfin
+    (variance_refl _ _ la0) vWb (nil a0) (conv_Refl typing Σ Γ _ _ hy)) as cD.
+  pose proof (conv_Trans typing Σ Γ _ _ _ _ (typing_closed_context hU) cC0 cD) as cC.
   pose proof (typing_closed_context hU) as cl.
   split; [exact hcb|split; [exact hfin|]].
   exact (conv_Trans typing Σ Γ _ _ _ _ cl cA (conv_Trans typing Σ Γ _ _ _ _ cl cB cC)).
