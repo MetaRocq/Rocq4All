@@ -24715,3 +24715,78 @@ Other ways out are those of 201.21 (options 2 and 3). Consequence: steps
 2 to 4 of the plan (rule text in pcuic, `upI_value_step`, head ranks, the
 201.15 callers, the split checker) are not started; the tree is as at
 note 201.23 plus the ruling mark on 201.21.
+
+### 201.25 The max repair: the reduct is typed, but the step is not a conversion of the spec (open)
+Applying the ruling on note 201.24 ("go with the max repair").
+
+Done (machine checked, commit 297e37bb1, no new hypothesis). The target
+is a function, `upI_upI_target (ind_var i mdecl idecl) u0 u2`
+(PCUICCumulativitySpec.v): `u2` at `ind_var = None`, and
+`cov_join cv u0 u2` at `ind_var = Some cv`, which is `u2` at the non
+Irrelevant positions and `Universe.sup u0[k] u2[k]` at the Irrelevant
+ones. The lemma asked for in 201.24 is `consistent_instance_ext_cov_join`
+(PCUICIndCommutation.v, next to the existing `consistent_instance_join`):
+when `cmp_universe_instance_cov Σ cv u0 u2`, the valuation of
+`cov_join cv u0 u2` is the pointwise max of those of `u0` and `u2`, so it
+satisfies the declared constraints. Then, in
+PCUICUpInjectivityIrrPush.v, under `wfΣ hNorm hInj hUp`:
+
+    Lemma upI_upI_typed_max {Γ i mdecl idecl u0 u1' u1 u2 a0 a1 t T} :
+      declared_inductive Σ i mdecl idecl ->
+      typing Σ Γ (tUpI i u1 u2 a1 (tUpI i u0 u1' a0 t)) T ->
+      typing Σ Γ (tUpI i u0 (upI_upI_target (ind_var i mdecl idecl) u0 u2) a0 t) T.
+
+It covers counterexamples A and B of 201.24 and the term of 201.21, which
+are typed redexes of this shape.
+
+Not done: step 2 (the rule text). The soundness of `normal_derivation`
+(PCUICComputationalNormalSound.v, the `dn_upI_upI` case near line 2149)
+turns the step into `conv_upI_upI` of `convSpec0`
+(PCUICCumulativitySpec.v:2104), whose text keeps the middle instance
+syntactic and the target `u''`:
+
+    | conv_upI_upI : forall i u u' u'' args args' t T,
+        typing Σ Γ (tUpI i u' u'' args' (tUpI i u u' args t)) T ->
+        typing Σ Γ (tUpI i u u'' args t) T ->
+        Σ ;;; Γ ⊢ tUpI i u' u'' args' (tUpI i u u' args t) =s tUpI i u u'' args t : T
+
+I found no derivation of the new step from the current rules, on the
+term of 201.21 (paper, not machine checked). Block `I@{l} (A : Type@{l})`,
+`l` Irrelevant and movable, levels `0 < 1 < 2 < 3 < 5`,
+`t : tInd I [3] [tUp 0 3 X0]`. Redex
+`X := tUpI I [1] [2] [tUp 0 1 X0] (tUpI I [3] [5] [tUp 0 3 X0] t)`, new
+reduct `R := tUpI I [3] [sup 3 2] [tUp 0 3 X0] t` (typed by the lemma).
+To show `X =s R`:
+
+- `conv_upI_upI` needs the two middle instances syntactically equal
+  (`[1]` and `[5]` here).
+- Making the inner target `[1]` needs `tUpI I [3] [1] _ t` typed, whose
+  walk asks `leq_sort 3 1`. The same holds for any node of target `[1]`
+  over the body, including the identity nodes of `conv_upI_refl`.
+- Making the outer source `[5]` (or anything above `3`) by `conv_UpI`
+  needs `conv_ctx_inst` of the arguments at the telescope of the OLD
+  source `[1]`, so a new argument typed at `Type@{1}`, while the new node
+  needs it typed at `Type@{k}` with `k >= 3`; by unicity of typing no
+  term has both.
+- Adding an outer identity node first (`tUpI I [2] [3] _ X =s X`,
+  typed) and composing it by `conv_upI_upI` gives `tUpI I [1] [3] _ B`,
+  with the same mismatched middle.
+
+So the step needs a change of the conversion spec, which the ruling did
+not cover. Options:
+
+1. Make `conv_upI_upI` mirror the new step (free middle instance, target
+   `upI_upI_target (ind_var i mdecl idecl) u u''`, with the
+   `declared_inductive` and `ind_cov` premises it then needs). Its two
+   typing premises stay; `upI_upI_typed_max` discharges the second one
+   wherever the rule is built from a typed redex. The old instance of the
+   rule (equal middles, target `u''`) is then derivable by `conv_UpI`
+   when `tUpI i u u'' args t` is typed, since `cov_join cv u u''` and
+   `u''` agree at the compared positions. Every consumer of `convSpec0`
+   (CumulSize, the typing transports, the completion) needs repair.
+2. Keep the middle instance syntactic (201.20) and take another way out
+   of 201.19/201.21 (options 2 and 3 there).
+
+State of the tree: only the step 1 lemmas are committed. The rule texts
+(PCUICDeepNormal.v, PCUICNormalCertificate.v, PCUICNormalCertificateRename.v)
+are unchanged, so steps 2 to 4 of the plan are not started.
