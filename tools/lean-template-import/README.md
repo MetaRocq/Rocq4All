@@ -974,6 +974,11 @@ pipeline test`.
 
 ### Explicit accessibility compatibility assumption
 
+The pinned downstream nightly proves `WellFounded.fixF_eq` propositionally
+through a choice-based fixpoint graph. The normal checker accepts its original
+proof and dependency closure. Current CSLib runs use ordinary checking without
+the compatibility option below.
+
 Lean 4.34's `WellFounded.fixF_eq` uses definitional accessibility recursion.
 PCUIC deliberately keeps fixpoints on SProp structural arguments opaque.
 The default importer therefore rejects this proof. For experiments with an
@@ -1000,5 +1005,3 @@ The compatibility entry point proves acceptance by the unchanged kernel
 checker and input-resolution correctness. These statements concern the
 **extended environment**, not verification of the original source proof or
 consistency of the additional axiom. No new Rocq metatheory axiom is added.
-Newer Lean constructs `fixF` through a choice-based graph and proves its
-unfolding propositionally; importing that proof is a separate future task.

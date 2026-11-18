@@ -2253,10 +2253,23 @@ The regenerated full imported environment contains 44,866,084 records,
 409,524 declaration records and 334 marked definitions in 2,557,525,860 bytes;
 SHA256 `217ec37c79424b964b6cd8d57f3e8103d9ee5833387ce278cd7bba593aa5bf20`.
 `/home/rocq4lean/cslib-current.ndjson` selects the snapshot-named input under
-`/dev/shm/cslib-downstream/exports`. A full incremental replay has been restarted
-against that input, using production extraction with progress instrumentation,
-a 24-GiB address-space limit and 600 seconds independently per declaration or
-translation transaction, without a global deadline. This full run retains the
-existing explicit `WellFounded.fixF_eq` compatibility assumption (its original
-proof is not checked); the smaller accepted smoke run needs no such flag.
-Live progress/results are archived in the evidence directory's `full-replay/`.
+`/dev/shm/cslib-downstream/exports`. The first full replay unnecessarily retained
+the older `WellFounded.fixF_eq` compatibility flag. Its archived result under
+`full-replay/` timed out after 600 seconds in
+`_private.Mathlib.Algebra.Order.Field.Basic.0.sub_self_div_two._proof_1_2`,
+with checked prefix 14,172 and 15,143 acceptances including rechecks.
+
+The pinned nightly instead proves `fixF_eq` using its choice-based fixpoint
+graph and graph uniqueness. Exporting the genuine `Init.WF` theorem and its
+dependencies produces 102,274 bytes (SHA256
+`e86ef7e4f89b1840529edd73fc452b1426d4cf6a6dc0f964519736286e46ffa4`).
+The unchanged production checker accepts this closure in 0.164512 seconds with
+`--incremental --lean`, checking the original proof without a compatibility
+flag or proof replacement. Logs are archived as `fixfeq-check.*`.
+
+The active full replay has been restarted without the compatibility flag;
+`run_full.py` and its metadata now request ordinary checking. It retains
+production progress instrumentation, a 24-GiB address-space limit and 600
+seconds independently per declaration or translation transaction, without a
+global deadline. Live progress/results are under `full-replay-unmodified/` in
+the same evidence directory; the previous run remains archived separately.
