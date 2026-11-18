@@ -14,7 +14,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICCl
   PCUICGuardSpecification.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclarations NestedMutualSyntax
   NestedMvpCompile NestedMvpCvLead NestedMvpTarget NestedMvpInfer NestedMvpIContainer NestedMvpILead
-  NestedMvpCtorTyping NestedMvpBorn NestedMvpBornChecks.
+  NestedMvpCtorTyping NestedMvpShare NestedMvpBorn NestedMvpBornChecks.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Import PCUICEnvironment.
@@ -152,6 +152,93 @@ Proof.
     constructor.
     + cbn [nb_type]. rewrite (lift_closed _ _ _ hcl). exact ht.
     + exact (IH _ _ hr (fun i b hi => h i b (or_intror hi))).
+Qed.
+
+(** The captured variables of an index-free born reference, read back. *)
+Definition mvp_born_cs (idx : list term) : list nat :=
+  List.rev (map (fun t => match t with tRel i => i | _ => 0 end) idx).
+
+(** Run 63: the facts of [mvp_born_closed_noix] without existentials (so
+    that they can be used in a typing goal): the captured variables are
+    [mvp_born_cs idx] and the body of the born reference is read by
+    [mvp_bcontainer]. *)
+Lemma born_noix_facts k cmd bc c q d T' ind' k' idx
+  (hcl : mvp_born_closedb D target md T) (hk : In k (mvp_bkeys T)) (hc : mvp_container D k = Some cmd)
+  (hbc : In bc cmd.(ind_bodies)) (hcc : In c bc.(ind_ctors))
+  (hd : nth_error (List.rev c.(cstr_args)) q = Some d)
+  (hat : mvp_born_at D target md T k.1.1 cmd k (mvp_bcaps T k) (List.rev c.(cstr_args)) q d.(decl_type) = Some (T', ind', k', idx))
+  (hix : mvp_born_ixb D (Some (T', ind', k', idx))) :
+  In k' (mvp_bkeys T) /\
+  mvp_bcontainer D ind' = match mvp_container D k' with
+    | Some c' => match nth_error c'.(ind_bodies) ind'.(inductive_ind) with Some b => Some (c', b) | None => None end
+    | None => None end /\
+  idx = map tRel (List.rev (mvp_born_cs idx)) /\
+  mvp_born_binders (mvp_born_capty D target k (mvp_bcaps T k) k.1.1 cmd (List.rev c.(cstr_args)) q) 0
+    (List.rev (mvp_born_cs idx)) = Some (mvp_bcaps T k').
+Proof.
+  destruct (mvp_born_closed_noix D target md T k cmd bc c q d T' ind' k' idx hcl hk hc hbc hcc hd hat hix)
+    as [_ [hk' [hm [cs [c' [b [_ [_ [_ [ei hbs]]]]]]]]]].
+  have ecs : List.rev (mvp_born_cs idx) = List.rev cs.
+  { rewrite /mvp_born_cs List.rev_involutive ei map_map /=. f_equal. apply map_id. }
+  rewrite ecs. split; [exact hk'|]. split; [|split; [exact ei|exact hbs]].
+  rewrite /mvp_bcontainer /mvp_container -hm. destruct lookup_global as [[]|]; reflexivity.
+Qed.
+
+(** Run 63: the born field of a field of a constructor of a key [k] of a
+    closed table, accepted by the born field check, is typed at the copy
+    sort of the field in the copy context of [k] (the [copy_born_ok] shape
+    of [copy_fields_typed_gb]), given the per-key copy hypotheses of the
+    keys of the table. *)
+Theorem born_field_typed ue (hue : mvp_ue_ok ue (global_ext_levels Σ))
+  (hkey : forall k' cmd' b0 bc', In k' (mvp_bkeys T) -> mvp_container D k' = Some cmd' ->
+     nth_error cmd'.(ind_bodies) b0 = Some bc' ->
+     consistent_instance_ext Σ cmd'.(ind_universes) k'.1.2 /\
+     mvp_args_capb ue D target md kn (mvp_bcaps T k') k' cmd' = true /\
+     mvp_copy_ix_wb mvp_wx (mvp_copy_cv D) ue D k' bc' /\ wf_sort Σ bc'.(ind_sort)@[k'.1.2])
+  k cmd bc c q d T' ind' k' idx
+  (hcl : mvp_born_closedb D target md T) (hk : In k (mvp_bkeys T)) (hc : mvp_container D k = Some cmd)
+  (hbc : In bc cmd.(ind_bodies)) (hcc : In c bc.(ind_ctors))
+  (hd : nth_error (List.rev c.(cstr_args)) q = Some d)
+  (hat : mvp_born_at D target md T k.1.1 cmd k (mvp_bcaps T k) (List.rev c.(cstr_args)) q d.(decl_type) = Some (T', ind', k', idx))
+  (hfd : mvp_born_fieldb D target md T k.1.1 cmd k (mvp_bcaps T k) (List.rev c.(cstr_args)) q d)
+  (fb : nat -> term -> option nested_field_view) (P : nat -> Prop) (Ξ1 Ξc : context)
+  (hl1 : #|Ξ1| = q) (hlc : #|Ξc| = q)
+  (hpre : forall j, j < q -> nth_error (List.rev c.(cstr_args)) j = nth_error Ξ1 j)
+  (hP : forall j, j < q -> P j)
+  (hfb : forall j dj, nth_error (List.rev c.(cstr_args)) j = Some dj ->
+     mvp_born_at D target md T k.1.1 cmd k (mvp_bcaps T k) (List.rev c.(cstr_args)) j dj.(decl_type) = None ->
+     fb j dj.(decl_type) = None)
+  (hw : wf_local Σt (md.(ind_params) ,,, (Ξc ++ nested_binders_context (mvp_bcaps T k))))
+  (hinv : copy_cinv4 target k fb P Ξ1 Ξc) :
+  (Σt ;;; md.(ind_params) ,,, (Ξc ++ nested_binders_context (mvp_bcaps T k)) |-
+     nested_field_target target uabs #|mvp_originals D kn target md|
+       (nfv_container ind' k'.1.2 k'.2 (mvp_params_at (mvp_npars md) (#|mvp_bcaps T k| + q)) idx
+          (mvp_base_in D (mvp_bkeys T) k' + ind'.(inductive_ind))) :
+     tSort (mvp_copy_sort_sh target k.1.1 cmd k (mvp_bcaps T k) q (mvp_set_sort d.(decl_sort)@[k.1.2] d))) ×
+  (relevance_of_sort (mvp_copy_sort_sh target k.1.1 cmd k (mvp_bcaps T k) q (mvp_set_sort d.(decl_sort)@[k.1.2] d)) =
+   relevance_of_sort d.(decl_sort)).
+Proof.
+  move: hfd. rewrite /mvp_born_fieldb hat. move/andP => [/andP [hix hsort] hcap].
+  have [hk' [ebc [ei hbs]]] := born_noix_facts k cmd bc c q d T' ind' k' idx hcl hk hc hbc hcc hd hat hix.
+  move: hsort ebc. rewrite /mvp_born_sortb.
+  destruct (mvp_bcontainer D ind') as [[c' b]|] eqn:hbc'; [|discriminate].
+  move/andP => [hs1 hs2] ebc.
+  destruct (mvp_container D k') as [c''|] eqn:hc'; [|discriminate].
+  destruct (nth_error c''.(ind_bodies) ind'.(inductive_ind)) as [b''|] eqn:hb'; [|discriminate].
+  injection ebc as <- <-.
+  have hnil : b.(ind_indices) = [].
+  { move: hix. rewrite /mvp_born_ixb hbc'. destruct (ind_indices b); [reflexivity|discriminate]. }
+  destruct (hkey k' c' _ b hk' hc' hb') as [hcons [hargs [hixw hs]]].
+  split; [|exact (eqb_eq _ _ hs2)]. rewrite (eqb_eq _ _ hs1).
+  have el : #|Ξc ++ nested_binders_context (mvp_bcaps T k)| = #|mvp_bcaps T k| + q.
+  { rewrite length_app /nested_binders_context List.length_rev length_map hlc. apply Nat.add_comm. }
+  rewrite /mvp_npars -el. rewrite ei.
+  refine (born_field_ref_typed ind' k' (mvp_born_cs idx) c' b ue hue hk' hc' hb' hnil hcons hargs hixw hs _ hw _).
+  refine (born_binders_typed _ _ _ _ _ hbs _).
+  intros i b0 hi hb0.
+  have hin : In (tRel i) idx by rewrite ei; apply in_map, hi.
+  exact (born_capture_typed fb k cmd (mvp_bcaps T k) (List.rev c.(cstr_args)) Ξ1 Ξc P q i idx b0
+    hl1 hlc hpre hP hfb hw hinv hcap hin hb0).
 Qed.
 
 End BornTyping.
