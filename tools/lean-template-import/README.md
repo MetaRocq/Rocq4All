@@ -41,9 +41,13 @@ The Rocq printer omits the field when false.
 The importer retains the attribute as `xc_irreducible` and assigns these
 constants delta height zero, deferring speculative unfolding. Lean `opaque`
 declarations receive the same scheduling preference. Their actual bodies
-remain in the imported environment and are still checked. The reference
-comparator can unfold them if required; the attribute cannot authorize a
-conversion. Raw Rocq exports preserve the advisory height. Canonical Lean
+remain in the imported environment and are still checked. Speculative argument
+comparisons abort before a WHNF request unfolds a height-zero definition.
+The whole probe declines, allowing lazy delta to choose its next unfolding;
+height orders the remaining candidates. An unsuccessful probe never decides
+the final verdict. The retained reference comparator can unfold the definition
+if required; the attribute cannot authorize a conversion.
+Raw Rocq exports preserve the advisory height. Canonical Lean
 read-back comparison ignores the attribute, as it does kernel hints.
 
 ## Build and run
