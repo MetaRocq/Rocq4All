@@ -122,12 +122,13 @@ Local Notation kcT k := (mvp_bcaps T k).
 Theorem born_ctor_typed (wfΣt : wf Σt.1) ue (hue : mvp_ue_ok ue (global_ext_levels Σ))
   (hkey : forall k' cmd' b0 bc', In k' (mvp_bkeys T) -> mvp_container D k' = Some cmd' ->
      nth_error cmd'.(ind_bodies) b0 = Some bc' ->
+     {ue' : option LevelSet.t & mvp_ue_ok ue' (global_ext_levels Σ) /\
      consistent_instance_ext Σ cmd'.(ind_universes) k'.1.2 /\
-     mvp_args_capb ue D target md kn (kcT k') k' cmd' = true /\
-     mvp_copy_ix_wb mvp_wx (mvp_copy_cv D) ue D k' bc' /\ wf_sort Σ bc'.(ind_sort)@[k'.1.2])
+     mvp_args_capb_mt ue' D target md mt (kcT k') k' cmd' = true /\
+     mvp_copy_ix_wb mvp_wx (mvp_copy_cv D) ue' D k' bc' /\ wf_sort Σ bc'.(ind_sort)@[k'.1.2]})
   k cmd (hico : mvp_ico cmd k) (hcm : mvp_container D k = Some cmd)
   (hcons : consistent_instance_ext Σ cmd.(ind_universes) k.1.2)
-  (hargs : mvp_args_capb ue D target md kn (kcT k) k cmd = true)
+  (hargs : mvp_args_capb_mt ue D target md mt (kcT k) k cmd = true)
   (hk : In k (mvp_bkeys T)) (hnew : existsb (fun k0 => k == k0) keys = false)
   (hcl : mvp_born_closedb D target md T) (hall : mvp_born_allb D target md T)
   (hctors : mvp_born_ctorsb D target md keys T)
@@ -174,7 +175,7 @@ Proof.
   set (gs := mvp_slead target mvp_ssw k 0 A) in *.
   set (gb := mvp_born_first D target md T k.1.1 cmd k (kcT k) A 0 A) in *.
   refine (copy_ncc_typed_gen Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa ue hue
-    k cmd hico hcm hcons (kcT k) hargs (mvp_base_in D (mvp_bkeys T) k) (mvp_view_ccK D md (mvp_bkeys T))
+    k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, (eq_refl, eq_refl))) hargs (mvp_base_in D (mvp_bkeys T) k) (mvp_view_ccK D md (mvp_bkeys T))
     (mvp_view_ccK_target Σ0 kn target md (mvp_bkeys T))
     (fun b0 bc hb => mvp_block_T_body D kn target md univs ik keys T k cmd b0 bc hk hcm hb)
     wfΣt hrs hro hlead hcix hbk hs2k hassum b0 bc j c hb hj (Nat.min gs gb) fb (fun _ => True)
