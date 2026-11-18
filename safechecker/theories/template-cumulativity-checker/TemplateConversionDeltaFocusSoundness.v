@@ -28,7 +28,9 @@ Inductive context :=
 | case_context (ci : case_info) (p : predicate term) (inside : context)
     (branches : list (branch term))
 | lift_context (s s' : sort) (inside : context)
-| arity_lift_context (stored_type : term) (s : sort) (inside : context).
+| arity_lift_context (stored_type : term) (s : sort) (inside : context)
+| coercion_context (i : inductive) (u u' : Instance.t) (args : list term)
+    (inside : context).
 
 Fixpoint fill (inside : context) (subject : term) : term :=
  match inside with
@@ -39,6 +41,7 @@ Fixpoint fill (inside : context) (subject : term) : term :=
  | case_context ci p inside brs => tCase ci p (fill inside subject) brs
  | lift_context s s' inside => tUp s s' (fill inside subject)
  | arity_lift_context T s inside => tUpA T s (fill inside subject)
+ | coercion_context i u u' args inside => tUpI i u u' args (fill inside subject)
  end.
 
 Fixpoint erase (inside : context) : TemplateDeltaFocus.delta_context :=
@@ -58,6 +61,7 @@ Fixpoint erase (inside : context) : TemplateDeltaFocus.delta_context :=
                      Ast.bbody := trans b.(bbody) |}) brs)
  | lift_context _ _ inside => erase inside
  | arity_lift_context _ _ inside => erase inside
+ | coercion_context _ _ _ _ inside => erase inside
  end.
 
 Lemma erase_fill inside subject :
@@ -88,6 +92,9 @@ Proof.
  - destruct (ComputationalSoundness.inversion_tUpA_parts typed)
      as (na & sa & sb & D & C & k & sT & sU & shape & checked & rest).
    exact (IHinside _ _ _ checked).
+ - destruct (PCUICAlphaAdmissible.inversion_tUpI typed)
+     as (? & ? & ? & ? & _ & _ & _ & _ & _ & checked & _).
+   exact (IHinside _ _ _ checked).
 Qed.
 
 Lemma fill_conversion inside Γ subject replacement :
@@ -112,6 +119,8 @@ Proof.
      (Universes.eq_sort_refl _) (Universes.eq_sort_refl _) leq leq
      (IHinside _ checked)).
  - apply (ComputationalSoundness.upA_step_comparison_sound wfΣ typed).
+   exact IHinside.
+ - apply (ComputationalSoundness.upI_step_comparison_sound wfΣ typed).
    exact IHinside.
 Qed.
 
@@ -170,6 +179,13 @@ Proof.
    match goal with
    | |- origin (tUpA _ ?target _) _ _ =>
        exists (arity_lift_context source1 target annotated), subject
+   end.
+   split; [split; [cbn [fill]; now rewrite rebuild|exact erased]|exact compatible].
+ - (* Erased covariant coercions remain present in the annotated reconstruction. *)
+   destruct (IHsource _ _ computed) as [annotated [subject [[rebuild erased] compatible]]].
+   match goal with
+   | |- origin (tUpI ?i ?u ?u' ?a _) _ _ =>
+       exists (coercion_context i u u' a annotated), subject
    end.
    split; [split; [cbn [fill]; now rewrite rebuild|exact erased]|exact compatible].
 Qed.
@@ -242,7 +258,7 @@ Proof.
   intros typed raw computed.
   destruct (unfold_focus_sound wfΣ constants _ _ _ typed _ computed)
     as [middle [erased [checked first]]].
-  destruct (prepare_head_sound wfΣ hNorm hInj hHeads _ _ _ checked)
+  destruct (prepare_head_sound wfΣ hNorm hInj hComparison hUp _ _ _ checked)
     as [last [elast [tlast final]]].
   eapply rewrites_trans; [exact first|]. exists last. split;
     [now rewrite <- erased|split; assumption].

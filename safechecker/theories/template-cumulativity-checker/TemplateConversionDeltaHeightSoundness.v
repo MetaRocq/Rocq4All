@@ -143,6 +143,41 @@ Proof.
 Qed.
 End Soundness.
 
+(** The translation erases the coercions a push puts on the parameters and
+    on the fields (TO_REVIEW notes 201.15 and 201.26). *)
+Lemma trans_up_entry tyu tyu' Tu a : trans (up_entry tyu tyu' Tu a) = trans a.
+Proof.
+  unfold up_entry.
+  repeat match goal with |- context [match ?x with _ => _ end] => destruct x end;
+    reflexivity.
+Qed.
+
+Lemma map_trans_up_tel tel tel' pre args :
+  map trans (up_tel tel tel' pre args) = map trans args.
+Proof.
+  induction tel as [|d tel ih] in tel', pre, args |- *; [reflexivity|].
+  destruct tel' as [|d' tel'], args as [|a args]; try reflexivity.
+  cbn [up_tel map]. f_equal; [apply trans_up_entry|apply ih].
+Qed.
+
+Lemma length_up_tel tel tel' pre args : #|up_tel tel tel' pre args| = #|args|.
+Proof.
+  induction tel as [|d tel ih] in tel', pre, args |- *; [reflexivity|].
+  destruct tel' as [|d' tel'], args as [|a args]; try reflexivity.
+  cbn [up_tel length]. f_equal. apply ih.
+Qed.
+
+Lemma map_trans_ctor_up_fields i mdecl cdecl u u' pars fields :
+  map trans (ctor_up_fields i mdecl cdecl u u' pars fields) = map trans fields.
+Proof.
+  unfold ctor_up_fields, mapi. generalize 0.
+  induction fields as [|y fields ih]; intro n; [reflexivity|].
+  cbn [mapi_rec map]. f_equal; [|apply ih].
+  unfold cov_coerce.
+  repeat match goal with |- context [match ?x with _ => _ end] => destruct x end;
+    reflexivity.
+Qed.
+
 Section BetaSoundness.
 Context {pc : PositivityCriterion} {pst : PositivityStable}
  {cf : checker_flags} {gc : GuardChecker}
@@ -235,6 +270,106 @@ Proof.
     split; [exact erased|].
     split; [exact (snd (conv_typing wfΣ _ _ _ _ whole))|exact whole].
 Qed.
+(** A typed stack of covariant coercions over a constructor converts to a
+    constructor: each coercion goes into the constructor below it
+    ([dn_upI_construct]).  The fields keep their translation; the parameters
+    are the outermost node's (TO_REVIEW notes 201.15 and 201.26). *)
+Definition push_result Γ T c i k (args : list term) : Type :=
+  ∑ md id cd v' args', declared_constructor Σ (i, k) md id cd ×
+    md.(ind_npars) <= #|args| × md.(ind_npars) <= #|args'| ×
+    map trans (skipn md.(ind_npars) args') = map trans (skipn md.(ind_npars) args) ×
+    typing Σ Γ (tConstruct i k v' args') T ×
+    convSpec0 typing Σ Γ c (tConstruct i k v' args') T.
+
+Lemma push_result_upI {Γ T i u u' a b i0 k args} :
+  typing Σ Γ (tUpI i u u' a b) T ->
+  (forall U, typing Σ Γ b U -> push_result Γ U b i0 k args) ->
+  push_result Γ T (tUpI i u u' a b) i0 k args.
+Proof.
+  intros typed ih.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI typed)
+    as (md0 & id0 & cv & s & hd0 & hv0 & cu & cu' & hcv & hb & hargs & hT & hU).
+  destruct (ih _ hb) as (md & id & cd & v1 & args1 & hdc & hn & hn1 & htr & hb1 & hcb).
+  assert (ei : i0 = i).
+  { destruct (constructor_principal_type hb1) as (md2 & id2 & cd2 & hdc2 & principal & path).
+    destruct (annotated_typing_boundary (wfΣ := wfΣ) principal) as [s0 sp].
+    destruct (annotated_typing_boundary (wfΣ := wfΣ) hb1) as [s1 sb].
+    unfold cstr_node_type in sp, path.
+    destruct (chain_ind_collapse wfΣ hNorm hInj sp path) as [converted|movable].
+    - exact (type_ctor_inj_ind_same hInj _ _ _ _ _ _ _ _ _ _ sp sb converted).
+    - destruct movable as (? & ? & ? & ? & ? & ? & ? & ? & e1 & e2 & _).
+      injection e1 as -> _ _. injection e2 as -> _ _. reflexivity. }
+  subst i0.
+  destruct (PCUICGlobalEnv.declared_inductive_inj
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hdc.p1)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1].
+  subst md0 id0.
+  pose proof (PCUICGlobalEnv.declared_minductive_ind_npars (wfΣ := wfΣ) hdc.p1.p1) as enp.
+  assert (hna : md.(ind_npars) <= #|a|).
+  { pose proof (ctx_inst_length hargs) as hl.
+    rewrite context_assumptions_rev in hl. unfold ind_telescope in hl.
+    rewrite context_assumptions_subst_instance in hl. try unfold app_context in hl. rewrite context_assumptions_app in hl. lia. }
+  pose proof (PCUICDeepNormal.dn_upI_construct Σ Γ i k u v1 u' a args1 md id cd cv
+    hdc hv0 hn1 hna) as step.
+  pose proof (ComputationalSoundness.upI_step_comparison_sound wfΣ typed
+    (fun U hU => conversion_retype wfΣ hcb hU)) as hmid.
+  pose proof (snd (conv_typing wfΣ _ _ _ _ hmid)) as hP.
+  destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hComparison hUp
+    step hP) as [hR cR].
+  assert (hlp : #|ind_up_pars md id u u' (firstn md.(ind_npars) a)| = md.(ind_npars)).
+  { unfold ind_up_pars, ind_up_args. rewrite length_up_tel, firstn_length. lia. }
+  exists md, id, cd, u',
+    (ind_up_pars md id u u' (firstn md.(ind_npars) a) ++
+     ctor_up_fields i md cd u u' (firstn md.(ind_npars) a) (skipn md.(ind_npars) args1)).
+  split; [exact hdc|]. split; [exact hn|]. split; [rewrite length_app, hlp; lia|].
+  split.
+  { rewrite skipn_app, hlp, skipn_all2; [|lia]. rewrite Nat.sub_diag, skipn_0. cbn [app].
+    rewrite map_trans_ctor_up_fields. exact htr. }
+  split; [exact hR|].
+  eapply conv_Trans; [exact (typing_closed_context typed)|exact hmid|exact cR].
+Qed.
+
+Lemma coerced_constructor_push c : forall Γ T i k v args,
+  typing Σ Γ c T ->
+  TemplateConversionSimulations.TemplateConversionReduction.source_surface_core c =
+    tConstruct i k v args ->
+  push_result Γ T c i k args.
+Proof.
+  induction c; intros Γ T i0 k0 v0 args0 typed core;
+    cbn in core;
+    try discriminate.
+  - (* a constructor is not a type *)
+    exfalso.
+    destruct (TemplateConversionSimulations.TemplateConversionSimulation.source_surface_core_sorted
+      wfΣ hInj hNorm typed) as [s0 sorted].
+    rewrite core in sorted.
+    exact (TemplateConversionSimulations.TemplateConversionSimulation.typed_constructor_not_sort
+      wfΣ hInj hNorm sorted).
+  - (* a constructor *)
+    injection core as -> -> -> ->.
+    destruct (PCUICAlphaAdmissible.inversion_tConstruct typed)
+      as (md & id & cd & _ & hdc & _ & hargs).
+    pose proof (PCUICGlobalEnv.declared_minductive_ind_npars (wfΣ := wfΣ) hdc.p1.p1) as enp.
+    assert (hn : md.(ind_npars) <= #|args0|).
+    { pose proof (ctx_inst_length hargs) as hl.
+      rewrite context_assumptions_rev in hl. unfold cstr_telescope in hl. try unfold app_context in hl.
+      rewrite context_assumptions_app, !context_assumptions_subst_instance in hl. lia. }
+    exists md, id, cd, v0, args0.
+    split; [exact hdc|]. split; [exact hn|]. split; [exact hn|].
+    split; [reflexivity|]. split; [exact typed|now apply conv_Refl].
+  - (* nor a function *)
+    exfalso.
+    destruct (ComputationalSoundness.inversion_tUpA_parts typed)
+      as (? & ? & ? & ? & ? & ? & ? & ? & -> & hf & _).
+    destruct (TemplateConversionSimulations.TemplateConversionSimulation.product_typed_core
+      wfΣ hInj hNorm hf) as (? & ? & ? & ? & ? & sorted).
+    rewrite core in sorted.
+    exact (TemplateConversionSimulations.TemplateConversionSpine.template_product_head_not_saturated
+      wfΣ hInj hNorm sorted).
+  - (* a coercion goes into the constructor below it *)
+    apply (push_result_upI typed). intros U hU. exact (IHc _ _ _ _ _ _ hU core).
+Qed.
+
 Lemma projection_source_sound {Γ p u pars s c A v rawargs raw}
  (typed : typing Σ Γ (tProj p u pars s c) A)
  (head : AstUtils.decompose_app (trans c) = (Ast.tConstruct p.(proj_ind) 0 v,rawargs))
@@ -245,15 +380,30 @@ Proof.
  destruct (annotated_projection_inversion typed) as [md [id [cd [pd [decl [valid [scrutinee rest]]]]]]].
  destruct (TemplateConversionSimulations.TemplateConversionSimulation.template_trans_constructor_inv
    wfΣ hInj hNorm scrutinee head) as [args [source translated]].
- subst c. rewrite <- translated, nth_error_map in field.
- destruct (nth_error args (p.(proj_npars) + p.(proj_arg))) as [arg|] eqn:selected;
+ destruct (coerced_constructor_push _ _ _ _ _ _ _ scrutinee source)
+   as (md' & id' & cd' & v' & args' & hdc & hn & hn' & htr & pushed & hconv).
+ destruct (PCUICGlobalEnv.declared_constructor_inj
+   (declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) decl.p1)
+   (declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hdc)) as (-> & -> & ->).
+ assert (ep : p.(proj_npars) = md.(ind_npars)) by exact (eq_sym (proj2 (proj2 decl))).
+ rewrite <- translated, nth_error_map in field.
+ destruct (nth_error args (p.(proj_npars) + p.(proj_arg))) as [arg0|] eqn:selected0;
    cbn in field; [|discriminate]. injection field as <-.
- assert (instances : normal_form_eqb Σ (normal_instance u) (normal_instance v) = true).
+ assert (sel : ∑ arg, nth_error args' (p.(proj_npars) + p.(proj_arg)) = Some arg × trans arg = trans arg0).
+ { pose proof (f_equal (fun l => nth_error l p.(proj_arg)) htr) as h. cbn beta in h.
+   rewrite !nth_error_map, !nth_error_skipn, <- ep, selected0 in h.
+   destruct (nth_error args' (p.(proj_npars) + p.(proj_arg))) as [a'|]; cbn in h; [|discriminate].
+   injection h as ha. exists a'. split; [reflexivity|exact ha]. }
+ destruct sel as [arg [selected erased]].
+ pose proof (ComputationalSoundness.projection_scrutinee_comparison_sound wfΣ typed
+   (fun A0 hA => conversion_retype wfΣ hconv hA)) as hmid.
+ pose proof (snd (conv_typing wfΣ _ _ _ _ hmid)) as typed'.
+ assert (instances : normal_form_eqb Σ (normal_instance u) (normal_instance v') = true).
  { apply normal_instance_eqb_spec.
-   destruct (constructor_principal_type scrutinee)
+   destruct (constructor_principal_type pushed)
      as [md0 [id0 [cd0 [constructor [principal path]]]]].
    destruct (annotated_typing_boundary (wfΣ := wfΣ) principal) as [s0 sortedPrincipal].
-   destruct (annotated_typing_boundary (wfΣ := wfΣ) scrutinee) as [s1 sortedScrutinee].
+   destruct (annotated_typing_boundary (wfΣ := wfΣ) pushed) as [s1 sortedScrutinee].
    destruct (chain_ind_collapse wfΣ hNorm hInj sortedScrutinee (PCUICConversionChain.chain_sym path))
      as [converted|movable].
    2:{ exfalso. exact (var_nodes_projection_absurd wfΣ decl movable). }
@@ -263,14 +413,15 @@ Proof.
         |[md1 [id1 [variance [declared1 [movable [_ [_ [compared arguments]]]]]]]]].
    - exact compared.
    - exfalso. eapply (var_nodes_projection_absurd wfΣ decl).
-     exists p.(proj_ind), u, v, pars,
-       (constructor_result_arguments p.(proj_ind) md0 cd0 v args), md1, id1, variance.
+     exists p.(proj_ind), u, v', pars,
+       (constructor_result_arguments p.(proj_ind) md0 cd0 v' args'), md1, id1, variance.
      exact (eq_refl, (eq_refl, (declared1, (movable, (compared, arguments))))). }
  assert (step : PCUICDeepNormal.whred1 Σ Γ
-   (tProj p u pars s (tConstruct p.(proj_ind) 0 v args)) arg).
+   (tProj p u pars s (tConstruct p.(proj_ind) 0 v' args')) arg).
  { apply PCUICDeepNormal.dn_proj; assumption. }
- destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads step typed)
-   as [checked converted]. exists arg. repeat split; assumption || reflexivity.
+ destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hComparison hUp step typed')
+   as [checked converted]. exists arg. split; [exact erased|]. split; [exact checked|].
+ eapply conv_Trans; [exact (typing_closed_context typed)|exact hmid|exact converted].
 Qed.
 Lemma prepare_zeta_sound t Γ A : typing Σ Γ t A ->
   ∑ u, trans u = prepare_zeta (trans t) × typing Σ Γ u A × convSpec0 typing Σ Γ t u A.
@@ -290,7 +441,7 @@ Proof.
    | typing _ _ (PCUICAst.tLetIn ?na ?s ?v ?D ?body ?T) _ =>
      assert (step : PCUICDeepNormal.whred1 Σ Γ
        (PCUICAst.tLetIn na s v D body T) (body{0:=v})) by apply PCUICDeepNormal.dn_zeta;
-     destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads step typed)
+     destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hComparison hUp step typed)
        as [checked converted];
      exists (body{0:=v})
    end.
@@ -326,6 +477,15 @@ Proof.
    pose proof (ComputationalSoundness.upA_step_comparison_sound wfΣ typed
      (fun U hU => conversion_retype wfΣ converted hU)) as whole.
    match type of typed with typing _ _ (tUpA ?T ?l _) _ => exists (tUpA T l next) end.
+   split; [exact erased|].
+   split; [exact (snd (conv_typing wfΣ _ _ _ _ whole))|exact whole].
+ - (* the redex is exposed below a covariant coercion, which the witness retains *)
+   destruct (PCUICAlphaAdmissible.inversion_tUpI typed)
+     as (? & ? & ? & ? & _ & _ & _ & _ & _ & inside & _).
+   destruct (IHt _ _ inside) as [next [erased [checked converted]]].
+   pose proof (ComputationalSoundness.upI_step_comparison_sound wfΣ typed
+     (fun U hU => conversion_retype wfΣ converted hU)) as whole.
+   match type of typed with typing _ _ (tUpI ?i ?u ?u' ?a _) _ => exists (tUpI i u u' a next) end.
    split; [exact erased|].
    split; [exact (snd (conv_typing wfΣ _ _ _ _ whole))|exact whole].
 Qed.
@@ -366,7 +526,7 @@ Proof.
   intros typed raw computed.
   destruct (unfold_head_sound wfΣ constants _ _ _ typed _ computed)
     as [middle [erased [checked first]]].
-  destruct (prepare_head_sound wfΣ hNorm hInj hHeads _ _ _ checked)
+  destruct (prepare_head_sound wfΣ hNorm hInj hComparison hUp _ _ _ checked)
     as [last [elast [tlast final]]].
   eapply rewrites_trans; [exact first|]. exists last. split;
     [now rewrite <- erased|split; assumption].

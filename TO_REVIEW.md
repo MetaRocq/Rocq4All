@@ -24846,3 +24846,76 @@ inner coercion at any middle instance. New lemmas: `leq_sort_cov_join_r`
 `subst_instance_upI_upI_target` (PCUICUnivSubstitutionTyp.v). The
 callers of `upI_upI_typed_cov` in the computational certification and
 comparison now use `upI_upI_typed_max`.
+
+### 201.27 The head rank of a match scrutinee after note 201.26: the dn_upI_refl double count makes both corollaries false (open)
+
+State: pcuic builds (b6a81801d); the conversion view composes two coercions
+at any middle (5f26ebd6e). With the free middle of 201.26 the stuck
+scrutinee of notes 201.21 and 201.23 is gone: every typed coercion over a
+coercion now steps by `dn_upI_upI`. The safechecker still stops at
+`TemplateConversionHeadRanks.v:628` (`template_case_frame_steps`, goal
+`C.dn_upI_case`), and that goal cannot be closed with the present measure.
+The remaining obstacle is the second defect named in 201.19: the double
+count of the whnf certificate carried by `C.dn_upI_refl`.
+
+Sizes (`certified_derivation_size`, `PCUICCertifiedComparisonOrder.v:25`,
+S of the sum of the certificate children; typing premises are not
+counted). Let `z` be a weak head neutral of `tInd i u a` whose whnf
+certificate has size `k` (`k` grows without bound with the term, for
+example nested projections of a variable). Let `i` be relevant with
+`ind_cov = Some _`.
+
+1. Current statement (task of the scrutinee itself). Take
+   `c := tUpI i u u a z` (`iota_instance_eqb` true). The match
+   `tCase ci p c brs` has exactly one head task: `C.dn_upI_case` (size 1;
+   `dn_step_case` is excluded by `upI_at`), then the match on `z` is a
+   neutral, stop of size `k + 1`; total about `k + 4`. The scrutinee `c` has
+   exactly one head task: `C.dn_upI_refl` (it has the whnf certificate of
+   `z` as a child, size `k + 1`) then the stop of `z` (size `k`); total about
+   `2k + 3`. For `k >= 2` it is not below the parent, so
+   `template_case_scrutinee_smaller` is false on `c`.
+2. Option 2 of 201.19 as ruled (task of the body below the coercions).
+   Take `c := tApp .. (tLambda .. (tUpI i u u a (tRel 0))) z`. The body of
+   `c` is `c`. The match: beta under `dn_step_case`, `dn_upI_case`, neutral
+   match; about `k + 7`. The body: beta, `dn_upI_refl` (child of size `k`),
+   stop of `z` (size `k`); about `2k + 4`. False for large `k`.
+
+Both terms are typed and satisfy `DeepNormalizationIn`; no hypothesis of
+the consumers excludes them. So a root (the two rank corollaries) would
+change beyond the ruling. Nothing in HeadRanks was changed.
+
+Repairs, none taken (each needs a ruling):
+
+1. Measure only: count `C.dn_upI_refl` without its whnf child in
+   `certified_derivation_size` (weight 1, as planned in 201.19 repair 1),
+   and drop that child from `comparison_certificate_children` (the lemma
+   that the children are smaller would otherwise fail); every user of that
+   child list must then be checked.
+2. Certificate rule change: `C.dn_upI_refl` asks the whnf of its body by a
+   decidable test (or a non counted premise) instead of a certificate.
+3. Rank head tasks in HeadRanks by a measure of their own that counts
+   coercion rules as 1, and restate the order lemmas that compare a head
+   task with comparison certificates.
+
+Whatever the choice, `template_frame_steps` must also be restated: after
+`C.dn_upI_case` the predicate and the branches change and the hole becomes
+the body, so a fixed frame `fun c => tCase ci p c brs` cannot follow the
+reduction; a frame relation carrying the coercion stack is needed (its
+typing comes from the typing premises of the certified steps, no new
+hypothesis).
+
+Work done without the ranks: `projection_source_sound` (201.15, first caller) is repaired by
+pushing the coercion stack to a constructor (`coerced_constructor_push`,
+`TemplateConversionDeltaHeightSoundness.v`), the delta focus contexts gain a
+coercion context, and the fixpoint caller in
+`TemplateConversionDeltaFreeApplications.v` is rewritten to push, unfold and
+pull back. The last change, and the call sites updated to the present
+section arguments of `computation_step_sound`, `projection_source_sound`,
+`result_projection` and `projection_dispatch` in
+`TemplateConversionDeltaFreeSoundness.v` and
+`TemplateConversionDeltaFreeSteps.v`, sit downstream of HeadRanks, are not
+compiled, and are kept out of the commit (patch
+`/tmp/claude-1004/r106/unverified.patch`). The other 201.15 callers
+(`TemplateConversionDeltaFreeCaseSoundness.v:405`, the untyped neutral
+soundness and global completeness files, `TemplateDirectPositivity.v`) and
+the split checker (201.5) are not started.
