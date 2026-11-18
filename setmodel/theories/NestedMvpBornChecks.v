@@ -368,23 +368,34 @@ Definition mvp_born_sortb (q : nat) (d : context_decl) (r : option (mvp_btab * i
 
 (** Run 63 (coordinator decision 2, plus the reduct link): a captured
     earlier field [tRel i], [i < q], of a born occurrence does not mention
-    the container [C] (so it is not itself a born field, and its copy is
-    the generic fixed field), and its key-specialised reduct as read by the
+    the container [C], is not itself a born field (a field not mentioning
+    [C] can be born, e.g. [x : A] at a key [A := Box Tree]), so that its
+    copy is the generic fixed field, and its key-specialised reduct as read by the
     born pass ([mvp_born_red], with certificates) is the one the copy field
     reads ([mvp_beta_or_b]): its binder type is then literally the type of
     the variable in the copy context.  Restricts only the new born
-    acceptance. *)
+    acceptance.  The captured types are moreover closed (implied, for an
+    accepted table, by the closedness of the capture telescope of the born
+    key, [copy_caps_closedb]; checked here so that the capture typing does
+    not need the lowering algebra), and a captured variable of the key is
+    in the capture telescope [kc] (the born pass reads [nth_error kc] at a
+    truncated index). *)
 Definition mvp_born_capb (q : nat) (idx : list term) : bool :=
   forallb (fun t => match t with
     | tRel i =>
       if i <? q then
         match nth_error Tc (q - 1 - i) with
         | Some dc => no_ind_occ C dc.(decl_type) &&
+            match mvp_born_at Σ target md T C cmd k kc Tc (q - 1 - i) dc.(decl_type) with None => true | Some _ => false end &&
             (mvp_born_red Σ target k (q - 1 - i) dc.(decl_type) ==
-             mvp_beta_or_b target mvp_ssw (subst (List.rev k.2) (q - 1 - i) (subst_instance k.1.2 dc.(decl_type))))
+             mvp_beta_or_b target mvp_ssw (subst (List.rev k.2) (q - 1 - i) (subst_instance k.1.2 dc.(decl_type)))) &&
+            closedn 0 (mvp_born_red Σ target k (q - 1 - i) dc.(decl_type))
         | None => false
         end
-      else true
+      else (i - q <? #|kc|) && match nth_error kc (#|kc| - 1 - (i - q)) with
+        | Some b => closedn 0 b.(nb_type)
+        | None => false
+        end
     | _ => true
     end) idx.
 
@@ -402,6 +413,19 @@ Fixpoint mvp_rec_fields_okb_b (q : nat) (F : context) : bool :=
     (if mvp_rec_field_oldb q d.(decl_type) then true
      else mvp_born_fieldb q d) &&
     mvp_rec_fields_okb_b (S q) F
+  end.
+
+(** Run 63: every born field (also one not mentioning [C], e.g. the field
+    [x : A] of a copy at [A := Box Tree], which [mvp_rec_fields_okb_b]
+    accepts as an old field) passes the born field check. *)
+Fixpoint mvp_born_fields_okb (q : nat) (F : context) : bool :=
+  match F with
+  | [] => true
+  | d :: F =>
+    match mvp_born_at Σ target md T C cmd k kc Tc q d.(decl_type) with
+    | Some _ => mvp_born_fieldb q d
+    | None => true
+    end && mvp_born_fields_okb (S q) F
   end.
 
 Lemma mvp_rec_fields_okb_b_of q F : mvp_rec_fields_okb C cmd q F -> mvp_rec_fields_okb_b q F.
@@ -472,8 +496,18 @@ Definition mvp_copies_validb_bsh (b : mvp_bshared) : bool :=
   mvp_caps_okb_sh Σ kn target md b.(bsh_sh).(msh_ik) b.(bsh_sh).(msh_tbl) &&
   mvp_copies_validb_in kn target b.(bsh_mt) #|b.(bsh_sh).(msh_origs)| (mvp_npars md) b.(bsh_cps).
 
+(** Run 63: the born field check on every born field of every copy of the
+    table (decidable; restricts only the born acceptance). *)
+Definition mvp_born_allb (T : mvp_btab) : bool :=
+  forallb (fun k => match mvp_container Σ k with
+    | Some cmd => let kc := mvp_bcaps T k in forallb (fun b => forallb (fun c =>
+        let Tc := List.rev c.(cstr_args) in mvp_born_fields_okb T k.1.1 cmd k kc Tc 0 Tc)
+        b.(ind_ctors)) cmd.(ind_bodies)
+    | None => true end) (mvp_bkeys T).
+
 Definition mvp_born_okb_bsh (b : mvp_bshared) : bool :=
   if mvp_born_closedb Σ target md b.(bsh_T) then
-  if mvp_copies_validb_bsh b then mvp_copy_capb_bsh b else false else false.
+  if mvp_born_allb b.(bsh_T) then
+  if mvp_copies_validb_bsh b then mvp_copy_capb_bsh b else false else false else false.
 
 End BornChecks.

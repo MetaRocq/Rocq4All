@@ -254,6 +254,17 @@ Proof.
     + cbn in hj. rewrite nth_error_nil in hj. discriminate.
 Qed.
 
+(** Run 63: no overridden (born) field among the fields [Ξ1]. *)
+Definition copy_nb (fb : nat -> term -> option nested_field_view) (Ξ1 : context) : Prop :=
+  forall j dj, nth_error Ξ1 j = Some dj -> fb j dj.(decl_type) = None.
+
+Lemma copy_nb_snoc fb (Ξ1 : context) d : copy_nb fb (Ξ1 ++ [d]) -> copy_nb fb Ξ1 /\ fb #|Ξ1| d.(decl_type) = None.
+Proof.
+  intros h. split.
+  - intros j dj hj. apply h. rewrite nth_error_app1; [exact (nth_error_Some_length hj)|exact hj].
+  - apply h. rewrite nth_error_app2 // Nat.sub_diag. reflexivity.
+Qed.
+
 Lemma lift_typing_resort {cf : checker_flags} {gc : GuardChecker} (Σ1 Σ2 : global_env_ext) Γ1 Γ2 T T' s s' r :
   relevance_of_sort s' = relevance_of_sort s ->
   lift_typing typing Σ1 Γ1 (TypUnivRel T s r) -> Σ2 ;;; Γ2 |- T' : tSort s' ->
@@ -4319,17 +4330,21 @@ Qed.
 
 (** Run 63: the copy-context invariant for the captured earlier fields,
     and the born-field hypothesis, packaged (for [lia]). *)
-Definition copy_cinv4 (P : nat -> Prop) (Ξ1 Ξc : context) : Prop :=
-  forall j dj, nth_error Ξ1 j = Some dj -> P j -> no_ind_occ C dj.(decl_type) = true ->
+Definition copy_cinv4 (fb : nat -> term -> option nested_field_view) (P : nat -> Prop) (Ξ1 Ξc : context) : Prop :=
+  forall j dj, nth_error Ξ1 j = Some dj -> P j -> no_ind_occ C dj.(decl_type) = true -> fb j dj.(decl_type) = None ->
         option_map decl_type (nth_error Ξc (#|Ξ1| - S j)) =
         Some (mvp_beta_or_b target mvp_ssw (subst (List.rev k.2) j dj.(decl_type)@[ui])).
 
-Definition copy_fb_ok (fb : nat -> term -> option nested_field_view) : Prop :=
-  forall q t v, fb q t = Some v -> no_ind_occ C t = false.
+Definition copy_born_lead (A : context) (fb : nat -> term -> option nested_field_view) (g : nat) : Prop :=
+  forall Ξ1 d Ξ2 v, A = Ξ1 ++ d :: Ξ2 -> fb #|Ξ1| d.(decl_type) = Some v -> g <= #|Ξ1|.
+
+Definition copy_born_beta (A : context) (fb : nat -> term -> option nested_field_view) : Prop :=
+  forall Ξ1 d Ξ2 t', A = Ξ1 ++ d :: Ξ2 -> mvp_beta target (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = Some t' ->
+  copy_nb fb Ξ1.
 
 Definition copy_born_ok (A : context) (fb : nat -> term -> option nested_field_view) (P : nat -> Prop) : Type :=
   forall Ξ1 d Ξ2 v Ξc, A = Ξ1 ++ d :: Ξ2 -> fb #|Ξ1| d.(decl_type) = Some v -> #|Ξc| = #|Ξ1| ->
-     wf_local Σt (md.(ind_params) ,,, (Ξc ++ Γc)) -> copy_cinv4 P Ξ1 Ξc ->
+     wf_local Σt (md.(ind_params) ,,, (Ξc ++ Γc)) -> copy_cinv4 fb P Ξ1 Ξc ->
      (Σt ;;; md.(ind_params) ,,, (Ξc ++ Γc) |- nested_field_target target uabs o v :
         tSort (mvp_copy_sort_sh target C cmd k kc #|Ξ1| (mvp_set_sort d.(decl_sort)@[ui] d))) ×
      (relevance_of_sort (mvp_copy_sort_sh target C cmd k kc #|Ξ1| (mvp_set_sort d.(decl_sort)@[ui] d)) =
@@ -4337,7 +4352,7 @@ Definition copy_born_ok (A : context) (fb : nat -> term -> option nested_field_v
 
 Lemma copy_fields_typed_gb (wfΣt : wf Σt.1) (A : context) (g g1 : nat) (hg1 : g1 <= g) (res : nat -> list term) (ri : nat) (s : sort)
   (fb : nat -> term -> option nested_field_view) (P : nat -> Prop)
-  (hfb : copy_fb_ok fb)
+  (hbg : copy_born_lead A fb g) (hbnb : copy_born_beta A fb)
   (hne : cmd.(ind_bodies) <> [])
   (hcix : forall b cb, nth_error cmd.(ind_bodies) b = Some cb ->
      mvp_copy_ix_wb mvp_wx (mvp_copy_cv D) ue D k cb)
@@ -4382,9 +4397,9 @@ Lemma copy_fields_typed_gb (wfΣt : wf Σt.1) (A : context) (g g1 : nat) (hg1 : 
   forall T Ξ1 Ξc, A = Ξ1 ++ T -> #|Ξc| = #|Ξ1| -> wf_local Σt (md.(ind_params) ,,, (Ξc ++ Γc)) ->
   (#|Ξ1| <= g -> Ξc = subst_context (List.rev k.2) 0 (subst_instance ui (List.rev Ξ1))) ->
   (g <= #|Ξ1| -> ∑ Ξ', Ξc = Ξ' ++ subst_context (List.rev k.2) 0 (subst_instance ui (List.rev (firstn (g) A)))) ->
-  (forall i A0, nth_error (mvp_beta_fdl target k 0 Ξ1 []) i = Some A0 -> closedn 0 A0 ->
+  (copy_nb fb Ξ1 -> forall i A0, nth_error (mvp_beta_fdl target k 0 Ξ1 []) i = Some A0 -> closedn 0 A0 ->
      Σt ;;; md.(ind_params) ,,, (Ξc ++ Γc) |- tRel i : A0) ->
-  copy_cinv4 P Ξ1 Ξc ->
+  copy_cinv4 fb P Ξ1 Ξc ->
   nested_constructor_typed Σt target uabs o ri s (md.(ind_params) ,,, (Ξc ++ Γc))
     (mvp_fields (mvp_copy_field_gb kc base vc fb C cmd k) #|Ξ1|
        (mvp_copy_sorts_sh target C cmd k kc #|Ξ1| (mvp_inst_sorts ui T)) res).
@@ -4433,36 +4448,57 @@ Proof.
         apply hsnoc; [lia|apply hσ; lia|apply ht; lia]. }
     (* G7c-2a: a fixed field that is not a β-field enters the domains with its own type *)
     have hinv3' : forall (σ : sort) t, wf_local Σt (md.(ind_params) ,,, ((vass d.(decl_name) σ t :: Ξc) ++ Γc)) ->
-        (no_ind_occ C d.(decl_type) = true ->
+        (copy_nb fb (Ξ1 ++ [d]) -> no_ind_occ C d.(decl_type) = true ->
         mvp_beta target (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = None ->
         closedn 0 (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) ->
         Σt ;;; md.(ind_params) ,,, ((vass d.(decl_name) σ t :: Ξc) ++ Γc) |- tRel 0 :
           subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) ->
+      copy_nb fb (Ξ1 ++ [d]) ->
       forall i A0, nth_error (mvp_beta_fdl target k 0 (Ξ1 ++ [d]) []) i = Some A0 -> closedn 0 A0 ->
       Σt ;;; md.(ind_params) ,,, ((vass d.(decl_name) σ t :: Ξc) ++ Γc) |- tRel i : A0.
-    { intros σ t hwn ht i A0. rewrite mvp_beta_fdl_snoc. destruct i as [|i]; cbn [nth_error].
+    { intros σ t hwn ht hnb i A0. have hnb1 := proj1 (copy_nb_snoc fb Ξ1 d hnb). rewrite mvp_beta_fdl_snoc. destruct i as [|i]; cbn [nth_error].
       - rewrite /mvp_beta_fdom /mvp_fdom /mvp_beta_spec. cbn [Nat.add].
         destruct (no_ind_occ k.1.1 d.(decl_type)) eqn:hn; cbn [andb]; [|intros [= <-]; discriminate].
         destruct (mvp_beta target _) eqn:hb; [intros [= <-]; discriminate|].
-        intros [= <-] hcl. first [exact (ht hn hb hcl)|exact (ht hn eq_refl hcl)].
+        intros [= <-] hcl. first [exact (ht hnb hn hb hcl)|exact (ht hnb hn eq_refl hcl)].
       - intros h hcl.
-        have h0 := weakening (gcc := gcc) Σt (md.(ind_params) ,,, (Ξc ++ Γc)) [vass d.(decl_name) σ t] _ _ wfΣt hwn (hinv3 i A0 h hcl).
+        have h0 := weakening (gcc := gcc) Σt (md.(ind_params) ,,, (Ξc ++ Γc)) [vass d.(decl_name) σ t] _ _ wfΣt hwn (hinv3 hnb1 i A0 h hcl).
         change (lift0 #|[vass d.(decl_name) σ t]| (tRel i)) with (tRel (S i)) in h0.
         rewrite (lift_closed _ _ _ hcl) in h0. exact h0. }
     (* run 63: the copy context records the generic fixed fields *)
-    have hinv4' : forall (σ : sort) t, (no_ind_occ C d.(decl_type) = true -> P #|Ξ1| ->
+    have hinv4' : forall (σ : sort) t, (no_ind_occ C d.(decl_type) = true -> P #|Ξ1| -> fb #|Ξ1| d.(decl_type) = None ->
         t = mvp_beta_or_b target mvp_ssw (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui])) ->
-      copy_cinv4 P (Ξ1 ++ [d]) (vass d.(decl_name) σ t :: Ξc).
+      copy_cinv4 fb P (Ξ1 ++ [d]) (vass d.(decl_name) σ t :: Ξc).
     { intros σ t ht.
       exact (mvp_inv_snoc Ξ1 d Ξc (vass d.(decl_name) σ t)
-        (fun j dj o => P j -> no_ind_occ C dj.(decl_type) = true ->
+        (fun j dj o => P j -> no_ind_occ C dj.(decl_type) = true -> fb j dj.(decl_type) = None ->
            option_map decl_type o = Some (mvp_beta_or_b target mvp_ssw (subst (List.rev k.2) j dj.(decl_type)@[ui])))
-        hinv4 (fun hp hn => f_equal Some (ht hn hp))). }
+        hinv4 (fun hp hn hf => f_equal Some (ht hn hp hf))). }
+    destruct (fb #|Ξ1| d.(decl_type)) as [v|] eqn:hfbv.
+    { (* run 63: a born field (after the lead) *)
+      have hq : g <= #|Ξ1| := hbg Ξ1 d T v eA hfbv.
+        have egb : mvp_copy_field_gb kc base vc fb C cmd k #|Ξ1| d.(decl_type) = v by rewrite /mvp_copy_field_gb hfbv.
+        rw egb. clear egb.
+        destruct (hborn Ξ1 d T v Ξc eA hfbv hl hw hinv4) as [hty' hrelσ].
+        have hlt := lift_typing_resort _ _ _ _ _ _ _ _ _ hrelσ hT' hty'.
+        have hwn : wf_local Σt (md.(ind_params) ,,, ((vass d.(decl_name) σ0 (nested_field_target target uabs o v) :: Ξc) ++ Γc))
+          by apply (localenv_cons_abs (Γ := md.(ind_params) ,,, (Ξc ++ Γc))); [exact hw|exact hlt].
+        econstructor.
+        * exact hlt.
+        * rw el. eapply (IH (Ξ1 ++ [d]) (vass _ _ _ :: Ξc)).
+          -- exact hd'.
+          -- cbn. rw length_app /=. lia.
+          -- exact hwn.
+          -- exact (fun h => False_ind _ (mvp_snoc_gt Ξ1 d g hq h)).
+          -- exact (fun _ => hinv2' _ _ (fun h => False_ind _ (mvp_lt_le_false _ _ h hq)) (fun h => False_ind _ (mvp_lt_le_false _ _ h hq))
+               (mvp_snoc_ge Ξ1 d g hq)).
+          -- intros hnb. exfalso. have := proj2 (copy_nb_snoc fb Ξ1 d hnb). congruence.
+          -- apply hinv4'. intros _ _ hn'. congruence. }
+    have egb : mvp_copy_field_gb kc base vc fb C cmd k #|Ξ1| d.(decl_type) = mvp_copy_field_g kc base vc C cmd k #|Ξ1| d.(decl_type)
+      by rewrite /mvp_copy_field_gb hfbv.
+    rw egb. clear egb.
     destruct (no_ind_occ C d.(decl_type)) eqn:hno.
-    + have egb : mvp_copy_field_gb kc base vc fb C cmd k #|Ξ1| d.(decl_type) = mvp_copy_field_g kc base vc C cmd k #|Ξ1| d.(decl_type).
-      { rewrite /mvp_copy_field_gb. destruct (fb _ _) as [v|] eqn:e; [|reflexivity]. have := hfb _ _ _ e. congruence. }
-      rw egb. clear egb.
-      set (X := subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]).
+    + set (X := subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]).
       (* run 30 (S2): the field is [FN], the body of the lift when [X]
          is a lifted reference to the block and the switch is on *)
       set (FN := mvp_beta_or_b target mvp_ssw X).
@@ -4529,6 +4565,7 @@ Proof.
           { destruct (Nat.leb_spec g #|Ξ1|) as [h|h]; [exact h|]. by rewrite (hgb _ _ hnth h) in eb. }
           split; [intros; lia|].
           have [hokb hr] := hbeta Ξ1 d T t' eA hno eb.
+          have hinv3b := hinv3 (hbnb Ξ1 d T t' eA eb).
           apply Bool.orb_true_elim in hr. destruct hr as [hr|hr].
           { move: hr => /andP [hns hrd].
             have esrc : mvp_beta_src target X = None by move: hns; rewrite /X; destruct (mvp_beta_src target _).
@@ -4549,7 +4586,7 @@ Proof.
             rewrite -eq1 in hrd.
             have efl : #|mvp_beta_fdl target k 0 Ξ1 []| = #|Ξc| by rewrite mvp_beta_fdl_length eq1 /=; lia.
             exact (copy_beta_lcup_typed_w wfΣt X Ξc _ _ t' hrd hokb eb
-              (copy_beta_fdoms_inv Ξc _ efl hw hinv3) hw). }
+              (copy_beta_fdoms_inv Ξc _ efl hw hinv3b) hw). }
           apply Bool.orb_true_elim in hr. destruct hr as [hr|hr]; cycle 1.
           { (* run 27 (C3): indices at earlier fields with closed domain *)
             move: hr; rewrite /mvp_beta_lccopyb => /andP [/andP [_ hns] hrd].
@@ -4559,7 +4596,7 @@ Proof.
             rewrite -eq1 in hrd.
             have efl : #|mvp_beta_fdl target k 0 Ξ1 []| = #|Ξc| by rewrite mvp_beta_fdl_length eq1 /=; lia.
             exact (copy_beta_redlc_typed_w wfΣt X Ξc _ _ t' hrd hokb eb
-              (copy_beta_fdoms_inv Ξc _ efl hw hinv3) hw). }
+              (copy_beta_fdoms_inv Ξc _ efl hw hinv3b) hw). }
           rewrite /mvp_beta_alt_r26 in hr. apply Bool.orb_true_elim in hr. destruct hr as [hr|hr]; cycle 1.
           { (* run 11 (C4): the reduct ends in a reference to an indexed copy *)
             move: hr; rewrite /mvp_beta_ccopyb => /andP [hns hrd].
@@ -4578,7 +4615,7 @@ Proof.
           have hr' : mvp_beta_clamb ue D target md caps ui (combine k.2 (List.rev cmd.(ind_params))) (#|caps| + #|Ξc|) X
             d.(decl_sort)@[ui] = true by rewrite eq1; exact hr.
           have efl : #|mvp_beta_fdl target k 0 Ξ1 []| = #|Ξc| by rewrite mvp_beta_fdl_length eq1 /=; lia.
-          exact (copy_beta_clam_typed_w wfΣt _ X Ξc _ _ t' hr' hokb eb (copy_beta_fdoms_inv Ξc _ efl hw hinv3) hw).
+          exact (copy_beta_clam_typed_w wfΣt _ X Ξc _ _ t' hr' hokb eb (copy_beta_fdoms_inv Ξc _ efl hw hinv3b) hw).
         - split; [reflexivity|].
           have esrc : mvp_beta_src target X = None.
           { destruct (mvp_beta_src target X) as [b0|] eqn:esrc; [|reflexivity].
@@ -4641,33 +4678,11 @@ Proof.
         -- exact hwn.
         -- apply hinv1'; [exact hσg|exact hX'].
         -- apply hinv2'; [exact hσg|exact hX'].
-        -- apply hinv3'; [exact hwn|]. intros _ hb hclX. exact (hrel0 hb hclX).
-        -- apply hinv4'. intros _ _. reflexivity.
+        -- apply hinv3'; [exact hwn|]. intros _ _ hb hclX. exact (hrel0 hb hclX).
+        -- apply hinv4'. intros _ _ _. reflexivity.
     + have hq : g <= #|Ξ1|.
       { destruct (Nat.leb_spec g #|Ξ1|) as [h|h]; [exact h|].
         have := mvp_lead_spec C A _ _ hnth ltac:(lia). now rw hno. }
-      destruct (fb #|Ξ1| d.(decl_type)) as [v|] eqn:hfbv.
-      { (* run 63: a born field *)
-        have egb : mvp_copy_field_gb kc base vc fb C cmd k #|Ξ1| d.(decl_type) = v by rewrite /mvp_copy_field_gb hfbv.
-        rw egb. clear egb.
-        destruct (hborn Ξ1 d T v Ξc eA hfbv hl hw hinv4) as [hty' hrelσ].
-        have hlt := lift_typing_resort _ _ _ _ _ _ _ _ _ hrelσ hT' hty'.
-        have hwn : wf_local Σt (md.(ind_params) ,,, ((vass d.(decl_name) σ0 (nested_field_target target uabs o v) :: Ξc) ++ Γc))
-          by apply (localenv_cons_abs (Γ := md.(ind_params) ,,, (Ξc ++ Γc))); [exact hw|exact hlt].
-        econstructor.
-        * exact hlt.
-        * rw el. eapply (IH (Ξ1 ++ [d]) (vass _ _ _ :: Ξc)).
-          -- exact hd'.
-          -- cbn. rw length_app /=. lia.
-          -- exact hwn.
-          -- exact (fun h => False_ind _ (mvp_snoc_gt Ξ1 d g hq h)).
-          -- exact (fun _ => hinv2' _ _ (fun h => False_ind _ (mvp_lt_le_false _ _ h hq)) (fun h => False_ind _ (mvp_lt_le_false _ _ h hq))
-               (mvp_snoc_ge Ξ1 d g hq)).
-          -- apply hinv3'; [exact hwn|]. intros hn'. congruence.
-          -- apply hinv4'. intros hn'. congruence. }
-      have egb : mvp_copy_field_gb kc base vc fb C cmd k #|Ξ1| d.(decl_type) = mvp_copy_field_g kc base vc C cmd k #|Ξ1| d.(decl_type)
-        by rewrite /mvp_copy_field_gb hfbv.
-      rw egb. clear egb.
       destruct (hinv2 hq) as [Ξ' eΞ].
       have hlΞ' : #|Ξ'| = #|Ξ1| - g by rewrite -hl eΞ length_app hlSΛ; lia.
       have h1 := copy_univ_typing _ _ _ hne hty.
@@ -4734,7 +4749,7 @@ Proof.
           -- apply hinv1'; lia.
           -- apply hinv2'; lia.
           -- apply hinv3'; [apply (localenv_cons_abs (Γ := md.(ind_params) ,,, (Ξc ++ Γc))); [exact hw|rewrite -el; exact hlt]|].
-             intros hn'. congruence.
+             intros _ hn'. congruence.
           -- apply hinv4'. intros hn'. congruence. }
       destruct (mvp_classify_rec _ _ _ _ _ _ _ _ hcl) as [eT _].
       set (idx' := map (fun t => subst (List.rev k.2) #|Ξ1| t@[ui]) idx).
@@ -4776,7 +4791,7 @@ Proof.
         -- apply hinv1'; lia.
         -- apply hinv2'; lia.
         -- apply hinv3'; [apply (localenv_cons_abs (Γ := md.(ind_params) ,,, (Ξc ++ Γc))); [exact hw|exact hlt]|].
-           intros hn'. congruence.
+           intros _ hn'. congruence.
         -- apply hinv4'. intros hn'. congruence.
 Qed.
 
@@ -4907,10 +4922,11 @@ Proof.
   apply (copy_prepend_typed wfΣt); [exact mvp_params_wf_target|]. rw mvp_inst_sorts_rev.
   change (md.(ind_params) ,,, Γc) with (md.(ind_params) ,,, ([] ++ Γc)).
   refine (copy_fields_typed_gb wfΣt (List.rev c.(cstr_args)) g (mvp_slead target true k 0 (List.rev c.(cstr_args))) (mvp_slead_true_le target mvp_ssw k 0 _) _ _ (mvp_cap_sort caps ui cmd bc.(ind_sort)@[ui])
-    (fun _ _ => None) (fun _ => False) (fun _ _ v e => False_ind _ (eq_ind None (fun o => match o with None => True | Some _ => False end) I _ e))
+    (fun _ _ => None) (fun _ => False) (fun _ _ _ v _ e => False_ind _ (eq_ind None (fun o => match o with None => True | Some _ => False end) I _ e))
+    (fun _ _ _ _ _ _ _ _ _ => eq_refl)
     hne hcixb _ hT _ _ _ _ _ _ _
     (fun _ _ _ v _ _ e => False_rect _ (eq_ind None (fun o => match o with None => True | Some _ => False end) I _ e)) _
-    (List.rev c.(cstr_args)) [] [] eq_refl eq_refl _ _ _ _ (fun j dj _ hp _ => False_ind _ hp)).
+    (List.rev c.(cstr_args)) [] [] eq_refl eq_refl _ _ _ _ (fun j dj _ hp _ _ => False_ind _ hp)).
   - exact hbody.
   - exact (mvp_slead_lead target mvp_ssw k 0 _).
   - intros i d hn hi. have [hno [hib _]] := mvp_slead_spec target mvp_ssw k _ 0 i d hn hi.
@@ -4982,7 +4998,7 @@ Proof.
   - intros _. reflexivity.
   - intros h. exists []. cbn in h. have -> : g = 0 by lia.
     reflexivity.
-  - intros i A0 h. destruct i; discriminate.
+  - intros _ i A0 h. destruct i; discriminate.
 Qed.
 
 Lemma copy_fields_length f q L res' :

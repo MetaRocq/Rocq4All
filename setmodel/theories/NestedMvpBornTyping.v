@@ -10,7 +10,7 @@
     The born index-instance check [mvp_born_ixb] gives [idx = []]. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICTyping
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICClosed PCUICTyping
   PCUICGuardSpecification.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclarations NestedMutualSyntax
   NestedMvpCompile NestedMvpCvLead NestedMvpTarget NestedMvpInfer NestedMvpIContainer NestedMvpILead
@@ -83,6 +83,75 @@ Theorem born_field_ref_typed ind' k' cs cmd' bc' ue (hue : mvp_ue_ok ue (global_
 Proof.
   cbn [nested_field_target]. rewrite /mvp_originals length_map.
   exact (born_copy_ref_typed ue hue k' cmd' _ bc' hk' hc' hcons hargs hb' hnil hix hs Ξ _ hw hca).
+Qed.
+
+(** Run 63: typing of one captured variable [tRel i] of a born occurrence
+    at depth [q] of a constructor of the key [k], in the copy context
+    [params ,,, (Ξc ++ Γc)] of [copy_fields_typed_gb]: an earlier field
+    ([i < q]; by the capture check it does not mention the container and
+    its born reduct is the generic copy field, which the copy-context
+    invariant records), or a capture of [k] ([i >= q]).  The capture check
+    makes the binder type closed. *)
+Lemma born_capture_typed (fb : nat -> term -> option nested_field_view) (k : mvp_key) (cmd : mutual_inductive_body) (kc : list nested_binder)
+  (Tc Ξ1 Ξc : context) (P : nat -> Prop) (q i : nat) (idx : list term) (b : nested_binder)
+  (hl1 : #|Ξ1| = q) (hlc : #|Ξc| = q) (hpre : forall j, j < q -> nth_error Tc j = nth_error Ξ1 j)
+  (hP : forall j, j < q -> P j)
+  (hfb : forall j dj, nth_error Tc j = Some dj ->
+     mvp_born_at D target md T k.1.1 cmd k kc Tc j dj.(decl_type) = None -> fb j dj.(decl_type) = None)
+  (hw : wf_local Σt (md.(ind_params) ,,, (Ξc ++ nested_binders_context kc)))
+  (hinv : copy_cinv4 target k fb P Ξ1 Ξc)
+  (hcap : mvp_born_capb D target md T k.1.1 cmd k kc Tc q idx = true) (hin : In (tRel i) idx)
+  (hb : mvp_born_capty D target k kc k.1.1 cmd Tc q i = Some b) :
+  closedn 0 b.(nb_type) × (Σt ;;; md.(ind_params) ,,, (Ξc ++ nested_binders_context kc) |- tRel i : b.(nb_type)).
+Proof.
+  have hc := proj1 (forallb_forall _ _) hcap _ hin. cbn beta iota in hc.
+  move: hc hb. rewrite /mvp_born_capty.
+  destruct (i <? q) eqn:hiq.
+  - have hlt : i < q by apply Nat.ltb_lt.
+    destruct (nth_error Tc (q - 1 - i)) as [dc|] eqn:hdc; [|discriminate].
+    move/andP => [/andP [/andP [hno hnb] hred0] hcl]. have hred := eqb_eq _ _ hred0. clear hred0.
+    have hfbj : fb (q - 1 - i) dc.(decl_type) = None.
+    { apply (hfb _ _ hdc). destruct (mvp_born_at _ _ _ _ _ _ _ _ _ _ _); [discriminate|reflexivity]. }
+    destruct (mvp_classify _ _ _ _ _ _); try discriminate.
+    destruct (_ && _); [|discriminate]. intros [= <-]. cbn [nb_type].
+    rewrite /mvp_lower (subst_closedn _ _ _ hcl). split; [exact hcl|].
+    have hdj : nth_error Ξ1 (q - 1 - i) = Some dc by rewrite -hpre; [lia|exact hdc].
+    have h := hinv _ dc hdj (hP (q - 1 - i) ltac:(lia)) hno hfbj. rewrite hl1 in h.
+    replace (q - S (q - 1 - i)) with i in h by lia.
+    destruct (nth_error Ξc i) as [di|] eqn:hdi; cbn in h; [|discriminate]. injection h as hdt.
+    have hn : nth_error (md.(ind_params) ,,, (Ξc ++ nested_binders_context kc)) i = Some di.
+    { rewrite /app_context nth_error_app1; [rewrite length_app; lia|]. rewrite nth_error_app1; [lia|exact hdi]. }
+    have ht := type_Rel Σt _ i di hw hn.
+    rewrite hdt -hred (lift_closed _ _ _ hcl) in ht. exact ht.
+  - have hge : q <= i by apply Nat.ltb_ge.
+    move/andP => [/Nat.ltb_spec0 hr hc].
+    destruct (nth_error kc (#|kc| - 1 - (i - q))) as [b0|] eqn:hb0; [|discriminate].
+    destruct (noccur_between _ _ _); [|discriminate]. intros [= <-]. cbn [nb_type nb_name nb_sort].
+    rewrite /mvp_lower (subst_closedn _ _ _ hc). split; [exact hc|].
+    have hn : nth_error (md.(ind_params) ,,, (Ξc ++ nested_binders_context kc)) i = Some (nested_binder_decl b0).
+    { rewrite /app_context nth_error_app1; [rewrite length_app /nested_binders_context List.length_rev length_map; lia|].
+      rewrite nth_error_app2; [lia|]. rewrite hlc /nested_binders_context nth_error_rev_inv; [rewrite length_map; lia|].
+      rewrite nth_error_map length_map. replace (#|kc| - S (i - q)) with (#|kc| - 1 - (i - q)) by lia.
+      rewrite hb0. reflexivity. }
+    have ht := type_Rel Σt _ i _ hw hn. cbn [decl_type nested_binder_decl] in ht.
+    rewrite (lift_closed _ _ _ hc) in ht. exact ht.
+Qed.
+
+(** Run 63: the captured variables of a born occurrence are typed against
+    the binders built by [mvp_born_binders] (closed binder types). *)
+Lemma born_binders_typed (Γ : context) (cty : nat -> option nested_binder) (l : list nat) :
+  forall p bs, mvp_born_binders cty p l = Some bs ->
+  (forall i b, In i l -> cty i = Some b -> closedn 0 b.(nb_type) × (Σt ;;; Γ |- tRel i : b.(nb_type))) ->
+  All2 (fun a nb => Σt ;;; Γ |- a : nb.(nb_type)) (map tRel l) bs.
+Proof.
+  induction l as [|i l IH]; intros p bs; cbn [mvp_born_binders map].
+  - intros [= <-] _. constructor.
+  - destruct (cty i) as [b|] eqn:hc; [|discriminate].
+    destruct (mvp_born_binders cty (S p) l) as [bs'|] eqn:hr; [|discriminate].
+    intros [= <-] h. destruct (h i b (or_introl eq_refl) hc) as [hcl ht].
+    constructor.
+    + cbn [nb_type]. rewrite (lift_closed _ _ _ hcl). exact ht.
+    + exact (IH _ _ hr (fun i b hi => h i b (or_intror hi))).
 Qed.
 
 End BornTyping.
