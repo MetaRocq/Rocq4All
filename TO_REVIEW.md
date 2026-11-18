@@ -24608,7 +24608,8 @@ consumers (`TemplateConversionPartialProofs.v:3836`,
 `TemplateStaged.v:1997`) and the split checker files that import it
 (note 201.5) are not reached.
 
-### 201.24 Option 1 of note 201.21 as worded: the reduct is ill typed on two concrete terms (open)
+### 201.24 Option 1 of note 201.21 as worded: the reduct is ill typed on two concrete terms (open) (RULED 2026-11-18: max repair)
+Ruling (user, 2026-11-18): "go with the max repair"
 
 The ruling on note 201.21 ("go with option 1") was to be applied as: the
 composition `dn_upI_upI` fires on `tUpI i u1 u2 a1 (tUpI i u0 u1' a0 t)`
