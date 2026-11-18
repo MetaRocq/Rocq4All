@@ -28,12 +28,62 @@ metadata. This handles higher-order eta expansion such as `H FreeM` becoming
 `tests/EtaProjection.lean` and its Lean/raw Template exports reproduce this case;
 the importer suite also checks malformed projection metadata remains rejected.
 
+## CSLib corpus
+
+The current corpus is the `cslib/` subtree of
+[leanprover/downstream-lean4](https://github.com/leanprover/downstream-lean4),
+pinned by `cslib-source.json`. It uses snapshot
+`adace974e353c9a5b430b42827969b08a337a675` and
+`leanprover/lean4:nightly-2026-11-17` (Lean 4.37.0 nightly). This snapshot has a
+successful upstream CSLib CI build. The newer tip inspected on November 18,
+`09d95794`, fails with a duplicate `Relation.reflTransGen_symmGen` declaration;
+the selected snapshot needs no local CSLib source changes.
+
+Keep its sibling dependency trees and tracked `.lake/package-overrides.json`
+files together. The ordinary manifests name upstream releases; replacing the
+overrides or reusing the previous Lean 4.34/mathlib artifacts mixes snapshots.
+Historical corpus checkouts and benchmark exports remain frozen.
+
+With Git, Python 3 and elan on `PATH`, prepare the matched sources and artifacts:
+
+```sh
+python3 tools/lean-template-import/prepare_cslib.py /path/to/downstream-lean4 --cache --build
+```
+
+`--storage /path/to/artifacts` places new build outputs there and defaults the
+toolchain/cache locations there too, useful when the checkout filesystem has
+little space. The script preserves existing build outputs and the tracked
+dependency overrides. It validates CSLib with `lake build --wfail --iofail`,
+builds the matched exporter library, and compiles a separate exporter copy with
+irreducibility metadata. Its final JSON reports the corpus and exporter paths.
+
+For example, using `--storage "$CSLIB_STORAGE"`, export a dependency closure:
+
+```sh
+export ELAN_HOME="$CSLIB_STORAGE/elan"
+export LAKE_CACHE_DIR="$CSLIB_STORAGE/cache"
+export LAKE_CONFIG="$CSLIB_DOWNSTREAM/.meta/lake-config.toml"
+export LEAN_PATH="$CSLIB_STORAGE/rocq4all-exporter"
+export LEAN_ABORT_ON_PANIC=1
+cd "$CSLIB_DOWNSTREAM/cslib"
+elan run leanprover/lean4:nightly-2026-11-17 lake env lean --run \
+  "$CSLIB_STORAGE/rocq4all-exporter/Main.lean" Cslib -- Cslib.FinFun > FinFun.ndjson
+```
+
+Omit `-- Cslib.FinFun` to export the full imported `Cslib` environment.
+
+On the shared workspace, `/home/rocq4lean/cslib-current` selects this corpus;
+the checkout is `/home/rocq4lean/downstream-lean4` and artifact storage is
+`/dev/shm/cslib-downstream`. `/home/rocq4lean/cslib-current.ndjson` selects the
+fresh full export. Rerun preparation and export after temporary storage is cleared.
+
 ## Lean irreducibility attributes
 
 Lean's `@[irreducible]` attribute is separate from the kernel `hints` field.
 To preserve it, create a patched copy of lean4export's `Export.lean` with
 `python3 patch_lean4export_reducibility.py INPUT_EXPORT_LEAN OUTPUT_EXPORT_LEAN`
-and rebuild the exporter from that copy. The patch is tested with Lean 4.34.0.
+and rebuild the exporter from that copy. The patch is tested with Lean 4.34.0
+and nightly-2026-11-17.
 It adds `"irreducible":true|false` to definition records without changing
 kernel hints. Existing exports omit the optional field and default to false.
 The Rocq printer omits the field when false.

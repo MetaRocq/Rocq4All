@@ -2217,3 +2217,46 @@ Shamir `TailSampler` replays have also passed the original Real proof in
 Their watchdogs retain the 600-second per-declaration/transaction bound and no
 global deadline; final results are written to `crypto-replay-results.json` in
 the evidence directory. No declaration is skipped on a timeout.
+
+### Use the downstream CSLib snapshot (2026-11-18)
+
+The active corpus now uses the `cslib/` subtree of
+`https://github.com/leanprover/downstream-lean4`, pinned to
+`adace974e353c9a5b430b42827969b08a337a675` (November 17), with
+`leanprover/lean4:nightly-2026-11-17`, Lean commit
+`55069db87ef1cff027fd59149f022e63d6c5f1cf`. Its matched mathlib and other
+sibling dependencies are selected through the tracked Lake package overrides.
+The initially inspected November 18 tip `09d95794` fails because
+`Relation.reflTransGen_symmGen` is declared twice; the selected snapshot has
+successful upstream CSLib CI and requires no local CSLib source changes.
+
+`tools/lean-template-import/cslib-source.json` records the reproducible source
+pin. `prepare_cslib.py` restores matched dependencies/toolchain/artifacts,
+preserves the package overrides and existing outputs, validates the strict
+CSLib build, and compiles a separate matched exporter with irreducibility
+metadata. Local sources are `/home/rocq4lean/downstream-lean4`, selected by
+`/home/rocq4lean/cslib-current`; artifact storage is
+`/dev/shm/cslib-downstream`. The older Lean 4.34 corpus and all its benchmark
+inputs/results remain frozen rather than being relabeled as new data.
+
+Validation: `lake build --wfail --iofail` succeeds (6,809 jobs); the matched
+exporter library builds (five jobs) and its separate irreducibility-enabled
+copy compiles. Importing `Cslib` and exporting genuine `Cslib.FinFun` plus
+`Cslib.LTS.Execution` dependency closures produces a 5,872,724-byte,
+114,009-record export. The normal production checker returns `ACCEPT` in
+incremental Lean mode with no additional compatibility flags. This replays the
+selected closures; it is not a claim that the whole updated CSLib was checked.
+Inputs, build/export/check logs and hashes are archived under
+`/home/rocq4lean/cslib-downstream-20261118`.
+
+The regenerated full imported environment contains 44,866,084 records,
+409,524 declaration records and 334 marked definitions in 2,557,525,860 bytes;
+SHA256 `217ec37c79424b964b6cd8d57f3e8103d9ee5833387ce278cd7bba593aa5bf20`.
+`/home/rocq4lean/cslib-current.ndjson` selects the snapshot-named input under
+`/dev/shm/cslib-downstream/exports`. A full incremental replay has been restarted
+against that input, using production extraction with progress instrumentation,
+a 24-GiB address-space limit and 600 seconds independently per declaration or
+translation transaction, without a global deadline. This full run retains the
+existing explicit `WellFounded.fixF_eq` compatibility assumption (its original
+proof is not checked); the smaller accepted smoke run needs no such flag.
+Live progress/results are archived in the evidence directory's `full-replay/`.
