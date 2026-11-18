@@ -52,7 +52,7 @@ Import TemplateCheckCompleteness PCUICNormalizationCompleteness TemplateConversi
 Section GuardProgress.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
@@ -105,7 +105,7 @@ Module C := TypingCertificates.
 Section Progress.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
   {declarations : Ast.Env.global_declarations}
   (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
@@ -312,7 +312,7 @@ Module C := TypingCertificates.
 
 Section RetainedComponents.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ).
 Local Abbreviation csize c := (certified_derivation_size _ c).
 
 Definition template_retained_projection_statement j (cert : C.certified_derivation Σ j) : Type :=
@@ -345,7 +345,7 @@ End RetainedComponents.
 Section RankedComparisons.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
   {declarations : Ast.Env.global_declarations}
   (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).

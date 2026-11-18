@@ -73,7 +73,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
  {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ)
  (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ) declarations
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) declarations
  (backend : template_split_backend declarations (template_universes Σ)).
 Context (heads : forall Γ A s, typing Σ Γ A (tSort s) ->
  exists H, @template_backend_run declarations (template_universes Σ) backend

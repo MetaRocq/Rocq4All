@@ -172,7 +172,7 @@ Coercion expose_annotated_head : annotated_head_exposure >-> Funclass.
 
 Section Exposure.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-  (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
+  (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥) (hComparison : ∥ PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥)
   (normalize : annotated_head_exposure Σ).
 
 (** Retyping along an exposure, whose certificate carries the conversion at
@@ -231,7 +231,7 @@ Section Checking.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
-  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥)
   (normalize : annotated_head_exposure Σ).
 
 Definition checked_term (Γ : context) (raw : Ast.term) (A : term) : Type :=
@@ -279,7 +279,7 @@ Proof.
     destruct (decide_reflected (wf_sort_reflect Σ (s := s))) as [hs|invalid]; [|exact None].
     pose proof (hIA := align_type_sort hI' hs equal).
     destruct (isconv_term_view wfΣ hInj hHeads hNorm hComparison
-      hIA expected (sort_of_sort expected)) as [conv|error no]; [|exact None].
+      hUp hIA expected (sort_of_sort expected)) as [conv|error no]; [|exact None].
     refine (Some (existT _ t _)).
     destruct hpf as [hpf]. destruct conv as [conv]. destruct expected as [expected'].
     exact (sq (type_Conv _ _ _ _ _ _ hpf.1 expected' conv, hpf.2)).
@@ -353,7 +353,7 @@ Section MetadataChecking.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
-  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥)
   (normalize : annotated_head_exposure Σ).
 
 Definition metadata_result Γ t := { A : term & ∥ typing Σ Γ t A ∥ }.
@@ -362,7 +362,7 @@ Definition check_metadata_inferred {Γ t A s} (expected : ∥ typing Σ Γ A (tS
     (inferred : metadata_result Γ t) : option (∥ typing Σ Γ t A ∥).
 Proof.
   destruct inferred as [I ht].
-  destruct (check_inferred wfΣ hInj hHeads hNorm hComparison normalize expected
+  destruct (check_inferred wfΣ hInj hHeads hNorm hComparison hUp normalize expected
     (existT _ t (existT _ I (map_squash (fun h => (h, adapt_refl _)) ht))))
     as [[t' hpf]|]; [|exact None].
   destruct (Classes.eq_dec t' t) as [same|different]; [|exact None].
@@ -394,7 +394,7 @@ Section MetadataFamilies.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
-  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥)
   (normalize : annotated_head_exposure Σ).
 Context (validate : forall Γ, ∥ wf_local Σ Γ ∥ -> forall t,
   option (metadata_result (Σ := Σ) Γ t)).
@@ -412,7 +412,7 @@ Section KernelMetadataSearch.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
-  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥)
   (normalize : annotated_head_exposure Σ).
 (** The kernel's guard predicate is abstract. A checker must receive a decision
     procedure for that predicate, as it receives a certified normalizer. *)
@@ -425,7 +425,7 @@ Section CompoundSearch.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
-  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥)
   (normalize : annotated_head_exposure Σ).
 Context (infer : forall Γ, ∥ wf_local Σ Γ ∥ -> forall raw,
   option (inferred_term (Σ := Σ) Γ raw)).
@@ -446,7 +446,7 @@ Section TemplateSearch.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
-  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥)
   (normalize : annotated_head_exposure Σ).
 Context (guard_decision : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
 Local Abbreviation C := (check_inferred wfΣ hInj hHeads hNorm hComparison normalize).

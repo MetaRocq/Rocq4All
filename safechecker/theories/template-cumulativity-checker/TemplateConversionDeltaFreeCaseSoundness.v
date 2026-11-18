@@ -146,7 +146,7 @@ Proof.
 Qed.
 
 Context (hNorm : TypingCertificates.DeepNormalizationIn Σ)
- (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+ (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Lemma result_iota {Γ ci p k inst args brs A md id br}
  (typed : typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) A)
  (declared : declared_inductive Σ ci.(ci_ind) md id)

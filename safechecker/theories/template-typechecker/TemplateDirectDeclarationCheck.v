@@ -238,7 +238,7 @@ Qed.
 Section Correctness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) {retro : RetroknowledgeWellformed Σ}
   (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ) {declarations}
+  (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) {declarations}
   `{signature_backend : direct_signature_backend declarations}
   `{backend : template_split_backend declarations (template_universes Σ)}
   (translated : direct_environment_contract Σ declarations signature_backend)

@@ -96,7 +96,7 @@ Import PCUICCumulativitySpec.
 
 
 Section TypedRecursiveHeads.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
  (hNorm : C.DeepNormalizationIn Σ)
  {declarations : Ast.Env.global_declarations} (universes : template_universe_comparison).
 
@@ -174,7 +174,7 @@ Lemma template_query_head_normal {Γ A s} (q : template_type_query Γ A s) :
  C.whnf Σ Γ q.(query_head).
 Proof. exact (deep_type_red_whnf q.(query_reduction)). Qed.
 
-Context (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ).
+Context (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ).
 Lemma template_query_of_typing Γ A s (typed : typing Σ Γ A (tSort s)) : template_type_query Γ A s.
 Proof.
  destruct (certified_type_normalization wfΣ hNorm Γ A s typed) as [n cert].
@@ -276,7 +276,7 @@ Proof.
    change (S (template_red_length tail) = S (template_red_length cert2)). now rw length.
 Qed.
 
-Context (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ).
+Context (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ).
 
 Definition template_normal_trace_bound_statement j (cert : C.certified_derivation Σ j) : Type :=
  match j as j0 return C.certified_derivation Σ j0 -> Type with
@@ -310,7 +310,7 @@ Import PCUICComputationalNormalCertification.
 Section TypedCalls.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ).
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Lemma template_head_step_preserves_typing {Γ t u A}
  (typed : typing Σ Γ t A) (step : C.whred1 Σ Γ t u) : typing Σ Γ u A.
@@ -955,7 +955,7 @@ End Rank.
     instead. *)
 Section FixArgument.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
-  (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Local Abbreviation csize c := (certified_derivation_size _ c).
 
 Definition template_relevant_argument Γ x : Type :=
@@ -1110,7 +1110,7 @@ End FixArgument.
     lemmas are needed for the five (four) node spine. *)
 Section QuotArgument.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
-  (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Local Abbreviation csize c := (certified_derivation_size _ c).
 
 Context {Γ : context} {c : kername} {u : Instance.t} {decl : constant_body} {k : quot_kind}
@@ -1675,7 +1675,7 @@ Arguments value_task_right {cf gc Σ Γ t u A s} _.
     the partially evaluated application or fixpoint spine. *)
 Section Prefixes.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+  (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Local Abbreviation csize c := (certified_derivation_size _ c).
 
 Definition template_head_prefix_statement j (prefix : C.certified_derivation Σ j) : Type :=
@@ -1752,7 +1752,7 @@ End EndpointOrder.
 
 Section NonemptyHeads.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+  (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Lemma template_head_task_reduces Γ t u (step : C.whred1 Σ Γ t u)
   (task : template_head_task (Σ := Σ) Γ t) :
   0 < template_red_length task.(head_task_red).

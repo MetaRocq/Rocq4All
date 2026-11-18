@@ -69,7 +69,7 @@ Qed.
 
 Section DeepComputation.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Definition computational_branch_inputs Γ ci md id p k ctors brs : Type :=
   All2i (fun i cd br =>
@@ -182,15 +182,15 @@ Proof.
     + exact (IHcert _ argument).
   - destruct (inversion_App_parts source) as [binder [body [function argument]]].
     apply dn_step_app. exact (IHcert _ function).
-  - eapply dn_step_case; [exact d|exact e|exact (IHcert _ t)].
+  - eapply dn_step_case; try eassumption; exact (IHcert _ t).
   - destruct (annotated_projection_inversion source) as [md [id [cd [pd [hd [cu [scrutinee rest]]]]]]].
     apply dn_step_proj. exact (IHcert _ scrutinee).
   - pose proof (IHcert1 _ source) as step.
     apply (dn_red_step Σ Γ t u v step).
-    exact (IHcert2 _ (computation_step_sound wfΣ hNorm hInj hHeads step source).1).
+    exact (IHcert2 _ (computation_step_sound wfΣ hNorm hInj hComparison hUp step source).1).
   - destruct (inversion_App_parts source) as [binder [body [function argument]]].
     apply dn_whne_app; [exact (IHcert _ function)|exact e|exact e0].
-  - eapply dn_whne_case; [exact d|exact e|exact (IHcert _ t)].
+  - eapply dn_whne_case; try eassumption; exact (IHcert _ t).
   - set (data := computational_case_data wfΣ _ _ _ _ _ d).
     pose proof (certification_case_data_typing_from_source wfΣ data d.(C.ic_case_typing)) as sorted.
     eapply dn_whne_case_irrel with (d := data) (nl := nl) (nr := nr) (nparams := nparams).
@@ -224,9 +224,9 @@ Proof.
     exact (certified_argument_relevance wfΣ hNorm hInj _ _ _ _ t argument sorted i).
   - apply dn_whnf_ne. exact (IHcert _ source).
   - apply dn_red_type; [exact (IHcert1 _ t)|].
-    exact (IHcert2 _ (computation_red_sound wfΣ hNorm hInj hHeads (IHcert1 _ t) t).1).
+    exact (IHcert2 _ (computation_red_sound wfΣ hNorm hInj hComparison hUp (IHcert1 _ t) t).1).
   - apply dn_red_term; [exact (IHcert1 _ t1)|].
-    exact (IHcert2 _ (computation_red_sound wfΣ hNorm hInj hHeads (IHcert1 _ t1) t1).1).
+    exact (IHcert2 _ (computation_red_sound wfΣ hNorm hInj hComparison hUp (IHcert1 _ t1) t1).1).
   - eapply dn_type_red.
     + exact IHcert1.
     + exact IHcert2.
@@ -302,7 +302,7 @@ Proof.
         apply conv_Refl. exact sortedProduct.
       - eapply C.dn_type_prod; [exact sortedProduct|apply normal_sort_eqb_refl|exact cert3|exact cert4]. }
     pose proof (PCUICNormalComplete.type_comparison_complete_of_conversion wfΣ hNorm hInj
-      (joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison) c _ _ _ _ cert6 product) as agrees.
+      (joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison) c _ _ _ _ cert6 product) as agrees.
     eapply dn_neutral_app; try eassumption.
     + exact (IHcert1 _ t).
     + exact (computational_lift_relevance l).
@@ -313,7 +313,7 @@ Proof.
       (tInd p.(proj_ind) u params) (tInd p.(proj_ind) u' args) (tSort sr)).
     { apply conv_Sym. exact c1. }
     pose proof (PCUICNormalComplete.type_comparison_complete_of_conversion wfΣ hNorm hInj
-      (joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison) storedToInferred
+      (joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison) storedToInferred
       _ _ _ _ cert2 cert6) as agrees.
     pose proof (IHcert4 nTc IHcert6) as scrutinee.
     assert (typedProjection : typing Σ Γ (tProj p u params s c)
@@ -400,7 +400,7 @@ Proof.
       - eapply C.dn_red_type; [exact canonicalProduct|apply C.dn_red_refl|apply C.dn_whnf_prod|].
         apply conv_Refl. exact canonicalProduct.
       - eapply C.dn_type_prod; [exact canonicalProduct|apply normal_sort_eqb_refl|exact cert1|exact cert2]. }
-    pose proof (certified_type_chain_agreement wfΣ hNorm hInj hComparison Γ T _
+    pose proof (certified_type_chain_agreement wfΣ hNorm hInj hComparison hUp Γ T _
       (typing_unique wfΣ Γ h _ _ t t0) _ _ _ _ cert8 productCache) as agrees.
     eapply dn_spine_cons; try eassumption.
     + exact (computational_lift_relevance (prod_binder_judgement sortedProduct)).
@@ -447,7 +447,13 @@ Proof.
     apply dn_whnf_upA. exact (IHcert _ hf).
   - destruct (PCUICAlphaAdmissible.inversion_tUpI source)
       as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _).
-    apply dn_step_upI. exact (IHcert _ hb).
+    apply dn_step_upI; [assumption|exact (IHcert _ hb)].
+  - destruct (PCUICAlphaAdmissible.inversion_tUpI source)
+      as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _).
+    eapply dn_upI_refl; [eassumption|eassumption|exact (IHcert _ hb)|assumption].
+  - destruct (PCUICAlphaAdmissible.inversion_tUpI source)
+      as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _).
+    eapply dn_whnf_upI; [eassumption|eassumption|exact (IHcert _ hb)|assumption].
 Qed.
 
 (** The type-computation contract follows by structural certificate induction. *)
@@ -483,11 +489,11 @@ Proof.
   pose proof (certified_deep_derivation_computation (C.nj_normal Γ t n A nA s) ct) as dt.
   pose proof (certified_deep_derivation_computation (C.nj_normal Γ u m A mA s) cu) as du.
   cbn in dt, du.
-  pose proof (erasure_normal_determinism wfΣ hNorm hInj hComparison _ dt) as P.
+  pose proof (erasure_normal_determinism wfΣ hNorm hInj hComparison hUp _ dt) as P.
   cbn in P.
   pose proof (P Γ u m A mA s (normal_ctx_move_refl (typing_wf_local tt), eq_refl)
-    e hA hA tt tuA (chain_nil Σ Γ A) (inl du)) as eqb.
-  exact (deep_normal_comparison_sound wfΣ hNorm hInj Γ t u A n m nA mA s s ct cu eqb).
+    (f_equal (PCUICErasureSimulation.cov_mask Σ) e) hA hA tt tuA (chain_nil Σ Γ A) (inl du)) as eqb.
+  exact (deep_normal_comparison_sound wfΣ hNorm hInj hUp Γ t u A n m nA mA s s ct cu eqb).
 Qed.
 
 End DeepComputation.

@@ -28,7 +28,7 @@ Section RaiseConversion.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Local Notation conv Γ t u A := (convSpec0 typing Σ Γ  t u A).
 
@@ -127,7 +127,7 @@ Proof.
         eapply raise_trans; [exact hxb|exact hs|exact (raise_sym cy)]. }
       pose proof (chain_raise hx''a w l (chain_cons (b; hu) (chain_lower hy''a w l (chain_nil _ _ _)))) as ch.
       apply (conversion_retype wfΣ (A := tSort a)); [|exact hx''].
-      exact (chain_conversion_at_sort wfΣ hNorm hInj hComparison ch hx''a hy''a (normal_sort_eqb_refl _ a)).
+      exact (chain_conversion_at_sort wfΣ hNorm hInj hUp hComparison ch hx''a hy''a (normal_sort_eqb_refl _ a)).
   - pose proof (chain_retype wfΣ c hx'') as hxP.
     pose proof (chain_retype wfΣ c hy'') as hyP.
     pose proof (chain_retype wfΣ (chain_sym c') hx) as hxA.

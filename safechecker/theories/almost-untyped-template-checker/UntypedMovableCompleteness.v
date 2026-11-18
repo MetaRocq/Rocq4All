@@ -36,7 +36,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ)
   (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Local Abbreviation nf_core_size := PCUICNormalCoreSize.nf_core_size.
 
 (** Unlike value comparison, comparison of types does not require their
@@ -137,7 +137,7 @@ Lemma movable_retyped_core_size Γ f T U n m nT nU s s'
  (left : C.deep_normal Σ Γ f n T nT s)
  (right : C.deep_normal Σ Γ f m U nU s') : nf_core_size n = nf_core_size m.
 Proof.
- destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size n)))
+ destruct (joint_comparison_induction wfΣ hNorm hInj hUp hComparison (S (nf_size n)))
    as [_ [terms _]].
  apply (PCUICNormalCoreSize.nested_nf_eqb_core_size Σ).
  exact (terms _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _ _ _ _ _
@@ -243,7 +243,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ)
   (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
   {declarations : Ast.Env.global_declarations}.
 Local Abbreviation nf_core_size := PCUICNormalCoreSize.nf_core_size.
 

@@ -50,7 +50,7 @@ Section Executions.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hfree : PrimitiveFree Σ)
     (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-    (hComparison : DeclarativeComparisonInjectivity Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
     (declarations : Ast.Env.global_declarations)
     (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
     (constraints_empty : UnivConstraintSet.empty = Σ)

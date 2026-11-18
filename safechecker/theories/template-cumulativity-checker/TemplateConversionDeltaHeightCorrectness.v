@@ -44,7 +44,7 @@ Import PCUICConversionChain.
 Section HeightCorrectness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   {declarations : Ast.Env.global_declarations}
   (constants : template_constants_translated Σ declarations)
@@ -182,7 +182,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ)
+  (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
   {declarations : Ast.Env.global_declarations}
   (constants : template_constants_translated Σ declarations)
   (reference : Ast.Env.context -> Ast.term -> Ast.term -> partial (option bool))

@@ -26,7 +26,7 @@ Proof.
    (TemplateDeltaStrictFocus.unfold_forget _ _ _ _ computed)).
 Qed.
 Context (hNorm : TypingCertificates.DeepNormalizationIn Σ)
- (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+ (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Lemma unfold_prepared_sound universes t Γ A : typing Σ Γ t A -> forall raw,
  TemplateDeltaStrictFocus.unfold declarations universes (trans t) = Some raw ->
  TemplateDeltaFocusSource.rewrites (Σ := Σ) Γ A t (TemplateDeltaHeights.prepare_head raw).

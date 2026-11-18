@@ -102,7 +102,7 @@ Proof. reflexivity. Qed.
 Section Fix.
 Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
   .
 
@@ -200,7 +200,7 @@ Proof.
   pose proof (certified_derivation_rename (wfΣ := wfΣ) certa _ _ ren) as ra.
   cbn [nj_rename_goal nj_rename nj_ctx] in ra.
   rewrite <- !lift_rename in ra.
-  destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| #|Ξ|) n))))
+  destruct (joint_comparison_induction wfΣ hNorm hInj hUp hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| #|Ξ|) n))))
     as [_ [terms _]].
   pose proof (agree := terms _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _ _ _ _ _
     (normal_ctx_bridge_refl wfExtended) ra lifted
@@ -224,7 +224,7 @@ Proof.
   rewrite <- !lift_rename in ra. cbn [lift] in ra.
   pose proof (typedLift := weakening Σ Γ Δ A (tSort s) wfΣ wfExtended typedA). cbn [lift] in typedLift.
   destruct (deep_normal_typed_at_sort wfΣ hNorm hInj ra typedLift) as [R ra'].
-  destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| 0) n))))
+  destruct (joint_comparison_induction wfΣ hNorm hInj hUp hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| 0) n))))
     as [typesBelow _].
   pose proof (agree := typesBelow _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _
     (normal_ctx_bridge_refl wfExtended) ra' lifted (conv_Refl _ _ _  _ _ typedLift)).
@@ -253,7 +253,7 @@ Proof.
   pose proof (certified_derivation_rename (wfΣ := wfΣ) tb _ _ ren) as rb.
   cbn [nj_rename_goal nj_rename nj_ctx] in ra, rb.
   rewrite <- !lift_rename in ra, rb.
-  destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| #|Ξ|) nA))))
+  destruct (joint_comparison_induction wfΣ hNorm hInj hUp hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| #|Ξ|) nA))))
     as [typesBelow [termsBelow _]].
   pose proof (el := el_comparison_below_of_type wfΣ hNorm hInj _ typesBelow termsBelow _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _
     (normal_ctx_bridge_refl wfExtended) ra rb lifted).

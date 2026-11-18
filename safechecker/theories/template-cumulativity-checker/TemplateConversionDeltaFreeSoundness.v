@@ -151,7 +151,7 @@ Proof.
 Qed.
 
 Context (hNorm : TypingCertificates.DeepNormalizationIn Σ)
- (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+ (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Lemma result_step Γ source middle A answer
  (typed : typing Σ Γ source A) (step : PCUICDeepNormal.whred1 Σ Γ source middle) :
  result Γ middle A answer -> result Γ source A answer.

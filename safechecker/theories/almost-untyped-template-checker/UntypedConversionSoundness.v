@@ -265,7 +265,7 @@ Qed.
 
 (** ** Producers of [untyped_convertible] (TO_REVIEW note 163) *)
 Section Comparable.
-Context (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ).
+Context (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Local Notation uc := PCUICEraseAnnotations.up_core.
 Local Notation SL := TemplateConversionSplitNeutrals.TemplateConversionPartialSoundness.strip_lifts.
 

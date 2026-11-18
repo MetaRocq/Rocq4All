@@ -24,7 +24,7 @@ Local Open Scope type_scope.
 Section CacheComparison.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Lemma certified_type_normalization Γ A s :
   typing Σ Γ A (tSort s) ->
@@ -47,7 +47,7 @@ Lemma certified_type_chain_agreement Γ A B (chain : Chain Σ Γ A B) :
   normal_type_el_eqb Σ s n s' m = true.
 Proof.
   intros n m s s' left right.
-  destruct (PCUICNormalComparisonInduction.joint_comparison_induction wfΣ hNorm hInj
+  destruct (PCUICNormalComparisonInduction.joint_comparison_induction wfΣ hNorm hInj hUp
     hComparison (S (PCUICNormalRenaming.nf_size n))) as [types [terms _]].
   exact (PCUICNormalComparisonInduction.el_comparison_below_of_type wfΣ hNorm hInj _ types terms n
     ltac:(lia) Γ Γ A B m s s'
@@ -65,9 +65,9 @@ Lemma computed_type_cache_agreement Γ t A B n m s s' r r'
 Proof.
   intros typedA typedB sortedA sortedB.
   destruct (PCUICComputationalNormalCertification.ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj hHeads left r sortedA) as [actualA certifiedA].
+    wfΣ hNorm hInj hComparison hUp left r sortedA) as [actualA certifiedA].
   destruct (PCUICComputationalNormalCertification.ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj hHeads right r' sortedB) as [actualB certifiedB].
+    wfΣ hNorm hInj hComparison hUp right r' sortedB) as [actualB certifiedB].
   pose proof (typing_unique wfΣ Γ t A B typedA typedB) as chain.
   split.
   - exact (certified_type_chain_agreement Γ A B chain n m s s' certifiedA certifiedB).
@@ -85,7 +85,7 @@ Lemma neutral_result_cache_constraints Γ t A nA s
 Proof.
   intros typed sorted.
   destruct (PCUICComputationalNormalCertification.ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj hHeads head.(neutral_derivation) _ typed) as [inferred [inferredSorted certified]].
+    wfΣ hNorm hInj hComparison hUp head.(neutral_derivation) _ typed) as [inferred [inferredSorted certified]].
   destruct (computed_type_cache_agreement Γ t _ _ _ _ _ _ _ _
     (lift_computed_type Γ _ _ _ hA whA)
     (lift_computed_type Γ _ _ _ head.(neutral_type_derivation) head.(neutral_type_head))
@@ -168,7 +168,7 @@ Tactic Notation "observe_not_none" constr(X) uconstr(V) :=
 Section NeutralResultCompleteness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Lemma non_eta_type_complete Γ A nA s (hA : deep_type_whnf Σ Γ A nA s) :
   (match A with tProd _ _ _ _ _ | tUp _ _ _ => False | _ => True end) ->
@@ -208,7 +208,7 @@ Lemma normalize_term_neutral_typed_success
 Proof.
   intros typed sorted nonproduct nonrecord neutral.
   pose proof (non_eta_type_complete Γ A nA s hA nonproduct nonrecord) as noneta.
-  destruct (neutral_result_cache_constraints wfΣ hNorm hInj hHeads hComparison
+  destruct (neutral_result_cache_constraints wfΣ hNorm hInj hComparison hUp
     Γ t A nA s hA whA head typed sorted) as [sorts types].
   destruct head as [n T S nT hn hT whT]. cbn in sorts, types.
   unfold normalize_term_neutral.
@@ -225,7 +225,7 @@ Section NeutralHeadCompleteness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Lemma transport_option_not_none {I : Type} (P : I -> Type) x y
     (same : x = y) (input : option (P y)) :
@@ -330,7 +330,7 @@ End NeutralHeadCompleteness.
 
 Section ComputationalTypeTerms.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Lemma computational_type_whnf_at_sort Γ A n s
     (cert : deep_type_whnf Σ Γ A n s) requested :

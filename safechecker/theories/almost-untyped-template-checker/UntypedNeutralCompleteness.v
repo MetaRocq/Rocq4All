@@ -162,7 +162,7 @@ Proof. exact (fst (nf_core_size_rename_gen (S (nf_size n)) n ltac:(lia) f)). Qed
 Section Neutral.
 Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
   .
 
@@ -240,7 +240,7 @@ Proof.
   pose proof (certified_derivation_rename (wfΣ := wfΣ) certb _ _ ren) as rb.
   cbn [nj_rename_goal nj_rename nj_ctx] in ra, rb.
   rewrite <- !lift_rename in ra, rb.
-  destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| #|Ξ|) n))))
+  destruct (joint_comparison_induction wfΣ hNorm hInj hUp hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| #|Ξ|) n))))
     as [_ [terms _]].
   pose proof (agree := terms _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _ _ _ _ _
     (normal_ctx_bridge_refl wfExtended) ra rb lifted).
@@ -530,7 +530,7 @@ Proof.
   pose proof (certified_derivation_rename (wfΣ := wfΣ) certa _ _ ren) as ra.
   cbn [nj_rename_goal nj_rename nj_ctx] in ra.
   rewrite <- !lift_rename in ra.
-  destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| 0) n))))
+  destruct (joint_comparison_induction wfΣ hNorm hInj hUp hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| 0) n))))
     as [_ [terms _]].
   pose proof (agree := terms _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _ _ _ _ _
     (normal_ctx_bridge_refl wfExtended) ra lifted

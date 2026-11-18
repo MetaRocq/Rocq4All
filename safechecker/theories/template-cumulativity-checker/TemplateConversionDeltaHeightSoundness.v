@@ -139,7 +139,7 @@ Context {pc : PositivityCriterion} {pst : PositivityStable}
  {cf : checker_flags} {gc : GuardChecker}
  {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
  (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
- (hHeads : DeclarativeNeutralInjectivity Σ).
+ (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Lemma application_beta_sound {Γ na sa sb D B nl slA slB DL BL body a A} :
   typing Σ Γ (tApp na sa sb D B (tLambda nl slA slB DL BL body) a) A ->
   typing Σ Γ (body{0 := a}) A ×
@@ -328,7 +328,7 @@ Context {pc : PositivityCriterion} {pst : PositivityStable}
  {cf : checker_flags} {gc : GuardChecker}
  {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
  (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
- (hHeads : DeclarativeNeutralInjectivity Σ)
+ (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
  (constants : template_constants_translated Σ declarations).
 Definition rewrites Γ A t raw :=

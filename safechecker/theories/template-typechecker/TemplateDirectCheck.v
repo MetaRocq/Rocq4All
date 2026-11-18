@@ -383,7 +383,7 @@ Proof. intro hp. unfold direct_bind. eapply hasdef_bind; [exact hp|apply hasdef_
 Section Correctness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) {retro : RetroknowledgeWellformed Σ}
     (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-    (hComparison : DeclarativeComparisonInjectivity Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
     {declarations : E.global_declarations}
     `{signatures : direct_signature_backend declarations}
     `{backend : template_split_backend declarations (template_universes Σ)}
@@ -1234,7 +1234,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
     (valid_sort : sort -> bool)
     (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥) (hretroW : ∥ RetroknowledgeWellformed Σ ∥)
     (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
-    (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
+    (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥)
     (translated : ∥ trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations ∥)
     (levels_agree : levels = global_ext_levels Σ)
     (constraints_agree : constraints = Σ)

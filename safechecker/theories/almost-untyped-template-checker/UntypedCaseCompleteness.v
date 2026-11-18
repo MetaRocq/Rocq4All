@@ -162,7 +162,7 @@ Qed.
 Section Case.
 Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
   .
 
@@ -385,7 +385,7 @@ Proof.
   pose proof (wfΔ := (All_local_env_app_inv wfExtended).1).
   pose proof (typedLift := weakening_typing (wfΣ := wfΣ) (Γ' := Ξ) (Γ'' := Δ) wfΔ typedA). cbn [lift] in typedLift.
   destruct (deep_normal_typed_at_sort wfΣ hNorm hInj ra typedLift) as [R ra'].
-  destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| #|Ξ|) n))))
+  destruct (joint_comparison_induction wfΣ hNorm hInj hUp hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| #|Ξ|) n))))
     as [typesBelow _].
   pose proof (agree := typesBelow _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _
     (normal_ctx_bridge_refl wfExtended) ra' lifted (conv_Refl _ _ _  _ _ typedLift)).

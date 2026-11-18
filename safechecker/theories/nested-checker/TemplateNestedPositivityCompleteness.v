@@ -281,7 +281,7 @@ Qed.
 End RawStep.
 Section Completeness.
 Context {cf:checker_flags} {gc:GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc:PCUICGuardSpecification.GuardCheckerCorrect}
- {Σ:global_env_ext} (wfΣ:wf Σ) (hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm:PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
+ {Σ:global_env_ext} (wfΣ:wf Σ) (hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm:PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
  {declarations:Ast.Env.global_declarations} (view:template_environment_view Σ declarations)
  (constraints:nested_positivity_environment)(kn:kername) (md:mutual_inductive_body).
 Let worker := nested_typed_exhaustive_body declarations constraints kn (abstract_ind_instance md) (map ind_realargs md.(ind_bodies)).

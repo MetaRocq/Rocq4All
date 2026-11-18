@@ -225,7 +225,7 @@ Proof.
 Qed.
 
 Section SourceTyping.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
 
 (** The inferred instance and parameters may differ from the node's caches.
     Projection congruence transports the original subject to the read type. *)
@@ -417,7 +417,7 @@ Proof.
 Qed.
 
 Section SurfaceSoundness.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
   (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
 
 (** A covariant coercion is typed at a node of an inductive type
@@ -785,7 +785,7 @@ Definition template_heterogeneous_conversion {cf : checker_flags} {gc : GuardChe
     ∥ convSpec0 typing Σ Γ  t u A ∥.
 
 Section SpineCongruence.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** A genuine application cannot have a saturated inductive or constructor
     as its source head: its canonical result would have to be a product. *)
@@ -1343,7 +1343,7 @@ Local Open Scope type_scope.
 
 Section BinderCongruence.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** Domain acceptance transports the right codomain into the left context
     before the heterogeneous recursive comparison is used. *)
@@ -1467,7 +1467,7 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Section ProjectionSoundness.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** Type uniqueness recovers the erased universe instances and parameter
     comparisons from the scrutinees, including dependent parameter lets. *)
@@ -1515,7 +1515,7 @@ End ProjectionSoundness.
 
 Section CaseSoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 Lemma template_case_branch_heterogeneous {Γ ci md id p p' c c' brs brs' T U k cd br br'}
   (left : typing Σ Γ (tCase ci p c brs) T)
@@ -1591,7 +1591,7 @@ End CaseSoundness.
 
 Section RecursiveSoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 Definition template_recursive_components Γ (d e : def sort term) : Prop :=
   d.(rarg) = e.(rarg) /\ eq_binder_annot d.(dname) e.(dname) /\
@@ -1685,7 +1685,7 @@ Definition template_ordinary_application (t : Ast.term) : bool :=
   match t with Ast.tApp h _ => negb (template_global_head h) | _ => false end.
 
 Section SourceShape.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ).
 
 Lemma template_product_head_not_raw_global {Γ f na sa sb A B}
   (typed : typing Σ Γ f (tProd na sa sb A B)) :
@@ -1768,7 +1768,7 @@ End SourceShape.
 
 Section StoppedSoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 Lemma template_source_supported {Γ t T} (typed : typing Σ Γ t T) :
   match t with tVar _ | tEvar _ _ => False | _ => True end.
@@ -1868,7 +1868,7 @@ Proof.
 Qed.
 
 Section GlobalOrigins.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
 
 (** The term below the lifts of a lift is a type. *)
 Lemma source_surface_core_sorted {Γ s s' A T} (typed : typing Σ Γ (tUp s s' A) T) :
@@ -1952,6 +1952,18 @@ Proof.
   destruct args as [|a args]; [contradiction|].
   destruct (annotated_mkApps_head (args := args) typed) as [U head].
   exact (typed_lift_not_product (annotated_app_head head)).
+Qed.
+
+(** A covariant coercion inhabits an inductive type, never a product. *)
+Lemma typed_upI_not_product {Γ i u u' a b na sA sB A B} :
+  typing Σ Γ (tUpI i u u' a b) (tProd na sA sB A B) -> False.
+Proof.
+  intro typed.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [s product].
+  destruct (PCUICAlphaAdmissible.inversion_tUpI typed)
+    as (? & ? & ? & ? & _ & _ & _ & _ & _ & _ & _ & _ & hU).
+  pose proof (chain := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ typed hU).
+  exact (PCUICChainCollapse.chain_prod_ind_absurd wfΣ hNorm hInj product chain).
 Qed.
 
 (** The term below the lifts of a function is a function. *)
@@ -2107,13 +2119,18 @@ Proof.
   - destruct prim as [tag value]. destruct value; discriminate.
 Qed.
 
-(** A constructor below a lift would be a type. *)
+(** A constructor below a universe lift would be a type, and below an arity
+    lift a function; below covariant coercions it stays a constructor. So
+    the term is a stack of covariant coercions over a constructor, which
+    [source_surface_core] reads (TO_REVIEW notes 175.6 and 201.15). *)
 Lemma template_trans_constructor_inv {Γ t T ind k inst rawargs}
   (typed : typing Σ Γ t T)
   (decomposed : AstUtils.decompose_app (trans t) = (Ast.tConstruct ind k inst, rawargs)) :
-  ∑ args, (t = tConstruct ind k inst args) * (map trans args = rawargs).
+  ∑ args, (source_surface_core t = tConstruct ind k inst args) * (map trans args = rawargs).
 Proof.
-  destruct t; try exact (template_trans_constructor_inv_unlifted typed decomposed I).
+  induction t in T, typed, decomposed |- *;
+    try (destruct (template_trans_constructor_inv_unlifted typed decomposed I) as [cargs0 [eqt eqargs]];
+         exists cargs0; split; [exact eqt|exact eqargs]).
   - exfalso. lazymatch type of typed with typing _ _ (tUp _ _ ?A) _ =>
       destruct (source_surface_core_sorted typed) as [s0 sorted];
       cbn [trans] in decomposed; rw -(template_trans_source_surface_core A) in decomposed;
@@ -2131,12 +2148,18 @@ Proof.
         (source_surface_core_not_lift g)) as [args [shape _]] end.
     rw shape in core.
     exact (template_product_head_not_saturated wfΣ hInj hNorm core).
+  - destruct (PCUICAlphaAdmissible.inversion_tUpI typed)
+      as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _).
+    cbn [trans] in decomposed. cbn [source_surface_core].
+    exact (IHt _ hb decomposed).
 Qed.
 
-(** A cofixpoint spine inhabiting an inductive type has no lift at its head. *)
-Lemma template_trans_cofix_spine_inv {Γ t T i u indargs rawds idx rawargs}
+(** A cofixpoint spine inhabiting an inductive type has no lift at its head,
+    unless it is a covariant coercion. *)
+Lemma template_trans_cofix_spine_inv_uncoerced {Γ t T i u indargs rawds idx rawargs}
  (typed : typing Σ Γ t T) (inductive : Chain Σ Γ T (tInd i u indargs))
- (decomposed : AstUtils.decompose_app (trans t) = (Ast.tCoFix rawds idx, rawargs)) :
+ (decomposed : AstUtils.decompose_app (trans t) = (Ast.tCoFix rawds idx, rawargs))
+ (uncoerced : match t with tUpI _ _ _ _ _ => False | _ => True end) :
  ∑ ds args, (t = mkApps (tCoFix ds idx) args) *
    (map template_erased_definition ds = rawds) *
    (map (fun a => trans a.(aa_arg)) args = rawargs).
@@ -2149,7 +2172,11 @@ Proof.
    - destruct args as [|a rest].
      + subst t. exact (typed_lift_not_inductive typed inductive).
      + subst t. exact (typed_spine_head_not_lift typed ltac:(discriminate)).
-   - subst t. exact (typed_arity_lift_spine_not_inductive typed inductive). }
+   - subst t. exact (typed_arity_lift_spine_not_inductive typed inductive).
+   - destruct args as [|a rest].
+     + subst t. exact uncoerced.
+     + subst t. destruct (annotated_mkApps_head (args := rest) typed) as [U head].
+       exact (typed_upI_not_product (annotated_app_head head)). }
  rw (template_decompose_trans source) in decomposed.
  injection decomposed as heads arguments.
  destruct h; cbn [template_origin_head] in heads; try discriminate; try discriminate not_app;
@@ -2160,6 +2187,25 @@ Proof.
    + exact definitions.
    + exact arguments.
  - destruct prim as [tag value]. destruct value; discriminate heads.
+Qed.
+
+(** A cofixpoint spine inhabiting an inductive type is a stack of covariant
+    coercions over the spine (TO_REVIEW note 201.15). *)
+Lemma template_trans_cofix_spine_inv {Γ t T i u indargs rawds idx rawargs}
+ (typed : typing Σ Γ t T) (inductive : Chain Σ Γ T (tInd i u indargs))
+ (decomposed : AstUtils.decompose_app (trans t) = (Ast.tCoFix rawds idx, rawargs)) :
+ ∑ ds args, (source_surface_core t = mkApps (tCoFix ds idx) args) *
+   (map template_erased_definition ds = rawds) *
+   (map (fun a => trans a.(aa_arg)) args = rawargs).
+Proof.
+ induction t in T, i, u, indargs, typed, inductive, decomposed |- *;
+   try exact (template_trans_cofix_spine_inv_uncoerced typed inductive decomposed I).
+ - exfalso. exact (typed_lift_not_inductive typed inductive).
+ - exfalso. exact (typed_arity_lift_spine_not_inductive (args := []) typed inductive).
+ - destruct (PCUICAlphaAdmissible.inversion_tUpI typed)
+     as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _).
+   cbn [trans] in decomposed. cbn [source_surface_core].
+   exact (IHt _ _ _ _ hb ltac:(apply PCUICConversionChain.chain_nil) decomposed).
 Qed.
 End GlobalOrigins.
 

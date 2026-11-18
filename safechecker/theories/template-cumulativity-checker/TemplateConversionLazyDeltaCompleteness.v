@@ -39,7 +39,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ)
+  (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
   {declarations : Ast.Env.global_declarations}
   (reference : Ast.Env.context -> Ast.term -> Ast.term -> partial (option bool))
   (reference_sound : forall Γ t u, reference Γ t u ↦ Some true -> lazy_delta_comparison_sound (Σ := Σ) Γ t u)

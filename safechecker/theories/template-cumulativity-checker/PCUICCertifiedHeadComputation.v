@@ -24,7 +24,7 @@ Import ComputationalSoundness ComputationalCertification.
 
 Section HeadComputation.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+  (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Lemma certified_argument_relevance Γ (a : app_annot) T r :
   typing Σ Γ a.(aa_arg) T ->
@@ -188,12 +188,12 @@ Proof.
     + exact (IHcert _ argument).
   - destruct (inversion_App_parts source) as [binder [body [function argument]]].
     apply dn_step_app. exact (IHcert _ function).
-  - eapply dn_step_case; [exact d|exact e|exact (IHcert _ t)].
+  - eapply dn_step_case; try eassumption; exact (IHcert _ t).
   - destruct (annotated_projection_inversion source) as [md [id [cd [pd [hd [cu [scrutinee rest]]]]]]].
     apply dn_step_proj. exact (IHcert _ scrutinee).
   - pose proof (IHcert1 _ source) as step.
     apply (dn_red_step Σ Γ t u v step).
-    exact (IHcert2 _ (computation_step_sound wfΣ hNorm hInj hHeads step source).1).
+    exact (IHcert2 _ (computation_step_sound wfΣ hNorm hInj hComparison hUp step source).1).
   - destruct (inversion_App_parts source) as [binder [body [function argument]]].
     apply dn_whne_app; [exact (IHcert _ function)|exact e|exact e0].
   - eapply dn_whne_case; [exact d|exact e|exact (IHcert _ t)].
@@ -230,9 +230,9 @@ Proof.
     exact (certified_argument_relevance _ _ _ _ t argument sorted i).
   - apply dn_whnf_ne. exact (IHcert _ source).
   - apply dn_red_type; [exact (IHcert1 _ t)|].
-    exact (IHcert2 _ (computation_red_sound wfΣ hNorm hInj hHeads (IHcert1 _ t) t).1).
+    exact (IHcert2 _ (computation_red_sound wfΣ hNorm hInj hComparison hUp (IHcert1 _ t) t).1).
   - apply dn_red_term; [exact (IHcert1 _ t1)|].
-    exact (IHcert2 _ (computation_red_sound wfΣ hNorm hInj hHeads (IHcert1 _ t1) t1).1).
+    exact (IHcert2 _ (computation_red_sound wfΣ hNorm hInj hComparison hUp (IHcert1 _ t1) t1).1).
   - destruct (PCUICConversionBoundary.inversion_tUp source) as [hA _].
     apply dn_step_up; [assumption|assumption|exact (IHcert _ hA)].
   - destruct (PCUICConversionBoundary.inversion_tUp source) as [hA _].
@@ -246,7 +246,13 @@ Proof.
     apply dn_whnf_upA. exact (IHcert _ hf).
   - destruct (PCUICAlphaAdmissible.inversion_tUpI source)
       as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _).
-    apply dn_step_upI. exact (IHcert _ hb).
+    apply dn_step_upI; [assumption|exact (IHcert _ hb)].
+  - destruct (PCUICAlphaAdmissible.inversion_tUpI source)
+      as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _).
+    eapply dn_upI_refl; [eassumption|eassumption|exact (IHcert _ hb)|assumption].
+  - destruct (PCUICAlphaAdmissible.inversion_tUpI source)
+      as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _).
+    eapply dn_whnf_upI; [eassumption|eassumption|exact (IHcert _ hb)|assumption].
 Qed.
 Corollary certified_whred_computation Γ t u T
     (cert : C.whred Σ Γ t u) (typed : typing Σ Γ t T) : whred Σ Γ t u.

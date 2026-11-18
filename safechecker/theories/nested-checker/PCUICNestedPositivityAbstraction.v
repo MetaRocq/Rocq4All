@@ -445,7 +445,7 @@ Section Typed.
 Context {cf:checker_flags}{gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}{gcc:GuardCheckerCorrect}
  {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
  (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
- (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ).
+ (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Lemma nested_inductive_arguments_conversion Γ ind u args args' T
  (typed:typing Σ Γ (tInd ind u args)T)
  (related:All2(fun a b=>forall A,typing Σ Γ a A->convSpec0 typing Σ Γ  a b A)args args'):
@@ -658,7 +658,7 @@ Lemma nested_ind_typing_inversion Γ ind u args T (typed:typing Σ Γ (tInd ind 
    consistent_instance_ext Σ mdecl.(ind_universes) u ×
    PCUICTyping.ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)).
 Proof using pc.
- clear wfΣ hInj hHeads hNorm hComparison. depind typed;[do 2 eexists;split;[eassumption|split;eassumption]|..];
+ clear wfΣ hInj hHeads hNorm hComparison; try clear hUp. depind typed;[do 2 eexists;split;[eassumption|split;eassumption]|..];
  first[eapply IHtyped1|eapply IHtyped2|eapply IHtyped3];try reflexivity;eassumption.
 Qed.
 
@@ -944,7 +944,7 @@ Section Restoration.
 Context {cf:checker_flags}{gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}{gcc:GuardCheckerCorrect}
  {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
  (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
- (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ).
+ (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 (** The shared specification is independent of the environment induction's
     auxiliary typing predicate. Reflexive comparisons encode the same typing
     evidence as the concrete PCUIC nonproof witness. *)
@@ -1143,7 +1143,7 @@ End Restoration.
 Import PCUICNormalCertificate PCUICNormalComplete.
 Section ProofOpacity.
 Context {cf:checker_flags}{gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+ {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
  (hNorm:TypingCertificates.DeepNormalizationIn Σ).
 Lemma nested_typed_nonproof_excludes_proof Γ t P
  (nonproof:nested_typed_nonproof Σ Γ t)(proof:typing Σ Γ t P)

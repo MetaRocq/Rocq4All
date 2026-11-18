@@ -60,7 +60,7 @@ Section Heads.
 Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {Σ : global_env_ext} (wfΣ : wf Σ)
  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
   .
 Local Abbreviation universes := (template_universes Σ).
@@ -383,7 +383,7 @@ Proof.
  destruct (@C.deep_type_normalization_in cf gc Σ hNorm Γ C _ _ typedC sortC) as [nSa [mC certC]].
  destruct (deep_normal_typed_at_sort wfΣ hNorm hInj certC typedC) as [rC certC'].
  match type of certT2 with C.certified_derivation _ (C.nj_type _ _ ?nC _) =>
-   destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size nC))) as [typesBelow _];
+   destruct (joint_comparison_induction wfΣ hNorm hInj hUp hComparison (S (nf_size nC))) as [typesBelow _];
    pose proof (sizeC := normal_form_eqb_size _ _ _ (typesBelow nC ltac:(lia) _ _ _ _ _ _ _ _
      (normal_ctx_bridge_refl (typing_wf_local typedC)) certT2 certC' (conv_Refl _ _ _  _ _ typedC))) end.
  match type of ih with forall child, task_size child < ?bound -> _ =>
@@ -408,7 +408,7 @@ Proof.
  destruct (@C.deep_type_normalization_in cf gc Σ hNorm (Γ ,, vass na sa C) D _ _ codomain sortD) as [nSb [mD certD]].
  destruct (deep_normal_typed_at_sort wfΣ hNorm hInj certD codomain) as [rD certD'].
  match type of certT3 with C.certified_derivation _ (C.nj_type _ _ ?nD _) =>
-   destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size nD))) as [typesBelowD _];
+   destruct (joint_comparison_induction wfΣ hNorm hInj hUp hComparison (S (nf_size nD))) as [typesBelowD _];
    pose proof (sizeD := normal_form_eqb_size _ _ _ (typesBelowD nD ltac:(lia) _ _ _ _ _ _ _ _
      (normal_ctx_bridge_refl (typing_wf_local codomain)) certT3 certD' (conv_Refl _ _ _  _ _ codomain))) end.
  match type of ih with forall child, task_size child < ?bound -> _ =>
@@ -482,7 +482,7 @@ Proof.
  assert (spropP : Sort.is_sprop sp = false).
  { destruct s, sp; cbn in *; try discriminate; reflexivity. }
  destruct (@C.deep_type_normalization_in cf gc Σ hNorm Γ t _ sp leftP product) as [nP [n2 certF]].
- destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size n))) as [_ [terms0 _]].
+ destruct (joint_comparison_induction wfΣ hNorm hInj hUp hComparison (S (nf_size n))) as [_ [terms0 _]].
  pose proof (sizes := normal_form_eqb_size _ _ _
    (terms0 _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _ _ _ _ _
      (normal_ctx_bridge_refl (typing_wf_local left)) cert0 certF red)).
@@ -510,7 +510,7 @@ Proof.
  (* The child's certificate, agreeing with the body sub-form. *)
  destruct (@C.deep_type_normalization_in cf gc Σ hNorm (Γ ,, vass na0 sa0 C0) _ D sb bodyL0 codomain0) as [mD [m certB]].
  match type of certApp with C.certified_derivation _ (C.nj_normal _ _ ?nf _ _ _) =>
-   destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size nf))) as [_ [terms _]] end.
+   destruct (joint_comparison_induction wfΣ hNorm hInj hUp hComparison (S (nf_size nf))) as [_ [terms _]] end.
  pose proof (sizeB := normal_form_eqb_size _ _ _
    (terms _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _ _ _ _ _ bridge0 certApp certB etaL)).
  match type of ih with forall child, task_size child < ?bound -> _ =>
@@ -859,7 +859,7 @@ Proof.
    assert (spropK : Sort.is_sprop sHc = false).
    { pose proof (i.(hi_sprop)) as sp. fold s in sp. destruct s, sHc; cbn in *; try discriminate; reflexivity. }
    destruct (fresh_whnf_at Γ t _ sHc i.(hi_whnf) leftK sortedHc spropK) as [nK [nAK [AK [certK certTK]]]].
-   destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size i.(hi_n)))) as [_ [terms _]].
+   destruct (joint_comparison_induction wfΣ hNorm hInj hUp hComparison (S (nf_size i.(hi_n)))) as [_ [terms _]].
    pose proof (sizeK := normal_form_eqb_size _ _ _
      (terms _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _ _ _ _ _
        (normal_ctx_bridge_refl (typing_wf_local left)) i.(hi_cert0) certK i.(hi_red))).

@@ -20,7 +20,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
+  (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 Lemma movable_final_arity_raise_conversion Γ na a a' k k' D D' f g K
  (typedL : typing Σ Γ f (tProd na a (Sort.super k) D (tSort k)))
@@ -65,7 +65,7 @@ Proof.
  pose proof (etaR := normal_eta_body_typing wfΣ Γ na a' (Sort.super k') D' (tSort k') g codomainR typedR).
  pose proof (etaRL := normal_swap_typing wfΣ (Θ := []) wfL domains etaR).
  cbn in etaL, etaRL.
- destruct (EC.chain_upper_conversion wfΣ hNorm hInj hComparison bodies etaL etaRL)
+ destruct (EC.chain_upper_conversion wfΣ hNorm hInj hComparison hUp bodies etaL etaRL)
    as [_ converted].
  pose proof (body := converted K upper belowL belowR).
  eapply conv_η_fun; [exact domainL|exact sortL|exact raisedL|exact raisedRL|].

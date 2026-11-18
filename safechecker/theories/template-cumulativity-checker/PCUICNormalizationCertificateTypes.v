@@ -91,7 +91,7 @@ Proof.
     (typing_unique wfΣ Γ h _ _ inferred annotated) sortedT canonicalProduct).
 Qed.
 
-Context (hComparison : DeclarativeComparisonInjectivity Σ).
+Context (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 
 (** The cache for the inferred head type passes the comparison with the
     normalized product stored on an application or spine step. *)
@@ -125,7 +125,7 @@ Proof.
     as [sT [sortedT _]].
   destruct (certified_type_normalization wfΣ hNorm Γ T _ sortedT) as [nT cache].
   exists sT, nT. split; [exact cache|].
-  exact (certified_type_chain_agreement wfΣ hNorm hInj hComparison Γ T _
+  exact (certified_type_chain_agreement wfΣ hNorm hInj hComparison hUp Γ T _
     (typing_unique wfΣ Γ h _ _ inferred annotated) _ _ _ _ cache productCache).
 Defined.
 
