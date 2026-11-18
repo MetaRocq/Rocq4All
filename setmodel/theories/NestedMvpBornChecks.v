@@ -348,12 +348,59 @@ Let classify q t := mvp_classify C (abstract_instance cmd.(ind_universes)) cmd.(
 Definition mvp_rec_field_oldb (q : nat) (t : term) : bool :=
   no_ind_occ C t || match classify q t with mk_fixed => false | _ => true end.
 
+(** Run 63 (coordinator decision 1): the born sort check.  The recorded
+    sort of the copy field ([mvp_copy_sort_sh], shared with the old copies)
+    must be the copy sort of the referenced born copy, and have the
+    relevance of the source field's sort (the resort relation of
+    [lift_typing_resort]).  Restricts only the new born acceptance. *)
+Definition mvp_born_sortb (q : nat) (d : context_decl) (r : option (mvp_btab * inductive * mvp_key * list term)) : bool :=
+  match r with
+  | Some (_, ind', k', _) =>
+    match mvp_bcontainer Σ ind' with
+    | Some (c', b) =>
+      let σ := mvp_copy_sort_sh target C cmd k kc q (mvp_set_sort (subst_instance k.1.2 d.(decl_sort)) d) in
+      (σ == mvp_cap_sort (mvp_bcaps T k') k'.1.2 c' (subst_instance k'.1.2 b.(ind_sort))) &&
+      (relevance_of_sort σ == relevance_of_sort d.(decl_sort))
+    | None => false
+    end
+  | None => false
+  end.
+
+(** Run 63 (coordinator decision 2, plus the reduct link): a captured
+    earlier field [tRel i], [i < q], of a born occurrence does not mention
+    the container [C] (so it is not itself a born field, and its copy is
+    the generic fixed field), and its key-specialised reduct as read by the
+    born pass ([mvp_born_red], with certificates) is the one the copy field
+    reads ([mvp_beta_or_b]): its binder type is then literally the type of
+    the variable in the copy context.  Restricts only the new born
+    acceptance. *)
+Definition mvp_born_capb (q : nat) (idx : list term) : bool :=
+  forallb (fun t => match t with
+    | tRel i =>
+      if i <? q then
+        match nth_error Tc (q - 1 - i) with
+        | Some dc => no_ind_occ C dc.(decl_type) &&
+            (mvp_born_red Σ target k (q - 1 - i) dc.(decl_type) ==
+             mvp_beta_or_b target mvp_ssw (subst (List.rev k.2) (q - 1 - i) (subst_instance k.1.2 dc.(decl_type))))
+        | None => false
+        end
+      else true
+    | _ => true
+    end) idx.
+
+(** Run 63: the born acceptance of a field: index instance (run 62),
+    sort, captures. *)
+Definition mvp_born_fieldb (q : nat) (d : context_decl) : bool :=
+  let r := mvp_born_at Σ target md T C cmd k kc Tc q d.(decl_type) in
+  mvp_born_ixb r && mvp_born_sortb q d r &&
+  match r with Some (_, _, _, idx) => mvp_born_capb q idx | None => false end.
+
 Fixpoint mvp_rec_fields_okb_b (q : nat) (F : context) : bool :=
   match F with
   | [] => true
   | d :: F =>
     (if mvp_rec_field_oldb q d.(decl_type) then true
-     else mvp_born_ixb (mvp_born_at Σ target md T C cmd k kc Tc q d.(decl_type))) &&
+     else mvp_born_fieldb q d) &&
     mvp_rec_fields_okb_b (S q) F
   end.
 
