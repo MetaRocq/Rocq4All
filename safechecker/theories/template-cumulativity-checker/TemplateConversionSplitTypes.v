@@ -3766,9 +3766,9 @@ Proof.
  pose proof (hSY := type_Sort Σ Γ sY (typing_wf_local tY) (PCUICWfUniverses.typing_wf_sort wfΣ tY)).
  destruct (@TypingCertificates.deep_type_normalization_in cf gc Σ hNorm Γ X (tSort sX) (Sort.super sX) tX hSX) as [mX [nX dX]].
  destruct (@TypingCertificates.deep_type_normalization_in cf gc Σ hNorm Γ Y (tSort sY) (Sort.super sY) tY hSY) as [mY [nY dY]].
- pose proof (cX := PCUICCertifiedNormalComputation.certified_deep_derivation_computation wfΣ hNorm hInj hHeads hComparison
+ pose proof (cX := PCUICCertifiedNormalComputation.certified_deep_derivation_computation wfΣ hNorm hInj hComparison hUp
    (TypingCertificates.nj_type Γ X nX sX) (PCUICNormalComplete.deep_normal_sort_type wfΣ dX)).
- pose proof (cY := PCUICCertifiedNormalComputation.certified_deep_derivation_computation wfΣ hNorm hInj hHeads hComparison
+ pose proof (cY := PCUICCertifiedNormalComputation.certified_deep_derivation_computation wfΣ hNorm hInj hComparison hUp
    (TypingCertificates.nj_type Γ Y nY sY) (PCUICNormalComplete.deep_normal_sort_type wfΣ dY)).
  cbn in cX, cY.
  pose proof (mv := (PCUICNormalSound.normal_ctx_move_refl (typing_wf_local tX), eq_refl)

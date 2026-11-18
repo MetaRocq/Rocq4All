@@ -23848,18 +23848,164 @@ rules and add a test of the instances up to `eq_universe` (which does not
 cover the movable case). I changed no rule. The head progress theorem of
 note 201.11 is not affected: it is stated from a certified derivation.
 
-### 201.14 State (2026-11-18)
+### 201.14 State (2026-11-18, superseded by 201.17)
+
+See 201.17.
+
+### 201.15 The Template simulations read constructors and cofixpoint spines below covariant coercions (decided, to review, 2026-11-18)
+
+`trans` erases `tUpI`, so a source term whose translation is a
+constructor (or a cofixpoint spine) can be a stack of covariant
+coercions over that constructor. Two inversions of
+`TemplateConversionSimulations.v` were false there; this is the
+restatement that note 175.6 asked for. Both proofs are complete.
+
+`template_trans_constructor_inv`, old:
+
+    Lemma template_trans_constructor_inv {Γ t T ind k inst rawargs}
+      (typed : typing Σ Γ t T)
+      (decomposed : AstUtils.decompose_app (trans t) = (Ast.tConstruct ind k inst, rawargs)) :
+      ∑ args, (t = tConstruct ind k inst args) * (map trans args = rawargs).
+
+new (same hypotheses):
+
+      ∑ args, (source_surface_core t = tConstruct ind k inst args) * (map trans args = rawargs).
+
+`template_trans_cofix_spine_inv`, old:
+
+    Lemma template_trans_cofix_spine_inv {Γ t T i u indargs rawds idx rawargs}
+     (typed : typing Σ Γ t T) (inductive : Chain Σ Γ T (tInd i u indargs))
+     (decomposed : AstUtils.decompose_app (trans t) = (Ast.tCoFix rawds idx, rawargs)) :
+     ∑ ds args, (t = mkApps (tCoFix ds idx) args) *
+       (map template_erased_definition ds = rawds) *
+       (map (fun a => trans a.(aa_arg)) args = rawargs).
+
+new (same hypotheses): the same conclusion with
+`source_surface_core t = mkApps (tCoFix ds idx) args`. The old text
+survives as `template_trans_cofix_spine_inv_uncoerced`, with the extra
+hypothesis `(uncoerced : match t with tUpI _ _ _ _ _ => False | _ => True end)`.
+New helper: `typed_upI_not_product : typing Σ Γ (tUpI i u u' a b)
+(tProd na sA sB A B) -> False`.
+
+The callers are NOT repaired (first one: `projection_source_sound`,
+`TemplateConversionDeltaHeightSoundness.v:248`; the others are listed in
+note 200). They need a pushed form, not written: from `typed` and
+`decomposed`, a constructor `tConstruct ind k inst' args'` typed at `T`
+and convertible to `t` at `T`, whose FIELDS keep their erasure
+(`skipn npars (map trans args') = skipn npars rawargs`). Route: induction
+on the coercion stack, `ctor_node_align` to bring the body constructor to
+the node's instance, `conv_UpI`, then `conv_upI_construct` with
+`construct_push_typed_up`. Two difficulties found while reading the
+callers. First, `ctor_node_align` replaces the constructor's parameters by
+the node's, so the parameters lose their erasure, and the fixpoint caller
+(`TemplateConversionDeltaFreeApplications.v:212`) rebuilds a spine whose
+translation must equal the Template spine argument by argument,
+parameters included; it needs a variant that keeps the parameters and
+changes the instance only (`conv_Construct` or `conv_Construct_irr` with
+reflexive arguments), not yet in pcuic. Second, the gap of 201.13.
+
+Other statements changed on the way (threading or a new rule premise):
+`size_step_case` (`TemplateConversionHeadRanks.v`) gains the binder `noup`
+for the new premise `upI_at ci c = false` of `C.dn_step_case`, old
+
+    csize (C.dn_step_case Σ Γ ci p c c' brs T md id declared relevant typed inner) = S (csize inner)
+
+new
+
+    csize (C.dn_step_case Σ Γ ci p c c' brs T md id declared relevant noup typed inner) = S (csize inner)
+
+`erasure_coherence` (`PCUICCertifiedNormalComputation.v`) keeps its text;
+its proof passes `f_equal (cov_mask Σ) e` to
+`erasure_normal_determinism`. `certified_head_derivation_computation` and
+`certified_deep_derivation_computation` keep their text and gained cases
+for `dn_upI_refl` and `dn_whnf_upI`. Every `Context` of the safechecker
+that bound `hComparison` (or `hHeads` alone) now also binds
+`hUp : UpInjectivity Σ`, squashed like its neighbour; this changes the
+generalized statements only where the proofs use it.
+
+### 201.16 The Template head ranks do not survive the push of a coercion through a match (open)
+
+File `TemplateConversionHeadRanks.v`, first error at line 628. STOPPED
+here: a counterexample to an existing lemma, and the repair is a design
+choice (a weight, and probably two statements read by the Template
+partial checker).
+
+    Definition template_frame_steps Γ (F : term -> term) (P : term -> Type) : Type :=
+      forall x y, P x -> forall step : C.whred1 Σ Γ (F x) y,
+        (∑ x' (inner : C.whred1 Σ Γ x x'), (y = F x') * P x' * (csize inner <= csize step)) +
+        (∑ stop : C.whnf Σ Γ x, csize stop <= S (csize step)).
+
+    Lemma template_case_frame_steps :
+      template_frame_steps Γ (fun c => tCase ci p c brs) (fun _ => True).
+
+Counterexample. Take `x := tUpI ci.(ci_ind) u u' args c` with `c` a typed
+beta redex, in a block with `ind_cov = Some cov` and a relevant sort. The
+match `tCase ci p x brs` steps by `C.dn_upI_case` to
+`y := tCase ci (case_down_predicate ci md u u' args p) c
+(case_down_branches ci md id u u' args brs)`. The left answer needs a
+step of `x` to some `x'` with `y = tCase ci p x' brs`: the predicate and
+the branches of `y` are the pushed ones. The right answer needs
+`C.whnf Σ Γ x`, and `x` steps (`dn_step_upI`, since `c` steps). So the
+match no longer forces its scrutinee in the sense of this definition.
+
+Restricting to `P x := upI_at ci.(ci_ind) x = false` (the consumers
+`TemplateConversionPartialProofs.v:3836` and `TemplateStaged.v:1997` sit
+in the `dn_step_case` case and have that premise) does not repair it: `P`
+is not preserved, a step of the scrutinee can produce a coercion
+(`x := (fun y => tUpI .. y) a`). After such a step the parent reduction
+pushes, then reduces the body `c''` under the new match, while a head task
+of `x` reduces `c''` under the coercion and ends with a coercion rule. By
+my count (not machine checked) the bound of
+`template_case_scrutinee_smaller` then fails in one place only: when the
+body ends on a neutral `c*` with certificate size `k` and the instances
+agree, the head task of `x` ends with `dn_upI_refl` (size `S (k + 1)`,
+its premise is the certificate of `c*`) followed by the certificate of
+`c*` again (`k + 1`), against `k + 2` for the stuck match of the parent.
+
+Possible repairs, to be ruled. (a) Let `certified_derivation_size`
+(`PCUICCertifiedComparisonOrder.v:25`, also read by the comparison view)
+count `dn_upI_refl` as 1, without its premise, and prove the scrutinee
+theorem with a third answer in `template_frame_steps` ("the hole became a
+coercion at the match's block and the step is the push"); building the
+head task of the coercion from the one of its body then needs the typing
+premises of the certified coercion rules, hence typing of the scrutinee
+in the statement. (b) Change the conclusion of
+`template_case_scrutinee_smaller` and `template_wrap_case_scrutinee_smaller`
+to rank the task of the scrutinee's body below the coercions; the
+Template partial checker never sees the coercion (`trans` erases it), so
+this is the statement its proof wants, but `template_partial_wrap_reducing_case`
+and its two callers must then follow the body. I did neither. In
+addition the proofs by cases on a certified step in
+`TemplateConversionPartialProofs.v` and `TemplateStaged.v` will need cases
+for the four coercion pushes (each invisible after `trans`, which needs
+erasure lemmas for `case_down_predicate`, `case_down_branches`,
+`ind_up_pars`, `ctor_up_fields`, none written).
+
+Consequence: `TemplateConversionSplitMovable.v`, `SplitValues`,
+`SplitNeutrals`, `SplitTotality` all import the head ranks, so note 201.5
+(the Template split checker under the weak clause) could not be compiled
+and was NOT started. What I read for it: the definition change is small
+(`TemplateSplit.case_step` in `TemplateConversionTwoContexts.v:142` and
+`template_split_case_operation` test
+`universes.(template_instance_compare) p.(puinst) p'.(puinst)`; under the
+design this becomes `template_masked_compare universes ci.(ci_ind)`, as
+`neutral_step` and `p_case_step` already do, and the telescope walk
+already compares each side at its own instance), but
+`template_split_certified_cases_agreement` uses `instances` in every step
+and needs a whole second branch at `ind_var = Some v`, by
+`case_nodes_chain_var` and the `case_cov_*` lemmas of
+`PCUICSafeConversionCaseCov.v`; `template_split_case_instances_of_agreement`
+takes the typing of both matches as planned.
+
+### 201.17 State (2026-11-18, end of session)
 
 Compile, in build order: the view, CaseCov, AttemptProperties,
 CaseProgress, HeadProgress, HeadComparison, AttemptTotal,
-PCUICSafeConversionComplete.v, and the files up to
-`PCUICCertifiedHeadComputation.v`. First errors:
-`PCUICCertifiedNormalComputation.v` (patched like its head counterpart,
-not recompiled) and `TemplateConversionSimulations.v:2134`, the ruled
-blocker of note 175.6: `template_trans_constructor_inv` has no case for a
-coerced constructor. Plan recorded in the session notes: an inversion on
-`source_surface_core`, and a pushed form giving a constructor convertible
-to the term whose FIELDS keep their erasure (the parameters do not: they
-are replaced by the node's parameters in `ctor_node_align`), then the 12
-callers. Not started. Note 201.5 (Template split checker) not started
-either: its files are downstream of that blocker.
+`PCUICSafeConversionComplete.v`, `PCUICCertifiedHeadComputation.v`,
+`PCUICCertifiedNormalComputation.v`, `PCUICRaiseConversion.v`,
+`TemplateConversionSimulations.v`. Notes 201.9 items 1 to 3 are done
+(201.11, 201.12). The two errors the build stops on:
+`TemplateConversionHeadRanks.v:628` (201.16, open) and
+`TemplateConversionDeltaHeightSoundness.v:248` (201.15, callers of the
+restated inversion). No root was reached, so no root hypothesis list
+changed in a compiled file. Open: 201.13, 201.16.

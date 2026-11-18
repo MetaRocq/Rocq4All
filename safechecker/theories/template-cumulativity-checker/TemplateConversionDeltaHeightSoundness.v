@@ -131,6 +131,15 @@ Proof.
     match type of typed with typing _ _ (tUpA ?T ?l _) _ => exists (tUpA T l next) end.
     split; [exact erased|].
     split; [exact (snd (conv_typing wfΣ _ _ _ _ whole))|exact whole].
+  - (* A covariant coercion erases to its body; the source witness retains it. *)
+    destruct (PCUICAlphaAdmissible.inversion_tUpI typed)
+      as (? & ? & ? & ? & _ & _ & _ & _ & _ & inside & _).
+    destruct (IHt _ _ inside _ executed) as [next [erased [checked converted]]].
+    pose proof (ComputationalSoundness.upI_step_comparison_sound wfΣ typed
+      (fun U hU => conversion_retype wfΣ converted hU)) as whole.
+    match type of typed with typing _ _ (tUpI ?i ?u ?u' ?a _) _ => exists (tUpI i u u' a next) end.
+    split; [exact erased|].
+    split; [exact (snd (conv_typing wfΣ _ _ _ _ whole))|exact whole].
 Qed.
 End Soundness.
 
@@ -145,7 +154,7 @@ Lemma application_beta_sound {Γ na sa sb D B nl slA slB DL BL body a A} :
   typing Σ Γ (body{0 := a}) A ×
   convSpec0 typing Σ Γ (tApp na sa sb D B (tLambda nl slA slB DL BL body) a) (body{0 := a}) A.
 Proof.
-  apply (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads).
+  apply (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hComparison hUp).
   apply PCUICDeepNormal.dn_beta.
 Qed.
 Lemma beta_apply_single_sound {Γ na sa sb D B f a A} :
@@ -214,6 +223,15 @@ Proof.
     pose proof (ComputationalSoundness.upA_step_comparison_sound wfΣ typed
       (fun U hU => conversion_retype wfΣ converted hU)) as whole.
     match type of typed with typing _ _ (tUpA ?T ?l _) _ => exists (tUpA T l next) end.
+    split; [exact erased|].
+    split; [exact (snd (conv_typing wfΣ _ _ _ _ whole))|exact whole].
+  - (* The redex is exposed below a covariant coercion, which the witness retains. *)
+    destruct (PCUICAlphaAdmissible.inversion_tUpI typed)
+      as (? & ? & ? & ? & _ & _ & _ & _ & _ & inside & _).
+    destruct (IHt _ _ inside) as [next [erased [checked converted]]].
+    pose proof (ComputationalSoundness.upI_step_comparison_sound wfΣ typed
+      (fun U hU => conversion_retype wfΣ converted hU)) as whole.
+    match type of typed with typing _ _ (tUpI ?i ?u ?u' ?a _) _ => exists (tUpI i u u' a next) end.
     split; [exact erased|].
     split; [exact (snd (conv_typing wfΣ _ _ _ _ whole))|exact whole].
 Qed.

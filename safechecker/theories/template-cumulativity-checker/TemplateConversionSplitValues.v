@@ -2012,10 +2012,10 @@ Lemma template_split_reducing_left_assigned_type
 Proof.
  destruct (template_split_head_first_step _ _ query reduces) as [A [step [tail [same smaller]]]].
  destruct parent.(origin_request).(problem_type_sorted) as [source].
- pose proof (computational := certified_head_derivation_computation wfΣ hNorm hInj hHeads
-   (certified_type_computation wfΣ hNorm hInj hHeads hComparison)
-   (certified_args_computation wfΣ hNorm hInj hHeads hComparison) _ step _ source).
- destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads computational source)
+ pose proof (computational := certified_head_derivation_computation wfΣ hNorm hInj hComparison hUp
+   (certified_type_computation wfΣ hNorm hInj hComparison hUp)
+   (certified_args_computation wfΣ hNorm hInj hComparison hUp) _ step _ source).
+ destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hComparison hUp computational source)
    as [target conversion].
  pose (sorted := sq target). pose (converted := sq conversion).
  assert (left : ∥ typing Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) A ∥).
@@ -2055,10 +2055,10 @@ Lemma template_split_reducing_right_assigned_type
 Proof.
  destruct (template_split_head_first_step _ _ query reduces) as [A [step [tail [same smaller]]]].
  destruct parent.(request_origin).(origin_type_sorted) as [source].
- pose proof (computational := certified_head_derivation_computation wfΣ hNorm hInj hHeads
-   (certified_type_computation wfΣ hNorm hInj hHeads hComparison)
-   (certified_args_computation wfΣ hNorm hInj hHeads hComparison) _ step _ source).
- destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads computational source)
+ pose proof (computational := certified_head_derivation_computation wfΣ hNorm hInj hComparison hUp
+   (certified_type_computation wfΣ hNorm hInj hComparison hUp)
+   (certified_args_computation wfΣ hNorm hInj hComparison hUp) _ step _ source).
+ destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hComparison hUp computational source)
    as [target conversion].
  pose (sorted := sq target). pose (converted := sq conversion).
  assert (typed : ∥ typing Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) A ∥).

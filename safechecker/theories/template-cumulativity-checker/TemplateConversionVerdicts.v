@@ -401,7 +401,7 @@ Proof. induction u; cbn [strip_up]; trivial. Qed.
 Lemma ea_core u : ea (source_surface_core u) = ea u.
 Proof.
  induction u; cbn [source_surface_core]; try reflexivity; cbn [erase_annotations];
-   [exact IHu|exact IHu2].
+   [exact IHu|exact IHu2|exact IHu].
 Qed.
 
 Lemma core_typed {Γ u U} : Σ ;;; Γ |- u : U -> ∑ U', Σ ;;; Γ |- source_surface_core u : U'.
@@ -411,7 +411,10 @@ Proof.
  - cbn [source_surface_core].
    destruct (ComputationalSoundness.inversion_tUpA_parts h)
      as (? & ? & ? & ? & ? & ? & ? & ? & _ & hf & _).
-   exact (IHu2 _ hf).
+   exact (IHu2 _ hf). - cbn [source_surface_core].
+   destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+     as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _).
+   exact (IHu _ hb).
 Qed.
 
 Lemma upto_names_names_eq Γ Γ' Δ : eq_context_upto_names Γ Δ -> eq_context_upto_names Γ' Δ ->
@@ -492,6 +495,11 @@ Proof.
      as (? & ? & ? & ? & ? & ? & ? & ? & _ & hf & _);
    match goal with IH : forall u Γ Γ' T U, trans ?f = _ -> _ |- ea ?f = _ =>
      exact (IH _ _ _ _ _ erased hf right) end end).
+ all: try (lazymatch type of left with typing _ _ (tUpI _ _ _ _ _) _ =>
+   cbn [trans] in erased; cbn [erase_annotations];
+   destruct (PCUICAlphaAdmissible.inversion_tUpI left)
+     as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _);
+   exact (IHt _ _ _ _ _ erased hb right) end).
  all: rw -(ea_core other); rw -(source_surface_core_trans other) in erased;
    destruct (core_typed right) as [U' right']; clear right;
    pose proof (unliftedR := TemplateConversionSimulations.TemplateConversionSimulation.source_surface_core_not_lift other);

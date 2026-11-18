@@ -1092,10 +1092,10 @@ Proof.
         (C.dn_red_type Σ Γ A A s typedA (C.dn_red_refl Σ Γ A) w' ltac:(now apply conv_Refl)) normal).
     split; [reflexivity|].
     cbv beta iota zeta delta [certified_derivation_size C.certified_derivation_rec] in le |- *. lia.
-  - pose proof (computed := PCUICCertifiedHeadComputation.certified_head_derivation_computation wfΣ hNorm hInj hHeads
-      (PCUICCertifiedNormalComputation.certified_type_computation wfΣ hNorm hInj hHeads hComparison)
-      (PCUICCertifiedNormalComputation.certified_args_computation wfΣ hNorm hInj hHeads hComparison) _ reducing1_1 _ typed).
-    destruct (PCUICComputationalNormalCertification.ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads computed typed)
+  - pose proof (computed := PCUICCertifiedHeadComputation.certified_head_derivation_computation wfΣ hNorm hInj hComparison hUp
+      (PCUICCertifiedNormalComputation.certified_type_computation wfΣ hNorm hInj hComparison hUp)
+      (PCUICCertifiedNormalComputation.certified_args_computation wfΣ hNorm hInj hComparison hUp) _ reducing1_1 _ typed).
+    destruct (PCUICComputationalNormalCertification.ComputationalCertification.computation_step_sound wfΣ hNorm hInj hComparison hUp computed typed)
       as [typedU converted].
     assert (conversion : convSpec0 typing Σ Γ  u A' (tSort S)).
     { eapply conv_Trans; [exact (PCUICClosedTyp.typing_closed_context (wfΣ := wfΣ) typed)| |exact c].

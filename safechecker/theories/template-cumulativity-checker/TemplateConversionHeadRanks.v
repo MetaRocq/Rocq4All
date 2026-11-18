@@ -315,10 +315,10 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 Lemma template_head_step_preserves_typing {Γ t u A}
  (typed : typing Σ Γ t A) (step : C.whred1 Σ Γ t u) : typing Σ Γ u A.
 Proof.
- pose proof (computed := certified_head_derivation_computation wfΣ hNorm hInj hHeads
-   (certified_type_computation wfΣ hNorm hInj hHeads hComparison)
-   (certified_args_computation wfΣ hNorm hInj hHeads hComparison) _ step A typed).
- exact (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads computed typed).1.
+ pose proof (computed := certified_head_derivation_computation wfΣ hNorm hInj hComparison hUp
+   (certified_type_computation wfΣ hNorm hInj hComparison hUp)
+   (certified_args_computation wfΣ hNorm hInj hComparison hUp) _ step A typed).
+ exact (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hComparison hUp computed typed).1.
 Qed.
 
 End TypedCalls.
@@ -391,8 +391,8 @@ Lemma size_red_step Γ t u v (step : C.whred1 Σ Γ t u) (rest : C.whred Σ Γ u
 Proof. reflexivity. Qed.
 Lemma size_whnf_ne Γ t (neutral : C.whne Σ Γ t) : csize (C.dn_whnf_ne Σ Γ t neutral) = S (csize neutral).
 Proof. reflexivity. Qed.
-Lemma size_step_case Γ ci p c c' brs T md id declared relevant typed (inner : C.whred1 Σ Γ c c') :
-  csize (C.dn_step_case Σ Γ ci p c c' brs T md id declared relevant typed inner) = S (csize inner).
+Lemma size_step_case Γ ci p c c' brs T md id declared relevant noup typed (inner : C.whred1 Σ Γ c c') :
+  csize (C.dn_step_case Σ Γ ci p c c' brs T md id declared relevant noup typed inner) = S (csize inner).
 Proof. reflexivity. Qed.
 Lemma size_whne_case Γ ci p c brs T md id declared relevant typed (inner : C.whne Σ Γ c) :
   csize (C.dn_whne_case Σ Γ ci p c brs T md id declared relevant typed inner) = S (csize inner).
