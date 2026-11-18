@@ -1636,10 +1636,10 @@ Fixpoint elementary_reduction {cf : checker_flags} {gc : GuardChecker} {Σ : glo
      redex's type, the premise the three coercion conversion rules carry.  It
      is a theorem, [construct_push_typed] and [case_push_typed] for the two
      pushes, under the comparison injectivity assumption. *)
-  | dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl _ _ _ _ =>
-      forall T, typing Σ Γ (tUpI i u u' args (tConstruct i k u cargs)) T -> typing Σ Γ (tConstruct i k u'
-          (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
-           ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
+  | dn_upI_construct Γ i k u u0 u' args cargs mdecl idecl cdecl _ _ _ _ _ =>
+      forall T, typing Σ Γ (tUpI i u u' args (tConstruct i k u0 cargs)) T -> typing Σ Γ (tConstruct i k u'
+          (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) args)
+           ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) args)
                 (skipn mdecl.(ind_npars) cargs))) T
   | dn_upI_refl Γ i u u' args t mdecl idecl _ _ _ _ =>
       forall T, typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T
@@ -1811,10 +1811,10 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
   | dn_step_upA _ _ _ _ _ h1 => comp_residuals h1
   | dn_whnf_upA _ _ _ _ h1 => comp_residuals h1
   | dn_step_upI _ _ _ _ _ _ _ _ h1 => comp_residuals h1
-  | dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl _ _ _ _ =>
-      forall T, typing Σ Γ (tUpI i u u' args (tConstruct i k u cargs)) T -> typing Σ Γ (tConstruct i k u'
-          (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
-           ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
+  | dn_upI_construct Γ i k u u0 u' args cargs mdecl idecl cdecl _ _ _ _ _ =>
+      forall T, typing Σ Γ (tUpI i u u' args (tConstruct i k u0 cargs)) T -> typing Σ Γ (tConstruct i k u'
+          (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) args)
+           ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) args)
                 (skipn mdecl.(ind_npars) cargs))) T
   | dn_upI_refl Γ i u u' args t mdecl idecl _ _ h1 _ =>
       (forall T, typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T) × comp_residuals h1
@@ -2113,14 +2113,28 @@ Proof.
   - intros _ Ty ht. eapply upA_beta_step_comparison_sound; eassumption.
   - intros he Ty ht. exact (upA_step_comparison_sound wfΣ ht (IHh he)).
   - intros he Ty ht. exact (upI_step_comparison_sound wfΣ ht (IHh he)).
-  - intros hre Ty ht. pose proof (hre Ty ht) as hr.
-    set (pars := firstn mdecl.(ind_npars) cargs) in *.
-    set (fields := skipn mdecl.(ind_npars) cargs) in *.
-    assert (ec : cargs = pars ++ fields) by (subst pars fields; now rewrite firstn_skipn).
-    assert (el : #|pars| = mdecl.(ind_npars)).
-    { subst pars. apply List.firstn_length_le. assumption. }
-    clearbody pars fields. subst cargs.
-    eapply conv_upI_construct; [eassumption|exact el|exact ht|exact hr].
+  - (* the constructor is aligned with the node first (TO_REVIEW note 201.20) *)
+    intros hre Ty ht. pose proof (hre Ty ht) as hr.
+    match goal with dc : declared_constructor _ _ _ _ _ |- _ => rename dc into hdc end.
+    match goal with hh : mdecl.(ind_npars) <= #|cargs| |- _ => rename hh into hl end.
+    match goal with hh : mdecl.(ind_npars) <= #|args| |- _ => rename hh into hla end.
+    pose proof (declared_minductive_ind_npars (wfΣ := wfΣ) hdc.p1.p1) as enp.
+    destruct (PCUICAlphaAdmissible.inversion_tUpI ht)
+      as (md0 & id0 & v0 & s0 & hd0 & hv0 & cu0 & cu1 & hcv0 & hb0 & hargs0 & hT0 & hU0).
+    destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hdc.p1) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1].
+    subst md0 id0.
+    assert (hn : #|firstn mdecl.(ind_npars) args| = context_assumptions mdecl.(ind_params))
+      by (rewrite firstn_length; lia).
+    assert (hnargs : context_assumptions mdecl.(ind_params) <= #|cargs|) by lia.
+    pose proof hb0 as hb1.
+    rewrite -(firstn_skipn mdecl.(ind_npars) args) in hb1.
+    destruct (ctor_node_align wfΣ hNorm hInj hdc hn hnargs hb1) as [hal _].
+    rewrite -enp firstn_skipn in hal.
+    pose proof (upI_step_comparison_sound wfΣ ht
+      (fun U hU1 => conversion_retype wfΣ hal hU1)) as hmid.
+    pose proof (conv_typing wfΣ _ _ _ _ hmid).2 as hP.
+    eapply conv_Trans; [exact (wf_local_closed_context (typing_wf_local ht))|exact hmid|].
+    eapply conv_upI_construct; [exact hdc|exact (List.firstn_length_le _ hla)|exact hP|exact hr].
   - intros hre Ty ht. pose proof (hre Ty ht) as hr.
     destruct (PCUICAlphaAdmissible.inversion_tUpI ht)
       as (md & id & v & s & hd & hv & cu & cu' & hc & hb & hargs & hT & hU).

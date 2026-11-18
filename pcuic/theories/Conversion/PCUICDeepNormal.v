@@ -915,14 +915,15 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_step Γ t t') ->
     normal_derivation (nj_step Γ (tUpI i u u' args t) (tUpI i u u' args t'))
 (* A coercion goes into a constructor ([conv_upI_construct]). *)
-| dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl cv :
+| dn_upI_construct Γ i k u u0 u' args cargs mdecl idecl cdecl cv :
     declared_constructor Σ (i, k) mdecl idecl cdecl ->
     ind_cov i mdecl idecl = Some cv ->
     mdecl.(ind_npars) <= #|cargs| ->
-    normal_derivation (nj_step Γ (tUpI i u u' args (tConstruct i k u cargs))
+    mdecl.(ind_npars) <= #|args| ->
+    normal_derivation (nj_step Γ (tUpI i u u' args (tConstruct i k u0 cargs))
       (tConstruct i k u'
-        (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
-         ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
+        (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) args)
+         ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) args)
               (skipn mdecl.(ind_npars) cargs))))
 (* A coercion between instances equal at the compared positions is the
    identity ([conv_upI_refl]), once the body is a weak head normal form that
@@ -932,10 +933,11 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     iota_instance_eqb Σ i mdecl idecl u u' = true ->
     normal_derivation (nj_whnf Γ t) -> upI_stuck_body t = true ->
     normal_derivation (nj_step Γ (tUpI i u u' args t) t)
-(* Two coercions at a movable block compose ([conv_upI_upI]). *)
+(* Two coercions at a covariant block compose ([conv_upI_upI], TO_REVIEW
+   note 201.20). *)
 | dn_upI_upI Γ i u0 u1 u2 cargs0 cargs1 t mdecl idecl cv :
     declared_inductive Σ i mdecl idecl ->
-    ind_var i mdecl idecl = Some cv ->
+    ind_cov i mdecl idecl = Some cv ->
     normal_derivation (nj_step Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t))
       (tUpI i u0 u2 cargs0 t))
 (* A match on a coercion of a relevant block matches on the body at the

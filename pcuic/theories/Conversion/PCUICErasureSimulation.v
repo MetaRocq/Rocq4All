@@ -293,6 +293,19 @@ Definition cov_block (i : inductive) : bool :=
   | None => false
   end.
 
+(** The number of parameters of the block, and the arguments of a
+    constructor node of a covariant block under the mask: the parameters
+    are replaced by the closed placeholder, the fields are kept (TO_REVIEW
+    note 201.20). *)
+Definition cov_npars (i : inductive) : nat :=
+  match cov_lookup i with
+  | Some (mdecl, idecl) => mdecl.(ind_npars)
+  | None => 0
+  end.
+
+Definition cov_ctor_args (n : nat) (l : list term) : list term :=
+  map (fun _ => er_ph) (firstn n l) ++ skipn n l.
+
 Definition relevant_b (r : relevance) : bool :=
   match r with Relevant => true | Irrelevant => false end.
 
@@ -325,7 +338,9 @@ Fixpoint cov_mask (t : term) : term :=
   | tConst c u => tConst c u
   | tInd ind u args => tInd ind u (map cov_mask args)
   | tConstruct ind k u args =>
-      tConstruct ind k (if cov_block ind then Instance.empty else u) (map cov_mask args)
+      tConstruct ind k (if cov_block ind then Instance.empty else u)
+        (if cov_block ind then cov_ctor_args (cov_npars ind) (map cov_mask args)
+         else map cov_mask args)
   | tCase ci p c brs =>
       let m := cov_case_masked ci.(ci_ind) brs in
       tCase ci
@@ -359,6 +374,108 @@ Proof.
   apply forallb_ext. intro b. apply hg.
 Qed.
 
+Lemma cov_ctor_args_map (f : term -> term) n l :
+  f er_ph = er_ph -> cov_ctor_args n (map f l) = map f (cov_ctor_args n l).
+Proof.
+  intro e. unfold cov_ctor_args. rewrite map_app firstn_map skipn_map !map_map.
+  f_equal. apply map_ext. intros _. now rewrite e.
+Qed.
+
+Lemma cov_ctor_args_eq n l l' :
+  n <= #|l| -> n <= #|l'| -> skipn n l = skipn n l' ->
+  cov_ctor_args n l = cov_ctor_args n l'.
+Proof.
+  intros hl hl' e. unfold cov_ctor_args. rewrite e. f_equal.
+  assert (hr : forall m : list term, n <= #|m| ->
+    map (fun _ => er_ph) (firstn n m) = repeat er_ph n).
+  { clear. intros m. revert n. induction m; intros [|n] h; cbn in *; try lia; auto.
+    f_equal. apply IHm. lia. }
+  now rewrite !hr.
+Qed.
+
+Lemma cov_ctor_args_length n l : #|cov_ctor_args n l| = #|l|.
+Proof.
+  unfold cov_ctor_args. rewrite length_app length_map -length_app firstn_skipn.
+  reflexivity.
+Qed.
+
+Lemma cov_ctor_args_idem n l : cov_ctor_args n (cov_ctor_args n l) = cov_ctor_args n l.
+Proof.
+  unfold cov_ctor_args.
+  assert (hc : forall m : list term,
+    map (fun _ : term => er_ph) (map (fun _ : term => er_ph) m) = map (fun _ => er_ph) m)
+    by (intro m; now rewrite map_map).
+  destruct (Nat.le_ge_cases n #|l|) as [h|h].
+  - assert (e1 : firstn n (map (fun _ : term => er_ph) (firstn n l)) =
+      map (fun _ : term => er_ph) (firstn n l))
+      by (apply firstn_all2; rewrite length_map firstn_length; lia).
+    assert (e2 : skipn n (map (fun _ : term => er_ph) (firstn n l)) = [])
+      by (apply skipn_all2; rewrite length_map firstn_length; lia).
+    rewrite firstn_app skipn_app e1 e2 length_map firstn_length.
+    replace (n - Nat.min n #|l|) with 0 by lia.
+    cbn. now rewrite app_nil_r hc.
+  - assert (e : skipn n l = []) by (apply skipn_all2; lia).
+    assert (f : firstn n l = l) by (apply firstn_all2; lia).
+    rewrite e f !app_nil_r.
+    assert (e1 : firstn n (map (fun _ : term => er_ph) l) = map (fun _ : term => er_ph) l)
+      by (apply firstn_all2; rewrite length_map; lia).
+    assert (e2 : skipn n (map (fun _ : term => er_ph) l) = [])
+      by (apply skipn_all2; rewrite length_map; lia).
+    rewrite e1 e2 app_nil_r. apply hc.
+Qed.
+
+Lemma cov_args_length (b : bool) n l : #|if b then cov_ctor_args n l else l| = #|l|.
+Proof. destruct b; [apply cov_ctor_args_length|reflexivity]. Qed.
+
+Lemma cov_args_skipn (b : bool) n m l :
+  (b = true -> n <= m) -> skipn m (if b then cov_ctor_args n l else l) = skipn m l.
+Proof.
+  destruct b; [|reflexivity]. intro h. specialize (h eq_refl).
+  unfold cov_ctor_args. rewrite skipn_app length_map firstn_length.
+  destruct (Nat.le_ge_cases n #|l|) as [hl|hl].
+  - assert (e : skipn m (map (fun _ : term => er_ph) (firstn n l)) = [])
+      by (apply skipn_all2; rewrite length_map firstn_length; lia).
+    rewrite e skipn_skipn. cbn. f_equal. lia.
+  - assert (e : skipn m (map (fun _ : term => er_ph) (firstn n l)) = [])
+      by (apply skipn_all2; rewrite length_map firstn_length; lia).
+    assert (e' : skipn n l = []) by (apply skipn_all2; lia).
+    assert (e'' : skipn m l = []) by (apply skipn_all2; lia).
+    now rewrite e e' e'' skipn_nil.
+Qed.
+
+Lemma cov_args_nth_error (b : bool) n m l :
+  (b = true -> n <= m) -> nth_error (if b then cov_ctor_args n l else l) m = nth_error l m.
+Proof.
+  intro h. pose proof (e := cov_args_skipn b n m l h).
+  rewrite -(Nat.add_0_r m) -!MRList.nth_error_skipn. now rewrite (f_equal (fun L => nth_error L 0) e).
+Qed.
+
+(** A side condition on the case and projection nodes along the head
+    positions [erased_step] reduces in: at a covariant block, the node's
+    parameter count is at least the declared one, so dropping the declared
+    parameters of a constructor (TO_REVIEW note 201.20) is invisible to iota
+    and to projection.  Typed terms satisfy it (note 201.22). *)
+Definition npar_ok (i : inductive) (n : nat) : bool :=
+  if cov_block i then Nat.leb (cov_npars i) n else true.
+
+Fixpoint head_npars_ok (t : term) : bool :=
+  match t with
+  | tCase ci _ c _ => npar_ok ci.(ci_ind) ci.(ci_npar) && head_npars_ok c
+  | tProj p _ _ _ c => npar_ok p.(proj_ind) p.(proj_npars) && head_npars_ok c
+  | tApp _ _ _ _ _ f a => head_npars_ok f && head_npars_ok a
+  | _ => true
+  end.
+
+Lemma head_npars_ok_mkApps f l :
+  head_npars_ok (mkApps f l) = head_npars_ok f && forallb (fun a => head_npars_ok a.(aa_arg)) l.
+Proof.
+  induction l in f |- *; cbn; [now rewrite andb_true_r|].
+  rewrite IHl. cbn. now rewrite andb_assoc.
+Qed.
+
+Lemma npar_ok_le i n : npar_ok i n = true -> cov_block i = true -> cov_npars i <= n.
+Proof. unfold npar_ok. intros h hb. rewrite hb in h. now apply Nat.leb_le. Qed.
+
 End CovMask.
 
 
@@ -369,6 +486,11 @@ Ltac cm_case :=
   try (erewrite cov_case_masked_map; [|intros; reflexivity]);
   try (destruct cov_case_masked; cbn; solve_all; fail).
 
+Ltac cm_ctor :=
+  try (destruct cov_block;
+       [etransitivity; [|apply cov_ctor_args_map; reflexivity]; f_equal|];
+       rewrite ?map_map; solve_all; fail).
+
 Lemma cov_mask_lift t n k : cov_mask Σ (lift n k t) = lift n k (cov_mask Σ t).
 Proof.
   induction t in n, k |- * using term_forall_list_ind; cbn in *;
@@ -377,6 +499,7 @@ Proof.
     cbn in *; autorewrite with map; cbn; solve_all; try easy;
     repeat progress (f_equal; solve_all).
   all: cm_case.
+  all: cm_ctor.
 Qed.
 
 Lemma cov_mask_subst t σ k : cov_mask Σ (subst σ k t) = subst (map (cov_mask Σ) σ) k (cov_mask Σ t).
@@ -387,6 +510,7 @@ Proof.
     cbn in *; autorewrite with map; cbn; solve_all; try easy;
     try (repeat progress (f_equal; solve_all)).
   all: cm_case.
+  all: cm_ctor.
   all: try (destruct (Nat.leb k n); cbn; [|reflexivity];
     rw nth_error_map; destruct (nth_error σ (n - k)); cbn; [now rw cov_mask_lift|reflexivity]).
 Qed.
@@ -399,6 +523,7 @@ Proof.
     cbn in *; autorewrite with map; cbn; solve_all; try easy;
     try (repeat progress (f_equal; solve_all)).
   all: cm_case.
+  all: cm_ctor.
   all: destruct cov_block; cbn; reflexivity.
 Qed.
 
@@ -737,9 +862,14 @@ Proof.
       assert (hb : cov_block Σ i = true) by
         (unfold cov_block, cov_lookup; rw (declared_inductive_lookup_gen hdi) hc; reflexivity)
     end.
-    rw hb. f_equal. f_equal.
-    rw map_app /ind_up_pars /ind_up_args erase_up_tel erase_ctor_up_fields -map_app firstn_skipn.
-    reflexivity.
+    rw hb. f_equal.
+    unfold cov_npars, cov_lookup. rw (declared_inductive_lookup_gen hdi).
+    rw map_app /ind_up_pars /ind_up_args erase_up_tel erase_ctor_up_fields.
+    apply cov_ctor_args_eq.
+    + rewrite !length_map. lia.
+    + rewrite !length_map length_app !length_map firstn_length length_skipn. lia.
+    + rewrite map_app skipn_all_app_eq; [rewrite !length_map firstn_length; lia|].
+      now rewrite !skipn_map.
   - (* a match on a coercion: the masked images agree *)
     left. eapply cm_upI_case; eassumption.
 Qed.
@@ -1055,6 +1185,13 @@ Proof.
     cbn in *; autorewrite with map; cbn; solve_all; try easy;
     try (repeat progress (f_equal; solve_all));
     try (destruct cov_block; reflexivity)].
+  all: try match goal with
+    | |- cov_mask Σ (cov_mask Σ (tConstruct ?i _ _ _)) = _ =>
+      cbn [cov_mask]; destruct (cov_block Σ i);
+      [rewrite -(cov_ctor_args_map (cov_mask Σ)) // map_map cov_ctor_args_idem;
+       f_equal; f_equal; solve_all
+      |rewrite map_map; f_equal; solve_all]
+    end.
   destruct X as [hpar [hind [hctx hret]]].
   cbn [cov_mask]. cbn [pparams pindices puinst psort pcontext preturn bcontext bbody].
   erewrite cov_case_masked_map;
@@ -1105,6 +1242,10 @@ Definition cov_mask_pred_full (p : predicate term) : predicate term :=
 Definition cov_mask_branch (b : branch term) : branch term :=
   {| bcontext := cov_mask_context Σ b.(bcontext); bbody := cov_mask Σ b.(bbody) |}.
 
+Lemma iota_red_skipn_eq npar p args args' br :
+  skipn npar args = skipn npar args' -> iota_red npar p args br = iota_red npar p args' br.
+Proof. intro e. unfold iota_red. now rewrite e. Qed.
+
 Lemma cov_mask_iota_red npar p args br :
   cov_mask Σ (iota_red npar p args br) =
   iota_red npar (cov_mask_pred_full p) (map (cov_mask Σ) args) (cov_mask_branch br).
@@ -1132,6 +1273,12 @@ Proof.
     cbn in *; autorewrite with map; cbn; solve_all; try easy;
     try (repeat progress (f_equal; solve_all));
     try (destruct cov_block; reflexivity)].
+  all: try match goal with
+    | |- ea (cov_mask Σ (tConstruct ?i _ _ _)) = _ =>
+      cbn [cov_mask erase_annotations]; destruct (cov_block Σ i);
+      [rewrite -(cov_ctor_args_map ea) // !map_map; f_equal; f_equal; solve_all
+      |rewrite !map_map; f_equal; solve_all]
+    end.
   destruct X as [hpar [hind [hctx hret]]].
   cbn [cov_mask erase_annotations]. cbn [pparams pindices puinst psort pcontext preturn bcontext bbody].
   unfold erase_predicate, erase_branch.
@@ -1345,21 +1492,33 @@ Proof.
   now rw andb_false_r.
 Qed.
 
+Ltac hok_sub :=
+  match goal with hok : head_npars_ok _ _ = true |- _ =>
+    let h := fresh in pose proof hok as h;
+    cbn [head_npars_ok andb] in h; rewrite ?head_npars_ok_mkApps ?forallb_app in h;
+    cbn [forallb head_npars_ok aa_arg andb] in h;
+    repeat match goal with h' : (_ && _) = true |- _ => apply andb_prop in h' as [? ?] end;
+    assumption
+  end.
+
 Lemma cov_mask_step Γ a b :
-  erased_step Σ Γ a b ->
+  erased_step Σ Γ a b -> head_npars_ok Σ a = true ->
   ∑ y, erased_step Σ Γ (cov_mask Σ a) y × (cov_mask Σ y = cov_mask Σ b).
 Proof.
-  induction 1.
+  induction 1; intro hok.
   all: try solve [eexists; split; [econstructor; eassumption|reflexivity]].
   - (* beta *) cbn [cov_mask]. eexists; split; [econstructor|].
     rw !cov_mask_subst. cbn. now rw !cov_mask_idem.
   - (* zeta *) cbn [cov_mask]. eexists; split; [econstructor|].
     rw !cov_mask_subst. cbn. now rw !cov_mask_idem.
-  - (* iota *) cbn [cov_mask]. eexists; split.
+  - (* iota *) cbn [cov_mask].
+    pose proof (hle := npar_ok_le Σ (ci_ind ci) (ci_npar ci) ltac:(hok_sub)).
+    eexists; split.
     { eapply es_iota; [eassumption|eassumption|rw nth_error_map e0; reflexivity|].
-      rw length_map e1. cbn [bcontext].
+      rw cov_args_length length_map e1. cbn [bcontext].
       change (map_context_su (fun s => s) (cov_mask Σ) ?G) with (cov_mask_context Σ G).
       now rw cov_mask_context_assumptions. }
+    rw (iota_red_skipn_eq _ _ _ _ _ (cov_args_skipn _ _ _ _ hle)).
     rw !cov_mask_iota_red.
     change ({| bcontext := map_context_su (fun s => s) (cov_mask Σ) (bcontext br);
                bbody := cov_mask Σ (bbody br) |}) with (cov_mask_branch Σ br).
@@ -1389,7 +1548,11 @@ Proof.
     eexists; split; [eapply es_cofix_proj; exact (cov_mask_unfold_cofix _ _ _ _ e)|].
     cbn [cov_mask]. now rw !cov_mask_mkApps cov_mask_idem cov_mask_map_idem cov_mask_annots_idem.
   - (* projection *)
-    cbn [cov_mask]. eexists; split; [eapply es_proj; rw nth_error_map e; reflexivity|].
+    cbn [cov_mask].
+    pose proof (hle := npar_ok_le Σ (proj_ind p) (proj_npars p) ltac:(hok_sub)).
+    eexists; split; [eapply es_proj;
+      rw (cov_args_nth_error _ _ _ _ (fun hb => Nat.le_trans _ _ _ (hle hb) (Nat.le_add_r _ _)))
+        nth_error_map e; reflexivity|].
     apply cov_mask_idem.
   - (* fix *)
     rw cov_mask_mkApps. cbn [cov_mask].
@@ -1397,7 +1560,7 @@ Proof.
       |exact (cov_mask_is_constructor _ _ e0)]|].
     now rw !cov_mask_mkApps cov_mask_idem cov_mask_annots_idem.
   - (* fix argument *)
-    destruct IHX as [y' [st ey]].
+    destruct (IHX ltac:(hok_sub)) as [y' [st ey]].
     rw cov_mask_mkApps map_app. cbn [map cov_mask].
     eexists; split.
     { eapply es_fix_arg; [exact (cov_mask_unfold_fix _ _ _ _ e)|rw length_map; exact e0|exact st]. }
@@ -1412,7 +1575,7 @@ Proof.
       unfold cov_mask_annot; cbn [aa_arg]. rw e1 cov_mask_mkApps. reflexivity. }
     unfold cov_mask_annot; cbn [aa_arg cov_mask]. now rw !cov_mask_idem.
   - (* Quot.lift argument *)
-    destruct IHX as [y' [st ey]].
+    destruct (IHX ltac:(hok_sub)) as [y' [st ey]].
     rw cov_mask_mkApps. cbn [map]. eexists; split.
     { eapply es_quot_lift_arg; [eassumption|eassumption|exact st]. }
     rw !cov_mask_mkApps. cbn [map]. unfold cov_mask_annot.
@@ -1424,24 +1587,24 @@ Proof.
       unfold cov_mask_annot; cbn [aa_arg]. rw e1 cov_mask_mkApps. reflexivity. }
     unfold cov_mask_annot; cbn [aa_arg cov_mask]. now rw !cov_mask_idem.
   - (* Quot.ind argument *)
-    destruct IHX as [y' [st ey]].
+    destruct (IHX ltac:(hok_sub)) as [y' [st ey]].
     rw cov_mask_mkApps. cbn [map]. eexists; split.
     { eapply es_quot_ind_arg; [eassumption|eassumption|exact st]. }
     rw !cov_mask_mkApps. cbn [map]. unfold cov_mask_annot.
     cbn [aa_arg aa_name aa_sdom aa_scod aa_dom aa_cod].
     now rw ey !cov_mask_idem.
   - (* application *)
-    destruct IHX as [y' [st ey]]. cbn [cov_mask].
+    destruct (IHX ltac:(hok_sub)) as [y' [st ey]]. cbn [cov_mask].
     eexists; split; [eapply es_app; exact st|].
     transitivity (cov_mask Σ (cov_mask Σ (tApp na sA sB A B f' a))); [|apply cov_mask_idem].
     cbn [cov_mask]. now rw ey !cov_mask_idem.
   - (* match *)
-    destruct IHX as [y' [st ey]]. cbn [cov_mask].
+    destruct (IHX ltac:(hok_sub)) as [y' [st ey]]. cbn [cov_mask].
     eexists; split; [eapply es_case; [eassumption|eassumption|exact st]|].
     transitivity (cov_mask Σ (cov_mask Σ (tCase ci p c' brs))); [|apply cov_mask_idem].
     cbn [cov_mask]. now rw ey !cov_mask_idem.
   - (* projection congruence *)
-    destruct IHX as [y' [st ey]]. cbn [cov_mask].
+    destruct (IHX ltac:(hok_sub)) as [y' [st ey]]. cbn [cov_mask].
     eexists; split; [eapply es_proj_cong; exact st|].
     transitivity (cov_mask Σ (cov_mask Σ (tProj p u pars s c'))); [|apply cov_mask_idem].
     cbn [cov_mask]. now rw ey !cov_mask_idem.
@@ -1449,10 +1612,10 @@ Qed.
 (** The same simulation in the masked context: the masked term steps in the
     context whose bodies are masked. *)
 Lemma cov_mask_step_masked Γ a b :
-  erased_step Σ Γ a b ->
+  erased_step Σ Γ a b -> head_npars_ok Σ a = true ->
   ∑ y, erased_step Σ (cov_mask_context Σ Γ) (cov_mask Σ a) y × (cov_mask Σ y = cov_mask Σ b).
 Proof.
-  induction 1.
+  induction 1; intro hok.
   3:{ (* variable: the masked context holds the masked body *)
     cbn [cov_mask]. eexists; split.
     { apply es_rel. unfold cov_mask_context, map_context_su. rw nth_error_map.
@@ -1464,11 +1627,14 @@ Proof.
     rw !cov_mask_subst. cbn. now rw !cov_mask_idem.
   - (* zeta *) cbn [cov_mask]. eexists; split; [econstructor|].
     rw !cov_mask_subst. cbn. now rw !cov_mask_idem.
-  - (* iota *) cbn [cov_mask]. eexists; split.
+  - (* iota *) cbn [cov_mask].
+    pose proof (hle := npar_ok_le Σ (ci_ind ci) (ci_npar ci) ltac:(hok_sub)).
+    eexists; split.
     { eapply es_iota; [eassumption|eassumption|rw nth_error_map e0; reflexivity|].
-      rw length_map e1. cbn [bcontext].
+      rw cov_args_length length_map e1. cbn [bcontext].
       change (map_context_su (fun s => s) (cov_mask Σ) ?G) with (cov_mask_context Σ G).
       now rw cov_mask_context_assumptions. }
+    rw (iota_red_skipn_eq _ _ _ _ _ (cov_args_skipn _ _ _ _ hle)).
     rw !cov_mask_iota_red.
     change ({| bcontext := map_context_su (fun s => s) (cov_mask Σ) (bcontext br);
                bbody := cov_mask Σ (bbody br) |}) with (cov_mask_branch Σ br).
@@ -1498,7 +1664,11 @@ Proof.
     eexists; split; [eapply es_cofix_proj; exact (cov_mask_unfold_cofix _ _ _ _ e)|].
     cbn [cov_mask]. now rw !cov_mask_mkApps cov_mask_idem cov_mask_map_idem cov_mask_annots_idem.
   - (* projection *)
-    cbn [cov_mask]. eexists; split; [eapply es_proj; rw nth_error_map e; reflexivity|].
+    cbn [cov_mask].
+    pose proof (hle := npar_ok_le Σ (proj_ind p) (proj_npars p) ltac:(hok_sub)).
+    eexists; split; [eapply es_proj;
+      rw (cov_args_nth_error _ _ _ _ (fun hb => Nat.le_trans _ _ _ (hle hb) (Nat.le_add_r _ _)))
+        nth_error_map e; reflexivity|].
     apply cov_mask_idem.
   - (* fix *)
     rw cov_mask_mkApps. cbn [cov_mask].
@@ -1506,7 +1676,7 @@ Proof.
       |exact (cov_mask_is_constructor _ _ e0)]|].
     now rw !cov_mask_mkApps cov_mask_idem cov_mask_annots_idem.
   - (* fix argument *)
-    destruct IHX as [y' [st ey]].
+    destruct (IHX ltac:(hok_sub)) as [y' [st ey]].
     rw cov_mask_mkApps map_app. cbn [map cov_mask].
     eexists; split.
     { eapply es_fix_arg; [exact (cov_mask_unfold_fix _ _ _ _ e)|rw length_map; exact e0|exact st]. }
@@ -1521,7 +1691,7 @@ Proof.
       unfold cov_mask_annot; cbn [aa_arg]. rw e1 cov_mask_mkApps. reflexivity. }
     unfold cov_mask_annot; cbn [aa_arg cov_mask]. now rw !cov_mask_idem.
   - (* Quot.lift argument *)
-    destruct IHX as [y' [st ey]].
+    destruct (IHX ltac:(hok_sub)) as [y' [st ey]].
     rw cov_mask_mkApps. cbn [map]. eexists; split.
     { eapply es_quot_lift_arg; [eassumption|eassumption|exact st]. }
     rw !cov_mask_mkApps. cbn [map]. unfold cov_mask_annot.
@@ -1533,24 +1703,24 @@ Proof.
       unfold cov_mask_annot; cbn [aa_arg]. rw e1 cov_mask_mkApps. reflexivity. }
     unfold cov_mask_annot; cbn [aa_arg cov_mask]. now rw !cov_mask_idem.
   - (* Quot.ind argument *)
-    destruct IHX as [y' [st ey]].
+    destruct (IHX ltac:(hok_sub)) as [y' [st ey]].
     rw cov_mask_mkApps. cbn [map]. eexists; split.
     { eapply es_quot_ind_arg; [eassumption|eassumption|exact st]. }
     rw !cov_mask_mkApps. cbn [map]. unfold cov_mask_annot.
     cbn [aa_arg aa_name aa_sdom aa_scod aa_dom aa_cod].
     now rw ey !cov_mask_idem.
   - (* application *)
-    destruct IHX as [y' [st ey]]. cbn [cov_mask].
+    destruct (IHX ltac:(hok_sub)) as [y' [st ey]]. cbn [cov_mask].
     eexists; split; [eapply es_app; exact st|].
     transitivity (cov_mask Σ (cov_mask Σ (tApp na sA sB A B f' a))); [|apply cov_mask_idem].
     cbn [cov_mask]. now rw ey !cov_mask_idem.
   - (* match *)
-    destruct IHX as [y' [st ey]]. cbn [cov_mask].
+    destruct (IHX ltac:(hok_sub)) as [y' [st ey]]. cbn [cov_mask].
     eexists; split; [eapply es_case; [eassumption|eassumption|exact st]|].
     transitivity (cov_mask Σ (cov_mask Σ (tCase ci p c' brs))); [|apply cov_mask_idem].
     cbn [cov_mask]. now rw ey !cov_mask_idem.
   - (* projection congruence *)
-    destruct IHX as [y' [st ey]]. cbn [cov_mask].
+    destruct (IHX ltac:(hok_sub)) as [y' [st ey]]. cbn [cov_mask].
     eexists; split; [eapply es_proj_cong; exact st|].
     transitivity (cov_mask Σ (cov_mask Σ (tProj p u pars s c'))); [|apply cov_mask_idem].
     cbn [cov_mask]. now rw ey !cov_mask_idem.
@@ -1558,11 +1728,12 @@ Qed.
 (** Steps of terms with equal masks reach terms with equal masks. *)
 Lemma cov_mask_step_unique Γ a a' b b' :
   erased_step Σ Γ a b -> erased_step Σ Γ a' b' ->
+  head_npars_ok Σ a = true -> head_npars_ok Σ a' = true ->
   cov_mask Σ a = cov_mask Σ a' -> cov_mask Σ b = cov_mask Σ b'.
 Proof.
-  intros h h' e.
-  destruct (cov_mask_step _ _ _ h) as [y [st ey]].
-  destruct (cov_mask_step _ _ _ h') as [y' [st' ey']].
+  intros h h' ok ok' e.
+  destruct (cov_mask_step _ _ _ h ok) as [y [st ey]].
+  destruct (cov_mask_step _ _ _ h' ok') as [y' [st' ey']].
   rw e in st. rw -ey -ey'. f_equal. exact (erased_step_unique wfΣ _ _ _ _ st st').
 Qed.
 

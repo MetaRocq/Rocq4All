@@ -24481,3 +24481,88 @@ Options, none taken:
    201.19).
 3. Change `type_UpI` so that a body is taken at the exact source
    instance only (a typing rule change).
+
+### 201.22 Statement changes made while applying the rulings of 201.18 and 201.19 (decided, to review, 2026-11-18)
+
+Applied in pcuic on top of note 201.20. Every change is listed with its
+old and new text.
+
+1. `dn_upI_construct` (PCUICDeepNormal.v) and its certified twin
+   (PCUICNormalCertificate.v), and `ren_upI_construct`
+   (PCUICNormalCertificateRename.v): besides the 201.20 text (free body
+   instance `u0`, node parameters `firstn npars args`), the rule gains a
+   premise:
+   - old premises: `declared_constructor`, `ind_cov = Some cv`,
+     `mdecl.(ind_npars) <= #|cargs|`;
+   - new premises: the same plus `mdecl.(ind_npars) <= #|args|`.
+   Why: the reduct reads `firstn npars args`; without the premise an
+   untyped node with too few arguments steps, and the erasure simulation
+   (`erase_step`) needs the masked reduct's length. Every typed redex has
+   it (`type_UpI` gives `ctx_inst args` along the full telescope), so no
+   typed step is lost.
+
+2. `cov_mask_step` and `cov_mask_step_masked` (PCUICErasureSimulation.v):
+   - old: `erased_step Σ Γ a b -> ∑ y, ...`;
+   - new: `erased_step Σ Γ a b -> head_npars_ok Σ a = true -> ∑ y, ...`.
+   `cov_mask_step_unique`: gains `head_npars_ok Σ a = true ->
+   head_npars_ok Σ a' = true ->` before the mask equality.
+   Why: `erased_step` is untyped, and `es_iota` / `es_proj` read the
+   arguments from the node's `ci_npar` / `proj_npars`. The mask now
+   replaces the declared parameters of a constructor of a covariant block
+   by placeholders (201.20), so an erased iota or projection step commutes
+   with the mask only when the node's parameter count is at least the
+   declared one. New definitions: `npar_ok i n` (true off covariant
+   blocks, else `cov_npars i <= n`) and the head predicate
+   `head_npars_ok` (tCase: `npar_ok ci_ind ci_npar && ok c`; tProj:
+   `npar_ok proj_ind proj_npars && ok c`; tApp: both sides; else true).
+   New lemma `typed_head_npars_ok : Σ ;;; Γ |- t : T ->
+   head_npars_ok Σ (ea t) = true` (PCUICErasureNormalDeterminism.v), from
+   `eq_npars` of `case_side_conditions` and the third component of
+   `declared_projection`.
+
+3. `red_erase_property`, `normal_derivation_red_erase`, `red_erase`,
+   `whnf_red_agreement` move from PCUICErasureDeterminism.v (section
+   RedAgreement, untyped) to PCUICErasureNormalDeterminism.v (section
+   ErasureNormalDeterminism, which has hNorm, hInj, headInjectivity,
+   hUp) and become typed:
+   - old `red_erase Γ t u : whred Σ Γ t u -> masked_red Σ (erase_context Γ) (cm Σ t) (cm Σ u)`;
+   - new `red_erase Γ t u T : whred Σ Γ t u -> Σ ;;; Γ |- t : T -> masked_red Σ (erase_context Γ) (cm Σ t) (cm Σ u)`;
+   - old `red_erase_property (nj_red Γ t u) := masked_red ...`;
+     new `:= forall T, Σ ;;; Γ |- t : T -> masked_red ...`;
+   - old `whnf_red_agreement Γ Γ' t t1 u u1 : whred t t1 -> whred u u1 -> erase_context Γ = erase_context Γ' -> cm t = cm u -> ...`;
+     new `whnf_red_agreement Γ Γ' t t1 u u1 T U : whred t t1 -> whred u u1 -> Σ ;;; Γ |- t : T -> Σ ;;; Γ' |- u : U -> erase_context Γ = erase_context Γ' -> cm t = cm u -> ...` (same conclusion).
+   None of the four has a user outside these two files (checked by grep;
+   the safechecker only uses `PCUICErasureDeterminism.spine_up_free`).
+   Typing is carried along the reduction by `computation_step_sound`.
+
+4. New lemmas, no statement change elsewhere:
+   `upI_upI_typed_cov` (PCUICUpInjectivityIrrPush.v, the composition at
+   every covariant block, any `ind_var`), with helpers
+   `raise_arg_refl_conv`, `raise_args_refl_conv`, `rconv_strip_all`,
+   `cov_args_chain_sym`, `cov_args_chain_of_chain`,
+   `cov_nodes_chain_same`; `construct_push_typed_cov`
+   (PCUICUpInjectivityCasePush.v, the push at any body instance `u0`,
+   via `ctor_node_align` then `construct_push_typed_up`).
+
+5. `erasure_property (nj_args Γ args Δ n)` (PCUICErasureNormalDeterminism.v)
+   asks agreement of the arguments only after the skipped prefix, because
+   at a covariant block the masked erasure of a constructor no longer
+   shows its parameters, and in the variance branch of
+   `normal_constructV_erasure` they are related only by an args chain
+   (the comparison there skips them anyway):
+   - old `forall Γ' args' Δ' m, erasure_move Γ Γ' -> All2 (args_agree Γ) args args' -> certification_args_typing Γ args Δ -> certification_args_typing Γ' args' Δ' -> forall k, tel_skip Γ Γ' k args args' Δ Δ' -> normal_derivation (nj_args Γ' args' Δ' m) -> normal_form_eqb (nf_skipn k n) (nf_skipn k m) = true`;
+   - new `forall Γ' args' Δ' m k, erasure_move Γ Γ' -> All2 (args_agree Γ) (skipn k args) (skipn k args') -> certification_args_typing Γ args Δ -> certification_args_typing Γ' args' Δ' -> tel_skip Γ Γ' k args args' Δ Δ' -> normal_derivation (nj_args Γ' args' Δ' m) -> normal_form_eqb (nf_skipn k n) (nf_skipn k m) = true`.
+   The `tel_skip_ass` case no longer inspects the agreement of the
+   skipped argument. At `k = 0` the two are the same statement. New
+   helpers `cov_ctor_args_skipn`, `args_agree_of_cov_erase` (parameters
+   agree by the conversion that `construct_ind_agree` gives in its eq
+   branch), `args_agree_skipn_of_cov_erase`. Internal to the erasure
+   determinism proof, no root affected.
+
+6. `upI_construct_keeps` is stated for any body instance `u0` (it follows
+   the widened rule). The closing dispatcher of
+   `erasure_normal_determinism` rebuilds the last premise of the five
+   neutral lemmas with their own constructor (`dn_neutral_proj`, ...)
+   instead of `econstructor` (tactic change only).
+
+pcuic builds fully (2026-11-18) with items 1 to 6.

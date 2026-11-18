@@ -401,24 +401,8 @@ Section RedAgreement.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (wfΣ : wf Σ).
 
-Definition red_erase_property (j : normalization_judgment) : Type :=
-  match j with
-  | nj_red Γ t u => masked_red Σ (erase_context Γ) (cm Σ t) (cm Σ u)
-  | _ => unit
-  end.
-
-Lemma normal_derivation_red_erase j (h : normal_derivation Σ j) : red_erase_property j.
-Proof.
-  induction h; cbn [red_erase_property] in *; try exact tt.
-  - apply mr_refl.
-  - destruct (erase_step Σ wfΣ (nj_step Γ t u) h1) as [e|st].
-    + rw e. exact IHh2.
-    + destruct (cov_mask_step wfΣ _ _ _ st) as [y [st' ey]].
-      refine (mr_step _ _ _ _ _ st' _). rw ey. exact IHh2.
-Qed.
-
-Lemma red_erase Γ t u : whred Σ Γ t u -> masked_red Σ (erase_context Γ) (cm Σ t) (cm Σ u).
-Proof. intro h. exact (normal_derivation_red_erase _ h). Qed.
+(** [red_erase] and [whnf_red_agreement] need the source of each step to be
+    typed (TO_REVIEW note 201.22); they are in [PCUICErasureNormalDeterminism]. *)
 
 (** Two masked reductions from one term: one extends the other. *)
 Lemma masked_red_prefix Γ a b c :
@@ -430,30 +414,6 @@ Proof.
   - destruct hc as [|a' b' c' st' hc'].
     + right. exact (mr_step _ _ _ _ _ e h).
     + rw -(erased_step_unique wfΣ _ _ _ _ e st') in hc'. exact (IHh _ hc').
-Qed.
-
-(** The two weak head normal forms reached from terms with equal masked
-    erasure have equal masked erasure, unless the masked erasure of one of
-    them still steps towards the other's. *)
-Theorem whnf_red_agreement Γ Γ' t t1 u u1 :
-  whred Σ Γ t t1 -> whred Σ Γ' u u1 ->
-  erase_context Γ = erase_context Γ' -> cm Σ t = cm Σ u ->
-  (cm Σ t1 = cm Σ u1)
-  + (∑ y, erased_step Σ (erase_context Γ) (cm Σ t1) y
-      × masked_red Σ (erase_context Γ) (cov_mask Σ y) (cm Σ u1))
-  + (∑ y, erased_step Σ (erase_context Γ) (cm Σ u1) y
-      × masked_red Σ (erase_context Γ) (cov_mask Σ y) (cm Σ t1)).
-Proof.
-  intros ht hu eΓ e.
-  pose proof (red_erase _ _ _ ht) as et.
-  pose proof (red_erase _ _ _ hu) as eu. rw -eΓ -e in eu.
-  destruct (masked_red_prefix _ _ _ _ et eu) as [h|h].
-  - destruct (masked_red_case _ _ _ _ h) as [->|[y [st r]]].
-    + left. left. reflexivity.
-    + left. right. exists y. exact (st, r).
-  - destruct (masked_red_case _ _ _ _ h) as [->|[y [st r]]].
-    + left. left. reflexivity.
-    + right. exists y. exact (st, r).
 Qed.
 
 End RedAgreement.

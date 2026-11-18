@@ -6077,10 +6077,8 @@ Proof.
   1: eapply (fst hQuot); [| | | | | |exact ht]; [| | | |eassumption|]; eassumption.
   1: eapply (snd hQuot); [| | | | | | |exact ht]; [| | | |eassumption| |]; eassumption.
   (* the covariant pushes: the push lemmas retype the reducts *)
-  1:{ rewrite -(firstn_skipn mdecl.(ind_npars) cargs) in ht.
-      assert (hl : #|firstn mdecl.(ind_npars) cargs| = mdecl.(ind_npars)) by (rewrite length_firstn; lia).
-      exact (PCUICUpInjectivityIrrPush.construct_push_typed_up wfΣ hNorm hInj upInj d hl ht). }
-  1: exact (PCUICUpInjectivityIrrPush.upI_upI_typed_up wfΣ hNorm hInj upInj d e ht).
+  1: exact (PCUICUpInjectivityCasePush.construct_push_typed_cov wfΣ hNorm hInj upInj d l l0 ht).
+  1: exact (PCUICUpInjectivityIrrPush.upI_upI_typed_cov wfΣ hNorm hInj upInj d ht).
   exact (PCUICUpInjectivityCasePush.case_push_typed_up wfΣ hNorm hInj upInj d e0 ht).
 Qed.
 

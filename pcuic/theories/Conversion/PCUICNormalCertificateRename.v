@@ -1678,29 +1678,30 @@ Proof. destruct t; reflexivity. Qed.
 Lemma upI_at_rename i f t : upI_at i (rename f t) = upI_at i t.
 Proof. destruct t; reflexivity. Qed.
 
-Lemma ren_upI_construct {i k u u' args cargs md id cd cv T} :
-  typing Σ Γ (tUpI i u u' args (tConstruct i k u cargs)) T ->
+Lemma ren_upI_construct {i k u u0 u' args cargs md id cd cv T} :
+  typing Σ Γ (tUpI i u u' args (tConstruct i k u0 cargs)) T ->
   typing Σ Γ (tConstruct i k u'
-        (ind_up_pars md id u u' (firstn md.(ind_npars) cargs)
-         ++ ctor_up_fields i md cd u u' (firstn md.(ind_npars) cargs)
+        (ind_up_pars md id u u' (firstn md.(ind_npars) args)
+         ++ ctor_up_fields i md cd u u' (firstn md.(ind_npars) args)
               (skipn md.(ind_npars) cargs))) T ->
   declared_constructor Σ (i, k) md id cd ->
   ind_cov i md id = Some cv ->
   md.(ind_npars) <= #|cargs| ->
+  md.(ind_npars) <= #|args| ->
   certified_derivation Σ (nj_step Δ
-    (rename g (tUpI i u u' args (tConstruct i k u cargs)))
+    (rename g (tUpI i u u' args (tConstruct i k u0 cargs)))
     (rename g (tConstruct i k u'
-        (ind_up_pars md id u u' (firstn md.(ind_npars) cargs)
-         ++ ctor_up_fields i md cd u u' (firstn md.(ind_npars) cargs)
+        (ind_up_pars md id u u' (firstn md.(ind_npars) args)
+         ++ ctor_up_fields i md cd u u' (firstn md.(ind_npars) args)
               (skipn md.(ind_npars) cargs))))).
 Proof.
-  intros hs ht hd hc hl.
+  intros hs ht hd hc hl hl'.
   pose proof (nren_typing hr hs) as hs'. pose proof (nren_typing hr ht) as ht'.
   assert (hcl := declared_inductive_closed_pars_indices (proj1 hd)).
   cbn [rename] in hs', ht' |- *.
   rewrite /ind_up_pars map_app (rename_ind_up_args _ _ _ _ _ _ hcl) rename_ctor_up_fields
     -!firstn_map !map_skipn in ht' |- *.
-  eapply dn_upI_construct; [exact hs'|exact ht'|exact hd|exact hc|now rewrite length_map].
+  eapply dn_upI_construct; [exact hs'|exact ht'|exact hd|exact hc|now rewrite length_map|now rewrite length_map].
 Defined.
 
 Lemma ren_upI_refl {i u u' args t md id T} :
@@ -1731,7 +1732,7 @@ Lemma ren_upI_upI {i u0 u1 u2 cargs0 cargs1 t md id cv T} :
   typing Σ Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t)) T ->
   typing Σ Γ (tUpI i u0 u2 cargs0 t) T ->
   declared_inductive Σ i md id ->
-  ind_var i md id = Some cv ->
+  ind_cov i md id = Some cv ->
   certified_derivation Σ (nj_step Δ (rename g (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t)))
     (rename g (tUpI i u0 u2 cargs0 t))).
 Proof.

@@ -967,17 +967,14 @@ Proof.
     eapply C.dn_step_upI; [eassumption|exact (IHh _ hb)]].
   (* the pushes of the coercion node: the residuals type the reducts *)
   all: try solve [intros T0 ht; eapply C.dn_upI_construct; [exact ht| |eassumption..];
-    assert (hl : #|firstn mdecl.(ind_npars) cargs| = mdecl.(ind_npars))
-      by (rewrite length_firstn; lia);
-    rewrite -(firstn_skipn mdecl.(ind_npars) cargs) in ht;
-    exact (PCUICUpInjectivityIrrPush.construct_push_typed_up wfΣ hNorm hInj upInj d hl ht)].
+    exact (PCUICUpInjectivityCasePush.construct_push_typed_cov wfΣ hNorm hInj upInj d (cargs := cargs) (args := args) ltac:(eassumption) ltac:(eassumption) ht)].
   all: try solve [intros T0 ht; destruct (PCUICAlphaAdmissible.inversion_tUpI ht)
       as (? & ? & ? & ? & _ & _ & _ & _ & _ & hb & _);
     eapply C.dn_upI_refl; [exact ht
       |exact (ComputationalComparison.upI_refl_typed_iota_up wfΣ hNorm hInj d e ht)
       |eassumption|eassumption|exact (IHh _ hb)|eassumption]].
   all: try solve [intros T0 ht; eapply C.dn_upI_upI; [exact ht
-      |exact (PCUICUpInjectivityIrrPush.upI_upI_typed_up wfΣ hNorm hInj upInj d e ht)
+      |exact (PCUICUpInjectivityIrrPush.upI_upI_typed_cov wfΣ hNorm hInj upInj d ht)
       |eassumption|eassumption]].
   all: try solve [intros T0 ht; eapply C.dn_upI_case; [exact ht
       |exact (PCUICUpInjectivityCasePush.case_push_typed_up wfΣ hNorm hInj upInj d e0 ht)

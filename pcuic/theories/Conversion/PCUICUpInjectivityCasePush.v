@@ -479,5 +479,43 @@ Proof.
   eapply type_Conv; [exact tRd|exact hct|exact hconv].
 Qed.
 
+(** The push of a coercion into a constructor at any instance [u0], the
+    reduct taking its parameters from the coercion node (TO_REVIEW notes
+    201.18 and 201.20): the constructor is first aligned with the node
+    ([ctor_node_align]), then pushed at the node's instance
+    ([construct_push_typed_up]). *)
+Lemma construct_push_typed_cov {Γ i k mdecl idecl cdecl u u0 u' args cargs T} :
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  mdecl.(ind_npars) <= #|cargs| ->
+  mdecl.(ind_npars) <= #|args| ->
+  Σ ;;; Γ |- tUpI i u u' args (tConstruct i k u0 cargs) : T ->
+  Σ ;;; Γ |- tConstruct i k u'
+      (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) args)
+       ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) args)
+            (skipn mdecl.(ind_npars) cargs)) : T.
+Proof.
+  intros hdc hl hla h.
+  pose proof hdc.p1 as hd.
+  pose proof (declared_minductive_ind_npars (wfΣ := wfΣ) hd.p1) as enp.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (md0 & id0 & v & s & hd0 & hv & cu & cu' & hcov & hc & hcl & htgt & hU).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd) (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1].
+  subst md0 id0.
+  assert (hn : #|firstn mdecl.(ind_npars) args| = context_assumptions mdecl.(ind_params))
+    by (rewrite firstn_length; lia).
+  assert (hnargs : context_assumptions mdecl.(ind_params) <= #|cargs|) by lia.
+  pose proof hc as hc0.
+  rewrite -(firstn_skipn mdecl.(ind_npars) args) in hc0.
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.ctor_node_align wfΣ hNorm hInj hdc hn hnargs hc0) as [hal _].
+  rewrite -enp firstn_skipn in hal.
+  pose proof (conv_typing wfΣ _ _ _ _ hal).2 as hb.
+  assert (hN : Σ ;;; Γ |- tUpI i u u' args
+      (tConstruct i k u (firstn mdecl.(ind_npars) args ++ skipn mdecl.(ind_npars) cargs))
+      : tInd i u' (ind_up_args mdecl idecl u u' args)).
+  { eapply type_UpI; [exact hd|exact hv|exact cu|exact cu'|exact hcov|exact hb|exact hcl|exact htgt]. }
+  pose proof (chain_retype wfΣ (typing_unique wfΣ _ _ _ _ hU h) hN) as hN'.
+  exact (construct_push_typed_up wfΣ hNorm hInj hUp hdc (firstn_length_le _ hla) hN').
+Qed.
+
 End CasePushUp2.
 End AbstractPositivity.

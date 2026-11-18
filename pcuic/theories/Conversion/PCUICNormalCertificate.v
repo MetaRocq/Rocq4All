@@ -960,19 +960,20 @@ Inductive certified_derivation : normalization_judgment -> Type :=
 (* The pushes of the coercion node (TO_REVIEW notes 180, 183, 186), as in
    [PCUICDeepNormal]; the typings of the source and of the reduct at a
    common type certify each step, as for [dn_proj]. *)
-| dn_upI_construct Γ i k u u' args cargs mdecl idecl cdecl cv T :
-    typing Σ Γ (tUpI i u u' args (tConstruct i k u cargs)) T ->
+| dn_upI_construct Γ i k u u0 u' args cargs mdecl idecl cdecl cv T :
+    typing Σ Γ (tUpI i u u' args (tConstruct i k u0 cargs)) T ->
     typing Σ Γ (tConstruct i k u'
-        (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
-         ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
+        (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) args)
+         ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) args)
               (skipn mdecl.(ind_npars) cargs))) T ->
     declared_constructor Σ (i, k) mdecl idecl cdecl ->
     ind_cov i mdecl idecl = Some cv ->
     mdecl.(ind_npars) <= #|cargs| ->
-    certified_derivation (nj_step Γ (tUpI i u u' args (tConstruct i k u cargs))
+    mdecl.(ind_npars) <= #|args| ->
+    certified_derivation (nj_step Γ (tUpI i u u' args (tConstruct i k u0 cargs))
       (tConstruct i k u'
-        (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) cargs)
-         ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) cargs)
+        (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) args)
+         ++ ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) args)
               (skipn mdecl.(ind_npars) cargs))))
 | dn_upI_refl Γ i u u' args t mdecl idecl T :
     typing Σ Γ (tUpI i u u' args t) T -> typing Σ Γ t T ->
@@ -984,7 +985,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     typing Σ Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t)) T ->
     typing Σ Γ (tUpI i u0 u2 cargs0 t) T ->
     declared_inductive Σ i mdecl idecl ->
-    ind_var i mdecl idecl = Some cv ->
+    ind_cov i mdecl idecl = Some cv ->
     certified_derivation (nj_step Γ (tUpI i u1 u2 cargs1 (tUpI i u0 u1 cargs0 t))
       (tUpI i u0 u2 cargs0 t))
 | dn_upI_case Γ ci p c brs u u' args mdecl idecl cov T :
