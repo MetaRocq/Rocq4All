@@ -4366,7 +4366,7 @@ Lemma copy_fields_typed_gb (wfΣt : wf Σt.1) (A : context) (g g1 : nat) (hg1 : 
   (hs2rel : forall Ξ1 d Ξ2, A = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) ->
      mvp_s2b target mvp_ssw (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = true ->
      mvp_s2_relb (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) d = true)
-  (hlate : forall Ξ1 d Ξ2, A = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) ->
+  (hlate : forall Ξ1 d Ξ2, A = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) -> fb #|Ξ1| d.(decl_type) = None ->
      mvp_beta target (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = None ->
      g < #|Ξ1| -> mvp_copy_late_fieldb D cmd #|Ξ1| d || mvp_copy_late_field1b D cmd (List.rev (firstn g1 A)) g1 #|Ξ1| d)
   (hbeta : forall Ξ1 d Ξ2 t', A = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) ->
@@ -4521,7 +4521,7 @@ Proof.
             have h := copy_lead wfΣt (subst_instance ui (List.rev Ξ1)) _ _ htyi.
             rw ?subst_instance_length ?List.length_rev -eΞ in h. exact h.
           + (* G1 late field, typed in the container's universe context, then instantiated (G2) *)
-            have hl8 := hlate Ξ1 d T eA hno eb ltac:(lia).
+            have hl8 := hlate Ξ1 d T eA hno hfbv eb ltac:(lia).
             have h1 := copy_univ_typing _ _ _ hne hty.
             have hu : is_true (wf_universes Σu d.(decl_type))
               by exact (proj1 (andb_prop _ _ (typing_wf_universes (Σ := Σu) wfΣ0 h1))).
@@ -4937,7 +4937,7 @@ Proof.
   - (* the relevance of an S2 field *)
     intros Ξ1 d Ξ2 eA hd hs. refine (proj1 (hs2f Ξ1 d Ξ2 eA) _).
     rewrite (mvp_s2_fb_eq target mvp_ssw k #|Ξ1| d hd). exact hs.
-  - intros Ξ1 d Ξ2 eA hd hnb hgt.
+  - intros Ξ1 d Ξ2 eA hd _ hnb hgt.
     have hib : mvp_is_betab target k (0 + #|Ξ1|) d = false by rewrite /mvp_is_betab hd /mvp_beta_spec /= hnb.
     have hgt' : mvp_slead target mvp_ssw k 0 (Ξ1 ++ d :: Ξ2) < #|Ξ1| by rewrite -eA; exact hgt.
     have hge' : mvp_slead target mvp_ssw k 0 (Ξ1 ++ d :: Ξ2) <= #|Ξ1| by exact (Nat.lt_le_incl _ _ hgt').
