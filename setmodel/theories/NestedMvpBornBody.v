@@ -10,11 +10,11 @@
       originals of the born block are typed. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuardSpecification PCUICPositivityDefault.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuardSpecification PCUICPositivityDefault PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclarations NestedMutualSyntax NestedMutualTyping
   NestedMutualChecking NestedStagedTyping NestedMvpCompile NestedMvpCvLead NestedMvpTarget NestedMvpInfer NestedMvpIContainer
   NestedMvpCtorTyping NestedMvpBodyCheck NestedMvpShare NestedMvpShareChecks NestedMvpBorn NestedMvpBornChecks NestedMvpBornKey
-  NestedMvpBornCons NestedMvpBornAll NestedMvpBornArity.
+  NestedMvpBornCons NestedMvpBornAll NestedMvpBornArity NestedMvpBornIdx.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Import PCUICEnvironment.
@@ -196,5 +196,195 @@ Proof.
     onI hsrc hblk hpa hidx (mvp_bshare_cps0 D kn target md) (mvp_bshare_cpsa D kn target md) wfΣt hord hsorts
     (mvp_bshare_hccl D kn target md hcpb) mvp_bshare_hkx hcaps hdeps i bo j c).
 Qed.
+
+
+(** ** Item 2.1: the body checks of the born copies *)
+Context {hpxs : mvp_px_sound hxf}.
+
+Lemma mvp_born_copies_valid :
+  All (fun bv => All (fun c => nested_constructor_valid kn target mt o (nested_binders_context (mvp_params md)) c.2)
+    bv.(nbv_constructors)) cps.
+Proof.
+  have hv := proj1 (proj2 (proj2 (proj2 (proj2 (proj2 (mvp_born_okb_bsh_inv D kn target md b hok)))))).
+  move: hv. rewrite /mvp_copies_validb_bsh => /andP [_ hc].
+  move: hc. rewrite (mvp_bshare_mt_T Σ0 kn target md) /b /mvp_bshare /mvp_bshare_of. cbn [bsh_mt bsh_cps bsh_sh].
+  rewrite (mvp_share_origs D kn target md). fold D. intros hc.
+  apply All_of_In. intros bv hbv. apply All_of_In. intros c hc'.
+  apply nested_constructor_validb_spec. rewrite mvp_params_context_length.
+  move: hc => /forallb_forall /(_ bv hbv) /forallb_forall /(_ c hc'). exact.
+Qed.
+
+Lemma mvp_born_copy_body_check k cmd b0 bc : In k (mvp_bkeys T) -> mvp_container D k = Some cmd ->
+  nth_error cmd.(ind_bodies) b0 = Some bc ->
+  nested_body_check Σ kn target mt o (mvp_params md) (#|md.(ind_bodies)| + (mvp_base_in D (mvp_bkeys T) k + b0))
+    (mvp_copy_body_b D target md ik keys T k.1.1 cmd k (mvp_bcaps T k) bc).
+Proof.
+  intros hk hcm hb.
+  have hbI := nth_error_In _ _ hb.
+  have [hcl [hall [hctors [_ [hkb _]]]]] := mvp_born_okb_bsh_inv D kn target md b hok.
+  have hkey := mvp_bshare_hkey (pst := pst) (gcc := gcc) Σ0 kn target md wfΣ0 hud fkn onI hsrc hok.
+  have hcons := mvp_bshare_key_consistent (pst := pst) (gcc := gcc) Σ0 kn target md wfΣ0 hud fkn onI hsrc hok k cmd hk hcm.
+  have [hico [hro [hs2k hbk]]] := mvp_born_keyb_in D kn target md b k cmd hkb hk hcm.
+  have hatl := mvp_bkey_atl D kn target md b k cmd hcpb hk hcm.
+  have [_ [hargs0 hcix]] := mvp_container_capb_atl_bsh_inv D target md _ _ _ _ _ _ hatl.
+  have [hrfb [hrs hlead0]] := mvp_bkey_atl_inv D target md _ _ _ _ _ _ hatl.
+  have hlead := mvp_lead_yb_cvy mvp_yx D k.1.1 cmd hlead0.
+  have hargs : mvp_args_capb_mt (mvp_bkey_ue D target md T b.(bsh_mt) k cmd) D target md mt (mvp_bcaps T k) k cmd = true.
+  { rewrite /mt /cps /ik /keys /T /univs -mvp_bshare_mt_T. exact hargs0. }
+  have hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args).
+  { intros bc' c' hbc hc'. move: (proj1 hico). rewrite /mvp_icontainer => /andP [_ /forallb_forall /(_ bc' hbc)].
+    move=> /andP [_ /forallb_forall hcs]. exact (hcs c' hc'). }
+  have hue := mvp_bkey_hue (orc := orc) (ft := ft) (hxf := hxf) (pst := pst) (gcc := gcc) Σ0 kn target md wfΣ0 hud fkn onI T b.(bsh_mt) k cmd hcm.
+  have hnp : Sort.is_propositional bc.(ind_sort) = false.
+  { move: (proj1 hico). rewrite /mvp_icontainer => /andP [_ /forallb_forall /(_ bc hbI)] /andP [hp _].
+    move: hp. by destruct Sort.is_propositional. }
+  have hnd : forallb (fun c => forallb is_assumption (List.rev c.(cstr_args))) bc.(ind_ctors).
+  { apply forallb_forall. intros c hc. have h := hassum bc c hbI hc. apply forallb_forall. intros d hd.
+    exact (proj1 (forallb_forall _ _) h d (proj2 (in_rev _ _) hd)). }
+  have ob := Alli_nth_error _ _ _ _ _ _ (onInductives (copy_onI (pst := pst) (gcc := gcc) Σ0 wfΣ0 k cmd hcm)) hb.
+  have har := mvp_born_copy_arity_check (pst := pst) (gcc := gcc) Σ0 kn target md (hup := hup) wfp acc hud fkn onI hpa hsrc hok
+    k cmd b0 bc hk hcm hb.
+  have hcps : nth_error cps (mvp_base_in D (mvp_bkeys T) k + b0) = Some (mvp_copy_body_b D target md ik keys T k.1.1 cmd k (mvp_bcaps T k) bc).
+  { exact (mvp_copies_T_nth D target md ik keys T k cmd b0 bc hk hcm hb). }
+  set r := #|md.(ind_bodies)| + _.
+  have hr : nth_error (mvp_originals D kn target md ++ cps) r = Some (mvp_copy_body_b D target md ik keys T k.1.1 cmd k (mvp_bcaps T k) bc).
+  { rewrite nth_error_app_ge; [rewrite mvp_originals_length; lia|].
+    rewrite mvp_originals_length /r. replace (_ + _ - _) with (mvp_base_in D (mvp_bkeys T) k + b0) by lia. exact hcps. }
+  apply (nested_mvp_body_check_of Σ kn target univs (mvp_params md) _ _ r _ hr).
+  - exact (fst har).
+  - exact (All_nth_error _ _ _ _ _ mvp_born_copies_valid hcps).
+  - exact (All_nth_error _ _ _ _ _ (mvp_born_parameters D kn target md ik keys T) hr).
+  - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.
+    destruct (nth_error bc.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
+    exact (mvp_bshare_ctor_typed (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md wfΣ0 hud fkn ftg onI hblk hpa hidx
+      (mvp_bshare_cps0 D kn target md) (mvp_bshare_cpsa D kn target md) hsrc wfΣt hok k cmd b0 bc j c' hk hcm hb hc).
+  - cbn [mvp_copy_body_b nbv_constructors nbv_sort nbv_elimination].
+    have wk : wf_ext_wk (positivity_criterion := pcuic_positivity_criterion) (Σ0, cmd.(ind_universes)).
+    { split; [exact wfp|]. exact (weaken_lookup_on_global_env' _ _ _ wfp (declared_minductive_to_gen (wfΣ := wfp) (copy_declared Σ0 k cmd hcm))). }
+    have hnp' : Sort.is_propositional bc.(ind_sort)@[k.1.2] = false by (move: hnp; destruct (ind_sort bc)).
+    have hupk : forall c, In c bc.(ind_ctors) -> forall i d bs, nth_error (List.rev c.(cstr_args)) i = Some d ->
+      mvp_beta_src_b target mvp_ssw (subst (List.rev k.2) i (subst_instance k.1.2 d.(decl_type))) = Some bs ->
+      leq_sort (PCUICLookup.global_ext_constraints Σ) bs d.(decl_sort)@[k.1.2].
+    { intros c hc i d bs hn hs.
+      destruct (mvp_s2b target mvp_ssw (subst (List.rev k.2) i (subst_instance k.1.2 d.(decl_type)))) eqn:es2.
+      { rewrite (mvp_beta_src_b_s2 target mvp_ssw _ es2) in hs.
+        exact (mvp_up_chain_leq _ (mvp_up_sound_ext Σ hup) _ _
+          (mvp_s2_key_okb_up D target mvp_ssw k cmd hs2k bc c i d bs hbI hc hn es2 hs)). }
+      rewrite (mvp_beta_src_b_nos2 target mvp_ssw _ es2) in hs.
+      exact (mvp_up_chain_leq _ (mvp_up_sound_ext Σ hup) _ _
+        (mvp_beta_key_okb_wyl_up _ _ _ _ _ _ _ _ _ _ _ _ hbk bc c i d bs hbI hc hn hs)). }
+    have hinst := mvp_check_ind_sorts_inst (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := gcc)) Σ0 _ _ k.1.2 _ _ [] _ _ Finite _ wk hcons hnp (ind_sorts ob).
+    have [l' el'] : { l' | bc.(ind_sort)@[k.1.2] = sType l' }.
+    { move: hnp. destruct (ind_sort bc) as [| |l0]; try discriminate. intros _. now eexists. }
+    destruct (mvp_cap_sorts_okb (mvp_bcaps T k) k.1.2 cmd) eqn:eo.
+    + rewrite (mvp_cap_sort_id _ _ _ _ eo).
+      have hcsorts : Forall (fun a => constructor_arg_smaller (PCUICLookup.global_ext_constraints Σ) a bc.(ind_sort)@[k.1.2])
+        (List.rev (map nb_sort (mvp_bcaps T k))).
+      { apply Forall_forall. intros a ha. apply in_rev, in_map_iff in ha. destruct ha as [nb [<- hnb]].
+        apply (mvp_cap_sort_okb_smaller _ _ _ hnp').
+        exact (proj1 (forallb_forall _ _) (proj1 (forallb_forall _ _) eo bc hbI) nb hnb). }
+      rewrite el' in hinst, hcsorts |- *.
+      apply (mvp_check_ind_sorts_gen Σ Σ _ _ _ _ _ _ _ (sType l') (sType l') eq_refl eq_refl hinst).
+      rewrite map_map. apply Forall_map. apply Forall_forall. intros c hc. cbn [snd mvp_copy_constructor_b].
+      apply (mvp_copy_universes_smaller_id_sh _ target k.1.1 cmd k (mvp_bcaps T k) c _ _ _ eo (hupk c hc)); [|exact hcsorts].
+      destruct hinst as [_ [hs]]. cbn in hs. rewrite (on_ind_body_cunivs _ _ _ _ _ ob hnd) in hs.
+      exact (proj1 (Forall_forall _ _) hs _
+        (in_map (map (subst_instance k.1.2)) _ _ (in_map (fun c => map decl_sort (cstr_args c)) _ _ hc))).
+    + rewrite /mvp_cap_sort eo. rewrite el' in hinst |- *.
+      have hp' : Sort.is_propositional (mvp_sort_lift (mvp_bcaps T k) (sType l')) = false
+        by rewrite mvp_sort_lift_univ.
+      apply (mvp_check_ind_sorts_gen Σ Σ _ _ _ _ _ _ _ (sType l') _ eq_refl hp' hinst).
+      rewrite map_map. apply Forall_map. apply Forall_forall. intros c hc. cbn [snd mvp_copy_constructor_b].
+      apply (mvp_copy_universes_smaller_sh _ D target k.1.1 cmd k (mvp_bcaps T k) bc c l' _ _ hro hbI hc eo (hupk c hc)).
+      destruct hinst as [_ [hs]]. cbn in hs. rewrite (on_ind_body_cunivs _ _ _ _ _ ob hnd) in hs.
+      exact (proj1 (Forall_forall _ _) hs _
+        (in_map (map (subst_instance k.1.2)) _ _ (in_map (fun c => map decl_sort (cstr_args c)) _ _ hc))).
+  - exact (snd har).
+  - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.
+    destruct (nth_error bc.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
+    exact (born_ctor_idx_any (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx
+      (mvp_bshare_cps0 D kn target md) (mvp_bshare_cpsa D kn target md) wfΣt _ hue hkey (mvp_bshare_pre D kn target md)
+      k cmd hico hcm hcons hargs hk hcl hall hctors hrfb hrs hro hlead hcix hbk hs2k hassum b0 bc j c' hb hc).
+Qed.
+
+
+Lemma mvp_born_originals_valid :
+  All (fun bv => All (fun c => nested_constructor_valid kn target mt o (nested_binders_context (mvp_params md)) c.2)
+    bv.(nbv_constructors)) (mvp_originals D kn target md).
+Proof.
+  have hc := mvp_born_okb_bsh_origs D kn target md b hok.
+  move: hc. rewrite /mvp_origs_validb_bsh (mvp_bshare_mt_T Σ0 kn target md) /b /mvp_bshare /mvp_bshare_of. cbn [bsh_mt bsh_cps bsh_sh].
+  rewrite (mvp_share_origs D kn target md). fold D. intros hc.
+  apply All_of_In. intros bv hbv. apply All_of_In. intros c hc'.
+  apply nested_constructor_validb_spec. rewrite mvp_params_context_length.
+  move: hc => /forallb_forall /(_ bv hbv) /forallb_forall /(_ c hc'). exact.
+Qed.
+
+Section BornOriginals.
+Context {wd : bool} (hord : mvp_order_capb D kn target md)
+  (hsorts : mvp_copy_sorts_okb D kn target md) (hcaps : mvp_caps_okb D kn target md)
+  (hdeps : mvp_deps_gokb wd D kn target md).
+
+Lemma mvp_born_original_body_check i bo : nth_error md.(ind_bodies) i = Some bo ->
+  nested_body_check Σ kn target mt o (mvp_params md) i (mvp_original_body D kn target md bo).
+Proof.
+  intros hb.
+  have hor : nth_error (mvp_originals D kn target md) i = Some (mvp_original_body D kn target md bo).
+  { rewrite /mvp_originals nth_error_map hb. reflexivity. }
+  have hr : nth_error (mvp_originals D kn target md ++ cps) i = Some (mvp_original_body D kn target md bo).
+  { rewrite nth_error_app_lt; [rewrite mvp_originals_length; now apply nth_error_Some_length in hb|]. exact hor. }
+  have hnd : forallb (fun c => forallb is_assumption (List.rev c.(cstr_args))) bo.(ind_ctors).
+  { move: (proj1 (forallb_forall _ _) hsrc bo (nth_error_In _ _ hb)) => /andP [_ h].
+    apply forallb_forall. intros c hc. move: (proj1 (forallb_forall _ _) h c hc) => /andP [? _]. done. }
+  have hnp : Sort.is_propositional bo.(ind_sort) = false.
+  { move: (proj1 (forallb_forall _ _) hsrc bo (nth_error_In _ _ hb)) => /andP [h _].
+    destruct (Sort.is_propositional _); [discriminate|reflexivity]. }
+  have ob := mvp_source_body Σ0 kn md onI i bo hb.
+  have har := mvp_born_original_arity_check (ft := ft) (pst := pst) (gcc := gcc) Σ0 kn target md wfp acc fkn onI hpa hidx i bo hb.
+  apply (nested_mvp_body_check_of Σ kn target univs (mvp_params md) _ _ i _ hr).
+  - exact (fst har).
+  - exact (All_nth_error _ _ _ _ _ mvp_born_originals_valid hor).
+  - exact (All_nth_error _ _ _ _ _ (mvp_born_parameters D kn target md ik keys T) hr).
+  - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.
+    destruct (nth_error bo.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
+    exact (mvp_born_original_ncc_typed hord hsorts hcaps hdeps i bo j c' hb hc).
+  - cbn [mvp_original_body nbv_constructors nbv_sort nbv_elimination].
+    apply (mvp_check_ind_sorts_gen Σ Σ _ _ _ _ _ _ _ _ _ hnp hnp (ind_sorts ob)).
+    have hsm : Forall (Forall (fun a => constructor_arg_smaller (PCUICLookup.global_ext_constraints Σ) a bo.(ind_sort)))
+      (ind_cunivs ob).
+    { destruct (ind_sorts ob) as [_ [hs]]. move: hs hnp. destruct (ind_sort bo); try discriminate. intros hs _. exact hs. }
+    rewrite (on_ind_body_cunivs _ _ _ _ _ ob hnd) in hsm.
+    move: hsm hnp. destruct (ind_sort bo) as [| |l]; try discriminate. intros hsm _.
+    rewrite map_map. apply Forall_map. apply Forall_forall. intros c hc.
+    apply (mvp_original_universes_smaller _ D kn target md bo c l hcaps (nth_error_In _ _ hb) hc).
+    exact (proj1 (Forall_forall _ _) hsm _ (in_map (fun c => map decl_sort (cstr_args c)) _ _ hc)).
+  - exact (snd har).
+  - apply forall_nth_error_All. intros j c hj. cbn in hj. rewrite nth_error_map in hj.
+    destruct (nth_error bo.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
+    have hpl : #|mvp_params md| = #|md.(ind_params)| by rewrite /mvp_params List.length_rev length_map.
+    rewrite (mvp_original_body_indices Σ0 kn target md wfΣ0 fkn onI hidx i bo hb) (mvp_params_context md hpa) hpl.
+    exact (mvp_born_original_ncc_indices hord hsorts hcaps hdeps i bo j c' hb hc).
+Qed.
+
+(** All bodies of the born block pass [nested_body_check]. *)
+Theorem mvp_born_bodies_check : Alli (nested_body_check Σ kn target mt o (mvp_params md)) 0
+  (mvp_originals D kn target md ++ cps).
+Proof.
+  apply forall_nth_error_Alli. intros r view hr. cbn [Nat.add].
+  have hcl := proj1 (mvp_born_okb_bsh_inv D kn target md b hok).
+  destruct (lt_dec r o) as [lt|ge].
+  - rewrite nth_error_app_lt // in hr. rewrite /mvp_originals nth_error_map in hr.
+    destruct (nth_error md.(ind_bodies) r) as [bo|] eqn:hb; [|discriminate]. injection hr as <-.
+    exact (mvp_born_original_body_check r bo hb).
+  - rewrite nth_error_app_ge in hr; [lia|].
+    destruct (mvp_copies_T_in_inv D target md ik keys T _ _ (mvp_born_nodup D target md T hcl) hr)
+      as (k & cmd & b0 & bc & [hin hc hb er ev]).
+    subst view.
+    have -> : r = #|md.(ind_bodies)| + (mvp_base_in D (mvp_bkeys T) k + b0).
+    { rewrite -er. move: ge. rewrite /o mvp_originals_length. lia. }
+    exact (mvp_born_copy_body_check k cmd b0 bc hin hc hb).
+Qed.
+
+End BornOriginals.
 
 End BornBody.
