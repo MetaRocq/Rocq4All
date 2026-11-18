@@ -305,6 +305,41 @@ Proof.
   split; [exact hk'|]. exists cs. by rewrite hcaps.
 Qed.
 
+(** With the born index-instance check: the born key [k'] has its copies in
+    the table, its container body has no indices, the index arguments of the
+    reference are the captured variables, and the capture telescope is the
+    table entry of [k']. *)
+Theorem mvp_born_closed_noix T k cmd bc c q d T' ind' k' idx :
+  mvp_born_closedb Σ target md T -> In k (mvp_bkeys T) -> mvp_container Σ k = Some cmd ->
+  In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> nth_error (List.rev c.(cstr_args)) q = Some d ->
+  mvp_born_at Σ target md T k.1.1 cmd k (mvp_bcaps T k) (List.rev c.(cstr_args)) q d.(decl_type) = Some (T', ind', k', idx) ->
+  mvp_born_ixb (Some (T', ind', k', idx)) ->
+  T' = T /\ In k' (mvp_bkeys T) /\ k'.1.1 = ind'.(inductive_mind) /\
+  exists cs c' b, mvp_container Σ k' = Some c' /\ nth_error c'.(ind_bodies) ind'.(inductive_ind) = Some b /\
+    b.(ind_indices) = [] /\ idx = map tRel (List.rev cs) /\
+    mvp_born_binders (mvp_born_capty Σ target k (mvp_bcaps T k) k.1.1 cmd (List.rev c.(cstr_args)) q) 0 (List.rev cs) = Some (mvp_bcaps T k').
+Proof.
+  intros hcl hk hc hb hcin hq ha hi.
+  destruct (mvp_born_closed_field T k cmd bc c q d T' ind' k' idx hcl hk hc hb hcin hq ha) as (eT0 & hn & hk' & _).
+  subst T'. move: ha hi. rewrite /mvp_born_at. destruct mvp_classify; try discriminate. intros hf hi.
+  destruct (mvp_born_field_inv _ _ _ _ _ _ _ _ hf) as (u & args & cs & bs & c' & b & _ & hkey & hbc & hl & hbs & eT & eidx).
+  have [E eE] := mvp_born_norms_ext Σ target md (#|mvp_bcaps T k| + q) (mvp_born_capty Σ target k (mvp_bcaps T k) k.1.1 cmd (List.rev c.(cstr_args)) q) args T.
+  have [E' eE'] := mvp_badd_ext k' bs (mvp_born_norms Σ target md T (#|mvp_bcaps T k| + q) (mvp_born_capty Σ target k (mvp_bcaps T k) k.1.1 cmd (List.rev c.(cstr_args)) q) args).1.
+  rewrite -eT in eE'. have e1 := ext_squeeze _ _ _ _ eE eE'. rewrite e1 in eT.
+  destruct (mvp_badd_fixed _ _ _ (eq_sym eT) hn) as [_ hcaps].
+  destruct (mvp_born_key_inv _ _ _ _ _ _ _ hkey) as (u' & args' & c2 & b2 & _ & _ & _ & _ & _ & ek).
+  have ek1 : k'.1.1 = ind'.(inductive_mind) by rewrite ek.
+  have hnil : b.(ind_indices) = [].
+  { move: hi. rewrite /mvp_born_ixb hbc. destruct (ind_indices b); [reflexivity|discriminate]. }
+  split; [reflexivity|split; [exact hk'|split; [exact ek1|]]].
+  move: hbc. rewrite /mvp_bcontainer /mvp_container ek1.
+  destruct lookup_global as [[|c3]|]; try discriminate.
+  destruct (nth_error c3.(ind_bodies) ind'.(inductive_ind)) as [b3|] eqn:enb; [|discriminate]. intros e3. injection e3 as <- <-.
+  exists cs, c3, b3. split; [reflexivity|split; [exact enb|split; [exact hnil|split]]].
+  - rewrite eidx skipn_all2; [rewrite hl hnil /=; lia|]. by rewrite app_nil_r.
+  - by rewrite hcaps.
+Qed.
+
 (** ** The recursive-field check with born fields *)
 Section RecB.
 Context (T : mvp_btab) (C : kername) (cmd : mutual_inductive_body) (k : mvp_key) (kc : list nested_binder) (Tc : context).
