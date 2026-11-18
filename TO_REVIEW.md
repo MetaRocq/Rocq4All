@@ -23659,3 +23659,207 @@ No root has been reached: the roots of the PCUIC checker are below
 `PCUICSafeConversionComplete.v`. Their hypothesis lists cannot be
 printed yet. What is known of them is 201.6. No root statement text
 changed. No rule, no pcuic statement, no assumption changed.
+
+### 201.11 The view's head search steps every coercion rule (decided, to review, 2026-11-18)
+
+Closes items 1 to 3 of note 201.9 without any `None` answer left on a
+case that a certified derivation covers. In
+`safechecker/theories/pcuic-typechecker/PCUICSafeConversionView.v`:
+
+- new `upI_case_step Γ t : option {r & normal_derivation Σ (nj_step Γ t r)}`:
+  on `tCase ci p (tUpI j u u' args c) brs` it tests `j = ci.(ci_ind)`,
+  `lookup_inductive`, `ind_relevance = Relevant`, `ind_cov = Some _`,
+  `#|brs| = #|ind_ctors|`, assumption branch contexts, and answers
+  `dn_upI_case`;
+- new `guarded_push_step Γ t : guarded_search_result Γ t`, the certified
+  form of `upI_case_step` (through `computational_head_certificate`), tried
+  as a fourth prefix of `guarded_head_search_body_using`, after
+  `guarded_quot_argument_step`. So `lift_guarded_head_step` at
+  `upI_at = true` is never the last word: `dn_step_case` asks
+  `upI_at = false`, and the push has been tried before the frame;
+- `guarded_upI_search`. Old signature:
+  `guarded_upI_search {Γ i u u' args b} (found : guarded_search_result Γ b) : guarded_search_result Γ (tUpI i u u' args b)`.
+  New: it takes `compare_guard` first. At `upI_stuck_body b = false` it
+  answers `upI_value_step` (`dn_upI_construct`, `dn_upI_upI`), certified.
+  At `upI_stuck_body b = true`: the body step under the node
+  (`dn_step_upI`) when `found` answers; otherwise `lookup_inductive`,
+  `iota_instance_eqb = true`, a weak head normal form of the body from
+  `guarded_whnf_head_using compare_guard`, and then `C.dn_upI_refl`
+  (typing of the reduct by `upI_refl_typed_iota_up`, conversion by
+  `conv_upI_refl` and `iota_instance_eqb_variance`). Example: `tUpI i u u
+  args x` with `x` a variable steps to `x`.
+
+The ordinary stepper `recursive_computational_head_body` is unchanged; it
+has no `dn_upI_refl` and no `dn_upI_case`, and the guarded search covers
+both. No typing or conversion rule changed, no assumption added.
+
+### 201.12 Statements changed for the head progress and the case gate (decided, to review, 2026-11-18)
+
+`PCUICSafeConversionHeadProgress.v` (the theorem `head_step_body_progress`
+keeps its text and now has one bullet per coercion rule):
+
+Old:
+```
+Lemma ordinary_body_step_upI Γ i ui ui' args b later
+ (known : forall lower, later b lower <> None) :
+ recursive_computational_head_body (Σ := Σ) Γ (tUpI i ui ui' args b) later <> None.
+```
+New:
+```
+Lemma ordinary_body_step_upI Γ i ui ui' args b later
+ (stuck : upI_stuck_body b = true)
+ (known : forall lower, later b lower <> None) :
+ recursive_computational_head_body (Σ := Σ) Γ (tUpI i ui ui' args b) later <> None.
+```
+Old:
+```
+Lemma guarded_body_upI guards Γ i u u' args b later T typed
+ (known : forall lower U typedU, later b lower U typedU <> None) :
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ (tUpI i u u' args b) later T typed <> None.
+```
+New: the same with `(stuck : upI_stuck_body b = true)` before `known`.
+
+Old:
+```
+Lemma guarded_body_case guards Γ ci p c brs md id later T typed
+ (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
+ (known : forall lower U typedU, later c lower U typedU <> None) :
+ guarded_head_search_body_using wfΣ hInj hHeads hNorm hComparison hUp guards Γ (tCase ci p c brs) later T typed <> None.
+```
+New: the same with `(noup : upI_at ci.(ci_ind) c = false)` before `known`.
+
+New lemmas in that file: `ordinary_body_upI_value`,
+`head_declared_constructor_lookup`, `option_triple_check_progress`,
+`relevant_check_progress`, `upI_value_construct_progress`,
+`upI_value_upI_progress`, `upI_case_step_progress`, `guarded_body_push`,
+`guarded_body_upI_refl`.
+
+`PCUICSafeConversionHeadComparison.v`: `try_origin_case_neutral_total`
+moved to a new `Section NeutralCase` after `End VarCoresTotality` and loses
+its hypothesis `instances`; its proof follows the gate order of note 201.7
+and discharges `nodes_total` of `try_compare_origin_cases_var_total` by
+the new `try_origin_case_nodes_total` (which is `vw_nodes_total`).
+
+Old:
+```
+Lemma try_origin_case_neutral_total (guards : typed_view_attempt (Σ := Σ)) (parent : origin_view_problem (Σ := Σ))
+ ci p c brs p' c' brs' md id
+ (shape : parent.(origin_request).(problem_left) = tCase ci p c brs)
+ (right_shape : parent.(origin_request).(problem_right) = tCase ci p' c' brs')
+ (declared : declared_inductive Σ ci.(ci_ind) md id)
+ (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
+ (relevances : relevance_of_sort p.(psort) = relevance_of_sort p'.(psort)) (lengths : #|brs'| = #|brs|)
+ (neutral : parent.(origin_request).(problem_kind) = CompareNeutral)
+ (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+ (supported : origin_forest_supported parent)
+ (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (later_total : forall child lower, later child lower <> None)
+ (el_total_plain : forall st below accessible,
+   el_compare wfΣ hInj hHeads hNorm hComparison hUp (fun _ _ _ _ _ _ _ _ => None) parent supported later
+     st below accessible <> None) :
+ try_origin_case_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent supported later <> None.
+Proof.
+```
+New:
+```
+Lemma try_origin_case_neutral_total (guards : typed_view_attempt (Σ := Σ)) (parent : origin_view_problem (Σ := Σ))
+ ci p c brs p' c' brs' md id
+ (shape : parent.(origin_request).(problem_left) = tCase ci p c brs)
+ (right_shape : parent.(origin_request).(problem_right) = tCase ci p' c' brs')
+ (declared : declared_inductive Σ ci.(ci_ind) md id)
+ (relevances : relevance_of_sort p.(psort) = relevance_of_sort p'.(psort)) (lengths : #|brs'| = #|brs|)
+ (neutral : parent.(origin_request).(problem_kind) = CompareNeutral)
+ (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+ (supported : origin_forest_supported parent)
+ (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (later_total : forall child lower, later child lower <> None)
+ (el_total_plain : forall st below accessible,
+   el_compare wfΣ hInj hHeads hNorm hComparison hUp (fun _ _ _ _ _ _ _ _ => None) parent supported later
+     st below accessible <> None) :
+ try_origin_case_optional wfΣ hInj hHeads hNorm hComparison hUp guards parent supported later <> None.
+Proof.
+```
+New lemmas there: `option_cases_progress`, `try_origin_case_nodes_total`.
+`origin_case_family_progress` (AttemptTotal) keeps its text; its proof no
+longer passes an instance argument.
+
+Threading of `UpInjectivity` only (the hypothesis is added after
+`hComparison`, nothing else changes):
+`try_isconv_term_view_congruence_total` was
+`attempt_total (try_isconv_term_view_congruence wfΣ hInj hHeads hNorm hComparison)`
+and is
+`attempt_total (try_isconv_term_view_congruence wfΣ hInj hHeads hNorm hComparison hUp)`;
+`certified_view_comparison` (PCUICSafeConversionComplete.v) calls
+`isconv_term wfΣ hInj hComparison hNorm hUp`. Every `Context` of the
+safechecker that binds `hComparison` now also binds
+`hUp : UpInjectivity Σ` (squashed where `hComparison` is), and every
+`Context` that bound `hHeads` without `hComparison` binds both; a section
+variable is generalized only where a proof uses it, so a lemma gains the
+hypothesis exactly when it calls a pcuic lemma that asks for it
+(`computation_step_sound` and `computation_red_sound` now take
+`hComparison hUp` where they took `hHeads`). The list of roots that gain
+`UpInjectivity` is NOT yet available: the safechecker does not build past
+`TemplateConversionSimulations.v` (note 201.14).
+
+### 201.13 A typed coercion over a constructor at another instance has no step and is no value (open)
+
+Found while restating `template_trans_constructor_inv` (note 175.6). Not
+decided; it needs a ruling because the repair is a reduction rule change.
+
+The rule `dn_upI_construct` (PCUICDeepNormal.v and its certified form)
+fires on `tUpI i u u' args (tConstruct i k u cargs)`: the constructor's
+instance must be the node's source instance `u`, syntactically. The other
+three rules for the node (`dn_step_upI`, `dn_upI_refl`, `dn_whnf_upI`) all
+ask `upI_stuck_body = true`, which is false on a constructor. But typing
+does not force the two instances to be the same list.
+
+Concrete terms. Take a block `I` with one universe parameter, no
+parameters, a constructor `c`, and `ind_cov I = Some [Covariant]`; three
+levels `a`, `b`, `d` with the constraints `a <= b`, `b <= a`, `b <= d`.
+Then:
+
+- `tConstruct I 0 [a] [] : tInd I [a] []` (`type_Construct`);
+- `tInd I [a] [] =s tInd I [b] []` by `conv_Ind`, whose premise is
+  `cmp_universe_instance (eq_universe Σ) [a] [b]`, true under the
+  constraints; so `tConstruct I 0 [a] [] : tInd I [b] []` by `type_Conv`;
+- `t := tUpI I [b] [d] [] (tConstruct I 0 [a] [])` is typed by `type_UpI`
+  at `tInd I [d] []`.
+
+No rule applies to `t`: `dn_upI_construct` asks `[a] = [b]`, and the
+view's `upI_value_step` tests exactly that with `eq_dec`. So `t` has no
+head step and no `whnf` derivation, and `DeepNormalizationIn Σ` (every
+typed term has a deep normal form) fails in such an environment: every
+root that assumes it holds there vacuously. The same shape appears without
+equal levels when the block is also movable (`ind_var = Some _`): a
+constructor at `u0` is typed at `tInd i u args'` through `type_Raise` and
+the lift move, which is what `ctor_node_align` (PCUICComputationalNormalSound.v)
+is about. `dn_upI_upI` has the same syntactic test on the middle instance
+(`tUpI i u1 u2 _ (tUpI i u0 u1 _ t)`), and `conv_upI_construct`,
+`conv_upI_upI` are stated the same way.
+
+On the conversion side this is harmless: `ctor_node_align` converts the
+constructor to one at the node's instance, then `conv_UpI` and
+`conv_upI_construct` apply. Only the reduction rules are too narrow.
+Possible repair, to be ruled: let `dn_upI_construct` fire on
+`tUpI i u u' args (tConstruct i k u0 cargs)` for any `u0` (the reduct
+keeps `u'`; its parameters come from the walk at `u`), and likewise let
+`dn_upI_upI` compose `tUpI i u1 u2 _ (tUpI i u0 u1' _ t)`; or keep the
+rules and add a test of the instances up to `eq_universe` (which does not
+cover the movable case). I changed no rule. The head progress theorem of
+note 201.11 is not affected: it is stated from a certified derivation.
+
+### 201.14 State (2026-11-18)
+
+Compile, in build order: the view, CaseCov, AttemptProperties,
+CaseProgress, HeadProgress, HeadComparison, AttemptTotal,
+PCUICSafeConversionComplete.v, and the files up to
+`PCUICCertifiedHeadComputation.v`. First errors:
+`PCUICCertifiedNormalComputation.v` (patched like its head counterpart,
+not recompiled) and `TemplateConversionSimulations.v:2134`, the ruled
+blocker of note 175.6: `template_trans_constructor_inv` has no case for a
+coerced constructor. Plan recorded in the session notes: an inversion on
+`source_surface_core`, and a pushed form giving a constructor convertible
+to the term whose FIELDS keep their erasure (the parameters do not: they
+are replaced by the node's parameters in `ctor_node_align`), then the 12
+callers. Not started. Note 201.5 (Template split checker) not started
+either: its files are downstream of that blocker.
