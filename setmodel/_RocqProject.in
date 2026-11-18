@@ -335,6 +335,7 @@ theories/NestedMvpBornOld.v
 theories/NestedMvpBornKey.v
 theories/NestedMvpBornCons.v
 theories/NestedMvpBornAll.v
+theories/NestedMvpBornDen.v
 theories/NestedMvpDxMono.v
 theories/NestedMvpExMono.v
 theories/NestedMvpRxMono.v
