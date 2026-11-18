@@ -2152,3 +2152,68 @@ checked kernel prefix of 7,653 declarations (8,444 acceptances including
 rechecks), then timed out at `Real.commRing._proof_6` after 600 seconds for
 that declaration; no declaration was skipped or accepted on timeout. This
 replay also explicitly assumed `WellFounded.fixF_eq`.
+
+### Guard speculative reference unfolding (2026-11-18)
+
+The independent reference calls inside speculative argument comparisons now
+abort before a WHNF request unfolds a definition with advisory height zero.
+The whole probe declines; it never supplies a fabricated WHNF to a continuation.
+Lazy delta can then continue choosing unfoldings, with irreducibility taking
+precedence over height ordering. The final retained comparator can still unfold
+any actual body when needed. Neither definition bodies nor the reference
+machine were changed.
+
+`TemplateConversionRequestGuard` proves that every original finite execution
+has a finite guarded prefix, and that every successful guarded execution replays
+in the original machine. Both generic theorems are closed under the global
+context. The opaque argument oracles instantiate the existing positive-probe
+soundness and readiness contracts: false denotes a declined proposal internally,
+and only true may authorize acceptance. Existing normalization, injectivity,
+source, and guard assumptions suffice for the final comparator's soundness and
+completeness. No new axiom, admission, fuel limit, or termination assumption was
+introduced. Proof irrelevance and SProp reduction policy remain unchanged.
+
+The proved comparator checked the genuine `Real.commRing._proof_6` body in
+0.405643 seconds against imported dependency views (an isolated diagnostic,
+not dependency replay). A complete dependency replay subsequently accepted
+all 7,654 kernel declarations, with 8,445 acceptances including rechecks; the
+target took 0.391403 seconds, versus its previous 600-second declaration timeout.
+The first replay hit its 8 GiB virtual-memory ceiling during final serialization,
+after all proof checks succeeded. Repeating with 24 GiB returned `ACCEPT` and
+exit zero in 242.743 seconds, including final serialization. These Real checks
+explicitly assume `WellFounded.fixF_eq`; its original Lean proof is not checked.
+
+Whole-file and incremental Lean regressions pass for retained bodies, required
+ordinary and polymorphic fallback unfolding, raw replay, forged proofs/bodies,
+malformed hints, and omitted defaults. Rocq execution fixtures prove that a
+marked WHNF request aborts without evaluating an arbitrary machine body, while
+positive-height requests are preserved. The direct checker/declaration execution
+fixtures also compile against the new public comparator.
+
+Evidence, input/source hashes, exact commands, and replay results are archived
+in `/home/rocq4lean/cslib-unfolding-fix-20261118`. The four previously blocked
+crypto exports were regenerated with actual Lean attributes; removing only the
+new attribute reproduces every original record, including all proof bodies.
+
+The normal production extraction/native runtime independently passes the target
+body in 0.471632 seconds with attributes and 0.398745 seconds using the original
+export without them (`Rat.add` has positive height in that control). These are
+isolated diagnostics with dependency views and the same explicit compatibility
+assumption. The guarded structural argument integration therefore also benefits
+legacy exports; the measured speedup is not solely attributable to the new
+metadata field. All original bodies remain present in both inputs.
+
+The full production `pipeline` all/test target passed: zero main-suite failures,
+including native arithmetic, bitwise, worker Boolean, forged-claim/schema,
+UTF-8, mutual/nested, explicit compatibility, and open worker-equation controls.
+Streaming equivalence passed all 119 cases with exact outputs and accepted raw
+replay. The complete log and its SHA256 are archived with the report.
+
+Full Commitment `Scheme` and PerfectSecrecy `EncScheme` closures now return
+`ACCEPT` (577 and 579 seconds including serialization), under the same disclosed
+`WellFounded.fixF_eq` assumption. The two longer SecretSharing `Scheme` and
+Shamir `TailSampler` replays have also passed the original Real proof in
+0.407463 and 0.376835 seconds and continue checking later Linarith dependencies.
+Their watchdogs retain the 600-second per-declaration/transaction bound and no
+global deadline; final results are written to `crypto-replay-results.json` in
+the evidence directory. No declaration is skipped on a timeout.
