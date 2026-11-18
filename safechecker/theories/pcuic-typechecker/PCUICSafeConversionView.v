@@ -7433,6 +7433,21 @@ Definition guarded_whnf_head_body (compare_guard : typed_view_attempt)
     type or a neutral type; the neutral core is recognized through the guard
     positions under the lift ([rgp_up]). *)
 
+(** A coercion is weak-head normal when its instances differ and its body is
+    a weak head normal form that is neither a constructor nor a coercion
+    ([dn_whnf_upI], TO_REVIEW note 201.9). *)
+Definition whnf_upI_head Γ i u u' args b (inner : option (∥ C.whnf Σ Γ b ∥)) :
+    option (∥ C.whnf Σ Γ (tUpI i u u' args b) ∥).
+Proof.
+  destruct (lookup_inductive Σ i) as [[md id]|] eqn:lookup; [|exact None].
+  destruct (iota_instance_eqb Σ i md id u u') eqn:differ; [exact None|].
+  destruct (upI_stuck_body b) eqn:stuck; [|exact None].
+  destruct inner as [head|]; [|exact None].
+  refine (Some _). destruct head as [head]. apply sq.
+  refine (C.dn_whnf_upI Σ Γ i u u' args b md id _ differ head stuck).
+  apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+Defined.
+
 (** An arity lift is weak-head normal when its body is (TO_REVIEW note 89). *)
 Fixpoint guarded_whnf_head_using (compare_guard : typed_view_attempt)
     {T} Γ t (typed : ∥ typing Σ Γ t T ∥) {struct t} : option (∥ C.whnf Σ Γ t ∥) :=
@@ -7440,6 +7455,9 @@ Fixpoint guarded_whnf_head_using (compare_guard : typed_view_attempt)
   | tUpA A s' f => fun typed =>
     option_map (map_squash (C.dn_whnf_upA Σ Γ A s' f))
       (guarded_whnf_head_using compare_guard Γ f (map_squash typing_tUpA_body typed))
+  | tUpI i u u' args b => fun typed =>
+    whnf_upI_head Γ i u u' args b
+      (guarded_whnf_head_using compare_guard Γ b (map_squash typing_tUpI_body typed))
   | tUp c c' X0 => fun typed =>
     match normal_sort_eqb Σ c c' as b return normal_sort_eqb Σ c c' = b -> option (∥ C.whnf Σ Γ (tUp c c' X0) ∥) with
     | true => fun _ => None

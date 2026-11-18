@@ -54,17 +54,18 @@ Local Ltac retain_case_lets :=
 Section CaseCore.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
  (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
- (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+ (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 Local Opaque Acc_intro_generator.
 (* These computations are consumed through their totality contracts below.
    Keeping them opaque prevents unification from expanding the retained
    certificate forest while checking the telescope call. *)
-Local Opaque retained_case_components retained_telescope_support
+Local Opaque try_origin_case_nodes retained_case_components retained_telescope_support
   try_origin_prefix_comparator case_telescope_wf case_parameters case_right_parameters.
 Lemma try_compare_origin_cases_total (guards : typed_view_attempt (Σ := Σ)) (parent : origin_view_problem (Σ := Σ)) ci p c brs p' c' brs' md id
     (shape : parent.(origin_request).(problem_left) = tCase ci p c brs)
     (right_shape : parent.(origin_request).(problem_right) = tCase ci p' c' brs')
     (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (novar : ind_var ci.(ci_ind) md id = None)
     (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
     (relevances : relevance_of_sort p.(psort) = relevance_of_sort p'.(psort))
     (lengths : #|brs'| = #|brs|)
@@ -79,10 +80,10 @@ Lemma try_compare_origin_cases_total (guards : typed_view_attempt (Σ := Σ)) (p
     (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
     (later_total : forall child lower, later child lower <> None)
     (el_total_plain : forall st below accessible,
-      el_compare wfΣ hInj hHeads hNorm hComparison (fun _ _ _ _ _ _ _ _ => None) parent supported later
+      el_compare wfΣ hInj hHeads hNorm hComparison hUp (fun _ _ _ _ _ _ _ _ => None) parent supported later
         st below accessible <> None) :
- try_compare_origin_cases wfΣ hInj hHeads hNorm hComparison guards parent ci p c brs p' c' brs' md id
-  shape right_shape declared instances relevances lengths nonproof positive own_positive neutralL neutralOwn supported later <> None.
+ try_compare_origin_cases wfΣ hInj hHeads hNorm hComparison hUp guards parent ci p c brs p' c' brs' md id
+  shape right_shape declared novar instances relevances lengths nonproof positive own_positive neutralL neutralOwn supported later <> None.
 Proof.
  apply option_success_sound.
  cbv delta [try_compare_origin_cases]. retain_case_lets.
@@ -106,27 +107,95 @@ Proof.
      eapply (option_case_total (option_map f (later child lower)));
      [apply option_map_total; apply option_success_complete; exact (later_total child lower)
      |intro result; destruct result] end
- | lazymatch goal with |- context [el_compare ?w ?inj ?quot ?norm ?comp ?g ?par ?sup ?next ?st ?b ?acc] =>
+ | lazymatch goal with |- context [el_compare ?w ?inj ?quot ?norm ?comp ?hup_ ?g ?par ?sup ?next ?st ?b ?acc] =>
      let result := fresh "result" in
-     eapply (option_case_total (el_compare w inj quot norm comp g par sup next st b acc));
+     eapply (option_case_total (el_compare w inj quot norm comp hup_ g par sup next st b acc));
      [apply option_success_complete; exact (el_total_plain st b acc)|intro result; destruct result] end
  | lazymatch goal with |- context [later ?child ?lower] =>
      let answer := fresh "answer" in
      eapply (option_case_total (later child lower));
      [apply option_success_complete; exact (later_total child lower)|intro answer] end
- | lazymatch goal with |- context [finish_origin_retained_result ?w ?inj ?quot ?norm ?comp ?parent ?np ?pos ?op ?sup ?answer] =>
+ | lazymatch goal with |- context [finish_origin_retained_result ?w ?inj ?quot ?norm ?comp ?hup_ ?parent ?np ?pos ?op ?sup ?answer] =>
      let yes := fresh "success" in let err := fresh "error" in let no := fresh "rejected" in
-     eapply (conversion_case_total (finish_origin_retained_result w inj quot norm comp parent np pos op sup answer));
+     eapply (conversion_case_total (finish_origin_retained_result w inj quot norm comp hup_ parent np pos op sup answer));
      [intro yes|intros err no] end
  | lazymatch goal with |- context [retained_value_decision ?q ?value ?answer] =>
      let yes := fresh "success" in let err := fresh "error" in let no := fresh "rejected" in
      eapply (conversion_case_total (retained_value_decision q value answer));
      [intro yes|intros err no] end
  | lazymatch goal with
-   | |- context [try_origin_case_branches ?w ?inj ?norm ?parent ?info ?md ?id ?p ?p' ?c ?c' ?src ?src' ?inst ?sorts ?ht ?hu ?indices ?returns ?support ?next ?n ?ctors ?xs ?ys ?len ?hl ?hr ?ho ?cl ?cr] =>
+   | |- context [try_origin_case_branches ?w ?inj ?norm ?parent ?info ?md ?id ?p ?p' ?sorts ?bctx ?returns ?support ?next ?n ?ctors ?xs ?ys ?len ?hl ?hr ?ho ?cl ?cr] =>
      let answer := fresh "answer" in
      eapply option_case_total;
-     [apply option_success_complete; exact (try_origin_case_branches_total w inj norm parent info md id p p' c c' src src' inst sorts ht hu indices returns support next later_total n ctors xs ys len hl hr ho cl cr)
+     [apply option_success_complete; exact (try_origin_case_branches_total w inj norm parent info md id p p' sorts bctx returns support next later_total n ctors xs ys len hl hr ho cl cr)
+     |intro answer; destruct answer] end
+ | progress cbn [option_map]
+ ]); exact I.
+Qed.
+
+(** The same at a block with a variance (TO_REVIEW note 201.4): the chain of
+    the two nodes is decided first; its progress is a hypothesis, discharged
+    where the node walk is known to be total. *)
+Lemma try_compare_origin_cases_var_total (guards : typed_view_attempt (Σ := Σ)) (parent : origin_view_problem (Σ := Σ)) ci p c brs p' c' brs' md id v
+    (shape : parent.(origin_request).(problem_left) = tCase ci p c brs)
+    (right_shape : parent.(origin_request).(problem_right) = tCase ci p' c' brs')
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (var : ind_var ci.(ci_ind) md id = Some v)
+    (relevances : relevance_of_sort p.(psort) = relevance_of_sort p'.(psort))
+    (lengths : #|brs'| = #|brs|)
+    (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+    (positive : parent.(origin_request).(problem_kind) = CompareValue ->
+      ∥ declarative_positive_type Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_type) ∥)
+    (own_positive : parent.(origin_request).(problem_kind) = CompareValue ->
+      ∥ declarative_positive_type Σ parent.(request_origin).(origin_context) parent.(request_origin).(origin_type) ∥)
+    (neutralL : ∥ C.whne Σ parent.(origin_request).(problem_context) (tCase ci p c brs) ∥)
+    (neutralOwn : ∥ C.whne Σ parent.(request_origin).(origin_context) (tCase ci p' c' brs') ∥)
+    (supported : origin_forest_supported parent)
+    (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+    (later_total : forall child lower, later child lower <> None)
+    (el_total_plain : forall st below accessible,
+      el_compare wfΣ hInj hHeads hNorm hComparison hUp (fun _ _ _ _ _ _ _ _ => None) parent supported later
+        st below accessible <> None)
+    (nodes_total : try_origin_case_nodes wfΣ hInj hHeads hNorm hComparison hUp guards parent ci p c brs p' c' brs' md id v
+      shape right_shape declared var nonproof positive own_positive neutralL neutralOwn supported later <> None) :
+ try_compare_origin_cases_var wfΣ hInj hHeads hNorm hComparison hUp guards parent ci p c brs p' c' brs' md id v
+  shape right_shape declared var relevances lengths nonproof positive own_positive neutralL neutralOwn supported later <> None.
+Proof.
+ apply option_success_sound.
+ cbv delta [try_compare_origin_cases_var]. retain_case_lets.
+
+ eapply (option_case_total
+   (try_origin_case_nodes wfΣ hInj hHeads hNorm hComparison hUp guards parent ci p c brs p' c' brs' md id v
+      shape right_shape declared var nonproof positive own_positive neutralL neutralOwn supported later));
+   [apply option_success_complete; exact nodes_total|intros [nodes|error no]; [|exact I]].
+ repeat (retain_case_lets; first
+ [ solve [exact I]
+ | lazymatch goal with |- context [option_map ?f (later ?child ?lower)] =>
+     let result := fresh "result" in
+     eapply (option_case_total (option_map f (later child lower)));
+     [apply option_map_total; apply option_success_complete; exact (later_total child lower)
+     |intro result; destruct result] end
+ | lazymatch goal with |- context [el_compare ?w ?inj ?quot ?norm ?comp ?hup_ ?g ?par ?sup ?next ?st ?b ?acc] =>
+     let result := fresh "result" in
+     eapply (option_case_total (el_compare w inj quot norm comp hup_ g par sup next st b acc));
+     [apply option_success_complete; exact (el_total_plain st b acc)|intro result; destruct result] end
+ | lazymatch goal with |- context [later ?child ?lower] =>
+     let answer := fresh "answer" in
+     eapply (option_case_total (later child lower));
+     [apply option_success_complete; exact (later_total child lower)|intro answer] end
+ | lazymatch goal with |- context [finish_origin_retained_result ?w ?inj ?quot ?norm ?comp ?hup_ ?parent ?np ?pos ?op ?sup ?answer] =>
+     let yes := fresh "success" in let err := fresh "error" in let no := fresh "rejected" in
+     eapply (conversion_case_total (finish_origin_retained_result w inj quot norm comp hup_ parent np pos op sup answer));
+     [intro yes|intros err no] end
+ | lazymatch goal with |- context [retained_value_decision ?q ?value ?answer] =>
+     let yes := fresh "success" in let err := fresh "error" in let no := fresh "rejected" in
+     eapply (conversion_case_total (retained_value_decision q value answer));
+     [intro yes|intros err no] end
+ | lazymatch goal with
+   | |- context [try_origin_case_branches ?w ?inj ?norm ?parent ?info ?md ?id ?p ?p' ?sorts ?bctx ?returns ?support ?next ?n ?ctors ?xs ?ys ?len ?hl ?hr ?ho ?cl ?cr] =>
+     let answer := fresh "answer" in
+     eapply option_case_total;
+     [apply option_success_complete; exact (try_origin_case_branches_total w inj norm parent info md id p p' sorts bctx returns support next later_total n ctors xs ys len hl hr ho cl cr)
      |intro answer; destruct answer] end
  | progress cbn [option_map]
  ]); exact I.
