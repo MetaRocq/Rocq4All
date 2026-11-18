@@ -16,8 +16,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥).
 
 Definition certified_view_comparison : typed_view_comparator (Σ := Σ) :=
- total_comparator_of_attempt (try_isconv_term_view_congruence wfΣ hInj hHeads hNorm hComparison)
-   (try_isconv_term_view_congruence_total wfΣ hInj hHeads hNorm hComparison).
+ total_comparator_of_attempt (try_isconv_term_view_congruence wfΣ hInj hHeads hNorm hComparison hUp)
+   (try_isconv_term_view_congruence_total wfΣ hInj hHeads hNorm hComparison hUp).
 
 (** The checker's entry points. None takes a normalization function: the
     complete comparator is built from the totality proof above. *)
@@ -96,7 +96,7 @@ Theorem isconv_term_view_agrees normalize {Γ t u A s}
     (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
     (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
   conversion_answer (isconv_term_view ht hu hAs) =
-  conversion_answer (isconv_term wfΣ hInj hHeads hNorm hComparison hUp normalize ht hu hAs).
+  conversion_answer (isconv_term wfΣ hInj hComparison hNorm hUp normalize ht hu hAs).
 Proof. apply conversion_result_answer_agrees. Qed.
 
 End CompleteViews.

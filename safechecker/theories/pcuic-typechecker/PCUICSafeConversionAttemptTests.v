@@ -15,11 +15,11 @@ Context {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}.
 Definition family_attempt_answer {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext} {Γ t u A s}
     (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
     (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
-    (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
+    (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥)
     (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
     (hs : ∥ typing Σ Γ A (tSort s) ∥) :=
   option_map conversion_answer
-    (try_isconv_term_view_congruence wfΣ hInj hHeads hNorm hComparison Γ t u A s ht hu hs).
+    (try_isconv_term_view_congruence wfΣ hInj hHeads hNorm hComparison hUp Γ t u A s ht hu hs).
 
 
 (** The production comparator has no executable normalizer argument. Its
@@ -27,10 +27,10 @@ Definition family_attempt_answer {pc : PositivityCriterion} {pst : PositivitySta
 Definition family_complete_answer {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext} {Γ t u A s}
     (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
     (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
-    (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
+    (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥) (hUp : ∥ PCUICUpInjectivityStatement.UpInjectivity Σ ∥)
     (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
     (hs : ∥ typing Σ Γ A (tSort s) ∥) :=
-  Some (conversion_answer (certified_view_comparison wfΣ hInj hHeads hNorm hComparison Γ t u A s ht hu hs)).
+  Some (conversion_answer (certified_view_comparison wfΣ hInj hHeads hNorm hComparison hUp Γ t u A s ht hu hs)).
 
 Definition attempt_distinct_instance_env : global_env_ext := empty_ext
   {| universes := (levels_of_list [view_level_a; view_level_b], UnivConstraintSet.empty);
