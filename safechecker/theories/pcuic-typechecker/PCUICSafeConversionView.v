@@ -2238,6 +2238,32 @@ Proof.
     apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
+(** The push of a match whose scrutinee is a coercion at the matched block
+    ([dn_upI_case]; TO_REVIEW notes 183 and 201.9). It is read off the syntax
+    of the match. *)
+Definition upI_case_step Γ (t : term) :
+    option ({ r : term & normal_derivation Σ (nj_step Γ t r) }).
+Proof.
+  refine (match t as t0 return
+      option ({ r : term & normal_derivation Σ (nj_step Γ t0 r) }) with
+    | tCase ci p c brs => _
+    | _ => None
+    end).
+  refine (match c as c0 return
+      option ({ r : term & normal_derivation Σ (nj_step Γ (tCase ci p c0 brs) r) }) with
+    | tUpI j u u' args c1 => _
+    | _ => None
+    end).
+  destruct (eq_dec j ci.(ci_ind)) as [family|]; [|exact None]. subst j.
+  destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
+  destruct id.(ind_relevance) eqn:relevance; [|exact None].
+  destruct (ind_cov ci.(ci_ind) md id) as [cv|] eqn:hcov; [|exact None].
+  destruct (Nat.eq_dec #|brs| #|id.(ind_ctors)|) as [lengths|]; [|exact None].
+  destruct (forallb (fun b => is_assumption_context b.(bcontext)) brs) eqn:assumptions; [|exact None].
+  refine (Some (existT _ _ (dn_upI_case Σ Γ ci p c1 brs u u' args md id cv _ relevance hcov lengths assumptions))).
+  apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+Defined.
+
 Definition lift_eliminator_frame_step Γ (frame : shallow_frame) {t u}
     (step : normal_derivation Σ (nj_step Γ t u)) :
     option (normal_derivation Σ (nj_step Γ (plug_frame frame t) (plug_frame frame u))).
@@ -7041,10 +7067,10 @@ Proof.
   - destruct step as [step]. exact (sq (C.dn_step_proj Σ Γ pr inst pars s c c' step)).
   - destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
     destruct id.(ind_relevance) eqn:relevance; [|exact None].
-    (* A coercion at the matched block is not stepped under the match: the
-       match pushes it out by [dn_upI_case].  That step is not ported to the
-       view yet (TO_REVIEW notes 200.3 and 201.7), so the view answers
-       nothing there. *)
+    (* A coercion at the matched block is not stepped under the match
+       ([dn_step_case] asks [upI_at = false]): the match pushes it out by
+       [dn_upI_case], which the search tries first ([guarded_push_step],
+       TO_REVIEW note 201.11).  So there is no step to lift here. *)
     destruct (upI_at ci.(ci_ind) c) eqn:noup; [exact None|].
     refine (Some (_, head_frame_judgement typed converted)).
     pose proof (head_frame_focus_typing (frame := ShallowCase ci p brs) typed) as focus.
@@ -7491,24 +7517,60 @@ Defined.
 
 (** The guard search goes under a covariant coercion, as ordinary
     reduction does (TO_REVIEW note 175). *)
-Definition guarded_upI_search Γ i u u' args b (found : guarded_search_result Γ b) :
+Definition guarded_upI_search (compare_guard : typed_view_attempt) Γ i u u' args b
+    (found : guarded_search_result Γ b) :
     guarded_search_result Γ (tUpI i u u' args b).
 Proof.
   intros T typed.
-  (* A coercion over a constructor or over a coercion is not stepped in
-     place: it steps by [dn_upI_construct] or [dn_upI_upI].  Those steps
-     are not ported to the view yet (TO_REVIEW notes 200.3 and 201.7), so
-     the search answers nothing there. *)
-  destruct (upI_stuck_body b) eqn:stuck; [|exact None].
-  destruct (found (tInd i u args) (map_squash typing_tUpI_body typed)) as [[b' [step judgement]]|]; [|exact None].
-  refine (Some (existT _ (tUpI i u u' args b') (_, _))).
-  - destruct step as [step]. apply sq. exact (C.dn_step_upI Σ Γ i u u' args b b' stuck step).
-  - destruct wfΣ as [w], typed as [typed], judgement as [[hb' converted]]. apply sq.
-    assert (conv : convSpec0 typing Σ Γ (tUpI i u u' args b) (tUpI i u u' args b') T).
-    { apply (ComputationalSoundness.upI_step_comparison_sound w typed).
-      intros U hU. exact (conversion_retype w converted hU). }
-    exact ((conv_typing w _ _ _ _ conv).2, conv).
+  destruct (upI_stuck_body b) eqn:stuck.
+  2: { (* A coercion over a constructor or over a coercion is not stepped in
+          place: it steps by [dn_upI_construct] or [dn_upI_upI], read off the
+          syntax (TO_REVIEW note 201.11). *)
+    destruct (upI_value_step Γ i u u' args b) as [[r step]|]; [|exact None].
+    exact (Some (existT _ r (computational_head_certificate step typed))). }
+  destruct (found (tInd i u args) (map_squash typing_tUpI_body typed)) as [[b' [step judgement]]|].
+  - refine (Some (existT _ (tUpI i u u' args b') (_, _))).
+    + destruct step as [step]. apply sq. exact (C.dn_step_upI Σ Γ i u u' args b b' stuck step).
+    + destruct wfΣ as [w], typed as [typed], judgement as [[hb' converted]]. apply sq.
+      assert (conv : convSpec0 typing Σ Γ (tUpI i u u' args b) (tUpI i u u' args b') T).
+      { apply (ComputationalSoundness.upI_step_comparison_sound w typed).
+        intros U hU. exact (conversion_retype w converted hU). }
+      exact ((conv_typing w _ _ _ _ conv).2, conv).
+  - (* The body does not step.  Between instances equal at the compared
+       positions the coercion is the identity ([dn_upI_refl]), once the body
+       is a weak head normal form, which the guard answers certify. *)
+    destruct (lookup_inductive Σ i) as [[md id]|] eqn:lookup; [|exact None].
+    destruct (iota_instance_eqb Σ i md id u u') eqn:same; [|exact None].
+    destruct (guarded_whnf_head_using compare_guard Γ b
+      (map_squash typing_tUpI_body typed)) as [head|]; [|exact None].
+    assert (declared : declared_inductive Σ i md id).
+    { apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen. }
+    assert (reduct : ∥ typing Σ Γ b T ∥).
+    { destruct wfΣ as [w], hNorm as [norm], hInj as [inj], hUp as [hup_], typed as [typed]. apply sq.
+      exact (ComputationalComparison.upI_refl_typed_iota_up w norm inj declared same typed). }
+    refine (Some (existT _ b (_, _))).
+    + destruct head as [head], typed as [typed], reduct as [reduct]. apply sq.
+      exact (C.dn_upI_refl Σ Γ i u u' args b md id T typed reduct declared same head stuck).
+    + destruct wfΣ as [w], typed as [typed], reduct as [reduct]. apply sq.
+      refine (reduct, _).
+      destruct (PCUICAlphaAdmissible.inversion_tUpI typed)
+        as (md0 & id0 & v & s & hd & hv & cu & cu' & hc & hb & hargs & hT & hU).
+      pose proof declared as dg. pose proof hd as dg0.
+      unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+      destruct (declared_inductive_inj dg dg0) as [e1 e2]. subst md0 id0.
+      destruct (cmp_universe_instance_cov_length _ _ _ _ hc) as [l1 _].
+      eapply conv_upI_refl; [exact declared|exact hv| |exact typed|exact reduct].
+      eapply ComputationalSoundness.iota_instance_eqb_variance; [exact hv|exact l1|exact same].
 Defined.
+
+(** The pushes read off the syntax of the whole term: a match on a coercion
+    at the matched block ([dn_upI_case]). *)
+Definition guarded_push_step Γ t : guarded_search_result Γ t :=
+  fun T typed =>
+    match upI_case_step Γ t with
+    | Some (existT r step) => Some (existT _ r (computational_head_certificate step typed))
+    | None => None
+    end.
 
 (** The push of an applied arity lift (TO_REVIEW notes 94 and 96): it fires
     once the lifted function is a weak head normal form, which the guard
@@ -7547,6 +7609,7 @@ Proof.
   destruct (guarded_case_head_step_using compare_guard Γ t T typed) as [step|]; [exact (Some step)|].
   destruct (guarded_fix_argument_step Γ t later T typed) as [step|]; [exact (Some step)|].
   destruct (guarded_quot_argument_step Γ t later T typed) as [step|]; [exact (Some step)|].
+  destruct (guarded_push_step Γ t T typed) as [step|]; [exact (Some step)|].
   destruct t.
   1-4: exact None.
   1: {
@@ -7568,7 +7631,7 @@ Proof.
     | ∥ typing _ _ (tUpA ?A0 ?c' ?g) _ ∥ =>
         exact (guarded_upA_search Γ A0 c' g (later g ltac:(cbn; lia)) T typed)
     | ∥ typing _ _ (tUpI ?i ?u ?u' ?args ?b) _ ∥ =>
-        exact (guarded_upI_search Γ i u u' args b (later b ltac:(cbn; lia)) T typed)
+        exact (guarded_upI_search compare_guard Γ i u u' args b (later b ltac:(cbn; lia)) T typed)
     | _ => idtac
     end.
   all: tryif lazymatch type of typed with
