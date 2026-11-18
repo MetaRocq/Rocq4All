@@ -23435,7 +23435,11 @@ nothing changes. `template_split_case_instances_of_agreement` takes the
 typing of both matches as `case_parameters_of_agreement` does.
 [planned from the notes; the Template files were not opened]
 
-### 201.6 Point needing the user's ruling: `hHeads` became `hComparison` in section `SafeConversion`
+### 201.6 Point needing the user's ruling: `hHeads` became `hComparison` in section `SafeConversion` (RULED 2026-11-17)
+
+Ruling (user, 2026-11-17): "go with 201.6". This covers exactly this
+subsection (relayed by the coordinator); the rest of note 201 stays
+"decided, to review".
 
 Recorded in 200.2, repeated here because it is a hypothesis change of
 roots that is not `UpInjectivity`. In
