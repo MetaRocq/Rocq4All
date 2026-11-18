@@ -172,6 +172,139 @@ Proof.
   exists cs, bs, c, b. repeat split; assumption.
 Qed.
 
+(** ** A closed table is a fixed point of every born field (run 62)
+
+    Every table operation only appends ([mvp_*_ext]); [mvp_born_closedb]
+    says that a step over any key keeps the length.  Hence every born field
+    of a copy of a key of a closed table returns the table itself, its
+    [mvp_badd] is a no-op: the born key is already in the table, with the
+    born capture telescope as its captures ([mvp_bcaps]), and the keys are
+    pairwise distinct. *)
+Lemma app_length_same {A} (T E : list A) : #|T ++ E| = #|T| -> E = [].
+Proof. rewrite length_app. destruct E; [reflexivity|cbn; lia]. Qed.
+
+Lemma ext_squeeze {A} (T T' : list A) E E' : T' = T ++ E -> T = T' ++ E' -> T' = T.
+Proof.
+  intros e1 e2. have h : #|T| = #|T| + #|E| + #|E'| by rewrite {1}e2 e1 !length_app.
+  destruct E; [by rewrite e1 app_nil_r|cbn in h; lia].
+Qed.
+
+Lemma fold_left_squeeze {B A : Type} (f : list B -> A -> list B) (l : list A) :
+  (forall K a, exists E, f K a = K ++ E) -> forall K, #|fold_left f l K| = #|K| -> forall a, In a l -> f K a = K.
+Proof.
+  intros hf. induction l as [|a l IH]; intros K hl a' hin; [destruct hin|]. cbn in hl.
+  have [E1 e1] := hf K a. have [E2 e2] := fold_left_ext_app f l hf (f K a).
+  have hE : E1 ++ E2 = [] by apply (app_length_same K); rewrite app_assoc -e1 -e2.
+  have eK : f K a = K by apply app_eq_nil in hE; rewrite e1 (proj1 hE) app_nil_r.
+  destruct hin as [<-|hin]; [exact eK|]. rewrite eK in hl. exact (IH K hl a' hin).
+Qed.
+
+Lemma mvp_born_fields_fixed C cmd k kc Tc F : forall T q, mvp_born_fields Σ target md T C cmd k kc Tc q F = T ->
+  forall n d r, nth_error F n = Some d -> mvp_born_at Σ target md T C cmd k kc Tc (q + n) d.(decl_type) = Some r -> r.1.1.1 = T.
+Proof.
+  induction F as [|d0 F IH]; intros T q h n d r hn hr; [by destruct n|]. cbn in h.
+  set (T' := match mvp_born_at Σ target md T C cmd k kc Tc q d0.(decl_type) with Some r => r.1.1.1 | None => T end) in h.
+  have eT' : T' = T.
+  { have [E1 e1] : exists E, T' = T ++ E.
+    { rewrite /T'. destruct mvp_born_at as [r0|] eqn:e; [exact (mvp_born_at_ext Σ target md _ _ _ _ _ _ _ _ _ e)|exists []; by rewrite app_nil_r]. }
+    have [E2 e2] := mvp_born_fields_ext Σ target md C cmd k kc Tc F T' (S q). rewrite h in e2. exact (ext_squeeze _ _ _ _ e1 e2). }
+  destruct n as [|n]; cbn in hn.
+  - injection hn as <-. rewrite Nat.add_0_r in hr. move: eT'. rewrite /T' hr. done.
+  - rewrite eT' in h. apply (IH T (S q) h n d r hn). by rewrite Nat.add_succ_l -Nat.add_succ_r.
+Qed.
+
+Lemma mvp_born_step_fixed T k cmd : mvp_container Σ k = Some cmd -> #|mvp_born_step Σ target md T k| = #|T| ->
+  forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) ->
+  mvp_born_fields Σ target md T k.1.1 cmd k (mvp_bcaps T k) (List.rev c.(cstr_args)) 0 (List.rev c.(cstr_args)) = T.
+Proof.
+  rewrite /mvp_born_step. intros hc hl bc c hb hcin. rewrite hc in hl.
+  have hf : forall K (c : constructor_body), exists E, (let Tc := List.rev c.(cstr_args) in
+      mvp_born_fields Σ target md K k.1.1 cmd k (mvp_bcaps T k) Tc 0 Tc) = K ++ E.
+  { intros K c'. apply mvp_born_fields_ext. }
+  have h1 := fold_left_squeeze _ _ (fun K b => fold_left_ext_app _ _ hf K) T hl bc hb.
+  exact (fold_left_squeeze _ _ hf T (f_equal (@length _) h1) c hcin).
+Qed.
+
+Lemma mvp_dedup_complete l k : In k l -> In k (mvp_dedup l).
+Proof.
+  induction l as [|a l IH]; cbn; [easy|]. intros [->|h]; [now left|].
+  destruct (eqb_spec a k) as [->|ne]; [now left|right]. apply filter_In. split; [exact (IH h)|].
+  apply negb_true_iff. destruct (eqb_spec a k); congruence.
+Qed.
+
+Lemma mvp_dedup_cons a l : mvp_dedup (a :: l) = a :: filter (fun k' => negb (a == k')) (mvp_dedup l).
+Proof. reflexivity. Qed.
+
+Lemma mvp_dedup_length_le l : #|mvp_dedup l| <= #|l|.
+Proof.
+  induction l as [|b l IH]; [reflexivity|]. rewrite mvp_dedup_cons !length_cons.
+  match goal with |- context [filter ?f (mvp_dedup l)] => have := filter_length_le f (mvp_dedup l) end. lia.
+Qed.
+
+Lemma filter_length_lt_in {A} (f : A -> bool) l a : In a l -> f a = false -> #|filter f l| < #|l|.
+Proof.
+  induction l as [|b l IH]; [intros []|]. intros [->|h] hf; cbn [filter].
+  - rewrite hf length_cons. have := filter_length_le f l. lia.
+  - destruct (f b); rewrite !length_cons; [have := IH h hf; lia|have := filter_length_le f l; lia].
+Qed.
+
+Lemma mvp_dedup_length_nodup l : #|mvp_dedup l| = #|l| -> NoDup l.
+Proof.
+  induction l as [|a l IH]; intros h; [constructor|]. rewrite mvp_dedup_cons !length_cons in h.
+  have hd := mvp_dedup_length_le l.
+  match type of h with context [filter ?f (mvp_dedup l)] => set (f0 := f) in h end.
+  have hle := filter_length_le f0 (mvp_dedup l).
+  have e1 : #|mvp_dedup l| = #|l| by lia.
+  constructor; [|exact (IH e1)]. intros hin.
+  have hlt := filter_length_lt_in f0 _ a (mvp_dedup_complete _ _ hin) ltac:(by rewrite /f0 eqb_refl).
+  lia.
+Qed.
+
+Lemma mvp_btab_nodup_eq (T : mvp_btab) e e' : NoDup (mvp_bkeys T) -> In e T -> In e' T -> e.1 = e'.1 -> e = e'.
+Proof.
+  induction T as [|x T IH]; [intros _ []|]. cbn. intros hn. inversion hn as [|? ? hx hn']; subst.
+  intros [<-|h] [<-|h'] he; try reflexivity.
+  - exfalso. apply hx. rewrite he. apply in_map. exact h'.
+  - exfalso. apply hx. rewrite -he. apply in_map. exact h.
+  - exact (IH hn' h h' he).
+Qed.
+
+Lemma mvp_badd_fixed k bs T : mvp_badd k bs T = T -> NoDup (mvp_bkeys T) -> In k (mvp_bkeys T) /\ mvp_bcaps T k = bs.
+Proof.
+  rewrite /mvp_badd. destruct existsb eqn:ex; cycle 1.
+  { intros e. exfalso. have := f_equal (@length _) e. rewrite length_app /=. lia. }
+  intros _ hn. apply existsb_exists in ex as [e [hin he]]. move/andP: he => [hk hb].
+  apply eqb_eq in hk. subst k. split; [apply in_map; exact hin|].
+  rewrite /mvp_bcaps. destruct find as [e'|] eqn:ef.
+  - have [hin' he'] := find_some _ _ ef. apply eqb_eq in he'.
+    rewrite (mvp_btab_nodup_eq T e' e hn hin' hin (eq_sym he')). symmetry. exact (mvp_binders_eqb_eq _ _ hb).
+  - exfalso. have := find_none _ _ ef e hin. by rewrite eqb_refl.
+Qed.
+
+(** A born field of a copy of a key of a closed table: the table is
+    unchanged, the born key is in the table with the born telescope as its
+    captures. *)
+Theorem mvp_born_closed_field T k cmd bc c q d T' ind' k' idx :
+  mvp_born_closedb Σ target md T -> In k (mvp_bkeys T) -> mvp_container Σ k = Some cmd ->
+  In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> nth_error (List.rev c.(cstr_args)) q = Some d ->
+  mvp_born_at Σ target md T k.1.1 cmd k (mvp_bcaps T k) (List.rev c.(cstr_args)) q d.(decl_type) = Some (T', ind', k', idx) ->
+  T' = T /\ NoDup (mvp_bkeys T) /\ In k' (mvp_bkeys T) /\
+  exists cs, mvp_born_binders (mvp_born_capty Σ target k (mvp_bcaps T k) k.1.1 cmd (List.rev c.(cstr_args)) q) 0 (List.rev cs) = Some (mvp_bcaps T k').
+Proof.
+  rewrite /mvp_born_closedb. move/andP => [/Nat.eqb_eq hd /forallb_forall hs] hk hc hb hcin hq ha.
+  have hn : NoDup (mvp_bkeys T) by apply mvp_dedup_length_nodup; rewrite hd /mvp_bkeys length_map.
+  have hstep := mvp_born_step_fixed T k cmd hc (proj1 (Nat.eqb_eq _ _) (hs k hk)) bc c hb hcin.
+  have eT := mvp_born_fields_fixed _ _ _ _ _ _ _ _ hstep q d _ hq ha. cbn in eT.
+  split; [exact eT|split; [exact hn|]]. subst T'.
+  move: ha. rewrite /mvp_born_at. destruct mvp_classify; try discriminate. intros hf.
+  destruct (mvp_born_field_inv _ _ _ _ _ _ _ _ hf) as (u & args & cs & bs & c' & b & _ & _ & _ & _ & hbs & eT & _).
+  have [E eE] := mvp_born_norms_ext Σ target md (#|mvp_bcaps T k| + q) (mvp_born_capty Σ target k (mvp_bcaps T k) k.1.1 cmd (List.rev c.(cstr_args)) q) args T.
+  have [E' eE'] := mvp_badd_ext k' bs (mvp_born_norms Σ target md T (#|mvp_bcaps T k| + q) (mvp_born_capty Σ target k (mvp_bcaps T k) k.1.1 cmd (List.rev c.(cstr_args)) q) args).1.
+  rewrite -eT in eE'. have e1 := ext_squeeze _ _ _ _ eE eE'. rewrite e1 in eT.
+  destruct (mvp_badd_fixed _ _ _ (eq_sym eT) hn) as [hk' hcaps].
+  split; [exact hk'|]. exists cs. by rewrite hcaps.
+Qed.
+
 (** ** The recursive-field check with born fields *)
 Section RecB.
 Context (T : mvp_btab) (C : kername) (cmd : mutual_inductive_body) (k : mvp_key) (kc : list nested_binder) (Tc : context).
