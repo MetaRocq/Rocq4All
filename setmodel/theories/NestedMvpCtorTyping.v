@@ -5481,10 +5481,36 @@ Proof.
   rewrite eΔ in ci2. exact ci2.
 Qed.
 
-(** *** [ncc_typed] for an original constructor *)
+(** Run 69: the copy facts [hkx] of [mvp_original_ncc_typed_gb] from the
+    old copy capture check. *)
+Lemma mvp_copy_capb_kx (hcopy : mvp_copy_capb D kn target md) k cmd :
+  In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
+  {ue : option LevelSet.t & {mt0 : mutual_inductive_body & mvp_ue_ok ue (global_ext_levels Σ) /\
+    mvp_args_capb_mt ue D target md mt0 (mvp_key_caps D kn target md k) k cmd = true /\
+    mvp_copy_indices_wb mvp_wx (mvp_copy_cv D) ue D k cmd = true}}.
+Proof.
+  intros hk hcm. destruct (mvp_copy_capb_spec D kn target md hcopy) as (hkeys & _).
+  destruct (hkeys k cmd hk hcm) as (_ & hargs & _ & _ & _ & hcix & _).
+  exists (mvp_key_ue D kn k cmd target md), (mvp_compile D kn target md).
+  split; [exact (mvp_key_hue k cmd hcm)|split; [rewrite mvp_args_capb_mt_eq; exact hargs|exact hcix]].
+Qed.
 
-Theorem mvp_original_ncc_typed_g {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_order_capb D kn target md) (hsorts : mvp_copy_sorts_okb D kn target md)
-  (hcopy : mvp_copy_capb D kn target md) (hcaps : mvp_caps_okb D kn target md) (hdeps : mvp_deps_gokb wd D kn target md)
+(** *** [ncc_typed] for an original constructor
+
+    Run 69: generalised over the copy facts of the old keys ([hkx]: a
+    level set [ue], a block [mt0] for the key arguments and the index
+    check at [ue]) and the capture closure [hccl], instead of the old copy
+    capture check [mvp_copy_capb]; the born block (run 69) supplies them
+    from the born capture check.  [mvp_original_ncc_typed_g] is restated
+    below with its old statement. *)
+
+Theorem mvp_original_ncc_typed_gb {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_order_capb D kn target md) (hsorts : mvp_copy_sorts_okb D kn target md)
+  (hccl : mvp_caps_closedb D kn target md = true)
+  (hkx : forall k cmd, In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
+     {ue : option LevelSet.t & {mt0 : mutual_inductive_body & mvp_ue_ok ue (global_ext_levels Σ) /\
+       mvp_args_capb_mt ue D target md mt0 (mvp_key_caps D kn target md k) k cmd = true /\
+       mvp_copy_indices_wb mvp_wx (mvp_copy_cv D) ue D k cmd = true}})
+  (hcaps : mvp_caps_okb D kn target md) (hdeps : mvp_deps_gokb wd D kn target md)
   i b j c :
   nth_error md.(ind_bodies) i = Some b -> nth_error b.(ind_ctors) j = Some c ->
   nested_constructor_typed Σt target uabs o i b.(ind_sort) (nested_binders_context (mvp_params md))
@@ -5518,8 +5544,7 @@ Proof.
     destruct (mvp_occ_sorts_nth D kn target _ 0 Ξ1 d Ξ2 ind k ltac:(rewrite -eA; exact hsort1) ho)
       as (cmd & bc & hcm & hbc & hs).
     have hcons := mvp_key_consistent k cmd hk hcm.
-    destruct (mvp_copy_capb_spec D kn target md hcopy) as (hkeys & _ & hccl).
-    destruct (hkeys k cmd hk hcm) as (_ & hargs & _ & _ & _ & hcix & _).
+    destruct (hkx k cmd hk hcm) as [ue [mt0 [hue [hargs hcix]]]].
     have hcixb := mvp_copy_indices_wb_spec _ _ _ D k cmd hcix _ _ hbc.
     have hbd : d.(decl_body) = None. { apply hbody. rewrite eA. apply in_or_app. right. now left. }
     pose proof (sorts_local_ctx_nth _ _ _ _ _ hcargs Ξ1 d Ξ2 eA hbd) as [_ [s' [hty [[es _]]]]]. cbn in es, hty. subst s'.
@@ -5546,7 +5571,8 @@ Proof.
     have eos : mvp_orig_sort D kn target md (mvp_first_occ D kn (List.rev c.(cstr_args))) #|Ξ1| d =
       mvp_key_sort D kn target md k cmd d.(decl_sort) by rewrite /mvp_orig_sort ho hcm.
     rewrite eos.
-    exact (orig_occ_typed _ (mvp_key_hue k cmd hcm) k cmd hk hcm hcons hargs wfΣt _ _ Ξ1 d Ξ2 ind bc Ξc Ξr
+    exact (orig_occ_typed_g ue hue k cmd hcm hcons (mvp_key_caps D kn target md k) mt0 hargs (mvp_base D kn target md k)
+      (copy_cpb_old k cmd hk hcm) eq_refl wfΣt _ _ Ξ1 d Ξ2 ind bc Ξc Ξr
       hfx hcap hceq eA hty ho hbc hs hcixb hinst hl eΞ hw).
   - intros Ξ hl hw hinv hpre. have hc := mvp_mt_original_body _ _ hb.
     have [_ [_ hor]] := mvp_indexed_capb_spec _ _ _ _ hidx b hbI.
@@ -5602,9 +5628,24 @@ Proof.
   - intros p d hp. destruct p; discriminate.
 Qed.
 
+Theorem mvp_original_ncc_typed_g {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_order_capb D kn target md) (hsorts : mvp_copy_sorts_okb D kn target md)
+  (hcopy : mvp_copy_capb D kn target md) (hcaps : mvp_caps_okb D kn target md) (hdeps : mvp_deps_gokb wd D kn target md)
+  i b j c :
+  nth_error md.(ind_bodies) i = Some b -> nth_error b.(ind_ctors) j = Some c ->
+  nested_constructor_typed Σt target uabs o i b.(ind_sort) (nested_binders_context (mvp_params md))
+    (mvp_original_constructor D kn target md c).2.
+Proof.
+  exact (mvp_original_ncc_typed_gb (wd := wd) wfΣt hord hsorts (proj2 (proj2 (mvp_copy_capb_spec D kn target md hcopy)))
+    (mvp_copy_capb_kx hcopy) hcaps hdeps i b j c).
+Qed.
+
 (** The indices of an original constructor ([ncc_indices]). *)
-Lemma mvp_original_ncc_indices_g {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_order_capb D kn target md)
-  (hsorts : mvp_copy_sorts_okb D kn target md) (hcopy : mvp_copy_capb D kn target md)
+Lemma mvp_original_ncc_indices_gb {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_order_capb D kn target md)
+  (hsorts : mvp_copy_sorts_okb D kn target md) (hccl : mvp_caps_closedb D kn target md = true)
+  (hkx : forall k cmd, In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
+     {ue : option LevelSet.t & {mt0 : mutual_inductive_body & mvp_ue_ok ue (global_ext_levels Σ) /\
+       mvp_args_capb_mt ue D target md mt0 (mvp_key_caps D kn target md k) k cmd = true /\
+       mvp_copy_indices_wb mvp_wx (mvp_copy_cv D) ue D k cmd = true}})
   (hcaps : mvp_caps_okb D kn target md) (hdeps : mvp_deps_gokb wd D kn target md)
   i b j c : nth_error md.(ind_bodies) i = Some b -> nth_error b.(ind_ctors) j = Some c ->
   ctx_inst (fun Γ t T => lift_typing typing Σt Γ (TermTyp t T))
@@ -5631,7 +5672,7 @@ Proof.
       have hri : mvp_res_inst_cvib (mvp_late_cve mvp_ex D kn md) D kn md b c.
       { destruct hor as [h|h]; [discriminate|]. destruct (h c (nth_error_In _ _ hj)) as [h'|h']; [lia|exact h']. }
       have [hlow hck] := andb_prop _ _ hri.
-      have hnct := mvp_original_ncc_typed_g wfΣt hord hsorts hcopy hcaps hdeps i b j c hb hj.
+      have hnct := mvp_original_ncc_typed_gb wfΣt hord hsorts hccl hkx hcaps hdeps i b j c hb hj.
       have hwF := copy_nct_wf _ _ _ _ hnct ltac:(rewrite mvp_params_context; exact mvp_params_wf_target).
       rewrite mvp_params_context in hwF.
       destruct (mvp_original_fields_prefix _ _ _ _ hb hj ltac:(lia)) as [Ξr [eF hlr]].
@@ -5657,6 +5698,20 @@ Proof.
     refine (rename_ctx_inst sw (fun Γ t T => lift_typing typing Σs Γ (TermTyp t T))
       (fun Γ t T => lift_typing typing Σt Γ (TermTyp t T)) _ _ _ _ _ hci).
     intros t T h. exact (mvp_lift_typing_swap _ _ h).
+Qed.
+
+Lemma mvp_original_ncc_indices_g {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_order_capb D kn target md)
+  (hsorts : mvp_copy_sorts_okb D kn target md) (hcopy : mvp_copy_capb D kn target md)
+  (hcaps : mvp_caps_okb D kn target md) (hdeps : mvp_deps_gokb wd D kn target md)
+  i b j c : nth_error md.(ind_bodies) i = Some b -> nth_error b.(ind_ctors) j = Some c ->
+  ctx_inst (fun Γ t T => lift_typing typing Σt Γ (TermTyp t T))
+    (md.(ind_params) ,,, List.rev (nested_constructor_fields target uabs o (mvp_original_constructor D kn target md c).2))
+    (skipn #|md.(ind_params)| (nested_constructor_result (mvp_original_constructor D kn target md c).2))
+    (List.rev (lift_context #|nested_constructor_fields target uabs o (mvp_original_constructor D kn target md c).2| 0
+      b.(ind_indices))).
+Proof.
+  exact (mvp_original_ncc_indices_gb (wd := wd) wfΣt hord hsorts (proj2 (proj2 (mvp_copy_capb_spec D kn target md hcopy)))
+    (mvp_copy_capb_kx hcopy) hcaps hdeps i b j c).
 Qed.
 
 (** *** [ncc_typed] for a copy constructor, from the checked restrictions *)
