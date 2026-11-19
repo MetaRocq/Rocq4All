@@ -2521,3 +2521,34 @@ worker-equation and forged-function controls all passed. The separate
 polynomial CPU blocker did not finish within a
 240-second diagnostic bound and is not claimed fixed. Evidence:
 `/home/rocq4lean/cslib-baginter-perf-20261119`.
+
+## Recheck earlier slow CSLib declarations (2026-11-19)
+
+Paired isolated checks of eight earlier slow declarations use identical
+re-exported inputs and the same current native runtime. The baseline restores
+only the archived pre-scheduling-fix WorkerBackend module; all other native
+sources are byte-identical. Original type/body terms are checked against
+canonical dependency views; dependency proofs are not replayed, and this is
+not a complete CSLib acceptance result. There are no proof substitutions or
+compatibility flags. Each case has a 240-second diagnostic deadline, each
+process a 4 GiB address-space cap and 3 GiB RSS stop. All eight bodies passed.
+
+| Declaration | Baseline body (s) | Current body (s) | Ratio |
+| --- | ---: | ---: | ---: |
+| `List.Perm.bagInter_right._proof_1_3` | 181.522 | 8.135 | 22.31x |
+| `Finset.card_union_add_card_inter._proof_1_1` | 159.752 | 8.789 | 18.18x |
+| `Nat.instLocallyFiniteOrder._proof_8` | 91.115 | 21.398 | 4.26x |
+| `Nat.instLocallyFiniteOrder._proof_2` | 86.608 | 19.292 | 4.49x |
+| `Nat.instLocallyFiniteOrder._proof_4` | 59.545 | 12.860 | 4.63x |
+| `Nat.instLocallyFiniteOrder._proof_6` | 59.795 | 13.450 | 4.45x |
+| `Generated long string literal` | 34.879 | 36.630 | 0.95x |
+| `PPoly.natAbs_coeff_le._proof_1_3` | 145.682 | 158.504 | 0.92x |
+
+The string/Kronecker rows use a repeated paired run with identical target
+ordering and fresh processes. They are about 5%/9% slower, so the scheduling
+change is not a universal speedup. The six arithmetic-heavy cases improve by
+4.3--22.3x. Peak sampled RSS stayed below 140 MiB per process. No production
+implementation was changed for this measurement. The full CSLib run remains
+stopped at the separate MvPolynomial CPU blocker. Detailed inputs, hashes,
+per-case limits and both measurement sets are in
+`/home/rocq4lean/cslib-slow-recheck-20261119/report.json`.
