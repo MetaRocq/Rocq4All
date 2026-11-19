@@ -2096,6 +2096,232 @@ Proof.
        (shape _))) _ _ run) as (c & found & hc).
  exists c. split; [exact found|]. now apply template_ctx_rel_none.
 Qed.
+
+(** Contexts related on names, types and let-bodies (note 201.41): the
+    guard of a match on an irrelevant covariant block runs in the fields
+    context computed from the input's own predicate. *)
+Definition template_ctx_full (G D : Ast.Env.context) : Prop :=
+ Forall2 (fun d e => d.(decl_name) = e.(decl_name) /\ template_cov_below d.(decl_type) e.(decl_type) /\
+   match d.(decl_body), e.(decl_body) with
+   | Some b, Some b' => template_cov_below b b' | None, None => True | _, _ => False end) G D.
+
+Lemma template_ctx_full_rel G D : template_ctx_full G D -> template_ctx_rel template_cov_below G D.
+Proof. intros rel. induction rel as [|d e G D [_ [_ h]] _ IH]; constructor; assumption. Qed.
+
+Lemma template_ctx_full_refl G : template_ctx_full G G.
+Proof.
+ induction G as [|d G IH]; constructor; [|exact IH].
+ split; [reflexivity|]. split; [apply template_cov_below_refl|].
+ destruct (decl_body d); [apply template_cov_below_refl|exact I].
+Qed.
+
+Lemma template_ctx_full_app G D G' D' : template_ctx_full G D -> template_ctx_full G' D' ->
+ template_ctx_full (G ++ G') (D ++ D').
+Proof. intros; now apply Forall2_app. Qed.
+
+Lemma template_ctx_full_subst s s' k : Forall2 template_cov_below s s' ->
+ forall G D, template_ctx_full G D ->
+ template_ctx_full (template_subst_context s k G) (template_subst_context s' k D).
+Proof.
+ intros hs G D rel. induction rel as [|d e G D [hn [ht hb]] rel IH]; cbn; constructor; [|exact IH].
+ rewrite (Forall2_length rel). cbn. split; [exact hn|]. split; [eapply template_cov_below_subst; eassumption|].
+ destruct (decl_body d) as [b|], (decl_body e) as [b'|]; cbn; try contradiction; auto.
+ eapply template_cov_below_subst; eassumption.
+Qed.
+
+Lemma template_ctx_full_names G D : template_ctx_full G D ->
+ forall names c', template_context_names names D = Some c' ->
+ exists c, template_context_names names G = Some c /\ template_ctx_full c c'.
+Proof.
+ intros rel. induction rel as [|d e G D here rel IH]; intros [|n names] c' run; cbn in run |- *; try discriminate.
+ - injection run as <-. exists []. split; [reflexivity|constructor].
+ - destruct (template_context_names names D) as [c0'|] eqn:found; [|discriminate].
+   cbn in run. injection run as <-.
+   destruct (IH names c0' found) as (c & -> & hc). eexists. split; [reflexivity|].
+   constructor; [|exact hc]. destruct here as [_ [ht hb]]. cbn. split; [reflexivity|]. split; [exact ht|exact hb].
+Qed.
+
+Lemma template_ctx_full_arguments G D : template_ctx_full G D ->
+ forall k, template_context_arguments G k = template_context_arguments D k.
+Proof.
+ intros rel. induction rel as [|d e G D [_ [_ hb]] rel IH]; intros k; cbn; [reflexivity|].
+ destruct (decl_body d), (decl_body e); try contradiction; rewrite IH; reflexivity.
+Qed.
+
+Lemma template_cov_below_lift_all n k xs ys : Forall2 template_cov_below xs ys ->
+ Forall2 template_cov_below (map (Ast.lift n k) xs) (map (Ast.lift n k) ys).
+Proof. induction 1; constructor; [now apply template_cov_below_lift|assumption]. Qed.
+
+Lemma template_cov_below_refl_all xs : Forall2 template_cov_below xs xs.
+Proof. induction xs; constructor; [apply template_cov_below_refl|assumption]. Qed.
+
+Lemma template_cov_below_spine_all f f' xs ys : template_cov_below f f' -> Forall2 template_cov_below xs ys ->
+ template_cov_below (Ast.mkApps f xs) (Ast.mkApps f' ys).
+Proof.
+ intros hf hx. apply template_cov_below_mkApps; [exact hf|].
+ destruct (template_cov_head f); [now apply template_cov_fields_of_all2|exact hx].
+Qed.
+
+Lemma template_cov_below_map_same {A} (f g : A -> Ast.term) l :
+ (forall x, template_cov_below (f x) (g x)) -> Forall2 template_cov_below (map f l) (map g l).
+Proof. intros h. induction l; constructor; auto. Qed.
+
+Lemma template_parameter_values_below md u ps ps' vs' :
+ Forall2 template_cov_below ps ps' -> template_parameter_values md u ps' = Some vs' ->
+ exists vs, template_parameter_values md u ps = Some vs /\ Forall2 template_cov_below vs vs'.
+Proof.
+ intros rel run. unfold template_parameter_values in run |- *.
+ exact (template_ctx_rel_values template_cov_below template_cov_below template_cov_below_subst0 _ _ _ _ _
+   (template_ctx_rel_refl _ template_cov_below_refl _) rel run).
+Qed.
+
+Lemma template_fields_context_full ind u md cd ps ps' names c' :
+ Forall2 template_cov_below ps ps' ->
+ template_fields_context ind u md cd ps' names = Some c' ->
+ exists c, template_fields_context ind u md cd ps names = Some c /\ template_ctx_full c c'.
+Proof.
+ intros rel run. unfold template_fields_context in run |- *.
+ destruct (template_parameter_values md u ps') as [vs'|] eqn:pv; [|discriminate]. cbn in run.
+ destruct (template_parameter_values_below _ _ _ _ _ rel pv) as (vs & -> & hv).
+ cbn. eapply template_ctx_full_names; [|exact run].
+ apply template_ctx_full_subst; [exact hv|]. apply template_ctx_full_refl.
+Qed.
+
+Lemma template_indices_context_full u md id ps ps' c' :
+ Forall2 template_cov_below ps ps' ->
+ template_indices_context u md id ps' = Some c' ->
+ exists c, template_indices_context u md id ps = Some c /\ template_ctx_full c c'.
+Proof.
+ intros rel run. unfold template_indices_context in run |- *.
+ destruct (template_parameter_values md u ps') as [vs'|] eqn:pv; [|discriminate]. cbn in run.
+ destruct (template_parameter_values_below _ _ _ _ _ rel pv) as (vs & -> & hv).
+ cbn. injection run as <-. eexists. split; [reflexivity|].
+ apply template_ctx_full_subst; [exact hv|]. apply template_ctx_full_refl.
+Qed.
+
+Lemma template_predicate_context_full ci md id p p' c' :
+ p.(Ast.puinst) = p'.(Ast.puinst) -> Forall2 template_cov_below p.(Ast.pparams) p'.(Ast.pparams) ->
+ p.(Ast.pcontext) = p'.(Ast.pcontext) ->
+ template_predicate_context ci md id p' = Some c' ->
+ exists c, template_predicate_context ci md id p = Some c /\ template_ctx_full c c'.
+Proof.
+ intros eu ep ec run. unfold template_predicate_context in run |- *. rewrite eu ec.
+ destruct (template_indices_context _ md id p'.(Ast.pparams)) as [ix'|] eqn:found'; [|discriminate]. cbn in run.
+ destruct (template_indices_context_full _ _ _ _ _ _ ep found') as (ix & -> & hix). cbn.
+ destruct (Ast.pcontext p') as [|selfName names]; [discriminate|].
+ destruct (template_context_names names ix') as [nx'|] eqn:nf'; [|discriminate]. cbn in run. injection run as <-.
+ destruct (template_ctx_full_names _ _ hix names nx' nf') as (nx & -> & hnx). cbn.
+ eexists. split; [reflexivity|]. constructor; [|exact hnx].
+ cbn. split; [reflexivity|]. split; [|exact I].
+ rewrite (Forall2_length hnx) (template_ctx_full_arguments _ _ hnx 0).
+ apply template_cov_below_spine_all; [apply template_cov_below_refl|].
+ apply Forall2_app; [now apply template_cov_below_lift_all|apply template_cov_below_refl_all].
+Qed.
+
+Lemma template_abstract_full G D : template_ctx_full G D -> forall t t', template_cov_below t t' ->
+ template_cov_below (template_abstract G t) (template_abstract D t').
+Proof.
+ intros rel. induction rel as [|d e G D [hn [ht hb]] rel IH]; intros t t' h; cbn; [exact h|].
+ apply IH. rewrite hn. destruct (decl_body d) as [b|], (decl_body e) as [b'|]; try contradiction.
+ - apply template_cov_below_letin; assumption.
+ - apply template_cov_below_lambda; assumption.
+Qed.
+
+Lemma template_motive_full ci md id p p' m' :
+ p.(Ast.puinst) = p'.(Ast.puinst) -> Forall2 template_cov_below p.(Ast.pparams) p'.(Ast.pparams) ->
+ p.(Ast.pcontext) = p'.(Ast.pcontext) -> template_cov_below p.(Ast.preturn) p'.(Ast.preturn) ->
+ template_motive ci md id p' = Some m' ->
+ exists m, template_motive ci md id p = Some m /\ template_cov_below m m'.
+Proof.
+ intros eu ep ec er run. unfold template_motive in run |- *.
+ destruct (template_predicate_context ci md id p') as [x'|] eqn:found'; [|discriminate]. cbn in run. injection run as <-.
+ destruct (template_predicate_context_full _ _ _ _ _ _ eu ep ec found') as (x & -> & hx). cbn.
+ eexists. split; [reflexivity|]. now apply template_abstract_full.
+Qed.
+
+Lemma template_motive_application_full ci md id p p' ix ix' c c' r' :
+ p.(Ast.puinst) = p'.(Ast.puinst) -> Forall2 template_cov_below p.(Ast.pparams) p'.(Ast.pparams) ->
+ p.(Ast.pcontext) = p'.(Ast.pcontext) -> template_cov_below p.(Ast.preturn) p'.(Ast.preturn) ->
+ Forall2 template_cov_below ix ix' -> template_cov_below c c' ->
+ template_motive_application ci md id p' ix' c' = Some r' ->
+ exists r, template_motive_application ci md id p ix c = Some r /\ template_cov_below r r'.
+Proof.
+ intros eu ep ec er hix hc run. unfold template_motive_application in run |- *.
+ destruct (template_motive ci md id p') as [m'|] eqn:f'; [|discriminate]. cbn in run. injection run as <-.
+ destruct (template_motive_full _ _ _ _ _ _ eu ep ec er f') as (m & -> & hm). cbn.
+ eexists. split; [reflexivity|].
+ apply template_cov_below_spine_all; [exact hm|]. apply Forall2_app; [exact hix|constructor; [exact hc|constructor]].
+Qed.
+
+Lemma template_branch_application_full ci md id p p' cd k names f' b' :
+ p.(Ast.puinst) = p'.(Ast.puinst) -> Forall2 template_cov_below p.(Ast.pparams) p'.(Ast.pparams) ->
+ p.(Ast.pcontext) = p'.(Ast.pcontext) -> template_cov_below p.(Ast.preturn) p'.(Ast.preturn) ->
+ template_branch_application ci md id p' cd k names = Some (f', b') ->
+ exists f b, template_branch_application ci md id p cd k names = Some (f, b) /\
+   template_ctx_full f f' /\ template_cov_below b b'.
+Proof.
+ intros eu ep ec er run. unfold template_branch_application in run |- *.
+ destruct (template_fields_context _ p'.(Ast.puinst) md cd p'.(Ast.pparams) names) as [f0'|] eqn:ff'; [|discriminate].
+ cbn in run. rewrite eu.
+ destruct (template_fields_context_full _ _ _ _ _ _ _ _ ep ff') as (f0 & -> & hf). cbn.
+ destruct (template_parameter_values md p'.(Ast.puinst) p'.(Ast.pparams)) as [vs'|] eqn:pv'; [|discriminate]. cbn in run.
+ destruct (template_parameter_values_below _ _ _ _ _ ep pv') as (vs & -> & hv). cbn.
+ destruct (template_motive ci md id p') as [m'|] eqn:fm'; [|discriminate]. cbn in run. injection run as <- <-.
+ destruct (template_motive_full _ _ _ _ _ _ eu ep ec er fm') as (m & -> & hm). cbn.
+ do 2 eexists. split; [reflexivity|]. split; [exact hf|].
+ rewrite (Forall2_length hf) (template_ctx_full_arguments _ _ hf 0).
+ apply template_cov_below_spine_all; [now apply template_cov_below_lift|].
+ apply Forall2_app.
+ - apply template_cov_below_map_same. intros x. eapply template_cov_below_subst; [apply template_cov_below_refl|exact hv].
+ - constructor; [|constructor].
+   apply template_cov_below_spine_all; [apply template_cov_below_construct, template_cov_instance_refl|].
+   apply Forall2_app; [now apply template_cov_below_lift_all|apply template_cov_below_refl_all].
+Qed.
+
+Lemma template_ctx_rel_assumptions (R : Ast.term -> Ast.term -> Prop) G D :
+ template_ctx_rel R G D -> template_assumptions G = template_assumptions D.
+Proof.
+ induction 1 as [|d e G D h _ IH]; cbn; [reflexivity|].
+ destruct (decl_body d), (decl_body e); try contradiction; now rewrite IH.
+Qed.
+
+Lemma template_extended_subst_below G D : template_ctx_rel template_cov_below G D -> forall n,
+ Forall2 template_cov_below (template_extended_subst G n) (template_extended_subst D n).
+Proof.
+ induction 1 as [|d e G D h rel IH]; intros n; cbn; [constructor|].
+ destruct (decl_body d) as [b|], (decl_body e) as [b'|]; try contradiction.
+ - constructor; [|apply IH].
+   rewrite (template_ctx_rel_assumptions _ _ _ rel) (Forall2_length (IH n)).
+   eapply template_cov_below_subst; [apply template_cov_below_lift; exact h|apply IH].
+ - constructor; [apply template_cov_below_atom; reflexivity|apply IH].
+Qed.
+
+Lemma template_expand_lets_below G D t t' : template_ctx_rel template_cov_below G D -> template_cov_below t t' ->
+ template_cov_below (template_expand_lets G t) (template_expand_lets D t').
+Proof.
+ intros rel h. unfold template_expand_lets.
+ rewrite (template_ctx_rel_assumptions _ _ _ rel) (Forall2_length rel).
+ eapply template_cov_below_subst; [now apply template_cov_below_lift|apply template_extended_subst_below, rel].
+Qed.
+
+Lemma template_make_projections_full ci p p' c c' names count G D :
+ p.(Ast.puinst) = p'.(Ast.puinst) -> Forall2 template_cov_below p.(Ast.pparams) p'.(Ast.pparams) ->
+ p.(Ast.pcontext) = p'.(Ast.pcontext) -> template_cov_inverted template_cov_below p.(Ast.pinvert) p'.(Ast.pinvert) ->
+ template_cov_case_block ci.(ci_ind) = false -> template_cov_below c c' -> template_ctx_full G D ->
+ Forall2 template_cov_below (template_make_projections ci p c names count G)
+   (template_make_projections ci p' c' names count D).
+Proof.
+ intros eu ep ec ei cb hc rel. induction rel as [|d e G D [hn [ht hb]] rel IH]; cbn; [constructor|].
+ destruct (decl_body d) as [b|], (decl_body e) as [b'|]; try contradiction; [exact IH|].
+ constructor; [|exact IH].
+ apply template_cov_below_case.
+ - apply template_cov_predicate_plain; cbn; try assumption.
+   rewrite ec. apply template_cov_below_lift. eapply template_cov_below_subst; [|exact IH].
+   apply template_expand_lets_below; [exact (template_ctx_full_rel _ _ rel)|exact ht].
+ - exact hc.
+ - constructor; [|constructor]. cbn. split; [reflexivity|]. rewrite (Forall2_length rel).
+   apply template_cov_below_atom; reflexivity.
+Qed.
 End Refl.
 End Prefixes.
 
