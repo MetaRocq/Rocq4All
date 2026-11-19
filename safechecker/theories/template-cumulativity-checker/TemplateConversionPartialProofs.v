@@ -5153,6 +5153,89 @@ Local Ltac wrap_intro w parent :=
   let X := fresh "X" in let typed := fresh "typed" in let rel := fresh "rel" in
   destruct (template_wrap_typed _ w _ X0 wtyped wrel) as [X [typed rel]].
 
+(** An application of a fixpoint below its image. *)
+Lemma template_cov_below_fix_spine w ds idx args :
+ below w (Ast.mkApps (Ast.tFix ds idx) args) ->
+ exists es xs, w = Ast.mkApps (Ast.tFix es idx) xs /\ Forall2 below xs args /\
+   Forall2 (fun d e => d.(TemplateBasicAst.dname) = e.(TemplateBasicAst.dname) /\ d.(TemplateBasicAst.rarg) = e.(TemplateBasicAst.rarg) /\
+     below d.(TemplateBasicAst.dtype) e.(TemplateBasicAst.dtype) /\ below d.(TemplateBasicAst.dbody) e.(TemplateBasicAst.dbody)) es ds.
+Proof.
+ intros rel. destruct args as [|a args]; cbn in rel.
+ - inversion rel; subst; try (cbn in *; discriminate). exists ds0, []. now split; [|split; [constructor|]].
+ - destruct (template_cov_below_app_inv_r (declarations := declarations) universes _ _ _ rel) as (f & xs & -> & head & spine).
+   inversion head; subst; try (cbn in *; discriminate).
+   destruct spine as [[_ spine]|(ind & some & _)]; [|discriminate].
+   exists ds0, xs. split; [|split; assumption].
+   destruct xs; [inversion spine|reflexivity].
+Qed.
+
+(** The telescope binders of a type below another are the same. *)
+Lemma template_cov_telescope_binder k t t' :
+ below t t' -> template_telescope_binder k t = template_telescope_binder k t'.
+Proof.
+ induction t' in k, t |- *; intros rel; inversion rel; subst; cbn; try reflexivity.
+ - destruct k; [reflexivity|]. now apply IHt'2.
+ - now apply IHt'3.
+Qed.
+
+Lemma template_cov_fix_relevance (ds es : TemplateConversion.B.mfixpoint TemplateConversion.T.term) idx :
+ Forall2 (fun d e => d.(TemplateBasicAst.dname) = e.(TemplateBasicAst.dname) /\ d.(TemplateBasicAst.rarg) = e.(TemplateBasicAst.rarg) /\
+   below d.(TemplateBasicAst.dtype) e.(TemplateBasicAst.dtype) /\ below d.(TemplateBasicAst.dbody) e.(TemplateBasicAst.dbody)) ds es ->
+ template_fix_relevance ds idx = template_fix_relevance es idx.
+Proof.
+ intros rel. unfold template_fix_relevance.
+ destruct (template_forall2_nth_error rel idx) as [[-> ->]|(d & e & -> & -> & _ & same & ty & _)]; [reflexivity|].
+ cbn. rewrite same (template_cov_telescope_binder _ _ _ ty). reflexivity.
+Qed.
+
+(** A fixpoint applied to a constructor in its recursive position: every
+    input below it unfolds to an input below the unfolding. *)
+Lemma template_cov_prefix_fix Γ ds idx args X narg fn a Targ
+ (typed : typing Σ Γ (mkApps (tFix ds idx) args) X)
+ (unfolded : unfold_fix ds idx = Some (narg,fn))
+ (selected : nth_error args narg = Some a)
+ (constructor : isConstruct_app a.(aa_arg) = true)
+ (argument : typing Σ Γ a.(aa_arg) Targ) (relevant : is_relevant typing Σ Γ Targ) :
+ template_cov_prefix (declarations := declarations) universes (trans_local Γ)
+   (trans (mkApps (tFix ds idx) args)) (trans (mkApps fn args)).
+Proof.
+ pose proof (relevance := template_typed_fix_relevance wfΣ hInj hNorm typed unfolded selected argument relevant).
+ assert (shape : ∑ ind k inst fields, a.(aa_arg) = tConstruct ind k inst fields).
+ { clear -constructor. destruct a.(aa_arg); cbn in constructor; try discriminate.
+   do 4 eexists. reflexivity. }
+ destruct shape as [ind [k [inst [fields shape]]]].
+ assert (raw_selected : nth_error (map (fun a => trans a.(aa_arg)) args) narg = Some (trans a.(aa_arg))).
+ { now rw nth_error_map selected. }
+ assert (raw_unfold : template_unfold false (map template_erased_definition ds) idx = Some (narg, trans fn)).
+ { now rw trans_unfold_fix unfolded. }
+ rw !trans_mkApps. intros w rel.
+ destruct (template_cov_below_fix_spine _ _ _ _ rel) as (es & xs & -> & spine & defs).
+ destruct (template_cov_unfold (declarations := declarations) universes _ _ _ _ _ _ defs raw_unfold)
+   as (value' & unfolded' & body).
+ destruct (template_forall2_nth_error spine narg) as [[_ none]|(x & y & here & there & below_x)].
+ { rewrite raw_selected in none. discriminate. }
+ rewrite raw_selected in there. injection there as <-.
+ rewrite shape in below_x. cbn [trans] in below_x.
+ destruct (template_cov_below_construct_spine _ _ _ _ _ below_x) as (uw & xs0 & -> & _ & _).
+ exists (Ast.mkApps value' xs). split.
+ - apply template_cov_below_mkApps; [exact body|].
+   destruct (template_cov_head universes value'); [apply template_cov_fields_of_all2|]; exact spine.
+ - intros result next.
+   destruct xs as [|x0 xs]; [destruct narg; discriminate here|].
+   cbn [Ast.mkApps].
+   eapply template_generic_whnf_application with (prefix := []).
+   + apply template_generic_whnf_leaf. exact I.
+   + reflexivity.
+   + eapply template_generic_application_fix with (arg := Ast.mkApps (Ast.tConstruct ind k uw) xs0)
+       (arg' := Ast.mkApps (Ast.tConstruct ind k uw) xs0) (ind := ind) (k := k) (inst := uw) (fields := xs0).
+     * exact unfolded'.
+     * exact here.
+     * rewrite (template_cov_fix_relevance _ _ _ defs). exact relevance.
+     * apply (template_generic_whnf_atomic_spine declarations universes _ (Ast.tConstruct _ _ _) _ I).
+     * apply AstUtils.decompose_app_mkApps. reflexivity.
+     * rewrite -(template_spine_selected_split _ _ _ here). exact next.
+Qed.
+
 Lemma template_partial_constructor_fix Γ ds idx args X narg fn a Targ result
  (typed : typing Σ Γ (mkApps (tFix ds idx) args) X)
  (unfolded : unfold_fix ds idx = Some (narg,fn))
@@ -5293,13 +5376,9 @@ Proof.
   - wrap_intro w parent.
     pose proof (next := template_partial_wrap_continuation Γ w _ _
       (template_head_step_mkApps Γ _ _ outer source_step) ready parent earlier X0 wtyped wrel).
-    pose (value := trans parent.(head_task_end)).
-    change (template_local_call (request_whnf (trans_local Γ)
-      (trans (mkApps (mkApps fn args) outer))) (Some value)) in next.
-    change (template_local_call (request_whnf (trans_local Γ)
-      (trans (mkApps (mkApps (tFix mfix idx) args) outer))) (Some value)).
-    rw -mkApps_app in next.
-    rewrite <- mkApps_app.
+    eapply template_cov_ready_prefix; [|exact next].
+    rewrite <- (mkApps_app fn args outer).
+    rewrite <- (mkApps_app (tFix mfix idx) args outer).
     assert (typed_flat : typing Σ Γ (mkApps (tFix mfix idx) (args ++ outer)) X).
     { rw mkApps_app. exact typed. }
     assert (inside : narg < #|args|) by (apply nth_error_Some; rw e1; discriminate).
@@ -5308,8 +5387,8 @@ Proof.
     assert (constructor : isConstruct_app a.(aa_arg) = true).
     { pose proof e0 as selected_constructor. unfold is_constructor in selected_constructor.
       now rw nth_error_map e1 in selected_constructor. }
-    exact (template_partial_constructor_fix Γ mfix idx (args ++ outer)
-      X narg fn a Targ (Some value) typed_flat e selected constructor t0 i next).
+    exact (template_cov_prefix_fix Γ mfix idx (args ++ outer)
+      X narg fn a Targ typed_flat e selected constructor t0 i).
   - subst narg.
     assert (flattened : mkApps (mkApps (tFix mfix idx) (pre ++ a :: suffix)) outer =
       mkApps (tFix mfix idx) (pre ++ a :: (suffix ++ outer))).
@@ -5320,7 +5399,7 @@ Proof.
     pose (flat_parent := template_head_task_transport wflattened parent).
     destruct (template_partial_head_transport Γ _ _ wflattened parent earlier) as [flat_earlier readback].
     apply readback.
-    destruct (template_wrap_fix_argument_smaller wfΣ hInj hHeads hNorm hComparison w a e eq_refl
+    destruct (template_wrap_fix_argument_smaller wfΣ hInj hHeads hNorm hComparison hUp w a e eq_refl
       (Targ; (t, i)) flat_ready flat_parent) as [inner smaller].
     exact (template_partial_wrap_reducing_fix_argument Γ w mfix idx pre a (suffix ++ outer) fn Targ
       e t i flat_ready flat_parent inner smaller
