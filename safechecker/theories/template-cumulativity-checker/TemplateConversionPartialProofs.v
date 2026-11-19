@@ -5324,6 +5324,93 @@ Proof.
    + exact (quots _ _ (constants.1 c decl declared) ltac:(cbn [trans_constant_body Ast.Env.cst_quot]; rw kind; discriminate)).
 Qed.
 
+(** A constant applied to arguments, below its image. *)
+Lemma template_cov_below_const_app w c u ys :
+ below w (Ast.tApp (Ast.tConst c u) ys) ->
+ exists xs, w = Ast.tApp (Ast.tConst c u) xs /\ Forall2 below xs ys.
+Proof.
+ intros rel.
+ destruct (template_cov_below_app_inv_r (declarations := declarations) universes _ _ _ rel) as (f & xs & -> & head & spine).
+ inversion head; subst; try (cbn in *; discriminate).
+ destruct spine as [[_ spine]|(ind & some & _)]; [|discriminate].
+ now exists xs.
+Qed.
+
+(** A quotient eliminator whose matched node is a [Quot.mk] spine: every
+    input below it contracts to an input below the contraction. *)
+Lemma template_cov_prefix_quot (constants : template_constants_translated Σ declarations) Γ c u decl k args X matched a mk u' decl' mk1 mk2 mk3 fn Targ
+ (declared : declared_constant Σ c decl) (kind : decl.(cst_quot) = Some k)
+ (index : match k with QuotLift => matched = 5 | QuotInd => matched = 4 | _ => False end)
+ (typed : typing Σ Γ (mkApps (tConst c u) args) X)
+ (selected : nth_error args matched = Some a) (function : nth_error args 3 = Some fn)
+ (spine : a.(aa_arg) = mkApps (tConst mk u') [mk1; mk2; mk3])
+ (dmk : declared_constant Σ mk decl') (kmk : decl'.(cst_quot) = Some QuotMk)
+ (argument : typing Σ Γ a.(aa_arg) Targ) (relevant : is_relevant typing Σ Γ Targ) :
+ template_cov_prefix (declarations := declarations) universes (trans_local Γ)
+   (trans (mkApps (tConst c u) args))
+   (Ast.mkApps (trans fn.(aa_arg)) (trans mk3.(aa_arg) :: skipn (S matched) (map (fun a => trans a.(aa_arg)) args))).
+Proof.
+ pose proof (relevance := template_typed_quot_relevance wfΣ hInj hNorm k declared kind index typed selected argument relevant).
+ assert (raw_selected : nth_error (map (fun a => trans a.(aa_arg)) args) matched = Some (trans a.(aa_arg))).
+ { now rw nth_error_map selected. }
+ assert (raw_function : nth_error (map (fun a => trans a.(aa_arg)) args) 3 = Some (trans fn.(aa_arg))).
+ { now rw nth_error_map function. }
+ rw trans_mkApps. intros w rel.
+ destruct args as [|first args]; [destruct matched; discriminate selected|].
+ revert raw_selected raw_function rel.
+ set (ys := map (fun a => trans a.(aa_arg)) (first :: args)).
+ intros raw_selected raw_function rel.
+ change (below w (Ast.tApp (Ast.tConst c u) ys)) in rel.
+ destruct (template_cov_below_const_app _ _ _ _ rel) as (xs & -> & args_rel).
+ destruct (template_forall2_nth_error args_rel matched) as [[_ none]|(x & y & here & there & below_x)].
+ { rewrite raw_selected in none. discriminate. }
+ rewrite raw_selected in there. injection there as <-.
+ destruct (template_forall2_nth_error args_rel 3) as [[_ none]|(fw & fy & fhere & fthere & below_fn)].
+ { rewrite raw_function in none. discriminate. }
+ rewrite raw_function in fthere. injection fthere as <-.
+ rewrite spine trans_mkApps in below_x. cbn [map Ast.mkApps] in below_x.
+ change (trans (tConst mk u')) with (Ast.tConst mk u') in below_x.
+ destruct (template_cov_below_const_app _ _ _ _ below_x) as (zs & -> & zs_rel).
+ pose proof (Forall2_length zs_rel) as len.
+ destruct zs as [|z1 [|z2 [|z3 [|z4 zs]]]]; cbn in len; try discriminate len.
+ destruct (template_forall2_nth_error zs_rel 2) as [[none _]|(z & m & zhere & mthere & below_z)];
+   [discriminate none|].
+ cbn in zhere, mthere. injection zhere as <-. injection mthere as <-.
+ exists (Ast.mkApps fw (z3 :: skipn (S matched) xs)). split.
+ - apply template_cov_below_mkApps_all; [exact below_fn|].
+   constructor; [exact below_z|]. now apply Forall2_skipn.
+ - intros result next.
+   assert (nonempty : xs <> []) by (intros ->; destruct matched; discriminate here).
+   destruct xs as [|x0 xs]; [contradiction|].
+   eapply template_generic_whnf_application with (prefix := []).
+   + eapply template_generic_whnf_axiom with (cb := trans_constant_body decl).
+     * exact (constants.1 c decl declared).
+     * change (option_map trans decl.(cst_body) = None).
+       now rw (PCUICNormalComplete.quot_constant_body wfΣ declared kind).
+   + reflexivity.
+   + eapply template_generic_application_quot with (cb := trans_constant_body decl)
+       (arg := Ast.tApp (Ast.tConst mk u') [z1; z2; z3]) (arg' := Ast.tApp (Ast.tConst mk u') [z1; z2; z3])
+       (m3 := z3) (fn := fw).
+     * exact (constants.1 c decl declared).
+     * unfold template_quot_matched. cbn. rw kind. exact index.
+     * exact here.
+     * exact relevance.
+     * eapply template_generic_whnf_application with (prefix := []).
+       -- eapply template_generic_whnf_axiom with (cb := trans_constant_body decl').
+          ++ exact (constants.1 mk decl' dmk).
+          ++ change (option_map trans decl'.(cst_body) = None).
+             now rw (PCUICNormalComplete.quot_constant_body wfΣ dmk kmk).
+       -- reflexivity.
+       -- apply (template_generic_application_constant_plain declarations universes) with (cb := trans_constant_body decl').
+          ++ exact (constants.1 mk decl' dmk).
+          ++ cbn [trans_constant_body Ast.Env.cst_quot]. rw kmk. exact I.
+     * unfold TemplatePartial.p_quot_mk_spine. cbn [AstUtils.decompose_app].
+       rw (constants.1 mk decl' dmk). cbn [trans_constant_body Ast.Env.cst_quot]. rw kmk. reflexivity.
+     * exact fhere.
+     * exact next.
+     * exact (quots _ _ (constants.1 c decl declared) ltac:(cbn [trans_constant_body Ast.Env.cst_quot]; rw kind; discriminate)).
+Qed.
+
 Theorem template_partial_head_step j (cert : C.certified_derivation Σ j) :
   template_partial_step_statement j cert.
 Proof.
@@ -5413,13 +5500,10 @@ Proof.
         (tApp ?na ?sA ?sB ?A ?B (aa_arg ?n4') (aa_arg ?mk3))) =>
       pose proof (next := template_partial_wrap_continuation Γ w _ _
         (template_head_step_mkApps Γ _ _ outer source_step) ready parent earlier X0 wtyped wrel);
-      pose (value := trans parent.(head_task_end));
-      change (template_local_call (request_whnf (trans_local Γ)
-        (trans (mkApps n4.(aa_arg) (mk_app_annot na sA sB A B mk3.(aa_arg) :: outer)))) (Some value)) in next;
-      rw trans_mkApps in next; cbn [map aa_arg] in next;
-      change (template_local_call (request_whnf (trans_local Γ)
-        (trans (mkApps (mkApps (tConst c u) [n1; n2; n3; n4; n5; n6]) outer))) (Some value));
-      rewrite <- mkApps_app;
+      eapply template_cov_ready_prefix; [|exact next];
+      rewrite <- (mkApps_app (tConst c u) [n1; n2; n3; n4; n5; n6] outer);
+      change (trans (mkApps (tApp na sA sB A B (aa_arg n4') (aa_arg mk3)) outer)) with
+        (trans (mkApps n4.(aa_arg) (mk_app_annot na sA sB A B mk3.(aa_arg) :: outer)));
       assert (typed_flat : typing Σ Γ (mkApps (tConst c u) ([n1; n2; n3; n4; n5; n6] ++ outer)) X)
         by (rw mkApps_app; exact typed);
       lazymatch goal with
@@ -5427,10 +5511,9 @@ Proof.
         dmk : declared_constant _ ?mk ?decl', kmk : cst_quot ?decl' = Some QuotMk,
         d : declared_constant _ c ?decl, kd : cst_quot ?decl = Some QuotLift,
         targ : typing _ _ (aa_arg n6) ?Tq, rel : is_relevant _ _ _ ?Tq |- _ =>
-        refine (template_partial_constructor_quot (template_constants_of_translation wfΣ translated) Γ c u decl QuotLift ([n1; n2; n3; n4; n5; n6] ++ outer)
-          X 5 n6 mk3 n4 Tq (Some value) d kd eq_refl typed_flat eq_refl eq_refl _ _ targ rel next);
-        rw spine; [exact (template_partial_quot_mk_stop (template_constants_of_translation wfΣ translated) Γ mk u' decl' [mk1; mk2; mk3'] dmk kmk)
-                  |exact (template_quot_mk_spine_some (template_constants_of_translation wfΣ translated) mk u' decl' mk1 mk2 mk3' dmk kmk)]
+        pose proof (template_cov_prefix_quot (template_constants_of_translation wfΣ translated) Γ c u decl QuotLift ([n1; n2; n3; n4; n5; n6] ++ outer)
+          X 5 n6 mk u' decl' mk1 mk2 mk3' n4 Tq d kd eq_refl typed_flat eq_refl eq_refl spine dmk kmk targ rel) as prefix;
+        rw !trans_mkApps in prefix |- *; cbn [map aa_arg app skipn] in prefix |- *; exact prefix
       end
     end.
   - lazymatch goal with
@@ -5445,7 +5528,7 @@ Proof.
       pose (flat_parent := template_head_task_transport wflattened parent);
       destruct (template_partial_head_transport Γ _ _ wflattened parent earlier) as [flat_earlier readback];
       apply readback;
-      destruct (template_wrap_quot_argument_smaller wfΣ hInj hHeads hNorm hComparison (pre := [n1; n2; n3; n4; n5]) (suffix := outer) w n6 d kd eq_refl
+      destruct (template_wrap_quot_argument_smaller wfΣ hInj hHeads hNorm hComparison hUp (pre := [n1; n2; n3; n4; n5]) (suffix := outer) w n6 d kd eq_refl
         (Tq; (targ, rel)) flat_ready flat_parent) as [inner smaller];
       exact (template_partial_wrap_reducing_quot_argument (template_constants_of_translation wfΣ translated) Γ w c u decl QuotLift [n1; n2; n3; n4; n5] n6 outer Tq
         d kd eq_refl targ rel
@@ -5460,13 +5543,10 @@ Proof.
         (tApp ?na ?sA ?sB ?A ?B (aa_arg ?n4') (aa_arg ?mk3))) =>
       pose proof (next := template_partial_wrap_continuation Γ w _ _
         (template_head_step_mkApps Γ _ _ outer source_step) ready parent earlier X0 wtyped wrel);
-      pose (value := trans parent.(head_task_end));
-      change (template_local_call (request_whnf (trans_local Γ)
-        (trans (mkApps n4.(aa_arg) (mk_app_annot na sA sB A B mk3.(aa_arg) :: outer)))) (Some value)) in next;
-      rw trans_mkApps in next; cbn [map aa_arg] in next;
-      change (template_local_call (request_whnf (trans_local Γ)
-        (trans (mkApps (mkApps (tConst c u) [n1; n2; n3; n4; n5]) outer))) (Some value));
-      rewrite <- mkApps_app;
+      eapply template_cov_ready_prefix; [|exact next];
+      rewrite <- (mkApps_app (tConst c u) [n1; n2; n3; n4; n5] outer);
+      change (trans (mkApps (tApp na sA sB A B (aa_arg n4') (aa_arg mk3)) outer)) with
+        (trans (mkApps n4.(aa_arg) (mk_app_annot na sA sB A B mk3.(aa_arg) :: outer)));
       assert (typed_flat : typing Σ Γ (mkApps (tConst c u) ([n1; n2; n3; n4; n5] ++ outer)) X)
         by (rw mkApps_app; exact typed);
       lazymatch goal with
@@ -5474,10 +5554,9 @@ Proof.
         dmk : declared_constant _ ?mk ?decl', kmk : cst_quot ?decl' = Some QuotMk,
         d : declared_constant _ c ?decl, kd : cst_quot ?decl = Some QuotInd,
         targ : typing _ _ (aa_arg n5) ?Tq, rel : is_relevant _ _ _ ?Tq |- _ =>
-        refine (template_partial_constructor_quot (template_constants_of_translation wfΣ translated) Γ c u decl QuotInd ([n1; n2; n3; n4; n5] ++ outer)
-          X 4 n5 mk3 n4 Tq (Some value) d kd eq_refl typed_flat eq_refl eq_refl _ _ targ rel next);
-        rw spine; [exact (template_partial_quot_mk_stop (template_constants_of_translation wfΣ translated) Γ mk u' decl' [mk1; mk2; mk3'] dmk kmk)
-                  |exact (template_quot_mk_spine_some (template_constants_of_translation wfΣ translated) mk u' decl' mk1 mk2 mk3' dmk kmk)]
+        pose proof (template_cov_prefix_quot (template_constants_of_translation wfΣ translated) Γ c u decl QuotInd ([n1; n2; n3; n4; n5] ++ outer)
+          X 4 n5 mk u' decl' mk1 mk2 mk3' n4 Tq d kd eq_refl typed_flat eq_refl eq_refl spine dmk kmk targ rel) as prefix;
+        rw !trans_mkApps in prefix |- *; cbn [map aa_arg app skipn] in prefix |- *; exact prefix
       end
     end.
   - lazymatch goal with
@@ -5492,7 +5571,7 @@ Proof.
       pose (flat_parent := template_head_task_transport wflattened parent);
       destruct (template_partial_head_transport Γ _ _ wflattened parent earlier) as [flat_earlier readback];
       apply readback;
-      destruct (template_wrap_quot_argument_smaller wfΣ hInj hHeads hNorm hComparison (pre := [n1; n2; n3; n4]) (suffix := outer) w n5 d kd eq_refl
+      destruct (template_wrap_quot_argument_smaller wfΣ hInj hHeads hNorm hComparison hUp (pre := [n1; n2; n3; n4]) (suffix := outer) w n5 d kd eq_refl
         (Tq; (targ, rel)) flat_ready flat_parent) as [inner smaller];
       exact (template_partial_wrap_reducing_quot_argument (template_constants_of_translation wfΣ translated) Γ w c u decl QuotInd [n1; n2; n3; n4] n5 outer Tq
         d kd eq_refl targ rel
