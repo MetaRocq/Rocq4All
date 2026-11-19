@@ -4145,6 +4145,99 @@ Proof.
    apply template_cov_below_refl, template_universes_masked_refl.
 Qed.
 
+Ltac singleton_path lookup metadata d rawid eiw hmotw hbrw guard_w :=
+ apply template_generic_whnf_case;
+ unfold TemplatePartial.p_case_step;
+ cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind];
+ rw lookup (template_translated_relevance _ _ _ _ _ _ metadata) d.(PCUICDeepNormal.ic_relevance)
+   (template_translated_inductive_constructors _ _ _ _ _ _ metadata)
+   d.(PCUICDeepNormal.ic_one_constructor) (TemplateConversionAgreements.TemplateConversionSingleton.template_singleton_permission d rawid metadata);
+ rewrite -eiw;
+ cbn [map TemplatePartial.action_bind TemplatePartial.lift_option orec_bind];
+ rewrite hmotw;
+ cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind];
+ rewrite hbrw;
+ cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind];
+ eapply template_generic_bind; [apply template_generic_compare; exact guard_w|];
+ rw TemplateConversionAgreements.TemplateConversionSingleton.template_constructor_proof_fields.
+
+(** The irrelevant singleton guard of an input below the translation of a
+    match (note 201.41): the block is irrelevant, so the input's predicate
+    is related by the congruence and the guard runs on operands below the
+    translated ones, with a fields context related to the translated one. *)
+Lemma template_cov_singleton_ready Γ ci p c brs T
+ (d : PCUICDeepNormal.irrelevant_case_data Σ Γ ci p c brs)
+ (typed : typing Σ Γ (tCase ci p c brs) T) guard e
+ (compared : forall Γ' wA wB, template_ctx_below Γ' (trans_local (PCUICDeepNormal.ic_context d)) ->
+   below wA (trans (PCUICDeepNormal.ic_left d)) -> below wB (trans (PCUICDeepNormal.ic_right d)) ->
+   template_local_call (request_compare Γ' (Ast.tSort Sort.type0) (Sort.super Sort.type0) wA wB) (Some guard))
+ (continued : constructor_fields_are_proofs d.(PCUICDeepNormal.ic_cdecl) && guard = true ->
+   template_cov_ready (trans_local Γ) (trans (PCUICDeepNormal.ic_reduct d)) e) :
+ template_cov_ready (trans_local Γ) (trans (tCase ci p c brs))
+   (if constructor_fields_are_proofs d.(PCUICDeepNormal.ic_cdecl) && guard then e else trans (tCase ci p c brs)).
+Proof.
+ intros w rel.
+ destruct (template_declared_inductive wfΣ translated d.(PCUICDeepNormal.ic_declared))
+   as [rawmd [rawid [[block metadata] lookup]]].
+ pose proof (raw_branches := f_equal (map template_erased_branch) d.(PCUICDeepNormal.ic_one_branch)).
+ assert (plain : template_cov_case_block declarations universes ci.(ci_ind) = false).
+ { unfold template_cov_case_block. rewrite lookup (template_translated_relevance _ _ _ _ _ _ metadata)
+     d.(PCUICDeepNormal.ic_relevance). apply andb_false_r. }
+ change (trans (tCase ci p c brs)) with
+   (Ast.tCase ci (template_erased_predicate p) (trans c) (map template_erased_branch brs)) in rel |- *.
+ inversion rel as [| | | | | | | | ci0 pw pt cw ct brsw brst hp hc hb | | | | | ha]; subst; [|discriminate].
+ inversion hp as [pw0 pt0 cb|pw0 pt0 _ hu hpp hi hctx hret]; subst; [congruence|].
+ cbn [template_erased_predicate Ast.pinvert Ast.pparams Ast.puinst Ast.pcontext Ast.preturn] in *.
+ inversion hi as [ixw ixt hix eiw eit|]; subst.
+ rewrite raw_branches in hb.
+ inversion hb as [|brw brt brsw' brst' [ebr hbr] hnil]; subst.
+ inversion hnil; subst.
+ cbn [template_erased_branch Ast.bcontext Ast.bbody] in ebr.
+ cbn [template_erased_branch Ast.bcontext Ast.bbody] in hbr.
+ pose proof (hmot := TemplateConversionAgreements.TemplateConversionSingleton.template_singleton_motive_application wfΣ d typed block metadata).
+ pose proof (hbt := TemplateConversionAgreements.TemplateConversionSingleton.template_singleton_branch_application wfΣ d typed block metadata).
+ rewrite -ebr in hbt.
+ destruct (template_motive_application_full declarations universes template_universes_masked_refl _ _ _ pw (template_erased_predicate p)
+   ixw _ cw (trans c) _ hu hpp hctx hret hix hc hmot) as (rw & hmotw & hrw).
+ destruct (template_branch_application_full declarations universes template_universes_masked_refl _ _ _ pw (template_erased_predicate p)
+   _ _ _ _ _ hu hpp hctx hret hbt) as (fw & bw & hbrw & hfw & hbw).
+ assert (guard_w : template_local_call (request_compare (fw ++ trans_local Γ) (Ast.tSort Sort.type0)
+   (Sort.super Sort.type0) (Ast.lift #|fw| 0 rw) bw) (Some guard)).
+ { apply compared; [|clear -hrw hfw|exact hbw].
+   - rewrite (TemplateConversionAgreements.TemplateConversionSingleton.template_singleton_context_trans d). apply Forall2_app; [exact hfw|apply template_ctx_below_refl].
+   - rewrite (Forall2_length hfw) trans_local_length.
+     pose proof (h := template_cov_below_lift _ _ _ _ hrw #|fw| 0).
+     lazymatch type of hfw with template_ctx_full _ _ _ (trans_local ?X) =>
+       rewrite (Forall2_length hfw) trans_local_length in h |- *;
+       lazymatch type of h with below _ (Ast.lift _ _ (trans ?R)) =>
+         rewrite -(TemplateConversionFoundations.TemplateConversionTranslation.trans_lift R) in h end end.
+     exact h. }
+ destruct (constructor_fields_are_proofs d.(PCUICDeepNormal.ic_cdecl) && guard) eqn:answer.
+ - destruct (TemplateConversionAgreements.TemplateConversionSingleton.template_singleton_reduct_trans d) as [values [computed reduct]].
+   destruct (template_ctx_rel_values _ _ (template_cov_below_subst0 declarations universes) _ _ _ _ _
+     (template_ctx_full_rel _ _ _ _ hfw)
+     (Forall2_rev _ _ _ _ _ (template_make_projections_full declarations universes ci pw (template_erased_predicate p) cw (trans c) _ _ _ _
+       hu hpp hctx hi plain hc hfw))
+     computed) as (vw & hvw & hvrel).
+   assert (hred : below (Ast.subst0 vw (Ast.bbody brw)) (trans (PCUICDeepNormal.ic_reduct d))).
+   { rewrite -reduct. apply template_cov_below_subst0; [exact hbr|exact hvrel]. }
+   destruct (continued eq_refl _ hred) as (r & hr & hre).
+   destruct (TemplateSyntaxEquality.eqb_template_term (Ast.subst0 vw (Ast.bbody brw)) (Ast.tCase ci pw cw [brw])) eqn:same.
+   + change (eqb (Ast.subst0 vw (Ast.bbody brw)) (Ast.tCase ci pw cw [brw]) = true) in same.
+     apply ReflectEq.eqb_eq in same. exists r. split; [rewrite -same; exact hr|exact hre].
+   + exists r. split; [|exact hre].
+     singleton_path lookup metadata d rawid eiw hmotw hbrw guard_w.
+     rw answer.
+     unfold TemplatePartial.p_singleton_finish.
+     cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
+     rewrite (Forall2_length hfw) hvw.
+     cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
+     rewrite same. apply template_generic_head. exact hr.
+ - exists (Ast.tCase ci pw cw [brw]). split; [|exact rel].
+   singleton_path lookup metadata d rawid eiw hmotw hbrw guard_w.
+   rw answer. template_local_constructor.
+Qed.
+
 (** An evaluation context of Template terms around an input below [v]: the
     input splits into a part below [c] and a context, and plugging in a
     result below [c'] gives a term below [v'] with the same head. *)
@@ -5707,16 +5800,16 @@ Proof.
         (task_head Γ _ parent)).
       { left. change (csize cert1 + csize cert2 < template_head_task_size parent).
         change (S (csize cert1 + csize cert2 + csize cert3) < template_head_task_size parent) in bounded. lia. }
-      replace (Some (trans parent.(head_task_end))) with
+      replace (trans parent.(head_task_end)) with
         (if constructor_fields_are_proofs d.(C.ic_cdecl) && true
-         then Some (trans parent.(head_task_end)) else Some (trans (tCase ci p c brs)))
+         then trans parent.(head_task_end) else trans (tCase ci p c brs))
         by (rw (normal_case_guard_fields _ _ _ _ e); reflexivity).
-      apply (template_partial_certified_singleton wfΣ translated Γ ci p c brs d true
-        (trans parent.(head_task_end))).
-      * pose proof (compared := earlier _ guard_lower).
-        change (template_local_call (request_compare (trans_local (C.ic_context d))
-          (Ast.tSort Sort.type0) (Sort.super Sort.type0)
-          (trans (C.ic_left d)) (trans (C.ic_right d))) (Some (normal_form_eqb Σ nl nr))) in compared.
+      apply (template_cov_singleton_ready Γ ci p c brs _ (PCUICCertifiedHeadComputation.computational_case_data wfΣ Γ ci p c brs d)
+        d.(C.ic_case_typing) true).
+      * intros Γ' wA wB hΓ hA hB.
+        pose proof (compared := earlier _ guard_lower Γ' wA wB hΓ hA hB).
+        change (template_local_call (request_compare Γ'
+          (Ast.tSort Sort.type0) (Sort.super Sort.type0) wA wB) (Some (normal_form_eqb Σ nl nr))) in compared.
         now rw (normal_case_guard_comparison _ _ _ _ e) in compared.
       * intro accepted. exact (template_partial_wrap_continuation Γ w _ _ source_step ready parent earlier X0 wtyped wrel).
     + exact (template_partial_wrap_atom_step_spine Γ w _ _ source_step (a :: outer) eq_refl
