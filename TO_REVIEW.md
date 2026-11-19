@@ -25359,3 +25359,121 @@ ruled):
 State when stopping: only TO_REVIEW.md edited (ruling mark on 201.31 and this
 note). The working tree still holds the uncommitted edits of
 `/tmp/claude-1004/r109/start.patch`; no build was run.
+
+### 201.33 Option (a) of 201.32: the stuck match comparison at a masked block (decided, to review)
+
+Design check of the ruling on 201.32 (option a), done on paper before any Rocq
+edit of the three comparisons. No stop condition is met.
+
+1. The three comparisons. Old text (all three): the stuck match comparison
+   starts with the unmasked test
+   `and_then (pure (universes.(template_instance_compare) p.(puinst) p'.(puinst)))`
+   then compares the parameters (`telescope` over the inductive telescope in
+   `TemplateConversionTwoContexts.v` `case_step`, about line 145, and in
+   `TemplateConversionSplitValues.v` `template_split_case_operation`, line 57;
+   `all_conv Γ pparams` and `all_conv Γ indices` in
+   `UntypedConversion.v` `case_step`, line 220), then the scrutinees (at the
+   `tInd` nodes, or `typed`/`conv`), then the returns and the branches.
+   New text: `case_step` first reads `template_instance_mask universes ci.(ci_ind)`.
+   With no mask, the old text is kept unchanged. With a mask, it skips the
+   `puinst` test and the parameter and index comparisons, compares the
+   scrutinees with the inferring comparison (`typed Γ Δ c c'` in the two
+   context and split checkers, `conv Γ c c'` in the untyped one), checks the
+   context relevances, compares the returns in the predicate contexts each side
+   builds from its own predicate (`types (predctx ++ Γ) (predctx' ++ Δ)`), and
+   compares the branches each in the fields built from its own predicate.
+   Deviation to review: the untyped checker has one context per comparison.
+   There it keeps comparing the right return and right branch bodies in the
+   LEFT predicate and branch contexts, as it does today. Its proof moves the
+   right side there with the covariant context moves the PCUIC safe checker
+   already uses for the same rule (`try_compare_origin_cases_var`,
+   `PCUICSafeConversionView.v:16495`: `case_cov_predicate_ctx_moves`,
+   `case_cov_branch_ctx_moves`, `branch_body_moved_cov`,
+   `case_cov_raised_conversion`). The untyped checker reads a context only for
+   relevances and let bodies, and the two contexts have equal relevances and
+   convertible bodies once the nodes agree (`case_nodes_agree`).
+
+2. Restated PCUIC side lemmas. Old hypothesis:
+   `cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst)`.
+   New: the same hypothesis under `ind_cov ci.(ci_ind) md id = None`, while
+   at a covariant block (`ind_cov .. = Some v`) the lemmas take the agreement
+   of the nodes (`nodes_over` both ways) instead, which `case_nodes_agree`
+   derives from the converted scrutinees. Lemmas:
+   `UntypedCaseAssembly.v` `accepted_all2` (95), `branch_types_conv` (220),
+   `branches_sound` (267); `UntypedCaseCompleteness.v` `branch_types_chain`
+   (531), `branches_walk` (577), `case_heads_complete_plain` (776);
+   `TemplateConversionSplitValues.v` `template_split_case_irrelevant_scrutinees`
+   (141), `template_split_retained_case_scrutinees` (191),
+   `template_split_case_instances_of_agreement` (266, now under the no mask
+   case only); `TemplateConversionSplitTypes.v` section `Branches` (458),
+   `template_split_case_right_parameters` (1516),
+   `template_split_case_right_scrutinee` (1534). Lines 1369 and 3426 of
+   SplitTypes compare the instances of two `tInd` nodes, not of matches, and
+   do not change.
+
+3. The counterexamples.
+   - 201.32 item 5 (`M_1`, `M_2`): `I` is covariant, so it has a mask. The
+     scrutinees translate to the same `T.tRel 0` and are accepted; the returns
+     are `trans` of the same `tInd I [0] []` in two predicate contexts with no
+     variables but the bound scrutinee; the branches are both `T.tRel 0`. The
+     new comparison answers true, as `conv_upI_case` requires.
+   - 201.31 stuck case: handled by item 2 of 201.32 (`case_masked_eq` of the
+     PCUIC endpoint against the Template answer), and two such answers are
+     then compared by the new comparison, which ignores the `puinst` and
+     `pinvert` on which they differ.
+   - 201.31 iota case: handled by item 1 of 201.32 (`template_masked_leq`
+     accepts `[0]` against `[1]` at `[Covariant]`).
+
+4. Soundness: an accepted pair is convertible. The inputs are typed in one
+   context after the moves of the two context design. The scrutinees convert
+   at the left scrutinee's type `tInd ci puinst (pparams ++ pindices)`
+   (inferring comparison). `case_cov_comparison_sound`
+   (`pcuic/theories/Conversion/PCUICCaseCovSound.v:711`, needs only
+   `ind_cov = Some v`) then gives the conversion of the two matches from: the
+   returns compared under `normal_ctx_transport` both ways (what the return
+   comparison in own contexts provides, through `pred_ctx_ids_cov`), and the
+   branches under `nodes_over` both ways (what the branch comparison in own
+   contexts provides). The node agreement, the index conversion and the
+   instance comparison at the variance come out of `case_nodes_agree` on the
+   converted scrutinees, so nothing skipped is lost. The same lemma is used by
+   the PCUIC normal comparison (`PCUICNormalSoundVariance.v:329`,
+   `ComputationalNormalComparison.v:2671`, `NormalComparisonSteps.v:3987`),
+   and the PCUIC normal forms already skip instance, parameters and contexts
+   at `cv` blocks (`nf_eqb_gen`, `PCUICNormalForms.v:424`).
+   Completeness: two convertible stuck matches at a covariant block have
+   convertible scrutinees, returns convertible over the transported contexts
+   and branches convertible over the agreeing nodes (the converse direction
+   of the same lemmas, as in `try_compare_origin_cases_var`); the skipped
+   tests were the only ones the 201.32 pair fails.
+
+5. Search for a further counterexample of the same family (stuck matches,
+   coerced scrutinees, type positions, the `task_types` clause). None found:
+   - coerced against uncoerced scrutinee at different `puinst`: the
+     scrutinees are compared by the inferring comparison and `trans` erases
+     `tUpI`, so only their bodies matter; the returns and branches are
+     compared over their own predicates.
+   - parameters or indices not convertible while the scrutinees convert:
+     impossible on typed input, `case_nodes_agree` relates them.
+   - Invariant or Irrelevant positions of a covariant block: the skipped test
+     was implied (Invariant) or vacuous (Irrelevant).
+   - type positions (a match returning a sort, the `task_types` clause): the
+     expected answer is `normal_form_eqb` of PCUIC normal forms, whose `nfCase`
+     clause at a `cv` block compares exactly motive, branches, scrutinee and
+     test types (same shape as option a).
+   - projections and primitive records: they store no instance.
+   - the `tInd`/`tConstruct` head comparisons (`TemplateConversionTwoContexts.v:186, 221`,
+     `UntypedConversion.v:271`) keep the masked equality: `conv_Ind` and
+     `conv_up_Ind` require equality outside Irrelevant positions, so they are
+     not of this family.
+
+6. Hypotheses: the cov moves take `wfΣ`, the injectivity statements and
+   `UpInjectivity`, all already in the contexts of the files concerned
+   (`hUp` is a section variable of the untyped soundness and completeness
+   files and of the split files). No root gains a hypothesis and no root
+   statement changes text.
+
+Roots affected (meaning, not text): `isconv_template_split_total`
+(`TemplateConversionSplitTotality.v:1207`), `isconv_template_iff`,
+`untyped_sound`, `untyped_reference_checker_sound`, `untyped_checker_sound`,
+`untyped_reference_complete` (twice), `untyped_complete`, and through the
+kernel checkers `check_template_kernel_environment_sound/complete`.
