@@ -25891,7 +25891,8 @@ Status: not implemented. Commits 0c5e9530d (covariant mask, iota at it) and
 constructor test is in the working tree, unbuilt, with the earlier unbuilt
 edits.
 
-### 201.37 The frames of note 201.36: the Template continuation of a match or a fixpoint is the translation of a typed term that is not on the PCUIC certificate, so the progress induction has no hypothesis for it (open)
+### 201.37 The frames of note 201.36: the Template continuation of a match or a fixpoint is the translation of a typed term that is not on the PCUIC certificate, so the progress induction has no hypothesis for it (open) (RULED 2026-11-19: option A)
+Ruling (user, 2026-11-19): "go with (A)"
 
 Found while carrying out 201.36 (task 1 of the coordinator's plan). Done and
 built: `template_generic_prefix_up_to R`, its lemmas for a reflexive or
@@ -25951,3 +25952,184 @@ the continuation then needs a head certificate of `s'` with a measure below
 
 Status: tasks 2 to 5 of the plan depend on the restated `task_head` and are
 not started; the build still stops at `template_partial_reducing_case`.
+
+### 201.38 Step 0 of the ruling on 201.37: option A, the invariance of the comparison at the irrelevant singleton guard, and the restated progress statement (decided, to review)
+
+Paper check of the ruling on 201.37 (option A), done before any Rocq edit.
+Result: the open point of 201.37 holds once the comparison's syntactic
+shortcut and its constructor parameters are handled (items 3 and 4 below);
+no root is weakened, no typing or conversion rule changes, and no assumption
+beyond UpInjectivity is used. One deviation from the wording of the ruling
+must be reviewed (item 1).
+
+1. What graph induction can prove. `graph_strong_ind`
+(`TemplateConversionBackend.v:45`) and the model field
+`template_local_call_ind` (`TemplateConversionVerdicts.v:194`) take as
+hypothesis a call that already RETURNS (`graph f a v`) and conclude a
+property of its value; `template_whnf_invariant_holds` (`PartialProofs`,
+line 846) uses them for a partial-correctness invariant. Progress asserts
+that a value EXISTS, that is termination of the Template evaluator, and no
+Template-side measure exists (it is the normalization of the evaluated term,
+which only `hNorm` provides, through the PCUIC certificate). So option A is
+carried out as follows: the outer induction stays on the PCUIC certificate
+(`template_task_lt`), and the Template INPUT is generalised from `trans t` to
+any `w` related to `trans t` by the oriented relation of option A. The
+Template evaluator then follows the certificate step by step up to the
+relation: at a step where PCUIC pushes a coercion into a constructor
+(`dn_upI_construct`), the Template term keeps the constructor at the lower
+source instance, which the relation allows. Graph induction is used only
+for the partial-correctness lemmas of item 3 (relatedness of inferred
+types). This is the reading of "induction on the Template evaluation graph"
+that can prove an existence statement; it should be confirmed.
+
+2. The oriented relation `template_cov_below w v` (w evaluated, v the
+translation). A congruence at every node, `pinvert` related `Some` to
+`Some` and `None` to `None`, except:
+   - a constructor of a block with a covariance mask, alone or applied: the
+     instances satisfy `template_masked_leq ind u_w u_v` at the cov mask, the
+     first `ind_npars` arguments are unrelated, the fields are related;
+   - a match on such a block: `template_masked_leq ind puinst_v puinst_w`
+     (the match's instance of `w` is ABOVE), `pparams` and `pinvert`
+     unrelated (but both `Some` or both `None`), return, contexts, scrutinee
+     and branches related.
+   It implies `cov_masked_eq` (same erasure), and it is transitive.
+
+3. The open point: every place where the Template evaluator or the
+two-context comparison reads what the relation changes, on `w` related to
+the translation of a typed term (left and right operands related
+independently, so one side may be lowered and the other not):
+   (a) iota (`p_case_step`, relevant path): `u_w <= u_v <= puinst_v <=
+       puinst_w` at the cov mask (typing of the translated term gives the
+       middle inequality, 201.31), so `w` reduces exactly when `v` does.
+   (b) the constructor test `template_ctor_compare`: `Some true` at a cov
+       block (20004ce40). Invariant.
+   (c) the stuck match `puinst` test: invariant only after the 201.33 skip
+       at cov blocks (puinst, params and indices skipped, scrutinees by
+       `typed`), which is part of the plan. Non-cov blocks: the relation is
+       the identity there.
+   (d) `arguments` at a constructor head: the head types are inferred on
+       each side, at the side's own instance. Only head shapes,
+       relevances and the SProp test are read from the domains. The fields
+       of a cov block (`cov_field_ok`, `PCUICCumulativitySpec.v`) are
+       sorts, sort parameters, arities into sorts, own occurrences, or
+       `first_order` types whose instances are closed: changing the
+       constructor instance changes only sort levels and the instance of
+       the own block, which is never an eta record (`ind_cov_movable`
+       excludes `eta_record`). So `record_step` (the only reader of a
+       domain's instance) is never entered at a cov domain, and a sort
+       `Type@{l}` is never SProp. Invariant.
+   (e) `typed`: used at the 201.33 scrutinees and at `pparams` when
+       `pinvert = None`. The evaluator never builds `pinvert := None`
+       (`trans` sets `Some`, PCUICToTemplate.v:52; substitution maps it;
+       `template_make_projections` copies `p.(pinvert)`), so the `pparams`
+       path is never reached from a translation. A stuck scrutinee is not a
+       constructor (a constructor scrutinee reduces by (a)); the inferred
+       type of a related non-constructor term is related (the instance of a
+       constructor reaches a `tInd` only by inferring that constructor),
+       so `types` sees related operands and the induction hypothesis
+       applies. Invariant, by the generalised `task_types` clause.
+   (f) the irrelevant singleton guard itself: `fields_are_proofs` reads the
+       constructor declaration only; `p_singleton_finish` tests
+       `eqb_template_term reduct t`, which holds iff the branch body is
+       the field variable, a structural property preserved both ways.
+       The guard `p_compare_types compare branchΓ (lift result) branchType`
+       is built from `w`'s predicate and is related, operand by operand, to
+       the guard built from the translation, which is `trans` of
+       `C.ic_left d`, `C.ic_right d` (`normal_case_guard_comparison`). So
+       the generalised `task_types` clause (item 5) gives its value.
+   (g) NOT invariant as written: the positive shortcut
+       `template_partial_shortcut` (`TemplateConversionPartial.v:45`)
+       compares constructor instances, constructor parameters and whole
+       matches with `eqb`. Example with `Eq@{l} (A : Type@{l}) (x : A) :
+       A -> SProp`: the guard operands carry an index `box@{0} X` on one
+       side (from `pinvert` after the fixpoint substitution of 201.37)
+       and `box@{0} X` on the other (from `pparams`), while the
+       translation carries `box@{1} X` and `box@{2} X` (the two PCUIC
+       pushes of `tUpI Box [0] [1]` and `tUpI Box [0] [2]`). The shortcut
+       accepts the Template pair and rejects the translated pair. The
+       other direction (accepted on the translation, rejected on `w`) is
+       harmless: the comparison falls through to the full comparison,
+       which the normalization certificates of the `task_types` clause
+       cover. The harmful direction needs a new lemma, provable from the
+       existing soundness of the cov rules (`conv_Construct_irr`,
+       `case_cov_comparison_sound`) and `template_partial_shortcut_sound`:
+       (L1) if `template_partial_shortcut w1 w2 = true`, `w1` below `trans
+       A`, `w2` below `trans B`, and `A`, `B` are typed at a common type,
+       then `normal_form_eqb` of their normal forms is `true`. No new
+       assumption.
+   (h) NOT invariant as written: `arguments` compares ALL arguments of a
+       constructor application, parameters included, while the relation
+       (and `conv_Construct_irr`, 201.35) leaves the parameters of a cov
+       block free (`tUpI Box2 [0] [1] [Type@{1}] (box2@{0} Type@{0} x)`
+       for `box2 : forall (A : Type@{l}), A -> Box2 A`: the Template term
+       keeps `Type@{0}` where the PCUIC endpoint has `Type@{1}`). This is
+       also a completeness gap of the comparison on translations alone, so
+       it is a repair inside the 201.34 ruling: at a constructor head of a
+       cov block, `neutral_step` skips the first `ind_npars` arguments and
+       compares the fields (the head types instantiated with each side's
+       own parameters, as `arguments` already does). Soundness:
+       `conv_Construct_irr` does not compare parameters.
+
+4. The two concrete terms of 201.37 under the oriented relation.
+   - `t := (fix f (b : Box@{1}) := match b with box@{1} y => y end)
+     (tUpI Box [0] [1] [] (box@{0} X))`. The certificate whnfs the
+     recursive argument to `box@{1} X'`; the generalised hypothesis for
+     that sub-task, at `w := trans (tUpI ..) = box@{0} X`, returns
+     `box@{0} X`, below `trans (box@{1} X') = box@{1} X`. The Template
+     unfolding substitutes it into the body; the result is below the
+     translation of the PCUIC unfolding (substitution is monotone for the
+     relation). The match `match box@{1} (box@{0} X)` passes iota by (a)
+     (`[0] <= [1]`) and returns `X = trans X'`, equal hence related.
+   - The iota counterexample of 201.37 (`match Box [0] (box@{1} T)`
+     against `match Box [0] (box@{0} T)`): the relation is oriented, so
+     the first term would have to be the EVALUATED side of a translated
+     match whose constructor instance is at least `[1]` under `puinst =
+     [0]`, which typing excludes. Not reachable.
+
+5. The new statement. Old text (`TemplateConversionPartialProofs.v`, 3062):
+
+       Definition template_partial_head_call_progress (task : template_task (Σ := Σ)) : Prop :=
+        match task with
+        | task_head Γ t h => forall A, typing Σ Γ t A -> is_relevant typing Σ Γ A ->
+          template_local_call (request_whnf (trans_local Γ) (trans t)) (Some (trans h.(head_task_end)))
+        | task_types Γ A B s h =>
+          template_local_call (request_compare (trans_local Γ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
+            (trans A) (trans B))
+            (Some (normal_form_eqb Σ h.(type_task_left_form) h.(type_task_right_form)))
+        | task_values _ _ _ _ _ _ => True
+        end.
+
+   New text:
+
+       Definition template_partial_head_call_progress (task : template_task (Σ := Σ)) : Prop :=
+        match task with
+        | task_head Γ t h => forall A w, typing Σ Γ t A -> is_relevant typing Σ Γ A ->
+          template_cov_below w (trans t) ->
+          exists r, template_local_call (request_whnf (trans_local Γ) w) (Some r) /\
+            template_cov_below r (trans h.(head_task_end))
+        | task_types Γ A B s h => forall wA wB,
+          template_cov_below wA (trans A) -> template_cov_below wB (trans B) ->
+          template_local_call (request_compare (trans_local Γ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
+            wA wB)
+            (Some (normal_form_eqb Σ h.(type_task_left_form) h.(type_task_right_form)))
+        | task_values _ _ _ _ _ _ => True
+        end.
+
+   The context stays `trans_local Γ`: the evaluator descends under binders
+   only in the comparison, whose binder domains are again related operands
+   (each side its own context, `TwoContexts`), so the comparison lemmas
+   take a related context in the same way. The old statement is the
+   instance `w := trans t` (reflexivity of the relation) followed by the
+   exact equality of 201.36 where the end has no cov constructor.
+
+6. Scope this adds to the plan of the ruling. The `task_types` clause is
+   proved through the comparison progress lemmas of `SplitTotality`,
+   `SplitNeutrals`, `SplitTypes` and `SplitValues`; generalising it means
+   those lemmas take related operands, not only the ~70 uses of the
+   `task_head` clause. Plus the lemmas L1 (item 3 (g)), inferred types of
+   related terms are related (item 3 (e)), and the parameter skip of
+   item 3 (h) with its twin in `UntypedConversion.v`.
+
+Nothing here needs a weaker root, a changed typing or conversion rule, or a
+new assumption, so the implementation proceeds; items 1 and 3 (h) are to be
+reviewed.
