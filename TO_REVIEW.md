@@ -25890,3 +25890,64 @@ Status: not implemented. Commits 0c5e9530d (covariant mask, iota at it) and
 20004ce40 (constructor test) are in; `UntypedConversion.v`'s twin of the
 constructor test is in the working tree, unbuilt, with the earlier unbuilt
 edits.
+
+### 201.37 The frames of note 201.36: the Template continuation of a match or a fixpoint is the translation of a typed term that is not on the PCUIC certificate, so the progress induction has no hypothesis for it (open)
+
+Found while carrying out 201.36 (task 1 of the coordinator's plan). Done and
+built: `template_generic_prefix_up_to R`, its lemmas for a reflexive or
+transitive `R` and the instance `R = eq` (`_of_prefix`, `_eq`, `_refl`,
+`_trans`, `_value`), and the endpoint relation `cov_masked_eq t u :=
+template_cov_erase t = template_cov_erase u`, where `template_cov_erase`
+erases, at a block with a covariance mask, the instance and the first
+`ind_npars` arguments of a constructor application and the instance,
+parameters and inverted indices of a match (the two clauses of 201.35 (e),
+closed under every position). `TemplateConversionPartialProofs.v`, section
+`Prefixes`. Not done: the case, projection and spine frames, and the
+restated `task_head` clause.
+
+The obstacle. `template_partial_head_call_progress` is proved by induction
+on the PCUIC head certificate of `t` (`template_task_lt`). The Template
+evaluator does not follow that certificate at a covariant block: PCUIC
+pushes a coercion into the constructor (`dn_upI_construct`) in place, the
+translation erases the coercion, and the Template evaluator then continues
+on the unpushed term. Concrete term, with `Box@{l}` covariant, `box :
+Type@{l} -> Box@{l}`:
+
+    t := (fix f (b : Box@{1}) {struct b} : Type@{1} :=
+            match b as _ return Type@{1} with box@{1} y => y end)
+         (tUpI Box [0] [1] [] (box@{0} X))
+
+PCUIC certificate: the recursive argument is whnf'd in place to `box@{1}
+X'`, the fixpoint unfolds to `match box@{1} X' with box y => y end`, iota
+gives `X'` (`trans X' = trans X`). Template: `whnf (trans t)` unfolds with
+the recursive argument `box@{0} X` and continues on `match box@{1} ...
+(box@{0} X)`, which is `trans s'` for `s' := match tUpI Box [0] [1] []
+(box@{0} X) with ... end`. `s'` is typed and convertible to the PCUIC
+middle term, but it is not on `t`'s certificate, so no induction hypothesis
+of `template_partial_head_call_progress` speaks about it; the same holds
+for the iota continuation `subst0 fields(w) br` when the fields of the
+Template result `w` carry unpushed coercions. Generalising the statement to
+inputs related by `cov_masked_eq` to a translation (option (i) of the
+working notes) is false on raw terms: `match Box [0] (box@{1} T)` and
+`match Box [0] (box@{0} T)` are related, the second reduces, the first
+fails `template_masked_leq` ([1] is not below [0]).
+
+No root, typing rule, conversion rule or assumption needs to change for the
+statement; the proof technique does. Options:
+
+(A) Prove the Template side by induction on the Template evaluation graph
+of `trans t` instead of on the PCUIC certificate, with an oriented relation
+(constructor instances of the evaluated term below those of the
+translation, match instances above), so that `template_masked_leq` is
+preserved by transitivity. Open point: the irrelevant singleton path calls
+the full comparison `compare` on the related scrutinee, so the simulation
+needs the invariance of the comparison under the relation (mutual with the
+comparison's own completeness).
+
+(B) Keep the PCUIC induction and strengthen `task_head` to return a typed
+`e'` with `whnf (trans t) = Some (trans e')` and `e'` related to the end;
+the continuation then needs a head certificate of `s'` with a measure below
+`t`'s, which `hNorm` does not provide (its length is unrelated).
+
+Status: tasks 2 to 5 of the plan depend on the restated `task_head` and are
+not started; the build still stops at `template_partial_reducing_case`.

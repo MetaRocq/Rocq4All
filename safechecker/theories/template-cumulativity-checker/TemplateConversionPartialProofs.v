@@ -1398,6 +1398,105 @@ Proof.
  rw declared relevant in execution |- *.
  eapply template_generic_prefix_bind; [exact prefix|exact execution].
 Qed.
+
+(** Prefixes up to a relation on the results (note 201.36). The exact
+    prefix above is the instance [R = eq]. *)
+Definition template_generic_prefix_up_to (R : Ast.term -> Ast.term -> Prop) Γ t u : Prop :=
+ forall r, template_local_call (request_whnf Γ u) (Some r) ->
+ exists r', template_local_call (request_whnf Γ t) (Some r') /\ R r' r.
+
+Lemma template_generic_prefix_up_to_of_prefix (R : Ast.term -> Ast.term -> Prop)
+ (R_refl : forall x, R x x) Γ t u :
+ template_generic_prefix Γ t u -> template_generic_prefix_up_to R Γ t u.
+Proof. intros prefix r execution. exists r. split; [exact (prefix _ execution)|apply R_refl]. Qed.
+
+Lemma template_generic_prefix_up_to_eq Γ t u :
+ template_generic_prefix_up_to eq Γ t u ->
+ forall r, template_local_call (request_whnf Γ u) (Some r) ->
+ template_local_call (request_whnf Γ t) (Some r).
+Proof. intros prefix r execution. destruct (prefix r execution) as [r' [call ->]]. exact call. Qed.
+
+Lemma template_generic_prefix_up_to_refl (R : Ast.term -> Ast.term -> Prop)
+ (R_refl : forall x, R x x) Γ t : template_generic_prefix_up_to R Γ t t.
+Proof. apply template_generic_prefix_up_to_of_prefix; [exact R_refl|apply template_generic_prefix_refl]. Qed.
+
+Lemma template_generic_prefix_up_to_trans (R : Ast.term -> Ast.term -> Prop)
+ (R_trans : forall x y z, R x y -> R y z -> R x z) Γ t u v :
+ template_generic_prefix_up_to R Γ t u -> template_generic_prefix_up_to R Γ u v ->
+ template_generic_prefix_up_to R Γ t v.
+Proof.
+ intros first second r execution.
+ destruct (second r execution) as [m [middle related]].
+ destruct (first m middle) as [r' [call related']].
+ exists r'. split; [exact call|exact (R_trans _ _ _ related' related)].
+Qed.
+
+Lemma template_generic_prefix_up_to_value (R : Ast.term -> Ast.term -> Prop) Γ t u v w :
+ template_local_call (request_whnf Γ t) (Some v) ->
+ template_local_call (request_whnf Γ u) (Some w) -> R v w ->
+ template_generic_prefix_up_to R Γ t u.
+Proof.
+ intros left right related r execution.
+ pose proof (template_local_functional _ _ _ right execution) as same. injection same as <-.
+ exists v. split; [exact left|exact related].
+Qed.
+
+(** The endpoint relation of note 201.35 (e): equality after erasing, at a
+    block with a covariance mask, the instance and parameters of a
+    constructor application, and the instance, parameters and inverted
+    indices of a match. *)
+Definition template_cov_block ind : bool :=
+ match universes.(template_cov_mask) ind with Some _ => true | None => false end.
+
+Definition template_cov_npars ind : nat :=
+ match template_inductive Σ ind with Some (md,_) => md.(Ast.Env.ind_npars) | None => 0 end.
+
+Definition template_cov_erase_params (n : nat) (args : list Ast.term) : list Ast.term :=
+ List.map (fun _ => Ast.tRel 0) (firstn n args) ++ skipn n args.
+
+Fixpoint template_cov_erase (t : Ast.term) : Ast.term :=
+ match t with
+ | Ast.tEvar ev args => Ast.tEvar ev (List.map template_cov_erase args)
+ | Ast.tCast c kind ty => Ast.tCast (template_cov_erase c) kind (template_cov_erase ty)
+ | Ast.tProd na A B => Ast.tProd na (template_cov_erase A) (template_cov_erase B)
+ | Ast.tLambda na A B => Ast.tLambda na (template_cov_erase A) (template_cov_erase B)
+ | Ast.tLetIn na b ty b' =>
+   Ast.tLetIn na (template_cov_erase b) (template_cov_erase ty) (template_cov_erase b')
+ | Ast.tConstruct ind k u => if template_cov_block ind then Ast.tConstruct ind k [] else t
+ | Ast.tApp f args =>
+   let args' := List.map template_cov_erase args in
+   match f with
+   | Ast.tConstruct ind k u =>
+     if template_cov_block ind
+     then Ast.tApp (Ast.tConstruct ind k []) (template_cov_erase_params (template_cov_npars ind) args')
+     else Ast.tApp f args'
+   | _ => Ast.tApp (template_cov_erase f) args'
+   end
+ | Ast.tCase ci p c brs =>
+   let p' := Ast.map_predicate id template_cov_erase template_cov_erase p in
+   let p'' := if template_cov_block ci.(ci_ind)
+     then {| Ast.puinst := []; Ast.pparams := List.map (fun _ => Ast.tRel 0) p.(Ast.pparams);
+             Ast.pcontext := p.(Ast.pcontext); Ast.preturn := p'.(Ast.preturn); Ast.pinvert := None |}
+     else p' in
+   Ast.tCase ci p'' (template_cov_erase c) (Ast.map_branches template_cov_erase brs)
+ | Ast.tProj pr c => Ast.tProj pr (template_cov_erase c)
+ | Ast.tFix mfix idx => Ast.tFix (List.map (map_def template_cov_erase template_cov_erase) mfix) idx
+ | Ast.tCoFix mfix idx => Ast.tCoFix (List.map (map_def template_cov_erase template_cov_erase) mfix) idx
+ | Ast.tArray u arr def ty =>
+   Ast.tArray u (List.map template_cov_erase arr) (template_cov_erase def) (template_cov_erase ty)
+ | _ => t
+ end.
+
+Definition cov_masked_eq (t u : Ast.term) : Prop := template_cov_erase t = template_cov_erase u.
+
+Lemma cov_masked_eq_refl t : cov_masked_eq t t.
+Proof. reflexivity. Qed.
+Lemma cov_masked_eq_sym t u : cov_masked_eq t u -> cov_masked_eq u t.
+Proof. unfold cov_masked_eq. now intros ->. Qed.
+Lemma cov_masked_eq_trans t u v : cov_masked_eq t u -> cov_masked_eq u v -> cov_masked_eq t v.
+Proof. unfold cov_masked_eq. now intros -> ->. Qed.
+Lemma cov_masked_eq_of_eq t u : t = u -> cov_masked_eq t u.
+Proof. now intros ->. Qed.
 End Prefixes.
 
 (** The original checker instantiates the same local execution rules. *)
