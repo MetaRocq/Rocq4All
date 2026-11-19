@@ -26217,7 +26217,8 @@ instantiates it with the reflexive context.
 The below-versions of `template_partial_certified_singleton` and of the
 neutral endpoint are not written: see 201.40.
 
-### 201.40 At a block with a covariance mask, the singleton guard of an input below the translation reads parameters and indices that the relation leaves free (open)
+### 201.40 At a block with a covariance mask, the singleton guard of an input below the translation reads parameters and indices that the relation leaves free (open) (RULED 2026-11-19: option c)
+Ruling (user, 2026-11-19): "go with (c)"
 
 Context: `TemplateConversionPartialProofs.v` on `cumulative-phase2-wip2`,
 after the restated `task_types` clause of 201.39. Found while writing the
@@ -26289,3 +26290,111 @@ with the singleton case of `template_partial_head_step`, the body of
 `template_partial_whnf_endpoint`, `template_partial_reducing_case` and
 `template_partial_wrap_reducing_case` admitted (scratch only).
 
+### 201.41 Step 0 of the ruling on 201.40 (option c): the finer relation, matches of a covariant block are free only at a relevant block (decided, to review)
+
+Paper check of option (c), done before any Rocq edit. Result: a finer
+relation exists that excludes the counterexample of 201.40, keeps the two
+terms of 201.37/201.38, and is preserved by every head step of the
+induction. No root is weakened, no typing or conversion rule changes, no
+assumption beyond UpInjectivity is used, and no other RULED statement
+changes (the clauses of 201.38 item 5 and 201.39 keep their text; only the
+relation they quantify over becomes finer).
+
+1. Where the Template input and the translation can differ at a match.
+On the PCUIC side, the only step that changes the parameters, inverted
+indices or instance of a match is `dn_upI_case`
+(`PCUICDeepNormal.v`, `case_down_predicate`), and it requires
+`idecl.(ind_relevance) = Relevant`. A match on an irrelevant block is
+never pushed: `dn_step_case` is also restricted to relevant blocks, and
+the irrelevant path of `p_case_step` (`TemplateConversionPartial.v`)
+does no iota, only the singleton guard. Constructor parameters, which the
+relation leaves free (`dn_upI_construct`, `ind_up_pars`), never flow into
+a match's parameters: iota and projections keep only the fields
+(`skipn npars`). So at an irrelevant block the parameters, inverted
+indices and instance of the input's match are the translated ones up to
+substitution by related terms, hence related by the congruence.
+
+2. The relation. `template_cov_below` is refined in place
+(`TemplateConversionPartialProofs.v`, section `Prefixes`; it has no use
+outside this file). New definition:
+
+    Definition template_cov_case_block ind : bool :=
+     template_cov_block ind &&
+     match template_inductive Σ ind with
+     | Some (_, id) => match id.(Ast.Env.ind_relevance) with Irrelevant => false | _ => true end
+     | None => true
+     end.
+
+and `template_cov_predicate` tests it instead of `template_cov_block`:
+  old:
+    | template_cov_predicate_block p p' :
+      template_cov_block ind = true -> ...
+    | template_cov_predicate_plain p p' :
+      template_cov_block ind = false -> ...
+  new:
+    | template_cov_predicate_block p p' :
+      template_cov_case_block ind = true -> ...
+    | template_cov_predicate_plain p p' :
+      template_cov_case_block ind = false -> ...
+(the other premises unchanged). Constructors are unchanged: a constructor
+of any covariant block, relevant or not, may sit at a lower instance with
+free parameters. So at a match on an irrelevant covariant block the input
+has the same `puinst`, `pparams` below, `pinvert` below (`Some` to `Some`),
+the same `pcontext`, `preturn` below.
+
+3. The clauses. Old and new text of the `task_head` and `task_types`
+clauses of `template_partial_head_call_progress` are literally the same
+(201.38 item 5, 201.39); they quantify over `template_cov_below`, which is
+now the finer relation. The same holds for `template_cov_ready`,
+`template_cov_prefix`, `template_ctx_below` and the frames built on them.
+The old statement with `w := trans t` is still an instance
+(`template_cov_below_refl`, by cases on `template_cov_case_block`).
+
+4. Why the guard keeps its answer. On a match on an irrelevant covariant
+block, the input's `puinst` is the translated one and its `pparams`,
+`pinvert`, `preturn` are below the translated ones. The guard operands
+`lift #|fields| (template_motive_application ci md id p indices c)` and
+`branchType` of `template_branch_application ci md id p cd 0 bctx`, and
+the context `fields ++ Γ`, are built from these by substitution and
+lifting at the same instance, so they are below (resp.
+`template_ctx_below`) the operands and context of the translated guard,
+which are `trans (C.ic_left d)`, `trans (C.ic_right d)` and
+`trans_local (C.ic_context d)` (`normal_case_guard_comparison`). The
+`task_types` clause of 201.39 then gives the guard's value
+`normal_form_eqb`, the same as on the translation.
+
+5. Tests.
+ - 201.40: `Eq` is irrelevant, so `template_cov_case_block Eq = false`;
+   the input with `pinvert := Some [S O]` must have `S O` below `O`
+   (`tApp (tConstruct nat 1 []) [O]` against `tConstruct nat 0 []`),
+   which fails; with `pparams := [nat; S O]` likewise. Excluded.
+ - 201.37 fix term (`match b with box@{1} y => y end` with `Box`
+   relevant): `template_cov_case_block Box = true`, the block clause as
+   before; the unfolded match on `box@{0} X` is covered and passes iota.
+ - 201.38 iota example (`match Box [0] (box@{0} T)`): relevant block,
+   unchanged, covered; its unreachable twin stays excluded.
+ - 201.38 (g), `Eq@{l}` with index `box@{0} X` against `box@{1} X`:
+   `pinvert` must be below, and `box@{0} X` is below `box@{1} X` (the
+   constructor clause of the relevant block `Box`). Covered.
+
+6. Preservation by the head steps used in the induction.
+ - beta, let (zeta and the let of the context), fixpoint and cofixpoint
+   unfolding, projection, the quotient steps: built from
+   `template_cov_below_subst`, `_lift`, `_mkApps` and congruences; their
+   proofs go by cases on the predicate constructor and do not read the
+   discriminant, so they hold verbatim with the new test.
+ - iota (`template_cov_prefix_iota`): it has `ind_relevance = Relevant`,
+   so at a covariant block the discriminant is `true` and the plain case
+   means the block has no mask, as before (one lemma:
+   `template_cov_case_block ind = false -> relevance Relevant -> template_cov_block ind = false`).
+ - lazy arity lift and the `tUp` pushes: erased by the translation.
+ - `dn_upI_construct`, `dn_upI_upI`, `dn_upI_refl`, `dn_whnf_upI`,
+   `dn_step_upI`: they move constructors and coercions only (constructor
+   clause, unchanged).
+ - `dn_upI_case`: relevant block (premise of the rule), so the block
+   clause is available exactly as before.
+ - the singleton step itself: the reduct is built from the input's fields
+   context and scrutinee by `template_make_projections` and substitution,
+   below the translated reduct by item 4 and substitution.
+No step relates a match on an irrelevant covariant block other than by
+substitution of related terms.
