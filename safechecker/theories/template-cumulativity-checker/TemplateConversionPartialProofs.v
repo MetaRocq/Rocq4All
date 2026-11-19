@@ -1346,6 +1346,28 @@ Proof.
  eapply template_generic_bind; [apply template_generic_head; exact scrutinee|].
  rw decomposed. destruct head; try contradiction; template_local_constructor.
 Qed.
+
+(** Relevant iota on Template terms, from the exposed constructor spine. *)
+Lemma template_generic_iota Γ ci p c brs md id k inst args br cd fields values result :
+ template_inductive Σ ci.(ci_ind) = Some (md,id) -> id.(E.ind_relevance) = Relevant ->
+ template_local_call (request_whnf Γ c) (Some (T.mkApps (T.tConstruct ci.(ci_ind) k inst) args)) ->
+ template_masked_leq universes ci.(ci_ind) inst p.(T.puinst) = Some true ->
+ nth_error brs k = Some br -> nth_error id.(E.ind_ctors) k = Some cd ->
+ template_fields_context ci.(ci_ind) p.(T.puinst) md cd p.(T.pparams) br.(T.bcontext) = Some fields ->
+ template_context_values fields (skipn ci.(ci_npar) args) = Some values ->
+ template_local_call (request_whnf Γ (T.subst0 values br.(T.bbody))) result ->
+ template_local_call (request_whnf Γ (T.tCase ci p c brs)) result.
+Proof.
+ intros lookup relevant exposed instances branch constructor fs vs reduced.
+ apply template_generic_whnf_case. unfold TemplatePartial.p_case_step.
+ cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
+ rw lookup relevant.
+ eapply template_generic_bind; [apply template_generic_head; exact exposed|].
+ rw (AstUtils.decompose_app_mkApps (T.tConstruct _ _ _) _ eq_refl) ReflectEq.eqb_refl.
+ cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
+ rw instances branch /= constructor /= fs /= vs /=.
+ apply template_generic_head. exact reduced.
+Qed.
 End Reduction.
 
 End TemplateConversionPartialReduction.
@@ -1931,6 +1953,136 @@ Proof.
   - constructor. induction mfix as [|d l IHd]; constructor; [repeat split; apply IH|exact IHd].
   - constructor. induction mfix as [|d l IHd]; constructor; [repeat split; apply IH|exact IHd].
   - constructor; [|apply IH|apply IH]. induction arr as [|a l IHa]; constructor; [apply IH|exact IHa].
+Qed.
+
+(** Contexts related on their let-bodies (types are not read by the
+    evaluation of a context against arguments). *)
+Definition template_ctx_rel (R : Ast.term -> Ast.term -> Prop) (G D : Ast.Env.context) : Prop :=
+ Forall2 (fun d e => match d.(decl_body), e.(decl_body) with
+   | Some b, Some b' => R b b' | None, None => True | _, _ => False end) G D.
+
+Lemma template_ctx_rel_outer (R V : Ast.term -> Ast.term -> Prop)
+ (subst_ok : forall b b' s s', R b b' -> Forall2 V s s' -> V (Ast.subst0 s b) (Ast.subst0 s' b')) :
+ forall ctx ctx', template_ctx_rel R ctx ctx' ->
+ forall vals vals' args args' r' rest', Forall2 V vals vals' -> Forall2 V args args' ->
+ template_context_values_outer ctx' vals' args' = Some (r', rest') ->
+ exists r rest, template_context_values_outer ctx vals args = Some (r, rest) /\
+   Forall2 V r r' /\ Forall2 V rest rest'.
+Proof.
+ intros ctx ctx' rel. induction rel as [|d e ctx ctx' here rel IH];
+   intros vals vals' args args' r' rest' hv ha run; cbn in run |- *.
+ - injection run as <- <-. exists vals, args. now split.
+ - destruct (decl_body d) as [b|], (decl_body e) as [b'|]; try contradiction.
+   + eapply IH; [constructor; [now apply subst_ok|exact hv]|exact ha|exact run].
+   + destruct ha as [|a a' args args' ha hrest]; [discriminate|].
+     eapply IH; [constructor; [exact ha|exact hv]|exact hrest|exact run].
+Qed.
+
+Lemma template_ctx_rel_values (R V : Ast.term -> Ast.term -> Prop)
+ (subst_ok : forall b b' s s', R b b' -> Forall2 V s s' -> V (Ast.subst0 s b) (Ast.subst0 s' b'))
+ ctx ctx' args args' vs' :
+ template_ctx_rel R ctx ctx' -> Forall2 V args args' -> template_context_values ctx' args' = Some vs' ->
+ exists vs, template_context_values ctx args = Some vs /\ Forall2 V vs vs'.
+Proof.
+ intros rel ha run. unfold template_context_values in run |- *.
+ destruct (template_context_values_outer (List.rev ctx') [] args') as [[r' rest']|] eqn:outer; [|discriminate].
+ cbn in run. destruct rest'; [|discriminate]. injection run as <-.
+ destruct (template_ctx_rel_outer R V subst_ok _ _ (Forall2_rev _ _ _ _ _ rel) [] [] args args' r' []
+   (Forall2_nil _) ha outer) as (r & rest & run' & hr & hrest).
+ inversion hrest; subst. rewrite run'. cbn. now exists r.
+Qed.
+
+Lemma template_ctx_rel_subst (R R' : Ast.term -> Ast.term -> Prop) s s'
+ (h : forall b b' k, R b b' -> R' (Ast.subst s k b) (Ast.subst s' k b')) k :
+ forall ctx ctx', template_ctx_rel R ctx ctx' ->
+ template_ctx_rel R' (template_subst_context s k ctx) (template_subst_context s' k ctx').
+Proof.
+ intros ctx ctx' rel. induction rel as [|d e ctx ctx' here rel IH]; cbn; constructor; [|exact IH].
+ rewrite (Forall2_length rel). cbn.
+ destruct (decl_body d) as [b|], (decl_body e) as [b'|]; cbn; try contradiction; auto.
+Qed.
+
+Lemma template_ctx_rel_map (R R' : Ast.term -> Ast.term -> Prop) f g
+ (h : forall b b', R b b' -> R' (f b) (g b')) :
+ forall ctx ctx', template_ctx_rel R ctx ctx' ->
+ template_ctx_rel R' (map_context f ctx) (map_context g ctx').
+Proof.
+ intros ctx ctx' rel. induction rel as [|d e ctx ctx' here rel IH]; cbn; constructor; [|exact IH].
+ cbn. destruct (decl_body d) as [b|], (decl_body e) as [b'|]; cbn; try contradiction; auto.
+Qed.
+
+Lemma template_ctx_rel_refl (R : Ast.term -> Ast.term -> Prop) (h : forall b, R b b) ctx :
+ template_ctx_rel R ctx ctx.
+Proof. induction ctx as [|d ctx IH]; constructor; [|exact IH]. destruct (decl_body d); auto. Qed.
+
+Lemma template_ctx_rel_names (R : Ast.term -> Ast.term -> Prop) :
+ forall ctx ctx', template_ctx_rel R ctx ctx' ->
+ forall names c', template_context_names names ctx' = Some c' ->
+ exists c, template_context_names names ctx = Some c /\ template_ctx_rel R c c'.
+Proof.
+ intros ctx ctx' rel. induction rel as [|d e ctx ctx' here rel IH]; intros [|n names] c' run; cbn in run |- *;
+   try discriminate.
+ - injection run as <-. exists []. split; [reflexivity|constructor].
+ - destruct (template_context_names names ctx') as [c0'|] eqn:found; [|discriminate].
+   cbn in run. injection run as <-.
+   destruct (IH names c0' found) as (c & -> & hc). eexists. split; [reflexivity|].
+   constructor; [exact here|exact hc].
+Qed.
+
+Lemma template_forall2_true_of_length {A} (xs ys : list A) :
+ #|xs| = #|ys| -> Forall2 (fun _ _ => True) xs ys.
+Proof. induction xs in ys |- *; destruct ys; cbn; intros e; try discriminate; constructor; auto. Qed.
+
+Lemma template_ctx_rel_none (R : Ast.term -> Ast.term -> Prop) ctx ctx' :
+ template_ctx_rel (fun _ _ => True) ctx ctx' -> Forall (fun d => decl_body d = None) ctx' ->
+ template_ctx_rel R ctx ctx'.
+Proof.
+ intros rel. induction rel as [|d e ctx ctx' here rel IH]; intros none; constructor.
+ - inversion none; subst. destruct (decl_body d), (decl_body e); try contradiction; try discriminate; exact I.
+ - apply IH. now inversion none.
+Qed.
+
+Lemma template_cov_below_subst0 b b' s s' :
+ template_cov_below b b' -> Forall2 template_cov_below s s' ->
+ template_cov_below (Ast.subst0 s b) (Ast.subst0 s' b').
+Proof. intros; now apply template_cov_below_subst. Qed.
+
+(** The fields of a constructor, with the parameters of [w] below those of [v]. *)
+Lemma template_fields_context_plain ind u md cd ps ps' names c' :
+ Forall2 template_cov_below ps ps' ->
+ template_fields_context ind u md cd ps' names = Some c' ->
+ exists c, template_fields_context ind u md cd ps names = Some c /\ template_ctx_rel template_cov_below c c'.
+Proof.
+ intros rel run. unfold template_fields_context, template_parameter_values in run |- *.
+ destruct (template_context_values _ ps') as [vs'|] eqn:pv; [|discriminate]. cbn in run.
+ destruct (template_ctx_rel_values template_cov_below template_cov_below template_cov_below_subst0 _ _ _ _ _
+   (template_ctx_rel_refl _ template_cov_below_refl _) rel pv) as (vs & -> & hv).
+ cbn. eapply template_ctx_rel_names; [|exact run].
+ apply template_ctx_rel_subst with (R := template_cov_below).
+ - intros b b' k rb. now apply template_cov_below_subst.
+ - apply template_ctx_rel_refl, template_cov_below_refl.
+Qed.
+
+(** At a block without let-bound fields, only the number of parameters matters. *)
+Lemma template_fields_context_assumptions ind u u' md cd ps ps' names c' :
+ #|ps| = #|ps'| -> Forall (fun d => decl_body d = None) c' ->
+ template_fields_context ind u' md cd ps' names = Some c' ->
+ exists c, template_fields_context ind u md cd ps names = Some c /\ template_ctx_rel template_cov_below c c'.
+Proof.
+ intros len none run. unfold template_fields_context, template_parameter_values in run |- *.
+ destruct (template_context_values _ ps') as [vs'|] eqn:pv; [|discriminate]. cbn in run.
+ assert (shape : forall (G : Ast.Env.context),
+   template_ctx_rel (fun _ _ => True) (map_context (subst_instance u) G) (map_context (subst_instance u') G)).
+ { intro G. apply (template_ctx_rel_map (fun _ _ => True)); [intros; exact I|].
+   apply template_ctx_rel_refl. intros; exact I. }
+ destruct (template_ctx_rel_values (fun _ _ => True) (fun _ _ => True) (fun _ _ _ _ _ _ => I) _ _ _ _ _
+   (shape _) (template_forall2_true_of_length _ _ len) pv) as (vs & -> & hv).
+ cbn. destruct (template_ctx_rel_names (fun _ _ => True) _ _
+   (template_ctx_rel_subst (fun _ _ => True) (fun _ _ => True) vs vs' (fun _ _ _ _ => I) 0 _ _
+     (template_ctx_rel_subst (fun _ _ => True) (fun _ _ => True) (template_inductive_subst ind u md)
+       (template_inductive_subst ind u' md) (fun _ _ _ _ => I) _ _ _
+       (shape _))) _ _ run) as (c & found & hc).
+ exists c. split; [exact found|]. now apply template_ctx_rel_none.
 Qed.
 End Refl.
 End Prefixes.
@@ -4090,6 +4242,140 @@ Proof.
   rw context_assumptions_subst_instance in l. lia.
 Qed.
 
+Lemma template_cov_fields_skipn (R : Ast.term -> Ast.term -> Prop) n xs ys :
+  template_cov_fields R n xs ys -> Forall2 R (skipn n xs) (skipn n ys).
+Proof.
+  induction 1 as [n|n x y xs ys rel IH|x y xs ys here rel IH].
+  - rewrite !skipn_nil. constructor.
+  - exact IH.
+  - rewrite !skipn_0 in IH |- *. constructor; assumption.
+Qed.
+
+Lemma template_cov_below_construct_spine ind k u ys cw :
+  below cw (Ast.mkApps (Ast.tConstruct ind k u) ys) ->
+  exists uw xs, cw = Ast.mkApps (Ast.tConstruct ind k uw) xs /\
+    template_cov_instance universes ind uw u /\
+    (if template_cov_block universes ind
+     then template_cov_fields below (template_cov_npars declarations ind) xs ys
+     else Forall2 below xs ys).
+Proof.
+  intros rel. destruct ys as [|y ys].
+  - cbn in rel. inversion rel; subst; try (cbn in *; discriminate).
+    eexists _, []. split; [reflexivity|]. split; [eassumption|].
+    destruct template_cov_block; constructor.
+  - cbn in rel. destruct (template_cov_below_app_inv_r (declarations := declarations) universes _ _ _ rel) as (f & xs & -> & head & spine).
+    inversion head; subst; try (cbn in *; discriminate).
+    assert (nonempty : xs <> []).
+    { intros ->. destruct spine as [[_ s]|(i & _ & s)]; inversion s. }
+    destruct xs as [|x xs]; [contradiction|].
+    eexists _, (x :: xs). split; [reflexivity|]. split; [eassumption|].
+    cbn [template_cov_head] in spine.
+    destruct (template_cov_block universes ind) eqn:block.
+    + destruct spine as [[d _]|(i & e & s)]; [discriminate|]. injection e as <-. exact s.
+    + destruct spine as [[_ s]|(i & e & _)]; [exact s|discriminate].
+Qed.
+
+Lemma template_trans_case_context_assumptions params u ctx :
+  is_assumption_context ctx = true ->
+  Forall (fun d => d.(B.decl_body) = None) (trans_local (inst_case_context params u ctx)).
+Proof.
+  unfold inst_case_context. generalize (List.rev params) as s. intros s.
+  induction ctx as [|[na [b|] ty] ctx IH]; cbn [is_assumption_context decl_body]; intros h.
+  - constructor.
+  - discriminate.
+  - rewrite PCUICUnivSubst.subst_instance_cons PCUICEnvironment.subst_context_snoc. constructor; [reflexivity|exact (IH h)].
+Qed.
+
+(** Iota, up to the relation: the input's scrutinee exposes a constructor
+    below the scrutinee, its instance is below the match's, and its fields
+    are related, so the input contracts to a term below the reduct. *)
+Theorem template_cov_prefix_iota Γ ci p brs md id br k inst args T
+  (declared : declared_inductive Σ ci.(ci_ind) md id)
+  (relevant : id.(ind_relevance) = Relevant)
+  (branch : nth_error brs k = Some br)
+  (arity : #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat)
+  (typed : typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) T) :
+  template_cov_prefix (declarations := declarations) universes (trans_local Γ)
+    (trans (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs))
+    (trans (iota_red ci.(ci_npar) p args br)).
+Proof.
+  pose proof (instances := template_iota_instance_leq wfΣ hInj hNorm typed).
+  destruct (ComputationalSoundness.annotated_case_parts typed)
+    as [ps [md0 [id0 [actual [returned [scrutinee [side branches]]]]]]].
+  assert (same : md0 = md /\ id0 = id).
+  { pose proof actual as left. pose proof declared as right.
+    unshelve eapply declared_inductive_to_gen in left; tea.
+    unshelve eapply declared_inductive_to_gen in right; tea.
+    exact (PCUICGlobalEnv.declared_inductive_inj right left). }
+  destruct same as [-> ->].
+  destruct (PCUICBranchInstantiation.inversion_tConstruct_decl scrutinee) as [md0 [id0 [cd [constructor consistent0]]]].
+  assert (same : md0 = md /\ id0 = id).
+  { pose proof (proj1 constructor) as left. pose proof declared as right.
+    unshelve eapply declared_inductive_to_gen in left; tea.
+    unshelve eapply declared_inductive_to_gen in right; tea.
+    exact (PCUICGlobalEnv.declared_inductive_inj right left). }
+  destruct same as [-> ->].
+  pose proof (parameters := template_case_parameters wfΣ declared side).
+  assert (consistent : consistent_instance_ext Σ md.(ind_universes) p.(puinst)).
+  { destruct side. assumption. }
+  assert (npars : md.(ind_npars) = ci.(ci_npar)).
+  { destruct side. assumption. }
+  destruct branches as [size branches_typed].
+  pose proof (shape := (All_Forall.All2i_nth_error branches_typed (proj2 constructor) branch).1).
+  destruct (template_declared_inductive wfΣ translated declared) as [rawmd [rawid [[block raw] lookup]]].
+  pose proof (fields := template_fields_context_branch _ _ _ _ _ _ block consistent parameters shape).
+  destruct (template_iota_substitution ci.(ci_npar) p br args arity) as [values [computed reduct]].
+  rewrite -reduct.
+  intros w rel. cbn [trans] in rel.
+  inversion rel as [| | | | | | | |ci0 pw p' cw c' brsw brs' predicate scrut branches_rel| | | | |];
+    subst; try (cbn in *; discriminate).
+  rewrite ?trans_mkApps in scrut. cbn [trans] in scrut.
+  destruct (template_cov_below_construct_spine _ _ _ _ _ scrut) as (uw & xs & -> & instance & spine).
+  destruct (template_forall2_nth_error branches_rel k) as [[_ none]|(bw & b' & foundw & found' & [names body])].
+  { rewrite nth_error_map branch in none. discriminate. }
+  rewrite nth_error_map branch in found'. injection found' as <-. cbn in names, body.
+  rewrite (template_cov_npars_declared wfΣ translated declared) npars in spine.
+  (* The fields of the input's branch, below those of the branch. *)
+  assert (related : exists fw, template_fields_context ci.(ci_ind) pw.(Ast.puinst) rawmd
+      (trans_constructor_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
+        (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd)
+      pw.(Ast.pparams) bw.(Ast.bcontext) = Some fw /\
+      template_ctx_rel below fw (trans_local (inst_case_branch_context p br)) /\
+      template_masked_leq universes ci.(ci_ind) uw pw.(Ast.puinst) = Some true /\
+      Forall2 below (skipn ci.(ci_npar) xs) (skipn ci.(ci_npar) (map trans args))).
+  { rewrite names. unfold template_cov_instance in instance.
+    inversion predicate as [? ? cov upper count _ _ _|? ? plain uinst params _ _ _]; subst; cbn in *.
+    - rewrite cov in instance spine.
+      destruct (PCUICCumulativitySpec.ind_cov ci.(ci_ind) md id) as [v|] eqn:hcov.
+      2:{ exfalso. unfold template_cov_block in cov.
+          change (template_cov_mask universes ci.(ci_ind)) with
+            (PCUICToTemplateMovable.mask_lookup (pcuic_cov_masks_of Σ.1.(PCUICEnvironment.declarations)) ci.(ci_ind)) in cov.
+          rewrite (TemplateInstanceMasks.pcuic_cov_masks_lookup Σ wfΣ _ _ _ declared) hcov in cov. discriminate. }
+      destruct (template_cov_case_branches declared hcov typed) as [_ assumptions].
+      pose proof (forallb_nth_error _ _ k assumptions) as here. rewrite branch in here. cbn in here.
+      destruct (template_fields_context_assumptions declarations universes _ pw.(Ast.puinst) _ _ _ _ (map trans p.(pparams)) _ _
+        count (template_trans_case_context_assumptions _ _ _ here) fields)
+        as [fw [fw_found fw_rel]].
+      exists fw. repeat split; [exact fw_found|exact fw_rel| |exact (template_cov_fields_skipn _ _ _ _ spine)].
+      exact (template_universes_masked_trans _ _ _ _ instance (template_universes_masked_trans _ _ _ _ instances upper)).
+    - rewrite plain in instance spine. subst uw. rewrite uinst.
+      destruct (template_fields_context_plain declarations universes template_universes_masked_refl _ _ _ _ _ _ _ _ params fields) as [fw [fw_found fw_rel]].
+      exists fw. repeat split; [exact fw_found|exact fw_rel|exact instances|].
+      now apply Forall2_skipn. }
+  destruct related as [fw [fw_found [fw_rel [leq args_rel]]]].
+  destruct (template_ctx_rel_values below below (template_cov_below_subst0 declarations universes) _ _ _ _ _ fw_rel args_rel
+    ltac:(rewrite -map_skipn; exact computed)) as [vw [vw_found vw_rel]].
+  exists (Ast.subst0 vw bw.(Ast.bbody)). split.
+  - exact (template_cov_below_subst0 declarations universes _ _ _ _ body vw_rel).
+  - intros result execution.
+    eapply template_generic_iota; [exact lookup| | | |
+      exact foundw| |exact fw_found|exact vw_found|exact execution].
+    + now rw (template_translated_relevance _ _ _ _ _ _ raw) relevant.
+    + apply (template_generic_whnf_atomic_spine declarations universes _ (Ast.tConstruct _ _ _) _ I).
+    + exact leq.
+    + rewrite (template_translated_inductive_constructors _ _ _ _ _ _ raw) nth_error_map (proj2 constructor). reflexivity.
+Qed.
+
 Lemma template_upI_instance Γ i u u' a b w args md id :
   declared_inductive Σ i md id -> typing Σ Γ (tUpI i u u' a b) (tInd i w args) ->
   PCUICDeepNormal.iota_instance_eqb Σ i md id u' w = true.
@@ -4976,9 +5262,8 @@ Proof.
   - partial_primitive_spine source_step w outer ready parent earlier.
   - destruct outer as [|a outer].
     + wrap_intro w parent.
-      exact (template_partial_typed_iota wfΣ translated universes (Some (trans parent.(head_task_end)))
-        d e e0 e1 typed (template_iota_instance_leq wfΣ hInj hNorm typed)
-        (template_partial_wrap_continuation Γ w _ _ source_step ready parent earlier X0 wtyped wrel)).
+      eapply template_cov_ready_prefix; [exact (template_cov_prefix_iota Γ ci p brs _ _ _ _ _ _ _ d e e0 e1 typed)|].
+      exact (template_partial_wrap_continuation Γ w _ _ source_step ready parent earlier X0 wtyped wrel).
     + exact (template_partial_wrap_atom_step_spine Γ w _ _ source_step (a :: outer) eq_refl
         ltac:(discriminate) ready parent earlier).
   - destruct outer as [|a outer].
