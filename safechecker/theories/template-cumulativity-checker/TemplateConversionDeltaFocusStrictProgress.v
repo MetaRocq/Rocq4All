@@ -7,7 +7,7 @@ From MetaRocq.Template Require Import TemplateBasicAst.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
  TemplateConversionTwoContexts TemplateConversionBackend TemplateConversionExecution
  TemplateConversionDeltaHeights TemplateConversionDeltaFocus TemplateConversionDeltaFocusStrict
- TemplateConversionDeltaFocusStrictNext TemplateConversionDeltaPreference TemplateConversionDeltaFreeTotality
+ TemplateConversionDeltaFocusStrictNext TemplateConversionDeltaFreeTotality
  TemplateConversionDeltaFreeWork TemplateConversionDeltaFreeFusion TemplateConversionHeadStableComplete.
 From Partial Require Import Util Partial PFix.
 From Equations.Prop Require Import DepElim.
@@ -316,11 +316,11 @@ Theorem next_two_contexts_decreases Γ Δ t u next_t next_u final_t final_u work
  remaining_t + remaining_u < work_t + work_u.
 Proof.
  intros computed left_run right_run.
- unfold TemplateDeltaStrictNext.next_after_probe in computed.
- set (priority := TemplateDeltaPreference.height declarations universes (t,u)) in computed.
- unfold TemplateDeltaStrictNext.next_with in computed.
- destruct (Nat.eqb (priority t) 0), (Nat.eqb (priority u) 0);
- destruct (Nat.compare (priority t) (priority u));
+ unfold TemplateDeltaStrictNext.next_after_probe,TemplateDeltaStrictNext.next_with in computed.
+ destruct (Nat.eqb (TemplateDeltaStrictNext.priority_height declarations universes (t,u) t) 0),
+          (Nat.eqb (TemplateDeltaStrictNext.priority_height declarations universes (t,u) u) 0);
+ destruct (Nat.compare (TemplateDeltaStrictNext.priority_height declarations universes (t,u) t)
+                       (TemplateDeltaStrictNext.priority_height declarations universes (t,u) u));
  destruct (TemplateDeltaStrictFocus.unfold declarations universes t) as [raw_t|] eqn:step_t;
  destruct (TemplateDeltaStrictFocus.unfold declarations universes u) as [raw_u|] eqn:step_u;
  cbn in computed; try discriminate; injection computed as <- <-.

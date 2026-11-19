@@ -23,8 +23,13 @@ Definition next_with (height : Ast.term -> nat) (unfold : Ast.term -> option Ast
          | None,Some next_right => Some (left_term,next_right)
          | None,None => None end
  end.
+Definition priority_height declarations universes pair subject :=
+ if TemplateDeltaStrictFocus.abbreviation declarations universes subject then
+   S (Nat.max (TemplateDeltaPreference.height declarations universes pair (fst pair))
+              (TemplateDeltaPreference.height declarations universes pair (snd pair)))
+ else TemplateDeltaPreference.height declarations universes pair subject.
 Definition next_after_probe declarations universes pair :=
- next_with (TemplateDeltaPreference.height declarations universes pair)
+ next_with (priority_height declarations universes pair)
   (TemplateDeltaStrictFocus.unfold declarations universes) pair.
 
 Lemma next_with_preserves (P Q : Ast.term -> Type) height unfold left_term right_term pair :
