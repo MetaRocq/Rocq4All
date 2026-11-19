@@ -63,12 +63,12 @@ Lemma template_type_forms_verdict Γ A B n m s r
 Proof.
  split.
  - intro equal. sq.
-   exact ((normal_derivation_comparison_sound wfΣ hNorm hInj _ left).1 Γ Γ A B m s r
+   exact ((normal_derivation_comparison_sound wfΣ hNorm hInj hUp _ left).1 Γ Γ A B m s r
      (normal_ctx_bridge_refl (typing_wf_local (C.deep_type_has_type Σ Γ A n s left)))
      left right equal).
  - intros [converted].
    exact (PCUICNormalComplete.type_comparison_complete_of_conversion wfΣ hNorm hInj
-     (joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison) converted _ _ _ _ left right).
+     (joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison) converted _ _ _ _ left right).
 Qed.
 
 End GuardProgress.
@@ -123,7 +123,7 @@ Proof.
   induction red; cbn [template_retained_red_typing_statement] in *; try exact tt.
   - intros A typed. exact typed.
   - intros A typed. apply IHred2.
-    exact (template_head_step_preserves_typing wfΣ hInj hHeads hNorm hComparison typed red1).
+    exact (template_head_step_preserves_typing wfΣ hInj hNorm hComparison hUp typed red1).
 Qed.
 
 End Progress.
