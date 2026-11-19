@@ -1497,6 +1497,87 @@ Lemma cov_masked_eq_trans t u v : cov_masked_eq t u -> cov_masked_eq u v -> cov_
 Proof. unfold cov_masked_eq. now intros -> ->. Qed.
 Lemma cov_masked_eq_of_eq t u : t = u -> cov_masked_eq t u.
 Proof. now intros ->. Qed.
+
+(** The oriented relation of note 201.38, item 2: [template_cov_below w v]
+    relates a Template term [w] reached by evaluation to the translation [v]
+    of a typed term. It is a congruence, except at a block with a
+    covariance mask: a constructor of [w] sits at an instance below [v]'s
+    and its parameters are free; a match of [w] sits at an instance above
+    [v]'s and its parameters and inverted indices are free. *)
+Definition template_cov_head (f : Ast.term) : option inductive :=
+ match f with
+ | Ast.tConstruct ind _ _ => if template_cov_block ind then Some ind else None
+ | _ => None
+ end.
+
+Fixpoint template_cov_below (w v : Ast.term) {struct w} : Prop :=
+ let fix all2 (xs ys : list Ast.term) : Prop :=
+   match xs, ys with
+   | [], [] => True
+   | x :: xs, y :: ys => template_cov_below x y /\ all2 xs ys
+   | _, _ => False
+   end in
+ let fix fields (n : nat) (xs ys : list Ast.term) : Prop :=
+   match xs, ys with
+   | [], [] => True
+   | x :: xs, y :: ys =>
+     match n with 0 => template_cov_below x y | S _ => True end /\ fields (Nat.pred n) xs ys
+   | _, _ => False
+   end in
+ let fix defs (ds es : mfixpoint Ast.term) : Prop :=
+   match ds, es with
+   | [], [] => True
+   | d :: ds, e :: es =>
+     d.(dname) = e.(dname) /\ d.(rarg) = e.(rarg) /\
+     template_cov_below d.(dtype) e.(dtype) /\
+     template_cov_below d.(dbody) e.(dbody) /\ defs ds es
+   | _, _ => False
+   end in
+ let fix branches (bs cs : list (Ast.branch Ast.term)) : Prop :=
+   match bs, cs with
+   | [], [] => True
+   | b :: bs, c :: cs =>
+     b.(Ast.bcontext) = c.(Ast.bcontext) /\ template_cov_below b.(Ast.bbody) c.(Ast.bbody) /\ branches bs cs
+   | _, _ => False
+   end in
+ match w, v with
+ | Ast.tEvar n xs, Ast.tEvar m ys => n = m /\ all2 xs ys
+ | Ast.tCast c k t, Ast.tCast c' k' t' => k = k' /\ template_cov_below c c' /\ template_cov_below t t'
+ | Ast.tProd na A B, Ast.tProd na' A' B'
+ | Ast.tLambda na A B, Ast.tLambda na' A' B' =>
+   na = na' /\ template_cov_below A A' /\ template_cov_below B B'
+ | Ast.tLetIn na b A t, Ast.tLetIn na' b' A' t' =>
+   na = na' /\ template_cov_below b b' /\ template_cov_below A A' /\ template_cov_below t t'
+ | Ast.tConstruct ind k u, Ast.tConstruct ind' k' u' =>
+   ind = ind' /\ k = k' /\
+   (if template_cov_block ind then template_masked_leq universes ind u u' = Some true else u = u')
+ | Ast.tApp f args, Ast.tApp f' args' =>
+   template_cov_below f f' /\
+   match template_cov_head f with
+   | Some ind => fields (template_cov_npars ind) args args'
+   | None => all2 args args'
+   end
+ | Ast.tCase ci p c brs, Ast.tCase ci' p' c' brs' =>
+   ci = ci' /\ p.(Ast.pcontext) = p'.(Ast.pcontext) /\
+   template_cov_below p.(Ast.preturn) p'.(Ast.preturn) /\
+   (if template_cov_block ci.(ci_ind)
+    then template_masked_leq universes ci.(ci_ind) p'.(Ast.puinst) p.(Ast.puinst) = Some true /\
+      #|p.(Ast.pparams)| = #|p'.(Ast.pparams)| /\
+      (match p.(Ast.pinvert), p'.(Ast.pinvert) with
+       | Some _, Some _ | None, None => True | _, _ => False end)
+    else p.(Ast.puinst) = p'.(Ast.puinst) /\ all2 p.(Ast.pparams) p'.(Ast.pparams) /\
+      match p.(Ast.pinvert), p'.(Ast.pinvert) with
+      | Some xs, Some ys => all2 xs ys
+      | None, None => True
+      | _, _ => False
+      end) /\
+   template_cov_below c c' /\ branches brs brs'
+ | Ast.tProj pr c, Ast.tProj pr' c' => pr = pr' /\ template_cov_below c c'
+ | Ast.tFix ds k, Ast.tFix es l | Ast.tCoFix ds k, Ast.tCoFix es l => k = l /\ defs ds es
+ | Ast.tArray u xs d A, Ast.tArray u' ys d' A' =>
+   u = u' /\ all2 xs ys /\ template_cov_below d d' /\ template_cov_below A A'
+ | _, _ => w = v
+ end.
 End Prefixes.
 
 (** The original checker instantiates the same local execution rules. *)
