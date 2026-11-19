@@ -25120,3 +25120,48 @@ What changed, old and new:
 
 Consumers (TemplateConversionPartialProofs.v:3836, TemplateStaged.v:1997 and
 the calls to `template_head_step_preserves_typing`) pass the new arguments.
+
+### 201.30 The Template partial checker's match frame cannot be mapped step by step under the guarded dn_step_case (open)
+
+Found while porting the consumers of note 201.29. `template_partial_reducing_case`
+(`TemplateConversionPartialProofs.v`, about line 3067; same pattern in
+`template_partial_wrap_reducing_case` and in `TemplateStaged.v`) builds the
+parent's prefix `tCase ci p c brs ->* tCase ci p e brs` by mapping each step
+`x -> y` of the scrutinee's head task under `C.dn_step_case`. Since notes
+201.18 to 201.20, `dn_step_case` has the premise `upI_at ci.(ci_ind) x = false`,
+so the map fails whenever the scrutinee passes through a coercion at the
+match's block. This is not caused by option 3; option 3 only repaired the rank.
+
+Concrete term: `I` a relevant inductive with `ind_cov I = Some v`, instances
+`u, u'` with `iota_instance_eqb I u u' = false`, `k` a constructor of `I` at `u`,
+and `c := tUpI I u u' a (tApp (tLambda x (tInd I u a) (tRel 0)) k)`.
+The scrutinee's head task first steps `c` by `dn_step_upI` (the body is a
+beta redex), with `x = c`, `upI_at I c = true`, so there is no case step
+`tCase ci p c brs -> tCase ci p c' brs`. PCUIC instead pushes:
+`tCase ci p c brs -> tCase ci (case_down_predicate ..) (tApp ..) (case_down_branches ..)`
+(`dn_upI_case`).
+
+Proposed repair (not done, to be ruled since it restates proof internals and
+needs Template lemmas not written):
+1. Generalize `template_partial_head_context_progress` to an arbitrary endpoint
+   `w` with `prefix : C.whred Σ Γ (F t) w`, nonempty, and
+   `context_equal : equal (trans t) (trans inner.end) -> equal (trans (F t)) (trans w)`.
+   The proof is unchanged (it only uses the residual of `w`).
+2. For the match, follow the scrutinee through the pushes (as `push_follow`
+   does for the rank): relate `inner`'s trace to `tCase ci P x' B` where the
+   scrutinee is `x'` under coercions at `ci_ind` and `P, B` come from
+   `case_down_predicate`/`case_down_branches`.
+3. Template side: `trans` erases `tUpI`, but `case_down_predicate` replaces
+   `pparams` by the coercion's parameters and `puinst` by the body instance,
+   so `trans` of the pushed match is NOT syntactically `trans` of the original
+   one. A lemma that the Template generic head evaluation of a match ignores
+   its parameters and instance (iota reads only the branches), plus erasure of
+   `ctor_up_fields` in the branch bodies, is needed for
+   `template_generic_head_equal_case`. None of this is written.
+
+State when stopping: HeadRanks ported and committed (note 201.29);
+`TemplateConversionPartialProofs.v` stops at `template_partial_reducing_case`
+(line 3080: `typed` given where `upI_at ci x = false` is expected); everything
+downstream of it (DeltaFree files, Split files, TemplateStaged, the untyped
+checker files) is unbuilt, with UpInjectivity threading edits left uncommitted
+in the working tree.
