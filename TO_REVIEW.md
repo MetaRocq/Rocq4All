@@ -25242,7 +25242,8 @@ Untyped, TemplateStaged and DirectCheckTests files, three DeltaFree files),
 saved in `/tmp/claude-1004/r109/start.patch`. Nothing downstream of
 `template_partial_reducing_case` was built.
 
-### 201.32 Option 1 of 201.31: the relaxed iota test and the endpoint relation are fine, but the Template comparison of two stuck matches still reads the predicate's instance (open)
+### 201.32 Option 1 of 201.31: the relaxed iota test and the endpoint relation are fine, but the Template comparison of two stuck matches still reads the predicate's instance (open) (RULED 2026-11-19: option a)
+Ruling (user, 2026-11-19): "go with (a)"
 
 Design check of the ruling on 201.31 (option 1), done on paper before any
 Rocq edit. It stops on a third counterexample: option 1 as worded repairs the
