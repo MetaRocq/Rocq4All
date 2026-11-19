@@ -1642,6 +1642,17 @@ Proof.
     _ _ _ _ _ _ _ _ _ declared scrutinee).
 Qed.
 
+(** The test the evaluator runs at iota (notes 201.32, 201.33): a masked
+    block compares the constructor instance below the predicate instance. *)
+Lemma template_iota_instance_leq {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ) {Γ ci p brs k inst args T}
+  (typed : typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) T) :
+  template_masked_leq (template_universes Σ) ci.(ci_ind) inst p.(puinst) = Some true.
+Proof.
+  exact (template_prepared_masked_leq_of_compare _ _ _ _ _ _
+    (template_iota_instance_agreement wfΣ hInj hNorm typed)).
+Qed.
+
 (** The declared type of a branch, as the runtime computes it: the
     motive at the constructor's own indices and at the constructor applied
     to the branch's fields. *)

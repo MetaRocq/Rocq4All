@@ -57,6 +57,37 @@ Definition template_masked_compare (universes : template_universe_comparison)
   | None => universes.(template_instance_compare) u u'
   end.
 
+(** The instance test at an iota redex (TO_REVIEW notes 201.32 and 201.33):
+    at a block with a mask, the constructor's instance [u] is compared with
+    the predicate's instance [u'] position by position, skipping the
+    Irrelevant positions, with [leq] at the Covariant ones (a coerced
+    constructor sits at a lower instance than its match) and equality at the
+    others; the lengths are still compared. *)
+Fixpoint template_variance_leq (universes : template_universe_comparison)
+    (v : list Variance.t) (u u' : Instance.t) : option bool :=
+  match u, u' with
+  | [], [] => Some true
+  | l :: u, l' :: u' =>
+    let here := match v with
+      | Variance.Irrelevant :: _ => Some true
+      | Variance.Covariant :: _ =>
+        universes.(template_sort_leq) (sType l) (sType l')
+      | _ => universes.(template_instance_compare) [l] [l']
+      end in
+    match here, template_variance_leq universes (tl v) u u' with
+    | Some b, Some b' => Some (b && b')
+    | _, _ => None
+    end
+  | _, _ => Some false
+  end.
+
+Definition template_masked_leq (universes : template_universe_comparison)
+    (ind : inductive) (u u' : Instance.t) : option bool :=
+  match universes.(template_instance_mask) ind with
+  | Some v => template_variance_leq universes v u u'
+  | None => universes.(template_instance_compare) u u'
+  end.
+
 (** A constant is a candidate quotient eliminator when its name is registered. *)
 Definition template_quot_registered (universes : template_universe_comparison) (kn : kername) : bool :=
   existsb (fun c => eqb c kn) universes.(template_quot_names).
@@ -154,6 +185,43 @@ Definition template_prepared_universes (prepared : prepared_universes) (retro : 
      template_instance_mask := PCUICToTemplateMovable.mask_lookup summary.(summary_masks);
      template_retroknowledge := retro;
      template_quot_names := summary.(summary_quots) |}.
+(** The masked equality of an instance with a predicate's instance implies
+    the relaxed iota test of the same universes (TO_REVIEW note 201.32). *)
+Lemma template_prepared_variance_leq_of_compare prepared retro summary v u u' :
+  (template_prepared_universes prepared retro summary).(template_instance_compare) u (template_blend_instance v u u') = Some true ->
+  template_variance_leq (template_prepared_universes prepared retro summary) v u u' = Some true.
+Proof.
+  set (U := template_prepared_universes prepared retro summary).
+  set (F := fun x y => if prepared_universe_eq_dec prepared x y then true else false).
+  assert (spec : forall a b, U.(template_instance_compare) a b = Some (forallb2 F a b)) by reflexivity.
+  assert (blend0 : forall a b, template_blend_instance [] a b = b) by (intros [|] [|]; reflexivity).
+  rewrite spec. intro h. injection h as h.
+  induction u as [|l u IH] in v, u', h |- *; destruct u' as [|l' u'].
+  - reflexivity.
+  - destruct v; discriminate h.
+  - destruct v as [|[] v]; discriminate h.
+  - cbn [template_variance_leq].
+    destruct v as [|[] v]; cbn [template_blend_instance tl forallb2] in h |- *;
+      apply andb_prop in h as [h1 h2].
+    + rewrite (IH [] u' ltac:(rewrite blend0; exact h2)). rewrite spec. cbn [forallb2]. now rewrite h1.
+    + now rewrite (IH v u' h2).
+    + rewrite (IH v u' h2).
+      change (template_sort_leq U (sType l) (sType l')) with (Some (if template_prepared_leq_sort_dec prepared (sType l) (sType l') then true else false)).
+      unfold F in h1. destruct (prepared_universe_eq_dec prepared l l') as [e|]; [|discriminate h1].
+      destruct (template_prepared_leq_sort_dec prepared (sType l) (sType l')) as [|n]; [|].
+      reflexivity.
+      exfalso. apply n. cbn. now apply eq_universe_leq_universe.
+    + rewrite (IH v u' h2). rewrite spec. cbn [forallb2]. now rewrite h1.
+Qed.
+
+Lemma template_prepared_masked_leq_of_compare prepared retro summary ind u u' :
+  template_masked_compare (template_prepared_universes prepared retro summary) ind u u' = Some true ->
+  template_masked_leq (template_prepared_universes prepared retro summary) ind u u' = Some true.
+Proof.
+  unfold template_masked_compare, template_masked_leq.
+  destruct (template_instance_mask _ ind); [apply template_prepared_variance_leq_of_compare|exact id].
+Qed.
+
 (** Constraint-only universes register no primitive types. *)
 Definition template_constraint_universes constraints :=
   template_prepared_universes (prepare_universes constraints) MetaRocq.Common.Environment.Retroknowledge.empty template_empty_summary.
