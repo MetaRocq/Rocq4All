@@ -26141,3 +26141,56 @@ started: its lemmas (implies `cov_masked_eq`, transitivity at the prepared
 comparator, monotone under substitution), L1, the restated statement and its
 uses, and items 3 (c), (h). The build still stops at
 `template_partial_reducing_case`.
+
+### 201.39 The irrelevant singleton guard runs in a context computed from the input, which the `task_types` clause of 201.38 does not cover (open)
+
+Context: `TemplateConversionPartialProofs.v` on `cumulative-phase2-wip2`.
+The iota, fixpoint and quotient cases of `template_partial_head_step` now
+hold below translations (commits `bda2e3e59`, `6bd7d93c1`, `2b7e5e154`).
+Two places still need the singleton guard: the singleton case of
+`template_partial_head_step`, and `template_partial_whnf_endpoint` (whose
+proof goes through `template_partial_certified_neutral_endpoint`, which also
+runs the guard of a match on a neutral scrutinee).
+
+The gap. On an input `w` below `trans (tCase ci p c brs)`, `p_case_step`
+(`TemplateConversionPartial.v:216`, irrelevant path) builds the guard from
+`w`'s own predicate: `branchΓ := fields ++ Γ` with `fields` computed by
+`template_fields_context` from `w`'s `pparams` and `puinst`, and runs
+`p_compare_types compare branchΓ (lift result) branchType`. Item 3 (f) of
+201.38 says the operands of this guard are related to the translated ones
+and that the generalised `task_types` clause gives its value. But that
+clause (item 5) fixes the context:
+
+    | task_types Γ A B s h => forall wA wB,
+      below wA (trans A) -> below wB (trans B) ->
+      call (request_compare (trans_local Γ) (tSort type0) (super type0) wA wB)
+        (Some (normal_form_eqb Σ h.(type_task_left_form) h.(type_task_right_form)))
+
+and the guard's context is `fields_w ++ trans_local Γ`, which is related
+to, not equal to, `trans_local (C.ic_context d)`.
+
+Counterexample to applying the clause as written. Take
+`sAnd (A B : SProp) : SProp := conj : A -> B -> sAnd A B` and a match on
+`c : sAnd (P (box@{1} X)) Q` returning a type. Under
+`template_cov_predicate_plain` the input `w` may carry
+`pparams = [P (box@{0} X); Q]` (each below the translated parameter). The
+guard context of `w` then binds `x : P (box@{0} X)`, the translated guard
+binds `x : P (box@{1} X)`; the clause speaks only of the latter.
+
+Proposed repair, not done: let the `task_types` clause quantify over a
+context related to `trans_local Γ` (the relation `template_ctx_rel below`
+added in `bda2e3e59`, extended to the types of the declarations), which is
+what item 5 announces for the comparison lemmas of `SplitTotality`
+("take a related context in the same way"). This changes the RULED
+statement of 201.38 and its proof in `SplitTotality`; it does not weaken a
+root, change a typing or conversion rule, or add an assumption. Then
+restate `template_partial_certified_singleton` and the neutral endpoint
+for an input below the translation.
+
+Also changed on the way (decided, to review): `template_partial_step_statement`
+bounds the step by its head rank.
+  old: `csize step < template_head_task_size parent`
+  new: `hsize (Σ := Σ) _ step < template_head_task_size parent`
+Reason: `template_head_task_size` is now `hs red + hs stop` (changed earlier
+on this branch), and `csize red1 < hs (dn_red_step red1 red2) + hs stop`
+fails in `template_partial_head_body`; `hsize` makes it hold.
