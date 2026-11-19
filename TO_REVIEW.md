@@ -25241,3 +25241,120 @@ and `dn_whnf_upI` endpoint case, UpInjectivity threading in the Split,
 Untyped, TemplateStaged and DirectCheckTests files, three DeltaFree files),
 saved in `/tmp/claude-1004/r109/start.patch`. Nothing downstream of
 `template_partial_reducing_case` was built.
+
+### 201.32 Option 1 of 201.31: the relaxed iota test and the endpoint relation are fine, but the Template comparison of two stuck matches still reads the predicate's instance (open)
+
+Design check of the ruling on 201.31 (option 1), done on paper before any
+Rocq edit. It stops on a third counterexample: option 1 as worded repairs the
+Template EVALUATION of a match, but not the Template COMPARISON of two stuck
+matches, so the completeness roots would be false.
+
+1. The Template iota test (`p_case_step`, `TemplateConversionPartial.v` about
+   line 245). Old text:
+   `let* same := template_masked_compare universes ind inst p.(T.puinst) in`
+   (at a masked block: level equality of `inst` with
+   `template_blend_instance v inst p.(T.puinst)`, that is equality outside the
+   Irrelevant positions). New text (planned):
+   `let* same := template_masked_leq universes ind inst p.(T.puinst) in`
+   with `template_masked_leq` equal to `template_masked_compare` at unmasked
+   blocks and, at a block with mask `v`, position by position: Irrelevant
+   skipped, Covariant `template_sort_leq (sType (Universe.make' l)) (sType (Universe.make' l'))`,
+   Invariant level equality; lengths compared as before. No field is added to
+   `template_universe_comparison`.
+2. The endpoint relation (`template_partial_head_call_progress`,
+   `TemplateConversionPartialProofs.v:2963`). Old text of the head clause:
+   `template_local_call (request_whnf (trans_local Γ) (trans t)) (Some (trans h.(head_task_end)))`.
+   New text (planned): `exists w, template_local_call (request_whnf ..) (Some w) /\ case_masked_eq Σ w (trans h.(head_task_end))`,
+   where `case_masked_eq` is syntactic equality except that, in a `T.tCase ci p c brs`
+   whose block has a mask, `p.(puinst)`, `p.(pparams)` and `p.(pinvert)` are
+   ignored (recursively in the head spine only). `preturn` and the branches
+   need no masking: `trans` erases `tUpI` and `tUp`, so
+   `trans (subst [tUpI .. (tRel 0)] 0 (lift 1 1 r)) = trans r` and the
+   `ctor_up_fields` substitution of `case_down_branch` translates to the
+   identity substitution on `tRel`s.
+3. The two counterexamples of 201.31. Stuck case: the PCUIC endpoint
+   `tCase ci (case_down_predicate ci md [0] [1] [] p) (tRel 0) brs'` and the
+   Template answer `T.tCase ci (trans p) (T.tRel 0) (trans brs)` differ only in
+   `puinst` and `pinvert` (no parameters): related by `case_masked_eq`. Iota
+   case: `[0]` against `[1]` at mask `[Covariant]` passes the new test, and
+   the Template reduct `subst0 values (trans br.(bbody))` equals `trans` of the
+   PCUIC reduct (push, then iota on the pushed branches, whose
+   `ctor_up_fields` erase). Both handled.
+4. Soundness of the relaxed test. The Template evaluator only enters the
+   proofs through `trans` of typed PCUIC terms. If the Template whnf of
+   `trans c` is a constructor of `ci_ind` at `inst`, the PCUIC head task of
+   `c` ends at a stack of `tUpI` at `ci_ind` over a constructor at `inst`
+   (inversion of `type_Case` and `type_UpI`; with no stack, conv_Ind gives
+   masked equality, which implies the new test). PCUIC then pushes
+   (`dn_upI_case`, or `dn_upI_upI` first) and reduces by iota, and
+   `conv_upI_case` plus the iota rule make the step a conversion. So the
+   relaxed test accepts only redexes that PCUIC also contracts, with a reduct
+   whose `trans` is the Template reduct: the test is sound. It is also never
+   decisive on typed input (typing of `tUpI` gives `inst <= puinst` at
+   Covariant positions), so skipping it at masked blocks, as Rocq's kernel
+   does, would be equally sound.
+
+5. Third counterexample: the stuck match comparison. Same block as 201.31,
+   `I@{l} : Type@{l}` with constructors `a, b : I`, variance `[Covariant]`,
+   `Γ := [z : I@{0}]`. Let `p_k` be the predicate with `puinst = [k]`, no
+   parameters or indices, return type `tInd I [0] []` (not mentioning the
+   bound scrutinee), and `brs` two branches with body `tRel 0` (that is `z`).
+   `M_k := tCase ci p_k (tUpI I [0] [k] [] (tRel 0)) brs : I@{0}` for
+   `k = 1, 2` (type_UpI, type_Case).
+   - PCUIC: `conv_upI_case` (unconditional on the body,
+     `PCUICCumulativitySpec.v:2083`) relates `M_k` to
+     `tCase ci (case_down_predicate ci md [0] [k] [] p_k) (tRel 0) brs`, and
+     these two pushed matches are SYNTACTICALLY EQUAL for `k = 1, 2`:
+     `puinst := [0]`, no parameters or indices, `preturn` is
+     `subst [tUpI ..] 0 (lift 1 1 r) = r` since `r` does not mention the bound
+     variable, branches have no fields. So `convSpec0 typing Σ Γ M_1 M_2 (tInd I [0] [])`
+     holds (and the PCUIC normal forms, masked at ind_cov blocks, agree).
+   - Template: `trans M_k = T.tCase ci (trans p_k) (T.tRel 0) (trans brs)`,
+     already whnf, distinct, not a record type. The stuck match comparison
+     starts with the UNMASKED test
+     `universes.(template_instance_compare) p.(puinst) p'.(puinst)` on `[1]`
+     and `[2]`: false. This test is in `TemplateConversionTwoContexts.v`
+     `case_step` (about line 145), `TemplateConversionSplitValues.v:57`
+     (`template_split_case_operation`) and `UntypedConversion.v:220`
+     (`case_step`).
+   So with option 1 as worded (the evaluator and the endpoint relation only),
+   `isconv_template_split_total`
+   (`TemplateConversionSplitTotality.v:1207`, `answer = true <-> convSpec0 ..`),
+   `UntypedGlobalCompleteness.untyped_reference_complete`,
+   `UntypedRecursiveCompleteness.untyped_complete` and
+   `UntypedLazyDeltaCompleteness.untyped_complete` would be FALSE on
+   `(M_1, M_2)`; and `isconv_template_iff` through them. The same pair in a
+   type position (a match returning a sort) breaks the `task_types` clause
+   of `template_partial_head_call_progress`, whose expected answer is
+   `normal_form_eqb` of the masked PCUIC forms.
+
+Roots that mention the changed definitions (none reached, none edited):
+`p_case_step` and `template_partial_head_call_progress` appear in no root
+statement; their meaning reaches `isconv_template_split_total`,
+`isconv_template_iff`, the untyped soundness and completeness roots
+(`untyped_sound`, `untyped_reference_checker_sound`, `untyped_checker_sound`,
+`untyped_reference_complete` twice, `untyped_complete`) and, through the
+kernel checkers, `check_template_kernel_environment_sound/complete` and the
+nested kernel roots. Their texts would not change; the completeness ones
+become false unless the comparison of stuck matches also changes.
+
+Repair needed (a rule change of the Template checkers, beyond option 1, to be
+ruled):
+(a) at a block with a mask, the stuck match comparison (the three `case_step`
+    functions above) skips the `puinst` test and the parameter and index
+    comparison, compares the scrutinees with the inferring comparison
+    (`typed`), and compares motives and branches in the two predicate and
+    branch contexts each side builds from its own predicate (the two-context
+    design already allows different contexts). Soundness argument: two
+    convertible scrutinees have chain related types; push both matches to the
+    scrutinees' own instance (`conv_upI_case`) and compare there. The
+    corresponding PCUIC side lemmas (`UntypedCaseAssembly.v:95, 220, 267`,
+    `UntypedCaseCompleteness.v:531, 577, 776`, `TemplateConversionSplitTypes.v:458, 1516`,
+    `TemplateConversionSplitValues.v:141`) take `cmp_universe_instance .. p.(puinst) p'.(puinst)`
+    and would be restated.
+(b) or option 2 of 201.31 (translate a match over a coercion at its block as
+    its push), which avoids (a) since both `trans M_k` then carry `puinst [0]`.
+
+State when stopping: only TO_REVIEW.md edited (ruling mark on 201.31 and this
+note). The working tree still holds the uncommitted edits of
+`/tmp/claude-1004/r109/start.patch`; no build was run.
