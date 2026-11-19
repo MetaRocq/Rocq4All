@@ -459,7 +459,7 @@ Definition template_global_head_agree {cf : checker_flags} (Σ : global_env_ext)
  | Ast.tInd i u, Ast.tInd j v =>
      i = j /\ template_masked_compare (template_universes Σ) i u v = Some true
  | Ast.tConstruct i k u, Ast.tConstruct j l v =>
-     i = j /\ k = l /\ template_masked_compare (template_universes Σ) i u v = Some true
+     i = j /\ k = l /\ template_ctor_compare (template_universes Σ) i u v = Some true
  | _,_ => False
  end.
 
@@ -496,11 +496,32 @@ Proof.
    apply normal_instance_eqb_spec, cmp_universe_instance_refl; intro z; reflexivity.
 Qed.
 
+(** The constructor test (note 201.35): accepted by the masked test, total,
+    and reflexive. *)
+Lemma template_ctor_compare_of_masked ind u v :
+ template_masked_compare (template_universes Σ) ind u v = Some true ->
+ template_ctor_compare (template_universes Σ) ind u v = Some true.
+Proof.
+ unfold template_ctor_compare. now destruct (template_cov_mask (template_universes Σ) ind).
+Qed.
+
+Lemma template_ctor_compare_some ind u v :
+ exists answer, template_ctor_compare (template_universes Σ) ind u v = Some answer.
+Proof.
+ unfold template_ctor_compare. destruct (template_cov_mask (template_universes Σ) ind);
+   [now exists true|apply template_masked_compare_some].
+Qed.
+
+Lemma template_ctor_compare_refl ind u :
+ template_ctor_compare (template_universes Σ) ind u u = Some true.
+Proof. apply template_ctor_compare_of_masked, template_masked_compare_refl. Qed.
+
 Lemma template_global_head_agree_refl h (global : template_global_head h = true) :
  template_global_head_agree Σ h h.
 Proof.
  destruct h; try discriminate global; cbn [template_global_head_agree];
-   repeat split; try reflexivity; apply template_masked_compare_refl.
+   repeat split; try reflexivity;
+   first [apply template_masked_compare_refl|apply template_ctor_compare_refl].
 Qed.
 
 End GlobalMetadata.

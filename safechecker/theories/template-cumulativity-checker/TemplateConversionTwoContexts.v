@@ -187,7 +187,7 @@ Definition neutral_step declarations universes Γ Δ t u : action bool :=
  | T.tInd ind inst,T.tInd ind' inst' =>
    pure (if eqb ind ind' then template_masked_compare universes ind inst inst' else Some false)
  | T.tConstruct ind k inst,T.tConstruct ind' k' inst' =>
-   pure (if eqb ind ind' && Nat.eqb k k' then template_masked_compare universes ind inst inst' else Some false)
+   pure (if eqb ind ind' && Nat.eqb k k' then template_ctor_compare universes ind inst inst' else Some false)
  | T.tProj p c,T.tProj p' c' =>
    if eqb p p' then neutral Γ Δ c c' else pure (Some false)
  | T.tApp f xs,T.tApp g ys =>

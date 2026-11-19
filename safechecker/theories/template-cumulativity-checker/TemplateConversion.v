@@ -95,6 +95,18 @@ Definition template_masked_leq (universes : template_universe_comparison)
   | None => universes.(template_instance_compare) u u'
   end.
 
+(** The instance test at a constructor head (notes 201.34 and 201.35): at a
+    covariant block a coercion [tUpI] moves a constructor to another
+    instance and the translation erases it, so, as Rocq's kernel does for a
+    fully applied constructor of a cumulative inductive, the instances are
+    not compared; elsewhere the masked test of the head. *)
+Definition template_ctor_compare (universes : template_universe_comparison)
+    (ind : inductive) (u u' : Instance.t) : option bool :=
+  match universes.(template_cov_mask) ind with
+  | Some _ => Some true
+  | None => template_masked_compare universes ind u u'
+  end.
+
 (** A constant is a candidate quotient eliminator when its name is registered. *)
 Definition template_quot_registered (universes : template_universe_comparison) (kn : kername) : bool :=
   existsb (fun c => eqb c kn) universes.(template_quot_names).
