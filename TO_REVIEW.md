@@ -25883,6 +25883,9 @@ as a hypothesis (the translated term, not the raw one). The task_head clause
 then becomes the 201.32 item 2 text with `cov_masked_eq` in place of
 `case_masked_eq`. No root statement changes; no new assumption.
 
+Decision (coordinator, 2026-11-19): carry out the plan of this note; it is
+within the user's ruling on 201.34.
+
 Status: not implemented. Commits 0c5e9530d (covariant mask, iota at it) and
 20004ce40 (constructor test) are in; `UntypedConversion.v`'s twin of the
 constructor test is in the working tree, unbuilt, with the earlier unbuilt
