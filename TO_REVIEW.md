@@ -24919,3 +24919,152 @@ compiled, and are kept out of the commit (patch
 (`TemplateConversionDeltaFreeCaseSoundness.v:405`, the untyped neutral
 soundness and global completeness files, `TemplateDirectPositivity.v`) and
 the split checker (201.5) are not started.
+
+### 201.28 Option 3 of 201.27 (a head task measure of its own) works (decided, to review)
+
+State: tip 9a66490e4, nothing in the tree changed; the scratch file is
+`/tmp/claude-1004/r107/Opt3.v` (HeadRanks up to
+`template_irrelevant_case_relevant`, then the lines below), compiled against
+the current safechecker.
+
+Question: can the HeadRanks tasks be ranked by a measure of their own, so
+that the `dn_upI_refl` double count and the `dn_upI_case` push no longer
+break `template_case_frame_steps` (`TemplateConversionHeadRanks.v:628`) and
+`template_case_scrutinee_smaller`, with no pcuic definition changed? Answer:
+yes. No counterexample: the measure below passes both counterexamples of
+201.27, the stacked coercions of 201.19/201.23, and the push.
+
+1. The measure. Same recursion as `certified_derivation_size`, with two
+   changes: `dn_upI_refl` counts 1 (its whnf child is not counted), and only
+   head children (judgments `nj_step`, `nj_red`, `nj_whnf`, `nj_whne`) are
+   counted by the new measure; every other child (type, argument, value
+   certificates, so the guards of `dn_iota_irrel` and `dn_whne_case_irrel`)
+   keeps `certified_derivation_size`.
+
+       Definition head_judgment (j : C.normalization_judgment) : bool :=
+         match j with
+         | C.nj_step _ _ _ | C.nj_red _ _ _ | C.nj_whnf _ _ | C.nj_whne _ _ => true
+         | _ => false end.
+       Definition pick {j} (c : C.certified_derivation Σ j) (ih : nat) : nat :=
+         if head_judgment j then ih else certified_derivation_size j c.
+       Definition hsize j (cert : C.certified_derivation Σ j) : nat.
+       Proof.
+         induction cert.
+         (* dn_upI_refl, the only rule with iota_instance_eqb .. = true *)
+         all: try lazymatch goal with
+           | _ : iota_instance_eqb _ _ _ _ _ _ = true |- _ => exact 1 end.
+         (* quote rules +7 / +6 as in certified_derivation_size, then *)
+         all: first [ exact (S (pick cert1 IHcert1 + .. + pick cert8 IHcert8))
+                    | .. | exact (S (pick cert IHcert)) | exact 1 ].
+       Defined.
+       Definition hrank {Γ t} (h : template_head_task Γ t) :=
+         hsize _ h.(head_task_red) + hsize _ h.(head_task_stop).
+
+   `template_head_task_size` becomes `hrank`; type and value tasks keep
+   `certified_derivation_size`; `hsize j c <= certified_derivation_size j c`.
+
+   What the consumers need (`TemplateConversionPartialProofs.v:3836`,
+   `TemplateStaged.v:1997`, through `template_wrap_case_scrutinee_smaller`):
+   a head task of the scrutinee whose rank is below the rank of the parent
+   head task, in `template_task_lt`; and, through the evidence order of the
+   partial checker, (a) a head task below the comparison certificate that
+   asked for it, (b) the residual comparisons below their parent, (c) the
+   guards: `csize left + csize right < template_task_certificate parent`.
+   (a) follows from `hsize <= csize`; (c) holds because the guards are
+   non head children, counted by `certified_derivation_size` inside `hsize`.
+   A measure that counted coercions as 1 everywhere would break (c) (a guard
+   type certificate can hold `dn_upI_refl` nodes).
+
+2. Checks (k is the whnf size of the neutral z of 201.27):
+   - 201.27 counterexample 1, `tUpI i u u a z`: scrutinee k + 3, match k + 4.
+   - 201.27 counterexample 2 (body under a beta redex): body about k + 5,
+     match about k + 7.
+   - stacked coercions (201.19/201.23): scrutinee k + 5, match k + 6.
+   - push: the frame is not followed through the rewritten predicate and
+     branches. Instead `push_follow` follows the reduction of the pushed
+     match `tCase ci (case_down_predicate ..) b (case_down_branches ..)` and
+     builds a head task of the coercion `tUpI ci_ind u u' a b` itself:
+     a step of b under `dn_step_case` becomes `dn_step_upI` (same cost), a
+     further push becomes `dn_upI_upI` (cost 1, then induction on the merged
+     coercion), an iota becomes `dn_upI_construct` plus the constructor stop,
+     a neutral stop becomes `dn_upI_refl` or `dn_whnf_upI`. Bound:
+     hrank <= S (hsize red + hsize stop). With it the scrutinee lemma is
+     strict: rank < hsize red + hsize stop of the match.
+   With `certified_derivation_size` the same terms give 2k + c, as in 201.27.
+
+3. What compiled (Rocq 9.x, scratch only):
+   - `hsize`, `hsize_positive`, `pick_le`, the size equations of the rules
+     used (`dn_red_step`, `dn_red_refl`, `dn_step_case`, `dn_step_upI`,
+     `dn_upI_upI`, `dn_upI_case`), `whne_stuck` (a whne is
+     `upI_stuck_body`).
+   - `push_follow` (all branches: refl/whnf_upI, iota, step, push), Qed.
+   - `case_scrutinee_hrank`: for `red : nj_red Γ (tCase ci P b B) w`,
+     declared relevant `ci_ind`, stop of w, a head task of b with
+     rank < hsize red + hsize stop. Qed. It covers the `dn_upI_case` and
+     `dn_step_case` cases of `template_case_frame_steps`; the
+     `dn_upI_refl` case appears inside `push_follow` and in the counts above.
+   Not verified:
+   - `hsize_le_csize` is stated and Admitted: a 15 minute
+     `induction c; lazy ..; lia` timed out (the proof is per constructor
+     arithmetic with `pick_le`; it needs fold lemmas or a per constructor
+     script, no mathematical doubt).
+   - Six typing facts are section hypotheses of the scratch, not proved
+     there: subject reduction of a coercion whose body steps; a typed
+     coercion whose body steps and is not `upI_at` is `upI_stuck_body`
+     (block agreement from `inversion_tUpI` and the type of the body);
+     `upI_refl_typed_iota_up` (proved, `PCUICComputationalNormalComparison.v:56`);
+     `upI_upI_typed_max` (proved, `PCUICUpInjectivityIrrPush.v:471`); the
+     typing of a coercion over a constructor gives the data and the reduct
+     typing of `dn_upI_construct` (inversion plus `computation_step_sound`,
+     as in `TemplateConversionDeltaHeightSoundness.v:312`); inversion of a
+     match. They use wfΣ, hNorm, hInj (and hComp/upInj for the refl case),
+     all in scope at the two consumers. No new root hypothesis is expected.
+   - Nothing downstream (wrap version, evidence order) was compiled.
+
+4. Estimate of the port.
+   - HeadRanks: `template_head_task_size` := hrank; the frame lemmas
+     (projection, lift, application, spine head, fix argument, quote
+     argument, wrap) only change `csize` to `hsize` in their arithmetic;
+     `template_case_frame_steps`/`template_case_frame_stops` are replaced by
+     `push_follow` and `case_scrutinee_hrank` (the case frame is no longer
+     used for the scrutinee, so `template_frame_steps` need not be restated
+     for the push); `template_case_scrutinee_smaller` keeps its statement
+     with the section arguments wfΣ, hNorm, hInj added;
+     `template_wrap_case_scrutinee_smaller` composes the wrap frame steps
+     with the case lemma; the retained/forced lemmas use `hsize_le_csize`.
+   - Evidence order (`TemplateConversionPartialProofs.v`,
+     `TemplateStaged.v`, `TemplateConversionSplitTotality.v`): keep the
+     forest type, measure a forest by `hsize` on head judgments and
+     `certified_derivation_size` otherwise; `template_task_forest_size`
+     keeps its statement; the comparison lowering uses `hsize_le_csize`;
+     the guard lowering is unchanged.
+   - Other users of `template_task_lt`/`template_task_certificate`
+     (SplitValues, SplitTypes, PrincipalReaders, SplitTests, SplitMovable,
+     SplitNeutrals, SplitInferred, about 60 uses) should only see the
+     changed definition through the same lemmas.
+   - pcuic: no definition changed; no root changed.
+   Size: a few hundred lines, mostly arithmetic, plus the six typing facts.
+
+   Comparison with 201.27:
+   - Option 1 changes no pcuic definition either
+     (`certified_derivation_size` and `comparison_certificate_children` are in
+     `safechecker/theories/pcuic-typechecker/PCUICCertifiedComparisonOrder.v`),
+     and `push_follow`/`case_scrutinee_hrank` carry over with `csize` in
+     place of `hsize`, without the evidence order work. But it changes the
+     measure of every comparison, and dropping the child from
+     `comparison_certificate_children` must be checked in
+     `PCUICSafeConversionView.v` (80 uses of the child list),
+     `PCUICSafeConversionNodeWalk.v`, `TemplateConversionSplitTypes.v` and
+     wherever a recursion descends into the whnf child of `dn_upI_refl`.
+     Not checked here; cheaper if it builds, unknown risk.
+   - Option 2 changes the pcuic rule `C.dn_upI_refl`
+     (`PCUICNormalCertificate.v:978`) and every proof built on its whnf child
+     (soundness, the view at `PCUICSafeConversionView.v:7553`,
+     `PCUICSafeConversionHeadProgress.v:609`, the certified computations),
+     so it is the most expensive.
+
+5. Decision (to review): take option 3 with the measure above. It is local
+   to the Template checker, its key lemmas compiled, and it keeps the
+   guards counted by the full size. If a ruling prefers option 1, the same
+   two lemmas apply unchanged; a single build of `pcuic-typechecker` with
+   the modified `certified_derivation_size` would show its cost first.
