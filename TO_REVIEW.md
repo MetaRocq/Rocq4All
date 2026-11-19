@@ -25121,7 +25121,8 @@ What changed, old and new:
 Consumers (TemplateConversionPartialProofs.v:3836, TemplateStaged.v:1997 and
 the calls to `template_head_step_preserves_typing`) pass the new arguments.
 
-### 201.30 The Template partial checker's match frame cannot be mapped step by step under the guarded dn_step_case (open)
+### 201.30 The Template partial checker's match frame cannot be mapped step by step under the guarded dn_step_case (open) (RULED 2026-11-19)
+Ruling (user, 2026-11-19): "approve 201.30"
 
 Found while porting the consumers of note 201.29. `template_partial_reducing_case`
 (`TemplateConversionPartialProofs.v`, about line 3067; same pattern in
