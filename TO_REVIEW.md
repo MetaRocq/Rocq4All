@@ -25953,7 +25953,8 @@ the continuation then needs a head certificate of `s'` with a measure below
 Status: tasks 2 to 5 of the plan depend on the restated `task_head` and are
 not started; the build still stops at `template_partial_reducing_case`.
 
-### 201.38 Step 0 of the ruling on 201.37: option A, the invariance of the comparison at the irrelevant singleton guard, and the restated progress statement (decided, to review)
+### 201.38 Step 0 of the ruling on 201.37: option A, the invariance of the comparison at the irrelevant singleton guard, and the restated progress statement (decided, to review) (RULED 2026-11-19)
+Ruling (user, 2026-11-19): "go with 201.38"
 
 Paper check of the ruling on 201.37 (option A), done before any Rocq edit.
 Result: the open point of 201.37 holds once the comparison's syntactic
