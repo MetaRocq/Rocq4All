@@ -5132,7 +5132,7 @@ Definition template_partial_step_statement j (step : C.certified_derivation Σ j
   | C.nj_step Γ t u => fun step => forall w outer
       (parent : template_head_task (Σ := Σ) Γ (template_wrap w (mkApps t outer))),
       template_wrap_ready (Σ := Σ) w (mkApps t outer) ->
-      csize step < template_head_task_size parent ->
+      hsize (Σ := Σ) _ step < template_head_task_size parent ->
       (forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_head_call_progress child) ->
       template_partial_head_call_progress (task_head Γ _ parent)
   | _ => fun _ => unit
@@ -5417,7 +5417,7 @@ Proof.
   induction cert; cbn [template_partial_step_statement] in *; try exact tt.
   all: intros w outer parent ready bounded earlier.
   all: lazymatch type of bounded with
-    | certified_derivation_size _ ?step < _ => pose (source_step := step)
+    | hsize _ ?step < _ => pose (source_step := step)
     end.
   - wrap_intro w parent.
     pose proof (next := template_partial_wrap_continuation Γ w _ _
@@ -5581,8 +5581,8 @@ Proof.
         (template_head_task_reduces wfΣ hNorm hInj Γ _ _ cert inner) flat_earlier)
     end.
   - apply (IHcert w (mk_app_annot na sA sB A B a :: outer) parent ready).
-    + change (S (csize cert) < template_head_task_size parent) in bounded.
-      change (csize cert < template_head_task_size parent). lia.
+    + change (S (hsize (Σ := Σ) _ cert) < template_head_task_size parent) in bounded.
+      change (hsize (Σ := Σ) _ cert < template_head_task_size parent). lia.
     + exact earlier.
   - destruct outer as [|a outer].
     + destruct (template_wrap_case_scrutinee_smaller wfΣ hNorm hInj hComparison hUp w d e ready parent) as [inner smaller].
@@ -5624,8 +5624,8 @@ Proof.
     + destruct w as [[s0 s0']|]; [destruct ready as [_ []]|].
       refine (IHcert (Some (s, s')) [] parent _ _ earlier).
       * split; [assumption|cbn [mkApps template_not_up]; assumption].
-      * change (S (csize cert) < template_head_task_size parent) in bounded.
-        change (csize cert < template_head_task_size parent). lia.
+      * change (S (hsize (Σ := Σ) _ cert) < template_head_task_size parent) in bounded.
+        change (hsize (Σ := Σ) _ cert < template_head_task_size parent). lia.
     + exact (template_partial_wrap_atom_step_spine Γ w _ _ source_step (a :: outer) eq_refl
         ltac:(discriminate) ready parent earlier).
   (* The lazy push of an arity lift is invisible to [trans], which erases
@@ -5668,7 +5668,7 @@ Proof.
     cbn [template_partial_step_statement] in step_progress.
     apply (step_progress None [] {| head_task_end := w;
       head_task_red := C.dn_red_step Σ Γ t u w red1 red2; head_task_stop := stop |} I); [|exact earlier].
-    change (csize red1 < S (csize red1 + csize red2) + csize stop). lia.
+    change (hsize (Σ := Σ) _ red1 < S (hsize (Σ := Σ) _ red1 + hsize (Σ := Σ) _ red2) + hsize (Σ := Σ) _ stop). lia.
 Qed.
 
 End Progress.
