@@ -25166,3 +25166,77 @@ State when stopping: HeadRanks ported and committed (note 201.29);
 downstream of it (DeltaFree files, Split files, TemplateStaged, the untyped
 checker files) is unbuilt, with UpInjectivity threading edits left uncommitted
 in the working tree.
+
+### 201.31 The approved repair of 201.30 fails: the Template evaluation of a match reads its predicate's instance and parameters (open)
+
+Found on paper before editing, while checking step 3 of the repair approved in
+201.30. Step 3 asks for a Template lemma that the generic head evaluation of a
+match ignores `pparams` and `puinst`. It does not:
+`p_case_step` (`TemplateConversionPartial.v`, about line 216) returns the stuck
+match `Some (T.tCase ci p c' brs)` with the predicate `p` unchanged, compares
+the constructor's instance with `p.(T.puinst)` through
+`template_masked_compare` before iota, and builds the fields from
+`p.(T.pparams)`. Since `trans` keeps `puinst` and `pparams`
+(`PCUICToTemplate.v`, case of `tCase`) but erases `tUpI`, the pushed match
+`tCase ci (case_down_predicate ..) z (case_down_branches ..)` of `dn_upI_case`
+and the original match translate to Template terms with different instances.
+
+Counterexample (stuck case). Block `I@{l} : Type@{l}` with two constructors
+`a, b : I` (no parameters, no indices, so not an eta record, and movable),
+variance `[Covariant]`, so `ind_cov I = Some [Covariant]`. Context
+`Γ := [z : I@{0}]`, `c := tUpI I [0] [1] [] (tRel 0) : I@{1}` (type_UpI).
+By type_Case the scrutinee's type is the node itself, so a match on `c` has
+`p.(puinst) = [1]`; take any relevant motive and branches,
+`M := tCase ci p c brs`.
+- PCUIC: `dn_step_case` is blocked (`upI_at I c = true`), `M` is not a
+  neutral (`dn_whne_case` asks `nj_whne` of the scrutinee and no `nj_whne`
+  rule has a `tUpI` conclusion), so `dn_upI_case` pushes, and the head task of `M` ends at
+  `tCase ci (case_down_predicate ci md [0] [1] [] p) (tRel 0) brs'`, a
+  neutral, whose `trans` has `puinst = [0]`.
+- Template: `trans M = Ast.tCase ci (trans p) (Ast.tRel 0) (trans brs)`;
+  `Ast.tRel 0` is a whnf, so the evaluation returns this term, with
+  `puinst = [1]`.
+So `template_partial_head_call_progress (task_head Γ M parent)`
+(`TemplateConversionPartialProofs.v`, "Template whnf of `trans t` returns
+`Some (trans head_task_end)`") is FALSE for this typed, relevant `M`, whatever
+proof route is taken. With parameters, `pparams` differ too (the coercion's
+source parameters against the node's raised ones, equal after `trans` only
+when the raise is a bare `tUp`, not in general).
+
+Second counterexample (iota case), same block, `Γ := []`,
+`c := tUpI I [0] [1] [] (tConstruct I 0 [0] [])`, `p.(puinst) = [1]`.
+PCUIC pushes and then reduces by iota to the first branch. Template:
+`template_masked_compare` with mask `[Covariant]` compares `[0]` with
+`template_blend_instance [Covariant] [0] [1] = [1]` by
+`template_instance_compare` (level equality in the real comparison,
+`TemplateConversion.v:152`), gets `false` and answers `None`. So the Template
+evaluator fails where PCUIC computes: completeness also fails at this term,
+independently of the proof of the match frame.
+
+Consequences. Steps 1 and 2 of 201.30 (endpoint `w`, following the
+scrutinee through pushes) are fine, but no Template lemma can close step 3:
+the statement to prove is false. A repair changes a rule or a statement and
+needs a ruling. Options seen (none tried):
+1. Template side: make `p_case_step` blind to the coercion, i.e. at a block
+   with a mask compare instances up to cumulativity (or skip the instance test)
+   before iota, AND relate PCUIC endpoints to Template answers by a relation
+   that ignores the predicate's `puinst`/`pparams`/`pinvert` in stuck matches
+   (restates `template_partial_head_call_progress` and its consumers, up to
+   the conversion checker roots).
+2. Translation side: make `trans` of `tCase` read the instance and parameters
+   off the scrutinee when it is a `tUpI` at the matched block (that is,
+   translate the match as its push). `trans` is no longer a plain erasure
+   there; every `trans` commutation lemma for matches changes.
+3. PCUIC side: push a coercion into a match only when its body is a
+   constructor (`dn_upI_case` gains `isConstruct c`), keeping a stuck
+   coercion under a stuck match, with `dn_step_case` allowed again at a stuck
+   coercion. This changes rules of 201.18 to 201.20 and the erasure
+   simulation; the stuck-case counterexample disappears, the iota one stays
+   (then needs the Template instance test of option 1).
+
+State when stopping: no Rocq file edited this session; the working tree still
+holds the previous worker's uncommitted edits (PartialProofs evidence order
+and `dn_whnf_upI` endpoint case, UpInjectivity threading in the Split,
+Untyped, TemplateStaged and DirectCheckTests files, three DeltaFree files),
+saved in `/tmp/claude-1004/r109/start.patch`. Nothing downstream of
+`template_partial_reducing_case` was built.
