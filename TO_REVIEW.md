@@ -25850,3 +25850,40 @@ type on both sides. None.
 
 Nothing in items 1 to 5 needs a weaker root, a changed typing or conversion
 rule, or a new assumption, so the direction is taken.
+
+### 201.36 The endpoint relation of note 201.35 (e) needs a typed simulation of the Template head evaluator (decided, to review)
+
+Found while starting 201.35 item (e) at `template_partial_reducing_case`
+(`TemplateConversionPartialProofs.v`, line 3080, still the first failure of
+the build). The Template half of `PartialProofs` relates two head
+evaluations through `template_generic_prefix` (line 1374): every result of
+the whnf call on `u` is a result of the call on `t`, so that
+`template_generic_head_equal` means equal results. With the endpoint relation
+`cov_masked_eq` of 201.35 (e), the parent's endpoint is only related to the
+Template result, and the lemmas built on exact equality
+(`template_generic_head_equal_value`, `_progress`, `_case`, `_projection`,
+`_fix_argument`, `_quot_argument`, `template_generic_whnf_spine`, and the 50
+uses of `template_partial_head_call_progress` in the file, 14 in
+`TemplateStaged.v`, 5 in `SplitTotality.v`, 2 in `SplitInferred.v`) must be
+restated up to the relation.
+
+The relation cannot be closed under Template evaluation on raw Template terms:
+the iota test `template_masked_leq` and the stuck match comparison read the
+constructor instance that `cov_masked_eq` ignores, so two related raw terms
+can take different iota branches (one accepted, one rejected). The simulation
+holds only on translations of typed terms, where typing fixes the
+constructor instance below the match's (the `leq` of 201.31).
+
+Decision: introduce `template_generic_prefix_up_to R Γ t u := forall r,
+template_local_call (request_whnf Γ u) (Some r) -> exists r',
+template_local_call (request_whnf Γ t) (Some r') /\ R r' r`, keep the existing
+exact lemmas (they are the instance `R = eq`), and prove the case, projection
+and spine frames for `R = cov_masked_eq` with the typing of the PCUIC source
+as a hypothesis (the translated term, not the raw one). The task_head clause
+then becomes the 201.32 item 2 text with `cov_masked_eq` in place of
+`case_masked_eq`. No root statement changes; no new assumption.
+
+Status: not implemented. Commits 0c5e9530d (covariant mask, iota at it) and
+20004ce40 (constructor test) are in; `UntypedConversion.v`'s twin of the
+constructor test is in the working tree, unbuilt, with the earlier unbuilt
+edits.
