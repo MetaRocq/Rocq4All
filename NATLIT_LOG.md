@@ -2552,3 +2552,49 @@ implementation was changed for this measurement. The full CSLib run remains
 stopped at the separate MvPolynomial CPU blocker. Detailed inputs, hashes,
 per-case limits and both measurement sets are in
 `/home/rocq4lean/cslib-slow-recheck-20261119/report.json`.
+
+## Prefer demanded projection and dependency unfolding (2026-11-19)
+
+Adapt the projection/dependency scheduling idea from theostos/rocq commit
+44740af89de678610705d8bd0433dc99e38bba8c to our existing Template machine.
+Read-only head-spine and projected dictionary-field observations prefer a direct
+head dependency or transparent projection wrapper over an unrelated higher-height
+head. Matching projection wrappers (including one transparent alias) defer the
+independent argument probe, allowing actual unfolding to discard unused arguments.
+Marked height-zero definitions remain deferred; unknown/symmetric observations
+keep height ordering. Every selected step unfolds the original body. Existing
+unfolding soundness, demanded head-work progress and optional-probe readiness
+proofs establish the new strategy without new conversion rules, axioms,
+normalization assumptions, proof reduction or typing/conversion verdict caches.
+
+Pure scheduling certificates cover misleading heights, direction/symmetry,
+projection contexts, alias observation and marked-definition protection. The
+original `ProjectionOrder` Lean fixture checks discarded arguments, retagged
+records, required marked-definition fallback and changed relevant payloads in
+whole/incremental modes with raw replay.
+
+Paired isolated original `MvPolynomial.optionEquivLeft._proof_1` diagnostics infer
+the declared type in 20.977949 seconds with the baseline and 0.176531 seconds with
+the final separately extracted strategy. Its original body still exceeds the
+300-second total diagnostic bound. Both retain original dependency views without
+replaying their proofs, and neither uses proof substitution or compatibility.
+Previously repaired controls still accept: `List.Perm.bagInter_right._proof_1_3`
+8.312844 seconds and `Finset.card_union_add_card_inter._proof_1_1` 9.118087 seconds
+for their original bodies in the same union import. Diagnostic processes have
+4 GiB address-space and 3 GiB RSS-stop limits; the polynomial profile peaks below
+212 MiB. The full original CSLib run remains stopped at its prior polynomial CPU
+limit. Evidence: `/home/rocq4lean/cslib-delta-scheduling-20261119`.
+
+The normal production library (no diagnostic linking adapters) confirms declared-
+type inference at 0.179464 seconds, approximately 117 times faster than the paired
+baseline. The original body did not finish in the 650-second total diagnostic
+bound, with peak sampled RSS 197,648,384 bytes (about189 MiB). Its CPU blocker
+remains unresolved; no complete dependency/kernel acceptance is claimed here.
+
+Complete all-plus-test validation passed (exit0): core/downstream correctness and
+execution proofs, new strategy certificates, genuine projection/irreducibility
+regressions, arithmetic/Unicode/forgery/worker controls, zero main-suite failures,
+421 exact streaming comparisons, 71 incremental Lean cases with raw replay,
+119 incremental Rocq cases with exact outputs/raw replay, and unbounded-universe
+controls13/65/128 including the genuine mutual telescope. The archived build/test
+log and SHA256 are in the evidence report. No full CSLib replay was restarted.
