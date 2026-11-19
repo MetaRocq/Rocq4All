@@ -377,6 +377,7 @@ From MetaRocq.PCUIC.Conversion Require PCUICNormalComplete.
 From MetaRocq.SafeChecker Require TemplateCheckCompleteness.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalSound.
 From MetaRocq.SafeChecker Require TemplateInstanceMasks PCUICCertifiedHeadComputation.
+From MetaRocq.PCUIC.Conversion Require PCUICCovariantPushCore.
 From Equations.Prop Require DepElim.
 Module TemplateConversionInferenceSoundness.
 Arguments existT [A]%_type_scope P%_function_scope x _.
@@ -732,13 +733,34 @@ Proof.
       rw (PCUICToTemplateMovable.template_block_masks_trans _ _ _ block). now rw ih.
 Qed.
 
+(** The covariant masks survive translation likewise (note 201.35). *)
+Lemma template_cov_masks_translated ds raw :
+  trans_global_decls ds = Some raw ->
+  template_cov_masks_of raw = pcuic_cov_masks_of ds.
+Proof.
+  induction ds as [|[name d] ds ih] in raw |- *.
+  - cbn. intros same. inversion same. reflexivity.
+  - unfold trans_global_decls. cbn [map map_option_out option_map fst snd].
+    destruct (trans_global_decl name d) as [rd|] eqn:decl;
+      cbn [option_map]; [|discriminate].
+    destruct (map_option_out _) as [rest|] eqn:tail; [|discriminate].
+    intros same. inversion same; subst raw.
+    specialize (ih rest tail).
+    destruct d as [cb|md]; cbn [trans_global_decl] in decl.
+    + injection decl as <-. cbn [template_cov_masks_of pcuic_cov_masks_of]. exact ih.
+    + destruct (trans_minductive_body name md) as [md'|] eqn:block; cbn [option_map] in decl; [|discriminate].
+      injection decl as <-. cbn [template_cov_masks_of pcuic_cov_masks_of].
+      rw (PCUICToTemplateMovable.template_block_cov_masks_trans _ _ _ block). now rw ih.
+Qed.
+
 Lemma template_summary_translated ds raw :
   trans_global_decls ds = Some raw ->
   template_summary_of raw = pcuic_summary_of ds.
 Proof.
   intros translated. unfold template_summary_of, pcuic_summary_of.
   rw (template_quots_translated _ _ translated).
-  now rw (template_masks_translated _ _ translated).
+  rw (template_masks_translated _ _ translated).
+  now rw (template_cov_masks_translated _ _ translated).
 Qed.
 
 Lemma template_quot_registered_of_names ds kn cb :
@@ -1649,8 +1671,14 @@ Lemma template_iota_instance_leq {cf : checker_flags} {gc : GuardChecker} {pc : 
   (typed : typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) T) :
   template_masked_leq (template_universes Σ) ci.(ci_ind) inst p.(puinst) = Some true.
 Proof.
-  exact (template_prepared_masked_leq_of_compare _ _ _ _ _ _
+  destruct (ComputationalSoundness.annotated_case_parts typed)
+    as [ps [md [id [declared _]]]].
+  refine (template_prepared_masked_leq_of_compare _ _ _ _ _ _ _
     (template_iota_instance_agreement wfΣ hInj hNorm typed)).
+  intro v. cbn [pcuic_summary_of summary_masks summary_cov_masks].
+  rw (TemplateInstanceMasks.pcuic_masks_lookup Σ wfΣ _ _ _ declared).
+  rw (TemplateInstanceMasks.pcuic_cov_masks_lookup Σ wfΣ _ _ _ declared).
+  apply PCUICCovariantPushCore.ind_var_cov.
 Qed.
 
 (** The declared type of a branch, as the runtime computes it: the

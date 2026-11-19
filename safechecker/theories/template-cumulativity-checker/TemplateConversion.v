@@ -29,6 +29,11 @@ Record template_universe_comparison := {
       nodes or constructors of such a block are compared up to its irrelevant
       positions. [None] for every other block (TO_REVIEW notes 146 and 160). *)
   template_instance_mask : inductive -> option (list Variance.t);
+  (** The variance mask of a covariant movable block ([ind_cov], TO_REVIEW
+      note 201.35): the blocks where PCUIC coerces terms by [tUpI], which
+      [trans] erases. Constructor heads, iota redexes and stuck matches of
+      such a block are compared up to cumulativity. [None] elsewhere. *)
+  template_cov_mask : inductive -> option (list Variance.t);
   (** The primitive types registered by the environment; literals are typed
       by the constants recorded here. *)
   template_retroknowledge : MetaRocq.Common.Environment.Retroknowledge.t;
@@ -81,9 +86,11 @@ Fixpoint template_variance_leq (universes : template_universe_comparison)
   | _, _ => Some false
   end.
 
+(** Read at the covariant mask (note 201.35): a coercion [tUpI] exists at
+    every covariant movable block, movable or not. *)
 Definition template_masked_leq (universes : template_universe_comparison)
     (ind : inductive) (u u' : Instance.t) : option bool :=
-  match universes.(template_instance_mask) ind with
+  match universes.(template_cov_mask) ind with
   | Some v => template_variance_leq universes v u u'
   | None => universes.(template_instance_compare) u u'
   end.
@@ -98,10 +105,11 @@ Definition template_quot_registered (universes : template_universe_comparison) (
     declarations; neither is a trusted input. *)
 Record template_env_summary := {
   summary_quots : list kername;
-  summary_masks : PCUICToTemplateMovable.mask_entries }.
+  summary_masks : PCUICToTemplateMovable.mask_entries;
+  summary_cov_masks : PCUICToTemplateMovable.mask_entries }.
 
 Definition template_empty_summary : template_env_summary :=
-  {| summary_quots := []; summary_masks := [] |}.
+  {| summary_quots := []; summary_masks := []; summary_cov_masks := [] |}.
 
 (** The quotient constants of Template declarations. *)
 Definition template_quots_of (ds : E.global_declarations) : list kername :=
@@ -138,11 +146,32 @@ Fixpoint pcuic_masks_of (ds : PCUICAst.PCUICEnvironment.global_declarations)
   | _ :: ds => pcuic_masks_of ds
   end.
 
+(** The covariant masks (note 201.35), read as [template_masks_of] and
+    [pcuic_masks_of]. *)
+Fixpoint template_cov_masks_of (ds : E.global_declarations) : PCUICToTemplateMovable.mask_entries :=
+  match ds with
+  | [] => []
+  | (kn, E.InductiveDecl md) :: ds =>
+      PCUICToTemplateMovable.template_block_cov_masks kn md ++ template_cov_masks_of ds
+  | _ :: ds => template_cov_masks_of ds
+  end.
+
+Fixpoint pcuic_cov_masks_of (ds : PCUICAst.PCUICEnvironment.global_declarations)
+    : PCUICToTemplateMovable.mask_entries :=
+  match ds with
+  | [] => []
+  | (kn, PCUICAst.PCUICEnvironment.InductiveDecl md) :: ds =>
+      PCUICToTemplateMovable.pcuic_block_cov_masks kn md ++ pcuic_cov_masks_of ds
+  | _ :: ds => pcuic_cov_masks_of ds
+  end.
+
 Definition template_summary_of (ds : E.global_declarations) : template_env_summary :=
-  {| summary_quots := template_quots_of ds; summary_masks := template_masks_of ds |}.
+  {| summary_quots := template_quots_of ds; summary_masks := template_masks_of ds;
+     summary_cov_masks := template_cov_masks_of ds |}.
 
 Definition pcuic_summary_of (ds : PCUICAst.PCUICEnvironment.global_declarations) : template_env_summary :=
-  {| summary_quots := pcuic_quots_of ds; summary_masks := pcuic_masks_of ds |}.
+  {| summary_quots := pcuic_quots_of ds; summary_masks := pcuic_masks_of ds;
+     summary_cov_masks := pcuic_cov_masks_of ds |}.
 
 (** Exact equality settles equal universes. Unequal Type universes and
     instances require a constraint-aware oracle, rather than syntactic rejection. *)
@@ -155,6 +184,7 @@ Definition template_exact_universes : template_universe_comparison :=
       match s,s' with Sort.sType _,Sort.sType _ => None | _,_ => Some false end;
     template_instance_compare := fun u v => if eqb u v then Some true else None;
     template_instance_mask := fun _ => None;
+    template_cov_mask := fun _ => None;
     template_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty;
     template_quot_names := [] |}.
 
@@ -183,6 +213,7 @@ Definition template_prepared_universes (prepared : prepared_universes) (retro : 
      template_instance_compare := fun u v =>
        Some (forallb2 (fun x y => if compare x y then true else false) u v);
      template_instance_mask := PCUICToTemplateMovable.mask_lookup summary.(summary_masks);
+     template_cov_mask := PCUICToTemplateMovable.mask_lookup summary.(summary_cov_masks);
      template_retroknowledge := retro;
      template_quot_names := summary.(summary_quots) |}.
 (** The masked equality of an instance with a predicate's instance implies
@@ -214,12 +245,48 @@ Proof.
     + rewrite (IH v u' h2). rewrite spec. cbn [forallb2]. now rewrite h1.
 Qed.
 
+(** Equal instances pass the relaxed test at any mask. *)
+Lemma template_prepared_variance_leq_of_eq prepared retro summary v u u' :
+  (template_prepared_universes prepared retro summary).(template_instance_compare) u u' = Some true ->
+  template_variance_leq (template_prepared_universes prepared retro summary) v u u' = Some true.
+Proof.
+  set (U := template_prepared_universes prepared retro summary).
+  set (F := fun x y => if prepared_universe_eq_dec prepared x y then true else false).
+  assert (spec : forall a b, U.(template_instance_compare) a b = Some (forallb2 F a b)) by reflexivity.
+  rewrite spec. intro h. injection h as h.
+  induction u as [|l u IH] in v, u', h |- *; destruct u' as [|l' u'].
+  - reflexivity.
+  - cbn in h. discriminate h.
+  - cbn in h. discriminate h.
+  - cbn [forallb2] in h. apply andb_prop in h as [h1 h2].
+    cbn [template_variance_leq]. rewrite (IH (tl v) u' h2).
+    destruct v as [|[] v].
+    + rewrite spec. cbn [forallb2]. now rewrite h1.
+    + reflexivity.
+    + change (template_sort_leq U (sType l) (sType l')) with (Some (if template_prepared_leq_sort_dec prepared (sType l) (sType l') then true else false)).
+      unfold F in h1. destruct (prepared_universe_eq_dec prepared l l') as [e|]; [|discriminate h1].
+      destruct (template_prepared_leq_sort_dec prepared (sType l) (sType l')) as [|n]; [reflexivity|].
+      exfalso. apply n. cbn. now apply eq_universe_leq_universe.
+    + rewrite spec. cbn [forallb2]. now rewrite h1.
+Qed.
+
+(** The masked equality implies the relaxed iota test, as soon as the
+    movable mask of the block is also its covariant mask ([ind_var_cov]). *)
 Lemma template_prepared_masked_leq_of_compare prepared retro summary ind u u' :
+  (forall v, PCUICToTemplateMovable.mask_lookup summary.(summary_masks) ind = Some v ->
+    PCUICToTemplateMovable.mask_lookup summary.(summary_cov_masks) ind = Some v) ->
   template_masked_compare (template_prepared_universes prepared retro summary) ind u u' = Some true ->
   template_masked_leq (template_prepared_universes prepared retro summary) ind u u' = Some true.
 Proof.
-  unfold template_masked_compare, template_masked_leq.
-  destruct (template_instance_mask _ ind); [apply template_prepared_variance_leq_of_compare|exact id].
+  intro sub. unfold template_masked_compare, template_masked_leq.
+  change (template_instance_mask (template_prepared_universes prepared retro summary) ind)
+    with (PCUICToTemplateMovable.mask_lookup summary.(summary_masks) ind).
+  change (template_cov_mask (template_prepared_universes prepared retro summary) ind)
+    with (PCUICToTemplateMovable.mask_lookup summary.(summary_cov_masks) ind).
+  destruct (PCUICToTemplateMovable.mask_lookup summary.(summary_masks) ind) as [v|] eqn:E.
+  - rewrite (sub _ eq_refl). apply template_prepared_variance_leq_of_compare.
+  - destruct (PCUICToTemplateMovable.mask_lookup summary.(summary_cov_masks) ind);
+      [apply template_prepared_variance_leq_of_eq|exact id].
 Qed.
 
 (** Constraint-only universes register no primitive types. *)

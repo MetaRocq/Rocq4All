@@ -185,6 +185,35 @@ Proof.
     exact (ih nodup' inside).
 Qed.
 
+Lemma pcuic_cov_masks_absent ds kn i :
+  ~ In kn (map fst ds) -> mask_lookup (pcuic_cov_masks_of ds) (mkInd kn i) = None.
+Proof.
+  induction ds as [|[kn' d] ds ih]; cbn; [reflexivity|].
+  intro fresh.
+  assert (rest : mask_lookup (pcuic_cov_masks_of ds) (mkInd kn i) = None) by (apply ih; tauto).
+  destruct d; [exact rest|].
+  rewrite mask_lookup_app mask_lookup_other_cov_block; [|exact rest].
+  intros ->. tauto.
+Qed.
+
+Lemma pcuic_cov_masks_present ds kn md i :
+  NoDup (map fst ds) -> In (kn, InductiveDecl md) ds ->
+  mask_lookup (pcuic_cov_masks_of ds) (mkInd kn i) =
+  mask_lookup (pcuic_block_cov_masks kn md) (mkInd kn i).
+Proof.
+  induction ds as [|[kn' d] ds ih]; cbn; [intros _ []|].
+  intros nodup inside. inversion nodup as [|? ? fresh nodup']; subst.
+  destruct inside as [here|inside].
+  - injection here as -> ->. rewrite mask_lookup_app.
+    destruct (mask_lookup (pcuic_block_cov_masks kn md) (mkInd kn i)); [reflexivity|].
+    now apply pcuic_cov_masks_absent.
+  - assert (other : kn' <> kn).
+    { intros ->. apply fresh. now apply (in_map fst) in inside. }
+    destruct d; [exact (ih nodup' inside)|].
+    rewrite mask_lookup_app mask_lookup_other_cov_block; [exact other|].
+    exact (ih nodup' inside).
+Qed.
+
 Section MaskLookup.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}.
 
@@ -201,6 +230,21 @@ Proof.
   - destruct wfΣ as [_ decls]. eapply NoDup_on_global_decls; exact decls.
   - exact dm.
   - now apply pcuic_block_masks_lookup.
+Qed.
+
+(** The covariant mask a universe comparison of [Σ] carries at a declared
+    body is [ind_cov] (note 201.35). *)
+Theorem pcuic_cov_masks_lookup (Σ : global_env_ext) (wfΣ : wf Σ) ind mdecl idecl :
+  declared_inductive Σ ind mdecl idecl ->
+  mask_lookup (pcuic_cov_masks_of Σ.1.(declarations)) ind = ind_cov ind mdecl idecl.
+Proof.
+  intro declared.
+  pose proof (declared_fields_not_own_bad Σ wfΣ ind mdecl idecl declared) as fields.
+  destruct ind as [kn i]. destruct declared as [dm di]. cbn in dm, di.
+  rewrite (pcuic_cov_masks_present _ kn mdecl i).
+  - destruct wfΣ as [_ decls]. eapply NoDup_on_global_decls; exact decls.
+  - exact dm.
+  - now apply pcuic_block_cov_masks_lookup.
 Qed.
 
 End MaskLookup.

@@ -1031,3 +1031,190 @@ Proof.
     now rw template_movable_parts_trans.
   - now destruct (ind_movable _ _ _).
 Qed.
+
+(** * Covariant movable blocks (TO_REVIEW note 201.35)
+
+    [ind_cov] admits, besides the fields of a movable block, the fields
+    whose erased type is a sort. On shapes: a sort field reads as a
+    first-order one. *)
+
+Definition sh_cov_shape (s : mv_shape) : mv_shape :=
+  match s with sh_sort => sh_cstr true | s => s end.
+Definition sh_cov_field (d : bool * mv_shape) : bool * mv_shape := (d.1, sh_cov_shape d.2).
+Definition sh_cov_ctor (c : list (bool * mv_shape) * list mv_shape) :
+    list (bool * mv_shape) * list mv_shape :=
+  (map sh_cov_field c.1, c.2).
+
+Lemma p_cov_field_ok own i mdecl k ty :
+  cov_field_ok own i mdecl k ty =
+  sh_field_ok own i (p_u0 mdecl) (p_params mdecl) k (sh_cov_shape (p_shape (ea ty))).
+Proof.
+  unfold cov_field_ok. rw p_field_ok (p_is_sort (ea ty)).
+  generalize (p_shape (ea ty)) as s. intro s.
+  destruct s; cbn [sh_cov_shape]; rw ?orb_false_r; try reflexivity.
+  rw orb_true_r. reflexivity.
+Qed.
+
+Lemma p_cov_fields_ok own i mdecl k tel :
+  cov_fields_ok own i mdecl k tel =
+  sh_fields_ok own i (p_u0 mdecl) (p_params mdecl) k (map sh_cov_field (map p_decl tel)).
+Proof.
+  induction tel as [|d tel ih] in k |- *; [reflexivity|].
+  cbn [cov_fields_ok map sh_fields_ok p_decl sh_cov_field fst snd]. rw ih p_cov_field_ok.
+  destruct (decl_body d); reflexivity.
+Qed.
+
+Lemma p_ctor_cov own i mdecl cd :
+  ctor_cov own i mdecl cd =
+  sh_ctor_movable own i (p_u0 mdecl) (p_params mdecl) (sh_cov_ctor (p_ctor cd)).
+Proof.
+  unfold ctor_cov, sh_ctor_movable, sh_cov_ctor, p_ctor. cbn [fst snd].
+  rw p_cov_fields_ok forallb_map !length_map List.length_rev. f_equal.
+  apply forallb_ext. intro t. apply p_index_ok.
+Qed.
+
+Lemma sh_cov_assumptions (l : list (bool * mv_shape)) :
+  #|filter (fun d : bool * mv_shape => negb d.1) (map sh_cov_field l)| =
+  #|filter (fun d : bool * mv_shape => negb d.1) l|.
+Proof.
+  induction l as [|d l ih]; [reflexivity|]. cbn. destruct (negb d.1); cbn; now rw ih.
+Qed.
+
+Lemma sh_eta_cov np indices ctors :
+  sh_eta np indices (map sh_cov_ctor ctors) = sh_eta np indices ctors.
+Proof.
+  unfold sh_eta. destruct ctors as [|c [|]]; cbn [map]; try reflexivity.
+  destruct indices; [|reflexivity]. cbn [sh_cov_ctor fst]. now rw sh_cov_assumptions.
+Qed.
+
+Theorem p_ind_cov i mdecl idecl :
+  ind_cov_movable i mdecl idecl =
+  sh_ind_movable (isCoFinite mdecl.(ind_finite)) #|idecl.(ind_projs)| i (p_u0 mdecl)
+    (map p_decl mdecl.(ind_params)) (map p_decl idecl.(ind_indices))
+    (map sh_cov_ctor (map p_ctor idecl.(ind_ctors))).
+Proof.
+  unfold ind_cov_movable, sh_ind_movable. rw sh_eta_cov -p_eta.
+  destruct (eta_record idecl); [reflexivity|].
+  destruct (isCoFinite _); [reflexivity|].
+  destruct (ind_projs idecl); [|reflexivity]. cbn [length].
+  rw p_movable_tel. unfold app_context. rw map_rev map_app.
+  rw !forallb_map. cbn [map]. f_equal; [f_equal|].
+  - apply forallb_ext. intro d. apply p_other_entry.
+  - apply forallb_ext. intro cd. rw p_own_params. apply p_ctor_cov.
+Qed.
+
+Lemma field_rel_cov own i n df dr :
+  field_rel own i n df dr -> field_rel own i n (sh_cov_field df) (sh_cov_field dr).
+Proof.
+  intros [h1 [e|[e [j [u [l [e' rest]]]]]]]; split; cbn [sh_cov_field fst snd]; try exact h1.
+  - left. now rw e.
+  - right. rw e e'. split; [reflexivity|]. now exists j, u, l.
+Qed.
+
+Lemma ctor_rel_cov own i n cf cr :
+  ctor_rel own i n cf cr -> ctor_rel own i n (sh_cov_ctor cf) (sh_cov_ctor cr).
+Proof.
+  intros [hF hI]. split; [|exact hI]. cbn [sh_cov_ctor fst].
+  induction hF; constructor; [now apply field_rel_cov|exact IHhF].
+Qed.
+
+(** The covariant test on the parts of a Template block. *)
+Definition template_cov_parts kn ninds u0 (finite : recursivity_kind) (params : TE.context)
+    (i : nat) (indices : TE.context) (ctors : list TE.constructor_body) (nprojs : nat) : bool :=
+  sh_ind_movable (isCoFinite finite) nprojs (mkInd kn i) u0
+    (map (t_decl kn ninds u0 None) params) (map (t_decl kn ninds u0 None) indices)
+    (map sh_cov_ctor (map (t_ctor kn ninds u0 #|params|) ctors)).
+
+Theorem template_cov_parts_trans kn ninds (mdecl : mutual_inductive_body) (i : nat)
+    (idecl : one_inductive_body) :
+  (own_params mdecl idecl = true ->
+   forall cd, In cd idecl.(ind_ctors) -> forall d, In d cd.(cstr_args) ->
+   own_bad (mkInd kn i) #|mdecl.(ind_params)| (decl_type d) = false) ->
+  template_cov_parts kn ninds (p_u0 mdecl) mdecl.(ind_finite)
+    (trans_local mdecl.(ind_params)) i (trans_local idecl.(ind_indices))
+    (map (trans_constructor_body kn ninds #|mdecl.(ind_params)| (p_u0 mdecl)) idecl.(ind_ctors))
+    #|idecl.(ind_projs)|
+  = ind_cov_movable (mkInd kn i) mdecl idecl.
+Proof.
+  intro hbad. rw p_ind_cov. unfold template_cov_parts.
+  rw (map_map (trans_constructor_body _ _ _ _)) !(map_map _ sh_cov_ctor).
+  apply sh_ind_movable_flat; [apply decls_nz|apply decls_nz|].
+  apply Forall2_map_same. intros cd hcd. apply ctor_rel_cov. split.
+  - cbn [fst t_ctor trans_constructor_body TE.cstr_args p_ctor].
+    rw -p_own_params. rw length_map. unfold trans_local at 1. rw length_map.
+    apply fields_trans. intros ho d hd. exact (hbad ho cd hcd d hd).
+  - cbn [snd t_ctor trans_constructor_body TE.cstr_args TE.cstr_indices p_ctor].
+    rw abstract_block_context_length. unfold trans_local. rw !length_map !map_map.
+    apply map_ext. intro t.
+    apply (flat_rel_nz t).
+    exact (shape_trans kn ninds (p_u0 mdecl) (Some (#|ind_params mdecl| + #|cstr_args cd|)) t).
+Qed.
+
+(** The covariant masks of a block: one entry per covariant movable body. *)
+Definition template_block_cov_masks (kn : kername) (md : TE.mutual_inductive_body) : mask_entries :=
+  match md.(TE.ind_variance) with
+  | None => []
+  | Some v =>
+    concat (mapi (fun i id =>
+      if template_cov_parts kn #|md.(TE.ind_bodies)|
+           (Instance.of_level_instance (abstract_instance md.(TE.ind_universes)))
+           md.(TE.ind_finite) md.(TE.ind_params) i id.(TE.ind_indices) id.(TE.ind_ctors)
+           #|id.(TE.ind_projs)|
+      then [(mkInd kn i, v)] else []) md.(TE.ind_bodies))
+  end.
+
+Definition pcuic_block_cov_masks (kn : kername) (md : mutual_inductive_body) : mask_entries :=
+  match md.(ind_variance) with
+  | None => []
+  | Some v =>
+    concat (mapi (fun i id =>
+      if template_cov_parts kn #|md.(ind_bodies)| (p_u0 md)
+           md.(ind_finite) (trans_local md.(ind_params)) i (trans_local id.(ind_indices))
+           (map (trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)| (p_u0 md))
+              id.(ind_ctors))
+           #|id.(ind_projs)|
+      then [(mkInd kn i, v)] else []) md.(ind_bodies))
+  end.
+
+Lemma template_block_cov_masks_trans kn md md' :
+  trans_minductive_body kn md = Some md' ->
+  template_block_cov_masks kn md' = pcuic_block_cov_masks kn md.
+Proof.
+  unfold trans_minductive_body.
+  destruct (map_option_out _) as [bodies|] eqn:E; [|discriminate].
+  intros [= <-]. unfold template_block_cov_masks, pcuic_block_cov_masks. cbn.
+  destruct (ind_variance md) as [v|]; [|reflexivity]. f_equal.
+  pose proof (hl := map_option_out_length _ _ E). rw length_map in hl.
+  unfold mapi. eapply mapi_rec_option_out; [exact E|].
+  intros i x y hxy. unfold trans_one_ind_body in hxy.
+  destruct (ind_kelim x); [|discriminate]. injection hxy as <-. cbn.
+  rw -hl. rw length_map. reflexivity.
+Qed.
+
+Lemma mask_lookup_other_cov_block kn kn' (md : mutual_inductive_body) i :
+  kn <> kn' -> mask_lookup (pcuic_block_cov_masks kn md) (mkInd kn' i) = None.
+Proof.
+  intro hne. unfold pcuic_block_cov_masks. destruct (ind_variance md) as [v|]; [|reflexivity].
+  unfold mapi. generalize 0 as k. generalize (ind_bodies md) at 3 as l.
+  induction l as [|x l ih]; intro k; [reflexivity|].
+  cbn [mapi_rec concat]. unfold mask_lookup in *.
+  match goal with |- context [if ?c then _ else _] => destruct c end; cbn [app find fst].
+  - destruct (eqb_spec (mkInd kn k) (mkInd kn' i)) as [e|_]; [injection e as e _; now elim hne|].
+    apply ih.
+  - apply ih.
+Qed.
+
+(** The covariant mask of a block at one of its bodies is [ind_cov]. *)
+Theorem pcuic_block_cov_masks_lookup kn (md : mutual_inductive_body) i (id : one_inductive_body) :
+  nth_error md.(ind_bodies) i = Some id ->
+  (own_params md id = true ->
+   forall cd, In cd id.(ind_ctors) -> forall d, In d cd.(cstr_args) ->
+   own_bad (mkInd kn i) #|md.(ind_params)| (decl_type d) = false) ->
+  mask_lookup (pcuic_block_cov_masks kn md) (mkInd kn i) = ind_cov (mkInd kn i) md id.
+Proof.
+  intros hnth hbad. unfold pcuic_block_cov_masks, ind_cov.
+  destruct (ind_variance md) as [v|].
+  - unfold mapi. rw mask_lookup_block_rec. cbn [Nat.leb]. rw Nat.sub_0_r hnth.
+    now rw template_cov_parts_trans.
+  - now destruct (ind_cov_movable _ _ _).
+Qed.

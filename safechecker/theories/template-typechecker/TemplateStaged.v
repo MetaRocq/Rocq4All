@@ -581,15 +581,43 @@ Proof.
       with (@nil (inductive * list Variance.t)). exact ih.
 Qed.
 
+Fixpoint staged_cov_masks_of (ds : template_staged_declarations) : PCUICToTemplateMovable.mask_entries :=
+  match ds with
+  | [] => []
+  | (kn, template_completed (Ast.Env.InductiveDecl md)) :: ds =>
+      PCUICToTemplateMovable.template_block_cov_masks kn md ++ staged_cov_masks_of ds
+  | _ :: ds => staged_cov_masks_of ds
+  end.
+
+Lemma staged_cov_masks_translated ds raw :
+  staged_declarations_translation ds raw ->
+  staged_cov_masks_of raw = pcuic_cov_masks_of ds.
+Proof.
+  intros h.
+  induction h as [|[kn d] [kn' rd] ds raw [same rel] _ ih]; [reflexivity|].
+  cbn in same, rel. subst kn'.
+  destruct rel as [d0 raw' erased|m0].
+  - destruct d0 as [cb|m]; cbn [trans_global_decl] in erased.
+    + injection erased as e; subst raw'. cbn. exact ih.
+    + destruct (trans_minductive_body kn m) as [m'|] eqn:block; [|discriminate].
+      injection erased as e; subst raw'. cbn [staged_cov_masks_of pcuic_cov_masks_of].
+      rw (PCUICToTemplateMovable.template_block_cov_masks_trans _ _ _ block). now rw ih.
+  - cbn [staged_cov_masks_of pcuic_cov_masks_of fst snd].
+    change (PCUICToTemplateMovable.pcuic_block_cov_masks kn (arities_decl m0))
+      with (@nil (inductive * list Variance.t)). exact ih.
+Qed.
+
 Definition staged_summary_of (ds : template_staged_declarations) : template_env_summary :=
-  {| summary_quots := staged_quots_of ds; summary_masks := staged_masks_of ds |}.
+  {| summary_quots := staged_quots_of ds; summary_masks := staged_masks_of ds;
+     summary_cov_masks := staged_cov_masks_of ds |}.
 
 Lemma staged_summary_translated ds raw :
   staged_declarations_translation ds raw ->
   staged_summary_of raw = pcuic_summary_of ds.
 Proof.
   intros h. unfold staged_summary_of, pcuic_summary_of.
-  rw (staged_quots_translated _ _ h). now rw (staged_masks_translated _ _ h).
+  rw (staged_quots_translated _ _ h) (staged_masks_translated _ _ h).
+  now rw (staged_cov_masks_translated _ _ h).
 Qed.
 
 (** * TemplateStagedConversion *)
