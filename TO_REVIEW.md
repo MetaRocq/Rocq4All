@@ -25478,7 +25478,7 @@ Roots affected (meaning, not text): `isconv_template_split_total`
 `untyped_reference_complete` (twice), `untyped_complete`, and through the
 kernel checkers `check_template_kernel_environment_sound/complete`.
 
-### 201.34 A coerced constructor: the Template constructor test at a masked block still reads the Covariant positions (open)
+### 201.34 A coerced constructor: the Template constructor test at a masked block still reads the Covariant positions (RULED 2026-11-19)
 
 Found while implementing item 2 of 201.32 (the endpoint relation of
 `template_partial_head_call_progress`), before editing that statement. It is
@@ -25557,3 +25557,296 @@ the restated head clause, so it needs a ruling. State when stopping: item 1
 of 201.32 committed (`template_masked_leq`, iota lemmas,
 `template_iota_instance_leq`); `TemplateConversionPartialProofs.v` stops at
 `template_partial_reducing_case` (line 3080, 201.30), unchanged otherwise.
+
+Ruling (user, 2026-11-19): "the template checker need to work up to cumulativity now"
+
+The ruling covers the direction of all Template instance comparisons, not
+only this constructor test: the Template checkers compare universe instances
+of inductive types, constructors and matches up to cumulativity, as Rocq's
+kernel does, so that the coercions erased by `trans` become implicit
+cumulativity on the Template side. Design in 201.35.
+
+### 201.35 The Template checkers up to cumulativity: audit and design (decided, to review)
+
+Applies the ruling recorded under 201.34. Read in the tree at `05774b8e9`
+plus the uncommitted edits of P73 (none of which touches an instance test).
+
+**Masks.** Two masks are involved, and the Template side has only one today.
+- `ind_var i md id` (PCUICCumulativitySpec.v:1101): the variance when the block
+  is movable. The Template mask `template_instance_mask` is this one
+  (`pcuic_block_masks_lookup`, PCUICToTemplateMovable.v:1021).
+- `ind_cov i md id` (PCUICCumulativitySpec.v:1143): the variance when the block
+  is covariant movable, which also admits fields whose erased type is a sort
+  (`cov_field_ok`). Every `tUpI` rule and step fires at `ind_cov` blocks.
+  `ind_var = Some v -> ind_cov = Some v` (`PCUICCovariantPushCore.ind_var_cov`),
+  not conversely. Eta records and blocks with projections are never
+  covariant (`ind_cov_movable` returns false), so a record type never carries
+  a coercion.
+
+Gap block used below: `Box@{l} : Type@{l+1}` with one constructor
+`box : Type@{l} -> Box`, variance `[Covariant]`, levels `0 < 1`. The field type
+is a sort, so `ind_cov = Some [Covariant]` and `ind_var = None`: the Template
+mask of `Box` is `None` and every masked test of 201.31 to 201.34 degenerates
+to equality at `Box`.
+
+#### 1. Audit
+
+PCUIC side (rule, step twin):
+- R1 `conv_upI_construct` / `dn_upI_construct`: the endpoint is
+  `tConstruct i k u' (ind_up_pars .. (firstn npars args) ++ ctor_up_fields ..)`;
+  instance `u'` (the target) and parameters from the COERCION's arguments.
+- R2 `conv_upI_case` / `dn_upI_case`: the match takes
+  `case_down_predicate` (`puinst := u`, the source; `pparams`, `pindices` from
+  the coercion's arguments; `preturn` and branches substituted by
+  coercions that `trans` erases).
+- R3 `conv_UpI`: two coercions; sources and targets compared by
+  `cmp_universe_instance_variance eq v` (Irrelevant skipped, others equal),
+  bodies at the source type.
+- R4 `conv_upI_refl` / `dn_upI_refl`, R5 `conv_upI_upI` / `dn_upI_upI`,
+  R6 `dn_step_upI` / `dn_whnf_upI`: erased by `trans` to the identity on the
+  body.
+- R7 `conv_up_Ind`: `tUp (tInd i u args) = tInd i u' args'` at movable blocks,
+  Irrelevant positions free.
+- R8 `conv_Construct_irr`: two constructors at a block with a variance,
+  Irrelevant positions free, parameters not compared, both typed at `T`.
+- R9 `type_UpI`: a term of `tInd i u args` has type
+  `tInd i u' (ind_up_args u u' args)` when `cmp_universe_instance_cov v u u'`
+  (Irrelevant free, Covariant `leq`, Invariant `eq`). `trans` erases the node,
+  so on the Template side this is implicit cumulativity of inductive types.
+
+Template side (function, location):
+- F1 `neutral_step`, `tInd` clause, TemplateConversionTwoContexts.v:188;
+  untyped global heads UntypedConversion.v:259, 273; split checker `tInd`
+  heads (SplitTypes/SplitMovable lemmas at 657, 669). Test:
+  `template_masked_compare` (mask `ind_var`).
+- F2 `neutral_step`, `tConstruct` clause, TwoContexts:190; untyped
+  UntypedConversion.v:261, 275; their lemmas in TemplateConversionAgreements.v
+  (460 to 503), SplitNeutrals (727, 766), DeltaFreeCaseSoundness (400).
+  Test: `template_masked_compare`.
+- F3 `case_step`, TwoContexts:145: `template_instance_compare p.puinst p'.puinst`
+  unmasked, then the telescope of parameters and indices at each `puinst`.
+- F4 `template_split_case_operation`, TemplateConversionSplitValues.v:57 and
+  its lemmas (334 to 343): same test as F3.
+- F5 untyped `case_step`, UntypedConversion.v:220: same test as F3.
+- F6 `p_case_step` iota, TemplateConversionPartial.v:245:
+  `template_masked_leq` (mask `ind_var`), and its twins TemplateStaged.v:1214,
+  1243, Foundations 1636, 1650, DeltaFreeCaseSoundness 155 to 202 (these three
+  still state `template_instance_compare`; they are the "remaining 201.15
+  callers").
+- F7 `record_step`, TwoContexts about 218, and the split `record_step`
+  (SplitTypes 3465): `template_instance_compare inst inst'`.
+- F8 the endpoint relation, `template_partial_head_call_progress`
+  (TemplateConversionPartialProofs.v:2963): head clause
+  `template_local_call (request_whnf ..) (Some (trans h.(head_task_end)))`
+  and the `task_types` clause (`normal_form_eqb` of the PCUIC forms).
+- F9 `template_cumul_step`, TemplateConversionCumul.v:87: sorts by
+  `template_sort_leq`, products recursively, every other head by conversion.
+  Used by the direct checker for every check against an expected type
+  (`direct_check`), in particular the scrutinee check of `direct_case`
+  (TemplateDirectCheckEliminations.v:451). Its soundness is read through
+  `PCUICArityRaise.Raise` (sorts and products only) and
+  `PCUICRaiseLift.raise_lift`.
+- F10 `template_prepared_universes` (TemplateConversion.v about 176): the
+  executable comparison; its mask is `mask_lookup summary.(summary_masks)`
+  built from the Template shape test `sh_ind_movable`.
+- F11 no inductive instance involved: `tConst` (TwoContexts:186,
+  UntypedConversion.v:271, LazyDeltaBackend:18), `tArray` (TwoContexts:205,
+  UntypedConversion.v:296).
+
+Table (counterexample today: yes/no; new test):
+
+| PCUIC | Template | today | new test |
+|---|---|---|---|
+| R1 | F2 | yes: 201.34 (movable block), and `tUpI Box [0] [1] [] (box@{0} X)` against `box@{1} (tUp 0 1 X)` | at a covariant block (cov mask `Some`): instances not compared at all, as Rocq's kernel does for fully applied constructors of a cumulative inductive; elsewhere unchanged (`template_masked_compare`, mask `ind_var`) |
+| R1 | F8 head clause | yes: 201.34 items 1 and 3 (instance AND parameters: the endpoint carries the coercion's parameters) | relation `cov_masked_eq` (section 2) |
+| R1 | F6 | yes at `Box`: `tCase .. (tUpI Box [0] [1] [] (box@{0} X)) ..` is iota in PCUIC, `template_masked_leq` falls back to equality (mask `None`) | `template_masked_leq` read at the cov mask |
+| R2 | F3, F4, F5 | yes: 201.32 item 5 (`M_1`, `M_2`), and the same pair at `Box` | 201.33 option (a), with "the block has a mask" read at the cov mask |
+| R2 | F6 | yes: 201.31 iota (movable), done by 201.32 item 1; at `Box` still yes | as row 3 |
+| R2 | F8 | yes: 201.31 stuck case; also deep positions, see 5.(ii) | `cov_masked_eq` |
+| R3 | F1 through `typed`/`types` | no: R3 compares sources by `eq` outside Irrelevant positions, and two bodies at a common type `tInd i u args` have equal instances outside the movable Irrelevant positions (`conv_Ind` is equality) | unchanged |
+| R4, R5, R6 | all | no: erased to the identity | unchanged |
+| R7 | F1 | no | unchanged (Conv mode keeps the `ind_var` mask) |
+| R8 | F2 | no at a non-covariant block: typed at a common `T`, two constructors of a non-movable block have equal instances (`conv_Ind` equality; `conv_up_Ind` needs movable) | covered by row 1 |
+| R9 | F9 (Cumul mode) | yes, see 5.(iii) | new head case `tInd` against `tInd` (section 2) |
+| any | F7 | no: records are never covariant | unchanged |
+| any | F10 | inherits rows 1 to 6 on the executable path | cov masks in the summary |
+| any | F11 | no | unchanged |
+
+#### 2. Definitions and lemmas that change (old, new)
+
+(a) `template_universe_comparison` (TemplateConversion.v:23). Old: fields
+`template_sort_compare, template_sort_leq, template_instance_compare,
+template_instance_mask, template_retroknowledge, template_quot_names`. New: one
+more field `template_cov_mask : inductive -> option (list Variance.t)` (mask of
+a covariant movable block). `template_exact_universes`: `fun _ => None`.
+`template_universes Σ` and `template_prepared_universes`: the cov mask from
+a Template shape test `sh_ind_cov` (`sh_ind_movable` with
+`sh_field_ok k s || s = sh_sort` for the fields), with a lookup lemma
+`pcuic_block_cov_masks_lookup : mask lookup = ind_cov`, the twin of
+`pcuic_block_masks_lookup`. `template_env_summary` gains `summary_cov_masks`.
+
+(b) New `template_ctor_compare U ind u u' :=
+match U.(template_cov_mask) ind with Some _ => Some true | None =>
+template_masked_compare U ind u u' end`. Used in the `tConstruct` clauses
+(F2), replacing `template_masked_compare`. Old text of the TwoContexts clause:
+`pure (if eqb ind ind' && Nat.eqb k k' then template_masked_compare universes ind inst inst' else Some false)`;
+new: the same with `template_ctor_compare`. Same edit at UntypedConversion.v:261, 275.
+`template_masked_compare_some` and `_refl` get `template_ctor_compare` twins.
+
+(c) `template_masked_leq` (TemplateConversion.v:84). Old: reads
+`template_instance_mask`. New: reads `template_cov_mask` (the variance is the
+same where both are `Some`). The iota lemmas of 201.32 item 1 keep their text;
+their proof reads `ind_cov` instead of `ind_var`.
+
+(d) Stuck matches (F3, F4, F5): 201.33 option (a) as designed there, with the
+case split on `template_cov_mask ci.(ci_ind)` instead of
+`template_instance_mask`. The restated lemmas listed in 201.33 are restated
+with that mask.
+
+(e) The endpoint relation. Old (PartialProofs.v:2966):
+`template_local_call (request_whnf (trans_local Γ) (trans t)) (Some (trans h.(head_task_end)))`.
+New: `exists w, template_local_call (request_whnf (trans_local Γ) (trans t)) (Some w) /\ cov_masked_eq declarations universes w (trans h.(head_task_end))`,
+where `cov_masked_eq` is the congruence closure, in EVERY position (not only the
+head spine, see 5.(ii)), of: (1) `T.tCase ci p c brs` against
+`T.tCase ci p' c brs` at a block with a cov mask, `p` and `p'` equal except
+`puinst`, `pparams`, `pinvert` (this is `case_masked_eq` of 201.32); (2)
+`T.mkApps (T.tConstruct i k u) (pars ++ fields)` against
+`T.mkApps (T.tConstruct i k u') (pars' ++ fields)` at a block with a cov mask,
+`#|pars| = #|pars'| = npars`. The `task_types` clause is unchanged: its
+right side is a PCUIC boolean, and the comparison of two types answers it
+through the comparison tests of (b) and (d). The proofs of the clause need
+"the Template comparison does not separate `cov_masked_eq`-related terms",
+which holds because the relation only moves data the new tests ignore, and
+inferred types of related terms are again related (their `tInd` nodes are
+untouched; `template_motive_application` reads `pinvert`, compared by
+conversion).
+
+(f) Cumul mode (F9). New head view `cumul_heads_inds ind u args ind' u' args'`
+for `T.mkApps (T.tInd ind u) args` against `T.mkApps (T.tInd ind' u') args'`,
+taken when `eqb ind ind'` and `template_cov_mask ind = Some v`: if
+`template_variance_leq universes v u u' = Some true`, the plan is
+`cumul_ind ind u u'` and the remaining test is the conversion
+`template_cumul_conv Γ (T.mkApps (T.tInd ind u') args) A` (the inferred
+arguments at the target instance, which is `trans` of
+`tInd ind u' (ind_up_args u u' args)` since `trans` erases the lifts of
+`up_tel`); if the leq test fails, conversion as today (it then fails too,
+except at Irrelevant-only differences that conversion already handles). New
+constructor of `template_cumul_plan`: `cumul_ind (ind : inductive) (u u' :
+Instance.t)`. New constructor of `PCUICArityRaise.Raise` (a derived
+relation, not a typing or conversion rule):
+`raise_ind X A i u u' args md id v : declared_inductive Σ i md id -> ind_cov i md id = Some v ->
+ consistent_instance_ext Σ md.(ind_universes) u' -> cmp_universe_instance_cov Σ v u u' ->
+ Chain Σ Γ X (tInd i u args) -> Chain Σ Γ (tInd i u' (ind_up_args md id u u' args)) A -> Raise Γ X A`.
+`raise_lift` (PCUICRaiseLift.v:42) gains the disjunct `t' = tUpI i u u' args t`
+(typed by `type_UpI`), whose `trans` is `trans t`; the direct checker's
+acceptance lemma (TemplateDirectCheck.v about 481) reads it as it reads the
+sort lift. `TemplateDirectCheckCompleteness` gains its missing `type_UpI`
+case: inference of `trans t` returns the source type, which raises to the
+target by `raise_ind`.
+
+#### 3. Direction and soundness
+
+Where `leq` and where `eq`. Conv mode (every `request_compare`, the roots
+`isconv_template_split_total`, `isconv_template_iff`, the untyped roots):
+`tInd` heads by `template_masked_compare` (mask `ind_var`, equality outside
+Irrelevant positions), as conversion in Rocq's kernel; constructor heads at a
+covariant block not compared; stuck matches at a covariant block per 201.33.
+Cumul mode (`template_cumul_step`, used by the direct checker only, at the
+head of the compared types and under product codomains, never inside
+arguments): `tInd` heads at a covariant block by `template_variance_leq`
+(Irrelevant skipped, Covariant `leq`, Invariant equality). Reduction (iota,
+mode independent): `template_masked_leq` at the cov mask.
+
+Soundness, test by test (only `trans` of typed PCUIC terms reach the proofs):
+- Constructor heads skipped: both PCUIC terms are typed at a common `A`. After
+  their pushes (`dn_upI_construct`, `dn_upI_upI`, `dn_upI_refl`) the PCUIC
+  head constructors are typed at `tInd i w ..` and `tInd i w' ..`, both
+  convertible to `A`, so `w = w'` outside the movable Irrelevant positions
+  (`conv_Ind`, `conv_up_Ind`); `conv_Construct_irr` (block with a variance:
+  `ind_cov_variance`) relates them once their fields are related, and does not
+  compare parameters. The Template fields are `trans` of the PCUIC fields
+  (`ctor_up_fields` erases, `trans_ctor_up_fields`), compared at their own
+  types as the two-context comparison already does for coercion bodies
+  (201.15).
+- Iota at the cov mask: as 201.32 item 4, with `conv_upI_case` and
+  `ind_var_cov` replaced by `ind_cov` directly.
+- Stuck matches: `case_cov_comparison_sound` (PCUICCaseCovSound.v:711) is
+  stated at `ind_cov` blocks; 201.33.
+- `tInd` heads, Conv mode: unchanged, `conv_up_Ind` (movable, `ind_var`).
+- Cumul mode: an accepted `cumul_ind` plan gives `raise_ind`: the leq test
+  gives `cmp_universe_instance_cov` (soundness of `template_sort_leq`,
+  `template_sort_leq_sound`, at Covariant positions, of the instance
+  comparison at Invariant ones), the conversion gives the right chain.
+  `raise_lift` then inserts the coercion the source term lacks.
+
+Completeness against the counterexamples:
+- 201.31 stuck case: `cov_masked_eq` clause (1). 201.31 iota: masked leq,
+  `[0] <= [1]` at Covariant. Both also at `Box` with the cov mask.
+- 201.32 `M_1`, `M_2`: 201.33 at the cov mask skips `puinst`, the scrutinees
+  are both `T.tRel 0`, the returns and branches compare in their own
+  contexts.
+- 201.34: `template_ctor_compare I [0] [1] = Some true`; the endpoint
+  `tConstruct I 0 [1] []` is related to `trans t = T.tConstruct I 0 [0]` by
+  clause (2).
+- 5.(iii) below: `cumul_ind` accepts `Box@{0} <= Box@{1}`.
+
+#### 4. Roots
+
+No statement among the 69 changes text: the roots state conversion through
+`convSpec0` and acceptance through the checkers, and take `universes` as
+`template_universes Σ` (or the prepared comparison), whose record gains a
+field without changing those texts. No new assumption: the soundness steps use
+the existing conversion rules, `type_UpI`, `UpInjectivity` (already a
+hypothesis of the conversion roots) and the derived `Raise`. Internal
+statements that change are those of section 2 and the 201.33 list.
+
+#### 5. Further counterexamples searched
+
+(i) The `ind_var`/`ind_cov` gap (`Box`, above): breaks rows 1, 3, 4, 5 even
+after 201.31 to 201.34 as written, because their masks are `ind_var`. Fixed
+by the cov mask.
+
+(ii) Deep positions in the endpoint. `Γ := [z : I@{0}]`, block of 201.34,
+`f := fix f (x : I) {struct x} := pair x x` into a pair type over `I@{1}`,
+applied to `tUpI I [0] [1] [] a@{0}`. PCUIC reduces the recursive argument in
+place (`dn_upI_construct` gives `a@{1}`) and then unfolds, so the endpoint is
+`pair a@{1} a@{1}`; Template unfolds on `a@{0}` and returns
+`pair a@{0} a@{0}`. The differing constructors are in argument positions,
+not in the head spine. So the relation must be a congruence in every position
+(201.32 item 2 said "head spine only"; corrected here).
+
+(iii) Typing, Cumul mode. Environment with `Box` and a constant
+`c : Box@{1} := tUpI Box [0] [1] [] (box@{0} X)` for a closed `X : Type@{0}`.
+It is well typed (`type_UpI`). The direct checker infers `Box@{0}` for
+`trans` of the body, `template_cumul_step` meets `tInd` against `tInd`, falls
+to conversion, and the instance test fails: `check_template_kernel_environment`
+rejects, so `check_template_kernel_environment_complete` is false on it.
+The same holds for a match on a coerced scrutinee (`direct_case` checks the
+scrutinee against `tInd ci p.puinst ..`). Note also that
+`TemplateDirectCheckCompleteness.v` has no `type_UpI` case in its induction
+over typing (its last case is `type_UpA`, about line 1665), so it does not
+compile against the phase 2 typing. Fixed by 2.(f).
+
+(iv) Records (F7): none, records are not covariant.
+
+(v) Two coercions over neutrals with sources differing at Irrelevant
+positions of a non-movable covariant block: `conv_UpI` needs the bodies
+convertible at the source type of the left one, which forces the sources
+equal there (`conv_Ind`). None.
+
+(vi) Composed coercions (`upI_upI_target`, joins at Irrelevant positions):
+erased; iota reads the inner constructor's instance, which is below the
+match's `puinst` at Covariant positions by transitivity of `leq` along the
+chain of `type_UpI`. None.
+
+(vii) Fixpoint unfolding and cofixpoints: the decision reads only whether the
+recursive argument is a constructor; cofixpoints are never covariant
+(`isCoFinite` excluded). None beyond (ii).
+
+(viii) `typed` (inferred types compared before a comparison, used at stuck
+match scrutinees and parameters without `pinvert`): related terms have related
+inferred types (2.(e)); a scrutinee after the pushes of R2 has the source
+type on both sides. None.
+
+Nothing in items 1 to 5 needs a weaker root, a changed typing or conversion
+rule, or a new assumption, so the direction is taken.
