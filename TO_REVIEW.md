@@ -25167,7 +25167,8 @@ downstream of it (DeltaFree files, Split files, TemplateStaged, the untyped
 checker files) is unbuilt, with UpInjectivity threading edits left uncommitted
 in the working tree.
 
-### 201.31 The approved repair of 201.30 fails: the Template evaluation of a match reads its predicate's instance and parameters (open)
+### 201.31 The approved repair of 201.30 fails: the Template evaluation of a match reads its predicate's instance and parameters (open) (RULED 2026-11-19: option 1)
+Ruling (user, 2026-11-19): "go with option 1"
 
 Found on paper before editing, while checking step 3 of the repair approved in
 201.30. Step 3 asks for a Template lemma that the generic head evaluation of a
