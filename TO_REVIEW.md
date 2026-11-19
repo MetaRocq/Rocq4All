@@ -25477,3 +25477,83 @@ Roots affected (meaning, not text): `isconv_template_split_total`
 `untyped_sound`, `untyped_reference_checker_sound`, `untyped_checker_sound`,
 `untyped_reference_complete` (twice), `untyped_complete`, and through the
 kernel checkers `check_template_kernel_environment_sound/complete`.
+
+### 201.34 A coerced constructor: the Template constructor test at a masked block still reads the Covariant positions (open)
+
+Found while implementing item 2 of 201.32 (the endpoint relation of
+`template_partial_head_call_progress`), before editing that statement. It is
+a counterexample of the family searched in 201.33 that 201.33 missed: there
+the search looked at stuck matches only, not at a coercion over a
+constructor in value position.
+
+Block `I@{l} : Type@{l}` with two constructors `a, b : I`, variance
+`[Covariant]` (the block of 201.31), levels `0 < 1` distinct.
+`t := tUpI I [0] [1] [] (tConstruct I 0 [0] [])`, typed `tInd I [1] []` by
+type_UpI; `u := tConstruct I 0 [1] []`, typed `tInd I [1] []`.
+
+- PCUIC: `t` steps to `u` by `dn_upI_construct` (`u = u0 = [0]`,
+  `u' = [1]`, no parameters, no fields), so the head task of `t` ends at
+  `u`, and `convSpec0 Σ [] t u (tInd I [1] [])` holds.
+- Template: `trans t = Ast.tConstruct I 0 [0]` (trans erases `tUpI`),
+  `trans u = Ast.tConstruct I 0 [1]`. The whnf of `trans t` is itself.
+
+Consequences.
+1. `template_partial_head_call_progress (task_head [] t h)` asks the whnf of
+   `trans t` to be `Some (trans u)`: false. The relation `case_masked_eq` of
+   201.32 item 2 only ignores annotations of match nodes, so the restated
+   clause is false as well.
+2. `isconv_template_split_total` (`TemplateConversionSplitTotality.v:1207`)
+   at `Γ = []`, `A = tInd I [1] []`: `compare_step` takes neither the
+   product nor the record path (two constructors), `head` returns both
+   constructors, `neutral_step` reaches the `tConstruct` clause
+   (`TemplateConversionTwoContexts.v`, about line 189), which runs
+   `template_masked_compare universes I [0] [1]`. The mask `[Covariant]`
+   blends only Irrelevant positions, so this is
+   `template_instance_compare [0] [1] = Some false`. The answer is `false`
+   while `convSpec0` holds: the root is false as stated. The untyped checker
+   (`UntypedConversion.v`, global heads, about lines 260 and 274) runs the
+   same test, so `untyped_complete` and `untyped_reference_complete` fail on
+   the same pair.
+3. With parameters, `trans` of the endpoint carries `trans` of the coercion's
+   parameters (`ind_up_pars`, wrappers erased) where `trans t` carries the
+   constructor's own, so the endpoint relation must also ignore the
+   parameters of a constructor node of a masked block. PCUIC already ignores
+   them: `conv_Construct_irr` does not compare parameters.
+
+Why it was not seen: the certificate twins `C.dn_upI_construct`,
+`C.dn_upI_case`, `C.dn_upI_refl`, `C.dn_upI_upI`, `C.dn_whnf_upI`
+(PCUICNormalCertificate.v) are newer than `template_partial_head_step`
+(`TemplateConversionPartialProofs.v`, about line 3709), which has no case for
+them yet; the file stops earlier (201.30), so nothing compiled reached them.
+
+Options.
+- (A) At a masked block, the constructor head test (TwoContexts
+  `neutral_step`, the split checker, the untyped global heads) compares the
+  instances at the Invariant positions only (skips Covariant and Irrelevant
+  ones), lengths still compared. The endpoint relation of 201.32 item 2 is
+  widened to ignore, at a constructor node of a masked block, the Covariant
+  and Irrelevant positions of the instance and the parameters (the fields
+  stay compared, with their wrappers erased by `trans`, as
+  `erase_ctor_up_fields` already states on the PCUIC side). Soundness sketch:
+  at a common type `tInd I w pars`, an uncoerced constructor has instance
+  equal to `w` outside Irrelevant positions (`conv_Ind`, `conv_up_Ind`), a
+  coerced one has instance at most `w` at Covariant positions
+  (`cmp_universe_instance_cov` of type_UpI), and its PCUIC normal form has
+  instance exactly `w` there (`dn_upI_construct`); so the Covariant
+  positions of a constructor head are never decisive on typed input, and
+  the Invariant ones are. The iota test of 201.32 item 1 (`template_masked_leq`)
+  stays sound; it could be relaxed the same way for uniformity.
+  `template_masked_compare` is also used at `tInd` heads; there the instance
+  is decisive (a type `I@{0}` is not convertible to `I@{1}`) and must stay.
+- (B) Keep the test, and restrict the Template roots to terms without
+  coercions over constructors: weakens the roots, not acceptable under the
+  standing rules.
+- (C) Change `trans` to keep the target instance of a coercion over a
+  constructor: a rule change of the translation, and the parameters would
+  still differ.
+
+Recommendation: (A). Not implemented: it changes three checkers' test and
+the restated head clause, so it needs a ruling. State when stopping: item 1
+of 201.32 committed (`template_masked_leq`, iota lemmas,
+`template_iota_instance_leq`); `TemplateConversionPartialProofs.v` stops at
+`template_partial_reducing_case` (line 3080, 201.30), unchanged otherwise.
