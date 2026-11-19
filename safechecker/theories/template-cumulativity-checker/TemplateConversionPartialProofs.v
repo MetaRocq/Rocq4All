@@ -1517,6 +1517,16 @@ Definition template_cov_block ind : bool :=
 Definition template_cov_npars ind : nat :=
  match template_inductive Σ ind with Some (md,_) => md.(Ast.Env.ind_npars) | None => 0 end.
 
+(** A match of a covariant block is related up to its parameters, inverted
+    indices and instance only at a relevant block: only [dn_upI_case]
+    changes them, and it pushes at relevant blocks (note 201.41). *)
+Definition template_cov_case_block ind : bool :=
+ template_cov_block ind &&
+ match template_inductive Σ ind with
+ | Some (_, id) => match id.(Ast.Env.ind_relevance) with Irrelevant => false | _ => true end
+ | None => true
+ end.
+
 Definition template_cov_erase_params (n : nat) (args : list Ast.term) : list Ast.term :=
  List.map (fun _ => Ast.tRel 0) (firstn n args) ++ skipn n args.
 
@@ -1596,8 +1606,10 @@ Definition template_cov_atom (t : Ast.term) : bool :=
 Definition template_cov_instance ind (u u' : Instance.t) : Prop :=
  if template_cov_block ind then template_masked_leq universes ind u u' = Some true else u = u'.
 
-(** Predicates of a match: at a covariant block the instance of [w] is
-    above, the parameters and inverted indices are free (same shape). *)
+(** Predicates of a match: at a relevant covariant block the instance of
+    [w] is above, the parameters and inverted indices are free (same
+    shape); elsewhere, including an irrelevant covariant block, the
+    predicate is related by the congruence (note 201.41). *)
 Inductive template_cov_inverted (R : Ast.term -> Ast.term -> Prop) : option (list Ast.term) -> option (list Ast.term) -> Prop :=
 | template_cov_inverted_some xs ys : Forall2 R xs ys -> template_cov_inverted R (Some xs) (Some ys)
 | template_cov_inverted_none : template_cov_inverted R None None.
@@ -1605,14 +1617,14 @@ Inductive template_cov_inverted (R : Ast.term -> Ast.term -> Prop) : option (lis
 Inductive template_cov_predicate (R : Ast.term -> Ast.term -> Prop) (ind : inductive) :
   Ast.predicate Ast.term -> Ast.predicate Ast.term -> Prop :=
 | template_cov_predicate_block p p' :
-  template_cov_block ind = true ->
+  template_cov_case_block ind = true ->
   template_masked_leq universes ind p'.(Ast.puinst) p.(Ast.puinst) = Some true ->
   #|p.(Ast.pparams)| = #|p'.(Ast.pparams)| ->
   template_cov_inverted (fun _ _ => True) p.(Ast.pinvert) p'.(Ast.pinvert) ->
   p.(Ast.pcontext) = p'.(Ast.pcontext) -> R p.(Ast.preturn) p'.(Ast.preturn) ->
   template_cov_predicate R ind p p'
 | template_cov_predicate_plain p p' :
-  template_cov_block ind = false ->
+  template_cov_case_block ind = false ->
   p.(Ast.puinst) = p'.(Ast.puinst) -> Forall2 R p.(Ast.pparams) p'.(Ast.pparams) ->
   template_cov_inverted R p.(Ast.pinvert) p'.(Ast.pinvert) ->
   p.(Ast.pcontext) = p'.(Ast.pcontext) -> R p.(Ast.preturn) p'.(Ast.preturn) ->
@@ -1942,7 +1954,7 @@ Proof.
     + apply template_cov_below_app; [apply IH|exact head|exact all].
   - constructor. apply template_cov_instance_refl.
   - constructor; [|apply IH|].
-    + destruct (template_cov_block (ci_ind ci)) eqn:block.
+    + destruct (template_cov_case_block (ci_ind ci)) eqn:block.
       * apply template_cov_predicate_block; [exact block|apply masked_refl|reflexivity| |reflexivity|apply IH].
         destruct (Ast.pinvert type_info); constructor. induction l; constructor; auto.
       * apply template_cov_predicate_plain; [exact block|reflexivity| | |reflexivity|apply IH].
@@ -4364,7 +4376,10 @@ Proof.
       Forall2 below (skipn ci.(ci_npar) xs) (skipn ci.(ci_npar) (map trans args))).
   { rewrite names. unfold template_cov_instance in instance.
     inversion predicate as [? ? cov upper count _ _ _|? ? plain uinst params _ _ _]; subst; cbn in *.
-    - rewrite cov in instance spine.
+    - assert (cov' : template_cov_block universes ci.(ci_ind) = true).
+      { unfold template_cov_case_block in cov. now apply andb_prop in cov as [cov _]. }
+      clear cov. rename cov' into cov.
+      rewrite cov in instance spine.
       destruct (PCUICCumulativitySpec.ind_cov ci.(ci_ind) md id) as [v|] eqn:hcov.
       2:{ exfalso. unfold template_cov_block in cov.
           change (template_cov_mask universes ci.(ci_ind)) with
@@ -4377,7 +4392,10 @@ Proof.
         as [fw [fw_found fw_rel]].
       exists fw. repeat split; [exact fw_found|exact fw_rel| |exact (template_cov_fields_skipn _ _ _ _ spine)].
       exact (template_universes_masked_trans _ _ _ _ instance (template_universes_masked_trans _ _ _ _ instances upper)).
-    - rewrite plain in instance spine. subst uw. rewrite uinst.
+    - assert (plain' : template_cov_block universes ci.(ci_ind) = false).
+      { unfold template_cov_case_block in plain. rewrite lookup in plain.
+        rewrite (template_translated_relevance _ _ _ _ _ _ raw) relevant andb_true_r in plain. exact plain. }
+      rewrite plain' in instance spine. subst uw. rewrite uinst.
       destruct (template_fields_context_plain declarations universes template_universes_masked_refl _ _ _ _ _ _ _ _ params fields) as [fw [fw_found fw_rel]].
       exists fw. repeat split; [exact fw_found|exact fw_rel|exact instances|].
       now apply Forall2_skipn. }
