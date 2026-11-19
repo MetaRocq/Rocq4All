@@ -1,4 +1,6 @@
 From MetaRocq.PCUIC.Conversion Require PCUICChainCollapse.
+From MetaRocq.PCUIC Require PCUICAlphaAdmissible PCUICAnnotatedTypingUnique.
+From MetaRocq.PCUIC.Conversion Require PCUICDeepNormal PCUICComputationalNormalComparison PCUICUpInjectivityIrrPush PCUICNormalCaseComplete PCUICComputationalNormalSound.
 (* Distributed under the terms of the MIT license. *)
 (** The certificate rank, head orders and reader plans.
 
@@ -384,18 +386,75 @@ Lemma certified_derivation_size_positive j (cert : C.certified_derivation Σ j) 
   0 < certified_derivation_size j cert.
 Proof. destruct cert; apply Nat.lt_0_succ. Qed.
 
-Lemma size_red_refl Γ t : csize (C.dn_red_refl Σ Γ t) = 1.
+(** ** The head rank
+
+    A head task is ranked by [hsize] (TO_REVIEW notes 201.27 and 201.28,
+    option 3): head certificates ([nj_step], [nj_red], [nj_whnf], [nj_whne])
+    count their head children by [hsize] and every other child (type,
+    value and argument certificates, the guards of a rule) by
+    [certified_derivation_size]; the body certificate of [dn_upI_refl] is
+    not counted. A push of a coercion into a match ([dn_upI_case]) then
+    costs one, whatever the size of its typing guards. *)
+Definition head_judgment (j : C.normalization_judgment) : bool :=
+  match j with
+  | C.nj_step _ _ _ | C.nj_red _ _ _ | C.nj_whnf _ _ | C.nj_whne _ _ => true
+  | _ => false
+  end.
+
+Definition pick {j} (c : C.certified_derivation Σ j) (ih : nat) : nat :=
+  if head_judgment j then ih else certified_derivation_size j c.
+
+(** Head pieces count their head children by [hsize] and every other child
+    (type, value, argument certificates: guards) by [certified_derivation_size];
+    the whnf child of [dn_upI_refl] is not counted. *)
+Definition hsize j (cert : C.certified_derivation Σ j) : nat.
+Proof.
+  induction cert.
+  all: try lazymatch goal with
+    | _ : iota_instance_eqb _ _ _ _ _ _ = true |- _ => exact 1 end.
+  all: try lazymatch goal with
+    | _ : cst_quot _ = Some QuotLift |- _ => first [exact (Datatypes.S (7 + pick cert IHcert)) | exact (Datatypes.S 7)]
+    | _ : cst_quot _ = Some QuotInd |- _ => first [exact (Datatypes.S (6 + pick cert IHcert)) | exact (Datatypes.S 6)]
+    end.
+  all: first
+    [ exact (Datatypes.S (pick cert1 IHcert1 + pick cert2 IHcert2 + pick cert3 IHcert3 + pick cert4 IHcert4 + pick cert5 IHcert5 + pick cert6 IHcert6 + pick cert7 IHcert7 + pick cert8 IHcert8))
+    | exact (Datatypes.S (pick cert1 IHcert1 + pick cert2 IHcert2 + pick cert3 IHcert3 + pick cert4 IHcert4 + pick cert5 IHcert5 + pick cert6 IHcert6 + pick cert7 IHcert7))
+    | exact (Datatypes.S (pick cert1 IHcert1 + pick cert2 IHcert2 + pick cert3 IHcert3 + pick cert4 IHcert4 + pick cert5 IHcert5 + pick cert6 IHcert6))
+    | exact (Datatypes.S (pick cert1 IHcert1 + pick cert2 IHcert2 + pick cert3 IHcert3 + pick cert4 IHcert4 + pick cert5 IHcert5))
+    | exact (Datatypes.S (pick cert1 IHcert1 + pick cert2 IHcert2 + pick cert3 IHcert3 + pick cert4 IHcert4))
+    | exact (Datatypes.S (pick cert1 IHcert1 + pick cert2 IHcert2 + pick cert3 IHcert3))
+    | exact (Datatypes.S (pick cert1 IHcert1 + pick cert2 IHcert2))
+    | exact (Datatypes.S (pick cert IHcert))
+    | exact 1 ].
+Defined.
+Local Abbreviation hs c := (hsize _ c).
+
+Lemma hsize_positive j (c : C.certified_derivation Σ j) : 0 < hsize j c.
+Proof. destruct c; cbn; lia. Qed.
+
+Lemma pick_le {j} (c : C.certified_derivation Σ j) ih :
+  ih <= certified_derivation_size j c -> pick c ih <= certified_derivation_size j c.
+Proof. unfold pick. destruct (head_judgment j); lia. Qed.
+
+Lemma hsize_le_csize j (c : C.certified_derivation Σ j) : hsize j c <= certified_derivation_size j c.
+Proof.
+  induction c.
+  all: simpl; try (repeat match goal with IH : hsize _ ?c <= _ |- _ => pose proof (pick_le c _ IH); clear IH end; lia).
+  all: subst cbty; cbn in *; repeat match goal with IH : hsize _ ?c <= _ |- _ => pose proof (pick_le c _ IH); clear IH end; lia.
+Qed.
+
+Lemma size_red_refl Γ t : hs (C.dn_red_refl Σ Γ t) = 1.
 Proof. reflexivity. Qed.
 Lemma size_red_step Γ t u v (step : C.whred1 Σ Γ t u) (rest : C.whred Σ Γ u v) :
-  csize (C.dn_red_step Σ Γ t u v step rest) = S (csize step + csize rest).
+  hs (C.dn_red_step Σ Γ t u v step rest) = S (hs step + hs rest).
 Proof. reflexivity. Qed.
-Lemma size_whnf_ne Γ t (neutral : C.whne Σ Γ t) : csize (C.dn_whnf_ne Σ Γ t neutral) = S (csize neutral).
+Lemma size_whnf_ne Γ t (neutral : C.whne Σ Γ t) : hs (C.dn_whnf_ne Σ Γ t neutral) = S (hs neutral).
 Proof. reflexivity. Qed.
 Lemma size_step_case Γ ci p c c' brs T md id declared relevant noup typed (inner : C.whred1 Σ Γ c c') :
-  csize (C.dn_step_case Σ Γ ci p c c' brs T md id declared relevant noup typed inner) = S (csize inner).
+  hs (C.dn_step_case Σ Γ ci p c c' brs T md id declared relevant noup typed inner) = S (hs inner).
 Proof. reflexivity. Qed.
 Lemma size_whne_case Γ ci p c brs T md id declared relevant typed (inner : C.whne Σ Γ c) :
-  csize (C.dn_whne_case Σ Γ ci p c brs T md id declared relevant typed inner) = S (csize inner).
+  hs (C.dn_whne_case Σ Γ ci p c brs T md id declared relevant typed inner) = S (hs inner).
 Proof. reflexivity. Qed.
 
 (** A head evaluation: a certified reduction of [t] to a certified weak-head
@@ -409,7 +468,7 @@ Arguments head_task_red {Γ t} _.
 Arguments head_task_stop {Γ t} _.
 
 Definition template_head_task_size {Γ t} (h : template_head_task Γ t) : nat :=
-  csize h.(head_task_red) + csize h.(head_task_stop).
+  hs h.(head_task_red) + hs h.(head_task_stop).
 
 (** A comparison of two types at one sort, by their deep certificates. *)
 Record template_type_task Γ A B s : Type := {
@@ -475,7 +534,7 @@ Lemma template_head_reduct_smaller Γ t u w (step : C.whred1 Σ Γ t u)
       head_task_red := C.dn_red_step Σ Γ t u w step rest; head_task_stop := stop |}).
 Proof.
   left. unfold template_task_certificate, template_task_syntax, template_head_task_size, template_type_task_size; cbn [head_task_red head_task_stop head_task_end type_task_left type_task_right]. rw size_red_step.
-  pose proof (certified_derivation_size_positive _ step). lia.
+  pose proof (hsize_positive _ step). lia.
 Qed.
 
 (** ** Head queries made by type comparison
@@ -498,7 +557,8 @@ Proof.
   induction cert; cbn [template_retained_type_head_statement] in *; try exact tt.
   - exists {| head_task_end := A'; head_task_red := cert1; head_task_stop := cert2 |}.
     unfold template_head_task_size. cbn [head_task_red head_task_stop].
-    change (csize cert1 + csize cert2 < S (csize cert1 + csize cert2)). lia.
+    pose proof (hsize_le_csize _ cert1). pose proof (hsize_le_csize _ cert2).
+    change (hs cert1 + hs cert2 < S (csize cert1 + csize cert2)). lia.
   - destruct IHcert1 as [head smaller]. exists head.
     change (template_head_task_size head < S (csize cert1 + csize cert2)). lia.
 Qed.
@@ -523,7 +583,8 @@ Proof.
   induction cert; cbn [template_retained_value_heads_statement] in *; try exact tt.
   - exists {| head_task_end := t'; head_task_red := cert1; head_task_stop := cert2 |}.
     unfold template_head_task_size. cbn [head_task_red head_task_stop].
-    change (csize cert1 + csize cert2 < S (csize cert1 + csize cert2)). lia.
+    pose proof (hsize_le_csize _ cert1). pose proof (hsize_le_csize _ cert2).
+    change (hs cert1 + hs cert2 < S (csize cert1 + csize cert2)). lia.
   - intros nonproof.
     destruct (template_retained_type_head _ cert1) as [type_head type_smaller].
     destruct IHcert2 as [term_head term_smaller].
@@ -542,17 +603,17 @@ Qed.
     stuck; the stuck certificate is then ranked by the step that consumed it. *)
 Definition template_frame_steps Γ (F : term -> term) (P : term -> Type) : Type :=
   forall x y, P x -> forall step : C.whred1 Σ Γ (F x) y,
-    (∑ x' (inner : C.whred1 Σ Γ x x'), (y = F x') * P x' * (csize inner <= csize step)) +
-    (∑ stop : C.whnf Σ Γ x, csize stop <= S (csize step)).
+    (∑ x' (inner : C.whred1 Σ Γ x x'), (y = F x') * P x' * (hs inner <= hs step)) +
+    (∑ stop : C.whnf Σ Γ x, hs stop <= S (hs step)).
 
 Definition template_frame_stops Γ (F : term -> term) (P : term -> Type) : Type :=
-  forall x, P x -> forall stop : C.whnf Σ Γ (F x), ∑ inner : C.whnf Σ Γ x, csize inner <= csize stop.
+  forall x, P x -> forall stop : C.whnf Σ Γ (F x), ∑ inner : C.whnf Σ Γ x, hs inner <= hs stop.
 
 Definition template_forced_statement j (cert : C.certified_derivation Σ j) : Type :=
   match j as j0 return C.certified_derivation Σ j0 -> Type with
   | C.nj_red Γ t w => fun red => forall F P, template_frame_steps Γ F P -> template_frame_stops Γ F P ->
       forall x, P x -> t = F x -> forall stop : C.whnf Σ Γ w,
-      ∑ inner : template_head_task Γ x, template_head_task_size inner <= csize red + csize stop
+      ∑ inner : template_head_task Γ x, template_head_task_size inner <= hs red + hs stop
   | _ => fun _ => unit
   end cert.
 
@@ -573,9 +634,9 @@ Proof.
       unfold template_task_certificate, template_task_syntax, template_head_task_size, template_type_task_size in *; cbn [head_task_red head_task_stop head_task_end type_task_left type_task_right] in *. rw !size_red_step. lia.
     + exists {| head_task_end := x; head_task_red := C.dn_red_refl Σ Γ x; head_task_stop := inner |}.
       unfold template_task_certificate, template_task_syntax, template_head_task_size, template_type_task_size; cbn [head_task_red head_task_stop head_task_end type_task_left type_task_right]. rw !size_red_refl !size_red_step.
-      pose proof (certified_derivation_size_positive _ cert1).
-      pose proof (certified_derivation_size_positive _ cert2).
-      pose proof (certified_derivation_size_positive _ stop). lia.
+      pose proof (hsize_positive _ cert1).
+      pose proof (hsize_positive _ cert2).
+      pose proof (hsize_positive _ stop). lia.
 Qed.
 
 Theorem template_forced_subterm_smaller Γ F P x (steps : template_frame_steps Γ F P)
@@ -586,10 +647,10 @@ Proof.
   destruct parent as [w red stop].
   destruct (template_forced_reduction _ red F P steps stops x invariant eq_refl stop) as [inner bounded].
   exists inner.
-  destruct (Nat.lt_ge_cases (template_head_task_size inner) (csize red + csize stop)) as [less|more].
+  destruct (Nat.lt_ge_cases (template_head_task_size inner) (hs red + hs stop)) as [less|more].
   - left. exact less.
   - right. split; [|exact syntax].
-    change (template_head_task_size inner = csize red + csize stop)%nat. lia.
+    change (template_head_task_size inner = hs red + hs stop)%nat. lia.
 Qed.
 
 (** *** The scrutinee of a relevant match *)
@@ -611,52 +672,13 @@ Proof.
   pose proof d.(C.ic_relevance) as irrelevant. rw same relevant in irrelevant. discriminate.
 Qed.
 
-Section CaseFrame.
-Context (wfΣ : wf Σ) {Γ : context} {ci : case_info} {p : predicate term} {brs : list (branch term)}
-  {md : mutual_inductive_body} {id : one_inductive_body}
-  (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant).
-
-Lemma template_case_frame_steps : template_frame_steps Γ (fun c => tCase ci p c brs) (fun _ => True).
-Proof.
-  intros x y _ step. depelim step.
-  all: try solve [exfalso; spine_absurd].
-  - right. exists (C.dn_whnf_construct Σ Γ _ k u args). change (1 <= 2)%nat. lia.
-  - exfalso. exact (template_irrelevant_case_relevant wfΣ declared relevant d).
-  - left. match goal with inner : C.certified_derivation Σ (C.nj_step _ _ ?x') |- _ =>
-      exists x', inner end.
-    split; [split; [reflexivity|exact I]|]. rw size_step_case. lia.
-Qed.
-
-Lemma template_case_frame_stops : template_frame_stops Γ (fun c => tCase ci p c brs) (fun _ => True).
-Proof.
-  intros x _ stop. depelim stop.
-  all: try solve [exfalso; spine_absurd].
-  depelim stop.
-  all: try solve [exfalso; spine_absurd].
-  - exists (C.dn_whnf_ne Σ Γ x stop). rw !size_whnf_ne size_whne_case. lia.
-  - exfalso. exact (template_irrelevant_case_relevant wfΣ declared relevant d).
-  - exfalso. pose proof (template_same_inductive wfΣ declared d) as same. subst. congruence.
-Qed.
-End CaseFrame.
-
-Corollary template_case_scrutinee_smaller (wfΣ : wf Σ) {Γ ci p c brs md id}
-  (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
-  (parent : template_head_task Γ (tCase ci p c brs)) :
-  ∑ inner : template_head_task Γ c,
-    template_task_lt (task_head Γ c inner) (task_head Γ (tCase ci p c brs) parent).
-Proof.
-  apply (template_forced_subterm_smaller Γ (fun c => tCase ci p c brs) (fun _ => True) c
-    (template_case_frame_steps wfΣ declared relevant) (template_case_frame_stops wfΣ declared relevant) I).
-  cbn. lia.
-Qed.
-
 (** *** The scrutinee of a projection *)
 
 Lemma size_step_proj Γ p u pars s c c' (inner : C.whred1 Σ Γ c c') :
-  csize (C.dn_step_proj Σ Γ p u pars s c c' inner) = S (csize inner).
+  hs (C.dn_step_proj Σ Γ p u pars s c c' inner) = S (hs inner).
 Proof. reflexivity. Qed.
 Lemma size_whne_proj Γ p u pars s c (inner : C.whne Σ Γ c) :
-  csize (C.dn_whne_proj Σ Γ p u pars s c inner) = S (csize inner).
+  hs (C.dn_whne_proj Σ Γ p u pars s c inner) = S (hs inner).
 Proof. reflexivity. Qed.
 
 Lemma template_projection_frame_steps Γ p u pars s :
@@ -703,7 +725,7 @@ Proof.
   left. match goal with inner : C.certified_derivation Σ (C.nj_step _ _ ?x') |- _ =>
     exists x', inner end.
   split; [split; [reflexivity|exact I]|].
-  match goal with |- (csize ?inner <= _)%nat => change (csize inner <= S (csize inner))%nat end. lia.
+  match goal with |- (hs ?inner <= _)%nat => change (hs inner <= S (hs inner))%nat end. lia.
 Qed.
 
 Lemma template_lift_frame_stops Γ T s' :
@@ -714,7 +736,7 @@ Proof.
   all: try solve [match goal with ne : C.certified_derivation _ (C.nj_whne _ _) |- _ =>
     exfalso; depelim ne; spine_absurd end].
   match goal with inner : C.certified_derivation Σ (C.nj_whnf _ x) |- _ => exists inner;
-    match goal with |- (csize inner <= _)%nat => change (csize inner <= S (csize inner))%nat end end. lia.
+    match goal with |- (hs inner <= _)%nat => change (hs inner <= S (hs inner))%nat end end. lia.
 Qed.
 
 Lemma spine_snoc_inv h args na sA sB A B x a (napp : isApp h = false)
@@ -729,7 +751,7 @@ Qed.
 
 Lemma template_short_fix_whnf Γ mfix idx args narg fn
   (unfolded : unfold_fix mfix idx = Some (narg, fn)) (short : #|args| <= narg) :
-  ∑ stop : C.whnf Σ Γ (mkApps (tFix mfix idx) args), csize stop <= 2.
+  ∑ stop : C.whnf Σ Γ (mkApps (tFix mfix idx) args), hs stop <= 2.
 Proof.
   unshelve eexists (C.dn_whnf_ne Σ Γ _ (C.dn_whne_fix_short Σ Γ mfix idx args narg fn unfolded _)).
   - apply nth_error_None. rw length_map. exact short.
@@ -742,7 +764,7 @@ Qed.
 Lemma template_eliminator_spine_whne (wfΣ : wf Σ) Γ c u decl k args
   (d : declared_constant Σ c decl) (hk : decl.(cst_quot) = Some k)
   (short : match k with QuotLift => #|args| <= 5 | QuotInd => #|args| <= 4 | _ => True end) :
-  ∑ stuck : C.whne Σ Γ (mkApps (tConst c u) args), csize stuck <= S #|args|.
+  ∑ stuck : C.whne Σ Γ (mkApps (tConst c u) args), hs stuck <= S #|args|.
 Proof.
   induction args as [|x args IH] using rev_ind.
   - exists (C.dn_whne_const Σ Γ c u decl d (PCUICNormalComplete.quot_constant_body wfΣ d hk)).
@@ -758,13 +780,13 @@ Proof.
         apply Nat.eqb_neq; lia. }
     rw mkApps_app. cbn. unfold mkApp.
     exists (C.dn_whne_app Σ Γ _ _ _ _ _ _ _ inner nonfix plain).
-    change (S (csize inner) <= S #|args ++ [x]|)%nat. rw length_app. cbn. lia.
+    change (S (hs inner) <= S #|args ++ [x]|)%nat. rw length_app. cbn. lia.
 Qed.
 
 Lemma template_eliminator_spine_whnf (wfΣ : wf Σ) Γ c u decl k args
   (d : declared_constant Σ c decl) (hk : decl.(cst_quot) = Some k)
   (short : match k with QuotLift => #|args| <= 5 | QuotInd => #|args| <= 4 | _ => True end) :
-  ∑ stop : C.whnf Σ Γ (mkApps (tConst c u) args), csize stop <= S (S #|args|).
+  ∑ stop : C.whnf Σ Γ (mkApps (tConst c u) args), hs stop <= S (S #|args|).
 Proof.
   destruct (template_eliminator_spine_whne wfΣ Γ c u decl k args d hk short) as [stuck small].
   exists (C.dn_whnf_ne Σ Γ _ stuck). rw size_whnf_ne. lia.
@@ -773,8 +795,8 @@ Qed.
 Definition template_application_step_statement j (cert : C.certified_derivation Σ j) : Type :=
   match j as j0 return C.certified_derivation Σ j0 -> Type with
   | C.nj_step Γ t y => fun step => forall na sA sB A B x a, t = tApp na sA sB A B x a ->
-      (∑ x' (inner : C.whred1 Σ Γ x x'), (y = tApp na sA sB A B x' a) * (csize inner <= csize step)) +
-      (∑ stop : C.whnf Σ Γ x, csize stop <= S (csize step))
+      (∑ x' (inner : C.whred1 Σ Γ x x'), (y = tApp na sA sB A B x' a) * (hs inner <= hs step)) +
+      (∑ stop : C.whnf Σ Γ x, hs stop <= S (hs step))
   | _ => fun _ => unit
   end cert.
 
@@ -795,37 +817,37 @@ Proof.
       * split; [now rw mkApps_app|]. change (1 <= 1)%nat. lia.
     + right. destruct (template_short_fix_whnf Γ mfix idx args' narg fn e) as [inner small].
       { apply nth_error_Some_length in e1. rw length_app in e1. cbn in e1. lia. }
-      exists inner. change (csize inner <= 2)%nat. exact small.
+      exists inner. change (hs inner <= 2)%nat. exact small.
   - destruct (spine_snoc_inv (tFix mfix idx) _ _ _ _ _ _ _ _ eq_refl same) as [args' [shape ->]].
     destruct suffix as [|b suffix _] using rev_ind.
     + apply app_inj_tail in shape as [<- _].
       right. destruct (template_short_fix_whnf Γ mfix idx pre narg fn e ltac:(lia)) as [inner small].
-      exists inner. change (csize inner <= S (S (csize cert)))%nat. lia.
+      exists inner. change (hs inner <= S (S (hs cert)))%nat. lia.
     + rw app_comm_cons app_assoc in shape. apply app_inj_tail in shape as [<- ->].
       left. eexists _, (C.dn_fix_arg Σ Γ mfix idx pre a suffix a' narg fn Targ e e0 t i cert).
-      split; [|change (S (csize cert) <= S (csize cert))%nat; lia].
+      split; [|change (S (hs cert) <= S (hs cert))%nat; lia].
       now rw app_comm_cons app_assoc mkApps_app.
   - cbn in same. try unfold mkApp in same. noconf same. right.
     destruct (template_eliminator_spine_whnf wfΣ Γ lift u decl QuotLift [n1; n2; n3; n4; n5]
       ltac:(eassumption) ltac:(eassumption) (le_n 5)) as [stop small].
-    exists stop. change (csize stop <= S 8)%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
+    exists stop. change (hs stop <= S 8)%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
   - cbn in same. try unfold mkApp in same. noconf same. right.
     destruct (template_eliminator_spine_whnf wfΣ Γ lift u decl QuotLift [n1; n2; n3; n4; n5]
       ltac:(eassumption) ltac:(eassumption) (le_n 5)) as [stop small].
-    exists stop. change (csize stop <= S (S (7 + csize cert)))%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
+    exists stop. change (hs stop <= S (S (7 + hs cert)))%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
   - cbn in same. try unfold mkApp in same. noconf same. right.
     destruct (template_eliminator_spine_whnf wfΣ Γ ind u decl QuotInd [n1; n2; n3; n4]
       ltac:(eassumption) ltac:(eassumption) (le_n 4)) as [stop small].
-    exists stop. change (csize stop <= S 7)%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
+    exists stop. change (hs stop <= S 7)%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
   - cbn in same. try unfold mkApp in same. noconf same. right.
     destruct (template_eliminator_spine_whnf wfΣ Γ ind u decl QuotInd [n1; n2; n3; n4]
       ltac:(eassumption) ltac:(eassumption) (le_n 4)) as [stop small].
-    exists stop. change (csize stop <= S (S (6 + csize cert)))%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
-  - noconf same. left. exists f', cert. split; [reflexivity|]. change (csize cert <= S (csize cert))%nat. lia.
+    exists stop. change (hs stop <= S (S (6 + hs cert)))%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
+  - noconf same. left. exists f', cert. split; [reflexivity|]. change (hs cert <= S (hs cert))%nat. lia.
   - (* The lazy push of an applied arity lift (TO_REVIEW note 94): its
        premise certifies the lifted function, hence the lift. *)
     noconf same. right. exists (C.dn_whnf_upA Σ Γ _ s' f cert).
-    change (S (csize cert) <= S (S (csize cert)))%nat. lia.
+    change (S (hs cert) <= S (S (hs cert)))%nat. lia.
 Qed.
 
 Lemma template_application_frame_steps (wfΣ : wf Σ) Γ na sA sB A B a :
@@ -840,7 +862,7 @@ Qed.
 Definition template_application_stop_statement j (cert : C.certified_derivation Σ j) : Type :=
   match j as j0 return C.certified_derivation Σ j0 -> Type with
   | C.nj_whne Γ t => fun stuck => forall na sA sB A B x a, t = tApp na sA sB A B x a ->
-      ∑ inner : C.whnf Σ Γ x, csize inner <= S (csize stuck)
+      ∑ inner : C.whnf Σ Γ x, hs inner <= S (hs stuck)
   | _ => fun _ => unit
   end cert.
 
@@ -850,48 +872,48 @@ Proof.
   destruct cert; cbn [template_application_stop_statement]; try exact tt.
   all: intros na0 sA0 sB0 A0 B0 x a0 same; try discriminate same.
   - noconf same. exists (C.dn_whnf_ne Σ Γ f cert).
-    change (S (csize cert) <= S (S (csize cert)))%nat. lia.
+    change (S (hs cert) <= S (S (hs cert)))%nat. lia.
   - destruct (spine_snoc_inv (tFix mfix idx) _ _ _ _ _ _ _ _ eq_refl same) as [args' [-> ->]].
     destruct (template_short_fix_whnf Γ mfix idx args' narg fn e) as [inner small].
     + pose proof e0 as none. apply nth_error_None in none. rw length_map length_app in none. cbn in none. lia.
-    + exists inner. change (csize inner <= 2)%nat. exact small.
+    + exists inner. change (hs inner <= 2)%nat. exact small.
   - destruct (spine_snoc_inv (tFix mfix idx) _ _ _ _ _ _ _ _ eq_refl same) as [args' [-> ->]].
     destruct (Compare_dec.lt_dec narg #|args'|) as [inside|outside].
     + pose proof e0 as found. rw map_app nth_error_app1 in found; [now rw length_map|].
       exists (C.dn_whnf_ne Σ Γ _ (C.dn_whne_fix_stuck Σ Γ mfix idx args' narg fn a e found cert)).
-      change (S (S (csize cert)) <= S (S (csize cert)))%nat. lia.
+      change (S (S (hs cert)) <= S (S (hs cert)))%nat. lia.
     + destruct (template_short_fix_whnf Γ mfix idx args' narg fn e) as [inner small]; [lia|].
-      exists inner. pose proof (certified_derivation_size_positive _ cert).
-      change (csize inner <= S (S (csize cert)))%nat. lia.
+      exists inner. pose proof (hsize_positive _ cert).
+      change (hs inner <= S (S (hs cert)))%nat. lia.
   - destruct (spine_snoc_inv (tFix mfix idx) _ _ _ _ _ _ _ _ eq_refl same) as [args' [-> ->]].
     destruct (Compare_dec.lt_dec narg #|args'|) as [inside|outside].
     + pose proof e0 as found. rw nth_error_app1 in found; [exact inside|].
       exists (C.dn_whnf_ne Σ Γ _ (C.dn_whne_fix_irrel Σ Γ mfix idx args' narg fn a Targ e found t i)).
       change (2 <= 2)%nat. lia.
     + destruct (template_short_fix_whnf Γ mfix idx args' narg fn e) as [inner small]; [lia|].
-      exists inner. change (csize inner <= 2)%nat. exact small.
+      exists inner. change (hs inner <= 2)%nat. exact small.
   - cbn in same. try unfold mkApp in same. noconf same.
     destruct (template_eliminator_spine_whnf wfΣ Γ lift u decl QuotLift [n1; n2; n3; n4; n5]
       ltac:(eassumption) ltac:(eassumption) (le_n 5)) as [inner small].
-    exists inner. change (csize inner <= S (S (7 + csize cert)))%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
+    exists inner. change (hs inner <= S (S (7 + hs cert)))%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
   - cbn in same. try unfold mkApp in same. noconf same.
     destruct (template_eliminator_spine_whnf wfΣ Γ lift u decl QuotLift [n1; n2; n3; n4; n5]
       ltac:(eassumption) ltac:(eassumption) (le_n 5)) as [inner small].
-    exists inner. change (csize inner <= S 8)%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
+    exists inner. change (hs inner <= S 8)%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
   - cbn in same. try unfold mkApp in same. noconf same.
     destruct (template_eliminator_spine_whnf wfΣ Γ ind u decl QuotInd [n1; n2; n3; n4]
       ltac:(eassumption) ltac:(eassumption) (le_n 4)) as [inner small].
-    exists inner. change (csize inner <= S (S (6 + csize cert)))%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
+    exists inner. change (hs inner <= S (S (6 + hs cert)))%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
   - cbn in same. try unfold mkApp in same. noconf same.
     destruct (template_eliminator_spine_whnf wfΣ Γ ind u decl QuotInd [n1; n2; n3; n4]
       ltac:(eassumption) ltac:(eassumption) (le_n 4)) as [inner small].
-    exists inner. change (csize inner <= S 7)%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
+    exists inner. change (hs inner <= S 7)%nat. cbn in small. refine (Nat.le_trans _ _ _ small _). lia.
 Qed.
 
 Definition template_application_whnf_statement j (cert : C.certified_derivation Σ j) : Type :=
   match j as j0 return C.certified_derivation Σ j0 -> Type with
   | C.nj_whnf Γ t => fun stop => forall na sA sB A B x a, t = tApp na sA sB A B x a ->
-      ∑ inner : C.whnf Σ Γ x, csize inner <= csize stop
+      ∑ inner : C.whnf Σ Γ x, hs inner <= hs stop
   | _ => fun _ => unit
   end cert.
 
@@ -911,7 +933,7 @@ Lemma template_application_frame_stops (wfΣ : wf Σ) Γ na sA sB A B a :
 Proof. intros x _ stop. exact (template_application_whnf wfΣ _ stop na sA sB A B x a eq_refl). Qed.
 
 Lemma size_transport_red Γ t t' w (same : t = t') (red : C.whred Σ Γ t w) :
-  csize (eq_rect t (fun t => C.whred Σ Γ t w) red t' same) = csize red.
+  hs (eq_rect t (fun t => C.whred Σ Γ t w) red t' same) = hs red.
 Proof. now destruct same. Qed.
 
 (** The function of an application, and by iteration the head of a spine,
@@ -956,7 +978,7 @@ End Rank.
 Section FixArgument.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
-Local Abbreviation csize c := (certified_derivation_size _ c).
+Local Abbreviation hs c := (hsize _ c).
 
 Definition template_relevant_argument Γ x : Type :=
   ∑ T, typing Σ Γ x T * is_relevant typing Σ Γ T.
@@ -975,7 +997,7 @@ Lemma template_relevant_argument_step {Γ x x'} (relevant : template_relevant_ar
   (step : C.whred1 Σ Γ x x') : template_relevant_argument Γ x'.
 Proof.
   destruct relevant as [T [typed rel]]. exists T. split; [|exact rel].
-  exact (template_head_step_preserves_typing wfΣ hInj hHeads hNorm hComparison typed step).
+  exact (template_head_step_preserves_typing wfΣ hInj hNorm hComparison hUp typed step).
 Qed.
 
 Context {Γ : context} {mfix : mfixpoint} {idx narg : nat} {fn : term} {pre : list app_annot}
@@ -1000,8 +1022,8 @@ Definition template_fix_argument_step_statement j (cert : C.certified_derivation
   | C.nj_step Δ t y => fun step => Δ = Γ -> forall na sA sB A B x,
       t = tApp na sA sB A B (mkApps (tFix mfix idx) pre) x ->
       (∑ x' (inner : C.whred1 Σ Γ x x'),
-        (y = tApp na sA sB A B (mkApps (tFix mfix idx) pre) x') * (csize inner <= csize step)) +
-      (∑ stop : C.whnf Σ Γ x, csize stop <= S (csize step))
+        (y = tApp na sA sB A B (mkApps (tFix mfix idx) pre) x') * (hs inner <= hs step)) +
+      (∑ stop : C.whnf Σ Γ x, hs stop <= S (hs step))
   | _ => fun _ => unit
   end cert.
 
@@ -1027,7 +1049,7 @@ Proof.
     pose proof (f_equal (@length _) shape) as sizes. rw !length_app in sizes. cbn in sizes.
     destruct suffix; [|cbn in sizes; lia].
     apply app_inj_tail in shape as [-> ->].
-    left. exists a', cert. split; [now rw mkApps_app|]. change (csize cert <= S (csize cert))%nat. lia.
+    left. exists a', cert. split; [now rw mkApps_app|]. change (hs cert <= S (hs cert))%nat. lia.
   - noconf same. exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj template_short_spine_whnf cert).
   - noconf same. exfalso. symmetry in H. spine_absurd.
 Qed.
@@ -1035,7 +1057,7 @@ Definition template_fix_argument_stuck_statement j (cert : C.certified_derivatio
   match j as j0 return C.certified_derivation Σ j0 -> Type with
   | C.nj_whne Δ t => fun stuck => Δ = Γ -> forall na sA sB A B x, template_relevant_argument Γ x ->
       t = tApp na sA sB A B (mkApps (tFix mfix idx) pre) x ->
-      ∑ inner : C.whnf Σ Γ x, csize inner <= S (csize stuck)
+      ∑ inner : C.whnf Σ Γ x, hs inner <= S (hs stuck)
   | _ => fun _ => unit
   end cert.
 
@@ -1056,7 +1078,7 @@ Proof.
     pose proof e as same_unfold. rw unfolded in same_unfold. noconf same_unfold.
     pose proof e0 as found. rw map_app nth_error_app2 in found; [rw length_map; lia|].
     rw length_map -length_pre Nat.sub_diag in found. cbn in found. noconf found.
-    exists (C.dn_whnf_ne Σ Γ _ cert). change (S (csize cert) <= S (S (csize cert)))%nat. lia.
+    exists (C.dn_whnf_ne Σ Γ _ cert). change (S (hs cert) <= S (S (hs cert)))%nat. lia.
   - destruct (template_fix_spine_inv _ _ _ _ _ _ _ _ _ same) as [[-> ->] ->].
     exfalso. pose proof e as same_unfold. rw unfolded in same_unfold. noconf same_unfold.
     pose proof e0 as found. rw nth_error_app2 in found; [lia|].
@@ -1068,7 +1090,7 @@ Definition template_fix_argument_whnf_statement j (cert : C.certified_derivation
   match j as j0 return C.certified_derivation Σ j0 -> Type with
   | C.nj_whnf Δ t => fun stop => Δ = Γ -> forall na sA sB A B x, template_relevant_argument Γ x ->
       t = tApp na sA sB A B (mkApps (tFix mfix idx) pre) x ->
-      ∑ inner : C.whnf Σ Γ x, csize inner <= csize stop
+      ∑ inner : C.whnf Σ Γ x, hs inner <= hs stop
   | _ => fun _ => unit
   end cert.
 
@@ -1111,7 +1133,7 @@ End FixArgument.
 Section QuotArgument.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
-Local Abbreviation csize c := (certified_derivation_size _ c).
+Local Abbreviation hs c := (hsize _ c).
 
 Context {Γ : context} {c : kername} {u : Instance.t} {decl : constant_body} {k : quot_kind}
   {pre : list app_annot}
@@ -1166,8 +1188,8 @@ Definition template_quot_argument_step_statement j (cert : C.certified_derivatio
   | C.nj_step Δ t y => fun step => Δ = Γ -> forall na sA sB A B x,
       t = tApp na sA sB A B (mkApps (tConst c u) pre) x ->
       (∑ x' (inner : C.whred1 Σ Γ x x'),
-        (y = tApp na sA sB A B (mkApps (tConst c u) pre) x') * (csize inner <= csize step)) +
-      (∑ stop : C.whnf Σ Γ x, csize stop <= S (csize step))
+        (y = tApp na sA sB A B (mkApps (tConst c u) pre) x') * (hs inner <= hs step)) +
+      (∑ stop : C.whnf Σ Γ x, hs stop <= S (hs step))
   | _ => fun _ => unit
   end cert.
 
@@ -1188,7 +1210,7 @@ Proof.
     end. cbn. lia.
   - destruct (template_quot_spine_inv _ _ _ _ _ _ _ _ _ same) as [[-> ->] shape]. quot_spine_split shape.
     left. exists q', cert. split; [rw -prefix; reflexivity|].
-    first [change (csize cert <= S (7 + csize cert))%nat | change (csize cert <= S (6 + csize cert))%nat]. lia.
+    first [change (hs cert <= S (7 + hs cert))%nat | change (hs cert <= S (6 + hs cert))%nat]. lia.
   - destruct (template_quot_spine_inv _ _ _ _ _ _ _ _ _ same) as [[-> ->] shape]. quot_spine_split shape.
     right. lazymatch goal with
       E : aa_arg _ = mkApps (tConst ?mk ?u') [?m1; ?m2; ?m3], D : declared_constant _ ?mk ?decl',
@@ -1199,7 +1221,7 @@ Proof.
     end. cbn. lia.
   - destruct (template_quot_spine_inv _ _ _ _ _ _ _ _ _ same) as [[-> ->] shape]. quot_spine_split shape.
     left. exists q', cert. split; [rw -prefix; reflexivity|].
-    first [change (csize cert <= S (7 + csize cert))%nat | change (csize cert <= S (6 + csize cert))%nat]. lia.
+    first [change (hs cert <= S (7 + hs cert))%nat | change (hs cert <= S (6 + hs cert))%nat]. lia.
   - noconf same. exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj template_quot_short_spine_whnf cert).
   - noconf same. exfalso. symmetry in H. spine_absurd.
 Qed.
@@ -1208,7 +1230,7 @@ Definition template_quot_argument_stuck_statement j (cert : C.certified_derivati
   match j as j0 return C.certified_derivation Σ j0 -> Type with
   | C.nj_whne Δ t => fun stuck => Δ = Γ -> forall na sA sB A B x, template_relevant_argument (Σ := Σ) Γ x ->
       t = tApp na sA sB A B (mkApps (tConst c u) pre) x ->
-      ∑ inner : C.whnf Σ Γ x, csize inner <= S (csize stuck)
+      ∑ inner : C.whnf Σ Γ x, hs inner <= S (hs stuck)
   | _ => fun _ => unit
   end cert.
 
@@ -1221,12 +1243,12 @@ Proof.
   - noconf same. exfalso. rw template_quot_eliminator_head in e0. discriminate e0.
   - destruct (template_quot_spine_inv _ _ _ _ _ _ _ _ _ same) as [[-> ->] shape]. quot_spine_split shape.
     exists (C.dn_whnf_ne Σ Γ _ cert).
-    first [change (S (csize cert) <= S (S (7 + csize cert)))%nat | change (S (csize cert) <= S (S (6 + csize cert)))%nat]. lia.
+    first [change (S (hs cert) <= S (S (7 + hs cert)))%nat | change (S (hs cert) <= S (S (6 + hs cert)))%nat]. lia.
   - destruct (template_quot_spine_inv _ _ _ _ _ _ _ _ _ same) as [[-> ->] shape]. quot_spine_split shape.
     exfalso. exact (template_relevant_not_irrelevant wfΣ hInj hNorm relevant t i).
   - destruct (template_quot_spine_inv _ _ _ _ _ _ _ _ _ same) as [[-> ->] shape]. quot_spine_split shape.
     exists (C.dn_whnf_ne Σ Γ _ cert).
-    first [change (S (csize cert) <= S (S (7 + csize cert)))%nat | change (S (csize cert) <= S (S (6 + csize cert)))%nat]. lia.
+    first [change (S (hs cert) <= S (S (7 + hs cert)))%nat | change (S (hs cert) <= S (S (6 + hs cert)))%nat]. lia.
   - destruct (template_quot_spine_inv _ _ _ _ _ _ _ _ _ same) as [[-> ->] shape]. quot_spine_split shape.
     exfalso. exact (template_relevant_not_irrelevant wfΣ hInj hNorm relevant t i).
 Qed.
@@ -1235,7 +1257,7 @@ Definition template_quot_argument_whnf_statement j (cert : C.certified_derivatio
   match j as j0 return C.certified_derivation Σ j0 -> Type with
   | C.nj_whnf Δ t => fun stop => Δ = Γ -> forall na sA sB A B x, template_relevant_argument (Σ := Σ) Γ x ->
       t = tApp na sA sB A B (mkApps (tConst c u) pre) x ->
-      ∑ inner : C.whnf Σ Γ x, csize inner <= csize stop
+      ∑ inner : C.whnf Σ Γ x, hs inner <= hs stop
   | _ => fun _ => unit
   end cert.
 
@@ -1257,7 +1279,7 @@ Proof.
   intros x y relevant step.
   destruct (template_quot_argument_step _ step eq_refl na sA sB A B x eq_refl)
     as [[x' [inner [same small]]]|done].
-  - left. exists x', inner. exact (same, template_relevant_argument_step wfΣ hInj hHeads hNorm hComparison relevant inner, small).
+  - left. exists x', inner. exact (same, template_relevant_argument_step wfΣ hInj hNorm hComparison hUp relevant inner, small).
   - now right.
 Qed.
 
@@ -1284,7 +1306,7 @@ End Transport.
 (** The evaluator reduces the recursive argument of a fixpoint spine once it
     knows the argument is relevant. *)
 Corollary template_fix_argument_smaller {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
   {Γ mfix idx narg fn pre suffix} (b : app_annot)
   (unfolded : unfold_fix mfix idx = Some (narg, fn)) (length_pre : #|pre| = narg)
   (relevant : template_relevant_argument (Σ := Σ) Γ b.(aa_arg))
@@ -1299,7 +1321,7 @@ Proof.
   pose (spine' := template_head_task_transport (mkApps_app (tFix mfix idx) pre [b]) spine).
   destruct spine' as [w red stop] eqn:spine_shape.
   destruct (template_forced_reduction _ red _ _
-    (template_fix_argument_frame_steps wfΣ hInj hHeads hNorm hComparison unfolded length_pre
+    (template_fix_argument_frame_steps wfΣ hInj hNorm hComparison hUp unfolded length_pre
       b.(aa_name) b.(aa_sdom) b.(aa_scod) b.(aa_dom) b.(aa_cod))
     (template_fix_argument_frame_stops wfΣ hInj hNorm unfolded length_pre
       b.(aa_name) b.(aa_sdom) b.(aa_scod) b.(aa_dom) b.(aa_cod))
@@ -1312,7 +1334,7 @@ Proof.
       (eq_trans (f_equal (mkApps (tFix mfix idx)) (app_assoc pre [b] suffix))
         (mkApps_app (tFix mfix idx) (pre ++ [b]) suffix)) parent) as same2.
     fold whole in same2.
-    assert (shape : template_head_task_size spine' = (certified_derivation_size _ red + certified_derivation_size _ stop)%nat) by (rw spine_shape; reflexivity).
+    assert (shape : template_head_task_size spine' = (hsize _ red + hsize _ stop)%nat) by (rw spine_shape; reflexivity).
     change (pre ++ [b] ++ suffix) with (pre ++ b :: suffix) in same2. lia. }
   destruct (Compare_dec.lt_dec (template_head_task_size inner) (template_head_task_size parent))
     as [less|more].
@@ -1325,7 +1347,7 @@ Qed.
 (** The matched node of an eliminator is a smaller head task, as the
     recursive argument of a fixpoint is. *)
 Corollary template_quot_argument_smaller {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
   {Γ c u decl k pre suffix} (b : app_annot)
   (declared : declared_constant Σ c decl) (kind : decl.(cst_quot) = Some k)
   (length_pre : match k with QuotLift => #|pre| = 5 | QuotInd => #|pre| = 4 | _ => False end)
@@ -1341,7 +1363,7 @@ Proof.
   pose (spine' := template_head_task_transport (mkApps_app (tConst c u) pre [b]) spine).
   destruct spine' as [w red stop] eqn:spine_shape.
   destruct (template_forced_reduction _ red _ _
-    (template_quot_argument_frame_steps wfΣ hInj hHeads hNorm hComparison declared kind length_pre
+    (template_quot_argument_frame_steps wfΣ hInj hNorm hComparison hUp declared kind length_pre
       b.(aa_name) b.(aa_sdom) b.(aa_scod) b.(aa_dom) b.(aa_cod))
     (template_quot_argument_frame_stops wfΣ hInj hNorm declared kind length_pre
       b.(aa_name) b.(aa_sdom) b.(aa_scod) b.(aa_dom) b.(aa_cod))
@@ -1354,7 +1376,7 @@ Proof.
       (eq_trans (f_equal (mkApps (tConst c u)) (app_assoc pre [b] suffix))
         (mkApps_app (tConst c u) (pre ++ [b]) suffix)) parent) as same2.
     fold whole in same2.
-    assert (shape : template_head_task_size spine' = (certified_derivation_size _ red + certified_derivation_size _ stop)%nat) by (rw spine_shape; reflexivity).
+    assert (shape : template_head_task_size spine' = (hsize _ red + hsize _ stop)%nat) by (rw spine_shape; reflexivity).
     change (pre ++ [b] ++ suffix) with (pre ++ b :: suffix) in same2. lia. }
   destruct (Compare_dec.lt_dec (template_head_task_size inner) (template_head_task_size parent))
     as [less|more].
@@ -1372,7 +1394,7 @@ Qed.
     a sort therefore stays forced under such a lift. *)
 Section Wrapped.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
-Local Abbreviation csize c := (certified_derivation_size _ c).
+Local Abbreviation hs c := (hsize _ c).
 
 Definition template_wrap (w : option (sort * sort)) (t : term) : term :=
   match w with None => t | Some (s, s') => tUp s s' t end.
@@ -1415,8 +1437,8 @@ Proof.
   match goal with inner : C.certified_derivation _ (C.nj_step _ _ ?A') |- _ =>
     destruct (steps x A' px inner) as [[x' [inner' [[same px'] small]]]|[stop small]];
     [ left; exists x', inner'; split; [split; [rw same; reflexivity|exact px']|];
-      change (csize inner' <= S (csize inner))%nat; lia
-    | right; exists stop; change (csize stop <= S (S (csize inner)))%nat; lia ] end.
+      change (hs inner' <= S (hs inner))%nat; lia
+    | right; exists stop; change (hs stop <= S (S (hs inner)))%nat; lia ] end.
 Qed.
 
 Lemma template_wrap_frame_stops Γ w G P (stops : template_frame_stops (Σ := Σ) Γ G P)
@@ -1431,7 +1453,7 @@ Proof.
   match goal with ne : C.certified_derivation _ (C.nj_whne _ _) |- _ =>
     destruct (stops x px (C.dn_whnf_ne Σ Γ _ ne)) as [inner small];
     exists inner; refine (Nat.le_trans _ _ _ small _);
-    change (S (csize ne) <= S (csize ne))%nat; lia end.
+    change (S (hs ne) <= S (hs ne))%nat; lia end.
 Qed.
 
 Lemma template_task_lt_widen child Γ y (mid : template_head_task (Σ := Σ) Γ y) z (parent : template_head_task (Σ := Σ) Γ z)
@@ -1442,20 +1464,6 @@ Lemma template_task_lt_widen child Γ y (mid : template_head_task (Σ := Σ) Γ 
 Proof.
   unfold template_task_lt in *. cbn [template_task_certificate template_task_syntax] in *.
   destruct (Compare_dec.lt_dec (template_head_task_size mid) (template_head_task_size parent)); lia.
-Qed.
-
-Corollary template_wrap_case_scrutinee_smaller (wfΣ : wf Σ) {Γ ci p c brs md id} w
-  (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
-  (ready : template_wrap_ready w (tCase ci p c brs))
-  (parent : template_head_task (Σ := Σ) Γ (template_wrap w (tCase ci p c brs))) :
-  ∑ inner : template_head_task (Σ := Σ) Γ c,
-    template_task_lt (Σ := Σ) (task_head Γ c inner) (task_head Γ _ parent).
-Proof.
-  apply (template_forced_subterm_smaller Γ (fun c => template_wrap w (tCase ci p c brs)) (fun _ => True) c
-    (template_wrap_frame_steps Γ w _ _ (template_case_frame_steps wfΣ declared relevant)
-      (fun x _ => conj (template_wrap_ready_other w _ (tCase ci p x brs) I ready) I))
-    (template_wrap_frame_stops Γ w _ _ (template_case_frame_stops wfΣ declared relevant) (fun _ _ => I)) I).
-  pose proof (template_wrap_size w (tCase ci p c brs)). cbn [size] in *. lia.
 Qed.
 
 Corollary template_wrap_projection_scrutinee_smaller {Γ p u pars s c} w
@@ -1553,8 +1561,320 @@ Proof.
 Qed.
 End Wrapped.
 
+(** *** The scrutinee of a relevant match
+
+    A step of a match is a step of its scrutinee, an iota step (the
+    scrutinee is a constructor), or a push of a coercion of the scrutinee
+    into the match (rule [dn_upI_case]). A push is not a step of the
+    scrutinee, so the match is not a forcing frame: after a push, the
+    reduction of the match is followed, by [template_case_push_follow], as
+    a reduction of the coercion of the remaining scrutinee. The rank of a
+    head task counts only head certificates by [hsize] (TO_REVIEW notes
+    201.27 and 201.28, option 3); both lemmas below are stated under an
+    optional sort coercion [template_wrap]. *)
+Section CaseFollow.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hNorm : C.DeepNormalizationIn Σ)
+  (hInj : DeepTypeCtorInjStatement Σ)
+  (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ)
+  (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
+Local Abbreviation hs c := (hsize _ c).
+
+(** A coercion at a block types its body in that block: a typed
+    coercion directly over another coercion is over the same block. *)
+Lemma template_upI_nested_same {Γ i u u' a j v v' a' c T} :
+  typing Σ Γ (tUpI i u u' a (tUpI j v v' a' c)) T -> j = i.
+Proof.
+  intros ty.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI ty)
+    as (md0 & id0 & cv & s & hd0 & hv0 & cu & cu' & hcv & hb & hargs & hT & hU).
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.typing_principal hb)
+    as (A & hh & principal & path).
+  depelim hh.
+  destruct (PCUICAnnotatedTypingBoundary.annotated_typing_boundary (wfΣ := wfΣ) principal) as [s0 sp].
+  destruct (PCUICAnnotatedTypingBoundary.annotated_typing_boundary (wfΣ := wfΣ) hb) as [s1 sb].
+  destruct (PCUICChainCollapse.chain_ind_collapse wfΣ hNorm hInj sp path) as [converted|movable].
+  - exact (type_ctor_inj_ind_same hInj _ _ _ _ _ _ _ _ _ _ sp sb converted).
+  - destruct movable as (? & ? & ? & ? & ? & ? & ? & ? & e1 & e2 & _).
+    injection e1 as -> _ _. injection e2 as -> _ _. reflexivity.
+Qed.
+
+Lemma template_upI_body_step_stuck Γ i u u' a b b' T : typing Σ Γ (tUpI i u u' a b) T ->
+  upI_at i b = false -> C.whred1 Σ Γ b b' -> upI_stuck_body b = true.
+Proof.
+  intros ty e r. destruct b; try reflexivity; exfalso.
+  - depelim r; spine_absurd.
+  - pose proof (template_upI_nested_same ty) as same. subst. cbn in e.
+    rw ReflectEq.eqb_refl in e. discriminate.
+Qed.
+
+Lemma template_upI_body_step_typed Γ i u u' a b b' T : typing Σ Γ (tUpI i u u' a b) T ->
+  upI_stuck_body b = true -> C.whred1 Σ Γ b b' -> typing Σ Γ (tUpI i u u' a b') T.
+Proof.
+  intros ty st r.
+  pose proof (computed := PCUICCertifiedHeadComputation.certified_head_derivation_computation wfΣ hNorm hInj hComparison hUp
+    (PCUICCertifiedNormalComputation.certified_type_computation wfΣ hNorm hInj hComparison hUp)
+    (PCUICCertifiedNormalComputation.certified_args_computation wfΣ hNorm hInj hComparison hUp)
+    _ (C.dn_step_upI Σ Γ i u u' a b b' st r) T ty).
+  exact (fst (PCUICComputationalNormalCertification.ComputationalCertification.computation_step_sound
+    wfΣ hNorm hInj hComparison hUp computed ty)).
+Qed.
+
+Lemma template_upI_refl_body_typed Γ i mdz idz u u' a b T : declared_inductive Σ i mdz idz ->
+  iota_instance_eqb Σ i mdz idz u u' = true ->
+  typing Σ Γ (tUpI i u u' a b) T -> typing Σ Γ b T.
+Proof.
+  exact (PCUICComputationalNormalComparison.ComputationalComparison.upI_refl_typed_iota_up wfΣ hNorm hInj).
+Qed.
+
+Lemma template_upI_upI_typed Γ i mdz idz u u' a uz uz' az c T : declared_inductive Σ i mdz idz ->
+  typing Σ Γ (tUpI i u u' a (tUpI i uz uz' az c)) T ->
+  typing Σ Γ (tUpI i uz (upI_upI_target (ind_var i mdz idz) uz u') az c) T.
+Proof.
+  exact (PCUICUpInjectivityIrrPush.upI_upI_typed_max wfΣ hNorm hInj hUp).
+Qed.
+
+Lemma template_upI_construct_typed Γ i k u u' a uz cargs T :
+  typing Σ Γ (tUpI i u u' a (tConstruct i k uz cargs)) T ->
+  ∑ mdz idz cd cv, declared_constructor Σ (i, k) mdz idz cd × ind_cov i mdz idz = Some cv ×
+    (mdz.(ind_npars) <= #|cargs|) × (mdz.(ind_npars) <= #|a|) ×
+    typing Σ Γ (tConstruct i k u'
+      (ind_up_pars mdz idz u u' (firstn mdz.(ind_npars) a)
+       ++ ctor_up_fields i mdz cd u u' (firstn mdz.(ind_npars) a)
+            (skipn mdz.(ind_npars) cargs))) T.
+Proof.
+  intros ty.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI ty)
+    as (md0 & id0 & cv & s & hd0 & hv0 & cu & cu' & hcv & hb & hargs & hT & hU).
+  destruct (PCUICAlphaAdmissible.inversion_tConstruct hb)
+    as (md & id & cd & _ & hdc & _ & hcargs).
+  destruct (PCUICGlobalEnv.declared_inductive_inj
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hdc.p1)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1].
+  subst md0 id0.
+  pose proof (PCUICGlobalEnv.declared_minductive_ind_npars (wfΣ := wfΣ) hdc.p1.p1) as enp.
+  assert (hna : md.(ind_npars) <= #|a|).
+  { pose proof (ctx_inst_length hargs) as hl.
+    rw context_assumptions_rev in hl. unfold ind_telescope in hl.
+    rw context_assumptions_subst_instance in hl. try unfold app_context in hl. rw context_assumptions_app in hl. lia. }
+  assert (hn : md.(ind_npars) <= #|cargs|).
+  { pose proof (ctx_inst_length hcargs) as hl.
+    rw context_assumptions_rev in hl. unfold cstr_telescope in hl. try unfold app_context in hl.
+    rw context_assumptions_app in hl; rw !context_assumptions_subst_instance in hl. lia. }
+  pose proof (PCUICDeepNormal.dn_upI_construct Σ Γ i k u uz u' a cargs md id cd cv
+    hdc hv0 hn hna) as step.
+  destruct (PCUICComputationalNormalCertification.ComputationalCertification.computation_step_sound
+    wfΣ hNorm hInj hComparison hUp step ty) as [hR _].
+  exists md, id, cd, cv.
+  split; [exact hdc|]. split; [exact hv0|]. split; [exact hn|]. split; [exact hna|exact hR].
+Qed.
+
+Lemma template_case_scrutinee_typed Γ ci p c brs T : typing Σ Γ (tCase ci p c brs) T -> ∑ T', typing Σ Γ c T'.
+Proof. intros ty. exact (_; PCUICNormalCaseComplete.typing_case_scrutinee ty). Qed.
+
+
+Ltac hlia := intros;
+  repeat match goal with
+  | H : context [hsize ?j1 ?x] |- context [hsize ?j2 ?x] =>
+      assert_fails (constr_eq j1 j2); change (hsize j1 x) with (hsize j2 x) in H
+  | |- context [hsize ?j1 ?x] =>
+      match goal with |- context [hsize ?j2 ?x] =>
+        assert_fails (constr_eq j1 j2); change (hsize j1 x) with (hsize j2 x) end
+  end;
+  lia.
+
+Ltac fixnames :=
+  match goal with
+  | |- ∑ _ : template_head_task ?G (tUpI _ _ _ _ ?b), _ =>
+      try (is_var G; rename G into Γz); try (is_var b; rename b into bz)
+  | |- ∑ _ : template_head_task ?G ?b, _ =>
+      try (is_var G; rename G into Γz); try (is_var b; rename b into bz)
+  end.
+
+Lemma template_whne_upI_stuck Γ b : C.whne Σ Γ b -> upI_stuck_body b = true.
+Proof.
+  intros ne. depelim ne; try reflexivity;
+  match goal with |- upI_stuck_body (mkApps ?f ?args) = true =>
+    destruct (mkApps_shape f args) as [same|app];
+    [rw same; reflexivity|destruct (mkApps f args); try discriminate app; reflexivity] end.
+Qed.
+
+(** Under a ready sort coercion, a step is a step of the coerced term and a
+    weak-head normal form is one of the coerced term. *)
+Lemma template_wrap_step_inv Γ w X y (ready : template_wrap_ready (Σ := Σ) w X)
+  (np : match X with tProd _ _ _ _ _ => False | _ => True end)
+  (step : C.whred1 Σ Γ (template_wrap w X) y) :
+  ∑ X' (inner : C.whred1 Σ Γ X X'), (y = template_wrap w X') * (hs inner <= hs step).
+Proof.
+  destruct w as [[s s']|]; cbn in step |- *.
+  2: { exists y, step. split; [reflexivity|lia]. }
+  destruct ready as [diff nu].
+  remember X as gx eqn:hgx.
+  depelim step.
+  all: try solve [exfalso; first [spine_absurd | congruence | (cbn in nu; exact nu) | (cbn in np; exact np)]].
+  match goal with inner : C.certified_derivation _ (C.nj_step _ _ ?A') |- _ =>
+    exists A', inner; split; [reflexivity|change (hs inner <= S (hs inner))%nat; lia] end.
+Qed.
+
+Lemma template_wrap_stop_inv Γ w X
+  (shape : match X with tInd _ _ _ | tSort _ => False | _ => True end)
+  (stop : C.whnf Σ Γ (template_wrap w X)) : ∑ inner : C.whnf Σ Γ X, hs inner <= hs stop.
+Proof.
+  refine (template_wrap_frame_stops (Σ := Σ) Γ w (fun x => x) (fun x => x = X) _ _ X eq_refl stop).
+  - intros x _ s0. exists s0. lia.
+  - intros x ->. exact shape.
+Qed.
+
+(** Following a match through its pushes: the coercion of the scrutinee
+    keeps a head task of rank at most one more than the match's. *)
+Lemma template_case_push_follow j (red : C.certified_derivation Σ j) :
+  forall Γ w ci P b B wz mdz idz u u' a T,
+  j = C.nj_red Γ (template_wrap w (tCase ci P b B)) wz ->
+  template_wrap_ready (Σ := Σ) w (tCase ci P b B) ->
+  declared_inductive Σ ci.(ci_ind) mdz idz -> idz.(ind_relevance) = Relevant ->
+  typing Σ Γ (tUpI ci.(ci_ind) u u' a b) T ->
+  forall Hstop : C.whnf Σ Γ wz,
+  ∑ h : template_head_task (Σ := Σ) Γ (tUpI ci.(ci_ind) u u' a b),
+    template_head_task_size h <= S (hsize j red + hs Hstop).
+Proof.
+  induction red; intros Γz wr ciz Pz bz Bz wz mdz idz uz uz' az Tz Ej ready Hdcl Hrel Hty Hstop;
+    try discriminate Ej; noconf Ej;
+    try match goal with Hs : C.certified_derivation Σ (C.nj_whnf ?G _) |- _ =>
+      is_var G; rename G into Γz end.
+  - (* refl: the match is neutral, so its scrutinee is *)
+    destruct (template_wrap_stop_inv _ wr (tCase _ _ _ _) I Hstop) as [Hstop' le0].
+    depelim Hstop'. all: try solve [exfalso; spine_absurd].
+    depelim Hstop'. all: try solve [exfalso; spine_absurd]. all: fixnames.
+    + match goal with n : C.certified_derivation Σ (C.nj_whne _ bz) |- _ => rename n into ne end.
+      pose proof (template_whne_upI_stuck _ _ ne) as stuck.
+      destruct (iota_instance_eqb Σ ciz.(ci_ind) mdz idz uz uz') eqn:iota.
+      * unshelve eexists {| head_task_end := bz;
+          head_task_red := C.dn_red_step Σ Γz _ bz bz
+            (C.dn_upI_refl Σ Γz _ uz uz' az bz mdz idz Tz Hty
+               (template_upI_refl_body_typed _ _ _ _ _ _ _ _ _ Hdcl iota Hty) Hdcl iota (C.dn_whnf_ne Σ Γz bz ne) stuck)
+            (C.dn_red_refl Σ Γz bz);
+          head_task_stop := C.dn_whnf_ne Σ Γz bz ne |}.
+        revert le0. unfold template_head_task_size; cbn. lia.
+      * unshelve eexists {| head_task_end := tUpI ciz.(ci_ind) uz uz' az bz;
+          head_task_red := C.dn_red_refl Σ Γz _;
+          head_task_stop := C.dn_whnf_upI Σ Γz _ uz uz' az bz mdz idz Hdcl iota (C.dn_whnf_ne Σ Γz bz ne) stuck |}.
+        revert le0. unfold template_head_task_size; cbn. lia.
+    + exfalso. exact (template_irrelevant_case_relevant wfΣ Hdcl Hrel d).
+    + exfalso. pose proof (template_same_inductive wfΣ Hdcl d) as same. subst. congruence.
+  - (* one step of the match, then the rest *)
+    match goal with s : C.certified_derivation Σ (C.nj_step _ _ _) |- _ => rename s into step end.
+    match goal with r : C.certified_derivation Σ (C.nj_red _ _ _) |- _ => rename r into rest end.
+    match goal with IH : context [hsize _ rest] |- _ => rename IH into IHrest end.
+    destruct (template_wrap_step_inv _ wr _ _ ready I step) as (X' & inner & eu & le1).
+    match type of eu with ?x = _ => subst x end.
+    pose proof (hsize_positive _ step). pose proof (hsize_positive _ rest). pose proof (hsize_positive _ Hstop).
+    depelim inner. all: try solve [exfalso; spine_absurd]. all: fixnames.
+    + (* iota: the scrutinee is a constructor *)
+      destruct (template_upI_construct_typed _ _ _ _ _ _ _ _ _ Hty) as (mdz' & idz' & cd & cv & dc & cov & le2 & le3 & Hty').
+      unshelve eexists {| head_task_end := _;
+        head_task_red := C.dn_red_step Σ Γz _ _ _
+          (C.dn_upI_construct Σ Γz _ _ _ _ _ _ _ _ _ _ _ _ Hty Hty' dc cov le2 le3)
+          (C.dn_red_refl Σ Γz _);
+        head_task_stop := C.dn_whnf_construct Σ Γz _ _ _ _ |}.
+      clear le1. unfold template_head_task_size; cbn [head_task_red head_task_stop].
+      rw !size_red_step. simpl; unfold pick; cbn [head_judgment]; hlia.
+    + exfalso. exact (template_irrelevant_case_relevant wfΣ Hdcl Hrel d).
+    + (* the scrutinee steps under the match and under the coercion *)
+      match goal with s : C.certified_derivation Σ (C.nj_step _ ?x _) |- _ => is_var x; rename s into inner2 end.
+      match goal with e : upI_at _ _ = false |- _ =>
+        pose proof (template_upI_body_step_stuck _ _ _ _ _ _ _ _ Hty e inner2) as stuck end.
+      destruct (IHrest _ _ _ _ _ _ _ _ _ _ _ _ _ eq_refl
+        (template_wrap_ready_other wr (tCase _ _ _ _) (tCase _ _ _ _) I ready) Hdcl Hrel
+        (template_upI_body_step_typed _ _ _ _ _ _ _ _ Hty stuck inner2) Hstop) as [[e' r' s'] le'].
+      unshelve eexists {| head_task_end := e';
+        head_task_red := C.dn_red_step Σ Γz _ _ _
+          (C.dn_step_upI Σ Γz _ _ _ _ _ _ stuck inner2) r';
+        head_task_stop := s' |}.
+      revert le' le1. unfold template_head_task_size; simpl; unfold pick; cbn [head_judgment]; hlia.
+    + (* the push: the coercions merge, then follow the pushed frame *)
+      match goal with cov : ind_cov _ ?m ?i = Some _, d : declared_inductive _ _ ?m ?i |- _ =>
+        rename cov into cov'; rename d into Hdcl' end.
+      pose proof (template_upI_upI_typed _ _ _ _ _ _ _ _ _ _ _ _ Hdcl' Hty) as Hty'.
+      destruct (IHrest _ _ _ _ _ _ _ _ _ _ _ _ _ eq_refl
+        (template_wrap_ready_other wr (tCase _ _ _ _) (tCase _ _ _ _) I ready) Hdcl Hrel Hty' Hstop) as [[e' r' s'] le'].
+      unshelve eexists {| head_task_end := e';
+        head_task_red := C.dn_red_step Σ Γz _ _ _
+          (C.dn_upI_upI Σ Γz _ _ _ _ _ _ _ _ _ _ _ _ Hty Hty' Hdcl' cov') r';
+        head_task_stop := s' |}.
+      revert le' le1. unfold template_head_task_size; simpl; unfold pick; cbn [head_judgment]; hlia.
+Qed.
+
+(** The scrutinee of a relevant match has a head task of smaller rank. *)
+Lemma template_case_scrutinee_rank j (red : C.certified_derivation Σ j) :
+  forall Γ w ci P b B wz mdz idz,
+  j = C.nj_red Γ (template_wrap w (tCase ci P b B)) wz ->
+  template_wrap_ready (Σ := Σ) w (tCase ci P b B) ->
+  declared_inductive Σ ci.(ci_ind) mdz idz -> idz.(ind_relevance) = Relevant ->
+  forall Hstop : C.whnf Σ Γ wz,
+  ∑ h : template_head_task (Σ := Σ) Γ b, template_head_task_size h < hsize j red + hs Hstop.
+Proof.
+  induction red; intros Γz wr ciz Pz bz Bz wz mdz idz Ej ready Hdcl Hrel Hstop;
+    try discriminate Ej; noconf Ej;
+    try match goal with Hs : C.certified_derivation Σ (C.nj_whnf ?G _) |- _ =>
+      is_var G; rename G into Γz end.
+  - destruct (template_wrap_stop_inv _ wr (tCase _ _ _ _) I Hstop) as [Hstop' le0].
+    depelim Hstop'. all: try solve [exfalso; spine_absurd].
+    depelim Hstop'. all: try solve [exfalso; spine_absurd]. all: fixnames.
+    + match goal with n : C.certified_derivation Σ (C.nj_whne _ bz) |- _ => rename n into ne end.
+      exists {| head_task_end := bz; head_task_red := C.dn_red_refl Σ Γz bz;
+        head_task_stop := C.dn_whnf_ne Σ Γz bz ne |}.
+      revert le0. unfold template_head_task_size; cbn. lia.
+    + exfalso. exact (template_irrelevant_case_relevant wfΣ Hdcl Hrel d).
+    + exfalso. pose proof (template_same_inductive wfΣ Hdcl d) as same. subst. congruence.
+  - match goal with s : C.certified_derivation Σ (C.nj_step _ _ _) |- _ => rename s into step end.
+    match goal with r : C.certified_derivation Σ (C.nj_red _ _ _) |- _ => rename r into rest end.
+    match goal with IH : context [hsize _ rest] |- _ => rename IH into IHrest end.
+    destruct (template_wrap_step_inv _ wr _ _ ready I step) as (X' & inner & eu & le1).
+    match type of eu with ?x = _ => subst x end.
+    pose proof (hsize_positive _ step). pose proof (hsize_positive _ rest). pose proof (hsize_positive _ Hstop).
+    depelim inner. all: try solve [exfalso; spine_absurd]. all: fixnames.
+    + exists {| head_task_end := _; head_task_red := C.dn_red_refl Σ Γz _;
+        head_task_stop := C.dn_whnf_construct Σ Γz _ _ _ _ |}.
+      clear le1. unfold template_head_task_size; cbn [head_task_red head_task_stop].
+      rw !size_red_step. simpl; unfold pick; cbn [head_judgment]; hlia.
+    + exfalso. exact (template_irrelevant_case_relevant wfΣ Hdcl Hrel d).
+    + match goal with s : C.certified_derivation Σ (C.nj_step _ ?x _) |- _ => is_var x; rename s into inner2 end.
+      destruct (IHrest _ _ _ _ _ _ _ _ _ eq_refl (template_wrap_ready_other wr (tCase _ _ _ _) (tCase _ _ _ _) I ready) Hdcl Hrel Hstop) as [[e' r' s'] lt'].
+      exists {| head_task_end := e';
+        head_task_red := C.dn_red_step Σ Γz _ _ _ inner2 r';
+        head_task_stop := s' |}.
+      revert lt' le1. unfold template_head_task_size; simpl; unfold pick; cbn [head_judgment]; hlia.
+    + (* the push: follow the rest of the match as a reduction of the coercion *)
+      match goal with t : typing _ _ (tCase _ _ (tUpI _ _ _ _ _) _) _ |- _ =>
+        destruct (template_case_scrutinee_typed _ _ _ _ _ _ t) as [T' tyc] end.
+      destruct (template_case_push_follow _ rest _ _ _ _ _ _ _ _ _ _ _ _ _ eq_refl
+        (template_wrap_ready_other wr (tCase _ _ _ _) (tCase _ _ _ _) I ready) Hdcl Hrel tyc Hstop) as [h le].
+      exists h. revert le le1. simpl; unfold pick; cbn [head_judgment]; hlia.
+Qed.
+
+Corollary template_wrap_case_scrutinee_smaller {Γ ci p c brs md id} w
+  (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
+  (ready : template_wrap_ready (Σ := Σ) w (tCase ci p c brs))
+  (parent : template_head_task (Σ := Σ) Γ (template_wrap w (tCase ci p c brs))) :
+  ∑ inner : template_head_task (Σ := Σ) Γ c,
+    template_task_lt (Σ := Σ) (task_head Γ c inner) (task_head Γ _ parent).
+Proof.
+  destruct parent as [wz red stop].
+  destruct (template_case_scrutinee_rank _ red Γ w ci p c brs wz md id eq_refl ready declared relevant stop)
+    as [inner smaller].
+  exists inner. left. exact smaller.
+Qed.
+
+Corollary template_case_scrutinee_smaller {Γ ci p c brs md id}
+  (declared : declared_inductive Σ ci.(ci_ind) md id) (relevant : id.(ind_relevance) = Relevant)
+  (parent : template_head_task (Σ := Σ) Γ (tCase ci p c brs)) :
+  ∑ inner : template_head_task (Σ := Σ) Γ c,
+    template_task_lt (Σ := Σ) (task_head Γ c inner) (task_head Γ (tCase ci p c brs) parent).
+Proof. exact (template_wrap_case_scrutinee_smaller None declared relevant I parent). Qed.
+End CaseFollow.
+
+
 Corollary template_wrap_fix_argument_smaller {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
   {Γ mfix idx narg fn pre suffix} w (b : app_annot)
   (unfolded : unfold_fix mfix idx = Some (narg, fn)) (length_pre : #|pre| = narg)
   (relevant : template_relevant_argument (Σ := Σ) Γ b.(aa_arg))
@@ -1569,7 +1889,7 @@ Proof.
     destruct whole as [e red stop] eqn:whole_shape.
     destruct (template_forced_reduction _ red _ _
       (template_wrap_frame_steps Γ w _ _
-        (template_fix_argument_frame_steps wfΣ hInj hHeads hNorm hComparison unfolded length_pre
+        (template_fix_argument_frame_steps wfΣ hInj hNorm hComparison hUp unfolded length_pre
           b.(aa_name) b.(aa_sdom) b.(aa_scod) b.(aa_dom) b.(aa_cod))
         (fun x _ => conj (template_wrap_ready_other w _ (tApp b.(aa_name) b.(aa_sdom) b.(aa_scod) b.(aa_dom) b.(aa_cod) (mkApps (tFix mfix idx) pre) x) I ready) I))
       (template_wrap_frame_stops Γ w _ _
@@ -1581,7 +1901,7 @@ Proof.
     assert (chain : template_head_task_size inner <= template_head_task_size parent).
     { pose proof (template_head_task_transport_size (Γ := Γ) same parent) as same1.
       fold whole in same1.
-      assert (shape : template_head_task_size whole = (certified_derivation_size _ red + certified_derivation_size _ stop)%nat) by (rw whole_shape; reflexivity).
+      assert (shape : template_head_task_size whole = (hsize _ red + hsize _ stop)%nat) by (rw whole_shape; reflexivity).
       lia. }
     destruct (Compare_dec.lt_dec (template_head_task_size inner) (template_head_task_size parent))
       as [less|more].
@@ -1597,7 +1917,7 @@ Proof.
     assert (ready' : template_wrap_ready (Σ := Σ) w (mkApps (tFix mfix idx) ((pre ++ b :: suffix) ++ [c])))
       by (rw -assoc; exact ready).
     destruct (template_wrap_application_bound wfΣ Γ w _ _ c ready' whole) as [shorter bounded].
-    destruct (template_fix_argument_smaller wfΣ hInj hHeads hNorm hComparison b unfolded length_pre
+    destruct (template_fix_argument_smaller wfΣ hInj hHeads hNorm hComparison hUp b unfolded length_pre
       relevant shorter) as [inner smaller].
     exists inner.
     apply (template_task_lt_widen _ Γ _ shorter _ parent smaller).
@@ -1607,7 +1927,7 @@ Proof.
 Qed.
 
 Corollary template_wrap_quot_argument_smaller {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
   {Γ c u decl k pre suffix} w (b : app_annot)
   (declared : declared_constant Σ c decl) (kind : decl.(cst_quot) = Some k)
   (length_pre : match k with QuotLift => #|pre| = 5 | QuotInd => #|pre| = 4 | _ => False end)
@@ -1623,7 +1943,7 @@ Proof.
     destruct whole as [e red stop] eqn:whole_shape.
     destruct (template_forced_reduction _ red _ _
       (template_wrap_frame_steps Γ w _ _
-        (template_quot_argument_frame_steps wfΣ hInj hHeads hNorm hComparison declared kind length_pre
+        (template_quot_argument_frame_steps wfΣ hInj hNorm hComparison hUp declared kind length_pre
           b.(aa_name) b.(aa_sdom) b.(aa_scod) b.(aa_dom) b.(aa_cod))
         (fun x _ => conj (template_wrap_ready_other w _ (tApp b.(aa_name) b.(aa_sdom) b.(aa_scod) b.(aa_dom) b.(aa_cod) (mkApps (tConst c u) pre) x) I ready) I))
       (template_wrap_frame_stops Γ w _ _
@@ -1635,7 +1955,7 @@ Proof.
     assert (chain : template_head_task_size inner <= template_head_task_size parent).
     { pose proof (template_head_task_transport_size (Γ := Γ) same parent) as same1.
       fold whole in same1.
-      assert (shape : template_head_task_size whole = (certified_derivation_size _ red + certified_derivation_size _ stop)%nat) by (rw whole_shape; reflexivity).
+      assert (shape : template_head_task_size whole = (hsize _ red + hsize _ stop)%nat) by (rw whole_shape; reflexivity).
       lia. }
     destruct (Compare_dec.lt_dec (template_head_task_size inner) (template_head_task_size parent))
       as [less|more].
@@ -1651,7 +1971,7 @@ Proof.
     assert (ready' : template_wrap_ready (Σ := Σ) w (mkApps (tConst c u) ((pre ++ b :: suffix) ++ [d])))
       by (rw -assoc; exact ready).
     destruct (template_wrap_application_bound wfΣ Γ w _ _ d ready' whole) as [shorter bounded].
-    destruct (template_quot_argument_smaller wfΣ hInj hHeads hNorm hComparison b declared kind length_pre
+    destruct (template_quot_argument_smaller wfΣ hInj hHeads hNorm hComparison hUp b declared kind length_pre
       relevant shorter) as [inner smaller].
     exists inner.
     apply (template_task_lt_widen _ Γ _ shorter _ parent smaller).
@@ -1676,7 +1996,7 @@ Arguments value_task_right {cf gc Σ Γ t u A s} _.
 Section Prefixes.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
-Local Abbreviation csize c := (certified_derivation_size _ c).
+Local Abbreviation hs c := (hsize _ c).
 
 Definition template_head_prefix_statement j (prefix : C.certified_derivation Σ j) : Type :=
   match j as j0 return C.certified_derivation Σ j0 -> Type with
@@ -1704,8 +2024,8 @@ Proof.
       assert (smaller : template_head_task_size residual <
         template_head_task_size {| head_task_end := w;
           head_task_red := C.dn_red_step Σ Γ t u w red1 red2; head_task_stop := stopped |}).
-      { change (template_head_task_size residual <= csize red2 + csize stopped) in bounded.
-        change (template_head_task_size residual < S (csize red1 + csize red2) + csize stopped).
+      { change (template_head_task_size residual <= hs red2 + hs stopped) in bounded.
+        change (template_head_task_size residual < S (hs red1 + hs red2) + hs stopped).
         lia. }
       exists residual. split; [split; [exact endpoint|lia]|]. intros positive. exact smaller.
 Qed.
@@ -1723,7 +2043,7 @@ End Prefixes.
 
 Section EndpointOrder.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext}.
-Local Abbreviation csize c := (certified_derivation_size _ c).
+Local Abbreviation hs c := (hsize _ c).
 
 (** Rechecking the endpoint of a smaller head task is smaller too. A
     nonempty reduction strictly decreases the certificate component; a
@@ -1739,14 +2059,14 @@ Lemma template_head_endpoint_smaller Γ t (inner : template_head_task (Σ := Σ)
 Proof.
   destruct inner as [w red stop]. unfold C.whred in red. depelim red; [exact smaller|].
   destruct smaller as [less|[same syntax]]; left.
-  - change (1 + csize stop < template_task_certificate parent).
-    change (S (csize red1 + csize red2) + csize stop < template_task_certificate parent) in less.
-    pose proof (certified_derivation_size_positive _ red1).
-    pose proof (certified_derivation_size_positive _ red2). lia.
-  - change (1 + csize stop < template_task_certificate parent).
-    change ((S (csize red1 + csize red2) + csize stop)%nat = template_task_certificate parent) in same.
-    pose proof (certified_derivation_size_positive _ red1).
-    pose proof (certified_derivation_size_positive _ red2). lia.
+  - change (1 + hs stop < template_task_certificate parent).
+    change (S (hs red1 + hs red2) + hs stop < template_task_certificate parent) in less.
+    pose proof (hsize_positive _ red1).
+    pose proof (hsize_positive _ red2). lia.
+  - change (1 + hs stop < template_task_certificate parent).
+    change ((S (hs red1 + hs red2) + hs stop)%nat = template_task_certificate parent) in same.
+    pose proof (hsize_positive _ red1).
+    pose proof (hsize_positive _ red2). lia.
 Qed.
 End EndpointOrder.
 

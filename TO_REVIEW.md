@@ -25070,3 +25070,53 @@ yes. No counterexample: the measure below passes both counterexamples of
    guards counted by the full size. If a ruling prefers option 1, the same
    two lemmas apply unchanged; a single build of `pcuic-typechecker` with
    the modified `certified_derivation_size` would show its cost first.
+
+### 201.29 Option 3 ported to TemplateConversionHeadRanks.v: statements changed (decided, to review)
+
+State: branch `cumulative-phase2-wip`, the port of note 201.28 into
+`safechecker/theories/template-cumulativity-checker/TemplateConversionHeadRanks.v`
+builds. No pcuic file changed; no rule changed.
+
+What changed, old and new:
+
+1. `template_head_task_size h` (same name, same arguments). Old:
+   `certified_derivation_size red + certified_derivation_size stop`. New:
+   `hsize red + hsize stop`, where `hsize` counts the head children of a head
+   certificate (`nj_step`, `nj_red`, `nj_whnf`, `nj_whne`) by `hsize`, every
+   other child by `certified_derivation_size`, and `dn_upI_refl` as 1. New
+   lemmas `hsize_positive`, `hsize_le_csize`. `template_task_lt`,
+   `template_task_certificate` keep their statements (over the new size).
+2. The frame statements `template_frame_steps`, `template_frame_stops`,
+   `template_forced_statement` and every frame lemma of the file (projection,
+   lift, application, fixpoint, quotient, wrap, prefixes, endpoints) keep
+   their shape with `hsize` in place of `certified_derivation_size`; their
+   proofs are unchanged up to that renaming.
+3. Removed: `template_case_frame_steps`, `template_case_frame_stops`
+   (false after 201.26, note 201.27). Replaced by
+   `template_case_push_follow` and `template_case_scrutinee_rank` (section
+   `CaseFollow`), stated under an optional sort coercion `template_wrap w`.
+4. `template_case_scrutinee_smaller`. Old:
+   `(wfΣ : wf Σ) {Γ ci p c brs md id} declared relevant parent : ∑ inner, template_task_lt ..`.
+   New: same conclusion and the same explicit premises after
+   `wfΣ hNorm hInj hComparison hUp` (and the implicit `gcc`).
+   `template_wrap_case_scrutinee_smaller`: old `(wfΣ) {..} w declared relevant ready parent`,
+   new `wfΣ hNorm hInj hComparison hUp {..} w declared relevant ready parent`,
+   same conclusion. Deviation from 201.28, which said only
+   `wfΣ hNorm hInj`: the push needs the typing of the reducts, and these go
+   through `computation_step_sound` (needs `hComparison`, `hUp`) and
+   `upI_upI_typed_max` (needs `hUp`).
+5. The six typing facts used by the push are proved lemmas of the section
+   (`template_upI_nested_same`, `template_upI_body_step_stuck`,
+   `template_upI_body_step_typed`, `template_upI_refl_body_typed`,
+   `template_upI_upI_typed`, `template_upI_construct_typed`,
+   `template_case_scrutinee_typed`). None was false.
+6. Stale call sites fixed in this file: `template_head_step_preserves_typing`
+   and `template_relevant_argument_step` lost their unused `hHeads`
+   argument when their sections closed and take `hUp`
+   (`wfΣ hInj hNorm hComparison hUp`). `template_fix_argument_smaller`,
+   `template_quot_argument_smaller`, `template_wrap_fix_argument_smaller`,
+   `template_wrap_quot_argument_smaller` gain `(hUp : UpInjectivity Σ)`
+   after `hComparison` (they keep `hHeads`).
+
+Consumers (TemplateConversionPartialProofs.v:3836, TemplateStaged.v:1997 and
+the calls to `template_head_step_preserves_typing`) pass the new arguments.
