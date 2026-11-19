@@ -26142,7 +26142,8 @@ comparator, monotone under substitution), L1, the restated statement and its
 uses, and items 3 (c), (h). The build still stops at
 `template_partial_reducing_case`.
 
-### 201.39 The irrelevant singleton guard runs in a context computed from the input, which the `task_types` clause of 201.38 does not cover (open)
+### 201.39 The irrelevant singleton guard runs in a context computed from the input, which the `task_types` clause of 201.38 does not cover (open) (RULED 2026-11-19)
+Ruling (user, 2026-11-19): "go with 201.39"
 
 Context: `TemplateConversionPartialProofs.v` on `cumulative-phase2-wip2`.
 The iota, fixpoint and quotient cases of `template_partial_head_step` now
@@ -26194,3 +26195,97 @@ bounds the step by its head rank.
 Reason: `template_head_task_size` is now `hs red + hs stop` (changed earlier
 on this branch), and `csize red1 < hs (dn_red_step red1 red2) + hs stop`
 fails in `template_partial_head_body`; `hsize` makes it hold.
+
+Done after the ruling (commit on `cumulative-phase2-wip2`): the `task_types`
+clause of `template_partial_head_call_progress`
+(`TemplateConversionPartialProofs.v`) is restated over a context below the
+translated one. New definition `template_ctx_below G D` (`Forall2`: same
+`decl_name`, `decl_type` below, let-bodies below, assumptions on both
+sides) with `template_ctx_below_refl`; `template_types_progress_exact`
+instantiates it with the reflexive context.
+  old:
+    | task_types Γ A B s h => forall wA wB,
+      below wA (trans A) -> below wB (trans B) ->
+      call (request_compare (trans_local Γ) (tSort type0) (super type0) wA wB)
+        (Some (normal_form_eqb Σ h.(type_task_left_form) h.(type_task_right_form)))
+  new:
+    | task_types Γ A B s h => forall Γ' wA wB,
+      template_ctx_below Γ' (trans_local Γ) ->
+      below wA (trans A) -> below wB (trans B) ->
+      call (request_compare Γ' (tSort type0) (super type0) wA wB)
+        (Some (normal_form_eqb Σ h.(type_task_left_form) h.(type_task_right_form)))
+The below-versions of `template_partial_certified_singleton` and of the
+neutral endpoint are not written: see 201.40.
+
+### 201.40 At a block with a covariance mask, the singleton guard of an input below the translation reads parameters and indices that the relation leaves free (open)
+
+Context: `TemplateConversionPartialProofs.v` on `cumulative-phase2-wip2`,
+after the restated `task_types` clause of 201.39. Found while writing the
+singleton case of `template_partial_head_step`; the same gap blocks the
+singleton sub-case of `template_partial_whnf_endpoint` (a match on a
+neutral scrutinee whose guard rejects).
+
+The gap. The irrelevant path of `p_case_step`
+(`TemplateConversionPartial.v`) builds the guard from the input's own
+predicate: `result := template_motive_application ci md id p indices c` with
+`indices := p.(pinvert)`, and `branchType` from
+`template_branch_application ci md id p cd 0 br.(bcontext)`, which reads
+`p.(pparams)` and `p.(puinst)`. Item 3 (f) of 201.38 says these operands are
+related, operand by operand, to the translated guard. That holds at a block
+without a mask (`template_cov_predicate_plain` relates `pparams` and
+`pinvert` by `below`). At a block with a mask,
+`template_cov_predicate_block` relates `pinvert` by `fun _ _ => True` and
+`pparams` by their length only, so the guard operands of the input are not
+below the translated ones, and no form of the `task_types` clause gives
+their value. An irrelevant singleton block can carry a mask:
+`template_block_cov_masks` does not test relevance, and the block used in
+201.38 (g), `Eq@{l} (A : Type@{l}) (x : A) : A -> SProp` with
+`refl : Eq A x x`, is one (covariant in `l`).
+
+Concrete counterexample to the RULED head clause of 201.38 (item 5) as
+stated (`forall A w, typing Σ Γ t A -> is_relevant .. A -> below w (trans t)
+-> exists r, whnf (trans_local Γ) w = r /\ below r (trans h.(head_task_end))`).
+Take `Eq` as above with variance `[Covariant]`, `nat` with `O`, `S`, and
+`Γ := [b : P O; P : nat -> Set; h : Eq@{0} nat O O]` (innermost first).
+PCUIC: `t := match h as _ in Eq _ _ y return P y with refl => b end`
+(params `[nat; O]`, indices `[O]`, `T := P O`, relevant). The singleton
+guard compares `P O` (motive at the index `O`) with `P O` (branch type at
+the parameter `O`): accepted, all fields (none) are proofs, so the head
+task of `t` ends at `b`. Template input: `w :=` the same match with
+`pinvert := Some [S O]` (or `pparams := [nat; S O]`). `w` is below `trans t`
+(`template_cov_predicate_block`: same instance, `masked_leq` reflexive,
+same number of parameters, `pinvert` related by `True`, same `pcontext`,
+`preturn` reflexive; scrutinee and branch reflexive). The guard of `w`
+compares `P (S O)` with `P O` in the fields context of `w` (empty): any
+sound comparison answers `false` (distinct normal forms `P O`, `P (S O)`),
+so `whnf w = w`, a match, which is not below `trans b = tRel 0`. So the
+head clause is false at this `w`, independently of the `task_types` clause.
+
+Why the parameters were left free: after a `dn_upI_case` push the PCUIC
+match carries the pushed parameters (`ind_up_pars`), while the Template
+input keeps the old ones (the translation erases `tUpI`); for a sort-valued
+parameter the two differ by a level (`Type@{0}` against `Type@{1}`, the
+example of 201.38 (h)). Indices and type parameters change by `tUp` only,
+which the translation erases.
+
+Options (not decided):
+ (a) Restrict the free parameters and indices of
+     `template_cov_predicate_block` to relevant blocks; at an irrelevant
+     block with a mask relate `pparams` and `pinvert` by `below` (as at a
+     plain block). Needs a check that the push of an irrelevant match keeps
+     them below: it fails for a sort-valued parameter changed by a level,
+     unless `below` is widened at sorts (which 201.38 item 2 does not do).
+ (b) Relate the free parameters and indices by `cov_masked_eq`-style
+     erasure up to levels and show that the guard comparison is invariant
+     under level changes of a covariant block's parameters (a cumulativity
+     property of the Template comparison; not available).
+ (c) Restrict the head clause to inputs reached from translations by a
+     finer relation (for instance, `below` plus equality of the predicate's
+     `pinvert` and parameters up to erased `tUp`).
+Each option changes the RULED relation or head clause of 201.38, so this
+stops here. Nothing else on the list of this round was found to need a
+change: the `task_types` restatement compiles, and the whole file compiles
+with the singleton case of `template_partial_head_step`, the body of
+`template_partial_whnf_endpoint`, `template_partial_reducing_case` and
+`template_partial_wrap_reducing_case` admitted (scratch only).
+

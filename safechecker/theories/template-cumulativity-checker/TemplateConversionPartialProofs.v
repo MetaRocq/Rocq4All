@@ -3839,6 +3839,23 @@ Proof.
   apply template_prepared_variance_leq_of_eq. exact cmp.
 Qed.
 
+(** A context below a translated one (note 201.39): same names, types and
+    let-bodies below. The irrelevant singleton guard of an input runs in
+    the fields context computed from the input's own predicate. *)
+Definition template_ctx_below (G D : Ast.Env.context) : Prop :=
+ Forall2 (fun d e : Ast.Env.context_decl => d.(TemplateBasicAst.decl_name) = e.(TemplateBasicAst.decl_name) /\
+   template_cov_below declarations universes d.(TemplateBasicAst.decl_type) e.(TemplateBasicAst.decl_type) /\
+   match d.(TemplateBasicAst.decl_body), e.(TemplateBasicAst.decl_body) with
+   | Some b, Some b' => template_cov_below declarations universes b b'
+   | None, None => True | _, _ => False end) G D.
+
+Lemma template_ctx_below_refl G : template_ctx_below G G.
+Proof.
+ induction G as [|d G IH]; constructor; [|exact IH].
+ split; [reflexivity|]. split; [apply template_cov_below_refl, template_universes_masked_refl|].
+ destruct (TemplateBasicAst.decl_body d); [apply template_cov_below_refl, template_universes_masked_refl|exact I].
+Qed.
+
 (** The head evaluator makes head tasks and singleton type comparisons.
     Value comparison requests belong to the comparison part of the induction.
     The Template input of a task is any term below the translation of the
@@ -3849,10 +3866,11 @@ Definition template_partial_head_call_progress (task : template_task (Σ := Σ))
    template_cov_below declarations universes w (trans t) ->
    exists r, template_local_call (request_whnf (trans_local Γ) w) (Some r) /\
      template_cov_below declarations universes r (trans h.(head_task_end))
- | task_types Γ A B s h => forall wA wB,
+ | task_types Γ A B s h => forall Γ' wA wB,
+   template_ctx_below Γ' (trans_local Γ) ->
    template_cov_below declarations universes wA (trans A) ->
    template_cov_below declarations universes wB (trans B) ->
-   template_local_call (request_compare (trans_local Γ) (Ast.tSort Sort.type0) (Sort.super Sort.type0) wA wB)
+   template_local_call (request_compare Γ' (Ast.tSort Sort.type0) (Sort.super Sort.type0) wA wB)
      (Some (normal_form_eqb Σ h.(type_task_left_form) h.(type_task_right_form)))
  | task_values _ _ _ _ _ _ => True
  end.
@@ -3885,7 +3903,8 @@ Lemma template_types_progress_exact Γ A B s h :
    (trans A) (trans B))
    (Some (normal_form_eqb Σ h.(type_task_left_form) h.(type_task_right_form))).
 Proof.
- intro ready. apply ready; apply template_cov_below_refl, template_universes_masked_refl.
+ intro ready. apply ready; [apply template_ctx_below_refl|..];
+   apply template_cov_below_refl, template_universes_masked_refl.
 Qed.
 
 (** An evaluation context of Template terms around an input below [v]: the
