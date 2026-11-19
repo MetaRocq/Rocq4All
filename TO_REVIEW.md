@@ -24847,7 +24847,8 @@ inner coercion at any middle instance. New lemmas: `leq_sort_cov_join_r`
 callers of `upI_upI_typed_cov` in the computational certification and
 comparison now use `upI_upI_typed_max`.
 
-### 201.27 The head rank of a match scrutinee after note 201.26: the dn_upI_refl double count makes both corollaries false (open)
+### 201.27 The head rank of a match scrutinee after note 201.26: the dn_upI_refl double count makes both corollaries false (open) (RULED 2026-11-19: option 3)
+Ruling (user, 2026-11-19): "go for option 3"
 
 State: pcuic builds (b6a81801d); the conversion view composes two coercions
 at any middle (5f26ebd6e). With the free middle of 201.26 the stuck
@@ -24920,7 +24921,8 @@ compiled, and are kept out of the commit (patch
 soundness and global completeness files, `TemplateDirectPositivity.v`) and
 the split checker (201.5) are not started.
 
-### 201.28 Option 3 of 201.27 (a head task measure of its own) works (decided, to review)
+### 201.28 Option 3 of 201.27 (a head task measure of its own) works (decided, to review) (RULED 2026-11-19)
+Ruling (user, 2026-11-19): "go for option 3"
 
 State: tip 9a66490e4, nothing in the tree changed; the scratch file is
 `/tmp/claude-1004/r107/Opt3.v` (HeadRanks up to
