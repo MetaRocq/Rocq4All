@@ -26133,3 +26133,10 @@ independently, so one side may be lowered and the other not):
 Nothing here needs a weaker root, a changed typing or conversion rule, or a
 new assumption, so the implementation proceeds; items 1 and 3 (h) are to be
 reviewed.
+
+Status: the relation `template_cov_below` of item 2 is in
+(`TemplateConversionPartialProofs.v`, section `Prefixes`, built). Not
+started: its lemmas (implies `cov_masked_eq`, transitivity at the prepared
+comparator, monotone under substitution), L1, the restated statement and its
+uses, and items 3 (c), (h). The build still stops at
+`template_partial_reducing_case`.
