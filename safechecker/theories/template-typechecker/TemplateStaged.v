@@ -1239,7 +1239,7 @@ Lemma staged_iota Γ ci p c brs md id cd br k inst args result
  (consistent : consistent_instance_ext Σ md.(ind_universes) p.(puinst))
  (parameters : ctx_inst (typing Σ) Γ p.(pparams) (List.rev (subst_instance p.(puinst) md.(ind_params))))
  (arity : #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat)
- (instances : template_masked_compare universes ci.(ci_ind) inst p.(puinst) = Some true)
+ (instances : template_masked_leq universes ci.(ci_ind) inst p.(puinst) = Some true)
  (exposed : template_local_call (request_whnf (trans_local Γ) (trans c))
    (Some (trans (tConstruct ci.(ci_ind) k inst args))))
  (reduced : template_local_call (request_whnf (trans_local Γ) (trans (iota_red ci.(ci_npar) p args br))) result) :
@@ -1268,7 +1268,7 @@ Theorem staged_typed_iota
  (branch : nth_error brs k = Some br)
  (arity : #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat)
  (typed : typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) T)
- (instances : template_masked_compare universes ci.(ci_ind) inst p.(puinst) = Some true)
+ (instances : template_masked_leq universes ci.(ci_ind) inst p.(puinst) = Some true)
  (reduced : template_local_call (request_whnf (trans_local Γ) (trans (iota_red ci.(ci_npar) p args br))) result) :
  template_local_call (request_whnf (trans_local Γ)
    (trans (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs))) result.
@@ -1390,7 +1390,7 @@ Context (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjecti
 
 Let local_type_agreement (p : template_type_origin (Σ := Σ)) : Prop :=
  template_local_call (template_partial_type_request p)
-   (Some (conversion_answer (template_type_origin_decide wfΣ hInj hHeads hNorm hComparison p))).
+   (Some (conversion_answer (template_type_origin_decide wfΣ hInj hHeads hNorm hComparison hUp p))).
 
 Theorem staged_ranked_singleton_step Γ ci p c brs
  (d : C.irrelevant_case_data Σ Γ ci p c brs) nl nr
@@ -1431,7 +1431,7 @@ Proof.
    : template_head_task (Σ := Σ) Γ (C.ic_reduct d))).
  eapply (earlier_heads Γ (C.ic_reduct d) query).
  - apply template_partial_evaluation_lower, template_head_reduct_smaller.
- - exact (template_head_step_preserves_typing wfΣ hInj hHeads hNorm hComparison d.(C.ic_case_typing)
+ - exact (template_head_step_preserves_typing wfΣ hInj hNorm hComparison hUp d.(C.ic_case_typing)
      (C.dn_iota_irrel Σ Γ ci p c brs d nl nr nparams left right equal params)).
 Qed.
 
@@ -1769,7 +1769,7 @@ Theorem staged_wrap_reducing_case Γ w ci p c brs T md id
 Proof.
   destruct (template_map_invariant_head_reduction _ inner.(head_task_red)
     (fun c => typing Σ Γ c T) (fun c => template_wrap w (tCase ci p c brs)) typed_child
-    (fun x y typed step => template_head_step_preserves_typing wfΣ hInj hHeads hNorm hComparison typed step)
+    (fun x y typed step => template_head_step_preserves_typing wfΣ hInj hNorm hComparison hUp typed step)
     (fun x y typed step => template_wrap_step Γ w _ _
       (template_wrap_ready_other w _ (tCase ci p x brs) I ready)
       (C.dn_step_case Σ Γ ci p x y brs T md id declared relevant typed step)))
@@ -1857,7 +1857,7 @@ Proof.
   - destruct outer as [|a outer].
     + wrap_intro w parent.
       exact (staged_typed_iota wfΣ ds translated universes (Some (trans parent.(head_task_end)))
-        d e e0 e1 typed (template_iota_instance_agreement wfΣ hInj hNorm typed)
+        d e e0 e1 typed (template_iota_instance_leq wfΣ hInj hNorm typed)
         (template_partial_wrap_continuation wfΣ hInj hHeads hNorm hComparison Γ w _ _ source_step ready parent earlier X0 wtyped wrel)).
     + exact (template_partial_wrap_atom_step_spine wfΣ hInj hHeads hNorm hComparison Γ w _ _ source_step (a :: outer) eq_refl
         ltac:(discriminate) ready parent earlier).
@@ -2022,7 +2022,7 @@ Proof.
       change (csize cert < template_head_task_size parent). lia.
     + exact earlier.
   - destruct outer as [|a outer].
-    + destruct (template_wrap_case_scrutinee_smaller wfΣ w d e ready parent) as [inner smaller].
+    + destruct (template_wrap_case_scrutinee_smaller wfΣ hNorm hInj hComparison hUp w d e ready parent) as [inner smaller].
       exact (staged_wrap_reducing_case Γ w ci p c brs T mdecl idecl d e t ready parent inner smaller
         (template_head_task_reduces wfΣ hNorm hInj Γ _ _ cert inner) earlier).
     + exact (template_partial_wrap_atom_step_spine wfΣ hInj hHeads hNorm hComparison Γ w _ _ source_step (a :: outer) eq_refl
@@ -2518,7 +2518,7 @@ Theorem staged_value_total (parent : origin_view_problem (Σ := Σ))
  (value : parent.(origin_request).(problem_kind) = CompareValue) :
  template_split_value_agreement declarations parent.
 Proof.
- destruct (origin_forest_supported_value (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) parent value)
+ destruct (origin_forest_supported_value (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) parent value)
    as [[forest represented]].
  apply (template_split_joint_value wfΣ hInj hHeads hNorm hComparison parent value).
  apply (joint
@@ -2557,10 +2557,10 @@ Theorem isconv_template_staged_certified_agreement {Γ t u A s}
  (left : ∥ typing Σ Γ t A ∥) (right : ∥ typing Σ Γ u A ∥)
  (sorted : ∥ typing Σ Γ A (tSort s) ∥) :
  isconv_template_staged ds universes (trans_local Γ) (trans A) s (trans t) (trans u) ↦
- Some (conversion_answer (isconv_term_view (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) left right sorted)).
+ Some (conversion_answer (isconv_term_view (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) left right sorted)).
 Proof.
  destruct (isconv_template_staged_total left right sorted) as [answer [computed agrees]].
- destruct (isconv_term_view (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) left right sorted)
+ destruct (isconv_term_view (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) left right sorted)
    as [accepted|error rejected]; cbn.
  - assert (same : answer = true) by (apply agrees; exact accepted). now rw -same.
  - destruct answer; [|exact computed]. exfalso. apply rejected, agrees. reflexivity.
@@ -2746,10 +2746,10 @@ Theorem infer_template_conversion_staged_certified_agreement {Γ t u A s}
  (left : ∥ typing Σ Γ t A ∥) (right : ∥ typing Σ Γ u A ∥)
  (sorted : ∥ typing Σ Γ A (tSort s) ∥) :
  infer_template_conversion_staged ds universes (trans_local Γ) (trans t) (trans u) ↦
- Some (conversion_answer (isconv_term_view (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) left right sorted)).
+ Some (conversion_answer (isconv_term_view (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) left right sorted)).
 Proof.
  destruct (infer_template_conversion_staged_total left right sorted) as [answer [computed agrees]].
- destruct (isconv_term_view (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) left right sorted)
+ destruct (isconv_term_view (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) left right sorted)
    as [accepted|error rejected]; cbn.
  - assert (same : answer = true) by (apply agrees; exact accepted). now rw -same.
  - destruct answer; [|exact computed]. exfalso. apply rejected, agrees. reflexivity.

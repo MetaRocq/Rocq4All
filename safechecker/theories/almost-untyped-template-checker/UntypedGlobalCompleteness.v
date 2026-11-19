@@ -481,7 +481,7 @@ Proof.
   pose proof (sprop := i.(hi_sprop)). pose proof (red := i.(hi_red)). pose proof (cert0 := i.(hi_cert0)).
   pose proof (leftH := type_Conv _ _ _ _ _ _ left sortedH convH).
   destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ _ leftH sortedH) as [nH [m certF]].
-  pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+  pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison).
   pose proof (sizes := normal_form_eqb_size _ _ _
     (comparison_complete_observe wfΣ hNorm hInj happ convH red cert0 certF)).
   unfold C.deep_normal in certF. depelim certF.
@@ -751,7 +751,7 @@ Proof.
       |eapply C.dn_normal_construct; eassumption
       |exact relevant]) end end end.
   all: destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ _ typedU sortedH) as [nHU [mU certU]].
-  all: pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+  all: pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison).
   all: pose proof (forms := comparison_complete_observe wfΣ hNorm hInj happ (conv_Refl _ _ _  _ _ sortedH) convH' certL certU).
   all: destruct (normal_form_eqb_construct_inv _ _ _ _ _ forms) as (uF & aF & -> & eqbInst & eqbArgs).
   (* The right node. *)
@@ -825,7 +825,7 @@ Proof.
   pose proof (sprop := i.(hi_sprop)). pose proof (red := i.(hi_red)). pose proof (cert0 := i.(hi_cert0)).
   pose proof (leftH := type_Conv _ _ _ _ _ _ left sortedH convH).
   destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ _ leftH sortedH) as [nH [m certF]].
-  pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+  pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison).
   pose proof (sizes := normal_form_eqb_size _ _ _
     (comparison_complete_observe wfΣ hNorm hInj happ convH red cert0 certF)).
   assert (typedY : typing Σ (i.(hi_Γ) ,,, []) (mkApps (lift0 #|@nil context_decl| i.(hi_u)) []) H +
@@ -1192,7 +1192,7 @@ Proof.
       | exact relevant ]
     | ].
   all: destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ _ typedU sortedH) as [nHU [mU certU]].
-  all: pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+  all: pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison).
   all: pose proof (forms := comparison_complete_observe wfΣ hNorm hInj happ (conv_Refl _ _ _  _ _ sortedH) convH' certL certU).
   all: destruct mU; try discriminate forms.
   all: unshelve epose proof (prim_nf_certificate wfΣ _ certU) as PN; [reflexivity|];

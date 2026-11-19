@@ -58,7 +58,7 @@ Proof.
    (tProj p u pars s (mkApps (tCoFix definitions index) arguments))
    (tProj p u pars s (mkApps body arguments))).
  { eapply PCUICDeepNormal.dn_cofix_proj. exact source_unfolded. }
- destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads step typed)
+ destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hComparison hUp step typed)
    as [checked converted].
  apply sq. exists (tProj p u pars s (mkApps body arguments)). split.
  - cbn [trans]. now rewrite trans_mkApps argument_erasure.
@@ -211,19 +211,43 @@ Proof.
      exact (result_spine_refl Γ (tFix definitions index) arguments' A checked_whole)].
    destruct (template_trans_constructor_inv wfΣ hInj hNorm checked' decomposed)
      as [fields' [target_shape fields_erased]].
-   subst target.
-   assert (selected' : nth_error arguments' rarg = Some replacement).
+   (* The target may sit under covariant coercions (note 201.15): push them
+      to a constructor, unfold the fixpoint there, and pull the coercions back
+      in the unfolded body, so that the witness keeps the erased target. *)
+   destruct (coerced_constructor_push wfΣ hNorm hInj hComparison hUp _ _ _ _ _ _ _
+       checked' target_shape)
+     as (md & id & cd & v' & args' & _ & _ & _ & _ & typed_push & pushed).
+   lazymatch type of typed_push with typing _ _ ?c _ => set (pushed_term := c) in * end.
+   pose (pushed_arg := mk_app_annot argument.(aa_name) argument.(aa_sdom) argument.(aa_scod)
+      argument.(aa_dom) argument.(aa_cod) pushed_term).
+   pose (arguments'' := firstn rarg arguments ++ pushed_arg :: skipn (S rarg) arguments).
+   assert (push_conversion : convSpec0 typing Σ Γ (mkApps (tFix definitions index) arguments')
+     (mkApps (tFix definitions index) arguments'') A).
+   { exact (mkApps_argument_comparison_sound wfΣ (pre := firstn rarg arguments)
+       (a := replacement) (suffix := skipn (S rarg) arguments) checked_whole
+       (fun B assigned => conversion_retype wfΣ pushed assigned)). }
+   pose proof (snd (conv_typing wfΣ _ _ _ _ push_conversion)) as checked_pushed.
+   assert (selected' : nth_error arguments'' rarg = Some pushed_arg).
    { assert (bound : rarg < length arguments).
      { apply nth_error_Some. rewrite selected. discriminate. }
      assert (length_prefix : length (firstn rarg arguments) = rarg).
      { rewrite length_firstn. lia. }
-     unfold arguments'. rewrite nth_error_app2.
+     unfold arguments''. rewrite nth_error_app2.
      - rewrite length_prefix. lia.
      - now rewrite length_prefix Nat.sub_diag. }
-   assert (constructor : is_constructor rarg (map aa_arg arguments') = true).
+   assert (constructor : is_constructor rarg (map aa_arg arguments'') = true).
    { unfold is_constructor. rewrite nth_error_map selected'. reflexivity. }
-   pose proof (fix_step_comparison_sound wfΣ checked_whole unfolded constructor selected' source_relevance)
-     as fix_conversion.
+   pose proof (fix_step_comparison_sound wfΣ checked_pushed unfolded constructor selected' source_relevance)
+     as unfolding.
+   pose proof (snd (conv_typing wfΣ _ _ _ _ unfolding)) as checked_body.
+   assert (pull_back : convSpec0 typing Σ Γ (mkApps body arguments'') (mkApps body arguments') A).
+   { exact (mkApps_argument_comparison_sound wfΣ (pre := firstn rarg arguments)
+       (a := pushed_arg) (suffix := skipn (S rarg) arguments) checked_body
+       (fun B assigned => conversion_retype wfΣ (conv_Sym typing Σ Γ _ _ _ pushed) assigned)). }
+   assert (fix_conversion : convSpec0 typing Σ Γ (mkApps (tFix definitions index) arguments')
+     (mkApps body arguments') A).
+   { eapply conv_Trans; [exact (typing_closed_context checked_whole)|exact push_conversion|].
+     eapply conv_Trans; [exact (typing_closed_context checked_whole)|exact unfolding|exact pull_back]. }
    eapply result_conversion; [exact wfΣ|exact whole|].
    eapply result_follow; [exact relevant| |].
    + apply sq. exists (mkApps body arguments'). split.
@@ -283,7 +307,7 @@ Proof.
    destruct (nth_error args (p.(proj_npars)+p.(proj_arg))) as [field|] eqn:selected;
     cbn in continuation; [|depelim continuation].
    eapply result_follow; [exact relevant| |exact continuation].
-   exact (result_projection wfΣ hNorm hInj hHeads Γ p u pars s target A _ _ field
+   exact (result_projection wfΣ hNorm hInj hComparison hUp Γ p u pars s target A _ _ field
       typed' shape selected).
  - lazymatch type of shape with _ = (Ast.tCoFix ?ds ?index,_) =>
      rename ds into rawdefs; rename index into rawidx end.

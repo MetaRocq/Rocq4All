@@ -59,11 +59,11 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
  (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Local Abbreviation guards := (complete_view_attempt
- (isconv_view_well_founded (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison))).
+ (isconv_view_well_founded (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp))).
 
 Lemma template_split_complete_positive Γ A s (sorted : ∥ typing Σ Γ A (tSort s) ∥)
  (positive : ∥ declarative_positive_type Σ Γ A ∥) :
- decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards sorted <> None.
+ decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards sorted <> None.
 Proof.
  destruct positive as [positive].
  eapply decide_positive_type_using_total; [|exact positive].
@@ -72,7 +72,7 @@ Qed.
 
 Lemma template_split_complete_opaque Γ t T (typed : ∥ typing Σ Γ t T ∥)
  (opaque : ∥ declarative_opaque_head Σ Γ t ∥) :
- guarded_opaque_head_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards t typed <> None.
+ guarded_opaque_head_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards t typed <> None.
 Proof.
  destruct opaque as [opaque]. eapply guarded_opaque_head_total; [|exact opaque].
  unfold neutral_guard_queries_total. intros. discriminate.
@@ -92,7 +92,7 @@ Proof.
  - refine {| origin_frame_nonproof := nonproof; origin_frame_positive := fun _ => positive;
      origin_frame_own_positive := fun _ => ownPositive; origin_frame_left := left;
      origin_frame_own_right := right; origin_frame_common_right := fun _ => _ |}.
-   exact (origin_neutral_common (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) parent nonproof ownPositive right).
+   exact (origin_neutral_common (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) parent nonproof ownPositive right).
  - unfold neutral_guard_queries_total. intros. discriminate.
  - unfold neutral_guard_queries_total. intros. discriminate.
  - unfold neutral_guard_queries_total. intros. discriminate.
@@ -114,10 +114,10 @@ Lemma template_split_residual_positive (parent : origin_view_problem (Σ := Σ))
  (forall s, parent.(origin_request).(problem_type) <> tSort s) /\
  (forall s, parent.(request_origin).(origin_type) <> tSort s).
 Proof.
- pose proof (origin_type_head_agreement (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) parent typeL typeR core ownCore) as agreement.
+ pose proof (origin_type_head_agreement (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) parent typeL typeR core ownCore) as agreement.
  assert (positive : ∥ declarative_positive_type Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_type) ∥ /\
    (forall s, parent.(origin_request).(problem_type) <> tSort s)).
- { pose proof (typed_type_head_certificate (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) _ _ _
+ { pose proof (typed_type_head_certificate (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) _ _ _
      parent.(origin_request).(problem_type_sorted) typeL) as [[n cert]].
    destruct parent as [[Γ t u A s kind ht hu hs] [Δ R sr own ownSort contexts osorts]].
    cbn [origin_request request_origin problem_context problem_left problem_right problem_type problem_sort problem_kind
@@ -178,7 +178,7 @@ Proof.
      + apply sq. eapply dpt_neutral; [eassumption|eassumption|apply relevance_of_nonproof; exact nonproof].
      + intros targetSort shape. subst A. eapply deep_whne_not_sort; eassumption. }
  destruct positive as [positive notSort]. split; [exact positive|]. split.
- - exact (origin_positive_own (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) parent nonproof agreement positive ownCore).
+ - exact (origin_positive_own (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) parent nonproof agreement positive ownCore).
  - split; [exact notSort|]. intros s shape. destruct agreement as [agreement]. rw shape in agreement.
    depelim agreement.
    + eapply notSort. exact H.
@@ -200,7 +200,7 @@ Lemma template_split_positive_source Γ t A s
  (exists ds idx args, t = mkApps (tCoFix ds idx) args) \/ ∥ C.whne Σ Γ t ∥ \/ (exists p, t = tPrim p).
 Proof.
  destruct (positive_type_head (sq wfΣ) positive) as [typeHead [nonfunction nonrecord]].
- pose proof (typed_stable_normal (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ pose proof (typed_stable_normal (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
    Γ t A s typed sorted nonproof typeHead stopped) as [[n [nA normal]]].
  unfold C.deep_normal_whnf in normal. depelim normal.
  - exfalso. apply (notSort S). reflexivity.
@@ -262,13 +262,13 @@ Lemma template_split_opaque_mismatch_present (parent : origin_view_problem (Σ :
 Proof.
  unfold template_split_opaque_mismatch_view.
  eapply boolean_check_progress; [exact mismatch|intro different].
- destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards parent.(origin_request).(problem_type_sorted)) eqn:leftPositive.
+ destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards parent.(origin_request).(problem_type_sorted)) eqn:leftPositive.
  2: { exfalso. exact (template_split_complete_positive _ _ _ _ positive leftPositive). }
- destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards parent.(request_origin).(origin_type_sorted)) eqn:rightPositive.
+ destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards parent.(request_origin).(origin_type_sorted)) eqn:rightPositive.
  2: { exfalso. exact (template_split_complete_positive _ _ _ _ ownPositive rightPositive). }
- destruct (guarded_opaque_head_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards _ parent.(origin_request).(problem_left_typed)) eqn:leftOpaque.
+ destruct (guarded_opaque_head_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards _ parent.(origin_request).(problem_left_typed)) eqn:leftOpaque.
  2: { exfalso. exact (template_split_complete_opaque _ _ _ _ opaque leftOpaque). }
- destruct (guarded_opaque_head_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards _ parent.(request_origin).(origin_right_typed)) eqn:rightOpaque.
+ destruct (guarded_opaque_head_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards _ parent.(request_origin).(origin_right_typed)) eqn:rightOpaque.
  2: { exfalso. exact (template_split_complete_opaque _ _ _ _ ownOpaque rightOpaque). }
  discriminate.
 Qed.
@@ -302,9 +302,9 @@ Proof.
  destruct parent as [[Γ t u T s kind ht hu hs] [Δ U r own ownSort contexts osorts]].
  cbn in shape, rightShape. subst t u.
  unfold template_split_cofix_view. cbn [origin_request request_origin problem_left problem_right problem_type_sorted origin_type_sorted].
- destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards hs) eqn:leftPositive.
+ destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards hs) eqn:leftPositive.
  2: { exfalso. exact (template_split_complete_positive _ _ _ _ positive leftPositive). }
- destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards ownSort) eqn:rightPositive.
+ destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards ownSort) eqn:rightPositive.
  2: { exfalso. exact (template_split_complete_positive _ _ _ _ ownPositive rightPositive). }
  rw leftPositive rightPositive. discriminate.
 Qed.
@@ -323,9 +323,9 @@ Proof.
  eapply (pair_check_progress _ _ (tCoFix es idx') (b :: bs)).
  { rw rightShape. apply decompose_app_mkApps. reflexivity. }
  intro rightSpine.
- destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards parent.(origin_request).(problem_type_sorted)) eqn:leftPositive.
+ destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards parent.(origin_request).(problem_type_sorted)) eqn:leftPositive.
  2: { exfalso. exact (template_split_complete_positive _ _ _ _ positive leftPositive). }
- destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards parent.(request_origin).(origin_type_sorted)) eqn:rightPositive.
+ destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards parent.(request_origin).(origin_type_sorted)) eqn:rightPositive.
  2: { exfalso. exact (template_split_complete_positive _ _ _ _ ownPositive rightPositive). }
  discriminate.
 Qed.
@@ -342,11 +342,11 @@ Proof.
  cbn in shape. subst t.
  unfold template_split_constructor_mismatch_view.
  cbn [origin_request request_origin problem_left problem_right problem_type_sorted origin_type_sorted problem_left_typed origin_right_typed].
- destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards hs) eqn:leftPositive.
+ destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards hs) eqn:leftPositive.
  2: { exfalso. exact (template_split_complete_positive _ _ _ _ positive leftPositive). }
- destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards ownSort) eqn:rightPositive.
+ destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards ownSort) eqn:rightPositive.
  2: { exfalso. exact (template_split_complete_positive _ _ _ _ ownPositive rightPositive). }
- destruct (guarded_opaque_head_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards _ own) eqn:rightOpaque.
+ destruct (guarded_opaque_head_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards _ own) eqn:rightOpaque.
  2: { exfalso. exact (template_split_complete_opaque _ _ _ _ ownOpaque rightOpaque). }
  rw leftPositive rightPositive rightOpaque. discriminate.
 Qed.
@@ -363,11 +363,11 @@ Proof.
  cbn in shape, tags. subst u.
  unfold template_split_constructor_mismatch_view.
  cbn [origin_request request_origin problem_left problem_right problem_type_sorted origin_type_sorted problem_left_typed origin_right_typed].
- destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards hs) eqn:leftPositive.
+ destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards hs) eqn:leftPositive.
  2: { exfalso. exact (template_split_complete_positive _ _ _ _ positive leftPositive). }
- destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards ownSort) eqn:rightPositive.
+ destruct (decide_positive_type_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards ownSort) eqn:rightPositive.
  2: { exfalso. exact (template_split_complete_positive _ _ _ _ ownPositive rightPositive). }
- destruct (guarded_opaque_head_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards _ ht) eqn:leftOpaque.
+ destruct (guarded_opaque_head_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards _ ht) eqn:leftOpaque.
  2: { exfalso. exact (template_split_complete_opaque _ _ _ _ opaque leftOpaque). }
  rw leftPositive rightPositive leftOpaque.
  destruct t; try discriminate; destruct tags as [tags|[tags|tags]]; discriminate.
@@ -470,7 +470,7 @@ Proof.
    |[[ds [idx [xs shape]]]|[leftNeutral|[p shape]]]];
  destruct right as [[j [l [inst' [args' [v' [params' [md' [id' [cd' [rightShape [ownShape [declared' nonrecord']]]]]]]]]]]]
    |[[es [idx' [ys rightShape]]]|[rightNeutral|[p' rightShape]]]].
- - pose proof (origin_type_head_agreement (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) parent typeL typeR core ownCore) as [agreement].
+ - pose proof (origin_type_head_agreement (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) parent typeL typeR core ownCore) as [agreement].
    rw typeShape ownShape in agreement.
    assert (family : j = i).
    { destruct (deep_ind_agreement_left agreement)
@@ -1136,7 +1136,7 @@ Proof.
        destruct ready as [answer [graphed agrees]].
        apply template_backend_local_compare.
        enough (same : answer = normal_form_eqb Σ n m) by (subst answer; exact graphed).
-       pose proof (verdict := TemplateConversionComparisonRanks.TemplateConversionSingletonProgress.template_type_forms_verdict wfΣ hInj hNorm hComparison
+       pose proof (verdict := TemplateConversionComparisonRanks.TemplateConversionSingletonProgress.template_type_forms_verdict wfΣ hInj hNorm hComparison hUp
          Γ A B n m s s left right).
        pose proof (hA := C.deep_type_has_type Σ _ _ _ _ left).
        pose proof (hB := C.deep_type_has_type Σ _ _ _ _ right).
@@ -1196,7 +1196,7 @@ Theorem template_split_value_total (parent : origin_view_problem (Σ := Σ))
  (value : parent.(origin_request).(problem_kind) = CompareValue) :
  template_split_value_agreement declarations parent.
 Proof.
- destruct (origin_forest_supported_value (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) parent value)
+ destruct (origin_forest_supported_value (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) parent value)
    as [[forest represented]].
  apply (template_split_joint_value wfΣ hInj hHeads hNorm hComparison parent value).
  apply (template_split_joint_induction wfΣ hInj hHeads hNorm hComparison completed_view completed_head_rule

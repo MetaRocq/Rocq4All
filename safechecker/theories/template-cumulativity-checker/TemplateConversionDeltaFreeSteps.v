@@ -314,7 +314,7 @@ Lemma primitive_follow Γ source middle A raw
  result (Σ:=Σ) Γ source A (Some raw).
 Proof.
  intro execution.
- destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads step typed)
+ destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hComparison hUp step typed)
    as [checked converted].
  eapply (result_conversion wfΣ _ _ _ _ _ converted).
  exact (under_head_call declarations Γ middle A (Some raw) checked relevant ltac:(discriminate) execution).
@@ -337,7 +337,7 @@ Proof.
  all: try solve [cbn [trans TemplateDeltaFree.step TemplatePartial.whnf_step] in execution;
    depelim execution; apply result_refl; exact typed].
  all: try solve [eapply application_source;[exact typed|exact relevant|reflexivity|exact execution]].
- all: try solve [exact (TemplateDeltaFreeApplications.projection_dispatch wfΣ hNorm hInj hHeads
+ all: try solve [exact (TemplateDeltaFreeApplications.projection_dispatch wfΣ hNorm hInj hComparison hUp
    declarations _ _ _ _ _ _ _ _ typed relevant execution)].
  all: try solve [exact (TemplateDeltaFreeCaseSource.under_case wfΣ hNorm hInj
    environment guard_sound typed relevant execution)].

@@ -1600,7 +1600,7 @@ Proof.
     (* The right operand's certificate carries the same, neutral, form. *)
     destruct (conv_typing wfΣ _  _ _ _ convX') as [_ typedY''].
     destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ s typedY'' sortedT') as [nY [m certY]].
-    pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+    pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison).
     pose proof (same := comparison_complete_observe wfΣ hNorm hInj happ convT convX whole certY).
     pose proof (shapeY := neutral_nf_eqb _ _ _ shape same).
     unfold C.deep_normal in certY. depelim certY; [|discriminate shapeY].
@@ -1666,7 +1666,7 @@ Proof.
       pose proof (positive := comparison_neutral_whnf_positive wfΣ shape relevant node').
       destruct (conv_typing wfΣ _  _ _ _ convX') as [_ typedY''].
       destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ s typedY'' sortedT') as [nY [m certY]].
-      pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+      pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison).
       pose proof (same := comparison_complete_observe wfΣ hNorm hInj happ convT convX whole certY).
       pose proof (shapeY := neutral_nf_eqb _ _ _ shape same).
       unfold C.deep_normal in certY. depelim certY; [|discriminate shapeY].
@@ -1742,7 +1742,7 @@ Proof.
   pose proof (sprop := i.(hi_sprop)). pose proof (red := i.(hi_red)). pose proof (cert0 := i.(hi_cert0)).
   pose proof (leftH := type_Conv _ _ _ _ _ _ left sortedH convH).
   destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ _ leftH sortedH) as [nH [m certF]].
-  pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+  pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison).
   pose proof (sizes := normal_form_eqb_size _ _ _
     (comparison_complete_observe wfΣ hNorm hInj happ convH red cert0 certF)).
   (* The right operand is typed at [H], unless both operands are types. *)

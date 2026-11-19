@@ -226,7 +226,7 @@ Proof.
          discriminate shape. }
  (* The reduced left operand, normalised at the inductive. *)
  destruct (@C.deep_type_normalization_in cf gc Σ hNorm Γ t _ s leftI sortedI) as [nI [n2 certF]].
- pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+ pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison).
  pose proof (sizes := normal_form_eqb_size _ _ _
    (comparison_complete_observe wfΣ hNorm hInj happ convI red cert0 certF)).
  unfold C.deep_normal in certF. depelim certF.

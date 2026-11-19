@@ -88,9 +88,9 @@ Qed.
 Lemma template_backend_types_total (parent : template_type_origin (Σ := Σ)) :
  template_split_type_agreement wfΣ hInj hHeads hNorm hComparison declarations parent.
 Proof.
- destruct (view_problem_value_supported (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ destruct (view_problem_value_supported (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
    parent.(types_left) parent.(types_left_kind)) as [[left representedL]].
- destruct (view_problem_value_supported (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ destruct (view_problem_value_supported (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
    parent.(types_right) parent.(types_right_kind)) as [[right representedR]].
  apply (template_split_joint_induction wfΣ hInj hHeads hNorm hComparison environment head_rule
    (principal_core (partial_comparison (simulation_types parent)))).

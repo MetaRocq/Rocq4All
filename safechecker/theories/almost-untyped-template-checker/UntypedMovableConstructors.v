@@ -378,7 +378,7 @@ Lemma movable_constructV_positive Γ ind k u args md id cd vr nargs nT sT A nA s
      (skipn md.(ind_npars) args) (skipn md.(ind_npars) args').
 Proof.
  destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ _ typedR sorted) as [nAR [mR certR]].
- pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+ pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison).
  pose proof (forms := comparison_complete_observe wfΣ hNorm hInj happ
    (conv_Refl _ _ _ _ _ sorted) converted certL certR).
  destruct (movable_construct_eqb_inv _ _ _ _ _ forms) as (instR & formR & em & eqInst & eqArgs).

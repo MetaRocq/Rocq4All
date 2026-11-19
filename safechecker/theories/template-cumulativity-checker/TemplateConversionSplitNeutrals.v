@@ -391,14 +391,14 @@ Lemma template_split_type_agreement_decide {cf : checker_flags} {gc : GuardCheck
      (trans_local p.(types_right).(problem_context))
      (Ast.tSort Sort.type0) (Sort.super Sort.type0)
      (trans p.(types_left).(problem_left)) (trans p.(types_right).(problem_left)))
-   (Some (conversion_answer (template_type_origin_decide wfΣ hInj hHeads hNorm hComparison p))).
+   (Some (conversion_answer (template_type_origin_decide wfΣ hInj hHeads hNorm hComparison hUp p))).
 Proof.
  destruct agreement as [answer [computed verdict]].
- enough (answer = conversion_answer (template_type_origin_decide wfΣ hInj hHeads hNorm hComparison p))
+ enough (answer = conversion_answer (template_type_origin_decide wfΣ hInj hHeads hNorm hComparison hUp p))
    as <- by exact computed.
  pose proof (template_type_origin_left p) as [left].
  pose proof (template_type_origin_right_common wfΣ p) as [right].
- destruct (template_type_origin_decide wfΣ hInj hHeads hNorm hComparison p) as [[yes]|error no].
+ destruct (template_type_origin_decide wfΣ hInj hHeads hNorm hComparison hUp p) as [[yes]|error no].
  - apply verdict. exact (sq (PCUICConversionChain.chain_cons (_; yes) (PCUICConversionChain.chain_nil _ _ _))).
  - destruct answer; [|reflexivity]. exfalso. apply no.
    destruct (proj1 verdict eq_refl) as [chain]. apply sq.

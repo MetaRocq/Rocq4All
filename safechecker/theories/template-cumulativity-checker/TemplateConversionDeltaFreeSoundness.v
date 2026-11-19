@@ -157,7 +157,7 @@ Lemma result_step Γ source middle A answer
  result Γ middle A answer -> result Γ source A answer.
 Proof.
  intro continued.
- destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads step typed)
+ destruct (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hComparison hUp step typed)
    as [checked converted].
  exact (result_conversion Γ source middle A answer converted continued).
 Qed.
@@ -224,7 +224,7 @@ Lemma result_projection Γ p u pars s subject A instance args raw
  (selected : nth_error args (p.(proj_npars) + p.(proj_arg)) = Some raw) :
  result Γ (tProj p u pars s subject) A (Some raw).
 Proof.
- destruct (projection_source_sound wfΣ hNorm hInj hHeads typed head selected)
+ destruct (projection_source_sound wfΣ hNorm hInj hComparison hUp typed head selected)
    as [target [erased [checked converted]]].
  apply sq. exists target. split; [now rewrite erased|now split].
 Qed.

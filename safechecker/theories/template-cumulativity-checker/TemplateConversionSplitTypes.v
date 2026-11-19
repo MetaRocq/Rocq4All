@@ -519,7 +519,7 @@ Proof.
      pose proof (branch_context_wf judgeL) as [localL].
      pose proof (branch_context_wf judgeR) as [localR]. apply sq.
      exact (EC.ctx_moves_trans (EC.ctx_moves_of_conv wfΣ localL localR branches) extended). }
-   pose proof (common := branch_body_moved_raised (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) instances hd typedL typedR indices returns raised_common
+   pose proof (common := branch_body_moved_raised (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) (sq hUp) instances hd typedL typedR indices returns raised_common
      judgeL judgeR (branch_body_typing judgeR).1).
    depelim left. depelim right.
    assert (smaller : csize left3 + csize right3 < comparison_forest_size evidence.1).
@@ -914,7 +914,7 @@ Lemma template_split_retained_neutral_pair (parent : origin_view_problem (Σ := 
 Proof.
  assert (supported : origin_forest_supported parent).
  { apply sq. exists evidence.1. exact (proj1 represented). }
- pose proof (lower := origin_neutral_problem_lower (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ pose proof (lower := origin_neutral_problem_lower (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
    parent value (origin_frame_nonproof parent frame) supported
    ((origin_frame_positive parent frame) value) ((origin_frame_own_positive parent frame) value)
    (origin_frame_left parent frame) (origin_frame_own_right parent frame)).
@@ -1015,7 +1015,7 @@ Proof.
      exact (accepts yes _ _ typed_left typed_right).
    + intro converted. destruct answer; [reflexivity|]. exfalso. apply (rejects eq_refl).
      destruct positive as [positive].
-     exact (neutral_conversion_agreement (sq hComparison) positive left_head
+     exact (neutral_conversion_agreement (sq hComparison) (sq hUp) positive left_head
        (origin_frame_common_right parent frame value) converted).
 Qed.
 End ValueAgreement.
@@ -1031,8 +1031,8 @@ Definition template_split_value_neutral_frame {cf : checker_flags} {gc : GuardCh
 Proof.
  assert (supported : origin_forest_supported parent).
  { apply sq. exists evidence.1. exact (proj1 represented). }
- exact (try_origin_neutral_frame (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
-   (complete_view_attempt (isconv_view_well_founded (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)))
+ exact (try_origin_neutral_frame (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
+   (complete_view_attempt (isconv_view_well_founded (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)))
    parent supported).
 Defined.
 
@@ -1063,11 +1063,11 @@ Proof.
  { apply sq. exists left. exact left_rep. }
  assert (supportedR : view_problem_supported p.(types_right)).
  { apply sq. exists right. exact right_rep. }
- pose proof (left_lower := neutral_problem_lower (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ pose proof (left_lower := neutral_problem_lower (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
    p.(types_left) p.(types_left_kind)
    (template_sorted_problem_nonproof wfΣ hInj hNorm _ _ p.(types_left_shape))
    supportedL positiveL left_head).
- pose proof (right_lower := neutral_problem_lower (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ pose proof (right_lower := neutral_problem_lower (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
    p.(types_right) p.(types_right_kind)
    (template_sorted_problem_nonproof wfΣ hInj hNorm _ _ p.(types_right_shape))
    supportedR positiveR right_head).
@@ -1108,7 +1108,7 @@ Proof.
  pose proof (template_type_origin_right p) as [typedR].
  pose proof (template_type_origin_right_common wfΣ p) as [typedCommon].
  assert (common_head : ∥ C.whne Σ p.(types_left).(problem_context) p.(types_right).(problem_left) ∥).
- { eapply (positive_neutral_context_conversion (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)).
+ { eapply (positive_neutral_context_conversion (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)).
    - exact (sq typedR).
    - exact (sq (type_Sort Σ _ _ (typing_wf_local typedR) (typing_wf_sort wfΣ typedR))).
    - exact right_head.
@@ -1126,7 +1126,7 @@ Proof.
      destruct left_head as [wl], common_head as [wc].
      destruct (PCUICChainCollapse.chain_neutral_collapse wfΣ hNorm hInj typedL wl wc chain)
        as [r converted].
-     exact (neutral_conversion_agreement (sq hComparison) (dpt_sort Σ _ r)
+     exact (neutral_conversion_agreement (sq hComparison) (sq hUp) (dpt_sort Σ _ r)
        (sq wl) (sq wc) (sq converted)). }
  destruct represented as [[left [right [forest [left_rep right_rep]]]] syntax].
  assert (boundL : comparison_certificate_size left <= comparison_forest_size evidence.1).
@@ -1168,10 +1168,10 @@ Definition template_split_neutral_type_view {cf : checker_flags} {gc : GuardChec
    ∥ C.whne Σ p.(types_right).(problem_context) p.(types_right).(problem_left) ∥).
 Proof.
  pose (guards := complete_view_attempt
-   (isconv_view_well_founded (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison))).
- destruct (guarded_neutral_head_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards
+   (isconv_view_well_founded (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp))).
+ destruct (guarded_neutral_head_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards
    p.(types_left).(problem_left) p.(types_left).(problem_left_typed)) as [left|]; [|exact None].
- destruct (guarded_neutral_head_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) guards
+ destruct (guarded_neutral_head_typed_using (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) guards
    p.(types_right).(problem_left) p.(types_right).(problem_left_typed)) as [right|]; [|exact None].
  exact (Some (left, right)).
 Defined.
@@ -1280,10 +1280,10 @@ Proof.
  assert (own_nonproof : Sort.is_sprop parent.(request_origin).(origin_sort) = false).
  { rw (origin_relevance (sq wfΣ) (sq hInj) (sq hNorm) parent.(request_origin)). exact nonproof. }
  destruct represented as [[certL [certR [forest [representedL representedR]]]] syntax].
- destruct (retained_constructor_arguments (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ destruct (retained_constructor_arguments (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
    parent.(origin_request) ind k inst args md id cd result_inst params
    shape type_shape declared nonrecord value nonproof certL representedL) as [n [argsL smallerL]].
- destruct (retained_constructor_arguments (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ destruct (retained_constructor_arguments (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
    (origin_problem parent.(request_origin)) ind k' inst' args' md id cd' own_inst own_params
    right_shape own_shape declared' nonrecord value own_nonproof certR representedR) as [m [argsR smallerR]].
  assert (bounded : certified_derivation_size _ argsL + certified_derivation_size _ argsR <=
@@ -1318,7 +1318,7 @@ Proof.
          pose proof parent.(origin_request).(problem_type_sorted) as sorted.
          rw type_shape in left, common, sorted, converted.
          rw shape right_shape in converted.
-         exact (distinct_constructors_refuted (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+         exact (distinct_constructors_refuted (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
            eq_refl eq_refl declared declared' nonrecord different nonproof (sq left) (sq common) sorted converted). }
        subst k'.
        assert (instances : template_masked_compare universes ind inst inst' = Some true).
@@ -1338,7 +1338,7 @@ Proof.
           destruct (construct_field_alignment (sq wfΣ) (sq hInj) (sq hNorm) declared (sq left) (sq common))
             as [[moved alignedT]].
           pose proof (construct_alignment_backward (sq wfΣ) (sq moved) converted) as [converted'].
-          destruct (construct_arguments_conversion_inverse (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+          destruct (construct_arguments_conversion_inverse (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
             eq_refl eq_refl declared nonrecord nonproof (instance_comparison_refl eq_refl) (sq left) (sq alignedT)
             parent.(origin_request).(problem_type_sorted) (sq converted')) as [walk].
           apply sq. exact (conv_ctx_inst_impl walk (fun _ _ _ d => d.1)).
@@ -1363,7 +1363,7 @@ Proof.
          pose proof parent.(origin_request).(problem_type_sorted) as sorted.
          rw type_shape in left, common, sorted, converted.
          rw shape right_shape in converted.
-         exact (distinct_constructors_refuted (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+         exact (distinct_constructors_refuted (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
            eq_refl eq_refl declared declared' nonrecord different nonproof (sq left) (sq common) sorted converted). }
        subst k'.
        assert (instances : cmp_universe_instance (compare_universe Σ Conv) inst inst').
@@ -1379,7 +1379,7 @@ Proof.
        apply (proj2 correct). split.
        -- exact (conj eq_refl (conj eq_refl (proj2 (template_masked_none wfΣ ind md id inst inst' (proj1 declared) hv) instances))).
        -- rw shape right_shape in converted.
-         destruct (construct_arguments_conversion_inverse (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+         destruct (construct_arguments_conversion_inverse (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
            eq_refl eq_refl declared nonrecord nonproof instances (sq left) (sq common)
            parent.(origin_request).(problem_type_sorted) converted) as [walk].
          apply sq. exact (conv_ctx_inst_impl walk (fun _ _ _ d => d.1)).
@@ -1659,7 +1659,7 @@ Proof.
  { left. change (csize left + (csize right + 0) < comparison_forest_size evidence.1). lia. }
  destruct (earlier_neutrals Γ Δ t u _ selected lower contexts) as [answer [compared [positive negative]]].
  assert (common_stop : ∥ C.whne Σ Γ u ∥).
- { eapply (positive_neutral_context_conversion (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)).
+ { eapply (positive_neutral_context_conversion (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)).
    - exact (sq typedR).
    - exact (sq sortedR).
    - exact (sq stopR).
@@ -1689,7 +1689,7 @@ Proof.
  - split.
    + intro yes. exact (positive yes _ _ typedL common).
    + intro converted. destruct answer; [reflexivity|]. exfalso. apply (negative eq_refl).
-     exact (neutral_conversion_agreement (sq hComparison) positiveL (sq stopL) common_stop converted).
+     exact (neutral_conversion_agreement (sq hComparison) (sq hUp) positiveL (sq stopL) common_stop converted).
 Qed.
 End NeutralComparison.
 End TemplateConversionTwoContextsCaseScrutinees.
@@ -2034,12 +2034,12 @@ Proof.
  destruct (inversion_tInd right) as [md' [id' [localR [declared' [consistent' typedArgs']]]]].
  destruct represented as [represented syntax].
  destruct represented as [certL [certR [forest [representedL representedR]]]].
- destruct (retained_inductive_arguments (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ destruct (retained_inductive_arguments (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
    parent.(types_left) ind inst args md id parent.(types_left_sort)
    left_shape parent.(types_left_shape) declared parent.(types_left_kind)
    (template_sorted_problem_nonproof wfΣ hInj hNorm _ _ parent.(types_left_shape))
    certL representedL) as [n [argsL smallerL]].
- destruct (retained_inductive_arguments (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ destruct (retained_inductive_arguments (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
    parent.(types_right) ind' inst' args' md' id' parent.(types_right_sort)
    right_shape parent.(types_right_shape) declared' parent.(types_right_kind)
    (template_sorted_problem_nonproof wfΣ hInj hNorm _ _ parent.(types_right_shape))
@@ -2529,7 +2529,7 @@ Proof.
  pose proof (template_type_origin_right p) as [typedR].
  pose proof (template_type_origin_right_common wfΣ p) as [typedCommon].
  assert (common_head : ∥ C.whnf Σ p.(types_left).(problem_context) p.(types_right).(problem_left) ∥).
- { eapply (positive_whnf_context_conversion (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)).
+ { eapply (positive_whnf_context_conversion (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)).
    - exact (sq typedR).
    - exact (sq (type_Sort Σ _ _ (typing_wf_local typedR) (typing_wf_sort wfΣ typedR))).
    - exact headR.
@@ -2543,7 +2543,7 @@ Proof.
  { intros [chain]. destruct headL as [headL], common_head as [common_head].
    destruct former_left; destruct neutral as [neutral].
    - { assert (moved : ∥ C.whne Σ p.(types_left).(problem_context) p.(types_right).(problem_left) ∥).
-       { eapply (positive_neutral_context_conversion (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)).
+       { eapply (positive_neutral_context_conversion (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)).
          - exact (sq typedR).
          - exact (sq (type_Sort Σ _ _ (typing_wf_local typedR) (typing_wf_sort wfΣ typedR))).
          - exact (sq neutral).
@@ -2588,13 +2588,13 @@ Definition template_split_mixed_type_view {cf : checker_flags} {gc : GuardChecke
 Proof.
  destruct (Bool.bool_dec (template_split_canonical_type p.(types_left).(problem_left)) true)
    as [canonical|not_canonical].
- - destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ - destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
      _ p.(types_right).(problem_left_typed)) as [neutral|]; [|exact None].
    exact (Some {| split_mixed_former_left := true; split_mixed_canonical := canonical;
      split_mixed_neutral := neutral |}).
  - destruct (Bool.bool_dec (template_split_canonical_type p.(types_right).(problem_left)) true)
      as [right_canonical|not_right_canonical]; [|exact None].
-   destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+   destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
      _ p.(types_left).(problem_left_typed)) as [neutral|]; [|exact None].
    exact (Some {| split_mixed_former_left := false; split_mixed_canonical := right_canonical;
      split_mixed_neutral := neutral |}).
@@ -2604,10 +2604,10 @@ Lemma template_split_guarded_neutral_total {cf : checker_flags} {gc : GuardCheck
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
  (hComparison : DeclarativeComparisonInjectivity Σ) Γ t T
  (typed : ∥ typing Σ Γ t T ∥) (neutral : C.whne Σ Γ t) :
- guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) t typed <> None.
+ guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) t typed <> None.
 Proof.
  unfold guarded_neutral_head_typed.
- eapply (guarded_neutral_head_total (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)); [|exact neutral].
+ eapply (guarded_neutral_head_total (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)); [|exact neutral].
  unfold neutral_guard_queries_total. intros. discriminate.
 Qed.
 
@@ -2622,7 +2622,7 @@ Proof.
  - unfold template_split_mixed_type_view.
    destruct (Bool.bool_dec (template_split_canonical_type p.(types_left).(problem_left)) true)
      as [read_canonical|impossible]; [|contradiction].
-   destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+   destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
      _ p.(types_right).(problem_left_typed)) eqn:read; [discriminate|].
    exfalso. exact (template_split_guarded_neutral_total wfΣ hInj hHeads hNorm hComparison _ _ _
      p.(types_right).(problem_left_typed) neutral read).
@@ -2632,7 +2632,7 @@ Proof.
    { pose proof impossible as wrong. rw (template_split_neutral_not_canonical _ _ neutral) in wrong. discriminate. }
    destruct (Bool.bool_dec (template_split_canonical_type p.(types_right).(problem_left)) true)
      as [read_canonical|impossible]; [|contradiction].
-   destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+   destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
      _ p.(types_left).(problem_left_typed)) eqn:read; [discriminate|].
    exfalso. exact (template_split_guarded_neutral_total wfΣ hInj hHeads hNorm hComparison _ _ _
      p.(types_left).(problem_left_typed) neutral read).
@@ -2650,7 +2650,7 @@ Proof.
  pose proof (type_Sort Σ _ _ (typing_wf_local typed) (typing_wf_sort wfΣ typed)) as sorted.
  destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ _ typed sorted) as [nS [n normal]].
  pose proof (deep_normal_sort_type wfΣ normal) as type_normal.
- destruct (retained_type_head (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) Γ t t S n type_normal
+ destruct (retained_type_head (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) Γ t t S n type_normal
    (sq (C.dn_red_refl Σ Γ t)) (sq stopped)) as [endpoint smaller].
  unfold C.deep_type_whnf in endpoint. depelim endpoint; try (left; reflexivity).
  all: first [right; left; now apply sq | right; right; do 3 eexists; reflexivity].
@@ -2664,14 +2664,14 @@ Lemma template_split_neutral_type_view_total {cf : checker_flags} {gc : GuardChe
  template_split_neutral_type_view wfΣ hInj hHeads hNorm hComparison p <> None.
 Proof.
  unfold template_split_neutral_type_view.
- change (match guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ change (match guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
      _ p.(types_left).(problem_left_typed) with
-   | Some l => match guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+   | Some l => match guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
        _ p.(types_right).(problem_left_typed) with Some r => Some (l, r) | None => None end
    | None => None end <> None).
- destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
      _ p.(types_left).(problem_left_typed)) eqn:readL.
- - destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
+ - destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
      _ p.(types_right).(problem_left_typed)) eqn:readR; [discriminate|].
    exfalso. exact (template_split_guarded_neutral_total wfΣ hInj hHeads hNorm hComparison _ _ _
      p.(types_right).(problem_left_typed) right readR).
@@ -3521,7 +3521,7 @@ Proof.
  destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _ sorted ownSorted converted)
    as [[md' [id' [declared' [ci [ci' [instances parameters']]]]]]|[md0 [id0 [v0 [declared0 [hv0 _]]]]]].
  2: { exfalso. exact (template_split_record_var_absurd (proj1 declared) declared0 record hv0). }
- pose (parameters := ind_node_conv_walk_at (sq hInj) (sq hNorm) (sq hComparison) wfΣ (proj1 declared) instances sorted ownSorted converted).
+ pose (parameters := ind_node_conv_walk_at (sq hInj) (sq hNorm) (sq hComparison) (sq hUp) wfΣ (proj1 declared) instances sorted ownSorted converted).
  pose (annotations := record_eta_annotations (sq wfΣ) declared record hu commonOwn instances parameters).
  pose (commonWalk := record_eta_walk (sq wfΣ) declared record hu).
  pose (ownCommonWalk := telescope_change_right (sq wfΣ) _ _ _ _ _

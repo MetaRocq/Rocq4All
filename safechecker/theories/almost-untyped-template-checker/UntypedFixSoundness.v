@@ -201,7 +201,7 @@ Proof.
  destruct (inversion_tFix (wfΣ := wfΣ) left) as [decl [wfΓ [_ [_ [types [bodies _]]]]]].
  destruct (inversion_tFix (wfΣ := wfΣ) right) as [decl' [_ [_ [_ [types' [bodies' _]]]]]].
  pose proof (block := recursive_block_sound Γ ds0 es0 execution wfΓ types bodies types' bodies').
- exact (PCUICSafeConversionView.fix_chain_conversion (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) eq_refl
+ exact (PCUICSafeConversionView.fix_chain_conversion (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) (sq hUp) eq_refl
    (sq left) (sq right) block).
 Qed.
 
@@ -224,7 +224,7 @@ Proof.
  destruct (inversion_tCoFix (wfΣ := wfΣ) left) as [decl [wfΓ [_ [_ [types [bodies _]]]]]].
  destruct (inversion_tCoFix (wfΣ := wfΣ) right) as [decl' [_ [_ [_ [types' [bodies' _]]]]]].
  pose proof (block := recursive_block_sound Γ ds0 es0 execution wfΓ types bodies types' bodies').
- exact (PCUICSafeConversionView.cofix_chain_conversion (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) eq_refl
+ exact (PCUICSafeConversionView.cofix_chain_conversion (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) (sq hUp) eq_refl
    (sq left) (sq right) block).
 Qed.
 End Fix.

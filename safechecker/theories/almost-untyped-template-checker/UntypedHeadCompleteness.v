@@ -902,7 +902,7 @@ Proof.
  destruct i as [Γ t u A A2 s s' n n' AT AU nA nA' certT certU t0 cert0 red stop stop' ih left right sorted sorted' comparable sprop nu nu'];
    cbn [hi_Γ hi_t hi_u hi_A] in *. intros [converted]. subst x y.
  (* The right operand's certificate agrees with the left one's. *)
- pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+ pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hUp hComparison).
  pose proof (closed := wf_local_closed_context (wfΣ := wfΣ) (typing_wf_local left)).
  destruct (conv_typing wfΣ _  _ _ _ converted) as [_ rightA].
  destruct (fresh_whnf_at Γ u A s stop' rightA sorted sprop) as [n2 [nA2 [A3 [certG certU2]]]].
