@@ -3,7 +3,8 @@
     are eligible for speculative unfolding. Height zero defers to reference. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Template Require Ast.
-From MetaRocq.SafeChecker Require Import TemplateConversionDeltaFocusStrict.
+From MetaRocq.SafeChecker Require Import TemplateConversionDeltaFocusStrict
+ TemplateConversionDeltaPreference.
 Module TemplateDeltaStrictNext.
 Definition next_with (height : Ast.term -> nat) (unfold : Ast.term -> option Ast.term)
  (pair : Ast.term * Ast.term) : option (Ast.term * Ast.term) :=
@@ -22,9 +23,9 @@ Definition next_with (height : Ast.term -> nat) (unfold : Ast.term -> option Ast
          | None,Some next_right => Some (left_term,next_right)
          | None,None => None end
  end.
-Definition next_after_probe declarations universes :=
- next_with (TemplateDeltaStrictFocus.height declarations universes)
-  (TemplateDeltaStrictFocus.unfold declarations universes).
+Definition next_after_probe declarations universes pair :=
+ next_with (TemplateDeltaPreference.height declarations universes pair)
+  (TemplateDeltaStrictFocus.unfold declarations universes) pair.
 
 Lemma next_with_preserves (P Q : Ast.term -> Type) height unfold left_term right_term pair :
  P left_term -> Q right_term ->

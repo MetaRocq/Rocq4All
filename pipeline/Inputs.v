@@ -23,6 +23,7 @@ From MetaRocq.Export Require ExportJsonEnv ExportTests SortMonomorphisationTests
 From MetaRocq.Pipeline Require Import Driver.
 From MetaRocq.SafeChecker Require Import TemplateNestedKernelTests TemplateNatArithmeticSchedulingTests.
 From MetaRocq.UntypedSafeChecker Require UntypedOpaqueTests.
+From MetaRocq.SafeChecker Require TemplateConversionDeltaPreferenceTests.
 Import ListNotations.
 Local Open Scope bs_scope.
 
