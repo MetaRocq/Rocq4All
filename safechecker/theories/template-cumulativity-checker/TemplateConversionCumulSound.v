@@ -38,14 +38,11 @@ Proof.
 Qed.
 
 (** Only a lift or a sort translates to a sort, only a lift or a product to
-    a product.  An arity lift is erased too, but it is never a type, so the
-    two readers below exclude it under the lifts ([arity_unlifted]). *)
+    a product.  An arity lift and a covariant coercion are erased too, but
+    neither is ever a type, so the two readers below exclude them under the
+    lifts ([arity_unlifted]). *)
 Definition arity_unlifted (t : term) : Prop :=
-  match strip_up t with tUpA _ _ _ => False | _ => True end.
-
-Lemma not_up_arity_unlifted t :
-  PCUICErasureNormalDeterminism.not_up t -> arity_unlifted t.
-Proof. destruct t; cbn; auto. Qed.
+  match strip_up t with tUpA _ _ _ | tUpI _ _ _ _ _ => False | _ => True end.
 
 Lemma trans_strip_up_sort t b :
   arity_unlifted t -> trans t = T.tSort b -> strip_up t = tSort b.
@@ -104,7 +101,7 @@ Context {pc : PositivityCriterion} {pst : PositivityStable}.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
   {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (norm : TypingCertificates.DeepNormalizationIn Σ) (inj : DeepTypeCtorInjStatement Σ)
-  (hComp : DeclarativeComparisonInjectivity Σ).
+  (hComp : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ).
 Context (run : forall q, partial (template_split_response q)).
 
 (** The weak head normal form of a type is a type convertible with it. *)
@@ -152,7 +149,18 @@ Proof.
   - exact idem.
   - unfold arity_unlifted. rewrite idem.
     destruct (strip_up H) eqn:shape; try exact Logic.I.
-    exact (PCUICErasureNormalDeterminism.upA_not_type wfΣ norm inj hS).
+    + exact (PCUICErasureNormalDeterminism.upA_not_type wfΣ norm inj hS).
+    + exact (PCUICErasureNormalDeterminism.upI_not_type wfΣ norm inj hS).
+Qed.
+
+(** A type without a lift at its root is neither an arity lift nor a
+    covariant coercion: both are typed at non-sorts. *)
+Lemma not_up_arity_unlifted {Γ t s} :
+  typing Σ Γ t (tSort s) -> PCUICErasureNormalDeterminism.not_up t -> arity_unlifted t.
+Proof.
+  intros typed plain. unfold arity_unlifted.
+  destruct t; cbn in plain |- *; auto.
+  exact (PCUICErasureNormalDeterminism.upI_not_type wfΣ norm inj typed).
 Qed.
 
 Lemma chain_sorted_target {Γ B A} (ch : Chain Σ Γ B A) s :
@@ -233,7 +241,7 @@ Proof.
     destruct (cumul_plan_prod_cases na' (trans D0') plan') as [->|eplan].
     + cbn [cumul_prod_plan]. apply cumul_conv_leaf. destruct (ihc eq_refl) as [cc].
       pose proof (eqb_eq _ _ rel) as annots.
-      pose proof (product_chain_lifted wfΣ norm inj hComp hHA hHB (eq_sym annots)
+      pose proof (product_chain_lifted wfΣ norm inj hComp hUp hHA hHB (eq_sym annots)
         (chain_sym cd) hX0' (chain_sym cc)) as pp.
       constructor. exact (chain_trans chB (chain_trans (chain_sym pp) (chain_sym chA))).
     + rewrite eplan. split; [discriminate|].
