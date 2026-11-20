@@ -110,6 +110,13 @@ replays in its underlying machine, and ordinary comparison handles declined
 probes. Soundness and readiness use the existing normalization and injectivity
 assumptions. There is no new conversion rule, fuel parameter or verdict cache.
 
+Closed relevant local definitions can also supply candidates for Boolean
+arithmetic. The checked proposal validates the local context, independently
+checks the original expression at its Boolean type, and confirms conversion to
+the candidate with the completed comparator before returning the computed
+Boolean. Irrelevant proofs and open definitions are not expanded. Candidate
+construction itself carries no authority to accept a conversion.
+
 ## Layout
 
 | Directory | Content |

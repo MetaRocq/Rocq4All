@@ -1,5 +1,5 @@
 From MetaRocq.SafeChecker Require Import TemplateNatCharacterBooleanHeadProposal TemplateNatCharacterArithmetic.
-From MetaRocq.SafeChecker Require Import TemplateNatBooleanHeadProposal TemplateNatBooleanEvaluator.
+From MetaRocq.SafeChecker Require Import TemplateNatBooleanHeadProposal TemplateNatBooleanEvaluator TemplateNatLocalBooleanHeadProposal.
 (* Distributed under the terms of the MIT license. *)
 (** Arithmetic proposals are validated against the frozen reference backend.
     The executable driver carries no mathematical assumptions; its refinement
@@ -69,10 +69,21 @@ Definition arithmetic_remaining_proposal declarations universes valid_sort valid
  p_bind (arithmetic_boolean_head_proposal declarations universes valid_sort valid_instance q)
   (fun result => match result with Some answer => p_ret (Some answer)
    | None => arithmetic_numeric_worker_proposal declarations universes valid_sort valid_instance q end).
-Definition arithmetic_all_proposal declarations universes valid_sort valid_instance q :=
+Definition arithmetic_global_proposal declarations universes valid_sort valid_instance q :=
  p_bind (arithmetic_character_boolean_head_proposal declarations universes valid_sort valid_instance q)
   (fun result => match result with Some answer => p_ret (Some answer)
    | None => arithmetic_remaining_proposal declarations universes valid_sort valid_instance q end).
+(** No extra partial-computation wrapper for unrelated requests. *)
+Definition arithmetic_local_boolean_request q :=
+ match q with split_local (request_whnf _ raw) => arithmetic_local_boolean_surface raw
+ | _ => false end.
+(** Preserve existing proposals; a declined WHNF may try a checked local-data candidate. *)
+Definition arithmetic_all_proposal declarations universes valid_sort valid_instance q :=
+ if arithmetic_local_boolean_request q then
+ p_bind (arithmetic_global_proposal declarations universes valid_sort valid_instance q)
+  (fun result => match result with Some answer => p_ret (Some answer)
+   | None => arithmetic_local_boolean_head_proposal declarations universes valid_sort valid_instance q end)
+ else arithmetic_global_proposal declarations universes valid_sort valid_instance q.
 (** Only schedules certified head execution; the proposal still has to prove
     its answer against the unchanged reference body. *)
 Fixpoint arithmetic_string_head_term (raw : Ast.term) : bool :=
