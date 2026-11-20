@@ -2906,3 +2906,62 @@ compiled. The final test log and SHA256 are archived in the evidence report.
 The original full CSLib replay is resumed separately under the existing 12GiB
 address-space, independent 10GiB RSS/low-host-memory guard and 600s declaration
 budget, with unchanged input and no skipped proofs or compatibility assumptions.
+
+
+## Check closed local data before arithmetic evaluation (2026-11-20)
+
+The original `Polynomial.coeff_mul_X_pow._proof_1_1@0` stopped the full
+CSLib replay at its 600-second declaration deadline. Its reflected integer
+certificate left a closed local `m₁ := Mon.unit` as `#5` inside
+`Mon.code_k 2 #5`. The resulting apparent open operand prevented arithmetic
+reification, and ordinary unary Nat reduction encountered magnitudes up to
+`2^40`. Disabling arithmetic selection, conversion proposals, abbreviation
+priority, projection preferences or the extra oracle layer did not fix it.
+
+A declined Boolean WHNF proposal can now observe closed Relevant local data.
+It validates the original context and actual Boolean carrier/functions,
+evaluates the candidate, independently type-checks the original expression,
+and checks original-to-candidate conversion with the completed non-arithmetic
+comparator. Only a successful check may return the computed Boolean. Source
+soundness and totality reconstruct the original reference execution, without
+assuming candidate construction correct. Irrelevant proofs and open definitions
+are not expanded. Unrelated requests use the original proposal directly.
+Existing proposals, bodies, fallback, mathematical assumptions and SProp policy
+are preserved; no axioms, admissions, fuel or typing/conversion-result cache
+were added. The new soundness theorem has the same 33 named primitive
+assumptions as the existing Boolean-head proposal.
+
+The final normal production library checks the unchanged original helper body
+in 1.516945 seconds. This isolated benchmark imports canonical dependency views;
+it does not replay their proofs or establish full-library acceptance. It uses
+4 GiB address space, a proactive 3 GiB RSS stop, core dumps disabled and an
+8 GiB host reserve. A genuine fixture checks local monomial/numeral data and an
+unused opaque proof; whole/incremental modes, raw replay, final-proof-only data
+mutations and forged proofs are covered. Pure certificates also cover irrelevant
+and open-definition refusal and binder-depth preservation.
+
+Evidence: `/home/rocq4lean/cslib-coeff-mul-x-perf-20261120`.
+
+The preceding full-run timing log was also scanned for possible repeats. Three
+other named slow bodies present in this same genuine export were checked with
+the baseline and final libraries against identical imported source/tails:
+`OfSemiring.mul_helper@0` exceeds the 150-second diagnostic bound in both;
+private `KList.denote_eq._proof_1_1@0` takes 25.113869 versus 25.649108 seconds;
+private `PPoly.natAbs_coeff_le._proof_1_3@0` takes 117.765202 versus 125.148342
+seconds. No further instance of the repaired blocker is confirmed: these
+controls do not improve (about 2% and 6% slower, respectively). Generated long
+strings and choice-based `Infinite.natEmbeddingAux.eq_def` remain separate
+slow-case groups. This is not a claim that all old slow declarations are fixed.
+An initial unconditional fallback wrapper added measurable overhead; the final
+code adds that wrapper only for Boolean-operation WHNF requests.
+
+The full all-plus-test target completed with exit zero and no main-suite
+failures. All required new/downstream checker proofs and fixtures compiled;
+local-data tests passed both readers, raw replay and negative mutations.
+Existing Unicode, scalar, division/GCD/bitwise, forged-function/context and open
+worker-equation controls passed. Post-suite coverage passed 429 exact streaming
+comparisons, 71 incremental Lean and 119 incremental Rocq raw-replay cases,
+unbounded universes 13/65/128 with genuine 13/14 mutual telescopes, and 182
+verdict-only protocol/output/progress/raw-replay cases. Final logs and hashes
+are archived with the normal benchmark, named-assumption audit and similar-case
+comparison in the evidence directory.
