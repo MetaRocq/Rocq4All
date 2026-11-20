@@ -5159,7 +5159,7 @@ Qed.
 Lemma case_parameters_of_agreement {Γ ci ci' p p' c c' brs brs' md id T T'}
     (einfo : ci' = ci)
     (declared : declared_inductive Σ ci.(ci_ind) md id)
-    (novar : ind_var ci.(ci_ind) md id = None)
+    (novar : ind_var ci.(ci_ind) md id = None \/ ind_cov ci.(ci_ind) md id = None)
     (hl : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
     (hr : ∥ typing Σ Γ (tCase ci' p' c' brs') T' ∥)
     (agreement : ∥ declarative_neutral_agree Σ Γ
@@ -5169,6 +5169,21 @@ Lemma case_parameters_of_agreement {Γ ci ci' p p' c c' brs brs' md id T T'}
       (List.rev (ind_telescope md id p.(puinst))) ∥.
 Proof.
   subst ci'.
+  pose proof wfΣ as wellformed. destruct wellformed as [w].
+  destruct novar as [novar|nocov].
+  2: { destruct agreement as [agreement]. depelim agreement.
+       match goal with d : declared_inductive _ _ ?m ?i |- _ =>
+         assert_fails (constr_eq m md);
+         assert (m = md /\ i = id) as [-> ->]
+           by (pose proof declared as g1; pose proof d as g2;
+               unshelve eapply declared_inductive_to_gen in g1; tea;
+               unshelve eapply declared_inductive_to_gen in g2; tea;
+               destruct (declared_inductive_inj g1 g2); split; congruence) end.
+       match goal with h : chain_predicate _ _ _ _ _ _ _ _ |- _ =>
+         destruct h as [args _]; unfold case_args_cmp in args; rewrite nocov in args end.
+       apply sq.
+       exact (conv_ctx_inst_impl (conv_relation' := typed_conv (Σ := Σ)) args
+         (fun a a' A0 cc => (cc, conv_typing w _  a a' A0 cc))). }
   pose proof (case_scrutinee_of_agreement eq_refl
     (case_scrutinee wfΣ declared hl) agreement) as scrutinees.
   pose proof (PCUICSafeConversionCaseCov.case_nodes_chain_of_scrutinees
@@ -5177,7 +5192,6 @@ Proof.
     wfΣ hInj hNorm declared novar (case_scrutinee_sorting wfΣ declared hl)
     (case_scrutinee_sorting wfΣ declared hr) chain) as walk.
   destruct walk as [[_ walk]].
-  pose proof wfΣ as wellformed. destruct wellformed as [w].
   apply sq.
   exact (conv_ctx_inst_impl (conv_relation' := typed_conv (Σ := Σ)) walk
     (fun a a' A0 cc => (cc, conv_typing w _  a a' A0 cc))).
@@ -5189,7 +5203,7 @@ Qed.
 Lemma case_instances_of_agreement {Γ ci ci' p p' c c' brs brs' md id T T'}
     (einfo : ci' = ci)
     (declared : declared_inductive Σ ci.(ci_ind) md id)
-    (novar : ind_var ci.(ci_ind) md id = None)
+    (novar : ind_var ci.(ci_ind) md id = None \/ ind_cov ci.(ci_ind) md id = None)
     (hl : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
     (hr : ∥ typing Σ Γ (tCase ci' p' c' brs') T' ∥)
     (agreement : ∥ declarative_neutral_agree Σ Γ
@@ -5197,6 +5211,20 @@ Lemma case_instances_of_agreement {Γ ci ci' p p' c c' brs brs' md id T T'}
   normal_form_eqb Σ (normal_instance p.(puinst)) (normal_instance p'.(puinst)) = true.
 Proof.
   subst ci'.
+  destruct novar as [novar|nocov].
+  2: { pose proof wfΣ as wellformed. destruct wellformed as [w].
+       destruct agreement as [agreement]. depelim agreement.
+       match goal with d : declared_inductive _ _ ?m ?i |- _ =>
+         assert_fails (constr_eq m md);
+         assert (m = md /\ i = id) as [-> ->]
+           by (pose proof declared as g1; pose proof d as g2;
+               unshelve eapply declared_inductive_to_gen in g1; tea;
+               unshelve eapply declared_inductive_to_gen in g2; tea;
+               destruct (declared_inductive_inj g1 g2); split; congruence) end.
+       match goal with h : chain_predicate _ _ _ _ _ _ _ _ |- _ =>
+         destruct h as [_ [[instances] _]]; unfold case_instance_cmp in instances;
+         rewrite nocov in instances end.
+       now apply normal_instance_eqb_spec. }
   pose proof (case_scrutinee_of_agreement eq_refl
     (case_scrutinee wfΣ declared hl) agreement) as scrutinees.
   pose proof (PCUICSafeConversionCaseCov.case_nodes_chain_of_scrutinees
@@ -5321,7 +5349,7 @@ Lemma neutral_case_parameters {Γ ci ci' p p' c c' brs brs' md id T}
       (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
       (List.rev (ind_telescope md id p.(puinst))) ∥.
 Proof.
-  exact (case_parameters_of_agreement einfo declared novar hl hr
+  exact (case_parameters_of_agreement einfo declared (or_introl novar) hl hr
     (neutral_conversion_agreement positive neutral neutral' converted)).
 Qed.
 
@@ -8750,7 +8778,7 @@ Proof.
         (case_right_parameters wfΣ v_einfo (instance_comparison_refl (pred_frame_inst v_eframe)) v_declared hl hr)
         parameters) as [indices|e no];
         [| refine (Some (inr (original_error parent.(problem_left) parent.(problem_right) e, _))); intro agreement;
-           exact (no (case_parameters_of_agreement v_einfo v_declared v_novar hl hr agreement))].
+           exact (no (case_parameters_of_agreement v_einfo v_declared (or_introl v_novar) hl hr agreement))].
       pose (qS := {| problem_context := Γ; problem_left := v_c; problem_right := v_c';
         problem_type := tInd v_ci.(ci_ind) v_p.(puinst) (v_p.(pparams) ++ v_p.(pindices));
         problem_sort := subst_instance_sort v_p.(puinst) v_id.(ind_sort);
@@ -8815,7 +8843,7 @@ Proof.
         (case_right_parameters wfΣ v_einfo v_einst v_declared hl hr) parameters)
 as [indices|e no];
         [| refine (Some (inr (original_error parent.(problem_left) parent.(problem_right) e, _))); intro agreement;
-           exact (no (case_parameters_of_agreement v_einfo v_declared v_novar hl hr agreement))].
+           exact (no (case_parameters_of_agreement v_einfo v_declared (or_introl v_novar) hl hr agreement))].
       pose (qS := {| problem_context := Γ; problem_left := v_c; problem_right := v_c';
         problem_type := tInd v_ci.(ci_ind) v_p.(puinst) (v_p.(pparams) ++ v_p.(pindices));
         problem_sort := subst_instance_sort v_p.(puinst) v_id.(ind_sort);
@@ -8868,7 +8896,7 @@ as [indices|e no];
         (case_right_parameters wfΣ v_einfo v_einst v_declared hl hr) parameters)
 as [indices|e no];
         [| refine (Some (inr (original_error parent.(problem_left) parent.(problem_right) e, _))); intro agreement;
-           exact (no (case_parameters_of_agreement v_einfo v_declared v_novar hl hr agreement))].
+           exact (no (case_parameters_of_agreement v_einfo v_declared (or_introl v_novar) hl hr agreement))].
       pose (qS := {| problem_context := Γ; problem_left := v_c; problem_right := v_c';
         problem_type := tInd v_ci.(ci_ind) v_p.(puinst) (v_p.(pparams) ++ v_p.(pindices));
         problem_sort := subst_instance_sort v_p.(puinst) v_id.(ind_sort);
@@ -12420,7 +12448,7 @@ Proof.
         parameters) as [attempt_component_4|]; [|exact None].
     destruct attempt_component_4 as [indices|e no];
         [| refine (Some (inr (original_error parent.(problem_left) parent.(problem_right) e, _))); intro agreement;
-           exact (no (case_parameters_of_agreement v_einfo v_declared v_novar hl hr agreement))].
+           exact (no (case_parameters_of_agreement v_einfo v_declared (or_introl v_novar) hl hr agreement))].
       pose (qS := {| problem_context := Γ; problem_left := v_c; problem_right := v_c';
         problem_type := tInd v_ci.(ci_ind) v_p.(puinst) (v_p.(pparams) ++ v_p.(pindices));
         problem_sort := subst_instance_sort v_p.(puinst) v_id.(ind_sort);
@@ -12489,7 +12517,7 @@ Proof.
     destruct attempt_component_8
 as [indices|e no];
         [| refine (Some (inr (original_error parent.(problem_left) parent.(problem_right) e, _))); intro agreement;
-           exact (no (case_parameters_of_agreement v_einfo v_declared v_novar hl hr agreement))].
+           exact (no (case_parameters_of_agreement v_einfo v_declared (or_introl v_novar) hl hr agreement))].
       pose (qS := {| problem_context := Γ; problem_left := v_c; problem_right := v_c';
         problem_type := tInd v_ci.(ci_ind) v_p.(puinst) (v_p.(pparams) ++ v_p.(pindices));
         problem_sort := subst_instance_sort v_p.(puinst) v_id.(ind_sort);
@@ -12545,7 +12573,7 @@ as [indices|e no];
     destruct attempt_component_11
 as [indices|e no];
         [| refine (Some (inr (original_error parent.(problem_left) parent.(problem_right) e, _))); intro agreement;
-           exact (no (case_parameters_of_agreement v_einfo v_declared v_novar hl hr agreement))].
+           exact (no (case_parameters_of_agreement v_einfo v_declared (or_introl v_novar) hl hr agreement))].
       pose (qS := {| problem_context := Γ; problem_left := v_c; problem_right := v_c';
         problem_type := tInd v_ci.(ci_ind) v_p.(puinst) (v_p.(pparams) ++ v_p.(pindices));
         problem_sort := subst_instance_sort v_p.(puinst) v_id.(ind_sort);
@@ -15004,7 +15032,7 @@ Proof.
    { match type of rel with relevance_of_sort ?k = _ => change (Sort.is_sprop k = false); destruct k end;
      destruct s; with_strategy transparent [relevance_of_family] (cbn in *); congruence. }
    assert (record : eta_record id = false).
-   { unfold ind_cov, ind_cov_movable in cov. destruct (eta_record id); [discriminate cov|reflexivity]. }
+   { apply ind_cov_old in cov; unfold ind_cov_movable in cov. destruct (eta_record id); [discriminate cov|reflexivity]. }
    assert (bodyRel : isSortRel (subst_instance_sort u id.(ind_sort)) Relevant).
    { match type of bodyNonproof with Sort.is_sprop ?k = _ => change (relevance_of_sort k = Relevant); destruct k end;
      with_strategy transparent [relevance_of_family] (cbn in *); congruence. }
@@ -16336,11 +16364,27 @@ Proof.
    (case_scrutinee_sorting wfΣ declared hu) cover).
 Defined.
 
+(** How a stuck match is compared: a relevant block with an [ind_var]
+    variance by the node walk, any other block entry by entry, since then
+    either [ind_var] or [ind_cov] has no variance (TO_REVIEW note 201.48). *)
+Definition case_block_kind ci md id :
+  {v & (ind_var ci.(ci_ind) md id = Some v) × (id.(ind_relevance) = Relevant)} +
+  (ind_var ci.(ci_ind) md id = None \/ ind_cov ci.(ci_ind) md id = None).
+Proof.
+ refine (match ind_var ci.(ci_ind) md id as o return ind_var ci.(ci_ind) md id = o -> _ with
+   | Some v => fun var => _ | None => fun var => inr (or_introl var) end eq_refl).
+ refine (match id.(ind_relevance) as r return id.(ind_relevance) = r -> _ with
+   | Relevant => fun relevance => inl (existT _ v (var, relevance))
+   | Irrelevant => fun relevance => _ end eq_refl).
+ refine (inr (or_intror _)). unfold ind_cov, ind_cov_relevant. rewrite relevance, andb_false_r.
+ reflexivity.
+Defined.
+
 Definition try_compare_origin_cases (guards : typed_view_attempt) parent ci p c brs p' c' brs' md id
     (shape : parent.(origin_request).(problem_left) = tCase ci p c brs)
     (right_shape : parent.(origin_request).(problem_right) = tCase ci p' c' brs')
     (declared : declared_inductive Σ ci.(ci_ind) md id)
-    (novar : ind_var ci.(ci_ind) md id = None)
+    (novar : ind_var ci.(ci_ind) md id = None \/ ind_cov ci.(ci_ind) md id = None)
     (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
     (relevances : relevance_of_sort p.(psort) = relevance_of_sort p'.(psort))
     (lengths : #|brs'| = #|brs|)
@@ -16497,6 +16541,7 @@ Definition try_compare_origin_cases_var (guards : typed_view_attempt) parent ci 
     (right_shape : parent.(origin_request).(problem_right) = tCase ci p' c' brs')
     (declared : declared_inductive Σ ci.(ci_ind) md id)
     (var : ind_var ci.(ci_ind) md id = Some v)
+    (relevant_block : id.(ind_relevance) = Relevant)
     (relevances : relevance_of_sort p.(psort) = relevance_of_sort p'.(psort))
     (lengths : #|brs'| = #|brs|)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
@@ -16539,7 +16584,7 @@ Proof.
  2: { refine (Some (inr (error, _))). intro agreement. rewrite shape, right_shape in agreement.
       exact (no (PCUICSafeConversionCaseCov.case_nodes_chain_of_scrutinees wfΣ (case_scrutinee wfΣ declared hu)
         (case_scrutinee_of_agreement eq_refl (case_scrutinee wfΣ declared ht) agreement))). }
- pose proof (cov := PCUICCovariantPushCore.ind_var_cov _ _ _ _ var).
+ pose proof (cov := PCUICCovariantPushCore.ind_var_cov _ _ _ _ var relevant_block).
  pose (qS := {| problem_context := Γ; problem_left := c; problem_right := c';
    problem_type := tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices));
    problem_sort := subst_instance_sort p.(puinst) id.(ind_sort);
@@ -16654,10 +16699,11 @@ Proof.
  destruct (Sort.is_sprop parent.(origin_request).(problem_sort)) eqn:nonproof; [exact None|].
  pose (sorts_proof := eqb_eq _ _ sorts).
  pose (lengths_proof := eqb_eq _ _ lengths).
- (* a block with an [ind_var] variance is compared by the node walk
-    (TO_REVIEW note 201.3); the instances are then compared under the mask
-    by the walk itself *)
- destruct (ind_var ci.(ci_ind) md id) as [variance|] eqn:novar.
+ (* a relevant block with an [ind_var] variance is compared by the node
+    walk (TO_REVIEW note 201.3); the instances are then compared under the
+    mask by the walk itself. An irrelevant block has no [ind_cov] variance
+    (note 201.48) and is compared entry by entry below. *)
+ destruct (case_block_kind ci md id) as [[variance [novar relevant]]|novar].
  {
    destruct parent.(origin_request).(problem_kind) eqn:kind.
    - destruct (decide_positive_type_typed_using guards parent.(origin_request).(problem_type_sorted)) as [positive|]; [|exact None].
@@ -16668,7 +16714,7 @@ Proof.
      destruct (guarded_neutral_head_typed_using guards _ ht) as [neutralL|]; [|exact None].
      destruct (guarded_neutral_head_typed_using guards _ own) as [neutralOwn|]; [|exact None].
      pose (neutralCommon := origin_neutral_common parent nonproof own_positive ltac:(now rewrite right_canonical)).
-     destruct (try_compare_origin_cases_var guards parent ci p c brs p' c' brs' md id variance shape right_canonical declared novar
+     destruct (try_compare_origin_cases_var guards parent ci p c brs p' c' brs' md id variance shape right_canonical declared novar relevant
        sorts_proof lengths_proof nonproof (fun _ => positive) (fun _ => own_positive)
        neutralL neutralOwn supported later) as [[yes|[error no]]|]; [| |exact None].
      + exact (Some (RetainedDecision (ConvSuccess yes))).
@@ -16681,7 +16727,7 @@ Proof.
      pose proof (proj1 (origin_supported_neutrals parent kind supported)) as neutralL.
      pose proof (proj2 (origin_supported_neutrals parent kind supported)) as neutralOwn.
      rewrite shape in neutralL. rewrite right_canonical in neutralOwn.
-     destruct (try_compare_origin_cases_var guards parent ci p c brs p' c' brs' md id variance shape right_canonical declared novar
+     destruct (try_compare_origin_cases_var guards parent ci p c brs p' c' brs' md id variance shape right_canonical declared novar relevant
        sorts_proof lengths_proof nonproof
        (fun v => False_rect _ (impossible v)) (fun v => False_rect _ (impossible v))
        neutralL neutralOwn supported later) as [[yes|[error no]]|]; [| |exact None].

@@ -65,7 +65,7 @@ Lemma try_compare_origin_cases_total (guards : typed_view_attempt (Σ := Σ)) (p
     (shape : parent.(origin_request).(problem_left) = tCase ci p c brs)
     (right_shape : parent.(origin_request).(problem_right) = tCase ci p' c' brs')
     (declared : declared_inductive Σ ci.(ci_ind) md id)
-    (novar : ind_var ci.(ci_ind) md id = None)
+    (novar : ind_var ci.(ci_ind) md id = None \/ ind_cov ci.(ci_ind) md id = None)
     (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
     (relevances : relevance_of_sort p.(psort) = relevance_of_sort p'.(psort))
     (lengths : #|brs'| = #|brs|)
@@ -141,6 +141,7 @@ Lemma try_compare_origin_cases_var_total (guards : typed_view_attempt (Σ := Σ)
     (right_shape : parent.(origin_request).(problem_right) = tCase ci p' c' brs')
     (declared : declared_inductive Σ ci.(ci_ind) md id)
     (var : ind_var ci.(ci_ind) md id = Some v)
+    (relevant : id.(ind_relevance) = Relevant)
     (relevances : relevance_of_sort p.(psort) = relevance_of_sort p'.(psort))
     (lengths : #|brs'| = #|brs|)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
@@ -159,7 +160,7 @@ Lemma try_compare_origin_cases_var_total (guards : typed_view_attempt (Σ := Σ)
     (nodes_total : try_origin_case_nodes wfΣ hInj hHeads hNorm hComparison hUp guards parent ci p c brs p' c' brs' md id v
       shape right_shape declared var nonproof positive own_positive neutralL neutralOwn supported later <> None) :
  try_compare_origin_cases_var wfΣ hInj hHeads hNorm hComparison hUp guards parent ci p c brs p' c' brs' md id v
-  shape right_shape declared var relevances lengths nonproof positive own_positive neutralL neutralOwn supported later <> None.
+  shape right_shape declared var relevant relevances lengths nonproof positive own_positive neutralL neutralOwn supported later <> None.
 Proof.
  apply option_success_sound.
  cbv delta [try_compare_origin_cases_var]. retain_case_lets.

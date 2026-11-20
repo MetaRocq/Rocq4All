@@ -87,12 +87,13 @@ Fixpoint template_variance_leq (universes : template_universe_comparison)
   end.
 
 (** Read at the covariant mask (note 201.35): a coercion [tUpI] exists at
-    every covariant movable block, movable or not. *)
+    every covariant movable block of relevant sort; elsewhere the instances
+    are compared at the movable mask (note 201.48, item 5). *)
 Definition template_masked_leq (universes : template_universe_comparison)
     (ind : inductive) (u u' : Instance.t) : option bool :=
   match universes.(template_cov_mask) ind with
   | Some v => template_variance_leq universes v u u'
-  | None => universes.(template_instance_compare) u u'
+  | None => template_masked_compare universes ind u u'
   end.
 
 (** The instance test at a constructor head (notes 201.34 and 201.35): at a
@@ -283,22 +284,24 @@ Proof.
 Qed.
 
 (** The masked equality implies the relaxed iota test, as soon as the
-    movable mask of the block is also its covariant mask ([ind_var_cov]). *)
+    covariant mask of the block, when there is one, is its movable mask
+    ([ind_var_cov_at]; note 201.48, item 5). *)
 Lemma template_prepared_masked_leq_of_compare prepared retro summary ind u u' :
-  (forall v, PCUICToTemplateMovable.mask_lookup summary.(summary_masks) ind = Some v ->
-    PCUICToTemplateMovable.mask_lookup summary.(summary_cov_masks) ind = Some v) ->
+  (forall v w, PCUICToTemplateMovable.mask_lookup summary.(summary_masks) ind = Some v ->
+    PCUICToTemplateMovable.mask_lookup summary.(summary_cov_masks) ind = Some w -> w = v) ->
   template_masked_compare (template_prepared_universes prepared retro summary) ind u u' = Some true ->
   template_masked_leq (template_prepared_universes prepared retro summary) ind u u' = Some true.
 Proof.
-  intro sub. unfold template_masked_compare, template_masked_leq.
-  change (template_instance_mask (template_prepared_universes prepared retro summary) ind)
-    with (PCUICToTemplateMovable.mask_lookup summary.(summary_masks) ind).
+  intro sub. unfold template_masked_leq.
   change (template_cov_mask (template_prepared_universes prepared retro summary) ind)
     with (PCUICToTemplateMovable.mask_lookup summary.(summary_cov_masks) ind).
+  destruct (PCUICToTemplateMovable.mask_lookup summary.(summary_cov_masks) ind) as [w|] eqn:F; [|exact id].
+  unfold template_masked_compare.
+  change (template_instance_mask (template_prepared_universes prepared retro summary) ind)
+    with (PCUICToTemplateMovable.mask_lookup summary.(summary_masks) ind).
   destruct (PCUICToTemplateMovable.mask_lookup summary.(summary_masks) ind) as [v|] eqn:E.
-  - rewrite (sub _ eq_refl). apply template_prepared_variance_leq_of_compare.
-  - destruct (PCUICToTemplateMovable.mask_lookup summary.(summary_cov_masks) ind);
-      [apply template_prepared_variance_leq_of_eq|exact id].
+  - rewrite (sub _ _ eq_refl eq_refl). apply template_prepared_variance_leq_of_compare.
+  - apply template_prepared_variance_leq_of_eq.
 Qed.
 
 (** Constraint-only universes register no primitive types. *)

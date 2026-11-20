@@ -1413,7 +1413,7 @@ Proof.
  eapply boolean_check_progress; [rewrite lengths; apply eqb_refl|intro branchLengths].
  eapply boolean_false_check_progress; [exact nonproof|intro relevant].
  cbn beta iota zeta.
- apply option_cases_progress; [intros variance var|intro novar]; cbn beta iota zeta.
+ destruct (case_block_kind ci md id) as [[variance [var relevant_block]]|novar]; cbn beta iota zeta.
  - match goal with |- context [match ?x with _ => _ end] =>
      let h := head_of x in constr_eq h (@try_compare_origin_cases_var);
      destruct x as [[yes|[error no]]|] eqn:computed end; try discriminate.
