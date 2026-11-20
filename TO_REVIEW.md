@@ -27673,3 +27673,101 @@ Proposed: (iii). It is the smallest change: it touches only the
 `pinvert` clause of the RULED relation, it agrees with what the pushes
 produce, and it leaves (a) to handle the constructor parameters, which
 is the only part of 201.53's counterexample that (iii) does not cover.
+
+#### 201.55 Step 0 of the ruling on 201.54 (option iii): the `dn_upI_case` push does not keep `pinvert` equal up to levels and erased `tUp`, because the match's own indices are only convertible with the coercion's (open)
+
+Paper check, no Rocq edited. The working tree still carries only the hUp
+threading of [P92] (`TemplateConversionSplitTotality.v`,
+`UntypedConversionSoundness.v`). Result: the refined relation of option
+(iii) is not preserved by the push it is meant to describe, so the head
+clause of 201.38/201.52 is false for it on translated inputs. This note
+stops at item 2.
+
+1. The refined relation (as ruled; not edited).
+   Old text (`template_cov_predicate_block`, PartialProofs 1619): at
+   `template_cov_case_block ind = true`, `masked_leq p'.puinst p.puinst`,
+   `#|p.pparams| = #|p'.pparams|`,
+   `template_cov_inverted (fun _ _ => True) p.pinvert p'.pinvert`, same
+   `pcontext`, `R p.preturn p'.preturn`.
+   New text (iii): the same, with the `pinvert` premise replaced by
+   `template_cov_inverted cov_level_eq p.pinvert p'.pinvert`, where
+   `cov_level_eq x y` is equality after erasing sort levels and `tUp`
+   nodes (the `cov_masked_eq` erasure extended to levels).
+   `pparams`: decided free (only the length), as now, since 201.54 item
+   1(b) builds the predicate and branch contexts and the scrutinee node
+   from the scrutinee's inferred type, so no step reads `pparams` at a
+   relevant cov match. Item 2 shows that "equal up to levels" would fail
+   for `pparams` for the same reason as for `pinvert`.
+
+2. The pushes.
+ - `dn_upI_construct`: the result's parameters are `ind_up_pars .. args`
+   (free in the relation, unchanged), the fields are `cov_coerce`
+   wrappings (`tUp`/`tUpI`), erased by `trans`. No match predicate is
+   created. Related, as before.
+ - `dn_upI_upI`, `dn_upI_refl`: only remove or merge `tUpI` nodes, which
+   `trans` erases; no predicate changes. Related, as before.
+ - `dn_upI_case` (PCUICDeepNormal 947): FAILS. The result's predicate is
+   `case_down_predicate ci mdecl u u' args p`, whose `pindices` is
+   `skipn npars args`, the indices stored on the COERCION. The Template
+   side is `trans` of the source, whose `pinvert` is `map trans
+   p.(pindices)`, the indices stored on the MATCH. `type_Case` asks the
+   scrutinee to have type `tInd ci p.puinst (p.pparams ++ p.pindices)`,
+   reached by `type_Conv` from the coercion's type `tInd i u'
+   (ind_up_args .. args)`. So the two index lists are only convertible
+   (up to `tUp` at sort positions), not equal up to levels.
+   Concrete instance (the block of 201.54 item 3):
+   - `I@{i} (A : Type@{i}) : nat -> Type@{i}`, constructor
+     `c : A -> I A 0`, cumulative, covariant, relevant, with a mask;
+     `unit`, `nat`, `F b := match b with 0 => nat -> nat | S _ => nat end`.
+   - `Γ = [x : I@{0} unit ((fun z => z) 0)]`.
+   - `t := match tUpI I @{0} @{1} [unit; (fun z => z) 0] x
+            in I _ b return F b with c a => fun n => n end`,
+     with `pindices = [0]` (typed: the coercion has type
+     `I@{1} (tUp unit) ((fun z => z) 0)`, convertible with
+     `I@{1} (pparams) 0`).
+   - PCUIC whnf: one `dn_upI_case` step gives
+     `end := match x in I _ b return F b with ... end` with
+     `pindices = [(fun z => z) 0]`; `end` is stuck on `x`.
+   - Template: `trans t` is the match on `trans x` with
+     `pinvert = Some [0]`; the Template evaluator does not step (no
+     `tUpI` after `trans`), so the answer is `r := trans t`.
+   - Head clause: `template_cov_below r (trans end)` needs
+     `cov_level_eq 0 ((fun z => z) 0)`, which is false. Under the
+     current free relation it holds.
+   So (iii) breaks the proved head progress of PartialProofs on a
+   translated, typed input; no proof of the refined relation exists.
+   The claim of 201.40 ("indices and type parameters change by `tUp`
+   only") holds for the coercion's own arguments, not for the indices
+   the user wrote on the match.
+
+3. Not done (stopped at item 2): the recheck of the counterexamples of
+   201.53, 201.54 item 3, 201.40, 201.45, 201.47, 201.48 (k-tower) and
+   201.32 item 5, and the old/new checker text for 201.54 part (1) and
+   the covariant match step. 201.54 items 1(a)-(c) give that text and
+   are unaffected by this note; the recheck of 201.54 item 6 stands for
+   (a)+(b)+(c).
+
+4. Options (not decided).
+ (A) Typed `pinvert` clause (201.53 (a) restricted to `pinvert`): the
+     Template `pinvert` is `map trans idx'` (or below it) for PCUIC
+     indices `idx'` typed in the source context and convertible with
+     the PCUIC `pindices` at the index telescope of the node. The push
+     supplies the conversion from the `type_Conv` inside `type_Case`.
+     It excludes the junk `[1]` of 201.54 item 3, and the motive the
+     Template `infer` builds is then convertible with the PCUIC one,
+     which is what the split agreements need. It changes the relation
+     only (allowed by this round), but is not (iii); `pparams` stay free
+     and 201.54 (1) stays as decided.
+ (B) Change the reduction rule: `case_down_predicate` keeps the match's
+     own `pindices` at non-sort index positions. At a sort-valued index
+     position the match's index is convertible with `tUp` of the
+     coercion's and no syntactic lowering exists, so this works only if
+     such positions are excluded from cov blocks. Reduction rule change.
+ (C) Witness form (201.53 (b)): the head clause relates `r` to the
+     translation of the term reached WITHOUT pushing `dn_upI_case`.
+     Changes the RULED head clause.
+ (D) (iii) together with 201.54 (d) (indices read from the scrutinee's
+     type in `infer`), which weakens the readers to the root (201.54
+     item 3 (i)).
+ Proposed: (A). It keeps the RULED shapes and the checker, and states
+ exactly what `dn_upI_case` guarantees.
