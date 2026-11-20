@@ -27773,7 +27773,8 @@ stops at item 2.
  Proposed: (A). It keeps the RULED shapes and the checker, and states
  exactly what `dn_upI_case` guarantees.
 
-#### 201.56 Step 0 of the ruling on 201.55 (option A): the typed `pinvert` clause is kept by every push, but the Template checker infers a pushed match at the indices the user wrote, so the split agreements leave the contexts below the translation that the RULED head clause covers (open)
+#### 201.56 Step 0 of the ruling on 201.55 (option A): the typed `pinvert` clause is kept by every push, but the Template checker infers a pushed match at the indices the user wrote, so the split agreements leave the contexts below the translation that the RULED head clause covers (open) (RULED 2026-11-20: option B')
+Ruling (user, 2026-11-20): "go with (B')"
 
 Paper check, no Rocq edited. The working tree still carries only the hUp
 threading of [P92] (`TemplateConversionSplitTotality.v`,
