@@ -26491,3 +26491,89 @@ lemmas (201.3x).
      as in `template_partial_iota`/`_typed_iota`.
    - `global_heads`, `neutral_step` (UntypedConversion):
      `template_masked_compare` becomes `template_ctor_compare` at constructor heads.
+
+### 201.43 Safechecker past the partial proofs: statements changed (decided, to review)
+
+Branch `cumulative-phase2-wip2`, commits `23d6c63a9`, `537924f3d`, `3d9c885d4`,
+`5d56535ae`. Each was checked with `cmpst.py 16f845fa2` (69 compared, 0 diffs):
+no RULED or root statement changed. No new assumption beyond `UpInjectivity`.
+
+1. Evidence measure. `template_partial_evidence_lt` (PartialProofs, note 201.42)
+   measures a forest by `template_forest_size`, where a head task counts its
+   `hsize`. The bounds of the split lemmas are restated to the same measure.
+   Old text in each: `... <= comparison_forest_size evidence.1` (or `<`).
+   New text: `... <= template_forest_size evidence.1` (or `<`).
+   - SplitNeutrals: `template_split_certified_neutral_reader`,
+     `template_split_certified_spine_reader`, the section variables
+     `earlier_values` (four sections), `template_split_retained_stopped_head`,
+     `template_split_retained_argument_agreement`,
+     `template_split_prefix_argument_agreement`,
+     `template_split_declared_prefix_agreement`,
+     `template_split_declared_arguments_from_shared_order`,
+     `template_split_spine_arguments_agreement`,
+     `template_split_spine_application_agreement`.
+   - SplitMovable: all 10 occurrences (among them
+     `template_split_sort_values_agreement`, `template_split_sort_entry_agreement`,
+     the section variable `bounded`).
+   - SplitTypes: all 40 occurrences.
+   - SplitValues (uncommitted, does not compile yet): all 49 occurrences.
+   Since `template_forest_size <= comparison_forest_size`
+   (`template_forest_size_le`) every new hypothesis is implied by the old one
+   on the callers' side, and the two sizes agree on represented forests
+   (`template_simulation_forest_size`).
+
+2. `UpInjectivity Σ` threaded (new hypothesis `hUp` after `hComparison`):
+   SplitNeutrals `template_split_type_agreement_decide`,
+   `template_split_type_heads_agreement`; SplitTypes
+   `template_split_value_neutral_frame`, `template_split_neutral_type_view`,
+   `template_split_neutral_type_view_total`, `template_split_stopped_types_covered`,
+   `template_split_mixed_type_view`, `template_split_guarded_neutral_total`,
+   `template_split_mixed_type_view_total`, `template_split_stopped_type_shape`,
+   `template_split_constructor_frame_agreement`,
+   `template_split_record_frame_agreement`; CumulSound: the section context, so
+   `template_cumul_sound` and every lemma of the section. The uses are
+   `chain_conversion_at_sort`, `erasure_normal_determinism`,
+   `computational_type_el_chain`, `upI_not_type`, the Verdicts coherence lemmas,
+   which already took it. The roots already carry `UpInjectivity`.
+
+3. `strip_lifts` (SplitNeutrals) reads through `tUpI` too:
+   new clause `| tUpI _ _ _ _ t => strip_lifts t`, with new lemmas
+   `join_upI_congruence`, `join_upI_right`, `join_upI_left` (by
+   `inversion_tUpI` and `conv_UpI` at reflexive instances and arguments).
+
+4. CumulSound. `arity_unlifted t` was `match strip_up t with tUpA _ _ _ => False
+   | _ => True end`; new: `... tUpA _ _ _ | tUpI _ _ _ _ _ => False ...`.
+   `not_up_arity_unlifted` was `forall t, not_up t -> arity_unlifted t`
+   (false for `tUpI`); new: `forall Γ t s, typing Σ Γ t (tSort s) -> not_up t ->
+   arity_unlifted t`, inside the section, by `upI_not_type` (a `tUpI` is typed
+   at an inductive, never at a sort). `trans_strip_up_sort` is used only under
+   it. Consumers to adapt in SplitInferred (not done):
+   `template_join_heads_other` (158), `template_cumul_heads_other` (306),
+   `template_cumul_heads_other_r` (458): each gains the sort typing of its head,
+   which all call sites (256, 437, 501, 503) have in scope.
+
+5. SplitTypes `template_split_constructor_node_agreement` gains
+   `(instances : cmp_universe_instance (compare_universe Σ Conv) inst inst')`.
+   Reason: the Template constructor test is now `template_ctor_compare`
+   (commit `20004ce40`), which accepts at any covariant block, so equality of
+   instances can no longer be read off an accepted test via
+   `template_masked_none` (`ind_var = None` does not give `ind_cov = None`).
+   The only caller derives `instances` from the typings
+   (`constructor_instance_at_family`), as it already did in its other branch.
+
+### 201.44 The split case step still compares instances at a masked block (open)
+
+SplitValues `template_split_case_instances_of_agreement` concludes
+`cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst)` from
+`declarative_neutral_agree` of two matches. Since `dcd2c4ece` this is false at
+a covariant block: `chain_predicate` gives only `case_instance_cmp`, the
+variance comparison. Counterexample (201.32 item 5): `M_1`, `M_2` matches at
+`I@{0}` and `I@{1}` over the same scrutinee agree by `conv_upI_case`, while the
+split checker's `case_step` (`TemplateConversionTwoContexts.v:145`, and
+`template_split_case_operation`, SplitValues 55) tests `puinst` first and
+answers false, so `template_split_certified_cases_agreement` cannot be proved.
+This is the checker change decided in 201.33 item 1 (skip `puinst`, parameters
+and indices at a masked block, compare scrutinees with `typed`, returns and
+branches in their own contexts), not yet implemented in TwoContexts,
+SplitValues, or UntypedConversion. No ruling needed beyond 201.33; it is open
+only as unfinished work.
