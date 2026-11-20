@@ -5121,11 +5121,11 @@ Lemma template_trans_case_down_return ci md u u' a P :
 Proof.
   unfold case_down_predicate; cbn [preturn pcontext].
   destruct #|pcontext P| as [|m]; [reflexivity|].
-  rewrite trans_subst. cbn [map].
+  rewrite TemplateConversionFoundations.TemplateConversionTranslation.trans_subst. cbn [map].
   change (trans (tUpI ci.(ci_ind) u u' (map (lift0 (S m)) (firstn (ind_npars md) a) ++ List.rev (map tRel (seq 1 m))) (tRel 0)))
     with (trans (tRel 0)).
   change [trans (tRel 0)] with (map trans (map tRel (seq 0 1))).
-  rewrite <- trans_subst. f_equal. exact (PCUICErasureSimulation.subst_rels_lift_id _ 1 0).
+  rewrite <- TemplateConversionFoundations.TemplateConversionTranslation.trans_subst. f_equal. exact (PCUICErasureSimulation.subst_rels_lift_id _ 1 0).
 Qed.
 
 Lemma template_trans_case_down_branches ci md id u u' a B :
@@ -5136,10 +5136,122 @@ Proof.
   induction B as [|br B IH]; intros [|cd ctors] hl; cbn in hl; try lia; cbn; auto.
   f_equal; [|apply IH; lia].
   unfold template_erased_branch, case_down_branch; cbn [bcontext bbody]. f_equal.
-  rewrite trans_subst map_rev template_trans_ctor_up_fields map_rev rev_involutive.
-  rewrite <- trans_subst. f_equal.
+  rewrite TemplateConversionFoundations.TemplateConversionTranslation.trans_subst map_rev template_trans_ctor_up_fields map_rev rev_involutive.
+  rewrite <- TemplateConversionFoundations.TemplateConversionTranslation.trans_subst. f_equal.
   pose proof (PCUICErasureSimulation.subst_rels_lift_id (bbody br) #|bcontext br| 0) as e.
   rewrite Nat.add_0_r in e. exact e.
+Qed.
+
+(** Stripping the coercions at the matched block off a scrutinee. *)
+Fixpoint template_strip_upI (i : inductive) (t : term) : term :=
+  match t with
+  | tUpI j u u' a b => if eqb i j then template_strip_upI i b else t
+  | _ => t
+  end.
+
+Lemma template_strip_trans i t : trans (template_strip_upI i t) = trans t.
+Proof.
+  induction t; cbn [template_strip_upI]; try reflexivity.
+  destruct (eqb i ind); [|reflexivity]. etransitivity; [eassumption|reflexivity].
+Qed.
+
+Lemma template_strip_not_at i t : upI_at i t = false -> template_strip_upI i t = t.
+Proof. destruct t; cbn; try reflexivity. intro e. now rewrite e. Qed.
+
+(** How the pushes move the predicate and branches of a match, as seen by
+    an input below. *)
+Definition template_case_moved ci P P' B B' : Prop :=
+  (forall pw, template_cov_predicate declarations universes below ci.(ci_ind) pw (template_erased_predicate P) ->
+     template_cov_predicate declarations universes below ci.(ci_ind) pw (template_erased_predicate P')) /\
+  map template_erased_branch B' = map template_erased_branch B.
+
+Lemma template_case_moved_refl ci P B : template_case_moved ci P P B B.
+Proof. split; [now intros|reflexivity]. Qed.
+
+Lemma template_case_moved_trans ci P1 P2 P3 B1 B2 B3 :
+  template_case_moved ci P1 P2 B1 B2 -> template_case_moved ci P2 P3 B2 B3 -> template_case_moved ci P1 P3 B1 B3.
+Proof. intros [f e] [g e']. split; [auto|congruence]. Qed.
+
+Lemma template_cov_predicate_puinst ind pw P :
+  template_cov_predicate declarations universes below ind pw (template_erased_predicate P) ->
+  template_masked_leq universes ind P.(puinst) pw.(Ast.puinst) = Some true.
+Proof.
+  intro hp. inversion hp as [? ? _ upper _ _ _ _|? ? _ same _ _ _ _]; subst; [exact upper|].
+  cbn in same. rewrite same. apply template_universes_masked_refl.
+Qed.
+
+Lemma template_case_push_moved Γ ci P u u' a b B A md id :
+  declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
+  typing Σ Γ (tCase ci P (tUpI ci.(ci_ind) u u' a b) B) A ->
+  template_case_moved ci P (case_down_predicate ci md u u' a P) B (case_down_branches ci md id u u' a B).
+Proof.
+  intros hd relevant typed.
+  destruct (template_case_push_data Γ ci P u u' a b B A md id hd relevant typed)
+    as (cv & hcov & _ & _ & hcmp & hiota & hpars & hnp & hlen & hbr).
+  destruct (template_declared_inductive wfΣ translated hd)
+    as [rawmd [rawid [[block metadata] lookup]]].
+  assert (cblock : template_cov_case_block declarations universes ci.(ci_ind) = true).
+  { unfold template_cov_case_block. rewrite lookup (template_translated_relevance _ _ _ _ _ _ metadata) relevant.
+    unfold template_cov_block.
+    change (template_cov_mask universes ci.(ci_ind)) with
+      (PCUICToTemplateMovable.mask_lookup (pcuic_cov_masks_of Σ.1.(PCUICEnvironment.declarations)) ci.(ci_ind)).
+    rewrite (TemplateInstanceMasks.pcuic_cov_masks_lookup Σ wfΣ _ _ _ hd) hcov. reflexivity. }
+  split; [|exact (template_trans_case_down_branches _ _ _ _ _ _ _ hbr)].
+  intros pw hp.
+  inversion hp as [pw0 pt0 cb upper count inv ctx ret|pw0 pt0 plain _ _ _ _ _]; subst; [|congruence].
+  apply template_cov_predicate_block; [exact cblock| | | | |].
+  - cbn [template_erased_predicate case_down_predicate Ast.puinst puinst] in *.
+    refine (template_universes_masked_trans _ _ _ _ (template_universes_masked_of_cov _ _ _ _ _ _ hd hcov hcmp) _).
+    exact (template_universes_masked_trans _ _ _ _ (template_universes_masked_of_iota _ _ _ _ _ hd hiota) upper).
+  - cbn [template_erased_predicate case_down_predicate Ast.pparams pparams] in *.
+    rewrite count length_map length_map length_firstn. lia.
+  - cbn [template_erased_predicate case_down_predicate Ast.pinvert] in *.
+    assert (ft : forall (xs ys : list Ast.term), #|xs| = #|ys| -> Forall2 (fun _ _ => True) xs ys).
+    { clear. induction xs as [|x xs IH]; intros [|y ys]; cbn; intros e; try lia; constructor; auto. }
+    inversion inv as [xs ys f e1 e2|]. constructor. apply ft.
+    rewrite (Forall2_length f) length_map length_map length_skipn hlen length_app hpars. lia.
+  - exact ctx.
+  - cbn [template_erased_predicate Ast.preturn] in *. rewrite template_trans_case_down_return. exact ret.
+Qed.
+
+Lemma template_red_concat j (r1 : C.certified_derivation Σ j) :
+  forall Γ t u v, j = C.nj_red Γ t u -> C.whred Σ Γ u v -> C.whred Σ Γ t v.
+Proof.
+  induction r1; intros ΓX tX uX vX ej r2; try discriminate ej; noconf ej.
+  - exact r2.
+  - match goal with s : C.certified_derivation Σ (C.nj_step _ _ _),
+      IH : context [C.nj_red _ _ _ = C.nj_red _ _ _ -> _] |- _ =>
+      exact (C.dn_red_step Σ _ _ _ _ s (IH _ _ _ _ eq_refl r2)) end.
+Qed.
+
+Lemma template_red_first Γ c e (r : C.whred Σ Γ c e) :
+  0 < template_red_length r -> ∑ c1, C.whred1 Σ Γ c c1 × C.whred Σ Γ c1 e.
+Proof.
+  intro h. depelim r.
+  - unfold template_red_length in h. cbn in h. lia.
+  - eexists; split; eassumption.
+Qed.
+
+(** Pushing every coercion at the matched block out of a scrutinee. *)
+Lemma template_case_push_all Γ ci md id (hd : declared_inductive Σ ci.(ci_ind) md id)
+  (relevant : id.(ind_relevance) = Relevant) w
+  (ready : forall P x B, template_wrap_ready (Σ := Σ) w (tCase ci P x B)) x :
+  forall P B A, typing Σ Γ (tCase ci P x B) A ->
+  ∑ P' B', C.whred Σ Γ (template_wrap w (tCase ci P x B))
+      (template_wrap w (tCase ci P' (template_strip_upI ci.(ci_ind) x) B')) ×
+    template_case_moved ci P P' B B' × typing Σ Γ (tCase ci P' (template_strip_upI ci.(ci_ind) x) B') A.
+Proof.
+  induction x; intros P B A typed;
+    try (exists P, B; split; [exact (C.dn_red_refl Σ Γ _)|split; [apply template_case_moved_refl|exact typed]]).
+  cbn [template_strip_upI]. destruct (eqb ci.(ci_ind) ind) eqn:e.
+  2:{ exists P, B. split; [exact (C.dn_red_refl Σ Γ _)|split; [apply template_case_moved_refl|exact typed]]. }
+  apply eqb_eq in e. subst ind.
+  destruct (template_case_push_data Γ ci P _ _ _ x B A md id hd relevant typed)
+    as (cv & _ & step & typed' & _).
+  pose proof (moved := template_case_push_moved Γ ci P _ _ _ x B A md id hd relevant typed).
+  destruct (IHx _ _ _ typed') as (P' & B' & red & moved' & typed'').
+  exists P', B'. split; [exact (C.dn_red_step Σ Γ _ _ _ (template_wrap_step Γ w _ _ (ready _ _ _) step) red)|].
+  split; [exact (template_case_moved_trans _ _ _ _ _ _ _ moved moved')|exact typed''].
 Qed.
 
 Lemma template_cov_below_upI_case Γ ci P u u' a b B A md id :
@@ -5182,37 +5294,213 @@ Proof.
   - exact ctx.
   - cbn [template_erased_predicate Ast.preturn] in *. rewrite template_trans_case_down_return. exact ret.
 Qed.
-Theorem template_partial_reducing_case Γ ci p c brs T md id
-  (declared : declared_inductive Σ ci.(ci_ind) md id)
-  (relevant : id.(ind_relevance) = Relevant) (typed_child : typing Σ Γ c T)
-  (parent : template_head_task (Σ := Σ) Γ (tCase ci p c brs))
-  (inner : template_head_task (Σ := Σ) Γ c)
-  (inner_smaller : template_task_lt (task_head Γ c inner) (task_head Γ _ parent))
-  (reduces : 0 < template_red_length inner.(head_task_red))
-  (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_head_call_progress child) :
-  template_partial_head_call_progress (task_head Γ _ parent).
+
+(** A match of a constructor application runs the same branch hat any
+    instance of the constructor that passes the masked test (note 201.30). *)
+Lemma template_case_ctor_instance_prefix Γ' ci pw k ur u0 xs bw md id :
+  template_inductive declarations ci.(ci_ind) = Some (md,id) -> id.(Ast.Env.ind_relevance) = Relevant ->
+  template_masked_leq universes ci.(ci_ind) ur pw.(Ast.puinst) = Some true ->
+  template_masked_leq universes ci.(ci_ind) u0 pw.(Ast.puinst) = Some true ->
+  template_generic_prefix declarations universes Γ'
+    (Ast.tCase ci pw (Ast.mkApps (Ast.tConstruct ci.(ci_ind) k ur) xs) bw)
+    (Ast.tCase ci pw (Ast.mkApps (Ast.tConstruct ci.(ci_ind) k u0) xs) bw).
 Proof.
-  destruct (template_map_invariant_head_reduction _ inner.(head_task_red)
-    (fun c => typing Σ Γ c T) (fun c => tCase ci p c brs) typed_child
-    (fun x y typed step => template_head_step_preserves_typing wfΣ hInj hNorm hComparison hUp typed step)
-    (fun x y typed step => C.dn_step_case Σ Γ ci p x y brs T md id declared relevant typed step))
-    as [prefix same_length].
-  eapply (template_partial_head_context_progress Γ c T (fun c => tCase ci p c brs)
-    typed_child parent inner inner_smaller prefix).
-  - now rw same_length.
-  - intro equal.
-    destruct (template_declared_inductive wfΣ translated declared)
-      as [rawmd [rawid [[block body] lookup]]].
-    assert (raw_relevant : rawid.(Ast.Env.ind_relevance) = Relevant).
-    { now rw (template_translated_relevance _ _ _ _ _ _ body). }
-    exact (template_generic_head_equal_case declarations universes (trans_local Γ)
-      ci (template_erased_predicate p) (trans c) (trans inner.(head_task_end))
-      (map template_erased_branch brs) rawmd rawid lookup raw_relevant equal).
-  - intros X typed scrutinee_relevant.
-    exact (template_case_scrutinee_relevant wfΣ hInj hNorm declared relevant typed typed_child).
-  - exact earlier.
+  intros declared relevant l1 l2 result execution.
+  template_local_unfold execution.
+  apply (template_local_returns_graph (request_whnf Γ' (Ast.tCase ci pw (Ast.mkApps (Ast.tConstruct ci.(ci_ind) k ur) xs) bw)) eq_refl).
+  change (template_local_exec (TemplatePartial.p_case_step declarations universes TemplatePartial.call_whnf
+    TemplatePartial.sort_of TemplatePartial.compare Γ' ci pw (Ast.mkApps (Ast.tConstruct ci.(ci_ind) k ur) xs) bw) result).
+  change (template_local_exec (TemplatePartial.p_case_step declarations universes TemplatePartial.call_whnf
+    TemplatePartial.sort_of TemplatePartial.compare Γ' ci pw (Ast.mkApps (Ast.tConstruct ci.(ci_ind) k u0) xs) bw) result) in execution.
+  unfold TemplatePartial.p_case_step in execution |- *.
+  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution |- *.
+  rewrite declared relevant in execution |- *.
+  pose proof (w0 := template_generic_whnf_atomic_spine declarations universes Γ' (Ast.tConstruct ci.(ci_ind) k u0) xs I).
+  destruct (template_generic_bind_inv declarations universes _ _ _ execution) as [[failed ->]|[value [first last]]].
+  - exfalso. pose proof (template_local_functional _ _ _ w0 (template_generic_head_inv declarations universes _ _ _ failed)). discriminate.
+  - pose proof (template_local_functional _ _ _ w0 (template_generic_head_inv declarations universes _ _ _ first)) as e.
+    injection e as <-.
+    eapply template_generic_bind;
+      [apply template_generic_head, (template_generic_whnf_atomic_spine declarations universes Γ' (Ast.tConstruct ci.(ci_ind) k ur) xs I)|].
+    destruct xs as [|x xs]; cbn [Ast.mkApps AstUtils.decompose_app] in last |- *;
+      rewrite eqb_refl l1 in |- *; rewrite eqb_refl l2 in last; exact last.
 Qed.
 
+Lemma template_stuck_not_at i t : upI_stuck_body t = true -> upI_at i t = false.
+Proof. destruct t; cbn; congruence. Qed.
+
+(** The instance a coercion at the matched block targets, against the
+    predicate instance of an input below. *)
+Definition template_case_target ci (pw : Ast.predicate Ast.term) c : Prop :=
+  forall u u' a b, c = tUpI ci.(ci_ind) u u' a b ->
+  template_masked_leq universes ci.(ci_ind) u' pw.(Ast.puinst) = Some true.
+
+(** A scrutinee [x] reached by the pushed match, against the endpoint [e]
+    of the scrutinee: a result below [e] gives one below [x] that the
+    Template match runs no later. *)
+Definition template_case_reached Γ ci (pw : Ast.predicate Ast.term) e x : Prop :=
+  forall bw rc, below rc (trans e) -> exists rc', below rc' (trans x) /\
+    template_generic_prefix declarations universes (trans_local Γ)
+      (Ast.tCase ci pw rc bw) (Ast.tCase ci pw rc' bw).
+
+Lemma template_case_reached_upI_construct Γ ci pw k u u' a u0 cargs T md id cd cv :
+  typing Σ Γ (tUpI ci.(ci_ind) u u' a (tConstruct ci.(ci_ind) k u0 cargs)) T ->
+  declared_constructor Σ (ci.(ci_ind), k) md id cd -> ind_cov ci.(ci_ind) md id = Some cv ->
+  md.(ind_npars) <= #|cargs| -> md.(ind_npars) <= #|a| -> id.(ind_relevance) = Relevant ->
+  template_masked_leq universes ci.(ci_ind) u' pw.(Ast.puinst) = Some true ->
+  template_case_reached Γ ci pw (tConstruct ci.(ci_ind) k u'
+    (ind_up_pars md id u u' (firstn md.(ind_npars) a)
+     ++ ctor_up_fields ci.(ci_ind) md cd u u' (firstn md.(ind_npars) a) (skipn md.(ind_npars) cargs)))
+    (tConstruct ci.(ci_ind) k u0 cargs).
+Proof.
+  intros ty hdc hcv hn ha relevant upper bw rc rel.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI ty)
+    as (md0 & id0 & cv0 & s & hd0 & hv0 & _ & _ & hcmp & hb & hargs & _).
+  destruct (PCUICGlobalEnv.declared_inductive_inj
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hdc.p1)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1].
+  subst md0 id0.
+  pose proof (PCUICCertifiedHeadComputation.certified_constructor_instance wfΣ hNorm hInj
+    _ _ _ _ _ _ _ _ _ hdc.p1 hb) as iota.
+  pose proof (template_universes_masked_trans _ _ _ _
+    (template_universes_masked_of_iota _ _ _ _ _ hdc.p1 iota)
+    (template_universes_masked_of_cov _ _ _ _ _ _ hdc.p1 hv0 hcmp)) as leq.
+  assert (block : template_cov_block universes ci.(ci_ind) = true).
+  { unfold template_cov_block.
+    change (template_cov_mask universes ci.(ci_ind)) with
+      (PCUICToTemplateMovable.mask_lookup (pcuic_cov_masks_of Σ.1.(PCUICEnvironment.declarations)) ci.(ci_ind)).
+    rewrite (TemplateInstanceMasks.pcuic_cov_masks_lookup Σ wfΣ _ _ _ hdc.p1) hv0. reflexivity. }
+  destruct (template_declared_inductive wfΣ translated hdc.p1)
+    as [rawmd [rawid [[rblock metadata] lookup]]].
+  assert (raw_relevant : rawid.(Ast.Env.ind_relevance) = Relevant).
+  { now rw (template_translated_relevance _ _ _ _ _ _ metadata). }
+  cbn [trans] in rel |- *.
+  destruct (template_cov_below_construct_spine _ _ _ _ _ rel) as (uw & xs & -> & inst & spine).
+  rewrite block in spine. unfold template_cov_instance in inst. rewrite block in inst.
+  exists (Ast.mkApps (Ast.tConstruct ci.(ci_ind) k u0) xs). split.
+  - apply template_cov_below_mkApps.
+    + constructor. unfold template_cov_instance. rewrite block.
+      apply template_universes_masked_refl.
+    + cbn [template_cov_head]. rewrite block.
+      rewrite (template_cov_npars_declared wfΣ translated hdc.p1) in spine |- *.
+      rewrite map_app template_trans_ctor_up_fields in spine.
+      rewrite <- (firstn_skipn md.(ind_npars) cargs). rewrite map_app.
+      refine (template_cov_fields_params _ _ _ _ _ _ spine _ _).
+      * rewrite length_map. unfold ind_up_pars, ind_up_args.
+        rewrite PCUICCovariantPushCore.up_tel_length length_firstn. lia.
+      * rewrite length_map length_firstn. lia.
+  - exact (template_case_ctor_instance_prefix _ ci pw k uw u0 xs bw rawmd rawid lookup raw_relevant
+      (template_universes_masked_trans _ _ _ _ inst upper)
+      (template_universes_masked_trans _ _ _ _ leq upper)).
+Qed.
+
+(** Following the reduction of a scrutinee with the match pushed down to
+    the stripped scrutinee at every step. *)
+Lemma template_case_follow Γ ci md id w (hd : declared_inductive Σ ci.(ci_ind) md id)
+  (relevant : id.(ind_relevance) = Relevant)
+  (ready : forall P x B, template_wrap_ready (Σ := Σ) w (tCase ci P x B))
+  j (red : C.certified_derivation Σ j) :
+  forall c e, j = C.nj_red Γ c e -> forall T P B A pw, typing Σ Γ c T ->
+  typing Σ Γ (tCase ci P (template_strip_upI ci.(ci_ind) c) B) A ->
+  template_cov_predicate declarations universes below ci.(ci_ind) pw (template_erased_predicate P) ->
+  template_case_target ci pw c ->
+  ∑ P' x B', C.whred Σ Γ (template_wrap w (tCase ci P (template_strip_upI ci.(ci_ind) c) B))
+      (template_wrap w (tCase ci P' x B')) ×
+    (template_cov_predicate declarations universes below ci.(ci_ind) pw (template_erased_predicate P') /\
+     map template_erased_branch B' = map template_erased_branch B /\
+     template_case_reached Γ ci pw e x).
+Proof.
+  induction red; intros cX eX ej TX PX BX AX pw tc tp hp tg; try discriminate ej; noconf ej;
+    match type of tc with typing _ _ ?c _ => rename c into cX end.
+  - exists PX, (template_strip_upI ci.(ci_ind) cX), BX. split; [exact (C.dn_red_refl Σ Γ _)|].
+    split; [exact hp|split; [reflexivity|]].
+    intros bw rc hrc. exists rc. split; [now rewrite template_strip_trans|intros ? h; exact h].
+  - match goal with s : C.certified_derivation Σ (C.nj_step _ _ _) |- _ => rename s into step end.
+    match goal with r : C.certified_derivation Σ (C.nj_red _ _ _) |- _ => rename r into rest end.
+    match goal with IH : context [C.nj_red _ _ _ = C.nj_red _ _ _ -> _] |- _ => rename IH into IHrest end.
+    destruct (upI_at ci.(ci_ind) cX) eqn:hat.
+    2:{ (* a step away from the matched block: the match follows it *)
+      rewrite (template_strip_not_at _ _ hat) in tp |- *.
+      pose proof (s' := C.dn_step_case Σ Γ ci PX cX _ BX TX md id hd relevant hat tc step).
+      pose proof (tu := template_head_step_preserves_typing wfΣ hInj hNorm hComparison hUp tc step).
+      pose proof (tp' := template_head_step_preserves_typing wfΣ hInj hNorm hComparison hUp tp s').
+      destruct (template_case_push_all Γ ci md id hd relevant w ready _ _ _ _ tp')
+        as (P1 & B1 & red1 & [moved_p moved_b] & typed1).
+      assert (tg' : template_case_target ci pw u).
+      { intros vq vq' aq bq ->.
+        destruct (template_case_push_data _ _ _ _ _ _ _ _ _ _ _ hd relevant tp')
+          as (cv & _ & _ & _ & _ & iota & _).
+        exact (template_universes_masked_trans _ _ _ _
+          (template_universes_masked_of_iota _ _ _ _ _ hd iota) (template_cov_predicate_puinst _ _ _ hp)). }
+      destruct (IHrest _ _ eq_refl _ _ _ _ pw tu typed1 (moved_p pw hp) tg') as (P' & x & B' & red2 & hp' & hb' & reached).
+      exists P', x, B'. split.
+      + exact (C.dn_red_step Σ Γ _ _ _ (template_wrap_step Γ w _ _ (ready _ _ _) s')
+          (template_red_concat _ red1 _ _ _ _ eq_refl red2)).
+      + split; [exact hp'|split; [congruence|exact reached]]. }
+    destruct cX; try discriminate hat. cbn [upI_at] in hat. apply eqb_eq in hat. subst ind.
+    assert (es : forall u u' a b, template_strip_upI ci.(ci_ind) (tUpI ci.(ci_ind) u u' a b) =
+      template_strip_upI ci.(ci_ind) b) by (intros; cbn [template_strip_upI]; now rewrite eqb_refl).
+    depelim step. all: try solve [exfalso; spine_absurd].
+    + (* the body steps under the coercion *)
+      pose proof (nb := template_stuck_not_at ci.(ci_ind) _ e).
+      rewrite es (template_strip_not_at _ _ nb) in tp |- *.
+      destruct (PCUICAlphaAdmissible.inversion_tUpI tc) as (md0 & id0 & cv0 & s0 & hd0 & _ & _ & _ & _ & hbody & _).
+      pose proof (s' := C.dn_step_case Σ Γ ci PX cX t' BX _ md id hd relevant nb hbody step).
+      pose proof (tp' := template_head_step_preserves_typing wfΣ hInj hNorm hComparison hUp tp s').
+      destruct (template_case_push_all Γ ci md id hd relevant w ready _ _ _ _ tp')
+        as (P1 & B1 & red1 & [moved_p moved_b] & typed1).
+      assert (tc' : typing Σ Γ (tUpI ci.(ci_ind) u0 u' args t') TX)
+        by (eapply template_upI_body_step_typed; eassumption).
+      rewrite <- (es u0 u' args t') in typed1.
+      destruct (IHrest _ _ eq_refl _ _ _ _ pw tc' typed1 (moved_p pw hp)
+        (fun vq vq' aq bq eq => ltac:(noconf eq; exact (tg _ _ _ _ eq_refl))))
+        as (P' & x & B' & red2 & hp' & hb' & reached).
+      rewrite es in red2.
+      exists P', x, B'. split.
+      * exact (C.dn_red_step Σ Γ _ _ _ (template_wrap_step Γ w _ _ (ready _ _ _) s')
+          (template_red_concat _ red1 _ _ _ _ eq_refl red2)).
+      * split; [exact hp'|split; [congruence|exact reached]].
+    + (* the coercion pushes into a constructor *)
+      match goal with r : C.certified_derivation Σ (C.nj_red _ _ _) |- _ => depelim r end;
+        [|exfalso; match goal with s : C.certified_derivation Σ (C.nj_step _ _ _) |- _ =>
+          exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj (C.dn_whnf_construct Σ Γ _ _ _ _) s) end].
+      match goal with dc : declared_constructor _ _ ?m ?i _ |- _ =>
+        destruct (PCUICGlobalEnv.declared_inductive_inj
+          (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+          (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) dc.p1)) as [em ei]; subst m i end.
+      rewrite es. cbn [template_strip_upI].
+      eexists PX, _, BX. split; [exact (C.dn_red_refl Σ Γ _)|].
+      split; [exact hp|split; [reflexivity|]].
+      eapply template_case_reached_upI_construct; try eassumption. exact (tg _ _ _ _ eq_refl).
+    + (* the coercion is the identity *)
+      rewrite es in tp |- *.
+      destruct (PCUICAlphaAdmissible.inversion_tUpI tc) as (md0 & id0 & cv0 & s0 & hd0 & _ & _ & _ & _ & hbody & _).
+      rename e into hiota; rename d into hdd.
+      exact (IHrest _ _ eq_refl _ _ _ _ pw hbody tp hp (fun vq vq' aq bq eq => ltac:(subst;
+        exact (template_universes_masked_trans _ _ _ _
+          (template_universes_masked_of_iota _ _ _ _ _ hdd (template_upI_instance _ _ _ _ _ _ _ _ _ _ hdd hbody))
+          (template_universes_masked_trans _ _ _ _ (template_universes_masked_of_iota _ _ _ _ _ hdd hiota)
+            (tg _ _ _ _ eq_refl)))))).
+    + (* two coercions merge *)
+      rename e into cov. rename t1 into tc'.
+      rewrite !es in tp |- *.
+      assert (m3 : template_masked_leq universes ci.(ci_ind)
+          (upI_upI_target (ind_var ci.(ci_ind) mdecl idecl) u1 u') u' = Some true).
+      { pose proof (PCUICCovariantPushCore.ind_var_cov ci.(ci_ind) mdecl idecl) as vc.
+        revert vc. generalize (ind_var ci.(ci_ind) mdecl idecl). intros o vc.
+        destruct o as [cv'|]; cbn [upI_upI_target]; [|apply template_universes_masked_refl].
+        pose proof (vc _ eq_refl) as cov'.
+        rewrite cov in cov'. noconf cov'.
+        pose proof (template_upI_cov_length _ _ _ _ _ _ _ _ _ _ d cov tc) as len.
+        exact (template_universes_masked_of_cov _ _ _ _ _ _ d cov (snd (template_cov_join_cmp cv u' u1 len))). }
+      rewrite <- (es u1 (upI_upI_target (ind_var ci.(ci_ind) mdecl idecl) u1 u') cargs0 t) in tp.
+      destruct (IHrest _ _ eq_refl _ _ _ _ pw tc' tp hp
+        (fun vq vq' aq bq eq => ltac:(noconf eq;
+          exact (template_universes_masked_trans _ _ _ _ m3 (tg _ _ _ _ eq_refl)))))
+        as (P' & x & B' & red2 & hp' & hb' & reached).
+      rewrite es in red2.
+      exists P', x, B'. split; [exact red2|split; [exact hp'|split; [exact hb'|exact reached]]].
+Qed.
 (** Frames at an argument of a spine whose head is no covariant constructor. *)
 Lemma template_cov_argument_frame Γ' v pre x suffix x'
   (not_app : forall g ys, v <> Ast.tApp g ys) (head : template_cov_head universes v = None)
@@ -5728,7 +6016,8 @@ Qed.
 
 Theorem template_partial_wrap_reducing_case Γ w ci p c brs T md id
   (declared : declared_inductive Σ ci.(ci_ind) md id)
-  (relevant : id.(ind_relevance) = Relevant) (typed_child : typing Σ Γ c T)
+  (relevant : id.(ind_relevance) = Relevant) (not_at : upI_at ci.(ci_ind) c = false)
+  (typed_child : typing Σ Γ c T)
   (ready : template_wrap_ready (Σ := Σ) w (tCase ci p c brs))
   (parent : template_head_task (Σ := Σ) Γ (template_wrap w (tCase ci p c brs)))
   (inner : template_head_task (Σ := Σ) Γ c)
@@ -5737,28 +6026,67 @@ Theorem template_partial_wrap_reducing_case Γ w ci p c brs T md id
   (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_head_call_progress child) :
   template_partial_head_call_progress (task_head Γ _ parent).
 Proof.
-  destruct (template_map_invariant_head_reduction _ inner.(head_task_red)
-    (fun c => typing Σ Γ c T) (fun c => template_wrap w (tCase ci p c brs)) typed_child
-    (fun x y typed step => template_head_step_preserves_typing wfΣ hInj hNorm hComparison hUp typed step)
-    (fun x y typed step => template_wrap_step Γ w _ _
-      (template_wrap_ready_other w _ (tCase ci p x brs) I ready)
-      (C.dn_step_case Σ Γ ci p x y brs T md id declared relevant typed step)))
-    as [prefix same_length].
-  eapply (template_partial_head_context_progress Γ c T (fun c => template_wrap w (tCase ci p c brs))
-    typed_child parent inner inner_smaller prefix).
-  - now rw same_length.
-  - intro equal. cbv beta. rewrite !template_wrap_trans.
-    destruct (template_declared_inductive wfΣ translated declared)
-      as [rawmd [rawid [[block body] lookup]]].
-    assert (raw_relevant : rawid.(Ast.Env.ind_relevance) = Relevant).
-    { now rw (template_translated_relevance _ _ _ _ _ _ body). }
-    exact (template_generic_head_equal_case declarations universes (trans_local Γ)
-      ci (template_erased_predicate p) (trans c) (trans inner.(head_task_end))
-      (map template_erased_branch brs) rawmd rawid lookup raw_relevant equal).
-  - intros X typed scrutinee_relevant.
-    destruct (template_wrap_typed Γ w _ X typed scrutinee_relevant) as [Y [typed' relevant']].
-    exact (template_case_scrutinee_relevant wfΣ hInj hNorm declared relevant typed' typed_child).
-  - exact earlier.
+  intros A0 wi wtyped wrel related.
+  pose proof (rdy := fun P x B => template_wrap_ready_other w _ (tCase ci P x B) I ready).
+  destruct (template_wrap_typed Γ w _ A0 wtyped wrel) as [B0 [typed0 rel0]].
+  pose proof (relevant_T := template_case_scrutinee_relevant wfΣ hInj hNorm declared relevant typed0 typed_child).
+  destruct (template_declared_inductive wfΣ translated declared)
+    as [rawmd [rawid [[block body] lookup]]].
+  assert (raw_relevant : rawid.(Ast.Env.ind_relevance) = Relevant).
+  { now rw (template_translated_relevance _ _ _ _ _ _ body). }
+  rewrite template_wrap_trans in related.
+  change (trans (tCase ci p c brs)) with
+    (Ast.tCase ci (template_erased_predicate p) (trans c) (map template_erased_branch brs)) in related.
+  inversion related as [| | | | | | | | ci0 pw pt cw ct brsw brst hp hc hb | | | | | ha]; subst; [|discriminate].
+  destruct (earlier _ inner_smaller T cw typed_child relevant_T hc) as [rc [child_call child_result]].
+  pose proof (same := template_generic_head_equal_value declarations universes (trans_local Γ)
+    cw rc rc child_call (template_generic_whnf_value declarations universes _ _ _ child_call)).
+  destruct (template_red_first _ _ _ inner.(head_task_red) reduces) as (c1 & s & rest).
+  pose proof (s' := C.dn_step_case Σ Γ ci p c c1 brs T md id declared relevant not_at typed_child s).
+  pose proof (tc1 := template_head_step_preserves_typing wfΣ hInj hNorm hComparison hUp typed_child s).
+  pose proof (tp1 := template_head_step_preserves_typing wfΣ hInj hNorm hComparison hUp typed0 s').
+  destruct (template_case_push_all Γ ci md id declared relevant w rdy _ _ _ _ tp1)
+    as (P1 & B1 & red1 & [moved_p moved_b] & typed1).
+  assert (tg1 : template_case_target ci pw c1).
+  { intros vq vq' aq bq ->.
+    destruct (template_case_push_data _ _ _ _ _ _ _ _ _ _ _ declared relevant tp1)
+      as (cv & _ & _ & _ & _ & iota & _).
+    exact (template_universes_masked_trans _ _ _ _
+      (template_universes_masked_of_iota _ _ _ _ _ declared iota) (template_cov_predicate_puinst _ _ _ hp)). }
+  destruct (template_case_follow Γ ci md id w declared relevant rdy _ rest _ _ eq_refl
+    T P1 B1 B0 pw tc1 typed1 (moved_p pw hp) tg1) as (P' & x & B' & red2 & hp' & hb' & reached).
+  pose (prefix := C.dn_red_step Σ Γ _ _ _ (template_wrap_step Γ w _ _ (rdy _ _ _) s')
+    (template_red_concat _ red1 _ _ _ _ eq_refl red2)).
+  destruct (template_head_after_nonempty_prefix wfΣ hNorm hInj Γ _ _ prefix
+    ltac:(unfold template_red_length; cbn; lia) parent) as [residual [endpoint residual_smaller]].
+  pose proof (residual_typed := template_retained_red_typing wfΣ hInj hNorm hComparison hUp _ prefix A0 wtyped).
+  destruct (reached brsw rc child_result) as [rc' [below_rc' first]].
+  assert (below_next : below (Ast.tCase ci pw rc' brsw) (trans (template_wrap w (tCase ci P' x B')))).
+  { rewrite template_wrap_trans.
+    change (trans (tCase ci P' x B')) with
+      (Ast.tCase ci (template_erased_predicate P') (trans x) (map template_erased_branch B')).
+    apply template_cov_below_case; [exact hp'|exact below_rc'|rewrite hb' moved_b; exact hb]. }
+  destruct (earlier _ residual_smaller A0 _ residual_typed wrel below_next) as [r [call result]].
+  rewrite endpoint in result.
+  exists r. split; [|exact result].
+  exact (template_generic_head_equal_progress declarations universes (trans_local Γ) _ _ r
+    (template_generic_head_equal_case declarations universes (trans_local Γ) ci pw cw rc brsw
+      rawmd rawid lookup raw_relevant same) (first _ call)).
+Qed.
+
+Corollary template_partial_reducing_case Γ ci p c brs T md id
+  (declared : declared_inductive Σ ci.(ci_ind) md id)
+  (relevant : id.(ind_relevance) = Relevant) (not_at : upI_at ci.(ci_ind) c = false)
+  (typed_child : typing Σ Γ c T)
+  (parent : template_head_task (Σ := Σ) Γ (tCase ci p c brs))
+  (inner : template_head_task (Σ := Σ) Γ c)
+  (inner_smaller : template_task_lt (task_head Γ c inner) (task_head Γ _ parent))
+  (reduces : 0 < template_red_length inner.(head_task_red))
+  (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_head_call_progress child) :
+  template_partial_head_call_progress (task_head Γ _ parent).
+Proof.
+  exact (template_partial_wrap_reducing_case Γ None ci p c brs T md id declared relevant not_at
+    typed_child I parent inner inner_smaller reduces earlier).
 Qed.
 
 Theorem template_partial_wrap_reducing_fix_argument Γ w ds idx pre a suffix fn Targ
@@ -6345,7 +6673,7 @@ Proof.
     + exact earlier.
   - destruct outer as [|a outer].
     + destruct (template_wrap_case_scrutinee_smaller wfΣ hNorm hInj hComparison hUp w d e ready parent) as [inner smaller].
-      exact (template_partial_wrap_reducing_case Γ w ci p c brs T mdecl idecl d e t ready parent inner smaller
+      exact (template_partial_wrap_reducing_case Γ w ci p c brs T mdecl idecl d e e0 t ready parent inner smaller
         (template_head_task_reduces wfΣ hNorm hInj Γ _ _ cert inner) earlier).
     + exact (template_partial_wrap_atom_step_spine Γ w _ _ source_step (a :: outer) eq_refl
         ltac:(discriminate) ready parent earlier).
@@ -6469,6 +6797,503 @@ Proof.
         ltac:(discriminate) ready parent earlier).
 Qed.
 
+(** The rejecting irrelevant singleton guard leaves every input below the
+    translated match in place. *)
+Lemma template_cov_singleton_stuck Γ ci p c brs T
+ (d : PCUICDeepNormal.irrelevant_case_data Σ Γ ci p c brs)
+ (typed : typing Σ Γ (tCase ci p c brs) T) guard
+ (compared : forall Γ' wA wB, template_ctx_below Γ' (trans_local (PCUICDeepNormal.ic_context d)) ->
+   below wA (trans (PCUICDeepNormal.ic_left d)) -> below wB (trans (PCUICDeepNormal.ic_right d)) ->
+   template_local_call (request_compare Γ' (Ast.tSort Sort.type0) (Sort.super Sort.type0) wA wB) (Some guard))
+ (rejected : constructor_fields_are_proofs d.(PCUICDeepNormal.ic_cdecl) && guard = false) w :
+ below w (trans (tCase ci p c brs)) ->
+ template_local_call (request_whnf (trans_local Γ) w) (Some w).
+Proof.
+ intros rel.
+ destruct (template_declared_inductive wfΣ translated d.(PCUICDeepNormal.ic_declared))
+   as [rawmd [rawid [[block metadata] lookup]]].
+ pose proof (raw_branches := f_equal (map template_erased_branch) d.(PCUICDeepNormal.ic_one_branch)).
+ assert (plain : template_cov_case_block declarations universes ci.(ci_ind) = false).
+ { unfold template_cov_case_block. rewrite lookup (template_translated_relevance _ _ _ _ _ _ metadata)
+     d.(PCUICDeepNormal.ic_relevance). apply andb_false_r. }
+ change (trans (tCase ci p c brs)) with
+   (Ast.tCase ci (template_erased_predicate p) (trans c) (map template_erased_branch brs)) in rel |- *.
+ inversion rel as [| | | | | | | | ci0 pw pt cw ct brsw brst hp hc hb | | | | | ha]; subst; [|discriminate].
+ inversion hp as [pw0 pt0 cb|pw0 pt0 _ hu hpp hi hctx hret]; subst; [congruence|].
+ cbn [template_erased_predicate Ast.pinvert Ast.pparams Ast.puinst Ast.pcontext Ast.preturn] in *.
+ inversion hi as [ixw ixt hix eiw eit|]; subst.
+ rewrite raw_branches in hb.
+ inversion hb as [|brw brt brsw' brst' [ebr hbr] hnil]; subst.
+ inversion hnil; subst.
+ cbn [template_erased_branch Ast.bcontext Ast.bbody] in ebr.
+ cbn [template_erased_branch Ast.bcontext Ast.bbody] in hbr.
+ pose proof (hmot := TemplateConversionAgreements.TemplateConversionSingleton.template_singleton_motive_application wfΣ d typed block metadata).
+ pose proof (hbt := TemplateConversionAgreements.TemplateConversionSingleton.template_singleton_branch_application wfΣ d typed block metadata).
+ rewrite -ebr in hbt.
+ destruct (template_motive_application_full declarations universes template_universes_masked_refl _ _ _ pw (template_erased_predicate p)
+   ixw _ cw (trans c) _ hu hpp hctx hret hix hc hmot) as (rw & hmotw & hrw).
+ destruct (template_branch_application_full declarations universes template_universes_masked_refl _ _ _ pw (template_erased_predicate p)
+   _ _ _ _ _ hu hpp hctx hret hbt) as (fw & bw & hbrw & hfw & hbw).
+ assert (guard_w : template_local_call (request_compare (fw ++ trans_local Γ) (Ast.tSort Sort.type0)
+   (Sort.super Sort.type0) (Ast.lift #|fw| 0 rw) bw) (Some guard)).
+ { apply compared; [|clear -hrw hfw|exact hbw].
+   - rewrite (TemplateConversionAgreements.TemplateConversionSingleton.template_singleton_context_trans d). apply Forall2_app; [exact hfw|apply template_ctx_below_refl].
+   - rewrite (Forall2_length hfw) trans_local_length.
+     pose proof (h := template_cov_below_lift _ _ _ _ hrw #|fw| 0).
+     lazymatch type of hfw with template_ctx_full _ _ _ (trans_local ?X) =>
+       rewrite (Forall2_length hfw) trans_local_length in h |- *;
+       lazymatch type of h with below _ (Ast.lift _ _ (trans ?R)) =>
+         rewrite -(TemplateConversionFoundations.TemplateConversionTranslation.trans_lift R) in h end end.
+     exact h. }
+ singleton_path lookup metadata d rawid eiw hmotw hbrw guard_w.
+ rw rejected. template_local_constructor.
+Qed.
+(** Endpoints of the inputs below the translation of a weak-head normal
+    form ([P82] item 4, note 201.42): every input below the translation of
+    a certified weak-head normal form is its own weak-head normal form. The
+    staged checker keeps the exact theorems of [TemplateConversionPartialEndpoint]. *)
+Lemma template_below_stuck_head w v : below w v ->
+ (match v with Ast.tConstruct _ _ _ | Ast.tCoFix _ _ => False | _ => True end) ->
+ (match w with Ast.tConstruct _ _ _ | Ast.tCoFix _ _ => False | _ => True end).
+Proof. intros rel. inversion rel; subst; cbn; auto. Qed.
+
+Lemma template_below_decompose_stuck w v : below w v ->
+ (match fst (AstUtils.decompose_app v) with Ast.tConstruct _ _ _ | Ast.tCoFix _ _ => False | _ => True end) ->
+ (match fst (AstUtils.decompose_app w) with Ast.tConstruct _ _ _ | Ast.tCoFix _ _ => False | _ => True end).
+Proof.
+ intros rel. destruct w as [] eqn:ew; try (intros; exact I); subst.
+ all: try solve [inversion rel; subst; cbn [AstUtils.decompose_app fst]; auto].
+ destruct (template_cov_below_app_inv _ _ _ _ _ rel) as (g' & ys & -> & hg & _).
+ cbn [AstUtils.decompose_app fst]. exact (template_below_stuck_head _ _ hg).
+Qed.
+
+Lemma template_below_ordinary w v : below w v ->
+ (match v with Ast.tApp _ _ | Ast.tLambda _ _ _ | Ast.tFix _ _ | Ast.tConst _ _ => False | _ => True end) ->
+ (match w with Ast.tApp _ _ | Ast.tLambda _ _ _ | Ast.tFix _ _ | Ast.tConst _ _ => False | _ => True end).
+Proof. intros rel. inversion rel; subst; cbn; auto. Qed.
+
+Lemma template_below_leaf w v : below w v ->
+ (match v with
+  | Ast.tRel _ | Ast.tConst _ _ | Ast.tApp _ _ | Ast.tCase _ _ _ _ | Ast.tProj _ _
+  | Ast.tLetIn _ _ _ _ | Ast.tCast _ _ _ => False
+  | _ => True end) ->
+ (match w with
+  | Ast.tRel _ | Ast.tConst _ _ | Ast.tApp _ _ | Ast.tCase _ _ _ _ | Ast.tProj _ _
+  | Ast.tLetIn _ _ _ _ | Ast.tCast _ _ _ => False
+  | _ => True end).
+Proof. intros rel. inversion rel; subst; cbn; auto. Qed.
+
+Lemma template_below_quot_mk_spine_none w v : below w v ->
+ TemplatePartial.p_quot_mk_spine declarations v = None ->
+ TemplatePartial.p_quot_mk_spine declarations w = None.
+Proof.
+ intros rel. destruct w as [] eqn:ew; subst; try (intros; reflexivity).
+ match type of rel with below (Ast.tApp ?g ?zs) _ =>
+   destruct (template_cov_below_app_inv _ _ _ _ _ rel) as (g' & ys & -> & hg & spine);
+   unfold TemplatePartial.p_quot_mk_spine; cbn [AstUtils.decompose_app];
+   destruct g; try (intros; reflexivity) end.
+ inversion hg; subst.
+ destruct spine as [[_ all]|(ind & some & _)]; [|discriminate some].
+ apply Forall2_length in all.
+ match type of all with #|?zs| = #|?ys| =>
+   destruct zs as [|z1 [|z2 [|z3 [|z4 zs]]]]; destruct ys as [|y1 [|y2 [|y3 [|y4 ys]]]];
+   cbn in all; try discriminate all; try (intros; reflexivity) end.
+ destruct (template_lookup declarations _) as [[cb|]|]; try (intros; reflexivity).
+ destruct (Ast.Env.cst_quot cb) as [[]|]; intros h; try reflexivity; discriminate h.
+Qed.
+
+Lemma template_spine_completes_length t args args' : #|args| = #|args'| ->
+ template_spine_completes (Σ := Σ) t args -> template_spine_completes (Σ := Σ) t args'.
+Proof. unfold template_spine_completes. intros e. rewrite e. exact id. Qed.
+
+(** The guards met on inputs below the translations. *)
+Definition template_endpoint_guards_below bound : Prop :=
+ forall Γ A B n m s (left : C.deep_type Σ Γ A n s) (right : C.deep_type Σ Γ B m s),
+   csize left + csize right < bound ->
+   forall Γ' wA wB, template_ctx_below Γ' (trans_local Γ) -> below wA (trans A) -> below wB (trans B) ->
+   template_local_call (request_compare Γ' (Ast.tSort Sort.type0) (Sort.super Sort.type0) wA wB)
+     (Some (normal_form_eqb Σ n m)).
+
+Lemma template_endpoint_guards_below_weaken small large : small <= large ->
+ template_endpoint_guards_below large -> template_endpoint_guards_below small.
+Proof. intros bounded ready Γ A B n m s left right lower.
+ apply (ready Γ A B n m s left right). lia. Qed.
+
+Definition template_neutral_below Γ t : Prop :=
+ forall w, below w (trans t) ->
+ template_local_call (request_whnf (trans_local Γ) w) (Some w) /\
+ (PCUICNormalSyntax.isFixApp t = false -> forall args, ~ template_spine_completes (Σ := Σ) t args ->
+   template_local_call (request_whnf (trans_local Γ) (Ast.mkApps w args)) (Some (Ast.mkApps w args))).
+
+Lemma template_neutral_below_ordinary Γ t
+ (ordinary : match trans t with Ast.tApp _ _ | Ast.tLambda _ _ _ | Ast.tFix _ _ | Ast.tConst _ _ => False | _ => True end)
+ (bare : forall w, below w (trans t) -> template_local_call (request_whnf (trans_local Γ) w) (Some w)) :
+ template_neutral_below Γ t.
+Proof.
+ intros w rel. split; [exact (bare w rel)|]. intros _ args _.
+ exact (template_partial_ordinary_spine declarations universes _ _ _
+   (template_below_ordinary _ _ rel ordinary) (bare w rel)).
+Qed.
+
+Lemma template_neutral_below_fix Γ ds idx args
+ (bare : forall w, below w (trans (mkApps (tFix ds idx) args)) ->
+   template_local_call (request_whnf (trans_local Γ) w) (Some w)) :
+ template_neutral_below Γ (mkApps (tFix ds idx) args).
+Proof.
+ intros w rel. split; [exact (bare w rel)|]. unfold PCUICNormalSyntax.isFixApp. rw head_mkApps. discriminate.
+Qed.
+
+Lemma template_below_fix_spine w ds idx args :
+ below w (trans (mkApps (tFix ds idx) args)) ->
+ exists es ws, w = Ast.mkApps (Ast.tFix es idx) ws /\
+  Forall2 (fun d e => d.(TemplateConversion.B.dname) = e.(TemplateConversion.B.dname) /\
+    d.(TemplateConversion.B.rarg) = e.(TemplateConversion.B.rarg) /\
+    below d.(TemplateConversion.B.dtype) e.(TemplateConversion.B.dtype) /\
+    below d.(TemplateConversion.B.dbody) e.(TemplateConversion.B.dbody)) es (map template_erased_definition ds) /\
+  Forall2 below ws (map (fun a => trans a.(aa_arg)) args).
+Proof.
+ rw trans_mkApps. change (trans (tFix ds idx)) with (Ast.tFix (map template_erased_definition ds) idx).
+ intros rel. destruct (template_cov_below_mkApps_inv' w (Ast.tFix (map template_erased_definition ds) idx) _ (fun _ => eq_refl) rel) as (wv & ws & -> & hv & hs).
+ inversion hv; subst; try discriminate.
+ eexists _, _. split; [reflexivity|]. split; eassumption.
+Qed.
+
+Lemma template_neutral_below_quot Γ c u decl k nodes
+ (lookup : template_lookup declarations c = Some (Ast.Env.ConstantDecl (trans_constant_body decl)))
+ (declared : declared_constant Σ c decl) (kind : decl.(cst_quot) = Some k)
+ (stuck : forall ws, Forall2 below ws (map (fun a => trans a.(aa_arg)) nodes) -> forall extra, template_local_exec
+   (TemplatePartial.p_application_step declarations universes (trans_local Γ) (Ast.tConst c u) (ws ++ extra))
+   (Some (Ast.mkApps (Ast.tConst c u) (ws ++ extra)))) :
+ template_neutral_below Γ (mkApps (tConst c u) nodes).
+Proof.
+ assert (bare : template_local_call (request_whnf (trans_local Γ) (Ast.tConst c u)) (Some (Ast.tConst c u))).
+ { apply template_generic_whnf_axiom with (cb := trans_constant_body decl).
+   - exact lookup.
+   - change (option_map trans decl.(cst_body) = None).
+     now rw (PCUICNormalComplete.quot_constant_body wfΣ declared kind). }
+ intros w rel. rw trans_mkApps in rel. change (trans (tConst c u)) with (Ast.tConst c u) in rel.
+ destruct (template_cov_below_mkApps_inv' w (Ast.tConst c u) _ (fun _ => eq_refl) rel) as (wv & ws & -> & hv & hs).
+ inversion hv; subst; try discriminate.
+ split.
+ - apply template_partial_constant_spine_stop; [exact bare|].
+   specialize (stuck ws hs []). rw app_nil_r in stuck. exact stuck.
+ - intros _ extra _. rw AstUtils.mkApps_app.
+   apply template_partial_constant_spine_stop; [exact bare|exact (stuck ws hs extra)].
+Qed.
+
+Lemma template_neutral_below_quot_stuck Γ c u decl k nodes node matched T
+  (declared : declared_constant Σ c decl) (kind : decl.(cst_quot) = Some k)
+  (index : match k with QuotLift => matched = 5 | QuotInd => matched = 4 | _ => False end)
+  (selected : nth_error nodes matched = Some node)
+  (typed : typing Σ Γ (mkApps (tConst c u) nodes) T)
+  (blocked : quot_mk_spineb Σ node.(aa_arg) = false)
+  (free : PCUICErasureDeterminism.spine_up_free node.(aa_arg) = true)
+  (bare : forall w, below w (trans node.(aa_arg)) -> template_local_call (request_whnf (trans_local Γ) w) (Some w)) :
+  template_neutral_below Γ (mkApps (tConst c u) nodes).
+Proof.
+  destruct (ComputationalSoundness.annotated_mkApps_argument typed selected) as [argument sorted].
+  pose proof (relevance := template_quot_relevance_typed wfΣ hInj hNorm k declared kind index typed selected argument sorted).
+  pose proof (constants := template_constants_of_translation wfΣ translated).
+  pose proof (lookup := constants.1 c decl declared).
+  apply (template_neutral_below_quot Γ c u decl k nodes lookup declared kind).
+  intros ws hs extra.
+  assert (raw_selected : nth_error (map (fun a => trans a.(aa_arg)) nodes) matched = Some (trans node.(aa_arg))).
+  { now rw nth_error_map selected. }
+  destruct (Forall2_nth_error_Some_r _ _ _ _ _ _ _ raw_selected hs) as (wn & wsel & hwn).
+  assert (selected' : nth_error (ws ++ extra) matched = Some wn).
+  { rw nth_error_app1; [apply nth_error_Some; rw wsel; discriminate|exact wsel]. }
+  destruct (relevance_of_sort node.(aa_sdom)) eqn:rel.
+  - eapply template_generic_application_quot_stuck with (cb := trans_constant_body decl) (matched := matched).
+    + exact lookup.
+    + unfold template_quot_matched. cbn [trans_constant_body Ast.Env.cst_quot]. rw kind. exact index.
+    + exact selected'.
+    + exact relevance.
+    + exact (bare wn hwn).
+    + exact (template_below_quot_mk_spine_none _ _ hwn (template_quot_mk_spine_none wfΣ constants _ free blocked)).
+    + exact (template_spine_selected_split _ _ _ selected').
+    + exact (quots _ _ lookup ltac:(cbn [trans_constant_body Ast.Env.cst_quot]; rw kind; discriminate)).
+  - eapply template_generic_application_quot_irrelevant with (cb := trans_constant_body decl) (matched := matched).
+    + exact lookup.
+    + unfold template_quot_matched. cbn [trans_constant_body Ast.Env.cst_quot]. rw kind. exact index.
+    + exact selected'.
+    + exact relevance.
+    + exact (quots _ _ lookup ltac:(cbn [trans_constant_body Ast.Env.cst_quot]; rw kind; discriminate)).
+Qed.
+
+Lemma template_neutral_below_quot_irrelevant Γ c u decl k nodes node matched T Tq
+  (declared : declared_constant Σ c decl) (kind : decl.(cst_quot) = Some k)
+  (index : match k with QuotLift => matched = 5 | QuotInd => matched = 4 | _ => False end)
+  (selected : nth_error nodes matched = Some node)
+  (typed : typing Σ Γ (mkApps (tConst c u) nodes) T)
+  (argument : typing Σ Γ node.(aa_arg) Tq) (irrelevant : is_irrelevant typing Σ Γ Tq) :
+  template_neutral_below Γ (mkApps (tConst c u) nodes).
+Proof.
+  pose proof (relevance := template_typed_quot_relevance wfΣ hInj hNorm k declared kind index typed selected argument irrelevant).
+  pose proof (lookup := (template_constants_of_translation wfΣ translated).1 c decl declared).
+  apply (template_neutral_below_quot Γ c u decl k nodes lookup declared kind).
+  intros ws hs extra.
+  assert (raw_selected : nth_error (map (fun a => trans a.(aa_arg)) nodes) matched = Some (trans node.(aa_arg))).
+  { now rw nth_error_map selected. }
+  destruct (Forall2_nth_error_Some_r _ _ _ _ _ _ _ raw_selected hs) as (wn & wsel & hwn).
+  eapply template_generic_application_quot_irrelevant with (cb := trans_constant_body decl) (matched := matched).
+  - exact lookup.
+  - unfold template_quot_matched. cbn [trans_constant_body Ast.Env.cst_quot]. rw kind. exact index.
+  - rw nth_error_app1; [apply nth_error_Some; rw wsel; discriminate|exact wsel].
+  - exact relevance.
+  - exact (quots _ _ lookup ltac:(cbn [trans_constant_body Ast.Env.cst_quot]; rw kind; discriminate)).
+Qed.
+
+Definition template_neutral_below_statement j (cert : C.certified_derivation Σ j) : Prop :=
+ match j as j0 return C.certified_derivation Σ j0 -> Prop with
+ | C.nj_whne Γ t => fun cert => template_endpoint_guards_below (hsize (Σ := Σ) _ cert) ->
+     forall T, typing Σ Γ t T -> is_relevant typing Σ Γ T -> template_neutral_below Γ t
+ | _ => fun _ => True
+ end cert.
+
+Ltac below_child_ready ready cert :=
+ let child_ready := fresh "child_ready" in
+ assert (child_ready : template_endpoint_guards_below (hsize (Σ := Σ) _ cert));
+ [eapply template_endpoint_guards_below_weaken; [|exact ready]; simpl; unfold pick; simpl; lia|].
+
+Lemma template_supported_stuck v :
+ TemplateConversionHeadRanks.TemplateConversionTypeHeadShape.template_supported_type_head v ->
+ (match fst (AstUtils.decompose_app v) with Ast.tConstruct _ _ _ | Ast.tCoFix _ _ => False | _ => True end).
+Proof.
+ unfold TemplateConversionHeadRanks.TemplateConversionTypeHeadShape.template_supported_type_head. destruct (AstUtils.decompose_app v) as [h args].
+ cbn [fst]. destruct h; first [contradiction|exact I|intros; exact I].
+Qed.
+
+Theorem template_certified_neutral_below j (cert : C.certified_derivation Σ j) :
+ template_neutral_below_statement j cert.
+Proof.
+ induction cert; cbn [template_neutral_below_statement] in *; try exact I.
+ - intros ready T typed hr. clear ready. apply template_neutral_below_ordinary; [exact I|].
+   intros w rel. change (trans (tRel i)) with (Ast.tRel i) in rel. inversion rel; subst.
+   destruct (nth_error Γ i) as [decl|] eqn:selected; [|discriminate e].
+   cbn in e. injection e as empty.
+   apply template_generic_whnf_assumption with (d := trans_decl decl).
+   + unfold trans_local. now rw nth_error_map selected.
+   + change (option_map trans decl.(decl_body) = None). now rw empty.
+ - intros ready T typed hr. intros w rel. change (trans (tConst c u)) with (Ast.tConst c u) in rel.
+   inversion rel; subst.
+   exact (template_partial_endpoint_constant wfΣ quots Γ c u decl
+     (template_declared_constant wfΣ translated c decl d) d e).
+ - intros ready T typed hr.
+   destruct (inversion_App_parts typed) as [domain [codomain [function argument]]].
+   below_child_ready ready cert.
+   pose proof (IH := IHcert child_ready _ (annotated_app_head typed)
+     (PCUICErasureNormalDeterminism.app_function_relevant wfΣ hNorm hInj typed hr)).
+   pose proof (head := template_function_spine_head Γ f _ (annotated_app_head typed) (inl (_; _; _; _; _; eq_refl))).
+   change (template_neutral_below Γ (mkApps f [mk_app_annot na sA sB A B a])).
+   intros w rel. rw trans_mkApps in rel. cbn [map aa_arg] in rel.
+   destruct (template_cov_below_mkApps_inv w _ [trans a] ltac:(discriminate) head rel) as (wv & ws & -> & hv & hs).
+   inversion hs as [|wa ? ws' ? ha hnil]; subst. inversion hnil; subst.
+   destruct (IH wv hv) as [bare spine].
+   match goal with plain : quot_eliminator_headb _ _ = false |- _ => split end.
+   + apply (spine e [wa]). intro completes.
+     match goal with plain : quot_eliminator_headb _ _ = false |- _ =>
+       exact (template_spine_completes_nil _ (template_spine_completes_app na sA sB A B f a [] plain
+         (template_spine_completes_length _ _ _ eq_refl completes))) end.
+   + intros nonfix args incomplete. rw AstUtils.mkApps_app. apply (spine e (wa :: args)).
+     intro completes. apply incomplete.
+     match goal with plain : quot_eliminator_headb _ _ = false |- _ =>
+       exact (template_spine_completes_app na sA sB A B f a args plain
+         (template_spine_completes_length _ _ _ eq_refl completes)) end.
+ - intros ready U typed hr. apply template_neutral_below_ordinary; [exact I|].
+   below_child_ready ready cert.
+   pose proof (IH := IHcert child_ready T t (template_case_scrutinee_relevant wfΣ hInj hNorm d e typed t)).
+   destruct (template_declared_inductive wfΣ translated d)
+     as [rawmd [rawid [[block raw] lookup]]].
+   pose proof (shape := template_supported_stuck _ (TemplateConversionHeadRanks.TemplateConversionTypeHeadShape.template_certified_neutral_type_head _ _ cert)).
+   intros w rel.
+   change (trans (tCase ci p c brs)) with
+     (Ast.tCase ci (template_erased_predicate p) (trans c) (map template_erased_branch brs)) in rel.
+   inversion rel; subst; try discriminate.
+   match goal with h : below ?cw (trans c) |- _ =>
+     pose proof (bare := proj1 (IH cw h));
+     pose proof (sw := template_below_decompose_stuck _ _ h shape) end.
+   apply template_generic_whnf_case.
+   destruct (AstUtils.decompose_app _) as [hw argsw] eqn:parts in sw. cbn [fst] in sw.
+   eapply template_generic_case_stuck; [exact lookup| |exact bare|exact parts|exact sw].
+   rw (template_translated_relevance _ _ _ _ _ _ raw). exact e.
+ - intros ready T typed hr. apply template_neutral_below_ordinary; [exact I|].
+   pose proof (compared := ready _ _ _ _ _ _ cert1 cert2
+     ltac:(change (csize cert1 + csize cert2 < S (csize cert1 + csize cert2 + csize cert3)); lia)).
+   exact (template_cov_singleton_stuck Γ ci p c brs T (PCUICCertifiedHeadComputation.computational_case_data wfΣ Γ ci p c brs d) typed _ compared
+     ltac:(unfold normal_case_guard in e; exact e)).
+ - intros ready T typed hr. subst brs. apply template_neutral_below_ordinary; [exact I|].
+   destruct (template_declared_inductive wfΣ translated d)
+     as [rawmd [rawid [[block raw] lookup]]].
+   intros w rel.
+   change (trans (tCase ci p c [])) with
+     (Ast.tCase ci (template_erased_predicate p) (trans c) []) in rel.
+   inversion rel; subst; try discriminate.
+   match goal with h : Forall2 _ ?bw [] |- _ => inversion h; subst end.
+   apply template_generic_whnf_case.
+   unfold TemplatePartial.p_case_step.
+   cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
+   rw lookup (template_translated_relevance _ _ _ _ _ _ raw) e.
+   assert (empty : rawid.(Ast.Env.ind_ctors) = []).
+   { rw (template_translated_inductive_constructors _ _ _ _ _ _ raw) e0. reflexivity. }
+   rw empty. template_local_constructor.
+ - intros ready T typed hr. apply template_neutral_below_ordinary; [exact I|].
+   destruct (annotated_projection_inversion typed)
+     as [md [id [cd [pd [declared [cu [scrutinee rest]]]]]]].
+   below_child_ready ready cert.
+   pose proof (IH := IHcert child_ready _ scrutinee
+     (PCUICErasureNormalDeterminism.projection_record_relevant wfΣ hNorm hInj typed hr)).
+   pose proof (shape := template_supported_stuck _ (TemplateConversionHeadRanks.TemplateConversionTypeHeadShape.template_certified_neutral_type_head _ _ cert)).
+   intros w rel. change (trans (tProj p u pars s c)) with (Ast.tProj p (trans c)) in rel.
+   inversion rel; subst; try discriminate.
+   match goal with h : below ?cw (trans c) |- _ =>
+     pose proof (bare := proj1 (IH cw h));
+     pose proof (sw := template_below_decompose_stuck _ _ h shape) end.
+   eapply template_generic_whnf_projection; [exact bare|].
+   destruct (AstUtils.decompose_app _) as [hw argsw] eqn:parts in sw. cbn [fst] in sw.
+   eapply template_generic_projection_stuck; [exact parts|].
+   destruct hw; first [contradiction|exact I].
+ - intros ready T typed hr.
+   change (template_neutral_below Γ (mkApps (tFix mfix idx) [])).
+   apply template_neutral_below_fix. intros w rel.
+   destruct (template_below_fix_spine _ _ _ _ rel) as (es & ws & -> & hes & hws).
+   inversion hws; subst. apply template_generic_whnf_leaf. exact I.
+ - intros ready T typed hr. apply template_neutral_below_fix. intros w rel.
+   destruct (template_below_fix_spine _ _ _ _ rel) as (es & ws & -> & hes & hws).
+   destruct (template_fix_below_unfold es _ idx narg (trans fn) hes ltac:(rw trans_unfold_fix e; reflexivity))
+     as [[fn' unfolded] _].
+   apply template_partial_fix_spine_stop.
+   apply template_generic_application_fix_short with (rarg := narg) (value := fn'); [exact unfolded|].
+   apply nth_error_None. rw (Forall2_length hws) length_map.
+   destruct (nth_error_None (map aa_arg args) narg) as [hn _]. specialize (hn e0). rw length_map in hn. exact hn.
+ - intros ready T typed hr.
+   change (template_endpoint_guards_below (S (hsize (Σ := Σ) _ cert))) in ready.
+   destruct (nth_error args narg) as [annot|] eqn:selected.
+   2: { rw nth_error_map selected in e0. discriminate e0. }
+   rw nth_error_map selected in e0. injection e0 as <-.
+   destruct (ComputationalSoundness.annotated_mkApps_argument typed selected) as [argument sorted].
+   pose proof (relevance := template_fix_relevance_typed wfΣ hInj hNorm typed e selected argument sorted).
+   below_child_ready ready cert.
+   apply template_neutral_below_fix. intros w rel.
+   destruct (template_below_fix_spine _ _ _ _ rel) as (es & ws & -> & hes & hws).
+   destruct (template_fix_below_unfold es _ idx narg (trans fn) hes ltac:(rw trans_unfold_fix e; reflexivity))
+     as [[fn' unfolded] same_relevance].
+   apply template_partial_fix_spine_stop.
+   assert (raw_selected : nth_error (map (fun a => trans a.(aa_arg)) args) narg = Some (trans annot.(aa_arg))).
+   { now rw nth_error_map selected. }
+   destruct (Forall2_nth_error_Some_r _ _ _ _ _ _ _ raw_selected hws) as (wn & wsel & hwn).
+   destruct (relevance_of_sort annot.(aa_sdom)) eqn:sort_rel.
+   + pose proof (bare := proj1 (IHcert child_ready _ argument (template_sorted_relevant sorted sort_rel) wn hwn)).
+     pose proof (shape := template_below_decompose_stuck _ _ hwn
+       (template_supported_stuck _ (TemplateConversionHeadRanks.TemplateConversionTypeHeadShape.template_certified_neutral_type_head _ _ cert))).
+     destruct (AstUtils.decompose_app wn) as [h fields] eqn:parts in shape. cbn [fst] in shape.
+     assert (blocked : template_local_exec
+       (TemplatePartial.p_application_step declarations universes (trans_local Γ) (Ast.tFix es idx) ws)
+       (Some (Ast.mkApps (Ast.tFix es idx) (firstn narg ws ++ wn :: skipn (S narg) ws)))).
+     { eapply template_generic_application_fix_stuck.
+       - exact unfolded.
+       - exact wsel.
+       - rw same_relevance. exact relevance.
+       - exact bare.
+       - exact parts.
+       - destruct h; first [contradiction|exact I]. }
+     rw -(template_spine_selected_split _ _ _ wsel) in blocked. exact blocked.
+   + eapply template_generic_application_fix_irrelevant; [exact unfolded|exact wsel|].
+     rw same_relevance. exact relevance.
+ - intros ready T typed hr. apply template_neutral_below_fix. intros w rel.
+   destruct (template_below_fix_spine _ _ _ _ rel) as (es & ws & -> & hes & hws).
+   destruct (template_fix_below_unfold es _ idx narg (trans fn) hes ltac:(rw trans_unfold_fix e; reflexivity))
+     as [[fn' unfolded] same_relevance].
+   apply template_partial_fix_spine_stop.
+   assert (raw_selected : nth_error (map (fun a => trans a.(aa_arg)) args) narg = Some (trans a.(aa_arg))).
+   { now rw nth_error_map e0. }
+   destruct (Forall2_nth_error_Some_r _ _ _ _ _ _ _ raw_selected hws) as (wn & wsel & hwn).
+   eapply template_generic_application_fix_irrelevant; [exact unfolded|exact wsel|].
+   rw same_relevance. exact (template_typed_fix_relevance wfΣ hInj hNorm typed e e0 t i).
+ - intros ready T typed hr.
+   below_child_ready ready cert.
+   destruct (ComputationalSoundness.annotated_mkApps_argument typed (n := 5) (a := n6) (eq_refl : nth_error [n1; n2; n3; n4; n5; n6] 5 = Some n6))
+     as [argument sorted].
+   exact (template_neutral_below_quot_stuck Γ lift u decl _ [n1; n2; n3; n4; n5; n6] n6 5 _ d e eq_refl eq_refl typed e0
+     (template_certified_suf _ cert) (fun w rel => proj1 (IHcert child_ready _ argument
+       (template_sorted_relevant sorted
+         (PCUICErasureMismatch.quot_lift_argument_relevant wfΣ hNorm hInj d e typed)) w rel))).
+ - intros ready T typed hr.
+   exact (template_neutral_below_quot_irrelevant Γ lift u decl _ [n1; n2; n3; n4; n5; n6] n6 5 _ _ d e eq_refl eq_refl typed t i).
+ - intros ready T typed hr. exfalso.
+   refine (PCUICErasureNormalDeterminism.quot_ind_relevant_absurd wfΣ hNorm hInj _ _ typed hr); eassumption.
+ - intros ready T typed hr.
+   exact (template_neutral_below_quot_irrelevant Γ ind u decl _ [n1; n2; n3; n4; n5] n5 4 _ _ d e eq_refl eq_refl typed t i).
+Qed.
+
+Lemma template_below_atomic_spine w head args :
+ (match head with Ast.tInd _ _ | Ast.tConstruct _ _ _ | Ast.tCoFix _ _ => True | _ => False end) ->
+ below w (Ast.mkApps head args) ->
+ exists head' ws, w = Ast.mkApps head' ws /\
+   (match head' with Ast.tInd _ _ | Ast.tConstruct _ _ _ | Ast.tCoFix _ _ => True | _ => False end).
+Proof.
+ intros atom rel. destruct args as [|a args].
+ - exists w, []. split; [reflexivity|]. cbn in rel.
+   destruct head; try contradiction; inversion rel; subst; exact I.
+ - assert (eapp : Ast.mkApps head (a :: args) = Ast.tApp head (a :: args))
+     by (destruct head; try contradiction; reflexivity).
+   rw eapp in rel.
+   destruct (template_cov_below_app_inv_r _ _ _ _ rel) as (wf & xs & -> & hf & spine).
+   exists wf, xs. split.
+   + destruct xs as [|x xs].
+     * exfalso. destruct spine as [[_ all]|(ind & _ & fl)];
+         [apply Forall2_length in all|apply template_cov_fields_length in fl]; discriminate.
+     * destruct head; try contradiction; inversion hf; subst; reflexivity.
+   + destruct head; try contradiction; inversion hf; subst; exact I.
+Qed.
+
+Theorem template_certified_whnf_below Γ t (normal : C.whnf Σ Γ t)
+ (ready : template_endpoint_guards_below (S (hsize (Σ := Σ) _ normal))) T
+ (typed : typing Σ Γ t T) (relevant : is_relevant typing Σ Γ T) w :
+ below w (trans t) -> template_local_call (request_whnf (trans_local Γ) w) (Some w).
+Proof.
+ pose proof (le_n (hsize (Σ := Σ) _ normal)) as bound. revert bound.
+ generalize (hsize (Σ := Σ) _ normal) at 2. intros n bound.
+ revert Γ t normal bound ready T typed relevant w.
+ induction n as [n later] using lt_wf_ind. intros Γ t normal bound ready T typed relevant w rel.
+ depelim normal.
+ all: try solve [apply template_generic_whnf_leaf; exact (template_below_leaf _ _ rel I)].
+ all: try solve [match goal with _ : context [trans (tPrim ?q)] |- _ => destruct q as [? []] end;
+   apply template_generic_whnf_leaf; exact (template_below_leaf _ _ rel I)].
+ all: try solve [rw ?trans_mkApps in rel; eapply template_below_atomic_spine in rel;
+   [destruct rel as (h' & ws & -> & atom); apply template_generic_whnf_atomic_spine; exact atom|exact I]].
+ - below_child_ready ready normal.
+   exact (proj1 (template_certified_neutral_below _ normal child_ready T typed relevant w rel)).
+ - match type of rel with below _ (trans (tUp ?s ?s' ?A)) =>
+     change (trans (tUp s s' A)) with (trans A) in rel end.
+   below_child_ready ready normal.
+   pose proof (code := PCUICErasureNormalDeterminism.up_code_typing typed).
+   exact (proj1 (template_certified_neutral_below _ normal child_ready _ code
+     (PCUICErasureNormalDeterminism.sort_relevant wfΣ code) w rel)).
+ - match type of rel with below _ (trans (tUpA ?T ?s' ?f)) =>
+     change (trans (tUpA T s' f)) with (trans f) in rel end.
+   destruct (ComputationalSoundness.inversion_tUpA_parts typed)
+     as (na & sA & sB & A & B & s & sT & sU & -> & hf & hT & hc & _).
+   refine (later (hsize (Σ := Σ) _ normal) _ Γ f normal (le_n _) _ _ hf
+     (template_arity_relevant wfΣ hInj hNorm (tProd na sA sB A B) _ _ _ hc hT) w rel).
+   + change (S (hsize (Σ := Σ) _ normal) <= n) in bound. lia.
+   + eapply template_endpoint_guards_below_weaken; [|exact ready].
+     change (S (hsize (Σ := Σ) _ normal) <= S (S (hsize (Σ := Σ) _ normal))). lia.
+ - match type of rel with below _ (trans (tUpI ?i ?u ?u' ?a ?b)) =>
+     change (trans (tUpI i u u' a b)) with (trans b) in rel end.
+   destruct (PCUICAlphaAdmissible.inversion_tUpI typed)
+     as (md0 & id0 & cv & s0 & hd0 & hv0 & cu & cu' & hcv & hb & hargs & hT & hU).
+   assert (rel' : is_relevant typing Σ Γ (tInd i u args)).
+   { destruct (ind_relevance id0) eqn:er.
+     - destruct (annotated_typing_boundary (wfΣ := wfΣ) hb) as [sb tb].
+       exact (PCUICComputationalNormalSound.ComputationalSoundness.annotated_ind_is_relevant wfΣ hd0 er tb).
+     - exfalso. exact (PCUICNormalComplete.term_relevance_unique wfΣ hNorm hInj typed hU relevant
+         (PCUICComputationalNormalSound.ComputationalSoundness.annotated_ind_is_irrelevant wfΣ hd0 er hT)). }
+   refine (later (hsize (Σ := Σ) _ normal) _ Γ _ normal (le_n _) _ _ hb rel' w rel).
+   + change (S (hsize (Σ := Σ) _ normal) <= n) in bound. lia.
+   + eapply template_endpoint_guards_below_weaken; [|exact ready].
+     change (S (hsize (Σ := Σ) _ normal) <= S (S (hsize (Σ := Σ) _ normal))). lia.
+Qed.
+
 Lemma template_partial_whnf_endpoint Γ t (normal : C.whnf Σ Γ t)
  (earlier : forall child, template_task_lt child
    (task_head Γ t {| head_task_end := t; head_task_red := C.dn_red_refl Σ Γ t;
@@ -6477,13 +7302,13 @@ Lemma template_partial_whnf_endpoint Γ t (normal : C.whnf Σ Γ t)
    (task_head Γ t {| head_task_end := t; head_task_red := C.dn_red_refl Σ Γ t;
      head_task_stop := normal |}).
 Proof.
- intros T typed rel.
- eapply (template_partial_certified_whnf_endpoint wfΣ hInj hNorm translated quots Γ t normal); [|exact typed|exact rel].
- intros Δ A B n m r left right lower.
+ intros T w typed rel related. exists w. split; [|exact related].
+ refine (template_certified_whnf_below Γ t normal _ T typed rel w related).
+ intros Δ A B n m r left right lower Γ' wA wB hc ha hb.
  pose (guard_task := ({| type_task_left := left; type_task_right := right |} :
    template_type_task (Σ := Σ) Δ A B r)).
- apply (earlier (task_types Δ A B r guard_task)).
- left. exact lower.
+ pose proof (g := earlier (task_types Δ A B r guard_task) ltac:(left; exact lower)).
+ exact (g Γ' wA wB hc ha hb).
 Qed.
 
 Theorem template_partial_head_body Γ t (parent : template_head_task (Σ := Σ) Γ t)
