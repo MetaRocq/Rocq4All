@@ -66,6 +66,39 @@ Fixpoint mvp_n2unf (tgt a : term) {struct tgt} : option mvp_nc2 :=
     end
   end.
 
+(** Run 93 (Q2): a tolerant variant.  The node's codomain and the
+    lambda's may also differ by sort annotations (binder sorts, [tSort]
+    levels), which [mvp_lrel] compares through the oracle, not
+    syntactically; so here only the constants facing a non-constant of
+    [tgt] are unfolded, other mismatches are left to [mvp_lrel]. *)
+Fixpoint mvp_n2unfp (tgt a : term) {struct tgt} : mvp_nc2 :=
+  let cong (a : term) :=
+    match tgt, a with
+    | tUp _ _ T, tUp _ _ A => mvp_n2wrap nc2_up (mvp_n2unfp T A)
+    | tProd _ _ _ T U, tProd _ _ _ A B =>
+      mvp_n2seq (mvp_n2wrap nc2_pdom (mvp_n2unfp T A)) (mvp_n2wrap nc2_cod (mvp_n2unfp U B))
+    | tApp _ _ _ _ _ F X, tApp _ _ _ _ _ f x =>
+      mvp_n2seq (mvp_n2wrap nc2_fun (mvp_n2unfp F f)) (mvp_n2wrap nc2_arg (mvp_n2unfp X x))
+    | tInd i u targs, tInd i' u' aargs =>
+      let fix go n ts xs :=
+        match ts, xs with
+        | T :: ts, x :: xs => mvp_n2seq (mvp_n2wrap (nc2_ind n) (mvp_n2unfp T x)) (go (S n) ts xs)
+        | _, _ => mvp_n2id
+        end in
+      if i == i' then go 0 targs aargs else mvp_n2id
+    | _, _ => mvp_n2id
+    end in
+  if a == tgt then mvp_n2id else
+  match a, tgt with
+  | tConst _ _, tConst _ _ => mvp_n2id
+  | tConst _ _, _ =>
+    match mvp_ndelta lk a with
+    | Some r => mvp_n2seq (nc2_old nc_delta) (cong r)
+    | None => mvp_n2id
+    end
+  | _, _ => cong a
+  end.
+
 (** The head redex of [r] (under lifts and applications), with its
     lambda annotations unfolded towards the node's, then β. *)
 Fixpoint mvp_n2dann (r : term) : option mvp_nc2 :=
@@ -74,11 +107,10 @@ Fixpoint mvp_n2dann (r : term) : option mvp_nc2 :=
   | tApp na sA sB A B f a =>
     match f with
     | tLambda _ _ _ A' B' _ =>
-      match mvp_n2unf A A', mvp_n2unf B B' with
-      | Some ca, Some cb =>
-        Some (mvp_n2seq (mvp_n2wrap nc2_fun (mvp_n2seq (mvp_n2wrap nc2_ldom ca) (mvp_n2wrap nc2_lcod cb))) nc2_beta2)
-      | _, _ => None
-      end
+      let ca := match mvp_n2unf A A' with Some c => c | None => mvp_n2unfp A A' end in
+      let cb := match mvp_n2unf B B' with Some c => c | None => mvp_n2unfp B B' end in
+      if mvp_n2isid ca && mvp_n2isid cb then None else
+      Some (mvp_n2seq (mvp_n2wrap nc2_fun (mvp_n2seq (mvp_n2wrap nc2_ldom ca) (mvp_n2wrap nc2_lcod cb))) nc2_beta2)
     | _ => option_map nc2_fun (mvp_n2dann f)
     end
   | _ => None
