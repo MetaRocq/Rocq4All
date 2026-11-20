@@ -27375,3 +27375,98 @@ broken; see item 4.
    translation may have lowered constructor instances. So the shortcut
    might accept a lowered pair that it rejects on the translations. No
    counterexample has been built.
+
+#### 201.53 Step 0 of the split restatement: the agreements are false for some inputs below the translation, because `template_cov_below` leaves the parameters of a covariant constructor free (open)
+
+Paper check, no Rocq edited. The working tree still carries only the
+hUp threading of [P92] (`TemplateConversionSplitTotality.v`,
+`UntypedConversionSoundness.v`).
+
+1. The question of 201.52 item 4 (the shortcut's `eqb` on lowered
+   constructor instances) is not the problem: at a fixed comparison
+   type, in related contexts, the instance of a covariant constructor
+   node is pinned up to conversion by the type of the node, so two
+   sources whose inputs are shortcut-equal are still joined. The
+   context-free lemma `template_partial_shortcut_sound` (SplitNeutrals
+   1137), which asks nothing of the types, does fail on below inputs:
+   `w := box@{0} Y n` is below both `trans (box@{1} nat n)` and
+   `trans (box@{1} bool n)` (in unrelated contexts, no common type), and
+   the two sources have no erased join. Its callers (SplitTypes 3849,
+   4072, 4122, SplitMovable 340) all have typed, related sides, so a
+   typed replacement would do. This alone would be "decided".
+
+2. The real failure is the parameter clause of `template_cov_below`
+   (PartialProofs 1590, `template_cov_fields_param`: "the first [n] (the
+   parameters) are free"), and likewise `template_cov_predicate_block`
+   (parameters only of equal length, inverted indices free). Over every
+   input below the translation, the agreements "answer = Some true iff
+   the PCUIC sources are convertible" are false. Concrete instance:
+   - `Opt@{i} (X : Type@{i}) : Type@{i} := none | some (x : X)`,
+     cumulative, covariant, relevant, so it has a cov mask; `nat`,
+     `bool` declared; not an eta record (two constructors).
+   - PCUIC problem: `Γ = []`, `t = u = some@{1} nat 0 : Opt@{1} nat`
+     (convertible, trivially).
+   - Template inputs: `Γ' = []`, `A' = trans A = Opt@{1} nat`,
+     `a' = some@{1} bool 0` (below `trans t`: same instance, parameter
+     free, field `0` related), `b' = trans u = some@{1} nat 0`.
+   - Run of `compare_step` (TwoContexts 238): shortcut false (`bool`,
+     `nat` differ), not SProp, `head [] A' = Opt@{1} nat`, not a
+     product, not an eta record, so `neutral [] [] a' b'`; `neutral_step`
+     on two applications: the heads `tConstruct Opt 1 [1]` are
+     shortcut-equal, `infer` gives `forall X : Type@{1}, X -> Opt@{1} X`,
+     and `arguments` compares `bool` with `nat` at `Type@{1}`: `Some false`.
+   So the restated value agreement would claim `t` and `u` are not
+   convertible. The same parameters feed the type of the scrutinee
+   comparison at a covariant match (201.49: the node
+   `tInd ci_ind puinst (pparams ++ indices)` is built from the free
+   `pparams`), so the case step goes wrong on such inputs too (at a
+   record node the telescope is instantiated with the free parameters).
+
+3. Why the clause is free, and what is actually true of the whnf
+   answers. `dn_upI_construct` (PCUICDeepNormal 918) replaces the
+   constructor's parameters by `ind_up_pars .. (firstn npars args)`,
+   taken from the coercion's `args`, and lifts the fields; `trans`
+   erases `tUpI`, so Template keeps the constructor's own parameters.
+   These are convertible with the coercion's (typing of `tUpI`) but not
+   syntactically related, hence "free". So every answer the evaluator
+   actually produces has parameters convertible with the PCUIC ones;
+   the relation forgets it, and the RULED head clause (201.38, widened
+   by 201.39/201.51/201.52) gives only `template_cov_below r (trans end)`.
+   No root is affected (roots are stated on exact translations), no
+   rule changes, but the planned restatement (201.51 (a): "same answer
+   for every input below") is false, and repairing it changes the RULED
+   head clause or the checker.
+
+4. Options.
+   (a) Typed relation. Replace "free" at covariant constructor
+       parameters (and at covariant predicate parameters and inverted
+       indices) by a relation that remembers convertibility, e.g. the
+       Template parameter is `trans p0` for a PCUIC `p0` typed in the
+       source context and convertible with the PCUIC parameter (or
+       below such a translation). The head clause keeps its shape but
+       its relation changes (RULED 201.38/201.52 text changes);
+       PartialProofs must be re-proved for the stronger relation (the
+       `dn_upI_construct`/`dn_upI_case` pushes supply the conversion
+       from the typing of `tUpI`). Agreements then quantify over inputs
+       in the typed relation.
+   (b) Witness form. Head clause concludes `exists s, typed s, Chain
+       s (end) /\ r = trans s` (or `r` below `trans s` at instances
+       only): `s` is the PCUIC term reached without pushing the
+       coercions (fields wrapped in their `tUpI`). The agreements are
+       then needed only on translations of PCUIC terms, close to the
+       old exact statements, but the induction measure is on the
+       certificate of the original term, not of `s`; expected cost is
+       a size bound between the two. Changes the RULED head clause.
+   (c) Checker change. Compare covariant constructor applications on
+       their fields only, with the telescope instantiated from the
+       parameters of the type's whnf (as `record_step` does), and build
+       the scrutinee node of a covariant match from the scrutinee's
+       inferred type rather than from `pparams`. Changes the Template
+       algorithm (TwoContexts, UntypedConversion), not a typing rule;
+       the agreements could then be stated over all below inputs only
+       if no other consumer reads the free parameters (not checked:
+       `infer` of a constructor application and the irrelevant singleton
+       guard also read them).
+
+   Proposed: (a), since it keeps the ruled shapes and the checker, and
+   only states what the pushes already guarantee. Nothing implemented.
