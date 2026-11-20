@@ -26398,3 +26398,96 @@ which are `trans (C.ic_left d)`, `trans (C.ic_right d)` and
    below the translated reduct by item 4 and substitution.
 No step relates a match on an irrelevant covariant block other than by
 substitution of related terms.
+
+### 201.42 Statements changed since b3e99d90a not yet recorded: the not_at premise, the cov-ready continuations, the endpoint below the translation (decided, to review)
+
+Commit 4c2d75cc0 ("Finish the partial whnf endpoint on inputs below the
+translation (note 201.30)") makes `TemplateConversionPartialProofs.v`
+compile in the real tree with no admits (Print Assumptions of
+`template_partial_head_body`: only the primitive integer, float and string
+axioms). It carries the uncommitted repair of note 201.30 (the push of a
+coercion out of a matched scrutinee, seen by Template as the same match at
+an instance below). `cmpst.py 16f845fa2`: 69 statements compared, 0 diffs.
+No root is weakened, no typing or conversion rule changes, no assumption
+beyond UpInjectivity, no RULED statement changes.
+
+Statements changed since b3e99d90a and not recorded in 201.38 to 201.41.
+Already recorded, not repeated: `template_cov_below` (201.41),
+`template_partial_head_call_progress` and `template_partial_step_statement`
+(201.39), `template_partial_head_context_progress` (201.30 item 1, done
+with a `template_cov_frame` premise in place of `context_equal`), and
+`template_masked_compare` becoming `template_masked_leq` in the iota
+lemmas (201.3x).
+
+1. `template_partial_wrap_reducing_case` (PartialProofs, HeadProgress).
+   Old: `(declared : ...) (relevant : id.(ind_relevance) = Relevant)
+   (typed_child : typing Σ Γ c T) ...`.
+   New: `(declared : ...) (relevant : id.(ind_relevance) = Relevant)
+   (not_at : upI_at ci.(ci_ind) c = false) (typed_child : typing Σ Γ c T) ...`,
+   the rest unchanged. The premise is that of `dn_step_case` (notes
+   201.18 to 201.20); the only caller, `template_partial_head_step` at a
+   `dn_step_case`, passes it.
+2. `template_partial_reducing_case`: same new premise `not_at` after
+   `relevant`, and it is now a `Corollary` of item 1 at `w = None`, placed
+   after it (it had no users).
+3. Continuations restated from an exact Template answer to readiness below
+   the translation (`template_cov_ready Γ' v e := forall w, below w v ->
+   exists r, whnf w = Some r /\ below r e`):
+   - `template_partial_step_continuation` and
+     `template_partial_wrap_continuation`. Old conclusion:
+     `template_local_call (request_whnf (trans_local Γ) (trans u)) (Some (trans parent.(head_task_end)))`.
+     New: `template_cov_ready (trans_local Γ) (trans u) (trans parent.(head_task_end))`.
+   - `template_partial_wrap_progress`, premise `simulated`. Old:
+     `... -> template_local_call (request_whnf (trans_local Γ) (trans x)) (Some (trans parent.(head_task_end)))`.
+     New: `... -> template_cov_ready (trans_local Γ) (trans x) (trans parent.(head_task_end))`.
+   These are forced by the head clause of 201.38 (inputs below `trans t`);
+   the old exact form is the case `w = trans u` (`template_cov_ready_exact`).
+4. The endpoint below the translation. The Endpoint module
+   (`template_partial_certified_neutral_endpoint`,
+   `template_partial_certified_whnf_endpoint`) is NOT changed, because
+   TemplateStaged uses it. New generalized twins in HeadProgress:
+   - `template_endpoint_guards_below bound`: for deep type certificates
+     `left`, `right` with `csize left + csize right < bound`, and every
+     `Γ'`, `wA`, `wB` with `template_ctx_below Γ' (trans_local Γ)`,
+     `below wA (trans A)`, `below wB (trans B)`, the compare answers
+     `Some (normal_form_eqb Σ n m)` (the 201.39 task_types clause).
+   - `template_neutral_below Γ t := forall w, below w (trans t) ->
+     whnf w = Some w /\ (isFixApp t = false -> forall args,
+     ~ template_spine_completes t args -> whnf (mkApps w args) = Some (mkApps w args))`.
+   - `template_certified_neutral_below` (by induction on the whne
+     certificate, guards bounded by `hsize cert`), and
+     `template_certified_whnf_below Γ t normal (ready : template_endpoint_guards_below (S (hsize normal))) T typed relevant w :
+     below w (trans t) -> whnf (trans_local Γ) w = Some w`.
+   - `template_cov_singleton_stuck`: the rejection twin of
+     `template_cov_singleton_ready`. When `fields && guard = false`, an
+     input below the irrelevant singleton match is its own whnf.
+   The bound is `hsize` and not `csize`, because the head task of the
+   endpoint is ranked by `hsize` (201.27/201.28 option 3). Every guard of a
+   whne/whnf certificate is counted by `csize` inside `hsize`, so the bound
+   is the same set of guards.
+   The inputs below are handled as follows. A stuck relevant case has a
+   scrutinee below whose head is still not a constructor or cofix (the
+   heads of `template_supported_type_head` are preserved by `below`). A
+   projection is handled the same way. Fix spines keep the same
+   `rarg`/unfolding (`template_fix_below_unfold`). The quotient
+   eliminators keep the absence of a `Quot.mk` spine. The atomic spines
+   (Ind, Construct, CoFix) keep their head.
+   `template_partial_whnf_endpoint` keeps its statement; its proof answers
+   `r = w`.
+5. Mechanical changes from earlier commits in this range, recorded here in
+   case they were not recorded before:
+   - `template_task_forest_size`, `template_partial_evidence_lt`:
+     `comparison_forest_size` renamed `template_forest_size`.
+   - `template_partial_guard_answer` (PartialProofs),
+     `template_split_type_agreement_decide` (SplitNeutrals),
+     `template_split_complete_positive`, `template_split_complete_opaque`
+     (SplitTotality), `template_split_guarded_neutral_total` (SplitTypes),
+     `isconv_template_staged_certified_agreement`,
+     `infer_template_conversion_staged_certified_agreement` (TemplateStaged):
+     the deciders take the extra argument `hUp` / `(sq hUp)` after
+     `hComparison`.
+   - `staged_iota`, `staged_typed_iota` (TemplateStaged):
+     `template_masked_compare` becomes `template_masked_leq` in `instances`,
+     as in `template_partial_iota`/`_typed_iota`.
+   - `global_heads`, `neutral_step` (UntypedConversion):
+     `template_masked_compare` becomes `template_ctor_compare` at constructor heads.
