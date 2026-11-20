@@ -62,7 +62,7 @@ Local Abbreviation csize c := (certified_derivation_size _ c).
 Lemma template_split_retained_type_agreement Γ Δ A B s r n m
  (left : C.deep_type Σ Γ A n s) (right : C.deep_type Σ Δ B m r)
  (contexts : ∥ EC.ctx_moves (Σ := Σ) Γ Δ ∥)
- (smaller : csize left + csize right < comparison_forest_size evidence.1)
+ (smaller : csize left + csize right < template_forest_size evidence.1)
  (earlier : forall child residual,
    template_partial_represents (partial_comparison (simulation_types child)) residual ->
    template_partial_evidence_lt residual evidence ->
@@ -79,7 +79,7 @@ Proof.
  assert (selected : template_partial_represents (partial_comparison (simulation_types child)) (forest, 0)).
  { exact (template_contextual_types_represents wfΣ _ _ _ _ _ _ _ _ left right contexts). }
  assert (lower : template_partial_evidence_lt (forest, 0) evidence).
- { left. change (csize left + (csize right + 0) < comparison_forest_size evidence.1). lia. }
+ { left. change (csize left + (csize right + 0) < template_forest_size evidence.1). lia. }
  exact (earlier child (forest, 0) selected lower).
 Qed.
 End Types.
@@ -103,13 +103,13 @@ Lemma template_split_mfix_list_agreement Γ Ξ Δ Ω
    (valueR : C.deep_normal Σ (Δ ,,, Ω) e.(dbody) ny (lift0 #|Ω| e.(dtype)) nUl e.(dsort)),
    on_def_type (lift_typing1 (typing Σ)) Γ d ->
    on_def_type (lift_typing1 (typing Σ)) Δ e ->
-   csize typeL + csize valueL + csize typeR + csize valueR < comparison_forest_size evidence.1 ->
+   csize typeL + csize valueL + csize typeR + csize valueR < template_forest_size evidence.1 ->
    exists answer, exec (check (template_erased_definition d) (template_erased_definition e)) (Some answer) /\
      (answer = true <-> relation d e)) :
  forall ds n (left : C.deep_mfix Σ Γ Ξ ds n) es m (right : C.deep_mfix Σ Δ Ω es m),
  All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
  All (on_def_type (lift_typing1 (typing Σ)) Δ) es ->
- csize left + csize right <= comparison_forest_size evidence.1 ->
+ csize left + csize right <= template_forest_size evidence.1 ->
  exists answer, exec (TemplateSplit.compare_list check
    (map template_erased_definition ds) (map template_erased_definition es)) (Some answer) /\
    (answer = true <-> ∥ All2 relation ds es ∥).
@@ -120,15 +120,15 @@ Proof.
  - exists false. split; [constructor|]. split; [discriminate|intros [pairs]; depelim pairs].
  - exists false. split; [constructor|]. split; [discriminate|intros [pairs]; depelim pairs].
  - depelim left. depelim right. depelim typedL. depelim typedR.
-   assert (entry_lower : csize left1 + csize left2 + csize right1 + csize right2 < comparison_forest_size evidence.1).
+   assert (entry_lower : csize left1 + csize left2 + csize right1 + csize right2 < template_forest_size evidence.1).
    { change (S (csize left1 + csize left2 + csize left3) +
-       S (csize right1 + csize right2 + csize right3) <= comparison_forest_size evidence.1) in bounded. lia. }
+       S (csize right1 + csize right2 + csize right3) <= template_forest_size evidence.1) in bounded. lia. }
    destruct (entry _ _ _ _ _ _ _ _ left1 left2 right1 right2 o o0 entry_lower)
      as [answer [first correct]].
    cbn [map TemplateSplit.compare_list]. destruct answer.
-   + assert (tail_bound : csize left3 + csize right3 <= comparison_forest_size evidence.1).
+   + assert (tail_bound : csize left3 + csize right3 <= template_forest_size evidence.1).
      { change (S (csize left1 + csize left2 + csize left3) +
-         S (csize right1 + csize right2 + csize right3) <= comparison_forest_size evidence.1) in bounded. lia. }
+         S (csize right1 + csize right2 + csize right3) <= template_forest_size evidence.1) in bounded. lia. }
      destruct (ih _ left3 _ _ right3 typedL typedR tail_bound) as [last [rest rest_correct]].
      exists last. split; [apply template_backend_and_true; assumption|]. split.
      * intro accepted. destruct (proj1 rest_correct accepted) as [tail].
@@ -158,7 +158,7 @@ Theorem template_split_recursive_types_agreement Γ Ξ Δ Ω ds es n m
  (typedR : All (on_def_type (lift_typing1 (typing Σ)) Δ) es)
  (contexts : ∥ EC.ctx_moves (Σ := Σ) Γ Δ ∥)
  (evidence : template_partial_evidence (Σ := Σ))
- (bounded : csize left + csize right <= comparison_forest_size evidence.1)
+ (bounded : csize left + csize right <= template_forest_size evidence.1)
  (earlier : forall child residual,
    template_partial_represents (partial_comparison (simulation_types child)) residual ->
    template_partial_evidence_lt residual evidence ->
@@ -249,7 +249,7 @@ Lemma template_split_recursive_body_entry d e nT nTl nx nU nUl ny
  (commonType : on_def_type (lift_typing1 (typing Σ)) Γ e)
  (commonBody : on_def_body (lift_typing1 (typing Σ)) (fix_context block') Γ e)
  (types : template_split_definition_type_relation (Σ := Σ) Γ d e)
- (smaller : csize valueL + csize valueR < comparison_forest_size evidence.1) :
+ (smaller : csize valueL + csize valueR < template_forest_size evidence.1) :
  exists answer, exec (template_split_definition_body_check
    (template_erased_definition d) (template_erased_definition e)) (Some answer) /\
  (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ d.(dtype) e.(dtype) ×
@@ -302,7 +302,7 @@ Theorem template_split_recursive_bodies_agreement :
  All (on_def_type (lift_typing1 (typing Σ)) Γ) es ->
  All (on_def_body (lift_typing1 (typing Σ)) (fix_context block') Γ) es ->
  ∥ All2 (template_split_definition_type_relation (Σ := Σ) Γ) ds es ∥ ->
- csize left + csize right <= comparison_forest_size evidence.1 ->
+ csize left + csize right <= template_forest_size evidence.1 ->
  exists answer, exec (TemplateSplit.compare_list template_split_definition_body_check
    (map template_erased_definition ds) (map template_erased_definition es)) (Some answer) /\
  (answer = true <-> ∥ template_split_chain_bodies Γ block ds es ∥).
@@ -311,15 +311,15 @@ Proof.
    depelim types.
  - exists true. split; [constructor|]. split; [intro; apply sq; constructor|reflexivity].
  - depelim left. depelim right. depelim typedL. depelim typedR. depelim commonTypes. depelim commonBodies.
-   assert (smaller : csize left2 + csize right2 < comparison_forest_size evidence.1).
+   assert (smaller : csize left2 + csize right2 < template_forest_size evidence.1).
    { change (S (csize left1 + csize left2 + csize left3) +
-       S (csize right1 + csize right2 + csize right3) <= comparison_forest_size evidence.1) in bounded. lia. }
+       S (csize right1 + csize right2 + csize right3) <= template_forest_size evidence.1) in bounded. lia. }
    destruct (template_split_recursive_body_entry _ _ _ _ _ _ _ _
      left1 left2 right1 right2 o o0 o1 o2 t smaller) as [answer [first correct]].
    cbn [map TemplateSplit.compare_list]. destruct answer.
-   + assert (tail_bound : csize left3 + csize right3 <= comparison_forest_size evidence.1).
+   + assert (tail_bound : csize left3 + csize right3 <= template_forest_size evidence.1).
      { change (S (csize left1 + csize left2 + csize left3) +
-         S (csize right1 + csize right2 + csize right3) <= comparison_forest_size evidence.1) in bounded. lia. }
+         S (csize right1 + csize right2 + csize right3) <= template_forest_size evidence.1) in bounded. lia. }
      destruct (ih _ left3 _ _ right3 typedL typedR commonTypes commonBodies (sq types) tail_bound)
        as [last [rest rest_correct]].
      exists last. split; [apply template_backend_and_true; assumption|]. split.
@@ -351,7 +351,7 @@ Theorem template_split_recursive_block_agreement Γ Δ ds es n m
  (localR : wf_local Σ (Γ ,,, fix_context es))
  (contexts : ∥ EC.ctx_moves (Σ := Σ) Γ Δ ∥)
  (evidence : template_partial_evidence (Σ := Σ))
- (bounded : csize left + csize right <= comparison_forest_size evidence.1)
+ (bounded : csize left + csize right <= template_forest_size evidence.1)
  (earlier_types : forall child residual,
    template_partial_represents (partial_comparison (simulation_types child)) residual ->
    template_partial_evidence_lt residual evidence ->
@@ -492,7 +492,7 @@ Theorem template_split_case_branches_agreement brs : forall brs' k ctors n m
    (PCUICNormalSyntax.case_predicate_term ci md id p')) k ctors brs' ∥ ->
  ∥ All2i (branch_judgement (Σ := Σ) Δ ci md id p' p'.(psort)
    (PCUICNormalSyntax.case_predicate_term ci md id p')) k ctors brs' ∥ ->
- csize left + csize right <= comparison_forest_size evidence.1 ->
+ csize left + csize right <= template_forest_size evidence.1 ->
  exists answer, exec (template_split_case_branches (trans_local Γ) (trans_local Δ) ci rawmd rawid
    (template_erased_predicate p) (template_erased_predicate p') k
    (map template_erased_branch brs) (map template_erased_branch brs')) (Some answer) /\
@@ -522,9 +522,9 @@ Proof.
    pose proof (common := branch_body_moved_raised (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) (sq hUp) instances hd typedL typedR indices returns raised_common
      judgeL judgeR (branch_body_typing judgeR).1).
    depelim left. depelim right.
-   assert (smaller : csize left3 + csize right3 < comparison_forest_size evidence.1).
+   assert (smaller : csize left3 + csize right3 < template_forest_size evidence.1).
    { change (S (csize left1 + csize left2 + csize left3 + csize left4) +
-       S (csize right1 + csize right2 + csize right3 + csize right4) <= comparison_forest_size evidence.1) in bounded. lia. }
+       S (csize right1 + csize right2 + csize right3 + csize right4) <= template_forest_size evidence.1) in bounded. lia. }
    destruct (template_split_retained_argument_agreement declarations evidence earlier
      _ _ _ _ _ _ _ _ _ _ _ _ left3 right3 body_contexts common
      (template_split_origin_sorts wfΣ hInj hNorm body_contexts common
@@ -583,9 +583,9 @@ Proof.
      cbn [option_map TemplateSplit.bind TemplateSplit.pure orec_bind].
      unfold TemplateSplit.and_then. eapply template_backend_bind; [apply template_backend_compare; exact comparison|exact tail]. }
    destruct answer.
-   + assert (tail_bound : csize left4 + csize right4 <= comparison_forest_size evidence.1).
+   + assert (tail_bound : csize left4 + csize right4 <= template_forest_size evidence.1).
      { change (S (csize left1 + csize left2 + csize left3 + csize left4) +
-         S (csize right1 + csize right2 + csize right3 + csize right4) <= comparison_forest_size evidence.1) in bounded. lia. }
+         S (csize right1 + csize right2 + csize right3 + csize right4) <= template_forest_size evidence.1) in bounded. lia. }
      destruct (ih brs' (S k) ctors _ _ left4 right4
        (all2i_head_squash judgesL).2 (all2i_head_squash judgesR).2 (all2i_head_squash judgesOwn).2 tail_bound)
        as [last [continued sound]].
@@ -653,7 +653,7 @@ Theorem template_split_inductive_node_agreement ind inst args md id n T
  (consistent' : consistent_instance_ext Σ md'.(ind_universes) inst')
  (own : typing Σ Δ (tInd ind' inst' args') U)
  (right : C.deep_args Σ Δ args' (List.rev (ind_telescope md' id' inst')) m)
- (bounded : csize left + csize right <= comparison_forest_size evidence.1) :
+ (bounded : csize left + csize right <= template_forest_size evidence.1) :
  exists answer, graph body (split_neutral (trans_local Γ) (trans_local Δ)
    (trans (tInd ind inst args)) (trans (tInd ind' inst' args'))) (Some answer) /\
    (answer = true <->
@@ -699,7 +699,8 @@ Theorem template_split_constructor_node_agreement ind k inst args md id cd n T
  (common_typed : typing Σ Γ (tConstruct ind' k' inst' args') T)
  (own : typing Σ Δ (tConstruct ind' k' inst' args') U)
  (right : C.deep_args Σ Δ args' (List.rev (cstr_telescope ind' md' cd' inst')) m)
- (bounded : csize left + csize right <= comparison_forest_size evidence.1) :
+ (instances : PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) inst inst')
+ (bounded : csize left + csize right <= template_forest_size evidence.1) :
  exists answer, graph body (split_neutral (trans_local Γ) (trans_local Δ)
    (trans (tConstruct ind k inst args)) (trans (tConstruct ind' k' inst' args'))) (Some answer) /\
    (answer = true <->
@@ -707,8 +708,7 @@ Theorem template_split_constructor_node_agreement ind k inst args md id cd n T
      ∥ conv_ctx_inst conversion Γ args args' (List.rev (cstr_telescope ind md cd inst)) ∥).
 Proof.
  apply template_split_global_node_agreement; [reflexivity|reflexivity|].
- intros [family [index instances]]. subst ind' k'.
- apply (template_masked_none wfΣ ind md id inst inst' (proj1 declared) hv) in instances.
+ intros [family [index _]]. subst ind' k'.
  destruct (construct_right_arguments (sq wfΣ) eq_refl eq_refl declared instances (sq typed) (sq common_typed)) as [common].
  pose proof (localL := conv_boundary_cstr_telescope (wfΣ := wfΣ) (typing_wf_local typed) declared consistent).
  pose proof (localR := conv_boundary_cstr_telescope (wfΣ := wfΣ) (typing_wf_local own) declared' consistent').
@@ -873,7 +873,7 @@ Lemma template_split_retained_stopped_type (p : view_problem (Σ := Σ)) certifi
  (value : p.(problem_kind) = CompareValue)
  (nonproof : Sort.is_sprop p.(problem_sort) = false)
  (represented : view_problem_represents p certificate)
- (bounded : comparison_certificate_size certificate <= comparison_forest_size evidence.1)
+ (bounded : comparison_certificate_size certificate <= template_forest_size evidence.1)
  (normal : ∥ C.whnf Σ p.(problem_context) p.(problem_type) ∥)
  (earlier : forall Γ t (query : template_head_task (Σ := Σ) Γ t),
    template_partial_evidence_lt
@@ -889,8 +889,8 @@ Proof.
    assert (lower : template_partial_evidence_lt
      (template_task_forest (task_head _ _ query), template_task_syntax (task_head _ _ query)) evidence).
    { left. cbn [fst]. rw template_task_forest_size.
-     change (template_head_task_size query < comparison_forest_size evidence.1).
-     change (certified_derivation_size _ cert <= comparison_forest_size evidence.1) in bounded. lia. }
+     change (template_head_task_size query < template_forest_size evidence.1).
+     change (certified_derivation_size _ cert <= template_forest_size evidence.1) in bounded. lia. }
    destruct p.(problem_type_sorted) as [typed].
    pose proof (computed := earlier _ _ query lower _ typed
      ltac:(exists (Sort.super p.(problem_sort)); split;
@@ -957,16 +957,18 @@ Theorem template_split_positive_neutral_value_agreement (parent : origin_view_pr
    template_split_neutral_agreement (Σ := Σ) declarations Γ Δ t u) :
  template_split_value_agreement declarations parent.
 Proof.
- destruct (template_split_retained_neutral_pair wfΣ hInj hHeads hNorm hComparison parent evidence represented value frame)
+ destruct (template_split_retained_neutral_pair wfΣ hInj hHeads hNorm hComparison hUp parent evidence represented value frame)
    as [residual [selected smaller]].
  destruct (earlier_neutrals _ _ _ _ residual selected smaller parent.(request_origin).(origin_contexts))
    as [answer [computed [accepts rejects]]].
+ pose proof (sizes := template_simulation_forest_size _ _ (proj1 represented)).
+
  destruct represented as [[left [right [forest [left_rep right_rep]]]] syntax].
- assert (left_bound : comparison_certificate_size left <= comparison_forest_size evidence.1).
- { rw forest. change (comparison_certificate_size left <=
+ assert (left_bound : comparison_certificate_size left <= template_forest_size evidence.1).
+ { rw ?sizes; rw forest. change (comparison_certificate_size left <=
      comparison_certificate_size left + (comparison_certificate_size right + 0)). lia. }
- assert (right_bound : comparison_certificate_size right <= comparison_forest_size evidence.1).
- { rw forest. change (comparison_certificate_size right <=
+ assert (right_bound : comparison_certificate_size right <= template_forest_size evidence.1).
+ { rw ?sizes; rw forest. change (comparison_certificate_size right <=
      comparison_certificate_size left + (comparison_certificate_size right + 0)). lia. }
  pose proof (nonproof := origin_frame_nonproof parent frame).
  assert (own_nonproof : Sort.is_sprop parent.(request_origin).(origin_sort) = false).
@@ -1015,7 +1017,7 @@ Proof.
      exact (accepts yes _ _ typed_left typed_right).
    + intro converted. destruct answer; [reflexivity|]. exfalso. apply (rejects eq_refl).
      destruct positive as [positive].
-     exact (neutral_conversion_agreement (sq hComparison) (sq hUp) positive left_head
+     exact (neutral_conversion_agreement (sq hComparison) positive left_head
        (origin_frame_common_right parent frame value) converted).
 Qed.
 End ValueAgreement.
@@ -1024,7 +1026,7 @@ End ValueAgreement.
     Executions below still use the raw checker and the retained forest. *)
 Definition template_split_value_neutral_frame {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
  (parent : origin_view_problem (Σ := Σ)) evidence
  (represented : template_partial_represents (partial_comparison (simulation_value parent)) evidence) :
  option (origin_neutral_frame parent).
@@ -1054,6 +1056,8 @@ Lemma template_split_retained_neutral_type_pair (p : template_type_origin (Σ :=
      p.(types_left).(problem_left) p.(types_right).(problem_left)) residual /\
    template_partial_evidence_lt residual evidence.
 Proof.
+ pose proof (sizes := template_simulation_forest_size _ _ (proj1 represented)).
+
  destruct represented as [[left [right [forest [left_rep right_rep]]]] syntax].
  assert (positiveL : ∥ declarative_positive_type Σ p.(types_left).(problem_context) p.(types_left).(problem_type) ∥).
  { rw p.(types_left_shape). apply sq. constructor. }
@@ -1081,7 +1085,8 @@ Proof.
  destruct representedR as [m [B [r [certR sameR]]]].
  exists ([left'; right'], 0). split.
  - split; [|reflexivity]. exists n, m, A, B, s, r, certL, certR. now rw sameL sameR.
- - left. cbn [fst]. rw forest. cbn [comparison_forest_size].
+ - left. cbn [fst]. rw ?sizes; rw forest.
+   pose proof (template_forest_size_le [left'; right']). cbn [comparison_forest_size] in *.
    unfold comparison_certificate_lt in smallerL, smallerR. lia.
 Qed.
 
@@ -1126,14 +1131,16 @@ Proof.
      destruct left_head as [wl], common_head as [wc].
      destruct (PCUICChainCollapse.chain_neutral_collapse wfΣ hNorm hInj typedL wl wc chain)
        as [r converted].
-     exact (neutral_conversion_agreement (sq hComparison) (sq hUp) (dpt_sort Σ _ r)
+     exact (neutral_conversion_agreement (sq hComparison) (dpt_sort Σ _ r)
        (sq wl) (sq wc) (sq converted)). }
+ pose proof (sizes := template_simulation_forest_size _ _ (proj1 represented)).
+
  destruct represented as [[left [right [forest [left_rep right_rep]]]] syntax].
- assert (boundL : comparison_certificate_size left <= comparison_forest_size evidence.1).
- { rw forest. change (comparison_certificate_size left <= comparison_certificate_size left +
+ assert (boundL : comparison_certificate_size left <= template_forest_size evidence.1).
+ { rw ?sizes; rw forest. change (comparison_certificate_size left <= comparison_certificate_size left +
      (comparison_certificate_size right + 0)). lia. }
- assert (boundR : comparison_certificate_size right <= comparison_forest_size evidence.1).
- { rw forest. change (comparison_certificate_size right <= comparison_certificate_size left +
+ assert (boundR : comparison_certificate_size right <= template_forest_size evidence.1).
+ { rw ?sizes; rw forest. change (comparison_certificate_size right <= comparison_certificate_size left +
      (comparison_certificate_size right + 0)). lia. }
  destruct left_head as [left_head], right_head as [right_head].
  pose proof (runL := template_split_retained_stopped_head wfΣ hInj hNorm declarations
@@ -1163,7 +1170,8 @@ End NeutralTypes.
 
 Definition template_split_neutral_type_view {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ) (p : template_type_origin (Σ := Σ)) :
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
+ (p : template_type_origin (Σ := Σ)) :
  option (∥ C.whne Σ p.(types_left).(problem_context) p.(types_left).(problem_left) ∥ *
    ∥ C.whne Σ p.(types_right).(problem_context) p.(types_right).(problem_left) ∥).
 Proof.
@@ -1279,6 +1287,8 @@ Proof.
  destruct (construct_node_data (sq wfΣ) declared' (sq own)) as [[consistent' _]].
  assert (own_nonproof : Sort.is_sprop parent.(request_origin).(origin_sort) = false).
  { rw (origin_relevance (sq wfΣ) (sq hInj) (sq hNorm) parent.(request_origin)). exact nonproof. }
+ pose proof (sizes := template_simulation_forest_size _ _ (proj1 represented)).
+
  destruct represented as [[certL [certR [forest [representedL representedR]]]] syntax].
  destruct (retained_constructor_arguments (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
    parent.(origin_request) ind k inst args md id cd result_inst params
@@ -1287,13 +1297,13 @@ Proof.
    (origin_problem parent.(request_origin)) ind k' inst' args' md id cd' own_inst own_params
    right_shape own_shape declared' nonrecord value own_nonproof certR representedR) as [m [argsR smallerR]].
  assert (bounded : certified_derivation_size _ argsL + certified_derivation_size _ argsR <=
-   comparison_forest_size evidence.1).
- { rw forest. change (certified_derivation_size _ argsL + certified_derivation_size _ argsR <=
+   template_forest_size evidence.1).
+ { rw ?sizes; rw forest. change (certified_derivation_size _ argsL + certified_derivation_size _ argsR <=
      comparison_certificate_size certL + (comparison_certificate_size certR + 0)).
    change (certified_derivation_size _ argsL < comparison_certificate_size certL) in smallerL.
    change (certified_derivation_size _ argsR < comparison_certificate_size certR) in smallerR. lia. }
  destruct (ind_var ind md id) as [v|] eqn:hv.
- - destruct (template_split_movable_constructor_node_agreement wfΣ hInj hHeads hNorm hComparison
+ - destruct (template_split_movable_constructor_node_agreement wfΣ hInj hHeads hNorm hComparison hUp
      declarations evidence earlier_heads earlier_types earlier translated
      parent.(origin_request).(problem_context) parent.(request_origin).(origin_context)
      parent.(request_origin).(origin_contexts)
@@ -1333,7 +1343,7 @@ Proof.
          eapply PCUICNormalFormEquality.normal_form_eqb_trans; [exact left_instances|].
          apply PCUICNormalFormEquality.normal_form_eqb_sym. exact right_instances. }
        apply (proj2 correct). split.
-       -- exact (conj eq_refl (conj eq_refl instances)).
+       -- exact (conj eq_refl (conj eq_refl (template_ctor_compare_of_masked _ _ _ instances))).
        -- rw shape right_shape in converted.
           destruct (construct_field_alignment (sq wfΣ) (sq hInj) (sq hNorm) declared (sq left) (sq common))
             as [[moved alignedT]].
@@ -1342,21 +1352,30 @@ Proof.
             eq_refl eq_refl declared nonrecord nonproof (instance_comparison_refl eq_refl) (sq left) (sq alignedT)
             parent.(origin_request).(problem_type_sorted) (sq converted')) as [walk].
           apply sq. exact (conv_ctx_inst_impl walk (fun _ _ _ d => d.1)).
- - destruct (template_split_constructor_node_agreement wfΣ hInj hNorm translated
+ - assert (instances : cmp_universe_instance (compare_universe Σ Conv) inst inst').
+   { pose proof left as left_at_family. pose proof common as right_at_family.
+     rw type_shape in left_at_family, right_at_family.
+     pose proof (constructor_instance_at_family (sq wfΣ) (sq hInj) (sq hNorm) _ _ _ _ _ _ _ left_at_family) as left_instances.
+     pose proof (constructor_instance_at_family (sq wfΣ) (sq hInj) (sq hNorm) _ _ _ _ _ _ _ right_at_family) as right_instances.
+     rw (node_instance_eqb_declared (sq wfΣ) _ _ (proj1 declared)) in left_instances.
+     rw (node_instance_eqb_declared (sq wfΣ) _ _ (proj1 declared)) in right_instances.
+     unfold PCUICDeepNormal.iota_instance_eqb in left_instances, right_instances. rw hv in left_instances, right_instances.
+     apply normal_instance_eqb_spec in left_instances. apply normal_instance_eqb_spec in right_instances.
+     transitivity result_inst; [exact left_instances|now symmetry]. }
+   destruct (template_split_constructor_node_agreement wfΣ hInj hNorm translated
      parent.(origin_request).(problem_context) parent.(request_origin).(origin_context)
      parent.(request_origin).(origin_contexts) evidence earlier
      ind k inst args md id cd n _ declared hv consistent left argsL
-     ind k' inst' args' md id cd' m _ declared' consistent' common own argsR bounded)
+     ind k' inst' args' md id cd' m _ declared' consistent' common own argsR instances bounded)
      as [answer [computed correct]].
    exists answer. split.
    + rw shape right_shape type_shape own_shape.
      exact (template_split_constructor_value_graph _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
        (proj1 declared) nonrecord nonproof computed).
    + split.
-     * intro accepted. destruct (proj1 correct accepted) as [[family [index instances]] walk].
-       cbn in index, instances. subst k'. rw shape right_shape.
-       exact (construct_conversion (sq wfΣ) eq_refl eq_refl declared (sq left) (sq common)
-         (proj1 (template_masked_none wfΣ ind md id inst inst' (proj1 declared) hv) instances) walk).
+     * intro accepted. destruct (proj1 correct accepted) as [[family [index _]] walk].
+       cbn in index. subst k'. rw shape right_shape.
+       exact (construct_conversion (sq wfΣ) eq_refl eq_refl declared (sq left) (sq common) instances walk).
      * intro converted.
        assert (index : k = k').
        { destruct (Nat.eq_dec k k') as [same|different]; [exact same|]. exfalso.
@@ -1366,18 +1385,9 @@ Proof.
          exact (distinct_constructors_refuted (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
            eq_refl eq_refl declared declared' nonrecord different nonproof (sq left) (sq common) sorted converted). }
        subst k'.
-       assert (instances : cmp_universe_instance (compare_universe Σ Conv) inst inst').
-       { pose proof left as left_at_family. pose proof common as right_at_family.
-         rw type_shape in left_at_family, right_at_family.
-         pose proof (constructor_instance_at_family (sq wfΣ) (sq hInj) (sq hNorm) _ _ _ _ _ _ _ left_at_family) as left_instances.
-         pose proof (constructor_instance_at_family (sq wfΣ) (sq hInj) (sq hNorm) _ _ _ _ _ _ _ right_at_family) as right_instances.
-         rw (node_instance_eqb_declared (sq wfΣ) _ _ (proj1 declared)) in left_instances.
-         rw (node_instance_eqb_declared (sq wfΣ) _ _ (proj1 declared)) in right_instances.
-         unfold PCUICDeepNormal.iota_instance_eqb in left_instances, right_instances. rw hv in left_instances, right_instances.
-         apply normal_instance_eqb_spec in left_instances. apply normal_instance_eqb_spec in right_instances.
-         transitivity result_inst; [exact left_instances|now symmetry]. }
        apply (proj2 correct). split.
-       -- exact (conj eq_refl (conj eq_refl (proj2 (template_masked_none wfΣ ind md id inst inst' (proj1 declared) hv) instances))).
+       -- exact (conj eq_refl (conj eq_refl (template_ctor_compare_of_masked _ _ _
+            (proj2 (template_masked_none wfΣ ind md id inst inst' (proj1 declared) hv) instances)))).
        -- rw shape right_shape in converted.
          destruct (construct_arguments_conversion_inverse (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
            eq_refl eq_refl declared nonrecord nonproof instances (sq left) (sq common)
@@ -1459,7 +1469,7 @@ Defined.
 
 Theorem template_split_constructor_frame_agreement {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
  `{backend : template_split_backend declarations (template_universes Σ)}
  (translated : template_environment_view Σ declarations)
@@ -1615,7 +1625,7 @@ Theorem template_split_case_neutral_scrutinees Γ Δ t u ind inst params inst' p
  (positiveR : declarative_positive_type Σ Δ (tInd ind inst' params'))
  (nonproofL : Sort.is_sprop (subst_instance_sort inst id.(ind_sort)) = false)
  (nonproofR : Sort.is_sprop (subst_instance_sort inst' id.(ind_sort)) = false)
- evidence (bounded : csize left + csize right + 2 <= comparison_forest_size evidence.1)
+ evidence (bounded : csize left + csize right + 2 <= template_forest_size evidence.1)
  (earlier_heads : forall Ξ V (query : template_head_task (Σ := Σ) Ξ V),
    template_partial_evidence_lt
      (template_task_forest (task_head Ξ V query), template_task_syntax (task_head Ξ V query)) evidence ->
@@ -1640,11 +1650,15 @@ Proof.
  assert (lowerL : template_partial_evidence_lt
    (template_task_forest (task_head Γ t queryL), template_task_syntax (task_head Γ t queryL)) evidence).
  { left. cbn [fst]. rw template_task_forest_size.
-   change (1 + S (csize stopL) < comparison_forest_size evidence.1). lia. }
+   cbn [template_task_certificate]. unfold template_head_task_size, queryL; cbn [head_task_red head_task_stop head_task_end].
+   pose proof (hsize_le_csize _ (C.dn_red_refl Σ Γ t)). pose proof (hsize_le_csize _ (C.dn_whnf_ne Σ Γ t stopL)).
+   assert (csize (C.dn_red_refl Σ Γ t) + csize (C.dn_whnf_ne Σ Γ t stopL) = 1 + S (csize stopL))%nat by reflexivity. lia. }
  assert (lowerR : template_partial_evidence_lt
    (template_task_forest (task_head Δ u queryR), template_task_syntax (task_head Δ u queryR)) evidence).
  { left. cbn [fst]. rw template_task_forest_size.
-   change (1 + S (csize stopR) < comparison_forest_size evidence.1). lia. }
+   cbn [template_task_certificate]. unfold template_head_task_size, queryR; cbn [head_task_red head_task_stop head_task_end].
+   pose proof (hsize_le_csize _ (C.dn_red_refl Σ Δ u)). pose proof (hsize_le_csize _ (C.dn_whnf_ne Σ Δ u stopR)).
+   assert (csize (C.dn_red_refl Σ Δ u) + csize (C.dn_whnf_ne Σ Δ u stopR) = 1 + S (csize stopR))%nat by reflexivity. lia. }
  pose proof (runL := earlier_heads Γ t queryL lowerL _ typedL
    ltac:(exists (subst_instance_sort inst id.(ind_sort)); split; [exact sortedL|constructor;
      clear -nonproofL; destruct (subst_instance_sort inst id.(ind_sort)); first [reflexivity|discriminate nonproofL]])).
@@ -1656,7 +1670,7 @@ Proof.
  { split; [|reflexivity]. exists n,m,A,B,s,r,left,right. reflexivity. }
  assert (lower : template_partial_evidence_lt
    ([pack_comparison_certificate left;pack_comparison_certificate right],0) evidence).
- { left. change (csize left + (csize right + 0) < comparison_forest_size evidence.1). lia. }
+ { left. change (csize left + (csize right + 0) < template_forest_size evidence.1). lia. }
  destruct (earlier_neutrals Γ Δ t u _ selected lower contexts) as [answer [compared [positive negative]]].
  assert (common_stop : ∥ C.whne Σ Γ u ∥).
  { eapply (positive_neutral_context_conversion (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)).
@@ -1689,7 +1703,7 @@ Proof.
  - split.
    + intro yes. exact (positive yes _ _ typedL common).
    + intro converted. destruct answer; [reflexivity|]. exfalso. apply (negative eq_refl).
-     exact (neutral_conversion_agreement (sq hComparison) (sq hUp) positiveL (sq stopL) common_stop converted).
+     exact (neutral_conversion_agreement (sq hComparison) positiveL (sq stopL) common_stop converted).
 Qed.
 End NeutralComparison.
 End TemplateConversionTwoContextsCaseScrutinees.
@@ -2033,6 +2047,7 @@ Proof.
  destruct (inversion_tInd left) as [md [id [localL [declared [consistent typedArgs]]]]].
  destruct (inversion_tInd right) as [md' [id' [localR [declared' [consistent' typedArgs']]]]].
  destruct represented as [represented syntax].
+ pose proof (sizes := template_simulation_forest_size _ _ represented).
  destruct represented as [certL [certR [forest [representedL representedR]]]].
  destruct (retained_inductive_arguments (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
    parent.(types_left) ind inst args md id parent.(types_left_sort)
@@ -2045,8 +2060,8 @@ Proof.
    (template_sorted_problem_nonproof wfΣ hInj hNorm _ _ parent.(types_right_shape))
    certR representedR) as [m [argsR smallerR]].
  assert (bounded : certified_derivation_size _ argsL + certified_derivation_size _ argsR <=
-   comparison_forest_size evidence.1).
- { rw forest. unfold comparison_certificate_lt, comparison_certificate_size,
+   template_forest_size evidence.1).
+ { rw ?sizes; rw forest. unfold comparison_certificate_lt, comparison_certificate_size,
      pack_comparison_certificate in smallerL, smallerR.
    change (certified_derivation_size _ argsL + certified_derivation_size _ argsR <=
      comparison_certificate_size certL + (comparison_certificate_size certR + 0)).
@@ -2055,7 +2070,7 @@ Proof.
    unfold comparison_certificate_size in smallerL, smallerR. lia. }
  unfold template_split_type_agreement. rw left_shape right_shape.
  destruct (ind_var ind md id) as [v|] eqn:hv.
- - destruct (template_split_movable_inductive_node_agreement wfΣ hInj hHeads hNorm hComparison
+ - destruct (template_split_movable_inductive_node_agreement wfΣ hInj hHeads hNorm hComparison hUp
      declarations evidence earlier_heads earlier_types earlier translated
      parent.(types_left).(problem_context) parent.(types_right).(problem_context)
      parent.(types_contexts)
@@ -2066,7 +2081,7 @@ Proof.
    + intro yes. destruct (proj1 correct yes) as [[family masks] [goal]]. subst ind'.
      apply (template_masked_some wfΣ ind md id v inst inst' declared hv) in masks.
      apply sq.
-     eapply (EC.ind_nodes_goal_chain wfΣ hNorm hInj hComparison declared hv left common); [|exact goal].
+     eapply (EC.ind_nodes_goal_chain wfΣ hNorm hInj hComparison hUp declared hv left common); [|exact goal].
      apply PCUICNormalSound.masked_instance_eqb_cmp; [|exact masks].
      exact (PCUICIndMovable.declared_variance_length (wfΣ := wfΣ) _ _ _ _ _ declared
        (PCUICChainCollapse.ind_var_movable _ _ _ _ hv).2 consistent).
@@ -2259,7 +2274,7 @@ Theorem template_split_exposed_types_agreement (parent : template_type_origin (�
 Proof.
  destruct (template_split_type_heads parent.(types_left).(problem_left)
    parent.(types_right).(problem_left)) eqn:simple.
- - apply (template_split_type_heads_agreement wfΣ hInj hHeads hNorm hComparison declarations parent simple).
+ - apply (template_split_type_heads_agreement wfΣ hInj hHeads hNorm hComparison hUp declarations parent simple).
    + apply sq. exists evidence.1. exact (proj1 represented).
    + intros child lower.
      destruct (template_partial_comparison_lower _ _ lower) as [_ select].
@@ -2274,7 +2289,7 @@ Proof.
    all: try solve [eapply (template_split_type_inductive_other_agreement
      wfΣ hInj hHeads hNorm hComparison declarations parent _ _ _ _ true);
      [|exact left_shape|exact right_shape]; reflexivity].
-   exact (template_split_type_inductives_agreement wfΣ hInj hHeads hNorm hComparison translated
+   exact (template_split_type_inductives_agreement wfΣ hInj hHeads hNorm hComparison hUp translated
      parent _ _ _ _ _ _ left_shape right_shape evidence represented earlier_heads earlier_types earlier_values).
 Qed.
 End ExposedTypes.
@@ -2333,7 +2348,7 @@ Proof.
      ∥ convSpec0 typing Σ parent.(origin_request).(problem_context)
        parent.(origin_request).(problem_left) parent.(origin_request).(problem_right) (tSort S) ∥).
    split; intros [x]; apply sq.
-   + refine (PCUICNormalComparisonInduction.chain_conversion_at_sort wfΣ hNorm hInj hComparison
+   + refine (PCUICNormalComparisonInduction.chain_conversion_at_sort wfΣ hNorm hInj hUp hComparison
        x typedL typedR _).
      apply normal_sort_eqb_spec. destruct S; reflexivity.
    + exact (PCUICConversionChain.chain_cons (_; x) (PCUICConversionChain.chain_nil _ _ _)).
@@ -2555,12 +2570,14 @@ Proof.
      exact (template_split_mixed_chain_absurd _ _ _ _ typedCommon canonical neutralC headL
        (PCUICConversionChain.chain_sym chain)). }
    - exact (template_split_mixed_chain_absurd _ _ _ _ typedL canonical neutral common_head chain). }
+ pose proof (sizes := template_simulation_forest_size _ _ (proj1 represented)).
+
  destruct represented as [[left [right [forest [left_rep right_rep]]]] syntax].
- assert (boundL : comparison_certificate_size left <= comparison_forest_size evidence.1).
- { rw forest. change (comparison_certificate_size left <= comparison_certificate_size left +
+ assert (boundL : comparison_certificate_size left <= template_forest_size evidence.1).
+ { rw ?sizes; rw forest. change (comparison_certificate_size left <= comparison_certificate_size left +
      (comparison_certificate_size right + 0)). lia. }
- assert (boundR : comparison_certificate_size right <= comparison_forest_size evidence.1).
- { rw forest. change (comparison_certificate_size right <= comparison_certificate_size left +
+ assert (boundR : comparison_certificate_size right <= template_forest_size evidence.1).
+ { rw ?sizes; rw forest. change (comparison_certificate_size right <= comparison_certificate_size left +
      (comparison_certificate_size right + 0)). lia. }
  pose proof (runL := template_split_retained_stopped_head wfΣ hInj hNorm declarations
    p.(types_left) left evidence p.(types_left_kind)
@@ -2583,7 +2600,7 @@ End Agreement.
 
 Definition template_split_mixed_type_view {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ) (p : template_type_origin (Σ := Σ)) :
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (p : template_type_origin (Σ := Σ)) :
  option (template_split_mixed_type_frame p).
 Proof.
  destruct (Bool.bool_dec (template_split_canonical_type p.(types_left).(problem_left)) true)
@@ -2602,7 +2619,7 @@ Defined.
 
 Lemma template_split_guarded_neutral_total {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ) Γ t T
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) Γ t T
  (typed : ∥ typing Σ Γ t T ∥) (neutral : C.whne Σ Γ t) :
  guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp) t typed <> None.
 Proof.
@@ -2613,9 +2630,9 @@ Qed.
 
 Lemma template_split_mixed_type_view_total {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ) (p : template_type_origin (Σ := Σ))
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (p : template_type_origin (Σ := Σ))
  (frame : template_split_mixed_type_frame p) :
- template_split_mixed_type_view wfΣ hInj hHeads hNorm hComparison p <> None.
+ template_split_mixed_type_view wfΣ hInj hHeads hNorm hComparison hUp p <> None.
 Proof.
  destruct frame as [former_left canonical neutral].
  destruct former_left; destruct neutral as [neutral].
@@ -2624,7 +2641,7 @@ Proof.
      as [read_canonical|impossible]; [|contradiction].
    destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
      _ p.(types_right).(problem_left_typed)) eqn:read; [discriminate|].
-   exfalso. exact (template_split_guarded_neutral_total wfΣ hInj hHeads hNorm hComparison _ _ _
+   exfalso. exact (template_split_guarded_neutral_total wfΣ hInj hHeads hNorm hComparison hUp _ _ _
      p.(types_right).(problem_left_typed) neutral read).
  - unfold template_split_mixed_type_view.
    destruct (Bool.bool_dec (template_split_canonical_type p.(types_left).(problem_left)) true)
@@ -2634,7 +2651,7 @@ Proof.
      as [read_canonical|impossible]; [|contradiction].
    destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
      _ p.(types_left).(problem_left_typed)) eqn:read; [discriminate|].
-   exfalso. exact (template_split_guarded_neutral_total wfΣ hInj hHeads hNorm hComparison _ _ _
+   exfalso. exact (template_split_guarded_neutral_total wfΣ hInj hHeads hNorm hComparison hUp _ _ _
      p.(types_left).(problem_left_typed) neutral read).
 Qed.
 
@@ -2642,7 +2659,7 @@ Qed.
     type. It does not supply a new certificate to the recursive order. *)
 Lemma template_split_stopped_type_shape {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ) Γ t S
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) Γ t S
  (typed : typing Σ Γ t (tSort S)) (stopped : C.whnf Σ Γ t) :
  template_split_canonical_type t = true \/ ∥ C.whne Σ Γ t ∥ \/
    exists s s' X, t = tUp s s' X.
@@ -2658,10 +2675,10 @@ Qed.
 
 Lemma template_split_neutral_type_view_total {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ) (p : template_type_origin (Σ := Σ))
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (p : template_type_origin (Σ := Σ))
  (left : C.whne Σ p.(types_left).(problem_context) p.(types_left).(problem_left))
  (right : C.whne Σ p.(types_right).(problem_context) p.(types_right).(problem_left)) :
- template_split_neutral_type_view wfΣ hInj hHeads hNorm hComparison p <> None.
+ template_split_neutral_type_view wfΣ hInj hHeads hNorm hComparison hUp p <> None.
 Proof.
  unfold template_split_neutral_type_view.
  change (match guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
@@ -2673,9 +2690,9 @@ Proof.
      _ p.(types_left).(problem_left_typed)) eqn:readL.
  - destruct (guarded_neutral_head_typed (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) (sq hUp)
      _ p.(types_right).(problem_left_typed)) eqn:readR; [discriminate|].
-   exfalso. exact (template_split_guarded_neutral_total wfΣ hInj hHeads hNorm hComparison _ _ _
+   exfalso. exact (template_split_guarded_neutral_total wfΣ hInj hHeads hNorm hComparison hUp _ _ _
      p.(types_right).(problem_left_typed) right readR).
- - exfalso. exact (template_split_guarded_neutral_total wfΣ hInj hHeads hNorm hComparison _ _ _
+ - exfalso. exact (template_split_guarded_neutral_total wfΣ hInj hHeads hNorm hComparison hUp _ _ _
      p.(types_left).(problem_left_typed) left readL).
 Qed.
 
@@ -2683,20 +2700,20 @@ Qed.
     A residual type comparison therefore requires a genuine head reduction. *)
 Theorem template_split_stopped_types_covered {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ) (p : template_type_origin (Σ := Σ))
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ) (p : template_type_origin (Σ := Σ))
  (left : C.whnf Σ p.(types_left).(problem_context) p.(types_left).(problem_left))
  (right : C.whnf Σ p.(types_right).(problem_context) p.(types_right).(problem_left)) :
  (exists s s' X, p.(types_left).(problem_left) = tUp s s' X) \/
  (exists s s' X, p.(types_right).(problem_left) = tUp s s' X) \/
  template_split_exposed_type_heads p.(types_left).(problem_left) p.(types_right).(problem_left) = true \/
- template_split_neutral_type_view wfΣ hInj hHeads hNorm hComparison p <> None \/
- template_split_mixed_type_view wfΣ hInj hHeads hNorm hComparison p <> None.
+ template_split_neutral_type_view wfΣ hInj hHeads hNorm hComparison hUp p <> None \/
+ template_split_mixed_type_view wfΣ hInj hHeads hNorm hComparison hUp p <> None.
 Proof.
  destruct (template_type_origin_left p) as [typedL].
  destruct (template_type_origin_right p) as [typedR].
- destruct (template_split_stopped_type_shape wfΣ hInj hHeads hNorm hComparison _ _ _ typedL left)
+ destruct (template_split_stopped_type_shape wfΣ hInj hHeads hNorm hComparison hUp _ _ _ typedL left)
    as [canonicalL|[[neutralL]|liftedL]]; [| |left; exact liftedL].
- all: destruct (template_split_stopped_type_shape wfΣ hInj hHeads hNorm hComparison _ _ _ typedR right)
+ all: destruct (template_split_stopped_type_shape wfΣ hInj hHeads hNorm hComparison hUp _ _ _ typedR right)
    as [canonicalR|[[neutralR]|liftedR]]; [| |right; left; exact liftedR]; right; right.
  - left. destruct p.(types_left).(problem_left); try discriminate canonicalL;
      destruct p.(types_right).(problem_left); try discriminate canonicalR; reflexivity.
@@ -3111,6 +3128,8 @@ Theorem template_split_reducing_types_agreement (p : template_type_origin (Σ :=
    template_split_type_agreement wfΣ hInj hHeads hNorm hComparison declarations child) :
  template_split_type_agreement wfΣ hInj hHeads hNorm hComparison declarations p.
 Proof.
+ pose proof (sizes := template_simulation_forest_size _ _ (proj1 represented)).
+
  destruct represented as [[left [right [forest [repL repR]]]] syntax].
  pose proof (positiveL := template_sorted_problem_nonproof wfΣ hInj hNorm _ _ p.(types_left_shape)).
  pose proof (positiveR := template_sorted_problem_nonproof wfΣ hInj hNorm _ _ p.(types_right_shape)).
@@ -3140,7 +3159,8 @@ Proof.
  assert (selected : template_partial_represents (partial_comparison (simulation_types child)) ([resL;resR],0)).
  { split; [|reflexivity]. exists resL, resR. exact (conj eq_refl (conj selectedL selectedR)). }
  assert (smaller : template_partial_evidence_lt ([resL;resR],0) evidence).
- { left. rw forest.
+ { left. rw ?sizes; rw forest.
+   eapply Nat.le_lt_trans; [apply template_forest_size_le|].
    change (comparison_certificate_size resL + (comparison_certificate_size resR + 0) <
      comparison_certificate_size left + (comparison_certificate_size right + 0)).
    destruct moved as [movedL|movedR];
@@ -3151,7 +3171,7 @@ Proof.
    template_head_task_size query < comparison_certificate_size right ->
    template_partial_evidence_lt
      (template_task_forest (task_head Γ t query), template_task_syntax (task_head Γ t query)) evidence).
- { intros Γ t query bound. left. cbn [fst]. rw template_task_forest_size forest.
+ { intros Γ t query bound. left. cbn [fst]. rw template_task_forest_size ?sizes forest.
    change (template_head_task_size query <
      comparison_certificate_size left + (comparison_certificate_size right + 0)). lia. }
  destruct p.(types_left).(problem_left_typed) as [sourceL].
@@ -3173,13 +3193,13 @@ Proof.
  pose (stopR := {| head_task_end := queryR.(head_task_end);
    head_task_red := C.dn_red_refl Σ _ queryR.(head_task_end); head_task_stop := queryR.(head_task_stop) |}).
  assert (stoppedL_lower : template_head_task_size stopL < comparison_certificate_size left).
- { pose proof (certified_derivation_size_positive _ queryL.(head_task_red)).
-   unfold template_head_task_size in *. cbn [stopL head_task_red head_task_stop].
-   change (1 + certified_derivation_size _ queryL.(head_task_stop) < comparison_certificate_size left). lia. }
+ { pose proof (hsize_positive _ queryL.(head_task_red)).
+   unfold template_head_task_size in *. unfold stopL; cbn [head_task_red head_task_stop head_task_end].
+   assert (hsize _ (C.dn_red_refl Σ p.(types_left).(problem_context) queryL.(head_task_end)) = 1)%nat by reflexivity. lia. }
  assert (stoppedR_lower : template_head_task_size stopR < comparison_certificate_size right).
- { pose proof (certified_derivation_size_positive _ queryR.(head_task_red)).
-   unfold template_head_task_size in *. cbn [stopR head_task_red head_task_stop].
-   change (1 + certified_derivation_size _ queryR.(head_task_stop) < comparison_certificate_size right). lia. }
+ { pose proof (hsize_positive _ queryR.(head_task_red)).
+   unfold template_head_task_size in *. unfold stopR; cbn [head_task_red head_task_stop head_task_end].
+   assert (hsize _ (C.dn_red_refl Σ p.(types_right).(problem_context) queryR.(head_task_end)) = 1)%nat by reflexivity. lia. }
  pose proof typedL as [endL]. pose proof typedR as [endR].
  pose proof (stoppedL := earlier_heads _ _ stopL (head_lower _ _ stopL (or_introl stoppedL_lower)) _ endL relL).
  pose proof (stoppedR := earlier_heads _ _ stopR (head_lower _ _ stopR (or_intror stoppedR_lower)) _ endR relR).
@@ -3339,7 +3359,7 @@ Theorem template_split_retained_value_endpoints (parent : origin_view_problem (�
  let child := template_split_value_endpoints wfΣ parent queryL.(head_task_end) queryR.(head_task_end) typedL typedR convertedR in
  exists residual,
    template_partial_represents (partial_comparison (simulation_value child)) (residual,0) /\
-   comparison_forest_size residual <= comparison_forest_size evidence.1 /\
+   comparison_forest_size residual <= template_forest_size evidence.1 /\
    ((parent.(origin_request).(problem_left) <> queryL.(head_task_end) \/
      parent.(origin_request).(problem_right) <> queryR.(head_task_end)) ->
      template_partial_evidence_lt (residual,0) evidence) /\
@@ -3348,6 +3368,8 @@ Theorem template_split_retained_value_endpoints (parent : origin_view_problem (�
     ∥ convSpec0 typing Σ child.(origin_request).(problem_context)
       child.(origin_request).(problem_left) child.(origin_request).(problem_right) child.(origin_request).(problem_type) ∥).
 Proof.
+ pose proof (sizes := template_simulation_forest_size _ _ (proj1 represented)).
+
  destruct represented as [[left [right [forest [repL repR]]]] syntax].
  assert (own_nonproof : Sort.is_sprop parent.(request_origin).(origin_sort) = false).
  { rw (origin_relevance (sq wfΣ) (sq hInj) (sq hNorm) parent.(request_origin)). exact nonproof. }
@@ -3360,10 +3382,11 @@ Proof.
  exists typedL,typedR,convertedR. cbn zeta. exists [resL;resR]. split.
  - exact (template_split_value_endpoints_represents wfΣ parent _ _ typedL typedR convertedR resL resR selectedL selectedR).
  - split.
-   + rw forest. change (comparison_certificate_size resL + (comparison_certificate_size resR + 0) <=
+   + rw ?sizes; rw forest. change (comparison_certificate_size resL + (comparison_certificate_size resR + 0) <=
        comparison_certificate_size left + (comparison_certificate_size right + 0)). lia.
    + split.
-     * intros [different|different]; left; cbn [fst]; rw forest.
+     * intros [different|different]; left; cbn [fst]; rw ?sizes; rw forest.
+       all: eapply Nat.le_lt_trans; [apply template_forest_size_le|].
        all: change (comparison_certificate_size resL + (comparison_certificate_size resR + 0) <
          comparison_certificate_size left + (comparison_certificate_size right + 0)).
        -- specialize (strictL different). lia.
@@ -3530,6 +3553,8 @@ Proof.
    (record_eta_telescope_wf (sq wfΣ) declared ht) ownCommonWalk).
  assert (own_nonproof : Sort.is_sprop parent.(request_origin).(origin_sort) = false).
  { rw (origin_relevance (sq wfΣ) (sq hInj) (sq hNorm) parent.(request_origin)). exact nonproof. }
+ pose proof (sizes := template_simulation_forest_size _ _ (proj1 represented)).
+
  destruct represented as [[certL [certR [forest [repL repR]]]] syntax].
  destruct (retained_record_arguments (sq wfΣ) (sq hInj) (sq hNorm)
    parent.(origin_request) ind inst args md id cd shape declared record value nonproof headL certL repL)
@@ -3538,8 +3563,8 @@ Proof.
    (origin_problem parent.(request_origin)) ind inst' args' md id cd own_shape declared record value own_nonproof headR certR repR)
    as [m [argsR smallerR]].
  assert (bounded : certified_derivation_size _ argsL + certified_derivation_size _ argsR <=
-   comparison_forest_size evidence.1).
- { rw forest. change (certified_derivation_size _ argsL + certified_derivation_size _ argsR <=
+   template_forest_size evidence.1).
+ { rw ?sizes; rw forest. change (certified_derivation_size _ argsL + certified_derivation_size _ argsR <=
      comparison_certificate_size certL + (comparison_certificate_size certR + 0)).
    change (certified_derivation_size _ argsL < comparison_certificate_size certL) in smallerL.
    change (certified_derivation_size _ argsR < comparison_certificate_size certR) in smallerR. lia. }
@@ -3601,6 +3626,8 @@ Theorem template_split_record_agreement (parent : origin_view_problem (Σ := Σ)
  template_split_value_agreement declarations parent.
 Proof.
  pose proof represented as retained.
+ pose proof (sizes := template_simulation_forest_size _ _ (proj1 represented)).
+
  destruct represented as [[left [right [forest [repL repR]]]] syntax].
  assert (own_nonproof : Sort.is_sprop parent.(request_origin).(origin_sort) = false).
  { rw (origin_relevance (sq wfΣ) (sq hInj) (sq hNorm) parent.(request_origin)). exact nonproof. }
@@ -3616,6 +3643,7 @@ Proof.
  { intros child child_evidence kind child_selected smaller.
    apply (earlier child child_evidence kind child_selected). left.
    unfold template_partial_evidence_lt in smaller. cbn [fst snd] in smaller.
+   pose proof (template_forest_size_le residual).
    destruct smaller as [smaller|[same impossible]]; lia. }
  destruct (template_split_record_walk_agreement endpoint ind inst args inst' args' md id cd
    shape own_shape declared record eq_refl nonproof (sq queryL.(head_task_stop)) (sq queryR.(head_task_stop))
@@ -3625,7 +3653,7 @@ Proof.
    template_head_task_size query < comparison_certificate_size right ->
    template_partial_evidence_lt
      (template_task_forest (task_head Γ t query), template_task_syntax (task_head Γ t query)) evidence).
- { intros Γ t query small. left. cbn [fst]. rw template_task_forest_size forest.
+ { intros Γ t query small. left. cbn [fst]. rw template_task_forest_size ?sizes forest.
    change (template_head_task_size query < comparison_certificate_size left + (comparison_certificate_size right + 0)). lia. }
  destruct parent.(origin_request).(problem_left_typed) as [sourceL].
  destruct parent.(request_origin).(origin_right_typed) as [sourceR].
@@ -3703,7 +3731,7 @@ Defined.
 
 Theorem template_split_record_frame_agreement {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ)
- (hComparison : DeclarativeComparisonInjectivity Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ) (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
  `{backend : template_split_backend declarations (template_universes Σ)}
  (translated : template_environment_view Σ declarations)
@@ -3773,9 +3801,9 @@ Proof.
  cbn in cX, cY.
  pose proof (mv := (PCUICNormalSound.normal_ctx_move_refl (typing_wf_local tX), eq_refl)
    : PCUICErasureNormalDeterminism.erasure_move (Σ := Σ) Γ Γ).
- pose proof (el := PCUICErasureNormalDeterminism.erasure_normal_determinism wfΣ hNorm hInj hComparison _ cX
-   Γ Y nY sY sX sY mv erased tX tY (inl cY)).
- exact (PCUICErasureNormalDeterminism.computational_type_el_chain wfΣ hNorm hInj hComparison mv.1 tX tY cX cY el).
+ pose proof (el := PCUICErasureNormalDeterminism.erasure_normal_determinism wfΣ hNorm hInj hComparison hUp _ cX
+   Γ Y nY sY sX sY mv (f_equal (PCUICErasureSimulation.cov_mask Σ) erased) tX tY (inl cY)).
+ exact (PCUICErasureNormalDeterminism.computational_type_el_chain wfΣ hNorm hInj hComparison hUp mv.1 tX tY cX cY el).
 Qed.
 
 (** An erased join between two types gives a Chain between them. *)
@@ -3804,7 +3832,7 @@ Proof.
    destruct p.(origin_request).(problem_left_typed) as [left].
    destruct p.(origin_request).(problem_right_typed) as [right].
    exact (TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erased_join_conversion
-     wfΣ hInj hHeads hNorm hComparison
+     wfΣ hInj hNorm hComparison hUp
      (template_partial_shortcut_sound wfΣ hInj hNorm _ _ _ _ accepted) left right
      (PCUICConversionChain.chain_nil _ _ _)).
 Qed.
@@ -3968,7 +3996,7 @@ Proof.
  pose proof (erased := TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erasure_agreement
    wfΣ hInj hNorm t u Γ Γ T U same left right).
  exact (TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erasure_structural_coherence
-   wfΣ hInj hHeads hNorm hComparison same left right
+   wfΣ hInj hNorm hComparison hUp same left right
    (template_stuck_head_types_chain head stuck erased left right)).
 Qed.
 
@@ -4027,7 +4055,7 @@ Proof.
    pose proof (ch := PCUICNormalValueInjectivity.converted_types_chain wfΣ hc hf hg).
    destruct (PCUICSafeConversionElChains.chain_products_domains wfΣ hNorm hInj hP hP' ch) as [_ [_ domains]].
    destruct (TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erased_join_conversion
-     wfΣ hInj hHeads hNorm hComparison
+     wfΣ hInj hNorm hComparison hUp
      (template_partial_shortcut_sound wfΣ hInj hNorm _ _ Γ Γ arguments)
      (PCUICAnnotatedSpine.annotated_app_argument left)
      (PCUICAnnotatedSpine.annotated_app_argument right) domains) as [ac].
