@@ -27224,7 +27224,8 @@ Ruling (user, 2026-11-20): "go with 201.50(a)"
 
 `TemplateConversionSplitTotality.template_split_joint_induction` (line 886) does not compile. Since d23ff91b4, `template_partial_head_call_progress` of a head task only gives `exists r, template_local_call (request_whnf (trans_local Γ) w) (Some r) /\ template_cov_below .. r (trans h.(head_task_end))`, for every `w` below `trans t`. The split readers `template_split_certified_neutral_reader`, `template_split_certified_spine_reader` (SplitNeutrals) and `template_model_reader`, and `template_split_principal_simulation_induction` (SplitTotality), still require the exact answer `Some (trans query.(head_task_end))` and return an exact `request_infer` answer `Some (trans T)`. At `w = trans U` the head call answer may be strictly below `trans head_task_end` (the PCUIC head carries the raised instance of a pushed `tUpI`, the Template whnf keeps the lower one), so the exact readers cannot be fed from the new progress. Porting them to below answers changes their statements (infer answers become `exists r, .. /\ template_cov_below r (trans T)`); this was not done. No root is weakened and no rule changes, but the reader statements change, so this is left open for review. UntypedConversion's case_step cov branch (201.49) is also not done.
 
-#### 201.51 Step 0 of the ruling on 201.50(a): the consumers of the readers must take Template contexts below the translation, which the RULED head clause of 201.38 does not cover (open)
+#### 201.51 Step 0 of the ruling on 201.50(a): the consumers of the readers must take Template contexts below the translation, which the RULED head clause of 201.38 does not cover (open) (RULED 2026-11-20: option a)
+Ruling (user, 2026-11-20): "go with (a)"
 
 Paper check before any Rocq edit. No statement was changed; the
 working tree still carries only the hUp threading of [P92]
