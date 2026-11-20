@@ -2856,3 +2856,53 @@ batch/streaming comparisons, 71 Lean and 119 Rocq incremental/replay cases, and
 182 verdict/output/progress equivalence cases. Extracted-environment smoke passed.
 The six previously unavailable proof-test artifacts remain explicitly reported by
 coverage; this change does not claim a successful build of those fixtures.
+
+## Cache exact literal demand in syntax metadata (2026-11-20)
+
+Pulled the other agent's `ea2a86ae2` same-head positive-congruence update before
+this integration. Compact arithmetic dispatch now consults two exact bits packed
+in the existing native scope-summary word: literal presence along its actual
+App/Proj/Let traversal, and constant-candidate presence along that same path.
+Binder types/bodies, case/fix/array payloads and let types are not added to that
+traversal. Possible aliases retain the original relevant-constant candidate
+lookup. Open terms with closed computations retain the same dispatch result.
+
+`syntax_demand_fast_exact` proves equality with the original callback-based walk
+for every callback; the backend's `arithmetic_compact_demand_exact` specializes
+it. Its primitive assumptions match the existing `syntax_summary_exact` theorem.
+No closedness scheduling gate, new axiom, proof reduction, fuel bound, typing or
+conversion verdict cache is introduced. Native accessors and constructor metadata
+remain part of the existing trusted extraction/runtime boundary; the representation
+uses the same two metadata fields and NDJSON is unchanged.
+
+Native differential tests compare literal/constant flags, original support
+metadata and both callback choices with independent recursive references,
+including open terms, noncanonical spines, overflow and deeply shared DAGs.
+The transformer rewrites only the intended root accessors and rejects changed
+accessor schemas before mutation; nested/local name collisions remain untouched.
+Five native-transform tool tests pass. Full checker tests and normal production
+benchmarks are recorded after completion below. Evidence:
+`/home/rocq4lean/cslib-literal-metadata-integration-20261120`.
+
+The normal production checker passes 105,364 syntax-summary/demand/reference/GC
+checks and 18,486 exact-sharing checks. In a matched same-executable control
+containing the other agent's congruence change on both sides, the original
+Kronecker helper body takes 15.136352s with the callback walk versus 12.317842s
+with metadata (1.229x). A normal-library original-body check takes 12.313287s;
+Nat-linear and polynomial controls take 0.122965s and 21.116579s respectively.
+These diagnostics import canonical dependency views without replaying their
+proofs; they are not full-library acceptance. Each uses 4GiB address space,
+3GiB RSS stop, no core dumps and an 8GiB host reserve. No proof/body replacement
+or compatibility flag is involved. Full runtime validation follows below.
+
+The complete pipeline all-plus-test build exits zero, with main suite failures:0.
+It includes original-proof Nat-linear, same-head/projection scheduling, literal
+hints, computed scalars, Unicode and genuine/forged worker controls; 429 exact
+streaming comparisons, 71 incremental Lean and 119 incremental Rocq cases with
+accepted raw replay; universe counts 13/65/128 plus genuine mutual telescope;
+and 182 verdict-only cases matching verdicts, diagnostics, progress and requested
+output/replay. All required checker proofs and new pure scheduling certificates
+compiled. The final test log and SHA256 are archived in the evidence report.
+The original full CSLib replay is resumed separately under the existing 12GiB
+address-space, independent 10GiB RSS/low-host-memory guard and 600s declaration
+budget, with unchanged input and no skipped proofs or compatibility assumptions.
