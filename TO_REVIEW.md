@@ -26577,3 +26577,42 @@ and indices at a masked block, compare scrutinees with `typed`, returns and
 branches in their own contexts), not yet implemented in TwoContexts,
 SplitValues, or UntypedConversion. No ruling needed beyond 201.33; it is open
 only as unfinished work.
+
+### 201.45 The 201.33 case step needs scrutinee inference inside the split induction (open)
+
+Implementing 201.44 (decided in 201.33 item 1) hit two obstacles; nothing is
+committed for it.
+
+1. Comparing the scrutinees at the `tInd` nodes and skipping the parameter and
+   index comparison (instead of `typed`) is unsound at an irrelevant covariant
+   block. Counterexample: an empty cumulative `I@{l} (A : Type@{l}) (n : nat) :
+   SProp` with variance [Covariant] (`ind_cov_movable` has no relevance
+   condition, PCUICCumulativitySpec 1131), `c : I A 0`, `c' : I A 1`, and the
+   matches `tCase ci p c []`, `tCase ci p' c' []` returning `nat`, where `p`,
+   `p'` differ only in the index. `split_compare` at an irrelevant node answers
+   true without looking at the terms (`compare_step` with both flags
+   irrelevant), returns and branches agree, so the masked step would accept;
+   PCUIC `case_cov_raised_conversion` needs `c'` typed at the left node `I A 0`,
+   which fails. So `typed` (types compared first) is required, as 201.33 says.
+
+2. `typed (trans c) (trans c')` needs the Template inference of a deep neutral
+   scrutinee (for example `tApp (tRel f) args`, which walks the spine with whnf
+   calls). Inside the split induction the only evidence for a case is
+   `retained_neutral_case_requests`/`case_scrutinee_component`
+   (PCUICSafeConversionView 3579), which hold comparison certificates at the
+   `tInd` nodes, not inference tasks; inference totality
+   (`template_backend_reader_full_total`, `leaves`, `head_rule`) only exists in
+   SplitInferred, which comes after SplitValues. Proving
+   `template_split_certified_cases_agreement` for the masked step therefore
+   needs either (a) inference tasks for both scrutinees added to the case
+   requests and the joint induction (`case_scrutinee_component`, the request
+   lemmas in PCUICSafeConversionView, PartialProofs task forest), or (b) a
+   different masked comparison that a node certificate can justify. The node
+   walk of the PCUIC reference (`try_origin_case_nodes`, chain of the `tInd`
+   nodes) has no Template counterpart: `template_split_movable_inductive_node_agreement`
+   compares instances by masked equality, which rejects `I@{1}` against
+   `I@{2}` in the 201.32 item 5 pair.
+
+Question: take (a), restructuring the case requests to carry inference tasks,
+or choose a different masked comparison for (b)? No root, rule or assumption
+has been changed.
