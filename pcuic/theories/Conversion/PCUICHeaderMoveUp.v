@@ -170,7 +170,8 @@ Proof.
     - rewrite -eps -epsd. exact es.
     - unfold conv_predicate. repeat split.
       + cbn [pparams pindices pd case_down_predicate]. unfold pd, case_down_predicate; cbn [pparams pindices].
-        rewrite firstn_skipn. exact (PCUICCtxInst.conv_ctx_inst_refl hargs).
+        destruct (case_down_indices_up wfΣ hNorm hInj hd hv hM2) as [_ [hRa _]].
+        exact (PCUICErasedFieldRetyping.conv_ctx_inst_of_rconv hargs hRa).
       + change (puinst pd) with (puinst p). apply Forall2_same. intros x. reflexivity.
       + exact hctx.
       + rewrite -eps. exact hret. }

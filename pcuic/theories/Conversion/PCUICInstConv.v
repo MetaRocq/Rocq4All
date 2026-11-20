@@ -1677,7 +1677,6 @@ Lemma inst_case_down_predicate σ ci mdecl u u' args p :
 Proof.
   rewrite /case_down_predicate /map_predicate_shift /=. f_equal.
   - now rewrite firstn_map.
-  - now rewrite skipn_map.
   - destruct #|pcontext p| as [|m] eqn:e; [reflexivity|].
     rewrite up_Upn inst_subst0 /=. f_equal.
     + f_equal. f_equal.

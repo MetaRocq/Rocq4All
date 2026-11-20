@@ -1316,10 +1316,11 @@ Definition ctor_field_type cdecl k :=
 Definition ctor_up_fields i mdecl cdecl u u' pars (fields : list term) :=
   mapi (fun k y => cov_coerce i mdecl u u' pars k (ctor_field_type cdecl k) y) fields.
 
+(* The pushed match keeps the parameters of the coercion and the match's
+   own indices (TO_REVIEW note 201.57). *)
 Definition case_down_predicate (ci : case_info) mdecl u u' args (p : predicate term) :=
   let pars := firstn mdecl.(ind_npars) args in
-  let idx := skipn mdecl.(ind_npars) args in
-  {| pparams := pars; pindices := idx; psort := p.(psort); puinst := u;
+  {| pparams := pars; pindices := p.(pindices); psort := p.(psort); puinst := u;
      pcontext := p.(pcontext);
      preturn :=
        match #|p.(pcontext)| with

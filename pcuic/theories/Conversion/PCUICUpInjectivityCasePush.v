@@ -148,6 +148,66 @@ Proof.
   eapply conv_upI_construct; [exact hdc|exact hlp|exact hU|exact hP].
 Qed.
 
+(** The match's own indices are indices of the coerced scrutinee at the
+    coercion's source instance (TO_REVIEW note 201.57): the pushed match of
+    [conv_upI_case] keeps them. *)
+Lemma case_down_indices_up {Γ ci p u u' args c brs T mdecl idecl v} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  ind_cov ci.(ci_ind) mdecl idecl = Some v ->
+  Σ ;;; Γ |- tCase ci p (tUpI ci.(ci_ind) u u' args c) brs : T ->
+  ctx_inst (typing Σ) Γ (firstn mdecl.(ind_npars) args ++ p.(pindices)) (List.rev (ind_telescope mdecl idecl u)) ×
+  All2 (PCUICComputationalNormalSound.ComputationalSoundness.retypable_conv Σ Γ) args
+    (firstn mdecl.(ind_npars) args ++ p.(pindices)) ×
+  (Σ ;;; Γ |- c : tInd ci.(ci_ind) u (firstn mdecl.(ind_npars) args ++ p.(pindices))).
+Proof.
+  intros hd hv hL.
+  pose proof (typing_wf_local hL) as wfΓ.
+  destruct (PCUICAlphaCase.inversion_tCase hL) as (md0 & id0 & idx' & ps & hd0 & hret & hscr & hside & hbrs & hct).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [e0 e1]. subst md0 id0.
+  destruct (PCUICAlphaAdmissible.inversion_tUpI hscr) as (md1 & id1 & v1 & s0 & hd1 & hv1 & cu & cu' & cmp & hc & hargs & htgt & hN').
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd1)) as [e0 e1]. subst md1 id1.
+  rewrite hv in hv1. injection hv1 as <-.
+  pose proof hside as [enp wpred cup wfP hpc hal hrel hinst hcof hneta hidx hps].
+  subst idx' ps.
+  set (pars := firstn mdecl.(ind_npars) args) in *.
+  set (J0 := skipn mdecl.(ind_npars) args) in *.
+  assert (eargs : args = pars ++ J0) by (symmetry; apply firstn_skipn).
+  assert (hnp := declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 hd)).
+  assert (hpars : ctx_inst (typing Σ) Γ pars (List.rev (subst_instance u mdecl.(ind_params)))).
+  { pose proof hargs as h. rewrite rev_ind_telescope in h.
+    destruct (ctx_inst_app_inv h) as [dom _].
+    rewrite PCUICUnivSubst.rev_subst_instance.
+    replace pars with (firstn (context_assumptions (subst_instance u (List.rev (ind_params mdecl)))) args); [exact dom|].
+    subst pars. rewrite hnp. f_equal. len. rewrite context_assumptions_rev. reflexivity. }
+  assert (hlp : #|pars| = mdecl.(ind_npars)).
+  { rewrite (ctx_inst_length hpars) context_assumptions_rev. len. }
+  pose proof (wf_predicate_length_pars wpred) as hlpp.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hscr) as [sR tR].
+  pose proof (typing_unique wfΣ _ _ _ _ hN' hscr) as chL.
+  assert (htgt2 : Σ ;;; Γ |- tInd ci.(ci_ind) u' (ind_up_args mdecl idecl u u' (pars ++ J0)) : tSort s0)
+    by (rewrite -eargs; exact htgt).
+  assert (chL2 : Chain Σ Γ (tInd ci.(ci_ind) u' (ind_up_args mdecl idecl u u' (pars ++ J0)))
+                   (tInd ci.(ci_ind) (puinst p) (pparams p ++ pindices p)))
+    by (rewrite -eargs; exact chL).
+  pose proof (upI_indices_conv wfΣ hNorm hInj hd hv hlp hlpp htgt2 tR chL2) as hI.
+  assert (hR : All2 (PCUICComputationalNormalSound.ComputationalSoundness.retypable_conv Σ Γ) args (pars ++ pindices p)).
+  { rewrite {1}eargs. apply All2_app.
+    - exact (PCUICComputationalNormalSound.ComputationalSoundness.All2_retypable_refl (Σ := Σ) (Γ := Γ) _).
+    - eapply All2_impl; [exact hI|]. intros x y h. exact h. }
+  pose proof (PCUICErasedFieldRetyping.conv_ctx_inst_of_rconv hargs hR) as hcc.
+  assert (eu : cmp_universe_instance (eq_universe Σ) u u).
+  { apply cmp_universe_instance_refl. intros x. reflexivity. }
+  pose proof (conv_Ind _ _ _ _ _ _ _ _ _ _ wfΓ hd cu cu eu hcc) as cI.
+  pose proof (conv_typing wfΣ _ _ _ _ cI).2 as tI2.
+  destruct (PCUICAlphaAdmissible.inversion_tInd tI2) as (md6 & id6 & _ & hd6 & _ & hinstP).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
+    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd6)) as [e6 e7]. subst md6 id6.
+  split; [exact hinstP|]. split; [exact hR|].
+  eapply type_Conv; [exact hc|exact tI2|exact cI].
+Qed.
+
 Lemma case_down_branch_typed_up
     {Γ ci p u u' args c brs T mdecl idecl v k cdecl br} :
   declared_constructor Σ (ci.(ci_ind), k) mdecl idecl cdecl ->
@@ -271,7 +331,8 @@ Proof.
   { rewrite hsb. cbn [bbody brd case_down_branch map_branch_k]. rewrite eqb Nat.add_0_r.
     subst cfs. rewrite eext. reflexivity. }
   rewrite -ebody in hredty.
-  pose proof (case_down_side_conditions wfΣ (u' := u') hd hv wfΓ cu hargs hlp hside) as hsd.
+  destruct (case_down_indices_up hd hv hL) as [hinstP _].
+  pose proof (case_down_side_conditions wfΣ (u' := u') hd hv wfΓ cu hargs hlp hinstP hside) as hsd.
   pose proof (case_down_return_typed_full_up hd wpred cup hpc wfP hret hscr) as hretd.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) hU) as [sU tU].
   destruct (PCUICAlphaAdmissible.inversion_tInd tU) as (md5 & id5 & _ & hd5 & _ & hcI).
@@ -382,11 +443,11 @@ Proof.
   assert (hlp : #|pars| = mdecl.(ind_npars)).
   { rewrite (ctx_inst_length hpars) context_assumptions_rev. len. }
   pose proof (wf_predicate_length_pars wpred) as hlpp.
-  (* The pushed match is typed at its own type. *)
-  pose proof (case_down_side_conditions wfΣ (u' := u') hd hv wfΓ cu hargs hlp hside) as hsd.
+  (* The pushed match is typed at its own type, at the match's own indices. *)
+  destruct (case_down_indices_up hd hv hL) as [hinstP [hRa hcP]].
+  pose proof (case_down_side_conditions wfΣ (u' := u') hd hv wfΓ cu hargs hlp hinstP hside) as hsd.
   pose proof (case_down_return_typed_full_up hd wpred cup hpc wfP hret hscr) as hretd.
-  assert (hcd : Σ ;;; Γ |- c : tInd ci.(ci_ind) pd.(puinst) (pd.(pparams) ++ pd.(pindices))).
-  { cbn. rewrite -eargs. exact hc. }
+  assert (hcd : Σ ;;; Γ |- c : tInd ci.(ci_ind) pd.(puinst) (pd.(pparams) ++ pd.(pindices))) by exact hcP.
   assert (hbd : case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci pd (psort p) mdecl idecl
                   (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl pd) pd)
                   (case_down_branches ci mdecl idecl u u' args brs)).
@@ -402,7 +463,7 @@ Proof.
   assert (tRd : Σ ;;; Γ |- tCase ci pd c (case_down_branches ci mdecl idecl u u' args brs)
                   : case_type (case_predicate_context ci.(ci_ind) mdecl idecl pd) pd pd.(pindices) c).
   { eapply type_Case; [exact hd|exact hretd|exact hcd|exact hsd|exact hbd|exact hctd]. }
-  (* The coerced scrutinee at the indices of the pushed match. *)
+  (* The coercion of the scrutinee at the indices of the match. *)
   destruct (annotated_typing_boundary (wfΣ := wfΣ) hscr) as [sR tR].
   pose proof (typing_unique wfΣ _ _ _ _ hN' hscr) as chL.
   assert (htgt2 : Σ ;;; Γ |- tInd ci.(ci_ind) u' (ind_up_args mdecl idecl u u' (pars ++ J0)) : tSort s0)
@@ -414,7 +475,6 @@ Proof.
     by (rewrite -eargs; exact hN').
   assert (hargs2 : ctx_inst (typing Σ) Γ (pars ++ J0) (List.rev (ind_telescope mdecl idecl u)))
     by (rewrite -eargs; exact hargs).
-  pose proof (upI_indices_conv wfΣ hNorm hInj hd hv hlp hlpp htgt2 tR chL2) as hI.
   pose proof (ind_chain_replace_indices_up wfΣ hNorm hInj hUp hd hv cu hlp hlpp wfΓ htgt2 tR chL2 hargs2) as ch2.
   pose proof (chain_retype wfΣ ch2 hN2) as hW0.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) hW0) as [sW tW].
@@ -432,42 +492,62 @@ Proof.
   { pose proof (Forall2_length (proj2 wpred)) as l3. unfold forget_types in l3.
     rewrite List.length_map in l3. cbn in l3. lia. }
   pose proof (wf_local_closed_context wfΓ) as hcl.
-  assert (hall : All2 (PCUICComputationalNormalSound.ComputationalSoundness.retypable_conv Σ Γ)
-                   (pparams p ++ J0) (pparams p ++ pindices p)).
-  { apply All2_app; [exact (PCUICComputationalNormalSound.ComputationalSoundness.All2_retypable_refl (Σ := Σ) (Γ := Γ) _)|].
-    eapply All2_impl; [exact hI|]. intros x y h. exact h. }
-  pose proof (case_type_index_conv wfΣ hd hret hside hcJ hinst hW0 hscr hall (conv_Refl _ _ _ _ _ hW0)) as hX1.
+  assert (lP : #|pindices p| = #|J0|).
+  { pose proof (All2_length hRa) as l. rewrite length_app in l.
+    change (firstn (ind_npars mdecl) args) with pars in l.
+    pose proof (f_equal (@List.length term) eargs) as l2. rewrite length_app in l2. lia. }
+  assert (hlpcP : #|pcontext p| = S #|pindices p|) by lia.
+  destruct (ind_up_args_typed wfΣ hNorm hInj hd hv htgt2 wfΓ hinstP) as [tTP _].
+  assert (hWP0 : Σ ;;; Γ |- tUpI ci.(ci_ind) u u' (pars ++ pindices p) c
+                   : tInd ci.(ci_ind) u' (ind_up_args mdecl idecl u u' (pars ++ pindices p))).
+  { eapply type_UpI; [exact hd|exact hv|exact cu|exact cu'|exact cmp|exact hcP|exact hinstP|exact tTP]. }
+  pose proof (ind_chain_replace_indices_up wfΣ hNorm hInj hUp hd hv cu hlp hlpp wfΓ htgt2 tR chL2 hinstP) as chP.
+  pose proof (chain_retype wfΣ chP hWP0) as hWP.
+  destruct (cmp_universe_instance_cov_length _ _ _ _ cmp) as [lu lu'].
+  assert (vrefl : forall w, #|v| = #|w| -> cmp_universe_instance_variance (eq_universe Σ) v w w).
+  { clear. intros w lw. unfold cmp_universe_instance_variance. induction v in w, lw |- *;
+      destruct w; cbn in *; try discriminate; constructor; [|apply IHv; lia].
+    destruct a; cbn; auto; reflexivity. }
+  assert (hconvW : convSpec0 typing Σ Γ (tUpI ci.(ci_ind) u u' args c) (tUpI ci.(ci_ind) u u' (pars ++ pindices p) c)
+                     (tInd ci.(ci_ind) (puinst p) (pparams p ++ pindices p))).
+  { exact (conv_UpI typing Σ Γ _ u u' u u' args (pars ++ pindices p) c c _ mdecl idecl v hd hv hscr hWP
+      (vrefl u lu) (vrefl u' lu') (PCUICErasedFieldRetyping.conv_ctx_inst_of_rconv hargs hRa) (conv_Refl typing Σ Γ _ _ hc)). }
+  pose proof (case_type_index_conv wfΣ hd hret hside hinst hinst hWP hscr
+    (PCUICComputationalNormalSound.ComputationalSoundness.All2_retypable_refl (Σ := Σ) (Γ := Γ) _)
+    ltac:(apply conv_Sym; exact hconvW)) as hX1.
   assert (hX2 : convSpec0 typing Σ Γ
-      (case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p J0 (tUpI ci.(ci_ind) u u' args c))
-      (subst0 (tUpI ci.(ci_ind) u u' args c :: List.rev J0) (preturn p)) (tSort (psort p))).
-  { pose proof (side_reindex hside hcJ) as hs1.
-    assert (hi : ctx_inst (typing Σ) Γ (J0 ++ [tUpI ci.(ci_ind) u u' args c])
+      (case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p (pindices p) (tUpI ci.(ci_ind) u u' (pars ++ pindices p) c))
+      (subst0 (tUpI ci.(ci_ind) u u' (pars ++ pindices p) c :: List.rev (pindices p)) (preturn p)) (tSort (psort p))).
+  { pose proof (side_reindex hside hinst) as hs1.
+    assert (hi : ctx_inst (typing Σ) Γ (pindices p ++ [tUpI ci.(ci_ind) u u' (pars ++ pindices p) c])
                    (List.rev (case_predicate_context ci.(ci_ind) mdecl idecl p))).
-    { exact (predicate_ctx_inst (ci := ci) (p := p) (indices := J0) wfΓ hd wpred cup wfP hpc hcJ hW0). }
+    { exact (predicate_ctx_inst (ci := ci) (p := p) (indices := pindices p) wfΓ hd wpred cup wfP hpc hinst hWP). }
     assert (hτ : context_subst (case_predicate_context ci.(ci_ind) mdecl idecl p)
-                   (J0 ++ [tUpI ci.(ci_ind) u u' args c]) (tUpI ci.(ci_ind) u u' args c :: List.rev J0)).
+                   (pindices p ++ [tUpI ci.(ci_ind) u u' (pars ++ pindices p) c])
+                   (tUpI ci.(ci_ind) u u' (pars ++ pindices p) c :: List.rev (pindices p))).
     { pose proof (ctx_inst_length hi) as hn. rewrite context_assumptions_rev in hn.
-      assert (hlP : #|case_predicate_context ci.(ci_ind) mdecl idecl p| = #|J0 ++ [tUpI ci.(ci_ind) u u' args c]|).
-      { rewrite (case_predicate_context_length (ci := ci) wpred) length_app. cbn. rewrite hlpc. lia. }
+      assert (hlP : #|case_predicate_context ci.(ci_ind) mdecl idecl p|
+                    = #|pindices p ++ [tUpI ci.(ci_ind) u u' (pars ++ pindices p) c]|).
+      { rewrite (case_predicate_context_length (ci := ci) wpred) length_app. cbn. rewrite hlpcP. lia. }
       assert (ha : assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p)).
       { apply PCUICFieldRetyping.no_let_assumption_context. rewrite -hn -hlP. reflexivity. }
       pose proof (context_subst_assumption_context _ _ ha hlP) as c1.
       rewrite List.rev_app_distr in c1. exact c1. }
-    exact (case_type_beta (wfΣ := wfΣ) (Γ := Γ) (ci := ci) (p := pred_reindex p J0)
-      (indices := J0) (ps := psort p) hd hret hs1 hW0 hτ). }
-  assert (hcd0 : Σ ;;; Γ ,,, [] |- c : tInd ci.(ci_ind) (puinst pd) (List.map (lift0 #|@nil context_decl|) (pparams pd) ++ J0)).
+    exact (case_type_beta (wfΣ := wfΣ) (Γ := Γ) (ci := ci) (p := pred_reindex p (pindices p))
+      (indices := pindices p) (ps := psort p) hd hret hs1 hWP hτ). }
+  assert (hcd0 : Σ ;;; Γ ,,, [] |- c : tInd ci.(ci_ind) (puinst pd) (List.map (lift0 #|@nil context_decl|) (pparams pd) ++ pindices p)).
   { cbn [length]. rewrite map_lift0. exact hcd. }
-  pose proof (case_type_lift_beta wfΣ (Γ := Γ) (Δ := []) hd hsd hretd wfΓ hlpc hcd0) as hY.
+  pose proof (case_type_lift_beta wfΣ (Γ := Γ) (Δ := []) hd hsd hretd wfΓ hlpcP hcd0) as hY.
   cbn [length] in hY. rewrite !lift0_id lift0_context in hY.
-  assert (ealg : subst0 (c :: List.rev J0) (preturn pd)
-                 = subst0 (tUpI ci.(ci_ind) u u' args c :: List.rev J0) (preturn p)).
-  { unfold pd, case_down_predicate. cbn [preturn pcontext]. rewrite hlpc.
+  assert (ealg : subst0 (c :: List.rev (pindices p)) (preturn pd)
+                 = subst0 (tUpI ci.(ci_ind) u u' (pars ++ pindices p) c :: List.rev (pindices p)) (preturn p)).
+  { unfold pd, case_down_predicate. cbn [preturn pcontext]. rewrite hlpcP.
     pose proof (subst_push_lift (preturn p)
-      (tUpI ci.(ci_ind) u u' (List.map (lift0 (S #|J0|)) pars
-        ++ List.rev (List.map tRel (seq 1 #|J0|))) (tRel 0)) c (List.rev J0) 0) as e.
+      (tUpI ci.(ci_ind) u u' (List.map (lift0 (S #|pindices p|)) pars
+        ++ List.rev (List.map tRel (seq 1 #|pindices p|))) (tRel 0)) c (List.rev (pindices p)) 0) as e.
     rewrite List.length_rev !lift0_id in e. rewrite e.
-    pose proof (subst_coercion_var ci.(ci_ind) u u' pars J0 c 0) as e2.
-    rewrite lift0_id map_lift0 in e2. rewrite e2 -eargs. reflexivity. }
+    pose proof (subst_coercion_var ci.(ci_ind) u u' pars (pindices p) c 0) as e2.
+    rewrite lift0_id map_lift0 in e2. rewrite e2. reflexivity. }
   rewrite ealg in hY.
   assert (hconv : convSpec0 typing Σ Γ
       (case_type (case_predicate_context ci.(ci_ind) mdecl idecl pd) pd pd.(pindices) c)

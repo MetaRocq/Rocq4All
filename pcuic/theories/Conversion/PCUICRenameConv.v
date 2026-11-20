@@ -1101,7 +1101,6 @@ Lemma rename_case_down_predicate f ci mdecl u u' args p :
 Proof using Type.
   rewrite /case_down_predicate /map_predicate_shift /=. f_equal.
   - now rewrite firstn_map.
-  - now rewrite skipn_map.
   - destruct #|pcontext p| as [|m] eqn:e; [reflexivity|].
     rewrite rename_subst0 /=. f_equal.
     + f_equal. f_equal. rewrite map_app. f_equal.

@@ -708,7 +708,7 @@ Proof.
 Qed.
 
 (** The pushed predicate meets the side conditions of the match at its own
-    indices, the indices of the coerced scrutinee. *)
+    indices, the indices of the source match (note 201.57). *)
 Lemma case_down_side_conditions {Γ ci p ps u u' args mdecl idecl v idx} :
   declared_inductive Σ ci.(ci_ind) mdecl idecl ->
   ind_cov ci.(ci_ind) mdecl idecl = Some v ->
@@ -716,17 +716,17 @@ Lemma case_down_side_conditions {Γ ci p ps u u' args mdecl idecl v idx} :
   consistent_instance_ext Σ mdecl.(ind_universes) u ->
   ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
   #|firstn mdecl.(ind_npars) args| = mdecl.(ind_npars) ->
+  ctx_inst (typing Σ) Γ (firstn mdecl.(ind_npars) args ++ p.(pindices)) (List.rev (ind_telescope mdecl idecl u)) ->
   case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl idx
     (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
   let pd := case_down_predicate ci mdecl u u' args p in
   case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci pd ps mdecl idecl pd.(pindices)
     (case_predicate_context ci.(ci_ind) mdecl idecl pd).
 Proof.
-  intros hd hv wfΓ cu hargs hl [enp wpred cup wfP hpc hal hrel hinst hcof hneta hidx hps] pd.
+  intros hd hv wfΓ cu hargs hl hinstP [enp wpred cup wfP hpc hal hrel hinst hcof hneta hidx hps] pd.
   constructor; try assumption; try reflexivity.
   - split; [exact hl|exact (proj2 wpred)].
   - exact (case_down_predicate_context_typed wfΣ hd hv wfΓ cu hargs hpc).1.
-  - cbn. rewrite firstn_skipn. exact hargs.
 Qed.
 
 End BranchPush.

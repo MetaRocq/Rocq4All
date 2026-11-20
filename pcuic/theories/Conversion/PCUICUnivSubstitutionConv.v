@@ -1948,7 +1948,7 @@ Lemma subst_instance_case_down_predicate w ci mdecl u u' args p :
          (subst_instance w) id p).
 Proof.
   rw /case_down_predicate /map_predicate /=.
-  rw firstn_map skipn_map. f_equal.
+  rw firstn_map. f_equal.
   destruct #|pcontext p|; [reflexivity|].
   rw subst_instance_subst subst_instance_lift. f_equal.
   cbn. f_equal. f_equal.
