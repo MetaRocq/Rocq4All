@@ -142,18 +142,27 @@ Definition context_relevances (xs ys : list aname) :=
 Definition case_step declarations universes Γ Δ ci
  (p p' : T.predicate T.term) c c' (brs brs' : list (T.branch T.term)) : action bool :=
  let* (md,id) := pure (template_inductive declarations ci.(ci_ind)) in
- and_then (pure (universes.(template_instance_compare) p.(T.puinst) p'.(T.puinst))) (fun _ =>
+ (* At a covariant block (relevant by note 201.48) the two matches may sit
+    at different nodes: the scrutinees are compared each at the node read
+    from its own annotation, with no instance or telescope test (note
+    201.49, option a0 of note 201.48). *)
+ let covariant := match universes.(template_cov_mask) ci.(ci_ind) with
+   | Some _ => true | None => false end in
+ and_then (if covariant then pure (Some true)
+   else pure (universes.(template_instance_compare) p.(T.puinst) p'.(T.puinst))) (fun _ =>
  let components :=
    match p.(T.pinvert),p'.(T.pinvert) with
    | Some indices,Some indices' =>
-     and_then (telescope Γ Δ [] []
-       (template_inductive_telescope p.(T.puinst) md id)
-       (template_inductive_telescope p'.(T.puinst) md id)
-       (p.(T.pparams) ++ indices) (p'.(T.pparams) ++ indices')) (fun _ =>
+     let scrutinees _ :=
        compare Γ (T.mkApps (T.tInd ci.(ci_ind) p.(T.puinst)) (p.(T.pparams) ++ indices))
          (subst_instance p.(T.puinst) id.(E.ind_sort))
          Δ (T.mkApps (T.tInd ci.(ci_ind) p'.(T.puinst)) (p'.(T.pparams) ++ indices'))
-         (subst_instance p'.(T.puinst) id.(E.ind_sort)) c c')
+         (subst_instance p'.(T.puinst) id.(E.ind_sort)) c c' in
+     if covariant then scrutinees tt else
+     and_then (telescope Γ Δ [] []
+       (template_inductive_telescope p.(T.puinst) md id)
+       (template_inductive_telescope p'.(T.puinst) md id)
+       (p.(T.pparams) ++ indices) (p'.(T.pparams) ++ indices')) scrutinees
    | _,_ => and_then (compare_list (typed Γ Δ) p.(T.pparams) p'.(T.pparams))
        (fun _ => typed Γ Δ c c')
    end in

@@ -1675,10 +1675,11 @@ Proof.
     as [ps [md [id [declared _]]]].
   refine (template_prepared_masked_leq_of_compare _ _ _ _ _ _ _
     (template_iota_instance_agreement wfΣ hInj hNorm typed)).
-  intro v. cbn [pcuic_summary_of summary_masks summary_cov_masks].
+  intros v w. cbn [pcuic_summary_of summary_masks summary_cov_masks].
   rw (TemplateInstanceMasks.pcuic_masks_lookup Σ wfΣ _ _ _ declared).
   rw (TemplateInstanceMasks.pcuic_cov_masks_lookup Σ wfΣ _ _ _ declared).
-  apply PCUICCovariantPushCore.ind_var_cov.
+  intros var cov. pose proof (PCUICCovariantPushCore.ind_var_cov_at _ _ _ _ _ cov var) as cov'.
+  rw cov in cov'. now injection cov'.
 Qed.
 
 (** The declared type of a branch, as the runtime computes it: the

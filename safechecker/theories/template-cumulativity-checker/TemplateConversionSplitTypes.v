@@ -399,6 +399,7 @@ End TemplateConversionTwoContextsBlockAgreement.
 From MetaRocq.PCUIC Require PCUICCtxInst PCUICEquality PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Typing Require PCUICRenameTyp.
 From MetaRocq.SafeChecker Require TemplateConversionHeadRanks.
+From MetaRocq.SafeChecker Require PCUICSafeConversionCaseCov.
 From MetaRocq.TemplatePCUIC Require TemplateSyntaxEquality.
 From Partial Require Util.
 Module TemplateConversionTwoContextsCaseBranches.
@@ -412,7 +413,7 @@ Import PCUICContextConversionTyp PCUICRenameTyp.
 Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalComplete.
 
 Import PCUICToTemplate.
-Import TemplateConversion TemplateConversionPartial TemplateConversionHeadRanks.TemplateConversionRank TemplateConversionOrigins.TemplateConversionTypeOrigins TemplateConversionPartialProofs.TemplateConversionPartialOrder TemplateSyntaxEquality TemplateConversionFoundations.TemplateConversionTranslation TemplateConversionFoundations.TemplateConversionEnvironment TemplateConversionFoundations.TemplateConversionCase TemplateConversionAgreements.TemplateConversionCasePositive PCUICConversionCongruence PCUICCertifiedComparisonOrder PCUICSafeConversionView PCUICSafeConversionComplete TemplateConversionTwoContexts TemplateConversionOrigins.TemplateConversionTwoContextsGraph TemplateConversionSplitNeutrals.TemplateConversionTwoContextsRelevance TemplateConversionSplitNeutrals.TemplateConversionTwoContextsArgumentAgreement PartialFixpoint.
+Import TemplateConversion TemplateConversionPartial TemplateConversionHeadRanks.TemplateConversionRank TemplateConversionOrigins.TemplateConversionTypeOrigins TemplateConversionPartialProofs.TemplateConversionPartialOrder TemplateSyntaxEquality TemplateConversionFoundations.TemplateConversionTranslation TemplateConversionFoundations.TemplateConversionEnvironment TemplateConversionFoundations.TemplateConversionCase TemplateConversionAgreements.TemplateConversionCasePositive PCUICConversionCongruence PCUICCertifiedComparisonOrder PCUICSafeConversionView PCUICSafeConversionComplete PCUICSafeConversionCaseCov TemplateConversionTwoContexts TemplateConversionOrigins.TemplateConversionTwoContextsGraph TemplateConversionSplitNeutrals.TemplateConversionTwoContextsRelevance TemplateConversionSplitNeutrals.TemplateConversionTwoContextsArgumentAgreement PartialFixpoint.
 Import Util Partial PFix.
 Import Equations.
 Import ssreflect Lia.
@@ -455,14 +456,18 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
  (Γ Δ : context) (contexts : ∥ EC.ctx_moves (Σ := Σ) Γ Δ ∥)
  (ci : case_info) (md : mutual_inductive_body) (id : one_inductive_body)
  (p p' : predicate term) (c c' : term) (source source' : list (branch term)) (T U : term)
- (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
  (typedL : ∥ typing Σ Γ (tCase ci p c source) T ∥)
  (typedR : ∥ typing Σ Γ (tCase ci p' c' source') U ∥)
  (own : ∥ typing Σ Δ (tCase ci p' c' source') U ∥)
  (declared : declared_inductive Σ ci.(ci_ind) md id)
- (indices : ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ
-   (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
-   (List.rev (ind_telescope md id p.(puinst))) ∥)
+ (* The two nodes agree: equal instances and convertible arguments, or, at
+    a covariant block, convertible scrutinees (TO_REVIEW note 201.49). *)
+ (nodes : (cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst) ×
+     ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ
+       (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+       (List.rev (ind_telescope md id p.(puinst))) ∥) +
+   (∑ v, (ind_cov ci.(ci_ind) md id = Some v) ×
+     ∥ convSpec0 typing Σ Γ c c' (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥))
  (returns : ∥ convSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
    (tUp p.(psort) (Sort.sup p.(psort) p'.(psort)) p.(preturn))
    (tUp p'.(psort) (Sort.sup p.(psort) p'.(psort)) p'.(preturn))
@@ -511,16 +516,24 @@ Proof.
    pose (cbty := case_branch_type ci.(ci_ind) md id p br (PCUICNormalSyntax.case_predicate_term ci md id p) k cd).
    pose (ownCbty := case_branch_type ci.(ci_ind) md id p' br' (PCUICNormalSyntax.case_predicate_term ci md id p') k cd).
    assert (body_contexts : ∥ EC.ctx_moves (Σ := Σ) (Γ ,,, cbty.1) (Δ ,,, ownCbty.1) ∥).
-   { destruct hd as [hd].
-     pose proof (case_branch_ctx_conv (sq wfΣ) instances hd
-       (branch_body_typing judgeL).2.2 (branch_body_typing judgeR).2.2
-       (branch_context_wf judgeL) (branch_context_wf judgeR) typedL typedR indices) as [branches].
-     pose proof (origin_contexts_same_extension (sq wfΣ) ownCbty.1 contexts (branch_context_wf judgeR)) as [extended].
-     pose proof (branch_context_wf judgeL) as [localL].
-     pose proof (branch_context_wf judgeR) as [localR]. apply sq.
-     exact (EC.ctx_moves_trans (EC.ctx_moves_of_conv wfΣ localL localR branches) extended). }
-   pose proof (common := branch_body_moved_raised (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) (sq hUp) instances hd typedL typedR indices returns raised_common
-     judgeL judgeR (branch_body_typing judgeR).1).
+   { pose proof (origin_contexts_same_extension (sq wfΣ) ownCbty.1 contexts (branch_context_wf judgeR)) as [extended].
+     destruct nodes as [[instances indices]|[v [cov scrutinees]]].
+     - destruct hd as [hd].
+       pose proof (case_branch_ctx_conv (sq wfΣ) instances hd
+         (branch_body_typing judgeL).2.2 (branch_body_typing judgeR).2.2
+         (branch_context_wf judgeL) (branch_context_wf judgeR) typedL typedR indices) as [branches].
+       pose proof (branch_context_wf judgeL) as [localL].
+       pose proof (branch_context_wf judgeR) as [localR]. apply sq.
+       exact (EC.ctx_moves_trans (EC.ctx_moves_of_conv wfΣ localL localR branches) extended).
+     - destruct (case_cov_branch_ctx_moves (sq wfΣ) (sq hInj) (sq hNorm) (sq hUp) hd cov typedL typedR scrutinees
+         judgeL judgeR) as [moves].
+       apply sq. exact (EC.ctx_moves_trans moves extended). }
+   assert (common : ∥ typing Σ (Γ ,,, cbty.1) br'.(bbody) cbty.2 ∥).
+   { destruct nodes as [[instances indices]|[v [cov scrutinees]]].
+     - exact (branch_body_moved_raised (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) (sq hUp) instances hd typedL typedR indices returns raised_common
+         judgeL judgeR (branch_body_typing judgeR).1).
+     - exact (branch_body_moved_cov (sq wfΣ) (sq hInj) (sq hNorm) (sq hUp) hd cov typedL typedR scrutinees returns raised_common
+         judgeL judgeR (branch_body_typing judgeR).1). }
    depelim left. depelim right.
    assert (smaller : csize left3 + csize right3 < template_forest_size evidence.1).
    { change (S (csize left1 + csize left2 + csize left3 + csize left4) +
@@ -1618,7 +1631,7 @@ Theorem template_split_case_neutral_scrutinees Γ Δ t u ind inst params inst' p
  (nonrecord : eta_record id = false)
  (typedL : typing Σ Γ t (tInd ind inst params))
  (typedR : typing Σ Δ u (tInd ind inst' params'))
- (common : typing Σ Γ u (tInd ind inst params))
+ (common : typing Σ Γ u (tInd ind inst' params'))
  (sortedL : typing Σ Γ (tInd ind inst params) (tSort (subst_instance_sort inst id.(ind_sort))))
  (sortedR : typing Σ Δ (tInd ind inst' params') (tSort (subst_instance_sort inst' id.(ind_sort))))
  (positiveL : declarative_positive_type Σ Γ (tInd ind inst params))
