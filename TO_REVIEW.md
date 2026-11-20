@@ -26578,7 +26578,8 @@ branches in their own contexts), not yet implemented in TwoContexts,
 SplitValues, or UntypedConversion. No ruling needed beyond 201.33; it is open
 only as unfinished work.
 
-### 201.45 The 201.33 case step needs scrutinee inference inside the split induction (open)
+### 201.45 The 201.33 case step needs scrutinee inference inside the split induction (open) (RULED 2026-11-20: option a)
+Ruling (user, 2026-11-20): "go with (a)"
 
 Implementing 201.44 (decided in 201.33 item 1) hit two obstacles; nothing is
 committed for it.
@@ -26616,3 +26617,115 @@ committed for it.
 Question: take (a), restructuring the case requests to carry inference tasks,
 or choose a different masked comparison for (b)? No root, rule or assumption
 has been changed.
+
+### 201.46 Step 0 of the ruling on 201.45 (option a): an inference task for an irrelevant scrutinee is not below the case certificate (open)
+
+Design check of option (a), done on paper before any Rocq edit. It stops: at
+an irrelevant covariant block the inference task cannot be ranked below the
+match in the evidence order without adding a premise to a certificate rule,
+which strengthens the normalization assumption `DeepNormalizationIn`.
+
+1. Planned definitions (none edited).
+   - `TemplateSplit.case_step` (`TemplateConversionTwoContexts.v:142`) and
+     `template_split_case_operation` (`TemplateConversionSplitValues.v:55`).
+     Old text: `and_then (pure (template_instance_compare p.puinst p'.puinst))`,
+     then `telescope` over the parameters and indices, then `compare` of
+     `c`, `c'` at the two `tInd` nodes, then the returns (`types` in the two
+     predicate contexts) and the branches (each in its own fields).
+     New text: read `template_instance_mask universes ci.(ci_ind)`; with no
+     mask the old text; with a mask, `and_then (typed Γ Δ c c')` followed by
+     the unchanged context relevance test, returns and branches.
+     `typed` (`TwoContexts.v:119`) issues `request_infer Γ c`,
+     `request_sort Γ A`, `request_infer Δ c'`, `request_sort Δ B`,
+     `types Γ Δ A B`, `compare Γ A s Δ B r c c'`.
+   - `case_scrutinee_component` (`PCUICSafeConversionView.v:3579`).
+     Old text: at a relevant block a `CompareNeutral` problem on `c`, at an
+     irrelevant block a `CompareValue` problem on `c` at the node
+     `tInd ci.(ci_ind) puinst (pparams ++ pindices)`. New text (planned): in
+     addition, an inference task for `c`: a certificate set from which the
+     Template reader answers `request_infer (trans_local Γ) (trans c)` and the
+     sort and type comparison of the inferred type, each certificate
+     `comparison_certificate_lt` the case certificate, as the other three
+     requests of `case_certificate_requests` are.
+   - Task forest (`TemplateConversionPartialProofs.v:53`): a fourth task
+     `task_infer Γ t h` whose forest is the head certificates the reader uses
+     (the `C.whred` and whnf certificates of each `p_apply_type` /
+     projection / sort exposure), ranked by `template_forest_size` like
+     `task_head`.
+
+2. The measure. The evidence order (`template_partial_evidence_lt`,
+   PartialProofs 115) is lexicographic on (`template_forest_size`, syntax).
+   The case agreement runs at the evidence `csize left + csize right` of the
+   two neutral case certificates, so every task it calls must have a forest
+   made of strict subcertificates of `left` and `right`.
+   - Relevant block (`dn_neutral_case`, `PCUICNormalCertificate.v` about
+     line 660): the rule already stores `nj_neutral Γ c nc Tc si` and
+     `nj_type Γ Tc nTc si`. `template_split_certified_neutral_reader`
+     (`SplitNeutrals.v:1425`) answers `request_infer` from the neutral
+     certificate with head tasks below it, so the inference task fits the
+     measure there (forest size decreases), modulo the type comparison of
+     the reader's principal type `T` against `T'`, which the reader relates
+     to `Tc` only through a `C.whred` trace and `principal_exposure`
+     (not verified on paper).
+   - Irrelevant block (`dn_neutral_case_irrel`, line 684, and
+     `dn_neutral_case_empty`, line 719): the only certificate on the
+     scrutinee is `nj_normal Γ c nc (tInd ..) nI sSProp`, which for an SProp
+     type is `dn_normal_proof` (line 403): the typing of `c` and the type
+     certificate of the NODE. `c` is not normalized and its principal type
+     has no certificate. The Template inference of `trans c` calls whnf on
+     intermediate types (`p_apply_type`, `TemplateConversionPartial.v:108`),
+     whose head certificates are not subcertificates of the match.
+
+3. Counterexample to the measure (irrelevant covariant block). The block of
+   201.45 item 1: empty cumulative `I@{l} (A : Type@{l}) (n : nat) : SProp`,
+   variance [Covariant]. For `k : nat` let
+   `B_k := (fun X : Type => X) (... ((fun X : Type => X) (nat -> I A 0)))`
+   with `k` beta redexes, `Γ_k := [f : B_k]` (with `A` in scope),
+   `c := tApp (tRel 0) [0]`, `c' : I A 1` any term, and the matches
+   `tCase ci p c []`, `tCase ci p' c' []` returning `nat`. Template
+   inference of `trans c` infers `f : B_k` and then whnf's `B_k`
+   (`p_apply_type`), a head task whose `C.whred` certificate has at least
+   `k` steps. The certificate `dn_neutral_case_empty` of the left match has
+   a size independent of `k` (parameters `A`, `0`, the predicate context,
+   the return `nat`, and `dn_normal_proof` on `c`, whose typing premise is
+   not counted by `certified_derivation_size`). For `k` larger than
+   `csize left + csize right` the inference task is not below the match in
+   the evidence order, so the joint induction cannot call it. No other
+   measure is available: the head task runs the singleton guard, which
+   calls the split comparisons (201.38, 201.39), which reach this case
+   step again.
+
+4. The two test pairs (on paper, for the planned checker).
+   - 201.32 item 5 (`M_1`, `M_2`, `I@{l} : Type@{l}` relevant, covariant):
+     `typed (T.tRel 0) (T.tRel 0)` is accepted by `template_partial_shortcut`;
+     returns and branches as in 201.33 item 3. Accepts. Its proof needs only
+     the relevant branch of item 2.
+   - 201.45 item 1 (SProp block): `typed` infers `I A 0` and `I A 1`,
+     `types` compares them, the indices `0`, `1` differ: rejects. Its
+     COMPLETENESS proof is the case of item 3: it needs the inference of
+     arbitrary SProp scrutinees, which the induction cannot rank.
+
+5. What would unblock it (each needs a ruling).
+   (i) Add a premise to `dn_neutral_case_irrel` and `dn_neutral_case_empty`
+       certifying the inference of the scrutinee (a new certified judgment
+       `nj_infer Γ c T` mirroring `p_infer_step`, with a head certificate at
+       each whnf, plus `nj_type Γ T nT sSProp`). This strengthens
+       `DeepNormalizationIn` (`PCUICNormalCertificate.v:1173`), like the
+       resolution of note 1985 did for `dn_iota_irrel`, and touches every
+       producer and consumer of the two rules (computational certificates,
+       renaming, the certified head and normal computations,
+       `PCUICSafeConversionView`, `TemplateStagedReduction`).
+   (ii) Keep option (a) at relevant covariant blocks only (the inference
+       comes from the stored `nj_neutral` of the scrutinee), and at an
+       irrelevant covariant block skip only `puinst` and compare the
+       parameters and indices by `telescope`, each side over its own
+       instance, as the unmasked step does (`nj_args` is stored on both
+       rules). The 201.45 SProp pair is then rejected by the index test.
+       Completeness needs `case_nodes_agree` to give the parameter and index
+       comparison across the two instances in the form `telescope` checks
+       (not verified). This departs from 201.33 item 1 at irrelevant blocks.
+   (iii) Rank inference by a measure not based on certificates. None found
+       (item 3, last sentence).
+
+No Rocq file edited, no root, rule or assumption changed. The working tree
+still holds the uncommitted edits of `/tmp/claude-1004/r124/wip-r124-final.patch`.
