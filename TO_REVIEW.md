@@ -28091,3 +28091,60 @@ endpoint keeps `P.pindices`, so the input's own `inv` is the clause);
 beta, zeta, iota, fix and the frames by the existing context-free
 `template_cov_below_subst`/`_lift`, now also at `pinvert`. The
 `pparams` stay free and 201.54 part (1) stands as decided.
+
+#### 201.58 Implementation of option (B'): statements changed (in progress)
+
+Statements changed so far, old and new. Commits 41810582b (pcuic) and
+b218e29c9 (safechecker). The full pcuic build is green; the comparison
+of 69 root statements against `16f845fa2` shows no difference.
+
+1. `case_down_predicate` (PCUICCumulativitySpec). Old:
+   `pindices := skipn mdecl.(ind_npars) args`. New:
+   `pindices := p.(pindices)`. The texts of `conv_upI_case`,
+   `dn_upI_case` and their certificate and rename twins are unchanged.
+2. `case_down_side_conditions` (PCUICCovariantCasePushCore) gains the
+   hypothesis
+   `ctx_inst (typing Σ) Γ (firstn mdecl.(ind_npars) args ++ p.(pindices)) (List.rev (ind_telescope mdecl idecl u))`.
+   Its conclusion is unchanged. Its two callers supply it through the
+   new lemma below.
+3. New lemma `case_down_indices_up` (PCUICUpInjectivityCasePush, section
+   with `DeepNormalizationIn`, `DeepTypeCtorInjStatement`,
+   `UpInjectivity`, the hypotheses that section already had). From a
+   typed match on `tUpI ci u u' args c` at a covariant block, it gives
+   the walk of `firstn npars args ++ p.(pindices)` along the telescope at
+   `u`, `All2 retypable_conv args (firstn npars args ++ p.(pindices))`,
+   and `c : tInd ci u (firstn npars args ++ p.(pindices))`. It is proved
+   by `upI_indices_conv`, `conv_Ind` and inversion; it adds no
+   assumption. `case_push_typed_up` keeps its statement; its proof now
+   converts the coercion `tUpI ... (pars ++ J0) c` to
+   `tUpI ... (pars ++ p.pindices) c` by `conv_UpI` in the motive.
+4. `template_cov_predicate_block` (TemplateConversionPartialProofs), as
+   decided in 201.57 (vi). Old premise:
+   `template_cov_inverted (fun _ _ => True) p.(Ast.pinvert) p'.(Ast.pinvert)`.
+   New: `template_cov_inverted R p.(Ast.pinvert) p'.(Ast.pinvert)`.
+   The lift, substitution and reflexivity lemmas of the relation and the
+   two push lemmas are reproved; no statement there changes.
+5. Not a rule change: `typed_function_ordinary_head` (TemplateRecovery)
+   gains its missing coercion case (a coercion is typed at an inductive,
+   never at a product).
+
+Not yet done: the checker changes of 201.54 part (1) and 201.56 item 4
+(Template `case_step` and the untyped twin), the split layer
+(`template_split_principal_simulation_induction` still states head
+progress as an equality with the translation, while
+`template_partial_head_call_progress` now gives a result below it; this
+is the error at SplitTotality:886), UntypedConversion, SplitInferred,
+TemplateStaged, DeltaFreeSoundness:201, and the roots.
+
+Finding, not caused by (B'): `TemplateDirectPositivity` still breaks on
+the 175.6 / 201.15 callers of `template_trans_constructor_inv`. In
+`direct_positive_fix_progress`, a fixpoint whose recursive argument is
+`tUpI ... (tConstruct ...)` unfolds in Template, because the translation
+erases the coercion, but takes no PCUIC `positivity_step`: `pos_fix`
+needs `isConstruct_app`, which is false on a coercion, and
+`PCUICPositivityReduction` has no `tUpI` step. Closing it needs either a
+positivity step through `tUpI` (a rule change, not made) or a Template
+side that does not unfold there. The coercion cases of
+`typed_sort_root` and `typed_root_core` are proved in the saved patch
+/tmp/claude-1004/r137/directpos-wip.patch (not committed, since the
+file does not compile past this point).
