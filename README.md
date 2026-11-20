@@ -260,7 +260,20 @@ this native representation pass, and compiles the result again. Native test
 sources use `pipeline/prepare_term_test.py` for the same translation. This is
 part of the existing trusted extraction/runtime boundary; it is not a new
 calculus rule or a proof of the OCaml compilation pass. NDJSON formats are
-unchanged. The internal native `Ast.term` constructor layout and Marshal
+unchanged.
+
+Two exact literal-demand bits share the scope-summary word. They follow the
+arithmetic dispatch traversal: a compact Nat is present, or a constant may
+provide a literal candidate. The Rocq `syntax_demand_fast_exact` theorem proves
+that a positive literal bit and the absence of both bits preserve the original
+scan for every constant-observation callback. Possible aliases still use the
+original declaration lookup. This removes repeated scans without changing
+selection, even for open terms containing closed computations; it adds no
+closedness-based scheduling gate or typing/conversion verdict cache. Native
+summary tests compare both bits and the optimized dispatch with independent
+recursive references across all constructors, scope overflow and shared DAGs.
+
+The internal native `Ast.term` constructor layout and Marshal
 snapshots are specific to this build; clients should use the generated
 `Ast.cached_Rocq_t*` constructors or the preparation script rather than assuming
 the original native layout.
