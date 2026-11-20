@@ -1150,7 +1150,8 @@ Proof.
     exact (shape_trans kn ninds (p_u0 mdecl) (Some (#|ind_params mdecl| + #|cstr_args cd|)) t).
 Qed.
 
-(** The covariant masks of a block: one entry per covariant movable body. *)
+(** The covariant masks of a block: one entry per covariant movable body
+    of relevant sort (TO_REVIEW note 201.48, item 4). *)
 Definition template_block_cov_masks (kn : kername) (md : TE.mutual_inductive_body) : mask_entries :=
   match md.(TE.ind_variance) with
   | None => []
@@ -1160,6 +1161,7 @@ Definition template_block_cov_masks (kn : kername) (md : TE.mutual_inductive_bod
            (Instance.of_level_instance (abstract_instance md.(TE.ind_universes)))
            md.(TE.ind_finite) md.(TE.ind_params) i id.(TE.ind_indices) id.(TE.ind_ctors)
            #|id.(TE.ind_projs)|
+         && match id.(TE.ind_relevance) with Relevant => true | Irrelevant => false end
       then [(mkInd kn i, v)] else []) md.(TE.ind_bodies))
   end.
 
@@ -1173,6 +1175,7 @@ Definition pcuic_block_cov_masks (kn : kername) (md : mutual_inductive_body) : m
            (map (trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)| (p_u0 md))
               id.(ind_ctors))
            #|id.(ind_projs)|
+         && ind_cov_relevant id
       then [(mkInd kn i, v)] else []) md.(ind_bodies))
   end.
 
@@ -1216,5 +1219,5 @@ Proof.
   destruct (ind_variance md) as [v|].
   - unfold mapi. rw mask_lookup_block_rec. cbn [Nat.leb]. rw Nat.sub_0_r hnth.
     now rw template_cov_parts_trans.
-  - now destruct (ind_cov_movable _ _ _).
+  - now destruct (ind_cov_movable _ _ _ && _).
 Qed.
