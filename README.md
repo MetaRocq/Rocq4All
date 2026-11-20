@@ -87,8 +87,8 @@ wrappers before unrelated higher-height heads. Matching projection wrappers can
 defer argument congruence so an unfolding discards unused arguments first. A
 getter must project a supplied argument or its projection path, rather than a
 computed producer. In particular, projecting the course-of-values machinery in
-`Nat.brecOn` does not make `Nat.mul` a getter. Let-bound producers and case
-branches returning outer parameters retain ordinary argument comparison. The
+`Nat.brecOn` does not make `Nat.mul` a getter. Direct getter observations skip
+producer-binding lets and case branches returning outer parameters. These
 read-only observations inspect head spines, dictionary fields and one transparent
 projection alias; they do not evaluate fields or proofs. Unknown shapes keep the
 original height ordering, and height zero still defers speculative unfolding.
