@@ -27674,7 +27674,8 @@ Proposed: (iii). It is the smallest change: it touches only the
 produce, and it leaves (a) to handle the constructor parameters, which
 is the only part of 201.53's counterexample that (iii) does not cover.
 
-#### 201.55 Step 0 of the ruling on 201.54 (option iii): the `dn_upI_case` push does not keep `pinvert` equal up to levels and erased `tUp`, because the match's own indices are only convertible with the coercion's (open)
+#### 201.55 Step 0 of the ruling on 201.54 (option iii): the `dn_upI_case` push does not keep `pinvert` equal up to levels and erased `tUp`, because the match's own indices are only convertible with the coercion's (open) (RULED 2026-11-20: option A)
+Ruling (user, 2026-11-20): "go with (A)"
 
 Paper check, no Rocq edited. The working tree still carries only the hUp
 threading of [P92] (`TemplateConversionSplitTotality.v`,
