@@ -27185,3 +27185,40 @@ unmasked step does today), and no RULED statement changes.
    covariant block; the new step reads them only as the types of the
    scrutinee `compare`, where they are used as non record, non product,
    non `SProp` inductive nodes, which `template_cov_below` preserves.
+
+
+### 201.50 Statements changed by the (a0) case step and the ii' test (decided, to review)
+
+Implementation of 201.48 (RULED option a0) and 201.49. Changed statements, old and new text.
+
+1. `PCUICCumulativitySpec.ind_cov` (pcuic). Old: `if ind_cov_movable i mdecl idecl then mdecl.(ind_variance) else None`. New: `if ind_cov_movable i mdecl idecl && ind_cov_relevant idecl then mdecl.(ind_variance) else None`, with `ind_cov_relevant idecl := match idecl.(ind_relevance) with Relevant => true | Irrelevant => false end`. New lemmas `ind_cov_movable_of_cov`, `ind_cov_old`, `ind_cov_relevance` (ind_cov = Some v -> ind_relevance = Relevant). This is the ruled ii' test of 201.48 item 1.
+
+2. `PCUICCovariantPushCore.ind_var_cov`. Old: `ind_var i mdecl idecl = Some v -> ind_cov i mdecl idecl = Some v`. New: adds the premise `idecl.(ind_relevance) = Relevant`. New `ind_var_cov_at : ind_cov = Some w -> ind_var = Some v -> ind_cov = Some v` (201.48 item 3).
+
+3. `PCUICToTemplateMovable.template_block_cov_masks` and `pcuic_block_cov_masks`: the cov mask of a block also requires a relevant block (201.48 item 4).
+
+4. `TemplateConversion.template_masked_leq`: the branch without a cov mask is `template_masked_compare universes ind u u'` (old: `template_instance_compare u u'`), 201.48 item 5. `template_prepared_masked_leq_of_compare`: premise old `forall v, lookup masks ind = Some v -> lookup cov_masks ind = Some v`, new `forall v w, lookup masks ind = Some v -> lookup cov_masks ind = Some w -> w = v`.
+
+5. PCUIC checker (repair forced by item 1, not anticipated in 201.48: 201.48 item 5 claimed View had the relevance of the scrutinee in scope; `nonproof` is the relevance of the match type, not of the scrutinee). At an SProp block with variance, `ind_var = Some v` but now `ind_cov = None`, so the node walk (masked instances) is no longer sound for `dna_case`/`conv_Case`, which then require exact instances. New `PCUICSafeConversionView.case_block_kind ci md id : {v & (ind_var = Some v) × (ind_relevance = Relevant)} + (ind_var = None \/ ind_cov = None)`; the stuck-match dispatcher of `try_origin_case_optional` uses it instead of `ind_var`; irrelevant variant blocks go to the entry-by-entry comparison. Changed premises:
+   - `case_parameters_of_agreement`, `case_instances_of_agreement`, `try_compare_origin_cases`, `try_compare_origin_cases_total`: old `(novar : ind_var ci.(ci_ind) md id = None)`, new `(novar : ind_var ci.(ci_ind) md id = None \/ ind_cov ci.(ci_ind) md id = None)` (the second case reads exact instances and conv_ctx_inst from the agreement's `chain_predicate`).
+   - `try_compare_origin_cases_var`, `try_compare_origin_cases_var_total`: new premise `(relevant : id.(ind_relevance) = Relevant)` after `var`.
+
+6. Template split checker (201.49):
+   - `TemplateSplit.case_step` and `template_split_case_operation`: at a block with a cov mask, no instance test and no telescope; the scrutinees are compared at the two annotated nodes `tInd ci_ind puinst (pparams++indices)` with sorts `subst_instance puinst ind_sort`.
+   - `template_split_case_neutral_scrutinees` (SplitTypes): premise `common` old `typing Σ Γ u (tInd ind inst params)`, new `typing Σ Γ u (tInd ind inst' params')` (the right scrutinee at its own node).
+   - `template_split_retained_case_scrutinees` (SplitValues): premises `instances` and `indices` replaced by `irrelevant_nodes : id.(ind_relevance) = Irrelevant -> cmp_universe_instance .. × ∥conv_ctx_inst ..∥`.
+   - `template_split_case_branches_agreement` (SplitTypes, section Branches): premises `instances` and `indices` replaced by `nodes : (instances × ∥conv_ctx_inst ..∥) + (∑ v, (ind_cov = Some v) × ∥convSpec0 Γ c c' (tInd ci_ind p.puinst (pparams++pindices))∥)`.
+   - `template_split_case_instances_of_agreement`: new premises `wfΣ`, `md id`, `declared`, `nocov : ind_cov ci.(ci_ind) md id = None` (it was false at cov blocks, 201.44).
+   - `template_split_certified_cases_agreement`: statement unchanged; proof split on `ind_cov`.
+
+7. Hypothesis threading forced by the cov case step (all add `(hUp : PCUICUpInjectivityStatement.UpInjectivity Σ)` right after `hComparison`; no other change):
+   - SplitValues: `template_split_retained_cases_agreement`, `template_split_cofix_view`, `template_split_cofix_frame_agreement`, `template_split_retained_fix_spines_agreement`, `template_split_cofix_spines_view`, `template_split_cofix_spines_frame_agreement`, `template_split_opaque_mismatch_view`, `template_split_opaque_mismatch_frame_agreement`, `template_split_constructor_mismatch_view`, `template_split_constructor_mismatch_frame_agreement`, `template_split_retained_fix_agreement`, `template_split_prim_view`, `template_split_function_frame_agreement`.
+   - The section lemmas of SplitTypes `Section Agreement` and SplitValues `Section RecursiveHeads` already had `hUp` in their context; their callers now pass it.
+
+8. `PCUICNestedPositivitySpec` (template-typechecker; this file was already broken at the branch tip). Old: `positivity_step_typing`, `positivity_step_certified`, `positivity_type_reduct_smaller`, `positivity_reduction_prefix`, `positivity_reduction_typing`, `positive_argument_prefix`, `positive_constructor_prefix` take `(hHeads : DeclarativeNeutralInjectivity Σ)`. New: they take `(hComparison : DeclarativeComparisonInjectivity Σ) (hUp : UpInjectivity Σ)` instead, which is what `computation_step_sound` and `computational_derivation_certification` now ask for. `hHeads` is no longer used there. New lemma `positivity_step_not_upI : positivity_step Σ Γ t u -> upI_at i t = false` discharges the new `upI_at` premise of `dn_step_case`.
+
+9. Proof-only changes (statements unchanged): `template_prepared_masked_leq_trans` goes through the transitivity of `template_masked_compare` (item 4 fallback); the untyped `relevance_typed_view`, `strip_lifts_typing`, `push_root_lifts` and `spine_normal` gain their `tUpI` cases (`trans` erases `tUpI`, note 174); the split evidence bounds in SplitValues are read in `template_forest_size` (heads ranked by `hsize`) through `template_view_problem_size` and `template_simulation_forest_size`.
+
+#### 201.50(a) Split totality needs readers for the covariant below head progress (open)
+
+`TemplateConversionSplitTotality.template_split_joint_induction` (line 886) does not compile. Since d23ff91b4, `template_partial_head_call_progress` of a head task only gives `exists r, template_local_call (request_whnf (trans_local Γ) w) (Some r) /\ template_cov_below .. r (trans h.(head_task_end))`, for every `w` below `trans t`. The split readers `template_split_certified_neutral_reader`, `template_split_certified_spine_reader` (SplitNeutrals) and `template_model_reader`, and `template_split_principal_simulation_induction` (SplitTotality), still require the exact answer `Some (trans query.(head_task_end))` and return an exact `request_infer` answer `Some (trans T)`. At `w = trans U` the head call answer may be strictly below `trans head_task_end` (the PCUIC head carries the raised instance of a pushed `tUpI`, the Template whnf keeps the lower one), so the exact readers cannot be fed from the new progress. Porting them to below answers changes their statements (infer answers become `exists r, .. /\ template_cov_below r (trans T)`); this was not done. No root is weakened and no rule changes, but the reader statements change, so this is left open for review. UntypedConversion's case_step cov branch (201.49) is also not done.
