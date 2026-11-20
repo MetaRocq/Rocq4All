@@ -26850,7 +26850,8 @@ that elimination is allowed because `I` is an empty SProp inductive.
 No Rocq file edited, no root, rule or assumption changed. The working tree
 still holds the uncommitted edits of `/tmp/claude-1004/r126/wip-after-201.46.patch`.
 
-### 201.48 Step 0 of the ruling on 201.47 (option ii'): the relevance condition is sound and leaves phase 1 alone, but the `typed` scrutinee comparison is not below the case certificate even at a relevant block (open)
+### 201.48 Step 0 of the ruling on 201.47 (option ii'): the relevance condition is sound and leaves phase 1 alone, but the `typed` scrutinee comparison is not below the case certificate even at a relevant block (open) (RULED 2026-11-20: option a0)
+Ruling (user, 2026-11-20): "go with (a0)"
 
 Paper check of option (ii'), done before any Rocq edit. Items 1 to 6 go
 through. Item 7 stops: the measure gap of 201.46/201.47 does not close for the
@@ -27042,3 +27043,145 @@ certificate). No Rocq file was edited.
 
 No Rocq file edited, no root, rule or assumption changed. The working tree
 still holds the uncommitted edits of `/tmp/claude-1004/r127/wip-end.patch`.
+
+### 201.49 Step 0 of the ruling on 201.48 (option a0): the covariant stuck match compares the scrutinees at the annotated nodes, and the node chain follows from the scrutinee answer (decided, to review)
+
+Paper check of option (a0), done before the Rocq edits. It goes through; (a1)
+is not needed. Every new call is ranked by an existing certificate, the
+soundness needs no assumption beyond the ones already in context (it uses
+`DeclarativeNeutralInjectivity` through the neutral agreement, as the
+unmasked step does today), and no RULED statement changes.
+
+1. The ii' test change: as 201.48 items 1 to 5, unchanged. `ind_cov` reads
+   `ind_cov_relevant idecl` (from `ind_relevance`); new lemmas
+   `ind_cov_movable_of_cov`, `ind_cov_relevance`; `ind_var_cov` gets the
+   premise `idecl.(ind_relevance) = Relevant`, plus `ind_var_cov_at`; the
+   Template mask builders `template_block_cov_masks` / `pcuic_block_cov_masks`
+   add the same test; the `None` branch of `template_masked_leq` becomes
+   `template_masked_compare universes ind u u'`. After it every block with a
+   covariance mask (`template_cov_mask ind = Some _`, PCUIC `ind_cov = Some _`)
+   is relevant.
+
+2. The step functions. "covariant" below is
+   `match universes.(template_cov_mask) ci.(ci_ind) with Some _ => true | None => false end`
+   (Template), and `ind_cov ci.(ci_ind) md id` is `Some _` on the PCUIC side
+   (they agree through `template_block_cov_masks_trans`).
+   Old text (`TemplateConversionTwoContexts.v` `case_step`):
+
+       and_then (pure (universes.(template_instance_compare) p.(T.puinst) p'.(T.puinst))) (fun _ =>
+       let components :=
+         match p.(T.pinvert),p'.(T.pinvert) with
+         | Some indices,Some indices' =>
+           and_then (telescope Γ Δ [] [] (template_inductive_telescope p.(T.puinst) md id)
+             (template_inductive_telescope p'.(T.puinst) md id)
+             (p.(T.pparams) ++ indices) (p'.(T.pparams) ++ indices')) (fun _ =>
+           compare Γ (T.mkApps (T.tInd ci.(ci_ind) p.(T.puinst)) (p.(T.pparams) ++ indices))
+             (subst_instance p.(T.puinst) id.(E.ind_sort))
+             Δ (T.mkApps (T.tInd ci.(ci_ind) p'.(T.puinst)) (p'.(T.pparams) ++ indices'))
+             (subst_instance p'.(T.puinst) id.(E.ind_sort)) c c')
+         | _,_ => and_then (compare_list (typed Γ Δ) p.(T.pparams) p'.(T.pparams))
+             (fun _ => typed Γ Δ c c')
+         end in ...   (returns and branches unchanged)
+
+   New text: the same, except that at a covariant block the instance test and
+   the telescope are skipped and the scrutinees are compared at the two nodes
+   read from the annotations (instance, parameters, inverted indices), at the
+   sorts `subst_instance u id.(E.ind_sort)` of each side's own instance:
+
+       and_then (pure (if covariant then Some true
+         else universes.(template_instance_compare) p.(T.puinst) p'.(T.puinst))) (fun _ =>
+       let components :=
+         match p.(T.pinvert),p'.(T.pinvert) with
+         | Some indices,Some indices' =>
+           let scrutinees := compare Γ (T.mkApps (T.tInd ci.(ci_ind) p.(T.puinst)) (p.(T.pparams) ++ indices))
+             (subst_instance p.(T.puinst) id.(E.ind_sort))
+             Δ (T.mkApps (T.tInd ci.(ci_ind) p'.(T.puinst)) (p'.(T.pparams) ++ indices'))
+             (subst_instance p'.(T.puinst) id.(E.ind_sort)) c c' in
+           if covariant then scrutinees
+           else and_then (telescope ...unchanged...) (fun _ => scrutinees)
+         | _,_ => ...unchanged...
+         end in ...
+
+   The returns (`types` in each side's own predicate context) and branches
+   (each side's own branch context) are unchanged. No inference task and no
+   `sort_of` is added: the relevance is the declared one, through
+   `ind_relevance_compat` and `relevance_subst_eq` (201.48 item 2). The
+   `pinvert = None` fallback is not reached on translated matches (`trans`
+   fills `pinvert`) and is left as is.
+   `template_split_case_operation` (SplitValues 55) mirrors it on PCUIC data:
+   `ind_cov ci.(ci_ind) md id` selects between
+   `and_then (pure (Some true)) (fun _ => compare ...nodes... (trans c) (trans c'))`
+   and the old text.
+   `UntypedConversion.case_step` (220), old: instance test, `all_conv Γ` on
+   the parameters, `all_conv Γ` on the inverted indices, `conv Γ c c'`,
+   returns in the left predicate context, branches. New: at a covariant
+   block (`template_cov_mask`) the instance test and the two `all_conv` are
+   skipped; `conv Γ c c'`, returns and branches unchanged.
+
+3. Soundness and the node chain. PCUIC decides the chain of the two nodes
+   first (`try_origin_case_nodes`, `vw_nodes`: the masked instance test
+   `masked_instance v u = masked_instance v u'` and the telescope walk),
+   because its scrutinee problem must be built at the LEFT node. The Template
+   step does not need to decide the chain before comparing: the scrutinee
+   comparison at a relevant block is `compare_step` at two non record
+   inductive nodes, which reads the nodes only to see that they are not
+   products, records or `SProp`, then whnf's the scrutinees (neutral, by
+   their `nj_neutral` certificates) and calls `neutral`. The neutral agreement
+   (`template_split_neutral_agreement`, SplitNeutrals 2397) is type free: on
+   `true` it gives `template_heterogeneous_conversion Σ Γ c c'`, so
+   `convSpec0 Γ c c' (tInd ci u params_indices)` at the left node, using the
+   typing of `c'` at its OWN node in `Γ` (from `typedR` and
+   `case_scrutinee`). Then the chain is derived, not decided:
+   `case_nodes_chain_of_scrutinees` (PCUICSafeConversionCaseCov 49) gives
+   `Chain Γ (left node) (right node)`, and `case_right_scrutinee_of_chain`
+   (CaseCov 60) retypes `c'` at the left node, which is the premise of
+   `case_cov_conv` / `case_cov_comparison_sound` (PCUICCaseCovSound 711), with
+   the returns and branches related through the cov context moves
+   (`case_cov_predicate_ctx_moves`, `case_cov_branch_ctx_moves`). On `false`
+   the neutral agreement refutes `declarative_neutral_agree Σ Γ c c'`, which
+   every agreement of the two matches contains (the scrutinee premise of the
+   case agreement). The masked instance test of 201.45 item 2 (a Template
+   counterpart of `try_origin_case_nodes`) is therefore not needed; it would
+   be implied by the chain (`ind_nodes_goal`) and is left out so that the
+   step does not read the instance (201.32 item 5 needs that, see 5).
+   Rocq: `template_split_case_neutral_scrutinees` (SplitTypes 1615) uses its
+   `common` premise (right scrutinee typed at the left node) only in the
+   positive direction, where the typing of `c'` at its own node in `Γ`
+   suffices; it is restated with that premise instead.
+   `template_split_case_instances_of_agreement` (201.44) is not used at a
+   covariant block any more; at other blocks it is unchanged.
+
+4. Measure. Every call of the new branch is bounded by existing evidence.
+   - Node heads: the nodes are `trans` of `tInd` applications, read by
+     `template_partial_simulate_ind`, no task.
+   - Scrutinee heads and the neutral call: the two `CompareNeutral` problems
+     of `case_scrutinee_component` (the block is relevant), as in
+     `template_split_retained_case_scrutinees`: `csize left + csize right + 2`
+     is below the case certificates.
+   - Returns and branches: unchanged.
+   201.45 point 2 (no Template node chain test) is moot: no chain is decided.
+   201.48 item 7 (k-tower): no `sort_of` is called, so the unranked whnf of
+   `R_k` is never asked.
+
+5. Tests (on paper).
+   - 201.32 item 5 (`M_1`, `M_2`, `I@{l} : Type@{l}` relevant covariant,
+     `puinst` `[1]` and `[2]`): covariant, no instance test; the scrutinees
+     both translate to `T.tRel 0`, `compare_step`'s shortcut accepts;
+     returns and branches as in 201.33 item 3. Accepts.
+   - 201.45 item 1 (SProp `I A n`, `c : I A 0`, `c' : I A 1`): after ii' the
+     block has no cov mask; the unmasked text runs the telescope on the
+     indices `0`, `1`: rejects. PCUIC agrees (non covariant block).
+   - 201.47 item 2 (`M_a`, `M_b` on the empty SProp `I`): no cov mask, the
+     instance test `[a]` against `[b]` rejects. 201.47 item 3: not typable
+     after ii'.
+   - 201.48 k-tower (`f p1`, `f p2` at `I@{0}`): covariant; `neutral` on
+     `f p1`, `f p2`: same head `f`, `infer Γ f` (the ranked spine inference of
+     the neutral certificate), the argument at `P : SProp` is accepted by the
+     `SProp` shortcut. Accepts, every call ranked.
+
+6. What later layers need (not part of this step). The partial layer
+   (`template_cov_below`, PartialProofs 1620) lets a match's instance be
+   above and its parameters and inverted indices be free at a relevant
+   covariant block; the new step reads them only as the types of the
+   scrutinee `compare`, where they are used as non record, non product,
+   non `SProp` inductive nodes, which `template_cov_below` preserves.
