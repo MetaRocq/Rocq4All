@@ -27772,3 +27772,193 @@ stops at item 2.
      item 3 (i)).
  Proposed: (A). It keeps the RULED shapes and the checker, and states
  exactly what `dn_upI_case` guarantees.
+
+#### 201.56 Step 0 of the ruling on 201.55 (option A): the typed `pinvert` clause is kept by every push, but the Template checker infers a pushed match at the indices the user wrote, so the split agreements leave the contexts below the translation that the RULED head clause covers (open)
+
+Paper check, no Rocq edited. The working tree still carries only the hUp
+threading of [P92] (`TemplateConversionSplitTotality.v`,
+`UntypedConversionSoundness.v`). Result: (A) holds for the head progress
+of PartialProofs, with two precisions to the ruled text (item 1). It does
+not give the split agreements. On an exact translation (a root input),
+the checker compares the arguments of a pushed match in a context that
+is not below the translation of the PCUIC context. It also evaluates
+terms that no certificate covers (item 5). So the RULED head clause of
+201.38/201.51/201.52 (contexts below `trans_local Γ`) would have to
+change. This note stops at item 5.
+
+1. The relation (old and new text).
+   Old (`template_cov_predicate_block`, PartialProofs 1619): at
+   `template_cov_case_block ind = true`,
+   `template_masked_leq universes ind p'.puinst p.puinst = Some true`,
+   `#|p.pparams| = #|p'.pparams|`,
+   `template_cov_inverted (fun _ _ => True) p.pinvert p'.pinvert`,
+   `p.pcontext = p'.pcontext`, `R p.preturn p'.preturn`.
+   New (A): the same, except for the `pinvert` premise, which becomes
+   "`p.pinvert = Some xs` and `p'` comes from a PCUIC predicate `q` with
+   `p'.pinvert = Some (map trans q.pindices)`; there are PCUIC `idx`
+   with `Forall2 (below Γ) xs idx`, each `idx_k` typed in `Γ`, and
+   `All2 (rconv Γ) idx q.pindices`". Here `Γ` is the PCUIC context of the
+   match node and `rconv` is `PCUICFieldRetyping.rconv` (a typed
+   conversion at every type of the left side; transitive, and symmetric
+   given a typing).
+   Precision (a): the clause cannot be stated on the current signature
+   `template_cov_below : Ast.term -> Ast.term -> Prop`. It needs the
+   PCUIC context of the position and the PCUIC indices of the right side.
+   With only a Template right side, an existentially chosen context lets
+   a let binding `y := 0` make `[y]` "convertible" with `[0]`. So the
+   relation becomes `template_cov_below Γ w e`, with a PCUIC context `Γ`
+   and a PCUIC right side `e` (old `v` = `trans e`). It extends `Γ` under
+   binders, the return predicate (`case_predicate_context`), branches
+   (`case_branch_context`) and fixpoints. Every use changes from
+   `below w (trans e)` to `below Γ w e`, including the head clause and
+   `template_ctx_below` (indexed the same way). The other clauses keep
+   their text.
+   Precision (b): "the Template `pinvert` IS `map trans idx`" (without the
+   "or below it" of 201.55 (A)) is not preserved by beta. Take the block
+   `Opt@{i} (X : Type@{i}) := none | some (x : X)` of 201.53 and the block
+   `I` of 201.55 (`I@{i} (A : Type@{i}) : nat -> Type@{i}`,
+   `c : A -> I A 0`). Let `Γ = [y : I@{1} unit 0]` and
+   `t := (fun x : Opt@{1} nat => match y in I _ b return nat with c a => 0 end) (some@{1} nat 0)`,
+   where the match has `pindices := [(fun _ : Opt@{1} nat => 0) x]`.
+   The input `w`, identical except for the argument `some@{1} bool 0`, is
+   related: the constructor parameters are free and the `pinvert` is the
+   exact translation. Its whnf has `pinvert = [(fun _ => 0) (some@{1} bool 0)]`,
+   which is the translation of no PCUIC term of type `nat` in `Γ`
+   (`some bool 0 : Opt bool`, and no `tUpI` turns `Opt bool` into
+   `Opt nat`). With "or below it" this is fine: it is below
+   `trans ((fun _ => 0) (some@{1} nat 0))`. So the clause is "below the
+   translation of typed indices", as 201.55 (A) wrote it.
+
+2. The pushes (with the precisions of item 1).
+ - `dn_upI_case`: the input's `pinvert` is below `trans idx`, with
+   `idx rconv P.pindices` (source match). `upI_indices_conv`
+   (PCUICCovariantCasePushCore 765, from `hNorm`, `hInj`, already
+   used by `case_push_typed_up`) gives `All2 rconv (skipn npars a)
+   P.pindices`. Symmetry (typing of `skipn npars a` from the coercion's
+   `ctx_inst`) and transitivity give `idx rconv (pushed pindices)`.
+   Typing of `idx` is carried over. On the 201.55 pair (`pinvert [0]`
+   against endpoint `[(fun z => z) 0]`): `idx = [0]`, typed, convertible.
+   Related.
+ - `dn_upI_construct`: no predicate is created. The fields are wrapped
+   in `tUp`/`tUpI` (erased), the parameters are free. Related.
+ - `dn_upI_upI`, `dn_upI_refl`: only remove or merge `tUpI`. Related.
+ - Refl (`trans e` against `e`): `idx := pindices`. Typing comes from
+   `type_Case` (`case_side_conditions`, `ctx_inst` of
+   `pparams ++ pindices`) at every match subterm of a typed term. This
+   needs subterm typing in the extended context at each position.
+ - Beta, zeta, iota, fix and the frames: by a typed substitution lemma
+   (the right substitution is typed, since it comes from a PCUIC reduct;
+   typing and `rconv` are closed under substitution and weakening). This
+   replaces the context-free `template_cov_below_subst`/`_lift`.
+   Item 1 (b) shows the "or below" form is needed here.
+
+3. Recheck of the counterexamples (relation (A) plus the checker of
+   item 4).
+ - 201.53 (`some@{1} bool 0` against `trans (some@{1} nat 0)`): constructor
+   parameters, untouched by (A). The fields-only comparison accepts, as
+   PCUIC does.
+ - 201.54 item 3 (junk `pinvert [1]`): excluded. `nat` has no mask, so
+   "below `trans idx`" is the congruence, which forces `idx = 1`, and
+   `1` is not convertible with `0`.
+ - 201.40 (singleton guard at a masked block): only irrelevant blocks
+   have a guard, and their predicates keep the congruence (201.41).
+   Unchanged.
+ - 201.45 SProp pair, 201.47 item 2: no mask (ii'). Unchanged, rejected.
+ - 201.48 k-tower: no match predicate is read; ranked as in 201.54
+   item 4. Accepted.
+ - 201.32 item 5 (`M_1`, `M_2`, scrutinee `tRel 0`): the scrutinee type
+   is the context entry. Accepted, unchanged.
+
+4. Checker text (unchanged from 201.54 items 1 (a)-(c), not edited):
+ (a) `TemplateSplit.compare_step`. Old: after the eta tests, dispatch to
+     sorts, products or `neutral Γ Δ t' u'`, so a covariant constructor
+     application reaches `neutral_step`, which compares ALL arguments.
+     New: before the neutral dispatch, when `A'`, `B'` decompose to
+     `tInd ind uA argsA`, `tInd ind uB argsB` with
+     `template_cov_mask ind = Some _`, and `t'`, `u'` are full
+     applications of `tConstruct ind k _`, run `template_ctor_compare ind
+     ut uu`, then `telescope` over
+     `template_constructor_telescope ind uA md cd` /
+     `(.. uB ..)` with `firstn npars argsA ++ skipn npars xs` and
+     `firstn npars argsB ++ skipn npars ys`.
+ (b) `TemplateSplit.case_step`, masked branch. Old: scrutinees compared
+     at `mkApps (tInd ci_ind puinst) (pparams ++ indices)`, predicate and
+     branch contexts from each side's `pparams`, `puinst`. New:
+     `infer Γ c`, `head`, decompose to `tInd ci_ind uC argsC`; compare
+     the scrutinees at that node; build `predctx` and the branch
+     contexts from `p'` with `pparams := firstn npars argsC`,
+     `puinst := uC`. Proof obligation: a one-sided `case_nodes_agree`
+     (one side the inferred node, below the PCUIC node by cumulativity),
+     from `case_cov_predicate_ctx_moves`/`case_cov_branch_ctx_moves`
+     (PCUICSafeConversionCaseCov 178, 212).
+ (c) `UntypedConversion.neutral_step` at two constructors of a masked
+     block: `all_conv` on `skipn npars`. `case_step` at a masked block:
+     no `all_conv` on `pparams`, `pinvert`, no instance test.
+ `p_infer_step` (tCase) keeps reading `pinvert` (that is the point of (A)).
+
+5. Where it stops. Head progress (PartialProofs) survives (item 2). The
+   typing of the related indices comes from `type_Case` and
+   `upI_indices_conv`; the hypotheses are the ones the section already
+   has (`hNorm`, `hInj`, `hUp`), so no root gains a hypothesis. But (A)
+   was chosen so that the split agreements hold for the inputs the
+   checker produces, and they do not. The checker infers a pushed match
+   at the indices the user wrote, while the PCUIC endpoint (and its
+   certificate) is at the coercion's indices. It then works in contexts
+   and at types that are only convertible with the certified ones. This
+   happens already on exact translations.
+   Concrete instance. Take the block `I` of 201.55, an inductive
+   `V : nat -> Type` with `vnil : V 0`,
+   `F b := match b with 0 => (V b -> nat) -> nat | S _ => nat end`,
+   `h := (fun z => z) 0`, and `Γ = [x : I@{0} unit 0]`. Let
+   `m := match tUpI I @{0} @{1} [unit; 0] x in I _ b return F b with c a => fun k => k vnil end`
+   with `pindices = [h]` (typed: `h` is convertible with `0`). Let
+   `t := m (fun v : V 0 => 0)` and `u := m (fun v : V 0 => (fun z => z) 0)`,
+   both of type `nat` and convertible.
+   - PCUIC: each side pushes once (`dn_upI_case`) to
+     `match x ... pindices [0]`. The principal type is `F 0 x`, with
+     whnf `(V 0 -> nat) -> nat`. The arguments are compared at
+     `V 0 -> nat`, with eta in `Γ, v : V 0`.
+   - Template on the exact inputs `trans t`, `trans u` (root case): the
+     shortcut fails, the whnf is the stuck application, and
+     `neutral_step` runs `infer` on the match, which gives
+     `F h x` from `pinvert = [h]`. Its head is
+     `(V h -> nat) -> nat`, so `arguments` compares at `V h -> nat`, and
+     `compare_step` pushes `vass (V h)` (TwoContexts 238). That context
+     is not `template_ctx_below (trans_local (Γ, v : V 0))`, because
+     `h` is not below `0`.
+   So the RULED head clause (contexts below `trans_local Γ`, 201.51 /
+   201.52) gives no hypothesis for the tasks under that binder. Also,
+   `head (F h x)` evaluates `h`, and the certificate never evaluates
+   `h` (it is discarded by the push). With `h := iter N (fun z => z) 0`
+   the number of steps grows with `N` while the PCUIC certificate does
+   not change. So the joint induction on the certificate does not bound
+   it: the measure is unbounded. (A) does not cause this. It is the
+   current checker on translated inputs, and under the free relation the
+   gap is the same. 201.55 assumed that "convertible with the PCUIC
+   motive" is enough for the agreements. It is not, because the
+   agreements are stated for contexts and inputs below the translation.
+
+6. Options (not decided).
+ (B') Reduction rule (201.55 (B)): `case_down_predicate` keeps the
+     match's own `pindices` (and so the principal type of the endpoint
+     is the one Template infers). Cov blocks already exclude sort- and
+     arity-valued index types (`other_entry` in `ind_cov_movable`), so
+     the restriction 201.55 (B) asked for is already met. Typing of
+     the pushed match: `c : I u (pars ++ skipn npars a)` and
+     `P.pindices rconv skipn npars a` (`upI_indices_conv`). The
+     `pinvert` clause could then be the congruence. Reduction rule
+     change.
+ (E) Head clause up to conversion: contexts and inputs below the
+     translation of a typed PCUIC context or term CONVERTIBLE with the
+     certified one, with fresh `DeepNormalizationIn` derivations as the
+     measure for the extra evaluations (`h`). This changes the RULED
+     head clause and the induction measure of the split layer.
+ (D) 201.55 (D): indices read from the scrutinee's type in `infer`.
+     Here that gives `F 0 x`, which agrees, but 201.54 item 3 shows the
+     opposite mismatch on unpushed matches. It weakens the readers to
+     the root.
+ (C) Witness form (201.53 (b)). Changes the RULED head clause.
+ Proposed: (B'). It is the only option that makes the endpoint's
+ principal type agree with what Template infers on translations,
+ without new measures or weakened readers. It needs a reduction rule
+ change, which is the user's call.
