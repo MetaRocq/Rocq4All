@@ -442,3 +442,72 @@ Definition mvp_bshare_bixk_wln_ks {orc : mvp_orc} {hxf : mvp_hxf} (sb : bool) (w
   (ks : list kername) (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body) : mvp_bshared :=
   let ft := mvp_ngen_copy_ft_wln_ks sb wl ks Σ kn target md in
   mvp_bshare_bixk_n3 (ft := ft) (ft2 := mvp_ngen_copy_ft2n_ks (ft := ft) sb wl ks Σ kn target md) sb Σ kn target md.
+
+(** ** Untrusted zeta fix-up (run 92, Q3): a reduct [tUp _ _ (tLetIn ..)]
+    or [tLetIn ..] gets its let unfolded ([nc_zeta], possibly under
+    [nc2_up]) after its current certificate, then the run 92 rounds. *)
+Definition mvp_n2zeta (r : term) : option mvp_nc2 :=
+  match r with
+  | tLetIn _ _ _ _ _ _ => Some (nc2_old nc_zeta)
+  | tUp _ _ (tLetIn _ _ _ _ _ _) => Some (nc2_up (nc2_old nc_zeta))
+  | _ => None
+  end.
+
+Definition mvp_ngen2z_ents {orc : mvp_orc} {hxf : mvp_hxf} {ft : mvp_ftab} {ft2 : mvp_ftab2}
+  (Σ : global_declarations) (target : kername) (ks : list kername) (T : mvp_btab) : list (term × mvp_nc2) :=
+  let lk := lookup_global Σ in
+  flat_map (fun k =>
+   match mvp_container Σ k with
+   | Some cmd => flat_map (fun b => flat_map (fun c =>
+        let Tc := List.rev c.(cstr_args) in
+        flat_map (fun p => let '(q, d) := p in
+           let t := subst (List.rev k.2) q (subst_instance k.1.2 d.(decl_type)) in
+           if (match mvp_beta target t with Some _ => true | None => false end) then [] else
+           let cb := match mvp_ft2cert t with Some c => c | None =>
+                       nc2_old (match mvp_ftcert t with Some c => c | None => nc_id end) end in
+           match mvp_nred2 lk (nfl := mvp_ft_nfl) cb t with
+           | Some r =>
+             match mvp_n2zeta r with
+             | Some z =>
+               let c1 := nc2_seq cb z in
+               let c2 := mvp_n2round lk (nfl := mvp_ft_nfl) target ks
+                           (mvp_n2round lk (nfl := mvp_ft_nfl) target ks c1 t) t in
+               match mvp_nred2 lk (nfl := mvp_ft_nfl) c2 t with Some _ => [(t, c2)] | None => [] end
+             | None => []
+             end
+           | None => []
+           end)
+        (combine (seq 0 #|Tc|) Tc)) b.(ind_ctors)) cmd.(ind_bodies)
+   | None => [] end) (mvp_bkeys T).
+
+Definition mvp_ngen_copy_ft2nz_ks {orc : mvp_orc} {hxf : mvp_hxf} {ft : mvp_ftab} (sb : bool) (wl : list ident)
+  (ks : list kername) (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body) : mvp_ftab2 :=
+  let f2 := mvp_ngen_copy_ft2n_ks sb wl ks Σ kn target md in
+  let T := mvp_btab_bixk_n3 (ft2 := f2) sb Σ kn target md in
+  let z := mvp_ngen2z_ents (ft2 := f2) Σ target ks T in
+  let f3 := mvp_ft2_of_list (List.app z (@mvp_ftl2 f2)) in
+  let T' := mvp_btab_bixk_n3 (ft2 := f3) sb Σ kn target md in
+  mvp_ft2_of_list (List.app (mvp_ngen2z_ents (ft2 := f3) Σ target ks T') (@mvp_ftl2 f3)).
+
+Definition mvp_bshare_bixk_wlnz_ks {orc : mvp_orc} {hxf : mvp_hxf} (sb : bool) (wl : list ident)
+  (ks : list kername) (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body) : mvp_bshared :=
+  let ft := mvp_ngen_copy_ft_wln_ks sb wl ks Σ kn target md in
+  mvp_bshare_bixk_n3 (ft := ft) (ft2 := mvp_ngen_copy_ft2nz_ks (ft := ft) sb wl ks Σ kn target md) sb Σ kn target md.
+
+(** Iterated zeta fix-up rounds ([nr] rounds, untrusted). *)
+Fixpoint mvp_ft2z_rounds {orc : mvp_orc} {hxf : mvp_hxf} {ft : mvp_ftab} (nr : nat) (sb : bool)
+  (ks : list kername) (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body)
+  (f : mvp_ftab2) : mvp_ftab2 :=
+  match nr with
+  | 0 => f
+  | S nr =>
+    let T := mvp_btab_bixk_n3 (ft2 := f) sb Σ kn target md in
+    match mvp_ngen2z_ents (ft2 := f) Σ target ks T with
+    | [] => f
+    | z => mvp_ft2z_rounds nr sb ks Σ kn target md (mvp_ft2_of_list (List.app z (@mvp_ftl2 f)))
+    end
+  end.
+
+Definition mvp_ngen_copy_ft2nzr_ks {orc : mvp_orc} {hxf : mvp_hxf} {ft : mvp_ftab} (nr : nat) (sb : bool) (wl : list ident)
+  (ks : list kername) (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body) : mvp_ftab2 :=
+  mvp_ft2z_rounds nr sb ks Σ kn target md (mvp_ngen_copy_ft2n_ks sb wl ks Σ kn target md).
