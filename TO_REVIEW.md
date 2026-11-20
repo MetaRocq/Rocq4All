@@ -26618,7 +26618,9 @@ Question: take (a), restructuring the case requests to carry inference tasks,
 or choose a different masked comparison for (b)? No root, rule or assumption
 has been changed.
 
-### 201.46 Step 0 of the ruling on 201.45 (option a): an inference task for an irrelevant scrutinee is not below the case certificate (open)
+### 201.46 Step 0 of the ruling on 201.45 (option a): an inference task for an irrelevant scrutinee is not below the case certificate (open) (RULED 2026-11-20: option ii)
+
+Ruling (user, 2026-11-20): "(ii)"
 
 Design check of option (a), done on paper before any Rocq edit. It stops: at
 an irrelevant covariant block the inference task cannot be ranked below the
@@ -26729,3 +26731,119 @@ which strengthens the normalization assumption `DeepNormalizationIn`.
 
 No Rocq file edited, no root, rule or assumption changed. The working tree
 still holds the uncommitted edits of `/tmp/claude-1004/r124/wip-r124-final.patch`.
+
+### 201.47 Step 0 of the ruling on 201.46 (option ii): at an irrelevant covariant block, skipping `puinst` is unsound, and the PCUIC side disagrees with `conv_upI_case` (open)
+
+Paper check of option (ii), required before any Rocq edit. It stops: (ii) as
+worded accepts a pair PCUIC does not relate (item 2). Also, the PCUIC normal
+forms and the open assumption `DeclarativeNeutralInjectivity` (as I read it)
+reject a pair that `conv_upI_case` relates (item 3). Neither problem can be
+fixed without changing the ruled wording of (ii), a rule, or an assumption.
+No Rocq file was edited.
+
+Common setup. An empty cumulative inductive `I@{l} : SProp` with no
+parameters, no indices, no constructors, and variance `[Covariant]`. Then
+`ind_cov_movable` holds: it has no relevance condition (PCUICCumulativitySpec.v
+1131), so `ind_cov I = Some [Covariant]` and `tUpI` on `I` is typable
+(`type_UpI` has no relevance condition either). Matches on `I` return `nat`;
+that elimination is allowed because `I` is an empty SProp inductive.
+
+1. What PCUIC compares at such a block.
+   - `nf_eqb_gen`, `nfCase` clause (PCUICNormalForms.v ~417): at a `cv` block
+     it skips the instance and the arguments of the header (`case_dropped` is
+     `nfNil` and the context is `nf_skel`). It does compare the scrutinee
+     forms.
+   - The scrutinee form is `nfProof nI` (`dn_normal_proof`, and
+     `dn_neutral_case_irrel` / `dn_neutral_case_empty` at PCUICDeepNormal.v
+     684/719), where `nI` is the form of
+     `tInd ci puinst (pparams ++ pindices)`. That form is
+     `nfIndV ... (masked_instance v puinst) ...`.
+   - `masked_instance` masks only Irrelevant positions, and `nfIndV` compares
+     instance forms by equality (PCUICNormalForms.v 473).
+   - So PCUIC nf equality of two stuck matches at an irrelevant cov block
+     requires the covariant levels of the two `puinst` to be equal, besides
+     equal params and indices.
+
+2. Soundness counterexample to (ii) as worded ("skip only puinst").
+   - Take levels `a`, `b` with no constraint between them and no common upper
+     level, and `Γ = [y : I@{b}; x : I@{a}]`.
+   - Let `M_a := tCase ci p_a x []` and `M_b := tCase ci p_b y []`, where
+     `p_a`, `p_b` return `nat` with `puinst` `[a]` and `[b]`.
+   - Option (ii) accepts: `puinst` is skipped, the params and indices are
+     empty, the scrutinees are compared at an irrelevant node (accepted), and
+     the returns `nat`/`nat` and the empty branches agree.
+   - PCUIC does not relate them. Their normal forms differ: item 1, `nfUniverse
+     a` vs `nfUniverse b` inside `nfProof`. `deep_normal_comparison_complete`
+     (PCUICNormalComplete.v 5583, under the open assumptions) then refutes
+     convertibility. Directly: the only spec rule changing `puinst` is
+     `conv_upI_case`, which needs a common upper instance, and none exists
+     here.
+   - So soundness fails. The obvious repair is to compare the masked
+     instances (covariant positions by equality) instead of skipping
+     `puinst`. That changes the ruled wording, and item 3 shows the repair is
+     incomplete.
+
+3. 201.33's M_1/M_2 pair moved to the irrelevant block.
+   - Take `1 < 2` and `Γ = [x : I@{1}]`.
+   - Let `M_1 := tCase ci p_1 x []` and
+     `M_2 := tCase ci p_2 (tUpI I [1] [2] [] x) []`, both returning `nat`,
+     where `p_1 = case_down_predicate ci mdecl [1] [2] [] p_2`.
+   - `conv_upI_case` (PCUICCumulativitySpec.v 2083, no relevance premise)
+     relates `M_2` and `M_1` at `nat`.
+   - What (ii) as worded does: it accepts (skipped `puinst`, irrelevant
+     scrutinees). So it is complete here, but only because it is unsound in
+     item 2.
+   - What the masked repair does: it rejects (`[1]` vs `[2]`), so it is
+     incomplete here.
+   - What PCUIC does: the deep normal forms of `M_1` and `M_2` differ.
+     `dn_upI_case` and `dn_step_case` never push at irrelevant blocks (201.41),
+     so the scrutinee forms stay `nfProof (nfIndV .. [1] ..)` and
+     `nfProof (nfIndV .. [2] ..)`. Since `deep_normal_comparison_complete` is
+     Qed, one of its open assumptions must fail on this pair.
+   - My reading is that it is `DeclarativeNeutralInjectivity`
+     (PCUICNormalInjectivity.v 312). Both matches are `whne` by
+     `dn_whne_case_empty` (no condition on the scrutinee). `nat` is a positive
+     type. They are convertible at `nat`. Yet `dna_case` demands
+     `convSpec0 c c' (tInd ci p.(puinst) ..)` at the LEFT node's instance:
+     either `x` at `I@{2}` or `tUpI .. x` at `I@{1}`. Neither side is typed
+     there, since there is no implicit cumulativity on inductives.
+   - So the assumption appears false (not machine checked). The
+     `case_instance_cmp` relaxation of 19655-19700 weakened only
+     `chain_predicate`, not the scrutinee premise.
+   - The same pair on a Relevant block is fine: there `dn_upI_case` pushes,
+     and both sides normalise to the same form (201.32 item 5).
+
+4. The other tests asked for.
+   - The 201.45 SProp pair (`c : I A 0`, `c' : I A 1`, the matches differing
+     in the index) is rejected by (ii), as required: the indices are compared
+     along each side's own telescope.
+   - The 201.32 item 5 pair is on a relevant block. Under (ii) it goes through
+     option (a): `typed` on the scrutinees, after the push. It is accepted, as
+     required.
+   - Relevant inference measure: NOT confirmed. The relevant branch relies on
+     `template_split_certified_neutral_reader` (SplitNeutrals.v 1425). That
+     reader yields the principal type `T` with `csize trace < csize cert` for
+     a `C.whred` trace `T ~> W` and `principal_exposure W Tc s0 s`. The
+     comparison task issued by `typed` is at `T`, while the certificate's
+     scrutinee comparison is at the stored `Tc`. No lemma was found that
+     ranks a comparison at `T` below the case certificate. This is the
+     unchecked gap of 201.46, still open; I did not pursue it further after
+     the stop in items 2 and 3.
+
+5. Options (to decide):
+   (i) Make `dn_upI_case` and `dn_step_case` push at irrelevant cov blocks
+       too, and drop the restriction of 201.41. This is a rule change. PCUIC
+       nfs would then agree with `conv_upI_case` on item 3. At an irrelevant
+       block the Template step would compare masked instances (by equality)
+       after the push, plus params and indices, and would reject item 2. This
+       also repairs `DeclarativeNeutralInjectivity` on item 3.
+   (ii') Exclude Irrelevant blocks from `ind_cov` (add a relevance condition
+       to `ind_cov_movable`). This is a spec change. `tUpI` would then be
+       untypable on SProp inductives, items 2 and 3 disappear, and option (a)
+       applies everywhere except the inference measure gap.
+   (iii) Keep the rules and compare masked instances at irrelevant blocks.
+       This is sound, but incomplete on item 3, and it needs the assumption
+       repaired or restricted, which a ruled statement forbids.
+
+No Rocq file edited, no root, rule or assumption changed. The working tree
+still holds the uncommitted edits of `/tmp/claude-1004/r126/wip-after-201.46.patch`.
