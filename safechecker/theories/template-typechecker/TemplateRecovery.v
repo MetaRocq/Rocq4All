@@ -82,6 +82,8 @@ Proof.
   - intros. eapply IHtyped1; eauto.
   - intros. eapply IHtyped1; eauto.
   - intros. eapply IHtyped1; eauto.
+  - intros. exfalso. eapply (inductive_assigned_not_product wfΣ hInj hNorm); [|eassumption].
+    eapply type_UpI; eassumption.
 Qed.
 
 Section Subjects.

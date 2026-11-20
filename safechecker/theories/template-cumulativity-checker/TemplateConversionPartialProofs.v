@@ -1607,9 +1607,11 @@ Definition template_cov_instance ind (u u' : Instance.t) : Prop :=
  if template_cov_block ind then template_masked_leq universes ind u u' = Some true else u = u'.
 
 (** Predicates of a match: at a relevant covariant block the instance of
-    [w] is above, the parameters and inverted indices are free (same
-    shape); elsewhere, including an irrelevant covariant block, the
-    predicate is related by the congruence (note 201.41). *)
+    [w] is above and the parameters are free (same shape), while the
+    inverted indices are related by the congruence, since the pushed match
+    keeps its own indices (note 201.57); elsewhere, including an irrelevant
+    covariant block, the predicate is related by the congruence (note
+    201.41). *)
 Inductive template_cov_inverted (R : Ast.term -> Ast.term -> Prop) : option (list Ast.term) -> option (list Ast.term) -> Prop :=
 | template_cov_inverted_some xs ys : Forall2 R xs ys -> template_cov_inverted R (Some xs) (Some ys)
 | template_cov_inverted_none : template_cov_inverted R None None.
@@ -1620,7 +1622,7 @@ Inductive template_cov_predicate (R : Ast.term -> Ast.term -> Prop) (ind : induc
   template_cov_case_block ind = true ->
   template_masked_leq universes ind p'.(Ast.puinst) p.(Ast.puinst) = Some true ->
   #|p.(Ast.pparams)| = #|p'.(Ast.pparams)| ->
-  template_cov_inverted (fun _ _ => True) p.(Ast.pinvert) p'.(Ast.pinvert) ->
+  template_cov_inverted R p.(Ast.pinvert) p'.(Ast.pinvert) ->
   p.(Ast.pcontext) = p'.(Ast.pcontext) -> R p.(Ast.preturn) p'.(Ast.preturn) ->
   template_cov_predicate R ind p p'
 | template_cov_predicate_plain p p' :
@@ -1726,7 +1728,8 @@ Proof.
   - apply h_case; [|split; [assumption|apply IH; assumption]|].
     + lazymatch goal with pr : template_cov_predicate _ _ _ _ |- _ => destruct pr as [p p' block leq len inv ctx ret|p p' block inst params inv ctx ret] end.
       * eapply template_cov_predicate_block; try eassumption.
-        split; [exact ret|exact (IH _ _ ret)].
+        -- destruct inv; constructor. induction H; constructor; [split; [exact H|exact (IH _ _ H)]|exact IHForall2].
+        -- split; [exact ret|exact (IH _ _ ret)].
       * eapply template_cov_predicate_plain; try eassumption.
         -- clear inv. induction params; constructor; [split; [exact H|exact (IH _ _ H)]|exact IHparams].
         -- destruct inv; constructor. induction H; constructor; [split; [exact H|exact (IH _ _ H)]|exact IHForall2].
@@ -1802,7 +1805,7 @@ Proof.
     + destruct H as [p p' block leq len inv ctx ret|p p' block inst params inv ctx ret].
       * apply template_cov_predicate_block; cbn; try assumption.
         -- now rewrite !map_length.
-        -- eapply template_cov_inverted_map; [|exact inv]. now intros.
+        -- eapply template_cov_inverted_map; [|exact inv]. intros x y [_ h]. apply h.
         -- rewrite ctx. apply (proj2 ret).
       * apply template_cov_predicate_plain; cbn; try assumption.
         -- eapply template_forall2_map_impl; [|eassumption]. intros x y [_ h]. apply h.
@@ -1908,7 +1911,7 @@ Proof.
     + destruct H as [p p' block leq len inv ctx ret|p p' block inst params inv ctx ret].
       * apply template_cov_predicate_block; cbn; try assumption.
         -- now rewrite !map_length.
-        -- eapply template_cov_inverted_map; [|exact inv]. now intros.
+        -- eapply template_cov_inverted_map; [|exact inv]. intros x y [_ h]. now apply h.
         -- rewrite ctx. now apply (proj2 ret).
       * apply template_cov_predicate_plain; cbn; try assumption.
         -- eapply template_forall2_map_impl; [|eassumption]. intros x y [_ h]. now apply h.
@@ -1956,7 +1959,7 @@ Proof.
   - constructor; [|apply IH|].
     + destruct (template_cov_case_block (ci_ind ci)) eqn:block.
       * apply template_cov_predicate_block; [exact block|apply masked_refl|reflexivity| |reflexivity|apply IH].
-        destruct (Ast.pinvert type_info); constructor. induction l; constructor; auto.
+        destruct (Ast.pinvert type_info); constructor. induction l; constructor; [apply IH|exact IHl].
       * apply template_cov_predicate_plain; [exact block|reflexivity| | |reflexivity|apply IH].
         { induction (Ast.pparams type_info) as [|a l IHa]; constructor; [apply IH|exact IHa]. }
         destruct (Ast.pinvert type_info) as [l|]; constructor.
@@ -5267,11 +5270,7 @@ Proof.
     exact (template_universes_masked_trans _ _ _ _ (template_universes_masked_of_iota _ _ _ _ _ hd hiota) upper).
   - cbn [template_erased_predicate case_down_predicate Ast.pparams pparams] in *.
     rewrite count length_map length_map length_firstn. lia.
-  - cbn [template_erased_predicate case_down_predicate Ast.pinvert] in *.
-    assert (ft : forall (xs ys : list Ast.term), #|xs| = #|ys| -> Forall2 (fun _ _ => True) xs ys).
-    { clear. induction xs as [|x xs IH]; intros [|y ys]; cbn; intros e; try lia; constructor; auto. }
-    inversion inv as [xs ys f e1 e2|]. constructor. apply ft.
-    rewrite (Forall2_length f) length_map length_map length_skipn hlen length_app hpars. lia.
+  - cbn [template_erased_predicate case_down_predicate Ast.pinvert pindices] in *. exact inv.
   - exact ctx.
   - cbn [template_erased_predicate Ast.preturn] in *. rewrite template_trans_case_down_return. exact ret.
 Qed.
@@ -5348,11 +5347,7 @@ Proof.
     exact (template_universes_masked_trans _ _ _ _ (template_universes_masked_of_iota _ _ _ _ _ hd hiota) upper).
   - cbn [template_erased_predicate case_down_predicate Ast.pparams pparams] in *.
     rewrite count length_map length_map length_firstn. lia.
-  - cbn [template_erased_predicate case_down_predicate Ast.pinvert] in *.
-    assert (ft : forall (xs ys : list Ast.term), #|xs| = #|ys| -> Forall2 (fun _ _ => True) xs ys).
-    { clear. induction xs as [|x xs IH]; intros [|y ys]; cbn; intros e; try lia; constructor; auto. }
-    inversion inv as [xs ys f e1 e2|]. constructor. apply ft.
-    rewrite (Forall2_length f) length_map length_map length_skipn hlen length_app hpars. lia.
+  - cbn [template_erased_predicate case_down_predicate Ast.pinvert pindices] in *. exact inv.
   - exact ctx.
   - cbn [template_erased_predicate Ast.preturn] in *. rewrite template_trans_case_down_return. exact ret.
 Qed.
