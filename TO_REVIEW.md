@@ -26732,7 +26732,9 @@ which strengthens the normalization assumption `DeepNormalizationIn`.
 No Rocq file edited, no root, rule or assumption changed. The working tree
 still holds the uncommitted edits of `/tmp/claude-1004/r124/wip-r124-final.patch`.
 
-### 201.47 Step 0 of the ruling on 201.46 (option ii): at an irrelevant covariant block, skipping `puinst` is unsound, and the PCUIC side disagrees with `conv_upI_case` (open)
+### 201.47 Step 0 of the ruling on 201.46 (option ii): at an irrelevant covariant block, skipping `puinst` is unsound, and the PCUIC side disagrees with `conv_upI_case` (open) (RULED 2026-11-20: option ii')
+
+Ruling (user, 2026-11-20): "go with (ii')"
 
 Paper check of option (ii), required before any Rocq edit. It stops: (ii) as
 worded accepts a pair PCUIC does not relate (item 2). Also, the PCUIC normal
@@ -26847,3 +26849,196 @@ that elimination is allowed because `I` is an empty SProp inductive.
 
 No Rocq file edited, no root, rule or assumption changed. The working tree
 still holds the uncommitted edits of `/tmp/claude-1004/r126/wip-after-201.46.patch`.
+
+### 201.48 Step 0 of the ruling on 201.47 (option ii'): the relevance condition is sound and leaves phase 1 alone, but the `typed` scrutinee comparison is not below the case certificate even at a relevant block (open)
+
+Paper check of option (ii'), done before any Rocq edit. Items 1 to 6 go
+through. Item 7 stops: the measure gap of 201.46/201.47 does not close for the
+`typed` test that the ruling on 201.45 fixes, also at a relevant block, so
+implementing (a) as ruled needs a change to that RULED design (or a stronger
+certificate). No Rocq file was edited.
+
+1. The covariance test. Old text (`PCUICCumulativitySpec.v` 1131, 1143):
+
+       Definition ind_cov_movable i mdecl idecl : bool :=
+         if eta_record idecl then false else
+         if isCoFinite mdecl.(ind_finite) then false else
+         match idecl.(ind_projs) with
+         | [] => movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
+                 && forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices)
+                 && forallb (ctor_cov (own_params mdecl idecl) i mdecl) idecl.(ind_ctors)
+         | _ :: _ => false
+         end.
+       Definition ind_cov i mdecl idecl : option (list Variance.t) :=
+         if ind_cov_movable i mdecl idecl then mdecl.(ind_variance) else None.
+
+   New text (planned): `ind_cov_movable` unchanged (it is the shape test the
+   Template side reproduces through `sh_ind_movable`, `p_ind_cov`,
+   `PCUICToTemplateMovable.v` 1090), and the relevance read in `ind_cov`:
+
+       Definition ind_cov_relevant (idecl : one_inductive_body) : bool :=
+         match idecl.(ind_relevance) with Relevant => true | Irrelevant => false end.
+       Definition ind_cov i mdecl idecl : option (list Variance.t) :=
+         if ind_cov_movable i mdecl idecl && ind_cov_relevant idecl
+         then mdecl.(ind_variance) else None.
+
+   Every rule that admits a coercion (`type_UpI`, PCUICTyping 316) or relates
+   one (`conv_UpI`, `conv_upI_case`, `conv_upI_refl`, `conv_upI_upI`,
+   PCUICCumulativitySpec 2060 to 2110) reads `ind_cov`, so none of their
+   texts changes; they stop firing on SProp blocks.
+
+2. How relevance is read. From the declared field `idecl.(ind_relevance)`,
+   the same field `dn_upI_case` (PCUICDeepNormal 947) and
+   `case_scrutinee_component` (PCUICSafeConversionView 3579) already test.
+   On a well formed environment it is the relevance of the declared sort
+   (`ind_relevance_compat : isSortRel idecl.(ind_sort) idecl.(ind_relevance)`,
+   EnvironmentTyping 2294), and that relevance does not depend on the
+   instance (`relevance_subst_eq`, Universes 2479:
+   `relevance_of_sort (subst_instance_sort u s) = relevance_of_sort s`). So
+   `ind_cov = Some v` says that the node `tInd i u args` is a relevant type at
+   EVERY instance `u`, in particular at both instances of a coercion. Only
+   SProp blocks are excluded: `relevance_of_family` maps `fProp` to
+   `Relevant`, so a cumulative inductive in `Prop` keeps its coercions, and
+   `dn_upI_case` pushes there as before (no counterexample of the 201.47
+   family arises on a relevant block). Template side: the mask builders
+   `template_block_cov_masks` and `pcuic_block_cov_masks`
+   (PCUICToTemplateMovable 1150 to 1175) add the same test on
+   `TE.ind_relevance` / `ind_relevance`; `trans_one_ind_body` copies the field
+   (PCUICToTemplate 157), so `template_block_cov_masks_trans` and
+   `pcuic_block_cov_masks_lookup` keep their statements.
+
+3. Rules and lemmas depending on `ind_cov` that change.
+   - Statements: none of the typing or conversion rules. New lemmas
+     `ind_cov_movable_of_cov : ind_cov i m d = Some v -> ind_cov_movable i m d = true`
+     and `ind_cov_relevance : ind_cov i m d = Some v -> d.(ind_relevance) = Relevant`.
+   - Proofs that unfold `ind_cov, ind_cov_movable` (PCUICErasedFieldRetyping 699,
+     PCUICAlphaCase 944, PCUICCovariantPushCore 793, 1165, 1245, 1422, 1898,
+     PCUICCovariantCasePushCore 362, PCUICSafeConversionView 15007) get one more
+     boolean to destruct; their statements do not change.
+   - `ind_var_cov` (PCUICCovariantPushCore 62), item 5.
+   - `PCUICNormalForms.v` 99 to 130 (`case_dropped`, `case_ctx_form`, ...) read
+     `ind_cov`: an SProp block now keeps its instance, parameters and
+     contexts in `nfCase`, as every non covariant block does.
+   - Redundant after the change, kept: the `ind_relevance = Relevant`
+     premise of `dn_upI_case` and the relevant restriction of `dn_step_case`;
+     the 201.41 discriminant `template_cov_case_block` now equals
+     `template_cov_block` on translated environments.
+
+4. The counterexamples of 201.47.
+   - Item 2 (`M_a`, `M_b` on the empty SProp `I`): `ind_cov I = None`, so the
+     block has no covariant mask and the case step keeps the unmasked text,
+     which compares `puinst` (`[a]` against `[b]`) and rejects. PCUIC agrees:
+     `nf_eqb_gen` at a non `cv` block compares the instances. Gone.
+   - Item 3 (`M_2` with scrutinee `tUpI I [1] [2] [] x`): `type_UpI` needs
+     `ind_cov I = Some v`, now false, so `M_2` is not typable and
+     `conv_upI_case` does not apply. The pair does not exist, so it no longer
+     contradicts `DeclarativeNeutralInjectivity` (PCUICNormalInjectivity 312).
+     On a relevant block the coerced match is not `whne` (it is pushed by
+     `dn_upI_case`), so the `dna_case` scrutinee premise is not asked of a
+     coerced pair. The assumption is not changed and not re-proved; I found
+     no other pair of this family against it.
+   - 201.45 item 1 (`c : I A 0`, `c' : I A 1` on an SProp `I`): no mask now,
+     the unmasked step compares the indices along the telescope and rejects.
+
+5. Phase 1. `conv_up_Ind` and `ind_var` (PCUICCumulativitySpec 1101, 2016)
+   read `ind_movable`, unchanged, so phase 1 is unaffected. But
+   `ind_var_cov : ind_var i m d = Some v -> ind_cov i m d = Some v` is FALSE
+   after the change: an SProp block that is movable and has a variance has
+   `ind_var = Some v` and `ind_cov = None`. Restated:
+
+       Lemma ind_var_cov i mdecl idecl v :
+         ind_var i mdecl idecl = Some v -> idecl.(ind_relevance) = Relevant ->
+         ind_cov i mdecl idecl = Some v.
+       Lemma ind_var_cov_at i mdecl idecl v w :
+         ind_cov i mdecl idecl = Some w -> ind_var i mdecl idecl = Some v ->
+         ind_cov i mdecl idecl = Some v.
+
+   Uses: PCUICCaseCovSound 630, 696, PCUICErasureNormalDeterminism 5976,
+   TemplateConversionPartialProofs 4746, 4950, 5489 have an
+   `ind_cov = Some _` hypothesis in scope and use `ind_var_cov_at`;
+   PCUICSafeConversionView 16542 has the non proof scrutinee in scope, which
+   gives relevance through item 2. Two uses have neither:
+   `template_iota_instance_leq` (TemplateConversionFoundations 1681) and
+   `template_universes_masked_of_iota` (PartialProofs 4539), through
+   `template_prepared_masked_leq_of_compare`, whose hypothesis is "movable
+   mask Some v implies covariant mask Some v". At an SProp movable block
+   with an Irrelevant position, the iota test `template_masked_leq` falls
+   back to the unmasked `template_instance_compare` (TemplateConversion 91)
+   although the movable mask lets the two instances differ there. Repair (a
+   checker definition, not a rule): the `None` branch of
+   `template_masked_leq` becomes `template_masked_compare universes ind u u'`.
+   Before the change that branch was reached only on blocks with no movable
+   mask either (old `ind_var_cov`), where `template_masked_compare` is
+   `template_instance_compare`, so the checker's answers are unchanged on
+   every block that existed before; the hypothesis of
+   `template_prepared_masked_leq_of_compare` becomes "if both masks are Some,
+   they are equal", which holds since both are `mdecl.(ind_variance)`.
+
+6. Set model. `setmodel/` mentions neither `tUpI` nor `ind_cov`: no impact.
+   The only semantic effect is that coercions on SProp inductives are no
+   longer terms.
+
+7. The measure gap (201.46 item 2, 201.47 item 4). It does NOT close for
+   `typed`. Now every covariant block is relevant, the case certificate is
+   `dn_neutral_case` (PCUICNormalCertificate 642), and the scrutinee
+   evidence is the stored `nj_neutral Γ c nc Tc si`. `typed Γ Δ c c'`
+   (TemplateConversionTwoContexts 119) runs
+   `infer Γ c` (ranked: `template_split_certified_neutral_reader` gives the
+   principal type `T` and a trace `T ~> W` below the certificate), then
+   `sort_of Γ T`, which is `request_sort Γ T` = `infer Γ T` followed by a
+   whnf (TemplateConversionPartial 379). Inferring `T` is not ranked by
+   anything stored: `T` is an arbitrary, non normal type.
+   Counterexample (relevant covariant block). `I@{l} : Type@{l}` empty,
+   cumulative, variance `[Covariant]` (the block of 201.32 item 5, so
+   `ind_cov I = Some [Covariant]` after the change). For `k : nat` let
+   `R_k := (fun X : Type@{2} => X) (... ((fun X : Type@{2} => X) (Type@{1} -> Type@{1})))`
+   with `k` beta redexes, and
+   `Γ_k := [g := (fun X : Type@{1} => X) : R_k ; P : SProp ; p1 p2 : P ; f : P -> g I@{0}]`
+   (a global constant for `g` works the same). Let
+   `M := tCase ci p (f p1) []` and `M' := tCase ci p (f p2) []` returning
+   `nat`. They are convertible (the SProp arguments) and not syntactically
+   equal, so `template_partial_shortcut` does not fire. `typed` infers
+   `T = g I@{0}` for `f p1`, then `sort_of Γ_k T` infers `g`, gets `R_k`, and
+   `p_apply_type` (TemplateConversionPartial 108) asks the whnf of `R_k`: a
+   head task whose `C.whred` certificate has at least `k` steps. The case
+   certificate of `M` has a size independent of `k`: no parameters, return
+   `nat`, no branches, `nj_type` of `Tc = I@{0}`, and `nj_neutral` of `f p1`,
+   whose spine reads `P -> g I@{0}` (already a product; the codomain
+   certificate normalises `g I@{0}` by a zeta and a beta step, never looking
+   at the type of `g`). The same holds for `M'`. For `k` above
+   `csize M + csize M'` the task is not below the evidence of the case
+   agreement, so the joint induction cannot call it; and 201.46 item 3 rules
+   out any other measure. (On paper; not machine checked.)
+   The other part of `typed`, `types Γ Δ T T'`, is ranked: `compare_step`
+   (TwoContexts 228) at `Type` whnf's `T` and `T'` by the traces and
+   compares the exposed nodes with the `nj_type` certificates of `Tc`, and
+   the final `compare Γ T s Δ T' r c c'` whnf's `T` by the trace and calls
+   `neutral` on the stored neutral certificates. Only `sort_of` is not.
+   The 201.33 soundness argument needs only that the scrutinees are
+   accepted at the LEFT node type, which these ranked parts provide.
+
+8. Options (to decide).
+   (a1) A case-local variant of `typed` for the masked step that does not
+        call `sort_of`: infer `c` and `c'`, whnf the inferred types, require
+        both heads to be `tInd ci.(ci_ind)`, compare the exposed nodes with
+        `types`, and compare the scrutinees with `compare` at the exposed
+        nodes, the sort read from `subst_instance u id.(ind_sort)` at each
+        node's own instance `u` (as the unmasked branch already does). Every
+        call is ranked (item 7). Changes only the checker text ruled in
+        201.45 (a) ("compare scrutinees with `typed`").
+   (a2) Compare the scrutinees by `neutral Γ Δ c c'` alone: at a relevant
+        block the stored `CompareNeutral` problem of `case_scrutinee_component`
+        already ranks it, so no inference task needs to be added to the case
+        requests or the forest. Needs a soundness lemma "neutral agreement of
+        two scrutinees gives their conversion at the left node type" (not
+        checked; it holds for the PCUIC neutral comparison through
+        `case_nodes_agree` if the neutral relation determines the types up
+        to the chain, which is what `DeclarativeNeutralInjectivity` gives).
+        Departs further from 201.45 (a).
+   (a3) Keep `typed` and add to `dn_neutral_case` a certificate of the
+        inference of the scrutinee's principal type (its sort), which
+        strengthens `DeepNormalizationIn` (as 201.46 option i did for the
+        irrelevant rules).
+
+No Rocq file edited, no root, rule or assumption changed. The working tree
+still holds the uncommitted edits of `/tmp/claude-1004/r127/wip-end.patch`.
