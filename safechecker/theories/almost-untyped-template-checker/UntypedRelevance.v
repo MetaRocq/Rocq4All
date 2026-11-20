@@ -20,6 +20,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFo
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion.
 From Equations.Prop Require Import DepElim.
 From MetaRocq.PCUIC.Conversion Require Import PCUICChainCollapse PCUICNormalComplete.
+From MetaRocq.PCUIC Require PCUICAnnotatedTypingBoundary.
 Set Default Goal Selector "!".
 Module C := TypingCertificates.
 
@@ -277,6 +278,18 @@ Proof.
       rewrite (IH _ hT); f_equal;
       rewrite (arity_sort_relevant wfΣ hInj hNorm (tProd _ _ _ _ _) _ _ _ hc hT) end.
     symmetry. exact (arity_sort_relevant wfΣ hInj hNorm _ _ _ _ (arity_up_concl _ _) sorted0).
+  - (* covariant coercions: erased; both nodes are of the same block, so
+       their sorts have the block's declared relevance *)
+    cbn [trans].
+    lazymatch goal with ht : typing _ _ ?t (tInd ?i ?u ?args) |- _ =>
+      destruct (PCUICAnnotatedTypingBoundary.annotated_typing_boundary (wfΣ := wfΣ) ht) as [s1 hs1] end.
+    lazymatch goal with d : declared_inductive _ _ _ _ |- _ =>
+      destruct (ComputationalSoundness.annotated_ind_declared_relevance wfΣ d eq_refl hs1) as [s2 [hs2 [r2]]];
+      destruct (ComputationalSoundness.annotated_ind_declared_relevance wfΣ d eq_refl sorted0) as [s3 [hs3 [r3]]] end.
+    lazymatch goal with IH : forall s3 : sort, typing _ _ (tInd _ _ _) (tSort s3) -> Untyped.template_relevance _ _ _ = _ |- _ =>
+      rewrite (IH _ hs2) end.
+    f_equal. rewrite (sort_agree wfΣ hInj hNorm _ _ _ _ sorted0 hs3).
+    cbn in r2, r3. congruence.
 Qed.
 
 Theorem relevance_typed {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}

@@ -11,7 +11,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
   PCUICConversionBoundary PCUICAlphaAdmissible PCUICAnnotatedCumulTyping PCUICAnnotatedTypingBoundary.
-From MetaRocq.PCUIC Require PCUICAnnotatedTypingUnique.
+From MetaRocq.PCUIC Require PCUICAnnotatedTypingUnique PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Typing Require PCUICClosedTyp.
 From MetaRocq.PCUIC.Conversion Require PCUICChainCollapse.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalSound PCUICNormalInjectivity
@@ -83,6 +83,9 @@ Proof.
    destruct (ComputationalSoundness.inversion_tUpA_parts typed)
      as (na & sA & sB & A & B & s & sT & sU & eT & hf & _).
    exact (IHt2 _ hf).
+ - cbn [strip_lifts].
+   destruct (PCUICAlphaAdmissible.inversion_tUpI typed) as (? & ? & ? & ? & _ & _ & _ & _ & _ & ht & _).
+   match goal with IH : forall T, typing _ _ ?x T -> _ |- _ => exact (IH _ ht) end.
 Qed.
 
 (** A sort lift does not have a product type. *)
@@ -94,6 +97,19 @@ Proof.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) h) as [r hr].
   pose proof (la := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj hr
     ltac:(apply TypingCertificates.dn_whnf_prod) ltac:(apply TypingCertificates.dn_whnf_sort) ch).
+  depelim la; cbn in *; discriminate.
+Qed.
+
+(** A covariant coercion does not have a product type. *)
+Lemma upI_not_prod {Γ i u u' args X na sA sB A B} :
+  typing Σ Γ (tUpI i u u' args X) (tProd na sA sB A B) -> False.
+Proof.
+  intro h. destruct (PCUICAlphaAdmissible.inversion_tUpI h)
+    as (mdecl & idecl & v & s & d & cov & cu & cu' & cmp & hX & ins & hs & hI).
+  pose proof (ch := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ h hI).
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) h) as [r hr].
+  pose proof (la := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj hr
+    ltac:(apply TypingCertificates.dn_whnf_prod) ltac:(apply TypingCertificates.dn_whnf_ind) ch).
   depelim la; cbn in *; discriminate.
 Qed.
 
@@ -124,6 +140,7 @@ Proof.
     + eapply conv_Trans; [exact (PCUICClosedTyp.typing_closed_context ht)|exact push|].
       apply (up_at_comparison_sound hr). intros U' hU'. exact (conversion_retype wfΣ cr hU').
     + rw strip_lifts_up_at. exact pr.
+  - exfalso. destruct (inversion_tApp ht) as (_ & _ & hf & _). exact (upI_not_prod hf).
 Qed.
 
 (** Spine normalisation: every typed term is convertible to a term with the
@@ -151,6 +168,13 @@ Proof.
     destruct (IHt2 _ _ hg) as (r & er & cr & pr).
     exists (tUpA t1 s' r). split; [exact er|split; [|exact pr]].
     apply (ComputationalSoundness.upA_step_comparison_sound wfΣ ht).
+    intros U hU'. exact (conversion_retype wfΣ cr hU').
+  - destruct (PCUICAlphaAdmissible.inversion_tUpI ht)
+      as (mdecl & idecl & v & s & hd & hv & cu & cu' & hc & hb & _).
+    lazymatch goal with IH : forall Γ T, typing _ Γ ?x T -> _, hb : typing _ _ ?x _ |- _ =>
+      destruct (IH _ _ hb) as (r & er & cr & pr) end.
+    eexists (tUpI _ _ _ _ r). split; [cbn [trans]; exact er|split; [|exact pr]].
+    apply (ComputationalSoundness.upI_step_comparison_sound wfΣ ht).
     intros U hU'. exact (conversion_retype wfΣ cr hU').
 Qed.
 
