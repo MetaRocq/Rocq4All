@@ -27376,7 +27376,8 @@ broken; see item 4.
    might accept a lowered pair that it rejects on the translations. No
    counterexample has been built.
 
-#### 201.53 Step 0 of the split restatement: the agreements are false for some inputs below the translation, because `template_cov_below` leaves the parameters of a covariant constructor free (open)
+#### 201.53 Step 0 of the split restatement: the agreements are false for some inputs below the translation, because `template_cov_below` leaves the parameters of a covariant constructor free (open) (RULED 2026-11-20: option c, as a try)
+Ruling (user, 2026-11-20): "give a try to c"
 
 Paper check, no Rocq edited. The working tree still carries only the
 hUp threading of [P92] (`TemplateConversionSplitTotality.v`,
