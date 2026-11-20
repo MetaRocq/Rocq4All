@@ -175,6 +175,14 @@ Proof.
   apply D.dn_whnf_upA. cbn [pos_cofix_value] in v. exact (IHf2 v).
 Qed.
 
+(** A positivity step never starts at an inductive coercion. *)
+Lemma positivity_step_not_upI i Γ t u : positivity_step Σ Γ t u -> upI_at i t = false.
+Proof.
+  assert (apps : forall f l, upI_at i f = false -> upI_at i (mkApps f l) = false).
+  { intros f l; induction l as [|y l IH] in f |- *; intro hf; [exact hf|exact (IH (mkApp y f) eq_refl)]. }
+  intro h; destruct h; try reflexivity; apply apps; reflexivity.
+Qed.
+
 Lemma positivity_step_computational Γ t u (step : positivity_step Σ Γ t u) :
   forall T, typing Σ Γ t T -> D.whred1 Σ Γ t u.
 Proof.
@@ -228,7 +236,8 @@ Proof.
     { apply declared_inductive_from_gen. exact (lookup_inductive_declared _ _ _ _ e). }
     destruct (ComputationalSoundness.annotated_case_parts typed)
       as [ps [md [id [d [hp [hc rest]]]]]].
-    eapply D.dn_step_case; [exact declared|exact e0|exact (IHstep _ hc)].
+    eapply D.dn_step_case; [exact declared|exact e0| |exact (IHstep _ hc)].
+    exact (positivity_step_not_upI _ _ _ _ step).
   - apply D.dn_step_proj.
     destruct (annotated_projection_inversion typed)
       as [md [id [cd [pd [declared [consistent [scrutinee rest]]]]]]].
@@ -339,7 +348,7 @@ Qed.
 Theorem positivity_step_certified Γ t u (step : positivity_step Σ Γ t u)
   T (typed : typing Σ Γ t T) : C.whred1 Σ Γ t u.
 Proof.
-  exact (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hHeads
+  exact (ComputationalCertification.computational_derivation_certification wfΣ hNorm hInj hComparison hUp
     (positivity_step_computational _ _ _ step T typed) T typed).
 Qed.
 
@@ -347,7 +356,7 @@ Theorem positivity_step_typing Γ t u (step : positivity_step Σ Γ t u)
   T (typed : typing Σ Γ t T) :
   typing Σ Γ u T × convSpec0 typing Σ Γ  t u T.
 Proof.
-  exact (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hHeads
+  exact (ComputationalCertification.computation_step_sound wfΣ hNorm hInj hComparison hUp
     (positivity_step_computational _ _ _ step T typed) typed).
 Qed.
 End Typed.
@@ -364,8 +373,8 @@ Proof.
   unfold C.deep_type in cert. depelim cert.
   rename cert1 into reducing. rename cert2 into normal.
   unfold C.deep_red_type in reducing. depelim reducing.
-  pose proof (positivity_step_certified wfΣ hInj hHeads hNorm _ _ _ step _ t0) as checked.
-  destruct (positivity_step_typing wfΣ hInj hHeads hNorm _ _ _ step _ t0) as [typed converted].
+  pose proof (positivity_step_certified wfΣ hInj hComparison hUp hNorm _ _ _ step _ t0) as checked.
+  destruct (positivity_step_typing wfΣ hInj hComparison hUp hNorm _ _ _ step _ t0) as [typed converted].
   unfold C.whred in reducing1. depelim reducing1.
   - exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj reducing2 checked).
   - pose proof (PCUICNormalComplete.weak_head_step_unique wfΣ hNorm hInj _ _ _ _ reducing1_1 checked) as same.
@@ -480,7 +489,7 @@ Proof.
   - eapply pos_upA_cofix; eassumption.
 Qed.
 
-Lemma positivity_reduction_prefix (hInj : DeepTypeCtorInjStatement Σ') (hHeads : DeclarativeNeutralInjectivity Σ')
+Lemma positivity_reduction_prefix (hInj : DeepTypeCtorInjStatement Σ') (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ') (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ')
   (hNorm : C.DeepNormalizationIn Σ') Γ t u
   (red : positivity_reduction Σ' Γ t u) :
   forall T, typing Σ' Γ t T -> positivity_reduction Σ Γ t u.
@@ -488,19 +497,19 @@ Proof.
   induction red; intros result_type typed; [apply pos_red_refl|].
   eapply pos_red_step.
   - exact (positivity_step_prefix _ _ _ p _ typed).
-  - exact (IHred _ (positivity_step_typing wfΣ' hInj hHeads hNorm _ _ _ p _ typed).1).
+  - exact (IHred _ (positivity_step_typing wfΣ' hInj hComparison hUp hNorm _ _ _ p _ typed).1).
 Qed.
 
-Lemma positivity_reduction_typing (hInj : DeepTypeCtorInjStatement Σ') (hHeads : DeclarativeNeutralInjectivity Σ')
+Lemma positivity_reduction_typing (hInj : DeepTypeCtorInjStatement Σ') (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ') (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ')
   (hNorm : C.DeepNormalizationIn Σ') Γ t u
   (red : positivity_reduction Σ' Γ t u) :
   forall T, typing Σ' Γ t T -> typing Σ' Γ u T.
 Proof.
   induction red; intros T typed; [exact typed|].
-  exact (IHred _ (positivity_step_typing wfΣ' hInj hHeads hNorm _ _ _ p _ typed).1).
+  exact (IHred _ (positivity_step_typing wfΣ' hInj hComparison hUp hNorm _ _ _ p _ typed).1).
 Qed.
 
-Lemma positive_argument_prefix (hInj : DeepTypeCtorInjStatement Σ') (hHeads : DeclarativeNeutralInjectivity Σ')
+Lemma positive_argument_prefix (hInj : DeepTypeCtorInjStatement Σ') (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ') (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ')
   (hNorm : C.DeepNormalizationIn Σ') kn md Γ t
   (positive : positive_cstr_arg Σ' kn md Γ t) :
   forall T, typing Σ' Γ t T -> positive_cstr_arg Σ kn md Γ t.
@@ -509,18 +518,18 @@ Proof.
   - now apply pos_arg_closed.
   - eapply pos_arg_concl; eassumption.
   - apply pos_arg_let. eapply IHpositive.
-    exact (positivity_step_typing wfΣ' hInj hHeads hNorm _ _ _
+    exact (positivity_step_typing wfΣ' hInj hComparison hUp hNorm _ _ _
       (pos_zeta Σ' Γ na s b ty ty' T) _ typed).1.
   - apply pos_arg_ass; [assumption|].
     exact (IHpositive _ (inversion_Prod_codom typed)).
   - eapply pos_arg_red.
-    + exact (positivity_reduction_prefix hInj hHeads hNorm _ _ _ p _ typed).
-    + exact (IHpositive _ (positivity_reduction_typing hInj hHeads hNorm _ _ _ p _ typed)).
+    + exact (positivity_reduction_prefix hInj hComparison hUp hNorm _ _ _ p _ typed).
+    + exact (IHpositive _ (positivity_reduction_typing hInj hComparison hUp hNorm _ _ _ p _ typed)).
   - apply pos_arg_up.
     exact (IHpositive _ (PCUICConversionBoundary.inversion_tUp typed).1).
 Qed.
 
-Lemma positive_constructor_prefix (hInj : DeepTypeCtorInjStatement Σ') (hHeads : DeclarativeNeutralInjectivity Σ')
+Lemma positive_constructor_prefix (hInj : DeepTypeCtorInjStatement Σ') (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ') (hUp : PCUICUpInjectivityStatement.UpInjectivity Σ')
   (hNorm : C.DeepNormalizationIn Σ') kn md i Γ t
   (positive : positive_cstr Σ' kn md i Γ t) :
   forall T, typing Σ' Γ t T -> positive_cstr Σ kn md i Γ t.
@@ -528,10 +537,10 @@ Proof.
   induction positive; intros result_type typed.
   - now apply pos_concl.
   - apply pos_let. eapply IHpositive.
-    exact (positivity_step_typing wfΣ' hInj hHeads hNorm _ _ _
+    exact (positivity_step_typing wfΣ' hInj hComparison hUp hNorm _ _ _
       (pos_zeta Σ' Γ na s b ty ty' T) _ typed).1.
   - apply pos_ass.
-    + eapply positive_argument_prefix; [exact hInj|exact hHeads|exact hNorm|exact p|].
+    + eapply positive_argument_prefix; [exact hInj|exact hComparison|exact hUp|exact hNorm|exact p|].
       exact (unlift_TypUniv (annotated_prod_decl typed)).
     + exact (IHpositive _ (inversion_Prod_codom typed)).
 Qed.
