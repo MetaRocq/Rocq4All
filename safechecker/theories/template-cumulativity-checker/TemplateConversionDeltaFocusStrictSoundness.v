@@ -32,7 +32,7 @@ Lemma unfold_prepared_sound universes t Γ A : typing Σ Γ t A -> forall raw,
  TemplateDeltaFocusSource.rewrites (Σ := Σ) Γ A t (TemplateDeltaHeights.prepare_head raw).
 Proof.
  intros typed raw computed.
- eapply (TemplateDeltaFocusSource.unfold_focused_prepared_sound wfΣ hNorm hInj hHeads constants);
+ eapply (TemplateDeltaFocusSource.unfold_focused_prepared_sound wfΣ hNorm hInj hComparison hUp constants);
  [exact typed|]. exact (TemplateDeltaStrictFocus.unfold_forget _ _ _ _ computed).
 Qed.
 Theorem next_sound universes t u Γ A B : typing Σ Γ t A -> typing Σ Γ u B -> forall q,

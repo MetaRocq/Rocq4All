@@ -4073,8 +4073,12 @@ Proof.
     cbn [forallb2]. rewrite IH andb_true_r.
     destruct (UniversesDec.prepared_universe_eq_dec _ _ _) as [|n]; [reflexivity|].
     exfalso. apply n. reflexivity. }
-  unfold template_masked_leq. destruct template_cov_mask; [|exact cmp].
-  apply template_prepared_variance_leq_of_eq. exact cmp.
+  unfold template_masked_leq. destruct template_cov_mask.
+  - apply template_prepared_variance_leq_of_eq. exact cmp.
+  - unfold template_masked_compare. destruct template_instance_mask as [v|]; [|exact cmp].
+    replace (template_blend_instance v u u) with u; [exact cmp|].
+    clear. induction u as [|l u ih] in v |- *; [now destruct v as [|[] v]|].
+    destruct v as [|[] v]; cbn; try reflexivity; now rewrite <- ih.
 Qed.
 
 (** A context below a translated one (note 201.39): same names, types and
@@ -4502,7 +4506,27 @@ Proof.
     destruct (template_prepared_leq_sort_dec prepared b c) as [l2|]; [|discriminate].
     destruct (template_prepared_leq_sort_dec prepared a c) as [|n]; [reflexivity|].
     exfalso. apply n. eapply Universes.leq_sort_trans; eassumption. }
-  unfold template_masked_leq. destruct (template_cov_mask U ind) as [var|]; [|exact (inst u v w)].
+  set (F := fun x y => if UniversesDec.prepared_universe_eq_dec prepared x y then true else false).
+  assert (plain : forall a b c, forallb2 F a b -> forallb2 F b c -> forallb2 F a c).
+  { intros a b c h1 h2. pose proof (inst a b c) as t. cbn in t.
+    specialize (t (f_equal Some h1) (f_equal Some h2)). injection t as t. exact t. }
+  assert (blend_nil : forall m c, template_blend_instance m [] c = c) by (intros [|? ?] [|]; reflexivity).
+  assert (mcmp : forall a b c, template_masked_compare U ind a b = Some true ->
+     template_masked_compare U ind b c = Some true -> template_masked_compare U ind a c = Some true).
+  { unfold template_masked_compare. destruct (template_instance_mask U ind) as [m|]; [|exact inst].
+    cbn -[template_blend_instance]. intros a b c h1 h2. injection h1 as h1. injection h2 as h2. f_equal.
+    change (forallb2 F a (template_blend_instance m a b) = true) in h1.
+    change (forallb2 F b (template_blend_instance m b c) = true) in h2.
+    change (forallb2 F a (template_blend_instance m a c) = true).
+    induction a as [|x a IH] in m, b, c, h1, h2 |- *.
+    - rewrite blend_nil in h1, h2 |- *. destruct b; [exact h2|discriminate h1].
+    - destruct b as [|y b]; [destruct m as [|[] m]; discriminate h1|].
+      destruct c as [|z c]; [destruct m as [|[] m]; discriminate h2|].
+      destruct m as [|vv m]; [exact (plain _ _ _ h1 h2)|].
+      destruct vv; cbn [template_blend_instance forallb2] in h1, h2 |- *;
+        apply andb_prop in h1 as [e1 r1]; apply andb_prop in h2 as [e2 r2];
+        apply andb_true_intro; (split; [first [exact e1|exact (eqt _ _ _ e1 e2)]|exact (IH _ _ _ r1 r2)]). }
+  unfold template_masked_leq. destruct (template_cov_mask U ind) as [var|]; [|exact (mcmp u v w)].
   induction u as [|x u IH] in var, v, w |- *; destruct v as [|y v]; try discriminate;
     destruct w as [|z w]; try discriminate; [reflexivity|].
   cbn [template_variance_leq].
@@ -4533,10 +4557,11 @@ Proof.
   intros declared eqb.
   refine (template_prepared_masked_leq_of_compare _ _ _ _ _ _ _
     (eq_trans (template_universes_masked_eqb wfΣ ind md id u u' declared) (f_equal Some eqb))).
-  intro v. cbn [pcuic_summary_of summary_masks summary_cov_masks].
+  intros v w. cbn [pcuic_summary_of summary_masks summary_cov_masks].
   rw (TemplateInstanceMasks.pcuic_masks_lookup Σ wfΣ _ _ _ declared).
   rw (TemplateInstanceMasks.pcuic_cov_masks_lookup Σ wfΣ _ _ _ declared).
-  apply PCUICCovariantPushCore.ind_var_cov.
+  intros var cov. pose proof (PCUICCovariantPushCore.ind_var_cov_at _ _ _ _ _ cov var) as cov'.
+  rw cov in cov'. now injection cov'.
 Qed.
 
 Lemma template_universes_masked_of_cov ind md id v u u' :
@@ -4743,7 +4768,7 @@ Lemma template_upI_target_masked i md id u0 v2 v1 cv :
 Proof.
   intros d cov l2 l1 m. unfold upI_upI_target.
   destruct (ind_var i md id) as [cv'|] eqn:ev; [|exact m].
-  assert (cov' : ind_cov i md id = Some cv') by (eapply PCUICCovariantPushCore.ind_var_cov; exact ev).
+  assert (cov' : ind_cov i md id = Some cv') by (eapply PCUICCovariantPushCore.ind_var_cov_at; [exact cov|exact ev]).
   rewrite cov in cov'. injection cov' as <-.
   destruct (template_cov_join_cmp cv v2 u0 l2) as [_ a].
   destruct (template_cov_join_cmp cv v1 u0 l1) as [b _].
@@ -4947,7 +4972,7 @@ Proof.
              by exact (template_universes_masked_of_cov _ _ _ _ _ _ hd hcov hcmp).
            assert (m3 : template_masked_leq universes iz v1z
                (upI_upI_target (ind_var iz mdecl idecl) u v1z) = Some true).
-           { pose proof (PCUICCovariantPushCore.ind_var_cov iz mdecl idecl) as vc.
+           { pose proof (fun v' => PCUICCovariantPushCore.ind_var_cov_at iz mdecl idecl v' _ cov) as vc.
              revert vc. generalize (ind_var iz mdecl idecl). intros o vc.
              destruct o as [cv'|]; cbn [upI_upI_target]; [|apply template_universes_masked_refl].
              pose proof (vc _ eq_refl) as cov'.
@@ -5486,7 +5511,7 @@ Proof.
       rewrite !es in tp |- *.
       assert (m3 : template_masked_leq universes ci.(ci_ind)
           (upI_upI_target (ind_var ci.(ci_ind) mdecl idecl) u1 u') u' = Some true).
-      { pose proof (PCUICCovariantPushCore.ind_var_cov ci.(ci_ind) mdecl idecl) as vc.
+      { pose proof (fun v' => PCUICCovariantPushCore.ind_var_cov_at ci.(ci_ind) mdecl idecl v' _ cov) as vc.
         revert vc. generalize (ind_var ci.(ci_ind) mdecl idecl). intros o vc.
         destruct o as [cv'|]; cbn [upI_upI_target]; [|apply template_universes_masked_refl].
         pose proof (vc _ eq_refl) as cov'.
