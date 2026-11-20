@@ -27963,3 +27963,131 @@ change. This note stops at item 5.
  principal type agree with what Template infers on translations,
  without new measures or weakened readers. It needs a reduction rule
  change, which is the user's call.
+
+#### 201.57 Step 0 of the ruling on 201.56 (option B'): the pushed match keeps its own indices; the endpoint's principal type is the one Template infers, and the `pinvert` clause becomes the congruence (decided, to review)
+
+Paper check, no Rocq edited in this step. The working tree still carries
+only the hUp threading of [P92] (`TemplateConversionSplitTotality.v`,
+`UntypedConversionSoundness.v`). Result: no STOP condition is met. No root
+gains a hypothesis (the typing of the pushed match uses `hNorm`, `hInj`,
+`hUp`, which `case_push_typed_up` already has), no further rule or
+assumption is needed, the 201.56 item 5 measure gap disappears, the set
+model needs nothing. Item (vi) decides that the typed `pinvert` clause of
+201.55 (A) becomes the congruence (it is the instance `idx := q.pindices`
+of (A)); this is the decision to review.
+
+(i) Rule text.
+ - `case_down_predicate` (PCUICCumulativitySpec 1319).
+   Old: `let pars := firstn npars args in let idx := skipn npars args in
+   {| pparams := pars; pindices := idx; psort := p.psort; puinst := u;
+   pcontext := p.pcontext; preturn := <coerced return> |}`.
+   New: `{| pparams := pars; pindices := p.(pindices); .. |}`, all other
+   fields unchanged (`pparams` stay the coercion's parameters, the return
+   still substitutes `tUpI ci u u' (pars ++ index variables) (tRel 0)`).
+ - `conv_upI_case` (PCUICCumulativitySpec 2107), `dn_upI_case`
+   (PCUICNormalCertificate 991) and the twins that mention
+   `case_down_predicate` (the `PCUICCumulSize` eliminator case C47,
+   `comp_residuals` of PCUICComputationalNormalSound 1650/1825,
+   `cm_upI_case` of PCUICErasureSimulation 773, the erasure property of
+   PCUICErasureNormalDeterminism 3296, the rename, inst and
+   universe-substitution commutations in PCUICRenameConv, PCUICInstConv,
+   PCUICUnivSubstitutionConv, PCUICRenameTyp, PCUICInstTyp,
+   PCUICUnivSubstitutionTyp, PCUICNormalCertificateRename): text
+   unchanged, they change through the definition only. The commutation
+   lemmas get simpler (`pindices` is mapped with the match).
+
+(ii) Typing of the right side (`case_push_typed_up`,
+PCUICUpInjectivityCasePush 348).
+ - `case_down_predicate_context_typed`, `case_down_return_typed_full_up`
+   and `case_down_branch_typed_up` read only `pparams`, `puinst`,
+   `pcontext`, `preturn` (the predicate context is
+   `inst_case_predicate_context`, built from `pparams` and `puinst`; the
+   branch types use the constructor indices). Unchanged.
+ - New obligation, the `ctx_inst` of `pars ++ P.pindices` at
+   `ind_telescope u` (side conditions) and `c : tInd u (pars ++ P.pindices)`.
+   Proof: `upI_indices_conv` (hNorm, hInj) gives
+   `All2 rconv (skipn npars args) P.pindices`; `rconv` is read at the
+   types of the left side, which `hargs` gives at the telescope at `u`;
+   `conv_ctx_inst_of_rconv hargs` and `conv_Ind` give
+   `tInd u (pars ++ J0) = tInd u (pars ++ P.pindices)`; its right side is
+   typed, and `inversion_tInd` gives the `ctx_inst`; `type_Conv` retypes
+   `c`. The `other_entry` restriction enters only through
+   `upI_indices_conv` (`ind_cov_indices_other`), as before: the index
+   types at `u` and at `u'` are never compared directly.
+ - Type of the pushed match: `case_type pd P.pindices c` is
+   `subst0 (tUpI u u' (pars ++ P.pindices) c :: rev P.pindices) P.preturn`
+   (`subst_coercion_var`), and the source type is the same with `args`
+   in the coercion. `conv_UpI` (instances equal, `conv_ctx_inst` of the
+   two argument lists from the step above, scrutinee by reflexivity) and
+   the substitution congruence give the conversion. The old detour
+   through `case_type_index_conv` (`hX1`) is no longer needed.
+ - `header_move_up_core_up`, `ret_collapse_up` (PCUICHeaderMoveUp 111,
+   558): the predicate comparison asks `pparams pd ++ pindices pd`
+   against `pparams p ++ pindices p`, now `pars ++ p'.pindices` against
+   `args`. Both are index lists of `c` at the same instance
+   (`hc`, and the typing of the pushed match), so `chain_ind_agree`
+   (hNorm, hInj) gives the `rconv`. No new hypothesis.
+ - Deep normal certificates (`dn_neutral_case`): the pushed match now
+   has a node `tInd u (pars ++ P.pindices)` while `c` infers
+   `tInd u (pars ++ J0)`; the premise `normal_form_eqb nI nTc` is the
+   same situation as any user match whose indices are only convertible
+   with its scrutinee's (the 201.55 example before any push), which
+   `DeepNormalizationIn` already covers for every typed term. The pushed
+   match is typed, so nothing new is assumed.
+
+(iii) Set model. `setmodel/theories` has no occurrence of `tUpI` or of
+the `conv_upI_*` rules, so no Rocq obligation changes. On paper, both
+sides are typed at `T` by the premises of the rule; the value of a
+match in the set model is the branch at the scrutinee's constructor
+applied to its fields; `pindices` enter only the motive, hence only the
+type `T`, which both sides share. Validity holds as before, with no
+model hypothesis.
+
+(iv) Erasure. `cov_mask` (PCUICErasureSimulation 344) drops `puinst`,
+`pparams` and `pindices` at a masked match (`cov_case_masked`), so
+`cm_upI_case` and the erasure property of the step (determinism) keep
+their proofs up to the unfolding; `erase_step`, determinism and the text
+of `DeepNormalizationIn` are unchanged.
+
+(v) Recheck.
+ - 201.56 item 5 (`m` on `tUpI I @{0} @{1} [unit; 0] x`, `pindices = [h]`,
+   `F h x`): PCUIC now pushes to `match x .. pindices [h]`, principal type
+   `F h x`, whnf `(V h -> nat) -> nat`, arguments compared at
+   `V h -> nat`, eta in `Γ, v : V h`. Template on `trans t`, `trans u`
+   infers `F h x` from `pinvert = [h]`, pushes `vass (V h)`, which is
+   `trans_local (Γ, v : V h)`. The head `F h x` is evaluated on both sides,
+   and the certificate contains the whnf of the head type, so
+   `h := iter N id 0` is ranked by the certificate: the unbounded
+   evaluation disappears. On inputs below, `pinvert` is below `[h]` and
+   the head clause covers its whnf.
+ - 201.55 (`x : I@{0} unit ((fun z => z) 0)`, match on the coercion with
+   `pindices [0]`): the push keeps `[0]`; Template keeps `[0]`. Equal.
+ - 201.53 (`some@{1} bool 0` against `trans (some@{1} nat 0)`): constructor
+   parameters, untouched; 201.54 part (1) compares fields only. Accepted.
+ - 201.54 item 3 (junk `pinvert [1]`): excluded by the congruence (`nat`
+   has no mask, so `1` is not below `0`).
+ - 201.40, 201.45, 201.47, 201.48 k-tower, 201.32 item 5: no
+   `case_down_predicate` and no `pinvert` of a pushed match is read.
+   Unchanged (rejected, rejected, rejected, ranked and accepted,
+   accepted respectively, as in 201.56 item 3).
+
+(vi) The `pinvert` clause. The endpoint of a push now has the source
+match's `pindices`, so the clause of 201.55 (A) holds with
+`idx := q.pindices` and reflexive `rconv`. The decision: at a relevant
+covariant block, `template_cov_predicate_block` takes
+`template_cov_inverted R p.pinvert p'.pinvert`, the congruence (as the
+plain constructor already does), instead of `(fun _ _ => True)`.
+Old: `template_cov_inverted (fun _ _ => True) p.(Ast.pinvert) p'.(Ast.pinvert)`.
+New: `template_cov_inverted R p.(Ast.pinvert) p'.(Ast.pinvert)`.
+It is not (iii) (equality up to levels): the beta example of 201.56
+item 1 (b) puts a free constructor parameter inside an index, which the
+congruence relates and equality up to levels does not. It keeps the
+signature `template_cov_below : Ast.term -> Ast.term -> Prop`, so
+precision (a) of 201.56 item 1 (a PCUIC context and right side) is not
+needed, and the typing and `rconv` side conditions of (A) are dropped.
+Preservation: `dn_upI_case` (the Template side does not move, the
+endpoint keeps `P.pindices`, so the input's own `inv` is the clause);
+`dn_upI_construct`, `dn_upI_upI`, `dn_upI_refl` create no predicate;
+beta, zeta, iota, fix and the frames by the existing context-free
+`template_cov_below_subst`/`_lift`, now also at `pinvert`. The
+`pparams` stay free and 201.54 part (1) stands as decided.
