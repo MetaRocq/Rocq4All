@@ -27471,3 +27471,204 @@ hUp threading of [P92] (`TemplateConversionSplitTotality.v`,
 
    Proposed: (a), since it keeps the ruled shapes and the checker, and
    only states what the pushes already guarantee. Nothing implemented.
+
+#### 201.54 Step 0 of the ruling on 201.53 (option c): the comparison of a covariant constructor on its fields works, but a covariant match whose `pinvert` is free still gives a wrong answer, and the fix changes the principal type that the kernel reader reads (open)
+
+Paper check of option (c), done before any Rocq edit. Result: part (1),
+comparing a covariant constructor on its fields only, is sound and ranked,
+and it accepts the 201.53 pair. Part (2), building the scrutinee type from
+the scrutinee's inferred type, is ranked; the k-tower of 201.48 is no
+counterexample, since no `sort_of` is needed. But (1) and (2) together do
+not give the split agreements for every input below the translation. The
+match inference `p_infer_step` reads the free `pinvert` of a covariant
+match (counterexample in item 3). The only checker fix is to read the
+indices from the scrutinee's inferred type. That fix changes the type
+inferred for TRANSLATED matches: it becomes convertible to the PCUIC
+principal type, but not equal to it. The kernel reader
+`staged_principal_case_reader` (TemplateStaged.v) and the split readers
+state that equality. So (c) needs one of the following, and this note
+stops here:
+ - a weakened reader statement (a root-level change);
+ - a changed PCUIC case typing rule;
+ - a change to the RULED relation of 201.38/201.41, which would make
+   `pinvert` and `pparams` of a relevant covariant match equal up to
+   levels instead of free.
+Nothing is implemented.
+
+1. Changed definitions (as proposed; nothing is edited).
+ (a) `TemplateSplit.compare_step` (TemplateConversionTwoContexts.v).
+   Old text: after the eta tests, the heads of `t'` and `u'` dispatch to
+   sorts, products, or `neutral Γ Δ t' u'`. A constructor application
+   reaches `neutral_step`, whose `tApp` case runs `neutral f g` (for the
+   constructor heads this is `template_ctor_compare` on the instances),
+   then `infer Γ f` and `infer Δ g`, then `arguments` over ALL arguments,
+   parameters included.
+   New text: insert a clause before the neutral dispatch. When
+   `decompose_app A' = (tInd ind uA, argsA)` and
+   `decompose_app B' = (tInd ind uB, argsB)`, `template_cov_mask ind =
+   Some _`, and `t'`, `u'` are `mkApps (tConstruct ind k ut) xs` and
+   `mkApps (tConstruct ind k uu) ys`, with `#|xs| = #|ys| = npars + n_k`,
+   the clause runs `template_ctor_compare ind ut uu` and then
+   `telescope Γ Δ (template_constructor_telescope ind uA md cd)
+   (template_constructor_telescope ind uB md cd)
+   (firstn npars argsA ++ skipn npars xs)
+   (firstn npars argsB ++ skipn npars ys)`.
+   This is the shape `record_step` already has: the telescope is
+   instantiated with each side's TYPE parameters and instance, never with
+   the constructor's own arguments.
+   Instantiating it with the constructor's own parameters is wrong:
+   `Opt@{i} (X : Type@{i}) := none | some (x : X)`,
+   `Γ = [P : SProp]`, left input `some@{1} (P -> nat) f` and right input
+   `trans (some@{1} (nat -> nat) g)`, with `f` and `g` convertible at
+   `nat -> nat`. Here `P -> nat` and `nat -> nat` have different binder
+   relevances, so the left telescope rejects.
+ (b) `TemplateSplit.case_step`, at a block with a mask (the 201.49 branch).
+   Old text: the scrutinees are compared at
+   `mkApps (tInd ci_ind puinst) (pparams ++ indices)`, with no instance
+   test and no telescope. `predctx := template_predicate_context ci md id
+   p` and `(fields,result) := template_branch_application ci md id p cd k
+   bctx` are built from each side's own `pparams` and `puinst`.
+   New text: `let* C := infer Γ c in let* C' := head Γ C in` decompose
+   `C'` to `tInd ci_ind uC argsC`, and likewise on the right. The
+   scrutinees are compared at `C'` (sort `subst_instance uC ind_sort`).
+   The predicate and branch contexts are built from
+   `p' := {| pparams := firstn npars argsC; puinst := uC; ... |}`, each
+   side from its own scrutinee.
+   The parameters must be replaced here and not only at the scrutinee
+   comparison, because the branch contexts read them.
+   Counterexample: `Γ = [P : SProp; o : Opt@{1} (nat -> nat)]` with the
+   inputs `match o return nat with none => 0 | some f => f 0 end` and
+   `match o ... | some f => f ((fun z => z) 0) end`, where the left input
+   has `pparams := [P -> nat]`, which is below. The branch field `f` gets
+   the type `P -> nat`, `arguments` sees a relevance mismatch, and the
+   checker answers `Some false`. PCUIC says the two are convertible.
+ (c) `UntypedConversion.neutral_step`, `tApp` case with
+   `global_heads = Some (Some true)` at two constructors of a block with a
+   mask. Old text: `all_conv Γ xs ys`. New text: `all_conv Γ (skipn
+   npars xs) (skipn npars ys)`. `UntypedConversion.case_step` at a block
+   with a mask: drop `all_conv` on `pparams` and on `pinvert`, and drop
+   the instance test (this is the untyped half of 201.49, which is not in
+   the tree: `case_step` still compares them).
+ (d) Needed by item 3: `TemplatePartial.p_infer_step`, `tCase` case.
+   Old text: `Some indices => template_motive_application ci md id p
+   indices c`. New text: at a block with a mask, ignore `pinvert`: infer
+   `c`, run `head`, decompose to `tInd ci_ind _ argsC`, and use `skipn
+   npars argsC` as the indices. The motive is not changed.
+
+2. Soundness.
+ - (a) The comparison type fixes the parameters. Both sides inhabit the
+   comparison type, whose whnf is `tInd ind u (pars ++ idx)`. Inversion of
+   constructor typing at a covariant block gives the constructor's own
+   parameters below `pars` (`nodes_over`). The PCUIC rule
+   `conv_Construct_irr` (PCUICCumulativitySpec.v:2061) compares
+   `pars ++ fields` with `pars ++ fields'`, the left parameters on both
+   sides, along `cstr_telescope` at the left instance. It requires only
+   related instances and typing at a common type. 201.38 item 3(h) is
+   the same idea, but with each side's own parameters, which (a) shows to
+   be wrong. The telescope comparison is the one `record_step` already
+   uses, and its soundness proof (telescope agreement) carries over.
+ - (b) The contexts at `C'` and at the PCUIC `p` move into each other.
+   `case_cov_predicate_ctx_moves` and `case_cov_branch_ctx_moves`
+   (PCUICSafeConversionCaseCov.v:178, 212) give `ctx_moves` both ways
+   between two cov nodes over the same scrutinee. Their proofs go
+   through `case_cov_nodes_over` and `nodes_over` in both directions.
+   The node read from `C'` is the principal node of `c`, and `c : C'`
+   lies below the PCUIC node by cumulativity. A variant of
+   `case_nodes_agree` with one side the inferred node is needed (not
+   checked in Rocq).
+ - (c) The untyped skip has the same justification, through the two
+   convertible types that the untyped tasks carry (ab5a966ba).
+
+3. Counterexample to (1) plus (2), and why (d) stops. Take
+   `I@{i} (A : Type@{i}) : nat -> Type@{i}` with the constructor
+   `c : A -> I A 0`, cumulative, covariant and relevant. Its index type
+   `nat` is first order and its field type is the sort variable `A`, so
+   the block has a mask. Let `F b := match b with 0 => nat -> nat |
+   S _ => P -> nat end` and `Γ = [P : SProp; x : I@{1} unit 0]`. Compare
+   `t := (match x in I _ b return F b with c a => fun n => n end) 0` and
+   `u := (same match) ((fun z => z) 0)`. The left input has
+   `pinvert := Some [1]`, which is below, since `pinvert` is free at a
+   relevant cov block (`template_cov_predicate_block`).
+   The run: `compare_step`, then `neutral_step` at `tApp`, then
+   `neutral` on the two matches (accepted), then `infer Γ f`. That gives
+   `template_motive_application .. [1] x = F 1 x`, whose whnf is
+   `P -> nat`, while the right side gives `nat -> nat`. `arguments` sees
+   different binder relevances and answers `Some false`. PCUIC (and
+   the translation of the left side, `pinvert = [0]`) says true. Neither
+   (a) nor (b) changes this run.
+   (d) fixes it, but (d) also changes the inference on translations.
+   Take `Γ = [x : I@{1} unit ((fun z => z) 0)]` and
+   `t := match x in I _ b return F b with c a => fun n => n end`.
+   PCUIC typing accepts `pindices = [0]` by conversion, and the
+   principal type is `case_result_type .. p.(pindices) x = F 0 x`
+   (what `staged_principal_case_reader` returns). Under (d), `infer`
+   returns `F ((fun z => z) 0) x`: convertible, not equal. So the
+   following state an equality that (d) breaks:
+    - the `reader_infer` field of `staged_principal_reader_model`;
+    - the split neutral reader (`template_split_certified_neutral_reader`,
+      which answers `request_infer` with `trans T` for the principal
+      type `T`);
+    - every consumer of these two readers.
+   Keeping them needs one of three changes:
+    (i) weaken the readers to "a type convertible to the principal type".
+        This reaches the kernel roots, through the reader model of
+        `check_template_kernel_environment_sound/complete`.
+    (ii) change the PCUIC case rule, so that the principal type of a
+         covariant match reads the scrutinee's type indices.
+    (iii) refine the RULED relation of 201.38/201.41. `pinvert` (and the
+          non-sort parameters) of a relevant cov match would be related
+          by equality up to sort levels and erased `tUp`, which is what
+          the pushes produce (201.40, "Indices and type parameters change
+          by `tUp` only"). The parameters of a cov constructor would stay
+          free, as (a) handles them. This is option (b) of 201.40
+          restricted to `pinvert`. It needs a check that `infer`,
+          `template_motive_application` and the readers are invariant
+          under level changes of the indices, which is an index type
+          that is a sort parameter (`entry_movable`). This is not done.
+   No variant of (c) without (d) or (i)-(iii) was found. The counterexample
+   uses only the junk `pinvert` and no constructor parameter.
+
+4. Measure. Option (2) and (d) infer `c` and run `head` on its type, with
+   no `sort_of` (the sort is `subst_instance uC ind_sort`, read from the
+   declaration). In the split layer both calls are ranked: a relevant cov
+   match is a `dn_neutral_case` certificate (relevant by ii' of 201.48),
+   which stores `nj_neutral Γ c nc Tc` and `nj_type Γ Tc nTc`. The neutral
+   reader answers `infer c` below `nc`, and the trace of `nj_type` ranks
+   `head`. The k-tower of 201.48 item 7 (`f p1 : g I@{0}` with
+   `g := id : R_k`) needs `head (g I@{0})`, which is ranked by the
+   codomain certificate. Its unranked call was `sort_of`, which (c)
+   never makes. So (c) reintroduces no unbounded inference. The kernel
+   measure for (d) was not checked, since (d) already stops at item 3.
+
+5. Rocq. `convert_constructors_gen` (kernel/conversion.ml:526, Rocq
+   01d35a1f0) ignores the instance (all `Irrelevant` variance) of a
+   fully applied constructor of a cumulative inductive, because "both
+   constructors have a common supertype". Its caller then runs
+   `convert_stacks ~mask` on ALL arguments: the mask (from relevance)
+   skips only irrelevant arguments, so the parameters are compared. So
+   Rocq compares parameters and (1) accepts more than Rocq. MetaLean
+   needs this because a `tUpI` push raises sort-valued parameters
+   (`box2@{0} Type@{0} x` against the endpoint `box2@{1} Type@{1} x`, of
+   201.38 3(h), which Rocq's rule would reject). PCUIC's
+   `conv_Construct_irr` agrees with (1).
+
+6. Test pairs, under (a)+(b)+(c) without (d).
+ - 201.53 (`some@{1} bool 0` against `trans (some@{1} nat 0)` at
+   `Opt@{1} nat`): fields only, `0` against `0`. Accepted, as PCUIC.
+ - 201.45 SProp pair: the block is irrelevant, so it has no mask (ii');
+   unchanged, rejected.
+ - 201.47 item 2: unchanged, rejected (no cov constructor or match is
+   involved in the run that rejects).
+ - 201.48 k-tower: accepted; every call is ranked (item 4).
+ - 201.32 item 5 (`M_1`, `M_2` at `I@{1}`/`I@{2}`, scrutinees `tRel 0`):
+   the inferred type of `tRel 0` is the context entry `I@{0}`, its head
+   is `tInd`, and the branches have no fields. Accepted, unchanged.
+ - Item 3 above: rejected, while PCUIC accepts. This is the failing
+   pair.
+
+Options (not decided): (i), (ii) or (iii) of item 3, or keep 201.53's
+option (a) (state the agreements for the inputs that the pushes reach).
+Proposed: (iii). It is the smallest change: it touches only the
+`pinvert` clause of the RULED relation, it agrees with what the pushes
+produce, and it leaves (a) to handle the constructor parameters, which
+is the only part of 201.53's counterexample that (iii) does not cover.
