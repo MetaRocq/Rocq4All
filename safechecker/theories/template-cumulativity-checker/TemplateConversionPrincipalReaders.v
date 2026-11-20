@@ -219,6 +219,14 @@ Proof.
   - rw (principal_strip_red _ _ _ _ _ _ r e') in e. congruence.
 Qed.
 
+(** A head task is ranked by [hsize], below the plain size of its pieces. *)
+Lemma template_head_task_size_le_csize Γ T (q : template_head_task (Σ := Σ) Γ T) :
+  template_head_task_size q <= csize q.(head_task_red) + csize q.(head_task_stop).
+Proof.
+  unfold template_head_task_size.
+  pose proof (hsize_le_csize _ q.(head_task_red)). pose proof (hsize_le_csize _ q.(head_task_stop)). lia.
+Qed.
+
 (** A weak head normal exposure of an inductive, lifted or not. *)
 Lemma principal_ind_head_task Γ T W i u args (trace : C.whred Σ Γ T W) :
   strip_ind_up W = tInd i u args ->
@@ -232,14 +240,14 @@ Proof.
         as [combined size].
       exists {| head_task_end := tInd i u args; head_task_red := combined;
         head_task_stop := C.dn_whnf_ind Σ Γ i u args |}.
-      split; [reflexivity|]. change (csize combined + 1 <= csize trace + 3). cbn in size. lia.
+      split; [reflexivity|]. eapply Nat.le_trans; [apply template_head_task_size_le_csize|]. change (csize combined + 1 <= csize trace + 3). cbn in size. lia.
     + exists {| head_task_end := tUp a0 b0 (tInd i u args); head_task_red := trace;
         head_task_stop := C.dn_whnf_up_ind Σ Γ a0 b0 i u args eq |}.
-      split; [reflexivity|]. change (csize trace + 1 <= csize trace + 3). lia.
+      split; [reflexivity|]. eapply Nat.le_trans; [apply template_head_task_size_le_csize|]. change (csize trace + 1 <= csize trace + 3). lia.
   - rw e0 in e. subst W.
     exists {| head_task_end := tInd i u args; head_task_red := trace;
       head_task_stop := C.dn_whnf_ind Σ Γ i u args |}.
-    split; [reflexivity|]. change (csize trace + 1 <= csize trace + 3). lia.
+    split; [reflexivity|]. eapply Nat.le_trans; [apply template_head_task_size_le_csize|]. change (csize trace + 1 <= csize trace + 3). lia.
 Qed.
 
 Definition template_model_reader_statement j (cert : C.certified_derivation Σ j) : Type :=
@@ -295,7 +303,7 @@ Proof.
        pose (query := ({| head_task_end := tProd na sA sB A B; head_task_red := trace;
          head_task_stop := C.dn_whnf_prod Σ Γ na sA sB A B |} : template_head_task (Σ := Σ) Γ T0)).
        assert (lower : template_head_task_size query < budget).
-       { change (csize trace + 1 < budget). lia. }
+       { eapply Nat.le_lt_trans; [apply template_head_task_size_le_csize|]. change (csize trace + 1 < budget). lia. }
        pose proof (exposed := earlier Γ T0 query lower _ sorted).
        exact (reader_app model Γ na sA sB A B f a T0 na sA sB A B read_f exposed).
    + destruct (IHcert2 _ source) as [W0 [s00 [[[-> ->]|(?&?&?&eA&_)] [trace [[sorted smaller] read]]]]]; [|discriminate eA].
@@ -316,7 +324,7 @@ Proof.
        pose (query := ({| head_task_end := tProd na' sA' sB' A' B'; head_task_red := trace;
          head_task_stop := C.dn_whnf_prod Σ Γ na' sA' sB' A' B' |} : template_head_task (Σ := Σ) Γ T0)).
        assert (lower : template_head_task_size query < budget).
-       { change (csize trace + 1 < budget). lia. }
+       { eapply Nat.le_lt_trans; [apply template_head_task_size_le_csize|]. change (csize trace + 1 < budget). lia. }
        pose proof (exposed := earlier Γ T0 query lower _ sorted).
        exact (reader_app model Γ na sA sB A B f a T0 na' sA' sB' A' B' read_f exposed).
  - depelim source.
