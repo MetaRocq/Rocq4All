@@ -1140,13 +1140,37 @@ Definition ind_cov_movable (i : inductive) (mdecl : mutual_inductive_body)
   | _ :: _ => false
   end.
 
+(** Coercions exist only on relevant blocks (TO_REVIEW notes 201.47, 201.48):
+    the declared relevance is the relevance of the block at every instance. *)
+Definition ind_cov_relevant (idecl : one_inductive_body) : bool :=
+  match idecl.(ind_relevance) with Relevant => true | Irrelevant => false end.
+
 Definition ind_cov (i : inductive) (mdecl : mutual_inductive_body)
     (idecl : one_inductive_body) : option (list Variance.t) :=
-  if ind_cov_movable i mdecl idecl then mdecl.(ind_variance) else None.
+  if ind_cov_movable i mdecl idecl && ind_cov_relevant idecl
+  then mdecl.(ind_variance) else None.
 
 Lemma ind_cov_variance i mdecl idecl v :
   ind_cov i mdecl idecl = Some v -> mdecl.(ind_variance) = Some v.
+Proof. unfold ind_cov. now destruct (_ && _). Qed.
+
+Lemma ind_cov_movable_of_cov i mdecl idecl v :
+  ind_cov i mdecl idecl = Some v -> ind_cov_movable i mdecl idecl = true.
 Proof. unfold ind_cov. now destruct ind_cov_movable. Qed.
+
+Lemma ind_cov_old i mdecl idecl v :
+  ind_cov i mdecl idecl = Some v ->
+  (if ind_cov_movable i mdecl idecl then mdecl.(ind_variance) else None) = Some v.
+Proof.
+  intro h. rewrite (ind_cov_movable_of_cov _ _ _ _ h). exact (ind_cov_variance _ _ _ _ h).
+Qed.
+
+Lemma ind_cov_relevance i mdecl idecl v :
+  ind_cov i mdecl idecl = Some v -> idecl.(ind_relevance) = Relevant.
+Proof.
+  unfold ind_cov, ind_cov_relevant. rewrite andb_comm.
+  now destruct (ind_relevance idecl).
+Qed.
 
 Definition cmp_universe_variance_cov (eq leq : Universe.t -> Universe.t -> Prop) v u u' :=
   match v with

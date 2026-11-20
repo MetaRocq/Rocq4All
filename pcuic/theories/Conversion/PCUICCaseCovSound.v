@@ -627,7 +627,7 @@ Proof.
       (p := lift_predicate p U) hpc). exact cret. }
   pose proof (cstep := header_move_any_scrutinee wfΣ hNorm hInj hUp (typs := typs)
     (p := lift_predicate p U) (p' := lift_predicate p' U) hd
-    (fun v' e => (PCUICCovariantPushCore.ind_var_cov _ _ _ _ e, hcmp v' e)) hTL hTR'
+    (fun v' e => (PCUICCovariantPushCore.ind_var_cov_at _ _ _ _ _ hv e, hcmp v' e)) hTL hTR'
     (fun A h => PCUICNormalSound.conversion_retype wfΣ cscrut h) eU hctx cret' hbrs).
   pose proof (hcaseL := type_Case Σ Γ _ p c brs _ _ mdecl idecl hd hret hc hside hbrt
     (case_type_sorting (wfΣ := wfΣ) hd hret hside hc)).
@@ -693,7 +693,7 @@ Proof.
     + exact (nodes_over_eq hd cu2 cu1 eu' hpp).
   - destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
       (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd2)) as [e0 e1]. subst md id.
-    pose proof (PCUICCovariantPushCore.ind_var_cov _ _ _ _ hv2) as hv3.
+    pose proof (PCUICCovariantPushCore.ind_var_cov_at _ _ _ _ _ hv hv2) as hv3.
     assert (v2 = v) by congruence. subst v2.
     split; [|split; [|split]].
     + intros v' hvar. assert (v' = v) by congruence. subst v'. exact cmp.

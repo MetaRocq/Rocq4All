@@ -941,7 +941,7 @@ Lemma ind_cov_no_lets {i mdecl idecl v} :
   All (fun d => decl_body d = None)
     (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))).
 Proof.
-  unfold ind_cov, ind_cov_movable.
+  intro hcov_; apply ind_cov_old in hcov_; revert hcov_; unfold ind_cov_movable.
   destruct eta_record; [discriminate|].
   destruct isCoFinite; [discriminate|].
   destruct ind_projs; [|discriminate].

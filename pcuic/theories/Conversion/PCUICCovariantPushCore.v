@@ -59,12 +59,21 @@ Proof.
   exact (fields_ok_cov _ _ _ _ _ hf).
 Qed.
 
+(** Only relevant blocks have coercions (TO_REVIEW note 201.48, item 5). *)
 Lemma ind_var_cov i mdecl idecl v :
-  ind_var i mdecl idecl = Some v -> ind_cov i mdecl idecl = Some v.
+  ind_var i mdecl idecl = Some v -> idecl.(ind_relevance) = Relevant ->
+  ind_cov i mdecl idecl = Some v.
 Proof.
-  rewrite /ind_var /ind_cov.
+  rewrite /ind_var /ind_cov /ind_cov_relevant. intros h rel. rewrite rel andb_true_r.
   destruct (ind_movable i mdecl idecl) eqn:e; [|discriminate].
   rewrite (ind_movable_cov _ _ _ e). trivial.
+Qed.
+
+Lemma ind_var_cov_at i mdecl idecl v w :
+  ind_cov i mdecl idecl = Some w -> ind_var i mdecl idecl = Some v ->
+  ind_cov i mdecl idecl = Some v.
+Proof.
+  intros hw hv. exact (ind_var_cov _ _ _ _ hv (ind_cov_relevance _ _ _ _ hw)).
 Qed.
 
 Section CovUniv.
@@ -790,7 +799,7 @@ Lemma cov_tel_no_let i mdecl idecl v :
   context_assumptions (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)))
   = #|mdecl.(ind_params) ,,, idecl.(ind_indices)|.
 Proof.
-  unfold ind_cov, ind_cov_movable. intro h.
+  intro hcov_; apply ind_cov_old in hcov_; revert hcov_; unfold ind_cov_movable. intro h.
   destruct (eta_record idecl); [discriminate|].
   destruct (isCoFinite _); [discriminate|].
   destruct (ind_projs idecl); [|discriminate].
@@ -1162,7 +1171,7 @@ Lemma ind_cov_movable_tel {i mdecl idecl v} :
   ind_cov i mdecl idecl = Some v ->
   movable_tel [] (List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices))) = true.
 Proof.
-  unfold ind_cov, ind_cov_movable. intro h.
+  intro hcov_; apply ind_cov_old in hcov_; revert hcov_; unfold ind_cov_movable. intro h.
   destruct (eta_record idecl); [discriminate|].
   destruct (isCoFinite _); [discriminate|].
   destruct (ind_projs idecl); [|discriminate].
@@ -1242,7 +1251,7 @@ Lemma ind_cov_ctor {i k mdecl idecl cdecl v} :
   declared_constructor Σ (i, k) mdecl idecl cdecl -> ind_cov i mdecl idecl = Some v ->
   cov_fields_ok (own_params mdecl idecl) i mdecl 0 (List.rev cdecl.(cstr_args)) = true.
 Proof.
-  intros [_ hn] hv. unfold ind_cov, ind_cov_movable in hv.
+  intros [_ hn] hv. apply ind_cov_old in hv; unfold ind_cov_movable in hv.
   destruct (eta_record idecl); [discriminate|].
   destruct (isCoFinite _); [discriminate|].
   destruct (ind_projs idecl); [|discriminate].
@@ -1419,7 +1428,7 @@ Lemma cstr_indices_shape_cov {Γ i k mdecl idecl cdecl u v} :
      (forall k0, own_occurrence i mdecl k0 (ea d.(decl_type)) = false)).
 Proof.
   intros wfΓ hdc cu hm.
-  unfold ind_cov, ind_cov_movable in hm. destruct (eta_record idecl); [discriminate hm|].
+  apply ind_cov_old in hm; unfold ind_cov_movable in hm. destruct (eta_record idecl); [discriminate hm|].
   destruct (isCoFinite _); [discriminate hm|].
   destruct (ind_projs idecl); [|discriminate hm].
   destruct (movable_tel _ _ && _ && forallb _ _) eqn:hb; [|discriminate hm].
@@ -1895,7 +1904,7 @@ Lemma cov_facts {i k mdecl idecl cdecl v} :
   (forallb (index_ok mdecl #|cdecl.(cstr_args)|) cdecl.(cstr_indices) = true) ×
   (context_assumptions cdecl.(cstr_args) = #|cdecl.(cstr_args)|).
 Proof.
-  intros [hd hn] hv. unfold ind_cov, ind_cov_movable in hv.
+  intros [hd hn] hv. apply ind_cov_old in hv; unfold ind_cov_movable in hv.
   destruct (eta_record idecl); [discriminate|].
   destruct (isCoFinite _); [discriminate|].
   destruct (ind_projs idecl); [|discriminate].

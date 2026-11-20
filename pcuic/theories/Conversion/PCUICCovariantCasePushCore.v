@@ -359,7 +359,7 @@ Lemma ind_cov_indices_other {i mdecl idecl v} :
   ind_cov i mdecl idecl = Some v ->
   forallb (fun d => other_entry d.(decl_type)) idecl.(ind_indices) = true.
 Proof.
-  unfold ind_cov, ind_cov_movable. intro h.
+  intro hcov_; apply ind_cov_old in hcov_; revert hcov_; unfold ind_cov_movable. intro h.
   destruct (eta_record idecl); [discriminate|].
   destruct (isCoFinite _); [discriminate|].
   destruct (ind_projs idecl); [|discriminate].

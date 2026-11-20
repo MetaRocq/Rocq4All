@@ -5973,7 +5973,7 @@ Proof.
     exact (PCUICIndMovable.declared_variance_length i u v mdecl idecl hd (ind_cov_variance _ _ _ _ hv) cu1).
   - destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
       (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd2)) as [e0 e1]. subst md id.
-    pose proof (PCUICCovariantPushCore.ind_var_cov _ _ _ _ hv2) as hv3.
+    pose proof (PCUICCovariantPushCore.ind_var_cov_at _ _ _ _ _ hv hv2) as hv3.
     assert (v2 = v) by congruence. subst v2. exact cmp.
 Qed.
 
