@@ -126,7 +126,7 @@ Lemma template_split_sort_values_agreement Γ Δ a a' l l' nh nA ns nh' nA' ns'
  (left : C.deep_normal Σ Γ a nh (tSort l) nA ns) (right : C.deep_normal Σ Δ a' nh' (tSort l') nA' ns')
  (nonproofL : Sort.is_sprop ns = false) (nonproofR : Sort.is_sprop ns' = false)
  (contexts : ∥ EC.ctx_moves (Σ := Σ) Γ Δ ∥)
- (smaller : csize left + csize right < comparison_forest_size evidence.1) :
+ (smaller : csize left + csize right < template_forest_size evidence.1) :
  exists answer, graph body
    (split_compare (trans_local Γ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
      (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0) (trans a) (trans a')) (Some answer) /\
@@ -143,7 +143,7 @@ Proof.
    - left. exists ns, nh, nA, left. split; [|reflexivity]. rw nonproofL. now destruct l.
    - left. exists ns', nh', nA', right. split; [|reflexivity]. rw nonproofR. now destruct l'. }
  assert (lower : template_partial_evidence_lt (forest, 0) evidence).
- { left. change (csize left + (csize right + 0) < comparison_forest_size evidence.1). lia. }
+ { left. change (csize left + (csize right + 0) < template_forest_size evidence.1). lia. }
  exact (earlier_types child (forest, 0) selected lower).
 Qed.
 
@@ -169,9 +169,16 @@ Proof.
  split; [exact (sq normal1_1)|]. split; [exact (sq normal1_2)|].
  split; [exact (sq (target, c))|]. split; [exact (sq c0)|].
  pose proof (positive := certified_derivation_size_positive _ normal1_1).
- unfold template_head_task_size. cbn [head_task_red head_task_stop].
+ unfold template_head_task_size. cbn [head_task_red head_task_stop head_task_end].
  split.
- - change (csize normal2_1 + csize normal2_2 <
+ - pose proof (hsize_le_csize _ normal2_1). pose proof (hsize_le_csize _ normal2_2).
+   enough (csize normal2_1 + csize normal2_2 <
+     S (S (csize normal1_1 + csize normal1_2) + S (csize normal2_1 + csize normal2_2) + csize normal3)) by
+     (change (S (S (csize normal1_1 + csize normal1_2) + S (csize normal2_1 + csize normal2_2) + csize normal3))
+       with (csize (C.dn_normal_red Σ Γ t t' A A' n nA s
+         (C.dn_red_type Σ Γ A A' s t0 normal1_1 normal1_2 c)
+         (C.dn_red_term Σ Γ t t' A' s t2 t3 normal2_1 normal2_2 c0) normal3 e)) in *; lia).
+   change (csize normal2_1 + csize normal2_2 <
      S (S (csize normal1_1 + csize normal1_2) + S (csize normal2_1 + csize normal2_2) + csize normal3)). lia.
  - change (S (S (1 + csize normal1_2) + S (csize normal2_1 + csize normal2_2) + csize normal3) <=
      S (S (csize normal1_1 + csize normal1_2) + S (csize normal2_1 + csize normal2_2) + csize normal3)). lia.
@@ -184,7 +191,7 @@ Lemma template_split_sort_entry_agreement Γ Δ a a' T T' U U' l l' nh nA nh' nA
  (sortedL : ∥ typing Σ Γ T (tSort U) ∥) (sortedR : ∥ typing Σ Δ T' (tSort U') ∥)
  (eL : uc T = tSort l) (eR : uc T' = tSort l')
  (contexts : ∥ EC.ctx_moves (Σ := Σ) Γ Δ ∥)
- (smaller : csize left + csize right < comparison_forest_size evidence.1) :
+ (smaller : csize left + csize right < template_forest_size evidence.1) :
  exists answer, graph body
    (split_compare (trans_local Γ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
      (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0) (trans a) (trans a')) (Some answer) /\
@@ -201,7 +208,7 @@ Proof.
  change (comparison_certificate_size (pack_comparison_certificate resL) <= csize left) in boundL.
  change (comparison_certificate_size (pack_comparison_certificate resR) <= csize right) in boundR.
  change (comparison_certificate_size (pack_comparison_certificate resL) +
-   comparison_certificate_size (pack_comparison_certificate resR) < comparison_forest_size evidence.1). lia.
+   comparison_certificate_size (pack_comparison_certificate resR) < template_forest_size evidence.1). lia.
 Qed.
 
 
@@ -259,9 +266,9 @@ Proof.
  cbn in cX, cY.
  pose proof (mv := (PCUICNormalSound.normal_ctx_move_refl (typing_wf_local tX), eq_refl)
    : PCUICErasureNormalDeterminism.erasure_move (Σ := Σ) Γ Γ).
- pose proof (el := PCUICErasureNormalDeterminism.erasure_normal_determinism wfΣ hNorm hInj hComparison _ cX
-   Γ Y nY sY sX sY mv erased tX tY (inl cY)).
- exact (PCUICErasureNormalDeterminism.computational_type_el_chain wfΣ hNorm hInj hComparison mv.1 tX tY cX cY el).
+ pose proof (el := PCUICErasureNormalDeterminism.erasure_normal_determinism wfΣ hNorm hInj hComparison hUp _ cX
+   Γ Y nY sY sX sY mv (f_equal (PCUICErasureSimulation.cov_mask Σ) erased) tX tY (inl cY)).
+ exact (PCUICErasureNormalDeterminism.computational_type_el_chain wfΣ hNorm hInj hComparison hUp mv.1 tX tY cX cY el).
 Qed.
 
 (** The eta bodies of two arguments of an arity entry, read at the core
@@ -315,7 +322,7 @@ Lemma template_split_arity_entry_agreement Γ Δ a a' T T' U U' na sA sB D C l n
  (names : na.(binder_relevance) = na'.(binder_relevance))
  (contexts : ∥ EC.ctx_moves (Σ := Σ) Γ Δ ∥)
  (domains : ∥ PCUICConversionChain.Chain Σ Γ D D' ∥)
- (smaller : csize left + csize right <= comparison_forest_size evidence.1) :
+ (smaller : csize left + csize right <= template_forest_size evidence.1) :
  exists answer, graph body
    (split_compare (trans_local Γ) (trans T) s (trans_local Δ) (trans T') r (trans a) (trans a')) (Some answer) /\
    (answer = true <-> ∥ EC.arity_body (Σ := Σ) Γ na sA sB D C na' sA' sB' D' C' a a' ∥) /\
@@ -351,7 +358,7 @@ Proof.
      template_partial_evidence_lt (template_task_forest (task_head Γ0 t query),
        template_task_syntax (task_head Γ0 t query)) evidence).
    { intros Γ0 t query bound. left. cbn [fst]. rw template_task_forest_size.
-     change (template_head_task_size query < comparison_forest_size evidence.1). lia. }
+     change (template_head_task_size query < template_forest_size evidence.1). lia. }
    destruct sortedL as [sortedL], sortedR as [sortedR].
    assert (relL : is_relevant typing Σ Γ T) by nonproof_relevant sortedL nonproofL.
    assert (relR : is_relevant typing Σ Δ T') by nonproof_relevant sortedR nonproofR.
@@ -380,7 +387,7 @@ Variable earlier_values : forall child residual,
 
 Section Walk.
 Context (Γ Δ : context) (u u' : Instance.t) (contexts : ∥ EC.ctx_moves (Σ := Σ) Γ Δ ∥)
- (L R : nat) (bounded : L + R <= comparison_forest_size evidence.1).
+ (L R : nat) (bounded : L + R <= template_forest_size evidence.1).
 
 Let B : nat -> nat -> Prop := fun bl br => bl = L /\ br = R.
 Let inhab : exists bl br, B bl br := ex_intro _ L (ex_intro _ R (conj eq_refl eq_refl)).
@@ -751,7 +758,7 @@ Theorem template_split_movable_inductive_node_agreement ind inst args md id v n 
  (consistent' : consistent_instance_ext Σ md'.(ind_universes) inst')
  (own : typing Σ Δ (tInd ind' inst' args') U)
  (right : C.deep_args Σ Δ args' (List.rev (ind_telescope md' id' inst')) m)
- (bounded : csize left + csize right <= comparison_forest_size evidence.1) :
+ (bounded : csize left + csize right <= template_forest_size evidence.1) :
  exists answer, graph body (split_neutral (trans_local Γ) (trans_local Δ)
    (trans (tInd ind inst args)) (trans (tInd ind' inst' args'))) (Some answer) /\
    (answer = true <->
@@ -815,7 +822,7 @@ Theorem template_split_movable_constructor_node_agreement ind k inst args md id 
  (common_typed : typing Σ Γ (tConstruct ind' k' inst' args') T)
  (own : typing Σ Δ (tConstruct ind' k' inst' args') U)
  (right : C.deep_args Σ Δ args' (List.rev (cstr_telescope ind' md' cd' inst')) m)
- (bounded : csize left + csize right <= comparison_forest_size evidence.1) :
+ (bounded : csize left + csize right <= template_forest_size evidence.1) :
  exists answer, graph body (split_neutral (trans_local Γ) (trans_local Δ)
    (trans (tConstruct ind k inst args)) (trans (tConstruct ind' k' inst' args'))) (Some answer) /\
    (answer = true <->
@@ -940,7 +947,7 @@ Proof.
      (List.rev (firstn md.(ind_npars) args')) 0 _
      (template_split_telescope_relevances_typed (List.rev cd.(cstr_args))@[inst'] (Δ ,,, md.(ind_params)@[inst'])
        (wfP _ _ localR))).
-   assert (boundW : csize wl + csize wr <= comparison_forest_size evidence.1).
+   assert (boundW : csize wl + csize wr <= template_forest_size evidence.1).
    { unfold NW.csize in hl, hr. change (csize wl <= csize left) in hl.
      change (csize wr <= csize right) in hr. lia. }
    destruct (template_split_declared_prefix_agreement wfΣ hInj hNorm declarations Γ Δ contexts evidence earlier_values
