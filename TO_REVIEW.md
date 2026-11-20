@@ -27472,7 +27472,8 @@ hUp threading of [P92] (`TemplateConversionSplitTotality.v`,
    Proposed: (a), since it keeps the ruled shapes and the checker, and
    only states what the pushes already guarantee. Nothing implemented.
 
-#### 201.54 Step 0 of the ruling on 201.53 (option c): the comparison of a covariant constructor on its fields works, but a covariant match whose `pinvert` is free still gives a wrong answer, and the fix changes the principal type that the kernel reader reads (open)
+#### 201.54 Step 0 of the ruling on 201.53 (option c): the comparison of a covariant constructor on its fields works, but a covariant match whose `pinvert` is free still gives a wrong answer, and the fix changes the principal type that the kernel reader reads (open) (RULED 2026-11-20: option iii)
+Ruling (user, 2026-11-20): "go with (iii)"
 
 Paper check of option (c), done before any Rocq edit. Result: part (1),
 comparing a covariant constructor on its fields only, is sound and ranked,
