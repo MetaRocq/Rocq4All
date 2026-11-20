@@ -27223,3 +27223,78 @@ Implementation of 201.48 (RULED option a0) and 201.49. Changed statements, old a
 Ruling (user, 2026-11-20): "go with 201.50(a)"
 
 `TemplateConversionSplitTotality.template_split_joint_induction` (line 886) does not compile. Since d23ff91b4, `template_partial_head_call_progress` of a head task only gives `exists r, template_local_call (request_whnf (trans_local Γ) w) (Some r) /\ template_cov_below .. r (trans h.(head_task_end))`, for every `w` below `trans t`. The split readers `template_split_certified_neutral_reader`, `template_split_certified_spine_reader` (SplitNeutrals) and `template_model_reader`, and `template_split_principal_simulation_induction` (SplitTotality), still require the exact answer `Some (trans query.(head_task_end))` and return an exact `request_infer` answer `Some (trans T)`. At `w = trans U` the head call answer may be strictly below `trans head_task_end` (the PCUIC head carries the raised instance of a pushed `tUpI`, the Template whnf keeps the lower one), so the exact readers cannot be fed from the new progress. Porting them to below answers changes their statements (infer answers become `exists r, .. /\ template_cov_below r (trans T)`); this was not done. No root is weakened and no rule changes, but the reader statements change, so this is left open for review. UntypedConversion's case_step cov branch (201.49) is also not done.
+
+#### 201.51 Step 0 of the ruling on 201.50(a): the consumers of the readers must take Template contexts below the translation, which the RULED head clause of 201.38 does not cover (open)
+
+Paper check before any Rocq edit. No statement was changed; the
+working tree still carries only the hUp threading of [P92]
+(`TemplateConversionSplitTotality.v`, `UntypedConversionSoundness.v`).
+
+1. The readers are not the only exact consumers. Since 201.38, the head
+clause of `template_partial_head_call_progress` gives, for every `w`
+below `trans t`, an answer `r` of `request_whnf (trans_local Γ) w` with
+`template_cov_below r (trans h.(head_task_end))`. The exact form
+`graph body (split_local (request_whnf (trans_local Ξ) (trans V))) (Some (trans query.(head_task_end)))`
+is a hypothesis (`earlier_heads`, `earlier`, `ready`) of the readers and
+also of the agreement lemmas the joint induction discharges with
+`earlier`: about 25 statements in SplitValues (for example
+`template_split_certified_ordinary_spines_agreement`,
+`template_split_ordinary_spines_agreement`), 12 in SplitTypes, 6 in
+SplitNeutrals, 5 in SplitTotality, 6 in TemplateStaged, 1 each in
+SplitMovable, UntypedCompleteness and UntypedSource. Moreover
+`compare_step` (`TemplateConversionTwoContexts.v:237`) continues on the
+whnf answers, so the child problems of an agreement are Template inputs
+below the translations of PCUIC problems, not translations. Porting
+201.50(a) therefore means restating the agreements themselves
+(`template_split_value_agreement`, `template_split_neutral_agreement`,
+`template_split_type_agreement`, SplitNeutrals 2017, 2397, 344) for
+every Template input below the translation, as option A of 201.38 did
+for the head clause, not only the four readers named in 201.50(a).
+
+2. Those inputs include contexts. At two product types, `compare_step`
+pushes `E.vass na dom` where `dom` is the domain of the whnf ANSWER of
+the type, and its child compares `T.mkApps (T.lift 1 0 f) [T.tRel 0]`
+in that context, whnf first. Concrete instance: a cumulative record
+`Box@{i} (X : Type@{i}) : Type@{i}` with constructor `box` and a
+covariance mask, an irrelevant singleton `sEq (A : Type) (a : A) : A -> SProp`
+with constructor `srefl`, and
+`U := (fix F (b : Box@{1} X) {struct b} : Type := sEq (Box@{1} X) b b -> nat) (tUpI Box [0] [1] (box@{0} X x))`.
+PCUIC reduces the fixpoint after pushing the coercion into the
+constructor, so the head of `U` is
+`sEq (Box@{1} X) (box@{1} X x) (box@{1} X x) -> nat`; Template
+(`trans` erases `tUpI`) reaches `sEq .. (box@{0} X x) (box@{0} X x) -> nat`,
+strictly below. Compare `f g : U` with
+`f := fun y => match y with srefl => 0 end`. The child whnf of
+`f (tRel 0)` runs in the Template context
+`trans_local Γ ,, vass (sEq .. (box@{0} X x) ..)`, while the PCUIC head
+task is in `Γ, y : sEq .. (box@{1} X x) ..`, whose translation has
+`box@{1}`. The match is on an irrelevant singleton, so the Template whnf
+runs the singleton guard, which infers the type of `tRel 0` from that
+context (the reading of 201.39). The head clause of 201.38 (RULED) and
+201.39 (RULED) fixes the context to `trans_local Γ`; only `task_types`
+quantifies over `Γ'` with `template_ctx_below Γ' (trans_local Γ)`. So
+the agreements cannot be fed from the RULED head clause.
+
+3. Options.
+   (a) Extend the head clause to `forall Γ', template_ctx_below Γ' (trans_local Γ) -> forall A w, .. -> exists r, template_local_call (request_whnf Γ' w) (Some r) /\ template_cov_below r (trans h.(head_task_end))`,
+       as 201.39 did for `task_types`, and re-prove the head progress of
+       PartialProofs at below contexts (the whnf reads a context through
+       let bodies, which `template_ctx_below` relates, and through the
+       singleton guard's inference). Then restate the agreements, readers
+       and spine readers for inputs and contexts below the translation
+       (old form: exact `trans`; new form: `forall Γ' Δ' A' B' a' b'` below
+       `trans_local Γ`, `trans_local Δ`, `trans A`, `trans B`, `trans a`,
+       `trans b`, same answer), and the joint induction and its users
+       (SplitTotality, SplitInferred, TemplateStaged) accordingly. This
+       changes a RULED statement, hence this note. Expected scope: every
+       statement of SplitNeutrals, SplitTypes, SplitValues, SplitMovable
+       and SplitTotality that mentions a split graph; no root, rule or
+       assumption change expected.
+   (b) Keep the RULED head clause and prove separately that the Template
+       evaluator is invariant when only assumption types of the context
+       move below. Not provable by graph induction alone: the iota test
+       at a cov block needs the typing of the translated term
+       (201.38 item 3 (a)), which is not an invariant of graph induction
+       on Template requests.
+
+Proposed: (a). Nothing of 201.51 is implemented.
