@@ -27299,3 +27299,79 @@ the agreements cannot be fed from the RULED head clause.
        on Template requests.
 
 Proposed: (a). Nothing of 201.51 is implemented.
+
+#### 201.52 Head progress in every context below the translation (decided, to review)
+
+Implements the first half of 201.51 option (a) (commit `eb013f0d3`).
+Only TemplateConversionPartialProofs.v changes; it compiles, with no
+Admitted. Files that depend on it (SplitTotality, SplitInferred,
+TemplateStaged) were already broken at the branch tip and are still
+broken; see item 4.
+
+1. Head clause of `template_partial_head_call_progress` (task_head Γ t h).
+   Old: `forall A w, typing Σ Γ t A -> is_relevant typing Σ Γ A ->
+   template_cov_below w (trans t) -> exists r, template_local_call
+   (request_whnf (trans_local Γ) w) (Some r) /\ template_cov_below r
+   (trans h.(head_task_end))`.
+   New: `forall Γ', template_ctx_below Γ' (trans_local Γ) -> forall A w,
+   (same premises) -> exists r, template_local_call (request_whnf Γ' w)
+   (Some r) /\ template_cov_below r (trans h.(head_task_end))`.
+   The types clause is unchanged; it already quantified Γ' (201.39).
+
+2. New definitions and lemmas.
+   `template_cov_ready_at Γ v e := forall Γ', template_ctx_below Γ'
+   (trans_local Γ) -> template_cov_ready Γ' v e`;
+   `template_cov_ready_at_here` (instance at `trans_local Γ`, by
+   reflexivity of ctx_below); `template_cov_ready_at_prefix` (prefix
+   relations that hold in every Template context);
+   `template_partial_endpoint_constant_in G` (the old
+   `template_partial_endpoint_constant` with `trans_local Γ` generalized to
+   any Template context `G`; the old lemma is kept, now proved from it, and
+   its statement is unchanged).
+
+3. Restated statements, mechanical families (in each, `trans_local Γ` is
+   generalized to a context below it, or the lemma gains one; nothing else
+   changes):
+   (a) Conclusion `template_cov_ready (trans_local Γ) v e` becomes
+   `template_cov_ready_at Γ v e` in: template_head_progress_ready/_of_ready,
+   template_cov_singleton_ready (its `continued` premise too),
+   template_partial_step_continuation, _primitive_step, _atom_step_spine,
+   _head_transport, _atom_primitive_spine, template_partial_wrap_progress,
+   _wrap_continuation, _wrap_primitive_step, and the wrap_reducing lemmas
+   for application head, lift head, projection, case, fix argument and quot
+   argument, and wrap_atom_step_spine/_primitive_spine.
+   (b) Prefix lemmas gain a Template context argument Γ' and conclude
+   `template_cov_prefix Γ' ..` instead of `.. (trans_local Γ) ..`:
+   template_cov_prefix_iota, _fix, _quot. template_cov_contraction_prefix
+   also takes `(ctx : template_ctx_full Γ' (trans_local Γ))`; a let-bound
+   variable unfolds to the lifted body below in Γ'.
+   (c) Frames: the `frame` premise of template_partial_head_context_progress,
+   and the frames of the reducing fix/quot argument lemmas, quantify
+   `forall Γ', template_ctx_below Γ' (trans_local Γ) ->
+   template_cov_frame Γ' ..`.
+   (d) `template_case_reached Γ ci pw e x` quantifies its Template context
+   (`forall Γ' bw rc, ..`) instead of fixing `trans_local Γ`.
+   (e) Endpoints: `template_neutral_below Γ t` and the `bare`/`stuck`
+   premises of its helpers quantify `forall G, template_ctx_below G
+   (trans_local Γ) -> forall w, ..`; template_cov_singleton_stuck and
+   template_certified_whnf_below gain `G (hG : template_ctx_below G
+   (trans_local Γ))` and conclude in `G`. A variable whose declaration has
+   no body still has none in a context below.
+
+4. Not done (rest of 201.51 (a)). The split layer still states the exact
+   `graph body (split_local (request_whnf (trans_local Γ) (trans t)))
+   (Some (trans end))`, which no longer follows from the head clause (that
+   is the reason for 201.51). The first failure is
+   SplitTotality.v:886, the head bullet of template_split_joint_induction.
+   Still to restate: the type, value and neutral agreements, the readers,
+   template_split_principal_simulation_induction, the joint induction and
+   the ~55 statements that carry the exact hypothesis. In the proofs, the
+   `stopped` runs follow from template_partial_whnf_endpoint, which now
+   gives `request_whnf G w = w` for any `w` below a certified whnf in any `G`
+   below.
+   One thing to check before restating the type agreement with "the same
+   answer": `template_partial_shortcut` compares constructor instances
+   with `eqb` (TemplateConversionPartial.v:72), and the inputs below the
+   translation may have lowered constructor instances. So the shortcut
+   might accept a lowered pair that it rejects on the translations. No
+   counterexample has been built.
