@@ -3029,3 +3029,74 @@ An unchanged original full-CSLib replay is restarted after publication, with
 no skipped proofs or compatibility assumptions, a 600-second per-declaration
 deadline, 12 GiB address-space cap and independent 10 GiB RSS watchdog. Its
 results are separate from the isolated original-body timings above.
+
+
+## Retain lazy unfolding for open dependent prefixes (2026-11-21)
+
+The original `Infinite.natEmbeddingAux.eq_def` had accepted in 23–30 seconds
+in older full runs, but the current same-head policy took 433.177442 seconds
+at `@0` and 427.301135 seconds at `@1`. Captured argument probes compared
+recursive `pmap`/classical-choice packages under `Subtype.val` before unfolding.
+Disabling arithmetic, abbreviation priority or one isolated head did not repair
+this; globally disabling same-head priority or the stronger nested oracle did,
+but would discard benefits needed by other proofs.
+
+Same-head congruence now overrides abbreviation/getter-first scheduling for
+closed terms, closed value prefixes, or projected methods whose declaration
+returns a function after the getter parameters. Closed type parameters alone
+are not a value prefix. The method check preserves multiple open method
+arguments and local instances without treating a dependent value projection
+as a method merely because its instantiated value can be applied. Other open
+dependent abbreviations retain ordinary unfolding-first scheduling. All
+observations are advisory syntax inspection; the same independently certified
+positive probes, irreducibility guard, demanded unfolding and unrestricted
+fallback remain. Existing soundness/readiness proofs compile unchanged, with
+no new equality rule, normalization assumption, fuel or verdict cache.
+
+The expanded genuine same-head fixture passes both readers, exact raw replay
+and relevant-payload forgery rejection, including huge unary getters, multiple
+method arguments, local instances, motive transport and noninjective fallback.
+New pure certificates also show that an arbitrary argument callback is not
+executed for the open-dependent-abbreviation case, and distinguish function
+fields from dependent value fields.
+
+Final copied-runtime original-body checks accepted the embedding equation in
+49.954370 seconds at `@0` and 47.500573 seconds at `@1`; the latter export uses
+a kernel-checked alias instantiating the original theorem at universe zero,
+without changing the original proof. The polynomial control accepted in
+20.919135 seconds and ENNReal retained subsecond checking. A matched same-binary
+repeat accepted `@0` in 49.116147 seconds; the old policy exceeded the 150-second
+total diagnostic bound. These harnesses import canonical dependency views,
+not their kernel-proof replay. Native cases use 4 GiB address space, a 3 GiB
+RSS stop, an 8 GiB host-memory reserve, bounded wall/CPU time and no core dumps.
+Evidence: `/home/rocq4lean/cslib-nat-embedding-fix-20261121`. The existing full
+CSLib run and independent watchdog are left untouched. Final normal-runtime
+benchmarks and complete pipeline validation are recorded below when complete.
+
+
+The normal production library (no diagnostic adapters) checks the original
+bodies at `@0` in 49.090463 seconds and `@1` in 47.840557 seconds. ENNReal is
+0.072431 seconds and the polynomial control 20.495522 seconds. Earlier
+bagInter/Finset controls accept in 8.310496/10.250536 seconds. These isolated
+measurements still import dependency views rather than replaying their proofs.
+Separate ordinary `--incremental --lean` CLI checks replayed both complete
+exported dependency closures and returned ACCEPT in 122.614248/182.173411 seconds,
+including input preparation and all dependency checks. Peak sampled RSS was
+150163456/159227904 bytes under the 4 GiB/3 GiB safeguards. The universe-zero
+alias only selects the original `@1` instance; its original proof is checked.
+No skipped proof or compatibility assumption is involved. The existing full
+CSLib replay remains separate and continues with its frozen earlier checker.
+
+
+The final complete pipeline all-plus-test target exited zero. Main runtime
+failures: zero. Strengthened same-head getter/method/local-instance/motive and
+forged-payload controls, all prior arithmetic/Unicode/projection/local-data,
+worker-equation and measure-worker groups passed. Post-suite checks passed
+429 exact streaming verdict/diagnostic/output comparisons, 71 incremental Lean
+and 119 incremental Rocq cases with accepted raw replay, universe parameters
+13/65/128 and the genuine 13-family/14-recursor telescope, plus 182 verdict-only
+cases preserving diagnostics, progress, requested output and replay. The full
+log and SHA256 are archived in the evidence report. There was no broad rollback
+of the nested oracle or same-head scheduling. The recovered embedding timings
+remain above the historical 23–30-second path; the measured polynomial, ENNReal,
+method, bagInter and Finset benefits are retained in the tested controls.

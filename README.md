@@ -84,9 +84,10 @@ exercises alias/shadowing behavior, instance and prefix eviction, and GC.
 
 Demanded conversion prefers direct head dependencies and transparent projection
 wrappers before unrelated higher-height heads. When both demanded heads name
-the same constant, conversion first tries positive argument congruence for
-closed applications, closed value prefixes, and function-valued getters with
-remaining method arguments. Open dependent abbreviations keep unfolding first:
+the same constant, positive argument congruence takes precedence over
+abbreviation/getter unfolding for closed applications, closed value prefixes,
+and function-valued getters with remaining method arguments. Other open
+dependent abbreviations keep unfolding first:
 comparing their recursive parameters eagerly can expand classical-choice
 packages unnecessarily. Closed type parameters alone do not qualify as a closed
 value prefix. The method observation checks the declared return telescope,
