@@ -1,3 +1,49 @@
+**RESUME HERE (run 108, 2026-11-21).** Results: the per-arg measurement under certified table oracles ran (2 real-env probes, both finished, under 3 GB). The 15 false pairs cause no arg failure at all. The certified table misses most of the queries `mvp_arg_capb_n9` actually makes. 22/0 is fixed by a new alpha-tolerant inference twin, `NestedMvpInferA.v`, proven sound but not wired in. Gate unchanged, `Print Assumptions` byte-identical (PA_IDENTICAL).
+
+### 1. Item 1: per-arg n9 under real-constraint table oracles (VERIFIED, real env)
+- Probe 1 (`<scratch>/r108/p3/P3.v`, stage 3 only; 1485 s, 2.9 GB) compared three oracles:
+  - `mvp_orc_fas (mvp_orc_tab ok115 [])`: 78/78 args fail, 17 entries all-pass.
+  - the same with `ok115 ++ F15`: identical, 78 fail / 17 entries.
+  - all-true `orc_f`: 10 fail, 69 entries (the run 106 numbers).
+- Probe 2 (`<scratch>/r108/p4/P4.v`; 1598 s, 2.96 GB) used oracles that also accept reflexive pairs `s == s'`:
+  - refl + ok115: **67 failing args, 22 entries all-pass**.
+  - refl + ok115 + F15: identical, 67 / 22.
+  - **true-except-F15: 10 / 69, the same failing set as all-true** (13/1, 22/0, 24/1, 25/0, 25/1, 26/3, 27/1, 28/1, 30/1, 56/1).
+- **No arg fails because of the 15 false pairs.**
+- The 57 extra failures under refl+ok115 come from upb queries that the run 107 candidate set C (collected with `gpairs` = top ipair, `mq`, `mp` over inference) never collected.
+- The real-oracle count is therefore still unknown: it lies between 10 and 67 failing args.
+- Likely sources of the uncollected queries (not yet attributed):
+  - ConvZ: `mvp_eqsb`, `tSort` cumulativity, lifts inside conversion.
+  - ConvD line 130: the `ind_sort` instance pair `subst_instance_sort u` vs `u'`.
+  - BornUp/BornIxW field and cap sorts.
+- **Next step:** collect the pairs n9 itself queries. One option is a query-collecting copy of the n9 path (the trace returned as a list). Then certify them with `mvp_tab_filterw` and rerun with refl + table. Do not store universes under vm_compute: return the pairs only as printed output, as run 107 did with C.
+
+### 2. Item 2: where the 15 false pairs come from (VERIFIED, real env + env scan)
+- Probe 2 attribution: **all 15 come only from `mq`**, the collector's ambient-sort ipair at Lambda/LetIn/App, and never from `top` or `mp`. Their indices in F15 per arg are in `P4.out`, e.g. 49/2, 50/2, 68/0 → [0..4], and 13/1 never has one.
+- Denying them (true-except-F15) changes nothing, so n9 never needs them. They are artifacts of the run 107 collector, not checker queries.
+- So the question (a) template-polymorphism reliance vs (b) wrong direction is moot for the checker. **No fix made.**
+- Environment scan (`<scratch>/r108/w/W.v`, `W2.v`): all containers are `Monomorphic_ctx` with `ind_variance = None`:
+  - All_Forall.82 is `All`; .222/.223 are `All2`; .439/.440 are `All2i`; .534/.535 are `All3`; BasicAst.533 is `def`.
+  - Datatypes.86/87 occur only in the types of the constants `fst`/`snd` (template `prod` under monomorphic constants).
+  - MROption.137 occurs only in `option_default`.
+- For 14 of the 15, the reverse pair (instance ≤ container) is in C and certified TRUE. They are the downward half of a two-sided equality, which would be (a)-like if it were ever needed.
+- The exception is Datatypes.86 vs max(0, BasicAst.982): false in both directions, so the two are incomparable.
+
+### 3. Item 3: 22/0, built `theories/NestedMvpInferA.v` (6.4 s, 1.2 GB; new file, registered in `_RocqProject.in`)
+- `mvp_anb t u` is a boolean structural equality that ignores binder names only. It still compares relevance, sorts, instances and everything else (fallback `==`).
+- Soundness pieces:
+  - `mvp_anb_upto` gives `eq_term_upto_univ_napp` for any reflexive relations; `mvp_anb_eq_term` gives `eq_term empty_global_env Σ`.
+  - `mvp_infer_cva` / `mvp_check_cvia` are a twin of `mvp_infer_cvs` (InferS not edited). At `tUpA T s' f` it accepts `Tf == T`, or `mvp_anb Tf T` together with `mvp_infer_cvs … Γ Tf = Some (tSort s0)`, where s0 is T's inferred sort.
+  - `mvp_infer_cva_sound` / `mvp_check_cvia_sound` have the same hypotheses as InferS. They work by retyping through `type_Conv` and `PCUICAlphaCase.alpha_convSpec0_closed`.
+  - `Print Assumptions mvp_infer_cva_sound` is identical to that of `mvp_infer_cvs_sound` (primitives only).
+- Real env (probe 2, `infx`): at **22/0, `mvp_infer_cvs` fails and `mvp_infer_cva` succeeds**. The other inference failures (1/1, 3/1, 6/1, 7/1, 13/1, 24/1, 25/0, 25/1, 56/1, 69/1, 71/1) fail under both.
+- Not yet propagated: n9 calls `mvp_infer_cvs`. Removing 22/0 from the failing set needs an n9 twin (or an ArgSOpenZ10) built on `mvp_infer_cva`. Mechanical, but it duplicates a large chain.
+
+### Decisions needed
+- D108-1: build the query-collecting n9 needed to finish the real-oracle measurement (item 1 follow-up), or accept the [10, 67] bracket.
+- D108-2: propagate `mvp_infer_cva` into an n9 twin (fixes 22/0 only).
+- Still open: D107-1 (code 81), D107-2 (`def` no variance), D106-1/2.
+
 **RESUME HERE (run 107, 2026-11-21).** Item 1 is partly done: all candidate sort pairs now have real-constraint verdicts, but the per-arg re-measurement did not run (both real-env probes ran out of memory). Items 2, 3 and 4 are diagnosed only: no sound fix exists with the existing lemmas and no new model hypothesis. One new file, `theories/NestedMvpOrcTab.v`, registered in `_RocqProject.in` and not wired into the gate. The gate is unchanged and PA10.out is byte-identical (`cmp`, `<scratch>/r107/verify/pa.sh`). No existing .v was edited, so there is nothing to time. No Admitted/admit/Axiom/Parameter/fuel and no model hypothesis were added. The new lemmas assume only the Prim axioms. `<scratch>` = `/tmp/claude-1004/-home-rocq4lean/920c3ea4-028b-4634-897e-fde0276c3331/scratchpad`.
 
 ### 1. Built: `theories/NestedMvpOrcTab.v` (compiles in under 1 min)
