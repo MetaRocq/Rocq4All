@@ -300,3 +300,14 @@ and runs configurable checker versions with time/memory limits, per-declaration
 progress, JSON/Markdown reports and optional raw replay. It supports named proof
 closures, source prefixes and full CSLib runs. The older arena integration is
 retained separately.
+
+The experimental `TemplateClosureSyntax` / `TemplateClosureMachine` theories
+start a certified closure reducer. Suspensions carry pending lifts and
+substitutions; exposing a lambda or application does not substitute through its
+whole body. Read-back is proved exactly equal to the existing raw syntax
+operations, including malformed application spines. Completed beta/let/cast
+machine executions replay in the full reference split evaluator with the same
+result, including failure. Other heads currently delegate to that evaluator.
+The production backend does not use this machine. Completeness/definedness,
+elimination-stack reduction and closure-to-closure comparison remain required
+before production integration; no new performance claim is made for this stage.

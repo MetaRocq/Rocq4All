@@ -3029,3 +3029,30 @@ An unchanged original full-CSLib replay is restarted after publication, with
 no skipped proofs or compatibility assumptions, a 600-second per-declaration
 deadline, 12 GiB address-space cap and independent 10 GiB RSS watchdog. Its
 results are separate from the isolated original-body timings above.
+
+### Certified closure-machine foundation (2026-11-21)
+
+Added independent suspension syntax and a first beta/let/cast closure machine.
+Delayed lifts/substitutions are pushed through the exposed head while retaining
+untouched bodies as closures. Exact read-back lemmas cover each exposure rule,
+including raw versus flattened empty/nested applications and binder cutoffs.
+The machine is an unbounded partial fixed point, with no fuel or resource
+assumption. Its finite graph executions replay in the original full split
+reference evaluator, preserving both successful values and failure. Unsupported
+heads use that evaluator, including its original typed singleton/TranspMotive,
+fixpoint, quotient and primitive handling. The new modules are not referenced
+by the production backend. This is the first formal layer, not a deployment
+or a claimed fix of the OfSemiring proof: readiness/completeness, the full
+elimination stack and closure comparison still need development.
+
+Validation: normal project compilation of all three new theories passed,
+including 18 finite operational examples for binder capture/shadowing,
+malformed spines, delayed environments, discarded arguments and successful/
+failed executions. A separately extracted native exposure check passed 12,052
+reference/binder/spine/suspension comparisons. Normal kernel assumption printing
+shows the replay theorem has exactly the full reference evaluator's 33
+primitive names and full types; exposure uses only the three existing primitive
+carrier types. The fixed-point graph adapter is closed. No additional typing,
+normalization or oracle premise was introduced. Only the project registration,
+new independent theories and documentation changed; production dispatch and
+native representation remain unchanged.
