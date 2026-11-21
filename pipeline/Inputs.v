@@ -1,4 +1,4 @@
-From MetaRocq.SafeChecker Require Import TemplateClosureSyntax TemplateClosureStack TemplateClosureProjection TemplateClosureKernel TemplateClosureShortcut TemplateClosureEvaluator.
+From MetaRocq.SafeChecker Require Import TemplateClosureSyntax TemplateClosureStack TemplateClosureProjection TemplateClosureKernel TemplateClosureShortcut TemplateClosureEvaluator TemplateClosureComparison TemplateClosureConversion.
 (* Distributed under the terms of the MIT license. *)
 (** * Test inputs of the extracted pipeline
 
@@ -542,6 +542,7 @@ Separate Extraction streamed_main incremental_main incremental_verdict TemplateN
   TemplateSyntaxSummary.syntax_summary TemplateSyntaxSummary.summary_check
  TemplateClosure.head_readback TemplateClosureStack.state_readback
  TemplateClosureStack.plug TemplateClosureStack.unload TemplateClosureProjection.select
- TemplateClosureKernel.evaluate TemplateClosureShortcut.run_state TemplateClosureEvaluator.run_state.
+ TemplateClosureKernel.evaluate TemplateClosureShortcut.run_state TemplateClosureEvaluator.run_state
+ TemplateClosureComparison.same TemplateClosureConversion.finish TemplateClosureConversion.attempt.
 
 From MetaRocq.SafeChecker Require Import TemplateNatLocalBooleanHeadTests.

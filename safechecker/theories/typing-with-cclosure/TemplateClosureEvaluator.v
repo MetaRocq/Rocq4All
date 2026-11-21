@@ -7,7 +7,7 @@ From MetaRocq.Template Require Import Ast.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
  TemplateConversionTwoContexts TemplateCertifiedStrategy TemplateClosureSyntax
  TemplateClosureMachine TemplateClosureStack TemplateClosureShortcut TemplateClosureKernel TemplateClosureEquivalence
- TemplateClosureBounds TemplateClosureKernelBounds.
+ TemplateClosureBounds TemplateClosureKernelBounds TemplateClosureConversion.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import Lia ssreflect.
 Module TemplateClosureEvaluator.
@@ -17,7 +17,13 @@ Context (declarations:Ast.Env.global_declarations)(universes:template_universe_c
  (proposal:forall q,partial(option(template_split_response q)))
  (selected:template_split_request->bool)(budget:nat)(stop:closure->bool).
 Local Abbreviation reference := (TemplateSplit.step declarations universes).
-Definition handoff q := shortcut_body reference proposal selected q.
+(* Preserve existing proposals' priority; conversion is only a fallback. *)
+Definition fallback q :=
+ match TemplateClosureConversion.attempt declarations stop budget q with
+ |Some result=>o_ret result|None=>reference q end.
+Definition handoff q := if selected q then
+ o_grd(defined(proposal q))(fun witness=>match value(proposal q)witness with
+ |Some result=>o_ret result|None=>fallback q end)else fallback q.
 Definition core q : orec template_split_request template_split_response(template_split_response q) :=
  match q as q return orec template_split_request template_split_response(template_split_response q) with
  |split_local(request_whnf context t)=>
@@ -35,7 +41,16 @@ Context
 Lemma handoff_sound q result : orec_returns reference(handoff q)result -> graph reference q result.
 Proof.
  intro execution;apply orec_returns_graph in execution.
- exact(@shortcut_unwrap template_split_request template_split_response reference proposal selected sound q result execution).
+ assert (fallback_sound : orec_graph reference(fallback q)result -> graph reference q result).
+ { unfold fallback;destruct(TemplateClosureConversion.attempt declarations stop budget q)as[answer|]eqn:computed.
+   - intro traced;apply shortcut_graph_view in traced;subst result.
+     now apply(TemplateClosureConversion.attempt_sound _ _ _ _ _ _ computed).
+   - exact(fun traced=>traced). }
+ unfold handoff in execution;destruct(selected q);[|now apply fallback_sound].
+ apply shortcut_graph_view in execution;destruct execution as[witness execution].
+ destruct(value(proposal q)witness)as[answer|]eqn:computed;[|now apply fallback_sound].
+ apply shortcut_graph_view in execution;subst result;apply sound.
+ split;[exact witness|];intro other;rewrite(isprop(defined(proposal q))other witness);exact computed.
 Qed.
 Lemma core_sound q result : orec_returns reference(core q)result -> graph reference q result.
 Proof.
@@ -66,7 +81,14 @@ Lemma handoff_complete q result limit
  (calls:forall a value n,n<limit -> bounded reference n(reference a)value -> graph step a value) :
  bounded reference limit(reference q)result -> orec_returns step(handoff q)result.
 Proof.
- intro execution;unfold handoff,shortcut_body. destruct(selected q).
+ intro execution.
+ assert(replay:orec_returns step(fallback q)result).
+ { unfold fallback;destruct(TemplateClosureConversion.attempt declarations stop budget q)as[answer|]eqn:computed.
+   - pose proof(TemplateClosureConversion.attempt_sound declarations universes stop budget q answer computed)as known.
+     pose proof(orec_returns_graph reference _ _ _ (bounded_returns execution))as original.
+     pose proof(graph_functional _ _ _ _ original known)as same;subst answer;constructor.
+   - eapply (@bounded_replay template_split_request template_split_response reference step limit calls _ limit _ result);[exact execution|lia]. }
+ unfold handoff;destruct(selected q).
  - apply returns_guard with(h:=total q).
    destruct(value(proposal q)(total q))as[answer|]eqn:computed.
    + assert(known:graph reference q answer).
@@ -74,8 +96,8 @@ Proof.
        now rewrite(isprop(defined(proposal q))h(total q)). }
      pose proof(orec_returns_graph reference _ _ _ (bounded_returns execution))as original.
      pose proof(graph_functional _ _ _ _ original known)as same;subst answer;constructor.
-   + eapply (@bounded_replay template_split_request template_split_response reference step limit calls _ limit _ result);[exact execution|lia].
- - eapply (@bounded_replay template_split_request template_split_response reference step limit calls _ limit _ result);[exact execution|lia].
+   + exact replay.
+ - exact replay.
 Qed.
 Lemma core_complete q result limit
  (calls:forall a value n,n<limit -> bounded reference n(reference a)value -> graph step a value) :

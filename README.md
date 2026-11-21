@@ -327,17 +327,26 @@ proofs, not execution fuel. With `--cclosure`, the arithmetic backend uses this 
 retaining its frozen reference body, original dispatch predicates and certified
 conversion proposals. No typing, guard or normalization assumption is added.
 
-This is a certified hybrid engine, not a wholesale copy of Rocq CClosure:
-unsupported eliminations still use the reference request scheduler, and
-closure-to-closure conversion remains future work. Native closure/reference
-checks are part of `make -C pipeline test`; changing the optimization budget
-cannot convert an unfinished check into rejection.
+Closure conversion has a certified positive path: it compares suspended WHNF
+syntax without reading back its children. A global work list bounds the number
+of compared closure pairs, while a separate exposure budget bounds redirects
+and application normalization. Exact binder metadata and malformed application
+spines are preserved. Unsupported boundaries and exhausted budgets decline.
+After the reference surface shortcut, new answers require nonproduct,
+nonrecord assigned types and equal reduced values that are neither sorts nor
+products; other comparisons retain the reference universe, eta and structural
+rules. Existing arithmetic proposals have priority over this path.
+
+Unsupported eliminations still use the reference request scheduler. General
+closure conversion and native case/fix/cofix handling remain future work.
+Native closure/reference checks are part of `make -C pipeline test`; changing
+the optimization budget cannot convert an unfinished check into rejection.
 
 The certified hybrid closure executor is available with `checker.exe --cclosure`.
 The default executor is retained: early closure policies slowed some existing
 checks, so activation is explicit. Both Boolean mode choices satisfy the same
 reference-execution theorem and preserve the original conversion probes and
 unfolding selection. The native shell selects the mode before checking starts.
-This is a complete hybrid WHNF executor, including reference fallback and finite
-execution completeness; it is not yet closure-to-closure conversion or a claim
-that the original slow algebra proof is fixed.
+This is a complete hybrid WHNF executor with positive closure conversion,
+reference fallback and finite execution completeness. Acceptance and speed of
+the original slow algebra proof still require separate evidence.

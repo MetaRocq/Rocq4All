@@ -441,6 +441,9 @@ theories/typing-with-cclosure/TemplateClosureShortcut.v
 theories/typing-with-cclosure/TemplateClosureBounds.v
 theories/typing-with-cclosure/TemplateClosureEquivalence.v
 theories/typing-with-cclosure/TemplateClosureKernelBounds.v
+theories/typing-with-cclosure/TemplateClosureComparison.v
+theories/typing-with-cclosure/TemplateClosureComparisonTests.v
+theories/typing-with-cclosure/TemplateClosureConversion.v
 theories/typing-with-cclosure/TemplateClosureOptions.v
 theories/typing-with-cclosure/TemplateClosureEvaluator.v
 theories/typing-with-cclosure/TemplateClosureEvaluatorTests.v

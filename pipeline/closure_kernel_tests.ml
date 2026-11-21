@@ -171,3 +171,88 @@ let () =
  require "unsupported exposure does not force exponential captured environment"
   (match deferred with Rocq_deferred _->true|_->false);
  Printf.printf "PASS flat closure environments (3002 composition, malformed-body, unused-binder and deferred-boundary checks)\n%!"
+
+module Comparison = TemplateClosureComparison.TemplateClosureComparison
+module Conversion = TemplateClosureConversion.TemplateClosureConversion
+let () =
+ let accepted=ref 0 in
+ let check first second =
+  if Comparison.same (nat 128) first second then begin
+   incr accepted;
+   require "closure equality implies exact syntax equality" (same(readback first)(readback second))
+  end in
+ for _=0 to 3000 do
+  let first=suspension 2 in
+  check first (Rocq_raw(readback first));check first (suspension 2)
+ done;
+ require "positive closure comparison exercised" (!accepted>200);
+ require "malformed empty spine remains distinct"
+  (not(Comparison.same(nat 32)(Rocq_raw_applied(Rocq_raw(rel 0),[]))(Rocq_raw(rel 0))));
+ require "malformed nested spine remains distinct"
+  (not(Comparison.same(nat 32)(Rocq_raw(Rocq_tApp(Rocq_tApp(rel 0,[rel 1]),[rel 2])))
+   (Rocq_raw(Rocq_tApp(rel 0,[rel 1;rel 2])))));
+ let rec tree n=if n=0 then Rocq_raw(rel 0)else let child=tree(n-1)in Rocq_raw_applied(child,[child])in
+ let huge=tree 60 in
+ require "global comparison work budget bounds a shared exponential DAG"
+  (not(Comparison.same(nat 32)huge huge));
+ let deferred=Rocq_suspended([huge],nat 0,Rocq_raw(Rocq_tEvar(nat 0,[rel 0])))in
+ require "unsupported comparison leaves exponential capture unforced"
+  (not(Comparison.same(nat 32)deferred deferred));
+ Printf.printf "PASS closure comparison (%d positive exact-syntax certificates, malformed spines and bounded shared DAGs)\n%!" !accepted
+
+let () =
+ let request ty first second=TemplateConversionTwoContexts.Rocq_split_compare
+  (context,ty,Universes.Sort.type1,context,ty,Universes.Sort.type1,first,second)in
+ let identity value=let once value=Rocq_tApp(Rocq_tLambda(binder,sort,rel 0),[value])in once(once value)in
+ let observe computation : bool option=Obj.magic(computation.Partial.value(Obj.repr()))in
+ let count=ref 0 in
+ let attempt ?(stop=(fun _->false)) ?(budget=32) q=
+  Conversion.attempt [] stop(nat budget)q in
+ let candidate q=match attempt q with
+ |None->false
+ |Some value->
+   incr count;require "positive conversion certificate agrees with reference"
+    ((Obj.magic value:bool option)=Some true &&
+      observe(TemplateConversionTwoContexts.template_split_run [] u q)=Some true);true in
+ require "conversion fixture goes beyond the existing surface shortcut"
+  (not(TemplateConversionPartial.template_partial_shortcut(identity(rel 0))(rel 0)));
+ for i=0 to 5 do
+  require "beta-equivalent relative accepted" (candidate(request sort(identity(rel i))(rel i)))
+ done;
+ require "different reduced values decline" (attempt(request sort(identity(rel 0))(rel 1))=None);
+ require "product assigned type delegates eta conversion"
+  (attempt(request(Rocq_tProd(binder,sort,sort))(identity(rel 0))(rel 0))=None);
+ require "reduced sorts delegate universe comparison" (attempt(request sort(identity sort)sort)=None);
+ let strict={u with TemplateConversion.template_sort_compare=(fun _ _->Some false)}in
+ let sort_request=request sort(identity sort)sort in
+ require "original custom universe comparison can reject equal reduced sorts"
+  (observe(TemplateConversionTwoContexts.template_split_run [] strict sort_request)=Some false);
+ require "hybrid preserves rejecting universe comparison after reduction"
+  (observe(Evaluator.run [] strict(fun _->Partial.p_ret None)(fun _->false)(nat 32)
+    (fun _->false)sort_request)=Some false);
+ let constructor={Ast.Env.cstr_name=name 90;cstr_args=[];cstr_indices=[];
+  cstr_type=sort;cstr_arity=nat 0}in
+ let record={Ast.Env.ind_name=name 91;ind_indices=[];ind_sort=Universes.Sort.type1;
+  ind_type=sort;ind_kelim=Universes.IntoAny;ind_ctors=[constructor];ind_projs=[];
+  ind_relevance=BasicAst.Relevant}in
+ let record_body={Ast.Env.ind_finite=BasicAst.Finite;ind_npars=nat 0;ind_npars_rec=nat 0;
+  ind_params=[];ind_bodies=[record];ind_universes=Universes.Monomorphic_ctx;ind_variance=None}in
+ require "eta record fixture recognized" (TemplateConversion.template_eta_record record);
+ require "eta record assigned type delegates reference comparison"
+  (Conversion.attempt [ind.inductive_mind,Ast.Env.InductiveDecl record_body](fun _->false)(nat 32)
+    (request(Rocq_tInd(ind,[]))(identity(rel 0))(rel 0))=None);
+ require "stopped conversion delegates" (attempt ~stop:(fun _->true)(request sort(identity(rel 0))(rel 0))=None);
+ require "zero reduction budget delegates" (attempt ~budget:0(request sort(identity(rel 0))(rel 0))=None);
+ let proposal_calls=ref 0 in
+ let q=request sort(identity(rel 0))(rel 0)in
+ let proposal _=incr proposal_calls;Partial.p_ret(Some(Obj.repr(Some true)))in
+ require "original selected proposal runs before closure conversion"
+  (observe(Evaluator.run [] u proposal(fun _->true)(nat 32)
+    (fun _->failwith "conversion ran before selected proposal")q)=Some true && !proposal_calls>0);
+ require "declined selected proposal reaches closure fallback"
+  (observe(Evaluator.run [] u(fun _->Partial.p_ret None)(fun _->true)(nat 32)(fun _->false)q)=Some true);
+ Stdlib.List.iter(fun(budget,stop)->
+  require "conversion decline resumes complete reference execution"
+   (observe(Evaluator.run [] u(fun _->Partial.p_ret None)(fun _->false)(nat budget)stop q)=Some true))
+  [0,(fun _->false);32,(fun _->true)];
+ Printf.printf "PASS positive closure conversion (%d reference certificates, eta/universe/budget/stop guards and proposal priority)\n%!" !count

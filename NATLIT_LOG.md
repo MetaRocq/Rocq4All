@@ -3148,3 +3148,62 @@ and `TemplateProductionComparisonTests.v:22` (an older conversion execution
 proof). Those sources are outside this change. The optional external Lean-reader
 check was skipped because its executable was absent; set `R4A_LEAN4EXPORT` to
 enable it. These limitations are not counted as passing checks.
+
+
+## Positive conversion between suspended closures
+
+The next closure stage adds an exact structural equality certificate over
+suspended WHNF syntax. Bounded views follow redirects and canonicalize only
+`mkApps` wrappers; raw empty and nested application spines remain exact.
+Matching heads produce a single global work list of child pairs. Unsupported
+case/fix/cofix/evar/array boundaries decline instead of traversing their bodies.
+Atomic metadata uses the existing certified syntax equality. A positive result
+proves equality of complete readback without constructing that readback at run
+time; failure is only an optimization decline.
+
+A closure-returning WHNF pass preserves captures and constructor fields through
+beta/zeta/projection/constant/local reduction. Constructor results use canonical
+application closures, including the empty malformed-spine corner case. Its
+successful results have the original WHNF graph. The conversion attempt first
+retains the reference surface shortcut, then requires ordinary nonproduct,
+nonrecord assigned types and structurally equal reduced nonsort/nonproduct
+values. This restriction preserves the reference comparator's universe and
+eta rules. A successful attempt has the original typed comparison graph.
+
+The recursive hybrid evaluator tries this path only after existing selected
+arithmetic proposals decline, or when no arithmetic proposal is selected.
+Soundness and finite-reference-execution completeness still cover all completed
+answers, including failures. `--cclosure` remains opt-in; the default driver,
+reference actions and arithmetic proposal selection are unchanged. This is a
+positive conversion stage, not yet general closure conversion or native
+case/fix/cofix reduction. The original CSLib performance target remains a
+separate measurement.
+
+Validation compiled the production/model/setmodel proofs, extracted native
+checker, eleven comparison VM examples, and a 27-target assumption audit. Every
+audited assumption has the same name and full type as a reference-runner
+primitive; no assumptions were added. Native tests passed 454 positive exact-
+syntax certificates and six conversion certificates beyond the old surface
+shortcut, including malformed spines, exponential shared DAGs, captured binders,
+proposal priority, eta/universe exclusions, and budget/stop fallback. The complete
+pipeline passed, including 119 default/closure outcomes with identical checked
+bytes and accepted raw replay, and 182 incremental-verdict cases. Direct-
+environment smoke compiled 471 extracted OCaml files and passed all controls.
+All 1,480 source files remained unchanged during frozen validation; only this
+record was appended afterward. The audit log SHA256 is
+`64453b0afb5b03d48ab3bae68c383e34ed9fc9f3d14b8c7483319458d0fe6306`.
+
+The genuine 1,000-declaration prefix had identical checked-output SHA256
+`22e8a7de56f60164390a5367f3fcb3b023287b0ec31d12b4c9e9cac6770e88c1`
+in all six runs. Enabled before/after ABBA times were 10.638/10.817/10.844/10.665
+seconds; the surrounding default runs took 10.367 and 10.454 seconds. Thus this
+stage does not establish a speedup. The original `OfSemiring.mul_helper` still
+exceeded 180 seconds of actual target checking with closure execution enabled.
+That isolated run structurally viewed 1,074 original predecessors without
+replaying their proofs; it does not establish full CSLib acceptance.
+
+Repository-wide artifact coverage still reports the same six older test sources
+without successful source-matching builds, including the previously documented
+unchanged delta-height and production-comparison proof failures. The optional
+external Lean-reader check remains skipped because its executable is absent.
+These limitations are not counted as passing checks.
