@@ -1,3 +1,57 @@
+**RESUME HERE (run 101, 2026-11-21).** D100-1 and D100-2 (a) are built as three new files. No existing .v file was edited, there is no new hypothesis, the gate is unchanged and PA10 is identical. In the real env, at L, neither n5 nor n6 makes any entry pass: copy_capb still fails 51 of 78 entries. So the LetIn-aware inference makes none of the remaining args pass.
+
+### 1. Built
+- `theories/NestedMvpInferZ.v` (4.4 s): `mvp_infer_cvz` / `mvp_check_cviz`, a twin of `mvp_infer_cv` with a new tLetIn case:
+  - the binder relevance must match `relevance_of_sort s`;
+  - `B` must infer exactly `tSort s`, and `b` is checked against `B` via `mvp_cmp_cv`;
+  - `A` must infer `tSort sA` in `Γ ,, vdef na s b B`, and `t` is checked against `A` there;
+  - the result is `A{0 := b}`.
+  - Lemmas: `mvp_infer_cvz_of` and `mvp_check_cviz_of` (old success implies new success, same result), `mvp_inst_loopz_sound`, `mvp_infer_cvz_sound`, `mvp_check_cviz_sound` (soundness under the same Section Sound context as NestedMvpConv).
+  - tCase/tProj/tFix are still refused (inferring them is not cheap). NestedMvpConv.v is untouched.
+- `theories/NestedMvpArgSOpenZ.v` (5.4 s): arm `mvp_sopenz_arg_mb`, the sopen arm on the let-aware inference.
+  - n6 layer: `mvp_arg_capb_n6 = n5 || sopenz`, `mvp_args_capb_n6`.
+  - Old-implies-new: `mvp_sopenz_arg_mb_of`, `mvp_args_capb_n6_of_n5`.
+  - Soundness: `copy_subslet_tgt_n6`.
+  - Restrictions, all decidable: copy-body refs refused, param type closed, no tCase/tProj/tFix.
+- `theories/NestedMvpBornN5.v` (4.35 s): a generic acceptance layer, parameterised by the args check `acb`.
+  - Definitions: `mvp_container_capb_atl_g` (with `_inv`), `mvp_container_capb_g_l` (with `_ue`), `mvp_copy_capb_g_l` (with `_entry`), `mvp_born_okb_gu`.
+  - Monotonicity in `acb`: `_g_of`, `mvp_born_okb_gu_of`.
+  - The n3 versions are recovered by reflexivity: `mvp_born_okb_n3u_g`, `mvp_copy_capb_n3_l_g`.
+  - Instances: `mvp_container_capb_atl_n5/n6`, `mvp_copy_capb_n5_l/n6_l`, `mvp_born_okb_n5u/n6u`.
+  - Old-implies-new: `mvp_born_okb_n5u_of` (from n3u), `mvp_born_okb_n6u_of_n5`, `mvp_copy_capb_n5_l_of`, `mvp_copy_capb_n6_l_of_n5`.
+  - Soundness: `copy_subslet_tgt_atl_n5/n6`. Given atl_n5/n6 on an entry, they give the subslet in Σt via `copy_subslet_tgt_n5/n6`, under the SoundN5 context.
+  - Print Assumptions shows only the primitive axioms.
+- No soundness theorem consumes atl/born_okb n3+ yet (this was already true for n3u).
+- Commit 75f1679d1.
+
+### 2. Real env (prop_checker_flags, probe r101/q/P6.v, 1531 s, 2.8 GB)
+- copy_capb at L: n5 51/78 failures, n6 51/78. The library `mvp_container_capb_atl_n6` is false on all 51, matching the probe's replica.
+- The failing list is identical to run 100's:
+  - args:
+    - lambda: 10, 13, 16, 20, 21, 26, 29, 39, 49, 50, 62–67;
+    - tUpA: 22, 54;
+    - tApp: 27, 28, 30;
+    - tInd: 24, 25, 56;
+    - tUp: 6, 7, 17, 19, 32, 33, 41, 42, 43, 46–48, 51, 52, 68–77;
+  - beta: 14;
+  - lead_yb: 15, 18.
+- Only 1 of the 2 allowed probes was used. I did not spend the second one diagnosing which sopenz conjunct fails, because a full probe costs about 25 min.
+
+### 3. Verified vs inferred
+- Verified:
+  - the 3 files compile with no admit/Axiom/Parameter;
+  - old-implies-new and soundness are proved;
+  - PA10 is byte-identical to r30;
+  - n5 = n6 = 51 failures on the real env.
+- Inferred, not probed:
+  - The LetIn arms (49/50 and the other lambda args) are blocked by something other than LetIn inference. The likely causes are a copy-body ref in the arg, an open param type (`closedn 0 T`), or a level outside L.
+  - Option (b) (copy bodies in the source env) remains refused by the coordinator.
+
+### 4. Decisions needed
+- D101-1: should a run spend 1 probe on a per-conjunct sopenz diagnosis (closedn / levels_all / infer / check) for the lambda entries, before building more arms? Recommended.
+- D101-2: should the soundness theorem consume `mvp_born_okb_n6u` (wiring atl_n6 into the copy block of the model)? This depends on D99-1/D99-2 for the tUp entries.
+- Still pending: D99-1, D99-2, D96-1, refuse 72–77, D98-3.
+
 **RESUME HERE (run 100, 2026-11-21).** One new file, `theories/NestedMvpArgSOpen.v` (registered after `ModelNestedBornUp.v` in `_RocqProject.in`; `rocq c` alone about 11.8 s). No existing .v was edited, so there is no timing deviation. Live gate, NestedMvpCompile.v, ModelRecursive.v and the positivity criterion are untouched. No Admitted/admit/Axiom/Parameter: Print Assumptions of `copy_subslet_tgt_n5` shows only the primitive Int63/Float/String axioms. PA10.out is byte-identical (`cmp`) to r30. Probes (3 allowed, 2 used): S/r100/q/P1 (skeletons, 1410 s) and P3 (re-measure, 1452 s).
 
 ### 1. Built
