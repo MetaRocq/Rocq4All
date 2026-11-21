@@ -1,3 +1,42 @@
+**RESUME HERE (run 102, 2026-11-21).** Diagnosis only (D101-1). Nothing was built: the classes found either need a decision (option (b), the level set, or a sort/inference question) or cannot be pinned down from the probe output. No .v file was added or edited, the gate is unchanged and PA10 is identical (cmp against r30). Probe scripts are in scratchpad r102/q (P1 = hdr.v + body.v + tail.v; output P1.res2; notes.txt).
+
+### 1. Diagnosis (probe r102/q/P1, prop_checker_flags, 1421 s, 2.9 GB)
+For each failing non-tUp argument entry of copy_capb_n6 at L, the probe reports which sopenz sub-check fails first.
+- `#|md2 bodies| = 1`, so every body index ≥ 1 is a copy body.
+- On every diagnosed argument, the param type `T` is closed and `mvp_infer_cvz [] T = Some (tSort _)`. So "param type not closed" and "inference of T None" never occur.
+
+ffail codes (the first failing check in `mvp_infer_cvz` on the argument):
+- 615: tApp argument comparison.
+- 623: tApp function comparison.
+- 403: tLambda body comparison.
+- 137: tUpA, where the inferred type of f is not T.
+- 102: tUp, where the inner type is not `tSort s`.
+- 81: tInd body index out of range.
+
+| class | entries (arg) | first failing check |
+|---|---|---|
+| C1 copy-body ref (option (b)) | 13, 24, 25 (a0, a1), 56 | copyrefs nonempty (typing at body 5/27/28/29/60); code 81 |
+| C2 level outside L | 26 a3, 29 a2, 39 a2, 56 a1 | `mvp_levels_all L` false. Offenders: Box/eq nodes at sType levels PCUICCumulativitySpec.639 / .743 |
+| C3 delta under lift, visible | 10 a2 (403), 21 a2 (final check), 49 a2 (615), 62 a1, 63 a1 (615) | `Co context` vs `I list[context_decl [U t; U term]]`; `U (Co context)` vs `list [U context_decl]`; `judgment_[U (t_ [U X]); U term]` vs `judgment_[U (Co t); U term]` |
+| C4 same skeleton (the difference is in sorts/universes or deeper than printed) | 16 a0, 20 a1, 21 a1, 27 a1, 28 a1, 50 a2 (615 on `lift_typing0 ((fun ..) R R)`); 30 a1 (615 on_obligation); 20 a2 (final check); 22 a0 (137); 54 a0 (623, beta redex) | comparison false |
+| C5 tUp chain | 64, 65, 66, 67 a1 | 102: in `U (U (typing ..))` the inner lift's target sort is not syntactically the outer lift's source sort |
+
+### 2. Why nothing was built
+- C1 is option (b), copy bodies in the source env. Pending a decision.
+- C2 needs either extending L to the elaborated sType levels or a model hypothesis about those levels. Pending a decision.
+- C3: the existing trace generator `mvp_cong_gen` (NestedMvpConv.v, through `mvp_cv_ext` in `mvp_cv_d2`) already does lexicographic δ plus tInd/tApp congruence. Its trace language has no tUp or tProd step.
+  - The mismatches pair a bare `term`/`t` with `U term`/`U t`. Closing them needs `conv_up_refl` (equal sorts only) or `conv_up_Ind` (movable variance), not plain congruence.
+  - Whether a tUp-congruence step (conv_Up) would flip any entry cannot be decided from the skeletons, so I did not build it blind.
+  - Candidate if wanted: new file, extended step type with `cs_up` / `cs_prod`, soundness by conv_Up / conv_Prod / conv_Trans / conv_Sym and mvp_dbn_sound. All are existing lemmas.
+- C4: the difference is invisible at skeleton level. A deeper print (sorts, universe instances) is needed before any arm.
+- C5: an inference arm accepting `TA = tSort s0` against `s1` would need `eq_sort s0 s1` (type_Conv on sorts). Whether these are eq_sort or genuinely strict is not visible.
+
+### 3. Decisions needed
+- D102-1: option (b) for C1, or keep refusing.
+- D102-2: for C2, extend L with the elaborated sType levels, or refuse.
+- D102-3: authorise a deeper diagnosis probe printing the sorts and universes for C3/C4/C5. This is a prerequisite for any C3/C4/C5 arm.
+- Still open: D101-2 (wire born_okb_n6u into the soundness theorem), D99-1, D99-2, D96-1, refuse 72–77, D98-3.
+
 **RESUME HERE (run 101, 2026-11-21).** D100-1 and D100-2 (a) are built as three new files. No existing .v file was edited, there is no new hypothesis, the gate is unchanged and PA10 is identical. In the real env, at L, neither n5 nor n6 makes any entry pass: copy_capb still fails 51 of 78 entries. So the LetIn-aware inference makes none of the remaining args pass.
 
 ### 1. Built
