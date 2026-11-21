@@ -124,6 +124,15 @@ the candidate with the completed comparator before returning the computed
 Boolean. Irrelevant proofs and open definitions are not expanded. Candidate
 construction itself carries no authority to accept a conversion.
 
+Boolean certificates can likewise resolve transitive closed local data before
+checking a closed candidate with a frozen preceding arithmetic backend. Both
+original and candidate are independently typed; their conversion is checked by
+the completed comparator, and either Boolean result needs a positive frozen
+comparison. The resulting proposal replays the original head execution under
+the existing assumptions. Read-only integer-magnitude and monomial-degree
+hints also feed the checked scalar fallback only after existing worker parsers
+decline. Actual numeral, carrier and function validation remains authoritative.
+
 During local head execution, exposed constructor projections suppress broad
 literal-demand dispatch, so an incidental natural literal in an unrelated
 record field does not force independent eager execution. Dedicated character,
