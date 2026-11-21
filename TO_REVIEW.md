@@ -28167,3 +28167,92 @@ note 98 (lazy positivity twin for the arity lift `tUpA`). (2) Make the
 Template side not unfold there.
 
 Option 1 is ruled.
+
+Step 0 (2026-11-21), before any edit. The rule option 1 asks for, in
+`pcuic/theories/PCUICPositivityReduction.v` (old text: `positivity_step`
+has no `tUpI` constructor). Proposed new constructors, the twins of
+`dn_upI_construct`, `dn_upI_upI` and `dn_step_upI`:
+
+    | pos_upI_construct i u u' args k u0 cargs mdecl idecl cdecl cv :
+        declared_constructor Σ (i, k) mdecl idecl cdecl ->
+        ind_cov i mdecl idecl = Some cv ->
+        mdecl.(ind_npars) <= #|cargs| -> mdecl.(ind_npars) <= #|args| ->
+        positivity_step Γ (tUpI i u u' args (tConstruct i k u0 cargs))
+          (tConstruct i k u'
+             (ind_up_pars mdecl idecl u u' (firstn mdecl.(ind_npars) args) ++
+              ctor_up_fields i mdecl cdecl u u' (firstn mdecl.(ind_npars) args)
+                (skipn mdecl.(ind_npars) cargs)))
+    | pos_upI_upI ... (twin of dn_upI_upI, target upI_upI_target)
+    | pos_step_upI ... : upI_stuck_body t = true -> positivity_step Γ t t' ->
+        positivity_step Γ (tUpI i u u' args t) (tUpI i u u' args t')
+
+together with `pos_fix_arg`, `pos_step_case` and `pos_step_proj` reaching
+the coercion (they already step the argument or scrutinee). The push must
+be exactly the `dn_upI_construct` reduct: `positivity_step_computational`
+(PCUICNestedPositivitySpec) states that a typed positivity step is a
+`D.whred1` step, and a step keeping the constructor's own parameters or
+instance is no `D.whred1` step. So the new rule is not silent:
+`trans` (PCUICToTemplate) keeps `tConstruct i k u0` and all of `cargs`,
+parameters included, and erases `tUpI` together with its `args`; the
+translation of the reduct carries the instance `u'` and the coercion's
+parameters `args`, which typing makes only convertible to the
+constructor's (201.53). Template takes no step there (it never sees the
+coercion), so `direct_positivity_step_trans` cannot hold for this step,
+in either of its two forms. STOP: see 201.60. Nothing edited, nothing
+built.
+
+#### 201.60 Option 1 makes the Template positivity check incomplete (open)
+
+The step of 201.59 makes the root `check_template_kernel_environment_complete`
+false, with no change to its statement. Counterexample (Bk is the block
+being declared, Opt a covariant cumulative inductive):
+
+    Opt@{i} (X : Type@{i}) : Type@{i} := none | some (x : X)
+    Fx := fix F (x : Opt nat) {struct x} : Type :=
+            match x with none => nat | some _ => P x end
+    Bk (P : Opt nat -> Type) : Type :=
+      c : Fx (tUpI Opt u u' [nat] (some@{u} ((fun _ => nat) (Bk P)) 0)) -> Bk P
+
+The coerced constructor is typed at `Opt@{u} nat` by conversion
+(`type_UpI` asks `t : tInd i u args` up to cumulativity), so the
+declaration is well typed.
+
+- PCUIC with option 1. `no_ind_occ` reads the `tUpI` arguments as
+  annotations but counts the constructor's arguments, so the argument
+  type mentions Bk and must reduce: push (`pos_fix_arg` +
+  `pos_upI_construct`) to `Fx (some@{u'} (tUp .. nat) (..0..))`, unfold,
+  beta, iota to `P (some@{u'} (tUp .. nat) (..0..))`, which has no Bk:
+  `pos_arg_closed`. Accepted, so the environment is well formed.
+- Template. `trans` gives `Fx (some@{u} ((fun _ => nat) (Bk P)) 0)`;
+  `direct_positivity_reduct` unfolds, betas and does iota down to
+  `P (some@{u} ((fun _ => nat) (Bk P)) 0)`. Bk occurs, the head is a
+  variable (no `direct_positive_occurrence`) and there is no reduct
+  (head reduction only): `direct_positivity_body` answers false.
+  Rejected.
+
+The mirror term (coercion parameters mentioning Bk, constructor
+parameters not, e.g. `tUpI Opt u u' [(fun _ => nat) (Bk P)] (some@{u} nat 0)`)
+is accepted by Template and rejected by PCUIC; it breaks the internal
+soundness direction (`direct_positivity_reduct_sound` and the progress
+lemmas), though the existential root `check_template_kernel_environment_sound`
+may survive by choosing a coercion-free preimage.
+
+No Template side fix exists: the translation erases the coercion's
+parameters, so Template cannot reproduce the push. Ways out, each
+outside the ruling, so each needs a decision:
+
+(a) Criterion change: `no_ind_occ` (and `template_no_ind_occ`) read a
+    constructor's parameters as annotations, as `no_ind_occ` already does
+    for `tUpI` arguments. This accepts declarations Lean and Rocq reject
+    (`c : P (@none (Bk P -> False)) -> Bk P`), and
+    `direct_positivity_step_trans` must become a relation "equal up to
+    constructor parameters and instances" preserved by both reductions.
+(b) Root hypothesis: completeness only for environments whose positivity
+    derivations never push a coercion (a new hypothesis other than
+    UpInjectivity).
+(c) Option 2 of 201.59 (no unfolding on the Template side) does not help
+    either: Template cannot tell a coerced constructor from a plain one.
+(d) Leave positivity without a `tUpI` step (current state) and accept
+    that `direct_positive_fix_progress` and the match and projection
+    cases of `direct_positive_progress` are false for coerced
+    constructors, which is the same soundness-direction gap as above.
