@@ -117,6 +117,13 @@ the candidate with the completed comparator before returning the computed
 Boolean. Irrelevant proofs and open definitions are not expanded. Candidate
 construction itself carries no authority to accept a conversion.
 
+During local head execution, exposed constructor projections suppress broad
+literal-demand dispatch, so an incidental natural literal in an unrelated
+record field does not force independent eager execution. Dedicated character,
+string and arithmetic recognizers retain their original routing, as does the
+byte-sized projection exception. Arithmetic validators and ordinary reduction
+remain in charge.
+
 ## Layout
 
 | Directory | Content |
