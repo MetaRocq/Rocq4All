@@ -2965,3 +2965,67 @@ unbounded universes 13/65/128 with genuine 13/14 mutual telescopes, and 182
 verdict-only protocol/output/progress/raw-replay cases. Final logs and hashes
 are archived with the normal benchmark, named-assumption audit and similar-case
 comparison in the evidence directory.
+
+
+## Reduce exposed projections before native head execution (2026-11-21)
+
+The original full CSLib replay reached `Complex.exp_zero@0`, then exceeded its
+600-second declaration budget at checked prefix 60,359. Captured local request
+3,281 is a Subtype field projection over constructor-encoded rational
+Cauchy-sequence data containing `Nat.factorial 0`. The compact-demand bit alone
+selected eager independent backend execution for this non-arithmetic request.
+The term is closed, so a closedness guard did not help. An extra argument
+oracle, abbreviation/priority changes and getter-deferral controls also timed
+out; there was only one cheap context validation.
+
+The worker driver now suppresses only broad compact-demand dispatch for local
+WHNF requests satisfying its existing exposed-projection comparison exclusion.
+Ordinary reduction exposes the field first unless a dedicated character,
+Boolean, string or arithmetic/worker recognizer independently selects it.
+Byte-sized projection bounds retain their existing exception and all proposal
+validators remain. A first blanket guard caused a wrong-Unicode rejection
+timeout; narrowing the rule to the compact bit restores all 29 primitive-string
+controls. New certificates preserve dedicated character and string routing.
+Backend soundness, totality and completed-source refinement compile under the
+same assumptions. There are no new axioms, admissions, conversion rules, fuel,
+proof reductions or typing/conversion-result caches.
+
+New scheduling certificates cover an incidental literal in a constructor
+record, arbitrary-context retained head execution, comparison fallback,
+byte-sized projection acceleration, arithmetic with projection operands, and
+blocked sources. A genuine `ProjectionArithmetic` fixture covers ignored large
+literals, an opaque proof field, byte arithmetic, requested raw replay and
+rejection of a changed relevant result in whole and incremental modes.
+
+The identical-executable diagnostic control with only compact-demand dispatch
+omitted checked the original Complex proof body in 0.648551 seconds; its normal
+selector exceeded a 90-second total bound. The narrower exposed-projection
+prototype checked that body in 0.707946 seconds, the original coefficient helper
+in 1.075159 seconds and the Kronecker helper in 12.350001 seconds. These are
+original-body checks with imported canonical dependency views, not dependency
+proof replay. They retain all original bodies and use no compatibility option.
+Native diagnostic limits remain 4 GiB address space, 3 GiB RSS safety stop and
+an 8 GiB host-memory reserve, with bounded CPU/wall time and no core dumps.
+Evidence: `/home/rocq4lean/cslib-complex-exp-zero-20261121`.
+
+The final normal production library checks the original Complex body in
+0.762390 seconds, the coefficient helper in 1.454617 seconds and the Kronecker
+helper in 12.511075 seconds. No diagnostic adapters are linked. These timings
+retain original bodies and imported canonical dependency views; they do not
+claim dependency-proof replay or full CSLib acceptance.
+
+The complete final pipeline all-plus-test target exits zero with main failures
+0. It passes the new whole/incremental exposed-projection fixture and all 29
+primitive-string bridge checks, including wrong-Unicode rejection; existing
+local-data, scalar, division/bitwise/GCD, forged-function and open-worker
+controls also pass. Post-suite checks pass 429 exact streaming comparisons,
+71 incremental Lean and 119 incremental Rocq cases with raw replay, universe
+counts 13/65/128 and the genuine 13-family/14-recursor mutual telescope, plus
+182 verdict-only cases with matching diagnostics/progress/output/replay.
+All required backend/source proofs and execution fixtures compile. The final
+code suppresses only incidental compact demand, preserving dedicated selectors.
+
+An unchanged original full-CSLib replay is restarted after publication, with
+no skipped proofs or compatibility assumptions, a 600-second per-declaration
+deadline, 12 GiB address-space cap and independent 10 GiB RSS watchdog. Its
+results are separate from the isolated original-body timings above.
