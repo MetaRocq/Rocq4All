@@ -28148,3 +28148,22 @@ side that does not unfold there. The coercion cases of
 `typed_sort_root` and `typed_root_core` are proved in the saved patch
 /tmp/claude-1004/r137/directpos-wip.patch (not committed, since the
 file does not compile past this point).
+
+#### 201.59 A positivity step through a coercion of a constructor (RULED 2026-11-21: option 1)
+
+Ruling (user, 2026-11-21): "go with option 1"
+
+Finding (recorded at the end of 201.58). In `direct_positive_fix_progress`
+(TemplateDirectPositivity), a fixpoint whose recursive argument is
+`tUpI ... (tConstruct ...)` unfolds in Template, because the translation
+erases the coercion, but takes no PCUIC `positivity_step`: `pos_fix`
+needs `isConstruct_app`, which is false on a coercion, and
+`PCUICPositivityReduction` has no `tUpI` step. The same holds for the
+match and projection cases of `direct_positive_progress`.
+
+Options. (1) Add a positivity reduction step that pushes a coercion into
+a constructor, the twin of `dn_upI_construct`, following the pattern of
+note 98 (lazy positivity twin for the arity lift `tUpA`). (2) Make the
+Template side not unfold there.
+
+Option 1 is ruled.
