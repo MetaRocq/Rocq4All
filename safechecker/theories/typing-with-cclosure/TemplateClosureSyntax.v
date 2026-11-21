@@ -14,7 +14,9 @@ Inductive closure : Type :=
 | raw (t : term)
 | shifted (amount cutoff : nat) (value : closure)
 | suspended (values : list closure) (cutoff : nat) (value : closure)
-| applied (function : closure) (arguments : list closure).
+| applied (function : closure) (arguments : list closure)
+| raw_applied (function : closure) (arguments : list closure)
+| projected (projection : projection) (value : closure).
 
 Fixpoint readback (c : closure) : term :=
  match c with
@@ -22,6 +24,8 @@ Fixpoint readback (c : closure) : term :=
  | shifted n k c => Ast.lift n k (readback c)
  | suspended values k c => Ast.subst (map readback values) k (readback c)
  | applied fn args => Ast.mkApps (readback fn) (map readback args)
+ | raw_applied fn args => tApp (readback fn) (map readback args)
+ | projected p value => tProj p (readback value)
  end.
 
 (** Keep raw application syntax separate from [mkApps]: their behavior differs
@@ -164,6 +168,8 @@ Fixpoint expose c : head :=
  | shifted n k c => shift_head n k (expose c)
  | suspended values k c => subst_head values k (expose c)
  | applied fn args => happ true fn args
+ | raw_applied fn args => happ false fn args
+ | projected p value => hproj p value
  end.
 
 Theorem expose_exact c : head_readback (expose c) = readback c.
@@ -172,6 +178,8 @@ Proof.
  - apply raw_head_exact.
  - now rewrite shift_head_exact IHc.
  - now rewrite subst_head_exact IHc.
+ - reflexivity.
+ - reflexivity.
  - reflexivity.
 Qed.
 

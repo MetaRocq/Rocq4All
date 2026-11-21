@@ -1,6 +1,7 @@
 -R theories/almost-untyped-template-checker MetaRocq.UntypedSafeChecker
 -R theories/pcuic-typechecker MetaRocq.SafeChecker
 -R theories/template-cumulativity-checker MetaRocq.SafeChecker
+-R theories/typing-with-cclosure MetaRocq.SafeChecker
 -R theories/template-typechecker MetaRocq.SafeChecker
 -R theories/nested-checker MetaRocq.SafeChecker
 -R theories/environment-checker MetaRocq.SafeChecker
@@ -105,9 +106,6 @@ theories/template-cumulativity-checker/TemplateConversionSplitTypes.v
 theories/template-cumulativity-checker/TemplateConversionSplitValues.v
 theories/template-cumulativity-checker/TemplateConversionTestFixtures.v
 theories/template-cumulativity-checker/TemplateConversionTwoContexts.v
-theories/template-cumulativity-checker/TemplateClosureSyntax.v
-theories/template-cumulativity-checker/TemplateClosureMachine.v
-theories/template-cumulativity-checker/TemplateClosureTests.v
 theories/template-cumulativity-checker/TemplateCertifiedConversionProbe.v
 theories/template-cumulativity-checker/TemplateCertifiedStrategy.v
 theories/template-cumulativity-checker/TemplateNatLiteralPerformanceTests.v
@@ -430,3 +428,11 @@ theories/template-cumulativity-checker/TemplateConversionRequestGuard.v
 theories/almost-untyped-template-checker/UntypedOpaqueConversion.v
 theories/almost-untyped-template-checker/UntypedOpaqueCorrectness.v
 theories/almost-untyped-template-checker/UntypedOpaqueTests.v
+
+# Experimental closure syntax and reference refinement
+theories/typing-with-cclosure/TemplateClosureSyntax.v
+theories/typing-with-cclosure/TemplateClosureMachine.v
+theories/typing-with-cclosure/TemplateClosureTests.v
+theories/typing-with-cclosure/TemplateClosureStack.v
+theories/typing-with-cclosure/TemplateClosureProjection.v
+theories/typing-with-cclosure/TemplateClosureStackTests.v

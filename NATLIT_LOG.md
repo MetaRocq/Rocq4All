@@ -3056,3 +3056,30 @@ carrier types. The fixed-point graph adapter is closed. No additional typing,
 normalization or oracle premise was introduced. Only the project registration,
 new independent theories and documentation changed; production dispatch and
 native representation remain unchanged.
+
+### Separate closure syntax, elimination frames and lazy fields (2026-11-21)
+
+Moved the independent closure theories into `typing-with-cclosure/`, retaining
+their logical SafeChecker namespace. Added distinct raw-application and
+projection closure nodes, pending argument/projection frames, stack packing and
+read-back. Administrative spine traversal preserves the complete term exactly,
+including raw empty/noncanonical application spines; it is an unbounded partial
+fixed point with finite-execution read-back and reference-replay proofs.
+
+A separate field selector keeps values suspended and selects the constructor
+argument at parameters-plus-field offset without quoting siblings. Matching
+inductives, available fields and original constructor head evaluation are
+proved against the full reference split graph. Failure to select delegates to
+the unchanged reducer, including cofix and typed singleton handling. This does
+not yet connect all stack frames into a production WHNF/conversion engine;
+full stack-local execution, readiness and closure comparison remain open.
+
+Normal project builds of all six closure theories passed, including 35 kernel
+regression examples. Extracted stack/exposure/projection checks passed 57,262
+exact comparisons, plus a lazy-selection case whose discarded closure has
+exponentially large read-back. Normal kernel assumption printing gives the
+same 33 primitive names/full types for both new evaluator-replay theorems and
+the reference evaluator; the three pure exposure/stack theorems use only the
+existing primitive carrier types. No readiness, normalization or typing oracle
+was assumed. Production checker dispatch, runtime encoding and calculus are
+unchanged; no whole-checker benchmark is claimed for this formal milestone.

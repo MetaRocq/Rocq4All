@@ -301,7 +301,7 @@ progress, JSON/Markdown reports and optional raw replay. It supports named proof
 closures, source prefixes and full CSLib runs. The older arena integration is
 retained separately.
 
-The experimental `TemplateClosureSyntax` / `TemplateClosureMachine` theories
+The experimental theories under `safechecker/theories/typing-with-cclosure/`
 start a certified closure reducer. Suspensions carry pending lifts and
 substitutions; exposing a lambda or application does not substitute through its
 whole body. Read-back is proved exactly equal to the existing raw syntax
@@ -309,5 +309,14 @@ operations, including malformed application spines. Completed beta/let/cast
 machine executions replay in the full reference split evaluator with the same
 result, including failure. Other heads currently delegate to that evaluator.
 The production backend does not use this machine. Completeness/definedness,
-elimination-stack reduction and closure-to-closure comparison remain required
+full stack-local evaluation and closure-to-closure comparison remain required
 before production integration; no new performance claim is made for this stage.
+
+`TemplateClosureStack` has separate argument/projection frames, exact state
+read-back and an unbounded administrative spine traversal. Raw application
+frames retain empty/nested syntax; flattening frames retain `mkApps` semantics.
+`TemplateClosureProjection` selects a matching constructor field as a closure,
+skipping both parameters and unselected siblings. Its completed executions
+replay in the original full evaluator; mismatches, missing fields and other
+heads delegate unchanged. These are experimental components, not a production
+backend switch or a claimed performance result.
