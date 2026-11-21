@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateClosureSyntax TemplateClosureStack TemplateClosureProjection TemplateClosureKernel TemplateClosureShortcut TemplateClosureEvaluator.
 (* Distributed under the terms of the MIT license. *)
 (** * Test inputs of the extracted pipeline
 
@@ -538,6 +539,9 @@ Set Extraction Output Directory "extracted".
 Separate Extraction streamed_main incremental_main incremental_verdict TemplateNestedExportPipeline.run_unified_main executable_template_guard
   ImportUnified.reprint ImportUnified.detect_dialect
   bisect explain back_of plain_report lean_report export_tests
-  TemplateSyntaxSummary.syntax_summary TemplateSyntaxSummary.summary_check.
+  TemplateSyntaxSummary.syntax_summary TemplateSyntaxSummary.summary_check
+ TemplateClosure.head_readback TemplateClosureStack.state_readback
+ TemplateClosureStack.plug TemplateClosureStack.unload TemplateClosureProjection.select
+ TemplateClosureKernel.evaluate TemplateClosureShortcut.run_state TemplateClosureEvaluator.run_state.
 
 From MetaRocq.SafeChecker Require Import TemplateNatLocalBooleanHeadTests.

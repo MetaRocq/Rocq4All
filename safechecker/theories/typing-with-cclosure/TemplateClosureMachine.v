@@ -77,14 +77,14 @@ Proof.
  unfold advance. pose proof (expose_exact c) as same.
  destruct (expose c) eqn:exposed; cbn in same; try discriminate;
    intros moved execution.
- - injection moved as <-. unfold query in *. rewrite <- same.
+ - injection moved as <-. unfold query in *. cbn [readback] in execution; rewrite ?beta_exact in execution. rewrite <- same.
    apply reference_let. exact execution.
- - injection moved as <-. unfold query in *. rewrite <- same.
+ - injection moved as <-. unfold query in *. cbn [readback] in execution; rewrite ?beta_exact in execution. rewrite <- same.
    apply reference_cast. exact execution.
  - destruct arguments as [|arg rest]; [discriminate|].
    pose proof (expose_exact function) as function_same.
    destruct (expose function); try discriminate.
-   injection moved as <-. unfold query in *. rewrite <- same.
+   injection moved as <-. unfold query in *. cbn [readback] in execution; rewrite ?beta_exact in execution. rewrite <- same.
    rewrite <- function_same. destruct flatten; cbn [Ast.mkApps];
    apply reference_beta; exact execution.
  - injection moved as <-. unfold query in *. now rewrite <- same.

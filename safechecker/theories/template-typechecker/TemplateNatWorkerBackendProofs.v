@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateClosureOptions TemplateClosureEvaluator.
 From MetaRocq.SafeChecker Require Import TemplateNatCharacterBooleanHeadProposal.
 From MetaRocq.SafeChecker Require Import TemplateNatBooleanHeadProposal TemplateNatLocalBooleanHeadProposal.
 (* Distributed under the terms of the MIT license. *)
@@ -285,9 +286,9 @@ Proof.
  unfold arithmetic_all_proposal in defined. rewrite eligible in defined. exact defined.
 Qed.
 Definition arithmetic_worker_certified_backend : template_split_backend declarations (template_universes Σ) :=
- template_shortcut_backend declarations (template_universes Σ)
-  (template_completed_backend declarations (template_universes Σ))
+ TemplateClosureEvaluator.backend_mode declarations (template_universes Σ)
   (arithmetic_all_proposal declarations (template_universes Σ) valid_sort valid_instance)
-   (arithmetic_all_selected declarations) (arithmetic_all_terms_selected declarations)
-   arithmetic_all_proposal_sound arithmetic_all_proposal_total.
+  (arithmetic_all_selected declarations) 32 (arithmetic_closure_stop declarations)
+  arithmetic_all_proposal_sound arithmetic_all_proposal_total
+  (closure_execution_enabled tt) (arithmetic_all_terms_selected declarations).
 End Refinement.

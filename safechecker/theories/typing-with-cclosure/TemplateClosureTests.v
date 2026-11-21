@@ -57,12 +57,13 @@ Example let_keeps_unforced_value :
  Some (beta (raw (tApp (tRel 0) [tRel 0])) (raw closure_test_type)).
 Proof. reflexivity. Qed.
 Example two_beta_steps_keep_original_body :
- TemplateClosureMachine.advance
+ match TemplateClosureMachine.advance
    (applied (beta (raw (tRel 9))
-      (raw (tLambda closure_test_name closure_test_type (tRel 1)))) [raw (tRel 8)]) =
- Some (applied (beta (raw (tRel 8))
-      (suspended [raw (tRel 9)] 1 (raw (tRel 1)))) []).
-Proof. reflexivity. Qed.
+      (raw (tLambda closure_test_name closure_test_type (tRel 1)))) [raw (tRel 8)]) with
+ | Some(applied(flat_environment values 0(raw(tRel 1))_)[]) =>
+   values=[tRel 8;tRel 9]
+ | _=>False end.
+Proof. vm_compute;reflexivity. Qed.
 
 Section Executions.
 Variable universes : template_universe_comparison.

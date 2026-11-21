@@ -65,6 +65,7 @@ let usage () =
     \  --back FILE  on ACCEPT, write the back-translation (in INPUT's dialect)\n\
     \  --reprint  print INPUT back in its dialect, without checking\n\
     \  --incremental  kernel-check completed Rocq/Lean declarations while reading\n\
+    \  --cclosure  opt in to the reference-equivalent closure executor\n\
     \  OUTPUT     where the checked environment (rocq4all) is written\n\
     exit codes: 0 ACCEPT, 1 REJECT, 2 DECLINED or PARSE ERROR, 3 usage";
   exit 3
@@ -100,6 +101,7 @@ let parse_args () =
         | "--explain" -> o.explain <- true
         | "--reprint" -> o.reprint <- true
         | "--incremental" -> o.incremental <- true
+        | "--cclosure" -> Closure_runtime.enable ()
         | _ when Stdlib.String.length a > 1 && a.[0] = '-' -> usage ()
         | _ -> o.files <- o.files @ [a])
     Sys.argv;

@@ -430,9 +430,19 @@ theories/almost-untyped-template-checker/UntypedOpaqueCorrectness.v
 theories/almost-untyped-template-checker/UntypedOpaqueTests.v
 
 # Experimental closure syntax and reference refinement
+theories/typing-with-cclosure/TemplateClosureSubstitution.v
 theories/typing-with-cclosure/TemplateClosureSyntax.v
 theories/typing-with-cclosure/TemplateClosureMachine.v
 theories/typing-with-cclosure/TemplateClosureTests.v
 theories/typing-with-cclosure/TemplateClosureStack.v
 theories/typing-with-cclosure/TemplateClosureProjection.v
+theories/typing-with-cclosure/TemplateClosureKernel.v
+theories/typing-with-cclosure/TemplateClosureShortcut.v
+theories/typing-with-cclosure/TemplateClosureBounds.v
+theories/typing-with-cclosure/TemplateClosureEquivalence.v
+theories/typing-with-cclosure/TemplateClosureKernelBounds.v
+theories/typing-with-cclosure/TemplateClosureOptions.v
+theories/typing-with-cclosure/TemplateClosureEvaluator.v
+theories/typing-with-cclosure/TemplateClosureEvaluatorTests.v
+theories/typing-with-cclosure/TemplateClosureKernelTests.v
 theories/typing-with-cclosure/TemplateClosureStackTests.v

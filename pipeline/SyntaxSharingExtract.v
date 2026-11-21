@@ -53,3 +53,8 @@ Extract Constant TemplateSyntaxSharing.syntax_node_apps => "Syntax_sharing.smart
 Extract Constant TemplateSyntaxSharing.syntax_share_instance => "Syntax_sharing.universe_instance".
 
 Extract Constant TemplateSyntaxSharing.syntax_share_supported => "Syntax_sharing.supported".
+
+From MetaRocq.SafeChecker Require TemplateClosureOptions.
+(** This mode chooses only between the two reference-equivalent executors;
+    backend_mode is certified for every Boolean value. *)
+Extract Constant TemplateClosureOptions.closure_execution_enabled => "Closure_runtime.enabled".

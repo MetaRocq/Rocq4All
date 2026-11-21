@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateClosureOptions TemplateClosureEvaluator TemplateClosureKernel TemplateClosureSyntax.
 From MetaRocq.SafeChecker Require Import TemplateNatCharacterBooleanHeadProposal TemplateNatCharacterArithmetic.
 From MetaRocq.SafeChecker Require Import TemplateNatBooleanHeadProposal TemplateNatBooleanEvaluator TemplateNatLocalBooleanHeadProposal.
 (* Distributed under the terms of the MIT license. *)
@@ -258,8 +259,17 @@ Definition arithmetic_all_terms_selected declarations lhs rhs :=
  if arithmetic_projection_before_arithmetic lhs ||
     arithmetic_projection_before_arithmetic rhs then false
  else arithmetic_combined_terms_selected declarations lhs rhs || arithmetic_worker_terms_selected declarations lhs rhs.
+Definition arithmetic_closure_stop declarations c :=
+ match TemplateClosureKernel.scheduler_constant 16 c with
+ |Some key=>match arithmetic_boolean_hint (Ast.tConst key []) with
+  |Some _=>arithmetic_all_selected declarations
+    (split_local(request_whnf [] (TemplateClosure.readback c)))
+  |None=>false end
+ |None=>false
+ end.
 Definition arithmetic_worker_driver declarations universes valid_sort valid_instance :
  template_split_driver declarations universes :=
- template_shortcut_driver declarations universes (template_completed_backend declarations universes)
+ TemplateClosureEvaluator.driver_mode declarations universes
   (arithmetic_all_proposal declarations universes valid_sort valid_instance)
-   (arithmetic_all_selected declarations) (arithmetic_all_terms_selected declarations).
+  (arithmetic_all_selected declarations) 32 (arithmetic_closure_stop declarations)
+  (closure_execution_enabled tt) (arithmetic_all_terms_selected declarations).

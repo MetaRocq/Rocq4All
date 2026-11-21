@@ -3083,3 +3083,68 @@ the reference evaluator; the three pure exposure/stack theorems use only the
 existing primitive carrier types. No readiness, normalization or typing oracle
 was assumed. Production checker dispatch, runtime encoding and calculus are
 unchanged; no whole-checker benchmark is claimed for this formal milestone.
+
+
+## Certified hybrid closure execution and flat environments
+
+The `typing-with-cclosure/` development now includes a complete hybrid WHNF
+executor. Separate closures, captured environments and explicit argument and
+projection frames have exact read-back. Pure preprocessing delays beta/zeta
+substitution and constructor-field selection. Unsupported eliminations retain
+the original typed reference action and recursive scheduler, including the
+motive-based singleton rule and arithmetic proposals.
+
+Finite request-tree depth certificates establish that residual handoff does not
+lose an original finite execution. The recursive executor has both graph
+soundness and completeness, equivalent completed results (including failures),
+and readiness for arbitrary suspended terms/stacks. Its preprocessing budget
+limits optimization only; exhausted or unsupported work delegates rather than
+rejecting. No normalization, typing or guard premise is added.
+
+Flat canonical captured environments avoid repeated nested substitutions.
+Kernel-checked cancellation and composition lemmas justify fusion, including
+binder/case/fix offsets and arbitrary malformed body spines. Noncanonical or
+out-of-range captures retain the general suspension. Lazy boundary exposure and
+an unused-binder shortcut do not force discarded captured arguments.
+
+Activation is explicit: `--cclosure` chooses the certified alternative executor;
+the default retains the original executor, dispatch and comparison policy. The
+backend certificate is proved for both Boolean mode values. The extraction hook
+reads only the CLI mode before checks begin; it supplies no typing/conversion
+answer. Old proposals, selectors and the frozen reference body are retained.
+Native tests compare both modes' checked environments and raw replay.
+
+Performance experiments rejected a terminal-only proposal (a genuine 1,000-
+source-record prefix slowed from about 6.38 to 40.68 seconds), unrestricted
+WHNF-selection changes (the original polynomial control exceeded its prior
+runtime), and treating larger preprocessing budgets as a fix. A later flat
+prototype removed most prefix overhead, but the original OfSemiring proof still
+exceeded three minutes with the unchanged comparison policy. An external broader
+routing control accepted it in about 174 seconds but regressed another proof;
+that routing change is not shipped. This commit does not claim a fix to the
+original algebra-proof bottleneck or full CSLib acceptance. Closure-to-closure
+comparison and native case/fix/cofix stacks remain further work; this complete
+hybrid engine delegates those operations to the original evaluator.
+
+Final validation: production proofs, model prerequisites, setmodel, native
+extraction/build and the 20-target assumption audit all compiled successfully.
+The audit introduces no assumptions beyond the reference runner's 33 primitive
+assumptions; substitution/read-back algebra uses only the three primitive
+carriers. The complete `make -C pipeline test` passed, including 57,262 exact
+stack/projection/read-back checks, 1,887 full-reference WHNF comparisons, 3,002
+flat-environment checks, 119 default/`--cclosure` comparisons with identical
+verdicts, diagnostics and checked bytes, and 182 incremental-verdict cases.
+Accepted closure outputs also passed raw replay. The direct-environment smoke
+test compiled 467 extracted OCaml files and passed all its controls. All 1,477
+source files stayed unchanged throughout frozen validation; this validation
+record was added afterward. The final audit log SHA256 is
+`12fa25a3f47e827015f45fa7c26c515ff9511a4e8738109d4eabfaff9dc4038f`.
+
+Repository-wide proof coverage is not green: `check-build-coverage.py --built
+--local` initially found six older test sources without successful,
+source-matching artifacts. An additional refresh failed in the unchanged
+`TemplateConversionDeltaHeightsTests.v:42` (zero-height scheduling expectation)
+and `TemplateProductionComparisonTests.v:22` (an older conversion execution
+proof). Those sources are outside this change. The optional external Lean-reader
+check was skipped because its executable was absent; set `R4A_LEAN4EXPORT` to
+enable it. These limitations are not counted as passing checks.

@@ -301,22 +301,43 @@ progress, JSON/Markdown reports and optional raw replay. It supports named proof
 closures, source prefixes and full CSLib runs. The older arena integration is
 retained separately.
 
-The experimental theories under `safechecker/theories/typing-with-cclosure/`
-start a certified closure reducer. Suspensions carry pending lifts and
-substitutions; exposing a lambda or application does not substitute through its
-whole body. Read-back is proved exactly equal to the existing raw syntax
-operations, including malformed application spines. Completed beta/let/cast
-machine executions replay in the full reference split evaluator with the same
-result, including failure. Other heads currently delegate to that evaluator.
-The production backend does not use this machine. Completeness/definedness,
-full stack-local evaluation and closure-to-closure comparison remain required
-before production integration; no new performance claim is made for this stage.
+The theories under `safechecker/theories/typing-with-cclosure/` define a
+separate internal closure syntax: delayed substitutions/lifts, raw versus
+flattening applications, and explicit argument/projection stacks. Read-back,
+head exposure and field selection have exact reference-replay proofs, including
+malformed spines and failed executions. Constructor projection selects a closure
+before traversing unselected fields. Canonical captured values are stored in
+flat environments: successive beta binders extend one environment instead of
+nesting substitutions over the body. Cancellation and composition lemmas justify
+this fusion; arbitrary noncanonical captures retain the original suspension.
+Unsupported head forms stay suspended until the actual reference handoff.
 
-`TemplateClosureStack` has separate argument/projection frames, exact state
-read-back and an unbounded administrative spine traversal. Raw application
-frames retain empty/nested syntax; flattening frames retain `mkApps` semantics.
-`TemplateClosureProjection` selects a matching constructor field as a closure,
-skipping both parameters and unselected siblings. Its completed executions
-replay in the original full evaluator; mismatches, missing fields and other
-heads delegate unchanged. These are experimental components, not a production
-backend switch or a claimed performance result.
+`TemplateClosureKernel` performs a total preprocessing attempt for beta/zeta,
+casts, function-position and projection reduction, constant bodies/local
+definitions, and native numeral heads. Its budget limits only preprocessing.
+`TemplateClosureEvaluator` keeps residual closures and hands unsupported work
+back as an action of the original request scheduler. Recognized Boolean demands
+yield to existing certified arithmetic proposals before unfolding their heads.
+Case/fix/cofix/primitive/quotient operations retain their original checks.
+
+The evaluator proves bidirectional equality of completed executions, including
+failures, and preserves definedness for arbitrary suspended terms and pending
+stacks. Finite-depth certificates used in its completeness proof are erased
+proofs, not execution fuel. With `--cclosure`, the arithmetic backend uses this executor while
+retaining its frozen reference body, original dispatch predicates and certified
+conversion proposals. No typing, guard or normalization assumption is added.
+
+This is a certified hybrid engine, not a wholesale copy of Rocq CClosure:
+unsupported eliminations still use the reference request scheduler, and
+closure-to-closure conversion remains future work. Native closure/reference
+checks are part of `make -C pipeline test`; changing the optimization budget
+cannot convert an unfinished check into rejection.
+
+The certified hybrid closure executor is available with `checker.exe --cclosure`.
+The default executor is retained: early closure policies slowed some existing
+checks, so activation is explicit. Both Boolean mode choices satisfy the same
+reference-execution theorem and preserve the original conversion probes and
+unfolding selection. The native shell selects the mode before checking starts.
+This is a complete hybrid WHNF executor, including reference fallback and finite
+execution completeness; it is not yet closure-to-closure conversion or a claim
+that the original slow algebra proof is fixed.
