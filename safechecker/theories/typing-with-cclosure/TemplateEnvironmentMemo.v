@@ -6,7 +6,7 @@ From MetaRocq.Utils Require Import utils PartialFixpoint.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTwoContexts
  TemplateEnvironmentClosure TemplateEnvironmentMachine TemplateEnvironmentReference
- TemplateEnvironmentMemoTypes TemplateEnvironmentMemoState.
+ TemplateEnvironmentMemoTypes TemplateEnvironmentMemoState TemplateEnvironmentFix.
 From Stdlib Require Import List.
 Import ListNotations TemplateEnvironmentClosure TemplateEnvironmentMachine TemplateEnvironmentMemoTypes.
 Module TemplateEnvironmentMemo.
@@ -26,12 +26,11 @@ Proof.
      exact(Some(@exist _ _ p sound),TemplateEnvironmentMemoState.add declarations universes context
        {|key:=c;answer:=p;correct:=sound|}memo).
    + destruct work as[|work];[exact(None,memo)|].
-     destruct(step declarations universes context stop c)as[next|]eqn:moved;[|exact(None,memo)].
+     destruct(TemplateEnvironmentFix.advance declarations universes context stop work c)as[[next equivalent]|]eqn:moved;[|exact(None,memo)].
      destruct(run work next memo)as[[[p correct_next]|]updated].
      * assert(certified declarations universes context c p)as sound.
        { intros reference rules.
-         apply(proj2(TemplateEnvironmentReference.step_equivalent declarations universes context
-           reference rules stop c next moved(Some(process_readback p)))).
+         apply(proj2(equivalent reference rules(Some(process_readback p)))).
          exact(correct_next reference rules). }
        exact(Some(@exist _ _ p sound),TemplateEnvironmentMemoState.add declarations universes context
          {|key:=c;answer:=p;correct:=sound|}updated).

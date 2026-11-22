@@ -319,11 +319,20 @@ limit: cached syntax metadata answers known cases, and unknown ranges use an
 exact weak-cache computation.
 
 `TemplateEnvironmentMachine` keeps a head and argument spine across reduction.
-Its pending frames distinguish exact raw applications from flattening `mkApps`.
+Its pending frames distinguish exact raw applications from flattening `mkApps`,
+and retain projections while their discriminants reduce. Constructor projections
+select the existing field closure at the recorded parameter/field offset, leaving
+siblings suspended.
 Administrative rearrangements preserve read-back exactly; semantic transitions
 preserve every completed reference WHNF result. Bounded successful execution
 produces a head/spine process with a reference graph certificate. Exhaustion and
 unsupported operations decline; they never reject a checker request.
+
+Closed fixpoint blocks, including mutual blocks, bind their recursive functions
+as closures without substituting through their bodies. The machine computes the
+designated relevant argument, unfolds only on a constructor, and preserves the
+other arguments and pending frames. Open blocks, absent or irrelevant argument
+metadata, and unsupported argument reductions delegate to the reference path.
 
 `TemplateEnvironmentMemo` shares successful evaluations between both operands
 within one comparison. Its persistent store is indexed by the declarations,
@@ -353,9 +362,8 @@ Every successful recursive task certifies the retained untyped comparator's
 positive graph. Both mode choices retain proved term- and type-conversion
 completeness under the existing assumptions; disabled mode is definitionally the
 original opaque converter. Declines continue with that converter on its original
-inputs. This remains a positive optimization. Native projection/case/fix/cofix
-execution, a full closure converter, and broader evaluated-cell sharing remain
-future work. The previous closure theories retain exact malformed-spine and reference-delegation proofs.
+inputs. This remains a positive optimization. Native cases and cofixpoints, open fixpoint blocks, a full closure converter,
+and broader evaluated-cell sharing remain future work. The previous closure theories retain exact malformed-spine and reference-delegation proofs.
 Native machine, equality, memo and actual opaque-entry checks run as part of
 `make -C pipeline test`. Performance and acceptance of the original slow algebra
 proof require separate evidence.

@@ -74,6 +74,19 @@ Proof.
  econstructor;[apply(proj1(same value));exact first_run|exact rest|
  apply(proj2(same value));exact first_run|exact rest].
 Qed.
+Lemma under_projection info first second result:
+ (forall value,whnf first value<->whnf second value)->
+ (whnf(tProj info first)result<->whnf(tProj info second)result).
+Proof.
+ intro same;rewrite !unfold_whnf.
+ change(orec_returns reference(o_rec(query first)(fun answer=>template_split_import
+   (TemplatePartial.action_bind(o_ret answer)(fun value=>TemplatePartial.p_projection_step context info value))))result<->
+ orec_returns reference(o_rec(query second)(fun answer=>template_split_import
+   (TemplatePartial.action_bind(o_ret answer)(fun value=>TemplatePartial.p_projection_step context info value))))result).
+ split;intro execution;apply orec_returns_call_inv in execution as[value[first_run rest]];
+ econstructor;[apply(proj1(same value));exact first_run|exact rest|
+ apply(proj2(same value));exact first_run|exact rest].
+Qed.
 Definition inert_term t:=match t with
  |tLambda _ _ _|tFix _ _|tCoFix _ _|tApp _ _=>false
  |tConst key _=>negb(template_quot_registered universes key)
@@ -151,6 +164,32 @@ Proof.
  cbn[TemplatePartial.action_bind].
  now rewrite(AstUtils.decompose_app_mkApps h prefix plain).
 Qed.
+Lemma fixpoint_self definitions index:
+ whnf(tFix definitions index)(Some(tFix definitions index)).
+Proof. rewrite unfold_whnf;cbn[TemplateSplit.step TemplatePartial.step TemplatePartial.whnf_step template_split_import];constructor. Qed.
+Lemma fixpoint_application definitions index arguments recursive body argument value family ordinal instance fields:
+ template_unfold false definitions index=Some(recursive,body)->
+ nth_error arguments recursive=Some argument->
+ template_fix_relevance definitions index=Some Relevant->
+ whnf argument(Some value)->
+ AstUtils.decompose_app value=(tConstruct family ordinal instance,fields)->
+ forall result,
+ whnf(Ast.mkApps(tFix definitions index)arguments)result<->
+ whnf(Ast.mkApps body(firstn recursive arguments++value::skipn(S recursive)arguments))result.
+Proof.
+ intros unfolded selected relevant reduced constructor_view result.
+ assert(arguments<>[])as nonempty by(intro empty;subst arguments;destruct recursive;discriminate selected).
+ assert(Ast.mkApps(tFix definitions index)arguments=tApp(tFix definitions index)arguments)as spelling by(destruct arguments;[contradiction|reflexivity]).
+ rewrite spelling.
+ rewrite(application_replay _ _ [] _ result(fixpoint_self definitions index)eq_refl).
+ cbn[List.app];unfold TemplatePartial.p_application_step;rewrite unfolded.
+ cbn[TemplatePartial.action_bind TemplatePartial.lift_option orec_bind];rewrite selected relevant.
+ cbn[TemplatePartial.action_bind template_split_import TemplatePartial.call_whnf orec_bind].
+ rewrite(known_call(query argument)(Some value)_ _ reduced).
+ cbn;rewrite constructor_view.
+ apply(tail_call(Ast.mkApps body(firstn recursive arguments++value::skipn(S recursive)arguments))result).
+Qed.
+
 Lemma same_answer t u answer:
  whnf t(Some answer)->whnf u(Some answer)->forall(result:option term),whnf t result<->whnf u result.
 Proof.
@@ -203,21 +242,27 @@ Proof.
 Qed.
 Inductive raw_frames:list frame->Prop:=
  |raw_nil:raw_frames[]
- |raw_cons args frames:raw_frames frames->raw_frames(arguments false args::frames).
+ |raw_cons args frames:raw_frames frames->raw_frames(arguments false args::frames)
+ |raw_projection info frames:raw_frames frames->raw_frames(projection_frame info::frames).
 Definition raw_tail frames:=match frames with []=>True|_::tail=>raw_frames tail end.
 Lemma normalize_tail frames:raw_tail(normalize_frames frames).
 Proof.
- induction frames as[|[flatten args]frames IH];[exact I|].
- cbn[normalize_frames].
- destruct(normalize_frames frames)as[|[next more]tail];cbn[raw_tail]in *;[constructor|].
- destruct next;[exact IH|constructor;exact IH].
+ induction frames as[|[flatten args|info]frames IH];[exact I| |].
+ - cbn[normalize_frames].
+   destruct(normalize_frames frames)as[|[next more|info2]tail];cbn[raw_tail]in *;[constructor| |constructor;exact IH].
+   destruct next;[exact IH|constructor;exact IH].
+ - cbn[normalize_frames].
+   destruct(normalize_frames frames)as[|[next more|info2]tail];cbn[raw_tail]in *;[constructor| |constructor;exact IH].
+   destruct next;[destruct more;[exact IH|constructor;exact IH]|constructor;exact IH].
 Qed.
 Lemma raw_context frames:raw_frames frames->forall first second,
  (forall result,whnf first result<->whnf second result)->
  forall result,whnf(stack_readback frames first)result<->whnf(stack_readback frames second)result.
 Proof.
- intro raw;induction raw;intros first second same result;[apply same|].
- cbn[stack_readback frame_readback];apply IHraw;intro value;apply under_application;exact same.
+ intro raw;induction raw;intros first second same result.
+ - apply same.
+ - cbn[stack_readback frame_readback];apply IHraw;intro value;apply under_application;exact same.
+ - cbn[stack_readback frame_readback];apply IHraw;intro value;apply under_projection;exact same.
 Qed.
 
 Lemma readback_make_map environment terms:
@@ -233,19 +278,19 @@ Proof.
        cbn[configuration_readback entering stack_readback frame_readback];
        rewrite ?make_exact ?lookup_exact ?readback_make_map;
        cbn[readback instantiate];rewrite ?Nat.sub_0_r ?syntax_zero_lift;reflexivity).
-     all:destruct frames as[|[flatten pending_arguments]frames];try discriminate.
+     all:destruct frames as[|[flatten pending_arguments|info]frames];try discriminate.
      all:destruct flatten;try discriminate.
      all:destruct pending_arguments as[|argument pending_arguments];intro found;injection found as <-;
        cbn[configuration_readback stack_readback frame_readback];
        try(now rewrite AstUtils.mkApps_nil);reflexivity.
-   + destruct frames as[|[flatten pending_arguments]frames];try discriminate.
+   + destruct frames as[|[flatten pending_arguments|info]frames];try discriminate.
      destruct flatten;[|discriminate];destruct pending_arguments as[|argument pending_arguments];
        intro found;injection found as <-;cbn[configuration_readback stack_readback frame_readback];
        try(now rewrite AstUtils.mkApps_nil);reflexivity.
-   + destruct frames as[|[flatten pending_arguments]frames];try discriminate.
+   + destruct frames as[|[flatten pending_arguments|info]frames];try discriminate.
      destruct flatten;[|discriminate];destruct pending_arguments;[|discriminate].
      intro found;injection found as <-;cbn[configuration_readback stack_readback frame_readback];now rewrite AstUtils.mkApps_nil.
- - destruct frames as[|[flatten pending_arguments]frames];try discriminate.
+ - destruct frames as[|[flatten pending_arguments|info]frames];try discriminate.
    destruct flatten;[|discriminate];intro found;injection found as <-.
    cbn[configuration_readback stack_readback frame_readback].
    now rewrite map_app TemplateClosureSubstitution.mkApps_assoc.
@@ -253,8 +298,9 @@ Qed.
 
 Lemma frames_raw frames:raw_tail frames->raw_top frames=true->raw_frames frames.
 Proof.
- destruct frames as[|[flatten args]frames];[intros;constructor|].
- destruct flatten;[discriminate|];cbn[raw_tail];intros raw _;constructor;exact raw.
+ destruct frames as[|[flatten args|info]frames];[intros;constructor| |].
+ - destruct flatten;[discriminate|];cbn[raw_tail];intros raw _;constructor;exact raw.
+ - cbn[raw_tail];intros raw _;constructor;exact raw.
 Qed.
 Lemma beta_step_equivalent focus prefix frames next:
  raw_frames frames->beta_step focus prefix frames=Some next->forall(result:option term),
@@ -292,6 +338,43 @@ Proof.
    intro found;injection found as <-;intro result.
    cbn[configuration_readback stack_readback frame_readback].
    apply(raw_context frames raw);intro answer;now apply inert_context.
+Qed.
+
+Lemma projection_constructor_equivalent info family ordinal instance fields field:
+ eqb family info.(proj_ind)=true->
+ nth_error fields(info.(proj_npars)+info.(proj_arg))=Some field->
+ forall(result:option term),
+ whnf(tProj info(Ast.mkApps(tConstruct family ordinal instance)fields))result<->whnf field result.
+Proof.
+ intros same chosen result;rewrite unfold_whnf.
+ cbn[TemplateSplit.step TemplatePartial.step TemplatePartial.whnf_step template_split_import
+   TemplatePartial.call_whnf TemplatePartial.action_bind orec_bind].
+ assert(whnf(Ast.mkApps(tConstruct family ordinal instance)fields)
+   (Some(Ast.mkApps(tConstruct family ordinal instance)fields)))as known.
+ { apply application_self;[apply unfold_whnf;constructor|reflexivity]. }
+ rewrite(known_call _ _ _ result known).
+ cbn[TemplatePartial.action_bind];unfold TemplatePartial.p_projection_step.
+ rewrite(AstUtils.decompose_app_mkApps(tConstruct family ordinal instance)fields eq_refl).
+ cbn[TemplatePartial.p_projection_step template_split_import TemplatePartial.lift_option
+   TemplatePartial.action_bind orec_bind].
+ rewrite same chosen;cbn[template_split_import TemplatePartial.call_whnf].
+ apply tail_call.
+Qed.
+Lemma project_frame_equivalent info focus prefix frames next:
+ raw_frames frames->project_frame info focus prefix frames=Some next->
+ forall(result:option term),
+ whnf(configuration_readback(ready focus prefix(projection_frame info::frames)))result<->
+ whnf(configuration_readback next)result.
+Proof.
+ intro raw;destruct focus as[body environment|index|amount cutoff value];[destruct body| |];
+   cbn[project_frame];try discriminate.
+ match goal with |-context[eqb ?family info.(proj_ind)]=>
+   destruct(eqb family info.(proj_ind))eqn:same end;[|discriminate].
+ destruct(nth_error prefix(info.(proj_npars)+info.(proj_arg)))as[field|]eqn:chosen;[|discriminate].
+ intro found;injection found as <-;intro result.
+ cbn[configuration_readback stack_readback frame_readback readback instantiate].
+ apply(raw_context frames raw);intro answer;eapply projection_constructor_equivalent;[exact same|].
+ now rewrite nth_error_map chosen.
 Qed.
 
 Lemma inspect_equivalent stop focus next:
@@ -344,9 +427,10 @@ Proof.
      now rewrite AstUtils.mkApps_nil.
  - destruct(beta_step focus prefix frames)as[value|]eqn:beta.
    + intro found;injection found as <-;now apply(beta_step_equivalent _ _ _ _ raw beta).
-   + destruct frames as[|[flatten args]frames];[discriminate|].
-     destruct flatten;[discriminate top|].
-     cbn[raw_tail]in tail;now apply(apply_frame_equivalent _ _ _ _ _ tail).
+   + destruct frames as[|[flatten args|info]frames];[discriminate| |].
+     * destruct flatten;[discriminate top|].
+       cbn[raw_tail]in tail;now apply(apply_frame_equivalent _ _ _ _ _ tail).
+     * cbn[raw_tail]in tail;now apply(project_frame_equivalent _ _ _ _ _ tail).
 Qed.
 Lemma step_equivalent stop c next:step declarations universes context stop c=Some next->
  forall(result:option term),whnf(configuration_readback c)result<->whnf(configuration_readback next)result.

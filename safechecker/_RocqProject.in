@@ -437,10 +437,12 @@ theories/typing-with-cclosure/TemplateClosureSubstitution.v
 theories/typing-with-cclosure/TemplateClosureEnvironment.v
 theories/typing-with-cclosure/TemplateClosureRelocation.v
 theories/typing-with-cclosure/TemplateEnvironmentClosure.v
+theories/typing-with-cclosure/TemplateEnvironmentFusion.v
 theories/typing-with-cclosure/TemplateClosureCanonicalCache.v
 theories/typing-with-cclosure/TemplateEnvironmentEquality.v
 theories/typing-with-cclosure/TemplateEnvironmentMachine.v
 theories/typing-with-cclosure/TemplateEnvironmentReference.v
+theories/typing-with-cclosure/TemplateEnvironmentFix.v
 theories/typing-with-cclosure/TemplateEnvironmentComparison.v
 theories/typing-with-cclosure/TemplateEnvironmentReadback.v
 theories/typing-with-cclosure/TemplateEnvironmentShape.v

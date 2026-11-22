@@ -314,3 +314,84 @@ let () =
  require "atomic closure construction discards irrelevant captures"
   (match C.make sort !node with C.Rocq_code(body,C.Rocq_identity Datatypes.O)->same body sort|_->false);
  Printf.printf "PASS atomic closures (unused shared environment is discarded without traversal)\n%!"
+let ()=
+ let ctor xs=if xs=[]then Rocq_tConstruct(ind,Datatypes.O,[])else Rocq_tApp(Rocq_tConstruct(ind,Datatypes.O,[]),xs)in
+ let project info value=Rocq_tProj(info,value)in
+ let run label value expected=
+  let c=C.fresh value in
+  match M.evaluate [] u context(fun _ _->false)(nat 96)c with
+  |None->failwith("native projection declined: "^label)
+  |Some p->
+   require(label^": selected value")(same(M.process_readback p)expected);
+   check [] context c in
+ run "field zero"(project proj(ctor[sort;rel 0]))sort;
+ let p={proj with proj_npars=nat 2;proj_arg=nat 1}in
+ run "recorded parameters and field offset"(project p(ctor[rel 0;rel 1;rel 2;sort]))sort;
+ run "selected lambda retains application stack"
+  (Rocq_tApp(project proj(ctor[Rocq_tLambda(binder,sort,rel 0);rel 999]),[sort]))sort;
+ run "nested projection frames"(project proj(project proj(ctor[ctor[sort;rel 999];rel 999])))sort;
+ let identity=Rocq_tLambda(binder,sort,rel 0)in
+ run "computed constructor discriminant"(project proj(Rocq_tApp(identity,[ctor[sort;rel 999]])))sort;
+ let wrong={proj with proj_ind={ind with inductive_ind=nat 1}}in
+ require "wrong projection family declines"(M.evaluate [] u context(fun _ _->false)(nat 64)(C.fresh(project wrong(ctor[sort])))=None);
+ require "absent projection field declines"(M.evaluate [] u context(fun _ _->false)(nat 64)(C.fresh(project p(ctor[sort])))=None);
+ let rec huge n value=if n=0 then value else huge(n-1)(Rocq_tApp(rel 0,[value;value]))in
+ let dag=huge 60 sort in
+ let input=C.fresh(project proj(ctor[sort;dag]))in
+ (match M.evaluate [] u context(fun _ _->false)(nat 64)input with
+  |Some{M.head=C.Rocq_code(body,_);spine=[]}->require "unselected projection DAG stays suspended"(body==sort)
+  |_->failwith "lazy projection selection");
+ (* Check exact normalization at the projection/argument-frame boundary, including empty frames. *)
+ let discriminant=C.fresh(ctor[sort])in
+ let mk frames=M.Rocq_seeking(discriminant,frames)in
+ Stdlib.List.iter(fun outer->let state=mk(M.Rocq_projection_frame proj::outer)in
+  require "projection frame normalization has exact readback"
+   (same(M.configuration_readback state)(M.configuration_readback(M.normalize state))))
+  [[];[M.Rocq_arguments(true,[])];[M.Rocq_arguments(true,[C.fresh sort])];
+   [M.Rocq_arguments(false,[])];[M.Rocq_arguments(true,[]);M.Rocq_arguments(false,[C.fresh sort])]];
+ Printf.printf "PASS native constructor projections (offsets, stacks, family/field rejection, exact frames and lazy DAG)\n%!"
+
+let () =
+ let prod name=Rocq_tProd(name,sort,sort)in
+ let lambda body=Rocq_tLambda(binder,sort,body)in
+ let constructor=Rocq_tConstruct(ind,Datatypes.O,[])in
+ let fix body=Rocq_tFix([def(prod binder)body 0],Datatypes.O)in
+ let evaluate work input=fst(Memo.run [] u context(fun _ _->false)(nat work)(M.Rocq_seeking(input,[]))
+   (TemplateEnvironmentMemoState.TemplateEnvironmentMemoState.empty [] u context))in
+ let checked=ref 0 in
+ let run label input expected=
+  let input=C.fresh input in
+  match evaluate 512 input with
+  |None->failwith("closed fix declined: "^label)
+  |Some process->
+    require label(same(M.process_readback process)expected);
+    let answer:Ast.term option=Obj.magic((TemplateConversionTwoContexts.template_split_run [] u
+     (TemplateConversionTwoContexts.Rocq_split_local(TemplateConversionPartial.Rocq_request_whnf(context,C.readback input)))).Partial.value(Obj.repr()))in
+    require(label^" matches full reference")(match answer with Some value->same value expected|_->false);incr checked in
+ run "closed fix constant"(Rocq_tApp(fix(lambda sort),[constructor]))sort;
+ run "closed fix argument identity"(Rocq_tApp(fix(lambda(rel 0)),[constructor]))constructor;
+ run "closed fix computes demanded argument"(Rocq_tApp(fix(lambda sort),[Rocq_tApp(lambda(rel 0),[constructor])]))sort;
+ let second_type=Rocq_tProd(binder,sort,Rocq_tProd(binder,sort,sort))in
+ let second=Rocq_tFix([def second_type(lambda(lambda(rel 0)))1],Datatypes.O)in
+ run "closed fix designated second argument"(Rocq_tApp(second,[rel 0;constructor]))constructor;
+ let mutual=[def(prod binder)(lambda(Rocq_tApp(rel 1,[rel 0])))0;def(prod binder)(lambda sort)0]in
+ run "closed mutual recursive closure order"(Rocq_tApp(Rocq_tFix(mutual,Datatypes.O),[constructor]))sort;
+ let partial=fix(lambda(Rocq_tLambda(binder,sort,rel 0)))in
+ run "closed fix retains trailing arguments"(Rocq_tApp(partial,[constructor;sort]))sort;
+ let p={proj with proj_arg=Datatypes.O;proj_npars=Datatypes.O}in
+ run "closed fix under projection"(Rocq_tProj(p,Rocq_tApp(fix(lambda(Rocq_tApp(constructor,[sort]))),[constructor])))sort;
+ run "closed fix after projection"(Rocq_tApp(Rocq_tProj(p,Rocq_tApp(constructor,[fix(lambda sort)])),[constructor]))sort;
+ let decline label body=require label(evaluate 64(C.fresh body)=None)in
+ run "closed fix empty malformed spine"(Rocq_tApp(fix(lambda sort),[]))(fix(lambda sort));
+ require "closed fix actual zero work"(evaluate 0(C.fresh(Rocq_tApp(fix(lambda sort),[constructor])))=None);
+ decline "closed fix missing recursive argument"(Rocq_tApp(second,[constructor]));
+ decline "closed fix absent relevance"(Rocq_tApp(Rocq_tFix([def sort(lambda sort)0],Datatypes.O),[constructor]));
+ let irrelevant={binder with BasicAst.binder_relevance=BasicAst.Irrelevant}in
+ decline "closed fix irrelevant argument stays with reference"(Rocq_tApp(Rocq_tFix([def(prod irrelevant)(lambda sort)0],Datatypes.O),[constructor]));
+ decline "closed fix neutral demanded argument"(Rocq_tApp(fix(lambda sort),[rel 0]));
+ decline "open fix preserves captured-boundary decline"(Rocq_tApp(fix(lambda(rel 2)),[constructor]));
+ let rec huge n t=if n=0 then t else huge(n-1)(Rocq_tApp(rel 0,[t;t]))in
+ let dag=huge 60 sort in
+ require "closed fix keeps unused constructor fields suspended"(match evaluate 128(C.fresh(Rocq_tApp(fix(lambda sort),[Rocq_tApp(constructor,[dag;dag])])))with
+  |Some {M.head=C.Rocq_code(body,_);spine=[]}->body==sort|_->false);
+ Printf.printf "PASS closed fix environments (%d reference results, mutual order, relevance, demanded argument, projection and lazy-DAG controls)\n%!" !checked

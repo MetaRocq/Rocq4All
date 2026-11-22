@@ -10,14 +10,16 @@ From Stdlib Require Import List.
 Import ListNotations.
 Module TemplateEnvironmentMachine.
 Import TemplateEnvironmentClosure TemplateClosureEnvironment.
-Inductive frame := arguments (flatten:bool)(values:list closure).
+Inductive frame := arguments (flatten:bool)(values:list closure)
+ |projection_frame (info:projection).
 Inductive configuration :=
 | seeking (focus:closure)(pending:list frame)
 | ready (head:closure)(prefix:list closure)(pending:list frame).
 Record process := { head:closure; spine:list closure }.
 Definition frame_readback(f:frame)t :=
  match f with arguments true args=>Ast.mkApps t(map readback args)
- |arguments false args=>tApp t(map readback args)end.
+ |arguments false args=>tApp t(map readback args)
+ |projection_frame info=>tProj info t end.
 Fixpoint stack_readback frames t:=
  match frames with []=>t|f::frames=>stack_readback frames(frame_readback f t)end.
 Definition process_readback p:=Ast.mkApps(readback p.(head))(map readback p.(spine)).
@@ -30,6 +32,11 @@ Definition configuration_readback c:=match c with
 Fixpoint normalize_frames frames:=
  match frames with
  |[]=>[]
+ |projection_frame info::frames=>
+   match normalize_frames frames with
+   |arguments true []::rest=>projection_frame info::rest
+   |arguments true(arg::args)::rest=>projection_frame info::arguments false(arg::args)::rest
+   |rest=>projection_frame info::rest end
  |arguments flatten args::frames=>
    match normalize_frames frames with
    |arguments true more::rest=>arguments flatten(args++more)::rest
@@ -47,13 +54,17 @@ Qed.
 Lemma normalize_frames_exact frames t:
  stack_readback(normalize_frames frames)t=stack_readback frames t.
 Proof.
- induction frames as[|[flatten args]frames IH]in t|-*;[reflexivity|].
- cbn[normalize_frames stack_readback].
- destruct(normalize_frames frames)as[|[next args2]rest]eqn:tail;[apply IH|].
- destruct next;cbn[stack_readback].
- - rewrite merge_frame_exact. specialize(IH(frame_readback(arguments flatten args)t)).
-   exact IH.
- - specialize(IH(frame_readback(arguments flatten args)t)); exact IH.
+ induction frames as[|[flatten args|info]frames IH]in t|-*;[reflexivity| |].
+ - cbn[normalize_frames stack_readback].
+   destruct(normalize_frames frames)as[|[next args2|info]rest]eqn:tail;[apply IH| |apply IH].
+   destruct next;cbn[stack_readback].
+   + rewrite merge_frame_exact. specialize(IH(frame_readback(arguments flatten args)t));exact IH.
+   + specialize(IH(frame_readback(arguments flatten args)t));exact IH.
+ - cbn[normalize_frames].
+   destruct(normalize_frames frames)as[|[next args2|info2]rest]eqn:tail;
+     cbn[stack_readback frame_readback]in *;try apply IH.
+   destruct next;[destruct args2;cbn[stack_readback frame_readback map Ast.mkApps]in *|];
+     specialize(IH(tProj info t));exact IH.
 Qed.
 Definition normalize c:=match c with
  |seeking focus frames=>seeking focus(normalize_frames frames)
@@ -90,6 +101,8 @@ Definition entering body environment pending:=seeking(make body environment)pend
 Definition administrative c:option configuration:=
  match c with
  |seeking(code(tRel index)environment)frames=>Some(seeking(lookup index environment)frames)
+ |seeking(code(tProj info value)environment)frames=>
+   Some(entering value environment(projection_frame info::frames))
  |seeking(code(tApp function args)environment)frames=>
    Some(entering function environment(arguments true(map(fun t=>make t environment)args)::frames))
  |seeking focus(arguments true []::frames)=>Some(seeking focus frames)
@@ -109,6 +122,15 @@ Definition apply_frame focus prefix args frames:option configuration:=
    if lambda_zero focus prefix then Some(ready focus args frames)
    else if inert_head focus then Some(ready focus(prefix++args)frames)else None
  else None.
+(** Constructor projection selects an existing closure; siblings remain suspended. *)
+Definition project_frame info focus prefix frames:option configuration:=
+ match focus with
+ |code(tConstruct family ordinal instance)environment=>
+   if eqb family info.(proj_ind) then
+    match nth_error prefix(info.(proj_npars)+info.(proj_arg))with
+    |Some value=>Some(seeking value frames)|None=>None end
+   else None
+ |_=>None end.
 Definition inspect focus:option(option closure):=
  match focus with
    |code(tCast value _ _)environment=>Some(Some(make value environment))
@@ -140,6 +162,7 @@ Definition contract c:option configuration:=
    |Some next=>Some next
    |None=>match frames with
      |arguments false args::frames=>apply_frame focus prefix args frames
+     |projection_frame info::frames=>project_frame info focus prefix frames
      |_=>None end end
    else None
  end.

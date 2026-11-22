@@ -3420,3 +3420,88 @@ theories: `UntypedNestedArgumentTests`, `TemplateDirectQuotTests`,
 These lack successful current-source artifacts; coverage exit 1 is retained,
 not counted as a pass. The optional external Lean-reader check was skipped
 because its executable is absent; `R4A_LEAN4EXPORT` enables it.
+
+
+### Native constructor projections and closed fixpoint environments
+
+Profiled the recursive-core `mul_helper` isolate with private 10ms CPU stack
+sampling after its 1,074 structural predecessor views. All 68 candidate declines
+stopped at projections; 99.7% of sampled stacks were in retained execution after
+such a decline. Native projection frames now retain discriminants as closures,
+check the constructor family, and select the existing field at the recorded
+parameter-plus-field offset without forcing siblings. Exact and flattening
+application frames retain their original read-back semantics.
+
+The projection-only prototype did not improve the target: it still exceeded
+180 target seconds. A subsequent diagnostic window attributed 76% of samples to
+normalization-budget fallback and 24% to fixpoints. Raising only the private
+normalization allowance by sixteen removed those budget exits; 99.69% of sampled
+stacks then followed closed singleton fixpoint declines. These are incomplete
+45-second windows, not completed executions or full CSLib acceptance.
+
+Added a closed-fix kernel, also supporting mutual blocks. Recursive closures are
+captured in the reference's descending-index order; the original body remains
+unchanged. The kernel checks closed supported syntax and the designated argument's
+Relevant metadata, computes that argument to a constructor, substitutes its
+computed closure in the argument spine, and enters the body under the recursive
+environment. Open blocks, missing/irrelevant metadata, neutral or unsupported
+arguments decline. An exact-read-back admission transition exposes nonempty
+pending fixpoint arguments before the guarded step. The sixteen-fold normalization allowance was tested privately and rejected: the
+target still exceeded 180 seconds and paired prefix checks slowed down. The
+production normalization, recursive-request, inference and reconstruction
+bounds retain their prior values. Every exhausted optimization delegates.
+
+New simultaneous-instantiation and captured-environment algebra justifies this
+without ordinary-term substitution in computation. Generic projection and fix
+rules prove equivalence of all completed backend-reference WHNF results. The
+memoized evaluator uses a certified union of the existing transitions and this
+kernel; recursive conversion retains its completed-verdict guarantees and the
+original proposal, unfolding-stop and default-mode priorities.
+
+Final native projection / closed-fix validation: the production, model,
+set-model and native builds passed.  All 104 audited theorem targets use no
+assumptions beyond the reference runner's 33 primitive assumptions, with full
+assumption names and types compared; four targets are globally closed.  The
+fresh audit log SHA256 is
+`3ae60a6eb0094245f4fc959100739d01afd18894ddda32268016c867d8894626`.
+The 23 VM examples compiled.  The actual production native unit passed 2,158
+reference-WHNF comparisons, 8,166 lookup/shift/lazy-DAG controls, 517 structural
+and 703 original-untyped certificates, 111 certified memo roots with 2,002
+persistent-model checks, 261 recursive certificates, 2,002 positive-identity
+controls, and the constructor-projection and nine closed-fix reference cases.
+The full pipeline passed, including 119 exact default/closure outcomes and
+checked bytes with accepted raw replay, all forged worker controls, and 182
+incremental-verdict cases.  Direct-environment smoke compiled 503 extracted
+OCaml files and passed every control.  All 1,506 tracked/nonignored source
+files stayed unchanged throughout frozen validation; only this results record
+was appended afterward.
+
+The final production measurement does not establish a speedup.  Four paired
+checking-only runs per mode averaged 6.232261 seconds for the reference and
+6.529722 seconds enabled (about 4.8% overhead).  With checked output requested,
+two paired runs per mode averaged 10.456859 and 10.743413 seconds.  All twelve
+runs accepted; every requested output had SHA256
+`22e8a7de56f60164390a5367f3fcb3b023287b0ec31d12b4c9e9cac6770e88c1`.
+The original `OfSemiring.mul_helper` still exceeded the 180-second target
+allowance (180.139403 target seconds, 183.142721 total wall seconds), against
+1,074 structurally viewed original predecessors without replaying their proofs.
+This is not full CSLib acceptance.
+
+A fresh private 45-second profile of the final production bounds distinguishes
+remaining budget exits from the larger-allowance case experiment: 15,097
+attempts yielded 15,029 positives and 68 budget declines (22 at constants, 22 at
+lambdas, 24 at neutral projections).  Of 4,501 samples, 76.21% occurred in retained
+reference work after a constant budget exit and 23.51% after a lambda budget
+exit.  The native fix rule advances the former fixpoint boundary, but the bounded
+positive attempt still discards progress before retained conversion restarts.
+The earlier private 16-times allowance reached case analysis and regressed prefix
+performance; it was removed.  Current budgets, default conversion and proposal
+priorities remain unchanged.  Continuing work needs to retain/resume reduction
+progress and handle cases; a blanket budget increase is not a demonstrated fix.
+
+Repository-wide successful-source proof coverage remains limited by the same
+six older artifact gaps: `UntypedNestedArgumentTests`, `TemplateDirectQuotTests`,
+`TemplateConversionDeltaFocusTests`, `TemplateConversionDeltaHeightsTests`,
+`TemplateProductionComparisonTests`, and `TemplateRecursiveExecutionTests`.
+Coverage exited 1 and is not counted as a pass.  The optional external Lean reader
+was skipped because its executable was absent; `R4A_LEAN4EXPORT` enables it.

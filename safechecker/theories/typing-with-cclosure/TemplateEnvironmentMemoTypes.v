@@ -21,13 +21,17 @@ Qed.
 Fixpoint equal_frames(first second:list frame):bool:=match first,second with
  |[],[]=>true
  |arguments flat xs::first,arguments other ys::second=>Bool.eqb flat other&&equal_closures xs ys&&equal_frames first second
+ |projection_frame info::first,projection_frame other::second=>eqb info other&&equal_frames first second
  |_,_=>false end.
 Lemma equal_frames_sound first second:equal_frames first second=true->first=second.
 Proof.
- induction first as[|[flat xs]first IH]in second|-*;destruct second as[|[other ys]second];try discriminate;[reflexivity|].
- cbn[equal_frames];repeat rewrite andb_true_iff;intros[[flags values]frames].
- destruct flat,other;try discriminate flags;
- now rewrite(equal_closures_sound _ _ values)(IH _ frames).
+ induction first as[|[flat xs|info]first IH]in second|-*;
+ destruct second as[|[other ys|other]second];try discriminate;[reflexivity| |].
+ - cbn[equal_frames];repeat rewrite andb_true_iff;intros[[flags values]frames].
+   destruct flat,other;try discriminate flags;
+   now rewrite(equal_closures_sound _ _ values)(IH _ frames).
+ - cbn[equal_frames];rewrite andb_true_iff;intros[infos frames].
+   apply ReflectEq.eqb_eq in infos;subst other;now rewrite(IH _ frames).
 Qed.
 Definition equal_configuration first second:=match first,second with
  |seeking x xs,seeking y ys=>TemplateEnvironmentEquality.equal x y&&equal_frames xs ys
