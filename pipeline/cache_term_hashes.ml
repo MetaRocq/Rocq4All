@@ -165,6 +165,11 @@ let run file =
      let code=if name="supported" then ("let supported _ k term compute = "^alias^".cached_supported k term compute") else if name="hash" then ("let hash term = "^alias^".cached_hash term") else ("let node_hash _ term = "^alias^".cached_hash term") in
      let parsed=Parse.implementation(Lexing.from_string code)in
      (match parsed with [{pstr_desc=Pstr_value(_, [binding]);_}]->{v with pvb_expr=binding.pvb_expr}|_->assert false)
+   | Ppat_var {txt="canonical";_} when module_name="Environment_runtime" ->
+     let fallback=Pprintast.string_of_expression v.pvb_expr in
+     let code="let canonical term compute = let summary = "^alias^".cached_summary term in if summary < 0 then false else if summary = max_int then ("^fallback^") term compute else true" in
+     let parsed=Parse.implementation(Lexing.from_string code)in
+     (match parsed with [{pstr_desc=Pstr_value(_, [binding]);_}]->{v with pvb_expr=binding.pvb_expr}|_->assert false)
    | _ -> v);
   expr=(fun self e -> let marked=Hashtbl.mem exprs(key e.pexp_loc)in let e=Ast_mapper.default_mapper.expr self e in
    if marked then match e.pexp_desc with
@@ -196,7 +201,7 @@ let run file =
  let output=mapper.structure mapper original_source in
  let demand_getters,output=if module_name="TemplateSyntaxSummary" then share_demand_getters alias output else false,output in
  let output=if module_name="Ast" then share_transforms (fresh_argument 0) output else output in
- let output=if module_name="Ast" || (Hashtbl.length exprs=0 && not demand_getters && module_name<>"Syntax_sharing") then output else Parse.implementation(Lexing.from_string("module "^alias^" = Ast"))@output in
+ let output=if module_name="Ast" || (Hashtbl.length exprs=0 && not demand_getters && module_name<>"Syntax_sharing" && module_name<>"Environment_runtime") then output else Parse.implementation(Lexing.from_string("module "^alias^" = Ast"))@output in
  write_atomic file Pprintast.structure output;
  if Sys.file_exists(stem^".mli") then begin
  Hashtbl.clear types;root_type:=None;

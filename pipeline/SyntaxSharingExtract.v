@@ -58,3 +58,16 @@ From MetaRocq.SafeChecker Require TemplateClosureOptions.
 (** This mode chooses only between the two reference-equivalent executors;
     backend_mode is certified for every Boolean value. *)
 Extract Constant TemplateClosureOptions.closure_execution_enabled => "Closure_runtime.enabled".
+
+(** Exact syntax-shape memoization and reflexive physical identity tests for
+    immutable environment closures. Neither operation stores evaluated heads. *)
+From MetaRocq.SafeChecker Require Import TemplateClosureCanonicalCache TemplateEnvironmentEquality TemplateEnvironmentMemoState.
+Extract Constant TemplateClosureCanonicalCache.share => "Environment_runtime.canonical".
+Extract Constant TemplateEnvironmentEquality.share_equality => "Environment_runtime.share_equality".
+
+Extract Constant TemplateEnvironmentEquality.share_term => "Environment_runtime.term_equal".
+
+Extract Constant TemplateEnvironmentMemoState.state => "Environment_memo_runtime.t".
+Extract Constant TemplateEnvironmentMemoState.empty => "(fun _ _ _ -> Environment_memo_runtime.empty)".
+Extract Constant TemplateEnvironmentMemoState.add => "(fun _ _ _ -> Environment_memo_runtime.add)".
+Extract Constant TemplateEnvironmentMemoState.lookup => "(fun _ _ _ -> Environment_memo_runtime.lookup)".

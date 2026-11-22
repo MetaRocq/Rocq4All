@@ -290,5 +290,5 @@ Definition arithmetic_worker_certified_backend : template_split_backend declarat
   (arithmetic_all_proposal declarations (template_universes Σ) valid_sort valid_instance)
   (arithmetic_all_selected declarations) 32 (arithmetic_closure_stop declarations)
   arithmetic_all_proposal_sound arithmetic_all_proposal_total
-  (closure_execution_enabled tt) (arithmetic_all_terms_selected declarations).
+  false (arithmetic_all_terms_selected declarations).
 End Refinement.

@@ -4,11 +4,12 @@
     False is a declined positive proposal here: only true may authorize the
     production machine to accept, and the retained comparison decides all
     unsuccessful probes. No actual declaration body is removed. *)
-From MetaRocq.UntypedSafeChecker Require Import UntypedConversion.
+From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedEnvironment.
 From MetaRocq.SafeChecker Require Import TemplateConversionRequestGuard
   TemplateConversionStructuralArguments TemplateConversion
-  TemplateConversionPartial TemplateConversionTwoContexts.
+  TemplateConversionPartial TemplateConversionTwoContexts TemplateClosureOptions.
 From MetaRocq.Utils Require Import PartialFixpoint.
+From MetaRocq.TemplatePCUIC Require Import TemplateNatLiteralComparison.
 From Partial Require Import Util Partial PFix.
 
 Definition opaque_local_allowed declarations (q : template_request) : bool :=
@@ -38,9 +39,12 @@ Definition opaque_positive_probe declarations
     (fun result => p_ret
       (match result with Some (Some true) => Some true | _ => Some false end)).
 
+Definition opaque_reference_body declarations universes
+    `{backend : template_split_driver declarations universes} :=
+ Untyped.step declarations universes.
 Definition opaque_reference_probe declarations universes
     `{backend : template_split_driver declarations universes} :=
-  opaque_positive_probe declarations (Untyped.step declarations universes).
+  opaque_positive_probe declarations (opaque_reference_body declarations universes).
 
 Definition opaque_frontend_probe declarations universes
     `{backend : template_split_driver declarations universes} :=
@@ -74,7 +78,40 @@ Definition opaque_argument_probe declarations universes
   TemplateStructuralArguments.run declarations universes
     (opaque_nested_probe declarations universes).
 
-Definition opaque_conversion declarations universes
+Definition opaque_conversion_reference declarations universes
     `{backend : template_split_driver declarations universes} :=
   untyped_recursive_conversion_with declarations universes
     (opaque_argument_probe declarations universes).
+
+Definition opaque_environment_attempt declarations universes
+    `{backend : template_split_driver declarations universes} Γ t u :=
+ UntypedEnvironment.attempt declarations universes
+   (fun key instance => orb
+     (negb(opaque_local_allowed declarations(request_whnf nil(Ast.tConst key instance))))
+     (@template_backend_execute_selected declarations universes backend
+       (split_local(request_whnf nil(Ast.tConst key instance)))))64 Γ t u.
+
+(** Existing arithmetic answers keep priority. Declined environment work
+    returns to the retained lazy/structural comparison on the original input. *)
+Definition opaque_conversion_mode declarations universes
+    `{backend : template_split_driver declarations universes}(enabled:bool)Γ t u:
+ partial(option bool):=
+ if enabled then
+  if template_native_disjoint t u then opaque_conversion_reference declarations universes Γ t u
+  else p_bind(@template_backend_conversion_probe declarations universes backend Γ t u)
+    (fun proposed=>match proposed with
+     |Some answer=>p_ret(Some answer)
+     |None=>match opaque_environment_attempt declarations universes Γ t u with
+       |Some true=>p_ret(Some true)
+       |_=>opaque_conversion_reference declarations universes Γ t u end end)
+ else opaque_conversion_reference declarations universes Γ t u.
+
+Definition opaque_conversion declarations universes
+    `{backend : template_split_driver declarations universes}Γ t u:=
+ opaque_conversion_mode declarations universes
+   (TemplateClosureOptions.closure_execution_enabled tt)Γ t u.
+Lemma opaque_conversion_disabled declarations universes
+    `{backend : template_split_driver declarations universes}Γ t u:
+ opaque_conversion_mode declarations universes false Γ t u=
+ opaque_conversion_reference declarations universes Γ t u.
+Proof. reflexivity. Qed.

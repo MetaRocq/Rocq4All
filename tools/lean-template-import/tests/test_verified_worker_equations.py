@@ -293,6 +293,9 @@ def build_probe(directory, *, probe_source=PROBE, probe_main=MAIN):
     # Pruned extractions can omit the importer or unused numeric operations.
     # Copy optional realizations only when their extracted module is needed.
     for module, files in [
+        ("Closure_runtime", ["closure_runtime.ml", "closure_runtime.mli"]),
+        ("Environment_runtime", ["environment_runtime.ml", "environment_runtime.mli"]),
+        ("Environment_memo_runtime", ["environment_memo_runtime.ml", "environment_memo_runtime.mli"]),
         ("Declaration_index_cache", ["declaration_index_cache.ml"]),
         ("Environment_preparation_cache", ["environment_preparation_cache.ml"]),
         ("Syntax_sharing", ["syntax_sharing.ml"]),

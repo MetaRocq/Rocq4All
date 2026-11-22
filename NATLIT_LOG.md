@@ -3207,3 +3207,105 @@ without successful source-matching builds, including the previously documented
 unchanged delta-height and production-comparison proof failures. The optional
 external Lean-reader check remains skipped because its executable is absent.
 These limitations are not counted as passing checks.
+
+
+## Persistent environment closures in production untyped conversion
+
+The new closure representation retains raw code and arbitrary captured closures,
+compact identity environments and delayed shifts. Kernel-checked instantiation,
+canonical-shape cancellation, binder and relocation algebra justify lookup and
+beta/zeta extension without traversing code bodies. Canonicality does not bound
+free variables. Its native weak cache uses exact cached shape metadata when
+available and computes the proved predicate for unknown ranges.
+
+The head/spine machine distinguishes exact and flattening argument frames.
+Administrative moves preserve full read-back; semantic moves preserve every
+completed backend-body WHNF graph. Successful bounded execution certifies its
+head/spine result. A persistent memo shares certified results between operands,
+scoped by declarations, universe comparator and context. Extraction erases the
+certificates. Native shape buckets resolve collisions with exact configuration
+equality; no primitive-payload or erased-proof hash determines lookup. Tests use
+only machine-produced certificates, including saved persistent versions,
+zero-work hits and empty-scope misses.
+
+The old read-back-heavy preprocessor is no longer selected by the production
+worker. Initial integration in the innermost opaque reference probe compiled and
+passed native tests, but profiling found zero target attempts before earlier
+lazy probes consumed its runtime. The candidate now enters the public opaque
+comparator after its existing backend proposal declines. Native-disjoint handling
+and successful backend answers keep their previous priority. Candidate successes
+prove the retained untyped reference accepts; other cases continue with the
+original opaque converter on the original inputs. Generic Boolean-mode theorems
+preserve both term and type verdicts under the existing source assumptions;
+disabled mode is definitionally the retained converter. Definedness checks use a
+guarded thunk rather than eagerly evaluating the proposal twice.
+
+The comparison is still a positive certificate for equal evaluated process
+read-backs. Unequal syntax needing recursive argument conversion and native
+projection/case/fix/cofix reduction retain the old path. This stage does not
+establish complete CSLib acceptance or eliminate the original mul_helper cost.
+
+A cold comparison of two independently built, isomorphic shared environments
+exposed exponential traversal in exact representation equality. Native weak pair
+memoization now remembers successful immutable-data equalities at recursive
+closure/environment calls. Negative results are not retained. Distinct leaf,
+fresh-pair and full-GC controls accompany the depth-60 shared-DAG test. The
+validation freeze was restarted before native compilation; proof sources and
+ongoing Rocq builds were unchanged.
+
+Validation of the environment core compiled the production proofs, set model,
+extraction and native checker, then kernel-checked all 67 assumption-audit targets.
+Every target uses a subset of the reference runner's existing 33 primitive
+assumptions, with identical full types; no assumptions were added. The audit log
+SHA256 is `8e9988d34fed4b0791d8872e62f7f4bb490aa7554caa890f29759d4c928a5d8c`.
+
+The native unit passed 2,146 machine/reference WHNF comparisons, 8,154
+lookup/shift/lazy-DAG checks, 517 structural comparison certificates and 695
+actual-untyped reference certificates. It also passed 110 certified memo roots,
+zero-work reuse, isolated empty scopes and 2,002 persistent-store model checks;
+outer enabled/disabled/proposal-priority/failure controls; unbounded-variable
+metadata fallback; and independent shared-environment DAG, changed-leaf and GC
+controls. The independent DAG control exposed exponential equality traversal with
+physical shortcuts alone. Weak positive equality pairs fix that traversal; the
+native cache is restricted to captured environments, since caching every closure
+comparison regressed the end-to-end prefix.
+
+The final native prefix measurement used four runs per mode without output and
+two per mode with output. Reference/enabled means were 6.758134/6.754908 seconds
+without output and 11.228651/11.207326 seconds with output. All requested checked
+bytes matched SHA256
+`22e8a7de56f60164390a5367f3fcb3b023287b0ec31d12b4c9e9cac6770e88c1`.
+These effectively tied results establish no reliable speedup; the earlier private
+2.6% gain did not reproduce. The final native `OfSemiring.mul_helper` isolate still
+exceeded 180 seconds of actual target checking, against 1,074 structurally viewed
+predecessors without replaying their proofs. This establishes neither target
+acceptance nor full CSLib acceptance. General recursive closure conversion and
+native projection/case/fix/cofix execution remain future work.
+
+The full pipeline initially exposed a standalone extraction-loader omission:
+worker validators did not copy the new runtime realizations. Their shared loader
+now copies those modules only when referenced; standalone preflight compiled
+successfully, and the pipeline was restarted. Production sources and binaries did
+not change for this test-only repair. The final timing receipts were verified
+against those unchanged production sources/binaries and reused, rather than
+reported as new measurements.
+
+The final full pipeline passed, including 119 exact default/enabled comparisons
+with checked-output replay and 182 incremental-verdict cases. Direct-environment
+smoke compiled 491 extracted OCaml files and passed every control. All 1,498
+tracked/nonignored sources remained unchanged throughout the successful frozen
+validation. The later formatting gate removed eight trailing spaces from tactic
+lines in one new proof file; that file and its dependents were recompiled, and
+the extracted program was verified unchanged. This prose receipt records the
+post-validation formatting refresh. Repository-wide artifact
+coverage still reports the same six older missing successful current-source
+artifacts recorded in the preceding stage. The optional external Lean reader was
+skipped because its configured executable is absent; `R4A_LEAN4EXPORT` enables it.
+
+The formatting refresh also exposed three missing library prerequisites on the
+pipeline's extraction-configuration Makefile rule. The rule now tracks the
+canonicality, equality and memo-state libraries it imports, so incremental builds
+recompile that configuration after library changes. All production/model proof
+clients and all 67 audited target signatures were rechecked after the formatting
+refresh; all 600 extracted ML/interface files remained byte-identical, so the
+validated native program and its runtime/performance receipts still apply.

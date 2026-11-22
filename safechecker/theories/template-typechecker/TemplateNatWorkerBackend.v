@@ -272,4 +272,4 @@ Definition arithmetic_worker_driver declarations universes valid_sort valid_inst
  TemplateClosureEvaluator.driver_mode declarations universes
   (arithmetic_all_proposal declarations universes valid_sort valid_instance)
   (arithmetic_all_selected declarations) 32 (arithmetic_closure_stop declarations)
-  (closure_execution_enabled tt) (arithmetic_all_terms_selected declarations).
+  false (arithmetic_all_terms_selected declarations).

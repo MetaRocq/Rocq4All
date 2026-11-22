@@ -301,52 +301,52 @@ progress, JSON/Markdown reports and optional raw replay. It supports named proof
 closures, source prefixes and full CSLib runs. The older arena integration is
 retained separately.
 
-The theories under `safechecker/theories/typing-with-cclosure/` define a
-separate internal closure syntax: delayed substitutions/lifts, raw versus
-flattening applications, and explicit argument/projection stacks. Read-back,
-head exposure and field selection have exact reference-replay proofs, including
-malformed spines and failed executions. Constructor projection selects a closure
-before traversing unselected fields. Canonical captured values are stored in
-flat environments: successive beta binders extend one environment instead of
-nesting substitutions over the body. Cancellation and composition lemmas justify
-this fusion; arbitrary noncanonical captures retain the original suspension.
-Unsupported head forms stay suspended until the actual reference handoff.
+The experimental closure implementation is available with
+`checker.exe --cclosure`. The default keeps the retained comparator. The current
+path enters the production opaque/untyped comparator after its existing backend
+proposal declines, before its lazy and structural probes. Existing backend
+answers and native-disjoint handling keep priority. The earlier hybrid WHNF
+preprocessor remains available as a proved internal API; the production worker
+no longer selects it, because residual read-back dominated its runtime.
 
-`TemplateClosureKernel` performs a total preprocessing attempt for beta/zeta,
-casts, function-position and projection reduction, constant bodies/local
-definitions, and native numeral heads. Its budget limits only preprocessing.
-`TemplateClosureEvaluator` keeps residual closures and hands unsupported work
-back as an action of the original request scheduler. Recognized Boolean demands
-yield to existing certified arithmetic proposals before unfolding their heads.
-Case/fix/cofix/primitive/quotient operations retain their original checks.
+`TemplateEnvironmentClosure` stores a raw body with an environment containing
+arbitrary closures, compact identities and delayed shifts. Relative-variable
+lookup resolves an environment entry. Beta and zeta extend the environment
+without substituting through the body; binder crossing shifts the environment.
+Kernel-checked cancellation, relocation and instantiation lemmas justify these
+operations, including application normalization. Canonicality has no free-variable
+limit: cached syntax metadata answers known cases, and unknown ranges use an
+exact weak-cache computation.
 
-The evaluator proves bidirectional equality of completed executions, including
-failures, and preserves definedness for arbitrary suspended terms and pending
-stacks. Finite-depth certificates used in its completeness proof are erased
-proofs, not execution fuel. With `--cclosure`, the arithmetic backend uses this executor while
-retaining its frozen reference body, original dispatch predicates and certified
-conversion proposals. No typing, guard or normalization assumption is added.
+`TemplateEnvironmentMachine` keeps a head and argument spine across reduction.
+Its pending frames distinguish exact raw applications from flattening `mkApps`.
+Administrative rearrangements preserve read-back exactly; semantic transitions
+preserve every completed reference WHNF result. Bounded successful execution
+produces a head/spine process with a reference graph certificate. Exhaustion and
+unsupported operations decline; they never reject a checker request.
 
-Closure conversion has a certified positive path: it compares suspended WHNF
-syntax without reading back its children. A global work list bounds the number
-of compared closure pairs, while a separate exposure budget bounds redirects
-and application normalization. Exact binder metadata and malformed application
-spines are preserved. Unsupported boundaries and exhausted budgets decline.
-After the reference surface shortcut, new answers require nonproduct,
-nonrecord assigned types and equal reduced values that are neither sorts nor
-products; other comparisons retain the reference universe, eta and structural
-rules. Existing arithmetic proposals have priority over this path.
+`TemplateEnvironmentMemo` shares successful evaluations between both operands
+within one comparison. Its persistent store is indexed by the declarations,
+universe comparison and local context. Every source entry contains a reference
+certificate, erased by extraction. Native buckets use conservative shape hashes
+and exact configuration equality, without primitive-payload hashing. Physical
+identity shortcuts implement proved reflexive equality for immutable terms,
+closures and environments. Weak pair memoization remembers successful exact
+equalities, avoiding tree expansion of independent shared environments. No typing
+or conversion verdict is cached.
 
-Unsupported eliminations still use the reference request scheduler. General
-closure conversion and native case/fix/cofix handling remain future work.
-Native closure/reference checks are part of `make -C pipeline test`; changing
-the optimization budget cannot convert an unfinished check into rejection.
+`TemplateEnvironmentComparison` compares evaluated processes through captured
+environments and a global work list, without reifying their children. An accepted
+candidate certifies the retained untyped comparator's positive result. Both mode
+choices have proved term- and type-conversion completeness under the checker's
+existing assumptions. Disabled mode is definitionally the original opaque
+converter. Mismatches, unsupported syntax and exhausted optimization budgets
+continue with the original comparator on its original inputs.
 
-The certified hybrid closure executor is available with `checker.exe --cclosure`.
-The default executor is retained: early closure policies slowed some existing
-checks, so activation is explicit. Both Boolean mode choices satisfy the same
-reference-execution theorem and preserve the original conversion probes and
-unfolding selection. The native shell selects the mode before checking starts.
-This is a complete hybrid WHNF executor with positive closure conversion,
-reference fallback and finite execution completeness. Acceptance and speed of
-the original slow algebra proof still require separate evidence.
+This is a bounded positive path, not a general replacement for Rocq's converter.
+Recursive conversion of unequal argument syntax, native projection/case/fix/cofix
+execution, and broader evaluated-cell sharing remain future work. The previous
+closure theories retain exact malformed-spine and reference-delegation proofs.
+Native machine, equality, memo and actual opaque-entry checks run as part of
+`make -C pipeline test`. Performance and acceptance of the original slow algebra
+proof require separate evidence.
