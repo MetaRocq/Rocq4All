@@ -3309,3 +3309,114 @@ recompile that configuration after library changes. All production/model proof
 clients and all 67 audited target signatures were rechecked after the formatting
 refresh; all 600 extracted ML/interface files remained byte-identical, so the
 validated native program and its runtime/performance receipts still apply.
+
+
+### Recursive comparison of environment closures
+
+The next opt-in stage keeps head/spine processes through recursive untyped
+conversion. Its requests carry the local context and two processes. Lambda and
+product bodies enter their captured environments under the correct left binder;
+eta expansion relocates closures and extends the spine. Neutral applications
+compare every argument, including the first, through recursive conversion rather
+than requiring exact syntax. Original sort comparison, relevance, native-natural
+disjointness, product/record-type handling and inference failures remain guards.
+
+A generic, universe-polymorphic bounded request trampoline consumes a single
+counter across calls and continuations. Its semantic model and graph theorems
+certify successful executions; guards and exhaustion decline. Six VM examples
+cover the global counter, branching shared trees, guarded requests, and a returned
+optional failure distinguished from optimization exhaustion. Bounded readback is
+confined to binder-context and inference boundaries. A name-invariance theorem
+inspects relevance under binder placeholders without reconstructing their types.
+Scoped memo pairs now also accept configurations with pending spines.
+
+The recursive step model proves each successful positive task is an execution of
+the retained untyped request machine. The root theorem feeds the existing outer
+opaque mode proofs, preserving original backend-proposal priority and both modes'
+term/type verdict guarantees. Native tests add 261 reference comparisons and
+controls for lambda/product conversion, both eta directions, unequal first
+arguments, invalid function-type inference, missing relevance, work exhaustion,
+and a rejecting supplied sort comparator. General native eliminators and a
+replacement converter remain unfinished.
+
+An initial native pilot exposed a regression: approximately 6.43 seconds became
+9.15 seconds on the genuine 1,000-declaration checking-only prefix. Private
+instrumentation attributed 2.86 of 3.48 candidate CPU seconds to repeated deep
+exact-process comparison. The recursive engine therefore uses stored-code and
+environment equality for its fast test, leaving unequal children to recursive
+conversion. This is an optimization change with a separate readback-equality
+proof; the first regressing pilot is retained in the evidence directory.
+
+The first cheaper-equality pilot removed most of the initial regression but
+increased recursive work. The final strategy retains one bounded deep equality
+check on the initial WHNF pair; child tasks use stored-representation equality.
+A distinct root request selects that strategy under the same global counter.
+Both equality choices and all root/child tasks have the same positive graph
+contract. This preserves inexpensive whole-result matches while avoiding a deep
+syntax traversal at every recursive step.
+
+A subsequent profile located the remaining cheap-test cost in structural capture
+equality. The fast test now checks physical identity, compact identity offsets,
+variable indices and unary relocation metadata; different captured environments
+conservatively decline the fast test. A dependent positive identity witness has a
+false source default and the contract that true implies data equality. Native
+extraction realizes that contract with physical identity of immutable data. The
+fast-test proof treats the witness abstractly and never requires a negative
+answer to establish inequality. The existing structural equality and scoped
+WHNF memo retain their original contracts. Native controls check shared capture
+reuse and 2,002 positive-identity/fast-equality cases against exact equality.
+
+The conservative fast path also requires positive raw-code identity instead of
+structural raw-term equality; the bounded deep root check and recursive tasks
+handle the other cases. Thus a fast hit never traverses an entire raw body or
+unrelated captured environment. This is a refinement of the positive shortcut,
+not a negative conversion decision.
+
+Closure construction also recognizes raw atoms (sorts, globals and primitive
+literals), which contain no relative variables, and drops their unused captured
+environment immediately. Relative variables still resolve through lookup;
+compound bodies retain their environment. The original `make_exact` statement
+is unchanged and compiled directly for all constructors. A depth-60 shared
+environment control verifies that atom construction does not traverse captures.
+
+The resulting native unit passes 261 recursive retained-reference certificates,
+all previous environment-core controls, 2,002 identity/fast-test controls and the
+atomic-capture DAG check. The final private checking-only pilot removed the large
+initial regression but does not establish a speedup. Production-binary paired
+measurements and the full frozen validation are recorded separately below.
+
+Final frozen validation rebuilt the generic utility tests, production proofs,
+model prerequisites, set-model layer, extraction inputs and native checker. The
+fresh kernel audit checks 92 targets with no assumptions beyond the retained
+reference's 33 primitives, comparing complete names and types. Four targets,
+including the positive identity-hint contract, are closed under the global
+context. Audit log SHA256: `71b18d6930a32205912b73c23d8c21cc267c64dedeebbffc4b3db74a33f74505`.
+
+The production native unit passes 261 new recursive reference certificates and
+all previous environment-core controls, including inference failures, the first
+neutral argument, proposal priority, supplied universe comparisons, shared
+identity and lazy/independent DAG checks. The six generic VM examples check work
+across recursive calls and continuations, guarded decline, and optional results.
+The full source freeze contains 1,504 tracked/nonignored files, unchanged
+through every phase. The complete pipeline passed, including all 119 exact
+reference/closure outcomes, checked bytes and accepted-output raw replay, and
+182 incremental-verdict cases. Direct-environment smoke compiled 499 extracted
+OCaml files and passed every control. Only this validation record was appended
+after the source freeze.
+
+The final 12 paired prefix runs all accept, with byte-identical requested checked
+output. Mean checking-only seconds are 6.777497 reference and 6.888467 enabled;
+with output, 11.118604 and 11.266894. This is approximately 1.6% checking overhead,
+not a speedup. The original `OfSemiring.mul_helper` still times out after
+180.145570 target seconds (183.149270 wall seconds), against 1,074 structurally
+viewed predecessors without replaying dependency proofs. This establishes no
+full-CSLib acceptance. The mode remains opt-in, and native eliminators and more
+complete evaluated-closure sharing remain future work.
+
+Repository-wide proof coverage remains incomplete for the same six older test
+theories: `UntypedNestedArgumentTests`, `TemplateDirectQuotTests`,
+`TemplateConversionDeltaFocusTests`, `TemplateConversionDeltaHeightsTests`,
+`TemplateProductionComparisonTests`, and `TemplateRecursiveExecutionTests`.
+These lack successful current-source artifacts; coverage exit 1 is retained,
+not counted as a pass. The optional external Lean-reader check was skipped
+because its executable is absent; `R4A_LEAN4EXPORT` enables it.

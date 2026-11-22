@@ -335,18 +335,27 @@ closures and environments. Weak pair memoization remembers successful exact
 equalities, avoiding tree expansion of independent shared environments. No typing
 or conversion verdict is cached.
 
-`TemplateEnvironmentComparison` compares evaluated processes through captured
-environments and a global work list, without reifying their children. An accepted
-candidate certifies the retained untyped comparator's positive result. Both mode
-choices have proved term- and type-conversion completeness under the checker's
-existing assumptions. Disabled mode is definitionally the original opaque
-converter. Mismatches, unsupported syntax and exhausted optimization budgets
-continue with the original comparator on its original inputs.
+`UntypedEnvironmentRecursive` compares captured closures and spines recursively:
+lambda bodies, product domains and bodies, eta expansions, neutral heads and
+arguments, and sorts through the supplied universe comparator. A global request
+counter bounds recursive calls and continuations; reduction, reconstruction and
+inference have separate finite optimization budgets. Stored code identity and shared or
+compact identity environments
+provide a conservative fast equality test; it does not walk unrelated captures.
+The native identity hint supplies a positive immutable-data equality witness.
+One bounded deep check remains on the initial WHNF pair. Recursive operands
+remain closures; only binder
+context types and inference queries are reconstructed, through a bounded
+interpreter. Neutral applications retain the original inference and failure
+checks before acceptance. Unsupported operations and exhausted budgets decline.
 
-This is a bounded positive path, not a general replacement for Rocq's converter.
-Recursive conversion of unequal argument syntax, native projection/case/fix/cofix
-execution, and broader evaluated-cell sharing remain future work. The previous
-closure theories retain exact malformed-spine and reference-delegation proofs.
+Every successful recursive task certifies the retained untyped comparator's
+positive graph. Both mode choices retain proved term- and type-conversion
+completeness under the existing assumptions; disabled mode is definitionally the
+original opaque converter. Declines continue with that converter on its original
+inputs. This remains a positive optimization. Native projection/case/fix/cofix
+execution, a full closure converter, and broader evaluated-cell sharing remain
+future work. The previous closure theories retain exact malformed-spine and reference-delegation proofs.
 Native machine, equality, memo and actual opaque-entry checks run as part of
 `make -C pipeline test`. Performance and acceptance of the original slow algebra
 proof require separate evidence.

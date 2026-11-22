@@ -4,7 +4,7 @@
     False is a declined positive proposal here: only true may authorize the
     production machine to accept, and the retained comparison decides all
     unsuccessful probes. No actual declaration body is removed. *)
-From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedEnvironment.
+From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedEnvironment UntypedEnvironmentRecursive.
 From MetaRocq.SafeChecker Require Import TemplateConversionRequestGuard
   TemplateConversionStructuralArguments TemplateConversion
   TemplateConversionPartial TemplateConversionTwoContexts TemplateClosureOptions.
@@ -85,7 +85,7 @@ Definition opaque_conversion_reference declarations universes
 
 Definition opaque_environment_attempt declarations universes
     `{backend : template_split_driver declarations universes} Γ t u :=
- UntypedEnvironment.attempt declarations universes
+ UntypedEnvironmentRecursive.attempt declarations universes
    (fun key instance => orb
      (negb(opaque_local_allowed declarations(request_whnf nil(Ast.tConst key instance))))
      (@template_backend_execute_selected declarations universes backend

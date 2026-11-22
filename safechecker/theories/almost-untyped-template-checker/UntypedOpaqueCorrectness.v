@@ -13,7 +13,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion
   TemplateConversionRequestGuard TemplateConversionLazyDeltaCorrectness
   TemplateConversionLazyDeltaSoundness TemplateConversionTwoContexts
   TemplateConversionStructuralArguments.
-From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph UntypedEnvironment
+From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph UntypedEnvironment UntypedEnvironmentRecursive
   UntypedOpaqueConversion UntypedSource UntypedConversionSoundness
   UntypedLocalSoundness UntypedCompleteness UntypedLazyDeltaCompleteness UntypedRecursiveCompleteness
   UntypedStructuralArguments.
@@ -63,7 +63,7 @@ Lemma opaque_environment_reference declarations universes
  untyped_reference_conversion declarations universes Γ t u↦Some true.
 Proof.
  intro accepted. apply untyped_graph_value.
- eapply UntypedEnvironment.attempt_sound;exact accepted.
+ eapply UntypedEnvironmentRecursive.attempt_sound;exact accepted.
 Qed.
 
 Lemma opaque_mode_ready declarations universes

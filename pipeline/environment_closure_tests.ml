@@ -235,3 +235,82 @@ let () =
   (TemplateEnvironmentEquality.TemplateEnvironmentEquality.equal_environment
    (shared_environment 60 0)(shared_environment 60 0));
  Printf.printf "PASS independent environment DAG equality (cold sharing, different leaf and GC)\n%!"
+
+module E = TemplateEnvironmentEquality.TemplateEnvironmentEquality
+module Recursive = UntypedEnvironmentRecursive.UntypedEnvironmentRecursive
+module Requests = BoundedRequestMachine.BoundedRequestMachine
+let () =
+ let once value=Rocq_tApp(Rocq_tLambda(binder,sort,rel 0),[value])in
+ let twice value=once(once value)in
+ let reference universe driver gamma first second : bool option=
+  Obj.magic((PartialFixpoint.computational_pfix
+   (UntypedConversion.Untyped.step [] universe driver)
+   (UntypedConversion.Rocq_untyped_conv(gamma,first,second))).Partial.value(Obj.repr()))in
+ let candidate gamma first second=Recursive.attempt [] u reference_driver(fun _ _->false)(nat 64)gamma first second in
+ let positives=ref 0 in
+ let accepted gamma first second =
+  require "recursive positive fixture accepts"(candidate gamma first second=Some true);
+  require "recursive result equals retained untyped graph"(reference u reference_driver gamma first second=Some true);
+  incr positives in
+ let body_first=Rocq_tLambda(binder,sort,twice(rel 0))and body_second=Rocq_tLambda(binder,sort,rel 0)in
+ require "recursive lambda comparison goes beyond exact reduced equality"
+  (Candidate.attempt [] u(fun _ _->false)(nat 64)context body_first body_second=None);
+ accepted context body_first body_second;
+ accepted context(Rocq_tProd(binder,twice sort,twice sort))(Rocq_tProd(binder,sort,sort));
+ let function_type=Rocq_tProd(binder,sort,sort)in
+ let gamma={TemplateBasicAst.decl_name=binder;decl_body=None;decl_type=function_type}::context in
+ accepted gamma(Rocq_tLambda(binder,sort,Rocq_tApp(rel 1,[rel 0])))(rel 0);
+ accepted gamma(rel 0)(Rocq_tLambda(binder,sort,Rocq_tApp(rel 1,[rel 0])));
+ let argument_first=Rocq_tApp(rel 0,[twice(rel 1)])and argument_second=Rocq_tApp(rel 0,[rel 1])in
+ require "recursive argument comparison goes beyond exact reduced equality"
+  (Candidate.attempt [] u(fun _ _->false)(nat 64)gamma argument_first argument_second=None);
+ accepted gamma argument_first argument_second;
+ let bad_first=Rocq_tApp(rel 0,[rel 1])and bad_second=Rocq_tApp(rel 0,[rel 2])in
+ require "unequal first argument is a retained rejection"
+  (reference u reference_driver gamma bad_first bad_second=Some false &&candidate gamma bad_first bad_second=None);
+ let proc value={M.head=C.fresh(rel 0);spine=[C.fresh value]}in
+ require "neutral task compares the first argument"
+  (Requests.execute(Recursive.step [] u reference_driver(fun _ _->false)(nat 64))(nat 256)
+    (Recursive.Rocq_neutral(gamma,proc(rel 1),proc(rel 2)))<>Some(Some true));
+ require "ordinary-head inference failures cannot be skipped"
+  (reference u reference_driver context argument_first argument_second=None &&candidate context argument_first argument_second=None);
+ require "recursive work exhaustion declines"
+  (Recursive.attempt [] u reference_driver(fun _ _->false)Datatypes.O gamma body_first body_second=None);
+ require "missing local relevance still declines"(candidate gamma(rel 999)(rel 998)=None);
+ let rejecting={u with TemplateConversion.template_sort_compare=(fun _ _->Some false)}in
+ let rejecting_driver={reference_driver with
+  TemplateConversionTwoContexts.template_split_body=TemplateConversionTwoContexts.TemplateSplit.step [] rejecting;
+  template_split_execute=TemplateConversionTwoContexts.template_split_run [] rejecting}in
+ require "supplied universe comparator is preserved"
+  (reference rejecting rejecting_driver context sort(Rocq_tSort Universes.Sort.Rocq_sProp)=Some false &&
+   Recursive.attempt [] rejecting rejecting_driver(fun _ _->false)(nat 64)context sort(Rocq_tSort Universes.Sort.Rocq_sProp)=None);
+ for depth=1 to 4 do
+  let rec bind n value=if n=0 then value else bind(n-1)(Rocq_tLambda(binder,sort,value))in
+  for index=0 to 63 do
+   let value=rel(index mod depth)in
+   accepted context(bind depth(twice value))(bind depth value)
+  done
+ done;
+ Printf.printf "PASS recursive environment conversion (%d reference certificates, functions/products/eta/arguments, inference and first-argument rejection controls)\n%!" !positives
+
+let () =
+ let rho=C.Rocq_captured(C.fresh(rel 2),C.Rocq_identity Datatypes.O)in
+ require "positive physical identity witness"(E.identity_hint rho rho);
+ let first=C.Rocq_code(sort,rho)and second=C.Rocq_code(sort,rho)in
+ require "shared environments compare without inspecting their captures"(Recursive.fast_closure first second);
+ for _=0 to 1000 do
+  let first=env 3 and second=env 3 in
+  require "identity hints only certify exact immutable data"
+   (not(E.identity_hint first second)||E.equal_environment first second);
+  let a=C.make(term 3)first and b=C.make(term 3)second in
+  require "conservative fast closure equality is sound"
+   (not(Recursive.fast_closure a b)||E.equal a b)
+ done;
+ Printf.printf "PASS positive identity witnesses (shared environments and 2002 exactness controls)\n%!"
+
+let () =
+ let node=ref(C.Rocq_identity Datatypes.O)in
+ for _=1 to 60 do node:=C.Rocq_captured(C.Rocq_code(sort,!node),!node)done;
+ require "atomic closure construction discards irrelevant captures"
+  (match C.make sort !node with C.Rocq_code(body,C.Rocq_identity Datatypes.O)->same body sort|_->false);
+ Printf.printf "PASS atomic closures (unused shared environment is discarded without traversal)\n%!"

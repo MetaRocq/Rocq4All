@@ -50,3 +50,5 @@ let share_equality first second compute =
 
 let term_equal (first:Ast.term) (second:Ast.term) compute =
   if first == second then true else compute ()
+
+let identical first second = first == second

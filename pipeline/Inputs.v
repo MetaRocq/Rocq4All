@@ -1,4 +1,4 @@
-From MetaRocq.UntypedSafeChecker Require Import UntypedEnvironment.
+From MetaRocq.UntypedSafeChecker Require Import UntypedEnvironment UntypedEnvironmentRecursive.
 From MetaRocq.SafeChecker Require Import TemplateClosureSyntax TemplateClosureStack TemplateClosureProjection TemplateClosureKernel TemplateClosureShortcut TemplateClosureEvaluator TemplateClosureComparison TemplateClosureConversion TemplateEnvironmentMachine TemplateEnvironmentComparison.
 (* Distributed under the terms of the MIT license. *)
 (** * Test inputs of the extracted pipeline
@@ -544,7 +544,7 @@ Separate Extraction streamed_main incremental_main incremental_verdict TemplateN
  TemplateClosure.head_readback TemplateClosureStack.state_readback
  TemplateClosureStack.plug TemplateClosureStack.unload TemplateClosureProjection.select
  TemplateClosureKernel.evaluate TemplateClosureShortcut.run_state TemplateClosureEvaluator.run_state
- UntypedEnvironment.optimized_body
+ UntypedEnvironment.optimized_body UntypedEnvironmentRecursive.attempt UntypedEnvironmentRecursive.step
  TemplateEnvironmentMachine.evaluate TemplateEnvironmentMachine.process_readback
  TemplateEnvironmentComparison.same TemplateEnvironmentComparison.processes
  TemplateClosureComparison.same TemplateClosureConversion.finish TemplateClosureConversion.attempt.

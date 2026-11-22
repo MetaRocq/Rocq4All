@@ -71,7 +71,13 @@ Proof.
  - destruct index;[reflexivity|apply IHenvironment].
  - rewrite relocate_exact IHenvironment;reflexivity.
 Qed.
-Definition make body environment :=match body with tRel index=>lookup index environment|_=>code body environment end.
+(** Atomic syntax has no relative variables. Keep it free of unused captures,
+    as in the atom cases of Rocq's closure construction. *)
+Definition make body environment :=match body with
+ |tRel index=>lookup index environment
+ |tVar _|tSort _|tConst _ _|tInd _ _|tConstruct _ _ _
+ |tInt _|tFloat _|tString _|tNat _ _=>code body(identity 0)
+ |_=>code body environment end.
 Lemma make_exact body environment:readback(make body environment)=instantiate(values environment)0 body.
 Proof.
  destruct body;try reflexivity;cbn[make instantiate];rewrite Nat.sub_0_r syntax_zero_lift;apply lookup_exact.

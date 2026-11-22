@@ -71,3 +71,5 @@ Extract Constant TemplateEnvironmentMemoState.state => "Environment_memo_runtime
 Extract Constant TemplateEnvironmentMemoState.empty => "(fun _ _ _ -> Environment_memo_runtime.empty)".
 Extract Constant TemplateEnvironmentMemoState.add => "(fun _ _ _ -> Environment_memo_runtime.add)".
 Extract Constant TemplateEnvironmentMemoState.lookup => "(fun _ _ _ -> Environment_memo_runtime.lookup)".
+
+Extract Constant TemplateEnvironmentEquality.identity_witness => "Environment_runtime.identical".

@@ -37,6 +37,15 @@ Proof.
          {|key:=c;answer:=p;correct:=sound|}updated).
      * exact(None,updated).
 Defined.
+Definition pair_states(work:nat)(first second:configuration):
+ option (sig (fun p : process*process =>
+ certified declarations universes context first(fst p)/\
+ certified declarations universes context second(snd p))).
+Proof.
+ destruct(run work first(TemplateEnvironmentMemoState.empty declarations universes context))as[[[first_answer first_correct]|]memo];[|exact None].
+ destruct(run work second memo)as[[[second_answer second_correct]|]updated];[|exact None].
+ exact(Some(@exist _ _ (first_answer,second_answer)(conj first_correct second_correct))).
+Defined.
 Definition pair(work:nat)(first second:closure):
  option (sig (fun p : process*process =>
  certified declarations universes context(seeking first[])(fst p)/\

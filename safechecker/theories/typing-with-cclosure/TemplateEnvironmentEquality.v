@@ -8,6 +8,13 @@ From MetaRocq.SafeChecker Require Import TemplateEnvironmentClosure.
 From Stdlib Require Import List ssreflect.
 Import ListNotations TemplateEnvironmentClosure.
 Module TemplateEnvironmentEquality.
+(** A conservative positive identity hint. Native extraction can return true
+    for physically identical immutable data; only the equality witness matters. *)
+Definition identity_witness{A:Type}(first second:A):{b:bool|b=true->first=second}.
+Proof. refine(@exist _ _ false _);discriminate. Defined.
+Definition identity_hint{A:Type}(first second:A):bool:=proj1_sig(identity_witness first second).
+Lemma identity_hint_sound{A:Type}(first second:A):identity_hint first second=true->first=second.
+Proof. exact(proj2_sig(identity_witness first second)). Qed.
 Definition share_equality{A:Type}(first second:A)(compute:unit->bool):bool:=compute tt.
 Definition share_term(first second:term)(compute:unit->bool):bool:=compute tt.
 Definition term_equal first second:=share_term first second(fun _=>eqb_template_term first second).
