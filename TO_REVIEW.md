@@ -28317,3 +28317,191 @@ Parked work:
   The callers of `NestedPositivitySpec` still pass `hHeads`.
 - `/tmp/claude-1004/r137/directpos-wip.patch`: partial repair of
   `TemplateDirectPositivity` (`direct_positive_fix_progress`).
+
+## 202. Where a covariant coercion `tUpI` lives on the Template side (open, design)
+
+Design only, no proof work (phase 2 paused, 201.61). Notes 201.53 to
+201.60 all come from one fact: `trans` erases `tUpI` (167.2), so Template
+sees a coerced constructor or match with the parameters, instance and
+indices of the coerced term, while PCUIC pushes the coercion and reads
+the coercion's own. Three ways to place the coercion are compared.
+
+### 202.1 Option 1: a Template node for `tUpI`
+
+Add `tUpI` to `Ast.term`, translate it to itself, and give the Template
+evaluator, comparison and positivity the PCUIC push, compose and drop
+steps (`dn_upI_construct`, `dn_upI_case`, `dn_upI_upI`, the 201.59
+`pos_upI_*`); the exporter erases it (Lean and Rocq kernels have no such
+node).
+
+Cost (grep, files with an exhaustive match over Template terms):
+8 in template (Ast, Constants, DefinitionHeights, PCUICToTemplate and its
+Occurrence, Tests and Variance files, TemplateSyntaxEquality), 5 in
+export (ExportJsonTerm, LeanBack, LeanTranslateRun, TemplateContract,
+TemplateErase), 20 in safechecker (UntypedConversion, the Untyped global
+and neutral proofs, the conversion Partial, PartialProofs, Simulations,
+SplitNeutrals, SplitTotality, SplitValues, TwoContexts files,
+TemplateBidirectional, TemplateIndCheck, the TemplateDirectCheck files,
+TemplateRecovery, TemplateStaged, PCUICNativeTypingData,
+TemplateNestedPositivityChecker, TemplateExportSupport). Behind them, 204
+of 274 safechecker files import Template and there are 3189 qualified
+Template constructor occurrences; every induction over Template terms
+(lift, subst, closedness, heights, occurrence) gains a case. The OCaml
+quote and unquote plugin (template/src, 13 files) must reject or erase
+the node. Estimate: the largest change of phase 2, several weeks.
+
+Rulings reversed: 167.2 ("Template has no node", `trans` erases
+`tUpI`), 167.8 (Template side through the `template_cov_mask` data and
+the blended comparison), 201.15 (inversions through
+`source_surface_core`), 201.31 option 1 (Template blind to the
+coercion), and the relations built on it: 201.53 (c), 201.54 (iii),
+201.56 (B') stays useful but its Template half is redone. 175.6's route
+becomes direct (Template has the same constructor inversion failure and
+the same `conv_upI_*` steps).
+
+Counterexamples: all disappear, since Template runs the same steps on
+the same term. 201.53 (constructor parameters come from the coercion on
+both sides), 201.54 item 3 and 201.55 (the pushed match carries the same
+`pindices` on both sides), 201.56 item 5 (Template infers the same pushed
+match, the split agreement is an equality), 201.60 (Template positivity
+pushes as PCUIC does, both directions).
+
+Roots: no statement changes text, but `check_template_kernel_environment`
+then accepts raw environments with `tUpI`, so the export roots
+(TemplateExportPipeline, the Lean and Rocq roundtrips) need an erasure
+whose kernel acceptance is not implied: Rocq positivity reads the erased
+201.60 constructor and rejects it, Lean has no cumulativity at all. No
+assumption changes.
+
+Recommendation: no. It undoes most of phase 2's Template work and moves
+the erasure problem to the exporter.
+
+### 202.2 Option 2: translate the pushed form
+
+`trans (tUpI i u u' args t)` is `trans` of the push when `t` is a
+constructor application, a match or a `tUpI`, and `trans (tCase ..)` reads
+the instance, parameters and indices off a `tUpI` scrutinee at the
+matched block (201.31 option 2).
+
+Where it fails:
+
+- Stuck coercion over a variable or neutral: `tUpI I [0] [1] [] (tRel 0)`
+  has no push, `trans` must erase it, and a match on it is the stuck
+  counterexample of 201.31 (PCUIC pushes `puinst := [0]`, Template keeps
+  `[1]`) unless the match case inspects its scrutinee, which it can only
+  do syntactically.
+- Coercion produced by reduction: a scrutinee that becomes
+  `tUpI .. (tConstruct ..)` after beta, delta or iota (e.g.
+  `(fun y => tUpI .. y) (some@{u} nat 0)`) is invisible to `trans` of the
+  source term; Template reaches the iota with the inner instance and
+  parameters, PCUIC with the coercion's, which is 201.31's iota
+  counterexample again. So the masked comparison and the below relations
+  of 201.53 to 201.56 remain needed for these terms.
+- Compositionality: `trans` stops commuting with substitution.
+  `trans ((tUpI .. (tRel 0)) [a])` for `a := some@{u} nat 0` is the push
+  (parameters `args`, instance `u'`), while `(trans (tUpI .. (tRel 0)))
+  [trans a]` is `some@{u} nat 0`. `trans_subst` (84 uses in template and
+  safechecker), `trans_lift` (38, holds) and `trans_subst_instance` (28)
+  become relations "equal up to pushes", and every simulation step that
+  uses them (beta, iota, fix and cofix unfolding, delta) changes.
+
+Rulings reversed: 167.2 (trans no longer a plain erasure), 201.31 (option
+1 to option 2 for syntactic coercions). Counterexamples: 201.53, 201.55
+and 201.56 item 5 are fixed only for syntactic coercions, not reduced
+ones; 201.54 item 3 likewise; 201.60 is fixed for a coerced constructor
+written in the declaration, not for one produced by delta (positivity
+unfolds constants, `pos_delta`). Roots: `trans_global_env` changes
+meaning, no hypothesis is added; the translation's typing preservation
+must be reproved. Cost: PCUICToTemplate and its lemma files plus every
+user of the commutation lemmas, with no machinery removed.
+
+Recommendation: no. It costs more than the current route and leaves the
+same gaps.
+
+### 202.3 Option 3: keep coercions out of what Template reads
+
+The declaration level is where 201.59 and 201.60 bite: the comparison
+gaps 201.53 to 201.56 are already ruled and handled by relations, but a
+declaration check has no relation to fall back on.
+
+Measurement (phase 2 elaboration of `tUpI` is not implemented, so by
+reasoning: a `tUpI` is needed only where a term of a Covariant block at
+one level is used at a larger one).
+
+- Typing closure: the export `/tmp/claude-1004/r78/nes/d1000.ndjson`
+  (first 1000 of the 2808 deduplicated declarations: 901 constants, 99
+  inductive blocks) has 12 universe polymorphic blocks, with variance
+  lists all `irrelevant` (`prod`, `eq`, `list`, `ex`, `option`, `sigT`,
+  `Params`, `Pol`, `t`, `PExpr`) except `Formula` (`invariant`). No
+  Covariant level. For the rest of the closure, by source: the only
+  cumulative settings in utils, common and pcuic are `monad_utils.v`
+  (the `Monad` classes, not in the closure) and 167.1 found no Covariant
+  block in Stdlib. So 0 declarations of the closure need a `tUpI`
+  anywhere, a fortiori in a constructor type, an arity or a constant
+  body positivity unfolds.
+- Pipeline tests: the Lean fixtures (64 ndjson files) come from a kernel
+  without cumulativity: 0. The Rocq quote and export tests have three
+  cumulative blocks with a Covariant level (`letI` in
+  TemplateQuoteTemplateTests, `+u` read off the let body;
+  `universe_box` in ExportTests; `TemplateMonad`/`TM` in
+  template/theories/TemplateMonad, not quoted by the tests). None is used
+  at a moved level: `box_use` uses `universe_box@{u v}` at its own
+  levels, `letI` and `letJ` are only quoted. 0 declarations.
+
+So a ban costs nothing on every input we have. Two forms:
+
+(3a) Syntactic ban. `on_inductive` asks `tUpI`-free arities and
+constructor types (arguments, indices, conclusion), which also covers
+nested positivity (it reads the parameters of a nested occurrence from
+the constructor type), variance and uniformity. Positivity still unfolds
+constants (`pos_delta`), so either `pos_delta` asks a `tUpI`-free body or
+positivity has no `tUpI` step (201.60 (d)) and the progress lemmas carry
+"the reduct is `tUpI`-free" (closed under beta, zeta, iota and fix
+unfolding from free terms). Soundness direction: the existential roots
+need a coercion-free preimage, so the Template declaration checker must
+check arities and constructor types without covariant moves (the
+checker's phase 1 mode, no `template_cov_mask` blending), otherwise a
+header Rocq accepts by a covariant move has no PCUIC preimage. Cost: a
+`upI_free` fixpoint and its substitution, lifting and instance lemmas
+(none exists: only `lift_free_core` for `tUp`), one `on_inductive` field
+and its consumers in pcuic (weakening, universe substitution of
+declarations), the PCUIC environment checker's boolean test, a mode flag
+in TemplateDirectArity and TemplateDirectConstructor. A PCUIC rule
+change (`on_inductive`), no root hypothesis, no assumption.
+
+(3b) Positivity reads the erasure. Replace the 201.59 steps by one
+`pos_upI_drop : positivity_step Γ (tUpI i u u' args t) t`, so positivity
+reads a coercion as `trans` does (and as the Rocq kernel, which has no
+node, does). `direct_positivity_step_trans` maps it to zero Template
+steps; the 201.59 step 0 obstruction (push equal to the
+`dn_upI_construct` reduct) disappears with the push. 201.60: both sides
+now reduce `Fx (some@{u} ((fun _ => nat) (Bk P)) 0)` and reject; the
+mirror term is rejected by both. 175.6 in TemplateDirectPositivity: the
+fix argument is exposed by drop then `pos_fix`, simulated by Template's
+`pos_fix` alone, so `directpos-wip.patch` is replaced. In line with the
+module's own policy (positivity "leaves out the instance agreements ...
+they make the reduct typable, which positivity does not need"). Not
+verified: whether any proof uses `positivity_step` as a subrelation of
+the deep normal step (the module header says it is that relation
+restricted) or needs it type preserving; `PositivityStable` must be
+rechecked for the new step (stable under weakening, substitution and
+instances: plausible, the drop commutes with all three). Cost: one
+constructor in PCUICPositivityReduction and its determinism,
+closedness and stability lemmas, the 201.59 additions removed, the
+Template simulation case. A PCUIC criterion change, no root hypothesis,
+no assumption.
+
+Neither form touches the conversion gaps (201.53 to 201.56, ruled), nor
+`UpInjectivity`. (3a) leaves 167.8's "readers read through the node" for
+terms only; (3b) keeps it for positivity, as erasure.
+
+Rulings reversed: 201.59 option 1 (both forms); 167.8 for declaration
+headers ((3a) only); 201.60 is answered (by neither (a) nor (b) of it:
+(3b) is a new way out, (3a) a stronger form of its (b) placed in the
+rule rather than in the root).
+
+Recommendation: (3b), with (3a) kept as the fallback if a declaration
+reader other than positivity (variance, uniformity, nested positivity's
+parameter reading) shows a 201.60 style gap; the measurement shows (3a)
+would reject nothing we check. Decision needed before phase 2 resumes on
+TemplateDirectPositivity.
