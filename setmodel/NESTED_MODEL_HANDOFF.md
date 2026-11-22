@@ -1,3 +1,49 @@
+**RESUME HERE (run 111, 2026-11-22).** Results: n9 ⊆ n10 coverage proven; n11 (n10 with the alpha-tolerant `mvp_infer_cva`) built, sound, with n10 ⊆ n11 coverage. On the real block, n11 under refl + ok115 + C49 gives **10 failing args / 69 entries** (same as n9||n10, VERIFIED P7). 22/0 still fails there because cva reaches **one new oracle query**: `PCUICCumulativitySpec.554 <= PCUICCumulativitySpec.82`. That pair is **certified** by `mvp_tab_certw` (VERIFIED, `cert111 = true`). With C111 added: **9 failing args / 214, 70 of 78 entries all-pass** (VERIFIED, P8); 22/0 now passes. D107-2 diagnosis: `BasicAst.def` is **not template in real Rocq**, so the quoter's monomorphic, variance-free output is faithful (see §3). Gate unchanged (not wired). No existing .v edited. PA identical.
+
+### 1. Item 1: coverage n9 ⊆ n10. `theories/NestedMvpArgCoverN10.v` (5.2 s, 1.69 GB)
+- `mvp_cmp_cv_mono`, `mvp_if_mono`, `mvp_infer_cvs_mono`, `mvp_check_cvis_mono`. These are monotonicity of S inference in the conversion parameter: `cv1 ⊆ cv2` gives `infer cv1 = Some T -> infer cv2 = Some T`.
+- `mvp_copy_dv5_of_dv4`, `mvp_sopenz10_of_z9`, `mvp_arg_capb_n10_of_n9`, `mvp_dargs_go_n10_of_n9`, `mvp_args_capb_n10_of_n9`.
+- `mvp_arg_capb_n9_or_n10 : n9 || n10 = n10`. So later a single arg check (n10, and with item 2, n11) can be used.
+
+### 2. Item 2: n11. `theories/NestedMvpArgSOpenZ11.v` (4.6 s) and `theories/NestedMvpArgCoverN11.v` (5.3 s)
+- Z11 is Z10 with `mvp_infer_cvs`/`mvp_check_cvis` replaced by `mvp_infer_cva`/`mvp_check_cvia`. It is used both for the parameter type and for the arg. `mvp_copy_dv5` is imported from Z10, not redefined.
+- Definitions: `mvp_sopenz11_arg_mb`, `mvp_arg_capb_n11 := n6 || sopenz11`, `mvp_dargs_go_n11`, `mvp_args_capb_n11`, `mvp_args_r11_capb_n11`, `mvp_dargs_capb_n11`.
+- Soundness: `copy_arg_tgt_sopenz11`, `copy_arg_tgt_n11_g`, `copy_dsubslet_n11`, `copy_subslet_tgt_n11`. These have the same hypotheses as n10. `Print Assumptions copy_subslet_tgt_n11` lists only the primitive-type axioms, the same list as for n10.
+- Coverage: `mvp_infer_cva_of_cvs`, `mvp_check_cvia_of_cvis`, `mvp_sopenz11_of_z10`, `mvp_arg_capb_n11_of_n10`, `mvp_arg_capb_n11_of_n9`, `mvp_dargs_go_n11_of_n10`, `mvp_args_capb_n11_of_n10`.
+- All three files are registered in `_RocqProject.in` after `NestedMvpInferA.v`. Nothing is wired.
+
+### 3. Item 3: D107-2 and template polymorphism
+- **Real Rocq: `def` is not template.** `About def` (rocq-dev) prints "def is not universe polymorphic", not "template universe polymorphic". The reason:
+  - Equations' prelude turns `Auto Template Polymorphism` off (it is on by default).
+  - Probe `<scratch>/r111/q1`: a record `bB (A : Type) := {_ : A; _ : nat}` is template on its own, but not after `From Equations Require Import Equations`.
+  - Every MetaRocq inductive declared after Equations is loaded is therefore monomorphic unless it has an explicit `#[universes(template)]`. `BasicAst.def` (common/theories/BasicAst.v l.106) has no attribute, and neither does `binder_annot`.
+- **Quoter output is faithful.** run 107 found `def` as `Monomorphic_ctx` with `ind_variance = None`, which is exactly the Rocq declaration. This is not a quoter or elaboration bug.
+- **What would be needed** (not done, outside setmodel/):
+  - Make `def` template in the source: `#[universes(template)] Record def ...`.
+  - Checked: with the explicit attribute the record is accepted as template on its two parameter levels (`def5` in q1/C.v). The sort stays `max(Set, binder_annot.u0, u0, u1)`, with `binder_annot.u0` fixed and global.
+  - The quoter would then emit `Polymorphic_ctx` with `[Irrelevant; Irrelevant]`, and run 110's `mvp_cv_tmpl` / `conv_up_Ind` step could apply to 26/3 27/1 28/1 30/1. It needs `ind_movable`: `ind_sort` contains a global level, so whether `ind_movable` accepts it is unchecked.
+  - This changes common/ and requires re-quoting the environment. Alternatively, mark `def` (and possibly `All`, `All2`, etc.) in a re-elaboration.
+  - No set-model rule can fix it with `ind_variance = None`: run 107 shows the only alternative, `conv_up_refl`, needs a false constraint.
+- The middle-type step therefore cannot apply (no variance). The D110-2 placement of the step inside the nested ConvZ trace was not attempted, because it is not cheap.
+
+### 4. Item 4: real-env probes (template r110/p6, prop_checker_flags)
+- **P7** (`<scratch>/r111/p7/P7.v`, 1479 s, 2.95 GB): n11 alone (it covers n9 and n10), refl || ok115 ++ C49. **(78, (214, 10, 69, [13/1 22/0 24/1 25/0 25/1 26/3 27/1 28/1 30/1 56/1]))**, VERIFIED.
+- **Q4/Q5** diagnosis of 22/0 under n11 (`<scratch>/r111/q4`, `q5`):
+  - The parameter type infers, but the arg's `mvp_infer_cva` fails at a single `tUpA`. There, Tf ≠ T, `mvp_anb Tf T` holds, `srt_is` holds and `arity_relevant` holds.
+  - The only failing conjunct is `mvp_upb s s'` with s = `PCUICCumulativitySpec.554`, s' = `PCUICCumulativitySpec.82`, which is not in ok115 ++ C49.
+  - The run 109 recorder only logged cvs queries.
+  - `mvp_tab_certw` on that pair with the closure witness gives true (Q5 and P8 `cert111`, VERIFIED).
+- **P8** (`<scratch>/r111/p8/P8.v`): n11 with refl || ok115 ++ C49 ++ C111. **(78, (214, 9, 70, [13/1 24/1 25/0 25/1 26/3 27/1 28/1 30/1 56/1]))**, VERIFIED (1462 s, 2.94 GB). Remaining: D107-1 (13/1 24/1 25/0 25/1 56/1) and D107-2 (26/3 27/1 28/1 30/1).
+
+### 5. Decisions needed
+- D111-1 (template `def`): either add `#[universes(template)]` to `BasicAst.def` (and other MetaRocq containers that hit D107-2) and re-quote, or accept 26/3 27/1 28/1 30/1 as out of reach. The set model cannot do it without variance.
+- D110-1 / D108-2 (wiring): wire n11 (one check now covers n9/n10/n11) with the table ok115 ++ C49 ++ C111.
+- D107-1 (13/1 24/1 25/0 25/1 56/1) is unchanged.
+
+### Next
+- If D111-1 is accepted: probe a re-quoted env with template `def`, and check `ind_movable` on `max(Set, binder_annot.u0, u0, u1)`.
+- Re-run the upb recorder with n11 (cva) to catch any other new queries.
+
 **RESUME HERE (run 110, 2026-11-22).** Results: template polymorphism is now supported in the comparison used by the per-arg check (meet-instance step). **No new typing rule, no model change, no new hypothesis.** On the real block, under the certified table (ok115 ++ C49, plus the reflexive pair), the check n9 || n10 gives **10 failing args / 214, 69 of 78 entries all-pass** (VERIFIED, P6, 1539 s, 2.95 GB). Run 109 gave 26 / 53. All 16 template-`option` args now pass without the false pair B2. This equals run 109's all-true-oracle bound. Gate unchanged (not wired), PA identical.
 
 ### 1. Item 1: design (also in `<scratch>/r110/DESIGN.md`)
