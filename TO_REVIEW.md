@@ -28450,7 +28450,7 @@ one level is used at a larger one).
 
 So a ban costs nothing on every input we have. Two forms:
 
-(3a) Syntactic ban. `on_inductive` asks `tUpI`-free arities and
+(3a) Syntactic ban (RULED 2026-11-22). `on_inductive` asks `tUpI`-free arities and
 constructor types (arguments, indices, conclusion), which also covers
 nested positivity (it reads the parameters of a nested occurrence from
 the constructor type), variance and uniformity. Positivity still unfolds
@@ -28468,6 +28468,15 @@ and its consumers in pcuic (weakening, universe substitution of
 declarations), the PCUIC environment checker's boolean test, a mode flag
 in TemplateDirectArity and TemplateDirectConstructor. A PCUIC rule
 change (`on_inductive`), no root hypothesis, no assumption.
+
+Ruling (user, 2026-11-22): "go with 3a"
+
+Option 3a supersedes 201.59 option 1 (no positivity step through a
+coercion is added) and reverses 167.8 for declaration headers only
+(arities, parameters and constructor types contain no `tUpI`, and
+positivity unfolds only `tUpI` free constant bodies); 167.8 stays as
+ruled for terms. The feasibility check of 3b is sub-note 202.4
+(renumbered from a second 202.1).
 
 (3b) Positivity reads the erasure. Replace the 201.59 steps by one
 `pos_upI_drop : positivity_step Γ (tUpI i u u' args t) t`, so positivity
@@ -28506,7 +28515,7 @@ parameter reading) shows a 201.60 style gap; the measurement shows (3a)
 would reject nothing we check. Decision needed before phase 2 resumes on
 TemplateDirectPositivity.
 
-### 202.1 Feasibility of option 3b (`pos_upI_drop`): not feasible as a local change; 3a avoids the obstruction (decided, to review)
+### 202.4 Feasibility of option 3b (`pos_upI_drop`): not feasible as a local change; 3a avoids the obstruction (decided, to review)
 
 Read-only check on `cumulative-phase2-wip2` at `4eee90415`, no build. In
 this tree `positivity_step` (pcuic/theories/PCUICPositivityReduction.v:169)
