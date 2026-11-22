@@ -1,3 +1,80 @@
+**RESUME HERE (run 112, 2026-11-22).** This run was diagnostics only: no .v in `theories/` was created or edited, the gate is unchanged (not wired), and PA is byte-identical to r30 (`cmp`). The recorder diagnostics are in `design/upb-recorder/r112/` (README below). There were 2 real-env Rocq probes:
+- Q1 timed out at 4000 s; it included keyb.
+- Q2 succeeded: 3014 s wall, 7.4 GB RSS, prop_checker_flags.
+4 universe-only certification runs (C1–C4) were done. Tags: [V] = Rocq-verified, [R] = recorder only (native OCaml extraction of the same Rocq functions), [I] = inferred.
+
+### 0. Headline
+- The born table must be built under `orc_f` (all-true oracle) and checked under the certified oracle. This is legitimate because `b` is untrusted input to `mvp_born_okb_gu`.
+  - Built under the certified oracle itself, the table has 70 entries (refl+ok115+C49+C111) or 77 entries (with cert3).
+  - In both cases `mvp_copies_validb_bsh` is false [R].
+  - Built under `orc_f`, it has 78 entries and copies_valid is true [V].
+- Certified oracle: `uo := refl || ok115 ++ C49 ++ C111 ++ NEW`.
+  - NEW = the 139 pairs of `design/upb-recorder/r112/certified_pairs.txt` (first 139 lines; 155 lines in total = cert4).
+  - Each pair is certified by `mvp_tab_certw phi [(p, wof cs p)]` [V]. `mvp_tab_certw` is a `forallb`, so certificates compose.
+- **8 recorded pairs are FALSE** under the real constraints [V]. They are listed in `false_pairs.txt` and include B2 (`{0,BasicAst.782} <= {0,MROption.136}`). Those needed by some check (minimal attribution, i.e. removing that one pair breaks the check):
+  - `{…,All_Forall.441, All_Forall.441+1,…} <= All_Forall.441`: needed by allb keys 49 and 50.
+  - `{…,PCUICCumulativitySpec.904, .911, .911+1,…} <= {.904,.911}`: needed by keys 36 and 38.
+  - `{…,.895, .902, .902+1,…} <= {.895,.902}`: needed by keys 34 and 37.
+  - These queries are of the form "copy sort (which contains a successor) ≤ field sort". They are false for every ϕ, so these keys cannot pass the n3u born field check under any sound oracle.
+- **New gap: rechain.** `mvp_args_capb_n11` (the acceptance) checks the raw key args `k.2`. The P8 metric and the recorder checked the rechained args `mvp_rcd_arg`. Entries 6 and 7 pass rechained but fail raw (cff code 25, i.e. forallb-args and dargs both false, tel ok) [V]. So P8's "70 entries all-pass" is 68 for the acceptance.
+- **Level set.** `mvp_born_okb_gu` hard-codes `L = mvp_tab_levels`. Entries 29, 39 and 41 fail at L and pass at `Le = L ∪ mvp_env_levels` [V] (args 29/2, 39/2, 41/1). A gu twin parametrised by the level set (using `mvp_tab_levels_e`, which already has `_ue_ok`) is needed.
+- **Non-monotone allb.** With cert4 (16 more true pairs), allb key 26 newly fails [R]. Use cert3 for the wiring table, or investigate.
+
+### 1. Per-conjunct status of `mvp_born_okb_gu` (acb := `mvp_args_capb_n11`) on the 78-entry table, oracle uo (cert3)
+| # | conjunct | failing keys/entries | tag | cause class |
+|---|---|---|---|---|
+| 1 | `mvp_bixk_closedb_n2` | none | V | – |
+| 2 | `mvp_born_allb_n3u` (at Some L) | keys 15 18 34 36 37 38 39 49 50 62 63 64 65 66 67 69 71 | V | 15 18 39 62 63 69 71 fail even under all-true (structural, born field check); 34 36 37 38 49 50 need false pairs (succ in copy sort); 64–67 pass only under all-true (they need false or unknown pairs) |
+| 3 | `mvp_born_ctorsb_n3` | lead fails at keys 9 15 18 20; red fails nowhere | V | lead (`mvp_born_leadb_n3`), oracle-independent |
+| 4 | `mvp_born_consb_t` | key 41 | V | D98-3 (entry 41 refused, poly_inst/univ_okb) |
+| 5 | `mvp_born_keyb_n3` | 1 3 13 (beta, ~440 s each native, 0 oracle queries); 5 14 (beta); 15 16 18 (copy_orderb); 19 33 43 47 48 72–77 (s2_key_okb) | R | Q1 with keyb timed out in Rocq. Each failure is oracle-independent or uses only certified pairs, except key 5 (1 uncertified query) |
+| 6 | `mvp_copies_validb_bsh` | none | V | (it fails when the table is built under the real oracle, see §0) |
+| 7 | `mvp_copy_capb_g_l L` | at L: 6 7 13 14 15 18 24–30 39 41 56; at Le: 6 7 13 14 15 18 24 25 26 27 28 30 56 | V | 6 7: rechain gap; 13 24 25 56: args D107-1; 26 27 28 30: args D111-1; 14: beta key (7); 15 18: lead_yb (5); 29 39 41: L vs Le only. recb && caps_closed: OK [V] |
+| 8 | `mvp_origs_validb_bsh` | none | V | – |
+| – | args n11 at Le (rechained, P8 metric) | 13/1 24/1 25/0 25/1 26/3 27/1 28/1 30/1 56/1 | V | same as P8 |
+| – | `mvp_born_okb_gu` | false | R | from conjuncts 2 and 3 |
+- Probe Q2 is `design/upb-recorder/r112/Q2_tail.v` (head = P8 header + `body.v` + `mid1.v`).
+  - Eval 1: closure/ctors/cons/copies/recb/origs/args/ctorsb/consb, 1885 s.
+  - Eval 2: allb_k and capb_Le, plus per-entry first failing conjunct (`cff`) at L and at Le, 1120 s.
+- The recorder lists agree exactly with Q2 on every conjunct both evaluated.
+
+### 2. Wiring plan
+- **Predicate the gate arm should read** (to build): `mvp_born_okb_gue Le acb := mvp_born_okb_gu` with `L` replaced by a parameter, instantiated at `Le := mvp_tab_levels_e`, `acb := mvp_args_capb_n11 ∘ rechain`, and the oracle `mvp_orc_tab (map fst okw)` with `okw` = cert3 witnesses (soundness by `mvp_up_tabw_sound`). The rechain is either `mvp_args_capb_n11` on `mvp_rcd_arg` with `mvp_rcd_arg_eqb` as the bridge, or the compiler emitting rechained keys. The table is built under `orc_f`.
+- **Existing soundness:**
+  - per-entry args: `copy_subslet_tgt_n11` (NestedMvpArgSOpenZ11.v), `copy_subslet_tgt_atl_n5/n6` (NestedMvpBornN5.v);
+  - `mvp_container_capb_g_l_ue` (ue ∈ {None, Some L});
+  - `mvp_tab_levels_e_ue_ok`; `mvp_up_tabw_sound`; `mvp_born_lift_typed` (n3u fields);
+  - telescope level: `mpos_up`, `specialized_constructor_model_telescope_u` (run 103).
+- **Missing:**
+  - (a) the gu-with-level-set layer and its `_of` lemmas;
+  - (b) a born-env theorem consuming gu: currently `nested_target_step_born_env`, `mvp_born_target_environment` and `mvp_kkb_step`/`mvp_kkb_env_model` all consume the old `mvp_born_okb_bsh` at `mvp_bshare` (not `mvp_bshare_bixk_n3`). This means re-proving the step with `copy_subslet_tgt_n11` in place of the old capb, a per-entry `copy_subslet_tgt` for the generic `atl_g` given an acb-soundness hypothesis, and a bixk-table bridge (`mvp_bixk_capsb`, open since l.1407);
+  - (c) consumption of `nfu_up` fields in the copy block (D99-1 telescope part is done; D99-2 compiler emission is not);
+  - (d) the born `realized_cons_block` call (open since run 69);
+  - (e) the extra old-chain hypotheses (`mvp_fields_okb`, `order_capb`, `copy_sorts_okb`, `caps_okb`, `deps_capb`, `indexed_capb`, `source_okb`, `block_okb`) must be checked on the real block or dropped by the new step theorem.
+- **Blocking failures:**
+  - args D107-1: entries 13 24 25 56;
+  - D111-1 (`def` template): 26 27 28 30;
+  - rechain: 6 7 (new, D112-1);
+  - lead/lead_yb/copy_orderb: keys 9 15 18 20 (+16), oracle-independent (D112-2);
+  - consb 41: D98-3;
+  - beta keys 1 3 5 13 14: D112-3;
+  - s2_key_okb 19 33 43 47 48 72–77: D112-4, oracle-independent;
+  - allb succ-pairs 34 36 37 38 49 50 (false under any ϕ: D112-5, a field-sort rule other than `mvp_upb csort fsort`);
+  - allb structural 15 18 39 62 63 69 71 and 64–67 (D112-5).
+
+### 3. Decisions needed
+- **D112-1:** add rechaining to the acceptance arg check (new layer) or make the compiler emit rechained args.
+- **D112-2:** whether to refuse keys 9/15/16/18/20 (lead/order).
+- **D112-3:** beta keys.
+- **D112-4:** s2 keys.
+- **D112-5:** the allb born-field sort rule for successor copy sorts.
+- **D112-6:** whether to fix the wiring oracle table at cert3 (139) or investigate the non-monotone key 26 under cert4.
+- Still open: D107-1, D111-1, D110-1/2, D98-3, D99-2.
+
+### 4. Recorder (design/upb-recorder/r112/)
+- Files: `body.v` (per-conjunct `chk`, `keyk`, `ctk`, `consk`, `argsf`, `capf`, `prep`), `mid1.v` (`cfa`/`cff`), `main_conj.ml` (`PREPALL=1` builds the table under all-true), `main_keyb.ml` (per-key keyb, alarm timeout), `build.sh`, `mk.sh` (certification probe generator), `mkq.sh` (Q generator), `certified_pairs.txt`, `false_pairs.txt`.
+- Build: Rec2.v = run-111 P8 header (l.1–176) + C49 + C111 + body.v + `Separate Extraction prepu chku ntab srt seqb tabs` (48 s). Then ocamlopt over the extracted files (18 min, 12 GB RSS; outputs deleted).
+
 **RESUME HERE (run 111, 2026-11-22).** Results: n9 ⊆ n10 coverage proven; n11 (n10 with the alpha-tolerant `mvp_infer_cva`) built, sound, with n10 ⊆ n11 coverage. On the real block, n11 under refl + ok115 + C49 gives **10 failing args / 69 entries** (same as n9||n10, VERIFIED P7). 22/0 still fails there because cva reaches **one new oracle query**: `PCUICCumulativitySpec.554 <= PCUICCumulativitySpec.82`. That pair is **certified** by `mvp_tab_certw` (VERIFIED, `cert111 = true`). With C111 added: **9 failing args / 214, 70 of 78 entries all-pass** (VERIFIED, P8); 22/0 now passes. D107-2 diagnosis: `BasicAst.def` is **not template in real Rocq**, so the quoter's monomorphic, variance-free output is faithful (see §3). Gate unchanged (not wired). No existing .v edited. PA identical.
 
 ### 1. Item 1: coverage n9 ⊆ n10. `theories/NestedMvpArgCoverN10.v` (5.2 s, 1.69 GB)
