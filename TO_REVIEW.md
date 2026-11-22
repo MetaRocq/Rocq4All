@@ -28505,3 +28505,153 @@ reader other than positivity (variance, uniformity, nested positivity's
 parameter reading) shows a 201.60 style gap; the measurement shows (3a)
 would reject nothing we check. Decision needed before phase 2 resumes on
 TemplateDirectPositivity.
+
+### 202.1 Feasibility of option 3b (`pos_upI_drop`): not feasible as a local change; 3a avoids the obstruction (decided, to review)
+
+Read-only check on `cumulative-phase2-wip2` at `4eee90415`, no build. In
+this tree `positivity_step` (pcuic/theories/PCUICPositivityReduction.v:169)
+has no `tUpI` constructor (the 201.59 steps are not committed), so 3b
+means adding `pos_upI_drop Γ i u u' args t : positivity_step Γ (tUpI i u
+u' args t) t`, reachable at the elimination positions through
+`pos_step_case`, `pos_step_proj`, `pos_fix_arg`.
+
+Why the drop is not a typed step. Typing has no conversion rule
+(PCUICTyping.v:81 to 314, unicity of typing is proved), `type_UpI`
+(PCUICTyping.v:314 to 327) gives `tUpI i u u' args t` the type
+`tInd i u' (ind_up_args mdecl idecl u u' args)` while `t : tInd i u args`.
+The enclosing node pins the type: `type_Case` asks the scrutinee at
+exactly `tInd ci p.(puinst) (pparams ++ indices)` (PCUICTyping.v:183),
+`type_Proj` at `tInd p u args` with the node's `u` (PCUICTyping.v:205),
+an application argument at the annotated domain. So, unless the coercion
+is an identity (`u = u'` and `args = ind_up_args ..`, where `dn_upI_refl`
+already applies), the reduct of a drop at an elimination position of a
+typed term is ill typed. 201.60 is an instance: `Fx (tUpI Opt u u' [nat]
+(some@{u} ..))` drops to `Fx (some@{u} ..)`, and `Fx`'s domain is at
+`u'`. Note 61 and 101 could add silent drops of `tUp`/`tUpA` because no
+typed term has one at those positions; a coerced scrutinee or recursive
+argument is typed (`dn_upI_case`, `dn_upI_construct` exist for it).
+
+1. Statements about `positivity_step` (old text unchanged in all cases,
+   verdict with `pos_upI_drop`):
+
+   - `positivity_step_not_upI` (safechecker/theories/template-typechecker/PCUICNestedPositivitySpec.v:179),
+     "a positivity step never starts at an inductive coercion": false.
+     Used only at Spec:240 (the `dn_step_case` case of the next lemma).
+   - `positivity_step_computational` (Spec:186),
+     `forall T, typing Σ Γ t T -> D.whred1 Σ Γ t u`: false (the drop is
+     not a `whred1` step, the deep normal step at that position is
+     `dn_upI_case`/`dn_upI_construct`/`dn_upI_refl`). It can be restated
+     as "`whred1` or a drop in an elimination context", but nothing
+     downstream can use the second disjunct (below).
+   - `positivity_step_typed_silent` (Spec:287), typed implies
+     `positivity_drop step = positivity_push step`: false (a typed term
+     now takes a drop). Restatable only by excluding the new rule.
+   - `positivity_step_certified` (Spec:348, `C.whred1`) and
+     `positivity_step_typing` (Spec:355, `typing Σ Γ u T × convSpec0 ..
+     t u T`): false, by the ill typed reduct above. No restatement keeps
+     the reduct typed.
+   - `positivity_type_reduct_smaller` (Spec:368): false, it builds the
+     reduct's `deep_type` certificate from the two lemmas above and
+     `weak_head_step_unique`.
+   - `positivity_reduction_typing`, `nested_positivity_reduction_typing`:
+     false (iterate `positivity_step_typing`).
+   - `positivity_step_deterministic`
+     (template-typechecker/PCUICNestedPositivitySyntax.v:810): stays true
+     (no other rule has a `tUpI` root and there is no congruence under
+     `tUpI`); one new case.
+   - Syntactic lemmas (`positivity_step_closed`, `_noccur`, `_context`,
+     `_prefix`, `_lookup`, `_rigid`, `_shape`, `_instance`,
+     `_substitution`, `weakening_env_positivity_step`,
+     `direct_positivity_step_trans`, `nested_positivity_step_trans`, the
+     `lift_debt` decrease at PCUICNestedPositivityNormalization.v:2128)
+     and the set model ones (setmodel ModelRecursive.v:93,
+     NestedCaptureReduction.v:72, NestedCompiledArity.v:38,
+     ModelNestedTelescopeSignature.v:28,
+     ModelNestedConstructorObservation.v:138): stay true, one easy case
+     each (the reduct is a subterm, `tUpI` commutes with lift, subst and
+     instances). None uses typing.
+   - `PositivityStable` (common/theories/EnvironmentTyping.v:2048,
+     instance pcuic/theories/PCUICPositivitySpecification.v:234): purely
+     structural (environment lookup agreement, block transport), the drop
+     reads nothing from the environment: unaffected.
+
+2. Consumers that genuinely need the typed reduct (all go through
+   `positivity_step_typing`/`_certified`, about 45 call sites, all in
+   safechecker; the set model has none):
+
+   - Totality of the Template direct positivity checker:
+     TemplateDirectPositivity.v:1219 (`weak_head_step_unique` identifies
+     the positivity reduct with the certificate's), :1242
+     (`positivity_type_reduct_smaller`, the well-founded measure is the
+     typed certificate's size), :980 and :1437 (the `lift_debt` induction
+     carries `typing` of the reduct, `typed'`), giving
+     `direct_positivity_typed_total`, used at
+     TemplateDirectInductive.v:305, which feeds
+     `direct_inductive_complete` and so the roots
+     `check_template_kernel_environment_sound`
+     (environment-checker/TemplateDirectKernelEnvironment.v:288) and
+     `check_template_kernel_environment_complete`
+     (environment-checker/TemplateDirectKernelCompleteness.v:386).
+   - Nested checker: TemplateNestedPositivityCompleteness.v:297 (the
+     Template simulation `nested_positivity_step_trans` needs the source
+     typed, and the induction continues on the typed reduct),
+     TemplateNestedPositivityReflection.v:848 to 853 and 1147 to 1150
+     (certificate uniqueness), PCUICNestedPositivityNormalization.v:42 to
+     55, TemplateNestedPositivitySoundness.v:1202 and 1275,
+     TemplateNestedPositivityTermination.v:146 and 227,
+     PCUICNestedPositivityAbstraction.v:790 and 929,
+     PCUICNestedPositivityTransport.v:2746.
+   - Uniformity: environment-checker/TemplateDeclarationUniformityKernel.v:247,
+     493, 722.
+
+   The need is not incidental. The typed checkers terminate because
+   positivity on a typed term follows the typed weak head reduction,
+   which normalizes by the normalization assumption
+   (`C.DeepNormalizationIn`). After a drop the run continues on an ill
+   typed term, and it does not shadow any typed run: in 201.60 the drop
+   keeps the constructor's parameters (`(fun _ => nat) (Bk P)`) where the
+   typed push takes the coercion's (`nat`), and the two runs give
+   different answers. So a "typed up to erasure" invariant does not
+   hold either. Termination and the Template simulation would need
+   normalization of the erased reduction on such terms, which no
+   assumption provides (the normalization assumption is about typed
+   PCUIC terms); adding one is an assumption change, contrary to 3b's
+   "no assumption".
+
+3. Typing preservation: positivity is about occurrences, and the
+   criterion itself (`PositivityStable`, the set model's shape and
+   capture lemmas) does not need the reduct typed. The proofs that do
+   are the checker proofs of item 2, which carry the reduct's typing at
+   the same type through every step.
+
+4. Conclusion: 3b is not feasible without either a new assumption
+   (normalization of erased positivity reduction) or a new termination
+   and simulation argument for the typed checkers that does not go
+   through `positivity_step_typing`; the restated statements would be
+   `positivity_step_computational`, `_typed_silent`, `_certified`,
+   `_typing`, `positivity_type_reduct_smaller`, `_reduction_typing` and
+   every one of the roughly 45 call sites of item 2, i.e. the typed
+   positivity architecture, not a constructor and its lemmas.
+
+   3a avoids this obstruction. It adds no positivity step, so every
+   statement of item 1 keeps its text and proof; a `pos_delta` premise
+   "the body is `tUpI` free" only shrinks the relation, and the
+   `positivity_step_computational` delta case ignores it. What 3a still
+   has to settle is the delta channel already named in 202.3: constant
+   bodies are not covered by the `on_inductive` field. With the guard,
+   PCUIC positivity stops at such a constant; it then accepts only if
+   the block does not occur, and Template, which unfolds the erased
+   body, finds no occurrence either (constant bodies cannot mention the
+   block being declared), so the completeness direction looks safe, and
+   the soundness direction relies on the coercion-free preimage of
+   202.3 (3a). Without the guard, the progress lemmas' "reduct is `tUpI`
+   free" invariant is false after delta. Recommendation: 3a with the
+   `pos_delta` guard.
+
+Not verified: no build; the 201.59 constructors are not in this tree, so
+the ill typed reduct argument is by the typing rules, not by a Rocq
+counterexample; the delta guard reasoning (stuck constant accepted only
+without occurrence, Template agreeing) is by reading, not checked against
+`direct_positivity_body` and the nested checker; the claim that the
+application argument is pinned at the annotated domain is from
+`type_App`'s shape without reading its premises in detail.
