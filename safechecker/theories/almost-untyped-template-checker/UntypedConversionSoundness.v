@@ -314,7 +314,7 @@ Proof.
  - pose proof (uA := PCUICChainCollapse.chain_retype wfΣ (PCUICConversionChain.chain_sym chAB) right).
    pose proof (uS := PCUICChainCollapse.chain_retype wfΣ
      (PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ left ht) uA).
-   pose proof (cv := PCUICNormalComparisonInduction.chain_conversion_at_sort wfΣ hNorm hInj hComparison
+   pose proof (cv := PCUICNormalComparisonInduction.chain_conversion_at_sort wfΣ hNorm hInj hUp hComparison
      ch ht uS (PCUICNormalForms.normal_sort_eqb_refl _ _)).
    exact (conversion_join (PCUICNormalSound.conversion_retype wfΣ cv left)).
  - exact (sq ch).
