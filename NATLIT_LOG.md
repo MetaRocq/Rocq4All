@@ -3170,3 +3170,59 @@ worker-equation and negative-function/instance tests passed.  The assumption
 audit, original-source timing receipts, complete closure receipt and archived
 pipeline log are retained with their hashes in the investigation directory.
 The full CSLib replay is a separate run and is not claimed accepted here.
+
+### Stage arithmetic context validation (2026-11-22)
+
+Investigated all seven original declarations recorded by the conditional timeout
+collector. The subsequence helpers reached a frozen context validator that
+unfolded `Nat.beq` on neighboring values near 100,000,000 (`fixedVar`), rather than
+using the already certified literal worker. Repeated context validation also
+accounted for much of the tree-balancing proof's inference work.
+
+Added a generic arithmetic stage with an explicit typed-context validation
+contract, and instantiated it using the preceding certified worker. Its own
+context validation remains reference-based, so execution is acyclic. Existing
+proposal, carrier, function, context and conversion checks are retained. The
+source refinement and completeness proofs compile with the existing assumptions;
+no axiom, admission, termination fuel, proof evaluation or verdict cache was
+introduced. The old/new constant-check soundness audits have the same 33 named
+primitive assumptions. Experimental inference-result memoization and alternative
+scalar/scheduling changes were not deployed.
+
+Original-body results under the normal staged driver, with canonical dependency
+views imported but not proof-replayed:
+
+| Previous timeout | Body result |
+| --- | --- |
+| subsequence `_proof_1_4` | accepted, 3.208498s |
+| subsequence `_proof_1_5` | accepted, 4.983943s |
+| `balanceL._proof_12` | accepted, 268.371316s |
+| `balanceL._proof_15` | accepted, 504.121185s |
+| `Complex.sin_bound._proof_1_4` | still exceeds 600s |
+| `Nat.even_add._proof_1_1` | still exceeds 600s |
+| `Nat.odd_add._proof_1_1` | still exceeds 600s |
+
+The complete original exported subsequence dependency closure separately returned
+ordinary `ACCEPT` in 83.580223s, peak sampled RSS 135,319,552 bytes, without timeout
+assumptions or compatibility transformations. No complete tree-balancing closure
+acceptance is claimed from the isolated body measurements. New genuine large-index
+context tests pass both readers and raw replay; changing the local family to an
+incompatible type is rejected.
+
+The final all-plus-test run exited zero: main suite zero failures, 429 exact
+streaming comparisons, 71 incremental Lean and 119 incremental Rocq raw-replay
+cases, universe parameters 13/65/128 and genuine 13-family/14-recursor mutual
+telescope, and 182 verdict-only/output/progress cases. Earlier proof-routing and
+finite-execution fixture failures were repaired; their logs are retained.
+
+Evidence, bounded diagnostics, unresolved-case captures and final test log:
+`/home/rocq4lean/cslib-seven-timeouts-20261121`. Original body diagnostics used
+4 GiB address-space/3 GiB RSS bounds; sine and parity remained CPU timeouts.
+The separate diagnostic timeout collector is rebuilt against this implementation
+and retested. Its next run retains only the three unresolved names as initial
+unchecked assumptions; it checks the other four again and records any additional
+timeouts. Collection remains conditional and never reports certified full CSLib
+acceptance. The new collector uses 16 GiB virtual-address space but the same
+independent 10 GiB RSS stop and 8 GiB host reserve; the prior collector exhausted
+its 12 GiB address space below the RSS threshold. Original input and old results
+are preserved.
