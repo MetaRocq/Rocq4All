@@ -28256,3 +28256,64 @@ outside the ruling, so each needs a decision:
     that `direct_positive_fix_progress` and the match and projection
     cases of `direct_positive_progress` are false for coerced
     constructors, which is the same soundness-direction gap as above.
+
+#### 201.61 Phase 2 paused (2026-11-22)
+
+The user approved (2026-11-22) pausing the phase 2 implementation for
+housekeeping and a design pass (note 202). State at the pause, branch
+`cumulative-phase2-wip2`, tip before this note `1c96759ab`.
+
+Builds (checked by `.vo` freshness against sources and dependencies, no
+rebuild):
+
+- pcuic: all 170 `.vo` fresh; the full build was green after rule (B')
+  of 201.56 (`41810582b`, `case_down_predicate` keeps the match's own
+  `pindices`).
+- template/theories: all fresh. The template libraries were rebuilt
+  after (B'); only `PCUICNestedTypingTests` fails there, on a missing
+  plugin (environment, not proof).
+- safechecker: 139 of 273 targets fresh, among them
+  `TemplateConversionPartialProofs` (with `template_cov_inverted`,
+  `b218e29c9`), `TemplateRecovery`, `TemplateConversionSplitValues`,
+  `TemplateConversionSplitNeutrals`, the two-context group and every file
+  not listed below.
+
+Does not build. The failing frontier is exactly three files:
+
+- `TemplateConversionSplitTotality` (line 886: the `head_progress`
+  premise of `template_split_principal_simulation_induction` states an
+  equality with `trans`, progress now gives below results);
+- `TemplateConversionDeltaFreeSoundness` (line 201, pre-existing);
+- `TemplateDirectPositivity` (175.6 fix argument on a coerced
+  constructor, see 201.58 to 201.60).
+
+Downstream of them (134 stale targets): the almost-untyped checker
+(Untyped* files, 28), the environment checker (uniformity, direct kernel
+completeness, kernel view, nested kernel), the nested checker (native
+typing tests, nested positivity abstraction, transport, checker and
+completeness), the pipeline (export pipeline, kernel view export and
+erase, Lean and Rocq roundtrips, quote tests), the remaining
+cumulativity checker files (DeltaFree*, LazyDelta*, LazyHead*, Run,
+SplitInferred, SplitTests, SplitTotality) and the typechecker's
+TemplateDirect* and TemplateStaged* files, so every root.
+
+Open notes at the pause:
+
+- 201.51 to 201.57: ruled or decided (201.53 (c), 201.54 (iii),
+  201.55 (A) superseded by 201.56 (B'), 201.57 decided).
+- 201.58: in progress; pcuic and PartialProofs steps committed, checker
+  `case_step` changes (201.54 item 1, 201.56 item 4), split layer,
+  UntypedConversion, SplitInferred, TemplateStaged and roots not done.
+- 201.59: ruled option 1; step 0 stopped on `direct_positivity_step_trans`.
+- 201.60: open (Template positivity incomplete under 201.59 option 1);
+  note 202 weighs the ways out.
+
+Parked work:
+
+- branch `cumulative-phase2-wip2-parked`, commit `d040cd6ae` "Park
+  uncommitted hUp threading (does not build)": the hUp threading of
+  `TemplateConversionSplitTotality.v` and
+  `UntypedConversionSoundness.v` (also `/tmp/claude-1004/r138/wip-p100.patch`).
+  The callers of `NestedPositivitySpec` still pass `hHeads`.
+- `/tmp/claude-1004/r137/directpos-wip.patch`: partial repair of
+  `TemplateDirectPositivity` (`direct_positive_fix_progress`).
