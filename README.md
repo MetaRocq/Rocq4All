@@ -316,3 +316,12 @@ and runs configurable checker versions with time/memory limits, per-declaration
 progress, JSON/Markdown reports and optional raw replay. It supports named proof
 closures, source prefixes and full CSLib runs. The older arena integration is
 retained separately.
+
+Arithmetic context validation has a second, acyclic stage. The generic
+arithmetic runtime accepts a context validator together with its correctness
+contract. The production stage checks original context declarations through the
+preceding certified worker, whose own context validation remains the original
+reference algorithm. This prevents large closed natural-number tests in context
+types from falling into unary reference reduction. All original context, carrier,
+function and conversion checks remain; the stage adds no acceptance cache or
+mathematical assumption.

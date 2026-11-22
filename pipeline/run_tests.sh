@@ -472,6 +472,7 @@ python3 ../tools/lean-template-import/tests/test_verified_numeral_wrappers.py ./
 python3 ../tools/lean-template-import/tests/test_computed_scalars.py ./checker.exe || fail "computed scalar operand tests"
 python3 ../tools/lean-template-import/tests/test_local_arithmetic.py ./checker.exe || fail "local arithmetic tests"
 python3 ../tools/lean-template-import/tests/test_closed_certificates.py ./checker.exe || fail "checked closed certificate tests"
+python3 ../tools/lean-template-import/tests/test_context_validation.py ./checker.exe || fail "staged context validation tests"
 
 python3 ../tools/lean-template-import/tests/test_string_literals.py ./checker.exe || fail "primitive string bridge tests"
 python3 ../tools/lean-template-import/tests/test_nightly_decision_frames.py ./checker.exe || fail "nightly decision frame tests"
