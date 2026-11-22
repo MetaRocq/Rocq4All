@@ -28664,3 +28664,134 @@ without occurrence, Template agreeing) is by reading, not checked against
 `direct_positivity_body` and the nested checker; the claim that the
 application argument is pinned at the annotated domain is from
 `type_App`'s shape without reading its premises in detail.
+
+### 202.5 Step 0 of the ruling on 202 (option 3a): the delta guard makes the nested reflection roots false for an arbitrary environment (open)
+
+Status: step 0 only, by reading the code; no `.v` file changed, nothing
+compiled. Stopped under the stop rule "a root would gain a hypothesis".
+
+#### 202.5.1 Proposed changes (old / new)
+
+1. Declaration field. `on_inductive` (common/theories/EnvironmentTyping.v,
+   about line 2301) today has `onInductives`, `onParams`, `onNpars`,
+   `onVariance : inductive_variance_ok mind mdecl = true` and
+   `onNparsRec`. New: one last field
+   `onUpIFree : inductive_upI_free mdecl = true`, with
+   `inductive_upI_free` a new `TermUtils` parameter (following
+   `inductive_variance_ok`, common/theories/Environment.v:1743, with its
+   `arities_decl` lemma), instantiated in PCUICAst.v by
+   `pcuic_inductive_upI_free mdecl := forallb upI_free_decl ind_params &&
+   forallb (fun b => upI_free b.(ind_type) && forallb (fun c =>
+   upI_free c.(cstr_type)) b.(ind_ctors)) ind_bodies`, and `upI_free` a
+   new boolean fixpoint false exactly at `tUpI` (every subterm, annotations
+   included), with lift, subst, subst_instance and rename stability.
+2. Positivity delta. `pos_delta` (pcuic/theories/PCUICPositivityReduction.v:175)
+   old: `lookup_env Σ c = Some (ConstantDecl decl) -> decl.(cst_body) =
+   Some body -> closedn 0 body -> positivity_step Γ (tConst c u) body@[u]`.
+   New: the same with a fourth premise `upI_free body = true`.
+3. Template declaration check: no change of code. The checker already
+   makes no covariant move (`template_cumul_sound` gives `Raise`, which has
+   no covariant inductive case, PCUICArityRaise.v:59), so no mode flag is
+   needed (202.3 assumed one).
+
+#### 202.5.2 Counterexample: a root gains a hypothesis
+
+The reflection lemmas of the nested checker are stated for an ARBITRARY
+well formed `Σ` that translates to the Template declarations: for example
+the root `template_nested_typed_generic_argument_reflected`
+(setmodel/theories/NestedTypedGenericReflection.v, section context `wfΣ :
+wf Σ`, `translated : trans_global_decls Σ.1.(declarations) = Some
+declarations`), and below it TemplateNestedPositivityReflection.v about
+line 2059, where the Template reduct of a constant (its erased body) is
+matched by `pos_delta` from `wfΣ` alone.
+
+Take `Σ` with `nat`, a cumulative block `Opt@{i} (X : Type@{i}) := none |
+some (x : X)` with `i` Covariant, global levels `u < u'`, and the constant
+
+    K : Type -> Type :=
+      fun X => (fun _ : Opt@{u'} nat => X) (tUpI Opt u u' [nat] (none@{u} nat))
+
+which is a well typed PCUIC term (3a bans `tUpI` from inductive headers
+only; 167.8 still holds for terms), so `wf Σ`. Its erasure is
+`fun X => (fun _ => X) (none@{u} nat)`. For the block `kn` under check
+and `t := K (tInd kn ...)` (closed, saturated, no tUpI):
+
+- the Template typed generic checker unfolds `K`'s erased body, beta
+  reduces to `tInd kn ...` and accepts;
+- in PCUIC, `K`'s body is not `upI_free`, so under the new `pos_delta` no
+  positivity step applies to `t`; `gpa_closed` fails (occurrence of
+  `kn`), and no other `gpa_*` rule has a constant head. So
+  `typed_generic_positive_argument Σ kn md [] Γ t` has no derivation.
+
+So the root `template_nested_typed_generic_argument_reflected` (and, by the
+same constant inside a constructor type,
+`template_nested_typed_generic_constructor_reflected`) becomes false; it
+needs a new hypothesis "every constant of `Σ` has a `upI_free` body" (or
+"every constant the check unfolds"). Without the guard (202.3 variant
+(d): no tUpI step, reducts carry `upI_free`) the same happens with
+`K := fun X => match tUpI Opt u u' [nat] (some@{u} nat 0) with none =>
+nat | some _ => X end`: Template reduces the erased match by iota, PCUIC
+positivity has no step through the coercion. So the hypothesis is needed
+for either form of 3a; it is a statement of the environment, not of the
+declaration, and Template cannot test it (`trans` erases `tUpI`).
+
+The kernel roots are not affected the same way:
+`check_template_kernel_environment_sound` builds its `Σ` (the preimage),
+and `check_template_kernel_environment_complete` gets PCUIC positivity
+from `wf Σ` (a guarded derivation never unfolds a coerced body; a stuck
+constant is accepted only without occurrence, where Template agrees).
+
+#### 202.5.3 Other findings (no stop by themselves)
+
+1. Soundness cost larger than 202.3 said. The preimage headers are
+   witnesses of the direct checker, whose hidden annotations (the domain
+   and codomain of `tApp`, `pindices`) come from inferred types and from
+   normal forms given by `DeepNormalizationIn`. `on_inductive` with a
+   full `upI_free` field then needs an invariant "witness and inferred
+   type are `upI_free` when the environment is" threaded through every
+   `direct_*_correct` statement (TemplateDirectCheck*.v,
+   TemplateDirectConstructorCheck.v, TemplateDirectDeclarationCheck.v, the
+   product view of TemplateDirectConversionModel.v), and the environment
+   level soundness induction keeps "the preimage is `upI_free`". This needs
+   no new assumption: `certified_derivation` (PCUICNormalCertificate.v)
+   creates no `tUpI` (its `tUpI` steps at lines 959 to 1007 only rewrite
+   an existing one), so a normal form of a `upI_free` term in a
+   `upI_free` environment is `upI_free` by induction on the certificate.
+   Internal statements change (a conjunct in `direct_inference_spec`,
+   TemplateDirectCheck.v:399, and its siblings); none is ruled.
+2. The 201.60 counterexample is excluded: the constructor type of `Bk`
+   contains `tUpI`, so `onUpIFree` fails.
+3. No test declaration is rejected: no elaboration of `tUpI` exists, the
+   Lean fixtures and the d1000 closure have no Covariant level used at a
+   moved level (202.3). The record literals of on_inductive in
+   TemplateNestedPositivityTests.v (381, 392) would prove the new field by
+   computation.
+4. Set model: ModelGenericBlocks.v:1823 and ModelBlocks.v:281 destruct
+   `on_inductive` positionally and only gain a binder; no model argument
+   reads the field.
+5. Other positional consumers: PCUICTyping.v:720, PCUICIndMovable.v:195,
+   PCUICCovariantPushCore.v:644; safechecker TemplateNestedInductive.v:620,
+   TemplateDirectArityCheck.v:245, TemplateDirectInductiveCorrectness.v:531,
+   TemplateDirectArityCheckCompleteness.v:134. `pos_delta` is built at 13
+   places (pcuic PCUICPositivitySpecification.v:27; nested-checker
+   Normalization 899/1959, NativeTypingTactics 256, Abstraction 1606,
+   Reflection 2059, Transport 661/1419/1877; PCUICNestedPositivitySyntax
+   408/2265/3533, TemplateDirectPositivity 885, PCUICNestedPositivitySpec
+   445); the Reflection one is the counterexample above.
+
+#### 202.5.4 Options (for the user, none taken)
+
+- (a) Add the environment hypothesis "constant bodies are `upI_free`" to
+  the nested reflection roots (a root gains a hypothesis; needs a ruling).
+- (b) Extend the ban to constant bodies in `on_global_decl` (a ban on
+  coercions in every definition body, a larger reversal of 167.8; then
+  `pos_delta` needs no premise and the roots keep their statements,
+  since `wf Σ` gives the property).
+- (c) Restrict the roots to the preimage environment (statement change).
+
+Confidence: the counterexample is reasoned, not compiled; that the Template
+typed generic checker unfolds constants is read from
+TemplateNestedPositivityReflection.v about line 2050 (constant case of
+`nested_template_reduct`), and that no `gpa_*` rule other than
+`gpa_reduction` applies to a constant head is read from
+NestedGenericPositivity.v lines 35 to 76.
