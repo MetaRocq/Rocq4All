@@ -74,6 +74,74 @@ let () =
      | Some "cf" ->
        Stdlib.List.iter (fun (e, (a, c)) -> Printf.printf "CF entry %d none %d Le %d\n" (ion e) (ion a) (ion c))
          (Rec3.cffu p ans); flush stdout
+     | Some "cfx" ->
+       let qq = ref [] in
+       let u s s' = (if not (mem !qq s s') then qq := (s, s') :: !qq); ans s s' in
+       let t = Unix.gettimeofday () in
+       let r = Rec3.capfxu p u in
+       let un = Stdlib.List.filter (fun (a, b) -> not (intab a b)) (Stdlib.List.rev !qq) in
+       Printf.printf "CAPX capb_gx_Le: fails [%s] queries %d uncert %d (%.1fs)\n%!" (il r) (Stdlib.List.length !qq) (Stdlib.List.length un) (Unix.gettimeofday () -. t);
+       Stdlib.List.iter (fun (a, b) -> Printf.printf "ALLUN %s\n" (key a b)) un;
+       Stdlib.List.iter (fun (e, (a, c)) -> Printf.printf "CFX entry %d none %d Le %d\n" (ion e) (ion a) (ion c))
+         (Rec3.cffxu p ans); flush stdout
+     | Some "d8" ->
+       (* lead restriction of the cap and per-key allb with the oracle d2-or-d8 *)
+       Stdlib.List.iter (fun (nm, f) ->
+         let qq = ref [] in
+         let u s s' = (if not (mem !qq s s') then qq := (s, s') :: !qq); ans s s' in
+         let t = Unix.gettimeofday () in
+         let r = f u in
+         let un = Stdlib.List.filter (fun (a, b) -> not (intab a b)) (Stdlib.List.rev !qq) in
+         Printf.printf "D8 %s: fails [%s] queries %d uncert %d (%.1fs)\n%!" nm (il r) (Stdlib.List.length !qq) (Stdlib.List.length un) (Unix.gettimeofday () -. t);
+         Stdlib.List.iter (fun (a, b) -> Printf.printf "ALLUN %s\n" (key a b)) un)
+         [("lead_d8", Rec3.ld8u p); ("allb_d8", Rec3.al8u p)]; flush stdout
+     | Some s when Stdlib.String.length s > 5 && Stdlib.String.sub s 0 5 = "keyt:" ->
+       let a = Stdlib.String.sub s 5 (Stdlib.String.length s - 5) in
+       let only = if a = "all" then Stdlib.List.init (ion (Rec3.ntab p)) (fun i -> i) else Stdlib.List.map int_of_string (Stdlib.String.split_on_char ',' a) in
+       let subs = match Sys.getenv_opt "KSUB" with Some x -> Stdlib.List.map int_of_string (Stdlib.String.split_on_char ',' x) | None -> [0;1;2;3;4;5;6] in
+       Stdlib.List.iter (fun i -> Stdlib.List.iter (fun c ->
+         Printf.printf "KEYT %d sub %d start\n%!" i c;
+         let t = Unix.gettimeofday () in
+         let r = Rec3.keytu p (non i) (non c) ans in
+         Printf.printf "KEYT %d sub %d = %b (%.1fs)\n%!" i c r (Unix.gettimeofday () -. t)) subs) only
+     | Some s when Stdlib.String.length s > 4 && Stdlib.String.sub s 0 4 = "str:" ->
+       (* DIAG=str:kfs:i/j/n,..  |  str:lde:e,..  |  str:alk:i,..  |  str:clk:i,..   (CUT=n cuts lines) *)
+       let cut = match Sys.getenv_opt "CUT" with Some x -> int_of_string x | None -> 100000 in
+       let out tag l = Stdlib.List.iter (fun x -> let x = Byte_string.to_string x in
+         let x = if Stdlib.String.length x > cut then Stdlib.String.sub x 0 cut ^ " ..." else x in
+         Printf.printf "%s %s\n%!" tag x) l in
+       let mode = Stdlib.String.sub s 4 3 in
+       let args = Stdlib.String.split_on_char ',' (Stdlib.String.sub s 8 (Stdlib.String.length s - 8)) in
+       Stdlib.List.iter (fun a ->
+         let t = Unix.gettimeofday () in
+         (match mode with
+          | "kfs" -> (match Stdlib.List.map int_of_string (Stdlib.String.split_on_char '/' a) with
+                      | [i; j; n] -> out (Printf.sprintf "KFS %d/%d/%d" i j n) (Rec3.kfsu p (non i) (non j) (non n))
+                      | _ -> ())
+          | "lde" -> out ("LDE " ^ a) (Rec3.ldeu p (non (int_of_string a)) ans)
+          | "alk" -> out ("ALK " ^ a) (Rec3.alku p (non (int_of_string a)) ans)
+          | "clk" -> out ("CLK " ^ a) (Rec3.clku p (non (int_of_string a)) ans)
+          | _ -> ());
+         Printf.printf "STR %s %s done (%.1fs)\n%!" mode a (Unix.gettimeofday () -. t)) args
+     | Some s when Stdlib.String.length s > 5 && Stdlib.String.sub s 0 5 = "keyf:" ->
+       let a = Stdlib.String.sub s 5 (Stdlib.String.length s - 5) in
+       let ks = Stdlib.List.map int_of_string (Stdlib.String.split_on_char ',' a) in
+       let subs = match Sys.getenv_opt "KSUB" with Some x -> Stdlib.List.map int_of_string (Stdlib.String.split_on_char ',' x) | None -> [0;13;1;2;3;4;5;6;7;8;9;10;12] in
+       Stdlib.List.iter (fun i ->
+         let fl = Stdlib.List.map ion (Rec3.kffu p (non i)) in
+         Printf.printf "KEYF %d ctor-fields [%s]\n%!" i (Stdlib.String.concat " " (Stdlib.List.map string_of_int fl));
+         (let t = Unix.gettimeofday () in
+          Printf.printf "KEYF %d idx start\n%!" i;
+          let r = Rec3.keyfu p (non i) (non 0) (non 0) (non 11) ans in
+          Printf.printf "KEYF %d idx = %d (%.1fs)\n%!" i (ion r) (Unix.gettimeofday () -. t));
+         Stdlib.List.iteri (fun j nf ->
+           for n = 0 to nf - 1 do
+             Stdlib.List.iter (fun c ->
+               Printf.printf "KEYF %d ctor %d field %d sub %d start\n%!" i j n c;
+               let t = Unix.gettimeofday () in
+               let r = Rec3.keyfu p (non i) (non j) (non n) (non c) ans in
+               Printf.printf "KEYF %d ctor %d field %d sub %d = %d (%.1fs)\n%!" i j n c (ion r) (Unix.gettimeofday () -. t)) subs
+           done) fl) ks
      | _ -> ());
     let unc l = Stdlib.List.filter (fun (a, b) -> not (intab a b)) l in
     let fs l = Stdlib.String.concat " " (Stdlib.List.map (fun n -> string_of_int (ion n)) l) in

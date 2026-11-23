@@ -9,4 +9,4 @@ Extract Constant bytestring.String.eqb => "Byte_string.eqb".
 Extract Constant bytestring.String.compare =>
   "(fun a b -> match Byte_string.compare a b with 0 -> Eq | n -> if n < 0 then Lt else Gt)".
 Set Extraction Output Directory "/tmp/claude-1004/-home-rocq4lean/920c3ea4-028b-4634-897e-fde0276c3331/scratchpad/r117/rec/ext".
-Separate Extraction prepf chku argdgu cvdg fvdg argtu fvtu cffu keysu defmov ntab srt seqb t2u occu occ0 t4u.
+Separate Extraction prepf chku argdgu cvdg fvdg argtu fvtu cffu keysu defmov ntab srt seqb t2u occu occ0 t4u capfxu cffxu keytu kffu keyfu kfsu ldeu alku clku ld8u al8u.
