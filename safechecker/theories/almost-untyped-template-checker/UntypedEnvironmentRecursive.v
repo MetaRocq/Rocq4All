@@ -8,7 +8,7 @@ From MetaRocq.TemplatePCUIC Require Import TemplateSyntaxEquality TemplateNatLit
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
  TemplateConversionTwoContexts TemplateClosureCanonicalCache TemplateClosureSubstitution
  TemplateEnvironmentClosure TemplateEnvironmentMachine TemplateEnvironmentReference
- TemplateEnvironmentComparison TemplateEnvironmentEquality TemplateEnvironmentMemo TemplateEnvironmentMemoTypes TemplateEnvironmentMemoState
+ TemplateEnvironmentComparison TemplateEnvironmentEquality TemplateEnvironmentMemo TemplateEnvironmentMemoTypes TemplateEnvironmentMemoState TemplateEnvironmentResume TemplateEnvironmentSchedule
  TemplateEnvironmentReadback TemplateEnvironmentShape.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedEnvironment UntypedEnvironmentRelevance.
 From Partial Require Import Util Partial PFix.
@@ -26,11 +26,9 @@ Module Memo:=TemplateEnvironmentMemo.
 Local Opaque E.identity_witness.
 Inductive request:=convert(context:Ast.Env.context)(first second:M.process)
  |neutral(context:Ast.Env.context)(first second:M.process)
- |convert_root(context:Ast.Env.context)(first second:M.process).
+ |convert_root(context:Ast.Env.context)(first second:M.process)
+ |yield_normalization.
 Definition response(_:request):=option bool.
-Definition source q:=match q with
- |convert context first second|convert_root context first second=>untyped_conv context(M.process_readback first)(M.process_readback second)
- |neutral context first second=>untyped_neutral context(M.process_readback first)(M.process_readback second)end.
 Definition action:=orec request response(option bool).
 Definition pure answer:action:=o_ret answer.
 Definition call q:action:=o_rec q o_ret.
@@ -91,6 +89,8 @@ Section Computation.
 Context(declarations:Ast.Env.global_declarations)(universes:template_universe_comparison)
  `{driver:template_split_driver declarations universes}
  (stop:kername->Instance.t->bool)(work:nat).
+Definition pause:orec request response unit:=o_rec yield_normalization(fun _=>o_ret tt).
+Definition resume_rounds(work:nat):nat:=1.
 Definition empty_view p:=match p.(M.spine)with
  |[]=>V.view work p.(M.head)|_=>None end.
 Definition under context name domain first second:action:=match R.run work domain with
@@ -146,11 +146,12 @@ Definition conversion(deep:bool)context first second:action:=
  |Some Irrelevant=>pure(Some true)
  |Some Relevant=>
   if orb(S.process_nonnatural work first)(S.process_nonnatural work second)then
-   match Memo.pair_states declarations universes context stop work(configuration first)(configuration second)with
+   orec_bind(TemplateEnvironmentSchedule.pair declarations universes context stop pause work(resume_rounds work)
+     (configuration first)(configuration second))(fun normalized=>match normalized with
    |Some certificate=>let values:=proj1_sig certificate in
      if normalized_equal work deep(fst values)(snd values)then pure(Some true)
      else heads context(fst values)(snd values)
-   |None=>pure None end
+   |None=>pure None end)
   else pure None
  |None=>pure None end.
 Definition neutrals context first second:action:=
@@ -171,7 +172,8 @@ Definition neutrals context first second:action:=
 Definition step q:=match q with
  |convert context first second=>conversion false context first second
  |neutral context first second=>neutrals context first second
- |convert_root context first second=>conversion true context first second end.
+ |convert_root context first second=>conversion true context first second
+ |yield_normalization=>pure(Some true)end.
 Definition attempt context first second:option bool:=
  if E.term_equal first second then Some true else
  if TemplateClosureCanonicalCache.check first&&TemplateClosureCanonicalCache.check second then
@@ -186,7 +188,8 @@ Local Abbreviation reference:=(Untyped.step declarations universes).
 Local Abbreviation split:=(@template_split_body declarations universes backend).
 Definition valid q:=match q with
  |convert context first second|convert_root context first second=>graph reference(untyped_conv context(M.process_readback first)(M.process_readback second))(Some true)
- |neutral context first second=>graph reference(untyped_neutral context(M.process_readback first)(M.process_readback second))(Some true)end.
+ |neutral context first second=>graph reference(untyped_neutral context(M.process_readback first)(M.process_readback second))(Some true)
+ |yield_normalization=>True end.
 Definition models{X:Type}(tree:orec request response X)(answer:X):=
  BoundedRequestMachine.models(fun q a=>a=Some true->valid q)tree answer.
 Lemma call_sound q:models(call q)(Some true)->valid q.
@@ -274,6 +277,20 @@ Lemma pair_graph context first second certificate:
  graph reference(untyped_local(request_whnf context(M.process_readback second)))(Some(M.process_readback(snd(proj1_sig certificate)))).
 Proof.
  intros _;destruct certificate as[[first_answer second_answer][first_correct second_correct]];cbn.
+ assert(forall t,split(split_local(request_whnf context t))=TemplateSplit.step declarations universes(split_local(request_whnf context t)))as rules.
+ { intro t;apply template_split_body_step;reflexivity. }
+ split;apply UntypedEnvironment.transfer_local;
+ [pose proof(first_correct split rules)as sound|pose proof(second_correct split rules)as sound];
+ now rewrite configuration_exact in sound.
+Qed.
+Lemma certificate_graph context first second
+ (certificate:sig(fun p:M.process*M.process=>
+ TemplateEnvironmentMemoTypes.certified declarations universes context(configuration first)(fst p)/\
+ TemplateEnvironmentMemoTypes.certified declarations universes context(configuration second)(snd p))):
+ graph reference(untyped_local(request_whnf context(M.process_readback first)))(Some(M.process_readback(fst(proj1_sig certificate))))/\
+ graph reference(untyped_local(request_whnf context(M.process_readback second)))(Some(M.process_readback(snd(proj1_sig certificate)))).
+Proof.
+ destruct certificate as[[first_answer second_answer][first_correct second_correct]];cbn.
  assert(forall t,split(split_local(request_whnf context t))=TemplateSplit.step declarations universes(split_local(request_whnf context t)))as rules.
  { intro t;apply template_split_body_step;reflexivity. }
  split;apply UntypedEnvironment.transfer_local;
@@ -541,27 +558,27 @@ Proof.
  - destruct(UntypedEnvironmentRelevance.inspect declarations work context first.(M.head))as[[|]|]eqn:relevance.
    + destruct(orb(S.process_nonnatural work first)(S.process_nonnatural work second))eqn:binary.
      2:{ intro found;apply BoundedRequestMachine.models_ret in found;discriminate. }
-     destruct(Memo.pair_states declarations universes context stop work(configuration first)(configuration second))
-       as[[[first_value second_value]correct]|]eqn:evaluated.
-     2:{ intro found;apply BoundedRequestMachine.models_ret in found;discriminate. }
-     cbn[proj1_sig fst snd].
+     intro normalized_tree;apply BoundedRequestMachine.models_bind in normalized_tree as[certificate[normalizing found]].
+     destruct certificate as[[[first_value second_value]correct]|].
+     2:{ apply BoundedRequestMachine.models_ret in found;discriminate. }
+     cbn[proj1_sig fst snd]in found.
      pose proof(UntypedEnvironmentRelevance.inspect_exact _ _ _ _ _ relevance)as relevant.
      rewrite <-process_relevance in relevant.
      apply S.disjoint_false in binary.
-     destruct(pair_graph _ _ _ _ evaluated)as[first_correct second_correct].
+     destruct(certificate_graph context first second(@exist _ _ (first_value,second_value)correct))as[first_correct second_correct].
      cbn[proj1_sig fst snd]in first_correct,second_correct.
      destruct(normalized_equal work deep first_value second_value)eqn:normalized.
-     * intros _;apply normalized_equal_sound in normalized.
+     * apply normalized_equal_sound in normalized.
        eapply UntypedEnvironment.reduced_equal;[exact relevant|exact binary|exact first_correct|].
        rewrite normalized;exact second_correct.
-     * intro found;eapply reduced_heads;[exact relevant|exact binary|exact first_correct|exact second_correct|].
+     * eapply reduced_heads;[exact relevant|exact binary|exact first_correct|exact second_correct|].
        now apply heads_sound.
    + intros _;apply UntypedEnvironment.irrelevant_accepts.
      rewrite process_relevance;now apply UntypedEnvironmentRelevance.inspect_exact in relevance.
    + intro found;apply BoundedRequestMachine.models_ret in found;discriminate.
 Qed.
 Lemma step_model q answer:models(step declarations universes stop work q)answer->answer=Some true->valid q.
-Proof. intros found equal;subst answer;destruct q;[eapply(conversion_sound false);exact found|now apply neutrals_sound|eapply(conversion_sound true);exact found]. Qed.
+Proof. intros found equal;subst answer;destruct q;[eapply(conversion_sound false);exact found|now apply neutrals_sound|eapply(conversion_sound true);exact found|exact I]. Qed.
 Theorem attempt_sound context first second answer:
  attempt declarations universes stop work context first second=Some answer->
  graph reference(untyped_conv context first second)(Some answer).

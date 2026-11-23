@@ -21,4 +21,15 @@ Proof. vm_compute;reflexivity. Qed.
 Definition optional(_:nat):orec nat(fun _=>option nat)(option nat):=o_ret None.
 Example result_failure_is_a_value:BoundedRequestMachine.execute optional 1 0=Some None.
 Proof. vm_compute;reflexivity. Qed.
+Definition initial:=BoundedRequestMachine.current(count 4)BoundedRequestMachine.halt.
+Example suspended_stack_resumes:
+ match BoundedRequestMachine.run_slice count 4 initial with
+ |BoundedRequestMachine.pending remaining=>BoundedRequestMachine.run count 5 remaining=Some 4
+ |_=>False end.
+Proof. vm_compute;reflexivity. Qed.
+Example guarded_stop_is_distinct:
+ match BoundedRequestMachine.run_slice guarded 4
+ (BoundedRequestMachine.current(guarded 0)BoundedRequestMachine.halt)with
+ |BoundedRequestMachine.guarded_stop _=>True|_=>False end.
+Proof. vm_compute;exact I. Qed.
 End BoundedRequestMachineTests.

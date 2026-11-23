@@ -334,6 +334,18 @@ designated relevant argument, unfolds only on a constructor, and preserves the
 other arguments and pending frames. Open blocks, absent or irrelevant argument
 metadata, and unsupported argument reductions delegate to the reference path.
 
+`TemplateEnvironmentSchedule` retains the entire normalization request and
+continuation stack when a slice ends. Fixpoint arguments use this same request
+machine, so a pause preserves the demanded argument, waiting fixpoint, pending
+frames and scoped memo. Calls and returns share each slice's credit allowance;
+one additional slice is scheduled through the comparison interpreter. Completed
+continuations cache the original configuration and intermediate ancestors.
+`TemplateEnvironmentResume` also exposes exact configuration checkpoints for
+bounded direct evaluation. Neither mechanism rejects on exhaustion. If the
+candidate ultimately declines, the retained comparator still starts from its
+original operands; handing these checkpoints across that boundary remains future
+work.
+
 `TemplateEnvironmentMemo` shares successful evaluations between both operands
 within one comparison. Its persistent store is indexed by the declarations,
 universe comparison and local context. Every source entry contains a reference

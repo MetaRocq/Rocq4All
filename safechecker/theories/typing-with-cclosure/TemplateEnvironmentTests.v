@@ -2,7 +2,8 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTwoContexts TemplateClosureTests
- TemplateClosureEnvironment TemplateEnvironmentClosure TemplateEnvironmentMachine TemplateEnvironmentMemo TemplateEnvironmentMemoState.
+ TemplateClosureEnvironment TemplateEnvironmentClosure TemplateEnvironmentMachine TemplateEnvironmentMemo TemplateEnvironmentMemoState TemplateEnvironmentResume TemplateEnvironmentSchedule.
+From Partial Require Import Util Partial PFix.
 From Stdlib Require Import List ssreflect.
 Import ListNotations TemplateEnvironmentClosure TemplateEnvironmentMachine TemplateEnvironmentMemo TemplateEnvironmentMemoState.
 Module TemplateEnvironmentTests.
@@ -82,6 +83,40 @@ Example closed_fix_open_body_declines:memo_run(tApp(fixed(tRel 2))[constructor])
 Proof. vm_compute;reflexivity. Qed.
 Example closed_fix_missing_relevance:
  memo_run(tApp(tFix[{|TemplateBasicAst.dname:=name;TemplateBasicAst.dtype:=ty;TemplateBasicAst.dbody:=lambda ty;TemplateBasicAst.rarg:=0|}]0)[constructor])=None.
+Proof. vm_compute;reflexivity. Qed.
+Fixpoint casts(n:nat):term:=match n with 0=>ty|S n=>tCast(casts n)Cast ty end.
+Definition initial:=seeking(fresh(casts 12))[].
+Example slice_preserves_residual:
+ match fst(TemplateEnvironmentResume.slice [] universes [](fun _ _=>false)4 initial
+  (TemplateEnvironmentMemoState.empty [] universes []))with
+ |exist (TemplateEnvironmentResume.suspended residual) _=>configuration_readback residual=casts 8
+ |_=>False end.
+Proof. vm_compute;reflexivity. Qed.
+Example zero_slice_suspends_original:
+ match fst(TemplateEnvironmentResume.slice [] universes [](fun _ _=>false)0 initial
+  (TemplateEnvironmentMemoState.empty [] universes []))with
+ |exist (TemplateEnvironmentResume.suspended residual) _=>residual=initial
+ |_=>False end.
+Proof. reflexivity. Qed.
+Example final_slice_completes:
+ match fst(TemplateEnvironmentResume.slice [] universes [](fun _ _=>false)32 initial
+  (TemplateEnvironmentMemoState.empty [] universes []))with
+ |exist (TemplateEnvironmentResume.finished result) _=>process_readback result=ty
+ |_=>False end.
+Proof. vm_compute;reflexivity. Qed.
+Definition scheduled_run work rounds term:=
+ match TemplateEnvironmentSchedule.resume [] universes [](fun _ _=>false)
+  (o_ret tt:orec unit(fun _=>unit)unit)work rounds(seeking(fresh term)[])
+  (TemplateEnvironmentMemoState.empty [] universes [])with
+ |o_ret(Some answer,_)=>Some(process_readback(proj1_sig answer))|_=>None end.
+Fixpoint constructor_casts(n:nat):term:=match n with 0=>constructor|S n=>tCast(constructor_casts n)Cast ty end.
+Definition long_demand:=tApp(fixed ty)[constructor_casts 30].
+Example nested_demand_single_slice_declines:scheduled_run 8 0 long_demand=None.
+Proof. vm_compute;reflexivity. Qed.
+Example nested_demand_resumes:
+ scheduled_run 8 12(tApp(fixed ty)[tApp(fixed(tRel 0))[constructor_casts 30]] )=Some ty.
+Proof. vm_compute;reflexivity. Qed.
+Example scheduled_divergence_declines:scheduled_run 8 12(tApp omega[omega])=None.
 Proof. vm_compute;reflexivity. Qed.
 End Tests.
 End TemplateEnvironmentTests.

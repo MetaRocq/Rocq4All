@@ -33,6 +33,26 @@ Fixpoint run{A}work(s:state A):option A:=match work with
    |Some(inl answer)=>Some answer
    |Some(inr following)=>run work following
    |None=>None end end.
+(** The suspended state includes all pending call continuations. *)
+Inductive progress(A:Type@{u}):Type@{v}:=
+ |completed(answer:A)|pending(residual:state A)|guarded_stop(residual:state A).
+Arguments completed{A}_ .
+Arguments pending{A}_ .
+Arguments guarded_stop{A}_ .
+Fixpoint run_slice{A}work(s:state A):progress A:=match work with
+ |0=>pending s
+ |S work=>match advance s with
+   |Some(inl answer)=>completed answer
+   |Some(inr following)=>run_slice work following
+   |None=>guarded_stop s end end.
+Lemma slice_completed{A}work(s:state A)answer:
+ run_slice work s=completed answer->run work s=Some answer.
+Proof.
+ induction work as[|work IH]in s|-*;[discriminate|].
+ cbn[run_slice run];destruct(advance s)as[[value|following]|]eqn:moved;try discriminate.
+ - intro found;injection found as <-;reflexivity.
+ - apply IH.
+Qed.
 Fixpoint finishes{A X}(frames:stack A X)(value:X)(answer:A):Prop:=
  match frames in stack _ Y return Y->Prop with
  |halt=>fun value=>value=answer
@@ -118,4 +138,7 @@ End Machine.
 Arguments current {Q R A X} _ _.
 Arguments halt {Q R A}.
 Arguments next {Q R A X Y} _ _.
+Arguments completed {Q R A} _.
+Arguments pending {Q R A} _.
+Arguments guarded_stop {Q R A} _.
 End BoundedRequestMachine.

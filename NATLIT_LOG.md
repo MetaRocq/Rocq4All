@@ -3505,3 +3505,106 @@ six older artifact gaps: `UntypedNestedArgumentTests`, `TemplateDirectQuotTests`
 `TemplateProductionComparisonTests`, and `TemplateRecursiveExecutionTests`.
 Coverage exited 1 and is not counted as a pass.  The optional external Lean reader
 was skipped because its executable was absent; `R4A_LEAN4EXPORT` enables it.
+
+
+### Suspended normalization and fixpoint continuations
+
+The first resumption experiment exposed a distinction between an exhausted
+normalization slice and an unsupported operation. `TemplateEnvironmentResume`
+returns a certified normal form, an equivalent suspended configuration, or an
+equivalent blocked configuration. Its continuation retains the residual and
+scoped memo, and successful completion caches the original root. Native controls
+cross a 64-step boundary in a 100-constant chain, check that each constant unfolds
+exactly once, and reuse the root with zero work.
+
+An extra outer slice alone did not increase the original target's acceptance
+count: fixpoint arguments still used a separate bounded `M.run`. The production
+normalizer now uses `TemplateEnvironmentDemand` and
+`TemplateEnvironmentSchedule`. A closed relevant fixpoint exposes its selected
+argument as a certified child request. Its continuation requires that child's
+reference-WHNF certificate, checks for a constructor and resumes the unchanged
+captured body with the normalized argument substituted into the spine. This is
+the same guarded reduction rule as the preceding kernel, without its separate
+argument-normalization cutoff.
+
+`BoundedRequestMachine.run_slice` returns its full existential current tree and
+continuation stack at exhaustion; guard decline is separate. The normalization
+response type contains the original configuration's graph certificate. Every
+returned normal form therefore remains certified through calls, returns, pauses
+and nested fixpoint requests. Calls and returns each consume a credit, with
+`2 * work + 1` credits per slice. The comparison scheduler authorizes one further
+slice; its existing global `4 * work` request counter also counts that pause.
+Reconstruction, inference and unsupported-operation policies remain unchanged.
+All successful ancestor continuations populate the same scope-indexed memo.
+
+The native nested-demand control normalizes a fixpoint whose recursive argument
+is another fixpoint over a 100-constant chain. It crosses several small slices,
+checks one unfolding per constant, agrees with the retained WHNF reference and
+reuses both the original root and an intermediate constant from the memo with
+zero work. Generic VM tests distinguish guard stops and suspended continuations;
+environment VM tests cover exact residuals, zero work, nested completion and
+divergence decline. These APIs do not yet hand a partially evaluated state to the
+retained opaque converter after the whole candidate declines.
+
+
+The initial nested pilot accepted every prefix but showed additional overhead,
+not a gain (about 6.60 seconds with the preceding enabled checker versus 6.75
+seconds with nested resumption). Profiling also exposed credits spent unwinding
+failed parent callbacks. Unsupported normalization now signals an optimizer guard
+stop immediately; it never converts this decline into a checker rejection. A
+20-cast unsupported-case control checks that only the necessary suspension occurs,
+without draining failed continuations. The latest private pilot remains negative:
+6.35 seconds with the current retained path versus 6.74 enabled, with all verdicts
+unchanged.
+
+In the final private 45-second target window, one extra slice resumed 22
+lambda-budget boundaries. Its 68 final declines were 43 relevant cases and 25
+neutral projections, with no final budget decline. The target still did not
+complete; these windows use 1,074 structural predecessor views without proof
+replay. Actual rebuilt production timings, original-target measurement and full
+regression/audit results follow after frozen validation.
+
+
+Final validation of suspended normalization passed all nine utility/production,
+model/setmodel, input, extraction/native and audit build phases. The fresh kernel
+audit checked 113 targets: every assumption map is a subset of the retained
+reference's 33 primitives with identical full names and types, with no additions.
+Five targets are globally closed, including the generic execution/model/slice
+lemmas and positive identity witness soundness. Audit log SHA256:
+`52c733c0accdeab51d388d851afb852b7052f12fee434f6b26e43224a4b71001`.
+Eight generic VM examples and 29 environment VM examples compiled. Fresh native
+controls passed the existing reference-WHNF, projections, closed fixes, recursive
+conversion, metadata overflow, identity, persistent-memo and lazy shared-DAG
+checks, plus saved configuration/no-replay/root-cache tests, nested demanded-fix
+continuations across multiple slices with ancestor memo reuse, and immediate
+unsupported decline without draining failed callbacks.
+
+The complete pipeline passed, including 119 exact retained/closure outcomes and
+checked bytes with accepted raw replay, all arithmetic and forged-worker controls,
+and 182 incremental-verdict cases with identical diagnostics, progress, requested
+output and replay. Direct-environment smoke compiled 507 extracted OCaml files
+and passed all controls. All 1,509 source files remained unchanged throughout the
+frozen build/validation; only this results record was appended afterward.
+
+Actual production paired prefix means were 6.415577 seconds retained versus
+6.832197 enabled without output (about 6.5 percent overhead), and 10.706025 versus
+10.932822 seconds with requested output. All 12 runs accepted; requested checked
+bytes had SHA256
+`22e8a7de56f60164390a5367f3fcb3b023287b0ec31d12b4c9e9cac6770e88c1`.
+There is no demonstrated speed gain. The original `mul_helper` still timed out
+at 180.256778 target seconds / 183.260150 wall seconds, against 1,074 structurally
+viewed predecessors without dependency-proof replay, not full-CSLib acceptance.
+An incomplete private 45-second window placed 4,485 of 4,501 sampled stacks after
+relevant-case decline. One extra slice resumed 22 intermediate lambda budgets;
+43 relevant cases and 25 neutral projections remained final declines, with no
+final normalization-budget decline in that window. Unsupported native cases and
+cofixpoints, inference normalization and ultimate original-operand fallback remain
+separate limitations; retained full continuations do not yet provide a general
+handoff into the old comparator.
+
+Repository-wide current-artifact coverage still reports the same six older gaps:
+`UntypedNestedArgumentTests`, `TemplateDirectQuotTests`,
+`TemplateConversionDeltaFocusTests`, `TemplateConversionDeltaHeightsTests`,
+`TemplateProductionComparisonTests`, and `TemplateRecursiveExecutionTests`.
+Coverage is not green. The optional external Lean-reader check was skipped
+because its executable was absent; `R4A_LEAN4EXPORT` enables that check.

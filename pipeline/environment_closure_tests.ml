@@ -395,3 +395,95 @@ let () =
  require "closed fix keeps unused constructor fields suspended"(match evaluate 128(C.fresh(Rocq_tApp(fix(lambda sort),[Rocq_tApp(constructor,[dag;dag])])))with
   |Some {M.head=C.Rocq_code(body,_);spine=[]}->body==sort|_->false);
  Printf.printf "PASS closed fix environments (%d reference results, mutual order, relevance, demanded argument, projection and lazy-DAG controls)\n%!" !checked
+
+module Resume = TemplateEnvironmentResume.TemplateEnvironmentResume
+let ()=
+ let constant i body = key(10000+i),Ast.Env.ConstantDecl {
+   Ast.Env.cst_type=sort;cst_body=Some body;cst_universes=Universes.Monomorphic_ctx;
+   cst_relevance=BasicAst.Relevant;cst_quot=None;cst_height=nat 1;cst_abbrev=false}in
+ let count=100 in
+ let declarations=Stdlib.List.init count(fun i->constant i(if i=count-1 then sort else Rocq_tConst(key(10001+i),[])))in
+ let original=M.Rocq_seeking(C.fresh(Rocq_tConst(key 10000,[])),[])in
+ let visited=Hashtbl.create count in
+ let stop key _=Hashtbl.replace visited key(1+Stdlib.Option.value~default:0(Hashtbl.find_opt visited key));false in
+ let empty()=Store.empty declarations u context in
+ let pauses=ref 0 in
+ let pause=PFix.Rocq_o_rec((),fun()->incr pauses;PFix.Rocq_o_ret())in
+ let rec drive : type a. int -> (unit,unit,a)PFix.orec -> a option =fun fuel tree->
+  if fuel=0 then None else match tree with
+  |PFix.Rocq_o_ret value->Some value
+  |PFix.Rocq_o_grd _->None
+  |PFix.Rocq_o_rec((),continuation)->drive(fuel-1)(continuation())in
+ let residual,memo=match Resume.slice declarations u context stop(nat 64)original(empty())with
+  |Resume.Rocq_suspended residual,memo->residual,memo
+  |_->failwith "expected a suspended constant chain"in
+ require "slice stops exactly at its allowance"(Hashtbl.length visited=64);
+ require "suspension retains a changed configuration"(not(TemplateEnvironmentMemoTypes.TemplateEnvironmentMemoTypes.equal_configuration original residual));
+ let answer,memo=match drive 20(Resume.resume declarations u context stop pause(nat 64)(nat 1)residual memo)with
+  |Some(Some answer,memo)->answer,memo|_->failwith "resuming residual chain declined"in
+ require "resumed chain result"(same(M.process_readback answer)sort);
+ require "resumed suffix completes without another pause"(!pauses=0);
+ require "resumption never replays constant unfolding"(Hashtbl.length visited=count && Hashtbl.fold(fun _ visits yes->yes && visits=1)visited true);
+ Hashtbl.clear visited;pauses:=0;
+ let completed,memo=match drive 20(Resume.resume declarations u context stop pause(nat 64)(nat 1)original(empty()))with
+  |Some(Some answer,memo)->answer,memo|_->failwith "scheduled chain declined"in
+ require "scheduler crosses slice boundary once"(!pauses=1 && Hashtbl.length visited=count);
+ require "scheduled resumption never replays"(Hashtbl.fold(fun _ visits yes->yes && visits=1)visited true);
+ require "scheduled result agrees with prior result"(same(M.process_readback completed)(M.process_readback answer));
+ let before=Hashtbl.length visited in
+ require "completed root enters retained memo"(match Resume.slice declarations u context stop Datatypes.O original memo with Resume.Rocq_finished p,_->same(M.process_readback p)sort|_->false);
+ require "memo root hit performs no reductions"(Hashtbl.length visited=before && Hashtbl.fold(fun _ visits yes->yes && visits=1)visited true);
+ require "fresh memo cannot fabricate root completion"(match Resume.slice declarations u context stop Datatypes.O original(empty())with Resume.Rocq_suspended _,_->true|_->false);
+ let expected:Ast.term option=Obj.magic((TemplateConversionTwoContexts.template_split_run declarations u
+   (TemplateConversionTwoContexts.Rocq_split_local(TemplateConversionPartial.Rocq_request_whnf(context,Rocq_tConst(key 10000,[]))))).Partial.value(Obj.repr()))in
+ require "resumed result matches retained reference"(match expected with Some expected->same expected(M.process_readback completed)|_->false);
+ pauses:=0;
+ require "unsupported case blocks without suspension loop"(match drive 20(Resume.resume [] u context(fun _ _->false)pause(nat 64)(nat 4)(M.Rocq_seeking(C.fresh(Stdlib.List.nth shapes 8),[]))(Store.empty [] u context))with Some(None,_)-> !pauses=0|_->false);
+ Printf.printf "PASS suspended normalization (saved configuration and memo, exact slice, scheduler pause, no replay, root caching and retained reference)\n%!"
+
+module Scheduled = TemplateEnvironmentSchedule.TemplateEnvironmentSchedule
+let ()=
+ let constructor=Rocq_tConstruct(ind,Datatypes.O,[])in
+ let constant i body=key(20000+i),Ast.Env.ConstantDecl {
+   Ast.Env.cst_type=sort;cst_body=Some body;cst_universes=Universes.Monomorphic_ctx;
+   cst_relevance=BasicAst.Relevant;cst_quot=None;cst_height=nat 1;cst_abbrev=false}in
+ let length=100 in
+ let declarations=Stdlib.List.init length(fun i->constant i(if i=length-1 then constructor else Rocq_tConst(key(20001+i),[])))in
+ let fixed result=Rocq_tFix([def(Rocq_tProd(binder,sort,sort))(Rocq_tLambda(binder,sort,result))0],Datatypes.O)in
+ let demanded=Rocq_tApp(fixed(rel 0),[Rocq_tConst(key 20000,[])])in
+ let input=Rocq_tApp(fixed sort,[demanded])in
+ let visited=Hashtbl.create length and pauses=ref 0 in
+ let stop key _=Hashtbl.replace visited key(1+Stdlib.Option.value~default:0(Hashtbl.find_opt visited key));false in
+ let pause=PFix.Rocq_o_rec((),fun()->incr pauses;PFix.Rocq_o_ret())in
+ let rec drive : type a. int -> (unit,unit,a)PFix.orec -> a option =fun fuel tree->
+  if fuel=0 then None else match tree with
+  |PFix.Rocq_o_ret value->Some value
+  |PFix.Rocq_o_grd _->None
+  |PFix.Rocq_o_rec((),continuation)->drive(fuel-1)(continuation())in
+ let initial=M.Rocq_seeking(C.fresh input,[])in
+ let answer,memo=match drive 30(Scheduled.evaluate declarations u context stop pause(nat 32)(nat 8)initial(Store.empty declarations u context))with
+  |Some(Some answer,memo)->answer,memo|_->failwith "nested demanded fixpoint continuation declined"in
+ require "nested argument continuation returns result"(same(M.process_readback answer)sort);
+ require "nested argument spans multiple scheduler slices"(!pauses>=2);
+ require "nested fixpoint demand never replays constant steps"(Hashtbl.length visited=length && Hashtbl.fold(fun _ visits yes->yes && visits=1)visited true);
+ let expected:Ast.term option=Obj.magic((TemplateConversionTwoContexts.template_split_run declarations u
+  (TemplateConversionTwoContexts.Rocq_split_local(TemplateConversionPartial.Rocq_request_whnf(context,input)))).Partial.value(Obj.repr()))in
+ require "nested resumed fixpoints match full reference"(match expected with Some expected->same expected(M.process_readback answer)|_->false);
+ pauses:=0;
+ require "nested completed root is a zero-work memo hit"(match drive 4(Scheduled.evaluate declarations u context stop pause Datatypes.O Datatypes.O initial memo)with Some(Some p,_)->same(M.process_readback p)sort && !pauses=0|_->false);
+ require "saved demanded-argument ancestors remain memoized"(match Resume.slice declarations u context stop Datatypes.O(M.Rocq_seeking(C.fresh(Rocq_tConst(key 20037,[])),[]))memo with Resume.Rocq_finished p,_->same(M.process_readback p)constructor|_->false);
+ require "memo hits cannot replay nested demand"(Hashtbl.fold(fun _ visits yes->yes && visits=1)visited true);
+ Printf.printf "PASS suspended fixpoint continuations (nested demand, multiple slices, no replay, ancestor memo and reference result)\n%!"
+
+let ()=
+ let rec casts n value=if n=0 then value else Rocq_tCast(casts(n-1)value,BasicAst.Cast,sort)in
+ let pauses=ref 0 in
+ let pause=PFix.Rocq_o_rec((),fun()->incr pauses;PFix.Rocq_o_ret())in
+ let rec drive : type a. int -> (unit,unit,a)PFix.orec -> a option =fun fuel tree->
+  if fuel=0 then None else match tree with
+  |PFix.Rocq_o_ret value->Some value
+  |PFix.Rocq_o_grd _->None
+  |PFix.Rocq_o_rec((),continuation)->drive(fuel-1)(continuation())in
+ let term=casts 20(Stdlib.List.nth shapes 8)in
+ require "unsupported work aborts without draining failed parents"(match drive 16(Scheduled.evaluate [] u context(fun _ _->false)pause(nat 8)(nat 12)(M.Rocq_seeking(C.fresh term,[]))(Store.empty [] u context))with Some(None,_)-> !pauses=1|_->false);
+ Printf.printf "PASS unsupported normalization (decline stops failed continuation unwinding)\n%!"

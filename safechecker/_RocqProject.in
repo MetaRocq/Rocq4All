@@ -449,6 +449,9 @@ theories/typing-with-cclosure/TemplateEnvironmentShape.v
 theories/typing-with-cclosure/TemplateEnvironmentMemoTypes.v
 theories/typing-with-cclosure/TemplateEnvironmentMemoState.v
 theories/typing-with-cclosure/TemplateEnvironmentMemo.v
+theories/typing-with-cclosure/TemplateEnvironmentResume.v
+theories/typing-with-cclosure/TemplateEnvironmentDemand.v
+theories/typing-with-cclosure/TemplateEnvironmentSchedule.v
 theories/typing-with-cclosure/TemplateEnvironmentTests.v
 theories/typing-with-cclosure/TemplateClosureSyntax.v
 theories/typing-with-cclosure/TemplateClosureMachine.v
