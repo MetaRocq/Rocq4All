@@ -23,6 +23,7 @@ From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclaratio
   NestedInductiveRenamingPrefix FreshNameInvariance NestedMvpCompile NestedMvpConv NestedMvpConvD NestedMvpCvLead NestedMvpTarget NestedMvpArgsMt NestedMvpLamX NestedMvpTyping NestedMutualSyntax NestedMvpInferX
   ModelPCUICLemmas NestedMvpInfer NestedMvpCtxInst NestedMvpILead NestedMvpIContainer NestedMvpNorm NestedMvpNormPass NestedMvpNctConv
   NestedMvpXOracle NestedMvpXOracleTyp NestedMvpShare.
+From MetaRocq.SetModel Require Import NestedMvpCapSort.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Section WithOrc1.
@@ -2014,13 +2015,17 @@ Lemma copy_cap_typed nb : In nb caps ->
   (relevance_of_sort nb.(nb_sort) = nb.(nb_name).(binder_relevance)).
 Proof.
   intros hin. have h := mvp_cap_tel_wb_in ue D _ _ nb copy_caps_ok hin.
-  destruct (mvp_cap_binder_wb_inv ue D nb h) as [hcu [hca [hr [[hfree hck]|[L [eL [hlv hck]]]]]]].
+  destruct (mvp_cap_binder_wb_inv ue D nb h) as [hcu [hca [hr [[hfree hck]|[L [eL [hlv [hck|hck]]]]]]]].
   - split; [|split; [exact hca|exact hr]].
     exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] _ _ hck localenv_nil (mvp_ufreeb_wf Σ ue _ hue hfree)).
   - split; [|split; [exact hca|exact hr]].
     have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rewrite eL. exact id. }
     exact (mvp_check_app_sound _ _ Σ (fun _ => eq_refl) (mvp_poly_inst_sound Σ) (hup := hup) [] _ _ hck localenv_nil
              (mvp_levels_wb_wf Σ L _ hL hlv)).
+  - (* run 117 (T2): the recorded sort is equal to the inferred one for the oracle *)
+    split; [|split; [exact hca|exact hr]].
+    have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rewrite eL. exact id. }
+    exact (mvp_cap_sort_cvb_sound (lookup_global D) Σ (fun _ => eq_refl) (hup := hup) L _ _ hL hlv hck).
 Qed.
 
 (** G7e (E4): the sort of a copy of the key is well formed (the supremum
