@@ -320,6 +320,7 @@ theories/NestedMvpShareChecks.v
 theories/NestedMvpTyping.v
 theories/NestedMvpInfer.v
 theories/NestedMvpReannot.v
+theories/NestedMvpElabEta.v
 theories/NestedMvpElab.v
 theories/NestedMvpElabD.v
 theories/NestedMvpCtorTyping.v
