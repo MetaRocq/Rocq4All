@@ -58,7 +58,7 @@ Definition oracle_keep ind flags (kn : kername) : bool :=
 
 Definition oracle_eval declarations universes ind flags fuel :=
  evaluator declarations universes (oracle_keep ind flags)
-   (nat_rule (oracle_ops ind flags) ind (oracle_boolean ind)) fuel.
+   (nat_rule (oracle_ops ind flags) ind (oracle_boolean ind) fuel) fuel.
 
 (** Hooks for extraction, identities here: the registration is replayed for
     the same environment, and the evaluator calls of one comparison are
@@ -73,9 +73,9 @@ Definition oracle_compare declarations universes ind flags fuel context lhs rhs
   : option (option bool) :=
  oracle_rule_scope ind flags (fun _ =>
  let eval := oracle_eval declarations universes ind flags fuel in
- match eval_literal ind eval context lhs with
+ match eval_literal ind fuel eval context lhs with
  | Some a =>
-   match eval_literal ind eval context rhs with
+   match eval_literal ind fuel eval context rhs with
    | Some b => Some (Some (NatLit.eqb a b))
    | None => None end
  | None => None end).
@@ -324,7 +324,7 @@ Proof.
  pose proof (oracle_registration_sound wfΣ hInj hHeads hNorm hComparison translated view found
    bview bfound valid_sort valid_instance sorts instances flags registered) as ops_sound.
  pose proof (evaluator_sound wfΣ hInj hHeads hNorm translated (oracle_keep (mkInd key 0) flags) _
-   (nat_rule_sound wfΣ hInj hHeads hNorm hComparison view found bview bfound _ ops_sound) fuel)
+   (nat_rule_sound wfΣ hInj hHeads hNorm hComparison view found bview bfound _ fuel ops_sound) fuel)
    as eval_sound.
  destruct boolean.
  - unfold oracle_compare_boolean, oracle_rule_scope in observed.
@@ -349,8 +349,8 @@ Proof.
      converted_left converted_right)|].
    repeat split; reflexivity.
  - unfold oracle_compare, oracle_rule_scope in observed.
-   destruct (eval_literal _ _ (trans_local Γ) lhs) as [a|] eqn:left_literal; [|discriminate observed].
-   destruct (eval_literal _ _ (trans_local Γ) rhs) as [b|] eqn:right_literal; [|discriminate observed].
+   destruct (eval_literal _ _ _ (trans_local Γ) lhs) as [a|] eqn:left_literal; [|discriminate observed].
+   destruct (eval_literal _ _ _ (trans_local Γ) rhs) as [b|] eqn:right_literal; [|discriminate observed].
    injection observed as <-.
    destruct (arithmetic_numeral_term_accepted wfΣ hInj hHeads hNorm hComparison translated
      valid_sort valid_instance sorts instances view found Γ lhs left_result local left_checked)
@@ -359,9 +359,9 @@ Proof.
      valid_sort valid_instance sorts instances view found Γ rhs right_result local right_checked)
      as [[right [typed_right erased_right]]].
    subst lhs rhs.
-   destruct (eval_literal_sound wfΣ hInj hHeads hNorm hComparison view found _ eval_sound Γ left a
+   destruct (eval_literal_sound wfΣ hInj hHeads hNorm hComparison view found _ eval_sound fuel Γ left a
      typed_left left_literal) as [converted_left].
-   destruct (eval_literal_sound wfΣ hInj hHeads hNorm hComparison view found _ eval_sound Γ right b
+   destruct (eval_literal_sound wfΣ hInj hHeads hNorm hComparison view found _ eval_sound fuel Γ right b
      typed_right right_literal) as [converted_right].
    exists Γ, (literal_nat_type key), left, right, (NatLit.eqb a b).
    split; [constructor; repeat split; try assumption;
