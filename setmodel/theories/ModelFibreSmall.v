@@ -20,10 +20,13 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp M
     assumption ranges, on those tuples, over a set of the universe.  It
     follows from [tsmall] ([tsmall_tsmallF]) and holds at a component that
     [Φ] determines, provided its value is in the universe
-    ([tsmallF_forced]).  Under it the tuples satisfying [Φ] form a set of
-    the universe ([tfib_in_univ]), and so does the denotation of an
+    ([tsmallF_forced], [tsmallF_forced_prefix] for a prefix).  Under it
+    the tuples satisfying [Φ] form a set of the universe
+    ([tfib_in_univ]), and so does the denotation of an
     inductive type at given parameters and indices, with [Φ] the equation
-    of the constructor's indices ([ind_sem_fibre_in_univ]).
+    of the constructor's indices ([ind_sem_fibre_in_univ]), in particular
+    when the first arguments of every constructor are determined by the
+    indices and the others are small ([ind_sem_forced_in_univ]).
 
     This file is not used by the model yet: [bo_small], [rm_small] and
     [ind_sem_sorted] still go through [tsmall]. *)
@@ -85,6 +88,36 @@ Proof.
   - intros a ha haD. apply inSetSingl in haD.
     refine (transpS (fun a => tsmallF T (scons a γ) (fun bs => Φ (a :: bs))) (sym haD) _).
     apply hT. exact (transpS (fun a => a ∈ interp g v γ (decl_type d)) haD ha).
+Qed.
+
+(** A prefix of assumptions that [Φ] determines: the case of the captures
+    of a copy, which are the first arguments of each of its constructors
+    and the first indices at their conclusions.  The values [rs] are in the
+    universe; nothing is asked of the types of the prefix. *)
+Lemma tsmallF_forced_prefix ds T γ Φ rs :
+  #|ds| = #|rs| ->
+  (forall d, In d ds -> d.(decl_body) = None) ->
+  (forall r, In r rs -> r ∈ 𝕍 n) ->
+  (forall bs, tsat g v (ds ++ T) γ bs -> Φ bs -> exS (list ZFSet) (fun bs' => bs ≡ rs ++ bs')) ->
+  (tsat g v ds γ rs ->
+   tsmallF T (fold_left (fun γ r => scons r γ) rs γ) (fun bs => Φ (rs ++ bs))) ->
+  tsmallF (ds ++ T) γ Φ.
+Proof.
+  induction ds as [|d ds IH] in γ, Φ, rs |- *; destruct rs as [|r rs]; cbn; try discriminate.
+  - intros _ _ _ _ h. apply h. constructor.
+  - intros [= hl] hb hr hdet hT.
+    have hbd := hb d (or_introl eq_refl).
+    apply (tsmallF_forced d (ds ++ T) γ Φ r hbd (hr r (or_introl eq_refl))).
+    + intros a ha bs hs hΦ.
+      assert (hs' : tsat g v (d :: ds ++ T) γ (a :: bs)) by (cbn; rw hbd; split; [exact ha|exact hs]).
+      destruct (hdet (a :: bs) hs' hΦ) as [bs' e]. exact (fequal (hd ∅) e).
+    + intros hrt. apply (IH (scons r γ) (fun bs => Φ (r :: bs)) rs hl).
+      * intros d' hd'. exact (hb d' (or_intror hd')).
+      * intros r' hr'. exact (hr r' (or_intror hr')).
+      * intros bs hs hΦ.
+        assert (hs' : tsat g v (d :: ds ++ T) γ (r :: bs)) by (cbn; rw hbd; split; [exact hrt|exact hs]).
+        destruct (hdet (r :: bs) hs' hΦ) as [bs' e]. exists bs'. exact (fequal (@tl _) e).
+      * intros hs. apply hT. rw hbd. split; [exact hrt|exact hs].
 Qed.
 
 Lemma tfib_in_univ T γ Φ : tsmallF T γ Φ -> tfib T γ Φ ∈ 𝕍 n.
@@ -155,6 +188,44 @@ Proof.
     have hf := tfib_in_univ g v' n _ _ _ (hF k cdecl hk).
     apply repl_in_univ; [exact hf|].
     intros e he. apply setMkPair_sorting; [apply tag_in_univ|exact (ZFuniv_trans _ _ _ he hf)].
+Qed.
+
+(** The case of a copy.  Each constructor starts with the captures, as
+    assumptions; the equation of the indices determines them, with values
+    [rs] in the universe; the remaining arguments, those of the container's
+    constructor, are small in the old sense.  Then the denotation at these
+    indices is in the universe, whatever the types of the captures. *)
+Lemma ind_sem_forced_in_univ (g : genv) mdecl idecl u v pv iv n rs :
+  #|pv| = mdecl.(ind_npars) ->
+  Sort.is_propositional idecl.(ind_sort) = false ->
+  (forall r, In r rs -> r ∈ 𝕍 n) ->
+  (forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     #|rs| <= #|ctel cdecl| /\ forall d, In d (firstn #|rs| (ctel cdecl)) -> d.(decl_body) = None) ->
+  (forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     forall bs, tsat g (subst_instance_valuation u v) (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv) bs ->
+     cindices g (subst_instance_valuation u v) mdecl cdecl pv bs ≡ iv ->
+     exS (list ZFSet) (fun bs' => bs ≡ rs ++ bs')) ->
+  (forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     tsat g (subst_instance_valuation u v) (firstn #|rs| (ctel cdecl)) (penv g (subst_instance_valuation u v) mdecl pv) rs ->
+     tsmall g (subst_instance_valuation u v) n (skipn #|rs| (ctel cdecl))
+       (fold_left (fun γ r => scons r γ) rs (penv g (subst_instance_valuation u v) mdecl pv))) ->
+  ind_sem g mdecl idecl u v (pv ++ iv) ∈ 𝕍 n.
+Proof.
+  intros hn hprop hr hpre hdet hrest.
+  apply (ind_sem_fibre_in_univ g mdecl idecl u v pv iv n hn hprop). intros k cdecl hk.
+  destruct (hpre k cdecl hk) as [hle hb].
+  have hd := hdet k cdecl hk. have hT := hrest k cdecl hk.
+  assert (e : ctel cdecl = firstn #|rs| (ctel cdecl) ++ skipn #|rs| (ctel cdecl))
+    by (symmetry; apply firstn_skipn).
+  assert (hlen : #|firstn #|rs| (ctel cdecl)| = #|rs|) by (rw length_firstn; lia).
+  set (ds := firstn #|rs| (ctel cdecl)) in *. set (T := skipn #|rs| (ctel cdecl)) in *.
+  rw e in hd. rw e.
+  apply (tsmallF_forced_prefix g _ n _ _ _ _ rs).
+  - exact hlen.
+  - exact hb.
+  - exact hr.
+  - exact hd.
+  - intros hs. apply tsmall_tsmallF. exact (hT hs).
 Qed.
 
 End ModelFibreSmall.
