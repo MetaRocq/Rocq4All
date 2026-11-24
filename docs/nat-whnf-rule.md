@@ -681,7 +681,7 @@ Evaluator rules on top (corollary `nat_eval_sound`):
 `div` and `mod` have no PCUIC lemma today (no `PCUICNatDivision`); they are
 left out of the first version and listed in 9.6.
 
-### 9.4 Registration, once per environment
+### 9.4 Registration, once per checked declaration
 
 For each operation the evidence is the existing record on the closed
 constant `f := tConst op []`: a typing `Σ ⨾ [] ⊢ f :
@@ -878,8 +878,9 @@ certificates, `arithmetic_worker_entry_call_correct`,
 `arithmetic_mod_call_correct`, `arithmetic_shift_right_conversion`). The
 size guards are those of `NatLit.nat_op_checked`. Registration is a
 computation inside the proposal, not a hypothesis: no theorem gains a
-premise. Once per environment is obtained at run time by the identity hook
-`oracle_registration_share` (below).
+premise. At run time the identity hook `oracle_registration_share` (below)
+computes it once per checked declaration that asks for it, not once per
+environment (section 9.10).
 
 `TemplateNatOracleProposal.v`: `oracle_proposal validate declarations
 universes valid_sort valid_instance fuel`. It answers `split_compare` at the
@@ -943,9 +944,9 @@ evaluator body, `oracle_registration_share` around the registration,
 `oracle_rule_scope` around a comparison. Evaluator entries have their own
 table, keyed by environment, rule, context and term; they are never read by
 the weak head memo of the reference graph, and conversely (8.7). Trusted on
-the OCaml side: key equality as in `whnf_memo.ml`; the validity tests are
-determined by the declarations and the universe comparison; the evaluator is
-monotone in its fuel.
+the OCaml side: key equality as in `whnf_memo.ml`; a call-site invariant for
+the registration cache and the replay of answers across fuels, both stated
+in section 9.10. No monotonicity of the evaluator in its fuel is claimed.
 
 Measurements (seconds, 300 s limit; before = bec9ff2bc):
 
@@ -1623,3 +1624,57 @@ Lemma application_dispatch_generic Γ source A raw_head raw_arguments raw
    (trans_local Γ) raw_head raw_arguments) (Some raw) ->
  result (Σ:=Σ) Γ source A (Some raw).
 ```
+
+### 9.10 Review of the evaluator hooks: corrections and tests (2026-11-24)
+
+An independent review of the hooks found no blocking issue and asked for the
+following corrections.
+
+Fuel. Earlier text of this document and of `pipeline/oracle_memo.ml` said
+that the evaluator is monotone in its fuel. This is false and was never
+proved: close to exhaustion the evaluation of an argument answers `None`,
+the rule then declines (`rule_none`) and the answer is the stuck
+application, whereas a larger fuel answers a literal. The fuel is not in the
+key of the replay table and an answer `None` is never stored, so answers are
+routinely replayed at another fuel than the one they were computed at. What
+soundness rests on: every stored answer is an answer of the evaluator at
+some fuel for the same key; `evaluator_sound` holds at every fuel and
+`rule_sound` quantifies over any sound `eval`, so the function that replays
+stored answers is still `eval_sound`. The extracted evaluator differs from
+the Rocq function only by answering, on some requests, as the Rocq function
+does at another fuel.
+
+Registration cache. Its key is the declarations and the universe comparison,
+by physical identity, and the Nat and Bool names; `valid_sort`,
+`valid_instance` and the staged view are not in the key. This is safe only
+by an invariant of the call sites: the single chain
+`direct_global_declaration`, `arithmetic_worker_driver`, `oracle_run` builds
+the universe comparison and the two validity tests together from the same
+prepared levels, so one universe comparison never comes with two different
+pairs of validity tests. The universe comparison is a fresh record for each
+checked declaration, so the cache is in effect per checked declaration, not
+per environment. The header of `oracle_memo.ml` states the invariant.
+
+Check mode. `ROCQ4ALL_WHNF_MEMO_CHECK` now also covers `oracle_memo.ml`: the
+first hit of each stored answer runs the evaluator again and compares, the
+first 64 hits of the registration cache run the registration again and
+compare; a difference prints `ORACLE MEMO MISMATCH` and exits with code 4. A
+recomputation that runs out of fuel is counted, not reported.
+`ROCQ4ALL_ORACLE_MEMO_STATS` prints the counters on stderr.
+
+Tests. The 105 entries of the manifest never reach the evaluator. The
+pipeline tests now have inputs that do, in `pipeline/fixtures/lean/oracle`:
+`OracleArith.lean` (the reviewer's statements on a structure with two
+natural number fields: division and modulo by zero, truncated subtraction,
+`0 ^ 0`, `shiftRight`, `Nat.beq`, `Nat.ble`, `decide`, a size cap) and its
+export `oracle_arith.ndjson` of 21 theorems, expected ACCEPT;
+`run_tests.sh` also checks that the evaluator received requests on it, and
+derives nine false variants by changing one literal each (two for the cap),
+expected REJECT. `make -C pipeline test-whnf-memo-check` runs the same
+inputs in check mode.
+
+Known limits, measured by the review and not addressed here. Three true
+statements time out before the evaluator is reached, with `Nat.sub`,
+`Nat.pow` and `Nat.shiftLeft` on projected operands (`s0`, `p1`, `sl` of
+`OracleArith.lean`); they are left out of the export. The false variants of
+`p1` and `sl` therefore get no verdict either (timeout, not ACCEPT).

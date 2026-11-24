@@ -1,12 +1,14 @@
 (** * Soundness of the weak head step under an oracle: assembly
 
     docs/nat-whnf-rule.md, section 9. [whnf_step_oracle_sound_modulo] proves
-    the statement [whnf_step_oracle_sound_statement] from four premises that
-    are NOT proved: the unfolding of a fixpoint at a constructor
-    ([fix_heads_sound]), the two quotient rules ([quot_heads_sound]), the
-    projection step ([proj_step_sound]) and the case step
-    ([case_step_sound]). The variable, constant, let, literal and
-    application cases, with beta under lifts, are proved. *)
+    the statement [whnf_step_oracle_sound_statement] from four premises: the
+    unfolding of a fixpoint at a constructor ([fix_heads_sound]), the two
+    quotient rules ([quot_heads_sound]), the projection step
+    ([proj_step_sound]) and the case step ([case_step_sound]). This file
+    then proves the four premises ([dispatch_sound], [proj_sound],
+    [case_sound]) from the generalized weak head lemmas of the
+    TemplateConversionDeltaFree* files, and [whnf_step_oracle_sound] is the
+    statement without premise. *)
 From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
 From MetaRocq.UntypedSafeChecker Require Import UntypedSource.
 From MetaRocq.Utils Require Import utils.
