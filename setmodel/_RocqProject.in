@@ -483,6 +483,7 @@ theories/NestedMvpNormGen3.v
 theories/NestedMvpNormGen4.v
 theories/NestedMvpConvCert.v
 theories/NestedMvpConvRup.v
+theories/NestedMvpConvRup2.v
 theories/NestedMvpBornChecksN3.v
 theories/NestedMvpBornLeadGx.v
 theories/NestedMvpBornLevels.v
