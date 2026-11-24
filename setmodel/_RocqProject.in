@@ -387,6 +387,7 @@ theories/NestedMvpBornGxS.v
 theories/NestedMvpBornLx.v
 theories/NestedMvpBornKeyS.v
 theories/NestedMvpInferP.v
+theories/NestedMvpBornLp.v
 theories/NestedMvpILead.v
 theories/NestedMvpConv.v
 theories/NestedMvpConvD.v
