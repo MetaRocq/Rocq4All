@@ -36,6 +36,7 @@ theories/ModelGenericLexicalCaptures.v
 theories/ModelGenericHeadCapturesTests.v
 theories/NestedUnaryObservations.v
 theories/ModelInductive.v
+theories/ModelFibreSmall.v
 theories/ModelNestedSourceIndexGuard.v
 theories/ModelNestedSourceIndexGuardTests.v
 theories/ModelCase.v
