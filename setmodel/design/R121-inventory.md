@@ -145,8 +145,49 @@ This agrees with the Rocq probe P24 of run 120.
 | c5 | – | decision D121-2 |
 | c6 | – | decision D121-3 |
 
-## 5. Addendum (filled at the end of the run)
+## 5. Addendum: the inventory repeated at the end of the run
 
-See `design/upb-recorder/r121/README.md` and the run 121 block of
-`NESTED_MODEL_HANDOFF.md` for the inventory repeated with the fixes of the run and for the
-projection-aware stages of c6a.
+Recorder only (untrusted), table in mode kb, universe table re-certified to a fixed point
+(384 pairs: rounds a1 = 1 true + 1 false pair, a2 = no new pair), conversion oracle
+`mvp_cv_d10` (run 121, T1).  Outputs: `design/upb-recorder/r121/out/f_*.out`.
+
+Summary over the 78 entries: `capS` FAIL on 15 18; `ctorslead` FAIL on 15 18; `key.beta` (read
+at `bsh_mt`) FAIL on 15 18; everything else passes on all 78.  **Entry 11 passes every
+conjunct** (recorder; the Rocq probe P25 is the verified statement, see the handoff).
+
+| class | rows at start | rows at end | entries | status |
+|---|---|---|---|---|
+| c1 `Sort.t` unfolded | 3 | 0 | 11 | closed by `mvp_cv_d10` (T1) |
+| c2 `conv_iota_irrel` index | 6 | 6 | 15 18 | decision D121-1 |
+| c3 beta field after a born field | 58 | 58 | 15 18 | T3 step (a) proved; step (b) proved up to the born constructor theorem (`born_ctor_typed_gb_mtb`, with `mvp_beta_key_okb_gb` and `mvp_born_leadb_x2`); recorder: the lead check without its first conjunct passes on all 78 entries, so these 58 rows are exactly that conjunct; the acceptance chain above the constructor theorem is not built, so the rows remain for the committed acceptance |
+| c6 open beta arguments | 24 | 24 | 15 18 | decision D121-3; see below |
+| total (counted rows) | 91 | 88 | | |
+| c4 `hcpsa` (not a row of the acceptance) | — | — | all | syntactic `mvp_cap_sorts_okb` false on 78/78; oracle form `mvp_cap_sorts_okb_u` true on 74, false on 11 12 (old) and 23 24 (new) at the fixed point |
+| c5 replaced step of `convSpec0` (not a row of the acceptance) | — | — | — | decision D121-2 |
+
+Rows of the irrelevant `ue = None` arm (`capN.*`, 132 at the end) and continuation rows are
+not counted, as at the start.
+
+c6 in detail (per entry, identical on 15 and 18; 7 refused arguments in 6 fields, each field
+counted once in the cap and once in the key check).  The recorder replayed the open-argument
+oracle with a projection-aware level test (`mvp_levels_xb` plus a `tProj` case) and the
+projection-aware inference `mvp_check_cvpi` at the last stage:
+
+| field | argument | stage reached today | with the projection-aware variant |
+|---|---|---|---|
+| `conv_fix` 12 | arg 2 `Proj(app_annot_ …)` | 7 (level test refuses `tProj`) | passes |
+| `conv_quot_lift` 26 | arg 2 | 7 | passes |
+| `conv_quot_lift` 29 | arg 2 | 7 | passes |
+| `conv_quot_ind` 24 | arg 2 | 7 | passes |
+| `conv_quot_ind` 27 | arg 2 | 7 | passes |
+| `conv_delta` 5 | arg 2, arg 3 | 1 (not lowerable: `mvp_xo_drop_g` drops 2 domains, `doms[1]` is not `mvp_wfu`) | unchanged |
+
+So c6a (5 arguments) is closed by one additive arm whose two ingredients are known
+(recorder-only); c6b (`conv_delta`, 2 arguments) needs a finer strengthening.
+
+Experiment for D121-1 (recorder, `ZETA=1`: `convSpec0` zeta-expanded by `mvp_zeta_block`
+before the KK compile): still 78 entries, same failing summary; `conv_iota_irrel` has 24
+arguments and its index is lowerable, but the instance check of the expanded index
+(`iota_red 0 p (List.rev (make_projections …)) br`, a 31 KB term) fails because the
+annotated inference returns `None` on it (cause not determined).  Zeta alone does not
+close c2.

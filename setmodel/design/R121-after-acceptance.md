@@ -14,7 +14,7 @@ them (c2, c5, c6) are not checker extensions of the kind done in runs 113–121.
 | class | status after run 121 | what is left | size |
 |---|---|---|---|
 | c1 entry 11 (`Sort.t` unfolded) | arm `mvp_cv_d10` proved (`NestedMvpConvD10.v`), acceptance `mvp_born_okb_gul12/gul13` (`NestedMvpBornL11.v`) | nothing in the theory; table re-certification | done |
-| c3 beta field after a born field (15, 18; 29 fields in 12 ctors) | step (a): `copy_fields_typed_gbl` over an abstract field-domain list and guard (`NestedMvpCtorTyping.v`) | step (b): born-aware list instance, born-aware `mvp_beta_fieldsb_wl` + spec (new file; the old one is in the gate file), generalised `copy_ncc_typed_gen` (hypothesis `hbnb` replaced), new conjunct 1 of `mvp_born_leadb_gx`, acceptance + consumers | 400–600, routine, 4–6 h |
+| c3 beta field after a born field (15, 18; 29 fields in 12 ctors) | step (a): `copy_fields_typed_gbl` over an abstract field-domain list and guard (`NestedMvpCtorTyping.v`) | step (b) up to the constructor, done after this table was written: `mvp_beta_fdl_b`, `copy_fields_typed_gbb`, `copy_ncc_typed_genl`/`genb`, `mvp_beta_fieldsb_wlb`, `mvp_beta_key_okb_gb`, `mvp_born_leadb_x2`, `born_ctor_typed_gb_mtl`, `born_ctor_typed_gb_mtb` (`NestedMvpBornFields.v`, `NestedMvpBornCtorB.v`); remaining: the n3 form of the lead check without conjunct 1, the call sites of `NestedMvpBornMt.v` over `born_ctor_typed_gb_mtb`, key check + acceptance + consumers, measurement | 300–500, routine, 3–5 h |
 | c6 open beta arguments (15, 18; 6 fields, 7 arguments) | diagnosed (new class) | c6a: projection-aware level test and inference in the open-argument oracle (`mvp_xoko_g`), 5 arguments; c6b: `conv_delta` field 5, finer strengthening than `mvp_xo_drop_g`, 2 arguments.  `mvp_beta_xokw` is called inside `mvp_beta_fieldb_w` (gate file): needs an additive parametrised copy of the `_w` family (fieldb, fieldsb, key check, cap) and of its model-side lemmas (`tau_xoko_mem`, `tau_xokw_mem`) | 600–1000; c6a routine, c6b small design question (which prefix of the domains may be kept); D121-3 |
 | c2 `conv_iota_irrel` (15, 18) | premise of T2 refuted: in the compiled block the trailing lets are assumptions | design decision D121-1 (zeta pre-pass on replaced containers + inferable expanded index, or keep let bodies in the compiled block, or reorder the source) | open design; ≥ 500 whichever option |
 | c5 replaced step of `convSpec0` | measured for the first time: `mvp_nested_cap_okb` false (`source_shapeb`, `block_okb`, `fields_okb`, `copies_validb`) | design decision D121-2 (see link L7) | open design |
@@ -224,7 +224,7 @@ block `typing` renamed (`mvp_kk_ren`) and zeta'd; `b` = born table
 
 | link | exists | missing | size | kind |
 |---|---|---|---|---|
-| §0 c3 (b) | `copy_fields_typed_gbl` | born-aware checker side | 400–600 | routine |
+| §0 c3 (b) | `copy_fields_typed_gbl`, `copy_fields_typed_gbb`, `copy_ncc_typed_genb`, `mvp_beta_key_okb_gb`, `mvp_born_leadb_x2`, `born_ctor_typed_gb_mtb` (added after this document was first committed) | acceptance chain above the born constructor theorem | 300–500 | routine |
 | §0 c6 | diagnosis | parametrised `_w` family + projection-aware oracle | 600–1000 | routine + small design (c6b) |
 | §0 c2 | diagnosis | D121-1 | ≥ 500 | **design** |
 | §0 c4 | diagnosis, approval for (i) | T4 (i), (ii) | 150 edits + 200–400 | routine / small design |
