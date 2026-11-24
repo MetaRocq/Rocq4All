@@ -376,6 +376,7 @@ theories/almost-untyped-template-checker/OracleWhnfSoundness.v
 theories/almost-untyped-template-checker/OracleWhnfEvaluator.v
 theories/almost-untyped-template-checker/OracleNatSpine.v
 theories/almost-untyped-template-checker/OracleNatRule.v
+theories/template-typechecker/TemplateNatOracleRegistry.v
 theories/almost-untyped-template-checker/UntypedNeutralCompleteness.v
 theories/almost-untyped-template-checker/UntypedNeutralSoundness.v
 theories/almost-untyped-template-checker/UntypedRecordCompleteness.v

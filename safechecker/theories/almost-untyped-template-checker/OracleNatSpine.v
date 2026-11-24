@@ -136,4 +136,38 @@ Proof.
    + exact (PCUICChainCollapse.chain_prod_ind_absurd wfΣ hNorm hInj hP ih.2).
 Qed.
 
+(** A typed source of a constant at a binary function type is the constant:
+    the lifts the translation erases cannot be typed there. *)
+Lemma binary_const key result Γ kn u f :
+ Σ ⨾ Γ ⊢ f : binary_function key result -> trans f = Ast.tConst kn u -> f = tConst kn u.
+Proof.
+ intros typed e.
+ destruct (PCUICAnnotatedTypingUnique.typing_head_chain typed) as [H [head ch]].
+ destruct f; try (trans_shape e);
+ lazymatch goal with
+ | |- tUp _ _ _ = _ => idtac
+ | |- tUpA _ _ _ = _ => idtac
+ | |- _ => cbn in e; injection e as -> ->; reflexivity
+ end.
+ - (* a lifted type *)
+   exfalso. destruct (PCUICConversionBoundary.inversion_tUp typed) as [inner [ws' ls]].
+   inversion head; subst.
+   exact (PCUICArityRaise.chain_prod_sort_absurd wfΣ hNorm hInj (typing_wf_local typed) ws'
+     (PCUICConversionChain.chain_sym ch)).
+ - (* an arity lift *)
+   exfalso. destruct (ComputationalSoundness.inversion_tUpA_parts typed)
+     as (na0 & sA0 & sB0 & A0 & B0 & s0 & sT & sU & eP & hg & hP & hc & ws' & ls & hU).
+   inversion head; subst. cbn [arity_up] in ch, hU.
+   pose proof (hB := PCUICTelescopeWf.inversion_Prod_codom hU).
+   pose proof (cod := PCUICChainCollapse.chain_product_codomains wfΣ hNorm hInj hU ch).
+   destruct B0; try discriminate hc; cbn [arity_up] in cod, hB.
+   + exact (PCUICArityRaise.chain_prod_sort_absurd wfΣ hNorm hInj (typing_wf_local hB) ws'
+       (PCUICConversionChain.chain_sym cod)).
+   + pose proof (cod2 := PCUICChainCollapse.chain_product_codomains wfΣ hNorm hInj hB cod).
+     eapply TemplateConversionSimulation.arity_not_inductive;
+       [..|exact cod2]; try eassumption.
+     * exact (PCUICTelescopeWf.inversion_Prod_codom hB).
+     * apply TemplateConversionSimulation.arity_concl_arity_up.
+Qed.
+
 End Spine.
