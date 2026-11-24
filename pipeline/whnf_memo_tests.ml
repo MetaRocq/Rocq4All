@@ -96,4 +96,81 @@ let () =
     Whnf_memo.with_graph first (fun () ->
       Whnf_memo.with_graph second (fun () -> ());
       check (finish (ask [] one (Some zero)) = Some one)); check (!calls = 3));
+  (* A nested scope is the enclosing one: it sees and extends the same table,
+     and its end, also by an exception, does not end the enclosing scope. *)
+  let a = Ast.cached_Rocq_tApp zero [zero] and b = Ast.cached_Rocq_tApp one [zero] in
+  Whnf_memo.with_scope (fun () ->
+    calls := 0;
+    ignore (finish (ask [] a (Some zero)));
+    Whnf_memo.with_scope (fun () ->
+      check (returned (ask [] a (Some one)));
+      ignore (finish (ask [] b (Some one))));
+    check (finish (ask [] b (Some zero)) = Some one); check (!calls = 2);
+    (try Whnf_memo.with_scope (fun () -> raise Exit) with Exit -> ());
+    check (returned (ask [] a (Some one))); check (returned (ask [] b (Some zero)));
+    check (!calls = 2));
+  (* An exception ends the scope: no hook outside, and the next scope is empty. *)
+  calls := 0;
+  (try Whnf_memo.with_scope (fun () -> ignore (finish (ask [] a (Some zero))); raise Exit)
+   with Exit -> ());
+  check (not (returned (ask [] a (Some zero)))); check (!calls = 2);
+  ignore (finish (ask [] a (Some zero)));
+  Whnf_memo.with_scope (fun () ->
+    check (not (returned (ask [] a (Some zero)))); check (!calls = 4));
+  (* An interpreter that drops a continuation, as a guard does when it
+     declines, leaves no entry: the next request runs its own reference. *)
+  Whnf_memo.with_scope (fun () ->
+    calls := 0;
+    (match ask [] a (Some zero) with
+     | PFix.Rocq_o_rec ((), _) -> ()
+     | _ -> check false);
+    let next = ask [] a (Some one) in
+    check (not (returned next)); check (finish next = Some one); check (!calls = 2);
+    check (finish (ask [] a (Some zero)) = Some one); check (!calls = 2));
+  (* Check mode: a hit runs the reference tree again and compares. *)
+  let mismatches = ref 0 in
+  let report = !Whnf_memo.mismatch in
+  Whnf_memo.check := true; Whnf_memo.mismatch := (fun () -> incr mismatches);
+  Whnf_memo.with_scope (fun () ->
+    calls := 0;
+    ignore (finish (ask [] a (Some (Ast.cached_Rocq_tApp zero [one]))));
+    let same = ask [] a (Some (Ast.cached_Rocq_tApp zero [one])) in
+    check (not (returned same)); check (!calls = 2);
+    check (finish same = Some (Ast.cached_Rocq_tApp zero [one])); check (!mismatches = 0);
+    check (finish (ask [] a (Some one)) = Some one); check (!mismatches = 1);
+    check (finish (ask [] a None) = None); check (!mismatches = 2);
+    ignore (finish (ask [] b None)); ignore (finish (ask [] b None)); check (!mismatches = 2);
+    (* A dropped check continuation reports nothing. *)
+    ignore (ask [] a (Some one)); check (!mismatches = 2));
+  Whnf_memo.check := false; Whnf_memo.mismatch := report;
+  (* The extracted guard, and the documented difference with the Rocq
+     function. The body asks the forbidden request 1 inside the weak-head
+     request 0. A guarded step of 0 exposes that request and declines at it,
+     and stores nothing. Once an unguarded run has stored the answer of 0,
+     the same guarded step no longer sees request 1 and succeeds, with the
+     reference answer; the Rocq guarded run declines in both cases. *)
+  let module Guard = TemplateConversionRequestGuard.RequestGuard in
+  Whnf_memo.with_scope (fun () ->
+    let body q =
+      if q = 0 then Whnf_memo.share environment universes [] a
+        (fun () -> PFix.Rocq_o_rec (1, fun answer -> PFix.Rocq_o_ret answer))
+      else PFix.Rocq_o_ret (Some zero) in
+    let rec plain tree = match tree with
+      | PFix.Rocq_o_ret v -> v
+      | PFix.Rocq_o_grd (_, k) -> plain (k (Obj.repr ()))
+      | PFix.Rocq_o_rec (q, k) -> plain (k (plain (body q))) in
+    let allowed q = q <> 1 in
+    let rec probe tree = match tree with
+      | PFix.Rocq_o_ret v -> v
+      | PFix.Rocq_o_grd (_, k) -> probe (k (Obj.repr ()))
+      | PFix.Rocq_o_rec (q, k) -> probe (k (probe (Guard.step body allowed q))) in
+    check (probe (Guard.step body allowed 0) = None);
+    check (not (returned (body 0)));
+    check (plain (body 0) = Some zero);
+    check (returned (body 0));
+    check (probe (Guard.step body allowed 0) = Some (Some zero));
+    (* In check mode the reference tree runs again, and the guard declines. *)
+    Whnf_memo.check := true;
+    check (probe (Guard.step body allowed 0) = None);
+    Whnf_memo.check := false);
   print_endline "whnf memo tests: ok"

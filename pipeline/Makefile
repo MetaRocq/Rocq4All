@@ -187,4 +187,10 @@ clean:
 	  whnf_evidence_tests.exe whnf_memo_tests.exe nightly_decision_tests.exe declaration_index_tests.exe syntax_sharing_tests.exe syntax_summary_tests.exe cached_term_hashes_tests.exe exact_sharing_tests.exe environment_preparation_tests.exe runtime_tests.exe natlit_tests.exe legacy_checker.exe lean_name_key_tests.exe numeral_candidate_tests.exe hoist_bytestring_literals.exe cache_term_hashes.exe \
 	  *.vo *.vok *.vos *.glob .*.aux
 
-.PHONY: all test natlit-test incremental-test clean
+# The pipeline test script with the replay table of weak-head answers in
+# check mode (whnf_memo.ml): every hit is recomputed and compared, and a
+# difference ends the checker with exit code 4, which fails the script.
+test-whnf-memo-check: all
+	ROCQ4ALL_WHNF_MEMO_CHECK=1 sh run_tests.sh
+
+.PHONY: all test test-whnf-memo-check natlit-test incremental-test clean
