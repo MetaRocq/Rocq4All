@@ -5663,9 +5663,12 @@ Proof.
 Qed.
 
 (** Run 69: the lead checks at the S2/β-lead (extracted from
-    [copy_ncc_indices_r15_g]). *)
-Lemma copy_slead_instb (hlead : mvp_copy_lead_gb lic C cmd)
-  (hbk : mvp_beta_key_okb_wylx_g lic lsc ue D target md (mvp_beta_alt_mt ue D target md mtb caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
+    [copy_ncc_indices_r15_g]).  Run 122: stated from the lead alternative
+    of the key check alone ([copy_slead_instd]), which is all the proof
+    reads; [copy_slead_instb] is the instance at the key check
+    [mvp_beta_key_okb_wylx_g]. *)
+Lemma copy_slead_instd (hlead : mvp_copy_lead_gb lic C cmd)
+  (hbfree0 : mvp_beta_idx_okb_y D target true (Some []) k cmd = true \/ mvp_blead_gb lic target k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true) bc c (hbI : In bc cmd.(ind_bodies)) (hcI : In c bc.(ind_ctors)) :
   (forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 ->
       mvp_lead_fieldb_g lic C cmd (cmd.(ind_params) ,,, List.rev (firstn (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))) (List.rev c.(cstr_args)))) (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))) #|Ξ1| d.(decl_type)) ×
@@ -5673,7 +5676,6 @@ Lemma copy_slead_instb (hlead : mvp_copy_lead_gb lic C cmd)
       (#|List.rev c.(cstr_args)| - (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args)))) c.(cstr_indices) (mvp_index_tele (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))) bc).
 Proof.
   destruct (mvp_copy_lead_gb_spec _ C cmd hlead bc c hbI hcI) as [hlf hlr].
-  have [hbf hbfree0] := mvp_beta_key_okb_wylx_g_inv _ _ _ _ _ _ _ _ _ _ _ _ hbk.
   have [hs2g hs2f] := mvp_s2_key_okb_spec D target mvp_ssw k cmd hs2k bc c hbI hcI.
   set (g := mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))).
   destruct (mvp_cmd_index_freeb cmd) eqn:hfr.
@@ -5710,6 +5712,18 @@ Proof.
           - (* gate gap (c-idx): the lead checks with the conversion oracle *)
             exact (mvp_lead_ctorb_at_g_mono _ _ (fun Γ0 ts0 Δ0 h0 => hlic_of Γ0 ts0 Δ0 (mvp_lead_cvic_mono _ _ (mvp_copy_cvy_of D) D Γ0 ts0 Δ0 h0)) C cmd gb bc c hbl). }
         have [h1 h2] := mvp_lead_ctorb_at_g_spec _ C cmd gb bc c hbl'. split; [exact h1|exact h2].
+Qed.
+
+Lemma copy_slead_instb (hlead : mvp_copy_lead_gb lic C cmd)
+  (hbk : mvp_beta_key_okb_wylx_g lic lsc ue D target md (mvp_beta_alt_mt ue D target md mtb caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
+  (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true) bc c (hbI : In bc cmd.(ind_bodies)) (hcI : In c bc.(ind_ctors)) :
+  (forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 ->
+      mvp_lead_fieldb_g lic C cmd (cmd.(ind_params) ,,, List.rev (firstn (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))) (List.rev c.(cstr_args)))) (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))) #|Ξ1| d.(decl_type)) ×
+    mvp_lead_instb_g lic (cmd.(ind_params) ,,, List.rev (firstn (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))) (List.rev c.(cstr_args))))
+      (#|List.rev c.(cstr_args)| - (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args)))) c.(cstr_indices) (mvp_index_tele (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))) bc).
+Proof.
+  have [_ hbfree0] := mvp_beta_key_okb_wylx_g_inv _ _ _ _ _ _ _ _ _ _ _ _ hbk.
+  exact (copy_slead_instd hlead hbfree0 hs2k bc c hbI hcI).
 Qed.
 
 (** Run 69: [ncc_indices] for a copy constructor with an override [fb]
