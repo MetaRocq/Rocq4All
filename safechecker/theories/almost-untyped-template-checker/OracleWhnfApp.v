@@ -261,4 +261,70 @@ Proof.
      apply IH; [eapply typed_relevant_app_fun; eassumption|exact e'] end.
 Qed.
 
+(** ** The application step *)
+
+(** The step at a head [h] and a spine answers a term the source reaches.
+    The unfolding of a fixpoint and the two quotient rules are premises of
+    [application_step] and of [step_app]: they are not proved here. *)
+Definition application_head_sound (h : Ast.term) : Prop :=
+ forall Γ args r w t, typed_relevant (Σ := Σ) Γ t -> trans t = Ast.mkApps h args ->
+ oracle_run (Σ := Σ) (TemplatePartial.p_application_step declarations universes (trans_local Γ) h args) r ->
+ r = Some w -> reaches (Σ := Σ) Γ t w.
+
+Definition fix_heads_sound : Prop := forall ds idx, application_head_sound (Ast.tFix ds idx).
+
+Definition quot_heads_sound : Prop :=
+ forall kn inst, template_quot_registered universes kn = true -> application_head_sound (Ast.tConst kn inst).
+
+Lemma application_step h : Ast.isApp h = false -> fix_heads_sound -> quot_heads_sound -> application_head_sound h.
+Proof.
+ intros atom fixes quots Γ args r w t relevant e execution ->.
+ destruct h; try discriminate atom.
+ all: try (exact (fixes _ _ Γ args _ w t relevant e execution eq_refl)).
+ all: lazymatch type of execution with
+   | context [Ast.tConst ?kn ?inst] =>
+     destruct (template_quot_registered universes kn) eqn:reg;
+     [exact (quots _ _ reg Γ args _ w t relevant e execution eq_refl)|]
+   | _ => idtac end.
+ all: cbn [TemplatePartial.p_application_step] in execution.
+ all: try rewrite reg in execution.
+ all: try (destruct args as [|a rest]).
+ all: try (unfold TemplatePartial.lift_option in execution; apply oracle_run_ret_inv in execution;
+   injection execution as <-; intros T typed; constructor; exists t; split; [exact e|apply conv_Refl; exact typed]).
+ rewrite TemplateSyntaxSharing.shared_subst_exact in execution.
+ refine (reaches_trans Γ t _ w relevant (beta_spine Γ _ _ _ _ t rest relevant e) _).
+ clear relevant e. intros t0 relevant e. rewrite <- e in execution.
+ eapply oracle_reaches; try eassumption. reflexivity.
+Qed.
+
+Lemma step_app Γ f args r w t : fix_heads_sound -> quot_heads_sound ->
+ typed_relevant (Σ := Σ) Γ t -> trans t = Ast.tApp f args ->
+ oracle_run (Σ := Σ) (TemplatePartial.whnf_step declarations universes (trans_local Γ) (Ast.tApp f args)) r ->
+ r = Some w -> reaches (Σ := Σ) Γ t w.
+Proof.
+ intros fixes quots relevant e execution ->.
+ pose proof (atom := trans_app_atom t _ _ e).
+ assert (nonempty : args <> []) by (intros ->; exact (trans_not_empty_app t _ e)).
+ rewrite <- (atom_mkApps f args atom nonempty) in e.
+ cbn [TemplatePartial.whnf_step] in execution.
+ destruct (oracle_run_action_inv _ _ _ _ _ execution) as [[_ none]|[f' [head tail]]]; [discriminate none|].
+ destruct (oracle_run_whnf_inv _ _ _ head) as [sound stable].
+ assert (answer : head_answer Γ f f').
+ { split.
+   - intros t0 (A & s & typed & sorted & rel) e0. subst f.
+     exact (whnf_sound_reaches wfΣ _ _ _ _ _ _ sound typed sorted rel eq_refl).
+   - destruct f; try exact I; exact (stable _ eq_refl). }
+ refine (reaches_trans Γ t _ w relevant (spine_head Γ f f' atom answer t args relevant e) _).
+ intros t0 rel0 e0.
+ destruct (spine_source Γ f atom t args relevant e) as [isatom|[(h0 & relh & eh)]].
+ - destruct f; try contradiction; cbn in stable; pose proof (same := stable _ eq_refl); subst f'; cbn [AstUtils.decompose_app app] in tail.
+   all: exact (application_step _ atom fixes quots Γ _ _ w t0 rel0 e0 tail eq_refl).
+ - destruct relh as (A & s & typed & sorted & rel). subst f.
+   destruct (sound Γ h0 A s eq_refl eq_refl typed sorted rel f' eq_refl) as [[t1 [e1 _]]]. subst f'.
+   destruct (AstUtils.decompose_app (trans t1)) as [h prefix] eqn:dec.
+   destruct (trans_decompose _ _ _ dec) as [atomh eqh].
+   rewrite eqh, AstUtils.mkApps_app in e0.
+   exact (application_step h atomh fixes quots Γ _ _ w t0 rel0 e0 tail eq_refl).
+Qed.
+
 End App.
