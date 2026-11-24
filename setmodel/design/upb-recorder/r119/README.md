@@ -65,5 +65,22 @@ red, 4 cons, 5 key, 6 copies_valid, 7 cap, 8 recb, 9 origs, 11 args.
   `optB1.out` (option B, per entry).
 - `timing/`: isolated compile times (`iso.sh`), `before.txt`,
   `after*.txt`, `final.txt`, gate evaluation `gate_*.log`.
-- `P20.out`: the Rocq probe under the certified table (the only
-  Rocq-verified measurement of the run).
+- `P20.out`: the Rocq probe of the acceptance under the certified
+  table `cert/cert.txt` (377 pairs).
+
+## Option (A) of D118-1 (Rocq probes, no recorder)
+- `p21_tail.v`, `p22_tail.v`: the definitions appended to the P20
+  preamble (per key: `mvp_cap_sorts_okb_u`, `mvp_cap_sorts_okb_a`, the
+  refused pairs; the field sort test with `mvp_cap_sort_u` or
+  `mvp_cap_sort_a` in the place of the copy sort and of the field sort).
+- `P21.out`, `P22.out`: under the 377 table.  The value test of (A) asks
+  pairs that were never asked before (the born compile of the probes
+  runs under the oracle that answers false); 18 new pairs.
+- `cert/new_a5.txt`, `cert/r_a5.txt`: round a5, 18 pairs, 18 true.
+  `cert/cert_a5.txt`: 395 pairs (`cert.txt` followed by the 18).
+- `mkp23.sh CERT OUT.v` / `runp.sh P23`, `P23.out`: the final probe of
+  (A) under `cert_a5.txt`: 78 keys; `mvp_cap_sorts_okb_u` true on 61,
+  `mvp_cap_sorts_okb_a` true on 78; the field sort test fails on
+  26 34 36 37 38 39 49 50 62-67 with `mvp_cap_sort_u` (control, as P20)
+  and on no key with `mvp_cap_sort_a`.  (A) is not in the acceptance:
+  see `design/D118-1-copy-sort.md`, section 5.

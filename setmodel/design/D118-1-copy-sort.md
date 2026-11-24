@@ -1,9 +1,42 @@
-# D118-1: the sort of a copy whose key has a moved type argument
+# D118-1, option (A): moved type arguments do not count in the sort of a copy
 
-Run 119 design study. Nothing here is implemented. Numbers marked
-*recorder* come from the native recorder (untrusted, see
-`design/upb-recorder/r119/`), under the universe table certified in Rocq
-to a fixed point (377 true pairs, 79 false pairs).
+Run 119. The decision taken on D118-1 is (A). This document says what (A)
+is, what was built for it in run 119, what it needs in the model and in
+the typing of the born environment, the statements that change, and the
+obstacle at which the build stopped. The previous revision of this file
+(commit `2cf0594ee`) compared the options and measured option B; its
+table is recalled in section 8.
+
+Marks: **[V]** measured by Rocq (`vm_compute`) under the certified
+universe table (377 true pairs and 79 false pairs at the fixed point of
+the acceptance probe; 395 true pairs after the round of section 6);
+*recorder* = native recorder, untrusted.
+
+## 0. Summary
+
+- (A), stated exactly: a capture whose type is a sort, `X : Type@{l}`,
+  counts in the sort of the copy at `Type@{l}`, the sort its *value*
+  lives in, and not at `Type@{l+1}`, the sort of the binder. Section 2.
+- The model-side fact is proved: the denotation of an inductive type at
+  given parameters and indices is in the universe as soon as the
+  arguments determined by the indices have their values in the universe
+  and the other arguments are small (`theories/ModelFibreSmall.v`,
+  `ind_sem_fibre_in_univ`, `ind_sem_forced_in_univ`). Section 3.
+- The copy sort of (A) is defined, with the old tests answered first and
+  the lemmas "old implies new" (`theories/NestedMvpBornSortA.v`,
+  `mvp_cap_sort_a`). Nothing consumes it. Section 2.
+- Measured [V] on the real block: with the sort of (A) no copy is raised
+  above its container (78 keys of 78) and the sort test of the born
+  fields fails on no key (fourteen with the present sort). Section 6.
+- **Obstacle.** A copy declared at the sort of (A) does not satisfy
+  `check_ind_sorts` of PCUIC: the capture is an argument of each
+  constructor of the copy, and PCUIC has no exemption for arguments
+  determined by the indices. The born block is then not a PCUIC
+  inductive declaration, the born environment is not `wf`, and every
+  layer between the acceptance and the model goes through `wf` of that
+  environment. Three ways out, none of them additive and none of them a
+  matter of one run; each changes something the rules of the run forbid
+  changing without a decision. Section 5. The build stopped there.
 
 ## 1. The phenomenon
 
@@ -13,217 +46,389 @@ the target but mentions local binders of the constructor it sits in
 (`mvp_bix_mvb target d a`), or when it sits at a non-uniform parameter
 (`mvp_bixn_mvb`, `theories/NestedMvpBornNu.v:102`). A moved argument is
 replaced in the key by a variable, and the key gets one more capture: the
-moved binder built by `mvp_bixn_binders` (`NestedMvpBornNu.v`), whose type
-is the type of parameter `j` and whose sort is the sort of that parameter:
+moved binder built by `mvp_bixn_binders` (`NestedMvpBornNu.v`),
 
     nb_sort := subst_instance u dc.(decl_sort)
     nb_type := subst (rev prev) 0 (subst_instance u dc.(decl_type))
 
 When the parameter is a type parameter `A : Type@{l}`, the moved binder is
-`X : Type@{l}`, a capture of sort `l+1`.
+`X : Type@{l}`, a capture of sort `l+1`. At each occurrence of the key the
+binder is instantiated by a type expression over the local binders of the
+constructor (in entry 26, key `All3 branch branch term (fun ...)`, the
+born key of field 6 is `prod@{537,537} [Rel 0, ...]` with last capture
+`Sort(Type@{537})`).
 
-Captures are, in the generated block, both indices of the copy and
-arguments of each of its constructors (forced indices):
+Captures are, in the generated block, indices of the copy *and* arguments
+of each of its constructors:
 `nested_body_indices view := nested_binders_context (nbv_captures ++ nbv_indices)`
 and `nested_parameters_prepend` (`theories/NestedMutualDeclarations.v:89,120`).
-PCUIC counts them as constructor arguments, so the sort of the copy must
-be above every capture sort. The born table computes
+PCUIC counts them as constructor arguments. The born table computes the
+sort of the copy as
 
     nbv_sort := mvp_cap_sort_u kc k.1.2 cmd (ind_sort@[k.1.2])
 
-(`mvp_copy_body_bixk_n2`, `NestedMvpBornNu.v:351`; `mvp_cap_sort_u`,
+(`mvp_copy_body_bixk_n2`, `NestedMvpBornNu.v:353`; `mvp_cap_sort_u`,
 `mvp_cap_sorts_okb_u`, `theories/NestedMvpBornIxW.v:36,39`; `mvp_sort_lift`,
 `mvp_cap_sort`, `theories/NestedMvpCompile.v:975-984`): the container sort
 when every capture sort is below it, its supremum with the capture sorts
 otherwise. With a moved type argument at level `l` and a container at sort
 `l` (`prod@{l,l}`, `sigT`, ...), the copy lands at `l+1`.
 
-The copy replaces a field of the parent copy. That field was
-`C@{u} a1 .. an` at the declared field sort `l` of the parent container;
-the born field check `mvp_born_sortb_n3u` (`theories/NestedMvpBornUp.v:116`)
-needs copy sort `<=` field sort, that is `l+1 <= l`, which is false (17
-such pairs were refuted in Rocq in run 118, the remaining ones in run 119).
+The copy replaces a field of the parent copy, declared at sort `l`; the
+field test `mvp_born_sortb_n3u` (`theories/NestedMvpBornUp.v:116`) needs
+copy sort `<=` field sort, that is `l+1 <= l`. On `PCUICTyping.typing`
+(78 entries) the field test fails for that reason on 14 entries
+(26 34 36 37 38 39 49 50 62-67) [V]; the copies responsible are the 17
+entries with a `+1` capture sort (23 24 41 51 52 55 57 58 59 60 61 72-77).
 
-Measured on `PCUICTyping.typing` (*recorder*, 78 entries): the field test
-fails on exactly 14 entries, each on one field, always with the sort test
-false and the capture test true:
+## 2. What (A) says
 
-| entries | field |
+Every capture is determined by the indices of the copy: capture number
+`i` is argument number `i` of each constructor and index number `i` of
+its conclusion. So at given indices a capture takes one value, and the
+set of the elements of the copy at these indices contains that value, not
+the type it ranges over. What the sort of the copy has to bound is the
+universe of the *value*:
+
+- for a capture `c : A` with `A : s`, the value is an element of `A`,
+  hence in the universe of `s`: it counts at `s`, as today;
+- for a capture `X : Type@{l}`, of binder sort `Type@{l+1}`, the value is
+  a type of `Type@{l}`: it counts at `Type@{l}`.
+
+So "moved type arguments do not count" is, exactly, "a capture whose type
+is a sort counts one level lower". It is not "counts for nothing": the
+level check that remains is `Type@{l} <=` copy sort (or `l`
+propositional), and it is needed, the value is part of each element of
+the fibre. For the keys of the reference block the container sort
+contains `l` (`prod@{l,l} X _`), so the check holds and the copy stays at
+the container sort.
+
+The binder itself is unchanged: `nb_sort` stays `Type@{l+1}`, the arity
+of the copy and the types of its constructors bind `X : Type@{l}` at that
+sort, and the well-sortedness of the binder is checked as before.
+
+Definitions (`theories/NestedMvpBornSortA.v`, Section `CapSortA`, over the
+oracle):
+
+    mvp_cap_vsort nb       := match nb_type nb with tSort s => Some s | _ => None end
+    mvp_cap_asort nb       := the sort of mvp_cap_vsort nb, else nb_sort nb
+    mvp_cap_sort_okb_a s nb := if mvp_cap_sort_okb_u s nb then true
+                               else match mvp_cap_vsort nb with
+                                    | Some s' => is_propositional s' || (s' == s) || mvp_upb s' s
+                                    | None => false end
+    mvp_cap_sorts_okb_a caps ui cmd := if mvp_cap_sorts_okb_u caps ui cmd then true
+                               else every body of cmd, every capture: mvp_cap_sort_okb_a
+    mvp_sort_lift_a caps s := supremum of s and the mvp_cap_asort of the captures (s a Type)
+    mvp_cap_sort_a caps ui cmd s := if mvp_cap_sorts_okb_a caps ui cmd then s
+                               else mvp_sort_lift_a caps s
+
+Lemmas, all closed: `mvp_cap_sort_okb_a_old`, `mvp_cap_sorts_okb_a_old`
+(the old test implies the new one), `mvp_cap_sort_a_old` (same sort when
+the old test holds), `mvp_cap_sort_a_id`, `mvp_cap_sort_okb_a_nosort`,
+`mvp_cap_sorts_okb_a_nosort`, `mvp_sort_lift_a_nosort`,
+`mvp_cap_sort_a_nosort` (without a capture whose type is a sort,
+everything is the old definition), `mvp_cap_sort_a_none`, and
+
+    mvp_cap_sort_okb_a_spec φ s nb :
+      is_propositional s = false -> mvp_cap_sort_okb_a s nb ->
+      constructor_arg_smaller φ (nb_sort nb) s
+      \/ exists s', nb_type nb = tSort s' /\ (is_propositional s' \/ leq_sort φ s' s)
+
+(under `mvp_up_sound φ`): an accepted capture has the old PCUIC bound, or
+is a sort whose level is below the copy sort. The second branch is the
+hypothesis "value in the universe" of the model lemma of section 3.
+
+Where the sort of a copy is computed and read in the born compile, that
+is, what has to read `mvp_cap_sort_a` for (A) to be in place:
+
+| place | what |
 |---|---|
-| 26 | `All3_cons` field 6 |
-| 39 | `All2_cons` field 4 |
-| 49, 50 | `All2i_cons` field 4 |
-| 34, 36, 37, 38, 62-67 | `existT` field 1 |
+| `mvp_copy_body_bixk_n2`, `NestedMvpBornNu.v:353` | `nbv_sort` of the copy |
+| `mvp_copy_sort_sh_n2`, `NestedMvpBornNu.v:327-334` | sort of a recursive field and of a product field of the copy (lifted with the captures of the copy) |
+| `mvp_born_csort`, `NestedMvpBornSortEq.v:65` | the copy sort the field test compares (`mvp_born_sortb_n3e`, `mvp_born_upb_n3`, `mvp_born_sortb_n3u`, `mvp_born_lift`) |
+| `NestedMvpBornChecksN3.v:315` | the same sort in the index check |
+| `NestedMvpBornStrip.v:177-201`, `NestedMvpBornStripC.v:228-252`, `NestedMvpBornBeta2.v:219-243` | the same three places in the earlier constructions |
 
-The copies responsible are the 17 entries with a capture sort containing
-`+1` (23 24 41 51 52 55 57 58 59 60 61 72-77). Example: entry 26, key
-`All3 branch branch term (fun ...)`; field 6 of `All3_cons` has declared
-sort `Type@{All_Forall.537}`; its born key is `prod@{537,537} [Rel 0, ...]`
-with last capture `Sort(Type@{537}) : Type@{537+1}`; the copy sort contains
-`All_Forall.537+1`.
+## 3. The model-side fact
 
-This is not the sort difference seen on the 18 old copies in `hcpsa`
-(T3, run 119): that one is the capture lift of term-level captures
-(`global_env_ext`, `context`, `term`, ...), with no `+1`.
+`theories/ModelFibreSmall.v` (functor over the set theory `Z : IZFU`,
+including `ModelInductive`; `Print Assumptions`: the signature of `Z`
+only).
 
-## 2. Option A: do not count moved binders in the sort of the copy
+The model asks today, for a constructor telescope `T` at parameters `γ`,
+`tsmall g v n T γ` (`ModelInductive.v:80`): every assumption *type* is an
+element of `𝕍 n`. Then the set of all tuples is in `𝕍 n`
+(`tset_in_univ`), hence the whole carrier at given parameters, hence
+every fibre (`ind_sem_sorted`, `ModelSound.v:973`). For an argument
+`X : Type@{l}` of a copy at level `l` this fails, the type of `X` is
+`𝕍 l`.
 
-Idea: a moved binder is determined by the index of the copy, so it adds
-nothing to the size of the copy; the copy could stay at the container sort.
+New criterion, relative to a predicate `Φ` on tuples:
 
-Two readings.
+    tsmallF T γ Φ   (* each assumption ranges, on the tuples satisfying Φ, over a set of 𝕍 n *)
+    tfib T γ Φ      (* the tuples of T satisfying Φ *)
 
-**A1, moved binders as parameters.** Not available. The parameter context
-of a mutual block is shared by all its bodies (`ind_params`; the generated
-block is `nested_declaration_block target univs (mvp_params md) originals cps`,
-the same `mvp_params md` for originals and copies). A moved binder belongs
-to one key, takes different values at different occurrences inside the same
-block, and the originals have no value to supply for it.
+    tsmall_tsmallF        : tsmall g v n T γ -> tsmallF T γ Φ
+    tsmallF_forced        : decl_body d = None -> r ∈ 𝕍 n ->
+                            (Φ determines the head: every tuple a :: bs of d :: T satisfying Φ has a ≡ r) ->
+                            (r ∈ ⟦decl_type d⟧ -> tsmallF T (scons r γ) (fun bs => Φ (r :: bs))) ->
+                            tsmallF (d :: T) γ Φ
+    tsmallF_forced_prefix : the same for a prefix ds of assumptions and values rs
+    tfib_in_univ          : tsmallF T γ Φ -> tfib T γ Φ ∈ 𝕍 n
 
-**A2, forced indices not counted.** Semantically sound: the model
-interprets the copy at its captures as the container at the key arguments
-(copy = container), a set of the universe `l` of the container. But the
-syntactic typing of the born environment Σ′ fails. The places that consume
-"capture sort `<=` copy sort":
+    ind_sem_fibre_in_univ :
+      #|pv| = ind_npars mdecl -> is_propositional (ind_sort idecl) = false ->
+      (forall k cdecl, nth_error (ind_ctors idecl) k = Some cdecl ->
+         tsmallF g v' n (ctel cdecl) (penv g v' mdecl pv)
+           (fun bs => cindices g v' mdecl cdecl pv bs ≡ iv)) ->
+      ind_sem g mdecl idecl u v (pv ++ iv) ∈ 𝕍 n
 
-- `theories/NestedMvpBornBody.v`: `mvp_born_copy_body_check` (:217) builds
-  the PCUIC `check_ind_sorts` of the copy from that of the container
-  (`mvp_check_ind_sorts_gen`, `constructor_arg_smaller`), with
-  `mvp_cap_sort_okb_smaller` (`NestedMvpTarget.v:8384`),
-  `mvp_cap_sort_okb_u_smaller` (`NestedMvpBornIxW.v:59`),
-  `mvp_copy_universes_smaller_sh` (:58), `mvp_copy_universes_smaller_id_sh`
-  (:94) and the `mvp_sort_lift_*` lemmas of `NestedMvpCtorTyping.v`
-  (Section SortLift);
-- from there `mvp_born_bodies_check` (:416), `mvp_born_target_environment`
-  (:443) and the born-environment step theorem
-  `nested_target_step_born_env` (`theories/ModelNestedBornStep.v:17`);
-- the old block has the same chain in `theories/NestedMvpBodyCheck.v`
-  (`mvp_copy_universes_smaller` :205, `_id` :242);
-- the typing of the constructors of a copy is stated at that sort:
-  `nested_constructor_typed Σt target uabs .. (mvp_cap_sort (kcT k) k.1.2 cmd bc.(ind_sort)@[k.1.2]) ..`
-  (`born_ctor_typed_gb`, `theories/NestedMvpBornCtor.v:142`).
+    ind_sem_forced_in_univ :   (* the shape of a copy *)
+      ... -> (forall r, In r rs -> r ∈ 𝕍 n) ->
+      (every constructor starts with #|rs| assumptions) ->
+      (every tuple of a constructor whose indices are iv starts with rs) ->
+      (the remaining arguments are tsmall at level n, once the prefix is rs) ->
+      ind_sem g mdecl idecl u v (pv ++ iv) ∈ 𝕍 n
 
-With A2 the born block does not satisfy `check_ind_sorts` unless
-`l+1 <= l`, so Σ′ is not a well-formed PCUIC environment. Either PCUIC gets
-a universe rule aware of forced indices (outside `setmodel/`, a change of
-the typing judgment, hence of the public statements), or the born-env step
-theorem and the planned link back to Σ stop going through `wf Σ′`. Both
-are in the category "stop and report": A changes the planned link back.
-No public statement changes only if the whole link is redone semantically,
-which is a new proof of the step theorem, not an adjustment.
+(`v' := subst_instance_valuation u v`.) `ind_sem_forced_in_univ` is the
+statement "the fibre of the copy lives at the sort of the container":
+`rs` are the values of the captures, read off the indices `iv`; the
+remaining arguments are those of the container's constructor, small at the
+level `n` of the container; nothing is asked of the types of the
+captures, only that their values are in `𝕍 n`, which is what the second
+branch of `mvp_cap_sort_okb_a_spec` provides for a capture `X : Type@{l}`
+(an element of `⟦Type@{l}⟧ = 𝕍 l ⊂ 𝕍 n`) and what the old bound provides
+for the others.
 
-Estimated work for A2 in its semantic form: a new step theorem (several
-runs), with an open design question on what replaces `wf Σ′`. Not
-recommended.
+The principle is the one known as forced arguments, or large indices: it
+holds in a set model, and it is not derivable from the PCUIC rule.
 
-## 3. Option B: do not move type-valued arguments
+What these lemmas do not do: they take the interpretation `g` of the
+block as given. For a recursive block the interpretation is built first,
+and that construction also asks the carrier at given parameters to be
+small. Section 4.
 
-Idea: an argument at a parameter whose type is a sort is kept in the key.
-Its local variables become ordinary lexical captures (term-level
-variables, with their own sorts), as for any kept argument; no binder
-`X : Type@{l}` is created.
+## 4. What the model needs for (A)
 
-Measured in the recorder by a scratch copy of the table construction
-(`design/upb-recorder/r119/diag20.v`, Section D20; movability test
-`(mvp_bix_mvb tg d a && negb (tyv pars j)) || ((nr <=? j) && no_ind_occ tg a)`
-with `tyv pars j` = "parameter `j` has type `tSort _`"). With the switch
-off the scratch copy reproduces the real table (same 78 keys), which
-validates it.
+The places where the model consumes "argument sort `<=` inductive sort":
 
-| | real construction | option B |
-|---|---|---|
-| passes to closure | 2 (16, 72, 78) | 2 (16, 68, 74) |
-| terminates, closed under one more pass | yes | yes |
-| entries | 78 | 74 |
-| captures, total | 400 | 341 |
-| captures, maximum per copy | 12 | 11 |
-| entries with a `+1` capture sort | 17 | 0 |
-| entries with `mvp_cap_sorts_okb_u` false | 19 | 4 (11 12 23 24) |
-| entries failing the sort/capture field test | 14 | 0 |
-| born fields, total | 179 | 175 |
-| container heads | prod 37, others below | prod 33, others identical |
+1. `block_ok_of` (`theories/ModelGenericBlocks.v:1666`, twin
+   `theories/ModelBlocks.v:121`) builds `block_ok` from PCUIC
+   `on_inductive`. The bound is read from `ind_sorts` in `ro_hq`
+   (`ModelGenericBlocks.v:1265-1281`: every element of the interpretation
+   of a constructor argument sort is in the universe of the body) and
+   turned into `tsmall` through `sorts_ctx_tall`/`sorts_ctx_tallD`
+   (`ModelGlobal.v:471`, `ModelRelBlock.v:489-531`; uses at
+   `ModelGenericBlocks.v:1440-1453`, `:1561-1566`, `:1989-2000`,
+   `ModelRelBlock.v:1172`, `:2384-2414`, `ModelBlocks.v:460`).
+2. The field `bo_small` of `block_ok` (`ModelGenericBlocks.v:108`,
+   `ModelGlobal.v:678`) and the field `rm_small` of `realized_env_model`
+   (`ModelRealizedEnvironment.v:67`): `tsmall` of each constructor
+   telescope at the level of the body. Consumers of `rm_small`:
+   `ModelGenericBlocks.v:660,1075`, `ModelGenericBlockRealization.v:308`,
+   `ModelNestedNewInd.v:810`, `ModelNestedEnvCons.v:273`,
+   `ModelNestedZetaBlock.v:787`, `ModelNestedTauNewInd.v:511`,
+   `ModelNestedTauNewIndG.v:514`, `ModelNestedNormBlock.v:560`,
+   `ModelRealizedEnvironment.v:220`, `NestedMvpMutualizeKKModel.v:117,212`.
+3. Soundness of the typing rule of an inductive type: `ind_sem_sorted`
+   (`ModelSound.v:973-999`), from the section hypothesis `hsmall`
+   (`:926-933`). This is the place `ind_sem_fibre_in_univ` replaces.
+4. The construction of the interpretation of a block as a set of trees:
+   hypotheses `hsmall` (`ModelW.v:135`), `hsmalld` (`:431`), `hNR`
+   (node shapes in `𝕍 n`), `ModelNestedGuardedW.v:31,321`,
+   `ModelNestedSignature.v:54`. With an argument `X : Type@{l}` in the
+   node shape, the set of all trees of the copy, over all values of `X`,
+   is in `𝕍 (l+1)` and not in `𝕍 l`; the construction has to be done at
+   the larger universe and the fibre shown small afterwards, by an
+   induction on trees that follows the index (the recursive occurrences
+   of a copy inside the block are at other values of the captures, so
+   the fibres cannot be built one index at a time).
 
-(other heads: sigT 12, All 6, ctx_inst 4, All2 3, All2i 2,
-case_branch_typing 2, case_side_conditions 2, primitive_typing_hyps 2,
-target 2, and one each of All3, All_local_env, conv_ctx_inst,
-All_def_body_c, All_def_type_c, All_local_env_c.)
+Items 2 and 3 are a change of criterion (`tsmall` to `tsmallF` at the
+index equation) with `tsmall_tsmallF` for every block that exists today.
+Item 4 is new mathematics in the core of the generic block model. Item 1
+needs a source for the relaxed bound, which PCUIC `on_inductive` does not
+give: section 5.
 
-The four entries with the capture test false under B (11, 12, 23, 24) are
-copies whose term-level captures are above the container sort; their sort
-is lifted by the captures as today, and their parent fields pass the field
-test (0 failures).
+`copy = container` is not touched by any of this: it compares the fibre
+of the copy at captures and indices with the fibre of the container at
+the key arguments, and under (A) the two are at the same universe, which
+is the point of the option.
 
-The capture growth feared in D83-1 does not occur on the real block: the
-table is smaller and the captures fewer.
+## 5. The typing of the born environment: the obstacle
 
-Not measured: the index conversion (`ixcv`), the constructor lead, the β
-key check and the per-entry cap under B. They read the compiled copies,
-and `mvp_copy_constructor_bixk_n2` calls the real `mvp_bixk_at_n2`; a
-measurement needs scratch copies of the whole compile. Entries 11, 15 and
-18 fail today for reasons independent of D118-1 (see the run 119 block of
-`NESTED_MODEL_HANDOFF.md`) and will keep failing under B until those are
-solved.
+PCUIC (`common/theories/EnvironmentTyping.v:2169-2252`):
 
-What B changes: the table construction (`mvp_bixn_mvb` and what is built
-on it: `mvp_bixn_kept/mvs/args/binders`, `mvp_bixn_key`, `mvp_bixk_at_n2`,
-`mvp_bixk_step_n2`, `mvp_bixk_pass_n3`, `mvp_bixk_iter_n3`,
-`mvp_btab_bixk_n3`, `mvp_bshare_bixk_n3`, `mvp_copy_constructor_bixk_n2`,
-`mvp_copy_body_bixk_n2`), and with it the keys of the table. It does not
-change copy = container, the model, the sort computation, the born-env
-step theorem or the link back to Σ: Σ′ stays a PCUIC environment. No
-public statement mentions the table.
+    constructor_arg_smaller φ argsort ind_sort :=
+      Sort.is_propositional argsort \/ leq_sort φ argsort ind_sort
+    check_constructors_smaller, check_ind_sorts
+    Record on_ind_body := { ...; ind_sorts : check_ind_sorts ...; ... }
 
-How to do it additively: the construction and its lemmas become a section
-over the movability test `mvb : nat -> nat -> nat -> term -> bool`, with
-the properties the proofs use as hypotheses (a moved argument has no
-occurrence of the target; the test agrees with `mvp_bix_mvb` on what the
-lemma `mvp_bixn_mvb_uniform` states); the present construction is the
-instance at `mvp_bixn_mvb`, the new one the instance at the guarded test.
-The gate does not read the born table of the n3 construction (the n3
-acceptance is not linked to a consumer theorem yet), so its evaluation
-time is not concerned.
+`on_cargs : sorts_local_ctx` ties the argument sorts to `cstr_args`, every
+argument is counted, parameters are not. There is no exemption for
+arguments determined by indices (`constructor_indices_cover`,
+`pcuic/theories/PCUICIndexedSingleton.v` exist for the elimination of
+propositions only). With the copy at the sort of (A) and a capture
+`X : Type@{l}` among the arguments of its constructors, `check_ind_sorts`
+of the copy needs `l+1 <= l`. `check_univs := false` is not a way round:
+the model is fixed at `prop_checker_flags`, and the derivations inside
+the block have to be universe-correct to be interpreted.
 
-A variant B′ keeps an argument only when its moved binder would be above
-the container sort (a test on universes, asked to the oracle, in place of
-the syntactic test on the parameter type). It moves strictly more than B
-and gives the same 14 fields; it makes the construction depend on the
-universe oracle. B is simpler and was the one measured.
+So under (A), with the block shape of today, the born block `(tg, mt)` is
+not a PCUIC inductive declaration. What goes through its PCUIC
+well-formedness:
 
-Estimated work: one run to parametrise the construction and the recorder,
-and to measure all conjuncts under B before any proof is restated (the
-measurement decides whether B introduces new failures in `ixcv`, lead or
-β); one run for the lemmas that mention the movability test by name
-(`NestedMvpBornNu.v`, `NestedMvpBornChecksN3.v`, `NestedMvpBornUp.v`,
-`NestedMvpBornLeadGx.v`, `NestedMvpBornLx.v`, `NestedMvpBornLp.v`).
+- `mvp_born_copy_body_check` (`theories/NestedMvpBornBody.v:217`) builds
+  `check_ind_sorts` of the copy from that of the container
+  (`mvp_check_ind_sorts_inst`, `_gen`, `:276-296`;
+  `mvp_copy_universes_smaller_sh` `:58`, `_id_sh` `:94`;
+  `mvp_cap_sort_okb_u_smaller`, `NestedMvpBornIxW.v:59`;
+  `mvp_cap_sort_okb_smaller`, `NestedMvpTarget.v:8384`);
+- `nbc_sorts : check_ind_sorts ..` is a field of the record behind
+  `nested_body_check` (`theories/NestedMutualChecking.v:110`);
+- `mvp_born_bodies_check` (`NestedMvpBornBody.v:416`),
+  `mvp_born_target_environment` (`:443`);
+- `nested_target_step_born_env` (`theories/ModelNestedBornStep.v:17`),
+  which concludes `wf (mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro)`
+  and `on_inductive (lift_typing typing) (Σ0, ind_universes md) tg mt`;
+- `mvp_kkb_step` (`theories/ModelNestedKKBorn.v:84-109`), which feeds
+  that `on_inductive` to `G.realized_cons_block`
+  (`ModelGenericBlocks.v:2184`) and returns `wf` of the extended
+  environment;
+- `mvp_kkb_top_wf` (`ModelNestedKKBorn.v:57-75`) and `mvp_kkb_env_model`
+  (`:121`), which conclude `wf (positivity_criterion := mvp_true_pc) Σ″`
+  for `Σ″ = (kn, md') :: (tg, mt) :: ..`: the born block is a declaration
+  of the transformed environment, and the next declarations of the fold
+  are checked over it with the PCUIC metatheory (`weakening_on_global_decl`,
+  and every `{wfΣ : wf Σt}` of the `NestedMvpBorn*.v` files when a later
+  nested declaration is compiled over that environment).
 
-## 4. Option C: raise the field sort
+All these conclusions are false for a block with a copy at the sort of
+(A). They are not consequences to re-prove, they are the form of the
+link between the acceptance and the model. Three ways to realise (A):
 
-The field of the parent copy would take the sort of the born copy. The
-field sort then exceeds the sort the container declares for it, the parent
-copy rises in turn, and so on up to the block; copy = container is lost
-for sorts and the link back to Σ changes. Not wanted, not studied further.
+**A-par: moved type binders become parameters of the block.** PCUIC does
+not count parameters, accepts non-uniform ones, and the generic block
+model already treats a block at given parameters (non-uniform ones
+through paths of small choices, `ModelRelBlock.v:1275`: "the parameters
+themselves need not be small, the paths are"; whether `rel_block`
+accepts the resulting block was not checked). No change in PCUIC, none
+expected in the core of the model, the born environment stays `wf`. But the parameter
+context of a block is shared by all its bodies (`ind_params`; the block
+is `nested_declaration_block target univs (mvp_params md) originals cps`):
+the moved type binders of all the keys become parameters of the
+originals too. That changes the arity of the target in the born
+environment, every reference to a body of the block (dummy arguments at
+the binders of the other keys), the conclusion of every constructor, the
+translation of the source declaration into the block, and the link back
+needs a new fact (the target does not depend on the added parameters).
+Every statement of `NestedMvpBorn*.v` is about the present shape. This
+is the wording of the run 118 handoff ("non-uniform parameters"), and it
+is a redesign of the born compile.
 
-## 5. Other options considered
+**A-pcuic: PCUIC accepts forced arguments.** `constructor_arg_smaller`
+(or `check_ind_sorts`) is relaxed in `common/theories/EnvironmentTyping.v`
+for an argument that is an index at the conclusion, counted at the sort
+of its value. The born environment is `wf` again and the syntactic chain
+above is kept, with `mvp_cap_sort_a` in the places of section 2. But the
+change is outside `setmodel/`, it changes the typing judgment the public
+theorems are about (more source environments are well formed, so the
+consistency theorems become stronger and the model has to interpret
+those too), and it needs all of section 4, item 4 included, for every
+block, not only the born ones.
 
-- **Instantiate the container one level up** (`prod@{l+1,l+1}` in the
-  key). The born field still has to be compared with the parent's declared
-  field sort `l`: same false pair, it is option C seen from the key.
-- **Capture the type argument by its local variables only.** This is what
-  a kept argument does (lexical captures): it is option B.
-- **Refuse the block.** 14 entries of the reference block depend on it;
-  not an option for the acceptance.
+**A-sem: a relaxed well-formedness inside `setmodel/`.** The born
+environment is declared well formed for a notion that drops
+`check_ind_sorts` on forced arguments. PCUIC `wf` is a fixed notion and
+the metatheory used over the born environment is PCUIC's; this needs a
+copy of what is used of it, or the proof that it does not depend on
+`ind_sorts` (in `pcuic/theories` the field is read in
+`PCUICIrrelevantFields.v`, `PCUICTelescopeType.v`,
+`Conversion/PCUICNormalComparisonInduction.v`, and transported by the
+weakening and universe-substitution lemmas). It needs section 4 as well,
+and new statements in place of `nested_target_step_born_env`,
+`mvp_kkb_step`, `mvp_kkb_top_wf`, `mvp_kkb_env_model`.
 
-## 6. Recommendation
+Each of the three changes one of: the shape of the block and the link
+back to Σ (A-par), PCUIC and the public statements (A-pcuic), the
+conclusions of the step theorems and the core of the model (A-sem). None
+is additive in the sense of the run (an old arm answered first, the new
+one after), and none was anticipated by the decision as it reached this
+run. Run 119 therefore built the two layers that every realisation
+except A-par uses unchanged (the sort of section 2, the model lemma of
+section 3), and stopped.
 
-Option B. It removes the 14 failures at the place where they are created,
-keeps Σ′ a PCUIC environment and the planned link back untouched, changes
-no public statement, and on the real block it gives a smaller table with
-fewer captures (*recorder*). Its unknowns are the conjuncts that could not
-be measured without a full scratch compile; the first step of the next run
-should be that measurement.
+## 6. Measurements [V]
 
-Option A is sound in the model but cannot be typed in PCUIC as it stands;
-choosing it means redoing the born-env step theorem without `wf Σ′`.
+Three Rocq probes on the real block (`PCUICTyping.typing`, 78 keys,
+`prop_checker_flags`), outputs in `design/upb-recorder/r119/`. They do
+not measure an acceptance with (A) in place, since (A) is not in the
+acceptance (section 5). They measure the committed definitions of
+section 2: `mvp_cap_sorts_okb_a` on the captures of every key, and the
+sort test of a born field (`mvp_born_sortb_n3u`: the sort of the copy
+equal to, or raised by the oracle to, the sort of the field) where
+scratch copies of `mvp_born_csort` and of `mvp_born_fsort` read
+`mvp_cap_sort_a` in the place of `mvp_cap_sort_u`
+(`p21_tail.v`, `p22_tail.v`). The control is the same test with
+`mvp_cap_sort_u`.
 
-Decision needed: approve B (the born table of the reference block changes:
-74 entries in place of 78).
+| | table | `okb_u` true | `okb_a` true | field sort test fails, `_u` (control) | field sort test fails, `_a` |
+|---|---|---|---|---|---|
+| P21, P22 | 377 pairs | 59 | 64 | 26 34 36 37 38 39 49 50 62-67 | 34 36 37 38 62-67 |
+| **P23** (final) | 395 pairs | 61 | **78** | 26 34 36 37 38 39 49 50 62-67 | **none** |
+
+- The control gives the fourteen entries of the acceptance probe P20
+  (`allb`, without 15 and 18, which fail for another reason).
+- The value test asks pairs that were never asked: the born compile of
+  the probes runs under the oracle that answers false, and under
+  `mvp_cap_sort_okb_u` the first refused capture ends the test. P21
+  listed 18 such pairs (for the keys 58-61 and 72-77 one pair each, of
+  the form `{x} <= {y, x}`: the sort of the moved type against the sort
+  of the container). Round a5 certified the 18 true
+  (`cert/new_a5.txt`, `cert/r_a5.txt`; table `cert/cert_a5.txt`,
+  395 pairs). None of them is asked by the acceptance probe P20, whose
+  numbers stand.
+- Under the 395 table, `mvp_cap_sorts_okb_u` is false on 17 keys, which
+  are the 17 keys with a sort-typed capture (23 24 41 51 52 55 57 58 59
+  60 61 72-77), and `mvp_cap_sorts_okb_a` is true on the 78 keys: with
+  (A) no copy of the real block is raised above its container.
+- With the sort of (A) the field sort test fails on no key. The
+  acceptance `mvp_born_okb_gul9` stays false whatever is done here
+  (entries 11 15 18, other root causes).
+- Times: P21 1079 s, P22 1094 s, P23 1104 s, 2.2 GB each; round a5
+  424 s.
+
+## 7. Statements that change, by realisation
+
+| | A-par | A-pcuic | A-sem |
+|---|---|---|---|
+| PCUIC (`EnvironmentTyping.v`) | no | `constructor_arg_smaller` / `check_ind_sorts` | no |
+| public theorems of `NestedEnvConsistency.v` | no | same text, stronger (weaker `wf_ext`) | no |
+| `block_ok.bo_small`, `rm_small`, `ind_sem_sorted` | no | fibre-wise | fibre-wise |
+| construction of the block interpretation (`ModelW.v`, `ModelRelBlock.v`) | no | fibre-wise smallness after a construction one universe up | same |
+| `block_ok_of` | no | relaxed bound in `ro_hq` | from the relaxed notion |
+| block shape (`nested_declaration_block`, `mvp_params md`, references, constructor conclusions) | yes | no | no |
+| table construction (`mvp_bixn_*`, `mvp_bixk_at_n2`, `mvp_copy_body_bixk_n2`) | yes (moved type binders leave the captures) | sort only (section 2) | sort only |
+| `nested_body_check`, `mvp_born_copy_body_check`, `mvp_born_bodies_check`, `mvp_born_target_environment` | restated for the new shape | kept, with the relaxed `check_ind_sorts` | new statements without `check_ind_sorts` |
+| `nested_target_step_born_env`, `mvp_kkb_step`, `mvp_kkb_top_wf`, `mvp_kkb_env_model` | restated for the new shape | kept | new statements, no `wf Σ″` |
+| `copy = container` | restated (the parameters) | kept | kept |
+| link back to Σ | new (independence of the added parameters) | kept | kept |
+| layers of run 119 (`NestedMvpBornSortA.v`, `ModelFibreSmall.v`) | not used | used | used |
+
+## 8. Option B, for the record
+
+Do not move an argument at a parameter whose type is a sort; its local
+variables become ordinary captures. Measured in the recorder
+(`design/upb-recorder/r119/diag20.v`, previous revision of this
+document): 74 entries in place of 78, 341 captures in place of 400, no
+capture sort with `+1`, no failing field test; the index conversion, the
+constructor lead and the β key check were not measured under B. B changes
+the table construction and nothing else: the born environment stays a
+PCUIC environment, no statement of sections 4, 5 or 7 moves. It is the
+only one of the four that is additive.
+
+## 9. Decision needed
+
+Which realisation of (A): A-par, A-pcuic or A-sem; or B. The layers
+built in run 119 serve A-pcuic and A-sem. For the acceptance of the
+reference block alone, B and A-par need no change in the model.
