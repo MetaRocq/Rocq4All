@@ -16,6 +16,7 @@ theories/ZFLibrary.v
 theories/ZFNat.v
 theories/ZFAcc.v
 theories/ModelSets.v
+theories/PropTypeCumulativityObstruction.v
 theories/ModelCountable.v
 theories/ModelNested.v
 theories/ModelNestedObservedTransport.v
