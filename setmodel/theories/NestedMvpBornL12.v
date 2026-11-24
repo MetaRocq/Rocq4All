@@ -64,12 +64,16 @@ Context (sb : bool) (Σ : global_declarations) (kn target : kername) (md : mutua
 Context (acb : option LevelSet.t -> mutual_inductive_body -> list nested_binder -> mvp_key -> mutual_inductive_body -> bool).
 Context (icv : context -> Sort.t -> term -> term -> bool).
 Context (lic : context -> list term -> context -> bool) (lsc : context -> term -> Sort.t -> bool).
+(* Run 122 (T2, class c6): the open-argument oracle of the β-field test, a
+   function of the universe option of the key (NestedMvpBetaX.v); the
+   gate's oracle is [mvp_xoko Σ]. *)
+Context (xof : option LevelSet.t -> list term -> term -> term -> bool).
 
 (** The born-aware β part of the entry and key checks: the born view of a
     constructor is the one of the n3 walk. *)
 Definition mvp_beta_key_okb_n3b (T : mvp_btab) (ue : option LevelSet.t) (k : mvp_key)
   (cmd : mutual_inductive_body) (mt : mutual_inductive_body) (caps : list nested_binder) : bool :=
-  mvp_beta_key_okb_gb ue Σ target md lic lsc (mvp_born_fb_n3 sb Σ target md T k.1.1 cmd k caps)
+  mvp_beta_key_okb_gbx ue Σ target md (xof ue) lic lsc (mvp_born_fb_n3 sb Σ target md T k.1.1 cmd k caps)
     (mvp_beta_alt_mt ue Σ target md mt caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd.
 
 Definition mvp_container_capb_atl_lb (T : mvp_btab) (ue : option LevelSet.t) (k : mvp_key)
@@ -194,14 +198,14 @@ Local Abbreviation lsc10 := (mvp_lsc_p (mvp_copy_cvy10 Σ) Σ).
 (** The born-aware acceptance at the run 121 oracles, for a key check
     [kb]. *)
 Definition mvp_born_okb_gul14k (kb : mvp_bshared -> bool) (Lf : mvp_btab -> LevelSet.t) (b : mvp_bshared) : bool :=
-  mvp_born_okb_gulb sb Σ kn target md acb (mvp_copy_dv10 Σ) lic10 lsc10 kb Lf
+  mvp_born_okb_gulb sb Σ kn target md acb (mvp_copy_dv10 Σ) lic10 lsc10 (mvp_xoko Σ) kb Lf
     (lookup_global Σ) mvp_poly_inst (mvp_copy_cvy10 Σ) b.
 
 Definition mvp_born_okb_gul14b : (mvp_btab -> LevelSet.t) -> mvp_bshared -> bool :=
-  mvp_born_okb_gul14k (mvp_born_keyb_bgb sb Σ target md lic10 lsc10).
+  mvp_born_okb_gul14k (mvp_born_keyb_bgb sb Σ target md lic10 lsc10 (mvp_xoko Σ)).
 
 Definition mvp_born_okb_gul14s : (mvp_btab -> LevelSet.t) -> mvp_bshared -> bool :=
-  mvp_born_okb_gul14k (mvp_born_keyb_shgb sb Σ target md lic10 lsc10).
+  mvp_born_okb_gul14k (mvp_born_keyb_shgb sb Σ target md lic10 lsc10 (mvp_xoko Σ)).
 
 (** Additive and lazy: the run 121 acceptance first, the born-aware ones
     only when it fails (the key check at the born block first). *)
@@ -225,7 +229,7 @@ Lemma mvp_born_okb_gul14_inv Lf b : mvp_born_okb_gul14 Lf b ->
   (mvp_born_okb_gul13 sb Σ kn target md acb Lf b = true) +
   {kb : mvp_bshared -> bool &
     (mvp_born_okb_gul14k kb Lf b = true) ×
-    ((kb = mvp_born_keyb_bgb sb Σ target md lic10 lsc10) + (kb = mvp_born_keyb_shgb sb Σ target md lic10 lsc10))}.
+    ((kb = mvp_born_keyb_bgb sb Σ target md lic10 lsc10 (mvp_xoko Σ)) + (kb = mvp_born_keyb_shgb sb Σ target md lic10 lsc10 (mvp_xoko Σ)))}.
 Proof.
   rw /mvp_born_okb_gul14.
   destruct (mvp_born_okb_gul13 sb Σ kn target md acb Lf b) eqn:e13; [intros _; left; reflexivity|].

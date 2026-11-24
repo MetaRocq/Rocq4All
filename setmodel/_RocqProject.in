@@ -398,6 +398,7 @@ theories/NestedMvpBornCtorB.v
 theories/NestedMvpBornLeadGx2.v
 theories/NestedMvpBornMtB.v
 theories/NestedMvpBornL12.v
+theories/NestedMvpBornL15.v
 theories/NestedMvpILead.v
 theories/NestedMvpConv.v
 theories/NestedMvpConvD.v
@@ -406,6 +407,9 @@ theories/NestedMvpConvZ.v
 theories/NestedMvpCvLead.v
 theories/NestedMvpXOracle.v
 theories/NestedMvpXOracleTyp.v
+theories/NestedMvpBetaX.v
+theories/NestedMvpXOracleS.v
+theories/NestedMvpXOracleSTyp.v
 theories/NestedMvpUpInd.v
 theories/NestedMvpUpIndA.v
 theories/NestedMvpNorm.v

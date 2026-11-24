@@ -35,7 +35,7 @@ From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.PCUIC Require Import PCUICWeakeningEnv.
 From MetaRocq.PCUIC Require PCUICContextConversionTyp.
 From MetaRocq.SetModel Require Import NestedMutualChecking NestedStagedTyping NestedInductiveRenaming NestedMvpTyping
-  NestedMvpNorm NestedMvpNormPass NestedMvpNctConv NestedMvpXOracle.
+  NestedMvpNorm NestedMvpNormPass NestedMvpNctConv NestedMvpXOracle NestedMvpBetaX.
 Set Default Goal Selector "!".
 Import PCUICEnvironment.
 
@@ -81,6 +81,13 @@ Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (hcps0 : md.(ind_bodies) = [] -> cps = [])
   (hcpsa : forall i v, nth_error (mvp_copies D kn target md) i = Some v ->
      ∑ v', (nth_error cps i = Some v') × (mvp_varity v' = mvp_varity v)).
+(* Run 122 (T2, class c6): the open-argument oracle of the β-field test is
+   a parameter [xo] with its soundness [mvp_xo_sound]
+   (NestedMvpCtorTyping.v); the key check is [mvp_beta_key_okb_gbx xo]
+   (NestedMvpBornFields.v).  The gate's oracle is the instance
+   [mvp_xoko_sound], the subset-selection oracle [mvp_xoko_x_sound]
+   (NestedMvpXOracleSTyp.v). *)
+Context {xo : list term -> term -> term -> bool} (hxo : mvp_xo_sound Σ0 kn target md cps xo).
 
 Local Notation kcT k := (mvp_bcaps T k).
 
@@ -112,7 +119,7 @@ Theorem born_ctor_typed_mtb (wfΣt : wf Σt.1)
   (hrfb : mvp_rec_ctors_okb_b D target md T k (kcT k) cmd)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true) (hro : mvp_order_gb lsc ue D target k.1.1 k cmd = true)
   (hlead : mvp_copy_lead_gb lic k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_gb ue D target md lic lsc (mvp_born_fb Σ0 target md T k.1.1 cmd k (kcT k))
+  (hbk : mvp_beta_key_okb_gbx ue D target md xo lic lsc (mvp_born_fb Σ0 target md T k.1.1 cmd k (kcT k))
      (mvp_beta_alt_mt ue D target md mtb (kcT k) k cmd) (Some []) #|kcT k| (mvp_cap_doms (kcT k)) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
@@ -141,7 +148,7 @@ Proof.
     have := alli_nth_spec _ _ _ _ _ hred hd. rewrite /mvp_born_redb hfx hn. intros h. exact (eqb_eq _ _ h). }
   cbn [snd mvp_copy_constructor_b].
   rewrite (mvp_fields_ext_types _ _ _ A _ 0 ety hfe).
-  exact (born_ctor_typed_gb_mtb (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa
+  exact (born_ctor_typed_gb_mtbx (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa hxo
     wfΣt mtb hmtb ue hue hkey k cmd hico hcm hcons hargs hk hcl hall hctors hrfb hrs hro hlead hcix hbk
     hs2k hassum b0 bc j c hb hj).
 Qed.
@@ -168,7 +175,7 @@ Theorem born_ctor_old_typed_mtb (wfΣt : wf Σt.1)
   (hrfb : mvp_rec_ctors_okb_b D target md T k (kcT k) cmd)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true) (hro : mvp_order_gb lsc ue D target k.1.1 k cmd = true)
   (hlead : mvp_copy_lead_gb lic k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_gb ue D target md lic lsc (mvp_born_fb Σ0 target md T k.1.1 cmd k (kcT k))
+  (hbk : mvp_beta_key_okb_gbx ue D target md xo lic lsc (mvp_born_fb Σ0 target md T k.1.1 cmd k (kcT k))
      (mvp_beta_alt_mt ue D target md mtb (kcT k) k cmd) (Some []) #|kcT k| (mvp_cap_doms (kcT k)) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
@@ -181,7 +188,7 @@ Theorem born_ctor_old_typed_mtb (wfΣt : wf Σt.1)
 Proof.
   have hbase : mvp_base_in D keys k = mvp_base_in D (mvp_bkeys T) k.
   { destruct hpre as [E ->]. symmetry. exact (mvp_base_in_app D keys E k (mvp_existsb_key_in k keys hold)). }
-  have hg := born_ctor_typed_gb_mtb (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa
+  have hg := born_ctor_typed_gb_mtbx (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa hxo
     wfΣt mtb hmtb ue hue hkey k cmd hico hcm hcons hargs hk hcl hall hctors hrfb hrs hro hlead hcix hbk hs2k hassum b0 bc j c hb hj.
   refine (nct_conv Σt wfΣt _ _ _ _ _ _ _ hg _ _ _ _ _).
   - cbn [snd mvp_copy_constructor_b]. apply ncv_rel_prepend, ncv_rel_mvp_fields. intros q t.
@@ -213,7 +220,7 @@ Theorem born_ctor_any_typed_mtb (wfΣt : wf Σt.1)
   (hrfb : mvp_rec_ctors_okb_b D target md T k (kcT k) cmd)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true) (hro : mvp_order_gb lsc ue D target k.1.1 k cmd = true)
   (hlead : mvp_copy_lead_gb lic k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_gb ue D target md lic lsc (mvp_born_fb Σ0 target md T k.1.1 cmd k (kcT k))
+  (hbk : mvp_beta_key_okb_gbx ue D target md xo lic lsc (mvp_born_fb Σ0 target md T k.1.1 cmd k (kcT k))
      (mvp_beta_alt_mt ue D target md mtb (kcT k) k cmd) (Some []) #|kcT k| (mvp_cap_doms (kcT k)) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
@@ -252,7 +259,7 @@ Theorem born_ctor_idx_gb_mtb (wfΣt : wf Σt.1)
   (hrfb : mvp_rec_ctors_okb_b D target md T k (kcT k) cmd)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true) (hro : mvp_order_gb lsc ue D target k.1.1 k cmd = true)
   (hlead : mvp_copy_lead_gb lic k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_gb ue D target md lic lsc (mvp_born_fb Σ0 target md T k.1.1 cmd k (kcT k))
+  (hbk : mvp_beta_key_okb_gbx ue D target md xo lic lsc (mvp_born_fb Σ0 target md T k.1.1 cmd k (kcT k))
      (mvp_beta_alt_mt ue D target md mtb (kcT k) k cmd) (Some []) #|kcT k| (mvp_cap_doms (kcT k)) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
@@ -260,7 +267,7 @@ Theorem born_ctor_idx_gb_mtb (wfΣt : wf Σt.1)
   mvp_ncc_idx Σt target uabs o (nested_binders_context (mvp_params md)) #|mvp_params md|
     (born_gb_view k cmd c) (nested_binders_context (kcT k ++ mvp_copy_indices k bc)).
 Proof.
-  have hnct := born_ctor_typed_gb_mtb (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa
+  have hnct := born_ctor_typed_gb_mtbx (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa hxo
     wfΣt mtb hmtb ue hue hkey k cmd hico hcm hcons hargs hk hcl hall hctors hrfb hrs hro hlead hcix hbk hs2k hassum b0 bc j c hb hj.
   have hbI := nth_error_In _ _ hb. have hcI := nth_error_In _ _ hj.
   have hck : mvp_born_leadb_x2 lic lsc D target md T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args)) bc c &&
@@ -292,7 +299,7 @@ Proof.
       + have [_ h2] := mvp_lead_ctorb_at_g_spec _ k.1.1 cmd gb bc c
           hbl. exact h2.
     - have -> : Nat.min gs gb = gs by lia.
-      exact (snd (copy_slead_instd Σ0 target k cmd hlead (proj2 (mvp_beta_key_okb_gb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ hbk)) hs2k bc c hbI hcI)). }
+      exact (snd (copy_slead_instd Σ0 target k cmd hlead (proj2 (mvp_beta_key_okb_gbx_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ hbk)) hs2k bc c hbI hcI)). }
   exact (copy_ncc_indices_gen Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa ue hue
     k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, (eq_refl, eq_refl))) hargs (mvp_base_in D (mvp_bkeys T) k) (mvp_view_ccK D md (mvp_bkeys T))
     (mvp_view_ccK_target Σ0 kn target md (mvp_bkeys T))
@@ -321,7 +328,7 @@ Theorem born_ctor_idx_any_mtb (wfΣt : wf Σt.1)
   (hrfb : mvp_rec_ctors_okb_b D target md T k (kcT k) cmd)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true) (hro : mvp_order_gb lsc ue D target k.1.1 k cmd = true)
   (hlead : mvp_copy_lead_gb lic k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_gb ue D target md lic lsc (mvp_born_fb Σ0 target md T k.1.1 cmd k (kcT k))
+  (hbk : mvp_beta_key_okb_gbx ue D target md xo lic lsc (mvp_born_fb Σ0 target md T k.1.1 cmd k (kcT k))
      (mvp_beta_alt_mt ue D target md mtb (kcT k) k cmd) (Some []) #|kcT k| (mvp_cap_doms (kcT k)) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
@@ -335,7 +342,7 @@ Proof.
   destruct (existsb (fun k0 => k == k0) keys) eqn:hold.
   - have hbase : mvp_base_in D keys k = mvp_base_in D (mvp_bkeys T) k.
     { destruct hpre as [E ->]. symmetry. exact (mvp_base_in_app D keys E k (mvp_existsb_key_in k keys hold)). }
-    have hnct := born_ctor_typed_gb_mtb (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa
+    have hnct := born_ctor_typed_gb_mtbx (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa hxo
       wfΣt mtb hmtb ue hue hkey k cmd hico hcm hcons hargs hk hcl hall hctors hrfb hrs hro hlead hcix hbk hs2k hassum b0 bc j c hb hj.
     refine (mvp_ncc_idx_conv Σt wfΣt target uabs o _ _ _ _ _ _ (mvp_nct_wf Σt target uabs o _ _ _ _ hnct (born_params_wf_mt Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa)) hg).
     cbn [snd mvp_copy_constructor_b]. apply ncv_rel_prepend, ncv_rel_mvp_fields. intros q t.
