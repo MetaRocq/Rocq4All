@@ -139,7 +139,18 @@ Local Notation kcT k := (mvp_bcaps T k).
     copy field over the table is the generic copy field with the born
     override), for ANY key of the table, old or new: the lead, the
     born fields and the recursive fields are checked for every key. *)
-Theorem born_ctor_typed_gb (wfΣt : wf Σt.1) ue (hue : mvp_ue_ok ue (global_ext_levels Σ))
+(** Run 119 (T3 / D118-2, first half): the same theorem with the β
+    alternatives of the key check read in a REFERENCE block [mtb] whose
+    bodies agree with the bodies of the generated block [mt] on sorts and
+    indices ([hmtb]); [born_ctor_typed_gb] below is the instance at the
+    old compiled block ([mvp_beta_alt_mt_eq] is a conversion), and the
+    instance [mtb := mt] (trivial agreement) reads the born block. *)
+Theorem born_ctor_typed_gb_mt (wfΣt : wf Σt.1)
+  (mtb : mutual_inductive_body)
+  (hmtb : forall i b, nth_error mtb.(ind_bodies) i = Some b ->
+     ∑ b', (nth_error mt.(ind_bodies) i = Some b') × (b'.(ind_sort) = b.(ind_sort)) ×
+       (b'.(ind_indices) = b.(ind_indices)))
+  ue (hue : mvp_ue_ok ue (global_ext_levels Σ))
   (hkey : forall k' cmd' b0 bc', In k' (mvp_bkeys T) -> mvp_container D k' = Some cmd' ->
      nth_error cmd'.(ind_bodies) b0 = Some bc' ->
      {ue' : option LevelSet.t & mvp_ue_ok ue' (global_ext_levels Σ) /\
@@ -155,7 +166,7 @@ Theorem born_ctor_typed_gb (wfΣt : wf Σt.1) ue (hue : mvp_ue_ok ue (global_ext
   (hrfb : mvp_rec_ctors_okb_b D target md T k (kcT k) cmd)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true) (hro : mvp_order_gb lsc ue D target k.1.1 k cmd = true)
   (hlead : mvp_copy_lead_gb lic k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_wylx_g lic lsc ue D target md (mvp_beta_alt ue D target md kn (kcT k) k cmd) (Some []) #|kcT k|
+  (hbk : mvp_beta_key_okb_wylx_g lic lsc ue D target md (mvp_beta_alt_mt ue D target md mtb (kcT k) k cmd) (Some []) #|kcT k|
      (mvp_cap_doms (kcT k)) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
@@ -188,7 +199,8 @@ Proof.
   set (gs := mvp_slead target mvp_ssw k 0 A) in *.
   set (gb := mvp_born_first D target md T k.1.1 cmd k (kcT k) A 0 A) in *.
   refine (copy_ncc_typed_gen Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa ue hue
-    k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, (eq_refl, eq_refl))) hargs (mvp_base_in D (mvp_bkeys T) k) (mvp_view_ccK D md (mvp_bkeys T))
+    k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, (eq_refl, eq_refl))) hargs
+    mtb hmtb (mvp_base_in D (mvp_bkeys T) k) (mvp_view_ccK D md (mvp_bkeys T))
     (mvp_view_ccK_target Σ0 kn target md (mvp_bkeys T))
     (fun b0 bc hb => mvp_block_T_body D kn target md univs ik keys T k cmd b0 bc hk hcm hb)
     wfΣt hrs hro hlead hcix hbk hs2k hassum b0 bc j c hb hj (Nat.min gs gb) fb (fun _ => True)
@@ -246,6 +258,43 @@ Proof.
       hcl hk hcm hbI hcI hn hat hfd fb (fun _ => True) Ξ1 Ξc eq_refl hl
       (fun j0 hj0 => ltac:(change (nth_error A j0 = nth_error Ξ1 j0); rewrite eA nth_error_app1 //)) (fun _ _ => I)
       (fun j0 dj _ hN => proj2 (hfbN _ _) hN) hw hinv).
+Qed.
+
+(** Run 65 statement, unchanged: the instance at the old compiled block. *)
+Theorem born_ctor_typed_gb (wfΣt : wf Σt.1) ue (hue : mvp_ue_ok ue (global_ext_levels Σ))
+  (hkey : forall k' cmd' b0 bc', In k' (mvp_bkeys T) -> mvp_container D k' = Some cmd' ->
+     nth_error cmd'.(ind_bodies) b0 = Some bc' ->
+     {ue' : option LevelSet.t & mvp_ue_ok ue' (global_ext_levels Σ) /\
+     consistent_instance_ext Σ cmd'.(ind_universes) k'.1.2 /\
+     mvp_args_capb_mt ue' D target md mt (kcT k') k' cmd' = true /\
+     mvp_copy_ix_wb mvp_wx cvx ue' D k' bc' /\ wf_sort Σ bc'.(ind_sort)@[k'.1.2]})
+  k cmd (hico : mvp_ico cmd k) (hcm : mvp_container D k = Some cmd)
+  (hcons : consistent_instance_ext Σ cmd.(ind_universes) k.1.2)
+  (hargs : mvp_args_capb_mt ue D target md mt (kcT k) k cmd = true)
+  (hk : In k (mvp_bkeys T))
+  (hcl : mvp_born_closedb D target md T) (hall : mvp_born_allb D target md T)
+  (hctors : mvp_born_ctorsb_x lic lsc D target md keys T)
+  (hrfb : mvp_rec_ctors_okb_b D target md T k (kcT k) cmd)
+  (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true) (hro : mvp_order_gb lsc ue D target k.1.1 k cmd = true)
+  (hlead : mvp_copy_lead_gb lic k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
+  (hbk : mvp_beta_key_okb_wylx_g lic lsc ue D target md (mvp_beta_alt ue D target md kn (kcT k) k cmd) (Some []) #|kcT k|
+     (mvp_cap_doms (kcT k)) k cmd = true)
+  (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
+  (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
+  b0 bc j c (hb : nth_error cmd.(ind_bodies) b0 = Some bc) (hj : nth_error bc.(ind_ctors) j = Some c) :
+  nested_constructor_typed Σt target uabs #|mvp_originals D kn target md|
+    (#|md.(ind_bodies)| + (mvp_base_in D (mvp_bkeys T) k + b0))
+    (mvp_cap_sort (kcT k) k.1.2 cmd bc.(ind_sort)@[k.1.2])
+    (nested_binders_context (mvp_params md))
+    (nested_parameters_prepend (kcT k)
+       (mvp_fields (mvp_copy_field_gb target md (kcT k) (mvp_base_in D (mvp_bkeys T) k) (mvp_view_ccK D md (mvp_bkeys T))
+          (mvp_born_fb Σ0 target md T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args))) k.1.1 cmd k) 0
+       (mvp_copy_sorts_sh target k.1.1 cmd k (kcT k) 0 (List.rev (mvp_inst_sorts k.1.2 c.(cstr_args))))
+       (fun q => mvp_params_at (mvp_npars md) (#|kcT k| + q) ++ mvp_cap_args #|kcT k| q ++ mvp_copy_cindices k c q))).
+Proof.
+  exact (born_ctor_typed_gb_mt wfΣt (mvp_compile D kn target md) (mvp_mt_old_body Σ0 kn target md cps hcpsa)
+    ue hue hkey k cmd hico hcm hcons hargs hk hcl hall hctors hrfb hrs hro hlead hcix hbk hs2k hassum
+    b0 bc j c hb hj).
 Qed.
 
 (** The born constructor lemma. *)

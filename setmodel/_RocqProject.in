@@ -325,6 +325,7 @@ theories/NestedMvpElabEta.v
 theories/NestedMvpElab.v
 theories/NestedMvpElabD.v
 theories/NestedMvpLateG.v
+theories/NestedMvpBetaMt.v
 theories/NestedMvpCtorTyping.v
 theories/NestedMvpOxMono.v
 theories/NestedMvpTxMono.v

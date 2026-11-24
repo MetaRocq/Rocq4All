@@ -171,7 +171,7 @@ Proof.
       + have [_ h2] := mvp_lead_ctorb_at_g_spec _ k.1.1 cmd gb bc c
           hbl. exact h2.
     - have -> : Nat.min gs gb = gs by lia.
-      exact (snd (copy_slead_instb Σ0 kn target md ue k cmd (kcT k) hlead hbk hs2k bc c hbI hcI)). }
+      exact (snd (copy_slead_instb Σ0 target md ue k cmd (kcT k) (mvp_compile D kn target md) hlead hbk hs2k bc c hbI hcI)). }
   exact (copy_ncc_indices_gen Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 hcpsa ue hue
     k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, (eq_refl, eq_refl))) hargs (mvp_base_in D (mvp_bkeys T) k) (mvp_view_ccK D md (mvp_bkeys T))
     (mvp_view_ccK_target Σ0 kn target md (mvp_bkeys T))
