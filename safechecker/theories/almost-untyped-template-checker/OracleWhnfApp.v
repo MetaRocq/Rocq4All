@@ -38,6 +38,7 @@ From MetaRocq.UntypedSafeChecker Require Import OracleWhnfStatement.
     contracts with the first argument ([beta_spine]). *)
 From MetaRocq.UntypedSafeChecker Require Import OracleWhnfAtoms.
 From MetaRocq.PCUIC.Conversion Require PCUICErasureNormalDeterminism.
+From MetaRocq.UntypedSafeChecker Require UntypedConversionStepSoundness.
 
 Ltac trans_shape e :=
  cbn in e; try discriminate e;
@@ -152,6 +153,112 @@ Proof.
  end.
  all: destruct args as [|a0 args]; [discriminate e|]; cbn in e; injection e as ef e1 e2; subst f x0 spine; cbn in stable; subst f'.
  all: intros T typed; constructor; eexists; split; [|apply conv_Refl; exact typed]; reflexivity.
+Qed.
+
+Lemma trans_app_atom t : forall f l, trans t = Ast.tApp f l -> Ast.isApp f = false.
+Proof.
+ induction t; intros f0 l0 e; cbn in e; try discriminate e; eauto.
+ - match type of e with context [match trans ?g with _ => _ end] => destruct (trans g) eqn:E end;
+     injection e as <- _; try reflexivity.
+   match goal with IH : forall f l, _ = Ast.tApp f l -> _ |- _ => eapply IH; reflexivity end.
+ - destruct args; cbn in e; [discriminate e|]. injection e as <- _. reflexivity.
+ - destruct args; cbn in e; [discriminate e|]. injection e as <- _. reflexivity.
+ - destruct prim as [? []]; discriminate e.
+Qed.
+
+Lemma trans_decompose t h prefix : AstUtils.decompose_app (trans t) = (h, prefix) ->
+ Ast.isApp h = false /\ trans t = Ast.mkApps h prefix.
+Proof.
+ destruct (trans t) eqn:E; cbn; intros [= <- <-]; try (split; reflexivity).
+ pose proof (atom := trans_app_atom t _ _ E). split; [exact atom|].
+ symmetry. apply atom_mkApps; [exact atom|]. intros ->. exact (trans_not_empty_app t _ E).
+Qed.
+
+(** The head atom of a spine has a source, unless it is the atom of a fully
+    applied inductive type or constructor. *)
+Lemma spine_source Γ f : Ast.isApp f = false ->
+ forall t l, typed_relevant (Σ := Σ) Γ t -> trans t = Ast.mkApps f l ->
+ match f with Ast.tInd _ _ | Ast.tConstruct _ _ _ => True | _ => False end \/
+ ∥ ∑ h0, typed_relevant (Σ := Σ) Γ h0 × (trans h0 = f) ∥.
+Proof.
+ intro atom.
+ induction t; intros spine relevant e;
+ lazymatch type of relevant with
+ | typed_relevant _ (tUp _ _ _) =>
+   pose proof (typed := relevant.π2.π2.1);
+   eapply IHt; [eapply typed_relevant_up; eassumption|exact e]
+ | typed_relevant _ (tUpA _ _ _) =>
+   pose proof (typed := relevant.π2.π2.1);
+   match goal with IH : forall l, typed_relevant _ ?g -> _ |- _ =>
+     eapply IH; [eapply typed_relevant_upA; eassumption|exact e] end
+ | typed_relevant _ (tApp _ _ _ _ _ _ _) =>
+   cbn [trans] in e;
+   destruct (mkApps_last_inv _ _ _ _ (trans_not_empty_app _) atom e) as [l' [-> e']];
+   match goal with IH : forall l, typed_relevant _ ?g -> _ |- _ =>
+     eapply IH; [eapply typed_relevant_app_fun; eassumption|exact e'] end
+ | _ =>
+   destruct spine as [|x0 spine]; [right; constructor; eexists; split; [exact relevant|exact e]|];
+   rewrite (atom_mkApps f (x0 :: spine) atom ltac:(discriminate)) in e; trans_shape e
+ end.
+ all: destruct args as [|a0 args]; [discriminate e|]; cbn in e; injection e as ef e1 e2; subst f; left; exact I.
+Qed.
+
+(** ** Beta at the head of a spine *)
+
+Lemma beta_head Γ n A' body : forall f0 na sA sB A B a, trans f0 = Ast.tLambda n A' body ->
+ reaches (Σ := Σ) Γ (tApp na sA sB A B f0 a) (Ast.subst [trans a] 0 body).
+Proof.
+ induction f0; intros na0 sA0 sB0 A0 B0 a e T typed;
+ lazymatch goal with
+ | typed : _ ⨾ _ ⊢ tApp _ _ _ _ _ (tLambda _ _ _ _ _ _) _ : _ |- _ =>
+   cbn in e; injection e as -> <- <-; constructor; eexists; split;
+   [|exact (ComputationalSoundness.beta_step_comparison_injective wfΣ hNorm hInj typed)];
+   unfold subst1; rewrite trans_subst; reflexivity
+ | typed : _ ⨾ _ ⊢ tApp _ _ _ _ _ (tUpA _ _ _) _ : _ |- _ => idtac
+ | _ =>
+   exfalso; destruct (PCUICAlphaAdmissible.inversion_tApp typed) as [hj [hB [hf ha]]];
+   pose proof (none := UntypedConversionStepSoundness.not_lambda_trans wfΣ hInj hNorm _ _ _ hf I);
+   rewrite e in none; discriminate none
+ end.
+ cbn [trans] in e.
+ destruct (PCUICAlphaAdmissible.inversion_tApp typed) as [hj [hB [hf ha]]].
+ destruct (ComputationalSoundness.inversion_tUpA_parts hf)
+   as (na1 & sA1 & sB1 & A1 & B1 & s1 & sT & sU & eP & hg & hP & hc & ws' & ls & hU).
+ subst f0_1.
+ pose proof (conversion := ComputationalSoundness.upA_beta_step_comparison_sound wfΣ hNorm hInj hc typed).
+ refine (reaches_conv wfΣ _ _ _ _ _ conversion _ T typed).
+ destruct (conv_typing wfΣ _ _ _ _ conversion) as [_ right].
+ pose proof (inner := IHf0_2 na1 sA1 sB1 A1 B1 a e).
+ unfold up_at in *. destruct (B1 {0 := a}).
+ all: first [eapply reaches_up; eassumption | eapply reaches_upA; eassumption].
+Qed.
+
+Lemma beta_spine Γ n A' body a : forall t rest, typed_relevant (Σ := Σ) Γ t ->
+ trans t = Ast.mkApps (Ast.tLambda n A' body) (a :: rest) ->
+ reaches (Σ := Σ) Γ t (Ast.mkApps (Ast.subst [a] 0 body) rest).
+Proof.
+ induction t; intros rest relevant e;
+ lazymatch type of relevant with
+ | typed_relevant _ (tUp _ _ _) =>
+   pose proof (typed := relevant.π2.π2.1);
+   eapply reaches_up; try eassumption;
+   apply IHt; [eapply typed_relevant_up; eassumption|exact e]
+ | typed_relevant _ (tUpA _ _ _) =>
+   pose proof (typed := relevant.π2.π2.1);
+   eapply reaches_upA; try eassumption;
+   match goal with IH : forall l, typed_relevant _ ?g -> _ |- reaches _ ?g _ =>
+     apply IH; [eapply typed_relevant_upA; eassumption|exact e] end
+ | typed_relevant _ (tApp _ _ _ _ _ _ _) => idtac
+ | _ => exfalso; rewrite (atom_mkApps (Ast.tLambda n A' body) (a :: rest) eq_refl ltac:(discriminate)) in e; trans_shape e
+ end.
+ cbn [trans] in e.
+ destruct (mkApps_last_inv _ _ _ _ (trans_not_empty_app _) (eq_refl : Ast.isApp (Ast.tLambda n A' body) = false) e) as [l' [el e']].
+ destruct l' as [|a1 l'].
+ - cbn in el. injection el as -> ->. cbn [Ast.mkApps] in e' |- *. exact (beta_head Γ _ _ _ _ _ _ _ _ _ _ e').
+ - cbn in el. injection el as <- ->. rewrite <- AstUtils.mkApps_app.
+   eapply reaches_app; try eassumption.
+   match goal with IH : forall l, typed_relevant _ ?g -> _ |- reaches _ ?g _ =>
+     apply IH; [eapply typed_relevant_app_fun; eassumption|exact e'] end.
 Qed.
 
 End App.
