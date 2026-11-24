@@ -63,7 +63,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICCl
 From MetaRocq.SetModel Require Import SupportedNestedSpec
   NestedMutualDeclarations NestedMutualSyntax NestedMutualTyping
   NestedMvpCompile NestedMvpCvLead NestedMvpTarget NestedMvpInfer NestedMvpIContainer
-  NestedMvpCtorTyping NestedMvpShare NestedMvpBorn NestedMvpBornChecks NestedMvpConv
+  NestedMvpCtorTyping NestedMvpLateG NestedMvpShare NestedMvpBorn NestedMvpBornChecks NestedMvpConv
   NestedMvpBornIxC NestedMvpBornIxW NestedMvpBornBeta2 NestedMvpBornNu NestedMvpShareChecks NestedMvpBornChecksN3
   NestedMvpBornLevels NestedMvpBornIxAll NestedMvpBetaChain NestedMvpBornSortEq NestedMvpBornUp
   NestedMvpArgsMt NestedMvpArgUp NestedMvpArgSOpen NestedMvpArgSOpenZ NestedMvpBornN5
@@ -289,18 +289,24 @@ Context (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} {hpxs :
 Definition born_ctor_idx_any_lv8 kn target md ik keys T :=
   born_ctor_idx_any (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
     (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0)
-    (cvl := mvp_copy_cvy8 Σ0.(declarations)) (hcvl := mvp_cvx_sound_cvy8 Σ0 wfΣ0)
-    (hcvl_of := mvp_cvy_le_cvy8 Σ0.(declarations)) Σ0 kn target md ik keys T wfΣ0.
+    (lic := mvp_lead_cvic (mvp_copy_cvy8 Σ0.(declarations)) Σ0.(declarations))
+    (hlic := mvp_lic_sound_cvic Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 Σ0 wfΣ0))
+    (hlic_of := mvp_lic_le_cvic _ _ (mvp_cvy_le_cvy8 Σ0.(declarations)))
+    (lsc := mvp_lsc0 Σ0.(declarations)) Σ0 kn target md ik keys T wfΣ0.
 Definition born_ctor_typed_lv8 kn target md ik keys T :=
   born_ctor_typed (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
     (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0)
-    (cvl := mvp_copy_cvy8 Σ0.(declarations)) (hcvl := mvp_cvx_sound_cvy8 Σ0 wfΣ0)
-    (hcvl_of := mvp_cvy_le_cvy8 Σ0.(declarations)) Σ0 kn target md ik keys T wfΣ0.
+    (lic := mvp_lead_cvic (mvp_copy_cvy8 Σ0.(declarations)) Σ0.(declarations))
+    (hlic := mvp_lic_sound_cvic Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 Σ0 wfΣ0))
+    (hlic_of := mvp_lic_le_cvic _ _ (mvp_cvy_le_cvy8 Σ0.(declarations)))
+    (lsc := mvp_lsc0 Σ0.(declarations)) Σ0 kn target md ik keys T wfΣ0.
 Definition born_ctor_any_typed_lv8 kn target md ik keys T :=
   born_ctor_any_typed (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
     (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0)
-    (cvl := mvp_copy_cvy8 Σ0.(declarations)) (hcvl := mvp_cvx_sound_cvy8 Σ0 wfΣ0)
-    (hcvl_of := mvp_cvy_le_cvy8 Σ0.(declarations)) Σ0 kn target md ik keys T wfΣ0.
+    (lic := mvp_lead_cvic (mvp_copy_cvy8 Σ0.(declarations)) Σ0.(declarations))
+    (hlic := mvp_lic_sound_cvic Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 Σ0 wfΣ0))
+    (hlic_of := mvp_lic_le_cvic _ _ (mvp_cvy_le_cvy8 Σ0.(declarations)))
+    (lsc := mvp_lsc0 Σ0.(declarations)) Σ0 kn target md ik keys T wfΣ0.
 End Consumers8.
 
 Section SoundLx.

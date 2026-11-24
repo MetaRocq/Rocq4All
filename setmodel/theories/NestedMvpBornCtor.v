@@ -19,7 +19,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICCl
   PCUICGuardSpecification.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclarations NestedMutualSyntax NestedMutualTyping
   NestedMvpCompile NestedMvpCvLead NestedMvpTarget NestedMvpInfer NestedMvpIContainer NestedMvpILead
-  NestedMvpCtorTyping NestedMvpShare NestedMvpBorn NestedMvpBornChecks NestedMvpBornTyping.
+  NestedMvpCtorTyping NestedMvpLateG NestedMvpShare NestedMvpBorn NestedMvpBornChecks NestedMvpBornLeadX NestedMvpBornTyping.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Import PCUICEnvironment.
@@ -89,12 +89,19 @@ Context {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf}.
    parameter, with its soundness [mvp_cvx_sound] (NestedMvpCtorTyping.v);
    both implicit, the instance [mvp_copy_cv D] being found by a hint. *)
 Context {cvx : context -> Sort.t -> term -> term -> bool} {hcvx : mvp_cvx_sound Σ0 cvx}.
-(* Run 118 (D117-2): likewise the conversion oracle of the lead check, sound
-   ([hcvl]) and at least as strong as the gate's [mvp_copy_cvy D]
-   ([hcvl_of]); implicit, the instances at [mvp_copy_cvy D] being found by
-   hints. *)
-Context {cvl : context -> Sort.t -> term -> term -> bool} {hcvl : mvp_cvx_sound Σ0 cvl}
-  {hcvl_of : mvp_cvy_le D cvl}.
+(* Run 118 (D117-2), run 119: likewise the instance check of the lead
+   check, sound ([hlic]) and at least as strong as the gate's
+   [mvp_lead_cvic (mvp_copy_cvy D) D] ([hlic_of]); implicit, the instances
+   at [mvp_lead_cvic cvl D] being found by hints. *)
+Context {lic : context -> list term -> context -> bool} {hlic : mvp_lic_sound Σ0 lic}
+  {hlic_of : mvp_lic_le D lic}.
+(* Run 119 (D118-4, D118-6): the lead check is an abstract instance check
+   [lic] and the late-field check an abstract sort check [lsc]
+   (NestedMvpLateG.v), each sound and at least as strong as the gate's;
+   the born lead check is read in the form [mvp_born_ctorsb_x lic lsc]
+   (NestedMvpBornLeadX.v), implied by the gate's [mvp_born_ctorsb]. *)
+Context {lsc : context -> term -> Sort.t -> bool} {hlsc : mvp_lsc_sound Σ0 lsc}
+  {hlsc_of : mvp_lsc_le D lsc}.
 Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (fkn : fresh_global kn D) (ftg : fresh_global target D)
   (onI : on_inductive (lift_typing typing) Σ kn md)
@@ -144,11 +151,11 @@ Theorem born_ctor_typed_gb (wfΣt : wf Σt.1) ue (hue : mvp_ue_ok ue (global_ext
   (hargs : mvp_args_capb_mt ue D target md mt (kcT k) k cmd = true)
   (hk : In k (mvp_bkeys T))
   (hcl : mvp_born_closedb D target md T) (hall : mvp_born_allb D target md T)
-  (hctors : mvp_born_ctorsb D target md keys T)
+  (hctors : mvp_born_ctorsb_x lic lsc D target md keys T)
   (hrfb : mvp_rec_ctors_okb_b D target md T k (kcT k) cmd)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true) (hro : mvp_copy_orderb D k.1.1 cmd = true)
-  (hlead : mvp_copy_lead_cvb cvl D k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_wylx cvl ue D target md (mvp_beta_alt ue D target md kn (kcT k) k cmd) (Some []) #|kcT k|
+  (hlead : mvp_copy_lead_gb lic k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
+  (hbk : mvp_beta_key_okb_wylx_g lic lsc ue D target md (mvp_beta_alt ue D target md kn (kcT k) k cmd) (Some []) #|kcT k|
      (mvp_cap_doms (kcT k)) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
@@ -164,7 +171,7 @@ Theorem born_ctor_typed_gb (wfΣt : wf Σt.1) ue (hue : mvp_ue_ok ue (global_ext
        (fun q => mvp_params_at (mvp_npars md) (#|kcT k| + q) ++ mvp_cap_args #|kcT k| q ++ mvp_copy_cindices k c q))).
 Proof.
   have hbI := nth_error_In _ _ hb. have hcI := nth_error_In _ _ hj.
-  have hck : mvp_born_leadb D target md T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args)) bc c &&
+  have hck : mvp_born_leadb_x lic lsc D target md T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args)) bc c &&
     (existsb (fun k0 => k == k0) keys || alli (mvp_born_redb D target md T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args))) 0 (List.rev c.(cstr_args))).
   { move: hctors => /forallb_forall /(_ k hk). rewrite hcm.
     move=> /forallb_forall /(_ bc hbI) /forallb_forall /(_ c hcI). exact. }
@@ -173,7 +180,7 @@ Proof.
   { move: hall => /forallb_forall /(_ k hk). rewrite hcm.
     move=> /forallb_forall /(_ bc hbI) /forallb_forall /(_ c hcI). exact. }
   have hrf1 := proj1 (mvp_ctors_allb_spec cmd _) hrfb bc c hbI hcI. cbn beta in hrf1.
-  rewrite /mvp_born_leadb in hlb. move/andP: hlb => [hb1 hb2].
+  rewrite /mvp_born_leadb_x in hlb. move/andP: hlb => [hb1 hb2].
   set (A := List.rev c.(cstr_args)) in *.
   set (fb := mvp_born_fb Σ0 target md T k.1.1 cmd k (kcT k) A).
   have hfbN : forall q t, fb q t = None <-> mvp_born_at D target md T k.1.1 cmd k (kcT k) A q t = None.
@@ -197,10 +204,10 @@ Proof.
       { apply mvp_index_free_of. apply forallb_forall => cb hcb. by rewrite (hind cb hcb). }
       have hci : c.(cstr_indices) = [].
       { move: hfr => /forallb_forall /(_ bc hbI) /andP [_ /forallb_forall /(_ c hcI)]. by destruct (cstr_indices c). }
-      split; [intros; apply mvp_lead_fieldb_g_free; [intros; apply mvp_lead_cvic_nil|exact hfree|exact hind]|].
-      rewrite hci /mvp_index_tele (hind bc hbI). apply mvp_lead_instb_g_nil. intros; apply mvp_lead_cvic_nil.
+      split; [intros; apply mvp_lead_fieldb_g_free; [intros; apply (mvp_lic_le_nil D lic hlic_of)|exact hfree|exact hind]|].
+      rewrite hci /mvp_index_tele (hind bc hbI). apply mvp_lead_instb_g_nil. intros; apply (mvp_lic_le_nil D lic hlic_of).
     + have [h1 h2] := mvp_lead_ctorb_at_g_spec _ k.1.1 cmd gb bc c
-          (mvp_lead_ctorb_at_g_mono _ _ (mvp_lead_cvic_mono _ _ hcvl_of D) k.1.1 cmd gb bc c hbl). split; [exact h1|exact h2].
+          hbl. split; [exact h1|exact h2].
   - (* the late fields after the shortened lead *)
     intros hlt Ξ1 d Ξ2 eA hno hfb hnb hgt. rewrite -/A in eA. change (Nat.min gs gb < gs) in hlt. have hgb : gb < gs by lia.
     have eg : Nat.min gs gb = gb by lia.
@@ -254,11 +261,11 @@ Theorem born_ctor_typed (wfΣt : wf Σt.1) ue (hue : mvp_ue_ok ue (global_ext_le
   (hargs : mvp_args_capb_mt ue D target md mt (kcT k) k cmd = true)
   (hk : In k (mvp_bkeys T)) (hnew : existsb (fun k0 => k == k0) keys = false)
   (hcl : mvp_born_closedb D target md T) (hall : mvp_born_allb D target md T)
-  (hctors : mvp_born_ctorsb D target md keys T)
+  (hctors : mvp_born_ctorsb_x lic lsc D target md keys T)
   (hrfb : mvp_rec_ctors_okb_b D target md T k (kcT k) cmd)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true) (hro : mvp_copy_orderb D k.1.1 cmd = true)
-  (hlead : mvp_copy_lead_cvb cvl D k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_wylx cvl ue D target md (mvp_beta_alt ue D target md kn (kcT k) k cmd) (Some []) #|kcT k|
+  (hlead : mvp_copy_lead_gb lic k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
+  (hbk : mvp_beta_key_okb_wylx_g lic lsc ue D target md (mvp_beta_alt ue D target md kn (kcT k) k cmd) (Some []) #|kcT k|
      (mvp_cap_doms (kcT k)) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
@@ -270,7 +277,7 @@ Theorem born_ctor_typed (wfΣt : wf Σt.1) ue (hue : mvp_ue_ok ue (global_ext_le
     (mvp_copy_constructor_b D target md ik keys T k.1.1 cmd k (kcT k) c).2.
 Proof.
   have hbI := nth_error_In _ _ hb. have hcI := nth_error_In _ _ hj.
-  have hck : mvp_born_leadb D target md T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args)) bc c &&
+  have hck : mvp_born_leadb_x lic lsc D target md T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args)) bc c &&
     (existsb (fun k0 => k == k0) keys || alli (mvp_born_redb D target md T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args))) 0 (List.rev c.(cstr_args))).
   { move: hctors => /forallb_forall /(_ k hk). rewrite hcm.
     move=> /forallb_forall /(_ bc hbI) /forallb_forall /(_ c hcI). exact. }

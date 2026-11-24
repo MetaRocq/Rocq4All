@@ -324,6 +324,7 @@ theories/NestedMvpReannot.v
 theories/NestedMvpElabEta.v
 theories/NestedMvpElab.v
 theories/NestedMvpElabD.v
+theories/NestedMvpLateG.v
 theories/NestedMvpCtorTyping.v
 theories/NestedMvpOxMono.v
 theories/NestedMvpTxMono.v
@@ -334,6 +335,7 @@ theories/NestedMvpFxMono.v
 theories/NestedMvpBorn.v
 theories/NestedMvpBornChecks.v
 theories/NestedMvpBornTyping.v
+theories/NestedMvpBornLeadX.v
 theories/NestedMvpBornCtor.v
 theories/NestedMvpBornOld.v
 theories/NestedMvpBornIdx.v
@@ -478,6 +480,7 @@ theories/NestedMvpNormGen4.v
 theories/NestedMvpConvCert.v
 theories/NestedMvpConvRup.v
 theories/NestedMvpBornChecksN3.v
+theories/NestedMvpBornLeadGx.v
 theories/NestedMvpBornLevels.v
 theories/NestedMvpBornIxAll.v
 theories/NestedMvpArgUp.v
