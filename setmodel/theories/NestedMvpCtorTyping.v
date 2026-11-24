@@ -5268,14 +5268,31 @@ Proof.
   intros hw h. exact (gen caps copy_cap_typed Γ hw h).
 Qed.
 
-Theorem copy_ncc_typed_gen (wfΣt : wf Σt.1)
+(** Run 121 (T3, D120-3, step b): [copy_ncc_typed_gen] over an abstract
+    field-domain list [L] and guard [G] (as [copy_fields_typed_gbl]).  The key
+    check [hbk] is replaced by its two consequences: the lead alternative
+    [hbfree0] and, for this constructor, the β-field test of every field read
+    over [L] together with the late-field test ([hbc], the conclusion of
+    [mvp_beta_fieldsb_wl_spec]).  [copy_ncc_typed_gen] below keeps its name
+    and statement and is the instance [L := mvp_beta_fdl target k 0 · []],
+    [G := copy_nb fb]; [copy_ncc_typed_genb] is the instance at the born-aware
+    list [mvp_beta_fdl_b], without [copy_born_beta]. *)
+Theorem copy_ncc_typed_genl (wfΣt : wf Σt.1)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb C cmd 0) = true) (hro : mvp_order_gb lsc ue D target C k cmd = true)
   (hlead : mvp_copy_lead_gb lic C cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_wylx_g lic lsc ue D target md (mvp_beta_alt_mt ue D target md mtb caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
+  (hbfree0 : mvp_beta_idx_okb_y D target true (Some []) k cmd = true \/ mvp_blead_gb lic target k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
   b0 bc j c (hb : nth_error cmd.(ind_bodies) b0 = Some bc) (hj : nth_error bc.(ind_ctors) j = Some c)
   (g : nat) (fb : nat -> term -> option nested_field_view) (P : nat -> Prop)
+  (L : context -> list term) (G : context -> Prop)
+  (hLlen : forall Ξ1 : context, #|L Ξ1| = #|Ξ1|)
+  (hGL : forall (Ξ1 : context) d, G (Ξ1 ++ [d]) -> G Ξ1 × ∑ e, (L (Ξ1 ++ [d]) = e :: L Ξ1) ×
+     (closedn 0 e -> (fb #|Ξ1| d.(decl_type) = None) × (e = mvp_beta_fdom target k #|Ξ1| d)))
+  (hbc : forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 ->
+     mvp_beta_fieldb_w ue D target md (mvp_beta_alt_mt ue D target md mtb caps k cmd) (Some (L Ξ1)) #|caps| (mvp_cap_doms caps) k #|Ξ1| d /\
+     (no_ind_occ k.1.1 d.(decl_type) -> mvp_is_betab target k #|Ξ1| d = false ->
+      negb (mvp_no_betab target k 0 Ξ1) -> mvp_late_lt_g lsc ue D target cmd k (List.rev c.(cstr_args)) #|Ξ1| d))
   (hgs : g <= mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args)))
   (hglead : g < mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args)) ->
     (forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 ->
@@ -5289,7 +5306,9 @@ Theorem copy_ncc_typed_gen (wfΣt : wf Σt.1)
      mvp_late_fieldb_g lsc cmd #|Ξ1| d || mvp_late_field1b_g lsc cmd (List.rev (firstn g1 (List.rev c.(cstr_args)))) g1 #|Ξ1| d)
   (hrf : forall q d, nth_error (List.rev c.(cstr_args)) q = Some d -> no_ind_occ C d.(decl_type) = false ->
      fb q d.(decl_type) = None -> cls q d.(decl_type) <> mk_fixed)
-  (hbg : copy_born_lead (List.rev c.(cstr_args)) fb g) (hbnb : copy_born_beta (List.rev c.(cstr_args)) fb)
+  (hbg : copy_born_lead (List.rev c.(cstr_args)) fb g)
+  (hGb : forall (Ξ1 : context) d Ξ2 t', List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 ->
+     mvp_beta target (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = Some t' -> G Ξ1)
   (hborn : copy_born_ok (List.rev c.(cstr_args)) fb P) :
   nested_constructor_typed Σt target uabs o (#|md.(ind_bodies)| + (base + b0))
     (mvp_cap_sort caps ui cmd bc.(ind_sort)@[ui])
@@ -5309,8 +5328,6 @@ Proof.
   have hcixb := mvp_copy_indices_wb_spec _ _ ue D k cmd hcix.
   destruct (mvp_copy_lead_gb_spec _ C cmd hlead bc c hbI hcI) as [hlf hlr].
   (* G6: the lead stops at the first β-field *)
-  have [hbf hbfree0] := mvp_beta_key_okb_wylx_g_inv _ _ _ _ _ _ _ _ _ _ _ _ hbk.
-  have hbc := proj1 (mvp_ctors_allb_spec cmd _) hbf bc c hbI hcI.
   (* Run 30 (S2): the lead also stops at the first S2 field (a lifted
      reference to the block, whose copy field is the body of the lift);
      when the container has indices no constructor has an S2 field and
@@ -5368,8 +5385,8 @@ Proof.
   rw mvp_params_context.
   apply (copy_prepend_typed wfΣt); [exact mvp_params_wf_target|]. rw mvp_inst_sorts_rev.
   change (md.(ind_params) ,,, Γc) with (md.(ind_params) ,,, ([] ++ Γc)).
-  refine (copy_fields_typed_gb wfΣt (List.rev c.(cstr_args)) g (Nat.min (mvp_slead target true k 0 (List.rev c.(cstr_args))) g) (Nat.le_min_r _ _) _ _ (mvp_cap_sort caps ui cmd bc.(ind_sort)@[ui])
-    fb P hbg hbnb hne hcixb _ hT _ _ _ _ _ _ _ hborn _
+  refine (copy_fields_typed_gbl wfΣt (List.rev c.(cstr_args)) g (Nat.min (mvp_slead target true k 0 (List.rev c.(cstr_args))) g) (Nat.le_min_r _ _) _ _ (mvp_cap_sort caps ui cmd bc.(ind_sort)@[ui])
+    fb P L G hLlen hGL hbg hGb hne hcixb _ hT _ _ _ _ _ _ _ hborn _
     (List.rev c.(cstr_args)) [] [] eq_refl eq_refl _ _ _ _ _).
   - exact hbody.
   - exact (Nat.le_trans _ _ _ hgs (mvp_slead_lead target mvp_ssw k 0 _)).
@@ -5394,12 +5411,12 @@ Proof.
     + (* run 119: the general order test, old or in the leading fields *)
       destruct (mvp_order_gb_spec lsc ue D hlsc_of target C k cmd hro bc c hbI hcI Ξ1 d Ξ2 eA hd h) as [hl|hl]; apply/orP; [left|right]; exact hl.
     + (* run 58: the late-field test of the β arm, old or in the leading fields *)
-      have := proj2 (mvp_beta_fieldsb_wl_spec ue D target md _ (mvp_beta_alt_mt ue D target md mtb caps k cmd) #|caps| (mvp_cap_doms caps) k _ (Some []) false 0 hbc Ξ1 d Ξ2 eA) hd hib ltac:(by rewrite h).
-      rewrite Nat.add_0_l. move/(mvp_late_lt_g_spec lsc ue D hlsc_of target cmd k _ _ _) => [hl|hl]; apply/orP; [left|right]; exact hl.
+      have := proj2 (hbc Ξ1 d Ξ2 eA) hd hib ltac:(by rewrite h).
+      move/(mvp_late_lt_g_spec lsc ue D hlsc_of target cmd k _ _ _) => [hl|hl]; apply/orP; [left|right]; exact hl.
     + (* a field after an S2 field is a late field *)
       apply/orP; left. exact (mvp_late_fieldb_g_of D lsc hlsc_of cmd _ d (proj2 (hs2f Ξ1 d Ξ2 eA) hd hib h)).
   - intros Ξ1 d Ξ2 t' eA hd hbt.
-    have hf := proj1 (mvp_beta_fieldsb_wl_spec ue D target md _ (mvp_beta_alt_mt ue D target md mtb caps k cmd) #|caps| (mvp_cap_doms caps) k _ (Some []) false 0 hbc Ξ1 d Ξ2 eA).
+    have hf := proj1 (hbc Ξ1 d Ξ2 eA).
     exact (mvp_beta_fieldb_w_some ue D target md _ _ _ _ k _ d t' hf hbt).
   - intros Ξ1 d Ξ2 eA hd hfb.
     have hn : nth_error (List.rev c.(cstr_args)) #|Ξ1| = Some d by rw eA nth_error_app2 // Nat.sub_diag.
@@ -5446,8 +5463,105 @@ Proof.
   - intros _. reflexivity.
   - intros h. exists []. cbn in h. have -> : g = 0 by lia.
     reflexivity.
-  - intros _ i A0 h. destruct i; discriminate.
+  - intros _ i A0 h. exfalso. have hl0 := hLlen []. destruct (L []) as [|x0 l0]; [by destruct i|discriminate hl0].
   - intros j0 dj h. by rewrite nth_error_nil in h.
+Qed.
+
+Theorem copy_ncc_typed_gen (wfΣt : wf Σt.1)
+  (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb C cmd 0) = true) (hro : mvp_order_gb lsc ue D target C k cmd = true)
+  (hlead : mvp_copy_lead_gb lic C cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
+  (hbk : mvp_beta_key_okb_wylx_g lic lsc ue D target md (mvp_beta_alt_mt ue D target md mtb caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
+  (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
+  (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
+  b0 bc j c (hb : nth_error cmd.(ind_bodies) b0 = Some bc) (hj : nth_error bc.(ind_ctors) j = Some c)
+  (g : nat) (fb : nat -> term -> option nested_field_view) (P : nat -> Prop)
+  (hgs : g <= mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args)))
+  (hglead : g < mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args)) ->
+    (forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 ->
+      mvp_lead_fieldb_g lic C cmd (cmd.(ind_params) ,,, List.rev (firstn g (List.rev c.(cstr_args)))) g #|Ξ1| d.(decl_type)) ×
+    mvp_lead_instb_g lic (cmd.(ind_params) ,,, List.rev (firstn g (List.rev c.(cstr_args))))
+      (#|List.rev c.(cstr_args)| - g) c.(cstr_indices) (mvp_index_tele g bc))
+  (hglate : g < mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args)) ->
+    forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) -> fb #|Ξ1| d.(decl_type) = None ->
+     mvp_beta target (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = None -> g < #|Ξ1| ->
+     let g1 := Nat.min (mvp_slead target true k 0 (List.rev c.(cstr_args))) g in
+     mvp_late_fieldb_g lsc cmd #|Ξ1| d || mvp_late_field1b_g lsc cmd (List.rev (firstn g1 (List.rev c.(cstr_args)))) g1 #|Ξ1| d)
+  (hrf : forall q d, nth_error (List.rev c.(cstr_args)) q = Some d -> no_ind_occ C d.(decl_type) = false ->
+     fb q d.(decl_type) = None -> cls q d.(decl_type) <> mk_fixed)
+  (hbg : copy_born_lead (List.rev c.(cstr_args)) fb g) (hbnb : copy_born_beta (List.rev c.(cstr_args)) fb)
+  (hborn : copy_born_ok (List.rev c.(cstr_args)) fb P) :
+  nested_constructor_typed Σt target uabs o (#|md.(ind_bodies)| + (base + b0))
+    (mvp_cap_sort caps ui cmd bc.(ind_sort)@[ui])
+    (nested_binders_context (mvp_params md))
+    (nested_parameters_prepend kc (mvp_fields (mvp_copy_field_gb kc base vc fb C cmd k) 0
+       (mvp_copy_sorts_sh target C cmd k kc 0 (List.rev (mvp_inst_sorts k.1.2 c.(cstr_args))))
+       (fun q => mvp_params_at (mvp_npars md) (#|kc| + q) ++ mvp_cap_args #|kc| q ++ mvp_copy_cindices k c q))).
+Proof.
+  have [hbf hbfree0] := mvp_beta_key_okb_wylx_g_inv _ _ _ _ _ _ _ _ _ _ _ _ hbk.
+  have hbc := proj1 (mvp_ctors_allb_spec cmd _) hbf bc c (nth_error_In _ _ hb) (nth_error_In _ _ hj).
+  have hLlen : forall Ξ1 : context, #|mvp_beta_fdl target k 0 Ξ1 []| = #|Ξ1|
+    by intros Ξ1; rewrite mvp_beta_fdl_length /=; lia.
+  have hGL : forall (Ξ1 : context) d, copy_nb fb (Ξ1 ++ [d]) -> copy_nb fb Ξ1 × ∑ e, (mvp_beta_fdl target k 0 (Ξ1 ++ [d]) [] = e :: mvp_beta_fdl target k 0 Ξ1 []) ×
+     (closedn 0 e -> (fb #|Ξ1| d.(decl_type) = None) × (e = mvp_beta_fdom target k #|Ξ1| d)).
+  { intros Ξ1 d h. destruct (copy_nb_snoc fb Ξ1 d h) as [h1 h2]. split; [exact h1|].
+    exists (mvp_beta_fdom target k #|Ξ1| d). split; [by rewrite mvp_beta_fdl_snoc|]. intros _. split; [exact h2|reflexivity]. }
+  refine (copy_ncc_typed_genl wfΣt hrs hro hlead hcix hbfree0 hs2k hassum b0 bc j c hb hj g fb P
+    (fun Ξ1 => mvp_beta_fdl target k 0 Ξ1 []) (copy_nb fb) hLlen hGL _ hgs hglead hglate hrf hbg hbnb hborn).
+  intros Ξ1 d Ξ2 eA.
+  exact (mvp_beta_fieldsb_wl_spec ue D target md _ (mvp_beta_alt_mt ue D target md mtb caps k cmd) #|caps| (mvp_cap_doms caps) k _ (Some []) false 0 hbc Ξ1 d Ξ2 eA).
+Qed.
+
+Lemma mvp_beta_fdl_b_len0 fb (Ξ1 : context) : #|mvp_beta_fdl_b fb 0 Ξ1 []| = #|Ξ1|.
+Proof. rewrite mvp_beta_fdl_b_length /=; lia. Qed.
+
+Lemma mvp_beta_fdl_b_gl fb (Ξ1 : context) d : True -> True × ∑ e, (mvp_beta_fdl_b fb 0 (Ξ1 ++ [d]) [] = e :: mvp_beta_fdl_b fb 0 Ξ1 []) ×
+  (closedn 0 e -> (fb #|Ξ1| d.(decl_type) = None) × (e = mvp_beta_fdom target k #|Ξ1| d)).
+Proof.
+  intros _. split; [exact I|].
+  exists (mvp_beta_fdom_b fb #|Ξ1| d). split; [by rewrite mvp_beta_fdl_b_snoc|].
+  rewrite /mvp_beta_fdom_b. destruct (fb #|Ξ1| d.(decl_type)) as [v|]; [discriminate|]. intros _. split; reflexivity.
+Qed.
+
+(** The constructor theorem at the born-aware list: a β-field may follow a
+    born field.  What remains for the checker side is a boolean test whose
+    specification is [hbc]. *)
+Theorem copy_ncc_typed_genb (wfΣt : wf Σt.1)
+  (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb C cmd 0) = true) (hro : mvp_order_gb lsc ue D target C k cmd = true)
+  (hlead : mvp_copy_lead_gb lic C cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
+  (hbfree0 : mvp_beta_idx_okb_y D target true (Some []) k cmd = true \/ mvp_blead_gb lic target k cmd = true)
+  (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
+  (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
+  b0 bc j c (hb : nth_error cmd.(ind_bodies) b0 = Some bc) (hj : nth_error bc.(ind_ctors) j = Some c)
+  (g : nat) (fb : nat -> term -> option nested_field_view) (P : nat -> Prop)
+  (hbc : forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 ->
+     mvp_beta_fieldb_w ue D target md (mvp_beta_alt_mt ue D target md mtb caps k cmd) (Some (mvp_beta_fdl_b fb 0 Ξ1 [])) #|caps| (mvp_cap_doms caps) k #|Ξ1| d /\
+     (no_ind_occ k.1.1 d.(decl_type) -> mvp_is_betab target k #|Ξ1| d = false ->
+      negb (mvp_no_betab target k 0 Ξ1) -> mvp_late_lt_g lsc ue D target cmd k (List.rev c.(cstr_args)) #|Ξ1| d))
+  (hgs : g <= mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args)))
+  (hglead : g < mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args)) ->
+    (forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 ->
+      mvp_lead_fieldb_g lic C cmd (cmd.(ind_params) ,,, List.rev (firstn g (List.rev c.(cstr_args)))) g #|Ξ1| d.(decl_type)) ×
+    mvp_lead_instb_g lic (cmd.(ind_params) ,,, List.rev (firstn g (List.rev c.(cstr_args))))
+      (#|List.rev c.(cstr_args)| - g) c.(cstr_indices) (mvp_index_tele g bc))
+  (hglate : g < mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args)) ->
+    forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 -> no_ind_occ C d.(decl_type) -> fb #|Ξ1| d.(decl_type) = None ->
+     mvp_beta target (subst (List.rev k.2) #|Ξ1| d.(decl_type)@[ui]) = None -> g < #|Ξ1| ->
+     let g1 := Nat.min (mvp_slead target true k 0 (List.rev c.(cstr_args))) g in
+     mvp_late_fieldb_g lsc cmd #|Ξ1| d || mvp_late_field1b_g lsc cmd (List.rev (firstn g1 (List.rev c.(cstr_args)))) g1 #|Ξ1| d)
+  (hrf : forall q d, nth_error (List.rev c.(cstr_args)) q = Some d -> no_ind_occ C d.(decl_type) = false ->
+     fb q d.(decl_type) = None -> cls q d.(decl_type) <> mk_fixed)
+  (hbg : copy_born_lead (List.rev c.(cstr_args)) fb g)
+  (hborn : copy_born_ok (List.rev c.(cstr_args)) fb P) :
+  nested_constructor_typed Σt target uabs o (#|md.(ind_bodies)| + (base + b0))
+    (mvp_cap_sort caps ui cmd bc.(ind_sort)@[ui])
+    (nested_binders_context (mvp_params md))
+    (nested_parameters_prepend kc (mvp_fields (mvp_copy_field_gb kc base vc fb C cmd k) 0
+       (mvp_copy_sorts_sh target C cmd k kc 0 (List.rev (mvp_inst_sorts k.1.2 c.(cstr_args))))
+       (fun q => mvp_params_at (mvp_npars md) (#|kc| + q) ++ mvp_cap_args #|kc| q ++ mvp_copy_cindices k c q))).
+Proof.
+  exact (copy_ncc_typed_genl wfΣt hrs hro hlead hcix hbfree0 hs2k hassum b0 bc j c hb hj g fb P
+    (fun Ξ1 => mvp_beta_fdl_b fb 0 Ξ1 []) (fun _ => True) (mvp_beta_fdl_b_len0 fb) (mvp_beta_fdl_b_gl fb) hbc
+    hgs hglead hglate hrf hbg (fun _ _ _ _ _ _ => I) hborn).
 Qed.
 
 (** Run 64: the instance without born fields (statement unchanged). *)
