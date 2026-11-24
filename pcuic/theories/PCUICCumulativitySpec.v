@@ -1522,6 +1522,18 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
 | conv_iota_irrel : forall ci mdecl idecl cdecl indices c p ps brs br s,
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := case_motive predctx p in
+    let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm 0 cdecl in
+    (* [cbty], [ci_br] and [get_proj] are bound with the other lets, before
+       every premise: the conclusion mentions [get_proj], and no let then
+       follows a [typing] premise or the recursive premise. *)
+    let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
+    (* Emit one projection per assumption, including in contexts with lets.
+       Reverse the projections from context order to constructor-argument
+       order because [iota_red] reverses its input before substitution. *)
+    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices) p.(puinst)
+                        p.(pcontext)
+                        (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1
+                        cbty.1) in
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     (* The declared relevance fixes the inductive's sort to [sSProp]. *)
     idecl.(ind_relevance) = Irrelevant ->
@@ -1542,17 +1554,6 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     typing Σ Γ (case_type predctx p indices c) (tSort ps) ->
     nth_error (idecl.(ind_ctors)) 0 = Some cdecl ->
     nth_error brs 0 = Some br ->
-    let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm 0 cdecl in
-    (* [ci_br] and [get_proj] are bound before the recursive premise below:
-       no let then follows a recursive argument of the constructor. *)
-    let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
-    (* Emit one projection per assumption, including in contexts with lets.
-       Reverse the projections from context order to constructor-argument
-       order because [iota_red] reverses its input before substitution. *)
-    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices) p.(puinst)
-                        p.(pcontext)
-                        (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1
-                        cbty.1) in
     (* The reduction guard requires conversion of the return and branch
        types at the common sort [s]. *)
     Σ ;;; Γ ,,, cbty.1 ⊢ lift0 #|cbty.1| (case_type predctx p indices c)
@@ -2494,8 +2495,8 @@ Section ConvSpec0IndAll.
           predctx ptm Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
           Hret Hside Hbrty Hbr Hlen                             (* 20 iota_rel*)
       | ci mdecl idecl cdecl indices c p ps brs br s
-          predctx ptm Hdecl Hindrel Helim Hfields Ht Hirr Hret Hside Hbrty Hres Hcd Hbr
-          cbty ci_br get_proj
+          predctx ptm cbty ci_br get_proj
+          Hdecl Hindrel Helim Hfields Ht Hirr Hret Hside Hbrty Hres Hcd Hbr
           Hconv                                   (* 21 iota_irr*)
       | mfix idx args narg fn arg Targ T
           Ht Hufix Hctor Hnth Harg Hrel                         (* 22 fix     *)
@@ -3379,8 +3380,8 @@ Section ConvSpec0Rect.
           predctx ptm Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
           Hret Hside Hbrty Hbr Hlen
       | ci mdecl idecl cdecl indices c p ps brs br s
-          predctx ptm Hdecl Hindrel Helim Hfields Ht Hirr Hret Hside Hbrty Hres Hcd Hbr
-          cbty ci_br get_proj
+          predctx ptm cbty ci_br get_proj
+          Hdecl Hindrel Helim Hfields Ht Hirr Hret Hside Hbrty Hres Hcd Hbr
           Hconv
       | mfix idx args narg fn arg Targ T Ht Hufix Hctor Hnth Harg Hrel
       | pr ui pars sp mfix idx args narg fn T Ht Hred Hucofix
