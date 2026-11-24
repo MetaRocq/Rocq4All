@@ -156,12 +156,19 @@ Qed.
 Local Notation proposal := (oracle_proposal validate declarations (template_universes Σ)
   valid_sort valid_instance).
 
-Theorem oracle_proposal_sound fuel :
- proposal_sound (TemplateSplit.step declarations (template_universes Σ)) (proposal fuel).
+(** What an answer of the proposal carries: typed sources of both sides at
+    the natural number type, each convertible to a literal. *)
+Lemma oracle_proposal_inv fuel context A s context' B r lhs rhs result :
+ proposal fuel (split_compare context A s context' B r lhs rhs) ↦ Some result ->
+ exists Γ ind left right a b,
+  ∥ wf_local Σ Γ × (Σ ⨾ Γ ⊢ left : tInd ind [] []) × (Σ ⨾ Γ ⊢ right : tInd ind [] []) ×
+    convSpec0 typing Σ Γ left (tNat ind a) (tInd ind [] []) ×
+    convSpec0 typing Σ Γ right (tNat ind b) (tInd ind [] []) ∥ /\
+  (context = trans_local Γ) /\ (context' = trans_local Γ) /\ (A = Ast.tInd ind []) /\ (B = Ast.tInd ind []) /\
+  (lhs = trans left) /\ (rhs = trans right) /\ (Sort.is_sprop s = false) /\ (Sort.is_sprop r = false) /\
+  result = Some (NatLit.eqb a b).
 Proof.
- intros q result observed. destruct q as [request|context A s context' B r lhs rhs|context context' lhs rhs];
-  cbn [oracle_proposal] in observed;
-  try (apply arithmetic_validation_return_inv in observed; discriminate observed).
+ intros observed. cbn [oracle_proposal] in observed.
  destruct (arithmetic_context_same context context' && negb (Sort.is_sprop s) && negb (Sort.is_sprop r) &&
      eqb_template_term A B) eqn:eligible;
    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
@@ -218,12 +225,24 @@ Proof.
    typed_left left_literal) as [converted_left].
  destruct (eval_literal_sound wfΣ hInj hHeads hNorm hComparison view found _ eval_sound Γ right b
    typed_right right_literal) as [converted_right].
+ exists Γ, (mkInd key 0), left, right, a, b.
+ split; [constructor; repeat split; assumption|]. repeat split; assumption || reflexivity.
+Qed.
+
+Theorem oracle_proposal_sound fuel :
+ proposal_sound (TemplateSplit.step declarations (template_universes Σ)) (proposal fuel).
+Proof.
+ intros q result observed. destruct q as [request|context A s context' B r lhs rhs|context context' lhs rhs];
+  try (cbn [oracle_proposal] in observed; apply arithmetic_validation_return_inv in observed; discriminate observed).
+ destruct (oracle_proposal_inv _ _ _ _ _ _ _ _ _ _ observed)
+   as [Γ [ind [left [right [a [b [[[local [typed_left [typed_right [converted_left converted_right]]]]]
+      [-> [-> [-> [-> [-> [-> [left_sort [right_sort ->]]]]]]]]]]]]]]].
  eapply (TemplateConversionTwoContextsRelevance.template_split_compare_relevance
    declarations (template_universes Σ) (backend := template_completed_backend declarations (template_universes Σ)))
      with (s := Sort.type1) (r := Sort.type1).
  + cbn. now rewrite left_sort.
  + cbn. now rewrite right_sort.
- + exact (oracle_literal_comparison Γ (mkInd key 0) left right a b local typed_left typed_right
+ + exact (oracle_literal_comparison Γ ind left right a b local typed_left typed_right
      converted_left converted_right).
 Qed.
 
