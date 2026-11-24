@@ -30,6 +30,21 @@
       (equal to the acceptance with [mvp_born_keyb_n3] under the same
       hypothesis), [mvp_born_okb_gul8s_of_gue8].
 
+    Second part (D117-2, part 3): the β-lead test of the key check at the
+    lead oracle.
+
+    - [mvp_born_keyb_mtx lcv mtc b]: [mvp_born_keyb_mt] with
+      [mvp_beta_key_okb_wylx lcv] (NestedMvpCtorTyping.v), i.e. the old
+      test, or (lazy [if]) the same field test with the β-lead test taken
+      with [lcv];
+    - [mvp_born_keyb_mtx_of_mt]: old implies new, for every [lcv];
+    - [mvp_born_keyb_mtx_in]: the conjuncts for one key, in the form of
+      the hypotheses [hico], [hro], [hs2k], [hbk] of the consumer theorems
+      ([born_ctor_any_typed], NestedMvpBornOld.v) at [cvl := lcv];
+    - [mvp_born_keyb_shx lcv b], [mvp_born_okb_gul8x]: the key check and
+      the acceptance at the table's block and the lead oracle
+      [mvp_copy_cvy8]; [mvp_born_okb_gul8x_of_gul8s].
+
     The live gate is untouched.  No new typing rule, hypothesis or axiom. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
@@ -101,6 +116,57 @@ Lemma mvp_born_okb_gul8s_of_gue8 Lf b : b.(bsh_sh).(msh_mt) = mvp_compile Σ kn 
 Proof.
   intros e h. rewrite (mvp_born_okb_gul8s_eq Lf b e).
   exact (mvp_born_okb_gul8_of_gue8 sb Σ kn target md acb Lf b h).
+Qed.
+
+(** ** The β-lead test at the lead oracle *)
+
+Definition mvp_born_keyb_mtx (lcv : context -> Sort.t -> term -> term -> bool) (mtc : mutual_inductive_body)
+  (b : mvp_bshared) : bool :=
+  forallb (fun k => match mvp_container Σ k with
+    | Some cmd => let caps := mvp_bcaps b.(bsh_T) k in
+      let ue := if mvp_container_capb_atl_n3 sb Σ target md b.(bsh_T) None k cmd b.(bsh_mt) caps then None else Some (mvp_levels md cmd) in
+      if mvp_icontainer_nu cmd then if cmd.(ind_npars) =? #|k.2| then
+      if mvp_copy_orderb Σ k.1.1 cmd then
+      if mvp_s2_key_okb Σ target mvp_ssw k cmd then
+        mvp_beta_key_okb_wylx lcv ue Σ target md (mvp_beta_alt_mt ue Σ target md mtc caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd
+      else false else false else false else false
+    | None => true end) (mvp_bkeys b.(bsh_T)).
+
+Lemma mvp_born_keyb_mtx_of_mt lcv mtc b : mvp_born_keyb_mt mtc b -> mvp_born_keyb_mtx lcv mtc b.
+Proof.
+  unfold mvp_born_keyb_mt, mvp_born_keyb_mtx. move/forallb_forall => h. apply/forallb_forall => k hk.
+  move: (h k hk). destruct (mvp_container Σ k) as [cmd|]; [|done]. cbv zeta.
+  destruct (mvp_icontainer_nu cmd); [|done]. destruct (cmd.(ind_npars) =? #|k.2|); [|done].
+  destruct (mvp_copy_orderb Σ k.1.1 cmd); [|done]. destruct (mvp_s2_key_okb Σ target mvp_ssw k cmd); [|done].
+  exact (mvp_beta_key_okb_wylx_of _ _ _ _ _ _ _ _ _ _ _).
+Qed.
+
+Lemma mvp_born_keyb_mtx_in lcv mtc b k cmd : mvp_born_keyb_mtx lcv mtc b -> In k (mvp_bkeys b.(bsh_T)) ->
+  mvp_container Σ k = Some cmd ->
+  let caps := mvp_bcaps b.(bsh_T) k in
+  let ue := if mvp_container_capb_atl_n3 sb Σ target md b.(bsh_T) None k cmd b.(bsh_mt) caps then None else Some (mvp_levels md cmd) in
+  [/\ icontainer_nu_spec cmd, cmd.(ind_npars) = #|k.2|, mvp_copy_orderb Σ k.1.1 cmd, mvp_s2_key_okb Σ target mvp_ssw k cmd &
+      mvp_beta_key_okb_wylx lcv ue Σ target md (mvp_beta_alt_mt ue Σ target md mtc caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true].
+Proof.
+  unfold mvp_born_keyb_mtx. move/forallb_forall => h hin hc. move: (h k hin). rewrite hc. cbv zeta.
+  destruct (mvp_icontainer_nu cmd) eqn:e1; [|done]. destruct (Nat.eqb_spec cmd.(ind_npars) #|k.2|) as [e2|]; [|done].
+  destruct (mvp_copy_orderb Σ k.1.1 cmd); [|done]. destruct (mvp_s2_key_okb Σ target mvp_ssw k cmd); [|done].
+  intros hb. split; [exact (proj1 (mvp_icontainer_nu_spec cmd) e1)|exact e2|reflexivity|reflexivity|exact hb].
+Qed.
+
+Definition mvp_born_keyb_shx (lcv : context -> Sort.t -> term -> term -> bool) (b : mvp_bshared) : bool :=
+  mvp_born_keyb_mtx lcv b.(bsh_sh).(msh_mt) b.
+
+Lemma mvp_born_keyb_shx_of_sh lcv b : mvp_born_keyb_sh b -> mvp_born_keyb_shx lcv b.
+Proof. exact (mvp_born_keyb_mtx_of_mt lcv _ b). Qed.
+
+Definition mvp_born_okb_gul8x (Lf : mvp_btab -> LevelSet.t) (b : mvp_bshared) : bool :=
+  mvp_born_okb_gul8 sb Σ kn target md acb (mvp_born_keyb_shx (mvp_copy_cvy8 Σ)) Lf b.
+
+Lemma mvp_born_okb_gul8x_of_gul8s Lf b : mvp_born_okb_gul8s Lf b -> mvp_born_okb_gul8x Lf b.
+Proof.
+  unfold mvp_born_okb_gul8s, mvp_born_okb_gul8x, mvp_born_okb_gul8.
+  apply mvp_born_okb_gulx_kb. intros _. exact (mvp_born_keyb_shx_of_sh _ b).
 Qed.
 
 End KS.

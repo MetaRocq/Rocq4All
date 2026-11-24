@@ -21,6 +21,10 @@
     - [mvp_lead_xb lcv Σ C cmd] is the old test [mvp_lead_yb], or (lazy
       [if], evaluated only where the old one fails) the lead test with
       [lcv];
+    - the β part of the entry test has one more lazy alternative, read
+      only where the two old ones fail: [mvp_beta_key_okb_wylr lcv]
+      (NestedMvpCtorTyping.v), the same field test with the β-lead test
+      taken with [lcv] instead of [mvp_copy_cvy];
     - [mvp_container_capb_atl_lx], [mvp_container_capb_lx_l],
       [mvp_copy_capb_lx_l], [mvp_born_okb_gulx] are the definitions of
       NestedMvpBornGx.v with that test; in [mvp_born_okb_gulx] the key
@@ -97,9 +101,10 @@ Definition mvp_container_capb_atl_lx (T : mvp_btab) (ue : option LevelSet.t) (k 
   if mvp_lead_xb k.1.1 cmd then
   if mvp_copy_indices_xb Σ icv ue k cmd then
     if mvp_beta_key_okb_y ue Σ target md mvp_yx (mvp_beta_alt_mt ue Σ target md mt caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd then true
-    else if mvp_bx then
+    else if (if mvp_bx then
       mvp_beta_key_okb_wyl ue Σ target md mvp_yx (mvp_beta_alt_mt ue Σ target md mt caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd
-    else false
+    else false) then true
+    else mvp_beta_key_okb_wylr lcv ue Σ target md (mvp_beta_alt_mt ue Σ target md mt caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd
   else false else false else false else false else false else false.
 
 Lemma mvp_container_capb_atl_lx_inv T ue k cmd mt caps : mvp_container_capb_atl_lx T ue k cmd mt caps ->
@@ -115,7 +120,8 @@ Lemma mvp_container_capb_atl_lx_of_gx T ue k cmd mt caps :
 Proof.
   rw /mvp_container_capb_atl_gx /mvp_container_capb_atl_lx /mvp_lead_xb.
   case: closedu_instance => //. case: acb => //. case: mvp_rec_ctors_okb_n3 => //.
-  case: mvp_ctors_allb => //. by case: mvp_lead_yb.
+  case: mvp_ctors_allb => //. case: mvp_lead_yb => //. case: mvp_copy_indices_xb => //.
+  case: mvp_beta_key_okb_y => //. case: mvp_bx => //. by move=> ->.
 Qed.
 
 Definition mvp_container_capb_lx_l (L : LevelSet.t) (T : mvp_btab) (k : mvp_key) (cmd mt : mutual_inductive_body) (caps : list nested_binder) : bool :=
