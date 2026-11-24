@@ -53,3 +53,11 @@ Extract Constant TemplateSyntaxSharing.syntax_node_apps => "Syntax_sharing.smart
 Extract Constant TemplateSyntaxSharing.syntax_share_instance => "Syntax_sharing.universe_instance".
 
 Extract Constant TemplateSyntaxSharing.syntax_share_supported => "Syntax_sharing.supported".
+
+(** Term equality answers [true] on physically equal terms before running the
+    reference comparison. Trusted: OCaml physical equality of two extracted
+    terms implies their equality as Rocq terms; the answer [true] is then the
+    reference answer by [TemplateSyntaxEquality.eqb_template_term_physical]. *)
+From MetaRocq.TemplatePCUIC Require TemplateSyntaxEquality.
+Extract Inlined Constant TemplateSyntaxEquality.template_physical_shortcut =>
+ "(fun x y reference -> x == y || reference ())".

@@ -113,7 +113,7 @@ exact_sharing_tests.exe: _build/.stamp exact_sharing_tests.ml prepare_reference_
 NatLitExtract.vo: NatLitExtract.v Makefile ../Makefile.conf ../common/theories/NatLit.vo
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline NatLitExtract.v
 
-SyntaxSharingExtract.vo: SyntaxSharingExtract.v Makefile ../Makefile.conf ../template/theories/TemplateSyntaxSharing.vo ../template/theories/TemplateSyntaxSummary.vo ../safechecker/theories/template-typechecker/TemplateSyntaxSharingScope.vo
+SyntaxSharingExtract.vo: SyntaxSharingExtract.v Makefile ../Makefile.conf ../template/theories/TemplateSyntaxSharing.vo ../template/theories/TemplateSyntaxSummary.vo ../template/translation/TemplateSyntaxEquality.vo ../safechecker/theories/template-typechecker/TemplateSyntaxSharingScope.vo
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline SyntaxSharingExtract.v
 
 DeclarationIndexExtract.vo: DeclarationIndexExtract.v Makefile ../Makefile.conf ../safechecker/theories/template-cumulativity-checker/TemplateDeclarationIndex.vo ../safechecker/theories/template-cumulativity-checker/TemplateLiteralIndex.vo ../safechecker/theories/template-typechecker/TemplateEnvironmentPreparationCorrect.vo ../export/theories/LeanTranslate.vo ../safechecker/theories/template-typechecker/TemplateNatArithmeticEvaluator.vo ../safechecker/theories/template-typechecker/TemplateNatArithmeticBackend.vo ../safechecker/theories/template-typechecker/TemplateNatStagedContext.vo
