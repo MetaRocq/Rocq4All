@@ -53,7 +53,8 @@ From MetaRocq.UntypedSafeChecker Require Import OracleWhnfApp.
 
 From MetaRocq.SafeChecker Require Import TemplateConversionDeltaFreeSoundness TemplateConversionEnvironmentModel
  TemplateConversionSimulations.
-From MetaRocq.UntypedSafeChecker Require OracleWhnfApplications OracleWhnfCase OracleWhnfQuot OracleWhnfConstant OracleWhnfSteps.
+From MetaRocq.SafeChecker Require TemplateConversionDeltaFreeApplications TemplateConversionDeltaFreeCaseSoundness
+ TemplateConversionDeltaFreeQuotSoundness TemplateConversionDeltaFreeConstantSoundness TemplateConversionDeltaFreeSteps.
 From Equations.Prop Require Import DepElim.
 Import TemplateDeltaFreeSource.
 
@@ -170,7 +171,7 @@ Proof.
  pose proof e as shape.
  destruct t; try contradiction unl; trans_shape shape.
  apply result_reaches; [exact relevant|]. intros A typed rel.
- eapply (OracleWhnfApplications.OracleApplications.projection_dispatch wfΣ hNorm hInj hHeads declarations _
+ eapply (TemplateConversionDeltaFreeApplications.TemplateDeltaFreeApplications.projection_dispatch_generic wfΣ hNorm hInj hHeads declarations _
    oracle_head_call); [exact typed|exact rel|].
  rewrite e. apply oracle_run_under. exact execution.
 Qed.
@@ -183,7 +184,7 @@ Proof.
  destruct t; try contradiction unl; trans_shape shape.
  apply result_reaches; [exact relevant|]. intros A typed rel.
  rewrite <- e in execution. apply oracle_run_under in execution.
- eapply (OracleWhnfCase.OracleCaseSource.under_case wfΣ hNorm hInj _ oracle_head_call
+ eapply (TemplateConversionDeltaFreeCaseSoundness.TemplateDeltaFreeCaseSource.under_case_generic wfΣ hNorm hInj _ oracle_head_call
    (template_completed_environment_view wfΣ declarations translated) oracle_compare_call typed rel).
  exact execution.
 Qed.
@@ -196,9 +197,10 @@ Proof.
  apply result_reaches; [exact relevant|]. intros A typed rel.
  pose (constants := TemplateConversionFoundations.TemplateConversionEnvironment.template_constants_of_translation
    wfΣ translated).
- eapply (OracleWhnfSteps.OracleSteps.application_dispatch wfΣ hNorm hInj declarations _ oracle_head_call
-   (OracleWhnfConstant.OracleConstantSource.constant_dispatch wfΣ hNorm hInj _ constants
-     (OracleWhnfQuot.OracleQuotSource.quot_lift_dispatch wfΣ hNorm hInj hHeads _
+ eapply (TemplateConversionDeltaFreeSteps.TemplateDeltaFreeSteps.application_dispatch_generic wfΣ hNorm hInj declarations _ oracle_head_call
+   _ (fun _ _ _ _ => eq_refl)
+   (TemplateConversionDeltaFreeConstantSoundness.TemplateDeltaFreeConstantSource.constant_dispatch_generic wfΣ hNorm hInj _ constants
+     (TemplateConversionDeltaFreeQuotSoundness.TemplateDeltaFreeQuotSource.quot_lift_dispatch_generic wfΣ hNorm hInj hHeads _
        oracle_head_call constants))
    Γ t A h args w typed rel).
  - destruct t; try exact I. contradiction unl.

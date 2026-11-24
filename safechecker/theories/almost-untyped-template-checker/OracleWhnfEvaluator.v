@@ -53,7 +53,8 @@ From MetaRocq.UntypedSafeChecker Require Import OracleWhnfApp.
 
 From MetaRocq.SafeChecker Require Import TemplateConversionDeltaFreeSoundness TemplateConversionEnvironmentModel
  TemplateConversionSimulations.
-From MetaRocq.UntypedSafeChecker Require OracleWhnfApplications OracleWhnfCase OracleWhnfQuot OracleWhnfConstant OracleWhnfSteps.
+From MetaRocq.SafeChecker Require TemplateConversionDeltaFreeApplications TemplateConversionDeltaFreeCaseSoundness
+ TemplateConversionDeltaFreeQuotSoundness TemplateConversionDeltaFreeConstantSoundness TemplateConversionDeltaFreeSteps.
 From Equations.Prop Require Import DepElim.
 Import TemplateDeltaFreeSource.
 

@@ -805,9 +805,10 @@ rules included (instance agreement through `chain_ind_collapse`, relevance of
 the recursive argument, the quotient typing). Those proofs use their call
 invariant in two places only: a nested whnf answer preserves its source
 (`under_head_call`), and a singleton guard answered `true` is a conversion.
-Since existing statements must not change, five files are copies of them with
-the invariant replaced by a predicate `P` and those two facts as hypotheses
-`head_call` and `compare_call`:
+Since existing statements must not change, five files were at first copies of
+them with the invariant replaced by a predicate `P` and those two facts as
+hypotheses `head_call` and `compare_call` (the copies are gone since section
+9.9, which proves each lemma once in its home file):
 
 - `OracleWhnfApplications.v` (lambda, fixpoint and projection dispatch),
 - `OracleWhnfCase.v` (`under_case`),
@@ -821,12 +822,11 @@ the invariant replaced by a predicate `P` and those two facts as hypotheses
 `oracle_head_call` from the oracle's `whnf_sound`, `oracle_compare_call`
 vacuously, since the oracle never answers a comparison `true`; then
 `proj_sound`, `case_sound` and `dispatch_sound` (every head but an inductive
-or a constructor atom) discharge the premises. The nine files have 2366
-lines.
+or a constructor atom) discharge the premises. The nine files had 2366
+lines; four files remain after section 9.9.
 
-Debt recorded: the five copies duplicate about 1500 lines. Abstracting the
-invariant in the original files (their statements would gain a parameter)
-removes the copies; this was not done because it edits existing statements.
+Debt recorded at the time: the five copies duplicated about 1500 lines. It is
+paid in section 9.9.
 
 Superseded "Not done" list: see section 9.8.
 
@@ -976,3 +976,650 @@ Not done:
   its arguments are not literals);
 - replaying evaluator answers at the step level inside the reference graph;
 - the duplication debt of 9.7.
+
+### 9.9 The duplication removed: one proof per lemma, over an abstract invariant (2026-11-24)
+
+User ruling of 2026-11-24. The five copies of section 9.7
+(`OracleWhnfApplications.v`, `OracleWhnfCase.v`, `OracleWhnfQuot.v`,
+`OracleWhnfConstant.v`, `OracleWhnfSteps.v`, 1410 lines) are deleted. Each
+copied lemma is now proved once, in its home file, under the name
+`NAME_generic`, in a section `Calls` whose context abstracts the call
+invariant:
+
+```coq
+(P : forall q, template_response q -> Prop)
+(head_call : forall Γ source A answer,
+  Σ ⨾ Γ ⊢ source : A -> is_relevant typing Σ Γ A -> answer <> None ->
+  TemplateDeltaFreeSource.under P (TemplatePartial.call_whnf (trans_local Γ) (trans source)) answer ->
+  TemplateDeltaFreeSource.result (Σ:=Σ) Γ source A answer)
+```
+
+The case lemmas from `under_singleton_case` on also take
+
+```coq
+(compare_call : forall Δ X Y s, typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
+  under P (TemplatePartial.compare (trans_local Δ) (Ast.tSort Sort.type0)
+    (Sort.super Sort.type0) (trans X) (trans Y)) (Some true) ->
+  ∥ convSpec0 typing Σ Δ X Y (tSort s) ∥)
+```
+
+in place of the former `guard_sound`, and the two lemmas of
+`TemplateConversionDeltaFreeSteps.v` also abstract the application step, since
+the reference checker and the oracle do not run the same one at a constant
+head:
+
+```coq
+(app_step : Ast.Env.context -> Ast.term -> list Ast.term -> TemplatePartial.action Ast.term)
+(app_step_plain : forall Γ head args,
+  match head with Ast.tConst _ _ => False | _ => True end ->
+  app_step Γ head args =
+  TemplatePartial.p_application_step declarations (template_universes Σ) Γ head args)
+```
+
+Every former lemma keeps its name and its exact statement (checked: `Check`
+and `About` of every lemma of the five home modules print the same text
+before and after, implicit arguments included) and is now the instance at
+`P := call_invariant (Σ:=Σ) declarations`, with `head_call :=
+under_head_call declarations`, `compare_call` derived from `guard_sound`
+through `under_reference_call` (new lemma `under_compare_call`), and
+`app_step := TemplateDeltaFree.application_step declarations universes`.
+`constant_dispatch` keeps its first proof step (a constant with a body is
+stuck) and calls `constant_dispatch_generic`, stated on
+`p_application_step`, for a constant without body. No caller and no root
+changes. `OracleWhnfSoundness.v` instantiates the generic lemmas at
+`P := oracle_answer`, `app_step := p_application_step` with
+`app_step_plain := fun _ _ _ _ => eq_refl`.
+
+In `TemplateConversionDeltaFreeSteps.v` the section variable
+`constant_dispatch` of the generic lemmas is stated on `app_step`, and the one
+of the corollaries on `TemplateDeltaFree.application_step` as before. In
+`TemplateConversionDeltaFreeConstantSoundness.v` the section variable
+`quot_lift_dispatch` is stated on `P` for the generic lemmas.
+
+Lemmas that do not mention the invariant (`result_spine_refl`,
+`decompose_app_head`, `result_strip_lifts`) moved into the section `Calls`
+unchanged. The statements, old and new; in each pair `invariant` stands for
+`call_invariant (Σ:=Σ) declarations` in the old text and for `P` in the new
+one, and `universes` for `template_universes Σ`.
+
+`TemplateConversionDeltaFreeApplications.v`:
+
+Old, kept as corollary:
+
+```coq
+Lemma result_follow Γ source A middle raw
+ (relevant : is_relevant typing Σ Γ A)
+ (prefix : result (Σ:=Σ) Γ source A (Some middle))
+ (execution : under invariant
+   (TemplatePartial.call_whnf (trans_local Γ) middle) (Some raw)) :
+ result (Σ:=Σ) Γ source A (Some raw).
+```
+
+New:
+
+```coq
+Lemma result_follow_generic Γ source A middle raw
+ (relevant : is_relevant typing Σ Γ A)
+ (prefix : result (Σ:=Σ) Γ source A (Some middle))
+ (execution : under invariant
+   (TemplatePartial.call_whnf (trans_local Γ) middle) (Some raw)) :
+ result (Σ:=Σ) Γ source A (Some raw).
+```
+
+Old, kept as corollary:
+
+```coq
+Lemma spine_head_source Γ head arguments A raw
+ (typed : Σ ⨾ Γ ⊢ mkApps head arguments : A)
+ (relevant : is_relevant typing Σ Γ A)
+ (execution : under invariant
+   (TemplatePartial.call_whnf (trans_local Γ) (trans head)) (Some raw)) :
+ result (Σ:=Σ) Γ (mkApps head arguments) A
+   (Some (Ast.mkApps raw (map (fun a => trans a.(aa_arg)) arguments))).
+```
+
+New:
+
+```coq
+Lemma spine_head_source_generic Γ head arguments A raw
+ (typed : Σ ⨾ Γ ⊢ mkApps head arguments : A)
+ (relevant : is_relevant typing Σ Γ A)
+ (execution : under invariant
+   (TemplatePartial.call_whnf (trans_local Γ) (trans head)) (Some raw)) :
+ result (Σ:=Σ) Γ (mkApps head arguments) A
+   (Some (Ast.mkApps raw (map (fun a => trans a.(aa_arg)) arguments))).
+```
+
+Old, kept as corollary:
+
+```coq
+Lemma spine_argument_source Γ head before arg after A raw
+ (typed : Σ ⨾ Γ ⊢ mkApps head (before ++ arg :: after) : A)
+ (argument_relevant : is_relevant typing Σ Γ arg.(aa_dom))
+ (execution : under invariant
+   (TemplatePartial.call_whnf (trans_local Γ) (trans arg.(aa_arg))) (Some raw)) :
+ result (Σ:=Σ) Γ (mkApps head (before ++ arg :: after)) A
+ (Some (Ast.mkApps (trans head)
+   (map (fun a => trans a.(aa_arg)) before ++ raw ::
+    map (fun a => trans a.(aa_arg)) after))).
+```
+
+New:
+
+```coq
+Lemma spine_argument_source_generic Γ head before arg after A raw
+ (typed : Σ ⨾ Γ ⊢ mkApps head (before ++ arg :: after) : A)
+ (argument_relevant : is_relevant typing Σ Γ arg.(aa_dom))
+ (execution : under invariant
+   (TemplatePartial.call_whnf (trans_local Γ) (trans arg.(aa_arg))) (Some raw)) :
+ result (Σ:=Σ) Γ (mkApps head (before ++ arg :: after)) A
+ (Some (Ast.mkApps (trans head)
+   (map (fun a => trans a.(aa_arg)) before ++ raw ::
+    map (fun a => trans a.(aa_arg)) after))).
+```
+
+Old, kept as corollary:
+
+```coq
+Lemma lambda_dispatch Γ na sa sb domain codomain body arguments A raw
+ (typed : Σ ⨾ Γ ⊢ mkApps (tLambda na sa sb domain codomain body) arguments : A)
+ (relevant : is_relevant typing Σ Γ A)
+ (execution : under invariant
+   (TemplateDeltaFree.application_step declarations (template_universes Σ)
+     (trans_local Γ) (trans (tLambda na sa sb domain codomain body))
+     (map (fun a => trans a.(aa_arg)) arguments)) (Some raw)) :
+ result (Σ:=Σ) Γ (mkApps (tLambda na sa sb domain codomain body) arguments) A (Some raw).
+```
+
+New:
+
+```coq
+Lemma lambda_dispatch_generic Γ na sa sb domain codomain body arguments A raw
+ (typed : Σ ⨾ Γ ⊢ mkApps (tLambda na sa sb domain codomain body) arguments : A)
+ (relevant : is_relevant typing Σ Γ A)
+ (execution : under invariant
+   (TemplateDeltaFree.application_step declarations (template_universes Σ)
+     (trans_local Γ) (trans (tLambda na sa sb domain codomain body))
+     (map (fun a => trans a.(aa_arg)) arguments)) (Some raw)) :
+ result (Σ:=Σ) Γ (mkApps (tLambda na sa sb domain codomain body) arguments) A (Some raw).
+```
+
+Old, kept as corollary:
+
+```coq
+Lemma fix_dispatch Γ definitions index arguments A raw
+ (typed : Σ ⨾ Γ ⊢ mkApps (tFix definitions index) arguments : A)
+ (relevant : is_relevant typing Σ Γ A)
+ (execution : under invariant
+   (TemplateDeltaFree.application_step declarations (template_universes Σ)
+     (trans_local Γ) (trans (tFix definitions index))
+     (map (fun a => trans a.(aa_arg)) arguments)) (Some raw)) :
+ result (Σ:=Σ) Γ (mkApps (tFix definitions index) arguments) A (Some raw).
+```
+
+New:
+
+```coq
+Lemma fix_dispatch_generic Γ definitions index arguments A raw
+ (typed : Σ ⨾ Γ ⊢ mkApps (tFix definitions index) arguments : A)
+ (relevant : is_relevant typing Σ Γ A)
+ (execution : under invariant
+   (TemplateDeltaFree.application_step declarations (template_universes Σ)
+     (trans_local Γ) (trans (tFix definitions index))
+     (map (fun a => trans a.(aa_arg)) arguments)) (Some raw)) :
+ result (Σ:=Σ) Γ (mkApps (tFix definitions index) arguments) A (Some raw).
+```
+
+Old, kept as corollary:
+
+```coq
+Lemma projection_dispatch Γ p u pars s subject A raw
+ (typed : Σ ⨾ Γ ⊢ tProj p u pars s subject : A)
+ (relevant : is_relevant typing Σ Γ A)
+ (execution : under invariant
+  (TemplatePartial.whnf_step declarations (template_universes Σ) (trans_local Γ)
+   (trans (tProj p u pars s subject))) (Some raw)) :
+ result (Σ:=Σ) Γ (tProj p u pars s subject) A (Some raw).
+```
+
+New:
+
+```coq
+Lemma projection_dispatch_generic Γ p u pars s subject A raw
+ (typed : Σ ⨾ Γ ⊢ tProj p u pars s subject : A)
+ (relevant : is_relevant typing Σ Γ A)
+ (execution : under invariant
+  (TemplatePartial.whnf_step declarations (template_universes Σ) (trans_local Γ)
+   (trans (tProj p u pars s subject))) (Some raw)) :
+ result (Σ:=Σ) Γ (tProj p u pars s subject) A (Some raw).
+```
+
+`TemplateConversionDeltaFreeCaseSoundness.v`:
+
+Old, kept as corollary:
+
+```coq
+Lemma under_iota_reduct {Γ ci p k inst args brs A md id br raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p (tConstruct ci.(ci_ind) k inst args) brs : A)
+ (relevant_result : is_relevant typing Σ Γ A)
+ (declared : declared_inductive Σ ci.(ci_ind) md id)
+ (relevant : id.(ind_relevance) = Relevant)
+ (branch : nth_error brs k = Some br)
+ (instances : (template_universes Σ).(template_instance_compare) inst p.(puinst) = Some true) :
+ TemplateDeltaFreeSource.under (TemplateDeltaFreeSource.call_invariant declarations)
+  (TemplatePartial.call_whnf (trans_local Γ) (trans (iota_red ci.(ci_npar) p args br))) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ
+   (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) A (Some raw).
+```
+
+New:
+
+```coq
+Lemma under_iota_reduct_generic {Γ ci p k inst args brs A md id br raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p (tConstruct ci.(ci_ind) k inst args) brs : A)
+ (relevant_result : is_relevant typing Σ Γ A)
+ (declared : declared_inductive Σ ci.(ci_ind) md id)
+ (relevant : id.(ind_relevance) = Relevant)
+ (branch : nth_error brs k = Some br)
+ (instances : (template_universes Σ).(template_instance_compare) inst p.(puinst) = Some true) :
+ TemplateDeltaFreeSource.under P
+  (TemplatePartial.call_whnf (trans_local Γ) (trans (iota_red ci.(ci_npar) p args br))) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ
+   (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) A (Some raw).
+```
+
+Old, kept as corollary:
+
+```coq
+Lemma under_iota_values {Γ ci p k inst args brs A md id cd br rawmd fields values raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p (tConstruct ci.(ci_ind) k inst args) brs : A)
+ (relevant_result : is_relevant typing Σ Γ A)
+ (declared : declared_inductive Σ ci.(ci_ind) md id)
+ (relevant : id.(ind_relevance) = Relevant)
+ (constructor : nth_error id.(ind_ctors) k = Some cd)
+ (branch : nth_error brs k = Some br)
+ (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd)
+ (instances : (template_universes Σ).(template_instance_compare) inst p.(puinst) = Some true) :
+ let rawcd := trans_constructor_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)|
+   #|md.(ind_params)| (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd in
+ template_fields_context ci.(ci_ind) p.(puinst) rawmd rawcd (map trans p.(pparams))
+   (map decl_name br.(bcontext)) = Some fields ->
+ template_context_values fields (skipn ci.(ci_npar) (map trans args)) = Some values ->
+ TemplateDeltaFreeSource.under (TemplateDeltaFreeSource.call_invariant declarations)
+  (TemplatePartial.call_whnf (trans_local Γ) (Ast.subst0 values (trans br.(bbody)))) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ
+  (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) A (Some raw).
+```
+
+New:
+
+```coq
+Lemma under_iota_values_generic {Γ ci p k inst args brs A md id cd br rawmd fields values raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p (tConstruct ci.(ci_ind) k inst args) brs : A)
+ (relevant_result : is_relevant typing Σ Γ A)
+ (declared : declared_inductive Σ ci.(ci_ind) md id)
+ (relevant : id.(ind_relevance) = Relevant)
+ (constructor : nth_error id.(ind_ctors) k = Some cd)
+ (branch : nth_error brs k = Some br)
+ (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd)
+ (instances : (template_universes Σ).(template_instance_compare) inst p.(puinst) = Some true) :
+ let rawcd := trans_constructor_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)|
+   #|md.(ind_params)| (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd in
+ template_fields_context ci.(ci_ind) p.(puinst) rawmd rawcd (map trans p.(pparams))
+   (map decl_name br.(bcontext)) = Some fields ->
+ template_context_values fields (skipn ci.(ci_npar) (map trans args)) = Some values ->
+ TemplateDeltaFreeSource.under P
+  (TemplatePartial.call_whnf (trans_local Γ) (Ast.subst0 values (trans br.(bbody)))) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ
+  (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) A (Some raw).
+```
+
+Old, kept as corollary:
+
+```coq
+Lemma under_iota_values_typed {Γ ci p k inst args brs A md id cd br rawmd fields values raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p (tConstruct ci.(ci_ind) k inst args) brs : A)
+ (relevant_result : is_relevant typing Σ Γ A)
+ (declared : declared_inductive Σ ci.(ci_ind) md id)
+ (relevant : id.(ind_relevance) = Relevant)
+ (constructor : nth_error id.(ind_ctors) k = Some cd)
+ (branch : nth_error brs k = Some br)
+ (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd) :
+ let rawcd := trans_constructor_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)|
+   #|md.(ind_params)| (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd in
+ template_fields_context ci.(ci_ind) p.(puinst) rawmd rawcd (map trans p.(pparams))
+   (map decl_name br.(bcontext)) = Some fields ->
+ template_context_values fields (skipn ci.(ci_npar) (map trans args)) = Some values ->
+ TemplateDeltaFreeSource.under (TemplateDeltaFreeSource.call_invariant declarations)
+  (TemplatePartial.call_whnf (trans_local Γ) (Ast.subst0 values (trans br.(bbody)))) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ
+  (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) A (Some raw).
+```
+
+New:
+
+```coq
+Lemma under_iota_values_typed_generic {Γ ci p k inst args brs A md id cd br rawmd fields values raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p (tConstruct ci.(ci_ind) k inst args) brs : A)
+ (relevant_result : is_relevant typing Σ Γ A)
+ (declared : declared_inductive Σ ci.(ci_ind) md id)
+ (relevant : id.(ind_relevance) = Relevant)
+ (constructor : nth_error id.(ind_ctors) k = Some cd)
+ (branch : nth_error brs k = Some br)
+ (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd) :
+ let rawcd := trans_constructor_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)|
+   #|md.(ind_params)| (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd in
+ template_fields_context ci.(ci_ind) p.(puinst) rawmd rawcd (map trans p.(pparams))
+   (map decl_name br.(bcontext)) = Some fields ->
+ template_context_values fields (skipn ci.(ci_npar) (map trans args)) = Some values ->
+ TemplateDeltaFreeSource.under P
+  (TemplatePartial.call_whnf (trans_local Γ) (Ast.subst0 values (trans br.(bbody)))) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ
+  (tCase ci p (tConstruct ci.(ci_ind) k inst args) brs) A (Some raw).
+```
+
+Old, kept as corollary:
+
+```coq
+Lemma under_singleton_finish {Γ ci p c brs A raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p c brs : A)
+ (relevant_result : is_relevant typing Σ Γ A)
+ (data : D.irrelevant_case_data Σ Γ ci p c brs)
+ (proofs : constructor_fields_are_proofs data.(D.ic_cdecl) = true)
+ (guard : Σ ⨾ D.ic_context data ⊢ D.ic_left data ≡ D.ic_right data :
+    tSort p.(psort)) :
+ let rawcd := trans_constructor_body ci.(ci_ind).(inductive_mind)
+   #|data.(D.ic_mdecl).(ind_bodies)| #|data.(D.ic_mdecl).(ind_params)|
+   (Instance.of_level_instance (abstract_instance data.(D.ic_mdecl).(ind_universes))) data.(D.ic_cdecl) in
+ let fields := trans_local (inst_case_branch_context p data.(D.ic_branch)) in
+ TemplateDeltaFreeSource.under (TemplateDeltaFreeSource.call_invariant declarations)
+  (TemplatePartial.p_singleton_finish TemplatePartial.call_whnf (trans_local Γ)
+   ci (template_erased_predicate p) (trans c) (map template_erased_branch brs)
+   rawcd (template_erased_branch data.(D.ic_branch)) fields) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ (tCase ci p c brs) A (Some raw).
+```
+
+New:
+
+```coq
+Lemma under_singleton_finish_generic {Γ ci p c brs A raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p c brs : A)
+ (relevant_result : is_relevant typing Σ Γ A)
+ (data : D.irrelevant_case_data Σ Γ ci p c brs)
+ (proofs : constructor_fields_are_proofs data.(D.ic_cdecl) = true)
+ (guard : Σ ⨾ D.ic_context data ⊢ D.ic_left data ≡ D.ic_right data :
+    tSort p.(psort)) :
+ let rawcd := trans_constructor_body ci.(ci_ind).(inductive_mind)
+   #|data.(D.ic_mdecl).(ind_bodies)| #|data.(D.ic_mdecl).(ind_params)|
+   (Instance.of_level_instance (abstract_instance data.(D.ic_mdecl).(ind_universes))) data.(D.ic_cdecl) in
+ let fields := trans_local (inst_case_branch_context p data.(D.ic_branch)) in
+ TemplateDeltaFreeSource.under P
+  (TemplatePartial.p_singleton_finish TemplatePartial.call_whnf (trans_local Γ)
+   ci (template_erased_predicate p) (trans c) (map template_erased_branch brs)
+   rawcd (template_erased_branch data.(D.ic_branch)) fields) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ (tCase ci p c brs) A (Some raw).
+```
+
+Old, kept as corollary:
+
+```coq
+Lemma under_singleton_case {Γ ci p c brs A raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p c brs : A)
+ (relevant_result : is_relevant typing Σ Γ A)
+ (data : D.irrelevant_case_data Σ Γ ci p c brs) :
+ TemplateDeltaFreeSource.under (TemplateDeltaFreeSource.call_invariant declarations)
+  (TemplatePartial.p_case_step declarations (template_universes Σ)
+   TemplatePartial.call_whnf TemplatePartial.sort_of TemplatePartial.compare
+   (trans_local Γ) ci (template_erased_predicate p) (trans c)
+   (map template_erased_branch brs)) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ (tCase ci p c brs) A (Some raw).
+```
+
+New:
+
+```coq
+Lemma under_singleton_case_generic {Γ ci p c brs A raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p c brs : A)
+ (relevant_result : is_relevant typing Σ Γ A)
+ (data : D.irrelevant_case_data Σ Γ ci p c brs) :
+ TemplateDeltaFreeSource.under P
+  (TemplatePartial.p_case_step declarations (template_universes Σ)
+   TemplatePartial.call_whnf TemplatePartial.sort_of TemplatePartial.compare
+   (trans_local Γ) ci (template_erased_predicate p) (trans c)
+   (map template_erased_branch brs)) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ (tCase ci p c brs) A (Some raw).
+```
+
+Old, kept as corollary:
+
+```coq
+Lemma under_relevant_case {Γ ci p c brs A md id raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p c brs : A)
+ (relevant_result : is_relevant typing Σ Γ A)
+ (declared : declared_inductive Σ ci.(ci_ind) md id)
+ (relevant : id.(ind_relevance) = Relevant) :
+ TemplateDeltaFreeSource.under (TemplateDeltaFreeSource.call_invariant declarations)
+  (TemplatePartial.p_case_step declarations (template_universes Σ)
+   TemplatePartial.call_whnf TemplatePartial.sort_of TemplatePartial.compare
+   (trans_local Γ) ci (template_erased_predicate p) (trans c)
+   (map template_erased_branch brs)) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ (tCase ci p c brs) A (Some raw).
+```
+
+New:
+
+```coq
+Lemma under_relevant_case_generic {Γ ci p c brs A md id raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p c brs : A)
+ (relevant_result : is_relevant typing Σ Γ A)
+ (declared : declared_inductive Σ ci.(ci_ind) md id)
+ (relevant : id.(ind_relevance) = Relevant) :
+ TemplateDeltaFreeSource.under P
+  (TemplatePartial.p_case_step declarations (template_universes Σ)
+   TemplatePartial.call_whnf TemplatePartial.sort_of TemplatePartial.compare
+   (trans_local Γ) ci (template_erased_predicate p) (trans c)
+   (map template_erased_branch brs)) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ (tCase ci p c brs) A (Some raw).
+```
+
+Old, kept as corollary:
+
+```coq
+Lemma under_case {Γ ci p c brs A raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p c brs : A)
+ (relevant_result : is_relevant typing Σ Γ A) :
+ TemplateDeltaFreeSource.under (TemplateDeltaFreeSource.call_invariant declarations)
+  (TemplatePartial.p_case_step declarations (template_universes Σ)
+   TemplatePartial.call_whnf TemplatePartial.sort_of TemplatePartial.compare
+   (trans_local Γ) ci (template_erased_predicate p) (trans c)
+   (map template_erased_branch brs)) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ (tCase ci p c brs) A (Some raw).
+```
+
+New:
+
+```coq
+Lemma under_case_generic {Γ ci p c brs A raw}
+ (typed : Σ ⨾ Γ ⊢ tCase ci p c brs : A)
+ (relevant_result : is_relevant typing Σ Γ A) :
+ TemplateDeltaFreeSource.under P
+  (TemplatePartial.p_case_step declarations (template_universes Σ)
+   TemplatePartial.call_whnf TemplatePartial.sort_of TemplatePartial.compare
+   (trans_local Γ) ci (template_erased_predicate p) (trans c)
+   (map template_erased_branch brs)) (Some raw) ->
+ TemplateDeltaFreeSource.result (Σ := Σ) Γ (tCase ci p c brs) A (Some raw).
+```
+
+`TemplateConversionDeltaFreeQuotSoundness.v`:
+
+Old, kept as corollary:
+
+```coq
+Lemma lift_redex_source Γ lift u decl mk instance declmk
+ n1 n2 n3 n4 n5 n6 m1 m2 m3 na sA sB domain codomain suffix A raw
+ (declared : declared_constant Σ lift decl) (kind : decl.(cst_quot)=Some QuotLift)
+ (declaredmk : declared_constant Σ mk declmk) (kindmk : declmk.(cst_quot)=Some QuotMk)
+ (matched : n6.(aa_arg)=mkApps(tConst mk instance)[m1;m2;m3])
+ (handler : quot_function_domain decl.(cst_type) u n1 n2 n3 = Some(tProd na sA sB domain codomain))
+ (typed : Σ ⨾ Γ ⊢ mkApps(tConst lift u)([n1;n2;n3;n4;n5;n6]++suffix) : A)
+ (relevant : is_relevant typing Σ Γ A)
+ (execution : under invariant (TemplatePartial.call_whnf (trans_local Γ)
+   (Ast.mkApps (trans n4.(aa_arg)) (trans m3.(aa_arg)::map(fun a=>trans a.(aa_arg))suffix))) (Some raw)) :
+ result (Σ:=Σ) Γ (mkApps(tConst lift u)([n1;n2;n3;n4;n5;n6]++suffix)) A (Some raw).
+```
+
+New:
+
+```coq
+Lemma lift_redex_source_generic Γ lift u decl mk instance declmk
+ n1 n2 n3 n4 n5 n6 m1 m2 m3 na sA sB domain codomain suffix A raw
+ (declared : declared_constant Σ lift decl) (kind : decl.(cst_quot)=Some QuotLift)
+ (declaredmk : declared_constant Σ mk declmk) (kindmk : declmk.(cst_quot)=Some QuotMk)
+ (matched : n6.(aa_arg)=mkApps(tConst mk instance)[m1;m2;m3])
+ (handler : quot_function_domain decl.(cst_type) u n1 n2 n3 = Some(tProd na sA sB domain codomain))
+ (typed : Σ ⨾ Γ ⊢ mkApps(tConst lift u)([n1;n2;n3;n4;n5;n6]++suffix) : A)
+ (relevant : is_relevant typing Σ Γ A)
+ (execution : under invariant (TemplatePartial.call_whnf (trans_local Γ)
+   (Ast.mkApps (trans n4.(aa_arg)) (trans m3.(aa_arg)::map(fun a=>trans a.(aa_arg))suffix))) (Some raw)) :
+ result (Σ:=Σ) Γ (mkApps(tConst lift u)([n1;n2;n3;n4;n5;n6]++suffix)) A (Some raw).
+```
+
+Old, kept as corollary:
+
+```coq
+Theorem quot_lift_dispatch
+ (constants:template_constants_translated Σ declarations)
+ Γ name instance cb arguments A raw
+ (declared:declared_constant Σ name cb)(kind:cb.(cst_quot)=Some QuotLift)
+ (typed:Σ ⨾ Γ ⊢ mkApps(tConst name instance)arguments : A)
+ (relevant:is_relevant typing Σ Γ A):
+ under invariant(TemplatePartial.p_quot_step declarations(trans_local Γ)
+  (trans(tConst name instance))(trans_constant_body cb)instance
+  (map(fun a=>trans a.(aa_arg))arguments)5)(Some raw)->
+ result(Σ:=Σ)Γ(mkApps(tConst name instance)arguments)A(Some raw).
+```
+
+New:
+
+```coq
+Theorem quot_lift_dispatch_generic
+ (constants:template_constants_translated Σ declarations)
+ Γ name instance cb arguments A raw
+ (declared:declared_constant Σ name cb)(kind:cb.(cst_quot)=Some QuotLift)
+ (typed:Σ ⨾ Γ ⊢ mkApps(tConst name instance)arguments : A)
+ (relevant:is_relevant typing Σ Γ A):
+ under invariant(TemplatePartial.p_quot_step declarations(trans_local Γ)
+  (trans(tConst name instance))(trans_constant_body cb)instance
+  (map(fun a=>trans a.(aa_arg))arguments)5)(Some raw)->
+ result(Σ:=Σ)Γ(mkApps(tConst name instance)arguments)A(Some raw).
+```
+
+`TemplateConversionDeltaFreeConstantSoundness.v`:
+
+Old, kept as corollary:
+
+```coq
+Lemma quot_ind_dispatch Γ name instance cb arguments A raw
+ (declared : declared_constant Σ name cb) (kind : cb.(cst_quot)=Some QuotInd)
+ (typed : Σ ⨾ Γ ⊢ mkApps (tConst name instance) arguments : A)
+ (relevant : is_relevant typing Σ Γ A) :
+ under invariant (TemplatePartial.p_quot_step declarations (trans_local Γ)
+   (trans(tConst name instance)) (trans_constant_body cb) instance
+   (map (fun a=>trans a.(aa_arg)) arguments) 4) (Some raw) ->
+ result (Σ:=Σ) Γ (mkApps(tConst name instance) arguments) A (Some raw).
+```
+
+New:
+
+```coq
+Lemma quot_ind_dispatch_generic Γ name instance cb arguments A raw
+ (declared : declared_constant Σ name cb) (kind : cb.(cst_quot)=Some QuotInd)
+ (typed : Σ ⨾ Γ ⊢ mkApps (tConst name instance) arguments : A)
+ (relevant : is_relevant typing Σ Γ A) :
+ under invariant (TemplatePartial.p_quot_step declarations (trans_local Γ)
+   (trans(tConst name instance)) (trans_constant_body cb) instance
+   (map (fun a=>trans a.(aa_arg)) arguments) 4) (Some raw) ->
+ result (Σ:=Σ) Γ (mkApps(tConst name instance) arguments) A (Some raw).
+```
+
+Old, kept as corollary:
+
+```coq
+Theorem constant_dispatch Γ name instance arguments A raw
+ (typed : Σ ⨾ Γ ⊢ mkApps(tConst name instance) arguments : A)
+ (relevant : is_relevant typing Σ Γ A) :
+ under invariant (TemplateDeltaFree.application_step declarations universes
+   (trans_local Γ) (trans(tConst name instance))
+   (map (fun a=>trans a.(aa_arg)) arguments)) (Some raw) ->
+ result (Σ:=Σ) Γ (mkApps(tConst name instance) arguments) A (Some raw).
+```
+
+New:
+
+```coq
+Theorem constant_dispatch_generic Γ name instance arguments A raw
+ (typed : Σ ⨾ Γ ⊢ mkApps(tConst name instance) arguments : A)
+ (relevant : is_relevant typing Σ Γ A) :
+ under invariant (TemplatePartial.p_application_step declarations universes
+   (trans_local Γ) (trans(tConst name instance))
+   (map (fun a=>trans a.(aa_arg)) arguments)) (Some raw) ->
+ result (Σ:=Σ) Γ (mkApps(tConst name instance) arguments) A (Some raw).
+```
+
+`TemplateConversionDeltaFreeSteps.v`:
+
+Old, kept as corollary:
+
+```coq
+Lemma application_dispatch_plain Γ source A raw_head raw_arguments raw
+ (typed : Σ ⨾ Γ ⊢ source : A) (relevant : is_relevant typing Σ Γ A)
+ (unlifted : match source with tUp _ _ _ => False | _ => True end)
+ (head_unraised : match (decompose_app source).1 with
+                  | tUpA _ _ _ => False | _ => True end)
+ (ordinary : template_global_head raw_head = false)
+ (decomposed : AstUtils.decompose_app (trans source) = (raw_head,raw_arguments)) :
+ under invariant (TemplateDeltaFree.application_step declarations universes
+   (trans_local Γ) raw_head raw_arguments) (Some raw) ->
+ result (Σ:=Σ) Γ source A (Some raw).
+```
+
+New:
+
+```coq
+Lemma application_dispatch_plain_generic Γ source A raw_head raw_arguments raw
+ (typed : Σ ⨾ Γ ⊢ source : A) (relevant : is_relevant typing Σ Γ A)
+ (unlifted : match source with tUp _ _ _ => False | _ => True end)
+ (head_unraised : match (decompose_app source).1 with
+                  | tUpA _ _ _ => False | _ => True end)
+ (ordinary : template_global_head raw_head = false)
+ (decomposed : AstUtils.decompose_app (trans source) = (raw_head,raw_arguments)) :
+ under invariant (app_step
+   (trans_local Γ) raw_head raw_arguments) (Some raw) ->
+ result (Σ:=Σ) Γ source A (Some raw).
+```
+
+Old, kept as corollary:
+
+```coq
+Lemma application_dispatch Γ source A raw_head raw_arguments raw
+ (typed : Σ ⨾ Γ ⊢ source : A) (relevant : is_relevant typing Σ Γ A)
+ (unlifted : match source with tUp _ _ _ => False | _ => True end)
+ (ordinary : template_global_head raw_head = false)
+ (decomposed : AstUtils.decompose_app (trans source) = (raw_head,raw_arguments)) :
+ under invariant (TemplateDeltaFree.application_step declarations universes
+   (trans_local Γ) raw_head raw_arguments) (Some raw) ->
+ result (Σ:=Σ) Γ source A (Some raw).
+```
+
+New:
+
+```coq
+Lemma application_dispatch_generic Γ source A raw_head raw_arguments raw
+ (typed : Σ ⨾ Γ ⊢ source : A) (relevant : is_relevant typing Σ Γ A)
+ (unlifted : match source with tUp _ _ _ => False | _ => True end)
+ (ordinary : template_global_head raw_head = false)
+ (decomposed : AstUtils.decompose_app (trans source) = (raw_head,raw_arguments)) :
+ under invariant (app_step
+   (trans_local Γ) raw_head raw_arguments) (Some raw) ->
+ result (Σ:=Σ) Γ source A (Some raw).
+```
