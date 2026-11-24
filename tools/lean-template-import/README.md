@@ -1095,3 +1095,29 @@ most 32,768 entries, discarded on return or exception. Capacity eviction continu
 ordinary execution: it is not reduction fuel. This stores head observations,
 not inferred types or conversion verdicts, and remains part of the trusted
 native realization, like existing exact syntax and context sharing.
+
+Every reference WHNF request is also replayed within one declaration. The
+source hook `TemplatePartial.whnf_share` is the identity on the reference
+request body; `TemplateConversionWhnfReplay.v` proves that a WHNF request has at
+most one answer in the reference request graph and that a body returning such
+an answer directly has the same graph as the reference body. The native table
+`Whnf_memo` is keyed by the physical identity of the declarations and of the
+universe comparison, by the whole local context (names by value, every type
+and body by physical identity) and by the physical identity of the term. The
+staged request body, whose inductive signatures differ from the reference
+ones, announces its staged declarations through `TemplateStaged.staged_whnf_graph`
+and they are a further key component, so two request graphs never share an
+answer (`staged_whnf_answer_unique` is the uniqueness statement there). It
+records an answer only when the reference continuation of that request has
+completed, holds at most 1,048,576 answers before it is emptied, and is
+discarded at the end of each declaration together with the syntax tables. The
+trusted part is that a key match means equal Rocq inputs and that every stored
+answer came from a completed run of a graph-equivalent body (bodies with
+certified proposals have the reference graph by
+`CertifiedShortcut.shortcut_run_reference`, under the soundness and totality
+of their proposals); no answer is assumed for a term in another context. Syntactic term equality likewise
+answers `true` at once on physically equal terms
+(`TemplateSyntaxEquality.template_physical_shortcut`, justified by
+`eqb_template_term_physical`); the trusted part is that physical equality of
+extracted terms implies their Rocq equality. Advisory term hashes are never
+used to answer `false`.
