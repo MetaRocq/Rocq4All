@@ -5064,7 +5064,7 @@ Proof.
 Qed.
 
 Theorem copy_ncc_typed_gen (wfΣt : wf Σt.1)
-  (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb C cmd 0) = true) (hro : mvp_copy_orderb D C cmd = true)
+  (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb C cmd 0) = true) (hro : mvp_order_gb lsc ue D target C k cmd = true)
   (hlead : mvp_copy_lead_gb lic C cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
   (hbk : mvp_beta_key_okb_wylx_g lic lsc ue D target md (mvp_beta_alt ue D target md kn caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
@@ -5186,7 +5186,8 @@ Proof.
     have hgt' : mvp_slead target mvp_ssw k 0 (Ξ1 ++ d :: Ξ2) < #|Ξ1| by rewrite -eA; exact hgt.
     have hge' : mvp_slead target mvp_ssw k 0 (Ξ1 ++ d :: Ξ2) <= #|Ξ1| by exact (Nat.lt_le_incl _ _ hgt').
     destruct (mvp_slead_stop target mvp_ssw k 0 Ξ1 d Ξ2 hge' hd hib (or_intror hgt')) as [h|[h|h]].
-    + apply/orP; left. exact (mvp_late_fieldb_g_of D lsc hlsc_of cmd _ d (mvp_copy_orderb_spec D C cmd hro bc c hbI hcI Ξ1 d Ξ2 eA hd h)).
+    + (* run 119: the general order test, old or in the leading fields *)
+      destruct (mvp_order_gb_spec lsc ue D hlsc_of target C k cmd hro bc c hbI hcI Ξ1 d Ξ2 eA hd h) as [hl|hl]; apply/orP; [left|right]; exact hl.
     + (* run 58: the late-field test of the β arm, old or in the leading fields *)
       have := proj2 (mvp_beta_fieldsb_wl_spec ue D target md _ (mvp_beta_alt ue D target md kn caps k cmd) #|caps| (mvp_cap_doms caps) k _ (Some []) false 0 hbc Ξ1 d Ξ2 eA) hd hib ltac:(by rewrite h).
       rewrite Nat.add_0_l. move/(mvp_late_lt_g_spec lsc ue D hlsc_of target cmd k _ _ _) => [hl|hl]; apply/orP; [left|right]; exact hl.
@@ -5207,7 +5208,7 @@ Proof.
       * exfalso.
         destruct (proj1 (mvp_rec_sorts_okb_spec C cmd 0 _) (proj1 (mvp_ctors_allb_spec cmd _) hrs bc c hbI hcI) _ d b idx hn hcl)
           as [cb' [e1 e2]]. congruence.
-    + right. have hpi := mvp_copy_orderb_pi D C cmd hro bc c hbI hcI Ξ1 d Ξ2 na s1 s2 X b idx eA hcl.
+    + right. have hpi := mvp_order_gb_pi lsc ue D target C k cmd hro bc c hbI hcI Ξ1 d Ξ2 na s1 s2 X b idx eA hcl.
       destruct (nth_error cmd.(ind_bodies) b) as [cb|] eqn:hcb.
       * destruct hpi as [hlX hex].
         have [e1 e2] : cb.(ind_sort) = s2 /\ Sort.sort_of_product s1 s2 = d.(decl_sort).
@@ -5257,7 +5258,7 @@ Theorem copy_ncc_typed_r15_g (wfΣt : wf Σt.1) (hrf : mvp_ctors_allb cmd (mvp_r
     (nested_binders_context (mvp_params md)) (mvp_copy_constructor_g kc base vc C cmd k c).2.
 Proof.
   intros hb hj.
-  refine (copy_ncc_typed_gen wfΣt hrs hro hlead hcix hbk hs2k hassum b0 bc j c hb hj
+  refine (copy_ncc_typed_gen wfΣt hrs (mvp_order_gb_of lsc ue D target C k cmd hro) hlead hcix hbk hs2k hassum b0 bc j c hb hj
     (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))) (fun _ _ => None) (fun _ => False) (le_n _)
     (fun h => False_rect _ (Nat.lt_irrefl _ h)) (fun h => False_rect _ (Nat.lt_irrefl _ h)) _
     (fun _ _ _ v _ e => False_ind _ (eq_ind None (fun o => match o with None => True | Some _ => False end) I _ e))
