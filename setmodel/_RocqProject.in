@@ -392,6 +392,7 @@ theories/NestedMvpInferP.v
 theories/NestedMvpBornLp.v
 theories/NestedMvpBornL10.v
 theories/NestedMvpBornMt.v
+theories/NestedMvpBornL11.v
 theories/NestedMvpILead.v
 theories/NestedMvpConv.v
 theories/NestedMvpConvD.v
@@ -487,6 +488,7 @@ theories/NestedMvpBornKb.v
 theories/NestedMvpConvCert.v
 theories/NestedMvpConvRup.v
 theories/NestedMvpConvRup2.v
+theories/NestedMvpConvD10.v
 theories/NestedMvpBornChecksN3.v
 theories/NestedMvpBornLeadGx.v
 theories/NestedMvpBornLevels.v
