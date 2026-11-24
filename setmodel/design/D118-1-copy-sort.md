@@ -501,8 +501,9 @@ construction and are not concerned.
   acceptance stays a total boolean.
 - What can grow under B: a kept argument is part of the key, so an
   argument that varies along the recursion of the container gives one
-  key per shape where the moving rule gives one key in all (WC: two keys
-  in place of one). The number of keys is bounded by the closure test
+  key per shape where the moving rule gives one key in all. On the tests
+  the number of keys is the same in both modes (WC: two `P2` keys under
+  each rule, WD: two). The number of keys is bounded by the closure test
   above; an input whose kept arguments do not stabilise within the bound
   is refused, where the moving rule accepted it. No such input is among
   the tests or on the reference block.
@@ -541,9 +542,12 @@ sort equals the body sort on all 78 entries (moving: it differs on 41 51
 The sort failures of allb (the D118-1 keys 26 34 36-39 49 50 62-67) are
 gone under B; the index conversion failures of 15 and 18 are gone under
 the extended raise check of `NestedMvpConvRup2.v` (gul10), in both
-modes. What is left is independent of the copy sort: entry 11 (elaborated
-pair in the wrong direction), entries 15 and 18 (projections,
-`conv_iota_irrel`, late β fields), and the key check read at `msh_mt`.
+modes. What is left is independent of the copy sort: entry 11 (the
+lowering of the tail of a `cons` index fails on a delta-unfolded
+argument, handoff run 120 section 2), entries 15 and 18 (projections,
+solved later in the run by the projection annotation; `conv_iota_irrel`;
+β fields after a born field), and the key check read at `msh_mt` (solved
+by reading it at the born block, `mvp_born_okb_gul11`).
 
 ### 10.5 Cost
 
@@ -553,3 +557,15 @@ Isolated compile times of the 43 files downstream of
 Assumptions` of the public theorems: identical. No public statement, no
 model statement, copy = container and the planned link back to Σ are
 untouched.
+
+### 10.6 Rocq probe
+
+P24 (`design/upb-recorder/r120/P24.out`, 6258 s, 6.3 GB), the acceptance
+evaluated by `vm_compute` on the table in mode kb under the 383 certified
+pairs, after the projection annotation, confirms every list of the
+hybrid columns above: 78 entries; closure, ctors red, cons,
+copies_valid, recb, origs, args pass; allb fails on 15 18 with the gul9
+oracle and on no entry with the gul10 oracle; capb fails on 11 15 18,
+ctors lead on 15 18; the key check fails on 1 3 11 13 15 18 read at
+`msh_mt` and on 11 15 18 read at the born block. `mvp_born_okb_gul9`,
+`gul10`, `gul10b` and `gul11` are false on entries 11 15 18 only.

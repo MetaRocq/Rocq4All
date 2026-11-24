@@ -49,3 +49,46 @@ time: run `0,1,2,3,4,6,7,8,9,11`.
 - `timing/`: `B0.txt` / `B1.txt`, isolated compile times of the 43 files
   downstream of `NestedMvpBornBeta2.v` (`cone.txt`) before and after
   option B (`iso.sh`).
+
+## After the projection annotation (commit `302091217`)
+- The recorder was rebuilt after the change of the data file and of the
+  elaborator.  Round t1 (hybrid): no new pair (`cert/new_t1.txt` is
+  empty), the 383 table is still a fixed point.  `out/*_t1.out`: the
+  measurements; same failing lists as `_b2`.
+- `out/t7_pj9_15.out` (`DIAG=str:pj9:15`): the projection arm of
+  `mvp_infer_cvp` on `conv_quot_lift` / `conv_quot_ind` (all conditions
+  hold).  `out/t7_ld9_15.out`, `out/t7_ld9_18.out`: the lead of entries
+  15 18 (only `conv_iota_irrel` is left).  `out/t3_ld9_11.out`: the lead
+  of entries 11 12.  `out/t5_lf9_15.out`: ctors lead of entry 15, per
+  constructor the first born field, the lead and the beta fields after
+  the first born field.
+- `t7/`: `patch.py` (the edits of the three files as exact-string
+  replacements, used to validate them in a scratch tree before touching
+  the sources), `c.sh` / `cs.sh` (scratch compile against that tree),
+  and the Rocq probes with their logs: `PjProbe.v` (which declarations
+  and which `tProj` nodes changed, pins, idempotence), `T3Probe.v` /
+  `T3b.v` (entries 11 12: the elaborated constructors and the
+  conversion checks on the tail of the conclusion index), `T5Probe.v`
+  (`conv_iota_irrel`: let-bound arguments and the variables of the
+  conclusion indices).
+- `timing/P0s.txt`, `P0.txt` (before), `P1s.txt`, `P1.txt` (after):
+  isolated compile times of the data file, its safechecker dependants
+  (`isos.sh`) and the setmodel elaborator files and tests (`iso.sh`).
+- `t6/`: the comparison of `NestedMvpBornCtor`, `NestedMvpBornAll`,
+  `NestedMvpBornBody` with their versions before run 119 (`old.sh`
+  builds a tree with the eleven old sources; `cmp*.sh` interleave the
+  runs; `cmp*.txt` the times).
+- `t2b_gen.py`: generated the proofs of `NestedMvpBornMt.v` from those
+  of `NestedMvpBornCtor.v`, `NestedMvpBornOld.v`, `NestedMvpBornIdx.v`
+  by substitution.
+
+## The Rocq probe P24
+`mkp24.sh CERT OUT.v` builds the probe (the preamble of the recorder
+and `p24_tail.v`: the acceptances `gul10`, `gul10b`, `gul11` of
+NestedMvpBornL10.v / NestedMvpBornMt.v on the table in mode kb);
+`runp.sh P24`.  `P24.out`: the result under `cert/cert.txt` (383
+pairs).  Order of the tuple: table size; (closure, ctors red, cons,
+copies_valid, recb, origs, raw args); (lead alone d8, allb d8, allb
+d9); (cap gul9, cap gul10, ctors lead gul9, ctors lead gul10); (key
+check `msh_mt` gul9, `bsh_mt` gul9, `msh_mt` gul10, `bsh_mt` gul10);
+(gul9, gul10, gul10b, gul11).
