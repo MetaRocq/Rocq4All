@@ -813,6 +813,58 @@ Proof. intros Γ s T B h. exact h. Qed.
 #[local] Hint Extern 0 (mvp_cvx_sound _ (mvp_copy_cvy _)) => (eapply mvp_cvx_sound_copy_cvy; eassumption) : typeclass_instances.
 #[local] Hint Extern 0 (mvp_cvy_le _ (mvp_copy_cvy _)) => (exact (mvp_cvy_le_refl _)) : typeclass_instances.
 
+(** Run 118 (D117-2, β side): the β-lead test of the β key check
+    ([mvp_blead_cvyb], whose oracle [mvp_copy_cvy] is hard-coded) at an
+    arbitrary oracle, and the β key check that tries it, lazily, after the
+    old one: an accepted key keeps its computation. *)
+Definition mvp_blead_cvxb (cvl : context -> Sort.t -> term -> term -> bool) (Σ : global_declarations) (target : kername)
+  (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+  forallb (fun bc => forallb (fun c =>
+    mvp_lead_ctorb_at_g (mvp_lead_cvic cvl Σ) k.1.1 cmd (mvp_blead target k 0 (List.rev c.(cstr_args))) bc c)
+      bc.(ind_ctors)) cmd.(ind_bodies).
+
+Lemma mvp_blead_cvxb_mono (cv1 cv2 : context -> Sort.t -> term -> term -> bool)
+  (h : forall Γ s T B, cv1 Γ s T B -> cv2 Γ s T B) Σ target k cmd :
+  mvp_blead_cvxb cv1 Σ target k cmd -> mvp_blead_cvxb cv2 Σ target k cmd.
+Proof.
+  rewrite /mvp_blead_cvxb. move=> /forallb_forall hb. apply forallb_forall => bc hbc.
+  move: (hb bc hbc) => /forallb_forall hc. apply forallb_forall => c hc'.
+  exact (mvp_lead_ctorb_at_g_mono _ _ (mvp_lead_cvic_mono _ _ h Σ) k.1.1 cmd _ bc c (hc c hc')).
+Qed.
+
+Lemma mvp_blead_cvxb_cvy Σ target k cmd : mvp_blead_cvxb (mvp_copy_cvy Σ) Σ target k cmd = mvp_blead_cvyb Σ target k cmd.
+Proof. reflexivity. Qed.
+
+Definition mvp_beta_key_okb_wylr (cvl : context -> Sort.t -> term -> term -> bool) (ue : option LevelSet.t)
+  (Σ : global_declarations) (target : kername) (md : mutual_inductive_body) (alt : nat -> term -> Sort.t -> bool)
+  (fd : option (list term)) (m : nat) (cd : list term) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+  if mvp_ctors_allb cmd (fun A => mvp_beta_fieldsb_wl ue Σ target md (mvp_copy_late_lt ue Σ target cmd k A) alt fd m cd k false 0 A)
+  then match fd with Some _ => if mvp_extb then mvp_blead_cvxb cvl Σ target k cmd else false | None => false end
+  else false.
+
+Definition mvp_beta_key_okb_wylx (cvl : context -> Sort.t -> term -> term -> bool) (ue : option LevelSet.t)
+  (Σ : global_declarations) (target : kername) (md : mutual_inductive_body) (alt : nat -> term -> Sort.t -> bool)
+  (fd : option (list term)) (m : nat) (cd : list term) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
+  if mvp_beta_key_okb_wyl ue Σ target md true alt fd m cd k cmd then true
+  else mvp_beta_key_okb_wylr cvl ue Σ target md alt fd m cd k cmd.
+
+Lemma mvp_beta_key_okb_wylx_of cvl ue Σ target md alt fd m cd k cmd :
+  mvp_beta_key_okb_wyl ue Σ target md true alt fd m cd k cmd = true ->
+  mvp_beta_key_okb_wylx cvl ue Σ target md alt fd m cd k cmd = true.
+Proof. rewrite /mvp_beta_key_okb_wylx. by move=> ->. Qed.
+
+Lemma mvp_beta_key_okb_wylx_inv cvl ue Σ target md alt fd m cd k cmd :
+  mvp_beta_key_okb_wylx cvl ue Σ target md alt fd m cd k cmd = true ->
+  mvp_ctors_allb cmd (fun A => mvp_beta_fieldsb_wl ue Σ target md (mvp_copy_late_lt ue Σ target cmd k A) alt fd m cd k false 0 A) = true /\
+  (mvp_beta_idx_okb_y Σ target true fd k cmd = true \/ mvp_blead_cvxb cvl Σ target k cmd = true).
+Proof.
+  rewrite /mvp_beta_key_okb_wylx /mvp_beta_key_okb_wylr.
+  destruct (mvp_beta_key_okb_wyl ue Σ target md true alt fd m cd k cmd) eqn:e.
+  - move=> _. move: e. rewrite /mvp_beta_key_okb_wyl. move/andP => [h1 h2]. split; [exact h1|left; exact h2].
+  - destruct (mvp_ctors_allb cmd _) eqn:e1; [|discriminate]. destruct fd; [|discriminate]. destruct mvp_extb; [|discriminate].
+    intros h. split; [reflexivity|right; exact h].
+Qed.
+
 Section Env.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
@@ -4952,7 +5004,7 @@ Qed.
 Theorem copy_ncc_typed_gen (wfΣt : wf Σt.1)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb C cmd 0) = true) (hro : mvp_copy_orderb D C cmd = true)
   (hlead : mvp_copy_lead_cvb cvl D C cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_wyl ue D target md true (mvp_beta_alt ue D target md kn caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
+  (hbk : mvp_beta_key_okb_wylx cvl ue D target md (mvp_beta_alt ue D target md kn caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
   b0 bc j c (hb : nth_error cmd.(ind_bodies) b0 = Some bc) (hj : nth_error bc.(ind_ctors) j = Some c)
@@ -4990,7 +5042,7 @@ Proof.
   have hcixb := mvp_copy_indices_wb_spec _ _ ue D k cmd hcix.
   destruct (mvp_copy_lead_gb_spec _ C cmd hlead bc c hbI hcI) as [hlf hlr].
   (* G6: the lead stops at the first β-field *)
-  move: hbk => /andP [hbf hbfree].
+  have [hbf hbfree0] := mvp_beta_key_okb_wylx_inv _ _ _ _ _ _ _ _ _ _ _ hbk.
   have hbc := proj1 (mvp_ctors_allb_spec cmd _) hbf bc c hbI hcI.
   (* Run 30 (S2): the lead also stops at the first S2 field (a lifted
      reference to the block, whose copy field is the body of the lift);
@@ -5014,11 +5066,15 @@ Proof.
     - have eg0 : gs = mvp_blead target k 0 (List.rev c.(cstr_args)) by destruct hs2g as [h|h]; [discriminate|exact h].
       set (gb := mvp_blead target k 0 (List.rev c.(cstr_args))) in eg0.
       rewrite eg0. clear eg0.
-      move: hbfree => /mvp_beta_idx_okb_y_inv [hbfree|[_ [_ hbly]]]; last first.
-      { (* run 53: the β-lead checks with the δβ oracle [mvp_copy_cvy] *)
+      have hbfree : mvp_beta_idx_okb D target (Some []) k cmd \/ mvp_blead_cvxb cvl D target k cmd.
+      { destruct hbfree0 as [h|h]; [|right; exact h].
+        move: h => /mvp_beta_idx_okb_y_inv [h|[_ [_ h]]]; [left; exact h|right].
+        exact (mvp_blead_cvxb_mono _ _ hcvl_of D target k cmd h). }
+      move: hbfree => [hbfree|hbly]; last first.
+      { (* run 53: the β-lead checks with the δβ oracle [mvp_copy_cvy];
+           run 118: or with the lead oracle [cvl] *)
         have hbl' : mvp_lead_ctorb_at_g (mvp_lead_cvic cvl D) C cmd gb bc c.
-        { move: hbly => /forallb_forall /(_ bc hbI) /forallb_forall /(_ c hcI) hbl. 
-          exact (mvp_lead_ctorb_at_g_mono _ _ (mvp_lead_cvic_mono _ _ hcvl_of D) C cmd gb bc c hbl). }
+        { by move: hbly => /forallb_forall /(_ bc hbI) /forallb_forall /(_ c hcI). }
         have [h1 h2] := mvp_lead_ctorb_at_g_spec _ C cmd gb bc c hbl'. split; [exact h1|exact h2]. }
       move: hbfree. rewrite /mvp_beta_idx_okb hfr /=. move/orP => [hbfree|hbl].
       + have hnb := proj1 (mvp_ctors_allb_spec cmd _) hbfree bc c hbI hcI.
@@ -5130,7 +5186,7 @@ Qed.
 Theorem copy_ncc_typed_r15_g (wfΣt : wf Σt.1) (hrf : mvp_ctors_allb cmd (mvp_rec_fields_okb C cmd 0) = true)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb C cmd 0) = true) (hro : mvp_copy_orderb D C cmd = true)
   (hlead : mvp_copy_lead_cvb cvl D C cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_wyl ue D target md true (mvp_beta_alt ue D target md kn caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
+  (hbk : mvp_beta_key_okb_wylx cvl ue D target md (mvp_beta_alt ue D target md kn caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
   b0 bc j c : nth_error cmd.(ind_bodies) b0 = Some bc -> nth_error bc.(ind_ctors) j = Some c ->
@@ -5227,7 +5283,7 @@ Qed.
 (** Run 69: the lead checks at the S2/β-lead (extracted from
     [copy_ncc_indices_r15_g]). *)
 Lemma copy_slead_instb (hlead : mvp_copy_lead_cvb cvl D C cmd)
-  (hbk : mvp_beta_key_okb_wyl ue D target md true (mvp_beta_alt ue D target md kn caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
+  (hbk : mvp_beta_key_okb_wylx cvl ue D target md (mvp_beta_alt ue D target md kn caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true) bc c (hbI : In bc cmd.(ind_bodies)) (hcI : In c bc.(ind_ctors)) :
   (forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 ->
       mvp_lead_fieldb_g (mvp_lead_cvic cvl D) C cmd (cmd.(ind_params) ,,, List.rev (firstn (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))) (List.rev c.(cstr_args)))) (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))) #|Ξ1| d.(decl_type)) ×
@@ -5235,7 +5291,7 @@ Lemma copy_slead_instb (hlead : mvp_copy_lead_cvb cvl D C cmd)
       (#|List.rev c.(cstr_args)| - (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args)))) c.(cstr_indices) (mvp_index_tele (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))) bc).
 Proof.
   destruct (mvp_copy_lead_gb_spec _ C cmd hlead bc c hbI hcI) as [hlf hlr].
-  move: hbk => /andP [hbf hbfree].
+  have [hbf hbfree0] := mvp_beta_key_okb_wylx_inv _ _ _ _ _ _ _ _ _ _ _ hbk.
   have [hs2g hs2f] := mvp_s2_key_okb_spec D target mvp_ssw k cmd hs2k bc c hbI hcI.
   set (g := mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))).
   destruct (mvp_cmd_index_freeb cmd) eqn:hfr.
@@ -5250,11 +5306,15 @@ Proof.
     - have eg0 : g = mvp_blead target k 0 (List.rev c.(cstr_args)) by destruct hs2g as [h|h]; [discriminate|exact h].
       set (gb := mvp_blead target k 0 (List.rev c.(cstr_args))) in eg0.
       rewrite eg0. clear eg0.
-      move: hbfree => /mvp_beta_idx_okb_y_inv [hbfree|[_ [_ hbly]]]; last first.
-      { (* run 53: the β-lead checks with the δβ oracle [mvp_copy_cvy] *)
+      have hbfree : mvp_beta_idx_okb D target (Some []) k cmd \/ mvp_blead_cvxb cvl D target k cmd.
+      { destruct hbfree0 as [h|h]; [|right; exact h].
+        move: h => /mvp_beta_idx_okb_y_inv [h|[_ [_ h]]]; [left; exact h|right].
+        exact (mvp_blead_cvxb_mono _ _ hcvl_of D target k cmd h). }
+      move: hbfree => [hbfree|hbly]; last first.
+      { (* run 53: the β-lead checks with the δβ oracle [mvp_copy_cvy];
+           run 118: or with the lead oracle [cvl] *)
         have hbl' : mvp_lead_ctorb_at_g (mvp_lead_cvic cvl D) C cmd gb bc c.
-        { move: hbly => /forallb_forall /(_ bc hbI) /forallb_forall /(_ c hcI) hbl. 
-          exact (mvp_lead_ctorb_at_g_mono _ _ (mvp_lead_cvic_mono _ _ hcvl_of D) C cmd gb bc c hbl). }
+        { by move: hbly => /forallb_forall /(_ bc hbI) /forallb_forall /(_ c hcI). }
         have [h1 h2] := mvp_lead_ctorb_at_g_spec _ C cmd gb bc c hbl'. split; [exact h1|exact h2]. }
       move: hbfree. rewrite /mvp_beta_idx_okb hfr /=. move/orP => [hbfree|hbl].
       + have hnb := proj1 (mvp_ctors_allb_spec cmd _) hbfree bc c hbI hcI.
@@ -5364,7 +5424,7 @@ Qed.
 Theorem copy_ncc_indices_r15_g (wfΣt : wf Σt.1) (hrf : mvp_ctors_allb cmd (mvp_rec_fields_okb C cmd 0) = true)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb C cmd 0) = true) (hro : mvp_copy_orderb D C cmd = true)
   (hlead : mvp_copy_lead_cvb cvl D C cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_wyl ue D target md true (mvp_beta_alt ue D target md kn caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
+  (hbk : mvp_beta_key_okb_wylx cvl ue D target md (mvp_beta_alt ue D target md kn caps k cmd) (Some []) #|caps| (mvp_cap_doms caps) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
   b0 bc j c : nth_error cmd.(ind_bodies) b0 = Some bc -> nth_error bc.(ind_ctors) j = Some c ->
@@ -5460,7 +5520,7 @@ Proof.
   rewrite -mvp_copy_constructor_g_old.
   exact (copy_ncc_typed_r15_g ue hue k cmd copy_icontainer hcm hcons caps (mvp_compile D kn target md) mvp_mt_old_body hargs (mvp_base D kn target md k)
            (mvp_view_c D kn target md) (mvp_view_c_target_o D kn target md) copy_cpb_old
-           wfΣt hrf hrs hro hlead hcix hbk hs2k hassum b0 bc j c).
+           wfΣt hrf hrs hro hlead hcix (mvp_beta_key_okb_wylx_of _ _ _ _ _ _ _ _ _ _ _ hbk) hs2k hassum b0 bc j c).
 Qed.
 
 Theorem copy_ncc_indices_r15 (wfΣt : wf Σt.1) (hrf : mvp_ctors_allb cmd (mvp_rec_fields_okb C cmd 0) = true)
@@ -5480,7 +5540,7 @@ Proof.
   rewrite -mvp_copy_constructor_g_old.
   exact (copy_ncc_indices_r15_g ue hue k cmd copy_icontainer hcm hcons caps (mvp_compile D kn target md) mvp_mt_old_body hargs (mvp_base D kn target md k)
            (mvp_view_c D kn target md) (mvp_view_c_target_o D kn target md) copy_cpb_old
-           wfΣt hrf hrs hro hlead hcix hbk hs2k hassum b0 bc j c).
+           wfΣt hrf hrs hro hlead hcix (mvp_beta_key_okb_wylx_of _ _ _ _ _ _ _ _ _ _ _ hbk) hs2k hassum b0 bc j c).
 Qed.
 
 (** Run 16: the copy constructor with the certificate table is related

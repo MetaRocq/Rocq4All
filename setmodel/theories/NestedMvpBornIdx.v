@@ -124,7 +124,7 @@ Theorem born_ctor_idx_gb (wfΣt : wf Σt.1) ue (hue : mvp_ue_ok ue (global_ext_l
   (hrfb : mvp_rec_ctors_okb_b D target md T k (kcT k) cmd)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true) (hro : mvp_copy_orderb D k.1.1 cmd = true)
   (hlead : mvp_copy_lead_cvb cvl D k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_wyl ue D target md true (mvp_beta_alt ue D target md kn (kcT k) k cmd) (Some []) #|kcT k|
+  (hbk : mvp_beta_key_okb_wylx cvl ue D target md (mvp_beta_alt ue D target md kn (kcT k) k cmd) (Some []) #|kcT k|
      (mvp_cap_doms (kcT k)) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
@@ -189,7 +189,7 @@ Theorem born_ctor_idx_any (wfΣt : wf Σt.1) ue (hue : mvp_ue_ok ue (global_ext_
   (hrfb : mvp_rec_ctors_okb_b D target md T k (kcT k) cmd)
   (hrs : mvp_ctors_allb cmd (mvp_rec_sorts_okb k.1.1 cmd 0) = true) (hro : mvp_copy_orderb D k.1.1 cmd = true)
   (hlead : mvp_copy_lead_cvb cvl D k.1.1 cmd) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
-  (hbk : mvp_beta_key_okb_wyl ue D target md true (mvp_beta_alt ue D target md kn (kcT k) k cmd) (Some []) #|kcT k|
+  (hbk : mvp_beta_key_okb_wylx cvl ue D target md (mvp_beta_alt ue D target md kn (kcT k) k cmd) (Some []) #|kcT k|
      (mvp_cap_doms (kcT k)) k cmd = true)
   (hs2k : mvp_s2_key_okb D target mvp_ssw k cmd = true)
   (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
