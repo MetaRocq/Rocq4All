@@ -31,12 +31,13 @@ Definition oracle_boolean (ind : inductive) : inductive :=
 Definition oracle_operation_name (name : string) : bool :=
  existsb (String.eqb name)
   ["[""Nat"",""add""]@0"; "[""Nat"",""mul""]@0"; "[""Nat"",""pow""]@0";
-   "[""Nat"",""shiftLeft""]@0"; "[""Nat"",""sub""]@0"].
+   "[""Nat"",""shiftLeft""]@0"; "[""Nat"",""sub""]@0";
+   "[""Nat"",""div""]@0"; "[""Nat"",""mod""]@0"; "[""Nat"",""shiftRight""]@0"].
 Definition oracle_literal_shape (t : Ast.term) : bool :=
  match t with
  | Ast.tNat _ _ => true
- | Ast.tConstruct _ _ _ => true
- | Ast.tApp (Ast.tConstruct _ _ _) _ => true
+ | Ast.tConstruct ind _ _ => String.eqb ind.(inductive_mind).2 "[""Nat""]@0"
+ | Ast.tApp (Ast.tConstruct ind _ _) _ => String.eqb ind.(inductive_mind).2 "[""Nat""]@0"
  | Ast.tApp (Ast.tConst kn _) [_; Ast.tNat _ _; _] => String.eqb kn.2 "[""OfNat"",""ofNat""]@0"
  | Ast.tApp (Ast.tConst kn _) [_; _] => oracle_operation_name kn.2
  | _ => false end.
