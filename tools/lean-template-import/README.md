@@ -1177,6 +1177,56 @@ the checker with exit code 4. A run in check mode costs what a run without the
 table costs. `make -C pipeline test-whnf-memo-check` runs the pipeline test
 script in this mode.
 
+The three argument comparers of the untyped checker
+(`UntypedOpaqueConversion.opaque_frontend_probe`, `opaque_structural_probe`,
+`opaque_argument_probe`) share their completed answers within one declaration.
+This is a table of conversion answers (`option bool`), the one exception to
+the policy that no typing or conversion decision is cached; it was accepted by
+the user's ruling of 2026-11-25 and awaits an independent review. The source
+hook `UntypedOpaqueConversion.argument_share` is the identity on the comparer
+it wraps. `UntypedOpaqueReplay.v` proves that each comparer has at most one
+answer for its inputs (`opaque_frontend_answer_unique`,
+`opaque_structural_answer_unique`, `opaque_argument_answer_unique`) and that a
+value returning this answer has exactly the answers of the comparer (the three
+`_answer_replay` lemmas). The native table `Argument_memo` is keyed by every
+argument of the comparer: its level (which of the three), the declarations and
+the universe comparison by physical identity, the backend record by physical
+identity (it carries the selection function, the conversion proposal, the
+request body, the executor and whatever guards and staged declarations these
+close over), the whole local context as for `Whnf_memo`, and the two terms by
+physical identity, in order. The staging tag of `Whnf_memo` in force is a
+further component, although under the invariant of that table no comparison
+runs inside its extent. A comparer has one context, no fuel and no guard
+argument: the guarded runs are its own, with a guard that is a function of the
+declarations, and a guard around its caller does not reach inside it. The
+table lives in the declaration scope of `Whnf_memo`, holds at most 1,048,576
+answers before it is emptied, and stores an answer only when the comparison
+returns.
+
+Trusted here, beyond the lemmas: a key match means equal Rocq inputs, and the
+extracted comparer answers as the Rocq one. The second part is known to fail
+in one way, the guarded-probe difference above: the answer of an extracted
+comparer may be a decline or `Some true` depending on what the weak-head table
+held when it ran, so a replayed decline may stand where a second run would
+have succeeded. Verdicts do not depend on it, by an argument that does not use
+uniqueness: `Some true` is stored only when a run returned it, and such a run
+is sound whatever the tables held (`opaque_argument_lazy_sound` and the two
+others, through `RequestGuard.run_replays`); every other answer is a declined
+proposal, and the machines that consume a comparer are proved correct for any
+argument oracle that is sound on `Some true` and defined
+(`untyped_complete_with`, `recursive_request_sound_with`,
+`recursive_defined_with`), their retained comparison deciding the declined
+cases. The blast radius is that of the weak-head table: an unsound `Some true`
+from a comparer would reach every later comparison with the same key in the
+declaration, where without the table it reaches only its own caller.
+
+`ROCQ4ALL_WHNF_MEMO_CHECK=1` covers this table too: a hit runs the comparison
+again and compares the two answers, and a difference ends the checker with
+exit code 4 (`ARGUMENT MEMO MISMATCH`). `ROCQ4ALL_ARGUMENT_MEMO_STATS=1` prints
+its counters on stderr; the pipeline test script uses them to check that the
+table is reached. `pipeline/argument_memo_tests.ml` holds the unit tests, and
+`docs/argument-comparison-sharing.md` the measurements and the design.
+
 Syntactic term equality likewise
 answers `true` at once on physically equal terms
 (`TemplateSyntaxEquality.template_physical_shortcut`, justified by

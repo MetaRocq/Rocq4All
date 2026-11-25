@@ -41,6 +41,19 @@ From MetaRocq.SafeChecker Require TemplateConversionPartial TemplateConversionWh
 Extract Constant TemplateConversionPartial.TemplatePartial.whnf_share =>
  "(fun declarations universes context term reference -> Whnf_memo.share declarations universes context term reference)".
 
+(* Sharing of completed argument comparisons within one declaration scope.
+   UntypedOpaqueReplay.v proves that each of the three argument comparers
+   gives one answer to its inputs and that a value returning that answer has
+   the answers of the comparer. Trusted: a key match of argument_memo.ml
+   implies Rocq equality of level, declarations, universe comparison,
+   backend, context and both terms, and an entry is written only with the
+   answer the reference returned for its key. The table holds conversion
+   answers; argument_memo.ml states why verdicts do not depend on it. The
+   level is a constant constructor, an immediate integer in OCaml. *)
+From MetaRocq.UntypedSafeChecker Require UntypedOpaqueConversion UntypedOpaqueReplay.
+Extract Constant UntypedOpaqueConversion.argument_share =>
+ "(fun level declarations universes backend context left right reference -> Argument_memo.share (Obj.magic level : int) declarations universes backend context left right reference)".
+
 Extract Constant TemplateSyntaxSharing.syntax_node_rel => "Syntax_sharing.smart_node_rel".
 Extract Constant TemplateSyntaxSharing.syntax_node_var => "Syntax_sharing.smart_node_var".
 Extract Constant TemplateSyntaxSharing.syntax_node_evar => "Syntax_sharing.smart_node_evar".
