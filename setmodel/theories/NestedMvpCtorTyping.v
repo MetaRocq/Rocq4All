@@ -6240,6 +6240,152 @@ Proof.
     (copy_ncc_typed_r15_g_t wfΣt hrf hrs hro hlead hcix hbk hs2k hassum b0 bc j c hb hj)).
 Qed.
 
+
+(** Run 125 (L2d): the index obligation [copy_ncc_indices_gen_t] for a
+    parametric fixed arm ([fxt], [fxs], the sort list [csf] of
+    [mvp_copy_sort_sh_ft]); the lead fields are those where the fixed arm
+    is the identity ([hfx]). *)
+Section CopyIdxF.
+Context {fxt : term -> term} {fxs : term -> sort -> sort} {csf : nat -> context -> context}
+  {hcf0 : forall q, csf q [] = []}
+  {hcfS : forall q d T, csf q (d :: T) = mvp_set_sort (mvp_copy_sort_sh_ft cso fxs C cmd k kc q d) d :: csf (S q) T}.
+
+Lemma csf_length q T : #|csf q T| = #|T|.
+Proof. induction T as [|d T IH] in q |- *; [by rewrite hcf0|]. by rewrite hcfS /= IH. Qed.
+
+Lemma copy_fields_firstn_gbf fb res' q T n :
+  (forall i d, i < n -> nth_error T i = Some d -> fb (q + i) d.(decl_type) = None) ->
+  firstn n (nested_constructor_fields target uabs o
+    (mvp_fields (mvp_copy_field_gbft cso fxt kc base vc fb C cmd k) q
+       (csf q (mvp_inst_sorts ui T)) res')) =
+  firstn n (nested_constructor_fields target uabs o
+    (mvp_fields (mvp_copy_field_gft cso fxt kc base vc C cmd k) q
+       (csf q (mvp_inst_sorts ui T)) res')).
+Proof.
+  induction T as [|d T IH] in q, n |- *; intros h; [by cbn [mvp_inst_sorts map]; rewrite hcf0; destruct n|].
+  destruct n as [|n]; [reflexivity|].
+  have h0 := h 0 d ltac:(lia) eq_refl. rewrite Nat.add_0_r in h0.
+  cbn [mvp_inst_sorts map]; rewrite hcfS.
+  cbn [mvp_fields nested_constructor_fields firstn].
+  f_equal.
+  - rewrite /mvp_copy_field_gbft /mvp_set_sort /=. by rewrite h0.
+  - apply IH. intros i d' hi hd. have := h (S i) d' ltac:(lia) hd. by rewrite Nat.add_succ_r.
+Qed.
+
+Lemma copy_fields_lead_f res' q T n :
+  (forall i d, i < n -> nth_error T i = Some d -> no_ind_occ C d.(decl_type)) ->
+  (forall i d, i < n -> nth_error T i = Some d ->
+     fxt (subst (List.rev k.2) (q + i) d.(decl_type)@[ui]) = subst (List.rev k.2) (q + i) d.(decl_type)@[ui] /\
+     fxs (subst (List.rev k.2) (q + i) d.(decl_type)@[ui]) d.(decl_sort)@[ui] = d.(decl_sort)@[ui]) ->
+  firstn n (nested_constructor_fields target uabs o
+    (mvp_fields (mvp_copy_field_gft cso fxt kc base vc C cmd k) q
+       (csf q (mvp_inst_sorts ui T)) res')) =
+  mapi_rec (fun i d => vass d.(decl_name) d.(decl_sort)@[ui] (subst (List.rev k.2) i d.(decl_type)@[ui])) (firstn n T) q.
+Proof.
+  induction T as [|d T IH] in q, n |- *; intros h hfx; [by cbn [mvp_inst_sorts map]; rewrite hcf0; destruct n|].
+  destruct n as [|n]; [reflexivity|].
+  have [e0 es0] := hfx 0 d ltac:(lia) eq_refl. rewrite Nat.add_0_r in e0 es0.
+  cbn [mvp_inst_sorts map]; rewrite hcfS.
+  cbn [mvp_set_sort mvp_fields nested_constructor_fields firstn mapi_rec decl_name decl_sort decl_type].
+  set (σ0 := mvp_copy_sort_sh_ft _ _ _ _ _ _ _ _).
+  have eσ : σ0 = d.(decl_sort)@[ui].
+  { rewrite /σ0 /mvp_copy_sort_sh_ft; cbn [decl_type decl_sort]; rewrite copy_classify_fixed; [exact (h 0 d ltac:(lia) eq_refl)|].
+    exact es0. }
+  rewrite eσ. clear eσ σ0.
+  f_equal.
+  - rewrite /mvp_copy_field_gft copy_classify_fixed; [exact (h 0 d ltac:(lia) eq_refl)|].
+    change (abstract_ind_instance mt) with (mvp_instance md).
+    rewrite hvc mvp_view_of_term_target e0. reflexivity.
+  - apply IH.
+    + intros i d' hi hd'. exact (h (S i) d' ltac:(lia) hd').
+    + intros i d' hi hd'. rewrite Nat.add_succ_comm. exact (hfx (S i) d' ltac:(lia) hd').
+Qed.
+
+Theorem copy_ncc_indices_gen_f (wfΣt : wf Σt.1) (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
+  (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
+  b0 bc j c (hb : nth_error cmd.(ind_bodies) b0 = Some bc) (hj : nth_error bc.(ind_ctors) j = Some c)
+  (g : nat) (fb : nat -> term -> option nested_field_view)
+  (hgs : g <= (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))))
+  (hfbn : forall i d, i < g -> nth_error (List.rev c.(cstr_args)) i = Some d -> fb i d.(decl_type) = None)
+  (hfx : forall i d, i < g -> nth_error (List.rev c.(cstr_args)) i = Some d ->
+     fxt (subst (List.rev k.2) i d.(decl_type)@[ui]) = subst (List.rev k.2) i d.(decl_type)@[ui] /\
+     fxs (subst (List.rev k.2) i d.(decl_type)@[ui]) d.(decl_sort)@[ui] = d.(decl_sort)@[ui])
+  (hlr' : mvp_lead_instb_g lic (cmd.(ind_params) ,,, List.rev (firstn g (List.rev c.(cstr_args))))
+      (#|List.rev c.(cstr_args)| - g) c.(cstr_indices) (mvp_index_tele g bc))
+  (hnct : nested_constructor_typed Σt target uabs o (#|md.(ind_bodies)| + (base + b0))
+    (mvp_cap_sort_t cso caps ui cmd bc.(ind_sort)@[ui])
+    (nested_binders_context (mvp_params md))
+    (nested_parameters_prepend kc (mvp_fields (mvp_copy_field_gbft cso fxt kc base vc fb C cmd k) 0
+       (csf 0 (List.rev (mvp_inst_sorts k.1.2 c.(cstr_args))))
+       (fun q => mvp_params_at (mvp_npars md) (#|kc| + q) ++ mvp_cap_args #|kc| q ++ mvp_copy_cindices k c q)))) :
+  ctx_inst (fun Γ t T => lift_typing typing Σt Γ (TermTyp t T))
+     (nested_binders_context (mvp_params md) ,,,
+       List.rev (nested_constructor_fields target uabs o (nested_parameters_prepend kc (mvp_fields (mvp_copy_field_gbft cso fxt kc base vc fb C cmd k) 0
+       (csf 0 (List.rev (mvp_inst_sorts k.1.2 c.(cstr_args))))
+       (fun q => mvp_params_at (mvp_npars md) (#|kc| + q) ++ mvp_cap_args #|kc| q ++ mvp_copy_cindices k c q)))))
+     (skipn #|mvp_params md| (nested_constructor_result (nested_parameters_prepend kc (mvp_fields (mvp_copy_field_gbft cso fxt kc base vc fb C cmd k) 0
+       (csf 0 (List.rev (mvp_inst_sorts k.1.2 c.(cstr_args))))
+       (fun q => mvp_params_at (mvp_npars md) (#|kc| + q) ++ mvp_cap_args #|kc| q ++ mvp_copy_cindices k c q)))))
+     (List.rev (lift_context #|nested_constructor_fields target uabs o (nested_parameters_prepend kc (mvp_fields (mvp_copy_field_gbft cso fxt kc base vc fb C cmd k) 0
+       (csf 0 (List.rev (mvp_inst_sorts k.1.2 c.(cstr_args))))
+       (fun q => mvp_params_at (mvp_npars md) (#|kc| + q) ++ mvp_cap_args #|kc| q ++ mvp_copy_cindices k c q)))| 0
+       (nested_binders_context (caps ++ mvp_copy_indices k bc)))).
+Proof.
+  have hbI := nth_error_In _ _ hb. have hcI := nth_error_In _ _ hj.
+  have hne : cmd.(ind_bodies) <> [] by intros e; rw e nth_error_nil in hb; discriminate.
+  destruct (All2_nth_sig _ _ _ _ _ hj (onConstructors (Alli_nth_error _ _ _ _ _ _ (onInductives copy_onI) hb)))
+    as [cu [_ oc]].
+  have hcargs := on_cargs oc.
+  have hbody : forall d, In d (List.rev c.(cstr_args)) -> d.(decl_body) = None.
+  { intros d hd. apply in_rev in hd. have := proj1 (forallb_forall _ _) (hassum bc c hbI hcI) d hd.
+    destruct d as [na [bd|] ty sd]; cbn; [discriminate|reflexivity]. }
+  have hcixb := mvp_copy_indices_wb_spec _ _ ue D k cmd hcix.
+  have hT : forall Ξ1 d Ξ2, List.rev c.(cstr_args) = Ξ1 ++ d :: Ξ2 ->
+     lift_typing typing Σc (cmd.(ind_params) ,,, List.rev Ξ1) (j_vass_s d.(decl_name) d.(decl_type) d.(decl_sort)).
+  { intros Ξ1 d Ξ2 e. apply (sorts_local_ctx_nth _ _ _ _ _ hcargs Ξ1 d Ξ2 e). apply hbody. rw e.
+    apply in_or_app. right. now left. }
+  have hwF := copy_nct_wf _ _ _ _ hnct ltac:(rewrite mvp_params_context; exact mvp_params_wf_target).
+  move: hwF. rewrite mvp_params_context.
+  rewrite nested_parameters_prepend_result copy_prepend_fields rev_app_distr.
+  change (List.rev (map nested_binder_decl caps)) with Γc.
+  rewrite mvp_inst_sorts_rev mvp_fields_result.
+  set (A := List.rev c.(cstr_args)) in *. set (Λ := List.rev (firstn g A)) in *.
+  set (F := nested_constructor_fields _ _ _ _).
+  intros hwF.
+  have hgA : g <= #|A| := Nat.le_trans _ _ _ hgs (mvp_slead_le target mvp_ssw k 0 A).
+  have hlΛ : #|Λ| = g by rewrite /Λ List.length_rev List.firstn_length_le //.
+  have hlF : #|F| = #|A| by rewrite /F copy_fields_length csf_length /mvp_inst_sorts length_map.
+  have eF : List.rev F = List.rev (skipn g F) ++ subst_context (List.rev k.2) 0 (subst_instance ui Λ).
+  { rewrite -{1}(firstn_skipn g F) List.rev_app_distr. f_equal.
+    rewrite /F copy_fields_firstn_gbf; [intros i d hi hd; rewrite Nat.add_0_l; exact (hfbn i d hi hd)|].
+    rewrite copy_fields_lead_f.
+    - intros i d hi hd. exact (proj1 (mvp_slead_spec target mvp_ssw k A 0 i d hd (Nat.lt_le_trans _ _ _ hi hgs))).
+    - intros i d hi hd. rewrite Nat.add_0_l. exact (hfx i d hi hd).
+    - apply copy_rev_mapi_vass. intros d hd. apply hbody. rewrite -(List.firstn_skipn g A). apply in_or_app. now left. }
+  destruct (copy_indices_facts _ _ hb (hcixb _ _ hb)) as (hcl & _ & hwi).
+  have eI : lift_context #|map nested_binder_decl caps ++ F| 0 (nested_binders_context (caps ++ mvp_copy_indices k bc)) =
+    mvp_key_indices k bc ++ Γc.
+  { have e : nested_binders_context (caps ++ mvp_copy_indices k bc) = mvp_key_indices k bc ++ Γc.
+    { rewrite /nested_body_indices /= -(fst (copy_indices_wf _ _ hb (hcixb _ _ hb))) /Γc /nested_binders_context map_app rev_app_distr. reflexivity. }
+    rewrite e. apply closed_ctx_lift. change (closedn_ctx 0 (Γc ,,, mvp_key_indices k bc)).
+    rewrite closedn_ctx_app copy_caps_closed /=.
+    eapply closedn_ctx_upwards; [|apply Nat.le_0_l]. exact hcl. }
+  rewrite eI rev_app_distr copy_caps_rev.
+  rewrite skipn_all_app_eq; [by rewrite mvp_params_at_length mvp_params_length|].
+  rewrite /mvp_copy_cindices csf_length /mvp_inst_sorts length_map /= -/A.
+  rewrite eF. rewrite eF in hwF.
+  have hlS : #|List.rev (skipn g F)| = #|A| - g by rewrite List.length_rev length_skipn hlF.
+  have e1 : #|A| = #|Λ| + #|List.rev (skipn g F)| by rewrite hlS hlΛ; lia.
+  have hwA := copy_args_wf A hne hbody hT A [] (eq_sym (app_nil_r A)).
+  have hwΛ := copy_lead_wf A _ A [] (eq_sym (app_nil_r A)) hgA hwA.
+  have hu : forallb (wf_universes Σu) c.(cstr_indices).
+  { refine (ctx_inst_forallb _ _ _ _ _ _ (on_cindices oc)). intros t T ht.
+    exact (proj1 (andb_prop _ _ (typing_wf_universes (Σ := Σu) wfΣ0 (copy_univ_typing _ _ _ hne (unlift_TermTyp ht))))). }
+  refine (copy_cap_index_inst_lift wfΣt Λ _ _ b0 bc #|A| hb (hcixb _ _ hb) _ hwΛ hu hwF e1).
+  rewrite hlS hlΛ. exact hlr'.
+Qed.
+End CopyIdxF.
+
 End CopyT.
 
 (** Run 124 (L2a): the lemmas of Section CopyT at the syntactic sort test
