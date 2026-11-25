@@ -83,4 +83,35 @@ Proof.
   induction L as [|d L IH] in q |- *; cbn; [reflexivity|].
   rw (mvp_copy_field_bixk_n2_gbft cso C cmd k kc Tc q d.(decl_type) hnew (hpi _ _)). f_equal. exact (IH (S q)).
 Qed.
+(** The field of an OLD key of the emitted block ([mvp_copy_field_m_sh_n2])
+    is the parametric generic field with the shared view [mvp_view_c_sh], at
+    the switched reduct, when the old base agrees with the table base
+    ([hbase]; decidable). *)
+Lemma mvp_copy_field_bixk_n2_gbft_old cso C cmd k kc Tc q tc
+  (hold : existsb (fun k0 => k == k0) keys = true)
+  (hbase : mvp_base_in Σ keys k = mvp_base_in Σ (mvp_bkeys T) k)
+  (hpi : mvp_pi_capb_n2 cso C cmd k kc q tc) :
+  mvp_copy_field_bixk_n2 sb Σ target md ik keys T C cmd k kc Tc q tc =
+  mvp_copy_field_gbft target md cso (mvp_red_sw_b2 Σ target sb) kc (mvp_base_in Σ (mvp_bkeys T) k)
+    (mvp_view_c_sh Σ md ik keys) (mvp_born_fb_n3 sb Σ target md T C cmd k kc Tc) C cmd k q tc.
+Proof.
+  rw /mvp_copy_field_bixk_n2 /mvp_copy_field_gbft /mvp_born_fb_n3.
+  destruct (mvp_bixk_at_n2 _ _ _ _ _ _ _ _ _ _ _ _) as [[[[T' ind'] k'] idx]|]; [reflexivity|].
+  rw hold /mvp_copy_field_m_sh_n2 /mvp_copy_field_gft hbase.
+  move: hpi. rw /mvp_pi_capb_n2.
+  destruct (mvp_classify _ _ _ _ _ _); try reflexivity.
+  intros h. have e := eqb_eq _ _ h. cbn. rw e. reflexivity.
+Qed.
+
+Lemma mvp_fields_bixk_n2_gbft_old cso C cmd k kc Tc q L F
+  (hold : existsb (fun k0 => k == k0) keys = true)
+  (hbase : mvp_base_in Σ keys k = mvp_base_in Σ (mvp_bkeys T) k)
+  (hpi : forall q' tc, mvp_pi_capb_n2 cso C cmd k kc q' tc) :
+  mvp_fields (mvp_copy_field_bixk_n2 sb Σ target md ik keys T C cmd k kc Tc) q L F =
+  mvp_fields (mvp_copy_field_gbft target md cso (mvp_red_sw_b2 Σ target sb) kc (mvp_base_in Σ (mvp_bkeys T) k)
+    (mvp_view_c_sh Σ md ik keys) (mvp_born_fb_n3 sb Σ target md T C cmd k kc Tc) C cmd k) q L F.
+Proof.
+  induction L as [|d L IH] in q |- *; cbn; [reflexivity|].
+  rw (mvp_copy_field_bixk_n2_gbft_old cso C cmd k kc Tc q d.(decl_type) hold hbase (hpi _ _)). f_equal. exact (IH (S q)).
+Qed.
 End N2Bridge.

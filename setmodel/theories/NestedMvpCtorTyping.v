@@ -988,8 +988,12 @@ Qed.
 
 Lemma mvp_wf_source : wf Σs.1.
 Proof.
-  destruct Σ0 as [u d r] eqn:e0. destruct wfΣ0 as [hu hd].
-  exact (wf_arities_env (unbox hu) hd fkn hud onI).
+  (* Run 125 (c4): generalise before destructing [Σ0], so that the proof
+     does not capture the section hypotheses that mention [Σ0] (in
+     particular [hcpsa]). *)
+  move: wfΣ0 fkn hud onI. rewrite /Σs /Σ /univs. clear.
+  destruct Σ0 as [u d r] eqn:e0. intros [hu hd] fkn' hud' onI'.
+  exact (wf_arities_env (unbox hu) hd fkn' hud' onI').
 Qed.
 
 (** Run 9, stage 3.  The body of a typed lambda is typed; by induction on
