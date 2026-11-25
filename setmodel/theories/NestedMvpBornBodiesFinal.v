@@ -225,7 +225,7 @@ Lemma mvp_born_final_target_arities_wf_pc : wf Σt.1.
 Proof. exact (wf_production_transfer acc _ mvp_born_final_target_arities_wf). Qed.
 
 Section Originals.
-Context {wd : bool} (hord : mvp_order_capb D kn target md) (hsorts : mvp_copy_sorts_okb D kn target md)
+Context {wd : bool} (hord : mvp_orig_orderb D kn target md) (hsorts : mvp_copy_sorts_okb D kn target md)
   (hccl : mvp_caps_closedb D kn target md) (hcaps : mvp_caps_okb D kn target md)
   (hdeps : mvp_deps_gokb wd D kn target md)
   (hokk : mvp_born_oldkeyb D kn target md T) (hcps0b : mvp_born_cps0b md cps).
@@ -393,7 +393,7 @@ Qed.
 End Copies.
 
 Section All.
-Context {hpxs : mvp_px_sound hxf} {wd : bool} (hord : mvp_order_capb D kn target md)
+Context {hpxs : mvp_px_sound hxf} {wd : bool} (hord : mvp_orig_orderb D kn target md)
   (hsorts : mvp_copy_sorts_okb D kn target md)
   (hccl : mvp_caps_closedb D kn target md) (hcaps : mvp_caps_okb D kn target md)
   (hdeps : mvp_deps_gokb wd D kn target md)

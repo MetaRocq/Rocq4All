@@ -36,6 +36,19 @@ From MetaRocq.SetModel Require Import NestedMvpCtorTyping NestedMvpCapTSound Nes
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
+(** The two conjuncts of [mvp_order_capb] that the originals use (the late
+    check and the lead check); the container-order conjunct
+    [mvp_containers_orderb] is not needed (it is false on [typing]). *)
+Definition mvp_orig_orderb {orc : mvp_orc} {hxf : mvp_hxf} (Σ : global_declarations) kn target md : bool :=
+  mvp_late_okb_d mvp_dx (mvp_late_cve mvp_ex Σ kn md) Σ kn target md &&
+  mvp_orig_lead_dvb mvp_dx (mvp_late_cve mvp_ex Σ kn md) (mvp_gate_cv Σ kn md) Σ kn target md.
+
+Lemma mvp_orig_orderb_of {orc : mvp_orc} {hxf : mvp_hxf} Σ kn target md :
+  mvp_order_capb Σ kn target md -> mvp_orig_orderb Σ kn target md.
+Proof.
+  rewrite /mvp_order_capb /mvp_order_dvb /mvp_orig_orderb. move=> /andP [/andP [h1 _] h3]. by rewrite h1 h3.
+Qed.
+
 Section OrigBx.
 Context {orc : mvp_orc} {ft : mvp_ftab} {ft2 : mvp_ftab2} {hxf : mvp_hxf}.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
@@ -93,7 +106,7 @@ Let mvp_typing_swap := @mvp_typing_swap orc hxf cf gc pc gcc Σ0 kn target md cp
 Let mvp_wf_source := @mvp_wf_source cf gc pc Σ0 kn md wfΣ0 hud fkn onI.
 Let orig_res_inst := @orig_res_inst orc hxf cf gc pc pst gcc Σ0 kn target md cps hup wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0.
 
-Theorem mvp_original_ncc_typed_bx {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_order_capb D kn target md) (hsorts : mvp_copy_sorts_okb D kn target md)
+Theorem mvp_original_ncc_typed_bx {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_orig_orderb D kn target md) (hsorts : mvp_copy_sorts_okb D kn target md)
   (hccl : mvp_caps_closedb D kn target md = true)
   (hkx : forall k cmd, In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
      {ue : option LevelSet.t & mvp_ue_ok ue (global_ext_levels Σ) /\
@@ -124,7 +137,7 @@ Proof.
   - intros Ξ1 d Ξ2 e. apply (sorts_local_ctx_nth _ _ _ _ _ hcargs Ξ1 d Ξ2 e). apply hbody. rewrite e.
     apply in_or_app. right. now left.
   - intros Ξ1 d Ξ2 eA hle hn.
-    apply (mvp_late_okb_d_spec _ _ D kn target md (proj1 (andb_prop _ _ (proj1 (andb_prop _ _ hord)))) b c hbI hcI #|Ξ1| d); [|exact hle|exact hn].
+    apply (mvp_late_okb_d_spec _ _ D kn target md (proj1 (andb_prop _ _ hord)) b c hbI hcI #|Ξ1| d); [|exact hle|exact hn].
     rewrite eA nth_error_app2 // Nat.sub_diag. reflexivity.
   - intros Ξ1 d Ξ2 ind k eA ho. apply (mvp_keys_complete D kn target md b c #|Ξ1| d ind k hbI hcI); [|exact ho].
     rewrite eA nth_error_app2 // Nat.sub_diag. reflexivity.
@@ -236,7 +249,7 @@ Proof.
 Qed.
 
 
-Lemma mvp_original_ncc_indices_bx {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_order_capb D kn target md)
+Lemma mvp_original_ncc_indices_bx {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_orig_orderb D kn target md)
   (hsorts : mvp_copy_sorts_okb D kn target md) (hccl : mvp_caps_closedb D kn target md = true)
   (hkx : forall k cmd, In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
      {ue : option LevelSet.t & mvp_ue_ok ue (global_ext_levels Σ) /\
