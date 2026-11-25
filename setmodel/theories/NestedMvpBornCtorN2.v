@@ -27,7 +27,7 @@ From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpIContainer Ne
   NestedMutualTyping NestedMvpCompile NestedMvpShare NestedMvpTarget NestedMvpBorn NestedMvpInfer NestedMvpConv
   NestedMvpLateG NestedMvpBornIxW NestedMvpBornBeta2 NestedMvpBornNu NestedMvpCapT NestedMvpCapTSound NestedMvpFixT
   NestedMvpCtorTyping NestedMvpBornTyping NestedMvpBornChecksN3 NestedMvpFixN2 NestedMvpBornN2Bridge
-  NestedMvpBornFieldCk NestedMvpILead NestedMvpCvLead NestedMvpBornOld.
+  NestedMvpBornFieldCk NestedMvpILead NestedMvpCvLead NestedMvpBornOld NestedMvpBornLeadN2.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -290,6 +290,104 @@ Proof.
     hrs hro hlead hcix hbfree0 hs2k hassum b0 bc j c hb hj
     (fun L F => mvp_fields_bixk_n2_gbft_old sb D target md ik keys T cso k.1.1 cmd k (kcT k) _ 0 L F hold hbase hpi)
     g L G hLlen hGL hgs hglead hrf hbg hGb hfix0 hn2 hty).
+Qed.
+
+
+(** Run 125 (L2a): the index obligation of the emitted copy constructor
+    ([copy_ncc_indices_gen_f] at the emitted fixed arm), from its typing
+    [hnct] (e.g. [born_ctor_typed_n2_g]) and the lead instance check at a
+    lead [g] below which the fixed arm is the identity ([hfx]). *)
+Theorem born_ctor_idx_n2_g (wfΣt : wf Σt.1)
+  ue (hue : mvp_ue_ok ue (global_ext_levels Σ))
+  k cmd (hico : mvp_ico cmd k) (hcm : mvp_container D k = Some cmd)
+  (hcons : consistent_instance_ext Σ cmd.(ind_universes) k.1.2)
+  (hargs : mvp_args_capb_mt ue D target md mt (kcT k) k cmd = true)
+  (vc : nested_field_view -> nested_field_view)
+  (hvc : forall u v, nested_field_target target u #|mvp_originals D kn target md| (vc v) =
+     nested_field_target target u #|mvp_originals D kn target md| v)
+  (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
+  (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
+  b0 bc j c (hb : nth_error cmd.(ind_bodies) b0 = Some bc) (hj : nth_error bc.(ind_ctors) j = Some c)
+  (fb := mvp_born_fb_n3 sb D target md T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args)))
+  (hF : forall L F, mvp_fields (mvp_copy_field_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args))) 0 L F =
+     mvp_fields (mvp_copy_field_gbft target md cso fxt (kcT k) (mvp_base_in D (mvp_bkeys T) k) vc fb k.1.1 cmd k) 0 L F)
+  (g : nat)
+  (hgs : g <= mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args)))
+  (hfbn : forall i d, i < g -> nth_error (List.rev c.(cstr_args)) i = Some d -> fb i d.(decl_type) = None)
+  (hfx : forall i d, i < g -> nth_error (List.rev c.(cstr_args)) i = Some d ->
+     fxt (subst (List.rev k.2) i d.(decl_type)@[k.1.2]) = subst (List.rev k.2) i d.(decl_type)@[k.1.2] /\
+     fxs (subst (List.rev k.2) i d.(decl_type)@[k.1.2]) d.(decl_sort)@[k.1.2] = d.(decl_sort)@[k.1.2])
+  (hlr' : mvp_lead_instb_g lic (cmd.(ind_params) ,,, List.rev (firstn g (List.rev c.(cstr_args))))
+      (#|List.rev c.(cstr_args)| - g) c.(cstr_indices) (mvp_index_tele g bc))
+  (hnct : nested_constructor_typed Σt target uabs #|mvp_originals D kn target md|
+    (#|md.(ind_bodies)| + (mvp_base_in D (mvp_bkeys T) k + b0))
+    (mvp_cap_sort_u (kcT k) k.1.2 cmd bc.(ind_sort)@[k.1.2])
+    (nested_binders_context (mvp_params md))
+    (mvp_copy_constructor_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) c).2) :
+  ctx_inst (fun Γ t T => lift_typing typing Σt Γ (TermTyp t T))
+     (nested_binders_context (mvp_params md) ,,,
+       List.rev (nested_constructor_fields target uabs #|mvp_originals D kn target md|
+         (mvp_copy_constructor_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) c).2))
+     (skipn #|mvp_params md| (nested_constructor_result
+         (mvp_copy_constructor_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) c).2))
+     (List.rev (lift_context #|nested_constructor_fields target uabs #|mvp_originals D kn target md|
+         (mvp_copy_constructor_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) c).2| 0
+       (nested_binders_context (kcT k ++ mvp_copy_indices k bc)))).
+Proof.
+  move: hnct. rewrite /mvp_copy_constructor_bixk_n2 /= !hF mvp_cap_sort_u_t => hnct.
+  exact (copy_ncc_indices_gen_f Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue
+    k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, (eq_refl, eq_refl))) hargs (cso:=cso)
+    (mvp_base_in D (mvp_bkeys T) k) vc hvc
+    (fxt:=fxt) (fxs:=fxs) (csf:=mvp_copy_sorts_sh_n2 sb D target k.1.1 cmd k (kcT k))
+    (hcf0:=mvp_copy_sorts_sh_n2_nil sb D target k.1.1 cmd k (kcT k))
+    (hcfS:=mvp_copy_sorts_sh_n2_cons sb D target k.1.1 cmd k (kcT k))
+    wfΣt hcix hassum b0 bc j c hb hj g fb hgs hfbn hfx hlr' hnct).
+Qed.
+
+
+(** The same at the n2 lead [min slead first_n2]: only the lead instance
+    check remains. *)
+Corollary born_ctor_idx_n2 (wfΣt : wf Σt.1)
+  ue (hue : mvp_ue_ok ue (global_ext_levels Σ))
+  k cmd (hico : mvp_ico cmd k) (hcm : mvp_container D k = Some cmd)
+  (hcons : consistent_instance_ext Σ cmd.(ind_universes) k.1.2)
+  (hargs : mvp_args_capb_mt ue D target md mt (kcT k) k cmd = true)
+  (vc : nested_field_view -> nested_field_view)
+  (hvc : forall u v, nested_field_target target u #|mvp_originals D kn target md| (vc v) =
+     nested_field_target target u #|mvp_originals D kn target md| v)
+  (hcix : mvp_copy_indices_wb mvp_wx cvx ue D k cmd)
+  (hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args))
+  b0 bc j c (hb : nth_error cmd.(ind_bodies) b0 = Some bc) (hj : nth_error bc.(ind_ctors) j = Some c)
+  (fb := mvp_born_fb_n3 sb D target md T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args)))
+  (hF : forall L F, mvp_fields (mvp_copy_field_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args))) 0 L F =
+     mvp_fields (mvp_copy_field_gbft target md cso fxt (kcT k) (mvp_base_in D (mvp_bkeys T) k) vc fb k.1.1 cmd k) 0 L F)
+  (gn := mvp_born_first_n2 k (mvp_bixk_at_n2 sb D target md T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args))) fxt fxs
+     0 (List.rev c.(cstr_args)))
+  (g := Nat.min (mvp_slead target mvp_ssw k 0 (List.rev c.(cstr_args))) gn)
+  (hlr' : mvp_lead_instb_g lic (cmd.(ind_params) ,,, List.rev (firstn g (List.rev c.(cstr_args))))
+      (#|List.rev c.(cstr_args)| - g) c.(cstr_indices) (mvp_index_tele g bc))
+  (hnct : nested_constructor_typed Σt target uabs #|mvp_originals D kn target md|
+    (#|md.(ind_bodies)| + (mvp_base_in D (mvp_bkeys T) k + b0))
+    (mvp_cap_sort_u (kcT k) k.1.2 cmd bc.(ind_sort)@[k.1.2])
+    (nested_binders_context (mvp_params md))
+    (mvp_copy_constructor_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) c).2) :
+  ctx_inst (fun Γ t T => lift_typing typing Σt Γ (TermTyp t T))
+     (nested_binders_context (mvp_params md) ,,,
+       List.rev (nested_constructor_fields target uabs #|mvp_originals D kn target md|
+         (mvp_copy_constructor_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) c).2))
+     (skipn #|mvp_params md| (nested_constructor_result
+         (mvp_copy_constructor_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) c).2))
+     (List.rev (lift_context #|nested_constructor_fields target uabs #|mvp_originals D kn target md|
+         (mvp_copy_constructor_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) c).2| 0
+       (nested_binders_context (kcT k ++ mvp_copy_indices k bc)))).
+Proof.
+  apply (born_ctor_idx_n2_g wfΣt ue hue k cmd hico hcm hcons hargs vc hvc hcix hassum b0 bc j c hb hj hF g); [lia| | |exact hlr'|exact hnct].
+  - intros i d hi hd.
+    have [hn _] := mvp_born_first_n2_lt lic lsc k _ fxt fxs 0 _ i d hd (Nat.lt_le_trans _ _ _ hi (Nat.le_min_r _ _)).
+    rewrite /fb /mvp_born_fb_n3. rewrite Nat.add_0_l in hn. by rewrite hn.
+  - intros i d hi hd.
+    have [_ hx] := mvp_born_first_n2_lt lic lsc k _ fxt fxs 0 _ i d hd (Nat.lt_le_trans _ _ _ hi (Nat.le_min_r _ _)).
+    exact hx.
 Qed.
 
 End BornCtorN2.
