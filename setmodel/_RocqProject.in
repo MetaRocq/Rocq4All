@@ -314,6 +314,7 @@ theories/NestedMvpCompile.v
 theories/NestedMvpCompileTests.v
 theories/NestedMvpShare.v
 theories/NestedMvpCapT.v
+theories/NestedMvpFixT.v
 theories/FreshNameInvariance.v
 theories/NestedMvpCapSort.v
 theories/NestedMvpTarget.v
