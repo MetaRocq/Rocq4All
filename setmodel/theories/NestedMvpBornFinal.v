@@ -81,6 +81,23 @@ Lemma mvp_born_okb_final_inv Lf b : mvp_born_okb_final Lf b ->
       mvp_origs_validb_bsh kn target md b].
 Proof. exact (mvp_born_okb_gul15k_inv sb Σ kn target md acb _ Lf b). Qed.
 
+(** The converse: the acceptance is the conjunction of its eight conjuncts
+    (used by the long test to check them in separate files). *)
+Lemma mvp_born_okb_final_of Lf b :
+  mvp_bixk_closedb_n2 sb Σ target md b.(bsh_T) ->
+  mvp_born_allb_n3u sb Σ target md (lookup_global Σ) mvp_poly_inst (mvp_copy_cvy10 Σ) (Some (Lf b.(bsh_T))) b ->
+  mvp_born_ctorsb_n3x2 sb lic10 lsc10 Σ target md b.(bsh_sh).(msh_keys) b.(bsh_T) ->
+  mvp_born_consb_t Σ md b.(bsh_sh).(msh_keys) b.(bsh_T) ->
+  mvp_born_keyb_bgb sb Σ target md lic10 lsc10 (mvp_xoko_x Σ) b ->
+  mvp_copies_validb_bsh Σ kn target md b ->
+  mvp_copy_capb_lb_l sb Σ kn target md acb (mvp_copy_dv10 Σ) lic10 lsc10 (mvp_xoko_x Σ) (Lf b.(bsh_T)) b ->
+  mvp_origs_validb_bsh kn target md b ->
+  mvp_born_okb_final Lf b.
+Proof.
+  rw /mvp_born_okb_final /mvp_born_okb_gul15b /mvp_born_okb_gul15k /mvp_born_okb_gulb.
+  by move=> -> -> -> -> -> -> ->.
+Qed.
+
 Lemma mvp_born_okb_final_copy Lf b : mvp_born_okb_final Lf b ->
   mvp_copy_capb_lb_l sb Σ kn target md acb (mvp_copy_dv10 Σ) lic10 lsc10 (mvp_xoko_x Σ) (Lf b.(bsh_T)) b.
 Proof. by move/mvp_born_okb_final_inv => [_ [_ h _]]. Qed.
