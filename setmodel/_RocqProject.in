@@ -514,6 +514,7 @@ theories/NestedMvpBornN2Bridge.v
 theories/NestedMvpBornLeadN2.v
 theories/NestedMvpBornFieldCk.v
 theories/NestedMvpBornCtorN2.v
+theories/NestedMvpBornBodyN2.v
 theories/NestedMvpBornLeadGx.v
 theories/NestedMvpBornLevels.v
 theories/NestedMvpBornIxAll.v
