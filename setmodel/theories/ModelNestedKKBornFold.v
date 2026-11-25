@@ -42,7 +42,12 @@
     The certificates are arguments of the theorems, of the named type
     [mvp_kkb_certs] / [mvp_kkb_cert]: nothing here is an axiom and the
     theorems say nothing when no certificate is given.  Nothing is wired
-    into the gate; the plain fold is unchanged. *)
+    into the gate; the plain fold is unchanged.
+
+    Two oracles (as in NestedMvpBornFinalStep.v): the fold and its born
+    blocks are built under [orc0] (data; the instance [orc] of Section
+    KKBFoldDef), every check of [mvp_kkb_stepb] / [mvp_kkb_born_okb] runs
+    under the ambient [orc], the only one assumed sound ([mvp_up_sound]). *)
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -132,6 +137,8 @@ End KKBFoldDef.
 (** ** The decidable checks of a born step *)
 
 Section KKBBornOk.
+(* [orc0] first: instance resolution must pick [orc] for the checks. *)
+Context (orc0 : mvp_orc).
 Context {orc : mvp_orc} {hxf : mvp_hxf} {cf : checker_flags}.
 Context (sb : bool)
   (ftf : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab)
@@ -145,7 +152,7 @@ Definition mvp_kkb_born_okb (d' : global_declarations) (kn : kername) (md' : mut
     forallb is_assumption md2.(ind_params) &&
     mvp_born_origs_itargetb d' kn tg md2 &&
     mvp_born_okb_final (ft := ftf d' kn tg md2) (ft2 := ft2f d' kn tg md2) sb d' kn tg md2
-      (Lff d' kn md' md2) (mvp_kkb_bshare sb ftf ft2f d' kn md2)
+      (Lff d' kn md' md2) (mvp_kkb_bshare (orc := orc0) sb ftf ft2f d' kn md2)
   | None => false
   end.
 
@@ -193,15 +200,17 @@ Module Import BF := ModelNestedKKBornFinal.ModelNestedKKBornFinal Z C.
 Import BF.KE BF.KE.KM BF.KE.KM.E BF.KE.KM.E.TauGenv BF.KE.KM.E.L.
 
 Section KKBFold.
+(* [orc0] first: instance resolution must pick [orc] for the checks. *)
+Context (orc0 : mvp_orc).
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf} {cf : checker_flags}.
 Context (sb : bool)
   (ftf : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab)
   (ft2f : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab2)
   (Lff : global_declarations -> kername -> mutual_inductive_body -> mutual_inductive_body -> mvp_btab -> LevelSet.t)
   (cs : list kername).
-Local Abbreviation mkb := (mvp_mutualize_kkb sb ftf ft2f cs).
-Local Abbreviation blk := (mvp_kkb_block sb ftf ft2f).
-Local Abbreviation bokb := (mvp_kkb_born_okb sb ftf ft2f Lff).
+Local Abbreviation mkb := (mvp_mutualize_kkb (orc := orc0) sb ftf ft2f cs).
+Local Abbreviation blk := (mvp_kkb_block (orc := orc0) sb ftf ft2f).
+Local Abbreviation bokb := (mvp_kkb_born_okb orc0 sb ftf ft2f Lff).
 
 #[local] Instance mvp_kkbd_pst : PositivityStable := PCUICWeakeningEnvTyp.comparison_positivity_stable.
 #[local] Instance mvp_kkbd_true_pst : @PositivityStable mvp_true_pc.
@@ -218,7 +227,7 @@ Record mvp_kkb_cert (univs : ContextSet.t) (retro : Retroknowledge.t) (d' : glob
   (** link L2/L3: the body check of the emitted block *)
   kbc_bodies :
     let tg := mvp_target_name d' kn in
-    mvp_born_final_bodies (ft := ftf d' kn tg kbc_md2) (ft2 := ft2f d' kn tg kbc_md2) sb
+    mvp_born_final_bodies (ft := ftf d' kn tg kbc_md2) (ft2 := ft2f d' kn tg kbc_md2) orc0 sb
       (mk_global_env univs d' retro) kn tg kbc_md2;
   (** link L6 (with the pre-environment pass): the source block over its
       born target *)
@@ -253,7 +262,7 @@ Proof.
   move: hok htau. rw /mvp_kkb_born_okb /mt /mvp_kkb_block hpre. fold tg.
   move=> /andP [/andP [hpa ho] hok] htau.
   rw -hu2 in onI2, hud.
-  have [wft [Rt _]] := mvp_kkb_step_final (ft := ftf d' kn tg md2) (ft2 := ft2f d' kn tg md2) sb (Lff d' kn md' md2)
+  have [wft [Rt _]] := mvp_kkb_step_final (ft := ftf d' kn tg md2) (ft2 := ft2f d' kn tg md2) orc0 sb (Lff d' kn md' md2)
     (pc := mvp_triv_pc) (pst := mvp_triv_pst) univs retro d' kn md2 g w mvp_triv_accepts Rg hud fkn onI2 hpa ho hok hbod.
   split; [exact wft|]. exact (htau g Rg Rt).
 Qed.
@@ -357,7 +366,7 @@ Proof.
     have [wk ek] := mvp_kk_wf_weaken_ext univs retro rest (mkb rest).1 kn _ wfs wf0 ext fkn.
     move: hst hcert. rw /mvp_kkb_step_certT. cbn [fst snd mvp_mutualize_kkb].
     case hr: (mvp_k_replb cs kn md).
-    + rw (mvp_kkb_fstep_repl sb ftf ft2f cs _ _ kn md hr) md'e. cbn [fst].
+    + rw (mvp_kkb_fstep_repl (orc := orc0) sb ftf ft2f cs _ _ kn md hr) md'e. cbn [fst].
       set d' := (mkb rest).1. set tg := mvp_target_name d' kn. set mt := blk d' kn md.
       intros hok c.
       have [wft [g' Rg']] := mvp_kkb_born_core (pcd := pcuic_positivity_criterion) (pstd := mvp_kkbd_pst)
@@ -367,7 +376,7 @@ Proof.
       have ext2 := mvp_kk_ext_cons_fresh univs retro rest d' (tg, InductiveDecl mt) ext.
       have [w2 e2] := mvp_kk_wf_weaken_ext univs retro rest ((tg, InductiveDecl mt) :: d') kn _ wfs wft ext2 fkn2.
       split; [exact w2|]. split; [exact e2|]. exists g'. exact Rg'.
-    + rw (mvp_kkb_fstep_kept sb ftf ft2f cs _ _ kn md hr) md'e. cbn [fst].
+    + rw (mvp_kkb_fstep_kept (orc := orc0) sb ftf ft2f cs _ _ kn md hr) md'e. cbn [fst].
       move=> /andP [/andP [/andP [hs2 clo] htbl] hck] _.
       split; [exact wk|]. split; [exact ek|].
       have wk' := wk. destruct wk' as [hu hd]. cbn in hd. depelim hd. destruct o as [_ ud hud onI].

@@ -18,7 +18,8 @@
     Both theorems keep the premise [mvp_born_final_bodies] (the body check
     of the emitted block, link L2, open): they are conditional on it.  The
     model of the top name itself (copy = container, link L6) is not here.
-    Nothing is wired into the gate. *)
+    Nothing is wired into the gate.  The block is built under the oracle
+    [orc0] and checked under [orc] (see NestedMvpBornFinalStep.v). *)
 
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
@@ -56,7 +57,11 @@ Module Import KE := NestedMvpMutualizeKKEnv.NestedMvpMutualizeKKEnv Z C.
 Import KE.KM.E KE.KM.E.TauGenv KE.KM.E.L.
 
 Section KKBornFinal.
+(* [orc0] first: instance resolution must pick [orc] for the checks. *)
+Context (orc0 : mvp_orc).
 Context {orc : mvp_orc} {ft : mvp_ftab} {ft2 : mvp_ftab2} {hxf : mvp_hxf} {cf : checker_flags}.
+(** [orc0]: the oracle under which the born table is built (data); [orc]:
+    the one under which the acceptance is checked (NestedMvpBornFinalStep.v). *)
 Context (sb : bool) (Lf : mvp_btab -> LevelSet.t).
 
 (** The born step over the renamed rest, with the plain mutual model of
@@ -64,21 +69,21 @@ Context (sb : bool) (Lf : mvp_btab -> LevelSet.t).
 Lemma mvp_kkb_step_final {pc : PositivityCriterion} {pst : PositivityStable} univs retro d' kn md' (g : genv) :
   let Σ0 := mk_global_env univs d' retro in
   let tg := mvp_target_name d' kn in
-  let mt := mvp_kkb_mt_final sb d' kn md' in
+  let mt := mvp_kkb_mt_final (orc := orc0) sb d' kn md' in
   wf (positivity_criterion := pcuic_positivity_criterion) Σ0 -> accepts_production_positivity pc ->
   realized_env_model Σ0 g -> on_udecl univs md'.(ind_universes) -> fresh_global kn d' ->
   on_inductive (pc := pc) (lift_typing typing) (Σ0, md'.(ind_universes)) kn md' ->
   forallb is_assumption md'.(ind_params) ->
   mvp_born_origs_itargetb d' kn tg md' ->
-  mvp_born_okb_final sb d' kn tg md' Lf (mvp_bshare_bixk_n3 sb d' kn tg md') ->
-  mvp_born_final_bodies sb Σ0 kn tg md' ->
+  mvp_born_okb_final sb d' kn tg md' Lf (mvp_bshare_bixk_n3 (orc := orc0) sb d' kn tg md') ->
+  mvp_born_final_bodies orc0 sb Σ0 kn tg md' ->
   wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs ((tg, InductiveDecl mt) :: d') retro) ×
   realized_env_model (mk_global_env univs ((tg, InductiveDecl mt) :: d') retro) (block_step g tg mt) ×
   (forall sel, iblock_shape mt sel).
 Proof.
   intros Σ0 tg mt wfr acc IH hud fkn onI hpa ho hok hbodies.
   have ftg : fresh_global tg d' := mvp_target_name_fresh d' kn.
-  destruct (nested_target_step_born_final sb Lf univs retro d' kn md' wfr acc hud fkn onI hpa ho hok hbodies)
+  destruct (nested_target_step_born_final orc0 sb Lf univs retro d' kn md' wfr acc hud fkn onI hpa ho hok hbodies)
     as [wft [onT [[hsup hpl] hsh]]].
   split; [exact wft|]. split; [|exact hsh].
   exact (G.realized_cons_block univs retro tg mt d' g wfr ftg IH hud onT hsup hpl).
@@ -95,7 +100,7 @@ Theorem mvp_kkb_env_model_final cs univs retro base (g0 : genv) kn md pre
   let d' := r.1 in
   let md' := mvp_kk_ren r.2 kn md in
   let tg := mvp_target_name d' kn in
-  let mt := mvp_kkb_mt_final sb d' kn md' in
+  let mt := mvp_kkb_mt_final (orc := orc0) sb d' kn md' in
   mvp_kk_lastb cs decls ->
   wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs (mvp_mutualize_kk cs base).1 retro) ->
   extends (mk_global_env univs base retro) (mk_global_env univs (mvp_mutualize_kk cs base).1 retro) ->
@@ -106,9 +111,9 @@ Theorem mvp_kkb_env_model_final cs univs retro base (g0 : genv) kn md pre
   mvp_k_nestsb (map fst r.2) kn md ->
   forallb is_assumption md'.(ind_params) ->
   mvp_born_origs_itargetb d' kn tg md' ->
-  mvp_born_okb_final sb d' kn tg md' Lf (mvp_bshare_bixk_n3 sb d' kn tg md') ->
-  mvp_born_final_bodies sb (mk_global_env univs d' retro) kn tg md' ->
-  wf (positivity_criterion := mvp_true_pc) (mk_global_env univs (mvp_kk_born_top_final sb cs (pre ++ base) kn md) retro) ×
+  mvp_born_okb_final sb d' kn tg md' Lf (mvp_bshare_bixk_n3 (orc := orc0) sb d' kn tg md') ->
+  mvp_born_final_bodies orc0 sb (mk_global_env univs d' retro) kn tg md' ->
+  wf (positivity_criterion := mvp_true_pc) (mk_global_env univs (mvp_kk_born_top_final (orc := orc0) sb cs (pre ++ base) kn md) retro) ×
   ∑ g, realized_env_model (mk_global_env univs ((tg, InductiveDecl mt) :: d') retro) g ×
        (forall sel, iblock_shape mt sel).
 Proof.

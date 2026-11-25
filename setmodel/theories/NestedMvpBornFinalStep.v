@@ -88,13 +88,25 @@ Proof.
 Qed.
 
 Section FinalStep.
+(** Two oracles.  [orc0] is the oracle under which the born table and its
+    block are BUILT; [orc] is the one under which the acceptance is
+    CHECKED.  They are independent: the table is data (the acceptance of
+    [typing], tests-long/TypingAcceptance.v, is the acceptance under the
+    certified table of a block built under the all-true oracle), and only
+    the checking oracle will have to be sound.  The plain fold and the
+    source-side functions ([mvp_originals], [mvp_compile],
+    [mvp_mutualize_kk]) do not depend on any oracle. *)
+(** [orc0] is declared BEFORE the instance [orc]: instance resolution takes
+    the most recent hypothesis of type [mvp_orc], so every check below runs
+    under [orc] and [orc0] occurs only where it is written. *)
+Context (orc0 : mvp_orc).
 Context {cf : checker_flags} {orc : mvp_orc} {ft : mvp_ftab} {ft2 : mvp_ftab2} {hxf : mvp_hxf}.
 
 (** The block of the born compiler. *)
 Lemma mvp_bshare_bixk_n3_mt (sb : bool) (D : global_declarations) (kn target : kername) (md : mutual_inductive_body) :
-  (mvp_bshare_bixk_n3 sb D kn target md).(bsh_mt) =
+  (mvp_bshare_bixk_n3 (orc := orc0) sb D kn target md).(bsh_mt) =
   nested_declaration_block target md.(ind_universes) (mvp_params md) (mvp_originals D kn target md)
-    (mvp_bshare_bixk_n3 sb D kn target md).(bsh_cps).
+    (mvp_bshare_bixk_n3 (orc := orc0) sb D kn target md).(bsh_cps).
 Proof. rw /mvp_bshare_bixk_n3. cbn [bsh_mt bsh_cps]. by rw (mvp_share_origs D kn target md). Qed.
 
 (** The recursive-argument shape of the originals, as a boolean on the
@@ -104,7 +116,7 @@ Definition mvp_born_origs_itargetb (D : global_declarations) (kn target : kernam
 
 Lemma mvp_born_final_itargetb (sb : bool) (D : global_declarations) (kn target : kername) (md : mutual_inductive_body)
   (Lf : mvp_btab -> LevelSet.t) :
-  let b := mvp_bshare_bixk_n3 sb D kn target md in
+  let b := mvp_bshare_bixk_n3 (orc := orc0) sb D kn target md in
   mvp_born_origs_itargetb D kn target md -> mvp_born_okb_final sb D kn target md Lf b ->
   nested_mvp_itargetb target md.(ind_universes) (mvp_params md) (mvp_originals D kn target md) b.(bsh_cps).
 Proof.
@@ -118,7 +130,7 @@ Qed.
     pass [nested_body_check]. *)
 Definition mvp_born_final_bodies {gc : GuardChecker} (sb : bool) (Σ0 : global_env)
   (kn target : kername) (md : mutual_inductive_body) : Type :=
-  let b := mvp_bshare_bixk_n3 sb Σ0.(declarations) kn target md in
+  let b := mvp_bshare_bixk_n3 (orc := orc0) sb Σ0.(declarations) kn target md in
   Alli (nested_body_check (Σ0, md.(ind_universes)) kn target
           (nested_declaration_block target md.(ind_universes) (mvp_params md)
              (mvp_originals Σ0.(declarations) kn target md) b.(bsh_cps))
@@ -131,7 +143,7 @@ Theorem mvp_born_final_target_environment
   {pc : PositivityCriterion} (sb : bool) (Lf : mvp_btab -> LevelSet.t)
   univs retro rest kn target md :
   let Σ0 := mk_global_env univs rest retro in
-  let b := mvp_bshare_bixk_n3 sb rest kn target md in
+  let b := mvp_bshare_bixk_n3 (orc := orc0) sb rest kn target md in
   let mt := b.(bsh_mt) in
   wf (positivity_criterion := pcuic_positivity_criterion) Σ0 -> accepts_production_positivity pc ->
   on_udecl univs md.(ind_universes) ->
@@ -149,7 +161,7 @@ Proof.
   intros Σ0 b mt wfp acc hud fkn ftg ne onI hpa ho hok hbodies.
   rw /mt /b (mvp_bshare_bixk_n3_mt sb rest kn target md).
   apply (nested_compiled_target_environment_unstaged univs retro rest kn target md.(ind_universes) (mvp_params md)
-    (mvp_originals rest kn target md) (mvp_bshare_bixk_n3 sb rest kn target md).(bsh_cps));
+    (mvp_originals rest kn target md) (mvp_bshare_bixk_n3 (orc := orc0) sb rest kn target md).(bsh_cps));
     [exact wfp|exact ftg|exact hud|..].
   - exact (mvp_params_valid_min (pc := pc) Σ0 kn target md (wf_production_transfer acc Σ0 wfp) fkn ftg ne onI hpa).
   - exact (mvp_params_typed Σ0 kn md onI hpa).
@@ -162,7 +174,7 @@ Theorem nested_target_step_born_final {pc : PositivityCriterion}
   (sb : bool) (Lf : mvp_btab -> LevelSet.t) univs retro rest kn md :
   let Σ0 := mk_global_env univs rest retro in
   let tg := mvp_target_name rest kn in
-  let b := mvp_bshare_bixk_n3 sb rest kn tg md in
+  let b := mvp_bshare_bixk_n3 (orc := orc0) sb rest kn tg md in
   let mt := b.(bsh_mt) in
   wf (positivity_criterion := pcuic_positivity_criterion) Σ0 -> accepts_production_positivity pc ->
   on_udecl univs md.(ind_universes) ->
