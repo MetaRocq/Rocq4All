@@ -31,16 +31,20 @@ Set Default Goal Selector "!".
 Section FinalStepU.
 Context {cf : checker_flags} {orc : mvp_orc} {ft : mvp_ftab} {ft2 : mvp_ftab2} {hxf : mvp_hxf}.
 
-(** The bundle of the added decidable checks. *)
-Definition mvp_born_final_extrab (sb : bool) (D : global_declarations) (kn target : kername)
-  (md : mutual_inductive_body) : bool :=
-  let b := mvp_bshare_bixk_n3 sb D kn target md in
+(** The bundle of the added decidable checks, on given born data [b]
+    ([mvp_born_final_extrab_at]), and at the emitted data. *)
+Definition mvp_born_final_extrab_at (sb : bool) (D : global_declarations) (kn target : kername)
+  (md : mutual_inductive_body) (b : mvp_bshared) : bool :=
   mvp_source_okb md && mvp_block_okb md && mvp_indexed_capb D kn target md &&
   mvp_orig_orderb D kn target md && mvp_copy_sorts_okb D kn target md &&
   mvp_caps_closedb D kn target md && mvp_caps_okb D kn target md && mvp_deps_gokb true D kn target md &&
   mvp_born_oldkeyb D kn target md b.(bsh_T) && mvp_born_cps0b md b.(bsh_cps) &&
   mvp_born_keys_chkb sb D target md b &&
   mvp_born_tyck_allb sb D target md (mvp_tab_levels_e D md md b.(bsh_T)) b.
+
+Definition mvp_born_final_extrab (sb : bool) (D : global_declarations) (kn target : kername)
+  (md : mutual_inductive_body) : bool :=
+  mvp_born_final_extrab_at sb D kn target md (mvp_bshare_bixk_n3 sb D kn target md).
 
 (** The body premise from the acceptance and the bundle. *)
 Theorem mvp_born_final_bodies_u {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
@@ -62,7 +66,7 @@ Proof.
   have wfΣ0 : wf Σ0 := wf_production_transfer acc Σ0 wfp.
   pose proof (mvp_tab_levels_e_ue_ok (pst := pst) (gcc := gcc) Σ0 kn kn md md0 wfΣ0 hud fkn onI hud0 fkn onI0
     (mvp_bshare_bixk_n3 sb Σ0.(declarations) kn target md).(bsh_T) md.(ind_universes) Σ0 eq_refl) as hue.
-  move: hx; rewrite /mvp_born_final_extrab.
+  move: hx; rewrite /mvp_born_final_extrab /mvp_born_final_extrab_at.
   move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP
     [hsrc hblk] hidx] hord] hsorts] hccl] hcaps] hdeps] hokk] hcps0b] hkeys] htyall].
   exact (mvp_born_final_bodies_of (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) wfp acc hud fkn ftg ne onI
