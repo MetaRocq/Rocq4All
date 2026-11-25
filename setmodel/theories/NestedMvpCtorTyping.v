@@ -4453,7 +4453,9 @@ Qed.
 
 (** G5 stage 2: the target field of a genuine original occurrence of [k] is
     typed at its source sort. *)
-Lemma orig_occ_typed_g_t (eb : base = mvp_base D kn target md k) (wfΣt : wf Σt.1) (A : context) g Ξ1 d Ξ2 ind bc Ξc Ξr :
+(** Run 124 (L2e): [orig_occ_typed_g_t] without the syntactic sort equation;
+    the occurrence is typed at the lifted sort of the copy body.  *)
+Lemma orig_occ_typed_g_tb (eb : base = mvp_base D kn target md k) (wfΣt : wf Σt.1) (A : context) g Ξ1 d Ξ2 ind bc Ξc Ξr :
   mvp_fix_inv g Ξ1 Ξc ->
   (forall j, In j (mvp_occ_captures D #|Ξ1| d.(decl_type)) -> j < #|Ξ1| /\
      exists e, nth_error Ξ1 (#|Ξ1| - S j) = Some e /\
@@ -4462,14 +4464,14 @@ Lemma orig_occ_typed_g_t (eb : base = mvp_base D kn target md k) (wfΣt : wf Σt
   A = Ξ1 ++ d :: Ξ2 ->
   Σs ;;; md.(ind_params) ,,, List.rev Ξ1 |- d.(decl_type) : tSort d.(decl_sort) ->
   mvp_occurrence D kn target md g #|Ξ1| d.(decl_type) = Some (ind, k) ->
-  nth_error cmd.(ind_bodies) ind.(inductive_ind) = Some bc -> subst_instance k.1.2 bc.(ind_sort) = d.(decl_sort) ->
+  nth_error cmd.(ind_bodies) ind.(inductive_ind) = Some bc -> wf_sort Σ bc.(ind_sort)@[ui] ->
   mvp_copy_ix_wb mvp_wx cvx ue D k bc ->
   mvp_orig_inst_cvb (mvp_late_cve mvp_ex D kn md) D kn md (md.(ind_params) ,,, List.rev (firstn g A)) (#|Ξ1| - g) k d.(decl_type) ->
   #|Ξc| = #|Ξ1| -> Ξc = Ξr ++ nested_map_context sw (List.rev (firstn g A)) -> wf_local Σt (md.(ind_params) ,,, Ξc) ->
   Σt ;;; md.(ind_params) ,,, Ξc |- nested_field_target target uabs o (mvp_original_field D kn target md g #|Ξ1| d.(decl_type)) :
-    tSort (mvp_cap_sort_t cso caps ui cmd d.(decl_sort)).
+    tSort (mvp_cap_sort_t cso caps ui cmd bc.(ind_sort)@[ui]).
 Proof.
-  intros hfx hcap hceq eA hty ho hbc hs hc hinst hl eΞ hw.
+  intros hfx hcap hceq eA hty ho hbc hwb hc hinst hl eΞ hw.
   have [hio hle] := mvp_occurrence_some _ _ _ _ _ _ _ ho.
   destruct (hcpb _ _ hbc) as [bt [hbt [ebs ebi]]].
   set (j := #|ind_bodies md| + (base + inductive_ind ind)) in hbt.
@@ -4479,7 +4481,7 @@ Proof.
   have hwΓ0 : wf_local Σs (md.(ind_params) ,,, List.rev (firstn g A)).
   { have hwl := typing_wf_local hty. rewrite ef. rewrite -{1}(firstn_skipn g Ξ1) List.rev_app_distr in hwl.
     rewrite /app_context -app_assoc in hwl. exact (wf_local_app_l _ (_ ++ _) _ hwl). }
-  destruct d as [na bd ty sd]; cbn in hty, ho, hs, hinst, hcap, hceq |- *.
+  destruct d as [na bd ty sd]; cbn in hty, ho, hinst, hcap, hceq |- *.
   pose proof ho as ho0.
   destruct ty as [| | | | | | | | | | ind' u args| | | | | | |];
     try (exfalso; destruct (mvp_occurrence_inv _ _ _ _ _ _ _ _ _ ho) as (args' & e & _); discriminate).
@@ -4502,7 +4504,7 @@ Proof.
       (map tRel (List.rev cs) ++ map rn (skipn cmd.(ind_npars) args))).
   { rewrite /mvp_original_field ho0 /mvp_occ_indices enp map_skipn e2 -map_skipn.
     cbn. rewrite hl /j eb /mvp_originals length_map. reflexivity. }
-  rewrite eft -hs -ebs. apply (mvp_type_iind Ξc j _ _ hbt); [rewrite ebs; apply copy_key_sort_wf_g_t; rewrite hs; exact (mvp_wf_sort_source _ _ _ hty)|exact hw|].
+  rewrite eft -ebs. apply (mvp_type_iind Ξc j _ _ hbt); [rewrite ebs; apply copy_key_sort_wf_g_t; exact hwb|exact hw|].
   rewrite ebi.
   match goal with |- ctx_inst _ _ _ ?D =>
     replace D with (map nested_binder_decl caps ++ List.rev (mvp_key_indices k bc)) end;
@@ -4532,6 +4534,27 @@ Proof.
     rewrite e1 in ht. rewrite /mvp_lower subst_closedn; [exact hcl|]. rewrite e1. exact ht.
   - rewrite -hlr in hlow hck. rewrite eΞ in hw |- *.
     refine (ctx_inst_impl _ _ _ _ _ (orig_index_inst wfΣt _ Ξr _ _ bc hbc hc hlow hck hwΓ0 hu hw) (fun t T h => unlift_TermTyp h)).
+Qed.
+
+Lemma orig_occ_typed_g_t (eb : base = mvp_base D kn target md k) (wfΣt : wf Σt.1) (A : context) g Ξ1 d Ξ2 ind bc Ξc Ξr :
+  mvp_fix_inv g Ξ1 Ξc ->
+  (forall j, In j (mvp_occ_captures D #|Ξ1| d.(decl_type)) -> j < #|Ξ1| /\
+     exists e, nth_error Ξ1 (#|Ξ1| - S j) = Some e /\
+       mvp_occurrence D kn target md g (#|Ξ1| - S j) e.(decl_type) = None /\ closedn 0 e.(decl_type)) ->
+  map nb_type (mvp_cap_binders kn target A #|Ξ1| (mvp_occ_captures D #|Ξ1| d.(decl_type))) = map nb_type caps ->
+  A = Ξ1 ++ d :: Ξ2 ->
+  Σs ;;; md.(ind_params) ,,, List.rev Ξ1 |- d.(decl_type) : tSort d.(decl_sort) ->
+  mvp_occurrence D kn target md g #|Ξ1| d.(decl_type) = Some (ind, k) ->
+  nth_error cmd.(ind_bodies) ind.(inductive_ind) = Some bc -> subst_instance k.1.2 bc.(ind_sort) = d.(decl_sort) ->
+  mvp_copy_ix_wb mvp_wx cvx ue D k bc ->
+  mvp_orig_inst_cvb (mvp_late_cve mvp_ex D kn md) D kn md (md.(ind_params) ,,, List.rev (firstn g A)) (#|Ξ1| - g) k d.(decl_type) ->
+  #|Ξc| = #|Ξ1| -> Ξc = Ξr ++ nested_map_context sw (List.rev (firstn g A)) -> wf_local Σt (md.(ind_params) ,,, Ξc) ->
+  Σt ;;; md.(ind_params) ,,, Ξc |- nested_field_target target uabs o (mvp_original_field D kn target md g #|Ξ1| d.(decl_type)) :
+    tSort (mvp_cap_sort_t cso caps ui cmd d.(decl_sort)).
+Proof.
+  intros hfx hcap hceq eA hty ho hbc hs hc hinst hl eΞ hw. rewrite -hs.
+  refine (orig_occ_typed_g_tb eb wfΣt A g Ξ1 d Ξ2 ind bc Ξc Ξr hfx hcap hceq eA hty ho hbc _ hc hinst hl eΞ hw).
+  rewrite hs. exact (mvp_wf_sort_source _ _ _ hty).
 Qed.
 Local Notation cls q t := (mvp_classify C (abstract_instance cmd.(ind_universes)) cmd.(ind_npars) (mvp_icounts cmd) q t).
 
