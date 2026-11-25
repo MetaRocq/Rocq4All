@@ -4,7 +4,8 @@
     and [born_ctor_idx_n2_g]/[born_ctor_idx_n2] (NestedMvpBornCtorN2.v) whose
     argument hypothesis is the n15 check [mvp_args_capb_n15] (true on every
     key of the final acceptance, [mvp_acb_n15]) instead of
-    [mvp_args_capb_mt].  Section CopyA of NestedMvpCtorTyping.v is
+    [mvp_args_capb_mt], taken at an option [ua] that is [None] or the
+    theorem option [ue] (D126-2, NestedMvpUeMono.v).  Section CopyA of NestedMvpCtorTyping.v is
     parametrised by the two facts the Copy section drew from the argument
     check: the capture telescope ([mvp_args_capb_n15_telescope]) and the
     parameter substitution ([copy_subslet_tgt_n15]); the proofs are those of
@@ -18,7 +19,7 @@ From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpIContainer Ne
   NestedMvpLateG NestedMvpBornIxW NestedMvpBornBeta2 NestedMvpBornNu NestedMvpCapT NestedMvpCapTSound NestedMvpFixT
   NestedMvpCtorTyping NestedMvpBornTyping NestedMvpBornChecksN3 NestedMvpFixN2 NestedMvpBornN2Bridge
   NestedMvpBornFieldCk NestedMvpILead NestedMvpCvLead NestedMvpBornOld NestedMvpBornLeadN2
-  NestedMvpArgSOpenD15 NestedMvpBornCtorN2.
+  NestedMvpArgSOpenD15 NestedMvpBornCtorN2 NestedMvpUeMono.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -60,7 +61,7 @@ Theorem born_ctor_typed_n15_g (wfΣt : wf Σt.1)
   ue (hue : mvp_ue_ok ue (global_ext_levels Σ))
   k cmd (hico : mvp_ico cmd k) (hcm : mvp_container D k = Some cmd)
   (hcons : consistent_instance_ext Σ cmd.(ind_universes) k.1.2)
-  (hargs : mvp_args_capb_n15 ue D kn target md mt (kcT k) k cmd = true)
+  ua (hua : ua = None \/ ua = ue) (hargs : mvp_args_capb_n15 ua D kn target md mt (kcT k) k cmd = true)
   (hk : In k (mvp_bkeys T))
   (vc : nested_field_view -> nested_field_view)
   (hvc : forall u v, nested_field_target target u #|mvp_originals D kn target md| (vc v) =
@@ -108,8 +109,8 @@ Proof.
   rewrite hF.
   rewrite mvp_cap_sort_u_t.
   exact (copy_ncc_typed_genlx_f_ag Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue
-    k cmd hcm hcons (kcT k) mt (mvp_args_capb_n15_telescope ue D kn target md mt (kcT k) k cmd hargs)
-    (mvp_agbx (copy_subslet_tgt_n15 Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue
+    k cmd hcm hcons (kcT k) mt (mvp_cap_tel_wb_below ue ua D mvp_wx (kcT k) hua (mvp_args_capb_n15_telescope ua D kn target md mt (kcT k) k cmd hargs))
+    (mvp_agbx (copy_subslet_tgt_n15 Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ua (mvp_ue_ok_below ue ua _ hua hue)
        k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, eq_refl)) hargs)) (cso:=cso)
     (mvp_base_in D (mvp_bkeys T) k) vc
     hvc
@@ -133,7 +134,7 @@ Corollary born_ctor_typed_n15 (wfΣt : wf Σt.1)
   ue (hue : mvp_ue_ok ue (global_ext_levels Σ))
   k cmd (hico : mvp_ico cmd k) (hcm : mvp_container D k = Some cmd)
   (hcons : consistent_instance_ext Σ cmd.(ind_universes) k.1.2)
-  (hargs : mvp_args_capb_n15 ue D kn target md mt (kcT k) k cmd = true)
+  ua (hua : ua = None \/ ua = ue) (hargs : mvp_args_capb_n15 ua D kn target md mt (kcT k) k cmd = true)
   (hk : In k (mvp_bkeys T))
   (hnew : existsb (fun k0 => k == k0) keys = false)
   (hpi : forall q tc, mvp_pi_capb_n2 cso k.1.1 cmd k (kcT k) q tc)
@@ -174,7 +175,7 @@ Corollary born_ctor_typed_n15 (wfΣt : wf Σt.1)
     (nested_binders_context (mvp_params md))
     (mvp_copy_constructor_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) c).2.
 Proof.
-  exact (born_ctor_typed_n15_g wfΣt hcv ue hue k cmd hico hcm hcons hargs hk
+  exact (born_ctor_typed_n15_g wfΣt hcv ue hue k cmd hico hcm hcons ua hua hargs hk
     (mvp_view_ccK D md (mvp_bkeys T)) (mvp_view_ccK_target Σ0 kn target md (mvp_bkeys T))
     hrs hro hlead hcix hbfree0 hs2k hassum b0 bc j c hb hj
     (fun L F => mvp_fields_bixk_n2_gbft sb D target md ik keys T cso k.1.1 cmd k (kcT k) _ 0 L F hnew hpi)
@@ -188,7 +189,7 @@ Corollary born_ctor_typed_n15_old (wfΣt : wf Σt.1)
   ue (hue : mvp_ue_ok ue (global_ext_levels Σ))
   k cmd (hico : mvp_ico cmd k) (hcm : mvp_container D k = Some cmd)
   (hcons : consistent_instance_ext Σ cmd.(ind_universes) k.1.2)
-  (hargs : mvp_args_capb_n15 ue D kn target md mt (kcT k) k cmd = true)
+  ua (hua : ua = None \/ ua = ue) (hargs : mvp_args_capb_n15 ua D kn target md mt (kcT k) k cmd = true)
   (hk : In k (mvp_bkeys T))
   (hold : existsb (fun k0 => k == k0) keys = true)
   (hbase : mvp_base_in D keys k = mvp_base_in D (mvp_bkeys T) k)
@@ -230,7 +231,7 @@ Corollary born_ctor_typed_n15_old (wfΣt : wf Σt.1)
     (nested_binders_context (mvp_params md))
     (mvp_copy_constructor_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) c).2.
 Proof.
-  exact (born_ctor_typed_n15_g wfΣt hcv ue hue k cmd hico hcm hcons hargs hk
+  exact (born_ctor_typed_n15_g wfΣt hcv ue hue k cmd hico hcm hcons ua hua hargs hk
     (mvp_view_c_sh D md ik keys) (mvp_view_c_sh_target (ft:=ft) Σ0 kn target md ik keys T)
     hrs hro hlead hcix hbfree0 hs2k hassum b0 bc j c hb hj
     (fun L F => mvp_fields_bixk_n2_gbft_old sb D target md ik keys T cso k.1.1 cmd k (kcT k) _ 0 L F hold hbase hpi)
@@ -246,7 +247,7 @@ Theorem born_ctor_idx_n15_g (wfΣt : wf Σt.1)
   ue (hue : mvp_ue_ok ue (global_ext_levels Σ))
   k cmd (hico : mvp_ico cmd k) (hcm : mvp_container D k = Some cmd)
   (hcons : consistent_instance_ext Σ cmd.(ind_universes) k.1.2)
-  (hargs : mvp_args_capb_n15 ue D kn target md mt (kcT k) k cmd = true)
+  ua (hua : ua = None \/ ua = ue) (hargs : mvp_args_capb_n15 ua D kn target md mt (kcT k) k cmd = true)
   (vc : nested_field_view -> nested_field_view)
   (hvc : forall u v, nested_field_target target u #|mvp_originals D kn target md| (vc v) =
      nested_field_target target u #|mvp_originals D kn target md| v)
@@ -281,8 +282,8 @@ Theorem born_ctor_idx_n15_g (wfΣt : wf Σt.1)
 Proof.
   move: hnct. rewrite /mvp_copy_constructor_bixk_n2 /= !hF mvp_cap_sort_u_t => hnct.
   exact (copy_ncc_indices_gen_f_ag Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue
-    k cmd hcm hcons (kcT k) mt (mvp_args_capb_n15_telescope ue D kn target md mt (kcT k) k cmd hargs)
-    (mvp_agbx (copy_subslet_tgt_n15 Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue
+    k cmd hcm hcons (kcT k) mt (mvp_cap_tel_wb_below ue ua D mvp_wx (kcT k) hua (mvp_args_capb_n15_telescope ua D kn target md mt (kcT k) k cmd hargs))
+    (mvp_agbx (copy_subslet_tgt_n15 Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ua (mvp_ue_ok_below ue ua _ hua hue)
        k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, eq_refl)) hargs)) (cso:=cso)
     (mvp_base_in D (mvp_bkeys T) k) vc hvc
     (fxt:=fxt) (fxs:=fxs) (csf:=mvp_copy_sorts_sh_n2 sb D target k.1.1 cmd k (kcT k))
@@ -298,7 +299,7 @@ Corollary born_ctor_idx_n15 (wfΣt : wf Σt.1)
   ue (hue : mvp_ue_ok ue (global_ext_levels Σ))
   k cmd (hico : mvp_ico cmd k) (hcm : mvp_container D k = Some cmd)
   (hcons : consistent_instance_ext Σ cmd.(ind_universes) k.1.2)
-  (hargs : mvp_args_capb_n15 ue D kn target md mt (kcT k) k cmd = true)
+  ua (hua : ua = None \/ ua = ue) (hargs : mvp_args_capb_n15 ua D kn target md mt (kcT k) k cmd = true)
   (vc : nested_field_view -> nested_field_view)
   (hvc : forall u v, nested_field_target target u #|mvp_originals D kn target md| (vc v) =
      nested_field_target target u #|mvp_originals D kn target md| v)
@@ -328,7 +329,7 @@ Corollary born_ctor_idx_n15 (wfΣt : wf Σt.1)
          (mvp_copy_constructor_bixk_n2 sb D target md ik keys T k.1.1 cmd k (kcT k) c).2| 0
        (nested_binders_context (kcT k ++ mvp_copy_indices k bc)))).
 Proof.
-  apply (born_ctor_idx_n15_g wfΣt ue hue k cmd hico hcm hcons hargs vc hvc hcix hassum b0 bc j c hb hj hF g); [lia| | |exact hlr'|exact hnct].
+  apply (born_ctor_idx_n15_g wfΣt ue hue k cmd hico hcm hcons ua hua hargs vc hvc hcix hassum b0 bc j c hb hj hF g); [lia| | |exact hlr'|exact hnct].
   - intros i d hi hd.
     have [hn _] := mvp_born_first_n2_lt lic lsc k _ fxt fxs 0 _ i d hd (Nat.lt_le_trans _ _ _ hi (Nat.le_min_r _ _)).
     rewrite /fb /mvp_born_fb_n3. rewrite Nat.add_0_l in hn. by rewrite hn.
