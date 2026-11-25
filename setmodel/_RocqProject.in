@@ -518,6 +518,7 @@ theories/NestedMvpBornBodyN2.v
 theories/NestedMvpFixLeq.v
 theories/NestedMvpBodySortsN2.v
 theories/NestedMvpBornArityN2.v
+theories/NestedMvpBornValidN2.v
 theories/NestedMvpBornLeadGx.v
 theories/NestedMvpBornLevels.v
 theories/NestedMvpBornIxAll.v
