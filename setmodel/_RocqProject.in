@@ -487,6 +487,7 @@ theories/ModelNestedBornIxKTests.v
 theories/NestedMvpBornIxC.v
 theories/NestedMvpBornIxW.v
 theories/NestedMvpCapTSound.v
+theories/NestedMvpOrigSortU.v
 theories/NestedMvpBornSortA.v
 theories/NestedMvpNormGen.v
 theories/NestedMvpNormGenCopy.v
