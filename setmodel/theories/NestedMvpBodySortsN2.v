@@ -65,3 +65,43 @@ Proof.
     apply Forall_map. apply Forall_forall. intros c hc. cbn [snd mvp_copy_constructor_bixk_n2].
     exact (mvp_copy_universes_smaller_ft mvp_cap_sort_okb_u (mvp_src_sw_b2 Σd target sb) C cmd k kc _ hnth _ D bc c l' _ _ hro hbI hc eo (hupk c hc) (hcs c hc)).
 Qed.
+
+(** The body check of an emitted copy body, with the sort obligation
+    discharged by [mvp_copy_body_sorts_n2]; the other obligations of
+    [nested_mvp_body_check_of] are hypotheses (they are the arity, validity,
+    parameter, constructor-typing, relevance and index facts of the copy). *)
+Lemma mvp_copy_body_check_n2_of {cf : checker_flags} {gc : GuardChecker} {pst : PositivityStable}
+  {orc : mvp_orc} {hxf : mvp_hxf} {ft : mvp_ftab} {ft2 : mvp_ftab2}
+  sb Σd target md ik keys T (Σ0 : global_env) φ' source univs params originals copies r
+  D C cmd k kc bc ctors fin :
+  let view := mvp_copy_body_bixk_n2 sb Σd target md ik keys T C cmd k kc bc in
+  let mt := nested_declaration_block target univs params originals copies in
+  let u := abstract_ind_instance mt in
+  nth_error (originals ++ copies) r = Some view ->
+  typing (Σ0, φ') [] (ind_type (nested_declaration_body target u #|originals| params r view))
+    (tSort (ind_type_sort (nested_declaration_body target u #|originals| params r view))) ->
+  All (fun c => nested_constructor_valid source target mt #|originals| (nested_binders_context params) c.2)
+    view.(nbv_constructors) ->
+  All (fun c => nested_constructor_parameters target u #|originals| params c.2) view.(nbv_constructors) ->
+  All (fun c => nested_constructor_typed (arities_env (Σ0, φ') target mt) target u #|originals| r view.(nbv_sort)
+    (nested_binders_context params) c.2) view.(nbv_constructors) ->
+  mvp_up_sound (PCUICLookup.global_ext_constraints (Σ0, φ')) ->
+  wf_ext_wk (Σ0, cmd.(ind_universes)) -> consistent_instance_ext (Σ0, φ') cmd.(ind_universes) k.1.2 ->
+  mvp_copy_orderb D C cmd -> In bc cmd.(ind_bodies) ->
+  Sort.is_propositional bc.(ind_sort) = false ->
+  check_ind_sorts (Σ0, cmd.(ind_universes)) bc.(ind_kelim) ctors (map (fun c => map decl_sort c.(cstr_args)) bc.(ind_ctors)) fin bc.(ind_sort) ->
+  (forall c, In c bc.(ind_ctors) -> forall i d, nth_error (List.rev c.(cstr_args)) i = Some d ->
+     mvp_fix_leqb sb Σd target (subst (List.rev k.2) i (subst_instance k.1.2 d.(decl_type))) d.(decl_sort)@[k.1.2]) ->
+  isSortRel view.(nbv_sort) view.(nbv_relevance) ->
+  All (fun c => ctx_inst (fun Γ t T => lift_typing typing (arities_env (Σ0, φ') target mt) Γ (TermTyp t T))
+     (nested_binders_context params ,,, List.rev (nested_constructor_fields target u #|originals| c.2))
+     (skipn #|params| (nested_constructor_result c.2))
+     (List.rev (lift_context #|nested_constructor_fields target u #|originals| c.2| 0 (nested_body_indices view))))
+    view.(nbv_constructors) ->
+  nested_body_check (Σ0, φ') source target mt #|originals| params r view.
+Proof.
+  intros view mt u hr har hv hp ht hup wk hcons hro hbI hnp hs0 hfx hrel hi.
+  apply (nested_mvp_body_check_of (Σ0, φ') source target univs params originals copies r view hr har hv hp ht); [|exact hrel|exact hi].
+  cbn [view mvp_copy_body_bixk_n2 nbv_constructors nbv_sort nbv_elimination].
+  rewrite /mvp_elimination !map_map. exact (mvp_copy_body_sorts_n2 sb Σd target md ik keys T Σ0 φ' D C cmd k kc bc _ ctors _ fin _ hup wk hcons hro hbI hnp hs0 hfx).
+Qed.
