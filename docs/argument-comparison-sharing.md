@@ -120,4 +120,21 @@ section.
 
 ## Measurements
 
-MEASUREMENTS
+Single declaration replays, sequential, one process at a time, two rounds
+alternating the two binaries. "Before" is the same tree with the extraction of
+`argument_share` replaced by the identity (`reference ()`); "after" is the
+hook as committed. Kernel seconds of the declaration, both rounds.
+
+| declaration | before | after |
+| --- | --- | --- |
+| `Real.sin` hotspot (sine) | 32.92, 32.70 | 5.37, 5.50 |
+| `Complex.exp_zero` | 0.720, 0.719 | 0.706, 0.722 |
+| `link2._proof_40` | 7.63, 7.69 | 7.40, 7.43 |
+| balance | 20.83, 21.13 | 19.64, 19.54 |
+| o3 | 0.532, 0.511 | 0.513, 0.515 |
+| o4 | 1.625, 1.654 | 1.529, 1.522 |
+
+Table reach on the pipeline fixture `oracle_arith`: 3438 requests, 2578 hits;
+in check mode 4890 requests, 4030 hits, all 4030 recomputed, no mismatch.
+The 38 timeout reproducers keep their verdicts (33 accepted, 5 over the 150 s
+limit, before and after); in check mode no mismatch is reported.
