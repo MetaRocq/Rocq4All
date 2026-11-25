@@ -477,6 +477,7 @@ theories/ModelNestedBornStep.v
 theories/ModelNestedKKBorn.v
 theories/NestedMvpBornFinalStep.v
 theories/ModelNestedKKBornFinal.v
+theories/ModelNestedKKBornFold.v
 theories/NestedMvpBornIx.v
 theories/ModelNestedBornIxTests.v
 theories/NestedMvpBornIxK.v
