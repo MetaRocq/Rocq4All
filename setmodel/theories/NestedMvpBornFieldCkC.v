@@ -9,8 +9,8 @@
     [mvp_born_tyck_c] walks a constructor once: the copy context is
     accumulated field by field and the block and its number of originals
     are parameters computed once by the caller.  The universe test is the
-    level test [mvp_ufreeb (Some L)] over a level set [L] included in the
-    levels of the target environment ([mvp_ufreeb_wf]); it does not read
+    level test [mvp_lv_univb L] (NestedMvpUnivL.v) over a level set [L] included in the
+    levels of the target environment ([mvp_lv_univb_wf]); it does not read
     the universes of the environment.
     [mvp_born_tyck_c_spec] gives back the per-field hypothesis of
     [copy_born_ok_tyck]. *)
@@ -21,7 +21,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLi
   PCUICTyping PCUICCumulativitySpec PCUICGuardSpecification PCUICReflect PCUICWfUniverses.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpIContainer NestedMutualSyntax NestedMutualDeclarations.
 From MetaRocq.SetModel Require Import NestedMvpCompile NestedMvpInfer NestedMvpConv NestedMvpCtorTyping NestedMvpFixT
-  NestedMvpBornFieldCk.
+  NestedMvpBornFieldCk NestedMvpUnivL.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -50,7 +50,7 @@ Definition mvp_born_tyck1 (mt' : mutual_inductive_body) (o' : nat) (L : LevelSet
   let σ := mvp_copy_fsort k cmd kc cso fxs q d in
   let t := nested_field_target target (abstract_ind_instance mt') o' v in
   if mvp_infer_cv lk mvp_poly_inst cv (md.(ind_params) ,,, (Ξc ++ Γc)) t == Some (tSort σ) then
-    if mvp_ufreeb (Some L) t then relevance_of_sort σ == relevance_of_sort d.(decl_sort) else false
+    if mvp_lv_univb L t then relevance_of_sort σ == relevance_of_sort d.(decl_sort) else false
   else false.
 
 Fixpoint mvp_born_tyck_go (mt' : mutual_inductive_body) (o' : nat) (L : LevelSet.t)
@@ -78,8 +78,8 @@ Lemma mvp_born_tyck1_of fb Ξ1 d v :
   mvp_born_tyck Σ0 kn target md cps k cmd kc cso base vc fxt fxs lk cv fb Ξ1 d v.
 Proof.
   rw /mvp_born_tyck1 /mvp_born_tyck.
-  destruct (_ == _); [|discriminate]. destruct mvp_ufreeb eqn:hu; [|discriminate].
-  rw (mvp_ufreeb_wf _ (Some L) _ hL hu). exact.
+  destruct (_ == _); [|discriminate]. destruct mvp_lv_univb eqn:hu; [|discriminate].
+  rw (mvp_lv_univb_wf _ L _ hL hu). exact.
 Qed.
 
 Lemma mvp_born_tyck_go_spec fb :
