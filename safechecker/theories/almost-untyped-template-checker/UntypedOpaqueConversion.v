@@ -42,14 +42,16 @@ Definition opaque_reference_probe declarations universes
     `{backend : template_split_driver declarations universes} :=
   opaque_positive_probe declarations (Untyped.step declarations universes).
 
-(** Extraction point for the sharing of completed argument comparisons. In
+(** Extraction point for the sharing of positive argument comparisons. In
     Rocq it runs the reference comparison. The extracted checker may return
-    the answer that an earlier completed run of the same comparer (same
-    level) gave for the same declarations, universe comparison, backend,
-    context and two terms. The level is not an input of the reference: it
-    names the comparer that calls the hook, so that the three comparers
-    never read each other's answers. See UntypedOpaqueReplay.v for the
-    statements this relies on. *)
+    [Some true] when an earlier completed run of the same comparer (same
+    level) returned [Some true] for the same declarations, universe
+    comparison, backend, context and two terms; it never replays another
+    answer. The level is not an input of the reference: it names the
+    comparer that calls the hook, so that the three comparers never read
+    each other's answers. What this relies on is the soundness of a
+    [Some true] whenever a run returns it (UntypedOpaqueCorrectness.v); see
+    pipeline/argument_memo.ml. *)
 Inductive argument_level := frontend_level | structural_level | nested_level.
 Definition argument_share (level : argument_level) declarations universes
     `{backend : template_split_driver declarations universes}

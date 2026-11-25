@@ -4,18 +4,27 @@
    arithmetic_size_candidate_reference, constrained by a proof at the Rocq
    call site. The declaration list, names, instances and numerals are immutable.
 
-   One exception to the policy exists, by the user's ruling of 2026-11-25
-   (pending an independent review): argument_memo.ml shares, within one
-   declaration and no further, the completed answers of the three argument
-   comparers of UntypedOpaqueConversion.v ([opaque_frontend_probe],
-   [opaque_structural_probe], [opaque_argument_probe]), which are conversion
-   answers of type [option bool]. Nothing else is covered: no inferred type,
-   no verdict of a declaration, no answer of [untyped_conv] or of any other
-   request, nothing across declarations. The justification is in the header
-   of argument_memo.ml: each comparer has one answer for its inputs
-   (UntypedOpaqueReplay.v), every input is a key component, an answer [Some
-   true] is sound whenever a run returned it, and any other answer is a
-   decline that the caller's retained comparison decides. *)
+   One exception to the policy exists, by the user's ruling of 2026-11-25,
+   restricted after the independent review of the same day: argument_memo.ml
+   shares, within one declaration and no further, the POSITIVE answers of
+   the three argument comparers of UntypedOpaqueConversion.v
+   ([opaque_frontend_probe], [opaque_structural_probe],
+   [opaque_argument_probe]). What is cached is only "a completed run of the
+   comparer on these inputs returned [Some true]". Nothing else is covered:
+   no decline ([Some false] or [None]), no inferred type, no verdict of a
+   declaration, no answer of [untyped_conv] or of any other request, nothing
+   across declarations. The justification is in the header of
+   argument_memo.ml: every input of the comparer is a key component; a
+   [Some true] is sound whenever a run returns it
+   ([opaque_frontend_lazy_sound], [opaque_structural_lazy_sound],
+   [opaque_argument_lazy_sound] in UntypedOpaqueCorrectness.v), which is a
+   fact about the keyed inputs; consumers treat anything else as a decline.
+   The uniqueness lemmas of UntypedOpaqueReplay.v are sanity lemmas about
+   the source hook, true of every Rocq function, and are not this
+   justification. The consumer theorems ([untyped_complete_with],
+   [recursive_request_sound_with], [recursive_defined_with]) are stated for
+   a fixed oracle function; the shipped oracle differs from the Rocq
+   function only in when it answers [Some true] rather than a decline. *)
 module Environments = Ephemeron.K1.Make (Declaration_index_cache.Key)
 module Recent = Ephemeron.K1.Make (struct
   type t = Ast.Env.global_declarations

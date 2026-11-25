@@ -246,7 +246,10 @@ printf '%-26s requests   %s\n' oracle_arith "${oracle_requests:-none}"
 [ "${oracle_requests:-0}" -gt 0 ] || fail "oracle_arith: the evaluator received no request"
 # The same input reaches the table of argument comparisons
 # (argument_memo.ml): the comparers must have asked it, and it must have
-# answered some of them (in check mode, recomputed and compared them).
+# answered many of them with a stored positive answer (about 2500 when this
+# was written; in check mode each is computed again and must be positive).
+# The manifest of step 6 never hits this table, so this is the pipeline
+# input that exercises it.
 argument_stats=$(ROCQ4ALL_ARGUMENT_MEMO_STATS=1 timeout "$LIMIT" ./checker.exe --sprop $oracle \
   tests/out/oracle_arith.out 2>&1 > /dev/null | grep '^ARGUMENT MEMO ')
 argument_requests=$(printf '%s\n' "$argument_stats" | sed -n 's/^ARGUMENT MEMO requests=\([0-9]*\) .*/\1/p')
@@ -255,7 +258,7 @@ argument_checked=$(printf '%s\n' "$argument_stats" | sed -n 's/.* checked=\([0-9
 printf '%-26s arguments  %s (hits %s, checked %s)\n' oracle_arith "${argument_requests:-none}" \
   "${argument_hits:-none}" "${argument_checked:-none}"
 [ "${argument_requests:-0}" -gt 0 ] || fail "oracle_arith: no argument comparison reached the table"
-[ "${argument_hits:-0}" -gt 0 ] || fail "oracle_arith: no argument comparison was shared"
+[ "${argument_hits:-0}" -ge 1000 ] || fail "oracle_arith: fewer than 1000 argument comparisons were shared"
 case "${ROCQ4ALL_WHNF_MEMO_CHECK:-0}" in
   ''|0) ;;
   *) [ "${argument_checked:-0}" -eq "${argument_hits:-0}" ] \

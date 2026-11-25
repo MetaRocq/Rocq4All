@@ -1179,16 +1179,15 @@ script in this mode.
 
 The three argument comparers of the untyped checker
 (`UntypedOpaqueConversion.opaque_frontend_probe`, `opaque_structural_probe`,
-`opaque_argument_probe`) share their completed answers within one declaration.
-This is a table of conversion answers (`option bool`), the one exception to
-the policy that no typing or conversion decision is cached; it was accepted by
-the user's ruling of 2026-11-25 and awaits an independent review. The source
-hook `UntypedOpaqueConversion.argument_share` is the identity on the comparer
-it wraps. `UntypedOpaqueReplay.v` proves that each comparer has at most one
-answer for its inputs (`opaque_frontend_answer_unique`,
-`opaque_structural_answer_unique`, `opaque_argument_answer_unique`) and that a
-value returning this answer has exactly the answers of the comparer (the three
-`_answer_replay` lemmas). The native table `Argument_memo` is keyed by every
+`opaque_argument_probe`) share their positive answers within one declaration.
+This is a table of conversion answers, the one exception to the policy that
+no typing or conversion decision is cached; it was accepted by the user's
+ruling of 2026-11-25 and restricted to positive answers after an independent
+review. An entry says that a completed run of the comparer on the keyed
+inputs returned `Some true`. A decline (`Some false` or `None`) is never
+stored and is computed again each time. The source hook
+`UntypedOpaqueConversion.argument_share` is the identity on the comparer it
+wraps. The native table `Argument_memo` is keyed by every
 argument of the comparer: its level (which of the three), the declarations and
 the universe comparison by physical identity, the backend record by physical
 identity (it carries the selection function, the conversion proposal, the
@@ -1200,28 +1199,33 @@ runs inside its extent. A comparer has one context, no fuel and no guard
 argument: the guarded runs are its own, with a guard that is a function of the
 declarations, and a guard around its caller does not reach inside it. The
 table lives in the declaration scope of `Whnf_memo`, holds at most 1,048,576
-answers before it is emptied, and stores an answer only when the comparison
+entries before it is emptied, and stores an answer only when the comparison
 returns.
 
-Trusted here, beyond the lemmas: a key match means equal Rocq inputs, and the
-extracted comparer answers as the Rocq one. The second part is known to fail
-in one way, the guarded-probe difference above: the answer of an extracted
-comparer may be a decline or `Some true` depending on what the weak-head table
-held when it ran, so a replayed decline may stand where a second run would
-have succeeded. Verdicts do not depend on it, by an argument that does not use
-uniqueness: `Some true` is stored only when a run returned it, and such a run
-is sound whatever the tables held (`opaque_argument_lazy_sound` and the two
-others, through `RequestGuard.run_replays`); every other answer is a declined
-proposal, and the machines that consume a comparer are proved correct for any
-argument oracle that is sound on `Some true` and defined
+Justification and trust. A `Some true` from a comparer is sound whenever a
+run returns it, whatever the native tables held
+(`opaque_frontend_lazy_sound`, `opaque_structural_lazy_sound`,
+`opaque_argument_lazy_sound` in `UntypedOpaqueCorrectness.v`, through
+`RequestGuard.run_replays`): it is a fact about the keyed inputs, so
+replaying it is sound, and consumers treat any other answer as a decline that
+their retained comparison decides. Trusted: a key match means equal Rocq
+inputs. Also trusted, and not a Rocq theorem: the consumer theorems
 (`untyped_complete_with`, `recursive_request_sound_with`,
-`recursive_defined_with`), their retained comparison deciding the declined
-cases. The blast radius is that of the weak-head table: an unsound `Some true`
-from a comparer would reach every later comparison with the same key in the
-declaration, where without the table it reaches only its own caller.
+`recursive_defined_with`) are stated for a fixed oracle function, sound on
+`Some true` and defined, whereas the shipped oracle depends on the state of
+the native tables (the guarded-probe difference above, the evaluator table,
+and this table). It differs from the Rocq function only in when it answers
+`Some true` rather than a decline. The lemmas of `UntypedOpaqueReplay.v` (a
+comparer has at most one answer, and a value returning it has the same
+answers) are sanity lemmas about the source hook; they hold of every Rocq
+function and are not this justification. Since declines are not stored, the
+table cannot replay a decline where a new run would succeed. The blast radius
+is that of the weak-head table: an unsound `Some true` from a comparer would
+reach every later comparison with the same key in the declaration, where
+without the table it reaches only its own caller.
 
 `ROCQ4ALL_WHNF_MEMO_CHECK=1` covers this table too: a hit runs the comparison
-again and compares the two answers, and a difference ends the checker with
+again, and an answer other than `Some true` ends the checker with
 exit code 4 (`ARGUMENT MEMO MISMATCH`). `ROCQ4ALL_ARGUMENT_MEMO_STATS=1` prints
 its counters on stderr; the pipeline test script uses them to check that the
 table is reached. `pipeline/argument_memo_tests.ml` holds the unit tests, and

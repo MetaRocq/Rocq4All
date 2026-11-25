@@ -4,21 +4,52 @@
    comparers [opaque_frontend_probe], [opaque_structural_probe] and
    [opaque_argument_probe].
 
-   This table holds CONVERSION ANSWERS (a [bool option]: [Some true] is
-   "convertible", anything else is a decline). It is the one exception to
-   the rule of numeral_candidate_cache.ml that no typing or conversion
-   decision is cached, made on the user's ruling of 2026-11-25, with an
-   independent review to follow. Without it one comparison is redone at
-   every level of a nest of probes (docs/argument-comparison-sharing.md).
+   This table holds POSITIVE CONVERSION ANSWERS only: an entry says that a
+   completed run of a comparer on the keyed inputs returned [Some true]
+   ("convertible"). A decline ([Some false] or [None]) is never stored: it
+   is computed again each time. This is the one exception to the rule of
+   numeral_candidate_cache.ml that no typing or conversion decision is
+   cached, made on the user's ruling of 2026-11-25 and restricted to
+   positive answers after the independent review of the same day. Without
+   it one comparison is redone at every level of a nest of probes
+   (docs/argument-comparison-sharing.md).
 
-   Source justification (UntypedOpaqueReplay.v). A comparer is a partial
-   value of its inputs alone, so it has at most one answer
-   ([opaque_frontend_answer_unique] and the two others), and a value that
-   returns this answer has exactly the answers of the comparer
-   ([opaque_frontend_answer_replay] and the two others). Hence, for the
-   Rocq function, replaying a completed answer is running the comparer
-   again. These lemmas speak of the Rocq function. What makes an entry of
-   this table one of its answers is trusted, and stated below.
+   Justification. Every entry is a [Some true] returned by a completed run
+   of the extracted comparer on the keyed inputs. Such an answer is sound
+   whenever it is returned, whatever the native tables held during the run:
+   [opaque_frontend_lazy_sound], [opaque_structural_lazy_sound] and
+   [opaque_argument_lazy_sound] (UntypedOpaqueCorrectness.v, with
+   [RequestGuard.run_replays] for the guarded runs) conclude the
+   convertibility of the two terms in the context, a fact about the keyed
+   inputs that does not depend on when it is asked. Replaying it is
+   therefore sound. Anything else a comparer returns is a decline, and the
+   machines that consume a comparer treat it so
+   ([UntypedRecursivePolicy.step_with], [TemplateLazyHead.step],
+   [TemplateStructuralArguments.compare], [native_recursive_conversion]):
+   they keep their own comparison for it.
+
+   What the consumer theorems say, and what they do not. The theorems about
+   these machines ([untyped_complete_with], [untyped_types_complete_with],
+   [recursive_request_sound_with], [recursive_defined_with]) are stated for
+   a FIXED oracle function, sound on [Some true] and defined. The shipped
+   oracle is not literally that function: the extracted comparer depends on
+   the state of the native tables (whnf_memo.ml, "Guarded probes": a
+   weak-head answer replayed below a guarded run hides the requests of its
+   tree from the guard; oracle_memo.ml: the evaluator answers as at another
+   fuel), and this table adds its own replays. The shipped oracle differs
+   from the Rocq function only in WHEN it answers [Some true] rather than a
+   decline: it never answers [Some true] unless a completed run did. That
+   the verdicts of the machines are the same under such an oracle is the
+   trusted step; it is not a Rocq theorem.
+
+   UntypedOpaqueReplay.v is not this justification. Its lemmas
+   ([opaque_frontend_answer_unique], [opaque_frontend_answer_replay] and
+   the four others) say that a comparer, as a Rocq partial value, has at
+   most one answer and that a value returning it has the same answers.
+   They hold of every Rocq function and say nothing about the extracted,
+   state-dependent comparer. They are kept as sanity lemmas about the
+   source hook: [argument_share] is the identity there, and the three
+   comparers are their former bodies by reflexivity.
 
    The key, and why it is complete. In Rocq a comparer is
      opaque_X_probe declarations universes backend context left right
@@ -69,41 +100,18 @@
    answer computed while it is not (argument_memo_tests.ml runs the
    extracted guard on both sides).
 
-   Which answers are stored: every completed one, [Some true], [Some
-   false] and [None]. For the Rocq function this is covered by the
-   uniqueness lemmas. The extracted comparer is not exactly the Rocq
-   function, and the difference is the one whnf_memo.ml documents under
-   "Guarded probes": a weak-head answer replayed below a guarded run
-   hides the requests of its tree from the guard, so a probe that
-   declines in Rocq may succeed in the extracted checker, depending on
-   what the weak-head table holds when it runs. A comparer run twice in
-   one declaration may therefore answer [Some false] the first time and
-   [Some true] the second, and this table then replays the first answer.
-   Verdicts do not depend on which of the two is returned, for a reason
-   that does not go through the uniqueness lemmas:
-   - an answer [Some true] is written only when a run returned it, and a
-     run that returns [Some true] is sound whatever the tables held
-     ([opaque_frontend_lazy_sound], [opaque_structural_lazy_sound],
-     [opaque_argument_lazy_sound], with [RequestGuard.run_replays] for
-     the guarded runs). Convertibility of two terms in a context does not
-     depend on when it is asked, so replaying [Some true] is sound;
-   - any other answer is a decline, never a refusal: the machines that
-     consume a comparer ([UntypedRecursivePolicy.step_with],
-     [native_recursive_conversion]) keep their own comparison for it, and
-     their correctness is proved for ANY argument oracle that is sound on
-     [Some true] and defined ([untyped_complete_with],
-     [untyped_types_complete_with], [recursive_request_sound_with],
-     [recursive_defined_with]). Replaying a decline where a second run
-     would have succeeded sends the caller to its retained comparison,
-     which decides.
-   So this table can change which route reaches a verdict and how long it
-   takes, not the verdict. An answer is stored when the forced value
-   returns; a comparison that ends by an exception stores nothing.
-
-   The same remark covers the other tables consulted below a comparer
-   (oracle_memo.ml, whose evaluator answers as at another fuel): they can
-   move an answer between a decline and [Some true], both of which are
-   covered above.
+   Which answers are stored: [Some true] only, when the forced value
+   returns it. A decline is not stored, so the table cannot turn a
+   comparison that would succeed now into a replayed decline: a comparer
+   whose first run declines and whose second run succeeds (the state
+   dependence above) gives the second answer the second time, as it does
+   without the table. The table can only return [Some true] earlier than
+   the comparer would, where a run with the same key already returned it. A
+   comparison that ends by an exception stores nothing. Measured before
+   the restriction: of the hits, all 4199 on sine, all 565 on
+   [Complex.exp_zero], 2575 of 2578 on the fixture oracle_arith and 50,087
+   of 50,146 on an omega reproducer were [Some true], and [None] was never
+   stored; so declines brought almost no sharing.
 
    Execution. The hook wraps the [value] field of the partial value the
    reference builds; nothing is computed or looked up until that field is
@@ -112,9 +120,9 @@
    [TemplateLazyHead.run] and [arguments_only]), the structural walk of
    [TemplateStructuralArguments.compare], and
    [native_recursive_conversion]. There is no continuation to resume and
-   no interpreter between the lookup and the store: an entry is the value
-   that the reference returned in this very call. A value never forced
-   stores nothing.
+   no interpreter between the lookup and the store: an entry records that
+   the reference returned [Some true] in this very call. A value never
+   forced stores nothing.
 
    Scope. The table belongs to the declaration scope of
    [Whnf_memo.with_scope]: it is dropped when that scope ends, also by an
@@ -122,12 +130,14 @@
    a scope. It is bounded: reaching [capacity] entries clears it.
 
    Check mode. With ROCQ4ALL_WHNF_MEMO_CHECK set ([Whnf_memo.check]), a
-   hit is not replayed: the reference runs again and its answer is
-   compared with the stored one. A difference is reported on stderr and
-   ends the process with exit code 4. In check mode the weak-head table
-   does not replay either, so guarded runs see every request and the
-   state dependence described above is absent: check mode validates the
-   key (two runs with one key give one answer), not that dependence.
+   hit is not replayed: the reference runs again, its answer is returned,
+   and it must be [Some true] as the stored one. A difference is reported
+   on stderr and ends the process with exit code 4. In check mode the
+   weak-head table does not replay either, but the evaluator table
+   (oracle_memo.ml) still does, so the extracted comparer is not the Rocq
+   function in that mode either. Check mode validates the key on the
+   inputs it is run on (a second run with the same key answers [Some true]
+   again); it does not validate the trusted step above.
 
    With ROCQ4ALL_ARGUMENT_MEMO_STATS set (same convention), the counters
    are printed on stderr when the process ends; run_tests.sh uses them to
@@ -161,8 +171,9 @@ module Key = struct
 end
 module Answers = Hashtbl.Make (Key)
 
-(* The table of one declaration scope, named by the scope record. *)
-type table = { owner : Whnf_memo.scope; answers : bool option Answers.t }
+(* The table of one declaration scope, named by the scope record. A key is
+   present exactly when a completed run returned [Some true] for it. *)
+type table = { owner : Whnf_memo.scope; answers : unit Answers.t }
 let current : table option ref = ref None
 let () = Whnf_memo.scope_end := (fun () -> current := None)
 
@@ -172,11 +183,11 @@ let table scope = match !current with
       let fresh = { owner = scope; answers = Answers.create 1024 } in
       current := Some fresh; fresh
 
-let remember known key answer =
+let remember known key =
   if Answers.length known.answers >= !capacity then begin
     Answers.reset known.answers; incr clears
   end;
-  Answers.replace known.answers key answer; incr stores
+  Answers.replace known.answers key (); incr stores
 
 let share (level : int) declarations universes backend (gamma : Ast.Env.context)
     (left : Ast.term) (right : Ast.term)
@@ -191,19 +202,21 @@ let share (level : int) declarations universes backend (gamma : Ast.Env.context)
           let key = (level,
                      Whnf_memo.environment scope (Obj.repr declarations) (Obj.repr universes),
                      Obj.repr backend, Whnf_memo.context scope gamma, left, right) in
-          match Answers.find_opt known.answers key with
-          | Some answer when !Whnf_memo.check ->
-              incr hits; incr checked;
+          if Answers.mem known.answers key then begin
+            incr hits;
+            if !Whnf_memo.check then begin
+              incr checked;
               let fresh = comparison.Partial.value ready in
-              if fresh <> answer then !mismatch ();
+              if fresh <> Some true then !mismatch ();
               fresh
-          | Some answer -> incr hits; answer
-          | None ->
-              let answer = comparison.Partial.value ready in
-              (* The scope may have ended, or another one begun, inside the
-                 comparison. *)
-              (match !Whnf_memo.active, !current with
-               | Some now, Some held when now == scope && held == known ->
-                   remember known key answer
-               | _ -> ());
-              answer) }
+            end else Some true
+          end else begin
+            let answer = comparison.Partial.value ready in
+            (* Only a positive answer is stored. The scope may have ended, or
+               another one begun, inside the comparison. *)
+            (match answer, !Whnf_memo.active, !current with
+             | Some true, Some now, Some held when now == scope && held == known ->
+                 remember known key
+             | _ -> ());
+            answer
+          end) }

@@ -1,14 +1,20 @@
 (* Distributed under the terms of the MIT license. *)
-(** Statements behind the sharing of completed argument comparisons at
-    [argument_share].
+(** Sanity lemmas about the source hook [argument_share].
 
     The extracted checker may answer one of the three argument comparers of
-    UntypedOpaqueConversion.v with the answer that a completed run of the
-    same comparer gave earlier for the same declarations, universe
-    comparison, backend, local context and two terms. A comparer is a partial
-    value of these inputs alone, so it has at most one answer, and a value
-    that returns this answer has exactly the answers of the comparer. Hence
-    replaying a completed answer is running the comparer again. *)
+    UntypedOpaqueConversion.v with [Some true] when a completed run of the
+    same comparer returned [Some true] earlier for the same declarations,
+    universe comparison, backend, local context and two terms. In Rocq the
+    hook is the reference comparison, a comparer has at most one answer, and
+    a value that returns this answer has exactly the answers of the comparer.
+
+    These statements hold of every Rocq function. They say nothing about the
+    extracted comparer, whose answer depends on the state of the native
+    tables, and they are not the justification of the native table. That
+    justification is the soundness of a [Some true] whenever a run returns it
+    ([opaque_frontend_lazy_sound], [opaque_structural_lazy_sound],
+    [opaque_argument_lazy_sound] in UntypedOpaqueCorrectness.v); see the
+    header of pipeline/argument_memo.ml. *)
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTwoContexts.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedOpaqueConversion.

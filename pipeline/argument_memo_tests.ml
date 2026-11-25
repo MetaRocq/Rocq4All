@@ -16,6 +16,14 @@ let ask ?(level=0) ?(env=environment) ?(uni=universes) ?(back=backend) context l
 let get ?level ?env ?uni ?back context left right answer =
   force (ask ?level ?env ?uni ?back context left right answer)
 let yes = Some true and no = Some false
+(* The levels of [UntypedOpaqueConversion.argument_level]. The match must be
+   exhaustive (an error here, although the tests are compiled without
+   warnings): a fourth level has to be listed, and checked below. *)
+let listed (level : UntypedOpaqueConversion.argument_level) = match level with
+  | UntypedOpaqueConversion.Rocq_frontend_level
+  | UntypedOpaqueConversion.Rocq_structural_level
+  | UntypedOpaqueConversion.Rocq_nested_level -> true
+[@@ocaml.warning "+8"] [@@ocaml.warnerror "+8"]
 let () =
   (* Outside a declaration scope the hook is the reference. *)
   calls := 0;
@@ -27,16 +35,26 @@ let () =
        stores nothing. *)
     let pending = ask [declaration] zero one yes in
     check (!calls = 0);
+    (* A decline is not stored: a second call computes again. *)
     check (get [declaration] zero one no = no); check (!calls = 1);
-    (* A completed answer is shared, whatever it is. *)
-    check (force pending = no); check (!calls = 1);
-    check (get [declaration] zero one yes = no); check (!calls = 1);
+    check (get [declaration] zero one no = no); check (!calls = 2);
+    check (get [declaration] zero one None = None); check (!calls = 3);
+    check (get [declaration] zero one None = None); check (!calls = 4);
+    check (let _, h, s, _ = Argument_memo.stats () in h = 0 && s = 0);
+    (* A positive answer is stored when its run returns, and shared. *)
+    check (force pending = yes); check (!calls = 5);
+    check (let _, h, s, _ = Argument_memo.stats () in h = 0 && s = 1);
+    check (get [declaration] zero one no = yes);
+    check (get [declaration] zero one None = yes); check (!calls = 5);
     check (get [] zero one yes = yes); check (get [] zero one no = yes);
-    check (get [] one one None = None); check (get [] one one yes = None);
-    check (!calls = 3);
+    check (!calls = 6);
+    (* A decline followed by a success: the success is the one kept. *)
+    check (get [] one one None = None); check (get [] one one no = no);
+    check (get [] one one yes = yes); check (get [] one one no = yes);
+    check (!calls = 9);
     (* A value forced twice runs once. *)
     let twice = ask [] one zero yes in
-    check (force twice = yes); check (force twice = yes); check (!calls = 4);
+    check (force twice = yes); check (force twice = yes); check (!calls = 10);
     (* Every component of the key matters. *)
     calls := 0;
     let fields = [
@@ -87,8 +105,16 @@ let () =
     Argument_memo.share 0 environment universes backend [] zero one
       (fun () -> partial (fun () -> incr calls; yes))) in
   Whnf_memo.with_scope (fun () ->
-    check (get [] zero one no = no);
-    check (force straddle = no); check (!calls = 1));
+    check (get [] zero one yes = yes); check (!calls = 1);
+    check (force straddle = yes); check (!calls = 1));
+  (* Finished in a scope that holds nothing for its key, it runs, and its
+     answer goes to the table of that scope. *)
+  let straddle = Whnf_memo.with_scope (fun () ->
+    Argument_memo.share 0 environment universes backend [] zero one
+      (fun () -> partial (fun () -> incr calls; yes))) in
+  Whnf_memo.with_scope (fun () ->
+    check (force straddle = yes); check (!calls = 2);
+    check (get [] zero one no = yes); check (!calls = 2));
   (* Bounded: reaching the capacity clears the table. *)
   Argument_memo.capacity := 2;
   Whnf_memo.with_scope (fun () ->
@@ -108,14 +134,17 @@ let () =
     let staged s answer = Whnf_memo.with_graph s (fun () -> get [] zero one answer) in
     check (get [] zero one yes = yes); check (!calls = 1);
     check (staged first no = no); check (!calls = 2);
-    check (staged second None = None); check (!calls = 3);
-    check (staged first yes = no); check (staged second yes = None);
-    check (get [] zero one no = yes); check (!calls = 3);
+    check (staged first yes = yes); check (staged first no = yes);
+    check (!calls = 3);
+    check (staged second None = None); check (!calls = 4);
+    check (staged second yes = yes); check (staged second None = yes);
+    check (get [] zero one no = yes); check (!calls = 5);
     (* A staged body reaches a comparer through its backend: two backends
        never share, with or without the tag. *)
     check (get ~back:first [] zero one no = no);
+    check (get ~back:first [] zero one yes = yes);
     check (get ~back:second [] zero one None = None);
-    check (get ~back:first [] zero one yes = no); check (!calls = 5));
+    check (get ~back:first [] zero one no = yes); check (!calls = 8));
   (* A nested scope is the enclosing one: it sees and extends the same table,
      and its end, also by an exception, does not end the enclosing scope. *)
   Whnf_memo.with_scope (fun () ->
@@ -123,10 +152,10 @@ let () =
     ignore (get [] zero one yes);
     Whnf_memo.with_scope (fun () ->
       check (get [] zero one no = yes);
-      ignore (get [] one zero no));
-    check (get [] one zero yes = no); check (!calls = 2);
+      ignore (get [] one zero yes));
+    check (get [] one zero no = yes); check (!calls = 2);
     (try Whnf_memo.with_scope (fun () -> raise Exit) with Exit -> ());
-    check (get [] zero one no = yes); check (get [] one zero yes = no);
+    check (get [] zero one no = yes); check (get [] one zero no = yes);
     check (!calls = 2));
   (* An exception ends the scope: no sharing outside, and the next scope is
      empty. *)
@@ -144,20 +173,28 @@ let () =
     (try ignore (force failing) with Exit -> ());
     check (!calls = 1);
     check (get [] zero one no = no); check (!calls = 2);
-    (* Once stored, the failing comparison is not run. *)
-    check (force failing = no); check (!calls = 2));
-  (* Check mode: a hit runs the comparison again and compares. *)
+    (try ignore (force failing) with Exit -> ());
+    check (!calls = 3);
+    check (get [] zero one yes = yes); check (!calls = 4);
+    (* Once a positive answer is stored, the failing comparison is not run. *)
+    check (force failing = yes); check (!calls = 4));
+  (* Check mode: a hit runs the comparison again, returns the new answer
+     and reports it unless it is positive. A decline is no entry, so it is
+     never a hit. *)
   let mismatches = ref 0 in
   let report = !Argument_memo.mismatch in
   Whnf_memo.check := true; Argument_memo.mismatch := (fun () -> incr mismatches);
   Whnf_memo.with_scope (fun () ->
     calls := 0;
+    let stores_before = let _, _, s, _ = Argument_memo.stats () in s in
     check (get [] zero one yes = yes);
     check (get [] zero one yes = yes); check (!calls = 2); check (!mismatches = 0);
     check (get [] zero one no = no); check (!mismatches = 1);
     check (get [] zero one None = None); check (!mismatches = 2);
     ignore (get [] one zero None); ignore (get [] one zero None); check (!mismatches = 2);
-    ignore (get [] one zero no); check (!mismatches = 3);
+    ignore (get [] one zero no); check (!mismatches = 2); check (!calls = 7);
+    check (let _, _, s, _ = Argument_memo.stats () in s = stores_before + 1);
+    ignore (get [] one zero yes); ignore (get [] one zero no); check (!mismatches = 3);
     (* A value never forced reports nothing. *)
     ignore (ask [] zero one no); check (!mismatches = 3));
   Whnf_memo.check := false; Argument_memo.mismatch := report;
@@ -201,9 +238,10 @@ let () =
   (* The documented difference with the Rocq function. The comparer's own
      guard forbids request 1, which the weak-head request 0 asks. Its first
      run declines. Once an unguarded run has stored the weak-head answer, a
-     second run of the comparer would succeed (whnf_memo.ml, "Guarded
-     probes"); the shared answer is the first decline. Both are admissible
-     answers of a positive proposal: the caller keeps its own comparison. *)
+     second run of the comparer succeeds (whnf_memo.ml, "Guarded probes").
+     The decline was not stored, so the second run takes place and its
+     positive answer is the one shared from then on: the table never turns
+     a comparison that would succeed into a replayed decline. *)
   let a = Ast.cached_Rocq_tApp zero [zero] in
   let body q =
     if q = 0 then Whnf_memo.share environment universes [] a
@@ -217,16 +255,26 @@ let () =
       | Some (Some _) -> yes | _ -> no))) in
   Whnf_memo.with_scope (fun () ->
     check (guarded 0 = no); check (!runs = 1);
-    check (plain body (body 0) = Some zero);
-    (* Another level has no entry: its run now succeeds. *)
-    check (guarded 1 = yes); check (!runs = 2);
-    (* The first level replays its decline. *)
     check (guarded 0 = no); check (!runs = 2);
-    (* In check mode the weak-head table does not replay, the guarded run
-       declines again, and the recomputation agrees with the stored decline. *)
+    check (plain body (body 0) = Some zero);
+    check (guarded 0 = yes); check (!runs = 3);
+    check (guarded 0 = yes); check (!runs = 3);
+    (* Switched to check mode inside the scope, the weak-head table does not
+       replay, the guarded run declines again, and the stored positive
+       answer is reported: this is the state dependence, seen here only
+       because the mode changes between the two runs. *)
     let seen = ref 0 in
     Whnf_memo.check := true; Argument_memo.mismatch := (fun () -> incr seen);
-    check (guarded 0 = no); check (!runs = 3); check (!seen = 0);
+    check (guarded 0 = no); check (!runs = 4); check (!seen = 1);
     Whnf_memo.check := false; Argument_memo.mismatch := report);
+  (* The level given to the table by the extraction of [argument_share]
+     ([Obj.magic level : int] in SyntaxSharingExtract.v) is a constant
+     constructor: the three levels are three different immediate integers. *)
+  let levels = Stdlib.List.map Obj.repr UntypedOpaqueConversion.[
+    Rocq_frontend_level; Rocq_structural_level; Rocq_nested_level] in
+  check (Stdlib.List.for_all Obj.is_int levels);
+  check (Stdlib.List.map (fun level : int -> Obj.obj level) levels = [0; 1; 2]);
+  check (Stdlib.List.for_all listed UntypedOpaqueConversion.[
+    Rocq_frontend_level; Rocq_structural_level; Rocq_nested_level]);
   check (let r, h, s, _ = Argument_memo.stats () in r > 0 && h > 0 && s > 0 && h + s <= r);
   print_endline "argument memo tests: ok"

@@ -41,15 +41,16 @@ From MetaRocq.SafeChecker Require TemplateConversionPartial TemplateConversionWh
 Extract Constant TemplateConversionPartial.TemplatePartial.whnf_share =>
  "(fun declarations universes context term reference -> Whnf_memo.share declarations universes context term reference)".
 
-(* Sharing of completed argument comparisons within one declaration scope.
-   UntypedOpaqueReplay.v proves that each of the three argument comparers
-   gives one answer to its inputs and that a value returning that answer has
-   the answers of the comparer. Trusted: a key match of argument_memo.ml
-   implies Rocq equality of level, declarations, universe comparison,
-   backend, context and both terms, and an entry is written only with the
-   answer the reference returned for its key. The table holds conversion
-   answers; argument_memo.ml states why verdicts do not depend on it. The
-   level is a constant constructor, an immediate integer in OCaml. *)
+(* Sharing of positive argument comparisons within one declaration scope.
+   Trusted: a key match of argument_memo.ml implies Rocq equality of level,
+   declarations, universe comparison, backend, context and both terms, and
+   an entry is written only when the reference returned [Some true] for its
+   key. Such an answer is sound whenever it is returned
+   (UntypedOpaqueCorrectness.v); declines are not stored. The lemmas of
+   UntypedOpaqueReplay.v are sanity lemmas about the source hook, not the
+   justification, which argument_memo.ml states. The level is a constant
+   constructor, an immediate integer in OCaml (asserted in
+   argument_memo_tests.ml). *)
 From MetaRocq.UntypedSafeChecker Require UntypedOpaqueConversion UntypedOpaqueReplay.
 Extract Constant UntypedOpaqueConversion.argument_share =>
  "(fun level declarations universes backend context left right reference -> Argument_memo.share (Obj.magic level : int) declarations universes backend context left right reference)".
