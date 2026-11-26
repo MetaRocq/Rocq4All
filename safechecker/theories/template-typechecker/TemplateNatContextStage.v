@@ -427,8 +427,8 @@ Definition arithmetic_oracle_terms_selected declarations lhs rhs :=
     Existing arithmetic requests keep their original probe and priority. *)
 Definition arithmetic_specialized_numeral raw :=
  match raw with
- | Ast.tApp (Ast.tConst name _) [_; Ast.tNat _ _; _] =>
-   String.prefix "[""OfNat"",""ofNat""]@" name.2 &&
+ | Ast.tApp (Ast.tConst name _) [Ast.tInd carrier []; Ast.tNat ind _; _] =>
+   eq_inductive carrier ind && String.prefix "[""OfNat"",""ofNat""]@" name.2 &&
    negb (eqb name.2 "[""OfNat"",""ofNat""]@0")
  | _ => false end.
 Definition arithmetic_literal_carrier lhs rhs :=

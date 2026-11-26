@@ -155,3 +155,16 @@ Example unrelated_three_argument_function_does_not_nominate_a_numeral :
  oracle_literal_shape (Ast.tApp (scheduling_function "other")
   [Ast.tInd scheduling_nat []; scheduling_literal 55296%N; scheduling_function "instance"]) = false.
 Proof. reflexivity. Qed.
+
+(** A specialized Int/Real numeral must not send a natural-number candidate
+    to guarded inference. Legacy @0 nominations retain their old policy. *)
+Definition scheduling_other_carrier :=
+ {| inductive_mind := (MPfile [], "other"); inductive_ind := 0 |}.
+Example specialized_non_natural_numeral_does_not_nominate_the_oracle :
+ oracle_literal_shape (Ast.tApp (scheduling_function "[""OfNat"",""ofNat""]@1")
+  [Ast.tInd scheduling_other_carrier []; scheduling_literal 55296%N; scheduling_function "instance"]) = false.
+Proof. reflexivity. Qed.
+Example legacy_numeral_nomination_is_preserved :
+ oracle_literal_shape (Ast.tApp (scheduling_function "[""OfNat"",""ofNat""]@0")
+  [Ast.tInd scheduling_other_carrier []; scheduling_literal 55296%N; scheduling_function "instance"]) = true.
+Proof. reflexivity. Qed.
