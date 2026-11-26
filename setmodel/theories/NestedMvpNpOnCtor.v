@@ -223,7 +223,7 @@ Context (onI : on_inductive (lift_typing typing) Σ kn md) (hvar : md.(ind_varia
      on_constructor (lift_typing typing) Σ kn md i b b.(ind_indices) c cu ->
      positive_constructor Σ kn md' i (cstr_type c))
   (hprojs : forall b, In b md.(ind_bodies) -> b.(ind_projs) = [])
-  (hsorts : forall b, In b md.(ind_bodies) ->
+  (hsorts : forall i b, nth_error md.(ind_bodies) i = Some b -> on_ind_body (lift_typing typing) Σ kn md i b ->
      check_ind_sorts Σ b.(ind_kelim) (mvp_np_body gs b).(ind_ctors) (map cuf b.(ind_ctors)) md.(ind_finite) b.(ind_sort)).
 
 Theorem np_on_inductive : on_inductive (lift_typing typing) Σ kn md'.
@@ -237,7 +237,7 @@ Proof.
     injection hx as <-.
     have hin : In b md.(ind_bodies) := nth_error_In _ _ e.
     exact (np_on_ind_body i b e (Alli_nth_error _ _ _ _ _ _ onB e) cuf hwp (hpi i b e) (hs i b e)
-      (fun c => hcarg b c hin) (fun c => hcidx b c hin) (fun c cu => hpos i b c cu e) (hprojs b hin) (hsorts b hin)).
+      (fun c => hcarg b c hin) (fun c => hcidx b c hin) (fun c cu => hpos i b c cu e) (hprojs b hin) (hsorts i b e (Alli_nth_error _ _ _ _ _ _ onB e))).
   - rw /md' (mvp_np_md_params md hok). move: onP. rw /on_context -hsplit.
     intros h. exact (All_local_env_app_inv h).1.
   - rw /md' (mvp_np_md_params md hok) (mvp_np_md_npars md hok).

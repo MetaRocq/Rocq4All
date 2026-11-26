@@ -46,7 +46,7 @@ Context {hup : mvp_up_sound (global_constraints Σ0)}
   (hchk : mvp_np_checkb2 Σ0.(declarations) kn md)
   (hwu : mvp_np_wfub Σa md')
   (hprojs : forall b, In b md.(ind_bodies) -> b.(ind_projs) = [])
-  (hsorts : forall b, In b md.(ind_bodies) ->
+  (hsorts : forall i b, nth_error md.(ind_bodies) i = Some b -> on_ind_body (lift_typing typing) Σ kn md i b ->
      check_ind_sorts Σ b.(ind_kelim) (mvp_np_body gs b).(ind_ctors)
        (map (fun c => mvp_np_sorts (mvp_np_ctor gs c).(cstr_args)) b.(ind_ctors)) md.(ind_finite) b.(ind_sort)).
 
