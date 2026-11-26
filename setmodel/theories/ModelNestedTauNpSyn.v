@@ -3,8 +3,9 @@
     [np_env_model_cons] with its syntactic premises discharged from the shape
     of the np-compiled original bodies (captured context, constructor shapes,
     sorts, relevance, parameter and index transfers).  What remains open is
-    the model of the target, the constructor correspondence [corr], the
-    recursive-argument facts and the generic block facts. *)
+    the model of the target, the constructor correspondence [corr] and the
+    generic block facts (the recursive-argument facts come from the field
+    check [mvp_fields_okb], [ModelNestedTauRecArgNp]). *)
 From Stdlib Require Import ssreflect ssrbool Lia.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
@@ -15,7 +16,7 @@ From MetaRocq.SetModel Require Import SetTheory SetLogic NestedFixedPoint ModelS
 From MetaRocq.SetModel Require Import ModelSound ModelGlobal ModelInductive ModelTelescope ModelFixOk ModelRealizedEnvironment.
 From MetaRocq.SetModel Require Import ModelNestedBlockRealization ModelNestedIndexedRealization ModelNestedNewInd.
 From MetaRocq.SetModel Require Import NestedMutualDeclarations NestedMvpNonUniform NestedMvpIContainer NestedMvpCompile NestedMvpTarget NestedMvpNpCapSyn ModelGenericBlockRealization.
-From MetaRocq.SetModel Require Import ModelNestedTau ModelNestedTauCopy ModelNestedTauGenv ModelNestedTauIdxNp NestedMvpNpCtorShape.
+From MetaRocq.SetModel Require Import ModelNestedTau ModelNestedTauCopy ModelNestedTauGenv ModelNestedTauIdxNp NestedMvpNpCtorShape ModelNestedTauRecArgNp.
 
 Module ModelNestedTauNpSyn (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedTauIdxNp.ModelNestedTauIdxNp Z C.
@@ -67,14 +68,7 @@ Context (modeled : realized_env_model Σt gt) (hg0 : genv_ok g0) (hgt : genv_ok 
     context_assumptions c.(cstr_args) = #|c.(cstr_args)|)
   (hpa : forallb is_assumption (ptel md))
   (clo : mvp_closedb (declared_name Σc) md)
-  (hrecarg : forall j bj k c q dd Δd ind' u' args' s', nth_error md.(ind_bodies) j = Some bj ->
-    nth_error bj.(ind_ctors) k = Some c -> nth_error c.(cstr_args) q = Some dd ->
-    PCUICInductiveRenaming.decompose_prods dd.(decl_type) Sort.sProp = (Δd, tInd ind' u' args', s') ->
-    ind'.(inductive_mind) = kn -> u' = abstract_ind_instance md)
-  (hrec_lt : forall j bj k c q dd Δd ind' u' args' s', nth_error md.(ind_bodies) j = Some bj ->
-    nth_error bj.(ind_ctors) k = Some c -> nth_error c.(cstr_args) q = Some dd ->
-    PCUICInductiveRenaming.decompose_prods dd.(decl_type) Sort.sProp = (Δd, tInd ind' u' args', s') ->
-    ind'.(inductive_mind) = kn -> ind'.(inductive_ind) < #|md.(ind_bodies)|)
+  (fok : mvp_fields_okb rest kn tg md)
   (pnoc : forall d, In d md'.(ind_params) -> no_ind_occ kn d.(decl_type) /\ no_ind_occ tg d.(decl_type))
   (hgs : forallb is_assumption gsrc)
   (gnoc : forall d, In d gsrc -> no_ind_occ kn d.(decl_type) /\ no_ind_occ tg d.(decl_type))
@@ -173,7 +167,7 @@ Proof.
   refine (@np_env_model_cons cf univs retro rest kn tg md md' mt g0 gt caps #|gsrc| gsrc btof
     modeled hg0 hgt wfr modeled0 fkn sht declared_t nopi mono mt_mono cls clt nop hnov udecl
     hparams hpn hnpt eq_refl hnp hmtp hbt ci hsort syn_bt_sort syn_bt_inf syn_bt_ctors sshape hpa clo
-    hrecarg hrec_lt syn_hrel Cap syn_cap_none syn_cap_length syn_Cap_fixed syn_cap_shape syn_bt_le syn_bt_shape
+    (np_hrecarg rest kn tg md fok) (np_hrec_lt rest kn tg md fok) syn_hrel Cap syn_cap_none syn_cap_length syn_Cap_fixed syn_cap_shape syn_bt_le syn_bt_shape
     syn_capix_val _ _ corr _ _ _).
   - intros φ v _ As0 hl h.
     exact (np_fit_tr kn tg md md' mt g0 gt caps tgof hptel syn_pa' pnoc (wv v) As0 hl h).
