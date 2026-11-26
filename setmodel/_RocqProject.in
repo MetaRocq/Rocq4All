@@ -575,6 +575,7 @@ theories/ModelNestedTauHuNp.v
 theories/ModelNestedTauNpCompile.v
 theories/ModelNestedTauNpCompileB.v
 theories/NestedMvpNpPositivity.v
+theories/NestedMvpNpOnCtor.v
 theories/NestedMvpBornBodyN2.v
 theories/NestedMvpFixLeq.v
 theories/NestedMvpFixLeq2.v
