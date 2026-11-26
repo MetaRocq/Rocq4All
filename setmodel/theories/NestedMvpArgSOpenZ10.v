@@ -220,7 +220,7 @@ Proof.
     { exact (mvp_infer_cvs_sound (lookup_global (mvp_src_decls D kn md)) mvp_poly_inst Σs wfs (fun _ => eq_refl)
         (mvp_poly_inst_sound Σs) (hup := hup) _ hcvss a' _ _ ha hws hwa). }
     exact (mvp_cmp_cv_sound Σs _ hcvss _ s a' T0 T hc hws ta hTs). }
-  have h5 := mvp_typing_swap Σ0 kn target md cps wfΣ0 fkn ftg onI hblk hpa hidx hcps0 _ _ _ hA0.
+  have h5 := mvp_typing_swap Σ0 kn target md cps wfΣ0 fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 _ _ _ hA0.
   rw hfT (mvp_params_app Σ0 kn target md wfΣ0 fkn ftg onI)
     (@copy_caps_fixed orc hxf cf gc pc Σ0 kn target md hup wfΣ0 fkn ftg ue hue k' cmd' kc mt0 copy_n10_twin_args) in h5.
   rw /a' mvp_swap_invol10 in h5. exact (h5 gcc).

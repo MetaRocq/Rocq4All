@@ -489,7 +489,7 @@ Context (hud : on_udecl Σ0.(universes) md.(ind_universes))
 (** G4: the compiled originals carry the source indices (fixed by the renaming). *)
 Lemma mvp_original_indices_eq i b : nth_error md.(ind_bodies) i = Some b ->
   nested_body_indices (mvp_original_body D kn target md b) = b.(ind_indices).
-Proof. exact (mvp_original_body_indices Σ0 kn target md wfΣ0 fkn onI hidx i b). Qed.
+Proof. exact (mvp_original_body_indices Σ0 kn target md wfΣ0 fkn onI (mvp_indexed_capb_asmb _ _ _ _ hidx) i b). Qed.
 
 Lemma mvp_original_arity_wf i b : nth_error md.(ind_bodies) i = Some b ->
   wf_local Σ (nested_binders_context (mvp_params md) ,,, nested_body_indices (mvp_original_body D kn target md b)).

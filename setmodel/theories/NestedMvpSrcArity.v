@@ -128,7 +128,7 @@ Qed.
 
 Lemma mvp_src_rename : rename_mib_agree sw (arities_decl mdS) (arities_decl mt).
 Proof.
-  have hr := mvp_rename_arities Σ0 kn target md cps wfΣ0 fkn ftg onI hblk hpa hidx.
+  have hr := mvp_rename_arities Σ0 kn target md cps wfΣ0 fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx).
   split; try exact (rma_finite _ _ _ hr); try exact (rma_npars _ _ _ hr); try exact (rma_npars_rec _ _ _ hr);
     try exact (rma_params _ _ _ hr); try exact (rma_universes _ _ _ hr); try exact (rma_variance _ _ _ hr).
   intros i b. cbn [arities_decl ind_bodies mdS mvp_src_block]. rw nth_error_map.
