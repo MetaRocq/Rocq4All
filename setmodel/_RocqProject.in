@@ -557,6 +557,7 @@ theories/NestedMvpNpCapSyn.v
 theories/ModelNestedTauCapNp.v
 theories/ModelNestedTauGsFitNp.v
 theories/ModelNestedTauSubNp.v
+theories/ModelNestedTauCapNpC.v
 theories/NestedMvpBornBodyN2.v
 theories/NestedMvpFixLeq.v
 theories/NestedMvpFixLeq2.v
