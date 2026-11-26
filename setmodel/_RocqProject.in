@@ -595,6 +595,8 @@ theories/NestedMvpBodyCheckI3.v
 theories/NestedMvpBornBodiesFinalI3.v
 theories/NestedMvpBornCopiesGI3.v
 theories/NestedMvpBornCopiesIx3.v
+theories/NestedMvpCtorTypingI4.v
+theories/NestedMvpBornOrigCvI4.v
 theories/NestedMvpBornBodyN2.v
 theories/NestedMvpFixLeq.v
 theories/NestedMvpFixLeq2.v
