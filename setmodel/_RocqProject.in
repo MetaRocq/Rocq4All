@@ -540,6 +540,8 @@ theories/NestedMvpConvPTmpl.v
 theories/NestedMvpNonUniformCheck2.v
 theories/NestedMvpNonUniformCheck2Sound.v
 theories/NestedMvpNormGenUpA.v
+theories/NestedMvpIContainerIx.v
+theories/NestedMvpCompileIx.v
 theories/NestedMvpBornBodyN2.v
 theories/NestedMvpFixLeq.v
 theories/NestedMvpFixLeq2.v
