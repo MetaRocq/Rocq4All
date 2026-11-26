@@ -48,6 +48,17 @@ prototype recognises Nat operations by name, and accepted a test whose
 `Nat.add` has a wrong body. That is a faked part of the prototype, and it shows
 that the registration check of the reference is load bearing.
 
+Second pass (2026-11-26, sections 10 and 11): the design is extended from fast
+conversion to the full term-level typechecker (inference and checking of every
+constructor, section 10), and the prototype to a full term-level checker placed
+at the constant check and run on a prefix of CSLib (section 11). In short
+[measured]: on the first 73,520 declarations the fast path alone decides 98.95%
+of the constants; in the cross-check of 60,898 constants against the reference
+on the same build there is no fast-yes that the reference refuses, and the fast
+path spends about 95 s (plus 202 s of a harness artifact) where the reference
+spends 2,287 s. Sections 10 and 11 supersede sections 2.6, 4.2, 6 and 9 where
+they differ.
+
 ## 1. Term representation
 
 ### 1.1 What exists
@@ -943,3 +954,633 @@ The effect of removing hash-consing as well was not measured.
 6. **Verdict equality**: accept that "the combined checker has exactly the
    reference's verdicts" is a theorem under the hypotheses of the reference's
    completeness, while soundness of the combined checker holds without them.
+
+Added by the second pass (sections 10 and 11):
+
+7. **The fold takes the constant check as a parameter** (section 10.7): a
+   `direct_constant_worker` next to the existing `check_ind`, so that the
+   reference roots are instances and the fast root is another instance. This
+   touches the statement of the fold, not of the roots. Needed before any
+   milestone can be plugged in.
+8. **Scope of the first verified inference**: leave `tCase`, `tFix`, `tCoFix`
+   and the typed conversion rules (unit eta, singleton elimination,
+   `Quot.ind`) to the fallback at first. Measured cost of doing so on the CSLib
+   prefix: 1.05% of the constants and about 975 s of reference time in 4,652 s,
+   of which 589 s are eight fuel cases that are a separate question.
+9. **Verdict equality on raw input**: either prove the view lemma (the
+   reference's verdict on `raw` and on its cast view agree), or add a
+   view-normal precheck to the fast path, or accept the weaker proved statement
+   `fast_accept_reference_accept` of section 10.7.
+10. **Inductive declarations**: they are now the slowest ordinary declarations
+    of the prefix (section 11.5). In or out of scope for this checker.
+
+## 10. The full term-level typechecker (second pass, 2026-11-26)
+
+Sections 2.6 and 3.3 gave inference in a few lines. This section spells it out
+rule by rule, says how the PCUIC witness of the theorem is obtained although the
+fast checker never builds an elaborated term, and settles the two items that
+section 4 left owed. The marks are the same. Everything about Lean's kernel is
+**[knowledge]**.
+
+### 10.1 What the fast checker computes, and what it never computes
+
+The reference's inference has the specification [read,
+`TemplateDirectCheck.v:423` and `:518`]
+
+```coq
+Definition direct_inference_spec Γ raw result : Prop :=
+  match result with None => True
+  | Some A => ∥ ∑ t T, (Σ ⨾ Γ ⊢ t : T) * (trans t = raw) * (trans T = A) ∥ end.
+
+Definition direct_check_contract Γ raw (checker : T.term -> partial (option unit)) : Prop :=
+  forall A s, Σ ⨾ Γ ⊢ A : tSort s -> exists result, checker (trans A) ↦ result /\
+    match result with None => True | Some _ => ∥ ∑ t, (Σ ⨾ Γ ⊢ t : A) * (trans t = raw) ∥ end.
+```
+
+So the reference does not compute an elaborated PCUIC term either. It computes
+a Template type (and a yes), and its correctness lemma says that an annotated
+PCUIC term with the right erasure EXISTS, inside a squash. The annotations of
+PCUIC (binder sorts, the domain and codomain stored on `tApp`, the arguments
+stored on `tInd` and `tConstruct`, the lifts `tUp` and `tUpA`) are all erased
+by `trans`, and they are reconstructed in the proof, not in the program.
+
+The fast checker is in the same position, and this answers the question "does
+it only have to say yes". It returns `option lterm` for inference and
+`option unit` for checking. It never produces the elaborated term. Its
+soundness lemmas have the two statements above, read through the closing
+translation of section 3.1:
+
+```coq
+Lemma ln_infer_sound fuel st Δ t A st' :
+  ln_infer fuel Δ t st = (Some A, st') ->
+  forall Γ, ctx_rel Δ Γ -> direct_inference_spec Γ (close Δ t) (Some (close Δ A)).
+
+Lemma ln_check_sound fuel st Δ t E st' :
+  ln_check fuel Δ t E st = (Some tt, st') ->
+  forall Γ A s, ctx_rel Δ Γ -> Σ ⨾ Γ ⊢ A : tSort s -> trans A = close Δ E ->
+  ∥ ∑ t0, (Σ ⨾ Γ ⊢ t0 : A) * (trans t0 = close Δ t) ∥.
+```
+
+**Where the lifts come from.** At a checked position the inferred type `B` is
+compared with the expected `A` by cumulativity. The reference turns a positive
+answer into `PCUICArityRaise.Raise Σ Γ B A` (three constructors: a conversion
+chain; two sorts with `leq_sort`; two products with chained domains and raised
+codomains) and then calls
+`PCUICRaiseLift.raise_lift wfΣ hNorm hInj hComparison typed sorted raised`,
+which returns a term `t'` of type `A` that is either `t` itself or `t` under a
+`tUpA`, with the same erasure (`trans_up_at`). [read, proof of
+`direct_check_correct`, `TemplateDirectCheck.v` around line 505] The fast
+`ln_check` needs exactly this: its cumulativity function `ln_leq` must be shown
+to produce a `Raise` (section 10.4), and then `raise_lift` is reused unchanged.
+The lifts therefore exist only in the witness. The fast checker has no rule for
+`tUp` or `tUpA` because its input, a Template term, cannot contain them.
+
+**The returned view.** The theorem of section 3.2 promises
+`c = direct_constant_view declarations valid_instance raw` and a typed `d` with
+`trans_constant_body d = c`. The fast constant check is
+
+```coq
+Definition ln_constant_check ... fuel kn raw : option constant_body :=
+  match raw.(cst_quot) with Some _ => None | None =>
+  let A := of_ast (view raw.(cst_type)) in
+  match ln_sort_of fuel empty A st0 with
+  | (Some s, st1) =>
+      if eqb (relevance_of_sort s) raw.(cst_relevance) then
+        match option_map (fun b => of_ast (view b)) raw.(cst_body) with
+        | None => Some (direct_constant_view declarations valid_instance raw)
+        | Some b => match ln_check fuel empty b A st1 with
+                    | (Some tt, _) => Some (direct_constant_view declarations valid_instance raw)
+                    | _ => None end
+        end
+      else None
+  | _ => None end end.
+```
+
+with `view := direct_cast_view declarations valid_instance`, the reference's
+function, called once on the type and once on the body (two linear passes).
+The first conjunct is then by computation. For the second: `ln_infer_sound` on
+the type gives `T0 : tSort s0` with `trans T0 = view raw.(cst_type)` (the
+closing translation of a term without free variables in the empty context is
+the identity, lemma `close_of_ast`); `ln_check_sound` at `A := T0` gives
+`b0 : T0` with `trans b0 = view b`; the PCUIC constant body `d` is built from
+`T0`, `b0` and the fields that the view copies, and
+`trans_constant_body d = direct_constant_view raw` holds field by field. This
+is the last step of the reference's `direct_constant_declaration_correct`
+(`TemplateDirectDeclarationCheck.v:584`) and can be shared with it by stating
+that step as a lemma over any pair of procedures satisfying the two contracts.
+[reasoned; the reference proof was read, the sharing was not attempted]
+
+The prototype of section 11 does exactly this: it calls the extracted
+`direct_cast_view`, runs on the views, and on yes returns the extracted
+`direct_constant_view`. [measured: it is what ran on CSLib]
+
+### 10.2 The mutual recursion and its fuel
+
+Four functions call each other: `ln_whnf` (with `ln_whnf_core`), `ln_infer`,
+`ln_is_def_eq`, `ln_check` (with `ln_leq`). Reduction calls conversion only in
+the singleton rule (10.5) and inference only there and in the quotient rule;
+conversion calls reduction everywhere and inference in the three typed rules of
+10.5; inference calls both. Rocq will not accept this as a structural mutual
+fixpoint on terms, since each call is on a term built by instantiation.
+
+Proposed shape [reasoned]: one function on fuel over a request type, which is
+how `OracleWhnfEvaluator.evaluator` already answers the nested requests of the
+reference's `whnf_step` tree [read]:
+
+```coq
+Inductive ln_request :=
+| req_whnf_core (Δ : lctx) (t : lterm) | req_whnf (Δ : lctx) (t : lterm)
+| req_infer (Δ : lctx) (t : lterm)     | req_check (Δ : lctx) (t E : lterm)
+| req_eq (Δ : lctx) (t u : lterm)      | req_leq (Δ : lctx) (B A : lterm).
+Definition ln_answer (q : ln_request) : Type := (* lterm, lterm, lterm, unit, bool, bool *) ...
+Fixpoint ln_run (fuel : nat) (q : ln_request) (st : ln_state) : option (ln_answer q) * ln_state :=
+  match fuel with 0 => (None, st) | S fuel => ln_step (ln_run fuel) q st end.
+```
+
+`ln_step` is not recursive: it receives the recursive call as an argument.
+Every nested call uses one unit of fuel, whatever the request, so totality is
+by structure on `fuel` and there is no ordering to justify between the four
+functions. The soundness proof is one induction on `fuel` of the conjunction of
+the per-request statements (the `ln_whnf_core_sound`, `ln_is_def_eq_sound`,
+`ln_infer_sound`, `ln_check_sound` above), with the induction hypothesis
+available for every nested request at once. This is the shape of
+`evaluator_sound` [read]. Structural helpers that do not reduce (`instantiate`,
+`abstract`, `close`, traversals of spines) are ordinary structural fixpoints
+and use no fuel.
+
+Fuel is a step count shared by the whole declaration in the prototype
+(2,000,000 nested requests). In Rocq a depth bound, as above, is simpler than a
+threaded step counter and is what the evaluator uses; a declaration that needs
+more depth than the bound gets no answer and goes to the reference.
+[measured in section 11: how often]
+
+### 10.3 Inference, rule by rule
+
+`Δ` is the local context (free variable to relevance, type, optional body).
+"Open" means: take a fresh name `x`, add it to `Δ`, instantiate the bound
+variable by `x`. "Close" means `abstract x`. Universe checks are the
+reference's parameters `valid_sort`, `valid_instance` and the three comparison
+functions of `universes`, unchanged (section 2.5).
+
+| term | fast rule | Lean counterpart [knowledge] | obligation and what is reused |
+|---|---|---|---|
+| free variable | type stored in `Δ` | `infer_fvar`: type in the local context | `ctx_rel` gives the `tRel` typing; needs `close_weaken` (the stored type was closed in a shorter context, the reference lifts instead [read]) |
+| `tSort s` | `valid_sort s`, answer `Sort (super s)` | `infer_sort`, level well-formedness when checking | the reference's rule, same parameter `valid_sort` with `sorts : valid_sort s = true <-> wf_sort Σ s` [read] |
+| `tProd na A B` | sort `sA` of `A`; `relevance_of_sort sA = na.relevance`; open; sort `sB` of the body; answer `Sort (sort_of_product sA sB)` | `infer_pi`: sorts of domain and codomain, `imax` | PCUIC `tProd` stores `sA`, `sB`: supplied by the two sort results; `close_open_fresh` for the binder |
+| `tLambda na A t` | same relevance check; open; infer the body type `T`; answer `Prod na A (abstract x T)` | `infer_lambda`: opens all nested binders at once, then abstracts with `mk_pi` | witness `tLambda na sA sB A' t0`: `sB` exists because the body type of a typed term has a sort (validity, already used by the reference [read]); `close_abstract` |
+| `tLetIn na b B t` | sort of `B`, relevance check, `ln_check b B`, open with body `b`, infer `T`, answer `instantiate [b] (abstract x T)` | `infer_let`: same, the result is instantiated (no `let` kept in the type) | same as the reference's `direct_let`, which substitutes `[b]` [read] |
+| `tApp f args` | infer the head; walk the spine keeping the product uninstantiated; instantiate with all pending arguments only when the pending type is not a syntactic product, then `ln_whnf`; each argument is CHECKED against its domain | `infer_app`: same lazy instantiation; in inference-only mode Lean skips the argument checks | the spine lemma: `close (instantiate (rev args) B)` is the iterated one-argument `subst` of the reference's `direct_apply` [read]. PCUIC `tApp na sA sB A B u v` stores the product: taken from the head's type at each step. Not Lean's inference-only mode: a skipped argument check would be unsound to accept on |
+| `tConst c u` | lookup, `valid_instance`, `subst_instance u (cst_type)` | `infer_constant`: number of levels and their well-formedness | the reference's `direct_constant` [read]; closed term, `close_of_ast` |
+| `tInd`, `tConstruct` (heads) | the reference's `direct_global_head` on the node: validated instance and the type as an abstraction over the declared telescope | `infer_constant` on the inductive type or constructor constant (Lean has no fully applied nodes) | PCUIC inductive and constructor nodes are fully applied; the view has already eta-expanded unsaturated heads (`direct_cast_view`), so the spine rule only meets saturated ones. Reused as is: `direct_global_head` and its lemma, called at the border on a closed node |
+| `tCase ci p c brs` | 10.3.1 | none: Lean has recursors as constants with computation rules; `casesOn` is defined from `rec` | the reference's `direct_case` premises |
+| `tProj p c` | infer `c`, `ln_whnf` its type to `Ind ind u` applied to `proj_npars` parameters, `direct_projection_decl`, answer the declared projection type instantiated by `c :: rev params` at `u` | `infer_proj`: whnf the structure type, walk the constructor type instantiating earlier fields by projections of the structure; a field of a `Prop` structure must be a proof | the reference's `direct_projection` and `template_projection_type` [read], with instantiate in place of `subst` |
+| `tFix mfix i`, `tCoFix` | 10.3.2 | none: Lean has no fixpoint node; structural recursion is compiled to recursors | the reference's `direct_recursive` premises with `guard` as a parameter |
+| `tNat ind n` | `template_nat_literal_type declarations ind` | `infer_lit`: `Nat` | reused as is [read] |
+| other literals | the reference's retroknowledge rules, or no answer in a first version | `infer_lit`: `String` | reused as is |
+| `tCast` | removed by the view before the fast checker runs | none in the kernel | nothing |
+| `tVar`, `tEvar` | no answer | rejected | nothing |
+
+Quotient primitives have no typing rule of their own: `Quot`, `Quot.mk`,
+`Quot.lift`, `Quot.ind` are constants (with `cst_quot` set), typed by the
+constant rule, and their declarations stay with the reference
+(`direct_quot_declaration`). Only their reduction is specific (2.2, and 10.5 for
+the relevance premise). Lean does the same: `quot` is a declaration kind and
+the two computation rules live in `whnf_core`.
+
+#### 10.3.1 `tCase`
+
+The reference's rule (`direct_case`, `TemplateDirectCheckEliminations.v`) has
+these premises [read]: the predicate carries its inversion (`pinvert`);
+`valid_instance` on `puinst`; the number of parameters; the relevances of the
+predicate context; the parameters and indices checked as a spine against the
+inductive's telescope (`template_inductive_telescope`); the motive is a type
+under `template_predicate_context`, with sort `s`; `direct_case_shape`
+(allowed elimination into `s` by `ind_kelim`, relevance of `s` equal to
+`ci_relevance`, not coinductive, not an eta record); the scrutinee checked
+against the inductive applied to parameters and inversion; each branch checked
+against `template_branch_application` under its fields; the answer is
+`template_motive_application`.
+
+Fast version: the contexts involved (predicate context, each branch's fields)
+are telescopes computed by the reference's helper functions from the
+declaration and the node's parameters. They are computed at the border, on the
+closed image of the node's parameters, and then opened with one fresh variable
+per entry; the motive, the branch bodies and the expected branch types are
+instantiated by these variables once. All the checks inside are `ln_check` and
+`ln_sort_of`. The helper functions and `direct_case_shape` are reused
+unchanged. The cost of the border calls is linear in the size of the node's
+parameters and of the declared telescopes, and is paid once per `tCase` node
+(with the inference cache, once per distinct node).
+
+Obligation: the reference's lemma for `direct_case`, re-proved with the fast
+procedures as premises. The proof of that lemma is the largest single piece of
+the reference's inference (`TemplateDirectCheckEliminations.v` is 1,752 lines
+[read]); its statement is over arbitrary premise contracts for some parts and
+tied to the reference's own procedures for others, and how much can be shared
+by generalising it was not measured.
+
+#### 10.3.2 `tFix` and `tCoFix`
+
+Reference (`direct_recursive`) [read]: each declared type is a type whose sort
+has the relevance of its binder name; each body is checked against its lifted
+type under `template_fix_context`; then `guard is_cofix Γ mfix`; the answer is
+the type of the selected definition.
+
+Fast version: one fresh variable per definition, typed by the definition's
+type; bodies instantiated by these variables and checked. The guard is the
+parameter `guard : bool -> context -> mfixpoint term -> bool`, called on
+`close_ctx Δ` and the closed fixpoint: the closing translation is the border
+through which the guard checker is reused without being reimplemented. Its
+specification `guard_valid : direct_recursive_guard_spec guard` is the
+reference's hypothesis, unchanged. Cost: closing the context and the fixpoint
+once per `tFix` node.
+
+In the Lean exports these two rules are rare for ordinary declarations: `tCase`
+and `tFix` appear in the definitions of recursors and of the structural
+auxiliary constants, and proofs refer to those by name. [measured in section
+11: the share of constants whose check meets a `tCase` or `tFix` node]
+
+### 10.4 Checking and cumulativity
+
+`ln_check fuel Δ t E` is `ln_infer` followed by `ln_leq B E`, plus the two
+bidirectional rules of the reference (`direct_check_lambda`, `direct_check_let`
+[read]): a lambda checked against a syntactic product whose domain is equal to
+the lambda's opens once and checks the body against the codomain, which avoids
+abstracting the inferred body type and comparing two products. Lean's kernel
+has no bidirectional mode; it infers and compares. The prototype does not
+implement the bidirectional rules.
+
+`ln_leq B A`, mirroring `template_cumul_policy_step` [read]: `ln_is_def_eq`
+first; else `ln_whnf` both; two sorts: `template_sort_leq`; two products: equal
+relevances, `ln_is_def_eq` on the domains, `ln_leq` on the codomains under one
+fresh variable typed by the right domain; otherwise no.
+
+```coq
+Lemma ln_leq_sound fuel st Δ B A st' :
+  ln_leq fuel Δ B A st = (Some true, st') ->
+  forall Γ B0 A0 sB sA, ctx_rel Δ Γ -> trans B0 = close Δ B -> trans A0 = close Δ A ->
+  Σ ⨾ Γ ⊢ B0 : tSort sB -> Σ ⨾ Γ ⊢ A0 : tSort sA -> ∥ PCUICArityRaise.Raise Σ Γ B0 A0 ∥.
+```
+
+This is the second component of the reference's `cumul_sound`
+(`TemplateConversionCumulSound.v:120`). The three cases map to the three
+constructors of `Raise`; the conversions inside become chains
+(`PCUICConversionChain.Chain`) as in the reference's proof. Then `raise_lift`.
+
+Lean's kernel compares the inferred and expected types by definitional
+equality only, since Lean has no cumulativity. The sort and product cases of
+`ln_leq` exist for this calculus's universe lifts. On Lean exports they should
+fire rarely; they are needed where the translation to this calculus introduced
+a lift (a type at universe `u` used at `max u v`).
+
+### 10.5 Rules of conversion and reduction that need types
+
+Three rules of the reference's conversion and one of its reduction call
+inference. The first pass's prototype had none of them; they are where the
+fast checker and the reference differ most in cost, because the reference's
+inference there is the slow one-argument-at-a-time inference.
+
+| rule | reference [read] | Lean [knowledge] | fast version |
+|---|---|---|---|
+| proof irrelevance | `is_proof`: reads relevance annotations (`template_relevance`), no inference | `is_def_eq_proof_irrel`: infers the type of `t`, then the type of that type, compares with `Prop`, then compares the two types | annotation-based as the reference, on free variables: the relevance stored in `Δ`. No inference. Soundness: the reference's lemma on closed images |
+| function eta | `head_default`: infer one side, whnf its type; if a product, compare both sides applied to a fresh variable | `try_eta_expansion`: a lambda against a non lambda whose inferred type whnf is a product | lambda against a non lambda: untyped as the reference's first eta case; neither side a lambda and both stuck: `ln_infer`, `ln_whnf`, if a product apply both to a fresh variable |
+| structure eta, unit | `record_projections_of` after the same inference: an eta record type (zero fields included) compares the projections of both sides | `try_eta_struct` (a constructor application against anything of the same structure type) and `is_def_eq_unit_like` (a structure with no fields: equal when the types are) | after `ln_infer` and `ln_whnf` of the type: an eta record compares projection by projection; with zero projections the answer is yes (record eta must cover zero projections, as decided for the reference) |
+| singleton elimination in `whnf_core` | a case on an Irrelevant inductive with one constructor, `IntoAny`: builds the constructor's field types from the inversion and asks a COMPARE request on types under the fields, with `template_constructor_fields_are_proofs` | K-like reduction `to_cnstr_when_K`: infers the major's type, builds the nullary constructor application, checks the types are definitionally equal | same premises as the reference; the compare request is `req_eq` under the opened fields |
+| quotient `lift` | relevance of the matched argument from the declared type; Irrelevant blocks | `quot_reduce_rec`: whnf the `Quot.mk` argument | as the reference |
+
+Each typed rule's soundness is the reference's lemma for that rule
+(`UntypedRecordSoundness.v`, `UntypedNeutralSoundness.v` and the singleton part
+of the whnf soundness), re-proved over the fast procedures. Evidence that they
+matter [measured, section 11]: the declarations on which the prototype says
+"reject" while the reference accepts are of this kind (`PUnit.rec`,
+`eq_of_heq`, equation lemmas of matchers over one-constructor types, lemmas
+about `Multiset`, which is a quotient).
+
+### 10.6 The inference cache
+
+Key: the term (with its free variables). Value: its type. In Lean the cache is
+keyed on the expression pointer, with a separate table for inference-only mode.
+
+Validity argument [reasoned]: the type of a term depends on the environment,
+on the universe parameters of the declaration, and on the types of the free
+variables that occur in it. A free variable's name is generated once by the
+monotone counter and its declaration never changes, so two occurrences of the
+same term, anywhere in the same declaration, have the same answer. This is the
+whole reason for the locally nameless representation: the reference cannot
+cache inference across contexts because `tRel 3` means different things in
+different contexts, and it measured 176 inferences per distinct node on
+`balance` [measured, first pass]. The cache is cleared between declarations
+(the universe parameters and `valid_instance` change), which the prototype
+does.
+
+For the proof this is the same question as section 5.1: an entry was produced
+under some context `Δ1` and is used under `Δ2`. With monotone names and
+entries that mention only names declared in both, `ln_infer_sound`'s statement
+quantifies over every context containing the term's free variables with their
+declarations, so an entry is usable wherever its key is well scoped. The
+invariant on the table is then "every entry `(t, A)` satisfies: for every
+well-formed `Δ` declaring the free variables of `t` as they were declared when
+the entry was made, `direct_inference_spec` holds". The delicate case is a name
+that left scope: after `abstract x`, no later term mentions `x`, and stale
+entries about `x` are unreachable, not false. This needs the freshness
+invariant `fresh_above` of 1.5 and nothing else.
+
+### 10.7 The two owed items of section 4
+
+**How the environment fold reaches the constant check.** [read] The fold is
+`direct_global_declarations` in `TemplateDirectEnvCheck.v`. Its section already
+takes the inductive check as a parameter (`check_ind : direct_inductive_worker`,
+line 214), but the constant check is written in place at line 236:
+
+```coq
+direct_bind (direct_arithmetic_constant_check decls
+               (template_prepared_universes prepared retro (template_summary_of decls))
+               (direct_sortb sprop levels) valid_instance (guard Σ) retro kn c)
+  (fun _ => p_ret (Some (Ast.Env.ConstantDecl (direct_constant_view decls valid_instance c))))
+```
+
+Two consequences. First, the fold DISCARDS the constant check's output and
+recomputes the view, so only the accept or decline of the constant check
+matters and the first conjunct of the fast theorem is not needed there.
+Second, the plug is a second parameter next to `check_ind`: a
+`direct_constant_worker` with a correctness property (the conclusion of
+`direct_arithmetic_constant_check_correct`, used at line 397) and a
+completeness property (the conclusion of
+`direct_arithmetic_constant_check_complete`, used in
+`TemplateDirectEnvCheckCompleteness.v:88`), mirroring `direct_inductive_worker`
+and `direct_inductive_complete`. The existing roots instantiate it with the
+reference's check and keep their statements; the fast roots instantiate it with
+the combined check. This is a change to two production files' section headers
+and two proof steps; it was read, not attempted.
+
+**The view lemma.** Section 4.2 said that deriving "the reference accepts
+`raw`" from "the combined checker accepts `raw`" needs a lemma relating the
+check on `raw` and on its view. Reading the completeness statements settles
+what can be said without it [read]:
+`direct_arithmetic_constant_check_complete` concludes, for a typed `d`,
+`direct_constant_view (trans_constant_body d) = trans_constant_body d` and that
+the reference accepts `trans_constant_body d`; and the root
+`check_template_kernel_environment_complete` is about an input
+`raw = trans_global_env Σ`. So the reference's own completeness is stated on
+erasures of well-formed environments, never on arbitrary raw input. The
+statement that follows from the existing lemmas alone is:
+
+```coq
+Theorem fast_accept_reference_accept sprop raw certificate checked ... :
+  check_template_kernel_environment_fast sprop raw certificate = Some checked ->
+  check_template_kernel_environment sprop checked certificate = Some checked.
+```
+
+(under the hypotheses of the reference's completeness root: ordinary
+positivity, retroknowledge, the assumptions record). In words: whatever the
+combined checker accepts, the reference accepts in its kernel view, which is
+the environment both return. This is exactly as strong as what the reference's
+soundness and completeness roots say about the reference itself on a raw input
+(it accepts `raw` with output `checked`, and it accepts `checked`). Equality of
+verdicts on the raw input itself, "combined accepts `raw` iff reference accepts
+`raw`", still needs the view lemma (the reference's check of `raw` and of
+`view raw` agree). It is plausible, since the reference's inference is
+specified against the view (`template_direct_infer_terms_view_correct`), but it
+was not proved and not tested. Two ways to avoid it: run the fast path only on
+inputs that are view-normal, decided by a boolean pass that implies
+`view raw = raw` without any decidable equality on terms; or accept the
+statement above as the meaning of "same verdicts". [reasoned]
+
+### 10.8 Assumptions, revised
+
+Section 3.5 said the fast soundness needs `hNorm`, `hInj`, `hHeads` through
+`reaches_step`. With checking included it also needs `hComparison`
+(`DeclarativeComparisonInjectivity`), because `raise_lift` takes it [read]. So
+the full fast typechecker's soundness has the same four hypotheses as the
+reference's term-level correctness, all carried by the certificate of the
+environment check, and no new one. It needs no completeness statement and no
+normalisation argument of its own.
+
+### 10.9 Sizes and milestones, revised
+
+The estimate of section 6 already counted inference. Split by part, with the
+typed rules of 10.5 and the fold parameter added:
+
+| part | lines of Rocq | files |
+|---|---|---|
+| `lterm`, `instantiate`, `abstract`, `close`, contexts, the open and close lemmas | 1,500 to 2,500 | 4 |
+| `ln_step` reduction rules and their soundness against `reaches` | 1,800 to 3,000 | 4 |
+| conversion: structural rules, lazy delta, untyped eta, and soundness | 2,000 to 3,300 | 4 |
+| conversion and reduction rules that need types (function eta, record and unit eta, singleton) | 700 to 1,300 | 2 |
+| inference without eliminations (sorts, binders, spines, constants, global heads, literals), `ln_check`, `ln_leq` to `Raise` | 1,500 to 2,500 | 3 |
+| `tCase`, `tProj`, `tFix`, `tCoFix` with border calls to the reference's helpers and the guard | 1,500 to 2,700 | 3 |
+| constant check, combined check, worker parameter in the fold, fast roots | 500 to 900 | 3 |
+| total without verified caches | 9,500 to 16,200 | 23 |
+| verified caches as threaded state, interning | 2,000 to 3,500 | 3 |
+
+These are estimates by analogy with the sizes of the corresponding reference
+files (conversion soundness 3,315 lines, inference 3,951 lines, the oracle
+evaluator 1,694 lines [read]); none of it was written.
+
+Milestones, each testable on real declarations through extraction:
+
+- M0 proof spike: `lterm`, `instantiate`, `close`, the beta rule and
+  `close_instantiate` against `reaches`. Decides whether the closing
+  translation is workable. No measurement.
+- M1 fast conversion in front of the reference's top-level conversion (first
+  pass measurements, section 7).
+- M2 inference without eliminations plus `ln_check`, cache-free, plugged at the
+  constant check with fallback. Section 11 measures what this already decides
+  on CSLib, since the prototype is this milestone plus caches.
+- M3 typed conversion rules of 10.5.
+- M4 `tProj` (already in the prototype), `tCase`, `tFix`; the fast roots.
+- M5 caches as verified state.
+
+The order of M3 and M4 should follow the fallback counts of section 11.
+
+## 11. The full prototype on CSLib (second pass, 2026-11-26)
+
+Everything in this section is [measured] unless marked otherwise. The
+prototype is unverified OCaml in the scratch directory
+`/tmp/claude-1004/r160` (sources `src/r160ln.ml`, `src/tc_tail.ml`, generator
+`src/mk_tc.py`, patch `bin/patch.py`), linked into the extracted pipeline of
+tip `80dee35da`. Nothing of it is in the repository.
+
+### 11.1 What the prototype is
+
+It wraps the constant check of the environment fold
+(`TemplateNatStagedContext.direct_arithmetic_constant_check`, the call that
+section 10.7 proposes to make a parameter). For a constant that is not a
+quotient primitive it runs the fast checker on the cast views of the type and
+of the body: sort of the type, declared relevance, check of the body against
+the type. On "yes" the declaration is accepted with the reference's view and
+the reference is not run. On anything else (no rule, fuel, a negative answer,
+an exception) the reference's check runs and decides.
+
+Implemented in the fast checker: hash-consed locally nameless terms with a
+cached loose bound variable range and a cached maximal free variable; typed
+free variables, fresh per binder; instantiation of all arguments at once;
+`whnf_core`, `whnf` with delta, lazy delta by the stored heights, proof
+irrelevance by annotations, function eta, structure eta on constructor
+applications, iota for `tCase`, `tFix` unfolding, projections, quotient lift,
+Nat literals with the ten binary operations; inference for sorts, products,
+lambdas, lets, applications, constants, inductive and constructor heads,
+projections and Nat literals; checking as inference followed by the
+cumulativity test of section 10.4; whnf, conversion (successes and failures)
+and inference caches keyed on node identity, cleared at every declaration.
+
+Nat operations are no longer recognised by name. A constant is treated as an
+operation only when the reference's registration check
+(`TemplateNatOracleRegistry.oracle_registration`, run on the current
+environment) says so, and the arithmetic function applied is the one that check
+returns. The wrong acceptance of `native_add_wrong_body` reported in section
+7.3 is gone: the manifest of 105 entries gives 105 of 105 expected verdicts in
+the combined mode and in the cross-check mode, with no fast-yes on a
+declaration the reference refuses.
+
+What the prototype fakes or skips:
+
+- **No inference for `tCase`, for `tFix` with free variables, for `tCoFix`
+  and for primitive literals other than Nat.** These answer "no rule" and the
+  declaration goes to the reference. A closed `tFix` rule exists in a later
+  binary (it calls the reference's guard), but its bodies then reach `tCase`,
+  so it changes little and the CSLib runs do not use it.
+- **No rule that needs a type inside conversion**: no unit eta, no eta on a
+  neutral of record type, no singleton elimination, no `Quot.ind`. Function
+  eta is syntactic (lambda against anything).
+- **No bidirectional checking** of lambdas and lets.
+- **Borrowed from the extracted reference**: the cast view, the types of
+  inductive and constructor heads (`direct_global_head`), projection
+  declarations, `valid_sort`, `valid_instance`, the sort and instance
+  comparisons, the Nat registration.
+- **Quotient declarations and every inductive declaration** go to the
+  reference.
+- Caches and hash-consing are plain OCaml tables. Fuel is a step counter
+  (2,000,000 steps per declaration).
+- The environment tables of the prototype are rebuilt incrementally with a
+  linear scan; that cost is reported separately below as "environment load"
+  and is an artifact of the harness, not of the design.
+
+### 11.2 The runs
+
+Input: the first 900 MB (35% of the bytes) of the full CSLib export
+`/dev/shm/cslib-downstream/exports/Cslib-adace974e353.ndjson`, cut at a line
+boundary and piped to `checker.exe --incremental --lean /dev/stdin`. The
+prefix is used because the checker copies its input to `/tmp` (2.56 GB for the
+full export) and the root file system had about 1 GB free during this pass.
+Per-declaration limit 600 s, 8 GB per process. Two detached runs:
+
+- **combined** (`comb`): fast first, reference only as the fallback. This is
+  the proposed checker.
+- **cross-check** (`xcheck`): fast, then the reference on every constant,
+  whatever the fast answer. When the fast answer is yes the reference is given
+  120 s; beyond that the pair is recorded as not cross-checked.
+
+Files (they keep growing while the runs go on):
+`/dev/shm/r160-out/B1.comb.progress` and `B1.xcheck.progress` (one JSON event
+per declaration), `/dev/shm/r160-out/cs_comb.tsv` and `cs_xcheck.tsv` (one line
+per constant: sequence number, name, fast result, fast seconds, steps,
+reference result, reference seconds, environment load seconds, translation
+seconds), `B1.*.stderr` (disagreements would be printed there),
+`B1.*.result.json` at the end. Analysis script:
+`/tmp/claude-1004/r160/bin/an.py LABEL`.
+
+### 11.3 Results at the time of writing
+
+Combined run, at checked prefix 73,520 (4,652 s of wall time), 72,295 constants
+seen by the constant check:
+
+| outcome of the fast path | constants | fast seconds | reference seconds |
+|---|---|---|---|
+| yes, reference not run | 71,536 (98.95%) | 499 | 0 |
+| no rule: `tFix` | 572 | 15 | 361 |
+| no rule: `tCase` | 114 | 20 | 0.4 |
+| negative answer, reference accepts | 65 | 0.2 | 24 |
+| fuel exhausted, reference accepts | 8 | 92 | 589 |
+
+Of the 499 fast seconds, 340 are the environment load artifact and 26 the
+translation from de Bruijn terms. The slowest declaration decided by the fast
+path alone takes 0.57 s.
+
+The run has passed prefix 73,297, where the replay of an earlier tip
+(`320c83982`, scratch r152) stopped on the 600 s limit after 16,114 s. That
+comparison mixes two things, the fast path and the reference's own progress
+between the two tips: the declaration that stopped the earlier replay,
+`ByteArray.utf8DecodeChar?.assemble₂._proof_2`, takes 2.5 s in the reference
+of the present tip. The comparison on one build is the cross-check run.
+
+Cross-check run, at checked prefix 61,742, 60,898 constants, same build for
+both sides:
+
+| fast / reference | constants | fast seconds | reference seconds |
+|---|---|---|---|
+| yes / yes | 60,345 | 297 | 2,287 |
+| yes / reference over 120 s | 4 | 0.9 | 480 (capped) |
+| no rule `tFix` / yes | 416 | 3.7 | 133 |
+| no rule `tCase` / yes | 77 | 3.6 | 0.2 |
+| negative / yes | 56 | 0.1 | 7.9 |
+| yes / no | 0 | | |
+
+- **No disagreement.** On 60,345 constants the fast yes is confirmed by the
+  reference. The 4 pairs not cross-checked are `mul_helper` (two universe
+  variants, 0.34 s and 0.32 s fast) and `CommRing.orzechProperty` (two
+  variants, 0.08 s and 0.11 s fast); an earlier replay of the reference
+  accepted all four in 150 to 390 s.
+- Of the 297 fast seconds, 202 are the environment load artifact. Without it
+  the fast path spends about 95 s where the reference spends 2,287 s.
+- The reference has 66 constants over 5 s in this prefix, 1,406 s in total; the
+  fast path spends 4.2 s on the same 66. Examples: `natAbs_coeff_le._proof_1_3`
+  36.6 s against 0.20 s, `kroneckerTMulLinearEquiv._proof_2` 36.1 s against
+  0.07 s, `OfSemiring.left_distrib` 33.6 s against 0.07 s.
+- The fast path is the slower side on 7,454 of the 60,345 agreeing constants,
+  by more than 0.05 s on 1,108 of them. Not diagnosed one by one; the
+  environment load is the suspected cause since it dominates the fast time.
+
+### 11.4 Why the fallback is taken
+
+- **`tFix` (572 in the combined run, 361 s of reference time).** 180 of the
+  first 354 are string literal constants (`LeanDirectStringLiterals.*`), whose
+  bodies the exporter produces with a fixpoint; two long literals cost 11.6 s
+  and 11.4 s each in the reference. The four `balance!_eq_balanceₘ` variants
+  cost 22 s each. Recursors (`LeanDirect.Rec.*`) are numerous and cheap.
+  Consequence for the plan: milestone M3 (eliminations) is needed for these,
+  and the string literal constants deserve their own look in the reference.
+- **`tCase` (114).** Cheap in the reference here. The count is low because most
+  case nodes sit under a fixpoint and are counted there.
+- **Negative answer where the reference accepts (65).** By name: 27 around
+  `Multiset` and other quotients, 10 `_proof_` lemmas such as
+  `Equiv.prodPUnit._proof_1` and `Equiv.piUnique._proof_1`, 7 match equation
+  lemmas, 4 recursors (`PUnit.rec`, `UsesSetNotationForOrder.rec`), 17 others
+  (`eq_of_heq`, ...). [reasoned, from the names, not diagnosed one by one]
+  These are the rules of section 10.5 the prototype lacks: unit eta, singleton
+  elimination, `Quot.ind`. They cost 24 s of reference time in total, so
+  leaving them to the fallback in a first verified version is affordable.
+- **Fuel (8).** All in `ByteArray.utf8DecodeChar?.assemble₁` to `assemble₄`
+  proofs. The fast path burns its 2,000,000 steps in 10 to 12 s each, then the
+  reference accepts in 0.7 to 16.6 s for seven of them and in 550 s for
+  `assemble₄._proof_4`. Not diagnosed. Two readings are possible: a rule the
+  prototype lacks sends it into a long unfolding, or its lazy delta order is
+  worse than the reference's on these terms. This is the one place where the
+  fast path costs time (92 s) and gains nothing, and the one declaration of the
+  prefix that stays near the limit.
+
+### 11.5 Where the time goes now
+
+In the combined run the constant check (fast path plus fallback) accounts for
+about 1,600 s of the 4,652 s, of which 340 s are the environment load artifact
+and 589 s the eight fuel cases. The remaining 3,000 s are outside the constant
+check: parsing, the fold, freshness, and the reference's inductive checker.
+Inductive declarations are now the slowest ordinary declarations: `RCLike` 40 s
+and 27 s, `NonUnitalContinuousFunctionalCalculus` 32 s, `Std.DHashMap.Raw.WF`
+22 s per variant, `DTreeMap.Internal.Impl.WF` 13 s. A fast term-level checker
+does not touch them in the proposed scope; if they matter, the inductive
+worker's term-level calls are the next place to plug the same checker.
+
+### 11.6 What these measurements do not show
+
+- The runs cover a prefix of the export (about 73,500 of roughly 409,500
+  declarations at the time of writing), not CSLib. Later declarations are
+  heavier Mathlib material.
+- No rejection occurs in CSLib, so the cross-check only exercises "fast yes
+  implies reference yes" on accepted declarations. The only negative inputs are
+  the 19 rejecting entries of the manifest.
+- The prototype borrows the reference's helpers at the border (section 11.1);
+  a verified checker that reimplements them in locally nameless form may cost
+  more or less.
+- A cache-free variant of the full prototype was not measured (section 7.6
+  measured it for conversion only).
