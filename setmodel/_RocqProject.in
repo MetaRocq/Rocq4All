@@ -526,11 +526,14 @@ theories/NestedMvpBornFinalStepU.v
 theories/ModelNestedKKBornFinalU.v
 theories/NestedMvpBornBodyN2.v
 theories/NestedMvpFixLeq.v
+theories/NestedMvpFixLeq2.v
 theories/NestedMvpBodySortsN2.v
+theories/NestedMvpBodySortsU2.v
 theories/NestedMvpBornArityN2.v
 theories/NestedMvpBornValidN2.v
 theories/NestedMvpBornArityFinal.v
 theories/NestedMvpBornBodyFinal.v
+theories/NestedMvpBornBodyFinalU2.v
 theories/NestedMvpBornLeadGx.v
 theories/NestedMvpBornLevels.v
 theories/NestedMvpBornIxAll.v
