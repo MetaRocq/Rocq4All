@@ -177,7 +177,8 @@ Context (cuf : constructor_body -> list sort) (hwp : wf_local Σa md'.(ind_param
   (hcidx : forall c, In c b.(ind_ctors) ->
      ctx_inst (fun Γ t T => lift_typing typing Σa Γ (TermTyp t T)) (md'.(ind_params) ,,, (mvp_np_ctor gs c).(cstr_args))
        (mvp_np_ctor gs c).(cstr_indices) (List.rev (lift_context #|(mvp_np_ctor gs c).(cstr_args)| 0 b'.(ind_indices))))
-  (hpos : forall c, In c b.(ind_ctors) -> positive_constructor Σ kn md' i (cstr_type c))
+  (hpos : forall c cu, In c b.(ind_ctors) -> on_constructor (lift_typing typing) Σ kn md i b b.(ind_indices) c cu ->
+     positive_constructor Σ kn md' i (cstr_type c))
   (hprojs : b.(ind_projs) = [])
   (hsorts : check_ind_sorts Σ b.(ind_kelim) b'.(ind_ctors) (map cuf b.(ind_ctors)) md.(ind_finite) b.(ind_sort)).
 
@@ -189,7 +190,7 @@ Proof.
   intros hin h. induction h as [|c cu l cus oc _ IH]; cbn; constructor.
   - have hc : In c b.(ind_ctors) := hin c (or_introl eq_refl).
     exact (np_on_constructor i b hb c cu oc (cuf c) hwp (hcarg c hc) (hcidx c hc) hpi hs
-      X.(ind_relevance_compat) (hpos c hc)).
+      X.(ind_relevance_compat) (hpos c cu hc oc)).
   - apply IH. intros c' h'. exact (hin c' (or_intror h')).
 Qed.
 
@@ -218,7 +219,8 @@ Context (onI : on_inductive (lift_typing typing) Σ kn md) (hvar : md.(ind_varia
      ctx_inst (fun Γ t T => lift_typing typing Σa Γ (TermTyp t T)) (md'.(ind_params) ,,, (mvp_np_ctor gs c).(cstr_args))
        (mvp_np_ctor gs c).(cstr_indices)
        (List.rev (lift_context #|(mvp_np_ctor gs c).(cstr_args)| 0 (mvp_np_body gs b).(ind_indices))))
-  (hpos : forall i b c, nth_error md.(ind_bodies) i = Some b -> In c b.(ind_ctors) ->
+  (hpos : forall i b c cu, nth_error md.(ind_bodies) i = Some b -> In c b.(ind_ctors) ->
+     on_constructor (lift_typing typing) Σ kn md i b b.(ind_indices) c cu ->
      positive_constructor Σ kn md' i (cstr_type c))
   (hprojs : forall b, In b md.(ind_bodies) -> b.(ind_projs) = [])
   (hsorts : forall b, In b md.(ind_bodies) ->
@@ -235,7 +237,7 @@ Proof.
     injection hx as <-.
     have hin : In b md.(ind_bodies) := nth_error_In _ _ e.
     exact (np_on_ind_body i b e (Alli_nth_error _ _ _ _ _ _ onB e) cuf hwp (hpi i b e) (hs i b e)
-      (fun c => hcarg b c hin) (fun c => hcidx b c hin) (fun c => hpos i b c e) (hprojs b hin) (hsorts b hin)).
+      (fun c => hcarg b c hin) (fun c => hcidx b c hin) (fun c cu => hpos i b c cu e) (hprojs b hin) (hsorts b hin)).
   - rw /md' (mvp_np_md_params md hok). move: onP. rw /on_context -hsplit.
     intros h. exact (All_local_env_app_inv h).1.
   - rw /md' (mvp_np_md_params md hok) (mvp_np_md_npars md hok).
