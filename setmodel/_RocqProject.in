@@ -552,6 +552,7 @@ theories/ModelNestedTauSctorsNp.v
 theories/ModelNestedTauNewIndNp.v
 theories/NestedMvpIndexed3.v
 theories/NestedMvpBornCopiesIx.v
+theories/NestedMvpBornTwinsIx.v
 theories/NestedMvpBornBodyN2.v
 theories/NestedMvpFixLeq.v
 theories/NestedMvpFixLeq2.v
