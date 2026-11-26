@@ -104,6 +104,6 @@ Definition mvp_copy_pi_prop (Σ : global_declarations) (C : kername) (cmd : mutu
 Lemma mvp_copy_pi_prop_of_orderb Σ C cmd : mvp_copy_orderb Σ C cmd -> mvp_copy_pi_prop Σ C cmd.
 Proof. exact (mvp_copy_orderb_pi Σ C cmd). Qed.
 
-Lemma mvp_copy_pi_prop_of_order_gb {cf : checker_flags} {orc : mvp_orc} lsc ue Σ target C k cmd :
+Lemma mvp_copy_pi_prop_of_order_gb {cf : checker_flags} {orc : mvp_orc} {hxf : mvp_hxf} lsc ue Σ target C k cmd :
   mvp_order_gb lsc ue Σ target C k cmd -> mvp_copy_pi_prop Σ C cmd.
 Proof. exact (mvp_order_gb_pi lsc ue Σ target C k cmd). Qed.
