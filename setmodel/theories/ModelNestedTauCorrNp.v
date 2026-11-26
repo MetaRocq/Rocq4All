@@ -55,7 +55,7 @@ Fixpoint wfmi (P : kername -> bool) (t : term) : bool :=
   | tLambda _ _ _ A B t => wfmi P A && wfmi P B && wfmi P t
   | tLetIn _ _ b B t T => wfmi P b && wfmi P B && wfmi P t && wfmi P T
   | tApp _ _ _ A B u w => wfmi P A && wfmi P B && wfmi P u && wfmi P w
-  | tConst c _ => P c
+  | tConst _ _ => true
   | tInd ind _ args => forallb (wfmi P) args
   | tConstruct ind _ _ args => P ind.(inductive_mind) && forallb (wfmi P) args
   | tCase ci p c brs =>
@@ -65,17 +65,18 @@ Fixpoint wfmi (P : kername -> bool) (t : term) : bool :=
   | tFix mfix _ => forallb (fun d => wfmi P d.(dtype) && wfmi P d.(dbody)) mfix
   | tUp _ _ A => wfmi P A
   | tUpA T _ f => wfmi P T && wfmi P f
-  | _ => false
+  | _ => true
   end.
 
 Lemma interp_genv_ind_box g g' v t (P : kername -> bool) :
+  (forall c u v, g.(g_const) c u v ≡ g'.(g_const) c u v) ->
   (forall ind u v args, g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ->
   genv_agree P g g' ->
   Box (forall γ, wfmi P t -> interp g v γ t ≡ interp g' v γ t).
 Proof.
-  intros hi hg.
+  intros hc hi hg.
   induction t using term_forall_list_ind; constructor; intros γ ht;
-    destruct hg as [hc [_ [hk hb]]]; cbn in *;
+    destruct hg as [_ [_ [hk hb]]]; cbn in *;
     rtoProp; try reflexivity; try discriminate.
   - destruct IHt1 as [IHt1], IHt2 as [IHt2].
     destruct Sort.is_propositional.
@@ -121,10 +122,11 @@ Proof.
 Qed.
 
 Lemma interp_genv_ind g g' v t γ γ' (P : kername -> bool) :
+  (forall c u v, g.(g_const) c u v ≡ g'.(g_const) c u v) ->
   (forall ind u v args, g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ->
   genv_agree P g g' -> wfmi P t -> (forall n, γ n ≡ γ' n) -> interp g v γ t ≡ interp g' v γ' t.
 Proof.
-  intros hi hg ht he. destruct (interp_genv_ind_box g g' v t P hi hg) as [h].
+  intros hc hi hg ht he. destruct (interp_genv_ind_box g g' v t P hc hi hg) as [h].
   refine (trans (h γ ht) _). now apply interp_ext.
 Qed.
 
@@ -150,12 +152,13 @@ Section Transfer.
 Context {cf : checker_flags} (g : genv) (kt : kername) (mt : mutual_inductive_body) (selt : nat -> bool)
   (v : valuation) (ut : Instance.t) (caps : nat -> nat) (Bs : list ZFSet) (gs1 gs2 : genv) (us : Instance.t)
   (ks : kername) (P : kername -> bool)
+  (hC : forall c u v, gs1.(g_const) c u v ≡ gs2.(g_const) c u v)
   (hI : forall ind u v args, gs1.(g_ind) ind u v args ≡ gs2.(g_ind) ind u v args)
   (hA : genv_agree P gs1 gs2).
 Let ws := subst_instance_valuation us v.
 
 Lemma interp_gs12 t γ γ' : wfmi P t -> (forall n, γ n ≡ γ' n) -> interp gs1 ws γ t ≡ interp gs2 ws γ' t.
-Proof. intros ht he. exact (interp_genv_ind gs1 gs2 ws t γ γ' P hI hA ht he). Qed.
+Proof. intros ht he. exact (interp_genv_ind gs1 gs2 ws t γ γ' P hC hI hA ht he). Qed.
 
 Lemma map_interp_gs12 l γ γ' : forallb (wfmi P) l -> (forall n, γ n ≡ γ' n) ->
   map (interp gs1 ws γ) l ≡ map (interp gs2 ws γ') l.
@@ -202,8 +205,8 @@ Lemma sctors_corr_genv (md : mutual_inductive_body) (As : list ZFSet) (Cs Ct : l
   sctors_corr g kt mt selt v ut caps Bs gs1 md us As ks Cs Ct ->
   sctors_corr g kt mt selt v ut caps Bs gs2 md us As ks Cs Ct.
 Proof.
-  intros hp. revert Ct. induction Cs as [|c Cs IH]; intros [|t Ct] hC; cbn; intros h; try exact h.
-  destruct (Forall_inv hC) as [ha hi]. destruct h as [h1 h2]. split; [|exact (IH Ct (Forall_inv_tail hC) h2)].
+  intros hp. revert Ct. induction Cs as [|c Cs IH]; intros [|t Ct] hCs; cbn; intros h; try exact h.
+  destruct (Forall_inv hCs) as [ha hi]. destruct h as [h1 h2]. split; [|exact (IH Ct (Forall_inv_tail hCs) h2)].
   refine (sfields_corr_genv _ 0 _ _ _ _ _ _ ha hi _ h1).
   intros n. exact (tenv_assumptions_env gs1 ws gs2 ws (ptel md) (ptel md) junk junk As hp hp eq_refl (fun _ => ltac:(reflexivity)) n).
 Qed.
@@ -268,7 +271,7 @@ Proof.
   intros b' hb'. have hw := hw0 b' hb'. have hc := hu b' hb'.
   refine (sctors_corr_genv gt tg mt selt v ut caps As0 (nested_tau_step_at g0 gt kn tg mt caps #|md.(ind_bodies)|)
     (TauGenvNp.nested_tau_step_at_np g0 gt kn tg mt md caps) us kn (fun c => negb (kn == c))
-    (fun _ _ _ _ => ltac:(reflexivity)) (tau_step_np_agree g0 gt kn tg mt md caps) (mvp_np_md md) As0 _ _ hpa hw hc).
+    (fun _ _ _ => ltac:(reflexivity)) (fun _ _ _ _ => ltac:(reflexivity)) (tau_step_np_agree g0 gt kn tg mt md caps) (mvp_np_md md) As0 _ _ hpa hw hc).
 Qed.
 
 End TauCorrNp.

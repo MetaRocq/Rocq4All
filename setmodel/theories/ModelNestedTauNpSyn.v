@@ -3,7 +3,9 @@
     [np_env_model_cons] with its syntactic premises discharged from the shape
     of the np-compiled original bodies (captured context, constructor shapes,
     sorts, relevance, parameter and index transfers).  What remains open is
-    the model of the target, the constructor correspondence [corr] and the
+    the model of the target, the uniform constructor correspondence of
+    [mvp_np_md md] ([hu], [ModelNestedTauCorrNpU]), the decidable side
+    condition [hw0] and the
     generic block facts (the recursive-argument facts come from the field
     check [mvp_fields_okb], [ModelNestedTauRecArgNp]). *)
 From Stdlib Require Import ssreflect ssrbool Lia.
@@ -16,12 +18,12 @@ From MetaRocq.SetModel Require Import SetTheory SetLogic NestedFixedPoint ModelS
 From MetaRocq.SetModel Require Import ModelSound ModelGlobal ModelInductive ModelTelescope ModelFixOk ModelRealizedEnvironment.
 From MetaRocq.SetModel Require Import ModelNestedBlockRealization ModelNestedIndexedRealization ModelNestedNewInd.
 From MetaRocq.SetModel Require Import NestedMutualDeclarations NestedMvpNonUniform NestedMvpIContainer NestedMvpCompile NestedMvpTarget NestedMvpNpCapSyn ModelGenericBlockRealization.
-From MetaRocq.SetModel Require Import ModelNestedTau ModelNestedTauCopy ModelNestedTauGenv ModelNestedTauIdxNp NestedMvpNpCtorShape ModelNestedTauRecArgNp.
+From MetaRocq.SetModel Require Import ModelNestedTau ModelNestedTauCopy ModelNestedTauGenv ModelNestedTauCorrNpU NestedMvpNpCtorShape ModelNestedTauRecArgNp.
 
 Module ModelNestedTauNpSyn (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelNestedTauIdxNp.ModelNestedTauIdxNp Z C.
+Include ModelNestedTauCorrNpU.ModelNestedTauCorrNpU Z C.
 Import L. Import Tau. Import TauCopy. Import TauGenv. Import TauGenvNp. Import TauParNp. Import TauIdxNp.
-Import TauCapNp. Import TauCapNpC. Import TauNiBlockNp. Import TauSourceNp.
+Import TauCapNp. Import TauCapNpC. Import TauNiBlockNp. Import TauSourceNp. Import TauCorrNp. Import TauCorrNpU.
 Set Default Goal Selector "!".
 
 Module TauNpSyn.
@@ -30,6 +32,12 @@ Lemma forall_asm_none (T : context) : forallb is_assumption T -> Forall (fun d =
 Proof.
   intros h. apply Forall_forall. intros [na [b|] ty] hd; [|reflexivity].
   move: h => /forallb_forall /(_ _ hd). discriminate.
+Qed.
+
+Lemma reln_len_asm l p (Γ : context) : forallb is_assumption Γ -> #|reln l p Γ| = #|l| + #|Γ|.
+Proof.
+  induction Γ as [|[na [b|] ty] Γ IH] in l, p |- *; cbn; try discriminate; intros h; [lia|].
+  rewrite IH; cbn; [exact h|lia].
 Qed.
 
 Section NpSyn.
@@ -75,11 +83,15 @@ Context (modeled : realized_env_model Σt gt) (hg0 : genv_ok g0) (hgt : genv_ok 
   (bnone : forall j bj, nth_error md.(ind_bodies) j = Some bj -> Forall (fun d => d.(decl_body) = None) bj.(ind_indices))
   (bnoc : forall j bj, nth_error md.(ind_bodies) j = Some bj ->
     forall d, In d bj.(ind_indices) -> no_ind_occ kn d.(decl_type) /\ no_ind_occ tg d.(decl_type))
-  (corr : forall φ v, satisfies v (global_ext_constraints (Σt, φ)) ->
-    forall j bj, nth_error md.(ind_bodies) j = Some bj ->
-    forall As0 Gs, #|As0| = mt.(ind_npars) -> #|Gs| = #|gsrc| ->
-    pars_fit gt mt (wv v) As0 -> tsat gt (wv v) Cap (penv gt (wv v) mt As0) Gs ->
-    sctors_corr_np gt tg mt xpredT v [] caps As0 gn md [] #|gsrc| As0 Gs kn Cap bj.(ind_ctors) (btof j).(ind_ctors)).
+  (hok : mvp_np_okb md = true) (hgsrc : gsrc = mvp_np_gs md)
+  (hw0 : forall j b', nth_error (mvp_np_md md).(ind_bodies) j = Some b' ->
+     Forall (fun c => Forall (fun d => wfmi (fun c => negb (kn == c)) d.(decl_type)) (List.rev c.(cstr_args)) /\
+       forallb (wfmi (fun c => negb (kn == c))) c.(cstr_indices)) b'.(ind_ctors))
+  (hu : forall φ v, satisfies v (global_ext_constraints (Σt, φ)) ->
+     forall j b', nth_error (mvp_np_md md).(ind_bodies) j = Some b' ->
+     forall Bs, #|Bs| = #|(mvp_np_md md).(ind_params)| -> pars_fit gt mt (wv v) Bs ->
+     sctors_corr gt tg mt xpredT v [] caps Bs (nested_tau_step_at g0 gt kn tg mt caps #|md.(ind_bodies)|)
+       (mvp_np_md md) [] Bs kn b'.(ind_ctors) (btof j).(ind_ctors)).
 
 Lemma syn_pa' : Forall (fun d => d.(decl_body) = None) md'.(ind_params).
 Proof. have h := Forall_rev hpn. rewrite List.rev_involutive in h. exact h. Qed.
@@ -162,13 +174,39 @@ Proof.
            gt (wv v) (penv gt (wv v) mt Bs) k t ht gv rv hl).
 Qed.
 
+Lemma syn_hA0 : mt.(ind_npars) = #|(mvp_np_md md).(ind_params)|.
+Proof.
+  rewrite (np_md_params md hok) length_skipn.
+  have hk := np_k_gsrc md gsrc hok hgsrc. rewrite hk hparams length_app. lia.
+Qed.
+
+Lemma syn_idx_len j bj : nth_error md.(ind_bodies) j = Some bj ->
+  forall k t, nth_error (btof j).(ind_ctors) k = Some t -> #|gsrc| <= #|t.(cstr_indices)|.
+Proof.
+  intros hj k t ht. destruct (syn_hct j bj hj k t ht) as [c [-> hocc]].
+  have h := @mvp_np_capix hxf Σx kn tg mdr gsrc hgs tg u o params j (btof j).(ind_sort) hp c hocc.
+  have hl := f_equal (@List.length _) h. rewrite length_firstn /to_extended_list_k reln_len_asm in hl.
+  - rewrite forallb_rev. rewrite /mvp_np_cap /mvp_lead_fields forallb_map. apply forallb_forall. intros; reflexivity.
+  - rewrite /= List.length_rev mvp_np_cap_length in hl. rewrite -{1}hl. apply Nat.le_min_r.
+Qed.
+
+Lemma syn_hCt j bj : nth_error md.(ind_bodies) j = Some bj ->
+  Forall (fun t => firstn #|gsrc| (List.rev t.(cstr_args)) = Cap /\ #|gsrc| <= #|t.(cstr_indices)|) (btof j).(ind_ctors).
+Proof.
+  intros hj. apply Forall_forall. intros t ht. destruct (In_nth_error _ _ ht) as [k hk].
+  split; [exact (syn_cap_shape j bj hj k t hk)|exact (syn_idx_len j bj hj k t hk)].
+Qed.
+
+Definition syn_corr := np_corr_of_uniform univs retro rest kn tg md mt g0 gt caps gsrc btof Cap hok hgsrc syn_hA0
+  syn_cap_none syn_cap_length syn_Cap_fixed syn_hCt hw0 hu.
+
 Theorem np_env_model_cons_syn : realized_env_model Σc gn.
 Proof.
   refine (@np_env_model_cons cf univs retro rest kn tg md md' mt g0 gt caps #|gsrc| gsrc btof
     modeled hg0 hgt wfr modeled0 fkn sht declared_t nopi mono mt_mono cls clt nop hnov udecl
     hparams hpn hnpt eq_refl hnp hmtp hbt ci hsort syn_bt_sort syn_bt_inf syn_bt_ctors sshape hpa clo
     (np_hrecarg rest kn tg md fok) (np_hrec_lt rest kn tg md fok) syn_hrel Cap syn_cap_none syn_cap_length syn_Cap_fixed syn_cap_shape syn_bt_le syn_bt_shape
-    syn_capix_val _ _ corr _ _ _).
+    syn_capix_val _ _ syn_corr _ _ _).
   - intros φ v _ As0 hl h.
     exact (np_fit_tr kn tg md md' mt g0 gt caps tgof hptel syn_pa' pnoc (wv v) As0 hl h).
   - intros φ v _ As0 Gs _ _ h.
