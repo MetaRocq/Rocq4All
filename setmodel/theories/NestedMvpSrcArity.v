@@ -94,7 +94,7 @@ Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (onI : on_inductive (lift_typing typing) Σ kn md)
   (hblk : mvp_block_okb md)
   (hpa : forallb is_assumption md.(ind_params))
-  (hidx : mvp_indexed_capb Σ0.(declarations) kn target md).
+  (hidx : mvp_indexed_asmb orc hxf md).
 Context (hcps0 : md.(ind_bodies) = [] -> cps = []).
 Context (mt0 : mutual_inductive_body) (hmt0r : mvp_mt0_r mt mt0).
 Let mdS := mvp_src_block kn target md mt0.
@@ -128,7 +128,7 @@ Qed.
 
 Lemma mvp_src_rename : rename_mib_agree sw (arities_decl mdS) (arities_decl mt).
 Proof.
-  have hr := mvp_rename_arities Σ0 kn target md cps wfΣ0 fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx).
+  have hr := mvp_rename_arities Σ0 kn target md cps wfΣ0 fkn ftg onI hblk hpa hidx.
   split; try exact (rma_finite _ _ _ hr); try exact (rma_npars _ _ _ hr); try exact (rma_npars_rec _ _ _ hr);
     try exact (rma_params _ _ _ hr); try exact (rma_universes _ _ _ hr); try exact (rma_variance _ _ _ hr).
   intros i b. cbn [arities_decl ind_bodies mdS mvp_src_block]. rw nth_error_map.

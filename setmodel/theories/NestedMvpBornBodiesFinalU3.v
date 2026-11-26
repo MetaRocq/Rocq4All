@@ -84,7 +84,7 @@ Proof.
     destruct (Sort.is_propositional _); [discriminate|reflexivity]. }
   have ob := mvp_source_body Σ0 kn md onI i bo hb.
   have har : nested_arity_check Σ target mt o (mvp_params md) i (mvp_original_body D kn target md bo)
-    := mvp_original_arity_check (ft := ft) (mvp_pst := pst) (gcc := gcc) Σ0 kn target md wfp acc fkn onI hpa hidx i bo hb.
+    := mvp_original_arity_check (ft := ft) (mvp_pst := pst) (gcc := gcc) Σ0 kn target md wfp acc fkn onI hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) i bo hb.
   apply (nested_mvp_body_check_of Σ kn target univs (mvp_params md) _ _ i _ hr).
   - exact (fst har).
   - exact (All_nth_error _ _ _ _ _ (mvp_born_final_originals_valid sb D kn target md Lf hok) hor).

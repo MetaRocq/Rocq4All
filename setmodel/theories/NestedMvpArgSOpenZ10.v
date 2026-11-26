@@ -232,7 +232,7 @@ Lemma copy_arg_tgt_n10_g (wfΣt : wf Σt.1) a p : copy_ptype_ok Σ0 kn target md
 Proof.
   intros hp. rw /mvp_arg_capb_n10.
   destruct (mvp_arg_capb_n6 ue D kn target md mt0 kc ui a p) eqn:h => /= h'.
-  - exact (copy_arg_tgt_n6_g Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue k' cmd'
+  - exact (copy_arg_tgt_n6_g Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue k' cmd'
       kc mt0 hmt0 copy_n10_twin_args6 wfΣt a p hp h).
   - exact (copy_arg_tgt_sopenz10 wfΣt a p h').
 Qed.

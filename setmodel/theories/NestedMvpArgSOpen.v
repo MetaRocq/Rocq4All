@@ -259,7 +259,7 @@ Proof.
   intros hp. rw /mvp_arg_capb_n5.
   destruct (mvp_arg_capb_n4 ue D target md mt0 kc ui a p) eqn:h => /= h'.
   - have hargs4 : mvp_args_capb_n4 ue D target md mt0 kc k' cmd' = true := copy_n5_twin_args4.
-    exact (copy_arg_tgt_n4_g Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue k' cmd'
+    exact (copy_arg_tgt_n4_g Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue k' cmd'
       kc mt0 hmt0 hargs4 wfΣt a p hp h).
   - exact (copy_arg_tgt_sopen wfΣt a p h').
 Qed.

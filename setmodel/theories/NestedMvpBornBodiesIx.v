@@ -15,11 +15,11 @@ From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclaratio
   NestedMvpBornN2Bridge NestedMvpBornOld NestedMvpBornTyping NestedMvpBornChecksN3 NestedMvpLateG NestedMvpBornCtor
   NestedMvpBornBodiesFinal NestedMvpFixLeq2 NestedMvpBornBodyFinalU2.
 From MetaRocq.SetModel Require Import NestedMvpCompileIx NestedMvpShareIx NestedMvpBornArIx NestedMvpBodyCheckAr NestedMvpBornCopiesG NestedMvpBornCopiesIx
-  NestedMvpIndexed3 NestedMvpBornCopiesGI3.
+  NestedMvpIndexed3 NestedMvpBornCopiesG.
 From Stdlib Require Import ssreflect ssrbool.
-From MetaRocq.SetModel Require Import NestedMvpOrigIxChecks NestedMvpOrigIxChecks2 NestedMvpCtorTypingIx NestedMvpBornOrigIx NestedMvpBornTwinsIx NestedMvpBodyCheckI3 NestedMvpBornValidN2 NestedMvpConvRup3 NestedMvpBornCopiesIx3.
+From MetaRocq.SetModel Require Import NestedMvpOrigIxChecks NestedMvpOrigIxChecks2 NestedMvpCtorTypingIx NestedMvpBornOrigIx NestedMvpBornTwinsIx NestedMvpBodyCheck NestedMvpBornValidN2 NestedMvpConvRup3 NestedMvpBornCopiesIx3.
 From MetaRocq.PCUIC Require Import PCUICInductiveRenaming.
-From MetaRocq.SetModel Require Import NestedMvpBornOrigCv NestedMvpBornOrigCvI4 NestedMvpCompileIx NestedMvpShareIx NestedMvpBornArIx NestedMvpBodyCheckAr NestedMvpBornCopiesG NestedMvpBornCopiesGI3 NestedMvpBornCopiesIx NestedMvpBornFinalStepIx.
+From MetaRocq.SetModel Require Import NestedMvpBornOrigCv NestedMvpBornOrigCvI4 NestedMvpCompileIx NestedMvpShareIx NestedMvpBornArIx NestedMvpBodyCheckAr NestedMvpBornCopiesG NestedMvpBornCopiesIx NestedMvpBornFinalStepIx.
 From Stdlib Require Import Lia.
 Set Default Goal Selector "!".
 Import PCUICEnvironment.
@@ -130,8 +130,8 @@ Context {wd : bool}
   (hokk : mvp_born_oldkeyb_ix D kn target md T).
 
 Let hcps0 := mvp_born_cps0b_spec md cps hc0.
-Let wfΣt : wf Σt.1 := NestedMvpBornCopiesGI3.mvp_born_g_target_arities_wf_pc (pst := pst) (gcc := gcc)
-  Σ0 kn target md sb Lf bo (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) wfp acc hud fkn ftg onI hpa hidx hue hok.
+Let wfΣt : wf Σt.1 := NestedMvpBornCopiesG.mvp_born_g_target_arities_wf_pc (pst := pst) (gcc := gcc)
+  Σ0 kn target md sb Lf bo (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) wfp acc hud fkn ftg onI hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hue hok.
 
 Lemma mvp_born_ix_hkx k cmd : In k keys -> mvp_container D k = Some cmd ->
   {ue : option LevelSet.t & mvp_ue_ok ue (global_ext_levels Σ) /\
@@ -181,7 +181,7 @@ Proof.
     destruct (Sort.is_propositional _); [discriminate|reflexivity]. }
   have ob := mvp_source_body Σ0 kn md onI i bv hb.
   have har : nested_arity_check Σ target mt o (mvp_params md) i (mvp_original_body D kn target md bv)
-    := NestedMvpBodyCheckI3.mvp_original_arity_check (ft := ft) (mvp_pst := pst) (gcc := gcc) Σ0 kn target md wfp acc fkn onI hpa hidx i bv hb.
+    := NestedMvpBodyCheck.mvp_original_arity_check (ft := ft) (mvp_pst := pst) (gcc := gcc) Σ0 kn target md wfp acc fkn onI hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) i bv hb.
   (* the block of the old originals, seen with the ix originals: same arities *)
   set mt2 := nested_declaration_block target univs (mvp_params md) (mvp_originals_sh_ix D kn target md ik keys tbl) cps.
   have har2 : arities_decl mt = arities_decl mt2.

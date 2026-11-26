@@ -133,7 +133,7 @@ Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (onI : on_inductive (lift_typing typing) Σ kn md)
   (hblk : mvp_block_okb md)
   (hpa : forallb is_assumption md.(ind_params))
-  (hidx : mvp_indexed_capb Σ0.(declarations) kn target md).
+  (hidx : mvp_indexed_asmb orc hxf md).
 Context (hcps0 : md.(ind_bodies) = [] -> cps = [])
   (hcpsa : forall i v, nth_error (mvp_copies Σ0.(declarations) kn target md) i = Some v ->
      ∑ v', (nth_error cps i = Some v') × (mvp_varity v' = mvp_varity v)).
@@ -166,7 +166,7 @@ Lemma copy_arg_tgt_mt_n4 (wfΣt : wf Σt.1) a p : copy_ptype_ok Σ0 kn target md
   mvp_arg_capb_mt ue D target md mt0 kc ui a p = true ->
   closedn 0 (p.(decl_type)@[ui]) × Σt ;;; md.(ind_params) ,,, Γc |- a : p.(decl_type)@[ui].
 Proof.
-  exact (copy_arg_tgt_g Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue k' cmd' kc mt0 hmt0
+  exact (copy_arg_tgt_g Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue k' cmd' kc mt0 hmt0
     copy_n4_twin_args wfΣt a p).
 Qed.
 
