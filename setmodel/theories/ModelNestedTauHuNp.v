@@ -65,7 +65,7 @@ Context (hok : mvp_np_okb md = true)
      sigT (fun ue : option LevelSet.t => mvp_ue_ok ue (global_levels univs) /\
        mvp_args_capb_mt ue rest tg md0 mt (mvp_key_caps rest kn tg md0 k) k cmd = true))
   (kx_ccl : mvp_caps_closedb rest kn tg md0 = true)
-  (kx_real : forall v k cmd b J Bs cs Is, In k (mvp_keys rest kn tg md0) -> mvp_container rest k = Some cmd ->
+  (kx_real : forall φ v, satisfies v (global_ext_constraints (Σt, φ)) -> forall k cmd b J Bs cs Is, In k (mvp_keys rest kn tg md0) -> mvp_container rest k = Some cmd ->
      mvp_icontainer cmd = true -> #|k.2| = ind_npars cmd ->
      nth_error (mvp_copy_indices rest kn tg md0 k cmd) b = Some J -> #|Bs| = #|md0.(ind_params)| -> pars_fit gt mt (wv v) Bs ->
      #|cs| = #|mvp_key_caps rest kn tg md0 k| ->
@@ -90,12 +90,12 @@ Theorem np_hu : forall φ v, satisfies v (global_ext_constraints (Σt, φ)) ->
      sctors_corr gt tg mt xpredT v [] caps Bs (nested_tau_step_at g0 gt kn tg mt caps #|md.(ind_bodies)|)
        md0 [] Bs kn b'.(ind_ctors) (btof j).(ind_ctors).
 Proof.
-  intros φ v _ j b' hb' Bs hl fit.
+  intros φ v hv j b' hb' Bs hl fit.
   destruct (np_md0_nth md j b' hok hb') as [bj [hj eb]].
   rewrite (hbtof j bj hj) -eb -(np_md_bodies_length md).
   exact (@tau_sctors_corr orc hxf cf univs retro rest kn tg md0 g0 gt hgt caps hup hpxs mt mt_params mt_npars mt_univ
     np_mt_orig mt_copy tgof modeled wfr modeled0 ftg sht mono φ v nopi orig_okb kx_cu kx_args kx_ccl
-    (kx_real v) deps fok0 bnd capsok idx hpa0 hnp0 j b' hb' Bs hl fit).
+    (kx_real φ v hv) deps fok0 bnd capsok idx hpa0 hnp0 j b' hb' Bs hl fit).
 Qed.
 
 End HuNp.

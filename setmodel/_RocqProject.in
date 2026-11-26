@@ -572,6 +572,7 @@ theories/ModelNestedTauCorrNpU.v
 theories/ModelNestedTauRecArgNp.v
 theories/ModelNestedTauNpSyn.v
 theories/ModelNestedTauHuNp.v
+theories/ModelNestedTauNpCompile.v
 theories/NestedMvpBornBodyN2.v
 theories/NestedMvpFixLeq.v
 theories/NestedMvpFixLeq2.v
