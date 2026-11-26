@@ -5,7 +5,7 @@ From MetaRocq.Common Require NatLit.
 From MetaRocq.Template Require Import Ast AstUtils.
 From MetaRocq.SafeChecker Require Import TemplateNatArithmeticEvaluator
  TemplateNatCharacterBooleanHeadProposal
- TemplateNatWorkerBackend TemplateConversion TemplateConversionTwoContexts TemplateConversionPartial.
+ TemplateNatWorkerBackend TemplateNatOracleProposal TemplateConversion TemplateConversionTwoContexts TemplateConversionPartial.
 From Partial Require Import Partial.
 Import ListNotations.
 Local Open Scope bs_scope.
@@ -142,3 +142,16 @@ Proof.
    (arithmetic_character_demand_selected q),
    (arithmetic_character_boolean_head_selected declarations q); reflexivity.
 Qed.
+
+(** Names only nominate evaluation. The typed oracle independently checks
+    the term and its numeral instance before accepting a comparison. *)
+Definition scheduling_specialized_numeral :=
+ Ast.tApp (scheduling_function "[""OfNat"",""ofNat""]@1")
+  [Ast.tInd scheduling_nat []; scheduling_literal 55296%N; scheduling_function "instance"].
+Example specialized_numeral_selects_the_existing_oracle :
+ oracle_trigger scheduling_small scheduling_specialized_numeral = true.
+Proof. reflexivity. Qed.
+Example unrelated_three_argument_function_does_not_nominate_a_numeral :
+ oracle_literal_shape (Ast.tApp (scheduling_function "other")
+  [Ast.tInd scheduling_nat []; scheduling_literal 55296%N; scheduling_function "instance"]) = false.
+Proof. reflexivity. Qed.
