@@ -238,6 +238,46 @@ Proof.
   rw mvp_np_to_extended_list_k_app_ctx length_app -app_assoc. f_equal. f_equal. lia.
 Qed.
 
+(** ** A3 helpers: the typing contexts of [mvp_np_md] are those of [md]
+
+    The leading captures [gs] are the innermost parameters, so a field
+    context or an index context of [mvp_np_md md] over the shifted
+    parameters is, as a context, the one of [md] over all its parameters;
+    the types [ind_type] / [cstr_type] are unchanged ([mvp_np_body_type],
+    [mvp_np_ctor_type]). *)
+
+Lemma mvp_np_ctx_shift md (Δ : context) :
+  mvp_np_params md ,,, (Δ ++ mvp_np_gs md) = md.(ind_params) ,,, Δ.
+Proof. rw /app_context -app_assoc. f_equal. apply (mvp_np_params_split md). Qed.
+
+Lemma mvp_np_ctor_ctx md c :
+  mvp_np_params md ,,, (mvp_np_ctor (mvp_np_gs md) c).(cstr_args) = md.(ind_params) ,,, c.(cstr_args).
+Proof. apply mvp_np_ctx_shift. Qed.
+
+Lemma mvp_np_body_ctx md b :
+  mvp_np_params md ,,, (mvp_np_body (mvp_np_gs md) b).(ind_indices) = md.(ind_params) ,,, b.(ind_indices).
+Proof. apply mvp_np_ctx_shift. Qed.
+
+Lemma mvp_np_md_params md : mvp_np_okb md = true -> (mvp_np_md md).(ind_params) = mvp_np_params md.
+Proof. intros h. by rw (mvp_np_md_raw_eq md h). Qed.
+
+Lemma mvp_np_gs_assumptions md :
+  mvp_np_okb md = true -> context_assumptions (mvp_np_gs md) = mvp_np_k md.
+Proof.
+  move=> h. have hl := mvp_np_gs_length md h. move: h => /andP [_ ha].
+  have hg : forallb is_assumption (mvp_np_gs md).
+  { move: ha. rw /mvp_np_gs. generalize (mvp_np_k md) (ind_params md) => n l.
+    elim: l n => [|d l IH] [|n] /=; try (intros; reflexivity).
+    move=> /andP [hd hl']. by rw hd (IH n hl'). }
+  rw -hl. clear hl. induction (mvp_np_gs md) as [|d l IH] => //=.
+  move: hg => /= /andP [hd hl']. destruct d as [na [b|] ty]; cbn in hd |- * => //. by rw IH.
+Qed.
+
+Lemma mvp_np_ctor_assumptions md c :
+  mvp_np_okb md = true ->
+  context_assumptions (mvp_np_ctor (mvp_np_gs md) c).(cstr_args) = context_assumptions c.(cstr_args) + mvp_np_k md.
+Proof. move=> h /=. by rw context_assumptions_app (mvp_np_gs_assumptions md h). Qed.
+
 (** ** A2: the born compile of the transformed block *)
 
 Section BornNp.
