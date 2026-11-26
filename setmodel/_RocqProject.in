@@ -524,6 +524,7 @@ theories/NestedMvpBornOrigBx.v
 theories/NestedMvpBornBodiesFinal.v
 theories/NestedMvpBornBodiesFinalU2.v
 theories/NestedMvpBornFinalStepU.v
+theories/NestedMvpBornFinalStepU2.v
 theories/ModelNestedKKBornFinalU.v
 theories/NestedMvpBornBodyN2.v
 theories/NestedMvpFixLeq.v
