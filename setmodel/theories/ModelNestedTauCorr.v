@@ -493,7 +493,7 @@ Lemma tau_ifield_corr_of_cert fd q R Ec Et tc tt : tau_ienv_rel q R Ec Et -> #|f
  tau_ifield_certb fd q tc tt = true -> tau_field_okb tg mt (q + m) R tt = true ->
  tfield_corr gt kc cmd selc tg mt xpredT v uc ut caps copies m Bs cs q Ec Et tc tt.
 Proof.
- intros rel fl fi cert ok. unfold tau_ifield_certb in cert. unfold tfield_corr.
+ intros rel fl fi cert ok. unfold tau_ifield_certb in cert. unfold tfield_corr, bfield_corr.
  have central := tau_field_interp gt hgt tg mt caps nopi count pars ut v ut_length Bs Bs_length (q + m) R
    (tau_mix q Ec Et) Et tt ok (tau_ienv_shift q R Ec Et rel) (tau_mix_rel q R Ec Et rel).
  unfold tau_field_okb in ok. apply andb_prop in ok as [noR ok].
@@ -518,7 +518,7 @@ Lemma tau_ienv_rel_scons fd q R Ec Et tc tt a a' : tau_ienv_rel q R Ec Et -> tau
 Proof.
  intros [ha [hc ht]] cert lk. split; [|split; [exact hc|exact ht]].
  intros [|i] bound hi; unfold tau_bump in hi; rewrite existsb_app in hi; apply orb_false_elim in hi as [h1 h2].
- - cbn. unfold tau_field_recb in h1. unfold tau_ifield_certb in cert. unfold tfield_link in lk.
+ - cbn. unfold tau_field_recb in h1. unfold tau_ifield_certb in cert. unfold tfield_link, bfield_link in lk.
    destruct (classify_ifield kc selc _ _ q tc); destruct (classify_ifield tg xpredT _ _ (q + m) tt);
      cbn in h1, cert; try discriminate; exact (sndS lk).
  - cbn. rewrite existsb_eqb_map_S in h2. exact (ha i ltac:(lia) h2).
@@ -533,7 +533,7 @@ Proof.
  injection hn as <-. unfold tau_fdom, mvp_fdom in hB |- *.
  destruct (no_ind_occ kc tc) eqn:hno; [|discriminate hB]. cbn [andb] in hB |- *.
  destruct (mvp_beta tg (tau_spec q tc)) eqn:hb; [discriminate hB|].
- unfold tfield_link in lk. unfold tau_ifield_certb in cert.
+ unfold tfield_link, bfield_link in lk. unfold tau_ifield_certb in cert.
  rewrite (no_ind_occ_fixed kc selc _ _ q tc hno) in lk, cert.
  apply andb_prop in cert as [free _].
  have mem := transpS (fun X => a' ∈ X) (tau_ifixed_corr q R Ec Et tc rel free) (fstS lk).
@@ -628,7 +628,7 @@ Lemma tau_ictor_corr_of_cert cc ct : Forall (fun d => d.(decl_body) = None) (Lis
 Proof.
  intros nolet ok cert. unfold tau_ictor_certb in cert.
  apply andb_prop in cert as [cert fc]. apply andb_prop in cert as [eT len]. apply eqb_eq in eT. apply eqb_eq in len.
- unfold tctor_corr. set (T := firstn m (List.rev ct.(cstr_args))) in *.
+ unfold tctor_corr, bctor_corr. set (T := firstn m (List.rev ct.(cstr_args))) in *.
  assert (Tlen : #|T| = m). { unfold T. rewrite firstn_length List.length_rev. lia. }
  assert (Tfree : Forall (fun d => tau_free tg 0 d.(decl_type) = true) T).
  { apply Forall_forall. intros d hin. apply (proj1 (forallb_forall _ _) capTs_free). rewrite -eT. now apply in_map. }
